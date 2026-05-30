@@ -95,9 +95,14 @@ export function SwapPage() {
   const [walletOpen, setWalletOpen] = useState(false);
 
   const customTokens = useMemo(() => getCustomTokens(chainId), [chainId, tokens.length]);
+  const activeAmount = editedSide === 'pay' ? payAmount : receiveAmount;
 
   useEffect(() => {
     setWallets(detectWalletProviders());
+    routeFi
+      .createClientSession()
+      .then((session) => routeFi.setSessionToken(session.sessionToken))
+      .catch(() => routeFi.setSessionToken(null));
   }, []);
 
   useEffect(() => {
@@ -124,12 +129,12 @@ export function SwapPage() {
     setError('');
 
     if (!tokenIn || !tokenOut) return;
-    const activeAmount = editedSide === 'pay' ? payAmount : receiveAmount;
     if (!activeAmount || Number(activeAmount) <= 0) {
       setStatus('idle');
       return;
     }
 
+    let cancelled = false;
     const timeout = window.setTimeout(async () => {
       setStatus('previewLoading');
       try {
@@ -145,6 +150,7 @@ export function SwapPage() {
           feeMode: 'FROM_INPUT',
         });
         const nextPreview = await routeFi.previewSwap(request);
+        if (cancelled) return;
         setPreview(nextPreview);
         if (quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(nextPreview, tokenOut));
         else setPayAmount(previewInput(nextPreview, tokenIn));
@@ -152,25 +158,38 @@ export function SwapPage() {
 
         const chain = getChain(chainId);
         if (chain.geckoNetwork) {
-          const prices = await gecko.getTokenPrices(chain.geckoNetwork, [tokenIn.address, tokenOut.address]);
-          setValuation(
-            calculateUsdValuation({
-              tokenIn,
-              tokenOut,
-              amountInUnits: request.amountIn ?? nextPreview.maxAmountIn,
-              amountOutUnits: nextPreview.expectedAmountOut ?? request.amountOut,
-              prices,
-            }),
-          );
+          try {
+            const prices = await gecko.getTokenPrices(chain.geckoNetwork, [
+              tokenIn.address,
+              tokenOut.address,
+            ]);
+            if (!cancelled) {
+              setValuation(
+                calculateUsdValuation({
+                  tokenIn,
+                  tokenOut,
+                  amountInUnits: request.amountIn ?? nextPreview.maxAmountIn,
+                  amountOutUnits: nextPreview.expectedAmountOut ?? request.amountOut,
+                  prices,
+                }),
+              );
+            }
+          } catch {
+            if (!cancelled) setValuation(undefined);
+          }
         }
       } catch (quoteError) {
+        if (cancelled) return;
         setStatus('error');
         setError(friendlyError(quoteError));
       }
     }, 450);
 
-    return () => window.clearTimeout(timeout);
-  }, [chainId, tokenIn, tokenOut, payAmount, receiveAmount, editedSide, slippageBps]);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+  }, [chainId, tokenIn, tokenOut, activeAmount, editedSide, slippageBps]);
 
   useEffect(() => {
     let ignore = false;
@@ -247,13 +266,14 @@ export function SwapPage() {
       const previewRequest = buildPreviewRequest({
         chainId,
         tokenIn,
-        tokenOut,
-        payAmount,
-        receiveAmount,
-        quoteSide: quoteSideFromEditedSide(editedSide),
-        slippageBps,
-        feeMode: 'FROM_INPUT',
-      });
+          tokenOut,
+          payAmount,
+          receiveAmount,
+          quoteSide: quoteSideFromEditedSide(editedSide),
+          slippageBps,
+          feeMode: 'FROM_INPUT',
+          user: activeWallet.account,
+        });
       const nextFinal =
         finalQuote ??
         (await routeFi.getSignedMultihopQuote(

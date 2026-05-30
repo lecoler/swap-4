@@ -38,4 +38,31 @@ describe('RouteFiClient', () => {
 
     await expect(client.getTokens(1)).rejects.toBeInstanceOf(RouteFiError);
   });
+
+  it('sends the RouteFi session header after session is set', async () => {
+    const fetcher = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ previewQuoteId: 'pq_1', quoteSide: 'EXACT_INPUT' }), {
+        status: 200,
+      }),
+    );
+    const client = new RouteFiClient('https://api.example.com', fetcher);
+    client.setSessionToken('session_1');
+
+    await client.previewSwap({
+      chainId: 1,
+      tokenIn: '0x0000000000000000000000000000000000000000',
+      tokenOut: '0x1111111111111111111111111111111111111111',
+      amountIn: '1',
+      quoteSide: 'EXACT_INPUT',
+      slippageBps: 50,
+      feeMode: 'FROM_INPUT',
+    });
+
+    expect(fetcher).toHaveBeenCalledWith(
+      'https://api.example.com/v1/swap-preview',
+      expect.objectContaining({
+        headers: expect.objectContaining({ 'X-RouteFi-Session': 'session_1' }),
+      }),
+    );
+  });
 });

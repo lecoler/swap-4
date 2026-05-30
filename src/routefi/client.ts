@@ -25,6 +25,8 @@ async function readJson<T>(response: Response): Promise<T> {
 }
 
 export class RouteFiClient {
+  private sessionToken: string | null = null;
+
   constructor(
     private readonly baseUrl: string,
     private readonly fetcher: typeof fetch = (input, init) => globalThis.fetch(input, init),
@@ -32,6 +34,10 @@ export class RouteFiClient {
 
   createClientSession(): Promise<ClientSession> {
     return this.post('/v1/client-session', {});
+  }
+
+  setSessionToken(sessionToken: string | null | undefined): void {
+    this.sessionToken = sessionToken ?? null;
   }
 
   getTokens(chainId: number): Promise<Token[]> {
@@ -47,13 +53,17 @@ export class RouteFiClient {
   }
 
   private get<T>(path: string): Promise<T> {
-    return this.request<T>(path, { method: 'GET' });
+    const headers: Record<string, string> = {};
+    if (this.sessionToken) headers['X-RouteFi-Session'] = this.sessionToken;
+    return this.request<T>(path, { method: 'GET', headers });
   }
 
   private post<T>(path: string, body: unknown): Promise<T> {
+    const headers: Record<string, string> = { 'content-type': 'application/json' };
+    if (this.sessionToken) headers['X-RouteFi-Session'] = this.sessionToken;
     return this.request<T>(path, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers,
       body: JSON.stringify(body),
     });
   }

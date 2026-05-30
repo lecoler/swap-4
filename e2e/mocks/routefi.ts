@@ -18,6 +18,10 @@ const tokens = [
 ];
 
 export async function mockRouteFi(page: Page) {
+  await page.route('**/api/v1/client-session', async (route) => {
+    await route.fulfill({ json: { sessionToken: 'session_1' } });
+  });
+
   await page.route('**/api/v1/tokens**', async (route) => {
     await route.fulfill({ json: tokens });
   });
@@ -48,6 +52,17 @@ export async function mockRouteFi(page: Page) {
   });
 
   await page.route('**/api/v1/signed-multihop-quote', async (route) => {
+    const body = route.request().postDataJSON() as {
+      user?: string;
+      recipient?: string;
+      amountIn?: string;
+      amountOut?: string;
+      amountOutMin?: string;
+    };
+    if (!body.user || !body.recipient || !body.amountIn || body.amountOut || !body.amountOutMin) {
+      await route.fulfill({ status: 400, json: { message: 'Invalid final quote body' } });
+      return;
+    }
     await route.fulfill({
       json: {
         finalQuoteId: 'fq_1',

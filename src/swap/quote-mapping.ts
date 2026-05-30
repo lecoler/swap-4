@@ -17,6 +17,7 @@ export interface BuildPreviewInput {
   quoteSide: QuoteSide;
   slippageBps: number;
   feeMode: FeeMode;
+  user?: `0x${string}`;
 }
 
 export function buildPreviewRequest(input: BuildPreviewInput): PreviewRequest {
@@ -27,6 +28,7 @@ export function buildPreviewRequest(input: BuildPreviewInput): PreviewRequest {
     quoteSide: input.quoteSide,
     slippageBps: input.slippageBps,
     feeMode: input.feeMode,
+    user: input.user,
   };
 
   if (input.quoteSide === 'EXACT_INPUT') {
@@ -45,18 +47,26 @@ export function buildPreviewRequest(input: BuildPreviewInput): PreviewRequest {
 export function buildFinalQuoteRequest(
   previewRequest: PreviewRequest,
   preview: PreviewQuote,
-  userAddress: `0x${string}`,
+  user: `0x${string}`,
 ): FinalQuoteRequest {
   const next: FinalQuoteRequest = {
-    ...previewRequest,
-    userAddress,
+    chainId: previewRequest.chainId,
+    tokenIn: previewRequest.tokenIn,
+    tokenOut: previewRequest.tokenOut,
+    quoteSide: previewRequest.quoteSide,
+    slippageBps: previewRequest.slippageBps,
+    feeMode: previewRequest.feeMode,
+    amountIn: previewRequest.amountIn,
+    amountOutMin: preview.amountOutMin,
+    user,
+    recipient: user,
     previewQuoteId: preview.previewQuoteId,
     routeSnapshotKey: preview.routeSnapshotKey,
   };
 
   if (preview.quoteSide === 'EXACT_OUTPUT' && preview.maxAmountIn) {
     next.amountIn = preview.maxAmountIn;
-    next.amountOut = preview.requestedAmountOut;
+    next.amountOutMin = preview.requestedAmountOut;
   }
 
   return next;

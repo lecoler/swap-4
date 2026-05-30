@@ -27,9 +27,11 @@ export interface PreviewRequest {
   tokenOut: Address;
   amountIn?: string;
   amountOut?: string;
+  amountOutMin?: string;
   quoteSide: QuoteSide;
   slippageBps: number;
   feeMode: FeeMode;
+  user?: Address;
 }
 
 export interface PreviewQuote {
@@ -53,8 +55,8 @@ export interface PreviewQuote {
 export interface FinalQuoteRequest extends PreviewRequest {
   previewQuoteId?: string;
   routeSnapshotKey?: string;
-  userAddress: Address;
-  recipient?: Address;
+  user: Address;
+  recipient: Address;
 }
 
 export interface TxPayload {
@@ -73,6 +75,6 @@ export interface FinalQuote {
 }
 
 export interface ClientSession {
-  clientSessionId: string;
+  sessionToken: string | null;
   expiresAt?: string;
 }

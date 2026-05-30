@@ -76,6 +76,9 @@ describe('quote mapping', () => {
     );
 
     expect(finalRequest.amountIn).toBe('205000000');
-    expect(finalRequest.amountOut).toBe('100000000000000000');
+    expect(finalRequest.amountOut).toBeUndefined();
+    expect(finalRequest.amountOutMin).toBe('100000000000000000');
+    expect(finalRequest.user).toBe('0x1111111111111111111111111111111111111111');
+    expect(finalRequest.recipient).toBe('0x1111111111111111111111111111111111111111');
   });
 });
