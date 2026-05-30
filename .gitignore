@@ -1,0 +1,9 @@
+.idea/
+.playwright-mcp/
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.log
+*.png
