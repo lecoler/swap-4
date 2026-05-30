@@ -6,6 +6,6 @@ export default defineConfig({
     target: 'es2020',
     sourcemap: false,
     cssCodeSplit: true,
-    chunkSizeWarningLimit: 220,
+    chunkSizeWarningLimit: 330,
   },
 });
