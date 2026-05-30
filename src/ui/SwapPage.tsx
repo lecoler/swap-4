@@ -229,18 +229,20 @@ export function SwapPage() {
       await connectWallet();
       return;
     }
-    if (wallet.chainId !== chainId) {
-      await switchWalletChain(wallet.provider, chainId);
-    }
-    if (!preview || !tokenIn || !tokenOut) {
-      setError('请先输入金额并等待报价。');
-      return;
-    }
-    if (risk?.severity === 'critical' && !confirm('第三方风险检查为高危，仍要继续交易吗？')) {
-      return;
-    }
-
     try {
+      let activeWallet = wallet;
+      if (wallet.chainId !== chainId) {
+        await switchWalletChain(wallet.provider, chainId);
+        activeWallet = { ...wallet, chainId };
+        setWallet(activeWallet);
+      }
+      if (!preview || !tokenIn || !tokenOut) {
+        setError('请先输入金额并等待报价。');
+        return;
+      }
+      if (risk?.severity === 'critical' && !confirm('第三方风险检查为高危，仍要继续交易吗？')) {
+        return;
+      }
       setStatus('finalLoading');
       const previewRequest = buildPreviewRequest({
         chainId,
@@ -255,11 +257,11 @@ export function SwapPage() {
       const nextFinal =
         finalQuote ??
         (await routeFi.getSignedMultihopQuote(
-          buildFinalQuoteRequest(previewRequest, preview, wallet.account),
+          buildFinalQuoteRequest(previewRequest, preview, activeWallet.account),
         ));
       setFinalQuote(nextFinal);
       setStatus(nextFinal.needApprove ? 'needApprove' : 'readyToSwap');
-      const result = await submitFinalQuote(wallet, nextFinal, async () => undefined);
+      const result = await submitFinalQuote(activeWallet, nextFinal);
       setTxHash(result.swapHash);
       setTxStatus('交易已提交');
     } catch (submitError) {

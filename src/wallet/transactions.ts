@@ -1,6 +1,8 @@
 import type { FinalQuote, TxPayload } from '../routefi/types';
+import { createPublicClient, custom } from 'viem';
 import { createSelectedWalletClient } from './eip1193';
 import type { WalletState } from './wallet-types';
+import { getChain, toViemChain } from '../config/chains';
 
 function toBigIntValue(value?: string): bigint | undefined {
   if (!value || value === '0') return undefined;
@@ -20,7 +22,8 @@ export async function sendTxPayload(state: WalletState, tx: TxPayload): Promise<
 export async function submitFinalQuote(
   state: WalletState,
   finalQuote: FinalQuote,
-  waitForReceipt: (hash: `0x${string}`) => Promise<void>,
+  waitForReceipt: (hash: `0x${string}`) => Promise<void> = (hash) =>
+    waitForTxReceipt(state, hash),
 ): Promise<{ approveHash?: `0x${string}`; swapHash: `0x${string}` }> {
   let approveHash: `0x${string}` | undefined;
   if (finalQuote.needApprove && finalQuote.approveTx) {
@@ -29,4 +32,12 @@ export async function submitFinalQuote(
   }
   const swapHash = await sendTxPayload(state, finalQuote.swapTx);
   return { approveHash, swapHash };
+}
+
+export async function waitForTxReceipt(state: WalletState, hash: `0x${string}`): Promise<void> {
+  const client = createPublicClient({
+    chain: toViemChain(getChain(state.chainId)),
+    transport: custom(state.provider),
+  });
+  await client.waitForTransactionReceipt({ hash });
 }
