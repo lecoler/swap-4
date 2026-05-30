@@ -1,15 +1,389 @@
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { getChain, SUPPORTED_CHAINS, ZERO_ADDRESS } from '../config/chains';
+import { getEnv } from '../config/env';
+import { GeckoTerminalClient } from '../market/geckoterminal';
+import { calculateUsdValuation, type ValuationResult } from '../market/usd-valuation';
+import { GoPlusClient } from '../risk/goplus';
+import { summarizeTokenRisk, type TokenRiskSummary } from '../risk/token-risk';
+import { RouteFiClient } from '../routefi/client';
+import { friendlyError } from '../routefi/errors';
+import type { FinalQuote, PreviewQuote, Token } from '../routefi/types';
+import { unitsToDecimal } from '../swap/amount';
+import { buildFinalQuoteRequest, buildPreviewRequest } from '../swap/quote-mapping';
+import { quoteSideFromEditedSide, type EditedSide } from '../swap/quote-mode';
+import type { SwapStatus } from '../swap/swap-machine';
+import { getCustomTokens, mergeTokens, removeCustomToken, saveCustomToken } from '../tokens/custom-tokens';
+import { detectWalletProviders } from '../wallet/providers';
+import { requestWalletConnection, switchWalletChain } from '../wallet/eip1193';
+import { getWalletLaunchGuidance } from '../wallet/wallet-launch';
+import type { WalletState, WalletTarget } from '../wallet/wallet-types';
+import { submitFinalQuote } from '../wallet/transactions';
+import { Header } from './Header';
+import { ImportTokenDialog } from './ImportTokenDialog';
+import { ManageTokensDialog } from './ManageTokensDialog';
+import { QuoteDetails } from './QuoteDetails';
+import { SwapPanel } from './SwapPanel';
+import { SwapSettingsDialog } from './SwapSettingsDialog';
+import { TokenRiskPanel } from './TokenRiskPanel';
+import { TokenSelector } from './TokenSelector';
+import { WalletDialog } from './WalletDialog';
+
+const env = getEnv();
+const routeFi = new RouteFiClient(env.routeFiBaseUrl);
+const gecko = new GeckoTerminalClient(env.geckoTerminalBaseUrl);
+const goPlus = new GoPlusClient(env.riskApiBaseUrl);
+
+function fallbackTokens(chainId: number): Token[] {
+  const chain = getChain(chainId);
+  const native: Token = {
+    chainId,
+    address: ZERO_ADDRESS,
+    symbol: chain.nativeCurrency.symbol,
+    name: chain.nativeCurrency.name,
+    decimals: chain.nativeCurrency.decimals,
+  };
+  const stable: Token = {
+    chainId,
+    address:
+      chainId === 56
+        ? '0x55d398326f99059ff775485246999027b3197955'
+        : '0xdac17f958d2ee523a2206206994597c13d831ec7',
+    symbol: 'USDT',
+    name: 'Tether USD',
+    decimals: chainId === 1 ? 6 : 18,
+  };
+  return [native, stable];
+}
+
+function firstOutputToken(tokens: Token[], tokenIn?: Token): Token | undefined {
+  return tokens.find((token) => token.address.toLowerCase() !== tokenIn?.address.toLowerCase());
+}
+
+function previewOutput(preview: PreviewQuote | undefined, tokenOut: Token | undefined): string {
+  const value = preview?.expectedAmountOut ?? preview?.requestedAmountOut;
+  return value && tokenOut ? unitsToDecimal(value, tokenOut.decimals) : '';
+}
+
+function previewInput(preview: PreviewQuote | undefined, tokenIn: Token | undefined): string {
+  const value = preview?.requiredAmountIn ?? preview?.maxAmountIn;
+  return value && tokenIn ? unitsToDecimal(value, tokenIn.decimals) : '';
+}
+
 export function SwapPage() {
+  const [chainId, setChainId] = useState(56);
+  const [tokens, setTokens] = useState<Token[]>(fallbackTokens(56));
+  const [tokenIn, setTokenIn] = useState<Token | undefined>(tokens[0]);
+  const [tokenOut, setTokenOut] = useState<Token | undefined>(tokens[1]);
+  const [payAmount, setPayAmount] = useState('');
+  const [receiveAmount, setReceiveAmount] = useState('');
+  const [editedSide, setEditedSide] = useState<EditedSide>('pay');
+  const [slippageBps, setSlippageBps] = useState(50);
+  const [status, setStatus] = useState<SwapStatus>('idle');
+  const [preview, setPreview] = useState<PreviewQuote>();
+  const [finalQuote, setFinalQuote] = useState<FinalQuote>();
+  const [valuation, setValuation] = useState<ValuationResult>();
+  const [risk, setRisk] = useState<TokenRiskSummary>();
+  const [wallets, setWallets] = useState<WalletTarget[]>([]);
+  const [wallet, setWallet] = useState<WalletState>();
+  const [error, setError] = useState('');
+  const [txStatus, setTxStatus] = useState('');
+  const [txHash, setTxHash] = useState('');
+  const [selectorSide, setSelectorSide] = useState<EditedSide | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [manageOpen, setManageOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [walletOpen, setWalletOpen] = useState(false);
+
+  const customTokens = useMemo(() => getCustomTokens(chainId), [chainId, tokens.length]);
+
+  useEffect(() => {
+    setWallets(detectWalletProviders());
+  }, []);
+
+  useEffect(() => {
+    let ignore = false;
+    routeFi
+      .getTokens(chainId)
+      .catch(() => fallbackTokens(chainId))
+      .then((backendTokens) => {
+        if (ignore) return;
+        const merged = mergeTokens(backendTokens, getCustomTokens(chainId));
+        setTokens(merged);
+        setTokenIn(merged[0]);
+        setTokenOut(firstOutputToken(merged, merged[0]));
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [chainId]);
+
+  useEffect(() => {
+    setFinalQuote(undefined);
+    setPreview(undefined);
+    setValuation(undefined);
+    setError('');
+
+    if (!tokenIn || !tokenOut) return;
+    const activeAmount = editedSide === 'pay' ? payAmount : receiveAmount;
+    if (!activeAmount || Number(activeAmount) <= 0) {
+      setStatus('idle');
+      return;
+    }
+
+    const timeout = window.setTimeout(async () => {
+      setStatus('previewLoading');
+      try {
+        const quoteSide = quoteSideFromEditedSide(editedSide);
+        const request = buildPreviewRequest({
+          chainId,
+          tokenIn,
+          tokenOut,
+          payAmount,
+          receiveAmount,
+          quoteSide,
+          slippageBps,
+          feeMode: 'FROM_INPUT',
+        });
+        const nextPreview = await routeFi.previewSwap(request);
+        setPreview(nextPreview);
+        if (quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(nextPreview, tokenOut));
+        else setPayAmount(previewInput(nextPreview, tokenIn));
+        setStatus('previewReady');
+
+        const chain = getChain(chainId);
+        if (chain.geckoNetwork) {
+          const prices = await gecko.getTokenPrices(chain.geckoNetwork, [tokenIn.address, tokenOut.address]);
+          setValuation(
+            calculateUsdValuation({
+              tokenIn,
+              tokenOut,
+              amountInUnits: request.amountIn ?? nextPreview.maxAmountIn,
+              amountOutUnits: nextPreview.expectedAmountOut ?? request.amountOut,
+              prices,
+            }),
+          );
+        }
+      } catch (quoteError) {
+        setStatus('error');
+        setError(friendlyError(quoteError));
+      }
+    }, 450);
+
+    return () => window.clearTimeout(timeout);
+  }, [chainId, tokenIn, tokenOut, payAmount, receiveAmount, editedSide, slippageBps]);
+
+  useEffect(() => {
+    let ignore = false;
+    setRisk(undefined);
+    if (!tokenOut || tokenOut.address.toLowerCase() === ZERO_ADDRESS) return;
+    goPlus
+      .getTokenSecurity(chainId, tokenOut.address)
+      .then((payload) => {
+        if (!ignore) setRisk(summarizeTokenRisk(payload));
+      })
+      .catch(() => {
+        if (!ignore) setRisk(summarizeTokenRisk(null));
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [chainId, tokenOut]);
+
+  const connectWallet = async (selected?: WalletTarget) => {
+    setError('');
+    const detected = selected ? wallets : detectWalletProviders();
+    setWallets(detected);
+    const target = selected ?? detected[0];
+    if (!target) {
+      setError(getWalletLaunchGuidance('injected'));
+      return;
+    }
+    try {
+      const nextWallet = await requestWalletConnection(target.provider, target.id);
+      setWallet(nextWallet);
+      setWalletOpen(false);
+    } catch (connectError) {
+      setError(connectError instanceof Error ? connectError.message : '连接钱包失败');
+    }
+  };
+
+  const openWalletDialog = () => {
+    const detected = detectWalletProviders();
+    setWallets(detected);
+    if (!detected.length) {
+      setError(getWalletLaunchGuidance('injected'));
+      return;
+    }
+    if (detected.length === 1) {
+      void connectWallet(detected[0]);
+      return;
+    }
+    setWalletOpen(true);
+  };
+
+  const submit = async () => {
+    setError('');
+    setTxStatus('');
+    setTxHash('');
+    if (!wallet) {
+      await connectWallet();
+      return;
+    }
+    if (wallet.chainId !== chainId) {
+      await switchWalletChain(wallet.provider, chainId);
+    }
+    if (!preview || !tokenIn || !tokenOut) {
+      setError('请先输入金额并等待报价。');
+      return;
+    }
+    if (risk?.severity === 'critical' && !confirm('第三方风险检查为高危，仍要继续交易吗？')) {
+      return;
+    }
+
+    try {
+      setStatus('finalLoading');
+      const previewRequest = buildPreviewRequest({
+        chainId,
+        tokenIn,
+        tokenOut,
+        payAmount,
+        receiveAmount,
+        quoteSide: quoteSideFromEditedSide(editedSide),
+        slippageBps,
+        feeMode: 'FROM_INPUT',
+      });
+      const nextFinal =
+        finalQuote ??
+        (await routeFi.getSignedMultihopQuote(
+          buildFinalQuoteRequest(previewRequest, preview, wallet.account),
+        ));
+      setFinalQuote(nextFinal);
+      setStatus(nextFinal.needApprove ? 'needApprove' : 'readyToSwap');
+      const result = await submitFinalQuote(wallet, nextFinal, async () => undefined);
+      setTxHash(result.swapHash);
+      setTxStatus('交易已提交');
+    } catch (submitError) {
+      setStatus('error');
+      setError(friendlyError(submitError));
+    }
+  };
+
+  const selectToken = (token: Token) => {
+    if (selectorSide === 'pay') setTokenIn(token);
+    if (selectorSide === 'receive') setTokenOut(token);
+    setSelectorSide(null);
+  };
+
+  const importToken = (token: Token) => {
+    const next = saveCustomToken(token);
+    setTokens(mergeTokens(tokens, next));
+  };
+
+  const removeToken = (token: Token) => {
+    const next = removeCustomToken(chainId, token.address);
+    setTokens(mergeTokens(fallbackTokens(chainId), next));
+  };
+
+  const switchTokens = () => {
+    setTokenIn(tokenOut);
+    setTokenOut(tokenIn);
+    setPayAmount(receiveAmount);
+    setReceiveAmount(payAmount);
+  };
+
+  const quickAmount = (percent: number) => {
+    if (!payAmount || Number(payAmount) <= 0) return;
+    const next = (Number(payAmount) * (percent / 100)).toString();
+    setEditedSide('pay');
+    setPayAmount(next);
+  };
+
   return (
     <main class="app-shell">
-      <header class="topbar">
-        <div class="brand">
-          <span class="brand-mark">R</span>
-          <span class="brand-name">RouteFi Swap</span>
-        </div>
-      </header>
+      <Header
+        chains={SUPPORTED_CHAINS}
+        chainId={chainId}
+        wallets={wallets}
+        wallet={wallet}
+        onChainChange={setChainId}
+        onConnect={openWalletDialog}
+      />
       <section class="swap-layout">
-        <div class="swap-panel">Swap V1</div>
+        <SwapPanel
+          tokenIn={tokenIn}
+          tokenOut={tokenOut}
+          payAmount={payAmount}
+          receiveAmount={receiveAmount}
+          status={status}
+          error={error}
+          valuation={valuation}
+          txStatus={txStatus}
+          txHash={txHash}
+          onPayAmount={(value) => {
+            setEditedSide('pay');
+            setPayAmount(value);
+          }}
+          onReceiveAmount={(value) => {
+            setEditedSide('receive');
+            setReceiveAmount(value);
+          }}
+          onSelectPayToken={() => setSelectorSide('pay')}
+          onSelectReceiveToken={() => setSelectorSide('receive')}
+          onSwitchTokens={switchTokens}
+          onSettings={() => setSettingsOpen(true)}
+          onQuickAmount={quickAmount}
+          onSubmit={submit}
+        />
+        <div>
+          <QuoteDetails
+            preview={preview}
+            tokenIn={tokenIn}
+            tokenOut={tokenOut}
+            slippageBps={slippageBps}
+            valuation={valuation}
+          />
+          <TokenRiskPanel risk={risk} />
+        </div>
       </section>
+      <TokenSelector
+        title={selectorSide === 'pay' ? '选择支付代币' : '选择接收代币'}
+        open={selectorSide !== null}
+        tokens={tokens}
+        onClose={() => setSelectorSide(null)}
+        onSelect={selectToken}
+        onImport={() => {
+          setSelectorSide(null);
+          setImportOpen(true);
+        }}
+        onManage={() => {
+          setSelectorSide(null);
+          setManageOpen(true);
+        }}
+      />
+      <ImportTokenDialog
+        chainId={chainId}
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={importToken}
+      />
+      <ManageTokensDialog
+        open={manageOpen}
+        tokens={customTokens}
+        onClose={() => setManageOpen(false)}
+        onRemove={removeToken}
+      />
+      <SwapSettingsDialog
+        open={settingsOpen}
+        slippageBps={slippageBps}
+        onClose={() => setSettingsOpen(false)}
+        onSlippage={(bps) => setSlippageBps(Math.max(0, Math.min(1000, bps)))}
+      />
+      <WalletDialog
+        open={walletOpen}
+        wallets={wallets}
+        onClose={() => setWalletOpen(false)}
+        onSelect={(target) => void connectWallet(target)}
+      />
     </main>
   );
 }

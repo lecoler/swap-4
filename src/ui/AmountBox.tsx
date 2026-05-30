@@ -1,0 +1,55 @@
+import type { Token } from '../routefi/types';
+
+interface AmountBoxProps {
+  label: string;
+  amount: string;
+  token?: Token;
+  balance?: string;
+  usd?: number;
+  readonly?: boolean;
+  onAmount: (value: string) => void;
+  onToken: () => void;
+  onQuick?: (percent: number) => void;
+}
+
+function formatUsd(value?: number): string {
+  if (value === undefined || Number.isNaN(value)) return '--';
+  return `$${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+}
+
+export function AmountBox(props: AmountBoxProps) {
+  return (
+    <section class="amount-box">
+      <div class="amount-meta">
+        <span class="amount-label">{props.label}</span>
+        <span class="muted">余额 {props.balance ?? '--'}</span>
+      </div>
+      <div class="amount-row">
+        <input
+          class="amount-input"
+          inputMode="decimal"
+          placeholder="0"
+          readOnly={props.readonly}
+          value={props.amount}
+          onInput={(event) => props.onAmount(event.currentTarget.value)}
+          aria-label={props.label}
+        />
+        <button class="token-button" type="button" onClick={props.onToken}>
+          {props.token?.symbol ?? '选择'}
+        </button>
+      </div>
+      <div class="amount-meta">
+        <span class="muted">{formatUsd(props.usd)}</span>
+      </div>
+      {props.onQuick ? (
+        <div class="quick-row">
+          {[25, 50, 75, 100].map((percent) => (
+            <button key={percent} type="button" onClick={() => props.onQuick?.(percent)}>
+              {percent === 100 ? 'MAX' : `${percent}%`}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </section>
+  );
+}
