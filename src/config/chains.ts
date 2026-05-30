@@ -1,0 +1,88 @@
+import type { Chain } from 'viem';
+
+export interface AppChain {
+  id: number;
+  key: string;
+  name: string;
+  geckoNetwork: string | null;
+  nativeCurrency: {
+    name: string;
+    symbol: string;
+    decimals: number;
+  };
+  rpcUrls: string[];
+  blockExplorerUrl?: string;
+}
+
+export const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+
+export const SUPPORTED_CHAINS: AppChain[] = [
+  {
+    id: 1,
+    key: 'ethereum',
+    name: 'Ethereum',
+    geckoNetwork: 'eth',
+    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+    rpcUrls: ['https://ethereum.publicnode.com'],
+    blockExplorerUrl: 'https://etherscan.io',
+  },
+  {
+    id: 56,
+    key: 'bsc',
+    name: 'BNB Chain',
+    geckoNetwork: 'bsc',
+    nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
+    rpcUrls: ['https://bsc-dataseed.binance.org'],
+    blockExplorerUrl: 'https://bscscan.com',
+  },
+  {
+    id: 8453,
+    key: 'base',
+    name: 'Base',
+    geckoNetwork: 'base',
+    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+    rpcUrls: ['https://mainnet.base.org'],
+    blockExplorerUrl: 'https://basescan.org',
+  },
+  {
+    id: 196,
+    key: 'xlayer',
+    name: 'X Layer',
+    geckoNetwork: null,
+    nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 },
+    rpcUrls: ['https://rpc.xlayer.tech'],
+    blockExplorerUrl: 'https://www.oklink.com/xlayer',
+  },
+];
+
+export function getChain(chainId: number): AppChain {
+  const chain = SUPPORTED_CHAINS.find((item) => item.id === chainId);
+  if (!chain) {
+    throw new Error(`Unsupported chain ${chainId}`);
+  }
+  return chain;
+}
+
+export function toViemChain(chain: AppChain): Chain {
+  return {
+    id: chain.id,
+    name: chain.name,
+    nativeCurrency: chain.nativeCurrency,
+    rpcUrls: {
+      default: { http: chain.rpcUrls },
+      public: { http: chain.rpcUrls },
+    },
+    blockExplorers: chain.blockExplorerUrl
+      ? {
+          default: {
+            name: `${chain.name} Explorer`,
+            url: chain.blockExplorerUrl,
+          },
+        }
+      : undefined,
+  };
+}
+
+export function chainIdToHex(chainId: number): `0x${string}` {
+  return `0x${chainId.toString(16)}`;
+}

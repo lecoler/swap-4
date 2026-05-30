@@ -1,0 +1,42 @@
+export function normalizeDecimalInput(value: string): string {
+  const trimmed = value.trim();
+  if (trimmed === '') return '';
+  if (!/^\d*(?:\.\d*)?$/.test(trimmed)) {
+    throw new Error('请输入有效数字');
+  }
+  if (trimmed === '.') {
+    throw new Error('请输入有效数字');
+  }
+  const [whole = '0', fraction] = trimmed.split('.');
+  const safeWhole = whole.replace(/^0+(?=\d)/, '') || '0';
+  return fraction === undefined ? safeWhole : `${safeWhole}.${fraction}`;
+}
+
+export function decimalToUnits(value: string, decimals: number): string {
+  const normalized = normalizeDecimalInput(value);
+  if (!normalized) return '0';
+  const [whole, fraction = ''] = normalized.split('.');
+  if (fraction.length > decimals) {
+    throw new Error(`最多支持 ${decimals} 位小数`);
+  }
+  const padded = fraction.padEnd(decimals, '0');
+  const result = `${whole}${padded}`.replace(/^0+(?=\d)/, '');
+  return result || '0';
+}
+
+export function unitsToDecimal(value: string | undefined, decimals: number): string {
+  if (!value) return '';
+  const digits = value.replace(/^0+(?=\d)/, '') || '0';
+  if (decimals === 0) return digits;
+  const padded = digits.padStart(decimals + 1, '0');
+  const whole = padded.slice(0, -decimals);
+  const fraction = padded.slice(-decimals).replace(/0+$/, '');
+  return fraction ? `${whole}.${fraction}` : whole;
+}
+
+export function trimDecimal(value: string, places = 6): string {
+  if (!value || !value.includes('.')) return value;
+  const [whole, fraction = ''] = value.split('.');
+  const trimmed = fraction.slice(0, places).replace(/0+$/, '');
+  return trimmed ? `${whole}.${trimmed}` : whole;
+}

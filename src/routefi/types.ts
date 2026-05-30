@@ -1,0 +1,78 @@
+export type Address = `0x${string}`;
+export type QuoteSide = 'EXACT_INPUT' | 'EXACT_OUTPUT';
+export type FeeMode = 'FROM_INPUT' | 'FROM_OUTPUT' | 'FROM_OUTPUT_CONVERT';
+
+export interface Token {
+  chainId: number;
+  address: Address;
+  symbol: string;
+  name: string;
+  decimals: number;
+  logoUrl?: string;
+  imported?: boolean;
+}
+
+export interface RouteInfo {
+  label?: string;
+  path?: string[];
+  protocols?: string[];
+  riskLevel?: string;
+  score?: number;
+  selectedReason?: string;
+}
+
+export interface PreviewRequest {
+  chainId: number;
+  tokenIn: Address;
+  tokenOut: Address;
+  amountIn?: string;
+  amountOut?: string;
+  quoteSide: QuoteSide;
+  slippageBps: number;
+  feeMode: FeeMode;
+}
+
+export interface PreviewQuote {
+  previewQuoteId: string;
+  routeSnapshotKey?: string;
+  quoteSide: QuoteSide;
+  expectedAmountOut?: string;
+  amountOutMin?: string;
+  requiredAmountIn?: string;
+  maxAmountIn?: string;
+  requestedAmountOut?: string;
+  rawExpectedAmountOut?: string;
+  route?: RouteInfo;
+  warnings?: string[];
+  source?: string;
+  cacheStatus?: string;
+  ttlMs?: number;
+  expiresAt?: string;
+}
+
+export interface FinalQuoteRequest extends PreviewRequest {
+  previewQuoteId?: string;
+  routeSnapshotKey?: string;
+  userAddress: Address;
+  recipient?: Address;
+}
+
+export interface TxPayload {
+  to: Address;
+  data: `0x${string}`;
+  value?: string;
+}
+
+export interface FinalQuote {
+  finalQuoteId: string;
+  needApprove: boolean;
+  approveTx?: TxPayload;
+  swapTx: TxPayload;
+  expiresAt?: string;
+  warnings?: string[];
+}
+
+export interface ClientSession {
+  clientSessionId: string;
+  expiresAt?: string;
+}
