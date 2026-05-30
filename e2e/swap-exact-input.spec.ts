@@ -1,0 +1,23 @@
+import { expect, test } from '@playwright/test';
+import { mockGeckoTerminal } from './mocks/geckoterminal';
+import { mockGoPlus } from './mocks/goplus';
+import { mockRouteFi } from './mocks/routefi';
+import { installMockWallet } from './mocks/wallet';
+
+test('user can quote and submit an exact-input swap', async ({ page }) => {
+  await installMockWallet(page);
+  await mockRouteFi(page);
+  await mockGeckoTerminal(page);
+  await mockGoPlus(page);
+
+  await page.goto('/');
+  await page.getByLabel('支付').fill('100');
+
+  await expect(page.getByLabel('期望接收')).toHaveValue('99');
+  await expect(page.getByText('V2 + V3')).toBeVisible();
+  await expect(page.getByText('预估价格影响')).toBeVisible();
+
+  await page.getByRole('button', { name: '连接钱包' }).click();
+  await page.getByRole('button', { name: '提交交易' }).click();
+  await expect(page.getByText('交易已提交')).toBeVisible();
+});

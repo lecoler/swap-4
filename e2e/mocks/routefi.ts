@@ -1,0 +1,63 @@
+import type { Page } from '@playwright/test';
+
+const tokens = [
+  {
+    chainId: 56,
+    address: '0x0000000000000000000000000000000000000000',
+    symbol: 'BNB',
+    name: 'BNB',
+    decimals: 18,
+  },
+  {
+    chainId: 56,
+    address: '0x55d398326f99059ff775485246999027b3197955',
+    symbol: 'USDT',
+    name: 'Tether USD',
+    decimals: 18,
+  },
+];
+
+export async function mockRouteFi(page: Page) {
+  await page.route('**/api/v1/tokens**', async (route) => {
+    await route.fulfill({ json: tokens });
+  });
+
+  await page.route('**/api/v1/swap-preview', async (route) => {
+    const body = route.request().postDataJSON() as { quoteSide: string; amountIn?: string; amountOut?: string };
+    const exactInput = body.quoteSide === 'EXACT_INPUT';
+    await route.fulfill({
+      json: {
+        previewQuoteId: 'pq_1',
+        routeSnapshotKey: 'rs_1',
+        quoteSide: body.quoteSide,
+        expectedAmountOut: exactInput ? '99000000000000000000' : undefined,
+        amountOutMin: exactInput ? '98500000000000000000' : undefined,
+        requestedAmountOut: exactInput ? undefined : body.amountOut,
+        requiredAmountIn: exactInput ? undefined : '101000000000000000000',
+        maxAmountIn: exactInput ? undefined : '102000000000000000000',
+        source: 'routefi',
+        cacheStatus: 'fresh',
+        route: {
+          label: 'V2 + V3',
+          protocols: ['PancakeSwap'],
+          path: ['BNB', 'USDT'],
+          riskLevel: 'low',
+        },
+      },
+    });
+  });
+
+  await page.route('**/api/v1/signed-multihop-quote', async (route) => {
+    await route.fulfill({
+      json: {
+        finalQuoteId: 'fq_1',
+        needApprove: false,
+        swapTx: {
+          to: '0x2222222222222222222222222222222222222222',
+          data: '0x1234',
+          value: '1000000000000000000',
+        },
+      },
+    });
+  });
+}

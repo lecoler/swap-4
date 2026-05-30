@@ -9,7 +9,10 @@ export interface GeckoTokenPriceResponse {
 }
 
 export class GeckoTerminalClient {
-  constructor(private readonly baseUrl: string, private readonly fetcher = fetch) {}
+  constructor(
+    private readonly baseUrl: string,
+    private readonly fetcher: typeof fetch = (input, init) => globalThis.fetch(input, init),
+  ) {}
 
   async getTokenPrices(network: string, addresses: string[]): Promise<Record<string, number>> {
     if (!network || addresses.length === 0) return {};

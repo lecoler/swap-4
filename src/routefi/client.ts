@@ -25,7 +25,10 @@ async function readJson<T>(response: Response): Promise<T> {
 }
 
 export class RouteFiClient {
-  constructor(private readonly baseUrl: string, private readonly fetcher = fetch) {}
+  constructor(
+    private readonly baseUrl: string,
+    private readonly fetcher: typeof fetch = (input, init) => globalThis.fetch(input, init),
+  ) {}
 
   createClientSession(): Promise<ClientSession> {
     return this.post('/v1/client-session', {});

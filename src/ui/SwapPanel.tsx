@@ -69,6 +69,7 @@ export function SwapPanel(props: SwapPanelProps) {
       <button
         class="swap-cta"
         type="button"
+        aria-label="提交交易"
         disabled={props.status === 'previewLoading' || props.status === 'finalLoading'}
         onClick={props.onSubmit}
       >

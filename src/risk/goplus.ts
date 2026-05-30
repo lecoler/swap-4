@@ -19,7 +19,10 @@ interface GoPlusProxyResponse {
 }
 
 export class GoPlusClient {
-  constructor(private readonly baseUrl: string, private readonly fetcher = fetch) {}
+  constructor(
+    private readonly baseUrl: string,
+    private readonly fetcher: typeof fetch = (input, init) => globalThis.fetch(input, init),
+  ) {}
 
   async getTokenSecurity(chainId: number, address: string): Promise<GoPlusSecurityPayload | null> {
     const url = `${this.baseUrl}/token-security?chainId=${chainId}&address=${address}`;
