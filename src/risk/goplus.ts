@@ -1,0 +1,31 @@
+export interface GoPlusSecurityPayload {
+  buy_tax?: string;
+  sell_tax?: string;
+  is_honeypot?: string;
+  is_blacklisted?: string;
+  is_mintable?: string;
+  is_proxy?: string;
+  transfer_pausable?: string;
+  hidden_owner?: string;
+  is_anti_whale?: string;
+  cannot_buy?: string;
+  trust_list?: string;
+  token_name?: string;
+  token_symbol?: string;
+}
+
+interface GoPlusProxyResponse {
+  result?: Record<string, GoPlusSecurityPayload>;
+}
+
+export class GoPlusClient {
+  constructor(private readonly baseUrl: string, private readonly fetcher = fetch) {}
+
+  async getTokenSecurity(chainId: number, address: string): Promise<GoPlusSecurityPayload | null> {
+    const url = `${this.baseUrl}/token-security?chainId=${chainId}&address=${address}`;
+    const response = await this.fetcher(url);
+    if (!response.ok) throw new Error(`GoPlus request failed: ${response.status}`);
+    const body = (await response.json()) as GoPlusProxyResponse;
+    return body.result?.[address.toLowerCase()] ?? body.result?.[address] ?? null;
+  }
+}

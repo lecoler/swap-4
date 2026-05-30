@@ -1,0 +1,60 @@
+import { describe, expect, it, vi } from 'vitest';
+import { GeckoTerminalClient } from '../market/geckoterminal';
+import { calculateUsdValuation } from '../market/usd-valuation';
+import type { Token } from '../routefi/types';
+
+const tokenIn: Token = {
+  chainId: 1,
+  address: '0x1111111111111111111111111111111111111111',
+  symbol: 'A',
+  name: 'A',
+  decimals: 6,
+};
+
+const tokenOut: Token = {
+  chainId: 1,
+  address: '0x2222222222222222222222222222222222222222',
+  symbol: 'B',
+  name: 'B',
+  decimals: 18,
+};
+
+describe('market prices', () => {
+  it('loads simple token prices from GeckoTerminal', async () => {
+    const fetcher = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: {
+            attributes: {
+              token_prices: {
+                [tokenIn.address.toLowerCase()]: '1',
+              },
+            },
+          },
+        }),
+      ),
+    );
+    const client = new GeckoTerminalClient('https://api.geckoterminal.com/api/v2', fetcher);
+
+    const prices = await client.getTokenPrices('eth', [tokenIn.address]);
+
+    expect(prices[tokenIn.address.toLowerCase()]).toBe(1);
+  });
+
+  it('calculates USD valuation and estimated quote impact', () => {
+    const result = calculateUsdValuation({
+      tokenIn,
+      tokenOut,
+      amountInUnits: '100000000',
+      amountOutUnits: '90000000000000000000',
+      prices: {
+        [tokenIn.address.toLowerCase()]: 1,
+        [tokenOut.address.toLowerCase()]: 1,
+      },
+    });
+
+    expect(result.amountInUsd).toBe(100);
+    expect(result.amountOutUsd).toBe(90);
+    expect(result.estimatedImpactBps).toBe(1000);
+  });
+});
