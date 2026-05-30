@@ -49,6 +49,7 @@ export function buildFinalQuoteRequest(
   preview: PreviewQuote,
   user: `0x${string}`,
 ): FinalQuoteRequest {
+  // final quote 必须绑定 preview 返回的保护值，前端不能重新计算池子或 calldata。
   const next: FinalQuoteRequest = {
     chainId: previewRequest.chainId,
     tokenIn: previewRequest.tokenIn,
@@ -65,6 +66,7 @@ export function buildFinalQuoteRequest(
   };
 
   if (preview.quoteSide === 'EXACT_OUTPUT' && preview.maxAmountIn) {
+    // 后端文档定义：EXACT_OUTPUT 最终仍按 exact-input 交易，maxAmountIn 做输入，requestedAmountOut 做最小输出保护。
     next.amountIn = preview.maxAmountIn;
     next.amountOutMin = preview.requestedAmountOut;
   }

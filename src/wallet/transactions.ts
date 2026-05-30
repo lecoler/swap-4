@@ -28,6 +28,7 @@ export async function submitFinalQuote(
   let approveHash: `0x${string}` | undefined;
   if (finalQuote.needApprove && finalQuote.approveTx) {
     approveHash = await sendTxPayload(state, finalQuote.approveTx);
+    // 必须等待授权上链后再提交 swap，否则部分钱包/节点会因为 allowance 未生效而失败。
     await waitForReceipt(approveHash);
   }
   const swapHash = await sendTxPayload(state, finalQuote.swapTx);

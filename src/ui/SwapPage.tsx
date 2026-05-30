@@ -18,6 +18,7 @@ import { requestWalletConnection, switchWalletChain } from '../wallet/eip1193';
 import { getWalletLaunchGuidance } from '../wallet/wallet-launch';
 import type { WalletState, WalletTarget } from '../wallet/wallet-types';
 import { submitFinalQuote } from '../wallet/transactions';
+import { readTokenBalance } from '../wallet/balances';
 import { Header } from './Header';
 import { ImportTokenDialog } from './ImportTokenDialog';
 import { ManageTokensDialog } from './ManageTokensDialog';
@@ -88,6 +89,8 @@ export function SwapPage() {
   const [error, setError] = useState('');
   const [txStatus, setTxStatus] = useState('');
   const [txHash, setTxHash] = useState('');
+  const [payBalance, setPayBalance] = useState<string>();
+  const [receiveBalance, setReceiveBalance] = useState<string>();
   const [selectorSide, setSelectorSide] = useState<EditedSide | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
@@ -99,6 +102,7 @@ export function SwapPage() {
 
   useEffect(() => {
     setWallets(detectWalletProviders());
+    // session 只保存在内存中，符合后端文档建议，避免长期暴露给插件或 XSS。
     routeFi
       .createClientSession()
       .then((session) => routeFi.setSessionToken(session.sessionToken))
@@ -123,6 +127,36 @@ export function SwapPage() {
   }, [chainId]);
 
   useEffect(() => {
+    let ignore = false;
+    setPayBalance(undefined);
+    setReceiveBalance(undefined);
+    if (!wallet) return;
+
+    const loadBalances = async () => {
+      try {
+        const [nextPayBalance, nextReceiveBalance] = await Promise.all([
+          tokenIn ? readTokenBalance(wallet.account, tokenIn) : Promise.resolve(undefined),
+          tokenOut ? readTokenBalance(wallet.account, tokenOut) : Promise.resolve(undefined),
+        ]);
+        if (!ignore) {
+          setPayBalance(nextPayBalance);
+          setReceiveBalance(nextReceiveBalance);
+        }
+      } catch {
+        if (!ignore) {
+          setPayBalance(undefined);
+          setReceiveBalance(undefined);
+        }
+      }
+    };
+
+    void loadBalances();
+    return () => {
+      ignore = true;
+    };
+  }, [wallet, tokenIn, tokenOut]);
+
+  useEffect(() => {
     setFinalQuote(undefined);
     setPreview(undefined);
     setValuation(undefined);
@@ -134,6 +168,7 @@ export function SwapPage() {
       return;
     }
 
+    // 只接受当前输入对应的 preview，旧请求晚返回时不允许覆盖 UI 状态。
     let cancelled = false;
     const timeout = window.setTimeout(async () => {
       setStatus('previewLoading');
@@ -175,6 +210,7 @@ export function SwapPage() {
               );
             }
           } catch {
+            // GeckoTerminal 属于展示增强，失败时降级为空，不能影响 RouteFi 报价可交易性。
             if (!cancelled) setValuation(undefined);
           }
         }
@@ -314,8 +350,8 @@ export function SwapPage() {
   };
 
   const quickAmount = (percent: number) => {
-    if (!payAmount || Number(payAmount) <= 0) return;
-    const next = (Number(payAmount) * (percent / 100)).toString();
+    if (!payBalance || Number(payBalance) <= 0) return;
+    const next = (Number(payBalance) * (percent / 100)).toString();
     setEditedSide('pay');
     setPayAmount(next);
   };
@@ -336,6 +372,8 @@ export function SwapPage() {
           tokenOut={tokenOut}
           payAmount={payAmount}
           receiveAmount={receiveAmount}
+          payBalance={payBalance}
+          receiveBalance={receiveBalance}
           status={status}
           error={error}
           valuation={valuation}

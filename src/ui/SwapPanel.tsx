@@ -10,6 +10,8 @@ interface SwapPanelProps {
   tokenOut?: Token;
   payAmount: string;
   receiveAmount: string;
+  payBalance?: string;
+  receiveBalance?: string;
   status: SwapStatus;
   error?: string;
   valuation?: ValuationResult;
@@ -48,6 +50,7 @@ export function SwapPanel(props: SwapPanelProps) {
         label="支付"
         amount={props.payAmount}
         token={props.tokenIn}
+        balance={props.payBalance}
         usd={props.valuation?.amountInUsd}
         onAmount={props.onPayAmount}
         onToken={props.onSelectPayToken}
@@ -62,6 +65,7 @@ export function SwapPanel(props: SwapPanelProps) {
         label="期望接收"
         amount={props.receiveAmount}
         token={props.tokenOut}
+        balance={props.receiveBalance}
         usd={props.valuation?.amountOutUsd}
         onAmount={props.onReceiveAmount}
         onToken={props.onSelectReceiveToken}

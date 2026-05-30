@@ -37,6 +37,7 @@ export class RouteFiClient {
   }
 
   setSessionToken(sessionToken: string | null | undefined): void {
+    // session token 只作为请求头发送，不持久化到 localStorage。
     this.sessionToken = sessionToken ?? null;
   }
 
