@@ -102,12 +102,14 @@ export function SwapPage() {
 
   useEffect(() => {
     setWallets(detectWalletProviders());
+  }, []);
+
+  useEffect(() => {
     // session 只保存在内存中，符合后端文档建议，避免长期暴露给插件或 XSS。
     routeFi
-      .createClientSession()
-      .then((session) => routeFi.setSessionToken(session.sessionToken))
+      .createClientSession({ chainId, wallet: wallet?.account })
       .catch(() => routeFi.setSessionToken(null));
-  }, []);
+  }, [chainId, wallet?.account]);
 
   useEffect(() => {
     let ignore = false;
@@ -183,6 +185,7 @@ export function SwapPage() {
           quoteSide,
           slippageBps,
           feeMode: 'FROM_INPUT',
+          feeConfigVersion: getChain(chainId).feeConfigVersion,
         });
         const nextPreview = await routeFi.previewSwap(request);
         if (cancelled) return;
@@ -308,6 +311,7 @@ export function SwapPage() {
           quoteSide: quoteSideFromEditedSide(editedSide),
           slippageBps,
           feeMode: 'FROM_INPUT',
+          feeConfigVersion: getChain(chainId).feeConfigVersion,
           user: activeWallet.account,
         });
       const nextFinal =

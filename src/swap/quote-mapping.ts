@@ -7,6 +7,7 @@ import type {
   Token,
 } from '../routefi/types';
 import { decimalToUnits } from './amount';
+import { createNonce } from './nonce';
 
 export interface BuildPreviewInput {
   chainId: number;
@@ -17,6 +18,7 @@ export interface BuildPreviewInput {
   quoteSide: QuoteSide;
   slippageBps: number;
   feeMode: FeeMode;
+  feeConfigVersion?: string;
   user?: `0x${string}`;
 }
 
@@ -28,6 +30,7 @@ export function buildPreviewRequest(input: BuildPreviewInput): PreviewRequest {
     quoteSide: input.quoteSide,
     slippageBps: input.slippageBps,
     feeMode: input.feeMode,
+    feeConfigVersion: input.feeConfigVersion,
     user: input.user,
   };
 
@@ -57,12 +60,15 @@ export function buildFinalQuoteRequest(
     quoteSide: previewRequest.quoteSide,
     slippageBps: previewRequest.slippageBps,
     feeMode: previewRequest.feeMode,
+    feeConfigVersion: previewRequest.feeConfigVersion ?? '7',
     amountIn: previewRequest.amountIn,
     amountOutMin: preview.amountOutMin,
     user,
     recipient: user,
+    deadline: String(Math.floor(Date.now() / 1000) + 10 * 60),
     previewQuoteId: preview.previewQuoteId,
     routeSnapshotKey: preview.routeSnapshotKey,
+    nonce: createNonce(),
   };
 
   if (preview.quoteSide === 'EXACT_OUTPUT' && preview.maxAmountIn) {

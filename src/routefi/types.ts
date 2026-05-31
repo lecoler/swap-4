@@ -6,7 +6,7 @@ export interface Token {
   chainId: number;
   address: Address;
   symbol: string;
-  name: string;
+  name?: string;
   decimals: number;
   logoUrl?: string;
   imported?: boolean;
@@ -31,6 +31,7 @@ export interface PreviewRequest {
   quoteSide: QuoteSide;
   slippageBps: number;
   feeMode: FeeMode;
+  feeConfigVersion?: string;
   user?: Address;
 }
 
@@ -57,6 +58,9 @@ export interface FinalQuoteRequest extends PreviewRequest {
   routeSnapshotKey?: string;
   user: Address;
   recipient: Address;
+  deadline: string;
+  feeConfigVersion: string;
+  nonce: string;
 }
 
 export interface TxPayload {
@@ -77,4 +81,9 @@ export interface FinalQuote {
 export interface ClientSession {
   sessionToken: string | null;
   expiresAt?: string;
+}
+
+export interface ClientSessionRequest {
+  chainId: number;
+  wallet?: Address;
 }

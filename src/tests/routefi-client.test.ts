@@ -39,6 +39,50 @@ describe('RouteFiClient', () => {
     await expect(client.getTokens(1)).rejects.toBeInstanceOf(RouteFiError);
   });
 
+  it('normalizes wrapped token responses from the backend', async () => {
+    const fetcher = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          tokens: [
+            {
+              address: '0x0000000000000000000000000000000000000000',
+              symbol: 'BNB',
+              decimals: 18,
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+    const client = new RouteFiClient('https://api.example.com', fetcher);
+
+    await expect(client.getTokens(56)).resolves.toEqual([
+      {
+        chainId: 56,
+        address: '0x0000000000000000000000000000000000000000',
+        symbol: 'BNB',
+        name: 'BNB',
+        decimals: 18,
+      },
+    ]);
+  });
+
+  it('creates a client session with chain id', async () => {
+    const fetcher = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ sessionToken: 'session_1' }), { status: 200 }),
+    );
+    const client = new RouteFiClient('https://api.example.com', fetcher);
+
+    await client.createClientSession({ chainId: 56 });
+
+    expect(fetcher).toHaveBeenCalledWith(
+      'https://api.example.com/v1/client-session',
+      expect.objectContaining({
+        body: JSON.stringify({ chainId: 56 }),
+      }),
+    );
+  });
+
   it('sends the RouteFi session header after session is set', async () => {
     const fetcher = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ previewQuoteId: 'pq_1', quoteSide: 'EXACT_INPUT' }), {

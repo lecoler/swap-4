@@ -18,15 +18,15 @@ const tokens = [
 ];
 
 export async function mockRouteFi(page: Page) {
-  await page.route('**/api/v1/client-session', async (route) => {
+  await page.route('**/v1/client-session', async (route) => {
     await route.fulfill({ json: { sessionToken: 'session_1' } });
   });
 
-  await page.route('**/api/v1/tokens**', async (route) => {
-    await route.fulfill({ json: tokens });
+  await page.route('**/v1/tokens**', async (route) => {
+    await route.fulfill({ json: { tokens } });
   });
 
-  await page.route('**/api/v1/swap-preview', async (route) => {
+  await page.route('**/v1/swap-preview', async (route) => {
     const body = route.request().postDataJSON() as { quoteSide: string; amountIn?: string; amountOut?: string };
     const exactInput = body.quoteSide === 'EXACT_INPUT';
     await route.fulfill({
@@ -51,15 +51,27 @@ export async function mockRouteFi(page: Page) {
     });
   });
 
-  await page.route('**/api/v1/signed-multihop-quote', async (route) => {
+  await page.route('**/v1/signed-multihop-quote', async (route) => {
     const body = route.request().postDataJSON() as {
       user?: string;
       recipient?: string;
       amountIn?: string;
       amountOut?: string;
       amountOutMin?: string;
+      deadline?: string;
+      feeConfigVersion?: string;
+      nonce?: string;
     };
-    if (!body.user || !body.recipient || !body.amountIn || body.amountOut || !body.amountOutMin) {
+    if (
+      !body.user ||
+      !body.recipient ||
+      !body.amountIn ||
+      body.amountOut ||
+      !body.amountOutMin ||
+      !body.deadline ||
+      !body.feeConfigVersion ||
+      !body.nonce
+    ) {
       await route.fulfill({ status: 400, json: { message: 'Invalid final quote body' } });
       return;
     }

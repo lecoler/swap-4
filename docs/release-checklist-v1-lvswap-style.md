@@ -1,4 +1,4 @@
-# RouteFi Swap V1 Release Checklist
+# MomoSwap V1 Release Checklist
 
 - Pay amount input triggers EXACT_INPUT preview.
 - Receive amount input triggers EXACT_OUTPUT preview.

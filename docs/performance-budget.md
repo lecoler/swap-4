@@ -1,4 +1,4 @@
-# RouteFi Swap V1 Performance Budget
+# MomoSwap V1 Performance Budget
 
 ## Current Build
 
@@ -8,7 +8,7 @@ Measured with `npm run build`.
 |---|---:|
 | `dist/index.html` | 0.29KB gzip |
 | CSS | 1.63KB gzip |
-| Main JS | 97.01KB gzip |
+| Main JS | 97.25KB gzip |
 | Async JS | 1.33KB gzip |
 
 ## Budget

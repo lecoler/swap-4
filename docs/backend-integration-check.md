@@ -1,0 +1,29 @@
+# MomoSwap Backend Integration Check
+
+Backend checked: `http://192.168.31.119:8080`
+
+## Verified
+
+- `POST /v1/client-session` works when `chainId` is provided.
+- `GET /v1/tokens?chainId=56` returns `{ tokens: [...] }`.
+- `POST /v1/swap-preview` returns `previewQuoteId`, `routeSnapshotKey`, `amountOutMin`, route data, and warnings.
+- `POST /v1/signed-multihop-quote` returns `swapTx` when final request includes:
+  - `user`
+  - `recipient`
+  - `amountIn`
+  - `amountOutMin`
+  - `deadline`
+  - `nonce` as decimal integer string
+  - `feeMode`
+  - `feeConfigVersion: "7"` for BNB Chain
+
+## Browser Deployment Note
+
+Direct browser calls from a static site still require backend CORS.
+
+Observed during local check:
+
+- `GET /v1/tokens` with `Origin` returns no `Access-Control-Allow-Origin`.
+- `OPTIONS /v1/tokens` returns `403`.
+
+Until CORS is enabled, deploy the static frontend behind the same origin as the backend, or add a same-origin reverse proxy for `/v1/*`.

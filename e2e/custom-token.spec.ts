@@ -5,6 +5,8 @@ test('custom token management entry points are available', async ({ page }) => {
   await mockRouteFi(page);
 
   await page.goto('/');
+  await expect(page).toHaveTitle('MomoSwap');
+  await expect(page.getByText('MomoSwap')).toBeVisible();
   await page.getByRole('button', { name: 'USDT' }).click();
   await page.getByRole('button', { name: '管理代币' }).click();
 

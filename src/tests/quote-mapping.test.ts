@@ -29,6 +29,7 @@ describe('quote mapping', () => {
       quoteSide: 'EXACT_INPUT',
       slippageBps: 50,
       feeMode: 'FROM_INPUT',
+      feeConfigVersion: '7',
     });
 
     expect(request.amountIn).toBe('10000000');
@@ -45,6 +46,7 @@ describe('quote mapping', () => {
       quoteSide: 'EXACT_OUTPUT',
       slippageBps: 50,
       feeMode: 'FROM_INPUT',
+      feeConfigVersion: '7',
     });
 
     expect(request.amountOut).toBe('100000000000000000');
@@ -61,6 +63,7 @@ describe('quote mapping', () => {
       quoteSide: 'EXACT_OUTPUT',
       slippageBps: 50,
       feeMode: 'FROM_INPUT',
+      feeConfigVersion: '7',
     });
 
     const finalRequest = buildFinalQuoteRequest(
@@ -80,5 +83,8 @@ describe('quote mapping', () => {
     expect(finalRequest.amountOutMin).toBe('100000000000000000');
     expect(finalRequest.user).toBe('0x1111111111111111111111111111111111111111');
     expect(finalRequest.recipient).toBe('0x1111111111111111111111111111111111111111');
+    expect(finalRequest.feeConfigVersion).toBe('7');
+    expect(finalRequest.nonce).toMatch(/^\d+$/);
+    expect(Number(finalRequest.deadline)).toBeGreaterThan(Math.floor(Date.now() / 1000));
   });
 });

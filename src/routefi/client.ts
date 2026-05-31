@@ -1,5 +1,6 @@
 import type {
   ClientSession,
+  ClientSessionRequest,
   FinalQuote,
   FinalQuoteRequest,
   PreviewQuote,
@@ -32,8 +33,10 @@ export class RouteFiClient {
     private readonly fetcher: typeof fetch = (input, init) => globalThis.fetch(input, init),
   ) {}
 
-  createClientSession(): Promise<ClientSession> {
-    return this.post('/v1/client-session', {});
+  async createClientSession(request: ClientSessionRequest): Promise<ClientSession> {
+    const session = await this.post<ClientSession>('/v1/client-session', request);
+    this.setSessionToken(session.sessionToken);
+    return session;
   }
 
   setSessionToken(sessionToken: string | null | undefined): void {
@@ -41,8 +44,14 @@ export class RouteFiClient {
     this.sessionToken = sessionToken ?? null;
   }
 
-  getTokens(chainId: number): Promise<Token[]> {
-    return this.get(`/v1/tokens?chainId=${chainId}`);
+  async getTokens(chainId: number): Promise<Token[]> {
+    const response = await this.get<Token[] | { tokens: Token[] }>(`/v1/tokens?chainId=${chainId}`);
+    const tokens = Array.isArray(response) ? response : response.tokens;
+    return tokens.map((token) => ({
+      ...token,
+      chainId: token.chainId ?? chainId,
+      name: token.name ?? token.symbol,
+    }));
   }
 
   previewSwap(request: PreviewRequest): Promise<PreviewQuote> {

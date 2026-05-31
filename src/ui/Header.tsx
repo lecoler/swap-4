@@ -18,8 +18,8 @@ export function Header(props: HeaderProps) {
   return (
     <header class="topbar">
       <div class="brand">
-        <span class="brand-mark">R</span>
-        <span class="brand-name">RouteFi Swap</span>
+          <span class="brand-mark">M</span>
+          <span class="brand-name">MomoSwap</span>
       </div>
       <div class="top-actions">
         <select

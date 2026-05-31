@@ -5,6 +5,7 @@ export interface AppChain {
   key: string;
   name: string;
   geckoNetwork: string | null;
+  feeConfigVersion: string;
   nativeCurrency: {
     name: string;
     symbol: string;
@@ -22,6 +23,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     key: 'ethereum',
     name: 'Ethereum',
     geckoNetwork: 'eth',
+    feeConfigVersion: '1',
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
     rpcUrls: ['https://ethereum.publicnode.com'],
     blockExplorerUrl: 'https://etherscan.io',
@@ -31,6 +33,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     key: 'bsc',
     name: 'BNB Chain',
     geckoNetwork: 'bsc',
+    feeConfigVersion: '7',
     nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
     rpcUrls: ['https://bsc-dataseed.binance.org'],
     blockExplorerUrl: 'https://bscscan.com',
@@ -40,6 +43,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     key: 'base',
     name: 'Base',
     geckoNetwork: 'base',
+    feeConfigVersion: '1',
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
     rpcUrls: ['https://mainnet.base.org'],
     blockExplorerUrl: 'https://basescan.org',
@@ -49,6 +53,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     key: 'xlayer',
     name: 'X Layer',
     geckoNetwork: null,
+    feeConfigVersion: '1',
     nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 },
     rpcUrls: ['https://rpc.xlayer.tech'],
     blockExplorerUrl: 'https://www.oklink.com/xlayer',
