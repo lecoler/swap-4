@@ -22,6 +22,22 @@ export async function requestWalletConnection(
   };
 }
 
+export async function readWalletConnection(
+  provider: Eip1193Provider,
+  walletId: WalletId,
+): Promise<WalletState | undefined> {
+  const accounts = await provider.request<string[]>({ method: 'eth_accounts' });
+  const account = accounts[0] as `0x${string}` | undefined;
+  if (!account) return undefined;
+  const chainHex = await provider.request<string>({ method: 'eth_chainId' });
+  return {
+    provider,
+    walletId,
+    account,
+    chainId: Number.parseInt(chainHex, 16),
+  };
+}
+
 export async function switchWalletChain(
   provider: Eip1193Provider,
   chainId: number,

@@ -6,6 +6,7 @@ export async function installMockWallet(page: Page) {
       isMetaMask: true,
       request: async ({ method }: { method: string }) => {
         if (method === 'eth_requestAccounts') return ['0x1111111111111111111111111111111111111111'];
+        if (method === 'eth_accounts') return ['0x1111111111111111111111111111111111111111'];
         if (method === 'eth_chainId') return '0x38';
         if (method === 'eth_sendTransaction') return '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
         if (method === 'wallet_switchEthereumChain') return null;
@@ -28,6 +29,7 @@ export async function installMultiWallet(page: Page) {
       [flag]: true,
       request: async ({ method }: { method: string }) => {
         if (method === 'eth_requestAccounts') return ['0x1111111111111111111111111111111111111111'];
+        if (method === 'eth_accounts') return ['0x1111111111111111111111111111111111111111'];
         if (method === 'eth_chainId') return '0x38';
         return null;
       },

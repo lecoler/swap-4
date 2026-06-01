@@ -5,8 +5,9 @@ import type { AppRoute } from '../app/routes';
 import { getStoredLocale, initLocale, setLocale, t, type Locale } from '../i18n';
 import { applyTheme, getStoredTheme, storeTheme, type ThemeMode } from '../theme/theme';
 import { detectWalletProviders } from '../wallet/providers';
-import { requestWalletConnection } from '../wallet/eip1193';
+import { readWalletConnection, requestWalletConnection } from '../wallet/eip1193';
 import { getWalletLaunchGuidance } from '../wallet/wallet-launch';
+import { clearStoredWalletId, getStoredWalletId, storeWalletId } from '../wallet/wallet-persistence';
 import type { WalletState, WalletTarget } from '../wallet/wallet-types';
 import { NetworkDialog } from '../ui/NetworkDialog';
 import { WalletDialog } from '../ui/WalletDialog';
@@ -32,9 +33,43 @@ export function AppShell() {
   }, []);
 
   useEffect(() => {
-    setWallets(detectWalletProviders());
+    const detected = detectWalletProviders();
+    setWallets(detected);
     initLocale();
+    const storedWalletId = getStoredWalletId();
+    const target = detected.find((item) => item.id === storedWalletId);
+    if (target) {
+      readWalletConnection(target.provider, target.id)
+        .then((nextWallet) => {
+          if (nextWallet) setWallet(nextWallet);
+          else clearStoredWalletId();
+        })
+        .catch(() => clearStoredWalletId());
+    }
   }, []);
+
+  useEffect(() => {
+    if (!wallet?.provider.on) return;
+    const onAccountsChanged = (accounts: unknown) => {
+      const nextAccount = Array.isArray(accounts) ? (accounts[0] as `0x${string}` | undefined) : undefined;
+      if (!nextAccount) {
+        clearStoredWalletId();
+        setWallet(undefined);
+        return;
+      }
+      setWallet((current) => (current ? { ...current, account: nextAccount } : current));
+    };
+    const onChainChanged = (chainHex: unknown) => {
+      if (typeof chainHex !== 'string') return;
+      setWallet((current) => (current ? { ...current, chainId: Number.parseInt(chainHex, 16) } : current));
+    };
+    wallet.provider.on('accountsChanged', onAccountsChanged);
+    wallet.provider.on('chainChanged', onChainChanged);
+    return () => {
+      wallet.provider.removeListener?.('accountsChanged', onAccountsChanged);
+      wallet.provider.removeListener?.('chainChanged', onChainChanged);
+    };
+  }, [wallet?.provider]);
 
   useEffect(() => {
     applyTheme(themeMode);
@@ -57,6 +92,7 @@ export function AppShell() {
     const target = selected ?? detected[0];
     if (!target) throw new Error(getWalletLaunchGuidance('injected'));
     const nextWallet = await requestWalletConnection(target.provider, target.id);
+    storeWalletId(nextWallet.walletId);
     setWallet(nextWallet);
     setWalletOpen(false);
     return nextWallet;
