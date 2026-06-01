@@ -2,7 +2,7 @@
 
 Backend checked: `http://192.168.31.119:8080`
 
-Configured frontend base URL: `http://192.168.31.119:18080`
+Configured frontend base URL: `http://192.168.31.119:8080`
 
 ## Verified
 
@@ -32,9 +32,9 @@ Until CORS is enabled, deploy the static frontend behind the same origin as the 
 
 ## 2026-06-01 Update
 
-The frontend is configured to use `http://192.168.31.119:18080` in both development and production env files.
+The frontend is configured to use `http://192.168.31.119:8080` in both development and production env files.
 
 Current endpoint check result:
 
 - `http://192.168.31.119:8080/v1/tokens?chainId=56` returns `200`.
-- `http://192.168.31.119:18080/v1/tokens?chainId=56` returns `404` at the time of this check.
+- `http://192.168.31.119:18080/v1/tokens?chainId=56` returned `404` during the mistaken-port check.
