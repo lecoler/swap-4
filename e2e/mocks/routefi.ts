@@ -43,6 +43,7 @@ export async function mockRouteFi(page: Page) {
         cacheStatus: 'fresh',
         warnings: [
           'Preview quote is not signed and does not include calldata.',
+          'Preview quote is bucketed; final quote will use exact amountIn.',
           'Final signed quote re-quotes the selected route before signing.',
           'Route memory was used; final quote will re-quote exact route.',
           'antiAbuseRiskLevel=LOW',

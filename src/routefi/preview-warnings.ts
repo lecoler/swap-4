@@ -1,5 +1,6 @@
 const TECHNICAL_NOTICE_PREFIXES = [
   'preview quote is not signed',
+  'preview quote is bucketed',
   'final signed quote re-quotes',
   'route memory was used',
 ];
