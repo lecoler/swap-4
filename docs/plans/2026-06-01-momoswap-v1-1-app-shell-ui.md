@@ -171,7 +171,7 @@
 Updated: 2026-06-01
 
 - [x] Plan saved in `docs/plans`.
-- [x] Local static asset manifest added for chains, tokens, wallets, and fallbacks.
+- [x] Local static asset manifest added for chains, native tokens, pool icons, wallets, and fallbacks.
 - [x] Theme foundation added with `system / light / dark`.
 - [x] i18n foundation added with `zh-CN / en-US`.
 - [x] Hash router added for `#/swap`, `#/liquidity`, `#/portfolio`, and `#/history`.
@@ -181,10 +181,11 @@ Updated: 2026-06-01
 - [x] Placeholder pages added for future modules.
 - [x] `npm run check` passed.
 - [x] `npm run test:e2e` passed.
+- [x] Authorized assets copied from `D:\items\.tmp\musk-swap3.0\apps\web\public\images`.
 
 Remaining follow-up work:
 
 - [ ] Translate the legacy Swap page strings into i18n keys.
-- [ ] Replace placeholder SVGs with licensed official assets where approved.
+- [ ] Replace remaining placeholder wallet/token SVGs with approved official assets if better source files are provided.
 - [ ] Add full liquidity management business flow in a future plan.
 - [ ] Add optional WalletConnect as a lazy-loaded V2 feature if required.

@@ -351,6 +351,13 @@ button:disabled {
   text-align: right;
 }
 
+.detail-value {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
 .risk-badge {
   border-radius: 6px;
   font-size: 12px;
