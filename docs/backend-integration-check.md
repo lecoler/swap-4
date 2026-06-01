@@ -2,7 +2,11 @@
 
 Backend checked: `http://192.168.31.119:8080`
 
-Configured frontend base URL: `http://192.168.31.119:8080`
+Configured production frontend base URL: `http://192.168.31.119:8080`
+
+Configured development frontend base URL: `/api`
+
+Development proxy: `/api/*` -> `http://192.168.31.119:8080/*`
 
 ## Verified
 
