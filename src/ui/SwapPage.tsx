@@ -9,6 +9,7 @@ import { RouteFiClient } from '../routefi/client';
 import { friendlyError } from '../routefi/errors';
 import type { FinalQuote, PreviewQuote, Token } from '../routefi/types';
 import { decimalToUnits, unitsToDecimal } from '../swap/amount';
+import { buildQuoteCacheKey, getCachedPreview, setCachedPreview } from '../swap/quote-cache';
 import { buildFinalQuoteRequest, buildPreviewRequest } from '../swap/quote-mapping';
 import { quoteSideFromEditedSide, type EditedSide } from '../swap/quote-mode';
 import { finishQuoteTiming, startQuoteTiming } from '../swap/quote-timing';
@@ -99,6 +100,9 @@ export function SwapPage(props: SwapPageProps) {
   const [slippageBps, setSlippageBps] = useState(50);
   const [status, setStatus] = useState<SwapStatus>('idle');
   const [preview, setPreview] = useState<PreviewQuote>();
+  const [previewKey, setPreviewKey] = useState('');
+  const [executablePreviewKey, setExecutablePreviewKey] = useState('');
+  const [currentQuoteKey, setCurrentQuoteKey] = useState('');
   const [finalQuote, setFinalQuote] = useState<FinalQuote>();
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [risk, setRisk] = useState<TokenRiskSummary>();
@@ -114,6 +118,13 @@ export function SwapPage(props: SwapPageProps) {
 
   const customTokens = useMemo(() => getCustomTokens(chainId), [chainId, tokens.length]);
   const activeAmount = editedSide === 'pay' ? payAmount : receiveAmount;
+  const isPreviewFresh = Boolean(
+    preview &&
+      previewKey &&
+      previewKey === currentQuoteKey &&
+      executablePreviewKey === currentQuoteKey &&
+      status !== 'previewLoading',
+  );
   const valuation: ValuationResult | undefined = useMemo(() => {
     if (!tokenIn || !tokenOut) return undefined;
     return calculateUsdValuation({
@@ -184,34 +195,54 @@ export function SwapPage(props: SwapPageProps) {
 
   useEffect(() => {
     setFinalQuote(undefined);
-    setPreview(undefined);
+    setExecutablePreviewKey('');
     setError('');
 
     if (!tokenIn || !tokenOut) return;
     if (!activeAmount || Number(activeAmount) <= 0) {
       setStatus('idle');
+      setCurrentQuoteKey('');
+      setExecutablePreviewKey('');
       return;
     }
+
+    const quoteSide = quoteSideFromEditedSide(editedSide);
+    let request;
+    try {
+      request = buildPreviewRequest({
+        chainId,
+        tokenIn,
+        tokenOut,
+        payAmount,
+        receiveAmount,
+        quoteSide,
+        slippageBps,
+        feeMode: 'FROM_INPUT',
+        feeConfigVersion: getChain(chainId).feeConfigVersion,
+      });
+    } catch {
+      setStatus('idle');
+      setCurrentQuoteKey('');
+      setExecutablePreviewKey('');
+      return;
+    }
+    const quoteKey = buildQuoteCacheKey(request);
+    setCurrentQuoteKey(quoteKey);
 
     // 只接受当前输入对应的 preview，旧请求晚返回时不允许覆盖 UI 状态。
     let cancelled = false;
     const controller = new AbortController();
     setStatus('previewLoading');
+    const cachedPreview = getCachedPreview(quoteKey);
+    if (cachedPreview) {
+      setPreview(cachedPreview);
+      setPreviewKey(quoteKey);
+      if (quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(cachedPreview, tokenOut));
+      else setPayAmount(previewInput(cachedPreview, tokenIn));
+    }
     const timeout = window.setTimeout(async () => {
       const timing = startQuoteTiming('swap-preview');
       try {
-        const quoteSide = quoteSideFromEditedSide(editedSide);
-        const request = buildPreviewRequest({
-          chainId,
-          tokenIn,
-          tokenOut,
-          payAmount,
-          receiveAmount,
-          quoteSide,
-          slippageBps,
-          feeMode: 'FROM_INPUT',
-          feeConfigVersion: getChain(chainId).feeConfigVersion,
-        });
         const nextPreview = await routeFi.previewSwap(request, { signal: controller.signal });
         finishQuoteTiming(timing, {
           status: 'success',
@@ -220,9 +251,13 @@ export function SwapPage(props: SwapPageProps) {
           quoteSide,
           tokenIn: tokenIn.symbol,
           tokenOut: tokenOut.symbol,
+          cacheStatus: cachedPreview ? 'hit' : 'miss',
         });
         if (cancelled) return;
+        setCachedPreview(quoteKey, nextPreview);
         setPreview(nextPreview);
+        setPreviewKey(quoteKey);
+        setExecutablePreviewKey(quoteKey);
         if (quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(nextPreview, tokenOut));
         else setPayAmount(previewInput(nextPreview, tokenIn));
         setStatus('previewReady');
@@ -234,6 +269,7 @@ export function SwapPage(props: SwapPageProps) {
             chainId,
             tokenIn: tokenIn.symbol,
             tokenOut: tokenOut.symbol,
+            cacheStatus: cachedPreview ? 'hit' : 'miss',
           });
           return;
         }
@@ -243,6 +279,7 @@ export function SwapPage(props: SwapPageProps) {
           chainId,
           tokenIn: tokenIn.symbol,
           tokenOut: tokenOut.symbol,
+          cacheStatus: cachedPreview ? 'hit' : 'miss',
         });
         if (cancelled) return;
         setStatus('error');
@@ -313,7 +350,7 @@ export function SwapPage(props: SwapPageProps) {
         activeWallet = { ...wallet, chainId };
         props.onWalletChange(activeWallet);
       }
-      if (!preview || !tokenIn || !tokenOut) {
+      if (!preview || !tokenIn || !tokenOut || !isPreviewFresh) {
         setError('请先输入金额并等待报价。');
         return;
       }
@@ -412,6 +449,7 @@ export function SwapPage(props: SwapPageProps) {
         <div>
           <QuoteDetails
             preview={preview}
+            stale={Boolean(preview && !isPreviewFresh)}
             tokenIn={tokenIn}
             tokenOut={tokenOut}
             slippageBps={slippageBps}
