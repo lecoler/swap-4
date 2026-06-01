@@ -19,6 +19,7 @@ test('user can quote and submit an exact-input swap', async ({ page }) => {
   await expect(page.getByText('Preview quote is not signed')).toHaveCount(0);
   await expect(page.getByText('Preview quote is bucketed')).toHaveCount(0);
   await expect(page.getByText('Fast route mode returned early')).toHaveCount(0);
+  await expect(page.getByText('Desired-output preview uses exact-input execution')).toHaveCount(0);
   await expect(page.getByText('antiAbuseRiskLevel=LOW')).toHaveCount(0);
   await expect(page.getByText('报价来源')).toHaveCount(0);
   await expect(page.getByText('缓存状态')).toHaveCount(0);

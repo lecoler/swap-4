@@ -13,6 +13,15 @@ const HIDDEN_ANTI_ABUSE_NOTICES = new Set([
   'antiabusereason=ok',
 ]);
 
+function isTechnicalPreviewNotice(normalized: string): boolean {
+  // RouteFi 的 preview/final/re-quote 说明属于内部报价机制，不作为用户可操作提示展示。
+  if (TECHNICAL_NOTICE_PREFIXES.some((prefix) => normalized.startsWith(prefix))) return true;
+  if (normalized.includes('desired-output preview')) return true;
+  if (normalized.includes('preview') && normalized.includes('final')) return true;
+  if (normalized.includes('re-quote') || normalized.includes('requote')) return true;
+  return false;
+}
+
 function antiAbuseNotice(warning: string): string | undefined {
   const [rawKey, rawValue = ''] = warning.split('=');
   const key = rawKey.trim();
@@ -40,7 +49,7 @@ export function userFacingPreviewWarnings(warnings: string[] | undefined): strin
     .map((warning) => {
       const normalized = warning.toLowerCase();
       if (HIDDEN_ANTI_ABUSE_NOTICES.has(normalized)) return undefined;
-      if (TECHNICAL_NOTICE_PREFIXES.some((prefix) => normalized.startsWith(prefix))) return undefined;
+      if (isTechnicalPreviewNotice(normalized)) return undefined;
       if (warning.startsWith('antiAbuse')) return antiAbuseNotice(warning);
       return warning;
     })

@@ -56,6 +56,7 @@ Preview note display fix:
 - Non-actionable RouteFi technical notes are no longer shown directly in the user-facing quote details.
 - `antiAbuseRiskLevel=LOW`, `antiAbuseTrustLevel=SESSION_VERIFIED`, `antiAbuseDegraded=false`, and `antiAbuseReason=OK` are treated as internal healthy-state signals.
 - `Fast route mode returned early`, bucketed preview, route memory, unsigned preview, and final re-quote notes are treated as internal RouteFi mechanics.
+- Desired-output preview / exact-input execution notes are also filtered as internal quote mechanics.
 - Quote source/cache status fields are removed from the user-facing details panel.
 
 V1.1 shell foundation:

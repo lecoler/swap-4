@@ -47,6 +47,7 @@ export async function mockRouteFi(page: Page) {
           'Fast route mode returned early; background exploration may update future quotes.',
           'Final signed quote re-quotes the selected route before signing.',
           'Route memory was used; final quote will re-quote exact route.',
+          'Desired-output preview uses exact-input execution; final output may be greater than requested amountOut.',
           'antiAbuseRiskLevel=LOW',
           'antiAbuseTrustLevel=SESSION_VERIFIED',
           'antiAbuseDegraded=false',
