@@ -6,6 +6,7 @@ describe('preview warnings', () => {
     const warnings = userFacingPreviewWarnings([
       'Preview quote is not signed and does not include calldata.',
       'Preview quote is bucketed; final quote will use exact amountIn.',
+      'Fast route mode returned early; background exploration may update future quotes.',
       'Final signed quote re-quotes the selected route before signing.',
       'Route memory was used; final quote will re-quote exact route.',
       'antiAbuseRiskLevel=LOW',
