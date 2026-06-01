@@ -30,6 +30,7 @@ const env = getEnv();
 const routeFi = new RouteFiClient(env.routeFiBaseUrl);
 const gecko = new GeckoTerminalClient(env.geckoTerminalBaseUrl);
 const goPlus = new GoPlusClient(env.riskApiBaseUrl);
+const QUOTE_DEBOUNCE_MS = 200;
 
 function fallbackTokens(chainId: number): Token[] {
   const chain = getChain(chainId);
@@ -195,8 +196,8 @@ export function SwapPage(props: SwapPageProps) {
     // 只接受当前输入对应的 preview，旧请求晚返回时不允许覆盖 UI 状态。
     let cancelled = false;
     const controller = new AbortController();
+    setStatus('previewLoading');
     const timeout = window.setTimeout(async () => {
-      setStatus('previewLoading');
       const timing = startQuoteTiming('swap-preview');
       try {
         const quoteSide = quoteSideFromEditedSide(editedSide);
@@ -214,7 +215,7 @@ export function SwapPage(props: SwapPageProps) {
         const nextPreview = await routeFi.previewSwap(request, { signal: controller.signal });
         finishQuoteTiming(timing, {
           status: 'success',
-          debounceMs: 450,
+          debounceMs: QUOTE_DEBOUNCE_MS,
           chainId,
           quoteSide,
           tokenIn: tokenIn.symbol,
@@ -229,7 +230,7 @@ export function SwapPage(props: SwapPageProps) {
         if (isAbortError(quoteError)) {
           finishQuoteTiming(timing, {
             status: 'aborted',
-            debounceMs: 450,
+            debounceMs: QUOTE_DEBOUNCE_MS,
             chainId,
             tokenIn: tokenIn.symbol,
             tokenOut: tokenOut.symbol,
@@ -238,7 +239,7 @@ export function SwapPage(props: SwapPageProps) {
         }
         finishQuoteTiming(timing, {
           status: 'error',
-          debounceMs: 450,
+          debounceMs: QUOTE_DEBOUNCE_MS,
           chainId,
           tokenIn: tokenIn.symbol,
           tokenOut: tokenOut.symbol,
@@ -247,7 +248,7 @@ export function SwapPage(props: SwapPageProps) {
         setStatus('error');
         setError(friendlyError(quoteError));
       }
-    }, 450);
+    }, QUOTE_DEBOUNCE_MS);
 
     return () => {
       cancelled = true;
