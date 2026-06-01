@@ -16,6 +16,8 @@ test('user can quote and submit an exact-input swap', async ({ page }) => {
   await expect(page.getByLabel('期望接收')).toHaveValue('99');
   await expect(page.getByText('V2 + V3')).toBeVisible();
   await expect(page.getByText('预估价格影响')).toBeVisible();
+  await expect(page.getByText('Preview quote is not signed')).toHaveCount(0);
+  await expect(page.getByText('antiAbuseRiskLevel=LOW')).toHaveCount(0);
 
   await page.getByRole('button', { name: '连接钱包' }).click();
   await expect(page.getByRole('button', { name: /0x1111/ })).toBeVisible();

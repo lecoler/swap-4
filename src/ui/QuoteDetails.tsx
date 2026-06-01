@@ -1,5 +1,6 @@
 import type { PreviewQuote, Token } from '../routefi/types';
 import type { ValuationResult } from '../market/usd-valuation';
+import { userFacingPreviewWarnings } from '../routefi/preview-warnings';
 import { unitsToDecimal, trimDecimal } from '../swap/amount';
 import { EstimatedPriceImpact } from './EstimatedPriceImpact';
 import { ProtocolSummary } from './ProtocolSummary';
@@ -15,6 +16,7 @@ interface QuoteDetailsProps {
 
 export function QuoteDetails(props: QuoteDetailsProps) {
   const { preview, tokenIn, tokenOut } = props;
+  const warnings = userFacingPreviewWarnings(preview?.warnings);
   const minReceived =
     preview?.amountOutMin && tokenOut
       ? `${trimDecimal(unitsToDecimal(preview.amountOutMin, tokenOut.decimals))} ${tokenOut.symbol}`
@@ -44,7 +46,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
         <EstimatedPriceImpact valuation={props.valuation} />
         <UsdValuation valuation={props.valuation} />
       </div>
-      {preview?.warnings?.length ? <div class="error">{preview.warnings.join('；')}</div> : null}
+      {warnings.length ? <div class="error">{warnings.join('；')}</div> : null}
     </section>
   );
 }

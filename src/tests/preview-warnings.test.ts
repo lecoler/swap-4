@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import { userFacingPreviewWarnings } from '../routefi/preview-warnings';
+
+describe('preview warnings', () => {
+  it('hides non-actionable RouteFi technical notices', () => {
+    const warnings = userFacingPreviewWarnings([
+      'Preview quote is not signed and does not include calldata.',
+      'Final signed quote re-quotes the selected route before signing.',
+      'Route memory was used; final quote will re-quote exact route.',
+      'antiAbuseRiskLevel=LOW',
+      'antiAbuseTrustLevel=SESSION_VERIFIED',
+      'antiAbuseDegraded=false',
+      'antiAbuseReason=OK',
+    ]);
+
+    expect(warnings).toEqual([]);
+  });
+
+  it('keeps actionable risk warnings in Chinese', () => {
+    const warnings = userFacingPreviewWarnings([
+      'antiAbuseRiskLevel=MEDIUM',
+      'antiAbuseDegraded=true',
+      'antiAbuseReason=RATE_LIMITED',
+      'liquidity is low',
+    ]);
+
+    expect(warnings).toEqual([
+      '当前交易触发风控复核，提交前会重新校验。',
+      '风控服务暂时降级，提交前会重新校验。',
+      '风控提示：RATE_LIMITED',
+      'liquidity is low',
+    ]);
+  });
+});

@@ -4,7 +4,7 @@ Date: 2026-06-01
 
 ## Automated Verification
 
-- `npm run test:unit`: passed, 9 files / 34 tests.
+- `npm run test:unit`: passed, 10 files / 36 tests.
 - `npm run test:e2e`: passed, 5 tests.
 - `npm run build`: passed.
 - Real GoPlus risk check in dev browser: passed. The risk panel displays `low` instead of `unknown` when GoPlus returns token security data.
@@ -50,6 +50,11 @@ USD valuation fix:
 - GeckoTerminal token prices are fetched independently from RouteFi preview.
 - Missing output quote no longer produces a fake `$0` receive valuation.
 - If RouteFi preview fails, the payment-side USD valuation can still render from the user's typed amount.
+
+Preview note display fix:
+
+- Non-actionable RouteFi technical notes are no longer shown directly in the user-facing quote details.
+- `antiAbuseRiskLevel=LOW`, `antiAbuseTrustLevel=SESSION_VERIFIED`, `antiAbuseDegraded=false`, and `antiAbuseReason=OK` are treated as internal healthy-state signals.
 
 ## Boundary
 

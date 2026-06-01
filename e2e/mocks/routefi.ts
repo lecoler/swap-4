@@ -41,6 +41,15 @@ export async function mockRouteFi(page: Page) {
         maxAmountIn: exactInput ? undefined : '102000000000000000000',
         source: 'routefi',
         cacheStatus: 'fresh',
+        warnings: [
+          'Preview quote is not signed and does not include calldata.',
+          'Final signed quote re-quotes the selected route before signing.',
+          'Route memory was used; final quote will re-quote exact route.',
+          'antiAbuseRiskLevel=LOW',
+          'antiAbuseTrustLevel=SESSION_VERIFIED',
+          'antiAbuseDegraded=false',
+          'antiAbuseReason=OK',
+        ],
         route: {
           label: 'V2 + V3',
           protocols: ['PancakeSwap'],
