@@ -8,7 +8,7 @@ Measured with `npm run build`.
 |---|---:|
 | `dist/index.html` | 0.29KB gzip |
 | CSS | 1.63KB gzip |
-| Main JS | 97.25KB gzip |
+| Main JS | 97.30KB gzip |
 | Async JS | 1.33KB gzip |
 
 ## Budget

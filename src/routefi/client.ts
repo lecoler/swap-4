@@ -14,15 +14,39 @@ async function readJson<T>(response: Response): Promise<T> {
   const data = text ? (JSON.parse(text) as unknown) : null;
 
   if (!response.ok) {
-    const body = data as { message?: string; error?: string; code?: string } | null;
-    throw new RouteFiError(
-      body?.message || body?.error || `RouteFi request failed: ${response.status}`,
-      response.status,
-      body?.code,
-    );
+    const body = data as RouteFiErrorBody | null;
+    throw new RouteFiError(readErrorMessage(body, response.status), response.status, readErrorCode(body));
   }
 
   return data as T;
+}
+
+interface RouteFiErrorBody {
+  message?: unknown;
+  error?: unknown;
+  code?: unknown;
+}
+
+function readErrorMessage(body: RouteFiErrorBody | null, status: number): string {
+  const candidates = [
+    body?.message,
+    typeof body?.error === 'object' && body.error ? (body.error as RouteFiErrorBody).message : undefined,
+    body?.error,
+  ];
+
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate.trim()) return candidate;
+  }
+
+  return `RouteFi request failed: ${status}`;
+}
+
+function readErrorCode(body: RouteFiErrorBody | null): string | undefined {
+  const candidates = [
+    body?.code,
+    typeof body?.error === 'object' && body.error ? (body.error as RouteFiErrorBody).code : undefined,
+  ];
+  return candidates.find((candidate): candidate is string => typeof candidate === 'string');
 }
 
 export class RouteFiClient {

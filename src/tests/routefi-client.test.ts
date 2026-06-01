@@ -39,6 +39,36 @@ describe('RouteFiClient', () => {
     await expect(client.getTokens(1)).rejects.toBeInstanceOf(RouteFiError);
   });
 
+  it('extracts nested backend error messages', async () => {
+    const fetcher = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: {
+            code: 'QUOTE_CALL_FAILED',
+            message: 'feeBps quote failed: NO_RPC_PROVIDER_AVAILABLE',
+          },
+        }),
+        { status: 400 },
+      ),
+    );
+    const client = new RouteFiClient('https://api.example.com', fetcher);
+
+    await expect(
+      client.previewSwap({
+        chainId: 56,
+        tokenIn: '0x0000000000000000000000000000000000000000',
+        tokenOut: '0x55d398326f99059ff775485246999027b3197955',
+        amountIn: '1000000000000000000',
+        quoteSide: 'EXACT_INPUT',
+        slippageBps: 50,
+        feeMode: 'FROM_INPUT',
+      }),
+    ).rejects.toMatchObject({
+      message: 'feeBps quote failed: NO_RPC_PROVIDER_AVAILABLE',
+      code: 'QUOTE_CALL_FAILED',
+    });
+  });
+
   it('normalizes wrapped token responses from the backend', async () => {
     const fetcher = vi.fn().mockResolvedValue(
       new Response(
