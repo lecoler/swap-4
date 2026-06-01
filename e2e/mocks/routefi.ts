@@ -17,7 +17,23 @@ const tokens = [
   },
 ];
 
-export async function mockRouteFi(page: Page) {
+interface MockRouteFiOptions {
+  previewDelayMs?: number;
+  finalDelayMs?: number;
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+function scaleAmount(amount: string | undefined, numerator: bigint, denominator: bigint): string | undefined {
+  if (!amount) return undefined;
+  return ((BigInt(amount) * numerator) / denominator).toString();
+}
+
+export async function mockRouteFi(page: Page, options: MockRouteFiOptions = {}) {
   await page.route('**/v1/client-session', async (route) => {
     await route.fulfill({ json: { sessionToken: 'session_1' } });
   });
@@ -29,13 +45,14 @@ export async function mockRouteFi(page: Page) {
   await page.route('**/v1/swap-preview', async (route) => {
     const body = route.request().postDataJSON() as { quoteSide: string; amountIn?: string; amountOut?: string };
     const exactInput = body.quoteSide === 'EXACT_INPUT';
+    if (options.previewDelayMs) await delay(options.previewDelayMs);
     await route.fulfill({
       json: {
         previewQuoteId: 'pq_1',
         routeSnapshotKey: 'rs_1',
         quoteSide: body.quoteSide,
-        expectedAmountOut: exactInput ? '99000000000000000000' : undefined,
-        amountOutMin: exactInput ? '98500000000000000000' : undefined,
+        expectedAmountOut: exactInput ? scaleAmount(body.amountIn, 99n, 100n) : undefined,
+        amountOutMin: exactInput ? scaleAmount(body.amountIn, 985n, 1000n) : undefined,
         requestedAmountOut: exactInput ? undefined : body.amountOut,
         requiredAmountIn: exactInput ? undefined : '101000000000000000000',
         maxAmountIn: exactInput ? undefined : '102000000000000000000',
@@ -64,6 +81,7 @@ export async function mockRouteFi(page: Page) {
   });
 
   await page.route('**/v1/signed-multihop-quote', async (route) => {
+    if (options.finalDelayMs) await delay(options.finalDelayMs);
     const body = route.request().postDataJSON() as {
       user?: string;
       recipient?: string;

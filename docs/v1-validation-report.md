@@ -4,8 +4,8 @@ Date: 2026-06-01
 
 ## Automated Verification
 
-- `npm run test:unit`: passed, 13 files / 47 tests.
-- `npm run test:e2e`: passed, 5 tests.
+- `npm run test:unit`: passed, 16 files / 61 tests.
+- `npm run test:e2e`: passed, 6 tests.
 - `npm run build`: passed.
 - Real GoPlus risk check in dev browser: passed. The risk panel displays `low` instead of `unknown` when GoPlus returns token security data.
 - Real GeckoTerminal USD price check in dev browser: passed. `GET /simple/networks/bsc/token_price/...` returns 200 and USD valuation renders in the swap panel.
@@ -67,6 +67,15 @@ V1.1 shell foundation:
 - Replaced MetaMask, TokenPocket, OKX, and Binance wallet icons with authorized local wallet assets.
 - Added light/dark/system theme foundation.
 - Added zh-CN/en-US i18n foundation for the new shell components.
+
+Frontend quote performance:
+
+- Preview debounce reduced to `200ms`.
+- Preview requests now use `AbortController` so stale amount changes can cancel old requests.
+- Preview quotes use a short in-memory cache for immediate repeat display.
+- Cached/stale previews are display-only until a fresh backend response confirms the current input.
+- GeckoTerminal prices and GoPlus risk data now use in-memory TTL caches and do not block RouteFi preview.
+- Added E2E coverage for delayed preview responses and rapid input changes.
 
 ## Boundary
 

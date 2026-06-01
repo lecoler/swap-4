@@ -8,7 +8,7 @@ Measured with `npm run build`.
 |---|---:|
 | `dist/index.html` | 0.29KB gzip |
 | CSS | 2.16KB gzip |
-| Main JS | 107.99KB gzip |
+| Main JS | 108.80KB gzip |
 | Async JS | 1.33KB gzip |
 
 ## Budget
@@ -26,4 +26,7 @@ Measured with `npm run build`.
 
 - `viem` is the dominant bundle cost but keeps wallet and transaction handling explicit.
 - WalletConnect and exchange wallet SDKs are intentionally excluded from the initial bundle.
+- Quote debounce target is `200ms`, with `AbortController` used to cancel stale preview requests.
+- Preview quotes use a short `2500ms` in-memory cache for instant repeat display, but cached previews are not executable until a fresh backend response confirms the current intent.
+- GeckoTerminal prices use a `60s` in-memory cache, and GoPlus risk payloads use a `5min` in-memory cache.
 - GeckoTerminal and GoPlus calls happen after quote/detail activity and do not block the initial shell.
