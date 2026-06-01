@@ -7,6 +7,8 @@ interface AmountBoxProps {
   token?: Token;
   balance?: string;
   usd?: number;
+  loading?: boolean;
+  estimated?: boolean;
   readonly?: boolean;
   onAmount: (value: string) => void;
   onToken: () => void;
@@ -28,7 +30,7 @@ export function AmountBox(props: AmountBoxProps) {
       </div>
       <div class="amount-row">
         <input
-          class="amount-input"
+          class={props.estimated ? 'amount-input estimated' : 'amount-input'}
           inputMode="decimal"
           placeholder="0"
           readOnly={props.readonly}
@@ -36,6 +38,7 @@ export function AmountBox(props: AmountBoxProps) {
           onInput={(event) => props.onAmount(event.currentTarget.value)}
           aria-label={props.label}
         />
+        {props.loading ? <span class="input-spinner" aria-label="报价确认中" /> : null}
         <button class="token-button" type="button" onClick={props.onToken}>
           {tokenAsset ? <img class="asset-icon" src={tokenAsset.src} alt="" /> : null}
           {props.token?.symbol ?? '选择'}

@@ -12,9 +12,18 @@ import { friendlyError } from '../routefi/errors';
 import type { FinalQuote, PreviewQuote, Token } from '../routefi/types';
 import { decimalToUnits, unitsToDecimal } from '../swap/amount';
 import { buildQuoteCacheKey, getCachedPreview, setCachedPreview } from '../swap/quote-cache';
+import { deriveQuoteDisplayState } from '../swap/quote-display';
+import {
+  buildQuoteRate,
+  estimateAmountIn,
+  estimateAmountOut,
+  isQuoteRateUsable,
+  type QuoteRate,
+} from '../swap/quote-estimate';
 import { buildFinalQuoteRequest, buildPreviewRequest } from '../swap/quote-mapping';
 import { quoteSideFromEditedSide, type EditedSide } from '../swap/quote-mode';
 import { finishQuoteTiming, startQuoteTiming } from '../swap/quote-timing';
+import { resolveSeedAmount } from '../swap/seed-amount';
 import type { SwapStatus } from '../swap/swap-machine';
 import { getCustomTokens, mergeTokens, removeCustomToken, saveCustomToken } from '../tokens/custom-tokens';
 import { switchWalletChain } from '../wallet/eip1193';
@@ -34,6 +43,7 @@ const routeFi = new RouteFiClient(env.routeFiBaseUrl);
 const gecko = new GeckoTerminalClient(env.geckoTerminalBaseUrl);
 const goPlus = new GoPlusClient(env.riskApiBaseUrl);
 const QUOTE_DEBOUNCE_MS = 200;
+const SEED_QUOTE_DELAY_MS = 300;
 
 function fallbackTokens(chainId: number): Token[] {
   const chain = getChain(chainId);
@@ -105,6 +115,8 @@ export function SwapPage(props: SwapPageProps) {
   const [previewKey, setPreviewKey] = useState('');
   const [executablePreviewKey, setExecutablePreviewKey] = useState('');
   const [currentQuoteKey, setCurrentQuoteKey] = useState('');
+  const [quoteRate, setQuoteRate] = useState<QuoteRate>();
+  const [estimatedQuoteActive, setEstimatedQuoteActive] = useState(false);
   const [finalQuote, setFinalQuote] = useState<FinalQuote>();
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [risk, setRisk] = useState<TokenRiskSummary>();
@@ -127,6 +139,15 @@ export function SwapPage(props: SwapPageProps) {
       executablePreviewKey === currentQuoteKey &&
       status !== 'previewLoading',
   );
+  const hasActiveAmount = Boolean(activeAmount && Number(activeAmount) > 0);
+  const quoteDisplay = deriveQuoteDisplayState({
+    hasActiveAmount,
+    hasPreview: Boolean(preview),
+    hasEstimate: estimatedQuoteActive,
+    isPreviewExecutable: isPreviewFresh,
+    isLoading: status === 'previewLoading',
+    hasError: Boolean(error),
+  });
   const valuation: ValuationResult | undefined = useMemo(() => {
     if (!tokenIn || !tokenOut) return undefined;
     return calculateUsdValuation({
@@ -196,6 +217,47 @@ export function SwapPage(props: SwapPageProps) {
   }, [wallet, tokenIn, tokenOut]);
 
   useEffect(() => {
+    if (!tokenIn || !tokenOut || activeAmount) return;
+    const quoteSide = 'EXACT_INPUT' as const;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(async () => {
+      try {
+        const request = buildPreviewRequest({
+          chainId,
+          tokenIn,
+          tokenOut,
+          payAmount: resolveSeedAmount(tokenIn),
+          receiveAmount: '',
+          quoteSide,
+          slippageBps,
+          feeMode: 'FROM_INPUT',
+          feeConfigVersion: getChain(chainId).feeConfigVersion,
+        });
+        const quoteKey = buildQuoteCacheKey(request);
+        const cachedSeed = getCachedPreview(quoteKey);
+        if (cachedSeed) {
+          const cachedRate = buildQuoteRate(request, cachedSeed, 'seed');
+          if (cachedRate) setQuoteRate(cachedRate);
+          return;
+        }
+        const seedPreview = await routeFi.previewSwap(request, { signal: controller.signal });
+        const nextRate = buildQuoteRate(request, seedPreview, 'seed');
+        if (!nextRate) return;
+        setCachedPreview(quoteKey, seedPreview);
+        setQuoteRate(nextRate);
+      } catch (seedError) {
+        // seed 预询价只用于体感优化，失败不能打断用户正常手动询价。
+        if (!isAbortError(seedError)) return;
+      }
+    }, SEED_QUOTE_DELAY_MS);
+
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [chainId, tokenIn, tokenOut, activeAmount, slippageBps]);
+
+  useEffect(() => {
     setFinalQuote(undefined);
     setExecutablePreviewKey('');
     setError('');
@@ -207,6 +269,7 @@ export function SwapPage(props: SwapPageProps) {
       setPreviewKey('');
       setCurrentQuoteKey('');
       setExecutablePreviewKey('');
+      setEstimatedQuoteActive(false);
       return;
     }
 
@@ -230,6 +293,7 @@ export function SwapPage(props: SwapPageProps) {
       setPreviewKey('');
       setCurrentQuoteKey('');
       setExecutablePreviewKey('');
+      setEstimatedQuoteActive(false);
       return;
     }
     const quoteKey = buildQuoteCacheKey(request);
@@ -264,6 +328,9 @@ export function SwapPage(props: SwapPageProps) {
         setPreview(nextPreview);
         setPreviewKey(quoteKey);
         setExecutablePreviewKey(quoteKey);
+        setEstimatedQuoteActive(false);
+        const nextRate = buildQuoteRate(request, nextPreview, 'confirmed');
+        if (nextRate) setQuoteRate(nextRate);
         if (quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(nextPreview, tokenOut));
         else setPayAmount(previewInput(nextPreview, tokenIn));
         setStatus('previewReady');
@@ -434,7 +501,45 @@ export function SwapPage(props: SwapPageProps) {
     const next = (Number(payBalance) * (percent / 100)).toString();
     setEditedSide('pay');
     setPayAmount(next);
-    setReceiveAmount('');
+    applyLocalEstimate('pay', next);
+  };
+
+  const applyLocalEstimate = (side: EditedSide, value: string) => {
+    if (!tokenIn || !tokenOut || !quoteRate) {
+      setEstimatedQuoteActive(false);
+      if (side === 'pay') setReceiveAmount('');
+      else setPayAmount('');
+      return;
+    }
+    try {
+      const usable = isQuoteRateUsable(quoteRate, {
+        chainId,
+        tokenIn: tokenIn.address,
+        tokenOut: tokenOut.address,
+      });
+      if (!usable || !value || Number(value) <= 0) {
+        setEstimatedQuoteActive(false);
+        if (side === 'pay') setReceiveAmount('');
+        else setPayAmount('');
+        return;
+      }
+      if (side === 'pay') {
+        const amountInUnits = decimalToUnits(value, tokenIn.decimals);
+        const estimatedOut = estimateAmountOut(amountInUnits, quoteRate);
+        setReceiveAmount(estimatedOut ? unitsToDecimal(estimatedOut, tokenOut.decimals) : '');
+      } else {
+        const amountOutUnits = decimalToUnits(value, tokenOut.decimals);
+        const estimatedIn = estimateAmountIn(amountOutUnits, quoteRate);
+        setPayAmount(estimatedIn ? unitsToDecimal(estimatedIn, tokenIn.decimals) : '');
+      }
+      // 本地估算只提升输入体感，最终可交易状态仍等待 RouteFi 确认报价。
+      setEstimatedQuoteActive(true);
+      setStatus('previewLoading');
+    } catch {
+      setEstimatedQuoteActive(false);
+      if (side === 'pay') setReceiveAmount('');
+      else setPayAmount('');
+    }
   };
 
   return (
@@ -447,6 +552,10 @@ export function SwapPage(props: SwapPageProps) {
           receiveAmount={receiveAmount}
           payBalance={payBalance}
           receiveBalance={receiveBalance}
+          payLoading={quoteDisplay.showInputSpinner && editedSide === 'receive'}
+          receiveLoading={quoteDisplay.showInputSpinner && editedSide === 'pay'}
+          payEstimated={estimatedQuoteActive && editedSide === 'receive'}
+          receiveEstimated={estimatedQuoteActive && editedSide === 'pay'}
           status={status}
           error={error}
           valuation={valuation}
@@ -455,12 +564,12 @@ export function SwapPage(props: SwapPageProps) {
           onPayAmount={(value) => {
             setEditedSide('pay');
             setPayAmount(value);
-            setReceiveAmount('');
+            applyLocalEstimate('pay', value);
           }}
           onReceiveAmount={(value) => {
             setEditedSide('receive');
             setReceiveAmount(value);
-            setPayAmount('');
+            applyLocalEstimate('receive', value);
           }}
           onSelectPayToken={() => setSelectorSide('pay')}
           onSelectReceiveToken={() => setSelectorSide('receive')}
@@ -473,6 +582,7 @@ export function SwapPage(props: SwapPageProps) {
           <QuoteDetails
             preview={preview}
             stale={Boolean(preview && !isPreviewFresh)}
+            statusMessage={quoteDisplay.message}
             tokenIn={tokenIn}
             tokenOut={tokenOut}
             slippageBps={slippageBps}

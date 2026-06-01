@@ -8,6 +8,7 @@ import { UsdValuation } from './UsdValuation';
 interface QuoteDetailsProps {
   preview?: PreviewQuote;
   stale?: boolean;
+  statusMessage?: string;
   tokenIn?: Token;
   tokenOut?: Token;
   slippageBps: number;
@@ -28,7 +29,8 @@ export function QuoteDetails(props: QuoteDetailsProps) {
   return (
     <section class="side-panel">
       <h2>交易明细</h2>
-      {props.stale ? <p class="muted">报价刷新中，等待最新报价后才可交易。</p> : null}
+      {props.statusMessage ? <p class="muted">{props.statusMessage}</p> : null}
+      {!props.statusMessage && props.stale ? <p class="muted">报价刷新中，等待最新报价后才可交易。</p> : null}
       <ProtocolSummary preview={preview} tokenIn={tokenIn} tokenOut={tokenOut} />
       <div class="detail-list" style={{ marginTop: '12px' }}>
         <div class="detail-row">

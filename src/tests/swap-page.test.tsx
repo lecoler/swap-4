@@ -31,12 +31,13 @@ function createFetchMock() {
     }
     if (url.includes('/v1/swap-preview')) {
       const body = JSON.parse(String(init?.body));
+      const exactInputAmountOut = body.amountIn ? (BigInt(body.amountIn) * 300n).toString() : undefined;
       return new Response(
         JSON.stringify({
           previewQuoteId: 'pq_1',
           quoteSide: body.quoteSide,
-          expectedAmountOut: body.quoteSide === 'EXACT_INPUT' ? '300000000000000000000' : undefined,
-          amountOutMin: body.quoteSide === 'EXACT_INPUT' ? '297000000000000000000' : undefined,
+          expectedAmountOut: body.quoteSide === 'EXACT_INPUT' ? exactInputAmountOut : undefined,
+          amountOutMin: body.quoteSide === 'EXACT_INPUT' ? exactInputAmountOut : undefined,
           maxAmountIn: body.quoteSide === 'EXACT_OUTPUT' ? '1000000000000000000' : undefined,
           requestedAmountOut: body.quoteSide === 'EXACT_OUTPUT' ? body.amountOut : undefined,
         }),
@@ -127,7 +128,7 @@ describe('SwapPage quote timing', () => {
     expect(request.amountIn).toBeUndefined();
   });
 
-  it('clears the opposite amount while a fresh quote is pending', async () => {
+  it('estimates the opposite amount while a fresh quote is pending', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
@@ -143,7 +144,27 @@ describe('SwapPage quote timing', () => {
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
     await flushEffects();
 
-    expect((screen.getByLabelText('期望接收') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText('期望接收') as HTMLInputElement).value).toBe('600');
     expect(screen.getByText('获取报价中')).toBeTruthy();
+  });
+
+  it('prefetches a seed quote and uses it for instant local estimates', async () => {
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    await flushEffects();
+
+    const seedRequest = JSON.parse(String(previewCalls(fetcher)[0][1]?.body));
+    expect(seedRequest.amountIn).toBe('100000000000000000');
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
+    await flushEffects();
+
+    expect((screen.getByLabelText('期望接收') as HTMLInputElement).value).toBe('600');
   });
 });
