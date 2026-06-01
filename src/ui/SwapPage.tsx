@@ -76,6 +76,10 @@ function safeDecimalToUnits(value: string, decimals: number): string | undefined
   }
 }
 
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'AbortError';
+}
+
 interface SwapPageProps {
   chainId: number;
   wallet?: WalletState;
@@ -190,6 +194,7 @@ export function SwapPage(props: SwapPageProps) {
 
     // 只接受当前输入对应的 preview，旧请求晚返回时不允许覆盖 UI 状态。
     let cancelled = false;
+    const controller = new AbortController();
     const timeout = window.setTimeout(async () => {
       setStatus('previewLoading');
       const timing = startQuoteTiming('swap-preview');
@@ -206,7 +211,7 @@ export function SwapPage(props: SwapPageProps) {
           feeMode: 'FROM_INPUT',
           feeConfigVersion: getChain(chainId).feeConfigVersion,
         });
-        const nextPreview = await routeFi.previewSwap(request);
+        const nextPreview = await routeFi.previewSwap(request, { signal: controller.signal });
         finishQuoteTiming(timing, {
           status: 'success',
           debounceMs: 450,
@@ -221,6 +226,16 @@ export function SwapPage(props: SwapPageProps) {
         else setPayAmount(previewInput(nextPreview, tokenIn));
         setStatus('previewReady');
       } catch (quoteError) {
+        if (isAbortError(quoteError)) {
+          finishQuoteTiming(timing, {
+            status: 'aborted',
+            debounceMs: 450,
+            chainId,
+            tokenIn: tokenIn.symbol,
+            tokenOut: tokenOut.symbol,
+          });
+          return;
+        }
         finishQuoteTiming(timing, {
           status: 'error',
           debounceMs: 450,
@@ -237,6 +252,7 @@ export function SwapPage(props: SwapPageProps) {
     return () => {
       cancelled = true;
       window.clearTimeout(timeout);
+      controller.abort();
     };
   }, [chainId, tokenIn, tokenOut, activeAmount, editedSide, slippageBps]);
 

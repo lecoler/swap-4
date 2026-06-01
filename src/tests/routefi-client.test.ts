@@ -28,6 +28,55 @@ describe('RouteFiClient', () => {
     expect(result.previewQuoteId).toBe('pq_1');
   });
 
+  it('passes abort signals to preview requests', async () => {
+    const fetcher = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ previewQuoteId: 'pq_1', quoteSide: 'EXACT_INPUT' }), {
+        status: 200,
+      }),
+    );
+    const controller = new AbortController();
+    const client = new RouteFiClient('https://api.example.com', fetcher);
+
+    await client.previewSwap(
+      {
+        chainId: 1,
+        tokenIn: '0x0000000000000000000000000000000000000000',
+        tokenOut: '0x1111111111111111111111111111111111111111',
+        amountIn: '1',
+        quoteSide: 'EXACT_INPUT',
+        slippageBps: 50,
+        feeMode: 'FROM_INPUT',
+      },
+      { signal: controller.signal },
+    );
+
+    expect(fetcher).toHaveBeenCalledWith(
+      'https://api.example.com/v1/swap-preview',
+      expect.objectContaining({ signal: controller.signal }),
+    );
+  });
+
+  it('does not wrap aborted requests as backend errors', async () => {
+    const abortError = new DOMException('The operation was aborted.', 'AbortError');
+    const fetcher = vi.fn().mockRejectedValue(abortError);
+    const client = new RouteFiClient('https://api.example.com', fetcher);
+
+    await expect(
+      client.previewSwap(
+        {
+          chainId: 1,
+          tokenIn: '0x0000000000000000000000000000000000000000',
+          tokenOut: '0x1111111111111111111111111111111111111111',
+          amountIn: '1',
+          quoteSide: 'EXACT_INPUT',
+          slippageBps: 50,
+          feeMode: 'FROM_INPUT',
+        },
+        { signal: new AbortController().signal },
+      ),
+    ).rejects.toBe(abortError);
+  });
+
   it('maps backend errors to RouteFiError', async () => {
     const fetcher = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ code: 'NO_ROUTE', message: 'No route' }), {

@@ -49,6 +49,10 @@ function readErrorCode(body: RouteFiErrorBody | null): string | undefined {
   return candidates.find((candidate): candidate is string => typeof candidate === 'string');
 }
 
+interface RouteFiRequestOptions {
+  signal?: AbortSignal;
+}
+
 export class RouteFiClient {
   private sessionToken: string | null = null;
 
@@ -78,12 +82,12 @@ export class RouteFiClient {
     }));
   }
 
-  previewSwap(request: PreviewRequest): Promise<PreviewQuote> {
-    return this.post('/v1/swap-preview', request);
+  previewSwap(request: PreviewRequest, options?: RouteFiRequestOptions): Promise<PreviewQuote> {
+    return this.post('/v1/swap-preview', request, options);
   }
 
-  getSignedMultihopQuote(request: FinalQuoteRequest): Promise<FinalQuote> {
-    return this.post('/v1/signed-multihop-quote', request);
+  getSignedMultihopQuote(request: FinalQuoteRequest, options?: RouteFiRequestOptions): Promise<FinalQuote> {
+    return this.post('/v1/signed-multihop-quote', request, options);
   }
 
   private get<T>(path: string): Promise<T> {
@@ -92,13 +96,14 @@ export class RouteFiClient {
     return this.request<T>(path, { method: 'GET', headers });
   }
 
-  private post<T>(path: string, body: unknown): Promise<T> {
+  private post<T>(path: string, body: unknown, options?: RouteFiRequestOptions): Promise<T> {
     const headers: Record<string, string> = { 'content-type': 'application/json' };
     if (this.sessionToken) headers['X-RouteFi-Session'] = this.sessionToken;
     return this.request<T>(path, {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
+      signal: options?.signal,
     });
   }
 
