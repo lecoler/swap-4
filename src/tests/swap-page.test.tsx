@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'preact/test-utils';
+import { clearQuoteCache } from '../swap/quote-cache';
 import { SwapPage } from '../ui/SwapPage';
 
 const bnb = {
@@ -62,6 +63,8 @@ async function flushEffects() {
 describe('SwapPage quote timing', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    clearQuoteCache();
+    vi.spyOn(console, 'debug').mockImplementation(() => undefined);
   });
 
   afterEach(() => {
@@ -122,5 +125,25 @@ describe('SwapPage quote timing', () => {
     expect(request.quoteSide).toBe('EXACT_OUTPUT');
     expect(request.amountOut).toBe('300000000000000000000');
     expect(request.amountIn).toBeUndefined();
+  });
+
+  it('clears the opposite amount while a fresh quote is pending', async () => {
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+    expect((screen.getByLabelText('期望接收') as HTMLInputElement).value).toBe('300');
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
+    await flushEffects();
+
+    expect((screen.getByLabelText('期望接收') as HTMLInputElement).value).toBe('');
+    expect(screen.getByText('获取报价中')).toBeTruthy();
   });
 });

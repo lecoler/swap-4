@@ -4,7 +4,7 @@ Date: 2026-06-01
 
 ## Automated Verification
 
-- `npm run test:unit`: passed, 16 files / 61 tests.
+- `npm run test:unit`: passed, 16 files / 62 tests.
 - `npm run test:e2e`: passed, 6 tests.
 - `npm run build`: passed.
 - Real GoPlus risk check in dev browser: passed. The risk panel displays `low` instead of `unknown` when GoPlus returns token security data.

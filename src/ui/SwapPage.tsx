@@ -203,6 +203,8 @@ export function SwapPage(props: SwapPageProps) {
     if (!tokenIn || !tokenOut) return;
     if (!activeAmount || Number(activeAmount) <= 0) {
       setStatus('idle');
+      setPreview(undefined);
+      setPreviewKey('');
       setCurrentQuoteKey('');
       setExecutablePreviewKey('');
       return;
@@ -224,6 +226,8 @@ export function SwapPage(props: SwapPageProps) {
       });
     } catch {
       setStatus('idle');
+      setPreview(undefined);
+      setPreviewKey('');
       setCurrentQuoteKey('');
       setExecutablePreviewKey('');
       return;
@@ -430,6 +434,7 @@ export function SwapPage(props: SwapPageProps) {
     const next = (Number(payBalance) * (percent / 100)).toString();
     setEditedSide('pay');
     setPayAmount(next);
+    setReceiveAmount('');
   };
 
   return (
@@ -450,10 +455,12 @@ export function SwapPage(props: SwapPageProps) {
           onPayAmount={(value) => {
             setEditedSide('pay');
             setPayAmount(value);
+            setReceiveAmount('');
           }}
           onReceiveAmount={(value) => {
             setEditedSide('receive');
             setReceiveAmount(value);
+            setPayAmount('');
           }}
           onSelectPayToken={() => setSelectorSide('pay')}
           onSelectReceiveToken={() => setSelectorSide('receive')}
