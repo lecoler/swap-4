@@ -44,6 +44,9 @@ V1.2 的目标就是实现这套体验，但保持 MomoSwap 的安全交易边�
 - 用户点击 Swap 时必须确认当前输入已有最新 RouteFi preview。
 - 如果没有最新 preview，则先刷新真实 preview，再继续 signed quote。
 - 低流动性、高风险、价格影响过大的场景，要显示“估算中/报价更新中”，不能伪装成确认报价。
+- 后台确认报价不能让主按钮进入 loading，也不能把输入框数值变暗。
+- 用户输入期间的本地估算应像正常报价一样展示，避免暴露“正在等接口”的体感。
+- 只有用户主动点击 Swap 后，按钮才允许进入交易准备 loading。
 
 ### 不做
 
@@ -65,6 +68,7 @@ V1.2 的目标就是实现这套体验，但保持 MomoSwap 的安全交易边�
 | 确认替换 | 真实报价回来后替换估算值 | 是 |
 | 估算状态 | 区分 estimated / confirming / confirmed | 是 |
 | 交易保护 | estimated 不能直接提交交易 | 是 |
+| 静默后台确认 | 后台 preview 不改变主按钮文案/禁用态 | 是 |
 | 多档预询价 | 0.1 / 1 / 5 等多档插值 | 建议 V1.2 后半段做 |
 | fast quote 接口 | 后端轻量接口 | 后续后端配合 |
 
@@ -73,7 +77,8 @@ V1.2 的目标就是实现这套体验，但保持 MomoSwap 的安全交易边�
 | 指标 | 目标 |
 |---|---:|
 | 输入后另一侧金额变化 | `<50ms` |
-| 输入框 loading 出现 | `<50ms` |
+| 用户输入期间主按钮 loading | 不出现 |
+| estimated 输入框变暗 | 不允许 |
 | 后端确认报价替换 | `300-800ms` |
 | 无 seed 时首次确认报价 | 不低于 V1.1 |
 | 估算值误差正常交易对 | `<1%` 优先 |
@@ -358,20 +363,20 @@ git commit -m "feat: prefetch seed quotes after token selection"
 - 如果没有可用 `quoteRate`：保留现有 loading 行为。
 - 当前值标记为 `estimated`。
 
-**Step 3: 接入局部 loading**
+**Step 3: 接入静默后台确认**
 
 `AmountBox` 增加 props：
 
 ```ts
-loading?: boolean;
-estimated?: boolean;
+backgroundConfirming?: boolean;
 ```
 
 UI：
 
-- `loading=true` 时在金额框右侧显示小 spinner。
-- `estimated=true` 时金额样式轻微变灰。
-- 不使用大面积 loading。
+- 本地估算值正常显示，不变灰、不降透明度。
+- 后台确认不改变主按钮文案，不禁用主按钮。
+- 如需提示，只允许在非主路径区域显示极轻量状态，例如交易明细中的“报价确认中”。
+- 用户主动点击 Swap 后，才可以显示按钮 loading。
 
 **Step 4: 验证**
 
@@ -403,7 +408,8 @@ git commit -m "feat: show instant local quote estimates"
 
 覆盖：
 
-- estimated 状态不能提交交易。
+- estimated 状态点击 Swap 不直接提交交易。
+- estimated 状态点击 Swap 会先刷新真实 preview。
 - confirming 状态不能直接使用旧 final quote。
 - confirmed preview 返回后，`QuoteRate` 更新为 confirmed。
 - confirmed preview 匹配当前 input key 后，才允许提交。
@@ -427,6 +433,8 @@ git commit -m "feat: show instant local quote estimates"
 - `estimatedQuoteKey === currentQuoteKey` 只能展示。
 - `executablePreviewKey === currentQuoteKey` 才能交易。
 - 任何 input/token/slippage 变化都清空 `finalQuote`。
+- 主按钮不再依赖后台 `previewLoading` 禁用。
+- submit 逻辑如果发现当前 preview 未确认，应先同步刷新最新 preview，再继续 signed quote。
 
 **Step 3: QuoteDetails 展示**
 
@@ -434,8 +442,8 @@ git commit -m "feat: show instant local quote estimates"
 
 | 状态 | 文案 |
 |---|---|
-| estimated | `本地估算，等待确认报价` |
-| confirming | `报价确认中` |
+| estimated | 可选，不建议在主输入区展示 |
+| confirming | 可选，只放交易明细，不影响主按钮 |
 | confirmed | 不显示额外提示 |
 | stale | `报价刷新中，等待最新报价后才可交易` |
 
@@ -533,8 +541,10 @@ git commit -m "feat: support bucketed seed quote estimates"
 - 页面加载并选择代币后，后台触发 seed quote。
 - 用户输入金额后，接收框立即出现估算值。
 - preview 延迟 `800ms` 时，估算值不被清空。
+- preview 延迟 `800ms` 时，主按钮仍显示 `Swap`，不能显示 `获取报价中`。
+- estimated 输入框不能变暗。
 - preview 返回后，真实值替换估算值。
-- estimated 状态下点击 Swap，会先要求等待最新报价或自动刷新，不直接提交交易。
+- estimated 状态下点击 Swap，会先自动刷新真实 preview，再继续 signed quote，不直接提交 estimated quote。
 
 **Step 3: 验证**
 
@@ -566,6 +576,8 @@ git commit -m "test: cover optimistic quote experience"
 
 - 本地估算值没有进入 `buildFinalQuoteRequest`。
 - estimated / confirming 状态不能直接提交 final quote。
+- 后台 preview loading 没有改变主按钮文案。
+- estimated 输入框没有变暗样式。
 - seed 请求失败不会展示严重错误。
 - 输入变化不会复用旧 final quote。
 - 没有重新展示后端内部 warnings。
@@ -605,8 +617,10 @@ git commit -m "fix: harden optimistic quote edge cases"
 | 选择 BNB/USDT 后不输入 | 后台自动 seed quote |
 | 已有 seed quote 后输入 `1` | 接收框 `<50ms` 出现估算值 |
 | 后端 preview 延迟 `800ms` | 估算值不清空，只显示局部 loading |
+| 后端 preview 延迟 `800ms` | 主按钮仍显示 `Swap` |
+| 本地估算显示 | 输入框字体颜色保持正常 |
 | 后端 preview 返回 | 接收框替换为真实值 |
-| estimated 状态点击 Swap | 不能直接交易 |
+| estimated 状态点击 Swap | 先自动确认真实 preview，再继续交易 |
 | confirmed 状态点击 Swap | 正常走 signed quote |
 | 切换 token | 旧估算失效 |
 | 清空输入 | 金额和报价状态清空 |
