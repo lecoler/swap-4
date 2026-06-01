@@ -15,13 +15,17 @@ export interface ValuationResult {
   estimatedImpactBps?: number;
 }
 
+function amountUsd(amountUnits: string | undefined, decimals: number, price: number | undefined): number | undefined {
+  if (!amountUnits || price === undefined) return undefined;
+  const amount = Number(unitsToDecimal(amountUnits, decimals) || 0);
+  return amount * price;
+}
+
 export function calculateUsdValuation(input: ValuationInput): ValuationResult {
   const inPrice = input.prices[input.tokenIn.address.toLowerCase()];
   const outPrice = input.prices[input.tokenOut.address.toLowerCase()];
-  const amountIn = Number(unitsToDecimal(input.amountInUnits, input.tokenIn.decimals) || 0);
-  const amountOut = Number(unitsToDecimal(input.amountOutUnits, input.tokenOut.decimals) || 0);
-  const amountInUsd = inPrice ? amountIn * inPrice : undefined;
-  const amountOutUsd = outPrice ? amountOut * outPrice : undefined;
+  const amountInUsd = amountUsd(input.amountInUnits, input.tokenIn.decimals, inPrice);
+  const amountOutUsd = amountUsd(input.amountOutUnits, input.tokenOut.decimals, outPrice);
 
   if (!amountInUsd || !amountOutUsd) {
     return { amountInUsd, amountOutUsd };

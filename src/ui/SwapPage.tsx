@@ -8,7 +8,7 @@ import { summarizeTokenRisk, type TokenRiskSummary } from '../risk/token-risk';
 import { RouteFiClient } from '../routefi/client';
 import { friendlyError } from '../routefi/errors';
 import type { FinalQuote, PreviewQuote, Token } from '../routefi/types';
-import { unitsToDecimal } from '../swap/amount';
+import { decimalToUnits, unitsToDecimal } from '../swap/amount';
 import { buildFinalQuoteRequest, buildPreviewRequest } from '../swap/quote-mapping';
 import { quoteSideFromEditedSide, type EditedSide } from '../swap/quote-mode';
 import type { SwapStatus } from '../swap/swap-machine';
@@ -70,6 +70,15 @@ function previewInput(preview: PreviewQuote | undefined, tokenIn: Token | undefi
   return value && tokenIn ? unitsToDecimal(value, tokenIn.decimals) : '';
 }
 
+function safeDecimalToUnits(value: string, decimals: number): string | undefined {
+  if (!value || Number(value) <= 0) return undefined;
+  try {
+    return decimalToUnits(value, decimals);
+  } catch {
+    return undefined;
+  }
+}
+
 export function SwapPage() {
   const [chainId, setChainId] = useState(56);
   const [tokens, setTokens] = useState<Token[]>(fallbackTokens(56));
@@ -82,7 +91,7 @@ export function SwapPage() {
   const [status, setStatus] = useState<SwapStatus>('idle');
   const [preview, setPreview] = useState<PreviewQuote>();
   const [finalQuote, setFinalQuote] = useState<FinalQuote>();
-  const [valuation, setValuation] = useState<ValuationResult>();
+  const [prices, setPrices] = useState<Record<string, number>>({});
   const [risk, setRisk] = useState<TokenRiskSummary>();
   const [wallets, setWallets] = useState<WalletTarget[]>([]);
   const [wallet, setWallet] = useState<WalletState>();
@@ -99,6 +108,19 @@ export function SwapPage() {
 
   const customTokens = useMemo(() => getCustomTokens(chainId), [chainId, tokens.length]);
   const activeAmount = editedSide === 'pay' ? payAmount : receiveAmount;
+  const valuation: ValuationResult | undefined = useMemo(() => {
+    if (!tokenIn || !tokenOut) return undefined;
+    return calculateUsdValuation({
+      tokenIn,
+      tokenOut,
+      amountInUnits: safeDecimalToUnits(payAmount, tokenIn.decimals),
+      amountOutUnits:
+        safeDecimalToUnits(receiveAmount, tokenOut.decimals) ??
+        preview?.expectedAmountOut ??
+        preview?.requestedAmountOut,
+      prices,
+    });
+  }, [tokenIn, tokenOut, payAmount, receiveAmount, preview, prices]);
 
   useEffect(() => {
     setWallets(detectWalletProviders());
@@ -161,7 +183,6 @@ export function SwapPage() {
   useEffect(() => {
     setFinalQuote(undefined);
     setPreview(undefined);
-    setValuation(undefined);
     setError('');
 
     if (!tokenIn || !tokenOut) return;
@@ -193,30 +214,6 @@ export function SwapPage() {
         if (quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(nextPreview, tokenOut));
         else setPayAmount(previewInput(nextPreview, tokenIn));
         setStatus('previewReady');
-
-        const chain = getChain(chainId);
-        if (chain.geckoNetwork) {
-          try {
-            const prices = await gecko.getTokenPrices(chain.geckoNetwork, [
-              tokenIn.address,
-              tokenOut.address,
-            ]);
-            if (!cancelled) {
-              setValuation(
-                calculateUsdValuation({
-                  tokenIn,
-                  tokenOut,
-                  amountInUnits: request.amountIn ?? nextPreview.maxAmountIn,
-                  amountOutUnits: nextPreview.expectedAmountOut ?? request.amountOut,
-                  prices,
-                }),
-              );
-            }
-          } catch {
-            // GeckoTerminal 属于展示增强，失败时降级为空，不能影响 RouteFi 报价可交易性。
-            if (!cancelled) setValuation(undefined);
-          }
-        }
       } catch (quoteError) {
         if (cancelled) return;
         setStatus('error');
@@ -229,6 +226,26 @@ export function SwapPage() {
       window.clearTimeout(timeout);
     };
   }, [chainId, tokenIn, tokenOut, activeAmount, editedSide, slippageBps]);
+
+  useEffect(() => {
+    let ignore = false;
+    setPrices({});
+    if (!tokenIn || !tokenOut) return;
+    const chain = getChain(chainId);
+    if (!chain.geckoNetwork) return;
+    // USD 估值是独立展示能力，不能依赖 RouteFi 报价成功，否则后端报价失败时现价也会丢失。
+    gecko
+      .getTokenPrices(chain.geckoNetwork, [tokenIn.address, tokenOut.address])
+      .then((nextPrices) => {
+        if (!ignore) setPrices(nextPrices);
+      })
+      .catch(() => {
+        if (!ignore) setPrices({});
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [chainId, tokenIn, tokenOut]);
 
   useEffect(() => {
     let ignore = false;

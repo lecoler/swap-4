@@ -57,4 +57,20 @@ describe('market prices', () => {
     expect(result.amountOutUsd).toBe(90);
     expect(result.estimatedImpactBps).toBe(1000);
   });
+
+  it('keeps input USD valuation when output quote is unavailable', () => {
+    const result = calculateUsdValuation({
+      tokenIn,
+      tokenOut,
+      amountInUnits: '25000000',
+      prices: {
+        [tokenIn.address.toLowerCase()]: 2,
+        [tokenOut.address.toLowerCase()]: 1,
+      },
+    });
+
+    expect(result.amountInUsd).toBe(50);
+    expect(result.amountOutUsd).toBeUndefined();
+    expect(result.estimatedImpactBps).toBeUndefined();
+  });
 });
