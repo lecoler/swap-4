@@ -2,6 +2,8 @@
 
 Backend checked: `http://192.168.31.119:8080`
 
+Configured frontend base URL: `http://192.168.31.119:18080`
+
 ## Verified
 
 - `POST /v1/client-session` works when `chainId` is provided.
@@ -27,3 +29,12 @@ Observed during local check:
 - `OPTIONS /v1/tokens` returns `403`.
 
 Until CORS is enabled, deploy the static frontend behind the same origin as the backend, or add a same-origin reverse proxy for `/v1/*`.
+
+## 2026-06-01 Update
+
+The frontend is configured to use `http://192.168.31.119:18080` in both development and production env files.
+
+Current endpoint check result:
+
+- `http://192.168.31.119:8080/v1/tokens?chainId=56` returns `200`.
+- `http://192.168.31.119:18080/v1/tokens?chainId=56` returns `404` at the time of this check.
