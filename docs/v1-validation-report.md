@@ -7,6 +7,7 @@ Date: 2026-06-01
 - `npm run test:unit`: passed, 9 files / 32 tests.
 - `npm run test:e2e`: passed, 5 tests.
 - `npm run build`: passed.
+- Real GoPlus risk check in dev browser: passed. The risk panel displays `low` instead of `unknown` when GoPlus returns token security data.
 
 ## Real Backend Check
 
@@ -43,6 +44,11 @@ Fixed behavior:
 - Extracts nested `error.message`.
 - Extracts nested `error.code`.
 - UI now displays `feeBps quote failed: NO_RPC_PROVIDER_AVAILABLE`.
+
+Risk panel fix:
+
+- Uses the official GoPlus endpoint shape: `/api/v1/token_security/{chain_id}?contract_addresses=...`.
+- Development and production env files set `VITE_RISK_API_BASE_URL=https://api.gopluslabs.io/api/v1`.
 
 ## Boundary
 

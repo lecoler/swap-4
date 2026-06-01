@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 export async function mockGoPlus(page: Page) {
-  await page.route('**/risk/token-security**', async (route) => {
+  await page.route('**/token_security/**', async (route) => {
     await route.fulfill({
       json: {
         result: {

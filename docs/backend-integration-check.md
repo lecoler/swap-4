@@ -8,6 +8,8 @@ Configured development frontend base URL: `/api`
 
 Development proxy: `/api/*` -> `http://192.168.31.119:8080/*`
 
+Risk API: `https://api.gopluslabs.io/api/v1/token_security/{chain_id}?contract_addresses=...`
+
 ## Verified
 
 - `POST /v1/client-session` works when `chainId` is provided.

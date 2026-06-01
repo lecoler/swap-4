@@ -25,7 +25,7 @@ export class GoPlusClient {
   ) {}
 
   async getTokenSecurity(chainId: number, address: string): Promise<GoPlusSecurityPayload | null> {
-    const url = `${this.baseUrl}/token-security?chainId=${chainId}&address=${address}`;
+    const url = `${this.baseUrl}/token_security/${chainId}?contract_addresses=${address}`;
     const response = await this.fetcher(url);
     if (!response.ok) throw new Error(`GoPlus request failed: ${response.status}`);
     const body = (await response.json()) as GoPlusProxyResponse;
