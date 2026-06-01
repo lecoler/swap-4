@@ -82,7 +82,7 @@ describe('SwapPage quote timing', () => {
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await flushEffects();
 
-    expect(screen.getByText('获取报价中')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '提交交易' }).textContent).toBe('Swap');
     await act(async () => {
       await vi.advanceTimersByTimeAsync(199);
     });
@@ -145,7 +145,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     expect((screen.getByLabelText('期望接收') as HTMLInputElement).value).toBe('600');
-    expect(screen.getByText('获取报价中')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '提交交易' }).textContent).toBe('Swap');
   });
 
   it('prefetches a seed quote and uses it for instant local estimates', async () => {

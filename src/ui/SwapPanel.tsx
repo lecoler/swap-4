@@ -14,8 +14,6 @@ interface SwapPanelProps {
   receiveBalance?: string;
   payLoading?: boolean;
   receiveLoading?: boolean;
-  payEstimated?: boolean;
-  receiveEstimated?: boolean;
   status: SwapStatus;
   error?: string;
   valuation?: ValuationResult;
@@ -32,7 +30,6 @@ interface SwapPanelProps {
 }
 
 function buttonText(status: SwapStatus): string {
-  if (status === 'previewLoading') return '获取报价中';
   if (status === 'finalLoading') return '准备交易中';
   if (status === 'needApprove') return '授权并交易';
   if (status === 'readyToSwap') return '确认交易';
@@ -57,7 +54,6 @@ export function SwapPanel(props: SwapPanelProps) {
         balance={props.payBalance}
         usd={props.valuation?.amountInUsd}
         loading={props.payLoading}
-        estimated={props.payEstimated}
         onAmount={props.onPayAmount}
         onToken={props.onSelectPayToken}
         onQuick={props.onQuickAmount}
@@ -74,7 +70,6 @@ export function SwapPanel(props: SwapPanelProps) {
         balance={props.receiveBalance}
         usd={props.valuation?.amountOutUsd}
         loading={props.receiveLoading}
-        estimated={props.receiveEstimated}
         onAmount={props.onReceiveAmount}
         onToken={props.onSelectReceiveToken}
       />
@@ -82,7 +77,7 @@ export function SwapPanel(props: SwapPanelProps) {
         class="swap-cta"
         type="button"
         aria-label="提交交易"
-        disabled={props.status === 'previewLoading' || props.status === 'finalLoading'}
+        disabled={props.status === 'finalLoading'}
         onClick={props.onSubmit}
       >
         {buttonText(props.status)}

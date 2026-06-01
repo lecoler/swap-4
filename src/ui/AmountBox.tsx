@@ -8,7 +8,6 @@ interface AmountBoxProps {
   balance?: string;
   usd?: number;
   loading?: boolean;
-  estimated?: boolean;
   readonly?: boolean;
   onAmount: (value: string) => void;
   onToken: () => void;
@@ -30,7 +29,7 @@ export function AmountBox(props: AmountBoxProps) {
       </div>
       <div class="amount-row">
         <input
-          class={props.estimated ? 'amount-input estimated' : 'amount-input'}
+          class="amount-input"
           inputMode="decimal"
           placeholder="0"
           readOnly={props.readonly}

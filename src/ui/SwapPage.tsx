@@ -418,6 +418,41 @@ export function SwapPage(props: SwapPageProps) {
     };
   }, [chainId, tokenOut]);
 
+  // 复用当前表单状态生成预览请求，提交前刷新真实报价时也走同一套参数。
+  const buildCurrentPreviewRequest = (user?: `0x${string}`) => {
+    if (!tokenIn || !tokenOut) throw new Error('请先选择交易代币。');
+    return buildPreviewRequest({
+      chainId,
+      tokenIn,
+      tokenOut,
+      payAmount,
+      receiveAmount,
+      quoteSide: quoteSideFromEditedSide(editedSide),
+      slippageBps,
+      feeMode: 'FROM_INPUT',
+      feeConfigVersion: getChain(chainId).feeConfigVersion,
+      user,
+    });
+  };
+
+  // 乐观估算只能用于展示；真正提交前必须静默刷新一次可执行预览报价。
+  const refreshExecutablePreview = async (user?: `0x${string}`) => {
+    const request = buildCurrentPreviewRequest(user);
+    const quoteKey = buildQuoteCacheKey(request);
+    const nextPreview = await routeFi.previewSwap(request);
+    setCachedPreview(quoteKey, nextPreview);
+    setPreview(nextPreview);
+    setPreviewKey(quoteKey);
+    setExecutablePreviewKey(quoteKey);
+    setCurrentQuoteKey(quoteKey);
+    setEstimatedQuoteActive(false);
+    const nextRate = buildQuoteRate(request, nextPreview, 'confirmed');
+    if (nextRate) setQuoteRate(nextRate);
+    if (request.quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(nextPreview, tokenOut));
+    else setPayAmount(previewInput(nextPreview, tokenIn));
+    return { request, preview: nextPreview };
+  };
+
   const submit = async () => {
     setError('');
     setTxStatus('');
@@ -437,30 +472,21 @@ export function SwapPage(props: SwapPageProps) {
         activeWallet = { ...wallet, chainId };
         props.onWalletChange(activeWallet);
       }
-      if (!preview || !tokenIn || !tokenOut || !isPreviewFresh) {
-        setError('请先输入金额并等待报价。');
+      if (!hasActiveAmount) {
+        setError('请先输入金额。');
         return;
       }
       if (risk?.severity === 'critical' && !confirm('第三方风险检查为高危，仍要继续交易吗？')) {
         return;
       }
       setStatus('finalLoading');
-      const previewRequest = buildPreviewRequest({
-        chainId,
-        tokenIn,
-          tokenOut,
-          payAmount,
-          receiveAmount,
-          quoteSide: quoteSideFromEditedSide(editedSide),
-          slippageBps,
-          feeMode: 'FROM_INPUT',
-          feeConfigVersion: getChain(chainId).feeConfigVersion,
-          user: activeWallet.account,
-        });
+      const refreshed = isPreviewFresh
+        ? { request: buildCurrentPreviewRequest(activeWallet.account), preview: preview as PreviewQuote }
+        : await refreshExecutablePreview(activeWallet.account);
       const nextFinal =
         finalQuote ??
         (await routeFi.getSignedMultihopQuote(
-          buildFinalQuoteRequest(previewRequest, preview, activeWallet.account),
+          buildFinalQuoteRequest(refreshed.request, refreshed.preview, activeWallet.account),
         ));
       setFinalQuote(nextFinal);
       setStatus(nextFinal.needApprove ? 'needApprove' : 'readyToSwap');
@@ -554,8 +580,6 @@ export function SwapPage(props: SwapPageProps) {
           receiveBalance={receiveBalance}
           payLoading={quoteDisplay.showInputSpinner && editedSide === 'receive'}
           receiveLoading={quoteDisplay.showInputSpinner && editedSide === 'pay'}
-          payEstimated={estimatedQuoteActive && editedSide === 'receive'}
-          receiveEstimated={estimatedQuoteActive && editedSide === 'pay'}
           status={status}
           error={error}
           valuation={valuation}

@@ -285,10 +285,6 @@ button:disabled {
   width: 100%;
 }
 
-.amount-input.estimated {
-  color: var(--muted);
-}
-
 .input-spinner {
   border: 2px solid var(--line);
   border-top-color: var(--accent);

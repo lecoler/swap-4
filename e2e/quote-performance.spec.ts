@@ -11,7 +11,8 @@ test('slow preview keeps loading feedback and only applies the latest input', as
   await page.goto('/');
   await page.getByLabel('支付').fill('1');
 
-  await expect(page.getByText('获取报价中')).toBeVisible({ timeout: 300 });
+  await expect(page.locator('.swap-cta')).toHaveText('Swap', { timeout: 300 });
+  await expect(page.getByText('获取报价中')).toHaveCount(0);
   await page.getByLabel('支付').fill('10');
 
   await expect(page.getByLabel('期望接收')).toHaveValue('9.9');

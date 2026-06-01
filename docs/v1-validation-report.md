@@ -5,7 +5,7 @@ Date: 2026-06-01
 ## Automated Verification
 
 - `npm run test:unit`: passed, 20 files / 77 tests.
-- `npm run test:e2e`: passed, 8 tests.
+- `npm run test:e2e`: passed, 9 tests.
 - `npm run build`: passed.
 - Real GoPlus risk check in dev browser: passed. The risk panel displays `low` instead of `unknown` when GoPlus returns token security data.
 - Real GeckoTerminal USD price check in dev browser: passed. `GET /simple/networks/bsc/token_price/...` returns 200 and USD valuation renders in the swap panel.
@@ -81,8 +81,9 @@ V1.2 optimistic quote upgrade:
 
 - Added seed quote prefetch after token selection.
 - Added local UI-only quote estimation from the latest seed or confirmed quote rate.
-- Added amount-box spinner and estimated styling while RouteFi preview confirms the latest input.
-- Estimated quotes remain non-executable; final submission still requires a confirmed RouteFi preview.
+- Added amount-box confirmation spinner while RouteFi preview confirms the latest input.
+- Local estimated amounts keep normal input styling, and background preview no longer changes the main CTA into a loading state.
+- Estimated quotes remain non-executable; final submission silently refreshes a confirmed RouteFi preview before requesting the signed quote.
 - Stored only the selected wallet id in localStorage and restored authorized wallets on reload through `eth_accounts`.
 
 ## Boundary
