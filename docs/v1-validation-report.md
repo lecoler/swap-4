@@ -4,7 +4,7 @@ Date: 2026-06-01
 
 ## Automated Verification
 
-- `npm run test:unit`: passed, 14 files / 49 tests.
+- `npm run test:unit`: passed, 13 files / 47 tests.
 - `npm run test:e2e`: passed, 5 tests.
 - `npm run build`: passed.
 - Real GoPlus risk check in dev browser: passed. The risk panel displays `low` instead of `unknown` when GoPlus returns token security data.
@@ -53,10 +53,9 @@ USD valuation fix:
 
 Preview note display fix:
 
-- Non-actionable RouteFi technical notes are no longer shown directly in the user-facing quote details.
-- `antiAbuseRiskLevel=LOW`, `antiAbuseTrustLevel=SESSION_VERIFIED`, `antiAbuseDegraded=false`, and `antiAbuseReason=OK` are treated as internal healthy-state signals.
-- `Fast route mode returned early`, bucketed preview, route memory, unsigned preview, and final re-quote notes are treated as internal RouteFi mechanics.
-- Desired-output preview / exact-input execution notes are also filtered as internal quote mechanics.
+- Backend `preview.warnings` are not rendered in user-facing quote details.
+- Backend quote mechanics such as unsigned preview, bucketed preview, fast route, route memory, final re-quote, desired-output preview, and healthy-state `antiAbuse...` fields stay internal.
+- User-facing risk display comes from the dedicated GoPlus risk panel and explicit RouteFi errors, not raw backend warning strings.
 - Quote source/cache status fields are removed from the user-facing details panel.
 
 V1.1 shell foundation:
