@@ -1,12 +1,29 @@
 :root {
-  color: #e7f1ec;
-  background: #071014;
+  color: var(--text);
+  background: var(--bg);
   font-family:
     Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  --bg: #f4f7f5;
+  --panel: #ffffff;
+  --panel-2: #eef5f2;
+  --line: #d5e3dd;
+  --text: #10201c;
+  --muted: #61736d;
+  --accent: #23c483;
+  --accent-2: #d89c1f;
+  --danger: #ef6b6b;
+  --warn: #d89c1f;
+  --radius: 8px;
+  --control-bg: #f8fbfa;
+  --control-bg-strong: #e7f4ee;
+  --shadow: 0 24px 80px rgba(10, 28, 22, 0.12);
+}
+
+html[data-theme='dark'] {
   --bg: #071014;
   --panel: #0d1b1f;
   --panel-2: #12272b;
@@ -17,7 +34,9 @@
   --accent-2: #e5b84c;
   --danger: #ef6b6b;
   --warn: #e5b84c;
-  --radius: 8px;
+  --control-bg: #102226;
+  --control-bg-strong: #173036;
+  --shadow: 0 24px 80px rgba(0, 0, 0, 0.28);
 }
 
 * {
@@ -35,6 +54,11 @@ body {
   background:
     radial-gradient(circle at 30% 0%, rgba(35, 196, 131, 0.12), transparent 32rem),
     var(--bg);
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
 }
 
 button,
@@ -60,11 +84,19 @@ button:disabled {
 
 .topbar {
   align-items: center;
+  background: color-mix(in srgb, var(--panel) 86%, transparent);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
   display: flex;
   gap: 12px;
   justify-content: space-between;
   margin: 0 auto 18px;
   max-width: 1120px;
+  padding: 10px;
+  position: sticky;
+  top: 12px;
+  z-index: 5;
 }
 
 .brand {
@@ -98,9 +130,29 @@ button:disabled {
   gap: 8px;
 }
 
+.main-nav {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+  margin: 0 auto 0 18px;
+}
+
+.nav-link {
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 760;
+  padding: 9px 12px;
+}
+
+.nav-link.active {
+  background: var(--control-bg-strong);
+  color: var(--text);
+}
+
 .select,
 .button {
-  background: #102226;
+  background: var(--control-bg);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   color: var(--text);
@@ -112,6 +164,31 @@ button:disabled {
   background: var(--accent);
   color: #06120f;
   font-weight: 760;
+}
+
+.chain-pill,
+.wallet-action {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+}
+
+.asset-icon {
+  border-radius: 999px;
+  display: inline-block;
+  height: 24px;
+  width: 24px;
+}
+
+.wallet-icon {
+  border-radius: 10px;
+  height: 36px;
+  width: 36px;
+}
+
+.chevron {
+  color: var(--muted);
+  line-height: 1;
 }
 
 .button.ghost {
@@ -129,10 +206,10 @@ button:disabled {
 .swap-panel,
 .side-panel,
 .dialog {
-  background: rgba(13, 27, 31, 0.92);
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--shadow);
 }
 
 .swap-panel {
@@ -147,7 +224,7 @@ button:disabled {
 }
 
 .tab {
-  background: #173036;
+  background: var(--control-bg-strong);
   border-radius: var(--radius);
   color: var(--text);
   font-weight: 760;
@@ -156,7 +233,7 @@ button:disabled {
 
 .icon-button {
   align-items: center;
-  background: #102226;
+  background: var(--control-bg);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   color: var(--text);
@@ -210,7 +287,7 @@ button:disabled {
 
 .token-button {
   align-items: center;
-  background: #071014;
+  background: var(--control-bg);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   color: var(--text);
@@ -228,7 +305,7 @@ button:disabled {
 }
 
 .quick-row button {
-  background: #0b171a;
+  background: var(--control-bg);
   border: 1px solid var(--line);
   border-radius: 6px;
   color: var(--muted);
@@ -349,7 +426,7 @@ button:disabled {
 
 .token-item {
   align-items: center;
-  background: #102226;
+  background: var(--control-bg);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   color: var(--text);
@@ -360,6 +437,88 @@ button:disabled {
   text-align: left;
 }
 
+.token-item.selected {
+  border-color: var(--accent);
+}
+
+.item-main {
+  align-items: center;
+  display: inline-flex;
+  gap: 10px;
+}
+
+.status-pill {
+  background: rgba(35, 196, 131, 0.14);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 8px;
+}
+
+.wallet-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.wallet-card {
+  align-items: center;
+  background: var(--control-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text);
+  display: flex;
+  gap: 10px;
+  min-height: 72px;
+  padding: 12px;
+  text-align: left;
+}
+
+.wallet-card:hover,
+.token-item:hover,
+.nav-link:hover {
+  border-color: var(--accent);
+}
+
+.dialog-note {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 12px 0 0;
+}
+
+.empty-state {
+  background: var(--control-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--muted);
+  padding: 14px;
+}
+
+.placeholder-page {
+  margin: 0 auto;
+  max-width: 1120px;
+}
+
+.placeholder-card {
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 28px;
+}
+
+.placeholder-card h1 {
+  font-size: 24px;
+  margin: 14px 0 8px;
+}
+
+.placeholder-card p {
+  color: var(--muted);
+  margin: 0;
+  max-width: 560px;
+}
+
 .field {
   display: grid;
   gap: 6px;
@@ -367,7 +526,7 @@ button:disabled {
 }
 
 .field input {
-  background: #071014;
+  background: var(--control-bg);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   color: var(--text);
@@ -383,11 +542,23 @@ button:disabled {
   .topbar {
     align-items: stretch;
     flex-direction: column;
+    position: static;
   }
 
   .top-actions {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr auto auto;
+  }
+
+  .main-nav {
+    margin: 0;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+
+  .wallet-action {
+    grid-column: 1 / -1;
+    justify-content: center;
   }
 
   .swap-layout {
@@ -396,5 +567,9 @@ button:disabled {
 
   .amount-input {
     font-size: 28px;
+  }
+
+  .wallet-grid {
+    grid-template-columns: 1fr;
   }
 }

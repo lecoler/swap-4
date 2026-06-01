@@ -1,3 +1,4 @@
+import { getTokenAsset } from '../assets/asset-manifest';
 import type { Token } from '../routefi/types';
 
 interface TokenSelectorProps {
@@ -37,9 +38,12 @@ export function TokenSelector(props: TokenSelectorProps) {
               type="button"
               onClick={() => props.onSelect(token)}
             >
-              <span>
-                <strong>{token.symbol}</strong>
-                <div class="muted">{token.name}</div>
+              <span class="item-main">
+                <img class="asset-icon" src={getTokenAsset(token.chainId, token.address, token.symbol).src} alt="" />
+                <span>
+                  <strong>{token.symbol}</strong>
+                  <div class="muted">{token.name}</div>
+                </span>
               </span>
               {token.imported ? <span class="muted">自定义</span> : null}
             </button>

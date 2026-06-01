@@ -4,7 +4,7 @@ Date: 2026-06-01
 
 ## Automated Verification
 
-- `npm run test:unit`: passed, 10 files / 36 tests.
+- `npm run test:unit`: passed, 14 files / 48 tests.
 - `npm run test:e2e`: passed, 5 tests.
 - `npm run build`: passed.
 - Real GoPlus risk check in dev browser: passed. The risk panel displays `low` instead of `unknown` when GoPlus returns token security data.
@@ -57,6 +57,14 @@ Preview note display fix:
 - `antiAbuseRiskLevel=LOW`, `antiAbuseTrustLevel=SESSION_VERIFIED`, `antiAbuseDegraded=false`, and `antiAbuseReason=OK` are treated as internal healthy-state signals.
 - `Fast route mode returned early`, bucketed preview, route memory, unsigned preview, and final re-quote notes are treated as internal RouteFi mechanics.
 - Quote source/cache status fields are removed from the user-facing details panel.
+
+V1.1 shell foundation:
+
+- Added hash routes for swap, liquidity, portfolio, and history.
+- Added a reusable app header with navigation, network selector, language toggle, theme toggle, and wallet action.
+- Added local static asset manifest for chain, token, and wallet icons.
+- Added light/dark/system theme foundation.
+- Added zh-CN/en-US i18n foundation for the new shell components.
 
 ## Boundary
 

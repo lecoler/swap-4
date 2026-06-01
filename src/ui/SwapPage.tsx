@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { getChain, SUPPORTED_CHAINS, ZERO_ADDRESS } from '../config/chains';
+import { getChain, ZERO_ADDRESS } from '../config/chains';
 import { getEnv } from '../config/env';
 import { GeckoTerminalClient } from '../market/geckoterminal';
 import { calculateUsdValuation, type ValuationResult } from '../market/usd-valuation';
@@ -13,13 +13,10 @@ import { buildFinalQuoteRequest, buildPreviewRequest } from '../swap/quote-mappi
 import { quoteSideFromEditedSide, type EditedSide } from '../swap/quote-mode';
 import type { SwapStatus } from '../swap/swap-machine';
 import { getCustomTokens, mergeTokens, removeCustomToken, saveCustomToken } from '../tokens/custom-tokens';
-import { detectWalletProviders } from '../wallet/providers';
-import { requestWalletConnection, switchWalletChain } from '../wallet/eip1193';
-import { getWalletLaunchGuidance } from '../wallet/wallet-launch';
-import type { WalletState, WalletTarget } from '../wallet/wallet-types';
+import { switchWalletChain } from '../wallet/eip1193';
+import type { WalletState } from '../wallet/wallet-types';
 import { submitFinalQuote } from '../wallet/transactions';
 import { readTokenBalance } from '../wallet/balances';
-import { Header } from './Header';
 import { ImportTokenDialog } from './ImportTokenDialog';
 import { ManageTokensDialog } from './ManageTokensDialog';
 import { QuoteDetails } from './QuoteDetails';
@@ -27,7 +24,6 @@ import { SwapPanel } from './SwapPanel';
 import { SwapSettingsDialog } from './SwapSettingsDialog';
 import { TokenRiskPanel } from './TokenRiskPanel';
 import { TokenSelector } from './TokenSelector';
-import { WalletDialog } from './WalletDialog';
 
 const env = getEnv();
 const routeFi = new RouteFiClient(env.routeFiBaseUrl);
@@ -79,8 +75,15 @@ function safeDecimalToUnits(value: string, decimals: number): string | undefined
   }
 }
 
-export function SwapPage() {
-  const [chainId, setChainId] = useState(56);
+interface SwapPageProps {
+  chainId: number;
+  wallet?: WalletState;
+  onWalletChange: (wallet: WalletState) => void;
+  connectWallet: () => Promise<WalletState>;
+}
+
+export function SwapPage(props: SwapPageProps) {
+  const { chainId, wallet } = props;
   const [tokens, setTokens] = useState<Token[]>(fallbackTokens(56));
   const [tokenIn, setTokenIn] = useState<Token | undefined>(tokens[0]);
   const [tokenOut, setTokenOut] = useState<Token | undefined>(tokens[1]);
@@ -93,8 +96,6 @@ export function SwapPage() {
   const [finalQuote, setFinalQuote] = useState<FinalQuote>();
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [risk, setRisk] = useState<TokenRiskSummary>();
-  const [wallets, setWallets] = useState<WalletTarget[]>([]);
-  const [wallet, setWallet] = useState<WalletState>();
   const [error, setError] = useState('');
   const [txStatus, setTxStatus] = useState('');
   const [txHash, setTxHash] = useState('');
@@ -104,7 +105,6 @@ export function SwapPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [walletOpen, setWalletOpen] = useState(false);
 
   const customTokens = useMemo(() => getCustomTokens(chainId), [chainId, tokens.length]);
   const activeAmount = editedSide === 'pay' ? payAmount : receiveAmount;
@@ -121,10 +121,6 @@ export function SwapPage() {
       prices,
     });
   }, [tokenIn, tokenOut, payAmount, receiveAmount, preview, prices]);
-
-  useEffect(() => {
-    setWallets(detectWalletProviders());
-  }, []);
 
   useEffect(() => {
     // session 只保存在内存中，符合后端文档建议，避免长期暴露给插件或 XSS。
@@ -264,44 +260,16 @@ export function SwapPage() {
     };
   }, [chainId, tokenOut]);
 
-  const connectWallet = async (selected?: WalletTarget) => {
-    setError('');
-    const detected = selected ? wallets : detectWalletProviders();
-    setWallets(detected);
-    const target = selected ?? detected[0];
-    if (!target) {
-      setError(getWalletLaunchGuidance('injected'));
-      return;
-    }
-    try {
-      const nextWallet = await requestWalletConnection(target.provider, target.id);
-      setWallet(nextWallet);
-      setWalletOpen(false);
-    } catch (connectError) {
-      setError(connectError instanceof Error ? connectError.message : '连接钱包失败');
-    }
-  };
-
-  const openWalletDialog = () => {
-    const detected = detectWalletProviders();
-    setWallets(detected);
-    if (!detected.length) {
-      setError(getWalletLaunchGuidance('injected'));
-      return;
-    }
-    if (detected.length === 1) {
-      void connectWallet(detected[0]);
-      return;
-    }
-    setWalletOpen(true);
-  };
-
   const submit = async () => {
     setError('');
     setTxStatus('');
     setTxHash('');
     if (!wallet) {
-      await connectWallet();
+      try {
+        await props.connectWallet();
+      } catch (connectError) {
+        setError(connectError instanceof Error ? connectError.message : '连接钱包失败');
+      }
       return;
     }
     try {
@@ -309,7 +277,7 @@ export function SwapPage() {
       if (wallet.chainId !== chainId) {
         await switchWalletChain(wallet.provider, chainId);
         activeWallet = { ...wallet, chainId };
-        setWallet(activeWallet);
+        props.onWalletChange(activeWallet);
       }
       if (!preview || !tokenIn || !tokenOut) {
         setError('请先输入金额并等待报价。');
@@ -378,15 +346,7 @@ export function SwapPage() {
   };
 
   return (
-    <main class="app-shell">
-      <Header
-        chains={SUPPORTED_CHAINS}
-        chainId={chainId}
-        wallets={wallets}
-        wallet={wallet}
-        onChainChange={setChainId}
-        onConnect={openWalletDialog}
-      />
+    <>
       <section class="swap-layout">
         <SwapPanel
           tokenIn={tokenIn}
@@ -459,12 +419,6 @@ export function SwapPage() {
         onClose={() => setSettingsOpen(false)}
         onSlippage={(bps) => setSlippageBps(Math.max(0, Math.min(1000, bps)))}
       />
-      <WalletDialog
-        open={walletOpen}
-        wallets={wallets}
-        onClose={() => setWalletOpen(false)}
-        onSelect={(target) => void connectWallet(target)}
-      />
-    </main>
+    </>
   );
 }

@@ -1,0 +1,60 @@
+import { enUS } from './locales/en-US';
+import { zhCN } from './locales/zh-CN';
+
+export type Locale = 'zh-CN' | 'en-US';
+
+type MessageKey = string;
+type MessageTree = { readonly [key: string]: string | MessageTree };
+
+const LOCALE_KEY = 'momoswap.locale';
+
+const resources: Record<Locale, MessageTree> = {
+  'zh-CN': zhCN,
+  'en-US': enUS,
+};
+
+let activeLocale: Locale = 'zh-CN';
+
+export function normalizeLocale(value: string | null | undefined): Locale {
+  return value === 'en-US' || value === 'zh-CN' ? value : 'zh-CN';
+}
+
+export function getStoredLocale(storage: Pick<Storage, 'getItem'> = localStorage): Locale {
+  return normalizeLocale(storage.getItem(LOCALE_KEY));
+}
+
+export function setLocale(locale: Locale, storage: Pick<Storage, 'setItem'> = localStorage) {
+  activeLocale = locale;
+  storage.setItem(LOCALE_KEY, locale);
+}
+
+export function getLocale(): Locale {
+  return activeLocale;
+}
+
+export function initLocale(storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): Locale {
+  activeLocale = getStoredLocale(storage);
+  return activeLocale;
+}
+
+function readPath(source: unknown, key: MessageKey): string | undefined {
+  return key.split('.').reduce<unknown>((current, part) => {
+    if (!current || typeof current !== 'object') return undefined;
+    return (current as Record<string, unknown>)[part];
+  }, source) as string | undefined;
+}
+
+function interpolate(message: string, params?: Record<string, string | number>): string {
+  if (!params) return message;
+  return message.replace(/\{\{(\w+)\}\}/g, (_, key: string) => String(params[key] ?? ''));
+}
+
+export function t(key: MessageKey, params?: Record<string, string | number>, locale = activeLocale): string {
+  // 翻译缺失时回退到中文，再回退到 key，避免界面出现空白。
+  const message = readPath(resources[locale], key) ?? readPath(resources['zh-CN'], key) ?? key;
+  return interpolate(message, params);
+}
+
+export function nextLocale(locale: Locale): Locale {
+  return locale === 'zh-CN' ? 'en-US' : 'zh-CN';
+}

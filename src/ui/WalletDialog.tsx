@@ -1,3 +1,5 @@
+import { getWalletAsset } from '../assets/asset-manifest';
+import { t } from '../i18n';
 import type { WalletTarget } from '../wallet/wallet-types';
 
 interface WalletDialogProps {
@@ -10,24 +12,32 @@ interface WalletDialogProps {
 export function WalletDialog(props: WalletDialogProps) {
   if (!props.open) return null;
   return (
-    <div class="dialog-backdrop" role="dialog" aria-label="连接钱包">
-      <div class="dialog">
+    <div class="dialog-backdrop" role="dialog" aria-label={t('wallet.title')}>
+      <div class="dialog wallet-dialog">
         <div class="dialog-header">
-          <h2>连接钱包</h2>
-          <button class="icon-button" type="button" onClick={props.onClose}>
+          <h2>{t('wallet.title')}</h2>
+          <button class="icon-button" type="button" onClick={props.onClose} aria-label="关闭">
             x
           </button>
         </div>
-        <div class="token-list">
-          {props.wallets.map((wallet) => (
-            <button class="token-item" key={wallet.id} type="button" onClick={() => props.onSelect(wallet)}>
-              <span>
-                <strong>{wallet.label}</strong>
-                <div class="muted">{wallet.mobileExchangeApp ? '交易所/移动端 Web3 钱包' : '浏览器注入钱包'}</div>
-              </span>
-            </button>
-          ))}
-        </div>
+        {props.wallets.length ? (
+          <div class="wallet-grid">
+            {props.wallets.map((wallet) => (
+              <button class="wallet-card" key={wallet.id} type="button" onClick={() => props.onSelect(wallet)}>
+                <img class="wallet-icon" src={getWalletAsset(wallet.id).src} alt="" />
+                <span>
+                  <strong>{wallet.label}</strong>
+                  <div class="muted">
+                    {wallet.mobileExchangeApp ? t('wallet.exchangeWallet') : t('wallet.injectedWallet')}
+                  </div>
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div class="empty-state">{t('wallet.noWallet')}</div>
+        )}
+        <p class="dialog-note">{t('wallet.safety')}</p>
       </div>
     </div>
   );

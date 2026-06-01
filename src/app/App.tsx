@@ -1,5 +1,5 @@
-import { SwapPage } from '../ui/SwapPage';
+import { AppShell } from '../layout/AppShell';
 
 export function App() {
-  return <SwapPage />;
+  return <AppShell />;
 }

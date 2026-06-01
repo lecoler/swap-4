@@ -1,0 +1,126 @@
+import { useEffect, useState } from 'preact/hooks';
+import { SUPPORTED_CHAINS } from '../config/chains';
+import { routeFromHash } from '../app/router';
+import type { AppRoute } from '../app/routes';
+import { getStoredLocale, initLocale, setLocale, t, type Locale } from '../i18n';
+import { applyTheme, getStoredTheme, storeTheme, type ThemeMode } from '../theme/theme';
+import { detectWalletProviders } from '../wallet/providers';
+import { requestWalletConnection } from '../wallet/eip1193';
+import { getWalletLaunchGuidance } from '../wallet/wallet-launch';
+import type { WalletState, WalletTarget } from '../wallet/wallet-types';
+import { NetworkDialog } from '../ui/NetworkDialog';
+import { WalletDialog } from '../ui/WalletDialog';
+import { SwapPage } from '../ui/SwapPage';
+import { PlaceholderPage } from '../pages/PlaceholderPage';
+import { AppHeader } from './AppHeader';
+
+export function AppShell() {
+  const [activeRoute, setActiveRoute] = useState<AppRoute>(() => routeFromHash(window.location.hash));
+  const [chainId, setChainId] = useState(56);
+  const [wallets, setWallets] = useState<WalletTarget[]>([]);
+  const [wallet, setWallet] = useState<WalletState>();
+  const [walletOpen, setWalletOpen] = useState(false);
+  const [networkOpen, setNetworkOpen] = useState(false);
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredTheme());
+  const [locale, setLocaleState] = useState<Locale>(() => getStoredLocale());
+
+  useEffect(() => {
+    const onHashChange = () => setActiveRoute(routeFromHash(window.location.hash));
+    window.addEventListener('hashchange', onHashChange);
+    if (!window.location.hash) window.location.hash = '#/swap';
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
+    setWallets(detectWalletProviders());
+    initLocale();
+  }, []);
+
+  useEffect(() => {
+    applyTheme(themeMode);
+  }, [themeMode]);
+
+  const changeTheme = (mode: ThemeMode) => {
+    storeTheme(mode);
+    setThemeMode(mode);
+    applyTheme(mode);
+  };
+
+  const changeLocale = (nextLocale: Locale) => {
+    setLocale(nextLocale);
+    setLocaleState(nextLocale);
+  };
+
+  const connectWallet = async (selected?: WalletTarget): Promise<WalletState> => {
+    const detected = selected ? wallets : detectWalletProviders();
+    setWallets(detected);
+    const target = selected ?? detected[0];
+    if (!target) throw new Error(getWalletLaunchGuidance('injected'));
+    const nextWallet = await requestWalletConnection(target.provider, target.id);
+    setWallet(nextWallet);
+    setWalletOpen(false);
+    return nextWallet;
+  };
+
+  const openWalletDialog = () => {
+    const detected = detectWalletProviders();
+    setWallets(detected);
+    if (detected.length === 1) {
+      void connectWallet(detected[0]);
+      return;
+    }
+    setWalletOpen(true);
+  };
+
+  const changeChain = (nextChainId: number) => {
+    setChainId(nextChainId);
+    setNetworkOpen(false);
+  };
+
+  const renderRoute = () => {
+    if (activeRoute.id === 'swap') {
+      return <SwapPage chainId={chainId} wallet={wallet} onWalletChange={setWallet} connectWallet={connectWallet} />;
+    }
+    if (activeRoute.id === 'liquidity') {
+      return (
+        <PlaceholderPage title={t('pages.liquidityTitle')} body={t('pages.liquidityBody')} badge={t('app.soon')} />
+      );
+    }
+    if (activeRoute.id === 'portfolio') {
+      return <PlaceholderPage title={t('pages.portfolioTitle')} body={t('pages.portfolioBody')} badge={t('app.soon')} />;
+    }
+    return <PlaceholderPage title={t('pages.historyTitle')} body={t('pages.historyBody')} badge={t('app.soon')} />;
+  };
+
+  return (
+    <main class="app-shell">
+      <AppHeader
+        activeRoute={activeRoute}
+        chains={SUPPORTED_CHAINS}
+        chainId={chainId}
+        wallet={wallet}
+        wallets={wallets}
+        themeMode={themeMode}
+        locale={locale}
+        onOpenNetwork={() => setNetworkOpen(true)}
+        onConnect={openWalletDialog}
+        onThemeChange={changeTheme}
+        onLocaleChange={changeLocale}
+      />
+      {renderRoute()}
+      <NetworkDialog
+        open={networkOpen}
+        chains={SUPPORTED_CHAINS}
+        chainId={chainId}
+        onClose={() => setNetworkOpen(false)}
+        onSelect={changeChain}
+      />
+      <WalletDialog
+        open={walletOpen}
+        wallets={wallets}
+        onClose={() => setWalletOpen(false)}
+        onSelect={(target) => void connectWallet(target)}
+      />
+    </main>
+  );
+}

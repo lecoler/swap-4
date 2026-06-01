@@ -1,3 +1,4 @@
+import { getTokenAsset } from '../assets/asset-manifest';
 import type { Token } from '../routefi/types';
 
 interface AmountBoxProps {
@@ -18,6 +19,7 @@ function formatUsd(value?: number): string {
 }
 
 export function AmountBox(props: AmountBoxProps) {
+  const tokenAsset = props.token ? getTokenAsset(props.token.chainId, props.token.address, props.token.symbol) : undefined;
   return (
     <section class="amount-box">
       <div class="amount-meta">
@@ -35,7 +37,9 @@ export function AmountBox(props: AmountBoxProps) {
           aria-label={props.label}
         />
         <button class="token-button" type="button" onClick={props.onToken}>
+          {tokenAsset ? <img class="asset-icon" src={tokenAsset.src} alt="" /> : null}
           {props.token?.symbol ?? '选择'}
+          <span class="chevron">⌄</span>
         </button>
       </div>
       <div class="amount-meta">
