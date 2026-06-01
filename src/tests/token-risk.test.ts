@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { vi } from 'vitest';
 import { GoPlusClient } from '../risk/goplus';
+import { buildRiskCacheKey, clearRiskCache, getCachedRisk, RISK_CACHE_TTL_MS, setCachedRisk } from '../risk/risk-cache';
 import { summarizeTokenRisk } from '../risk/token-risk';
 
 describe('token risk summary', () => {
@@ -33,5 +34,16 @@ describe('token risk summary', () => {
     const summary = summarizeTokenRisk({ is_proxy: '1', is_mintable: '1' });
 
     expect(summary.severity).toBe('high');
+  });
+
+  it('reuses cached token risk within the ttl', () => {
+    clearRiskCache();
+    const key = buildRiskCacheKey(56, '0x55d398326f99059ff775485246999027b3197955');
+    const payload = { is_honeypot: '0', trust_list: '1' };
+
+    setCachedRisk(key, payload, 1000);
+
+    expect(getCachedRisk(key, 1000 + RISK_CACHE_TTL_MS - 1)).toEqual(payload);
+    expect(getCachedRisk(key, 1000 + RISK_CACHE_TTL_MS + 1)).toBeUndefined();
   });
 });

@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { getChain, ZERO_ADDRESS } from '../config/chains';
 import { getEnv } from '../config/env';
 import { GeckoTerminalClient } from '../market/geckoterminal';
+import { buildPriceCacheKey, getCachedPrices, setCachedPrices } from '../market/price-cache';
 import { calculateUsdValuation, type ValuationResult } from '../market/usd-valuation';
 import { GoPlusClient } from '../risk/goplus';
+import { buildRiskCacheKey, getCachedRisk, setCachedRisk } from '../risk/risk-cache';
 import { summarizeTokenRisk, type TokenRiskSummary } from '../risk/token-risk';
 import { RouteFiClient } from '../routefi/client';
 import { friendlyError } from '../routefi/errors';
@@ -300,10 +302,17 @@ export function SwapPage(props: SwapPageProps) {
     if (!tokenIn || !tokenOut) return;
     const chain = getChain(chainId);
     if (!chain.geckoNetwork) return;
+    const priceKey = buildPriceCacheKey(chain.geckoNetwork, [tokenIn.address, tokenOut.address]);
+    const cachedPrices = getCachedPrices(priceKey);
+    if (cachedPrices) {
+      setPrices(cachedPrices);
+      return;
+    }
     // USD 估值是独立展示能力，不能依赖 RouteFi 报价成功，否则后端报价失败时现价也会丢失。
     gecko
       .getTokenPrices(chain.geckoNetwork, [tokenIn.address, tokenOut.address])
       .then((nextPrices) => {
+        setCachedPrices(priceKey, nextPrices);
         if (!ignore) setPrices(nextPrices);
       })
       .catch(() => {
@@ -318,9 +327,16 @@ export function SwapPage(props: SwapPageProps) {
     let ignore = false;
     setRisk(undefined);
     if (!tokenOut || tokenOut.address.toLowerCase() === ZERO_ADDRESS) return;
+    const riskKey = buildRiskCacheKey(chainId, tokenOut.address);
+    const cachedRisk = getCachedRisk(riskKey);
+    if (cachedRisk !== undefined) {
+      setRisk(summarizeTokenRisk(cachedRisk));
+      return;
+    }
     goPlus
       .getTokenSecurity(chainId, tokenOut.address)
       .then((payload) => {
+        setCachedRisk(riskKey, payload);
         if (!ignore) setRisk(summarizeTokenRisk(payload));
       })
       .catch(() => {

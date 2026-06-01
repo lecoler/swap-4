@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { GeckoTerminalClient } from '../market/geckoterminal';
+import { buildPriceCacheKey, clearPriceCache, getCachedPrices, PRICE_CACHE_TTL_MS, setCachedPrices } from '../market/price-cache';
 import { calculateUsdValuation } from '../market/usd-valuation';
 import type { Token } from '../routefi/types';
 
@@ -72,5 +73,16 @@ describe('market prices', () => {
     expect(result.amountInUsd).toBe(50);
     expect(result.amountOutUsd).toBeUndefined();
     expect(result.estimatedImpactBps).toBeUndefined();
+  });
+
+  it('reuses cached token prices within the ttl', () => {
+    clearPriceCache();
+    const key = buildPriceCacheKey('eth', [tokenOut.address, tokenIn.address]);
+    const prices = { [tokenIn.address.toLowerCase()]: 1 };
+
+    setCachedPrices(key, prices, 1000);
+
+    expect(getCachedPrices(key, 1000 + PRICE_CACHE_TTL_MS - 1)).toEqual(prices);
+    expect(getCachedPrices(key, 1000 + PRICE_CACHE_TTL_MS + 1)).toBeUndefined();
   });
 });
