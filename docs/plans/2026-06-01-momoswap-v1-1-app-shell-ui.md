@@ -182,10 +182,11 @@ Updated: 2026-06-01
 - [x] `npm run check` passed.
 - [x] `npm run test:e2e` passed.
 - [x] Authorized assets copied from `D:\items\.tmp\musk-swap3.0\apps\web\public\images`.
+- [x] Wallet icons copied from `D:\items\.tmp\musk-swap3.0\apps\web\public\images\wallets`.
 
 Remaining follow-up work:
 
 - [ ] Translate the legacy Swap page strings into i18n keys.
-- [ ] Replace remaining placeholder wallet/token SVGs with approved official assets if better source files are provided.
+- [ ] Replace remaining Gate/Injected wallet placeholders if matching approved source files are provided.
 - [ ] Add full liquidity management business flow in a future plan.
 - [ ] Add optional WalletConnect as a lazy-loaded V2 feature if required.

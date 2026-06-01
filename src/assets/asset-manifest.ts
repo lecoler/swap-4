@@ -39,10 +39,10 @@ const tokenAssets: Record<string, AssetInfo> = {
 };
 
 const walletAssets: Record<WalletId, AssetInfo> = {
-  metamask: { label: 'MetaMask', src: new URL('./wallets/metamask.svg', import.meta.url).href },
-  tokenpocket: { label: 'TokenPocket', src: new URL('./wallets/tokenpocket.svg', import.meta.url).href },
-  okx: { label: 'OKX Wallet', src: new URL('./wallets/okx.svg', import.meta.url).href },
-  binance: { label: 'Binance Web3 Wallet', src: new URL('./wallets/binance.svg', import.meta.url).href },
+  metamask: { label: 'MetaMask', src: new URL('./wallets/metamask.png', import.meta.url).href },
+  tokenpocket: { label: 'TokenPocket', src: new URL('./wallets/tokenpocket.png', import.meta.url).href },
+  okx: { label: 'OKX Wallet', src: new URL('./wallets/okx.png', import.meta.url).href },
+  binance: { label: 'Binance Web3 Wallet', src: new URL('./wallets/binance.png', import.meta.url).href },
   gate: { label: 'Gate Wallet', src: new URL('./wallets/gate.svg', import.meta.url).href },
   injected: { label: 'Injected Wallet', src: new URL('./wallets/injected.svg', import.meta.url).href },
 };

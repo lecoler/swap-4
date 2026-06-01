@@ -64,6 +64,7 @@ V1.1 shell foundation:
 - Added a reusable app header with navigation, network selector, language toggle, theme toggle, and wallet action.
 - Added local static asset manifest for chain, token, and wallet icons.
 - Replaced supported chain/native icons with authorized local assets and added Pancake/Uniswap pool icons for DEX display.
+- Replaced MetaMask, TokenPocket, OKX, and Binance wallet icons with authorized local wallet assets.
 - Added light/dark/system theme foundation.
 - Added zh-CN/en-US i18n foundation for the new shell components.
 
