@@ -11,6 +11,7 @@ import type { FinalQuote, PreviewQuote, Token } from '../routefi/types';
 import { decimalToUnits, unitsToDecimal } from '../swap/amount';
 import { buildFinalQuoteRequest, buildPreviewRequest } from '../swap/quote-mapping';
 import { quoteSideFromEditedSide, type EditedSide } from '../swap/quote-mode';
+import { finishQuoteTiming, startQuoteTiming } from '../swap/quote-timing';
 import type { SwapStatus } from '../swap/swap-machine';
 import { getCustomTokens, mergeTokens, removeCustomToken, saveCustomToken } from '../tokens/custom-tokens';
 import { switchWalletChain } from '../wallet/eip1193';
@@ -191,6 +192,7 @@ export function SwapPage(props: SwapPageProps) {
     let cancelled = false;
     const timeout = window.setTimeout(async () => {
       setStatus('previewLoading');
+      const timing = startQuoteTiming('swap-preview');
       try {
         const quoteSide = quoteSideFromEditedSide(editedSide);
         const request = buildPreviewRequest({
@@ -205,12 +207,27 @@ export function SwapPage(props: SwapPageProps) {
           feeConfigVersion: getChain(chainId).feeConfigVersion,
         });
         const nextPreview = await routeFi.previewSwap(request);
+        finishQuoteTiming(timing, {
+          status: 'success',
+          debounceMs: 450,
+          chainId,
+          quoteSide,
+          tokenIn: tokenIn.symbol,
+          tokenOut: tokenOut.symbol,
+        });
         if (cancelled) return;
         setPreview(nextPreview);
         if (quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(nextPreview, tokenOut));
         else setPayAmount(previewInput(nextPreview, tokenIn));
         setStatus('previewReady');
       } catch (quoteError) {
+        finishQuoteTiming(timing, {
+          status: 'error',
+          debounceMs: 450,
+          chainId,
+          tokenIn: tokenIn.symbol,
+          tokenOut: tokenOut.symbol,
+        });
         if (cancelled) return;
         setStatus('error');
         setError(friendlyError(quoteError));
