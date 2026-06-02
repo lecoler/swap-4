@@ -9,34 +9,55 @@
   -webkit-font-smoothing: antialiased;
   --bg: #f4f7f5;
   --panel: #ffffff;
-  --panel-2: #eef5f2;
-  --line: #d5e3dd;
-  --text: #10201c;
-  --muted: #61736d;
-  --accent: #23c483;
-  --accent-2: #d89c1f;
-  --danger: #ef6b6b;
-  --warn: #d89c1f;
+  --panel-2: #eef5f8;
+  --panel-elevated: #ffffff;
+  --panel-hover: #e5f1f5;
+  --line: #d5e3e8;
+  --text: #102027;
+  --muted: #637985;
+  --accent: #14c8a8;
+  --accent-strong: #0aa98e;
+  --accent-soft: #ddf9f3;
+  --accent-2: #d99a19;
+  --tech-blue: #2f80ff;
+  --gold: #d99a19;
+  --gold-soft: #fff2d2;
+  --success: #15b981;
+  --danger: #e5484d;
+  --warn: #d98916;
   --radius: 8px;
   --control-bg: #f8fbfa;
-  --control-bg-strong: #e7f4ee;
-  --shadow: 0 24px 80px rgba(10, 28, 22, 0.12);
+  --control-bg-strong: #ddf9f3;
+  --overlay: rgba(8, 20, 26, 0.42);
+  --shadow: 0 24px 80px rgba(20, 42, 55, 0.12);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  --motion-fast: 140ms ease;
+  --motion-normal: 200ms ease;
 }
 
 html[data-theme='dark'] {
   --bg: #071014;
-  --panel: #0d1b1f;
-  --panel-2: #12272b;
-  --line: #244145;
-  --text: #e7f1ec;
-  --muted: #8da5a2;
-  --accent: #23c483;
-  --accent-2: #e5b84c;
-  --danger: #ef6b6b;
-  --warn: #e5b84c;
-  --control-bg: #102226;
-  --control-bg-strong: #173036;
-  --shadow: 0 24px 80px rgba(0, 0, 0, 0.28);
+  --panel: #0d1b22;
+  --panel-2: #122833;
+  --panel-elevated: #10242d;
+  --panel-hover: #183642;
+  --line: #25444f;
+  --text: #e8f3f6;
+  --muted: #8da6af;
+  --accent: #24e0bd;
+  --accent-strong: #16c8a8;
+  --accent-soft: #103d38;
+  --accent-2: #f3b93c;
+  --tech-blue: #5aa2ff;
+  --gold: #f3b93c;
+  --gold-soft: #3b2d10;
+  --success: #42d9a0;
+  --danger: #ff6b72;
+  --warn: #f4b740;
+  --control-bg: #102630;
+  --control-bg-strong: #103d38;
+  --overlay: rgba(0, 0, 0, 0.62);
+  --shadow: 0 24px 80px rgba(0, 0, 0, 0.38);
 }
 
 * {
@@ -51,9 +72,7 @@ body,
 }
 
 body {
-  background:
-    radial-gradient(circle at 30% 0%, rgba(35, 196, 131, 0.12), transparent 32rem),
-    var(--bg);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--panel-2) 36%, var(--bg)), var(--bg) 320px);
 }
 
 a {
@@ -70,6 +89,12 @@ select {
 button {
   border: 0;
   cursor: pointer;
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    box-shadow var(--motion-fast),
+    color var(--motion-fast),
+    transform var(--motion-fast);
 }
 
 button:disabled {
@@ -364,9 +389,51 @@ button:disabled {
   width: 14px;
 }
 
+/* 通用动效只服务弹层和轻量状态反馈，避免影响输入性能。 */
 @keyframes spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+@keyframes dialogFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes sheetSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes panelPop {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes softPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 0%, transparent);
   }
 }
 

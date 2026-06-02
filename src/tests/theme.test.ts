@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { applyTheme, getStoredTheme, nextThemeMode, resolveTheme, storeTheme } from '../theme/theme';
 
 describe('theme', () => {
@@ -26,5 +28,15 @@ describe('theme', () => {
     expect(nextThemeMode('system')).toBe('light');
     expect(nextThemeMode('light')).toBe('dark');
     expect(nextThemeMode('dark')).toBe('system');
+  });
+
+  it('defines the technology color and motion tokens', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/index.css'), 'utf8');
+    expect(css).toContain('--accent: #14c8a8');
+    expect(css).toContain('--tech-blue: #2f80ff');
+    expect(css).toContain("--overlay: rgba(0, 0, 0, 0.62)");
+    expect(css).toContain('@keyframes dialogFadeIn');
+    expect(css).toContain('@keyframes sheetSlideUp');
+    expect(css).toContain('--motion-normal: 200ms ease');
   });
 });
