@@ -1120,10 +1120,14 @@ button:disabled {
 }
 
 .wallet-card:hover,
+.wallet-card:focus-visible,
 .token-item:hover,
-.nav-link:hover {
+.token-item:focus-visible,
+.nav-link:hover,
+.nav-link:focus-visible {
   border-color: var(--accent);
   box-shadow: var(--focus-ring);
+  outline: 0;
   transform: translateY(-1px);
 }
 
@@ -1228,6 +1232,37 @@ button:disabled {
 
   .wallet-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .amount-row {
+    align-items: stretch;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .amount-input {
+    font-size: 30px;
+  }
+
+  .token-button {
+    max-width: 142px;
+    overflow: hidden;
+  }
+
+  .token-button .token-avatar {
+    flex: 0 0 auto;
+  }
+
+  .token-row,
+  .token-import-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .token-row-side {
+    grid-column: 2;
+    justify-items: start;
   }
 }
 
