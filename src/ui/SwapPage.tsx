@@ -618,6 +618,8 @@ export function SwapPage(props: SwapPageProps) {
       <TokenSelector
         title={selectorSide === 'pay' ? '选择支付代币' : '选择接收代币'}
         open={selectorSide !== null}
+        chainId={chainId}
+        selectedToken={selectorSide === 'pay' ? tokenIn : tokenOut}
         tokens={tokens}
         onClose={() => setSelectorSide(null)}
         onSelect={selectToken}

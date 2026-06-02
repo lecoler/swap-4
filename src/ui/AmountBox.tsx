@@ -1,5 +1,5 @@
-import { getTokenAsset } from '../assets/asset-manifest';
 import type { Token } from '../routefi/types';
+import { TokenAvatar } from './TokenAvatar';
 
 interface AmountBoxProps {
   label: string;
@@ -20,7 +20,6 @@ function formatUsd(value?: number): string {
 }
 
 export function AmountBox(props: AmountBoxProps) {
-  const tokenAsset = props.token ? getTokenAsset(props.token.chainId, props.token.address, props.token.symbol) : undefined;
   return (
     <section class="amount-box">
       <div class="amount-meta">
@@ -39,7 +38,7 @@ export function AmountBox(props: AmountBoxProps) {
         />
         {props.loading ? <span class="input-spinner" aria-label="报价确认中" /> : null}
         <button class="token-button" type="button" onClick={props.onToken}>
-          {tokenAsset ? <img class="asset-icon" src={tokenAsset.src} alt="" /> : null}
+          {props.token ? <TokenAvatar token={props.token} size="sm" /> : null}
           {props.token?.symbol ?? '选择'}
           <span class="chevron">⌄</span>
         </button>

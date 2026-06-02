@@ -1,4 +1,5 @@
 import type { Token } from '../routefi/types';
+import { TokenAvatar } from './TokenAvatar';
 
 interface ManageTokensDialogProps {
   open: boolean;
@@ -22,9 +23,12 @@ export function ManageTokensDialog(props: ManageTokensDialogProps) {
           {props.tokens.length ? (
             props.tokens.map((token) => (
               <div class="token-item" key={`${token.chainId}-${token.address}`}>
-                <span>
-                  <strong>{token.symbol}</strong>
-                  <div class="muted">{token.address}</div>
+                <span class="item-main">
+                  <TokenAvatar token={token} size="md" />
+                  <span>
+                    <strong>{token.symbol}</strong>
+                    <div class="muted">{token.address}</div>
+                  </span>
                 </span>
                 <button class="button ghost" type="button" onClick={() => props.onRemove(token)}>
                   移除
