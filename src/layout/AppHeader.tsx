@@ -4,6 +4,7 @@ import { APP_ROUTES, type AppRoute } from '../app/routes';
 import { routeHref } from '../app/router';
 import { t, type Locale } from '../i18n';
 import { nextThemeMode, type ThemeMode } from '../theme/theme';
+import { compactWalletAddress } from '../tokens/address-format';
 import type { WalletState, WalletTarget } from '../wallet/wallet-types';
 import { SelectControl } from '../ui/SelectControl';
 
@@ -24,16 +25,12 @@ interface AppHeaderProps {
   onLocaleChange: (locale: Locale) => void;
 }
 
-function shortAddress(address: string): string {
-  return `${address.slice(0, 6)}...${address.slice(-4)}`;
-}
-
 export function AppHeader(props: AppHeaderProps) {
   const currentChain = props.chains.find((chain) => chain.id === props.chainId) ?? props.chains[0];
   const chainAsset = getChainAsset(currentChain.id);
   const walletAsset = props.wallet ? getWalletAsset(props.wallet.walletId) : undefined;
   const walletLabel = props.wallet
-    ? shortAddress(props.wallet.account)
+    ? compactWalletAddress(props.wallet.account)
     : props.wallets.length
       ? t('header.connectWallet')
       : t('header.openWallet');

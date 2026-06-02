@@ -7,8 +7,8 @@ Measured with `npm run build`.
 | Asset | Transfer |
 |---|---:|
 | `dist/index.html` | 0.31KB gzip |
-| CSS | 4.88KB gzip |
-| Main JS | 116.14KB gzip |
+| CSS | 4.98KB gzip |
+| Main JS | 116.17KB gzip |
 | Async JS | 1.33KB gzip |
 | Favicon PNG | 3.57KB |
 
@@ -40,5 +40,6 @@ Measured with `npm run build`.
 - V1.4.2 adds a reusable select control, mobile bottom navigation, connected-wallet logo display, and a wallet details/disconnect dialog while keeping the initial JS under budget.
 - V1.4.3 replaces manage-token text removal with a CSS icon button, adds safe hover space for management rows, and tightens typography scale while keeping the initial JS under budget.
 - V1.4.4 uses the provided `1024x1024` MomoSwap logo only as a source image, generates small local PNG variants for the topbar and favicon, and keeps the original `1.43MB` raster out of production.
+- V1.4.5 extracts shared USD/address/token-address UI helpers and adds CSS fallbacks for older modern browser kernels while keeping CSS and JS budgets passing.
 - GeckoTerminal prices use a `60s` in-memory cache, and GoPlus risk payloads use a `5min` in-memory cache.
 - GeckoTerminal and GoPlus calls happen after quote/detail activity and do not block the initial shell.

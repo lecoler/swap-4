@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compactAddress } from '../tokens/address-format';
+import { compactAddress, compactWalletAddress } from '../tokens/address-format';
 
 describe('address format', () => {
   it('keeps the first 6 and last 8 characters by default', () => {
@@ -8,5 +8,9 @@ describe('address format', () => {
 
   it('returns short values unchanged', () => {
     expect(compactAddress('0x1234')).toBe('0x1234');
+  });
+
+  it('uses a shorter tail for wallet address display', () => {
+    expect(compactWalletAddress('0x1111111111111111111111111111111111111111')).toBe('0x1111...1111');
   });
 });

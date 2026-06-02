@@ -1,9 +1,8 @@
 import { t } from '../i18n';
 import type { Token } from '../routefi/types';
-import { compactAddress } from '../tokens/address-format';
 import { BaseDialog } from './BaseDialog';
-import { CopyIconButton } from './CopyIconButton';
 import { TokenAvatar } from './TokenAvatar';
+import { TokenAddressLine } from './TokenAddressLine';
 
 interface ManageTokensDialogProps {
   open: boolean;
@@ -45,10 +44,7 @@ export function ManageTokensDialog(props: ManageTokensDialogProps) {
                 <TokenAvatar token={token} size="md" />
                 <span class="token-meta">
                   <strong>{token.symbol}</strong>
-                  <span class="token-address-line">
-                    <span>{compactAddress(token.address)}</span>
-                    <CopyIconButton value={token.address} ariaLabel={t('tokenSelector.copyAddress')} />
-                  </span>
+                  <TokenAddressLine address={token.address} />
                 </span>
               </span>
               <button

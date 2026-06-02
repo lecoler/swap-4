@@ -4,7 +4,7 @@ Date: 2026-06-02
 
 ## Automated Verification
 
-- `npm run test:unit`: passed, 37 files / 128 tests.
+- `npm run test:unit`: passed, 37 files / 130 tests.
 - `npm run test:e2e`: passed, 12 tests.
 - `npm run build`: passed.
 - Real GoPlus risk check in dev browser: passed. The risk panel displays `low` instead of `unknown` when GoPlus returns token security data.
@@ -199,6 +199,16 @@ V1.4.4 brand logo update:
 - Added AppHeader unit coverage for the rendered brand image.
 - Verified `npm run check` passed with 37 test files / 128 tests and build passed.
 - Verified `npm run build` no longer emits the original `1.43MB` root logo after switching favicon href to the public asset path.
+
+V1.4.5 modularization and browser compatibility audit:
+
+- Extracted `formatUsdAmount` so amount boxes and USD valuation use one formatting path without relying on `Intl/toLocaleString` options.
+- Extracted `compactWalletAddress` so Header and wallet details share the same wallet address display rule.
+- Added reusable `TokenAddressLine` for compact token contract address plus copy action in selector, import preview, and manage-token rows.
+- Added CSS fallback declarations before `color-mix()` and `dvh` usage so older modern browser kernels keep usable base styling.
+- Documented the browser compatibility boundary and rollout plan in `docs/plans/2026-06-02-momoswap-code-modularization-browser-compat.md`.
+- Verified `npm run check` passed with 37 test files / 130 tests and build passed.
+- Verified `npm run test:e2e` passed with 12 Playwright tests.
 
 ## Boundary
 

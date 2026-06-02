@@ -1,4 +1,4 @@
-import { formatBalanceAmount } from '../format/number';
+import { formatBalanceAmount, formatUsdAmount } from '../format/number';
 import { t } from '../i18n';
 import type { Token } from '../routefi/types';
 import { TokenAvatar } from './TokenAvatar';
@@ -14,11 +14,6 @@ interface AmountBoxProps {
   onAmount: (value: string) => void;
   onToken: () => void;
   onQuick?: (percent: number) => void;
-}
-
-function formatUsd(value?: number): string {
-  if (value === undefined || Number.isNaN(value)) return '--';
-  return `$${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 }
 
 function amountInputClass(value: string): string {
@@ -55,7 +50,7 @@ export function AmountBox(props: AmountBoxProps) {
         </button>
       </div>
       <div class="amount-meta">
-        <span class="muted">{formatUsd(props.usd)}</span>
+        <span class="muted">{formatUsdAmount(props.usd)}</span>
       </div>
       {props.onQuick ? (
         <div class="quick-row">

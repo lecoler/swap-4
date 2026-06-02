@@ -3,15 +3,14 @@ import { isAddress } from 'viem';
 import { formatBalanceAmount } from '../format/number';
 import { t } from '../i18n';
 import type { Token } from '../routefi/types';
-import { compactAddress } from '../tokens/address-format';
 import { filterTokens, getPopularTokens, tokenKey } from '../tokens/token-selector-model';
 import { sortTokensForSelector } from '../tokens/token-sort';
 import { resolveTokenMetadata } from '../tokens/token-metadata';
 import { loadTokenBalances, type TokenBalanceInfo } from '../wallet/token-balances';
 import { BaseDialog } from './BaseDialog';
-import { CopyIconButton } from './CopyIconButton';
 import { LoadingInline } from './LoadingInline';
 import { TokenAvatar } from './TokenAvatar';
+import { TokenAddressLine } from './TokenAddressLine';
 
 interface TokenSelectorProps {
   title: string;
@@ -128,10 +127,7 @@ export function TokenSelector(props: TokenSelectorProps) {
             <strong>{token.symbol}</strong>
             {token.imported ? <span class="token-badge">{t('tokenSelector.imported')}</span> : null}
           </span>
-          <span class="token-address-line">
-            <span>{compactAddress(token.address)}</span>
-            <CopyIconButton value={token.address} ariaLabel={t('tokenSelector.copyAddress')} />
-          </span>
+          <TokenAddressLine address={token.address} />
         </span>
         <span class="token-row-side">
           {props.selectedToken && tokenKey(props.selectedToken) === tokenKey(token) ? (
@@ -163,10 +159,7 @@ export function TokenSelector(props: TokenSelectorProps) {
         <TokenAvatar token={importPreview.token} size="md" />
         <span class="token-meta">
           <strong>{importPreview.token.symbol}</strong>
-          <span class="token-address-line">
-            <span>{compactAddress(importPreview.token.address)}</span>
-            <CopyIconButton value={importPreview.token.address} ariaLabel={t('tokenSelector.copyAddress')} />
-          </span>
+          <TokenAddressLine address={importPreview.token.address} />
         </span>
         <button class="button primary token-row-action" type="button" onClick={() => selectImportedToken(importPreview.token)}>
           {t('tokenSelector.import')}

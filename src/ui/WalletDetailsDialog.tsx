@@ -1,6 +1,7 @@
 import { getWalletAsset, getChainAsset } from '../assets/asset-manifest';
 import { getChain } from '../config/chains';
 import { t } from '../i18n';
+import { compactWalletAddress } from '../tokens/address-format';
 import type { WalletState } from '../wallet/wallet-types';
 import { BaseDialog } from './BaseDialog';
 import { CopyIconButton } from './CopyIconButton';
@@ -10,10 +11,6 @@ interface WalletDetailsDialogProps {
   wallet?: WalletState;
   onClose: () => void;
   onDisconnect: () => void;
-}
-
-function shortAddress(address: string): string {
-  return `${address.slice(0, 6)}...${address.slice(-4)}`;
 }
 
 export function WalletDetailsDialog(props: WalletDetailsDialogProps) {
@@ -41,7 +38,7 @@ export function WalletDetailsDialog(props: WalletDetailsDialogProps) {
       <div class="wallet-detail-row">
         <span>{t('wallet.walletAddress')}</span>
         <strong class="detail-value">
-          {shortAddress(props.wallet.account)}
+          {compactWalletAddress(props.wallet.account)}
           <CopyIconButton value={props.wallet.account} ariaLabel={t('tokenSelector.copyAddress')} />
         </strong>
       </div>

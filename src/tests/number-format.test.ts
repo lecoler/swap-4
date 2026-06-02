@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBalanceAmount, formatDisplayNumber } from '../format/number';
+import { formatBalanceAmount, formatDisplayNumber, formatUsdAmount } from '../format/number';
 
 describe('number format', () => {
   it('trims normal balances to the requested precision', () => {
@@ -17,5 +17,12 @@ describe('number format', () => {
     expect(formatBalanceAmount('')).toBe('');
     expect(formatBalanceAmount('abc')).toBeUndefined();
     expect(formatBalanceAmount(undefined)).toBeUndefined();
+  });
+
+  it('formats USD values without depending on Intl locale options', () => {
+    expect(formatUsdAmount(1234567.8)).toBe('$1,234,567.8');
+    expect(formatUsdAmount(12)).toBe('$12');
+    expect(formatUsdAmount(undefined)).toBe('--');
+    expect(formatUsdAmount(Number.NaN)).toBe('--');
   });
 });

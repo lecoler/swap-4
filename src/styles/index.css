@@ -30,6 +30,7 @@
   --control-bg-strong: #ddf9f3;
   --overlay: rgba(8, 20, 26, 0.42);
   --shadow: 0 24px 80px rgba(20, 42, 55, 0.12);
+  --focus-ring: 0 0 0 3px rgba(20, 200, 168, 0.22);
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
   --motion-fast: 140ms ease;
   --motion-normal: 200ms ease;
@@ -72,6 +73,7 @@ body,
 }
 
 body {
+  background: var(--bg);
   background: linear-gradient(180deg, color-mix(in srgb, var(--panel-2) 36%, var(--bg)), var(--bg) 320px);
   font-size: 14px;
 }
@@ -110,6 +112,7 @@ button:disabled {
 
 .topbar {
   align-items: center;
+  background: var(--panel);
   background: color-mix(in srgb, var(--panel) 86%, transparent);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -134,6 +137,7 @@ button:disabled {
 
 .brand-mark {
   border-radius: 10px;
+  box-shadow: 0 0 18px rgba(47, 128, 255, 0.18);
   box-shadow: 0 0 18px color-mix(in srgb, var(--tech-blue) 18%, transparent);
   display: block;
   height: 36px;
@@ -336,6 +340,7 @@ button:disabled {
 .swap-panel,
 .side-panel,
 .dialog {
+  background: var(--panel);
   background: color-mix(in srgb, var(--panel) 94%, transparent);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -408,6 +413,7 @@ button:disabled {
 
 .amount-box {
   background: var(--panel-2);
+  border: 1px solid var(--line);
   border: 1px solid color-mix(in srgb, var(--line) 64%, transparent);
   border-radius: var(--radius);
   margin-bottom: 8px;
@@ -531,9 +537,11 @@ button:disabled {
 @keyframes softPulse {
   0%,
   100% {
+    box-shadow: 0 0 0 0 rgba(20, 200, 168, 0.18);
     box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 18%, transparent);
   }
   50% {
+    box-shadow: 0 0 0 5px rgba(20, 200, 168, 0);
     box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 0%, transparent);
   }
 }
@@ -592,6 +600,7 @@ button:disabled {
 .switch-button {
   background: var(--panel-elevated);
   border-color: var(--accent);
+  box-shadow: 0 10px 26px rgba(20, 200, 168, 0.14);
   box-shadow: 0 10px 26px color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
@@ -614,6 +623,7 @@ button:disabled {
 .swap-cta:hover:not(:disabled),
 .swap-cta:focus-visible:not(:disabled) {
   background: var(--accent-strong);
+  box-shadow: 0 14px 34px rgba(20, 200, 168, 0.24);
   box-shadow: 0 14px 34px color-mix(in srgb, var(--accent) 24%, transparent);
   outline: 0;
   transform: translateY(-1px);
@@ -867,6 +877,7 @@ button:disabled {
 
 .chain-chip.active {
   border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(20, 200, 168, 0.16);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
@@ -948,6 +959,7 @@ button:disabled {
 .token-row:focus-visible {
   background: var(--panel-hover);
   border-color: var(--line);
+  box-shadow: 0 10px 26px rgba(16, 32, 39, 0.08);
   box-shadow: 0 10px 26px color-mix(in srgb, var(--text) 8%, transparent);
   outline: 0;
   transform: translateY(-1px);
@@ -1029,6 +1041,7 @@ button:disabled {
 .token-import-row {
   align-items: center;
   animation: sheetSlideUp var(--motion-normal);
+  background: var(--accent-soft);
   background: color-mix(in srgb, var(--accent-soft) 72%, var(--panel));
   border: 1px dashed var(--accent);
   border-radius: var(--radius);
@@ -1112,6 +1125,7 @@ button:disabled {
 .remove-token-button:hover,
 .remove-token-button:focus-visible {
   border-color: var(--danger);
+  box-shadow: 0 0 0 3px rgba(229, 72, 77, 0.16);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 16%, transparent);
 }
 
@@ -1152,6 +1166,7 @@ button:disabled {
 
 .network-note {
   background: var(--accent-soft);
+  border: 1px solid var(--accent);
   border: 1px solid color-mix(in srgb, var(--accent) 36%, transparent);
   border-radius: var(--radius);
   color: var(--muted);
@@ -1169,11 +1184,13 @@ button:disabled {
 }
 
 .network-item.selected {
+  background: var(--panel-2);
   background: color-mix(in srgb, var(--tech-blue) 10%, var(--panel-2));
   border-color: var(--tech-blue);
 }
 
 .network-item.selected .status-pill {
+  background: var(--accent-soft);
   background: color-mix(in srgb, var(--tech-blue) 16%, transparent);
   color: var(--tech-blue);
 }
@@ -1313,6 +1330,7 @@ button:disabled {
 }
 
 .wallet-disconnect {
+  border-color: var(--danger);
   border-color: color-mix(in srgb, var(--danger) 46%, var(--line));
   color: var(--danger);
   margin-top: 16px;
@@ -1322,6 +1340,7 @@ button:disabled {
 .wallet-disconnect:hover,
 .wallet-disconnect:focus-visible {
   border-color: var(--danger);
+  box-shadow: 0 0 0 3px rgba(229, 72, 77, 0.18);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent);
   outline: 0;
 }
@@ -1344,6 +1363,7 @@ button:disabled {
 }
 
 .placeholder-card {
+  background: var(--panel);
   background: color-mix(in srgb, var(--panel) 94%, transparent);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -1415,10 +1435,12 @@ button:disabled {
 
   .mobile-bottom-nav {
     align-items: center;
+    background: var(--panel-elevated);
     background: color-mix(in srgb, var(--panel-elevated) 94%, transparent);
     border: 1px solid var(--line);
     border-radius: 18px 18px 0 0;
     bottom: 0;
+    box-shadow: 0 -12px 38px rgba(0, 0, 0, 0.24);
     box-shadow: 0 -12px 38px color-mix(in srgb, #000 24%, transparent);
     display: grid;
     gap: 4px;
@@ -1534,6 +1556,7 @@ button:disabled {
   .dialog {
     animation: sheetSlideUp var(--motion-normal);
     border-radius: 18px 18px 0 0;
+    max-height: 85vh;
     max-height: 85dvh;
     max-width: none;
     padding-bottom: calc(16px + env(safe-area-inset-bottom));
