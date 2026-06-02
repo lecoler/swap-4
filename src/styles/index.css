@@ -133,15 +133,12 @@ button:disabled {
 }
 
 .brand-mark {
-  align-items: center;
-  background: linear-gradient(135deg, #23c483, #e5b84c);
-  border-radius: 8px;
-  color: #071014;
-  display: inline-flex;
-  font-weight: 800;
-  height: 34px;
-  justify-content: center;
-  width: 34px;
+  border-radius: 10px;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--tech-blue) 18%, transparent);
+  display: block;
+  height: 36px;
+  object-fit: cover;
+  width: 36px;
 }
 
 .brand-name {

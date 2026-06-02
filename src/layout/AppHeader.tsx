@@ -7,6 +7,9 @@ import { nextThemeMode, type ThemeMode } from '../theme/theme';
 import type { WalletState, WalletTarget } from '../wallet/wallet-types';
 import { SelectControl } from '../ui/SelectControl';
 
+// 品牌 Logo 使用本地 SVG，避免首屏依赖远程图片或大体积位图。
+const brandLogo = new URL('../assets/brand/momoswap-logo.svg', import.meta.url).href;
+
 interface AppHeaderProps {
   activeRoute: AppRoute;
   chains: AppChain[];
@@ -37,7 +40,7 @@ export function AppHeader(props: AppHeaderProps) {
   return (
     <header class="topbar">
       <a class="brand" href="#/swap" aria-label="MomoSwap">
-        <span class="brand-mark">M</span>
+        <img class="brand-mark" src={brandLogo} alt="" />
         <span class="brand-name">MomoSwap</span>
       </a>
       <nav class="main-nav desktop-nav" aria-label={t('header.mainNav')}>

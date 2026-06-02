@@ -4,7 +4,7 @@ Date: 2026-06-02
 
 ## Automated Verification
 
-- `npm run test:unit`: passed, 37 files / 127 tests.
+- `npm run test:unit`: passed, 37 files / 128 tests.
 - `npm run test:e2e`: passed, 12 tests.
 - `npm run build`: passed.
 - Real GoPlus risk check in dev browser: passed. The risk panel displays `low` instead of `unknown` when GoPlus returns token security data.
@@ -188,6 +188,15 @@ V1.4.3 manage-token action and typography polish:
 - Added unit coverage for the icon removal action.
 - Verified `npm run check` passed with 37 test files / 127 tests and build passed.
 - Verified `npm run test:e2e` passed with 12 Playwright tests.
+
+V1.4.4 brand logo update:
+
+- Added a lightweight local SVG logo based on the blue/orange neon M visual direction.
+- Replaced the topbar text-only brand mark with the local image logo.
+- Added the same SVG as the browser favicon through `public/logo.svg`.
+- Added AppHeader unit coverage for the rendered brand image.
+- Verified `npm run check` passed with 37 test files / 128 tests and build passed.
+- Verified the production preview topbar logo rendered at `36x36`; preview-only backend calls showed CORS errors because `vite preview` does not use the dev proxy.
 
 ## Boundary
 

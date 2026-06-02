@@ -69,6 +69,26 @@ describe('AppHeader', () => {
     expect(screen.queryByText('⌄')).toBeNull();
   });
 
+  it('renders the image brand logo', () => {
+    render(
+      <AppHeader
+        activeRoute={APP_ROUTES[0]}
+        chains={chains}
+        chainId={56}
+        wallets={[]}
+        themeMode="system"
+        locale="zh-CN"
+        onOpenNetwork={vi.fn()}
+        onConnect={vi.fn()}
+        onThemeChange={vi.fn()}
+        onLocaleChange={vi.fn()}
+      />,
+    );
+
+    const brand = screen.getByLabelText('MomoSwap');
+    expect(brand.querySelector('img.brand-mark')).toBeTruthy();
+  });
+
   it('shows wallet logo and address when connected', () => {
     render(
       <AppHeader
