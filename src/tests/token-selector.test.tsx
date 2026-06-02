@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
+import { act } from 'preact/test-utils';
 import type { Token } from '../routefi/types';
 import { TokenSelector } from '../ui/TokenSelector';
 
@@ -38,7 +39,7 @@ function renderSelector(overrides: Partial<Parameters<typeof TokenSelector>[0]> 
       tokens={[bnb, usdt, custom]}
       onClose={vi.fn()}
       onSelect={vi.fn()}
-      onImport={vi.fn()}
+      onImportToken={vi.fn()}
       onManage={vi.fn()}
       {...overrides}
     />,
@@ -46,13 +47,12 @@ function renderSelector(overrides: Partial<Parameters<typeof TokenSelector>[0]> 
 }
 
 describe('TokenSelector', () => {
-  it('renders search, network, popular tokens, and selected state', () => {
+  it('renders search, common tokens, selected state, and manage action', () => {
     renderSelector();
 
     expect(screen.getByLabelText('搜索名称或合约地址')).toBeTruthy();
-    expect(screen.getByText('网络：BNB Chain')).toBeTruthy();
-    expect(screen.getByText('热门代币')).toBeTruthy();
-    expect(screen.getByText('已选择')).toBeTruthy();
+    expect(screen.getByText('常用代币')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '管理代币' })).toBeTruthy();
   });
 
   it('filters tokens by query', () => {
@@ -64,15 +64,41 @@ describe('TokenSelector', () => {
     expect(screen.queryByText('USDT')).toBeNull();
   });
 
-  it('keeps import and manage entry points available', () => {
-    const onImport = vi.fn();
+  it('keeps the manage entry point in the title bar', () => {
     const onManage = vi.fn();
-    renderSelector({ onImport, onManage });
+    renderSelector({ onManage });
 
-    fireEvent.click(screen.getByRole('button', { name: '导入代币' }));
     fireEvent.click(screen.getByRole('button', { name: '管理代币' }));
 
-    expect(onImport).toHaveBeenCalledOnce();
     expect(onManage).toHaveBeenCalledOnce();
+  });
+
+  it('shows an import candidate from address search', async () => {
+    vi.useFakeTimers();
+    const onImportToken = vi.fn();
+    const onSelect = vi.fn();
+    renderSelector({
+      onImportToken,
+      onSelect,
+      resolveImportToken: vi.fn(async () => ({
+        chainId: 56,
+        address: '0x2222222222222222222222222222222222222222',
+        symbol: 'NEW',
+        name: 'New Token',
+        decimals: 18,
+      })),
+    });
+
+    fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), {
+      target: { value: '0x2222222222222222222222222222222222222222' },
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    fireEvent.click(screen.getByRole('button', { name: '导入' }));
+
+    expect(onImportToken).toHaveBeenCalledOnce();
+    expect(onSelect).toHaveBeenCalledOnce();
+    vi.useRealTimers();
   });
 });

@@ -618,6 +618,36 @@ button:disabled {
   width: 24px;
 }
 
+.common-token-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.common-token-row::-webkit-scrollbar {
+  display: none;
+}
+
+.common-token-chip {
+  align-items: center;
+  background: var(--control-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text);
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 10px;
+}
+
+.common-token-chip:hover,
+.common-token-chip:focus-visible {
+  border-color: var(--accent);
+  outline: 0;
+}
+
 .token-section {
   margin-top: 16px;
 }
@@ -681,6 +711,14 @@ button:disabled {
   white-space: nowrap;
 }
 
+.token-address-line {
+  align-items: center;
+  color: var(--muted);
+  display: inline-flex;
+  font-size: 13px;
+  gap: 4px;
+}
+
 .token-badge,
 .token-selected {
   background: rgba(35, 196, 131, 0.14);
@@ -701,6 +739,33 @@ button:disabled {
 
 .token-address {
   max-width: 86px;
+}
+
+.token-balance {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 760;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.token-import-row {
+  align-items: center;
+  background: var(--control-bg);
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius);
+  color: var(--text);
+  display: grid;
+  gap: 10px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 58px;
+  padding: 8px;
+}
+
+.token-row-action {
+  min-height: 36px;
 }
 
 .token-import-hint {

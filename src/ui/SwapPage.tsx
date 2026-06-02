@@ -31,7 +31,6 @@ import { switchWalletChain } from '../wallet/eip1193';
 import type { WalletState } from '../wallet/wallet-types';
 import { submitFinalQuote } from '../wallet/transactions';
 import { readTokenBalance } from '../wallet/balances';
-import { ImportTokenDialog } from './ImportTokenDialog';
 import { ManageTokensDialog } from './ManageTokensDialog';
 import { QuoteDetails } from './QuoteDetails';
 import { SwapPanel } from './SwapPanel';
@@ -127,7 +126,6 @@ export function SwapPage(props: SwapPageProps) {
   const [payBalance, setPayBalance] = useState<string>();
   const [receiveBalance, setReceiveBalance] = useState<string>();
   const [selectorSide, setSelectorSide] = useState<EditedSide | null>(null);
-  const [importOpen, setImportOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -620,24 +618,16 @@ export function SwapPage(props: SwapPageProps) {
         title={selectorSide === 'pay' ? t('tokenSelector.selectPay') : t('tokenSelector.selectReceive')}
         open={selectorSide !== null}
         chainId={chainId}
+        walletAccount={wallet?.account}
         selectedToken={selectorSide === 'pay' ? tokenIn : tokenOut}
         tokens={tokens}
         onClose={() => setSelectorSide(null)}
         onSelect={selectToken}
-        onImport={() => {
-          setSelectorSide(null);
-          setImportOpen(true);
-        }}
+        onImportToken={importToken}
         onManage={() => {
           setSelectorSide(null);
           setManageOpen(true);
         }}
-      />
-      <ImportTokenDialog
-        chainId={chainId}
-        open={importOpen}
-        onClose={() => setImportOpen(false)}
-        onImported={importToken}
       />
       <ManageTokensDialog
         open={manageOpen}

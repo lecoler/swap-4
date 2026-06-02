@@ -1,72 +1,151 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { getChainAsset } from '../assets/asset-manifest';
-import { getChain, SUPPORTED_CHAINS } from '../config/chains';
+import { isAddress } from 'viem';
 import { t } from '../i18n';
 import type { Token } from '../routefi/types';
-import { buildTokenSelectorRows, filterTokens, getPopularTokens } from '../tokens/token-selector-model';
+import { compactAddress } from '../tokens/address-format';
+import { filterTokens, getPopularTokens, tokenKey } from '../tokens/token-selector-model';
+import { sortTokensForSelector } from '../tokens/token-sort';
+import { resolveTokenMetadata } from '../tokens/token-metadata';
+import { loadTokenBalances, type TokenBalanceInfo } from '../wallet/token-balances';
 import { BaseDialog } from './BaseDialog';
+import { CopyIconButton } from './CopyIconButton';
 import { TokenAvatar } from './TokenAvatar';
 
 interface TokenSelectorProps {
   title: string;
   chainId: number;
+  walletAccount?: `0x${string}`;
   selectedToken?: Token;
   tokens: Token[];
   open: boolean;
   onClose: () => void;
   onSelect: (token: Token) => void;
-  onImport: () => void;
+  onImportToken: (token: Token) => void;
   onManage: () => void;
+  resolveImportToken?: (chainId: number, address: `0x${string}`) => Promise<Token>;
 }
 
-function compactAddress(address: string): string {
-  return `${address.slice(0, 6)}...${address.slice(-4)}`;
-}
+type ImportPreview =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'resolved'; token: Token }
+  | { status: 'error' };
 
 export function TokenSelector(props: TokenSelectorProps) {
   const [query, setQuery] = useState('');
+  const [balances, setBalances] = useState<Record<string, TokenBalanceInfo>>({});
+  const [importPreview, setImportPreview] = useState<ImportPreview>({ status: 'idle' });
   const searchRef = useRef<HTMLInputElement>(null);
-  const currentChain = getChain(props.chainId);
+  const resolveImportToken = props.resolveImportToken ?? resolveTokenMetadata;
+  const normalizedQuery = query.trim();
   const filteredTokens = useMemo(() => filterTokens(props.tokens, query), [props.tokens, query]);
-  const popularTokens = useMemo(() => getPopularTokens(props.tokens, props.chainId), [props.tokens, props.chainId]);
-  const popularRows = useMemo(
-    () => buildTokenSelectorRows(popularTokens, props.selectedToken, popularTokens),
-    [popularTokens, props.selectedToken],
+  const commonTokens = useMemo(() => getPopularTokens(props.tokens, props.chainId), [props.tokens, props.chainId]);
+  const sortedTokens = useMemo(() => sortTokensForSelector(filteredTokens, balances), [filteredTokens, balances]);
+  const commonKeys = useMemo(() => new Set(commonTokens.map(tokenKey)), [commonTokens]);
+  const visibleTokens = useMemo(() => {
+    if (normalizedQuery) return sortedTokens;
+    return sortedTokens.filter((token) => !commonKeys.has(tokenKey(token)));
+  }, [commonKeys, normalizedQuery, sortedTokens]);
+  const exactAddressExists = useMemo(
+    () => props.tokens.some((token) => token.address.toLowerCase() === normalizedQuery.toLowerCase()),
+    [props.tokens, normalizedQuery],
   );
-  const allRows = useMemo(() => {
-    const rows = buildTokenSelectorRows(filteredTokens, props.selectedToken, popularTokens);
-    if (query.trim()) return rows;
-    return rows.filter((row) => !row.popular);
-  }, [filteredTokens, popularTokens, props.selectedToken, query]);
-  const showImportHint = query.trim().toLowerCase().startsWith('0x') && filteredTokens.length === 0;
-  const showAllSection = Boolean(query.trim() || allRows.length);
+  const canPreviewImport = isAddress(normalizedQuery) && !exactAddressExists;
 
   useEffect(() => {
     if (props.open) setQuery('');
   }, [props.open]);
 
-  const renderTokenRow = (row: ReturnType<typeof buildTokenSelectorRows>[number]) => (
-    <button
-      class={`token-row${row.selected ? ' selected' : ''}`}
-      key={`${row.token.chainId}-${row.token.address}`}
-      type="button"
-      onClick={() => props.onSelect(row.token)}
-    >
-      <TokenAvatar token={row.token} size="md" />
-      <span class="token-meta">
-        <span class="token-symbol-line">
-          <strong>{row.token.symbol}</strong>
-          {row.token.name ? <span class="token-name">{row.token.name}</span> : null}
-          {row.token.imported ? <span class="token-badge">{t('tokenSelector.imported')}</span> : null}
+  useEffect(() => {
+    if (!props.open || !props.walletAccount) {
+      setBalances({});
+      return;
+    }
+    let ignore = false;
+    loadTokenBalances(props.walletAccount, props.tokens).then((next) => {
+      if (!ignore) setBalances(next);
+    });
+    return () => {
+      ignore = true;
+    };
+  }, [props.open, props.walletAccount, props.tokens]);
+
+  useEffect(() => {
+    if (!props.open || !canPreviewImport) {
+      setImportPreview({ status: 'idle' });
+      return;
+    }
+    let ignore = false;
+    setImportPreview({ status: 'loading' });
+    const timeout = window.setTimeout(async () => {
+      try {
+        const token = await resolveImportToken(props.chainId, normalizedQuery as `0x${string}`);
+        if (!ignore) setImportPreview({ status: 'resolved', token });
+      } catch {
+        if (!ignore) setImportPreview({ status: 'error' });
+      }
+    }, 300);
+    return () => {
+      ignore = true;
+      window.clearTimeout(timeout);
+    };
+  }, [canPreviewImport, normalizedQuery, props.chainId, props.open, resolveImportToken]);
+
+  const selectImportedToken = (token: Token) => {
+    props.onImportToken(token);
+    props.onSelect({ ...token, imported: true, importedAt: Date.now() });
+  };
+
+  const renderTokenRow = (token: Token) => {
+    const balance = balances[tokenKey(token)];
+    return (
+      <button
+        class={`token-row${props.selectedToken && tokenKey(props.selectedToken) === tokenKey(token) ? ' selected' : ''}`}
+        key={`${token.chainId}-${token.address}`}
+        type="button"
+        onClick={() => props.onSelect(token)}
+      >
+        <TokenAvatar token={token} size="md" />
+        <span class="token-meta">
+          <span class="token-symbol-line">
+            <strong>{token.symbol}</strong>
+            {token.imported ? <span class="token-badge">{t('tokenSelector.imported')}</span> : null}
+          </span>
+          <span class="token-address-line">
+            <span>{compactAddress(token.address)}</span>
+            <CopyIconButton value={token.address} ariaLabel={t('tokenSelector.copyAddress')} />
+          </span>
         </span>
-        <span class="muted">{currentChain.name}</span>
-      </span>
-      <span class="token-row-side">
-        {row.selected ? <span class="token-selected">{t('tokenSelector.selected')}</span> : null}
-        {row.token.imported ? <span class="muted token-address">{compactAddress(row.token.address)}</span> : null}
-      </span>
-    </button>
-  );
+        <span class="token-row-side">
+          {props.selectedToken && tokenKey(props.selectedToken) === tokenKey(token) ? (
+            <span class="token-selected">{t('tokenSelector.selected')}</span>
+          ) : null}
+          {props.walletAccount ? <span class="token-balance">{balance?.formatted ?? '0'}</span> : null}
+        </span>
+      </button>
+    );
+  };
+
+  const renderImportPreview = () => {
+    if (!canPreviewImport || importPreview.status === 'idle') return null;
+    if (importPreview.status === 'loading') return <div class="empty-state">{t('tokenSelector.importingAddress')}</div>;
+    if (importPreview.status === 'error') return <div class="empty-state">{t('tokenSelector.noImportToken')}</div>;
+    return (
+      <div class="token-import-row">
+        <TokenAvatar token={importPreview.token} size="md" />
+        <span class="token-meta">
+          <strong>{importPreview.token.symbol}</strong>
+          <span class="token-address-line">
+            <span>{compactAddress(importPreview.token.address)}</span>
+            <CopyIconButton value={importPreview.token.address} ariaLabel={t('tokenSelector.copyAddress')} />
+          </span>
+        </span>
+        <button class="button primary token-row-action" type="button" onClick={() => selectImportedToken(importPreview.token)}>
+          {t('tokenSelector.import')}
+        </button>
+      </div>
+    );
+  };
 
   return (
     <BaseDialog
@@ -76,62 +155,47 @@ export function TokenSelector(props: TokenSelectorProps) {
       panelClassName="token-dialog"
       initialFocusRef={searchRef}
       onClose={props.onClose}
+      headerActions={
+        <button class="icon-button" type="button" aria-label={t('tokenSelector.manageTokens')} onClick={props.onManage}>
+          ⚙
+        </button>
+      }
     >
-        <label class="token-search">
-          <span class="search-icon">⌕</span>
-          <input
-            ref={searchRef}
-            value={query}
-            placeholder={t('tokenSelector.search')}
-            aria-label={t('tokenSelector.search')}
-            onInput={(event) => setQuery(event.currentTarget.value)}
-          />
-          {query ? (
-            <button class="token-search-clear" type="button" aria-label={t('tokenSelector.clearSearch')} onClick={() => setQuery('')}>
-              ×
-            </button>
-          ) : null}
-        </label>
-        <div class="token-network-strip">
-          <span class="muted">{t('tokenSelector.network', { name: currentChain.name })}</span>
-          <div class="chain-chip-row" aria-label={t('tokenSelector.supportedNetworks')}>
-            {SUPPORTED_CHAINS.slice(0, 4).map((chain) => {
-              const asset = getChainAsset(chain.id);
-              return (
-                <span class={`chain-chip${chain.id === props.chainId ? ' active' : ''}`} key={chain.id} title={chain.name}>
-                  <img src={asset.src} alt="" />
-                </span>
-              );
-            })}
-          </div>
-        </div>
-        {!query.trim() && popularRows.length ? (
-          <section class="token-section">
-            <h3>{t('tokenSelector.popular')}</h3>
-            <div class="token-list">{popularRows.map(renderTokenRow)}</div>
-          </section>
+      <label class="token-search">
+        <span class="search-icon">⌕</span>
+        <input
+          ref={searchRef}
+          value={query}
+          placeholder={t('tokenSelector.search')}
+          aria-label={t('tokenSelector.search')}
+          onInput={(event) => setQuery(event.currentTarget.value)}
+        />
+        {query ? (
+          <button class="token-search-clear" type="button" aria-label={t('tokenSelector.clearSearch')} onClick={() => setQuery('')}>
+            ×
+          </button>
         ) : null}
-        {showAllSection ? (
-          <section class="token-section">
-            <h3>{query.trim() ? t('tokenSelector.results') : t('tokenSelector.all')}</h3>
-            <div class="token-list">
-              {allRows.length ? allRows.map(renderTokenRow) : <div class="empty-state">{t('tokenSelector.noResults')}</div>}
-            </div>
-            {showImportHint ? (
-              <button class="token-import-hint" type="button" onClick={props.onImport}>
-                {t('tokenSelector.importAddress', { address: compactAddress(query.trim()) })}
+      </label>
+      {!normalizedQuery && commonTokens.length ? (
+        <section class="token-section">
+          <h3>{t('tokenSelector.common')}</h3>
+          <div class="common-token-row">
+            {commonTokens.map((token) => (
+              <button class="common-token-chip" key={tokenKey(token)} type="button" onClick={() => props.onSelect(token)}>
+                <TokenAvatar token={token} size="sm" showChainBadge={false} />
+                <strong>{token.symbol}</strong>
               </button>
-            ) : null}
-          </section>
-        ) : null}
-        <div class="token-dialog-footer">
-          <button type="button" onClick={props.onImport}>
-            {t('tokenSelector.importToken')}
-          </button>
-          <button type="button" onClick={props.onManage}>
-            {t('tokenSelector.manageTokens')}
-          </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+      <section class="token-section">
+        <h3>{normalizedQuery ? t('tokenSelector.results') : t('tokenSelector.all')}</h3>
+        <div class="token-list">
+          {visibleTokens.length ? visibleTokens.map(renderTokenRow) : <div class="empty-state">{t('tokenSelector.noResults')}</div>}
+          {renderImportPreview()}
         </div>
+      </section>
     </BaseDialog>
   );
 }
