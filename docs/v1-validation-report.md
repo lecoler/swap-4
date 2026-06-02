@@ -4,7 +4,7 @@ Date: 2026-06-02
 
 ## Automated Verification
 
-- `npm run test:unit`: passed, 34 files / 121 tests.
+- `npm run test:unit`: passed, 35 files / 123 tests.
 - `npm run test:e2e`: passed, 12 tests.
 - `npm run build`: passed.
 - Real GoPlus risk check in dev browser: passed. The risk panel displays `low` instead of `unknown` when GoPlus returns token security data.
@@ -155,6 +155,17 @@ V1.4 UI polish:
 - Polished network and wallet dialogs with clearer selected/current states, status tags, note cards, and responsive card layouts.
 - Added unit coverage for Traditional Chinese i18n, network dialog, wallet dialog, and the updated dialog close label.
 - Verified `npm run check` passed with 34 test files / 121 tests and build passed.
+- Verified `npm run test:e2e` passed with 12 Playwright tests.
+
+V1.4.1 Transit reference UI fix pass:
+
+- Fixed common-token chip hover/focus clipping by giving the horizontal chip row safe vertical padding while preserving hidden scrollbars.
+- Replaced visible text chevrons with CSS-drawn chevron icons in token and network/language selectors.
+- Added amount input length classes so long values reduce font size instead of forcing every digit into the control.
+- Improved mobile header layout so brand and key actions stay on the first row, with navigation chips on a compact horizontal second row.
+- Replaced the language cycle button with a language dropdown showing Simplified Chinese, Traditional Chinese, and English.
+- Added AppHeader unit coverage for language selection and CSS chevron usage.
+- Verified `npm run check` passed with 35 test files / 123 tests and build passed.
 - Verified `npm run test:e2e` passed with 12 Playwright tests.
 
 ## Boundary
