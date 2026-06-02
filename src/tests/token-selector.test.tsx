@@ -95,6 +95,9 @@ describe('TokenSelector', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });
+
+    expect(screen.queryByText('未找到代币')).toBeNull();
+    expect(screen.getByText('0x2222...22222222')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '导入' }));
 
     expect(onImportToken).toHaveBeenCalledOnce();

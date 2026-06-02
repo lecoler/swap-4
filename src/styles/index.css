@@ -508,6 +508,13 @@ button:disabled {
   margin: 0;
 }
 
+.dialog-title-group {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+  min-width: 0;
+}
+
 .dialog-header-actions {
   align-items: center;
   display: inline-flex;

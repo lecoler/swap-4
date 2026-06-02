@@ -77,7 +77,7 @@ test('pancake-style token selector supports search, balances, copy address, mana
   await dialog.getByLabel('搜索名称或合约地址').fill('USDT');
   const usdtRow = dialog.locator('.token-row').filter({ hasText: 'USDT' });
   await expect(usdtRow).toBeVisible();
-  await expect(usdtRow).toContainText('0x55d3...197955');
+  await expect(usdtRow).toContainText('0x55d3...b3197955');
   await expect(usdtRow).toContainText('10');
   await expect(usdtRow.getByRole('button', { name: '复制合约地址' })).toBeVisible();
   await expect(dialog.locator('.token-row strong').filter({ hasText: /^BNB$/ })).toHaveCount(0);
@@ -89,10 +89,11 @@ test('pancake-style token selector supports search, balances, copy address, mana
   await dialog.getByLabel('搜索名称或合约地址').fill('MOMO');
   await expect(dialog.getByAltText('MOMO')).toBeVisible();
   await expect(dialog.locator('.token-row').filter({ hasText: '自定义' })).toBeVisible();
-  await expect(dialog.locator('.token-row').filter({ hasText: 'MOMO' })).toContainText('0x1111...111111');
+  await expect(dialog.locator('.token-row').filter({ hasText: 'MOMO' })).toContainText('0x1111...11111111');
 
   await dialog.getByLabel('搜索名称或合约地址').fill('0x2222222222222222222222222222222222222222');
   await expect(dialog.getByText('CYS')).toBeVisible();
+  await expect(dialog.getByText('未找到代币')).toHaveCount(0);
   await dialog.getByRole('button', { name: '导入' }).click();
   await expect(page.locator('.token-button').first()).toContainText('CYS');
 

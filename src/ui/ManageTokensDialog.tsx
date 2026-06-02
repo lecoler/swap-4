@@ -9,6 +9,7 @@ interface ManageTokensDialogProps {
   open: boolean;
   tokens: Token[];
   onClose: () => void;
+  onBack?: () => void;
   onRemove: (token: Token) => void;
   onClear: () => void;
 }
@@ -20,6 +21,13 @@ export function ManageTokensDialog(props: ManageTokensDialogProps) {
       title={t('tokenSelector.manageTokens')}
       closeLabel={t('tokenSelector.close')}
       onClose={props.onClose}
+      leadingAction={
+        props.onBack ? (
+          <button class="icon-button" type="button" aria-label={t('tokenSelector.back')} onClick={props.onBack}>
+            ←
+          </button>
+        ) : null
+      }
       headerActions={
         props.tokens.length ? (
           <button class="button ghost dialog-title-action" type="button" onClick={props.onClear}>
@@ -34,7 +42,7 @@ export function ManageTokensDialog(props: ManageTokensDialogProps) {
             <div class="token-item" key={`${token.chainId}-${token.address}`}>
               <span class="item-main">
                 <TokenAvatar token={token} size="md" />
-                <span>
+                <span class="token-meta">
                   <strong>{token.symbol}</strong>
                   <span class="token-address-line">
                     <span>{compactAddress(token.address)}</span>

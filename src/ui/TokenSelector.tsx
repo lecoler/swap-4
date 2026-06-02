@@ -51,6 +51,7 @@ export function TokenSelector(props: TokenSelectorProps) {
     [props.tokens, normalizedQuery],
   );
   const canPreviewImport = isAddress(normalizedQuery) && !exactAddressExists;
+  const shouldShowNoResults = visibleTokens.length === 0 && !canPreviewImport;
 
   useEffect(() => {
     if (props.open) setQuery('');
@@ -192,7 +193,8 @@ export function TokenSelector(props: TokenSelectorProps) {
       <section class="token-section">
         <h3>{normalizedQuery ? t('tokenSelector.results') : t('tokenSelector.all')}</h3>
         <div class="token-list">
-          {visibleTokens.length ? visibleTokens.map(renderTokenRow) : <div class="empty-state">{t('tokenSelector.noResults')}</div>}
+          {visibleTokens.map(renderTokenRow)}
+          {shouldShowNoResults ? <div class="empty-state">{t('tokenSelector.noResults')}</div> : null}
           {renderImportPreview()}
         </div>
       </section>

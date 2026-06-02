@@ -133,6 +133,7 @@ export function SwapPage(props: SwapPageProps) {
   const [receiveBalance, setReceiveBalance] = useState<string>();
   const [selectorSide, setSelectorSide] = useState<EditedSide | null>(null);
   const [manageOpen, setManageOpen] = useState(false);
+  const [manageReturnSide, setManageReturnSide] = useState<EditedSide | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const customTokens = useMemo(() => getCustomTokens(chainId), [chainId, tokens.length]);
@@ -526,7 +527,6 @@ export function SwapPage(props: SwapPageProps) {
   };
 
   const clearTokens = () => {
-    if (!confirm('确认移除全部自定义代币吗？')) return;
     clearCustomTokens(chainId);
     // 清空自定义代币后保留后端代币列表，避免管理动作意外回退到最小 fallback 列表。
     refreshTokensAfterCustomChange([]);
@@ -643,6 +643,7 @@ export function SwapPage(props: SwapPageProps) {
         onSelect={selectToken}
         onImportToken={importToken}
         onManage={() => {
+          setManageReturnSide(selectorSide);
           setSelectorSide(null);
           setManageOpen(true);
         }}
@@ -650,7 +651,19 @@ export function SwapPage(props: SwapPageProps) {
       <ManageTokensDialog
         open={manageOpen}
         tokens={customTokens}
-        onClose={() => setManageOpen(false)}
+        onClose={() => {
+          setManageOpen(false);
+          setManageReturnSide(null);
+        }}
+        onBack={
+          manageReturnSide
+            ? () => {
+                setManageOpen(false);
+                setSelectorSide(manageReturnSide);
+                setManageReturnSide(null);
+              }
+            : undefined
+        }
         onRemove={removeToken}
         onClear={clearTokens}
       />

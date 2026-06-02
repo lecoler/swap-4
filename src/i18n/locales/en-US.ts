@@ -49,6 +49,7 @@ export const enUS = {
     importingAddress: 'Loading token',
     noImportToken: 'No importable token found',
     manageTokens: 'Manage Tokens',
+    back: 'Back to token selector',
     clearAll: 'Remove All',
     copyAddress: 'Copy contract address',
     balance: 'Balance',

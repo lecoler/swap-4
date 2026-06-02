@@ -65,4 +65,26 @@ describe('BaseDialog', () => {
     expect(onAction).toHaveBeenCalledOnce();
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it('renders a leading title action', () => {
+    const onBack = vi.fn();
+    render(
+      <BaseDialog
+        open
+        title="测试弹层"
+        leadingAction={
+          <button type="button" aria-label="返回" onClick={onBack}>
+            ←
+          </button>
+        }
+        onClose={vi.fn()}
+      >
+        <button type="button">内容按钮</button>
+      </BaseDialog>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '返回' }));
+
+    expect(onBack).toHaveBeenCalledOnce();
+  });
 });

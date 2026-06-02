@@ -49,6 +49,7 @@ export const zhCN = {
     importingAddress: '正在读取代币',
     noImportToken: '未找到可导入代币',
     manageTokens: '管理代币',
+    back: '返回选择代币',
     clearAll: '全部移除',
     copyAddress: '复制合约地址',
     balance: '余额',

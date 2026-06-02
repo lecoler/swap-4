@@ -12,6 +12,8 @@ test('custom token management entry points are available', async ({ page }) => {
 
   await expect(page.getByRole('dialog', { name: '管理代币' })).toBeVisible();
   await expect(page.getByText('暂无自定义代币')).toBeVisible();
+  await page.getByRole('button', { name: '返回选择代币' }).click();
+  await expect(page.getByRole('dialog', { name: '选择接收代币' })).toBeVisible();
 });
 
 test('custom token management can copy compact address and clear all tokens', async ({ page }) => {
@@ -35,15 +37,13 @@ test('custom token management can copy compact address and clear all tokens', as
     );
   });
 
-  page.on('dialog', (dialog) => dialog.accept());
-
   await page.goto('/');
   await page.locator('.token-button').nth(1).click();
   await page.getByRole('button', { name: '管理代币' }).click();
 
   const dialog = page.getByRole('dialog', { name: '管理代币' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText('0x1111...111111')).toBeVisible();
+  await expect(dialog.getByText('0x1111...11111111')).toBeVisible();
   await expect(dialog.getByRole('button', { name: '复制合约地址' })).toBeVisible();
 
   await dialog.getByRole('button', { name: '全部移除' }).click();
