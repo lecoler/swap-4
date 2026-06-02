@@ -189,6 +189,13 @@ button:disabled {
   color: var(--text);
 }
 
+.nav-button {
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+}
+
 .select,
 .button {
   background: var(--control-bg);
@@ -684,6 +691,85 @@ button:disabled {
 .risk-critical {
   background: rgba(239, 107, 107, 0.16);
   color: #ff9a9a;
+}
+
+.risk-card {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin-top: 8px;
+  overflow: hidden;
+}
+
+.risk-card-low {
+  border-color: var(--success);
+}
+
+.risk-card-medium,
+.risk-card-high,
+.risk-card-critical {
+  border-color: var(--warn);
+}
+
+.risk-card-critical {
+  border-color: var(--danger);
+}
+
+.risk-card-summary {
+  align-items: center;
+  background: transparent;
+  color: var(--text);
+  display: grid;
+  gap: 10px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 48px;
+  padding: 10px 12px;
+  text-align: left;
+  width: 100%;
+}
+
+.risk-card-summary:hover,
+.risk-card-summary:focus-visible {
+  background: var(--panel-hover);
+  outline: 0;
+}
+
+.risk-card-icon {
+  border: 2px solid var(--accent);
+  border-radius: 999px;
+  height: 22px;
+  position: relative;
+  width: 22px;
+}
+
+.risk-card-icon::after {
+  border: solid var(--accent);
+  border-width: 0 2px 2px 0;
+  content: '';
+  height: 8px;
+  left: 7px;
+  position: absolute;
+  top: 3px;
+  transform: rotate(45deg);
+  width: 4px;
+}
+
+.risk-card-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.risk-card-copy span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.risk-card-details {
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
 }
 
 .error {
@@ -1295,6 +1381,107 @@ button:disabled {
   max-width: 420px;
 }
 
+.trade-history-dialog {
+  max-width: 480px;
+}
+
+.trade-history-list {
+  display: grid;
+  gap: 10px;
+}
+
+.trade-history-row {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.trade-history-row-head,
+.trade-history-meta,
+.trade-history-hash,
+.trade-history-amounts {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.trade-history-amounts {
+  justify-content: flex-start;
+}
+
+.trade-history-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.trade-history-meta span,
+.trade-history-hash {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.trade-history-hash {
+  color: var(--muted);
+  font-size: 12px;
+  justify-content: flex-start;
+}
+
+.trade-status-submitted {
+  background: rgba(229, 184, 76, 0.14);
+  color: #ffd875;
+}
+
+.trade-status-success {
+  background: rgba(35, 196, 131, 0.14);
+  color: #6ff0b8;
+}
+
+.trade-status-failed {
+  background: rgba(239, 107, 107, 0.16);
+  color: #ff9a9a;
+}
+
+.trade-history-empty {
+  align-items: center;
+  color: var(--muted);
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  min-height: 180px;
+}
+
+.trade-history-empty-icon {
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  height: 56px;
+  position: relative;
+  width: 56px;
+}
+
+.trade-history-empty-icon::before,
+.trade-history-empty-icon::after {
+  background: var(--line);
+  content: '';
+  left: 16px;
+  position: absolute;
+  right: 16px;
+}
+
+.trade-history-empty-icon::before {
+  height: 2px;
+  top: 20px;
+}
+
+.trade-history-empty-icon::after {
+  height: 18px;
+  top: 26px;
+}
+
 .wallet-details-card {
   align-items: center;
   background: var(--panel-2);
@@ -1500,8 +1687,12 @@ button:disabled {
   }
 
   .mobile-bottom-nav-link {
+    background: transparent;
+    border: 0;
     border-radius: 12px;
     color: var(--muted);
+    cursor: pointer;
+    font-family: inherit;
     font-size: 11px;
     font-weight: 800;
     min-width: 0;

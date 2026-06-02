@@ -14,6 +14,7 @@ test('valuation and risk panel render third-party data', async ({ page }) => {
   await page.getByLabel('支付').fill('100');
 
   await expect(page.getByText('支付估值')).toBeVisible();
-  await expect(page.getByText('风险检查')).toBeVisible();
+  await expect(page.getByText('GoPlus')).toBeVisible();
+  await page.getByRole('button', { name: '查看风险详情' }).click();
   await expect(page.getByText('买入税')).toBeVisible();
 });

@@ -21,6 +21,7 @@ interface AppHeaderProps {
   locale: Locale;
   onOpenNetwork: () => void;
   onConnect: () => void;
+  onOpenHistory: () => void;
   onThemeChange: (mode: ThemeMode) => void;
   onLocaleChange: (locale: Locale) => void;
 }
@@ -41,15 +42,21 @@ export function AppHeader(props: AppHeaderProps) {
         <span class="brand-name">MomoSwap</span>
       </a>
       <nav class="main-nav desktop-nav" aria-label={t('header.mainNav')}>
-        {APP_ROUTES.map((route) => (
-          <a
-            class={`nav-link${props.activeRoute.id === route.id ? ' active' : ''}`}
-            href={routeHref(route.path)}
-            key={route.id}
-          >
-            {t(route.labelKey)}
-          </a>
-        ))}
+        {APP_ROUTES.map((route) =>
+          route.id === 'history' ? (
+            <button class="nav-link nav-button" type="button" key={route.id} onClick={props.onOpenHistory}>
+              {t(route.labelKey)}
+            </button>
+          ) : (
+            <a
+              class={`nav-link${props.activeRoute.id === route.id ? ' active' : ''}`}
+              href={routeHref(route.path)}
+              key={route.id}
+            >
+              {t(route.labelKey)}
+            </a>
+          ),
+        )}
       </nav>
       <div class="top-actions">
         <button class="button chain-pill" type="button" onClick={props.onOpenNetwork} aria-label={t('header.network')}>
@@ -87,15 +94,21 @@ export function AppHeader(props: AppHeaderProps) {
         </button>
       </div>
       <nav class="mobile-bottom-nav" aria-label={t('header.mainNav')}>
-        {APP_ROUTES.map((route) => (
-          <a
-            class={`mobile-bottom-nav-link${props.activeRoute.id === route.id ? ' active' : ''}`}
-            href={routeHref(route.path)}
-            key={route.id}
-          >
-            {t(route.labelKey)}
-          </a>
-        ))}
+        {APP_ROUTES.map((route) =>
+          route.id === 'history' ? (
+            <button class="mobile-bottom-nav-link" type="button" key={route.id} onClick={props.onOpenHistory}>
+              {t(route.labelKey)}
+            </button>
+          ) : (
+            <a
+              class={`mobile-bottom-nav-link${props.activeRoute.id === route.id ? ' active' : ''}`}
+              href={routeHref(route.path)}
+              key={route.id}
+            >
+              {t(route.labelKey)}
+            </a>
+          ),
+        )}
       </nav>
     </header>
   );

@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import { SUPPORTED_CHAINS } from '../config/chains';
 import { routeFromHash } from '../app/router';
-import type { AppRoute } from '../app/routes';
+import { DEFAULT_ROUTE, type AppRoute } from '../app/routes';
+import {
+  clearTradeHistory,
+  readTradeHistory,
+  saveTradeRecord,
+  type TradeRecord,
+} from '../history/trade-history';
 import { getStoredLocale, initLocale, setLocale, t, type Locale } from '../i18n';
 import { applyTheme, getStoredTheme, storeTheme, type ThemeMode } from '../theme/theme';
 import { detectWalletProviders } from '../wallet/providers';
@@ -13,6 +19,7 @@ import { NetworkDialog } from '../ui/NetworkDialog';
 import { WalletDialog } from '../ui/WalletDialog';
 import { WalletDetailsDialog } from '../ui/WalletDetailsDialog';
 import { SwapPage } from '../ui/SwapPage';
+import { TradeHistoryDialog } from '../ui/TradeHistoryDialog';
 import { PlaceholderPage } from '../pages/PlaceholderPage';
 import { AppHeader } from './AppHeader';
 
@@ -24,13 +31,25 @@ export function AppShell() {
   const [walletOpen, setWalletOpen] = useState(false);
   const [walletDetailsOpen, setWalletDetailsOpen] = useState(false);
   const [networkOpen, setNetworkOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [tradeRecords, setTradeRecords] = useState<TradeRecord[]>([]);
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredTheme());
   const [locale, setLocaleState] = useState<Locale>(() => getStoredLocale());
 
   useEffect(() => {
-    const onHashChange = () => setActiveRoute(routeFromHash(window.location.hash));
+    const onHashChange = () => {
+      const nextRoute = routeFromHash(window.location.hash);
+      if (nextRoute.id === 'history') {
+        setHistoryOpen(true);
+        setActiveRoute(DEFAULT_ROUTE);
+        window.history.replaceState(null, '', '#/swap');
+        return;
+      }
+      setActiveRoute(nextRoute);
+    };
     window.addEventListener('hashchange', onHashChange);
     if (!window.location.hash) window.location.hash = '#/swap';
+    else onHashChange();
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
@@ -76,6 +95,14 @@ export function AppShell() {
   useEffect(() => {
     applyTheme(themeMode);
   }, [themeMode]);
+
+  useEffect(() => {
+    if (!wallet) {
+      setTradeRecords([]);
+      return;
+    }
+    setTradeRecords(readTradeHistory(chainId, wallet.account));
+  }, [chainId, wallet?.account]);
 
   const changeTheme = (mode: ThemeMode) => {
     storeTheme(mode);
@@ -125,9 +152,26 @@ export function AppShell() {
     setNetworkOpen(false);
   };
 
+  const recordTrade = (record: TradeRecord) => {
+    setTradeRecords(saveTradeRecord(record));
+  };
+
+  const clearCurrentHistory = () => {
+    if (wallet) clearTradeHistory(chainId, wallet.account);
+    setTradeRecords([]);
+  };
+
   const renderRoute = () => {
     if (activeRoute.id === 'swap') {
-      return <SwapPage chainId={chainId} wallet={wallet} onWalletChange={setWallet} connectWallet={connectWallet} />;
+      return (
+        <SwapPage
+          chainId={chainId}
+          wallet={wallet}
+          onWalletChange={setWallet}
+          connectWallet={connectWallet}
+          onTradeRecorded={recordTrade}
+        />
+      );
     }
     if (activeRoute.id === 'liquidity') {
       return (
@@ -152,6 +196,7 @@ export function AppShell() {
         locale={locale}
         onOpenNetwork={() => setNetworkOpen(true)}
         onConnect={openWalletDialog}
+        onOpenHistory={() => setHistoryOpen(true)}
         onThemeChange={changeTheme}
         onLocaleChange={changeLocale}
       />
@@ -174,6 +219,12 @@ export function AppShell() {
         wallet={wallet}
         onClose={() => setWalletDetailsOpen(false)}
         onDisconnect={disconnectWallet}
+      />
+      <TradeHistoryDialog
+        open={historyOpen}
+        records={tradeRecords}
+        onClose={() => setHistoryOpen(false)}
+        onClear={clearCurrentHistory}
       />
     </main>
   );

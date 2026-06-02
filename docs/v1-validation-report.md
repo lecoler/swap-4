@@ -4,8 +4,8 @@ Date: 2026-06-02
 
 ## Automated Verification
 
-- `npm run test:unit`: passed, 38 files / 133 tests.
-- `npm run test:e2e`: passed, 13 tests.
+- `npm run test:unit`: passed, 41 files / 145 tests.
+- `npm run test:e2e`: passed, 15 tests.
 - `npm run build`: passed.
 - Real GoPlus risk check in dev browser: passed. The risk panel displays `low` instead of `unknown` when GoPlus returns token security data.
 - Real GeckoTerminal USD price check in dev browser: passed. `GET /simple/networks/bsc/token_price/...` returns 200 and USD valuation renders in the swap panel.
@@ -219,6 +219,18 @@ V1.4.6 runtime browser support guard:
 - Added E2E coverage that simulates missing `BigInt` and verifies the main trading app does not boot.
 - Verified `npm run check` passed with 38 test files / 133 tests and build passed.
 - Verified `npm run test:e2e` passed with 13 Playwright tests.
+
+V1.5 risk card and history dialog:
+
+- Moved GoPlus token risk into an expandable card inside the main swap panel so users can see the risk state before submitting.
+- Removed risk-based transaction interception and browser confirmation; risk information is display-only according to the updated product requirement.
+- Added wallet/chain-scoped local trade history storage with a 50-record cap.
+- Changed desktop and mobile History navigation to open a dialog instead of navigating to a standalone page.
+- Successful swap submissions now write a local submitted record with token pair, amounts, route label, tx hash, risk severity, wallet, and chain.
+- Added zh-CN, zh-TW, and en-US copy for the new risk card and trade history dialog.
+- Added E2E coverage for History empty state, submitted swap history display, and the new risk-card expand flow.
+- Verified `npm run check` passed with 41 test files / 145 tests and build passed.
+- Verified `npm run test:e2e` passed with 15 Playwright tests.
 
 ## Boundary
 

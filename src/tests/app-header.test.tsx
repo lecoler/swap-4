@@ -39,6 +39,7 @@ describe('AppHeader', () => {
         locale="zh-CN"
         onOpenNetwork={vi.fn()}
         onConnect={vi.fn()}
+        onOpenHistory={vi.fn()}
         onThemeChange={vi.fn()}
         onLocaleChange={onLocaleChange}
       />,
@@ -60,6 +61,7 @@ describe('AppHeader', () => {
         locale="zh-CN"
         onOpenNetwork={vi.fn()}
         onConnect={vi.fn()}
+        onOpenHistory={vi.fn()}
         onThemeChange={vi.fn()}
         onLocaleChange={vi.fn()}
       />,
@@ -80,6 +82,7 @@ describe('AppHeader', () => {
         locale="zh-CN"
         onOpenNetwork={vi.fn()}
         onConnect={vi.fn()}
+        onOpenHistory={vi.fn()}
         onThemeChange={vi.fn()}
         onLocaleChange={vi.fn()}
       />,
@@ -101,6 +104,7 @@ describe('AppHeader', () => {
         locale="zh-CN"
         onOpenNetwork={vi.fn()}
         onConnect={vi.fn()}
+        onOpenHistory={vi.fn()}
         onThemeChange={vi.fn()}
         onLocaleChange={vi.fn()}
       />,
@@ -108,5 +112,28 @@ describe('AppHeader', () => {
 
     const walletButton = screen.getByRole('button', { name: /0x1111/ });
     expect(walletButton.querySelector('.wallet-action-icon')).toBeTruthy();
+  });
+
+  it('opens history from the navigation instead of navigating to a page', () => {
+    const onOpenHistory = vi.fn();
+    render(
+      <AppHeader
+        activeRoute={APP_ROUTES[0]}
+        chains={chains}
+        chainId={56}
+        wallets={[]}
+        themeMode="system"
+        locale="zh-CN"
+        onOpenNetwork={vi.fn()}
+        onConnect={vi.fn()}
+        onOpenHistory={onOpenHistory}
+        onThemeChange={vi.fn()}
+        onLocaleChange={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getAllByRole('button', { name: '记录' })[0]);
+
+    expect(onOpenHistory).toHaveBeenCalledOnce();
   });
 });

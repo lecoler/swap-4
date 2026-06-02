@@ -1,8 +1,15 @@
-import { fireEvent, render, screen } from '@testing-library/preact';
+import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'preact/test-utils';
 import { clearQuoteCache } from '../swap/quote-cache';
 import { SwapPage } from '../ui/SwapPage';
+import { submitFinalQuote } from '../wallet/transactions';
+
+vi.mock('../wallet/transactions', () => ({
+  submitFinalQuote: vi.fn(async () => ({
+    swapHash: '0x3333333333333333333333333333333333333333333333333333333333333333',
+  })),
+}));
 
 const bnb = {
   chainId: 56,
@@ -18,6 +25,15 @@ const usdt = {
   symbol: 'USDT',
   name: 'Tether USD',
   decimals: 18,
+};
+
+const wallet = {
+  walletId: 'metamask' as const,
+  account: '0x1111111111111111111111111111111111111111' as const,
+  chainId: 56,
+  provider: {
+    request: async <T = unknown>() => '0x1' as T,
+  },
 };
 
 function createFetchMock() {
@@ -44,6 +60,34 @@ function createFetchMock() {
         { status: 200 },
       );
     }
+    if (url.includes('/v1/signed-multihop-quote')) {
+      return new Response(
+        JSON.stringify({
+          finalQuoteId: 'fq_1',
+          needApprove: false,
+          swapTx: {
+            to: '0x2222222222222222222222222222222222222222',
+            data: '0x1234',
+            value: '1000000000000000000',
+          },
+        }),
+        { status: 200 },
+      );
+    }
+    if (url.includes('/token_security/')) {
+      return new Response(
+        JSON.stringify({
+          result: {
+            [usdt.address]: {
+              is_honeypot: '1',
+              buy_tax: '1%',
+              sell_tax: '2%',
+            },
+          },
+        }),
+        { status: 200 },
+      );
+    }
     return new Response(JSON.stringify({ result: {}, data: { attributes: { token_prices: {} } } }), {
       status: 200,
     });
@@ -65,6 +109,7 @@ describe('SwapPage quote timing', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     clearQuoteCache();
+    vi.mocked(submitFinalQuote).mockClear();
     vi.spyOn(console, 'debug').mockImplementation(() => undefined);
   });
 
@@ -166,5 +211,46 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     expect((screen.getByLabelText('期望接收') as HTMLInputElement).value).toBe('600');
+  });
+
+  it('records a submitted trade without confirming critical risk', async () => {
+    const fetcher = createFetchMock();
+    const onTradeRecorded = vi.fn();
+    const confirm = vi.fn();
+    vi.stubGlobal('fetch', fetcher);
+    vi.stubGlobal('confirm', confirm);
+    render(
+      <SwapPage
+        chainId={56}
+        wallet={wallet}
+        onWalletChange={() => undefined}
+        connectWallet={vi.fn()}
+        onTradeRecorded={onTradeRecorded}
+      />,
+    );
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+
+    fireEvent.click(screen.getByRole('button', { name: '提交交易' }));
+    await flushEffects();
+
+    expect(confirm).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(onTradeRecorded).toHaveBeenCalledWith(
+        expect.objectContaining({
+          chainId: 56,
+          wallet: wallet.account,
+          tokenInSymbol: 'BNB',
+          tokenOutSymbol: 'USDT',
+          txHash: '0x3333333333333333333333333333333333333333333333333333333333333333',
+          status: 'submitted',
+        }),
+      ),
+    );
   });
 });

@@ -4,6 +4,7 @@ import { getEnv } from '../config/env';
 import { GeckoTerminalClient } from '../market/geckoterminal';
 import { buildPriceCacheKey, getCachedPrices, setCachedPrices } from '../market/price-cache';
 import { calculateUsdValuation, type ValuationResult } from '../market/usd-valuation';
+import type { TradeRecord } from '../history/trade-history';
 import { GoPlusClient } from '../risk/goplus';
 import { t } from '../i18n';
 import { buildRiskCacheKey, getCachedRisk, setCachedRisk } from '../risk/risk-cache';
@@ -41,7 +42,6 @@ import { ManageTokensDialog } from './ManageTokensDialog';
 import { QuoteDetails } from './QuoteDetails';
 import { SwapPanel } from './SwapPanel';
 import { SwapSettingsDialog } from './SwapSettingsDialog';
-import { TokenRiskPanel } from './TokenRiskPanel';
 import { TokenSelector } from './TokenSelector';
 
 const env = getEnv();
@@ -105,6 +105,7 @@ interface SwapPageProps {
   wallet?: WalletState;
   onWalletChange: (wallet: WalletState) => void;
   connectWallet: () => Promise<WalletState>;
+  onTradeRecorded?: (record: TradeRecord) => void;
 }
 
 export function SwapPage(props: SwapPageProps) {
@@ -482,9 +483,6 @@ export function SwapPage(props: SwapPageProps) {
         setError('请先输入金额。');
         return;
       }
-      if (risk?.severity === 'critical' && !confirm('第三方风险检查为高危，仍要继续交易吗？')) {
-        return;
-      }
       setStatus('finalLoading');
       const refreshed = isPreviewFresh
         ? { request: buildCurrentPreviewRequest(activeWallet.account), preview: preview as PreviewQuote }
@@ -499,6 +497,20 @@ export function SwapPage(props: SwapPageProps) {
       const result = await submitFinalQuote(activeWallet, nextFinal);
       setTxHash(result.swapHash);
       setTxStatus('交易已提交');
+      props.onTradeRecorded?.({
+        id: `${Date.now()}-${result.swapHash}`,
+        chainId,
+        wallet: activeWallet.account,
+        status: 'submitted',
+        tokenInSymbol: tokenIn?.symbol ?? '',
+        tokenOutSymbol: tokenOut?.symbol ?? '',
+        amountIn: payAmount,
+        amountOut: receiveAmount,
+        routeLabel: refreshed.preview.route?.label ?? refreshed.preview.route?.protocols?.join(', '),
+        txHash: result.swapHash,
+        riskSeverity: risk?.severity,
+        createdAt: Date.now(),
+      });
     } catch (submitError) {
       setStatus('error');
       setError(friendlyError(submitError));
@@ -600,6 +612,7 @@ export function SwapPage(props: SwapPageProps) {
           status={status}
           error={error}
           valuation={valuation}
+          risk={risk}
           txStatus={txStatus}
           txHash={txHash}
           onPayAmount={(value) => {
@@ -629,7 +642,6 @@ export function SwapPage(props: SwapPageProps) {
             slippageBps={slippageBps}
             valuation={valuation}
           />
-          <TokenRiskPanel risk={risk} />
         </div>
       </section>
       <TokenSelector

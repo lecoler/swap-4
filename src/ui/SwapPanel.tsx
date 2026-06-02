@@ -1,10 +1,12 @@
 import type { Token } from '../routefi/types';
 import type { ValuationResult } from '../market/usd-valuation';
+import type { TokenRiskSummary } from '../risk/token-risk';
 import type { SwapStatus } from '../swap/swap-machine';
 import { t } from '../i18n';
 import { AmountBox } from './AmountBox';
 import { ErrorBanner } from './ErrorBanner';
 import { TxProgress } from './TxProgress';
+import { RiskStatusCard } from './RiskStatusCard';
 
 interface SwapPanelProps {
   tokenIn?: Token;
@@ -18,6 +20,7 @@ interface SwapPanelProps {
   status: SwapStatus;
   error?: string;
   valuation?: ValuationResult;
+  risk?: TokenRiskSummary;
   txStatus?: string;
   txHash?: string;
   onPayAmount: (value: string) => void;
@@ -74,6 +77,7 @@ export function SwapPanel(props: SwapPanelProps) {
         onAmount={props.onReceiveAmount}
         onToken={props.onSelectReceiveToken}
       />
+      <RiskStatusCard risk={props.risk} />
       <button
         class="swap-cta"
         type="button"

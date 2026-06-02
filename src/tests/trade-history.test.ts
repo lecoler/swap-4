@@ -1,0 +1,62 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  clearTradeHistory,
+  readTradeHistory,
+  saveTradeRecord,
+  tradeHistoryKey,
+  type TradeRecord,
+} from '../history/trade-history';
+
+const record: TradeRecord = {
+  id: 'tx_1',
+  chainId: 56,
+  wallet: '0x1111111111111111111111111111111111111111',
+  status: 'submitted',
+  tokenInSymbol: 'BNB',
+  tokenOutSymbol: 'USDT',
+  amountIn: '1',
+  amountOut: '300',
+  routeLabel: 'PancakeSwap V3',
+  txHash: '0x2222222222222222222222222222222222222222222222222222222222222222',
+  riskSeverity: 'low',
+  createdAt: 1000,
+};
+
+describe('trade history storage', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('builds a chain and wallet scoped storage key', () => {
+    expect(tradeHistoryKey(56, '0xABCDEFabcdefABCDEFabcdefABCDEFabcdefABCD')).toBe(
+      'momoswap:tx-history:56:0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+    );
+  });
+
+  it('prepends newest records and reads them safely', () => {
+    saveTradeRecord(record);
+    saveTradeRecord({ ...record, id: 'tx_2', createdAt: 2000 });
+
+    expect(readTradeHistory(56, record.wallet).map((item) => item.id)).toEqual(['tx_2', 'tx_1']);
+  });
+
+  it('limits records to 50 items', () => {
+    for (let index = 0; index < 55; index += 1) {
+      saveTradeRecord({ ...record, id: `tx_${index}`, createdAt: index });
+    }
+
+    const history = readTradeHistory(56, record.wallet);
+    expect(history).toHaveLength(50);
+    expect(history[0].id).toBe('tx_54');
+  });
+
+  it('clears only the selected chain and wallet history', () => {
+    saveTradeRecord(record);
+    saveTradeRecord({ ...record, chainId: 1, id: 'eth_tx' });
+
+    clearTradeHistory(56, record.wallet);
+
+    expect(readTradeHistory(56, record.wallet)).toEqual([]);
+    expect(readTradeHistory(1, record.wallet)).toHaveLength(1);
+  });
+});
