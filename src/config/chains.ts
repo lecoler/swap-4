@@ -13,9 +13,11 @@ export interface AppChain {
   };
   rpcUrls: string[];
   blockExplorerUrl?: string;
+  multicall3Address?: `0x${string}`;
 }
 
 export const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+export const MULTICALL3_ADDRESS = '0xcA11bde05977b3631167028862bE2a173976CA11';
 
 export const SUPPORTED_CHAINS: AppChain[] = [
   {
@@ -27,6 +29,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
     rpcUrls: ['https://ethereum.publicnode.com'],
     blockExplorerUrl: 'https://etherscan.io',
+    multicall3Address: MULTICALL3_ADDRESS,
   },
   {
     id: 56,
@@ -37,6 +40,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
     rpcUrls: ['https://bsc-dataseed.binance.org'],
     blockExplorerUrl: 'https://bscscan.com',
+    multicall3Address: MULTICALL3_ADDRESS,
   },
   {
     id: 8453,
@@ -47,6 +51,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
     rpcUrls: ['https://mainnet.base.org'],
     blockExplorerUrl: 'https://basescan.org',
+    multicall3Address: MULTICALL3_ADDRESS,
   },
   {
     id: 196,
@@ -57,6 +62,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 },
     rpcUrls: ['https://rpc.xlayer.tech'],
     blockExplorerUrl: 'https://www.oklink.com/xlayer',
+    multicall3Address: MULTICALL3_ADDRESS,
   },
 ];
 
@@ -82,6 +88,13 @@ export function toViemChain(chain: AppChain): Chain {
           default: {
             name: `${chain.name} Explorer`,
             url: chain.blockExplorerUrl,
+          },
+        }
+      : undefined,
+    contracts: chain.multicall3Address
+      ? {
+          multicall3: {
+            address: chain.multicall3Address,
           },
         }
       : undefined,
