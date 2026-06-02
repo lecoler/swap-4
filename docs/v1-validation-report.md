@@ -4,7 +4,7 @@ Date: 2026-06-02
 
 ## Automated Verification
 
-- `npm run test:unit`: passed, 29 files / 101 tests.
+- `npm run test:unit`: passed, 29 files / 104 tests.
 - `npm run test:e2e`: passed, 12 tests.
 - `npm run build`: passed.
 - Real GoPlus risk check in dev browser: passed. The risk panel displays `low` instead of `unknown` when GoPlus returns token security data.
@@ -112,6 +112,17 @@ V1.3.2 token selector list upgrade:
 - Token ordering now follows wallet balance descending, imported tokens newest first, then backend token order.
 - Manage Tokens dialog now shows compact addresses with copy controls and supports clearing all custom tokens from the title bar.
 - Added E2E coverage for balances, compact address copy, inline import, manage entry, all-remove, and mobile selector layout.
+
+V1.3.3 token selector polish:
+
+- Updated the default token fallback avatar to the latest light-gray question-mark style.
+- Unified compact contract addresses to keep the first 6 and last 8 characters.
+- Strengthened `CopyIconButton` with Clipboard API plus textarea fallback copy behavior.
+- Added a back action from Manage Tokens to the previous token selector page.
+- Management rows now place the compact contract address directly under the token symbol.
+- Address-search import results no longer show the generic `未找到代币` empty state when an import candidate is available.
+- `全部移除` now clears custom tokens immediately without a second browser confirmation.
+- Added unit and E2E coverage for the new copy fallback, back navigation, address format, and import empty-state behavior.
 
 ## Boundary
 
