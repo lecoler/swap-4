@@ -1,0 +1,44 @@
+import { render } from '@testing-library/preact';
+import { describe, expect, it } from 'vitest';
+import { getTokenAsset } from '../assets/asset-manifest';
+import type { Token } from '../routefi/types';
+import { TokenAvatar } from '../ui/TokenAvatar';
+
+const usdt: Token = {
+  chainId: 56,
+  address: '0x55d398326f99059ff775485246999027b3197955',
+  symbol: 'USDT',
+  name: 'Tether USD',
+  decimals: 18,
+};
+
+const unknown: Token = {
+  chainId: 56,
+  address: '0x1111111111111111111111111111111111111111',
+  symbol: 'MOMO',
+  name: 'Momo Token',
+  decimals: 18,
+};
+
+describe('TokenAvatar', () => {
+  it('renders token image and chain badge by default', () => {
+    const { container, getByAltText } = render(<TokenAvatar token={usdt} />);
+
+    expect(getByAltText('USDT')).toBeTruthy();
+    expect(container.querySelector('.token-avatar-chain')).toBeTruthy();
+  });
+
+  it('uses the shared fallback image for unknown tokens', () => {
+    const { getByAltText } = render(<TokenAvatar token={unknown} />);
+    const fallback = getTokenAsset(unknown.chainId, unknown.address, unknown.symbol);
+
+    expect((getByAltText('MOMO') as HTMLImageElement).src).toBe(fallback.src);
+  });
+
+  it('can hide the chain badge and exposes size classes', () => {
+    const { container } = render(<TokenAvatar token={usdt} size="lg" showChainBadge={false} />);
+
+    expect(container.querySelector('.token-avatar-chain')).toBeNull();
+    expect(container.querySelector('.token-avatar')?.classList.contains('lg')).toBe(true);
+  });
+});

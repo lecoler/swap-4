@@ -180,6 +180,45 @@ button:disabled {
   width: 24px;
 }
 
+.token-avatar {
+  display: inline-flex;
+  flex: 0 0 auto;
+  position: relative;
+}
+
+.token-avatar.sm {
+  height: 24px;
+  width: 24px;
+}
+
+.token-avatar.md {
+  height: 40px;
+  width: 40px;
+}
+
+.token-avatar.lg {
+  height: 48px;
+  width: 48px;
+}
+
+.token-avatar-image {
+  border-radius: 999px;
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+.token-avatar-chain {
+  background: var(--panel);
+  border: 2px solid var(--panel);
+  border-radius: 999px;
+  bottom: -2px;
+  height: 16px;
+  position: absolute;
+  right: -2px;
+  width: 16px;
+}
+
 .wallet-icon {
   border-radius: 10px;
   height: 36px;
