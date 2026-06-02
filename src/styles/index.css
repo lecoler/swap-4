@@ -1382,6 +1382,53 @@ button:disabled {
   max-width: 560px;
 }
 
+.unsupported-browser {
+  align-items: center;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px;
+  text-align: center;
+}
+
+.unsupported-logo {
+  border-radius: 16px;
+  height: 72px;
+  width: 72px;
+}
+
+.unsupported-browser h1 {
+  font-size: 22px;
+  margin: 0;
+}
+
+.unsupported-browser p {
+  color: var(--muted);
+  line-height: 1.7;
+  margin: 0;
+  max-width: 560px;
+}
+
+.unsupported-missing {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--muted);
+  display: grid;
+  gap: 4px;
+  margin-top: 4px;
+  max-width: 560px;
+  padding: 12px 14px;
+}
+
+.unsupported-missing strong {
+  color: var(--text);
+  font-size: 12px;
+}
+
 .field {
   display: grid;
   gap: 6px;

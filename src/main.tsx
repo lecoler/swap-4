@@ -1,5 +1,6 @@
 import { render } from 'preact';
-import { App } from './app/App';
+import { getBrowserSupportReport } from './compat/browser-support';
+import { UnsupportedBrowser } from './compat/UnsupportedBrowser';
 import './styles/index.css';
 
 const root = document.getElementById('app');
@@ -8,4 +9,13 @@ if (!root) {
   throw new Error('Missing #app mount node');
 }
 
-render(<App />, root);
+const supportReport = getBrowserSupportReport(window);
+
+if (!supportReport.supported) {
+  render(<UnsupportedBrowser report={supportReport} language={navigator.language} />, root);
+} else {
+  // 通过能力检测后再加载业务模块，避免旧内核提前解析 BigInt 相关代码导致白屏。
+  void import('./app/App').then(({ App }) => {
+    render(<App />, root);
+  });
+}

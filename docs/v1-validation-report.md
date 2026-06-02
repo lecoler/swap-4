@@ -4,8 +4,8 @@ Date: 2026-06-02
 
 ## Automated Verification
 
-- `npm run test:unit`: passed, 37 files / 130 tests.
-- `npm run test:e2e`: passed, 12 tests.
+- `npm run test:unit`: passed, 38 files / 133 tests.
+- `npm run test:e2e`: passed, 13 tests.
 - `npm run build`: passed.
 - Real GoPlus risk check in dev browser: passed. The risk panel displays `low` instead of `unknown` when GoPlus returns token security data.
 - Real GeckoTerminal USD price check in dev browser: passed. `GET /simple/networks/bsc/token_price/...` returns 200 and USD valuation renders in the swap panel.
@@ -209,6 +209,16 @@ V1.4.5 modularization and browser compatibility audit:
 - Documented the browser compatibility boundary and rollout plan in `docs/plans/2026-06-02-momoswap-code-modularization-browser-compat.md`.
 - Verified `npm run check` passed with 37 test files / 130 tests and build passed.
 - Verified `npm run test:e2e` passed with 12 Playwright tests.
+
+V1.4.6 runtime browser support guard:
+
+- Added runtime capability detection for `BigInt`, `fetch`, `Promise`, `URL`, `AbortController`, and `crypto.getRandomValues`.
+- Changed the app entry to render an unsupported-browser message before dynamically importing the Web3 app, so browsers without `BigInt` do not parse app modules that contain bigint syntax.
+- Added localized unsupported-browser copy for Simplified Chinese, Traditional Chinese, and English based on browser language.
+- Added unit coverage for support detection and unsupported-browser rendering.
+- Added E2E coverage that simulates missing `BigInt` and verifies the main trading app does not boot.
+- Verified `npm run check` passed with 38 test files / 133 tests and build passed.
+- Verified `npm run test:e2e` passed with 13 Playwright tests.
 
 ## Boundary
 

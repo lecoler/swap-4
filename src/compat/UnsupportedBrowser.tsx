@@ -1,0 +1,48 @@
+import brandLogo from '../assets/brand/momoswap-logo.png';
+import type { BrowserSupportReport } from './browser-support';
+
+interface UnsupportedBrowserProps {
+  report: BrowserSupportReport;
+  language?: string;
+}
+
+const messages = {
+  'zh-CN': {
+    title: '浏览器内核过旧',
+    body: '当前浏览器缺少 Web3 交易必需能力，请升级浏览器，或使用 MetaMask、TokenPocket、OKX、Binance、Gate 等钱包内置浏览器打开。',
+    missing: '缺失能力',
+  },
+  'zh-TW': {
+    title: '瀏覽器核心過舊',
+    body: '目前瀏覽器缺少 Web3 交易必需能力，請升級瀏覽器，或使用 MetaMask、TokenPocket、OKX、Binance、Gate 等錢包內建瀏覽器開啟。',
+    missing: '缺失能力',
+  },
+  'en-US': {
+    title: 'Browser engine is too old',
+    body: 'This browser is missing required Web3 trading capabilities. Upgrade your browser or open MomoSwap in a wallet browser such as MetaMask, TokenPocket, OKX, Binance, or Gate.',
+    missing: 'Missing features',
+  },
+} as const;
+
+function resolveMessage(language?: string) {
+  if (language?.toLowerCase().startsWith('zh-tw') || language?.toLowerCase().startsWith('zh-hk')) return messages['zh-TW'];
+  if (language?.toLowerCase().startsWith('en')) return messages['en-US'];
+  return messages['zh-CN'];
+}
+
+export function UnsupportedBrowser(props: UnsupportedBrowserProps) {
+  const copy = resolveMessage(props.language);
+  return (
+    <main class="unsupported-browser" role="alert">
+      <img class="unsupported-logo" src={brandLogo} alt="" />
+      <h1>{copy.title}</h1>
+      <p>{copy.body}</p>
+      {props.report.missing.length ? (
+        <div class="unsupported-missing">
+          <span>{copy.missing}</span>
+          <strong>{props.report.missing.join(', ')}</strong>
+        </div>
+      ) : null}
+    </main>
+  );
+}

@@ -14,6 +14,7 @@
 - 将钱包地址缩写抽到 `compactWalletAddress`，移除 Header 与钱包详情弹层里的重复 `shortAddress`。
 - 新增 `TokenAddressLine` 组件，统一代币合约地址省略与复制按钮。
 - 为 `color-mix()` 和 `dvh` 增加 CSS fallback，老内核不支持新 CSS 时仍能显示可用样式。
+- 新增运行时能力检测，缺少 `BigInt` 等 Web3 必需能力时先显示升级提示，不加载交易主应用。
 
 ## 浏览器兼容边界
 
@@ -31,7 +32,7 @@
 
 ## 后续兼容实施步骤
 
-1. 新增运行时能力检测：
+1. 新增运行时能力检测（已完成）：
    - 检测 `BigInt`、`fetch`、`Promise`、`URL`、`AbortController`、`crypto.getRandomValues`。
    - 不满足时渲染轻量 Unsupported Browser 页面。
 2. CSS 兼容继续补齐：
@@ -42,8 +43,8 @@
    - 如果后续确实要兼容更老但仍支持 BigInt 的 WebView，再评估 `@vitejs/plugin-legacy`。
    - legacy 包必须单独评估体积，避免拖慢现代浏览器首屏。
 4. 测试策略：
-   - 增加能力检测单测。
-   - Playwright 增加“缺失 BigInt 时显示升级提示”的浏览器环境模拟测试。
+   - 增加能力检测单测（已完成）。
+   - Playwright 增加“缺失 BigInt 时显示升级提示”的浏览器环境模拟测试（已完成）。
    - 真机验证：Android 老 WebView、TokenPocket/OKX/Binance/Gate 内置浏览器。
 
 ## 暂不执行项

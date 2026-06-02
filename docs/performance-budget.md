@@ -7,9 +7,10 @@ Measured with `npm run build`.
 | Asset | Transfer |
 |---|---:|
 | `dist/index.html` | 0.31KB gzip |
-| CSS | 4.98KB gzip |
-| Main JS | 116.17KB gzip |
-| Async JS | 1.33KB gzip |
+| CSS | 5.08KB gzip |
+| Entry JS | 6.42KB gzip |
+| App JS | 111.22KB gzip |
+| Async CCIP JS | 1.35KB gzip |
 | Favicon PNG | 3.57KB |
 
 ## Budget
@@ -41,5 +42,6 @@ Measured with `npm run build`.
 - V1.4.3 replaces manage-token text removal with a CSS icon button, adds safe hover space for management rows, and tightens typography scale while keeping the initial JS under budget.
 - V1.4.4 uses the provided `1024x1024` MomoSwap logo only as a source image, generates small local PNG variants for the topbar and favicon, and keeps the original `1.43MB` raster out of production.
 - V1.4.5 extracts shared USD/address/token-address UI helpers and adds CSS fallbacks for older modern browser kernels while keeping CSS and JS budgets passing.
+- V1.4.6 adds a runtime browser capability guard and dynamically loads the Web3 app only after required features such as `BigInt` are available.
 - GeckoTerminal prices use a `60s` in-memory cache, and GoPlus risk payloads use a `5min` in-memory cache.
 - GeckoTerminal and GoPlus calls happen after quote/detail activity and do not block the initial shell.
