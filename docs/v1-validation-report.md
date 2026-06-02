@@ -4,7 +4,7 @@ Date: 2026-06-02
 
 ## Automated Verification
 
-- `npm run test:unit`: passed, 30 files / 107 tests.
+- `npm run test:unit`: passed, 32 files / 115 tests.
 - `npm run test:e2e`: passed, 12 tests.
 - `npm run build`: passed.
 - Real GoPlus risk check in dev browser: passed. The risk panel displays `low` instead of `unknown` when GoPlus returns token security data.
@@ -132,6 +132,17 @@ V1.3.4 balance display polish:
 - Contract address text and copy controls now align on the vertical center line.
 - Token selector balances are no longer capped with CSS ellipsis; formatted values render without visual truncation.
 - Added unit coverage for normal, sub-unit, zero, empty, and invalid numeric display values.
+
+V1.3.5 multicall balance upgrade:
+
+- Verified the collected Multicall3 contract addresses with `eth_getCode` for Ethereum, Sepolia, BSC, BSC Testnet, Base, X Layer, PGP, and PGP_NEW before implementation.
+- Configured current supported app chains with Multicall3 metadata for viem.
+- Token selector ERC20 balances now use viem `publicClient.multicall` with `allowFailure: true`.
+- Native token balances still use `getBalance`, because they are not ERC20 `balanceOf` calls.
+- Multicall failures fall back to the previous single-token balance reader so the selector remains usable when an RPC limits aggregate calls.
+- Added a reusable inline loading component and display it in balance cells while wallet balances are pending.
+- Extended unit coverage for multicall config, batch balance loading, fallback behavior, inline loading, and selector pending/loaded balance states.
+- Extended E2E RPC mocks to support Multicall3 aggregate balance responses.
 
 ## Boundary
 
