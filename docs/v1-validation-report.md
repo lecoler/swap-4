@@ -130,6 +130,7 @@ V1.3.4 balance display polish:
 - Swap amount boxes and token selector balances now use the shared balance display formatter.
 - Very small balances use subscript zero-count notation to avoid long decimal strings stretching rows.
 - Contract address text and copy controls now align on the vertical center line.
+- Token selector balances are no longer capped with CSS ellipsis; formatted values render without visual truncation.
 - Added unit coverage for normal, sub-unit, zero, empty, and invalid numeric display values.
 
 ## Boundary

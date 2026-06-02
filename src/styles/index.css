@@ -768,9 +768,8 @@ button:disabled {
   color: var(--text);
   font-size: 13px;
   font-weight: 760;
-  max-width: 96px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+  max-width: none;
   white-space: nowrap;
 }
 
