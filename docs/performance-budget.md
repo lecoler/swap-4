@@ -7,8 +7,8 @@ Measured with `npm run build`.
 | Asset | Transfer |
 |---|---:|
 | `dist/index.html` | 0.29KB gzip |
-| CSS | 3.22KB gzip |
-| Main JS | 114.16KB gzip |
+| CSS | 4.21KB gzip |
+| Main JS | 115.33KB gzip |
 | Async JS | 1.33KB gzip |
 
 ## Budget
@@ -34,5 +34,6 @@ Measured with `npm run build`.
 - Balance display now uses a shared compact number formatter, so long token balances do not widen swap controls or token rows.
 - Token selector balances are no longer visually truncated by CSS ellipsis; the formatter owns numeric shortening.
 - V1.3.5 token selector ERC20 balances use Multicall3 batch reads with a single-token fallback, and balance rows show a compact inline loading state while pending.
+- V1.4 UI polish adds a technology light/dark color system, CSS-only dialog/card motion, and zh-CN/zh-TW/en-US copy without adding a UI kit, wallet UI kit, remote fonts, or animation library.
 - GeckoTerminal prices use a `60s` in-memory cache, and GoPlus risk payloads use a `5min` in-memory cache.
 - GeckoTerminal and GoPlus calls happen after quote/detail activity and do not block the initial shell.

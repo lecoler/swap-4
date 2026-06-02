@@ -4,7 +4,7 @@ Date: 2026-06-02
 
 ## Automated Verification
 
-- `npm run test:unit`: passed, 32 files / 115 tests.
+- `npm run test:unit`: passed, 34 files / 121 tests.
 - `npm run test:e2e`: passed, 12 tests.
 - `npm run build`: passed.
 - Real GoPlus risk check in dev browser: passed. The risk panel displays `low` instead of `unknown` when GoPlus returns token security data.
@@ -143,6 +143,19 @@ V1.3.5 multicall balance upgrade:
 - Added a reusable inline loading component and display it in balance cells while wallet balances are pending.
 - Extended unit coverage for multicall config, batch balance loading, fallback behavior, inline loading, and selector pending/loaded balance states.
 - Extended E2E RPC mocks to support Multicall3 aggregate balance responses.
+
+V1.4 UI polish:
+
+- Added `zh-TW` Traditional Chinese locale and changed language switching to cycle through `zh-CN`, `zh-TW`, and `en-US`.
+- Added i18n keys for new swap, wallet, network, and common dialog copy so new UI text is not hardcoded.
+- Replaced the theme variables with a technology-oriented light/dark palette using teal, blue, and small gold accents.
+- Added CSS-only dialog fade/pop, mobile bottom-sheet motion, card hover, selected, focus-visible, and reduced-motion handling.
+- Polished the swap panel amount boxes, token pill controls, switch button, quick amount buttons, and CTA states without changing quote or submit logic.
+- Polished token selector search, common-token chips, token rows, inline import states, manage-token dialog, and balance-loading presentation.
+- Polished network and wallet dialogs with clearer selected/current states, status tags, note cards, and responsive card layouts.
+- Added unit coverage for Traditional Chinese i18n, network dialog, wallet dialog, and the updated dialog close label.
+- Verified `npm run check` passed with 34 test files / 121 tests and build passed.
+- Verified `npm run test:e2e` passed with 12 Playwright tests.
 
 ## Boundary
 
