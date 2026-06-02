@@ -7,8 +7,8 @@ import { nextThemeMode, type ThemeMode } from '../theme/theme';
 import type { WalletState, WalletTarget } from '../wallet/wallet-types';
 import { SelectControl } from '../ui/SelectControl';
 
-// 品牌 Logo 使用本地 SVG，避免首屏依赖远程图片或大体积位图。
-const brandLogo = new URL('../assets/brand/momoswap-logo.svg', import.meta.url).href;
+// 品牌 Logo 使用原图压缩后的本地小图，避免首屏加载 1024 大图。
+const brandLogo = new URL('../assets/brand/momoswap-logo.png', import.meta.url).href;
 
 interface AppHeaderProps {
   activeRoute: AppRoute;

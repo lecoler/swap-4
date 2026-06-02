@@ -191,12 +191,14 @@ V1.4.3 manage-token action and typography polish:
 
 V1.4.4 brand logo update:
 
-- Added a lightweight local SVG logo based on the blue/orange neon M visual direction.
-- Replaced the topbar text-only brand mark with the local image logo.
-- Added the same SVG as the browser favicon through `public/logo.svg`.
+- Used the provided `1024x1024`, `1.43MB` logo only as a source image.
+- Generated a `160x160` topbar PNG (`7.89KB`) and a `96x96` favicon PNG (`3.57KB`) from the source image.
+- Replaced the topbar text-only brand mark with the optimized local image logo.
+- Added the optimized favicon through `public/logo.png`.
+- Kept the root `logo.png` ignored by git so the large source file does not enter the production repository or build output.
 - Added AppHeader unit coverage for the rendered brand image.
 - Verified `npm run check` passed with 37 test files / 128 tests and build passed.
-- Verified the production preview topbar logo rendered at `36x36`; preview-only backend calls showed CORS errors because `vite preview` does not use the dev proxy.
+- Verified `npm run build` no longer emits the original `1.43MB` root logo after switching favicon href to the public asset path.
 
 ## Boundary
 
