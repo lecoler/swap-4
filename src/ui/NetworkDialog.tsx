@@ -13,8 +13,15 @@ interface NetworkDialogProps {
 
 export function NetworkDialog(props: NetworkDialogProps) {
   return (
-    <BaseDialog open={props.open} title={t('network.title')} panelClassName="network-dialog" onClose={props.onClose}>
-      <div class="token-list">
+    <BaseDialog
+      open={props.open}
+      title={t('network.title')}
+      closeLabel={t('common.close')}
+      panelClassName="network-dialog"
+      onClose={props.onClose}
+    >
+      <p class="dialog-note network-note">{t('network.note')}</p>
+      <div class="token-list network-list">
         {props.chains.map((chain) => {
           const asset = getChainAsset(chain.id);
           const selected = chain.id === props.chainId;
@@ -27,7 +34,7 @@ export function NetworkDialog(props: NetworkDialogProps) {
             >
               <span class="item-main">
                 <img class="asset-icon" src={asset.src} alt="" />
-                <span>
+                <span class="network-copy">
                   <strong>{chain.name}</strong>
                   <div class="muted">{t('network.chainId', { chainId: chain.id })}</div>
                 </span>
