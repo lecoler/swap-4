@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AppChain } from '../config/chains';
 import { APP_ROUTES } from '../app/routes';
 import { AppHeader } from '../layout/AppHeader';
+import type { WalletState } from '../wallet/wallet-types';
 
 const chains: AppChain[] = [
   {
@@ -15,6 +16,15 @@ const chains: AppChain[] = [
     rpcUrls: ['https://bsc.example'],
   },
 ];
+
+const wallet: WalletState = {
+  walletId: 'metamask',
+  account: '0x1111111111111111111111111111111111111111',
+  chainId: 56,
+  provider: {
+    request: async <T = unknown>() => '0x1' as T,
+  },
+};
 
 describe('AppHeader', () => {
   it('renders a language dropdown and changes locale', () => {
@@ -57,5 +67,26 @@ describe('AppHeader', () => {
 
     expect(document.querySelectorAll('.chevron-icon').length).toBeGreaterThan(0);
     expect(screen.queryByText('⌄')).toBeNull();
+  });
+
+  it('shows wallet logo and address when connected', () => {
+    render(
+      <AppHeader
+        activeRoute={APP_ROUTES[0]}
+        chains={chains}
+        chainId={56}
+        wallet={wallet}
+        wallets={[]}
+        themeMode="system"
+        locale="zh-CN"
+        onOpenNetwork={vi.fn()}
+        onConnect={vi.fn()}
+        onThemeChange={vi.fn()}
+        onLocaleChange={vi.fn()}
+      />,
+    );
+
+    const walletButton = screen.getByRole('button', { name: /0x1111/ });
+    expect(walletButton.querySelector('.wallet-action-icon')).toBeTruthy();
   });
 });

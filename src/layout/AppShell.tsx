@@ -11,6 +11,7 @@ import { clearStoredWalletId, getStoredWalletId, storeWalletId } from '../wallet
 import type { WalletState, WalletTarget } from '../wallet/wallet-types';
 import { NetworkDialog } from '../ui/NetworkDialog';
 import { WalletDialog } from '../ui/WalletDialog';
+import { WalletDetailsDialog } from '../ui/WalletDetailsDialog';
 import { SwapPage } from '../ui/SwapPage';
 import { PlaceholderPage } from '../pages/PlaceholderPage';
 import { AppHeader } from './AppHeader';
@@ -21,6 +22,7 @@ export function AppShell() {
   const [wallets, setWallets] = useState<WalletTarget[]>([]);
   const [wallet, setWallet] = useState<WalletState>();
   const [walletOpen, setWalletOpen] = useState(false);
+  const [walletDetailsOpen, setWalletDetailsOpen] = useState(false);
   const [networkOpen, setNetworkOpen] = useState(false);
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredTheme());
   const [locale, setLocaleState] = useState<Locale>(() => getStoredLocale());
@@ -99,6 +101,10 @@ export function AppShell() {
   };
 
   const openWalletDialog = () => {
+    if (wallet) {
+      setWalletDetailsOpen(true);
+      return;
+    }
     const detected = detectWalletProviders();
     setWallets(detected);
     if (detected.length === 1) {
@@ -106,6 +112,12 @@ export function AppShell() {
       return;
     }
     setWalletOpen(true);
+  };
+
+  const disconnectWallet = () => {
+    clearStoredWalletId();
+    setWallet(undefined);
+    setWalletDetailsOpen(false);
   };
 
   const changeChain = (nextChainId: number) => {
@@ -156,6 +168,12 @@ export function AppShell() {
         wallets={wallets}
         onClose={() => setWalletOpen(false)}
         onSelect={(target) => void connectWallet(target)}
+      />
+      <WalletDetailsDialog
+        open={walletDetailsOpen}
+        wallet={wallet}
+        onClose={() => setWalletDetailsOpen(false)}
+        onDisconnect={disconnectWallet}
       />
     </main>
   );
