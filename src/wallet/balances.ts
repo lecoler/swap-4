@@ -1,6 +1,33 @@
 import { createPublicClient, erc20Abi, formatUnits, http } from 'viem';
 import { getChain, toViemChain, ZERO_ADDRESS } from '../config/chains';
 import type { Token } from '../routefi/types';
+import { tokenKey } from '../tokens/token-selector-model';
+
+export interface TokenBalanceInfo {
+  raw: bigint;
+  formatted: string;
+}
+
+const MULTICALL_BALANCE_CHUNK_SIZE = 40;
+
+function createBalanceClient(chainId: number, rpcUrl?: string) {
+  const chain = getChain(chainId);
+  return {
+    chain,
+    client: createPublicClient({
+      chain: toViemChain(chain),
+      transport: http(rpcUrl ?? chain.rpcUrls[0]),
+    }),
+  };
+}
+
+function chunkTokens(tokens: Token[], size: number): Token[][] {
+  const chunks: Token[][] = [];
+  for (let index = 0; index < tokens.length; index += size) {
+    chunks.push(tokens.slice(index, index + size));
+  }
+  return chunks;
+}
 
 export async function readTokenBalance(
   owner: `0x${string}`,
@@ -16,11 +43,7 @@ export async function readTokenBalanceRaw(
   token: Token,
   rpcUrl?: string,
 ): Promise<bigint> {
-  const chain = getChain(token.chainId);
-  const client = createPublicClient({
-    chain: toViemChain(chain),
-    transport: http(rpcUrl ?? chain.rpcUrls[0]),
-  });
+  const { client } = createBalanceClient(token.chainId, rpcUrl);
 
   if (token.address.toLowerCase() === ZERO_ADDRESS) {
     return client.getBalance({ address: owner });
@@ -38,7 +61,58 @@ export async function readTokenBalanceInfo(
   owner: `0x${string}`,
   token: Token,
   rpcUrl?: string,
-): Promise<{ raw: bigint; formatted: string }> {
+): Promise<TokenBalanceInfo> {
   const raw = await readTokenBalanceRaw(owner, token, rpcUrl);
   return { raw, formatted: formatUnits(raw, token.decimals) };
+}
+
+export async function readTokenBalancesInfoMulticall(
+  owner: `0x${string}`,
+  tokens: Token[],
+  rpcUrl?: string,
+): Promise<Record<string, TokenBalanceInfo>> {
+  const result: Record<string, TokenBalanceInfo> = {};
+  const groups = new Map<number, Token[]>();
+
+  for (const token of tokens) {
+    groups.set(token.chainId, [...(groups.get(token.chainId) ?? []), token]);
+  }
+
+  for (const [chainId, groupTokens] of groups) {
+    const { chain, client } = createBalanceClient(chainId, rpcUrl);
+    const nativeTokens = groupTokens.filter((token) => token.address.toLowerCase() === ZERO_ADDRESS);
+    const erc20Tokens = groupTokens.filter((token) => token.address.toLowerCase() !== ZERO_ADDRESS);
+
+    await Promise.all(
+      nativeTokens.map(async (token) => {
+        const raw = await client.getBalance({ address: owner });
+        result[tokenKey(token)] = { raw, formatted: formatUnits(raw, token.decimals) };
+      }),
+    );
+
+    if (!erc20Tokens.length) continue;
+    if (!chain.multicall3Address) throw new Error(`Multicall is not configured for chain ${chainId}`);
+
+    for (const chunk of chunkTokens(erc20Tokens, MULTICALL_BALANCE_CHUNK_SIZE)) {
+      // ERC20 余额用 multicall 聚合读取，避免选择代币弹层打开时产生大量单独 eth_call。
+      const balances = await client.multicall({
+        contracts: chunk.map((token) => ({
+          address: token.address,
+          abi: erc20Abi,
+          functionName: 'balanceOf',
+          args: [owner],
+        })),
+        multicallAddress: chain.multicall3Address,
+        allowFailure: true,
+      });
+
+      balances.forEach((entry, index) => {
+        const token = chunk[index];
+        const raw = entry.status === 'success' ? (entry.result as bigint) : 0n;
+        result[tokenKey(token)] = { raw, formatted: formatUnits(raw, token.decimals) };
+      });
+    }
+  }
+
+  return result;
 }
