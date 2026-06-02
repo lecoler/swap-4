@@ -4,7 +4,7 @@ Date: 2026-06-02
 
 ## Automated Verification
 
-- `npm run test:unit`: passed, 37 files / 126 tests.
+- `npm run test:unit`: passed, 37 files / 127 tests.
 - `npm run test:e2e`: passed, 12 tests.
 - `npm run build`: passed.
 - Real GoPlus risk check in dev browser: passed. The risk panel displays `low` instead of `unknown` when GoPlus returns token security data.
@@ -178,6 +178,15 @@ V1.4.2 mobile navigation and wallet details:
 - Disconnect clears the persisted wallet id and local wallet state.
 - Added unit coverage for `SelectControl`, wallet details dialog, and connected wallet header display.
 - Verified `npm run check` passed with 37 test files / 126 tests and build passed.
+- Verified `npm run test:e2e` passed with 12 Playwright tests.
+
+V1.4.3 manage-token action and typography polish:
+
+- Replaced the Manage Tokens row text removal action with an icon-only button while preserving the accessible `移除` label.
+- Added safe padding around the management token list so hover/focus motion and selected styling are not clipped by the dialog body.
+- Tightened the global typography scale for navigation, dialog labels, token metadata, detail rows, CTA text, and amount inputs to better match the compact Muskswap-style density.
+- Added unit coverage for the icon removal action.
+- Verified `npm run check` passed with 37 test files / 127 tests and build passed.
 - Verified `npm run test:e2e` passed with 12 Playwright tests.
 
 ## Boundary

@@ -73,6 +73,7 @@ body,
 
 body {
   background: linear-gradient(180deg, color-mix(in srgb, var(--panel-2) 36%, var(--bg)), var(--bg) 320px);
+  font-size: 14px;
 }
 
 a {
@@ -144,7 +145,7 @@ button:disabled {
 }
 
 .brand-name {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 760;
   white-space: nowrap;
 }
@@ -177,7 +178,7 @@ button:disabled {
 .nav-link {
   border-radius: var(--radius);
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 760;
   padding: 9px 12px;
 }
@@ -447,14 +448,14 @@ button:disabled {
 .muted,
 .detail-row span:first-child {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .amount-input {
   background: transparent;
   border: 0;
   color: var(--text);
-  font-size: 38px;
+  font-size: 34px;
   font-weight: 720;
   letter-spacing: 0;
   min-width: 0;
@@ -465,11 +466,11 @@ button:disabled {
 }
 
 .amount-input-long {
-  font-size: 32px;
+  font-size: 28px;
 }
 
 .amount-input-compact {
-  font-size: 26px;
+  font-size: 23px;
 }
 
 .input-spinner {
@@ -606,7 +607,7 @@ button:disabled {
   background: var(--accent);
   border-radius: var(--radius);
   color: #06120f;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 820;
   margin-top: 10px;
   min-height: 50px;
@@ -632,7 +633,7 @@ button:disabled {
 
 .side-panel h2,
 .side-panel h3 {
-  font-size: 16px;
+  font-size: 15px;
   margin: 0 0 10px;
 }
 
@@ -642,7 +643,7 @@ button:disabled {
 }
 
 .detail-row strong {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 720;
   text-align: right;
 }
@@ -786,8 +787,13 @@ button:disabled {
   max-width: 460px;
 }
 
+.manage-token-dialog .token-list {
+  margin: -4px;
+  padding: 4px;
+}
+
 .token-dialog-header h2 {
-  font-size: 20px;
+  font-size: 18px;
   margin: 0;
 }
 
@@ -823,7 +829,7 @@ button:disabled {
 
 .search-icon {
   color: var(--muted);
-  font-size: 18px;
+  font-size: 16px;
 }
 
 .token-search-clear {
@@ -913,7 +919,7 @@ button:disabled {
 
 .token-section h3 {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
   margin: 0 0 8px;
 }
 
@@ -970,7 +976,7 @@ button:disabled {
 
 .token-name {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -980,7 +986,7 @@ button:disabled {
   align-items: center;
   color: var(--muted);
   display: inline-flex;
-  font-size: 13px;
+  font-size: 12px;
   gap: 4px;
   line-height: 24px;
   min-height: 24px;
@@ -1016,7 +1022,7 @@ button:disabled {
 
 .token-balance {
   color: var(--text);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 760;
   font-variant-numeric: tabular-nums;
   max-width: none;
@@ -1094,6 +1100,53 @@ button:disabled {
 .token-item.selected {
   border-color: var(--accent);
   box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.manage-token-dialog .item-main {
+  min-width: 0;
+}
+
+/* 移除按钮使用 CSS 绘制垃圾桶图标，避免额外引入图片资源。 */
+.remove-token-button {
+  color: var(--danger);
+  flex: 0 0 auto;
+}
+
+.remove-token-button:hover,
+.remove-token-button:focus-visible {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 16%, transparent);
+}
+
+.trash-icon {
+  display: inline-block;
+  height: 15px;
+  position: relative;
+  width: 15px;
+}
+
+.trash-icon::before {
+  background: currentColor;
+  border-radius: 2px;
+  box-shadow: 0 4px 0 0 currentColor;
+  content: '';
+  height: 2px;
+  left: 3px;
+  position: absolute;
+  right: 3px;
+  top: 1px;
+}
+
+.trash-icon::after {
+  border: 2px solid currentColor;
+  border-radius: 0 0 3px 3px;
+  border-top: 0;
+  bottom: 1px;
+  content: '';
+  height: 9px;
+  left: 2px;
+  position: absolute;
+  right: 2px;
 }
 
 .network-dialog {
@@ -1213,7 +1266,7 @@ button:disabled {
 
 .dialog-note {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
   margin: 12px 0 0;
 }
 
@@ -1302,7 +1355,7 @@ button:disabled {
 }
 
 .placeholder-card h1 {
-  font-size: 24px;
+  font-size: 22px;
   margin: 14px 0 8px;
 }
 
@@ -1383,7 +1436,7 @@ button:disabled {
   .mobile-bottom-nav-link {
     border-radius: 12px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 800;
     min-width: 0;
     padding: 9px 4px;
@@ -1414,7 +1467,7 @@ button:disabled {
   }
 
   .amount-input {
-    font-size: 34px;
+    font-size: 32px;
   }
 
   .wallet-grid {
@@ -1444,15 +1497,15 @@ button:disabled {
   }
 
   .amount-input {
-    font-size: 30px;
+    font-size: 28px;
   }
 
   .amount-input-long {
-    font-size: 26px;
+    font-size: 24px;
   }
 
   .amount-input-compact {
-    font-size: 22px;
+    font-size: 20px;
   }
 
   .token-button {

@@ -51,8 +51,13 @@ export function ManageTokensDialog(props: ManageTokensDialogProps) {
                   </span>
                 </span>
               </span>
-              <button class="button ghost" type="button" onClick={() => props.onRemove(token)}>
-                {t('tokenSelector.remove')}
+              <button
+                class="icon-button remove-token-button"
+                type="button"
+                aria-label={t('tokenSelector.remove')}
+                onClick={() => props.onRemove(token)}
+              >
+                <span class="trash-icon" aria-hidden="true" />
               </button>
             </div>
           ))

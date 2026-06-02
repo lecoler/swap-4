@@ -41,4 +41,13 @@ describe('ManageTokensDialog', () => {
 
     expect(onBack).toHaveBeenCalledOnce();
   });
+
+  it('removes a custom token from the icon action', () => {
+    const onRemove = vi.fn();
+    render(<ManageTokensDialog open tokens={[token]} onClose={vi.fn()} onRemove={onRemove} onClear={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '移除' }));
+
+    expect(onRemove).toHaveBeenCalledWith(token);
+  });
 });
