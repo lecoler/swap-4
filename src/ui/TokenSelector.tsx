@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getChainAsset } from '../assets/asset-manifest';
 import { getChain, SUPPORTED_CHAINS } from '../config/chains';
+import { t } from '../i18n';
 import type { Token } from '../routefi/types';
 import { buildTokenSelectorRows, filterTokens, getPopularTokens } from '../tokens/token-selector-model';
 import { TokenAvatar } from './TokenAvatar';
@@ -67,12 +68,12 @@ export function TokenSelector(props: TokenSelectorProps) {
         <span class="token-symbol-line">
           <strong>{row.token.symbol}</strong>
           {row.token.name ? <span class="token-name">{row.token.name}</span> : null}
-          {row.token.imported ? <span class="token-badge">自定义</span> : null}
+          {row.token.imported ? <span class="token-badge">{t('tokenSelector.imported')}</span> : null}
         </span>
         <span class="muted">{currentChain.name}</span>
       </span>
       <span class="token-row-side">
-        {row.selected ? <span class="token-selected">已选择</span> : null}
+        {row.selected ? <span class="token-selected">{t('tokenSelector.selected')}</span> : null}
         {row.token.imported ? <span class="muted token-address">{compactAddress(row.token.address)}</span> : null}
       </span>
     </button>
@@ -83,7 +84,7 @@ export function TokenSelector(props: TokenSelectorProps) {
       <div class="dialog token-dialog">
         <div class="dialog-header token-dialog-header">
           <h2>{props.title}</h2>
-          <button class="icon-button" type="button" aria-label="关闭选择代币" onClick={props.onClose}>
+          <button class="icon-button" type="button" aria-label={t('tokenSelector.close')} onClick={props.onClose}>
             ×
           </button>
         </div>
@@ -92,19 +93,19 @@ export function TokenSelector(props: TokenSelectorProps) {
           <input
             ref={searchRef}
             value={query}
-            placeholder="搜索名称或合约地址"
-            aria-label="搜索名称或合约地址"
+            placeholder={t('tokenSelector.search')}
+            aria-label={t('tokenSelector.search')}
             onInput={(event) => setQuery(event.currentTarget.value)}
           />
           {query ? (
-            <button class="token-search-clear" type="button" aria-label="清空搜索" onClick={() => setQuery('')}>
+            <button class="token-search-clear" type="button" aria-label={t('tokenSelector.clearSearch')} onClick={() => setQuery('')}>
               ×
             </button>
           ) : null}
         </label>
         <div class="token-network-strip">
-          <span class="muted">Network: {currentChain.name}</span>
-          <div class="chain-chip-row" aria-label="支持网络">
+          <span class="muted">{t('tokenSelector.network', { name: currentChain.name })}</span>
+          <div class="chain-chip-row" aria-label={t('tokenSelector.supportedNetworks')}>
             {SUPPORTED_CHAINS.slice(0, 4).map((chain) => {
               const asset = getChainAsset(chain.id);
               return (
@@ -117,27 +118,27 @@ export function TokenSelector(props: TokenSelectorProps) {
         </div>
         {!query.trim() && popularRows.length ? (
           <section class="token-section">
-            <h3>热门代币</h3>
+            <h3>{t('tokenSelector.popular')}</h3>
             <div class="token-list">{popularRows.map(renderTokenRow)}</div>
           </section>
         ) : null}
         <section class="token-section">
-          <h3>{query.trim() ? '搜索结果' : '全部代币'}</h3>
+          <h3>{query.trim() ? t('tokenSelector.results') : t('tokenSelector.all')}</h3>
           <div class="token-list">
-            {allRows.length ? allRows.map(renderTokenRow) : <div class="empty-state">未找到代币</div>}
+            {allRows.length ? allRows.map(renderTokenRow) : <div class="empty-state">{t('tokenSelector.noResults')}</div>}
           </div>
           {showImportHint ? (
             <button class="token-import-hint" type="button" onClick={props.onImport}>
-              导入 {compactAddress(query.trim())}
+              {t('tokenSelector.importAddress', { address: compactAddress(query.trim()) })}
             </button>
           ) : null}
         </section>
         <div class="token-dialog-footer">
           <button type="button" onClick={props.onImport}>
-            导入代币
+            {t('tokenSelector.importToken')}
           </button>
           <button type="button" onClick={props.onManage}>
-            管理代币
+            {t('tokenSelector.manageTokens')}
           </button>
         </div>
       </div>

@@ -5,6 +5,7 @@ import { GeckoTerminalClient } from '../market/geckoterminal';
 import { buildPriceCacheKey, getCachedPrices, setCachedPrices } from '../market/price-cache';
 import { calculateUsdValuation, type ValuationResult } from '../market/usd-valuation';
 import { GoPlusClient } from '../risk/goplus';
+import { t } from '../i18n';
 import { buildRiskCacheKey, getCachedRisk, setCachedRisk } from '../risk/risk-cache';
 import { summarizeTokenRisk, type TokenRiskSummary } from '../risk/token-risk';
 import { RouteFiClient } from '../routefi/client';
@@ -616,7 +617,7 @@ export function SwapPage(props: SwapPageProps) {
         </div>
       </section>
       <TokenSelector
-        title={selectorSide === 'pay' ? '选择支付代币' : '选择接收代币'}
+        title={selectorSide === 'pay' ? t('tokenSelector.selectPay') : t('tokenSelector.selectReceive')}
         open={selectorSide !== null}
         chainId={chainId}
         selectedToken={selectorSide === 'pay' ? tokenIn : tokenOut}

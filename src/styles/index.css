@@ -481,6 +481,12 @@ button:disabled {
   margin-bottom: 12px;
 }
 
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
 .token-dialog {
   max-width: 460px;
   padding: 18px;

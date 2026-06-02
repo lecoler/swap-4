@@ -50,7 +50,7 @@ describe('TokenSelector', () => {
     renderSelector();
 
     expect(screen.getByLabelText('搜索名称或合约地址')).toBeTruthy();
-    expect(screen.getByText('Network: BNB Chain')).toBeTruthy();
+    expect(screen.getByText('网络：BNB Chain')).toBeTruthy();
     expect(screen.getByText('热门代币')).toBeTruthy();
     expect(screen.getByText('已选择')).toBeTruthy();
   });

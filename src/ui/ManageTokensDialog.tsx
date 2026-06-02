@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { Token } from '../routefi/types';
 import { TokenAvatar } from './TokenAvatar';
 
@@ -11,12 +12,12 @@ interface ManageTokensDialogProps {
 export function ManageTokensDialog(props: ManageTokensDialogProps) {
   if (!props.open) return null;
   return (
-    <div class="dialog-backdrop" role="dialog" aria-label="管理代币">
+    <div class="dialog-backdrop" role="dialog" aria-label={t('tokenSelector.manageTokens')}>
       <div class="dialog">
         <div class="dialog-header">
-          <h2>管理代币</h2>
-          <button class="icon-button" type="button" onClick={props.onClose}>
-            x
+          <h2>{t('tokenSelector.manageTokens')}</h2>
+          <button class="icon-button" type="button" aria-label={t('tokenSelector.close')} onClick={props.onClose}>
+            ×
           </button>
         </div>
         <div class="token-list">
@@ -31,12 +32,12 @@ export function ManageTokensDialog(props: ManageTokensDialogProps) {
                   </span>
                 </span>
                 <button class="button ghost" type="button" onClick={() => props.onRemove(token)}>
-                  移除
+                  {t('tokenSelector.remove')}
                 </button>
               </div>
             ))
           ) : (
-            <div class="muted">暂无自定义代币</div>
+            <div class="empty-state">{t('tokenSelector.noCustomTokens')}</div>
           )}
         </div>
       </div>

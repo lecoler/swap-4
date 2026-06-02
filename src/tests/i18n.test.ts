@@ -10,6 +10,8 @@ describe('i18n', () => {
   it('translates keys and interpolates params', () => {
     expect(t('header.connectWallet', undefined, 'en-US')).toBe('Connect Wallet');
     expect(t('network.chainId', { chainId: 56 }, 'zh-CN')).toBe('Chain ID 56');
+    expect(t('tokenSelector.search', undefined, 'zh-CN')).toBe('搜索名称或合约地址');
+    expect(t('tokenSelector.importToken', undefined, 'en-US')).toBe('Import Token');
   });
 
   it('stores locale and toggles locale', () => {
