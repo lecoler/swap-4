@@ -9,6 +9,7 @@ interface BaseDialogProps {
   bodyClassName?: string;
   closeLabel?: string;
   closeOnBackdrop?: boolean;
+  headerActions?: ComponentChildren;
   initialFocusRef?: RefObject<HTMLElement>;
   footer?: ComponentChildren;
   children: ComponentChildren;
@@ -52,9 +53,12 @@ export function BaseDialog(props: BaseDialogProps) {
       <div class={`dialog dialog-panel ${props.panelClassName ?? ''}`} onClick={(event) => event.stopPropagation()}>
         <div class="dialog-header">
           <h2>{props.title}</h2>
-          <button class="icon-button" type="button" aria-label={props.closeLabel ?? '关闭'} onClick={props.onClose}>
-            ×
-          </button>
+          <div class="dialog-header-actions">
+            {props.headerActions}
+            <button class="icon-button" type="button" aria-label={props.closeLabel ?? '关闭'} onClick={props.onClose}>
+              ×
+            </button>
+          </div>
         </div>
         <div class={`dialog-body ${props.bodyClassName ?? ''}`}>{props.children}</div>
         {props.footer ? <div class="dialog-footer">{props.footer}</div> : null}

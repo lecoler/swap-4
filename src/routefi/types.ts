@@ -10,6 +10,7 @@ export interface Token {
   decimals: number;
   logoUrl?: string;
   imported?: boolean;
+  importedAt?: number;
 }
 
 export interface RouteInfo {

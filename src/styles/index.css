@@ -282,6 +282,23 @@ button:disabled {
   width: 36px;
 }
 
+.copy-icon-button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  display: inline-flex;
+  height: 24px;
+  justify-content: center;
+  width: 24px;
+}
+
+.copy-icon-button:hover,
+.copy-icon-button:focus-visible {
+  color: var(--accent);
+  outline: 0;
+}
+
 .amount-box {
   background: var(--panel-2);
   border: 1px solid transparent;
@@ -489,6 +506,12 @@ button:disabled {
 
 .dialog-header h2 {
   margin: 0;
+}
+
+.dialog-header-actions {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
 }
 
 .dialog-body {

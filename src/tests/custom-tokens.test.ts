@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { getCustomTokens, mergeTokens, removeCustomToken, saveCustomToken } from '../tokens/custom-tokens';
+import {
+  clearCustomTokens,
+  getCustomTokens,
+  mergeTokens,
+  removeCustomToken,
+  saveCustomToken,
+} from '../tokens/custom-tokens';
 import type { Token } from '../routefi/types';
 
 const token: Token = {
@@ -18,7 +24,8 @@ describe('custom token storage', () => {
   it('saves and loads imported tokens by chain', () => {
     saveCustomToken(token);
 
-    expect(getCustomTokens(56)).toEqual([{ ...token, imported: true }]);
+    expect(getCustomTokens(56)[0]).toMatchObject({ ...token, imported: true });
+    expect(getCustomTokens(56)[0].importedAt).toBeTypeOf('number');
     expect(getCustomTokens(1)).toEqual([]);
   });
 
@@ -34,5 +41,20 @@ describe('custom token storage', () => {
 
     expect(merged).toHaveLength(1);
     expect(merged[0].imported).toBe(false);
+  });
+
+  it('keeps the newest imported token first', () => {
+    const older = saveCustomToken({ ...token, address: '0x2222222222222222222222222222222222222222', symbol: 'OLD' });
+    const newer = saveCustomToken({ ...token, address: '0x3333333333333333333333333333333333333333', symbol: 'NEW' });
+
+    expect(older).toHaveLength(1);
+    expect(newer.map((item) => item.symbol)).toEqual(['NEW', 'OLD']);
+  });
+
+  it('clears imported tokens for a chain', () => {
+    saveCustomToken(token);
+    clearCustomTokens(56);
+
+    expect(getCustomTokens(56)).toEqual([]);
   });
 });

@@ -31,7 +31,7 @@ export function saveCustomToken(token: Token): Token[] {
   const chainKey = String(token.chainId);
   const list = all[chainKey] ?? [];
   const without = list.filter((item) => item.address.toLowerCase() !== token.address.toLowerCase());
-  all[chainKey] = [...without, { ...token, imported: true }];
+  all[chainKey] = [{ ...token, imported: true, importedAt: Date.now() }, ...without];
   writeAll(all);
   return all[chainKey];
 }
@@ -44,6 +44,12 @@ export function removeCustomToken(chainId: number, address: string): Token[] {
   );
   writeAll(all);
   return all[chainKey];
+}
+
+export function clearCustomTokens(chainId: number): void {
+  const all = readAll();
+  all[String(chainId)] = [];
+  writeAll(all);
 }
 
 export function mergeTokens(backendTokens: Token[], customTokens: Token[]): Token[] {

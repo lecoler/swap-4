@@ -41,4 +41,28 @@ describe('BaseDialog', () => {
 
     expect(onClose).toHaveBeenCalledOnce();
   });
+
+  it('renders header actions without closing the dialog', () => {
+    const onClose = vi.fn();
+    const onAction = vi.fn();
+    render(
+      <BaseDialog
+        open
+        title="测试弹层"
+        headerActions={
+          <button type="button" onClick={onAction}>
+            操作
+          </button>
+        }
+        onClose={onClose}
+      >
+        <button type="button">内容按钮</button>
+      </BaseDialog>,
+    );
+
+    fireEvent.click(screen.getByText('操作'));
+
+    expect(onAction).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });
