@@ -53,6 +53,7 @@ export const zhCN = {
     clearAll: '全部移除',
     copyAddress: '复制合约地址',
     balance: '余额',
+    balanceLoading: '余额加载中',
     noResults: '未找到代币',
     contractAddress: '合约地址',
     importRisk: '自定义代币风险自担。只有 RouteFi 预览报价成功时才允许交易。',

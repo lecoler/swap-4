@@ -10,6 +10,7 @@ import { resolveTokenMetadata } from '../tokens/token-metadata';
 import { loadTokenBalances, type TokenBalanceInfo } from '../wallet/token-balances';
 import { BaseDialog } from './BaseDialog';
 import { CopyIconButton } from './CopyIconButton';
+import { LoadingInline } from './LoadingInline';
 import { TokenAvatar } from './TokenAvatar';
 
 interface TokenSelectorProps {
@@ -24,6 +25,7 @@ interface TokenSelectorProps {
   onImportToken: (token: Token) => void;
   onManage: () => void;
   resolveImportToken?: (chainId: number, address: `0x${string}`) => Promise<Token>;
+  loadBalances?: typeof loadTokenBalances;
 }
 
 type ImportPreview =
@@ -35,9 +37,11 @@ type ImportPreview =
 export function TokenSelector(props: TokenSelectorProps) {
   const [query, setQuery] = useState('');
   const [balances, setBalances] = useState<Record<string, TokenBalanceInfo>>({});
+  const [balancesLoading, setBalancesLoading] = useState(false);
   const [importPreview, setImportPreview] = useState<ImportPreview>({ status: 'idle' });
   const searchRef = useRef<HTMLInputElement>(null);
   const resolveImportToken = props.resolveImportToken ?? resolveTokenMetadata;
+  const loadBalances = props.loadBalances ?? loadTokenBalances;
   const normalizedQuery = query.trim();
   const filteredTokens = useMemo(() => filterTokens(props.tokens, query), [props.tokens, query]);
   const commonTokens = useMemo(() => getPopularTokens(props.tokens, props.chainId), [props.tokens, props.chainId]);
@@ -61,16 +65,25 @@ export function TokenSelector(props: TokenSelectorProps) {
   useEffect(() => {
     if (!props.open || !props.walletAccount) {
       setBalances({});
+      setBalancesLoading(false);
       return;
     }
     let ignore = false;
-    loadTokenBalances(props.walletAccount, props.tokens).then((next) => {
-      if (!ignore) setBalances(next);
-    });
+    setBalancesLoading(true);
+    loadBalances(props.walletAccount, props.tokens)
+      .then((next) => {
+        if (!ignore) setBalances(next);
+      })
+      .catch(() => {
+        if (!ignore) setBalances({});
+      })
+      .finally(() => {
+        if (!ignore) setBalancesLoading(false);
+      });
     return () => {
       ignore = true;
     };
-  }, [props.open, props.walletAccount, props.tokens]);
+  }, [loadBalances, props.open, props.walletAccount, props.tokens]);
 
   useEffect(() => {
     if (!props.open || !canPreviewImport) {
@@ -101,6 +114,7 @@ export function TokenSelector(props: TokenSelectorProps) {
   const renderTokenRow = (token: Token) => {
     const balance = balances[tokenKey(token)];
     const balanceText = formatBalanceAmount(balance?.formatted ?? '0') ?? '0';
+    const showBalanceLoading = balancesLoading && !balance;
     return (
       <button
         class={`token-row${props.selectedToken && tokenKey(props.selectedToken) === tokenKey(token) ? ' selected' : ''}`}
@@ -123,7 +137,11 @@ export function TokenSelector(props: TokenSelectorProps) {
           {props.selectedToken && tokenKey(props.selectedToken) === tokenKey(token) ? (
             <span class="token-selected">{t('tokenSelector.selected')}</span>
           ) : null}
-          {props.walletAccount ? <span class="token-balance">{balanceText}</span> : null}
+          {props.walletAccount ? (
+            <span class="token-balance">
+              {showBalanceLoading ? <LoadingInline label={t('tokenSelector.balanceLoading')} /> : balanceText}
+            </span>
+          ) : null}
         </span>
       </button>
     );

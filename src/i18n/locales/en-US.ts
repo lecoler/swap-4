@@ -53,6 +53,7 @@ export const enUS = {
     clearAll: 'Remove All',
     copyAddress: 'Copy contract address',
     balance: 'Balance',
+    balanceLoading: 'Loading balance',
     noResults: 'No tokens found',
     contractAddress: 'Contract address',
     importRisk: 'Custom tokens are used at your own risk. Trading is only allowed when RouteFi can return a preview quote.',

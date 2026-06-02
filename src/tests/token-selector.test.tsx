@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/preact';
+import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import { act } from 'preact/test-utils';
 import type { Token } from '../routefi/types';
@@ -71,6 +71,33 @@ describe('TokenSelector', () => {
     fireEvent.click(screen.getByRole('button', { name: '管理代币' }));
 
     expect(onManage).toHaveBeenCalledOnce();
+  });
+
+  it('shows loading while wallet balances are pending', async () => {
+    renderSelector({
+      walletAccount: '0x1111111111111111111111111111111111111111',
+      loadBalances: vi.fn(() => new Promise<Record<string, { raw: bigint; formatted: string }>>(() => undefined)),
+    });
+
+    fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), { target: { value: 'momo' } });
+
+    await waitFor(() => expect(screen.getByRole('status', { name: '余额加载中' })).toBeTruthy());
+  });
+
+  it('shows formatted wallet balance after loading finishes', async () => {
+    renderSelector({
+      walletAccount: '0x1111111111111111111111111111111111111111',
+      loadBalances: vi.fn(async () => ({
+        '56:0x1111111111111111111111111111111111111111': {
+          raw: 4200000000000000000n,
+          formatted: '4.200000',
+        },
+      })),
+    });
+
+    fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), { target: { value: 'momo' } });
+
+    await waitFor(() => expect(screen.getByText('4.2')).toBeTruthy());
   });
 
   it('shows an import candidate from address search', async () => {

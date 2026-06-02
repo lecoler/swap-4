@@ -17,7 +17,26 @@ async function mockBscRpc(page: Parameters<typeof mockRouteFi>[0]) {
       const to = String(call?.to ?? '').toLowerCase();
       let result: string = '0x';
 
-      if (request.method === 'eth_getBalance') result = uint256(2_000_000_000_000_000_000n);
+      if (request.method === 'eth_call' && to === '0xca11bde05977b3631167028862be2a173976ca11') {
+        result = encodeAbiParameters(
+          [
+            {
+              type: 'tuple[]',
+              components: [
+                { name: 'success', type: 'bool' },
+                { name: 'returnData', type: 'bytes' },
+              ],
+            },
+          ],
+          [
+            [
+              { success: true, returnData: uint256(10_000_000_000_000_000_000n) },
+              { success: true, returnData: uint256(0n) },
+            ],
+          ],
+        );
+      }
+      else if (request.method === 'eth_getBalance') result = uint256(2_000_000_000_000_000_000n);
       if (request.method === 'eth_call' && data.startsWith('0x70a08231')) {
         result =
           to === '0x55d398326f99059ff775485246999027b3197955'
