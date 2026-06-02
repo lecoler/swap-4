@@ -21,6 +21,13 @@ function formatUsd(value?: number): string {
   return `$${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 }
 
+function amountInputClass(value: string): string {
+  const compactLength = value.replace(/[.,\s]/g, '').length;
+  if (compactLength >= 18) return 'amount-input amount-input-compact';
+  if (compactLength >= 12) return 'amount-input amount-input-long';
+  return 'amount-input';
+}
+
 export function AmountBox(props: AmountBoxProps) {
   const balanceText = props.balance === undefined ? '--' : formatBalanceAmount(props.balance) ?? '--';
 
@@ -32,7 +39,7 @@ export function AmountBox(props: AmountBoxProps) {
       </div>
       <div class="amount-row">
         <input
-          class="amount-input"
+          class={amountInputClass(props.amount)}
           inputMode="decimal"
           placeholder="0"
           readOnly={props.readonly}
@@ -44,7 +51,7 @@ export function AmountBox(props: AmountBoxProps) {
         <button class="token-button" type="button" onClick={props.onToken}>
           {props.token ? <TokenAvatar token={props.token} size="sm" /> : null}
           {props.token?.symbol ?? t('swap.selectToken')}
-          <span class="chevron">⌄</span>
+          <span class="chevron-icon" aria-hidden="true" />
         </button>
       </div>
       <div class="amount-meta">

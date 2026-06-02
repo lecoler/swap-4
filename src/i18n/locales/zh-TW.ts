@@ -19,7 +19,11 @@ export const zhTW = {
     themeLight: '明亮',
     themeDark: '暗夜',
     language: '語言',
+    mainNav: '主導航',
     localeShort: '繁',
+    localeZhCN: '簡體中文',
+    localeZhTW: '繁體中文',
+    localeEnUS: 'English',
   },
   swap: {
     title: 'Swap',

@@ -19,7 +19,11 @@ export const enUS = {
     themeLight: 'Light',
     themeDark: 'Dark',
     language: 'Language',
+    mainNav: 'Main navigation',
     localeShort: 'EN',
+    localeZhCN: 'Simplified Chinese',
+    localeZhTW: 'Traditional Chinese',
+    localeEnUS: 'English',
   },
   swap: {
     title: 'Swap',

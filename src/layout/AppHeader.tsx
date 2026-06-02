@@ -2,7 +2,7 @@ import { getChainAsset } from '../assets/asset-manifest';
 import type { AppChain } from '../config/chains';
 import { APP_ROUTES, type AppRoute } from '../app/routes';
 import { routeHref } from '../app/router';
-import { nextLocale, t, type Locale } from '../i18n';
+import { t, type Locale } from '../i18n';
 import { nextThemeMode, type ThemeMode } from '../theme/theme';
 import type { WalletState, WalletTarget } from '../wallet/wallet-types';
 
@@ -38,7 +38,7 @@ export function AppHeader(props: AppHeaderProps) {
         <span class="brand-mark">M</span>
         <span class="brand-name">MomoSwap</span>
       </a>
-      <nav class="main-nav" aria-label="主导航">
+      <nav class="main-nav" aria-label={t('header.mainNav')}>
         {APP_ROUTES.map((route) => (
           <a
             class={`nav-link${props.activeRoute.id === route.id ? ' active' : ''}`}
@@ -53,16 +53,22 @@ export function AppHeader(props: AppHeaderProps) {
         <button class="button chain-pill" type="button" onClick={props.onOpenNetwork} aria-label={t('header.network')}>
           <img class="asset-icon" src={chainAsset.src} alt="" />
           <span>{currentChain.name}</span>
-          <span class="chevron">⌄</span>
+          <span class="chevron-icon" aria-hidden="true" />
         </button>
-        <button
-          class="icon-button"
-          type="button"
-          onClick={() => props.onLocaleChange(nextLocale(props.locale))}
-          aria-label={t('header.language')}
-        >
-          {t('header.localeShort')}
-        </button>
+        <label class="locale-select-wrap">
+          <span class="visually-hidden">{t('header.language')}</span>
+          <select
+            class="locale-select"
+            aria-label={t('header.language')}
+            value={props.locale}
+            onChange={(event) => props.onLocaleChange(event.currentTarget.value as Locale)}
+          >
+            <option value="zh-CN">{t('header.localeZhCN')}</option>
+            <option value="zh-TW">{t('header.localeZhTW')}</option>
+            <option value="en-US">{t('header.localeEnUS')}</option>
+          </select>
+          <span class="chevron-icon" aria-hidden="true" />
+        </label>
         <button
           class="icon-button"
           type="button"
