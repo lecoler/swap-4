@@ -61,7 +61,7 @@ export function AppHeader(props: AppHeaderProps) {
           onClick={() => props.onLocaleChange(nextLocale(props.locale))}
           aria-label={t('header.language')}
         >
-          {props.locale === 'zh-CN' ? '中' : 'EN'}
+          {t('header.localeShort')}
         </button>
         <button
           class="icon-button"

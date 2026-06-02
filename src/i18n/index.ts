@@ -1,7 +1,8 @@
 import { enUS } from './locales/en-US';
 import { zhCN } from './locales/zh-CN';
+import { zhTW } from './locales/zh-TW';
 
-export type Locale = 'zh-CN' | 'en-US';
+export type Locale = 'zh-CN' | 'zh-TW' | 'en-US';
 
 type MessageKey = string;
 type MessageTree = { readonly [key: string]: string | MessageTree };
@@ -10,13 +11,14 @@ const LOCALE_KEY = 'momoswap.locale';
 
 const resources: Record<Locale, MessageTree> = {
   'zh-CN': zhCN,
+  'zh-TW': zhTW,
   'en-US': enUS,
 };
 
 let activeLocale: Locale = 'zh-CN';
 
 export function normalizeLocale(value: string | null | undefined): Locale {
-  return value === 'en-US' || value === 'zh-CN' ? value : 'zh-CN';
+  return value === 'en-US' || value === 'zh-CN' || value === 'zh-TW' ? value : 'zh-CN';
 }
 
 export function getStoredLocale(storage: Pick<Storage, 'getItem'> = localStorage): Locale {
@@ -56,5 +58,7 @@ export function t(key: MessageKey, params?: Record<string, string | number>, loc
 }
 
 export function nextLocale(locale: Locale): Locale {
-  return locale === 'zh-CN' ? 'en-US' : 'zh-CN';
+  if (locale === 'zh-CN') return 'zh-TW';
+  if (locale === 'zh-TW') return 'en-US';
+  return 'zh-CN';
 }
