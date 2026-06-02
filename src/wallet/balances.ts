@@ -7,6 +7,15 @@ export async function readTokenBalance(
   token: Token,
   rpcUrl?: string,
 ): Promise<string> {
+  const balance = await readTokenBalanceRaw(owner, token, rpcUrl);
+  return formatUnits(balance, token.decimals);
+}
+
+export async function readTokenBalanceRaw(
+  owner: `0x${string}`,
+  token: Token,
+  rpcUrl?: string,
+): Promise<bigint> {
   const chain = getChain(token.chainId);
   const client = createPublicClient({
     chain: toViemChain(chain),
@@ -14,16 +23,22 @@ export async function readTokenBalance(
   });
 
   if (token.address.toLowerCase() === ZERO_ADDRESS) {
-    const balance = await client.getBalance({ address: owner });
-    return formatUnits(balance, token.decimals);
+    return client.getBalance({ address: owner });
   }
 
-  const balance = await client.readContract({
+  return client.readContract({
     address: token.address,
     abi: erc20Abi,
     functionName: 'balanceOf',
     args: [owner],
   });
+}
 
-  return formatUnits(balance, token.decimals);
+export async function readTokenBalanceInfo(
+  owner: `0x${string}`,
+  token: Token,
+  rpcUrl?: string,
+): Promise<{ raw: bigint; formatted: string }> {
+  const raw = await readTokenBalanceRaw(owner, token, rpcUrl);
+  return { raw, formatted: formatUnits(raw, token.decimals) };
 }
