@@ -1,8 +1,48 @@
 import { expect, test } from '@playwright/test';
+import { encodeAbiParameters } from 'viem';
 import { mockRouteFi } from './mocks/routefi';
+import { installMockWallet } from './mocks/wallet';
 
-test('pancake-style token selector supports search, selected state, avatars, and import hint', async ({ page }) => {
+function uint256(value: bigint): `0x${string}` {
+  return `0x${value.toString(16).padStart(64, '0')}`;
+}
+
+async function mockBscRpc(page: Parameters<typeof mockRouteFi>[0]) {
+  await page.route('https://bsc-dataseed.binance.org', async (route) => {
+    const payload = route.request().postDataJSON();
+    const requests = Array.isArray(payload) ? payload : [payload];
+    const responses = requests.map((request) => {
+      const call = request.params?.[0];
+      const data = String(call?.data ?? '').toLowerCase();
+      const to = String(call?.to ?? '').toLowerCase();
+      let result: string = '0x';
+
+      if (request.method === 'eth_getBalance') result = uint256(2_000_000_000_000_000_000n);
+      if (request.method === 'eth_call' && data.startsWith('0x70a08231')) {
+        result =
+          to === '0x55d398326f99059ff775485246999027b3197955'
+            ? uint256(10_000_000_000_000_000_000n)
+            : uint256(0n);
+      }
+      if (request.method === 'eth_call' && data.startsWith('0x06fdde03')) {
+        result = encodeAbiParameters([{ type: 'string' }], ['Cysic Token']);
+      }
+      if (request.method === 'eth_call' && data.startsWith('0x95d89b41')) {
+        result = encodeAbiParameters([{ type: 'string' }], ['CYS']);
+      }
+      if (request.method === 'eth_call' && data.startsWith('0x313ce567')) result = uint256(18n);
+
+      return { jsonrpc: '2.0', id: request.id, result };
+    });
+
+    await route.fulfill({ json: Array.isArray(payload) ? responses : responses[0] });
+  });
+}
+
+test('pancake-style token selector supports search, balances, copy address, manage entry, and inline import', async ({ page }) => {
   await mockRouteFi(page);
+  await installMockWallet(page);
+  await mockBscRpc(page);
   await page.addInitScript(() => {
     localStorage.setItem(
       'routefi.customTokens.v1',
@@ -15,6 +55,7 @@ test('pancake-style token selector supports search, selected state, avatars, and
             name: 'Momo Custom',
             decimals: 18,
             imported: true,
+            importedAt: 1770000000000,
           },
         ],
       }),
@@ -22,32 +63,40 @@ test('pancake-style token selector supports search, selected state, avatars, and
   });
 
   await page.goto('/');
+  await page.getByRole('button', { name: '连接钱包' }).click();
+  await expect(page.getByRole('button', { name: /0x1111/ })).toBeVisible();
   await page.locator('.token-button').first().click();
 
   const dialog = page.getByRole('dialog', { name: '选择支付代币' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel('搜索名称或合约地址')).toBeFocused();
-  await expect(dialog.getByText('网络：BNB Chain')).toBeVisible();
-  await expect(dialog.getByText('热门代币')).toBeVisible();
-  await expect(dialog.getByText('已选择')).toBeVisible();
+  await expect(dialog.getByText('常用代币')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '管理代币' })).toBeVisible();
   await expect(dialog.locator('.token-avatar-chain').first()).toBeVisible();
 
   await dialog.getByLabel('搜索名称或合约地址').fill('USDT');
-  await expect(dialog.locator('.token-row').filter({ hasText: 'USDT' })).toBeVisible();
+  const usdtRow = dialog.locator('.token-row').filter({ hasText: 'USDT' });
+  await expect(usdtRow).toBeVisible();
+  await expect(usdtRow).toContainText('0x55d3...197955');
+  await expect(usdtRow).toContainText('10');
+  await expect(usdtRow.getByRole('button', { name: '复制合约地址' })).toBeVisible();
   await expect(dialog.locator('.token-row strong').filter({ hasText: /^BNB$/ })).toHaveCount(0);
-  await dialog.locator('.token-row').filter({ hasText: 'USDT' }).click();
+  await usdtRow.click();
 
   await expect(page.locator('.token-button').first()).toContainText('USDT');
 
   await page.locator('.token-button').first().click();
-  await expect(dialog.getByText('已选择')).toBeVisible();
   await dialog.getByLabel('搜索名称或合约地址').fill('MOMO');
   await expect(dialog.getByAltText('MOMO')).toBeVisible();
   await expect(dialog.locator('.token-row').filter({ hasText: '自定义' })).toBeVisible();
+  await expect(dialog.locator('.token-row').filter({ hasText: 'MOMO' })).toContainText('0x1111...111111');
 
   await dialog.getByLabel('搜索名称或合约地址').fill('0x2222222222222222222222222222222222222222');
-  await expect(dialog.getByText('导入 0x2222...2222')).toBeVisible();
+  await expect(dialog.getByText('CYS')).toBeVisible();
+  await dialog.getByRole('button', { name: '导入' }).click();
+  await expect(page.locator('.token-button').first()).toContainText('CYS');
 
+  await page.locator('.token-button').first().click();
   await page.mouse.click(12, 12);
   await expect(dialog).toHaveCount(0);
 });

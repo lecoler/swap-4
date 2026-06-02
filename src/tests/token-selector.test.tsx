@@ -80,7 +80,7 @@ describe('TokenSelector', () => {
     renderSelector({
       onImportToken,
       onSelect,
-      resolveImportToken: vi.fn(async () => ({
+      resolveImportToken: vi.fn(async (): Promise<Token> => ({
         chainId: 56,
         address: '0x2222222222222222222222222222222222222222',
         symbol: 'NEW',

@@ -4,8 +4,8 @@ Date: 2026-06-02
 
 ## Automated Verification
 
-- `npm run test:unit`: passed, 24 files / 89 tests.
-- `npm run test:e2e`: passed, 11 tests.
+- `npm run test:unit`: passed, 29 files / 101 tests.
+- `npm run test:e2e`: passed, 12 tests.
 - `npm run build`: passed.
 - Real GoPlus risk check in dev browser: passed. The risk panel displays `low` instead of `unknown` when GoPlus returns token security data.
 - Real GeckoTerminal USD price check in dev browser: passed. `GET /simple/networks/bsc/token_price/...` returns 200 and USD valuation renders in the swap panel.
@@ -101,6 +101,17 @@ V1.3.1 dialog foundation:
 - Dialogs now close when the user clicks the backdrop while panel clicks remain interactive.
 - Dialog body scrolling is preserved but the visible scrollbar is hidden.
 - Mobile dialogs render as bottom sheets with a small handle and `85dvh` max height.
+
+V1.3.2 token selector list upgrade:
+
+- Replaced `热门代币` with `常用代币` chips that only show token avatar and symbol.
+- Moved token management into the selector title bar as a gear action.
+- Removed footer import/manage actions from the selector.
+- Added inline address-search import results with metadata preview and direct import.
+- Token rows now show symbol, compact contract address, copy-address control, and connected-wallet balance.
+- Token ordering now follows wallet balance descending, imported tokens newest first, then backend token order.
+- Manage Tokens dialog now shows compact addresses with copy controls and supports clearing all custom tokens from the title bar.
+- Added E2E coverage for balances, compact address copy, inline import, manage entry, all-remove, and mobile selector layout.
 
 ## Boundary
 
