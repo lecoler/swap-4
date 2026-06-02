@@ -38,6 +38,7 @@ export function TokenSelector(props: TokenSelectorProps) {
     return rows.filter((row) => !row.popular);
   }, [filteredTokens, popularTokens, props.selectedToken, query]);
   const showImportHint = query.trim().toLowerCase().startsWith('0x') && filteredTokens.length === 0;
+  const showAllSection = Boolean(query.trim() || allRows.length);
 
   useEffect(() => {
     if (!props.open) return;
@@ -122,17 +123,19 @@ export function TokenSelector(props: TokenSelectorProps) {
             <div class="token-list">{popularRows.map(renderTokenRow)}</div>
           </section>
         ) : null}
-        <section class="token-section">
-          <h3>{query.trim() ? t('tokenSelector.results') : t('tokenSelector.all')}</h3>
-          <div class="token-list">
-            {allRows.length ? allRows.map(renderTokenRow) : <div class="empty-state">{t('tokenSelector.noResults')}</div>}
-          </div>
-          {showImportHint ? (
-            <button class="token-import-hint" type="button" onClick={props.onImport}>
-              {t('tokenSelector.importAddress', { address: compactAddress(query.trim()) })}
-            </button>
-          ) : null}
-        </section>
+        {showAllSection ? (
+          <section class="token-section">
+            <h3>{query.trim() ? t('tokenSelector.results') : t('tokenSelector.all')}</h3>
+            <div class="token-list">
+              {allRows.length ? allRows.map(renderTokenRow) : <div class="empty-state">{t('tokenSelector.noResults')}</div>}
+            </div>
+            {showImportHint ? (
+              <button class="token-import-hint" type="button" onClick={props.onImport}>
+                {t('tokenSelector.importAddress', { address: compactAddress(query.trim()) })}
+              </button>
+            ) : null}
+          </section>
+        ) : null}
         <div class="token-dialog-footer">
           <button type="button" onClick={props.onImport}>
             {t('tokenSelector.importToken')}

@@ -1,11 +1,11 @@
 # MomoSwap V1 Validation Report
 
-Date: 2026-06-01
+Date: 2026-06-02
 
 ## Automated Verification
 
-- `npm run test:unit`: passed, 20 files / 77 tests.
-- `npm run test:e2e`: passed, 9 tests.
+- `npm run test:unit`: passed, 23 files / 86 tests.
+- `npm run test:e2e`: passed, 11 tests.
 - `npm run build`: passed.
 - Real GoPlus risk check in dev browser: passed. The risk panel displays `low` instead of `unknown` when GoPlus returns token security data.
 - Real GeckoTerminal USD price check in dev browser: passed. `GET /simple/networks/bsc/token_price/...` returns 200 and USD valuation renders in the swap panel.
@@ -85,6 +85,14 @@ V1.2 optimistic quote upgrade:
 - Local estimated amounts keep normal input styling, and background preview no longer changes the main CTA into a loading state.
 - Estimated quotes remain non-executable; final submission silently refreshes a confirmed RouteFi preview before requesting the signed quote.
 - Stored only the selected wallet id in localStorage and restored authorized wallets on reload through `eth_accounts`.
+
+V1.3 token selector upgrade:
+
+- Added a Pancake-style token selector with search, network strip, popular tokens, selected state, and footer actions.
+- Added a reusable `TokenAvatar` component for token logo, default question-mark fallback, and bottom-right chain badge.
+- Reused `TokenAvatar` in the swap amount token buttons and custom token management list.
+- Token selector, import token, and manage token dialogs now use zh-CN/en-US i18n keys.
+- Added E2E coverage for token search, selected state, custom token fallback avatar, import hint, and mobile viewport usability.
 
 ## Boundary
 

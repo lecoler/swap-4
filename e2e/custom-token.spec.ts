@@ -7,7 +7,7 @@ test('custom token management entry points are available', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveTitle('MomoSwap');
   await expect(page.getByText('MomoSwap')).toBeVisible();
-  await page.getByRole('button', { name: 'USDT' }).click();
+  await page.locator('.token-button').nth(1).click();
   await page.getByRole('button', { name: '管理代币' }).click();
 
   await expect(page.getByRole('dialog', { name: '管理代币' })).toBeVisible();
