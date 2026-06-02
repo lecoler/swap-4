@@ -149,8 +149,15 @@ export function TokenSelector(props: TokenSelectorProps) {
 
   const renderImportPreview = () => {
     if (!canPreviewImport || importPreview.status === 'idle') return null;
-    if (importPreview.status === 'loading') return <div class="empty-state">{t('tokenSelector.importingAddress')}</div>;
-    if (importPreview.status === 'error') return <div class="empty-state">{t('tokenSelector.noImportToken')}</div>;
+    if (importPreview.status === 'loading') {
+      return (
+        <div class="token-import-row import-loading">
+          <LoadingInline label={t('tokenSelector.importingAddress')} />
+          <span>{t('tokenSelector.importingAddress')}</span>
+        </div>
+      );
+    }
+    if (importPreview.status === 'error') return <div class="empty-state import-empty">{t('tokenSelector.noImportToken')}</div>;
     return (
       <div class="token-import-row">
         <TokenAvatar token={importPreview.token} size="md" />

@@ -704,6 +704,10 @@ button:disabled {
   padding: 18px;
 }
 
+.manage-token-dialog {
+  max-width: 460px;
+}
+
 .token-dialog-header h2 {
   font-size: 20px;
   margin: 0;
@@ -711,18 +715,23 @@ button:disabled {
 
 .token-search {
   align-items: center;
-  background: var(--control-bg);
+  background: var(--panel-2);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: 12px;
   display: grid;
   gap: 8px;
   grid-template-columns: auto 1fr auto;
-  min-height: 44px;
-  padding: 0 10px;
+  min-height: 48px;
+  padding: 0 12px;
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    box-shadow var(--motion-fast);
 }
 
 .token-search:focus-within {
   border-color: var(--accent);
+  box-shadow: var(--focus-ring);
 }
 
 .token-search input {
@@ -745,6 +754,12 @@ button:disabled {
   color: var(--muted);
   height: 28px;
   width: 28px;
+}
+
+.token-search-clear:hover,
+.token-search-clear:focus-visible {
+  color: var(--text);
+  outline: 0;
 }
 
 .token-network-strip {
@@ -793,9 +808,9 @@ button:disabled {
 
 .common-token-chip {
   align-items: center;
-  background: var(--control-bg);
+  background: var(--panel-2);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: 999px;
   color: var(--text);
   display: inline-flex;
   flex: 0 0 auto;
@@ -807,7 +822,9 @@ button:disabled {
 .common-token-chip:hover,
 .common-token-chip:focus-visible {
   border-color: var(--accent);
+  box-shadow: var(--focus-ring);
   outline: 0;
+  transform: translateY(-1px);
 }
 
 .token-section {
@@ -837,18 +854,24 @@ button:disabled {
   min-height: 58px;
   padding: 8px;
   text-align: left;
-  transition: background 160ms ease, border-color 160ms ease;
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    box-shadow var(--motion-fast),
+    transform var(--motion-fast);
 }
 
 .token-row:hover,
 .token-row:focus-visible {
-  background: var(--control-bg);
+  background: var(--panel-hover);
   border-color: var(--line);
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--text) 8%, transparent);
   outline: 0;
+  transform: translateY(-1px);
 }
 
 .token-row.selected {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  background: var(--accent-soft);
   border-color: var(--accent);
 }
 
@@ -922,7 +945,8 @@ button:disabled {
 
 .token-import-row {
   align-items: center;
-  background: var(--control-bg);
+  animation: sheetSlideUp var(--motion-normal);
+  background: color-mix(in srgb, var(--accent-soft) 72%, var(--panel));
   border: 1px dashed var(--accent);
   border-radius: var(--radius);
   color: var(--text);
@@ -931,6 +955,11 @@ button:disabled {
   grid-template-columns: auto minmax(0, 1fr) auto;
   min-height: 58px;
   padding: 8px;
+}
+
+.token-import-row.import-loading {
+  color: var(--muted);
+  grid-template-columns: auto 1fr;
 }
 
 .token-row-action {
@@ -966,7 +995,7 @@ button:disabled {
 
 .token-item {
   align-items: center;
-  background: var(--control-bg);
+  background: var(--panel-2);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   color: var(--text);
@@ -975,6 +1004,11 @@ button:disabled {
   min-height: 50px;
   padding: 8px 10px;
   text-align: left;
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    box-shadow var(--motion-fast),
+    transform var(--motion-fast);
 }
 
 .token-item.selected {
@@ -1019,6 +1053,8 @@ button:disabled {
 .token-item:hover,
 .nav-link:hover {
   border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+  transform: translateY(-1px);
 }
 
 .dialog-note {
@@ -1028,11 +1064,15 @@ button:disabled {
 }
 
 .empty-state {
-  background: var(--control-bg);
+  background: var(--panel-2);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   color: var(--muted);
   padding: 14px;
+}
+
+.import-empty {
+  border-style: dashed;
 }
 
 .placeholder-page {

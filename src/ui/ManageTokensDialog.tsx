@@ -20,6 +20,7 @@ export function ManageTokensDialog(props: ManageTokensDialogProps) {
       open={props.open}
       title={t('tokenSelector.manageTokens')}
       closeLabel={t('tokenSelector.close')}
+      panelClassName="manage-token-dialog"
       onClose={props.onClose}
       leadingAction={
         props.onBack ? (
