@@ -4,7 +4,7 @@ Date: 2026-06-02
 
 ## Automated Verification
 
-- `npm run test:unit`: passed, 35 files / 123 tests.
+- `npm run test:unit`: passed, 37 files / 126 tests.
 - `npm run test:e2e`: passed, 12 tests.
 - `npm run build`: passed.
 - Real GoPlus risk check in dev browser: passed. The risk panel displays `low` instead of `unknown` when GoPlus returns token security data.
@@ -166,6 +166,18 @@ V1.4.1 Transit reference UI fix pass:
 - Replaced the language cycle button with a language dropdown showing Simplified Chinese, Traditional Chinese, and English.
 - Added AppHeader unit coverage for language selection and CSS chevron usage.
 - Verified `npm run check` passed with 35 test files / 123 tests and build passed.
+- Verified `npm run test:e2e` passed with 12 Playwright tests.
+
+V1.4.2 mobile navigation and wallet details:
+
+- Added reusable `SelectControl` and applied it to the language selector.
+- Converted mobile navigation into a fixed bottom navigation bar while desktop keeps the top navigation.
+- Connected wallet action now displays the wallet logo and compact address.
+- Clicking an already connected wallet now opens a wallet details dialog instead of reconnecting.
+- Wallet details dialog shows wallet identity, address copy action, current chain, and a disconnect action.
+- Disconnect clears the persisted wallet id and local wallet state.
+- Added unit coverage for `SelectControl`, wallet details dialog, and connected wallet header display.
+- Verified `npm run check` passed with 37 test files / 126 tests and build passed.
 - Verified `npm run test:e2e` passed with 12 Playwright tests.
 
 ## Boundary
