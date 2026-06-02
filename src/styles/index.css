@@ -1070,21 +1070,53 @@ button:disabled {
 
 .wallet-grid {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .wallet-card {
   align-items: center;
-  background: var(--control-bg);
+  background: var(--panel-2);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   color: var(--text);
   display: flex;
-  gap: 10px;
-  min-height: 72px;
-  padding: 12px;
+  gap: 12px;
+  min-height: 82px;
+  padding: 14px;
   text-align: left;
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    box-shadow var(--motion-fast),
+    transform var(--motion-fast);
+}
+
+.wallet-card:active {
+  transform: translateY(0) scale(0.99);
+}
+
+.wallet-copy {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.wallet-title-line {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wallet-tag {
+  background: var(--accent-soft);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 820;
+  padding: 3px 7px;
+  white-space: nowrap;
 }
 
 .wallet-card:hover,
@@ -1099,6 +1131,13 @@ button:disabled {
   color: var(--muted);
   font-size: 13px;
   margin: 12px 0 0;
+}
+
+.wallet-note {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px 12px;
 }
 
 .empty-state {
