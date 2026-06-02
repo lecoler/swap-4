@@ -8,6 +8,9 @@ export const zhCN = {
   app: {
     soon: '即将上线',
   },
+  common: {
+    close: '关闭',
+  },
   header: {
     connectWallet: '连接钱包',
     openWallet: '打开钱包',

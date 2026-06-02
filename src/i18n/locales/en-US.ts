@@ -8,6 +8,9 @@ export const enUS = {
   app: {
     soon: 'Coming soon',
   },
+  common: {
+    close: 'Close',
+  },
   header: {
     connectWallet: 'Connect Wallet',
     openWallet: 'Open Wallet',

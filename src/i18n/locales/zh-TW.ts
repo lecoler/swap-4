@@ -8,6 +8,9 @@ export const zhTW = {
   app: {
     soon: '即將上線',
   },
+  common: {
+    close: '關閉',
+  },
   header: {
     connectWallet: '連接錢包',
     openWallet: '打開錢包',

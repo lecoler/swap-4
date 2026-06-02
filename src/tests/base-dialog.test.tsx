@@ -87,4 +87,14 @@ describe('BaseDialog', () => {
 
     expect(onBack).toHaveBeenCalledOnce();
   });
+
+  it('uses the localized close label by default', () => {
+    render(
+      <BaseDialog open title="测试弹层" onClose={vi.fn()}>
+        <button type="button">内容按钮</button>
+      </BaseDialog>,
+    );
+
+    expect(screen.getByRole('button', { name: '关闭' })).toBeTruthy();
+  });
 });

@@ -1,5 +1,6 @@
 import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
+import { t } from '../i18n';
 
 interface BaseDialogProps {
   open: boolean;
@@ -59,7 +60,7 @@ export function BaseDialog(props: BaseDialogProps) {
           </div>
           <div class="dialog-header-actions">
             {props.headerActions}
-            <button class="icon-button" type="button" aria-label={props.closeLabel ?? '关闭'} onClick={props.onClose}>
+            <button class="icon-button" type="button" aria-label={props.closeLabel ?? t('common.close')} onClick={props.onClose}>
               ×
             </button>
           </div>

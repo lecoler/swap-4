@@ -554,7 +554,8 @@ button:disabled {
 
 .dialog-backdrop {
   align-items: center;
-  background: rgba(0, 0, 0, 0.55);
+  animation: dialogFadeIn var(--motion-normal);
+  background: var(--overlay);
   display: flex;
   inset: 0;
   justify-content: center;
@@ -564,6 +565,8 @@ button:disabled {
 }
 
 .dialog {
+  animation: panelPop var(--motion-normal);
+  background: var(--panel-elevated);
   max-height: min(720px, 92vh);
   max-width: 520px;
   overflow: hidden;
@@ -609,6 +612,7 @@ button:disabled {
 .dialog-body {
   min-height: 0;
   overflow: auto;
+  overscroll-behavior: contain;
   scrollbar-width: none;
 }
 
@@ -1051,9 +1055,11 @@ button:disabled {
   }
 
   .dialog {
+    animation: sheetSlideUp var(--motion-normal);
     border-radius: 18px 18px 0 0;
     max-height: 85dvh;
     max-width: none;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
     width: 100%;
   }
 
@@ -1069,5 +1075,15 @@ button:disabled {
 
   .token-dialog-footer {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    scroll-behavior: auto !important;
+    transition-duration: 1ms !important;
   }
 }
