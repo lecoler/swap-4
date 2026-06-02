@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { isAddress } from 'viem';
+import { formatBalanceAmount } from '../format/number';
 import { t } from '../i18n';
 import type { Token } from '../routefi/types';
 import { compactAddress } from '../tokens/address-format';
@@ -99,6 +100,7 @@ export function TokenSelector(props: TokenSelectorProps) {
 
   const renderTokenRow = (token: Token) => {
     const balance = balances[tokenKey(token)];
+    const balanceText = formatBalanceAmount(balance?.formatted ?? '0') ?? '0';
     return (
       <button
         class={`token-row${props.selectedToken && tokenKey(props.selectedToken) === tokenKey(token) ? ' selected' : ''}`}
@@ -121,7 +123,7 @@ export function TokenSelector(props: TokenSelectorProps) {
           {props.selectedToken && tokenKey(props.selectedToken) === tokenKey(token) ? (
             <span class="token-selected">{t('tokenSelector.selected')}</span>
           ) : null}
-          {props.walletAccount ? <span class="token-balance">{balance?.formatted ?? '0'}</span> : null}
+          {props.walletAccount ? <span class="token-balance">{balanceText}</span> : null}
         </span>
       </button>
     );

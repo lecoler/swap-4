@@ -1,3 +1,4 @@
+import { formatBalanceAmount } from '../format/number';
 import type { Token } from '../routefi/types';
 import { TokenAvatar } from './TokenAvatar';
 
@@ -20,11 +21,13 @@ function formatUsd(value?: number): string {
 }
 
 export function AmountBox(props: AmountBoxProps) {
+  const balanceText = props.balance === undefined ? '--' : formatBalanceAmount(props.balance) ?? '--';
+
   return (
     <section class="amount-box">
       <div class="amount-meta">
         <span class="amount-label">{props.label}</span>
-        <span class="muted">余额 {props.balance ?? '--'}</span>
+        <span class="muted">余额 {balanceText}</span>
       </div>
       <div class="amount-row">
         <input

@@ -4,7 +4,7 @@ Date: 2026-06-02
 
 ## Automated Verification
 
-- `npm run test:unit`: passed, 29 files / 104 tests.
+- `npm run test:unit`: passed, 30 files / 107 tests.
 - `npm run test:e2e`: passed, 12 tests.
 - `npm run build`: passed.
 - Real GoPlus risk check in dev browser: passed. The risk panel displays `low` instead of `unknown` when GoPlus returns token security data.
@@ -123,6 +123,14 @@ V1.3.3 token selector polish:
 - Address-search import results no longer show the generic `未找到代币` empty state when an import candidate is available.
 - `全部移除` now clears custom tokens immediately without a second browser confirmation.
 - Added unit and E2E coverage for the new copy fallback, back navigation, address format, and import empty-state behavior.
+
+V1.3.4 balance display polish:
+
+- Added a shared compact number formatter based on the referenced `formatNum` behavior.
+- Swap amount boxes and token selector balances now use the shared balance display formatter.
+- Very small balances use subscript zero-count notation to avoid long decimal strings stretching rows.
+- Contract address text and copy controls now align on the vertical center line.
+- Added unit coverage for normal, sub-unit, zero, empty, and invalid numeric display values.
 
 ## Boundary
 

@@ -7,8 +7,8 @@ Measured with `npm run build`.
 | Asset | Transfer |
 |---|---:|
 | `dist/index.html` | 0.29KB gzip |
-| CSS | 3.14KB gzip |
-| Main JS | 113.33KB gzip |
+| CSS | 3.17KB gzip |
+| Main JS | 113.57KB gzip |
 | Async JS | 1.33KB gzip |
 
 ## Budget
@@ -31,5 +31,6 @@ Measured with `npm run build`.
 - V1.2 seed quotes run after token selection and feed local UI-only estimates so amount input can update in under one frame.
 - V1.3.2 token selector added compact addresses, copy controls, wallet-balance sorting, and inline import while keeping the initial JS under the 150KB gzip budget.
 - V1.3.3 polished the token selector fallback avatar, address formatting, copy fallback, and management back navigation while keeping the initial JS under budget.
+- Balance display now uses a shared compact number formatter, so long token balances do not widen swap controls or token rows.
 - GeckoTerminal prices use a `60s` in-memory cache, and GoPlus risk payloads use a `5min` in-memory cache.
 - GeckoTerminal and GoPlus calls happen after quote/detail activity and do not block the initial shell.
