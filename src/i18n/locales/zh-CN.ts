@@ -29,6 +29,7 @@ export const zhCN = {
     submitFinalLoading: '准备交易中',
     submitNeedApprove: '授权并交易',
     submitReady: '确认交易',
+    submitAria: '提交交易',
     pay: '支付',
     receive: '期望接收',
     balance: '余额 {{balance}}',

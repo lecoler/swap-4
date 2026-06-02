@@ -29,6 +29,7 @@ export const zhTW = {
     submitFinalLoading: '準備交易中',
     submitNeedApprove: '授權並交易',
     submitReady: '確認交易',
+    submitAria: '提交交易',
     pay: '支付',
     receive: '期望接收',
     balance: '餘額 {{balance}}',

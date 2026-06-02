@@ -1,4 +1,5 @@
 import { formatBalanceAmount } from '../format/number';
+import { t } from '../i18n';
 import type { Token } from '../routefi/types';
 import { TokenAvatar } from './TokenAvatar';
 
@@ -27,7 +28,7 @@ export function AmountBox(props: AmountBoxProps) {
     <section class="amount-box">
       <div class="amount-meta">
         <span class="amount-label">{props.label}</span>
-        <span class="muted">余额 {balanceText}</span>
+        <span class="muted">{t('swap.balance', { balance: balanceText })}</span>
       </div>
       <div class="amount-row">
         <input
@@ -39,10 +40,10 @@ export function AmountBox(props: AmountBoxProps) {
           onInput={(event) => props.onAmount(event.currentTarget.value)}
           aria-label={props.label}
         />
-        {props.loading ? <span class="input-spinner" aria-label="报价确认中" /> : null}
+        {props.loading ? <span class="input-spinner" aria-label={t('swap.priceConfirming')} /> : null}
         <button class="token-button" type="button" onClick={props.onToken}>
           {props.token ? <TokenAvatar token={props.token} size="sm" /> : null}
-          {props.token?.symbol ?? '选择'}
+          {props.token?.symbol ?? t('swap.selectToken')}
           <span class="chevron">⌄</span>
         </button>
       </div>

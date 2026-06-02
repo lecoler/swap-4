@@ -277,7 +277,11 @@ button:disabled {
 }
 
 .swap-panel {
-  padding: 14px;
+  justify-self: end;
+  max-width: 430px;
+  padding: 16px;
+  position: relative;
+  width: 100%;
 }
 
 .panel-header {
@@ -288,11 +292,12 @@ button:disabled {
 }
 
 .tab {
-  background: var(--control-bg-strong);
+  background: var(--accent-soft);
   border-radius: var(--radius);
   color: var(--text);
-  font-weight: 760;
-  padding: 8px 14px;
+  font-weight: 820;
+  letter-spacing: 0;
+  padding: 8px 16px;
 }
 
 .icon-button {
@@ -305,6 +310,14 @@ button:disabled {
   height: 36px;
   justify-content: center;
   width: 36px;
+}
+
+.icon-button:hover,
+.icon-button:focus-visible {
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+  outline: 0;
+  transform: translateY(-1px);
 }
 
 .copy-icon-button {
@@ -329,14 +342,25 @@ button:disabled {
 
 .amount-box {
   background: var(--panel-2);
-  border: 1px solid transparent;
+  border: 1px solid color-mix(in srgb, var(--line) 64%, transparent);
   border-radius: var(--radius);
   margin-bottom: 8px;
-  padding: 12px;
+  padding: 14px;
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    box-shadow var(--motion-fast),
+    transform var(--motion-fast);
 }
 
 .amount-box:focus-within {
   border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+
+.amount-box:hover {
+  background: var(--panel-hover);
+  border-color: var(--line);
 }
 
 .amount-row,
@@ -364,6 +388,7 @@ button:disabled {
   color: var(--text);
   font-size: 34px;
   font-weight: 720;
+  letter-spacing: 0;
   min-width: 0;
   outline: 0;
   width: 100%;
@@ -439,16 +464,25 @@ button:disabled {
 
 .token-button {
   align-items: center;
-  background: var(--control-bg);
+  background: var(--panel-elevated);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: 999px;
   color: var(--text);
   display: inline-flex;
   flex-shrink: 0;
   font-weight: 760;
   gap: 8px;
-  min-height: 40px;
-  padding: 0 10px;
+  min-height: 42px;
+  padding: 0 12px 0 8px;
+  white-space: nowrap;
+}
+
+.token-button:hover,
+.token-button:focus-visible {
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+  outline: 0;
+  transform: translateY(-1px);
 }
 
 .quick-row {
@@ -464,10 +498,30 @@ button:disabled {
   padding: 4px 8px;
 }
 
+.quick-row button:hover,
+.quick-row button:focus-visible {
+  border-color: var(--accent);
+  color: var(--text);
+  outline: 0;
+}
+
 .switch-row {
   display: flex;
   justify-content: center;
-  margin: -2px 0 6px;
+  margin: -4px 0 4px;
+  position: relative;
+  z-index: 1;
+}
+
+.switch-button {
+  background: var(--panel-elevated);
+  border-color: var(--accent);
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.switch-button:hover,
+.switch-button:focus-visible {
+  transform: translateY(-1px) rotate(180deg);
 }
 
 .swap-cta {
@@ -479,6 +533,18 @@ button:disabled {
   margin-top: 10px;
   min-height: 50px;
   width: 100%;
+}
+
+.swap-cta:hover:not(:disabled),
+.swap-cta:focus-visible:not(:disabled) {
+  background: var(--accent-strong);
+  box-shadow: 0 14px 34px color-mix(in srgb, var(--accent) 24%, transparent);
+  outline: 0;
+  transform: translateY(-1px);
+}
+
+.swap-cta:active:not(:disabled) {
+  transform: translateY(0);
 }
 
 .side-panel {

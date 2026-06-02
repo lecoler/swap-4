@@ -29,6 +29,7 @@ export const enUS = {
     submitFinalLoading: 'Preparing trade',
     submitNeedApprove: 'Approve and Swap',
     submitReady: 'Confirm Swap',
+    submitAria: 'Submit trade',
     pay: 'Pay',
     receive: 'Receive',
     balance: 'Balance {{balance}}',

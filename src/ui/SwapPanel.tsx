@@ -1,6 +1,7 @@
 import type { Token } from '../routefi/types';
 import type { ValuationResult } from '../market/usd-valuation';
 import type { SwapStatus } from '../swap/swap-machine';
+import { t } from '../i18n';
 import { AmountBox } from './AmountBox';
 import { ErrorBanner } from './ErrorBanner';
 import { TxProgress } from './TxProgress';
@@ -30,10 +31,10 @@ interface SwapPanelProps {
 }
 
 function buttonText(status: SwapStatus): string {
-  if (status === 'finalLoading') return '准备交易中';
-  if (status === 'needApprove') return '授权并交易';
-  if (status === 'readyToSwap') return '确认交易';
-  return 'Swap';
+  if (status === 'finalLoading') return t('swap.submitFinalLoading');
+  if (status === 'needApprove') return t('swap.submitNeedApprove');
+  if (status === 'readyToSwap') return t('swap.submitReady');
+  return t('swap.submit');
 }
 
 export function SwapPanel(props: SwapPanelProps) {
@@ -41,14 +42,14 @@ export function SwapPanel(props: SwapPanelProps) {
     <section class="swap-panel">
       <div class="panel-header">
         <button class="tab" type="button">
-          Swap
+          {t('swap.title')}
         </button>
-        <button class="icon-button" type="button" aria-label="设置" onClick={props.onSettings}>
+        <button class="icon-button" type="button" aria-label={t('swap.settings')} onClick={props.onSettings}>
           ⚙
         </button>
       </div>
       <AmountBox
-        label="支付"
+        label={t('swap.pay')}
         amount={props.payAmount}
         token={props.tokenIn}
         balance={props.payBalance}
@@ -59,12 +60,12 @@ export function SwapPanel(props: SwapPanelProps) {
         onQuick={props.onQuickAmount}
       />
       <div class="switch-row">
-        <button class="icon-button" type="button" aria-label="切换代币" onClick={props.onSwitchTokens}>
+        <button class="icon-button switch-button" type="button" aria-label={t('swap.switchTokens')} onClick={props.onSwitchTokens}>
           ↓
         </button>
       </div>
       <AmountBox
-        label="期望接收"
+        label={t('swap.receive')}
         amount={props.receiveAmount}
         token={props.tokenOut}
         balance={props.receiveBalance}
@@ -76,7 +77,7 @@ export function SwapPanel(props: SwapPanelProps) {
       <button
         class="swap-cta"
         type="button"
-        aria-label="提交交易"
+        aria-label={t('swap.submitAria')}
         disabled={props.status === 'finalLoading'}
         onClick={props.onSubmit}
       >
