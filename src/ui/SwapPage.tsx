@@ -26,7 +26,13 @@ import { quoteSideFromEditedSide, type EditedSide } from '../swap/quote-mode';
 import { finishQuoteTiming, startQuoteTiming } from '../swap/quote-timing';
 import { resolveSeedAmount } from '../swap/seed-amount';
 import type { SwapStatus } from '../swap/swap-machine';
-import { getCustomTokens, mergeTokens, removeCustomToken, saveCustomToken } from '../tokens/custom-tokens';
+import {
+  clearCustomTokens,
+  getCustomTokens,
+  mergeTokens,
+  removeCustomToken,
+  saveCustomToken,
+} from '../tokens/custom-tokens';
 import { switchWalletChain } from '../wallet/eip1193';
 import type { WalletState } from '../wallet/wallet-types';
 import { submitFinalQuote } from '../wallet/transactions';
@@ -509,9 +515,21 @@ export function SwapPage(props: SwapPageProps) {
     setTokens(mergeTokens(tokens, next));
   };
 
+  const refreshTokensAfterCustomChange = (nextCustomTokens: Token[]) => {
+    const baseTokens = tokens.filter((token) => !token.imported);
+    setTokens(mergeTokens(baseTokens.length ? baseTokens : fallbackTokens(chainId), nextCustomTokens));
+  };
+
   const removeToken = (token: Token) => {
     const next = removeCustomToken(chainId, token.address);
-    setTokens(mergeTokens(fallbackTokens(chainId), next));
+    refreshTokensAfterCustomChange(next);
+  };
+
+  const clearTokens = () => {
+    if (!confirm('确认移除全部自定义代币吗？')) return;
+    clearCustomTokens(chainId);
+    // 清空自定义代币后保留后端代币列表，避免管理动作意外回退到最小 fallback 列表。
+    refreshTokensAfterCustomChange([]);
   };
 
   const switchTokens = () => {
@@ -634,6 +652,7 @@ export function SwapPage(props: SwapPageProps) {
         tokens={customTokens}
         onClose={() => setManageOpen(false)}
         onRemove={removeToken}
+        onClear={clearTokens}
       />
       <SwapSettingsDialog
         open={settingsOpen}

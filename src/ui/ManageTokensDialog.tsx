@@ -1,6 +1,8 @@
 import { t } from '../i18n';
 import type { Token } from '../routefi/types';
+import { compactAddress } from '../tokens/address-format';
 import { BaseDialog } from './BaseDialog';
+import { CopyIconButton } from './CopyIconButton';
 import { TokenAvatar } from './TokenAvatar';
 
 interface ManageTokensDialogProps {
@@ -8,11 +10,24 @@ interface ManageTokensDialogProps {
   tokens: Token[];
   onClose: () => void;
   onRemove: (token: Token) => void;
+  onClear: () => void;
 }
 
 export function ManageTokensDialog(props: ManageTokensDialogProps) {
   return (
-    <BaseDialog open={props.open} title={t('tokenSelector.manageTokens')} closeLabel={t('tokenSelector.close')} onClose={props.onClose}>
+    <BaseDialog
+      open={props.open}
+      title={t('tokenSelector.manageTokens')}
+      closeLabel={t('tokenSelector.close')}
+      onClose={props.onClose}
+      headerActions={
+        props.tokens.length ? (
+          <button class="button ghost dialog-title-action" type="button" onClick={props.onClear}>
+            {t('tokenSelector.clearAll')}
+          </button>
+        ) : null
+      }
+    >
       <div class="token-list">
         {props.tokens.length ? (
           props.tokens.map((token) => (
@@ -21,7 +36,10 @@ export function ManageTokensDialog(props: ManageTokensDialogProps) {
                 <TokenAvatar token={token} size="md" />
                 <span>
                   <strong>{token.symbol}</strong>
-                  <div class="muted">{token.address}</div>
+                  <span class="token-address-line">
+                    <span>{compactAddress(token.address)}</span>
+                    <CopyIconButton value={token.address} ariaLabel={t('tokenSelector.copyAddress')} />
+                  </span>
                 </span>
               </span>
               <button class="button ghost" type="button" onClick={() => props.onRemove(token)}>

@@ -514,6 +514,11 @@ button:disabled {
   gap: 8px;
 }
 
+.dialog-title-action {
+  min-height: 32px;
+  padding: 0 10px;
+}
+
 .dialog-body {
   min-height: 0;
   overflow: auto;
