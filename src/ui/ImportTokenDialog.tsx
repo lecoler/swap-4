@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { t } from '../i18n';
 import type { Token } from '../routefi/types';
 import { resolveTokenMetadata } from '../tokens/token-metadata';
+import { BaseDialog } from './BaseDialog';
 
 interface ImportTokenDialogProps {
   chainId: number;
@@ -14,8 +15,6 @@ export function ImportTokenDialog(props: ImportTokenDialogProps) {
   const [address, setAddress] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-
-  if (!props.open) return null;
 
   const importToken = async () => {
     setPending(true);
@@ -33,30 +32,18 @@ export function ImportTokenDialog(props: ImportTokenDialogProps) {
   };
 
   return (
-    <div class="dialog-backdrop" role="dialog" aria-label={t('tokenSelector.importToken')}>
-      <div class="dialog">
-        <div class="dialog-header">
-          <h2>{t('tokenSelector.importToken')}</h2>
-          <button class="icon-button" type="button" aria-label={t('tokenSelector.close')} onClick={props.onClose}>
-            ×
-          </button>
-        </div>
-        <label class="field">
-          <span class="muted">{t('tokenSelector.contractAddress')}</span>
-          <input
-            value={address}
-            placeholder="0x..."
-            onInput={(event) => setAddress(event.currentTarget.value)}
-          />
-        </label>
-        <div class="error">{t('tokenSelector.importRisk')}</div>
-        {error ? <div class="error">{error}</div> : null}
-        <div class="dialog-actions">
-          <button class="button primary" type="button" disabled={pending} onClick={importToken}>
-            {pending ? t('tokenSelector.importing') : t('tokenSelector.importConfirm')}
-          </button>
-        </div>
+    <BaseDialog open={props.open} title={t('tokenSelector.importToken')} closeLabel={t('tokenSelector.close')} onClose={props.onClose}>
+      <label class="field">
+        <span class="muted">{t('tokenSelector.contractAddress')}</span>
+        <input value={address} placeholder="0x..." onInput={(event) => setAddress(event.currentTarget.value)} />
+      </label>
+      <div class="error">{t('tokenSelector.importRisk')}</div>
+      {error ? <div class="error">{error}</div> : null}
+      <div class="dialog-actions">
+        <button class="button primary" type="button" disabled={pending} onClick={importToken}>
+          {pending ? t('tokenSelector.importing') : t('tokenSelector.importConfirm')}
+        </button>
       </div>
-    </div>
+    </BaseDialog>
   );
 }

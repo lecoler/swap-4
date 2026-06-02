@@ -1,0 +1,64 @@
+import type { ComponentChildren, RefObject } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
+
+interface BaseDialogProps {
+  open: boolean;
+  title: string;
+  ariaLabel?: string;
+  panelClassName?: string;
+  bodyClassName?: string;
+  closeLabel?: string;
+  closeOnBackdrop?: boolean;
+  initialFocusRef?: RefObject<HTMLElement>;
+  footer?: ComponentChildren;
+  children: ComponentChildren;
+  onClose: () => void;
+}
+
+export function BaseDialog(props: BaseDialogProps) {
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const closeOnBackdrop = props.closeOnBackdrop ?? true;
+
+  useEffect(() => {
+    if (!props.open) return;
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const timeout = window.setTimeout(() => props.initialFocusRef?.current?.focus(), 0);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') props.onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.clearTimeout(timeout);
+      window.removeEventListener('keydown', onKeyDown);
+      // 弹层关闭后把焦点还给触发按钮，键盘用户不会迷失位置。
+      previousFocusRef.current?.focus();
+    };
+  }, [props.open, props.initialFocusRef, props.onClose]);
+
+  if (!props.open) return null;
+
+  const closeFromBackdrop = () => {
+    if (closeOnBackdrop) props.onClose();
+  };
+
+  return (
+    <div
+      class="dialog-backdrop"
+      role="dialog"
+      aria-label={props.ariaLabel ?? props.title}
+      aria-modal="true"
+      onClick={closeFromBackdrop}
+    >
+      <div class={`dialog dialog-panel ${props.panelClassName ?? ''}`} onClick={(event) => event.stopPropagation()}>
+        <div class="dialog-header">
+          <h2>{props.title}</h2>
+          <button class="icon-button" type="button" aria-label={props.closeLabel ?? '关闭'} onClick={props.onClose}>
+            ×
+          </button>
+        </div>
+        <div class={`dialog-body ${props.bodyClassName ?? ''}`}>{props.children}</div>
+        {props.footer ? <div class="dialog-footer">{props.footer}</div> : null}
+      </div>
+    </div>
+  );
+}

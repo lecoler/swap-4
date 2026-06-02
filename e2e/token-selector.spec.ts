@@ -47,6 +47,9 @@ test('pancake-style token selector supports search, selected state, avatars, and
 
   await dialog.getByLabel('搜索名称或合约地址').fill('0x2222222222222222222222222222222222222222');
   await expect(dialog.getByText('导入 0x2222...2222')).toBeVisible();
+
+  await page.mouse.click(12, 12);
+  await expect(dialog).toHaveCount(0);
 });
 
 test('token selector remains usable on mobile viewport', async ({ page }) => {
@@ -61,4 +64,5 @@ test('token selector remains usable on mobile viewport', async ({ page }) => {
   await expect(dialog.getByLabel('搜索名称或合约地址')).toBeVisible();
   const box = await dialog.boundingBox();
   expect(box?.width ?? 999).toBeLessThanOrEqual(390);
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeGreaterThan(700);
 });

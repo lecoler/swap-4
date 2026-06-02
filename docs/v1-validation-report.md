@@ -4,7 +4,7 @@ Date: 2026-06-02
 
 ## Automated Verification
 
-- `npm run test:unit`: passed, 23 files / 86 tests.
+- `npm run test:unit`: passed, 24 files / 89 tests.
 - `npm run test:e2e`: passed, 11 tests.
 - `npm run build`: passed.
 - Real GoPlus risk check in dev browser: passed. The risk panel displays `low` instead of `unknown` when GoPlus returns token security data.
@@ -93,6 +93,14 @@ V1.3 token selector upgrade:
 - Reused `TokenAvatar` in the swap amount token buttons and custom token management list.
 - Token selector, import token, and manage token dialogs now use zh-CN/en-US i18n keys.
 - Added E2E coverage for token search, selected state, custom token fallback avatar, import hint, and mobile viewport usability.
+
+V1.3.1 dialog foundation:
+
+- Added a reusable `BaseDialog` component for backdrop, panel, header, scroll body, close button, Escape handling, and focus restoration.
+- Migrated token selector, import token, manage token, network, wallet, and swap settings dialogs to `BaseDialog`.
+- Dialogs now close when the user clicks the backdrop while panel clicks remain interactive.
+- Dialog body scrolling is preserved but the visible scrollbar is hidden.
+- Mobile dialogs render as bottom sheets with a small handle and `85dvh` max height.
 
 ## Boundary
 

@@ -4,6 +4,7 @@ import { getChain, SUPPORTED_CHAINS } from '../config/chains';
 import { t } from '../i18n';
 import type { Token } from '../routefi/types';
 import { buildTokenSelectorRows, filterTokens, getPopularTokens } from '../tokens/token-selector-model';
+import { BaseDialog } from './BaseDialog';
 import { TokenAvatar } from './TokenAvatar';
 
 interface TokenSelectorProps {
@@ -41,21 +42,8 @@ export function TokenSelector(props: TokenSelectorProps) {
   const showAllSection = Boolean(query.trim() || allRows.length);
 
   useEffect(() => {
-    if (!props.open) return;
-    setQuery('');
-    window.setTimeout(() => searchRef.current?.focus(), 0);
+    if (props.open) setQuery('');
   }, [props.open]);
-
-  useEffect(() => {
-    if (!props.open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') props.onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [props.open, props.onClose]);
-
-  if (!props.open) return null;
 
   const renderTokenRow = (row: ReturnType<typeof buildTokenSelectorRows>[number]) => (
     <button
@@ -81,14 +69,14 @@ export function TokenSelector(props: TokenSelectorProps) {
   );
 
   return (
-    <div class="dialog-backdrop" role="dialog" aria-label={props.title} aria-modal="true">
-      <div class="dialog token-dialog">
-        <div class="dialog-header token-dialog-header">
-          <h2>{props.title}</h2>
-          <button class="icon-button" type="button" aria-label={t('tokenSelector.close')} onClick={props.onClose}>
-            ×
-          </button>
-        </div>
+    <BaseDialog
+      open={props.open}
+      title={props.title}
+      closeLabel={t('tokenSelector.close')}
+      panelClassName="token-dialog"
+      initialFocusRef={searchRef}
+      onClose={props.onClose}
+    >
         <label class="token-search">
           <span class="search-icon">⌕</span>
           <input
@@ -144,7 +132,6 @@ export function TokenSelector(props: TokenSelectorProps) {
             {t('tokenSelector.manageTokens')}
           </button>
         </div>
-      </div>
-    </div>
+    </BaseDialog>
   );
 }

@@ -469,22 +469,49 @@ button:disabled {
 .dialog {
   max-height: min(720px, 92vh);
   max-width: 520px;
-  overflow: auto;
+  overflow: hidden;
   padding: 16px;
   width: 100%;
 }
 
+.dialog-panel {
+  display: flex;
+  flex-direction: column;
+}
+
 .dialog-header {
   align-items: center;
+  flex: 0 0 auto;
   display: flex;
   justify-content: space-between;
   margin-bottom: 12px;
+}
+
+.dialog-header h2 {
+  margin: 0;
+}
+
+.dialog-body {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: none;
+}
+
+.dialog-body::-webkit-scrollbar {
+  display: none;
 }
 
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
   margin-top: 12px;
+}
+
+.dialog-footer {
+  border-top: 1px solid var(--line);
+  flex: 0 0 auto;
+  margin-top: 12px;
+  padding-top: 12px;
 }
 
 .token-dialog {
@@ -826,6 +853,34 @@ button:disabled {
   }
 
   .wallet-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .dialog-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .dialog {
+    border-radius: 18px 18px 0 0;
+    max-height: 85dvh;
+    max-width: none;
+    width: 100%;
+  }
+
+  .dialog-panel::before {
+    background: var(--line);
+    border-radius: 999px;
+    content: '';
+    flex: 0 0 auto;
+    height: 4px;
+    margin: 0 auto 12px;
+    width: 42px;
+  }
+
+  .token-dialog-footer {
     grid-template-columns: 1fr;
   }
 }
