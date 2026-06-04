@@ -4,6 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { unitsToDecimal, trimDecimal } from '../swap/amount';
 import { ProtocolSummary } from './ProtocolSummary';
 import { RoutePath } from './RoutePath';
+import { PriceRefreshProgress } from './PriceRefreshProgress';
 import { t } from '../i18n';
 
 interface QuoteDetailsProps {
@@ -13,6 +14,8 @@ interface QuoteDetailsProps {
   tokenOut?: Token;
   tokens?: Token[];
   prices?: Record<string, number>;
+  priceRefreshIntervalMs?: number;
+  priceRefreshKey?: number;
   slippageBps: number;
   onEditSlippage?: () => void;
 }
@@ -39,8 +42,8 @@ export function QuoteDetails(props: QuoteDetailsProps) {
       : '--';
   const limitRow = preview
     ? preview.quoteSide === 'EXACT_OUTPUT'
-      ? { label: '最大支付数量', value: maxSpent }
-      : { label: '最小接收数量', value: minReceived }
+      ? { label: t('swap.maxPayAmount'), value: maxSpent }
+      : { label: t('swap.minReceiveAmount'), value: minReceived }
     : undefined;
   const hasExpandedDetails = Boolean(preview);
   const priceToken = priceSide === 'in' ? tokenIn : tokenOut;
@@ -54,20 +57,23 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     <section class="quote-details">
       <div class="detail-list">
         <div class="detail-row">
-          <span>价格</span>
-          <strong>
+          <span>{t('swap.price')}</span>
+          <strong class="detail-price-value">
             <button
               class="detail-price-button"
               type="button"
-              aria-label="切换价格代币"
+              aria-label={t('swap.switchPriceToken')}
               onClick={() => setPriceSide((side) => (side === 'out' ? 'in' : 'out'))}
             >
               <span>{priceToken ? `1 ${priceToken.symbol} = ${priceText}` : '--'}</span>
             </button>
+            {props.priceRefreshIntervalMs && priceToken ? (
+              <PriceRefreshProgress key={props.priceRefreshKey ?? 0} intervalMs={props.priceRefreshIntervalMs} />
+            ) : null}
           </strong>
         </div>
         <div class="detail-row">
-          <span>滑点</span>
+          <span>{t('swap.slippage')}</span>
           <strong class="detail-value">
             {formatPercentFromBps(props.slippageBps)}
             {props.onEditSlippage ? (
@@ -91,7 +97,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
             ) : null}
             {hasExpandedDetails ? (
               <div class="detail-row">
-                <span>兑换路径</span>
+                <span>{t('swap.swapPath')}</span>
                 <strong>
                   <RoutePath
                     chainId={props.chainId}

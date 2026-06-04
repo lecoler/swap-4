@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+
 export type SwapStatus =
   | 'idle'
   | 'previewLoading'
@@ -10,6 +12,7 @@ export type SwapStatus =
   | 'readyToSwap'
   | 'swapSubmitting'
   | 'needApprove'
+  | 'quoteUnavailable'
   | 'rateLimited'
   | 'error';
 
@@ -44,7 +47,7 @@ export function reduceSwapState(
     case 'FINAL_OK':
       return { status: event.needApprove ? 'needApprove' : 'readyToSwap' };
     case 'RATE_LIMIT':
-      return { status: 'rateLimited', message: '请求过快，请稍后再试。' };
+      return { status: 'rateLimited', message: t('swap.rateLimited') };
     case 'ERROR':
       return { status: 'error', message: event.message };
     case 'RESET':

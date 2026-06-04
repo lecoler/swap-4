@@ -1,48 +1,55 @@
-# MomoSwap V1 Performance Budget
+# MomoSwap 性能预算
 
-## Current Build
+更新时间：2026-06-05
 
-Measured with `npm run build`.
+本文件是长期保留的性能约束文档，用于约束静态构建体积和首屏启动速度。
 
-| Asset | Transfer |
-|---|---:|
-| `dist/index.html` | 0.31KB gzip |
-| CSS | 5.47KB gzip |
-| Entry JS | 6.42KB gzip |
-| App JS | 112.67KB gzip |
-| Async CCIP JS | 1.35KB gzip |
-| Favicon PNG | 3.57KB |
+## 最新构建结果
 
-## Budget
+执行命令：`npm run build`
 
-| Item | Target | Status |
-|---|---:|---|
-| Initial JS | <= 150KB gzip | Pass |
-| Initial CSS | <= 30KB gzip | Pass |
-| Chart library | none | Pass |
-| Wallet UI kit | none | Pass |
-| WalletConnect initial bundle | none | Pass |
-| Remote web fonts | none | Pass |
+| 产物 | gzip 体积 | 说明 |
+| --- | ---: | --- |
+| `dist/index.html` | 0.31KB | 静态入口 HTML |
+| `assets/index-*.css` | 8.86KB | 全局样式 |
+| `assets/index-*.js` | 6.41KB | 运行时能力检测与应用入口 |
+| `assets/App-*.js` | 33.51KB | 主应用逻辑 |
+| `assets/createTransport-*.js` | 76.07KB | `viem` 相关 Web3 transport 逻辑 |
+| `assets/transactions-*.js` | 5.73KB | 交易相关逻辑 |
+| `assets/SwapChartDialog-*.js` | 3.31KB | K 线弹层，按需加载 |
+| `assets/TokenSelector-*.js` | 2.25KB | 选择代币弹层，按需加载 |
+| `assets/SwapSettingsDialog-*.js` | 2.46KB | 设置弹层，按需加载 |
+| `assets/fourmeme-quote-source-*.js` | 1.10KB | FourMeme 内盘询价，按需加载 |
+| `assets/flap-quote-source-*.js` | 1.04KB | Flap 内盘询价，按需加载 |
 
-## Notes
+## 预算目标
 
-- `viem` is the dominant bundle cost but keeps wallet and transaction handling explicit.
-- WalletConnect and exchange wallet SDKs are intentionally excluded from the initial bundle.
-- Quote debounce target is `200ms`, with `AbortController` used to cancel stale preview requests.
-- Preview quotes use a short `2500ms` in-memory cache for instant repeat display, but cached previews are not executable until a fresh backend response confirms the current intent.
-- V1.2 seed quotes run after token selection and feed local UI-only estimates so amount input can update in under one frame.
-- V1.3.2 token selector added compact addresses, copy controls, wallet-balance sorting, and inline import while keeping the initial JS under the 150KB gzip budget.
-- V1.3.3 polished the token selector fallback avatar, address formatting, copy fallback, and management back navigation while keeping the initial JS under budget.
-- Balance display now uses a shared compact number formatter, so long token balances do not widen swap controls or token rows.
-- Token selector balances are no longer visually truncated by CSS ellipsis; the formatter owns numeric shortening.
-- V1.3.5 token selector ERC20 balances use Multicall3 batch reads with a single-token fallback, and balance rows show a compact inline loading state while pending.
-- V1.4 UI polish adds a technology light/dark color system, CSS-only dialog/card motion, and zh-CN/zh-TW/en-US copy without adding a UI kit, wallet UI kit, remote fonts, or animation library.
-- V1.4.1 fix pass replaces text chevrons with CSS icons, changes language switching to a dropdown, improves mobile header density, and adds length-based amount input sizing while keeping the initial JS under budget.
-- V1.4.2 adds a reusable select control, mobile bottom navigation, connected-wallet logo display, and a wallet details/disconnect dialog while keeping the initial JS under budget.
-- V1.4.3 replaces manage-token text removal with a CSS icon button, adds safe hover space for management rows, and tightens typography scale while keeping the initial JS under budget.
-- V1.4.4 uses the provided `1024x1024` MomoSwap logo only as a source image, generates small local PNG variants for the topbar and favicon, and keeps the original `1.43MB` raster out of production.
-- V1.4.5 extracts shared USD/address/token-address UI helpers and adds CSS fallbacks for older modern browser kernels while keeping CSS and JS budgets passing.
-- V1.4.6 adds a runtime browser capability guard and dynamically loads the Web3 app only after required features such as `BigInt` are available.
-- V1.5 moves GoPlus risk into the main swap card as a visible expandable prompt, removes risk-based transaction interception, and adds a local wallet/chain-scoped history dialog without adding a UI kit or external storage dependency.
-- GeckoTerminal prices use a `60s` in-memory cache, and GoPlus risk payloads use a `5min` in-memory cache.
-- GeckoTerminal and GoPlus calls happen after quote/detail activity and do not block the initial shell.
+| 项目 | 目标 | 当前状态 |
+| --- | ---: | --- |
+| 首屏核心 JS | `<= 150KB gzip` | 通过 |
+| 初始 CSS | `<= 30KB gzip` | 通过 |
+| 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
+| 图表库 | 不引入重型图表库 | 通过 |
+| UI 框架 | 不引入完整 UI 框架 | 通过 |
+| 钱包 UI Kit | 不进入首屏包 | 通过 |
+| 远程 Web Font | 不使用 | 通过 |
+| 大图片 Base64 | 不内联进 JS/CSS | 通过 |
+
+## 当前优化策略
+
+- 使用静态 HTML 构建，`vite.config.ts` 的 `base` 保持 `./`，方便静态部署。
+- 入口先做浏览器能力检测，不支持 `BigInt` 等 Web3 必需能力时不加载主应用。
+- Token selector、设置、钱包详情、交易历史、K 线、风险详情等弹层按需加载。
+- FourMeme / Flap 内盘 source 使用动态 import，ABI 和内盘逻辑不进入首屏主包。
+- Logo、钱包图标、余额图标、历史图标等资源使用本地小文件，不把大图或 Base64 直接打入首屏 JS。
+- GeckoTerminal 现价使用内存缓存和 429 退避；GoPlus 风险使用内存缓存，均不阻塞首屏。
+- 现价轮询按场景调整频率：未输入金额时 30 秒刷新一次，输入金额后 15 秒刷新一次，页面隐藏时停止。
+- 交易明细的现价刷新进度环使用 SVG + CSS 动画，不使用定时 setState 推动进度。
+- 询价轮询只在页面可见、输入有效、状态满足时运行，避免后台浪费请求。
+
+## 维护规则
+
+- 每次新增依赖、图表、钱包 SDK、图片资源或大 ABI 后，都要重新执行 `npm run build`。
+- 如果首屏核心 JS 接近 `150KB gzip`，优先做动态 import，而不是继续堆到 `App` 主 chunk。
+- 如果 CSS 超过 `30KB gzip`，优先清理重复样式和无用状态类。
+- 不把授权来源的大图原图放进生产构建路径，只保留压缩后的展示尺寸资源。

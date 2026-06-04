@@ -1,7 +1,9 @@
+import { t } from '../i18n';
+
 interface LoadingInlineProps {
   label?: string;
 }
 
 export function LoadingInline(props: LoadingInlineProps) {
-  return <span class="loading-inline" role="status" aria-label={props.label ?? '加载中'} />;
+  return <span class="loading-inline" role="status" aria-label={props.label ?? t('common.loading')} />;
 }

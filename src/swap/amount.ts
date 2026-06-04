@@ -1,11 +1,13 @@
+import { t } from '../i18n';
+
 export function normalizeDecimalInput(value: string): string {
   const trimmed = value.trim();
   if (trimmed === '') return '';
   if (!/^\d*(?:\.\d*)?$/.test(trimmed)) {
-    throw new Error('请输入有效数字');
+    throw new Error(t('swap.invalidNumber'));
   }
   if (trimmed === '.') {
-    throw new Error('请输入有效数字');
+    throw new Error(t('swap.invalidNumber'));
   }
   const [whole = '0', fraction] = trimmed.split('.');
   const safeWhole = whole.replace(/^0+(?=\d)/, '') || '0';
@@ -17,7 +19,7 @@ export function decimalToUnits(value: string, decimals: number): string {
   if (!normalized) return '0';
   const [whole, fraction = ''] = normalized.split('.');
   if (fraction.length > decimals) {
-    throw new Error(`最多支持 ${decimals} 位小数`);
+    throw new Error(t('swap.maxDecimals', { decimals }));
   }
   const padded = fraction.padEnd(decimals, '0');
   const result = `${whole}${padded}`.replace(/^0+(?=\d)/, '');

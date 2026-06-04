@@ -69,6 +69,7 @@ export function SwapPanel(props: SwapPanelProps) {
       inputAmount: t('swap.submitInputAmount'),
       invalidAmount: t('swap.submitInvalidAmount'),
       insufficientBalance: t('swap.submitInsufficientBalance'),
+      quoteUnavailable: t('swap.submitQuoteUnavailable'),
     },
   });
 
@@ -141,6 +142,9 @@ export function SwapPanel(props: SwapPanelProps) {
         onToken={props.onSelectReceiveToken}
         onOpenRisk={() => props.onOpenRisk?.('out')}
       />
+      <div class={`swap-details-shell${props.showDetails ? ' expanded' : ''}`} aria-hidden={!props.showDetails}>
+        <div class="swap-details-shell-inner">{detailsMounted ? props.details : null}</div>
+      </div>
       <button
         class="swap-cta"
         type="button"
@@ -150,9 +154,6 @@ export function SwapPanel(props: SwapPanelProps) {
       >
         {submitState.text}
       </button>
-      <div class={`swap-details-shell${props.showDetails ? ' expanded' : ''}`} aria-hidden={!props.showDetails}>
-        <div class="swap-details-shell-inner">{detailsMounted ? props.details : null}</div>
-      </div>
       <ErrorBanner message={props.error} />
       <TxProgress status={props.txStatus} hash={props.txHash} chainId={props.chainId} />
     </section>

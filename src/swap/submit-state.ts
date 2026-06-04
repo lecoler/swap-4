@@ -1,7 +1,7 @@
 import type { Token } from '../routefi/types';
 import type { SwapStatus } from './swap-machine';
 
-export type SubmitBlockReason = 'selectToken' | 'inputAmount' | 'invalidAmount' | 'insufficientBalance';
+export type SubmitBlockReason = 'selectToken' | 'inputAmount' | 'invalidAmount' | 'insufficientBalance' | 'quoteUnavailable';
 
 export interface SubmitStateInput {
   status: SwapStatus;
@@ -23,6 +23,7 @@ export interface SubmitStateInput {
     inputAmount: string;
     invalidAmount: string;
     insufficientBalance: string;
+    quoteUnavailable: string;
   };
 }
 
@@ -79,6 +80,10 @@ export function resolveSubmitState(input: SubmitStateInput): SubmitState {
 
   if (hasInsufficientBalance(amount, input.payBalance)) {
     return { text: input.text.insufficientBalance, disabled: true, reason: 'insufficientBalance' };
+  }
+
+  if (input.status === 'quoteUnavailable') {
+    return { text: input.text.quoteUnavailable, disabled: true, reason: 'quoteUnavailable' };
   }
 
   if (input.status === 'batchReady') return { text: input.text.needApprove, disabled: false };

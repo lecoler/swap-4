@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { GoPlusSecurityPayload } from './goplus';
 
 export type RiskSeverity = 'unknown' | 'low' | 'medium' | 'high' | 'critical';
@@ -91,21 +92,21 @@ function riskItemStatus(value: string | undefined, riskWhen: RiskWhen, danger?: 
 
 function label(flag: keyof GoPlusSecurityPayload): string {
   const labels: Partial<Record<keyof GoPlusSecurityPayload, string>> = {
-    is_honeypot: '疑似貔貅盘',
-    is_blacklisted: '存在黑名单风险',
-    cannot_buy: '可能无法买入',
-    is_mintable: '可增发',
-    is_proxy: '代理合约',
-    transfer_pausable: '可暂停转账',
-    hidden_owner: '隐藏所有者',
-    is_anti_whale: '反巨鲸限制',
+    is_honeypot: t('risk.flags.honeypot'),
+    is_blacklisted: t('risk.flags.blacklisted'),
+    cannot_buy: t('risk.flags.cannotBuy'),
+    is_mintable: t('risk.flags.mintable'),
+    is_proxy: t('risk.flags.proxy'),
+    transfer_pausable: t('risk.flags.transferPausable'),
+    hidden_owner: t('risk.flags.hiddenOwner'),
+    is_anti_whale: t('risk.flags.antiWhale'),
   };
   return labels[flag] ?? flag;
 }
 
 export function summarizeTokenRisk(payload: GoPlusSecurityPayload | null): TokenRiskSummary {
   if (!payload) {
-    return { severity: 'unknown', flags: ['暂无第三方风险数据'], trusted: false, raw: null, items: [] };
+    return { severity: 'unknown', flags: [t('risk.flags.noData')], trusted: false, raw: null, items: [] };
   }
 
   const high = HIGH_FLAGS.filter((flag) => isTrue(payload[flag]));
@@ -127,7 +128,7 @@ export function summarizeTokenRisk(payload: GoPlusSecurityPayload | null): Token
 
   return {
     severity: trusted && severity !== 'critical' ? 'low' : severity,
-    flags: flags.length ? flags : ['未发现主要风险标记'],
+    flags: flags.length ? flags : [t('risk.flags.noMajor')],
     buyTax: payload.buy_tax,
     sellTax: payload.sell_tax,
     trusted,

@@ -1,4 +1,5 @@
 import { ZERO_ADDRESS } from '../config/chains';
+import { t } from '../i18n';
 import type { Token } from '../routefi/types';
 import { isHexAddress } from './address-format';
 import {
@@ -76,7 +77,7 @@ export async function resolveTokenMetadata(
   options: ResolveTokenMetadataOptions = {},
 ): Promise<Token> {
   if (!isHexAddress(address) || address.toLowerCase() === ZERO_ADDRESS) {
-    throw new Error('请输入有效的 ERC-20 合约地址。');
+    throw new Error(t('tokenSelector.invalidContractAddress'));
   }
 
   const known = findKnownToken(chainId, address, options.knownTokens);

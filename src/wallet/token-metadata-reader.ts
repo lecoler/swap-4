@@ -1,5 +1,6 @@
 import { createPublicClient, erc20Abi, http } from 'viem';
 import { getChain, toViemChain, ZERO_ADDRESS } from '../config/chains';
+import { t } from '../i18n';
 import type { Address } from '../routefi/types';
 
 export interface TokenMetadataInfo {
@@ -30,7 +31,7 @@ function normalizeDecimals(value: unknown): number | undefined {
 }
 
 export async function readTokenMetadataInfo(chainId: number, address: Address): Promise<TokenMetadataInfo> {
-  if (address.toLowerCase() === ZERO_ADDRESS) throw new Error('原生币不需要读取 ERC20 元数据。');
+  if (address.toLowerCase() === ZERO_ADDRESS) throw new Error(t('tokenSelector.nativeMetadataUnavailable'));
   const { client } = createMetadataClient(chainId);
   const [name, symbol, decimals] = await Promise.all([
     client.readContract({ address, abi: erc20Abi, functionName: 'name' }).catch(() => undefined),
@@ -38,7 +39,7 @@ export async function readTokenMetadataInfo(chainId: number, address: Address): 
     client.readContract({ address, abi: erc20Abi, functionName: 'decimals' }).catch(() => undefined),
   ]);
   const tokenSymbol = normalizeString(symbol);
-  if (!tokenSymbol) throw new Error('无法读取代币符号。');
+  if (!tokenSymbol) throw new Error(t('tokenSelector.tokenSymbolUnavailable'));
   return {
     chainId,
     address: address.toLowerCase() as Address,

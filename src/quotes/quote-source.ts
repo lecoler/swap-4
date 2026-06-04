@@ -1,0 +1,58 @@
+import { t } from '../i18n';
+import type { FeeMode, PreviewQuote, PreviewRequest, Token } from '../routefi/types';
+
+export type QuoteSourceId = 'routefi' | 'fourmeme' | 'flap';
+export type QuoteSide = 'exactIn' | 'exactOut';
+
+export interface QuoteRequestContext {
+  chainId: number;
+  account?: `0x${string}`;
+  inputToken: Token;
+  outputToken: Token;
+  payAmount: string;
+  receiveAmount: string;
+  quoteSide: QuoteSide;
+  slippageBps: number;
+  feeMode: FeeMode;
+  feeConfigVersion?: string;
+}
+
+export interface QuoteRequestOptions {
+  signal?: AbortSignal;
+  requestKey: string;
+}
+
+export interface QuoteResult {
+  sourceId: QuoteSourceId;
+  requestKey: string;
+  inputAmount?: string;
+  outputAmount?: string;
+  routeLabel: string;
+  routeTokens: string[];
+  dexType?: string;
+  priceImpactPct?: number;
+  minReceiveAmount?: string;
+  maxPayAmount?: string;
+  previewRequest?: PreviewRequest;
+  preview?: PreviewQuote;
+  raw: unknown;
+}
+
+export interface QuoteSource {
+  id: QuoteSourceId;
+  name: string;
+  priority: number;
+  supports(context: QuoteRequestContext): boolean | Promise<boolean>;
+  quote(context: QuoteRequestContext, options: QuoteRequestOptions): Promise<QuoteResult>;
+}
+
+export class QuoteUnsupportedError extends Error {
+  constructor(message = t('swap.unsupportedQuoteSource')) {
+    super(message);
+    this.name = 'QuoteUnsupportedError';
+  }
+}
+
+export function toRouteFiQuoteSide(side: QuoteSide): 'EXACT_INPUT' | 'EXACT_OUTPUT' {
+  return side === 'exactIn' ? 'EXACT_INPUT' : 'EXACT_OUTPUT';
+}

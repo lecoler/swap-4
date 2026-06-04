@@ -1,46 +1,48 @@
-# MomoSwap Backend Integration Check
+# MomoSwap 后端接入检查
 
-Backend checked: `http://192.168.31.119:8080`
+更新时间：2026-06-04
 
-Configured production frontend base URL: `http://192.168.31.119:8080`
+## 当前配置
 
-Configured development frontend base URL: `/api`
+| 环境 | RouteFi Base URL | 说明 |
+| --- | --- | --- |
+| 开发环境 | `/api` | 由 Vite 代理到 `http://192.168.31.119:8080` |
+| 生产环境 | `http://192.168.31.119:8080` | 静态站点直接请求后端，后端需要支持 CORS |
 
-Development proxy: `/api/*` -> `http://192.168.31.119:8080/*`
+Vite 开发代理：
 
-Risk API: `https://api.gopluslabs.io/api/v1/token_security/{chain_id}?contract_addresses=...`
+| 前端路径 | 代理目标 | 用途 |
+| --- | --- | --- |
+| `/api/*` | `http://192.168.31.119:8080/*` | RouteFi 后端接口 |
+| `/musk-api/*` | `https://app.muskcloud.club/*` | 开发环境 K 线接口临时代理 |
 
-## Verified
+第三方接口：
 
-- `POST /v1/client-session` works when `chainId` is provided.
-- `GET /v1/tokens?chainId=56` returns `{ tokens: [...] }`.
-- `POST /v1/swap-preview` returns `previewQuoteId`, `routeSnapshotKey`, `amountOutMin`, route data, and warnings.
-- `POST /v1/signed-multihop-quote` returns `swapTx` when final request includes:
-  - `user`
-  - `recipient`
-  - `amountIn`
-  - `amountOutMin`
-  - `deadline`
-  - `nonce` as decimal integer string
-  - `feeMode`
-  - `feeConfigVersion: "7"` for BNB Chain
+| 服务 | Base URL | 用途 |
+| --- | --- | --- |
+| GoPlus | `https://api.gopluslabs.io/api/v1` | 代币风险检测 |
+| GeckoTerminal | `https://api.geckoterminal.com/api/v2` | USD 现价与 K 线备用数据 |
+| MuskSwap / HelloDex | `https://app.muskcloud.club` | K 线数据 |
 
-## Browser Deployment Note
+## RouteFi 已接入接口
 
-Direct browser calls from a static site still require backend CORS.
+| 接口 | 状态 | 前端用途 |
+| --- | --- | --- |
+| `POST /v1/client-session` | 已接入 | 创建客户端会话 |
+| `GET /v1/tokens?chainId=...` | 已接入 | 获取后端代币列表 |
+| `POST /v1/swap-preview` | 已接入 | RouteFi 询价 |
+| `POST /v1/signed-multihop-quote` | 已接入 | 获取可提交交易 calldata |
 
-Observed during local check:
+## 前端处理规则
 
-- `GET /v1/tokens` with `Origin` returns no `Access-Control-Allow-Origin`.
-- `OPTIONS /v1/tokens` returns `403`.
+- 开发环境通过 `/api` 规避浏览器跨域问题。
+- 生产环境如果静态站点与后端不同源，后端必须允许 CORS，或者部署同源反向代理。
+- RouteFi 只负责普通兑换报价与最终交易 calldata。
+- FourMeme / Flap 内盘报价不走 RouteFi 后端，由前端 `QuoteSource` 直连合约读取。
+- GoPlus、GeckoTerminal、K 线接口与 RouteFi 询价解耦，失败时不阻塞普通询价流程。
+- 后端返回的底层 quote warning 不直接展示给用户，只展示明确业务错误。
 
-Until CORS is enabled, deploy the static frontend behind the same origin as the backend, or add a same-origin reverse proxy for `/v1/*`.
+## 已知边界
 
-## 2026-06-01 Update
-
-The frontend is configured to use `http://192.168.31.119:8080` in both development and production env files.
-
-Current endpoint check result:
-
-- `http://192.168.31.119:8080/v1/tokens?chainId=56` returns `200`.
-- `http://192.168.31.119:18080/v1/tokens?chainId=56` returned `404` during the mistaken-port check.
+- `NO_RPC_PROVIDER_AVAILABLE` 属于后端 RPC / fee quote provider 问题。前端只能清晰显示错误，无法在后端 RPC 不可用时完成 RouteFi 询价或最终签名报价。
+- 生产环境直连 `http://192.168.31.119:8080` 时，静态页面来源如果不是同源，仍需要后端 CORS 支持。

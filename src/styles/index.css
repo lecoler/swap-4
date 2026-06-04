@@ -1041,6 +1041,15 @@ button:disabled {
   justify-content: flex-end;
 }
 
+.detail-price-value {
+  align-items: center;
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
 .detail-edit-button {
   align-items: center;
   background: transparent;
@@ -1094,6 +1103,49 @@ button:disabled {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.price-refresh-progress {
+  color: var(--muted);
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.price-refresh-progress,
+.price-refresh-progress-icon {
+  height: 14px;
+  width: 14px;
+}
+
+.price-refresh-progress-icon {
+  overflow: visible;
+}
+
+.price-refresh-progress-track,
+.price-refresh-progress-bar {
+  fill: none;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+
+.price-refresh-progress-track {
+  opacity: 0.22;
+  stroke: currentColor;
+}
+
+.price-refresh-progress-bar {
+  animation: price-refresh-countdown linear forwards;
+  stroke: var(--text);
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+
+@keyframes price-refresh-countdown {
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
 .error {

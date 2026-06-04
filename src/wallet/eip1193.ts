@@ -1,4 +1,5 @@
 import { chainIdToHex, getChain } from '../config/chains';
+import { t } from '../i18n';
 import type { Eip1193Provider, WalletId, WalletState } from './wallet-types';
 
 export async function requestWalletConnection(
@@ -10,7 +11,7 @@ export async function requestWalletConnection(
   const account = accounts[0] as `0x${string}` | undefined;
 
   if (!account) {
-    throw new Error('钱包未返回账户。');
+    throw new Error(t('wallet.noAccounts'));
   }
 
   return {

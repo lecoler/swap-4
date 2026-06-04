@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+
 export class RouteFiError extends Error {
   constructor(
     message: string,
@@ -11,10 +13,10 @@ export class RouteFiError extends Error {
 
 export function friendlyError(error: unknown): string {
   if (error instanceof RouteFiError) {
-    if (error.status === 429) return '请求过快，请稍后再试。';
-    if (error.code === 'NO_ROUTE') return '当前交易对暂时没有可用路由。';
+    if (error.status === 429) return t('swap.rateLimited');
+    if (error.code === 'NO_ROUTE') return t('swap.noRoute');
     return error.message;
   }
   if (error instanceof Error) return error.message;
-  return '未知错误';
+  return t('swap.unknownError');
 }

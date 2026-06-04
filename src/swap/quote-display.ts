@@ -2,7 +2,6 @@ export type QuoteDisplayMode = 'idle' | 'estimated' | 'confirming' | 'confirmed'
 
 export interface QuoteDisplayState {
   mode: QuoteDisplayMode;
-  message?: string;
   canSubmit: boolean;
   showInputSpinner: boolean;
 }
@@ -27,7 +26,6 @@ export function deriveQuoteDisplayState(input: QuoteDisplayInput): QuoteDisplayS
   if (input.isLoading && input.hasEstimate) {
     return {
       mode: 'confirming',
-      message: '报价确认中',
       canSubmit: false,
       showInputSpinner: true,
     };
@@ -35,7 +33,6 @@ export function deriveQuoteDisplayState(input: QuoteDisplayInput): QuoteDisplayS
   if (input.hasEstimate) {
     return {
       mode: 'estimated',
-      message: '本地估算，等待确认报价',
       canSubmit: false,
       showInputSpinner: false,
     };
@@ -43,7 +40,6 @@ export function deriveQuoteDisplayState(input: QuoteDisplayInput): QuoteDisplayS
   if (input.hasPreview) {
     return {
       mode: 'stale',
-      message: '报价刷新中，等待最新报价后才可交易。',
       canSubmit: false,
       showInputSpinner: input.isLoading,
     };

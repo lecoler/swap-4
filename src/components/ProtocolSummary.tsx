@@ -1,4 +1,5 @@
 import { getPoolAsset } from '../assets/asset-manifest';
+import { t } from '../i18n';
 import type { PreviewQuote } from '../routefi/types';
 
 interface ProtocolSummaryProps {
@@ -10,7 +11,7 @@ export function ProtocolSummary({ preview }: ProtocolSummaryProps) {
   const poolAsset = getPoolAsset(protocolLabel);
   return (
     <div class="detail-row">
-      <span>DEX 类型</span>
+      <span>{t('swap.dexType')}</span>
       <strong class="detail-value">
         {poolAsset ? <img class="asset-icon" src={poolAsset.src} alt="" /> : null}
         <span>{protocolLabel || '--'}</span>

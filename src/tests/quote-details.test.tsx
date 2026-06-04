@@ -137,4 +137,19 @@ describe('QuoteDetails', () => {
 
     expect(container.textContent).toContain('1 USDT = $1');
   });
+
+  it('renders a price refresh progress ring with the polling interval', () => {
+    const { container } = render(
+      <QuoteDetails
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        priceRefreshIntervalMs={15000}
+        priceRefreshKey={1}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.querySelector('.price-refresh-progress')).toBeTruthy();
+    expect(container.querySelector('.price-refresh-progress-bar')?.getAttribute('style')).toContain('15000ms');
+  });
 });

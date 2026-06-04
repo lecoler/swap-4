@@ -22,6 +22,7 @@ const text = {
   inputAmount: '输入金额',
   invalidAmount: '请输入有效金额',
   insufficientBalance: '余额不足',
+  quoteUnavailable: '暂无报价',
 };
 
 describe('resolveSubmitState', () => {
@@ -90,4 +91,20 @@ describe('resolveSubmitState', () => {
     });
   });
 
+  it('blocks submission when the selected source cannot be submitted yet', () => {
+    expect(
+      resolveSubmitState({
+        status: 'quoteUnavailable',
+        tokenIn: token,
+        tokenOut: token,
+        payAmount: '1',
+        payBalance: '1.5',
+        text,
+      }),
+    ).toEqual({
+      text: '暂无报价',
+      disabled: true,
+      reason: 'quoteUnavailable',
+    });
+  });
 });

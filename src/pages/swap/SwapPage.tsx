@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { getChain, ZERO_ADDRESS } from '../../config/chains';
 import { getEnv } from '../../config/env';
 import { GeckoTerminalClient } from '../../market/geckoterminal';
-import { buildPriceCacheKey, getCachedPrices, setCachedPrices } from '../../market/price-cache';
 import { calculateUsdValuation, type ValuationResult } from '../../market/usd-valuation';
 import type { TradeRecord } from '../../history/trade-history';
 import { GoPlusClient } from '../../risk/goplus';
@@ -12,6 +11,9 @@ import { summarizeTokenRisk, type TokenRiskSummary } from '../../risk/token-risk
 import { RouteFiClient } from '../../routefi/client';
 import { friendlyError } from '../../routefi/errors';
 import type { FinalQuote, PreviewQuote, Token } from '../../routefi/types';
+import { createDefaultQuoteSourceRegistry } from '../../quotes/default-quote-source-registry';
+import type { QuoteSide as SourceQuoteSide } from '../../quotes/quote-source';
+import { requestQuoteFromRegistry } from '../../quotes/quote-polling';
 import { decimalToUnits, limitDecimalPlaces, unitsToDecimal } from '../../swap/amount';
 import { buildQuoteCacheKey, getCachedPreview, setCachedPreview } from '../../swap/quote-cache';
 import { deriveQuoteDisplayState } from '../../swap/quote-display';
@@ -44,9 +46,12 @@ import type { WalletState } from '../../wallet/wallet-types';
 import { QuoteDetails } from '../../components/QuoteDetails';
 import { SwapPanel } from '../../components/SwapPanel';
 import { useLazyComponent } from '../../hooks/useLazyComponent';
+import { useQuotePolling } from '../../hooks/useQuotePolling';
+import { PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS, useTokenPricePolling } from '../../hooks/useTokenPricePolling';
 
 const env = getEnv();
 const routeFi = new RouteFiClient(env.routeFiBaseUrl);
+const quoteRegistry = createDefaultQuoteSourceRegistry(routeFi);
 const gecko = new GeckoTerminalClient(env.geckoTerminalBaseUrl);
 const goPlus = new GoPlusClient(env.riskApiBaseUrl);
 const QUOTE_DEBOUNCE_MS = 200;
@@ -61,7 +66,7 @@ const loadTokenRiskDialog = () => import('../../components/TokenRiskDialog').the
 function nativeTokenRisk(): TokenRiskSummary {
   return {
     severity: 'low',
-    flags: ['原生币，无 ERC20 合约风险'],
+    flags: [t('risk.nativeToken')],
     trusted: true,
     raw: null,
     items: [],
@@ -122,6 +127,10 @@ function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError';
 }
 
+function toSourceQuoteSide(side: 'EXACT_INPUT' | 'EXACT_OUTPUT'): SourceQuoteSide {
+  return side === 'EXACT_INPUT' ? 'exactIn' : 'exactOut';
+}
+
 interface SwapPageProps {
   chainId: number;
   wallet?: WalletState;
@@ -149,8 +158,10 @@ export function SwapPage(props: SwapPageProps) {
   const [currentQuoteKey, setCurrentQuoteKey] = useState('');
   const [quoteRate, setQuoteRate] = useState<QuoteRate>();
   const [estimatedQuoteActive, setEstimatedQuoteActive] = useState(false);
+  const [quotePollingActive, setQuotePollingActive] = useState(false);
   const [finalQuote, setFinalQuote] = useState<FinalQuote>();
   const [prices, setPrices] = useState<Record<string, number>>({});
+  const [priceRefreshKey, setPriceRefreshKey] = useState(0);
   const [tokenInRisk, setTokenInRisk] = useState<TokenRiskSummary>();
   const [tokenOutRisk, setTokenOutRisk] = useState<TokenRiskSummary>();
   const [tokenInRiskLoading, setTokenInRiskLoading] = useState(false);
@@ -204,6 +215,64 @@ export function SwapPage(props: SwapPageProps) {
       prices,
     });
   }, [tokenIn, tokenOut, payAmount, receiveAmount, preview, prices]);
+  const pollingQuoteContext = useMemo(() => {
+    if (!tokenIn || !tokenOut || !hasActiveAmount) return undefined;
+    const quoteSide = quoteSideFromEditedSide(editedSide);
+    return {
+      chainId,
+      inputToken: tokenIn,
+      outputToken: tokenOut,
+      payAmount,
+      receiveAmount,
+      quoteSide: toSourceQuoteSide(quoteSide),
+      slippageBps,
+      feeMode: 'FROM_INPUT' as const,
+      feeConfigVersion: getChain(chainId).feeConfigVersion,
+      account: wallet?.account,
+    };
+  }, [chainId, editedSide, hasActiveAmount, payAmount, receiveAmount, slippageBps, tokenIn, tokenOut, wallet?.account]);
+  const quotePollingSubmitting =
+    status === 'finalLoading' ||
+    status === 'approving' ||
+    status === 'readyToSwap' ||
+    status === 'batchSubmitting' ||
+    status === 'swapSubmitting';
+  const geckoNetwork = getChain(chainId).geckoNetwork;
+  const pricePollIntervalMs = hasActiveAmount ? PRICE_ACTIVE_POLL_INTERVAL_MS : PRICE_IDLE_POLL_INTERVAL_MS;
+
+  useQuotePolling({
+    enabled: isPreviewFresh,
+    hasActiveAmount,
+    inputIdle: isPreviewFresh,
+    submitting: quotePollingSubmitting,
+    estimatedQuoteActive,
+    requestKey: currentQuoteKey,
+    context: pollingQuoteContext,
+    registry: quoteRegistry,
+    onPollingChange: setQuotePollingActive,
+    onSuccess: (result) => {
+      if (result.requestKey !== currentQuoteKey || !result.preview || !result.previewRequest) return;
+      setCachedPreview(currentQuoteKey, result.preview);
+      setPreview(result.preview);
+      setPreviewKey(currentQuoteKey);
+      setExecutablePreviewKey(result.sourceId === 'routefi' ? currentQuoteKey : '');
+      if (result.sourceId !== 'routefi') setStatus('quoteUnavailable');
+      setEstimatedQuoteActive(false);
+      const nextRate = buildQuoteRate(result.previewRequest, result.preview, 'confirmed');
+      if (nextRate) setQuoteRate(nextRate);
+      if (result.previewRequest.quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(result.preview, tokenOut));
+      else setPayAmount(previewInput(result.preview, tokenIn));
+    },
+  });
+  useTokenPricePolling({
+    enabled: Boolean(tokenIn || tokenOut),
+    client: gecko,
+    network: geckoNetwork,
+    tokens: [tokenIn, tokenOut],
+    intervalMs: pricePollIntervalMs,
+    onRefreshStart: () => setPriceRefreshKey((key) => key + 1),
+    onPrices: setPrices,
+  });
 
   function updateSlippageBps(bps: number): void {
     const nextBps = clampSlippageBps(bps);
@@ -300,7 +369,23 @@ export function SwapPage(props: SwapPageProps) {
           if (cachedRate) setQuoteRate(cachedRate);
           return;
         }
-        const seedPreview = await routeFi.previewSwap(request, { signal: controller.signal });
+        const seedResult = await requestQuoteFromRegistry(
+          quoteRegistry,
+          {
+            chainId,
+            inputToken: tokenIn,
+            outputToken: tokenOut,
+            payAmount: resolveSeedAmount(tokenIn),
+            receiveAmount: '',
+            quoteSide: 'exactIn',
+            slippageBps,
+            feeMode: 'FROM_INPUT',
+            feeConfigVersion: getChain(chainId).feeConfigVersion,
+          },
+          { requestKey: quoteKey, signal: controller.signal },
+        );
+        const seedPreview = seedResult.preview;
+        if (!seedPreview) return;
         const nextRate = buildQuoteRate(request, seedPreview, 'seed');
         if (!nextRate) return;
         setCachedPreview(quoteKey, seedPreview);
@@ -375,7 +460,23 @@ export function SwapPage(props: SwapPageProps) {
     const timeout = window.setTimeout(async () => {
       const timing = startQuoteTiming('swap-preview');
       try {
-        const nextPreview = await routeFi.previewSwap(request, { signal: controller.signal });
+        const quoteResult = await requestQuoteFromRegistry(
+          quoteRegistry,
+          {
+            chainId,
+            inputToken: tokenIn,
+            outputToken: tokenOut,
+            payAmount,
+            receiveAmount,
+            quoteSide: toSourceQuoteSide(quoteSide),
+            slippageBps,
+            feeMode: 'FROM_INPUT',
+            feeConfigVersion: getChain(chainId).feeConfigVersion,
+          },
+          { requestKey: quoteKey, signal: controller.signal },
+        );
+        const nextPreview = quoteResult.preview;
+        if (!nextPreview) throw new Error(t('swap.noPreviewQuote'));
         finishQuoteTiming(timing, {
           status: 'success',
           debounceMs: QUOTE_DEBOUNCE_MS,
@@ -389,13 +490,13 @@ export function SwapPage(props: SwapPageProps) {
         setCachedPreview(quoteKey, nextPreview);
         setPreview(nextPreview);
         setPreviewKey(quoteKey);
-        setExecutablePreviewKey(quoteKey);
+        setExecutablePreviewKey(quoteResult.sourceId === 'routefi' ? quoteKey : '');
         setEstimatedQuoteActive(false);
         const nextRate = buildQuoteRate(request, nextPreview, 'confirmed');
         if (nextRate) setQuoteRate(nextRate);
         if (quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(nextPreview, tokenOut));
         else setPayAmount(previewInput(nextPreview, tokenIn));
-        setStatus('previewReady');
+        setStatus(quoteResult.sourceId === 'routefi' ? 'previewReady' : 'quoteUnavailable');
       } catch (quoteError) {
         if (isAbortError(quoteError)) {
           finishQuoteTiming(timing, {
@@ -428,33 +529,6 @@ export function SwapPage(props: SwapPageProps) {
       controller.abort();
     };
   }, [chainId, tokenIn, tokenOut, activeAmount, editedSide, slippageBps]);
-
-  useEffect(() => {
-    let ignore = false;
-    setPrices({});
-    if (!tokenIn || !tokenOut) return;
-    const chain = getChain(chainId);
-    if (!chain.geckoNetwork) return;
-    const priceKey = buildPriceCacheKey(chain.geckoNetwork, [tokenIn.address, tokenOut.address]);
-    const cachedPrices = getCachedPrices(priceKey);
-    if (cachedPrices) {
-      setPrices(cachedPrices);
-      return;
-    }
-    // USD 估值是独立展示能力，不能依赖 RouteFi 报价成功，否则后端报价失败时现价也会丢失。
-    gecko
-      .getTokenPrices(chain.geckoNetwork, [tokenIn.address, tokenOut.address])
-      .then((nextPrices) => {
-        setCachedPrices(priceKey, nextPrices);
-        if (!ignore) setPrices(nextPrices);
-      })
-      .catch(() => {
-        if (!ignore) setPrices({});
-      });
-    return () => {
-      ignore = true;
-    };
-  }, [chainId, tokenIn, tokenOut]);
 
   useEffect(() => {
     let ignore = false;
@@ -526,7 +600,7 @@ export function SwapPage(props: SwapPageProps) {
 
   // 复用当前表单状态生成预览请求，提交前刷新真实报价时也走同一套参数。
   const buildCurrentPreviewRequest = (user?: `0x${string}`) => {
-    if (!tokenIn || !tokenOut) throw new Error('请先选择交易代币。');
+    if (!tokenIn || !tokenOut) throw new Error(t('swap.selectTradeTokenFirst'));
     return buildPreviewRequest({
       chainId,
       tokenIn,
@@ -544,8 +618,27 @@ export function SwapPage(props: SwapPageProps) {
   // 乐观估算只能用于展示；真正提交前必须静默刷新一次可执行预览报价。
   const refreshExecutablePreview = async (user?: `0x${string}`) => {
     const request = buildCurrentPreviewRequest(user);
+    if (!tokenIn || !tokenOut) throw new Error(t('swap.selectTradeTokenFirst'));
     const quoteKey = buildQuoteCacheKey(request);
-    const nextPreview = await routeFi.previewSwap(request);
+    const quoteResult = await requestQuoteFromRegistry(
+      quoteRegistry,
+      {
+        chainId,
+        account: user,
+        inputToken: tokenIn,
+        outputToken: tokenOut,
+        payAmount,
+        receiveAmount,
+        quoteSide: toSourceQuoteSide(request.quoteSide),
+        slippageBps,
+        feeMode: 'FROM_INPUT',
+        feeConfigVersion: getChain(chainId).feeConfigVersion,
+      },
+      { requestKey: quoteKey },
+    );
+    if (quoteResult.sourceId !== 'routefi') throw new Error(t('swap.internalSubmitPending'));
+    const nextPreview = quoteResult.preview;
+    if (!nextPreview) throw new Error(t('swap.noPreviewQuote'));
     setCachedPreview(quoteKey, nextPreview);
     setPreview(nextPreview);
     setPreviewKey(quoteKey);
@@ -567,7 +660,7 @@ export function SwapPage(props: SwapPageProps) {
       try {
         await props.connectWallet();
       } catch (connectError) {
-        setError(connectError instanceof Error ? connectError.message : '连接钱包失败');
+        setError(connectError instanceof Error ? connectError.message : t('swap.connectWalletFailed'));
       }
       return;
     }
@@ -579,13 +672,13 @@ export function SwapPage(props: SwapPageProps) {
         props.onWalletChange(activeWallet);
       }
       if (!hasActiveAmount) {
-        setError('请先输入金额。');
+        setError(t('swap.inputAmountRequired'));
         return;
       }
 
       const recordSubmittedTrade = (swapHash: `0x${string}`) => {
         setTxHash(swapHash);
-        setTxStatus('交易已提交');
+        setTxStatus(t('swap.txSubmitted'));
         setStatus('previewReady');
         props.onTradeRecorded?.({
           id: `${Date.now()}-${swapHash}`,
@@ -607,7 +700,7 @@ export function SwapPage(props: SwapPageProps) {
         setStatus('approving');
         const { submitApproveTx } = await import('../../wallet/transactions');
         await submitApproveTx(activeWallet, finalQuote);
-        setTxStatus('授权已确认');
+        setTxStatus(t('swap.approveConfirmed'));
         setStatus('readyToSwap');
         return;
       }
@@ -639,7 +732,7 @@ export function SwapPage(props: SwapPageProps) {
           const result = await submitBatchedFinalQuote(activeWallet, nextFinal);
           if (result.swapHash) recordSubmittedTrade(result.swapHash);
           else {
-            setTxStatus('批量交易已提交');
+            setTxStatus(t('swap.batchSubmitted'));
             setStatus('previewReady');
           }
           return;
@@ -771,8 +864,8 @@ export function SwapPage(props: SwapPageProps) {
           receiveAmount={receiveAmount}
           payBalance={payBalance}
           receiveBalance={receiveBalance}
-          payLoading={quoteDisplay.showInputSpinner && editedSide === 'receive'}
-          receiveLoading={quoteDisplay.showInputSpinner && editedSide === 'pay'}
+          payLoading={(quoteDisplay.showInputSpinner || quotePollingActive) && editedSide === 'receive'}
+          receiveLoading={(quoteDisplay.showInputSpinner || quotePollingActive) && editedSide === 'pay'}
           status={status}
           error={error}
           valuation={valuation}
@@ -812,6 +905,8 @@ export function SwapPage(props: SwapPageProps) {
               tokens={tokens}
               chainId={chainId}
               prices={prices}
+              priceRefreshIntervalMs={pricePollIntervalMs}
+              priceRefreshKey={priceRefreshKey}
               slippageBps={slippageBps}
               onEditSlippage={() => setSettingsOpen(true)}
             />
