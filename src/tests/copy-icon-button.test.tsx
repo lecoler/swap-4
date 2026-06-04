@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import { CopyIconButton } from '../ui/CopyIconButton';
+import { CopyIconButton } from '../components/CopyIconButton';
 
 describe('CopyIconButton', () => {
   it('copies the provided value and stops row click propagation', async () => {
@@ -18,6 +18,7 @@ describe('CopyIconButton', () => {
 
     expect(writeText).toHaveBeenCalledWith('0x1111');
     expect(onRowClick).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: '复制地址' }).querySelector('.copy-icon')).toBeTruthy();
   });
 
   it('falls back to textarea copy when Clipboard API is unavailable', async () => {
@@ -30,6 +31,7 @@ describe('CopyIconButton', () => {
     await Promise.resolve();
 
     expect(execCommand).toHaveBeenCalledWith('copy');
-    await waitFor(() => expect(screen.getByRole('button', { name: '复制地址' }).textContent).toBe('✓'));
+    await waitFor(() => expect(screen.getByRole('button', { name: '复制地址' }).dataset.copied).toBe('true'));
+    expect(screen.getByRole('button', { name: '复制地址' }).textContent).toBe('');
   });
 });

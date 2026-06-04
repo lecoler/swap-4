@@ -74,6 +74,12 @@ export function getChain(chainId: number): AppChain {
   return chain;
 }
 
+export function getBlockExplorerTxUrl(chainId: number, txHash: string): string | undefined {
+  const chain = SUPPORTED_CHAINS.find((item) => item.id === chainId);
+  if (!chain?.blockExplorerUrl) return undefined;
+  return `${chain.blockExplorerUrl.replace(/\/$/, '')}/tx/${txHash}`;
+}
+
 export function toViemChain(chain: AppChain): Chain {
   return {
     id: chain.id,

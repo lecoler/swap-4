@@ -1,5 +1,7 @@
-import brandLogo from '../assets/brand/momoswap-logo.png';
 import type { BrowserSupportReport } from './browser-support';
+
+// 不支持页面也复用 public 静态 Logo，避免图片被打进 JS 依赖图。
+const brandLogo = '/assets/brand/momoswap-logo.png';
 
 interface UnsupportedBrowserProps {
   report: BrowserSupportReport;

@@ -1,15 +1,16 @@
 import type { FinalQuote, TxPayload } from '../routefi/types';
 import { createPublicClient, custom } from 'viem';
-import { createSelectedWalletClient } from './eip1193';
+import { createSelectedWalletClient } from './wallet-client';
 import type { WalletState } from './wallet-types';
 import { getChain, toViemChain } from '../config/chains';
+import { sendAtomicBatch } from './eip5792';
 
 function toBigIntValue(value?: string): bigint | undefined {
   if (!value || value === '0') return undefined;
   return BigInt(value);
 }
 
-export async function sendTxPayload(state: WalletState, tx: TxPayload): Promise<`0x${string}`> {
+async function sendTxPayload(state: WalletState, tx: TxPayload): Promise<`0x${string}`> {
   const client = createSelectedWalletClient(state);
   return client.sendTransaction({
     account: state.account,
@@ -19,23 +20,38 @@ export async function sendTxPayload(state: WalletState, tx: TxPayload): Promise<
   });
 }
 
-export async function submitFinalQuote(
+export async function submitApproveTx(
   state: WalletState,
   finalQuote: FinalQuote,
   waitForReceipt: (hash: `0x${string}`) => Promise<void> = (hash) =>
     waitForTxReceipt(state, hash),
-): Promise<{ approveHash?: `0x${string}`; swapHash: `0x${string}` }> {
-  let approveHash: `0x${string}` | undefined;
-  if (finalQuote.needApprove && finalQuote.approveTx) {
-    approveHash = await sendTxPayload(state, finalQuote.approveTx);
-    // 必须等待授权上链后再提交 swap，否则部分钱包/节点会因为 allowance 未生效而失败。
-    await waitForReceipt(approveHash);
-  }
-  const swapHash = await sendTxPayload(state, finalQuote.swapTx);
-  return { approveHash, swapHash };
+): Promise<`0x${string}` | undefined> {
+  if (!finalQuote.needApprove || !finalQuote.approveTx) return undefined;
+  const approveHash = await sendTxPayload(state, finalQuote.approveTx);
+  // 授权必须确认后才能展示“确认交易”，否则 swap 可能因为 allowance 尚未生效而失败。
+  await waitForReceipt(approveHash);
+  return approveHash;
 }
 
-export async function waitForTxReceipt(state: WalletState, hash: `0x${string}`): Promise<void> {
+export async function submitSwapTx(
+  state: WalletState,
+  finalQuote: FinalQuote,
+): Promise<`0x${string}`> {
+  return sendTxPayload(state, finalQuote.swapTx);
+}
+
+export async function submitBatchedFinalQuote(
+  state: WalletState,
+  finalQuote: FinalQuote,
+): Promise<{ batchId: string; swapHash?: `0x${string}` }> {
+  const txs = finalQuote.needApprove && finalQuote.approveTx
+    ? [finalQuote.approveTx, finalQuote.swapTx]
+    : [finalQuote.swapTx];
+  const result = await sendAtomicBatch(state, txs);
+  return { batchId: result.batchId, swapHash: result.txHash };
+}
+
+async function waitForTxReceipt(state: WalletState, hash: `0x${string}`): Promise<void> {
   const client = createPublicClient({
     chain: toViemChain(getChain(state.chainId)),
     transport: custom(state.provider),

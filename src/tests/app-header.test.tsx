@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/preact';
+import { fireEvent, render, screen, within } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import type { AppChain } from '../config/chains';
 import { APP_ROUTES } from '../app/routes';
@@ -35,17 +35,16 @@ describe('AppHeader', () => {
         chains={chains}
         chainId={56}
         wallets={[]}
-        themeMode="system"
         locale="zh-CN"
+        onNavigate={vi.fn()}
         onOpenNetwork={vi.fn()}
         onConnect={vi.fn()}
-        onOpenHistory={vi.fn()}
-        onThemeChange={vi.fn()}
         onLocaleChange={onLocaleChange}
       />,
     );
 
-    fireEvent.change(screen.getByLabelText('语言'), { target: { value: 'zh-TW' } });
+    fireEvent.click(screen.getByRole('button', { name: '语言' }));
+    fireEvent.click(screen.getByRole('option', { name: '繁體中文' }));
 
     expect(onLocaleChange).toHaveBeenCalledWith('zh-TW');
   });
@@ -57,12 +56,10 @@ describe('AppHeader', () => {
         chains={chains}
         chainId={56}
         wallets={[]}
-        themeMode="system"
         locale="zh-CN"
+        onNavigate={vi.fn()}
         onOpenNetwork={vi.fn()}
         onConnect={vi.fn()}
-        onOpenHistory={vi.fn()}
-        onThemeChange={vi.fn()}
         onLocaleChange={vi.fn()}
       />,
     );
@@ -78,12 +75,10 @@ describe('AppHeader', () => {
         chains={chains}
         chainId={56}
         wallets={[]}
-        themeMode="system"
         locale="zh-CN"
+        onNavigate={vi.fn()}
         onOpenNetwork={vi.fn()}
         onConnect={vi.fn()}
-        onOpenHistory={vi.fn()}
-        onThemeChange={vi.fn()}
         onLocaleChange={vi.fn()}
       />,
     );
@@ -100,12 +95,10 @@ describe('AppHeader', () => {
         chainId={56}
         wallet={wallet}
         wallets={[]}
-        themeMode="system"
         locale="zh-CN"
+        onNavigate={vi.fn()}
         onOpenNetwork={vi.fn()}
         onConnect={vi.fn()}
-        onOpenHistory={vi.fn()}
-        onThemeChange={vi.fn()}
         onLocaleChange={vi.fn()}
       />,
     );
@@ -114,26 +107,73 @@ describe('AppHeader', () => {
     expect(walletButton.querySelector('.wallet-action-icon')).toBeTruthy();
   });
 
-  it('opens history from the navigation instead of navigating to a page', () => {
-    const onOpenHistory = vi.fn();
+  it('renders desktop routes and a mobile drawer entry without the old mobile bottom nav', () => {
     render(
       <AppHeader
         activeRoute={APP_ROUTES[0]}
         chains={chains}
         chainId={56}
         wallets={[]}
-        themeMode="system"
         locale="zh-CN"
+        onNavigate={vi.fn()}
         onOpenNetwork={vi.fn()}
         onConnect={vi.fn()}
-        onOpenHistory={onOpenHistory}
-        onThemeChange={vi.fn()}
         onLocaleChange={vi.fn()}
       />,
     );
 
-    fireEvent.click(screen.getAllByRole('button', { name: '记录' })[0]);
+    expect(screen.queryAllByRole('link', { name: '交易' })).toHaveLength(1);
+    expect(screen.queryAllByRole('link', { name: '流动性' })).toHaveLength(1);
+    expect(document.querySelector('.mobile-bottom-nav')).toBeNull();
+    expect(screen.getByRole('button', { name: '打开导航菜单' })).toBeTruthy();
+    expect(document.querySelector('.mobile-route-select')).toBeNull();
+    expect(screen.queryByRole('link', { name: '资产' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '记录' })).toBeNull();
+  });
 
-    expect(onOpenHistory).toHaveBeenCalledOnce();
+  it('navigates from the mobile route drawer', () => {
+    const onNavigate = vi.fn();
+    render(
+      <AppHeader
+        activeRoute={APP_ROUTES[0]}
+        chains={chains}
+        chainId={56}
+        wallets={[]}
+        locale="zh-CN"
+        onNavigate={onNavigate}
+        onOpenNetwork={vi.fn()}
+        onConnect={vi.fn()}
+        onLocaleChange={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
+    const drawer = document.querySelector('.mobile-nav-drawer.open');
+    if (!drawer) throw new Error('mobile drawer should be open');
+    fireEvent.click(within(drawer as HTMLElement).getByRole('link', { name: '流动性' }));
+
+    expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({ id: 'liquidity' }));
+  });
+
+  it('uses clean path navigation without hash fragments', () => {
+    const onNavigate = vi.fn();
+    render(
+      <AppHeader
+        activeRoute={APP_ROUTES[0]}
+        chains={chains}
+        chainId={56}
+        wallets={[]}
+        locale="zh-CN"
+        onNavigate={onNavigate}
+        onOpenNetwork={vi.fn()}
+        onConnect={vi.fn()}
+        onLocaleChange={vi.fn()}
+      />,
+    );
+
+    const liquidityLink = screen.getAllByRole('link', { name: '流动性' })[0] as HTMLAnchorElement;
+    expect(liquidityLink.getAttribute('href')).toBe('/liquidity');
+    fireEvent.click(liquidityLink);
+    expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({ id: 'liquidity' }));
   });
 });

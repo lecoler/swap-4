@@ -1,0 +1,122 @@
+import { chainIdToHex } from '../config/chains';
+import type { TxPayload } from '../routefi/types';
+import type { WalletState } from './wallet-types';
+
+interface SendCallsResult {
+  id: string;
+}
+
+interface CallsStatusResult {
+  status?: number;
+  receipts?: Array<{ transactionHash?: `0x${string}` }>;
+}
+
+interface AtomicBatchResult {
+  batchId: string;
+  txHash?: `0x${string}`;
+}
+
+interface BatchStatusOptions {
+  attempts?: number;
+  intervalMs?: number;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object');
+}
+
+function readAtomicStatus(capabilities: unknown, chainHex: `0x${string}`): string | undefined {
+  if (!isRecord(capabilities)) return undefined;
+  const normalizedEntries = Object.fromEntries(Object.entries(capabilities).map(([key, value]) => [key.toLowerCase(), value]));
+  const chainCapabilities = normalizedEntries[chainHex.toLowerCase()] ?? normalizedEntries['0x0'];
+  if (!isRecord(chainCapabilities)) return undefined;
+  const atomic = chainCapabilities.atomic;
+  if (!isRecord(atomic)) return undefined;
+  return typeof atomic.status === 'string' ? atomic.status : undefined;
+}
+
+function decimalToHex(value?: string): `0x${string}` | undefined {
+  if (!value || value === '0') return undefined;
+  return `0x${BigInt(value).toString(16)}`;
+}
+
+function toCall(tx: TxPayload): { to: `0x${string}`; data?: `0x${string}`; value?: `0x${string}` } {
+  const value = decimalToHex(tx.value);
+  return {
+    to: tx.to,
+    data: tx.data,
+    ...(value ? { value } : {}),
+  };
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function latestTransactionHash(receipts: CallsStatusResult['receipts']): `0x${string}` | undefined {
+  if (!receipts) return undefined;
+  for (let index = receipts.length - 1; index >= 0; index -= 1) {
+    const txHash = receipts[index]?.transactionHash;
+    if (txHash) return txHash;
+  }
+  return undefined;
+}
+
+export async function supportsAtomicBatch(state: WalletState): Promise<boolean> {
+  try {
+    const chainHex = chainIdToHex(state.chainId);
+    const capabilities = await state.provider.request({
+      method: 'wallet_getCapabilities',
+      params: [state.account, [chainHex]],
+    });
+    const status = readAtomicStatus(capabilities, chainHex);
+    return status === 'supported' || status === 'ready';
+  } catch {
+    return false;
+  }
+}
+
+async function waitForBatchTxHash(
+  state: WalletState,
+  batchId: string,
+  options: BatchStatusOptions = {},
+): Promise<`0x${string}` | undefined> {
+  const attempts = options.attempts ?? 8;
+  const intervalMs = options.intervalMs ?? 1500;
+
+  for (let index = 0; index < attempts; index += 1) {
+    const status = await state.provider.request<CallsStatusResult>({
+      method: 'wallet_getCallsStatus',
+      params: [batchId],
+    });
+    const txHash = latestTransactionHash(status.receipts);
+    if (txHash) return txHash;
+    if (typeof status.status === 'number' && status.status >= 400) {
+      throw new Error('EIP5792_BATCH_FAILED');
+    }
+    if (index < attempts - 1) await sleep(intervalMs);
+  }
+
+  return undefined;
+}
+
+export async function sendAtomicBatch(
+  state: WalletState,
+  txs: TxPayload[],
+  options?: BatchStatusOptions,
+): Promise<AtomicBatchResult> {
+  const result = await state.provider.request<SendCallsResult>({
+    method: 'wallet_sendCalls',
+    params: [
+      {
+        version: '2.0.0',
+        from: state.account,
+        chainId: chainIdToHex(state.chainId),
+        atomicRequired: true,
+        calls: txs.map(toCall),
+      },
+    ],
+  });
+  const txHash = await waitForBatchTxHash(state, result.id, options);
+  return { batchId: result.id, txHash };
+}

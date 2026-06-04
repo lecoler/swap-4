@@ -1,9 +1,9 @@
-export type ThemeMode = 'system' | 'light' | 'dark';
+export type ThemeMode = 'light' | 'dark';
 
 const THEME_KEY = 'momoswap.theme';
 
 export function normalizeThemeMode(value: string | null | undefined): ThemeMode {
-  return value === 'light' || value === 'dark' || value === 'system' ? value : 'system';
+  return value === 'dark' ? 'dark' : 'light';
 }
 
 export function getStoredTheme(storage: Pick<Storage, 'getItem'> = localStorage): ThemeMode {
@@ -14,20 +14,12 @@ export function storeTheme(mode: ThemeMode, storage: Pick<Storage, 'setItem'> = 
   storage.setItem(THEME_KEY, mode);
 }
 
-export function resolveTheme(mode: ThemeMode, prefersDark = false): 'light' | 'dark' {
-  return mode === 'system' ? (prefersDark ? 'dark' : 'light') : mode;
+export function resolveTheme(mode: ThemeMode): 'light' | 'dark' {
+  return mode;
 }
 
 export function applyTheme(mode: ThemeMode, root: HTMLElement = document.documentElement) {
-  const prefersDark =
-    typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches;
-  // DOM 上只写最终主题，用户选择的 system 仍保存在 localStorage 中。
-  root.dataset.theme = resolveTheme(mode, Boolean(prefersDark));
+  // 主题只保留用户明确选择的白天/暗夜，避免跟随系统导致界面状态不稳定。
+  root.dataset.theme = resolveTheme(mode);
   root.dataset.themeMode = mode;
-}
-
-export function nextThemeMode(mode: ThemeMode): ThemeMode {
-  if (mode === 'system') return 'light';
-  if (mode === 'light') return 'dark';
-  return 'system';
 }

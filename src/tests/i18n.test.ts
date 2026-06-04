@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getStoredLocale, nextLocale, setLocale, t } from '../i18n';
+import { getStoredLocale, setLocale, t } from '../i18n';
 
 describe('i18n', () => {
   it('falls back to zh-CN for unknown stored locale', () => {
@@ -15,13 +15,10 @@ describe('i18n', () => {
     expect(t('tokenSelector.importToken', undefined, 'en-US')).toBe('Import Token');
   });
 
-  it('stores locale and toggles locale', () => {
+  it('stores locale', () => {
     const storage = { setItem: vi.fn() };
     setLocale('en-US', storage);
     expect(storage.setItem).toHaveBeenCalledWith('momoswap.locale', 'en-US');
-    expect(nextLocale('zh-CN')).toBe('zh-TW');
-    expect(nextLocale('zh-TW')).toBe('en-US');
-    expect(nextLocale('en-US')).toBe('zh-CN');
   });
 
   it('supports traditional chinese locale', () => {
@@ -30,6 +27,8 @@ describe('i18n', () => {
     expect(t('header.localeShort', undefined, 'zh-CN')).toBe('简');
     expect(t('header.localeShort', undefined, 'zh-TW')).toBe('繁');
     expect(t('header.localeShort', undefined, 'en-US')).toBe('EN');
+    expect(t('swap.submit', undefined, 'zh-CN')).toBe('交易');
+    expect(t('swap.submit', undefined, 'en-US')).toBe('Swap');
     expect(t('swap.submitReady', undefined, 'zh-TW')).toBe('確認交易');
   });
 });

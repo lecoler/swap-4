@@ -9,6 +9,13 @@ export interface GoPlusSecurityPayload {
   hidden_owner?: string;
   is_anti_whale?: string;
   cannot_buy?: string;
+  cannot_sell_all?: string;
+  external_call?: string;
+  trading_cooldown?: string;
+  is_whitelisted?: string;
+  owner_change_balance?: string;
+  can_take_back_ownership?: string;
+  is_open_source?: string;
   trust_list?: string;
   token_name?: string;
   token_symbol?: string;

@@ -1,0 +1,67 @@
+import { render } from '@testing-library/preact';
+import { describe, expect, it, vi } from 'vitest';
+import { AmountBox } from '../components/AmountBox';
+
+describe('AmountBox', () => {
+  it('does not show the USD placeholder before the user enters an amount', () => {
+    const { container } = render(
+      <AmountBox label="支付" amount="" balance="1" onAmount={vi.fn()} onToken={vi.fn()} />,
+    );
+
+    expect(container.querySelectorAll('.amount-meta')).toHaveLength(1);
+    expect(container.textContent).not.toContain('--');
+  });
+
+  it('keeps the USD unavailable placeholder after an amount is entered', () => {
+    const { container } = render(
+      <AmountBox label="支付" amount="1" balance="1" onAmount={vi.fn()} onToken={vi.fn()} />,
+    );
+
+    expect(container.querySelector('.amount-footer')).toBeTruthy();
+    expect(container.textContent).toContain('--');
+    expect(container.querySelector('.risk-indicator')).toBeNull();
+  });
+
+  it('shows formatted price impact next to the USD valuation', () => {
+    const { container } = render(
+      <AmountBox
+        label="接收"
+        amount="153.4624"
+        balance="0"
+        usd={99.68}
+        priceImpactBps={50}
+        onAmount={vi.fn()}
+        onToken={vi.fn()}
+      />,
+    );
+
+    expect(container.querySelector('.amount-footer')?.textContent).toContain('$99.68(-0.5%)');
+    expect(container.querySelector('.amount-impact-low')).toBeTruthy();
+  });
+
+  it('shows token risk in the USD footer without changing the amount meta row', () => {
+    const { container } = render(
+      <AmountBox
+        label="支付"
+        amount="1"
+        balance="1"
+        risk={{ severity: 'medium', flags: ['注意'], trusted: false, items: [] }}
+        onAmount={vi.fn()}
+        onToken={vi.fn()}
+      />,
+    );
+
+    expect(container.querySelectorAll('.amount-meta')).toHaveLength(1);
+    expect(container.querySelector('.risk-indicator-medium')).toBeTruthy();
+    expect(container.textContent).toContain('注意');
+  });
+
+  it('keeps the loading spinner out of the amount input row', () => {
+    const { container } = render(
+      <AmountBox label="支付" amount="1" balance="1" loading onAmount={vi.fn()} onToken={vi.fn()} />,
+    );
+
+    expect(container.querySelector('.amount-row .input-spinner')).toBeNull();
+    expect(container.querySelector('.amount-balance .input-spinner')).toBeTruthy();
+  });
+});

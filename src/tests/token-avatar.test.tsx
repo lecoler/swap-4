@@ -2,7 +2,7 @@ import { render } from '@testing-library/preact';
 import { describe, expect, it } from 'vitest';
 import { getTokenAsset } from '../assets/asset-manifest';
 import type { Token } from '../routefi/types';
-import { TokenAvatar } from '../ui/TokenAvatar';
+import { TokenAvatar } from '../components/TokenAvatar';
 
 const usdt: Token = {
   chainId: 56,
@@ -32,7 +32,7 @@ describe('TokenAvatar', () => {
     const { getByAltText } = render(<TokenAvatar token={unknown} />);
     const fallback = getTokenAsset(unknown.chainId, unknown.address, unknown.symbol);
 
-    expect((getByAltText('MOMO') as HTMLImageElement).src).toBe(fallback.src);
+    expect((getByAltText('MOMO') as HTMLImageElement).getAttribute('src')).toBe(fallback.src);
   });
 
   it('can hide the chain badge and exposes size classes', () => {

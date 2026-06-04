@@ -12,6 +12,11 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
+      '/musk-api': {
+        target: 'https://app.muskcloud.club',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/musk-api/, ''),
+      },
     },
   },
   build: {

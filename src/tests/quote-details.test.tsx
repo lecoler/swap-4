@@ -1,0 +1,140 @@
+import { fireEvent, render } from '@testing-library/preact';
+import { describe, expect, it } from 'vitest';
+import type { Token } from '../routefi/types';
+import { QuoteDetails } from '../components/QuoteDetails';
+
+const usdt: Token = {
+  chainId: 56,
+  address: '0x55d398326f99059ff775485246999027b3197955',
+  symbol: 'USDT',
+  decimals: 18,
+};
+
+const worldCup: Token = {
+  chainId: 56,
+  address: '0x924fa68a0fc644485b8df8abfa0a41c2e7744444',
+  symbol: 'World Cup',
+  decimals: 18,
+};
+
+describe('QuoteDetails', () => {
+  it('does not render valuation or estimated price impact rows in the detail list', () => {
+    const { container } = render(<QuoteDetails slippageBps={500} />);
+
+    expect(container.textContent).not.toContain('预估价格影响');
+    expect(container.textContent).not.toContain('支付估值');
+    expect(container.textContent).not.toContain('接收估值');
+  });
+
+  it('renames route to swap path and keeps it at the bottom', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_1',
+          quoteSide: 'EXACT_INPUT',
+          amountOutMin: '120000000000000000000',
+        }}
+        tokenOut={worldCup}
+        slippageBps={500}
+      />,
+    );
+    const text = container.textContent ?? '';
+
+    expect(text).not.toContain('路由');
+    expect(text).toContain('兑换路径');
+    expect(text.indexOf('兑换路径')).toBeGreaterThan(text.indexOf('最小接收数量'));
+  });
+
+  it('shows only price and slippage before a quote is available', () => {
+    const { container } = render(<QuoteDetails tokenIn={usdt} tokenOut={worldCup} slippageBps={500} />);
+    const text = container.textContent ?? '';
+
+    expect(text).toContain('价格');
+    expect(text).toContain('滑点');
+    expect(text).not.toContain('DEX 类型');
+    expect(text).not.toContain('兑换路径');
+    expect(text.indexOf('价格')).toBeLessThan(text.indexOf('滑点'));
+  });
+
+  it('expands quote-only rows after a quote is available and keeps DEX below slippage', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_1',
+          quoteSide: 'EXACT_INPUT',
+          amountOutMin: '120000000000000000000',
+          route: { label: 'PancakeSwap', path: [usdt.address, worldCup.address] },
+        }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        slippageBps={500}
+      />,
+    );
+    const text = container.textContent ?? '';
+
+    expect(container.querySelector('.quote-details-extra.expanded')).toBeTruthy();
+    expect(text.indexOf('DEX 类型')).toBeGreaterThan(text.indexOf('滑点'));
+    expect(text.indexOf('兑换路径')).toBeGreaterThan(text.indexOf('DEX 类型'));
+  });
+
+  it('shows only minimum receive amount for exact-input quotes', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_1',
+          quoteSide: 'EXACT_INPUT',
+          amountOutMin: '120000000000000000000',
+        }}
+        tokenOut={worldCup}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.textContent).toContain('最小接收数量');
+    expect(container.textContent).toContain('120 World Cup');
+    expect(container.textContent).not.toContain('最大支付数量');
+    expect(container.textContent).not.toContain('最少收到');
+    expect(container.textContent).not.toContain('最多支付');
+  });
+
+  it('shows only maximum pay amount for exact-output quotes', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_1',
+          quoteSide: 'EXACT_OUTPUT',
+          maxAmountIn: '5000000000000000000',
+        }}
+        tokenIn={usdt}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.textContent).toContain('最大支付数量');
+    expect(container.textContent).toContain('5 USDT');
+    expect(container.textContent).not.toContain('最小接收数量');
+    expect(container.textContent).not.toContain('最少收到');
+    expect(container.textContent).not.toContain('最多支付');
+  });
+
+  it('shows the receive token USD price first and switches to the pay token price', () => {
+    const { container, getByRole } = render(
+      <QuoteDetails
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        prices={{
+          [usdt.address.toLowerCase()]: 1,
+          [worldCup.address.toLowerCase()]: 0.04001,
+        }}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.textContent).toContain('1 World Cup = $0.04001');
+    expect((container.textContent ?? '').indexOf('价格')).toBeLessThan((container.textContent ?? '').indexOf('滑点'));
+
+    fireEvent.click(getByRole('button', { name: '切换价格代币' }));
+
+    expect(container.textContent).toContain('1 USDT = $1');
+  });
+});

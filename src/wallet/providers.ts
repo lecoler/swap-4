@@ -31,17 +31,13 @@ function unwrapProvider(candidate: unknown): Eip1193Provider | null {
   return null;
 }
 
-export function identifyWallet(provider: Eip1193Provider): WalletId {
+function identifyWallet(provider: Eip1193Provider): WalletId {
   if (provider.isMetaMask) return 'metamask';
   if (provider.isTokenPocket) return 'tokenpocket';
   if (provider.isOkxWallet || provider.isOKExWallet) return 'okx';
   if (provider.isBinance || provider.isBinanceWallet) return 'binance';
   if (provider.isGateWallet) return 'gate';
   return 'injected';
-}
-
-export function getWalletLabel(id: WalletId): string {
-  return LABELS[id];
 }
 
 function targetFromProvider(provider: Eip1193Provider, forcedId?: WalletId): WalletTarget {

@@ -1,0 +1,80 @@
+import { render, waitFor } from '@testing-library/preact';
+import { describe, expect, it, vi } from 'vitest';
+import type { Token } from '../routefi/types';
+import { RoutePath } from '../components/RoutePath';
+
+const usdt: Token = {
+  chainId: 56,
+  address: '0x55d398326f99059ff775485246999027b3197955',
+  symbol: 'USDT',
+  decimals: 18,
+};
+
+const wbnb: Token = {
+  chainId: 56,
+  address: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c',
+  symbol: 'WBNB',
+  decimals: 18,
+};
+
+const worldCup: Token = {
+  chainId: 56,
+  address: '0x924fa68a0fc644485b8df8abfa0a41c2e7744444',
+  symbol: 'World Cup',
+  decimals: 18,
+};
+
+describe('RoutePath', () => {
+  it('renders backend route addresses as token symbols', () => {
+    const { container } = render(
+      <RoutePath
+        path={[usdt.address, wbnb.address, worldCup.address]}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        tokens={[wbnb]}
+      />,
+    );
+
+    expect(container.textContent).toBe('USDT -> WBNB -> World Cup');
+    expect(container.textContent).not.toContain('0x');
+  });
+
+  it('resolves unknown route addresses through one batch call', async () => {
+    const resolveTokens = vi.fn(async () => ({
+      '0x1111111111111111111111111111111111111111': {
+        chainId: 56,
+        address: '0x1111111111111111111111111111111111111111' as `0x${string}`,
+        symbol: 'MOMO',
+        decimals: 18,
+      },
+    }));
+    const { container } = render(
+      <RoutePath
+        chainId={56}
+        path={[usdt.address, '0x1111111111111111111111111111111111111111', worldCup.address]}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        resolveTokens={resolveTokens}
+      />,
+    );
+
+    expect(container.textContent).toBe('USDT -> ... -> World Cup');
+    await waitFor(() => expect(container.textContent).toBe('USDT -> MOMO -> World Cup'));
+    expect(resolveTokens).toHaveBeenCalledOnce();
+  });
+
+  it('falls back to compact address when unknown route address cannot be resolved', async () => {
+    const { container } = render(
+      <RoutePath
+        chainId={56}
+        path={[usdt.address, '0x1111111111111111111111111111111111111111', worldCup.address]}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        resolveTokens={vi.fn(async () => ({}))}
+      />,
+    );
+
+    await waitFor(() => expect(container.textContent).toBe('USDT -> 0x1111...11111111 -> World Cup'));
+    expect(container.textContent).not.toContain('未知代币');
+  });
+});

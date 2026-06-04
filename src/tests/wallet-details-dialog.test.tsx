@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import type { WalletState } from '../wallet/wallet-types';
-import { WalletDetailsDialog } from '../ui/WalletDetailsDialog';
+import { WalletDetailsDialog } from '../components/WalletDetailsDialog';
 
 const wallet: WalletState = {
   walletId: 'metamask',

@@ -3,7 +3,12 @@ export type SwapStatus =
   | 'previewLoading'
   | 'previewReady'
   | 'finalLoading'
+  | 'batchReady'
+  | 'batchSubmitting'
+  | 'approveReady'
+  | 'approving'
   | 'readyToSwap'
+  | 'swapSubmitting'
   | 'needApprove'
   | 'rateLimited'
   | 'error';

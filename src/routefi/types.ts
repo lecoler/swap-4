@@ -17,9 +17,16 @@ export interface RouteInfo {
   label?: string;
   path?: string[];
   protocols?: string[];
+  pairAddress?: Address;
+  poolAddress?: Address;
+  pool?: Address;
+  pair?: Address;
+  lpAddress?: Address;
   riskLevel?: string;
   score?: number;
   selectedReason?: string;
+  legs?: unknown[];
+  branches?: unknown[];
 }
 
 export interface PreviewRequest {

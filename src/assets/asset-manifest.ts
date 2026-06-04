@@ -5,55 +5,75 @@ export interface AssetInfo {
   src: string;
 }
 
-const chainFallback = new URL('./fallback/chain.svg', import.meta.url).href;
-const tokenFallback = new URL('./fallback/token.svg', import.meta.url).href;
-const walletFallback = new URL('./fallback/wallet.svg', import.meta.url).href;
+const chainFallback = '/assets/fallback/chain.svg';
+const tokenFallback = '/assets/fallback/token.svg';
+const walletFallback = '/assets/fallback/wallet.svg';
 
 const chainAssets: Record<number, AssetInfo> = {
-  1: { label: 'Ethereum', src: new URL('./chains/ethereum.png', import.meta.url).href },
-  56: { label: 'BNB Chain', src: new URL('./chains/bnb.png', import.meta.url).href },
-  8453: { label: 'Base', src: new URL('./chains/base.png', import.meta.url).href },
-  196: { label: 'X Layer', src: new URL('./chains/xlayer.png', import.meta.url).href },
+  1: { label: 'Ethereum', src: '/assets/chains/ethereum.png' },
+  56: { label: 'BNB Chain', src: '/assets/chains/bnb.png' },
+  8453: { label: 'Base', src: '/assets/chains/base.png' },
+  196: { label: 'X Layer', src: '/assets/chains/xlayer.png' },
 };
 
 const nativeAssets: Record<number, AssetInfo> = {
-  1: { label: 'ETH', src: new URL('./native/ethereum.png', import.meta.url).href },
-  56: { label: 'BNB', src: new URL('./native/bnb.png', import.meta.url).href },
-  8453: { label: 'ETH', src: new URL('./native/base.png', import.meta.url).href },
-  196: { label: 'OKB', src: new URL('./native/xlayer.png', import.meta.url).href },
+  1: { label: 'ETH', src: '/assets/native/ethereum.png' },
+  56: { label: 'BNB', src: '/assets/native/bnb.png' },
+  8453: { label: 'ETH', src: '/assets/native/base.png' },
+  196: { label: 'OKB', src: '/assets/native/xlayer.png' },
 };
 
 const tokenAssets: Record<string, AssetInfo> = {
+  '1:0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2': {
+    label: 'WETH',
+    src: '/assets/native/ethereum.png',
+  },
+  '1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48': {
+    label: 'USDC',
+    src: '/assets/tokens/56/usdc.svg',
+  },
+  '1:0xdac17f958d2ee523a2206206994597c13d831ec7': {
+    label: 'USDT',
+    src: '/assets/tokens/56/usdt.svg',
+  },
   '56:0x55d398326f99059ff775485246999027b3197955': {
     label: 'USDT',
-    src: new URL('./tokens/56/usdt.svg', import.meta.url).href,
+    src: '/assets/tokens/56/usdt.svg',
   },
   '56:0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d': {
     label: 'USDC',
-    src: new URL('./tokens/56/usdc.svg', import.meta.url).href,
+    src: '/assets/tokens/56/usdc.svg',
   },
   '56:0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c': {
     label: 'WBNB',
-    src: new URL('./tokens/56/wbnb.svg', import.meta.url).href,
+    src: '/assets/tokens/56/wbnb.svg',
+  },
+  '8453:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913': {
+    label: 'USDC',
+    src: '/assets/tokens/56/usdc.svg',
+  },
+  '196:0x74b7f16337b8972027f6196a17a631ac6de26d22': {
+    label: 'USDC',
+    src: '/assets/tokens/56/usdc.svg',
   },
 };
 
 const walletAssets: Record<WalletId, AssetInfo> = {
-  metamask: { label: 'MetaMask', src: new URL('./wallets/metamask.png', import.meta.url).href },
-  tokenpocket: { label: 'TokenPocket', src: new URL('./wallets/tokenpocket.png', import.meta.url).href },
-  okx: { label: 'OKX Wallet', src: new URL('./wallets/okx.png', import.meta.url).href },
-  binance: { label: 'Binance Web3 Wallet', src: new URL('./wallets/binance.png', import.meta.url).href },
-  gate: { label: 'Gate Wallet', src: new URL('./wallets/gate.svg', import.meta.url).href },
-  injected: { label: 'Injected Wallet', src: new URL('./wallets/injected.svg', import.meta.url).href },
+  metamask: { label: 'MetaMask', src: '/assets/wallets/metamask.png' },
+  tokenpocket: { label: 'TokenPocket', src: '/assets/wallets/tokenpocket.png' },
+  okx: { label: 'OKX Wallet', src: '/assets/wallets/okx.png' },
+  binance: { label: 'Binance Web3 Wallet', src: '/assets/wallets/binance.png' },
+  gate: { label: 'Gate Wallet', src: '/assets/wallets/gate.svg' },
+  injected: { label: 'Injected Wallet', src: '/assets/wallets/injected.svg' },
 };
 
 const poolAssets: Record<string, AssetInfo> = {
-  pancakev2: { label: 'PancakeSwap V2', src: new URL('./pools/pancakev2.jpeg', import.meta.url).href },
-  pancakev3: { label: 'PancakeSwap V3', src: new URL('./pools/pancakev3.jpeg', import.meta.url).href },
-  pancakev4: { label: 'PancakeSwap V4', src: new URL('./pools/pancakev4.jpeg', import.meta.url).href },
-  uniswapv2: { label: 'Uniswap V2', src: new URL('./pools/uniswapv2.jpeg', import.meta.url).href },
-  uniswapv3: { label: 'Uniswap V3', src: new URL('./pools/uniswapv3.jpeg', import.meta.url).href },
-  uniswapv4: { label: 'Uniswap V4', src: new URL('./pools/uniswapv4.jpeg', import.meta.url).href },
+  pancakev2: { label: 'PancakeSwap V2', src: '/assets/pools/pancakev2.jpeg' },
+  pancakev3: { label: 'PancakeSwap V3', src: '/assets/pools/pancakev3.jpeg' },
+  pancakev4: { label: 'PancakeSwap V4', src: '/assets/pools/pancakev4.jpeg' },
+  uniswapv2: { label: 'Uniswap V2', src: '/assets/pools/uniswapv2.jpeg' },
+  uniswapv3: { label: 'Uniswap V3', src: '/assets/pools/uniswapv3.jpeg' },
+  uniswapv4: { label: 'Uniswap V4', src: '/assets/pools/uniswapv4.jpeg' },
 };
 
 export function getChainAsset(chainId: number): AssetInfo {

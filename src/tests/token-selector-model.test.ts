@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Token } from '../routefi/types';
 import { filterTokens, getPopularTokens } from '../tokens/token-selector-model';
+import { getCommonTokens, isCommonToken, mergeCommonTokens } from '../tokens/common-tokens';
 
 const bnb: Token = {
   chainId: 56,
@@ -39,6 +40,27 @@ describe('token selector model', () => {
   });
 
   it('returns chain popular tokens without imported tokens', () => {
-    expect(getPopularTokens([custom, usdt, bnb], 56)).toEqual([bnb, usdt]);
+    const popular = getPopularTokens([custom, usdt, bnb], 56);
+
+    expect(popular.map((token) => token.symbol)).toEqual(['BNB', 'WBNB', 'USDT', 'USDC', 'USD1', 'FIST']);
+    expect(popular.find((token) => token.symbol === 'USDT')).toBe(usdt);
+  });
+
+  it('defines fixed common tokens for supported chains', () => {
+    expect(getCommonTokens(56).map((token) => token.symbol)).toEqual(['BNB', 'WBNB', 'USDT', 'USDC', 'USD1', 'FIST']);
+    expect(getCommonTokens(1).map((token) => token.symbol)).toEqual(['ETH', 'WETH', 'USDC', 'USDT']);
+    expect(getCommonTokens(8453).map((token) => token.symbol)).toEqual(['ETH', 'USDC']);
+    expect(getCommonTokens(196).map((token) => token.symbol)).toEqual(['OKB', 'USDC']);
+  });
+
+  it('detects common tokens by chain and address', () => {
+    expect(isCommonToken(bnb)).toBe(true);
+    expect(isCommonToken({ ...bnb, address: '0x1111111111111111111111111111111111111111', symbol: 'MOMO' })).toBe(false);
+  });
+
+  it('adds missing common tokens to backend token lists', () => {
+    const merged = mergeCommonTokens(56, [bnb, usdt]);
+
+    expect(merged.map((token) => token.symbol)).toEqual(['BNB', 'USDT', 'WBNB', 'USDC', 'USD1', 'FIST']);
   });
 });

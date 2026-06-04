@@ -10,6 +10,9 @@ describe('asset manifest', () => {
   it('returns token assets case-insensitively with fallback', () => {
     expect(getTokenAsset(56, '0x0000000000000000000000000000000000000000').label).toBe('BNB');
     expect(getTokenAsset(56, '0x55D398326F99059FF775485246999027B3197955').label).toBe('USDT');
+    expect(getTokenAsset(1, '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48').label).toBe('USDC');
+    expect(getTokenAsset(8453, '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913').label).toBe('USDC');
+    expect(getTokenAsset(196, '0x74b7F16337b8972027F6196A17a631aC6dE26d22').label).toBe('USDC');
     expect(getTokenAsset(56, '0x0000000000000000000000000000000000000001', 'ABC').label).toBe('ABC');
   });
 

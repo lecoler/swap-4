@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import type { Token } from '../routefi/types';
+import { resolveSubmitState } from '../swap/submit-state';
+
+const token: Token = {
+  chainId: 56,
+  address: '0x1111111111111111111111111111111111111111',
+  symbol: 'MOMO',
+  decimals: 18,
+};
+
+const text = {
+  submit: '交易',
+  finalLoading: '准备交易中',
+  needApprove: '授权并交易',
+  batchSubmitting: '批量交易中',
+  approve: '授权 MOMO',
+  approving: '授权中',
+  ready: '确认交易',
+  swapSubmitting: '交易提交中',
+  selectToken: '选择代币',
+  inputAmount: '输入金额',
+  invalidAmount: '请输入有效金额',
+  insufficientBalance: '余额不足',
+};
+
+describe('resolveSubmitState', () => {
+  it('blocks submission when token selection is incomplete', () => {
+    expect(resolveSubmitState({ status: 'idle', tokenIn: token, payAmount: '1', text })).toMatchObject({
+      text: '选择代币',
+      disabled: true,
+      reason: 'selectToken',
+    });
+  });
+
+  it('blocks empty or zero amounts', () => {
+    expect(resolveSubmitState({ status: 'idle', tokenIn: token, tokenOut: token, payAmount: '', text })).toMatchObject({
+      text: '输入金额',
+      disabled: true,
+      reason: 'inputAmount',
+    });
+    expect(resolveSubmitState({ status: 'idle', tokenIn: token, tokenOut: token, payAmount: '0', text })).toMatchObject({
+      text: '输入金额',
+      disabled: true,
+      reason: 'inputAmount',
+    });
+  });
+
+  it('blocks malformed decimal amounts', () => {
+    expect(resolveSubmitState({ status: 'idle', tokenIn: token, tokenOut: token, payAmount: '0.0.1212', text })).toMatchObject({
+      text: '请输入有效金额',
+      disabled: true,
+      reason: 'invalidAmount',
+    });
+  });
+
+  it('blocks amounts larger than the available pay balance', () => {
+    expect(
+      resolveSubmitState({ status: 'idle', tokenIn: token, tokenOut: token, payAmount: '2', payBalance: '1.5', text }),
+    ).toMatchObject({
+      text: '余额不足',
+      disabled: true,
+      reason: 'insufficientBalance',
+    });
+  });
+
+  it('compares high precision balances without floating point rounding', () => {
+    expect(
+      resolveSubmitState({
+        status: 'idle',
+        tokenIn: token,
+        tokenOut: token,
+        payAmount: '0.100000000000000002',
+        payBalance: '0.100000000000000001',
+        text,
+      }),
+    ).toMatchObject({
+      text: '余额不足',
+      disabled: true,
+      reason: 'insufficientBalance',
+    });
+  });
+
+  it('allows submission when form values are valid', () => {
+    expect(
+      resolveSubmitState({ status: 'idle', tokenIn: token, tokenOut: token, payAmount: '1', payBalance: '1.5', text }),
+    ).toEqual({
+      text: '交易',
+      disabled: false,
+    });
+  });
+
+});

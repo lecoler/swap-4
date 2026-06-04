@@ -38,7 +38,7 @@ export async function readTokenBalance(
   return formatUnits(balance, token.decimals);
 }
 
-export async function readTokenBalanceRaw(
+async function readTokenBalanceRaw(
   owner: `0x${string}`,
   token: Token,
   rpcUrl?: string,

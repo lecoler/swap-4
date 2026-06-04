@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import type { AppChain } from '../config/chains';
-import { NetworkDialog } from '../ui/NetworkDialog';
+import { NetworkDialog } from '../components/NetworkDialog';
 
 const chains: AppChain[] = [
   {
@@ -30,7 +30,7 @@ describe('NetworkDialog', () => {
     render(<NetworkDialog open chains={chains} chainId={56} onClose={vi.fn()} onSelect={onSelect} />);
 
     expect(screen.getByText('当前网络')).toBeTruthy();
-    expect(screen.getByText('当前网络会用于报价、余额读取和交易提交。')).toBeTruthy();
+    expect(screen.queryByText('当前网络会用于报价、余额读取和交易提交。')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /Base/ }));
 

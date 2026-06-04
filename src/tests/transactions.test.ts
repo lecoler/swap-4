@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { FinalQuote } from '../routefi/types';
-import { submitFinalQuote } from '../wallet/transactions';
+import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx } from '../wallet/transactions';
 import type { Eip1193Provider, WalletState } from '../wallet/wallet-types';
 
 describe('wallet transactions', () => {
-  it('waits for approval before submitting swap', async () => {
+  it('waits for approval confirmation before returning the approve hash', async () => {
     const order: string[] = [];
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method }: { method: string }) => {
@@ -35,10 +35,84 @@ describe('wallet transactions', () => {
       },
     };
 
-    await submitFinalQuote(wallet, quote, async () => {
+    await expect(submitApproveTx(wallet, quote, async () => {
       order.push('wait');
-    });
+    })).resolves.toBe(`0x${'a'.repeat(64)}`);
 
-    expect(order).toEqual(['send', 'wait', 'send']);
+    expect(order).toEqual(['send', 'wait']);
+  });
+
+  it('can submit approve and swap as separate steps', async () => {
+    const sent: unknown[] = [];
+    const provider: Eip1193Provider = {
+      request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
+        if (method === 'eth_chainId') return '0x38' as T;
+        if (method === 'eth_sendTransaction') {
+          sent.push(Array.isArray(params) ? params[0] : params);
+          return `0x${String(sent.length).repeat(64)}` as T;
+        }
+        return null as T;
+      },
+    };
+    const wallet: WalletState = {
+      provider,
+      walletId: 'metamask',
+      account: '0x1111111111111111111111111111111111111111',
+      chainId: 56,
+    };
+    const quote: FinalQuote = {
+      finalQuoteId: 'fq',
+      needApprove: true,
+      approveTx: {
+        to: '0x2222222222222222222222222222222222222222',
+        data: '0x1234',
+      },
+      swapTx: {
+        to: '0x3333333333333333333333333333333333333333',
+        data: '0x5678',
+      },
+    };
+
+    await expect(submitApproveTx(wallet, quote, async () => undefined)).resolves.toBe(`0x${'1'.repeat(64)}`);
+    await expect(submitSwapTx(wallet, quote)).resolves.toBe(`0x${'2'.repeat(64)}`);
+    expect(sent).toHaveLength(2);
+  });
+
+  it('can submit approve and swap through an EIP-5792 batch', async () => {
+    const provider: Eip1193Provider = {
+      request: async <T = unknown>({ method }: { method: string }) => {
+        if (method === 'wallet_sendCalls') return { id: 'batch_1' } as T;
+        if (method === 'wallet_getCallsStatus') {
+          return {
+            status: 200,
+            receipts: [{ transactionHash: `0x${'b'.repeat(64)}` }],
+          } as T;
+        }
+        return null as T;
+      },
+    };
+    const wallet: WalletState = {
+      provider,
+      walletId: 'metamask',
+      account: '0x1111111111111111111111111111111111111111',
+      chainId: 56,
+    };
+    const quote: FinalQuote = {
+      finalQuoteId: 'fq',
+      needApprove: true,
+      approveTx: {
+        to: '0x2222222222222222222222222222222222222222',
+        data: '0x1234',
+      },
+      swapTx: {
+        to: '0x3333333333333333333333333333333333333333',
+        data: '0x5678',
+      },
+    };
+
+    await expect(submitBatchedFinalQuote(wallet, quote)).resolves.toEqual({
+      batchId: 'batch_1',
+      swapHash: `0x${'b'.repeat(64)}`,
+    });
   });
 });

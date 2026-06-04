@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
+import { hasStoredChainId, readStoredChainId, storeChainId } from '../app/chain-persistence';
 import { SUPPORTED_CHAINS } from '../config/chains';
-import { routeFromHash } from '../app/router';
-import { DEFAULT_ROUTE, type AppRoute } from '../app/routes';
+import { routeFromLocation } from '../app/router';
+import type { AppRoute } from '../app/routes';
 import {
   clearTradeHistory,
   readTradeHistory,
@@ -11,21 +12,25 @@ import {
 import { getStoredLocale, initLocale, setLocale, t, type Locale } from '../i18n';
 import { applyTheme, getStoredTheme, storeTheme, type ThemeMode } from '../theme/theme';
 import { detectWalletProviders } from '../wallet/providers';
-import { readWalletConnection, requestWalletConnection } from '../wallet/eip1193';
+import { readWalletConnection, requestWalletConnection, switchWalletChain } from '../wallet/eip1193';
 import { getWalletLaunchGuidance } from '../wallet/wallet-launch';
 import { clearStoredWalletId, getStoredWalletId, storeWalletId } from '../wallet/wallet-persistence';
 import type { WalletState, WalletTarget } from '../wallet/wallet-types';
-import { NetworkDialog } from '../ui/NetworkDialog';
-import { WalletDialog } from '../ui/WalletDialog';
-import { WalletDetailsDialog } from '../ui/WalletDetailsDialog';
-import { SwapPage } from '../ui/SwapPage';
-import { TradeHistoryDialog } from '../ui/TradeHistoryDialog';
+import { SwapPage } from '../pages/swap/SwapPage';
+import { useLazyComponent } from '../hooks/useLazyComponent';
 import { PlaceholderPage } from '../pages/PlaceholderPage';
 import { AppHeader } from './AppHeader';
 
+const loadNetworkDialog = () => import('../components/NetworkDialog').then((module) => module.NetworkDialog);
+const loadWalletDialog = () => import('../components/WalletDialog').then((module) => module.WalletDialog);
+const loadWalletDetailsDialog = () =>
+  import('../components/WalletDetailsDialog').then((module) => module.WalletDetailsDialog);
+const loadTradeHistoryDialog = () =>
+  import('../components/TradeHistoryDialog').then((module) => module.TradeHistoryDialog);
+
 export function AppShell() {
-  const [activeRoute, setActiveRoute] = useState<AppRoute>(() => routeFromHash(window.location.hash));
-  const [chainId, setChainId] = useState(56);
+  const [activeRoute, setActiveRoute] = useState<AppRoute>(() => routeFromLocation(window.location.pathname));
+  const [chainId, setChainId] = useState(() => readStoredChainId(SUPPORTED_CHAINS));
   const [wallets, setWallets] = useState<WalletTarget[]>([]);
   const [wallet, setWallet] = useState<WalletState>();
   const [walletOpen, setWalletOpen] = useState(false);
@@ -35,23 +40,25 @@ export function AppShell() {
   const [tradeRecords, setTradeRecords] = useState<TradeRecord[]>([]);
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredTheme());
   const [locale, setLocaleState] = useState<Locale>(() => getStoredLocale());
+  const NetworkDialog = useLazyComponent(networkOpen, loadNetworkDialog);
+  const WalletDialog = useLazyComponent(walletOpen, loadWalletDialog);
+  const WalletDetailsDialog = useLazyComponent(walletDetailsOpen, loadWalletDetailsDialog);
+  const TradeHistoryDialog = useLazyComponent(historyOpen, loadTradeHistoryDialog);
 
   useEffect(() => {
-    const onHashChange = () => {
-      const nextRoute = routeFromHash(window.location.hash);
-      if (nextRoute.id === 'history') {
-        setHistoryOpen(true);
-        setActiveRoute(DEFAULT_ROUTE);
-        window.history.replaceState(null, '', '#/swap');
-        return;
-      }
+    const syncRoute = () => {
+      const nextRoute = routeFromLocation(window.location.pathname);
       setActiveRoute(nextRoute);
     };
-    window.addEventListener('hashchange', onHashChange);
-    if (!window.location.hash) window.location.hash = '#/swap';
-    else onHashChange();
-    return () => window.removeEventListener('hashchange', onHashChange);
+    window.addEventListener('popstate', syncRoute);
+    syncRoute();
+    return () => window.removeEventListener('popstate', syncRoute);
   }, []);
+
+  const navigateRoute = (route: AppRoute) => {
+    window.history.pushState(null, '', route.path);
+    setActiveRoute(route);
+  };
 
   useEffect(() => {
     const detected = detectWalletProviders();
@@ -62,8 +69,16 @@ export function AppShell() {
     if (target) {
       readWalletConnection(target.provider, target.id)
         .then((nextWallet) => {
-          if (nextWallet) setWallet(nextWallet);
-          else clearStoredWalletId();
+          if (!nextWallet) {
+            clearStoredWalletId();
+            return;
+          }
+          setWallet(nextWallet);
+          // 首次没有用户链缓存时，优先使用钱包当前链；已有缓存时尊重用户上次选择。
+          if (!hasStoredChainId(SUPPORTED_CHAINS) && SUPPORTED_CHAINS.some((chain) => chain.id === nextWallet.chainId)) {
+            storeChainId(nextWallet.chainId);
+            setChainId(nextWallet.chainId);
+          }
         })
         .catch(() => clearStoredWalletId());
     }
@@ -82,7 +97,12 @@ export function AppShell() {
     };
     const onChainChanged = (chainHex: unknown) => {
       if (typeof chainHex !== 'string') return;
-      setWallet((current) => (current ? { ...current, chainId: Number.parseInt(chainHex, 16) } : current));
+      const nextChainId = Number.parseInt(chainHex, 16);
+      setWallet((current) => (current ? { ...current, chainId: nextChainId } : current));
+      if (SUPPORTED_CHAINS.some((chain) => chain.id === nextChainId)) {
+        storeChainId(nextChainId);
+        setChainId(nextChainId);
+      }
     };
     wallet.provider.on('accountsChanged', onAccountsChanged);
     wallet.provider.on('chainChanged', onChainChanged);
@@ -148,8 +168,15 @@ export function AppShell() {
   };
 
   const changeChain = (nextChainId: number) => {
+    storeChainId(nextChainId);
     setChainId(nextChainId);
     setNetworkOpen(false);
+    if (!wallet || wallet.chainId === nextChainId) return;
+    void switchWalletChain(wallet.provider, nextChainId)
+      .then(() => setWallet((current) => (current ? { ...current, chainId: nextChainId } : current)))
+      .catch(() => {
+        // 用户拒绝或钱包不支持切链时不回滚项目链；提交交易前仍会再次要求切换。
+      });
   };
 
   const recordTrade = (record: TradeRecord) => {
@@ -169,7 +196,10 @@ export function AppShell() {
           wallet={wallet}
           onWalletChange={setWallet}
           connectWallet={connectWallet}
+          themeMode={themeMode}
+          onThemeChange={changeTheme}
           onTradeRecorded={recordTrade}
+          onOpenHistory={() => setHistoryOpen(true)}
         />
       );
     }
@@ -178,10 +208,7 @@ export function AppShell() {
         <PlaceholderPage title={t('pages.liquidityTitle')} body={t('pages.liquidityBody')} badge={t('app.soon')} />
       );
     }
-    if (activeRoute.id === 'portfolio') {
-      return <PlaceholderPage title={t('pages.portfolioTitle')} body={t('pages.portfolioBody')} badge={t('app.soon')} />;
-    }
-    return <PlaceholderPage title={t('pages.historyTitle')} body={t('pages.historyBody')} badge={t('app.soon')} />;
+    return null;
   };
 
   return (
@@ -192,40 +219,46 @@ export function AppShell() {
         chainId={chainId}
         wallet={wallet}
         wallets={wallets}
-        themeMode={themeMode}
         locale={locale}
+        onNavigate={navigateRoute}
         onOpenNetwork={() => setNetworkOpen(true)}
         onConnect={openWalletDialog}
-        onOpenHistory={() => setHistoryOpen(true)}
-        onThemeChange={changeTheme}
         onLocaleChange={changeLocale}
       />
       {renderRoute()}
-      <NetworkDialog
-        open={networkOpen}
-        chains={SUPPORTED_CHAINS}
-        chainId={chainId}
-        onClose={() => setNetworkOpen(false)}
-        onSelect={changeChain}
-      />
-      <WalletDialog
-        open={walletOpen}
-        wallets={wallets}
-        onClose={() => setWalletOpen(false)}
-        onSelect={(target) => void connectWallet(target)}
-      />
-      <WalletDetailsDialog
-        open={walletDetailsOpen}
-        wallet={wallet}
-        onClose={() => setWalletDetailsOpen(false)}
-        onDisconnect={disconnectWallet}
-      />
-      <TradeHistoryDialog
-        open={historyOpen}
-        records={tradeRecords}
-        onClose={() => setHistoryOpen(false)}
-        onClear={clearCurrentHistory}
-      />
+      {NetworkDialog ? (
+        <NetworkDialog
+          open={networkOpen}
+          chains={SUPPORTED_CHAINS}
+          chainId={chainId}
+          onClose={() => setNetworkOpen(false)}
+          onSelect={changeChain}
+        />
+      ) : null}
+      {WalletDialog ? (
+        <WalletDialog
+          open={walletOpen}
+          wallets={wallets}
+          onClose={() => setWalletOpen(false)}
+          onSelect={(target) => void connectWallet(target)}
+        />
+      ) : null}
+      {WalletDetailsDialog ? (
+        <WalletDetailsDialog
+          open={walletDetailsOpen}
+          wallet={wallet}
+          onClose={() => setWalletDetailsOpen(false)}
+          onDisconnect={disconnectWallet}
+        />
+      ) : null}
+      {TradeHistoryDialog ? (
+        <TradeHistoryDialog
+          open={historyOpen}
+          records={tradeRecords}
+          onClose={() => setHistoryOpen(false)}
+          onClear={clearCurrentHistory}
+        />
+      ) : null}
     </main>
   );
 }

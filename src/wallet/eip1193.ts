@@ -1,5 +1,4 @@
-import { createWalletClient, custom } from 'viem';
-import { chainIdToHex, getChain, toViemChain } from '../config/chains';
+import { chainIdToHex, getChain } from '../config/chains';
 import type { Eip1193Provider, WalletId, WalletState } from './wallet-types';
 
 export async function requestWalletConnection(
@@ -64,13 +63,4 @@ export async function switchWalletChain(
       ],
     });
   }
-}
-
-export function createSelectedWalletClient(state: WalletState) {
-  const chain = toViemChain(getChain(state.chainId));
-  return createWalletClient({
-    account: state.account,
-    chain,
-    transport: custom(state.provider),
-  });
 }

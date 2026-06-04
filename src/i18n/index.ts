@@ -56,9 +56,3 @@ export function t(key: MessageKey, params?: Record<string, string | number>, loc
   const message = readPath(resources[locale], key) ?? readPath(resources['zh-CN'], key) ?? key;
   return interpolate(message, params);
 }
-
-export function nextLocale(locale: Locale): Locale {
-  if (locale === 'zh-CN') return 'zh-TW';
-  if (locale === 'zh-TW') return 'en-US';
-  return 'zh-CN';
-}

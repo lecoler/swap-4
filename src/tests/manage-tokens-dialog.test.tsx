@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import type { Token } from '../routefi/types';
-import { ManageTokensDialog } from '../ui/ManageTokensDialog';
+import { ManageTokensDialog } from '../components/ManageTokensDialog';
 
 const token: Token = {
   chainId: 56,
@@ -37,7 +37,11 @@ describe('ManageTokensDialog', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '返回选择代币' }));
+    const backButton = screen.getByRole('button', { name: '返回选择代币' });
+    expect(backButton.textContent).not.toContain('←');
+    expect(backButton.querySelector('.back-chevron-icon')).toBeTruthy();
+
+    fireEvent.click(backButton);
 
     expect(onBack).toHaveBeenCalledOnce();
   });

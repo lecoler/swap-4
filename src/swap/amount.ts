@@ -34,6 +34,15 @@ export function unitsToDecimal(value: string | undefined, decimals: number): str
   return fraction ? `${whole}.${fraction}` : whole;
 }
 
+export function limitDecimalPlaces(value: string, tokenDecimals: number, maxPlaces = 9): string {
+  if (!value || !value.includes('.')) return value;
+  if (!/^\d*(?:\.\d*)?$/.test(value.trim())) return value;
+  const [whole, fraction = ''] = value.split('.');
+  const places = Math.max(0, Math.min(tokenDecimals, maxPlaces));
+  if (places === 0) return whole || '0';
+  return `${whole || '0'}.${fraction.slice(0, places)}`;
+}
+
 export function trimDecimal(value: string, places = 6): string {
   if (!value || !value.includes('.')) return value;
   const [whole, fraction = ''] = value.split('.');

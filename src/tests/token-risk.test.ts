@@ -36,6 +36,28 @@ describe('token risk summary', () => {
     expect(summary.severity).toBe('high');
   });
 
+  it('keeps normalized risk details for dialog rendering', () => {
+    const summary = summarizeTokenRisk({
+      buy_tax: '0.03',
+      sell_tax: '0.04',
+      is_honeypot: '0',
+      is_open_source: '1',
+      external_call: '1',
+    });
+
+    expect(summary.buyTax).toBe('0.03');
+    expect(summary.sellTax).toBe('0.04');
+    expect(summary.raw?.external_call).toBe('1');
+    expect(summary.items.find((item) => item.key === 'external_call')).toMatchObject({
+      value: 'yes',
+      status: 'warning',
+    });
+    expect(summary.items.find((item) => item.key === 'is_open_source')).toMatchObject({
+      value: 'yes',
+      status: 'safe',
+    });
+  });
+
   it('reuses cached token risk within the ttl', () => {
     clearRiskCache();
     const key = buildRiskCacheKey(56, '0x55d398326f99059ff775485246999027b3197955');

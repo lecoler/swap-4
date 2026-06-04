@@ -28,4 +28,8 @@ test('user can quote and submit an exact-input swap', async ({ page }) => {
   await expect(page.getByRole('button', { name: /0x1111/ })).toBeVisible();
   await page.getByRole('button', { name: '提交交易' }).click();
   await expect(page.getByText('交易已提交')).toBeVisible();
+  await expect(page.getByRole('link', { name: '在区块浏览器查看交易' })).toHaveAttribute(
+    'href',
+    'https://bscscan.com/tx/0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+  );
 });

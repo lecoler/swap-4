@@ -1,20 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { applyTheme, getStoredTheme, nextThemeMode, resolveTheme, storeTheme } from '../theme/theme';
+import { applyTheme, getStoredTheme, resolveTheme, storeTheme } from '../theme/theme';
 
 describe('theme', () => {
   it('normalizes stored theme mode', () => {
     const storage = { getItem: vi.fn(() => 'unexpected') };
-    expect(getStoredTheme(storage)).toBe('system');
+    expect(getStoredTheme(storage)).toBe('light');
   });
 
-  it('stores theme mode and resolves system preference', () => {
+  it('stores theme mode and resolves explicit theme', () => {
     const storage = { setItem: vi.fn() };
     storeTheme('dark', storage);
     expect(storage.setItem).toHaveBeenCalledWith('momoswap.theme', 'dark');
-    expect(resolveTheme('system', true)).toBe('dark');
-    expect(resolveTheme('system', false)).toBe('light');
+    expect(resolveTheme('dark')).toBe('dark');
+    expect(resolveTheme('light')).toBe('light');
   });
 
   it('applies resolved theme to document root', () => {
@@ -22,12 +22,6 @@ describe('theme', () => {
     applyTheme('light', root);
     expect(root.dataset.theme).toBe('light');
     expect(root.dataset.themeMode).toBe('light');
-  });
-
-  it('cycles theme modes', () => {
-    expect(nextThemeMode('system')).toBe('light');
-    expect(nextThemeMode('light')).toBe('dark');
-    expect(nextThemeMode('dark')).toBe('system');
   });
 
   it('defines the technology color and motion tokens', () => {

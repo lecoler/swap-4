@@ -19,9 +19,10 @@ describe('number format', () => {
     expect(formatBalanceAmount(undefined)).toBeUndefined();
   });
 
-  it('formats USD values without depending on Intl locale options', () => {
-    expect(formatUsdAmount(1234567.8)).toBe('$1,234,567.8');
+  it('formats USD values through the shared display number formatter', () => {
+    expect(formatUsdAmount(1234567.8)).toBe('$1234567.8');
     expect(formatUsdAmount(12)).toBe('$12');
+    expect(formatUsdAmount(0.0000123456)).toBe('$0.0₄12345');
     expect(formatUsdAmount(undefined)).toBe('--');
     expect(formatUsdAmount(Number.NaN)).toBe('--');
   });

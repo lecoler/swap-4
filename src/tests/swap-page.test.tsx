@@ -2,16 +2,26 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'preact/test-utils';
 import { clearQuoteCache } from '../swap/quote-cache';
-import { SwapPage } from '../ui/SwapPage';
-import { submitFinalQuote } from '../wallet/transactions';
+import { storeTokenSelection } from '../swap/token-selection';
+import { SwapPage } from '../pages/swap/SwapPage';
+import { supportsAtomicBatch } from '../wallet/eip5792';
+import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx } from '../wallet/transactions';
+import type { Token } from '../routefi/types';
 
 vi.mock('../wallet/transactions', () => ({
-  submitFinalQuote: vi.fn(async () => ({
+  submitApproveTx: vi.fn(async () => `0x${'1'.repeat(64)}`),
+  submitBatchedFinalQuote: vi.fn(async () => ({
+    batchId: 'batch_1',
     swapHash: '0x3333333333333333333333333333333333333333333333333333333333333333',
   })),
+  submitSwapTx: vi.fn(async () => '0x3333333333333333333333333333333333333333333333333333333333333333'),
 }));
 
-const bnb = {
+vi.mock('../wallet/eip5792', () => ({
+  supportsAtomicBatch: vi.fn(async () => false),
+}));
+
+const bnb: Token = {
   chainId: 56,
   address: '0x0000000000000000000000000000000000000000',
   symbol: 'BNB',
@@ -19,11 +29,19 @@ const bnb = {
   decimals: 18,
 };
 
-const usdt = {
+const usdt: Token = {
   chainId: 56,
   address: '0x55d398326f99059ff775485246999027b3197955',
   symbol: 'USDT',
   name: 'Tether USD',
+  decimals: 18,
+};
+
+const usdc: Token = {
+  chainId: 56,
+  address: '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d',
+  symbol: 'USDC',
+  name: 'USD Coin',
   decimals: 18,
 };
 
@@ -36,14 +54,14 @@ const wallet = {
   },
 };
 
-function createFetchMock() {
+function createFetchMock(tokenList = [bnb, usdt], finalQuote?: Record<string, unknown>) {
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.includes('/v1/client-session')) {
       return new Response(JSON.stringify({ sessionToken: 'session_1' }), { status: 200 });
     }
     if (url.includes('/v1/tokens')) {
-      return new Response(JSON.stringify({ tokens: [bnb, usdt] }), { status: 200 });
+      return new Response(JSON.stringify({ tokens: tokenList }), { status: 200 });
     }
     if (url.includes('/v1/swap-preview')) {
       const body = JSON.parse(String(init?.body));
@@ -62,15 +80,17 @@ function createFetchMock() {
     }
     if (url.includes('/v1/signed-multihop-quote')) {
       return new Response(
-        JSON.stringify({
-          finalQuoteId: 'fq_1',
-          needApprove: false,
-          swapTx: {
-            to: '0x2222222222222222222222222222222222222222',
-            data: '0x1234',
-            value: '1000000000000000000',
+        JSON.stringify(
+          finalQuote ?? {
+            finalQuoteId: 'fq_1',
+            needApprove: false,
+            swapTx: {
+              to: '0x2222222222222222222222222222222222222222',
+              data: '0x1234',
+              value: '1000000000000000000',
+            },
           },
-        }),
+        ),
         { status: 200 },
       );
     }
@@ -108,8 +128,13 @@ async function flushEffects() {
 describe('SwapPage quote timing', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    window.localStorage.clear();
     clearQuoteCache();
-    vi.mocked(submitFinalQuote).mockClear();
+    vi.mocked(supportsAtomicBatch).mockClear();
+    vi.mocked(supportsAtomicBatch).mockResolvedValue(false);
+    vi.mocked(submitApproveTx).mockClear();
+    vi.mocked(submitBatchedFinalQuote).mockClear();
+    vi.mocked(submitSwapTx).mockClear();
     vi.spyOn(console, 'debug').mockImplementation(() => undefined);
   });
 
@@ -127,7 +152,7 @@ describe('SwapPage quote timing', () => {
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await flushEffects();
 
-    expect(screen.getByRole('button', { name: '提交交易' }).textContent).toBe('Swap');
+    expect(screen.getByRole('button', { name: '交易' }).textContent).toBe('交易');
     await act(async () => {
       await vi.advanceTimersByTimeAsync(199);
     });
@@ -139,6 +164,23 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     expect(previewCalls(fetcher)).toHaveLength(1);
+    await waitFor(() => expect(screen.getByRole('button', { name: '交易' })).toBeTruthy());
+  });
+
+  it('shows quote details only after the user enters an amount', async () => {
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    expect(screen.queryByText('价格')).toBeNull();
+    expect(screen.queryByText('滑点')).toBeNull();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await flushEffects();
+
+    expect(screen.getByText('价格')).toBeTruthy();
+    expect(screen.getByText('滑点')).toBeTruthy();
   });
 
   it('does not quote invalid amounts', async () => {
@@ -155,13 +197,24 @@ describe('SwapPage quote timing', () => {
     expect(previewCalls(fetcher)).toHaveLength(0);
   });
 
+  it('limits the displayed input amount to 9 decimal places for high precision tokens', async () => {
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '0.123456789987654321' } });
+
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('0.123456789');
+  });
+
   it('uses exact-output mode when the receive amount is edited', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
 
-    fireEvent.input(screen.getByLabelText('期望接收'), { target: { value: '300' } });
+    fireEvent.input(screen.getByLabelText('接收'), { target: { value: '300' } });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200);
     });
@@ -171,6 +224,84 @@ describe('SwapPage quote timing', () => {
     expect(request.quoteSide).toBe('EXACT_OUTPUT');
     expect(request.amountOut).toBe('300000000000000000000');
     expect(request.amountIn).toBeUndefined();
+  });
+
+  it('uses custom slippage above 10% when requesting a preview quote', async () => {
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    const customSlippage = (await screen.findByLabelText('自定义滑点')) as HTMLInputElement;
+    fireEvent.focus(customSlippage);
+    fireEvent.input(customSlippage, { target: { value: '12.5' } });
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+
+    const request = JSON.parse(String(previewCalls(fetcher)[0][1]?.body));
+    expect(request.slippageBps).toBe(1250);
+  });
+
+  it('restores the last custom slippage after reopening the swap page', async () => {
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+    const first = render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    const firstCustomSlippage = await screen.findByLabelText('自定义滑点');
+    fireEvent.focus(firstCustomSlippage);
+    fireEvent.input(firstCustomSlippage, { target: { value: '12.5' } });
+    first.unmount();
+
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+
+    expect(((await screen.findByLabelText('自定义滑点')) as HTMLInputElement).value).toBe('12.5');
+  });
+
+  it('keeps malformed amounts and asks for a valid amount', async () => {
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '0.0.1212' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    await flushEffects();
+
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('0.0.1212');
+    expect(screen.getByRole('button', { name: '请输入有效金额' })).toBeTruthy();
+    expect(previewCalls(fetcher)).toHaveLength(0);
+  });
+
+  it('formats quote detail slippage and opens settings from the detail edit button', async () => {
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    fireEvent.click(await screen.findByRole('button', { name: '5%' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await flushEffects();
+
+    expect(screen.getByText('5%')).toBeTruthy();
+    expect(screen.queryByText('5.00%')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '编辑滑点上限' }));
+
+    expect(await screen.findByRole('dialog', { name: '设置' })).toBeTruthy();
   });
 
   it('estimates the opposite amount while a fresh quote is pending', async () => {
@@ -184,13 +315,39 @@ describe('SwapPage quote timing', () => {
       await vi.advanceTimersByTimeAsync(200);
     });
     await flushEffects();
-    expect((screen.getByLabelText('期望接收') as HTMLInputElement).value).toBe('300');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('300');
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
     await flushEffects();
 
-    expect((screen.getByLabelText('期望接收') as HTMLInputElement).value).toBe('600');
-    expect(screen.getByRole('button', { name: '提交交易' }).textContent).toBe('Swap');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('600');
+    expect(screen.getByRole('button', { name: '交易' })).toBeTruthy();
+  });
+
+  it('clears local estimates and shows route loading after selecting another token', async () => {
+    const fetcher = createFetchMock([bnb, usdt, usdc]);
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('300');
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
+    await flushEffects();
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('600');
+
+    fireEvent.click(screen.getByRole('button', { name: /USDT/ }));
+    expect(await screen.findByRole('dialog', { name: '选择接收代币' })).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: /USDC/ })[0]);
+    await flushEffects();
+
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('');
+    expect(screen.getByRole('button', { name: '交易' })).toBeTruthy();
   });
 
   it('prefetches a seed quote and uses it for instant local estimates', async () => {
@@ -210,7 +367,7 @@ describe('SwapPage quote timing', () => {
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
     await flushEffects();
 
-    expect((screen.getByLabelText('期望接收') as HTMLInputElement).value).toBe('600');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('600');
   });
 
   it('records a submitted trade without confirming critical risk', async () => {
@@ -235,8 +392,12 @@ describe('SwapPage quote timing', () => {
       await vi.advanceTimersByTimeAsync(200);
     });
     await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
 
-    fireEvent.click(screen.getByRole('button', { name: '提交交易' }));
+    fireEvent.click(screen.getByRole('button', { name: '交易' }));
     await flushEffects();
 
     expect(confirm).not.toHaveBeenCalled();
@@ -252,5 +413,126 @@ describe('SwapPage quote timing', () => {
         }),
       ),
     );
+  });
+
+  it('uses EIP-5792 batch submission when wallet supports atomic batch', async () => {
+    vi.mocked(supportsAtomicBatch).mockResolvedValue(true);
+    const fetcher = createFetchMock([bnb, usdt], {
+      finalQuoteId: 'fq_1',
+      needApprove: true,
+      approveTx: {
+        to: '0x2222222222222222222222222222222222222222',
+        data: '0x1234',
+      },
+      swapTx: {
+        to: '0x3333333333333333333333333333333333333333',
+        data: '0x5678',
+      },
+    });
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+
+    fireEvent.click(screen.getByRole('button', { name: '交易' }));
+    await flushEffects();
+
+    await waitFor(() => expect(submitBatchedFinalQuote).toHaveBeenCalledOnce());
+    expect(submitApproveTx).not.toHaveBeenCalled();
+    expect(submitSwapTx).not.toHaveBeenCalled();
+  });
+
+  it('splits approve and swap when EIP-5792 atomic batch is unsupported', async () => {
+    const fetcher = createFetchMock([bnb, usdt], {
+      finalQuoteId: 'fq_1',
+      needApprove: true,
+      approveTx: {
+        to: '0x2222222222222222222222222222222222222222',
+        data: '0x1234',
+      },
+      swapTx: {
+        to: '0x3333333333333333333333333333333333333333',
+        data: '0x5678',
+      },
+    });
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+
+    fireEvent.click(screen.getByRole('button', { name: '交易' }));
+    await flushEffects();
+
+    await waitFor(() => expect(screen.getByText('授权 BNB')).toBeTruthy());
+    expect(submitApproveTx).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText('授权 BNB'));
+    await flushEffects();
+
+    await waitFor(() => expect(screen.getByText('确认交易')).toBeTruthy());
+    expect(submitApproveTx).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByText('确认交易'));
+    await flushEffects();
+
+    await waitFor(() => expect(submitSwapTx).toHaveBeenCalledOnce());
+  });
+
+  it('opens chart dialog and trade history from swap panel actions', async () => {
+    const fetcher = createFetchMock();
+    const onOpenHistory = vi.fn();
+    vi.stubGlobal('fetch', fetcher);
+    render(
+      <SwapPage
+        chainId={56}
+        onWalletChange={() => undefined}
+        connectWallet={vi.fn()}
+        onOpenHistory={onOpenHistory}
+      />,
+    );
+    await flushEffects();
+
+    expect(screen.queryByText('即时交易代币')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '打开K线图' }));
+    expect(await screen.findByRole('dialog', { name: 'K线' })).toBeTruthy();
+    expect(screen.getByText('1 USDT = -- BNB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '切换图表代币' }));
+    await waitFor(() => expect(screen.getByText('1 BNB = -- USDT')).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText('当前路线暂未找到可用池地址，无法读取K线数据。')).toBeTruthy(),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '交易记录' }));
+    expect(onOpenHistory).toHaveBeenCalledOnce();
+  });
+
+  it('restores the last selected tokens after token list loading', async () => {
+    const fetcher = createFetchMock([bnb, usdt, usdc]);
+    vi.stubGlobal('fetch', fetcher);
+    storeTokenSelection(56, usdc, usdt);
+
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /USDC/ })).toBeTruthy());
+    expect(screen.getByRole('button', { name: /USDT/ })).toBeTruthy();
   });
 });

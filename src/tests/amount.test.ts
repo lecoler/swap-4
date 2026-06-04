@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decimalToUnits, normalizeDecimalInput, trimDecimal, unitsToDecimal } from '../swap/amount';
+import { decimalToUnits, limitDecimalPlaces, normalizeDecimalInput, trimDecimal, unitsToDecimal } from '../swap/amount';
 
 describe('amount utilities', () => {
   it('converts 6 decimal token amounts to smallest units', () => {
@@ -25,5 +25,15 @@ describe('amount utilities', () => {
 
   it('trims decimal display without rounding', () => {
     expect(trimDecimal('1.23456789', 4)).toBe('1.2345');
+  });
+
+  it('limits visible amount decimals by token precision and the 9-place display cap', () => {
+    expect(limitDecimalPlaces('0.123456789987654321', 18)).toBe('0.123456789');
+    expect(limitDecimalPlaces('0.123456789987654321', 6)).toBe('0.123456');
+    expect(limitDecimalPlaces('123', 18)).toBe('123');
+  });
+
+  it('keeps invalid decimal text so the form can show a validation state', () => {
+    expect(limitDecimalPlaces('0.0.1212', 18)).toBe('0.0.1212');
   });
 });

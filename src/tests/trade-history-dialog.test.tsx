@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import type { TradeRecord } from '../history/trade-history';
-import { TradeHistoryDialog } from '../ui/TradeHistoryDialog';
+import { TradeHistoryDialog } from '../components/TradeHistoryDialog';
 
 const record: TradeRecord = {
   id: 'tx_1',
@@ -32,6 +32,9 @@ describe('TradeHistoryDialog', () => {
     expect(screen.getByText('300 USDT')).toBeTruthy();
     expect(screen.getByText('PancakeSwap V3')).toBeTruthy();
     expect(screen.getByText('0x2222...22222222')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '在区块浏览器查看交易' }).getAttribute('href')).toBe(
+      'https://bscscan.com/tx/0x2222222222222222222222222222222222222222222222222222222222222222',
+    );
     expect(screen.getByRole('button', { name: '复制交易哈希' })).toBeTruthy();
   });
 

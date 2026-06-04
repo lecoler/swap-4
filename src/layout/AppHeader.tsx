@@ -1,15 +1,15 @@
+import { useState } from 'preact/hooks';
 import { getChainAsset, getWalletAsset } from '../assets/asset-manifest';
 import type { AppChain } from '../config/chains';
-import { APP_ROUTES, type AppRoute } from '../app/routes';
+import { NAV_ROUTES, type AppRoute } from '../app/routes';
 import { routeHref } from '../app/router';
 import { t, type Locale } from '../i18n';
-import { nextThemeMode, type ThemeMode } from '../theme/theme';
 import { compactWalletAddress } from '../tokens/address-format';
 import type { WalletState, WalletTarget } from '../wallet/wallet-types';
-import { SelectControl } from '../ui/SelectControl';
+import { SelectControl } from '../components/SelectControl';
 
-// 品牌 Logo 使用原图压缩后的本地小图，避免首屏加载 1024 大图。
-const brandLogo = new URL('../assets/brand/momoswap-logo.png', import.meta.url).href;
+// 品牌 Logo 使用 public 静态路径，避免进入首屏 JS 模块图。
+const brandLogo = '/assets/brand/momoswap-logo.png';
 
 interface AppHeaderProps {
   activeRoute: AppRoute;
@@ -17,16 +17,15 @@ interface AppHeaderProps {
   chainId: number;
   wallet?: WalletState;
   wallets: WalletTarget[];
-  themeMode: ThemeMode;
   locale: Locale;
+  onNavigate: (route: AppRoute) => void;
   onOpenNetwork: () => void;
   onConnect: () => void;
-  onOpenHistory: () => void;
-  onThemeChange: (mode: ThemeMode) => void;
   onLocaleChange: (locale: Locale) => void;
 }
 
 export function AppHeader(props: AppHeaderProps) {
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const currentChain = props.chains.find((chain) => chain.id === props.chainId) ?? props.chains[0];
   const chainAsset = getChainAsset(currentChain.id);
   const walletAsset = props.wallet ? getWalletAsset(props.wallet.walletId) : undefined;
@@ -35,28 +34,41 @@ export function AppHeader(props: AppHeaderProps) {
     : props.wallets.length
       ? t('header.connectWallet')
       : t('header.openWallet');
+  const mobileWalletLabel = props.wallet ? `...${props.wallet.account.slice(-4)}` : walletLabel;
+  const navigateMobileRoute = (route: AppRoute) => {
+    props.onNavigate(route);
+    setMobileNavOpen(false);
+  };
   return (
     <header class="topbar">
-      <a class="brand" href="#/swap" aria-label="MomoSwap">
-        <img class="brand-mark" src={brandLogo} alt="" />
-        <span class="brand-name">MomoSwap</span>
-      </a>
+      <div class="brand-route-group">
+        <a
+          class="brand"
+          href={routeHref('/swap')}
+          aria-label="MomoSwap"
+          onClick={(event) => {
+            event.preventDefault();
+            props.onNavigate(NAV_ROUTES[0]);
+          }}
+        >
+          <img class="brand-mark" src={brandLogo} alt="" />
+          <span class="brand-name">MomoSwap</span>
+        </a>
+      </div>
       <nav class="main-nav desktop-nav" aria-label={t('header.mainNav')}>
-        {APP_ROUTES.map((route) =>
-          route.id === 'history' ? (
-            <button class="nav-link nav-button" type="button" key={route.id} onClick={props.onOpenHistory}>
-              {t(route.labelKey)}
-            </button>
-          ) : (
-            <a
-              class={`nav-link${props.activeRoute.id === route.id ? ' active' : ''}`}
-              href={routeHref(route.path)}
-              key={route.id}
-            >
-              {t(route.labelKey)}
-            </a>
-          ),
-        )}
+        {NAV_ROUTES.map((route) => (
+          <a
+            class={`nav-link${props.activeRoute.id === route.id ? ' active' : ''}`}
+            href={routeHref(route.path)}
+            key={route.id}
+            onClick={(event) => {
+              event.preventDefault();
+              props.onNavigate(route);
+            }}
+          >
+            {t(route.labelKey)}
+          </a>
+        ))}
       </nav>
       <div class="top-actions">
         <button class="button chain-pill" type="button" onClick={props.onOpenNetwork} aria-label={t('header.network')}>
@@ -69,47 +81,66 @@ export function AppHeader(props: AppHeaderProps) {
           value={props.locale}
           onChange={props.onLocaleChange}
           options={[
-            { value: 'zh-CN', label: t('header.localeZhCN') },
-            { value: 'zh-TW', label: t('header.localeZhTW') },
-            { value: 'en-US', label: t('header.localeEnUS') },
+            { value: 'zh-CN', label: t('header.localeZhCN'), shortLabel: t('header.localeShort', undefined, 'zh-CN') },
+            { value: 'zh-TW', label: t('header.localeZhTW'), shortLabel: t('header.localeShort', undefined, 'zh-TW') },
+            { value: 'en-US', label: t('header.localeEnUS'), shortLabel: t('header.localeShort', undefined, 'en-US') },
           ]}
         />
         <button
-          class="icon-button"
+          class={`button primary wallet-action${props.wallet ? ' connected' : ''}`}
           type="button"
-          onClick={() => props.onThemeChange(nextThemeMode(props.themeMode))}
-          aria-label={
-            props.themeMode === 'system'
-              ? t('header.themeSystem')
-              : props.themeMode === 'light'
-                ? t('header.themeLight')
-                : t('header.themeDark')
-          }
+          aria-label={walletLabel}
+          onClick={props.onConnect}
         >
-          {props.themeMode === 'dark' ? '☾' : props.themeMode === 'light' ? '☀' : '◐'}
-        </button>
-        <button class={`button primary wallet-action${props.wallet ? ' connected' : ''}`} type="button" onClick={props.onConnect}>
           {walletAsset ? <img class="wallet-action-icon" src={walletAsset.src} alt="" /> : null}
-          {walletLabel}
+          <span class="wallet-action-label wallet-action-label-full">{walletLabel}</span>
+          {props.wallet ? <span class="wallet-action-label wallet-action-label-mobile">{mobileWalletLabel}</span> : null}
+        </button>
+        <button
+          class="mobile-menu-button"
+          type="button"
+          aria-label={t('header.openMenu')}
+          aria-expanded={mobileNavOpen}
+          onClick={() => setMobileNavOpen(true)}
+        >
+          <svg class="mobile-menu-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M4 7h16" />
+            <path d="M4 12h16" />
+            <path d="M4 17h16" />
+          </svg>
         </button>
       </div>
-      <nav class="mobile-bottom-nav" aria-label={t('header.mainNav')}>
-        {APP_ROUTES.map((route) =>
-          route.id === 'history' ? (
-            <button class="mobile-bottom-nav-link" type="button" key={route.id} onClick={props.onOpenHistory}>
-              {t(route.labelKey)}
-            </button>
-          ) : (
+      {mobileNavOpen ? (
+        <button
+          class="mobile-nav-backdrop"
+          type="button"
+          aria-label={t('header.closeMenu')}
+          onClick={() => setMobileNavOpen(false)}
+        />
+      ) : null}
+      <aside class={`mobile-nav-drawer${mobileNavOpen ? ' open' : ''}`} aria-hidden={!mobileNavOpen}>
+        <div class="mobile-nav-panel-header">
+          <strong>{t('header.mainNav')}</strong>
+          <button class="icon-button" type="button" aria-label={t('header.closeMenu')} onClick={() => setMobileNavOpen(false)}>
+            <span class="close-icon" aria-hidden="true" />
+          </button>
+        </div>
+        <nav class="mobile-nav-links" aria-label={t('header.mainNav')}>
+          {NAV_ROUTES.map((route) => (
             <a
-              class={`mobile-bottom-nav-link${props.activeRoute.id === route.id ? ' active' : ''}`}
+              class={`mobile-nav-item${props.activeRoute.id === route.id ? ' active' : ''}`}
               href={routeHref(route.path)}
               key={route.id}
+              onClick={(event) => {
+                event.preventDefault();
+                navigateMobileRoute(route);
+              }}
             >
               {t(route.labelKey)}
             </a>
-          ),
-        )}
-      </nav>
+          ))}
+        </nav>
+      </aside>
     </header>
   );
 }

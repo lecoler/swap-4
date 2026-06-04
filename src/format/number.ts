@@ -34,12 +34,7 @@ export function formatBalanceAmount(value: string | number | undefined): string 
 
 export function formatUsdAmount(value: number | undefined): string {
   if (value === undefined || Number.isNaN(value) || !Number.isFinite(value)) return '--';
-  const sign = value < 0 ? '-' : '';
-  const [whole, fraction = ''] = Math.abs(Math.round(value * 100) / 100)
-    .toFixed(2)
-    .split('.');
-  const compactFraction = fraction.replace(/0+$/, '');
-  // 手动格式化 USD，避免依赖部分老内核里不完整的 Intl/toLocaleString options。
-  const groupedWhole = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `$${sign}${groupedWhole}${compactFraction ? `.${compactFraction}` : ''}`;
+  const formatted = formatDisplayNumber(Math.abs(value), 6);
+  if (formatted === undefined) return '--';
+  return `$${value < 0 ? '-' : ''}${formatted}`;
 }

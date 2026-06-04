@@ -1,0 +1,90 @@
+import type { Token } from '../routefi/types';
+import type { SwapStatus } from './swap-machine';
+
+export type SubmitBlockReason = 'selectToken' | 'inputAmount' | 'invalidAmount' | 'insufficientBalance';
+
+export interface SubmitStateInput {
+  status: SwapStatus;
+  tokenIn?: Token;
+  tokenOut?: Token;
+  payAmount: string;
+  payBalance?: string;
+  tokenSymbol?: string;
+  text: {
+    submit: string;
+    finalLoading: string;
+    needApprove: string;
+    batchSubmitting: string;
+    approve: string;
+    approving: string;
+    ready: string;
+    swapSubmitting: string;
+    selectToken: string;
+    inputAmount: string;
+    invalidAmount: string;
+    insufficientBalance: string;
+  };
+}
+
+export interface SubmitState {
+  text: string;
+  disabled: boolean;
+  reason?: SubmitBlockReason;
+}
+
+type ParsedAmount = { whole: string; fraction: string };
+
+function parsePositiveDecimal(value: string): ParsedAmount | 'empty' | 'invalid' {
+  const trimmed = value.trim();
+  if (!trimmed) return 'empty';
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(trimmed)) return 'invalid';
+  const [rawWhole = '0', rawFraction = ''] = trimmed.split('.');
+  const whole = rawWhole.replace(/^0+(?=\d)/, '') || '0';
+  const fraction = rawFraction.replace(/0+$/, '');
+  if (whole === '0' && !fraction) return 'empty';
+  return { whole, fraction };
+}
+
+function isGreaterDecimal(left: { whole: string; fraction: string }, right: { whole: string; fraction: string }): boolean {
+  if (left.whole.length !== right.whole.length) return left.whole.length > right.whole.length;
+  if (left.whole !== right.whole) return left.whole > right.whole;
+  const maxFractionLength = Math.max(left.fraction.length, right.fraction.length);
+  return left.fraction.padEnd(maxFractionLength, '0') > right.fraction.padEnd(maxFractionLength, '0');
+}
+
+function hasInsufficientBalance(amount: { whole: string; fraction: string }, balance: string | undefined): boolean {
+  if (balance === undefined) return false;
+  const parsedBalance = parsePositiveDecimal(balance);
+  if (parsedBalance === 'empty' || parsedBalance === 'invalid') return false;
+  return isGreaterDecimal(amount, parsedBalance);
+}
+
+export function resolveSubmitState(input: SubmitStateInput): SubmitState {
+  if (input.status === 'finalLoading') return { text: input.text.finalLoading, disabled: true };
+  if (input.status === 'batchSubmitting') return { text: input.text.batchSubmitting, disabled: true };
+  if (input.status === 'approving') return { text: input.text.approving, disabled: true };
+  if (input.status === 'swapSubmitting') return { text: input.text.swapSubmitting, disabled: true };
+
+  if (!input.tokenIn || !input.tokenOut) {
+    return { text: input.text.selectToken, disabled: true, reason: 'selectToken' };
+  }
+
+  const amount = parsePositiveDecimal(input.payAmount);
+  if (amount === 'invalid') {
+    return { text: input.text.invalidAmount, disabled: true, reason: 'invalidAmount' };
+  }
+  if (amount === 'empty') {
+    return { text: input.text.inputAmount, disabled: true, reason: 'inputAmount' };
+  }
+
+  if (hasInsufficientBalance(amount, input.payBalance)) {
+    return { text: input.text.insufficientBalance, disabled: true, reason: 'insufficientBalance' };
+  }
+
+  if (input.status === 'batchReady') return { text: input.text.needApprove, disabled: false };
+  if (input.status === 'approveReady') return { text: input.text.approve, disabled: false };
+  if (input.status === 'needApprove') return { text: input.text.needApprove, disabled: false };
+  if (input.status === 'readyToSwap') return { text: input.text.ready, disabled: false };
+
+  return { text: input.text.submit, disabled: false };
+}
