@@ -28,18 +28,25 @@ describe('WalletDialog', () => {
     const onSelect = vi.fn();
     render(<WalletDialog open wallets={wallets} onClose={vi.fn()} onSelect={onSelect} />);
 
-    expect(screen.getByText('注入')).toBeTruthy();
-    expect(screen.getByText('交易所')).toBeTruthy();
+    expect(screen.getAllByText('连接').length).toBe(2);
+    expect(screen.getAllByText('未检测').length).toBeGreaterThan(1);
+    expect(screen.getByText('TokenPocket')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /MetaMask/ }));
 
     expect(onSelect).toHaveBeenCalledWith(wallets[0]);
   });
 
-  it('renders an empty state when no wallet is detected', () => {
-    render(<WalletDialog open wallets={[]} onClose={vi.fn()} onSelect={vi.fn()} />);
+  it('renders supported wallets when no wallet is detected', () => {
+    const onSelect = vi.fn();
+    render(<WalletDialog open wallets={[]} onClose={vi.fn()} onSelect={onSelect} />);
 
-    expect(screen.getByText('未检测到可用钱包，请在钱包 App 或浏览器插件环境中打开。')).toBeTruthy();
+    expect(screen.getByText('MetaMask')).toBeTruthy();
+    expect(screen.getByText('TokenPocket')).toBeTruthy();
+    expect(screen.getAllByText('未检测').length).toBeGreaterThan(1);
     expect(screen.getByText('请确认你正在使用可信钱包环境。')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /MetaMask/ }));
+
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });

@@ -864,6 +864,7 @@ export function SwapPage(props: SwapPageProps) {
           receiveAmount={receiveAmount}
           payBalance={payBalance}
           receiveBalance={receiveBalance}
+          walletConnected={Boolean(wallet)}
           payLoading={(quoteDisplay.showInputSpinner || quotePollingActive) && editedSide === 'receive'}
           receiveLoading={(quoteDisplay.showInputSpinner || quotePollingActive) && editedSide === 'pay'}
           status={status}

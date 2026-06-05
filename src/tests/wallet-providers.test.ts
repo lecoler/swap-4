@@ -22,6 +22,36 @@ describe('wallet provider detection', () => {
     expect(wallet.id).toBe('tokenpocket');
   });
 
+  it('prefers TokenPocket when the provider also exposes MetaMask flag', () => {
+    const [wallet] = detectWalletProviders({
+      ethereum: provider({ isMetaMask: true, isTokenPocket: true }),
+    });
+
+    expect(wallet.id).toBe('tokenpocket');
+  });
+
+  it('keeps the explicit TokenPocket identity when the same provider is also in ethereum.providers', () => {
+    const tokenPocketProvider = provider({ isMetaMask: true, isTokenPocket: true });
+    const wallets = detectWalletProviders({
+      tokenpocket: { ethereum: tokenPocketProvider },
+      ethereum: {
+        request: async <T = unknown>() => '0x1' as T,
+        providers: [tokenPocketProvider, provider({ isMetaMask: true })],
+      },
+    });
+
+    expect(wallets.map((wallet) => wallet.id)).toEqual(['tokenpocket', 'metamask', 'injected']);
+  });
+
+  it('deduplicates TokenPocket when namespace and window.ethereum expose different provider objects', () => {
+    const wallets = detectWalletProviders({
+      tokenpocket: { ethereum: provider({ isMetaMask: true, isTokenPocket: true }) },
+      ethereum: provider({ isMetaMask: true, isTokenPocket: true }),
+    });
+
+    expect(wallets.map((wallet) => wallet.id)).toEqual(['tokenpocket']);
+  });
+
   it('detects OKX from namespace', () => {
     const [wallet] = detectWalletProviders({ okxwallet: provider() });
 

@@ -214,6 +214,11 @@ button:disabled {
   gap: 8px;
 }
 
+.chain-pill.mismatch {
+  border-color: color-mix(in srgb, var(--warn) 72%, var(--line));
+  color: var(--warn);
+}
+
 .asset-icon {
   border-radius: 999px;
   display: inline-block;
@@ -1134,15 +1139,19 @@ button:disabled {
 }
 
 .price-refresh-progress-bar {
-  animation: price-refresh-countdown linear forwards;
+  animation: price-refresh-countdown var(--price-refresh-duration, 15000ms) linear forwards;
   stroke: var(--text);
   stroke-dasharray: 100;
-  stroke-dashoffset: 100;
+  stroke-dashoffset: 88;
   transform: rotate(-90deg);
   transform-origin: center;
 }
 
 @keyframes price-refresh-countdown {
+  from {
+    stroke-dashoffset: 88;
+  }
+
   to {
     stroke-dashoffset: 0;
   }
@@ -1821,6 +1830,18 @@ html[data-theme='dark'] .explorer-link-icon {
   transform: translateY(0) scale(0.99);
 }
 
+.wallet-card:disabled {
+  cursor: not-allowed;
+  opacity: 0.68;
+}
+
+.wallet-card.unavailable:hover,
+.wallet-card.unavailable:focus-visible {
+  border-color: var(--line);
+  box-shadow: none;
+  transform: none;
+}
+
 .wallet-copy {
   display: grid;
   gap: 5px;
@@ -1842,6 +1863,11 @@ html[data-theme='dark'] .explorer-link-icon {
   font-weight: 820;
   padding: 3px 7px;
   white-space: nowrap;
+}
+
+.wallet-tag.muted-tag {
+  background: var(--panel);
+  color: var(--muted);
 }
 
 .wallet-card:hover,
@@ -2828,6 +2854,14 @@ html[data-theme='dark'] .explorer-link-icon {
     display: none;
   }
 
+  .chain-pill.mismatch span:not(.chevron-icon) {
+    display: inline;
+    max-width: 74px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .desktop-nav {
     display: none;
   }
@@ -3228,5 +3262,10 @@ button:focus-visible:not(:disabled) {
     animation-duration: 1ms !important;
     scroll-behavior: auto !important;
     transition-duration: 1ms !important;
+  }
+
+  .price-refresh-progress-bar {
+    /* 价格刷新圆环是功能性倒计时，保留真实周期方便用户判断下一次刷新时间。 */
+    animation-duration: var(--price-refresh-duration, 15000ms) !important;
   }
 }

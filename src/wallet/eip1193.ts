@@ -2,6 +2,40 @@ import { chainIdToHex, getChain } from '../config/chains';
 import { t } from '../i18n';
 import type { Eip1193Provider, WalletId, WalletState } from './wallet-types';
 
+interface ReadWalletConnectionOptions {
+  requestAccounts?: boolean | 'ifPermissioned';
+}
+
+function normalizeAccount(value: string | undefined): `0x${string}` | undefined {
+  return value?.startsWith('0x') ? (value as `0x${string}`) : undefined;
+}
+
+function readNestedAccounts(provider: Eip1193Provider): string[] | undefined {
+  const state = (provider as Eip1193Provider & { _state?: { accounts?: string[] } })._state;
+  return state?.accounts;
+}
+
+function readExposedAccount(provider: Eip1193Provider): `0x${string}` | undefined {
+  return normalizeAccount(provider.selectedAddress) ?? normalizeAccount(provider.accounts?.[0]) ?? normalizeAccount(readNestedAccounts(provider)?.[0]);
+}
+
+function parseChainId(value: string | number | undefined): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value !== 'string') return undefined;
+  return Number.parseInt(value, value.startsWith('0x') ? 16 : 10);
+}
+
+async function hasAccountsPermission(provider: Eip1193Provider): Promise<boolean> {
+  try {
+    const permissions = await provider.request<Array<{ parentCapability?: string }>>({
+      method: 'wallet_getPermissions',
+    });
+    return permissions.some((item) => item.parentCapability === 'eth_accounts');
+  } catch {
+    return false;
+  }
+}
+
 export async function requestWalletConnection(
   provider: Eip1193Provider,
   walletId: WalletId,
@@ -25,16 +59,28 @@ export async function requestWalletConnection(
 export async function readWalletConnection(
   provider: Eip1193Provider,
   walletId: WalletId,
+  options: ReadWalletConnectionOptions = {},
 ): Promise<WalletState | undefined> {
-  const accounts = await provider.request<string[]>({ method: 'eth_accounts' });
-  const account = accounts[0] as `0x${string}` | undefined;
+  let account = readExposedAccount(provider);
+  const canReadAccounts = !account
+    ? options.requestAccounts === 'ifPermissioned'
+      ? await hasAccountsPermission(provider)
+      : options.requestAccounts !== false
+    : false;
+  if (!account && canReadAccounts) {
+    const accounts = await provider.request<string[]>({ method: 'eth_accounts' });
+    account = accounts[0] as `0x${string}` | undefined;
+  }
   if (!account) return undefined;
-  const chainHex = await provider.request<string>({ method: 'eth_chainId' });
+  const exposedChainId = parseChainId(provider.chainId);
+  const chainHex = exposedChainId
+    ? undefined
+    : await provider.request<string>({ method: 'eth_chainId' });
   return {
     provider,
     walletId,
     account,
-    chainId: Number.parseInt(chainHex, 16),
+    chainId: exposedChainId ?? Number.parseInt(chainHex as string, 16),
   };
 }
 

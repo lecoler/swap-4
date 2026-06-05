@@ -32,11 +32,11 @@ function unwrapProvider(candidate: unknown): Eip1193Provider | null {
 }
 
 function identifyWallet(provider: Eip1193Provider): WalletId {
-  if (provider.isMetaMask) return 'metamask';
   if (provider.isTokenPocket) return 'tokenpocket';
   if (provider.isOkxWallet || provider.isOKExWallet) return 'okx';
   if (provider.isBinance || provider.isBinanceWallet) return 'binance';
   if (provider.isGateWallet) return 'gate';
+  if (provider.isMetaMask) return 'metamask';
   return 'injected';
 }
 
@@ -55,23 +55,27 @@ function targetFromProvider(provider: Eip1193Provider, forcedId?: WalletId): Wal
 export function detectWalletProviders(win: Partial<WalletWindow> = window): WalletTarget[] {
   const found: WalletTarget[] = [];
   const seen = new Set<Eip1193Provider>();
+  const seenIds = new Set<WalletId>();
 
   const add = (provider: Eip1193Provider | null, forcedId?: WalletId) => {
     if (!provider || seen.has(provider)) return;
+    const id = forcedId ?? identifyWallet(provider);
+    if (seenIds.has(id)) return;
     seen.add(provider);
-    found.push(targetFromProvider(provider, forcedId));
+    seenIds.add(id);
+    found.push(targetFromProvider(provider, id));
   };
 
-  const ethereum = win.ethereum;
-  if (ethereum?.providers?.length) {
-    for (const provider of ethereum.providers) add(provider);
-  }
-  add(ethereum ?? null);
   add(unwrapProvider(win.tokenpocket), 'tokenpocket');
   add(unwrapProvider(win.okxwallet), 'okx');
   add(unwrapProvider(win.BinanceChain), 'binance');
   add(unwrapProvider(win.binancew3w), 'binance');
   add(unwrapProvider(win.gatewallet), 'gate');
+  const ethereum = win.ethereum;
+  if (ethereum?.providers?.length) {
+    for (const provider of ethereum.providers) add(provider);
+  }
+  add(ethereum ?? null);
 
   return found;
 }

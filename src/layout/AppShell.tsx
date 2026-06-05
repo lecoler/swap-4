@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { hasStoredChainId, readStoredChainId, storeChainId } from '../app/chain-persistence';
+import { readStoredChainId, storeChainId } from '../app/chain-persistence';
 import { SUPPORTED_CHAINS } from '../config/chains';
 import { routeFromLocation } from '../app/router';
 import type { AppRoute } from '../app/routes';
@@ -67,15 +67,15 @@ export function AppShell() {
     const storedWalletId = getStoredWalletId();
     const target = detected.find((item) => item.id === storedWalletId);
     if (target) {
-      readWalletConnection(target.provider, target.id)
+      readWalletConnection(target.provider, target.id, { requestAccounts: 'ifPermissioned' })
         .then((nextWallet) => {
           if (!nextWallet) {
             clearStoredWalletId();
             return;
           }
           setWallet(nextWallet);
-          // 首次没有用户链缓存时，优先使用钱包当前链；已有缓存时尊重用户上次选择。
-          if (!hasStoredChainId(SUPPORTED_CHAINS) && SUPPORTED_CHAINS.some((chain) => chain.id === nextWallet.chainId)) {
+          // 钱包当前链代表用户本次实际进入 DApp 前选择的网络，支持链时同步为项目网络。
+          if (SUPPORTED_CHAINS.some((chain) => chain.id === nextWallet.chainId)) {
             storeChainId(nextWallet.chainId);
             setChainId(nextWallet.chainId);
           }
@@ -143,6 +143,10 @@ export function AppShell() {
     const nextWallet = await requestWalletConnection(target.provider, target.id);
     storeWalletId(nextWallet.walletId);
     setWallet(nextWallet);
+    if (SUPPORTED_CHAINS.some((chain) => chain.id === nextWallet.chainId)) {
+      storeChainId(nextWallet.chainId);
+      setChainId(nextWallet.chainId);
+    }
     setWalletOpen(false);
     return nextWallet;
   };
@@ -154,10 +158,6 @@ export function AppShell() {
     }
     const detected = detectWalletProviders();
     setWallets(detected);
-    if (detected.length === 1) {
-      void connectWallet(detected[0]);
-      return;
-    }
     setWalletOpen(true);
   };
 

@@ -22,6 +22,7 @@ interface SwapPanelProps {
   receiveAmount: string;
   payBalance?: string;
   receiveBalance?: string;
+  walletConnected?: boolean;
   payLoading?: boolean;
   receiveLoading?: boolean;
   status: SwapStatus;
@@ -56,6 +57,7 @@ export function SwapPanel(props: SwapPanelProps) {
     tokenOut: props.tokenOut,
     payAmount: props.payAmount,
     payBalance: props.payBalance,
+    walletConnected: props.walletConnected,
     text: {
       submit: t('swap.submit'),
       finalLoading: t('swap.submitFinalLoading'),
@@ -69,6 +71,7 @@ export function SwapPanel(props: SwapPanelProps) {
       inputAmount: t('swap.submitInputAmount'),
       invalidAmount: t('swap.submitInvalidAmount'),
       insufficientBalance: t('swap.submitInsufficientBalance'),
+      connectWallet: t('swap.submitConnectWallet'),
       quoteUnavailable: t('swap.submitQuoteUnavailable'),
     },
   });

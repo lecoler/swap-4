@@ -22,6 +22,7 @@ const text = {
   inputAmount: '输入金额',
   invalidAmount: '请输入有效金额',
   insufficientBalance: '余额不足',
+  connectWallet: '请先连接钱包',
   quoteUnavailable: '暂无报价',
 };
 
@@ -88,6 +89,24 @@ describe('resolveSubmitState', () => {
     ).toEqual({
       text: '交易',
       disabled: false,
+    });
+  });
+
+  it('prompts wallet connection while keeping the button clickable', () => {
+    expect(
+      resolveSubmitState({
+        status: 'idle',
+        tokenIn: token,
+        tokenOut: token,
+        payAmount: '1',
+        payBalance: '1.5',
+        walletConnected: false,
+        text,
+      }),
+    ).toEqual({
+      text: '请先连接钱包',
+      disabled: false,
+      reason: 'connectWallet',
     });
   });
 

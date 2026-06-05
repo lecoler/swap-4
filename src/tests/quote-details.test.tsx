@@ -138,6 +138,21 @@ describe('QuoteDetails', () => {
     expect(container.textContent).toContain('1 USDT = $1');
   });
 
+  it('formats tiny USD token prices with subscript zero notation', () => {
+    const { container } = render(
+      <QuoteDetails
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        prices={{
+          [worldCup.address.toLowerCase()]: 0.000000000417714236333214,
+        }}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.textContent).toContain('1 World Cup = $0.0₉417714');
+  });
+
   it('renders a price refresh progress ring with the polling interval', () => {
     const { container } = render(
       <QuoteDetails

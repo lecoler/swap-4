@@ -28,12 +28,9 @@ export function AppHeader(props: AppHeaderProps) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const currentChain = props.chains.find((chain) => chain.id === props.chainId) ?? props.chains[0];
   const chainAsset = getChainAsset(currentChain.id);
+  const walletNetworkMismatch = Boolean(props.wallet && props.wallet.chainId !== props.chainId);
   const walletAsset = props.wallet ? getWalletAsset(props.wallet.walletId) : undefined;
-  const walletLabel = props.wallet
-    ? compactWalletAddress(props.wallet.account)
-    : props.wallets.length
-      ? t('header.connectWallet')
-      : t('header.openWallet');
+  const walletLabel = props.wallet ? compactWalletAddress(props.wallet.account) : t('header.connectWallet');
   const mobileWalletLabel = props.wallet ? `...${props.wallet.account.slice(-4)}` : walletLabel;
   const navigateMobileRoute = (route: AppRoute) => {
     props.onNavigate(route);
@@ -71,9 +68,15 @@ export function AppHeader(props: AppHeaderProps) {
         ))}
       </nav>
       <div class="top-actions">
-        <button class="button chain-pill" type="button" onClick={props.onOpenNetwork} aria-label={t('header.network')}>
+        <button
+          class={`button chain-pill${walletNetworkMismatch ? ' mismatch' : ''}`}
+          title={walletNetworkMismatch ? t('header.networkMismatchTip') : currentChain.name}
+          type="button"
+          onClick={props.onOpenNetwork}
+          aria-label={walletNetworkMismatch ? t('header.networkMismatch') : t('header.network')}
+        >
           <img class="asset-icon" src={chainAsset.src} alt="" />
-          <span>{currentChain.name}</span>
+          <span>{walletNetworkMismatch ? t('header.networkMismatch') : currentChain.name}</span>
           <span class="chevron-icon" aria-hidden="true" />
         </button>
         <SelectControl

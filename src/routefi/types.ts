@@ -75,6 +75,12 @@ export interface TxPayload {
   to: Address;
   data: `0x${string}`;
   value?: string;
+  gas?: string;
+  gasLimit?: string;
+  gasPrice?: string;
+  maxFeePerGas?: string;
+  maxPriorityFeePerGas?: string;
+  nonce?: string;
 }
 
 export interface FinalQuote {

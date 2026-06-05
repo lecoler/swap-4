@@ -152,7 +152,7 @@ describe('SwapPage quote timing', () => {
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await flushEffects();
 
-    expect(screen.getByRole('button', { name: '交易' }).textContent).toBe('交易');
+    expect(screen.getByRole('button', { name: '请先连接钱包' }).textContent).toBe('请先连接钱包');
     await act(async () => {
       await vi.advanceTimersByTimeAsync(199);
     });
@@ -164,7 +164,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     expect(previewCalls(fetcher)).toHaveLength(1);
-    await waitFor(() => expect(screen.getByRole('button', { name: '交易' })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy());
   });
 
   it('shows quote details only after the user enters an amount', async () => {
@@ -321,7 +321,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('600');
-    expect(screen.getByRole('button', { name: '交易' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy();
   });
 
   it('clears local estimates and shows route loading after selecting another token', async () => {
@@ -347,7 +347,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('');
-    expect(screen.getByRole('button', { name: '交易' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy();
   });
 
   it('prefetches a seed quote and uses it for instant local estimates', async () => {

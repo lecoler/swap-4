@@ -11,11 +11,11 @@
 | 产物 | gzip 体积 | 说明 |
 | --- | ---: | --- |
 | `dist/index.html` | 0.31KB | 静态入口 HTML |
-| `assets/index-*.css` | 8.86KB | 全局样式 |
-| `assets/index-*.js` | 6.41KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 33.51KB | 主应用逻辑 |
+| `assets/index-*.css` | 8.87KB | 全局样式 |
+| `assets/index-*.js` | 6.42KB | 运行时能力检测与应用入口 |
+| `assets/App-*.js` | 34.62KB | 主应用逻辑 |
 | `assets/createTransport-*.js` | 76.07KB | `viem` 相关 Web3 transport 逻辑 |
-| `assets/transactions-*.js` | 5.73KB | 交易相关逻辑 |
+| `assets/transactions-*.js` | 5.81KB | 交易相关逻辑 |
 | `assets/SwapChartDialog-*.js` | 3.31KB | K 线弹层，按需加载 |
 | `assets/TokenSelector-*.js` | 2.25KB | 选择代币弹层，按需加载 |
 | `assets/SwapSettingsDialog-*.js` | 2.46KB | 设置弹层，按需加载 |

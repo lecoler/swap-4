@@ -107,6 +107,26 @@ describe('AppHeader', () => {
     expect(walletButton.querySelector('.wallet-action-icon')).toBeTruthy();
   });
 
+  it('shows a network mismatch label when wallet chain differs from the app chain', () => {
+    render(
+      <AppHeader
+        activeRoute={APP_ROUTES[0]}
+        chains={chains}
+        chainId={56}
+        wallet={{ ...wallet, chainId: 1 }}
+        wallets={[]}
+        locale="zh-CN"
+        onNavigate={vi.fn()}
+        onOpenNetwork={vi.fn()}
+        onConnect={vi.fn()}
+        onLocaleChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: '网络不一致' })).toBeTruthy();
+    expect(screen.getByText('网络不一致')).toBeTruthy();
+  });
+
   it('renders desktop routes and a mobile drawer entry without the old mobile bottom nav', () => {
     render(
       <AppHeader

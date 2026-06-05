@@ -1,7 +1,13 @@
 import type { Token } from '../routefi/types';
 import type { SwapStatus } from './swap-machine';
 
-export type SubmitBlockReason = 'selectToken' | 'inputAmount' | 'invalidAmount' | 'insufficientBalance' | 'quoteUnavailable';
+export type SubmitBlockReason =
+  | 'selectToken'
+  | 'inputAmount'
+  | 'invalidAmount'
+  | 'insufficientBalance'
+  | 'connectWallet'
+  | 'quoteUnavailable';
 
 export interface SubmitStateInput {
   status: SwapStatus;
@@ -9,6 +15,7 @@ export interface SubmitStateInput {
   tokenOut?: Token;
   payAmount: string;
   payBalance?: string;
+  walletConnected?: boolean;
   tokenSymbol?: string;
   text: {
     submit: string;
@@ -23,6 +30,7 @@ export interface SubmitStateInput {
     inputAmount: string;
     invalidAmount: string;
     insufficientBalance: string;
+    connectWallet: string;
     quoteUnavailable: string;
   };
 }
@@ -80,6 +88,10 @@ export function resolveSubmitState(input: SubmitStateInput): SubmitState {
 
   if (hasInsufficientBalance(amount, input.payBalance)) {
     return { text: input.text.insufficientBalance, disabled: true, reason: 'insufficientBalance' };
+  }
+
+  if (input.walletConnected === false) {
+    return { text: input.text.connectWallet, disabled: false, reason: 'connectWallet' };
   }
 
   if (input.status === 'quoteUnavailable') {

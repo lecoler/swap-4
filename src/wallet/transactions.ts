@@ -12,12 +12,25 @@ function toBigIntValue(value?: string): bigint | undefined {
 
 async function sendTxPayload(state: WalletState, tx: TxPayload): Promise<`0x${string}`> {
   const client = createSelectedWalletClient(state);
-  return client.sendTransaction({
+  const gas = toBigIntValue(tx.gas ?? tx.gasLimit);
+  const gasPrice = toBigIntValue(tx.gasPrice);
+  const maxFeePerGas = toBigIntValue(tx.maxFeePerGas);
+  const maxPriorityFeePerGas = toBigIntValue(tx.maxPriorityFeePerGas);
+  const request: Record<string, unknown> = {
     account: state.account,
     to: tx.to,
     data: tx.data,
     value: toBigIntValue(tx.value),
-  });
+  };
+  if (gas) request.gas = gas;
+  if (tx.nonce) request.nonce = Number(tx.nonce);
+  if (maxFeePerGas || maxPriorityFeePerGas) {
+    if (maxFeePerGas) request.maxFeePerGas = maxFeePerGas;
+    if (maxPriorityFeePerGas) request.maxPriorityFeePerGas = maxPriorityFeePerGas;
+  } else if (gasPrice) {
+    request.gasPrice = gasPrice;
+  }
+  return client.sendTransaction(request as Parameters<typeof client.sendTransaction>[0]);
 }
 
 export async function submitApproveTx(

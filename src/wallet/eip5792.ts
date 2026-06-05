@@ -40,12 +40,29 @@ function decimalToHex(value?: string): `0x${string}` | undefined {
   return `0x${BigInt(value).toString(16)}`;
 }
 
-function toCall(tx: TxPayload): { to: `0x${string}`; data?: `0x${string}`; value?: `0x${string}` } {
+function toCall(tx: TxPayload): {
+  to: `0x${string}`;
+  data?: `0x${string}`;
+  value?: `0x${string}`;
+  gas?: `0x${string}`;
+  gasPrice?: `0x${string}`;
+  maxFeePerGas?: `0x${string}`;
+  maxPriorityFeePerGas?: `0x${string}`;
+} {
   const value = decimalToHex(tx.value);
+  const gas = decimalToHex(tx.gas ?? tx.gasLimit);
+  const gasPrice = decimalToHex(tx.gasPrice);
+  const maxFeePerGas = decimalToHex(tx.maxFeePerGas);
+  const maxPriorityFeePerGas = decimalToHex(tx.maxPriorityFeePerGas);
+  const usesEip1559Fees = Boolean(maxFeePerGas || maxPriorityFeePerGas);
   return {
     to: tx.to,
     data: tx.data,
     ...(value ? { value } : {}),
+    ...(gas ? { gas } : {}),
+    ...(!usesEip1559Fees && gasPrice ? { gasPrice } : {}),
+    ...(maxFeePerGas ? { maxFeePerGas } : {}),
+    ...(maxPriorityFeePerGas ? { maxPriorityFeePerGas } : {}),
   };
 }
 
