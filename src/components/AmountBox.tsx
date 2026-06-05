@@ -54,11 +54,13 @@ export function AmountBox(props: AmountBoxProps) {
   return (
     <section class="amount-box">
       <div class="amount-meta">
-        <span class="amount-label">{props.label}</span>
+        <span class="amount-label-line">
+          <span class="amount-label">{props.label}</span>
+          {props.loading ? <span class="input-spinner" aria-label={t('swap.priceConfirming')} /> : null}
+        </span>
         <span class="muted amount-balance" aria-label={t('swap.balance', { balance: balanceText })}>
           <span class="balance-icon" aria-hidden="true" />
           <span class="amount-balance-value">{balanceText}</span>
-          {props.loading ? <span class="input-spinner" aria-label={t('swap.priceConfirming')} /> : null}
         </span>
       </div>
       <div class="amount-row">

@@ -13,7 +13,6 @@ export interface InternalPoolToken extends Token {
   internalPoolKind?: InternalPoolKind;
   poolType?: string;
   isInternalPool?: boolean;
-  ownerAddress?: string;
 }
 
 export interface InternalPoolContext {

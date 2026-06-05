@@ -1,28 +1,59 @@
 import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult, QuoteSource } from '../quote-source';
 import { QuoteUnsupportedError } from '../quote-source';
-import { ZERO_ADDRESS } from '../../config/chains';
 import { t } from '../../i18n';
 import { decimalToUnits } from '../../swap/amount';
-import { detectInternalPool } from './internal-pool-detector';
 import { flapAbi, getFlapContracts } from './flap-contracts';
 import { buildFlapRouteLabel } from './flap-mapper';
 import { createInternalPublicClient } from './internal-public-client';
+import { findInternalRaisedToken } from './internal-raised-tokens';
+import type { InternalPoolMatch } from './internal-pool-types';
+import { resolveInternalPool } from './internal-pool-resolver';
+
+interface FlapTokenInfo {
+  status: number;
+  reserve: bigint;
+  circulatingSupply: bigint;
+  price: bigint;
+  tokenVersion: number;
+  r: bigint;
+  h: bigint;
+  k: bigint;
+  dexSupplyThresh: bigint;
+  quoteTokenAddress: `0x${string}`;
+  nativeToQuoteSwapEnabled: boolean;
+  extensionID: `0x${string}`;
+  taxRate: bigint;
+  pool: `0x${string}`;
+  progress: bigint;
+  lpFeeProfile: number;
+  dexId: number;
+}
+
+export interface FlapRawQuote {
+  kind: 'flap';
+  match: InternalPoolMatch;
+  contracts: NonNullable<ReturnType<typeof getFlapContracts>>;
+  tokenInfo: FlapTokenInfo;
+  inputAmount: bigint;
+  outputAmount: bigint;
+  minOutputAmount: bigint;
+}
 
 export class FlapQuoteSource implements QuoteSource {
   readonly id = 'flap' as const;
   readonly name = 'Flap';
   readonly priority = 90;
 
-  supports(context: QuoteRequestContext): boolean {
-    return detectInternalPool({
+  async supports(context: QuoteRequestContext): Promise<boolean> {
+    return (await resolveInternalPool('flap', {
       chainId: context.chainId,
       inputToken: context.inputToken,
       outputToken: context.outputToken,
-    })?.kind === 'flap';
+    }))?.kind === 'flap';
   }
 
   async quote(context: QuoteRequestContext, options: QuoteRequestOptions): Promise<QuoteResult> {
-    const match = detectInternalPool({
+    const match = await resolveInternalPool('flap', {
       chainId: context.chainId,
       inputToken: context.inputToken,
       outputToken: context.outputToken,
@@ -39,37 +70,73 @@ export class FlapQuoteSource implements QuoteSource {
 
     const inputAmount = BigInt(decimalToUnits(context.payAmount, context.inputToken.decimals));
     const client = createInternalPublicClient(context.chainId);
-    const outputAmount = await client
-      .simulateContract({
-        address: contracts.contract,
-        abi: flapAbi,
-        functionName: 'quoteExactInput',
-        account: context.account ?? ZERO_ADDRESS,
-        args: [
-          {
-            inputToken: context.inputToken.address,
-            outputToken: context.outputToken.address,
-            inputAmount,
-          },
-        ],
-      })
-      .then((result) => result.result);
-    const amountOutMin = applySlippage(outputAmount, context.slippageBps);
+    const [tokenInfoRaw, outputAmount] = await client.multicall({
+      allowFailure: false,
+      contracts: [
+        {
+          address: contracts.contract,
+          abi: flapAbi,
+          functionName: 'getTokenV7',
+          args: [match.mainTokenAddress],
+        },
+        {
+          address: contracts.contract,
+          abi: flapAbi,
+          functionName: 'quoteExactInput',
+          args: [
+            {
+              inputToken: context.inputToken.address,
+              outputToken: context.outputToken.address,
+              inputAmount,
+            },
+          ],
+        },
+      ] as any,
+    });
+    const tokenInfo = normalizeFlapTokenInfo(tokenInfoRaw);
+    const quotedOutputAmount = outputAmount as bigint;
+    const amountOutMinValue = applySlippageValue(quotedOutputAmount, context.slippageBps);
+    const amountOutMin = amountOutMinValue.toString();
     const routeLabel = buildFlapRouteLabel(match);
+    const raisedToken = findInternalRaisedToken('flap', match.raisedTokenAddress);
+    const raw: FlapRawQuote = {
+      kind: 'flap',
+      match,
+      contracts,
+      tokenInfo,
+      inputAmount,
+      outputAmount: quotedOutputAmount,
+      minOutputAmount: amountOutMinValue,
+    };
 
     return {
       sourceId: this.id,
       requestKey: options.requestKey,
       inputAmount: inputAmount.toString(),
-      outputAmount: outputAmount.toString(),
+      outputAmount: quotedOutputAmount.toString(),
       routeLabel,
       routeTokens: [context.inputToken.address, context.outputToken.address],
       dexType: routeLabel,
       minReceiveAmount: amountOutMin,
+      internalDetails: {
+        kind: 'flap',
+        status: Number(tokenInfo.status),
+        taxRateText: trimPercent(Number(tokenInfo.taxRate) / 100),
+        progressRate: buildProgressRate(tokenInfo.progress),
+        availableAmount: tokenInfo.circulatingSupply.toString(),
+        availableSymbol: context.outputToken.address.toLowerCase() === match.mainTokenAddress.toLowerCase()
+          ? context.outputToken.symbol
+          : context.inputToken.symbol,
+        availableTokenAddress: match.mainTokenAddress,
+        raisedAmount: tokenInfo.reserve.toString(),
+        saleRaisedAmount: buildFlapSaleRaisedAmount(tokenInfo.reserve, tokenInfo.progress),
+        raisedSymbol: raisedToken?.symbol,
+        raisedTokenAddress: match.raisedTokenAddress,
+      },
       preview: {
         previewQuoteId: `internal-${this.id}-${options.requestKey}`,
         quoteSide: 'EXACT_INPUT',
-        expectedAmountOut: outputAmount.toString(),
+        expectedAmountOut: quotedOutputAmount.toString(),
         amountOutMin,
         route: {
           label: routeLabel,
@@ -78,11 +145,89 @@ export class FlapQuoteSource implements QuoteSource {
         },
         source: this.id,
       },
-      raw: { outputAmount },
+      raw,
     };
   }
 }
 
-function applySlippage(amount: bigint, slippageBps: number): string {
-  return ((amount * BigInt(Math.max(0, 10000 - slippageBps))) / 10000n).toString();
+function applySlippageValue(amount: bigint, slippageBps: number): bigint {
+  return (amount * BigInt(Math.max(0, 10000 - slippageBps))) / 10000n;
+}
+
+function buildProgressRate(progress: bigint): number {
+  const base = 10n ** 18n;
+  const value = Number((progress * 10000n) / base) / 100;
+  return Math.max(0, Math.min(100, value));
+}
+
+function buildFlapSaleRaisedAmount(reserve: bigint, progress: bigint): string | undefined {
+  if (reserve <= 0n || progress <= 0n) return undefined;
+  return ((reserve * (10n ** 18n)) / progress).toString();
+}
+
+function trimPercent(value: number): string {
+  return value.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
+}
+
+function normalizeFlapTokenInfo(value: unknown): FlapTokenInfo {
+  if (Array.isArray(value)) {
+    const parts = value as unknown as readonly [
+      number,
+      bigint,
+      bigint,
+      bigint,
+      number,
+      bigint,
+      bigint,
+      bigint,
+      bigint,
+      `0x${string}`,
+      boolean,
+      `0x${string}`,
+      bigint,
+      `0x${string}`,
+      bigint,
+      number,
+      number,
+    ];
+    const [
+      status,
+      reserve,
+      circulatingSupply,
+      price,
+      tokenVersion,
+      r,
+      h,
+      k,
+      dexSupplyThresh,
+      quoteTokenAddress,
+      nativeToQuoteSwapEnabled,
+      extensionID,
+      taxRate,
+      pool,
+      progress,
+      lpFeeProfile,
+      dexId,
+    ] = parts;
+    return {
+      status: Number(status),
+      reserve,
+      circulatingSupply,
+      price,
+      tokenVersion: Number(tokenVersion),
+      r,
+      h,
+      k,
+      dexSupplyThresh,
+      quoteTokenAddress,
+      nativeToQuoteSwapEnabled,
+      extensionID,
+      taxRate,
+      pool,
+      progress,
+      lpFeeProfile: Number(lpFeeProfile),
+      dexId: Number(dexId),
+    };
+  }
+  return value as FlapTokenInfo;
 }

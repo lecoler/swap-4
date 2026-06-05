@@ -35,6 +35,12 @@ describe('TokenAvatar', () => {
     expect((getByAltText('MOMO') as HTMLImageElement).getAttribute('src')).toBe(fallback.src);
   });
 
+  it('uses token logoUrl when metadata provides a token image', () => {
+    const { getByAltText } = render(<TokenAvatar token={{ ...unknown, logoUrl: 'https://assets.example/momo.png' }} />);
+
+    expect((getByAltText('MOMO') as HTMLImageElement).getAttribute('src')).toBe('https://assets.example/momo.png');
+  });
+
   it('can hide the chain badge and exposes size classes', () => {
     const { container } = render(<TokenAvatar token={usdt} size="lg" showChainBadge={false} />);
 

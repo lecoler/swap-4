@@ -22,6 +22,21 @@ export interface QuoteRequestOptions {
   requestKey: string;
 }
 
+export interface InternalQuoteDetails {
+  kind: 'fourmeme' | 'flap';
+  status?: number;
+  launchTime?: number;
+  taxRateText?: string;
+  progressRate?: number;
+  availableAmount?: string;
+  availableSymbol?: string;
+  availableTokenAddress?: string;
+  raisedAmount?: string;
+  raisedSymbol?: string;
+  raisedTokenAddress?: string;
+  saleRaisedAmount?: string;
+}
+
 export interface QuoteResult {
   sourceId: QuoteSourceId;
   requestKey: string;
@@ -35,6 +50,7 @@ export interface QuoteResult {
   maxPayAmount?: string;
   previewRequest?: PreviewRequest;
   preview?: PreviewQuote;
+  internalDetails?: InternalQuoteDetails;
   raw: unknown;
 }
 

@@ -77,6 +77,23 @@ describe('QuoteDetails', () => {
     expect(text.indexOf('兑换路径')).toBeGreaterThan(text.indexOf('DEX 类型'));
   });
 
+  it('renders internal DEX icons in the DEX type row', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_1',
+          quoteSide: 'EXACT_INPUT',
+          route: { label: 'FourMeme', path: [usdt.address, worldCup.address] },
+        }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.querySelector('.detail-value img')?.getAttribute('src')).toBe('/assets/pools/fourmemev2.jpeg');
+  });
+
   it('shows only minimum receive amount for exact-input quotes', () => {
     const { container } = render(
       <QuoteDetails
@@ -151,6 +168,74 @@ describe('QuoteDetails', () => {
     );
 
     expect(container.textContent).toContain('1 World Cup = $0.0₉417714');
+  });
+
+  it('falls back to the quote rate when USD price is unavailable', () => {
+    const { container } = render(
+      <QuoteDetails
+        quoteResult={{
+          sourceId: 'fourmeme',
+          requestKey: 'k1',
+          inputAmount: '1000000000000000000',
+          outputAmount: '2500000000000000000000',
+          routeLabel: 'FourMeme',
+          routeTokens: [usdt.address, worldCup.address],
+          raw: {},
+        }}
+        tokenIn={{ ...usdt, symbol: 'BNB' }}
+        tokenOut={{ ...worldCup, symbol: 'Weston' }}
+        prices={{
+          [worldCup.address.toLowerCase()]: Number.NaN,
+        }}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.textContent).toContain('1 Weston = 0.0004 BNB');
+  });
+
+  it('normalizes ratio progress values before rendering the progress bar', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{ previewQuoteId: 'pq_1', quoteSide: 'EXACT_INPUT' }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        internalDetails={{ kind: 'flap', progressRate: 0.42 }}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.textContent).toContain('42%');
+    expect(container.querySelector('.internal-progress-track span')?.getAttribute('style')).toContain('width: 42%');
+  });
+
+  it('shows seed internal details without showing quote limit rows', () => {
+    const { container } = render(
+      <QuoteDetails
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        quoteResult={{
+          sourceId: 'fourmeme',
+          requestKey: 'seed',
+          routeLabel: 'FourMeme',
+          routeTokens: [usdt.address, worldCup.address],
+          dexType: 'FourMeme',
+          raw: {},
+        }}
+        internalDetails={{ kind: 'fourmeme', progressRate: 38, availableAmount: '1000000000000000000', availableSymbol: 'World Cup' }}
+        slippageBps={500}
+      />,
+    );
+    const text = container.textContent ?? '';
+
+    expect(container.querySelector('.quote-details-extra.expanded')).toBeTruthy();
+    expect(text).toContain('DEX 类型');
+    expect(text).toContain('FourMeme');
+    expect(container.querySelector('.detail-value img')?.getAttribute('src')).toBe('/assets/pools/fourmemev2.jpeg');
+    expect(text).toContain('进度');
+    expect(text).toContain('38%');
+    expect(text).not.toContain('最小接收数量');
+    expect(text).not.toContain('最大支付数量');
   });
 
   it('renders a price refresh progress ring with the polling interval', () => {

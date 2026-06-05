@@ -13,6 +13,8 @@ export type SwapStatus =
   | 'swapSubmitting'
   | 'needApprove'
   | 'quoteUnavailable'
+  | 'launched'
+  | 'tradingUnavailable'
   | 'rateLimited'
   | 'error';
 

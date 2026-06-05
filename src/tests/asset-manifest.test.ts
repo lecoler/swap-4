@@ -23,6 +23,8 @@ describe('asset manifest', () => {
   it('maps route labels to pool assets', () => {
     expect(getPoolAsset('PancakeSwap V3')?.label).toBe('PancakeSwap V3');
     expect(getPoolAsset('Uniswap V2')?.label).toBe('Uniswap V2');
+    expect(getPoolAsset('FourMeme')?.src).toBe('/assets/pools/fourmemev2.jpeg');
+    expect(getPoolAsset('Flap')?.src).toBe('/assets/pools/flap.png');
     expect(getPoolAsset('Unknown')).toBeUndefined();
   });
 });

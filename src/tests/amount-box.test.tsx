@@ -56,12 +56,13 @@ describe('AmountBox', () => {
     expect(container.textContent).toContain('注意');
   });
 
-  it('keeps the loading spinner out of the amount input row', () => {
+  it('shows the quote loading spinner beside the label instead of the balance', () => {
     const { container } = render(
       <AmountBox label="支付" amount="1" balance="1" loading onAmount={vi.fn()} onToken={vi.fn()} />,
     );
 
     expect(container.querySelector('.amount-row .input-spinner')).toBeNull();
-    expect(container.querySelector('.amount-balance .input-spinner')).toBeTruthy();
+    expect(container.querySelector('.amount-label-line .input-spinner')).toBeTruthy();
+    expect(container.querySelector('.amount-balance .input-spinner')).toBeNull();
   });
 });

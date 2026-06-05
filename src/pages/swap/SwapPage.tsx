@@ -12,11 +12,14 @@ import { RouteFiClient } from '../../routefi/client';
 import { friendlyError } from '../../routefi/errors';
 import type { FinalQuote, PreviewQuote, Token } from '../../routefi/types';
 import { createDefaultQuoteSourceRegistry } from '../../quotes/default-quote-source-registry';
-import type { QuoteSide as SourceQuoteSide } from '../../quotes/quote-source';
+import type { QuoteResult, QuoteSide as SourceQuoteSide } from '../../quotes/quote-source';
+import { detectInternalPool } from '../../quotes/internal/internal-pool-detector';
+import { findInternalRaisedToken } from '../../quotes/internal/internal-raised-tokens';
+import type { InternalPoolKind } from '../../quotes/internal/internal-pool-types';
 import { requestQuoteFromRegistry } from '../../quotes/quote-polling';
 import { decimalToUnits, limitDecimalPlaces, unitsToDecimal } from '../../swap/amount';
 import { buildQuoteCacheKey, getCachedPreview, setCachedPreview } from '../../swap/quote-cache';
-import { deriveQuoteDisplayState } from '../../swap/quote-display';
+import { deriveQuoteDisplayState, selectDisplayQuoteResult } from '../../swap/quote-display';
 import {
   buildQuoteRate,
   estimateAmountIn,
@@ -131,6 +134,48 @@ function toSourceQuoteSide(side: 'EXACT_INPUT' | 'EXACT_OUTPUT'): SourceQuoteSid
   return side === 'EXACT_INPUT' ? 'exactIn' : 'exactOut';
 }
 
+function resolveQuoteReadyStatus(result: QuoteResult): SwapStatus {
+  const details = result.internalDetails;
+  if (!details) return 'previewReady';
+  if (details.progressRate !== undefined && details.progressRate >= 100) return 'launched';
+  if (details.kind === 'fourmeme' && details.status !== undefined && details.status !== 0) return 'tradingUnavailable';
+  if (details.kind === 'flap' && details.status !== undefined && details.status !== 1) return 'tradingUnavailable';
+  return 'previewReady';
+}
+
+function sameTokenAddress(a: string | undefined, b: string | undefined): boolean {
+  return Boolean(a && b && a.toLowerCase() === b.toLowerCase());
+}
+
+function resolveRaisedToken(
+  chainId: number,
+  kind: InternalPoolKind,
+  address: string,
+  tokens: Token[],
+): Token | undefined {
+  const existing = tokens.find((token) => sameTokenAddress(token.address, address));
+  if (existing) return existing;
+  const raised = findInternalRaisedToken(kind, address);
+  if (!raised) return undefined;
+  const chain = getChain(chainId);
+  return {
+    chainId,
+    address: raised.address,
+    symbol: raised.symbol,
+    name: sameTokenAddress(raised.address, ZERO_ADDRESS) ? chain.nativeCurrency.name : raised.symbol,
+    decimals: raised.decimals,
+  };
+}
+
+function resolveDefaultOppositeToken(chainId: number, side: EditedSide, selectedToken: Token, tokens: Token[]): Token | undefined {
+  const defaults = resolveDefaultTokenPair(chainId, tokens.length ? tokens : fallbackTokens(chainId));
+  const preferred = side === 'pay' ? defaults.tokenOut : defaults.tokenIn;
+  const fallback = side === 'pay' ? defaults.tokenIn : defaults.tokenOut;
+  if (preferred && !sameTokenAddress(preferred.address, selectedToken.address)) return preferred;
+  if (fallback && !sameTokenAddress(fallback.address, selectedToken.address)) return fallback;
+  return undefined;
+}
+
 interface SwapPageProps {
   chainId: number;
   wallet?: WalletState;
@@ -153,6 +198,9 @@ export function SwapPage(props: SwapPageProps) {
   const [slippageBps, setSlippageBps] = useState(() => getStoredSlippageBps());
   const [status, setStatus] = useState<SwapStatus>('idle');
   const [preview, setPreview] = useState<PreviewQuote>();
+  const [quoteResult, setQuoteResult] = useState<QuoteResult>();
+  const [seedQuoteResult, setSeedQuoteResult] = useState<QuoteResult>();
+  const [lastInternalQuoteResult, setLastInternalQuoteResult] = useState<QuoteResult>();
   const [previewKey, setPreviewKey] = useState('');
   const [executablePreviewKey, setExecutablePreviewKey] = useState('');
   const [currentQuoteKey, setCurrentQuoteKey] = useState('');
@@ -172,6 +220,8 @@ export function SwapPage(props: SwapPageProps) {
   const [payBalance, setPayBalance] = useState<string>();
   const [receiveBalance, setReceiveBalance] = useState<string>();
   const [selectorSide, setSelectorSide] = useState<EditedSide | null>(null);
+  const [lastManualSelectionSide, setLastManualSelectionSide] = useState<EditedSide>();
+  const [internalModeKind, setInternalModeKind] = useState<InternalPoolKind>();
   const [manageOpen, setManageOpen] = useState(false);
   const [manageReturnSide, setManageReturnSide] = useState<EditedSide | null>(null);
   const [tokenSelectionReady, setTokenSelectionReady] = useState(false);
@@ -239,6 +289,15 @@ export function SwapPage(props: SwapPageProps) {
     status === 'swapSubmitting';
   const geckoNetwork = getChain(chainId).geckoNetwork;
   const pricePollIntervalMs = hasActiveAmount ? PRICE_ACTIVE_POLL_INTERVAL_MS : PRICE_IDLE_POLL_INTERVAL_MS;
+  const receiveInputReadonly = internalModeKind === 'flap' || quoteResult?.sourceId === 'flap';
+  const displayQuoteResult = selectDisplayQuoteResult({
+    hasActiveAmount,
+    quoteResult,
+    seedQuoteResult,
+    lastInternalQuoteResult,
+  });
+  const displayPreview = hasActiveAmount ? preview : undefined;
+  const showSwapDetails = hasActiveAmount || Boolean(seedQuoteResult?.internalDetails);
 
   useQuotePolling({
     enabled: isPreviewFresh,
@@ -254,9 +313,12 @@ export function SwapPage(props: SwapPageProps) {
       if (result.requestKey !== currentQuoteKey || !result.preview || !result.previewRequest) return;
       setCachedPreview(currentQuoteKey, result.preview);
       setPreview(result.preview);
+      setQuoteResult(result);
+      setLastInternalQuoteResult(result.internalDetails ? result : undefined);
+      setInternalModeKind(result.internalDetails?.kind);
       setPreviewKey(currentQuoteKey);
-      setExecutablePreviewKey(result.sourceId === 'routefi' ? currentQuoteKey : '');
-      if (result.sourceId !== 'routefi') setStatus('quoteUnavailable');
+      setExecutablePreviewKey(currentQuoteKey);
+      setStatus(resolveQuoteReadyStatus(result));
       setEstimatedQuoteActive(false);
       const nextRate = buildQuoteRate(result.previewRequest, result.preview, 'confirmed');
       if (nextRate) setQuoteRate(nextRate);
@@ -315,6 +377,59 @@ export function SwapPage(props: SwapPageProps) {
   }, [chainId, tokenIn, tokenOut, tokenSelectionReady]);
 
   useEffect(() => {
+    if (!tokenSelectionReady || !tokenIn || !tokenOut || chainId !== 56) return;
+    const context = {
+      chainId,
+      inputToken: tokenIn,
+      outputToken: tokenOut,
+    };
+    const localInternalMatch = detectInternalPool(context);
+    if (!localInternalMatch && !lastManualSelectionSide) {
+      setInternalModeKind(undefined);
+      return;
+    }
+    let ignore = false;
+
+    const syncInternalRaisedToken = async () => {
+      const { resolveInternalPairCorrection } = await import('../../quotes/internal/internal-pool-resolver');
+      const correction = await resolveInternalPairCorrection(
+        context,
+        lastManualSelectionSide === 'pay' ? 'input' : lastManualSelectionSide === 'receive' ? 'output' : undefined,
+      );
+      if (ignore) return;
+      if (!correction) {
+        setInternalModeKind(undefined);
+        return;
+      }
+
+      const replaceReceive = correction.mainSide === 'input';
+      const currentRaisedToken = replaceReceive ? tokenOut : tokenIn;
+      setInternalModeKind(correction.kind);
+      if (correction.kind === 'flap' && editedSide === 'receive') {
+        setEditedSide('pay');
+        setReceiveAmount('');
+      }
+      if (sameTokenAddress(currentRaisedToken.address, correction.raisedTokenAddress)) return;
+
+      const raisedToken = resolveRaisedToken(chainId, correction.kind, correction.raisedTokenAddress, tokens);
+      if (!raisedToken) return;
+
+      // 内盘真实募集币种来自链上信息，自动替换另一边后必须丢弃旧报价和本地估算。
+      resetQuoteAfterTokenChange();
+      setTokens((current) =>
+        current.some((token) => sameTokenAddress(token.address, raisedToken.address)) ? current : [...current, raisedToken],
+      );
+      if (replaceReceive) setTokenOut(raisedToken);
+      else setTokenIn(raisedToken);
+    };
+
+    void syncInternalRaisedToken();
+    return () => {
+      ignore = true;
+    };
+  }, [chainId, editedSide, lastManualSelectionSide, tokenIn, tokenOut, tokenSelectionReady, tokens]);
+
+  useEffect(() => {
     let ignore = false;
     setPayBalance(undefined);
     setReceiveBalance(undefined);
@@ -344,6 +459,14 @@ export function SwapPage(props: SwapPageProps) {
       ignore = true;
     };
   }, [wallet, tokenIn, tokenOut]);
+
+  useEffect(() => {
+    setSeedQuoteResult(undefined);
+  }, [chainId, tokenIn?.address, tokenOut?.address, activeAmount, slippageBps]);
+
+  useEffect(() => {
+    setLastInternalQuoteResult(undefined);
+  }, [chainId, tokenIn?.address, tokenOut?.address]);
 
   useEffect(() => {
     if (!tokenIn || !tokenOut || activeAmount) return;
@@ -390,6 +513,8 @@ export function SwapPage(props: SwapPageProps) {
         if (!nextRate) return;
         setCachedPreview(quoteKey, seedPreview);
         setQuoteRate(nextRate);
+        setSeedQuoteResult(seedResult.internalDetails ? seedResult : undefined);
+        if (seedResult.internalDetails) setLastInternalQuoteResult(seedResult);
       } catch (seedError) {
         // seed 预询价只用于体感优化，失败不能打断用户正常手动询价。
         if (!isAbortError(seedError)) return;
@@ -406,13 +531,22 @@ export function SwapPage(props: SwapPageProps) {
     setFinalQuote(undefined);
     setExecutablePreviewKey('');
     setError('');
+    setQuoteResult(undefined);
 
     if (!tokenIn || !tokenOut) {
+      return;
+    }
+    if (internalModeKind === 'flap' && editedSide === 'receive') {
+      setStatus('idle');
+      setPreview(undefined);
+      setReceiveAmount('');
+      setEstimatedQuoteActive(false);
       return;
     }
     if (!activeAmount || Number(activeAmount) <= 0) {
       setStatus('idle');
       setPreview(undefined);
+      setQuoteResult(undefined);
       setPreviewKey('');
       setCurrentQuoteKey('');
       setExecutablePreviewKey('');
@@ -489,14 +623,17 @@ export function SwapPage(props: SwapPageProps) {
         if (cancelled) return;
         setCachedPreview(quoteKey, nextPreview);
         setPreview(nextPreview);
+        setQuoteResult(quoteResult);
+        setLastInternalQuoteResult(quoteResult.internalDetails ? quoteResult : undefined);
+        setInternalModeKind(quoteResult.internalDetails?.kind);
         setPreviewKey(quoteKey);
-        setExecutablePreviewKey(quoteResult.sourceId === 'routefi' ? quoteKey : '');
+        setExecutablePreviewKey(quoteKey);
         setEstimatedQuoteActive(false);
         const nextRate = buildQuoteRate(request, nextPreview, 'confirmed');
         if (nextRate) setQuoteRate(nextRate);
         if (quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(nextPreview, tokenOut));
         else setPayAmount(previewInput(nextPreview, tokenIn));
-        setStatus(quoteResult.sourceId === 'routefi' ? 'previewReady' : 'quoteUnavailable');
+        setStatus(resolveQuoteReadyStatus(quoteResult));
       } catch (quoteError) {
         if (isAbortError(quoteError)) {
           finishQuoteTiming(timing, {
@@ -528,7 +665,7 @@ export function SwapPage(props: SwapPageProps) {
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [chainId, tokenIn, tokenOut, activeAmount, editedSide, slippageBps]);
+  }, [chainId, tokenIn, tokenOut, activeAmount, editedSide, slippageBps, internalModeKind]);
 
   useEffect(() => {
     let ignore = false;
@@ -636,11 +773,13 @@ export function SwapPage(props: SwapPageProps) {
       },
       { requestKey: quoteKey },
     );
-    if (quoteResult.sourceId !== 'routefi') throw new Error(t('swap.internalSubmitPending'));
     const nextPreview = quoteResult.preview;
     if (!nextPreview) throw new Error(t('swap.noPreviewQuote'));
     setCachedPreview(quoteKey, nextPreview);
     setPreview(nextPreview);
+    setQuoteResult(quoteResult);
+    setLastInternalQuoteResult(quoteResult.internalDetails ? quoteResult : undefined);
+    setInternalModeKind(quoteResult.internalDetails?.kind);
     setPreviewKey(quoteKey);
     setExecutablePreviewKey(quoteKey);
     setCurrentQuoteKey(quoteKey);
@@ -649,7 +788,8 @@ export function SwapPage(props: SwapPageProps) {
     if (nextRate) setQuoteRate(nextRate);
     if (request.quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(nextPreview, tokenOut));
     else setPayAmount(previewInput(nextPreview, tokenIn));
-    return { request, preview: nextPreview };
+    setStatus(resolveQuoteReadyStatus(quoteResult));
+    return { request, preview: nextPreview, quoteResult };
   };
 
   const submit = async () => {
@@ -715,21 +855,35 @@ export function SwapPage(props: SwapPageProps) {
 
       setStatus('finalLoading');
       const refreshed = isPreviewFresh
-        ? { request: buildCurrentPreviewRequest(activeWallet.account), preview: preview as PreviewQuote }
+        ? { request: buildCurrentPreviewRequest(activeWallet.account), preview: preview as PreviewQuote, quoteResult }
         : await refreshExecutablePreview(activeWallet.account);
-      const nextFinal =
-        finalQuote ??
-        (await routeFi.getSignedMultihopQuote(
-          buildFinalQuoteRequest(refreshed.request, refreshed.preview, activeWallet.account),
-        ));
-      setFinalQuote(nextFinal);
+      if (!refreshed.quoteResult) throw new Error(t('swap.noPreviewQuote'));
+      let nextFinal = finalQuote;
+      if (!nextFinal) {
+        nextFinal =
+          refreshed.quoteResult.sourceId === 'routefi'
+            ? await routeFi.getSignedMultihopQuote(
+                buildFinalQuoteRequest(refreshed.request, refreshed.preview, activeWallet.account),
+              )
+            : await import('../../quotes/internal/internal-trade-plan').then((module) =>
+                module.buildInternalFinalQuote({
+                  chainId,
+                  quote: refreshed.quoteResult as QuoteResult,
+                  inputToken: tokenIn as Token,
+                  account: activeWallet.account,
+                }),
+              );
+      }
+      if (!nextFinal) throw new Error(t('swap.noPreviewQuote'));
+      const resolvedFinalQuote = nextFinal;
+      setFinalQuote(resolvedFinalQuote);
 
-      if (nextFinal.needApprove) {
+      if (resolvedFinalQuote.needApprove) {
         const batchSupported = await supportsAtomicBatch(activeWallet);
         if (batchSupported) {
           setStatus('batchSubmitting');
           const { submitBatchedFinalQuote } = await import('../../wallet/transactions');
-          const result = await submitBatchedFinalQuote(activeWallet, nextFinal);
+          const result = await submitBatchedFinalQuote(activeWallet, resolvedFinalQuote);
           if (result.swapHash) recordSubmittedTrade(result.swapHash);
           else {
             setTxStatus(t('swap.batchSubmitted'));
@@ -743,7 +897,7 @@ export function SwapPage(props: SwapPageProps) {
 
       setStatus('swapSubmitting');
       const { submitSwapTx } = await import('../../wallet/transactions');
-      const swapHash = await submitSwapTx(activeWallet, nextFinal);
+      const swapHash = await submitSwapTx(activeWallet, resolvedFinalQuote);
       recordSubmittedTrade(swapHash);
     } catch (submitError) {
       setStatus('error');
@@ -751,8 +905,11 @@ export function SwapPage(props: SwapPageProps) {
     }
   };
 
-  const resetQuoteAfterTokenChange = () => {
+  function resetQuoteAfterTokenChange() {
     setPreview(undefined);
+    setQuoteResult(undefined);
+    setLastInternalQuoteResult(undefined);
+    setInternalModeKind(undefined);
     setPreviewKey('');
     setExecutablePreviewKey('');
     setCurrentQuoteKey('');
@@ -764,12 +921,30 @@ export function SwapPage(props: SwapPageProps) {
     setTxHash('');
     if (editedSide === 'pay') setReceiveAmount('');
     else setPayAmount('');
-  };
+  }
 
   const selectToken = (token: Token) => {
+    const side = selectorSide;
+    const wasInternalMode = Boolean(internalModeKind || quoteResult?.internalDetails);
     resetQuoteAfterTokenChange();
-    if (selectorSide === 'pay') setTokenIn(token);
-    if (selectorSide === 'receive') setTokenOut(token);
+    if (side) setLastManualSelectionSide(side);
+    if (wasInternalMode) {
+      const oppositeToken = resolveDefaultOppositeToken(chainId, side ?? 'pay', token, tokens);
+      setPayAmount('');
+      setReceiveAmount('');
+      setEditedSide('pay');
+      if (side === 'pay') {
+        setTokenIn(token);
+        if (oppositeToken) setTokenOut(oppositeToken);
+      }
+      if (side === 'receive') {
+        if (oppositeToken) setTokenIn(oppositeToken);
+        setTokenOut(token);
+      }
+    } else {
+      if (side === 'pay') setTokenIn(token);
+      if (side === 'receive') setTokenOut(token);
+    }
     setSelectorSide(null);
   };
 
@@ -867,6 +1042,7 @@ export function SwapPage(props: SwapPageProps) {
           walletConnected={Boolean(wallet)}
           payLoading={(quoteDisplay.showInputSpinner || quotePollingActive) && editedSide === 'receive'}
           receiveLoading={(quoteDisplay.showInputSpinner || quotePollingActive) && editedSide === 'pay'}
+          receiveReadonly={receiveInputReadonly}
           status={status}
           error={error}
           valuation={valuation}
@@ -886,6 +1062,7 @@ export function SwapPage(props: SwapPageProps) {
             applyLocalEstimate('pay', next);
           }}
           onReceiveAmount={(value) => {
+            if (receiveInputReadonly) return;
             setEditedSide('receive');
             const next = tokenOut ? limitDecimalPlaces(value, tokenOut.decimals) : value;
             setReceiveAmount(next);
@@ -897,18 +1074,20 @@ export function SwapPage(props: SwapPageProps) {
           onSettings={() => setSettingsOpen(true)}
           onQuickAmount={quickAmount}
           onSubmit={submit}
-          showDetails={hasActiveAmount}
+          showDetails={showSwapDetails}
           details={
             <QuoteDetails
-              preview={preview}
+              preview={displayPreview}
               tokenIn={tokenIn}
               tokenOut={tokenOut}
               tokens={tokens}
               chainId={chainId}
               prices={prices}
+              quoteResult={displayQuoteResult}
               priceRefreshIntervalMs={pricePollIntervalMs}
               priceRefreshKey={priceRefreshKey}
               slippageBps={slippageBps}
+              internalDetails={displayQuoteResult?.internalDetails}
               onEditSlippage={() => setSettingsOpen(true)}
             />
           }

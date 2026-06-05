@@ -45,7 +45,7 @@ export function useQuotePolling(options: UseQuotePollingOptions): void {
     let controller: AbortController | undefined;
     let loadingTimer: number | undefined;
     const intervalMs = options.intervalMs ?? QUOTE_POLL_INTERVAL_MS;
-    const loadingDelayMs = options.loadingDelayMs ?? 300;
+    const loadingDelayMs = options.loadingDelayMs ?? 0;
 
     const setPollingActive = (active: boolean) => {
       pollingRef.current?.(active);
@@ -55,8 +55,9 @@ export function useQuotePolling(options: UseQuotePollingOptions): void {
       if (stopped || controller) return;
       controller = new AbortController();
       const requestKey = options.requestKey;
-      // 轮询是后台刷新，延迟显示小 loading，避免快速响应时产生闪烁。
-      loadingTimer = window.setTimeout(() => setPollingActive(true), loadingDelayMs);
+      // 用户要求询价轮询状态即时反馈，不做延迟展示。
+      if (loadingDelayMs > 0) loadingTimer = window.setTimeout(() => setPollingActive(true), loadingDelayMs);
+      else setPollingActive(true);
       try {
         const result = await requestQuoteFromRegistry(options.registry, options.context as QuoteRequestContext, {
           requestKey,

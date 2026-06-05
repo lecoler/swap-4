@@ -36,8 +36,8 @@ function fourContext(): QuoteRequestContext {
 }
 
 describe('FourMemeQuoteSource', () => {
-  it('supports only detected FourMeme internal pools', () => {
-    expect(new FourMemeQuoteSource().supports(fourContext())).toBe(true);
+  it('supports only detected FourMeme internal pools', async () => {
+    await expect(new FourMemeQuoteSource().supports(fourContext())).resolves.toBe(true);
   });
 
   it('keeps FourMeme ahead of RouteFi when the pair is internal', async () => {

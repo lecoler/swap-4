@@ -25,6 +25,7 @@ interface SwapPanelProps {
   walletConnected?: boolean;
   payLoading?: boolean;
   receiveLoading?: boolean;
+  receiveReadonly?: boolean;
   status: SwapStatus;
   error?: string;
   valuation?: ValuationResult;
@@ -73,6 +74,8 @@ export function SwapPanel(props: SwapPanelProps) {
       insufficientBalance: t('swap.submitInsufficientBalance'),
       connectWallet: t('swap.submitConnectWallet'),
       quoteUnavailable: t('swap.submitQuoteUnavailable'),
+      launched: t('swap.submitLaunched'),
+      tradingUnavailable: t('swap.submitTradingUnavailable'),
     },
   });
 
@@ -141,6 +144,7 @@ export function SwapPanel(props: SwapPanelProps) {
         risk={props.tokenOutRisk}
         riskLoading={props.tokenOutRiskLoading}
         loading={props.receiveLoading}
+        readonly={props.receiveReadonly}
         onAmount={props.onReceiveAmount}
         onToken={props.onSelectReceiveToken}
         onOpenRisk={() => props.onOpenRisk?.('out')}

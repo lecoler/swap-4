@@ -24,6 +24,8 @@ const text = {
   insufficientBalance: '余额不足',
   connectWallet: '请先连接钱包',
   quoteUnavailable: '暂无报价',
+  launched: '已发射',
+  tradingUnavailable: '暂不可交易',
 };
 
 describe('resolveSubmitState', () => {
@@ -122,6 +124,37 @@ describe('resolveSubmitState', () => {
       }),
     ).toEqual({
       text: '暂无报价',
+      disabled: true,
+      reason: 'quoteUnavailable',
+    });
+  });
+
+  it('blocks launched or unavailable internal pools with dedicated labels', () => {
+    expect(
+      resolveSubmitState({
+        status: 'launched',
+        tokenIn: token,
+        tokenOut: token,
+        payAmount: '1',
+        payBalance: '1.5',
+        text,
+      }),
+    ).toEqual({
+      text: '已发射',
+      disabled: true,
+      reason: 'quoteUnavailable',
+    });
+    expect(
+      resolveSubmitState({
+        status: 'tradingUnavailable',
+        tokenIn: token,
+        tokenOut: token,
+        payAmount: '1',
+        payBalance: '1.5',
+        text,
+      }),
+    ).toEqual({
+      text: '暂不可交易',
       disabled: true,
       reason: 'quoteUnavailable',
     });

@@ -1,0 +1,67 @@
+import { render } from '@testing-library/preact';
+import { useQuotePolling } from '../hooks/useQuotePolling';
+import type { QuoteRequestContext, QuoteSource } from '../quotes/quote-source';
+import { createQuoteSourceRegistry } from '../quotes/quote-source-registry';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const context = {
+  chainId: 56,
+  inputToken: {
+    chainId: 56,
+    address: '0x0000000000000000000000000000000000000000',
+    symbol: 'BNB',
+    decimals: 18,
+  },
+  outputToken: {
+    chainId: 56,
+    address: '0x55d398326f99059ff775485246999027b3197955',
+    symbol: 'USDT',
+    decimals: 18,
+  },
+  payAmount: '1',
+  receiveAmount: '',
+  quoteSide: 'exactIn',
+  slippageBps: 50,
+  feeMode: 'FROM_INPUT',
+} satisfies QuoteRequestContext;
+
+function PollingHarness(props: { onPollingChange: (active: boolean) => void; quote: QuoteSource['quote'] }) {
+  const source: QuoteSource = {
+    id: 'routefi',
+    name: 'RouteFi',
+    priority: 10,
+    supports: () => true,
+    quote: props.quote,
+  };
+  useQuotePolling({
+    enabled: true,
+    hasActiveAmount: true,
+    inputIdle: true,
+    submitting: false,
+    estimatedQuoteActive: false,
+    requestKey: 'k1',
+    context,
+    registry: createQuoteSourceRegistry([() => source]),
+    intervalMs: 100,
+    onPollingChange: props.onPollingChange,
+    onSuccess: vi.fn(),
+  });
+  return null;
+}
+
+describe('useQuotePolling', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows polling loading immediately when a poll request starts', () => {
+    vi.useFakeTimers();
+    const onPollingChange = vi.fn();
+    const quote = vi.fn(() => new Promise<never>(() => undefined));
+
+    render(<PollingHarness onPollingChange={onPollingChange} quote={quote} />);
+    vi.advanceTimersByTime(100);
+
+    expect(onPollingChange).toHaveBeenCalledWith(true);
+  });
+});

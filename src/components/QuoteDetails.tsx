@@ -1,5 +1,6 @@
 import type { PreviewQuote, Token } from '../routefi/types';
-import { formatUsdAmount } from '../format/number';
+import type { InternalQuoteDetails, QuoteResult } from '../quotes/quote-source';
+import { formatDisplayNumber, formatUsdAmount } from '../format/number';
 import { useEffect, useState } from 'preact/hooks';
 import { unitsToDecimal, trimDecimal } from '../swap/amount';
 import { ProtocolSummary } from './ProtocolSummary';
@@ -17,6 +18,8 @@ interface QuoteDetailsProps {
   priceRefreshIntervalMs?: number;
   priceRefreshKey?: number;
   slippageBps: number;
+  internalDetails?: InternalQuoteDetails;
+  quoteResult?: QuoteResult;
   onEditSlippage?: () => void;
 }
 
@@ -25,8 +28,52 @@ function formatPercentFromBps(bps: number): string {
   return `${Number.isInteger(value) ? value.toFixed(0) : value.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')}%`;
 }
 
-function formatUsdTokenPrice(price: number | undefined): string {
+function formatUsdTokenPrice(price: number | null | undefined): string | undefined {
+  if (typeof price !== 'number' || !Number.isFinite(price)) return undefined;
   return formatUsdAmount(price);
+}
+
+function parsePositiveDecimal(value: string | undefined, decimals: number): number | undefined {
+  if (!value) return undefined;
+  const numeric = Number.parseFloat(unitsToDecimal(value, decimals));
+  return Number.isFinite(numeric) && numeric > 0 ? numeric : undefined;
+}
+
+function formatQuoteRatePrice(
+  quoteResult: QuoteResult | undefined,
+  priceSide: 'in' | 'out',
+  tokenIn: Token | undefined,
+  tokenOut: Token | undefined,
+): string | undefined {
+  if (!quoteResult || !tokenIn || !tokenOut) return undefined;
+  const inputAmount = parsePositiveDecimal(quoteResult.inputAmount, tokenIn.decimals);
+  const outputAmount = parsePositiveDecimal(quoteResult.outputAmount, tokenOut.decimals);
+  if (!inputAmount || !outputAmount) return undefined;
+  const ratio = priceSide === 'out' ? inputAmount / outputAmount : outputAmount / inputAmount;
+  const quoteToken = priceSide === 'out' ? tokenIn : tokenOut;
+  const formatted = formatDisplayNumber(ratio, 6);
+  return formatted ? `${formatted} ${quoteToken.symbol}` : undefined;
+}
+
+function normalizeProgressPercent(value: number | undefined): number | undefined {
+  if (value === undefined || !Number.isFinite(value)) return undefined;
+  // 兼容不同来源：0-1 视为比例，1-100 视为百分比。
+  const percent = value > 0 && value <= 1 ? value * 100 : value;
+  return Math.max(0, Math.min(100, percent));
+}
+
+function findToken(tokens: Token[] | undefined, address: string | undefined, tokenIn?: Token, tokenOut?: Token): Token | undefined {
+  if (!address) return undefined;
+  const normalized = address.toLowerCase();
+  return [tokenIn, tokenOut, ...(tokens ?? [])].find((token) => token?.address.toLowerCase() === normalized);
+}
+
+function formatTokenUnits(value: string | undefined, token: Token | undefined, fallbackSymbol?: string): string | undefined {
+  if (!value) return undefined;
+  const decimal = unitsToDecimal(value, token?.decimals ?? 18);
+  const formatted = formatDisplayNumber(decimal, 6);
+  if (!formatted) return undefined;
+  return `${formatted} ${token?.symbol ?? fallbackSymbol ?? ''}`.trim();
 }
 
 export function QuoteDetails(props: QuoteDetailsProps) {
@@ -45,9 +92,25 @@ export function QuoteDetails(props: QuoteDetailsProps) {
       ? { label: t('swap.maxPayAmount'), value: maxSpent }
       : { label: t('swap.minReceiveAmount'), value: minReceived }
     : undefined;
-  const hasExpandedDetails = Boolean(preview);
+  const hasExpandedDetails = Boolean(preview || props.internalDetails);
   const priceToken = priceSide === 'in' ? tokenIn : tokenOut;
-  const priceText = priceToken ? formatUsdTokenPrice(props.prices?.[priceToken.address.toLowerCase()]) : '--';
+  const usdPriceText = priceToken ? formatUsdTokenPrice(props.prices?.[priceToken.address.toLowerCase()]) : undefined;
+  const priceText =
+    usdPriceText ?? formatQuoteRatePrice(props.quoteResult, priceSide, tokenIn, tokenOut) ?? '--';
+  const progressPercent = normalizeProgressPercent(props.internalDetails?.progressRate);
+  const availableToken = findToken(props.tokens, props.internalDetails?.availableTokenAddress, tokenIn, tokenOut);
+  const raisedToken = findToken(props.tokens, props.internalDetails?.raisedTokenAddress, tokenIn, tokenOut);
+  const availableText = formatTokenUnits(
+    props.internalDetails?.availableAmount,
+    availableToken,
+    props.internalDetails?.availableSymbol,
+  );
+  const raisedText = formatTokenUnits(props.internalDetails?.raisedAmount, raisedToken, props.internalDetails?.raisedSymbol);
+  const saleRaisedText = formatTokenUnits(
+    props.internalDetails?.saleRaisedAmount,
+    raisedToken,
+    props.internalDetails?.raisedSymbol,
+  );
 
   useEffect(() => {
     setPriceSide('out');
@@ -88,7 +151,36 @@ export function QuoteDetails(props: QuoteDetailsProps) {
         </div>
         <div class={`quote-details-extra${hasExpandedDetails ? ' expanded' : ''}`} aria-hidden={!hasExpandedDetails}>
           <div class="quote-details-extra-inner">
-            {hasExpandedDetails ? <ProtocolSummary preview={preview} /> : null}
+            {hasExpandedDetails ? <ProtocolSummary preview={preview} quoteResult={props.quoteResult} /> : null}
+            {props.internalDetails?.taxRateText ? (
+              <div class="detail-row">
+                <span>{t('swap.tax')}</span>
+                <strong>{props.internalDetails.taxRateText}%</strong>
+              </div>
+            ) : null}
+            {progressPercent !== undefined ? (
+              <div class="internal-progress-row">
+                <div class="detail-row">
+                  <span>{t('swap.progress')}</span>
+                  <strong>{formatDisplayNumber(progressPercent, 2)}%</strong>
+                </div>
+                <div class="internal-progress-track" aria-hidden="true">
+                  <span style={{ width: `${progressPercent}%` }} />
+                </div>
+              </div>
+            ) : null}
+            {availableText ? (
+              <div class="detail-row">
+                <span>{t('swap.availableForSale')}</span>
+                <strong>{availableText}</strong>
+              </div>
+            ) : null}
+            {raisedText ? (
+              <div class="detail-row">
+                <span>{t('swap.raisedAmount')}</span>
+                <strong>{saleRaisedText ? `${raisedText} / ${saleRaisedText}` : raisedText}</strong>
+              </div>
+            ) : null}
             {limitRow ? (
               <div class="detail-row">
                 <span>{limitRow.label}</span>

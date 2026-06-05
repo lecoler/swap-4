@@ -6,8 +6,9 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-06-04-momoswap-quote-source-four-flap.md` | 进行中 | 当前主计划。已完成统一 QuoteSource、RouteFi source、Four/Flap 前端 exactIn 询价、询价轮询和现价轮询；后续继续补 Four/Flap 交易提交。 |
-| `2026-06-05-momoswap-four-flap-full-trade.md` | 待执行 | Four/Flap 内盘完整交易提交计划，覆盖授权、滑点保护、交易提交和交易记录。 |
+| `2026-06-05-momoswap-four-flap-full-trade.md` | 进行中 | 当前主计划。已完成 BSC Four/Flap owner 检测、募集币自动校正、exactIn 询价、交易明细、交易提交与基础回归；后续继续按实测补边界状态。 |
+| `2026-06-05-momoswap-balance-refresh-and-startup-check.md` | 已执行 | 余额刷新与首屏启动检查记录。已确认首页余额不轮询、选择代币余额 30 秒缓存，并修复默认首屏误加载内盘 resolver/createTransport 的问题。 |
+| `2026-06-04-momoswap-quote-source-four-flap.md` | 历史参考 | QuoteSource/Four/Flap 询价架构计划，核心内容已并入当前 Four/Flap 主计划，不再作为独立执行入口。 |
 
 ## 已实现功能汇总
 
@@ -27,14 +28,14 @@
 | K线弹层 | K线弹层、输入/输出代币切换、基础坐标与价格展示。 |
 | 询价架构 | `QuoteSource`、registry、RouteFi source、Four/Flap source、静默询价轮询。 |
 | 现价轮询 | USD 现价固定间隔刷新，失败静默，GeckoTerminal 429 退避。 |
+| Four/Flap 内盘 | BSC owner 检测、募集币自动校正、Flap 接收框只读、内盘交易明细、DEX 图标、交易提交。 |
 
 ## 尚未完成或后续单独计划
 
 | 模块 | 待做内容 |
 | --- | --- |
-| Four/Flap 交易提交 | 当前只接入前端 exactIn 询价；完整交易提交、授权、滑点保护、交易记录仍需迁移 MuskSwap 对应逻辑。 |
-| Four/Flap exactOut | Flap 暂不支持 exactOut；FourMeme exactOut 也未开放为可交易路径。 |
-| 内盘池识别增强 | 当前只在 token 带内盘标识或 owner 命中时拦截，后续可接入更可靠的池类型查询。 |
+| Four/Flap exactOut | Flap 暂不支持 exactOut；FourMeme exactOut 暂不作为默认交易路径。 |
+| 内盘边界状态 | 发射完成、募集结束、不可交易按钮文案等仍需继续按 MuskSwap 实测补齐。 |
 | 多源最优报价 | 当前不做多源竞价；后续如要接其他内盘，可在 `QuoteSource` 上扩展。 |
 
 ## 已清理的过时计划

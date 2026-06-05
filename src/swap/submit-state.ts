@@ -32,6 +32,8 @@ export interface SubmitStateInput {
     insufficientBalance: string;
     connectWallet: string;
     quoteUnavailable: string;
+    launched: string;
+    tradingUnavailable: string;
   };
 }
 
@@ -96,6 +98,12 @@ export function resolveSubmitState(input: SubmitStateInput): SubmitState {
 
   if (input.status === 'quoteUnavailable') {
     return { text: input.text.quoteUnavailable, disabled: true, reason: 'quoteUnavailable' };
+  }
+  if (input.status === 'launched') {
+    return { text: input.text.launched, disabled: true, reason: 'quoteUnavailable' };
+  }
+  if (input.status === 'tradingUnavailable') {
+    return { text: input.text.tradingUnavailable, disabled: true, reason: 'quoteUnavailable' };
   }
 
   if (input.status === 'batchReady') return { text: input.text.needApprove, disabled: false };

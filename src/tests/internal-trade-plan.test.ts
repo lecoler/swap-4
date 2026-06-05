@@ -1,0 +1,168 @@
+import { decodeFunctionData } from 'viem';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ZERO_ADDRESS } from '../config/chains';
+import { buildInternalFinalQuote } from '../quotes/internal/internal-trade-plan';
+import { flapAbi } from '../quotes/internal/flap-contracts';
+import { fourMemeAbi } from '../quotes/internal/fourmeme-contracts';
+import type { QuoteResult } from '../quotes/quote-source';
+import type { Token } from '../routefi/types';
+
+const readContractMock = vi.hoisted(() => vi.fn());
+
+vi.mock('../quotes/internal/internal-public-client', () => ({
+  createInternalPublicClient: () => ({
+    readContract: readContractMock,
+  }),
+}));
+
+const account = '0x1111111111111111111111111111111111111111' as const;
+const bnb: Token = { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', decimals: 18 };
+const usdt: Token = {
+  chainId: 56,
+  address: '0x55d398326f99059ff775485246999027b3197955',
+  symbol: 'USDT',
+  decimals: 18,
+};
+const fourToken: Token = {
+  chainId: 56,
+  address: '0x10e99a830a5f763a3fa16c27569ac86809964444',
+  symbol: 'FOUR',
+  decimals: 18,
+};
+const flapToken: Token = {
+  chainId: 56,
+  address: '0x4a7cae6e093e330881d8370bb370af8757fc7777',
+  symbol: 'FLAP',
+  decimals: 18,
+};
+
+describe('buildInternalFinalQuote', () => {
+  beforeEach(() => {
+    readContractMock.mockReset();
+  });
+
+  it('builds a FourMeme native buy transaction without approval', async () => {
+    const quote = {
+      sourceId: 'fourmeme',
+      requestKey: 'four-1',
+      routeLabel: 'FourMeme',
+      routeTokens: [bnb.address, fourToken.address],
+      raw: {
+        kind: 'fourmeme',
+        quoteSide: 'exactIn',
+        match: {
+          kind: 'fourmeme',
+          mainTokenAddress: fourToken.address,
+          raisedTokenAddress: bnb.address,
+          isSell: false,
+        },
+        contracts: {
+          owner: '0x5c952063c7fc8610ffdb798152d69f0b9550762b',
+          contract: '0x5c952063c7fc8610ffdb798152d69f0b9550762b',
+          helper: '0xf251f83e40a78868fcfa3fa4599dad6494e46034',
+        },
+        tokenInfo: [] as unknown,
+        inputAmount: 100n,
+        outputAmount: 300n,
+        minOutputAmount: 297n,
+      },
+    } as QuoteResult;
+
+    const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: bnb, account });
+    const decoded = decodeFunctionData({ abi: fourMemeAbi, data: finalQuote.swapTx.data });
+
+    expect(finalQuote.needApprove).toBe(false);
+    expect(finalQuote.approveTx).toBeUndefined();
+    expect(finalQuote.swapTx.value).toBe('100');
+    expect(decoded.functionName).toBe('buyTokenAMAP');
+    expect(decoded.args?.[0]?.toLowerCase()).toBe(fourToken.address.toLowerCase());
+    expect(decoded.args?.slice(1)).toEqual([100n, 297n]);
+  });
+
+  it('builds a FourMeme exact-output buy transaction with max funds', async () => {
+    const quote = {
+      sourceId: 'fourmeme',
+      requestKey: 'four-exact-out',
+      routeLabel: 'FourMeme',
+      routeTokens: [bnb.address, fourToken.address],
+      raw: {
+        kind: 'fourmeme',
+        quoteSide: 'exactOut',
+        match: {
+          kind: 'fourmeme',
+          mainTokenAddress: fourToken.address,
+          raisedTokenAddress: bnb.address,
+          isSell: false,
+        },
+        contracts: {
+          owner: '0x5c952063c7fc8610ffdb798152d69f0b9550762b',
+          contract: '0x5c952063c7fc8610ffdb798152d69f0b9550762b',
+          helper: '0xf251f83e40a78868fcfa3fa4599dad6494e46034',
+        },
+        tokenInfo: [] as unknown,
+        inputAmount: 105n,
+        requiredInputAmount: 100n,
+        outputAmount: 300n,
+        minOutputAmount: 300n,
+      },
+    } as QuoteResult;
+
+    const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: bnb, account });
+    const decoded = decodeFunctionData({ abi: fourMemeAbi, data: finalQuote.swapTx.data });
+
+    expect(finalQuote.needApprove).toBe(false);
+    expect(finalQuote.swapTx.value).toBe('105');
+    expect(decoded.functionName).toBe('buyToken');
+    expect(decoded.args?.[0]?.toLowerCase()).toBe(fourToken.address.toLowerCase());
+    expect(decoded.args?.slice(1)).toEqual([300n, 105n]);
+  });
+
+  it('builds approval and Flap swap transaction when ERC20 allowance is insufficient', async () => {
+    readContractMock.mockResolvedValue(10n);
+    const quote = {
+      sourceId: 'flap',
+      requestKey: 'flap-1',
+      routeLabel: 'Flap',
+      routeTokens: [usdt.address, flapToken.address],
+      raw: {
+        kind: 'flap',
+        match: {
+          kind: 'flap',
+          mainTokenAddress: flapToken.address,
+          raisedTokenAddress: usdt.address,
+          isSell: false,
+        },
+        contracts: {
+          owner: '0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0',
+          contract: '0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0',
+        },
+        tokenInfo: {} as unknown,
+        inputAmount: 100n,
+        outputAmount: 200n,
+        minOutputAmount: 198n,
+      },
+    } as QuoteResult;
+
+    const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: usdt, account });
+    const decoded = decodeFunctionData({ abi: flapAbi, data: finalQuote.swapTx.data });
+
+    expect(finalQuote.needApprove).toBe(true);
+    expect(finalQuote.approveTx?.to).toBe(usdt.address);
+    expect(finalQuote.swapTx.value).toBeUndefined();
+    expect(decoded.functionName).toBe('swapExactInput');
+    const params = decoded.args?.[0] as {
+      inputToken: string;
+      outputToken: string;
+      inputAmount: bigint;
+      minOutputAmount: bigint;
+      permitData: string;
+    };
+    expect(params).toMatchObject({
+      inputAmount: 100n,
+      minOutputAmount: 198n,
+      permitData: '0x',
+    });
+    expect(params.inputToken.toLowerCase()).toBe(usdt.address.toLowerCase());
+    expect(params.outputToken.toLowerCase()).toBe(flapToken.address.toLowerCase());
+  });
+});

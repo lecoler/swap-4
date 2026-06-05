@@ -1,3 +1,5 @@
+import type { QuoteResult } from '../quotes/quote-source';
+
 export type QuoteDisplayMode = 'idle' | 'estimated' | 'confirming' | 'confirmed' | 'stale' | 'error';
 
 export interface QuoteDisplayState {
@@ -13,6 +15,13 @@ export interface QuoteDisplayInput {
   isPreviewExecutable: boolean;
   isLoading: boolean;
   hasError: boolean;
+}
+
+export interface SelectDisplayQuoteResultOptions {
+  hasActiveAmount: boolean;
+  quoteResult?: QuoteResult;
+  seedQuoteResult?: QuoteResult;
+  lastInternalQuoteResult?: QuoteResult;
 }
 
 export function deriveQuoteDisplayState(input: QuoteDisplayInput): QuoteDisplayState {
@@ -49,4 +58,12 @@ export function deriveQuoteDisplayState(input: QuoteDisplayInput): QuoteDisplayS
     canSubmit: false,
     showInputSpinner: input.isLoading,
   };
+}
+
+// 内盘重新询价时会先进入本地估算，再等后台真实报价。
+// 这段时间保留上一份内盘明细，避免进度条和募集信息闪烁消失。
+export function selectDisplayQuoteResult(options: SelectDisplayQuoteResultOptions): QuoteResult | undefined {
+  if (!options.hasActiveAmount) return options.seedQuoteResult;
+  if (options.quoteResult) return options.quoteResult;
+  return options.lastInternalQuoteResult?.internalDetails ? options.lastInternalQuoteResult : undefined;
 }

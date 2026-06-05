@@ -1,13 +1,15 @@
 import { getPoolAsset } from '../assets/asset-manifest';
 import { t } from '../i18n';
 import type { PreviewQuote } from '../routefi/types';
+import type { QuoteResult } from '../quotes/quote-source';
 
 interface ProtocolSummaryProps {
   preview?: PreviewQuote;
+  quoteResult?: QuoteResult;
 }
 
-export function ProtocolSummary({ preview }: ProtocolSummaryProps) {
-  const protocolLabel = preview?.route?.label || preview?.route?.protocols?.join(', ');
+export function ProtocolSummary({ preview, quoteResult }: ProtocolSummaryProps) {
+  const protocolLabel = preview?.route?.label || preview?.route?.protocols?.join(', ') || quoteResult?.dexType || quoteResult?.routeLabel;
   const poolAsset = getPoolAsset(protocolLabel);
   return (
     <div class="detail-row">

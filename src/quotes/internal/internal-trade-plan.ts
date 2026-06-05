@@ -1,0 +1,156 @@
+import { encodeFunctionData } from 'viem';
+import { ZERO_ADDRESS } from '../../config/chains';
+import type { FinalQuote, Token, TxPayload } from '../../routefi/types';
+import { t } from '../../i18n';
+import { createInternalPublicClient } from './internal-public-client';
+import { fourMemeAbi } from './fourmeme-contracts';
+import { flapAbi } from './flap-contracts';
+import type { FourMemeRawQuote } from './fourmeme-quote-source';
+import type { FlapRawQuote } from './flap-quote-source';
+import type { QuoteResult } from '../quote-source';
+
+type InternalRawQuote = FourMemeRawQuote | FlapRawQuote;
+
+interface BuildInternalFinalQuoteOptions {
+  chainId: number;
+  quote: QuoteResult;
+  inputToken: Token;
+  account: `0x${string}`;
+}
+
+const erc20AllowanceApproveAbi = [
+  {
+    inputs: [
+      { internalType: 'address', name: 'owner', type: 'address' },
+      { internalType: 'address', name: 'spender', type: 'address' },
+    ],
+    name: 'allowance',
+    outputs: [{ internalType: 'uint256', name: '', type: 'uint256' }],
+    stateMutability: 'view',
+    type: 'function',
+  },
+  {
+    inputs: [
+      { internalType: 'address', name: 'spender', type: 'address' },
+      { internalType: 'uint256', name: 'amount', type: 'uint256' },
+    ],
+    name: 'approve',
+    outputs: [{ internalType: 'bool', name: '', type: 'bool' }],
+    stateMutability: 'nonpayable',
+    type: 'function',
+  },
+] as const;
+
+function isInternalRawQuote(value: unknown): value is InternalRawQuote {
+  return Boolean(value && typeof value === 'object' && 'kind' in value);
+}
+
+function isNativeToken(token: Token): boolean {
+  return token.address.toLowerCase() === ZERO_ADDRESS;
+}
+
+async function readAllowance(
+  chainId: number,
+  token: Token,
+  owner: `0x${string}`,
+  spender: `0x${string}`,
+): Promise<bigint> {
+  if (isNativeToken(token)) return 0n;
+  const client = createInternalPublicClient(chainId);
+  return client.readContract({
+    address: token.address,
+    abi: erc20AllowanceApproveAbi,
+    functionName: 'allowance',
+    args: [owner, spender],
+  });
+}
+
+function buildApproveTx(token: Token, spender: `0x${string}`, amount: bigint): TxPayload {
+  return {
+    to: token.address,
+    data: encodeFunctionData({
+      abi: erc20AllowanceApproveAbi,
+      functionName: 'approve',
+      args: [spender, amount],
+    }),
+  };
+}
+
+function buildFourMemeSwapTx(raw: FourMemeRawQuote, inputToken: Token): TxPayload {
+  if (raw.match.isSell) {
+    return {
+      to: raw.contracts.contract,
+      data: encodeFunctionData({
+        abi: fourMemeAbi,
+        functionName: 'sellToken',
+        args: [raw.match.mainTokenAddress, raw.inputAmount, raw.minOutputAmount],
+      }),
+    };
+  }
+
+  if (raw.quoteSide === 'exactOut') {
+    return {
+      to: raw.contracts.contract,
+      data: encodeFunctionData({
+        abi: fourMemeAbi,
+        functionName: 'buyToken',
+        args: [raw.match.mainTokenAddress, raw.outputAmount, raw.inputAmount],
+      }),
+      value: isNativeToken(inputToken) ? raw.inputAmount.toString() : undefined,
+    };
+  }
+
+  return {
+    to: raw.contracts.contract,
+    data: encodeFunctionData({
+      abi: fourMemeAbi,
+      functionName: 'buyTokenAMAP',
+      args: [raw.match.mainTokenAddress, raw.inputAmount, raw.minOutputAmount],
+    }),
+    value: isNativeToken(inputToken) ? raw.inputAmount.toString() : undefined,
+  };
+}
+
+function buildFlapSwapTx(raw: FlapRawQuote, inputToken: Token): TxPayload {
+  const inputAddress = raw.match.isSell ? raw.match.mainTokenAddress : raw.match.raisedTokenAddress;
+  const outputAddress = raw.match.isSell ? raw.match.raisedTokenAddress : raw.match.mainTokenAddress;
+  return {
+    to: raw.contracts.contract,
+    data: encodeFunctionData({
+      abi: flapAbi,
+      functionName: 'swapExactInput',
+      args: [
+        {
+          inputToken: inputAddress,
+          outputToken: outputAddress,
+          inputAmount: raw.inputAmount,
+          minOutputAmount: raw.minOutputAmount,
+          permitData: '0x',
+        },
+      ],
+    }),
+    value: isNativeToken(inputToken) ? raw.inputAmount.toString() : undefined,
+  };
+}
+
+function buildSwapTx(raw: InternalRawQuote, inputToken: Token): TxPayload {
+  return raw.kind === 'fourmeme' ? buildFourMemeSwapTx(raw, inputToken) : buildFlapSwapTx(raw, inputToken);
+}
+
+export async function buildInternalFinalQuote(options: BuildInternalFinalQuoteOptions): Promise<FinalQuote> {
+  const raw = options.quote.raw;
+  if (!isInternalRawQuote(raw)) throw new Error(t('swap.unsupportedQuoteSource'));
+
+  const spender = raw.contracts.contract;
+  const inputAmount = raw.inputAmount;
+  const allowance = await readAllowance(options.chainId, options.inputToken, options.account, spender);
+  const needApprove = !isNativeToken(options.inputToken) && allowance < inputAmount;
+  const approveTx = needApprove ? buildApproveTx(options.inputToken, spender, inputAmount) : undefined;
+
+  return {
+    finalQuoteId: `internal-${raw.kind}-${options.quote.requestKey}`,
+    needApprove,
+    approveTx,
+    swapTx: buildSwapTx(raw, options.inputToken),
+  };
+}
