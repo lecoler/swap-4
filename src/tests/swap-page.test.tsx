@@ -122,6 +122,7 @@ async function flushEffects() {
   await act(async () => {
     await Promise.resolve();
     await Promise.resolve();
+    await Promise.resolve();
   });
 }
 

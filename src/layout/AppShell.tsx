@@ -18,9 +18,9 @@ import { clearStoredWalletId, getStoredWalletId, storeWalletId } from '../wallet
 import type { WalletState, WalletTarget } from '../wallet/wallet-types';
 import { SwapPage } from '../pages/swap/SwapPage';
 import { useLazyComponent } from '../hooks/useLazyComponent';
-import { PlaceholderPage } from '../pages/PlaceholderPage';
 import { AppHeader } from './AppHeader';
 
+const loadLiquidityPage = () => import('../pages/liquidity/LiquidityPage').then((module) => module.LiquidityPage);
 const loadNetworkDialog = () => import('../components/NetworkDialog').then((module) => module.NetworkDialog);
 const loadWalletDialog = () => import('../components/WalletDialog').then((module) => module.WalletDialog);
 const loadWalletDetailsDialog = () =>
@@ -44,6 +44,7 @@ export function AppShell() {
   const WalletDialog = useLazyComponent(walletOpen, loadWalletDialog);
   const WalletDetailsDialog = useLazyComponent(walletDetailsOpen, loadWalletDetailsDialog);
   const TradeHistoryDialog = useLazyComponent(historyOpen, loadTradeHistoryDialog);
+  const LiquidityPage = useLazyComponent(activeRoute.id === 'liquidity', loadLiquidityPage);
 
   useEffect(() => {
     const syncRoute = () => {
@@ -204,8 +205,10 @@ export function AppShell() {
       );
     }
     if (activeRoute.id === 'liquidity') {
-      return (
-        <PlaceholderPage title={t('pages.liquidityTitle')} body={t('pages.liquidityBody')} badge={t('app.soon')} />
+      return LiquidityPage ? (
+        <LiquidityPage chainId={chainId} wallet={wallet} />
+      ) : (
+        <section class="route-loading">{t('common.loading')}</section>
       );
     }
     return null;

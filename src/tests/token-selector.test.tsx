@@ -48,11 +48,26 @@ function renderSelector(overrides: Partial<Parameters<typeof TokenSelector>[0]> 
 
 describe('TokenSelector', () => {
   it('renders search, common tokens, selected state, and manage action', () => {
-    renderSelector();
+    const { container } = renderSelector();
 
     expect(screen.getByLabelText('搜索名称或合约地址')).toBeTruthy();
     expect(screen.getByText('常用代币')).toBeTruthy();
     expect(screen.getByRole('button', { name: '管理代币' })).toBeTruthy();
+    const listedSymbols = Array.from(container.querySelectorAll('.token-list .token-symbol-line strong')).map(
+      (node) => node.textContent,
+    );
+    expect(listedSymbols[0]).toBe('BNB');
+    expect(listedSymbols).toContain('USDT');
+  });
+
+  it('keeps common tokens in the full token list as a merged supplement', () => {
+    const { container } = renderSelector({ tokens: [bnb, custom] });
+
+    const listedSymbols = Array.from(container.querySelectorAll('.token-list .token-symbol-line strong')).map(
+      (node) => node.textContent,
+    );
+    expect(listedSymbols).toContain('USDT');
+    expect(listedSymbols.filter((symbol) => symbol === 'BNB')).toHaveLength(1);
   });
 
   it('filters tokens by query', () => {

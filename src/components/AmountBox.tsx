@@ -3,7 +3,7 @@ import { t } from '../i18n';
 import type { TokenRiskSummary } from '../risk/token-risk';
 import type { Token } from '../routefi/types';
 import { RiskIndicator } from './RiskIndicator';
-import { TokenAvatar } from './TokenAvatar';
+import { TokenSelectButton } from './TokenSelectButton';
 
 interface AmountBoxProps {
   label: string;
@@ -73,11 +73,7 @@ export function AmountBox(props: AmountBoxProps) {
           onInput={(event) => props.onAmount(event.currentTarget.value)}
           aria-label={props.label}
         />
-        <button class="token-button" type="button" onClick={props.onToken}>
-          {props.token ? <TokenAvatar token={props.token} size="sm" /> : null}
-          <span class="token-button-symbol">{props.token?.symbol ?? t('swap.selectToken')}</span>
-          <span class="chevron-icon" aria-hidden="true" />
-        </button>
+        <TokenSelectButton token={props.token} onClick={props.onToken} />
       </div>
       {usdText || priceImpactText || showRisk ? (
         <div class="amount-footer">

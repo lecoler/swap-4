@@ -43,6 +43,7 @@ import {
 } from '../../tokens/custom-tokens';
 import { getCommonTokens, isCommonToken, resolveDefaultTokenPair } from '../../tokens/common-tokens';
 import { buildTokenRegistry } from '../../tokens/token-registry';
+import { loadTokenList } from '../../tokens/load-token-list';
 import { switchWalletChain } from '../../wallet/eip1193';
 import { supportsAtomicBatch } from '../../wallet/eip5792';
 import type { WalletState } from '../../wallet/wallet-types';
@@ -352,18 +353,14 @@ export function SwapPage(props: SwapPageProps) {
   useEffect(() => {
     let ignore = false;
     setTokenSelectionReady(false);
-    routeFi
-      .getTokens(chainId)
-      .catch(() => fallbackTokens(chainId))
-      .then((backendTokens) => {
-        if (ignore) return;
-        const merged = buildTokenRegistry(chainId, backendTokens, getCustomTokens(chainId)).tokens;
-        const selected = resolveStoredTokenSelection(chainId, merged);
-        setTokens(merged);
-        setTokenIn(selected.tokenIn);
-        setTokenOut(selected.tokenOut);
-        setTokenSelectionReady(true);
-      });
+    loadTokenList(chainId, () => routeFi.getTokens(chainId)).then((merged) => {
+      if (ignore) return;
+      const selected = resolveStoredTokenSelection(chainId, merged);
+      setTokens(merged);
+      setTokenIn(selected.tokenIn);
+      setTokenOut(selected.tokenOut);
+      setTokenSelectionReady(true);
+    });
     return () => {
       ignore = true;
     };

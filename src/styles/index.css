@@ -2785,6 +2785,248 @@ html[data-theme='dark'] .explorer-link-icon {
   max-width: 560px;
 }
 
+.route-loading {
+  color: var(--muted);
+  padding: 40px 16px;
+  text-align: center;
+}
+
+.liquidity-page {
+  display: flex;
+  justify-content: center;
+  padding: 24px 16px 72px;
+}
+
+.liquidity-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  box-shadow: var(--shadow);
+  max-width: 520px;
+  padding: 22px;
+  width: min(100%, 520px);
+}
+
+.liquidity-heading {
+  align-items: flex-start;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  margin-bottom: 22px;
+}
+
+.liquidity-heading h1 {
+  font-size: 22px;
+  line-height: 1.2;
+  margin: 0 0 8px;
+}
+
+.liquidity-heading p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.liquidity-chain-pill {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  flex: 0 0 auto;
+  font-size: 12px;
+  padding: 7px 10px;
+}
+
+.liquidity-form-grid {
+  display: grid;
+  gap: 14px;
+}
+
+.liquidity-field,
+.liquidity-token-placeholder {
+  display: grid;
+  gap: 8px;
+}
+
+.liquidity-field > span,
+.liquidity-token-placeholder > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.liquidity-token-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.liquidity-token-actions .token-button {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 180px;
+}
+
+.liquidity-pair-plus {
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 28px;
+  justify-content: center;
+  position: relative;
+  width: 28px;
+}
+
+.liquidity-pair-plus::before,
+.liquidity-pair-plus::after {
+  background: currentColor;
+  border-radius: 999px;
+  content: '';
+  display: block;
+  height: 2px;
+  position: absolute;
+  width: 11px;
+}
+
+.liquidity-pair-plus::after {
+  transform: rotate(90deg);
+}
+
+.liquidity-result-card {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  margin-top: 18px;
+  padding: 16px;
+}
+
+.liquidity-result-card strong {
+  display: block;
+  font-size: 15px;
+  margin-top: 6px;
+}
+
+.liquidity-result-card p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 8px 0 0;
+}
+
+.liquidity-status-line {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.liquidity-position-summary {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: var(--muted);
+  display: grid;
+  font-size: 13px;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px;
+}
+
+.liquidity-position-summary > span {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.liquidity-position-summary strong {
+  color: var(--text);
+  display: inline;
+  font-size: 13px;
+  font-weight: 700;
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.liquidity-position-summary p {
+  margin: 0;
+}
+
+.liquidity-action-card {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+  padding: 16px;
+}
+
+.liquidity-action-section {
+  display: grid;
+  gap: 10px;
+}
+
+.liquidity-action-section strong {
+  font-size: 14px;
+}
+
+.liquidity-action-hint {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.liquidity-action-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.liquidity-action-grid label,
+.liquidity-percent-field {
+  display: grid;
+  gap: 6px;
+}
+
+.liquidity-action-grid span,
+.liquidity-percent-field span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.liquidity-action-grid input,
+.liquidity-percent-field input {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  font: inherit;
+  min-width: 0;
+  padding: 10px 12px;
+}
+
+.liquidity-action-status {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0;
+}
+
+.liquidity-action-error {
+  color: var(--danger);
+  font-size: 12px;
+  margin: 0;
+}
+
 .unsupported-browser {
   align-items: center;
   background: var(--bg);

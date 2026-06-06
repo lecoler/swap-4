@@ -7,6 +7,7 @@
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
 | `2026-06-05-momoswap-four-flap-full-trade.md` | 进行中 | 当前主计划。已完成 BSC Four/Flap owner 检测、募集币自动校正、exactIn 询价、交易明细、交易提交与基础回归；后续继续按实测补边界状态。 |
+| `2026-06-05-momoswap-liquidity-pair-management.md` | 进行中 | 流动性页面计划。已完成懒加载页面壳、DEX 配置、adapter registry、复用 swap 代币选择组件，以及 Pancake/Uniswap V2 adapter 基础能力。 |
 | `2026-06-05-momoswap-balance-refresh-and-startup-check.md` | 已执行 | 余额刷新与首屏启动检查记录。已确认首页余额不轮询、选择代币余额 30 秒缓存，并修复默认首屏误加载内盘 resolver/createTransport 的问题。 |
 | `2026-06-04-momoswap-quote-source-four-flap.md` | 历史参考 | QuoteSource/Four/Flap 询价架构计划，核心内容已并入当前 Four/Flap 主计划，不再作为独立执行入口。 |
 

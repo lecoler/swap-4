@@ -1,0 +1,26 @@
+import { t } from '../i18n';
+import type { Token } from '../routefi/types';
+import { TokenAvatar } from './TokenAvatar';
+
+interface TokenSelectButtonProps {
+  token?: Token;
+  label?: string;
+  className?: string;
+  onClick: () => void;
+}
+
+export function TokenSelectButton(props: TokenSelectButtonProps) {
+  const label = props.token?.symbol ?? props.label ?? t('swap.selectToken');
+  return (
+    <button
+      class={`token-button${props.className ? ` ${props.className}` : ''}`}
+      type="button"
+      aria-label={label}
+      onClick={props.onClick}
+    >
+      {props.token ? <TokenAvatar token={props.token} size="sm" /> : null}
+      <span class="token-button-symbol">{label}</span>
+      <span class="chevron-icon" aria-hidden="true" />
+    </button>
+  );
+}

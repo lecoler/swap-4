@@ -7,6 +7,7 @@ import { filterTokens, getPopularTokens, tokenKey } from '../tokens/token-select
 import { sortTokensForSelector } from '../tokens/token-sort';
 import { resolveTokenMetadata } from '../tokens/token-metadata';
 import type { ResolveTokenMetadataOptions } from '../tokens/token-metadata';
+import { mergeCommonTokens } from '../tokens/common-tokens';
 import { loadTokenBalances, type TokenBalanceInfo } from '../wallet/token-balances';
 import { BaseDialog } from './BaseDialog';
 import { LoadingInline } from './LoadingInline';
@@ -35,6 +36,15 @@ type ImportPreview =
   | { status: 'resolved'; token: Token }
   | { status: 'error' };
 
+function pinSelectedToken(tokens: Token[], selectedToken: Token | undefined): Token[] {
+  if (!selectedToken) return tokens;
+  const selectedKey = tokenKey(selectedToken);
+  const selected = tokens.find((token) => tokenKey(token) === selectedKey);
+  if (!selected) return tokens;
+  // 已选代币置顶，但不复制一份，避免列表里出现重复项。
+  return [selected, ...tokens.filter((token) => tokenKey(token) !== selectedKey)];
+}
+
 export function TokenSelector(props: TokenSelectorProps) {
   const [query, setQuery] = useState('');
   const [balances, setBalances] = useState<Record<string, TokenBalanceInfo>>({});
@@ -44,17 +54,16 @@ export function TokenSelector(props: TokenSelectorProps) {
   const resolveImportToken = props.resolveImportToken ?? resolveTokenMetadata;
   const loadBalances = props.loadBalances ?? loadTokenBalances;
   const normalizedQuery = query.trim();
-  const filteredTokens = useMemo(() => filterTokens(props.tokens, query), [props.tokens, query]);
-  const commonTokens = useMemo(() => getPopularTokens(props.tokens, props.chainId), [props.tokens, props.chainId]);
+  const selectorTokens = useMemo(() => mergeCommonTokens(props.chainId, props.tokens), [props.chainId, props.tokens]);
+  const filteredTokens = useMemo(() => filterTokens(selectorTokens, query), [query, selectorTokens]);
+  const commonTokens = useMemo(() => getPopularTokens(selectorTokens, props.chainId), [props.chainId, selectorTokens]);
   const sortedTokens = useMemo(() => sortTokensForSelector(filteredTokens, balances), [filteredTokens, balances]);
-  const commonKeys = useMemo(() => new Set(commonTokens.map(tokenKey)), [commonTokens]);
   const visibleTokens = useMemo(() => {
-    if (normalizedQuery) return sortedTokens;
-    return sortedTokens.filter((token) => !commonKeys.has(tokenKey(token)));
-  }, [commonKeys, normalizedQuery, sortedTokens]);
+    return pinSelectedToken(sortedTokens, props.selectedToken);
+  }, [props.selectedToken, sortedTokens]);
   const exactAddressExists = useMemo(
-    () => props.tokens.some((token) => token.address.toLowerCase() === normalizedQuery.toLowerCase()),
-    [props.tokens, normalizedQuery],
+    () => selectorTokens.some((token) => token.address.toLowerCase() === normalizedQuery.toLowerCase()),
+    [selectorTokens, normalizedQuery],
   );
   const canPreviewImport = isHexAddress(normalizedQuery) && !exactAddressExists;
   const shouldShowNoResults = visibleTokens.length === 0 && !canPreviewImport;
@@ -71,7 +80,7 @@ export function TokenSelector(props: TokenSelectorProps) {
     }
     let ignore = false;
     setBalancesLoading(true);
-    loadBalances(props.walletAccount, props.tokens)
+    loadBalances(props.walletAccount, selectorTokens)
       .then((next) => {
         if (!ignore) setBalances(next);
       })
@@ -84,7 +93,7 @@ export function TokenSelector(props: TokenSelectorProps) {
     return () => {
       ignore = true;
     };
-  }, [loadBalances, props.open, props.walletAccount, props.tokens]);
+  }, [loadBalances, props.open, props.walletAccount, selectorTokens]);
 
   useEffect(() => {
     if (!props.open || !canPreviewImport) {
@@ -96,7 +105,7 @@ export function TokenSelector(props: TokenSelectorProps) {
     const timeout = window.setTimeout(async () => {
       try {
         const token = await resolveImportToken(props.chainId, normalizedQuery as `0x${string}`, {
-          knownTokens: props.tokens,
+          knownTokens: selectorTokens,
         });
         if (!ignore) setImportPreview({ status: 'resolved', token });
       } catch {
@@ -107,7 +116,7 @@ export function TokenSelector(props: TokenSelectorProps) {
       ignore = true;
       window.clearTimeout(timeout);
     };
-  }, [canPreviewImport, normalizedQuery, props.chainId, props.open, resolveImportToken]);
+  }, [canPreviewImport, normalizedQuery, props.chainId, props.open, resolveImportToken, selectorTokens]);
 
   const selectImportedToken = (token: Token) => {
     props.onImportToken(token);
