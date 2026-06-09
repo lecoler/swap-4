@@ -106,6 +106,11 @@ export interface LiquidityTxPlan {
   to: `0x${string}`;
   data: `0x${string}`;
   value?: bigint;
+  gas?: string;
+  gasLimit?: string;
+  gasPrice?: string;
+  maxFeePerGas?: string;
+  maxPriorityFeePerGas?: string;
   description: string;
 }
 
