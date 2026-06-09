@@ -4,8 +4,50 @@ import type { Token } from '../routefi/types';
 import { decimalToUnits, limitDecimalPlaces, unitsToDecimal } from '../swap/amount';
 import type { LiquidityApprovalRequest } from './liquidity-transactions';
 import { getLiquidityDexConfigs } from './config/dex-config';
-import type { LiquidityDexType, LiquidityFeeTier, LiquidityPoolLookupResult } from './types';
+import type { LiquidityDexConfig, LiquidityDexType, LiquidityFeeTier, LiquidityPoolLookupResult, LiquidityPoolStatus } from './types';
 import { sortV3Tokens } from './math/v3-price';
+
+interface LiquidityActionFlagsOptions {
+  selectedConfig?: LiquidityDexConfig;
+  selectedFeeTier?: LiquidityFeeTier;
+  dexType: LiquidityDexType | '';
+  tokenA?: Token;
+  tokenB?: Token;
+  poolStatus?: LiquidityPoolStatus;
+}
+
+interface AddLiquidityButtonLabels {
+  selectToken: string;
+  inputAmount: string;
+  invalidAmount: string;
+  connectWallet: string;
+  insufficientBalance: string;
+  checkingPair: string;
+  unavailable: string;
+  initialPriceRequired: string;
+  addNewLiquidity: string;
+  addLiquidity: string;
+}
+
+interface AddLiquidityButtonStateOptions {
+  tokenA?: Token;
+  tokenB?: Token;
+  dexType: LiquidityDexType | '';
+  hasLiquidityAmounts: boolean;
+  hasValidLiquidityAmounts: boolean;
+  hasWallet: boolean;
+  hasInsufficientLiquidityBalance: boolean;
+  isPoolLoading: boolean;
+  canAddLiquidity: boolean;
+  missingInitialPrice: boolean;
+  poolStatus?: LiquidityPoolStatus;
+  labels: AddLiquidityButtonLabels;
+}
+
+interface LiquidityButtonState {
+  disabled: boolean;
+  label: string;
+}
 
 export function isNativeToken(token: Token): boolean {
   return token.address.toLowerCase() === ZERO_ADDRESS;
@@ -190,4 +232,53 @@ export function uniqueApprovalSymbols(approvals: LiquidityApprovalRequest[], tok
     if (token && !symbols.includes(token.symbol)) symbols.push(token.symbol);
   }
   return symbols;
+}
+
+export function getLiquidityActionFlags(options: LiquidityActionFlagsOptions) {
+  const hasPairInput = Boolean(options.tokenA && options.tokenB && options.dexType);
+  const canBuildV2Action = Boolean(options.selectedConfig?.dexType.endsWith('-v2') && hasPairInput);
+  const canBuildV3Action = Boolean(options.selectedConfig?.dexType.endsWith('-v3') && hasPairInput);
+  const canBuildV4Action = Boolean(options.selectedConfig?.dexType.endsWith('-v4') && hasPairInput);
+  const canBuildPancakeV4Action = Boolean(options.selectedConfig?.dexType === 'pancake-v4' && hasPairInput);
+  const canBuildV4ClAction = canBuildV4Action && (options.selectedFeeTier?.poolKind ?? 'CL') === 'CL';
+  const canBuildPancakeV4ClAction = canBuildPancakeV4Action && options.selectedFeeTier?.poolKind === 'CL';
+  const canBuildClRangeAction = canBuildV3Action || canBuildV4ClAction;
+  const canBuildBinAction = canBuildPancakeV4Action && options.selectedFeeTier?.poolKind === 'Bin';
+  const canManageLiquidity = canBuildV2Action || canBuildV3Action || canBuildV4Action;
+  const hasInitializablePoolStatus = options.poolStatus === 'exists' || options.poolStatus === 'missing';
+  const canAddLiquidity = canBuildV2Action || (canBuildV3Action && hasInitializablePoolStatus) || (canBuildV4Action && hasInitializablePoolStatus);
+  const v3PoolNeedsInitialization = canBuildV3Action && options.poolStatus === 'missing';
+  const v4PoolNeedsInitialization = canBuildV4Action && options.poolStatus === 'missing';
+  const v2PoolNeedsInitialization = canBuildV2Action && options.poolStatus === 'missing';
+
+  return {
+    canBuildV2Action,
+    canBuildV3Action,
+    canBuildV4Action,
+    canBuildPancakeV4Action,
+    canBuildV4ClAction,
+    canBuildPancakeV4ClAction,
+    canBuildClRangeAction,
+    canBuildBinAction,
+    canManageLiquidity,
+    canAddLiquidity,
+    v3PoolNeedsInitialization,
+    v4PoolNeedsInitialization,
+    v2PoolNeedsInitialization,
+  };
+}
+
+export function getAddLiquidityButtonState(options: AddLiquidityButtonStateOptions): LiquidityButtonState {
+  if (!options.tokenA || !options.tokenB || !options.dexType) return { disabled: true, label: options.labels.selectToken };
+  if (!options.hasLiquidityAmounts) return { disabled: true, label: options.labels.inputAmount };
+  if (!options.hasValidLiquidityAmounts) return { disabled: true, label: options.labels.invalidAmount };
+  if (!options.hasWallet) return { disabled: true, label: options.labels.connectWallet };
+  if (options.hasInsufficientLiquidityBalance) return { disabled: true, label: options.labels.insufficientBalance };
+  if (options.isPoolLoading) return { disabled: true, label: options.labels.checkingPair };
+  if (!options.canAddLiquidity) return { disabled: true, label: options.labels.unavailable };
+  if (options.missingInitialPrice) return { disabled: true, label: options.labels.initialPriceRequired };
+  return {
+    disabled: false,
+    label: options.poolStatus === 'missing' ? options.labels.addNewLiquidity : options.labels.addLiquidity,
+  };
 }

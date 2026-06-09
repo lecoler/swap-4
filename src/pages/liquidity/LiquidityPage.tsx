@@ -24,8 +24,10 @@ import {
   formatPercentValue,
   formatRawTokenAmount,
   formatTokenAmount,
+  getAddLiquidityButtonState,
   getPoolReserveForToken,
   getPoolToken,
+  getLiquidityActionFlags,
   getV4PositionManager,
   isNativeToken,
   isPositiveUnits,
@@ -363,22 +365,28 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const formattedShare = positionLookup.result?.shareBps !== undefined
     ? formatDisplayNumber(positionLookup.result.shareBps / 100, 4)
     : undefined;
-  const canBuildV2Action = Boolean(selectedConfig?.dexType.endsWith('-v2') && tokenA && tokenB && dexType);
-  const canBuildV3Action = Boolean(selectedConfig?.dexType.endsWith('-v3') && tokenA && tokenB && dexType);
-  const canBuildV4Action = Boolean(selectedConfig?.dexType.endsWith('-v4') && tokenA && tokenB && dexType);
-  const canBuildPancakeV4Action = Boolean(selectedConfig?.dexType === 'pancake-v4' && tokenA && tokenB && dexType);
-  const canBuildV4ClAction = canBuildV4Action && (selectedFeeTier?.poolKind ?? 'CL') === 'CL';
-  const canBuildPancakeV4ClAction = canBuildPancakeV4Action && selectedFeeTier?.poolKind === 'CL';
-  const canBuildClRangeAction = canBuildV3Action || canBuildV4ClAction;
-  const canBuildBinAction = canBuildPancakeV4Action && selectedFeeTier?.poolKind === 'Bin';
-  const canManageLiquidity = canBuildV2Action || canBuildV3Action || canBuildV4Action;
-  const canAddLiquidity =
-    canBuildV2Action ||
-    (canBuildV3Action && (poolLookup.result?.status === 'exists' || poolLookup.result?.status === 'missing')) ||
-    (canBuildV4Action && (poolLookup.result?.status === 'exists' || poolLookup.result?.status === 'missing'));
-  const v3PoolNeedsInitialization = canBuildV3Action && poolLookup.result?.status === 'missing';
-  const v4PoolNeedsInitialization = canBuildV4Action && poolLookup.result?.status === 'missing';
-  const v2PoolNeedsInitialization = canBuildV2Action && poolLookup.result?.status === 'missing';
+  const {
+    canBuildV2Action,
+    canBuildV3Action,
+    canBuildV4Action,
+    canBuildPancakeV4Action,
+    canBuildV4ClAction,
+    canBuildPancakeV4ClAction,
+    canBuildClRangeAction,
+    canBuildBinAction,
+    canManageLiquidity,
+    canAddLiquidity,
+    v3PoolNeedsInitialization,
+    v4PoolNeedsInitialization,
+    v2PoolNeedsInitialization,
+  } = getLiquidityActionFlags({
+    selectedConfig,
+    selectedFeeTier,
+    dexType,
+    tokenA,
+    tokenB,
+    poolStatus: poolLookup.result?.status,
+  });
   const amountARawForSubmit = tokenA ? safeDecimalToUnits(amountA, tokenA.decimals) : undefined;
   const amountBRawForSubmit = tokenB ? safeDecimalToUnits(amountB, tokenB.decimals) : undefined;
   const hasLiquidityAmounts = Boolean(amountA.trim() && amountB.trim());
@@ -387,20 +395,31 @@ export function LiquidityPage(props: LiquidityPageProps) {
     hasValidLiquidityAmounts &&
     (isAmountGreaterThanBalance(amountA, tokenABalance, tokenA?.decimals) || isAmountGreaterThanBalance(amountB, tokenBBalance, tokenB?.decimals));
   const missingInitialPrice = Boolean((v3PoolNeedsInitialization || (v4PoolNeedsInitialization && canBuildV4ClAction)) && !initialPriceInput.trim());
-  const addLiquidityButtonState = (() => {
-    if (!tokenA || !tokenB || !dexType) return { disabled: true, label: t('liquidity.submitSelectToken') };
-    if (!hasLiquidityAmounts) return { disabled: true, label: t('liquidity.submitInputAmount') };
-    if (!hasValidLiquidityAmounts) return { disabled: true, label: t('liquidity.submitInvalidAmount') };
-    if (!props.wallet) return { disabled: true, label: t('liquidity.submitConnectWallet') };
-    if (hasInsufficientLiquidityBalance) return { disabled: true, label: t('liquidity.submitInsufficientBalance') };
-    if (poolLookup.loading) return { disabled: true, label: t('liquidity.checkingPair') };
-    if (!canAddLiquidity) return { disabled: true, label: t('liquidity.unavailable') };
-    if (missingInitialPrice) return { disabled: true, label: t('liquidity.initialPriceRequired') };
-    return {
-      disabled: false,
-      label: poolLookup.result?.status === 'missing' ? t('liquidity.addNewLiquidity') : t('liquidity.addLiquidity'),
-    };
-  })();
+  const addLiquidityButtonState = getAddLiquidityButtonState({
+    tokenA,
+    tokenB,
+    dexType,
+    hasLiquidityAmounts,
+    hasValidLiquidityAmounts,
+    hasWallet: Boolean(props.wallet),
+    hasInsufficientLiquidityBalance,
+    isPoolLoading: poolLookup.loading,
+    canAddLiquidity,
+    missingInitialPrice,
+    poolStatus: poolLookup.result?.status,
+    labels: {
+      selectToken: t('liquidity.submitSelectToken'),
+      inputAmount: t('liquidity.submitInputAmount'),
+      invalidAmount: t('liquidity.submitInvalidAmount'),
+      connectWallet: t('liquidity.submitConnectWallet'),
+      insufficientBalance: t('liquidity.submitInsufficientBalance'),
+      checkingPair: t('liquidity.checkingPair'),
+      unavailable: t('liquidity.unavailable'),
+      initialPriceRequired: t('liquidity.initialPriceRequired'),
+      addNewLiquidity: t('liquidity.addNewLiquidity'),
+      addLiquidity: t('liquidity.addLiquidity'),
+    },
+  });
   const effectiveAddLiquidityButtonState = pendingAddLiquidityApproval
     ? {
         disabled: false,
