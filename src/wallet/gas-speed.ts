@@ -13,6 +13,7 @@ export interface GasSpeedPreset {
 export interface GasSpeedOption {
   key: GasSpeedKey;
   labelKey: string;
+  label: string;
   gasPriceWei?: string;
   valueGwei?: string;
 }
@@ -68,13 +69,13 @@ export function storeGasSpeedKey(chainId: number, key: GasSpeedKey, storage?: Ga
 }
 
 export function getGasSpeedOptions(chainId: number, defaultGasPriceWei?: string): GasSpeedOption[] {
-  const defaultOption: GasSpeedOption = {
+  const defaultOption = {
     key: DEFAULT_GAS_SPEED_KEY,
     labelKey: 'settings.gasDefault',
     gasPriceWei: defaultGasPriceWei,
     valueGwei: defaultGasPriceWei ? formatGwei(BigInt(defaultGasPriceWei)) : undefined,
   };
-  return [
+  const options = [
     defaultOption,
     ...getGasSpeedPresets(chainId).map((preset) => ({
       key: preset.key,
@@ -83,6 +84,7 @@ export function getGasSpeedOptions(chainId: number, defaultGasPriceWei?: string)
       valueGwei: preset.gwei,
     })),
   ];
+  return options.map((option) => ({ ...option, label: formatGasSpeedOptionLabel(option) }));
 }
 
 export function formatGasSpeedOptionLabel(
