@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { getPoolAsset } from '../../assets/asset-manifest';
 import { getChain } from '../../config/chains';
 import { getEnv } from '../../config/env';
 import { formatOnChainError } from '../../errors/onchain-error';
@@ -14,10 +13,10 @@ import { formatDisplayNumber } from '../../format/number';
 import { useTokenPricePolling, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS } from '../../hooks/useTokenPricePolling';
 import { t } from '../../i18n';
 import { loadLiquidityAdapter } from '../../liquidity/adapters/liquidity-adapter-registry';
-import { getLiquidityDexConfigs } from '../../liquidity/config/dex-config';
 import { isAmountGreaterThanBalance } from '../../liquidity/amount-guard';
 import { getFullRangeTicks, priceToUsableTick } from '../../liquidity/math/ticks';
 import { encodeInitialSqrtPriceX96 } from '../../liquidity/math/v3-price';
+import { useLiquidityDexSelection } from '../../liquidity/use-liquidity-dex-selection';
 import {
   calculateInitialPrice,
   calculateV2CounterAmount,
@@ -25,8 +24,6 @@ import {
   formatPercentValue,
   formatRawTokenAmount,
   formatTokenAmount,
-  getDexVersionLabel,
-  getFeeTierValue,
   getPoolReserveForToken,
   getPoolToken,
   getV4PositionManager,
@@ -82,10 +79,18 @@ const loadTokenSelector = () => import('../../components/TokenSelector').then((m
 
 export function LiquidityPage(props: LiquidityPageProps) {
   const { chainId } = props;
-  const dexConfigs = useMemo(() => getLiquidityDexConfigs(chainId), [chainId]);
-  const firstEnabled = dexConfigs.find((config) => config.enabled);
-  const [dexType, setDexType] = useState<LiquidityDexType | ''>(() => firstEnabled?.dexType ?? '');
-  const [feeTier, setFeeTier] = useState<string>(() => firstEnabled?.feeTiers?.[0] ? getFeeTierValue(firstEnabled.feeTiers[0]) : '');
+  const {
+    dexConfigs,
+    dexType,
+    setDexType,
+    feeTier,
+    setFeeTier,
+    selectedConfig,
+    dexOptions,
+    feeOptions,
+    selectedDexOption,
+    selectedFeeTier,
+  } = useLiquidityDexSelection(chainId);
   const [tokens, setTokens] = useState<Token[]>(() =>
     buildTokenRegistry(chainId, getCachedBackendTokens(chainId) ?? getCommonTokens(chainId), getCustomTokens(chainId)).tokens,
   );
@@ -126,7 +131,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
     result?: LiquidityUserPositionResult;
     error?: string;
   }>({ loading: false });
-  const selectedConfig = dexConfigs.find((config) => config.dexType === dexType);
   const TokenSelector = useLazyComponent(selectorSide !== null, loadTokenSelector);
   const currentQueryKey = `${chainId}:${dexType}:${feeTier}:${tokenA?.address ?? ''}:${tokenB?.address ?? ''}`;
   const hasLiquidityAmount = Boolean((amountA && Number(amountA) > 0) || (amountB && Number(amountB) > 0));
@@ -141,34 +145,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
     });
   }, [amountA, amountB, prices, tokenA, tokenB]);
   const liquidityPricePollIntervalMs = hasLiquidityAmount ? PRICE_ACTIVE_POLL_INTERVAL_MS : PRICE_IDLE_POLL_INTERVAL_MS;
-
-  const dexOptions = dexConfigs.filter((config) => config.enabled).map((config) => {
-    const asset = getPoolAsset(config.label);
-    return {
-      value: config.dexType,
-      label: getDexVersionLabel(config.dexType),
-      ariaLabel: config.label,
-      iconAlt: asset?.label,
-      iconSrc: asset?.src,
-    };
-  });
-  const feeOptions = selectedConfig?.feeTiers?.map((tier) => ({
-    value: getFeeTierValue(tier),
-    label: tier.label,
-  })) ?? [];
-  const selectedDexOption = dexOptions.find((option) => option.value === dexType);
-  const selectedFeeTier = selectedConfig?.feeTiers?.find((tier) => getFeeTierValue(tier) === feeTier);
-
-  useEffect(() => {
-    const nextFirstEnabled = dexConfigs.find((config) => config.enabled);
-    if (!dexType || !dexConfigs.some((config) => config.dexType === dexType && config.enabled)) {
-      setDexType(nextFirstEnabled?.dexType ?? '');
-    }
-  }, [dexConfigs, dexType]);
-
-  useEffect(() => {
-    setFeeTier(selectedConfig?.feeTiers?.[0] ? getFeeTierValue(selectedConfig.feeTiers[0]) : '');
-  }, [selectedConfig]);
 
   useTokenPricePolling({
     enabled: activeTab === 'add' && Boolean(tokenA || tokenB),
