@@ -50,6 +50,7 @@ import { loadTokenList } from '../../tokens/load-token-list';
 import { switchWalletChain } from '../../wallet/eip1193';
 import { supportsAtomicBatch } from '../../wallet/eip5792';
 import type { WalletState } from '../../wallet/wallet-types';
+import { useGasSpeedSettings } from '../../wallet/use-gas-speed-settings';
 import { QuoteDetails } from '../../components/QuoteDetails';
 import { SwapPanel } from '../../components/SwapPanel';
 import { useLazyComponent } from '../../hooks/useLazyComponent';
@@ -247,6 +248,7 @@ export function SwapPage(props: SwapPageProps) {
   const SwapSettingsDialog = useLazyComponent(settingsOpen, loadSwapSettingsDialog);
   const SwapChartDialog = useLazyComponent(chartOpen, loadSwapChartDialog);
   const TokenRiskDialog = useLazyComponent(Boolean(riskDialogSide), loadTokenRiskDialog);
+  const gasSettings = useGasSpeedSettings({ chainId, wallet });
 
   const customTokens = useMemo(() => getCustomTokens(chainId), [chainId, tokens.length]);
   const activeAmount = editedSide === 'pay' ? payAmount : receiveAmount;
@@ -1165,9 +1167,13 @@ export function SwapPage(props: SwapPageProps) {
           open={settingsOpen}
           themeMode={props.themeMode ?? 'light'}
           slippageBps={slippageBps}
+          gasOptions={gasSettings.gasOptions}
+          selectedGasSpeed={gasSettings.selectedGasSpeed}
+          gasLoading={gasSettings.gasLoading}
           onClose={() => setSettingsOpen(false)}
           onThemeChange={props.onThemeChange ?? (() => undefined)}
           onSlippage={updateSlippageBps}
+          onGasSpeedChange={gasSettings.onGasSpeedChange}
         />
       ) : null}
       {SwapChartDialog ? (

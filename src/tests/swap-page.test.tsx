@@ -267,6 +267,34 @@ describe('SwapPage quote timing', () => {
     expect(((await screen.findByLabelText('自定义滑点')) as HTMLInputElement).value).toBe('12.5');
   });
 
+  it('shows queried default gas speed and restores selected gas speed', async () => {
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+    const gasWallet = {
+      ...wallet,
+      provider: {
+        request: vi.fn(async ({ method }: { method: string }) => {
+          if (method === 'eth_gasPrice') return '0x5f5e100';
+          return '0x1';
+        }),
+      },
+    };
+    const first = render(<SwapPage chainId={56} wallet={gasWallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    expect(await screen.findByRole('button', { name: '默认 (0.1)' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '快速 (6)' }));
+    expect(window.localStorage.getItem('momoswap.gasSpeed.v1:56')).toBe('fast');
+    first.unmount();
+
+    render(<SwapPage chainId={56} wallet={gasWallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+
+    expect((await screen.findByRole('button', { name: '快速 (6)' })).className).toContain('active');
+  });
+
   it('keeps malformed amounts and asks for a valid amount', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);
