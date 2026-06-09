@@ -51,6 +51,7 @@
 | `RoutePath` | `src/components/RoutePath.tsx` | 兑换路径展示 | `QuoteDetails` |
 | `TokenRiskDialog` | `src/components/TokenRiskDialog.tsx` | GoPlus 风险详情 | `SwapPage` |
 | `SwapChartDialog` | `src/components/SwapChartDialog.tsx` | K 线弹层 | `SwapPage` |
+| `LiquidityPairSelector` | `src/liquidity/components/LiquidityPairSelector.tsx` | 流动性页面代币 A/B 选择组合 | `LiquidityPage` |
 
 ## 流动性 hooks
 
@@ -97,7 +98,6 @@
 
 | 候选项 | 建议落点 | 原因 |
 | --- | --- | --- |
-| `LiquidityPairSelector` | `src/liquidity/components/LiquidityPairSelector.tsx` | 代币 A/B、反选、池查询入口属于稳定 UI 组合 |
 | `AddLiquidityPanel`、`ManageLiquidityPanel` | `src/liquidity/components/` | 添加和管理 tab 面板后续继续增长时，应从页面编排中拆出 |
 
 V3/V4 range/Bin 输入抽取已暂缓，待 V3/V4 流动性 UI 大改完成后再评估，详见 `docs/todo.md`。

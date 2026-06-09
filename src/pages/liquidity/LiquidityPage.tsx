@@ -3,7 +3,6 @@ import { getChain } from '../../config/chains';
 import { getEnv } from '../../config/env';
 import { formatOnChainError } from '../../errors/onchain-error';
 import { SelectControl } from '../../components/SelectControl';
-import { TokenSelectButton } from '../../components/TokenSelectButton';
 import { TokenAvatar } from '../../components/TokenAvatar';
 import { AmountBox } from '../../components/AmountBox';
 import { Button } from '../../components/Button';
@@ -22,6 +21,7 @@ import { useLiquidityPositionLookup } from '../../liquidity/use-liquidity-positi
 import { useLiquidityTokenRegistry } from '../../liquidity/use-liquidity-token-registry';
 import { useLiquidityTokenBalances } from '../../liquidity/use-liquidity-token-balances';
 import { useLiquiditySubmit } from '../../liquidity/use-liquidity-submit';
+import { LiquidityPairSelector } from '../../liquidity/components/LiquidityPairSelector';
 import {
   calculateInitialPrice,
   calculateV2CounterAmount,
@@ -797,14 +797,14 @@ export function LiquidityPage(props: LiquidityPageProps) {
         </div>
 
         <div class="liquidity-form-grid">
-          <div class="liquidity-token-placeholder">
-            <span>{t('liquidity.tokenPair')}</span>
-            <div class="liquidity-token-actions">
-              <TokenSelectButton token={tokenA} label={t('liquidity.selectToken')} onClick={() => setSelectorSide('tokenA')} />
-              <span class="liquidity-pair-plus" aria-hidden="true" />
-              <TokenSelectButton token={tokenB} label={t('liquidity.selectToken')} onClick={() => setSelectorSide('tokenB')} />
-            </div>
-          </div>
+          <LiquidityPairSelector
+            tokenPairLabel={t('liquidity.tokenPair')}
+            selectTokenLabel={t('liquidity.selectToken')}
+            tokenA={tokenA}
+            tokenB={tokenB}
+            onSelectTokenA={() => setSelectorSide('tokenA')}
+            onSelectTokenB={() => setSelectorSide('tokenB')}
+          />
           {feeOptions.length ? (
             <label class="liquidity-field">
               <span>{t('liquidity.feeTier')}</span>
