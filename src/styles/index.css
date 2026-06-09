@@ -2228,6 +2228,15 @@ html[data-theme='dark'] .explorer-link-icon {
   padding: 4px;
 }
 
+/* gas 档位文案会随语言变长，使用内容宽度并允许整组自动换行。 */
+.gas-speed-control {
+  align-items: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  grid-template-columns: none;
+}
+
 .gas-speed-option,
 .slippage-option,
 .slippage-custom {
@@ -2251,8 +2260,13 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .gas-speed-option {
+  flex: 0 1 auto;
   line-height: 1.2;
-  white-space: nowrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 8px 14px;
+  text-align: center;
+  white-space: normal;
 }
 
 .gas-speed-option:hover,
