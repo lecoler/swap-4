@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getChain, ZERO_ADDRESS } from '../../config/chains';
 import { getEnv } from '../../config/env';
 import { GeckoTerminalClient } from '../../market/geckoterminal';
 import { calculateUsdValuation, type ValuationResult } from '../../market/usd-valuation';
+import { formatOnChainError } from '../../errors/onchain-error';
 import type { TradeRecord } from '../../history/trade-history';
 import { GoPlusClient } from '../../risk/goplus';
 import { t } from '../../i18n';
@@ -17,7 +18,7 @@ import { detectInternalPool } from '../../quotes/internal/internal-pool-detector
 import { findInternalRaisedToken } from '../../quotes/internal/internal-raised-tokens';
 import type { InternalPoolKind } from '../../quotes/internal/internal-pool-types';
 import { requestQuoteFromRegistry } from '../../quotes/quote-polling';
-import { decimalToUnits, limitDecimalPlaces, unitsToDecimal } from '../../swap/amount';
+import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../swap/amount';
 import { buildQuoteCacheKey, getCachedPreview, setCachedPreview } from '../../swap/quote-cache';
 import { deriveQuoteDisplayState, selectDisplayQuoteResult } from '../../swap/quote-display';
 import {
@@ -42,6 +43,8 @@ import {
   saveCustomToken,
 } from '../../tokens/custom-tokens';
 import { getCommonTokens, isCommonToken, resolveDefaultTokenPair } from '../../tokens/common-tokens';
+import { applyTokenPairSelection } from '../../tokens/token-pair-selection';
+import { getCachedBackendTokens } from '../../tokens/token-list-cache';
 import { buildTokenRegistry } from '../../tokens/token-registry';
 import { loadTokenList } from '../../tokens/load-token-list';
 import { switchWalletChain } from '../../wallet/eip1193';
@@ -108,6 +111,10 @@ function fallbackTokens(chainId: number): Token[] {
   return [native, stable];
 }
 
+function initialTokenList(chainId: number): Token[] {
+  return buildTokenRegistry(chainId, getCachedBackendTokens(chainId) ?? fallbackTokens(chainId), getCustomTokens(chainId)).tokens;
+}
+
 function previewOutput(preview: PreviewQuote | undefined, tokenOut: Token | undefined): string {
   const value = preview?.expectedAmountOut ?? preview?.requestedAmountOut;
   return value && tokenOut ? limitDecimalPlaces(unitsToDecimal(value, tokenOut.decimals), tokenOut.decimals) : '';
@@ -146,6 +153,11 @@ function resolveQuoteReadyStatus(result: QuoteResult): SwapStatus {
 
 function sameTokenAddress(a: string | undefined, b: string | undefined): boolean {
   return Boolean(a && b && a.toLowerCase() === b.toLowerCase());
+}
+
+function refreshTokenFromList(token: Token | undefined, tokens: Token[]): Token | undefined {
+  if (!token) return undefined;
+  return tokens.find((item) => sameTokenAddress(item.address, token.address)) ?? token;
 }
 
 function resolveRaisedToken(
@@ -190,7 +202,7 @@ interface SwapPageProps {
 
 export function SwapPage(props: SwapPageProps) {
   const { chainId, wallet } = props;
-  const [tokens, setTokens] = useState<Token[]>(() => fallbackTokens(chainId));
+  const [tokens, setTokens] = useState<Token[]>(() => initialTokenList(chainId));
   const [tokenIn, setTokenIn] = useState<Token | undefined>(tokens[0]);
   const [tokenOut, setTokenOut] = useState<Token | undefined>(tokens[1]);
   const [payAmount, setPayAmount] = useState('');
@@ -222,6 +234,7 @@ export function SwapPage(props: SwapPageProps) {
   const [receiveBalance, setReceiveBalance] = useState<string>();
   const [selectorSide, setSelectorSide] = useState<EditedSide | null>(null);
   const [lastManualSelectionSide, setLastManualSelectionSide] = useState<EditedSide>();
+  const tokenSelectionTouchedRef = useRef(false);
   const [internalModeKind, setInternalModeKind] = useState<InternalPoolKind>();
   const [manageOpen, setManageOpen] = useState(false);
   const [manageReturnSide, setManageReturnSide] = useState<EditedSide | null>(null);
@@ -352,14 +365,24 @@ export function SwapPage(props: SwapPageProps) {
 
   useEffect(() => {
     let ignore = false;
-    setTokenSelectionReady(false);
+    tokenSelectionTouchedRef.current = false;
+    const initialTokens = initialTokenList(chainId);
+    const selected = resolveStoredTokenSelection(chainId, initialTokens);
+    setTokens(initialTokens);
+    setTokenIn(selected.tokenIn);
+    setTokenOut(selected.tokenOut);
+    setTokenSelectionReady(true);
     loadTokenList(chainId, () => routeFi.getTokens(chainId)).then((merged) => {
       if (ignore) return;
-      const selected = resolveStoredTokenSelection(chainId, merged);
       setTokens(merged);
-      setTokenIn(selected.tokenIn);
-      setTokenOut(selected.tokenOut);
-      setTokenSelectionReady(true);
+      if (!tokenSelectionTouchedRef.current) {
+        const nextSelected = resolveStoredTokenSelection(chainId, merged);
+        setTokenIn(nextSelected.tokenIn);
+        setTokenOut(nextSelected.tokenOut);
+        return;
+      }
+      setTokenIn((current) => refreshTokenFromList(current, merged));
+      setTokenOut((current) => refreshTokenFromList(current, merged));
     });
     return () => {
       ignore = true;
@@ -797,7 +820,7 @@ export function SwapPage(props: SwapPageProps) {
       try {
         await props.connectWallet();
       } catch (connectError) {
-        setError(connectError instanceof Error ? connectError.message : t('swap.connectWalletFailed'));
+        setError(formatOnChainError(connectError, t('swap.connectWalletFailed')));
       }
       return;
     }
@@ -922,6 +945,7 @@ export function SwapPage(props: SwapPageProps) {
 
   const selectToken = (token: Token) => {
     const side = selectorSide;
+    tokenSelectionTouchedRef.current = true;
     const wasInternalMode = Boolean(internalModeKind || quoteResult?.internalDetails);
     resetQuoteAfterTokenChange();
     if (side) setLastManualSelectionSide(side);
@@ -939,8 +963,16 @@ export function SwapPage(props: SwapPageProps) {
         setTokenOut(token);
       }
     } else {
-      if (side === 'pay') setTokenIn(token);
-      if (side === 'receive') setTokenOut(token);
+      if (side === 'pay') {
+        const nextPair = applyTokenPairSelection({ first: tokenIn, second: tokenOut }, 'first', token);
+        setTokenIn(nextPair.first);
+        setTokenOut(nextPair.second);
+      }
+      if (side === 'receive') {
+        const nextPair = applyTokenPairSelection({ first: tokenIn, second: tokenOut }, 'second', token);
+        setTokenIn(nextPair.first);
+        setTokenOut(nextPair.second);
+      }
     }
     setSelectorSide(null);
   };
@@ -967,6 +999,7 @@ export function SwapPage(props: SwapPageProps) {
   };
 
   const switchTokens = () => {
+    tokenSelectionTouchedRef.current = true;
     setTokenIn(tokenOut);
     setTokenOut(tokenIn);
     setPayAmount(tokenOut ? limitDecimalPlaces(receiveAmount, tokenOut.decimals) : receiveAmount);
@@ -975,9 +1008,7 @@ export function SwapPage(props: SwapPageProps) {
 
   const quickAmount = (percent: number) => {
     if (!payBalance || Number(payBalance) <= 0) return;
-    const next = tokenIn
-      ? limitDecimalPlaces((Number(payBalance) * (percent / 100)).toString(), tokenIn.decimals)
-      : (Number(payBalance) * (percent / 100)).toString();
+    const next = tokenIn ? percentDecimalAmount(payBalance, tokenIn.decimals, percent) : payBalance;
     setEditedSide('pay');
     setPayAmount(next);
     applyLocalEstimate('pay', next);

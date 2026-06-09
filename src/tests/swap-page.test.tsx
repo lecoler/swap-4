@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'preact/test-utils';
 import { clearQuoteCache } from '../swap/quote-cache';
@@ -349,6 +349,54 @@ describe('SwapPage quote timing', () => {
 
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('');
     expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy();
+  });
+
+  it('swaps token selection when the receive side selects the pay token', async () => {
+    const fetcher = createFetchMock([bnb, usdt]);
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.click(screen.getByRole('button', { name: /USDT/ }));
+    const dialog = await screen.findByRole('dialog', { name: '选择接收代币' });
+    fireEvent.click(within(dialog).getAllByRole('button', { name: /BNB/ })[0]);
+    await flushEffects();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '选择接收代币' })).toBeNull());
+
+    const tokenButtons = document.querySelectorAll('.amount-box .token-button');
+    expect(tokenButtons[0].getAttribute('aria-label')).toBe('USDT');
+    expect(tokenButtons[1].getAttribute('aria-label')).toBe('BNB');
+  });
+
+  it('does not overwrite a manual token choice after the background token list refreshes', async () => {
+    let resolveTokens: (response: Response) => void = () => undefined;
+    const tokenListPromise = new Promise<Response>((resolve) => {
+      resolveTokens = resolve;
+    });
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/v1/client-session')) {
+        return new Response(JSON.stringify({ sessionToken: 'session_1' }), { status: 200 });
+      }
+      if (url.includes('/v1/tokens')) return tokenListPromise;
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetcher);
+
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.click(screen.getByRole('button', { name: /USDT/ }));
+    const dialog = await screen.findByRole('dialog', { name: '选择接收代币' });
+    fireEvent.click(within(dialog).getAllByRole('button', { name: /BNB/ })[0]);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '选择接收代币' })).toBeNull());
+
+    resolveTokens(new Response(JSON.stringify({ tokens: [bnb, usdt, usdc] }), { status: 200 }));
+    await flushEffects();
+
+    const tokenButtons = document.querySelectorAll('.amount-box .token-button');
+    expect(tokenButtons[0].getAttribute('aria-label')).toBe('USDT');
+    expect(tokenButtons[1].getAttribute('aria-label')).toBe('BNB');
   });
 
   it('prefetches a seed quote and uses it for instant local estimates', async () => {

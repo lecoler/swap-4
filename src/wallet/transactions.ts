@@ -3,7 +3,7 @@ import { createPublicClient, custom } from 'viem';
 import { createSelectedWalletClient } from './wallet-client';
 import type { WalletState } from './wallet-types';
 import { getChain, toViemChain } from '../config/chains';
-import { sendAtomicBatch } from './eip5792';
+import { submitAtomicBatchIfAvailable } from './tx-batch';
 
 function toBigIntValue(value?: string): bigint | undefined {
   if (!value || value === '0') return undefined;
@@ -60,7 +60,8 @@ export async function submitBatchedFinalQuote(
   const txs = finalQuote.needApprove && finalQuote.approveTx
     ? [finalQuote.approveTx, finalQuote.swapTx]
     : [finalQuote.swapTx];
-  const result = await sendAtomicBatch(state, txs);
+  const result = await submitAtomicBatchIfAvailable(state, txs, { skipSupportCheck: true });
+  if (!result.submitted || !result.batchId) throw new Error('EIP5792_BATCH_UNAVAILABLE');
   return { batchId: result.batchId, swapHash: result.txHash };
 }
 
