@@ -19,6 +19,7 @@ import { encodeInitialSqrtPriceX96 } from '../../liquidity/math/v3-price';
 import { useLiquidityDexSelection } from '../../liquidity/use-liquidity-dex-selection';
 import { useLiquidityPoolLookup } from '../../liquidity/use-liquidity-pool-lookup';
 import { useLiquidityPositionLookup } from '../../liquidity/use-liquidity-position-lookup';
+import { useLiquidityTokenRegistry } from '../../liquidity/use-liquidity-token-registry';
 import {
   calculateInitialPrice,
   calculateV2CounterAmount,
@@ -49,12 +50,7 @@ import { RouteFiClient } from '../../routefi/client';
 import type { Token } from '../../routefi/types';
 import { decimalToUnits, percentDecimalAmount, unitsToDecimal } from '../../swap/amount';
 import { compactAddress } from '../../tokens/address-format';
-import { getCommonTokens } from '../../tokens/common-tokens';
-import { getCustomTokens, saveCustomToken } from '../../tokens/custom-tokens';
-import { loadTokenList } from '../../tokens/load-token-list';
 import { applyTokenPairSelection } from '../../tokens/token-pair-selection';
-import { getCachedBackendTokens } from '../../tokens/token-list-cache';
-import { buildTokenRegistry } from '../../tokens/token-registry';
 import { useLazyComponent } from '../../hooks/useLazyComponent';
 import type { LiquidityDexType, LiquidityTxPlan } from '../../liquidity/types';
 import type { LiquidityApprovalRequest } from '../../liquidity/liquidity-transactions';
@@ -78,6 +74,7 @@ interface PendingAddLiquidityApproval {
 const env = getEnv();
 const routeFi = new RouteFiClient(env.routeFiBaseUrl);
 const gecko = new GeckoTerminalClient(env.geckoTerminalBaseUrl);
+const loadLiquidityBackendTokens = (chainId: number) => routeFi.getTokens(chainId);
 const loadTokenSelector = () => import('../../components/TokenSelector').then((module) => module.TokenSelector);
 
 export function LiquidityPage(props: LiquidityPageProps) {
@@ -94,9 +91,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
     selectedDexOption,
     selectedFeeTier,
   } = useLiquidityDexSelection(chainId);
-  const [tokens, setTokens] = useState<Token[]>(() =>
-    buildTokenRegistry(chainId, getCachedBackendTokens(chainId) ?? getCommonTokens(chainId), getCustomTokens(chainId)).tokens,
-  );
+  const { tokens, importToken } = useLiquidityTokenRegistry(chainId, loadLiquidityBackendTokens);
   const [tokenA, setTokenA] = useState<Token>();
   const [tokenB, setTokenB] = useState<Token>();
   const [tokenABalance, setTokenABalance] = useState<string>();
@@ -225,16 +220,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
   ]);
 
   useEffect(() => {
-    let ignore = false;
-    setTokens(buildTokenRegistry(chainId, getCachedBackendTokens(chainId) ?? getCommonTokens(chainId), getCustomTokens(chainId)).tokens);
     setTokenA(undefined);
     setTokenB(undefined);
-    loadTokenList(chainId, () => routeFi.getTokens(chainId)).then((nextTokens) => {
-      if (!ignore) setTokens(nextTokens);
-    });
-    return () => {
-      ignore = true;
-    };
   }, [chainId]);
 
   useEffect(() => {
@@ -814,12 +801,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
       setTokenB(nextPair.second);
     }
     setSelectorSide(null);
-  };
-
-  const importToken = (token: Token) => {
-    const nextCustomTokens = saveCustomToken(token);
-    const baseTokens = tokens.filter((item) => !item.imported);
-    setTokens(buildTokenRegistry(chainId, baseTokens, nextCustomTokens).tokens);
   };
 
   return (
