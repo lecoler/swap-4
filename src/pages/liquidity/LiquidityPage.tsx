@@ -62,6 +62,7 @@ import type { LiquidityDexType, LiquidityTxPlan } from '../../liquidity/types';
 import type { LiquidityApprovalRequest } from '../../liquidity/liquidity-transactions';
 import type { WalletState } from '../../wallet/wallet-types';
 import { useGasSpeedSettings } from '../../wallet/use-gas-speed-settings';
+import { resolveGasSpeedOverrides } from '../../wallet/gas-overrides';
 
 interface LiquidityPageProps {
   chainId: number;
@@ -534,10 +535,11 @@ export function LiquidityPage(props: LiquidityPageProps) {
     const wallet = props.wallet;
     if (pendingAddLiquidityApproval) {
       await runLiquiditySubmit(async ({ setStatus, labels }) => {
+        const gasOverrides = currentGasOverrides();
         const { submitLiquidityApprovalTxs, submitLiquidityTx } = await import('../../liquidity/liquidity-transactions');
         if (!pendingAddLiquidityApproval.approvalsConfirmed) {
           setStatus(labels.approvingTokens);
-          await submitLiquidityApprovalTxs(wallet, pendingAddLiquidityApproval.approvalTxs);
+          await submitLiquidityApprovalTxs(wallet, pendingAddLiquidityApproval.approvalTxs, { gasOverrides });
           setPendingAddLiquidityApproval({
             ...pendingAddLiquidityApproval,
             approvalsConfirmed: true,
@@ -545,13 +547,14 @@ export function LiquidityPage(props: LiquidityPageProps) {
           return { status: '' };
         }
         setStatus(labels.submitting);
-        const txHash = await submitLiquidityTx(wallet, pendingAddLiquidityApproval.tx);
+        const txHash = await submitLiquidityTx(wallet, pendingAddLiquidityApproval.tx, { gasOverrides });
         setPendingAddLiquidityApproval(undefined);
         return { hash: txHash };
       });
       return;
     }
     await runLiquiditySubmit(async ({ setStatus, setError, labels }) => {
+      const gasOverrides = currentGasOverrides();
       const adapter = await loadLiquidityAdapter(dexType, chainId);
       const tickLower = canBuildClRangeAction ? parseTick(tickLowerInput) : undefined;
       const tickUpper = canBuildClRangeAction ? parseTick(tickUpperInput) : undefined;
@@ -582,7 +585,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
         });
         if (!initTx) throw new Error(t('liquidity.adapterUnavailable'));
         setStatus(labels.initializingPool);
-        await submitLiquidityTxAndWait(wallet, initTx);
+        await submitLiquidityTxAndWait(wallet, initTx, { gasOverrides });
         const initializedPool = await adapter.getPool({
           chainId,
           dexType,
@@ -616,7 +619,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
       const approvalTxs = await resolveLiquidityApprovalTxs(wallet, approvals);
       if (approvalTxs.length) {
         const { submitAtomicBatchIfAvailable } = await import('../../wallet/tx-batch');
-        const batchResult = await submitAtomicBatchIfAvailable(wallet, [...approvalTxs, tx]);
+        const batchResult = await submitAtomicBatchIfAvailable(wallet, [...approvalTxs, tx], { gasOverrides });
         if (batchResult.submitted) {
           return { hash: batchResult.txHash, status: labels.submitted };
         }
@@ -628,7 +631,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
         });
         return { status: '' };
       }
-      const txHash = await submitLiquidityTx(wallet, tx);
+      const txHash = await submitLiquidityTx(wallet, tx, { gasOverrides });
       return { hash: txHash };
     });
   };
@@ -652,6 +655,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
     }
     const wallet = props.wallet;
     await runLiquiditySubmit(async ({ setStatus, setHash, labels }) => {
+      const gasOverrides = currentGasOverrides();
       const percentBps = toPercentBps(removePercent);
       const adapter = await loadLiquidityAdapter(dexType, chainId);
       const tx = await adapter.buildRemoveLiquidityTx({
@@ -676,8 +680,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
         : [];
       const shouldAutoBurnEmptyPosition = percentBps === 10_000 && Boolean(selectedPositionId) && (canBuildV3Action || canBuildV4ClAction);
       const result = shouldAutoBurnEmptyPosition
-        ? await submitLiquidityTxWithApprovalsAndWait(wallet, tx, approvals)
-        : await submitLiquidityTxWithApprovals(wallet, tx, approvals);
+        ? await submitLiquidityTxWithApprovalsAndWait(wallet, tx, approvals, { gasOverrides })
+        : await submitLiquidityTxWithApprovals(wallet, tx, approvals, { gasOverrides });
       setHash(result.txHash);
       if (shouldAutoBurnEmptyPosition) {
         try {
@@ -693,7 +697,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
           });
           if (burnTx) {
             setStatus(labels.burningEmptyPosition);
-            const burnHash = await submitLiquidityTx(wallet, burnTx);
+            const burnHash = await submitLiquidityTx(wallet, burnTx, { gasOverrides });
             setHash(burnHash);
           }
         } catch {
@@ -711,6 +715,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
     }
     const wallet = props.wallet;
     await runLiquiditySubmit(async () => {
+      const gasOverrides = currentGasOverrides();
       const adapter = await loadLiquidityAdapter(dexType, chainId);
       const tx = await adapter.buildCollectFeesTx?.({
         chainId,
@@ -724,7 +729,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
       });
       if (!tx) throw new Error(t('liquidity.adapterUnavailable'));
       const { submitLiquidityTx } = await import('../../liquidity/liquidity-transactions');
-      const result = await submitLiquidityTx(wallet, tx);
+      const result = await submitLiquidityTx(wallet, tx, { gasOverrides });
       return { hash: result };
     });
   };
@@ -736,6 +741,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
     }
     const wallet = props.wallet;
     await runLiquiditySubmit(async () => {
+      const gasOverrides = currentGasOverrides();
       const adapter = await loadLiquidityAdapter(dexType, chainId);
       const tx = await adapter.buildBurnPositionTx?.({
         chainId,
@@ -749,7 +755,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
       });
       if (!tx) throw new Error(t('liquidity.adapterUnavailable'));
       const { submitLiquidityTx } = await import('../../liquidity/liquidity-transactions');
-      const result = await submitLiquidityTx(wallet, tx);
+      const result = await submitLiquidityTx(wallet, tx, { gasOverrides });
       return { hash: result };
     });
   };
@@ -773,6 +779,14 @@ export function LiquidityPage(props: LiquidityPageProps) {
     const nextBps = clampSlippageBps(bps);
     setSlippageBps(nextBps);
     storeSlippageBps(nextBps);
+  }
+
+  function currentGasOverrides() {
+    return resolveGasSpeedOverrides({
+      chainId,
+      selectedGasSpeed: gasSettings.selectedGasSpeed,
+      defaultGasPriceWei: gasSettings.defaultGasPriceWei,
+    });
   }
 
   return (

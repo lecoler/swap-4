@@ -1,6 +1,7 @@
 import { createPublicClient, custom, encodeFunctionData, erc20Abi } from 'viem';
 import { getChain, toViemChain } from '../config/chains';
 import { createSelectedWalletClient } from '../wallet/wallet-client';
+import { applyGasOverridesToTx, type GasSpeedOverrides } from '../wallet/gas-overrides';
 import type { WalletState } from '../wallet/wallet-types';
 import type { LiquidityTxPlan } from './types';
 import {
@@ -30,6 +31,10 @@ export interface LiquidityPermit2ApprovalRequest {
   amount: bigint;
 }
 
+interface SubmitLiquidityTxOptions {
+  gasOverrides?: GasSpeedOverrides;
+}
+
 function createWalletPublicClient(state: WalletState) {
   return createPublicClient({
     chain: toViemChain(getChain(state.chainId)),
@@ -37,18 +42,44 @@ function createWalletPublicClient(state: WalletState) {
   });
 }
 
-export async function submitLiquidityTx(state: WalletState, tx: LiquidityTxPlan): Promise<`0x${string}`> {
-  const client = createSelectedWalletClient(state);
-  return client.sendTransaction({
-    account: state.account,
-    to: tx.to,
-    data: tx.data,
-    value: tx.value,
-  });
+function toBigIntValue(value?: string): bigint | undefined {
+  if (!value || value === '0') return undefined;
+  return BigInt(value);
 }
 
-export async function submitLiquidityTxAndWait(state: WalletState, tx: LiquidityTxPlan): Promise<`0x${string}`> {
-  const hash = await submitLiquidityTx(state, tx);
+export async function submitLiquidityTx(
+  state: WalletState,
+  tx: LiquidityTxPlan,
+  options: SubmitLiquidityTxOptions = {},
+): Promise<`0x${string}`> {
+  const client = createSelectedWalletClient(state);
+  const resolvedTx = applyGasOverridesToTx(tx, options.gasOverrides ?? {});
+  const request: Record<string, unknown> = {
+    account: state.account,
+    to: resolvedTx.to,
+    data: resolvedTx.data,
+    value: resolvedTx.value,
+  };
+  const gas = toBigIntValue(resolvedTx.gas ?? resolvedTx.gasLimit);
+  const gasPrice = toBigIntValue(resolvedTx.gasPrice);
+  const maxFeePerGas = toBigIntValue(resolvedTx.maxFeePerGas);
+  const maxPriorityFeePerGas = toBigIntValue(resolvedTx.maxPriorityFeePerGas);
+  if (gas) request.gas = gas;
+  if (maxFeePerGas || maxPriorityFeePerGas) {
+    if (maxFeePerGas) request.maxFeePerGas = maxFeePerGas;
+    if (maxPriorityFeePerGas) request.maxPriorityFeePerGas = maxPriorityFeePerGas;
+  } else if (gasPrice) {
+    request.gasPrice = gasPrice;
+  }
+  return client.sendTransaction(request as Parameters<typeof client.sendTransaction>[0]);
+}
+
+export async function submitLiquidityTxAndWait(
+  state: WalletState,
+  tx: LiquidityTxPlan,
+  options: SubmitLiquidityTxOptions = {},
+): Promise<`0x${string}`> {
+  const hash = await submitLiquidityTx(state, tx, options);
   const publicClient = createWalletPublicClient(state);
   await publicClient.waitForTransactionReceipt({ hash });
   return hash;
@@ -127,11 +158,12 @@ export async function resolveLiquidityApprovalTxs(
 export async function submitLiquidityApprovalTxs(
   state: WalletState,
   approvalTxs: LiquidityTxPlan[],
+  options: SubmitLiquidityTxOptions = {},
 ): Promise<`0x${string}`[]> {
   const publicClient = createWalletPublicClient(state);
   const approveHashes: `0x${string}`[] = [];
   for (const tx of approvalTxs) {
-    const hash = await submitLiquidityTx(state, tx);
+    const hash = await submitLiquidityTx(state, tx, options);
     // 授权交易必须确认后再提交 router/position manager 交易，否则 allowance 可能尚未生效。
     await publicClient.waitForTransactionReceipt({ hash });
     approveHashes.push(hash);
@@ -143,16 +175,18 @@ export async function submitLiquidityTxWithApprovals(
   state: WalletState,
   tx: LiquidityTxPlan,
   approvals: LiquidityApprovalRequest[],
+  options: SubmitLiquidityTxOptions = {},
 ): Promise<{ approveHashes: `0x${string}`[]; txHash: `0x${string}` }> {
-  const approveHashes = await submitLiquidityApprovalTxs(state, await resolveLiquidityApprovalTxs(state, approvals));
-  return { approveHashes, txHash: await submitLiquidityTx(state, tx) };
+  const approveHashes = await submitLiquidityApprovalTxs(state, await resolveLiquidityApprovalTxs(state, approvals), options);
+  return { approveHashes, txHash: await submitLiquidityTx(state, tx, options) };
 }
 
 export async function submitLiquidityTxWithApprovalsAndWait(
   state: WalletState,
   tx: LiquidityTxPlan,
   approvals: LiquidityApprovalRequest[],
+  options: SubmitLiquidityTxOptions = {},
 ): Promise<{ approveHashes: `0x${string}`[]; txHash: `0x${string}` }> {
-  const approveHashes = await submitLiquidityApprovalTxs(state, await resolveLiquidityApprovalTxs(state, approvals));
-  return { approveHashes, txHash: await submitLiquidityTxAndWait(state, tx) };
+  const approveHashes = await submitLiquidityApprovalTxs(state, await resolveLiquidityApprovalTxs(state, approvals), options);
+  return { approveHashes, txHash: await submitLiquidityTxAndWait(state, tx, options) };
 }
