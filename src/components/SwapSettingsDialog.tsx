@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { t } from '../i18n';
 import { clampSlippageBps, HIGH_RISK_SLIPPAGE_BPS, MAX_SLIPPAGE_BPS } from '../swap/slippage';
 import type { ThemeMode } from '../theme/theme';
+import { formatGasSpeedOptionLabel, type GasSpeedKey, type GasSpeedOption } from '../wallet/gas-speed';
 import { BaseDialog } from './BaseDialog';
 import { MoonModeIcon, SunModeIcon } from './ThemeModeIcons';
 
@@ -9,9 +10,13 @@ interface SwapSettingsDialogProps {
   open: boolean;
   themeMode: ThemeMode;
   slippageBps: number;
+  gasOptions: GasSpeedOption[];
+  selectedGasSpeed: GasSpeedKey;
+  gasLoading?: boolean;
   onClose: () => void;
   onThemeChange: (mode: ThemeMode) => void;
   onSlippage: (bps: number) => void;
+  onGasSpeedChange: (key: GasSpeedKey) => void;
 }
 
 const presetSlippageBps = [30, 100, 200, 500];
@@ -81,6 +86,31 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
             <MoonModeIcon className="theme-switch-icon" />
           </span>
         </button>
+      </div>
+      <div class="gas-speed-setting">
+        <div class="setting-copy">
+          <h3 class="gas-speed-title">
+            <span>{t('settings.gasSpeedTitle')}</span>
+            <span class="gas-speed-help" title={t('settings.gasSpeedHelp')} aria-label={t('settings.gasSpeedHelp')}>
+              ?
+            </span>
+          </h3>
+        </div>
+        <div class="gas-speed-control" role="group" aria-label={t('settings.gasSpeedTitle')}>
+          {props.gasOptions.map((option) => {
+            const label = formatGasSpeedOptionLabel(option, t);
+            return (
+              <button
+                class={`gas-speed-option${props.selectedGasSpeed === option.key ? ' active' : ''}`}
+                key={option.key}
+                type="button"
+                onClick={() => props.onGasSpeedChange(option.key)}
+              >
+                {option.key === 'default' && props.gasLoading ? t('settings.gasDefault') : label}
+              </button>
+            );
+          })}
+        </div>
       </div>
       <div class="slippage-setting">
         <div class="setting-copy">

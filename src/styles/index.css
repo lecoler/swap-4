@@ -2130,9 +2130,14 @@ html[data-theme='dark'] .explorer-link-icon {
   color: #ffd132;
 }
 
+.gas-speed-setting,
 .slippage-setting {
   display: grid;
   gap: 14px;
+}
+
+.gas-speed-setting {
+  margin-bottom: 18px;
 }
 
 .setting-copy {
@@ -2147,6 +2152,24 @@ html[data-theme='dark'] .explorer-link-icon {
   margin: 0;
 }
 
+.gas-speed-title {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.gas-speed-help {
+  align-items: center;
+  background: color-mix(in srgb, var(--muted) 20%, transparent);
+  border-radius: 999px;
+  color: var(--muted);
+  display: inline-flex;
+  font-size: 11px;
+  height: 16px;
+  justify-content: center;
+  width: 16px;
+}
+
 .setting-copy p {
   color: var(--muted);
   font-size: 13px;
@@ -2154,6 +2177,7 @@ html[data-theme='dark'] .explorer-link-icon {
   margin: 0;
 }
 
+.gas-speed-control,
 .slippage-control {
   align-items: center;
   background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 88%, transparent), var(--control-bg));
@@ -2169,6 +2193,7 @@ html[data-theme='dark'] .explorer-link-icon {
   padding: 4px;
 }
 
+.gas-speed-option,
 .slippage-option,
 .slippage-custom {
   align-items: center;
@@ -2181,13 +2206,23 @@ html[data-theme='dark'] .explorer-link-icon {
   min-height: 40px;
 }
 
+.gas-speed-option,
 .slippage-option {
   background: transparent;
   border: 0;
   cursor: pointer;
+  min-width: 0;
   padding: 0 8px;
 }
 
+.gas-speed-option {
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.gas-speed-option:hover,
+.gas-speed-option:focus-visible,
+.gas-speed-option.active,
 .slippage-option:hover,
 .slippage-option:focus-visible,
 .slippage-option.active,

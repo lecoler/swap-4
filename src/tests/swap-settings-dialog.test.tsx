@@ -2,6 +2,9 @@ import { fireEvent, render, screen } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
 import { describe, expect, it, vi } from 'vitest';
 import { SwapSettingsDialog } from '../components/SwapSettingsDialog';
+import { getGasSpeedOptions } from '../wallet/gas-speed';
+
+const gasOptions = getGasSpeedOptions(56, '100000000');
 
 describe('SwapSettingsDialog', () => {
   it('updates slippage from preset and keeps custom percent editing stable', () => {
@@ -13,12 +16,15 @@ describe('SwapSettingsDialog', () => {
           open
           themeMode="light"
           slippageBps={slippageBps}
+          gasOptions={gasOptions}
+          selectedGasSpeed="default"
           onClose={vi.fn()}
           onThemeChange={vi.fn()}
           onSlippage={(bps) => {
             setSlippageBps(bps);
             onSlippage(bps);
           }}
+          onGasSpeedChange={vi.fn()}
         />
       );
     }
@@ -56,9 +62,12 @@ describe('SwapSettingsDialog', () => {
         open
         themeMode="light"
         slippageBps={100}
+        gasOptions={gasOptions}
+        selectedGasSpeed="default"
         onClose={vi.fn()}
         onThemeChange={onThemeChange}
         onSlippage={vi.fn()}
+        onGasSpeedChange={vi.fn()}
       />,
     );
 
@@ -67,5 +76,33 @@ describe('SwapSettingsDialog', () => {
     expect(darkModeSwitch.getAttribute('aria-checked')).toBe('false');
     fireEvent.click(darkModeSwitch);
     expect(onThemeChange).toHaveBeenCalledWith('dark');
+  });
+
+  it('shows gas speed controls above slippage and updates selection', () => {
+    const onGasSpeedChange = vi.fn();
+    const { container } = render(
+      <SwapSettingsDialog
+        open
+        themeMode="light"
+        slippageBps={100}
+        gasOptions={getGasSpeedOptions(56)}
+        selectedGasSpeed="fast"
+        onClose={vi.fn()}
+        onThemeChange={vi.fn()}
+        onSlippage={vi.fn()}
+        onGasSpeedChange={onGasSpeedChange}
+      />,
+    );
+
+    const gasGroup = screen.getByRole('group', { name: '默认交易速度（GWEI）' });
+    const slippageGroup = screen.getByRole('group', { name: '滑点上限' });
+    expect(container.compareDocumentPosition(gasGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(gasGroup.compareDocumentPosition(slippageGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('button', { name: '默认' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '快速 (6)' }).className).toContain('active');
+
+    fireEvent.click(screen.getByRole('button', { name: '快速 (6)' }));
+
+    expect(onGasSpeedChange).toHaveBeenCalledWith('fast');
   });
 });
