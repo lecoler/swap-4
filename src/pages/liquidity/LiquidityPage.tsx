@@ -21,6 +21,7 @@ import { useLiquidityPoolLookup } from '../../liquidity/use-liquidity-pool-looku
 import { useLiquidityPositionLookup } from '../../liquidity/use-liquidity-position-lookup';
 import { useLiquidityTokenRegistry } from '../../liquidity/use-liquidity-token-registry';
 import { useLiquidityTokenBalances } from '../../liquidity/use-liquidity-token-balances';
+import { useLiquiditySubmit } from '../../liquidity/use-liquidity-submit';
 import {
   calculateInitialPrice,
   calculateV2CounterAmount,
@@ -118,12 +119,31 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const [binIdSlippageInput, setBinIdSlippageInput] = useState('0');
   const [binInitialActiveIdInput, setBinInitialActiveIdInput] = useState('8388608');
   const [binTokenIdsInput, setBinTokenIdsInput] = useState('');
-  const [actionStatus, setActionStatus] = useState('');
-  const [actionError, setActionError] = useState('');
-  const [actionHash, setActionHash] = useState('');
   const [queryKey, setQueryKey] = useState('');
   const [activeTab, setActiveTab] = useState<LiquidityTab>('manage');
   const [pendingAddLiquidityApproval, setPendingAddLiquidityApproval] = useState<PendingAddLiquidityApproval>();
+  const {
+    actionStatus,
+    actionError,
+    actionHash,
+    liquiditySubmitting,
+    shouldShowActionStatus,
+    setActionStatus,
+    setActionError,
+    setActionHash,
+    resetAction,
+    runLiquiditySubmit,
+  } = useLiquiditySubmit({
+    labels: {
+      submitting: t('liquidity.submitting'),
+      approvingTokens: t('liquidity.approvingTokens'),
+      initializingPool: t('liquidity.initializingPool'),
+      burningEmptyPosition: t('liquidity.burningEmptyPosition'),
+      submitted: t('liquidity.submitted'),
+      actionFailed: t('liquidity.actionFailed'),
+    },
+    formatError: formatOnChainError,
+  });
   const TokenSelector = useLazyComponent(selectorSide !== null, loadTokenSelector);
   const currentQueryKey = `${chainId}:${dexType}:${feeTier}:${tokenA?.address ?? ''}:${tokenB?.address ?? ''}`;
   const { poolLookup, setPoolLookup } = useLiquidityPoolLookup({
@@ -203,12 +223,10 @@ export function LiquidityPage(props: LiquidityPageProps) {
     setAmountA('');
     setAmountB('');
     setLiquidityEditedSide(undefined);
-    setActionStatus('');
-    setActionError('');
-    setActionHash('');
+    resetAction();
     setPendingAddLiquidityApproval(undefined);
     setQueryKey('');
-  }, [chainId, dexType, feeTier, tokenA, tokenB]);
+  }, [chainId, dexType, feeTier, resetAction, tokenA, tokenB]);
 
   useEffect(() => {
     setPendingAddLiquidityApproval(undefined);
@@ -402,12 +420,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
     tokenB,
     tokenBReserve,
   ]);
-  const liquiditySubmitting =
-    actionStatus === t('liquidity.submitting') ||
-    actionStatus === t('liquidity.approvingTokens') ||
-    actionStatus === t('liquidity.initializingPool') ||
-    actionStatus === t('liquidity.burningEmptyPosition');
-  const shouldShowActionStatus = Boolean(actionStatus && !liquiditySubmitting);
   const removePercentValue = normalizePercentValue(removePercent);
   const removePercentBps = toPercentBps(removePercent);
   const hasValidRemovePercent = removePercentBps > 0;
@@ -460,9 +472,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
   };
 
   const queryPair = () => {
-    setActionStatus('');
-    setActionError('');
-    setActionHash('');
+    resetAction();
     if (!dexType || !tokenA || !tokenB) {
       setPoolLookup({ loading: false, error: t('liquidity.queryMissingInput') });
       return;
@@ -510,45 +520,35 @@ export function LiquidityPage(props: LiquidityPageProps) {
       setActionError(t('liquidity.submitInsufficientBalance'));
       return;
     }
+    const wallet = props.wallet;
     if (pendingAddLiquidityApproval) {
-      setActionError('');
-      setActionHash('');
-      try {
+      await runLiquiditySubmit(async ({ setStatus, labels }) => {
         const { submitLiquidityApprovalTxs, submitLiquidityTx } = await import('../../liquidity/liquidity-transactions');
         if (!pendingAddLiquidityApproval.approvalsConfirmed) {
-          setActionStatus(t('liquidity.approvingTokens'));
-          await submitLiquidityApprovalTxs(props.wallet, pendingAddLiquidityApproval.approvalTxs);
+          setStatus(labels.approvingTokens);
+          await submitLiquidityApprovalTxs(wallet, pendingAddLiquidityApproval.approvalTxs);
           setPendingAddLiquidityApproval({
             ...pendingAddLiquidityApproval,
             approvalsConfirmed: true,
           });
-          setActionStatus('');
-          return;
+          return { status: '' };
         }
-        setActionStatus(t('liquidity.submitting'));
-        const txHash = await submitLiquidityTx(props.wallet, pendingAddLiquidityApproval.tx);
+        setStatus(labels.submitting);
+        const txHash = await submitLiquidityTx(wallet, pendingAddLiquidityApproval.tx);
         setPendingAddLiquidityApproval(undefined);
-        setActionHash(txHash);
-        setActionStatus(t('liquidity.submitted'));
-      } catch (error) {
-        setActionStatus('');
-        setActionError(formatOnChainError(error, t('liquidity.actionFailed')));
-      }
+        return { hash: txHash };
+      });
       return;
     }
-    setActionStatus(t('liquidity.submitting'));
-    setActionError('');
-    setActionHash('');
-    try {
+    await runLiquiditySubmit(async ({ setStatus, setError, labels }) => {
       const adapter = await loadLiquidityAdapter(dexType, chainId);
       const tickLower = canBuildClRangeAction ? parseTick(tickLowerInput) : undefined;
       const tickUpper = canBuildClRangeAction ? parseTick(tickUpperInput) : undefined;
       let initialSqrtPriceX96: string | undefined;
       if (v3PoolNeedsInitialization || (v4PoolNeedsInitialization && canBuildV4ClAction)) {
         if (!initialPriceTokens || !initialPriceInput.trim()) {
-          setActionStatus('');
-          setActionError(t('liquidity.initialPriceRequired'));
-          return;
+          setError(t('liquidity.initialPriceRequired'));
+          return { status: '' };
         }
         initialSqrtPriceX96 = encodeInitialSqrtPriceX96(
           initialPriceInput,
@@ -565,13 +565,13 @@ export function LiquidityPage(props: LiquidityPageProps) {
           tokenB,
           fee: selectedFeeTier?.fee,
           poolKind: selectedFeeTier?.poolKind,
-          account: props.wallet.account,
+          account: wallet.account,
           initialSqrtPriceX96,
           activeId: selectedFeeTier?.poolKind === 'Bin' ? parsePositiveInteger(binInitialActiveIdInput) : undefined,
         });
         if (!initTx) throw new Error(t('liquidity.adapterUnavailable'));
-        setActionStatus(t('liquidity.initializingPool'));
-        await submitLiquidityTxAndWait(props.wallet, initTx);
+        setStatus(labels.initializingPool);
+        await submitLiquidityTxAndWait(wallet, initTx);
         const initializedPool = await adapter.getPool({
           chainId,
           dexType,
@@ -581,7 +581,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
           poolKind: selectedFeeTier?.poolKind,
         });
         setPoolLookup({ loading: false, result: initializedPool });
-        setActionStatus(t('liquidity.submitting'));
+        setStatus(labels.submitting);
       }
       const tx = await adapter.buildAddLiquidityTx({
         chainId,
@@ -592,7 +592,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
         poolKind: selectedFeeTier?.poolKind,
         tickLower,
         tickUpper,
-        account: props.wallet.account,
+        account: wallet.account,
         amountA,
         amountB,
         slippageBps: 50,
@@ -602,14 +602,12 @@ export function LiquidityPage(props: LiquidityPageProps) {
         idSlippage: canBuildBinAction ? parsePositiveInteger(binIdSlippageInput) ?? 0 : undefined,
       });
       const approvals = buildAddLiquidityApprovals();
-      const approvalTxs = await resolveLiquidityApprovalTxs(props.wallet, approvals);
+      const approvalTxs = await resolveLiquidityApprovalTxs(wallet, approvals);
       if (approvalTxs.length) {
         const { submitAtomicBatchIfAvailable } = await import('../../wallet/tx-batch');
-        const batchResult = await submitAtomicBatchIfAvailable(props.wallet, [...approvalTxs, tx]);
+        const batchResult = await submitAtomicBatchIfAvailable(wallet, [...approvalTxs, tx]);
         if (batchResult.submitted) {
-          if (batchResult.txHash) setActionHash(batchResult.txHash);
-          setActionStatus(t('liquidity.submitted'));
-          return;
+          return { hash: batchResult.txHash, status: labels.submitted };
         }
         setPendingAddLiquidityApproval({
           tx,
@@ -617,16 +615,11 @@ export function LiquidityPage(props: LiquidityPageProps) {
           approvalSymbols: uniqueApprovalSymbols(approvals, tokenA, tokenB),
           approvalsConfirmed: false,
         });
-        setActionStatus('');
-        return;
+        return { status: '' };
       }
-      const txHash = await submitLiquidityTx(props.wallet, tx);
-      setActionHash(txHash);
-      setActionStatus(t('liquidity.submitted'));
-    } catch (error) {
-      setActionStatus('');
-      setActionError(formatOnChainError(error, t('liquidity.actionFailed')));
-    }
+      const txHash = await submitLiquidityTx(wallet, tx);
+      return { hash: txHash };
+    });
   };
 
   const submitRemoveLiquidity = async () => {
@@ -646,10 +639,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
       setActionError(t('liquidity.binTokenIdsRequired'));
       return;
     }
-    setActionStatus(t('liquidity.submitting'));
-    setActionError('');
-    setActionHash('');
-    try {
+    const wallet = props.wallet;
+    await runLiquiditySubmit(async ({ setStatus, setHash, labels }) => {
       const percentBps = toPercentBps(removePercent);
       const adapter = await loadLiquidityAdapter(dexType, chainId);
       const tx = await adapter.buildRemoveLiquidityTx({
@@ -659,7 +650,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
         tokenB,
         fee: selectedFeeTier?.fee,
         poolKind: selectedFeeTier?.poolKind,
-        account: props.wallet.account,
+        account: wallet.account,
         positionId: selectedPositionId || undefined,
         percentBps,
         slippageBps: 50,
@@ -674,9 +665,9 @@ export function LiquidityPage(props: LiquidityPageProps) {
         : [];
       const shouldAutoBurnEmptyPosition = percentBps === 10_000 && Boolean(selectedPositionId) && (canBuildV3Action || canBuildV4ClAction);
       const result = shouldAutoBurnEmptyPosition
-        ? await submitLiquidityTxWithApprovalsAndWait(props.wallet, tx, approvals)
-        : await submitLiquidityTxWithApprovals(props.wallet, tx, approvals);
-      setActionHash(result.txHash);
+        ? await submitLiquidityTxWithApprovalsAndWait(wallet, tx, approvals)
+        : await submitLiquidityTxWithApprovals(wallet, tx, approvals);
+      setHash(result.txHash);
       if (shouldAutoBurnEmptyPosition) {
         try {
           const burnTx = await adapter.buildBurnPositionTx?.({
@@ -686,23 +677,20 @@ export function LiquidityPage(props: LiquidityPageProps) {
             tokenB,
             fee: selectedFeeTier?.fee,
             poolKind: selectedFeeTier?.poolKind,
-            account: props.wallet.account,
+            account: wallet.account,
             positionId: selectedPositionId,
           });
           if (burnTx) {
-            setActionStatus(t('liquidity.burningEmptyPosition'));
-            const burnHash = await submitLiquidityTx(props.wallet, burnTx);
-            setActionHash(burnHash);
+            setStatus(labels.burningEmptyPosition);
+            const burnHash = await submitLiquidityTx(wallet, burnTx);
+            setHash(burnHash);
           }
         } catch {
           // 撤出 100% 已经成功时，空仓位清理只是附加动作，失败不覆盖主流程结果。
         }
       }
-      setActionStatus(t('liquidity.submitted'));
-    } catch (error) {
-      setActionStatus('');
-      setActionError(formatOnChainError(error, t('liquidity.actionFailed')));
-    }
+      return { status: labels.submitted };
+    });
   };
 
   const submitCollectFees = async () => {
@@ -710,10 +698,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
       setActionError(t('liquidity.positionIdRequired'));
       return;
     }
-    setActionStatus(t('liquidity.submitting'));
-    setActionError('');
-    setActionHash('');
-    try {
+    const wallet = props.wallet;
+    await runLiquiditySubmit(async () => {
       const adapter = await loadLiquidityAdapter(dexType, chainId);
       const tx = await adapter.buildCollectFeesTx?.({
         chainId,
@@ -722,18 +708,14 @@ export function LiquidityPage(props: LiquidityPageProps) {
         tokenB,
         fee: selectedFeeTier?.fee,
         poolKind: selectedFeeTier?.poolKind,
-        account: props.wallet.account,
+        account: wallet.account,
         positionId: selectedPositionId,
       });
       if (!tx) throw new Error(t('liquidity.adapterUnavailable'));
       const { submitLiquidityTx } = await import('../../liquidity/liquidity-transactions');
-      const result = await submitLiquidityTx(props.wallet, tx);
-      setActionHash(result);
-      setActionStatus(t('liquidity.submitted'));
-    } catch (error) {
-      setActionStatus('');
-      setActionError(formatOnChainError(error, t('liquidity.actionFailed')));
-    }
+      const result = await submitLiquidityTx(wallet, tx);
+      return { hash: result };
+    });
   };
 
   const submitBurnPosition = async () => {
@@ -741,10 +723,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
       setActionError(t('liquidity.positionIdRequired'));
       return;
     }
-    setActionStatus(t('liquidity.submitting'));
-    setActionError('');
-    setActionHash('');
-    try {
+    const wallet = props.wallet;
+    await runLiquiditySubmit(async () => {
       const adapter = await loadLiquidityAdapter(dexType, chainId);
       const tx = await adapter.buildBurnPositionTx?.({
         chainId,
@@ -753,18 +733,14 @@ export function LiquidityPage(props: LiquidityPageProps) {
         tokenB,
         fee: selectedFeeTier?.fee,
         poolKind: selectedFeeTier?.poolKind,
-        account: props.wallet.account,
+        account: wallet.account,
         positionId: selectedPositionId,
       });
       if (!tx) throw new Error(t('liquidity.adapterUnavailable'));
       const { submitLiquidityTx } = await import('../../liquidity/liquidity-transactions');
-      const result = await submitLiquidityTx(props.wallet, tx);
-      setActionHash(result);
-      setActionStatus(t('liquidity.submitted'));
-    } catch (error) {
-      setActionStatus('');
-      setActionError(formatOnChainError(error, t('liquidity.actionFailed')));
-    }
+      const result = await submitLiquidityTx(wallet, tx);
+      return { hash: result };
+    });
   };
 
   const selectedToken = selectorSide === 'tokenA' ? tokenA : tokenB;

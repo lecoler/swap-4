@@ -61,6 +61,7 @@
 | `useLiquidityPoolLookup` | `src/liquidity/use-liquidity-pool-lookup.ts` | 按 DEX、版本、代币和费率查询池地址与池状态 | `LiquidityPage` |
 | `useLiquidityPositionLookup` | `src/liquidity/use-liquidity-position-lookup.ts` | 查询钱包在 V2/V3/V4/Infinity 下的仓位、余额和可管理状态 | `LiquidityPage` |
 | `useLiquidityTokenBalances` | `src/liquidity/use-liquidity-token-balances.ts` | 读取流动性代币 A/B 的钱包余额，并复用钱包层缓存、Multicall 和回退逻辑 | `LiquidityPage` |
+| `useLiquiditySubmit` | `src/liquidity/use-liquidity-submit.ts` | 统一维护流动性提交状态、hash、错误格式化和提交中状态 | `LiquidityPage` |
 
 ## 流动性工具方法
 
@@ -96,7 +97,6 @@
 
 | 候选项 | 建议落点 | 原因 |
 | --- | --- | --- |
-| 流动性提交编排 hook | `src/liquidity/use-liquidity-submit.ts` | 添加、移除、授权、等待确认和错误归一可以从页面中进一步下沉 |
 | `LiquidityPairSelector` | `src/liquidity/components/LiquidityPairSelector.tsx` | 代币 A/B、反选、池查询入口属于稳定 UI 组合 |
 | `AddLiquidityPanel`、`ManageLiquidityPanel` | `src/liquidity/components/` | 添加和管理 tab 面板后续继续增长时，应从页面编排中拆出 |
 
