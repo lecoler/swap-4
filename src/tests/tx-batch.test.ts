@@ -37,8 +37,9 @@ describe('tx-batch', () => {
           to: '0x2222222222222222222222222222222222222222',
           data: '0x1234',
           value: 1n,
+          maxFeePerGas: '2',
         },
-      ]),
+      ], { gasOverrides: { gasPrice: '6000000000' } }),
     ).resolves.toEqual({
       submitted: true,
       batchSupported: true,
@@ -53,6 +54,7 @@ describe('tx-batch', () => {
           to: '0x2222222222222222222222222222222222222222',
           data: '0x1234',
           value: '0x1',
+          gasPrice: '0x165a0bc00',
         },
       ],
     });

@@ -51,6 +51,7 @@ import { switchWalletChain } from '../../wallet/eip1193';
 import { supportsAtomicBatch } from '../../wallet/eip5792';
 import type { WalletState } from '../../wallet/wallet-types';
 import { useGasSpeedSettings } from '../../wallet/use-gas-speed-settings';
+import { resolveGasSpeedOverrides } from '../../wallet/gas-overrides';
 import { QuoteDetails } from '../../components/QuoteDetails';
 import { SwapPanel } from '../../components/SwapPanel';
 import { useLazyComponent } from '../../hooks/useLazyComponent';
@@ -356,6 +357,14 @@ export function SwapPage(props: SwapPageProps) {
     const nextBps = clampSlippageBps(bps);
     setSlippageBps(nextBps);
     storeSlippageBps(nextBps);
+  }
+
+  function currentGasOverrides() {
+    return resolveGasSpeedOverrides({
+      chainId,
+      selectedGasSpeed: gasSettings.selectedGasSpeed,
+      defaultGasPriceWei: gasSettings.defaultGasPriceWei,
+    });
   }
 
   useEffect(() => {
@@ -861,7 +870,7 @@ export function SwapPage(props: SwapPageProps) {
       if (status === 'approveReady' && finalQuote) {
         setStatus('approving');
         const { submitApproveTx } = await import('../../wallet/transactions');
-        await submitApproveTx(activeWallet, finalQuote);
+        await submitApproveTx(activeWallet, finalQuote, undefined, { gasOverrides: currentGasOverrides() });
         setTxStatus(t('swap.approveConfirmed'));
         setStatus('readyToSwap');
         return;
@@ -870,7 +879,7 @@ export function SwapPage(props: SwapPageProps) {
       if (status === 'readyToSwap' && finalQuote) {
         setStatus('swapSubmitting');
         const { submitSwapTx } = await import('../../wallet/transactions');
-        const swapHash = await submitSwapTx(activeWallet, finalQuote);
+        const swapHash = await submitSwapTx(activeWallet, finalQuote, { gasOverrides: currentGasOverrides() });
         recordSubmittedTrade(swapHash);
         return;
       }
@@ -905,7 +914,7 @@ export function SwapPage(props: SwapPageProps) {
         if (batchSupported) {
           setStatus('batchSubmitting');
           const { submitBatchedFinalQuote } = await import('../../wallet/transactions');
-          const result = await submitBatchedFinalQuote(activeWallet, resolvedFinalQuote);
+          const result = await submitBatchedFinalQuote(activeWallet, resolvedFinalQuote, { gasOverrides: currentGasOverrides() });
           if (result.swapHash) recordSubmittedTrade(result.swapHash);
           else {
             setTxStatus(t('swap.batchSubmitted'));
@@ -919,7 +928,7 @@ export function SwapPage(props: SwapPageProps) {
 
       setStatus('swapSubmitting');
       const { submitSwapTx } = await import('../../wallet/transactions');
-      const swapHash = await submitSwapTx(activeWallet, resolvedFinalQuote);
+      const swapHash = await submitSwapTx(activeWallet, resolvedFinalQuote, { gasOverrides: currentGasOverrides() });
       recordSubmittedTrade(swapHash);
     } catch (submitError) {
       setStatus('error');

@@ -510,6 +510,10 @@ describe('SwapPage quote timing', () => {
     render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
 
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    fireEvent.click(await screen.findByRole('button', { name: '快速 (6)' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
+
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200);
@@ -524,6 +528,11 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     await waitFor(() => expect(submitBatchedFinalQuote).toHaveBeenCalledOnce());
+    expect(submitBatchedFinalQuote).toHaveBeenCalledWith(
+      wallet,
+      expect.anything(),
+      { gasOverrides: { gasPrice: '6000000000' } },
+    );
     expect(submitApproveTx).not.toHaveBeenCalled();
     expect(submitSwapTx).not.toHaveBeenCalled();
   });
@@ -545,6 +554,10 @@ describe('SwapPage quote timing', () => {
     render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
 
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    fireEvent.click(await screen.findByRole('button', { name: '快速 (6)' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
+
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200);
@@ -565,12 +578,23 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     await waitFor(() => expect(screen.getByText('确认交易')).toBeTruthy());
-    expect(submitApproveTx).toHaveBeenCalledOnce();
+    expect(submitApproveTx).toHaveBeenCalledWith(
+      wallet,
+      expect.anything(),
+      undefined,
+      { gasOverrides: { gasPrice: '6000000000' } },
+    );
 
     fireEvent.click(screen.getByText('确认交易'));
     await flushEffects();
 
-    await waitFor(() => expect(submitSwapTx).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(submitSwapTx).toHaveBeenCalledWith(
+        wallet,
+        expect.anything(),
+        { gasOverrides: { gasPrice: '6000000000' } },
+      ),
+    );
   });
 
   it('opens chart dialog and trade history from swap panel actions', async () => {
