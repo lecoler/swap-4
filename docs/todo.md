@@ -9,12 +9,14 @@
 | 事项 | 当前状态 | 暂缓原因 | 重新启动条件 | 建议落点 |
 | --- | --- | --- | --- | --- |
 | V3/V4 流动性 UI 大改后的 range/Bin 输入抽取 | 暂缓 | V3/V4 添加和管理流动性的 UI 结构尚未完成大改，过早抽取 `useLiquidityRangeInputs` 容易固化旧交互 | V3/V4 UI 方案确认，并完成主要页面结构调整后 | `src/liquidity/use-liquidity-range-inputs.ts` |
+| 不同链默认交易速度固定档位配置 | 待补充 | 当前默认交易速度功能先使用统一 fallback 档位，后续需要按链补齐最低/标准/快速/即时的真实建议值 | 用户提供各链 gas 档位，或完成链级 gas 策略调研后 | `src/wallet/gas-speed.ts` |
 
 ## 处理备注
 
 - 暂缓期间不要优先抽取 `useLiquidityRangeInputs`，除非 V3/V4 UI 大改已经进入实现阶段。
 - 如果 V3/V4 UI 大改后仍保留 tick、价格区间、Bin 数量、active id、Bin ids 等输入状态，再统一抽成 hook。
 - 如果 V3/V4 UI 改成分面板或分步骤表单，应先确定组件边界，再决定 hook 是按协议拆分还是统一管理。
+- 默认交易速度固定档位应保持按链配置表结构，不要把链级差异散落在设置弹层或页面组件内。
 
 ## 维护规则
 
