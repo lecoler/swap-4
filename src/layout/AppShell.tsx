@@ -206,7 +206,7 @@ export function AppShell() {
     }
     if (activeRoute.id === 'liquidity') {
       return LiquidityPage ? (
-        <LiquidityPage chainId={chainId} wallet={wallet} />
+        <LiquidityPage chainId={chainId} wallet={wallet} themeMode={themeMode} onThemeChange={changeTheme} />
       ) : (
         <section class="route-loading">{t('common.loading')}</section>
       );

@@ -76,6 +76,20 @@ describe('LiquidityPage', () => {
     expect(screen.getByRole('button', { name: 'BNB' })).toBeTruthy();
   });
 
+  it('opens the shared settings dialog from the liquidity tab bar', async () => {
+    const onThemeChange = vi.fn();
+    render(<LiquidityPage chainId={56} themeMode="light" onThemeChange={onThemeChange} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+
+    expect(await screen.findByRole('dialog', { name: '设置' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: '深色模式' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: '默认交易速度（GWEI）' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: '滑点上限' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('switch', { name: '深色模式' }));
+    expect(onThemeChange).toHaveBeenCalledWith('dark');
+  });
+
   it('swaps the previous token out when the other side selects the same token', async () => {
     render(<LiquidityPage chainId={56} />);
 

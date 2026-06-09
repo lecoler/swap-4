@@ -22,6 +22,7 @@ import { useLiquidityTokenBalances } from '../../liquidity/use-liquidity-token-b
 import { useLiquiditySubmit } from '../../liquidity/use-liquidity-submit';
 import { LiquidityPairSelector } from '../../liquidity/components/LiquidityPairSelector';
 import { AddLiquidityPanel } from '../../liquidity/components/AddLiquidityPanel';
+import { SettingsIcon } from '../../components/SettingsIcon';
 import {
   calculateInitialPrice,
   calculateV2CounterAmount,
@@ -52,16 +53,21 @@ import { calculateUsdValuation, type ValuationResult } from '../../market/usd-va
 import { RouteFiClient } from '../../routefi/client';
 import type { Token } from '../../routefi/types';
 import { decimalToUnits, percentDecimalAmount, unitsToDecimal } from '../../swap/amount';
+import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../swap/slippage';
+import type { ThemeMode } from '../../theme/theme';
 import { compactAddress } from '../../tokens/address-format';
 import { applyTokenPairSelection } from '../../tokens/token-pair-selection';
 import { useLazyComponent } from '../../hooks/useLazyComponent';
 import type { LiquidityDexType, LiquidityTxPlan } from '../../liquidity/types';
 import type { LiquidityApprovalRequest } from '../../liquidity/liquidity-transactions';
 import type { WalletState } from '../../wallet/wallet-types';
+import { useGasSpeedSettings } from '../../wallet/use-gas-speed-settings';
 
 interface LiquidityPageProps {
   chainId: number;
   wallet?: WalletState;
+  themeMode?: ThemeMode;
+  onThemeChange?: (mode: ThemeMode) => void;
 }
 
 type LiquidityTokenSide = 'tokenA' | 'tokenB';
@@ -79,6 +85,7 @@ const routeFi = new RouteFiClient(env.routeFiBaseUrl);
 const gecko = new GeckoTerminalClient(env.geckoTerminalBaseUrl);
 const loadLiquidityBackendTokens = (chainId: number) => routeFi.getTokens(chainId);
 const loadTokenSelector = () => import('../../components/TokenSelector').then((module) => module.TokenSelector);
+const loadSwapSettingsDialog = () => import('../../components/SwapSettingsDialog').then((module) => module.SwapSettingsDialog);
 
 export function LiquidityPage(props: LiquidityPageProps) {
   const { chainId } = props;
@@ -121,6 +128,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const [binTokenIdsInput, setBinTokenIdsInput] = useState('');
   const [queryKey, setQueryKey] = useState('');
   const [activeTab, setActiveTab] = useState<LiquidityTab>('manage');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [slippageBps, setSlippageBps] = useState(() => getStoredSlippageBps());
   const [pendingAddLiquidityApproval, setPendingAddLiquidityApproval] = useState<PendingAddLiquidityApproval>();
   const {
     actionStatus,
@@ -145,6 +154,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
     formatError: formatOnChainError,
   });
   const TokenSelector = useLazyComponent(selectorSide !== null, loadTokenSelector);
+  const SwapSettingsDialog = useLazyComponent(settingsOpen, loadSwapSettingsDialog);
+  const gasSettings = useGasSpeedSettings({ chainId, wallet: props.wallet });
   const currentQueryKey = `${chainId}:${dexType}:${feeTier}:${tokenA?.address ?? ''}:${tokenB?.address ?? ''}`;
   const { poolLookup, setPoolLookup } = useLiquidityPoolLookup({
     activeTab,
@@ -595,7 +606,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
         account: wallet.account,
         amountA,
         amountB,
-        slippageBps: 50,
+        slippageBps,
         initialSqrtPriceX96,
         binCountX: canBuildBinAction ? parsePositiveInteger(binCountXInput) : undefined,
         binCountY: canBuildBinAction ? parsePositiveInteger(binCountYInput) : undefined,
@@ -653,7 +664,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
         account: wallet.account,
         positionId: selectedPositionId || undefined,
         percentBps,
-        slippageBps: 50,
+        slippageBps,
         liquidityRaw: canBuildV4Action ? positionLookup.result?.lpBalance : undefined,
         binIds: canBuildBinAction ? positionLookup.result?.binIds : undefined,
         binAmounts: canBuildBinAction ? positionLookup.result?.binAmounts : undefined,
@@ -758,26 +769,37 @@ export function LiquidityPage(props: LiquidityPageProps) {
     setSelectorSide(null);
   };
 
+  function updateSlippageBps(bps: number): void {
+    const nextBps = clampSlippageBps(bps);
+    setSlippageBps(nextBps);
+    storeSlippageBps(nextBps);
+  }
+
   return (
     <section class="liquidity-page" aria-label={t('liquidity.title')}>
-      <div class="liquidity-tabs" role="tablist" aria-label={t('liquidity.title')}>
-        <button
-          class={`liquidity-tab${activeTab === 'manage' ? ' active' : ''}`}
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'manage'}
-          onClick={() => setActiveTab('manage')}
-        >
-          {t('liquidity.manageTab')}
-        </button>
-        <button
-          class={`liquidity-tab${activeTab === 'add' ? ' active' : ''}`}
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'add'}
-          onClick={() => setActiveTab('add')}
-        >
-          {t('liquidity.addTab')}
+      <div class="liquidity-tabs-row">
+        <div class="liquidity-tabs" role="tablist" aria-label={t('liquidity.title')}>
+          <button
+            class={`liquidity-tab${activeTab === 'manage' ? ' active' : ''}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'manage'}
+            onClick={() => setActiveTab('manage')}
+          >
+            {t('liquidity.manageTab')}
+          </button>
+          <button
+            class={`liquidity-tab${activeTab === 'add' ? ' active' : ''}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'add'}
+            onClick={() => setActiveTab('add')}
+          >
+            {t('liquidity.addTab')}
+          </button>
+        </div>
+        <button class="icon-button liquidity-settings-button" type="button" aria-label={t('swap.settings')} onClick={() => setSettingsOpen(true)}>
+          <SettingsIcon />
         </button>
       </div>
       <div class="liquidity-panel">
@@ -1097,6 +1119,20 @@ export function LiquidityPage(props: LiquidityPageProps) {
           onSelect={selectToken}
           onImportToken={importToken}
           onManage={() => setSelectorSide(null)}
+        />
+      ) : null}
+      {SwapSettingsDialog ? (
+        <SwapSettingsDialog
+          open={settingsOpen}
+          themeMode={props.themeMode ?? 'light'}
+          slippageBps={slippageBps}
+          gasOptions={gasSettings.gasOptions}
+          selectedGasSpeed={gasSettings.selectedGasSpeed}
+          gasLoading={gasSettings.gasLoading}
+          onClose={() => setSettingsOpen(false)}
+          onThemeChange={props.onThemeChange ?? (() => undefined)}
+          onSlippage={updateSlippageBps}
+          onGasSpeedChange={gasSettings.onGasSpeedChange}
         />
       ) : null}
     </section>
