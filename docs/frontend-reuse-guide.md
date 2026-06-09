@@ -46,7 +46,7 @@
 | `TradeHistoryDialog` | `src/components/TradeHistoryDialog.tsx` | 本地交易历史和 hash 跳转 | `AppShell` |
 | `TxProgress` | `src/components/TxProgress.tsx` | 交易提交过程、hash 和状态展示 | `SwapPanel` |
 | `SwapPanel` | `src/components/SwapPanel.tsx` | 兑换主面板组合 | `SwapPage` |
-| `SwapSettingsDialog` | `src/components/SwapSettingsDialog.tsx` | 滑点和交易设置 | `SwapPage` |
+| `SwapSettingsDialog` | `src/components/SwapSettingsDialog.tsx` | 主题、默认交易速度、滑点等完整交易设置 | `SwapPage`、`LiquidityPage` |
 | `QuoteDetails` | `src/components/QuoteDetails.tsx` | 价格、滑点、手续费、路径等交易明细 | `SwapPage` |
 | `RoutePath` | `src/components/RoutePath.tsx` | 兑换路径展示 | `QuoteDetails` |
 | `TokenRiskDialog` | `src/components/TokenRiskDialog.tsx` | GoPlus 风险详情 | `SwapPage` |
@@ -89,11 +89,14 @@
 | `isSameToken`、`applyTokenPairSelection` | `src/tokens/token-pair-selection.ts` | 双代币选择去重、反选和替换逻辑 | `SwapPage`、`LiquidityPage` |
 | `buildTokenRegistry`、`findTokenInRegistry` | `src/tokens/token-registry.ts` | 构建代币索引、按地址查找代币 | `SwapPage`、`LiquidityPage` |
 | `readTokenBalance`、`readTokenBalanceInfo`、`readTokenBalancesInfoMulticall` | `src/wallet/balances.ts` | 原生币/ERC20 余额读取和批量读取 | `SwapPage`、`LiquidityPage` |
-| `submitApproveTx`、`submitSwapTx`、`submitBatchedFinalQuote` | `src/wallet/transactions.ts` | 普通兑换授权、提交和 EIP-5792 批量交易 | `SwapPage` |
-| `submitAtomicBatchIfAvailable` | `src/wallet/tx-batch.ts` | 钱包支持时提交原子批量交易 | `SwapPage`、流动性交易流程可复用 |
-| `submitLiquidityTx`、`submitLiquidityTxAndWait` | `src/liquidity/liquidity-transactions.ts` | 单笔流动性交易提交和等待确认 | `LiquidityPage` |
-| `resolveLiquidityApprovalTxs`、`submitLiquidityApprovalTxs` | `src/liquidity/liquidity-transactions.ts` | 流动性授权交易解析和提交 | `LiquidityPage` |
-| `submitLiquidityTxWithApprovals`、`submitLiquidityTxWithApprovalsAndWait` | `src/liquidity/liquidity-transactions.ts` | 授权加主交易的完整流动性提交流程 | `LiquidityPage` |
+| `getGasSpeedOptions`、`getStoredGasSpeedKey`、`storeGasSpeedKey` | `src/wallet/gas-speed.ts` | 默认交易速度档位、按链持久化、GWEI/wei 转换 | `SwapPage`、`LiquidityPage` |
+| `useGasSpeedSettings` | `src/wallet/use-gas-speed-settings.ts` | 从当前钱包节点查询默认 gas price，并维护用户选择 | `SwapPage`、`LiquidityPage` |
+| `resolveGasSpeedOverrides`、`applyGasOverridesToTx` | `src/wallet/gas-overrides.ts` | 将交易速度选择转换为交易 gas 参数，并清理冲突 fee 字段 | `SwapPage`、`LiquidityPage`、交易工具 |
+| `submitApproveTx`、`submitSwapTx`、`submitBatchedFinalQuote` | `src/wallet/transactions.ts` | 普通兑换授权、提交和 EIP-5792 批量交易，支持 gas overrides | `SwapPage` |
+| `submitAtomicBatchIfAvailable` | `src/wallet/tx-batch.ts` | 钱包支持时提交原子批量交易，支持 gas overrides | `SwapPage`、流动性交易流程 |
+| `submitLiquidityTx`、`submitLiquidityTxAndWait` | `src/liquidity/liquidity-transactions.ts` | 单笔流动性交易提交和等待确认，支持 gas overrides | `LiquidityPage` |
+| `resolveLiquidityApprovalTxs`、`submitLiquidityApprovalTxs` | `src/liquidity/liquidity-transactions.ts` | 流动性授权交易解析和提交，提交阶段支持 gas overrides | `LiquidityPage` |
+| `submitLiquidityTxWithApprovals`、`submitLiquidityTxWithApprovalsAndWait` | `src/liquidity/liquidity-transactions.ts` | 授权加主交易的完整流动性提交流程，支持 gas overrides | `LiquidityPage` |
 
 ## 后续优先抽取候选
 
@@ -109,3 +112,4 @@ V3/V4 range/Bin 输入抽取已暂缓，待 V3/V4 流动性 UI 大改完成后�
 - 新增领域 hook 或 helper 时，更新对应业务表。
 - 已有页面改用共享能力后，更新“当前主要使用位置”。
 - 某个候选项完成抽取后，从“后续优先抽取候选”移动到已实现表。
+- 新增链上交易入口时，优先接入 `resolveGasSpeedOverrides`，不要在页面内重复拼 gas 参数。

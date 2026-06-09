@@ -27,16 +27,16 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | RouteFi 询价 | 已实现普通兑换 preview quote、final signed quote |
 | 本地估算 | 已实现输入时使用已确认报价做 UI-only 估算 |
 | 交易明细 | 已实现价格、滑点、DEX 类型、手续费、最小接收/最大支付、兑换路径 |
-| 滑点设置 | 已实现滑点上限、自定义输入、持久化和快捷编辑 |
+| 交易设置 | 已实现滑点上限、自定义输入、默认交易速度（GWEI）、节点默认 gas 查询、持久化和快捷编辑 |
 | 风险检测 | 已实现 GoPlus 风险入口、盾牌状态、详情弹层、常用代币过滤 |
-| 交易提交 | 已实现 RouteFi 交易提交、交易 hash 展示和区块浏览器跳转 |
+| 交易提交 | 已实现 RouteFi 交易提交、gas 档位覆盖、交易 hash 展示和区块浏览器跳转 |
 | 交易历史 | 已实现本地历史弹层和 hash 跳转 |
-| EIP-5792 | 已实现钱包能力判断，支持时批量交易，不支持时拆分授权/交易 |
+| EIP-5792 | 已实现钱包能力判断，支持时批量交易并应用 gas 档位，不支持时拆分授权/交易 |
 | K 线 | 已实现 K 线弹层、输入/输出代币切换、坐标和价格展示 |
 | 询价架构 | 已实现 `QuoteSource`、registry、RouteFi source、Four/Flap lazy source |
 | 轮询 | 已实现询价轮询和 USD 现价轮询，失败静默 |
 | 兼容性 | 已实现 BigInt 等运行时能力检测，旧内核显示升级提示 |
-| 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、共享 DEX/费率/代币选择、V2/V3/V4 添加与管理基础流程 |
+| 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择、V2/V3/V4 添加与管理基础流程 |
 | 流动性 DEX | 已接入 Pancake/Uniswap V2、V3、V4 adapter，按 DEX 动态加载，支持链级配置和官方地址校验 |
 
 ## 当前有效计划
@@ -45,6 +45,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | --- | --- |
 | `docs/plans/2026-06-05-momoswap-four-flap-full-trade.md` | 进行中，核心交易路径已接入，后续按实测补边界状态 |
 | `docs/plans/2026-06-05-momoswap-liquidity-pair-management.md` | 进行中，主流程已完成到 Batch 41，后续维护协议边界 |
+| `docs/plans/2026-06-09-momoswap-gas-speed-settings.md` | 已执行 |
 | `docs/plans/2026-06-08-momoswap-liquidity-tabs-add-manage.md` | 已执行 |
 
 ## 待完成事项
@@ -57,6 +58,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 流动性高级仓位发现 | V3/V4 CL 支持 position id 管理；Pancake Infinity Bin 仍需要用户输入 ERC1155 token ids，后续如引入索引器再扩展自动发现 |
 | 流动性追加仓位 | 当前添加流动性以新建/基础添加路径为主，继续添加到已有 V3/V4 仓位可单独规划 |
 | 流动性 V3/V4 UI | V3/V4 添加和管理 UI 尚未完成大改，range/Bin 输入抽取暂缓，详见 `docs/todo.md` |
+| 默认交易速度链级配置 | 当前已落统一 fallback 档位，后续补不同链最低/标准/快速/即时建议值，详见 `docs/todo.md` |
 | 生产后端部署 | 生产静态站点如果不同源访问 RouteFi，需要后端 CORS 或同源反向代理 |
 
 ## 文档保留规则
@@ -71,6 +73,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/plans/README.md` | 计划文件索引 |
 | `docs/plans/2026-06-05-momoswap-four-flap-full-trade.md` | Four/Flap 内盘核心交易与边界状态计划 |
 | `docs/plans/2026-06-05-momoswap-liquidity-pair-management.md` | 流动性页面与 adapter 长期计划 |
+| `docs/plans/2026-06-09-momoswap-gas-speed-settings.md` | 默认交易速度设置执行记录 |
 | `docs/plans/2026-06-08-momoswap-liquidity-tabs-add-manage.md` | 流动性双 tab 重构执行记录 |
 | `docs/plans/2026-06-04-momoswap-quote-source-four-flap.md` | 历史参考，不再作为独立执行入口 |
 

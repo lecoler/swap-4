@@ -6,7 +6,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-06-09-momoswap-gas-speed-settings.md` | 待执行 | 默认交易速度设置计划：设置弹层新增 gas 档位、流动性页面复用设置入口，并统一作用于全部链上交易。 |
+| `2026-06-09-momoswap-gas-speed-settings.md` | 已执行 | 已完成设置弹层新增 gas 档位、流动性页面复用设置入口，并统一作用于 Swap、EIP-5792 和流动性链上交易。 |
 | `2026-06-05-momoswap-four-flap-full-trade.md` | 进行中 | Four/Flap 主计划。已完成 BSC owner 检测、募集币自动校正、exactIn 询价、交易明细、交易提交、授权与基础回归；后续继续按真实样本补发射完成、募集结束、不可交易等边界状态。 |
 | `2026-06-05-momoswap-liquidity-pair-management.md` | 进行中 | 流动性长期计划。已完成懒加载页面、DEX 配置、adapter registry、共享代币选择、V2/V3/V4 查询、添加、撤出、领取和部分空仓位清理；后续维护高级仓位发现和协议差异。 |
 | `2026-06-08-momoswap-liquidity-tabs-add-manage.md` | 已执行 | 已完成 `管理流动性 / 添加流动性` 双 tab 重构、共享选择状态、添加 tab 后台查池、管理 tab 查询仓位，以及 100% 撤出后的空仓位清理尝试。 |
@@ -18,7 +18,7 @@
 | 模块 | 已实现内容 |
 | --- | --- |
 | V1 RouteFi Swap | 基础 swap 表单、RouteFi preview/final quote、授权/交易、交易提交记录。 |
-| LVSwap/Transit 体验 | 本地估算、输入后不清空旧值、交易明细、价格影响、滑点设置、移动端适配。 |
+| LVSwap/Transit 体验 | 本地估算、输入后不清空旧值、交易明细、价格影响、滑点设置、默认交易速度设置、移动端适配。 |
 | App Shell | Header、移动端导航、语言切换、主题切换、钱包详情弹层。 |
 | 选择代币 | Pancake 风格弹层、常用代币、导入代币、管理代币、自定义代币、复制地址、移动端底部弹层。 |
 | 代币头像 | 统一 `TokenAvatar`，默认头像、链徽、移动端尺寸适配。 |
