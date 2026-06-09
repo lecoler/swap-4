@@ -44,6 +44,41 @@ interface AddLiquidityButtonStateOptions {
   labels: AddLiquidityButtonLabels;
 }
 
+interface RemoveLiquidityButtonLabels {
+  selectToken: string;
+  connectWallet: string;
+  checkingPair: string;
+  checkingPosition: string;
+  unavailable: string;
+  removeNoPosition: string;
+  removeInvalidPercent: string;
+  removeSelectPosition: string;
+  removeInputBinTokenIds: string;
+  removeLiquidity: string;
+}
+
+interface RemoveLiquidityStateOptions {
+  tokenA?: Token;
+  tokenB?: Token;
+  dexType: LiquidityDexType | '';
+  hasWallet: boolean;
+  isPoolLoading?: boolean;
+  isPositionLoading?: boolean;
+  positionError?: string;
+  canManageLiquidity: boolean;
+  canBuildV3Action?: boolean;
+  canBuildV4ClAction?: boolean;
+  canBuildBinAction?: boolean;
+  canBuildPancakeV4Action?: boolean;
+  poolKind?: LiquidityFeeTier['poolKind'];
+  poolStatus?: LiquidityPoolStatus;
+  hasPosition: boolean;
+  hasValidRemovePercent: boolean;
+  selectedPositionId?: string;
+  binAmounts?: string[];
+  labels: RemoveLiquidityButtonLabels;
+}
+
 interface LiquidityButtonState {
   disabled: boolean;
   label: string;
@@ -280,5 +315,108 @@ export function getAddLiquidityButtonState(options: AddLiquidityButtonStateOptio
   return {
     disabled: false,
     label: options.poolStatus === 'missing' ? options.labels.addNewLiquidity : options.labels.addLiquidity,
+  };
+}
+
+export function getRemoveLiquidityState(options: RemoveLiquidityStateOptions): {
+  needsManualPositionLookup: boolean;
+  showRemoveLiquidityCard: boolean;
+  showAddLiquidityShortcut: boolean;
+  buttonState: LiquidityButtonState;
+} {
+  // V4 CL 和 Infinity Bin 需要用户补充仓位标识，即使暂未查到仓位也保留移除卡片入口。
+  const needsManualPositionLookup = Boolean(options.canBuildV4ClAction || options.canBuildBinAction);
+  const showRemoveLiquidityCard = Boolean(
+    options.poolStatus === 'exists' &&
+      options.canManageLiquidity &&
+      (options.hasPosition || needsManualPositionLookup),
+  );
+  const showAddLiquidityShortcut = Boolean(
+    options.hasWallet &&
+      options.poolStatus === 'exists' &&
+      options.canManageLiquidity &&
+      !needsManualPositionLookup &&
+      !options.isPositionLoading &&
+      !options.positionError &&
+      !options.hasPosition,
+  );
+
+  if (!options.tokenA || !options.tokenB || !options.dexType) {
+    return {
+      needsManualPositionLookup,
+      showRemoveLiquidityCard,
+      showAddLiquidityShortcut,
+      buttonState: { disabled: true, label: options.labels.selectToken },
+    };
+  }
+  if (!options.hasWallet) {
+    return {
+      needsManualPositionLookup,
+      showRemoveLiquidityCard,
+      showAddLiquidityShortcut,
+      buttonState: { disabled: true, label: options.labels.connectWallet },
+    };
+  }
+  if (options.isPoolLoading) {
+    return {
+      needsManualPositionLookup,
+      showRemoveLiquidityCard,
+      showAddLiquidityShortcut,
+      buttonState: { disabled: true, label: options.labels.checkingPair },
+    };
+  }
+  if (options.isPositionLoading) {
+    return {
+      needsManualPositionLookup,
+      showRemoveLiquidityCard,
+      showAddLiquidityShortcut,
+      buttonState: { disabled: true, label: options.labels.checkingPosition },
+    };
+  }
+  if (!options.canManageLiquidity || options.poolStatus !== 'exists') {
+    return {
+      needsManualPositionLookup,
+      showRemoveLiquidityCard,
+      showAddLiquidityShortcut,
+      buttonState: { disabled: true, label: options.labels.unavailable },
+    };
+  }
+  if (!options.hasPosition) {
+    return {
+      needsManualPositionLookup,
+      showRemoveLiquidityCard,
+      showAddLiquidityShortcut,
+      buttonState: { disabled: true, label: options.labels.removeNoPosition },
+    };
+  }
+  if (!options.hasValidRemovePercent) {
+    return {
+      needsManualPositionLookup,
+      showRemoveLiquidityCard,
+      showAddLiquidityShortcut,
+      buttonState: { disabled: true, label: options.labels.removeInvalidPercent },
+    };
+  }
+  if ((options.canBuildV3Action || options.canBuildV4ClAction) && !options.selectedPositionId) {
+    return {
+      needsManualPositionLookup,
+      showRemoveLiquidityCard,
+      showAddLiquidityShortcut,
+      buttonState: { disabled: true, label: options.labels.removeSelectPosition },
+    };
+  }
+  if (options.canBuildPancakeV4Action && options.poolKind === 'Bin' && !options.binAmounts?.length) {
+    return {
+      needsManualPositionLookup,
+      showRemoveLiquidityCard,
+      showAddLiquidityShortcut,
+      buttonState: { disabled: true, label: options.labels.removeInputBinTokenIds },
+    };
+  }
+  return {
+    needsManualPositionLookup,
+    showRemoveLiquidityCard,
+    showAddLiquidityShortcut,
+    buttonState: { disabled: false, label: options.labels.removeLiquidity },
   };
 }

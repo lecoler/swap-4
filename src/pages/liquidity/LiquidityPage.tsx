@@ -32,6 +32,7 @@ import {
   getPoolReserveForToken,
   getPoolToken,
   getLiquidityActionFlags,
+  getRemoveLiquidityState,
   getV4PositionManager,
   isNativeToken,
   isPositiveUnits,
@@ -413,33 +414,42 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const removeReceiveAmount0 = formatPercentTokenAmount(positionLookup.result?.withdrawable0, poolToken0, removePercentBps);
   const removeReceiveAmount1 = formatPercentTokenAmount(positionLookup.result?.withdrawable1, poolToken1, removePercentBps);
   const hasExistingPosition = Boolean(positionLookup.result?.hasPosition);
-  const needsManualPositionLookup = canBuildV4ClAction || canBuildBinAction;
-  const showRemoveLiquidityCard = Boolean(poolLookup.result?.status === 'exists' && canManageLiquidity && (hasExistingPosition || needsManualPositionLookup));
-  const showAddLiquidityShortcut = Boolean(
-    props.wallet &&
-    poolLookup.result?.status === 'exists' &&
-    canManageLiquidity &&
-    !needsManualPositionLookup &&
-    !positionLookup.loading &&
-    !positionLookup.error &&
-    !hasExistingPosition,
-  );
-  const removeLiquidityButtonState = (() => {
-    if (!tokenA || !tokenB || !dexType) return { disabled: true, label: t('liquidity.submitSelectToken') };
-    if (!props.wallet) return { disabled: true, label: t('liquidity.submitConnectWallet') };
-    if (poolLookup.loading) return { disabled: true, label: t('liquidity.checkingPair') };
-    if (positionLookup.loading) return { disabled: true, label: t('liquidity.checkingPosition') };
-    if (!canManageLiquidity || poolLookup.result?.status !== 'exists') return { disabled: true, label: t('liquidity.unavailable') };
-    if (!positionLookup.result?.hasPosition) return { disabled: true, label: t('liquidity.removeNoPosition') };
-    if (!hasValidRemovePercent) return { disabled: true, label: t('liquidity.removeInvalidPercent') };
-    if ((canBuildV3Action || canBuildV4ClAction) && !selectedPositionId) {
-      return { disabled: true, label: t('liquidity.removeSelectPosition') };
-    }
-    if (canBuildPancakeV4Action && selectedFeeTier?.poolKind === 'Bin' && !positionLookup.result?.binAmounts?.length) {
-      return { disabled: true, label: t('liquidity.removeInputBinTokenIds') };
-    }
-    return { disabled: false, label: t('liquidity.removeLiquidity') };
-  })();
+  const {
+    showRemoveLiquidityCard,
+    showAddLiquidityShortcut,
+    buttonState: removeLiquidityButtonState,
+  } = getRemoveLiquidityState({
+    tokenA,
+    tokenB,
+    dexType,
+    hasWallet: Boolean(props.wallet),
+    isPoolLoading: poolLookup.loading,
+    isPositionLoading: positionLookup.loading,
+    positionError: positionLookup.error,
+    canManageLiquidity,
+    canBuildV3Action,
+    canBuildV4ClAction,
+    canBuildBinAction,
+    canBuildPancakeV4Action,
+    poolKind: selectedFeeTier?.poolKind,
+    poolStatus: poolLookup.result?.status,
+    hasPosition: hasExistingPosition,
+    hasValidRemovePercent,
+    selectedPositionId,
+    binAmounts: positionLookup.result?.binAmounts,
+    labels: {
+      selectToken: t('liquidity.submitSelectToken'),
+      connectWallet: t('liquidity.submitConnectWallet'),
+      checkingPair: t('liquidity.checkingPair'),
+      checkingPosition: t('liquidity.checkingPosition'),
+      unavailable: t('liquidity.unavailable'),
+      removeNoPosition: t('liquidity.removeNoPosition'),
+      removeInvalidPercent: t('liquidity.removeInvalidPercent'),
+      removeSelectPosition: t('liquidity.removeSelectPosition'),
+      removeInputBinTokenIds: t('liquidity.removeInputBinTokenIds'),
+      removeLiquidity: t('liquidity.removeLiquidity'),
+    },
+  });
   const canQueryPair = Boolean(dexType && tokenA && tokenB && tokenA.address.toLowerCase() !== tokenB.address.toLowerCase());
   const hasQueryState = Boolean(activeTab === 'manage' && queryKey && queryKey === currentQueryKey && (poolLookup.loading || poolLookup.result || poolLookup.error));
 

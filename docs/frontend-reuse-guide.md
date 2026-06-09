@@ -76,7 +76,7 @@
 | `trySortV3Tokens`、`trySortInfinityTokens` | `src/liquidity/liquidity-page-helpers.ts` | 按协议规则排序代币 | `LiquidityPage`、流动性交易流程 |
 | `getV4PositionManager`、`getFeeTierValue`、`getDexVersionLabel` | `src/liquidity/liquidity-page-helpers.ts` | 协议配置解析和展示 | `LiquidityPage` |
 | `uniqueApprovalSymbols` | `src/liquidity/liquidity-page-helpers.ts` | 授权代币文案去重 | `LiquidityPage` |
-| `getLiquidityActionFlags`、`getAddLiquidityButtonState` | `src/liquidity/liquidity-page-helpers.ts` | 流动性操作状态和添加按钮禁用原因 | `LiquidityPage` |
+| `getLiquidityActionFlags`、`getAddLiquidityButtonState`、`getRemoveLiquidityState` | `src/liquidity/liquidity-page-helpers.ts` | 流动性操作状态、添加/移除按钮禁用原因、管理卡片和添加快捷入口显示状态 | `LiquidityPage` |
 
 ## 交易、钱包、代币与金额工具
 
@@ -96,7 +96,6 @@
 
 | 候选项 | 建议落点 | 原因 |
 | --- | --- | --- |
-| 移除流动性状态 helper | `src/liquidity/liquidity-page-helpers.ts` | `removeLiquidityButtonState`、显示添加入口、显示管理卡片等状态可以减少页面条件判断 |
 | `useLiquidityRangeInputs` | `src/liquidity/use-liquidity-range-inputs.ts` | V3/V4 tick 与 Infinity Bin 输入规则复杂，抽出后更容易单测 |
 | 流动性提交编排 hook | `src/liquidity/use-liquidity-submit.ts` | 添加、移除、授权、等待确认和错误归一可以从页面中进一步下沉 |
 | `LiquidityPairSelector` | `src/liquidity/components/LiquidityPairSelector.tsx` | 代币 A/B、反选、池查询入口属于稳定 UI 组合 |

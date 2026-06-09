@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getLiquidityDexConfig } from '../liquidity/config/dex-config';
-import { getAddLiquidityButtonState, getLiquidityActionFlags } from '../liquidity/liquidity-page-helpers';
+import { getAddLiquidityButtonState, getLiquidityActionFlags, getRemoveLiquidityState } from '../liquidity/liquidity-page-helpers';
 import type { Token } from '../routefi/types';
 
 const tokenA: Token = {
@@ -30,6 +30,19 @@ const labels = {
   initialPriceRequired: 'initial price required',
   addNewLiquidity: 'add new liquidity',
   addLiquidity: 'add liquidity',
+};
+
+const removeLabels = {
+  selectToken: 'select token',
+  connectWallet: 'connect wallet',
+  checkingPair: 'checking pair',
+  checkingPosition: 'checking position',
+  unavailable: 'unavailable',
+  removeNoPosition: 'no position',
+  removeInvalidPercent: 'invalid percent',
+  removeSelectPosition: 'select position',
+  removeInputBinTokenIds: 'input bin token ids',
+  removeLiquidity: 'remove liquidity',
 };
 
 describe('liquidity page helpers', () => {
@@ -126,5 +139,132 @@ describe('liquidity page helpers', () => {
         labels,
       }),
     ).toEqual({ disabled: false, label: labels.addNewLiquidity });
+  });
+
+  it('shows the add shortcut for an existing manageable pool without a position', () => {
+    const state = getRemoveLiquidityState({
+      tokenA,
+      tokenB,
+      dexType: 'pancake-v2',
+      hasWallet: true,
+      poolStatus: 'exists',
+      canManageLiquidity: true,
+      hasPosition: false,
+      hasValidRemovePercent: true,
+      labels: removeLabels,
+    });
+
+    expect(state.showAddLiquidityShortcut).toBe(true);
+    expect(state.showRemoveLiquidityCard).toBe(false);
+    expect(state.buttonState).toEqual({ disabled: true, label: removeLabels.removeNoPosition });
+  });
+
+  it('keeps the remove card visible for manual V4 position lookup flows', () => {
+    const state = getRemoveLiquidityState({
+      tokenA,
+      tokenB,
+      dexType: 'pancake-v4',
+      hasWallet: true,
+      poolStatus: 'exists',
+      canManageLiquidity: true,
+      canBuildV4ClAction: true,
+      hasPosition: false,
+      hasValidRemovePercent: true,
+      labels: removeLabels,
+    });
+
+    expect(state.needsManualPositionLookup).toBe(true);
+    expect(state.showAddLiquidityShortcut).toBe(false);
+    expect(state.showRemoveLiquidityCard).toBe(true);
+    expect(state.buttonState).toEqual({ disabled: true, label: removeLabels.removeNoPosition });
+  });
+
+  it('orders remove liquidity button guards before enabling submission', () => {
+    expect(
+      getRemoveLiquidityState({
+        dexType: '',
+        hasWallet: false,
+        poolStatus: 'exists',
+        canManageLiquidity: false,
+        hasPosition: false,
+        hasValidRemovePercent: false,
+        labels: removeLabels,
+      }).buttonState,
+    ).toEqual({ disabled: true, label: removeLabels.selectToken });
+
+    expect(
+      getRemoveLiquidityState({
+        tokenA,
+        tokenB,
+        dexType: 'pancake-v2',
+        hasWallet: false,
+        poolStatus: 'exists',
+        canManageLiquidity: true,
+        hasPosition: true,
+        hasValidRemovePercent: true,
+        labels: removeLabels,
+      }).buttonState,
+    ).toEqual({ disabled: true, label: removeLabels.connectWallet });
+
+    expect(
+      getRemoveLiquidityState({
+        tokenA,
+        tokenB,
+        dexType: 'pancake-v2',
+        hasWallet: true,
+        isPoolLoading: true,
+        poolStatus: 'exists',
+        canManageLiquidity: true,
+        hasPosition: true,
+        hasValidRemovePercent: true,
+        labels: removeLabels,
+      }).buttonState,
+    ).toEqual({ disabled: true, label: removeLabels.checkingPair });
+
+    expect(
+      getRemoveLiquidityState({
+        tokenA,
+        tokenB,
+        dexType: 'pancake-v3',
+        hasWallet: true,
+        poolStatus: 'exists',
+        canManageLiquidity: true,
+        canBuildV3Action: true,
+        hasPosition: true,
+        hasValidRemovePercent: true,
+        labels: removeLabels,
+      }).buttonState,
+    ).toEqual({ disabled: true, label: removeLabels.removeSelectPosition });
+
+    expect(
+      getRemoveLiquidityState({
+        tokenA,
+        tokenB,
+        dexType: 'pancake-v4',
+        hasWallet: true,
+        poolStatus: 'exists',
+        canManageLiquidity: true,
+        canBuildPancakeV4Action: true,
+        poolKind: 'Bin',
+        selectedPositionId: '1',
+        hasPosition: true,
+        hasValidRemovePercent: true,
+        labels: removeLabels,
+      }).buttonState,
+    ).toEqual({ disabled: true, label: removeLabels.removeInputBinTokenIds });
+
+    expect(
+      getRemoveLiquidityState({
+        tokenA,
+        tokenB,
+        dexType: 'pancake-v2',
+        hasWallet: true,
+        poolStatus: 'exists',
+        canManageLiquidity: true,
+        hasPosition: true,
+        hasValidRemovePercent: true,
+        labels: removeLabels,
+      }).buttonState,
+    ).toEqual({ disabled: false, label: removeLabels.removeLiquidity });
   });
 });
