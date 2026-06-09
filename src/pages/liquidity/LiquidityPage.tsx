@@ -18,6 +18,7 @@ import { getFullRangeTicks, priceToUsableTick } from '../../liquidity/math/ticks
 import { encodeInitialSqrtPriceX96 } from '../../liquidity/math/v3-price';
 import { useLiquidityDexSelection } from '../../liquidity/use-liquidity-dex-selection';
 import { useLiquidityPoolLookup } from '../../liquidity/use-liquidity-pool-lookup';
+import { useLiquidityPositionLookup } from '../../liquidity/use-liquidity-position-lookup';
 import {
   calculateInitialPrice,
   calculateV2CounterAmount,
@@ -35,7 +36,6 @@ import {
   normalizePercentValue,
   percentOf,
   parsePositiveInteger,
-  parsePositiveIntegerList,
   parseTick,
   safeDecimalToUnits,
   toPercentBps,
@@ -56,7 +56,7 @@ import { applyTokenPairSelection } from '../../tokens/token-pair-selection';
 import { getCachedBackendTokens } from '../../tokens/token-list-cache';
 import { buildTokenRegistry } from '../../tokens/token-registry';
 import { useLazyComponent } from '../../hooks/useLazyComponent';
-import type { LiquidityDexType, LiquidityTxPlan, LiquidityUserPositionResult } from '../../liquidity/types';
+import type { LiquidityDexType, LiquidityTxPlan } from '../../liquidity/types';
 import type { LiquidityApprovalRequest } from '../../liquidity/liquidity-transactions';
 import type { WalletState } from '../../wallet/wallet-types';
 
@@ -124,11 +124,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const [queryKey, setQueryKey] = useState('');
   const [activeTab, setActiveTab] = useState<LiquidityTab>('manage');
   const [pendingAddLiquidityApproval, setPendingAddLiquidityApproval] = useState<PendingAddLiquidityApproval>();
-  const [positionLookup, setPositionLookup] = useState<{
-    loading: boolean;
-    result?: LiquidityUserPositionResult;
-    error?: string;
-  }>({ loading: false });
   const TokenSelector = useLazyComponent(selectorSide !== null, loadTokenSelector);
   const currentQueryKey = `${chainId}:${dexType}:${feeTier}:${tokenA?.address ?? ''}:${tokenB?.address ?? ''}`;
   const { poolLookup, setPoolLookup } = useLiquidityPoolLookup({
@@ -140,6 +135,22 @@ export function LiquidityPage(props: LiquidityPageProps) {
     selectedFeeTier,
     tokenA,
     tokenB,
+  });
+  const { positionLookup } = useLiquidityPositionLookup({
+    activeTab,
+    binTokenIdsInput,
+    chainId,
+    currentQueryKey,
+    dexType,
+    feeTier,
+    poolAddress: poolLookup.result?.poolAddress,
+    poolStatus: poolLookup.result?.status,
+    queryKey,
+    selectedFeeTier,
+    selectedPositionId,
+    tokenA,
+    tokenB,
+    wallet: props.wallet,
   });
   const hasLiquidityAmount = Boolean((amountA && Number(amountA) > 0) || (amountB && Number(amountB) > 0));
   const liquidityValuation: ValuationResult | undefined = useMemo(() => {
@@ -196,7 +207,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
     setActionError('');
     setActionHash('');
     setPendingAddLiquidityApproval(undefined);
-    setPositionLookup({ loading: false });
     setQueryKey('');
   }, [chainId, dexType, feeTier, tokenA, tokenB]);
 
@@ -261,56 +271,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
       ignore = true;
     };
   }, [props.wallet, tokenA, tokenB]);
-
-  useEffect(() => {
-    let ignore = false;
-    if (activeTab !== 'manage' || !queryKey || queryKey !== currentQueryKey || !props.wallet?.account || !dexType || !tokenA || !tokenB || poolLookup.result?.status !== 'exists') {
-      setPositionLookup({ loading: false });
-      return () => {
-        ignore = true;
-      };
-    }
-    if (dexType.endsWith('-v4')) {
-      if ((selectedFeeTier?.poolKind ?? 'CL') === 'CL' && !selectedPositionId.trim()) {
-        setPositionLookup({ loading: false });
-        return () => {
-          ignore = true;
-        };
-      }
-      if (dexType === 'pancake-v4' && selectedFeeTier?.poolKind === 'Bin' && !parsePositiveIntegerList(binTokenIdsInput).length) {
-        setPositionLookup({ loading: false });
-        return () => {
-          ignore = true;
-        };
-      }
-    }
-
-    setPositionLookup({ loading: true });
-    loadLiquidityAdapter(dexType, chainId)
-      .then((adapter) =>
-        adapter.getUserPosition({
-          chainId,
-          dexType,
-          tokenA,
-          tokenB,
-          fee: selectedFeeTier?.fee,
-          poolKind: selectedFeeTier?.poolKind,
-          account: props.wallet!.account,
-          positionId: selectedPositionId.trim() || undefined,
-          binIds: selectedFeeTier?.poolKind === 'Bin' ? parsePositiveIntegerList(binTokenIdsInput) : undefined,
-        }),
-      )
-      .then((result) => {
-        if (!ignore) setPositionLookup({ loading: false, result });
-      })
-      .catch(() => {
-        if (!ignore) setPositionLookup({ loading: false, error: t('liquidity.positionUnavailable') });
-      });
-
-    return () => {
-      ignore = true;
-    };
-  }, [activeTab, binTokenIdsInput, chainId, currentQueryKey, dexType, feeTier, poolLookup.result?.poolAddress, poolLookup.result?.status, props.wallet, queryKey, selectedPositionId, selectedFeeTier?.poolKind, tokenA, tokenB]);
 
   useEffect(() => {
     if (dexType.endsWith('-v4')) return;
