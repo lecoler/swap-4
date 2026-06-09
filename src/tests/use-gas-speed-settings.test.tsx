@@ -51,24 +51,26 @@ describe('useGasSpeedSettings', () => {
   });
 
   it('queries the default gas price from the connected wallet node', async () => {
+    const request = vi.fn(async ({ method }: { method: string }) => {
+      if (method === 'eth_gasPrice') return '0x5f5e100';
+      throw new Error(`unexpected ${method}`);
+    });
     const provider = {
-      request: vi.fn(async ({ method }) => {
-        if (method === 'eth_gasPrice') return '0x5f5e100';
-        throw new Error(`unexpected ${method}`);
-      }),
+      request: request as Eip1193Provider['request'],
     };
 
     render(<Harness chainId={56} wallet={createWallet(provider)} />);
 
     await waitFor(() => expect(document.body.textContent).toContain('默认 (0.1)|100000000|idle|default'));
-    expect(provider.request).toHaveBeenCalledWith({ method: 'eth_gasPrice' }, undefined);
+    expect(request).toHaveBeenCalledWith({ method: 'eth_gasPrice' }, undefined);
   });
 
   it('falls back to plain default when gas query fails', async () => {
+    const request = vi.fn(async () => {
+      throw new Error('rpc failed');
+    });
     const provider = {
-      request: vi.fn(async () => {
-        throw new Error('rpc failed');
-      }),
+      request: request as Eip1193Provider['request'],
     };
 
     render(<Harness chainId={56} wallet={createWallet(provider)} />);
@@ -84,8 +86,9 @@ describe('useGasSpeedSettings', () => {
 
   it('stores the selected gas speed per chain', async () => {
     const storage = memoryStorage();
+    const request = vi.fn(async () => '0x5f5e100');
     const provider = {
-      request: vi.fn(async () => '0x5f5e100'),
+      request: request as Eip1193Provider['request'],
     };
 
     render(<Harness chainId={56} wallet={createWallet(provider)} storage={storage} />);

@@ -7,6 +7,7 @@ import { SwapPage } from '../pages/swap/SwapPage';
 import { supportsAtomicBatch } from '../wallet/eip5792';
 import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx } from '../wallet/transactions';
 import type { Token } from '../routefi/types';
+import type { Eip1193Provider } from '../wallet/wallet-types';
 
 vi.mock('../wallet/transactions', () => ({
   submitApproveTx: vi.fn(async () => `0x${'1'.repeat(64)}`),
@@ -270,13 +271,14 @@ describe('SwapPage quote timing', () => {
   it('shows queried default gas speed and restores selected gas speed', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);
+    const request = vi.fn(async ({ method }: { method: string }) => {
+      if (method === 'eth_gasPrice') return '0x5f5e100';
+      return '0x1';
+    });
     const gasWallet = {
       ...wallet,
       provider: {
-        request: vi.fn(async ({ method }: { method: string }) => {
-          if (method === 'eth_gasPrice') return '0x5f5e100';
-          return '0x1';
-        }),
+        request: request as Eip1193Provider['request'],
       },
     };
     const first = render(<SwapPage chainId={56} wallet={gasWallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);

@@ -18,6 +18,8 @@ export interface GasSpeedOption {
   valueGwei?: string;
 }
 
+type GasSpeedOptionInput = Omit<GasSpeedOption, 'label'>;
+
 type GasSpeedStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
 export const DEFAULT_GAS_SPEED_KEY: GasSpeedKey = 'default';
@@ -88,7 +90,7 @@ export function getGasSpeedOptions(chainId: number, defaultGasPriceWei?: string)
 }
 
 export function formatGasSpeedOptionLabel(
-  option: GasSpeedOption,
+  option: GasSpeedOptionInput,
   translate: (key: string) => string = (key) => gasSpeedLabelFallback[option.key] ?? key,
 ): string {
   const label = translate(option.labelKey);
