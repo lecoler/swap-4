@@ -23,7 +23,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
   {
     id: 1,
     key: 'ethereum',
-    name: 'Ethereum',
+    name: 'ETH',
     geckoNetwork: 'eth',
     feeConfigVersion: '1',
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
@@ -34,7 +34,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
   {
     id: 56,
     key: 'bsc',
-    name: 'BNB Chain',
+    name: 'BSC',
     geckoNetwork: 'bsc',
     feeConfigVersion: '7',
     nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
@@ -45,7 +45,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
   {
     id: 8453,
     key: 'base',
-    name: 'Base',
+    name: 'BASE',
     geckoNetwork: 'base',
     feeConfigVersion: '1',
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
@@ -56,7 +56,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
   {
     id: 196,
     key: 'xlayer',
-    name: 'X Layer',
+    name: 'XLayer',
     geckoNetwork: null,
     feeConfigVersion: '1',
     nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 },

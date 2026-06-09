@@ -10,10 +10,10 @@ const tokenFallback = '/assets/fallback/token.svg';
 const walletFallback = '/assets/fallback/wallet.svg';
 
 const chainAssets: Record<number, AssetInfo> = {
-  1: { label: 'Ethereum', src: '/assets/chains/ethereum.png' },
-  56: { label: 'BNB Chain', src: '/assets/chains/bnb.png' },
-  8453: { label: 'Base', src: '/assets/chains/base.png' },
-  196: { label: 'X Layer', src: '/assets/chains/xlayer.png' },
+  1: { label: 'ETH', src: '/assets/chains/ethereum.png' },
+  56: { label: 'BSC', src: '/assets/chains/bnb.png' },
+  8453: { label: 'BASE', src: '/assets/chains/base.png' },
+  196: { label: 'XLayer', src: '/assets/chains/xlayer.png' },
 };
 
 const nativeAssets: Record<number, AssetInfo> = {

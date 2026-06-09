@@ -3,7 +3,7 @@ import { getChainAsset, getPoolAsset, getTokenAsset, getWalletAsset } from '../a
 
 describe('asset manifest', () => {
   it('returns supported chain assets and fallback chain assets', () => {
-    expect(getChainAsset(56).label).toBe('BNB Chain');
+    expect(getChainAsset(56).label).toBe('BSC');
     expect(getChainAsset(999999).label).toBe('Unknown Chain');
   });
 

@@ -1,25 +1,37 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { getPoolAsset } from '../../assets/asset-manifest';
 import { getChain, ZERO_ADDRESS } from '../../config/chains';
 import { getEnv } from '../../config/env';
+import { formatOnChainError } from '../../errors/onchain-error';
 import { SelectControl } from '../../components/SelectControl';
 import { TokenSelectButton } from '../../components/TokenSelectButton';
+import { TokenAvatar } from '../../components/TokenAvatar';
+import { AmountBox } from '../../components/AmountBox';
+import { Button } from '../../components/Button';
+import { ErrorBanner } from '../../components/ErrorBanner';
 import { LoadingInline } from '../../components/LoadingInline';
 import { formatDisplayNumber } from '../../format/number';
+import { useTokenPricePolling, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS } from '../../hooks/useTokenPricePolling';
 import { t } from '../../i18n';
 import { loadLiquidityAdapter } from '../../liquidity/adapters/liquidity-adapter-registry';
 import { getLiquidityDexConfigs } from '../../liquidity/config/dex-config';
+import { isAmountGreaterThanBalance } from '../../liquidity/amount-guard';
 import { getFullRangeTicks, priceToUsableTick } from '../../liquidity/math/ticks';
 import { encodeInitialSqrtPriceX96, sortV3Tokens } from '../../liquidity/math/v3-price';
+import { GeckoTerminalClient } from '../../market/geckoterminal';
+import { calculateUsdValuation, type ValuationResult } from '../../market/usd-valuation';
 import { RouteFiClient } from '../../routefi/client';
 import type { Token } from '../../routefi/types';
-import { decimalToUnits, unitsToDecimal } from '../../swap/amount';
+import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../swap/amount';
 import { compactAddress } from '../../tokens/address-format';
 import { getCommonTokens } from '../../tokens/common-tokens';
 import { getCustomTokens, saveCustomToken } from '../../tokens/custom-tokens';
 import { loadTokenList } from '../../tokens/load-token-list';
+import { applyTokenPairSelection } from '../../tokens/token-pair-selection';
+import { getCachedBackendTokens } from '../../tokens/token-list-cache';
 import { buildTokenRegistry } from '../../tokens/token-registry';
 import { useLazyComponent } from '../../hooks/useLazyComponent';
-import type { LiquidityDexType, LiquidityFeeTier, LiquidityPoolLookupResult, LiquidityUserPositionResult } from '../../liquidity/types';
+import type { LiquidityDexType, LiquidityFeeTier, LiquidityPoolLookupResult, LiquidityTxPlan, LiquidityUserPositionResult } from '../../liquidity/types';
 import type { LiquidityApprovalRequest } from '../../liquidity/liquidity-transactions';
 import type { WalletState } from '../../wallet/wallet-types';
 
@@ -29,8 +41,18 @@ interface LiquidityPageProps {
 }
 
 type LiquidityTokenSide = 'tokenA' | 'tokenB';
+type LiquidityTab = 'manage' | 'add';
 
-const routeFi = new RouteFiClient(getEnv().routeFiBaseUrl);
+interface PendingAddLiquidityApproval {
+  tx: LiquidityTxPlan;
+  approvalTxs: LiquidityTxPlan[];
+  approvalSymbols: string[];
+  approvalsConfirmed: boolean;
+}
+
+const env = getEnv();
+const routeFi = new RouteFiClient(env.routeFiBaseUrl);
+const gecko = new GeckoTerminalClient(env.geckoTerminalBaseUrl);
 const loadTokenSelector = () => import('../../components/TokenSelector').then((module) => module.TokenSelector);
 
 function isNativeToken(token: Token): boolean {
@@ -40,6 +62,17 @@ function isNativeToken(token: Token): boolean {
 function toPercentBps(value: string): number {
   const percent = Number(value);
   return Math.round(Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0)) * 100);
+}
+
+function normalizePercentValue(value: string): number {
+  const percent = Number(value);
+  if (!Number.isFinite(percent)) return 0;
+  return Math.max(0, Math.min(100, percent));
+}
+
+function formatPercentValue(value: string): string {
+  const percent = normalizePercentValue(value);
+  return `${Number.isInteger(percent) ? percent.toString() : formatDisplayNumber(percent, 2)}%`;
 }
 
 function percentOf(amount: bigint, percentBps: number): bigint {
@@ -65,10 +98,19 @@ function parsePositiveIntegerList(value: string): string[] {
     .filter((item) => /^\d+$/.test(item));
 }
 
-function isZeroRawAmount(value: string | undefined): boolean {
+function safeDecimalToUnits(value: string, decimals: number): string | undefined {
+  if (!value.trim()) return undefined;
+  try {
+    return decimalToUnits(value, decimals);
+  } catch {
+    return undefined;
+  }
+}
+
+function isPositiveUnits(value: string | undefined): boolean {
   if (!value) return false;
   try {
-    return BigInt(value) === 0n;
+    return BigInt(value) > 0n;
   } catch {
     return false;
   }
@@ -87,9 +129,57 @@ function getPoolToken(poolAddress: string | undefined, tokenA: Token | undefined
   return undefined;
 }
 
-function formatTokenAmount(rawAmount: string | undefined, token: Token | undefined): string | undefined {
+function formatRawTokenAmount(rawAmount: string | undefined, token: Token | undefined): string | undefined {
   if (!rawAmount || !token) return undefined;
-  return `${formatDisplayNumber(unitsToDecimal(rawAmount, token.decimals), 6)} ${token.symbol}`;
+  return formatDisplayNumber(unitsToDecimal(rawAmount, token.decimals), 6);
+}
+
+function formatTokenAmount(rawAmount: string | undefined, token: Token | undefined): string | undefined {
+  const amount = formatRawTokenAmount(rawAmount, token);
+  if (!amount || !token) return undefined;
+  return `${amount} ${token.symbol}`;
+}
+
+function formatPercentTokenAmount(rawAmount: string | undefined, token: Token | undefined, percentBps: number): string | undefined {
+  if (!rawAmount || !token) return undefined;
+  const amount = percentOf(BigInt(rawAmount), percentBps).toString();
+  return formatDisplayNumber(unitsToDecimal(amount, token.decimals), 6);
+}
+
+function getPoolReserveForToken(
+  pool: LiquidityPoolLookupResult | undefined,
+  token: Token | undefined,
+  wrappedNative?: string,
+): string | undefined {
+  if (!pool || pool.status !== 'exists' || !token) return undefined;
+  if (matchesPoolAddress(token, pool.token0, wrappedNative)) return pool.reserve0;
+  if (matchesPoolAddress(token, pool.token1, wrappedNative)) return pool.reserve1;
+  return undefined;
+}
+
+function calculateV2CounterAmount(options: {
+  value: string;
+  inputToken: Token;
+  outputToken: Token;
+  inputReserve?: string;
+  outputReserve?: string;
+}): string | undefined {
+  if (!options.value.trim()) return '';
+  if (!options.inputReserve || !options.outputReserve) return undefined;
+  const inputReserve = BigInt(options.inputReserve);
+  const outputReserve = BigInt(options.outputReserve);
+  if (inputReserve <= 0n || outputReserve <= 0n) return undefined;
+  const inputUnits = BigInt(decimalToUnits(options.value, options.inputToken.decimals));
+  const outputUnits = (inputUnits * outputReserve) / inputReserve;
+  // V2 已有池子按当前储备比例补齐另一侧，避免用户误以为标准 V2 支持单边添加。
+  return limitDecimalPlaces(unitsToDecimal(outputUnits.toString(), options.outputToken.decimals), options.outputToken.decimals);
+}
+
+function calculateInitialPrice(baseAmount: string, quoteAmount: string): string | undefined {
+  const base = Number(baseAmount);
+  const quote = Number(quoteAmount);
+  if (!Number.isFinite(base) || !Number.isFinite(quote) || base <= 0 || quote <= 0) return undefined;
+  return formatDisplayNumber(quote / base, 6);
 }
 
 function trySortV3Tokens(tokenA: Token | undefined, tokenB: Token | undefined, wrappedNative?: `0x${string}`) {
@@ -125,18 +215,37 @@ function getFeeTierValue(tier: LiquidityFeeTier): string {
   return tier.poolKind ? `${tier.poolKind}:${tier.fee}` : tier.fee.toString();
 }
 
+function getDexVersionLabel(dexType: LiquidityDexType): string {
+  return dexType.endsWith('-v4') ? 'V4' : dexType.endsWith('-v3') ? 'V3' : 'V2';
+}
+
+function uniqueApprovalSymbols(approvals: LiquidityApprovalRequest[], tokenA: Token, tokenB: Token): string[] {
+  const symbols: string[] = [];
+  for (const approval of approvals) {
+    const token = [tokenA, tokenB].find((item) => item.address.toLowerCase() === approval.token.toLowerCase());
+    if (token && !symbols.includes(token.symbol)) symbols.push(token.symbol);
+  }
+  return symbols;
+}
+
 export function LiquidityPage(props: LiquidityPageProps) {
   const { chainId } = props;
   const dexConfigs = useMemo(() => getLiquidityDexConfigs(chainId), [chainId]);
   const firstEnabled = dexConfigs.find((config) => config.enabled);
   const [dexType, setDexType] = useState<LiquidityDexType | ''>(() => firstEnabled?.dexType ?? '');
   const [feeTier, setFeeTier] = useState<string>(() => firstEnabled?.feeTiers?.[0] ? getFeeTierValue(firstEnabled.feeTiers[0]) : '');
-  const [tokens, setTokens] = useState<Token[]>(() => getCommonTokens(chainId));
+  const [tokens, setTokens] = useState<Token[]>(() =>
+    buildTokenRegistry(chainId, getCachedBackendTokens(chainId) ?? getCommonTokens(chainId), getCustomTokens(chainId)).tokens,
+  );
   const [tokenA, setTokenA] = useState<Token>();
   const [tokenB, setTokenB] = useState<Token>();
+  const [tokenABalance, setTokenABalance] = useState<string>();
+  const [tokenBBalance, setTokenBBalance] = useState<string>();
+  const [prices, setPrices] = useState<Record<string, number>>({});
   const [selectorSide, setSelectorSide] = useState<LiquidityTokenSide | null>(null);
   const [amountA, setAmountA] = useState('');
   const [amountB, setAmountB] = useState('');
+  const [liquidityEditedSide, setLiquidityEditedSide] = useState<LiquidityTokenSide>();
   const [removePercent, setRemovePercent] = useState('100');
   const [selectedPositionId, setSelectedPositionId] = useState('');
   const [tickLowerInput, setTickLowerInput] = useState('');
@@ -152,6 +261,9 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const [actionStatus, setActionStatus] = useState('');
   const [actionError, setActionError] = useState('');
   const [actionHash, setActionHash] = useState('');
+  const [queryKey, setQueryKey] = useState('');
+  const [activeTab, setActiveTab] = useState<LiquidityTab>('manage');
+  const [pendingAddLiquidityApproval, setPendingAddLiquidityApproval] = useState<PendingAddLiquidityApproval>();
   const [poolLookup, setPoolLookup] = useState<{
     loading: boolean;
     result?: LiquidityPoolLookupResult;
@@ -163,17 +275,36 @@ export function LiquidityPage(props: LiquidityPageProps) {
     error?: string;
   }>({ loading: false });
   const selectedConfig = dexConfigs.find((config) => config.dexType === dexType);
-  const chain = getChain(chainId);
   const TokenSelector = useLazyComponent(selectorSide !== null, loadTokenSelector);
+  const currentQueryKey = `${chainId}:${dexType}:${feeTier}:${tokenA?.address ?? ''}:${tokenB?.address ?? ''}`;
+  const hasLiquidityAmount = Boolean((amountA && Number(amountA) > 0) || (amountB && Number(amountB) > 0));
+  const liquidityValuation: ValuationResult | undefined = useMemo(() => {
+    if (!tokenA || !tokenB) return undefined;
+    return calculateUsdValuation({
+      tokenIn: tokenA,
+      tokenOut: tokenB,
+      amountInUnits: safeDecimalToUnits(amountA, tokenA.decimals),
+      amountOutUnits: safeDecimalToUnits(amountB, tokenB.decimals),
+      prices,
+    });
+  }, [amountA, amountB, prices, tokenA, tokenB]);
+  const liquidityPricePollIntervalMs = hasLiquidityAmount ? PRICE_ACTIVE_POLL_INTERVAL_MS : PRICE_IDLE_POLL_INTERVAL_MS;
 
-  const dexOptions = dexConfigs.filter((config) => config.enabled).map((config) => ({
-    value: config.dexType,
-    label: config.label,
-  }));
+  const dexOptions = dexConfigs.filter((config) => config.enabled).map((config) => {
+    const asset = getPoolAsset(config.label);
+    return {
+      value: config.dexType,
+      label: getDexVersionLabel(config.dexType),
+      ariaLabel: config.label,
+      iconAlt: asset?.label,
+      iconSrc: asset?.src,
+    };
+  });
   const feeOptions = selectedConfig?.feeTiers?.map((tier) => ({
     value: getFeeTierValue(tier),
     label: tier.label,
   })) ?? [];
+  const selectedDexOption = dexOptions.find((option) => option.value === dexType);
   const selectedFeeTier = selectedConfig?.feeTiers?.find((tier) => getFeeTierValue(tier) === feeTier);
 
   useEffect(() => {
@@ -186,6 +317,15 @@ export function LiquidityPage(props: LiquidityPageProps) {
   useEffect(() => {
     setFeeTier(selectedConfig?.feeTiers?.[0] ? getFeeTierValue(selectedConfig.feeTiers[0]) : '');
   }, [selectedConfig]);
+
+  useTokenPricePolling({
+    enabled: activeTab === 'add' && Boolean(tokenA || tokenB),
+    client: gecko,
+    network: getChain(chainId).geckoNetwork,
+    tokens: [tokenA, tokenB],
+    intervalMs: liquidityPricePollIntervalMs,
+    onPrices: setPrices,
+  });
 
   useEffect(() => {
     if (!selectedFeeTier?.tickSpacing) {
@@ -202,11 +342,46 @@ export function LiquidityPage(props: LiquidityPageProps) {
 
   useEffect(() => {
     setInitialPriceInput('');
+    setTickLowerInput('');
+    setTickUpperInput('');
+    setPriceLowerInput('');
+    setPriceUpperInput('');
+    setBinCountXInput('10');
+    setBinCountYInput('10');
+    setBinInitialActiveIdInput('8388608');
+    setBinIdSlippageInput('5');
+    setBinTokenIdsInput('');
+    setSelectedPositionId('');
+    setRemovePercent('100');
+    setAmountA('');
+    setAmountB('');
+    setLiquidityEditedSide(undefined);
+    setActionStatus('');
+    setActionError('');
+    setActionHash('');
+    setPendingAddLiquidityApproval(undefined);
+    setPoolLookup({ loading: false });
+    setPositionLookup({ loading: false });
+    setQueryKey('');
   }, [chainId, dexType, feeTier, tokenA, tokenB]);
 
   useEffect(() => {
+    setPendingAddLiquidityApproval(undefined);
+  }, [
+    amountA,
+    amountB,
+    initialPriceInput,
+    tickLowerInput,
+    tickUpperInput,
+    binCountXInput,
+    binCountYInput,
+    binInitialActiveIdInput,
+    binIdSlippageInput,
+  ]);
+
+  useEffect(() => {
     let ignore = false;
-    setTokens(getCommonTokens(chainId));
+    setTokens(buildTokenRegistry(chainId, getCachedBackendTokens(chainId) ?? getCommonTokens(chainId), getCustomTokens(chainId)).tokens);
     setTokenA(undefined);
     setTokenB(undefined);
     loadTokenList(chainId, () => routeFi.getTokens(chainId)).then((nextTokens) => {
@@ -219,7 +394,43 @@ export function LiquidityPage(props: LiquidityPageProps) {
 
   useEffect(() => {
     let ignore = false;
-    if (!dexType || !tokenA || !tokenB) {
+    setTokenABalance(undefined);
+    setTokenBBalance(undefined);
+    if (!props.wallet?.account) {
+      return () => {
+        ignore = true;
+      };
+    }
+
+    const loadBalances = async () => {
+      try {
+        const { readTokenBalance } = await import('../../wallet/balances');
+        const [nextTokenABalance, nextTokenBBalance] = await Promise.all([
+          tokenA ? readTokenBalance(props.wallet!.account, tokenA) : Promise.resolve(undefined),
+          tokenB ? readTokenBalance(props.wallet!.account, tokenB) : Promise.resolve(undefined),
+        ]);
+        if (!ignore) {
+          setTokenABalance(nextTokenABalance);
+          setTokenBBalance(nextTokenBBalance);
+        }
+      } catch {
+        if (!ignore) {
+          setTokenABalance(undefined);
+          setTokenBBalance(undefined);
+        }
+      }
+    };
+
+    void loadBalances();
+    return () => {
+      ignore = true;
+    };
+  }, [props.wallet, tokenA, tokenB]);
+
+  useEffect(() => {
+    let ignore = false;
+    const lookupKey = activeTab === 'add' ? currentQueryKey : queryKey;
+    if (!lookupKey || lookupKey !== currentQueryKey || !dexType || !tokenA || !tokenB) {
       setPoolLookup({ loading: false });
       return () => {
         ignore = true;
@@ -254,11 +465,11 @@ export function LiquidityPage(props: LiquidityPageProps) {
     return () => {
       ignore = true;
     };
-  }, [chainId, dexType, feeTier, tokenA, tokenB]);
+  }, [activeTab, chainId, currentQueryKey, dexType, feeTier, queryKey, selectedFeeTier?.fee, selectedFeeTier?.poolKind, tokenA, tokenB]);
 
   useEffect(() => {
     let ignore = false;
-    if (!props.wallet?.account || !dexType || !tokenA || !tokenB || poolLookup.result?.status !== 'exists') {
+    if (activeTab !== 'manage' || !queryKey || queryKey !== currentQueryKey || !props.wallet?.account || !dexType || !tokenA || !tokenB || poolLookup.result?.status !== 'exists') {
       setPositionLookup({ loading: false });
       return () => {
         ignore = true;
@@ -304,7 +515,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
     return () => {
       ignore = true;
     };
-  }, [binTokenIdsInput, chainId, dexType, feeTier, poolLookup.result?.poolAddress, poolLookup.result?.status, props.wallet, selectedPositionId, selectedFeeTier?.poolKind, tokenA, tokenB]);
+  }, [activeTab, binTokenIdsInput, chainId, currentQueryKey, dexType, feeTier, poolLookup.result?.poolAddress, poolLookup.result?.status, props.wallet, queryKey, selectedPositionId, selectedFeeTier?.poolKind, tokenA, tokenB]);
 
   useEffect(() => {
     if (dexType.endsWith('-v4')) return;
@@ -332,7 +543,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const canBuildPancakeV4ClAction = canBuildPancakeV4Action && selectedFeeTier?.poolKind === 'CL';
   const canBuildClRangeAction = canBuildV3Action || canBuildV4ClAction;
   const canBuildBinAction = canBuildPancakeV4Action && selectedFeeTier?.poolKind === 'Bin';
-  const canBurnEmptyV4ClPosition = canBuildV4ClAction && positionLookup.result?.hasPosition && isZeroRawAmount(positionLookup.result.lpBalance);
   const canManageLiquidity = canBuildV2Action || canBuildV3Action || canBuildV4Action;
   const canAddLiquidity =
     canBuildV2Action ||
@@ -340,24 +550,84 @@ export function LiquidityPage(props: LiquidityPageProps) {
     (canBuildV4Action && (poolLookup.result?.status === 'exists' || poolLookup.result?.status === 'missing'));
   const v3PoolNeedsInitialization = canBuildV3Action && poolLookup.result?.status === 'missing';
   const v4PoolNeedsInitialization = canBuildV4Action && poolLookup.result?.status === 'missing';
-  const poolChecking = (canBuildV3Action || canBuildV4Action) && poolLookup.loading;
+  const v2PoolNeedsInitialization = canBuildV2Action && poolLookup.result?.status === 'missing';
+  const amountARawForSubmit = tokenA ? safeDecimalToUnits(amountA, tokenA.decimals) : undefined;
+  const amountBRawForSubmit = tokenB ? safeDecimalToUnits(amountB, tokenB.decimals) : undefined;
+  const hasLiquidityAmounts = Boolean(amountA.trim() && amountB.trim());
+  const hasValidLiquidityAmounts = isPositiveUnits(amountARawForSubmit) && isPositiveUnits(amountBRawForSubmit);
+  const hasInsufficientLiquidityBalance =
+    hasValidLiquidityAmounts &&
+    (isAmountGreaterThanBalance(amountA, tokenABalance, tokenA?.decimals) || isAmountGreaterThanBalance(amountB, tokenBBalance, tokenB?.decimals));
+  const missingInitialPrice = Boolean((v3PoolNeedsInitialization || (v4PoolNeedsInitialization && canBuildV4ClAction)) && !initialPriceInput.trim());
+  const addLiquidityButtonState = (() => {
+    if (!tokenA || !tokenB || !dexType) return { disabled: true, label: t('liquidity.submitSelectToken') };
+    if (!hasLiquidityAmounts) return { disabled: true, label: t('liquidity.submitInputAmount') };
+    if (!hasValidLiquidityAmounts) return { disabled: true, label: t('liquidity.submitInvalidAmount') };
+    if (!props.wallet) return { disabled: true, label: t('liquidity.submitConnectWallet') };
+    if (hasInsufficientLiquidityBalance) return { disabled: true, label: t('liquidity.submitInsufficientBalance') };
+    if (poolLookup.loading) return { disabled: true, label: t('liquidity.checkingPair') };
+    if (!canAddLiquidity) return { disabled: true, label: t('liquidity.unavailable') };
+    if (missingInitialPrice) return { disabled: true, label: t('liquidity.initialPriceRequired') };
+    return {
+      disabled: false,
+      label: poolLookup.result?.status === 'missing' ? t('liquidity.addNewLiquidity') : t('liquidity.addLiquidity'),
+    };
+  })();
+  const effectiveAddLiquidityButtonState = pendingAddLiquidityApproval
+    ? {
+        disabled: false,
+        label: pendingAddLiquidityApproval.approvalsConfirmed
+          ? t('liquidity.confirmAddLiquidity')
+          : t('liquidity.approveTokens', { symbols: pendingAddLiquidityApproval.approvalSymbols.join(' / ') }),
+      }
+    : addLiquidityButtonState;
   const v4PositionManager = getV4PositionManager(selectedConfig, selectedFeeTier);
   const approvalSpender = canBuildV4Action
     ? v4PositionManager
     : canBuildV3Action
       ? selectedConfig?.positionManager
       : selectedConfig?.router;
+  const buildAddLiquidityApprovals = (): LiquidityApprovalRequest[] => {
+    if (!tokenA || !tokenB || !approvalSpender) return [];
+    const approvals: LiquidityApprovalRequest[] = [];
+    const permit2 = canBuildV4Action ? selectedConfig?.pancakeInfinity?.permit2 ?? selectedConfig?.permit2 : undefined;
+    if (!isNativeToken(tokenA)) {
+      const amount = BigInt(decimalToUnits(amountA, tokenA.decimals));
+      approvals.push({ token: tokenA.address, spender: permit2 ?? approvalSpender, amount });
+      if (permit2) {
+        approvals.push({
+          type: 'permit2',
+          token: tokenA.address,
+          permit2,
+          spender: approvalSpender,
+          amount,
+        });
+      }
+    }
+    if (!isNativeToken(tokenB)) {
+      const amount = BigInt(decimalToUnits(amountB, tokenB.decimals));
+      approvals.push({ token: tokenB.address, spender: permit2 ?? approvalSpender, amount });
+      if (permit2) {
+        approvals.push({
+          type: 'permit2',
+          token: tokenB.address,
+          permit2,
+          spender: approvalSpender,
+          amount,
+        });
+      }
+    }
+    return approvals;
+  };
   const v3SortedTokens = canBuildV3Action ? trySortV3Tokens(tokenA, tokenB, selectedConfig?.wrappedNative) : undefined;
   const v4SortedTokens = canBuildV4Action ? trySortInfinityTokens(tokenA, tokenB) : undefined;
   const initialPriceTokens = v3PoolNeedsInitialization ? v3SortedTokens : canBuildV4ClAction && v4PoolNeedsInitialization ? v4SortedTokens : undefined;
+  const v2InitialPriceAtoB = v2PoolNeedsInitialization ? calculateInitialPrice(amountA, amountB) : undefined;
+  const v2InitialPriceBtoA = v2PoolNeedsInitialization ? calculateInitialPrice(amountB, amountA) : undefined;
   const poolToken0 = getPoolToken(poolLookup.result?.token0, tokenA, tokenB, selectedConfig?.wrappedNative);
   const poolToken1 = getPoolToken(poolLookup.result?.token1, tokenA, tokenB, selectedConfig?.wrappedNative);
-  const poolIdentifier = poolLookup.result?.poolAddress ?? poolLookup.result?.poolId;
-  const poolReserve0 = formatTokenAmount(poolLookup.result?.reserve0, poolToken0);
-  const poolReserve1 = formatTokenAmount(poolLookup.result?.reserve1, poolToken1);
-  const poolLiquidity = poolLookup.result?.totalSupply
-    ? formatDisplayNumber(unitsToDecimal(poolLookup.result.totalSupply, 18), 6)
-    : undefined;
+  const tokenAReserve = getPoolReserveForToken(poolLookup.result, tokenA, selectedConfig?.wrappedNative);
+  const tokenBReserve = getPoolReserveForToken(poolLookup.result, tokenB, selectedConfig?.wrappedNative);
   const withdrawable0 = formatTokenAmount(positionLookup.result?.withdrawable0, poolToken0);
   const withdrawable1 = formatTokenAmount(positionLookup.result?.withdrawable1, poolToken1);
   const priceRangeLabel = v3SortedTokens
@@ -366,6 +636,113 @@ export function LiquidityPage(props: LiquidityPageProps) {
         token1: v3SortedTokens.token1.symbol,
       })
     : t('liquidity.v3PriceRange');
+
+  useEffect(() => {
+    if (!canBuildV2Action || poolLookup.result?.status !== 'exists' || !tokenA || !tokenB || !liquidityEditedSide) return;
+    try {
+      if (liquidityEditedSide === 'tokenA') {
+        const nextAmountB = calculateV2CounterAmount({
+          value: amountA,
+          inputToken: tokenA,
+          outputToken: tokenB,
+          inputReserve: tokenAReserve,
+          outputReserve: tokenBReserve,
+        });
+        if (nextAmountB !== undefined && nextAmountB !== amountB) setAmountB(nextAmountB);
+        return;
+      }
+      const nextAmountA = calculateV2CounterAmount({
+        value: amountB,
+        inputToken: tokenB,
+        outputToken: tokenA,
+        inputReserve: tokenBReserve,
+        outputReserve: tokenAReserve,
+      });
+      if (nextAmountA !== undefined && nextAmountA !== amountA) setAmountA(nextAmountA);
+    } catch {
+      // 输入中间态交给按钮校验展示，不在自动配比阶段打断用户输入。
+    }
+  }, [
+    amountA,
+    amountB,
+    canBuildV2Action,
+    liquidityEditedSide,
+    poolLookup.result,
+    tokenA,
+    tokenAReserve,
+    tokenB,
+    tokenBReserve,
+  ]);
+  const liquiditySubmitting =
+    actionStatus === t('liquidity.submitting') ||
+    actionStatus === t('liquidity.approvingTokens') ||
+    actionStatus === t('liquidity.initializingPool') ||
+    actionStatus === t('liquidity.burningEmptyPosition');
+  const shouldShowActionStatus = Boolean(actionStatus && !liquiditySubmitting);
+  const removePercentValue = normalizePercentValue(removePercent);
+  const removePercentBps = toPercentBps(removePercent);
+  const hasValidRemovePercent = removePercentBps > 0;
+  const removeReceiveAmount0 = formatPercentTokenAmount(positionLookup.result?.withdrawable0, poolToken0, removePercentBps);
+  const removeReceiveAmount1 = formatPercentTokenAmount(positionLookup.result?.withdrawable1, poolToken1, removePercentBps);
+  const hasExistingPosition = Boolean(positionLookup.result?.hasPosition);
+  const needsManualPositionLookup = canBuildV4ClAction || canBuildBinAction;
+  const showRemoveLiquidityCard = Boolean(poolLookup.result?.status === 'exists' && canManageLiquidity && (hasExistingPosition || needsManualPositionLookup));
+  const showAddLiquidityShortcut = Boolean(
+    props.wallet &&
+    poolLookup.result?.status === 'exists' &&
+    canManageLiquidity &&
+    !needsManualPositionLookup &&
+    !positionLookup.loading &&
+    !positionLookup.error &&
+    !hasExistingPosition,
+  );
+  const removeLiquidityButtonState = (() => {
+    if (!tokenA || !tokenB || !dexType) return { disabled: true, label: t('liquidity.submitSelectToken') };
+    if (!props.wallet) return { disabled: true, label: t('liquidity.submitConnectWallet') };
+    if (poolLookup.loading) return { disabled: true, label: t('liquidity.checkingPair') };
+    if (positionLookup.loading) return { disabled: true, label: t('liquidity.checkingPosition') };
+    if (!canManageLiquidity || poolLookup.result?.status !== 'exists') return { disabled: true, label: t('liquidity.unavailable') };
+    if (!positionLookup.result?.hasPosition) return { disabled: true, label: t('liquidity.removeNoPosition') };
+    if (!hasValidRemovePercent) return { disabled: true, label: t('liquidity.removeInvalidPercent') };
+    if ((canBuildV3Action || canBuildV4ClAction) && !selectedPositionId) {
+      return { disabled: true, label: t('liquidity.removeSelectPosition') };
+    }
+    if (canBuildPancakeV4Action && selectedFeeTier?.poolKind === 'Bin' && !positionLookup.result?.binAmounts?.length) {
+      return { disabled: true, label: t('liquidity.removeInputBinTokenIds') };
+    }
+    return { disabled: false, label: t('liquidity.removeLiquidity') };
+  })();
+  const canQueryPair = Boolean(dexType && tokenA && tokenB && tokenA.address.toLowerCase() !== tokenB.address.toLowerCase());
+  const hasQueryState = Boolean(activeTab === 'manage' && queryKey && queryKey === currentQueryKey && (poolLookup.loading || poolLookup.result || poolLookup.error));
+
+  const updateLiquidityAmount = (side: LiquidityTokenSide, value: string) => {
+    setLiquidityEditedSide(side);
+    if (side === 'tokenA') setAmountA(value);
+    if (side === 'tokenB') setAmountB(value);
+  };
+
+  const queryPair = () => {
+    setActionStatus('');
+    setActionError('');
+    setActionHash('');
+    if (!dexType || !tokenA || !tokenB) {
+      setPoolLookup({ loading: false, error: t('liquidity.queryMissingInput') });
+      return;
+    }
+    if (tokenA.address.toLowerCase() === tokenB.address.toLowerCase()) {
+      setPoolLookup({ loading: false, error: t('liquidity.sameToken') });
+      return;
+    }
+    setQueryKey(currentQueryKey);
+  };
+
+  const quickLiquidityAmount = (side: LiquidityTokenSide, percent: number) => {
+    const token = side === 'tokenA' ? tokenA : tokenB;
+    const balance = side === 'tokenA' ? tokenABalance : tokenBBalance;
+    if (!token || !balance || Number(balance) <= 0) return;
+    const nextAmount = percentDecimalAmount(balance, token.decimals, percent);
+    updateLiquidityAmount(side, nextAmount);
+  };
 
   const syncV3PriceTick = (side: 'lower' | 'upper', value: string) => {
     if (side === 'lower') setPriceLowerInput(value);
@@ -391,6 +768,36 @@ export function LiquidityPage(props: LiquidityPageProps) {
       setActionError(t('liquidity.actionMissingInput'));
       return;
     }
+    if (hasInsufficientLiquidityBalance) {
+      setActionError(t('liquidity.submitInsufficientBalance'));
+      return;
+    }
+    if (pendingAddLiquidityApproval) {
+      setActionError('');
+      setActionHash('');
+      try {
+        const { submitLiquidityApprovalTxs, submitLiquidityTx } = await import('../../liquidity/liquidity-transactions');
+        if (!pendingAddLiquidityApproval.approvalsConfirmed) {
+          setActionStatus(t('liquidity.approvingTokens'));
+          await submitLiquidityApprovalTxs(props.wallet, pendingAddLiquidityApproval.approvalTxs);
+          setPendingAddLiquidityApproval({
+            ...pendingAddLiquidityApproval,
+            approvalsConfirmed: true,
+          });
+          setActionStatus('');
+          return;
+        }
+        setActionStatus(t('liquidity.submitting'));
+        const txHash = await submitLiquidityTx(props.wallet, pendingAddLiquidityApproval.tx);
+        setPendingAddLiquidityApproval(undefined);
+        setActionHash(txHash);
+        setActionStatus(t('liquidity.submitted'));
+      } catch (error) {
+        setActionStatus('');
+        setActionError(formatOnChainError(error, t('liquidity.actionFailed')));
+      }
+      return;
+    }
     setActionStatus(t('liquidity.submitting'));
     setActionError('');
     setActionHash('');
@@ -411,7 +818,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
           initialPriceTokens.token1,
         ).toString();
       }
-      const { submitLiquidityTxAndWait, submitLiquidityTxWithApprovals } = await import('../../liquidity/liquidity-transactions');
+      const { resolveLiquidityApprovalTxs, submitLiquidityTx, submitLiquidityTxAndWait } = await import('../../liquidity/liquidity-transactions');
       if (v4PoolNeedsInitialization) {
         const initTx = await adapter.buildInitializePoolTx?.({
           chainId,
@@ -456,44 +863,39 @@ export function LiquidityPage(props: LiquidityPageProps) {
         binCountY: canBuildBinAction ? parsePositiveInteger(binCountYInput) : undefined,
         idSlippage: canBuildBinAction ? parsePositiveInteger(binIdSlippageInput) ?? 0 : undefined,
       });
-      const approvals: LiquidityApprovalRequest[] = [];
-      const permit2 = canBuildV4Action ? selectedConfig?.pancakeInfinity?.permit2 ?? selectedConfig?.permit2 : undefined;
-      if (approvalSpender && !isNativeToken(tokenA)) {
-        const amount = BigInt(decimalToUnits(amountA, tokenA.decimals));
-        approvals.push({ token: tokenA.address, spender: permit2 ?? approvalSpender, amount });
-        if (permit2) {
-          approvals.push({
-            type: 'permit2',
-            token: tokenA.address,
-            permit2,
-            spender: approvalSpender,
-            amount,
-          });
+      const approvals = buildAddLiquidityApprovals();
+      const approvalTxs = await resolveLiquidityApprovalTxs(props.wallet, approvals);
+      if (approvalTxs.length) {
+        const { submitAtomicBatchIfAvailable } = await import('../../wallet/tx-batch');
+        const batchResult = await submitAtomicBatchIfAvailable(props.wallet, [...approvalTxs, tx]);
+        if (batchResult.submitted) {
+          if (batchResult.txHash) setActionHash(batchResult.txHash);
+          setActionStatus(t('liquidity.submitted'));
+          return;
         }
+        setPendingAddLiquidityApproval({
+          tx,
+          approvalTxs,
+          approvalSymbols: uniqueApprovalSymbols(approvals, tokenA, tokenB),
+          approvalsConfirmed: false,
+        });
+        setActionStatus('');
+        return;
       }
-      if (approvalSpender && !isNativeToken(tokenB)) {
-        const amount = BigInt(decimalToUnits(amountB, tokenB.decimals));
-        approvals.push({ token: tokenB.address, spender: permit2 ?? approvalSpender, amount });
-        if (permit2) {
-          approvals.push({
-            type: 'permit2',
-            token: tokenB.address,
-            permit2,
-            spender: approvalSpender,
-            amount,
-          });
-        }
-      }
-      const result = await submitLiquidityTxWithApprovals(props.wallet, tx, approvals);
-      setActionHash(result.txHash);
+      const txHash = await submitLiquidityTx(props.wallet, tx);
+      setActionHash(txHash);
       setActionStatus(t('liquidity.submitted'));
     } catch (error) {
       setActionStatus('');
-      setActionError(error instanceof Error ? error.message : t('liquidity.actionFailed'));
+      setActionError(formatOnChainError(error, t('liquidity.actionFailed')));
     }
   };
 
   const submitRemoveLiquidity = async () => {
+    if (removeLiquidityButtonState.disabled) {
+      setActionError(removeLiquidityButtonState.label);
+      return;
+    }
     if (!props.wallet || !tokenA || !tokenB || !dexType) {
       setActionError(t('liquidity.actionMissingInput'));
       return;
@@ -527,17 +929,41 @@ export function LiquidityPage(props: LiquidityPageProps) {
         binIds: canBuildBinAction ? positionLookup.result?.binIds : undefined,
         binAmounts: canBuildBinAction ? positionLookup.result?.binAmounts : undefined,
       });
-      const { submitLiquidityTxWithApprovals } = await import('../../liquidity/liquidity-transactions');
+      const { submitLiquidityTx, submitLiquidityTxWithApprovals, submitLiquidityTxWithApprovalsAndWait } = await import('../../liquidity/liquidity-transactions');
       const lpBalance = BigInt(positionLookup.result?.lpBalance ?? '0');
       const approvals = selectedConfig?.router && poolLookup.result?.poolAddress
         ? [{ token: poolLookup.result.poolAddress, spender: selectedConfig.router, amount: percentOf(lpBalance, percentBps) }]
         : [];
-      const result = await submitLiquidityTxWithApprovals(props.wallet, tx, approvals);
+      const shouldAutoBurnEmptyPosition = percentBps === 10_000 && Boolean(selectedPositionId) && (canBuildV3Action || canBuildV4ClAction);
+      const result = shouldAutoBurnEmptyPosition
+        ? await submitLiquidityTxWithApprovalsAndWait(props.wallet, tx, approvals)
+        : await submitLiquidityTxWithApprovals(props.wallet, tx, approvals);
       setActionHash(result.txHash);
+      if (shouldAutoBurnEmptyPosition) {
+        try {
+          const burnTx = await adapter.buildBurnPositionTx?.({
+            chainId,
+            dexType,
+            tokenA,
+            tokenB,
+            fee: selectedFeeTier?.fee,
+            poolKind: selectedFeeTier?.poolKind,
+            account: props.wallet.account,
+            positionId: selectedPositionId,
+          });
+          if (burnTx) {
+            setActionStatus(t('liquidity.burningEmptyPosition'));
+            const burnHash = await submitLiquidityTx(props.wallet, burnTx);
+            setActionHash(burnHash);
+          }
+        } catch {
+          // 撤出 100% 已经成功时，空仓位清理只是附加动作，失败不覆盖主流程结果。
+        }
+      }
       setActionStatus(t('liquidity.submitted'));
     } catch (error) {
       setActionStatus('');
-      setActionError(error instanceof Error ? error.message : t('liquidity.actionFailed'));
+      setActionError(formatOnChainError(error, t('liquidity.actionFailed')));
     }
   };
 
@@ -568,7 +994,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
       setActionStatus(t('liquidity.submitted'));
     } catch (error) {
       setActionStatus('');
-      setActionError(error instanceof Error ? error.message : t('liquidity.actionFailed'));
+      setActionError(formatOnChainError(error, t('liquidity.actionFailed')));
     }
   };
 
@@ -599,14 +1025,22 @@ export function LiquidityPage(props: LiquidityPageProps) {
       setActionStatus(t('liquidity.submitted'));
     } catch (error) {
       setActionStatus('');
-      setActionError(error instanceof Error ? error.message : t('liquidity.actionFailed'));
+      setActionError(formatOnChainError(error, t('liquidity.actionFailed')));
     }
   };
 
   const selectedToken = selectorSide === 'tokenA' ? tokenA : tokenB;
   const selectToken = (token: Token) => {
-    if (selectorSide === 'tokenA') setTokenA(token);
-    if (selectorSide === 'tokenB') setTokenB(token);
+    if (selectorSide === 'tokenA') {
+      const nextPair = applyTokenPairSelection({ first: tokenA, second: tokenB }, 'first', token);
+      setTokenA(nextPair.first);
+      setTokenB(nextPair.second);
+    }
+    if (selectorSide === 'tokenB') {
+      const nextPair = applyTokenPairSelection({ first: tokenA, second: tokenB }, 'second', token);
+      setTokenA(nextPair.first);
+      setTokenB(nextPair.second);
+    }
     setSelectorSide(null);
   };
 
@@ -618,25 +1052,43 @@ export function LiquidityPage(props: LiquidityPageProps) {
 
   return (
     <section class="liquidity-page" aria-label={t('liquidity.title')}>
+      <div class="liquidity-tabs" role="tablist" aria-label={t('liquidity.title')}>
+        <button
+          class={`liquidity-tab${activeTab === 'manage' ? ' active' : ''}`}
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'manage'}
+          onClick={() => setActiveTab('manage')}
+        >
+          {t('liquidity.manageTab')}
+        </button>
+        <button
+          class={`liquidity-tab${activeTab === 'add' ? ' active' : ''}`}
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'add'}
+          onClick={() => setActiveTab('add')}
+        >
+          {t('liquidity.addTab')}
+        </button>
+      </div>
       <div class="liquidity-panel">
         <div class="liquidity-heading">
           <div>
             <h1>{t('liquidity.title')}</h1>
             <p>{t('liquidity.subtitle')}</p>
           </div>
-          <span class="liquidity-chain-pill">{chain.name}</span>
-        </div>
-
-        <div class="liquidity-form-grid">
-          <label class="liquidity-field">
-            <span>{t('liquidity.dexType')}</span>
+          <div class="liquidity-heading-dex">
             <SelectControl
               ariaLabel={t('liquidity.dexType')}
               value={dexType}
               onChange={(value) => setDexType(value as LiquidityDexType)}
               options={dexOptions}
             />
-          </label>
+          </div>
+        </div>
+
+        <div class="liquidity-form-grid">
           <div class="liquidity-token-placeholder">
             <span>{t('liquidity.tokenPair')}</span>
             <div class="liquidity-token-actions">
@@ -658,48 +1110,217 @@ export function LiquidityPage(props: LiquidityPageProps) {
           ) : null}
         </div>
 
-        <div class="liquidity-result-card">
-          {selectedConfig ? (
-            <>
-              <span class="detail-label">{t('liquidity.currentDex')}</span>
-              <strong>{selectedConfig.label}</strong>
-              {poolLookup.loading ? (
-                <p class="liquidity-status-line">
-                  <LoadingInline label={t('liquidity.checkingPair')} />
-                  <span>{t('liquidity.checkingPair')}</span>
-                </p>
-              ) : poolLookup.error ? (
-                <p>{poolLookup.error}</p>
-              ) : poolLookup.result?.status === 'exists' && poolIdentifier ? (
-                <>
-                  <p>
-                    {t('liquidity.pairExists')}：{compactAddress(poolIdentifier)}
+        {activeTab === 'add' ? (
+          <div class="liquidity-action-card liquidity-action-page">
+            {tokenA && tokenB && dexType ? (
+              <div class="liquidity-action-section">
+                {poolLookup.loading ? (
+                  <p class="liquidity-status-line">
+                    <LoadingInline label={t('liquidity.checkingPair')} />
+                    <span>{t('liquidity.checkingPair')}</span>
                   </p>
-                  <div class="liquidity-position-summary">
-                    <span>
-                      <span>{t('liquidity.poolAddress')}</span>
-                      <strong>{compactAddress(poolIdentifier)}</strong>
-                    </span>
-                    {poolReserve0 ? (
-                      <span>
-                        <span>{t('liquidity.reserveA')}</span>
-                        <strong>{poolReserve0}</strong>
-                      </span>
+                ) : poolLookup.error ? (
+                  <p class="liquidity-action-hint">{poolLookup.error}</p>
+                ) : null}
+                {canBuildClRangeAction || canBuildBinAction ? (
+                  <>
+                    {initialPriceTokens ? (
+                      <label class="liquidity-percent-field">
+                        <span>
+                          {t('liquidity.initialPrice', {
+                            token0: initialPriceTokens.token0.symbol,
+                            token1: initialPriceTokens.token1.symbol,
+                          })}
+                        </span>
+                        <input
+                          value={initialPriceInput}
+                          inputMode="decimal"
+                          onInput={(event) => setInitialPriceInput(event.currentTarget.value)}
+                        />
+                      </label>
                     ) : null}
-                    {poolReserve1 ? (
-                      <span>
-                        <span>{t('liquidity.reserveB')}</span>
-                        <strong>{poolReserve1}</strong>
-                      </span>
+                    {canBuildClRangeAction ? (
+                      <>
+                        <p class="liquidity-action-hint">
+                          {canBuildV4ClAction ? t('liquidity.v4ClTickRangeHint') : t('liquidity.v3TickRangeHint')}
+                        </p>
+                        {canBuildV3Action ? (
+                          <div class="liquidity-action-grid">
+                            <label>
+                              <span>{priceRangeLabel}</span>
+                              <input
+                                value={priceLowerInput}
+                                inputMode="decimal"
+                                placeholder={t('liquidity.priceLower')}
+                                onInput={(event) => syncV3PriceTick('lower', event.currentTarget.value)}
+                              />
+                            </label>
+                            <label>
+                              <span>{t('liquidity.priceUpper')}</span>
+                              <input
+                                value={priceUpperInput}
+                                inputMode="decimal"
+                                placeholder={t('liquidity.priceUpper')}
+                                onInput={(event) => syncV3PriceTick('upper', event.currentTarget.value)}
+                              />
+                            </label>
+                          </div>
+                        ) : null}
+                        <div class="liquidity-action-grid">
+                          <label>
+                            <span>{t('liquidity.tickLower')}</span>
+                            <input
+                              value={tickLowerInput}
+                              inputMode="numeric"
+                              onInput={(event) => {
+                                setPriceLowerInput('');
+                                setTickLowerInput(event.currentTarget.value);
+                              }}
+                            />
+                          </label>
+                          <label>
+                            <span>{t('liquidity.tickUpper')}</span>
+                            <input
+                              value={tickUpperInput}
+                              inputMode="numeric"
+                              onInput={(event) => {
+                                setPriceUpperInput('');
+                                setTickUpperInput(event.currentTarget.value);
+                              }}
+                            />
+                          </label>
+                        </div>
+                      </>
                     ) : null}
-                    {poolLiquidity ? (
-                      <span>
-                        <span>{t('liquidity.poolLiquidity')}</span>
-                        <strong>{poolLiquidity}</strong>
-                      </span>
+                    {canBuildBinAction ? (
+                      <>
+                        <p class="liquidity-action-hint">{t('liquidity.v4BinRangeHint')}</p>
+                        <div class="liquidity-action-grid">
+                          <label>
+                            <span>{t('liquidity.binCountX')}</span>
+                            <input value={binCountXInput} inputMode="numeric" onInput={(event) => setBinCountXInput(event.currentTarget.value)} />
+                          </label>
+                          <label>
+                            <span>{t('liquidity.binCountY')}</span>
+                            <input value={binCountYInput} inputMode="numeric" onInput={(event) => setBinCountYInput(event.currentTarget.value)} />
+                          </label>
+                        </div>
+                        {v4PoolNeedsInitialization ? (
+                          <label class="liquidity-percent-field">
+                            <span>{t('liquidity.binInitialActiveId')}</span>
+                            <input
+                              value={binInitialActiveIdInput}
+                              inputMode="numeric"
+                              onInput={(event) => setBinInitialActiveIdInput(event.currentTarget.value)}
+                            />
+                          </label>
+                        ) : null}
+                        <label class="liquidity-percent-field">
+                          <span>{t('liquidity.binIdSlippage')}</span>
+                          <input value={binIdSlippageInput} inputMode="numeric" onInput={(event) => setBinIdSlippageInput(event.currentTarget.value)} />
+                        </label>
+                      </>
                     ) : null}
+                  </>
+                ) : null}
+                <div class="liquidity-amount-stack">
+                  <AmountBox
+                    label={tokenA.symbol}
+                    amount={amountA}
+                    token={tokenA}
+                    balance={tokenABalance}
+                    usd={liquidityValuation?.amountInUsd}
+                    onAmount={(value) => updateLiquidityAmount('tokenA', value)}
+                    onToken={() => setSelectorSide('tokenA')}
+                    onQuick={(percent) => quickLiquidityAmount('tokenA', percent)}
+                  />
+                  <AmountBox
+                    label={tokenB.symbol}
+                    amount={amountB}
+                    token={tokenB}
+                    balance={tokenBBalance}
+                    usd={liquidityValuation?.amountOutUsd}
+                    onAmount={(value) => updateLiquidityAmount('tokenB', value)}
+                    onToken={() => setSelectorSide('tokenB')}
+                    onQuick={(percent) => quickLiquidityAmount('tokenB', percent)}
+                  />
+                </div>
+                {tokenA && tokenB && v2InitialPriceAtoB && v2InitialPriceBtoA ? (
+                  <div class="liquidity-initial-price-preview">
+                    <span class="liquidity-initial-price-title">{t('liquidity.initialPricePreviewTitle')}</span>
+                    <div class="liquidity-initial-price-row">
+                      <span>{t('liquidity.initialPricePreviewLine', { base: tokenA.symbol })}</span>
+                      <strong>{`${v2InitialPriceAtoB} ${tokenB.symbol}`}</strong>
+                    </div>
+                    <div class="liquidity-initial-price-row">
+                      <span>{t('liquidity.initialPricePreviewLine', { base: tokenB.symbol })}</span>
+                      <strong>{`${v2InitialPriceBtoA} ${tokenA.symbol}`}</strong>
+                    </div>
                   </div>
-                  {props.wallet ? (
+                ) : null}
+                <Button
+                  variant="primary"
+                  block
+                  disabled={effectiveAddLiquidityButtonState.disabled}
+                  loading={liquiditySubmitting}
+                  onClick={() => void submitAddLiquidity()}
+                >
+                  {effectiveAddLiquidityButtonState.label}
+                </Button>
+              </div>
+            ) : (
+              <div class="liquidity-action-section">
+                <p>{t('liquidity.queryMissingInput')}</p>
+                <Button
+                  variant="primary"
+                  block
+                  disabled={effectiveAddLiquidityButtonState.disabled}
+                  loading={liquiditySubmitting}
+                  onClick={() => void submitAddLiquidity()}
+                >
+                  {effectiveAddLiquidityButtonState.label}
+                </Button>
+              </div>
+            )}
+            {shouldShowActionStatus ? <p class="liquidity-action-status">{actionStatus}</p> : null}
+            {actionHash ? <p class="liquidity-action-status">{compactAddress(actionHash)}</p> : null}
+            <ErrorBanner message={actionError} />
+          </div>
+        ) : (
+          <>
+            <Button
+              className="liquidity-query-button"
+              variant="primary"
+              block
+              disabled={!canQueryPair || poolLookup.loading}
+              loading={poolLookup.loading}
+              onClick={queryPair}
+            >
+              {poolLookup.loading ? t('liquidity.checkingPair') : t('liquidity.queryPair')}
+            </Button>
+
+            <div class="liquidity-result-card">
+              {selectedConfig ? (
+                <>
+                  <div class="liquidity-current-dex-row">
+                    <span class="detail-label">{t('liquidity.currentDex')}</span>
+                    <strong class="liquidity-current-dex-value">
+                      {selectedDexOption?.iconSrc ? (
+                        <img class="select-control-icon" src={selectedDexOption.iconSrc} alt={selectedDexOption.iconAlt ?? ''} />
+                      ) : null}
+                      <span>{selectedDexOption?.label ?? selectedConfig.label}</span>
+                    </strong>
+                  </div>
+                  {!hasQueryState ? (
+                    <p>{selectedConfig.enabled ? t('liquidity.waitingForPair') : selectedConfig.disabledReason}</p>
+                  ) : poolLookup.loading ? (
+                    <p class="liquidity-status-line">
+                      <LoadingInline label={t('liquidity.checkingPair')} />
+                      <span>{t('liquidity.checkingPair')}</span>
+                    </p>
+                  ) : poolLookup.error ? (
+                    <p>{poolLookup.error}</p>
+                  ) : props.wallet && poolLookup.result?.status === 'exists' ? (
                     <div class="liquidity-position-summary">
                       {positionLookup.loading ? (
                         <p class="liquidity-status-line">
@@ -720,13 +1341,13 @@ export function LiquidityPage(props: LiquidityPageProps) {
                           </span>
                           {withdrawable0 ? (
                             <span>
-                              <span>{t('liquidity.withdrawableA')}</span>
+                              <span>{t('liquidity.withdrawableA', { symbol: poolToken0?.symbol ?? 'A' })}</span>
                               <strong>{withdrawable0}</strong>
                             </span>
                           ) : null}
                           {withdrawable1 ? (
                             <span>
-                              <span>{t('liquidity.withdrawableB')}</span>
+                              <span>{t('liquidity.withdrawableB', { symbol: poolToken1?.symbol ?? 'B' })}</span>
                               <strong>{withdrawable1}</strong>
                             </span>
                           ) : null}
@@ -735,236 +1356,148 @@ export function LiquidityPage(props: LiquidityPageProps) {
                         <p>{t('liquidity.noPosition')}</p>
                       )}
                     </div>
+                  ) : props.wallet ? (
+                    <p>{t('liquidity.noPosition')}</p>
                   ) : (
                     <p>{t('liquidity.connectWalletForPosition')}</p>
                   )}
                 </>
-              ) : poolLookup.result?.status === 'missing' ? (
-                <>
-                  <p>{t('liquidity.pairMissing')}</p>
-                  <p>
-                    {canBuildV2Action
-                      ? t('liquidity.createPairByAdding')
-                      : canBuildV4Action
-                        ? t('liquidity.v4PoolInitializationUnavailable')
-                        : t('liquidity.v3PoolInitializationUnavailable')}
-                  </p>
-                </>
               ) : (
-                <p>{selectedConfig.enabled ? t('liquidity.waitingForPair') : selectedConfig.disabledReason}</p>
+                <p>{t('liquidity.noDexConfig')}</p>
               )}
-            </>
-          ) : (
-            <p>{t('liquidity.noDexConfig')}</p>
-          )}
-        </div>
-        {tokenA && tokenB ? (
-          <div class="liquidity-action-card">
-            {canAddLiquidity ? (
-              <>
+            </div>
+            {showAddLiquidityShortcut ? (
+              <div class="liquidity-action-card">
                 <div class="liquidity-action-section">
-                  <strong>{t('liquidity.addLiquidity')}</strong>
-                  {canBuildClRangeAction || canBuildBinAction ? (
-                    <>
-                      {initialPriceTokens ? (
-                        <label class="liquidity-percent-field">
-                          <span>
-                            {t('liquidity.initialPrice', {
-                              token0: initialPriceTokens.token0.symbol,
-                              token1: initialPriceTokens.token1.symbol,
-                            })}
-                          </span>
-                          <input
-                            value={initialPriceInput}
-                            inputMode="decimal"
-                            onInput={(event) => setInitialPriceInput(event.currentTarget.value)}
-                          />
-                        </label>
-                      ) : null}
-                      {canBuildClRangeAction ? (
-                        <>
-                          <p class="liquidity-action-hint">
-                            {canBuildV4ClAction ? t('liquidity.v4ClTickRangeHint') : t('liquidity.v3TickRangeHint')}
-                          </p>
-                          {canBuildV3Action ? (
-                            <div class="liquidity-action-grid">
-                              <label>
-                                <span>{priceRangeLabel}</span>
-                                <input
-                                  value={priceLowerInput}
-                                  inputMode="decimal"
-                                  placeholder={t('liquidity.priceLower')}
-                                  onInput={(event) => syncV3PriceTick('lower', event.currentTarget.value)}
-                                />
-                              </label>
-                              <label>
-                                <span>{t('liquidity.priceUpper')}</span>
-                                <input
-                                  value={priceUpperInput}
-                                  inputMode="decimal"
-                                  placeholder={t('liquidity.priceUpper')}
-                                  onInput={(event) => syncV3PriceTick('upper', event.currentTarget.value)}
-                                />
-                              </label>
-                            </div>
-                          ) : null}
-                          <div class="liquidity-action-grid">
-                            <label>
-                              <span>{t('liquidity.tickLower')}</span>
-                              <input
-                                value={tickLowerInput}
-                                inputMode="numeric"
-                                onInput={(event) => {
-                                  setPriceLowerInput('');
-                                  setTickLowerInput(event.currentTarget.value);
-                                }}
-                              />
-                            </label>
-                            <label>
-                              <span>{t('liquidity.tickUpper')}</span>
-                              <input
-                                value={tickUpperInput}
-                                inputMode="numeric"
-                                onInput={(event) => {
-                                  setPriceUpperInput('');
-                                  setTickUpperInput(event.currentTarget.value);
-                                }}
-                              />
-                            </label>
-                          </div>
-                        </>
-                      ) : null}
-                      {canBuildBinAction ? (
-                        <>
-                          <p class="liquidity-action-hint">{t('liquidity.v4BinRangeHint')}</p>
-                          <div class="liquidity-action-grid">
-                            <label>
-                              <span>{t('liquidity.binCountX')}</span>
-                              <input value={binCountXInput} inputMode="numeric" onInput={(event) => setBinCountXInput(event.currentTarget.value)} />
-                            </label>
-                            <label>
-                              <span>{t('liquidity.binCountY')}</span>
-                              <input value={binCountYInput} inputMode="numeric" onInput={(event) => setBinCountYInput(event.currentTarget.value)} />
-                            </label>
-                          </div>
-                          {v4PoolNeedsInitialization ? (
-                            <label class="liquidity-percent-field">
-                              <span>{t('liquidity.binInitialActiveId')}</span>
-                              <input
-                                value={binInitialActiveIdInput}
-                                inputMode="numeric"
-                                onInput={(event) => setBinInitialActiveIdInput(event.currentTarget.value)}
-                              />
-                            </label>
-                          ) : null}
-                          <label class="liquidity-percent-field">
-                            <span>{t('liquidity.binIdSlippage')}</span>
-                            <input value={binIdSlippageInput} inputMode="numeric" onInput={(event) => setBinIdSlippageInput(event.currentTarget.value)} />
-                          </label>
-                        </>
-                      ) : null}
-                    </>
-                  ) : null}
-                  <div class="liquidity-action-grid">
-                    <label>
-                      <span>{tokenA.symbol}</span>
-                      <input value={amountA} inputMode="decimal" onInput={(event) => setAmountA(event.currentTarget.value)} />
-                    </label>
-                    <label>
-                      <span>{tokenB.symbol}</span>
-                      <input value={amountB} inputMode="decimal" onInput={(event) => setAmountB(event.currentTarget.value)} />
-                    </label>
-                  </div>
-                  <button class="button primary" type="button" disabled={!props.wallet} onClick={() => void submitAddLiquidity()}>
-                    {props.wallet ? t('liquidity.addLiquidity') : t('swap.submitConnectWallet')}
-                  </button>
+                  <Button variant="primary" block onClick={() => setActiveTab('add')}>
+                    {t('liquidity.addLiquidity')}
+                  </Button>
                 </div>
-                {poolLookup.result?.status === 'exists' && canManageLiquidity ? (
-                  <div class="liquidity-action-section">
-                    <strong>{t('liquidity.removeLiquidity')}</strong>
-                    {canBuildV4ClAction ? (
-                      <>
-                        <label class="liquidity-percent-field">
-                          <span>{t('liquidity.positionId')}</span>
-                          <input
-                            value={selectedPositionId}
-                            inputMode="text"
-                            placeholder={t('liquidity.positionId')}
-                            onInput={(event) => setSelectedPositionId(event.currentTarget.value)}
-                          />
-                        </label>
-                        <p class="liquidity-action-hint">{t('liquidity.v4ClPositionIdHint')}</p>
-                      </>
-                    ) : canBuildBinAction ? (
-                      <>
-                        <label class="liquidity-percent-field">
-                          <span>{t('liquidity.binTokenIds')}</span>
-                          <input
-                            value={binTokenIdsInput}
-                            inputMode="numeric"
-                            placeholder="8388607,8388608"
-                            onInput={(event) => setBinTokenIdsInput(event.currentTarget.value)}
-                          />
-                        </label>
-                        <p class="liquidity-action-hint">{t('liquidity.binTokenIdsHint')}</p>
-                      </>
-                    ) : canBuildV3Action && positionLookup.result?.positionIds?.length ? (
+              </div>
+            ) : null}
+            {showRemoveLiquidityCard ? (
+              <div class="liquidity-action-card">
+                <div class="liquidity-action-section">
+                  {canBuildV4ClAction ? (
+                    <>
                       <label class="liquidity-percent-field">
-                        <span>{t('liquidity.position')}</span>
-                        <SelectControl
-                          ariaLabel={t('liquidity.position')}
+                        <span>{t('liquidity.positionId')}</span>
+                        <input
                           value={selectedPositionId}
-                          onChange={setSelectedPositionId}
-                          options={positionLookup.result.positionIds.map((id) => ({
-                            value: id,
-                            label: `#${id}`,
-                          }))}
+                          inputMode="text"
+                          placeholder={t('liquidity.positionId')}
+                          onInput={(event) => setSelectedPositionId(event.currentTarget.value)}
                         />
                       </label>
-                    ) : null}
+                      <p class="liquidity-action-hint">{t('liquidity.v4ClPositionIdHint')}</p>
+                    </>
+                  ) : canBuildBinAction ? (
+                    <>
+                      <label class="liquidity-percent-field">
+                        <span>{t('liquidity.binTokenIds')}</span>
+                        <input
+                          value={binTokenIdsInput}
+                          inputMode="numeric"
+                          placeholder="8388607,8388608"
+                          onInput={(event) => setBinTokenIdsInput(event.currentTarget.value)}
+                        />
+                      </label>
+                      <p class="liquidity-action-hint">{t('liquidity.binTokenIdsHint')}</p>
+                    </>
+                  ) : canBuildV3Action && positionLookup.result?.positionIds?.length ? (
                     <label class="liquidity-percent-field">
-                      <span>{t('liquidity.removePercent')}</span>
-                      <input
-                        value={removePercent}
-                        inputMode="decimal"
-                        onInput={(event) => setRemovePercent(event.currentTarget.value)}
+                      <span>{t('liquidity.position')}</span>
+                      <SelectControl
+                        ariaLabel={t('liquidity.position')}
+                        value={selectedPositionId}
+                        onChange={setSelectedPositionId}
+                        options={positionLookup.result.positionIds.map((id) => ({
+                          value: id,
+                          label: `#${id}`,
+                        }))}
                       />
                     </label>
-                    <button class="button secondary" type="button" disabled={!props.wallet} onClick={() => void submitRemoveLiquidity()}>
-                      {props.wallet ? t('liquidity.removeLiquidity') : t('swap.submitConnectWallet')}
-                    </button>
-                    {canBuildV3Action || canBuildV4ClAction ? (
-                      <button class="button secondary" type="button" disabled={!props.wallet} onClick={() => void submitCollectFees()}>
-                        {props.wallet ? t('liquidity.collectFees') : t('swap.submitConnectWallet')}
-                      </button>
-                    ) : null}
-                    {canBuildV3Action || canBurnEmptyV4ClPosition ? (
-                      <button class="button secondary" type="button" disabled={!props.wallet} onClick={() => void submitBurnPosition()}>
-                        {props.wallet ? t('liquidity.burnPosition') : t('swap.submitConnectWallet')}
-                      </button>
-                    ) : null}
+                  ) : null}
+                  <div class="liquidity-remove-percent">
+                    <div class="liquidity-remove-percent-header">
+                      <span>{t('liquidity.removePercent')}</span>
+                      <strong>{formatPercentValue(removePercent)}</strong>
+                    </div>
+                    <input
+                      aria-label={t('liquidity.removePercent')}
+                      class="liquidity-remove-slider"
+                      type="range"
+                      min="0"
+                      max="100"
+                      step="1"
+                      value={removePercentValue}
+                      style={`--liquidity-remove-percent: ${removePercentValue}%`}
+                      onInput={(event) => setRemovePercent(event.currentTarget.value)}
+                    />
+                    <div class="liquidity-remove-shortcuts">
+                      {[25, 50, 75, 100].map((percent) => (
+                        <button
+                          class={removePercentValue === percent ? 'active' : ''}
+                          key={percent}
+                          type="button"
+                          onClick={() => setRemovePercent(String(percent))}
+                        >
+                          {percent === 100 ? 'MAX' : `${percent}%`}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                ) : null}
-              </>
-            ) : poolChecking ? (
-              <p>{t('liquidity.checkingPair')}</p>
-            ) : v4PoolNeedsInitialization ? (
-              <p>{t('liquidity.v4PoolInitializationUnavailable')}</p>
-            ) : v3PoolNeedsInitialization ? (
-              <p>{t('liquidity.v3PoolInitializationUnavailable')}</p>
-            ) : (
-              <p>{t('liquidity.adapterUnavailable')}</p>
-            )}
-            {actionStatus ? <p class="liquidity-action-status">{actionStatus}</p> : null}
-            {actionHash ? <p class="liquidity-action-status">{compactAddress(actionHash)}</p> : null}
-            {actionError ? <p class="liquidity-action-error">{actionError}</p> : null}
-          </div>
-        ) : null}
+                  {removeReceiveAmount0 || removeReceiveAmount1 ? (
+                    <div class="liquidity-remove-receive">
+                      <span class="liquidity-remove-receive-title">{t('liquidity.removeReceiveTitle')}</span>
+                      {poolToken0 && removeReceiveAmount0 ? (
+                        <div class="liquidity-remove-receive-row">
+                          <span class="liquidity-remove-receive-token">
+                            <TokenAvatar token={poolToken0} size="sm" className="liquidity-remove-receive-avatar" />
+                            <strong>{poolToken0.symbol}</strong>
+                          </span>
+                          <strong class="liquidity-remove-receive-amount">{removeReceiveAmount0}</strong>
+                        </div>
+                      ) : null}
+                      {poolToken1 && removeReceiveAmount1 ? (
+                        <div class="liquidity-remove-receive-row">
+                          <span class="liquidity-remove-receive-token">
+                            <TokenAvatar token={poolToken1} size="sm" className="liquidity-remove-receive-avatar" />
+                            <strong>{poolToken1.symbol}</strong>
+                          </span>
+                          <strong class="liquidity-remove-receive-amount">{removeReceiveAmount1}</strong>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <Button
+                    variant="secondary"
+                    block
+                    disabled={removeLiquidityButtonState.disabled}
+                    loading={liquiditySubmitting}
+                    onClick={() => void submitRemoveLiquidity()}
+                  >
+                    {removeLiquidityButtonState.label}
+                  </Button>
+                  {canBuildV3Action || canBuildV4ClAction ? (
+                    <button class="button secondary" type="button" disabled={!props.wallet} onClick={() => void submitCollectFees()}>
+                      {props.wallet ? t('liquidity.collectFees') : t('swap.submitConnectWallet')}
+                    </button>
+                  ) : null}
+                </div>
+                {shouldShowActionStatus ? <p class="liquidity-action-status">{actionStatus}</p> : null}
+                {actionHash ? <p class="liquidity-action-status">{compactAddress(actionHash)}</p> : null}
+                <ErrorBanner message={actionError} />
+              </div>
+            ) : null}
+          </>
+        )}
       </div>
       {TokenSelector && selectorSide ? (
         <TokenSelector
           title={selectorSide === 'tokenA' ? t('liquidity.selectTokenA') : t('liquidity.selectTokenB')}
           chainId={chainId}
+          walletAccount={props.wallet?.account}
           selectedToken={selectedToken}
           tokens={tokens}
           open={Boolean(selectorSide)}

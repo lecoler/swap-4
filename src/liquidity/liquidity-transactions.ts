@@ -54,10 +54,10 @@ export async function submitLiquidityTxAndWait(state: WalletState, tx: Liquidity
   return hash;
 }
 
-async function submitErc20ApprovalIfNeeded(
+async function buildErc20ApprovalTxIfNeeded(
   state: WalletState,
   approval: LiquidityErc20ApprovalRequest,
-): Promise<`0x${string}` | undefined> {
+): Promise<LiquidityTxPlan | undefined> {
   if (approval.amount <= 0n) return undefined;
   const publicClient = createWalletPublicClient(state);
   const allowance = await publicClient.readContract({
@@ -68,7 +68,7 @@ async function submitErc20ApprovalIfNeeded(
   });
   if (allowance >= approval.amount) return undefined;
 
-  const hash = await submitLiquidityTx(state, {
+  return {
     to: approval.token,
     data: encodeFunctionData({
       abi: erc20Abi,
@@ -76,16 +76,13 @@ async function submitErc20ApprovalIfNeeded(
       args: [approval.spender, approval.amount],
     }),
     description: 'approve liquidity spender',
-  });
-  // 授权交易必须确认后再提交 router 交易，否则 allowance 可能尚未生效。
-  await publicClient.waitForTransactionReceipt({ hash });
-  return hash;
+  };
 }
 
-async function submitPermit2ApprovalIfNeeded(
+async function buildPermit2ApprovalTxIfNeeded(
   state: WalletState,
   approval: LiquidityPermit2ApprovalRequest,
-): Promise<`0x${string}` | undefined> {
+): Promise<LiquidityTxPlan | undefined> {
   if (approval.amount <= 0n) return undefined;
   const publicClient = createWalletPublicClient(state);
   const [allowance, expiration] = await publicClient.readContract({
@@ -98,7 +95,7 @@ async function submitPermit2ApprovalIfNeeded(
   const hasEnoughPermit2Allowance = allowance >= approval.amount && Number(expiration) > now + 15 * 60;
   if (hasEnoughPermit2Allowance) return undefined;
 
-  const hash = await submitLiquidityTx(state, {
+  return {
     to: approval.permit2,
     data: buildPermit2ApproveCalldata(
       approval.token,
@@ -107,15 +104,39 @@ async function submitPermit2ApprovalIfNeeded(
       MAX_PERMIT2_EXPIRATION,
     ),
     description: 'approve Permit2 liquidity spender',
-  });
-  // Permit2 二层授权确认后，PositionManager 才能通过 Permit2 拉取用户代币。
-  await publicClient.waitForTransactionReceipt({ hash });
-  return hash;
+  };
 }
 
-async function submitApprovalIfNeeded(state: WalletState, approval: LiquidityApprovalRequest): Promise<`0x${string}` | undefined> {
-  if (approval.type === 'permit2') return submitPermit2ApprovalIfNeeded(state, approval);
-  return submitErc20ApprovalIfNeeded(state, approval);
+async function buildApprovalTxIfNeeded(state: WalletState, approval: LiquidityApprovalRequest): Promise<LiquidityTxPlan | undefined> {
+  if (approval.type === 'permit2') return buildPermit2ApprovalTxIfNeeded(state, approval);
+  return buildErc20ApprovalTxIfNeeded(state, approval);
+}
+
+export async function resolveLiquidityApprovalTxs(
+  state: WalletState,
+  approvals: LiquidityApprovalRequest[],
+): Promise<LiquidityTxPlan[]> {
+  const txs: LiquidityTxPlan[] = [];
+  for (const approval of approvals) {
+    const tx = await buildApprovalTxIfNeeded(state, approval);
+    if (tx) txs.push(tx);
+  }
+  return txs;
+}
+
+export async function submitLiquidityApprovalTxs(
+  state: WalletState,
+  approvalTxs: LiquidityTxPlan[],
+): Promise<`0x${string}`[]> {
+  const publicClient = createWalletPublicClient(state);
+  const approveHashes: `0x${string}`[] = [];
+  for (const tx of approvalTxs) {
+    const hash = await submitLiquidityTx(state, tx);
+    // 授权交易必须确认后再提交 router/position manager 交易，否则 allowance 可能尚未生效。
+    await publicClient.waitForTransactionReceipt({ hash });
+    approveHashes.push(hash);
+  }
+  return approveHashes;
 }
 
 export async function submitLiquidityTxWithApprovals(
@@ -123,10 +144,15 @@ export async function submitLiquidityTxWithApprovals(
   tx: LiquidityTxPlan,
   approvals: LiquidityApprovalRequest[],
 ): Promise<{ approveHashes: `0x${string}`[]; txHash: `0x${string}` }> {
-  const approveHashes: `0x${string}`[] = [];
-  for (const approval of approvals) {
-    const hash = await submitApprovalIfNeeded(state, approval);
-    if (hash) approveHashes.push(hash);
-  }
+  const approveHashes = await submitLiquidityApprovalTxs(state, await resolveLiquidityApprovalTxs(state, approvals));
   return { approveHashes, txHash: await submitLiquidityTx(state, tx) };
+}
+
+export async function submitLiquidityTxWithApprovalsAndWait(
+  state: WalletState,
+  tx: LiquidityTxPlan,
+  approvals: LiquidityApprovalRequest[],
+): Promise<{ approveHashes: `0x${string}`[]; txHash: `0x${string}` }> {
+  const approveHashes = await submitLiquidityApprovalTxs(state, await resolveLiquidityApprovalTxs(state, approvals));
+  return { approveHashes, txHash: await submitLiquidityTxAndWait(state, tx) };
 }

@@ -1,11 +1,50 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetGeckoTerminalClientState } from '../market/geckoterminal';
+import { clearPriceCache } from '../market/price-cache';
 import { clearLiquidityAdapterRegistry, registerLiquidityAdapter } from '../liquidity/adapters/liquidity-adapter-registry';
 import { LiquidityPage } from '../pages/liquidity/LiquidityPage';
+
+async function selectBnbUsdtPair() {
+  fireEvent.click(screen.getAllByRole('button', { name: '选择代币' })[0]);
+  await waitFor(() => expect(screen.getAllByText('BNB').length).toBeGreaterThan(0));
+  fireEvent.click(screen.getAllByText('BNB')[0]);
+  fireEvent.click(screen.getByRole('button', { name: '选择代币' }));
+  await waitFor(() => expect(screen.getAllByText('USDT').length).toBeGreaterThan(0));
+  fireEvent.click(screen.getAllByText('USDT')[0]);
+}
+
+async function selectEthUsdcPair() {
+  fireEvent.click(screen.getAllByRole('button', { name: '选择代币' })[0]);
+  await waitFor(() => expect(screen.getAllByText('ETH').length).toBeGreaterThan(0));
+  fireEvent.click(screen.getAllByText('ETH')[0]);
+  fireEvent.click(screen.getByRole('button', { name: '选择代币' }));
+  await waitFor(() => expect(screen.getAllByText('USDC').length).toBeGreaterThan(0));
+  fireEvent.click(screen.getAllByText('USDC')[0]);
+}
+
+function queryPair() {
+  fireEvent.click(screen.getByRole('button', { name: '查询' }));
+}
+
+function openAddLiquidityTab() {
+  fireEvent.click(screen.getByRole('tab', { name: '添加流动性' }));
+}
+
+function openManageLiquidityTab() {
+  fireEvent.click(screen.getByRole('tab', { name: '管理流动性' }));
+}
+
+function expectTextIncludes(text: string) {
+  const normalize = (value: string) => value.replace(/\s/g, '');
+  expect(normalize(document.body.textContent ?? '')).toContain(normalize(text));
+}
 
 describe('LiquidityPage', () => {
   beforeEach(() => {
     localStorage.clear();
+    clearPriceCache();
+    resetGeckoTerminalClientState();
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
@@ -26,7 +65,8 @@ describe('LiquidityPage', () => {
   it('reuses the shared token selector for token A and token B', async () => {
     render(<LiquidityPage chainId={56} />);
 
-    expect(screen.getAllByText('PancakeSwap V2').length).toBeGreaterThan(0);
+    expect(screen.getAllByAltText('PancakeSwap V2').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('V2').length).toBeGreaterThan(0);
     fireEvent.click(screen.getAllByRole('button', { name: '选择代币' })[0]);
 
     expect(await screen.findByRole('dialog', { name: '选择代币 A' })).toBeTruthy();
@@ -34,6 +74,21 @@ describe('LiquidityPage', () => {
 
     fireEvent.click(screen.getAllByText('BNB')[0]);
     expect(screen.getByRole('button', { name: 'BNB' })).toBeTruthy();
+  });
+
+  it('swaps the previous token out when the other side selects the same token', async () => {
+    render(<LiquidityPage chainId={56} />);
+
+    fireEvent.click(screen.getAllByRole('button', { name: '选择代币' })[0]);
+    await waitFor(() => expect(screen.getAllByText('BNB').length).toBeGreaterThan(0));
+    fireEvent.click(screen.getAllByText('BNB')[0]);
+
+    fireEvent.click(screen.getByRole('button', { name: '选择代币' }));
+    await waitFor(() => expect(screen.getAllByText('BNB').length).toBeGreaterThan(0));
+    fireEvent.click(screen.getAllByText('BNB')[0]);
+
+    expect(screen.getByRole('button', { name: 'BNB' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '选择代币' })).toBeTruthy();
   });
 
   it('shows BNB Chain Uniswap V2/V3 DEX options', async () => {
@@ -68,8 +123,12 @@ describe('LiquidityPage', () => {
     await waitFor(() => expect(screen.getAllByText('USDT').length).toBeGreaterThan(0));
     fireEvent.click(screen.getAllByText('USDT')[0]);
 
+    expect(getPool).not.toHaveBeenCalled();
+    queryPair();
+
     await waitFor(() => expect(getPool).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText(/交易对已创建/)).toBeTruthy();
+    expect(screen.getByRole('tab', { name: '添加流动性' })).toBeTruthy();
+    expect(screen.queryByText(/交易对已创建/)).toBeNull();
   });
 
   it('reads user position after an existing pair is found and wallet is connected', async () => {
@@ -77,12 +136,16 @@ describe('LiquidityPage', () => {
       hasPosition: true,
       lpBalance: '1000000000000000000',
       shareBps: 2500,
+      withdrawable0: '1000000000000000000',
+      withdrawable1: '2000000000000000000',
     }));
     registerLiquidityAdapter('pancake-v2', async () => ({
       dexType: 'pancake-v2',
       getPool: vi.fn(async () => ({
         status: 'exists' as const,
         poolAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const,
+        token0: '0x0000000000000000000000000000000000000000' as const,
+        token1: '0x55d398326f99059ff775485246999027b3197955' as const,
       })),
       getUserPosition,
       buildAddLiquidityTx: vi.fn(),
@@ -100,16 +163,51 @@ describe('LiquidityPage', () => {
         } as never}
       />,
     );
-    fireEvent.click(screen.getAllByRole('button', { name: '选择代币' })[0]);
-    await waitFor(() => expect(screen.getAllByText('BNB').length).toBeGreaterThan(0));
-    fireEvent.click(screen.getAllByText('BNB')[0]);
-    fireEvent.click(screen.getByRole('button', { name: '选择代币' }));
-    await waitFor(() => expect(screen.getAllByText('USDT').length).toBeGreaterThan(0));
-    fireEvent.click(screen.getAllByText('USDT')[0]);
+    await selectBnbUsdtPair();
+    queryPair();
 
     await waitFor(() => expect(getUserPosition).toHaveBeenCalledTimes(1));
     expect(await screen.findByText(/LP 余额/)).toBeTruthy();
     expect(screen.getByText(/池子份额/)).toBeTruthy();
+    expect(screen.getByText('可撤出 BNB')).toBeTruthy();
+    expect(screen.getByText('可撤出 USDT')).toBeTruthy();
+    expect(screen.getByText('你将获得')).toBeTruthy();
+
+    fireEvent.input(screen.getByLabelText('撤出比例'), { target: { value: '50' } });
+    expect(screen.getByText('0.5')).toBeTruthy();
+  });
+
+  it('shows an add liquidity shortcut instead of the remove form when the wallet has no position', async () => {
+    registerLiquidityAdapter('pancake-v2', async () => ({
+      dexType: 'pancake-v2',
+      getPool: vi.fn(async () => ({
+        status: 'exists' as const,
+        poolAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const,
+      })),
+      getUserPosition: vi.fn(async () => ({ hasPosition: false })),
+      buildAddLiquidityTx: vi.fn(),
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+
+    render(
+      <LiquidityPage
+        chainId={56}
+        wallet={{
+          account: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+          chainId: 56,
+          walletId: 'injected',
+          provider: {},
+        } as never}
+      />,
+    );
+    await selectBnbUsdtPair();
+    queryPair();
+
+    expect(await screen.findByText('当前钱包暂无该交易对仓位。')).toBeTruthy();
+    expect(screen.queryByRole('slider', { name: '撤出比例' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '添加流动性' }));
+    expect(screen.getByRole('tab', { name: '添加流动性' }).getAttribute('aria-selected')).toBe('true');
   });
 
   it('keeps add liquidity available for a missing V2 pair', async () => {
@@ -122,15 +220,151 @@ describe('LiquidityPage', () => {
     }));
 
     render(<LiquidityPage chainId={56} />);
-    fireEvent.click(screen.getAllByRole('button', { name: '选择代币' })[0]);
-    await waitFor(() => expect(screen.getAllByText('BNB').length).toBeGreaterThan(0));
-    fireEvent.click(screen.getAllByText('BNB')[0]);
-    fireEvent.click(screen.getByRole('button', { name: '选择代币' }));
-    await waitFor(() => expect(screen.getAllByText('USDT').length).toBeGreaterThan(0));
-    fireEvent.click(screen.getAllByText('USDT')[0]);
+    await selectBnbUsdtPair();
+    openAddLiquidityTab();
 
-    expect(await screen.findByText('可通过添加流动性创建新交易对。')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: '请输入金额' })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('正在查询交易对')).toBeNull());
+    const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
+    fireEvent.input(amountInputs[0], { target: { value: '1' } });
+    fireEvent.input(amountInputs[1], { target: { value: '600' } });
+
+    expect(screen.getByText('创建初始价格')).toBeTruthy();
+    expect(screen.getByText('600 USDT')).toBeTruthy();
+    expect(screen.getByText('0.001667 BNB')).toBeTruthy();
+
+    openManageLiquidityTab();
+    expect(screen.getByRole('button', { name: '查询' })).toBeTruthy();
+  });
+
+  it('auto-fills the counter token amount for an existing V2 pair', async () => {
+    registerLiquidityAdapter('pancake-v2', async () => ({
+      dexType: 'pancake-v2',
+      getPool: vi.fn(async () => ({
+        status: 'exists' as const,
+        poolAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const,
+        token0: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c' as const,
+        token1: '0x55d398326f99059ff775485246999027b3197955' as const,
+        reserve0: '100000000000000000000',
+        reserve1: '60000000000000000000000',
+      })),
+      getUserPosition: vi.fn(),
+      buildAddLiquidityTx: vi.fn(),
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+
+    render(<LiquidityPage chainId={56} />);
+    await selectBnbUsdtPair();
+    openAddLiquidityTab();
+    await waitFor(() => expect(screen.queryByText('正在查询交易对')).toBeNull());
+
+    const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
+    fireEvent.input(amountInputs[0], { target: { value: '1' } });
+
+    await waitFor(() => expect(amountInputs[1].value).toBe('600'));
+  });
+
+  it('shows guarded add liquidity button states before submission', async () => {
+    render(<LiquidityPage chainId={56} />);
+    openAddLiquidityTab();
+    expect((screen.getByRole('button', { name: '请选择代币' }) as HTMLButtonElement).disabled).toBe(true);
+
+    await selectBnbUsdtPair();
+    expect(((await screen.findByRole('button', { name: '请输入金额' })) as HTMLButtonElement).disabled).toBe(true);
+
+    const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
+    fireEvent.input(amountInputs[0], { target: { value: '0.0.1212' } });
+    fireEvent.input(amountInputs[1], { target: { value: '1' } });
+    expect((screen.getByRole('button', { name: '请输入有效金额' }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.input(amountInputs[0], { target: { value: '1' } });
+    expect((screen.getByRole('button', { name: '请连接钱包' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('keeps the add tab active and clears amounts when the pair changes', async () => {
+    render(<LiquidityPage chainId={56} />);
+    await selectBnbUsdtPair();
+    openAddLiquidityTab();
+
+    const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
+    fireEvent.input(amountInputs[0], { target: { value: '1' } });
+    expect(amountInputs[0].value).toBe('1');
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'USDT' })[0]);
+    await waitFor(() => expect(screen.getAllByText('USDC').length).toBeGreaterThan(0));
+    fireEvent.click(screen.getAllByText('USDC')[0]);
+
+    expect(screen.getByRole('tab', { name: '添加流动性' }).getAttribute('aria-selected')).toBe('true');
+    const nextAmountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
+    expect(nextAmountInputs[0].value).toBe('');
+    expect(nextAmountInputs[1].value).toBe('');
+  });
+
+  it('keeps the manage tab active and clears old query state when the pair changes', async () => {
+    registerLiquidityAdapter('pancake-v2', async () => ({
+      dexType: 'pancake-v2',
+      getPool: vi.fn(async () => ({
+        status: 'exists' as const,
+        poolAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const,
+      })),
+      getUserPosition: vi.fn(),
+      buildAddLiquidityTx: vi.fn(),
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+
+    render(<LiquidityPage chainId={56} />);
+    await selectBnbUsdtPair();
+    queryPair();
+    await screen.findByText('连接钱包后可查看你的流动性仓位。');
+
+    fireEvent.click(screen.getByRole('button', { name: 'USDT' }));
+    await waitFor(() => expect(screen.getAllByText('USDC').length).toBeGreaterThan(0));
+    fireEvent.click(screen.getAllByText('USDC')[0]);
+
+    expect(screen.getByRole('tab', { name: '管理流动性' }).getAttribute('aria-selected')).toBe('true');
+    expect(await screen.findByText('请选择代币 A 和代币 B 后查询交易对。')).toBeTruthy();
+  });
+
+  it('shows USD valuations in the add liquidity amount boxes', async () => {
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/v1/tokens')) {
+        return new Response(JSON.stringify({ tokens: [] }), { status: 200 });
+      }
+      if (url.includes('/simple/networks/bsc/token_price/')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              attributes: {
+                token_prices: {
+                  '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c': '600',
+                  '0x55d398326f99059ff775485246999027b3197955': '1',
+                },
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 200 });
+    });
+    registerLiquidityAdapter('pancake-v2', async () => ({
+      dexType: 'pancake-v2',
+      getPool: vi.fn(async () => ({ status: 'missing' as const })),
+      getUserPosition: vi.fn(),
+      buildAddLiquidityTx: vi.fn(),
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+
+    render(<LiquidityPage chainId={56} />);
+    await selectBnbUsdtPair();
+    openAddLiquidityTab();
+    const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
+    fireEvent.input(amountInputs[0], { target: { value: '2' } });
+    fireEvent.input(amountInputs[1], { target: { value: '5' } });
+
+    await waitFor(() => expect(document.body.textContent).toContain('$1200'));
+    expect(document.body.textContent).toContain('$5');
   });
 
   it('asks for an initial price before adding liquidity to a missing V3 pool', async () => {
@@ -145,16 +379,11 @@ describe('LiquidityPage', () => {
     render(<LiquidityPage chainId={56} />);
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
     fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
-    fireEvent.click(screen.getAllByRole('button', { name: '选择代币' })[0]);
-    await waitFor(() => expect(screen.getAllByText('BNB').length).toBeGreaterThan(0));
-    fireEvent.click(screen.getAllByText('BNB')[0]);
-    fireEvent.click(screen.getByRole('button', { name: '选择代币' }));
-    await waitFor(() => expect(screen.getAllByText('USDT').length).toBeGreaterThan(0));
-    fireEvent.click(screen.getAllByText('USDT')[0]);
+    await selectBnbUsdtPair();
+    openAddLiquidityTab();
 
-    expect(await screen.findByText('该 V3 池子尚未初始化，请先填写初始价格后添加流动性。')).toBeTruthy();
-    expect(screen.getByText('初始价格（1 USDT = ? BNB）')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy();
+    await waitFor(() => expectTextIncludes('起始价格（1 USDT = ? BNB）'));
+    expect(screen.getByRole('button', { name: '请输入金额' })).toBeTruthy();
   });
 
   it('queries Pancake Infinity V4 with the selected pool kind and shows initialization inputs for missing pools', async () => {
@@ -170,18 +399,13 @@ describe('LiquidityPage', () => {
     render(<LiquidityPage chainId={56} />);
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
     fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap Infinity' }));
-    fireEvent.click(screen.getAllByRole('button', { name: '选择代币' })[0]);
-    await waitFor(() => expect(screen.getAllByText('BNB').length).toBeGreaterThan(0));
-    fireEvent.click(screen.getAllByText('BNB')[0]);
-    fireEvent.click(screen.getByRole('button', { name: '选择代币' }));
-    await waitFor(() => expect(screen.getAllByText('USDT').length).toBeGreaterThan(0));
-    fireEvent.click(screen.getAllByText('USDT')[0]);
+    await selectBnbUsdtPair();
+    openAddLiquidityTab();
 
     await waitFor(() => expect(getPool).toHaveBeenCalledTimes(1));
     expect(getPool).toHaveBeenCalledWith(expect.objectContaining({ dexType: 'pancake-v4', poolKind: 'CL', fee: 67 }));
-    expect(await screen.findByText('该 V4 池子尚未初始化，填写初始参数后可先初始化池子再添加流动性。')).toBeTruthy();
-    expect(screen.getByText('初始价格（1 BNB = ? USDT）')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy();
+    expectTextIncludes('起始价格（1 BNB = ? USDT）');
+    expect(screen.getByRole('button', { name: '请输入金额' })).toBeTruthy();
   });
 
   it('exposes Ethereum Uniswap V4 missing-pool initialization without Pancake Bin controls', async () => {
@@ -198,17 +422,12 @@ describe('LiquidityPage', () => {
     render(<LiquidityPage chainId={1} />);
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
     fireEvent.click(await screen.findByRole('option', { name: 'Uniswap V4' }));
-    fireEvent.click(screen.getAllByRole('button', { name: '选择代币' })[0]);
-    await waitFor(() => expect(screen.getAllByText('ETH').length).toBeGreaterThan(0));
-    fireEvent.click(screen.getAllByText('ETH')[0]);
-    fireEvent.click(screen.getByRole('button', { name: '选择代币' }));
-    await waitFor(() => expect(screen.getAllByText('USDC').length).toBeGreaterThan(0));
-    fireEvent.click(screen.getAllByText('USDC')[0]);
+    await selectEthUsdcPair();
+    openAddLiquidityTab();
 
     await waitFor(() => expect(getPool).toHaveBeenCalledTimes(1));
     expect(getPool).toHaveBeenCalledWith(expect.objectContaining({ dexType: 'uniswap-v4', fee: 100 }));
-    expect(await screen.findByText('该 V4 池子尚未初始化，填写初始参数后可先初始化池子再添加流动性。')).toBeTruthy();
-    expect(screen.getByText('初始价格（1 ETH = ? USDC）')).toBeTruthy();
+    expectTextIncludes('起始价格（1 ETH = ? USDC）');
     expect(screen.queryByText('Bin Token IDs')).toBeNull();
   });
 
@@ -246,18 +465,16 @@ describe('LiquidityPage', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
     fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap Infinity' }));
-    fireEvent.click(screen.getAllByRole('button', { name: '选择代币' })[0]);
-    await waitFor(() => expect(screen.getAllByText('BNB').length).toBeGreaterThan(0));
-    fireEvent.click(screen.getAllByText('BNB')[0]);
-    fireEvent.click(screen.getByRole('button', { name: '选择代币' }));
-    await waitFor(() => expect(screen.getAllByText('USDT').length).toBeGreaterThan(0));
-    fireEvent.click(screen.getAllByText('USDT')[0]);
+    await selectBnbUsdtPair();
+    queryPair();
 
     expect(await screen.findByText('V4 CL 仓位需要输入 NFT ID 后读取。')).toBeTruthy();
     const positionInput = screen.getByPlaceholderText('仓位 ID');
     fireEvent.input(positionInput, { target: { value: '123' } });
 
     await waitFor(() => expect(getUserPosition).toHaveBeenCalledWith(expect.objectContaining({ positionId: '123' })));
+    fireEvent.input(screen.getByRole('slider', { name: '撤出比例' }), { target: { value: '50' } });
+    expect(screen.getAllByText('50%').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: '领取手续费' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '销毁空仓位' })).toBeNull();
 
@@ -296,19 +513,15 @@ describe('LiquidityPage', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
     fireEvent.click(await screen.findByRole('option', { name: 'Uniswap V4' }));
-    fireEvent.click(screen.getAllByRole('button', { name: '选择代币' })[0]);
-    await waitFor(() => expect(screen.getAllByText('ETH').length).toBeGreaterThan(0));
-    fireEvent.click(screen.getAllByText('ETH')[0]);
-    fireEvent.click(screen.getByRole('button', { name: '选择代币' }));
-    await waitFor(() => expect(screen.getAllByText('USDC').length).toBeGreaterThan(0));
-    fireEvent.click(screen.getAllByText('USDC')[0]);
+    await selectEthUsdcPair();
+    queryPair();
 
     expect(await screen.findByText('V4 CL 仓位需要输入 NFT ID 后读取。')).toBeTruthy();
     fireEvent.input(screen.getByPlaceholderText('仓位 ID'), { target: { value: '456' } });
 
     await waitFor(() => expect(getUserPosition).toHaveBeenCalledWith(expect.objectContaining({ positionId: '456' })));
     expect(screen.getByRole('button', { name: '领取手续费' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '销毁空仓位' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '销毁空仓位' })).toBeNull();
   });
 
   it('reads Pancake Infinity Bin positions from explicit token ids', async () => {
@@ -343,12 +556,8 @@ describe('LiquidityPage', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap Infinity' }));
     fireEvent.click(screen.getByRole('button', { name: '费率档位' }));
     fireEvent.click(await screen.findByRole('option', { name: 'Bin 0.0067%' }));
-    fireEvent.click(screen.getAllByRole('button', { name: '选择代币' })[0]);
-    await waitFor(() => expect(screen.getAllByText('BNB').length).toBeGreaterThan(0));
-    fireEvent.click(screen.getAllByText('BNB')[0]);
-    fireEvent.click(screen.getByRole('button', { name: '选择代币' }));
-    await waitFor(() => expect(screen.getAllByText('USDT').length).toBeGreaterThan(0));
-    fireEvent.click(screen.getAllByText('USDT')[0]);
+    await selectBnbUsdtPair();
+    queryPair();
 
     expect(await screen.findByText('输入添加流动性时获得的 Bin tokenIds，多个 ID 用英文逗号分隔。')).toBeTruthy();
     fireEvent.input(screen.getByPlaceholderText('8388607,8388608'), { target: { value: '8388607,8388608' } });
