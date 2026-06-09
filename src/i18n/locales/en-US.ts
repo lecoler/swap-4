@@ -228,7 +228,7 @@ export const enUS = {
     darkMode: 'Dark mode',
     gasSpeedTitle: 'Default transaction speed (GWEI)',
     gasSpeedHelpLabel: 'Default transaction speed info',
-    gasSpeedHelp: 'Adjust the gas price for on-chain actions. Default uses the gas price queried from the connected node; if the query fails, no gas parameter is sent.',
+    gasSpeedHelp: 'Adjust the gas price (on-chain transaction fee) for on-chain actions. Higher GWEI = faster speed = higher cost. Choose Default to use your current blockchain RPC node settings.',
     gasDefault: 'Default',
     gasLowest: 'Lowest',
     gasStandard: 'Standard',

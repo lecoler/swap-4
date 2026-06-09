@@ -228,7 +228,7 @@ export const zhCN = {
     darkMode: '深色模式',
     gasSpeedTitle: '默认交易速度（GWEI）',
     gasSpeedHelpLabel: '默认交易速度说明',
-    gasSpeedHelp: '调整您链上操作的 gas 价格。默认会使用当前连接节点查询到的 gas price；查询失败时不主动传 gas 参数。',
+    gasSpeedHelp: '调整您链上操作的 gas 价格（链上交易费用）。GWEI 越高 = 速度越快 = 费用越高。选择“默认”以使用您的当前区块链 RPC 节点的设置。',
     gasDefault: '默认',
     gasLowest: '最低',
     gasStandard: '标准',
