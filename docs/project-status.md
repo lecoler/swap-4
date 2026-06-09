@@ -65,6 +65,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/project-status.md` | 当前项目状态总览 |
 | `docs/backend-integration-check.md` | 当前后端/第三方接口接入说明 |
 | `docs/performance-budget.md` | 当前构建体积和首屏性能预算 |
+| `docs/frontend-reuse-guide.md` | 前端共享组件、hooks、工具方法复用索引，新页面/新功能开发前优先查阅 |
 | `docs/plans/README.md` | 计划文件索引 |
 | `docs/plans/2026-06-05-momoswap-four-flap-full-trade.md` | Four/Flap 内盘核心交易与边界状态计划 |
 | `docs/plans/2026-06-05-momoswap-liquidity-pair-management.md` | 流动性页面与 adapter 长期计划 |

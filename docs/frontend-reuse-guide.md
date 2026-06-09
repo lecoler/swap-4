@@ -1,0 +1,110 @@
+# 前端复用指南
+
+更新时间：2026-06-09
+
+本文档用于记录当前项目已经沉淀的统一组件、hooks 和工具方法。新增页面、弹层或业务流程前，应先检查本文档，优先复用既有能力，避免在页面内重复实现相同交互、状态和交易流程。
+
+## 复用原则
+
+- 新功能优先查阅 `src/components`、`src/liquidity`、`src/swap`、`src/tokens`、`src/wallet`。
+- 同一类 UI 或逻辑第二次出现时，优先抽为共享组件、hook 或纯函数。
+- 通用展示组件放在 `src/components`，领域逻辑放在对应业务目录，例如流动性逻辑放在 `src/liquidity`。
+- 页面文件只保留页面编排、少量状态衔接和业务入口，不再堆叠可复用的计算或交易细节。
+- 新增或调整共享组件、hook、工具方法后，同步更新本文档。
+
+## 新页面接入检查
+
+| 检查项 | 处理建议 |
+| --- | --- |
+| 是否需要代币输入 | 优先使用 `AmountBox`、`TokenSelectButton`、`TokenSelector` |
+| 是否需要弹层 | 优先使用 `BaseDialog`，再组合业务内容 |
+| 是否需要按钮状态 | 优先使用 `Button`，复杂禁用原因抽成纯函数 |
+| 是否需要地址复制 | 优先使用 `CopyIconButton`、`TokenAddressLine` |
+| 是否需要金额换算 | 优先使用 `src/swap/amount.ts` 或 `src/liquidity/liquidity-page-helpers.ts` |
+| 是否需要钱包交易 | 优先使用 `src/wallet/transactions.ts`、`src/liquidity/liquidity-transactions.ts` |
+| 是否属于重业务页面 | 优先懒加载页面和协议 adapter，避免增加首屏包体积 |
+
+## 统一 UI 组件
+
+| 组件 | 路径 | 适用场景 | 当前主要使用位置 |
+| --- | --- | --- | --- |
+| `Button` | `src/components/Button.tsx` | 统一按钮、加载中状态、禁用态、块级按钮 | `SwapPanel`、`LiquidityPage` |
+| `AmountBox` | `src/components/AmountBox.tsx` | 金额输入、余额展示、快捷百分比、USD 与风险提示 | `SwapPanel`、`LiquidityPage` |
+| `SelectControl` | `src/components/SelectControl.tsx` | 小型下拉选择器、DEX/协议/语言类选项 | `AppHeader`、`LiquidityPage` |
+| `TokenSelectButton` | `src/components/TokenSelectButton.tsx` | 已选代币入口按钮 | `AmountBox`、`LiquidityPage` |
+| `TokenAvatar` | `src/components/TokenAvatar.tsx` | 代币头像、默认头像、链徽展示 | `TokenSelector`、`ManageTokensDialog`、`TokenRiskDialog`、`LiquidityPage` |
+| `TokenSelector` | `src/components/TokenSelector.tsx` | 代币搜索、常用代币、导入代币、余额排序 | `SwapPage`、`LiquidityPage` |
+| `BaseDialog` | `src/components/BaseDialog.tsx` | 弹层基础壳，包括标题、关闭、遮罩和布局 | `TokenSelector`、`WalletDialog`、`NetworkDialog`、`TradeHistoryDialog` |
+| `ErrorBanner` | `src/components/ErrorBanner.tsx` | 页面或面板内错误提示 | `SwapPanel`、`LiquidityPage` |
+| `LoadingInline` | `src/components/LoadingInline.tsx` | 行内加载状态 | `Button`、`TokenSelector`、`LiquidityPage` |
+| `CopyIconButton` | `src/components/CopyIconButton.tsx` | 复制地址、hash 或文本 | `TokenAddressLine`、`WalletDetailsDialog`、`TradeHistoryDialog`、`TokenRiskDialog` |
+| `TokenAddressLine` | `src/components/TokenAddressLine.tsx` | 代币地址展示和复制 | `TokenSelector`、`ManageTokensDialog` |
+| `NetworkDialog` | `src/components/NetworkDialog.tsx` | 网络选择和切换钱包网络 | `AppShell` |
+| `WalletDialog` | `src/components/WalletDialog.tsx` | 钱包连接入口 | `AppShell` |
+| `WalletDetailsDialog` | `src/components/WalletDetailsDialog.tsx` | 当前钱包地址、网络和断开连接 | `AppShell` |
+| `ManageTokensDialog` | `src/components/ManageTokensDialog.tsx` | 自定义代币管理 | `SwapPage` |
+| `TradeHistoryDialog` | `src/components/TradeHistoryDialog.tsx` | 本地交易历史和 hash 跳转 | `AppShell` |
+| `TxProgress` | `src/components/TxProgress.tsx` | 交易提交过程、hash 和状态展示 | `SwapPanel` |
+| `SwapPanel` | `src/components/SwapPanel.tsx` | 兑换主面板组合 | `SwapPage` |
+| `SwapSettingsDialog` | `src/components/SwapSettingsDialog.tsx` | 滑点和交易设置 | `SwapPage` |
+| `QuoteDetails` | `src/components/QuoteDetails.tsx` | 价格、滑点、手续费、路径等交易明细 | `SwapPage` |
+| `RoutePath` | `src/components/RoutePath.tsx` | 兑换路径展示 | `QuoteDetails` |
+| `TokenRiskDialog` | `src/components/TokenRiskDialog.tsx` | GoPlus 风险详情 | `SwapPage` |
+| `SwapChartDialog` | `src/components/SwapChartDialog.tsx` | K 线弹层 | `SwapPage` |
+
+## 流动性 hooks
+
+| Hook | 路径 | 复用场景 | 当前主要使用位置 |
+| --- | --- | --- | --- |
+| `useLiquidityDexSelection` | `src/liquidity/use-liquidity-dex-selection.ts` | 根据链和配置维护 DEX、版本、费率、Bin Step 选择 | `LiquidityPage` |
+| `useLiquidityTokenRegistry` | `src/liquidity/use-liquidity-token-registry.ts` | 合并内置、后端、自定义和当前池代币，并提供代币解析 | `LiquidityPage` |
+| `useLiquidityPoolLookup` | `src/liquidity/use-liquidity-pool-lookup.ts` | 按 DEX、版本、代币和费率查询池地址与池状态 | `LiquidityPage` |
+| `useLiquidityPositionLookup` | `src/liquidity/use-liquidity-position-lookup.ts` | 查询钱包在 V2/V3/V4/Infinity 下的仓位、余额和可管理状态 | `LiquidityPage` |
+
+## 流动性工具方法
+
+| 方法或分组 | 路径 | 复用场景 | 当前主要使用位置 |
+| --- | --- | --- | --- |
+| `isNativeToken` | `src/liquidity/liquidity-page-helpers.ts` | 判断原生币地址 | `LiquidityPage`、流动性交易流程 |
+| `toPercentBps`、`normalizePercentValue`、`formatPercentValue`、`percentOf` | `src/liquidity/liquidity-page-helpers.ts` | 百分比输入、显示和移除流动性比例计算 | `LiquidityPage` |
+| `parseTick`、`parsePositiveInteger`、`parsePositiveIntegerList` | `src/liquidity/liquidity-page-helpers.ts` | V3/V4 tick、Infinity Bin id 输入解析 | `LiquidityPage` |
+| `safeDecimalToUnits`、`isPositiveUnits` | `src/liquidity/liquidity-page-helpers.ts` | 金额安全转换和正数判断 | `LiquidityPage`、流动性交易流程 |
+| `matchesPoolAddress`、`getPoolToken` | `src/liquidity/liquidity-page-helpers.ts` | 池地址、池代币匹配 | `LiquidityPage` |
+| `formatRawTokenAmount`、`formatTokenAmount`、`formatPercentTokenAmount` | `src/liquidity/liquidity-page-helpers.ts` | 链上原始数量格式化 | `LiquidityPage` |
+| `getPoolReserveForToken`、`calculateV2CounterAmount`、`calculateInitialPrice` | `src/liquidity/liquidity-page-helpers.ts` | V2 反向数量估算、初始价格计算 | `LiquidityPage` |
+| `trySortV3Tokens`、`trySortInfinityTokens` | `src/liquidity/liquidity-page-helpers.ts` | 按协议规则排序代币 | `LiquidityPage`、流动性交易流程 |
+| `getV4PositionManager`、`getFeeTierValue`、`getDexVersionLabel` | `src/liquidity/liquidity-page-helpers.ts` | 协议配置解析和展示 | `LiquidityPage` |
+| `uniqueApprovalSymbols` | `src/liquidity/liquidity-page-helpers.ts` | 授权代币文案去重 | `LiquidityPage` |
+| `getLiquidityActionFlags`、`getAddLiquidityButtonState` | `src/liquidity/liquidity-page-helpers.ts` | 流动性操作状态和添加按钮禁用原因 | `LiquidityPage` |
+
+## 交易、钱包、代币与金额工具
+
+| 方法或分组 | 路径 | 复用场景 | 当前主要使用位置 |
+| --- | --- | --- | --- |
+| `normalizeDecimalInput`、`decimalToUnits`、`unitsToDecimal`、`limitDecimalPlaces`、`percentDecimalAmount`、`trimDecimal` | `src/swap/amount.ts` | 兑换和流动性中的金额输入、单位转换、百分比金额 | `SwapPage`、`LiquidityPage` |
+| `isSameToken`、`applyTokenPairSelection` | `src/tokens/token-pair-selection.ts` | 双代币选择去重、反选和替换逻辑 | `SwapPage`、`LiquidityPage` |
+| `buildTokenRegistry`、`findTokenInRegistry` | `src/tokens/token-registry.ts` | 构建代币索引、按地址查找代币 | `SwapPage`、`LiquidityPage` |
+| `readTokenBalance`、`readTokenBalanceInfo`、`readTokenBalancesInfoMulticall` | `src/wallet/balances.ts` | 原生币/ERC20 余额读取和批量读取 | `SwapPage`、`LiquidityPage` |
+| `submitApproveTx`、`submitSwapTx`、`submitBatchedFinalQuote` | `src/wallet/transactions.ts` | 普通兑换授权、提交和 EIP-5792 批量交易 | `SwapPage` |
+| `submitAtomicBatchIfAvailable` | `src/wallet/tx-batch.ts` | 钱包支持时提交原子批量交易 | `SwapPage`、流动性交易流程可复用 |
+| `submitLiquidityTx`、`submitLiquidityTxAndWait` | `src/liquidity/liquidity-transactions.ts` | 单笔流动性交易提交和等待确认 | `LiquidityPage` |
+| `resolveLiquidityApprovalTxs`、`submitLiquidityApprovalTxs` | `src/liquidity/liquidity-transactions.ts` | 流动性授权交易解析和提交 | `LiquidityPage` |
+| `submitLiquidityTxWithApprovals`、`submitLiquidityTxWithApprovalsAndWait` | `src/liquidity/liquidity-transactions.ts` | 授权加主交易的完整流动性提交流程 | `LiquidityPage` |
+
+## 后续优先抽取候选
+
+| 候选项 | 建议落点 | 原因 |
+| --- | --- | --- |
+| `useLiquidityTokenBalances` | `src/liquidity/use-liquidity-token-balances.ts` | `tokenABalance`、`tokenBBalance` 和余额读取 effect 后续仍可能被添加、管理、报价提示复用 |
+| 移除流动性状态 helper | `src/liquidity/liquidity-page-helpers.ts` | `removeLiquidityButtonState`、显示添加入口、显示管理卡片等状态可以减少页面条件判断 |
+| `useLiquidityRangeInputs` | `src/liquidity/use-liquidity-range-inputs.ts` | V3/V4 tick 与 Infinity Bin 输入规则复杂，抽出后更容易单测 |
+| 流动性提交编排 hook | `src/liquidity/use-liquidity-submit.ts` | 添加、移除、授权、等待确认和错误归一可以从页面中进一步下沉 |
+| `LiquidityPairSelector` | `src/liquidity/components/LiquidityPairSelector.tsx` | 代币 A/B、反选、池查询入口属于稳定 UI 组合 |
+| `AddLiquidityPanel`、`ManageLiquidityPanel` | `src/liquidity/components/` | 添加和管理 tab 面板后续继续增长时，应从页面编排中拆出 |
+
+## 文档维护规则
+
+- 新增共享 UI 组件时，更新“统一 UI 组件”表。
+- 新增领域 hook 或 helper 时，更新对应业务表。
+- 已有页面改用共享能力后，更新“当前主要使用位置”。
+- 某个候选项完成抽取后，从“后续优先抽取候选”移动到已实现表。
