@@ -45,6 +45,16 @@ export function limitDecimalPlaces(value: string, tokenDecimals: number, maxPlac
   return `${whole || '0'}.${fraction.slice(0, places)}`;
 }
 
+export function percentDecimalAmount(value: string, tokenDecimals: number, percent: number, maxPlaces = 9): string {
+  const normalized = normalizeDecimalInput(value);
+  if (!normalized) return '';
+  const percentBps = BigInt(Math.max(0, Math.min(10000, Math.round(percent * 100))));
+  const baseUnits = BigInt(decimalToUnits(normalized, tokenDecimals));
+  const nextUnits = (baseUnits * percentBps) / 10000n;
+  // 快捷比例必须保留普通十进制文本，避免极小余额被 Number 转成科学计数法。
+  return limitDecimalPlaces(unitsToDecimal(nextUnits.toString(), tokenDecimals), tokenDecimals, maxPlaces);
+}
+
 export function trimDecimal(value: string, places = 6): string {
   if (!value || !value.includes('.')) return value;
   const [whole, fraction = ''] = value.split('.');

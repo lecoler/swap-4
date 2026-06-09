@@ -1,4 +1,4 @@
-import { render } from '@testing-library/preact';
+import { fireEvent, render } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import { AmountBox } from '../components/AmountBox';
 
@@ -64,5 +64,24 @@ describe('AmountBox', () => {
     expect(container.querySelector('.amount-row .input-spinner')).toBeNull();
     expect(container.querySelector('.amount-label-line .input-spinner')).toBeTruthy();
     expect(container.querySelector('.amount-balance .input-spinner')).toBeNull();
+  });
+
+  it('hides quick amount buttons when no quick callback is provided', () => {
+    const { container } = render(
+      <AmountBox label="接收" amount="1" balance="1" onAmount={vi.fn()} onToken={vi.fn()} />,
+    );
+
+    expect(container.querySelector('.quick-row')).toBeNull();
+  });
+
+  it('shows quick amount buttons only when a quick callback is provided', () => {
+    const onQuick = vi.fn();
+    const { getByText } = render(
+      <AmountBox label="支付" amount="1" balance="1" onAmount={vi.fn()} onToken={vi.fn()} onQuick={onQuick} />,
+    );
+
+    fireEvent.click(getByText('75%'));
+
+    expect(onQuick).toHaveBeenCalledWith(75);
   });
 });

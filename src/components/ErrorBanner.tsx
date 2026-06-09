@@ -1,4 +1,14 @@
-export function ErrorBanner({ message }: { message?: string }) {
+interface ErrorBannerProps {
+  message?: string;
+  className?: string;
+}
+
+export function ErrorBanner({ message, className }: ErrorBannerProps) {
   if (!message) return null;
-  return <div class="error">{message}</div>;
+  const classes = ['error', className].filter(Boolean).join(' ');
+  return (
+    <div class={classes} role="alert">
+      {message}
+    </div>
+  );
 }

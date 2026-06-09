@@ -52,7 +52,7 @@ describe('AppShell network selection', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: '0x1111...1111' })).toBeTruthy());
     expect(request).not.toHaveBeenCalledWith({ method: 'eth_accounts' });
     fireEvent.click(screen.getByRole('button', { name: '选择网络' }));
-    fireEvent.click(await screen.findByRole('button', { name: /Base/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /BASE/ }));
 
     await waitFor(() =>
       expect(request).toHaveBeenCalledWith({
@@ -77,7 +77,7 @@ describe('AppShell network selection', () => {
     render(<AppShell />);
 
     await waitFor(() => expect(localStorage.getItem('momoswap.selectedChain.v1')).toBe('8453'));
-    expect(screen.getByText('Base')).toBeTruthy();
+    expect(screen.getByText('BASE')).toBeTruthy();
     expect(request).not.toHaveBeenCalledWith({ method: 'eth_accounts' });
   });
 
@@ -96,7 +96,7 @@ describe('AppShell network selection', () => {
     render(<AppShell />);
 
     await waitFor(() => expect(localStorage.getItem('momoswap.selectedChain.v1')).toBe('1'));
-    expect(screen.getByText('Ethereum')).toBeTruthy();
+    expect(screen.getByText('ETH')).toBeTruthy();
   });
 
   it('restores an authorized wallet through permissions when no exposed account exists', async () => {

@@ -7,6 +7,7 @@ import type { SwapStatus } from '../swap/swap-machine';
 import { resolveSubmitState } from '../swap/submit-state';
 import { t } from '../i18n';
 import { AmountBox } from './AmountBox';
+import { Button } from './Button';
 import { ErrorBanner } from './ErrorBanner';
 import { TxProgress } from './TxProgress';
 import { SettingsIcon } from './SettingsIcon';
@@ -52,6 +53,11 @@ interface SwapPanelProps {
 
 export function SwapPanel(props: SwapPanelProps) {
   const [detailsMounted, setDetailsMounted] = useState(Boolean(props.showDetails));
+  const submitLoading =
+    props.status === 'finalLoading' ||
+    props.status === 'batchSubmitting' ||
+    props.status === 'approving' ||
+    props.status === 'swapSubmitting';
   const submitState = resolveSubmitState({
     status: props.status,
     tokenIn: props.tokenIn,
@@ -152,15 +158,18 @@ export function SwapPanel(props: SwapPanelProps) {
       <div class={`swap-details-shell${props.showDetails ? ' expanded' : ''}`} aria-hidden={!props.showDetails}>
         <div class="swap-details-shell-inner">{detailsMounted ? props.details : null}</div>
       </div>
-      <button
-        class="swap-cta"
-        type="button"
-        aria-label={submitState.text}
+      <Button
+        className="swap-cta"
+        variant="primary"
+        size="lg"
+        block
+        ariaLabel={submitState.text}
         disabled={submitState.disabled}
+        loading={submitLoading}
         onClick={props.onSubmit}
       >
         {submitState.text}
-      </button>
+      </Button>
       <ErrorBanner message={props.error} />
       <TxProgress status={props.txStatus} hash={props.txHash} chainId={props.chainId} />
     </section>

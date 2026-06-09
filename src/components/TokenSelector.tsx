@@ -55,6 +55,7 @@ export function TokenSelector(props: TokenSelectorProps) {
   const loadBalances = props.loadBalances ?? loadTokenBalances;
   const normalizedQuery = query.trim();
   const selectorTokens = useMemo(() => mergeCommonTokens(props.chainId, props.tokens), [props.chainId, props.tokens]);
+  const nativeLabel = 'Native Token';
   const filteredTokens = useMemo(() => filterTokens(selectorTokens, query), [query, selectorTokens]);
   const commonTokens = useMemo(() => getPopularTokens(selectorTokens, props.chainId), [props.chainId, selectorTokens]);
   const sortedTokens = useMemo(() => sortTokensForSelector(filteredTokens, balances), [filteredTokens, balances]);
@@ -140,7 +141,7 @@ export function TokenSelector(props: TokenSelectorProps) {
             <strong>{token.symbol}</strong>
             {token.imported ? <span class="token-badge">{t('tokenSelector.imported')}</span> : null}
           </span>
-          <TokenAddressLine address={token.address} />
+          <TokenAddressLine address={token.address} nativeLabel={nativeLabel} />
         </span>
         <span class="token-row-side">
           {props.selectedToken && tokenKey(props.selectedToken) === tokenKey(token) ? (
@@ -172,7 +173,7 @@ export function TokenSelector(props: TokenSelectorProps) {
         <TokenAvatar token={importPreview.token} size="md" />
         <span class="token-meta">
           <strong>{importPreview.token.symbol}</strong>
-          <TokenAddressLine address={importPreview.token.address} />
+          <TokenAddressLine address={importPreview.token.address} nativeLabel={nativeLabel} />
         </span>
         <button class="button primary token-row-action" type="button" onClick={() => selectImportedToken(importPreview.token)}>
           {t('tokenSelector.import')}

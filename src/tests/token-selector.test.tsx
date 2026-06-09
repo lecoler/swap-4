@@ -70,6 +70,15 @@ describe('TokenSelector', () => {
     expect(listedSymbols.filter((symbol) => symbol === 'BNB')).toHaveLength(1);
   });
 
+  it('shows the native token name instead of zero address and copy action', () => {
+    const { container } = renderSelector();
+    const nativeRow = container.querySelector('.token-list .token-row');
+
+    expect(nativeRow?.textContent).toContain('Native Token');
+    expect(nativeRow?.textContent).not.toContain('0x0000...00000000');
+    expect(nativeRow?.querySelector('.copy-icon-button')).toBeNull();
+  });
+
   it('filters tokens by query', () => {
     renderSelector();
 

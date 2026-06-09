@@ -7,7 +7,7 @@ const chains: AppChain[] = [
   {
     id: 56,
     key: 'bsc',
-    name: 'BNB Chain',
+    name: 'BSC',
     geckoNetwork: 'bsc',
     feeConfigVersion: '7',
     nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
@@ -16,7 +16,7 @@ const chains: AppChain[] = [
   {
     id: 8453,
     key: 'base',
-    name: 'Base',
+    name: 'BASE',
     geckoNetwork: 'base',
     feeConfigVersion: '1',
     nativeCurrency: { name: 'ETH', symbol: 'ETH', decimals: 18 },
@@ -32,7 +32,7 @@ describe('NetworkDialog', () => {
     expect(screen.getByText('当前网络')).toBeTruthy();
     expect(screen.queryByText('当前网络会用于报价、余额读取和交易提交。')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /Base/ }));
+    fireEvent.click(screen.getByRole('button', { name: /BASE/ }));
 
     expect(onSelect).toHaveBeenCalledWith(8453);
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decimalToUnits, limitDecimalPlaces, normalizeDecimalInput, trimDecimal, unitsToDecimal } from '../swap/amount';
+import { decimalToUnits, limitDecimalPlaces, normalizeDecimalInput, percentDecimalAmount, trimDecimal, unitsToDecimal } from '../swap/amount';
 
 describe('amount utilities', () => {
   it('converts 6 decimal token amounts to smallest units', () => {
@@ -35,5 +35,10 @@ describe('amount utilities', () => {
 
   it('keeps invalid decimal text so the form can show a validation state', () => {
     expect(limitDecimalPlaces('0.0.1212', 18)).toBe('0.0.1212');
+  });
+
+  it('calculates quick percentage amounts without scientific notation', () => {
+    expect(percentDecimalAmount('0.000000000516388494', 18, 100)).toBe('0.000000000');
+    expect(percentDecimalAmount('0.000000000516388494', 18, 50, 18)).toBe('0.000000000258194247');
   });
 });

@@ -4,6 +4,9 @@ interface SelectControlOption<T extends string> {
   value: T;
   label: string;
   shortLabel?: string;
+  ariaLabel?: string;
+  iconAlt?: string;
+  iconSrc?: string;
 }
 
 interface SelectControlProps<T extends string> {
@@ -52,6 +55,7 @@ export function SelectControl<T extends string>(props: SelectControlProps<T>) {
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
+        {selected?.iconSrc ? <img class="select-control-icon" src={selected.iconSrc} alt={selected.iconAlt ?? ''} /> : null}
         <span class="select-control-label-full">{selected?.label ?? props.value}</span>
         <span class="select-control-label-short">{selected?.shortLabel ?? selected?.label ?? props.value}</span>
         <span class="chevron-icon" aria-hidden="true" />
@@ -63,10 +67,12 @@ export function SelectControl<T extends string>(props: SelectControlProps<T>) {
               class={`select-control-option${option.value === props.value ? ' selected' : ''}`}
               type="button"
               role="option"
+              aria-label={option.ariaLabel}
               aria-selected={option.value === props.value}
               key={option.value}
               onClick={() => selectOption(option.value)}
             >
+              {option.iconSrc ? <img class="select-control-icon" src={option.iconSrc} alt={option.iconAlt ?? ''} /> : null}
               {option.label}
             </button>
           ))}

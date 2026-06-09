@@ -9,7 +9,7 @@ const chains: AppChain[] = [
   {
     id: 56,
     key: 'bsc',
-    name: 'BNB Chain',
+    name: 'BSC',
     geckoNetwork: 'bsc',
     feeConfigVersion: '7',
     nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
