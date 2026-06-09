@@ -20,6 +20,7 @@ import { useLiquidityDexSelection } from '../../liquidity/use-liquidity-dex-sele
 import { useLiquidityPoolLookup } from '../../liquidity/use-liquidity-pool-lookup';
 import { useLiquidityPositionLookup } from '../../liquidity/use-liquidity-position-lookup';
 import { useLiquidityTokenRegistry } from '../../liquidity/use-liquidity-token-registry';
+import { useLiquidityTokenBalances } from '../../liquidity/use-liquidity-token-balances';
 import {
   calculateInitialPrice,
   calculateV2CounterAmount,
@@ -94,8 +95,11 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const { tokens, importToken } = useLiquidityTokenRegistry(chainId, loadLiquidityBackendTokens);
   const [tokenA, setTokenA] = useState<Token>();
   const [tokenB, setTokenB] = useState<Token>();
-  const [tokenABalance, setTokenABalance] = useState<string>();
-  const [tokenBBalance, setTokenBBalance] = useState<string>();
+  const { tokenABalance, tokenBBalance } = useLiquidityTokenBalances({
+    wallet: props.wallet,
+    tokenA,
+    tokenB,
+  });
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [selectorSide, setSelectorSide] = useState<LiquidityTokenSide | null>(null);
   const [amountA, setAmountA] = useState('');
@@ -223,41 +227,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
     setTokenA(undefined);
     setTokenB(undefined);
   }, [chainId]);
-
-  useEffect(() => {
-    let ignore = false;
-    setTokenABalance(undefined);
-    setTokenBBalance(undefined);
-    if (!props.wallet?.account) {
-      return () => {
-        ignore = true;
-      };
-    }
-
-    const loadBalances = async () => {
-      try {
-        const { readTokenBalance } = await import('../../wallet/balances');
-        const [nextTokenABalance, nextTokenBBalance] = await Promise.all([
-          tokenA ? readTokenBalance(props.wallet!.account, tokenA) : Promise.resolve(undefined),
-          tokenB ? readTokenBalance(props.wallet!.account, tokenB) : Promise.resolve(undefined),
-        ]);
-        if (!ignore) {
-          setTokenABalance(nextTokenABalance);
-          setTokenBBalance(nextTokenBBalance);
-        }
-      } catch {
-        if (!ignore) {
-          setTokenABalance(undefined);
-          setTokenBBalance(undefined);
-        }
-      }
-    };
-
-    void loadBalances();
-    return () => {
-      ignore = true;
-    };
-  }, [props.wallet, tokenA, tokenB]);
 
   useEffect(() => {
     if (dexType.endsWith('-v4')) return;

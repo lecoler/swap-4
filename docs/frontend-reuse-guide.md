@@ -60,6 +60,7 @@
 | `useLiquidityTokenRegistry` | `src/liquidity/use-liquidity-token-registry.ts` | 合并内置、后端、自定义和当前池代币，并提供代币解析 | `LiquidityPage` |
 | `useLiquidityPoolLookup` | `src/liquidity/use-liquidity-pool-lookup.ts` | 按 DEX、版本、代币和费率查询池地址与池状态 | `LiquidityPage` |
 | `useLiquidityPositionLookup` | `src/liquidity/use-liquidity-position-lookup.ts` | 查询钱包在 V2/V3/V4/Infinity 下的仓位、余额和可管理状态 | `LiquidityPage` |
+| `useLiquidityTokenBalances` | `src/liquidity/use-liquidity-token-balances.ts` | 读取流动性代币 A/B 的钱包余额，并复用钱包层缓存、Multicall 和回退逻辑 | `LiquidityPage` |
 
 ## 流动性工具方法
 
@@ -95,7 +96,6 @@
 
 | 候选项 | 建议落点 | 原因 |
 | --- | --- | --- |
-| `useLiquidityTokenBalances` | `src/liquidity/use-liquidity-token-balances.ts` | `tokenABalance`、`tokenBBalance` 和余额读取 effect 后续仍可能被添加、管理、报价提示复用 |
 | 移除流动性状态 helper | `src/liquidity/liquidity-page-helpers.ts` | `removeLiquidityButtonState`、显示添加入口、显示管理卡片等状态可以减少页面条件判断 |
 | `useLiquidityRangeInputs` | `src/liquidity/use-liquidity-range-inputs.ts` | V3/V4 tick 与 Infinity Bin 输入规则复杂，抽出后更容易单测 |
 | 流动性提交编排 hook | `src/liquidity/use-liquidity-submit.ts` | 添加、移除、授权、等待确认和错误归一可以从页面中进一步下沉 |
