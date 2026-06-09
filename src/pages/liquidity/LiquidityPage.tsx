@@ -17,6 +17,7 @@ import { isAmountGreaterThanBalance } from '../../liquidity/amount-guard';
 import { getFullRangeTicks, priceToUsableTick } from '../../liquidity/math/ticks';
 import { encodeInitialSqrtPriceX96 } from '../../liquidity/math/v3-price';
 import { useLiquidityDexSelection } from '../../liquidity/use-liquidity-dex-selection';
+import { useLiquidityPoolLookup } from '../../liquidity/use-liquidity-pool-lookup';
 import {
   calculateInitialPrice,
   calculateV2CounterAmount,
@@ -55,7 +56,7 @@ import { applyTokenPairSelection } from '../../tokens/token-pair-selection';
 import { getCachedBackendTokens } from '../../tokens/token-list-cache';
 import { buildTokenRegistry } from '../../tokens/token-registry';
 import { useLazyComponent } from '../../hooks/useLazyComponent';
-import type { LiquidityDexType, LiquidityFeeTier, LiquidityPoolLookupResult, LiquidityTxPlan, LiquidityUserPositionResult } from '../../liquidity/types';
+import type { LiquidityDexType, LiquidityTxPlan, LiquidityUserPositionResult } from '../../liquidity/types';
 import type { LiquidityApprovalRequest } from '../../liquidity/liquidity-transactions';
 import type { WalletState } from '../../wallet/wallet-types';
 
@@ -123,11 +124,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const [queryKey, setQueryKey] = useState('');
   const [activeTab, setActiveTab] = useState<LiquidityTab>('manage');
   const [pendingAddLiquidityApproval, setPendingAddLiquidityApproval] = useState<PendingAddLiquidityApproval>();
-  const [poolLookup, setPoolLookup] = useState<{
-    loading: boolean;
-    result?: LiquidityPoolLookupResult;
-    error?: string;
-  }>({ loading: false });
   const [positionLookup, setPositionLookup] = useState<{
     loading: boolean;
     result?: LiquidityUserPositionResult;
@@ -135,6 +131,16 @@ export function LiquidityPage(props: LiquidityPageProps) {
   }>({ loading: false });
   const TokenSelector = useLazyComponent(selectorSide !== null, loadTokenSelector);
   const currentQueryKey = `${chainId}:${dexType}:${feeTier}:${tokenA?.address ?? ''}:${tokenB?.address ?? ''}`;
+  const { poolLookup, setPoolLookup } = useLiquidityPoolLookup({
+    activeTab,
+    chainId,
+    currentQueryKey,
+    dexType,
+    queryKey,
+    selectedFeeTier,
+    tokenA,
+    tokenB,
+  });
   const hasLiquidityAmount = Boolean((amountA && Number(amountA) > 0) || (amountB && Number(amountB) > 0));
   const liquidityValuation: ValuationResult | undefined = useMemo(() => {
     if (!tokenA || !tokenB) return undefined;
@@ -190,7 +196,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
     setActionError('');
     setActionHash('');
     setPendingAddLiquidityApproval(undefined);
-    setPoolLookup({ loading: false });
     setPositionLookup({ loading: false });
     setQueryKey('');
   }, [chainId, dexType, feeTier, tokenA, tokenB]);
@@ -256,46 +261,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
       ignore = true;
     };
   }, [props.wallet, tokenA, tokenB]);
-
-  useEffect(() => {
-    let ignore = false;
-    const lookupKey = activeTab === 'add' ? currentQueryKey : queryKey;
-    if (!lookupKey || lookupKey !== currentQueryKey || !dexType || !tokenA || !tokenB) {
-      setPoolLookup({ loading: false });
-      return () => {
-        ignore = true;
-      };
-    }
-    if (tokenA.address.toLowerCase() === tokenB.address.toLowerCase()) {
-      setPoolLookup({ loading: false, error: t('liquidity.sameToken') });
-      return () => {
-        ignore = true;
-      };
-    }
-
-    setPoolLookup({ loading: true });
-    loadLiquidityAdapter(dexType, chainId)
-      .then((adapter) =>
-        adapter.getPool({
-          chainId,
-          dexType,
-          tokenA,
-          tokenB,
-          fee: selectedFeeTier?.fee,
-          poolKind: selectedFeeTier?.poolKind,
-        }),
-      )
-      .then((result) => {
-        if (!ignore) setPoolLookup({ loading: false, result });
-      })
-      .catch(() => {
-        if (!ignore) setPoolLookup({ loading: false, error: t('liquidity.adapterUnavailable') });
-      });
-
-    return () => {
-      ignore = true;
-    };
-  }, [activeTab, chainId, currentQueryKey, dexType, feeTier, queryKey, selectedFeeTier?.fee, selectedFeeTier?.poolKind, tokenA, tokenB]);
 
   useEffect(() => {
     let ignore = false;
