@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { mockGeckoTerminal } from './mocks/geckoterminal';
 import { mockGoPlus } from './mocks/goplus';
 import { mockRouteFi } from './mocks/routefi';
-import { installMockWallet } from './mocks/wallet';
+import { connectMockWallet, installMockWallet } from './mocks/wallet';
 
 test('user can quote and submit an exact-input swap', async ({ page }) => {
   await installMockWallet(page);
@@ -13,9 +13,9 @@ test('user can quote and submit an exact-input swap', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('支付').fill('100');
 
-  await expect(page.getByLabel('期望接收')).toHaveValue('99');
+  await expect(page.getByLabel('接收')).toHaveValue('99');
   await expect(page.getByText('V2 + V3')).toBeVisible();
-  await expect(page.getByText('预估价格影响')).toBeVisible();
+  await expect(page.getByText('最小接收数量')).toBeVisible();
   await expect(page.getByText('Preview quote is not signed')).toHaveCount(0);
   await expect(page.getByText('Preview quote is bucketed')).toHaveCount(0);
   await expect(page.getByText('Fast route mode returned early')).toHaveCount(0);
@@ -24,9 +24,10 @@ test('user can quote and submit an exact-input swap', async ({ page }) => {
   await expect(page.getByText('报价来源')).toHaveCount(0);
   await expect(page.getByText('缓存状态')).toHaveCount(0);
 
-  await page.getByRole('button', { name: '连接钱包' }).click();
+  await connectMockWallet(page);
   await expect(page.getByRole('button', { name: /0x1111/ })).toBeVisible();
-  await page.getByRole('button', { name: '提交交易' }).click();
+  await expect(page.locator('.swap-cta')).toHaveText('交易');
+  await page.locator('.swap-cta').click();
   await expect(page.getByText('交易已提交')).toBeVisible();
   await expect(page.getByRole('link', { name: '在区块浏览器查看交易' })).toHaveAttribute(
     'href',

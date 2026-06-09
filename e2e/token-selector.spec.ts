@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { encodeAbiParameters } from 'viem';
 import { mockRouteFi } from './mocks/routefi';
-import { installMockWallet } from './mocks/wallet';
+import { connectMockWallet, installMockWallet } from './mocks/wallet';
 
 function uint256(value: bigint): `0x${string}` {
   return `0x${value.toString(16).padStart(64, '0')}`;
@@ -82,7 +82,7 @@ test('pancake-style token selector supports search, balances, copy address, mana
   });
 
   await page.goto('/');
-  await page.getByRole('button', { name: '连接钱包' }).click();
+  await connectMockWallet(page);
   await expect(page.getByRole('button', { name: /0x1111/ })).toBeVisible();
   await page.locator('.token-button').first().click();
 

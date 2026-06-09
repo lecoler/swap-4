@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { installMockWallet } from './mocks/wallet';
+import { connectMockWallet, installMockWallet } from './mocks/wallet';
 
 test('authorized wallet restores after page reload', async ({ page }) => {
   await installMockWallet(page);
 
   await page.goto('/');
-  await page.getByRole('button', { name: '连接钱包' }).click();
+  await connectMockWallet(page);
   await expect(page.getByRole('button', { name: /0x1111/ })).toBeVisible();
 
   await page.reload();
@@ -13,16 +13,17 @@ test('authorized wallet restores after page reload', async ({ page }) => {
   await expect(page.getByRole('button', { name: /0x1111/ })).toBeVisible();
 });
 
-test('mobile header keeps brand compact and hides connected wallet text', async ({ page }) => {
+test('mobile header keeps brand compact and shows compact connected wallet text', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await installMockWallet(page);
 
   await page.goto('/');
-  await page.getByRole('button', { name: '连接钱包' }).click();
+  await connectMockWallet(page);
 
   await expect(page.getByRole('button', { name: /0x1111/ })).toBeVisible();
   await expect(page.locator('.brand-name')).toBeHidden();
-  await expect(page.locator('.wallet-action.connected .wallet-action-label')).toBeHidden();
+  await expect(page.locator('.wallet-action.connected .wallet-action-label-full')).toBeHidden();
+  await expect(page.locator('.wallet-action.connected .wallet-action-label-mobile')).toBeVisible();
   await expect(page.locator('.wallet-action.connected .wallet-action-icon')).toBeVisible();
   await expect(page.locator('.select-control-label-short')).toBeVisible();
   await expect(page.locator('.select-control-label-full')).toBeHidden();
