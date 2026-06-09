@@ -2152,6 +2152,11 @@ html[data-theme='dark'] .explorer-link-icon {
   margin: 0;
 }
 
+.gas-speed-title-wrap {
+  display: inline-block;
+  position: relative;
+}
+
 .gas-speed-title {
   align-items: center;
   display: inline-flex;
@@ -2161,13 +2166,43 @@ html[data-theme='dark'] .explorer-link-icon {
 .gas-speed-help {
   align-items: center;
   background: color-mix(in srgb, var(--muted) 20%, transparent);
+  border: 0;
   border-radius: 999px;
   color: var(--muted);
+  cursor: pointer;
   display: inline-flex;
   font-size: 11px;
+  font-weight: 800;
   height: 16px;
   justify-content: center;
+  padding: 0;
   width: 16px;
+}
+
+.gas-speed-help:hover,
+.gas-speed-help:focus-visible {
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel-elevated));
+  color: var(--accent);
+  outline: 0;
+}
+
+.gas-speed-tooltip {
+  background: var(--panel-elevated);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
+  border-radius: 12px;
+  box-shadow: 0 14px 32px color-mix(in srgb, var(--shadow) 24%, transparent);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+  left: 0;
+  line-height: 1.55;
+  margin: 0;
+  max-width: min(310px, calc(100vw - 48px));
+  padding: 10px 12px;
+  position: absolute;
+  top: calc(100% + 8px);
+  width: max-content;
+  z-index: 5;
 }
 
 .setting-copy p {

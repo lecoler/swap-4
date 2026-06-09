@@ -227,6 +227,7 @@ export const enUS = {
     close: 'Close settings',
     darkMode: 'Dark mode',
     gasSpeedTitle: 'Default transaction speed (GWEI)',
+    gasSpeedHelpLabel: 'Default transaction speed info',
     gasSpeedHelp: 'Adjust the gas price for on-chain actions. Default uses the gas price queried from the connected node; if the query fails, no gas parameter is sent.',
     gasDefault: 'Default',
     gasLowest: 'Lowest',

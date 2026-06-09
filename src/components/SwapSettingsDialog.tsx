@@ -45,6 +45,7 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
   const customInputRef = useRef<HTMLInputElement>(null);
   const [customValue, setCustomValue] = useState(() => (isPreset ? '' : formatSlippagePercent(props.slippageBps)));
   const [customEditing, setCustomEditing] = useState(false);
+  const [gasHelpOpen, setGasHelpOpen] = useState(false);
   const activePreset = isPreset && !customEditing ? props.slippageBps : null;
   const customActive = customEditing || !isPreset;
   const customPercent = parseSlippagePercent(customValue);
@@ -89,12 +90,30 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
       </div>
       <div class="gas-speed-setting">
         <div class="setting-copy">
-          <h3 class="gas-speed-title">
-            <span>{t('settings.gasSpeedTitle')}</span>
-            <span class="gas-speed-help" title={t('settings.gasSpeedHelp')} aria-label={t('settings.gasSpeedHelp')}>
-              ?
-            </span>
-          </h3>
+          <div class="gas-speed-title-wrap">
+            <h3 class="gas-speed-title">
+              <span>{t('settings.gasSpeedTitle')}</span>
+              <button
+                class="gas-speed-help"
+                type="button"
+                aria-label={t('settings.gasSpeedHelpLabel')}
+                aria-expanded={gasHelpOpen}
+                aria-describedby={gasHelpOpen ? 'gas-speed-help-popover' : undefined}
+                onClick={() => setGasHelpOpen((open) => !open)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') setGasHelpOpen(false);
+                }}
+              >
+                ?
+              </button>
+            </h3>
+            {/* 点击问号打开轻弹层，移动端也能查看 gas 说明。 */}
+            {gasHelpOpen ? (
+              <p class="gas-speed-tooltip" id="gas-speed-help-popover" role="tooltip">
+                {t('settings.gasSpeedHelp')}
+              </p>
+            ) : null}
+          </div>
         </div>
         <div class="gas-speed-control" role="group" aria-label={t('settings.gasSpeedTitle')}>
           {props.gasOptions.map((option) => {

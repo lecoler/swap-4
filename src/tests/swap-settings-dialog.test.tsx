@@ -105,4 +105,30 @@ describe('SwapSettingsDialog', () => {
 
     expect(onGasSpeedChange).toHaveBeenCalledWith('fast');
   });
+
+  it('opens gas speed help popover from the question icon', () => {
+    render(
+      <SwapSettingsDialog
+        open
+        themeMode="light"
+        slippageBps={100}
+        gasOptions={gasOptions}
+        selectedGasSpeed="default"
+        onClose={vi.fn()}
+        onThemeChange={vi.fn()}
+        onSlippage={vi.fn()}
+        onGasSpeedChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('tooltip')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '默认交易速度说明' }));
+
+    expect(screen.getByRole('tooltip').textContent).toContain('调整您链上操作的 gas 价格');
+
+    fireEvent.click(screen.getByRole('button', { name: '默认交易速度说明' }));
+
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
 });

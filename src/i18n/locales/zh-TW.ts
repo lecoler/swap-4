@@ -227,6 +227,7 @@ export const zhTW = {
     close: '關閉設定',
     darkMode: '深色模式',
     gasSpeedTitle: '預設交易速度（GWEI）',
+    gasSpeedHelpLabel: '預設交易速度說明',
     gasSpeedHelp: '調整鏈上操作的 gas 價格。預設會使用目前連接節點查詢到的 gas price；查詢失敗時不主動傳 gas 參數。',
     gasDefault: '預設',
     gasLowest: '最低',
