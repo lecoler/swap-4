@@ -56,6 +56,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 多源最优报价 | 当前不做多源竞价，后续接更多内盘时再扩展 |
 | 流动性高级仓位发现 | V3/V4 CL 支持 position id 管理；Pancake Infinity Bin 仍需要用户输入 ERC1155 token ids，后续如引入索引器再扩展自动发现 |
 | 流动性追加仓位 | 当前添加流动性以新建/基础添加路径为主，继续添加到已有 V3/V4 仓位可单独规划 |
+| 流动性 V3/V4 UI | V3/V4 添加和管理 UI 尚未完成大改，range/Bin 输入抽取暂缓，详见 `docs/todo.md` |
 | 生产后端部署 | 生产静态站点如果不同源访问 RouteFi，需要后端 CORS 或同源反向代理 |
 
 ## 文档保留规则
@@ -66,6 +67,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/backend-integration-check.md` | 当前后端/第三方接口接入说明 |
 | `docs/performance-budget.md` | 当前构建体积和首屏性能预算 |
 | `docs/frontend-reuse-guide.md` | 前端共享组件、hooks、工具方法复用索引，新页面/新功能开发前优先查阅 |
+| `docs/todo.md` | 暂不适合立即执行但需要保留上下文的 TODO 备忘 |
 | `docs/plans/README.md` | 计划文件索引 |
 | `docs/plans/2026-06-05-momoswap-four-flap-full-trade.md` | Four/Flap 内盘核心交易与边界状态计划 |
 | `docs/plans/2026-06-05-momoswap-liquidity-pair-management.md` | 流动性页面与 adapter 长期计划 |

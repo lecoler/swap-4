@@ -1,0 +1,23 @@
+# MomoSwap TODO 备忘
+
+更新时间：2026-06-09
+
+本文档记录暂不适合立即执行、但后续容易遗忘的待办事项。执行具体开发前，应先检查 `docs/project-status.md`、`docs/frontend-reuse-guide.md` 和本文件，确认当前优先级是否仍然成立。
+
+## 暂缓事项
+
+| 事项 | 当前状态 | 暂缓原因 | 重新启动条件 | 建议落点 |
+| --- | --- | --- | --- | --- |
+| V3/V4 流动性 UI 大改后的 range/Bin 输入抽取 | 暂缓 | V3/V4 添加和管理流动性的 UI 结构尚未完成大改，过早抽取 `useLiquidityRangeInputs` 容易固化旧交互 | V3/V4 UI 方案确认，并完成主要页面结构调整后 | `src/liquidity/use-liquidity-range-inputs.ts` |
+
+## 处理备注
+
+- 暂缓期间不要优先抽取 `useLiquidityRangeInputs`，除非 V3/V4 UI 大改已经进入实现阶段。
+- 如果 V3/V4 UI 大改后仍保留 tick、价格区间、Bin 数量、active id、Bin ids 等输入状态，再统一抽成 hook。
+- 如果 V3/V4 UI 改成分面板或分步骤表单，应先确定组件边界，再决定 hook 是按协议拆分还是统一管理。
+
+## 维护规则
+
+- 已恢复执行的事项，应从“暂缓事项”移动到对应计划文档或 `docs/frontend-reuse-guide.md` 的候选项。
+- 已完成的事项，应从本文档移除，并在相关 docs 中记录最终复用入口。
+- 如果某项 TODO 已不再适用，应直接删除，避免误导后续开发。

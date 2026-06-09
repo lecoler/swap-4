@@ -96,10 +96,11 @@
 
 | 候选项 | 建议落点 | 原因 |
 | --- | --- | --- |
-| `useLiquidityRangeInputs` | `src/liquidity/use-liquidity-range-inputs.ts` | V3/V4 tick 与 Infinity Bin 输入规则复杂，抽出后更容易单测 |
 | 流动性提交编排 hook | `src/liquidity/use-liquidity-submit.ts` | 添加、移除、授权、等待确认和错误归一可以从页面中进一步下沉 |
 | `LiquidityPairSelector` | `src/liquidity/components/LiquidityPairSelector.tsx` | 代币 A/B、反选、池查询入口属于稳定 UI 组合 |
 | `AddLiquidityPanel`、`ManageLiquidityPanel` | `src/liquidity/components/` | 添加和管理 tab 面板后续继续增长时，应从页面编排中拆出 |
+
+V3/V4 range/Bin 输入抽取已暂缓，待 V3/V4 流动性 UI 大改完成后再评估，详见 `docs/todo.md`。
 
 ## 文档维护规则
 
