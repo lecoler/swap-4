@@ -52,6 +52,7 @@
 | `TokenRiskDialog` | `src/components/TokenRiskDialog.tsx` | GoPlus 风险详情 | `SwapPage` |
 | `SwapChartDialog` | `src/components/SwapChartDialog.tsx` | K 线弹层 | `SwapPage` |
 | `LiquidityPairSelector` | `src/liquidity/components/LiquidityPairSelector.tsx` | 流动性页面代币 A/B 选择组合 | `LiquidityPage` |
+| `AddLiquidityPanel` | `src/liquidity/components/AddLiquidityPanel.tsx` | 流动性添加 tab 的输入、价格预览、提交状态和错误展示 | `LiquidityPage` |
 
 ## 流动性 hooks
 
@@ -98,7 +99,7 @@
 
 | 候选项 | 建议落点 | 原因 |
 | --- | --- | --- |
-| `AddLiquidityPanel`、`ManageLiquidityPanel` | `src/liquidity/components/` | 添加和管理 tab 面板后续继续增长时，应从页面编排中拆出 |
+| `ManageLiquidityPanel` | `src/liquidity/components/ManageLiquidityPanel.tsx` | 管理 tab 面板包含查询结果、移除、领取手续费和空仓位销毁，后续应从页面编排中拆出 |
 
 V3/V4 range/Bin 输入抽取已暂缓，待 V3/V4 流动性 UI 大改完成后再评估，详见 `docs/todo.md`。
 

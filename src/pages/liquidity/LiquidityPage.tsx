@@ -4,7 +4,6 @@ import { getEnv } from '../../config/env';
 import { formatOnChainError } from '../../errors/onchain-error';
 import { SelectControl } from '../../components/SelectControl';
 import { TokenAvatar } from '../../components/TokenAvatar';
-import { AmountBox } from '../../components/AmountBox';
 import { Button } from '../../components/Button';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import { LoadingInline } from '../../components/LoadingInline';
@@ -22,6 +21,7 @@ import { useLiquidityTokenRegistry } from '../../liquidity/use-liquidity-token-r
 import { useLiquidityTokenBalances } from '../../liquidity/use-liquidity-token-balances';
 import { useLiquiditySubmit } from '../../liquidity/use-liquidity-submit';
 import { LiquidityPairSelector } from '../../liquidity/components/LiquidityPairSelector';
+import { AddLiquidityPanel } from '../../liquidity/components/AddLiquidityPanel';
 import {
   calculateInitialPrice,
   calculateV2CounterAmount,
@@ -819,181 +819,65 @@ export function LiquidityPage(props: LiquidityPageProps) {
         </div>
 
         {activeTab === 'add' ? (
-          <div class="liquidity-action-card liquidity-action-page">
-            {tokenA && tokenB && dexType ? (
-              <div class="liquidity-action-section">
-                {poolLookup.loading ? (
-                  <p class="liquidity-status-line">
-                    <LoadingInline label={t('liquidity.checkingPair')} />
-                    <span>{t('liquidity.checkingPair')}</span>
-                  </p>
-                ) : poolLookup.error ? (
-                  <p class="liquidity-action-hint">{poolLookup.error}</p>
-                ) : null}
-                {canBuildClRangeAction || canBuildBinAction ? (
-                  <>
-                    {initialPriceTokens ? (
-                      <label class="liquidity-percent-field">
-                        <span>
-                          {t('liquidity.initialPrice', {
-                            token0: initialPriceTokens.token0.symbol,
-                            token1: initialPriceTokens.token1.symbol,
-                          })}
-                        </span>
-                        <input
-                          value={initialPriceInput}
-                          inputMode="decimal"
-                          onInput={(event) => setInitialPriceInput(event.currentTarget.value)}
-                        />
-                      </label>
-                    ) : null}
-                    {canBuildClRangeAction ? (
-                      <>
-                        <p class="liquidity-action-hint">
-                          {canBuildV4ClAction ? t('liquidity.v4ClTickRangeHint') : t('liquidity.v3TickRangeHint')}
-                        </p>
-                        {canBuildV3Action ? (
-                          <div class="liquidity-action-grid">
-                            <label>
-                              <span>{priceRangeLabel}</span>
-                              <input
-                                value={priceLowerInput}
-                                inputMode="decimal"
-                                placeholder={t('liquidity.priceLower')}
-                                onInput={(event) => syncV3PriceTick('lower', event.currentTarget.value)}
-                              />
-                            </label>
-                            <label>
-                              <span>{t('liquidity.priceUpper')}</span>
-                              <input
-                                value={priceUpperInput}
-                                inputMode="decimal"
-                                placeholder={t('liquidity.priceUpper')}
-                                onInput={(event) => syncV3PriceTick('upper', event.currentTarget.value)}
-                              />
-                            </label>
-                          </div>
-                        ) : null}
-                        <div class="liquidity-action-grid">
-                          <label>
-                            <span>{t('liquidity.tickLower')}</span>
-                            <input
-                              value={tickLowerInput}
-                              inputMode="numeric"
-                              onInput={(event) => {
-                                setPriceLowerInput('');
-                                setTickLowerInput(event.currentTarget.value);
-                              }}
-                            />
-                          </label>
-                          <label>
-                            <span>{t('liquidity.tickUpper')}</span>
-                            <input
-                              value={tickUpperInput}
-                              inputMode="numeric"
-                              onInput={(event) => {
-                                setPriceUpperInput('');
-                                setTickUpperInput(event.currentTarget.value);
-                              }}
-                            />
-                          </label>
-                        </div>
-                      </>
-                    ) : null}
-                    {canBuildBinAction ? (
-                      <>
-                        <p class="liquidity-action-hint">{t('liquidity.v4BinRangeHint')}</p>
-                        <div class="liquidity-action-grid">
-                          <label>
-                            <span>{t('liquidity.binCountX')}</span>
-                            <input value={binCountXInput} inputMode="numeric" onInput={(event) => setBinCountXInput(event.currentTarget.value)} />
-                          </label>
-                          <label>
-                            <span>{t('liquidity.binCountY')}</span>
-                            <input value={binCountYInput} inputMode="numeric" onInput={(event) => setBinCountYInput(event.currentTarget.value)} />
-                          </label>
-                        </div>
-                        {v4PoolNeedsInitialization ? (
-                          <label class="liquidity-percent-field">
-                            <span>{t('liquidity.binInitialActiveId')}</span>
-                            <input
-                              value={binInitialActiveIdInput}
-                              inputMode="numeric"
-                              onInput={(event) => setBinInitialActiveIdInput(event.currentTarget.value)}
-                            />
-                          </label>
-                        ) : null}
-                        <label class="liquidity-percent-field">
-                          <span>{t('liquidity.binIdSlippage')}</span>
-                          <input value={binIdSlippageInput} inputMode="numeric" onInput={(event) => setBinIdSlippageInput(event.currentTarget.value)} />
-                        </label>
-                      </>
-                    ) : null}
-                  </>
-                ) : null}
-                <div class="liquidity-amount-stack">
-                  <AmountBox
-                    label={tokenA.symbol}
-                    amount={amountA}
-                    token={tokenA}
-                    balance={tokenABalance}
-                    usd={liquidityValuation?.amountInUsd}
-                    onAmount={(value) => updateLiquidityAmount('tokenA', value)}
-                    onToken={() => setSelectorSide('tokenA')}
-                    onQuick={(percent) => quickLiquidityAmount('tokenA', percent)}
-                  />
-                  <AmountBox
-                    label={tokenB.symbol}
-                    amount={amountB}
-                    token={tokenB}
-                    balance={tokenBBalance}
-                    usd={liquidityValuation?.amountOutUsd}
-                    onAmount={(value) => updateLiquidityAmount('tokenB', value)}
-                    onToken={() => setSelectorSide('tokenB')}
-                    onQuick={(percent) => quickLiquidityAmount('tokenB', percent)}
-                  />
-                </div>
-                {tokenA && tokenB && v2InitialPriceAtoB && v2InitialPriceBtoA ? (
-                  <div class="liquidity-initial-price-preview">
-                    <span class="liquidity-initial-price-title">{t('liquidity.initialPricePreviewTitle')}</span>
-                    <div class="liquidity-initial-price-row">
-                      <span>{t('liquidity.initialPricePreviewLine', { base: tokenA.symbol })}</span>
-                      <strong>{`${v2InitialPriceAtoB} ${tokenB.symbol}`}</strong>
-                    </div>
-                    <div class="liquidity-initial-price-row">
-                      <span>{t('liquidity.initialPricePreviewLine', { base: tokenB.symbol })}</span>
-                      <strong>{`${v2InitialPriceBtoA} ${tokenA.symbol}`}</strong>
-                    </div>
-                  </div>
-                ) : null}
-                <Button
-                  variant="primary"
-                  block
-                  disabled={effectiveAddLiquidityButtonState.disabled}
-                  loading={liquiditySubmitting}
-                  onClick={() => void submitAddLiquidity()}
-                >
-                  {effectiveAddLiquidityButtonState.label}
-                </Button>
-              </div>
-            ) : (
-              <div class="liquidity-action-section">
-                <p>{t('liquidity.queryMissingInput')}</p>
-                <Button
-                  variant="primary"
-                  block
-                  disabled={effectiveAddLiquidityButtonState.disabled}
-                  loading={liquiditySubmitting}
-                  onClick={() => void submitAddLiquidity()}
-                >
-                  {effectiveAddLiquidityButtonState.label}
-                </Button>
-              </div>
-            )}
-            {shouldShowActionStatus ? <p class="liquidity-action-status">{actionStatus}</p> : null}
-            {actionHash ? <p class="liquidity-action-status">{compactAddress(actionHash)}</p> : null}
-            <ErrorBanner message={actionError} />
-          </div>
+          <AddLiquidityPanel
+            tokenA={tokenA}
+            tokenB={tokenB}
+            dexType={dexType}
+            poolLoading={poolLookup.loading}
+            poolError={poolLookup.error}
+            canBuildClRangeAction={canBuildClRangeAction}
+            canBuildBinAction={canBuildBinAction}
+            canBuildV3Action={canBuildV3Action}
+            canBuildV4ClAction={canBuildV4ClAction}
+            v4PoolNeedsInitialization={v4PoolNeedsInitialization}
+            initialPriceTokens={initialPriceTokens}
+            initialPriceInput={initialPriceInput}
+            priceRangeLabel={priceRangeLabel}
+            priceLowerInput={priceLowerInput}
+            priceUpperInput={priceUpperInput}
+            tickLowerInput={tickLowerInput}
+            tickUpperInput={tickUpperInput}
+            binCountXInput={binCountXInput}
+            binCountYInput={binCountYInput}
+            binInitialActiveIdInput={binInitialActiveIdInput}
+            binIdSlippageInput={binIdSlippageInput}
+            amountA={amountA}
+            amountB={amountB}
+            tokenABalance={tokenABalance}
+            tokenBBalance={tokenBBalance}
+            amountAUsd={liquidityValuation?.amountInUsd}
+            amountBUsd={liquidityValuation?.amountOutUsd}
+            v2InitialPriceAtoB={v2InitialPriceAtoB}
+            v2InitialPriceBtoA={v2InitialPriceBtoA}
+            buttonState={effectiveAddLiquidityButtonState}
+            liquiditySubmitting={liquiditySubmitting}
+            shouldShowActionStatus={shouldShowActionStatus}
+            actionStatus={actionStatus}
+            actionHash={actionHash}
+            actionError={actionError}
+            onAmountA={(value) => updateLiquidityAmount('tokenA', value)}
+            onAmountB={(value) => updateLiquidityAmount('tokenB', value)}
+            onSelectTokenA={() => setSelectorSide('tokenA')}
+            onSelectTokenB={() => setSelectorSide('tokenB')}
+            onQuickTokenA={(percent) => quickLiquidityAmount('tokenA', percent)}
+            onQuickTokenB={(percent) => quickLiquidityAmount('tokenB', percent)}
+            onInitialPriceInput={setInitialPriceInput}
+            onPriceLowerInput={(value) => syncV3PriceTick('lower', value)}
+            onPriceUpperInput={(value) => syncV3PriceTick('upper', value)}
+            onTickLowerInput={(value) => {
+              setPriceLowerInput('');
+              setTickLowerInput(value);
+            }}
+            onTickUpperInput={(value) => {
+              setPriceUpperInput('');
+              setTickUpperInput(value);
+            }}
+            onBinCountXInput={setBinCountXInput}
+            onBinCountYInput={setBinCountYInput}
+            onBinInitialActiveIdInput={setBinInitialActiveIdInput}
+            onBinIdSlippageInput={setBinIdSlippageInput}
+            onSubmit={() => void submitAddLiquidity()}
+          />
         ) : (
           <>
             <Button
