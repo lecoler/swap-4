@@ -1,13 +1,14 @@
 # MomoSwap Plans Index
 
-更新时间：2026-06-05
+更新时间：2026-06-09
 
 ## 当前有效计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-06-05-momoswap-four-flap-full-trade.md` | 进行中 | 当前主计划。已完成 BSC Four/Flap owner 检测、募集币自动校正、exactIn 询价、交易明细、交易提交与基础回归；后续继续按实测补边界状态。 |
-| `2026-06-05-momoswap-liquidity-pair-management.md` | 进行中 | 流动性页面计划。已完成懒加载页面壳、DEX 配置、adapter registry、复用 swap 代币选择组件，以及 Pancake/Uniswap V2 adapter 基础能力。 |
+| `2026-06-05-momoswap-four-flap-full-trade.md` | 进行中 | Four/Flap 主计划。已完成 BSC owner 检测、募集币自动校正、exactIn 询价、交易明细、交易提交、授权与基础回归；后续继续按真实样本补发射完成、募集结束、不可交易等边界状态。 |
+| `2026-06-05-momoswap-liquidity-pair-management.md` | 进行中 | 流动性长期计划。已完成懒加载页面、DEX 配置、adapter registry、共享代币选择、V2/V3/V4 查询、添加、撤出、领取和部分空仓位清理；后续维护高级仓位发现和协议差异。 |
+| `2026-06-08-momoswap-liquidity-tabs-add-manage.md` | 已执行 | 已完成 `管理流动性 / 添加流动性` 双 tab 重构、共享选择状态、添加 tab 后台查池、管理 tab 查询仓位，以及 100% 撤出后的空仓位清理尝试。 |
 | `2026-06-05-momoswap-balance-refresh-and-startup-check.md` | 已执行 | 余额刷新与首屏启动检查记录。已确认首页余额不轮询、选择代币余额 30 秒缓存，并修复默认首屏误加载内盘 resolver/createTransport 的问题。 |
 | `2026-06-04-momoswap-quote-source-four-flap.md` | 历史参考 | QuoteSource/Four/Flap 询价架构计划，核心内容已并入当前 Four/Flap 主计划，不再作为独立执行入口。 |
 
@@ -29,7 +30,9 @@
 | K线弹层 | K线弹层、输入/输出代币切换、基础坐标与价格展示。 |
 | 询价架构 | `QuoteSource`、registry、RouteFi source、Four/Flap source、静默询价轮询。 |
 | 现价轮询 | USD 现价固定间隔刷新，失败静默，GeckoTerminal 429 退避。 |
-| Four/Flap 内盘 | BSC owner 检测、募集币自动校正、Flap 接收框只读、内盘交易明细、DEX 图标、交易提交。 |
+| Four/Flap 内盘 | BSC owner 检测、募集币自动校正、Flap 接收框只读、内盘交易明细、DEX 图标、授权、交易提交和历史记录。 |
+| 流动性页面 | `/liquidity` 懒加载、管理/添加双 tab、共享 DEX/费率/代币选择、添加 tab 后台查池、管理 tab 查询仓位。 |
+| 流动性 adapter | Pancake/Uniswap V2、V3、V4 adapter 按需加载；V2/V3/V4 支持官方地址配置、池查询、添加、撤出和已实现的领取/清理能力。 |
 
 ## 尚未完成或后续单独计划
 
@@ -38,6 +41,7 @@
 | Four/Flap exactOut | Flap 暂不支持 exactOut；FourMeme exactOut 暂不作为默认交易路径。 |
 | 内盘边界状态 | 发射完成、募集结束、不可交易按钮文案等仍需继续按 MuskSwap 实测补齐。 |
 | 多源最优报价 | 当前不做多源竞价；后续如要接其他内盘，可在 `QuoteSource` 上扩展。 |
+| V3/V4 高级仓位 | 继续添加到已有仓位、自动发现 Pancake Infinity Bin ERC1155 token ids、索引器接入等单独规划。 |
 
 ## 已清理的过时计划
 

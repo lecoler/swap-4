@@ -1,6 +1,6 @@
 # MomoSwap Four/Flap 内盘完整交易接入计划
 
-更新时间：2026-06-05
+更新时间：2026-06-09
 
 ## 目标
 
@@ -13,13 +13,13 @@
 | FourMeme exactIn 询价 | 已接入前端合约读取 |
 | Flap exactIn 询价 | 已接入前端合约读取 |
 | RouteFi 普通兑换交易 | 已完成 |
-| Four/Flap 交易提交 | 未完成 |
-| Four/Flap 授权判断 | 未完成 |
-| Four/Flap 滑点保护 | 未完成 |
-| Four/Flap 交易记录 | 未完成 |
-| Four/Flap 内盘检测增强 | 未完成 |
-| Four/Flap 交易明细展示 | 未完成 |
-| Four/Flap exactOut | 暂不作为第一阶段目标 |
+| Four/Flap 交易提交 | 已接入核心提交路径 |
+| Four/Flap 授权判断 | 已接入 ERC20 allowance 与授权流程 |
+| Four/Flap 滑点保护 | 已接入交易构造阶段的最小接收/最大支付保护 |
+| Four/Flap 交易记录 | 已接入本地交易历史 |
+| Four/Flap 内盘检测增强 | 已接入 BSC owner 检测、募集币候选过滤和募集币自动校正 |
+| Four/Flap 交易明细展示 | 已接入内盘专属字段、DEX 图标和三语文案 |
+| Four/Flap exactOut | Flap 暂不支持；FourMeme 已有交易构造测试，但不作为默认交易路径开放 |
 
 ## 已确认约束与测试样本
 
