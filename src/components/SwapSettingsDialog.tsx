@@ -5,6 +5,7 @@ import type { ThemeMode } from '../theme/theme';
 import { formatGasSpeedOptionLabel, type GasSpeedKey, type GasSpeedOption } from '../wallet/gas-speed';
 import { BaseDialog } from './BaseDialog';
 import { MoonModeIcon, SunModeIcon } from './ThemeModeIcons';
+import { Tooltip } from './Tooltip';
 
 interface SwapSettingsDialogProps {
   open: boolean;
@@ -45,7 +46,6 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
   const customInputRef = useRef<HTMLInputElement>(null);
   const [customValue, setCustomValue] = useState(() => (isPreset ? '' : formatSlippagePercent(props.slippageBps)));
   const [customEditing, setCustomEditing] = useState(false);
-  const [gasHelpOpen, setGasHelpOpen] = useState(false);
   const activePreset = isPreset && !customEditing ? props.slippageBps : null;
   const customActive = customEditing || !isPreset;
   const customPercent = parseSlippagePercent(customValue);
@@ -90,30 +90,12 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
       </div>
       <div class="gas-speed-setting">
         <div class="setting-copy">
-          <div class="gas-speed-title-wrap">
-            <h3 class="gas-speed-title">
-              <span>{t('settings.gasSpeedTitle')}</span>
-              <button
-                class="gas-speed-help"
-                type="button"
-                aria-label={t('settings.gasSpeedHelpLabel')}
-                aria-expanded={gasHelpOpen}
-                aria-describedby={gasHelpOpen ? 'gas-speed-help-popover' : undefined}
-                onClick={() => setGasHelpOpen((open) => !open)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Escape') setGasHelpOpen(false);
-                }}
-              >
-                ?
-              </button>
-            </h3>
-            {/* 点击问号打开轻弹层，移动端也能查看 gas 说明。 */}
-            {gasHelpOpen ? (
-              <p class="gas-speed-tooltip" id="gas-speed-help-popover" role="tooltip">
-                {t('settings.gasSpeedHelp')}
-              </p>
-            ) : null}
-          </div>
+          <h3 class="gas-speed-title">
+            <span>{t('settings.gasSpeedTitle')}</span>
+            <Tooltip className="gas-speed-help" label={t('settings.gasSpeedHelpLabel')} content={t('settings.gasSpeedHelp')}>
+              ?
+            </Tooltip>
+          </h3>
         </div>
         <div class="gas-speed-control" role="group" aria-label={t('settings.gasSpeedTitle')}>
           {props.gasOptions.map((option) => {

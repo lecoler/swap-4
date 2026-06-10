@@ -2152,18 +2152,12 @@ html[data-theme='dark'] .explorer-link-icon {
   margin: 0;
 }
 
-.gas-speed-title-wrap {
-  display: inline-block;
+.tooltip-root {
+  display: inline-flex;
   position: relative;
 }
 
-.gas-speed-title {
-  align-items: center;
-  display: inline-flex;
-  gap: 6px;
-}
-
-.gas-speed-help {
+.tooltip-trigger {
   align-items: center;
   background: color-mix(in srgb, var(--muted) 20%, transparent);
   border: 0;
@@ -2179,14 +2173,14 @@ html[data-theme='dark'] .explorer-link-icon {
   width: 16px;
 }
 
-.gas-speed-help:hover,
-.gas-speed-help:focus-visible {
+.tooltip-trigger:hover,
+.tooltip-trigger:focus-visible {
   background: color-mix(in srgb, var(--accent) 22%, var(--panel-elevated));
   color: var(--accent);
   outline: 0;
 }
 
-.gas-speed-tooltip {
+.tooltip-popover {
   background: var(--panel-elevated);
   border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
   border-radius: 12px;
@@ -2203,6 +2197,12 @@ html[data-theme='dark'] .explorer-link-icon {
   top: calc(100% + 8px);
   width: max-content;
   z-index: 5;
+}
+
+.gas-speed-title {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
 }
 
 .setting-copy p {

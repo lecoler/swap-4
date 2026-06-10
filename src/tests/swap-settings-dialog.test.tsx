@@ -106,7 +106,7 @@ describe('SwapSettingsDialog', () => {
     expect(onGasSpeedChange).toHaveBeenCalledWith('fast');
   });
 
-  it('opens gas speed help popover from the question icon', () => {
+  it('shows gas speed help popover while the question icon is hovered', () => {
     render(
       <SwapSettingsDialog
         open
@@ -123,11 +123,12 @@ describe('SwapSettingsDialog', () => {
 
     expect(screen.queryByRole('tooltip')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: '默认交易速度说明' }));
+    const helpButton = screen.getByRole('button', { name: '默认交易速度说明' });
+    fireEvent.mouseEnter(helpButton);
 
     expect(screen.getByRole('tooltip').textContent).toContain('GWEI 越高 = 速度越快 = 费用越高');
 
-    fireEvent.click(screen.getByRole('button', { name: '默认交易速度说明' }));
+    fireEvent.mouseLeave(helpButton);
 
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
