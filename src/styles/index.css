@@ -2154,7 +2154,6 @@ html[data-theme='dark'] .explorer-link-icon {
 
 .tooltip-root {
   display: inline-flex;
-  position: relative;
 }
 
 .tooltip-trigger {
@@ -2193,10 +2192,10 @@ html[data-theme='dark'] .explorer-link-icon {
   margin: 0;
   max-width: min(310px, calc(100vw - 48px));
   padding: 10px 12px;
-  position: absolute;
-  top: calc(100% + 8px);
+  pointer-events: none;
+  position: fixed;
   width: max-content;
-  z-index: 5;
+  z-index: 60;
 }
 
 .gas-speed-title {

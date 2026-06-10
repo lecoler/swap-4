@@ -20,6 +20,20 @@ describe('Tooltip', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
+  it('renders the popover outside clipping parents', () => {
+    render(
+      <div style={{ overflow: 'hidden' }}>
+        <Tooltip label="说明" content="不会被裁剪">
+          ?
+        </Tooltip>
+      </div>,
+    );
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '说明' }));
+
+    expect(screen.getByRole('tooltip').parentElement).toBe(document.body);
+  });
+
   it('shows on focus and hides on blur for keyboard users', () => {
     render(
       <Tooltip label="说明" content="键盘内容">
