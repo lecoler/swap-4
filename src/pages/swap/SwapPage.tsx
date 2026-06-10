@@ -51,6 +51,7 @@ import { switchWalletChain } from '../../wallet/eip1193';
 import { supportsAtomicBatch } from '../../wallet/eip5792';
 import type { WalletState } from '../../wallet/wallet-types';
 import { useGasSpeedSettings } from '../../wallet/use-gas-speed-settings';
+import { useBatchSettings } from '../../wallet/use-batch-settings';
 import { resolveGasSpeedOverrides } from '../../wallet/gas-overrides';
 import { QuoteDetails } from '../../components/QuoteDetails';
 import { SwapPanel } from '../../components/SwapPanel';
@@ -250,6 +251,7 @@ export function SwapPage(props: SwapPageProps) {
   const SwapChartDialog = useLazyComponent(chartOpen, loadSwapChartDialog);
   const TokenRiskDialog = useLazyComponent(Boolean(riskDialogSide), loadTokenRiskDialog);
   const gasSettings = useGasSpeedSettings({ chainId, wallet });
+  const batchSettings = useBatchSettings({ wallet });
 
   const customTokens = useMemo(() => getCustomTokens(chainId), [chainId, tokens.length]);
   const activeAmount = editedSide === 'pay' ? payAmount : receiveAmount;
@@ -910,17 +912,19 @@ export function SwapPage(props: SwapPageProps) {
       setFinalQuote(resolvedFinalQuote);
 
       if (resolvedFinalQuote.needApprove) {
-        const batchSupported = await supportsAtomicBatch(activeWallet);
-        if (batchSupported) {
-          setStatus('batchSubmitting');
-          const { submitBatchedFinalQuote } = await import('../../wallet/transactions');
-          const result = await submitBatchedFinalQuote(activeWallet, resolvedFinalQuote, { gasOverrides: currentGasOverrides() });
-          if (result.swapHash) recordSubmittedTrade(result.swapHash);
-          else {
-            setTxStatus(t('swap.batchSubmitted'));
-            setStatus('previewReady');
+        if (batchSettings.gasSavingEnabled) {
+          const batchSupported = await supportsAtomicBatch(activeWallet);
+          if (batchSupported) {
+            setStatus('batchSubmitting');
+            const { submitBatchedFinalQuote } = await import('../../wallet/transactions');
+            const result = await submitBatchedFinalQuote(activeWallet, resolvedFinalQuote, { gasOverrides: currentGasOverrides() });
+            if (result.swapHash) recordSubmittedTrade(result.swapHash);
+            else {
+              setTxStatus(t('swap.batchSubmitted'));
+              setStatus('previewReady');
+            }
+            return;
           }
-          return;
         }
         setStatus('approveReady');
         return;
@@ -1179,10 +1183,14 @@ export function SwapPage(props: SwapPageProps) {
           gasOptions={gasSettings.gasOptions}
           selectedGasSpeed={gasSettings.selectedGasSpeed}
           gasLoading={gasSettings.gasLoading}
+          gasSavingEnabled={batchSettings.gasSavingEnabled}
+          gasSavingDisabled={batchSettings.gasSavingDisabled}
+          gasSavingUnsupported={batchSettings.gasSavingDisabled && !batchSettings.gasSavingChecking}
           onClose={() => setSettingsOpen(false)}
           onThemeChange={props.onThemeChange ?? (() => undefined)}
           onSlippage={updateSlippageBps}
           onGasSpeedChange={gasSettings.onGasSpeedChange}
+          onGasSavingChange={batchSettings.onGasSavingChange}
         />
       ) : null}
       {SwapChartDialog ? (

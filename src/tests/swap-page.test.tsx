@@ -513,6 +513,9 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    const gasSavingSwitch = await screen.findByRole('switch', { name: '节省 Gas' });
+    await waitFor(() => expect((gasSavingSwitch as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(gasSavingSwitch);
     fireEvent.click(await screen.findByRole('button', { name: '快速 (6)' }));
     fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
 
@@ -537,6 +540,41 @@ describe('SwapPage quote timing', () => {
     );
     expect(submitApproveTx).not.toHaveBeenCalled();
     expect(submitSwapTx).not.toHaveBeenCalled();
+  });
+
+  it('splits approve and swap when gas saving setting is off even if wallet supports atomic batch', async () => {
+    vi.mocked(supportsAtomicBatch).mockResolvedValue(true);
+    const fetcher = createFetchMock([bnb, usdt], {
+      finalQuoteId: 'fq_1',
+      needApprove: true,
+      approveTx: {
+        to: '0x2222222222222222222222222222222222222222',
+        data: '0x1234',
+      },
+      swapTx: {
+        to: '0x3333333333333333333333333333333333333333',
+        data: '0x5678',
+      },
+    });
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+
+    fireEvent.click(screen.getByRole('button', { name: '交易' }));
+    await flushEffects();
+
+    await waitFor(() => expect(screen.getByText('授权 BNB')).toBeTruthy());
+    expect(submitBatchedFinalQuote).not.toHaveBeenCalled();
   });
 
   it('splits approve and swap when EIP-5792 atomic batch is unsupported', async () => {
