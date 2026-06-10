@@ -106,7 +106,7 @@
 
 | 候选项 | 建议落点 | 原因 |
 | --- | --- | --- |
-| `ManageLiquidityPanel` | `src/liquidity/components/ManageLiquidityPanel.tsx` | 管理 tab 面板包含查询结果、移除、领取手续费和空仓位销毁，后续应从页面编排中拆出 |
+| `ManageLiquidityPanel` | `src/liquidity/components/ManageLiquidityPanel.tsx` | 管理 tab 面板包含查询结果、移除、V3 领取收益、V4 领取手续费和空仓位销毁，后续应从页面编排中拆出 |
 
 V3/V4 range/Bin 输入抽取已暂缓，待 V3/V4 流动性 UI 大改完成后再评估，详见 `docs/todo.md`。
 

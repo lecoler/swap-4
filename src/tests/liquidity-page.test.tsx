@@ -429,6 +429,8 @@ describe('LiquidityPage', () => {
       lpBalance: string;
       token0: `0x${string}`;
       token1: `0x${string}`;
+      reserve0?: string;
+      reserve1?: string;
     }) => void;
     const selectedPositionPromise = new Promise<{
       hasPosition: boolean;
@@ -436,6 +438,8 @@ describe('LiquidityPage', () => {
       lpBalance: string;
       token0: `0x${string}`;
       token1: `0x${string}`;
+      reserve0?: string;
+      reserve1?: string;
     }>((resolve) => {
       resolveSelectedPosition = resolve;
     });
@@ -447,6 +451,8 @@ describe('LiquidityPage', () => {
         lpBalance: '1000',
         token0: '0x0000000000000000000000000000000000000000' as `0x${string}`,
         token1: '0x55d398326f99059ff775485246999027b3197955' as `0x${string}`,
+        reserve0: '1000000000000000000',
+        reserve1: '2500000000000000000',
       });
     });
     registerLiquidityAdapter('pancake-v3', async () => ({
@@ -476,7 +482,8 @@ describe('LiquidityPage', () => {
     await waitFor(() => expect(getUserPosition).toHaveBeenCalledWith(expect.objectContaining({ positionId: '123' })));
     expect(screen.getByText(/LP 余额/)).toBeTruthy();
     expect(screen.getAllByText('正在读取仓位').length).toBeGreaterThan(0);
-    const collectFeesButton = screen.getByRole('button', { name: '领取手续' });
+    expectTextIncludes('1 BNB + 2.5 USDT');
+    const collectFeesButton = screen.getByRole('button', { name: '领取收益' });
     expect(collectFeesButton.closest('.liquidity-position-field-row')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '领取手续费' })).toBeNull();
     expect(screen.getByRole('slider', { name: '撤出比例' })).toBeTruthy();
@@ -487,6 +494,8 @@ describe('LiquidityPage', () => {
       lpBalance: '1000',
       token0: '0x0000000000000000000000000000000000000000',
       token1: '0x55d398326f99059ff775485246999027b3197955',
+      reserve0: '1000000000000000000',
+      reserve1: '2500000000000000000',
     });
     await waitFor(() => expect(screen.getByRole('button', { name: '撤出流动性' })).toBeTruthy());
   });

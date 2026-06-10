@@ -393,6 +393,10 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const tokenBReserve = getPoolReserveForToken(poolLookup.result, tokenB, selectedConfig?.wrappedNative);
   const withdrawable0 = formatTokenAmount(positionLookup.result?.withdrawable0, poolToken0);
   const withdrawable1 = formatTokenAmount(positionLookup.result?.withdrawable1, poolToken1);
+  // V3 适配器的 reserve0/reserve1 在仓位结果中表示 tokensOwed，可作为当前可领取收益展示；其他协议不复用该字段。
+  const claimableYield0 = canBuildV3Action ? formatTokenAmount(positionLookup.result?.reserve0, poolToken0) : undefined;
+  const claimableYield1 = canBuildV3Action ? formatTokenAmount(positionLookup.result?.reserve1, poolToken1) : undefined;
+  const claimableYieldText = [claimableYield0, claimableYield1].filter(Boolean).join(' + ');
   const priceRangeLabel = v3SortedTokens
     ? t('liquidity.v3PriceRangeLabel', {
         token0: v3SortedTokens.token0.symbol,
@@ -1069,7 +1073,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
                     </>
                   ) : canBuildV3Action && positionLookup.result?.positionIds?.length ? (
                     <div class="liquidity-position-field-row">
-                      {/* V3 将领取手续放到仓位选择右侧，减少 NFT 仓位操作的纵向跳动。 */}
+                      {/* V3 将领取收益放到仓位选择右侧，减少 NFT 仓位操作的纵向跳动。 */}
                       <label class="liquidity-percent-field liquidity-position-field">
                         <span>{t('liquidity.position')}</span>
                         <SelectControl
@@ -1082,14 +1086,21 @@ export function LiquidityPage(props: LiquidityPageProps) {
                           }))}
                         />
                       </label>
-                      <button
-                        class="button secondary liquidity-collect-fees-button"
-                        type="button"
-                        disabled={!props.wallet}
-                        onClick={() => void submitCollectFees()}
-                      >
-                        {collectFeesLabel}
-                      </button>
+                      <div class="liquidity-collect-fees-cluster">
+                        {claimableYieldText ? (
+                          <span class="liquidity-claimable-yield" title={claimableYieldText}>
+                            {claimableYieldText}
+                          </span>
+                        ) : null}
+                        <button
+                          class="button secondary liquidity-collect-fees-button"
+                          type="button"
+                          disabled={!props.wallet}
+                          onClick={() => void submitCollectFees()}
+                        >
+                          {collectFeesLabel}
+                        </button>
+                      </div>
                     </div>
                   ) : null}
                   <div class="liquidity-remove-percent">

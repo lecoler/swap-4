@@ -3465,11 +3465,39 @@ html[data-theme='dark'] .liquidity-tab.active {
   align-items: end;
   display: grid;
   gap: 10px;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: max-content minmax(0, 1fr);
 }
 
 .liquidity-position-field {
+  justify-self: start;
+  max-width: 100%;
   min-width: 0;
+  width: max-content;
+}
+
+.liquidity-position-field .select-control-trigger {
+  min-width: 96px;
+}
+
+.liquidity-collect-fees-cluster {
+  align-items: end;
+  display: inline-flex;
+  gap: 8px;
+  justify-self: end;
+  min-width: 0;
+}
+
+.liquidity-claimable-yield {
+  color: var(--muted);
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 720;
+  line-height: 1.25;
+  max-width: min(180px, 38vw);
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .liquidity-collect-fees-button {

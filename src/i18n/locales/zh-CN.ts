@@ -373,7 +373,7 @@ export const zhCN = {
     positionId: '仓位 ID',
     positionIdRequired: '当前钱包暂无可管理的 V3 仓位。',
     collectFees: '领取手续费',
-    collectFeesShort: '领取手续',
+    collectFeesShort: '领取收益',
     v3FullRange: 'V3 第一版默认使用全区间添加流动性。',
     v3TickRangeHint: '默认使用全区间，可输入价格区间，或按 tickSpacing 输入自定义 tick 区间。',
     v4ClTickRangeHint: '默认使用全区间，可按 tickSpacing 输入自定义 Tick 区间。',
