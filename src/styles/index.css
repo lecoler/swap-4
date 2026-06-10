@@ -3122,6 +3122,46 @@ html[data-theme='dark'] .explorer-link-icon {
   font-size: 12px;
 }
 
+.liquidity-fee-pills {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.liquidity-fee-pill {
+  align-items: center;
+  background: var(--control-bg);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  cursor: pointer;
+  display: inline-flex;
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 760;
+  justify-content: center;
+  line-height: 1.15;
+  min-height: 34px;
+  padding: 7px 14px;
+  transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease, color 160ms ease;
+  white-space: nowrap;
+}
+
+.liquidity-fee-pill:hover,
+.liquidity-fee-pill:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+  outline: 0;
+}
+
+.liquidity-fee-pill.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
 .liquidity-token-actions {
   align-items: center;
   display: flex;

@@ -159,6 +159,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const SwapSettingsDialog = useLazyComponent(settingsOpen, loadSwapSettingsDialog);
   const gasSettings = useGasSpeedSettings({ chainId, wallet: props.wallet });
   const batchSettings = useBatchSettings({ wallet: props.wallet });
+  // V3 费率档位数量固定且需要快速横向比较，按产品要求外置为椭圆按钮；V4 保留下拉以容纳 CL/Bin 分组。
+  const showV3FeeTierButtons = (dexType === 'pancake-v3' || dexType === 'uniswap-v3') && feeOptions.length > 0;
   const currentQueryKey = `${chainId}:${dexType}:${feeTier}:${tokenA?.address ?? ''}:${tokenB?.address ?? ''}`;
   const { poolLookup, setPoolLookup } = useLiquidityPoolLookup({
     activeTab,
@@ -846,7 +848,24 @@ export function LiquidityPage(props: LiquidityPageProps) {
             onSelectTokenA={() => setSelectorSide('tokenA')}
             onSelectTokenB={() => setSelectorSide('tokenB')}
           />
-          {feeOptions.length ? (
+          {feeOptions.length ? showV3FeeTierButtons ? (
+            <div class="liquidity-field liquidity-fee-field">
+              <span>{t('liquidity.feeTier')}</span>
+              <div class="liquidity-fee-pills" role="group" aria-label={t('liquidity.feeTier')}>
+                {feeOptions.map((option) => (
+                  <button
+                    key={option.value}
+                    class={`liquidity-fee-pill${feeTier === option.value ? ' active' : ''}`}
+                    type="button"
+                    aria-pressed={feeTier === option.value}
+                    onClick={() => setFeeTier(option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
             <label class="liquidity-field">
               <span>{t('liquidity.feeTier')}</span>
               <SelectControl

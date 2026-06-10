@@ -117,6 +117,25 @@ describe('LiquidityPage', () => {
     expect(screen.getByRole('option', { name: 'Uniswap V3' })).toBeTruthy();
   });
 
+  it('shows V3 fee tiers as external pill buttons', async () => {
+    render(<LiquidityPage chainId={56} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
+
+    const feeGroup = screen.getByRole('group', { name: '费率档位' });
+    const lowFeeButton = screen.getByRole('button', { name: '0.01%' });
+    const mediumFeeButton = screen.getByRole('button', { name: '0.25%' });
+
+    expect(feeGroup).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '费率档位' })).toBeNull();
+    expect(lowFeeButton.classList.contains('active')).toBe(true);
+
+    fireEvent.click(mediumFeeButton);
+
+    expect(mediumFeeButton.classList.contains('active')).toBe(true);
+  });
+
   it('loads the selected dex adapter only after both tokens are selected', async () => {
     const getPool = vi.fn(async () => ({
       status: 'exists' as const,
