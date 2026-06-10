@@ -31,9 +31,12 @@ interface UseLiquidityPositionLookupOptions {
 
 export function useLiquidityPositionLookup(options: UseLiquidityPositionLookupOptions) {
   const [positionLookup, setPositionLookup] = useState<LiquidityPositionLookupState>({ loading: false });
+  // 手动刷新 nonce 用于交易成功后按当前钱包、池子和仓位条件重新读取仓位。
+  const [refreshNonce, setRefreshNonce] = useState(0);
   const account = options.wallet?.account;
   const tokenAAddress = options.tokenA?.address;
   const tokenBAddress = options.tokenB?.address;
+  const reloadPosition = () => setRefreshNonce((value) => value + 1);
 
   useEffect(() => {
     let ignore = false;
@@ -115,7 +118,8 @@ export function useLiquidityPositionLookup(options: UseLiquidityPositionLookupOp
     options.selectedFeeTier?.poolKind,
     tokenAAddress,
     tokenBAddress,
+    refreshNonce,
   ]);
 
-  return { positionLookup };
+  return { positionLookup, reloadPosition };
 }

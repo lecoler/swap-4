@@ -107,7 +107,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const { tokens, importToken } = useLiquidityTokenRegistry(chainId, loadLiquidityBackendTokens);
   const [tokenA, setTokenA] = useState<Token>();
   const [tokenB, setTokenB] = useState<Token>();
-  const { tokenABalance, tokenBBalance } = useLiquidityTokenBalances({
+  const { tokenABalance, tokenBBalance, reloadBalances } = useLiquidityTokenBalances({
     wallet: props.wallet,
     tokenA,
     tokenB,
@@ -164,7 +164,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
   // V3 费率档位数量固定且需要快速横向比较，按产品要求外置为椭圆按钮；V4 保留下拉以容纳 CL/Bin 分组。
   const showV3FeeTierButtons = (dexType === 'pancake-v3' || dexType === 'uniswap-v3') && feeOptions.length > 0;
   const currentQueryKey = `${chainId}:${dexType}:${feeTier}:${tokenA?.address ?? ''}:${tokenB?.address ?? ''}`;
-  const { poolLookup, setPoolLookup } = useLiquidityPoolLookup({
+  const { poolLookup, reloadPool, setPoolLookup } = useLiquidityPoolLookup({
     activeTab,
     chainId,
     currentQueryKey,
@@ -174,7 +174,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
     tokenA,
     tokenB,
   });
-  const { positionLookup } = useLiquidityPositionLookup({
+  const { positionLookup, reloadPosition } = useLiquidityPositionLookup({
     activeTab,
     binTokenIdsInput,
     chainId,
@@ -556,6 +556,15 @@ export function LiquidityPage(props: LiquidityPageProps) {
     }
   };
 
+  const refreshLiquidityView = async () => {
+    // 链上操作成功后重新读取当前页面数据，避免继续展示旧余额、旧仓位或旧收益。
+    await Promise.allSettled([
+      reloadPool(),
+      reloadPosition(),
+      reloadBalances(),
+    ]);
+  };
+
   const submitAddLiquidity = async () => {
     if (!props.wallet || !tokenA || !tokenB || !dexType || !amountA || !amountB) {
       setActionError(t('liquidity.actionMissingInput'));
@@ -582,6 +591,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
         setStatus(labels.submitting);
         const txHash = await submitLiquidityTx(wallet, pendingAddLiquidityApproval.tx, { gasOverrides });
         setPendingAddLiquidityApproval(undefined);
+        await refreshLiquidityView();
         return { hash: txHash };
       });
       return;
@@ -657,6 +667,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
           gasOverrides,
         });
         if (batchResult.submitted) {
+          await refreshLiquidityView();
           return { hash: batchResult.txHash, status: labels.submitted };
         }
         setPendingAddLiquidityApproval({
@@ -668,6 +679,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
         return { status: '' };
       }
       const txHash = await submitLiquidityTx(wallet, tx, { gasOverrides });
+      await refreshLiquidityView();
       return { hash: txHash };
     });
   };
@@ -740,6 +752,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
           // 撤出 100% 已经成功时，空仓位清理只是附加动作，失败不覆盖主流程结果。
         }
       }
+      await refreshLiquidityView();
       return { status: labels.submitted };
     });
   };
@@ -769,6 +782,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
       if (!tx) throw new Error(t('liquidity.adapterUnavailable'));
       const { submitLiquidityTx } = await import('../../liquidity/liquidity-transactions');
       const result = await submitLiquidityTx(wallet, tx, { gasOverrides });
+      await refreshLiquidityView();
       return { hash: result };
     });
   };
@@ -795,6 +809,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
       if (!tx) throw new Error(t('liquidity.adapterUnavailable'));
       const { submitLiquidityTx } = await import('../../liquidity/liquidity-transactions');
       const result = await submitLiquidityTx(wallet, tx, { gasOverrides });
+      await refreshLiquidityView();
       return { hash: result };
     });
   };

@@ -1,4 +1,4 @@
-import { render, waitFor } from '@testing-library/preact';
+import { fireEvent, render, waitFor } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useLiquidityTokenBalances } from '../liquidity/use-liquidity-token-balances';
@@ -45,9 +45,12 @@ function Harness(props: {
   });
 
   return (
-    <output>
-      {balances.tokenABalance ?? '-'}|{balances.tokenBBalance ?? '-'}|{balances.loading ? 'loading' : 'idle'}
-    </output>
+    <div>
+      <output>
+        {balances.tokenABalance ?? '-'}|{balances.tokenBBalance ?? '-'}|{balances.loading ? 'loading' : 'idle'}
+      </output>
+      <button type="button" onClick={balances.reloadBalances}>reload</button>
+    </div>
   );
 }
 
@@ -115,5 +118,26 @@ describe('useLiquidityTokenBalances', () => {
     });
 
     expect(document.body.textContent).toContain('3|100|idle');
+  });
+
+  it('reloads current token balances on demand', async () => {
+    const loadBalances = vi
+      .fn<Loader>()
+      .mockResolvedValueOnce({
+        [tokenKey(bnb)]: { raw: 15n, formatted: '1.5' },
+        [tokenKey(usdt)]: { raw: 200n, formatted: '200' },
+      })
+      .mockResolvedValueOnce({
+        [tokenKey(bnb)]: { raw: 20n, formatted: '2' },
+        [tokenKey(usdt)]: { raw: 300n, formatted: '300' },
+      });
+
+    render(<Harness account={owner} tokenA={bnb} tokenB={usdt} loadBalances={loadBalances} />);
+
+    await waitFor(() => expect(document.body.textContent).toContain('1.5|200|idle'));
+    fireEvent.click(document.querySelector('button') as HTMLButtonElement);
+
+    await waitFor(() => expect(document.body.textContent).toContain('2|300|idle'));
+    expect(loadBalances).toHaveBeenCalledTimes(2);
   });
 });

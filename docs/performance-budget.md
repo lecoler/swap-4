@@ -13,26 +13,26 @@
 | `dist/index.html` | 0.31KB | 静态入口 HTML |
 | `assets/index-*.css` | 11.13KB | 全局样式 |
 | `assets/index-*.js` | 6.46KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 119.24KB | 主应用逻辑 |
+| `assets/App-*.js` | 119.25KB | 主应用逻辑 |
 | `assets/wallet-client-*.js` | 5.40KB | `viem` 钱包客户端与发送交易逻辑 |
 | `assets/transactions-*.js` | 0.70KB | swap 交易提交入口 |
 | `assets/token-balances-*.js` | 0.48KB | 钱包余额缓存与批量读取调度，按需加载 |
 | `assets/balances-*.js` | 0.96KB | 钱包余额链上读取，按需加载 |
 | `assets/liquidity-transactions-*.js` | 1.13KB | 流动性交易提交入口，按需加载 |
-| `assets/LiquidityPage-*.js` | 14.28KB | 流动性完整业务页，按路由加载 |
+| `assets/LiquidityPage-*.js` | 14.38KB | 流动性完整业务页，按路由加载 |
 | `assets/SwapChartDialog-*.js` | 3.31KB | K 线弹层，按需加载 |
 | `assets/TokenSelector-*.js` | 1.95KB | 选择代币弹层，按需加载 |
 | `assets/SwapSettingsDialog-*.js` | 2.85KB | 设置弹层，按需加载 |
-| `assets/TokenRiskDialog-*.js` | 1.08KB | 风险详情弹层，按需加载 |
+| `assets/TokenRiskDialog-*.js` | 1.07KB | 风险详情弹层，按需加载 |
 | `assets/Tooltip-*.js` | 3.92KB | 统一轻弹层与问号图标，按需加载 |
 | `assets/internal-pool-resolver-*.js` | 1.02KB | Four/Flap 内盘识别与募集币校正，按需加载 |
 | `assets/internal-trade-plan-*.js` | 0.91KB | Four/Flap 内盘交易构造，按需加载 |
 | `assets/fourmeme-quote-source-*.js` | 1.50KB | FourMeme 内盘询价，按需加载 |
-| `assets/flap-quote-source-*.js` | 1.43KB | Flap 内盘询价，按需加载 |
-| `assets/v2-adapter-base-*.js` | 1.87KB | 流动性 V2 adapter 基础逻辑，按需加载 |
+| `assets/flap-quote-source-*.js` | 1.44KB | Flap 内盘询价，按需加载 |
+| `assets/v2-adapter-base-*.js` | 1.86KB | 流动性 V2 adapter 基础逻辑，按需加载 |
 | `assets/v3-adapter-base-*.js` | 2.92KB | 流动性 V3 adapter 基础逻辑，按需加载 |
-| `assets/pancake-v4-adapter-*.js` | 4.29KB | Pancake Infinity V4 adapter，按需加载 |
-| `assets/uniswap-v4-adapter-instance-*.js` | 2.90KB | Uniswap V4 adapter，按需加载 |
+| `assets/pancake-v4-adapter-*.js` | 4.30KB | Pancake Infinity V4 adapter，按需加载 |
+| `assets/uniswap-v4-adapter-instance-*.js` | 2.91KB | Uniswap V4 adapter，按需加载 |
 
 ## 预算目标
 
@@ -41,7 +41,7 @@
 | 首屏核心 JS | `<= 150KB gzip` | 通过 |
 | 初始 CSS | `<= 30KB gzip` | 通过 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
-| 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 14.28KB |
+| 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 14.38KB |
 | 图表库 | 不引入重型图表库 | 通过 |
 | UI 框架 | 不引入完整 UI 框架 | 通过 |
 | 钱包 UI Kit | 不进入首屏包 | 通过 |

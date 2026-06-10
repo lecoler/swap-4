@@ -15,6 +15,7 @@ export interface LiquidityTokenBalances {
   tokenABalance?: string;
   tokenBBalance?: string;
   loading: boolean;
+  reloadBalances: () => void;
 }
 
 export function useLiquidityTokenBalances(options: UseLiquidityTokenBalancesOptions): LiquidityTokenBalances {
@@ -22,7 +23,10 @@ export function useLiquidityTokenBalances(options: UseLiquidityTokenBalancesOpti
   const [tokenABalance, setTokenABalance] = useState<string>();
   const [tokenBBalance, setTokenBBalance] = useState<string>();
   const [loading, setLoading] = useState(false);
+  // 手动刷新 nonce 用于链上交易成功后重新读取当前两侧代币余额。
+  const [refreshNonce, setRefreshNonce] = useState(0);
   const account = wallet?.account;
+  const reloadBalances = () => setRefreshNonce((value) => value + 1);
 
   useEffect(() => {
     let ignore = false;
@@ -59,7 +63,7 @@ export function useLiquidityTokenBalances(options: UseLiquidityTokenBalancesOpti
     return () => {
       ignore = true;
     };
-  }, [account, loadBalances, tokenA, tokenB]);
+  }, [account, loadBalances, refreshNonce, tokenA, tokenB]);
 
-  return { tokenABalance, tokenBBalance, loading };
+  return { tokenABalance, tokenBBalance, loading, reloadBalances };
 }

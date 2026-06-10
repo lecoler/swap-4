@@ -23,6 +23,9 @@ interface UseLiquidityPoolLookupOptions {
 
 export function useLiquidityPoolLookup(options: UseLiquidityPoolLookupOptions) {
   const [poolLookup, setPoolLookup] = useState<LiquidityPoolLookupState>({ loading: false });
+  // 手动刷新 nonce 用于链上交易成功后按当前查询条件重新读取池子。
+  const [refreshNonce, setRefreshNonce] = useState(0);
+  const reloadPool = () => setRefreshNonce((value) => value + 1);
 
   useEffect(() => {
     let ignore = false;
@@ -75,7 +78,8 @@ export function useLiquidityPoolLookup(options: UseLiquidityPoolLookupOptions) {
     options.selectedFeeTier?.poolKind,
     options.tokenA,
     options.tokenB,
+    refreshNonce,
   ]);
 
-  return { poolLookup, setPoolLookup };
+  return { poolLookup, reloadPool, setPoolLookup };
 }
