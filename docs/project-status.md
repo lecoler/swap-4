@@ -1,6 +1,6 @@
 # MomoSwap 项目状态总览
 
-更新时间：2026-06-09
+更新时间：2026-06-10
 
 ## 当前定位
 
@@ -43,6 +43,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 | 文件 | 状态 |
 | --- | --- |
+| `docs/plans/2026-06-10-momoswap-gas-saving-batch-setting.md` | 待执行 |
 | `docs/plans/2026-06-05-momoswap-four-flap-full-trade.md` | 进行中，核心交易路径已接入，后续按实测补边界状态 |
 | `docs/plans/2026-06-05-momoswap-liquidity-pair-management.md` | 进行中，主流程已完成到 Batch 41，后续维护协议边界 |
 | `docs/plans/2026-06-09-momoswap-gas-speed-settings.md` | 已执行 |

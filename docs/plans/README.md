@@ -1,11 +1,12 @@
 # MomoSwap Plans Index
 
-更新时间：2026-06-09
+更新时间：2026-06-10
 
 ## 当前有效计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `2026-06-10-momoswap-gas-saving-batch-setting.md` | 待执行 | 设置弹层新增“节省 Gas”全局开关，按钱包 atomic batch 能力控制 Swap 和流动性批量交易。 |
 | `2026-06-09-momoswap-gas-speed-settings.md` | 已执行 | 已完成设置弹层新增 gas 档位、流动性页面复用设置入口，并统一作用于 Swap、EIP-5792 和流动性链上交易。 |
 | `2026-06-05-momoswap-four-flap-full-trade.md` | 进行中 | Four/Flap 主计划。已完成 BSC owner 检测、募集币自动校正、exactIn 询价、交易明细、交易提交、授权与基础回归；后续继续按真实样本补发射完成、募集结束、不可交易等边界状态。 |
 | `2026-06-05-momoswap-liquidity-pair-management.md` | 进行中 | 流动性长期计划。已完成懒加载页面、DEX 配置、adapter registry、共享代币选择、V2/V3/V4 查询、添加、撤出、领取和部分空仓位清理；后续维护高级仓位发现和协议差异。 |
