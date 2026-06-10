@@ -26,6 +26,7 @@ export const zhCN = {
     itemsTitle: '检测项',
     refresh: '重新检测',
     nativeToken: '原生币，无 ERC20 合约风险。',
+    itemHelpLabel: '{{label}}说明',
     value: {
       yes: 'Yes',
       no: 'No',

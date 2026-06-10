@@ -26,6 +26,7 @@ export const zhTW = {
     itemsTitle: '檢測項',
     refresh: '重新檢測',
     nativeToken: '原生幣，無 ERC20 合約風險。',
+    itemHelpLabel: '{{label}}說明',
     value: {
       yes: 'Yes',
       no: 'No',

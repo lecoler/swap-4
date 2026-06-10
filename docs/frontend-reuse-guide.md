@@ -35,8 +35,8 @@
 | `TokenAvatar` | `src/components/TokenAvatar.tsx` | 代币头像、默认头像、链徽展示 | `TokenSelector`、`ManageTokensDialog`、`TokenRiskDialog`、`LiquidityPage` |
 | `TokenSelector` | `src/components/TokenSelector.tsx` | 代币搜索、常用代币、导入代币、余额排序 | `SwapPage`、`LiquidityPage` |
 | `BaseDialog` | `src/components/BaseDialog.tsx` | 弹层基础壳，包括标题、关闭、遮罩和布局 | `TokenSelector`、`WalletDialog`、`NetworkDialog`、`TradeHistoryDialog` |
-| `Tooltip` | `src/components/Tooltip.tsx` | 问号说明、字段解释等轻弹层；使用 body portal 避免被弹层裁剪，PC 悬浮/聚焦显示，移动端按住显示松开隐藏 | `SwapSettingsDialog` |
-| `HelpCircleIcon` | `src/components/HelpCircleIcon.tsx` | MuskSwap 风格圆形问号说明图标，使用 `currentColor` 适配主题 | `SwapSettingsDialog` |
+| `Tooltip` | `src/components/Tooltip.tsx` | 问号说明、字段解释等轻弹层；使用 body portal 避免被弹层裁剪，PC 悬浮/聚焦显示，移动端按住显示松开隐藏 | `SwapSettingsDialog`、`TokenRiskDialog` |
+| `HelpCircleIcon` | `src/components/HelpCircleIcon.tsx` | MuskSwap 风格圆形问号说明图标，使用 `currentColor` 适配主题 | `SwapSettingsDialog`、`TokenRiskDialog` |
 | `ErrorBanner` | `src/components/ErrorBanner.tsx` | 页面或面板内错误提示 | `SwapPanel`、`LiquidityPage` |
 | `LoadingInline` | `src/components/LoadingInline.tsx` | 行内加载状态 | `Button`、`TokenSelector`、`LiquidityPage` |
 | `CopyIconButton` | `src/components/CopyIconButton.tsx` | 复制地址、hash 或文本 | `TokenAddressLine`、`WalletDetailsDialog`、`TradeHistoryDialog`、`TokenRiskDialog` |
@@ -51,7 +51,7 @@
 | `SwapSettingsDialog` | `src/components/SwapSettingsDialog.tsx` | 主题、默认交易速度、滑点等完整交易设置 | `SwapPage`、`LiquidityPage` |
 | `QuoteDetails` | `src/components/QuoteDetails.tsx` | 价格、滑点、手续费、路径等交易明细 | `SwapPage` |
 | `RoutePath` | `src/components/RoutePath.tsx` | 兑换路径展示 | `QuoteDetails` |
-| `TokenRiskDialog` | `src/components/TokenRiskDialog.tsx` | GoPlus 风险详情 | `SwapPage` |
+| `TokenRiskDialog` | `src/components/TokenRiskDialog.tsx` | GoPlus 风险详情，风险检查项说明统一复用 `Tooltip` | `SwapPage` |
 | `SwapChartDialog` | `src/components/SwapChartDialog.tsx` | K 线弹层 | `SwapPage` |
 | `LiquidityPairSelector` | `src/liquidity/components/LiquidityPairSelector.tsx` | 流动性页面代币 A/B 选择组合 | `LiquidityPage` |
 | `AddLiquidityPanel` | `src/liquidity/components/AddLiquidityPanel.tsx` | 流动性添加 tab 的输入、价格预览、提交状态和错误展示 | `LiquidityPage` |

@@ -13,7 +13,7 @@ const token: Token = {
 };
 
 describe('TokenRiskDialog', () => {
-  it('renders tax and risk checks with descriptions', () => {
+  it('renders tax and risk checks with tooltip descriptions', () => {
     const risk = summarizeTokenRisk({
       buy_tax: '0.03',
       sell_tax: '0.04',
@@ -27,10 +27,14 @@ describe('TokenRiskDialog', () => {
     expect(screen.getByText('3%')).toBeTruthy();
     expect(screen.getByText('4%')).toBeTruthy();
     expect(screen.getByText('是否有外部调用风险')).toBeTruthy();
+    expect(screen.queryByText(/外部调用或由合约依赖外部合约调用/)).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: '是否有外部调用风险' }));
+    const helpButton = screen.getByRole('button', { name: '是否有外部调用风险说明' });
+    expect(helpButton.querySelector('.help-circle-icon')).toBeTruthy();
 
-    expect(screen.getByText(/外部调用或由合约依赖外部合约调用/)).toBeTruthy();
+    fireEvent.mouseEnter(helpButton);
+
+    expect(screen.getByRole('tooltip').textContent).toContain('外部调用或由合约依赖外部合约调用');
   });
 
   it('shows native token risk copy without the check table', () => {

@@ -1,4 +1,3 @@
-import { useState } from 'preact/hooks';
 import { t } from '../i18n';
 import type { TokenRiskItem, TokenRiskSummary } from '../risk/token-risk';
 import type { Token } from '../routefi/types';
@@ -6,7 +5,9 @@ import { compactAddress } from '../tokens/address-format';
 import { ZERO_ADDRESS } from '../config/chains';
 import { BaseDialog } from './BaseDialog';
 import { CopyIconButton } from './CopyIconButton';
+import { HelpCircleIcon } from './HelpCircleIcon';
 import { TokenAvatar } from './TokenAvatar';
+import { Tooltip } from './Tooltip';
 
 interface TokenRiskDialogProps {
   open: boolean;
@@ -32,17 +33,20 @@ function riskValue(value: string): string {
   return value;
 }
 
-function RiskItemRow({ item, active, onToggle }: { item: TokenRiskItem; active: boolean; onToggle: () => void }) {
+function RiskItemRow({ item }: { item: TokenRiskItem }) {
   const label = t(item.labelKey);
   const description = t(item.descriptionKey);
   return (
     <div class={`risk-check-row risk-check-row-${item.status}`}>
       <span class="risk-check-icon" aria-hidden="true" />
       <div class="risk-check-copy">
-        <button class="risk-check-label" type="button" aria-expanded={active} onClick={onToggle}>
-          {label}
-        </button>
-        {active ? <p class="risk-check-description">{description}</p> : null}
+        <div class="risk-check-title">
+          <span class="risk-check-label">{label}</span>
+          {/* 风险项说明统一复用 Tooltip，避免弹层内再维护单独的点击展开状态。 */}
+          <Tooltip className="risk-check-help" label={t('risk.itemHelpLabel', { label })} content={description}>
+            <HelpCircleIcon />
+          </Tooltip>
+        </div>
       </div>
       <strong>{riskValue(item.value)}</strong>
     </div>
@@ -50,7 +54,6 @@ function RiskItemRow({ item, active, onToggle }: { item: TokenRiskItem; active: 
 }
 
 export function TokenRiskDialog(props: TokenRiskDialogProps) {
-  const [activeTip, setActiveTip] = useState<string>();
   const isNative = props.token?.address.toLowerCase() === ZERO_ADDRESS;
   const items = props.risk?.items ?? [];
 
@@ -108,12 +111,7 @@ export function TokenRiskDialog(props: TokenRiskDialogProps) {
             {items.length ? (
               <div class="risk-check-list">
                 {items.map((item) => (
-                  <RiskItemRow
-                    key={item.key}
-                    item={item}
-                    active={activeTip === item.key}
-                    onToggle={() => setActiveTip(activeTip === item.key ? undefined : item.key)}
-                  />
+                  <RiskItemRow key={item.key} item={item} />
                 ))}
               </div>
             ) : (

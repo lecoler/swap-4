@@ -2646,34 +2646,28 @@ html[data-theme='dark'] .explorer-link-icon {
   min-width: 0;
 }
 
+.risk-check-title {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
 .risk-check-label {
-  background: transparent;
-  border: 0;
-  border-bottom: 1px dashed currentColor;
-  border-radius: 0;
   color: var(--text);
-  justify-self: start;
   line-height: 1.35;
   min-width: 0;
-  padding: 0;
-  text-align: left;
 }
 
-.risk-check-label:hover,
-.risk-check-label:focus-visible {
+.risk-check-help {
+  color: var(--muted);
+  flex: 0 0 auto;
+}
+
+.risk-check-help:hover,
+.risk-check-help:focus-visible {
   color: var(--accent);
-  outline: 0;
-}
-
-.risk-check-description {
-  background: #050505;
-  border-radius: 6px;
-  color: #fff;
-  font-size: 12px;
-  line-height: 1.45;
-  margin: 0;
-  max-width: 280px;
-  padding: 8px 10px;
 }
 
 .chart-dialog {

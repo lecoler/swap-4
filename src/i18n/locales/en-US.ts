@@ -26,6 +26,7 @@ export const enUS = {
     itemsTitle: 'Checks',
     refresh: 'Refresh',
     nativeToken: 'Native token, no ERC20 contract risk.',
+    itemHelpLabel: '{{label}} help',
     value: {
       yes: 'Yes',
       no: 'No',
