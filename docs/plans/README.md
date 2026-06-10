@@ -6,7 +6,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-06-10-momoswap-gas-saving-batch-setting.md` | 待执行 | 设置弹层新增“节省 Gas”全局开关，按钱包 atomic batch 能力控制 Swap 和流动性批量交易。 |
+| `2026-06-10-momoswap-gas-saving-batch-setting.md` | 已执行 | 已完成设置弹层新增“节省 Gas”全局开关，按钱包 atomic batch 能力控制 Swap 和流动性批量交易。 |
 | `2026-06-09-momoswap-gas-speed-settings.md` | 已执行 | 已完成设置弹层新增 gas 档位、流动性页面复用设置入口，并统一作用于 Swap、EIP-5792 和流动性链上交易。 |
 | `2026-06-05-momoswap-four-flap-full-trade.md` | 进行中 | Four/Flap 主计划。已完成 BSC owner 检测、募集币自动校正、exactIn 询价、交易明细、交易提交、授权与基础回归；后续继续按真实样本补发射完成、募集结束、不可交易等边界状态。 |
 | `2026-06-05-momoswap-liquidity-pair-management.md` | 进行中 | 流动性长期计划。已完成懒加载页面、DEX 配置、adapter registry、共享代币选择、V2/V3/V4 查询、添加、撤出、领取和部分空仓位清理；后续维护高级仓位发现和协议差异。 |
@@ -27,7 +27,7 @@
 | 代币元数据 | 统一 metadata resolver，优先内置/后端列表，缺失时上链查询并缓存。 |
 | 风险检测 | GoPlus 风险检测、输入框内风险入口、风险详情弹层、常用代币过滤。 |
 | 交易历史 | 历史记录弹层、交易 hash 跳转区块浏览器、复制功能。 |
-| EIP-5792 | 支持钱包能力判断，支持时批量授权交易，不支持时拆分授权/交易按钮。 |
+| EIP-5792 | 支持钱包能力判断；“节省 Gas”开启且钱包支持时批量授权交易，不支持或关闭时拆分授权/交易按钮。 |
 | 浏览器兼容 | BigInt 等 Web3 运行时能力检测，旧内核显示升级提示。 |
 | K线弹层 | K线弹层、输入/输出代币切换、基础坐标与价格展示。 |
 | 询价架构 | `QuoteSource`、registry、RouteFi source、Four/Flap source、静默询价轮询。 |

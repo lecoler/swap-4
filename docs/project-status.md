@@ -27,11 +27,11 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | RouteFi 询价 | 已实现普通兑换 preview quote、final signed quote |
 | 本地估算 | 已实现输入时使用已确认报价做 UI-only 估算 |
 | 交易明细 | 已实现价格、滑点、DEX 类型、手续费、最小接收/最大支付、兑换路径 |
-| 交易设置 | 已实现滑点上限、自定义输入、默认交易速度（GWEI）、节点默认 gas 查询、持久化和快捷编辑 |
+| 交易设置 | 已实现滑点上限、自定义输入、节省 Gas、默认交易速度（GWEI）、节点默认 gas 查询、持久化和快捷编辑 |
 | 风险检测 | 已实现 GoPlus 风险入口、盾牌状态、详情弹层、常用代币过滤 |
 | 交易提交 | 已实现 RouteFi 交易提交、gas 档位覆盖、交易 hash 展示和区块浏览器跳转 |
 | 交易历史 | 已实现本地历史弹层和 hash 跳转 |
-| EIP-5792 | 已实现钱包能力判断，支持时批量交易并应用 gas 档位，不支持时拆分授权/交易 |
+| EIP-5792 | 已实现钱包能力判断；“节省 Gas”开启且钱包支持时批量交易并应用 gas 档位，不支持或关闭时拆分授权/交易 |
 | K 线 | 已实现 K 线弹层、输入/输出代币切换、坐标和价格展示 |
 | 询价架构 | 已实现 `QuoteSource`、registry、RouteFi source、Four/Flap lazy source |
 | 轮询 | 已实现询价轮询和 USD 现价轮询，失败静默 |
@@ -43,7 +43,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 | 文件 | 状态 |
 | --- | --- |
-| `docs/plans/2026-06-10-momoswap-gas-saving-batch-setting.md` | 待执行 |
+| `docs/plans/2026-06-10-momoswap-gas-saving-batch-setting.md` | 已执行 |
 | `docs/plans/2026-06-05-momoswap-four-flap-full-trade.md` | 进行中，核心交易路径已接入，后续按实测补边界状态 |
 | `docs/plans/2026-06-05-momoswap-liquidity-pair-management.md` | 进行中，主流程已完成到 Batch 41，后续维护协议边界 |
 | `docs/plans/2026-06-09-momoswap-gas-speed-settings.md` | 已执行 |
