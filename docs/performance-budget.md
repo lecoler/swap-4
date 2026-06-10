@@ -15,11 +15,11 @@
 | `assets/index-*.js` | 6.46KB | 运行时能力检测与应用入口 |
 | `assets/App-*.js` | 119.19KB | 主应用逻辑 |
 | `assets/wallet-client-*.js` | 5.40KB | `viem` 钱包客户端与发送交易逻辑 |
-| `assets/transactions-*.js` | 0.70KB | swap 交易提交入口 |
+| `assets/transactions-*.js` | 0.71KB | swap 交易提交入口 |
 | `assets/token-balances-*.js` | 0.48KB | 钱包余额缓存与批量读取调度，按需加载 |
 | `assets/balances-*.js` | 0.96KB | 钱包余额链上读取，按需加载 |
 | `assets/liquidity-transactions-*.js` | 1.13KB | 流动性交易提交入口，按需加载 |
-| `assets/LiquidityPage-*.js` | 13.85KB | 流动性完整业务页，按路由加载 |
+| `assets/LiquidityPage-*.js` | 13.91KB | 流动性完整业务页，按路由加载 |
 | `assets/SwapChartDialog-*.js` | 3.31KB | K 线弹层，按需加载 |
 | `assets/TokenSelector-*.js` | 1.95KB | 选择代币弹层，按需加载 |
 | `assets/SwapSettingsDialog-*.js` | 2.85KB | 设置弹层，按需加载 |
@@ -41,7 +41,7 @@
 | 首屏核心 JS | `<= 150KB gzip` | 通过 |
 | 初始 CSS | `<= 30KB gzip` | 通过 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
-| 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 13.85KB |
+| 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 13.91KB |
 | 图表库 | 不引入重型图表库 | 通过 |
 | UI 框架 | 不引入完整 UI 框架 | 通过 |
 | 钱包 UI Kit | 不进入首屏包 | 通过 |

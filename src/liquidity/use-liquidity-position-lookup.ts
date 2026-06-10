@@ -31,6 +31,9 @@ interface UseLiquidityPositionLookupOptions {
 
 export function useLiquidityPositionLookup(options: UseLiquidityPositionLookupOptions) {
   const [positionLookup, setPositionLookup] = useState<LiquidityPositionLookupState>({ loading: false });
+  const account = options.wallet?.account;
+  const tokenAAddress = options.tokenA?.address;
+  const tokenBAddress = options.tokenB?.address;
 
   useEffect(() => {
     let ignore = false;
@@ -38,7 +41,7 @@ export function useLiquidityPositionLookup(options: UseLiquidityPositionLookupOp
       options.activeTab !== 'manage' ||
       !options.queryKey ||
       options.queryKey !== options.currentQueryKey ||
-      !options.wallet?.account ||
+      !account ||
       !options.dexType ||
       !options.tokenA ||
       !options.tokenB ||
@@ -71,8 +74,8 @@ export function useLiquidityPositionLookup(options: UseLiquidityPositionLookupOp
     const dexType = options.dexType;
     const tokenA = options.tokenA;
     const tokenB = options.tokenB;
-    const account = options.wallet.account;
-    setPositionLookup({ loading: true });
+    // V3 会先扫描仓位 ID，再带选中的 ID 刷新详情；刷新期间保留旧结果，避免撤出表单闪烁消失。
+    setPositionLookup((current) => ({ loading: true, result: current.result, error: undefined }));
     loadLiquidityAdapter(dexType, options.chainId)
       .then((adapter) =>
         adapter.getUserPosition({
@@ -106,12 +109,12 @@ export function useLiquidityPositionLookup(options: UseLiquidityPositionLookupOp
     options.feeTier,
     options.poolAddress,
     options.poolStatus,
-    options.wallet,
+    account,
     options.queryKey,
     options.selectedPositionId,
     options.selectedFeeTier?.poolKind,
-    options.tokenA,
-    options.tokenB,
+    tokenAAddress,
+    tokenBAddress,
   ]);
 
   return { positionLookup };

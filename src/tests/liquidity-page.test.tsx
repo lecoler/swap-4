@@ -422,6 +422,107 @@ describe('LiquidityPage', () => {
     expect(screen.getByRole('button', { name: '请输入金额' })).toBeTruthy();
   });
 
+  it('keeps the V3 remove form visible while selected position details refresh', async () => {
+    let resolveSelectedPosition!: (value: {
+      hasPosition: boolean;
+      positionIds: string[];
+      lpBalance: string;
+      token0: `0x${string}`;
+      token1: `0x${string}`;
+    }) => void;
+    const selectedPositionPromise = new Promise<{
+      hasPosition: boolean;
+      positionIds: string[];
+      lpBalance: string;
+      token0: `0x${string}`;
+      token1: `0x${string}`;
+    }>((resolve) => {
+      resolveSelectedPosition = resolve;
+    });
+    const getUserPosition = vi.fn((input: { positionId?: string }) => {
+      if (input.positionId) return selectedPositionPromise;
+      return Promise.resolve({
+        hasPosition: true,
+        positionIds: ['123'],
+        lpBalance: '1000',
+        token0: '0x0000000000000000000000000000000000000000' as `0x${string}`,
+        token1: '0x55d398326f99059ff775485246999027b3197955' as `0x${string}`,
+      });
+    });
+    registerLiquidityAdapter('pancake-v3', async () => ({
+      dexType: 'pancake-v3',
+      getPool: vi.fn(async () => ({
+        status: 'exists' as const,
+        poolAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const,
+        token0: '0x0000000000000000000000000000000000000000' as const,
+        token1: '0x55d398326f99059ff775485246999027b3197955' as const,
+      })),
+      getUserPosition,
+      buildAddLiquidityTx: vi.fn(),
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+
+    render(
+      <LiquidityPage
+        chainId={56}
+        wallet={{ account: '0x1111111111111111111111111111111111111111', chainId: 56 } as never}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
+    await selectBnbUsdtPair();
+    queryPair();
+
+    await waitFor(() => expect(getUserPosition).toHaveBeenCalledWith(expect.objectContaining({ positionId: '123' })));
+    expect(screen.getByRole('slider', { name: '撤出比例' })).toBeTruthy();
+
+    resolveSelectedPosition({
+      hasPosition: true,
+      positionIds: ['123'],
+      lpBalance: '1000',
+      token0: '0x0000000000000000000000000000000000000000',
+      token1: '0x55d398326f99059ff775485246999027b3197955',
+    });
+    await waitFor(() => expect(screen.getByRole('button', { name: '撤出流动性' })).toBeTruthy());
+  });
+
+  it('does not refetch V3 positions when the same wallet account receives a new object reference', async () => {
+    const getUserPosition = vi.fn(async (input: { positionId?: string }) => ({
+      hasPosition: true,
+      positionIds: [input.positionId ?? '123'],
+      lpBalance: '1000',
+      token0: '0x0000000000000000000000000000000000000000' as `0x${string}`,
+      token1: '0x55d398326f99059ff775485246999027b3197955' as `0x${string}`,
+    }));
+    registerLiquidityAdapter('pancake-v3', async () => ({
+      dexType: 'pancake-v3',
+      getPool: vi.fn(async () => ({
+        status: 'exists' as const,
+        poolAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const,
+        token0: '0x0000000000000000000000000000000000000000' as const,
+        token1: '0x55d398326f99059ff775485246999027b3197955' as const,
+      })),
+      getUserPosition,
+      buildAddLiquidityTx: vi.fn(),
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+
+    const wallet = { account: '0x1111111111111111111111111111111111111111', chainId: 56 };
+    const { rerender } = render(<LiquidityPage chainId={56} wallet={wallet as never} />);
+    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
+    await selectBnbUsdtPair();
+    queryPair();
+
+    await waitFor(() => expect(getUserPosition).toHaveBeenCalledWith(expect.objectContaining({ positionId: '123' })));
+    await waitFor(() => expect(getUserPosition).toHaveBeenCalledTimes(2));
+
+    rerender(<LiquidityPage chainId={56} wallet={{ ...wallet } as never} />);
+    await new Promise((resolve) => window.setTimeout(resolve, 20));
+
+    expect(getUserPosition).toHaveBeenCalledTimes(2);
+  });
+
   it('queries Pancake Infinity V4 with the selected pool kind and shows initialization inputs for missing pools', async () => {
     const getPool = vi.fn(async () => ({ status: 'missing' as const }));
     registerLiquidityAdapter('pancake-v4', async () => ({
