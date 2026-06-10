@@ -53,9 +53,9 @@
 | `QuoteDetails` | `src/components/QuoteDetails.tsx` | 价格、滑点、手续费、路径等交易明细 | `SwapPage` |
 | `RoutePath` | `src/components/RoutePath.tsx` | 兑换路径展示 | `QuoteDetails` |
 | `TokenRiskDialog` | `src/components/TokenRiskDialog.tsx` | GoPlus 风险详情，风险检查项说明统一复用 `Tooltip` | `SwapPage` |
-| `SwapChartDialog` | `src/components/SwapChartDialog.tsx` | K 线弹层 | `SwapPage` |
+| `SwapChartDialog` | `src/components/SwapChartDialog.tsx` | K 线弹层，数据读取复用 `useKlineData` | `SwapPage` |
 | `LiquidityPairSelector` | `src/liquidity/components/LiquidityPairSelector.tsx` | 流动性页面代币 A/B 选择组合 | `LiquidityPage` |
-| `AddLiquidityPanel` | `src/liquidity/components/AddLiquidityPanel.tsx` | 流动性添加 tab 的输入、价格预览、提交状态和错误展示 | `LiquidityPage` |
+| `AddLiquidityPanel` | `src/liquidity/components/AddLiquidityPanel.tsx` | 流动性添加 tab 的输入、V3 价格区间、市价初始化、总金额自动拆分、价格预览、提交状态和错误展示 | `LiquidityPage` |
 
 ## 流动性 hooks
 
@@ -68,6 +68,12 @@
 | `useLiquidityTokenBalances` | `src/liquidity/use-liquidity-token-balances.ts` | 读取流动性代币 A/B 的钱包余额，并复用钱包层缓存、Multicall、回退逻辑和手动刷新 | `LiquidityPage` |
 | `useLiquiditySubmit` | `src/liquidity/use-liquidity-submit.ts` | 统一维护流动性提交状态、hash、错误格式化和提交中状态 | `LiquidityPage` |
 
+## 市场数据 hooks
+
+| Hook | 路径 | 复用场景 | 当前主要使用位置 |
+| --- | --- | --- | --- |
+| `useKlineData` | `src/market/use-kline-data.ts` | 基于显式池地址读取 MuskSwap K 线，并在失败时用 GeckoTerminal 兜底；内置 abort 防止旧请求覆盖新交易对 | `SwapChartDialog` |
+
 ## 流动性工具方法
 
 | 方法或分组 | 路径 | 复用场景 | 当前主要使用位置 |
@@ -76,6 +82,8 @@
 | `toPercentBps`、`normalizePercentValue`、`formatPercentValue`、`percentOf` | `src/liquidity/liquidity-page-helpers.ts` | 百分比输入、显示和移除流动性比例计算 | `LiquidityPage` |
 | `parseTick`、`parsePositiveInteger`、`parsePositiveIntegerList` | `src/liquidity/liquidity-page-helpers.ts` | V3/V4 tick、Infinity Bin id 输入解析 | `LiquidityPage` |
 | `getAmountsForLiquidity` | `src/liquidity/math/ticks.ts` | 按当前价格、tick 区间和 liquidity 估算 V3/CL 仓位可撤出的 token0/token1 全量 | V3 流动性 adapter、预计获得展示 |
+| `tickToHumanPrice` | `src/liquidity/math/ticks.ts` | 将 V3 当前 tick 换算为用户可读的 `1 token0 = ? token1` 价格 | `LiquidityPage` V3 价格区间编辑器 |
+| `calculateV3AutoAmountsFromUsdBudget` | `src/liquidity/math/ticks.ts` | 按 V3 当前 tick、价格区间、双币 USD 价格和总预算自动拆分 token0/token1 添加数量 | `LiquidityPage` V3 添加流动性总金额输入 |
 | `safeDecimalToUnits`、`isPositiveUnits` | `src/liquidity/liquidity-page-helpers.ts` | 金额安全转换和正数判断 | `LiquidityPage`、流动性交易流程 |
 | `matchesPoolAddress`、`getPoolToken` | `src/liquidity/liquidity-page-helpers.ts` | 池地址、池代币匹配 | `LiquidityPage` |
 | `formatRawTokenAmount`、`formatTokenAmount`、`formatPercentTokenAmount` | `src/liquidity/liquidity-page-helpers.ts` | 链上原始数量格式化 | `LiquidityPage` |
@@ -84,6 +92,12 @@
 | `getV4PositionManager`、`getFeeTierValue`、`getDexVersionLabel` | `src/liquidity/liquidity-page-helpers.ts` | 协议配置解析和展示 | `LiquidityPage` |
 | `uniqueApprovalSymbols` | `src/liquidity/liquidity-page-helpers.ts` | 授权代币文案去重 | `LiquidityPage` |
 | `getLiquidityActionFlags`、`getAddLiquidityButtonState`、`getRemoveLiquidityState` | `src/liquidity/liquidity-page-helpers.ts` | 流动性操作状态、添加/移除按钮禁用原因、管理卡片和添加快捷入口显示状态 | `LiquidityPage` |
+
+## 市场数据工具
+
+| 方法或分组 | 路径 | 复用场景 | 当前主要使用位置 |
+| --- | --- | --- | --- |
+| `fetchKlineData`、`fetchGeckoKlineData`、`findGeckoPoolForPair`、`KLINE_WINDOWS` | `src/market/kline.ts` | K 线数据读取、GeckoTerminal 兜底池搜索和周期配置 | `useKlineData`、K 线相关组件 |
 
 ## 交易、钱包、代币与金额工具
 
@@ -112,7 +126,7 @@
 | --- | --- | --- |
 | `ManageLiquidityPanel` | `src/liquidity/components/ManageLiquidityPanel.tsx` | 管理 tab 面板包含查询结果、移除、V3 领取收益、V4 领取手续费和空仓位销毁，后续应从页面编排中拆出 |
 
-V3/V4 range/Bin 输入抽取已暂缓，待 V3/V4 流动性 UI 大改完成后再评估，详见 `docs/todo.md`。
+V3 添加流动性价格区间编辑器第一阶段已落地；V4/Bin range 输入抽取仍暂缓，详见 `docs/todo.md`。
 
 ## 文档维护规则
 

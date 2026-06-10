@@ -32,17 +32,19 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 交易提交 | 已实现 RouteFi 交易提交、gas 档位覆盖、交易 hash 展示、区块浏览器跳转和全局链上交易提示 |
 | 交易历史 | 已实现本地历史弹层，覆盖 Swap、授权、批量交易、流动性添加/撤出/领取/清理等链上请求和 hash 跳转 |
 | EIP-5792 | 已实现钱包能力判断；“节省 Gas”开启且钱包支持时批量交易并应用 gas 档位，不支持或关闭时拆分授权/交易 |
-| K 线 | 已实现 K 线弹层、输入/输出代币切换、坐标和价格展示 |
+| K 线 | 已实现 K 线弹层、输入/输出代币切换、通用 K 线数据 hook、坐标和价格展示 |
 | 询价架构 | 已实现 `QuoteSource`、registry、RouteFi source、Four/Flap lazy source |
 | 轮询 | 已实现询价轮询和 USD 现价轮询，失败静默 |
 | 兼容性 | 已实现 BigInt 等运行时能力检测，旧内核显示升级提示 |
-| 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择、V2/V3/V4 添加与管理基础流程，链上操作成功后会刷新池子、仓位和余额 |
+| 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择、V2/V3/V4 添加与管理基础流程；V3 添加流动性已接入轻量价格区间编辑器、市价初始化和总金额自动拆分，链上操作成功后会刷新池子、仓位和余额 |
 | 流动性 DEX | 已接入 Pancake/Uniswap V2、V3、V4 adapter，按 DEX 动态加载，支持链级配置和官方地址校验 |
 
 ## 当前有效计划
 
 | 文件 | 状态 |
 | --- | --- |
+| `docs/plans/2026-06-10-momoswap-v3-liquidity-auto-amounts.md` | 已执行 |
+| `docs/plans/2026-06-10-momoswap-v3-liquidity-price-range-ui.md` | 已执行 |
 | `docs/plans/2026-06-10-momoswap-chain-tx-feedback-and-history.md` | 已执行 |
 | `docs/plans/2026-06-10-momoswap-gas-saving-batch-setting.md` | 已执行 |
 | `docs/plans/2026-06-05-momoswap-four-flap-full-trade.md` | 进行中，核心交易路径已接入，后续按实测补边界状态 |
@@ -59,7 +61,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 多源最优报价 | 当前不做多源竞价，后续接更多内盘时再扩展 |
 | 流动性高级仓位发现 | V3/V4 CL 支持 position id 管理；Pancake Infinity Bin 仍需要用户输入 ERC1155 token ids，后续如引入索引器再扩展自动发现 |
 | 流动性追加仓位 | 当前添加流动性以新建/基础添加路径为主，继续添加到已有 V3/V4 仓位可单独规划 |
-| 流动性 V3/V4 UI | V3/V4 添加和管理 UI 尚未完成大改，range/Bin 输入抽取暂缓，详见 `docs/todo.md` |
+| 流动性 V3/V4 UI | V3 添加流动性价格区间编辑器第一阶段已落地；V4/Bin 和剩余管理 UI 大改仍暂缓，详见 `docs/todo.md` |
 | 默认交易速度链级配置 | 当前已落统一 fallback 档位，后续补不同链最低/标准/快速/即时建议值，详见 `docs/todo.md` |
 | 生产后端部署 | 生产静态站点如果不同源访问 RouteFi，需要后端 CORS 或同源反向代理 |
 
@@ -78,6 +80,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/plans/2026-06-09-momoswap-gas-speed-settings.md` | 默认交易速度设置执行记录 |
 | `docs/plans/2026-06-08-momoswap-liquidity-tabs-add-manage.md` | 流动性双 tab 重构执行记录 |
 | `docs/plans/2026-06-10-momoswap-chain-tx-feedback-and-history.md` | 链上交易反馈、流动性刷新和历史记录升级计划 |
+| `docs/plans/2026-06-10-momoswap-v3-liquidity-price-range-ui.md` | V3 添加流动性价格区间编辑器计划 |
 | `docs/plans/2026-06-04-momoswap-quote-source-four-flap.md` | 历史参考，不再作为独立执行入口 |
 
 过时的一次性验收报告和旧 V1 checklist 不再保留，避免后续开发误用旧要求。

@@ -8,13 +8,14 @@
 
 | 事项 | 当前状态 | 暂缓原因 | 重新启动条件 | 建议落点 |
 | --- | --- | --- | --- | --- |
-| V3/V4 流动性 UI 大改后的 range/Bin 输入抽取 | 暂缓 | V3/V4 添加和管理流动性的 UI 结构尚未完成大改，过早抽取 `useLiquidityRangeInputs` 容易固化旧交互 | V3/V4 UI 方案确认，并完成主要页面结构调整后 | `src/liquidity/use-liquidity-range-inputs.ts` |
+| V4/Bin 流动性 UI 大改后的 range/Bin 输入抽取 | 暂缓 | V3 添加流动性价格区间编辑器第一阶段已落地；V4/Bin 和剩余管理 UI 结构尚未完成大改，过早抽取 `useLiquidityRangeInputs` 容易固化旧交互 | V4/Bin UI 方案确认，并完成主要页面结构调整后 | `src/liquidity/use-liquidity-range-inputs.ts` |
 | 不同链默认交易速度固定档位配置 | 待补充 | 当前默认交易速度功能先使用统一 fallback 档位，后续需要按链补齐最低/标准/快速/即时的真实建议值 | 用户提供各链 gas 档位，或完成链级 gas 策略调研后 | `src/wallet/gas-speed.ts` |
 | V4 撤出流动性预计获得数量估算 | 待补充 | 当前 V4 CL/Bin adapter 尚未返回可撤出的 token0/token1 数量，UI 先显示预计获得框并用 `--` 占位 | 确认 V4 CL/Bin 仓位数量估算公式和所需链上字段后 | `src/liquidity/adapters/v4/*` |
 
 ## 处理备注
 
-- 暂缓期间不要优先抽取 `useLiquidityRangeInputs`，除非 V3/V4 UI 大改已经进入实现阶段。
+- 暂缓期间不要优先抽取 `useLiquidityRangeInputs`，除非 V4/Bin UI 大改已经进入实现阶段。
+- V3 添加流动性价格区间编辑器已完成轻量区间、市价初始化和总金额自动拆分；主流程不展示 K 线图，后续如做高级图表模式，再复用 `useKlineData`。
 - 如果 V3/V4 UI 大改后仍保留 tick、价格区间、Bin 数量、active id、Bin ids 等输入状态，再统一抽成 hook。
 - 如果 V3/V4 UI 改成分面板或分步骤表单，应先确定组件边界，再决定 hook 是按协议拆分还是统一管理。
 - 默认交易速度固定档位应保持按链配置表结构，不要把链级差异散落在设置弹层或页面组件内。

@@ -6,6 +6,8 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `2026-06-10-momoswap-v3-liquidity-auto-amounts.md` | 已执行 | 已完成 V3 添加流动性的“使用市价”初始化价格和“输入总金额”自动拆分双币数量。 |
+| `2026-06-10-momoswap-v3-liquidity-price-range-ui.md` | 已执行 | 已完成 V3 添加流动性价格区间编辑器：基于 currentTick 展示当前价，隐藏主流程 Tick，并提供价格区间和快捷比例；K 线图不进入主流程。 |
 | `2026-06-10-momoswap-chain-tx-feedback-and-history.md` | 已执行 | 已完成链上交易成功后的流动性数据刷新、全局交易提示层，以及将交易历史升级为覆盖所有链上请求的历史记录。 |
 | `2026-06-10-momoswap-gas-saving-batch-setting.md` | 已执行 | 已完成设置弹层新增“节省 Gas”全局开关，按钱包 atomic batch 能力控制 Swap 和流动性批量交易。 |
 | `2026-06-09-momoswap-gas-speed-settings.md` | 已执行 | 已完成设置弹层新增 gas 档位、流动性页面复用设置入口，并统一作用于 Swap、EIP-5792 和流动性链上交易。 |
@@ -30,11 +32,11 @@
 | 交易历史 | 历史记录弹层、交易 hash 跳转区块浏览器、复制功能，覆盖 Swap、授权、批量交易和流动性链上请求。 |
 | EIP-5792 | 支持钱包能力判断；“节省 Gas”开启且钱包支持时批量授权交易，不支持或关闭时拆分授权/交易按钮。 |
 | 浏览器兼容 | BigInt 等 Web3 运行时能力检测，旧内核显示升级提示。 |
-| K线弹层 | K线弹层、输入/输出代币切换、基础坐标与价格展示。 |
+| K线 | K线弹层、输入/输出代币切换、通用 K 线数据 hook。 |
 | 询价架构 | `QuoteSource`、registry、RouteFi source、Four/Flap source、静默询价轮询。 |
 | 现价轮询 | USD 现价固定间隔刷新，失败静默，GeckoTerminal 429 退避。 |
 | Four/Flap 内盘 | BSC owner 检测、募集币自动校正、Flap 接收框只读、内盘交易明细、DEX 图标、授权、交易提交和历史记录。 |
-| 流动性页面 | `/liquidity` 懒加载、管理/添加双 tab、共享 DEX/费率/代币选择、添加 tab 后台查池、管理 tab 查询仓位。 |
+| 流动性页面 | `/liquidity` 懒加载、管理/添加双 tab、共享 DEX/费率/代币选择、添加 tab 后台查池、V3 添加流动性价格区间编辑器、市价初始化、总金额自动拆分、管理 tab 查询仓位。 |
 | 流动性 adapter | Pancake/Uniswap V2、V3、V4 adapter 按需加载；V2/V3/V4 支持官方地址配置、池查询、添加、撤出和已实现的领取/清理能力。 |
 
 ## 尚未完成或后续单独计划
