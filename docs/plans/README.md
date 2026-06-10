@@ -6,6 +6,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `2026-06-10-momoswap-chain-tx-feedback-and-history.md` | 待执行 | 规划链上交易成功后的流动性数据刷新、全局交易提示层，以及将交易历史升级为覆盖所有链上请求的历史记录。 |
 | `2026-06-10-momoswap-gas-saving-batch-setting.md` | 已执行 | 已完成设置弹层新增“节省 Gas”全局开关，按钱包 atomic batch 能力控制 Swap 和流动性批量交易。 |
 | `2026-06-09-momoswap-gas-speed-settings.md` | 已执行 | 已完成设置弹层新增 gas 档位、流动性页面复用设置入口，并统一作用于 Swap、EIP-5792 和流动性链上交易。 |
 | `2026-06-05-momoswap-four-flap-full-trade.md` | 进行中 | Four/Flap 主计划。已完成 BSC owner 检测、募集币自动校正、exactIn 询价、交易明细、交易提交、授权与基础回归；后续继续按真实样本补发射完成、募集结束、不可交易等边界状态。 |
@@ -45,6 +46,7 @@
 | 多源最优报价 | 当前不做多源竞价；后续如要接其他内盘，可在 `QuoteSource` 上扩展。 |
 | V3/V4 高级仓位 | 继续添加到已有仓位、自动发现 Pancake Infinity Bin ERC1155 token ids、索引器接入等单独规划。 |
 | 默认交易速度链级配置 | 当前计划先落统一 fallback 档位，后续补不同链的最低/标准/快速/即时建议值。 |
+| 链上交易反馈与历史 | 待按 `2026-06-10-momoswap-chain-tx-feedback-and-history.md` 执行，补齐流动性交易后刷新、全局交易提示和全链上请求历史记录。 |
 
 ## 已清理的过时计划
 

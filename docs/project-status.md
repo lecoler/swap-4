@@ -43,6 +43,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 | 文件 | 状态 |
 | --- | --- |
+| `docs/plans/2026-06-10-momoswap-chain-tx-feedback-and-history.md` | 待执行 |
 | `docs/plans/2026-06-10-momoswap-gas-saving-batch-setting.md` | 已执行 |
 | `docs/plans/2026-06-05-momoswap-four-flap-full-trade.md` | 进行中，核心交易路径已接入，后续按实测补边界状态 |
 | `docs/plans/2026-06-05-momoswap-liquidity-pair-management.md` | 进行中，主流程已完成到 Batch 41，后续维护协议边界 |
@@ -60,6 +61,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 流动性追加仓位 | 当前添加流动性以新建/基础添加路径为主，继续添加到已有 V3/V4 仓位可单独规划 |
 | 流动性 V3/V4 UI | V3/V4 添加和管理 UI 尚未完成大改，range/Bin 输入抽取暂缓，详见 `docs/todo.md` |
 | 默认交易速度链级配置 | 当前已落统一 fallback 档位，后续补不同链最低/标准/快速/即时建议值，详见 `docs/todo.md` |
+| 链上交易反馈与历史 | 待补齐流动性交易成功后的界面数据刷新、全局交易结果提示，以及所有链上请求的统一历史记录，详见 `docs/plans/2026-06-10-momoswap-chain-tx-feedback-and-history.md` |
 | 生产后端部署 | 生产静态站点如果不同源访问 RouteFi，需要后端 CORS 或同源反向代理 |
 
 ## 文档保留规则
@@ -76,6 +78,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/plans/2026-06-05-momoswap-liquidity-pair-management.md` | 流动性页面与 adapter 长期计划 |
 | `docs/plans/2026-06-09-momoswap-gas-speed-settings.md` | 默认交易速度设置执行记录 |
 | `docs/plans/2026-06-08-momoswap-liquidity-tabs-add-manage.md` | 流动性双 tab 重构执行记录 |
+| `docs/plans/2026-06-10-momoswap-chain-tx-feedback-and-history.md` | 链上交易反馈、流动性刷新和历史记录升级计划 |
 | `docs/plans/2026-06-04-momoswap-quote-source-four-flap.md` | 历史参考，不再作为独立执行入口 |
 
 过时的一次性验收报告和旧 V1 checklist 不再保留，避免后续开发误用旧要求。
