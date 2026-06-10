@@ -22,15 +22,15 @@
 | `assets/LiquidityPage-*.js` | 13.64KB | 流动性完整业务页，按路由加载 |
 | `assets/SwapChartDialog-*.js` | 3.31KB | K 线弹层，按需加载 |
 | `assets/TokenSelector-*.js` | 1.95KB | 选择代币弹层，按需加载 |
-| `assets/SwapSettingsDialog-*.js` | 5.83KB | 设置弹层，按需加载 |
+| `assets/SwapSettingsDialog-*.js` | 6.28KB | 设置弹层，按需加载 |
 | `assets/internal-pool-resolver-*.js` | 1.02KB | Four/Flap 内盘识别与募集币校正，按需加载 |
 | `assets/internal-trade-plan-*.js` | 0.90KB | Four/Flap 内盘交易构造，按需加载 |
 | `assets/fourmeme-quote-source-*.js` | 1.50KB | FourMeme 内盘询价，按需加载 |
 | `assets/flap-quote-source-*.js` | 1.43KB | Flap 内盘询价，按需加载 |
 | `assets/v2-adapter-base-*.js` | 1.86KB | 流动性 V2 adapter 基础逻辑，按需加载 |
 | `assets/v3-adapter-base-*.js` | 2.65KB | 流动性 V3 adapter 基础逻辑，按需加载 |
-| `assets/pancake-v4-adapter-*.js` | 4.29KB | Pancake Infinity V4 adapter，按需加载 |
-| `assets/uniswap-v4-adapter-instance-*.js` | 2.90KB | Uniswap V4 adapter，按需加载 |
+| `assets/pancake-v4-adapter-*.js` | 4.30KB | Pancake Infinity V4 adapter，按需加载 |
+| `assets/uniswap-v4-adapter-instance-*.js` | 2.91KB | Uniswap V4 adapter，按需加载 |
 
 ## 预算目标
 

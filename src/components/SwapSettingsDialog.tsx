@@ -4,6 +4,7 @@ import { clampSlippageBps, HIGH_RISK_SLIPPAGE_BPS, MAX_SLIPPAGE_BPS } from '../s
 import type { ThemeMode } from '../theme/theme';
 import { formatGasSpeedOptionLabel, type GasSpeedKey, type GasSpeedOption } from '../wallet/gas-speed';
 import { BaseDialog } from './BaseDialog';
+import { HelpCircleIcon } from './HelpCircleIcon';
 import { MoonModeIcon, SunModeIcon } from './ThemeModeIcons';
 import { Tooltip } from './Tooltip';
 
@@ -93,7 +94,7 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
           <h3 class="gas-speed-title">
             <span>{t('settings.gasSpeedTitle')}</span>
             <Tooltip className="gas-speed-help" label={t('settings.gasSpeedHelpLabel')} content={t('settings.gasSpeedHelp')}>
-              ?
+              <HelpCircleIcon />
             </Tooltip>
           </h3>
         </div>

@@ -124,6 +124,7 @@ describe('SwapSettingsDialog', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
 
     const helpButton = screen.getByRole('button', { name: '默认交易速度说明' });
+    expect(helpButton.querySelector('.help-circle-icon')).toBeTruthy();
     fireEvent.mouseEnter(helpButton);
 
     expect(screen.getByRole('tooltip').textContent).toContain('GWEI 越高 = 速度越快 = 费用越高');
