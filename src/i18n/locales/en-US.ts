@@ -373,6 +373,7 @@ export const enUS = {
     positionId: 'Position ID',
     positionIdRequired: 'This wallet has no manageable V3 position.',
     collectFees: 'Collect Fees',
+    collectFeesShort: 'Collect',
     v3FullRange: 'V3 uses full-range liquidity in this first version.',
     v3TickRangeHint: 'Full range is used by default. You can enter a price range or a custom tick range aligned to tickSpacing.',
     v4ClTickRangeHint: 'Full range is used by default. You can enter a custom tick range aligned to tickSpacing.',

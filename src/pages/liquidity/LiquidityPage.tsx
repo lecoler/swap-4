@@ -445,6 +445,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
   // 已有仓位结果刷新详情时保留摘要展示，只在首次读取且没有结果时显示整块 loading，避免 V3 二段查询闪烁。
   const isInitialPositionLoading = positionLookup.loading && !positionLookup.result;
   const isRefreshingPosition = positionLookup.loading && Boolean(positionLookup.result);
+  const connectedCollectFeesLabel = canBuildV3Action ? t('liquidity.collectFeesShort') : t('liquidity.collectFees');
+  const collectFeesLabel = props.wallet ? connectedCollectFeesLabel : t('swap.submitConnectWallet');
   const {
     showRemoveLiquidityCard,
     showAddLiquidityShortcut,
@@ -1066,18 +1068,29 @@ export function LiquidityPage(props: LiquidityPageProps) {
                       <p class="liquidity-action-hint">{t('liquidity.binTokenIdsHint')}</p>
                     </>
                   ) : canBuildV3Action && positionLookup.result?.positionIds?.length ? (
-                    <label class="liquidity-percent-field">
-                      <span>{t('liquidity.position')}</span>
-                      <SelectControl
-                        ariaLabel={t('liquidity.position')}
-                        value={selectedPositionId}
-                        onChange={setSelectedPositionId}
-                        options={positionLookup.result.positionIds.map((id) => ({
-                          value: id,
-                          label: `#${id}`,
-                        }))}
-                      />
-                    </label>
+                    <div class="liquidity-position-field-row">
+                      {/* V3 将领取手续放到仓位选择右侧，减少 NFT 仓位操作的纵向跳动。 */}
+                      <label class="liquidity-percent-field liquidity-position-field">
+                        <span>{t('liquidity.position')}</span>
+                        <SelectControl
+                          ariaLabel={t('liquidity.position')}
+                          value={selectedPositionId}
+                          onChange={setSelectedPositionId}
+                          options={positionLookup.result.positionIds.map((id) => ({
+                            value: id,
+                            label: `#${id}`,
+                          }))}
+                        />
+                      </label>
+                      <button
+                        class="button secondary liquidity-collect-fees-button"
+                        type="button"
+                        disabled={!props.wallet}
+                        onClick={() => void submitCollectFees()}
+                      >
+                        {collectFeesLabel}
+                      </button>
+                    </div>
                   ) : null}
                   <div class="liquidity-remove-percent">
                     <div class="liquidity-remove-percent-header">
@@ -1140,9 +1153,9 @@ export function LiquidityPage(props: LiquidityPageProps) {
                   >
                     {removeLiquidityButtonState.label}
                   </Button>
-                  {canBuildV3Action || canBuildV4ClAction ? (
+                  {canBuildV4ClAction ? (
                     <button class="button secondary" type="button" disabled={!props.wallet} onClick={() => void submitCollectFees()}>
-                      {props.wallet ? t('liquidity.collectFees') : t('swap.submitConnectWallet')}
+                      {collectFeesLabel}
                     </button>
                   ) : null}
                 </div>

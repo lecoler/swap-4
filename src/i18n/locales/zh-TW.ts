@@ -373,6 +373,7 @@ export const zhTW = {
     positionId: '倉位 ID',
     positionIdRequired: '目前錢包暫無可管理的 V3 倉位。',
     collectFees: '領取手續費',
+    collectFeesShort: '領取手續',
     v3FullRange: 'V3 第一版預設使用全區間添加流動性。',
     v3TickRangeHint: '預設使用全區間，可輸入價格區間，或按 tickSpacing 輸入自訂 tick 區間。',
     v4ClTickRangeHint: '預設使用全區間，可按 tickSpacing 輸入自訂 Tick 區間。',

@@ -3461,6 +3461,24 @@ html[data-theme='dark'] .liquidity-tab.active {
   gap: 6px;
 }
 
+.liquidity-position-field-row {
+  align-items: end;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.liquidity-position-field {
+  min-width: 0;
+}
+
+.liquidity-collect-fees-button {
+  align-self: end;
+  min-height: 40px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
 .liquidity-action-grid span,
 .liquidity-percent-field span {
   color: var(--muted);

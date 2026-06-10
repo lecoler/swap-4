@@ -476,6 +476,9 @@ describe('LiquidityPage', () => {
     await waitFor(() => expect(getUserPosition).toHaveBeenCalledWith(expect.objectContaining({ positionId: '123' })));
     expect(screen.getByText(/LP 余额/)).toBeTruthy();
     expect(screen.getAllByText('正在读取仓位').length).toBeGreaterThan(0);
+    const collectFeesButton = screen.getByRole('button', { name: '领取手续' });
+    expect(collectFeesButton.closest('.liquidity-position-field-row')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '领取手续费' })).toBeNull();
     expect(screen.getByRole('slider', { name: '撤出比例' })).toBeTruthy();
 
     resolveSelectedPosition({
