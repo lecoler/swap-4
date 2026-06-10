@@ -39,14 +39,15 @@
 | `HelpCircleIcon` | `src/components/HelpCircleIcon.tsx` | MuskSwap 风格圆形问号说明图标，使用 `currentColor` 适配主题 | `SwapSettingsDialog`、`TokenRiskDialog` |
 | `ErrorBanner` | `src/components/ErrorBanner.tsx` | 页面或面板内错误提示 | `SwapPanel`、`LiquidityPage` |
 | `LoadingInline` | `src/components/LoadingInline.tsx` | 行内加载状态 | `Button`、`TokenSelector`、`LiquidityPage` |
-| `CopyIconButton` | `src/components/CopyIconButton.tsx` | 复制地址、hash 或文本 | `TokenAddressLine`、`WalletDetailsDialog`、`TradeHistoryDialog`、`TokenRiskDialog` |
+| `CopyIconButton` | `src/components/CopyIconButton.tsx` | 复制地址、hash 或文本 | `TokenAddressLine`、`WalletDetailsDialog`、`TradeHistoryDialog`、`TokenRiskDialog`、`TxToast` |
 | `TokenAddressLine` | `src/components/TokenAddressLine.tsx` | 代币地址展示和复制 | `TokenSelector`、`ManageTokensDialog` |
 | `NetworkDialog` | `src/components/NetworkDialog.tsx` | 网络选择和切换钱包网络 | `AppShell` |
 | `WalletDialog` | `src/components/WalletDialog.tsx` | 钱包连接入口 | `AppShell` |
 | `WalletDetailsDialog` | `src/components/WalletDetailsDialog.tsx` | 当前钱包地址、网络和断开连接 | `AppShell` |
 | `ManageTokensDialog` | `src/components/ManageTokensDialog.tsx` | 自定义代币管理 | `SwapPage` |
-| `TradeHistoryDialog` | `src/components/TradeHistoryDialog.tsx` | 本地交易历史和 hash 跳转 | `AppShell` |
+| `TradeHistoryDialog` | `src/components/TradeHistoryDialog.tsx` | 本地链上历史记录，支持 Swap、授权、流动性等记录和 hash 跳转 | `AppShell` |
 | `TxProgress` | `src/components/TxProgress.tsx` | 交易提交过程、hash 和状态展示 | `SwapPanel` |
+| `TxToast` | `src/components/TxToast.tsx` | 全局链上交易提示，展示状态、hash、复制和区块浏览器跳转 | `AppShell` |
 | `SwapPanel` | `src/components/SwapPanel.tsx` | 兑换主面板组合 | `SwapPage` |
 | `SwapSettingsDialog` | `src/components/SwapSettingsDialog.tsx` | 主题、节省 Gas、默认交易速度、滑点等完整交易设置 | `SwapPage`、`LiquidityPage` |
 | `QuoteDetails` | `src/components/QuoteDetails.tsx` | 价格、滑点、手续费、路径等交易明细 | `SwapPage` |
@@ -62,9 +63,9 @@
 | --- | --- | --- | --- |
 | `useLiquidityDexSelection` | `src/liquidity/use-liquidity-dex-selection.ts` | 根据链和配置维护 DEX、版本、费率、Bin Step 选择 | `LiquidityPage` |
 | `useLiquidityTokenRegistry` | `src/liquidity/use-liquidity-token-registry.ts` | 合并内置、后端、自定义和当前池代币，并提供代币解析 | `LiquidityPage` |
-| `useLiquidityPoolLookup` | `src/liquidity/use-liquidity-pool-lookup.ts` | 按 DEX、版本、代币和费率查询池地址与池状态 | `LiquidityPage` |
-| `useLiquidityPositionLookup` | `src/liquidity/use-liquidity-position-lookup.ts` | 查询钱包在 V2/V3/V4/Infinity 下的仓位、余额和可管理状态 | `LiquidityPage` |
-| `useLiquidityTokenBalances` | `src/liquidity/use-liquidity-token-balances.ts` | 读取流动性代币 A/B 的钱包余额，并复用钱包层缓存、Multicall 和回退逻辑 | `LiquidityPage` |
+| `useLiquidityPoolLookup` | `src/liquidity/use-liquidity-pool-lookup.ts` | 按 DEX、版本、代币和费率查询池地址与池状态，并支持交易成功后手动刷新 | `LiquidityPage` |
+| `useLiquidityPositionLookup` | `src/liquidity/use-liquidity-position-lookup.ts` | 查询钱包在 V2/V3/V4/Infinity 下的仓位、余额和可管理状态，并支持交易成功后手动刷新 | `LiquidityPage` |
+| `useLiquidityTokenBalances` | `src/liquidity/use-liquidity-token-balances.ts` | 读取流动性代币 A/B 的钱包余额，并复用钱包层缓存、Multicall、回退逻辑和手动刷新 | `LiquidityPage` |
 | `useLiquiditySubmit` | `src/liquidity/use-liquidity-submit.ts` | 统一维护流动性提交状态、hash、错误格式化和提交中状态 | `LiquidityPage` |
 
 ## 流动性工具方法
@@ -99,6 +100,8 @@
 | `resolveGasSpeedOverrides`、`applyGasOverridesToTx` | `src/wallet/gas-overrides.ts` | 将交易速度选择转换为交易 gas 参数，并清理冲突 fee 字段 | `SwapPage`、`LiquidityPage`、交易工具 |
 | `submitApproveTx`、`submitSwapTx`、`submitBatchedFinalQuote` | `src/wallet/transactions.ts` | 普通兑换授权、提交和 EIP-5792 批量交易，支持 gas overrides；批量路径由“节省 Gas”开关控制 | `SwapPage` |
 | `submitAtomicBatchIfAvailable` | `src/wallet/tx-batch.ts` | 钱包支持且“节省 Gas”开启时提交原子批量交易，支持 gas overrides | `SwapPage`、流动性交易流程 |
+| `notifyTxSubmitted`、`notifyTx`、`useTxNotifications` | `src/tx/tx-notifications.ts`、`src/tx/use-tx-notifications.ts` | 全局链上交易提示 store 和订阅 hook | `SwapPage`、`LiquidityPage`、`TxToast` |
+| `readTradeHistory`、`saveTradeRecord`、`clearTradeHistory` | `src/history/trade-history.ts` | 本地链上历史记录存储，兼容旧 Swap 记录并支持授权、批量和流动性动作 | `AppShell`、`SwapPage`、`LiquidityPage` |
 | `submitLiquidityTx`、`submitLiquidityTxAndWait` | `src/liquidity/liquidity-transactions.ts` | 单笔流动性交易提交和等待确认，支持 gas overrides | `LiquidityPage` |
 | `resolveLiquidityApprovalTxs`、`submitLiquidityApprovalTxs` | `src/liquidity/liquidity-transactions.ts` | 流动性授权交易解析和提交，提交阶段支持 gas overrides | `LiquidityPage` |
 | `submitLiquidityTxWithApprovals`、`submitLiquidityTxWithApprovalsAndWait` | `src/liquidity/liquidity-transactions.ts` | 授权加主交易的完整流动性提交流程，支持 gas overrides | `LiquidityPage` |
