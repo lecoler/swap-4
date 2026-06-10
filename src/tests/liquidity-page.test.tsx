@@ -431,6 +431,8 @@ describe('LiquidityPage', () => {
       token1: `0x${string}`;
       reserve0?: string;
       reserve1?: string;
+      withdrawable0?: string;
+      withdrawable1?: string;
     }) => void;
     const selectedPositionPromise = new Promise<{
       hasPosition: boolean;
@@ -440,6 +442,8 @@ describe('LiquidityPage', () => {
       token1: `0x${string}`;
       reserve0?: string;
       reserve1?: string;
+      withdrawable0?: string;
+      withdrawable1?: string;
     }>((resolve) => {
       resolveSelectedPosition = resolve;
     });
@@ -453,6 +457,8 @@ describe('LiquidityPage', () => {
         token1: '0x55d398326f99059ff775485246999027b3197955' as `0x${string}`,
         reserve0: '1000000000000000000',
         reserve1: '2500000000000000000',
+        withdrawable0: '3000000000000000000',
+        withdrawable1: '4000000000000000000',
       });
     });
     registerLiquidityAdapter('pancake-v3', async () => ({
@@ -482,11 +488,20 @@ describe('LiquidityPage', () => {
     await waitFor(() => expect(getUserPosition).toHaveBeenCalledWith(expect.objectContaining({ positionId: '123' })));
     expect(screen.getByText(/LP 余额/)).toBeTruthy();
     expect(screen.getAllByText('正在读取仓位').length).toBeGreaterThan(0);
-    expectTextIncludes('1 BNB + 2.5 USDT');
+    expect(screen.getByText('可领取收益')).toBeTruthy();
+    expectTextIncludes('BNB 1');
+    expectTextIncludes('USDT 2.5');
+    expect(screen.getByText('你将获得')).toBeTruthy();
+    expectTextIncludes('BNB 3');
+    expectTextIncludes('USDT 4');
     const collectFeesButton = screen.getByRole('button', { name: '领取收益' });
-    expect(collectFeesButton.closest('.liquidity-position-field-row')).toBeTruthy();
+    expect(collectFeesButton.closest('.liquidity-claimable-card')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '领取手续费' })).toBeNull();
-    expect(screen.getByRole('slider', { name: '撤出比例' })).toBeTruthy();
+    const removePercentSlider = screen.getByRole('slider', { name: '撤出比例' });
+    expect(removePercentSlider).toBeTruthy();
+    fireEvent.input(removePercentSlider, { target: { value: '50' } });
+    expectTextIncludes('BNB 1.5');
+    expectTextIncludes('USDT 2');
 
     resolveSelectedPosition({
       hasPosition: true,
@@ -496,6 +511,8 @@ describe('LiquidityPage', () => {
       token1: '0x55d398326f99059ff775485246999027b3197955',
       reserve0: '1000000000000000000',
       reserve1: '2500000000000000000',
+      withdrawable0: '3000000000000000000',
+      withdrawable1: '4000000000000000000',
     });
     await waitFor(() => expect(screen.getByRole('button', { name: '撤出流动性' })).toBeTruthy());
   });
@@ -626,6 +643,9 @@ describe('LiquidityPage', () => {
     await waitFor(() => expect(getUserPosition).toHaveBeenCalledWith(expect.objectContaining({ positionId: '123' })));
     fireEvent.input(screen.getByRole('slider', { name: '撤出比例' }), { target: { value: '50' } });
     expect(screen.getAllByText('50%').length).toBeGreaterThan(0);
+    expect(screen.getByText('你将获得')).toBeTruthy();
+    expectTextIncludes('BNB --');
+    expectTextIncludes('USDT --');
     expect(screen.getByRole('button', { name: '领取手续费' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '销毁空仓位' })).toBeNull();
 

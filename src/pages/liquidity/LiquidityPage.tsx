@@ -394,9 +394,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const withdrawable0 = formatTokenAmount(positionLookup.result?.withdrawable0, poolToken0);
   const withdrawable1 = formatTokenAmount(positionLookup.result?.withdrawable1, poolToken1);
   // V3 适配器的 reserve0/reserve1 在仓位结果中表示 tokensOwed，可作为当前可领取收益展示；其他协议不复用该字段。
-  const claimableYield0 = canBuildV3Action ? formatTokenAmount(positionLookup.result?.reserve0, poolToken0) : undefined;
-  const claimableYield1 = canBuildV3Action ? formatTokenAmount(positionLookup.result?.reserve1, poolToken1) : undefined;
-  const claimableYieldText = [claimableYield0, claimableYield1].filter(Boolean).join(' + ');
+  const claimableYield0 = canBuildV3Action ? formatRawTokenAmount(positionLookup.result?.reserve0, poolToken0) : undefined;
+  const claimableYield1 = canBuildV3Action ? formatRawTokenAmount(positionLookup.result?.reserve1, poolToken1) : undefined;
   const priceRangeLabel = v3SortedTokens
     ? t('liquidity.v3PriceRangeLabel', {
         token0: v3SortedTokens.token0.symbol,
@@ -445,6 +444,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const hasValidRemovePercent = removePercentBps > 0;
   const removeReceiveAmount0 = formatPercentTokenAmount(positionLookup.result?.withdrawable0, poolToken0, removePercentBps);
   const removeReceiveAmount1 = formatPercentTokenAmount(positionLookup.result?.withdrawable1, poolToken1, removePercentBps);
+  // V3/V4 管理区固定展示预计获得框；V4 暂无可撤出数量估算时使用占位，避免撤出按钮上方布局跳动。
+  const shouldShowRemoveReceiveCard = Boolean(removeReceiveAmount0 || removeReceiveAmount1 || canBuildV3Action || canBuildV4Action);
   const hasExistingPosition = Boolean(positionLookup.result?.hasPosition);
   // 已有仓位结果刷新详情时保留摘要展示，只在首次读取且没有结果时显示整块 loading，避免 V3 二段查询闪烁。
   const isInitialPositionLoading = positionLookup.loading && !positionLookup.result;
@@ -1073,7 +1074,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
                     </>
                   ) : canBuildV3Action && positionLookup.result?.positionIds?.length ? (
                     <div class="liquidity-position-field-row">
-                      {/* V3 将领取收益放到仓位选择右侧，减少 NFT 仓位操作的纵向跳动。 */}
                       <label class="liquidity-percent-field liquidity-position-field">
                         <span>{t('liquidity.position')}</span>
                         <SelectControl
@@ -1086,12 +1086,12 @@ export function LiquidityPage(props: LiquidityPageProps) {
                           }))}
                         />
                       </label>
-                      <div class="liquidity-collect-fees-cluster">
-                        {claimableYieldText ? (
-                          <span class="liquidity-claimable-yield" title={claimableYieldText}>
-                            {claimableYieldText}
-                          </span>
-                        ) : null}
+                    </div>
+                  ) : null}
+                  {canBuildV3Action ? (
+                    <div class="liquidity-remove-receive liquidity-claimable-card">
+                      <div class="liquidity-claimable-header">
+                        <span class="liquidity-remove-receive-title">{t('liquidity.claimableYieldTitle')}</span>
                         <button
                           class="button secondary liquidity-collect-fees-button"
                           type="button"
@@ -1101,6 +1101,24 @@ export function LiquidityPage(props: LiquidityPageProps) {
                           {collectFeesLabel}
                         </button>
                       </div>
+                      {poolToken0 ? (
+                        <div class="liquidity-remove-receive-row">
+                          <span class="liquidity-remove-receive-token">
+                            <TokenAvatar token={poolToken0} size="sm" className="liquidity-remove-receive-avatar" />
+                            <strong>{poolToken0.symbol}</strong>
+                          </span>
+                          <strong class="liquidity-remove-receive-amount">{claimableYield0 ?? '--'}</strong>
+                        </div>
+                      ) : null}
+                      {poolToken1 ? (
+                        <div class="liquidity-remove-receive-row">
+                          <span class="liquidity-remove-receive-token">
+                            <TokenAvatar token={poolToken1} size="sm" className="liquidity-remove-receive-avatar" />
+                            <strong>{poolToken1.symbol}</strong>
+                          </span>
+                          <strong class="liquidity-remove-receive-amount">{claimableYield1 ?? '--'}</strong>
+                        </div>
+                      ) : null}
                     </div>
                   ) : null}
                   <div class="liquidity-remove-percent">
@@ -1132,25 +1150,25 @@ export function LiquidityPage(props: LiquidityPageProps) {
                       ))}
                     </div>
                   </div>
-                  {removeReceiveAmount0 || removeReceiveAmount1 ? (
+                  {shouldShowRemoveReceiveCard ? (
                     <div class="liquidity-remove-receive">
                       <span class="liquidity-remove-receive-title">{t('liquidity.removeReceiveTitle')}</span>
-                      {poolToken0 && removeReceiveAmount0 ? (
+                      {poolToken0 ? (
                         <div class="liquidity-remove-receive-row">
                           <span class="liquidity-remove-receive-token">
                             <TokenAvatar token={poolToken0} size="sm" className="liquidity-remove-receive-avatar" />
                             <strong>{poolToken0.symbol}</strong>
                           </span>
-                          <strong class="liquidity-remove-receive-amount">{removeReceiveAmount0}</strong>
+                          <strong class="liquidity-remove-receive-amount">{removeReceiveAmount0 ?? '--'}</strong>
                         </div>
                       ) : null}
-                      {poolToken1 && removeReceiveAmount1 ? (
+                      {poolToken1 ? (
                         <div class="liquidity-remove-receive-row">
                           <span class="liquidity-remove-receive-token">
                             <TokenAvatar token={poolToken1} size="sm" className="liquidity-remove-receive-avatar" />
                             <strong>{poolToken1.symbol}</strong>
                           </span>
-                          <strong class="liquidity-remove-receive-amount">{removeReceiveAmount1}</strong>
+                          <strong class="liquidity-remove-receive-amount">{removeReceiveAmount1 ?? '--'}</strong>
                         </div>
                       ) : null}
                     </div>

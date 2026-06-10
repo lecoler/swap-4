@@ -74,6 +74,7 @@
 | `isNativeToken` | `src/liquidity/liquidity-page-helpers.ts` | 判断原生币地址 | `LiquidityPage`、流动性交易流程 |
 | `toPercentBps`、`normalizePercentValue`、`formatPercentValue`、`percentOf` | `src/liquidity/liquidity-page-helpers.ts` | 百分比输入、显示和移除流动性比例计算 | `LiquidityPage` |
 | `parseTick`、`parsePositiveInteger`、`parsePositiveIntegerList` | `src/liquidity/liquidity-page-helpers.ts` | V3/V4 tick、Infinity Bin id 输入解析 | `LiquidityPage` |
+| `getAmountsForLiquidity` | `src/liquidity/math/ticks.ts` | 按当前价格、tick 区间和 liquidity 估算 V3/CL 仓位可撤出的 token0/token1 全量 | V3 流动性 adapter、预计获得展示 |
 | `safeDecimalToUnits`、`isPositiveUnits` | `src/liquidity/liquidity-page-helpers.ts` | 金额安全转换和正数判断 | `LiquidityPage`、流动性交易流程 |
 | `matchesPoolAddress`、`getPoolToken` | `src/liquidity/liquidity-page-helpers.ts` | 池地址、池代币匹配 | `LiquidityPage` |
 | `formatRawTokenAmount`、`formatTokenAmount`、`formatPercentTokenAmount` | `src/liquidity/liquidity-page-helpers.ts` | 链上原始数量格式化 | `LiquidityPage` |

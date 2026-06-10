@@ -4,6 +4,7 @@ import { ZERO_ADDRESS } from '../config/chains';
 import { getLiquidityDexConfig } from '../liquidity/config/dex-config';
 import { V3LiquidityAdapter } from '../liquidity/adapters/v3/v3-adapter-base';
 import { v3PositionManagerAbi } from '../liquidity/adapters/v3/v3-abis';
+import { Q96 } from '../liquidity/math/ticks';
 import type { Token } from '../routefi/types';
 
 const pool = '0xcccccccccccccccccccccccccccccccccccccccc';
@@ -32,6 +33,7 @@ describe('V3LiquidityAdapter', () => {
       if (functionName === 'token0') return '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c';
       if (functionName === 'token1') return usdt.address;
       if (functionName === 'liquidity') return 123n;
+      if (functionName === 'slot0') return [Q96, 0, 0, 0, 0, 0, true];
       throw new Error(`unexpected read ${functionName}`);
     });
     const adapter = createAdapter(readContract);
@@ -54,6 +56,8 @@ describe('V3LiquidityAdapter', () => {
       status: 'exists',
       poolAddress: pool,
       totalSupply: '123',
+      sqrtPriceX96: Q96.toString(),
+      currentTick: 0,
     });
   });
 
@@ -236,6 +240,11 @@ describe('V3LiquidityAdapter', () => {
     const readContract = vi.fn(async ({ functionName, args }: { functionName: string; args?: unknown[] }) => {
       if (functionName === 'balanceOf') return 2n;
       if (functionName === 'tokenOfOwnerByIndex') return args?.[1] === 0n ? 123n : 456n;
+      if (functionName === 'getPool') return pool;
+      if (functionName === 'token0') return usdt.address;
+      if (functionName === 'token1') return '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c';
+      if (functionName === 'liquidity') return 1000000n;
+      if (functionName === 'slot0') return [Q96, 0, 0, 0, 0, 0, true];
       if (functionName === 'positions' && args?.[0] === 123n) {
         return [0n, ZERO_ADDRESS, usdt.address, '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c', 2500, -887250, 887250, 1000n, 0n, 0n, 1n, 2n];
       }
@@ -258,5 +267,7 @@ describe('V3LiquidityAdapter', () => {
     expect(position.hasPosition).toBe(true);
     expect(position.positionIds).toEqual(['123']);
     expect(position.lpBalance).toBe('1000');
+    expect(BigInt(position.withdrawable0 ?? '0')).toBeGreaterThan(0n);
+    expect(BigInt(position.withdrawable1 ?? '0')).toBeGreaterThan(0n);
   });
 });

@@ -3,7 +3,7 @@ import { ZERO_ADDRESS } from '../../../config/chains';
 import { createInternalPublicClient } from '../../../quotes/internal/internal-public-client';
 import type { Token } from '../../../routefi/types';
 import { decimalToUnits } from '../../../swap/amount';
-import { getFullRangeTicks } from '../../math/ticks';
+import { getAmountsForLiquidity, getFullRangeTicks } from '../../math/ticks';
 import type {
   BuildAddLiquidityInput,
   BuildBurnPositionInput,
@@ -100,11 +100,13 @@ export class V3LiquidityAdapter implements LiquidityAdapter {
     );
     if (pool.toLowerCase() === ZERO_ADDRESS) return { status: 'missing' };
 
-    const [token0, token1, liquidity] = await Promise.all([
+    const [token0, token1, liquidity, slot0] = await Promise.all([
       this.client.readContract({ address: pool, abi: v3PoolAbi, functionName: 'token0' }),
       this.client.readContract({ address: pool, abi: v3PoolAbi, functionName: 'token1' }),
       this.client.readContract({ address: pool, abi: v3PoolAbi, functionName: 'liquidity' }),
+      this.client.readContract({ address: pool, abi: v3PoolAbi, functionName: 'slot0' }),
     ]);
+    const slot0Data = slot0 as readonly [bigint, number, number, number, number, number, boolean];
 
     return {
       status: 'exists',
@@ -112,6 +114,8 @@ export class V3LiquidityAdapter implements LiquidityAdapter {
       token0: normalizeAddress(token0 as string),
       token1: normalizeAddress(token1 as string),
       totalSupply: (liquidity as bigint).toString(),
+      sqrtPriceX96: slot0Data[0].toString(),
+      currentTick: slot0Data[1],
     };
   }
 
@@ -124,6 +128,10 @@ export class V3LiquidityAdapter implements LiquidityAdapter {
     const liquidity = positions.reduce((sum, position) => sum + position.liquidity, 0n);
     const tokensOwed0 = positions.reduce((sum, position) => sum + position.tokensOwed0, 0n);
     const tokensOwed1 = positions.reduce((sum, position) => sum + position.tokensOwed1, 0n);
+    const pool = await this.getPool(input);
+    const withdrawable = pool.status === 'exists' && pool.sqrtPriceX96
+      ? this.estimateWithdrawableAmounts(BigInt(pool.sqrtPriceX96), positions)
+      : undefined;
     return {
       hasPosition: liquidity > 0n || tokensOwed0 > 0n || tokensOwed1 > 0n,
       positionIds: positions.map((position) => position.positionId),
@@ -132,6 +140,8 @@ export class V3LiquidityAdapter implements LiquidityAdapter {
       token1: positions[0].token1,
       reserve0: tokensOwed0.toString(),
       reserve1: tokensOwed1.toString(),
+      withdrawable0: withdrawable?.amount0.toString(),
+      withdrawable1: withdrawable?.amount1.toString(),
     };
   }
 
@@ -356,6 +366,28 @@ export class V3LiquidityAdapter implements LiquidityAdapter {
     return (
       position.fee === fee &&
       ((position.token0 === tokenA && position.token1 === tokenB) || (position.token0 === tokenB && position.token1 === tokenA))
+    );
+  }
+
+  private estimateWithdrawableAmounts(
+    sqrtRatioCurrentX96: bigint,
+    positions: Awaited<ReturnType<V3LiquidityAdapter['readPosition']>>[],
+  ): { amount0: bigint; amount1: bigint } {
+    // 页面会按用户选择的撤出比例再次折算，这里只返回当前仓位全量可撤出的 token0/token1。
+    return positions.reduce(
+      (sum, position) => {
+        const amounts = getAmountsForLiquidity({
+          sqrtRatioCurrentX96,
+          tickLower: position.tickLower,
+          tickUpper: position.tickUpper,
+          liquidity: position.liquidity,
+        });
+        return {
+          amount0: sum.amount0 + amounts.amount0,
+          amount1: sum.amount1 + amounts.amount1,
+        };
+      },
+      { amount0: 0n, amount1: 0n },
     );
   }
 

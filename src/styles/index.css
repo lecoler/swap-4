@@ -3479,29 +3479,7 @@ html[data-theme='dark'] .liquidity-tab.active {
   min-width: 96px;
 }
 
-.liquidity-collect-fees-cluster {
-  align-items: end;
-  display: inline-flex;
-  gap: 8px;
-  justify-self: end;
-  min-width: 0;
-}
-
-.liquidity-claimable-yield {
-  color: var(--muted);
-  display: inline-block;
-  font-size: 12px;
-  font-weight: 720;
-  line-height: 1.25;
-  max-width: min(180px, 38vw);
-  overflow: hidden;
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .liquidity-collect-fees-button {
-  align-self: end;
   min-height: 40px;
   padding: 0 14px;
   white-space: nowrap;
@@ -3634,6 +3612,19 @@ html[data-theme='dark'] .liquidity-remove-shortcuts button.active {
   display: grid;
   gap: 10px;
   padding: 12px;
+}
+
+.liquidity-claimable-card {
+  background: color-mix(in srgb, var(--panel) 82%, var(--accent) 8%);
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--line));
+}
+
+.liquidity-claimable-header {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  min-width: 0;
 }
 
 .liquidity-remove-receive-title {

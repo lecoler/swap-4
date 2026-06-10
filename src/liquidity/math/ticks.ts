@@ -112,3 +112,42 @@ export function maxLiquidityForAmounts(input: {
   }
   return maxLiquidityForAmount1(sqrtRatioAX96, sqrtRatioBX96, input.amount1);
 }
+
+function amount0ForLiquidity(sqrtRatioAX96: bigint, sqrtRatioBX96: bigint, liquidity: bigint): bigint {
+  if (sqrtRatioAX96 > sqrtRatioBX96) [sqrtRatioAX96, sqrtRatioBX96] = [sqrtRatioBX96, sqrtRatioAX96];
+  return (liquidity * (sqrtRatioBX96 - sqrtRatioAX96) * Q96) / (sqrtRatioBX96 * sqrtRatioAX96);
+}
+
+function amount1ForLiquidity(sqrtRatioAX96: bigint, sqrtRatioBX96: bigint, liquidity: bigint): bigint {
+  if (sqrtRatioAX96 > sqrtRatioBX96) [sqrtRatioAX96, sqrtRatioBX96] = [sqrtRatioBX96, sqrtRatioAX96];
+  return (liquidity * (sqrtRatioBX96 - sqrtRatioAX96)) / Q96;
+}
+
+export function getAmountsForLiquidity(input: {
+  sqrtRatioCurrentX96: bigint;
+  tickLower: number;
+  tickUpper: number;
+  liquidity: bigint;
+}): { amount0: bigint; amount1: bigint } {
+  if (input.liquidity <= 0n) return { amount0: 0n, amount1: 0n };
+  const sqrtRatioAX96 = getSqrtRatioAtTick(input.tickLower);
+  const sqrtRatioBX96 = getSqrtRatioAtTick(input.tickUpper);
+
+  // CL/V3 仓位按当前价格位置拆分：低于区间全是 token0，高于区间全是 token1，区间内两侧都有。
+  if (input.sqrtRatioCurrentX96 <= sqrtRatioAX96) {
+    return {
+      amount0: amount0ForLiquidity(sqrtRatioAX96, sqrtRatioBX96, input.liquidity),
+      amount1: 0n,
+    };
+  }
+  if (input.sqrtRatioCurrentX96 < sqrtRatioBX96) {
+    return {
+      amount0: amount0ForLiquidity(input.sqrtRatioCurrentX96, sqrtRatioBX96, input.liquidity),
+      amount1: amount1ForLiquidity(sqrtRatioAX96, input.sqrtRatioCurrentX96, input.liquidity),
+    };
+  }
+  return {
+    amount0: 0n,
+    amount1: amount1ForLiquidity(sqrtRatioAX96, sqrtRatioBX96, input.liquidity),
+  };
+}
