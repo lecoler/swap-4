@@ -4,6 +4,7 @@ import { resetGeckoTerminalClientState } from '../market/geckoterminal';
 import { clearPriceCache } from '../market/price-cache';
 import { clearLiquidityAdapterRegistry, registerLiquidityAdapter } from '../liquidity/adapters/liquidity-adapter-registry';
 import { LiquidityPage } from '../pages/liquidity/LiquidityPage';
+import { clearTxNotifications, getTxNotifications } from '../tx/tx-notifications';
 
 async function selectBnbUsdtPair() {
   fireEvent.click(screen.getAllByRole('button', { name: '选择代币' })[0]);
@@ -43,6 +44,7 @@ function expectTextIncludes(text: string) {
 describe('LiquidityPage', () => {
   beforeEach(() => {
     localStorage.clear();
+    clearTxNotifications();
     clearPriceCache();
     resetGeckoTerminalClientState();
     vi.stubGlobal(
@@ -682,6 +684,11 @@ describe('LiquidityPage', () => {
     await waitFor(() => expect(provider.request.mock.calls.some(([request]) => request.method === 'eth_sendTransaction')).toBe(true));
     await waitFor(() => expect(getPool).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(getUserPosition.mock.calls.length).toBeGreaterThanOrEqual(3));
+    expect(getTxNotifications()[0]).toMatchObject({
+      title: '领取收益',
+      txHash: `0x${'c'.repeat(64)}`,
+      status: 'submitted',
+    });
   });
 
   it('does not refetch V3 positions when the same wallet account receives a new object reference', async () => {

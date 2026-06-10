@@ -53,6 +53,7 @@ import type { WalletState } from '../../wallet/wallet-types';
 import { useGasSpeedSettings } from '../../wallet/use-gas-speed-settings';
 import { useBatchSettings } from '../../wallet/use-batch-settings';
 import { resolveGasSpeedOverrides } from '../../wallet/gas-overrides';
+import { notifyTx, notifyTxSubmitted } from '../../tx/tx-notifications';
 import { QuoteDetails } from '../../components/QuoteDetails';
 import { SwapPanel } from '../../components/SwapPanel';
 import { useLazyComponent } from '../../hooks/useLazyComponent';
@@ -853,6 +854,12 @@ export function SwapPage(props: SwapPageProps) {
         setTxHash(swapHash);
         setTxStatus(t('swap.txSubmitted'));
         setStatus('previewReady');
+        notifyTxSubmitted({
+          chainId,
+          title: t('txToast.swapTitle'),
+          description: preview?.route?.label ?? preview?.route?.protocols?.join(', '),
+          txHash: swapHash,
+        });
         props.onTradeRecorded?.({
           id: `${Date.now()}-${swapHash}`,
           chainId,
@@ -872,7 +879,14 @@ export function SwapPage(props: SwapPageProps) {
       if (status === 'approveReady' && finalQuote) {
         setStatus('approving');
         const { submitApproveTx } = await import('../../wallet/transactions');
-        await submitApproveTx(activeWallet, finalQuote, undefined, { gasOverrides: currentGasOverrides() });
+        const approveHash = await submitApproveTx(activeWallet, finalQuote, undefined, { gasOverrides: currentGasOverrides() });
+        if (approveHash) {
+          notifyTxSubmitted({
+            chainId,
+            title: t('txToast.approveTitle'),
+            txHash: approveHash,
+          });
+        }
         setTxStatus(t('swap.approveConfirmed'));
         setStatus('readyToSwap');
         return;
@@ -920,6 +934,11 @@ export function SwapPage(props: SwapPageProps) {
             const result = await submitBatchedFinalQuote(activeWallet, resolvedFinalQuote, { gasOverrides: currentGasOverrides() });
             if (result.swapHash) recordSubmittedTrade(result.swapHash);
             else {
+              notifyTxSubmitted({
+                chainId,
+                title: t('txToast.batchTitle'),
+                description: result.batchId,
+              });
               setTxStatus(t('swap.batchSubmitted'));
               setStatus('previewReady');
             }
@@ -935,8 +954,15 @@ export function SwapPage(props: SwapPageProps) {
       const swapHash = await submitSwapTx(activeWallet, resolvedFinalQuote, { gasOverrides: currentGasOverrides() });
       recordSubmittedTrade(swapHash);
     } catch (submitError) {
+      const message = friendlyError(submitError);
       setStatus('error');
-      setError(friendlyError(submitError));
+      setError(message);
+      notifyTx({
+        chainId,
+        title: t('txToast.failedTitle'),
+        description: message,
+        status: 'failed',
+      });
     }
   };
 

@@ -64,6 +64,7 @@ import type { WalletState } from '../../wallet/wallet-types';
 import { useGasSpeedSettings } from '../../wallet/use-gas-speed-settings';
 import { useBatchSettings } from '../../wallet/use-batch-settings';
 import { resolveGasSpeedOverrides } from '../../wallet/gas-overrides';
+import { notifyTxSubmitted } from '../../tx/tx-notifications';
 
 interface LiquidityPageProps {
   chainId: number;
@@ -550,10 +551,25 @@ export function LiquidityPage(props: LiquidityPageProps) {
   ) => {
     setSubmittingLiquidityAction(action);
     try {
-      return await runLiquiditySubmit(task);
+      const result = await runLiquiditySubmit(task);
+      if (result?.hash) {
+        notifyTxSubmitted({
+          chainId,
+          title: liquidityTxTitle(action),
+          txHash: result.hash as `0x${string}`,
+        });
+      }
+      return result;
     } finally {
       setSubmittingLiquidityAction(undefined);
     }
+  };
+
+  const liquidityTxTitle = (action: LiquiditySubmittingAction): string => {
+    if (action === 'add') return t('txToast.addLiquidityTitle');
+    if (action === 'remove') return t('txToast.removeLiquidityTitle');
+    if (action === 'collect') return t('txToast.collectYieldTitle');
+    return t('txToast.burnPositionTitle');
   };
 
   const refreshLiquidityView = async () => {
@@ -730,7 +746,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
       const result = shouldAutoBurnEmptyPosition
         ? await submitLiquidityTxWithApprovalsAndWait(wallet, tx, approvals, { gasOverrides })
         : await submitLiquidityTxWithApprovals(wallet, tx, approvals, { gasOverrides });
-      setHash(result.txHash);
+      let finalHash = result.txHash;
+      setHash(finalHash);
       if (shouldAutoBurnEmptyPosition) {
         try {
           const burnTx = await adapter.buildBurnPositionTx?.({
@@ -746,14 +763,15 @@ export function LiquidityPage(props: LiquidityPageProps) {
           if (burnTx) {
             setStatus(labels.burningEmptyPosition);
             const burnHash = await submitLiquidityTx(wallet, burnTx, { gasOverrides });
-            setHash(burnHash);
+            finalHash = burnHash;
+            setHash(finalHash);
           }
         } catch {
           // 撤出 100% 已经成功时，空仓位清理只是附加动作，失败不覆盖主流程结果。
         }
       }
       await refreshLiquidityView();
-      return { status: labels.submitted };
+      return { hash: finalHash, status: labels.submitted };
     });
   };
 

@@ -8,6 +8,7 @@ import { supportsAtomicBatch } from '../wallet/eip5792';
 import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx } from '../wallet/transactions';
 import type { Token } from '../routefi/types';
 import type { Eip1193Provider } from '../wallet/wallet-types';
+import { clearTxNotifications, getTxNotifications } from '../tx/tx-notifications';
 
 vi.mock('../wallet/transactions', () => ({
   submitApproveTx: vi.fn(async () => `0x${'1'.repeat(64)}`),
@@ -131,6 +132,7 @@ describe('SwapPage quote timing', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     window.localStorage.clear();
+    clearTxNotifications();
     clearQuoteCache();
     vi.mocked(supportsAtomicBatch).mockClear();
     vi.mocked(supportsAtomicBatch).mockResolvedValue(false);
@@ -492,6 +494,11 @@ describe('SwapPage quote timing', () => {
         }),
       ),
     );
+    expect(getTxNotifications()[0]).toMatchObject({
+      title: '兑换交易',
+      txHash: '0x3333333333333333333333333333333333333333333333333333333333333333',
+      status: 'submitted',
+    });
   });
 
   it('uses EIP-5792 batch submission when wallet supports atomic batch', async () => {
