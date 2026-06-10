@@ -46,6 +46,17 @@ export function priceToUsableTick(input: {
   return alignUsableTick(tick, input.tickSpacing, input.direction);
 }
 
+export function tickToHumanPrice(input: {
+  tick: number;
+  token0Decimals: number;
+  token1Decimals: number;
+}): number {
+  if (!Number.isInteger(input.tick) || input.tick < MIN_TICK || input.tick > MAX_TICK) throw new Error('Tick is out of range');
+  const rawPrice = TICK_BASE ** input.tick;
+  // V3 tick 表示原始单位价格；展示给用户时要还原为 1 token0 = ? token1 的人类单位价格。
+  return rawPrice / 10 ** (input.token1Decimals - input.token0Decimals);
+}
+
 export function getSqrtRatioAtTick(tick: number): bigint {
   if (!Number.isInteger(tick) || tick < MIN_TICK || tick > MAX_TICK) throw new Error('Tick is out of range');
   const absTick = tick < 0 ? -tick : tick;
@@ -121,6 +132,60 @@ function amount0ForLiquidity(sqrtRatioAX96: bigint, sqrtRatioBX96: bigint, liqui
 function amount1ForLiquidity(sqrtRatioAX96: bigint, sqrtRatioBX96: bigint, liquidity: bigint): bigint {
   if (sqrtRatioAX96 > sqrtRatioBX96) [sqrtRatioAX96, sqrtRatioBX96] = [sqrtRatioBX96, sqrtRatioAX96];
   return (liquidity * (sqrtRatioBX96 - sqrtRatioAX96)) / Q96;
+}
+
+export function calculateV3AutoAmountsFromUsdBudget(input: {
+  usdBudget: string;
+  tickCurrent: number;
+  tickLower: number;
+  tickUpper: number;
+  token0PriceUsd: number | undefined;
+  token1PriceUsd: number | undefined;
+  token0Decimals: number;
+  token1Decimals: number;
+}): { amount0: number; amount1: number; amount0Usd: number; amount1Usd: number } | undefined {
+  const budget = Number(input.usdBudget);
+  if (!Number.isFinite(budget) || budget <= 0) return undefined;
+  if (!input.token0PriceUsd || !input.token1PriceUsd || input.token0PriceUsd <= 0 || input.token1PriceUsd <= 0) return undefined;
+  if (input.tickLower >= input.tickUpper) return undefined;
+
+  // 当前价在区间下方时，V3 仓位只需要 token0；在区间上方时，只需要 token1。
+  if (input.tickCurrent <= input.tickLower) {
+    return {
+      amount0: budget / input.token0PriceUsd,
+      amount1: 0,
+      amount0Usd: budget,
+      amount1Usd: 0,
+    };
+  }
+  if (input.tickCurrent >= input.tickUpper) {
+    return {
+      amount0: 0,
+      amount1: budget / input.token1PriceUsd,
+      amount0Usd: 0,
+      amount1Usd: budget,
+    };
+  }
+
+  const sampleLiquidity = 10n ** 24n;
+  const sqrtCurrent = getSqrtRatioAtTick(input.tickCurrent);
+  const sqrtLower = getSqrtRatioAtTick(input.tickLower);
+  const sqrtUpper = getSqrtRatioAtTick(input.tickUpper);
+  const sampleAmount0 = Number(amount0ForLiquidity(sqrtCurrent, sqrtUpper, sampleLiquidity)) / 10 ** input.token0Decimals;
+  const sampleAmount1 = Number(amount1ForLiquidity(sqrtLower, sqrtCurrent, sampleLiquidity)) / 10 ** input.token1Decimals;
+  const sampleUsd = sampleAmount0 * input.token0PriceUsd + sampleAmount1 * input.token1PriceUsd;
+  if (!Number.isFinite(sampleUsd) || sampleUsd <= 0) return undefined;
+
+  // 区间内按同一份 liquidity 所需的双币价值比例缩放到用户预算。
+  const scale = budget / sampleUsd;
+  const amount0 = sampleAmount0 * scale;
+  const amount1 = sampleAmount1 * scale;
+  return {
+    amount0,
+    amount1,
+    amount0Usd: amount0 * input.token0PriceUsd,
+    amount1Usd: amount1 * input.token1PriceUsd,
+  };
 }
 
 export function getAmountsForLiquidity(input: {

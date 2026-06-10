@@ -73,4 +73,74 @@ describe('AddLiquidityPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: '添加流动性' }));
     expect(props.onSubmit).toHaveBeenCalledTimes(1);
   });
+
+  it('shows a friendly V3 price range editor with presets', () => {
+    const props = {
+      ...defaultProps(),
+      tokenA: bnb,
+      tokenB: usdt,
+      dexType: 'pancake-v3' as const,
+      canBuildClRangeAction: true,
+      canBuildV3Action: true,
+      v3RangeCurrentPrice: 100,
+      priceLowerInput: '80',
+      priceUpperInput: '120',
+      tickLowerInput: '-120',
+      tickUpperInput: '120',
+      onV3PriceRangePreset: vi.fn(),
+    };
+
+    render(<AddLiquidityPanel {...props} />);
+
+    expect(screen.getByText('设置持仓区间')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '20%' }));
+    expect(props.onV3PriceRangePreset).toHaveBeenCalledWith(20);
+    expect(screen.queryByText('最低 Tick')).toBeNull();
+    expect(screen.queryByText('最高 Tick')).toBeNull();
+    expect(screen.getByText('协议价格刻度')).toBeTruthy();
+  });
+
+  it('shows a market price action for pool initialization', () => {
+    const props = {
+      ...defaultProps(),
+      tokenA: bnb,
+      tokenB: usdt,
+      dexType: 'pancake-v3' as const,
+      canBuildClRangeAction: true,
+      canBuildV3Action: true,
+      initialPriceTokens: { token0: usdt, token1: bnb },
+      initialPriceInput: '',
+      canUseMarketInitialPrice: true,
+      onUseMarketInitialPrice: vi.fn(),
+    };
+
+    render(<AddLiquidityPanel {...props} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '使用市价' }));
+    expect(props.onUseMarketInitialPrice).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a V3 total budget input for auto amount splitting', () => {
+    const props = {
+      ...defaultProps(),
+      tokenA: bnb,
+      tokenB: usdt,
+      dexType: 'pancake-v3' as const,
+      canBuildClRangeAction: true,
+      canBuildV3Action: true,
+      v3RangeCurrentPrice: 100,
+      priceLowerInput: '80',
+      priceUpperInput: '120',
+      tickLowerInput: '-120',
+      tickUpperInput: '120',
+      autoBudgetInput: '',
+      canUseAutoBudget: true,
+      onAutoBudgetInput: vi.fn(),
+    };
+
+    render(<AddLiquidityPanel {...props} />);
+
+    fireEvent.input(screen.getByLabelText('输入总金额'), { target: { value: '100' } });
+    expect(props.onAutoBudgetInput).toHaveBeenCalledWith('100');
+  });
 });

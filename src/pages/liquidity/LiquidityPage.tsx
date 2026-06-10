@@ -13,7 +13,7 @@ import { useTokenPricePolling, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_IN
 import { t } from '../../i18n';
 import { loadLiquidityAdapter } from '../../liquidity/adapters/liquidity-adapter-registry';
 import { isAmountGreaterThanBalance } from '../../liquidity/amount-guard';
-import { getFullRangeTicks, priceToUsableTick } from '../../liquidity/math/ticks';
+import { calculateV3AutoAmountsFromUsdBudget, getFullRangeTicks, priceToUsableTick, tickToHumanPrice } from '../../liquidity/math/ticks';
 import { encodeInitialSqrtPriceX96 } from '../../liquidity/math/v3-price';
 import { useLiquidityDexSelection } from '../../liquidity/use-liquidity-dex-selection';
 import { useLiquidityPoolLookup } from '../../liquidity/use-liquidity-pool-lookup';
@@ -22,7 +22,7 @@ import { useLiquidityTokenRegistry } from '../../liquidity/use-liquidity-token-r
 import { useLiquidityTokenBalances } from '../../liquidity/use-liquidity-token-balances';
 import { useLiquiditySubmit } from '../../liquidity/use-liquidity-submit';
 import { LiquidityPairSelector } from '../../liquidity/components/LiquidityPairSelector';
-import { AddLiquidityPanel } from '../../liquidity/components/AddLiquidityPanel';
+import { AddLiquidityPanel, type V3PriceRangePreset } from '../../liquidity/components/AddLiquidityPanel';
 import { SettingsIcon } from '../../components/SettingsIcon';
 import {
   calculateInitialPrice,
@@ -53,7 +53,7 @@ import { GeckoTerminalClient } from '../../market/geckoterminal';
 import { calculateUsdValuation, type ValuationResult } from '../../market/usd-valuation';
 import { RouteFiClient } from '../../routefi/client';
 import type { Token } from '../../routefi/types';
-import { decimalToUnits, percentDecimalAmount, unitsToDecimal } from '../../swap/amount';
+import { decimalToUnits, percentDecimalAmount, trimDecimal, unitsToDecimal } from '../../swap/amount';
 import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../swap/slippage';
 import type { ThemeMode } from '../../theme/theme';
 import { compactAddress } from '../../tokens/address-format';
@@ -93,6 +93,53 @@ const loadLiquidityBackendTokens = (chainId: number) => routeFi.getTokens(chainI
 const loadTokenSelector = () => import('../../components/TokenSelector').then((module) => module.TokenSelector);
 const loadSwapSettingsDialog = () => import('../../components/SwapSettingsDialog').then((module) => module.SwapSettingsDialog);
 
+function formatRangePriceInput(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return '';
+  const text =
+    value >= 1
+      ? value.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 10 })
+      : value.toPrecision(8);
+  return trimDecimal(text.includes('e') ? value.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 12 }) : text, 10);
+}
+
+function normalizePriceToken(token: Token | undefined, wrappedNative: `0x${string}` | undefined): Token | undefined {
+  if (!token || !isNativeToken(token) || !wrappedNative) return token;
+  return { ...token, address: wrappedNative };
+}
+
+function priceForToken(prices: Record<string, number>, token: Token | undefined, wrappedNative?: `0x${string}`): number | undefined {
+  if (!token) return undefined;
+  const direct = prices[token.address.toLowerCase()];
+  if (direct !== undefined) return direct;
+  if (isNativeToken(token) && wrappedNative) return prices[wrappedNative.toLowerCase()];
+  return undefined;
+}
+
+function addNativePriceAliases(
+  prices: Record<string, number>,
+  tokens: Array<Token | undefined>,
+  wrappedNative?: `0x${string}`,
+): Record<string, number> {
+  if (!wrappedNative) return prices;
+  const next = { ...prices };
+  for (const token of tokens) {
+    if (!token || !isNativeToken(token)) continue;
+    const wrappedPrice = prices[wrappedNative.toLowerCase()];
+    if (wrappedPrice !== undefined) next[token.address.toLowerCase()] = wrappedPrice;
+  }
+  return next;
+}
+
+function formatAutoAmountInput(value: number, decimals: number): string {
+  if (!Number.isFinite(value) || value <= 0) return '';
+  const maxDigits = Math.min(10, Math.max(0, decimals));
+  const text =
+    value >= 1
+      ? value.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: maxDigits })
+      : value.toPrecision(Math.min(10, Math.max(4, maxDigits)));
+  return trimDecimal(text.includes('e') ? value.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: maxDigits }) : text, maxDigits);
+}
+
 export function LiquidityPage(props: LiquidityPageProps) {
   const { chainId } = props;
   const {
@@ -127,6 +174,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const [priceLowerInput, setPriceLowerInput] = useState('');
   const [priceUpperInput, setPriceUpperInput] = useState('');
   const [initialPriceInput, setInitialPriceInput] = useState('');
+  const [v3AutoBudgetInput, setV3AutoBudgetInput] = useState('');
   const [binCountXInput, setBinCountXInput] = useState('2');
   const [binCountYInput, setBinCountYInput] = useState('2');
   const [binIdSlippageInput, setBinIdSlippageInput] = useState('0');
@@ -194,6 +242,17 @@ export function LiquidityPage(props: LiquidityPageProps) {
     wallet: props.wallet,
   });
   const hasLiquidityAmount = Boolean((amountA && Number(amountA) > 0) || (amountB && Number(amountB) > 0));
+  const liquidityPriceTokens = useMemo(
+    () => [
+      normalizePriceToken(tokenA, selectedConfig?.wrappedNative),
+      normalizePriceToken(tokenB, selectedConfig?.wrappedNative),
+    ],
+    [selectedConfig?.wrappedNative, tokenA, tokenB],
+  );
+  const liquidityPrices = useMemo(
+    () => addNativePriceAliases(prices, [tokenA, tokenB], selectedConfig?.wrappedNative),
+    [prices, selectedConfig?.wrappedNative, tokenA, tokenB],
+  );
   const liquidityValuation: ValuationResult | undefined = useMemo(() => {
     if (!tokenA || !tokenB) return undefined;
     return calculateUsdValuation({
@@ -201,16 +260,16 @@ export function LiquidityPage(props: LiquidityPageProps) {
       tokenOut: tokenB,
       amountInUnits: safeDecimalToUnits(amountA, tokenA.decimals),
       amountOutUnits: safeDecimalToUnits(amountB, tokenB.decimals),
-      prices,
+      prices: liquidityPrices,
     });
-  }, [amountA, amountB, prices, tokenA, tokenB]);
+  }, [amountA, amountB, liquidityPrices, tokenA, tokenB]);
   const liquidityPricePollIntervalMs = hasLiquidityAmount ? PRICE_ACTIVE_POLL_INTERVAL_MS : PRICE_IDLE_POLL_INTERVAL_MS;
 
   useTokenPricePolling({
     enabled: activeTab === 'add' && Boolean(tokenA || tokenB),
     client: gecko,
     network: getChain(chainId).geckoNetwork,
-    tokens: [tokenA, tokenB],
+    tokens: liquidityPriceTokens,
     intervalMs: liquidityPricePollIntervalMs,
     onPrices: setPrices,
   });
@@ -234,6 +293,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
     setTickUpperInput('');
     setPriceLowerInput('');
     setPriceUpperInput('');
+    setV3AutoBudgetInput('');
     setBinCountXInput('10');
     setBinCountYInput('10');
     setBinInitialActiveIdInput('8388608');
@@ -261,6 +321,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
     binCountYInput,
     binInitialActiveIdInput,
     binIdSlippageInput,
+    v3AutoBudgetInput,
   ]);
 
   useEffect(() => {
@@ -390,6 +451,12 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const v3SortedTokens = canBuildV3Action ? trySortV3Tokens(tokenA, tokenB, selectedConfig?.wrappedNative) : undefined;
   const v4SortedTokens = canBuildV4Action ? trySortInfinityTokens(tokenA, tokenB) : undefined;
   const initialPriceTokens = v3PoolNeedsInitialization ? v3SortedTokens : canBuildV4ClAction && v4PoolNeedsInitialization ? v4SortedTokens : undefined;
+  const marketInitialPriceInput = initialPriceTokens
+    ? formatRangePriceInput(
+        (priceForToken(liquidityPrices, initialPriceTokens.token0, selectedConfig?.wrappedNative) ?? 0) /
+          (priceForToken(liquidityPrices, initialPriceTokens.token1, selectedConfig?.wrappedNative) ?? 0),
+      )
+    : '';
   const v2InitialPriceAtoB = v2PoolNeedsInitialization ? calculateInitialPrice(amountA, amountB) : undefined;
   const v2InitialPriceBtoA = v2PoolNeedsInitialization ? calculateInitialPrice(amountB, amountA) : undefined;
   const poolToken0 = getPoolToken(poolLookup.result?.token0, tokenA, tokenB, selectedConfig?.wrappedNative);
@@ -408,6 +475,25 @@ export function LiquidityPage(props: LiquidityPageProps) {
         token1: v3SortedTokens.token1.symbol,
       })
     : t('liquidity.v3PriceRange');
+  const v3RangeCurrentPrice =
+    canBuildV3Action && v3SortedTokens && typeof poolLookup.result?.currentTick === 'number'
+      ? tickToHumanPrice({
+          tick: poolLookup.result.currentTick,
+          token0Decimals: v3SortedTokens.token0.decimals,
+          token1Decimals: v3SortedTokens.token1.decimals,
+        })
+      : undefined;
+  const parsedV3TickLower = canBuildV3Action ? parseTick(tickLowerInput) : undefined;
+  const parsedV3TickUpper = canBuildV3Action ? parseTick(tickUpperInput) : undefined;
+  const canUseV3AutoBudget = Boolean(
+    canBuildV3Action &&
+      v3SortedTokens &&
+      typeof poolLookup.result?.currentTick === 'number' &&
+      parsedV3TickLower !== undefined &&
+      parsedV3TickUpper !== undefined &&
+      priceForToken(liquidityPrices, v3SortedTokens.token0, selectedConfig?.wrappedNative) &&
+      priceForToken(liquidityPrices, v3SortedTokens.token1, selectedConfig?.wrappedNative),
+  );
 
   useEffect(() => {
     if (!canBuildV2Action || poolLookup.result?.status !== 'exists' || !tokenA || !tokenB || !liquidityEditedSide) return;
@@ -503,6 +589,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
 
   const updateLiquidityAmount = (side: LiquidityTokenSide, value: string) => {
     setLiquidityEditedSide(side);
+    setV3AutoBudgetInput('');
     if (side === 'tokenA') setAmountA(value);
     if (side === 'tokenB') setAmountB(value);
   };
@@ -545,6 +632,50 @@ export function LiquidityPage(props: LiquidityPageProps) {
     } catch {
       // 用户输入中间态不打断输入，提交时仍由 tick 校验兜底。
     }
+  };
+
+  const applyV3PriceRangePreset = (preset: V3PriceRangePreset) => {
+    if (!selectedFeeTier?.tickSpacing) return;
+    if (preset === 'custom') return;
+    if (preset === 'full') {
+      const fullRange = getFullRangeTicks(selectedFeeTier.tickSpacing);
+      setPriceLowerInput('');
+      setPriceUpperInput('');
+      setTickLowerInput(String(fullRange.tickLower));
+      setTickUpperInput(String(fullRange.tickUpper));
+      return;
+    }
+    if (!v3RangeCurrentPrice) return;
+    const ratio = preset / 100;
+    // 快捷区间以当前价为中心生成用户可理解的价格，再复用现有价格到 Tick 的换算逻辑。
+    syncV3PriceTick('lower', formatRangePriceInput(v3RangeCurrentPrice * (1 - ratio)));
+    syncV3PriceTick('upper', formatRangePriceInput(v3RangeCurrentPrice * (1 + ratio)));
+  };
+
+  const applyV3AutoBudget = (value: string) => {
+    setV3AutoBudgetInput(value);
+    if (!canUseV3AutoBudget || !v3SortedTokens || typeof poolLookup.result?.currentTick !== 'number') return;
+    const tickLower = parseTick(tickLowerInput);
+    const tickUpper = parseTick(tickUpperInput);
+    if (tickLower === undefined || tickUpper === undefined || !tokenA || !tokenB) return;
+    const result = calculateV3AutoAmountsFromUsdBudget({
+      usdBudget: value,
+      tickCurrent: poolLookup.result.currentTick,
+      tickLower,
+      tickUpper,
+      token0PriceUsd: priceForToken(liquidityPrices, v3SortedTokens.token0, selectedConfig?.wrappedNative),
+      token1PriceUsd: priceForToken(liquidityPrices, v3SortedTokens.token1, selectedConfig?.wrappedNative),
+      token0Decimals: v3SortedTokens.token0.decimals,
+      token1Decimals: v3SortedTokens.token1.decimals,
+    });
+    if (!result) return;
+    const tokenAIsToken0 = v3SortedTokens.token0.address.toLowerCase() === tokenA.address.toLowerCase();
+    const nextAmountA = tokenAIsToken0 ? result.amount0 : result.amount1;
+    const nextAmountB = tokenAIsToken0 ? result.amount1 : result.amount0;
+    // 总预算模式主动接管两个代币数量，避免 V2 单边联动逻辑继续覆盖输入。
+    setLiquidityEditedSide(undefined);
+    setAmountA(formatAutoAmountInput(nextAmountA, tokenA.decimals));
+    setAmountB(formatAutoAmountInput(nextAmountB, tokenB.decimals));
   };
 
   const runTrackedLiquiditySubmit = async (
@@ -979,9 +1110,14 @@ export function LiquidityPage(props: LiquidityPageProps) {
             v4PoolNeedsInitialization={v4PoolNeedsInitialization}
             initialPriceTokens={initialPriceTokens}
             initialPriceInput={initialPriceInput}
+            canUseMarketInitialPrice={Boolean(marketInitialPriceInput)}
             priceRangeLabel={priceRangeLabel}
             priceLowerInput={priceLowerInput}
             priceUpperInput={priceUpperInput}
+            v3RangeCurrentPrice={v3RangeCurrentPrice}
+            autoBudgetInput={v3AutoBudgetInput}
+            canUseAutoBudget={canUseV3AutoBudget}
+            autoBudgetDisabledReason={canBuildV3Action && !canUseV3AutoBudget ? t('liquidity.autoBudgetUnavailable') : undefined}
             tickLowerInput={tickLowerInput}
             tickUpperInput={tickUpperInput}
             binCountXInput={binCountXInput}
@@ -1009,8 +1145,13 @@ export function LiquidityPage(props: LiquidityPageProps) {
             onQuickTokenA={(percent) => quickLiquidityAmount('tokenA', percent)}
             onQuickTokenB={(percent) => quickLiquidityAmount('tokenB', percent)}
             onInitialPriceInput={setInitialPriceInput}
+            onUseMarketInitialPrice={() => {
+              if (marketInitialPriceInput) setInitialPriceInput(marketInitialPriceInput);
+            }}
+            onAutoBudgetInput={applyV3AutoBudget}
             onPriceLowerInput={(value) => syncV3PriceTick('lower', value)}
             onPriceUpperInput={(value) => syncV3PriceTick('upper', value)}
+            onV3PriceRangePreset={applyV3PriceRangePreset}
             onTickLowerInput={(value) => {
               setPriceLowerInput('');
               setTickLowerInput(value);

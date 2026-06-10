@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { getFullRangeTicks, getSqrtRatioAtTick, maxLiquidityForAmounts, priceToUsableTick, Q96 } from '../liquidity/math/ticks';
+import {
+  calculateV3AutoAmountsFromUsdBudget,
+  getFullRangeTicks,
+  getSqrtRatioAtTick,
+  maxLiquidityForAmounts,
+  priceToUsableTick,
+  tickToHumanPrice,
+  Q96,
+} from '../liquidity/math/ticks';
 
 describe('liquidity tick helpers', () => {
   it('keeps full-range ticks aligned to tick spacing', () => {
@@ -58,6 +66,19 @@ describe('liquidity tick helpers', () => {
     ).toThrow('greater than 0');
   });
 
+  it('converts ticks back to human token1-per-token0 prices', () => {
+    expect(tickToHumanPrice({ tick: 0, token0Decimals: 18, token1Decimals: 18 })).toBe(1);
+    const tick = priceToUsableTick({
+      priceToken1PerToken0: '500',
+      token0Decimals: 18,
+      token1Decimals: 18,
+      tickSpacing: 1,
+      direction: 'down',
+    });
+
+    expect(tickToHumanPrice({ tick, token0Decimals: 18, token1Decimals: 18 })).toBeGreaterThan(499);
+  });
+
   it('computes sqrt ratio at known tick boundaries', () => {
     expect(getSqrtRatioAtTick(0)).toBe(Q96);
     expect(getSqrtRatioAtTick(-887272)).toBe(4295128739n);
@@ -105,5 +126,50 @@ describe('liquidity tick helpers', () => {
     });
 
     expect(balanced).toBeGreaterThan(token0Limited);
+  });
+
+  it('splits a USD budget into both V3 tokens when current price is inside the range', () => {
+    const result = calculateV3AutoAmountsFromUsdBudget({
+      usdBudget: '100',
+      tickCurrent: 0,
+      tickLower: -100,
+      tickUpper: 100,
+      token0PriceUsd: 1,
+      token1PriceUsd: 1,
+      token0Decimals: 18,
+      token1Decimals: 18,
+    });
+
+    expect(result?.amount0).toBeGreaterThan(0);
+    expect(result?.amount1).toBeGreaterThan(0);
+    expect((result?.amount0Usd ?? 0) + (result?.amount1Usd ?? 0)).toBeCloseTo(100, 6);
+  });
+
+  it('uses one side only when the current V3 price is outside the selected range', () => {
+    const below = calculateV3AutoAmountsFromUsdBudget({
+      usdBudget: '100',
+      tickCurrent: -200,
+      tickLower: -100,
+      tickUpper: 100,
+      token0PriceUsd: 1,
+      token1PriceUsd: 1,
+      token0Decimals: 18,
+      token1Decimals: 18,
+    });
+    const above = calculateV3AutoAmountsFromUsdBudget({
+      usdBudget: '100',
+      tickCurrent: 200,
+      tickLower: -100,
+      tickUpper: 100,
+      token0PriceUsd: 1,
+      token1PriceUsd: 1,
+      token0Decimals: 18,
+      token1Decimals: 18,
+    });
+
+    expect(below?.amount0).toBeCloseTo(100, 6);
+    expect(below?.amount1).toBe(0);
+    expect(above?.amount0).toBe(0);
+    expect(above?.amount1).toBeCloseTo(100, 6);
   });
 });

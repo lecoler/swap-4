@@ -3595,6 +3595,202 @@ html[data-theme='dark'] .liquidity-tab.active {
   padding: 10px 12px;
 }
 
+.liquidity-initial-price-field {
+  align-items: end;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) max-content;
+}
+
+.liquidity-market-price-button {
+  background: color-mix(in srgb, var(--panel) 76%, var(--accent) 24%);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 820;
+  min-height: 38px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.liquidity-market-price-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.liquidity-range-editor {
+  display: grid;
+  gap: 12px;
+}
+
+.liquidity-range-editor-heading {
+  display: grid;
+  gap: 4px;
+}
+
+.liquidity-range-editor-heading strong {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 840;
+}
+
+.liquidity-range-editor-heading span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.liquidity-range-summary {
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  min-width: 0;
+  padding: 12px;
+}
+
+.liquidity-range-summary span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 720;
+}
+
+.liquidity-range-summary strong {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 840;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.liquidity-auto-budget-field {
+  background: color-mix(in srgb, var(--panel) 88%, var(--accent) 12%);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
+  border-radius: 14px;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.liquidity-auto-budget-field span {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 820;
+}
+
+.liquidity-auto-budget-field input {
+  background: transparent;
+  border: 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 840;
+  min-width: 0;
+  outline: 0;
+  padding: 0;
+}
+
+.liquidity-auto-budget-field input:disabled {
+  cursor: not-allowed;
+  opacity: 0.56;
+}
+
+.liquidity-auto-budget-field em {
+  color: var(--muted);
+  font-size: 12px;
+  font-style: normal;
+  line-height: 1.35;
+}
+
+.liquidity-range-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.liquidity-range-presets button {
+  background: var(--control-bg);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 780;
+  min-height: 34px;
+  padding: 0 14px;
+}
+
+.liquidity-range-presets button:not(:disabled):hover,
+.liquidity-range-presets button:not(:disabled):focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+  outline: 0;
+}
+
+.liquidity-range-presets button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.liquidity-price-card-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.liquidity-price-card {
+  background: color-mix(in srgb, var(--panel) 84%, var(--accent) 16%);
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line));
+  border-radius: 14px;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.liquidity-price-card span {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 820;
+}
+
+.liquidity-price-card input {
+  background: transparent;
+  border: 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 820;
+  min-width: 0;
+  outline: 0;
+  padding: 0;
+}
+
+.liquidity-advanced-range {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 12px;
+}
+
+.liquidity-advanced-range summary {
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 780;
+}
+
+.liquidity-advanced-range p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 8px 0 10px;
+}
+
 .liquidity-remove-percent {
   display: grid;
   gap: 12px;

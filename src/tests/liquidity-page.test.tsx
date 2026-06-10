@@ -424,6 +424,124 @@ describe('LiquidityPage', () => {
     expect(screen.getByRole('button', { name: '请输入金额' })).toBeTruthy();
   });
 
+  it('fills the missing V3 pool initial price from market prices', async () => {
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/v1/tokens')) return new Response(JSON.stringify({ tokens: [] }), { status: 200 });
+      if (url.includes('/simple/networks/bsc/token_price/')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              attributes: {
+                token_prices: {
+                  '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c': '600',
+                  '0x55d398326f99059ff775485246999027b3197955': '1',
+                },
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 200 });
+    });
+    registerLiquidityAdapter('pancake-v3', async () => ({
+      dexType: 'pancake-v3',
+      getPool: vi.fn(async () => ({ status: 'missing' as const })),
+      getUserPosition: vi.fn(),
+      buildAddLiquidityTx: vi.fn(),
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+
+    render(<LiquidityPage chainId={56} />);
+    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
+    await selectBnbUsdtPair();
+    openAddLiquidityTab();
+
+    const marketButton = await screen.findByRole('button', { name: '使用市价' });
+    await waitFor(() => expect((marketButton as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(marketButton);
+
+    expect((screen.getByLabelText(/起始价格/) as HTMLInputElement).value).toBe('0.0016666667');
+  });
+
+  it('shows the V3 current pool price from current tick in the add range editor', async () => {
+    registerLiquidityAdapter('pancake-v3', async () => ({
+      dexType: 'pancake-v3',
+      getPool: vi.fn(async () => ({
+        status: 'exists' as const,
+        poolAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const,
+        token0: '0x0000000000000000000000000000000000000000' as const,
+        token1: '0x55d398326f99059ff775485246999027b3197955' as const,
+        currentTick: 0,
+      })),
+      getUserPosition: vi.fn(),
+      buildAddLiquidityTx: vi.fn(),
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+
+    render(<LiquidityPage chainId={56} />);
+    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
+    await selectBnbUsdtPair();
+    openAddLiquidityTab();
+
+    await waitFor(() => expectTextIncludes('当前价格1'));
+  });
+
+  it('auto-fills both token amounts from a V3 total budget', async () => {
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/v1/tokens')) return new Response(JSON.stringify({ tokens: [] }), { status: 200 });
+      if (url.includes('/simple/networks/bsc/token_price/')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              attributes: {
+                token_prices: {
+                  '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c': '1',
+                  '0x55d398326f99059ff775485246999027b3197955': '1',
+                },
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 200 });
+    });
+    registerLiquidityAdapter('pancake-v3', async () => ({
+      dexType: 'pancake-v3',
+      getPool: vi.fn(async () => ({
+        status: 'exists' as const,
+        poolAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const,
+        token0: '0x55d398326f99059ff775485246999027b3197955' as const,
+        token1: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c' as const,
+        currentTick: 0,
+      })),
+      getUserPosition: vi.fn(),
+      buildAddLiquidityTx: vi.fn(),
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+
+    render(<LiquidityPage chainId={56} />);
+    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
+    await selectBnbUsdtPair();
+    openAddLiquidityTab();
+    await waitFor(() => expectTextIncludes('当前价格1'));
+
+    fireEvent.click(screen.getByRole('button', { name: '20%' }));
+    const budgetInput = screen.getByLabelText('输入总金额');
+    await waitFor(() => expect((budgetInput as HTMLInputElement).disabled).toBe(false));
+    fireEvent.input(budgetInput, { target: { value: '100' } });
+
+    const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
+    await waitFor(() => expect(Number(amountInputs[0].value)).toBeGreaterThan(0));
+    expect(Number(amountInputs[1].value)).toBeGreaterThan(0);
+  });
+
   it('keeps the V3 remove form visible while selected position details refresh', async () => {
     let resolveSelectedPosition!: (value: {
       hasPosition: boolean;

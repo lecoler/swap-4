@@ -1,19 +1,10 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
-import { getEnv } from '../config/env';
-import {
-  fetchGeckoKlineData,
-  fetchKlineData,
-  findGeckoPoolForPair,
-  KLINE_WINDOWS,
-  resolveRouteFiKlinePool,
-  type KlinePoint,
-  type KlinePool,
-} from '../market/kline';
+import { useMemo, useState } from 'preact/hooks';
+import { KLINE_WINDOWS, resolveRouteFiKlinePool, type KlinePoint } from '../market/kline';
+import { useKlineData } from '../market/use-kline-data';
 import type { PreviewQuote, Token } from '../routefi/types';
 import { t } from '../i18n';
 import { BaseDialog } from './BaseDialog';
 
-const env = getEnv();
 type ChartSide = 'out' | 'in';
 
 interface SwapChartDialogProps {
@@ -128,80 +119,20 @@ function CandleChart({ data }: { data: KlinePoint[] }) {
 export function SwapChartDialog(props: SwapChartDialogProps) {
   const [windowIndex, setWindowIndex] = useState(0);
   const [chartSide, setChartSide] = useState<ChartSide>('out');
-  const [data, setData] = useState<KlinePoint[]>([]);
-  const [pool, setPool] = useState<KlinePool>();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
   const routeFiPool = useMemo(() => resolveRouteFiKlinePool(props.preview), [props.preview]);
   const chartToken = chartSide === 'out' ? props.tokenOut : props.tokenIn;
   const counterpartToken = chartSide === 'out' ? props.tokenIn : props.tokenOut;
   const chartPairLabel = `${chartToken?.symbol ?? '--'} / ${counterpartToken?.symbol ?? '--'}`;
+  const { data, pool, loading, error } = useKlineData({
+    enabled: props.open,
+    chainId: props.chainId,
+    window: KLINE_WINDOWS[windowIndex],
+    // RouteFi 返回池地址时只用于输出币视角；输入币视角交给 GeckoTerminal 重新匹配方向。
+    routeFiPool: chartSide === 'out' ? routeFiPool : undefined,
+    tokenBase: chartToken,
+    tokenQuote: counterpartToken,
+  });
   const stats = priceStats(data);
-
-  useEffect(() => {
-    if (!props.open) {
-      setData([]);
-      setPool(undefined);
-      setLoading(false);
-      setError('');
-      return;
-    }
-    const controller = new AbortController();
-    setLoading(true);
-    setError('');
-    setData([]);
-
-    async function loadChartData() {
-      // RouteFi 返回池地址时优先展示输出币路线池；切到输入币时直接走 GeckoTerminal，避免池方向不明确。
-      if (routeFiPool && chartSide === 'out') {
-        try {
-          const routeData = await fetchKlineData(props.chainId, routeFiPool.address, KLINE_WINDOWS[windowIndex], {
-            signal: controller.signal,
-            baseUrl: env.klineApiBaseUrl,
-          });
-          setPool(routeFiPool);
-          setData(routeData);
-          return;
-        } catch {
-          // MuskSwap 接口可能要求 channel，上层继续尝试 GeckoTerminal 兜底。
-        }
-      }
-
-      const geckoPool = await findGeckoPoolForPair(props.chainId, chartToken, counterpartToken, {
-        signal: controller.signal,
-        baseUrl: env.geckoTerminalBaseUrl,
-      });
-      if (!geckoPool) {
-        setPool(undefined);
-        setData([]);
-        return;
-      }
-      const geckoData = await fetchGeckoKlineData(props.chainId, geckoPool.address, KLINE_WINDOWS[windowIndex], {
-        signal: controller.signal,
-        baseUrl: env.geckoTerminalBaseUrl,
-        chartToken: geckoPool.chartToken,
-      });
-      setPool(geckoPool);
-      setData(geckoData);
-    }
-
-    loadChartData()
-      .catch((reason) => {
-        if ((reason as Error).name !== 'AbortError') setError(t('chart.loadFailed'));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [
-    props.open,
-    props.chainId,
-    routeFiPool,
-    props.tokenIn?.address,
-    props.tokenOut?.address,
-    chartSide,
-    windowIndex,
-  ]);
 
   return (
     <BaseDialog
@@ -253,7 +184,7 @@ export function SwapChartDialog(props: SwapChartDialogProps) {
         {loading ? (
           <div class="chart-state">{t('chart.loading')}</div>
         ) : error ? (
-          <div class="chart-state">{error}</div>
+          <div class="chart-state">{t('chart.loadFailed')}</div>
         ) : !pool ? (
           <div class="chart-state">{t('chart.noPoolDescription')}</div>
         ) : data.length ? (
