@@ -1346,6 +1346,88 @@ button:disabled {
   outline: 0;
 }
 
+.tx-toast-region {
+  display: grid;
+  gap: 10px;
+  max-width: min(360px, calc(100vw - 32px));
+  position: fixed;
+  right: 16px;
+  top: 82px;
+  width: 360px;
+  z-index: 80;
+}
+
+.tx-toast {
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+}
+
+.tx-toast-head,
+.tx-toast-hash {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.tx-toast-title {
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.tx-toast-description {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.tx-toast-close {
+  align-items: center;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 18px;
+  height: 26px;
+  justify-content: center;
+  line-height: 1;
+  width: 26px;
+}
+
+.tx-toast-close:hover,
+.tx-toast-close:focus-visible {
+  border-color: var(--accent);
+  color: var(--text);
+  outline: 0;
+}
+
+.tx-toast-status-submitting,
+.tx-toast-status-submitted {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.tx-toast-status-success {
+  background: color-mix(in srgb, var(--success) 14%, var(--panel));
+  color: var(--success);
+}
+
+.tx-toast-status-failed {
+  background: color-mix(in srgb, var(--danger) 14%, var(--panel));
+  color: var(--danger);
+}
+
 .explorer-link-icon {
   --explorer-mark: #101820;
   --explorer-swoosh: #f0b90b;
@@ -4127,6 +4209,15 @@ html[data-theme='dark'] .liquidity-remove-shortcuts button.active {
 
   .detail-value {
     min-width: 0;
+  }
+
+  .tx-toast-region {
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    left: 12px;
+    max-width: none;
+    right: 12px;
+    top: auto;
+    width: auto;
   }
 
   .trade-history-row-head,

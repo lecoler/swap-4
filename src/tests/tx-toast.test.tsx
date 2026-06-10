@@ -1,0 +1,33 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { act } from 'preact/test-utils';
+import { afterEach, describe, expect, it } from 'vitest';
+import { TxToast } from '../components/TxToast';
+import { clearTxNotifications, notifyTxSubmitted } from '../tx/tx-notifications';
+
+describe('TxToast', () => {
+  afterEach(() => {
+    clearTxNotifications();
+  });
+
+  it('renders transaction hash links and supports dismissing notifications', async () => {
+    render(<TxToast />);
+
+    await act(async () => {
+      notifyTxSubmitted({
+        id: 'tx_1',
+        chainId: 56,
+        title: '领取收益',
+        description: 'PancakeSwap V3',
+        txHash: `0x${'a'.repeat(64)}`,
+      });
+    });
+
+    expect(await screen.findByRole('region', { name: '链上交易提示' })).toBeTruthy();
+    expect(screen.getByText('领取收益')).toBeTruthy();
+    const link = screen.getByRole('link', { name: '在区块浏览器查看交易' }) as HTMLAnchorElement;
+    expect(link.href).toContain(`https://bscscan.com/tx/0x${'a'.repeat(64)}`);
+
+    fireEvent.click(screen.getByRole('button', { name: '关闭交易提示' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: '链上交易提示' })).toBeNull());
+  });
+});

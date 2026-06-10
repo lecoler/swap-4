@@ -19,6 +19,7 @@ import type { WalletState, WalletTarget } from '../wallet/wallet-types';
 import { SwapPage } from '../pages/swap/SwapPage';
 import { useLazyComponent } from '../hooks/useLazyComponent';
 import { AppHeader } from './AppHeader';
+import { TxToast } from '../components/TxToast';
 
 const loadLiquidityPage = () => import('../pages/liquidity/LiquidityPage').then((module) => module.LiquidityPage);
 const loadNetworkDialog = () => import('../components/NetworkDialog').then((module) => module.NetworkDialog);
@@ -262,6 +263,7 @@ export function AppShell() {
           onClear={clearCurrentHistory}
         />
       ) : null}
+      <TxToast />
     </main>
   );
 }

@@ -132,6 +132,15 @@ export const enUS = {
     success: 'Success',
     failed: 'Failed',
   },
+  txToast: {
+    regionLabel: 'On-chain transaction notifications',
+    dismiss: 'Dismiss transaction notification',
+    copyHash: 'Copy transaction hash',
+    submitting: 'Submitting',
+    submitted: 'Submitted',
+    success: 'Success',
+    failed: 'Failed',
+  },
   chart: {
     title: 'K-Line',
     open: 'Open K-line chart',

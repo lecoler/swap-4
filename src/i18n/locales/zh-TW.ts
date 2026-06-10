@@ -132,6 +132,15 @@ export const zhTW = {
     success: '成功',
     failed: '失敗',
   },
+  txToast: {
+    regionLabel: '鏈上交易提示',
+    dismiss: '關閉交易提示',
+    copyHash: '複製交易哈希',
+    submitting: '提交中',
+    submitted: '已提交',
+    success: '成功',
+    failed: '失敗',
+  },
   chart: {
     title: 'K線',
     open: '打開K線圖',
