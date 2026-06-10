@@ -74,6 +74,7 @@ interface LiquidityPageProps {
 
 type LiquidityTokenSide = 'tokenA' | 'tokenB';
 type LiquidityTab = 'manage' | 'add';
+type LiquiditySubmittingAction = 'add' | 'remove' | 'collect' | 'burn';
 
 interface PendingAddLiquidityApproval {
   tx: LiquidityTxPlan;
@@ -133,6 +134,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [slippageBps, setSlippageBps] = useState(() => getStoredSlippageBps());
   const [pendingAddLiquidityApproval, setPendingAddLiquidityApproval] = useState<PendingAddLiquidityApproval>();
+  const [submittingLiquidityAction, setSubmittingLiquidityAction] = useState<LiquiditySubmittingAction>();
   const {
     actionStatus,
     actionError,
@@ -396,6 +398,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
   // V3 适配器的 reserve0/reserve1 在仓位结果中表示 tokensOwed，可作为当前可领取收益展示；其他协议不复用该字段。
   const claimableYield0 = canBuildV3Action ? formatRawTokenAmount(positionLookup.result?.reserve0, poolToken0) : undefined;
   const claimableYield1 = canBuildV3Action ? formatRawTokenAmount(positionLookup.result?.reserve1, poolToken1) : undefined;
+  const hasV3ClaimableYield = isPositiveUnits(positionLookup.result?.reserve0) || isPositiveUnits(positionLookup.result?.reserve1);
   const priceRangeLabel = v3SortedTokens
     ? t('liquidity.v3PriceRangeLabel', {
         token0: v3SortedTokens.token0.symbol,
@@ -450,6 +453,10 @@ export function LiquidityPage(props: LiquidityPageProps) {
   // 已有仓位结果刷新详情时保留摘要展示，只在首次读取且没有结果时显示整块 loading，避免 V3 二段查询闪烁。
   const isInitialPositionLoading = positionLookup.loading && !positionLookup.result;
   const isRefreshingPosition = positionLookup.loading && Boolean(positionLookup.result);
+  // 区分当前提交动作，避免领取收益时误触发撤出或添加按钮的 loading。
+  const addLiquiditySubmitting = liquiditySubmitting && submittingLiquidityAction === 'add';
+  const removeLiquiditySubmitting = liquiditySubmitting && submittingLiquidityAction === 'remove';
+  const collectFeesSubmitting = liquiditySubmitting && submittingLiquidityAction === 'collect';
   const connectedCollectFeesLabel = canBuildV3Action ? t('liquidity.collectFeesShort') : t('liquidity.collectFees');
   const collectFeesLabel = props.wallet ? connectedCollectFeesLabel : t('swap.submitConnectWallet');
   const {
@@ -537,6 +544,18 @@ export function LiquidityPage(props: LiquidityPageProps) {
     }
   };
 
+  const runTrackedLiquiditySubmit = async (
+    action: LiquiditySubmittingAction,
+    task: Parameters<typeof runLiquiditySubmit>[0],
+  ) => {
+    setSubmittingLiquidityAction(action);
+    try {
+      return await runLiquiditySubmit(task);
+    } finally {
+      setSubmittingLiquidityAction(undefined);
+    }
+  };
+
   const submitAddLiquidity = async () => {
     if (!props.wallet || !tokenA || !tokenB || !dexType || !amountA || !amountB) {
       setActionError(t('liquidity.actionMissingInput'));
@@ -548,7 +567,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
     }
     const wallet = props.wallet;
     if (pendingAddLiquidityApproval) {
-      await runLiquiditySubmit(async ({ setStatus, labels }) => {
+      await runTrackedLiquiditySubmit('add', async ({ setStatus, labels }) => {
         const gasOverrides = currentGasOverrides();
         const { submitLiquidityApprovalTxs, submitLiquidityTx } = await import('../../liquidity/liquidity-transactions');
         if (!pendingAddLiquidityApproval.approvalsConfirmed) {
@@ -567,7 +586,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
       });
       return;
     }
-    await runLiquiditySubmit(async ({ setStatus, setError, labels }) => {
+    await runTrackedLiquiditySubmit('add', async ({ setStatus, setError, labels }) => {
       const gasOverrides = currentGasOverrides();
       const adapter = await loadLiquidityAdapter(dexType, chainId);
       const tickLower = canBuildClRangeAction ? parseTick(tickLowerInput) : undefined;
@@ -671,7 +690,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
       return;
     }
     const wallet = props.wallet;
-    await runLiquiditySubmit(async ({ setStatus, setHash, labels }) => {
+    await runTrackedLiquiditySubmit('remove', async ({ setStatus, setHash, labels }) => {
       const gasOverrides = currentGasOverrides();
       const percentBps = toPercentBps(removePercent);
       const adapter = await loadLiquidityAdapter(dexType, chainId);
@@ -730,8 +749,11 @@ export function LiquidityPage(props: LiquidityPageProps) {
       setActionError(t('liquidity.positionIdRequired'));
       return;
     }
+    if (canBuildV3Action && !hasV3ClaimableYield) {
+      return;
+    }
     const wallet = props.wallet;
-    await runLiquiditySubmit(async () => {
+    await runTrackedLiquiditySubmit('collect', async () => {
       const gasOverrides = currentGasOverrides();
       const adapter = await loadLiquidityAdapter(dexType, chainId);
       const tx = await adapter.buildCollectFeesTx?.({
@@ -757,7 +779,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
       return;
     }
     const wallet = props.wallet;
-    await runLiquiditySubmit(async () => {
+    await runTrackedLiquiditySubmit('burn', async () => {
       const gasOverrides = currentGasOverrides();
       const adapter = await loadLiquidityAdapter(dexType, chainId);
       const tx = await adapter.buildBurnPositionTx?.({
@@ -920,7 +942,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
             v2InitialPriceAtoB={v2InitialPriceAtoB}
             v2InitialPriceBtoA={v2InitialPriceBtoA}
             buttonState={effectiveAddLiquidityButtonState}
-            liquiditySubmitting={liquiditySubmitting}
+            liquiditySubmitting={addLiquiditySubmitting}
             shouldShowActionStatus={shouldShowActionStatus}
             actionStatus={actionStatus}
             actionHash={actionHash}
@@ -1092,14 +1114,15 @@ export function LiquidityPage(props: LiquidityPageProps) {
                     <div class="liquidity-remove-receive liquidity-claimable-card">
                       <div class="liquidity-claimable-header">
                         <span class="liquidity-remove-receive-title">{t('liquidity.claimableYieldTitle')}</span>
-                        <button
-                          class="button secondary liquidity-collect-fees-button"
-                          type="button"
-                          disabled={!props.wallet}
+                        <Button
+                          className="liquidity-collect-fees-button"
+                          variant="secondary"
+                          disabled={!props.wallet || liquiditySubmitting || !hasV3ClaimableYield}
+                          loading={collectFeesSubmitting}
                           onClick={() => void submitCollectFees()}
                         >
                           {collectFeesLabel}
-                        </button>
+                        </Button>
                       </div>
                       {poolToken0 ? (
                         <div class="liquidity-remove-receive-row">
@@ -1176,16 +1199,21 @@ export function LiquidityPage(props: LiquidityPageProps) {
                   <Button
                     variant="secondary"
                     block
-                    disabled={removeLiquidityButtonState.disabled}
-                    loading={liquiditySubmitting}
+                    disabled={removeLiquidityButtonState.disabled || liquiditySubmitting}
+                    loading={removeLiquiditySubmitting}
                     onClick={() => void submitRemoveLiquidity()}
                   >
                     {removeLiquidityButtonState.label}
                   </Button>
                   {canBuildV4ClAction ? (
-                    <button class="button secondary" type="button" disabled={!props.wallet} onClick={() => void submitCollectFees()}>
+                    <Button
+                      variant="secondary"
+                      disabled={!props.wallet || liquiditySubmitting}
+                      loading={collectFeesSubmitting}
+                      onClick={() => void submitCollectFees()}
+                    >
                       {collectFeesLabel}
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
                 {shouldShowActionStatus ? <p class="liquidity-action-status">{actionStatus}</p> : null}
