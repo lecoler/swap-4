@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { getChain } from '../../config/chains';
 import { getEnv } from '../../config/env';
 import { formatOnChainError } from '../../errors/onchain-error';
+import type { TradeRecord, TxHistoryType } from '../../history/trade-history';
 import { SelectControl } from '../../components/SelectControl';
 import { TokenAvatar } from '../../components/TokenAvatar';
 import { Button } from '../../components/Button';
@@ -71,6 +72,7 @@ interface LiquidityPageProps {
   wallet?: WalletState;
   themeMode?: ThemeMode;
   onThemeChange?: (mode: ThemeMode) => void;
+  onChainActionRecorded?: (record: TradeRecord) => void;
 }
 
 type LiquidityTokenSide = 'tokenA' | 'tokenB';
@@ -553,11 +555,24 @@ export function LiquidityPage(props: LiquidityPageProps) {
     try {
       const result = await runLiquiditySubmit(task);
       if (result?.hash) {
+        const title = liquidityTxTitle(action);
         notifyTxSubmitted({
           chainId,
-          title: liquidityTxTitle(action),
+          title,
           txHash: result.hash as `0x${string}`,
         });
+        if (props.wallet) {
+          props.onChainActionRecorded?.({
+            id: `${Date.now()}-${result.hash}`,
+            chainId,
+            wallet: props.wallet.account,
+            type: liquidityTxHistoryType(action),
+            status: 'submitted',
+            title,
+            txHash: result.hash as `0x${string}`,
+            createdAt: Date.now(),
+          });
+        }
       }
       return result;
     } finally {
@@ -570,6 +585,13 @@ export function LiquidityPage(props: LiquidityPageProps) {
     if (action === 'remove') return t('txToast.removeLiquidityTitle');
     if (action === 'collect') return t('txToast.collectYieldTitle');
     return t('txToast.burnPositionTitle');
+  };
+
+  const liquidityTxHistoryType = (action: LiquiditySubmittingAction): TxHistoryType => {
+    if (action === 'add') return 'add-liquidity';
+    if (action === 'remove') return 'remove-liquidity';
+    if (action === 'collect') return 'collect-yield';
+    return 'burn-position';
   };
 
   const refreshLiquidityView = async () => {

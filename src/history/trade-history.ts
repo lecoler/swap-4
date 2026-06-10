@@ -1,16 +1,27 @@
 import type { RiskSeverity } from '../risk/token-risk';
 
 export type TradeStatus = 'submitted' | 'success' | 'failed';
+export type TxHistoryType =
+  | 'swap'
+  | 'approve'
+  | 'batch'
+  | 'add-liquidity'
+  | 'remove-liquidity'
+  | 'collect-yield'
+  | 'burn-position';
 
 export interface TradeRecord {
   id: string;
   chainId: number;
   wallet: string;
   status: TradeStatus;
-  tokenInSymbol: string;
-  tokenOutSymbol: string;
-  amountIn: string;
-  amountOut: string;
+  type?: TxHistoryType;
+  title?: string;
+  description?: string;
+  tokenInSymbol?: string;
+  tokenOutSymbol?: string;
+  amountIn?: string;
+  amountOut?: string;
   routeLabel?: string;
   txHash?: `0x${string}`;
   riskSeverity?: RiskSeverity;

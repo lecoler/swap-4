@@ -185,6 +185,11 @@ export function AppShell() {
     setTradeRecords(saveTradeRecord(record));
   };
 
+  const openHistory = () => {
+    if (wallet) setTradeRecords(readTradeHistory(chainId, wallet.account));
+    setHistoryOpen(true);
+  };
+
   const clearCurrentHistory = () => {
     if (wallet) clearTradeHistory(chainId, wallet.account);
     setTradeRecords([]);
@@ -201,13 +206,19 @@ export function AppShell() {
           themeMode={themeMode}
           onThemeChange={changeTheme}
           onTradeRecorded={recordTrade}
-          onOpenHistory={() => setHistoryOpen(true)}
+          onOpenHistory={openHistory}
         />
       );
     }
     if (activeRoute.id === 'liquidity') {
       return LiquidityPage ? (
-        <LiquidityPage chainId={chainId} wallet={wallet} themeMode={themeMode} onThemeChange={changeTheme} />
+        <LiquidityPage
+          chainId={chainId}
+          wallet={wallet}
+          themeMode={themeMode}
+          onThemeChange={changeTheme}
+          onChainActionRecorded={recordTrade}
+        />
       ) : (
         <section class="route-loading">{t('common.loading')}</section>
       );

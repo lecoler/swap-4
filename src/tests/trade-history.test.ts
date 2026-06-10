@@ -40,6 +40,26 @@ describe('trade history storage', () => {
     expect(readTradeHistory(56, record.wallet).map((item) => item.id)).toEqual(['tx_2', 'tx_1']);
   });
 
+  it('stores generic chain action records without swap amounts', () => {
+    saveTradeRecord({
+      id: 'collect_1',
+      chainId: 56,
+      wallet: record.wallet,
+      status: 'submitted',
+      type: 'collect-yield',
+      title: '领取收益',
+      txHash: record.txHash,
+      createdAt: 3000,
+    });
+
+    expect(readTradeHistory(56, record.wallet)[0]).toMatchObject({
+      id: 'collect_1',
+      type: 'collect-yield',
+      title: '领取收益',
+    });
+  });
+
+
   it('limits records to 50 items', () => {
     for (let index = 0; index < 55; index += 1) {
       saveTradeRecord({ ...record, id: `tx_${index}`, createdAt: index });

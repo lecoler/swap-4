@@ -2548,6 +2548,17 @@ html[data-theme='dark'] .explorer-link-icon {
   white-space: nowrap;
 }
 
+.trade-history-action-summary {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.trade-history-action-summary span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .trade-history-meta {
   color: var(--muted);
   font-size: 12px;

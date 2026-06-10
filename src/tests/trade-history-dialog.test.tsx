@@ -22,7 +22,7 @@ describe('TradeHistoryDialog', () => {
   it('renders empty state', () => {
     render(<TradeHistoryDialog open records={[]} onClose={vi.fn()} onClear={vi.fn()} />);
 
-    expect(screen.getByText('当前没有交易记录')).toBeTruthy();
+    expect(screen.getByText('当前没有历史记录')).toBeTruthy();
   });
 
   it('renders trade record details and copy action', () => {
@@ -36,6 +36,33 @@ describe('TradeHistoryDialog', () => {
       'https://bscscan.com/tx/0x2222222222222222222222222222222222222222222222222222222222222222',
     );
     expect(screen.getByRole('button', { name: '复制交易哈希' })).toBeTruthy();
+  });
+
+  it('renders generic chain action records', () => {
+    render(
+      <TradeHistoryDialog
+        open
+        records={[
+          {
+            id: 'tx_2',
+            chainId: 56,
+            wallet: record.wallet,
+            status: 'submitted',
+            type: 'collect-yield',
+            title: '领取收益',
+            description: 'PancakeSwap V3',
+            txHash: record.txHash,
+            createdAt: record.createdAt,
+          },
+        ]}
+        onClose={vi.fn()}
+        onClear={vi.fn()}
+      />,
+    );
+
+    expect(screen.getAllByText('领取收益').length).toBeGreaterThan(0);
+    expect(screen.getByText('PancakeSwap V3')).toBeTruthy();
+    expect(screen.getByText('0x2222...22222222')).toBeTruthy();
   });
 
   it('clears records from the header action', () => {

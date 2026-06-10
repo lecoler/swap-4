@@ -864,7 +864,9 @@ export function SwapPage(props: SwapPageProps) {
           id: `${Date.now()}-${swapHash}`,
           chainId,
           wallet: activeWallet.account,
+          type: 'swap',
           status: 'submitted',
+          title: t('txToast.swapTitle'),
           tokenInSymbol: tokenIn?.symbol ?? '',
           tokenOutSymbol: tokenOut?.symbol ?? '',
           amountIn: payAmount,
@@ -881,10 +883,21 @@ export function SwapPage(props: SwapPageProps) {
         const { submitApproveTx } = await import('../../wallet/transactions');
         const approveHash = await submitApproveTx(activeWallet, finalQuote, undefined, { gasOverrides: currentGasOverrides() });
         if (approveHash) {
+          const title = t('txToast.approveTitle');
           notifyTxSubmitted({
             chainId,
-            title: t('txToast.approveTitle'),
+            title,
             txHash: approveHash,
+          });
+          props.onTradeRecorded?.({
+            id: `${Date.now()}-${approveHash}`,
+            chainId,
+            wallet: activeWallet.account,
+            type: 'approve',
+            status: 'submitted',
+            title,
+            txHash: approveHash,
+            createdAt: Date.now(),
           });
         }
         setTxStatus(t('swap.approveConfirmed'));
@@ -934,10 +947,21 @@ export function SwapPage(props: SwapPageProps) {
             const result = await submitBatchedFinalQuote(activeWallet, resolvedFinalQuote, { gasOverrides: currentGasOverrides() });
             if (result.swapHash) recordSubmittedTrade(result.swapHash);
             else {
+              const title = t('txToast.batchTitle');
               notifyTxSubmitted({
                 chainId,
-                title: t('txToast.batchTitle'),
+                title,
                 description: result.batchId,
+              });
+              props.onTradeRecorded?.({
+                id: `${Date.now()}-${result.batchId}`,
+                chainId,
+                wallet: activeWallet.account,
+                type: 'batch',
+                status: 'submitted',
+                title,
+                description: result.batchId,
+                createdAt: Date.now(),
               });
               setTxStatus(t('swap.batchSubmitted'));
               setStatus('previewReady');

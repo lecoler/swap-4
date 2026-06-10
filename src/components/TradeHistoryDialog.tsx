@@ -29,6 +29,10 @@ function formatTime(timestamp: number): string {
   return `${month}-${day} ${hour}:${minute}`;
 }
 
+function hasSwapAmounts(record: TradeRecord): boolean {
+  return Boolean(record.tokenInSymbol && record.tokenOutSymbol);
+}
+
 export function TradeHistoryDialog(props: TradeHistoryDialogProps) {
   return (
     <BaseDialog
@@ -62,17 +66,24 @@ export function TradeHistoryDialog(props: TradeHistoryDialogProps) {
                   <span class={`status-pill trade-status-${record.status}`}>{t(statusKey[record.status])}</span>
                   <span class="muted">{formatTime(record.createdAt)}</span>
                 </div>
-                <div class="trade-history-amounts">
-                  <strong>{`${record.amountIn || '--'} ${record.tokenInSymbol}`}</strong>
-                  <span>→</span>
-                  <strong>{`${record.amountOut || '--'} ${record.tokenOutSymbol}`}</strong>
-                </div>
+                {hasSwapAmounts(record) ? (
+                  <div class="trade-history-amounts">
+                    <strong>{`${record.amountIn || '--'} ${record.tokenInSymbol}`}</strong>
+                    <span>→</span>
+                    <strong>{`${record.amountOut || '--'} ${record.tokenOutSymbol}`}</strong>
+                  </div>
+                ) : (
+                  <div class="trade-history-amounts trade-history-action-summary">
+                    <strong>{record.title ?? t('history.actionFallback')}</strong>
+                    {record.description ? <span>{record.description}</span> : null}
+                  </div>
+                )}
                 <div class="trade-history-meta">
                   <span>
                     <img class="asset-icon" src={chainAsset.src} alt="" />
                     {chain.name}
                   </span>
-                  <span>{record.routeLabel ?? t('history.routeFallback')}</span>
+                  <span>{record.routeLabel ?? record.title ?? t('history.routeFallback')}</span>
                 </div>
                 {record.txHash ? (
                   <div class="trade-history-hash">

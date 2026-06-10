@@ -661,6 +661,7 @@ describe('LiquidityPage', () => {
         return null;
       }),
     };
+    const onChainActionRecorded = vi.fn();
 
     render(
       <LiquidityPage
@@ -671,6 +672,7 @@ describe('LiquidityPage', () => {
           walletId: 'injected',
           provider,
         } as never}
+        onChainActionRecorded={onChainActionRecorded}
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
@@ -689,6 +691,14 @@ describe('LiquidityPage', () => {
       txHash: `0x${'c'.repeat(64)}`,
       status: 'submitted',
     });
+    expect(onChainActionRecorded).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'collect-yield',
+        title: '领取收益',
+        txHash: `0x${'c'.repeat(64)}`,
+        status: 'submitted',
+      }),
+    );
   });
 
   it('does not refetch V3 positions when the same wallet account receives a new object reference', async () => {

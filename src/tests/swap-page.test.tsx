@@ -668,7 +668,7 @@ describe('SwapPage quote timing', () => {
       expect(screen.getByText('当前路线暂未找到可用池地址，无法读取K线数据。')).toBeTruthy(),
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '交易记录' }));
+    fireEvent.click(screen.getByRole('button', { name: '历史记录' }));
     expect(onOpenHistory).toHaveBeenCalledOnce();
   });
 
