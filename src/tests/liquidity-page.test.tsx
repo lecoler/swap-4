@@ -474,6 +474,8 @@ describe('LiquidityPage', () => {
     queryPair();
 
     await waitFor(() => expect(getUserPosition).toHaveBeenCalledWith(expect.objectContaining({ positionId: '123' })));
+    expect(screen.getByText(/LP 余额/)).toBeTruthy();
+    expect(screen.getAllByText('正在读取仓位').length).toBeGreaterThan(0);
     expect(screen.getByRole('slider', { name: '撤出比例' })).toBeTruthy();
 
     resolveSelectedPosition({

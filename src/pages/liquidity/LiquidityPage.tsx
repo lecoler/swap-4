@@ -442,6 +442,9 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const removeReceiveAmount0 = formatPercentTokenAmount(positionLookup.result?.withdrawable0, poolToken0, removePercentBps);
   const removeReceiveAmount1 = formatPercentTokenAmount(positionLookup.result?.withdrawable1, poolToken1, removePercentBps);
   const hasExistingPosition = Boolean(positionLookup.result?.hasPosition);
+  // 已有仓位结果刷新详情时保留摘要展示，只在首次读取且没有结果时显示整块 loading，避免 V3 二段查询闪烁。
+  const isInitialPositionLoading = positionLookup.loading && !positionLookup.result;
+  const isRefreshingPosition = positionLookup.loading && Boolean(positionLookup.result);
   const {
     showRemoveLiquidityCard,
     showAddLiquidityShortcut,
@@ -974,7 +977,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
                     <p>{poolLookup.error}</p>
                   ) : props.wallet && poolLookup.result?.status === 'exists' ? (
                     <div class="liquidity-position-summary">
-                      {positionLookup.loading ? (
+                      {isInitialPositionLoading ? (
                         <p class="liquidity-status-line">
                           <LoadingInline label={t('liquidity.checkingPosition')} />
                           <span>{t('liquidity.checkingPosition')}</span>
@@ -1002,6 +1005,12 @@ export function LiquidityPage(props: LiquidityPageProps) {
                               <span>{t('liquidity.withdrawableB', { symbol: poolToken1?.symbol ?? 'B' })}</span>
                               <strong>{withdrawable1}</strong>
                             </span>
+                          ) : null}
+                          {isRefreshingPosition ? (
+                            <p class="liquidity-status-line">
+                              <LoadingInline label={t('liquidity.checkingPosition')} />
+                              <span>{t('liquidity.checkingPosition')}</span>
+                            </p>
                           ) : null}
                         </>
                       ) : (
