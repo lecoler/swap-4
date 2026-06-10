@@ -84,6 +84,9 @@ describe('LiquidityPage', () => {
 
     expect(await screen.findByRole('dialog', { name: '设置' })).toBeTruthy();
     expect(screen.getByRole('switch', { name: '深色模式' })).toBeTruthy();
+    const gasSavingSwitch = screen.getByRole('switch', { name: '节省 Gas' });
+    expect((gasSavingSwitch as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('当前钱包环境不支持')).toBeTruthy();
     expect(screen.getByRole('group', { name: '默认交易速度（GWEI）' })).toBeTruthy();
     expect(screen.getByRole('group', { name: '滑点上限' })).toBeTruthy();
     fireEvent.click(screen.getByRole('switch', { name: '深色模式' }));

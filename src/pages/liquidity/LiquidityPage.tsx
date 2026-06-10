@@ -62,6 +62,7 @@ import type { LiquidityDexType, LiquidityTxPlan } from '../../liquidity/types';
 import type { LiquidityApprovalRequest } from '../../liquidity/liquidity-transactions';
 import type { WalletState } from '../../wallet/wallet-types';
 import { useGasSpeedSettings } from '../../wallet/use-gas-speed-settings';
+import { useBatchSettings } from '../../wallet/use-batch-settings';
 import { resolveGasSpeedOverrides } from '../../wallet/gas-overrides';
 
 interface LiquidityPageProps {
@@ -157,6 +158,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const TokenSelector = useLazyComponent(selectorSide !== null, loadTokenSelector);
   const SwapSettingsDialog = useLazyComponent(settingsOpen, loadSwapSettingsDialog);
   const gasSettings = useGasSpeedSettings({ chainId, wallet: props.wallet });
+  const batchSettings = useBatchSettings({ wallet: props.wallet });
   const currentQueryKey = `${chainId}:${dexType}:${feeTier}:${tokenA?.address ?? ''}:${tokenB?.address ?? ''}`;
   const { poolLookup, setPoolLookup } = useLiquidityPoolLookup({
     activeTab,
@@ -619,7 +621,10 @@ export function LiquidityPage(props: LiquidityPageProps) {
       const approvalTxs = await resolveLiquidityApprovalTxs(wallet, approvals);
       if (approvalTxs.length) {
         const { submitAtomicBatchIfAvailable } = await import('../../wallet/tx-batch');
-        const batchResult = await submitAtomicBatchIfAvailable(wallet, [...approvalTxs, tx], { gasOverrides });
+        const batchResult = await submitAtomicBatchIfAvailable(wallet, [...approvalTxs, tx], {
+          allowBatch: batchSettings.gasSavingEnabled,
+          gasOverrides,
+        });
         if (batchResult.submitted) {
           return { hash: batchResult.txHash, status: labels.submitted };
         }
@@ -1143,10 +1148,14 @@ export function LiquidityPage(props: LiquidityPageProps) {
           gasOptions={gasSettings.gasOptions}
           selectedGasSpeed={gasSettings.selectedGasSpeed}
           gasLoading={gasSettings.gasLoading}
+          gasSavingEnabled={batchSettings.gasSavingEnabled}
+          gasSavingDisabled={batchSettings.gasSavingDisabled}
+          gasSavingUnsupported={batchSettings.gasSavingDisabled && !batchSettings.gasSavingChecking}
           onClose={() => setSettingsOpen(false)}
           onThemeChange={props.onThemeChange ?? (() => undefined)}
           onSlippage={updateSlippageBps}
           onGasSpeedChange={gasSettings.onGasSpeedChange}
+          onGasSavingChange={batchSettings.onGasSavingChange}
         />
       ) : null}
     </section>
