@@ -73,53 +73,6 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
       panelClassName="swap-settings-dialog"
       onClose={props.onClose}
     >
-      <div class="theme-setting">
-        <div class="setting-copy">
-          <h3>{t('settings.darkMode')}</h3>
-        </div>
-        <button
-          class={`theme-switch${isDarkMode ? ' dark' : ''}`}
-          type="button"
-          role="switch"
-          aria-checked={isDarkMode}
-          aria-label={t('settings.darkMode')}
-          onClick={() => props.onThemeChange(isDarkMode ? 'light' : 'dark')}
-        >
-          <span class="theme-switch-thumb" aria-hidden="true" />
-          <span class="theme-switch-sun" aria-hidden="true">
-            <SunModeIcon className="theme-switch-icon" />
-          </span>
-          <span class="theme-switch-moon" aria-hidden="true">
-            <MoonModeIcon className="theme-switch-icon" />
-          </span>
-        </button>
-      </div>
-      <div class={`gas-saving-setting${props.gasSavingDisabled ? ' disabled' : ''}`} aria-disabled={props.gasSavingDisabled ? 'true' : undefined}>
-        <div class="setting-copy">
-          <h3 class="gas-saving-title">
-            <span>{t('settings.gasSavingTitle')}</span>
-            <Tooltip className="gas-saving-help" label={t('settings.gasSavingHelpLabel')} content={t('settings.gasSavingHelp')}>
-              <HelpCircleIcon />
-            </Tooltip>
-            {props.gasSavingUnsupported ? <span class="gas-saving-unsupported">{t('settings.gasSavingUnsupported')}</span> : null}
-          </h3>
-        </div>
-        <button
-          class={`setting-switch${gasSavingChecked ? ' active' : ''}`}
-          type="button"
-          role="switch"
-          disabled={props.gasSavingDisabled}
-          aria-checked={gasSavingChecked}
-          aria-label={t('settings.gasSavingTitle')}
-          onClick={() => {
-            // 不支持批量交易时由 disabled 拦截，避免用户误以为开启后仍会合并交易。
-            if (props.gasSavingDisabled) return;
-            props.onGasSavingChange?.(!gasSavingChecked);
-          }}
-        >
-          <span class="setting-switch-thumb" aria-hidden="true" />
-        </button>
-      </div>
       <div class="gas-speed-setting">
         <div class="setting-copy">
           <h3 class="gas-speed-title">
@@ -196,6 +149,53 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
             {t('settings.slippageHighRiskWarning', { threshold: highRiskSlippagePercent })}
           </p>
         ) : null}
+      </div>
+      <div class="theme-setting">
+        <div class="setting-copy">
+          <h3>{t('settings.darkMode')}</h3>
+        </div>
+        <button
+          class={`theme-switch${isDarkMode ? ' dark' : ''}`}
+          type="button"
+          role="switch"
+          aria-checked={isDarkMode}
+          aria-label={t('settings.darkMode')}
+          onClick={() => props.onThemeChange(isDarkMode ? 'light' : 'dark')}
+        >
+          <span class="theme-switch-thumb" aria-hidden="true" />
+          <span class="theme-switch-sun" aria-hidden="true">
+            <SunModeIcon className="theme-switch-icon" />
+          </span>
+          <span class="theme-switch-moon" aria-hidden="true">
+            <MoonModeIcon className="theme-switch-icon" />
+          </span>
+        </button>
+      </div>
+      <div class={`gas-saving-setting${props.gasSavingDisabled ? ' disabled' : ''}`} aria-disabled={props.gasSavingDisabled ? 'true' : undefined}>
+        <div class="setting-copy">
+          <h3 class="gas-saving-title">
+            <span>{t('settings.gasSavingTitle')}</span>
+            <Tooltip className="gas-saving-help" label={t('settings.gasSavingHelpLabel')} content={t('settings.gasSavingHelp')}>
+              <HelpCircleIcon />
+            </Tooltip>
+            {props.gasSavingUnsupported ? <span class="gas-saving-unsupported">{t('settings.gasSavingUnsupported')}</span> : null}
+          </h3>
+        </div>
+        <button
+          class={`setting-switch${gasSavingChecked ? ' active' : ''}`}
+          type="button"
+          role="switch"
+          disabled={props.gasSavingDisabled}
+          aria-checked={gasSavingChecked}
+          aria-label={t('settings.gasSavingTitle')}
+          onClick={() => {
+            // 不支持批量交易时由 disabled 拦截，避免用户误以为开启后仍会合并交易。
+            if (props.gasSavingDisabled) return;
+            props.onGasSavingChange?.(!gasSavingChecked);
+          }}
+        >
+          <span class="setting-switch-thumb" aria-hidden="true" />
+        </button>
       </div>
     </BaseDialog>
   );

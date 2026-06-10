@@ -82,7 +82,7 @@ describe('SwapSettingsDialog', () => {
     expect(onThemeChange).toHaveBeenCalledWith('dark');
   });
 
-  it('shows gas speed controls above slippage and updates selection', () => {
+  it('shows gas speed and slippage above dark mode and updates selection', () => {
     const onGasSpeedChange = vi.fn();
     const { container } = render(
       <SwapSettingsDialog
@@ -95,8 +95,10 @@ describe('SwapSettingsDialog', () => {
 
     const gasGroup = screen.getByRole('group', { name: '默认交易速度（GWEI）' });
     const slippageGroup = screen.getByRole('group', { name: '滑点上限' });
+    const darkModeSwitch = screen.getByRole('switch', { name: '深色模式' });
     expect(container.compareDocumentPosition(gasGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(gasGroup.compareDocumentPosition(slippageGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(slippageGroup.compareDocumentPosition(darkModeSwitch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('button', { name: '默认' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '快速 (6)' }).className).toContain('active');
 
@@ -125,7 +127,7 @@ describe('SwapSettingsDialog', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
-  it('shows gas saving switch above gas speed and explains it with tooltip', () => {
+  it('shows gas saving switch and explains it with tooltip', () => {
     const onGasSavingChange = vi.fn();
     const { container } = render(
       <SwapSettingsDialog
@@ -135,9 +137,7 @@ describe('SwapSettingsDialog', () => {
     );
 
     const gasSavingSwitch = screen.getByRole('switch', { name: '节省 Gas' });
-    const gasGroup = screen.getByRole('group', { name: '默认交易速度（GWEI）' });
     expect(container.compareDocumentPosition(gasSavingSwitch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(gasSavingSwitch.compareDocumentPosition(gasGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(gasSavingSwitch.getAttribute('aria-checked')).toBe('false');
 
     fireEvent.click(gasSavingSwitch);
