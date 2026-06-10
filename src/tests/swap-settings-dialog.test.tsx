@@ -5,6 +5,21 @@ import { SwapSettingsDialog } from '../components/SwapSettingsDialog';
 import { getGasSpeedOptions } from '../wallet/gas-speed';
 
 const gasOptions = getGasSpeedOptions(56, '100000000');
+const defaultSettingsProps = {
+  open: true,
+  themeMode: 'light' as const,
+  slippageBps: 100,
+  gasOptions,
+  selectedGasSpeed: 'default' as const,
+  gasSavingEnabled: false,
+  gasSavingDisabled: false,
+  gasSavingUnsupported: false,
+  onClose: vi.fn(),
+  onThemeChange: vi.fn(),
+  onSlippage: vi.fn(),
+  onGasSpeedChange: vi.fn(),
+  onGasSavingChange: vi.fn(),
+};
 
 describe('SwapSettingsDialog', () => {
   it('updates slippage from preset and keeps custom percent editing stable', () => {
@@ -13,18 +28,13 @@ describe('SwapSettingsDialog', () => {
       const [slippageBps, setSlippageBps] = useState(120);
       return (
         <SwapSettingsDialog
-          open
+          {...defaultSettingsProps}
           themeMode="light"
           slippageBps={slippageBps}
-          gasOptions={gasOptions}
-          selectedGasSpeed="default"
-          onClose={vi.fn()}
-          onThemeChange={vi.fn()}
           onSlippage={(bps) => {
             setSlippageBps(bps);
             onSlippage(bps);
           }}
-          onGasSpeedChange={vi.fn()}
         />
       );
     }
@@ -59,15 +69,9 @@ describe('SwapSettingsDialog', () => {
     const onThemeChange = vi.fn();
     render(
       <SwapSettingsDialog
-        open
+        {...defaultSettingsProps}
         themeMode="light"
-        slippageBps={100}
-        gasOptions={gasOptions}
-        selectedGasSpeed="default"
-        onClose={vi.fn()}
         onThemeChange={onThemeChange}
-        onSlippage={vi.fn()}
-        onGasSpeedChange={vi.fn()}
       />,
     );
 
@@ -82,14 +86,9 @@ describe('SwapSettingsDialog', () => {
     const onGasSpeedChange = vi.fn();
     const { container } = render(
       <SwapSettingsDialog
-        open
-        themeMode="light"
-        slippageBps={100}
+        {...defaultSettingsProps}
         gasOptions={getGasSpeedOptions(56)}
         selectedGasSpeed="fast"
-        onClose={vi.fn()}
-        onThemeChange={vi.fn()}
-        onSlippage={vi.fn()}
         onGasSpeedChange={onGasSpeedChange}
       />,
     );
@@ -109,15 +108,7 @@ describe('SwapSettingsDialog', () => {
   it('shows gas speed help popover while the question icon is hovered', () => {
     render(
       <SwapSettingsDialog
-        open
-        themeMode="light"
-        slippageBps={100}
-        gasOptions={gasOptions}
-        selectedGasSpeed="default"
-        onClose={vi.fn()}
-        onThemeChange={vi.fn()}
-        onSlippage={vi.fn()}
-        onGasSpeedChange={vi.fn()}
+        {...defaultSettingsProps}
       />,
     );
 
@@ -132,5 +123,48 @@ describe('SwapSettingsDialog', () => {
     fireEvent.mouseLeave(helpButton);
 
     expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('shows gas saving switch above gas speed and explains it with tooltip', () => {
+    const onGasSavingChange = vi.fn();
+    const { container } = render(
+      <SwapSettingsDialog
+        {...defaultSettingsProps}
+        onGasSavingChange={onGasSavingChange}
+      />,
+    );
+
+    const gasSavingSwitch = screen.getByRole('switch', { name: '节省 Gas' });
+    const gasGroup = screen.getByRole('group', { name: '默认交易速度（GWEI）' });
+    expect(container.compareDocumentPosition(gasSavingSwitch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(gasSavingSwitch.compareDocumentPosition(gasGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(gasSavingSwitch.getAttribute('aria-checked')).toBe('false');
+
+    fireEvent.click(gasSavingSwitch);
+    expect(onGasSavingChange).toHaveBeenCalledWith(true);
+
+    const helpButton = screen.getByRole('button', { name: '节省 Gas说明' });
+    expect(helpButton.querySelector('.help-circle-icon')).toBeTruthy();
+
+    fireEvent.mouseEnter(helpButton);
+
+    expect(screen.getByRole('tooltip').textContent).toContain('基于EIP-7702标准，将授权和交易合并成一个交易请求。');
+    expect(screen.getByRole('tooltip').textContent).toContain('无需支付多次gas，只需支付一次，节省gas。');
+  });
+
+  it('disables the whole gas saving setting when batch is unsupported', () => {
+    render(
+      <SwapSettingsDialog
+        {...defaultSettingsProps}
+        gasSavingEnabled
+        gasSavingDisabled
+        gasSavingUnsupported
+      />,
+    );
+
+    const gasSavingSwitch = screen.getByRole('switch', { name: '节省 Gas' });
+    expect((gasSavingSwitch as HTMLButtonElement).disabled).toBe(true);
+    expect(gasSavingSwitch.getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByText('当前钱包环境不支持')).toBeTruthy();
   });
 });

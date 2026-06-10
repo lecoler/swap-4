@@ -2043,12 +2043,18 @@ html[data-theme='dark'] .explorer-link-icon {
   padding-bottom: 14px;
 }
 
-.theme-setting {
+.theme-setting,
+.gas-saving-setting {
   align-items: center;
   display: flex;
   gap: 16px;
   justify-content: space-between;
   margin-bottom: 18px;
+}
+
+.gas-saving-setting.disabled .setting-copy h3,
+.gas-saving-setting.disabled .gas-saving-unsupported {
+  color: color-mix(in srgb, var(--muted) 74%, var(--text));
 }
 
 .theme-switch {
@@ -2130,6 +2136,63 @@ html[data-theme='dark'] .explorer-link-icon {
   color: #ffd132;
 }
 
+.setting-switch {
+  align-items: center;
+  -webkit-tap-highlight-color: transparent;
+  appearance: none;
+  background: color-mix(in srgb, var(--muted) 42%, var(--panel-elevated));
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 3px;
+  position: relative;
+  transition:
+    background var(--motion-normal),
+    box-shadow var(--motion-normal),
+    opacity var(--motion-normal);
+  width: 52px;
+}
+
+.setting-switch.active {
+  background: color-mix(in srgb, var(--accent) 72%, var(--panel-elevated));
+}
+
+.setting-switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.setting-switch:focus,
+.setting-switch:active {
+  box-shadow: none;
+  outline: 0;
+  transform: none;
+}
+
+.setting-switch:focus-visible {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 50%, transparent);
+  outline: 0;
+}
+
+.setting-switch-thumb {
+  background: color-mix(in srgb, var(--panel) 96%, white);
+  border-radius: 999px;
+  box-shadow: 0 3px 8px color-mix(in srgb, var(--shadow) 24%, transparent);
+  height: 22px;
+  left: 3px;
+  position: absolute;
+  top: 3px;
+  transition: transform var(--motion-normal);
+  width: 22px;
+}
+
+.setting-switch.active .setting-switch-thumb {
+  transform: translateX(24px);
+}
+
 .gas-speed-setting,
 .slippage-setting {
   display: grid;
@@ -2197,13 +2260,22 @@ html[data-theme='dark'] .explorer-link-icon {
   pointer-events: none;
   position: fixed;
   width: max-content;
+  white-space: pre-line;
   z-index: 60;
 }
 
-.gas-speed-title {
+.gas-speed-title,
+.gas-saving-title {
   align-items: center;
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 6px;
+}
+
+.gas-saving-unsupported {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
 }
 
 .setting-copy p {

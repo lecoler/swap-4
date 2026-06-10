@@ -15,10 +15,14 @@ interface SwapSettingsDialogProps {
   gasOptions: GasSpeedOption[];
   selectedGasSpeed: GasSpeedKey;
   gasLoading?: boolean;
+  gasSavingEnabled?: boolean;
+  gasSavingDisabled?: boolean;
+  gasSavingUnsupported?: boolean;
   onClose: () => void;
   onThemeChange: (mode: ThemeMode) => void;
   onSlippage: (bps: number) => void;
   onGasSpeedChange: (key: GasSpeedKey) => void;
+  onGasSavingChange?: (enabled: boolean) => void;
 }
 
 const presetSlippageBps = [30, 100, 200, 500];
@@ -54,6 +58,7 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
   const highRiskSlippagePercent = HIGH_RISK_SLIPPAGE_BPS / 100;
   const maxExceeded = customPercent !== undefined && customPercent > maxSlippagePercent;
   const highRisk = !maxExceeded && props.slippageBps > HIGH_RISK_SLIPPAGE_BPS;
+  const gasSavingChecked = Boolean(props.gasSavingEnabled && !props.gasSavingDisabled);
 
   useEffect(() => {
     if (customEditing || customInputRef.current === document.activeElement) return;
@@ -87,6 +92,32 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
           <span class="theme-switch-moon" aria-hidden="true">
             <MoonModeIcon className="theme-switch-icon" />
           </span>
+        </button>
+      </div>
+      <div class={`gas-saving-setting${props.gasSavingDisabled ? ' disabled' : ''}`} aria-disabled={props.gasSavingDisabled ? 'true' : undefined}>
+        <div class="setting-copy">
+          <h3 class="gas-saving-title">
+            <span>{t('settings.gasSavingTitle')}</span>
+            <Tooltip className="gas-saving-help" label={t('settings.gasSavingHelpLabel')} content={t('settings.gasSavingHelp')}>
+              <HelpCircleIcon />
+            </Tooltip>
+            {props.gasSavingUnsupported ? <span class="gas-saving-unsupported">{t('settings.gasSavingUnsupported')}</span> : null}
+          </h3>
+        </div>
+        <button
+          class={`setting-switch${gasSavingChecked ? ' active' : ''}`}
+          type="button"
+          role="switch"
+          disabled={props.gasSavingDisabled}
+          aria-checked={gasSavingChecked}
+          aria-label={t('settings.gasSavingTitle')}
+          onClick={() => {
+            // 不支持批量交易时由 disabled 拦截，避免用户误以为开启后仍会合并交易。
+            if (props.gasSavingDisabled) return;
+            props.onGasSavingChange?.(!gasSavingChecked);
+          }}
+        >
+          <span class="setting-switch-thumb" aria-hidden="true" />
         </button>
       </div>
       <div class="gas-speed-setting">
