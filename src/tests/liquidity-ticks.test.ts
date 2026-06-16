@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  calculateV3AutoAmounts,
   calculateV3AutoAmountsFromUsdBudget,
   getFullRangeTicks,
   getSqrtRatioAtTick,
@@ -171,5 +172,37 @@ describe('liquidity tick helpers', () => {
     expect(below?.amount1).toBe(0);
     expect(above?.amount0).toBe(0);
     expect(above?.amount1).toBeCloseTo(100, 6);
+  });
+
+  it('derives the other token and total budget from either V3 token amount', () => {
+    const fromToken0 = calculateV3AutoAmounts({
+      source: 'token0',
+      value: '25',
+      tickCurrent: 0,
+      tickLower: -100,
+      tickUpper: 100,
+      token0PriceUsd: 2,
+      token1PriceUsd: 1,
+      token0Decimals: 18,
+      token1Decimals: 18,
+    });
+    const fromToken1 = calculateV3AutoAmounts({
+      source: 'token1',
+      value: '25',
+      tickCurrent: 0,
+      tickLower: -100,
+      tickUpper: 100,
+      token0PriceUsd: 2,
+      token1PriceUsd: 1,
+      token0Decimals: 18,
+      token1Decimals: 18,
+    });
+
+    expect(fromToken0?.amount0).toBeCloseTo(25, 6);
+    expect(fromToken0?.amount1).toBeGreaterThan(0);
+    expect(fromToken0?.totalUsd).toBeCloseTo((fromToken0?.amount0Usd ?? 0) + (fromToken0?.amount1Usd ?? 0), 6);
+    expect(fromToken1?.amount1).toBeCloseTo(25, 6);
+    expect(fromToken1?.amount0).toBeGreaterThan(0);
+    expect(fromToken1?.totalUsd).toBeCloseTo((fromToken1?.amount0Usd ?? 0) + (fromToken1?.amount1Usd ?? 0), 6);
   });
 });

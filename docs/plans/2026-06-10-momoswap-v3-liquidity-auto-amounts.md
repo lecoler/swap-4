@@ -36,17 +36,17 @@ V3 的“初始化价格”和“输入金额”不是同一个概念：
 - 若当前价格低于区间，只分配 token0；高于区间，只分配 token1；区间内两边按同一单位 liquidity 所需金额比例分配。
 - 自动写入现有 `amountA` / `amountB`，提交交易仍复用现有 adapter 和 approval 流程。
 
-### 3. 手动模式兼容
+### 3. 三方联动
 
-- 用户直接编辑任一 token 数量时，退出“总金额自动拆分”的主动控制。
-- 用户再次编辑总预算金额时，重新覆盖两个 token 数量。
-- 快捷余额按钮仍保留原行为。
+- 用户编辑总预算金额时，自动重算 token0 / token1 数量。
+- 用户编辑任一 token 数量时，自动重算另一个 token 数量和总预算金额。
+- 快捷余额按钮仍保留原行为，并复用同一套三方联动计算。
 
 ### 4. 数学工具
 
 - 在 `src/liquidity/math/ticks.ts` 补充可复用方法：
   - 计算指定 tick 区间下，一单位 liquidity 需要的 token0 / token1。
-  - 根据总 USD 预算和 token USD 价格缩放得到 token0 / token1 数量。
+  - 根据总 USD 预算、token0 数量或 token1 数量缩放得到另外两项。
 - 继续保留中文注释，说明 V3 区间内、区间外的单币/双币分配规则。
 
 ## 验收
@@ -65,9 +65,10 @@ V3 的“初始化价格”和“输入金额”不是同一个概念：
 - 已在 V3/V4 CL 未初始化池子的起始价格输入旁增加“使用市价”按钮。
 - 已按 token0/token1 的 USD 价格计算 `1 token0 = ? token1`，并填入初始化价格。
 - 已在 V3 添加流动性价格区间内增加“输入总金额”输入框。
-- 已新增 `calculateV3AutoAmountsFromUsdBudget`，支持按当前 tick、区间 tick 和 USD 预算拆分 token0/token1 数量。
+- 已新增 `calculateV3AutoAmounts`，支持按当前 tick、区间 tick 和 USD 预算/token0 数量/token1 数量三方联动。
+- 已保留 `calculateV3AutoAmountsFromUsdBudget` 作为预算输入的兼容包装。
 - 已处理原生币价格别名：原生币会用 wrapped native 地址读取 USD 价格，并回填到原生币地址展示和计算。
-- 已保留手动双币输入；用户手动编辑任一 token 数量时，会退出总金额自动拆分状态。
+- 已保留手动双币输入；用户编辑任一 token 数量时，会按同一份 V3 liquidity 重新计算另一个 token 和总金额。
 - 已补充单元测试覆盖数学、组件和页面接线。
 
 ## 文档同步

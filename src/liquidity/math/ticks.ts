@@ -144,26 +144,60 @@ export function calculateV3AutoAmountsFromUsdBudget(input: {
   token0Decimals: number;
   token1Decimals: number;
 }): { amount0: number; amount1: number; amount0Usd: number; amount1Usd: number } | undefined {
-  const budget = Number(input.usdBudget);
-  if (!Number.isFinite(budget) || budget <= 0) return undefined;
+  return calculateV3AutoAmounts({
+    source: 'budget',
+    value: input.usdBudget,
+    tickCurrent: input.tickCurrent,
+    tickLower: input.tickLower,
+    tickUpper: input.tickUpper,
+    token0PriceUsd: input.token0PriceUsd,
+    token1PriceUsd: input.token1PriceUsd,
+    token0Decimals: input.token0Decimals,
+    token1Decimals: input.token1Decimals,
+  });
+}
+
+export function calculateV3AutoAmounts(input: {
+  source: 'budget' | 'token0' | 'token1';
+  value: string;
+  tickCurrent: number;
+  tickLower: number;
+  tickUpper: number;
+  token0PriceUsd: number | undefined;
+  token1PriceUsd: number | undefined;
+  token0Decimals: number;
+  token1Decimals: number;
+}): { amount0: number; amount1: number; amount0Usd: number; amount1Usd: number; totalUsd: number } | undefined {
+  const value = Number(input.value);
+  if (!Number.isFinite(value) || value <= 0) return undefined;
   if (!input.token0PriceUsd || !input.token1PriceUsd || input.token0PriceUsd <= 0 || input.token1PriceUsd <= 0) return undefined;
   if (input.tickLower >= input.tickUpper) return undefined;
 
   // 当前价在区间下方时，V3 仓位只需要 token0；在区间上方时，只需要 token1。
   if (input.tickCurrent <= input.tickLower) {
+    const amount0 = input.source === 'budget' ? value / input.token0PriceUsd : input.source === 'token0' ? value : 0;
+    const amount1 = input.source === 'token1' ? value : 0;
+    const amount0Usd = amount0 * input.token0PriceUsd;
+    const amount1Usd = amount1 * input.token1PriceUsd;
     return {
-      amount0: budget / input.token0PriceUsd,
-      amount1: 0,
-      amount0Usd: budget,
-      amount1Usd: 0,
+      amount0,
+      amount1,
+      amount0Usd,
+      amount1Usd,
+      totalUsd: amount0Usd + amount1Usd,
     };
   }
   if (input.tickCurrent >= input.tickUpper) {
+    const amount0 = input.source === 'token0' ? value : 0;
+    const amount1 = input.source === 'budget' ? value / input.token1PriceUsd : input.source === 'token1' ? value : 0;
+    const amount0Usd = amount0 * input.token0PriceUsd;
+    const amount1Usd = amount1 * input.token1PriceUsd;
     return {
-      amount0: 0,
-      amount1: budget / input.token1PriceUsd,
-      amount0Usd: 0,
-      amount1Usd: budget,
+      amount0,
+      amount1,
+      amount0Usd,
+      amount1Usd,
+      totalUsd: amount0Usd + amount1Usd,
     };
   }
 
@@ -176,15 +210,24 @@ export function calculateV3AutoAmountsFromUsdBudget(input: {
   const sampleUsd = sampleAmount0 * input.token0PriceUsd + sampleAmount1 * input.token1PriceUsd;
   if (!Number.isFinite(sampleUsd) || sampleUsd <= 0) return undefined;
 
-  // 区间内按同一份 liquidity 所需的双币价值比例缩放到用户预算。
-  const scale = budget / sampleUsd;
+  // 区间内三个输入本质上都在确定同一份 liquidity：预算按总价值缩放，单个 token 按该侧数量缩放。
+  const scale =
+    input.source === 'budget'
+      ? value / sampleUsd
+      : input.source === 'token0'
+        ? value / sampleAmount0
+        : value / sampleAmount1;
+  if (!Number.isFinite(scale) || scale <= 0) return undefined;
   const amount0 = sampleAmount0 * scale;
   const amount1 = sampleAmount1 * scale;
+  const amount0Usd = amount0 * input.token0PriceUsd;
+  const amount1Usd = amount1 * input.token1PriceUsd;
   return {
     amount0,
     amount1,
-    amount0Usd: amount0 * input.token0PriceUsd,
-    amount1Usd: amount1 * input.token1PriceUsd,
+    amount0Usd,
+    amount1Usd,
+    totalUsd: amount0Usd + amount1Usd,
   };
 }
 

@@ -13,7 +13,7 @@ import { useTokenPricePolling, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_IN
 import { t } from '../../i18n';
 import { loadLiquidityAdapter } from '../../liquidity/adapters/liquidity-adapter-registry';
 import { isAmountGreaterThanBalance } from '../../liquidity/amount-guard';
-import { calculateV3AutoAmountsFromUsdBudget, getFullRangeTicks, priceToUsableTick, tickToHumanPrice } from '../../liquidity/math/ticks';
+import { calculateV3AutoAmounts, getFullRangeTicks, priceToUsableTick, tickToHumanPrice } from '../../liquidity/math/ticks';
 import { encodeInitialSqrtPriceX96 } from '../../liquidity/math/v3-price';
 import { useLiquidityDexSelection } from '../../liquidity/use-liquidity-dex-selection';
 import { useLiquidityPoolLookup } from '../../liquidity/use-liquidity-pool-lookup';
@@ -588,6 +588,10 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const hasQueryState = Boolean(activeTab === 'manage' && queryKey && queryKey === currentQueryKey && (poolLookup.loading || poolLookup.result || poolLookup.error));
 
   const updateLiquidityAmount = (side: LiquidityTokenSide, value: string) => {
+    if (canUseV3AutoBudget) {
+      applyV3LinkedTokenAmount(side, value);
+      return;
+    }
     setLiquidityEditedSide(side);
     setV3AutoBudgetInput('');
     if (side === 'tokenA') setAmountA(value);
@@ -658,8 +662,9 @@ export function LiquidityPage(props: LiquidityPageProps) {
     const tickLower = parseTick(tickLowerInput);
     const tickUpper = parseTick(tickUpperInput);
     if (tickLower === undefined || tickUpper === undefined || !tokenA || !tokenB) return;
-    const result = calculateV3AutoAmountsFromUsdBudget({
-      usdBudget: value,
+    const result = calculateV3AutoAmounts({
+      source: 'budget',
+      value,
       tickCurrent: poolLookup.result.currentTick,
       tickLower,
       tickUpper,
@@ -674,6 +679,47 @@ export function LiquidityPage(props: LiquidityPageProps) {
     const nextAmountB = tokenAIsToken0 ? result.amount1 : result.amount0;
     // 总预算模式主动接管两个代币数量，避免 V2 单边联动逻辑继续覆盖输入。
     setLiquidityEditedSide(undefined);
+    setAmountA(formatAutoAmountInput(nextAmountA, tokenA.decimals));
+    setAmountB(formatAutoAmountInput(nextAmountB, tokenB.decimals));
+  };
+
+  const applyV3LinkedTokenAmount = (side: LiquidityTokenSide, value: string) => {
+    if (!v3SortedTokens || typeof poolLookup.result?.currentTick !== 'number' || !tokenA || !tokenB) {
+      if (side === 'tokenA') setAmountA(value);
+      if (side === 'tokenB') setAmountB(value);
+      return;
+    }
+    const tickLower = parseTick(tickLowerInput);
+    const tickUpper = parseTick(tickUpperInput);
+    if (tickLower === undefined || tickUpper === undefined) {
+      if (side === 'tokenA') setAmountA(value);
+      if (side === 'tokenB') setAmountB(value);
+      return;
+    }
+    const tokenAIsToken0 = v3SortedTokens.token0.address.toLowerCase() === tokenA.address.toLowerCase();
+    const source = side === 'tokenA' ? (tokenAIsToken0 ? 'token0' : 'token1') : tokenAIsToken0 ? 'token1' : 'token0';
+    const result = calculateV3AutoAmounts({
+      source,
+      value,
+      tickCurrent: poolLookup.result.currentTick,
+      tickLower,
+      tickUpper,
+      token0PriceUsd: priceForToken(liquidityPrices, v3SortedTokens.token0, selectedConfig?.wrappedNative),
+      token1PriceUsd: priceForToken(liquidityPrices, v3SortedTokens.token1, selectedConfig?.wrappedNative),
+      token0Decimals: v3SortedTokens.token0.decimals,
+      token1Decimals: v3SortedTokens.token1.decimals,
+    });
+    if (!result) {
+      setV3AutoBudgetInput('');
+      if (side === 'tokenA') setAmountA(value);
+      if (side === 'tokenB') setAmountB(value);
+      return;
+    }
+    const nextAmountA = tokenAIsToken0 ? result.amount0 : result.amount1;
+    const nextAmountB = tokenAIsToken0 ? result.amount1 : result.amount0;
+    // 官方式三方联动：总金额、tokenA、tokenB 任一变化，另外两个都按同一份 V3 liquidity 重算。
+    setLiquidityEditedSide(undefined);
+    setV3AutoBudgetInput(formatAutoAmountInput(result.totalUsd, 6));
     setAmountA(formatAutoAmountInput(nextAmountA, tokenA.decimals));
     setAmountB(formatAutoAmountInput(nextAmountB, tokenB.decimals));
   };

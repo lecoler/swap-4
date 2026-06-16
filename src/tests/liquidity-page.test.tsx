@@ -542,6 +542,62 @@ describe('LiquidityPage', () => {
     expect(Number(amountInputs[1].value)).toBeGreaterThan(0);
   });
 
+  it('keeps V3 total budget and token amounts linked when a token amount changes', async () => {
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/v1/tokens')) return new Response(JSON.stringify({ tokens: [] }), { status: 200 });
+      if (url.includes('/simple/networks/bsc/token_price/')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              attributes: {
+                token_prices: {
+                  '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c': '1',
+                  '0x55d398326f99059ff775485246999027b3197955': '1',
+                },
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 200 });
+    });
+    registerLiquidityAdapter('pancake-v3', async () => ({
+      dexType: 'pancake-v3',
+      getPool: vi.fn(async () => ({
+        status: 'exists' as const,
+        poolAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const,
+        token0: '0x55d398326f99059ff775485246999027b3197955' as const,
+        token1: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c' as const,
+        currentTick: 0,
+      })),
+      getUserPosition: vi.fn(),
+      buildAddLiquidityTx: vi.fn(),
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+
+    render(<LiquidityPage chainId={56} />);
+    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
+    await selectBnbUsdtPair();
+    openAddLiquidityTab();
+    await waitFor(() => expectTextIncludes('当前价格1'));
+    fireEvent.click(screen.getByRole('button', { name: '20%' }));
+
+    const budgetInput = screen.getByLabelText('输入总金额') as HTMLInputElement;
+    await waitFor(() => expect(budgetInput.disabled).toBe(false));
+    fireEvent.input(budgetInput, { target: { value: '100' } });
+    const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
+    await waitFor(() => expect(Number(amountInputs[1].value)).toBeGreaterThan(0));
+
+    fireEvent.input(amountInputs[0], { target: { value: '10' } });
+
+    await waitFor(() => expect(Number(budgetInput.value)).toBeGreaterThan(0));
+    expect(budgetInput.value).not.toBe('100');
+    expect(Number(amountInputs[1].value)).toBeGreaterThan(0);
+  });
+
   it('keeps the V3 remove form visible while selected position details refresh', async () => {
     let resolveSelectedPosition!: (value: {
       hasPosition: boolean;
