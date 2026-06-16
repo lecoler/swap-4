@@ -1,8 +1,14 @@
 # MomoSwap TODO 备忘
 
-更新时间：2026-06-10
+更新时间：2026-06-16
 
 本文档记录暂不适合立即执行、但后续容易遗忘的待办事项。执行具体开发前，应先检查 `docs/project-status.md`、`docs/frontend-reuse-guide.md` 和本文件，确认当前优先级是否仍然成立。
+
+## 待开发事项
+
+| 事项 | 当前状态 | 开发计划 | 启动前置条件 | 建议落点 |
+| --- | --- | --- | --- | --- |
+| OpenFour 内盘接入 | 待开发 | `docs/plans/2026-06-16-momoswap-openfour-internal-swap.md` | 先提交当前 V3 添加流动性三方联动改动；开发时按计划分模块提交 | `src/quotes/internal`、`src/pages/swap/SwapPage.tsx`、`src/quotes/internal/internal-trade-plan.ts` |
 
 ## 暂缓事项
 
@@ -20,6 +26,7 @@
 - 如果 V3/V4 UI 改成分面板或分步骤表单，应先确定组件边界，再决定 hook 是按协议拆分还是统一管理。
 - 默认交易速度固定档位应保持按链配置表结构，不要把链级差异散落在设置弹层或页面组件内。
 - V4 预计获得框在数量估算补齐前只能作为位置提示，不要在提交交易时依赖 `--` 占位值。
+- OpenFour 内盘接入应作为独立计划执行，不要混入 Four/Flap 既有计划；实现完成后从“待开发事项”移除，并更新 `docs/project-status.md`、`docs/plans/README.md` 和 `docs/performance-budget.md`。
 
 ## 维护规则
 

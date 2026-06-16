@@ -1,6 +1,6 @@
 # MomoSwap 项目状态总览
 
-更新时间：2026-06-10
+更新时间：2026-06-16
 
 ## 当前定位
 
@@ -36,13 +36,14 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 询价架构 | 已实现 `QuoteSource`、registry、RouteFi source、Four/Flap lazy source |
 | 轮询 | 已实现询价轮询和 USD 现价轮询，失败静默 |
 | 兼容性 | 已实现 BigInt 等运行时能力检测，旧内核显示升级提示 |
-| 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择、V2/V3/V4 添加与管理基础流程；V3 添加流动性已接入轻量价格区间编辑器、市价初始化和总金额自动拆分，链上操作成功后会刷新池子、仓位和余额 |
+| 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择、V2/V3/V4 添加与管理基础流程；V3 添加流动性已接入轻量价格区间编辑器、市价初始化和总金额/tokenA/tokenB 三方联动，链上操作成功后会刷新池子、仓位和余额 |
 | 流动性 DEX | 已接入 Pancake/Uniswap V2、V3、V4 adapter，按 DEX 动态加载，支持链级配置和官方地址校验 |
 
 ## 当前有效计划
 
 | 文件 | 状态 |
 | --- | --- |
+| `docs/plans/2026-06-16-momoswap-openfour-internal-swap.md` | 待开发，已完成接入调研和任务拆分 |
 | `docs/plans/2026-06-10-momoswap-v3-liquidity-auto-amounts.md` | 已执行 |
 | `docs/plans/2026-06-10-momoswap-v3-liquidity-price-range-ui.md` | 已执行 |
 | `docs/plans/2026-06-10-momoswap-chain-tx-feedback-and-history.md` | 已执行 |
@@ -56,6 +57,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 | 模块 | 待做内容 |
 | --- | --- |
+| OpenFour 内盘 | 已新增详细接入计划并在 `docs/todo.md` 标记待开发；计划复用现有 `QuoteSource`、内盘 resolver、交易构造、历史记录和全局链上交易提示 |
 | FourMeme / Flap exactOut | Flap 暂不支持 exactOut；FourMeme exactOut 已有交易构造测试，但仍不作为默认交易路径开放 |
 | 内盘边界状态 | 已接入 owner 检测、募集币校正和核心交易提交，发射完成、募集结束、不可交易等状态仍需继续按真实样本补齐 |
 | 多源最优报价 | 当前不做多源竞价，后续接更多内盘时再扩展 |
@@ -75,6 +77,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/frontend-reuse-guide.md` | 前端共享组件、hooks、工具方法复用索引，新页面/新功能开发前优先查阅 |
 | `docs/todo.md` | 暂不适合立即执行但需要保留上下文的 TODO 备忘 |
 | `docs/plans/README.md` | 计划文件索引 |
+| `docs/plans/2026-06-16-momoswap-openfour-internal-swap.md` | OpenFour 内盘独立接入计划 |
 | `docs/plans/2026-06-05-momoswap-four-flap-full-trade.md` | Four/Flap 内盘核心交易与边界状态计划 |
 | `docs/plans/2026-06-05-momoswap-liquidity-pair-management.md` | 流动性页面与 adapter 长期计划 |
 | `docs/plans/2026-06-09-momoswap-gas-speed-settings.md` | 默认交易速度设置执行记录 |

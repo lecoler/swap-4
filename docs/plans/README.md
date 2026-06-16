@@ -1,12 +1,13 @@
 # MomoSwap Plans Index
 
-更新时间：2026-06-10
+更新时间：2026-06-16
 
 ## 当前有效计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-06-10-momoswap-v3-liquidity-auto-amounts.md` | 已执行 | 已完成 V3 添加流动性的“使用市价”初始化价格和“输入总金额”自动拆分双币数量。 |
+| `2026-06-16-momoswap-openfour-internal-swap.md` | 待开发 | OpenFour 内盘独立接入计划：复用现有 `QuoteSource`、内盘 resolver、交易构造、历史记录和全局链上交易提示，新增 BSC OpenFour 检测、询价、提交、明细和测试。 |
+| `2026-06-10-momoswap-v3-liquidity-auto-amounts.md` | 已执行 | 已完成 V3 添加流动性的“使用市价”初始化价格，以及总金额/tokenA/tokenB 三方联动自动拆分。 |
 | `2026-06-10-momoswap-v3-liquidity-price-range-ui.md` | 已执行 | 已完成 V3 添加流动性价格区间编辑器：基于 currentTick 展示当前价，隐藏主流程 Tick，并提供价格区间和快捷比例；K 线图不进入主流程。 |
 | `2026-06-10-momoswap-chain-tx-feedback-and-history.md` | 已执行 | 已完成链上交易成功后的流动性数据刷新、全局交易提示层，以及将交易历史升级为覆盖所有链上请求的历史记录。 |
 | `2026-06-10-momoswap-gas-saving-batch-setting.md` | 已执行 | 已完成设置弹层新增“节省 Gas”全局开关，按钱包 atomic batch 能力控制 Swap 和流动性批量交易。 |
@@ -36,7 +37,7 @@
 | 询价架构 | `QuoteSource`、registry、RouteFi source、Four/Flap source、静默询价轮询。 |
 | 现价轮询 | USD 现价固定间隔刷新，失败静默，GeckoTerminal 429 退避。 |
 | Four/Flap 内盘 | BSC owner 检测、募集币自动校正、Flap 接收框只读、内盘交易明细、DEX 图标、授权、交易提交和历史记录。 |
-| 流动性页面 | `/liquidity` 懒加载、管理/添加双 tab、共享 DEX/费率/代币选择、添加 tab 后台查池、V3 添加流动性价格区间编辑器、市价初始化、总金额自动拆分、管理 tab 查询仓位。 |
+| 流动性页面 | `/liquidity` 懒加载、管理/添加双 tab、共享 DEX/费率/代币选择、添加 tab 后台查池、V3 添加流动性价格区间编辑器、市价初始化、总金额/tokenA/tokenB 三方联动、管理 tab 查询仓位。 |
 | 流动性 adapter | Pancake/Uniswap V2、V3、V4 adapter 按需加载；V2/V3/V4 支持官方地址配置、池查询、添加、撤出和已实现的领取/清理能力。 |
 
 ## 尚未完成或后续单独计划
@@ -44,6 +45,7 @@
 | 模块 | 待做内容 |
 | --- | --- |
 | Four/Flap exactOut | Flap 暂不支持 exactOut；FourMeme exactOut 暂不作为默认交易路径。 |
+| OpenFour 内盘 | 已完成调研并新增独立计划，待开发；实现前先提交当前 V3 添加流动性三方联动改动。 |
 | 内盘边界状态 | 发射完成、募集结束、不可交易按钮文案等仍需继续按 MuskSwap 实测补齐。 |
 | 多源最优报价 | 当前不做多源竞价；后续如要接其他内盘，可在 `QuoteSource` 上扩展。 |
 | V3/V4 高级仓位 | 继续添加到已有仓位、自动发现 Pancake Infinity Bin ERC1155 token ids、索引器接入等单独规划。 |
