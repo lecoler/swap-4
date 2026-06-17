@@ -27,7 +27,7 @@ import { useLiquidityTokenRegistry } from '../../liquidity/use-liquidity-token-r
 import { useLiquidityTokenBalances } from '../../liquidity/use-liquidity-token-balances';
 import { useLiquiditySubmit } from '../../liquidity/use-liquidity-submit';
 import { LiquidityPairSelector } from '../../liquidity/components/LiquidityPairSelector';
-import { AddLiquidityPanel, type V3PriceRangePreset } from '../../liquidity/components/AddLiquidityPanel';
+import { AddLiquidityPanel } from '../../liquidity/components/AddLiquidityPanel';
 import { SettingsIcon } from '../../components/SettingsIcon';
 import {
   calculateInitialPrice,
@@ -670,24 +670,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
     syncV3PriceTick('upper', formatRangePriceInput(v3RangeCurrentPrice * (1 + ratio)));
   };
 
-  const applyV3PriceRangePreset = (preset: V3PriceRangePreset) => {
-    if (!selectedFeeTier?.tickSpacing) return;
-    if (preset === 'custom') {
-      setV3RangeMode('manual');
-      return;
-    }
-    if (preset === 'full') {
-      applyV3RangeMode('full');
-      return;
-    }
-    if (!v3RangeCurrentPrice) return;
-    setV3RangeMode('recommended');
-    const ratio = preset / 100;
-    // 快捷区间以当前价为中心生成用户可理解的价格，再复用现有价格到 Tick 的换算逻辑。
-    syncV3PriceTick('lower', formatRangePriceInput(v3RangeCurrentPrice * (1 - ratio)));
-    syncV3PriceTick('upper', formatRangePriceInput(v3RangeCurrentPrice * (1 + ratio)));
-  };
-
   useEffect(() => {
     if (!canBuildV3Action) {
       lastAppliedV3DefaultKey.current = '';
@@ -1250,7 +1232,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
             onPriceLowerInput={(value) => syncV3PriceTick('lower', value)}
             onPriceUpperInput={(value) => syncV3PriceTick('upper', value)}
             onV3RangeMode={applyV3RangeMode}
-            onV3PriceRangePreset={applyV3PriceRangePreset}
             onTickLowerInput={(value) => {
               setPriceLowerInput('');
               setTickLowerInput(value);

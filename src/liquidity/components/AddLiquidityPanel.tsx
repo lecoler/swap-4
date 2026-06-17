@@ -14,8 +14,6 @@ interface AddLiquidityButtonState {
   label: string;
 }
 
-export type V3PriceRangePreset = 10 | 20 | 50 | 'full' | 'custom';
-
 interface AddLiquidityPanelProps {
   tokenA?: Token;
   tokenB?: Token;
@@ -72,7 +70,6 @@ interface AddLiquidityPanelProps {
   onPriceLowerInput: (value: string) => void;
   onPriceUpperInput: (value: string) => void;
   onV3RangeMode?: (mode: V3RangeMode) => void;
-  onV3PriceRangePreset?: (preset: V3PriceRangePreset) => void;
   onTickLowerInput: (value: string) => void;
   onTickUpperInput: (value: string) => void;
   onBinCountXInput: (value: string) => void;
