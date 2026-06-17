@@ -84,6 +84,15 @@ interface AddLiquidityPanelProps {
 
 export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
   const hasPairInput = Boolean(props.tokenA && props.tokenB && props.dexType);
+  const useV3InitialRatioCopy = Boolean(props.initialPriceTokens && props.canBuildV3Action);
+  const initialPriceLabel = props.initialPriceTokens
+    ? useV3InitialRatioCopy
+      ? `${t('liquidity.initialRatioTitle')}（1 ${props.initialPriceTokens.token0.symbol} = ? ${props.initialPriceTokens.token1.symbol}）`
+      : t('liquidity.initialPrice', {
+          token0: props.initialPriceTokens.token0.symbol,
+          token1: props.initialPriceTokens.token1.symbol,
+        })
+    : '';
   const amountBoxes = props.tokenA && props.tokenB ? (
     <div class="liquidity-amount-stack">
       <AmountBox
@@ -124,16 +133,13 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
           {props.canBuildClRangeAction || props.canBuildBinAction ? (
             <>
               {props.initialPriceTokens ? (
-                <div class="liquidity-initial-price-field">
+                <div class={`liquidity-initial-price-field${useV3InitialRatioCopy ? ' simple-initial-ratio' : ''}`}>
+                  {useV3InitialRatioCopy ? <p class="liquidity-action-hint">{t('liquidity.initialRatioHint')}</p> : null}
                   <label class="liquidity-percent-field">
-                    <span>
-                      {t('liquidity.initialPrice', {
-                        token0: props.initialPriceTokens.token0.symbol,
-                        token1: props.initialPriceTokens.token1.symbol,
-                      })}
-                    </span>
+                    <span>{initialPriceLabel}</span>
                     <input
                       value={props.initialPriceInput}
+                      aria-label={initialPriceLabel}
                       inputMode="decimal"
                       onInput={(event) => props.onInitialPriceInput(event.currentTarget.value)}
                     />
@@ -144,7 +150,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                     disabled={!props.canUseMarketInitialPrice || !props.onUseMarketInitialPrice}
                     onClick={() => props.onUseMarketInitialPrice?.()}
                   >
-                    {t('liquidity.useMarketPrice')}
+                    {useV3InitialRatioCopy && props.initialPriceInput ? t('liquidity.marketPriceApplied') : t('liquidity.useMarketPrice')}
                   </button>
                 </div>
               ) : null}

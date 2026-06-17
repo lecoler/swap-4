@@ -124,6 +124,26 @@ describe('AddLiquidityPanel', () => {
     expect(props.onUseMarketInitialPrice).toHaveBeenCalledTimes(1);
   });
 
+  it('explains missing V3 pool initialization as an initial ratio', () => {
+    render(
+      <AddLiquidityPanel
+        {...defaultProps()}
+        tokenA={bnb}
+        tokenB={usdt}
+        dexType="pancake-v3"
+        canBuildClRangeAction
+        canBuildV3Action
+        initialPriceTokens={{ token0: usdt, token1: bnb }}
+        initialPriceInput="0.0016666667"
+        canUseMarketInitialPrice
+      />,
+    );
+
+    expect(screen.getByText('这是一个新池子，需要设置初始兑换比例。')).toBeTruthy();
+    expect(screen.getByLabelText(/起始兑换比例/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: '已使用当前市场价' })).toBeTruthy();
+  });
+
   it('shows a V3 total budget input for auto amount splitting', () => {
     const props = {
       ...defaultProps(),

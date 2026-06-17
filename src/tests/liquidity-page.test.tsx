@@ -420,7 +420,7 @@ describe('LiquidityPage', () => {
     await selectBnbUsdtPair();
     openAddLiquidityTab();
 
-    await waitFor(() => expectTextIncludes('起始价格（1 USDT = ? BNB）'));
+    await waitFor(() => expectTextIncludes('起始兑换比例（1 USDT = ? BNB）'));
     expect(screen.getByRole('button', { name: '请输入金额' })).toBeTruthy();
   });
 
@@ -463,7 +463,7 @@ describe('LiquidityPage', () => {
     await waitFor(() => expect((marketButton as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(marketButton);
 
-    expect((screen.getByLabelText(/起始价格/) as HTMLInputElement).value).toBe('0.0016666667');
+    expect((screen.getByLabelText(/起始兑换比例/) as HTMLInputElement).value).toBe('0.0016666667');
   });
 
   it('shows the V3 current pool price from current tick in the add range editor', async () => {
@@ -599,7 +599,7 @@ describe('LiquidityPage', () => {
     await selectBnbUsdtPair();
     openAddLiquidityTab();
 
-    await waitFor(() => expect((screen.getByLabelText(/起始价格/) as HTMLInputElement).value).toBe('0.0016666667'));
+    await waitFor(() => expect((screen.getByLabelText(/起始兑换比例/) as HTMLInputElement).value).toBe('0.0016666667'));
   });
 
   it('auto-fills both token amounts from a V3 total budget', async () => {
