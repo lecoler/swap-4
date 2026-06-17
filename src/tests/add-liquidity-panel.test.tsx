@@ -99,6 +99,9 @@ describe('AddLiquidityPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '系统推荐' }));
     expect(props.onV3RangeMode).toHaveBeenCalledWith('recommended');
+    expect(screen.queryByText('高级：单独编辑代币数量')).toBeNull();
+    expect(screen.getAllByLabelText('BNB').some((element) => element.tagName === 'INPUT')).toBe(true);
+    expect(screen.getAllByLabelText('USDT').some((element) => element.tagName === 'INPUT')).toBe(true);
     expect(screen.queryByText('最低 Tick')).toBeNull();
     expect(screen.queryByText('最高 Tick')).toBeNull();
     expect(screen.queryByText('协议价格刻度')).toBeNull();
@@ -120,7 +123,9 @@ describe('AddLiquidityPanel', () => {
 
     render(<AddLiquidityPanel {...props} />);
 
-    fireEvent.click(screen.getByRole('button', { name: '使用市价' }));
+    const marketButton = screen.getByRole('button', { name: '使用市价' });
+    expect(marketButton.classList.contains('mini')).toBe(true);
+    fireEvent.click(marketButton);
     expect(props.onUseMarketInitialPrice).toHaveBeenCalledTimes(1);
   });
 
@@ -194,7 +199,13 @@ describe('AddLiquidityPanel', () => {
     expect(screen.getByText('设置价格范围')).toBeTruthy();
     fireEvent.input(screen.getByLabelText('总投入金额（USD）'), { target: { value: '200' } });
     expect(props.onAutoBudgetInput).toHaveBeenCalledWith('200');
-    expect(screen.getByText(/预计使用/)).toBeTruthy();
+    expect(screen.queryByText('高级：单独编辑代币数量')).toBeNull();
+    expect(screen.getAllByLabelText('BNB').some((element) => element.tagName === 'INPUT')).toBe(true);
+    expect(screen.getAllByLabelText('USDT').some((element) => element.tagName === 'INPUT')).toBe(true);
+    const splitSummary = screen.getByText(/预计使用/).closest('.liquidity-split-summary');
+    const submitButton = screen.getByRole('button', { name: '请输入金额' });
+    expect(splitSummary).toBeTruthy();
+    expect(Boolean(splitSummary!.compareDocumentPosition(submitButton) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(screen.queryByText('协议价格刻度')).toBeNull();
   });
 

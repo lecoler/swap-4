@@ -540,7 +540,7 @@ describe('LiquidityPage', () => {
     expect(screen.queryByText('协议价格刻度')).toBeNull();
   });
 
-  it('uses the wide simple add layout for V3 add liquidity only', async () => {
+  it('uses the compact simple add layout for V3 add liquidity only', async () => {
     registerLiquidityAdapter('pancake-v3', async () => ({
       dexType: 'pancake-v3',
       getPool: vi.fn(async () => ({

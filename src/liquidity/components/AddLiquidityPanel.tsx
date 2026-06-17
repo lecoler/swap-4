@@ -142,7 +142,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                     />
                   </label>
                   <button
-                    class="liquidity-market-price-button"
+                    class={`liquidity-market-price-button${useV3InitialRatioCopy ? ' mini' : ''}`}
                     type="button"
                     disabled={!props.canUseMarketInitialPrice || !props.onUseMarketInitialPrice}
                     onClick={() => props.onUseMarketInitialPrice?.()}
@@ -186,14 +186,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                           />
                           {props.autoBudgetDisabledReason ? <em>{props.autoBudgetDisabledReason}</em> : null}
                         </label>
-                        <div class="liquidity-split-summary">
-                          <span>{t('liquidity.estimatedTokenSplit')}</span>
-                          <strong>{formatSplitSummary(props)}</strong>
-                        </div>
-                        <details class="liquidity-advanced-deposit">
-                          <summary>{t('liquidity.advancedTokenAmounts')}</summary>
-                          {amountBoxes}
-                        </details>
+                        {amountBoxes}
                       </div>
                     </div>
                   ) : (
@@ -264,6 +257,12 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                 <span>{t('liquidity.initialPricePreviewLine', { base: props.tokenB.symbol })}</span>
                 <strong>{`${props.v2InitialPriceBtoA} ${props.tokenA.symbol}`}</strong>
               </div>
+            </div>
+          ) : null}
+          {props.canBuildV3Action && props.tokenA && props.tokenB ? (
+            <div class="liquidity-split-summary">
+              <span>{t('liquidity.estimatedTokenSplit')}</span>
+              <strong>{formatSplitSummary(props)}</strong>
             </div>
           ) : null}
           <Button
