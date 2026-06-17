@@ -2,6 +2,7 @@ import { AmountBox } from '../../components/AmountBox';
 import { Button } from '../../components/Button';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import { LoadingInline } from '../../components/LoadingInline';
+import { formatDisplayNumber } from '../../format/number';
 import { t } from '../../i18n';
 import type { Token } from '../../routefi/types';
 import { compactAddress } from '../../tokens/address-format';
@@ -299,8 +300,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
 
 function formatRangePrice(value: number | undefined): string {
   if (!value || !Number.isFinite(value)) return '--';
-  if (value >= 1) return value.toLocaleString(undefined, { maximumFractionDigits: 8 });
-  return value.toLocaleString('en-US', { useGrouping: false, maximumSignificantDigits: 8 });
+  return formatDisplayNumber(value) ?? '--';
 }
 
 function formatSplitSummary(props: Pick<AddLiquidityPanelProps, 'amountA' | 'amountB' | 'tokenA' | 'tokenB'>): string {

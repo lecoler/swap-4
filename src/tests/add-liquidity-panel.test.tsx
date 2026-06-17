@@ -129,7 +129,7 @@ describe('AddLiquidityPanel', () => {
     expect(props.onUseMarketInitialPrice).toHaveBeenCalledTimes(1);
   });
 
-  it('formats tiny V3 current prices without scientific notation', () => {
+  it('formats tiny V3 current prices with the shared compact number style', () => {
     render(
       <AddLiquidityPanel
         {...defaultProps()}
@@ -142,7 +142,7 @@ describe('AddLiquidityPanel', () => {
       />,
     );
 
-    expect(screen.getByText('0.00000000000027266783')).toBeTruthy();
+    expect(screen.getByText('0.0₁₂272667')).toBeTruthy();
     expect(document.body.textContent).not.toContain('e-');
   });
 
