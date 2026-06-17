@@ -33,6 +33,7 @@ interface AddLiquidityPanelProps {
   priceLowerInput?: string;
   priceUpperInput?: string;
   v3RangeCurrentPrice?: number;
+  v3RangeCurrentPriceLabel?: string;
   v3RangeMode?: V3RangeMode;
   v3RecommendedRangePercent?: number;
   v3RecommendedDisabled?: boolean;
@@ -148,7 +149,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                     disabled={!props.canUseMarketInitialPrice || !props.onUseMarketInitialPrice}
                     onClick={() => props.onUseMarketInitialPrice?.()}
                   >
-                    {useV3InitialRatioCopy && props.initialPriceInput ? t('liquidity.marketPriceApplied') : t('liquidity.useMarketPrice')}
+                    {t('liquidity.useMarketPrice')}
                   </button>
                 </div>
               ) : null}
@@ -162,6 +163,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                           recommendedRangePercent={props.v3RecommendedRangePercent ?? 50}
                           recommendedDisabled={props.v3RecommendedDisabled}
                           currentPriceText={formatRangePrice(props.v3RangeCurrentPrice)}
+                          currentPriceLabel={props.v3RangeCurrentPriceLabel}
                           rangeLabel={props.priceRangeLabel ?? t('liquidity.v3PriceRange')}
                           priceLowerInput={props.priceLowerInput}
                           priceUpperInput={props.priceUpperInput}

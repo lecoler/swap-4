@@ -109,6 +109,11 @@ function formatRangePriceInput(value: number): string {
   return trimDecimal(text.includes('e') ? value.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 12 }) : text, 10);
 }
 
+function parsePositivePriceInput(value: string): number | undefined {
+  const parsed = Number(value.trim());
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
 function normalizePriceToken(token: Token | undefined, wrappedNative: `0x${string}` | undefined): Token | undefined {
   if (!token || !isNativeToken(token) || !wrappedNative) return token;
   return { ...token, address: wrappedNative };
@@ -469,12 +474,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
   });
   const marketInitialPriceInput = formatRangePriceInput(marketInitialPrice ?? 0);
 
-  useEffect(() => {
-    if (!v3PoolNeedsInitialization) return;
-    if (!marketInitialPriceInput || initialPriceInput.trim()) return;
-    setInitialPriceInput(marketInitialPriceInput);
-  }, [initialPriceInput, marketInitialPriceInput, v3PoolNeedsInitialization]);
-
   const v2InitialPriceAtoB = v2PoolNeedsInitialization ? calculateInitialPrice(amountA, amountB) : undefined;
   const v2InitialPriceBtoA = v2PoolNeedsInitialization ? calculateInitialPrice(amountB, amountA) : undefined;
   const poolToken0 = getPoolToken(poolLookup.result?.token0, tokenA, tokenB, selectedConfig?.wrappedNative);
@@ -499,6 +498,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
     token0PriceUsd: v3Token0PriceUsd,
     token1PriceUsd: v3Token1PriceUsd,
   });
+  const v3InitialPriceForRange = v3PoolNeedsInitialization ? parsePositivePriceInput(initialPriceInput) : undefined;
   const v3PoolCurrentPrice =
     canBuildV3Action && v3SortedTokens && typeof poolLookup.result?.currentTick === 'number'
       ? tickToHumanPrice({
@@ -507,13 +507,20 @@ export function LiquidityPage(props: LiquidityPageProps) {
           token1Decimals: v3SortedTokens.token1.decimals,
         })
       : undefined;
-  const v3RangeCurrentPrice = v3PoolCurrentPrice ?? (canBuildV3Action ? v3MarketPrice : undefined);
+  const canUseV3MarketFallbackPrice = canBuildV3Action && poolLookup.result?.status === 'exists';
+  const v3RangeCurrentPrice = v3PoolNeedsInitialization
+    ? v3InitialPriceForRange
+    : v3PoolCurrentPrice ?? (canUseV3MarketFallbackPrice ? v3MarketPrice : undefined);
   const v3RangeCurrentTick =
     canBuildV3Action && v3SortedTokens
       ? typeof poolLookup.result?.currentTick === 'number'
         ? poolLookup.result.currentTick
         : deriveV3CurrentTickFromPrice({
-            priceToken1PerToken0: v3MarketPrice,
+            priceToken1PerToken0: v3PoolNeedsInitialization
+              ? v3InitialPriceForRange
+              : canUseV3MarketFallbackPrice
+                ? v3MarketPrice
+                : undefined,
             token0Decimals: v3SortedTokens.token0.decimals,
             token1Decimals: v3SortedTokens.token1.decimals,
           })
@@ -696,16 +703,18 @@ export function LiquidityPage(props: LiquidityPageProps) {
       return;
     }
     if (v3RangeMode === 'manual') return;
-    const nextKey = `${currentQueryKey}:${poolLookup.result?.status ?? 'none'}:${v3RangeCurrentPrice ?? 'none'}`;
+    const priceKey = v3PoolNeedsInitialization ? 'initializing' : v3RangeCurrentPrice ?? 'none';
+    const nextKey = `${currentQueryKey}:${poolLookup.result?.status ?? 'none'}:${priceKey}`;
     if (nextKey === lastAppliedV3DefaultKey.current) return;
     lastAppliedV3DefaultKey.current = nextKey;
     applyV3RangeMode(
       getDefaultV3RangeMode({
         canBuildV3Action,
         hasCurrentPrice: Boolean(v3RangeCurrentPrice),
+        poolNeedsInitialization: v3PoolNeedsInitialization,
       }),
     );
-  }, [canBuildV3Action, currentQueryKey, poolLookup.result?.status, selectedFeeTier?.tickSpacing, v3RangeCurrentPrice, v3RangeMode]);
+  }, [canBuildV3Action, currentQueryKey, poolLookup.result?.status, selectedFeeTier?.tickSpacing, v3PoolNeedsInitialization, v3RangeCurrentPrice, v3RangeMode]);
 
   const applyV3AutoBudget = (value: string) => {
     setV3AutoBudgetInput(value);
@@ -1212,6 +1221,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
             priceLowerInput={priceLowerInput}
             priceUpperInput={priceUpperInput}
             v3RangeCurrentPrice={v3RangeCurrentPrice}
+            v3RangeCurrentPriceLabel={v3PoolNeedsInitialization ? t('liquidity.initialPriceReference') : undefined}
             v3RangeMode={v3RangeMode}
             v3RecommendedRangePercent={V3_RECOMMENDED_RANGE_PERCENT}
             v3RecommendedDisabled={!v3RangeCurrentPrice}

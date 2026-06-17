@@ -11,8 +11,10 @@ export function shouldUseCompactV3AddFlow(options: { canBuildV3Action: boolean }
 export function getDefaultV3RangeMode(options: {
   canBuildV3Action: boolean;
   hasCurrentPrice: boolean;
+  poolNeedsInitialization?: boolean;
 }): V3RangeMode {
   if (!options.canBuildV3Action) return 'full';
+  if (options.poolNeedsInitialization) return 'full';
   return options.hasCurrentPrice ? 'recommended' : 'full';
 }
 

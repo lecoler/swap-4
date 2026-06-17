@@ -420,7 +420,7 @@ describe('LiquidityPage', () => {
     await selectBnbUsdtPair();
     openAddLiquidityTab();
 
-    await waitFor(() => expectTextIncludes('起始兑换比例（1 USDT = ? BNB）'));
+    await waitFor(() => expectTextIncludes('设置初始价格（1 USDT = ? BNB）'));
     expect(screen.getByRole('button', { name: '请输入金额' })).toBeTruthy();
   });
 
@@ -463,7 +463,7 @@ describe('LiquidityPage', () => {
     await waitFor(() => expect((marketButton as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(marketButton);
 
-    expect((screen.getByLabelText(/起始兑换比例/) as HTMLInputElement).value).toBe('0.0016666667');
+    expect((screen.getByLabelText(/设置初始价格/) as HTMLInputElement).value).toBe('0.0016666667');
   });
 
   it('shows the V3 current pool price from current tick in the add range editor', async () => {
@@ -564,7 +564,7 @@ describe('LiquidityPage', () => {
     expect(document.querySelector('.liquidity-panel.simple-v3-add')).toBeTruthy();
   });
 
-  it('auto-fills new V3 pool initial price from market price when available', async () => {
+  it('keeps a missing V3 pool initial price empty until the user confirms it', async () => {
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/v1/tokens')) return new Response(JSON.stringify({ tokens: [] }), { status: 200 });
@@ -599,10 +599,14 @@ describe('LiquidityPage', () => {
     await selectBnbUsdtPair();
     openAddLiquidityTab();
 
-    await waitFor(() => expect((screen.getByLabelText(/起始兑换比例/) as HTMLInputElement).value).toBe('0.0016666667'));
+    const initialPriceInput = (await screen.findByLabelText(/设置初始价格/)) as HTMLInputElement;
+    await waitFor(() => expect((screen.getByRole('button', { name: '使用市价' }) as HTMLButtonElement).disabled).toBe(false));
+    expect(initialPriceInput.value).toBe('');
+    expect(screen.getByText('初始价格')).toBeTruthy();
+    expect(document.body.textContent).toContain('初始价格--');
   });
 
-  it('uses market token prices for a missing V3 pool recommended range and budget split', async () => {
+  it('uses the user-confirmed initial price for a missing V3 pool range and budget split', async () => {
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/v1/tokens')) return new Response(JSON.stringify({ tokens: [] }), { status: 200 });
@@ -637,8 +641,12 @@ describe('LiquidityPage', () => {
     await selectBnbUsdtPair();
     openAddLiquidityTab();
 
-    await waitFor(() => expect((screen.getByLabelText(/起始兑换比例/) as HTMLInputElement).value).toBe('0.0016666667'));
+    const initialPriceInput = (await screen.findByLabelText(/设置初始价格/)) as HTMLInputElement;
     const recommendedButton = screen.getByRole('button', { name: '系统推荐' });
+    expect((recommendedButton as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.input(initialPriceInput, { target: { value: '0.0016666667' } });
+    await waitFor(() => expect((recommendedButton as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(recommendedButton);
     await waitFor(() => expect(recommendedButton.classList.contains('active')).toBe(true));
 
     const budgetInput = screen.getByLabelText('总投入金额（USD）') as HTMLInputElement;

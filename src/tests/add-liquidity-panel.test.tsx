@@ -161,9 +161,9 @@ describe('AddLiquidityPanel', () => {
       />,
     );
 
-    expect(screen.getByText('这是一个新池子，需要设置初始兑换比例。')).toBeTruthy();
-    expect(screen.getByLabelText(/起始兑换比例/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: '已使用当前市场价' })).toBeTruthy();
+    expect(screen.getByText(/该 V3 池还未创建/)).toBeTruthy();
+    expect(screen.getByLabelText(/设置初始价格/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: '使用市价' })).toBeTruthy();
   });
 
   it('shows a V3 total budget input for auto amount splitting', () => {

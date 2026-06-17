@@ -5,6 +5,7 @@ interface V3SimpleRangeSelectorProps {
   mode: V3RangeMode;
   recommendedRangePercent: number;
   currentPriceText: string;
+  currentPriceLabel?: string;
   rangeLabel: string;
   priceLowerInput?: string;
   priceUpperInput?: string;
@@ -26,7 +27,7 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
         <span>{props.rangeLabel}</span>
       </div>
       <div class="v3-simple-current-price">
-        <span>{t('liquidity.currentPrice')}</span>
+        <span>{props.currentPriceLabel ?? t('liquidity.currentPrice')}</span>
         <strong>{props.currentPriceText}</strong>
       </div>
       <div class="v3-simple-range-modes" role="group" aria-label={t('liquidity.simpleRangeTitle')}>

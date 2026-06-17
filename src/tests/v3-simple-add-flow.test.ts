@@ -15,6 +15,7 @@ describe('v3-simple-add-flow', () => {
   it('defaults to recommended only when a current pool price is available', () => {
     expect(getDefaultV3RangeMode({ canBuildV3Action: true, hasCurrentPrice: true })).toBe('recommended');
     expect(getDefaultV3RangeMode({ canBuildV3Action: true, hasCurrentPrice: false })).toBe('full');
+    expect(getDefaultV3RangeMode({ canBuildV3Action: true, hasCurrentPrice: true, poolNeedsInitialization: true })).toBe('full');
   });
 
   it('enables the compact flow only for V3 add liquidity', () => {
