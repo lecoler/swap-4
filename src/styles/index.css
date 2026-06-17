@@ -3161,6 +3161,11 @@ html[data-theme='dark'] .explorer-link-icon {
   width: min(100%, 520px);
 }
 
+.liquidity-panel.simple-v3-add {
+  max-width: 980px;
+  width: min(100%, 980px);
+}
+
 .liquidity-heading {
   align-items: flex-start;
   display: flex;
@@ -3619,6 +3624,113 @@ html[data-theme='dark'] .liquidity-tab.active {
   opacity: 0.55;
 }
 
+.liquidity-simple-add-layout {
+  display: grid;
+  gap: 16px;
+}
+
+.liquidity-simple-range-column,
+.liquidity-simple-deposit-column {
+  min-width: 0;
+}
+
+.liquidity-simple-deposit-column {
+  align-content: start;
+  display: grid;
+  gap: 12px;
+}
+
+.v3-simple-range {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.v3-simple-section-heading {
+  display: grid;
+  gap: 4px;
+}
+
+.v3-simple-section-heading strong {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 840;
+}
+
+.v3-simple-section-heading span {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.v3-simple-current-price {
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  min-width: 0;
+  padding: 12px;
+}
+
+.v3-simple-current-price span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 720;
+}
+
+.v3-simple-current-price strong {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 840;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.v3-simple-range-modes {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.v3-simple-range-modes button {
+  background: var(--control-bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 820;
+  min-height: 40px;
+  padding: 0 10px;
+}
+
+.v3-simple-range-modes button.active {
+  border-color: color-mix(in srgb, var(--accent) 46%, var(--line));
+  color: var(--accent);
+}
+
+.v3-simple-range-modes button:not(:disabled):hover,
+.v3-simple-range-modes button:not(:disabled):focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+  outline: 0;
+}
+
+.v3-simple-range-modes button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.v3-simple-range-hint {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 0;
+}
+
 .liquidity-range-editor {
   display: grid;
   gap: 12px;
@@ -3708,6 +3820,46 @@ html[data-theme='dark'] .liquidity-tab.active {
   line-height: 1.35;
 }
 
+.liquidity-split-summary {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+}
+
+.liquidity-split-summary span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 720;
+}
+
+.liquidity-split-summary strong {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 840;
+  overflow-wrap: anywhere;
+}
+
+.liquidity-advanced-deposit {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 12px;
+}
+
+.liquidity-advanced-deposit summary {
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 780;
+}
+
+.liquidity-advanced-deposit .liquidity-amount-stack {
+  margin-top: 12px;
+}
+
 .liquidity-range-presets {
   display: flex;
   flex-wrap: wrap;
@@ -3789,6 +3941,19 @@ html[data-theme='dark'] .liquidity-tab.active {
   font-size: 12px;
   line-height: 1.45;
   margin: 8px 0 10px;
+}
+
+@media (min-width: 900px) {
+  .liquidity-simple-add-layout {
+    align-items: start;
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
+  }
+}
+
+@media (max-width: 560px) {
+  .v3-simple-range-modes {
+    grid-template-columns: 1fr;
+  }
 }
 
 .liquidity-remove-percent {

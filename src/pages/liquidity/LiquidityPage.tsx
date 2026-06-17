@@ -1136,7 +1136,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
           <SettingsIcon />
         </button>
       </div>
-      <div class="liquidity-panel">
+      <div class={`liquidity-panel${activeTab === 'add' && canBuildV3Action ? ' simple-v3-add' : ''}`}>
         <div class="liquidity-heading">
           <div>
             <h1>{t('liquidity.title')}</h1>

@@ -540,6 +540,30 @@ describe('LiquidityPage', () => {
     expect(screen.queryByText('协议价格刻度')).toBeNull();
   });
 
+  it('uses the wide simple add layout for V3 add liquidity only', async () => {
+    registerLiquidityAdapter('pancake-v3', async () => ({
+      dexType: 'pancake-v3',
+      getPool: vi.fn(async () => ({
+        status: 'exists' as const,
+        poolAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const,
+        token0: '0x0000000000000000000000000000000000000000' as const,
+        token1: '0x55d398326f99059ff775485246999027b3197955' as const,
+        currentTick: 0,
+      })),
+      getUserPosition: vi.fn(),
+      buildAddLiquidityTx: vi.fn(),
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+
+    render(<LiquidityPage chainId={56} />);
+    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
+    await selectBnbUsdtPair();
+    openAddLiquidityTab();
+
+    expect(document.querySelector('.liquidity-panel.simple-v3-add')).toBeTruthy();
+  });
+
   it('auto-fills new V3 pool initial price from market price when available', async () => {
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
