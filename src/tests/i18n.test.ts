@@ -31,4 +31,12 @@ describe('i18n', () => {
     expect(t('swap.submit', undefined, 'en-US')).toBe('Swap');
     expect(t('swap.submitReady', undefined, 'zh-TW')).toBe('確認交易');
   });
+
+  it('includes simple V3 liquidity add copy in all locales', () => {
+    for (const locale of ['zh-CN', 'zh-TW', 'en-US'] as const) {
+      expect(t('liquidity.simpleRangeTitle', undefined, locale)).not.toBe('liquidity.simpleRangeTitle');
+      expect(t('liquidity.totalBudgetUsd', undefined, locale)).not.toBe('liquidity.totalBudgetUsd');
+      expect(t('liquidity.estimatedTokenSplit', undefined, locale)).not.toBe('liquidity.estimatedTokenSplit');
+    }
+  });
 });
