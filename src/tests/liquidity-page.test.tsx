@@ -490,6 +490,94 @@ describe('LiquidityPage', () => {
     await waitFor(() => expectTextIncludes('当前价格1'));
   });
 
+  it('defaults V3 add liquidity to system recommended range when current price exists', async () => {
+    registerLiquidityAdapter('pancake-v3', async () => ({
+      dexType: 'pancake-v3',
+      getPool: vi.fn(async () => ({
+        status: 'exists' as const,
+        poolAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const,
+        token0: '0x0000000000000000000000000000000000000000' as const,
+        token1: '0x55d398326f99059ff775485246999027b3197955' as const,
+        currentTick: 0,
+      })),
+      getUserPosition: vi.fn(),
+      buildAddLiquidityTx: vi.fn(),
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+
+    render(<LiquidityPage chainId={56} />);
+    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
+    await selectBnbUsdtPair();
+    openAddLiquidityTab();
+
+    const recommendedButton = await screen.findByRole('button', { name: '系统推荐' });
+    await waitFor(() => expect(recommendedButton.classList.contains('active')).toBe(true));
+  });
+
+  it('lets V3 users switch to full range without seeing tick controls', async () => {
+    registerLiquidityAdapter('pancake-v3', async () => ({
+      dexType: 'pancake-v3',
+      getPool: vi.fn(async () => ({
+        status: 'exists' as const,
+        poolAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const,
+        token0: '0x0000000000000000000000000000000000000000' as const,
+        token1: '0x55d398326f99059ff775485246999027b3197955' as const,
+        currentTick: 0,
+      })),
+      getUserPosition: vi.fn(),
+      buildAddLiquidityTx: vi.fn(),
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+
+    render(<LiquidityPage chainId={56} />);
+    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
+    await selectBnbUsdtPair();
+    openAddLiquidityTab();
+
+    fireEvent.click(await screen.findByRole('button', { name: '全区间' }));
+    expect(screen.queryByText('协议价格刻度')).toBeNull();
+  });
+
+  it('auto-fills new V3 pool initial price from market price when available', async () => {
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/v1/tokens')) return new Response(JSON.stringify({ tokens: [] }), { status: 200 });
+      if (url.includes('/simple/networks/bsc/token_price/')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              attributes: {
+                token_prices: {
+                  '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c': '600',
+                  '0x55d398326f99059ff775485246999027b3197955': '1',
+                },
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 200 });
+    });
+    registerLiquidityAdapter('pancake-v3', async () => ({
+      dexType: 'pancake-v3',
+      getPool: vi.fn(async () => ({ status: 'missing' as const })),
+      getUserPosition: vi.fn(),
+      buildAddLiquidityTx: vi.fn(),
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+
+    render(<LiquidityPage chainId={56} />);
+    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
+    await selectBnbUsdtPair();
+    openAddLiquidityTab();
+
+    await waitFor(() => expect((screen.getByLabelText(/起始价格/) as HTMLInputElement).value).toBe('0.0016666667'));
+  });
+
   it('auto-fills both token amounts from a V3 total budget', async () => {
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -532,8 +620,7 @@ describe('LiquidityPage', () => {
     openAddLiquidityTab();
     await waitFor(() => expectTextIncludes('当前价格1'));
 
-    fireEvent.click(screen.getByRole('button', { name: '20%' }));
-    const budgetInput = screen.getByLabelText('输入总金额');
+    const budgetInput = screen.getByLabelText('总投入金额（USD）');
     await waitFor(() => expect((budgetInput as HTMLInputElement).disabled).toBe(false));
     fireEvent.input(budgetInput, { target: { value: '100' } });
 
@@ -583,9 +670,8 @@ describe('LiquidityPage', () => {
     await selectBnbUsdtPair();
     openAddLiquidityTab();
     await waitFor(() => expectTextIncludes('当前价格1'));
-    fireEvent.click(screen.getByRole('button', { name: '20%' }));
 
-    const budgetInput = screen.getByLabelText('输入总金额') as HTMLInputElement;
+    const budgetInput = screen.getByLabelText('总投入金额（USD）') as HTMLInputElement;
     await waitFor(() => expect(budgetInput.disabled).toBe(false));
     fireEvent.input(budgetInput, { target: { value: '100' } });
     const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');

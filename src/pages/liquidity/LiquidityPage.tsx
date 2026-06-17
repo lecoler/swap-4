@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getChain } from '../../config/chains';
 import { getEnv } from '../../config/env';
 import { formatOnChainError } from '../../errors/onchain-error';
@@ -15,6 +15,11 @@ import { loadLiquidityAdapter } from '../../liquidity/adapters/liquidity-adapter
 import { isAmountGreaterThanBalance } from '../../liquidity/amount-guard';
 import { calculateV3AutoAmounts, getFullRangeTicks, priceToUsableTick, tickToHumanPrice } from '../../liquidity/math/ticks';
 import { encodeInitialSqrtPriceX96 } from '../../liquidity/math/v3-price';
+import {
+  V3_RECOMMENDED_RANGE_PERCENT,
+  getDefaultV3RangeMode,
+  type V3RangeMode,
+} from '../../liquidity/v3-simple-add-flow';
 import { useLiquidityDexSelection } from '../../liquidity/use-liquidity-dex-selection';
 import { useLiquidityPoolLookup } from '../../liquidity/use-liquidity-pool-lookup';
 import { useLiquidityPositionLookup } from '../../liquidity/use-liquidity-position-lookup';
@@ -175,6 +180,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const [priceUpperInput, setPriceUpperInput] = useState('');
   const [initialPriceInput, setInitialPriceInput] = useState('');
   const [v3AutoBudgetInput, setV3AutoBudgetInput] = useState('');
+  const [v3RangeMode, setV3RangeMode] = useState<V3RangeMode>('full');
   const [binCountXInput, setBinCountXInput] = useState('2');
   const [binCountYInput, setBinCountYInput] = useState('2');
   const [binIdSlippageInput, setBinIdSlippageInput] = useState('0');
@@ -215,6 +221,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
   // V3 费率档位数量固定且需要快速横向比较，按产品要求外置为椭圆按钮；V4 保留下拉以容纳 CL/Bin 分组。
   const showV3FeeTierButtons = (dexType === 'pancake-v3' || dexType === 'uniswap-v3') && feeOptions.length > 0;
   const currentQueryKey = `${chainId}:${dexType}:${feeTier}:${tokenA?.address ?? ''}:${tokenB?.address ?? ''}`;
+  const lastAppliedV3DefaultKey = useRef('');
   const { poolLookup, reloadPool, setPoolLookup } = useLiquidityPoolLookup({
     activeTab,
     chainId,
@@ -294,6 +301,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
     setPriceLowerInput('');
     setPriceUpperInput('');
     setV3AutoBudgetInput('');
+    setV3RangeMode('full');
     setBinCountXInput('10');
     setBinCountYInput('10');
     setBinInitialActiveIdInput('8388608');
@@ -457,6 +465,13 @@ export function LiquidityPage(props: LiquidityPageProps) {
           (priceForToken(liquidityPrices, initialPriceTokens.token1, selectedConfig?.wrappedNative) ?? 0),
       )
     : '';
+
+  useEffect(() => {
+    if (!v3PoolNeedsInitialization) return;
+    if (!marketInitialPriceInput || initialPriceInput.trim()) return;
+    setInitialPriceInput(marketInitialPriceInput);
+  }, [initialPriceInput, marketInitialPriceInput, v3PoolNeedsInitialization]);
+
   const v2InitialPriceAtoB = v2PoolNeedsInitialization ? calculateInitialPrice(amountA, amountB) : undefined;
   const v2InitialPriceBtoA = v2PoolNeedsInitialization ? calculateInitialPrice(amountB, amountA) : undefined;
   const poolToken0 = getPoolToken(poolLookup.result?.token0, tokenA, tokenB, selectedConfig?.wrappedNative);
@@ -638,10 +653,11 @@ export function LiquidityPage(props: LiquidityPageProps) {
     }
   };
 
-  const applyV3PriceRangePreset = (preset: V3PriceRangePreset) => {
+  const applyV3RangeMode = (mode: V3RangeMode) => {
+    setV3RangeMode(mode);
+    if (mode === 'manual') return;
     if (!selectedFeeTier?.tickSpacing) return;
-    if (preset === 'custom') return;
-    if (preset === 'full') {
+    if (mode === 'full' || !v3RangeCurrentPrice) {
       const fullRange = getFullRangeTicks(selectedFeeTier.tickSpacing);
       setPriceLowerInput('');
       setPriceUpperInput('');
@@ -649,12 +665,45 @@ export function LiquidityPage(props: LiquidityPageProps) {
       setTickUpperInput(String(fullRange.tickUpper));
       return;
     }
+    const ratio = V3_RECOMMENDED_RANGE_PERCENT / 100;
+    syncV3PriceTick('lower', formatRangePriceInput(v3RangeCurrentPrice * (1 - ratio)));
+    syncV3PriceTick('upper', formatRangePriceInput(v3RangeCurrentPrice * (1 + ratio)));
+  };
+
+  const applyV3PriceRangePreset = (preset: V3PriceRangePreset) => {
+    if (!selectedFeeTier?.tickSpacing) return;
+    if (preset === 'custom') {
+      setV3RangeMode('manual');
+      return;
+    }
+    if (preset === 'full') {
+      applyV3RangeMode('full');
+      return;
+    }
     if (!v3RangeCurrentPrice) return;
+    setV3RangeMode('recommended');
     const ratio = preset / 100;
     // 快捷区间以当前价为中心生成用户可理解的价格，再复用现有价格到 Tick 的换算逻辑。
     syncV3PriceTick('lower', formatRangePriceInput(v3RangeCurrentPrice * (1 - ratio)));
     syncV3PriceTick('upper', formatRangePriceInput(v3RangeCurrentPrice * (1 + ratio)));
   };
+
+  useEffect(() => {
+    if (!canBuildV3Action) {
+      lastAppliedV3DefaultKey.current = '';
+      return;
+    }
+    if (v3RangeMode === 'manual') return;
+    const nextKey = `${currentQueryKey}:${poolLookup.result?.status ?? 'none'}:${v3RangeCurrentPrice ?? 'none'}`;
+    if (nextKey === lastAppliedV3DefaultKey.current) return;
+    lastAppliedV3DefaultKey.current = nextKey;
+    applyV3RangeMode(
+      getDefaultV3RangeMode({
+        canBuildV3Action,
+        hasCurrentPrice: Boolean(v3RangeCurrentPrice),
+      }),
+    );
+  }, [canBuildV3Action, currentQueryKey, poolLookup.result?.status, selectedFeeTier?.tickSpacing, v3RangeCurrentPrice, v3RangeMode]);
 
   const applyV3AutoBudget = (value: string) => {
     setV3AutoBudgetInput(value);
@@ -1161,6 +1210,9 @@ export function LiquidityPage(props: LiquidityPageProps) {
             priceLowerInput={priceLowerInput}
             priceUpperInput={priceUpperInput}
             v3RangeCurrentPrice={v3RangeCurrentPrice}
+            v3RangeMode={v3RangeMode}
+            v3RecommendedRangePercent={V3_RECOMMENDED_RANGE_PERCENT}
+            v3RecommendedDisabled={!v3RangeCurrentPrice}
             autoBudgetInput={v3AutoBudgetInput}
             canUseAutoBudget={canUseV3AutoBudget}
             autoBudgetDisabledReason={canBuildV3Action && !canUseV3AutoBudget ? t('liquidity.autoBudgetUnavailable') : undefined}
@@ -1197,6 +1249,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
             onAutoBudgetInput={applyV3AutoBudget}
             onPriceLowerInput={(value) => syncV3PriceTick('lower', value)}
             onPriceUpperInput={(value) => syncV3PriceTick('upper', value)}
+            onV3RangeMode={applyV3RangeMode}
             onV3PriceRangePreset={applyV3PriceRangePreset}
             onTickLowerInput={(value) => {
               setPriceLowerInput('');
