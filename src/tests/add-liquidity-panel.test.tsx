@@ -129,6 +129,23 @@ describe('AddLiquidityPanel', () => {
     expect(props.onUseMarketInitialPrice).toHaveBeenCalledTimes(1);
   });
 
+  it('formats tiny V3 current prices without scientific notation', () => {
+    render(
+      <AddLiquidityPanel
+        {...defaultProps()}
+        tokenA={bnb}
+        tokenB={usdt}
+        dexType="pancake-v3"
+        canBuildClRangeAction
+        canBuildV3Action
+        v3RangeCurrentPrice={2.7266783e-13}
+      />,
+    );
+
+    expect(screen.getByText('0.00000000000027266783')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('e-');
+  });
+
   it('explains missing V3 pool initialization as an initial ratio', () => {
     render(
       <AddLiquidityPanel

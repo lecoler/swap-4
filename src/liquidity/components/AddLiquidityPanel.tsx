@@ -300,7 +300,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
 function formatRangePrice(value: number | undefined): string {
   if (!value || !Number.isFinite(value)) return '--';
   if (value >= 1) return value.toLocaleString(undefined, { maximumFractionDigits: 8 });
-  return value.toPrecision(8);
+  return value.toLocaleString('en-US', { useGrouping: false, maximumSignificantDigits: 8 });
 }
 
 function formatSplitSummary(props: Pick<AddLiquidityPanelProps, 'amountA' | 'amountB' | 'tokenA' | 'tokenB'>): string {
