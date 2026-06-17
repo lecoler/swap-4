@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-06-10
+更新时间：2026-06-17
 
 本文档用于记录当前项目已经沉淀的统一组件、hooks 和工具方法。新增页面、弹层或业务流程前，应先检查本文档，优先复用既有能力，避免在页面内重复实现相同交互、状态和交易流程。
 
@@ -55,7 +55,8 @@
 | `TokenRiskDialog` | `src/components/TokenRiskDialog.tsx` | GoPlus 风险详情，风险检查项说明统一复用 `Tooltip` | `SwapPage` |
 | `SwapChartDialog` | `src/components/SwapChartDialog.tsx` | K 线弹层，数据读取复用 `useKlineData` | `SwapPage` |
 | `LiquidityPairSelector` | `src/liquidity/components/LiquidityPairSelector.tsx` | 流动性页面代币 A/B 选择组合 | `LiquidityPage` |
-| `AddLiquidityPanel` | `src/liquidity/components/AddLiquidityPanel.tsx` | 流动性添加 tab 的输入、V3 价格区间、市价初始化、总金额自动拆分、价格预览、提交状态和错误展示 | `LiquidityPage` |
+| `V3SimpleRangeSelector` | `src/liquidity/components/V3SimpleRangeSelector.tsx` | V3 添加流动性的简化区间选择，默认展示系统推荐、全区间、手动设置，手动模式才露出价格和 Tick | `AddLiquidityPanel` |
+| `AddLiquidityPanel` | `src/liquidity/components/AddLiquidityPanel.tsx` | 流动性添加 tab 的输入、V3 简化价格区间、市价初始化、总投入金额自动拆分、高级单币数量、价格预览、提交状态和错误展示 | `LiquidityPage` |
 
 ## 流动性 hooks
 
@@ -84,6 +85,7 @@
 | `getAmountsForLiquidity` | `src/liquidity/math/ticks.ts` | 按当前价格、tick 区间和 liquidity 估算 V3/CL 仓位可撤出的 token0/token1 全量 | V3 流动性 adapter、预计获得展示 |
 | `tickToHumanPrice` | `src/liquidity/math/ticks.ts` | 将 V3 当前 tick 换算为用户可读的 `1 token0 = ? token1` 价格 | `LiquidityPage` V3 价格区间编辑器 |
 | `calculateV3AutoAmounts`、`calculateV3AutoAmountsFromUsdBudget` | `src/liquidity/math/ticks.ts` | 按 V3 当前 tick、价格区间、双币 USD 价格和总预算/token0/token1 任一输入自动联动另外两项 | `LiquidityPage` V3 添加流动性三方联动输入 |
+| `V3_RECOMMENDED_RANGE_PERCENT`、`getDefaultV3RangeMode`、`shouldUseCompactV3AddFlow` | `src/liquidity/v3-simple-add-flow.ts` | V3 简化加池默认策略和模式判断，当前池价可用时默认系统推荐，否则回退全区间 | `LiquidityPage`、`V3SimpleRangeSelector` |
 | `safeDecimalToUnits`、`isPositiveUnits` | `src/liquidity/liquidity-page-helpers.ts` | 金额安全转换和正数判断 | `LiquidityPage`、流动性交易流程 |
 | `matchesPoolAddress`、`getPoolToken` | `src/liquidity/liquidity-page-helpers.ts` | 池地址、池代币匹配 | `LiquidityPage` |
 | `formatRawTokenAmount`、`formatTokenAmount`、`formatPercentTokenAmount` | `src/liquidity/liquidity-page-helpers.ts` | 链上原始数量格式化 | `LiquidityPage` |
@@ -126,7 +128,7 @@
 | --- | --- | --- |
 | `ManageLiquidityPanel` | `src/liquidity/components/ManageLiquidityPanel.tsx` | 管理 tab 面板包含查询结果、移除、V3 领取收益、V4 领取手续费和空仓位销毁，后续应从页面编排中拆出 |
 
-V3 添加流动性价格区间编辑器第一阶段已落地；V4/Bin range 输入抽取仍暂缓，详见 `docs/todo.md`。
+V3 添加流动性简化流程已落地；V4/Bin range 输入抽取仍暂缓，详见 `docs/todo.md`。
 
 ## 文档维护规则
 
