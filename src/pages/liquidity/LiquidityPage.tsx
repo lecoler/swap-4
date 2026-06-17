@@ -17,6 +17,8 @@ import { calculateV3AutoAmounts, getFullRangeTicks, priceToUsableTick, tickToHum
 import { encodeInitialSqrtPriceX96 } from '../../liquidity/math/v3-price';
 import {
   V3_RECOMMENDED_RANGE_PERCENT,
+  deriveToken1PerToken0PriceFromUsd,
+  deriveV3CurrentTickFromPrice,
   getDefaultV3RangeMode,
   type V3RangeMode,
 } from '../../liquidity/v3-simple-add-flow';
@@ -459,12 +461,13 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const v3SortedTokens = canBuildV3Action ? trySortV3Tokens(tokenA, tokenB, selectedConfig?.wrappedNative) : undefined;
   const v4SortedTokens = canBuildV4Action ? trySortInfinityTokens(tokenA, tokenB) : undefined;
   const initialPriceTokens = v3PoolNeedsInitialization ? v3SortedTokens : canBuildV4ClAction && v4PoolNeedsInitialization ? v4SortedTokens : undefined;
-  const marketInitialPriceInput = initialPriceTokens
-    ? formatRangePriceInput(
-        (priceForToken(liquidityPrices, initialPriceTokens.token0, selectedConfig?.wrappedNative) ?? 0) /
-          (priceForToken(liquidityPrices, initialPriceTokens.token1, selectedConfig?.wrappedNative) ?? 0),
-      )
-    : '';
+  const initialPriceToken0Usd = initialPriceTokens ? priceForToken(liquidityPrices, initialPriceTokens.token0, selectedConfig?.wrappedNative) : undefined;
+  const initialPriceToken1Usd = initialPriceTokens ? priceForToken(liquidityPrices, initialPriceTokens.token1, selectedConfig?.wrappedNative) : undefined;
+  const marketInitialPrice = deriveToken1PerToken0PriceFromUsd({
+    token0PriceUsd: initialPriceToken0Usd,
+    token1PriceUsd: initialPriceToken1Usd,
+  });
+  const marketInitialPriceInput = formatRangePriceInput(marketInitialPrice ?? 0);
 
   useEffect(() => {
     if (!v3PoolNeedsInitialization) return;
@@ -490,7 +493,13 @@ export function LiquidityPage(props: LiquidityPageProps) {
         token1: v3SortedTokens.token1.symbol,
       })
     : t('liquidity.v3PriceRange');
-  const v3RangeCurrentPrice =
+  const v3Token0PriceUsd = v3SortedTokens ? priceForToken(liquidityPrices, v3SortedTokens.token0, selectedConfig?.wrappedNative) : undefined;
+  const v3Token1PriceUsd = v3SortedTokens ? priceForToken(liquidityPrices, v3SortedTokens.token1, selectedConfig?.wrappedNative) : undefined;
+  const v3MarketPrice = deriveToken1PerToken0PriceFromUsd({
+    token0PriceUsd: v3Token0PriceUsd,
+    token1PriceUsd: v3Token1PriceUsd,
+  });
+  const v3PoolCurrentPrice =
     canBuildV3Action && v3SortedTokens && typeof poolLookup.result?.currentTick === 'number'
       ? tickToHumanPrice({
           tick: poolLookup.result.currentTick,
@@ -498,16 +507,27 @@ export function LiquidityPage(props: LiquidityPageProps) {
           token1Decimals: v3SortedTokens.token1.decimals,
         })
       : undefined;
+  const v3RangeCurrentPrice = v3PoolCurrentPrice ?? (canBuildV3Action ? v3MarketPrice : undefined);
+  const v3RangeCurrentTick =
+    canBuildV3Action && v3SortedTokens
+      ? typeof poolLookup.result?.currentTick === 'number'
+        ? poolLookup.result.currentTick
+        : deriveV3CurrentTickFromPrice({
+            priceToken1PerToken0: v3MarketPrice,
+            token0Decimals: v3SortedTokens.token0.decimals,
+            token1Decimals: v3SortedTokens.token1.decimals,
+          })
+      : undefined;
   const parsedV3TickLower = canBuildV3Action ? parseTick(tickLowerInput) : undefined;
   const parsedV3TickUpper = canBuildV3Action ? parseTick(tickUpperInput) : undefined;
   const canUseV3AutoBudget = Boolean(
     canBuildV3Action &&
       v3SortedTokens &&
-      typeof poolLookup.result?.currentTick === 'number' &&
+      v3RangeCurrentTick !== undefined &&
       parsedV3TickLower !== undefined &&
       parsedV3TickUpper !== undefined &&
-      priceForToken(liquidityPrices, v3SortedTokens.token0, selectedConfig?.wrappedNative) &&
-      priceForToken(liquidityPrices, v3SortedTokens.token1, selectedConfig?.wrappedNative),
+      v3Token0PriceUsd &&
+      v3Token1PriceUsd,
   );
 
   useEffect(() => {
@@ -689,18 +709,18 @@ export function LiquidityPage(props: LiquidityPageProps) {
 
   const applyV3AutoBudget = (value: string) => {
     setV3AutoBudgetInput(value);
-    if (!canUseV3AutoBudget || !v3SortedTokens || typeof poolLookup.result?.currentTick !== 'number') return;
+    if (!canUseV3AutoBudget || !v3SortedTokens || v3RangeCurrentTick === undefined) return;
     const tickLower = parseTick(tickLowerInput);
     const tickUpper = parseTick(tickUpperInput);
     if (tickLower === undefined || tickUpper === undefined || !tokenA || !tokenB) return;
     const result = calculateV3AutoAmounts({
       source: 'budget',
       value,
-      tickCurrent: poolLookup.result.currentTick,
+      tickCurrent: v3RangeCurrentTick,
       tickLower,
       tickUpper,
-      token0PriceUsd: priceForToken(liquidityPrices, v3SortedTokens.token0, selectedConfig?.wrappedNative),
-      token1PriceUsd: priceForToken(liquidityPrices, v3SortedTokens.token1, selectedConfig?.wrappedNative),
+      token0PriceUsd: v3Token0PriceUsd,
+      token1PriceUsd: v3Token1PriceUsd,
       token0Decimals: v3SortedTokens.token0.decimals,
       token1Decimals: v3SortedTokens.token1.decimals,
     });
@@ -715,7 +735,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
   };
 
   const applyV3LinkedTokenAmount = (side: LiquidityTokenSide, value: string) => {
-    if (!v3SortedTokens || typeof poolLookup.result?.currentTick !== 'number' || !tokenA || !tokenB) {
+    if (!v3SortedTokens || v3RangeCurrentTick === undefined || !tokenA || !tokenB) {
       if (side === 'tokenA') setAmountA(value);
       if (side === 'tokenB') setAmountB(value);
       return;
@@ -732,11 +752,11 @@ export function LiquidityPage(props: LiquidityPageProps) {
     const result = calculateV3AutoAmounts({
       source,
       value,
-      tickCurrent: poolLookup.result.currentTick,
+      tickCurrent: v3RangeCurrentTick,
       tickLower,
       tickUpper,
-      token0PriceUsd: priceForToken(liquidityPrices, v3SortedTokens.token0, selectedConfig?.wrappedNative),
-      token1PriceUsd: priceForToken(liquidityPrices, v3SortedTokens.token1, selectedConfig?.wrappedNative),
+      token0PriceUsd: v3Token0PriceUsd,
+      token1PriceUsd: v3Token1PriceUsd,
       token0Decimals: v3SortedTokens.token0.decimals,
       token1Decimals: v3SortedTokens.token1.decimals,
     });

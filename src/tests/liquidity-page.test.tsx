@@ -602,6 +602,54 @@ describe('LiquidityPage', () => {
     await waitFor(() => expect((screen.getByLabelText(/起始兑换比例/) as HTMLInputElement).value).toBe('0.0016666667'));
   });
 
+  it('uses market token prices for a missing V3 pool recommended range and budget split', async () => {
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/v1/tokens')) return new Response(JSON.stringify({ tokens: [] }), { status: 200 });
+      if (url.includes('/simple/networks/bsc/token_price/')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              attributes: {
+                token_prices: {
+                  '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c': '600',
+                  '0x55d398326f99059ff775485246999027b3197955': '1',
+                },
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 200 });
+    });
+    registerLiquidityAdapter('pancake-v3', async () => ({
+      dexType: 'pancake-v3',
+      getPool: vi.fn(async () => ({ status: 'missing' as const })),
+      getUserPosition: vi.fn(),
+      buildAddLiquidityTx: vi.fn(),
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+
+    render(<LiquidityPage chainId={56} />);
+    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
+    await selectBnbUsdtPair();
+    openAddLiquidityTab();
+
+    await waitFor(() => expect((screen.getByLabelText(/起始兑换比例/) as HTMLInputElement).value).toBe('0.0016666667'));
+    const recommendedButton = screen.getByRole('button', { name: '系统推荐' });
+    await waitFor(() => expect(recommendedButton.classList.contains('active')).toBe(true));
+
+    const budgetInput = screen.getByLabelText('总投入金额（USD）') as HTMLInputElement;
+    await waitFor(() => expect(budgetInput.disabled).toBe(false));
+    fireEvent.input(budgetInput, { target: { value: '120' } });
+
+    const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
+    await waitFor(() => expect(Number(amountInputs[0].value)).toBeGreaterThan(0));
+    expect(Number(amountInputs[1].value)).toBeGreaterThan(0);
+  });
+
   it('auto-fills both token amounts from a V3 total budget', async () => {
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
