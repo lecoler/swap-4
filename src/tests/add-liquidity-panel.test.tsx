@@ -74,7 +74,7 @@ describe('AddLiquidityPanel', () => {
     expect(props.onSubmit).toHaveBeenCalledTimes(1);
   });
 
-  it('shows a friendly V3 price range editor with presets', () => {
+  it('shows the simplified V3 range selector without advanced fields by default', () => {
     const props = {
       ...defaultProps(),
       tokenA: bnb,
@@ -87,17 +87,21 @@ describe('AddLiquidityPanel', () => {
       priceUpperInput: '120',
       tickLowerInput: '-120',
       tickUpperInput: '120',
-      onV3PriceRangePreset: vi.fn(),
+      onV3RangeMode: vi.fn(),
     };
 
     render(<AddLiquidityPanel {...props} />);
 
-    expect(screen.getByText('设置持仓区间')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '20%' }));
-    expect(props.onV3PriceRangePreset).toHaveBeenCalledWith(20);
+    expect(screen.getByText('设置价格范围')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '系统推荐' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '全区间' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '手动设置' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '系统推荐' }));
+    expect(props.onV3RangeMode).toHaveBeenCalledWith('recommended');
     expect(screen.queryByText('最低 Tick')).toBeNull();
     expect(screen.queryByText('最高 Tick')).toBeNull();
-    expect(screen.getByText('协议价格刻度')).toBeTruthy();
+    expect(screen.queryByText('协议价格刻度')).toBeNull();
   });
 
   it('shows a market price action for pool initialization', () => {
@@ -140,7 +144,61 @@ describe('AddLiquidityPanel', () => {
 
     render(<AddLiquidityPanel {...props} />);
 
-    fireEvent.input(screen.getByLabelText('输入总金额'), { target: { value: '100' } });
+    expect(screen.getByText(/预计使用/)).toBeTruthy();
+    fireEvent.input(screen.getByLabelText('总投入金额（USD）'), { target: { value: '100' } });
     expect(props.onAutoBudgetInput).toHaveBeenCalledWith('100');
+  });
+
+  it('renders V3 simple mode with total budget as the primary input', () => {
+    const props = {
+      ...defaultProps(),
+      tokenA: bnb,
+      tokenB: usdt,
+      dexType: 'pancake-v3' as const,
+      canBuildClRangeAction: true,
+      canBuildV3Action: true,
+      v3RangeMode: 'recommended' as const,
+      v3RecommendedRangePercent: 50,
+      v3RangeCurrentPrice: 100,
+      priceRangeLabel: '价格区间（1 BNB = ? USDT）',
+      amountA: '0.1',
+      amountB: '60',
+      autoBudgetInput: '120',
+      canUseAutoBudget: true,
+      onAutoBudgetInput: vi.fn(),
+      onV3RangeMode: vi.fn(),
+    };
+
+    render(<AddLiquidityPanel {...props} />);
+
+    expect(screen.getByText('设置价格范围')).toBeTruthy();
+    fireEvent.input(screen.getByLabelText('总投入金额（USD）'), { target: { value: '200' } });
+    expect(props.onAutoBudgetInput).toHaveBeenCalledWith('200');
+    expect(screen.getByText(/预计使用/)).toBeTruthy();
+    expect(screen.queryByText('协议价格刻度')).toBeNull();
+  });
+
+  it('reveals manual V3 price controls only when manual range is selected', () => {
+    const props = {
+      ...defaultProps(),
+      tokenA: bnb,
+      tokenB: usdt,
+      dexType: 'pancake-v3' as const,
+      canBuildClRangeAction: true,
+      canBuildV3Action: true,
+      v3RangeMode: 'manual' as const,
+      v3RecommendedRangePercent: 50,
+      v3RangeCurrentPrice: 100,
+      priceLowerInput: '80',
+      priceUpperInput: '120',
+      tickLowerInput: '-120',
+      tickUpperInput: '120',
+    };
+
+    render(<AddLiquidityPanel {...props} />);
+
+    expect(screen.getByLabelText('最低价格')).toBeTruthy();
+    expect(screen.getByLabelText('最高价格')).toBeTruthy();
+    expect(screen.getByText('协议价格刻度')).toBeTruthy();
   });
 });

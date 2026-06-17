@@ -6,6 +6,8 @@ import { t } from '../../i18n';
 import type { Token } from '../../routefi/types';
 import { compactAddress } from '../../tokens/address-format';
 import type { LiquidityDexType } from '../types';
+import type { V3RangeMode } from '../v3-simple-add-flow';
+import { V3SimpleRangeSelector } from './V3SimpleRangeSelector';
 
 interface AddLiquidityButtonState {
   disabled: boolean;
@@ -32,6 +34,9 @@ interface AddLiquidityPanelProps {
   priceLowerInput?: string;
   priceUpperInput?: string;
   v3RangeCurrentPrice?: number;
+  v3RangeMode?: V3RangeMode;
+  v3RecommendedRangePercent?: number;
+  v3RecommendedDisabled?: boolean;
   autoBudgetInput?: string;
   canUseAutoBudget?: boolean;
   autoBudgetDisabledReason?: string;
@@ -66,6 +71,7 @@ interface AddLiquidityPanelProps {
   onAutoBudgetInput?: (value: string) => void;
   onPriceLowerInput: (value: string) => void;
   onPriceUpperInput: (value: string) => void;
+  onV3RangeMode?: (mode: V3RangeMode) => void;
   onV3PriceRangePreset?: (preset: V3PriceRangePreset) => void;
   onTickLowerInput: (value: string) => void;
   onTickUpperInput: (value: string) => void;
@@ -78,7 +84,30 @@ interface AddLiquidityPanelProps {
 
 export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
   const hasPairInput = Boolean(props.tokenA && props.tokenB && props.dexType);
-  const v3RangePresets: V3PriceRangePreset[] = [10, 20, 50, 'full', 'custom'];
+  const amountBoxes = props.tokenA && props.tokenB ? (
+    <div class="liquidity-amount-stack">
+      <AmountBox
+        label={props.tokenA.symbol}
+        amount={props.amountA}
+        token={props.tokenA}
+        balance={props.tokenABalance}
+        usd={props.amountAUsd}
+        onAmount={props.onAmountA}
+        onToken={props.onSelectTokenA}
+        onQuick={props.onQuickTokenA}
+      />
+      <AmountBox
+        label={props.tokenB.symbol}
+        amount={props.amountB}
+        token={props.tokenB}
+        balance={props.tokenBBalance}
+        usd={props.amountBUsd}
+        onAmount={props.onAmountB}
+        onToken={props.onSelectTokenB}
+        onQuick={props.onQuickTokenB}
+      />
+    </div>
+  ) : null;
 
   return (
     <div class="liquidity-action-card liquidity-action-page">
@@ -122,84 +151,47 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
               {props.canBuildClRangeAction ? (
                 <>
                   {props.canBuildV3Action ? (
-                    <div class="liquidity-range-editor">
-                      <div class="liquidity-range-editor-heading">
-                        <strong>{t('liquidity.setPositionRange')}</strong>
-                        <span>{props.priceRangeLabel}</span>
-                      </div>
-                      <div class="liquidity-range-summary">
-                        <span>{t('liquidity.currentPrice')}</span>
-                        <strong>{formatRangePrice(props.v3RangeCurrentPrice)}</strong>
-                      </div>
-                      <label class="liquidity-auto-budget-field">
-                        <span>{t('liquidity.autoBudget')}</span>
-                        <input
-                          value={props.autoBudgetInput}
-                          inputMode="decimal"
-                          disabled={!props.canUseAutoBudget || !props.onAutoBudgetInput}
-                          placeholder="0"
-                          onInput={(event) => props.onAutoBudgetInput?.(event.currentTarget.value)}
+                    <div class="liquidity-simple-add-layout">
+                      <div class="liquidity-simple-range-column">
+                        <V3SimpleRangeSelector
+                          mode={props.v3RangeMode ?? 'full'}
+                          recommendedRangePercent={props.v3RecommendedRangePercent ?? 50}
+                          recommendedDisabled={props.v3RecommendedDisabled}
+                          currentPriceText={formatRangePrice(props.v3RangeCurrentPrice)}
+                          rangeLabel={props.priceRangeLabel ?? t('liquidity.v3PriceRange')}
+                          priceLowerInput={props.priceLowerInput}
+                          priceUpperInput={props.priceUpperInput}
+                          tickLowerInput={props.tickLowerInput}
+                          tickUpperInput={props.tickUpperInput}
+                          onMode={(mode) => props.onV3RangeMode?.(mode)}
+                          onPriceLowerInput={props.onPriceLowerInput}
+                          onPriceUpperInput={props.onPriceUpperInput}
+                          onTickLowerInput={props.onTickLowerInput}
+                          onTickUpperInput={props.onTickUpperInput}
                         />
-                        {props.autoBudgetDisabledReason ? <em>{props.autoBudgetDisabledReason}</em> : null}
-                      </label>
-                      <div class="liquidity-range-presets" role="group" aria-label={t('liquidity.priceRangePresetGroup')}>
-                        {v3RangePresets.map((preset) => (
-                          <button
-                            key={String(preset)}
-                            type="button"
-                            disabled={!props.onV3PriceRangePreset || (typeof preset === 'number' && !props.v3RangeCurrentPrice)}
-                            onClick={() => props.onV3PriceRangePreset?.(preset)}
-                          >
-                            {typeof preset === 'number'
-                              ? `${preset}%`
-                              : preset === 'full'
-                                ? t('liquidity.fullRange')
-                                : t('liquidity.customRange')}
-                          </button>
-                        ))}
                       </div>
-                      <div class="liquidity-price-card-grid">
-                        <label class="liquidity-price-card">
-                          <span>{t('liquidity.priceLower')}</span>
+                      <div class="liquidity-simple-deposit-column">
+                        <label class="liquidity-auto-budget-field liquidity-total-budget-field">
+                          <span>{t('liquidity.totalBudgetUsd')}</span>
                           <input
-                            value={props.priceLowerInput}
+                            value={props.autoBudgetInput}
                             inputMode="decimal"
-                            placeholder={t('liquidity.priceLower')}
-                            onInput={(event) => props.onPriceLowerInput(event.currentTarget.value)}
+                            disabled={!props.canUseAutoBudget || !props.onAutoBudgetInput}
+                            placeholder="0"
+                            aria-label={t('liquidity.totalBudgetUsd')}
+                            onInput={(event) => props.onAutoBudgetInput?.(event.currentTarget.value)}
                           />
+                          {props.autoBudgetDisabledReason ? <em>{props.autoBudgetDisabledReason}</em> : null}
                         </label>
-                        <label class="liquidity-price-card">
-                          <span>{t('liquidity.priceUpper')}</span>
-                          <input
-                            value={props.priceUpperInput}
-                            inputMode="decimal"
-                            placeholder={t('liquidity.priceUpper')}
-                            onInput={(event) => props.onPriceUpperInput(event.currentTarget.value)}
-                          />
-                        </label>
-                      </div>
-                      <details class="liquidity-advanced-range">
-                        <summary>{t('liquidity.protocolPriceTicks')}</summary>
-                        <p>{t('liquidity.protocolPriceTicksHint')}</p>
-                        <div class="liquidity-action-grid">
-                          <label>
-                            <span>{t('liquidity.protocolTickLower')}</span>
-                            <input
-                              value={props.tickLowerInput}
-                              inputMode="numeric"
-                              onInput={(event) => props.onTickLowerInput(event.currentTarget.value)}
-                            />
-                          </label>
-                          <label>
-                            <span>{t('liquidity.protocolTickUpper')}</span>
-                            <input
-                              value={props.tickUpperInput}
-                              inputMode="numeric"
-                              onInput={(event) => props.onTickUpperInput(event.currentTarget.value)}
-                            />
-                          </label>
+                        <div class="liquidity-split-summary">
+                          <span>{t('liquidity.estimatedTokenSplit')}</span>
+                          <strong>{formatSplitSummary(props)}</strong>
                         </div>
-                      </details>
+                        <details class="liquidity-advanced-deposit">
+                          <summary>{t('liquidity.advancedTokenAmounts')}</summary>
+                          {amountBoxes}
+                        </details>
+                      </div>
                     </div>
                   ) : (
                     <>
@@ -257,28 +249,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
               ) : null}
             </>
           ) : null}
-          <div class="liquidity-amount-stack">
-            <AmountBox
-              label={props.tokenA.symbol}
-              amount={props.amountA}
-              token={props.tokenA}
-              balance={props.tokenABalance}
-              usd={props.amountAUsd}
-              onAmount={props.onAmountA}
-              onToken={props.onSelectTokenA}
-              onQuick={props.onQuickTokenA}
-            />
-            <AmountBox
-              label={props.tokenB.symbol}
-              amount={props.amountB}
-              token={props.tokenB}
-              balance={props.tokenBBalance}
-              usd={props.amountBUsd}
-              onAmount={props.onAmountB}
-              onToken={props.onSelectTokenB}
-              onQuick={props.onQuickTokenB}
-            />
-          </div>
+          {props.canBuildV3Action ? null : amountBoxes}
           {props.tokenA && props.tokenB && props.v2InitialPriceAtoB && props.v2InitialPriceBtoA ? (
             <div class="liquidity-initial-price-preview">
               <span class="liquidity-initial-price-title">{t('liquidity.initialPricePreviewTitle')}</span>
@@ -328,4 +299,10 @@ function formatRangePrice(value: number | undefined): string {
   if (!value || !Number.isFinite(value)) return '--';
   if (value >= 1) return value.toLocaleString(undefined, { maximumFractionDigits: 8 });
   return value.toPrecision(8);
+}
+
+function formatSplitSummary(props: Pick<AddLiquidityPanelProps, 'amountA' | 'amountB' | 'tokenA' | 'tokenB'>): string {
+  const tokenAText = props.tokenA ? `${props.amountA || '0'} ${props.tokenA.symbol}` : '--';
+  const tokenBText = props.tokenB ? `${props.amountB || '0'} ${props.tokenB.symbol}` : '--';
+  return `${tokenAText} + ${tokenBText}`;
 }
