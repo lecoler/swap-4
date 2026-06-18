@@ -13,7 +13,7 @@ import { useTokenPricePolling, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_IN
 import { t } from '../../i18n';
 import { loadLiquidityAdapter } from '../../liquidity/adapters/liquidity-adapter-registry';
 import { isAmountGreaterThanBalance } from '../../liquidity/amount-guard';
-import { calculateV3AutoAmounts, getFullRangeTicks, priceToUsableTick, tickToHumanPrice } from '../../liquidity/math/ticks';
+import { getFullRangeTicks, priceToUsableTick, tickToHumanPrice } from '../../liquidity/math/tick-price';
 import { encodeInitialSqrtPriceX96 } from '../../liquidity/math/v3-price';
 import {
   V3_RECOMMENDED_RANGE_PERCENT,
@@ -30,7 +30,6 @@ import { useLiquidityTokenRegistry } from '../../liquidity/use-liquidity-token-r
 import { useLiquidityTokenBalances } from '../../liquidity/use-liquidity-token-balances';
 import { useLiquiditySubmit } from '../../liquidity/use-liquidity-submit';
 import { LiquidityPairSelector } from '../../liquidity/components/LiquidityPairSelector';
-import { AddLiquidityPanel } from '../../liquidity/components/AddLiquidityPanel';
 import { SettingsIcon } from '../../components/SettingsIcon';
 import {
   calculateInitialPrice,
@@ -100,6 +99,8 @@ const gecko = new GeckoTerminalClient(env.geckoTerminalBaseUrl);
 const loadLiquidityBackendTokens = (chainId: number) => routeFi.getTokens(chainId);
 const loadTokenSelector = () => import('../../components/TokenSelector').then((module) => module.TokenSelector);
 const loadSwapSettingsDialog = () => import('../../components/SwapSettingsDialog').then((module) => module.SwapSettingsDialog);
+// 添加面板包含 V3 区间与金额联动逻辑，进入添加 tab 后再加载，避免拖慢流动性页首屏。
+const loadAddLiquidityPanel = () => import('../../liquidity/components/AddLiquidityPanel').then((module) => module.AddLiquidityPanel);
 
 function formatRangePriceInput(value: number): string {
   if (!Number.isFinite(value) || value <= 0) return '';
@@ -244,12 +245,15 @@ export function LiquidityPage(props: LiquidityPageProps) {
   });
   const TokenSelector = useLazyComponent(selectorSide !== null, loadTokenSelector);
   const SwapSettingsDialog = useLazyComponent(settingsOpen, loadSwapSettingsDialog);
+  const AddLiquidityPanel = useLazyComponent(activeTab === 'add', loadAddLiquidityPanel);
   const gasSettings = useGasSpeedSettings({ chainId, wallet: props.wallet });
   const batchSettings = useBatchSettings({ wallet: props.wallet });
   // V3 费率档位数量固定且需要快速横向比较，按产品要求外置为椭圆按钮；V4 保留下拉以容纳 CL/Bin 分组。
   const showV3FeeTierButtons = (dexType === 'pancake-v3' || dexType === 'uniswap-v3') && feeOptions.length > 0;
   const currentQueryKey = `${chainId}:${dexType}:${feeTier}:${tokenA?.address ?? ''}:${tokenB?.address ?? ''}`;
   const lastAppliedV3DefaultKey = useRef('');
+  // V3 金额联动走动态 import，使用序号防止旧计算覆盖最新输入。
+  const v3AmountCalculationRequest = useRef(0);
   const { poolLookup, reloadPool, setPoolLookup } = useLiquidityPoolLookup({
     activeTab,
     chainId,
@@ -343,6 +347,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
     setAmountA('');
     setAmountB('');
     setLiquidityEditedSide(undefined);
+    v3AmountCalculationRequest.current += 1;
     resetAction();
     setPendingAddLiquidityApproval(undefined);
     setQueryKey('');
@@ -665,9 +670,10 @@ export function LiquidityPage(props: LiquidityPageProps) {
 
   const updateLiquidityAmount = (side: LiquidityTokenSide, value: string) => {
     if (canUseV3LinkedTokenAmounts) {
-      applyV3LinkedTokenAmount(side, value);
+      void applyV3LinkedTokenAmount(side, value);
       return;
     }
+    v3AmountCalculationRequest.current += 1;
     setLiquidityEditedSide(side);
     setV3AutoBudgetInput('');
     if (side === 'tokenA') setAmountA(value);
@@ -787,12 +793,16 @@ export function LiquidityPage(props: LiquidityPageProps) {
     );
   }, [canBuildV3Action, currentQueryKey, poolLookup.result?.status, selectedFeeTier?.tickSpacing, v3PoolNeedsInitialization, v3RangeCurrentPrice, v3RangeMode, v3RecommendedRangePercent]);
 
-  const applyV3AutoBudget = (value: string) => {
+  const applyV3AutoBudget = async (value: string) => {
     setV3AutoBudgetInput(value);
+    const requestId = v3AmountCalculationRequest.current + 1;
+    v3AmountCalculationRequest.current = requestId;
     if (!canUseV3AutoBudget || !v3SortedTokens || v3RangeCurrentTick === undefined) return;
     const tickLower = parseTick(tickLowerInput);
     const tickUpper = parseTick(tickUpperInput);
     if (tickLower === undefined || tickUpper === undefined || !tokenA || !tokenB) return;
+    const { calculateV3AutoAmounts } = await import('../../liquidity/math/v3-auto-amounts');
+    if (requestId !== v3AmountCalculationRequest.current) return;
     const result = calculateV3AutoAmounts({
       source: 'budget',
       value,
@@ -814,21 +824,24 @@ export function LiquidityPage(props: LiquidityPageProps) {
     setAmountB(formatAutoAmountInput(nextAmountB, tokenB.decimals));
   };
 
-  const applyV3LinkedTokenAmount = (side: LiquidityTokenSide, value: string) => {
+  const applyV3LinkedTokenAmount = async (side: LiquidityTokenSide, value: string) => {
+    const requestId = v3AmountCalculationRequest.current + 1;
+    v3AmountCalculationRequest.current = requestId;
+    setV3AutoBudgetInput('');
+    if (side === 'tokenA') setAmountA(value);
+    if (side === 'tokenB') setAmountB(value);
     if (!v3SortedTokens || v3RangeCurrentTick === undefined || !tokenA || !tokenB) {
-      if (side === 'tokenA') setAmountA(value);
-      if (side === 'tokenB') setAmountB(value);
       return;
     }
     const tickLower = parseTick(tickLowerInput);
     const tickUpper = parseTick(tickUpperInput);
     if (tickLower === undefined || tickUpper === undefined) {
-      if (side === 'tokenA') setAmountA(value);
-      if (side === 'tokenB') setAmountB(value);
       return;
     }
     const tokenAIsToken0 = v3SortedTokens.token0.address.toLowerCase() === tokenA.address.toLowerCase();
     const source = side === 'tokenA' ? (tokenAIsToken0 ? 'token0' : 'token1') : tokenAIsToken0 ? 'token1' : 'token0';
+    const { calculateV3AutoAmounts } = await import('../../liquidity/math/v3-auto-amounts');
+    if (requestId !== v3AmountCalculationRequest.current) return;
     const result = calculateV3AutoAmounts({
       source,
       value,
@@ -841,9 +854,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
       token1Decimals: v3SortedTokens.token1.decimals,
     });
     if (!result) {
-      setV3AutoBudgetInput('');
-      if (side === 'tokenA') setAmountA(value);
-      if (side === 'tokenB') setAmountB(value);
       return;
     }
     const nextAmountA = tokenAIsToken0 ? result.amount0 : result.amount1;
@@ -1273,7 +1283,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
           ) : null}
         </div>
 
-        {activeTab === 'add' ? (
+        {activeTab === 'add' && AddLiquidityPanel ? (
           <AddLiquidityPanel
             tokenA={tokenA}
             tokenB={tokenB}
@@ -1334,7 +1344,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
             onUseMarketInitialPrice={() => {
               if (marketInitialPriceInput) setInitialPriceInput(marketInitialPriceInput);
             }}
-            onAutoBudgetInput={applyV3AutoBudget}
+            onAutoBudgetInput={(value) => void applyV3AutoBudget(value)}
             onPriceLowerInput={(value) => syncV3PriceTick('lower', value)}
             onPriceUpperInput={(value) => syncV3PriceTick('upper', value)}
             onV3RangeMode={applyV3RangeMode}
@@ -1353,6 +1363,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
             onBinIdSlippageInput={setBinIdSlippageInput}
             onSubmit={() => void submitAddLiquidity()}
           />
+        ) : activeTab === 'add' ? (
+          <div class="route-loading">{t('common.loading')}</div>
         ) : (
           <>
             <Button

@@ -1,4 +1,4 @@
-import { priceToUsableTick } from './math/ticks';
+import { priceToUsableTick } from './math/tick-price';
 
 export type V3RangeMode = 'recommended' | 'full' | 'manual';
 

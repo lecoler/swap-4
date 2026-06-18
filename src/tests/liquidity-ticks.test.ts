@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   calculateV3AutoAmounts,
   calculateV3AutoAmountsFromUsdBudget,
+} from '../liquidity/math/v3-auto-amounts';
+import {
   getFullRangeTicks,
   getSqrtRatioAtTick,
   maxLiquidityForAmounts,

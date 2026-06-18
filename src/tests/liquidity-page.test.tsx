@@ -28,8 +28,13 @@ function queryPair() {
   fireEvent.click(screen.getByRole('button', { name: '查询' }));
 }
 
-function openAddLiquidityTab() {
+function clickAddLiquidityTab() {
   fireEvent.click(screen.getByRole('tab', { name: '添加流动性' }));
+}
+
+async function openAddLiquidityTab() {
+  clickAddLiquidityTab();
+  await waitFor(() => expect(screen.queryByText('加载中')).toBeNull());
 }
 
 function openManageLiquidityTab() {
@@ -136,6 +141,15 @@ describe('LiquidityPage', () => {
     fireEvent.click(mediumFeeButton);
 
     expect(mediumFeeButton.classList.contains('active')).toBe(true);
+  });
+
+  it('shows a lightweight loading state before rendering the add liquidity panel', async () => {
+    render(<LiquidityPage chainId={56} />);
+
+    clickAddLiquidityTab();
+
+    expect(screen.getByText('加载中')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: '请选择代币' })).toBeTruthy();
   });
 
   it('loads the selected dex adapter only after both tokens are selected', async () => {
@@ -259,7 +273,7 @@ describe('LiquidityPage', () => {
 
     render(<LiquidityPage chainId={56} />);
     await selectBnbUsdtPair();
-    openAddLiquidityTab();
+    await openAddLiquidityTab();
 
     expect(await screen.findByRole('button', { name: '请输入金额' })).toBeTruthy();
     await waitFor(() => expect(screen.queryByText('正在查询交易对')).toBeNull());
@@ -293,7 +307,7 @@ describe('LiquidityPage', () => {
 
     render(<LiquidityPage chainId={56} />);
     await selectBnbUsdtPair();
-    openAddLiquidityTab();
+    await openAddLiquidityTab();
     await waitFor(() => expect(screen.queryByText('正在查询交易对')).toBeNull());
 
     const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
@@ -304,7 +318,7 @@ describe('LiquidityPage', () => {
 
   it('shows guarded add liquidity button states before submission', async () => {
     render(<LiquidityPage chainId={56} />);
-    openAddLiquidityTab();
+    await openAddLiquidityTab();
     expect((screen.getByRole('button', { name: '请选择代币' }) as HTMLButtonElement).disabled).toBe(true);
 
     await selectBnbUsdtPair();
@@ -322,7 +336,7 @@ describe('LiquidityPage', () => {
   it('keeps the add tab active and clears amounts when the pair changes', async () => {
     render(<LiquidityPage chainId={56} />);
     await selectBnbUsdtPair();
-    openAddLiquidityTab();
+    await openAddLiquidityTab();
 
     const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
     fireEvent.input(amountInputs[0], { target: { value: '1' } });
@@ -396,7 +410,7 @@ describe('LiquidityPage', () => {
 
     render(<LiquidityPage chainId={56} />);
     await selectBnbUsdtPair();
-    openAddLiquidityTab();
+    await openAddLiquidityTab();
     const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
     fireEvent.input(amountInputs[0], { target: { value: '2' } });
     fireEvent.input(amountInputs[1], { target: { value: '5' } });
@@ -418,7 +432,7 @@ describe('LiquidityPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
     fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
     await selectBnbUsdtPair();
-    openAddLiquidityTab();
+    await openAddLiquidityTab();
 
     await waitFor(() => expect(screen.getByText('初始价格')).toBeTruthy());
     expect(screen.getByText('1 USDT =')).toBeTruthy();
@@ -446,7 +460,7 @@ describe('LiquidityPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
     fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
     await selectBnbUsdtPair();
-    openAddLiquidityTab();
+    await openAddLiquidityTab();
 
     const directionButton = await screen.findByRole('button', { name: '切换汇率分母' });
     expect(directionButton.closest('.v3-simple-section-title')).toBeTruthy();
@@ -494,7 +508,7 @@ describe('LiquidityPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
     fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
     await selectBnbUsdtPair();
-    openAddLiquidityTab();
+    await openAddLiquidityTab();
 
     const marketButton = await screen.findByRole('button', { name: '使用市价' });
     await waitFor(() => expect((marketButton as HTMLButtonElement).disabled).toBe(false));
@@ -522,7 +536,7 @@ describe('LiquidityPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
     fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
     await selectBnbUsdtPair();
-    openAddLiquidityTab();
+    await openAddLiquidityTab();
 
     await waitFor(() => expectTextIncludes('当前价格1'));
   });
@@ -546,7 +560,7 @@ describe('LiquidityPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
     fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
     await selectBnbUsdtPair();
-    openAddLiquidityTab();
+    await openAddLiquidityTab();
 
     const rangeGroupElement = await screen.findByRole('group', { name: '设置价格范围' });
     const rangeGroup = within(rangeGroupElement);
@@ -583,7 +597,7 @@ describe('LiquidityPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
     fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
     await selectBnbUsdtPair();
-    openAddLiquidityTab();
+    await openAddLiquidityTab();
 
     fireEvent.click(await screen.findByRole('button', { name: '全区间' }));
     expect(screen.queryByText('协议价格刻度')).toBeNull();
@@ -608,7 +622,7 @@ describe('LiquidityPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
     fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
     await selectBnbUsdtPair();
-    openAddLiquidityTab();
+    await openAddLiquidityTab();
 
     expect(document.querySelector('.liquidity-panel.simple-v3-add')).toBeTruthy();
   });
@@ -646,7 +660,7 @@ describe('LiquidityPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
     fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
     await selectBnbUsdtPair();
-    openAddLiquidityTab();
+    await openAddLiquidityTab();
 
     const initialPriceInput = (await screen.findByLabelText(/初始价格/)) as HTMLInputElement;
     await waitFor(() => expect((screen.getByRole('button', { name: '使用市价' }) as HTMLButtonElement).disabled).toBe(false));
@@ -702,7 +716,7 @@ describe('LiquidityPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
     fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
     await selectBnbUsdtPair();
-    openAddLiquidityTab();
+    await openAddLiquidityTab();
 
     const initialPriceInput = (await screen.findByLabelText(/初始价格/)) as HTMLInputElement;
     const rangeGroup = within(screen.getByRole('group', { name: '设置价格范围' }));
@@ -743,7 +757,7 @@ describe('LiquidityPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
     fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
     await selectBnbUsdtPair();
-    openAddLiquidityTab();
+    await openAddLiquidityTab();
 
     fireEvent.input(await screen.findByLabelText(/初始价格/), { target: { value: '0.0016666667' } });
     const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
@@ -794,7 +808,7 @@ describe('LiquidityPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
     fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
     await selectBnbUsdtPair();
-    openAddLiquidityTab();
+    await openAddLiquidityTab();
     await waitFor(() => expectTextIncludes('当前价格1'));
 
     expect(screen.getByText('输入金额')).toBeTruthy();
@@ -846,7 +860,7 @@ describe('LiquidityPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
     fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
     await selectBnbUsdtPair();
-    openAddLiquidityTab();
+    await openAddLiquidityTab();
     await waitFor(() => expectTextIncludes('当前价格1'));
 
     const budgetInput = screen.getByLabelText('总投入金额') as HTMLInputElement;
@@ -1190,7 +1204,7 @@ describe('LiquidityPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
     fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap Infinity' }));
     await selectBnbUsdtPair();
-    openAddLiquidityTab();
+    await openAddLiquidityTab();
 
     await waitFor(() => expect(getPool).toHaveBeenCalledTimes(1));
     expect(getPool).toHaveBeenCalledWith(expect.objectContaining({ dexType: 'pancake-v4', poolKind: 'CL', fee: 67 }));
@@ -1213,7 +1227,7 @@ describe('LiquidityPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
     fireEvent.click(await screen.findByRole('option', { name: 'Uniswap V4' }));
     await selectEthUsdcPair();
-    openAddLiquidityTab();
+    await openAddLiquidityTab();
 
     await waitFor(() => expect(getPool).toHaveBeenCalledTimes(1));
     expect(getPool).toHaveBeenCalledWith(expect.objectContaining({ dexType: 'uniswap-v4', fee: 100 }));

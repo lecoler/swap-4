@@ -13,13 +13,12 @@
 | `dist/index.html` | 0.31KB | 静态入口 HTML |
 | `assets/index-*.css` | 12.31KB | 全局样式 |
 | `assets/index-*.js` | 6.46KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 121.65KB | 主应用逻辑 |
+| `assets/App-*.js` | 121.64KB | 主应用逻辑 |
 | `assets/wallet-client-*.js` | 5.40KB | `viem` 钱包客户端与发送交易逻辑 |
 | `assets/transactions-*.js` | 0.70KB | swap 交易提交入口 |
 | `assets/token-balances-*.js` | 0.48KB | 钱包余额缓存与批量读取调度，按需加载 |
 | `assets/balances-*.js` | 0.96KB | 钱包余额链上读取，按需加载 |
 | `assets/liquidity-transactions-*.js` | 1.12KB | 流动性交易提交入口，按需加载 |
-| `assets/LiquidityPage-*.js` | 18.08KB | 流动性完整业务页，按路由加载 |
 | `assets/SwapChartDialog-*.js` | 3.51KB | K 线弹层，按需加载 |
 | `assets/TradeHistoryDialog-*.js` | 0.97KB | 历史记录弹层，按需加载 |
 | `assets/TokenSelector-*.js` | 1.93KB | 选择代币弹层，按需加载 |
@@ -31,9 +30,13 @@
 | `assets/fourmeme-quote-source-*.js` | 1.50KB | FourMeme 内盘询价，按需加载 |
 | `assets/flap-quote-source-*.js` | 1.43KB | Flap 内盘询价，按需加载 |
 | `assets/v2-adapter-base-*.js` | 1.86KB | 流动性 V2 adapter 基础逻辑，按需加载 |
-| `assets/v3-adapter-base-*.js` | 2.92KB | 流动性 V3 adapter 基础逻辑，按需加载 |
-| `assets/pancake-v4-adapter-*.js` | 4.30KB | Pancake Infinity V4 adapter，按需加载 |
-| `assets/uniswap-v4-adapter-instance-*.js` | 2.90KB | Uniswap V4 adapter，按需加载 |
+| `assets/v3-adapter-base-*.js` | 2.93KB | 流动性 V3 adapter 基础逻辑，按需加载 |
+| `assets/pancake-v4-adapter-*.js` | 4.31KB | Pancake Infinity V4 adapter，按需加载 |
+| `assets/uniswap-v4-adapter-instance-*.js` | 2.92KB | Uniswap V4 adapter，按需加载 |
+| `assets/LiquidityPage-*.js` | 14.81KB | 流动性页面编排，按路由加载 |
+| `assets/AddLiquidityPanel-*.js` | 2.74KB | 添加流动性表单与 V3 简化区间 UI，进入添加 tab 后加载 |
+| `assets/v3-auto-amounts-*.js` | 0.61KB | V3 总预算/双币数量自动拆分计算，输入时按需加载 |
+| `assets/ticks-*.js` | 1.11KB | V3/V4 TickMath 与 liquidity 金额换算，协议 adapter 或 V3 自动金额需要时加载 |
 
 ## 预算目标
 
@@ -42,7 +45,7 @@
 | 首屏核心 JS | `<= 150KB gzip` | 通过 |
 | 初始 CSS | `<= 30KB gzip` | 通过 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
-| 完整异步业务页 | `<= 15KB gzip` | 暂时超出，当前 `LiquidityPage` 为 18.08KB；下一轮优先拆分 V3 添加面板或管理面板 |
+| 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 14.81KB |
 | 图表库 | 不引入重型图表库 | 通过 |
 | UI 框架 | 不引入完整 UI 框架 | 通过 |
 | 钱包 UI Kit | 不进入首屏包 | 通过 |
@@ -56,6 +59,8 @@
 - Token selector、设置、钱包详情、交易历史、K 线、风险详情等弹层按需加载。
 - FourMeme / Flap 内盘 resolver、source 和交易构造使用动态 import，ABI 和内盘逻辑不进入首屏主包。
 - `/liquidity` 页面和 Pancake/Uniswap V2/V3/V4 adapter 使用动态 import，流动性页面不进入 `/swap` 首屏。
+- 流动性添加 tab 的 `AddLiquidityPanel` 使用动态 import，管理 tab 首次打开不加载 V3 添加表单和简化区间 UI。
+- V3 总预算/双币数量自动拆分与 TickMath 拆成 `v3-auto-amounts`、`ticks` 按需 chunk，只有用户输入 V3 金额或协议 adapter 需要时加载。
 - Logo、钱包图标、余额图标、历史图标等资源使用本地小文件，不把大图或 Base64 直接打入首屏 JS。
 - GeckoTerminal 现价使用内存缓存和 429 退避；GoPlus 风险使用内存缓存，均不阻塞首屏。
 - 现价轮询按场景调整频率：未输入金额时 30 秒刷新一次，输入金额后 15 秒刷新一次，页面隐藏时停止。
@@ -67,6 +72,6 @@
 - 每次新增依赖、图表、钱包 SDK、图片资源或大 ABI 后，都要重新执行 `npm run build`。
 - 每次新增流动性协议 adapter、Permit2 逻辑、V4 ABI 或交易 planner 后，都要重新执行 `npm run build` 并更新本表。
 - 如果首屏核心 JS 接近 `150KB gzip`，优先做动态 import，而不是继续堆到 `App` 主 chunk。
-- 如果 `LiquidityPage` 接近或超过 `15KB gzip`，优先拆分添加/管理子流程、V3 添加面板或协议专属面板，而不是把所有交互继续堆在页面主 chunk。
+- 如果 `LiquidityPage` 接近或超过 `15KB gzip`，优先继续拆分管理子流程或协议专属面板，并保持 V3 添加表单、自动金额计算和 adapter 逻辑按需加载。
 - 如果 CSS 超过 `30KB gzip`，优先清理重复样式和无用状态类。
 - 不把授权来源的大图原图放进生产构建路径，只保留压缩后的展示尺寸资源。

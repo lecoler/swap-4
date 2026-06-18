@@ -55,8 +55,8 @@
 | `TokenRiskDialog` | `src/components/TokenRiskDialog.tsx` | GoPlus 风险详情，风险检查项说明统一复用 `Tooltip` | `SwapPage` |
 | `SwapChartDialog` | `src/components/SwapChartDialog.tsx` | K 线弹层，数据读取复用 `useKlineData` | `SwapPage` |
 | `LiquidityPairSelector` | `src/liquidity/components/LiquidityPairSelector.tsx` | 流动性页面代币 A/B 选择组合 | `LiquidityPage` |
-| `V3SimpleRangeSelector` | `src/liquidity/components/V3SimpleRangeSelector.tsx` | V3 添加流动性的简化区间选择，展示 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置`；新池初始价格按两行比例输入展示，`初始价格` 子标题旁提供无边框“汇率分母”图标，“使用市价”按钮与子标题两端对齐；未输入初始价格时全部范围入口不可点，手动设置才露出价格和 Tick | `AddLiquidityPanel` |
-| `AddLiquidityPanel` | `src/liquidity/components/AddLiquidityPanel.tsx` | 流动性添加 tab 的输入、V3 简化价格区间、内嵌市价初始化、`输入金额` 区、价格可靠时带 `$` 前缀的总投入金额自动拆分、无可靠价格时隐藏总投入金额模块、价格预览、提交状态和错误展示 | `LiquidityPage` |
+| `V3SimpleRangeSelector` | `src/liquidity/components/V3SimpleRangeSelector.tsx` | V3 添加流动性的简化区间选择，展示 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置`；新池初始价格按两行比例输入展示，`初始价格` 子标题旁提供无边框“汇率分母”图标，“使用市价”按钮与子标题两端对齐；未输入初始价格时全部范围入口不可点，手动设置才露出价格和 Tick | `AddLiquidityPanel` 按需 chunk |
+| `AddLiquidityPanel` | `src/liquidity/components/AddLiquidityPanel.tsx` | 流动性添加 tab 的输入、V3 简化价格区间、内嵌市价初始化、`输入金额` 区、价格可靠时带 `$` 前缀的总投入金额自动拆分、无可靠价格时隐藏总投入金额模块、价格预览、提交状态和错误展示 | `LiquidityPage` 进入添加 tab 后按需加载 |
 
 ## 流动性 hooks
 
@@ -82,9 +82,9 @@
 | `isNativeToken` | `src/liquidity/liquidity-page-helpers.ts` | 判断原生币地址 | `LiquidityPage`、流动性交易流程 |
 | `toPercentBps`、`normalizePercentValue`、`formatPercentValue`、`percentOf` | `src/liquidity/liquidity-page-helpers.ts` | 百分比输入、显示和移除流动性比例计算 | `LiquidityPage` |
 | `parseTick`、`parsePositiveInteger`、`parsePositiveIntegerList` | `src/liquidity/liquidity-page-helpers.ts` | V3/V4 tick、Infinity Bin id 输入解析 | `LiquidityPage` |
-| `getAmountsForLiquidity` | `src/liquidity/math/ticks.ts` | 按当前价格、tick 区间和 liquidity 估算 V3/CL 仓位可撤出的 token0/token1 全量 | V3 流动性 adapter、预计获得展示 |
-| `tickToHumanPrice` | `src/liquidity/math/ticks.ts` | 将 V3 当前 tick 换算为用户可读的 `1 token0 = ? token1` 价格 | `LiquidityPage` V3 价格区间编辑器 |
-| `calculateV3AutoAmounts`、`calculateV3AutoAmountsFromUsdBudget` | `src/liquidity/math/ticks.ts` | 按 V3 当前 tick 和价格区间联动总预算/token0/token1；总预算模式需要双币 USD 价格，单边代币数量模式可在无 USD 价格的新池中计算另一边 | `LiquidityPage` V3 添加流动性三方联动输入 |
+| `getAmountsForLiquidity` | `src/liquidity/math/ticks.ts` | 按当前价格、tick 区间和 liquidity 估算 V3/CL 仓位可撤出的 token0/token1 全量 | V3/V4 流动性 adapter、预计获得展示 |
+| `getFullRangeTicks`、`priceToUsableTick`、`tickToHumanPrice` | `src/liquidity/math/tick-price.ts` | 轻量 tick 范围、价格输入转 tick、当前 tick 转用户可读 `1 token0 = ? token1` 价格 | `LiquidityPage` V3 价格区间编辑器、`v3-simple-add-flow` |
+| `calculateV3AutoAmounts`、`calculateV3AutoAmountsFromUsdBudget` | `src/liquidity/math/v3-auto-amounts.ts` | 按 V3 当前 tick 和价格区间联动总预算/token0/token1；总预算模式需要双币 USD 价格，单边代币数量模式可在无 USD 价格的新池中计算另一边；页面输入时动态加载，避免拖慢流动性页首个 chunk | `LiquidityPage` V3 添加流动性三方联动输入 |
 | `V3_RECOMMENDED_RANGE_PERCENT`、`V3_RANGE_PRESET_PERCENTS`、`getDefaultV3RangeMode`、`shouldUseCompactV3AddFlow` | `src/liquidity/v3-simple-add-flow.ts` | V3 简化加池默认策略、固定快捷比例和模式判断；当前池价可用时默认 50%，自定义百分比限制在 `(0,100]` 并复用推荐区间计算，否则回退全区间 | `LiquidityPage`、`V3SimpleRangeSelector` |
 | `safeDecimalToUnits`、`isPositiveUnits` | `src/liquidity/liquidity-page-helpers.ts` | 金额安全转换和正数判断 | `LiquidityPage`、流动性交易流程 |
 | `matchesPoolAddress`、`getPoolToken` | `src/liquidity/liquidity-page-helpers.ts` | 池地址、池代币匹配 | `LiquidityPage` |
