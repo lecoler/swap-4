@@ -205,4 +205,22 @@ describe('liquidity tick helpers', () => {
     expect(fromToken1?.amount0).toBeGreaterThan(0);
     expect(fromToken1?.totalUsd).toBeCloseTo((fromToken1?.amount0Usd ?? 0) + (fromToken1?.amount1Usd ?? 0), 6);
   });
+
+  it('derives the other V3 token amount without USD prices', () => {
+    const result = calculateV3AutoAmounts({
+      source: 'token0',
+      value: '25',
+      tickCurrent: 0,
+      tickLower: -100,
+      tickUpper: 100,
+      token0PriceUsd: undefined,
+      token1PriceUsd: undefined,
+      token0Decimals: 18,
+      token1Decimals: 18,
+    });
+
+    expect(result?.amount0).toBeCloseTo(25, 6);
+    expect(result?.amount1).toBeGreaterThan(0);
+    expect(result?.totalUsd).toBeUndefined();
+  });
 });

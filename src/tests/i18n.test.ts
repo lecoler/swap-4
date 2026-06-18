@@ -35,8 +35,14 @@ describe('i18n', () => {
   it('includes simple V3 liquidity add copy in all locales', () => {
     for (const locale of ['zh-CN', 'zh-TW', 'en-US'] as const) {
       expect(t('liquidity.simpleRangeTitle', undefined, locale)).not.toBe('liquidity.simpleRangeTitle');
+      expect(t('liquidity.rangeCustomPercent', undefined, locale)).not.toBe('liquidity.rangeCustomPercent');
+      expect(t('liquidity.rangeCustomPercentInput', undefined, locale)).not.toBe('liquidity.rangeCustomPercentInput');
       expect(t('liquidity.totalBudgetUsd', undefined, locale)).not.toBe('liquidity.totalBudgetUsd');
+      expect(t('liquidity.amountSectionTitle', undefined, locale)).not.toBe('liquidity.amountSectionTitle');
       expect(t('liquidity.estimatedTokenSplit', undefined, locale)).not.toBe('liquidity.estimatedTokenSplit');
+      expect(t('liquidity.toggleQuoteDenominator', undefined, locale)).not.toBe('liquidity.toggleQuoteDenominator');
+      expect(t('liquidity.priceRangeSubtitle', undefined, locale)).not.toBe('liquidity.priceRangeSubtitle');
+      expect(t('liquidity.v3PoolMissingShort', undefined, locale)).not.toBe('liquidity.v3PoolMissingShort');
     }
   });
 });

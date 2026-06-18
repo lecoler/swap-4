@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetGeckoTerminalClientState } from '../market/geckoterminal';
 import { clearPriceCache } from '../market/price-cache';
@@ -420,8 +420,45 @@ describe('LiquidityPage', () => {
     await selectBnbUsdtPair();
     openAddLiquidityTab();
 
-    await waitFor(() => expectTextIncludes('设置初始价格（1 USDT = ? BNB）'));
+    await waitFor(() => expect(screen.getByText('初始价格')).toBeTruthy());
+    expect(screen.getByText('1 USDT =')).toBeTruthy();
+    expect(screen.getAllByText('BNB').length).toBeGreaterThan(0);
+    expect(screen.getByText('该 V3 池还未创建。')).toBeTruthy();
+    expect(screen.getByText('价格区间')).toBeTruthy();
+    expect(screen.getAllByText('初始价格')).toHaveLength(1);
+    expect(document.body.textContent).not.toContain('价格区间（1 USDT = ? BNB）');
+    expect(document.body.textContent).not.toContain('请先设置初始兑换比例');
+    expect(document.body.textContent).not.toContain('设置价格范围');
+    expect(document.body.textContent).not.toContain('设置初始价格');
     expect(screen.getByRole('button', { name: '请输入金额' })).toBeTruthy();
+  });
+
+  it('switches the V3 initial price quote denominator without changing the canonical pool price', async () => {
+    registerLiquidityAdapter('pancake-v3', async () => ({
+      dexType: 'pancake-v3',
+      getPool: vi.fn(async () => ({ status: 'missing' as const })),
+      getUserPosition: vi.fn(),
+      buildAddLiquidityTx: vi.fn(),
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+
+    render(<LiquidityPage chainId={56} />);
+    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
+    await selectBnbUsdtPair();
+    openAddLiquidityTab();
+
+    const directionButton = await screen.findByRole('button', { name: '切换汇率分母' });
+    expect(directionButton.closest('.v3-simple-section-title')).toBeTruthy();
+    fireEvent.click(directionButton);
+    expect(screen.getByText('1 BNB =')).toBeTruthy();
+    const invertedInput = screen.getByLabelText('初始价格（1 BNB = ? USDT）') as HTMLInputElement;
+    fireEvent.input(invertedInput, { target: { value: '600' } });
+    await waitFor(() => expect(invertedInput.value).toBe('600'));
+
+    fireEvent.click(screen.getByRole('button', { name: '切换汇率分母' }));
+    const canonicalInput = screen.getByLabelText('初始价格（1 USDT = ? BNB）') as HTMLInputElement;
+    await waitFor(() => expect(canonicalInput.value).toBe('0.0016666667'));
   });
 
   it('fills the missing V3 pool initial price from market prices', async () => {
@@ -463,7 +500,7 @@ describe('LiquidityPage', () => {
     await waitFor(() => expect((marketButton as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(marketButton);
 
-    expect((screen.getByLabelText(/设置初始价格/) as HTMLInputElement).value).toBe('0.0016666667');
+    expect((screen.getByLabelText(/初始价格/) as HTMLInputElement).value).toBe('0.0016666667');
   });
 
   it('shows the V3 current pool price from current tick in the add range editor', async () => {
@@ -511,8 +548,20 @@ describe('LiquidityPage', () => {
     await selectBnbUsdtPair();
     openAddLiquidityTab();
 
-    const recommendedButton = await screen.findByRole('button', { name: '系统推荐' });
+    const rangeGroupElement = await screen.findByRole('group', { name: '设置价格范围' });
+    const rangeGroup = within(rangeGroupElement);
+    const recommendedButton = rangeGroup.getByRole('button', { name: '50%' });
     await waitFor(() => expect(recommendedButton.classList.contains('active')).toBe(true));
+    const narrowerButton = rangeGroup.getByRole('button', { name: '20%' });
+    fireEvent.click(narrowerButton);
+    await waitFor(() => expect(narrowerButton.classList.contains('active')).toBe(true));
+    const customPercentInput = rangeGroup.getByLabelText('自定义百分比') as HTMLInputElement;
+    fireEvent.input(customPercentInput, { target: { value: '35' } });
+    await waitFor(() => expect(customPercentInput.value).toBe('35'));
+    expect(document.body.textContent).toContain('上下 35%');
+    fireEvent.input(customPercentInput, { target: { value: '100' } });
+    await waitFor(() => expect(customPercentInput.value).toBe('100'));
+    expect(document.body.textContent).toContain('上下 100%');
   });
 
   it('lets V3 users switch to full range without seeing tick controls', async () => {
@@ -599,11 +648,25 @@ describe('LiquidityPage', () => {
     await selectBnbUsdtPair();
     openAddLiquidityTab();
 
-    const initialPriceInput = (await screen.findByLabelText(/设置初始价格/)) as HTMLInputElement;
+    const initialPriceInput = (await screen.findByLabelText(/初始价格/)) as HTMLInputElement;
     await waitFor(() => expect((screen.getByRole('button', { name: '使用市价' }) as HTMLButtonElement).disabled).toBe(false));
     expect(initialPriceInput.value).toBe('');
     expect(screen.getByText('初始价格')).toBeTruthy();
-    expect(document.body.textContent).toContain('初始价格--');
+    expect(screen.getByText('1 USDT =')).toBeTruthy();
+    expect(screen.getAllByText('BNB').length).toBeGreaterThan(0);
+    expect(screen.getByText('该 V3 池还未创建。')).toBeTruthy();
+    expect(screen.getByText('价格区间')).toBeTruthy();
+    expect(screen.getAllByText('初始价格')).toHaveLength(1);
+    expect(document.body.textContent).not.toContain('价格区间（1 USDT = ? BNB）');
+    expect(document.body.textContent).not.toContain('请先设置初始兑换比例');
+    expect(document.body.textContent).not.toContain('设置价格范围');
+    expect(screen.getByRole('button', { name: '使用市价' }).closest('.v3-simple-section-heading')).toBeTruthy();
+    const rangeGroup = within(screen.getByRole('group', { name: '设置价格范围' }));
+    for (const name of ['10%', '20%', '50%', '全区间', '手动设置']) {
+      expect((rangeGroup.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true);
+    }
+    expect((rangeGroup.getByLabelText('自定义百分比') as HTMLInputElement).disabled).toBe(true);
+    expect(document.body.textContent).not.toContain('设置初始价格');
   });
 
   it('uses the user-confirmed initial price for a missing V3 pool range and budget split', async () => {
@@ -641,21 +704,55 @@ describe('LiquidityPage', () => {
     await selectBnbUsdtPair();
     openAddLiquidityTab();
 
-    const initialPriceInput = (await screen.findByLabelText(/设置初始价格/)) as HTMLInputElement;
-    const recommendedButton = screen.getByRole('button', { name: '系统推荐' });
+    const initialPriceInput = (await screen.findByLabelText(/初始价格/)) as HTMLInputElement;
+    const rangeGroup = within(screen.getByRole('group', { name: '设置价格范围' }));
+    const recommendedButton = rangeGroup.getByRole('button', { name: '50%' });
     expect((recommendedButton as HTMLButtonElement).disabled).toBe(true);
     fireEvent.input(initialPriceInput, { target: { value: '0.0016666667' } });
     await waitFor(() => expect((recommendedButton as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(recommendedButton);
     await waitFor(() => expect(recommendedButton.classList.contains('active')).toBe(true));
 
-    const budgetInput = screen.getByLabelText('总投入金额（USD）') as HTMLInputElement;
+    const budgetInput = screen.getByLabelText('总投入金额') as HTMLInputElement;
     await waitFor(() => expect(budgetInput.disabled).toBe(false));
     fireEvent.input(budgetInput, { target: { value: '120' } });
 
     const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
     await waitFor(() => expect(Number(amountInputs[0].value)).toBeGreaterThan(0));
     expect(Number(amountInputs[1].value)).toBeGreaterThan(0);
+  });
+
+  it('links V3 token amounts for a missing pool without USD prices after initial price is set', async () => {
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/v1/tokens')) return new Response(JSON.stringify({ tokens: [] }), { status: 200 });
+      if (url.includes('/simple/networks/bsc/token_price/')) {
+        return new Response(JSON.stringify({ data: { attributes: { token_prices: {} } } }), { status: 200 });
+      }
+      return new Response('{}', { status: 200 });
+    });
+    registerLiquidityAdapter('pancake-v3', async () => ({
+      dexType: 'pancake-v3',
+      getPool: vi.fn(async () => ({ status: 'missing' as const })),
+      getUserPosition: vi.fn(),
+      buildAddLiquidityTx: vi.fn(),
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+
+    render(<LiquidityPage chainId={56} />);
+    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
+    await selectBnbUsdtPair();
+    openAddLiquidityTab();
+
+    fireEvent.input(await screen.findByLabelText(/初始价格/), { target: { value: '0.0016666667' } });
+    const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
+    fireEvent.input(amountInputs[0], { target: { value: '1' } });
+
+    await waitFor(() => expect(Number(amountInputs[1].value)).toBeGreaterThan(0));
+    expect(screen.getByText('输入金额')).toBeTruthy();
+    expect(screen.queryByLabelText('总投入金额')).toBeNull();
+    expect(document.body.textContent).not.toContain('也可以直接输入任一代币数量');
   });
 
   it('auto-fills both token amounts from a V3 total budget', async () => {
@@ -700,7 +797,8 @@ describe('LiquidityPage', () => {
     openAddLiquidityTab();
     await waitFor(() => expectTextIncludes('当前价格1'));
 
-    const budgetInput = screen.getByLabelText('总投入金额（USD）');
+    expect(screen.getByText('输入金额')).toBeTruthy();
+    const budgetInput = screen.getByLabelText('总投入金额');
     await waitFor(() => expect((budgetInput as HTMLInputElement).disabled).toBe(false));
     fireEvent.input(budgetInput, { target: { value: '100' } });
 
@@ -751,7 +849,7 @@ describe('LiquidityPage', () => {
     openAddLiquidityTab();
     await waitFor(() => expectTextIncludes('当前价格1'));
 
-    const budgetInput = screen.getByLabelText('总投入金额（USD）') as HTMLInputElement;
+    const budgetInput = screen.getByLabelText('总投入金额') as HTMLInputElement;
     await waitFor(() => expect(budgetInput.disabled).toBe(false));
     fireEvent.input(budgetInput, { target: { value: '100' } });
     const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
