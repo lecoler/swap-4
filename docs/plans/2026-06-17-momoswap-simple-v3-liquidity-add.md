@@ -4,7 +4,7 @@
 
 **Goal:** 将 V3 添加流动性改成“小白可用”的简洁流程：强默认、少选择、桌面两栏、普通模式隐藏复杂设置。
 
-**Architecture:** 保留现有 V3 交易构造、价格到 Tick 换算、总金额自动拆分和设置弹层；只重组添加流动性的状态、组件和布局。新增轻量 V3 普通模式组件，把“系统推荐 / 全区间 / 手动设置”作为主入口，手动价格和协议 Tick 默认收进高级区。
+**Architecture:** 保留现有 V3 交易构造、价格到 Tick 换算、价格可靠时的总金额自动拆分和设置弹层；只重组添加流动性的状态、组件和布局。新增轻量 V3 普通模式组件，把“系统推荐 / 全区间 / 手动设置”作为主入口，手动价格和协议 Tick 默认收进高级区。
 
 **Tech Stack:** Preact、TypeScript、Viem、Vitest、Testing Library、现有 `LiquidityPage`、`AddLiquidityPanel`、`AmountBox`、`calculateV3AutoAmounts`、`getFullRangeTicks`、`priceToUsableTick`。
 
@@ -15,7 +15,7 @@
 ### 保留
 
 - V3 添加流动性现有链上能力：授权、mint、初始化新池、gas 档位、滑点设置、交易历史和全局交易提示。
-- 总投入金额自动拆分 tokenA/tokenB。
+- 价格可靠时，总投入金额自动拆分 tokenA/tokenB；无可靠价格时隐藏总投入金额模块。
 - 两个 token 数量仍可被高级用户单独编辑。
 - 全区间和手动价格区间。
 - Tick 输入，但只在高级区域展示。
@@ -31,10 +31,11 @@
 
 ### 默认策略
 
-- V3 已有池且能读取当前 tick：默认 `系统推荐`，用当前价上下 `50%` 生成区间。
+- V3 已有池且能读取当前 tick：默认 `50%`，并提供 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 入口；固定和自定义百分比都按当前价上下对应百分比生成区间。
 - 无法读取当前 tick：默认退回 `全区间`。
-- V3 新池：默认引导使用市场价作为初始兑换比例；市场价不可用时展示手动比例输入。
-- 普通模式主输入是 `总投入金额（USD）`；系统自动展示“预计使用 tokenA + tokenB”。
+- V3 新池：顶部只展示“该 V3 池还未创建。”短提示；初始价格输入内嵌在简化区间组件中，布局为 `初始价格` 子标题与 `1 base = 输入值 quote` 两行，子标题右侧支持无边框汇率分母图标切换显示方向，“使用市价”按钮与子标题两端对齐；市场价不可用时用户可直接手动输入，未输入初始价格时全部价格范围入口不可点。
+- 普通模式金额区先展示 `输入金额` 子标题；价格可靠时显示 `总投入金额`，输入框内固定 `$` 前缀，空值时前缀跟随输入提示色；价格不可靠时不展示总投入金额模块。
+- 普通模式保留 tokenA / tokenB 金额输入；用户直接输入任一边时，系统按当前价格和价格区间自动计算另一边。
 
 ## Task 1: Add Pure V3 Simple Flow Model
 
@@ -142,7 +143,7 @@ function defaultProps() {
     mode: 'recommended' as const,
     recommendedRangePercent: 50,
     currentPriceText: '1,000',
-    rangeLabel: '价格区间（1 BNB = ? USDT）',
+    rangeLabel: '价格区间',
     priceLowerInput: '500',
     priceUpperInput: '1500',
     tickLowerInput: '-100',
@@ -330,7 +331,7 @@ it('renders V3 simple mode with total budget as the primary input', () => {
     v3RangeMode: 'recommended' as const,
     v3RecommendedRangePercent: 50,
     v3RangeCurrentPrice: 100,
-    priceRangeLabel: '价格区间（1 BNB = ? USDT）',
+    priceRangeLabel: '价格区间',
     amountA: '0.1',
     amountB: '60',
     autoBudgetInput: '120',
@@ -342,7 +343,7 @@ it('renders V3 simple mode with total budget as the primary input', () => {
   render(<AddLiquidityPanel {...props} />);
 
   expect(screen.getByText('设置价格范围')).toBeTruthy();
-  fireEvent.input(screen.getByLabelText('总投入金额（USD）'), { target: { value: '200' } });
+  fireEvent.input(screen.getByLabelText('总投入金额'), { target: { value: '200' } });
   expect(props.onAutoBudgetInput).toHaveBeenCalledWith('200');
   expect(screen.getByText(/预计使用/)).toBeTruthy();
   expect(screen.queryByText('协议价格刻度')).toBeNull();
@@ -732,10 +733,11 @@ Add to `liquidity` in `src/i18n/locales/zh-CN.ts`:
 simpleRangeTitle: '设置价格范围',
 rangeRecommended: '系统推荐',
 rangeManual: '手动设置',
-rangeRecommendedHint: '系统会按当前价格上下 {{percent}}% 设置区间，适合大多数新手。',
+rangeCustomPercent: '自定义',
+rangeRecommendedHint: '系统会按当前价格上下 {{percent}}% 设置区间。',
 rangeFullHint: '全区间更省心，但资金效率较低。',
 rangeManualHint: '手动设置适合熟悉 V3 区间流动性的用户。',
-totalBudgetUsd: '总投入金额（USD）',
+totalBudgetUsd: '总投入金额',
 estimatedTokenSplit: '预计使用',
 advancedTokenAmounts: '高级：单独编辑代币数量',
 initialRatioTitle: '起始兑换比例',
@@ -747,8 +749,8 @@ marketPriceApplied: '已使用当前市场价',
 
 Use concise wording:
 
-- zh-TW: `系統推薦`、`總投入金額（USD）`、`預計使用`
-- en-US: `Recommended`、`Total deposit (USD)`、`Estimated use`
+- zh-TW: `系統推薦`、`總投入金額`、`預計使用`
+- en-US: `Recommended`、`Total deposit`、`Estimated use`
 
 **Step 5: Run tests**
 
