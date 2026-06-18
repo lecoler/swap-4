@@ -3,6 +3,7 @@ import { priceToUsableTick } from './math/ticks';
 export type V3RangeMode = 'recommended' | 'full' | 'manual';
 
 export const V3_RECOMMENDED_RANGE_PERCENT = 50;
+export const V3_RANGE_PRESET_PERCENTS = [10, 20, 50] as const;
 
 export function shouldUseCompactV3AddFlow(options: { canBuildV3Action: boolean }): boolean {
   return options.canBuildV3Action;
