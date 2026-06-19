@@ -1,6 +1,6 @@
 # MomoSwap 性能预算
 
-更新时间：2026-06-18
+更新时间：2026-06-19
 
 本文件是长期保留的性能约束文档，用于约束静态构建体积和首屏启动速度。
 
@@ -10,12 +10,13 @@
 
 | 产物 | gzip 体积 | 说明 |
 | --- | ---: | --- |
-| `dist/index.html` | 0.31KB | 静态入口 HTML |
+| `dist/index.html` | 0.32KB | 静态入口 HTML |
 | `assets/index-*.css` | 12.31KB | 全局样式 |
 | `assets/index-*.js` | 6.46KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 121.64KB | 主应用逻辑 |
-| `assets/wallet-client-*.js` | 5.40KB | `viem` 钱包客户端与发送交易逻辑 |
-| `assets/transactions-*.js` | 0.70KB | swap 交易提交入口 |
+| `assets/App-*.js` | 124.03KB | 主应用逻辑；minified 399.31KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于首屏预算 |
+| `assets/wallet-client-*.js` | 5.37KB | `viem` 钱包客户端与发送交易逻辑 |
+| `assets/transactions-*.js` | 0.73KB | swap 交易提交入口 |
+| `assets/final-quote-*.js` | 1.11KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前动态加载 |
 | `assets/token-balances-*.js` | 0.48KB | 钱包余额缓存与批量读取调度，按需加载 |
 | `assets/balances-*.js` | 0.96KB | 钱包余额链上读取，按需加载 |
 | `assets/liquidity-transactions-*.js` | 1.12KB | 流动性交易提交入口，按需加载 |
@@ -29,6 +30,7 @@
 | `assets/internal-trade-plan-*.js` | 0.91KB | Four/Flap 内盘交易构造，按需加载 |
 | `assets/fourmeme-quote-source-*.js` | 1.50KB | FourMeme 内盘询价，按需加载 |
 | `assets/flap-quote-source-*.js` | 1.43KB | Flap 内盘询价，按需加载 |
+| `assets/http-*.js` | 1.63KB | RouteFi Onchain / token metadata 等链上读取需要的 viem HTTP transport，动态加载 |
 | `assets/v2-adapter-base-*.js` | 1.86KB | 流动性 V2 adapter 基础逻辑，按需加载 |
 | `assets/v3-adapter-base-*.js` | 2.93KB | 流动性 V3 adapter 基础逻辑，按需加载 |
 | `assets/pancake-v4-adapter-*.js` | 4.31KB | Pancake Infinity V4 adapter，按需加载 |
@@ -58,6 +60,7 @@
 - 入口先做浏览器能力检测，不支持 `BigInt` 等 Web3 必需能力时不加载主应用。
 - Token selector、设置、钱包详情、交易历史、K 线、风险详情等弹层按需加载。
 - FourMeme / Flap 内盘 resolver、source 和交易构造使用动态 import，ABI 和内盘逻辑不进入首屏主包。
+- RouteFi Onchain final quote builder 使用动态 import，`SwapExecutor` calldata、ERC20 approve 编码和 allowance 读取只在提交前加载；`QuoteEngine` public client 的 viem HTTP transport 也通过动态 import 拆分。
 - `/liquidity` 页面和 Pancake/Uniswap V2/V3/V4 adapter 使用动态 import，流动性页面不进入 `/swap` 首屏。
 - 流动性添加 tab 的 `AddLiquidityPanel` 使用动态 import，管理 tab 首次打开不加载 V3 添加表单和简化区间 UI。
 - V3 总预算/双币数量自动拆分与 TickMath 拆成 `v3-auto-amounts`、`ticks` 按需 chunk，只有用户输入 V3 金额或协议 adapter 需要时加载。

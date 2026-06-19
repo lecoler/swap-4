@@ -6,7 +6,7 @@
 
 普通兑换的当前最新接入标准是 RouteFi Onchain V1，详见 `docs/routefi-onchain-integration.md` 和原始参考 `docs/ca.html`。
 
-旧 RouteFi Java 后端 API 询价/签名方案已经弃用。后续普通兑换不再通过 Java 后端获取 preview quote、签名路由或可提交 calldata，而是由前端直接调用链上 `QuoteEngine` 和 `SwapExecutor`。
+旧 RouteFi Java 后端 API 询价/签名方案已经弃用，相关前端 client、quote source、token list 调用和开发代理已移除。普通兑换不再通过 Java 后端获取 preview quote、签名路由或可提交 calldata，而是由前端直接调用链上 `QuoteEngine` 和 `SwapExecutor`。
 
 ## 当前使用方案：RouteFi Onchain V1
 
@@ -49,7 +49,6 @@
 
 | 前端路径 | 代理目标 | 当前用途 |
 | --- | --- | --- |
-| `/api/*` | `http://192.168.31.119:8080/*` | 旧 RouteFi Java API 兼容期保留；普通兑换迁移完成后应移除或降级为后台专用 |
 | `/musk-api/*` | `https://app.muskcloud.club/*` | 开发环境 K 线接口临时代理 |
 
 ## 第三方接口
@@ -72,7 +71,7 @@
 
 ## 已知边界
 
-- 现有代码仍包含旧 `RouteFiClient`、`/v1/swap-preview`、`/v1/signed-multihop-quote` 路径；这些属于迁移前遗留实现，不能作为新功能依据。
+- 旧 RouteFi Java API 只在本文件和 `docs/routefi-onchain-integration.md` 中作为 deprecated 历史说明保留，`src` 中不应再出现旧 `/v1/swap-preview` 或 `/v1/signed-multihop-quote` 调用。
 - RouteFi Onchain 当前仅 BSC 可用；其他链必须 disabled。
 - Exact output 不是默认推荐路径，部分 V4 / Infinity 路由可能返回 `UNSUPPORTED_EXACT_OUTPUT_PROTOCOL`。
 - 新盘可能短暂返回 `NO_ROUTE` 或 `QUOTE_FAILED`，前端应轮询真实 quote，不能伪造报价。

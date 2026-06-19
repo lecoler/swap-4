@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-06-18
+更新时间：2026-06-19
 
 本文档用于记录当前项目已经沉淀的统一组件、hooks 和工具方法。新增页面、弹层或业务流程前，应先检查本文档，优先复用既有能力，避免在页面内重复实现相同交互、状态和交易流程。
 
@@ -63,7 +63,7 @@
 | Hook | 路径 | 复用场景 | 当前主要使用位置 |
 | --- | --- | --- | --- |
 | `useLiquidityDexSelection` | `src/liquidity/use-liquidity-dex-selection.ts` | 根据链和配置维护 DEX、版本、费率、Bin Step 选择 | `LiquidityPage` |
-| `useLiquidityTokenRegistry` | `src/liquidity/use-liquidity-token-registry.ts` | 合并内置、后端、自定义和当前池代币，并提供代币解析 | `LiquidityPage` |
+| `useLiquidityTokenRegistry` | `src/liquidity/use-liquidity-token-registry.ts` | 合并内置、自定义和当前池代币，并提供代币解析 | `LiquidityPage` |
 | `useLiquidityPoolLookup` | `src/liquidity/use-liquidity-pool-lookup.ts` | 按 DEX、版本、代币和费率查询池地址与池状态，并支持交易成功后手动刷新 | `LiquidityPage` |
 | `useLiquidityPositionLookup` | `src/liquidity/use-liquidity-position-lookup.ts` | 查询钱包在 V2/V3/V4/Infinity 下的仓位、余额和可管理状态，并支持交易成功后手动刷新 | `LiquidityPage` |
 | `useLiquidityTokenBalances` | `src/liquidity/use-liquidity-token-balances.ts` | 读取流动性代币 A/B 的钱包余额，并复用钱包层缓存、Multicall、回退逻辑和手动刷新 | `LiquidityPage` |
@@ -115,6 +115,8 @@
 | `useBatchSettings` | `src/wallet/use-batch-settings.ts` | 检测当前钱包 atomic batch 能力，并维护“节省 Gas”开关可用态和有效值 | `SwapPage`、`LiquidityPage` |
 | `resolveGasSpeedOverrides`、`applyGasOverridesToTx` | `src/wallet/gas-overrides.ts` | 将交易速度选择转换为交易 gas 参数，并清理冲突 fee 字段 | `SwapPage`、`LiquidityPage`、交易工具 |
 | `submitApproveTx`、`submitSwapTx`、`submitBatchedFinalQuote` | `src/wallet/transactions.ts` | 普通兑换授权、提交和 EIP-5792 批量交易，支持 gas overrides；批量路径由“节省 Gas”开关控制 | `SwapPage` |
+| `RouteFiOnchainQuoteSource` | `src/quotes/routefi-onchain-quote-source.ts` | BSC 普通兑换 RouteFi CA 询价源，使用 `QuoteEngine` static call，并把 `{ params, quote, config }` raw 数据交给 final quote builder | `SwapPage` 的默认 `QuoteSource` registry |
+| `buildRouteFiOnchainFinalQuote` | `src/routefi/onchain/final-quote.ts` | 将 RouteFi Onchain quote 转成 `SwapExecutor` swap calldata，并按 allowance 生成可选 approve tx，兼容现有 `FinalQuote`、gas overrides 和 EIP-5792 批量路径 | `SwapPage` 提交前动态加载 |
 | `submitAtomicBatchIfAvailable` | `src/wallet/tx-batch.ts` | 钱包支持且“节省 Gas”开启时提交原子批量交易，支持 gas overrides | `SwapPage`、流动性交易流程 |
 | `notifyTxSubmitted`、`notifyTx`、`useTxNotifications` | `src/tx/tx-notifications.ts`、`src/tx/use-tx-notifications.ts` | 全局链上交易提示 store 和订阅 hook | `SwapPage`、`LiquidityPage`、`TxToast` |
 | `readTradeHistory`、`saveTradeRecord`、`clearTradeHistory` | `src/history/trade-history.ts` | 本地链上历史记录存储，兼容旧 Swap 记录并支持授权、批量和流动性动作 | `AppShell`、`SwapPage`、`LiquidityPage` |

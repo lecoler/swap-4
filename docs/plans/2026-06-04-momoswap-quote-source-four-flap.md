@@ -3,7 +3,7 @@
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 > 2026-06-19 维护备注：本文档保留为历史参考。旧 RouteFi Java API 询价方案已弃用，普通兑换当前最新标准见 `docs/routefi-onchain-integration.md`。
 
-**Goal:** 在不引入 Worker、且后端不支持 FourMeme / Flap 内盘询价的前提下，重构询价架构；该历史计划里的普通兑换 RouteFi source 后续按 Onchain CA 标准迁移，Four/Flap 内盘完全走前端直连合约询价。
+**Goal:** 在不引入 Worker、且后端不支持 FourMeme / Flap 内盘询价的前提下，重构询价架构；该历史计划里的普通兑换 RouteFi source 已在后续 RouteFi Onchain CA 迁移中替换为链上询价，Four/Flap 内盘完全走前端直连合约询价。
 
 **Architecture:** 采用 `QuoteSource` 插件式架构：页面只发起统一询价请求，由 registry 根据链、代币、金额和池类型选择 RouteFi、FourMeme 或 Flap。Four/Flap 命中后不请求旧 RouteFi Java API，也不使用普通兑换 RouteFi source 兜底；Four/Flap 逻辑按需懒加载，首屏不加载内盘合约 ABI 与报价实现。
 
@@ -70,7 +70,7 @@ Four/Flap 接入重点：
 - 新增 FourMeme 内盘询价源设计。
 - 新增 Flap 内盘询价源设计。
 - 询价轮询支持多 source。
-- source 选择规则支持“内盘命中只走内盘；普通兑换只走 RouteFi source”，其中 RouteFi source 后续按 Onchain CA 标准迁移。
+- source 选择规则支持“内盘命中只走内盘；普通兑换只走 RouteFi source”，其中普通兑换 RouteFi source 已在后续计划中迁移为 Onchain CA 标准。
 - 内盘 ABI、合约读取和报价逻辑延迟加载。
 - 为后续迁移 MuskSwap Four/Flap 交易按钮、交易详情和提交逻辑预留数据结构。
 

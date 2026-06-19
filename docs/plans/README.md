@@ -6,7 +6,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-06-19-momoswap-routefi-onchain-ca-migration.md` | 待开发 | RouteFi Onchain CA 全面替换计划：移除旧 Java API 询价/签名/代币列表依赖，普通兑换改为 `QuoteEngine` static call 和 `SwapExecutor` 钱包交易，保留现有 `QuoteSource`、交易历史、gas 档位和 EIP-5792 复用路径。 |
+| `2026-06-19-momoswap-routefi-onchain-ca-migration.md` | 已执行 | 已移除旧 Java API 询价/签名/代币列表依赖，普通兑换改为 `QuoteEngine` static call 和 `SwapExecutor` 钱包交易，并保留现有 `QuoteSource`、交易历史、gas 档位和 EIP-5792 复用路径。 |
 | `2026-06-17-momoswap-simple-v3-liquidity-add.md` | 已执行 | 已完成 V3 添加流动性的简化流程：`10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口、`输入金额` 区、价格可靠时带 `$` 前缀的总投入金额主输入、无可靠价格时隐藏总投入金额模块、单币数量联动、V3 新池两行初始价格比例输入、无边框汇率分母图标和桌面两栏布局；未输入初始价格时全部范围入口不可点。 |
 | `2026-06-18-momoswap-v4-position-auto-discovery.md` | 待开发 | V4 仓位自动发现计划：Pancake Infinity Bin 直接使用 Pancake explorer API，Pancake/Uniswap V4 CL 使用 `nextTokenId + ownerOf` 批量扫描器，统一接入现有 `useLiquidityPositionLookup`。 |
 | `2026-06-16-momoswap-openfour-internal-swap.md` | 待开发 | OpenFour 内盘独立接入计划：复用现有 `QuoteSource`、内盘 resolver、交易构造、历史记录和全局链上交易提示，新增 BSC OpenFour 检测、询价、提交、明细和测试。 |
@@ -25,19 +25,19 @@
 
 | 模块 | 已实现内容 |
 | --- | --- |
-| V1 RouteFi Swap | 基础 swap 表单、旧 RouteFi API preview/final quote、授权/交易、交易提交记录已实现；旧 API 询价/签名方案已弃用，最新普通兑换接入标准见 `docs/routefi-onchain-integration.md`。 |
+| RouteFi Onchain Swap | 基础 swap 表单、`QuoteEngine` static call 询价、`SwapExecutor` calldata 构造、授权/交易、EIP-5792 批量提交和交易记录已实现；旧 RouteFi Java API 代码已移除，最新普通兑换接入标准见 `docs/routefi-onchain-integration.md`。 |
 | LVSwap/Transit 体验 | 本地估算、输入后不清空旧值、交易明细、价格影响、滑点设置、默认交易速度设置、移动端适配。 |
 | App Shell | Header、移动端导航、语言切换、主题切换、钱包详情弹层。 |
 | 选择代币 | Pancake 风格弹层、常用代币、导入代币、管理代币、自定义代币、复制地址、移动端底部弹层。 |
 | 代币头像 | 统一 `TokenAvatar`，默认头像、链徽、移动端尺寸适配。 |
 | 余额读取 | multicall 批量读取、余额排序、余额 loading。 |
-| 代币元数据 | 统一 metadata resolver，优先内置/后端列表，缺失时上链查询并缓存。 |
+| 代币元数据 | 统一 metadata resolver，优先内置/自定义缓存，缺失时上链查询并缓存。 |
 | 风险检测 | GoPlus 风险检测、输入框内风险入口、风险详情弹层、常用代币过滤。 |
 | 交易历史 | 历史记录弹层、交易 hash 跳转区块浏览器、复制功能，覆盖 Swap、授权、批量交易和流动性链上请求。 |
 | EIP-5792 | 支持钱包能力判断；“节省 Gas”开启且钱包支持时批量授权交易，不支持或关闭时拆分授权/交易按钮。 |
 | 浏览器兼容 | BigInt 等 Web3 运行时能力检测，旧内核显示升级提示。 |
 | K线 | K线弹层、输入/输出代币切换、通用 K 线数据 hook。 |
-| 询价架构 | `QuoteSource`、registry、RouteFi source、Four/Flap source、静默询价轮询；RouteFi source 后续按最新 CA 文档从旧 Java API 迁移为链上 `QuoteEngine` static call。 |
+| 询价架构 | `QuoteSource`、registry、RouteFi Onchain source、Four/Flap source、静默询价轮询；RouteFi source 已按最新 CA 文档迁移为链上 `QuoteEngine` static call。 |
 | 现价轮询 | USD 现价固定间隔刷新，失败静默，GeckoTerminal 429 退避。 |
 | Four/Flap 内盘 | BSC owner 检测、募集币自动校正、Flap 接收框只读、内盘交易明细、DEX 图标、授权、交易提交和历史记录。 |
 | 流动性页面 | `/liquidity` 懒加载、管理/添加双 tab、共享 DEX/费率/代币选择、添加 tab 后台查池、V3 简化添加流动性流程、市价初始化、汇率分母显示切换、价格可靠时总金额/tokenA/tokenB 三方联动、无可靠价格时隐藏总投入金额入口、管理 tab 查询仓位。V3 新池未输入初始价格前会禁用全部价格范围入口。 |
@@ -48,7 +48,6 @@
 | 模块 | 待做内容 |
 | --- | --- |
 | Four/Flap exactOut | Flap 暂不支持 exactOut；FourMeme exactOut 暂不作为默认交易路径。 |
-| RouteFi Onchain CA 迁移 | 已新增全面替换计划：`docs/plans/2026-06-19-momoswap-routefi-onchain-ca-migration.md`；后续依据该计划移除旧 Java API 询价、签名、token list 依赖，将普通兑换迁移到 `QuoteEngine` 和 `SwapExecutor`。 |
 | OpenFour 内盘 | 已完成调研并新增独立计划，待开发；开发时按计划分模块提交。 |
 | 内盘边界状态 | 发射完成、募集结束、不可交易按钮文案等仍需继续按 MuskSwap 实测补齐。 |
 | 多源最优报价 | 当前不做多源竞价；后续如要接其他内盘，可在 `QuoteSource` 上扩展。 |
