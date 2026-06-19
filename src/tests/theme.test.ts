@@ -39,4 +39,11 @@ describe('theme', () => {
     expect(css).toMatch(/\.asset-icon\s*{[\s\S]*?height:\s*24px;[\s\S]*?width:\s*24px;[\s\S]*?}/);
     expect(css).toMatch(/\.dex-type-icon\s*{[\s\S]*?height:\s*18px;[\s\S]*?width:\s*18px;[\s\S]*?}/);
   });
+
+  it('defines route hop arrow and badge styles', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/index.css'), 'utf8');
+    expect(css).toContain('.route-hop-arrow-svg');
+    expect(css).toContain('.route-hop-badge');
+    expect(css).toContain('stroke-linecap: round');
+  });
 });
