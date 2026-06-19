@@ -10,7 +10,8 @@ interface ProtocolSummaryProps {
 
 export function ProtocolSummary({ preview, quoteResult }: ProtocolSummaryProps) {
   const protocolLabel = preview?.route?.label || preview?.route?.protocols?.join(', ') || quoteResult?.dexType || quoteResult?.routeLabel;
-  const poolAsset = getPoolAsset(protocolLabel);
+  // 多跳 label 可能同时包含多个 DEX 名称，图标按第一跳协议匹配，避免把 Pancake V2 -> Uniswap V4 误判成 Pancake V4。
+  const poolAsset = getPoolAsset(preview?.route?.protocols?.[0] ?? protocolLabel);
   return (
     <div class="detail-row">
       <span>{t('swap.dexType')}</span>

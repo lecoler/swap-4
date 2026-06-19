@@ -34,6 +34,20 @@
 
 前端配置里不要放 Registry、Adapter、QuoteModule、owner、keeper、私钥或 RPC key。
 
+## Route ProtocolType 显示
+
+`QuoteEngine` 返回的 `quote.route.legs[].protocolType` 用于普通兑换详情里的 DEX 类型展示。前端需要把它映射成人类可读名称，并复用现有池图标匹配逻辑显示 DEX 图标。
+
+| protocolType | DEX 类型 |
+| --- | --- |
+| `0` | `PancakeSwap V2` |
+| `1` | `PancakeSwap V3` |
+| `2` | `PancakeSwap V4` |
+| `3` | `Custom Router` |
+| `4` | `Uniswap V4` |
+
+多跳路线按出现顺序合并去重，并用 ` -> ` 连接，例如 `PancakeSwap V2 -> Uniswap V4`；详情行图标按第一跳协议匹配，文本仍展示完整多跳 DEX 摘要。未知枚举保留为 `Protocol #n`，避免误标具体 DEX。
+
 ## 参数规则
 
 ### Base Token
@@ -131,4 +145,3 @@ Mode B 不传 route，交易里由 `SwapExecutor` 调 `QuoteEngine.quoteBest...`
 5. 保留 FourMeme / Flap 内盘直连合约逻辑，不回退旧 RouteFi API。
 6. 更新交易明细和错误文案，展示实际 `amountOutMin` / `maxAmountIn`。
 7. 移除 `/v1/swap-preview`、`/v1/signed-multihop-quote` 在普通兑换主路径中的依赖。
-

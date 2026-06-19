@@ -124,8 +124,8 @@ describe('RouteFiOnchainQuoteSource', () => {
       inputAmount: '1000000000000000000',
       outputAmount: '300000000000000000000',
       minReceiveAmount: '297000000000000000000',
-      routeLabel: 'RouteFi Onchain',
-      dexType: 'RouteFi Onchain',
+      routeLabel: 'PancakeSwap V3',
+      dexType: 'PancakeSwap V3',
     });
     expect(result.preview).toMatchObject({
       previewQuoteId: 'onchain-k1',
@@ -133,6 +133,53 @@ describe('RouteFiOnchainQuoteSource', () => {
       expectedAmountOut: '300000000000000000000',
       amountOutMin: '297000000000000000000',
       routeSnapshotKey: routeHash,
+      route: {
+        label: 'PancakeSwap V3',
+        protocols: ['PancakeSwap V3'],
+      },
+    });
+  });
+
+  it('summarizes multiple RouteFi onchain protocol legs with readable DEX names', async () => {
+    const { source } = sourceWithQuote(
+      quoteResult({
+        route: {
+          legs: [
+            {
+              protocolType: 0,
+              venueKey: emptyReason,
+              adapter: '0x3333333333333333333333333333333333333333',
+              tokenIn: bnb.address,
+              tokenOut: usdt.address,
+              pool: '0x4444444444444444444444444444444444444444',
+              fee: 2500,
+              adapterData: '0x',
+              poolHops: 1,
+            },
+            {
+              protocolType: 4,
+              venueKey: emptyReason,
+              adapter: '0x5555555555555555555555555555555555555555',
+              tokenIn: usdt.address,
+              tokenOut: memeToken.address,
+              pool: '0x6666666666666666666666666666666666666666',
+              fee: 3000,
+              adapterData: '0x',
+              poolHops: 1,
+            },
+          ],
+          poolHopCount: 2,
+          routeHash,
+        },
+      }),
+    );
+
+    const result = await source.quote(context({ outputToken: memeToken }), { requestKey: 'k_multi' });
+
+    expect(result.dexType).toBe('PancakeSwap V2 -> Uniswap V4');
+    expect(result.preview?.route).toMatchObject({
+      label: 'PancakeSwap V2 -> Uniswap V4',
+      protocols: ['PancakeSwap V2', 'Uniswap V4'],
     });
   });
 

@@ -94,6 +94,44 @@ describe('QuoteDetails', () => {
     expect(container.querySelector('.detail-value img')?.getAttribute('src')).toBe('/assets/pools/fourmemev2.jpeg');
   });
 
+  it('renders RouteFi onchain DEX icons from readable protocol labels', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_1',
+          quoteSide: 'EXACT_INPUT',
+          route: { label: 'PancakeSwap V3', path: [usdt.address, worldCup.address] },
+        }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.querySelector('.detail-value img')?.getAttribute('src')).toBe('/assets/pools/pancakev3.jpeg');
+  });
+
+  it('uses the first RouteFi onchain protocol when choosing a multi-hop DEX icon', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_1',
+          quoteSide: 'EXACT_INPUT',
+          route: {
+            label: 'PancakeSwap V2 -> Uniswap V4',
+            protocols: ['PancakeSwap V2', 'Uniswap V4'],
+            path: [usdt.address, worldCup.address],
+          },
+        }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.querySelector('.detail-value img')?.getAttribute('src')).toBe('/assets/pools/pancakev2.jpeg');
+  });
+
   it('shows only minimum receive amount for exact-input quotes', () => {
     const { container } = render(
       <QuoteDetails

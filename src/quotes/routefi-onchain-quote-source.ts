@@ -3,6 +3,7 @@ import { QUOTE_ENGINE_ABI } from '../routefi/onchain/abi';
 import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
 import { decodeQuoteReason } from '../routefi/onchain/errors';
 import { inferOnchainFeeMode, FeeMode } from '../routefi/onchain/fee-mode';
+import { buildRouteFiProtocolLabels, buildRouteFiRouteLabel } from '../routefi/onchain/protocol-label';
 import type {
   QuoteParams,
   RouteFiOnchainEnabledConfig,
@@ -65,7 +66,9 @@ export class RouteFiOnchainQuoteSource implements QuoteSource {
     if (!quote.ok) throw new Error(readQuoteFailureReason(quote));
 
     const previewRequest = buildOnchainPreviewRequest(context, params);
-    const preview = buildOnchainPreview(options.requestKey, previewRequest, quote);
+    const routeLabel = buildRouteFiRouteLabel(quote.route.legs);
+    const routeProtocols = buildRouteFiProtocolLabels(quote.route.legs);
+    const preview = buildOnchainPreview(options.requestKey, previewRequest, quote, routeLabel, routeProtocols);
     const raw: RouteFiOnchainRawQuote = { params, quote, config };
 
     return {
@@ -73,9 +76,9 @@ export class RouteFiOnchainQuoteSource implements QuoteSource {
       requestKey: options.requestKey,
       inputAmount: quote.amountIn.toString(),
       outputAmount: quote.amountOut.toString(),
-      routeLabel: this.name,
+      routeLabel,
       routeTokens: buildRouteTokens(quote.route, params),
-      dexType: this.name,
+      dexType: routeLabel,
       minReceiveAmount: context.quoteSide === 'exactIn' ? quote.amountOutMin.toString() : undefined,
       maxPayAmount: context.quoteSide === 'exactOut' ? quote.maxAmountIn.toString() : undefined,
       previewRequest,
@@ -129,7 +132,13 @@ function buildOnchainPreviewRequest(context: QuoteRequestContext, params: QuoteP
   return request;
 }
 
-function buildOnchainPreview(requestKey: string, request: PreviewRequest, quote: RouteFiOnchainQuoteResult): PreviewQuote {
+function buildOnchainPreview(
+  requestKey: string,
+  request: PreviewRequest,
+  quote: RouteFiOnchainQuoteResult,
+  routeLabel: string,
+  routeProtocols: string[],
+): PreviewQuote {
   const exactInput = request.quoteSide === 'EXACT_INPUT';
   return {
     previewQuoteId: `onchain-${requestKey}`,
@@ -141,16 +150,16 @@ function buildOnchainPreview(requestKey: string, request: PreviewRequest, quote:
     maxAmountIn: exactInput ? undefined : quote.maxAmountIn.toString(),
     requestedAmountOut: exactInput ? undefined : quote.amountOut.toString(),
     rawExpectedAmountOut: quote.amountOut.toString(),
-    route: buildPreviewRoute(quote.route, buildRouteTokens(quote.route, request)),
+    route: buildPreviewRoute(quote.route, buildRouteTokens(quote.route, request), routeLabel, routeProtocols),
     source: 'routefi-onchain',
   };
 }
 
-function buildPreviewRoute(route: RouteFiOnchainRoute, path: string[]): RouteInfo {
+function buildPreviewRoute(route: RouteFiOnchainRoute, path: string[], label: string, protocols: string[]): RouteInfo {
   return {
-    label: 'RouteFi Onchain',
+    label,
     path,
-    protocols: ['RouteFi Onchain'],
+    protocols,
     poolAddress: route.legs[0]?.pool,
     legs: route.legs,
   };
