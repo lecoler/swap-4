@@ -29,10 +29,6 @@ function compactSymbols(tokenIn?: Token, tokenOut?: Token): string[] {
   return [tokenIn?.symbol, tokenOut?.symbol].filter((item): item is string => Boolean(item));
 }
 
-function compactProtocolDisplayLabel(label: string): string {
-  return label.replace(/^PancakeSwap\s+/i, '').replace(/^Uniswap\s+/i, '');
-}
-
 function RouteHopArrow() {
   return (
     <svg class="route-hop-arrow-svg" viewBox="0 0 64 24" aria-hidden="true" focusable="false">
@@ -45,10 +41,11 @@ function RouteHopArrow() {
 function RouteHopProtocolBadge({ protocol }: { protocol?: string }) {
   if (!protocol) return null;
   const poolAsset = getPoolAsset(protocol);
+  if (!poolAsset) return null;
   return (
-    <span class="route-hop-badge">
-      {poolAsset ? <img class="asset-icon dex-type-icon" src={poolAsset.src} alt="" /> : null}
-      <span>{compactProtocolDisplayLabel(protocol)}</span>
+    <span class="route-hop-badge" title={protocol} aria-label={protocol}>
+      {/* 路径箭头处只显示 DEX 图标，完整协议名保留在 title/aria-label 中。 */}
+      <img class="asset-icon dex-type-icon" src={poolAsset.src} alt="" />
     </span>
   );
 }

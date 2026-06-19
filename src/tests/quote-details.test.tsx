@@ -145,8 +145,10 @@ describe('QuoteDetails', () => {
     const text = container.textContent ?? '';
     expect(text).not.toContain('DEX 类型');
     expect(text).toContain('兑换路径');
-    expect(text).toContain('V2');
-    expect(text).toContain('V4');
+    expect(text).not.toContain('PancakeSwap');
+    expect(text).not.toContain('Uniswap');
+    expect(text).not.toContain('V2');
+    expect(text).not.toContain('V4');
     expect(container.querySelectorAll('.route-hop-badge img')).toHaveLength(2);
   });
 
@@ -169,6 +171,7 @@ describe('QuoteDetails', () => {
     );
 
     expect(container.textContent).not.toContain('DEX 类型');
+    expect(container.textContent).not.toContain('FourMeme');
     expect(container.querySelector('.route-hop-badge img')?.getAttribute('src')).toBe('/assets/pools/fourmemev2.jpeg');
   });
 

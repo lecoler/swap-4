@@ -13,13 +13,13 @@
 | `dist/index.html` | 0.31KB | 静态入口 HTML |
 | `assets/index-*.css` | 12.48KB | 全局样式 |
 | `assets/index-*.js` | 6.46KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 124.67KB | 主应用逻辑；minified 401.72KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于首屏预算 |
+| `assets/App-*.js` | 124.68KB | 主应用逻辑；minified 401.63KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于首屏预算 |
 | `assets/wallet-client-*.js` | 5.37KB | `viem` 钱包客户端与发送交易逻辑 |
 | `assets/transactions-*.js` | 0.73KB | swap 交易提交入口 |
 | `assets/final-quote-*.js` | 1.11KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前或非批量授权预检时动态加载 |
 | `assets/token-balances-*.js` | 0.48KB | 钱包余额缓存与批量读取调度，按需加载 |
 | `assets/balances-*.js` | 0.96KB | 钱包余额链上读取，按需加载 |
-| `assets/liquidity-transactions-*.js` | 1.14KB | 流动性交易提交入口，按需加载 |
+| `assets/liquidity-transactions-*.js` | 1.15KB | 流动性交易提交入口，按需加载 |
 | `assets/SwapChartDialog-*.js` | 3.51KB | K 线弹层，按需加载 |
 | `assets/TradeHistoryDialog-*.js` | 0.97KB | 历史记录弹层，按需加载 |
 | `assets/TokenSelector-*.js` | 1.93KB | 选择代币弹层，按需加载 |

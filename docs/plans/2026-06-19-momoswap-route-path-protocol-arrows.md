@@ -8,6 +8,8 @@
 
 **Tech Stack:** Preact、TypeScript、Vitest、Testing Library、CSS、现有 `RoutePath` / `QuoteDetails` / `ProtocolSummary` / `getPoolAsset` / RouteFi Onchain `protocolType` 映射。
 
+> **后续微调（2026-06-19）：** 实际落地后按用户要求收敛为“兑换路径箭头只显示 DEX 图标”。完整协议名仍保留在 `title` / `aria-label` 中，原计划中 `图标 + V2/V3/V4` 或 `图标 + FourMeme` 的可见短标签描述仅作为历史设计过程参考。
+
 ---
 
 ## 当前上下文
@@ -576,4 +578,3 @@ Expected:
 2. `refactor: embed dex protocols into swap path`
 3. `style: tune route protocol arrow display`
 4. `docs: document route protocol arrow display`
-
