@@ -143,6 +143,25 @@ describe('LiquidityPage', () => {
     expect(mediumFeeButton.classList.contains('active')).toBe(true);
   });
 
+  it('shows V4 fee tiers as selectable pill buttons', async () => {
+    render(<LiquidityPage chainId={56} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap Infinity' }));
+
+    const feeGroup = screen.getByRole('group', { name: '费率档位' });
+    const clButton = screen.getByRole('button', { name: 'CL 0.0067%' });
+    const binButton = screen.getByRole('button', { name: 'Bin 0.0067%' });
+
+    expect(feeGroup).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '费率档位' })).toBeNull();
+    expect(clButton.classList.contains('active')).toBe(true);
+
+    fireEvent.click(binButton);
+
+    expect(binButton.classList.contains('active')).toBe(true);
+  });
+
   it('shows a lightweight loading state before rendering the add liquidity panel', async () => {
     render(<LiquidityPage chainId={56} />);
 
@@ -1361,8 +1380,7 @@ describe('LiquidityPage', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
     fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap Infinity' }));
-    fireEvent.click(screen.getByRole('button', { name: '费率档位' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'Bin 0.0067%' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Bin 0.0067%' }));
     await selectBnbUsdtPair();
     queryPair();
 

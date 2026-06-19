@@ -248,8 +248,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const AddLiquidityPanel = useLazyComponent(activeTab === 'add', loadAddLiquidityPanel);
   const gasSettings = useGasSpeedSettings({ chainId, wallet: props.wallet });
   const batchSettings = useBatchSettings({ wallet: props.wallet });
-  // V3 费率档位数量固定且需要快速横向比较，按产品要求外置为椭圆按钮；V4 保留下拉以容纳 CL/Bin 分组。
-  const showV3FeeTierButtons = (dexType === 'pancake-v3' || dexType === 'uniswap-v3') && feeOptions.length > 0;
+  // V3/V4 费率档位都需要直接横向比较；V4 的 CL/Bin 也外置为选项按钮，避免下拉隐藏池类型。
+  const showFeeTierButtons = (dexType.endsWith('-v3') || dexType.endsWith('-v4')) && feeOptions.length > 0;
   const currentQueryKey = `${chainId}:${dexType}:${feeTier}:${tokenA?.address ?? ''}:${tokenB?.address ?? ''}`;
   const lastAppliedV3DefaultKey = useRef('');
   // V3 金额联动走动态 import，使用序号防止旧计算覆盖最新输入。
@@ -1253,7 +1253,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
             onSelectTokenA={() => setSelectorSide('tokenA')}
             onSelectTokenB={() => setSelectorSide('tokenB')}
           />
-          {feeOptions.length ? showV3FeeTierButtons ? (
+          {feeOptions.length ? showFeeTierButtons ? (
             <div class="liquidity-field liquidity-fee-field">
               <span>{t('liquidity.feeTier')}</span>
               <div class="liquidity-fee-pills" role="group" aria-label={t('liquidity.feeTier')}>
