@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RouteFi 前端合约接入文档｜硬编码配置版</title>
+  <style>
+    :root { --bg:#0b1020; --panel:#121a2f; --panel2:#17213a; --text:#eef3ff; --muted:#aab6d3; --accent:#6ee7b7; --warn:#fbbf24; --danger:#fb7185; --code:#0a0f1d; --line:#293653; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans SC","PingFang SC","Microsoft YaHei",Arial,sans-serif; }
+    main { max-width:1180px; margin:0 auto; padding:36px 22px 80px; }
+    h1 { font-size:32px; line-height:1.2; margin:0 0 8px; }
+    h2 { margin:42px 0 14px; font-size:24px; padding-top:10px; border-top:1px solid var(--line); }
+    h3 { margin:26px 0 10px; font-size:18px; }
+    h4 { margin:18px 0 8px; font-size:16px; color:var(--accent); }
+    p { margin:10px 0; }
+    a { color:var(--accent); }
+    .subtitle { color:var(--muted); margin-bottom:22px; }
+    .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; margin:14px 0; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:14px; }
+    .ok { color:var(--accent); font-weight:700; }
+    .warn { color:var(--warn); font-weight:700; }
+    .danger { color:var(--danger); font-weight:700; }
+    table { width:100%; border-collapse:collapse; margin:14px 0; overflow:hidden; border-radius:12px; }
+    th, td { border:1px solid var(--line); padding:10px 12px; vertical-align:top; }
+    th { background:var(--panel2); text-align:left; }
+    td code, p code, li code { background:rgba(255,255,255,.08); padding:2px 5px; border-radius:5px; color:#dbeafe; }
+    pre { background:var(--code); border:1px solid var(--line); padding:16px; border-radius:14px; overflow:auto; margin:12px 0 20px; }
+    pre code { background:transparent; padding:0; color:#e5e7eb; }
+    .toc { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px 18px; margin:22px 0; }
+    .toc ol { margin:0; padding-left:22px; }
+    .small { color:var(--muted); font-size:13px; }
+    .callout { border-left:4px solid var(--accent); background:rgba(110,231,183,.08); padding:12px 14px; border-radius:8px; margin:14px 0; }
+    .callout.warn { border-left-color:var(--warn); background:rgba(251,191,36,.08); color:var(--text); }
+    .callout.danger { border-left-color:var(--danger); background:rgba(251,113,133,.08); color:var(--text); }
+    .pill { display:inline-block; border:1px solid var(--line); background:var(--panel2); border-radius:999px; padding:2px 9px; margin:2px; font-size:13px; color:var(--muted); }
+    .addr { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; word-break:break-all; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>RouteFi 前端合约接入文档</h1>
+  <p class="subtitle">硬编码配置版｜前端直接调用 QuoteEngine / SwapExecutor｜不依赖 Java 后端 config/quote/swap</p>
+
+  <div class="callout">
+    <strong>当前接入结论：</strong>前端只需要硬编码链配置、QuoteEngine 地址、SwapExecutor 地址、基础 token、以及 ABI。Java 后端不参与前端报价、路由、签名或提交交易；后端只在后台负责扫块、测试池子、自动注册合格 V4 池。
+  </div>
+
+  <div class="toc">
+    <strong>目录</strong>
+    <ol>
+      <li><a href="#scope">接入范围</a></li>
+      <li><a href="#config">硬编码链配置</a></li>
+      <li><a href="#abi">前端需要的 ABI</a></li>
+      <li><a href="#types">参数结构和枚举说明</a></li>
+      <li><a href="#flow-input">Mode A：Exact Input 标准流程</a></li>
+      <li><a href="#flow-output">Exact Output 流程</a></li>
+      <li><a href="#mode-b">Mode B：Fast Swap</a></li>
+      <li><a href="#approval">ERC20 approve 和 BNB value</a></li>
+      <li><a href="#launch">新开盘池子处理</a></li>
+      <li><a href="#errors">错误处理</a></li>
+      <li><a href="#checklist">上线检查清单</a></li>
+    </ol>
+  </div>
+
+  <h2 id="scope">1. 接入范围</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>前端直接调用</h3>
+      <p><span class="pill">QuoteEngine</span><span class="pill">SwapExecutor</span><span class="pill">ERC20 allowance / approve</span></p>
+      <p>报价用 <code>eth_call</code>。交易由用户钱包直接向 <code>SwapExecutor</code> 发起。</p>
+    </div>
+    <div class="card">
+      <h3>前端不要调用</h3>
+      <p><span class="pill">Java quote</span><span class="pill">Java swap-preview</span><span class="pill">签名路由</span><span class="pill">Registry 内部合约</span></p>
+      <p>不要使用旧接口：<code>/v1/quote</code>、<code>/v1/swap-preview</code>、<code>/v1/signed-quote</code>、<code>/v1/signed-multihop-quote</code>。</p>
+    </div>
+  </div>
+
+  <h2 id="config">2. 硬编码链配置</h2>
+  <p>当前生产可用链是 <strong>BSC Mainnet</strong>。其他链可以在前端配置里保留 disabled 占位，但不要展示可交易入口。</p>
+
+  <h3>TypeScript 配置</h3>
+  <pre><code class="language-ts">export const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as const;
+
+export const ROUTEFI_ONCHAIN_CONFIG = {
+  56: {
+    enabled: true,
+    chainId: 56,
+    chainName: "BNB Smart Chain",
+    nativeCurrency: { name: "BNB", symbol: "BNB", decimals: 18 },
+    rpcUrls: ["https://bsc-dataseed.binance.org/"],
+    blockExplorerUrls: ["https://bscscan.com"],
+
+    contracts: {
+      quoteEngine: "0x37c056B6AE981294607A275340e5e14ecc3dB319",
+      swapExecutor: "0xF1a6Ed9199BeD4332ABCe3dF59Bef0e0979B6f12"
+    },
+
+    tokens: {
+      // 前端用户选择 BNB 时使用 ZERO_ADDRESS。
+      BNB:  { symbol: "BNB",  address: ZERO_ADDRESS, decimals: 18, native: true },
+      WBNB: { symbol: "WBNB", address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", decimals: 18 },
+      USDT: { symbol: "USDT", address: "0x55d398326f99059fF775485246999027B3197955", decimals: 18 },
+      USDC: { symbol: "USDC", address: "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d", decimals: 18 }
+    },
+
+    baseTokenSymbols: ["BNB", "WBNB", "USDT", "USDC"],
+    defaultSlippageBps: 100, // 1%
+    defaultDeadlineSeconds: 300,
+
+    modes: {
+      modeA: true,   // 默认：先 quote，再带 route swap
+      modeB: true    // 可选：swapBest，链上交易内找 best route
+    }
+  },
+
+  // 预留：没有部署 RouteFi Onchain V1 的链必须 disabled。
+  8453: {
+    enabled: false,
+    chainId: 8453,
+    chainName: "Base",
+    reason: "RouteFi Onchain V1 is not enabled on this chain yet"
+  }
+} as const;</code></pre>
+
+  <div class="callout warn">
+    <strong>重要：</strong>前端配置里不要放 Registry、Adapter、QuoteModule、owner、keeper、私钥或 RPC key。前端交易只需要 <code>quoteEngine</code> 和 <code>swapExecutor</code>。
+  </div>
+
+  <h2 id="abi">3. 前端需要的 ABI</h2>
+  <p>下面 ABI 可以直接放进前端项目。QuoteEngine 的 quote 函数在 Solidity 里不是 <code>view</code>，前端必须用 <code>staticCall</code> / <code>callStatic</code>，不要直接发 quote 交易。</p>
+
+  <h3>QuoteEngine ABI</h3>
+  <pre><code class="language-ts">export const QUOTE_PARAMS_COMPONENTS = [
+  { name: "tokenIn", type: "address" },
+  { name: "tokenOut", type: "address" },
+  { name: "amountIn", type: "uint256" },
+  { name: "amountOut", type: "uint256" },
+  { name: "feeMode", type: "uint8" }
+] as const;
+
+export const LEG_COMPONENTS = [
+  { name: "protocolType", type: "uint8" },
+  { name: "venueKey", type: "bytes32" },
+  { name: "adapter", type: "address" },
+  { name: "tokenIn", type: "address" },
+  { name: "tokenOut", type: "address" },
+  { name: "pool", type: "address" },
+  { name: "fee", type: "uint24" },
+  { name: "adapterData", type: "bytes" },
+  { name: "poolHops", type: "uint8" }
+] as const;
+
+export const ROUTE_COMPONENTS = [
+  { name: "legs", type: "tuple[]", components: LEG_COMPONENTS },
+  { name: "poolHopCount", type: "uint8" },
+  { name: "routeHash", type: "bytes32" }
+] as const;
+
+export const QUOTE_RESULT_COMPONENTS = [
+  { name: "ok", type: "bool" },
+  { name: "route", type: "tuple", components: ROUTE_COMPONENTS },
+  { name: "amountIn", type: "uint256" },
+  { name: "amountOut", type: "uint256" },
+  { name: "amountOutMin", type: "uint256" },
+  { name: "requiredAmountIn", type: "uint256" },
+  { name: "maxAmountIn", type: "uint256" },
+  { name: "feeAmount", type: "uint256" },
+  { name: "feeToken", type: "address" },
+  { name: "candidateCount", type: "uint256" },
+  { name: "failedCandidateCount", type: "uint256" },
+  { name: "reason", type: "bytes32" }
+] as const;
+
+export const QUOTE_ENGINE_ABI = [
+  {
+    type: "function",
+    name: "quoteBestExactInput",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "params", type: "tuple", components: QUOTE_PARAMS_COMPONENTS },
+      { name: "slippageBps", type: "uint16" }
+    ],
+    outputs: [{ name: "result", type: "tuple", components: QUOTE_RESULT_COMPONENTS }]
+  },
+  {
+    type: "function",
+    name: "quoteBestExactOutput",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "params", type: "tuple", components: QUOTE_PARAMS_COMPONENTS },
+      { name: "slippageBps", type: "uint16" }
+    ],
+    outputs: [{ name: "result", type: "tuple", components: QUOTE_RESULT_COMPONENTS }]
+  },
+  {
+    type: "function",
+    name: "quoteRouteExactInput",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "params", type: "tuple", components: QUOTE_PARAMS_COMPONENTS },
+      { name: "route", type: "tuple", components: ROUTE_COMPONENTS },
+      { name: "slippageBps", type: "uint16" }
+    ],
+    outputs: [{ name: "result", type: "tuple", components: QUOTE_RESULT_COMPONENTS }]
+  },
+  {
+    type: "function",
+    name: "quoteRouteExactOutput",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "params", type: "tuple", components: QUOTE_PARAMS_COMPONENTS },
+      { name: "route", type: "tuple", components: ROUTE_COMPONENTS },
+      { name: "slippageBps", type: "uint16" }
+    ],
+    outputs: [{ name: "result", type: "tuple", components: QUOTE_RESULT_COMPONENTS }]
+  }
+] as const;</code></pre>
+
+  <h3>SwapExecutor ABI</h3>
+  <pre><code class="language-ts">export const SWAP_EXECUTOR_ABI = [
+  {
+    type: "function",
+    name: "swapExactInputWithRoute",
+    stateMutability: "payable",
+    inputs: [
+      { name: "params", type: "tuple", components: QUOTE_PARAMS_COMPONENTS },
+      { name: "route", type: "tuple", components: ROUTE_COMPONENTS },
+      { name: "userMinOut", type: "uint256" },
+      { name: "recipient", type: "address" },
+      { name: "deadline", type: "uint256" }
+    ],
+    outputs: [{ name: "amountOut", type: "uint256" }]
+  },
+  {
+    type: "function",
+    name: "swapBestExactInput",
+    stateMutability: "payable",
+    inputs: [
+      { name: "params", type: "tuple", components: QUOTE_PARAMS_COMPONENTS },
+      { name: "userMinOut", type: "uint256" },
+      { name: "recipient", type: "address" },
+      { name: "deadline", type: "uint256" }
+    ],
+    outputs: [{ name: "amountOut", type: "uint256" }]
+  },
+  {
+    type: "function",
+    name: "swapExactOutputWithRoute",
+    stateMutability: "payable",
+    inputs: [
+      { name: "params", type: "tuple", components: QUOTE_PARAMS_COMPONENTS },
+      { name: "route", type: "tuple", components: ROUTE_COMPONENTS },
+      { name: "requestedAmountOut", type: "uint256" },
+      { name: "maxAmountIn", type: "uint256" },
+      { name: "recipient", type: "address" },
+      { name: "deadline", type: "uint256" }
+    ],
+    outputs: [
+      { name: "amountInUsed", type: "uint256" },
+      { name: "amountOut", type: "uint256" }
+    ]
+  },
+  {
+    type: "function",
+    name: "swapBestExactOutput",
+    stateMutability: "payable",
+    inputs: [
+      { name: "params", type: "tuple", components: QUOTE_PARAMS_COMPONENTS },
+      { name: "requestedAmountOut", type: "uint256" },
+      { name: "maxAmountIn", type: "uint256" },
+      { name: "recipient", type: "address" },
+      { name: "deadline", type: "uint256" }
+    ],
+    outputs: [
+      { name: "amountInUsed", type: "uint256" },
+      { name: "amountOut", type: "uint256" }
+    ]
+  }
+] as const;</code></pre>
+
+  <h3>ERC20 ABI</h3>
+  <pre><code class="language-ts">export const ERC20_ABI = [
+  "function decimals() view returns (uint8)",
+  "function symbol() view returns (string)",
+  "function balanceOf(address owner) view returns (uint256)",
+  "function allowance(address owner, address spender) view returns (uint256)",
+  "function approve(address spender, uint256 amount) returns (bool)"
+] as const;</code></pre>
+
+  <h2 id="types">4. 参数结构和枚举说明</h2>
+
+  <h3>FeeMode</h3>
+  <table>
+    <thead><tr><th>值</th><th>名称</th><th>前端何时使用</th></tr></thead>
+    <tbody>
+      <tr><td><code>0</code></td><td><code>FROM_INPUT</code></td><td>推荐用于 base → token、base → base。base → token 手续费从输入 base token 扣。</td></tr>
+      <tr><td><code>1</code></td><td><code>FROM_OUTPUT</code></td><td>推荐用于 token → base。手续费从输出 base token 扣。</td></tr>
+      <tr><td><code>2</code></td><td><code>FROM_OUTPUT_CONVERT</code></td><td><span class="danger">不要使用。</span>合约会返回 <code>FEE_MODE_UNSUPPORTED</code>。</td></tr>
+    </tbody>
+  </table>
+
+  <pre><code class="language-ts">export enum FeeMode {
+  FROM_INPUT = 0,
+  FROM_OUTPUT = 1,
+  FROM_OUTPUT_CONVERT = 2 // 不要用
+}
+
+export function isNative(token: string) {
+  return token.toLowerCase() === ZERO_ADDRESS.toLowerCase();
+}
+
+export function normalizeForBaseCheck(chainId: 56, token: string) {
+  const cfg = ROUTEFI_ONCHAIN_CONFIG[chainId];
+  return isNative(token) ? cfg.tokens.WBNB.address : token;
+}
+
+export function isBaseToken(chainId: 56, token: string) {
+  const cfg = ROUTEFI_ONCHAIN_CONFIG[chainId];
+  const normalized = normalizeForBaseCheck(chainId, token).toLowerCase();
+  return [cfg.tokens.WBNB.address, cfg.tokens.USDT.address, cfg.tokens.USDC.address]
+    .some(x => x.toLowerCase() === normalized);
+}
+
+export function inferFeeMode(chainId: 56, tokenIn: string, tokenOut: string): FeeMode {
+  const inputIsBase = isBaseToken(chainId, tokenIn);
+  const outputIsBase = isBaseToken(chainId, tokenOut);
+
+  if (!inputIsBase && !outputIsBase) {
+    throw new Error("TOKEN_TO_TOKEN_NOT_ALLOWED");
+  }
+  if (inputIsBase) return FeeMode.FROM_INPUT;
+  return FeeMode.FROM_OUTPUT;
+}</code></pre>
+
+  <h3>QuoteParams</h3>
+  <table>
+    <thead><tr><th>字段</th><th>exact input</th><th>exact output</th></tr></thead>
+    <tbody>
+      <tr><td><code>tokenIn</code></td><td>用户输入 token，BNB 用 <code>ZERO_ADDRESS</code></td><td>同左</td></tr>
+      <tr><td><code>tokenOut</code></td><td>用户输出 token，BNB 用 <code>ZERO_ADDRESS</code></td><td>同左</td></tr>
+      <tr><td><code>amountIn</code></td><td>输入数量，raw unit</td><td><code>0</code></td></tr>
+      <tr><td><code>amountOut</code></td><td><code>0</code></td><td>用户想收到的输出数量，raw unit</td></tr>
+      <tr><td><code>feeMode</code></td><td>用 <code>inferFeeMode</code></td><td>用 <code>inferFeeMode</code></td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="flow-input">5. Mode A：Exact Input 标准流程</h2>
+  <p><strong>推荐默认用 Mode A。</strong>先通过 QuoteEngine 获取 route，再把该 route 传给 SwapExecutor。SwapExecutor 会在交易内重新 quote 同一路由并校验 <code>userMinOut</code>。</p>
+
+  <h3>完整示例：USDT → 某 token</h3>
+  <pre><code class="language-ts">import { BrowserProvider, Contract, parseUnits } from "ethers";
+
+async function ensureBsc(provider: BrowserProvider) {
+  const network = await provider.getNetwork();
+  if (Number(network.chainId) !== 56) {
+    await provider.send("wallet_switchEthereumChain", [{ chainId: "0x38" }]);
+  }
+}
+
+async function ensureAllowance({ signer, token, owner, spender, amount }: {
+  signer: any;
+  token: string;
+  owner: string;
+  spender: string;
+  amount: bigint;
+}) {
+  if (isNative(token)) return;
+
+  const erc20 = new Contract(token, ERC20_ABI, signer);
+  const current: bigint = await erc20.allowance(owner, spender);
+  if (current >= amount) return;
+
+  const tx = await erc20.approve(spender, amount);
+  await tx.wait();
+}
+
+export async function quoteExactInput({ tokenIn, tokenOut, amountInRaw, slippageBps = 100 }: {
+  tokenIn: string;
+  tokenOut: string;
+  amountInRaw: bigint;
+  slippageBps?: number;
+}) {
+  const cfg = ROUTEFI_ONCHAIN_CONFIG[56];
+  const provider = new BrowserProvider(window.ethereum);
+  await ensureBsc(provider);
+
+  const quoteEngine = new Contract(cfg.contracts.quoteEngine, QUOTE_ENGINE_ABI, provider);
+
+  const params = {
+    tokenIn,
+    tokenOut,
+    amountIn: amountInRaw,
+    amountOut: 0n,
+    feeMode: inferFeeMode(56, tokenIn, tokenOut)
+  };
+
+  // QuoteEngine 的 quote 函数不是 view。必须 staticCall。
+  const quote = await quoteEngine.quoteBestExactInput.staticCall(params, slippageBps);
+
+  if (!quote.ok) {
+    throw new Error(`NO_EXECUTABLE_ROUTE: ${decodeQuoteReason(quote.reason)}`);
+  }
+  if (quote.route.legs.length === 0) {
+    throw new Error("NO_ROUTE_LEGS");
+  }
+
+  return { params, quote };
+}
+
+export async function swapExactInputWithQuotedRoute({ tokenIn, tokenOut, amountInRaw, recipient }: {
+  tokenIn: string;
+  tokenOut: string;
+  amountInRaw: bigint;
+  recipient: string;
+}) {
+  const cfg = ROUTEFI_ONCHAIN_CONFIG[56];
+  const provider = new BrowserProvider(window.ethereum);
+  await ensureBsc(provider);
+  const signer = await provider.getSigner();
+  const user = await signer.getAddress();
+
+  const { params, quote } = await quoteExactInput({
+    tokenIn,
+    tokenOut,
+    amountInRaw,
+    slippageBps: cfg.defaultSlippageBps
+  });
+
+  await ensureAllowance({
+    signer,
+    token: tokenIn,
+    owner: user,
+    spender: cfg.contracts.swapExecutor,
+    amount: amountInRaw
+  });
+
+  const swapExecutor = new Contract(cfg.contracts.swapExecutor, SWAP_EXECUTOR_ABI, signer);
+  const deadline = BigInt(Math.floor(Date.now() / 1000) + cfg.defaultDeadlineSeconds);
+  const value = isNative(tokenIn) ? amountInRaw : 0n;
+
+  const tx = await swapExecutor.swapExactInputWithRoute(
+    params,
+    quote.route,
+    quote.amountOutMin,
+    recipient,
+    deadline,
+    { value }
+  );
+
+  return await tx.wait();
+}</code></pre>
+
+  <h2 id="flow-output">6. Exact Output 流程</h2>
+  <p>Exact output 适合“用户必须收到固定数量 token”的场景，但不是默认推荐。部分 Infinity / UniV4 路由可能不支持 exact output；这种情况下 quote 会失败或跳过候选。</p>
+
+  <pre><code class="language-ts">export async function swapExactOutputWithQuotedRoute({ tokenIn, tokenOut, requestedAmountOutRaw, recipient }: {
+  tokenIn: string;
+  tokenOut: string;
+  requestedAmountOutRaw: bigint;
+  recipient: string;
+}) {
+  const cfg = ROUTEFI_ONCHAIN_CONFIG[56];
+  const provider = new BrowserProvider(window.ethereum);
+  await ensureBsc(provider);
+  const signer = await provider.getSigner();
+  const user = await signer.getAddress();
+
+  const quoteEngine = new Contract(cfg.contracts.quoteEngine, QUOTE_ENGINE_ABI, provider);
+
+  const params = {
+    tokenIn,
+    tokenOut,
+    amountIn: 0n,
+    amountOut: requestedAmountOutRaw,
+    feeMode: inferFeeMode(56, tokenIn, tokenOut)
+  };
+
+  const quote = await quoteEngine.quoteBestExactOutput.staticCall(params, cfg.defaultSlippageBps);
+  if (!quote.ok) {
+    throw new Error(`NO_EXACT_OUTPUT_ROUTE: ${decodeQuoteReason(quote.reason)}`);
+  }
+
+  // ERC20 exact output 建议 approve maxAmountIn。
+  // Native BNB exact output 交易 value = maxAmountIn，多余部分合约会退回。
+  await ensureAllowance({
+    signer,
+    token: tokenIn,
+    owner: user,
+    spender: cfg.contracts.swapExecutor,
+    amount: quote.maxAmountIn
+  });
+
+  const swapExecutor = new Contract(cfg.contracts.swapExecutor, SWAP_EXECUTOR_ABI, signer);
+  const deadline = BigInt(Math.floor(Date.now() / 1000) + cfg.defaultDeadlineSeconds);
+  const value = isNative(tokenIn) ? quote.maxAmountIn : 0n;
+
+  const tx = await swapExecutor.swapExactOutputWithRoute(
+    params,
+    quote.route,
+    requestedAmountOutRaw,
+    quote.maxAmountIn,
+    recipient,
+    deadline,
+    { value }
+  );
+
+  return await tx.wait();
+}</code></pre>
+
+  <h2 id="mode-b">7. Mode B：Fast Swap</h2>
+  <p>Mode B 不传 route。交易里由 <code>SwapExecutor</code> 调 <code>QuoteEngine.quoteBest...</code> 找当前最优路线。适合“一键交易”，但 UI 仍然应该先给用户显示一个 indicative quote，并用它计算保护参数。</p>
+
+  <h3>Fast exact input</h3>
+  <pre><code class="language-ts">export async function swapBestExactInputFast({ tokenIn, tokenOut, amountInRaw, recipient }: {
+  tokenIn: string;
+  tokenOut: string;
+  amountInRaw: bigint;
+  recipient: string;
+}) {
+  const cfg = ROUTEFI_ONCHAIN_CONFIG[56];
+  const provider = new BrowserProvider(window.ethereum);
+  await ensureBsc(provider);
+  const signer = await provider.getSigner();
+  const user = await signer.getAddress();
+
+  const { params, quote } = await quoteExactInput({ tokenIn, tokenOut, amountInRaw, slippageBps: cfg.defaultSlippageBps });
+
+  await ensureAllowance({ signer, token: tokenIn, owner: user, spender: cfg.contracts.swapExecutor, amount: amountInRaw });
+
+  const swapExecutor = new Contract(cfg.contracts.swapExecutor, SWAP_EXECUTOR_ABI, signer);
+  const deadline = BigInt(Math.floor(Date.now() / 1000) + cfg.defaultDeadlineSeconds);
+  const value = isNative(tokenIn) ? amountInRaw : 0n;
+
+  const tx = await swapExecutor.swapBestExactInput(
+    params,
+    quote.amountOutMin,
+    recipient,
+    deadline,
+    { value }
+  );
+
+  return await tx.wait();
+}</code></pre>
+
+  <div class="callout warn">
+    <strong>Mode B 注意：</strong><code>userMinOut</code> 不能传 0。先用 QuoteEngine 做 indicative quote，拿 <code>amountOutMin</code> 后再调用 <code>swapBestExactInput</code>。
+  </div>
+
+  <h2 id="approval">8. ERC20 approve 和 BNB value</h2>
+  <table>
+    <thead><tr><th>输入类型</th><th>quote 参数</th><th>swap transaction value</th><th>approve</th></tr></thead>
+    <tbody>
+      <tr><td>BNB exact input</td><td><code>tokenIn=ZERO_ADDRESS</code>, <code>amountIn&gt;0</code></td><td><code>value=amountIn</code></td><td>不需要</td></tr>
+      <tr><td>ERC20 exact input</td><td><code>tokenIn=ERC20</code>, <code>amountIn&gt;0</code></td><td><code>0</code></td><td>approve <code>SwapExecutor</code> 至少 <code>amountIn</code></td></tr>
+      <tr><td>BNB exact output</td><td><code>tokenIn=ZERO_ADDRESS</code>, <code>amountOut&gt;0</code></td><td><code>value=maxAmountIn</code></td><td>不需要，合约退款多余 BNB</td></tr>
+      <tr><td>ERC20 exact output</td><td><code>tokenIn=ERC20</code>, <code>amountOut&gt;0</code></td><td><code>0</code></td><td>approve <code>SwapExecutor</code> 至少 <code>maxAmountIn</code></td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="launch">9. 新开盘池子的前端体验</h2>
+  <p>后台 Launch Fast 已经在跑：扫到新 V4 / Infinity 池后会做质量测试，合格就自动注册。前端不需要调后端注册，也不要自己提交 pool 注册。</p>
+  <p>用户刚打开新盘时，可能会短暂遇到 <code>NO_ROUTE</code> 或 <code>QUOTE_FAILED</code>。前端建议：</p>
+  <ul>
+    <li>不要展示假报价。</li>
+    <li>显示“正在发现/验证池子，请稍后重试”。</li>
+    <li>每 2-5 秒重新 quote 一次，最多轮询 60-90 秒。</li>
+    <li>轮询期间只调用 <code>QuoteEngine.quoteBestExactInput.staticCall</code>，不要发交易。</li>
+  </ul>
+
+  <pre><code class="language-ts">export async function pollQuoteForNewLaunch(args: {
+  tokenIn: string;
+  tokenOut: string;
+  amountInRaw: bigint;
+  maxWaitMs?: number;
+}) {
+  const maxWaitMs = args.maxWaitMs ?? 90_000;
+  const started = Date.now();
+  let lastError: unknown;
+
+  while (Date.now() - started < maxWaitMs) {
+    try {
+      return await quoteExactInput({
+        tokenIn: args.tokenIn,
+        tokenOut: args.tokenOut,
+        amountInRaw: args.amountInRaw,
+        slippageBps: ROUTEFI_ONCHAIN_CONFIG[56].defaultSlippageBps
+      });
+    } catch (err) {
+      lastError = err;
+      await new Promise(r => setTimeout(r, 3000));
+    }
+  }
+
+  throw lastError ?? new Error("NO_ROUTE_AFTER_WAIT");
+}</code></pre>
+
+  <h2 id="errors">10. 错误处理</h2>
+  <table>
+    <thead><tr><th>错误</th><th>含义</th><th>前端处理</th></tr></thead>
+    <tbody>
+      <tr><td><code>NO_ROUTE</code></td><td>没有可执行路由</td><td>新盘可轮询；普通交易提示暂无可用流动性</td></tr>
+      <tr><td><code>QUOTE_FAILED</code></td><td>候选池报价失败或 route 重报价失败</td><td>提示报价失败，允许用户重试</td></tr>
+      <tr><td><code>TOKEN_TO_TOKEN_NOT_ALLOWED</code></td><td>两个 token 都不是 base token</td><td>禁止 token→token；要求一边是 BNB/WBNB/USDT/USDC</td></tr>
+      <tr><td><code>REQUOTE_BELOW_MIN_OUT</code></td><td>交易内重新 quote 低于用户保护值</td><td>提示价格变化，重新报价</td></tr>
+      <tr><td><code>MAX_AMOUNT_IN_EXCEEDED</code></td><td>exact output 所需输入超过用户上限</td><td>重新 quote 或提高 maxAmountIn</td></tr>
+      <tr><td><code>REQUESTED_AMOUNT_OUT_NOT_MET</code></td><td>exact output 实际收到不足</td><td>重新 quote</td></tr>
+      <tr><td><code>TAX_TOO_HIGH</code></td><td>token 税费超过安全配置</td><td>阻止交易，提示 token 税费过高</td></tr>
+      <tr><td><code>EXPIRED</code></td><td>deadline 已过</td><td>重新发起交易</td></tr>
+      <tr><td><code>UNSUPPORTED_EXACT_OUTPUT_PROTOCOL</code></td><td>某些 V4/Infinity 路由不支持 exact output</td><td>建议用户切回 exact input</td></tr>
+    </tbody>
+  </table>
+
+  <pre><code class="language-ts">import { decodeBytes32String, encodeBytes32String, keccak256, toUtf8Bytes } from "ethers";
+
+const UNSUPPORTED_EXACT_OUTPUT_PROTOCOL = keccak256(toUtf8Bytes("UNSUPPORTED_EXACT_OUTPUT_PROTOCOL"));
+
+export function decodeQuoteReason(reason: string) {
+  if (!reason || reason === "0x" || /^0x0+$/.test(reason)) return "";
+  if (reason.toLowerCase() === UNSUPPORTED_EXACT_OUTPUT_PROTOCOL.toLowerCase()) {
+    return "UNSUPPORTED_EXACT_OUTPUT_PROTOCOL";
+  }
+  try {
+    return decodeBytes32String(reason);
+  } catch {
+    return reason;
+  }
+}</code></pre>
+
+  <h2 id="checklist">11. 上线检查清单</h2>
+  <ul>
+    <li>只硬编码 <code>QuoteEngine</code> 和 <code>SwapExecutor</code>，不要暴露内部 Registry/Adapter/Module。</li>
+    <li>quote 必须用 <code>staticCall</code> / <code>callStatic</code>。</li>
+    <li>默认使用 Mode A exact input。</li>
+    <li>BNB 使用 <code>ZERO_ADDRESS</code>；ERC20 需要 approve <code>SwapExecutor</code>。</li>
+    <li>禁止 token→token，除非未来合约明确支持。</li>
+    <li>不要对 <code>NO_ROUTE</code> 伪造报价。</li>
+    <li>新盘场景用 quote 轮询，不要前端自己注册池。</li>
+    <li>所有 swap 都必须设置 deadline。</li>
+    <li>展示实际 <code>amountOutMin</code> / <code>maxAmountIn</code> 给用户确认。</li>
+    <li>错误原因优先展示合约 revert reason 或 <code>QuoteResult.reason</code>。</li>
+  </ul>
+
+  <h2>12. 最短接入顺序</h2>
+  <ol>
+    <li>前端加入硬编码 <code>ROUTEFI_ONCHAIN_CONFIG</code>。</li>
+    <li>加入 <code>QUOTE_ENGINE_ABI</code>、<code>SWAP_EXECUTOR_ABI</code>、<code>ERC20_ABI</code>。</li>
+    <li>用户选择链，确保 BSC chainId=56。</li>
+    <li>用户输入 token 和 amount。</li>
+    <li>调用 <code>quoteBestExactInput.staticCall</code>。</li>
+    <li>如果 <code>quote.ok=false</code>，展示暂无路由或轮询新盘。</li>
+    <li>如果 ERC20 输入，检查并发起 approve。</li>
+    <li>调用 <code>swapExactInputWithRoute</code>。</li>
+    <li>等待 receipt，刷新余额和成交记录。</li>
+  </ol>
+
+  <p class="small">版本：RouteFi BSC Onchain V1 前端对接文档。最后生成时间：2026-06-18。</p>
+</main>
+</body>
+</html>
