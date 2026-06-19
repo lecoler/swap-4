@@ -46,4 +46,10 @@ describe('theme', () => {
     expect(css).toContain('.route-hop-badge');
     expect(css).toContain('stroke-linecap: round');
   });
+
+  it('floats the route DEX icon inside the arrow line', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/index.css'), 'utf8');
+    expect(css).toMatch(/\.route-hop\s*{[\s\S]*?align-items:\s*center;[\s\S]*?display:\s*inline-flex;[\s\S]*?position:\s*relative;[\s\S]*?}/);
+    expect(css).toMatch(/\.route-hop-badge\s*{[\s\S]*?background:\s*var\(--panel\);[\s\S]*?left:\s*50%;[\s\S]*?position:\s*absolute;[\s\S]*?top:\s*50%;[\s\S]*?transform:\s*translate\(-50%, -50%\);[\s\S]*?}/);
+  });
 });
