@@ -1,6 +1,7 @@
 import { getChain, toViemChain } from '../config/chains';
 import { QUOTE_ENGINE_ABI } from '../routefi/onchain/abi';
 import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
+import { decodeQuoteReason } from '../routefi/onchain/errors';
 import { inferOnchainFeeMode, FeeMode } from '../routefi/onchain/fee-mode';
 import type {
   QuoteParams,
@@ -163,6 +164,6 @@ function buildRouteTokens(route: RouteFiOnchainRoute, fallback: Pick<PreviewRequ
 }
 
 function readQuoteFailureReason(quote: RouteFiOnchainQuoteResult): string {
-  // 后续错误模块会解码 bytes32；这里先保证不会把失败 quote 伪造成可用报价。
-  return /^0x0+$/i.test(quote.reason) ? 'QUOTE_FAILED' : quote.reason;
+  // 失败 quote 不能进入交易路径；优先把 bytes32 原因转成稳定业务 code。
+  return decodeQuoteReason(quote.reason) ?? 'QUOTE_FAILED';
 }

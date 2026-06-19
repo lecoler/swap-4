@@ -1,5 +1,6 @@
 import { t } from '../i18n';
 import { formatOnChainError, isUserRejectedError } from '../errors/onchain-error';
+import { formatRouteFiOnchainError } from './onchain/errors';
 
 export class RouteFiError extends Error {
   constructor(
@@ -16,8 +17,11 @@ export function friendlyError(error: unknown): string {
   if (isUserRejectedError(error)) return t('swap.userRejected');
   if (error instanceof RouteFiError) {
     if (error.status === 429) return t('swap.rateLimited');
-    if (error.code === 'NO_ROUTE') return t('swap.noRoute');
+    const onchainMessage = formatRouteFiOnchainError(error);
+    if (onchainMessage) return onchainMessage;
     return error.message;
   }
+  const onchainMessage = formatRouteFiOnchainError(error);
+  if (onchainMessage) return onchainMessage;
   return formatOnChainError(error);
 }
