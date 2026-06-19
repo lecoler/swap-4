@@ -56,9 +56,6 @@ describe('LiquidityPage', () => {
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
-        if (url.includes('/v1/tokens')) {
-          return new Response(JSON.stringify({ tokens: [] }), { status: 200 });
-        }
         return new Response('{}', { status: 200 });
       }),
     );
@@ -399,9 +396,6 @@ describe('LiquidityPage', () => {
   it('shows USD valuations in the add liquidity amount boxes', async () => {
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes('/v1/tokens')) {
-        return new Response(JSON.stringify({ tokens: [] }), { status: 200 });
-      }
       if (url.includes('/simple/networks/bsc/token_price/')) {
         return new Response(
           JSON.stringify({
@@ -497,7 +491,6 @@ describe('LiquidityPage', () => {
   it('fills the missing V3 pool initial price from market prices', async () => {
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes('/v1/tokens')) return new Response(JSON.stringify({ tokens: [] }), { status: 200 });
       if (url.includes('/simple/networks/bsc/token_price/')) {
         return new Response(
           JSON.stringify({
@@ -649,7 +642,6 @@ describe('LiquidityPage', () => {
   it('keeps a missing V3 pool initial price empty until the user confirms it', async () => {
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes('/v1/tokens')) return new Response(JSON.stringify({ tokens: [] }), { status: 200 });
       if (url.includes('/simple/networks/bsc/token_price/')) {
         return new Response(
           JSON.stringify({
@@ -705,7 +697,6 @@ describe('LiquidityPage', () => {
   it('uses the user-confirmed initial price for a missing V3 pool range and budget split', async () => {
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes('/v1/tokens')) return new Response(JSON.stringify({ tokens: [] }), { status: 200 });
       if (url.includes('/simple/networks/bsc/token_price/')) {
         return new Response(
           JSON.stringify({
@@ -758,7 +749,6 @@ describe('LiquidityPage', () => {
   it('links V3 token amounts for a missing pool without USD prices after initial price is set', async () => {
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes('/v1/tokens')) return new Response(JSON.stringify({ tokens: [] }), { status: 200 });
       if (url.includes('/simple/networks/bsc/token_price/')) {
         return new Response(JSON.stringify({ data: { attributes: { token_prices: {} } } }), { status: 200 });
       }
@@ -791,7 +781,6 @@ describe('LiquidityPage', () => {
   it('auto-fills both token amounts from a V3 total budget', async () => {
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes('/v1/tokens')) return new Response(JSON.stringify({ tokens: [] }), { status: 200 });
       if (url.includes('/simple/networks/bsc/token_price/')) {
         return new Response(
           JSON.stringify({
@@ -843,7 +832,6 @@ describe('LiquidityPage', () => {
   it('keeps V3 total budget and token amounts linked when a token amount changes', async () => {
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes('/v1/tokens')) return new Response(JSON.stringify({ tokens: [] }), { status: 200 });
       if (url.includes('/simple/networks/bsc/token_price/')) {
         return new Response(
           JSON.stringify({

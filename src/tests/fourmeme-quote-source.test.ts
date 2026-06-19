@@ -2,9 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FourMemeQuoteSource } from '../quotes/internal/fourmeme-quote-source';
 import { INTERNAL_POOL_CONTRACTS } from '../quotes/internal/internal-pool-detector';
 import { createQuoteSourceRegistry } from '../quotes/quote-source-registry';
-import type { QuoteRequestContext } from '../quotes/quote-source';
-import { RouteFiQuoteSource } from '../quotes/routefi-quote-source';
-import { RouteFiClient } from '../routefi/client';
+import type { QuoteRequestContext, QuoteSource } from '../quotes/quote-source';
 import type { Token } from '../routefi/types';
 
 function fourContext(): QuoteRequestContext {
@@ -41,8 +39,17 @@ describe('FourMemeQuoteSource', () => {
   });
 
   it('keeps FourMeme ahead of RouteFi when the pair is internal', async () => {
+    const routefi: QuoteSource = {
+      id: 'routefi',
+      name: 'RouteFi',
+      priority: 10,
+      supports: () => true,
+      quote: async () => {
+        throw new Error('not used');
+      },
+    };
     const registry = createQuoteSourceRegistry([
-      () => new RouteFiQuoteSource(new RouteFiClient('https://api.example.com')),
+      () => routefi,
       () => new FourMemeQuoteSource(),
     ]);
 

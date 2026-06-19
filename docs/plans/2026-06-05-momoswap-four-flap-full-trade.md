@@ -1,6 +1,6 @@
 # MomoSwap Four/Flap 内盘完整交易接入计划
 
-更新时间：2026-06-09
+更新时间：2026-06-19
 
 ## 目标
 
@@ -12,7 +12,7 @@
 | --- | --- |
 | FourMeme exactIn 询价 | 已接入前端合约读取 |
 | Flap exactIn 询价 | 已接入前端合约读取 |
-| RouteFi 普通兑换交易 | 已完成 |
+| RouteFi 普通兑换交易 | 旧 RouteFi Java API 提交已完成但已弃用；最新普通兑换迁移另见 `docs/routefi-onchain-integration.md` |
 | Four/Flap 交易提交 | 已接入核心提交路径 |
 | Four/Flap 授权判断 | 已接入 ERC20 allowance 与授权流程 |
 | Four/Flap 滑点保护 | 已接入交易构造阶段的最小接收/最大支付保护 |
@@ -28,12 +28,12 @@
 - FourMeme 真实测试代币：`0x10e99a830a5f763a3fa16c27569ac86809964444`。
 - Flap 真实测试代币：`0x4a7cae6e093e330881d8370bb370af8757fc7777`。
 - 真实测试验收只要求构造交易并拉起钱包确认页，不要求实际签名广播成交。
-- 后端不会返回 Four/Flap owner 或内盘类型，前端必须参考 MuskSwap 自己上链读取候选主币 `owner()` 判断，不允许依赖 RouteFi 后端 token metadata。
+- 后端不会返回 Four/Flap owner 或内盘类型，前端必须参考 MuskSwap 自己上链读取候选主币 `owner()` 判断，不允许依赖旧 RouteFi Java 后端 token metadata。
 - 前端自己的代币元数据允许保存 `ownerAddress`：导入代币、路径未知代币查询、K 线标题等统一元数据读取时，可把 `symbol/name/decimals/owner` 一起批量读取并缓存。
 - 内盘不可交易按钮文案参考 MuskSwap：
   - 进度已满或已发射：`Launched` / `已发射` / `已發射`。
   - 状态不可交易：`Trading unavailable` / `暂不可交易` / `暫不可交易`。
-- Four/Flap 均有固定募集币种列表，必须参考 MuskSwap 的配置方式维护，不允许通过后端 RouteFi 兜底推断。
+- Four/Flap 均有固定募集币种列表，必须参考 MuskSwap 的配置方式维护，不允许通过旧 RouteFi Java 后端兜底推断。
 - 命中 Four/Flap 后，必须参考 MuskSwap 自动把另一边代币切换为链上返回的募集币种：
   - 主币在上方时，下方自动切到 `raisedAddress`。
   - 主币在下方时，上方自动切到 `raisedAddress`。
@@ -42,12 +42,12 @@
 
 ## 设计原则
 
-- Four/Flap 内盘报价和交易都不走 RouteFi 后端。
+- Four/Flap 内盘报价和交易都不走旧 RouteFi Java API，也不回退到普通兑换 RouteFi Onchain 路径。
 - 命中内盘后不能回退到 RouteFi final quote。
 - 内盘 ABI、提交逻辑、池配置继续懒加载，避免进入首屏主包。
 - 交易按钮状态复用现有 submit-state 思路，但必须区分 `routefi`、`fourmeme`、`flap`。
 - 第一阶段只支持 exactIn，保证链上交易路径清晰。
-- 第一阶段 Four/Flap 只在 BSC 启用；其它链直接跳过内盘 detector，继续走 RouteFi。
+- 第一阶段 Four/Flap 只在 BSC 启用；其它链直接跳过内盘 detector，继续走普通兑换 RouteFi source；该 source 后续按 Onchain CA 方案实现。
 - 风险检测仍只展示，不拦截、不二次确认。
 - Four/Flap 检测逻辑参考 MuskSwap，但要收敛为独立 detector，页面层不直接判断池类型。
 - 交易明细需要按 MuskSwap 的信息结构展示：普通 RouteFi 保持现有价格、滑点、费用、兑换路径；Four/Flap 命中时补充内盘专属字段，不能只显示通用明细。
@@ -119,10 +119,10 @@ MomoSwap 实施任务：
   - token 切换或网络切换时清理相关检测状态。
 - 命中内盘后：
   - `QuoteSourceRegistry` 只启用对应 `fourmeme` 或 `flap` source。
-  - 不请求 RouteFi 后端询价。
+  - 不请求旧 RouteFi Java 后端询价。
   - 不使用 RouteFi 作为兜底。
 - 未命中内盘时：
-  - 继续走 RouteFi。
+  - 继续走普通兑换 RouteFi source；该 source 后续按 `docs/routefi-onchain-integration.md` 迁移到 `QuoteEngine` static call。
 
 验收：
 
@@ -131,7 +131,7 @@ MomoSwap 实施任务：
 - 普通 AMM 交易对不会误判为内盘。
 - 非 BSC 网络不会启用 Four/Flap detector。
 - 募集币种本身不会被误判成内盘主币。
-- 内盘命中后不请求 `/v1/swap-preview` 和 `/v1/signed-multihop-quote`。
+- 内盘命中后不请求旧 API `/v1/swap-preview` 和 `/v1/signed-multihop-quote`。
 - 检测 ABI、池类型读取和二次确认逻辑懒加载，不进入首屏主包。
 
 ## 二、补齐内盘交易类型
@@ -298,7 +298,7 @@ export interface InternalTradeDetailsViewModel {
   - 字段来自内盘检测阶段和询价阶段，优先复用已缓存检测数据，避免交易明细再次重复上链读取。
 - UI 组件调整：
   - 继续复用现有交易明细容器和展开/收起动画。
-  - 普通 RouteFi 显示现有字段：价格、滑点、最小接收数量或最大支付数量、DEX 类型、兑换路径。
+- 普通 RouteFi 显示现有字段：价格、滑点、最小接收数量或最大支付数量、DEX 类型、兑换路径；RouteFi source 迁移到 Onchain CA 后继续复用这套展示模型。
   - FourMeme / Flap 在通用字段后追加内盘专属字段。
   - 内盘专属字段在移动端必须单行可读，长数字使用现有数字格式化工具压缩，不允许撑出横向滚动。
   - 进度条使用轻量 CSS 实现，不引入新的 UI 库。
@@ -330,7 +330,7 @@ export interface InternalTradeDetailsViewModel {
 
 - `submit-state` 增加内盘 source 的状态判断。
 - `SwapPage` 的 `submit` 流程按 `quoteResult.sourceId` 分流。
-- RouteFi 仍走 `signed-multihop-quote`。
+- 旧 RouteFi Java API 曾走 `signed-multihop-quote`；最新实现应按 Onchain CA 方案由普通兑换 source 调用 `SwapExecutor`。
 - Four/Flap 走检测结果绑定的前端 tx plan。
 - Four/Flap 输入错误和按钮文案参考 MuskSwap：
   - 未连接钱包：`Connect Wallet` / `连接钱包` / `連接錢包`。
@@ -342,7 +342,7 @@ export interface InternalTradeDetailsViewModel {
 
 验收：
 
-- RouteFi 原流程不回退。
+- RouteFi 普通兑换 source 不回退到 Four/Flap，也不继续新增旧 Java API 依赖。
 - Four/Flap 不再误请求 RouteFi final quote。
 - 按钮文案、loading、授权拆分和批量交易逻辑保持一致。
 - FourMeme `progressRate >= 100` 时按钮显示已发射并禁用。
@@ -380,8 +380,8 @@ export interface InternalTradeDetailsViewModel {
 - FourMeme 测试代币 `0x10e99a830a5f763a3fa16c27569ac86809964444` 可完成报价、明细、授权状态和交易构造验证，并能拉起钱包确认页。
 - Flap 测试代币 `0x4a7cae6e093e330881d8370bb370af8757fc7777` 可完成报价、明细、授权状态和交易构造验证，并能拉起钱包确认页。
 - 内盘交易明细不显示原始合约地址和未知代币。
-- 内盘命中后不请求 `/v1/signed-multihop-quote`。
-- 内盘命中后不请求 `/v1/swap-preview`。
+- 内盘命中后不请求旧 API `/v1/signed-multihop-quote`。
+- 内盘命中后不请求旧 API `/v1/swap-preview`。
 - allowance 不足显示授权。
 - allowance 足够直接提交交易。
 - 交易成功写入历史。

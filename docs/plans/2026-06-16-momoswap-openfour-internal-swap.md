@@ -4,13 +4,13 @@
 
 **Goal:** 在现有 FourMeme / Flap 内盘架构基础上，新增 OpenFour 内盘检测、询价、滑点保护、授权、交易提交、交易明细、历史记录和回归测试。
 
-**Architecture:** OpenFour 作为第三个 lazy `QuoteSource` 接入，不直接搬 MuskSwap 页面级 hook。池检测放在 `src/quotes/internal`，命中后只走 OpenFour 合约，不回退 RouteFi；交易提交继续复用 `buildInternalFinalQuote`、钱包交易、全局链上交易提示和历史记录。
+**Architecture:** OpenFour 作为第三个 lazy `QuoteSource` 接入，不直接搬 MuskSwap 页面级 hook。池检测放在 `src/quotes/internal`，命中后只走 OpenFour 合约，不回退普通兑换 RouteFi source；交易提交继续复用 `buildInternalFinalQuote`、钱包交易、全局链上交易提示和历史记录。
 
 **Tech Stack:** Preact、TypeScript、Viem、Vitest、现有 `QuoteSource` registry、现有内盘 resolver / trade-plan / submit-state。
 
 ---
 
-更新时间：2026-06-16
+更新时间：2026-06-19
 
 ## 参考来源
 
@@ -50,8 +50,8 @@
 
 ## 设计原则
 
-- OpenFour 内盘不走 RouteFi 后端。
-- 命中 OpenFour 后不回退 RouteFi，避免错误路径成交。
+- OpenFour 内盘不走旧 RouteFi Java API，也不回退到普通兑换 RouteFi Onchain 路径。
+- 命中 OpenFour 后不回退普通兑换 RouteFi source，避免错误路径成交。
 - OpenFour ABI、resolver、quote source、trade plan 必须 lazy import，不进入默认首屏主包。
 - 复用现有 `QuoteResult.preview`、`FinalQuote`、授权按钮、交易历史、全局交易提示、gas 档位和 EIP-5792 能力。
 - `quoteAsset` 不按固定募集币列表处理，而是以链上 `tokens(token).quoteAsset` 为准。
@@ -534,7 +534,7 @@ git commit -m "docs: document openfour internal swap support"
 
 ## 验收清单
 
-- BSC OpenFour 买入 exactIn 能生成 OpenFour 报价，不请求 RouteFi preview。
+- BSC OpenFour 买入 exactIn 能生成 OpenFour 报价，不请求旧 RouteFi preview。
 - BSC OpenFour 买入 exactOut 能生成 OpenFour 报价和 `buy` 交易。
 - BSC OpenFour 卖出 exactIn 能生成 OpenFour 报价和 `sell` 交易。
 - BSC OpenFour 卖出 exactOut 被禁用或明确提示不支持。

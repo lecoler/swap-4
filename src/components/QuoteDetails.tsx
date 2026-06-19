@@ -93,6 +93,9 @@ export function QuoteDetails(props: QuoteDetailsProps) {
       : { label: t('swap.minReceiveAmount'), value: minReceived }
     : undefined;
   const hasExpandedDetails = Boolean(preview || props.internalDetails);
+  // 路径本身能承载每跳协议时，隐藏旧的独立 DEX 类型行，避免重复信息。
+  const routePathHasProtocolBadges = Boolean(preview?.route?.protocols?.length && preview?.route?.path?.length);
+  const routePathProtocols = routePathHasProtocolBadges ? preview?.route?.protocols : undefined;
   const priceToken = priceSide === 'in' ? tokenIn : tokenOut;
   const usdPriceText = priceToken ? formatUsdTokenPrice(props.prices?.[priceToken.address.toLowerCase()]) : undefined;
   const priceText =
@@ -151,7 +154,9 @@ export function QuoteDetails(props: QuoteDetailsProps) {
         </div>
         <div class={`quote-details-extra${hasExpandedDetails ? ' expanded' : ''}`} aria-hidden={!hasExpandedDetails}>
           <div class="quote-details-extra-inner">
-            {hasExpandedDetails ? <ProtocolSummary preview={preview} quoteResult={props.quoteResult} /> : null}
+            {hasExpandedDetails && !routePathHasProtocolBadges ? (
+              <ProtocolSummary preview={preview} quoteResult={props.quoteResult} />
+            ) : null}
             {props.internalDetails?.taxRateText ? (
               <div class="detail-row">
                 <span>{t('swap.tax')}</span>
@@ -194,6 +199,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
                   <RoutePath
                     chainId={props.chainId}
                     path={preview?.route?.path}
+                    protocols={routePathProtocols}
                     tokenIn={tokenIn}
                     tokenOut={tokenOut}
                     tokens={props.tokens}

@@ -1,0 +1,178 @@
+import { getChain, toViemChain } from '../config/chains';
+import { QUOTE_ENGINE_ABI } from '../routefi/onchain/abi';
+import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
+import { decodeQuoteReason } from '../routefi/onchain/errors';
+import { inferOnchainFeeMode, FeeMode } from '../routefi/onchain/fee-mode';
+import { buildRouteFiProtocolLabels, buildRouteFiRouteLabel } from '../routefi/onchain/protocol-label';
+import type {
+  QuoteParams,
+  RouteFiOnchainEnabledConfig,
+  RouteFiOnchainQuoteResult,
+  RouteFiOnchainRawQuote,
+  RouteFiOnchainRoute,
+} from '../routefi/onchain/types';
+import type { Address, FeeMode as PreviewFeeMode, PreviewQuote, PreviewRequest, RouteInfo } from '../routefi/types';
+import { decimalToUnits } from '../swap/amount';
+import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult, QuoteSource } from './quote-source';
+import { QuoteUnsupportedError, toRouteFiQuoteSide } from './quote-source';
+
+type QuoteFunctionName = 'quoteBestExactInput' | 'quoteBestExactOutput';
+
+export interface RouteFiOnchainPublicClient {
+  simulateContract(request: {
+    address: Address;
+    abi: typeof QUOTE_ENGINE_ABI;
+    functionName: QuoteFunctionName;
+    args: readonly [QuoteParams, number];
+  }): Promise<{ result: RouteFiOnchainQuoteResult }>;
+}
+
+interface RouteFiOnchainQuoteSourceOptions {
+  publicClient?: RouteFiOnchainPublicClient;
+}
+
+export class RouteFiOnchainQuoteSource implements QuoteSource {
+  readonly id = 'routefi' as const;
+  readonly name = 'RouteFi Onchain';
+  readonly priority = 10;
+
+  constructor(private readonly options: RouteFiOnchainQuoteSourceOptions = {}) {}
+
+  supports(context: QuoteRequestContext): boolean {
+    const config = getRouteFiOnchainConfig(context.chainId);
+    if (!config.enabled) return false;
+    try {
+      inferOnchainFeeMode(context.chainId, context.inputToken.address, context.outputToken.address);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async quote(context: QuoteRequestContext, options: QuoteRequestOptions): Promise<QuoteResult> {
+    const config = getRouteFiOnchainConfig(context.chainId);
+    if (!config.enabled) throw new QuoteUnsupportedError(config.reason);
+
+    const params = buildQuoteParams(context);
+    const functionName: QuoteFunctionName = context.quoteSide === 'exactIn' ? 'quoteBestExactInput' : 'quoteBestExactOutput';
+    const publicClient = await this.getPublicClient(context.chainId);
+    const { result: quote } = await publicClient.simulateContract({
+      address: config.contracts.quoteEngine,
+      abi: QUOTE_ENGINE_ABI,
+      functionName,
+      args: [params, context.slippageBps],
+    });
+
+    if (!quote.ok) throw new Error(readQuoteFailureReason(quote));
+
+    const previewRequest = buildOnchainPreviewRequest(context, params);
+    const routeLabel = buildRouteFiRouteLabel(quote.route.legs);
+    const routeProtocols = buildRouteFiProtocolLabels(quote.route.legs);
+    const preview = buildOnchainPreview(options.requestKey, previewRequest, quote, routeLabel, routeProtocols);
+    const raw: RouteFiOnchainRawQuote = { params, quote, config };
+
+    return {
+      sourceId: this.id,
+      requestKey: options.requestKey,
+      inputAmount: quote.amountIn.toString(),
+      outputAmount: quote.amountOut.toString(),
+      routeLabel,
+      routeTokens: buildRouteTokens(quote.route, params),
+      dexType: routeLabel,
+      minReceiveAmount: context.quoteSide === 'exactIn' ? quote.amountOutMin.toString() : undefined,
+      maxPayAmount: context.quoteSide === 'exactOut' ? quote.maxAmountIn.toString() : undefined,
+      previewRequest,
+      preview,
+      raw,
+    };
+  }
+
+  private async getPublicClient(chainId: number): Promise<RouteFiOnchainPublicClient> {
+    if (this.options.publicClient) return this.options.publicClient;
+    const { createPublicClient, http } = await import('viem');
+    const chain = getChain(chainId);
+    return createPublicClient({
+      chain: toViemChain(chain),
+      transport: http(chain.rpcUrls[0]),
+    }) as unknown as RouteFiOnchainPublicClient;
+  }
+}
+
+function buildQuoteParams(context: QuoteRequestContext): QuoteParams {
+  const exactInput = context.quoteSide === 'exactIn';
+  return {
+    tokenIn: context.inputToken.address,
+    tokenOut: context.outputToken.address,
+    amountIn: exactInput ? BigInt(decimalToUnits(context.payAmount, context.inputToken.decimals)) : 0n,
+    amountOut: exactInput ? 0n : BigInt(decimalToUnits(context.receiveAmount, context.outputToken.decimals)),
+    feeMode: inferOnchainFeeMode(context.chainId, context.inputToken.address, context.outputToken.address),
+  };
+}
+
+function toPreviewFeeMode(mode: FeeMode): PreviewFeeMode {
+  if (mode === FeeMode.FROM_INPUT) return 'FROM_INPUT';
+  if (mode === FeeMode.FROM_OUTPUT) return 'FROM_OUTPUT';
+  return 'FROM_OUTPUT_CONVERT';
+}
+
+function buildOnchainPreviewRequest(context: QuoteRequestContext, params: QuoteParams): PreviewRequest {
+  const request: PreviewRequest = {
+    chainId: context.chainId,
+    tokenIn: params.tokenIn,
+    tokenOut: params.tokenOut,
+    quoteSide: toRouteFiQuoteSide(context.quoteSide),
+    slippageBps: context.slippageBps,
+    feeMode: toPreviewFeeMode(params.feeMode),
+    feeConfigVersion: context.feeConfigVersion,
+    user: context.account,
+  };
+
+  if (context.quoteSide === 'exactIn') request.amountIn = params.amountIn.toString();
+  else request.amountOut = params.amountOut.toString();
+  return request;
+}
+
+function buildOnchainPreview(
+  requestKey: string,
+  request: PreviewRequest,
+  quote: RouteFiOnchainQuoteResult,
+  routeLabel: string,
+  routeProtocols: string[],
+): PreviewQuote {
+  const exactInput = request.quoteSide === 'EXACT_INPUT';
+  return {
+    previewQuoteId: `onchain-${requestKey}`,
+    routeSnapshotKey: quote.route.routeHash,
+    quoteSide: request.quoteSide,
+    expectedAmountOut: exactInput ? quote.amountOut.toString() : undefined,
+    amountOutMin: exactInput ? quote.amountOutMin.toString() : undefined,
+    requiredAmountIn: exactInput ? quote.amountIn.toString() : undefined,
+    maxAmountIn: exactInput ? undefined : quote.maxAmountIn.toString(),
+    requestedAmountOut: exactInput ? undefined : quote.amountOut.toString(),
+    rawExpectedAmountOut: quote.amountOut.toString(),
+    route: buildPreviewRoute(quote.route, buildRouteTokens(quote.route, request), routeLabel, routeProtocols),
+    source: 'routefi-onchain',
+  };
+}
+
+function buildPreviewRoute(route: RouteFiOnchainRoute, path: string[], label: string, protocols: string[]): RouteInfo {
+  return {
+    label,
+    path,
+    protocols,
+    poolAddress: route.legs[0]?.pool,
+    legs: route.legs,
+  };
+}
+
+function buildRouteTokens(route: RouteFiOnchainRoute, fallback: Pick<PreviewRequest, 'tokenIn' | 'tokenOut'>): string[] {
+  if (!route.legs.length) return [fallback.tokenIn, fallback.tokenOut];
+  const [firstLeg] = route.legs;
+  const path = [firstLeg.tokenIn, ...route.legs.map((leg) => leg.tokenOut)];
+  return path.length >= 2 ? path : [fallback.tokenIn, fallback.tokenOut];
+}
+
+function readQuoteFailureReason(quote: RouteFiOnchainQuoteResult): string {
+  // 失败 quote 不能进入交易路径；优先把 bytes32 原因转成稳定业务 code。
+  return decodeQuoteReason(quote.reason) ?? 'QUOTE_FAILED';
+}

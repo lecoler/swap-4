@@ -13,6 +13,9 @@ describe('i18n', () => {
     expect(t('tokenSelector.search', undefined, 'zh-CN')).toBe('搜索名称或合约地址');
     expect(t('tokenSelector.search', undefined, 'zh-TW')).toBe('搜尋名稱或合約地址');
     expect(t('tokenSelector.importToken', undefined, 'en-US')).toBe('Import Token');
+    expect(t('common.copied', undefined, 'zh-CN')).toBe('已复制');
+    expect(t('common.copied', undefined, 'zh-TW')).toBe('已複製');
+    expect(t('common.copied', undefined, 'en-US')).toBe('Copied');
   });
 
   it('stores locale', () => {

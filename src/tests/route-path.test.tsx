@@ -39,6 +39,50 @@ describe('RoutePath', () => {
     expect(container.textContent).not.toContain('0x');
   });
 
+  it('renders only DEX protocol icons on each route arrow', () => {
+    const { container } = render(
+      <RoutePath
+        path={[usdt.address, wbnb.address, worldCup.address]}
+        protocols={['PancakeSwap V2', 'Uniswap V4']}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        tokens={[wbnb]}
+      />,
+    );
+
+    expect(container.textContent).toContain('USDT');
+    expect(container.textContent).toContain('WBNB');
+    expect(container.textContent).toContain('World Cup');
+    expect(container.textContent).not.toContain('V2');
+    expect(container.textContent).not.toContain('V4');
+    expect(container.textContent).not.toContain('PancakeSwap');
+    expect(container.textContent).not.toContain('Uniswap');
+    expect(container.querySelectorAll('.route-hop-arrow-svg')).toHaveLength(2);
+    expect(Array.from(container.querySelectorAll('.route-hop-badge img')).map((img) => img.getAttribute('src'))).toEqual([
+      '/assets/pools/pancakev2.jpeg',
+      '/assets/pools/uniswapv4.jpeg',
+    ]);
+    expect(Array.from(container.querySelectorAll('.route-hop-badge')).map((badge) => badge.getAttribute('title'))).toEqual([
+      'PancakeSwap V2',
+      'Uniswap V4',
+    ]);
+  });
+
+  it('renders only internal pool protocol icons on the route arrow', () => {
+    const { container } = render(
+      <RoutePath
+        path={[usdt.address, worldCup.address]}
+        protocols={['FourMeme']}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+      />,
+    );
+
+    expect(container.textContent).not.toContain('FourMeme');
+    expect(container.querySelector('.route-hop-badge img')?.getAttribute('src')).toBe('/assets/pools/fourmemev2.jpeg');
+    expect(container.querySelector('.route-hop-badge')?.getAttribute('title')).toBe('FourMeme');
+  });
+
   it('resolves unknown route addresses through one batch call', async () => {
     const resolveTokens = vi.fn(async () => ({
       '0x1111111111111111111111111111111111111111': {

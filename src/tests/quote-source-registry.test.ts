@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { QuoteRequestContext, QuoteSource } from '../quotes/quote-source';
 import { createQuoteSourceRegistry } from '../quotes/quote-source-registry';
-import { RouteFiQuoteSource } from '../quotes/routefi-quote-source';
-import { RouteFiClient } from '../routefi/client';
 import type { Token } from '../routefi/types';
 
 const bnb: Token = {
@@ -65,39 +63,5 @@ describe('quote source registry', () => {
     ]);
 
     await expect(registry.select(context())).resolves.toMatchObject({ id: 'routefi' });
-  });
-});
-
-describe('RouteFiQuoteSource', () => {
-  it('maps a quote context into a RouteFi preview request', async () => {
-    const fetcher = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          previewQuoteId: 'pq_1',
-          quoteSide: 'EXACT_INPUT',
-          expectedAmountOut: '300000000000000000000',
-          amountOutMin: '298000000000000000000',
-          route: { label: 'Pancake', path: [bnb.address, usdt.address], protocols: ['V2'] },
-        }),
-        { status: 200 },
-      ),
-    );
-    const source = new RouteFiQuoteSource(new RouteFiClient('https://api.example.com', fetcher));
-
-    const result = await source.quote(context(), { requestKey: 'k1' });
-
-    expect(fetcher).toHaveBeenCalledWith(
-      'https://api.example.com/v1/swap-preview',
-      expect.objectContaining({
-        body: expect.stringContaining('"amountIn":"1000000000000000000"'),
-      }),
-    );
-    expect(result).toMatchObject({
-      sourceId: 'routefi',
-      requestKey: 'k1',
-      outputAmount: '300000000000000000000',
-      routeLabel: 'Pancake',
-      dexType: 'V2',
-    });
   });
 });

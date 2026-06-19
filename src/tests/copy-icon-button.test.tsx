@@ -19,6 +19,7 @@ describe('CopyIconButton', () => {
     expect(writeText).toHaveBeenCalledWith('0x1111');
     expect(onRowClick).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: '复制地址' }).querySelector('.copy-icon')).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('已复制'));
   });
 
   it('falls back to textarea copy when Clipboard API is unavailable', async () => {
@@ -33,5 +34,6 @@ describe('CopyIconButton', () => {
     expect(execCommand).toHaveBeenCalledWith('copy');
     await waitFor(() => expect(screen.getByRole('button', { name: '复制地址' }).dataset.copied).toBe('true'));
     expect(screen.getByRole('button', { name: '复制地址' }).textContent).toBe('');
+    expect(screen.getByRole('status').textContent).toBe('已复制');
   });
 });

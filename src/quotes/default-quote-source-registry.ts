@@ -1,9 +1,8 @@
-import type { RouteFiClient } from '../routefi/client';
 import { detectInternalPoolCandidate } from './internal/internal-pool-detector';
 import type { InternalPoolKind } from './internal/internal-pool-types';
 import { createLazyQuoteSource } from './lazy-quote-source';
 import { createQuoteSourceRegistry } from './quote-source-registry';
-import { RouteFiQuoteSource } from './routefi-quote-source';
+import { RouteFiOnchainQuoteSource } from './routefi-onchain-quote-source';
 
 async function supportsInternalPool(kind: InternalPoolKind, context: Parameters<typeof detectInternalPoolCandidate>[1]) {
   if (!detectInternalPoolCandidate(kind, context)) return false;
@@ -11,7 +10,7 @@ async function supportsInternalPool(kind: InternalPoolKind, context: Parameters<
   return Boolean(await resolveInternalPool(kind, context));
 }
 
-export function createDefaultQuoteSourceRegistry(routeFiClient: RouteFiClient) {
+export function createDefaultQuoteSourceRegistry() {
   return createQuoteSourceRegistry([
     () =>
       createLazyQuoteSource({
@@ -29,6 +28,6 @@ export function createDefaultQuoteSourceRegistry(routeFiClient: RouteFiClient) {
         supports: (context) => supportsInternalPool('flap', context),
         load: () => import('./internal/flap-quote-source').then((module) => new module.FlapQuoteSource()),
       }),
-    () => new RouteFiQuoteSource(routeFiClient),
+    () => new RouteFiOnchainQuoteSource(),
   ]);
 }

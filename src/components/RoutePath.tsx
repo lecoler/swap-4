@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { getPoolAsset } from '../assets/asset-manifest';
 import type { Token } from '../routefi/types';
 import { isHexAddress } from '../tokens/address-format';
 import { resolveTokenMetadataBatch } from '../tokens/token-metadata';
@@ -10,6 +11,7 @@ interface RoutePathProps {
   tokenIn?: Token;
   tokenOut?: Token;
   tokens?: Token[];
+  protocols?: string[];
   resolveTokens?: typeof resolveTokenMetadataBatch;
 }
 
@@ -27,12 +29,34 @@ function compactSymbols(tokenIn?: Token, tokenOut?: Token): string[] {
   return [tokenIn?.symbol, tokenOut?.symbol].filter((item): item is string => Boolean(item));
 }
 
+function RouteHopArrow() {
+  return (
+    <svg class="route-hop-arrow-svg" viewBox="0 0 64 24" aria-hidden="true" focusable="false">
+      <path d="M3 12H50" />
+      <path d="M42 4C48 8 53 10 60 12C53 14 48 16 42 20" />
+    </svg>
+  );
+}
+
+function RouteHopProtocolBadge({ protocol }: { protocol?: string }) {
+  if (!protocol) return null;
+  const poolAsset = getPoolAsset(protocol);
+  if (!poolAsset) return null;
+  return (
+    <span class="route-hop-badge" title={protocol} aria-label={protocol}>
+      {/* 路径箭头处只显示 DEX 图标，完整协议名保留在 title/aria-label 中。 */}
+      <img class="asset-icon dex-type-icon" src={poolAsset.src} alt="" />
+    </span>
+  );
+}
+
 export function RoutePath({
   chainId,
   path,
   tokenIn,
   tokenOut,
   tokens,
+  protocols,
   resolveTokens = resolveTokenMetadataBatch,
 }: RoutePathProps) {
   const routeTokens = tokens ?? EMPTY_TOKENS;
@@ -81,18 +105,46 @@ export function RoutePath({
 
   if (!display.length) return <span>--</span>;
 
+  // 没有每跳协议时保留旧的纯文本路径，避免影响没有 DEX 明细的报价来源。
+  if (!protocols?.some(Boolean)) {
+    return (
+      <span class="route-path">
+        {display.map((item, index) => {
+          const normalized = isHexAddress(item) ? item.toLowerCase() : item;
+          return (
+            <span key={`${item}-${index}`}>
+              {index > 0 ? ' -> ' : null}
+              <RouteTokenSymbol
+                value={item}
+                token={isHexAddress(item) ? knownByAddress.get(normalized) ?? resolvedTokens[normalized] : undefined}
+                loading={isHexAddress(item) && loadingAddresses.has(normalized)}
+              />
+            </span>
+          );
+        })}
+      </span>
+    );
+  }
+
   return (
-    <span>
+    <span class="route-path route-path-with-hops">
       {display.map((item, index) => {
         const normalized = isHexAddress(item) ? item.toLowerCase() : item;
         return (
-          <span key={`${item}-${index}`}>
-            {index > 0 ? ' -> ' : null}
-            <RouteTokenSymbol
-              value={item}
-              token={isHexAddress(item) ? knownByAddress.get(normalized) ?? resolvedTokens[normalized] : undefined}
-              loading={isHexAddress(item) && loadingAddresses.has(normalized)}
-            />
+          <span class="route-path-segment" key={`${item}-${index}`}>
+            {index > 0 ? (
+              <span class="route-hop">
+                <RouteHopArrow />
+                <RouteHopProtocolBadge protocol={protocols[index - 1]} />
+              </span>
+            ) : null}
+            <span class="route-token-node">
+              <RouteTokenSymbol
+                value={item}
+                token={isHexAddress(item) ? knownByAddress.get(normalized) ?? resolvedTokens[normalized] : undefined}
+                loading={isHexAddress(item) && loadingAddresses.has(normalized)}
+              />
+            </span>
           </span>
         );
       })}

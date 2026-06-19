@@ -1,6 +1,6 @@
 import { render } from '@testing-library/preact';
 import { useQuotePolling } from '../hooks/useQuotePolling';
-import type { QuoteRequestContext, QuoteSource } from '../quotes/quote-source';
+import type { QuoteRequestContext, QuoteResult, QuoteSource } from '../quotes/quote-source';
 import { createQuoteSourceRegistry } from '../quotes/quote-source-registry';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -25,7 +25,11 @@ const context = {
   feeMode: 'FROM_INPUT',
 } satisfies QuoteRequestContext;
 
-function PollingHarness(props: { onPollingChange: (active: boolean) => void; quote: QuoteSource['quote'] }) {
+function PollingHarness(props: {
+  onPollingChange: (active: boolean) => void;
+  onSuccess?: (result: QuoteResult) => void;
+  quote: QuoteSource['quote'];
+}) {
   const source: QuoteSource = {
     id: 'routefi',
     name: 'RouteFi',
@@ -44,7 +48,7 @@ function PollingHarness(props: { onPollingChange: (active: boolean) => void; quo
     registry: createQuoteSourceRegistry([() => source]),
     intervalMs: 100,
     onPollingChange: props.onPollingChange,
-    onSuccess: vi.fn(),
+    onSuccess: props.onSuccess ?? vi.fn(),
   });
   return null;
 }
@@ -63,5 +67,21 @@ describe('useQuotePolling', () => {
     vi.advanceTimersByTime(100);
 
     expect(onPollingChange).toHaveBeenCalledWith(true);
+  });
+
+  it('keeps the current quote when a CA polling refresh has no route', async () => {
+    vi.useFakeTimers();
+    const onPollingChange = vi.fn();
+    const onSuccess = vi.fn();
+    const quote = vi.fn(async () => {
+      throw new Error('NO_ROUTE');
+    });
+
+    render(<PollingHarness onPollingChange={onPollingChange} onSuccess={onSuccess} quote={quote} />);
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(quote).toHaveBeenCalledOnce();
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(onPollingChange).toHaveBeenLastCalledWith(false);
   });
 });

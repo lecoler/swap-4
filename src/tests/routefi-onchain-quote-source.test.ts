@@ -1,0 +1,243 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ZERO_ADDRESS } from '../config/chains';
+import { RouteFiOnchainQuoteSource } from '../quotes/routefi-onchain-quote-source';
+import type { QuoteRequestContext } from '../quotes/quote-source';
+import { FeeMode } from '../routefi/onchain/fee-mode';
+import type { Token } from '../routefi/types';
+
+const usdt: Token = {
+  chainId: 56,
+  address: '0x55d398326f99059ff775485246999027b3197955',
+  symbol: 'USDT',
+  name: 'Tether USD',
+  decimals: 18,
+};
+
+const bnb: Token = {
+  chainId: 56,
+  address: ZERO_ADDRESS,
+  symbol: 'BNB',
+  name: 'BNB',
+  decimals: 18,
+};
+
+const memeToken: Token = {
+  chainId: 56,
+  address: '0x1111111111111111111111111111111111111111',
+  symbol: 'MEME',
+  name: 'Meme Token',
+  decimals: 18,
+};
+
+const otherMemeToken: Token = {
+  chainId: 56,
+  address: '0x2222222222222222222222222222222222222222',
+  symbol: 'OTHER',
+  name: 'Other Token',
+  decimals: 18,
+};
+
+const routeHash = `0x${'a'.repeat(64)}` as const;
+const emptyReason = `0x${'0'.repeat(64)}` as const;
+
+function context(overrides: Partial<QuoteRequestContext> = {}): QuoteRequestContext {
+  return {
+    chainId: 56,
+    inputToken: bnb,
+    outputToken: usdt,
+    payAmount: '1',
+    receiveAmount: '',
+    quoteSide: 'exactIn',
+    slippageBps: 75,
+    feeMode: 'FROM_INPUT',
+    feeConfigVersion: '7',
+    ...overrides,
+  };
+}
+
+function quoteResult(overrides: Record<string, unknown> = {}) {
+  return {
+    ok: true,
+    route: {
+      legs: [
+        {
+          protocolType: 1,
+          venueKey: emptyReason,
+          adapter: '0x3333333333333333333333333333333333333333',
+          tokenIn: bnb.address,
+          tokenOut: usdt.address,
+          pool: '0x4444444444444444444444444444444444444444',
+          fee: 2500,
+          adapterData: '0x',
+          poolHops: 1,
+        },
+      ],
+      poolHopCount: 1,
+      routeHash,
+    },
+    amountIn: 1000000000000000000n,
+    amountOut: 300000000000000000000n,
+    amountOutMin: 297000000000000000000n,
+    requiredAmountIn: 1000000000000000000n,
+    maxAmountIn: 0n,
+    feeAmount: 0n,
+    feeToken: ZERO_ADDRESS,
+    candidateCount: 1n,
+    failedCandidateCount: 0n,
+    reason: emptyReason,
+    ...overrides,
+  };
+}
+
+function sourceWithQuote(result = quoteResult()) {
+  const publicClient = {
+    simulateContract: vi.fn().mockResolvedValue({ result }),
+  };
+  return { publicClient, source: new RouteFiOnchainQuoteSource({ publicClient }) };
+}
+
+describe('RouteFiOnchainQuoteSource', () => {
+  it('quotes exact input through QuoteEngine static simulation', async () => {
+    const { publicClient, source } = sourceWithQuote();
+
+    const result = await source.quote(context(), { requestKey: 'k1' });
+
+    expect(publicClient.simulateContract).toHaveBeenCalledWith(
+      expect.objectContaining({
+        address: '0x37c056B6AE981294607A275340e5e14ecc3dB319',
+        functionName: 'quoteBestExactInput',
+        args: [
+          expect.objectContaining({
+            tokenIn: bnb.address,
+            tokenOut: usdt.address,
+            amountIn: 1000000000000000000n,
+            amountOut: 0n,
+            feeMode: FeeMode.FROM_INPUT,
+          }),
+          75,
+        ],
+      }),
+    );
+    expect(result).toMatchObject({
+      sourceId: 'routefi',
+      requestKey: 'k1',
+      inputAmount: '1000000000000000000',
+      outputAmount: '300000000000000000000',
+      minReceiveAmount: '297000000000000000000',
+      routeLabel: 'PancakeSwap V3',
+      dexType: 'PancakeSwap V3',
+    });
+    expect(result.preview).toMatchObject({
+      previewQuoteId: 'onchain-k1',
+      quoteSide: 'EXACT_INPUT',
+      expectedAmountOut: '300000000000000000000',
+      amountOutMin: '297000000000000000000',
+      routeSnapshotKey: routeHash,
+      route: {
+        label: 'PancakeSwap V3',
+        protocols: ['PancakeSwap V3'],
+      },
+    });
+  });
+
+  it('summarizes multiple RouteFi onchain protocol legs with readable DEX names', async () => {
+    const { source } = sourceWithQuote(
+      quoteResult({
+        route: {
+          legs: [
+            {
+              protocolType: 0,
+              venueKey: emptyReason,
+              adapter: '0x3333333333333333333333333333333333333333',
+              tokenIn: bnb.address,
+              tokenOut: usdt.address,
+              pool: '0x4444444444444444444444444444444444444444',
+              fee: 2500,
+              adapterData: '0x',
+              poolHops: 1,
+            },
+            {
+              protocolType: 4,
+              venueKey: emptyReason,
+              adapter: '0x5555555555555555555555555555555555555555',
+              tokenIn: usdt.address,
+              tokenOut: memeToken.address,
+              pool: '0x6666666666666666666666666666666666666666',
+              fee: 3000,
+              adapterData: '0x',
+              poolHops: 1,
+            },
+          ],
+          poolHopCount: 2,
+          routeHash,
+        },
+      }),
+    );
+
+    const result = await source.quote(context({ outputToken: memeToken }), { requestKey: 'k_multi' });
+
+    expect(result.dexType).toBe('PancakeSwap V2 -> Uniswap V4');
+    expect(result.preview?.route).toMatchObject({
+      label: 'PancakeSwap V2 -> Uniswap V4',
+      protocols: ['PancakeSwap V2', 'Uniswap V4'],
+    });
+  });
+
+  it('quotes exact output through QuoteEngine static simulation', async () => {
+    const { publicClient, source } = sourceWithQuote(
+      quoteResult({
+        amountIn: 1000000000000000000n,
+        amountOut: 300000000000000000000n,
+        amountOutMin: 0n,
+        requiredAmountIn: 0n,
+        maxAmountIn: 1100000000000000000n,
+      }),
+    );
+
+    const result = await source.quote(
+      context({
+        inputToken: memeToken,
+        outputToken: usdt,
+        payAmount: '',
+        receiveAmount: '300',
+        quoteSide: 'exactOut',
+      }),
+      { requestKey: 'k2' },
+    );
+
+    expect(publicClient.simulateContract).toHaveBeenCalledWith(
+      expect.objectContaining({
+        functionName: 'quoteBestExactOutput',
+        args: [
+          expect.objectContaining({
+            tokenIn: memeToken.address,
+            tokenOut: usdt.address,
+            amountIn: 0n,
+            amountOut: 300000000000000000000n,
+            feeMode: FeeMode.FROM_OUTPUT,
+          }),
+          75,
+        ],
+      }),
+    );
+    expect(result.maxPayAmount).toBe('1100000000000000000');
+    expect(result.preview).toMatchObject({
+      quoteSide: 'EXACT_OUTPUT',
+      requestedAmountOut: '300000000000000000000',
+      maxAmountIn: '1100000000000000000',
+    });
+  });
+
+  it('does not support non-BSC chains or non-base token pairs', () => {
+    const { source } = sourceWithQuote();
+
+    expect(source.supports(context({ chainId: 1 }))).toBe(false);
+    expect(source.supports(context({ inputToken: memeToken, outputToken: otherMemeToken }))).toBe(false);
+  });
+
+  it('does not fabricate a quote when QuoteEngine returns ok=false', async () => {
+    const { source } = sourceWithQuote(quoteResult({ ok: false, reason: emptyReason }));
+
+    await expect(source.quote(context(), { requestKey: 'k3' })).rejects.toThrow('QUOTE_FAILED');
+  });
+});

@@ -6,7 +6,10 @@ import { storeTokenSelection } from '../swap/token-selection';
 import { SwapPage } from '../pages/swap/SwapPage';
 import { supportsAtomicBatch } from '../wallet/eip5792';
 import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx } from '../wallet/transactions';
-import type { Token } from '../routefi/types';
+import { requestQuoteFromRegistry } from '../quotes/quote-polling';
+import { buildRouteFiOnchainFinalQuote } from '../routefi/onchain/final-quote';
+import type { QuoteRequestContext, QuoteResult } from '../quotes/quote-source';
+import type { FinalQuote, PreviewQuote, Token } from '../routefi/types';
 import type { Eip1193Provider } from '../wallet/wallet-types';
 import { clearTxNotifications, getTxNotifications } from '../tx/tx-notifications';
 
@@ -21,6 +24,18 @@ vi.mock('../wallet/transactions', () => ({
 
 vi.mock('../wallet/eip5792', () => ({
   supportsAtomicBatch: vi.fn(async () => false),
+}));
+
+vi.mock('../quotes/quote-polling', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../quotes/quote-polling')>();
+  return {
+    ...actual,
+    requestQuoteFromRegistry: vi.fn(),
+  };
+});
+
+vi.mock('../routefi/onchain/final-quote', () => ({
+  buildRouteFiOnchainFinalQuote: vi.fn(),
 }));
 
 const bnb: Token = {
@@ -56,46 +71,90 @@ const wallet = {
   },
 };
 
-function createFetchMock(tokenList = [bnb, usdt], finalQuote?: Record<string, unknown>) {
-  return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+const defaultFinalQuote: FinalQuote = {
+  finalQuoteId: 'fq_onchain_1',
+  needApprove: false,
+  swapTx: {
+    to: '0x2222222222222222222222222222222222222222',
+    data: '0x1234',
+    value: '1000000000000000000',
+  },
+};
+
+function decimalToMockUnits(value: string, decimals: number): string {
+  const [whole = '0', fraction = ''] = value.split('.');
+  const paddedFraction = `${fraction}${'0'.repeat(decimals)}`.slice(0, decimals);
+  return `${BigInt(whole || '0') * 10n ** BigInt(decimals) + BigInt(paddedFraction || '0')}`;
+}
+
+function mockPreviewFromContext(context: QuoteRequestContext, requestKey = 'quote-key'): PreviewQuote {
+  if (context.quoteSide === 'exactOut') {
+    const requestedAmountOut = decimalToMockUnits(context.receiveAmount, context.outputToken.decimals);
+    return {
+      previewQuoteId: `onchain-${requestKey}`,
+      quoteSide: 'EXACT_OUTPUT',
+      maxAmountIn: '1000000000000000000',
+      requestedAmountOut,
+      rawExpectedAmountOut: requestedAmountOut,
+      route: {
+        label: 'RouteFi Onchain',
+        path: [context.inputToken.address, context.outputToken.address],
+        protocols: ['RouteFi Onchain'],
+      },
+      source: 'routefi-onchain',
+    };
+  }
+
+  const amountIn = BigInt(decimalToMockUnits(context.payAmount, context.inputToken.decimals));
+  const expectedAmountOut = (amountIn * 300n).toString();
+  return {
+    previewQuoteId: `onchain-${requestKey}`,
+    quoteSide: 'EXACT_INPUT',
+    expectedAmountOut,
+    amountOutMin: expectedAmountOut,
+    requiredAmountIn: amountIn.toString(),
+    rawExpectedAmountOut: expectedAmountOut,
+    route: {
+      label: 'RouteFi Onchain',
+      path: [context.inputToken.address, context.outputToken.address],
+      protocols: ['RouteFi Onchain'],
+    },
+    source: 'routefi-onchain',
+  };
+}
+
+function mockQuoteResult(context: QuoteRequestContext, requestKey = 'quote-key'): QuoteResult {
+  const preview = mockPreviewFromContext(context, requestKey);
+  return {
+    sourceId: 'routefi',
+    requestKey,
+    inputAmount: preview.requiredAmountIn ?? preview.maxAmountIn,
+    outputAmount: preview.expectedAmountOut ?? preview.requestedAmountOut,
+    routeLabel: 'RouteFi Onchain',
+    routeTokens: [context.inputToken.address, context.outputToken.address],
+    preview,
+    previewRequest: {
+      chainId: context.chainId,
+      tokenIn: context.inputToken.address,
+      tokenOut: context.outputToken.address,
+      quoteSide: preview.quoteSide,
+      slippageBps: context.slippageBps,
+      feeMode: context.feeMode,
+      feeConfigVersion: context.feeConfigVersion,
+      amountIn: preview.quoteSide === 'EXACT_INPUT' ? preview.requiredAmountIn : undefined,
+      amountOut: preview.quoteSide === 'EXACT_OUTPUT' ? preview.requestedAmountOut : undefined,
+    },
+    raw: { kind: 'routefi-onchain-test' },
+  };
+}
+
+function mockRouteFiFinalQuote(finalQuote: FinalQuote = defaultFinalQuote): void {
+  vi.mocked(buildRouteFiOnchainFinalQuote).mockResolvedValue(finalQuote);
+}
+
+function createFetchMock(_tokenList = [bnb, usdt], _finalQuote?: Record<string, unknown>) {
+  return vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
-    if (url.includes('/v1/client-session')) {
-      return new Response(JSON.stringify({ sessionToken: 'session_1' }), { status: 200 });
-    }
-    if (url.includes('/v1/tokens')) {
-      return new Response(JSON.stringify({ tokens: tokenList }), { status: 200 });
-    }
-    if (url.includes('/v1/swap-preview')) {
-      const body = JSON.parse(String(init?.body));
-      const exactInputAmountOut = body.amountIn ? (BigInt(body.amountIn) * 300n).toString() : undefined;
-      return new Response(
-        JSON.stringify({
-          previewQuoteId: 'pq_1',
-          quoteSide: body.quoteSide,
-          expectedAmountOut: body.quoteSide === 'EXACT_INPUT' ? exactInputAmountOut : undefined,
-          amountOutMin: body.quoteSide === 'EXACT_INPUT' ? exactInputAmountOut : undefined,
-          maxAmountIn: body.quoteSide === 'EXACT_OUTPUT' ? '1000000000000000000' : undefined,
-          requestedAmountOut: body.quoteSide === 'EXACT_OUTPUT' ? body.amountOut : undefined,
-        }),
-        { status: 200 },
-      );
-    }
-    if (url.includes('/v1/signed-multihop-quote')) {
-      return new Response(
-        JSON.stringify(
-          finalQuote ?? {
-            finalQuoteId: 'fq_1',
-            needApprove: false,
-            swapTx: {
-              to: '0x2222222222222222222222222222222222222222',
-              data: '0x1234',
-              value: '1000000000000000000',
-            },
-          },
-        ),
-        { status: 200 },
-      );
-    }
     if (url.includes('/token_security/')) {
       return new Response(
         JSON.stringify({
@@ -116,8 +175,12 @@ function createFetchMock(tokenList = [bnb, usdt], finalQuote?: Record<string, un
   });
 }
 
-function previewCalls(fetcher: ReturnType<typeof createFetchMock>) {
-  return fetcher.mock.calls.filter(([input]) => String(input).includes('/v1/swap-preview'));
+function previewCalls() {
+  return vi.mocked(requestQuoteFromRegistry).mock.calls;
+}
+
+function hasDeprecatedRouteFiApiCall(fetcher: ReturnType<typeof createFetchMock>) {
+  return fetcher.mock.calls.some(([input]) => String(input).includes('/v1/'));
 }
 
 async function flushEffects() {
@@ -139,6 +202,12 @@ describe('SwapPage quote timing', () => {
     vi.mocked(submitApproveTx).mockClear();
     vi.mocked(submitBatchedFinalQuote).mockClear();
     vi.mocked(submitSwapTx).mockClear();
+    vi.mocked(requestQuoteFromRegistry).mockReset();
+    vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) =>
+      mockQuoteResult(context, options.requestKey),
+    );
+    vi.mocked(buildRouteFiOnchainFinalQuote).mockReset();
+    mockRouteFiFinalQuote();
     vi.spyOn(console, 'debug').mockImplementation(() => undefined);
   });
 
@@ -160,15 +229,28 @@ describe('SwapPage quote timing', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(199);
     });
-    expect(previewCalls(fetcher)).toHaveLength(0);
+    expect(previewCalls()).toHaveLength(0);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1);
     });
     await flushEffects();
 
-    expect(previewCalls(fetcher)).toHaveLength(1);
+    expect(previewCalls()).toHaveLength(1);
+    expect(hasDeprecatedRouteFiApiCall(fetcher)).toBe(false);
     await waitFor(() => expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy());
+  });
+
+  it('initializes tokens without requesting the deprecated RouteFi token list', async () => {
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    expect(hasDeprecatedRouteFiApiCall(fetcher)).toBe(false);
+    expect(screen.getByText('BNB')).toBeTruthy();
+    expect(screen.getByText('USDT')).toBeTruthy();
   });
 
   it('shows quote details only after the user enters an amount', async () => {
@@ -198,7 +280,7 @@ describe('SwapPage quote timing', () => {
       await vi.advanceTimersByTimeAsync(250);
     });
 
-    expect(previewCalls(fetcher)).toHaveLength(0);
+    expect(previewCalls()).toHaveLength(0);
   });
 
   it('limits the displayed input amount to 9 decimal places for high precision tokens', async () => {
@@ -224,10 +306,10 @@ describe('SwapPage quote timing', () => {
     });
     await flushEffects();
 
-    const request = JSON.parse(String(previewCalls(fetcher)[0][1]?.body));
-    expect(request.quoteSide).toBe('EXACT_OUTPUT');
-    expect(request.amountOut).toBe('300000000000000000000');
-    expect(request.amountIn).toBeUndefined();
+    const request = previewCalls()[0][1];
+    expect(request.quoteSide).toBe('exactOut');
+    expect(request.receiveAmount).toBe('300');
+    expect(request.payAmount).toBe('');
   });
 
   it('uses custom slippage above 10% when requesting a preview quote', async () => {
@@ -247,7 +329,7 @@ describe('SwapPage quote timing', () => {
     });
     await flushEffects();
 
-    const request = JSON.parse(String(previewCalls(fetcher)[0][1]?.body));
+    const request = previewCalls()[0][1];
     expect(request.slippageBps).toBe(1250);
   });
 
@@ -313,7 +395,7 @@ describe('SwapPage quote timing', () => {
 
     expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('0.0.1212');
     expect(screen.getByRole('button', { name: '请输入有效金额' })).toBeTruthy();
-    expect(previewCalls(fetcher)).toHaveLength(0);
+    expect(previewCalls()).toHaveLength(0);
   });
 
   it('formats quote detail slippage and opens settings from the detail edit button', async () => {
@@ -400,19 +482,8 @@ describe('SwapPage quote timing', () => {
     expect(tokenButtons[1].getAttribute('aria-label')).toBe('BNB');
   });
 
-  it('does not overwrite a manual token choice after the background token list refreshes', async () => {
-    let resolveTokens: (response: Response) => void = () => undefined;
-    const tokenListPromise = new Promise<Response>((resolve) => {
-      resolveTokens = resolve;
-    });
-    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes('/v1/client-session')) {
-        return new Response(JSON.stringify({ sessionToken: 'session_1' }), { status: 200 });
-      }
-      if (url.includes('/v1/tokens')) return tokenListPromise;
-      return new Response(JSON.stringify({}), { status: 200 });
-    });
+  it('does not overwrite a manual token choice after the token list settles', async () => {
+    const fetcher = createFetchMock([bnb, usdt, usdc]);
     vi.stubGlobal('fetch', fetcher);
 
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
@@ -423,7 +494,6 @@ describe('SwapPage quote timing', () => {
     fireEvent.click(within(dialog).getAllByRole('button', { name: /BNB/ })[0]);
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '选择接收代币' })).toBeNull());
 
-    resolveTokens(new Response(JSON.stringify({ tokens: [bnb, usdt, usdc] }), { status: 200 }));
     await flushEffects();
 
     const tokenButtons = document.querySelectorAll('.amount-box .token-button');
@@ -442,8 +512,8 @@ describe('SwapPage quote timing', () => {
     });
     await flushEffects();
 
-    const seedRequest = JSON.parse(String(previewCalls(fetcher)[0][1]?.body));
-    expect(seedRequest.amountIn).toBe('100000000000000000');
+    const seedRequest = previewCalls()[0][1];
+    expect(seedRequest.payAmount).toBe('0.1');
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
     await flushEffects();
@@ -481,6 +551,14 @@ describe('SwapPage quote timing', () => {
     fireEvent.click(screen.getByRole('button', { name: '交易' }));
     await flushEffects();
 
+    await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledWith(
+      expect.objectContaining({
+        chainId: 56,
+        inputToken: expect.objectContaining({ symbol: 'BNB' }),
+        account: wallet.account,
+      }),
+    ));
+    expect(hasDeprecatedRouteFiApiCall(fetcher)).toBe(false);
     expect(confirm).not.toHaveBeenCalled();
     await waitFor(() =>
       expect(onTradeRecorded).toHaveBeenCalledWith(
@@ -503,7 +581,7 @@ describe('SwapPage quote timing', () => {
 
   it('uses EIP-5792 batch submission when wallet supports atomic batch', async () => {
     vi.mocked(supportsAtomicBatch).mockResolvedValue(true);
-    const fetcher = createFetchMock([bnb, usdt], {
+    const approvalFinalQuote: FinalQuote = {
       finalQuoteId: 'fq_1',
       needApprove: true,
       approveTx: {
@@ -514,7 +592,9 @@ describe('SwapPage quote timing', () => {
         to: '0x3333333333333333333333333333333333333333',
         data: '0x5678',
       },
-    });
+    };
+    mockRouteFiFinalQuote(approvalFinalQuote);
+    const fetcher = createFetchMock([bnb, usdt]);
     vi.stubGlobal('fetch', fetcher);
     render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
@@ -551,7 +631,7 @@ describe('SwapPage quote timing', () => {
 
   it('splits approve and swap when gas saving setting is off even if wallet supports atomic batch', async () => {
     vi.mocked(supportsAtomicBatch).mockResolvedValue(true);
-    const fetcher = createFetchMock([bnb, usdt], {
+    const approvalFinalQuote: FinalQuote = {
       finalQuoteId: 'fq_1',
       needApprove: true,
       approveTx: {
@@ -562,7 +642,9 @@ describe('SwapPage quote timing', () => {
         to: '0x3333333333333333333333333333333333333333',
         data: '0x5678',
       },
-    });
+    };
+    mockRouteFiFinalQuote(approvalFinalQuote);
+    const fetcher = createFetchMock([bnb, usdt]);
     vi.stubGlobal('fetch', fetcher);
     render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
@@ -577,15 +659,13 @@ describe('SwapPage quote timing', () => {
     });
     await flushEffects();
 
-    fireEvent.click(screen.getByRole('button', { name: '交易' }));
-    await flushEffects();
-
     await waitFor(() => expect(screen.getByText('授权 BNB')).toBeTruthy());
     expect(submitBatchedFinalQuote).not.toHaveBeenCalled();
   });
 
-  it('splits approve and swap when EIP-5792 atomic batch is unsupported', async () => {
-    const fetcher = createFetchMock([bnb, usdt], {
+  it('shows the approve button proactively when gas saving is off and approval is required', async () => {
+    vi.mocked(supportsAtomicBatch).mockResolvedValue(true);
+    const approvalFinalQuote: FinalQuote = {
       finalQuoteId: 'fq_1',
       needApprove: true,
       approveTx: {
@@ -596,7 +676,40 @@ describe('SwapPage quote timing', () => {
         to: '0x3333333333333333333333333333333333333333',
         data: '0x5678',
       },
+    };
+    mockRouteFiFinalQuote(approvalFinalQuote);
+    const fetcher = createFetchMock([bnb, usdt]);
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
     });
+    await flushEffects();
+
+    await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledOnce());
+    expect(screen.getByText('授权 BNB')).toBeTruthy();
+    expect(submitBatchedFinalQuote).not.toHaveBeenCalled();
+    expect(submitSwapTx).not.toHaveBeenCalled();
+  });
+
+  it('splits approve and swap when EIP-5792 atomic batch is unsupported', async () => {
+    const approvalFinalQuote: FinalQuote = {
+      finalQuoteId: 'fq_1',
+      needApprove: true,
+      approveTx: {
+        to: '0x2222222222222222222222222222222222222222',
+        data: '0x1234',
+      },
+      swapTx: {
+        to: '0x3333333333333333333333333333333333333333',
+        data: '0x5678',
+      },
+    };
+    mockRouteFiFinalQuote(approvalFinalQuote);
+    const fetcher = createFetchMock([bnb, usdt]);
     vi.stubGlobal('fetch', fetcher);
     render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
@@ -613,9 +726,6 @@ describe('SwapPage quote timing', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200);
     });
-    await flushEffects();
-
-    fireEvent.click(screen.getByRole('button', { name: '交易' }));
     await flushEffects();
 
     await waitFor(() => expect(screen.getByText('授权 BNB')).toBeTruthy());

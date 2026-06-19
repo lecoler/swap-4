@@ -318,6 +318,87 @@ button:disabled {
   width: 24px;
 }
 
+.dex-type-icon {
+  height: 16px;
+  width: 16px;
+}
+
+.dex-type-value,
+.dex-type-segment,
+.dex-type-hop {
+  align-items: center;
+  display: inline-flex;
+}
+
+.dex-type-value {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.dex-type-segment,
+.dex-type-hop {
+  gap: 4px;
+}
+
+.dex-type-separator {
+  color: var(--muted);
+}
+
+.route-path-with-hops {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.route-path-segment {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.route-token-node {
+  white-space: nowrap;
+}
+
+/* DEX 图标轻微偏到箭头左上方，保留箭头和币符的主轴对齐。 */
+.route-hop {
+  align-items: center;
+  color: var(--muted);
+  display: inline-flex;
+  justify-content: center;
+  min-width: 56px;
+  position: relative;
+}
+
+.route-hop-arrow-svg {
+  display: block;
+  height: 18px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.2;
+  width: 54px;
+}
+
+.route-hop-arrow-svg path {
+  fill: none;
+}
+
+.route-hop-badge {
+  align-items: center;
+  color: var(--text);
+  display: inline-flex;
+  justify-content: center;
+  left: 40%;
+  line-height: 1;
+  position: absolute;
+  top: 6%;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+}
+
 .token-avatar {
   display: inline-flex;
   flex: 0 0 auto;
@@ -621,6 +702,14 @@ button:disabled {
   transform: rotate(-45deg);
 }
 
+.copy-icon-root {
+  display: inline-flex;
+  flex: 0 0 24px;
+  height: 24px;
+  position: relative;
+  width: 24px;
+}
+
 .copy-icon-button {
   align-items: center;
   background: transparent;
@@ -640,6 +729,25 @@ button:disabled {
 .copy-icon-button.copied {
   color: var(--accent);
   outline: 0;
+}
+
+.copy-feedback-popover {
+  background: var(--panel-elevated);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
+  border-radius: 999px;
+  bottom: calc(100% + 6px);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--shadow) 22%, transparent);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 720;
+  left: 50%;
+  line-height: 1;
+  padding: 6px 8px;
+  pointer-events: none;
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  z-index: 20;
 }
 
 .copy-icon {

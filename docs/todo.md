@@ -1,6 +1,6 @@
 # MomoSwap TODO 备忘
 
-更新时间：2026-06-18
+更新时间：2026-06-19
 
 本文档记录暂不适合立即执行、但后续容易遗忘的待办事项。执行具体开发前，应先检查 `docs/project-status.md`、`docs/frontend-reuse-guide.md` 和本文件，确认当前优先级是否仍然成立。
 
@@ -8,8 +8,8 @@
 
 | 事项 | 当前状态 | 开发计划 | 启动前置条件 | 建议落点 |
 | --- | --- | --- | --- | --- |
-| OpenFour 内盘接入 | 待开发 | `docs/plans/2026-06-16-momoswap-openfour-internal-swap.md` | 先提交当前 V3 添加流动性三方联动改动；开发时按计划分模块提交 | `src/quotes/internal`、`src/pages/swap/SwapPage.tsx`、`src/quotes/internal/internal-trade-plan.ts` |
-| V4 仓位自动发现 | 待开发 | `docs/plans/2026-06-18-momoswap-v4-position-auto-discovery.md` | 先提交当前 V4 费率 UI 改动；开发时按计划分模块提交 | `src/liquidity/adapters/v4/*`、`src/liquidity/use-liquidity-position-lookup.ts` |
+| OpenFour 内盘接入 | 待开发 | `docs/plans/2026-06-16-momoswap-openfour-internal-swap.md` | 开发时按计划分模块提交 | `src/quotes/internal`、`src/pages/swap/SwapPage.tsx`、`src/quotes/internal/internal-trade-plan.ts` |
+| V4 仓位自动发现 | 待开发 | `docs/plans/2026-06-18-momoswap-v4-position-auto-discovery.md` | 开发时按计划分模块提交 | `src/liquidity/adapters/v4/*`、`src/liquidity/use-liquidity-position-lookup.ts` |
 
 ## 暂缓事项
 
@@ -22,6 +22,7 @@
 ## 处理备注
 
 - 暂缓期间不要优先抽取 `useLiquidityRangeInputs`，除非 V4/Bin UI 大改已经进入实现阶段。
+- RouteFi Onchain CA 已完成迁移；普通兑换询价使用 `QuoteEngine` static call，交易提交使用 `SwapExecutor`，后端只保留后台扫块、测试池子、自动注册合格 V4 池等职责。
 - V3 添加流动性价格区间编辑器已完成轻量区间、市价初始化、初始价格汇率分母显示切换、初始价格缺失时禁用全部范围入口，以及价格可靠时的总金额自动拆分；无可靠价格时隐藏总投入金额模块，主流程不展示 K 线图，后续如做高级图表模式，再复用 `useKlineData`。
 - 如果 V3/V4 UI 大改后仍保留 tick、价格区间、Bin 数量、active id、Bin ids 等输入状态，再统一抽成 hook。
 - 如果 V3/V4 UI 改成分面板或分步骤表单，应先确定组件边界，再决定 hook 是按协议拆分还是统一管理。

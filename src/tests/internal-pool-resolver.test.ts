@@ -4,7 +4,6 @@ import { createDefaultQuoteSourceRegistry } from '../quotes/default-quote-source
 import { INTERNAL_POOL_CONTRACTS } from '../quotes/internal/internal-pool-detector';
 import { resolveInternalPool } from '../quotes/internal/internal-pool-resolver';
 import type { QuoteRequestContext } from '../quotes/quote-source';
-import { RouteFiClient } from '../routefi/client';
 import type { Token } from '../routefi/types';
 
 const readContractMock = vi.hoisted(() => vi.fn());
@@ -70,7 +69,7 @@ describe('internal pool resolver', () => {
 
   it('keeps normal raised-token pairs on RouteFi when owner does not match internal contracts', async () => {
     readContractMock.mockResolvedValue('0x1111111111111111111111111111111111111111');
-    const registry = createDefaultQuoteSourceRegistry(new RouteFiClient('https://api.example.com'));
+    const registry = createDefaultQuoteSourceRegistry();
     const normalCandidate: Token = {
       ...candidateToken,
       address: '0x3333333333333333333333333333333333333333',
@@ -80,16 +79,16 @@ describe('internal pool resolver', () => {
     await expect(registry.select(context(normalCandidate, usdt))).resolves.toMatchObject({ id: 'routefi' });
   });
 
-  it('does not query owner when neither side is an internal raised token candidate', async () => {
+  it('does not query owner and does not fall back to RouteFi for non-base token pairs', async () => {
     const normalToken: Token = {
       chainId: 56,
       address: '0x2222222222222222222222222222222222222222',
       symbol: 'AAA',
       decimals: 18,
     };
-    const registry = createDefaultQuoteSourceRegistry(new RouteFiClient('https://api.example.com'));
+    const registry = createDefaultQuoteSourceRegistry();
 
-    await expect(registry.select(context(candidateToken, normalToken))).resolves.toMatchObject({ id: 'routefi' });
+    await expect(registry.select(context(candidateToken, normalToken))).resolves.toBeUndefined();
     expect(readContractMock).not.toHaveBeenCalled();
   });
 

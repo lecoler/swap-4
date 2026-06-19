@@ -7,11 +7,6 @@ export default defineConfig({
     port: 3000,
     strictPort: true,
     proxy: {
-      '/api': {
-        target: 'http://192.168.31.119:8080',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api/, ''),
-      },
       '/musk-api': {
         target: 'https://app.muskcloud.club',
         changeOrigin: true,

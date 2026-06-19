@@ -1,22 +1,57 @@
-# MomoSwap 后端接入检查
+# MomoSwap 后端与链上接入检查
 
-更新时间：2026-06-04
+更新时间：2026-06-19
 
-## 当前配置
+## 当前状态
 
-| 环境 | RouteFi Base URL | 说明 |
+普通兑换的当前最新接入标准是 RouteFi Onchain V1，详见 `docs/routefi-onchain-integration.md` 和原始参考 `docs/ca.html`。
+
+旧 RouteFi Java 后端 API 询价/签名方案已经弃用，相关前端 client、quote source、token list 调用和开发代理已移除。普通兑换不再通过 Java 后端获取 preview quote、签名路由或可提交 calldata，而是由前端直接调用链上 `QuoteEngine` 和 `SwapExecutor`。
+
+## 当前使用方案：RouteFi Onchain V1
+
+| 能力 | 当前方案 | 说明 |
 | --- | --- | --- |
-| 开发环境 | `/api` | 由 Vite 代理到 `http://192.168.31.119:8080` |
-| 生产环境 | `http://192.168.31.119:8080` | 静态站点直接请求后端，后端需要支持 CORS |
+| 普通兑换询价 | `QuoteEngine` static call | 前端用 `quoteBestExactInput.staticCall` / `quoteBestExactOutput.staticCall` |
+| 普通兑换交易 | `SwapExecutor` 钱包交易 | 用户钱包直接向 `SwapExecutor` 发交易 |
+| ERC20 授权 | 前端读取 `allowance` 并 approve | spender 是 `SwapExecutor` |
+| BNB 输入 | `ZERO_ADDRESS` + tx `value` | BNB 用 `0x0000000000000000000000000000000000000000` 表示 |
+| 后端角色 | 后台服务 | 扫块、测试池子、自动注册合格 V4 池，不参与前端报价/签名/提交 |
 
-Vite 开发代理：
+当前生产可用链：
 
-| 前端路径 | 代理目标 | 用途 |
+| 链 | Chain ID | 状态 |
 | --- | --- | --- |
-| `/api/*` | `http://192.168.31.119:8080/*` | RouteFi 后端接口 |
+| BNB Smart Chain | `56` | 当前启用 |
+| 其他链 | - | 可保留 disabled 配置，不展示交易入口 |
+
+## RouteFi Onchain 合约
+
+| 合约 | BSC 地址 | 前端用途 |
+| --- | --- | --- |
+| `QuoteEngine` | `0x37c056B6AE981294607A275340e5e14ecc3dB319` | 询价，只能用 static call |
+| `SwapExecutor` | `0xF1a6Ed9199BeD4332ABCe3dF59Bef0e0979B6f12` | 用户钱包提交 swap |
+
+前端不要硬编码或暴露 Registry、Adapter、QuoteModule、owner、keeper、私钥或 RPC key。
+
+## 已弃用：RouteFi Java API 询价方案
+
+| 接口 | 状态 | 旧用途 | 后续处理 |
+| --- | --- | --- | --- |
+| `POST /v1/client-session` | Deprecated | 创建客户端会话 | 普通兑换不再需要 |
+| `GET /v1/tokens?chainId=...` | Deprecated for quote flow | 获取后端代币列表 | 代币列表后续按独立 token registry 方案维护 |
+| `POST /v1/quote` | Deprecated | 旧询价入口 | 禁止新代码使用 |
+| `POST /v1/swap-preview` | Deprecated | 旧 preview quote | 迁移到 `QuoteEngine` static call |
+| `POST /v1/signed-quote` | Deprecated | 旧签名 quote | 禁止新代码使用 |
+| `POST /v1/signed-multihop-quote` | Deprecated | 获取可提交 calldata | 迁移到 `SwapExecutor` 合约调用 |
+
+## Vite 开发代理
+
+| 前端路径 | 代理目标 | 当前用途 |
+| --- | --- | --- |
 | `/musk-api/*` | `https://app.muskcloud.club/*` | 开发环境 K 线接口临时代理 |
 
-第三方接口：
+## 第三方接口
 
 | 服务 | Base URL | 用途 |
 | --- | --- | --- |
@@ -24,25 +59,19 @@ Vite 开发代理：
 | GeckoTerminal | `https://api.geckoterminal.com/api/v2` | USD 现价与 K 线备用数据 |
 | MuskSwap / HelloDex | `https://app.muskcloud.club` | K 线数据 |
 
-## RouteFi 已接入接口
-
-| 接口 | 状态 | 前端用途 |
-| --- | --- | --- |
-| `POST /v1/client-session` | 已接入 | 创建客户端会话 |
-| `GET /v1/tokens?chainId=...` | 已接入 | 获取后端代币列表 |
-| `POST /v1/swap-preview` | 已接入 | RouteFi 询价 |
-| `POST /v1/signed-multihop-quote` | 已接入 | 获取可提交交易 calldata |
-
 ## 前端处理规则
 
-- 开发环境通过 `/api` 规避浏览器跨域问题。
-- 生产环境如果静态站点与后端不同源，后端必须允许 CORS，或者部署同源反向代理。
-- RouteFi 只负责普通兑换报价与最终交易 calldata。
-- FourMeme / Flap 内盘报价不走 RouteFi 后端，由前端 `QuoteSource` 直连合约读取。
-- GoPlus、GeckoTerminal、K 线接口与 RouteFi 询价解耦，失败时不阻塞普通询价流程。
-- 后端返回的底层 quote warning 不直接展示给用户，只展示明确业务错误。
+- 普通兑换默认使用 `QuoteEngine.quoteBestExactInput.staticCall`，再用 `SwapExecutor.swapExactInputWithRoute` 提交。
+- `QuoteEngine` 的 quote 函数不是 `view`，前端必须用 static call，不要发送 quote 交易。
+- BNB 使用 `ZERO_ADDRESS`；ERC20 输入需要 approve `SwapExecutor`。
+- `BNB / WBNB / USDT / USDC` 是当前 base token；两个 token 都不是 base token 时提示 `TOKEN_TO_TOKEN_NOT_ALLOWED`。
+- 新开盘池子只做 quote 轮询，不由前端注册池。
+- FourMeme / Flap 内盘报价和交易仍由前端直连各自合约，不回退旧 RouteFi Java API。
+- GoPlus、GeckoTerminal、K 线接口与 RouteFi Onchain 询价解耦，失败时不阻塞普通询价。
 
 ## 已知边界
 
-- `NO_RPC_PROVIDER_AVAILABLE` 属于后端 RPC / fee quote provider 问题。前端只能清晰显示错误，无法在后端 RPC 不可用时完成 RouteFi 询价或最终签名报价。
-- 生产环境直连 `http://192.168.31.119:8080` 时，静态页面来源如果不是同源，仍需要后端 CORS 支持。
+- 旧 RouteFi Java API 只在本文件和 `docs/routefi-onchain-integration.md` 中作为 deprecated 历史说明保留，`src` 中不应再出现旧 `/v1/swap-preview` 或 `/v1/signed-multihop-quote` 调用。
+- RouteFi Onchain 当前仅 BSC 可用；其他链必须 disabled。
+- Exact output 不是默认推荐路径，部分 V4 / Infinity 路由可能返回 `UNSUPPORTED_EXACT_OUTPUT_PROTOCOL`。
+- 新盘可能短暂返回 `NO_ROUTE` 或 `QUOTE_FAILED`，前端应轮询真实 quote，不能伪造报价。
