@@ -46,7 +46,7 @@
 | `3` | `Custom Router` |
 | `4` | `Uniswap V4` |
 
-多跳路线按出现顺序合并去重，并用 ` -> ` 连接，例如底层 route label 为 `PancakeSwap V2 -> Uniswap V4`；详情行图标按第一跳协议匹配，显示文本会省略 `PancakeSwap` / `Uniswap` 品牌前缀，展示为图标 + `V2 -> V4`。未知枚举保留为 `Protocol #n`，避免误标具体 DEX。
+多跳路线按出现顺序合并去重，并用 ` -> ` 连接，例如底层 route label 为 `PancakeSwap V2 -> Uniswap V4`；详情行会按每一跳匹配图标，显示文本省略 `PancakeSwap` / `Uniswap` 品牌前缀，展示为图标 + `V2 ->` 图标 + `V4`。未知枚举保留为 `Protocol #n`，避免误标具体 DEX。
 
 ## 参数规则
 

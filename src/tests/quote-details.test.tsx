@@ -133,7 +133,8 @@ describe('QuoteDetails', () => {
       />,
     );
 
-    expect(container.querySelector('.detail-value img')?.getAttribute('src')).toBe('/assets/pools/pancakev2.jpeg');
+    const dexIcons = Array.from(container.querySelectorAll('.detail-value img')).map((img) => img.getAttribute('src'));
+    expect(dexIcons).toEqual(['/assets/pools/pancakev2.jpeg', '/assets/pools/uniswapv4.jpeg']);
     const dexRow = Array.from(container.querySelectorAll('.detail-row')).find((row) => row.textContent?.includes('DEX 类型'));
     expect(dexRow?.textContent).toContain('V2 -> V4');
     expect(dexRow?.textContent).not.toContain('PancakeSwap');
