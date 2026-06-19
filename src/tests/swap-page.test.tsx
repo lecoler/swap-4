@@ -659,11 +659,40 @@ describe('SwapPage quote timing', () => {
     });
     await flushEffects();
 
-    fireEvent.click(screen.getByRole('button', { name: '交易' }));
-    await flushEffects();
-
     await waitFor(() => expect(screen.getByText('授权 BNB')).toBeTruthy());
     expect(submitBatchedFinalQuote).not.toHaveBeenCalled();
+  });
+
+  it('shows the approve button proactively when gas saving is off and approval is required', async () => {
+    vi.mocked(supportsAtomicBatch).mockResolvedValue(true);
+    const approvalFinalQuote: FinalQuote = {
+      finalQuoteId: 'fq_1',
+      needApprove: true,
+      approveTx: {
+        to: '0x2222222222222222222222222222222222222222',
+        data: '0x1234',
+      },
+      swapTx: {
+        to: '0x3333333333333333333333333333333333333333',
+        data: '0x5678',
+      },
+    };
+    mockRouteFiFinalQuote(approvalFinalQuote);
+    const fetcher = createFetchMock([bnb, usdt]);
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+
+    await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledOnce());
+    expect(screen.getByText('授权 BNB')).toBeTruthy();
+    expect(submitBatchedFinalQuote).not.toHaveBeenCalled();
+    expect(submitSwapTx).not.toHaveBeenCalled();
   });
 
   it('splits approve and swap when EIP-5792 atomic batch is unsupported', async () => {
@@ -697,9 +726,6 @@ describe('SwapPage quote timing', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200);
     });
-    await flushEffects();
-
-    fireEvent.click(screen.getByRole('button', { name: '交易' }));
     await flushEffects();
 
     await waitFor(() => expect(screen.getByText('授权 BNB')).toBeTruthy());

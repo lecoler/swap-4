@@ -344,6 +344,45 @@ export function SwapPage(props: SwapPageProps) {
       else setPayAmount(previewInput(result.preview, tokenIn));
     },
   });
+
+  useEffect(() => {
+    if (!wallet || !tokenIn || !quoteResult || quoteResult.sourceId !== 'routefi') return;
+    if (!isPreviewFresh || batchSettings.gasSavingEnabled || status !== 'previewReady') return;
+
+    let cancelled = false;
+    // 未开启“节省 Gas”时提前读取 allowance；需要授权就主动把主按钮切到授权态。
+    import('../../routefi/onchain/final-quote')
+      .then((module) =>
+        module.buildRouteFiOnchainFinalQuote({
+          chainId,
+          quote: quoteResult,
+          inputToken: tokenIn,
+          account: wallet.account,
+        }),
+      )
+      .then((nextFinalQuote) => {
+        if (cancelled) return;
+        setFinalQuote(nextFinalQuote);
+        if (nextFinalQuote.needApprove) setStatus('approveReady');
+      })
+      .catch(() => {
+        // 主动检测失败不覆盖当前报价；用户点击提交时仍会走正式 final quote 并展示错误。
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    batchSettings.gasSavingEnabled,
+    chainId,
+    currentQuoteKey,
+    isPreviewFresh,
+    quoteResult,
+    status,
+    tokenIn,
+    wallet,
+  ]);
+
   useTokenPricePolling({
     enabled: Boolean(tokenIn || tokenOut),
     client: gecko,

@@ -31,7 +31,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 风险检测 | 已实现 GoPlus 风险入口、盾牌状态、详情弹层、常用代币过滤 |
 | 交易提交 | 普通兑换已本地构造 `SwapExecutor` calldata，ERC20 授权 spender 为 `SwapExecutor`，继续复用 gas 档位、hash 展示、区块浏览器跳转、全局链上交易提示和 EIP-5792 批量路径 |
 | 交易历史 | 已实现本地历史弹层，覆盖 Swap、授权、批量交易、流动性添加/撤出/领取/清理等链上请求和 hash 跳转 |
-| EIP-5792 | 已实现钱包能力判断；“节省 Gas”开启且钱包支持时批量交易并应用 gas 档位，不支持或关闭时拆分授权/交易 |
+| EIP-5792 | 已实现钱包能力判断；“节省 Gas”开启且钱包支持时批量交易并应用 gas 档位，不支持或关闭时拆分授权/交易；关闭“节省 Gas”时会在报价确认后预检授权，需授权则主动显示授权按钮 |
 | K 线 | 已实现 K 线弹层、输入/输出代币切换、通用 K 线数据 hook、坐标和价格展示 |
 | 询价架构 | 已实现 `QuoteSource`、registry、RouteFi Onchain source、Four/Flap lazy source；RouteFi source 使用 `QuoteEngine` static call，final quote 使用本地 `SwapExecutor` 交易构造 |
 | 轮询 | 已实现询价轮询和 USD 现价轮询，失败静默 |

@@ -16,7 +16,7 @@
 | `assets/App-*.js` | 124.03KB | 主应用逻辑；minified 399.31KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于首屏预算 |
 | `assets/wallet-client-*.js` | 5.37KB | `viem` 钱包客户端与发送交易逻辑 |
 | `assets/transactions-*.js` | 0.73KB | swap 交易提交入口 |
-| `assets/final-quote-*.js` | 1.11KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前动态加载 |
+| `assets/final-quote-*.js` | 1.11KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前或非批量授权预检时动态加载 |
 | `assets/token-balances-*.js` | 0.48KB | 钱包余额缓存与批量读取调度，按需加载 |
 | `assets/balances-*.js` | 0.96KB | 钱包余额链上读取，按需加载 |
 | `assets/liquidity-transactions-*.js` | 1.12KB | 流动性交易提交入口，按需加载 |
@@ -60,7 +60,7 @@
 - 入口先做浏览器能力检测，不支持 `BigInt` 等 Web3 必需能力时不加载主应用。
 - Token selector、设置、钱包详情、交易历史、K 线、风险详情等弹层按需加载。
 - FourMeme / Flap 内盘 resolver、source 和交易构造使用动态 import，ABI 和内盘逻辑不进入首屏主包。
-- RouteFi Onchain final quote builder 使用动态 import，`SwapExecutor` calldata、ERC20 approve 编码和 allowance 读取只在提交前加载；`QuoteEngine` public client 的 viem HTTP transport 也通过动态 import 拆分。
+- RouteFi Onchain final quote builder 使用动态 import，`SwapExecutor` calldata、ERC20 approve 编码和 allowance 读取只在提交前或关闭“节省 Gas”的授权预检时加载；`QuoteEngine` public client 的 viem HTTP transport 也通过动态 import 拆分。
 - `/liquidity` 页面和 Pancake/Uniswap V2/V3/V4 adapter 使用动态 import，流动性页面不进入 `/swap` 首屏。
 - 流动性添加 tab 的 `AddLiquidityPanel` 使用动态 import，管理 tab 首次打开不加载 V3 添加表单和简化区间 UI。
 - V3 总预算/双币数量自动拆分与 TickMath 拆成 `v3-auto-amounts`、`ticks` 按需 chunk，只有用户输入 V3 金额或协议 adapter 需要时加载。

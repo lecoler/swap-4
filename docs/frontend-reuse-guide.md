@@ -116,7 +116,7 @@
 | `resolveGasSpeedOverrides`、`applyGasOverridesToTx` | `src/wallet/gas-overrides.ts` | 将交易速度选择转换为交易 gas 参数，并清理冲突 fee 字段 | `SwapPage`、`LiquidityPage`、交易工具 |
 | `submitApproveTx`、`submitSwapTx`、`submitBatchedFinalQuote` | `src/wallet/transactions.ts` | 普通兑换授权、提交和 EIP-5792 批量交易，支持 gas overrides；批量路径由“节省 Gas”开关控制 | `SwapPage` |
 | `RouteFiOnchainQuoteSource` | `src/quotes/routefi-onchain-quote-source.ts` | BSC 普通兑换 RouteFi CA 询价源，使用 `QuoteEngine` static call，并把 `{ params, quote, config }` raw 数据交给 final quote builder | `SwapPage` 的默认 `QuoteSource` registry |
-| `buildRouteFiOnchainFinalQuote` | `src/routefi/onchain/final-quote.ts` | 将 RouteFi Onchain quote 转成 `SwapExecutor` swap calldata，并按 allowance 生成可选 approve tx，兼容现有 `FinalQuote`、gas overrides 和 EIP-5792 批量路径 | `SwapPage` 提交前动态加载 |
+| `buildRouteFiOnchainFinalQuote` | `src/routefi/onchain/final-quote.ts` | 将 RouteFi Onchain quote 转成 `SwapExecutor` swap calldata，并按 allowance 生成可选 approve tx，兼容现有 `FinalQuote`、gas overrides 和 EIP-5792 批量路径；关闭“节省 Gas”时，`SwapPage` 会在报价确认后预检授权并主动展示授权按钮 | `SwapPage` 提交前或非批量授权预检时动态加载 |
 | `submitAtomicBatchIfAvailable` | `src/wallet/tx-batch.ts` | 钱包支持且“节省 Gas”开启时提交原子批量交易，支持 gas overrides | `SwapPage`、流动性交易流程 |
 | `notifyTxSubmitted`、`notifyTx`、`useTxNotifications` | `src/tx/tx-notifications.ts`、`src/tx/use-tx-notifications.ts` | 全局链上交易提示 store 和订阅 hook | `SwapPage`、`LiquidityPage`、`TxToast` |
 | `readTradeHistory`、`saveTradeRecord`、`clearTradeHistory` | `src/history/trade-history.ts` | 本地链上历史记录存储，兼容旧 Swap 记录并支持授权、批量和流动性动作 | `AppShell`、`SwapPage`、`LiquidityPage` |
