@@ -1,18 +1,19 @@
 # MomoSwap Four/Flap 内盘询价接入开发计划
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
+> 2026-06-19 维护备注：本文档保留为历史参考。旧 RouteFi Java API 询价方案已弃用，普通兑换当前最新标准见 `docs/routefi-onchain-integration.md`。
 
-**Goal:** 在不引入 Worker、且后端不支持 FourMeme / Flap 内盘询价的前提下，重构询价架构，让普通兑换走 RouteFi，Four/Flap 内盘完全走前端直连合约询价。
+**Goal:** 在不引入 Worker、且后端不支持 FourMeme / Flap 内盘询价的前提下，重构询价架构；该历史计划里的普通兑换 RouteFi source 后续按 Onchain CA 标准迁移，Four/Flap 内盘完全走前端直连合约询价。
 
-**Architecture:** 采用 `QuoteSource` 插件式架构：页面只发起统一询价请求，由 registry 根据链、代币、金额和池类型选择 RouteFi、FourMeme 或 Flap。Four/Flap 命中后不请求后端 RouteFi，也不使用 RouteFi 兜底；Four/Flap 逻辑按需懒加载，首屏不加载内盘合约 ABI 与报价实现。
+**Architecture:** 采用 `QuoteSource` 插件式架构：页面只发起统一询价请求，由 registry 根据链、代币、金额和池类型选择 RouteFi、FourMeme 或 Flap。Four/Flap 命中后不请求旧 RouteFi Java API，也不使用普通兑换 RouteFi source 兜底；Four/Flap 逻辑按需懒加载，首屏不加载内盘合约 ABI 与报价实现。
 
-**Tech Stack:** React、TypeScript、Vite、viem/EIP-1193、现有 multicall、现有 RouteFi API、现有 token registry、Vitest。
+**Tech Stack:** React、TypeScript、Vite、viem/EIP-1193、现有 multicall、历史 RouteFi API、现有 token registry、Vitest。
 
 ---
 
 ## 当前执行状态
 
-更新时间：2026-06-04
+更新时间：2026-06-19
 
 已完成：
 
@@ -56,7 +57,7 @@ Four/Flap 接入重点：
 - 询价轮询可复用。
 - 交易提交仍走现有钱包交易能力。
 - 内盘模块懒加载，避免影响首屏启动。
-- 明确后端 RouteFi 不参与 Four/Flap 内盘报价。
+- 明确旧 RouteFi Java API 不参与 Four/Flap 内盘报价。
 
 ---
 
@@ -65,11 +66,11 @@ Four/Flap 接入重点：
 ### V1 接入目标
 
 - 新增统一询价源架构。
-- 将当前 RouteFi 询价封装成 `RouteFiQuoteSource`。
+- 将当时的 RouteFi 询价封装成 `RouteFiQuoteSource`。
 - 新增 FourMeme 内盘询价源设计。
 - 新增 Flap 内盘询价源设计。
 - 询价轮询支持多 source。
-- source 选择规则支持“内盘命中只走内盘；普通兑换只走 RouteFi”。
+- source 选择规则支持“内盘命中只走内盘；普通兑换只走 RouteFi source”，其中 RouteFi source 后续按 Onchain CA 标准迁移。
 - 内盘 ABI、合约读取和报价逻辑延迟加载。
 - 为后续迁移 MuskSwap Four/Flap 交易按钮、交易详情和提交逻辑预留数据结构。
 
@@ -79,7 +80,7 @@ Four/Flap 接入重点：
 - 不做多源并发竞价。
 - 不做 AMM 本地路由。
 - 不做完整 Four/Flap 交易提交 UI。
-- 不改现有 RouteFi 交易主流程。
+- 不改当时现有 RouteFi 交易主流程；旧 Java API 主流程后续已标记弃用。
 
 ---
 
@@ -197,7 +198,7 @@ export interface QuoteSource {
 
 **实现要求：**
 
-- 将当前 `/v1/swap-preview` 调用包装进 `RouteFiQuoteSource`。
+- 历史实现曾将旧 API `/v1/swap-preview` 调用包装进 `RouteFiQuoteSource`；新代码应按 Onchain CA 方案改为 `QuoteEngine` static call。
 - 保留现有 quote mapping、错误处理、隐藏冗余提示逻辑。
 - 返回统一 `QuoteResult`。
 - 不改变当前交易提交逻辑。
@@ -243,7 +244,7 @@ export interface InternalPoolMatch {
 
 - 能判断当前交易对是否为 FourMeme。
 - 能判断当前交易对是否为 Flap。
-- 无法判断为内盘时返回 `undefined`，按普通兑换走 RouteFi。
+- 无法判断为内盘时返回 `undefined`，按普通兑换走 RouteFi source。
 
 ---
 
@@ -348,16 +349,16 @@ RouteFiQuoteSource priority: 10
 
 1. 当前交易对命中 FourMeme，则优先 FourMeme。
 2. 当前交易对命中 Flap，则优先 Flap。
-3. FourMeme / Flap 命中后，不请求 RouteFi，不使用后端兜底。
+3. FourMeme / Flap 命中后，不请求旧 RouteFi Java API，不使用普通兑换 RouteFi source 兜底。
 4. FourMeme / Flap 不支持当前方向或报价失败时，保留旧报价；没有旧报价则显示当前组合暂不可报价。
-5. 没命中内盘时，默认 RouteFi。
+5. 没命中内盘时，默认普通兑换 RouteFi source。
 
 **验收：**
 
 - registry 只负责选择，不负责 UI。
 - 新增 source 不需要改 `SwapPage`。
 - source 支持动态 import。
-- 内盘交易对不会触发 `/v1/swap-preview`。
+- 内盘交易对不会触发旧 API `/v1/swap-preview`。
 
 ---
 
@@ -381,7 +382,7 @@ RouteFiQuoteSource priority: 10
 - 重新选择代币时清空旧预估值。
 - 请求失败静默保留旧报价。
 - 不展示“报价可能过期”等提示。
-- 内盘 source 失败时不切到 RouteFi。
+- 内盘 source 失败时不切到普通兑换 RouteFi source。
 
 **轮询间隔：**
 
@@ -440,7 +441,7 @@ QUOTE_INPUT_IDLE_MS = 1500;
 
 **改造要求：**
 
-- `SwapPage` 不直接调用 RouteFi preview。
+- `SwapPage` 不直接调用旧 RouteFi preview。
 - `SwapPage` 只构造 `QuoteRequestContext`。
 - 报价结果统一通过 `QuoteResult` 写入页面状态。
 - `SwapPage` 不负责判断 Four/Flap 是否走后端，判断统一交给 registry。
@@ -458,7 +459,7 @@ QUOTE_INPUT_IDLE_MS = 1500;
 - 用户体验与当前 RouteFi 版本一致。
 - 输入金额后交易明细动画仍正常。
 - Four/Flap 命中后可以显示对应 DEX 类型和路径。
-- Four/Flap 命中后不会出现后端 RouteFi 报价错误。
+- Four/Flap 命中后不会出现旧 RouteFi Java API 报价错误。
 
 ---
 
@@ -527,7 +528,7 @@ git diff --check
 
 - Four/Flap 合约地址、helper 地址、raised token 配置需要从 MuskSwap 源码迁移并二次核对。
 - exactOut 在 Flap 中可能不完整支持，第一版可以只支持 exactIn。
-- 内盘报价失败时不能切换到 RouteFi，因为后端不会支持 Four/Flap 内盘。
+- 内盘报价失败时不能切换到普通兑换 RouteFi source，因为普通兑换路径不会支持 Four/Flap 内盘。
 - 内盘没有旧报价时，需要给交易按钮一个明确不可交易状态，比如“暂无报价”。
 - 动态 import 后需要避免测试环境 mock 困难。
 - 不能把 ABI 和大配置直接打进首屏主 chunk。
@@ -542,6 +543,6 @@ git diff --check
 - 不使用 Worker。
 - 询价轮询兼容 RouteFi/Four/Flap。
 - Four/Flap 完全由前端直连合约询价，不依赖后端。
-- Four/Flap 命中后不会调用 RouteFi 后端询价接口。
+- Four/Flap 命中后不会调用旧 RouteFi Java API 询价接口。
 - 首屏主包不因 Four/Flap 明显变大。
 - 后续正式搬 Four/Flap 交易提交时，不需要再次重写询价架构。

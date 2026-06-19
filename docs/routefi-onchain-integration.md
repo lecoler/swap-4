@@ -1,0 +1,134 @@
+# RouteFi Onchain CA 接入说明
+
+更新时间：2026-06-19
+
+本文档整理自 `docs/ca.html`，作为 MomoSwap 当前最新的普通兑换询价与交易接入规范。旧 RouteFi Java 后端 API 询价方案已经弃用；后续普通兑换应改为前端直连 RouteFi Onchain V1 的 `QuoteEngine` 和 `SwapExecutor`。
+
+## 当前结论
+
+| 项目 | 当前使用方案 |
+| --- | --- |
+| 询价 | 前端调用 `QuoteEngine.quoteBestExactInput.staticCall` / `quoteBestExactOutput.staticCall` |
+| 交易 | 用户钱包直接调用 `SwapExecutor` |
+| 授权 | 前端检查 ERC20 `allowance`，不足时授权 `SwapExecutor` |
+| 后端角色 | 不参与前端报价、路由、签名或提交交易；仅在后台扫块、测试池子、自动注册合格 V4 池 |
+| 旧 API | `/v1/quote`、`/v1/swap-preview`、`/v1/signed-quote`、`/v1/signed-multihop-quote` 全部弃用 |
+
+## BSC 硬编码配置
+
+当前生产可用链只有 BSC Mainnet。其他链可以保留 disabled 配置，但不能展示为可交易入口。
+
+| 配置项 | 值 |
+| --- | --- |
+| Chain ID | `56` |
+| Chain Name | `BNB Smart Chain` |
+| Native Token | `BNB` |
+| BNB sentinel | `0x0000000000000000000000000000000000000000` |
+| QuoteEngine | `0x37c056B6AE981294607A275340e5e14ecc3dB319` |
+| SwapExecutor | `0xF1a6Ed9199BeD4332ABCe3dF59Bef0e0979B6f12` |
+| WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
+| USDT | `0x55d398326f99059fF775485246999027B3197955` |
+| USDC | `0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d` |
+| 默认滑点 | `100` bps |
+| 默认 deadline | `300` 秒 |
+
+前端配置里不要放 Registry、Adapter、QuoteModule、owner、keeper、私钥或 RPC key。
+
+## 参数规则
+
+### Base Token
+
+`BNB / WBNB / USDT / USDC` 是当前 base token。用户选择 BNB 时，quote 和 swap 参数使用 `ZERO_ADDRESS`；判断 base token 时应把 `ZERO_ADDRESS` 规范化成 WBNB。
+
+### FeeMode
+
+| 值 | 名称 | 使用规则 |
+| --- | --- | --- |
+| `0` | `FROM_INPUT` | base -> token、base -> base |
+| `1` | `FROM_OUTPUT` | token -> base |
+| `2` | `FROM_OUTPUT_CONVERT` | 不使用，合约会返回 `FEE_MODE_UNSUPPORTED` |
+
+两个 token 都不是 base token 时，前端应直接阻止交易并提示 `TOKEN_TO_TOKEN_NOT_ALLOWED`。
+
+## Mode A：默认 Exact Input 流程
+
+Mode A 是默认方案：先 quote 拿 route，再把 route 传给 `SwapExecutor`。交易内会重新 quote 同一路由，并校验 `userMinOut`。
+
+1. 确认钱包网络为 BSC `chainId=56`。
+2. 构造 `QuoteParams`：
+   - `tokenIn`
+   - `tokenOut`
+   - `amountIn`
+   - `amountOut = 0`
+   - `feeMode = inferFeeMode(...)`
+3. 使用 `QuoteEngine.quoteBestExactInput.staticCall(params, slippageBps)`。
+4. 如果 `quote.ok=false`，展示 `QuoteResult.reason`，不要伪造报价。
+5. 如果输入是 ERC20，检查并授权 `SwapExecutor` 至少 `amountIn`。
+6. 调用 `SwapExecutor.swapExactInputWithRoute(params, quote.route, quote.amountOutMin, recipient, deadline)`。
+7. BNB exact input 时，交易 `value = amountIn`；ERC20 exact input 时，`value = 0`。
+8. 等待 receipt，刷新余额和交易历史。
+
+## Exact Output
+
+Exact output 用于用户必须收到固定数量 token 的场景，但不是默认推荐。部分 Infinity / UniV4 路由可能不支持 exact output。
+
+规则：
+
+- `amountIn = 0`
+- `amountOut = requestedAmountOut`
+- 使用 `QuoteEngine.quoteBestExactOutput.staticCall(...)`
+- ERC20 exact output 授权额度至少为 `quote.maxAmountIn`
+- BNB exact output 时，交易 `value = quote.maxAmountIn`，多余 BNB 由合约退款
+- 不支持时提示用户切回 exact input
+
+## Mode B：Fast Swap
+
+Mode B 不传 route，交易里由 `SwapExecutor` 调 `QuoteEngine.quoteBest...` 找当前最佳路线。它适合“一键交易”，但 UI 仍必须先做 indicative quote。
+
+规则：
+
+- 先调用 Mode A quote 获取 `amountOutMin`
+- `userMinOut` 不能传 `0`
+- 调用 `swapBestExactInput(params, quote.amountOutMin, recipient, deadline)`
+- BNB / ERC20 的 `value` 和授权规则同 Mode A
+
+## 新开盘池子
+
+后台 Launch Fast 会扫新 V4 / Infinity 池，测试合格后自动注册。前端不要注册池，也不要提交 pool 注册交易。
+
+用户刚打开新盘时可能遇到：
+
+- `NO_ROUTE`
+- `QUOTE_FAILED`
+
+前端处理：
+
+- 不展示假报价。
+- 显示“正在发现/验证池子，请稍后重试”。
+- 每 2-5 秒重新 quote 一次，最多轮询 60-90 秒。
+- 轮询期间只调用 `QuoteEngine.quoteBestExactInput.staticCall`，不要发交易。
+
+## 错误处理
+
+| 错误 | 含义 | 前端处理 |
+| --- | --- | --- |
+| `NO_ROUTE` | 没有可执行路由 | 新盘可轮询；普通交易提示暂无可用流动性 |
+| `QUOTE_FAILED` | 候选池报价失败或 route 重报价失败 | 提示报价失败，允许重试 |
+| `TOKEN_TO_TOKEN_NOT_ALLOWED` | 两个 token 都不是 base token | 禁止 token -> token，要求一边是 base token |
+| `REQUOTE_BELOW_MIN_OUT` | 交易内重报价低于用户保护值 | 提示价格变化，重新报价 |
+| `MAX_AMOUNT_IN_EXCEEDED` | exact output 所需输入超过用户上限 | 重新 quote 或提高 maxAmountIn |
+| `REQUESTED_AMOUNT_OUT_NOT_MET` | exact output 实际收到不足 | 重新 quote |
+| `TAX_TOO_HIGH` | token 税费超过安全配置 | 阻止交易，提示 token 税费过高 |
+| `EXPIRED` | deadline 已过 | 重新发起交易 |
+| `UNSUPPORTED_EXACT_OUTPUT_PROTOCOL` | 某些 V4/Infinity 路由不支持 exact output | 建议用户切回 exact input |
+
+## 最短接入顺序
+
+1. 新增 RouteFi Onchain 硬编码配置。
+2. 新增 `QUOTE_ENGINE_ABI`、`SWAP_EXECUTOR_ABI`、`ERC20_ABI`。
+3. 把普通兑换 quote source 从 Java API 改为 `QuoteEngine.staticCall`。
+4. 把普通兑换提交从后端 calldata 改为 `SwapExecutor` 合约调用。
+5. 保留 FourMeme / Flap 内盘直连合约逻辑，不回退旧 RouteFi API。
+6. 更新交易明细和错误文案，展示实际 `amountOutMin` / `maxAmountIn`。
+7. 移除 `/v1/swap-preview`、`/v1/signed-multihop-quote` 在普通兑换主路径中的依赖。
+
