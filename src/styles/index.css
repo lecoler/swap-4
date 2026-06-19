@@ -344,6 +344,58 @@ button:disabled {
   color: var(--muted);
 }
 
+.route-path-with-hops {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.route-path-segment {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.route-token-node {
+  white-space: nowrap;
+}
+
+.route-hop {
+  align-items: center;
+  color: var(--muted);
+  display: inline-grid;
+  gap: 2px;
+  justify-items: center;
+  min-width: 54px;
+}
+
+.route-hop-arrow-svg {
+  display: block;
+  height: 18px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.2;
+  width: 54px;
+}
+
+.route-hop-arrow-svg path {
+  fill: none;
+}
+
+.route-hop-badge {
+  align-items: center;
+  color: var(--text);
+  display: inline-flex;
+  font-size: 11px;
+  font-weight: 760;
+  gap: 4px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
 .token-avatar {
   display: inline-flex;
   flex: 0 0 auto;
