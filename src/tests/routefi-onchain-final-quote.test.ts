@@ -4,7 +4,12 @@ import { ZERO_ADDRESS } from '../config/chains';
 import { ERC20_ABI, SWAP_EXECUTOR_ABI } from '../routefi/onchain/abi';
 import { FeeMode } from '../routefi/onchain/fee-mode';
 import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
-import type { RouteFiOnchainRawQuote } from '../routefi/onchain/types';
+import type {
+  QuoteParams,
+  RouteFiOnchainQuoteResult,
+  RouteFiOnchainRawQuote,
+  RouteFiOnchainRoute,
+} from '../routefi/onchain/types';
 import type { Token } from '../routefi/types';
 import type { QuoteResult } from '../quotes/quote-source';
 import { buildRouteFiOnchainFinalQuote } from '../routefi/onchain/final-quote';
@@ -37,7 +42,14 @@ const meme: Token = {
   decimals: 18,
 };
 
-function rawQuote(overrides: Partial<RouteFiOnchainRawQuote> = {}): RouteFiOnchainRawQuote {
+interface RawQuoteOverrides {
+  params?: Partial<QuoteParams>;
+  quote?: Partial<Omit<RouteFiOnchainQuoteResult, 'route'>> & {
+    route?: Partial<RouteFiOnchainRoute>;
+  };
+}
+
+function rawQuote(overrides: RawQuoteOverrides = {}): RouteFiOnchainRawQuote {
   const config = getRouteFiOnchainConfig(56);
   if (!config.enabled) throw new Error('BSC RouteFi Onchain config missing');
   const base: RouteFiOnchainRawQuote = {
