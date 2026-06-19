@@ -36,7 +36,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 询价架构 | 已实现 `QuoteSource`、registry、RouteFi source、Four/Flap lazy source |
 | 轮询 | 已实现询价轮询和 USD 现价轮询，失败静默 |
 | 兼容性 | 已实现 BigInt 等运行时能力检测，旧内核显示升级提示 |
-| 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择、V2/V3/V4 添加与管理基础流程；添加 tab 的表单和 V3 自动金额/TickMath 计算继续二级按需加载，避免拖慢流动性页首个 chunk；V3 添加流动性已改为简化流程，提供 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口；右侧为 `输入金额` 区，价格可靠时显示带 `$` 前缀的总投入金额自动拆分，无可靠价格时隐藏总投入金额模块并保留双币数量输入；新池顶部展示“该 V3 池还未创建。”短提示，初始价格支持无边框“汇率分母”图标切换显示方向，“使用市价”按钮与 `初始价格` 子标题两端对齐，未输入初始价格时全部范围入口不可点；链上操作成功后会刷新池子、仓位和余额 |
+| 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择、V2/V3/V4 添加与管理基础流程；V3/V4 费率档位已外置为可横向比较的选项按钮，V4 的 CL/Bin 池类型不再藏在下拉中；添加 tab 的表单和 V3 自动金额/TickMath 计算继续二级按需加载，避免拖慢流动性页首个 chunk；V3 添加流动性已改为简化流程，提供 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口；右侧为 `输入金额` 区，价格可靠时显示带 `$` 前缀的总投入金额自动拆分，无可靠价格时隐藏总投入金额模块并保留双币数量输入；新池顶部展示“该 V3 池还未创建。”短提示，初始价格支持无边框“汇率分母”图标切换显示方向，“使用市价”按钮与 `初始价格` 子标题两端对齐，未输入初始价格时全部范围入口不可点；链上操作成功后会刷新池子、仓位和余额 |
 | 流动性 DEX | 已接入 Pancake/Uniswap V2、V3、V4 adapter，按 DEX 动态加载，支持链级配置和官方地址校验 |
 
 ## 当前有效计划
@@ -44,6 +44,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 文件 | 状态 |
 | --- | --- |
 | `docs/plans/2026-06-17-momoswap-simple-v3-liquidity-add.md` | 已执行 |
+| `docs/plans/2026-06-18-momoswap-v4-position-auto-discovery.md` | 待开发，Pancake Bin 用 Pancake explorer API，V4 CL 用 `nextTokenId + ownerOf` 扫描器 |
 | `docs/plans/2026-06-16-momoswap-openfour-internal-swap.md` | 待开发，已完成接入调研和任务拆分 |
 | `docs/plans/2026-06-10-momoswap-v3-liquidity-auto-amounts.md` | 已执行 |
 | `docs/plans/2026-06-10-momoswap-v3-liquidity-price-range-ui.md` | 已执行 |
@@ -62,7 +63,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | FourMeme / Flap exactOut | Flap 暂不支持 exactOut；FourMeme exactOut 已有交易构造测试，但仍不作为默认交易路径开放 |
 | 内盘边界状态 | 已接入 owner 检测、募集币校正和核心交易提交，发射完成、募集结束、不可交易等状态仍需继续按真实样本补齐 |
 | 多源最优报价 | 当前不做多源竞价，后续接更多内盘时再扩展 |
-| 流动性高级仓位发现 | V3/V4 CL 支持 position id 管理；Pancake Infinity Bin 仍需要用户输入 ERC1155 token ids，后续如引入索引器再扩展自动发现 |
+| 流动性高级仓位发现 | V4 自动发现已新增计划：Pancake Infinity Bin 直接接 Pancake explorer API，Pancake/Uniswap V4 CL 用 `nextTokenId + ownerOf` 批量扫描器，详见 `docs/plans/2026-06-18-momoswap-v4-position-auto-discovery.md` |
 | 流动性追加仓位 | 当前添加流动性以新建/基础添加路径为主，继续添加到已有 V3/V4 仓位可单独规划 |
 | 流动性 V3/V4 UI | V3 添加流动性简化流程已落地；V4/Bin 和剩余管理 UI 大改仍暂缓，详见 `docs/todo.md` |
 | 默认交易速度链级配置 | 当前已落统一 fallback 档位，后续补不同链最低/标准/快速/即时建议值，详见 `docs/todo.md` |
@@ -79,6 +80,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/todo.md` | 暂不适合立即执行但需要保留上下文的 TODO 备忘 |
 | `docs/plans/README.md` | 计划文件索引 |
 | `docs/plans/2026-06-17-momoswap-simple-v3-liquidity-add.md` | V3 添加流动性简化流程执行计划 |
+| `docs/plans/2026-06-18-momoswap-v4-position-auto-discovery.md` | V4 仓位自动发现计划 |
 | `docs/plans/2026-06-16-momoswap-openfour-internal-swap.md` | OpenFour 内盘独立接入计划 |
 | `docs/plans/2026-06-05-momoswap-four-flap-full-trade.md` | Four/Flap 内盘核心交易与边界状态计划 |
 | `docs/plans/2026-06-05-momoswap-liquidity-pair-management.md` | 流动性页面与 adapter 长期计划 |
