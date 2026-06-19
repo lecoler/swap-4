@@ -10,6 +10,7 @@
 | --- | --- | --- | --- | --- |
 | OpenFour 内盘接入 | 待开发 | `docs/plans/2026-06-16-momoswap-openfour-internal-swap.md` | 开发时按计划分模块提交 | `src/quotes/internal`、`src/pages/swap/SwapPage.tsx`、`src/quotes/internal/internal-trade-plan.ts` |
 | V4 仓位自动发现 | 待开发 | `docs/plans/2026-06-18-momoswap-v4-position-auto-discovery.md` | 开发时按计划分模块提交 | `src/liquidity/adapters/v4/*`、`src/liquidity/use-liquidity-position-lookup.ts` |
+| 兑换路径协议箭头整合 | 待开发 | `docs/plans/2026-06-19-momoswap-route-path-protocol-arrows.md` | 开发时按计划分模块提交 | `src/components/RoutePath.tsx`、`src/components/QuoteDetails.tsx`、`src/styles/index.css` |
 
 ## 暂缓事项
 
