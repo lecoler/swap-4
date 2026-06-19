@@ -49,7 +49,9 @@ describe('theme', () => {
 
   it('floats the route DEX icon inside the arrow line', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/styles/index.css'), 'utf8');
+    const routeHopBadgeBlock = css.match(/\.route-hop-badge\s*{[^}]*}/)?.[0] ?? '';
     expect(css).toMatch(/\.route-hop\s*{[\s\S]*?align-items:\s*center;[\s\S]*?display:\s*inline-flex;[\s\S]*?position:\s*relative;[\s\S]*?}/);
     expect(css).toMatch(/\.route-hop-badge\s*{[\s\S]*?background:\s*var\(--panel\);[\s\S]*?left:\s*50%;[\s\S]*?position:\s*absolute;[\s\S]*?top:\s*50%;[\s\S]*?transform:\s*translate\(-50%, -50%\);[\s\S]*?}/);
+    expect(routeHopBadgeBlock).not.toContain('box-shadow');
   });
 });

@@ -390,7 +390,6 @@ button:disabled {
   align-items: center;
   background: var(--panel);
   border-radius: 999px;
-  box-shadow: 0 0 0 2px var(--panel);
   color: var(--text);
   display: inline-flex;
   height: 20px;
