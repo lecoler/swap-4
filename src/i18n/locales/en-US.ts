@@ -8,6 +8,7 @@ export const enUS = {
   },
   common: {
     close: 'Close',
+    copied: 'Copied',
     loading: 'Loading',
     viewTxOnExplorer: 'View transaction on block explorer',
   },

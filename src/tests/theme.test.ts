@@ -34,10 +34,12 @@ describe('theme', () => {
     expect(css).toContain('--motion-normal: 200ms ease');
   });
 
-  it('scopes DEX type icons to 18px without changing the global asset icon size', () => {
+  it('scopes DEX type icons to 16px without changing the global asset icon size', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/styles/index.css'), 'utf8');
+    const dexTypeIconBlock = css.match(/\.dex-type-icon\s*{[^}]*}/)?.[0] ?? '';
     expect(css).toMatch(/\.asset-icon\s*{[\s\S]*?height:\s*24px;[\s\S]*?width:\s*24px;[\s\S]*?}/);
-    expect(css).toMatch(/\.dex-type-icon\s*{[\s\S]*?height:\s*18px;[\s\S]*?width:\s*18px;[\s\S]*?}/);
+    expect(dexTypeIconBlock).toContain('height: 16px;');
+    expect(dexTypeIconBlock).toContain('width: 16px;');
   });
 
   it('defines route hop arrow and badge styles', () => {
@@ -47,11 +49,12 @@ describe('theme', () => {
     expect(css).toContain('stroke-linecap: round');
   });
 
-  it('floats the route DEX icon inside the arrow line', () => {
+  it('floats the route DEX icon above the arrow without a background plate', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/styles/index.css'), 'utf8');
     const routeHopBadgeBlock = css.match(/\.route-hop-badge\s*{[^}]*}/)?.[0] ?? '';
     expect(css).toMatch(/\.route-hop\s*{[\s\S]*?align-items:\s*center;[\s\S]*?display:\s*inline-flex;[\s\S]*?position:\s*relative;[\s\S]*?}/);
-    expect(css).toMatch(/\.route-hop-badge\s*{[\s\S]*?background:\s*var\(--panel\);[\s\S]*?left:\s*50%;[\s\S]*?position:\s*absolute;[\s\S]*?top:\s*50%;[\s\S]*?transform:\s*translate\(-50%, -50%\);[\s\S]*?}/);
+    expect(css).toMatch(/\.route-hop-badge\s*{[\s\S]*?left:\s*40%;[\s\S]*?position:\s*absolute;[\s\S]*?top:\s*6%;[\s\S]*?transform:\s*translate\(-50%, -50%\);[\s\S]*?}/);
+    expect(routeHopBadgeBlock).not.toMatch(/background(?:-color)?:/);
     expect(routeHopBadgeBlock).not.toContain('box-shadow');
   });
 });

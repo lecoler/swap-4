@@ -319,8 +319,8 @@ button:disabled {
 }
 
 .dex-type-icon {
-  height: 18px;
-  width: 18px;
+  height: 16px;
+  width: 16px;
 }
 
 .dex-type-value,
@@ -362,7 +362,7 @@ button:disabled {
   white-space: nowrap;
 }
 
-/* DEX 图标浮在箭头中点，保证箭头主体和币符保持同一水平线。 */
+/* DEX 图标轻微偏到箭头左上方，保留箭头和币符的主轴对齐。 */
 .route-hop {
   align-items: center;
   color: var(--muted);
@@ -388,19 +388,14 @@ button:disabled {
 
 .route-hop-badge {
   align-items: center;
-  background: var(--panel);
-  border-radius: 999px;
   color: var(--text);
   display: inline-flex;
-  height: 20px;
   justify-content: center;
-  left: 50%;
+  left: 40%;
   line-height: 1;
-  padding: 1px;
   position: absolute;
-  top: 50%;
+  top: 6%;
   transform: translate(-50%, -50%);
-  width: 20px;
   z-index: 1;
 }
 
@@ -707,6 +702,14 @@ button:disabled {
   transform: rotate(-45deg);
 }
 
+.copy-icon-root {
+  display: inline-flex;
+  flex: 0 0 24px;
+  height: 24px;
+  position: relative;
+  width: 24px;
+}
+
 .copy-icon-button {
   align-items: center;
   background: transparent;
@@ -726,6 +729,25 @@ button:disabled {
 .copy-icon-button.copied {
   color: var(--accent);
   outline: 0;
+}
+
+.copy-feedback-popover {
+  background: var(--panel-elevated);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
+  border-radius: 999px;
+  bottom: calc(100% + 6px);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--shadow) 22%, transparent);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 720;
+  left: 50%;
+  line-height: 1;
+  padding: 6px 8px;
+  pointer-events: none;
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  z-index: 20;
 }
 
 .copy-icon {

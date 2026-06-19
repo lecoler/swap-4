@@ -36,7 +36,7 @@
 
 ## Route ProtocolType 路径展示
 
-`QuoteEngine` 返回的 `quote.route.legs[].protocolType` 用于普通兑换详情里的“兑换路径”箭头协议 badge。前端需要把它映射成人类可读名称，并复用现有池图标匹配逻辑，在每一跳箭头中心浮动显示对应 DEX 图标；完整协议名保留在 `title` / `aria-label` 中，不作为可见文本展示。
+`QuoteEngine` 返回的 `quote.route.legs[].protocolType` 用于普通兑换详情里的“兑换路径”箭头协议 badge。前端需要把它映射成人类可读名称，并复用现有池图标匹配逻辑，在每一跳箭头左上方浮动显示 16px 无底色 DEX 图标；完整协议名保留在 `title` / `aria-label` 中，不作为可见文本展示。
 
 | protocolType | DEX 类型 |
 | --- | --- |

@@ -11,11 +11,11 @@
 | 产物 | gzip 体积 | 说明 |
 | --- | ---: | --- |
 | `dist/index.html` | 0.31KB | 静态入口 HTML |
-| `assets/index-*.css` | 12.49KB | 全局样式 |
+| `assets/index-*.css` | 12.56KB | 全局样式 |
 | `assets/index-*.js` | 6.46KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 124.68KB | 主应用逻辑；minified 401.63KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于首屏预算 |
+| `assets/App-*.js` | 124.76KB | 主应用逻辑；minified 401.97KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于首屏预算 |
 | `assets/wallet-client-*.js` | 5.37KB | `viem` 钱包客户端与发送交易逻辑 |
-| `assets/transactions-*.js` | 0.73KB | swap 交易提交入口 |
+| `assets/transactions-*.js` | 0.72KB | swap 交易提交入口 |
 | `assets/final-quote-*.js` | 1.11KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前或非批量授权预检时动态加载 |
 | `assets/token-balances-*.js` | 0.48KB | 钱包余额缓存与批量读取调度，按需加载 |
 | `assets/balances-*.js` | 0.96KB | 钱包余额链上读取，按需加载 |
@@ -23,14 +23,14 @@
 | `assets/SwapChartDialog-*.js` | 3.51KB | K 线弹层，按需加载 |
 | `assets/TradeHistoryDialog-*.js` | 0.97KB | 历史记录弹层，按需加载 |
 | `assets/TokenSelector-*.js` | 1.93KB | 选择代币弹层，按需加载 |
-| `assets/SwapSettingsDialog-*.js` | 2.85KB | 设置弹层，按需加载 |
+| `assets/SwapSettingsDialog-*.js` | 2.86KB | 设置弹层，按需加载 |
 | `assets/TokenRiskDialog-*.js` | 1.06KB | 风险详情弹层，按需加载 |
 | `assets/Tooltip-*.js` | 3.92KB | 统一轻弹层与问号图标，按需加载 |
 | `assets/internal-pool-resolver-*.js` | 1.02KB | Four/Flap 内盘识别与募集币校正，按需加载 |
 | `assets/internal-trade-plan-*.js` | 0.91KB | Four/Flap 内盘交易构造，按需加载 |
 | `assets/fourmeme-quote-source-*.js` | 1.50KB | FourMeme 内盘询价，按需加载 |
 | `assets/flap-quote-source-*.js` | 1.43KB | Flap 内盘询价，按需加载 |
-| `assets/http-*.js` | 1.64KB | RouteFi Onchain / token metadata 等链上读取需要的 viem HTTP transport，动态加载 |
+| `assets/http-*.js` | 1.63KB | RouteFi Onchain / token metadata 等链上读取需要的 viem HTTP transport，动态加载 |
 | `assets/v2-adapter-base-*.js` | 1.87KB | 流动性 V2 adapter 基础逻辑，按需加载 |
 | `assets/v3-adapter-base-*.js` | 2.93KB | 流动性 V3 adapter 基础逻辑，按需加载 |
 | `assets/pancake-v4-adapter-*.js` | 4.33KB | Pancake Infinity V4 adapter，按需加载 |

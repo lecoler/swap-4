@@ -8,6 +8,7 @@ export const zhCN = {
   },
   common: {
     close: '关闭',
+    copied: '已复制',
     loading: '加载中',
     viewTxOnExplorer: '在区块浏览器查看交易',
   },

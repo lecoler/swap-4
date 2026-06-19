@@ -8,6 +8,7 @@ export const zhTW = {
   },
   common: {
     close: '關閉',
+    copied: '已複製',
     loading: '載入中',
     viewTxOnExplorer: '在區塊瀏覽器查看交易',
   },
