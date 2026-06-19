@@ -10,6 +10,13 @@ const usdt: Token = {
   decimals: 18,
 };
 
+const wbnb: Token = {
+  chainId: 56,
+  address: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c',
+  symbol: 'WBNB',
+  decimals: 18,
+};
+
 const worldCup: Token = {
   chainId: 56,
   address: '0x924fa68a0fc644485b8df8abfa0a41c2e7744444',
@@ -115,15 +122,43 @@ describe('QuoteDetails', () => {
     expect(dexRow?.textContent).not.toContain('PancakeSwap');
   });
 
-  it('uses the first RouteFi onchain protocol when choosing a multi-hop DEX icon', () => {
+  it('embeds RouteFi DEX protocols into the swap path instead of a separate DEX row', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_1',
+          quoteSide: 'EXACT_INPUT',
+          amountOutMin: '120000000000000000000',
+          route: {
+            label: 'PancakeSwap V2 -> Uniswap V4',
+            protocols: ['PancakeSwap V2', 'Uniswap V4'],
+            path: [usdt.address, wbnb.address, worldCup.address],
+          },
+        }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        tokens={[wbnb]}
+        slippageBps={500}
+      />,
+    );
+
+    const text = container.textContent ?? '';
+    expect(text).not.toContain('DEX 类型');
+    expect(text).toContain('兑换路径');
+    expect(text).toContain('V2');
+    expect(text).toContain('V4');
+    expect(container.querySelectorAll('.route-hop-badge img')).toHaveLength(2);
+  });
+
+  it('embeds internal pool protocol into the swap path arrow', () => {
     const { container } = render(
       <QuoteDetails
         preview={{
           previewQuoteId: 'pq_1',
           quoteSide: 'EXACT_INPUT',
           route: {
-            label: 'PancakeSwap V2 -> Uniswap V4',
-            protocols: ['PancakeSwap V2', 'Uniswap V4'],
+            label: 'FourMeme',
+            protocols: ['FourMeme'],
             path: [usdt.address, worldCup.address],
           },
         }}
@@ -133,12 +168,8 @@ describe('QuoteDetails', () => {
       />,
     );
 
-    const dexIcons = Array.from(container.querySelectorAll('.detail-value img')).map((img) => img.getAttribute('src'));
-    expect(dexIcons).toEqual(['/assets/pools/pancakev2.jpeg', '/assets/pools/uniswapv4.jpeg']);
-    const dexRow = Array.from(container.querySelectorAll('.detail-row')).find((row) => row.textContent?.includes('DEX 类型'));
-    expect(dexRow?.textContent).toContain('V2 -> V4');
-    expect(dexRow?.textContent).not.toContain('PancakeSwap');
-    expect(dexRow?.textContent).not.toContain('Uniswap');
+    expect(container.textContent).not.toContain('DEX 类型');
+    expect(container.querySelector('.route-hop-badge img')?.getAttribute('src')).toBe('/assets/pools/fourmemev2.jpeg');
   });
 
   it('shows only minimum receive amount for exact-input quotes', () => {
