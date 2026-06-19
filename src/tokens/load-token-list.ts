@@ -6,8 +6,16 @@ import { getCachedBackendTokens, setCachedBackendTokens } from './token-list-cac
 
 export function loadTokenList(
   chainId: number,
-  loadBackendTokens: () => Promise<Token[]>,
+  loadBackendTokens?: () => Promise<Token[]>,
 ): Promise<Token[]> {
+  const fallbackTokens = () =>
+    buildTokenRegistry(chainId, getCachedBackendTokens(chainId) ?? getCommonTokens(chainId), getCustomTokens(chainId)).tokens;
+
+  if (!loadBackendTokens) {
+    // CA 迁移后普通兑换不再请求旧 Java token list；无 loader 时只合并本地和自定义 token。
+    return Promise.resolve(fallbackTokens());
+  }
+
   return loadBackendTokens()
     .then((backendTokens) => {
       setCachedBackendTokens(chainId, backendTokens);

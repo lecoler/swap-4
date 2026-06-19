@@ -12,13 +12,13 @@ function getInitialLiquidityTokens(chainId: number): Token[] {
   return buildTokenRegistry(chainId, getCachedBackendTokens(chainId) ?? getCommonTokens(chainId), getCustomTokens(chainId)).tokens;
 }
 
-export function useLiquidityTokenRegistry(chainId: number, loadBackendTokens: LoadBackendTokens) {
+export function useLiquidityTokenRegistry(chainId: number, loadBackendTokens?: LoadBackendTokens) {
   const [tokens, setTokens] = useState<Token[]>(() => getInitialLiquidityTokens(chainId));
 
   useEffect(() => {
     let ignore = false;
     setTokens(getInitialLiquidityTokens(chainId));
-    loadTokenList(chainId, () => loadBackendTokens(chainId)).then((nextTokens) => {
+    loadTokenList(chainId, loadBackendTokens ? () => loadBackendTokens(chainId) : undefined).then((nextTokens) => {
       if (!ignore) setTokens(nextTokens);
     });
     return () => {

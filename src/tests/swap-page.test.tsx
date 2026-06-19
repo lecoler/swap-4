@@ -171,6 +171,18 @@ describe('SwapPage quote timing', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy());
   });
 
+  it('initializes tokens without requesting the deprecated RouteFi token list', async () => {
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    expect(fetcher.mock.calls.some(([input]) => String(input).includes('/v1/tokens'))).toBe(false);
+    expect(screen.getByText('BNB')).toBeTruthy();
+    expect(screen.getByText('USDT')).toBeTruthy();
+  });
+
   it('shows quote details only after the user enters an amount', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);

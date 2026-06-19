@@ -49,4 +49,14 @@ describe('loadTokenList', () => {
 
     expect(tokens.some((token) => token.symbol === 'CUS')).toBe(true);
   });
+
+  it('can load common and custom tokens without a backend loader', async () => {
+    saveCustomToken(customToken);
+
+    const tokens = await loadTokenList(56);
+
+    expect(tokens.some((token) => token.symbol === 'BNB')).toBe(true);
+    expect(tokens.some((token) => token.symbol === 'USDT')).toBe(true);
+    expect(tokens.some((token) => token.symbol === 'CUS')).toBe(true);
+  });
 });

@@ -386,7 +386,7 @@ export function SwapPage(props: SwapPageProps) {
     setTokenIn(selected.tokenIn);
     setTokenOut(selected.tokenOut);
     setTokenSelectionReady(true);
-    loadTokenList(chainId, () => routeFi.getTokens(chainId)).then((merged) => {
+    loadTokenList(chainId).then((merged) => {
       if (ignore) return;
       setTokens(merged);
       if (!tokenSelectionTouchedRef.current) {

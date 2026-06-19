@@ -58,7 +58,6 @@ import {
 } from '../../liquidity/liquidity-page-helpers';
 import { GeckoTerminalClient } from '../../market/geckoterminal';
 import { calculateUsdValuation, type ValuationResult } from '../../market/usd-valuation';
-import { RouteFiClient } from '../../routefi/client';
 import type { Token } from '../../routefi/types';
 import { decimalToUnits, percentDecimalAmount, trimDecimal, unitsToDecimal } from '../../swap/amount';
 import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../swap/slippage';
@@ -94,9 +93,7 @@ interface PendingAddLiquidityApproval {
 }
 
 const env = getEnv();
-const routeFi = new RouteFiClient(env.routeFiBaseUrl);
 const gecko = new GeckoTerminalClient(env.geckoTerminalBaseUrl);
-const loadLiquidityBackendTokens = (chainId: number) => routeFi.getTokens(chainId);
 const loadTokenSelector = () => import('../../components/TokenSelector').then((module) => module.TokenSelector);
 const loadSwapSettingsDialog = () => import('../../components/SwapSettingsDialog').then((module) => module.SwapSettingsDialog);
 // 添加面板包含 V3 区间与金额联动逻辑，进入添加 tab 后再加载，避免拖慢流动性页首屏。
@@ -185,7 +182,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
     selectedDexOption,
     selectedFeeTier,
   } = useLiquidityDexSelection(chainId);
-  const { tokens, importToken } = useLiquidityTokenRegistry(chainId, loadLiquidityBackendTokens);
+  const { tokens, importToken } = useLiquidityTokenRegistry(chainId);
   const [tokenA, setTokenA] = useState<Token>();
   const [tokenB, setTokenB] = useState<Token>();
   const { tokenABalance, tokenBBalance, reloadBalances } = useLiquidityTokenBalances({
