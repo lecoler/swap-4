@@ -2,9 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../config/chains';
 import { FlapQuoteSource } from '../quotes/internal/flap-quote-source';
 import { createQuoteSourceRegistry } from '../quotes/quote-source-registry';
-import { QuoteUnsupportedError, type QuoteRequestContext } from '../quotes/quote-source';
-import { RouteFiQuoteSource } from '../quotes/routefi-quote-source';
-import { RouteFiClient } from '../routefi/client';
+import { QuoteUnsupportedError, type QuoteRequestContext, type QuoteSource } from '../quotes/quote-source';
 import type { Token } from '../routefi/types';
 
 function flapContext(overrides: Partial<QuoteRequestContext> = {}): QuoteRequestContext {
@@ -38,8 +36,17 @@ function flapContext(overrides: Partial<QuoteRequestContext> = {}): QuoteRequest
 
 describe('FlapQuoteSource', () => {
   it('keeps Flap ahead of RouteFi when the pair is internal', async () => {
+    const routefi: QuoteSource = {
+      id: 'routefi',
+      name: 'RouteFi',
+      priority: 10,
+      supports: () => true,
+      quote: async () => {
+        throw new Error('not used');
+      },
+    };
     const registry = createQuoteSourceRegistry([
-      () => new RouteFiQuoteSource(new RouteFiClient('https://api.example.com')),
+      () => routefi,
       () => new FlapQuoteSource(),
     ]);
 

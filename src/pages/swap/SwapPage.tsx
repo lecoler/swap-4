@@ -62,7 +62,7 @@ import { PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS, useTokenPri
 
 const env = getEnv();
 const routeFi = new RouteFiClient(env.routeFiBaseUrl);
-const quoteRegistry = createDefaultQuoteSourceRegistry(routeFi);
+const quoteRegistry = createDefaultQuoteSourceRegistry();
 const gecko = new GeckoTerminalClient(env.geckoTerminalBaseUrl);
 const goPlus = new GoPlusClient(env.riskApiBaseUrl);
 const QUOTE_DEBOUNCE_MS = 200;
