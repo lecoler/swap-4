@@ -7,7 +7,7 @@
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
 | `2026-06-19-momoswap-routefi-onchain-ca-migration.md` | 已执行 | 已移除旧 Java API 询价/签名/代币列表依赖，普通兑换改为 `QuoteEngine` static call 和 `SwapExecutor` 钱包交易，并保留现有 `QuoteSource`、交易历史、gas 档位和 EIP-5792 复用路径。 |
-| `2026-06-19-momoswap-route-path-protocol-arrows.md` | 待开发 | 将 RouteFi / FourMeme / Flap 的 DEX 协议信息从独立“DEX 类型”行整合进“兑换路径”的 SVG 箭头段，每跳显示对应图标和短标签。 |
+| `2026-06-19-momoswap-route-path-protocol-arrows.md` | 已执行 | 已将 RouteFi / FourMeme / Flap 的 DEX 协议信息从独立“DEX 类型”行整合进“兑换路径”的 SVG 箭头段，每跳显示对应图标和短标签。 |
 | `2026-06-17-momoswap-simple-v3-liquidity-add.md` | 已执行 | 已完成 V3 添加流动性的简化流程：`10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口、`输入金额` 区、价格可靠时带 `$` 前缀的总投入金额主输入、无可靠价格时隐藏总投入金额模块、单币数量联动、V3 新池两行初始价格比例输入、无边框汇率分母图标和桌面两栏布局；未输入初始价格时全部范围入口不可点。 |
 | `2026-06-18-momoswap-v4-position-auto-discovery.md` | 待开发 | V4 仓位自动发现计划：Pancake Infinity Bin 直接使用 Pancake explorer API，Pancake/Uniswap V4 CL 使用 `nextTokenId + ownerOf` 批量扫描器，统一接入现有 `useLiquidityPositionLookup`。 |
 | `2026-06-16-momoswap-openfour-internal-swap.md` | 待开发 | OpenFour 内盘独立接入计划：复用现有 `QuoteSource`、内盘 resolver、交易构造、历史记录和全局链上交易提示，新增 BSC OpenFour 检测、询价、提交、明细和测试。 |
@@ -26,7 +26,7 @@
 
 | 模块 | 已实现内容 |
 | --- | --- |
-| RouteFi Onchain Swap | 基础 swap 表单、`QuoteEngine` static call 询价、`protocolType` 每跳 DEX 图标 + `V2/V3/V4` 短标签展示、`SwapExecutor` calldata 构造、授权/交易、EIP-5792 批量提交和交易记录已实现；旧 RouteFi Java API 代码已移除，最新普通兑换接入标准见 `docs/routefi-onchain-integration.md`。 |
+| RouteFi Onchain Swap | 基础 swap 表单、`QuoteEngine` static call 询价、`protocolType` 每跳 DEX 标签解析、兑换路径 SVG 箭头内嵌 DEX 图标 + `V2/V3/V4` 短标签展示、`SwapExecutor` calldata 构造、授权/交易、EIP-5792 批量提交和交易记录已实现；旧 RouteFi Java API 代码已移除，最新普通兑换接入标准见 `docs/routefi-onchain-integration.md`。 |
 | LVSwap/Transit 体验 | 本地估算、输入后不清空旧值、交易明细、价格影响、滑点设置、默认交易速度设置、移动端适配。 |
 | App Shell | Header、移动端导航、语言切换、主题切换、钱包详情弹层。 |
 | 选择代币 | Pancake 风格弹层、常用代币、导入代币、管理代币、自定义代币、复制地址、移动端底部弹层。 |

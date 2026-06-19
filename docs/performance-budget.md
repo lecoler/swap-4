@@ -10,16 +10,16 @@
 
 | 产物 | gzip 体积 | 说明 |
 | --- | ---: | --- |
-| `dist/index.html` | 0.32KB | 静态入口 HTML |
-| `assets/index-*.css` | 12.37KB | 全局样式 |
+| `dist/index.html` | 0.31KB | 静态入口 HTML |
+| `assets/index-*.css` | 12.48KB | 全局样式 |
 | `assets/index-*.js` | 6.46KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 124.45KB | 主应用逻辑；minified 400.68KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于首屏预算 |
+| `assets/App-*.js` | 124.67KB | 主应用逻辑；minified 401.72KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于首屏预算 |
 | `assets/wallet-client-*.js` | 5.37KB | `viem` 钱包客户端与发送交易逻辑 |
 | `assets/transactions-*.js` | 0.73KB | swap 交易提交入口 |
 | `assets/final-quote-*.js` | 1.11KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前或非批量授权预检时动态加载 |
 | `assets/token-balances-*.js` | 0.48KB | 钱包余额缓存与批量读取调度，按需加载 |
 | `assets/balances-*.js` | 0.96KB | 钱包余额链上读取，按需加载 |
-| `assets/liquidity-transactions-*.js` | 1.12KB | 流动性交易提交入口，按需加载 |
+| `assets/liquidity-transactions-*.js` | 1.14KB | 流动性交易提交入口，按需加载 |
 | `assets/SwapChartDialog-*.js` | 3.51KB | K 线弹层，按需加载 |
 | `assets/TradeHistoryDialog-*.js` | 0.97KB | 历史记录弹层，按需加载 |
 | `assets/TokenSelector-*.js` | 1.93KB | 选择代币弹层，按需加载 |
@@ -30,11 +30,11 @@
 | `assets/internal-trade-plan-*.js` | 0.91KB | Four/Flap 内盘交易构造，按需加载 |
 | `assets/fourmeme-quote-source-*.js` | 1.50KB | FourMeme 内盘询价，按需加载 |
 | `assets/flap-quote-source-*.js` | 1.43KB | Flap 内盘询价，按需加载 |
-| `assets/http-*.js` | 1.64KB | RouteFi Onchain / token metadata 等链上读取需要的 viem HTTP transport，动态加载 |
+| `assets/http-*.js` | 1.63KB | RouteFi Onchain / token metadata 等链上读取需要的 viem HTTP transport，动态加载 |
 | `assets/v2-adapter-base-*.js` | 1.87KB | 流动性 V2 adapter 基础逻辑，按需加载 |
 | `assets/v3-adapter-base-*.js` | 2.93KB | 流动性 V3 adapter 基础逻辑，按需加载 |
-| `assets/pancake-v4-adapter-*.js` | 4.31KB | Pancake Infinity V4 adapter，按需加载 |
-| `assets/uniswap-v4-adapter-instance-*.js` | 2.92KB | Uniswap V4 adapter，按需加载 |
+| `assets/pancake-v4-adapter-*.js` | 4.33KB | Pancake Infinity V4 adapter，按需加载 |
+| `assets/uniswap-v4-adapter-instance-*.js` | 2.94KB | Uniswap V4 adapter，按需加载 |
 | `assets/LiquidityPage-*.js` | 14.81KB | 流动性页面编排，按路由加载 |
 | `assets/AddLiquidityPanel-*.js` | 2.74KB | 添加流动性表单与 V3 简化区间 UI，进入添加 tab 后加载 |
 | `assets/v3-auto-amounts-*.js` | 0.61KB | V3 总预算/双币数量自动拆分计算，输入时按需加载 |
@@ -68,6 +68,7 @@
 - GeckoTerminal 现价使用内存缓存和 429 退避；GoPlus 风险使用内存缓存，均不阻塞首屏。
 - 现价轮询按场景调整频率：未输入金额时 30 秒刷新一次，输入金额后 15 秒刷新一次，页面隐藏时停止。
 - 交易明细的现价刷新进度环使用 SVG + CSS 动画，不使用定时 setState 推动进度。
+- 兑换路径的协议箭头使用内联 SVG 和现有本地池图标，不新增图片资源或第三方依赖。
 - 询价轮询只在页面可见、输入有效、状态满足时运行，避免后台浪费请求。
 
 ## 维护规则
