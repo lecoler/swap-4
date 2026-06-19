@@ -153,45 +153,8 @@ function mockRouteFiFinalQuote(finalQuote: FinalQuote = defaultFinalQuote): void
 }
 
 function createFetchMock(_tokenList = [bnb, usdt], _finalQuote?: Record<string, unknown>) {
-  return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  return vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
-    if (url.includes('/v1/client-session')) {
-      return new Response(JSON.stringify({ sessionToken: 'session_1' }), { status: 200 });
-    }
-    if (url.includes('/v1/tokens')) {
-      return new Response(JSON.stringify({ tokens: _tokenList }), { status: 200 });
-    }
-    if (url.includes('/v1/swap-preview')) {
-      const body = JSON.parse(String(init?.body));
-      const exactInputAmountOut = body.amountIn ? (BigInt(body.amountIn) * 300n).toString() : undefined;
-      return new Response(
-        JSON.stringify({
-          previewQuoteId: 'pq_1',
-          quoteSide: body.quoteSide,
-          expectedAmountOut: body.quoteSide === 'EXACT_INPUT' ? exactInputAmountOut : undefined,
-          amountOutMin: body.quoteSide === 'EXACT_INPUT' ? exactInputAmountOut : undefined,
-          maxAmountIn: body.quoteSide === 'EXACT_OUTPUT' ? '1000000000000000000' : undefined,
-          requestedAmountOut: body.quoteSide === 'EXACT_OUTPUT' ? body.amountOut : undefined,
-        }),
-        { status: 200 },
-      );
-    }
-    if (url.includes('/v1/signed-multihop-quote')) {
-      return new Response(
-        JSON.stringify(
-          _finalQuote ?? {
-            finalQuoteId: 'fq_1',
-            needApprove: false,
-            swapTx: {
-              to: '0x2222222222222222222222222222222222222222',
-              data: '0x1234',
-              value: '1000000000000000000',
-            },
-          },
-        ),
-        { status: 200 },
-      );
-    }
     if (url.includes('/token_security/')) {
       return new Response(
         JSON.stringify({
@@ -216,8 +179,8 @@ function previewCalls() {
   return vi.mocked(requestQuoteFromRegistry).mock.calls;
 }
 
-function deprecatedRouteFiApiCalls(fetcher: ReturnType<typeof createFetchMock>) {
-  return fetcher.mock.calls.filter(([input]) => /\/v1\/(client-session|tokens|swap-preview|signed-quote|signed-multihop-quote|quote)/.test(String(input)));
+function hasDeprecatedRouteFiApiCall(fetcher: ReturnType<typeof createFetchMock>) {
+  return fetcher.mock.calls.some(([input]) => String(input).includes('/v1/'));
 }
 
 async function flushEffects() {
@@ -274,7 +237,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     expect(previewCalls()).toHaveLength(1);
-    expect(deprecatedRouteFiApiCalls(fetcher)).toHaveLength(0);
+    expect(hasDeprecatedRouteFiApiCall(fetcher)).toBe(false);
     await waitFor(() => expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy());
   });
 
@@ -285,7 +248,7 @@ describe('SwapPage quote timing', () => {
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
 
-    expect(deprecatedRouteFiApiCalls(fetcher)).toHaveLength(0);
+    expect(hasDeprecatedRouteFiApiCall(fetcher)).toBe(false);
     expect(screen.getByText('BNB')).toBeTruthy();
     expect(screen.getByText('USDT')).toBeTruthy();
   });
@@ -519,19 +482,8 @@ describe('SwapPage quote timing', () => {
     expect(tokenButtons[1].getAttribute('aria-label')).toBe('BNB');
   });
 
-  it('does not overwrite a manual token choice after the background token list refreshes', async () => {
-    let resolveTokens: (response: Response) => void = () => undefined;
-    const tokenListPromise = new Promise<Response>((resolve) => {
-      resolveTokens = resolve;
-    });
-    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes('/v1/client-session')) {
-        return new Response(JSON.stringify({ sessionToken: 'session_1' }), { status: 200 });
-      }
-      if (url.includes('/v1/tokens')) return tokenListPromise;
-      return new Response(JSON.stringify({}), { status: 200 });
-    });
+  it('does not overwrite a manual token choice after the token list settles', async () => {
+    const fetcher = createFetchMock([bnb, usdt, usdc]);
     vi.stubGlobal('fetch', fetcher);
 
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
@@ -542,7 +494,6 @@ describe('SwapPage quote timing', () => {
     fireEvent.click(within(dialog).getAllByRole('button', { name: /BNB/ })[0]);
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '选择接收代币' })).toBeNull());
 
-    resolveTokens(new Response(JSON.stringify({ tokens: [bnb, usdt, usdc] }), { status: 200 }));
     await flushEffects();
 
     const tokenButtons = document.querySelectorAll('.amount-box .token-button');
@@ -607,7 +558,7 @@ describe('SwapPage quote timing', () => {
         account: wallet.account,
       }),
     ));
-    expect(fetcher.mock.calls.some(([input]) => String(input).includes('/v1/signed-multihop-quote'))).toBe(false);
+    expect(hasDeprecatedRouteFiApiCall(fetcher)).toBe(false);
     expect(confirm).not.toHaveBeenCalled();
     await waitFor(() =>
       expect(onTradeRecorded).toHaveBeenCalledWith(
