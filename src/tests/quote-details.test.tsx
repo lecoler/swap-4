@@ -109,6 +109,10 @@ describe('QuoteDetails', () => {
     );
 
     expect(container.querySelector('.detail-value img')?.getAttribute('src')).toBe('/assets/pools/pancakev3.jpeg');
+    expect(container.querySelector('.detail-value img')?.classList.contains('dex-type-icon')).toBe(true);
+    const dexRow = Array.from(container.querySelectorAll('.detail-row')).find((row) => row.textContent?.includes('DEX 类型'));
+    expect(dexRow?.textContent).toContain('V3');
+    expect(dexRow?.textContent).not.toContain('PancakeSwap');
   });
 
   it('uses the first RouteFi onchain protocol when choosing a multi-hop DEX icon', () => {
@@ -130,6 +134,10 @@ describe('QuoteDetails', () => {
     );
 
     expect(container.querySelector('.detail-value img')?.getAttribute('src')).toBe('/assets/pools/pancakev2.jpeg');
+    const dexRow = Array.from(container.querySelectorAll('.detail-row')).find((row) => row.textContent?.includes('DEX 类型'));
+    expect(dexRow?.textContent).toContain('V2 -> V4');
+    expect(dexRow?.textContent).not.toContain('PancakeSwap');
+    expect(dexRow?.textContent).not.toContain('Uniswap');
   });
 
   it('shows only minimum receive amount for exact-input quotes', () => {

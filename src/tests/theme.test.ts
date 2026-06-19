@@ -33,4 +33,10 @@ describe('theme', () => {
     expect(css).toContain('@keyframes sheetSlideUp');
     expect(css).toContain('--motion-normal: 200ms ease');
   });
+
+  it('scopes DEX type icons to 18px without changing the global asset icon size', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/index.css'), 'utf8');
+    expect(css).toMatch(/\.asset-icon\s*{[\s\S]*?height:\s*24px;[\s\S]*?width:\s*24px;[\s\S]*?}/);
+    expect(css).toMatch(/\.dex-type-icon\s*{[\s\S]*?height:\s*18px;[\s\S]*?width:\s*18px;[\s\S]*?}/);
+  });
 });

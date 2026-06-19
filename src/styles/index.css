@@ -318,6 +318,11 @@ button:disabled {
   width: 24px;
 }
 
+.dex-type-icon {
+  height: 18px;
+  width: 18px;
+}
+
 .token-avatar {
   display: inline-flex;
   flex: 0 0 auto;

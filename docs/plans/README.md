@@ -25,7 +25,7 @@
 
 | 模块 | 已实现内容 |
 | --- | --- |
-| RouteFi Onchain Swap | 基础 swap 表单、`QuoteEngine` static call 询价、`protocolType` 具体 DEX 类型/图标展示、`SwapExecutor` calldata 构造、授权/交易、EIP-5792 批量提交和交易记录已实现；旧 RouteFi Java API 代码已移除，最新普通兑换接入标准见 `docs/routefi-onchain-integration.md`。 |
+| RouteFi Onchain Swap | 基础 swap 表单、`QuoteEngine` static call 询价、`protocolType` DEX 图标 + `V2/V3/V4` 短标签展示、`SwapExecutor` calldata 构造、授权/交易、EIP-5792 批量提交和交易记录已实现；旧 RouteFi Java API 代码已移除，最新普通兑换接入标准见 `docs/routefi-onchain-integration.md`。 |
 | LVSwap/Transit 体验 | 本地估算、输入后不清空旧值、交易明细、价格影响、滑点设置、默认交易速度设置、移动端适配。 |
 | App Shell | Header、移动端导航、语言切换、主题切换、钱包详情弹层。 |
 | 选择代币 | Pancake 风格弹层、常用代币、导入代币、管理代币、自定义代币、复制地址、移动端底部弹层。 |
@@ -37,7 +37,7 @@
 | EIP-5792 | 支持钱包能力判断；“节省 Gas”开启且钱包支持时批量授权交易，不支持或关闭时拆分授权/交易按钮。 |
 | 浏览器兼容 | BigInt 等 Web3 运行时能力检测，旧内核显示升级提示。 |
 | K线 | K线弹层、输入/输出代币切换、通用 K 线数据 hook。 |
-| 询价架构 | `QuoteSource`、registry、RouteFi Onchain source、Four/Flap source、静默询价轮询；RouteFi source 已按最新 CA 文档迁移为链上 `QuoteEngine` static call，并从 route leg 显示具体 DEX。 |
+| 询价架构 | `QuoteSource`、registry、RouteFi Onchain source、Four/Flap source、静默询价轮询；RouteFi source 已按最新 CA 文档迁移为链上 `QuoteEngine` static call，并从 route leg 显示 DEX 图标和短标签。 |
 | 现价轮询 | USD 现价固定间隔刷新，失败静默，GeckoTerminal 429 退避。 |
 | Four/Flap 内盘 | BSC owner 检测、募集币自动校正、Flap 接收框只读、内盘交易明细、DEX 图标、授权、交易提交和历史记录。 |
 | 流动性页面 | `/liquidity` 懒加载、管理/添加双 tab、共享 DEX/费率/代币选择、添加 tab 后台查池、V3 简化添加流动性流程、市价初始化、汇率分母显示切换、价格可靠时总金额/tokenA/tokenB 三方联动、无可靠价格时隐藏总投入金额入口、管理 tab 查询仓位。V3 新池未输入初始价格前会禁用全部价格范围入口。 |

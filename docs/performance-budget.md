@@ -11,9 +11,9 @@
 | 产物 | gzip 体积 | 说明 |
 | --- | ---: | --- |
 | `dist/index.html` | 0.32KB | 静态入口 HTML |
-| `assets/index-*.css` | 12.31KB | 全局样式 |
+| `assets/index-*.css` | 12.32KB | 全局样式 |
 | `assets/index-*.js` | 6.46KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 124.31KB | 主应用逻辑；minified 400.20KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于首屏预算 |
+| `assets/App-*.js` | 124.37KB | 主应用逻辑；minified 400.44KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于首屏预算 |
 | `assets/wallet-client-*.js` | 5.37KB | `viem` 钱包客户端与发送交易逻辑 |
 | `assets/transactions-*.js` | 0.73KB | swap 交易提交入口 |
 | `assets/final-quote-*.js` | 1.11KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前或非批量授权预检时动态加载 |

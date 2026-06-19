@@ -33,7 +33,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 交易历史 | 已实现本地历史弹层，覆盖 Swap、授权、批量交易、流动性添加/撤出/领取/清理等链上请求和 hash 跳转 |
 | EIP-5792 | 已实现钱包能力判断；“节省 Gas”开启且钱包支持时批量交易并应用 gas 档位，不支持或关闭时拆分授权/交易；关闭“节省 Gas”时会在报价确认后预检授权，需授权则主动显示授权按钮 |
 | K 线 | 已实现 K 线弹层、输入/输出代币切换、通用 K 线数据 hook、坐标和价格展示 |
-| 询价架构 | 已实现 `QuoteSource`、registry、RouteFi Onchain source、Four/Flap lazy source；RouteFi source 使用 `QuoteEngine` static call，按 `protocolType` 显示具体 DEX 类型和图标，final quote 使用本地 `SwapExecutor` 交易构造 |
+| 询价架构 | 已实现 `QuoteSource`、registry、RouteFi Onchain source、Four/Flap lazy source；RouteFi source 使用 `QuoteEngine` static call，按 `protocolType` 显示 DEX 图标和 `V2/V3/V4` 短标签，final quote 使用本地 `SwapExecutor` 交易构造 |
 | 轮询 | 已实现询价轮询和 USD 现价轮询，失败静默 |
 | 兼容性 | 已实现 BigInt 等运行时能力检测，旧内核显示升级提示 |
 | 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择、V2/V3/V4 添加与管理基础流程；V3/V4 费率档位已外置为可横向比较的选项按钮，V4 的 CL/Bin 池类型不再藏在下拉中；添加 tab 的表单和 V3 自动金额/TickMath 计算继续二级按需加载，避免拖慢流动性页首个 chunk；V3 添加流动性已改为简化流程，提供 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口；右侧为 `输入金额` 区，价格可靠时显示带 `$` 前缀的总投入金额自动拆分，无可靠价格时隐藏总投入金额模块并保留双币数量输入；新池顶部展示“该 V3 池还未创建。”短提示，初始价格支持无边框“汇率分母”图标切换显示方向，“使用市价”按钮与 `初始价格` 子标题两端对齐，未输入初始价格时全部范围入口不可点；链上操作成功后会刷新池子、仓位和余额 |
