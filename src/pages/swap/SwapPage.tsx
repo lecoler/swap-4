@@ -9,7 +9,6 @@ import { GoPlusClient } from '../../risk/goplus';
 import { t } from '../../i18n';
 import { buildRiskCacheKey, getCachedRisk, setCachedRisk } from '../../risk/risk-cache';
 import { summarizeTokenRisk, type TokenRiskSummary } from '../../risk/token-risk';
-import { RouteFiClient } from '../../routefi/client';
 import { friendlyError } from '../../routefi/errors';
 import type { FinalQuote, PreviewQuote, Token } from '../../routefi/types';
 import { createDefaultQuoteSourceRegistry } from '../../quotes/default-quote-source-registry';
@@ -28,7 +27,7 @@ import {
   isQuoteRateUsable,
   type QuoteRate,
 } from '../../swap/quote-estimate';
-import { buildFinalQuoteRequest, buildPreviewRequest } from '../../swap/quote-mapping';
+import { buildPreviewRequest } from '../../swap/quote-mapping';
 import { quoteSideFromEditedSide, type EditedSide } from '../../swap/quote-mode';
 import { resolveStoredTokenSelection, storeTokenSelection } from '../../swap/token-selection';
 import { finishQuoteTiming, startQuoteTiming } from '../../swap/quote-timing';
@@ -61,7 +60,6 @@ import { useQuotePolling } from '../../hooks/useQuotePolling';
 import { PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS, useTokenPricePolling } from '../../hooks/useTokenPricePolling';
 
 const env = getEnv();
-const routeFi = new RouteFiClient(env.routeFiBaseUrl);
 const quoteRegistry = createDefaultQuoteSourceRegistry();
 const gecko = new GeckoTerminalClient(env.geckoTerminalBaseUrl);
 const goPlus = new GoPlusClient(env.riskApiBaseUrl);
@@ -371,13 +369,6 @@ export function SwapPage(props: SwapPageProps) {
   }
 
   useEffect(() => {
-    // session 只保存在内存中，符合后端文档建议，避免长期暴露给插件或 XSS。
-    routeFi
-      .createClientSession({ chainId, wallet: wallet?.account })
-      .catch(() => routeFi.setSessionToken(null));
-  }, [chainId, wallet?.account]);
-
-  useEffect(() => {
     let ignore = false;
     tokenSelectionTouchedRef.current = false;
     const initialTokens = initialTokenList(chainId);
@@ -626,7 +617,7 @@ export function SwapPage(props: SwapPageProps) {
       else setPayAmount(previewInput(cachedPreview, tokenIn));
     }
     const timeout = window.setTimeout(async () => {
-      const timing = startQuoteTiming('swap-preview');
+      const timing = startQuoteTiming('routefi-onchain-quote');
       try {
         const quoteResult = await requestQuoteFromRegistry(
           quoteRegistry,
@@ -922,8 +913,13 @@ export function SwapPage(props: SwapPageProps) {
       if (!nextFinal) {
         nextFinal =
           refreshed.quoteResult.sourceId === 'routefi'
-            ? await routeFi.getSignedMultihopQuote(
-                buildFinalQuoteRequest(refreshed.request, refreshed.preview, activeWallet.account),
+            ? await import('../../routefi/onchain/final-quote').then((module) =>
+                module.buildRouteFiOnchainFinalQuote({
+                  chainId,
+                  quote: refreshed.quoteResult as QuoteResult,
+                  inputToken: tokenIn as Token,
+                  account: activeWallet.account,
+                }),
               )
             : await import('../../quotes/internal/internal-trade-plan').then((module) =>
                 module.buildInternalFinalQuote({
