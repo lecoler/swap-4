@@ -1,6 +1,6 @@
 # MomoSwap Four/Flap 内盘完整交易接入计划
 
-更新时间：2026-06-19
+更新时间：2026-06-20
 
 ## 目标
 
@@ -19,7 +19,7 @@
 | Four/Flap 交易记录 | 已接入本地交易历史 |
 | Four/Flap 内盘检测增强 | 已接入 BSC owner 检测、募集币候选过滤和募集币自动校正 |
 | Four/Flap 交易明细展示 | 已接入内盘专属字段、DEX 图标和三语文案 |
-| Four/Flap exactOut | Flap 暂不支持；FourMeme 已有交易构造测试，但不作为默认交易路径开放 |
+| Four/Flap exactOut | FourMeme 已支持；Flap 明确不支持 exactOut，页面下方接收输入框只读 |
 
 ## 已确认约束与测试样本
 
@@ -46,7 +46,7 @@
 - 命中内盘后不能回退到 RouteFi final quote。
 - 内盘 ABI、提交逻辑、池配置继续懒加载，避免进入首屏主包。
 - 交易按钮状态复用现有 submit-state 思路，但必须区分 `routefi`、`fourmeme`、`flap`。
-- 第一阶段只支持 exactIn，保证链上交易路径清晰。
+- FourMeme 支持 exactIn/exactOut；Flap 只支持 exactIn，页面层禁止通过下方接收输入框触发 exactOut。
 - 第一阶段 Four/Flap 只在 BSC 启用；其它链直接跳过内盘 detector，继续走普通兑换 RouteFi source；该 source 后续按 Onchain CA 方案实现。
 - 风险检测仍只展示，不拦截、不二次确认。
 - Four/Flap 检测逻辑参考 MuskSwap，但要收敛为独立 detector，页面层不直接判断池类型。
@@ -228,7 +228,7 @@ export interface InternalTradeTxPlan {
 - Flap exactIn 买入可提交。
 - Flap exactIn 卖出可提交。
 - 使用测试代币 `0x4a7cae6e093e330881d8370bb370af8757fc7777` 完成买入/卖出路径验证，验收到拉起钱包确认页为止。
-- Flap 不支持 exactOut 时 UI 明确显示当前方向不可交易。
+- Flap 不支持 exactOut 时 UI 将下方接收输入框设为只读，避免进入不可交易方向。
 
 ## 六、Four/Flap 交易明细展示
 
@@ -403,7 +403,7 @@ git diff --check
 - Flap `getTokenV7` 返回字段需要按链上 ABI 精确映射。
 - MuskSwap Four/Flap 合约地址、spender、helper 地址需要逐链核对。
 - FourMeme / Flap 合约函数参数必须与链上版本完全匹配。
-- exactOut 暂不做，避免错误模拟出用户预期之外的最大支付。
+- FourMeme exactOut 已开放；Flap exactOut 继续不做，避免错误模拟出用户预期之外的最大支付。
 - EIP-5792 支持度依赖钱包，必须保留拆分授权/交易的回退路径。
 - 内盘交易失败不能回退 RouteFi，否则会产生错误路径。
 - 交易明细字段必须来自 quote/detection 上下文，不能为了展示在组件渲染时重复读链。

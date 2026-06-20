@@ -80,6 +80,7 @@ function buildApproveTx(token: Token, spender: `0x${string}`, amount: bigint): T
 
 function buildFourMemeSwapTx(raw: FourMemeRawQuote, inputToken: Token): TxPayload {
   if (raw.match.isSell) {
+    // FourMeme 卖出合约只暴露 sellToken(amount,minFunds)，exactOut 由报价层把 inputAmount 扩为最大可支付量并锁定 minFunds。
     return {
       to: raw.contracts.contract,
       data: encodeFunctionData({

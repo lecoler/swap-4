@@ -124,6 +124,45 @@ describe('buildInternalFinalQuote', () => {
     expect(decoded.args?.slice(1)).toEqual([300n, 105n]);
   });
 
+  it('builds a FourMeme exact-output sell transaction with capped token input', async () => {
+    readContractMock.mockResolvedValue(10n);
+    const quote = {
+      sourceId: 'fourmeme',
+      requestKey: 'four-sell-exact-out',
+      routeLabel: 'FourMeme',
+      routeTokens: [fourToken.address, usdt.address],
+      raw: {
+        kind: 'fourmeme',
+        quoteSide: 'exactOut',
+        match: {
+          kind: 'fourmeme',
+          mainTokenAddress: fourToken.address,
+          raisedTokenAddress: usdt.address,
+          isSell: true,
+        },
+        contracts: {
+          owner: '0x5c952063c7fc8610ffdb798152d69f0b9550762b',
+          contract: '0x5c952063c7fc8610ffdb798152d69f0b9550762b',
+          helper: '0xf251f83e40a78868fcfa3fa4599dad6494e46034',
+        },
+        tokenInfo: [] as unknown,
+        inputAmount: 105n,
+        requiredInputAmount: 100n,
+        outputAmount: 300n,
+        minOutputAmount: 300n,
+      },
+    } as QuoteResult;
+
+    const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: fourToken, account });
+    const decoded = decodeFunctionData({ abi: fourMemeAbi, data: finalQuote.swapTx.data });
+
+    expect(finalQuote.needApprove).toBe(true);
+    expect(finalQuote.approveTx?.to).toBe(fourToken.address);
+    expect(decoded.functionName).toBe('sellToken');
+    expect(decoded.args?.[0]?.toLowerCase()).toBe(fourToken.address.toLowerCase());
+    expect(decoded.args?.slice(1)).toEqual([105n, 300n]);
+  });
+
   it('builds approval and Flap swap transaction when ERC20 allowance is insufficient', async () => {
     readContractMock.mockResolvedValue(10n);
     const quote = {

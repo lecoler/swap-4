@@ -74,6 +74,14 @@ describe('AmountBox', () => {
     expect(container.querySelector('.quick-row')).toBeNull();
   });
 
+  it('marks amount input readonly when exact output is disabled by the caller', () => {
+    const { getByLabelText } = render(
+      <AmountBox label="接收" amount="" balance="1" readonly onAmount={vi.fn()} onToken={vi.fn()} />,
+    );
+
+    expect((getByLabelText('接收') as HTMLInputElement).readOnly).toBe(true);
+  });
+
   it('shows quick amount buttons only when a quick callback is provided', () => {
     const onQuick = vi.fn();
     const { getByText } = render(

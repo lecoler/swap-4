@@ -382,6 +382,7 @@ export function SwapPage(props: SwapPageProps) {
   const quoteIsOpenFourSell =
     quoteResult?.sourceId === 'openfour' &&
     Boolean(quoteResult.raw && typeof quoteResult.raw === 'object' && 'match' in quoteResult.raw && (quoteResult.raw as { match?: { isSell?: boolean } }).match?.isSell);
+  // Flap 当前只支持 swapExactInput，不开放 exactOut；命中 Flap 时直接锁定下方接收输入框。
   const receiveInputReadonly = internalModeKind === 'flap' || quoteResult?.sourceId === 'flap' || quoteIsOpenFourSell;
   const displayQuoteResult = selectDisplayQuoteResult({
     hasActiveAmount,

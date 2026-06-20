@@ -18,7 +18,7 @@
 | `2026-06-10-momoswap-chain-tx-feedback-and-history.md` | 已执行 | 已完成链上交易成功后的流动性数据刷新、全局交易提示层，以及将交易历史升级为覆盖所有链上请求的历史记录。 |
 | `2026-06-10-momoswap-gas-saving-batch-setting.md` | 已执行 | 已完成设置弹层新增“节省 Gas”全局开关，按钱包 atomic batch 能力控制 Swap 和流动性批量交易。 |
 | `2026-06-09-momoswap-gas-speed-settings.md` | 已执行 | 已完成设置弹层新增 gas 档位、流动性页面复用设置入口，并统一作用于 Swap、EIP-5792 和流动性链上交易。 |
-| `2026-06-05-momoswap-four-flap-full-trade.md` | 进行中 | Four/Flap 主计划。已完成 BSC owner 检测、募集币自动校正、exactIn 询价、交易明细、交易提交、授权与基础回归；后续继续按真实样本补发射完成、募集结束、不可交易等边界状态。 |
+| `2026-06-05-momoswap-four-flap-full-trade.md` | 进行中 | Four/Flap 主计划。已完成 BSC owner 检测、募集币自动校正、FourMeme exactIn/exactOut、Flap exactIn、交易明细、交易提交、授权与基础回归；Flap exactOut 明确不开发且接收输入框只读，后续继续按真实样本补发射完成、募集结束、不可交易等边界状态。 |
 | `2026-06-05-momoswap-liquidity-pair-management.md` | 进行中 | 流动性长期计划。已完成懒加载页面、DEX 配置、adapter registry、共享代币选择、V2/V3/V4 查询、添加、撤出、领取和部分空仓位清理；后续维护高级仓位发现和协议差异。 |
 | `2026-06-08-momoswap-liquidity-tabs-add-manage.md` | 已执行 | 已完成 `管理流动性 / 添加流动性` 双 tab 重构、共享选择状态、添加 tab 后台查池、管理 tab 查询仓位，以及 100% 撤出后的空仓位清理尝试。 |
 
@@ -40,7 +40,7 @@
 | K线 | K线弹层、输入/输出代币切换、通用 K 线数据 hook。 |
 | 询价架构 | `QuoteSource`、registry、RouteFi Onchain source、Four/OpenFour/Flap source、静默询价轮询；RouteFi source 已按最新 CA 文档迁移为链上 `QuoteEngine` static call，并从 route leg 为每跳输出 DEX 标签，UI 在路径箭头里只显示 DEX 图标。 |
 | 现价轮询 | USD 现价固定间隔刷新，失败静默，GeckoTerminal 429 退避。 |
-| Four/OpenFour/Flap 内盘 | Four/Flap BSC owner 检测、OpenFour `tokens()` + `tokenPhase()` 检测、募集币自动校正、Flap 与 OpenFour 卖出接收框只读、内盘交易明细、DEX 图标、授权、交易提交和历史记录。 |
+| Four/OpenFour/Flap 内盘 | Four/Flap BSC owner 检测、OpenFour `tokens()` + `tokenPhase()` 检测、募集币自动校正、FourMeme exactOut、Flap 与 OpenFour 卖出接收框只读、内盘交易明细、DEX 图标、授权、交易提交和历史记录。 |
 | 流动性页面 | `/liquidity` 懒加载、管理/添加双 tab、共享 DEX/费率/代币选择、添加 tab 后台查池、V3 简化添加流动性流程、市价初始化、汇率分母显示切换、价格可靠时总金额/tokenA/tokenB 三方联动、无可靠价格时隐藏总投入金额入口、管理 tab 查询仓位。V4 CL / Pancake Infinity Bin 已支持自动发现当前钱包仓位，手动 ID 输入保留为兜底。V3 新池未输入初始价格前会禁用全部价格范围入口。 |
 | 流动性 adapter | Pancake/Uniswap V2、V3、V4 adapter 按需加载；V2/V3/V4 支持官方地址配置、池查询、添加、撤出和已实现的领取/清理能力；Pancake Infinity Bin 使用 Pancake explorer API 发现候选 ERC1155 tokenIds 后链上校验，Pancake/Uniswap V4 CL 使用 `nextTokenId + ownerOf` 扫描 NFT 仓位后链上校验。 |
 
@@ -48,7 +48,6 @@
 
 | 模块 | 待做内容 |
 | --- | --- |
-| Four/Flap exactOut | Flap 暂不支持 exactOut；FourMeme exactOut 暂不作为默认交易路径。 |
 | 内盘边界状态 | 发射完成、募集结束、不可交易按钮文案等仍需继续按 MuskSwap 实测补齐。 |
 | 多源最优报价 | 当前不做多源竞价；后续如要接其他内盘，可在 `QuoteSource` 上扩展。 |
 | V3/V4 高级仓位 | 继续添加到已有仓位和更高级索引器能力后续再单独规划。 |
