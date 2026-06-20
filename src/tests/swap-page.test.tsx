@@ -8,6 +8,7 @@ import { supportsAtomicBatch } from '../wallet/eip5792';
 import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx } from '../wallet/transactions';
 import { requestQuoteFromRegistry } from '../quotes/quote-polling';
 import { buildRouteFiOnchainFinalQuote } from '../routefi/onchain/final-quote';
+import { buildNativeWrapFinalQuote } from '../quotes/native-wrap/native-wrap-final-quote';
 import type { QuoteRequestContext, QuoteResult } from '../quotes/quote-source';
 import type { FinalQuote, PreviewQuote, Token } from '../routefi/types';
 import type { Eip1193Provider } from '../wallet/wallet-types';
@@ -38,6 +39,10 @@ vi.mock('../routefi/onchain/final-quote', () => ({
   buildRouteFiOnchainFinalQuote: vi.fn(),
 }));
 
+vi.mock('../quotes/native-wrap/native-wrap-final-quote', () => ({
+  buildNativeWrapFinalQuote: vi.fn(),
+}));
+
 const bnb: Token = {
   chainId: 56,
   address: '0x0000000000000000000000000000000000000000',
@@ -51,6 +56,14 @@ const usdt: Token = {
   address: '0x55d398326f99059ff775485246999027b3197955',
   symbol: 'USDT',
   name: 'Tether USD',
+  decimals: 18,
+};
+
+const wbnb: Token = {
+  chainId: 56,
+  address: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c',
+  symbol: 'WBNB',
+  name: 'Wrapped BNB',
   decimals: 18,
 };
 
@@ -148,8 +161,50 @@ function mockQuoteResult(context: QuoteRequestContext, requestKey = 'quote-key')
   };
 }
 
+function mockNativeWrapQuoteResult(context: QuoteRequestContext, requestKey = 'native-wrap-key'): QuoteResult {
+  const amount = decimalToMockUnits(context.payAmount || context.receiveAmount, 18);
+  return {
+    sourceId: 'native-wrap',
+    requestKey,
+    inputAmount: amount,
+    outputAmount: amount,
+    routeLabel: 'Wrap BNB',
+    routeTokens: [context.inputToken.address, context.outputToken.address],
+    minReceiveAmount: context.quoteSide === 'exactIn' ? amount : undefined,
+    maxPayAmount: context.quoteSide === 'exactOut' ? amount : undefined,
+    previewRequest: {
+      chainId: context.chainId,
+      tokenIn: context.inputToken.address,
+      tokenOut: context.outputToken.address,
+      quoteSide: context.quoteSide === 'exactIn' ? 'EXACT_INPUT' : 'EXACT_OUTPUT',
+      slippageBps: context.slippageBps,
+      feeMode: context.feeMode,
+      feeConfigVersion: context.feeConfigVersion,
+      amountIn: context.quoteSide === 'exactIn' ? amount : undefined,
+      amountOut: context.quoteSide === 'exactOut' ? amount : undefined,
+    },
+    preview: {
+      previewQuoteId: `native-wrap-${requestKey}`,
+      quoteSide: context.quoteSide === 'exactIn' ? 'EXACT_INPUT' : 'EXACT_OUTPUT',
+      expectedAmountOut: context.quoteSide === 'exactIn' ? amount : undefined,
+      amountOutMin: context.quoteSide === 'exactIn' ? amount : undefined,
+      requiredAmountIn: context.quoteSide === 'exactIn' ? amount : undefined,
+      maxAmountIn: context.quoteSide === 'exactOut' ? amount : undefined,
+      requestedAmountOut: context.quoteSide === 'exactOut' ? amount : undefined,
+      rawExpectedAmountOut: amount,
+      route: { label: 'BNB -> WBNB', path: [context.inputToken.address, context.outputToken.address] },
+      source: 'native-wrap',
+    },
+    raw: { direction: 'wrap', wrappedAddress: wbnb.address },
+  };
+}
+
 function mockRouteFiFinalQuote(finalQuote: FinalQuote = defaultFinalQuote): void {
   vi.mocked(buildRouteFiOnchainFinalQuote).mockResolvedValue(finalQuote);
+}
+
+function mockNativeWrapFinalQuote(finalQuote: FinalQuote = defaultFinalQuote): void {
+  vi.mocked(buildNativeWrapFinalQuote).mockResolvedValue(finalQuote);
 }
 
 function createFetchMock(_tokenList = [bnb, usdt], _finalQuote?: Record<string, unknown>) {
@@ -208,6 +263,8 @@ describe('SwapPage quote timing', () => {
     );
     vi.mocked(buildRouteFiOnchainFinalQuote).mockReset();
     mockRouteFiFinalQuote();
+    vi.mocked(buildNativeWrapFinalQuote).mockReset();
+    mockNativeWrapFinalQuote();
     vi.spyOn(console, 'debug').mockImplementation(() => undefined);
   });
 
@@ -577,6 +634,73 @@ describe('SwapPage quote timing', () => {
       txHash: '0x3333333333333333333333333333333333333333333333333333333333333333',
       status: 'submitted',
     });
+  });
+
+  it('submits native wrapper quotes without building a RouteFi final quote', async () => {
+    const nativeFinalQuote: FinalQuote = {
+      finalQuoteId: 'native-wrap-1',
+      needApprove: false,
+      swapTx: {
+        to: wbnb.address,
+        data: '0xd0e30db0',
+        value: '1000000000000000000',
+      },
+    };
+    mockNativeWrapFinalQuote(nativeFinalQuote);
+    vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) =>
+      mockNativeWrapQuoteResult(context, options.requestKey),
+    );
+    const fetcher = createFetchMock([bnb, wbnb, usdt]);
+    const onTradeRecorded = vi.fn();
+    vi.stubGlobal('fetch', fetcher);
+    storeTokenSelection(56, bnb, wbnb);
+
+    render(
+      <SwapPage
+        chainId={56}
+        wallet={wallet}
+        onWalletChange={() => undefined}
+        connectWallet={vi.fn()}
+        onTradeRecorded={onTradeRecorded}
+      />,
+    );
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+
+    fireEvent.click(screen.getByRole('button', { name: '包装 BNB' }));
+    await flushEffects();
+
+    await waitFor(() => expect(buildNativeWrapFinalQuote).toHaveBeenCalledWith(
+      expect.objectContaining({
+        chainId: 56,
+        inputToken: expect.objectContaining({ symbol: 'BNB' }),
+        outputToken: expect.objectContaining({ symbol: 'WBNB' }),
+        inputAmount: '1000000000000000000',
+        account: wallet.account,
+      }),
+    ));
+    expect(buildRouteFiOnchainFinalQuote).not.toHaveBeenCalled();
+    await waitFor(() => expect(submitSwapTx).toHaveBeenCalledWith(wallet, nativeFinalQuote, expect.anything()));
+    expect(getTxNotifications()[0]).toMatchObject({ title: '包装交易', status: 'submitted' });
+    expect(onTradeRecorded).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'wrap',
+        title: '包装交易',
+        routeLabel: '包装',
+        tokenInSymbol: 'BNB',
+        tokenOutSymbol: 'WBNB',
+      }),
+    );
+    expect(hasDeprecatedRouteFiApiCall(fetcher)).toBe(false);
   });
 
   it('uses EIP-5792 batch submission when wallet supports atomic batch', async () => {

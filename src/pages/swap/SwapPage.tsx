@@ -45,6 +45,7 @@ import {
 import { getCommonTokens, isCommonToken, resolveDefaultTokenPair } from '../../tokens/common-tokens';
 import { applyTokenPairSelection } from '../../tokens/token-pair-selection';
 import { buildTokenRegistry } from '../../tokens/token-registry';
+import { getNativeWrapPair, type NativeWrapPair } from '../../tokens/wrapped-native';
 import { loadTokenList } from '../../tokens/load-token-list';
 import { switchWalletChain } from '../../wallet/eip1193';
 import { supportsAtomicBatch } from '../../wallet/eip5792';
@@ -126,6 +127,42 @@ function getRouteFiRouteFromQuoteResult(result?: QuoteResult): RouteFiOnchainRou
   return raw?.quote?.route?.legs?.length ? raw.quote.route : undefined;
 }
 
+async function buildFinalQuoteForSource(input: {
+  chainId: number;
+  quote: QuoteResult;
+  inputToken: Token;
+  outputToken: Token;
+  account: `0x${string}`;
+}): Promise<FinalQuote> {
+  if (input.quote.sourceId === 'native-wrap') {
+    const { buildNativeWrapFinalQuote } = await import('../../quotes/native-wrap/native-wrap-final-quote');
+    return buildNativeWrapFinalQuote({
+      chainId: input.chainId,
+      inputToken: input.inputToken,
+      outputToken: input.outputToken,
+      inputAmount: input.quote.inputAmount ?? '0',
+      account: input.account,
+    });
+  }
+  if (input.quote.sourceId === 'routefi') {
+    const { buildRouteFiOnchainFinalQuote } = await import('../../routefi/onchain/final-quote');
+    return buildRouteFiOnchainFinalQuote({
+      chainId: input.chainId,
+      quote: input.quote,
+      inputToken: input.inputToken,
+      account: input.account,
+    });
+  }
+
+  const { buildInternalFinalQuote } = await import('../../quotes/internal/internal-trade-plan');
+  return buildInternalFinalQuote({
+    chainId: input.chainId,
+    quote: input.quote,
+    inputToken: input.inputToken,
+    account: input.account,
+  });
+}
+
 function previewOutput(preview: PreviewQuote | undefined, tokenOut: Token | undefined): string {
   const value = preview?.expectedAmountOut ?? preview?.requestedAmountOut;
   return value && tokenOut ? limitDecimalPlaces(unitsToDecimal(value, tokenOut.decimals), tokenOut.decimals) : '';
@@ -160,6 +197,21 @@ function resolveQuoteReadyStatus(result: QuoteResult): SwapStatus {
   if (details.kind === 'fourmeme' && details.status !== undefined && details.status !== 0) return 'tradingUnavailable';
   if (details.kind === 'flap' && details.status !== undefined && details.status !== 1) return 'tradingUnavailable';
   return 'previewReady';
+}
+
+function nativeWrapSubmitText(pair: NativeWrapPair | undefined, tokenIn: Token | undefined): string | undefined {
+  if (!pair || !tokenIn) return undefined;
+  return pair.direction === 'wrap'
+    ? t('swap.submitWrap', { symbol: tokenIn.symbol })
+    : t('swap.submitUnwrap', { symbol: tokenIn.symbol });
+}
+
+function nativeWrapTxTitle(pair: NativeWrapPair): string {
+  return pair.direction === 'wrap' ? t('txToast.wrapTitle') : t('txToast.unwrapTitle');
+}
+
+function nativeWrapRouteFallback(pair: NativeWrapPair): string {
+  return pair.direction === 'wrap' ? t('history.wrapFallback') : t('history.unwrapFallback');
 }
 
 function sameTokenAddress(a: string | undefined, b: string | undefined): boolean {
@@ -328,6 +380,11 @@ export function SwapPage(props: SwapPageProps) {
   const displayPreview = hasActiveAmount ? preview : undefined;
   const showSwapDetails = hasActiveAmount || Boolean(seedQuoteResult?.internalDetails);
   const routeDetailsRoute = getRouteFiRouteFromQuoteResult(displayQuoteResult);
+  const nativeWrapPair =
+    displayQuoteResult?.sourceId === 'native-wrap' && tokenIn && tokenOut
+      ? getNativeWrapPair(chainId, tokenIn, tokenOut)
+      : undefined;
+  const submitText = nativeWrapSubmitText(nativeWrapPair, tokenIn);
 
   useQuotePolling({
     enabled: isPreviewFresh,
@@ -893,27 +950,35 @@ export function SwapPage(props: SwapPageProps) {
       }
 
       const recordSubmittedTrade = (swapHash: `0x${string}`) => {
+        const submittedNativeWrapPair =
+          quoteResult?.sourceId === 'native-wrap' && tokenIn && tokenOut
+            ? getNativeWrapPair(chainId, tokenIn, tokenOut)
+            : undefined;
+        const title = submittedNativeWrapPair ? nativeWrapTxTitle(submittedNativeWrapPair) : t('txToast.swapTitle');
+        const routeLabel = submittedNativeWrapPair
+          ? nativeWrapRouteFallback(submittedNativeWrapPair)
+          : preview?.route?.label ?? preview?.route?.protocols?.join(', ');
         setTxHash(swapHash);
         setTxStatus(t('swap.txSubmitted'));
         setStatus('previewReady');
         notifyTxSubmitted({
           chainId,
-          title: t('txToast.swapTitle'),
-          description: preview?.route?.label ?? preview?.route?.protocols?.join(', '),
+          title,
+          description: routeLabel,
           txHash: swapHash,
         });
         props.onTradeRecorded?.({
           id: `${Date.now()}-${swapHash}`,
           chainId,
           wallet: activeWallet.account,
-          type: 'swap',
+          type: submittedNativeWrapPair?.direction ?? 'swap',
           status: 'submitted',
-          title: t('txToast.swapTitle'),
+          title,
           tokenInSymbol: tokenIn?.symbol ?? '',
           tokenOutSymbol: tokenOut?.symbol ?? '',
           amountIn: payAmount,
           amountOut: receiveAmount,
-          routeLabel: preview?.route?.label ?? preview?.route?.protocols?.join(', '),
+          routeLabel,
           txHash: swapHash,
           riskSeverity: tokenOutRisk?.severity,
           createdAt: Date.now(),
@@ -962,24 +1027,13 @@ export function SwapPage(props: SwapPageProps) {
       if (!refreshed.quoteResult) throw new Error(t('swap.noPreviewQuote'));
       let nextFinal = finalQuote;
       if (!nextFinal) {
-        nextFinal =
-          refreshed.quoteResult.sourceId === 'routefi'
-            ? await import('../../routefi/onchain/final-quote').then((module) =>
-                module.buildRouteFiOnchainFinalQuote({
-                  chainId,
-                  quote: refreshed.quoteResult as QuoteResult,
-                  inputToken: tokenIn as Token,
-                  account: activeWallet.account,
-                }),
-              )
-            : await import('../../quotes/internal/internal-trade-plan').then((module) =>
-                module.buildInternalFinalQuote({
-                  chainId,
-                  quote: refreshed.quoteResult as QuoteResult,
-                  inputToken: tokenIn as Token,
-                  account: activeWallet.account,
-                }),
-              );
+        nextFinal = await buildFinalQuoteForSource({
+          chainId,
+          quote: refreshed.quoteResult as QuoteResult,
+          inputToken: tokenIn as Token,
+          outputToken: tokenOut as Token,
+          account: activeWallet.account,
+        });
       }
       if (!nextFinal) throw new Error(t('swap.noPreviewQuote'));
       const resolvedFinalQuote = nextFinal;
@@ -1183,6 +1237,7 @@ export function SwapPage(props: SwapPageProps) {
           payLoading={(quoteDisplay.showInputSpinner || quotePollingActive) && editedSide === 'receive'}
           receiveLoading={(quoteDisplay.showInputSpinner || quotePollingActive) && editedSide === 'pay'}
           receiveReadonly={receiveInputReadonly}
+          submitText={submitText}
           status={status}
           error={error}
           valuation={valuation}

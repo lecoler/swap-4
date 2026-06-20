@@ -38,6 +38,7 @@ interface SwapPanelProps {
   txHash?: string;
   details?: ComponentChildren;
   showDetails?: boolean;
+  submitText?: string;
   onOpenChart: () => void;
   onOpenHistory?: () => void;
   onOpenRisk?: (side: 'in' | 'out') => void;
@@ -66,7 +67,7 @@ export function SwapPanel(props: SwapPanelProps) {
     payBalance: props.payBalance,
     walletConnected: props.walletConnected,
     text: {
-      submit: t('swap.submit'),
+      submit: props.submitText ?? t('swap.submit'),
       finalLoading: t('swap.submitFinalLoading'),
       needApprove: t('swap.submitNeedApprove'),
       batchSubmitting: t('swap.submitBatchLoading'),

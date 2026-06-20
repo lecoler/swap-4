@@ -94,6 +94,22 @@ describe('resolveSubmitState', () => {
     });
   });
 
+  it('uses custom submit text when form values are valid', () => {
+    expect(
+      resolveSubmitState({
+        status: 'idle',
+        tokenIn: token,
+        tokenOut: token,
+        payAmount: '1',
+        payBalance: '1.5',
+        text: { ...text, submit: '包装 BNB' },
+      }),
+    ).toEqual({
+      text: '包装 BNB',
+      disabled: false,
+    });
+  });
+
   it('prompts wallet connection while keeping the button clickable', () => {
     expect(
       resolveSubmitState({

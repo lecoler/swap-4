@@ -111,5 +111,6 @@ export function resolveSubmitState(input: SubmitStateInput): SubmitState {
   if (input.status === 'needApprove') return { text: input.text.needApprove, disabled: false };
   if (input.status === 'readyToSwap') return { text: input.text.ready, disabled: false };
 
+  // 默认提交态允许页面传入更具体的业务文案，例如 native wrap/unwrap。
   return { text: input.text.submit, disabled: false };
 }

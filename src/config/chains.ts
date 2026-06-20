@@ -14,6 +14,12 @@ export interface AppChain {
   rpcUrls: string[];
   blockExplorerUrl?: string;
   multicall3Address?: `0x${string}`;
+  wrappedNative?: {
+    symbol: string;
+    address: `0x${string}`;
+    decimals: number;
+    standard: 'weth9';
+  };
 }
 
 export const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
@@ -30,6 +36,12 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     rpcUrls: ['https://ethereum.publicnode.com'],
     blockExplorerUrl: 'https://etherscan.io',
     multicall3Address: MULTICALL3_ADDRESS,
+    wrappedNative: {
+      symbol: 'WETH',
+      address: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
+      decimals: 18,
+      standard: 'weth9',
+    },
   },
   {
     id: 56,
@@ -41,6 +53,12 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     rpcUrls: ['https://bsc-dataseed.binance.org'],
     blockExplorerUrl: 'https://bscscan.com',
     multicall3Address: MULTICALL3_ADDRESS,
+    wrappedNative: {
+      symbol: 'WBNB',
+      address: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
+      decimals: 18,
+      standard: 'weth9',
+    },
   },
   {
     id: 8453,
@@ -52,6 +70,12 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     rpcUrls: ['https://mainnet.base.org'],
     blockExplorerUrl: 'https://basescan.org',
     multicall3Address: MULTICALL3_ADDRESS,
+    wrappedNative: {
+      symbol: 'WETH',
+      address: '0x4200000000000000000000000000000000000006',
+      decimals: 18,
+      standard: 'weth9',
+    },
   },
   {
     id: 196,

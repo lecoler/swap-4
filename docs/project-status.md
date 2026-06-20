@@ -7,7 +7,7 @@
 MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 - 首屏打开快。
-- 普通兑换当前走 RouteFi Onchain V1，由前端直连 `QuoteEngine` 询价、`SwapExecutor` 提交交易；旧 RouteFi Java API 询价/签名/token list 代码已移除。
+- 普通兑换当前走 RouteFi Onchain V1，由前端直连 `QuoteEngine` 询价、`SwapExecutor` 提交交易；`native <-> wrappedNative` 直连交易由 `native-wrap` 本地报价和 WETH9 wrapper 单笔交易处理；旧 RouteFi Java API 询价/签名/token list 代码已移除。
 - FourMeme / Flap 内盘报价由前端直连合约处理。
 - UI 体验参考 LVSwap、TransitSwap、MuskSwap，并保持自有视觉风格。
 - 支持简体中文、繁体中文、英文。
@@ -29,11 +29,11 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 交易明细 | 已实现价格、滑点、手续费、最小接收/最大支付、兑换路径；RouteFi 多跳和 FourMeme / Flap 内盘协议已嵌入路径箭头，仅显示 DEX 图标；RouteFi route 有 `legs[]` 时可打开高级路线详情弹层查看 venue、pool/poolId、fee、hooks、adapter 和 route hash |
 | 交易设置 | 已实现滑点上限、自定义输入、节省 Gas、默认交易速度（GWEI）、节点默认 gas 查询、持久化和快捷编辑 |
 | 风险检测 | 已实现 GoPlus 风险入口、盾牌状态、详情弹层、常用代币过滤 |
-| 交易提交 | 普通兑换已本地构造 `SwapExecutor` calldata，ERC20 授权 spender 为 `SwapExecutor`，继续复用 gas 档位、hash 展示、区块浏览器跳转、全局链上交易提示和 EIP-5792 批量路径 |
+| 交易提交 | 普通兑换已本地构造 `SwapExecutor` calldata，ERC20 授权 spender 为 `SwapExecutor`；`native <-> wrappedNative` 使用标准 WETH9 `deposit()` / `withdraw(uint256)` 单笔交易且不需要授权；继续复用 gas 档位、hash 展示、区块浏览器跳转、全局链上交易提示和 EIP-5792 批量路径 |
 | 交易历史 | 已实现本地历史弹层，覆盖 Swap、授权、批量交易、流动性添加/撤出/领取/清理等链上请求和 hash 跳转 |
 | EIP-5792 | 已实现钱包能力判断；“节省 Gas”开启且钱包支持时批量交易并应用 gas 档位，不支持或关闭时拆分授权/交易；关闭“节省 Gas”时会在报价确认后预检授权，需授权则主动显示授权按钮 |
 | K 线 | 已实现 K 线弹层、输入/输出代币切换、通用 K 线数据 hook、坐标和价格展示 |
-| 询价架构 | 已实现 `QuoteSource`、registry、RouteFi Onchain source、Four/Flap lazy source；RouteFi source 使用 `QuoteEngine` static call，按 `protocolType` 输出每跳 DEX 标签，交易明细通过兑换路径箭头仅显示 DEX 图标，final quote 使用本地 `SwapExecutor` 交易构造 |
+| 询价架构 | 已实现 `QuoteSource`、registry、`native-wrap` source、RouteFi Onchain source、Four/Flap lazy source；RouteFi source 使用 `QuoteEngine` static call，按 `protocolType` 输出每跳 DEX 标签，交易明细通过兑换路径箭头仅显示 DEX 图标，final quote 使用本地 `SwapExecutor` 交易构造 |
 | 轮询 | 已实现询价轮询和 USD 现价轮询，失败静默 |
 | 兼容性 | 已实现 BigInt 等运行时能力检测，旧内核显示升级提示 |
 | 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择、V2/V3/V4 添加与管理基础流程；V3/V4 费率档位已外置为可横向比较的选项按钮，V4 的 CL/Bin 池类型不再藏在下拉中；添加 tab 的表单和 V3 自动金额/TickMath 计算继续二级按需加载，避免拖慢流动性页首个 chunk；V3 添加流动性已改为简化流程，提供 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口；右侧为 `输入金额` 区，价格可靠时显示带 `$` 前缀的总投入金额自动拆分，无可靠价格时隐藏总投入金额模块并保留双币数量输入；新池顶部展示“该 V3 池还未创建。”短提示，初始价格支持无边框“汇率分母”图标切换显示方向，“使用市价”按钮与 `初始价格` 子标题两端对齐，未输入初始价格时全部范围入口不可点；链上操作成功后会刷新池子、仓位和余额 |
@@ -45,7 +45,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | --- | --- |
 | `docs/plans/2026-06-19-momoswap-routefi-onchain-ca-migration.md` | 已执行，普通兑换已全面替换旧 RouteFi Java API，改为 QuoteEngine static call 和 SwapExecutor 钱包交易 |
 | `docs/plans/2026-06-19-momoswap-route-path-protocol-arrows.md` | 已执行，RouteFi / FourMeme / Flap 的协议信息已整合到兑换路径 SVG 箭头段 |
-| `docs/plans/2026-06-20-momoswap-native-wrap-unwrap.md` | 待开发，原生主币与 wrapped native 直接互转应绕过 RouteFi，按链级 `wrappedNative` 配置走标准 WETH9 wrap/unwrap 单笔交易 |
+| `docs/plans/2026-06-20-momoswap-native-wrap-unwrap.md` | 已执行，原生主币与 wrapped native 直接互转已绕过 RouteFi，按链级 `wrappedNative` 配置走标准 WETH9 wrap/unwrap 单笔交易 |
 | `docs/plans/2026-06-20-momoswap-routefi-advanced-route-details.md` | 已执行，RouteFi route 有 `legs[]` 时可通过交易明细“详情”打开高级路线详情弹层 |
 | `docs/plans/2026-06-17-momoswap-simple-v3-liquidity-add.md` | 已执行 |
 | `docs/plans/2026-06-18-momoswap-v4-position-auto-discovery.md` | 待开发，Pancake Bin 用 Pancake explorer API，V4 CL 用 `nextTokenId + ownerOf` 扫描器 |
@@ -67,7 +67,6 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | FourMeme / Flap exactOut | Flap 暂不支持 exactOut；FourMeme exactOut 已有交易构造测试，但仍不作为默认交易路径开放 |
 | 内盘边界状态 | 已接入 owner 检测、募集币校正和核心交易提交，发射完成、募集结束、不可交易等状态仍需继续按真实样本补齐 |
 | 多源最优报价 | 当前不做多源竞价，后续接更多内盘时再扩展 |
-| Native/Wrapped Native wrap/unwrap | 已新增待开发计划；BNB/WBNB、ETH/WETH 等直接互转不应走 RouteFi `QuoteEngine` / `SwapExecutor`，应按链级 `wrappedNative` 配置调用 wrapper 合约 |
 | 流动性高级仓位发现 | V4 自动发现已新增计划：Pancake Infinity Bin 直接接 Pancake explorer API，Pancake/Uniswap V4 CL 用 `nextTokenId + ownerOf` 批量扫描器，详见 `docs/plans/2026-06-18-momoswap-v4-position-auto-discovery.md` |
 | 流动性追加仓位 | 当前添加流动性以新建/基础添加路径为主，继续添加到已有 V3/V4 仓位可单独规划 |
 | 流动性 V3/V4 UI | V3 添加流动性简化流程已落地；V4/Bin 和剩余管理 UI 大改仍暂缓，详见 `docs/todo.md` |
@@ -89,8 +88,8 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/plans/README.md` | 计划文件索引 |
 | `docs/plans/2026-06-19-momoswap-routefi-onchain-ca-migration.md` | RouteFi Onchain CA 全面替换旧 Java API 的执行计划 |
 | `docs/plans/2026-06-19-momoswap-route-path-protocol-arrows.md` | 兑换路径协议箭头展示执行计划 |
-| `docs/plans/2026-06-20-momoswap-native-wrap-unwrap.md` | 原生主币与 wrapped native 直接互转绕过 RouteFi 的待开发计划 |
-| `docs/plans/2026-06-20-momoswap-routefi-advanced-route-details.md` | RouteFi 高级路线详情待开发计划 |
+| `docs/plans/2026-06-20-momoswap-native-wrap-unwrap.md` | 原生主币与 wrapped native 直接互转绕过 RouteFi 的执行计划 |
+| `docs/plans/2026-06-20-momoswap-routefi-advanced-route-details.md` | RouteFi 高级路线详情执行计划 |
 | `docs/plans/2026-06-17-momoswap-simple-v3-liquidity-add.md` | V3 添加流动性简化流程执行计划 |
 | `docs/plans/2026-06-18-momoswap-v4-position-auto-discovery.md` | V4 仓位自动发现计划 |
 | `docs/plans/2026-06-16-momoswap-openfour-internal-swap.md` | OpenFour 内盘独立接入计划 |

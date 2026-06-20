@@ -3,6 +3,8 @@ import type { RiskSeverity } from '../risk/token-risk';
 export type TradeStatus = 'submitted' | 'success' | 'failed';
 export type TxHistoryType =
   | 'swap'
+  | 'wrap'
+  | 'unwrap'
   | 'approve'
   | 'batch'
   | 'add-liquidity'

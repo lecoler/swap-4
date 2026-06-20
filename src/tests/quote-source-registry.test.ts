@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { QuoteRequestContext, QuoteSource } from '../quotes/quote-source';
+import { createDefaultQuoteSourceRegistry } from '../quotes/default-quote-source-registry';
 import { createQuoteSourceRegistry } from '../quotes/quote-source-registry';
 import type { Token } from '../routefi/types';
 
@@ -16,6 +17,14 @@ const usdt: Token = {
   address: '0x55d398326f99059ff775485246999027b3197955',
   symbol: 'USDT',
   name: 'Tether USD',
+  decimals: 18,
+};
+
+const wbnb: Token = {
+  chainId: 56,
+  address: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c',
+  symbol: 'WBNB',
+  name: 'Wrapped BNB',
   decimals: 18,
 };
 
@@ -63,5 +72,11 @@ describe('quote source registry', () => {
     ]);
 
     await expect(registry.select(context())).resolves.toMatchObject({ id: 'routefi' });
+  });
+
+  it('selects native-wrap before RouteFi for configured native wrapper pairs', async () => {
+    const registry = createDefaultQuoteSourceRegistry();
+
+    await expect(registry.select(context({ outputToken: wbnb }))).resolves.toMatchObject({ id: 'native-wrap' });
   });
 });

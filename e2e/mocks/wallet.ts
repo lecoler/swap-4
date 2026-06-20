@@ -6,16 +6,28 @@ const MOCK_BALANCE_WORD = `0x${MOCK_BALANCE_HEX.slice(2).padStart(64, '0')}`;
 export async function installMockWallet(page: Page) {
   await page.addInitScript(() => {
     const account = '0x1111111111111111111111111111111111111111';
+    const recordedTransactions: Record<string, unknown>[] = [];
+    Object.defineProperty(window, '__momoswapMockWalletTransactions', {
+      value: recordedTransactions,
+      configurable: true,
+    });
+    const serializeTx = (tx: Record<string, unknown>) =>
+      Object.fromEntries(
+        Object.entries(tx).map(([key, value]) => [key, typeof value === 'bigint' ? `0x${value.toString(16)}` : value]),
+      );
     const provider = {
       isMetaMask: true,
       selectedAddress: account,
       chainId: '0x38',
-      request: async ({ method }: { method: string }) => {
+      request: async ({ method, params }: { method: string; params?: Record<string, unknown>[] }) => {
         if (method === 'wallet_getPermissions') return [{ parentCapability: 'eth_accounts' }];
         if (method === 'eth_requestAccounts') return [account];
         if (method === 'eth_accounts') return [account];
         if (method === 'eth_chainId') return '0x38';
-        if (method === 'eth_sendTransaction') return '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+        if (method === 'eth_sendTransaction') {
+          if (params?.[0]) recordedTransactions.push(serializeTx(params[0]));
+          return '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+        }
         if (method === 'wallet_switchEthereumChain') return null;
         if (method === 'wallet_addEthereumChain') return null;
         return null;
@@ -39,6 +51,10 @@ export async function installMockWallet(page: Page) {
       },
     });
   });
+}
+
+export async function getMockWalletTransactions(page: Page): Promise<Record<string, unknown>[]> {
+  return page.evaluate(() => ((window as unknown as { __momoswapMockWalletTransactions?: Record<string, unknown>[] }).__momoswapMockWalletTransactions ?? []));
 }
 
 export async function connectMockWallet(page: Page) {

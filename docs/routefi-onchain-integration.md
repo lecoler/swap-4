@@ -54,7 +54,15 @@
 
 ### Native / Wrapped Native 直连限制
 
-RouteFi Onchain 当前不支持原生主币与 wrapped native 的直接互转，例如 `BNB <-> WBNB`。该场景应由前端按链级 `wrappedNative` 配置短路，直接调用标准 WETH9 `deposit()` / `withdraw(uint256)`，待开发计划见 `docs/plans/2026-06-20-momoswap-native-wrap-unwrap.md`。
+RouteFi Onchain 当前不支持原生主币与 wrapped native 的直接互转，例如 `BNB <-> WBNB`。该场景已由前端按链级 `wrappedNative` 配置短路，直接调用标准 WETH9 `deposit()` / `withdraw(uint256)`，不进入 `QuoteEngine` / `SwapExecutor`，实现计划见 `docs/plans/2026-06-20-momoswap-native-wrap-unwrap.md`。
+
+## Native / Wrapped Native 直连交易
+
+`native <-> wrappedNative` 不是 DEX 路由，不展示 DEX 类型，也不需要 ERC20 approve。前端使用 `native-wrap` QuoteSource 生成 1:1 报价，提交阶段用 `buildNativeWrapFinalQuote` 构造单笔 wrapper 合约交易：
+
+- `native -> wrappedNative`：调用 `wrappedNative.deposit()`，交易 `value = amountIn`。
+- `wrappedNative -> native`：调用 `wrappedNative.withdraw(amountIn)`，交易 `value = 0`。
+- 是否支持由 `src/config/chains.ts` 的 `wrappedNative` 配置决定；当前 BSC 支持 WBNB，Ethereum/Base 支持 WETH，未配置 wrapper 的链不启用该直连路径。
 
 ### Base Token
 

@@ -65,6 +65,33 @@ describe('TradeHistoryDialog', () => {
     expect(screen.getByText('0x2222...22222222')).toBeTruthy();
   });
 
+  it('renders native wrap records with the wrap route label', () => {
+    render(
+      <TradeHistoryDialog
+        open
+        records={[
+          {
+            ...record,
+            id: 'tx_wrap',
+            type: 'wrap',
+            title: '包装交易',
+            tokenInSymbol: 'BNB',
+            tokenOutSymbol: 'WBNB',
+            amountIn: '1',
+            amountOut: '1',
+            routeLabel: '包装',
+          },
+        ]}
+        onClose={vi.fn()}
+        onClear={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('1 BNB')).toBeTruthy();
+    expect(screen.getByText('1 WBNB')).toBeTruthy();
+    expect(screen.getByText('包装')).toBeTruthy();
+  });
+
   it('clears records from the header action', () => {
     const onClear = vi.fn();
     render(<TradeHistoryDialog open records={[record]} onClose={vi.fn()} onClear={onClear} />);

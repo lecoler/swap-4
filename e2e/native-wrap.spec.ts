@@ -1,0 +1,61 @@
+import { expect, test, type Page } from '@playwright/test';
+import { mockGeckoTerminal } from './mocks/geckoterminal';
+import { mockGoPlus } from './mocks/goplus';
+import { connectMockWallet, getMockWalletTransactions, installMockWallet } from './mocks/wallet';
+
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+const WBNB = '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c';
+
+async function presetPair(page: Page, tokenIn: string, tokenOut: string) {
+  await page.addInitScript(
+    ([input, output]) => {
+      window.localStorage.setItem(
+        'momoswap.swapTokens.v1:56',
+        JSON.stringify({ tokenIn: input.toLowerCase(), tokenOut: output.toLowerCase() }),
+      );
+    },
+    [tokenIn, tokenOut],
+  );
+}
+
+async function setupNativeWrapPage(page: Page, tokenIn: string, tokenOut: string) {
+  await installMockWallet(page);
+  await presetPair(page, tokenIn, tokenOut);
+  await mockGeckoTerminal(page);
+  await mockGoPlus(page);
+  await page.goto('/');
+}
+
+test('user can wrap BNB into WBNB without RouteFi', async ({ page }) => {
+  await setupNativeWrapPage(page, ZERO_ADDRESS, WBNB);
+
+  await page.getByLabel('支付').fill('1');
+  await expect(page.getByLabel('接收')).toHaveValue('1');
+  await expect(page.locator('.route-hop-badge')).toHaveCount(0);
+  await expect(page.getByText('DEX 类型')).toHaveCount(0);
+  await connectMockWallet(page);
+  await expect(page.locator('.swap-cta')).toHaveText('包装 BNB');
+  await page.locator('.swap-cta').click();
+
+  await expect(page.getByText('交易已提交')).toBeVisible();
+  const [tx] = await getMockWalletTransactions(page);
+  expect(String(tx.to).toLowerCase()).toBe(WBNB);
+  expect(tx.data).toBe('0xd0e30db0');
+  expect(tx.value).toBe('0xde0b6b3a7640000');
+});
+
+test('user can unwrap WBNB into BNB without RouteFi', async ({ page }) => {
+  await setupNativeWrapPage(page, WBNB, ZERO_ADDRESS);
+
+  await page.getByLabel('支付').fill('2');
+  await expect(page.getByLabel('接收')).toHaveValue('2');
+  await connectMockWallet(page);
+  await expect(page.locator('.swap-cta')).toHaveText('解包 WBNB');
+  await page.locator('.swap-cta').click();
+
+  await expect(page.getByText('交易已提交')).toBeVisible();
+  const [tx] = await getMockWalletTransactions(page);
+  expect(String(tx.to).toLowerCase()).toBe(WBNB);
+  expect(tx.data).toBe(`0x2e1a7d4d${(2_000_000_000_000_000_000n).toString(16).padStart(64, '0')}`);
+  expect(tx.value).toBeUndefined();
+});

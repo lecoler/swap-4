@@ -8,7 +8,7 @@
 
 **Tech Stack:** Preact、TypeScript、Viem、Vitest、Playwright、现有 `QuoteSource` registry、`FinalQuote`、`submitSwapTx`、`TxToast`、`TradeHistoryDialog`。
 
-**Status:** 待开发。执行前建议先提交当前未提交的 docs、复制按钮和 RouteFi 测试修复，避免新功能混入已有变更。
+**Status:** 已执行。当前已按链级 `wrappedNative` 配置接入 `native-wrap` QuoteSource 和 WETH9 `deposit()` / `withdraw(uint256)` 单笔交易，BSC 支持 BNB/WBNB，Ethereum/Base 支持 ETH/WETH。
 
 ---
 

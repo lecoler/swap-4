@@ -1,6 +1,7 @@
 import { detectInternalPoolCandidate } from './internal/internal-pool-detector';
 import type { InternalPoolKind } from './internal/internal-pool-types';
 import { createLazyQuoteSource } from './lazy-quote-source';
+import { NativeWrapQuoteSource } from './native-wrap/native-wrap-quote-source';
 import { createQuoteSourceRegistry } from './quote-source-registry';
 import { RouteFiOnchainQuoteSource } from './routefi-onchain-quote-source';
 
@@ -12,6 +13,7 @@ async function supportsInternalPool(kind: InternalPoolKind, context: Parameters<
 
 export function createDefaultQuoteSourceRegistry() {
   return createQuoteSourceRegistry([
+    () => new NativeWrapQuoteSource(),
     () =>
       createLazyQuoteSource({
         id: 'fourmeme',

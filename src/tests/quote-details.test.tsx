@@ -17,6 +17,13 @@ const wbnb: Token = {
   decimals: 18,
 };
 
+const bnb: Token = {
+  chainId: 56,
+  address: '0x0000000000000000000000000000000000000000',
+  symbol: 'BNB',
+  decimals: 18,
+};
+
 const worldCup: Token = {
   chainId: 56,
   address: '0x924fa68a0fc644485b8df8abfa0a41c2e7744444',
@@ -173,6 +180,40 @@ describe('QuoteDetails', () => {
     expect(container.textContent).not.toContain('DEX 类型');
     expect(container.textContent).not.toContain('FourMeme');
     expect(container.querySelector('.route-hop-badge img')?.getAttribute('src')).toBe('/assets/pools/fourmemev2.jpeg');
+  });
+
+  it('renders native wrap details as a plain 1:1 path without DEX badges', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'native-wrap-k1',
+          quoteSide: 'EXACT_INPUT',
+          expectedAmountOut: '1000000000000000000',
+          amountOutMin: '1000000000000000000',
+          route: { label: 'BNB -> WBNB', path: [bnb.address, wbnb.address] },
+          source: 'native-wrap',
+        }}
+        quoteResult={{
+          sourceId: 'native-wrap',
+          requestKey: 'k1',
+          inputAmount: '1000000000000000000',
+          outputAmount: '1000000000000000000',
+          routeLabel: 'Wrap BNB',
+          routeTokens: [bnb.address, wbnb.address],
+          raw: { direction: 'wrap' },
+        }}
+        tokenIn={bnb}
+        tokenOut={wbnb}
+        slippageBps={500}
+      />,
+    );
+    const text = container.textContent ?? '';
+
+    expect(text).toContain('1 WBNB = 1 BNB');
+    expect(text).toContain('兑换路径');
+    expect(text).toContain('BNB -> WBNB');
+    expect(text).not.toContain('DEX 类型');
+    expect(container.querySelector('.route-hop-badge')).toBeNull();
   });
 
   it('shows RouteFi route details action only for RouteFi quotes with legs', () => {

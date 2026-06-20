@@ -49,7 +49,7 @@ describe('token selector model', () => {
   it('defines fixed common tokens for supported chains', () => {
     expect(getCommonTokens(56).map((token) => token.symbol)).toEqual(['BNB', 'WBNB', 'USDT', 'USDC', 'USD1', 'FIST']);
     expect(getCommonTokens(1).map((token) => token.symbol)).toEqual(['ETH', 'WETH', 'USDC', 'USDT']);
-    expect(getCommonTokens(8453).map((token) => token.symbol)).toEqual(['ETH', 'USDC']);
+    expect(getCommonTokens(8453).map((token) => token.symbol)).toEqual(['ETH', 'WETH', 'USDC']);
     expect(getCommonTokens(196).map((token) => token.symbol)).toEqual(['OKB', 'USDC']);
   });
 

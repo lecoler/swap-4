@@ -1,7 +1,7 @@
 import { t } from '../i18n';
 import type { FeeMode, PreviewQuote, PreviewRequest, Token } from '../routefi/types';
 
-export type QuoteSourceId = 'routefi' | 'fourmeme' | 'flap';
+export type QuoteSourceId = 'native-wrap' | 'routefi' | 'fourmeme' | 'flap';
 export type QuoteSide = 'exactIn' | 'exactOut';
 
 export interface QuoteRequestContext {
