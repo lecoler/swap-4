@@ -12,10 +12,10 @@ test('history opens as a dialog with an empty state', async ({ page }) => {
 
   await page.goto('/');
   await connectMockWallet(page);
-  await page.getByRole('button', { name: '交易记录' }).click();
+  await page.getByRole('button', { name: '历史记录' }).click();
 
-  await expect(page.getByRole('dialog', { name: '交易记录' })).toBeVisible();
-  await expect(page.getByText('当前没有交易记录')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '历史记录' })).toBeVisible();
+  await expect(page.locator('.trade-history-empty')).toContainText('当前没有历史记录');
 });
 
 test('submitted swaps are shown in the history dialog', async ({ page }) => {
@@ -32,9 +32,9 @@ test('submitted swaps are shown in the history dialog', async ({ page }) => {
   await page.locator('.swap-cta').click();
   await expect(page.getByText('交易已提交')).toBeVisible();
 
-  await page.getByRole('button', { name: '交易记录' }).click();
+  await page.getByRole('button', { name: '历史记录' }).click();
 
-  const dialog = page.getByRole('dialog', { name: '交易记录' });
+  const dialog = page.getByRole('dialog', { name: '历史记录' });
   await expect(dialog).toBeVisible();
   await expect(page.getByText('100 BNB')).toBeVisible();
   await expect(page.getByText('99 USDT')).toBeVisible();
@@ -43,5 +43,5 @@ test('submitted swaps are shown in the history dialog', async ({ page }) => {
     'href',
     'https://bscscan.com/tx/0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
   );
-  await expect(dialog.getByText('V2 + V3')).toBeVisible();
+  await expect(dialog.getByText('PancakeSwap V2')).toBeVisible();
 });

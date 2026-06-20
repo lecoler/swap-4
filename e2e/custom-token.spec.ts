@@ -44,7 +44,8 @@ test('custom token management can copy compact address and clear all tokens', as
   const dialog = page.getByRole('dialog', { name: '管理代币' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText('0x1111...11111111')).toBeVisible();
-  await expect(dialog.getByRole('button', { name: '复制合约地址' })).toBeVisible();
+  await dialog.getByRole('button', { name: '复制合约地址' }).click();
+  await expect(page.getByRole('status').filter({ hasText: '已复制' })).toBeVisible();
 
   await dialog.getByRole('button', { name: '全部移除' }).click();
   await expect(dialog.getByText('暂无自定义代币')).toBeVisible();

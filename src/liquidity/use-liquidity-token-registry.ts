@@ -8,16 +8,18 @@ import { buildTokenRegistry } from '../tokens/token-registry';
 
 type LoadBackendTokens = (chainId: number) => Promise<Token[]>;
 
-function getInitialLiquidityTokens(chainId: number): Token[] {
-  return buildTokenRegistry(chainId, getCachedBackendTokens(chainId) ?? getCommonTokens(chainId), getCustomTokens(chainId)).tokens;
+function getInitialLiquidityTokens(chainId: number, useBackendCache: boolean): Token[] {
+  // 只有调用方明确提供 backend loader 时才读取旧缓存；普通 CA 流程不再继承旧 Java token list。
+  const baseTokens = useBackendCache ? getCachedBackendTokens(chainId) ?? getCommonTokens(chainId) : getCommonTokens(chainId);
+  return buildTokenRegistry(chainId, baseTokens, getCustomTokens(chainId)).tokens;
 }
 
 export function useLiquidityTokenRegistry(chainId: number, loadBackendTokens?: LoadBackendTokens) {
-  const [tokens, setTokens] = useState<Token[]>(() => getInitialLiquidityTokens(chainId));
+  const [tokens, setTokens] = useState<Token[]>(() => getInitialLiquidityTokens(chainId, Boolean(loadBackendTokens)));
 
   useEffect(() => {
     let ignore = false;
-    setTokens(getInitialLiquidityTokens(chainId));
+    setTokens(getInitialLiquidityTokens(chainId, Boolean(loadBackendTokens)));
     loadTokenList(chainId, loadBackendTokens ? () => loadBackendTokens(chainId) : undefined).then((nextTokens) => {
       if (!ignore) setTokens(nextTokens);
     });

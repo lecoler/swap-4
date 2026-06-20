@@ -1,8 +1,8 @@
 # RouteFi Onchain CA 接入说明
 
-更新时间：2026-06-19
+更新时间：2026-06-20
 
-本文档整理自 `docs/ca.html`，作为 MomoSwap 当前最新的普通兑换询价与交易接入规范。旧 RouteFi Java 后端 API 询价方案已经弃用；后续普通兑换应改为前端直连 RouteFi Onchain V1 的 `QuoteEngine` 和 `SwapExecutor`。
+本文档整理自 `docs/ca.html`，作为 MomoSwap 当前最新的普通兑换询价与交易接入规范。旧 RouteFi Java 后端 API 询价方案已经弃用；后续普通兑换应改为前端直连 RouteFi Onchain V1 的 `QuoteEngine` 和 `SwapExecutor`。路线协议、池地址、`venueKey` 和 `adapterData` 展示细节见 `docs/routefi-protocol-pool-display.md`。
 
 ## 当前结论
 
@@ -36,19 +36,25 @@
 
 ## Route ProtocolType 路径展示
 
-`QuoteEngine` 返回的 `quote.route.legs[].protocolType` 用于普通兑换详情里的“兑换路径”箭头协议 badge。前端需要把它映射成人类可读名称，并复用现有池图标匹配逻辑，在每一跳箭头左上方浮动显示 16px 无底色 DEX 图标；完整协议名保留在 `title` / `aria-label` 中，不作为可见文本展示。
+`QuoteEngine` 返回的 `quote.route.legs[]` 用于普通兑换详情里的“兑换路径”箭头协议 badge。当前主界面只显示 DEX 图标，完整协议名保留在 `title` / `aria-label` 中，不作为可见文本展示。
+
+`protocolType` 只能判断基础协议族；需要展示具体 venue 或池详情时，应继续读取 `venueKey`、`pool`、`fee` 和 `adapterData`，规则见 `docs/routefi-protocol-pool-display.md`。特别注意：`protocolType=0` 是 V2-like，不一定是 Pancake V2；`protocolType=2/4` 的 `leg.pool` 是 `address(0)`，真实 `poolId` 在 `adapterData` 内。
 
 | protocolType | DEX 类型 |
 | --- | --- |
-| `0` | `PancakeSwap V2` |
+| `0` | `V2-like`，具体展示优先看 `venueKey` |
 | `1` | `PancakeSwap V3` |
-| `2` | `PancakeSwap V4` |
+| `2` | `Pancake Infinity CL` |
 | `3` | `Custom Router` |
 | `4` | `Uniswap V4` |
 
 多跳路线按出现顺序保留每跳协议，例如底层 route label 为 `PancakeSwap V2 -> Uniswap V4`，UI 展示为 `BNB --[Pancake 图标]--> USDT --[Uniswap 图标]--> Token`。可见路径中不展示 `PancakeSwap`、`Uniswap`、`V2/V3/V4` 或 FourMeme / Flap 文本；FourMeme / Flap 内盘也在同一个路径箭头段只显示图标。未知枚举保留为 `Protocol #n` 数据标签，避免误标具体 DEX。
 
 ## 参数规则
+
+### Native / Wrapped Native 直连限制
+
+RouteFi Onchain 当前不支持原生主币与 wrapped native 的直接互转，例如 `BNB <-> WBNB`。该场景应由前端按链级 `wrappedNative` 配置短路，直接调用标准 WETH9 `deposit()` / `withdraw(uint256)`，待开发计划见 `docs/plans/2026-06-20-momoswap-native-wrap-unwrap.md`。
 
 ### Base Token
 

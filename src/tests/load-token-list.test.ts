@@ -59,4 +59,13 @@ describe('loadTokenList', () => {
     expect(tokens.some((token) => token.symbol === 'USDT')).toBe(true);
     expect(tokens.some((token) => token.symbol === 'CUS')).toBe(true);
   });
+
+  it('ignores cached backend tokens when no backend loader is configured', async () => {
+    await loadTokenList(56, async () => [bscBackendToken]);
+
+    const tokens = await loadTokenList(56);
+
+    expect(tokens.some((token) => token.symbol === 'BACK')).toBe(false);
+    expect(tokens.some((token) => token.symbol === 'BNB')).toBe(true);
+  });
 });

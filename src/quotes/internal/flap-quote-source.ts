@@ -70,28 +70,29 @@ export class FlapQuoteSource implements QuoteSource {
 
     const inputAmount = BigInt(decimalToUnits(context.payAmount, context.inputToken.decimals));
     const client = createInternalPublicClient(context.chainId);
+    const contractsForQuote = [
+      {
+        address: contracts.contract,
+        abi: flapAbi,
+        functionName: 'getTokenV7',
+        args: [match.mainTokenAddress],
+      },
+      {
+        address: contracts.contract,
+        abi: flapAbi,
+        functionName: 'quoteExactInput',
+        args: [
+          {
+            inputToken: context.inputToken.address,
+            outputToken: context.outputToken.address,
+            inputAmount,
+          },
+        ],
+      },
+    ] as const;
     const [tokenInfoRaw, outputAmount] = await client.multicall({
       allowFailure: false,
-      contracts: [
-        {
-          address: contracts.contract,
-          abi: flapAbi,
-          functionName: 'getTokenV7',
-          args: [match.mainTokenAddress],
-        },
-        {
-          address: contracts.contract,
-          abi: flapAbi,
-          functionName: 'quoteExactInput',
-          args: [
-            {
-              inputToken: context.inputToken.address,
-              outputToken: context.outputToken.address,
-              inputAmount,
-            },
-          ],
-        },
-      ] as any,
+      contracts: contractsForQuote,
     });
     const tokenInfo = normalizeFlapTokenInfo(tokenInfoRaw);
     const quotedOutputAmount = outputAmount as bigint;

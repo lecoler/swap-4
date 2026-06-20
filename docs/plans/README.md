@@ -1,6 +1,6 @@
 # MomoSwap Plans Index
 
-更新时间：2026-06-19
+更新时间：2026-06-20
 
 ## 当前有效计划
 
@@ -8,6 +8,8 @@
 | --- | --- | --- |
 | `2026-06-19-momoswap-routefi-onchain-ca-migration.md` | 已执行 | 已移除旧 Java API 询价/签名/代币列表依赖，普通兑换改为 `QuoteEngine` static call 和 `SwapExecutor` 钱包交易，并保留现有 `QuoteSource`、交易历史、gas 档位和 EIP-5792 复用路径。 |
 | `2026-06-19-momoswap-route-path-protocol-arrows.md` | 已执行 | 已将 RouteFi / FourMeme / Flap 的 DEX 协议信息从独立“DEX 类型”行整合进“兑换路径”的 SVG 箭头段，每跳只显示浮在箭头左上方的 16px 无底色 DEX 图标。 |
+| `2026-06-20-momoswap-native-wrap-unwrap.md` | 待开发 | 将原生主币与 wrapped native 的直接互转从 RouteFi 中抽离，按链级 `wrappedNative` 配置走标准 WETH9 `deposit()` / `withdraw(uint256)` 单笔交易；BSC 示例为 BNB/WBNB，其他链按配置支持 ETH/WETH 等。 |
+| `2026-06-20-momoswap-routefi-advanced-route-details.md` | 待开发 | RouteFi 高级路线详情计划：按 `route.legs[]` 展示真实 venue、FSTSwap、V2/V3 池地址、Infinity/UniV4 `poolId`、fee、hooks、adapter 和 route hash；详情弹层按需加载，不影响首屏。 |
 | `2026-06-17-momoswap-simple-v3-liquidity-add.md` | 已执行 | 已完成 V3 添加流动性的简化流程：`10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口、`输入金额` 区、价格可靠时带 `$` 前缀的总投入金额主输入、无可靠价格时隐藏总投入金额模块、单币数量联动、V3 新池两行初始价格比例输入、无边框汇率分母图标和桌面两栏布局；未输入初始价格时全部范围入口不可点。 |
 | `2026-06-18-momoswap-v4-position-auto-discovery.md` | 待开发 | V4 仓位自动发现计划：Pancake Infinity Bin 直接使用 Pancake explorer API，Pancake/Uniswap V4 CL 使用 `nextTokenId + ownerOf` 批量扫描器，统一接入现有 `useLiquidityPositionLookup`。 |
 | `2026-06-16-momoswap-openfour-internal-swap.md` | 待开发 | OpenFour 内盘独立接入计划：复用现有 `QuoteSource`、内盘 resolver、交易构造、历史记录和全局链上交易提示，新增 BSC OpenFour 检测、询价、提交、明细和测试。 |
@@ -19,14 +21,12 @@
 | `2026-06-05-momoswap-four-flap-full-trade.md` | 进行中 | Four/Flap 主计划。已完成 BSC owner 检测、募集币自动校正、exactIn 询价、交易明细、交易提交、授权与基础回归；后续继续按真实样本补发射完成、募集结束、不可交易等边界状态。 |
 | `2026-06-05-momoswap-liquidity-pair-management.md` | 进行中 | 流动性长期计划。已完成懒加载页面、DEX 配置、adapter registry、共享代币选择、V2/V3/V4 查询、添加、撤出、领取和部分空仓位清理；后续维护高级仓位发现和协议差异。 |
 | `2026-06-08-momoswap-liquidity-tabs-add-manage.md` | 已执行 | 已完成 `管理流动性 / 添加流动性` 双 tab 重构、共享选择状态、添加 tab 后台查池、管理 tab 查询仓位，以及 100% 撤出后的空仓位清理尝试。 |
-| `2026-06-05-momoswap-balance-refresh-and-startup-check.md` | 已执行 | 余额刷新与首屏启动检查记录。已确认首页余额不轮询、选择代币余额 30 秒缓存，并修复默认首屏误加载内盘 resolver/createTransport 的问题。 |
-| `2026-06-04-momoswap-quote-source-four-flap.md` | 历史参考 | QuoteSource/Four/Flap 询价架构计划，核心内容已并入当前 Four/Flap 主计划，不再作为独立执行入口。 |
 
 ## 已实现功能汇总
 
 | 模块 | 已实现内容 |
 | --- | --- |
-| RouteFi Onchain Swap | 基础 swap 表单、`QuoteEngine` static call 询价、`protocolType` 每跳 DEX 标签解析、兑换路径 SVG 箭头内嵌 DEX 图标展示、`SwapExecutor` calldata 构造、授权/交易、EIP-5792 批量提交和交易记录已实现；旧 RouteFi Java API 代码已移除，最新普通兑换接入标准见 `docs/routefi-onchain-integration.md`。 |
+| RouteFi Onchain Swap | 基础 swap 表单、`QuoteEngine` static call 询价、`protocolType` 每跳 DEX 标签解析、兑换路径 SVG 箭头内嵌 DEX 图标展示、`SwapExecutor` calldata 构造、授权/交易、EIP-5792 批量提交和交易记录已实现；旧 RouteFi Java API 代码已移除，最新普通兑换接入标准见 `docs/routefi-onchain-integration.md`，route leg 的 venue 和池详情展示规则见 `docs/routefi-protocol-pool-display.md`。 |
 | LVSwap/Transit 体验 | 本地估算、输入后不清空旧值、交易明细、价格影响、滑点设置、默认交易速度设置、移动端适配。 |
 | App Shell | Header、移动端导航、语言切换、主题切换、钱包详情弹层。 |
 | 选择代币 | Pancake 风格弹层、常用代币、导入代币、管理代币、自定义代币、复制地址、移动端底部弹层。 |
@@ -52,6 +52,8 @@
 | OpenFour 内盘 | 已完成调研并新增独立计划，待开发；开发时按计划分模块提交。 |
 | 内盘边界状态 | 发射完成、募集结束、不可交易按钮文案等仍需继续按 MuskSwap 实测补齐。 |
 | 多源最优报价 | 当前不做多源竞价；后续如要接其他内盘，可在 `QuoteSource` 上扩展。 |
+| Native/Wrapped Native wrap/unwrap | 已新增待开发计划，后续用 `native-wrap` QuoteSource 拦截 `native <-> wrappedNative`，不再把 BNB/WBNB、ETH/WETH 等直接互转交给 RouteFi。 |
+| RouteFi 高级路线详情 | 已新增待开发计划，后续按 `docs/plans/2026-06-20-momoswap-routefi-advanced-route-details.md` 补齐 `venueKey` 映射、`adapterData` decode 和按需详情弹层。 |
 | V3/V4 高级仓位 | V4 仓位自动发现已新增独立计划；继续添加到已有仓位和更高级索引器能力后续再单独规划。 |
 | 默认交易速度链级配置 | 当前计划先落统一 fallback 档位，后续补不同链的最低/标准/快速/即时建议值。 |
 
@@ -73,6 +75,8 @@
 - `2026-06-02-momoswap-ui-polish-muskswap-inspired.md`
 - `2026-06-02-momoswap-v1-5-risk-history-dialog.md`
 - `2026-06-03-eip5792-batch-approval-swap.md`
+- `2026-06-04-momoswap-quote-source-four-flap.md`
 - `2026-06-04-momoswap-quote-price-polling.md`
 - `2026-06-04-momoswap-token-metadata-unification.md`
 - `2026-06-04-momoswap-token-risk-indicator-dialog.md`
+- `2026-06-05-momoswap-balance-refresh-and-startup-check.md`

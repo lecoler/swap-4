@@ -14,7 +14,7 @@ test('user can quote and submit an exact-input swap', async ({ page }) => {
   await page.getByLabel('支付').fill('100');
 
   await expect(page.getByLabel('接收')).toHaveValue('99');
-  await expect(page.getByText('V2 + V3')).toBeVisible();
+  await expect(page.locator('.route-hop-badge[title="PancakeSwap V2"]')).toBeVisible();
   await expect(page.getByText('最小接收数量')).toBeVisible();
   await expect(page.getByText('Preview quote is not signed')).toHaveCount(0);
   await expect(page.getByText('Preview quote is bucketed')).toHaveCount(0);
@@ -29,7 +29,7 @@ test('user can quote and submit an exact-input swap', async ({ page }) => {
   await expect(page.locator('.swap-cta')).toHaveText('交易');
   await page.locator('.swap-cta').click();
   await expect(page.getByText('交易已提交')).toBeVisible();
-  await expect(page.getByRole('link', { name: '在区块浏览器查看交易' })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: '在区块浏览器查看交易' }).first()).toHaveAttribute(
     'href',
     'https://bscscan.com/tx/0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
   );

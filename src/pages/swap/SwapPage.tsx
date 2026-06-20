@@ -43,7 +43,6 @@ import {
 } from '../../tokens/custom-tokens';
 import { getCommonTokens, isCommonToken, resolveDefaultTokenPair } from '../../tokens/common-tokens';
 import { applyTokenPairSelection } from '../../tokens/token-pair-selection';
-import { getCachedBackendTokens } from '../../tokens/token-list-cache';
 import { buildTokenRegistry } from '../../tokens/token-registry';
 import { loadTokenList } from '../../tokens/load-token-list';
 import { switchWalletChain } from '../../wallet/eip1193';
@@ -114,7 +113,8 @@ function fallbackTokens(chainId: number): Token[] {
 }
 
 function initialTokenList(chainId: number): Token[] {
-  return buildTokenRegistry(chainId, getCachedBackendTokens(chainId) ?? fallbackTokens(chainId), getCustomTokens(chainId)).tokens;
+  // 普通兑换已迁移到 CA 询价，无 backend loader 时不要把旧 Java token list 缓存带回页面。
+  return buildTokenRegistry(chainId, fallbackTokens(chainId), getCustomTokens(chainId)).tokens;
 }
 
 function previewOutput(preview: PreviewQuote | undefined, tokenOut: Token | undefined): string {

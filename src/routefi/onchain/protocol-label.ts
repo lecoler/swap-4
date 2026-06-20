@@ -21,12 +21,12 @@ export function routeFiProtocolLabel(protocolType: number): string {
 }
 
 export function buildRouteFiProtocolLabels(legs: readonly Pick<RouteFiOnchainRouteLeg, 'protocolType'>[]): string[] {
-  const labels = legs.map((leg) => routeFiProtocolLabel(leg.protocolType));
-  // 多跳里相邻协议可能相同，详情页只需要展示协议栈摘要，保持顺序并去重。
-  return Array.from(new Set(labels));
+  // RoutePath 按下标把协议绑定到每一跳；这里不能去重，否则重复 DEX 多跳会错位。
+  return legs.map((leg) => routeFiProtocolLabel(leg.protocolType));
 }
 
 export function buildRouteFiRouteLabel(legs: readonly Pick<RouteFiOnchainRouteLeg, 'protocolType'>[]): string {
-  const labels = buildRouteFiProtocolLabels(legs);
+  // routeLabel 是摘要文案，相邻或重复协议可以压缩，避免详情标题重复冗长。
+  const labels = Array.from(new Set(buildRouteFiProtocolLabels(legs)));
   return labels.length ? labels.join(' -> ') : 'RouteFi Onchain';
 }

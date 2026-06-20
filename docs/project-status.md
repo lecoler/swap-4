@@ -1,6 +1,6 @@
 # MomoSwap 项目状态总览
 
-更新时间：2026-06-19
+更新时间：2026-06-20
 
 ## 当前定位
 
@@ -24,7 +24,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 代币头像 | 已实现统一 `TokenAvatar`，支持默认头像和链徽 |
 | 余额读取 | 已实现 native/ERC20 余额读取、Multicall3 批量读取、余额排序 |
 | 代币元数据 | 已实现统一 resolver，优先内置/自定义缓存，缺失时上链查询 |
-| RouteFi 询价 | 已切换为 RouteFi Onchain V1，BSC 普通兑换通过 `QuoteEngine` static call 获取真实 quote，详见 `docs/routefi-onchain-integration.md` |
+| RouteFi 询价 | 已切换为 RouteFi Onchain V1，BSC 普通兑换通过 `QuoteEngine` static call 获取真实 quote，详见 `docs/routefi-onchain-integration.md`；route leg 的具体 venue、池地址和 V4 `poolId` 展示规则见 `docs/routefi-protocol-pool-display.md` |
 | 本地估算 | 已实现输入时使用已确认报价做 UI-only 估算 |
 | 交易明细 | 已实现价格、滑点、手续费、最小接收/最大支付、兑换路径；RouteFi 多跳和 FourMeme / Flap 内盘协议已嵌入路径箭头，仅显示 DEX 图标 |
 | 交易设置 | 已实现滑点上限、自定义输入、节省 Gas、默认交易速度（GWEI）、节点默认 gas 查询、持久化和快捷编辑 |
@@ -45,6 +45,8 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | --- | --- |
 | `docs/plans/2026-06-19-momoswap-routefi-onchain-ca-migration.md` | 已执行，普通兑换已全面替换旧 RouteFi Java API，改为 QuoteEngine static call 和 SwapExecutor 钱包交易 |
 | `docs/plans/2026-06-19-momoswap-route-path-protocol-arrows.md` | 已执行，RouteFi / FourMeme / Flap 的协议信息已整合到兑换路径 SVG 箭头段 |
+| `docs/plans/2026-06-20-momoswap-native-wrap-unwrap.md` | 待开发，原生主币与 wrapped native 直接互转应绕过 RouteFi，按链级 `wrappedNative` 配置走标准 WETH9 wrap/unwrap 单笔交易 |
+| `docs/plans/2026-06-20-momoswap-routefi-advanced-route-details.md` | 待开发，按 RouteFi `route.legs[]` 展示具体 venue、FSTSwap、池地址、Infinity/UniV4 `poolId`、fee、hooks、adapter 和 route hash，弹层按需加载 |
 | `docs/plans/2026-06-17-momoswap-simple-v3-liquidity-add.md` | 已执行 |
 | `docs/plans/2026-06-18-momoswap-v4-position-auto-discovery.md` | 待开发，Pancake Bin 用 Pancake explorer API，V4 CL 用 `nextTokenId + ownerOf` 扫描器 |
 | `docs/plans/2026-06-16-momoswap-openfour-internal-swap.md` | 待开发，已完成接入调研和任务拆分 |
@@ -65,6 +67,8 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | FourMeme / Flap exactOut | Flap 暂不支持 exactOut；FourMeme exactOut 已有交易构造测试，但仍不作为默认交易路径开放 |
 | 内盘边界状态 | 已接入 owner 检测、募集币校正和核心交易提交，发射完成、募集结束、不可交易等状态仍需继续按真实样本补齐 |
 | 多源最优报价 | 当前不做多源竞价，后续接更多内盘时再扩展 |
+| Native/Wrapped Native wrap/unwrap | 已新增待开发计划；BNB/WBNB、ETH/WETH 等直接互转不应走 RouteFi `QuoteEngine` / `SwapExecutor`，应按链级 `wrappedNative` 配置调用 wrapper 合约 |
+| RouteFi 高级路线详情 | 已新增详细计划，后续按 `docs/plans/2026-06-20-momoswap-routefi-advanced-route-details.md` 解析 `venueKey` 和 `adapterData`，并通过按需弹层展示具体 venue、FSTSwap、池地址、V4 `poolId`、fee、hooks、adapter 和 route hash |
 | 流动性高级仓位发现 | V4 自动发现已新增计划：Pancake Infinity Bin 直接接 Pancake explorer API，Pancake/Uniswap V4 CL 用 `nextTokenId + ownerOf` 批量扫描器，详见 `docs/plans/2026-06-18-momoswap-v4-position-auto-discovery.md` |
 | 流动性追加仓位 | 当前添加流动性以新建/基础添加路径为主，继续添加到已有 V3/V4 仓位可单独规划 |
 | 流动性 V3/V4 UI | V3 添加流动性简化流程已落地；V4/Bin 和剩余管理 UI 大改仍暂缓，详见 `docs/todo.md` |
@@ -78,6 +82,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/project-status.md` | 当前项目状态总览 |
 | `docs/backend-integration-check.md` | 当前后端/第三方接口接入说明 |
 | `docs/routefi-onchain-integration.md` | 当前最新 RouteFi Onchain CA 询价与交易接入规范，整理自 `docs/ca.html` |
+| `docs/routefi-protocol-pool-display.md` | RouteFi `route.legs[]` 协议、venue、池地址、V4 `poolId` 与高级展示规则 |
 | `docs/ca.html` | RouteFi Onchain CA 原始参考文档 |
 | `docs/performance-budget.md` | 当前构建体积和首屏性能预算 |
 | `docs/frontend-reuse-guide.md` | 前端共享组件、hooks、工具方法复用索引，新页面/新功能开发前优先查阅 |
@@ -85,6 +90,8 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/plans/README.md` | 计划文件索引 |
 | `docs/plans/2026-06-19-momoswap-routefi-onchain-ca-migration.md` | RouteFi Onchain CA 全面替换旧 Java API 的执行计划 |
 | `docs/plans/2026-06-19-momoswap-route-path-protocol-arrows.md` | 兑换路径协议箭头展示执行计划 |
+| `docs/plans/2026-06-20-momoswap-native-wrap-unwrap.md` | 原生主币与 wrapped native 直接互转绕过 RouteFi 的待开发计划 |
+| `docs/plans/2026-06-20-momoswap-routefi-advanced-route-details.md` | RouteFi 高级路线详情待开发计划 |
 | `docs/plans/2026-06-17-momoswap-simple-v3-liquidity-add.md` | V3 添加流动性简化流程执行计划 |
 | `docs/plans/2026-06-18-momoswap-v4-position-auto-discovery.md` | V4 仓位自动发现计划 |
 | `docs/plans/2026-06-16-momoswap-openfour-internal-swap.md` | OpenFour 内盘独立接入计划 |
@@ -93,7 +100,8 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/plans/2026-06-09-momoswap-gas-speed-settings.md` | 默认交易速度设置执行记录 |
 | `docs/plans/2026-06-08-momoswap-liquidity-tabs-add-manage.md` | 流动性双 tab 重构执行记录 |
 | `docs/plans/2026-06-10-momoswap-chain-tx-feedback-and-history.md` | 链上交易反馈、流动性刷新和历史记录升级计划 |
+| `docs/plans/2026-06-10-momoswap-gas-saving-batch-setting.md` | 节省 Gas / EIP-5792 批量交易设置执行记录 |
+| `docs/plans/2026-06-10-momoswap-v3-liquidity-auto-amounts.md` | V3 添加流动性总金额和双币数量自动联动执行记录 |
 | `docs/plans/2026-06-10-momoswap-v3-liquidity-price-range-ui.md` | V3 添加流动性价格区间编辑器计划 |
-| `docs/plans/2026-06-04-momoswap-quote-source-four-flap.md` | 历史参考，不再作为独立执行入口 |
 
 过时的一次性验收报告和旧 V1 checklist 不再保留，避免后续开发误用旧要求。

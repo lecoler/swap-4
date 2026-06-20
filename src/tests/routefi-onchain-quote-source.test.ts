@@ -183,6 +183,46 @@ describe('RouteFiOnchainQuoteSource', () => {
     });
   });
 
+  it('keeps duplicate RouteFi onchain protocol labels aligned with each route hop', async () => {
+    const { source } = sourceWithQuote(
+      quoteResult({
+        route: {
+          legs: [
+            {
+              protocolType: 0,
+              venueKey: emptyReason,
+              adapter: '0x3333333333333333333333333333333333333333',
+              tokenIn: bnb.address,
+              tokenOut: usdt.address,
+              pool: '0x4444444444444444444444444444444444444444',
+              fee: 2500,
+              adapterData: '0x',
+              poolHops: 1,
+            },
+            {
+              protocolType: 0,
+              venueKey: emptyReason,
+              adapter: '0x5555555555555555555555555555555555555555',
+              tokenIn: usdt.address,
+              tokenOut: memeToken.address,
+              pool: '0x6666666666666666666666666666666666666666',
+              fee: 3000,
+              adapterData: '0x',
+              poolHops: 1,
+            },
+          ],
+          poolHopCount: 2,
+          routeHash,
+        },
+      }),
+    );
+
+    const result = await source.quote(context({ outputToken: memeToken }), { requestKey: 'k_duplicate' });
+
+    expect(result.dexType).toBe('PancakeSwap V2');
+    expect(result.preview?.route?.protocols).toEqual(['PancakeSwap V2', 'PancakeSwap V2']);
+  });
+
   it('quotes exact output through QuoteEngine static simulation', async () => {
     const { publicClient, source } = sourceWithQuote(
       quoteResult({

@@ -36,4 +36,20 @@ describe('CopyIconButton', () => {
     expect(screen.getByRole('button', { name: '复制地址' }).textContent).toBe('');
     expect(screen.getByRole('status').textContent).toBe('已复制');
   });
+
+  it('renders copied feedback outside clipping parents', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+
+    render(
+      <div style={{ overflow: 'hidden' }}>
+        <CopyIconButton value="0x3333" ariaLabel="复制地址" />
+      </div>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '复制地址' }));
+
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('已复制'));
+    expect(screen.getByRole('status').parentElement).toBe(document.body);
+  });
 });

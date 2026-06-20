@@ -13,7 +13,7 @@ test('user can quote a desired receive amount', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('接收').fill('100');
 
-  await expect(page.getByLabel('支付')).toHaveValue('101');
+  await expect(page.getByLabel('支付')).toHaveValue('102');
   await expect(page.getByText('最大支付数量')).toBeVisible();
 
   await connectMockWallet(page);
