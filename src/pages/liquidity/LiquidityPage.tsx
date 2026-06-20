@@ -371,7 +371,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
   }, [chainId]);
 
   useEffect(() => {
-    if (dexType.endsWith('-v4')) return;
     const positionIds = positionLookup.result?.positionIds ?? [];
     if (!positionIds.length) {
       setSelectedPositionId('');
@@ -380,7 +379,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
     if (!selectedPositionId || !positionIds.includes(selectedPositionId)) {
       setSelectedPositionId(positionIds[0]);
     }
-  }, [dexType, positionLookup.result?.positionIds, selectedPositionId]);
+  }, [positionLookup.result?.positionIds, selectedPositionId]);
 
   const formattedLpBalance = positionLookup.result?.lpBalance
     ? formatDisplayNumber(unitsToDecimal(positionLookup.result.lpBalance, 18), 6)

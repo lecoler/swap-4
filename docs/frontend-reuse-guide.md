@@ -66,7 +66,7 @@
 | `useLiquidityDexSelection` | `src/liquidity/use-liquidity-dex-selection.ts` | 根据链和配置维护 DEX、版本、费率、Bin Step 选择 | `LiquidityPage` |
 | `useLiquidityTokenRegistry` | `src/liquidity/use-liquidity-token-registry.ts` | 合并内置、自定义和当前池代币，并提供代币解析 | `LiquidityPage` |
 | `useLiquidityPoolLookup` | `src/liquidity/use-liquidity-pool-lookup.ts` | 按 DEX、版本、代币和费率查询池地址与池状态，并支持交易成功后手动刷新 | `LiquidityPage` |
-| `useLiquidityPositionLookup` | `src/liquidity/use-liquidity-position-lookup.ts` | 查询钱包在 V2/V3/V4/Infinity 下的仓位、余额和可管理状态，并支持交易成功后手动刷新 | `LiquidityPage` |
+| `useLiquidityPositionLookup` | `src/liquidity/use-liquidity-position-lookup.ts` | 查询钱包在 V2/V3/V4/Infinity 下的仓位、余额和可管理状态；V4 CL / Pancake Infinity Bin 允许空手动 ID 进入 adapter 自动发现，并支持交易成功后手动刷新 | `LiquidityPage` |
 | `useLiquidityTokenBalances` | `src/liquidity/use-liquidity-token-balances.ts` | 读取流动性代币 A/B 的钱包余额，并复用钱包层缓存、Multicall、回退逻辑和手动刷新 | `LiquidityPage` |
 | `useLiquiditySubmit` | `src/liquidity/use-liquidity-submit.ts` | 统一维护流动性提交状态、hash、错误格式化和提交中状态 | `LiquidityPage` |
 
@@ -95,6 +95,8 @@
 | `getV4PositionManager`、`getFeeTierValue`、`getDexVersionLabel` | `src/liquidity/liquidity-page-helpers.ts` | 协议配置解析和展示 | `LiquidityPage` |
 | `uniqueApprovalSymbols` | `src/liquidity/liquidity-page-helpers.ts` | 授权代币文案去重 | `LiquidityPage` |
 | `getLiquidityActionFlags`、`getAddLiquidityButtonState`、`getRemoveLiquidityState` | `src/liquidity/liquidity-page-helpers.ts` | 流动性操作状态、添加/移除按钮禁用原因、管理卡片和添加快捷入口显示状态 | `LiquidityPage` |
+| `getPancakeBinTokenId`、`mapPancakeBinApiRowsToTokenIds`、`fetchPancakeBinPositionRowsByOwner` | `src/liquidity/adapters/v4/pancake-bin-position-api.ts` | Pancake Infinity Bin 自动发现：用 explorer API 的 `poolId/binId` 映射 ERC1155 tokenId，再由 adapter 继续链上校验 | `PancakeInfinityAdapter` |
+| `scanV4NftPositionIdsByOwner` | `src/liquidity/adapters/v4/v4-nft-position-scanner.ts` | V4 CL 自动发现：用 `nextTokenId + ownerOf` 扫描当前钱包 NFT 候选仓位，adapter 再校验 PoolKey 和 liquidity | `PancakeInfinityAdapter`、`UniswapV4Adapter` |
 
 ## 市场数据工具
 

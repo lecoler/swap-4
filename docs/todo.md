@@ -6,9 +6,7 @@
 
 ## 待开发事项
 
-| 事项 | 当前状态 | 开发计划 | 启动前置条件 | 建议落点 |
-| --- | --- | --- | --- | --- |
-| V4 仓位自动发现 | 待开发 | `docs/plans/2026-06-18-momoswap-v4-position-auto-discovery.md` | 开发时按计划分模块提交 | `src/liquidity/adapters/v4/*`、`src/liquidity/use-liquidity-position-lookup.ts` |
+当前暂无单独待开发事项；新增功能计划先写入 `docs/plans/`，再同步到 `docs/project-status.md`。
 
 ## 暂缓事项
 
@@ -28,7 +26,6 @@
 - 如果 V3/V4 UI 改成分面板或分步骤表单，应先确定组件边界，再决定 hook 是按协议拆分还是统一管理。
 - 默认交易速度固定档位应保持按链配置表结构，不要把链级差异散落在设置弹层或页面组件内。
 - V4 预计获得框在数量估算补齐前只能作为位置提示，不要在提交交易时依赖 `--` 占位值。
-- V4 仓位自动发现执行时，Pancake Infinity Bin 按计划直接使用 Pancake explorer API；Pancake/Uniswap V4 CL 按计划使用 `nextTokenId + ownerOf` 扫描器，完成后再清理“手动输入 Bin tokenIds”相关过时文案。
 - OpenFour 内盘已作为独立计划完成，后续仅按真实样本补充边界状态或正式品牌图标。
 
 ## 维护规则

@@ -324,18 +324,20 @@ export function getRemoveLiquidityState(options: RemoveLiquidityStateOptions): {
   showAddLiquidityShortcut: boolean;
   buttonState: LiquidityButtonState;
 } {
-  // V4 CL 和 Infinity Bin 需要用户补充仓位标识，即使暂未查到仓位也保留移除卡片入口。
-  const needsManualPositionLookup = Boolean(options.canBuildV4ClAction || options.canBuildBinAction);
+  const supportsAutoPositionLookup = Boolean(options.canBuildV4ClAction || options.canBuildBinAction);
+  const needsManualPositionLookup = false;
+  // V4 CL / Infinity Bin 会自动发现仓位；即使暂未查到，也保留移除卡片用于显示查询状态和手动兜底输入。
+  const shouldShowPositionLookupCard = needsManualPositionLookup || supportsAutoPositionLookup;
   const showRemoveLiquidityCard = Boolean(
     options.poolStatus === 'exists' &&
       options.canManageLiquidity &&
-      (options.hasPosition || needsManualPositionLookup),
+      (options.hasPosition || shouldShowPositionLookupCard),
   );
   const showAddLiquidityShortcut = Boolean(
     options.hasWallet &&
       options.poolStatus === 'exists' &&
       options.canManageLiquidity &&
-      !needsManualPositionLookup &&
+      !shouldShowPositionLookupCard &&
       !options.isPositionLoading &&
       !options.positionError &&
       !options.hasPosition,

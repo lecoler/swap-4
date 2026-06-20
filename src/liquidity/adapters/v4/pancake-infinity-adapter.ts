@@ -21,7 +21,9 @@ import { buildBinLiquidityDistribution } from '../../math/bin-liquidity';
 import { getFullRangeTicks, getSqrtRatioAtTick, maxLiquidityForAmounts } from '../../math/ticks';
 import { encodeV4PoolKey, getPancakeInfinityPoolId } from '../../math/pool-key';
 import type { LiquidityAdapter } from '../liquidity-adapter';
+import { fetchPancakeBinPositionRowsByOwner, mapPancakeBinApiRowsToTokenIds } from './pancake-bin-position-api';
 import { infinityBinPoolManagerAbi, infinityBinPositionManagerAbi, infinityClPoolManagerAbi, infinityPositionManagerAbi } from './v4-abis';
+import { scanV4NftPositionIdsByOwner } from './v4-nft-position-scanner';
 import {
   buildInfinityClCollectFeesPayload,
   buildInfinityClBurnPositionPayload,
@@ -40,6 +42,7 @@ interface V4ReadClient {
     functionName: string;
     args?: readonly unknown[];
   }): Promise<unknown>;
+  multicall?(args: unknown): Promise<unknown>;
 }
 
 export interface PancakeInfinityAdapterOptions {
@@ -205,7 +208,6 @@ export class PancakeInfinityAdapter implements LiquidityAdapter {
 
   async getUserPosition(input: LiquidityPositionInput): Promise<LiquidityUserPositionResult> {
     if (input.poolKind === 'Bin') return this.getBinUserPosition(input);
-    if (!input.positionId?.trim()) return { hasPosition: false };
     return this.getClUserPosition(input);
   }
 
@@ -431,7 +433,7 @@ export class PancakeInfinityAdapter implements LiquidityAdapter {
     const infinity = this.getInfinityConfig();
     const feeTier = this.getFeeTier(input.fee, 'Bin');
     if (!feeTier.binStep) throw new Error(`${this.config.dexType} requires Bin step`);
-    // Bin 仓位是 ERC1155 tokenIds；没有索引器时无法从地址轻量反查全部 ids，只能由上层显式传入。
+    // Bin 仓位是 ERC1155 tokenIds；上层自动发现后仍需把链上校验过的 ids/amounts 显式传入交易。
     if (!input.binIds?.length || !input.binAmounts?.length || input.binIds.length !== input.binAmounts.length) {
       throw new Error(`${this.config.dexType} Bin remove liquidity requires bin ids and amounts`);
     }
@@ -519,7 +521,8 @@ export class PancakeInfinityAdapter implements LiquidityAdapter {
     const infinity = this.getInfinityConfig();
     const feeTier = this.getFeeTier(input.fee, 'CL');
     if (!feeTier.tickSpacing) throw new Error(`${this.config.dexType} requires CL tick spacing`);
-    const tokenId = BigInt(input.positionId!);
+    const positionIds = input.positionId?.trim() ? [input.positionId.trim()] : await this.discoverClPositionIds(input);
+    if (!positionIds.length) return { hasPosition: false };
     const expectedPoolKey = encodeV4PoolKey({
       currencyA: this.normalizeToken(input.tokenA),
       currencyB: this.normalizeToken(input.tokenB),
@@ -529,36 +532,46 @@ export class PancakeInfinityAdapter implements LiquidityAdapter {
     });
 
     try {
-      const [owner, position, pool] = await Promise.all([
-        this.client.readContract({
-          address: infinity.clPositionManager,
-          abi: infinityPositionManagerAbi,
-          functionName: 'ownerOf',
-          args: [tokenId],
-        }),
-        this.client.readContract({
-          address: infinity.clPositionManager,
-          abi: infinityPositionManagerAbi,
-          functionName: 'positions',
-          args: [tokenId],
-        }),
-        this.getPool({ ...input, poolKind: 'CL' }),
-      ]);
-      if ((owner as string).toLowerCase() !== input.account.toLowerCase()) return { hasPosition: false };
+      const pool = await this.getPool({ ...input, poolKind: 'CL' });
+      const matchedIds: string[] = [];
+      let totalLiquidityRaw = 0n;
+      for (const id of positionIds) {
+        try {
+          const tokenId = BigInt(id);
+          const [owner, position] = await Promise.all([
+            this.client.readContract({
+              address: infinity.clPositionManager,
+              abi: infinityPositionManagerAbi,
+              functionName: 'ownerOf',
+              args: [tokenId],
+            }),
+            this.client.readContract({
+              address: infinity.clPositionManager,
+              abi: infinityPositionManagerAbi,
+              functionName: 'positions',
+              args: [tokenId],
+            }),
+          ]);
+          if ((owner as string).toLowerCase() !== input.account.toLowerCase()) continue;
 
-      const positionData = position as InfinityClPositionLike | readonly unknown[];
-      const poolKey = this.readPositionPoolKey(positionData);
-      const liquidity = this.readPositionLiquidity(positionData);
-      if (!poolKey || liquidity <= 0n || !this.matchesPoolKey(poolKey, expectedPoolKey)) {
-        return { hasPosition: false };
+          const positionData = position as InfinityClPositionLike | readonly unknown[];
+          const poolKey = this.readPositionPoolKey(positionData);
+          const liquidity = this.readPositionLiquidity(positionData);
+          if (!poolKey || liquidity <= 0n || !this.matchesPoolKey(poolKey, expectedPoolKey)) continue;
+          matchedIds.push(id);
+          totalLiquidityRaw += liquidity;
+        } catch {
+          continue;
+        }
       }
 
+      if (!matchedIds.length) return { hasPosition: false };
       const totalLiquidity = pool.status === 'exists' && pool.totalSupply ? BigInt(pool.totalSupply) : 0n;
-      const shareBps = totalLiquidity > 0n ? Number((liquidity * BASIS_POINTS) / totalLiquidity) : undefined;
+      const shareBps = totalLiquidity > 0n ? Number((totalLiquidityRaw * BASIS_POINTS) / totalLiquidity) : undefined;
       return {
         hasPosition: true,
-        positionIds: [input.positionId!],
-        lpBalance: liquidity.toString(),
+        positionIds: matchedIds,
+        lpBalance: totalLiquidityRaw.toString(),
         token0: expectedPoolKey.currency0,
         token1: expectedPoolKey.currency1,
         totalSupply: totalLiquidity > 0n ? totalLiquidity.toString() : undefined,
@@ -570,14 +583,31 @@ export class PancakeInfinityAdapter implements LiquidityAdapter {
     }
   }
 
+  private async discoverClPositionIds(input: LiquidityPositionInput): Promise<string[]> {
+    const infinity = this.getInfinityConfig();
+    if (!this.client.multicall) return [];
+    try {
+      // V4 CL PositionManager 不提供按 owner 枚举 NFT 的接口，这里用 nextTokenId + ownerOf 扫描候选仓位。
+      return scanV4NftPositionIdsByOwner({
+        client: this.client as V4ReadClient & { multicall: NonNullable<V4ReadClient['multicall']> },
+        positionManager: infinity.clPositionManager,
+        owner: input.account,
+        abi: infinityPositionManagerAbi,
+      });
+    } catch {
+      return [];
+    }
+  }
+
   private async getBinUserPosition(input: LiquidityPositionInput): Promise<LiquidityUserPositionResult> {
     const infinity = this.getInfinityConfig();
     const feeTier = this.getFeeTier(input.fee, 'Bin');
     if (!feeTier.binStep) throw new Error(`${this.config.dexType} requires Bin step`);
-    const ids = (input.binIds ?? [])
+    const manualIds = (input.binIds ?? [])
       .map((id) => id.trim())
       .filter(Boolean)
       .map((id) => BigInt(id));
+    const ids = manualIds.length ? manualIds : await this.discoverBinPositionIds(input, feeTier);
     if (!ids.length) return { hasPosition: false };
 
     const token0 = this.normalizeToken(input.tokenA);
@@ -635,8 +665,27 @@ export class PancakeInfinityAdapter implements LiquidityAdapter {
         binAmounts: matchedAmounts,
       };
     } catch {
-      // 用户输入的 Bin tokenIds 可能不存在或不属于当前池子，统一按无仓位处理。
+      // 用户输入或自动发现的 Bin tokenIds 可能不存在或不属于当前池子，统一按无仓位处理。
       return { hasPosition: false };
+    }
+  }
+
+  private async discoverBinPositionIds(input: LiquidityPositionInput, feeTier: LiquidityFeeTier): Promise<bigint[]> {
+    const infinity = this.getInfinityConfig();
+    if (!feeTier.binStep) return [];
+    try {
+      const poolId = getPancakeInfinityPoolId({
+        currencyA: this.normalizeInfinityCurrency(input.tokenA.address),
+        currencyB: this.normalizeInfinityCurrency(input.tokenB.address),
+        poolManager: infinity.binPoolManager,
+        fee: feeTier.fee,
+        parameters: { kind: 'Bin', binStep: feeTier.binStep },
+      });
+      // Pancake Infinity Bin 仓位由 ERC1155 tokenId 表示，先复用 Pancake explorer API 发现 poolId/binId，再链上校验余额。
+      const rows = await fetchPancakeBinPositionRowsByOwner({ chainId: input.chainId, owner: input.account });
+      return mapPancakeBinApiRowsToTokenIds(rows, poolId).map((id) => BigInt(id));
+    } catch {
+      return [];
     }
   }
 

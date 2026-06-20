@@ -159,7 +159,7 @@ describe('liquidity page helpers', () => {
     expect(state.buttonState).toEqual({ disabled: true, label: removeLabels.removeNoPosition });
   });
 
-  it('keeps the remove card visible for manual V4 position lookup flows', () => {
+  it('keeps the remove card visible for V4 auto position lookup flows', () => {
     const state = getRemoveLiquidityState({
       tokenA,
       tokenB,
@@ -173,7 +173,7 @@ describe('liquidity page helpers', () => {
       labels: removeLabels,
     });
 
-    expect(state.needsManualPositionLookup).toBe(true);
+    expect(state.needsManualPositionLookup).toBe(false);
     expect(state.showAddLiquidityShortcut).toBe(false);
     expect(state.showRemoveLiquidityCard).toBe(true);
     expect(state.buttonState).toEqual({ disabled: true, label: removeLabels.removeNoPosition });

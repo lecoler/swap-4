@@ -1,7 +1,8 @@
 import { decodeFunctionData } from 'viem';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../config/chains';
 import { PancakeInfinityAdapter } from '../liquidity/adapters/v4/pancake-infinity-adapter';
+import { getPancakeBinTokenId } from '../liquidity/adapters/v4/pancake-bin-position-api';
 import { infinityBinPositionManagerAbi, infinityClPoolManagerAbi, infinityPositionManagerAbi } from '../liquidity/adapters/v4/v4-abis';
 import { decodeInfinityPlannerPayload } from '../liquidity/adapters/v4/v4-position-planner';
 import { getLiquidityDexConfig } from '../liquidity/config/dex-config';
@@ -17,17 +18,21 @@ const usdt: Token = {
   decimals: 18,
 };
 
-function createAdapter(readContract: ReturnType<typeof vi.fn>, now = () => Date.now()) {
+function createAdapter(readContract: ReturnType<typeof vi.fn>, now = () => Date.now(), multicall?: ReturnType<typeof vi.fn>) {
   const config = getLiquidityDexConfig(56, 'pancake-v4');
   if (!config) throw new Error('missing config');
   return new PancakeInfinityAdapter({
     config,
-    client: { readContract: readContract as never },
+    client: { readContract: readContract as never, multicall: multicall as never },
     now,
   });
 }
 
 describe('PancakeInfinityAdapter', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('queries a CL pool by official CLPoolManager and Pancake Infinity PoolId', async () => {
     const config = getLiquidityDexConfig(56, 'pancake-v4');
     const poolId = getPancakeInfinityPoolId({
@@ -207,6 +212,92 @@ describe('PancakeInfinityAdapter', () => {
       token1: '0x55d398326f99059fF775485246999027B3197955',
       totalSupply: '10000',
       shareBps: 4321,
+    });
+  });
+
+  it('auto discovers CL positions by scanning owner NFTs', async () => {
+    const config = getLiquidityDexConfig(56, 'pancake-v4');
+    const account = '0x1111111111111111111111111111111111111111';
+    const poolKey = encodeV4PoolKey({
+      currencyA: ZERO_ADDRESS,
+      currencyB: usdt.address,
+      poolManager: config!.pancakeInfinity!.clPoolManager,
+      fee: 335,
+      parameters: { kind: 'CL', tickSpacing: 10 },
+    });
+    const readContract = vi.fn(async ({ functionName }: { functionName: string }) => {
+      if (functionName === 'nextTokenId') return 3n;
+      if (functionName === 'ownerOf') return account;
+      if (functionName === 'positions') return [poolKey, -100, 100, 4321n, 0n, 0n, ZERO_ADDRESS] as const;
+      if (functionName === 'getSlot0') return [1n, 0, 0, 335] as const;
+      if (functionName === 'getLiquidity') return 10000n;
+      throw new Error(`unexpected read ${functionName}`);
+    });
+    const multicall = vi.fn(async () => [
+      { result: account },
+      { result: '0x2222222222222222222222222222222222222222' },
+    ]);
+    const adapter = createAdapter(readContract, () => Date.now(), multicall);
+
+    const position = await adapter.getUserPosition({
+      chainId: 56,
+      dexType: 'pancake-v4',
+      tokenA: bnb,
+      tokenB: usdt,
+      fee: 335,
+      poolKind: 'CL',
+      account,
+    });
+
+    expect(multicall).toHaveBeenCalledWith(expect.objectContaining({ allowFailure: true }));
+    expect(position).toMatchObject({
+      hasPosition: true,
+      positionIds: ['1'],
+      lpBalance: '4321',
+    });
+  });
+
+  it('auto discovers Bin positions from Pancake explorer and validates balances on chain', async () => {
+    const config = getLiquidityDexConfig(56, 'pancake-v4');
+    const account = '0x1111111111111111111111111111111111111111';
+    const poolId = getPancakeInfinityPoolId({
+      currencyA: ZERO_ADDRESS,
+      currencyB: usdt.address,
+      poolManager: config!.pancakeInfinity!.binPoolManager,
+      fee: 335,
+      parameters: { kind: 'Bin', binStep: 10 },
+    });
+    const expectedTokenId = getPancakeBinTokenId(poolId, 8_388_608);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({
+        rows: [{ poolId, reserveOfBins: [{ binId: 8_388_608, userSharesOfBin: '42' }] }],
+        pageInfo: { hasNextPage: false, endCursor: null },
+      }))),
+    );
+    const readContract = vi.fn(async ({ functionName }: { functionName: string }) => {
+      if (functionName === 'positions') return [ZERO_ADDRESS, usdt.address, 335, 8_388_608] as const;
+      if (functionName === 'balanceOfBatch') return [42n] as const;
+      throw new Error(`unexpected read ${functionName}`);
+    });
+    const adapter = createAdapter(readContract);
+
+    const position = await adapter.getUserPosition({
+      chainId: 56,
+      dexType: 'pancake-v4',
+      tokenA: bnb,
+      tokenB: usdt,
+      fee: 335,
+      poolKind: 'Bin',
+      account,
+    });
+
+    expect(position).toMatchObject({
+      hasPosition: true,
+      positionIds: [expectedTokenId],
+      binIds: [expectedTokenId],
+      binAmounts: ['42'],
+      lpBalance: '42',
     });
   });
 

@@ -1242,7 +1242,7 @@ describe('LiquidityPage', () => {
     expect(screen.queryByText('Bin Token IDs')).toBeNull();
   });
 
-  it('shows a manual CL position id input for Pancake Infinity V4 management', async () => {
+  it('shows a CL position id fallback input for Pancake Infinity V4 management', async () => {
     const getUserPosition = vi.fn(async () => ({
       hasPosition: true,
       positionIds: ['123'],
@@ -1279,7 +1279,8 @@ describe('LiquidityPage', () => {
     await selectBnbUsdtPair();
     queryPair();
 
-    expect(await screen.findByText('V4 CL 仓位需要输入 NFT ID 后读取。')).toBeTruthy();
+    expect(await screen.findByText('系统会自动发现当前钱包的 V4 CL 仓位；如未命中，可手动输入 NFT ID 作为兜底。')).toBeTruthy();
+    await waitFor(() => expect(getUserPosition).toHaveBeenCalledWith(expect.objectContaining({ positionId: undefined })));
     const positionInput = screen.getByPlaceholderText('仓位 ID');
     fireEvent.input(positionInput, { target: { value: '123' } });
 
@@ -1296,7 +1297,7 @@ describe('LiquidityPage', () => {
     await waitFor(() => expect(buildCollectFeesTx).toHaveBeenCalledWith(expect.objectContaining({ positionId: '123' })));
   });
 
-  it('shows manual Uniswap V4 CL position management after a position id is entered', async () => {
+  it('shows Uniswap V4 CL position management after auto discovery selects a position id', async () => {
     const getUserPosition = vi.fn(async () => ({
       hasPosition: true,
       positionIds: ['456'],
@@ -1330,15 +1331,15 @@ describe('LiquidityPage', () => {
     await selectEthUsdcPair();
     queryPair();
 
-    expect(await screen.findByText('V4 CL 仓位需要输入 NFT ID 后读取。')).toBeTruthy();
-    fireEvent.input(screen.getByPlaceholderText('仓位 ID'), { target: { value: '456' } });
+    expect(await screen.findByText('系统会自动发现当前钱包的 V4 CL 仓位；如未命中，可手动输入 NFT ID 作为兜底。')).toBeTruthy();
+    await waitFor(() => expect(getUserPosition).toHaveBeenCalledWith(expect.objectContaining({ positionId: undefined })));
 
     await waitFor(() => expect(getUserPosition).toHaveBeenCalledWith(expect.objectContaining({ positionId: '456' })));
     expect(screen.getByRole('button', { name: '领取手续费' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '销毁空仓位' })).toBeNull();
   });
 
-  it('reads Pancake Infinity Bin positions from explicit token ids', async () => {
+  it('reads Pancake Infinity Bin positions automatically and keeps explicit token ids as fallback', async () => {
     const getUserPosition = vi.fn(async () => ({
       hasPosition: true,
       positionIds: ['8388607', '8388608'],
@@ -1372,7 +1373,8 @@ describe('LiquidityPage', () => {
     await selectBnbUsdtPair();
     queryPair();
 
-    expect(await screen.findByText('输入添加流动性时获得的 Bin tokenIds，多个 ID 用英文逗号分隔。')).toBeTruthy();
+    expect(await screen.findByText('系统会自动发现当前钱包的 Bin tokenIds；如未命中，可手动输入多个 ID，用英文逗号分隔。')).toBeTruthy();
+    await waitFor(() => expect(getUserPosition).toHaveBeenCalledWith(expect.objectContaining({ binIds: undefined })));
     fireEvent.input(screen.getByPlaceholderText('8388607,8388608'), { target: { value: '8388607,8388608' } });
 
     await waitFor(() =>

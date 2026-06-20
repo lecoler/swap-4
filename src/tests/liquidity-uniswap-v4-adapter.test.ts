@@ -26,12 +26,12 @@ const uniswapPoolKey = {
   hooks: ZERO_ADDRESS,
 };
 
-function createAdapter(readContract: ReturnType<typeof vi.fn>) {
+function createAdapter(readContract: ReturnType<typeof vi.fn>, multicall?: ReturnType<typeof vi.fn>) {
   const config = getLiquidityDexConfig(1, 'uniswap-v4');
   if (!config) throw new Error('missing config');
   return new UniswapV4Adapter({
     config,
-    client: { readContract: readContract as never },
+    client: { readContract: readContract as never, multicall: multicall as never },
     now: () => 1_000_000,
   });
 }
@@ -186,6 +186,40 @@ describe('UniswapV4Adapter', () => {
       lpBalance: '1000',
       shareBps: 1000,
     });
+  });
+
+  it('auto discovers Uniswap V4 positions by scanning owner NFTs', async () => {
+    const readContract = vi.fn(async ({ functionName }: { functionName: string }) => {
+      if (functionName === 'nextTokenId') return 3n;
+      if (functionName === 'ownerOf') return owner;
+      if (functionName === 'getPoolAndPositionInfo') return [uniswapPoolKey, 0n] as const;
+      if (functionName === 'getPositionLiquidity') return 1000n;
+      if (functionName === 'getSlot0') return [Q96, 0, 0, 500] as const;
+      if (functionName === 'getLiquidity') return 10000n;
+      throw new Error(`unexpected read ${functionName}`);
+    });
+    const multicall = vi.fn(async () => [
+      { result: owner },
+      { result: '0x2222222222222222222222222222222222222222' },
+    ]);
+    const adapter = createAdapter(readContract, multicall);
+
+    await expect(
+      adapter.getUserPosition({
+        chainId: 1,
+        dexType: 'uniswap-v4',
+        tokenA: eth,
+        tokenB: usdc,
+        fee: 500,
+        account: owner,
+      }),
+    ).resolves.toMatchObject({
+      hasPosition: true,
+      positionIds: ['1'],
+      lpBalance: '1000',
+      shareBps: 1000,
+    });
+    expect(multicall).toHaveBeenCalledWith(expect.objectContaining({ allowFailure: true }));
   });
 
   it('builds Uniswap V4 decrease-liquidity and collect-fees payloads', async () => {

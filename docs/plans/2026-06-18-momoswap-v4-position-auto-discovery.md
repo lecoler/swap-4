@@ -1,5 +1,7 @@
 # MomoSwap V4 Position Auto Discovery Implementation Plan
 
+**Status:** 已执行。Pancake Infinity Bin 已接 Pancake explorer API 自动发现并链上校验；Pancake Infinity CL / Uniswap V4 CL 已接 `nextTokenId + ownerOf` 扫描器并链上校验；页面层保留手动 ID 输入作为兜底。
+
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
 **Goal:** 让 V4 流动性管理页在用户选好 DEX、代币和费率后自动发现当前钱包的 V4 CL / Pancake Infinity Bin 仓位，不再要求用户先手动输入 positionId 或 Bin tokenIds。
@@ -713,4 +715,3 @@ git commit -m "docs: record v4 position auto discovery"
 - `/swap` 首屏不引入新增 V4 discovery 代码。
 - 单测覆盖 helper、API pagination、CL scanner、Pancake adapter、Uniswap adapter 和页面查询触发。
 - docs 中不再保留“Pancake Infinity Bin 只能手动输入 token ids”的过时描述。
-

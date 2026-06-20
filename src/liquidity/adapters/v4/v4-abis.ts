@@ -72,6 +72,13 @@ export const infinityBinPoolManagerAbi = [
 export const infinityPositionManagerAbi = [
   {
     type: 'function',
+    name: 'nextTokenId',
+    inputs: [],
+    outputs: [{ name: 'nextTokenId', type: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
     name: 'ownerOf',
     inputs: [{ name: 'id', type: 'uint256' }],
     outputs: [{ name: 'owner', type: 'address' }],
@@ -264,6 +271,13 @@ export const uniswapV4StateViewAbi = [
 ] as const;
 
 export const uniswapV4PositionManagerAbi = [
+  {
+    type: 'function',
+    name: 'nextTokenId',
+    inputs: [],
+    outputs: [{ name: 'nextTokenId', type: 'uint256' }],
+    stateMutability: 'view',
+  },
   {
     type: 'function',
     name: 'ownerOf',

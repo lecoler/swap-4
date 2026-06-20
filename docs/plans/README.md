@@ -11,7 +11,7 @@
 | `2026-06-20-momoswap-native-wrap-unwrap.md` | 已执行 | 已将原生主币与 wrapped native 的直接互转从 RouteFi 中抽离，按链级 `wrappedNative` 配置走 `native-wrap` QuoteSource 和标准 WETH9 `deposit()` / `withdraw(uint256)` 单笔交易；BSC 支持 BNB/WBNB，Ethereum/Base 按配置支持 ETH/WETH。 |
 | `2026-06-20-momoswap-routefi-advanced-route-details.md` | 已执行 | 已实现 RouteFi 高级路线详情：主路径仍只显示 DEX 图标，交易明细提供“详情”入口；按 `route.legs[]` 展示真实 venue、FSTSwap、V2/V3 池地址、Infinity/UniV4 `poolId`、fee、hooks、adapter 和 route hash，详情弹层按需加载。 |
 | `2026-06-17-momoswap-simple-v3-liquidity-add.md` | 已执行 | 已完成 V3 添加流动性的简化流程：`10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口、`输入金额` 区、价格可靠时带 `$` 前缀的总投入金额主输入、无可靠价格时隐藏总投入金额模块、单币数量联动、V3 新池两行初始价格比例输入、无边框汇率分母图标和桌面两栏布局；未输入初始价格时全部范围入口不可点。 |
-| `2026-06-18-momoswap-v4-position-auto-discovery.md` | 待开发 | V4 仓位自动发现计划：Pancake Infinity Bin 直接使用 Pancake explorer API，Pancake/Uniswap V4 CL 使用 `nextTokenId + ownerOf` 批量扫描器，统一接入现有 `useLiquidityPositionLookup`。 |
+| `2026-06-18-momoswap-v4-position-auto-discovery.md` | 已执行 | 已实现 V4 仓位自动发现：Pancake Infinity Bin 直接使用 Pancake explorer API 发现候选 ERC1155 tokenIds，Pancake/Uniswap V4 CL 使用 `nextTokenId + ownerOf` 批量扫描器，并统一接入现有 `useLiquidityPositionLookup`。 |
 | `2026-06-16-momoswap-openfour-internal-swap.md` | 已执行 | OpenFour 已作为第三个内盘 lazy `QuoteSource` 接入：BSC OpenFour 检测、quoteAsset 自动校正、买入 exactIn/exactOut、卖出 exactIn、交易构造、授权复用、明细和测试已落地。 |
 | `2026-06-10-momoswap-v3-liquidity-auto-amounts.md` | 已执行 | 已完成 V3 添加流动性的“使用市价”初始化价格，以及价格可靠时的总金额/tokenA/tokenB 三方联动自动拆分。 |
 | `2026-06-10-momoswap-v3-liquidity-price-range-ui.md` | 已执行 | 已完成 V3 添加流动性价格区间编辑器：基于 currentTick 展示当前价，隐藏主流程 Tick，并提供价格区间和快捷比例；K 线图不进入主流程。 |
@@ -41,8 +41,8 @@
 | 询价架构 | `QuoteSource`、registry、RouteFi Onchain source、Four/OpenFour/Flap source、静默询价轮询；RouteFi source 已按最新 CA 文档迁移为链上 `QuoteEngine` static call，并从 route leg 为每跳输出 DEX 标签，UI 在路径箭头里只显示 DEX 图标。 |
 | 现价轮询 | USD 现价固定间隔刷新，失败静默，GeckoTerminal 429 退避。 |
 | Four/OpenFour/Flap 内盘 | Four/Flap BSC owner 检测、OpenFour `tokens()` + `tokenPhase()` 检测、募集币自动校正、Flap 与 OpenFour 卖出接收框只读、内盘交易明细、DEX 图标、授权、交易提交和历史记录。 |
-| 流动性页面 | `/liquidity` 懒加载、管理/添加双 tab、共享 DEX/费率/代币选择、添加 tab 后台查池、V3 简化添加流动性流程、市价初始化、汇率分母显示切换、价格可靠时总金额/tokenA/tokenB 三方联动、无可靠价格时隐藏总投入金额入口、管理 tab 查询仓位。V3 新池未输入初始价格前会禁用全部价格范围入口。 |
-| 流动性 adapter | Pancake/Uniswap V2、V3、V4 adapter 按需加载；V2/V3/V4 支持官方地址配置、池查询、添加、撤出和已实现的领取/清理能力。 |
+| 流动性页面 | `/liquidity` 懒加载、管理/添加双 tab、共享 DEX/费率/代币选择、添加 tab 后台查池、V3 简化添加流动性流程、市价初始化、汇率分母显示切换、价格可靠时总金额/tokenA/tokenB 三方联动、无可靠价格时隐藏总投入金额入口、管理 tab 查询仓位。V4 CL / Pancake Infinity Bin 已支持自动发现当前钱包仓位，手动 ID 输入保留为兜底。V3 新池未输入初始价格前会禁用全部价格范围入口。 |
+| 流动性 adapter | Pancake/Uniswap V2、V3、V4 adapter 按需加载；V2/V3/V4 支持官方地址配置、池查询、添加、撤出和已实现的领取/清理能力；Pancake Infinity Bin 使用 Pancake explorer API 发现候选 ERC1155 tokenIds 后链上校验，Pancake/Uniswap V4 CL 使用 `nextTokenId + ownerOf` 扫描 NFT 仓位后链上校验。 |
 
 ## 尚未完成或后续单独计划
 
@@ -51,7 +51,7 @@
 | Four/Flap exactOut | Flap 暂不支持 exactOut；FourMeme exactOut 暂不作为默认交易路径。 |
 | 内盘边界状态 | 发射完成、募集结束、不可交易按钮文案等仍需继续按 MuskSwap 实测补齐。 |
 | 多源最优报价 | 当前不做多源竞价；后续如要接其他内盘，可在 `QuoteSource` 上扩展。 |
-| V3/V4 高级仓位 | V4 仓位自动发现已新增独立计划；继续添加到已有仓位和更高级索引器能力后续再单独规划。 |
+| V3/V4 高级仓位 | 继续添加到已有仓位和更高级索引器能力后续再单独规划。 |
 | 默认交易速度链级配置 | 当前计划先落统一 fallback 档位，后续补不同链的最低/标准/快速/即时建议值。 |
 
 ## 已清理的过时计划

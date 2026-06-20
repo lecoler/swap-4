@@ -21,6 +21,7 @@ import { encodeUniswapV4PoolKey, getUniswapV4PoolId } from '../../math/pool-key'
 import { getFullRangeTicks, getSqrtRatioAtTick, maxLiquidityForAmounts } from '../../math/ticks';
 import type { LiquidityAdapter } from '../liquidity-adapter';
 import { uniswapV4PositionManagerAbi, uniswapV4StateViewAbi } from './v4-abis';
+import { scanV4NftPositionIdsByOwner } from './v4-nft-position-scanner';
 import {
   buildUniswapV4BurnPositionPayload,
   buildUniswapV4CollectFeesPayload,
@@ -39,6 +40,7 @@ interface V4ReadClient {
     functionName: string;
     args?: readonly unknown[];
   }): Promise<unknown>;
+  multicall?(args: unknown): Promise<unknown>;
 }
 
 export interface UniswapV4AdapterOptions {
@@ -134,9 +136,9 @@ export class UniswapV4Adapter implements LiquidityAdapter {
   }
 
   async getUserPosition(input: LiquidityPositionInput): Promise<LiquidityUserPositionResult> {
-    if (!input.positionId?.trim()) return { hasPosition: false };
+    const positionIds = input.positionId?.trim() ? [input.positionId.trim()] : await this.discoverPositionIds(input);
+    if (!positionIds.length) return { hasPosition: false };
     const feeTier = this.getFeeTier(input.fee);
-    const tokenId = BigInt(input.positionId);
     const expectedPoolKey = encodeUniswapV4PoolKey({
       currencyA: this.normalizeToken(input.tokenA),
       currencyB: this.normalizeToken(input.tokenB),
@@ -146,38 +148,49 @@ export class UniswapV4Adapter implements LiquidityAdapter {
     });
 
     try {
-      const [owner, poolInfo, liquidity, pool] = await Promise.all([
-        this.client.readContract({
-          address: this.getPositionManager(),
-          abi: uniswapV4PositionManagerAbi,
-          functionName: 'ownerOf',
-          args: [tokenId],
-        }),
-        this.client.readContract({
-          address: this.getPositionManager(),
-          abi: uniswapV4PositionManagerAbi,
-          functionName: 'getPoolAndPositionInfo',
-          args: [tokenId],
-        }),
-        this.client.readContract({
-          address: this.getPositionManager(),
-          abi: uniswapV4PositionManagerAbi,
-          functionName: 'getPositionLiquidity',
-          args: [tokenId],
-        }),
-        this.getPool(input),
-      ]);
-      if ((owner as string).toLowerCase() !== input.account.toLowerCase()) return { hasPosition: false };
-      const poolKey = this.readPoolKeyFromPositionInfo(poolInfo as readonly unknown[]);
-      const liquidityRaw = liquidity as bigint;
-      if (!poolKey || !this.matchesPoolKey(poolKey, expectedPoolKey)) return { hasPosition: false };
+      const pool = await this.getPool(input);
+      const matchedIds: string[] = [];
+      let totalLiquidityRaw = 0n;
+      for (const id of positionIds) {
+        try {
+          const tokenId = BigInt(id);
+          const [owner, poolInfo, liquidity] = await Promise.all([
+            this.client.readContract({
+              address: this.getPositionManager(),
+              abi: uniswapV4PositionManagerAbi,
+              functionName: 'ownerOf',
+              args: [tokenId],
+            }),
+            this.client.readContract({
+              address: this.getPositionManager(),
+              abi: uniswapV4PositionManagerAbi,
+              functionName: 'getPoolAndPositionInfo',
+              args: [tokenId],
+            }),
+            this.client.readContract({
+              address: this.getPositionManager(),
+              abi: uniswapV4PositionManagerAbi,
+              functionName: 'getPositionLiquidity',
+              args: [tokenId],
+            }),
+          ]);
+          if ((owner as string).toLowerCase() !== input.account.toLowerCase()) continue;
+          const poolKey = this.readPoolKeyFromPositionInfo(poolInfo as readonly unknown[]);
+          if (!poolKey || !this.matchesPoolKey(poolKey, expectedPoolKey)) continue;
+          matchedIds.push(id);
+          totalLiquidityRaw += liquidity as bigint;
+        } catch {
+          continue;
+        }
+      }
 
+      if (!matchedIds.length) return { hasPosition: false };
       const totalLiquidity = pool.status === 'exists' && pool.totalSupply ? BigInt(pool.totalSupply) : 0n;
-      const shareBps = totalLiquidity > 0n ? Number((liquidityRaw * BASIS_POINTS) / totalLiquidity) : undefined;
+      const shareBps = totalLiquidity > 0n ? Number((totalLiquidityRaw * BASIS_POINTS) / totalLiquidity) : undefined;
       return {
         hasPosition: true,
-        positionIds: [input.positionId],
-        lpBalance: liquidityRaw.toString(),
+        positionIds: matchedIds,
+        lpBalance: totalLiquidityRaw.toString(),
         token0: expectedPoolKey.currency0,
         token1: expectedPoolKey.currency1,
         totalSupply: totalLiquidity > 0n ? totalLiquidity.toString() : undefined,
@@ -186,6 +199,21 @@ export class UniswapV4Adapter implements LiquidityAdapter {
     } catch {
       // 手动输入的 V4 NFT ID 可能不存在、不是本人所有或不属于当前池子，统一按无仓位处理。
       return { hasPosition: false };
+    }
+  }
+
+  private async discoverPositionIds(input: LiquidityPositionInput): Promise<string[]> {
+    if (!this.client.multicall) return [];
+    try {
+      // Uniswap V4 PositionManager 没有 ERC721Enumerable，这里使用 nextTokenId + ownerOf 找出当前钱包持有的候选 NFT。
+      return scanV4NftPositionIdsByOwner({
+        client: this.client as V4ReadClient & { multicall: NonNullable<V4ReadClient['multicall']> },
+        positionManager: this.getPositionManager(),
+        owner: input.account,
+        abi: uniswapV4PositionManagerAbi,
+      });
+    } catch {
+      return [];
     }
   }
 
