@@ -50,7 +50,7 @@
 | `id("FST_SWAP")` | `FSTSwap` |
 | `id("CUSTOM_ROUTER")` | `Custom Router` |
 
-当前 MomoSwap 兑换路径只显示 DEX 图标，并把完整协议名保留在 `title` / `aria-label` 中；如果后续需要支持 FSTSwap 图标或高级路线详情，应先补齐 `venueKey` 映射，再决定是否新增对应池图标资源。
+当前 MomoSwap 兑换路径只显示 DEX 图标，并把完整协议名保留在 `title` / `aria-label` 中；FSTSwap 暂无本地池图标时，主路径可不显示图标，但高级路线详情仍显示 `FSTSwap` 文本。
 
 ## Infinity / UniV4 adapterData
 
@@ -101,7 +101,7 @@ tuple(
 bool zeroForOne
 ```
 
-建议高级详情展示字段：
+当前高级详情弹层展示字段：
 
 - `poolId`：池 ID，短 bytes32 展示。
 - `currency0` / `currency1`：池子两侧 token。
@@ -116,5 +116,5 @@ bool zeroForOne
 - 两跳路线应显示两段 `legs`，不要把多个池子合并成一个。
 - 用户交易前，`SwapExecutor` 会重新 quote supplied route；如果前端展示的 route 过期，交易可能因为 `REQUOTE_BELOW_MIN_OUT` 或 `QUOTE_FAILED` 回滚。
 - 新开盘池子刚出现时，如果 quote 返回 `NO_ROUTE`，UI 可以提示“池子正在发现和验证中，请稍后重试”。
-- 主交易明细保持轻量：当前只在兑换路径箭头显示 DEX 图标；池地址、poolId、fee、hooks 等适合放到后续高级详情弹层。
-- RouteFi 高级路线详情的待开发计划见 `docs/plans/2026-06-20-momoswap-routefi-advanced-route-details.md`；实现时应保持详情弹层按需加载，不要拖慢首屏。
+- 主交易明细保持轻量：当前只在兑换路径箭头显示 DEX 图标，并在 RouteFi route 有 `legs[]` 时显示“详情”入口。
+- RouteFi 高级路线详情已实现为按需加载弹层，入口位于交易明细的“兑换路径”行；弹层复用 `CopyIconButton`，池地址、poolId、adapter、hooks 和 route hash 均可复制。

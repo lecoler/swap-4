@@ -11,9 +11,9 @@
 | 产物 | gzip 体积 | 说明 |
 | --- | ---: | --- |
 | `dist/index.html` | 0.31KB | 静态入口 HTML |
-| `assets/index-*.css` | 12.54KB | 全局样式 |
+| `assets/index-*.css` | 12.83KB | 全局样式 |
 | `assets/index-*.js` | 6.46KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 124.94KB | 主应用逻辑；minified 402.21KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于首屏预算 |
+| `assets/App-*.js` | 125.72KB | 主应用逻辑；minified 404.80KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于首屏预算 |
 | `assets/wallet-client-*.js` | 5.37KB | `viem` 钱包客户端与发送交易逻辑 |
 | `assets/transactions-*.js` | 0.72KB | swap 交易提交入口 |
 | `assets/final-quote-*.js` | 1.11KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前或非批量授权预检时动态加载 |
@@ -22,7 +22,8 @@
 | `assets/liquidity-transactions-*.js` | 1.14KB | 流动性交易提交入口，按需加载 |
 | `assets/SwapChartDialog-*.js` | 3.51KB | K 线弹层，按需加载 |
 | `assets/TradeHistoryDialog-*.js` | 0.97KB | 历史记录弹层，按需加载 |
-| `assets/TokenSelector-*.js` | 1.93KB | 选择代币弹层，按需加载 |
+| `assets/TokenSelector-*.js` | 1.94KB | 选择代币弹层，按需加载 |
+| `assets/RouteFiAdvancedRouteDialog-*.js` | 1.58KB | RouteFi 高级路线详情弹层，按需加载 |
 | `assets/SwapSettingsDialog-*.js` | 2.85KB | 设置弹层，按需加载 |
 | `assets/TokenRiskDialog-*.js` | 1.06KB | 风险详情弹层，按需加载 |
 | `assets/Tooltip-*.js` | 3.92KB | 统一轻弹层与问号图标，按需加载 |
@@ -30,7 +31,7 @@
 | `assets/internal-trade-plan-*.js` | 0.91KB | Four/Flap 内盘交易构造，按需加载 |
 | `assets/fourmeme-quote-source-*.js` | 1.50KB | FourMeme 内盘询价，按需加载 |
 | `assets/flap-quote-source-*.js` | 1.44KB | Flap 内盘询价，按需加载 |
-| `assets/http-*.js` | 1.63KB | RouteFi Onchain / token metadata 等链上读取需要的 viem HTTP transport，动态加载 |
+| `assets/http-*.js` | 1.64KB | RouteFi Onchain / token metadata 等链上读取需要的 viem HTTP transport，动态加载 |
 | `assets/v2-adapter-base-*.js` | 1.87KB | 流动性 V2 adapter 基础逻辑，按需加载 |
 | `assets/v3-adapter-base-*.js` | 2.93KB | 流动性 V3 adapter 基础逻辑，按需加载 |
 | `assets/pancake-v4-adapter-*.js` | 4.33KB | Pancake Infinity V4 adapter，按需加载 |
@@ -69,6 +70,7 @@
 - 现价轮询按场景调整频率：未输入金额时 30 秒刷新一次，输入金额后 15 秒刷新一次，页面隐藏时停止。
 - 交易明细的现价刷新进度环使用 SVG + CSS 动画，不使用定时 setState 推动进度。
 - 兑换路径的协议箭头使用内联 SVG 和现有本地池图标，不新增图片资源或第三方依赖。
+- RouteFi 高级路线详情弹层按需加载，`adapterData` decode 和详情 UI 不进入常规交易明细首屏路径。
 - 询价轮询只在页面可见、输入有效、状态满足时运行，避免后台浪费请求。
 
 ## 维护规则

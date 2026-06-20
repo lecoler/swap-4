@@ -1,8 +1,9 @@
 import type { Page } from '@playwright/test';
-import { decodeFunctionData, encodeAbiParameters, encodeFunctionResult } from 'viem';
+import { decodeFunctionData, encodeAbiParameters, encodeFunctionResult, parseAbiParameters } from 'viem';
 import { MULTICALL3_ADDRESS, ZERO_ADDRESS } from '../../src/config/chains';
 import { ERC20_ABI, QUOTE_ENGINE_ABI } from '../../src/routefi/onchain/abi';
 import { getRouteFiOnchainConfig } from '../../src/routefi/onchain/config';
+import { routeFiVenueKey } from '../../src/routefi/onchain/protocol-label';
 import type { QuoteParams, RouteFiOnchainQuoteResult, RouteFiOnchainRoute } from '../../src/routefi/onchain/types';
 
 interface MockRouteFiOptions {
@@ -16,8 +17,9 @@ interface JsonRpcRequest {
   params?: unknown[];
 }
 
-const bscConfig = getRouteFiOnchainConfig(56);
-if (!bscConfig.enabled) throw new Error('BSC RouteFi Onchain mock requires enabled config');
+const routeFiBscConfig = getRouteFiOnchainConfig(56);
+if (!routeFiBscConfig.enabled) throw new Error('BSC RouteFi Onchain mock requires enabled config');
+const bscConfig = routeFiBscConfig;
 
 const BSC_RPC_URL = 'https://bsc-dataseed.binance.org/**';
 const USDT = bscConfig.tokens.USDT.address.toLowerCase();
@@ -26,6 +28,8 @@ const EMPTY_BYTES32 = `0x${'0'.repeat(64)}` as const;
 const ROUTE_HASH = `0x${'ab'.repeat(32)}` as const;
 const MOCK_BALANCE = 1_000_000_000_000_000_000_000n;
 const MAX_ALLOWANCE = (1n << 256n) - 1n;
+const MOCK_POOL_ID = `0x${'12'.repeat(32)}` as const;
+const MOCK_HOOKS = '0x7777777777777777777777777777777777777777';
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -41,18 +45,46 @@ function scaleAmount(amount: bigint, numerator: bigint, denominator: bigint): bi
   return (amount * numerator) / denominator;
 }
 
+function encodePancakeInfinityAdapterData(): `0x${string}` {
+  return encodeAbiParameters(
+    parseAbiParameters(
+      '(bytes32 poolId, bytes32 venueKey, address poolManager, address currency0, address currency1, address hooks, uint24 fee, int24 tickSpacing, bytes32 parameters, bytes hookData, bytes32 hookDataHash, bool quoteEnabled, bool swapEnabled, uint8 hookStatus, bytes extraData) pool, bool zeroForOne',
+    ),
+    [
+      {
+        poolId: MOCK_POOL_ID,
+        venueKey: routeFiVenueKey('PANCAKE_INFINITY'),
+        poolManager: '0x6666666666666666666666666666666666666666',
+        currency0: '0x0000000000000000000000000000000000000000',
+        currency1: bscConfig.tokens.USDT.address,
+        hooks: MOCK_HOOKS,
+        fee: 2500,
+        tickSpacing: 50,
+        parameters: EMPTY_BYTES32,
+        hookData: '0x',
+        hookDataHash: EMPTY_BYTES32,
+        quoteEnabled: true,
+        swapEnabled: true,
+        hookStatus: 1,
+        extraData: '0x',
+      },
+      true,
+    ],
+  );
+}
+
 function routeForParams(params: QuoteParams): RouteFiOnchainRoute {
   return {
     legs: [
       {
-        protocolType: 0,
-        venueKey: EMPTY_BYTES32,
+        protocolType: 2,
+        venueKey: routeFiVenueKey('PANCAKE_INFINITY'),
         adapter: '0x3333333333333333333333333333333333333333',
         tokenIn: params.tokenIn,
         tokenOut: params.tokenOut,
-        pool: '0x4444444444444444444444444444444444444444',
+        pool: ZERO_ADDRESS,
         fee: 2500,
-        adapterData: '0x',
+        adapterData: encodePancakeInfinityAdapterData(),
         poolHops: 1,
       },
     ],

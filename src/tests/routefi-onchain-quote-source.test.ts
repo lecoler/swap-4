@@ -3,6 +3,7 @@ import { ZERO_ADDRESS } from '../config/chains';
 import { RouteFiOnchainQuoteSource } from '../quotes/routefi-onchain-quote-source';
 import type { QuoteRequestContext } from '../quotes/quote-source';
 import { FeeMode } from '../routefi/onchain/fee-mode';
+import { routeFiVenueKey } from '../routefi/onchain/protocol-label';
 import type { Token } from '../routefi/types';
 
 const usdt: Token = {
@@ -221,6 +222,47 @@ describe('RouteFiOnchainQuoteSource', () => {
 
     expect(result.dexType).toBe('PancakeSwap V2');
     expect(result.preview?.route?.protocols).toEqual(['PancakeSwap V2', 'PancakeSwap V2']);
+  });
+
+  it('uses venue keys for concrete RouteFi onchain protocol labels', async () => {
+    const { source } = sourceWithQuote(
+      quoteResult({
+        route: {
+          legs: [
+            {
+              protocolType: 0,
+              venueKey: routeFiVenueKey('FST_SWAP'),
+              adapter: '0x3333333333333333333333333333333333333333',
+              tokenIn: bnb.address,
+              tokenOut: usdt.address,
+              pool: '0x4444444444444444444444444444444444444444',
+              fee: 2500,
+              adapterData: '0x',
+              poolHops: 1,
+            },
+            {
+              protocolType: 2,
+              venueKey: routeFiVenueKey('PANCAKE_INFINITY'),
+              adapter: '0x5555555555555555555555555555555555555555',
+              tokenIn: usdt.address,
+              tokenOut: memeToken.address,
+              pool: ZERO_ADDRESS,
+              fee: 3000,
+              adapterData: '0x',
+              poolHops: 1,
+            },
+          ],
+          poolHopCount: 2,
+          routeHash,
+        },
+      }),
+    );
+
+    const result = await source.quote(context({ outputToken: memeToken }), { requestKey: 'k_venue' });
+
+    expect(result.dexType).toBe('FSTSwap -> Pancake Infinity CL');
+    expect(result.preview?.route?.protocols).toEqual(['FSTSwap', 'Pancake Infinity CL']);
+    expect(result.preview?.route?.legs).toHaveLength(2);
   });
 
   it('quotes exact output through QuoteEngine static simulation', async () => {

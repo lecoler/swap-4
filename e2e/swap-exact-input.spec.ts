@@ -14,8 +14,14 @@ test('user can quote and submit an exact-input swap', async ({ page }) => {
   await page.getByLabel('支付').fill('100');
 
   await expect(page.getByLabel('接收')).toHaveValue('99');
-  await expect(page.locator('.route-hop-badge[title="PancakeSwap V2"]')).toBeVisible();
+  await expect(page.locator('.route-hop-badge[title="Pancake Infinity CL"]')).toBeVisible();
   await expect(page.getByText('最小接收数量')).toBeVisible();
+  await page.getByRole('button', { name: '详情' }).click();
+  await expect(page.getByText('高级路线详情')).toBeVisible();
+  await expect(page.getByText('Pancake Infinity CL')).toBeVisible();
+  await expect(page.getByText('Pool ID')).toBeVisible();
+  await expect(page.getByText('Hooks')).toBeVisible();
+  await page.getByRole('dialog', { name: '高级路线详情' }).getByRole('button', { name: '关闭' }).click();
   await expect(page.getByText('Preview quote is not signed')).toHaveCount(0);
   await expect(page.getByText('Preview quote is bucketed')).toHaveCount(0);
   await expect(page.getByText('Fast route mode returned early')).toHaveCount(0);

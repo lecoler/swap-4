@@ -2225,6 +2225,129 @@ html[data-theme='dark'] .explorer-link-icon {
   max-width: 430px;
 }
 
+.routefi-advanced-route-dialog {
+  max-width: 560px;
+}
+
+.routefi-route-summary {
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+}
+
+.routefi-route-leg-list {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.routefi-route-leg {
+  background: color-mix(in srgb, var(--panel-2) 82%, transparent);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+}
+
+.routefi-route-leg-header {
+  align-items: center;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.routefi-route-leg-header span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.routefi-route-leg-header strong {
+  color: var(--text);
+  font-size: 13px;
+  min-width: 0;
+}
+
+.routefi-route-leg-header em {
+  color: var(--muted);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  min-width: 0;
+}
+
+.routefi-route-field-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.routefi-route-field {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.routefi-route-field > span {
+  color: var(--muted);
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 760;
+}
+
+.routefi-route-field strong,
+.routefi-route-copy-value {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 760;
+  min-width: 0;
+}
+
+.routefi-route-copy-value {
+  align-items: center;
+  display: inline-flex;
+  gap: 4px;
+}
+
+.routefi-route-copy-value code {
+  color: inherit;
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  font-size: 12px;
+}
+
+.detail-route-value {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.route-details-button {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border-radius: 999px;
+  color: var(--accent);
+  cursor: pointer;
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 800;
+  min-height: 26px;
+  padding: 4px 9px;
+}
+
+.route-details-button:hover,
+.route-details-button:focus-visible {
+  box-shadow: var(--focus-ring);
+  outline: 0;
+}
+
 .swap-settings-dialog .dialog-header {
   border-bottom: 1px solid var(--line);
   margin-bottom: 18px;

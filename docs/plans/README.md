@@ -9,7 +9,7 @@
 | `2026-06-19-momoswap-routefi-onchain-ca-migration.md` | 已执行 | 已移除旧 Java API 询价/签名/代币列表依赖，普通兑换改为 `QuoteEngine` static call 和 `SwapExecutor` 钱包交易，并保留现有 `QuoteSource`、交易历史、gas 档位和 EIP-5792 复用路径。 |
 | `2026-06-19-momoswap-route-path-protocol-arrows.md` | 已执行 | 已将 RouteFi / FourMeme / Flap 的 DEX 协议信息从独立“DEX 类型”行整合进“兑换路径”的 SVG 箭头段，每跳只显示浮在箭头左上方的 16px 无底色 DEX 图标。 |
 | `2026-06-20-momoswap-native-wrap-unwrap.md` | 待开发 | 将原生主币与 wrapped native 的直接互转从 RouteFi 中抽离，按链级 `wrappedNative` 配置走标准 WETH9 `deposit()` / `withdraw(uint256)` 单笔交易；BSC 示例为 BNB/WBNB，其他链按配置支持 ETH/WETH 等。 |
-| `2026-06-20-momoswap-routefi-advanced-route-details.md` | 待开发 | RouteFi 高级路线详情计划：按 `route.legs[]` 展示真实 venue、FSTSwap、V2/V3 池地址、Infinity/UniV4 `poolId`、fee、hooks、adapter 和 route hash；详情弹层按需加载，不影响首屏。 |
+| `2026-06-20-momoswap-routefi-advanced-route-details.md` | 已执行 | 已实现 RouteFi 高级路线详情：主路径仍只显示 DEX 图标，交易明细提供“详情”入口；按 `route.legs[]` 展示真实 venue、FSTSwap、V2/V3 池地址、Infinity/UniV4 `poolId`、fee、hooks、adapter 和 route hash，详情弹层按需加载。 |
 | `2026-06-17-momoswap-simple-v3-liquidity-add.md` | 已执行 | 已完成 V3 添加流动性的简化流程：`10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口、`输入金额` 区、价格可靠时带 `$` 前缀的总投入金额主输入、无可靠价格时隐藏总投入金额模块、单币数量联动、V3 新池两行初始价格比例输入、无边框汇率分母图标和桌面两栏布局；未输入初始价格时全部范围入口不可点。 |
 | `2026-06-18-momoswap-v4-position-auto-discovery.md` | 待开发 | V4 仓位自动发现计划：Pancake Infinity Bin 直接使用 Pancake explorer API，Pancake/Uniswap V4 CL 使用 `nextTokenId + ownerOf` 批量扫描器，统一接入现有 `useLiquidityPositionLookup`。 |
 | `2026-06-16-momoswap-openfour-internal-swap.md` | 待开发 | OpenFour 内盘独立接入计划：复用现有 `QuoteSource`、内盘 resolver、交易构造、历史记录和全局链上交易提示，新增 BSC OpenFour 检测、询价、提交、明细和测试。 |
@@ -53,7 +53,6 @@
 | 内盘边界状态 | 发射完成、募集结束、不可交易按钮文案等仍需继续按 MuskSwap 实测补齐。 |
 | 多源最优报价 | 当前不做多源竞价；后续如要接其他内盘，可在 `QuoteSource` 上扩展。 |
 | Native/Wrapped Native wrap/unwrap | 已新增待开发计划，后续用 `native-wrap` QuoteSource 拦截 `native <-> wrappedNative`，不再把 BNB/WBNB、ETH/WETH 等直接互转交给 RouteFi。 |
-| RouteFi 高级路线详情 | 已新增待开发计划，后续按 `docs/plans/2026-06-20-momoswap-routefi-advanced-route-details.md` 补齐 `venueKey` 映射、`adapterData` decode 和按需详情弹层。 |
 | V3/V4 高级仓位 | V4 仓位自动发现已新增独立计划；继续添加到已有仓位和更高级索引器能力后续再单独规划。 |
 | 默认交易速度链级配置 | 当前计划先落统一 fallback 档位，后续补不同链的最低/标准/快速/即时建议值。 |
 

@@ -21,6 +21,7 @@ interface QuoteDetailsProps {
   internalDetails?: InternalQuoteDetails;
   quoteResult?: QuoteResult;
   onEditSlippage?: () => void;
+  onOpenRouteDetails?: () => void;
 }
 
 function formatPercentFromBps(bps: number): string {
@@ -76,6 +77,10 @@ function formatTokenUnits(value: string | undefined, token: Token | undefined, f
   return `${formatted} ${token?.symbol ?? fallbackSymbol ?? ''}`.trim();
 }
 
+function hasRouteFiRouteDetails(quoteResult: QuoteResult | undefined, preview: PreviewQuote | undefined): boolean {
+  return quoteResult?.sourceId === 'routefi' && Array.isArray(preview?.route?.legs) && preview.route.legs.length > 0;
+}
+
 export function QuoteDetails(props: QuoteDetailsProps) {
   const { preview, tokenIn, tokenOut } = props;
   const [priceSide, setPriceSide] = useState<'in' | 'out'>('out');
@@ -114,6 +119,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     raisedToken,
     props.internalDetails?.raisedSymbol,
   );
+  const showRouteDetails = Boolean(props.onOpenRouteDetails && hasRouteFiRouteDetails(props.quoteResult, preview));
 
   useEffect(() => {
     setPriceSide('out');
@@ -195,7 +201,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
             {hasExpandedDetails ? (
               <div class="detail-row">
                 <span>{t('swap.swapPath')}</span>
-                <strong>
+                <strong class="detail-route-value">
                   <RoutePath
                     chainId={props.chainId}
                     path={preview?.route?.path}
@@ -204,6 +210,11 @@ export function QuoteDetails(props: QuoteDetailsProps) {
                     tokenOut={tokenOut}
                     tokens={props.tokens}
                   />
+                  {showRouteDetails ? (
+                    <button class="route-details-button" type="button" onClick={props.onOpenRouteDetails}>
+                      {t('swap.routeDetails')}
+                    </button>
+                  ) : null}
                 </strong>
               </div>
             ) : null}

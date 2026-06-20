@@ -1,5 +1,5 @@
 import { fireEvent, render } from '@testing-library/preact';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Token } from '../routefi/types';
 import { QuoteDetails } from '../components/QuoteDetails';
 
@@ -173,6 +173,66 @@ describe('QuoteDetails', () => {
     expect(container.textContent).not.toContain('DEX 类型');
     expect(container.textContent).not.toContain('FourMeme');
     expect(container.querySelector('.route-hop-badge img')?.getAttribute('src')).toBe('/assets/pools/fourmemev2.jpeg');
+  });
+
+  it('shows RouteFi route details action only for RouteFi quotes with legs', () => {
+    const onOpenRouteDetails = vi.fn();
+    const { getByRole } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_1',
+          quoteSide: 'EXACT_INPUT',
+          route: {
+            protocols: ['PancakeSwap V2'],
+            path: [usdt.address, worldCup.address],
+            legs: [{ protocolType: 0 }],
+          },
+        }}
+        quoteResult={{
+          sourceId: 'routefi',
+          requestKey: 'k1',
+          routeLabel: 'PancakeSwap V2',
+          routeTokens: [usdt.address, worldCup.address],
+          raw: {},
+        }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        slippageBps={500}
+        onOpenRouteDetails={onOpenRouteDetails}
+      />,
+    );
+
+    fireEvent.click(getByRole('button', { name: '详情' }));
+    expect(onOpenRouteDetails).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not show RouteFi route details action for internal quotes', () => {
+    const { queryByRole } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_1',
+          quoteSide: 'EXACT_INPUT',
+          route: {
+            protocols: ['FourMeme'],
+            path: [usdt.address, worldCup.address],
+            legs: [{ protocolType: 0 }],
+          },
+        }}
+        quoteResult={{
+          sourceId: 'fourmeme',
+          requestKey: 'k1',
+          routeLabel: 'FourMeme',
+          routeTokens: [usdt.address, worldCup.address],
+          raw: {},
+        }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        slippageBps={500}
+        onOpenRouteDetails={vi.fn()}
+      />,
+    );
+
+    expect(queryByRole('button', { name: '详情' })).toBeNull();
   });
 
   it('shows only minimum receive amount for exact-input quotes', () => {

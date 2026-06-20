@@ -11,6 +11,7 @@ import { buildRiskCacheKey, getCachedRisk, setCachedRisk } from '../../risk/risk
 import { summarizeTokenRisk, type TokenRiskSummary } from '../../risk/token-risk';
 import { friendlyError } from '../../routefi/errors';
 import type { FinalQuote, PreviewQuote, Token } from '../../routefi/types';
+import type { RouteFiOnchainRawQuote, RouteFiOnchainRoute } from '../../routefi/onchain/types';
 import { createDefaultQuoteSourceRegistry } from '../../quotes/default-quote-source-registry';
 import type { QuoteResult, QuoteSide as SourceQuoteSide } from '../../quotes/quote-source';
 import { detectInternalPool } from '../../quotes/internal/internal-pool-detector';
@@ -70,6 +71,8 @@ const loadManageTokensDialog = () => import('../../components/ManageTokensDialog
 const loadSwapSettingsDialog = () => import('../../components/SwapSettingsDialog').then((module) => module.SwapSettingsDialog);
 const loadSwapChartDialog = () => import('../../components/SwapChartDialog').then((module) => module.SwapChartDialog);
 const loadTokenRiskDialog = () => import('../../components/TokenRiskDialog').then((module) => module.TokenRiskDialog);
+const loadRouteFiAdvancedRouteDialog = () =>
+  import('../../components/RouteFiAdvancedRouteDialog').then((module) => module.RouteFiAdvancedRouteDialog);
 
 function nativeTokenRisk(): TokenRiskSummary {
   return {
@@ -115,6 +118,12 @@ function fallbackTokens(chainId: number): Token[] {
 function initialTokenList(chainId: number): Token[] {
   // 普通兑换已迁移到 CA 询价，无 backend loader 时不要把旧 Java token list 缓存带回页面。
   return buildTokenRegistry(chainId, fallbackTokens(chainId), getCustomTokens(chainId)).tokens;
+}
+
+function getRouteFiRouteFromQuoteResult(result?: QuoteResult): RouteFiOnchainRoute | undefined {
+  if (result?.sourceId !== 'routefi') return undefined;
+  const raw = result.raw as Partial<RouteFiOnchainRawQuote> | undefined;
+  return raw?.quote?.route?.legs?.length ? raw.quote.route : undefined;
 }
 
 function previewOutput(preview: PreviewQuote | undefined, tokenOut: Token | undefined): string {
@@ -244,11 +253,13 @@ export function SwapPage(props: SwapPageProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [chartOpen, setChartOpen] = useState(false);
   const [riskDialogSide, setRiskDialogSide] = useState<'in' | 'out'>();
+  const [routeDetailsOpen, setRouteDetailsOpen] = useState(false);
   const TokenSelector = useLazyComponent(selectorSide !== null, loadTokenSelector);
   const ManageTokensDialog = useLazyComponent(manageOpen, loadManageTokensDialog);
   const SwapSettingsDialog = useLazyComponent(settingsOpen, loadSwapSettingsDialog);
   const SwapChartDialog = useLazyComponent(chartOpen, loadSwapChartDialog);
   const TokenRiskDialog = useLazyComponent(Boolean(riskDialogSide), loadTokenRiskDialog);
+  const RouteFiAdvancedRouteDialog = useLazyComponent(routeDetailsOpen, loadRouteFiAdvancedRouteDialog);
   const gasSettings = useGasSpeedSettings({ chainId, wallet });
   const batchSettings = useBatchSettings({ wallet });
 
@@ -316,6 +327,7 @@ export function SwapPage(props: SwapPageProps) {
   });
   const displayPreview = hasActiveAmount ? preview : undefined;
   const showSwapDetails = hasActiveAmount || Boolean(seedQuoteResult?.internalDetails);
+  const routeDetailsRoute = getRouteFiRouteFromQuoteResult(displayQuoteResult);
 
   useQuotePolling({
     enabled: isPreviewFresh,
@@ -1217,6 +1229,7 @@ export function SwapPage(props: SwapPageProps) {
               slippageBps={slippageBps}
               internalDetails={displayQuoteResult?.internalDetails}
               onEditSlippage={() => setSettingsOpen(true)}
+              onOpenRouteDetails={routeDetailsRoute ? () => setRouteDetailsOpen(true) : undefined}
             />
           }
         />
@@ -1295,6 +1308,16 @@ export function SwapPage(props: SwapPageProps) {
           risk={riskDialogSide === 'in' ? tokenInRisk : tokenOutRisk}
           loading={riskDialogSide === 'in' ? tokenInRiskLoading : tokenOutRiskLoading}
           onClose={() => setRiskDialogSide(undefined)}
+        />
+      ) : null}
+      {RouteFiAdvancedRouteDialog && routeDetailsRoute ? (
+        <RouteFiAdvancedRouteDialog
+          open={routeDetailsOpen}
+          route={routeDetailsRoute}
+          tokens={tokens}
+          tokenIn={tokenIn}
+          tokenOut={tokenOut}
+          onClose={() => setRouteDetailsOpen(false)}
         />
       ) : null}
     </>

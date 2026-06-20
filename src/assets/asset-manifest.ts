@@ -99,6 +99,7 @@ export function getPoolAsset(label: string | undefined): AssetInfo | undefined {
   if (!label) return undefined;
   const normalized = label.toLowerCase().replace(/[^a-z0-9]/g, '');
   // 后端可能返回 PancakeSwap、Pancake V3、Uniswap V2 等不同写法，这里统一归一化匹配。
+  if (normalized.includes('pancake') && normalized.includes('infinity')) return poolAssets.pancakev4;
   if (normalized.includes('pancake') && normalized.includes('v4')) return poolAssets.pancakev4;
   if (normalized.includes('pancake') && normalized.includes('v3')) return poolAssets.pancakev3;
   if (normalized.includes('pancake')) return poolAssets.pancakev2;
