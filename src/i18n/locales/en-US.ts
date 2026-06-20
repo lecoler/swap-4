@@ -270,6 +270,11 @@ export const enUS = {
     flapNotMatched: 'The current pair is not a Flap internal pool.',
     flapExactOutUnsupported: 'Flap does not support exact-output quotes yet.',
     flapContractMissing: 'Flap contract is not configured for the current chain.',
+    openfourNotMatched: 'The current pair is not an OpenFour internal pool.',
+    openfourContractMissing: 'OpenFour contracts are not configured for the current chain.',
+    openfourExactOutSellUnsupported: 'OpenFour sell does not support exact-output quotes yet.',
+    openfourQuoteAssetMissing: 'OpenFour quote asset is unavailable.',
+    openfourTradingUnavailable: 'OpenFour trading is currently unavailable.',
   },
   settings: {
     title: 'Settings',

@@ -36,7 +36,9 @@ export const FLAP_RAISED_TOKENS_BSC: InternalRaisedToken[] = [
 ];
 
 export function getInternalRaisedTokens(kind: InternalPoolKind): InternalRaisedToken[] {
-  return kind === 'fourmeme' ? FOURMEME_RAISED_TOKENS_BSC : FLAP_RAISED_TOKENS_BSC;
+  if (kind === 'fourmeme') return FOURMEME_RAISED_TOKENS_BSC;
+  if (kind === 'flap') return FLAP_RAISED_TOKENS_BSC;
+  return [];
 }
 
 export function isInternalRaisedToken(kind: InternalPoolKind, address: string): boolean {

@@ -270,6 +270,11 @@ export const zhCN = {
     flapNotMatched: '当前交易对不是 Flap 内盘。',
     flapExactOutUnsupported: 'Flap 暂不支持按接收数量反向询价。',
     flapContractMissing: '当前链未配置 Flap 合约。',
+    openfourNotMatched: '当前交易对不是 OpenFour 内盘。',
+    openfourContractMissing: '当前链未配置 OpenFour 合约。',
+    openfourExactOutSellUnsupported: 'OpenFour 卖出暂不支持按接收数量反向询价。',
+    openfourQuoteAssetMissing: 'OpenFour 募集币信息不可用。',
+    openfourTradingUnavailable: 'OpenFour 当前暂不可交易。',
   },
   settings: {
     title: '设置',

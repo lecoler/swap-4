@@ -15,6 +15,12 @@ export const INTERNAL_POOL_CONTRACTS = {
       contract: '0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0',
     },
   },
+  openfour: {
+    56: {
+      contract: '0xebe7b6c1089d9f72ad07f34e36d898e44e5e27f3',
+      helper: '0x97da82f56fef1a0b974587a48135fa9da2a4e905',
+    },
+  },
 } as const;
 
 function normalizeAddress(address: string): string {
@@ -24,6 +30,7 @@ function normalizeAddress(address: string): string {
 function normalizePoolType(value: string | undefined): InternalPoolKind | undefined {
   const normalized = value?.toLowerCase();
   if (!normalized) return undefined;
+  if (normalized === 'openfour') return 'openfour';
   if (normalized === 'fourv2' || normalized === 'fourmeme') return 'fourmeme';
   if (normalized === 'flap') return 'flap';
   return undefined;

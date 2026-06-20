@@ -5,11 +5,13 @@ import { t } from '../../i18n';
 import { createInternalPublicClient } from './internal-public-client';
 import { fourMemeAbi } from './fourmeme-contracts';
 import { flapAbi } from './flap-contracts';
+import { OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF, openFourMemeAbi } from './openfour-contracts';
 import type { FourMemeRawQuote } from './fourmeme-quote-source';
 import type { FlapRawQuote } from './flap-quote-source';
+import type { OpenFourRawQuote } from './openfour-quote-source';
 import type { QuoteResult } from '../quote-source';
 
-type InternalRawQuote = FourMemeRawQuote | FlapRawQuote;
+type InternalRawQuote = FourMemeRawQuote | FlapRawQuote | OpenFourRawQuote;
 
 interface BuildInternalFinalQuoteOptions {
   chainId: number;
@@ -133,8 +135,46 @@ function buildFlapSwapTx(raw: FlapRawQuote, inputToken: Token): TxPayload {
   };
 }
 
+function buildOpenFourSwapTx(raw: OpenFourRawQuote, inputToken: Token): TxPayload {
+  if (raw.match.isSell) {
+    if (raw.quoteSide === 'exactOut') throw new Error(t('swap.openfourExactOutSellUnsupported'));
+    return {
+      to: raw.contracts.contract,
+      data: encodeFunctionData({
+        abi: openFourMemeAbi,
+        functionName: 'sell',
+        args: [raw.match.mainTokenAddress, raw.inputAmount, raw.minOutputAmount, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF],
+      }),
+    };
+  }
+
+  if (raw.quoteSide === 'exactOut') {
+    return {
+      to: raw.contracts.contract,
+      data: encodeFunctionData({
+        abi: openFourMemeAbi,
+        functionName: 'buy',
+        args: [raw.match.mainTokenAddress, raw.outputAmount, raw.inputAmount, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF],
+      }),
+      value: isNativeToken(inputToken) ? raw.inputAmount.toString() : undefined,
+    };
+  }
+
+  return {
+    to: raw.contracts.contract,
+    data: encodeFunctionData({
+      abi: openFourMemeAbi,
+      functionName: 'buyByBudget',
+      args: [raw.match.mainTokenAddress, raw.inputAmount, raw.minOutputAmount, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF],
+    }),
+    value: isNativeToken(inputToken) ? raw.inputAmount.toString() : undefined,
+  };
+}
+
 function buildSwapTx(raw: InternalRawQuote, inputToken: Token): TxPayload {
-  return raw.kind === 'fourmeme' ? buildFourMemeSwapTx(raw, inputToken) : buildFlapSwapTx(raw, inputToken);
+  if (raw.kind === 'fourmeme') return buildFourMemeSwapTx(raw, inputToken);
+  if (raw.kind === 'openfour') return buildOpenFourSwapTx(raw, inputToken);
+  return buildFlapSwapTx(raw, inputToken);
 }
 
 export async function buildInternalFinalQuote(options: BuildInternalFinalQuoteOptions): Promise<FinalQuote> {

@@ -51,7 +51,7 @@
 | `SwapPanel` | `src/components/SwapPanel.tsx` | 兑换主面板组合 | `SwapPage` |
 | `SwapSettingsDialog` | `src/components/SwapSettingsDialog.tsx` | 主题、节省 Gas、默认交易速度、滑点等完整交易设置 | `SwapPage`、`LiquidityPage` |
 | `QuoteDetails` | `src/components/QuoteDetails.tsx` | 价格、滑点、手续费、路径等交易明细；当 route path 已带每跳协议时隐藏旧 DEX 类型行；RouteFi route 有 `legs[]` 时显示高级详情入口 | `SwapPage` |
-| `RoutePath` | `src/components/RoutePath.tsx` | 兑换路径展示，支持每跳协议图标 badge 和内联 SVG 箭头；16px DEX 图标无底色浮在箭头左上方，箭头与币符同线对齐，完整协议名保留在 `title` / `aria-label` 中，RouteFi / FourMeme / Flap 均复用 | `QuoteDetails` |
+| `RoutePath` | `src/components/RoutePath.tsx` | 兑换路径展示，支持每跳协议图标 badge 和内联 SVG 箭头；16px DEX 图标无底色浮在箭头左上方，箭头与币符同线对齐，完整协议名保留在 `title` / `aria-label` 中，RouteFi / FourMeme / OpenFour / Flap 均复用 | `QuoteDetails` |
 | `RouteFiAdvancedRouteDialog` | `src/components/RouteFiAdvancedRouteDialog.tsx` | RouteFi 高级路线详情弹层，按需加载；按 `route.legs[]` 展示 venue、tokenIn/tokenOut、pool/poolId、fee、adapter、hooks、tickSpacing、quoteEnabled/swapEnabled 和 route hash，并复用 `CopyIconButton` | `SwapPage` |
 | `TokenRiskDialog` | `src/components/TokenRiskDialog.tsx` | GoPlus 风险详情，风险检查项说明统一复用 `Tooltip` | `SwapPage` |
 | `SwapChartDialog` | `src/components/SwapChartDialog.tsx` | K 线弹层，数据读取复用 `useKlineData` | `SwapPage` |
@@ -119,6 +119,9 @@
 | `getWrappedNative`、`getNativeWrapPair` | `src/tokens/wrapped-native.ts` | 按链级 `wrappedNative` 配置识别 `native <-> wrappedNative`，不按 symbol 猜测 BNB/WBNB 或 ETH/WETH | `NativeWrapQuoteSource`、`SwapPage` |
 | `NativeWrapQuoteSource` | `src/quotes/native-wrap/native-wrap-quote-source.ts` | 原生主币与 wrapped native 直接互转的 1:1 本地报价源，优先级高于 RouteFi / 内盘，不展示 DEX 协议路径 | `SwapPage` 的默认 `QuoteSource` registry |
 | `buildNativeWrapFinalQuote` | `src/quotes/native-wrap/native-wrap-final-quote.ts` | 构造标准 WETH9 `deposit()` / `withdraw(uint256)` 单笔交易，不需要 approve，不进入 `SwapExecutor`；提交时按需动态加载 | `SwapPage` |
+| `OpenFourQuoteSource` | `src/quotes/internal/openfour-quote-source.ts` | BSC OpenFour 内盘 lazy 报价源，链上读取 `tokens()`、`tokenPhase()`、helper estimate 和流动性快照；支持买入 exactIn/exactOut、卖出 exactIn，卖出 exactOut 明确拒绝 | `SwapPage` 的默认 `QuoteSource` registry |
+| `resolveInternalPool`、`resolveInternalPairCorrection` | `src/quotes/internal/internal-pool-resolver.ts` | Four/Flap owner 检测、OpenFour `quoteAsset` 自动校正、BNB/WBNB 等价匹配；命中内盘后不回退普通 RouteFi | `SwapPage` 代币选择与内盘 source |
+| `buildInternalFinalQuote` | `src/quotes/internal/internal-trade-plan.ts` | FourMeme / OpenFour / Flap 内盘交易构造和 ERC20 approve 检查；OpenFour 使用 `buyByBudget`、`buy`、`sell` | `SwapPage` 提交前动态加载 |
 | `RouteFiOnchainQuoteSource` | `src/quotes/routefi-onchain-quote-source.ts` | BSC 普通兑换 RouteFi CA 询价源，使用 `QuoteEngine` static call，并把 `{ params, quote, config }` raw 数据交给 final quote builder；按 route leg 的 `protocolType` 输出具体 DEX 标签 | `SwapPage` 的默认 `QuoteSource` registry |
 | `ProtocolType`、`routeFiVenueKey`、`buildRouteFiRouteLabel`、`buildRouteFiProtocolLabels` | `src/routefi/onchain/protocol-label.ts` | RouteFi Onchain route leg 协议和 venue 映射；`protocolType=0` 优先按 `venueKey` 细分 Pancake V2 / FSTSwap，交易详情通过 `RoutePath` 在每跳箭头段只显示 DEX 图标 | `RouteFiOnchainQuoteSource`、`RoutePath`、`RouteFiAdvancedRouteDialog` |
 | `decodeRouteFiAdapterData`、`buildRouteFiAdvancedRouteDetails` | `src/routefi/onchain/adapter-data.ts`、`src/routefi/onchain/route-details.ts` | RouteFi 高级路线详情解析工具；对 Infinity / UniV4 decode `adapterData` 读取 `poolId`、hooks、tickSpacing 等，V2/V3 保留 `leg.pool` | `RouteFiAdvancedRouteDialog` |

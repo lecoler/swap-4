@@ -30,6 +30,14 @@ const candidateToken: Token = {
   decimals: 18,
 };
 
+const wbnb: Token = {
+  chainId: 56,
+  address: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c',
+  symbol: 'WBNB',
+  name: 'Wrapped BNB',
+  decimals: 18,
+};
+
 function context(inputToken = candidateToken, outputToken = usdt): QuoteRequestContext {
   return {
     chainId: 56,
@@ -79,7 +87,7 @@ describe('internal pool resolver', () => {
     await expect(registry.select(context(normalCandidate, usdt))).resolves.toMatchObject({ id: 'routefi' });
   });
 
-  it('does not query owner and does not fall back to RouteFi for non-base token pairs', async () => {
+  it('does not query Four/Flap owner and does not fall back to RouteFi for non-base token pairs', async () => {
     const normalToken: Token = {
       chainId: 56,
       address: '0x2222222222222222222222222222222222222222',
@@ -89,7 +97,7 @@ describe('internal pool resolver', () => {
     const registry = createDefaultQuoteSourceRegistry();
 
     await expect(registry.select(context(candidateToken, normalToken))).resolves.toBeUndefined();
-    expect(readContractMock).not.toHaveBeenCalled();
+    expect(readContractMock).not.toHaveBeenCalledWith(expect.objectContaining({ functionName: 'owner' }));
   });
 
   it('uses the same owner detection for native raised-token pairs', async () => {
@@ -184,4 +192,110 @@ describe('internal pool resolver', () => {
     expect(readContractMock).toHaveBeenCalledOnce();
     expect(readContractMock).toHaveBeenCalledWith(expect.objectContaining({ functionName: '_tokenInfos' }));
   });
+
+  it('detects OpenFour when input is the main token and quoteAsset matches output token', async () => {
+    const openToken: Token = {
+      ...candidateToken,
+      address: '0x7777777777777777777777777777777777777777',
+      symbol: 'OPEN',
+    };
+    mockOpenFourProbe(openToken.address, usdt.address);
+
+    await expect(resolveInternalPool('openfour', context(openToken, usdt))).resolves.toEqual({
+      kind: 'openfour',
+      mainTokenAddress: openToken.address,
+      raisedTokenAddress: usdt.address,
+      isSell: true,
+    });
+  });
+
+  it('detects OpenFour when output is the main token and WBNB quoteAsset is selected as native BNB', async () => {
+    const bnb: Token = { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', decimals: 18 };
+    const openToken: Token = {
+      ...candidateToken,
+      address: '0x8888888888888888888888888888888888888888',
+      symbol: 'OPEN',
+    };
+    mockOpenFourProbe(openToken.address, wbnb.address);
+
+    await expect(resolveInternalPool('openfour', context(bnb, openToken))).resolves.toEqual({
+      kind: 'openfour',
+      mainTokenAddress: openToken.address,
+      raisedTokenAddress: ZERO_ADDRESS,
+      isSell: false,
+    });
+  });
+
+  it('does not detect OpenFour when tokenPhase is migrated or quoteAsset mismatches', async () => {
+    const openToken: Token = {
+      ...candidateToken,
+      address: '0x9999999999999999999999999999999999999999',
+      symbol: 'OPEN',
+    };
+    mockOpenFourProbe(openToken.address, wbnb.address, 3);
+
+    await expect(resolveInternalPool('openfour', context(openToken, usdt))).resolves.toBeUndefined();
+  });
+
+  it('resolves OpenFour quoteAsset as the token that should replace the opposite side', async () => {
+    const openToken: Token = {
+      ...candidateToken,
+      address: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      symbol: 'OPEN',
+    };
+    const wrongToken: Token = {
+      chainId: 56,
+      address: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+      symbol: 'WRONG',
+      decimals: 18,
+    };
+    mockOpenFourProbe(openToken.address, wbnb.address);
+    const { resolveInternalPairCorrection } = await import('../quotes/internal/internal-pool-resolver');
+
+    await expect(resolveInternalPairCorrection(context(openToken, wrongToken))).resolves.toMatchObject({
+      kind: 'openfour',
+      mainSide: 'input',
+      raisedTokenAddress: ZERO_ADDRESS,
+    });
+  });
 });
+
+function openFourInfo(token: string, quoteAsset: string, exists = true) {
+  return [
+    1,
+    '0x0000000000000000000000000000000000000001',
+    1n,
+    token,
+    'Open Token',
+    'OPEN',
+    0n,
+    0n,
+    1000n,
+    quoteAsset,
+    '0x0000000000000000000000000000000000000002',
+    '0x0000000000000000000000000000000000000003',
+    '0x0000000000000000000000000000000000000004',
+    '0x0000000000000000000000000000000000000005',
+    '0x0000000000000000000000000000000000000006',
+    '0x0000000000000000000000000000000000000007',
+    1n,
+    exists,
+    false,
+    false,
+  ];
+}
+
+function mockOpenFourProbe(token: string, quoteAsset: string, phase = 2) {
+  readContractMock.mockImplementation(({ functionName, args, address }: { functionName: string; args?: string[]; address?: string }) => {
+    if (functionName === 'tokens') {
+      return Promise.resolve(args?.[0]?.toLowerCase() === token.toLowerCase()
+        ? openFourInfo(token, quoteAsset)
+        : openFourInfo(args?.[0] ?? token, quoteAsset, false));
+    }
+    if (functionName === 'tokenPhase') {
+      if (address?.toLowerCase() === token.toLowerCase()) return Promise.resolve(phase);
+      return Promise.reject(new Error('not OpenFour token'));
+    }
+    return Promise.reject(new Error(`unexpected ${functionName}`));
+  });
+}

@@ -1,8 +1,12 @@
 import { detectInternalPool, detectInternalPoolCandidate, INTERNAL_POOL_CONTRACTS } from './internal-pool-detector';
 import { fourMemeAbi, getFourMemeContracts } from './fourmeme-contracts';
 import { flapAbi, getFlapContracts } from './flap-contracts';
+import { getOpenFourContracts, openFourMemeAbi, openFourTokenPhaseAbi } from './openfour-contracts';
+import { normalizeOpenFourRuntime, type OpenFourRuntime } from './openfour-mapper';
 import { createInternalPublicClient } from './internal-public-client';
 import { BSC_CHAIN_ID, isInternalRaisedToken } from './internal-raised-tokens';
+import { getWrappedNative } from '../../tokens/wrapped-native';
+import { ZERO_ADDRESS } from '../../config/chains';
 import type { InternalPoolContext, InternalPoolKind, InternalPoolMatch, InternalPoolToken } from './internal-pool-types';
 
 const CACHE_TTL_MS = 30_000;
@@ -55,6 +59,7 @@ async function readTokenOwner(chainId: number, tokenAddress: string): Promise<st
 }
 
 async function confirmByOwner(kind: InternalPoolKind, context: InternalPoolContext): Promise<InternalPoolMatch | undefined> {
+  if (kind === 'openfour') return resolveOpenFourPool(context);
   const match = detectInternalPoolCandidate(kind, context);
   if (!match) return undefined;
 
@@ -86,6 +91,102 @@ async function detectKindByOwner(chainId: number, token: InternalPoolToken): Pro
 
 function normalizeRaisedAddress(address: string): string {
   return address.toLowerCase();
+}
+
+function sameAddress(left: string | undefined, right: string | undefined): boolean {
+  return Boolean(left && right && left.toLowerCase() === right.toLowerCase());
+}
+
+function normalizeTokenPhase(value: unknown): number | undefined {
+  if (typeof value === 'number') return value;
+  if (typeof value === 'bigint') return Number(value);
+  return undefined;
+}
+
+function isNativeWrappedEquivalent(chainId: number, left: string | undefined, right: string | undefined): boolean {
+  const wrapped = getWrappedNative(chainId);
+  if (!wrapped || !left || !right) return false;
+  const native = ZERO_ADDRESS;
+  const wrappedAddress = wrapped.address;
+  return (
+    (sameAddress(left, native) && sameAddress(right, wrappedAddress)) ||
+    (sameAddress(left, wrappedAddress) && sameAddress(right, native))
+  );
+}
+
+function matchesOpenFourQuoteAsset(chainId: number, quoteAsset: string | undefined, token: InternalPoolToken): boolean {
+  return sameAddress(quoteAsset, token.address) || isNativeWrappedEquivalent(chainId, quoteAsset, token.address);
+}
+
+function isOpenFourMainCandidate(chainId: number, token: InternalPoolToken): boolean {
+  const wrapped = getWrappedNative(chainId);
+  return (
+    !sameAddress(token.address, ZERO_ADDRESS) &&
+    !sameAddress(token.address, wrapped?.address) &&
+    !isAnyInternalRaisedToken(token.address)
+  );
+}
+
+function resolveDisplayedQuoteAsset(chainId: number, quoteAsset: string, selectedQuoteToken?: InternalPoolToken): `0x${string}` {
+  const wrapped = getWrappedNative(chainId);
+  if (selectedQuoteToken && sameAddress(selectedQuoteToken.address, wrapped?.address)) {
+    return selectedQuoteToken.address.toLowerCase() as `0x${string}`;
+  }
+  // OpenFour 链上 quoteAsset 可能是 WBNB，UI 默认用原生 BNB 展示和支付。
+  if (wrapped && sameAddress(quoteAsset, wrapped.address)) return ZERO_ADDRESS as `0x${string}`;
+  return quoteAsset.toLowerCase() as `0x${string}`;
+}
+
+async function readOpenFourCandidate(
+  chainId: number,
+  tokenAddress: string,
+): Promise<{ runtime: OpenFourRuntime; phase: number } | undefined> {
+  const contracts = getOpenFourContracts(chainId);
+  if (!contracts?.contract) return undefined;
+  const client = createInternalPublicClient(chainId);
+  try {
+    const [runtimeRaw, phaseRaw] = await Promise.all([
+      client.readContract({
+        address: contracts.contract,
+        abi: openFourMemeAbi,
+        functionName: 'tokens',
+        args: [tokenAddress as `0x${string}`],
+      }),
+      client.readContract({
+        address: tokenAddress as `0x${string}`,
+        abi: openFourTokenPhaseAbi,
+        functionName: 'tokenPhase',
+      }),
+    ]);
+    const runtime = normalizeOpenFourRuntime(runtimeRaw);
+    const phase = normalizeTokenPhase(phaseRaw);
+    if (!runtime?.exists || phase === undefined || phase >= 3 || !runtime.quoteAsset) return undefined;
+    return { runtime, phase };
+  } catch {
+    return undefined;
+  }
+}
+
+async function resolveOpenFourPool(context: InternalPoolContext): Promise<InternalPoolMatch | undefined> {
+  if (context.chainId !== BSC_CHAIN_ID) return undefined;
+  const candidates: Array<{ mainToken: InternalPoolToken; quoteToken: InternalPoolToken; isSell: boolean }> = [
+    { mainToken: context.inputToken, quoteToken: context.outputToken, isSell: true },
+    { mainToken: context.outputToken, quoteToken: context.inputToken, isSell: false },
+  ];
+
+  for (const candidate of candidates) {
+    if (!isOpenFourMainCandidate(context.chainId, candidate.mainToken)) continue;
+    const probe = await readOpenFourCandidate(context.chainId, candidate.mainToken.address);
+    if (!probe?.runtime.quoteAsset) continue;
+    if (!matchesOpenFourQuoteAsset(context.chainId, probe.runtime.quoteAsset, candidate.quoteToken)) continue;
+    return {
+      kind: 'openfour',
+      mainTokenAddress: candidate.mainToken.address,
+      raisedTokenAddress: resolveDisplayedQuoteAsset(context.chainId, probe.runtime.quoteAsset, candidate.quoteToken),
+      isSell: candidate.isSell,
+    };
+  }
+  return undefined;
 }
 
 async function readRaisedAddress(kind: InternalPoolKind, chainId: number, mainTokenAddress: string): Promise<string | undefined> {
@@ -133,15 +234,27 @@ export async function resolveInternalPairCorrection(
 
   for (const candidate of orderedCandidates) {
     const kind = await detectKindByOwner(context.chainId, candidate.token);
-    if (!kind) continue;
-    const raisedTokenAddress = await readRaisedAddress(kind, context.chainId, candidate.token.address);
-    if (!raisedTokenAddress) continue;
-    return {
-      kind,
-      mainToken: candidate.token,
-      mainSide: candidate.side,
-      raisedTokenAddress,
-    };
+    if (kind) {
+      const raisedTokenAddress = await readRaisedAddress(kind, context.chainId, candidate.token.address);
+      if (!raisedTokenAddress) continue;
+      return {
+        kind,
+        mainToken: candidate.token,
+        mainSide: candidate.side,
+        raisedTokenAddress,
+      };
+    }
+
+    if (!isOpenFourMainCandidate(context.chainId, candidate.token)) continue;
+    const openFourProbe = await readOpenFourCandidate(context.chainId, candidate.token.address);
+    if (openFourProbe?.runtime.quoteAsset) {
+      return {
+        kind: 'openfour',
+        mainToken: candidate.token,
+        mainSide: candidate.side,
+        raisedTokenAddress: resolveDisplayedQuoteAsset(context.chainId, openFourProbe.runtime.quoteAsset),
+      };
+    }
   }
 
   return undefined;
@@ -156,8 +269,12 @@ export async function resolveInternalPool(
   const cached = cache.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
 
-  const staticMatch = detectInternalPool(context);
-  const value = staticMatch?.kind === kind ? staticMatch : await confirmByOwner(kind, context);
+  const staticMatch = kind === 'openfour' ? undefined : detectInternalPool(context);
+  const value = kind === 'openfour'
+    ? await resolveOpenFourPool(context)
+    : staticMatch?.kind === kind
+      ? staticMatch
+      : await confirmByOwner(kind, context);
   cache.set(key, { value, expiresAt: Date.now() + CACHE_TTL_MS });
   return value;
 }

@@ -1,7 +1,7 @@
 import { t } from '../i18n';
 import type { FeeMode, PreviewQuote, PreviewRequest, Token } from '../routefi/types';
 
-export type QuoteSourceId = 'native-wrap' | 'routefi' | 'fourmeme' | 'flap';
+export type QuoteSourceId = 'native-wrap' | 'routefi' | 'fourmeme' | 'openfour' | 'flap';
 export type QuoteSide = 'exactIn' | 'exactOut';
 
 export interface QuoteRequestContext {
@@ -23,7 +23,7 @@ export interface QuoteRequestOptions {
 }
 
 export interface InternalQuoteDetails {
-  kind: 'fourmeme' | 'flap';
+  kind: 'fourmeme' | 'flap' | 'openfour';
   status?: number;
   launchTime?: number;
   taxRateText?: string;

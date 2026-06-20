@@ -10,7 +10,7 @@
 
 ---
 
-更新时间：2026-06-19
+更新时间：2026-06-20
 
 ## 参考来源
 
@@ -558,6 +558,6 @@ git commit -m "docs: document openfour internal swap support"
 
 ## 当前状态
 
-- 状态：待开发。
-- TODO：已在 `docs/todo.md` 记录为待开发事项。
-- 开始开发前建议先提交当前 V3 添加流动性三方联动改动，避免和 OpenFour 大改混在同一提交。
+- 状态：已执行。
+- 已实现：OpenFour 作为第三个内盘 lazy `QuoteSource` 接入，支持 BSC `tokens()` + `tokenPhase()` 检测、`quoteAsset` 自动校正、BNB/WBNB 等价匹配、买入 exactIn/exactOut、卖出 exactIn、卖出 exactOut 拒绝、交易构造、授权复用、交易明细和回归测试。
+- 后续：如拿到正式 OpenFour 品牌图标，可替换当前临时复用的 FourMeme 本地图标；其余边界状态按真实样本补充。

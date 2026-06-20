@@ -74,6 +74,7 @@ const poolAssets: Record<string, AssetInfo> = {
   uniswapv2: { label: 'Uniswap V2', src: '/assets/pools/uniswapv2.jpeg' },
   uniswapv3: { label: 'Uniswap V3', src: '/assets/pools/uniswapv3.jpeg' },
   uniswapv4: { label: 'Uniswap V4', src: '/assets/pools/uniswapv4.jpeg' },
+  openfour: { label: 'OpenFour', src: '/assets/pools/fourmemev2.jpeg' },
   fourmeme: { label: 'FourMeme', src: '/assets/pools/fourmemev2.jpeg' },
   flap: { label: 'Flap', src: '/assets/pools/flap.png' },
 };
@@ -103,6 +104,7 @@ export function getPoolAsset(label: string | undefined): AssetInfo | undefined {
   if (normalized.includes('pancake') && normalized.includes('v4')) return poolAssets.pancakev4;
   if (normalized.includes('pancake') && normalized.includes('v3')) return poolAssets.pancakev3;
   if (normalized.includes('pancake')) return poolAssets.pancakev2;
+  if (normalized.includes('openfour')) return poolAssets.openfour;
   if (normalized.includes('four') || normalized.includes('fourmeme')) return poolAssets.fourmeme;
   if (normalized.includes('flap')) return poolAssets.flap;
   if (normalized.includes('uniswap') && normalized.includes('v4')) return poolAssets.uniswapv4;

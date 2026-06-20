@@ -4,6 +4,7 @@ import { ZERO_ADDRESS } from '../config/chains';
 import { buildInternalFinalQuote } from '../quotes/internal/internal-trade-plan';
 import { flapAbi } from '../quotes/internal/flap-contracts';
 import { fourMemeAbi } from '../quotes/internal/fourmeme-contracts';
+import { openFourMemeAbi } from '../quotes/internal/openfour-contracts';
 import type { QuoteResult } from '../quotes/quote-source';
 import type { Token } from '../routefi/types';
 
@@ -33,6 +34,12 @@ const flapToken: Token = {
   chainId: 56,
   address: '0x4a7cae6e093e330881d8370bb370af8757fc7777',
   symbol: 'FLAP',
+  decimals: 18,
+};
+const openToken: Token = {
+  chainId: 56,
+  address: '0x7777777777777777777777777777777777777777',
+  symbol: 'OPEN',
   decimals: 18,
 };
 
@@ -164,5 +171,121 @@ describe('buildInternalFinalQuote', () => {
     });
     expect(params.inputToken.toLowerCase()).toBe(usdt.address.toLowerCase());
     expect(params.outputToken.toLowerCase()).toBe(flapToken.address.toLowerCase());
+  });
+
+  it('builds an OpenFour native exact-input buy transaction', async () => {
+    const quote = {
+      sourceId: 'openfour',
+      requestKey: 'openfour-buy',
+      routeLabel: 'OpenFour',
+      routeTokens: [bnb.address, openToken.address],
+      raw: {
+        kind: 'openfour',
+        quoteSide: 'exactIn',
+        match: {
+          kind: 'openfour',
+          mainTokenAddress: openToken.address,
+          raisedTokenAddress: bnb.address,
+          isSell: false,
+        },
+        contracts: {
+          contract: '0xebe7b6c1089d9f72ad07f34e36d898e44e5e27f3',
+          helper: '0x97da82f56fef1a0b974587a48135fa9da2a4e905',
+        },
+        runtime: {} as unknown,
+        snapshot: {} as unknown,
+        estimate: {} as unknown,
+        inputAmount: 100n,
+        outputAmount: 300n,
+        minOutputAmount: 297n,
+      },
+    } as QuoteResult;
+
+    const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: bnb, account });
+    const decoded = decodeFunctionData({ abi: openFourMemeAbi, data: finalQuote.swapTx.data });
+
+    expect(finalQuote.needApprove).toBe(false);
+    expect(finalQuote.swapTx.value).toBe('100');
+    expect(decoded.functionName).toBe('buyByBudget');
+    expect(decoded.args?.[0]?.toLowerCase()).toBe(openToken.address.toLowerCase());
+    expect(decoded.args?.slice(1)).toEqual([100n, 297n, 0n, '0x']);
+  });
+
+  it('builds an OpenFour native exact-output buy transaction with max funds', async () => {
+    const quote = {
+      sourceId: 'openfour',
+      requestKey: 'openfour-buy-out',
+      routeLabel: 'OpenFour',
+      routeTokens: [bnb.address, openToken.address],
+      raw: {
+        kind: 'openfour',
+        quoteSide: 'exactOut',
+        match: {
+          kind: 'openfour',
+          mainTokenAddress: openToken.address,
+          raisedTokenAddress: bnb.address,
+          isSell: false,
+        },
+        contracts: {
+          contract: '0xebe7b6c1089d9f72ad07f34e36d898e44e5e27f3',
+          helper: '0x97da82f56fef1a0b974587a48135fa9da2a4e905',
+        },
+        runtime: {} as unknown,
+        snapshot: {} as unknown,
+        estimate: {} as unknown,
+        inputAmount: 105n,
+        requiredInputAmount: 100n,
+        outputAmount: 300n,
+        minOutputAmount: 300n,
+        maxInputAmount: 105n,
+      },
+    } as QuoteResult;
+
+    const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: bnb, account });
+    const decoded = decodeFunctionData({ abi: openFourMemeAbi, data: finalQuote.swapTx.data });
+
+    expect(finalQuote.swapTx.value).toBe('105');
+    expect(decoded.functionName).toBe('buy');
+    expect(decoded.args?.[0]?.toLowerCase()).toBe(openToken.address.toLowerCase());
+    expect(decoded.args?.slice(1)).toEqual([300n, 105n, 0n, '0x']);
+  });
+
+  it('builds approval and OpenFour sell transaction when ERC20 allowance is insufficient', async () => {
+    readContractMock.mockResolvedValue(10n);
+    const quote = {
+      sourceId: 'openfour',
+      requestKey: 'openfour-sell',
+      routeLabel: 'OpenFour',
+      routeTokens: [openToken.address, usdt.address],
+      raw: {
+        kind: 'openfour',
+        quoteSide: 'exactIn',
+        match: {
+          kind: 'openfour',
+          mainTokenAddress: openToken.address,
+          raisedTokenAddress: usdt.address,
+          isSell: true,
+        },
+        contracts: {
+          contract: '0xebe7b6c1089d9f72ad07f34e36d898e44e5e27f3',
+          helper: '0x97da82f56fef1a0b974587a48135fa9da2a4e905',
+        },
+        runtime: {} as unknown,
+        snapshot: {} as unknown,
+        estimate: {} as unknown,
+        inputAmount: 100n,
+        outputAmount: 90n,
+        minOutputAmount: 88n,
+      },
+    } as QuoteResult;
+
+    const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: openToken, account });
+    const decoded = decodeFunctionData({ abi: openFourMemeAbi, data: finalQuote.swapTx.data });
+
+    expect(finalQuote.needApprove).toBe(true);
+    expect(finalQuote.approveTx?.to).toBe(openToken.address);
+    expect(decoded.functionName).toBe('sell');
+    expect(decoded.args?.[0]?.toLowerCase()).toBe(openToken.address.toLowerCase());
+    expect(decoded.args?.slice(1)).toEqual([100n, 88n, 0n, '0x']);
   });
 });

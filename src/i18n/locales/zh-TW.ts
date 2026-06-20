@@ -270,6 +270,11 @@ export const zhTW = {
     flapNotMatched: '目前交易對不是 Flap 內盤。',
     flapExactOutUnsupported: 'Flap 暫不支援按接收數量反向詢價。',
     flapContractMissing: '目前鏈未配置 Flap 合約。',
+    openfourNotMatched: '目前交易對不是 OpenFour 內盤。',
+    openfourContractMissing: '目前鏈未配置 OpenFour 合約。',
+    openfourExactOutSellUnsupported: 'OpenFour 賣出暫不支援按接收數量反向詢價。',
+    openfourQuoteAssetMissing: 'OpenFour 募集幣資訊不可用。',
+    openfourTradingUnavailable: 'OpenFour 目前暫不可交易。',
   },
   settings: {
     title: '設定',

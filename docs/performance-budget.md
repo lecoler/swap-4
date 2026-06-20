@@ -13,10 +13,10 @@
 | `dist/index.html` | 0.31KB | 静态入口 HTML |
 | `assets/index-*.css` | 12.83KB | 全局样式 |
 | `assets/index-*.js` | 6.46KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 126.93KB | 主应用逻辑；minified 409.17KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于首屏预算 |
+| `assets/App-*.js` | 127.50KB | 主应用逻辑；minified 411.51KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于首屏预算 |
 | `assets/wallet-client-*.js` | 5.37KB | `viem` 钱包客户端与发送交易逻辑 |
 | `assets/transactions-*.js` | 0.72KB | swap 交易提交入口 |
-| `assets/final-quote-*.js` | 1.10KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前或非批量授权预检时动态加载 |
+| `assets/final-quote-*.js` | 1.11KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前或非批量授权预检时动态加载 |
 | `assets/native-wrap-final-quote-*.js` | 0.52KB | Native/Wrapped Native `deposit()` / `withdraw(uint256)` 交易构造，提交时按需加载 |
 | `assets/token-balances-*.js` | 0.48KB | 钱包余额缓存与批量读取调度，按需加载 |
 | `assets/balances-*.js` | 0.96KB | 钱包余额链上读取，按需加载 |
@@ -24,20 +24,22 @@
 | `assets/SwapChartDialog-*.js` | 3.51KB | K 线弹层，按需加载 |
 | `assets/TradeHistoryDialog-*.js` | 0.96KB | 历史记录弹层，按需加载 |
 | `assets/TokenSelector-*.js` | 1.93KB | 选择代币弹层，按需加载 |
-| `assets/RouteFiAdvancedRouteDialog-*.js` | 1.58KB | RouteFi 高级路线详情弹层，按需加载 |
+| `assets/RouteFiAdvancedRouteDialog-*.js` | 1.59KB | RouteFi 高级路线详情弹层，按需加载 |
 | `assets/SwapSettingsDialog-*.js` | 2.85KB | 设置弹层，按需加载 |
 | `assets/TokenRiskDialog-*.js` | 1.06KB | 风险详情弹层，按需加载 |
 | `assets/Tooltip-*.js` | 3.92KB | 统一轻弹层与问号图标，按需加载 |
-| `assets/internal-pool-resolver-*.js` | 1.02KB | Four/Flap 内盘识别与募集币校正，按需加载 |
-| `assets/internal-trade-plan-*.js` | 0.91KB | Four/Flap 内盘交易构造，按需加载 |
+| `assets/internal-pool-resolver-*.js` | 2.04KB | Four/OpenFour/Flap 内盘识别与募集币校正，按需加载 |
+| `assets/internal-trade-plan-*.js` | 1.00KB | Four/OpenFour/Flap 内盘交易构造，按需加载 |
 | `assets/fourmeme-quote-source-*.js` | 1.50KB | FourMeme 内盘询价，按需加载 |
-| `assets/flap-quote-source-*.js` | 1.44KB | Flap 内盘询价，按需加载 |
+| `assets/openfour-quote-source-*.js` | 1.55KB | OpenFour 内盘询价，按需加载 |
+| `assets/openfour-contracts-*.js` | 1.37KB | OpenFour ABI 与合约地址配置，随 OpenFour resolver/source/交易构造按需加载 |
+| `assets/flap-quote-source-*.js` | 1.43KB | Flap 内盘询价，按需加载 |
 | `assets/http-*.js` | 1.63KB | RouteFi Onchain / token metadata 等链上读取需要的 viem HTTP transport，动态加载 |
 | `assets/v2-adapter-base-*.js` | 1.87KB | 流动性 V2 adapter 基础逻辑，按需加载 |
 | `assets/v3-adapter-base-*.js` | 2.93KB | 流动性 V3 adapter 基础逻辑，按需加载 |
 | `assets/pancake-v4-adapter-*.js` | 4.33KB | Pancake Infinity V4 adapter，按需加载 |
 | `assets/uniswap-v4-adapter-instance-*.js` | 2.94KB | Uniswap V4 adapter，按需加载 |
-| `assets/LiquidityPage-*.js` | 15.00KB | 流动性页面编排，按路由加载；当前贴近 15KB 预算线 |
+| `assets/LiquidityPage-*.js` | 14.99KB | 流动性页面编排，按路由加载；当前贴近 15KB 预算线 |
 | `assets/AddLiquidityPanel-*.js` | 2.74KB | 添加流动性表单与 V3 简化区间 UI，进入添加 tab 后加载 |
 | `assets/v3-auto-amounts-*.js` | 0.61KB | V3 总预算/双币数量自动拆分计算，输入时按需加载 |
 | `assets/ticks-*.js` | 1.11KB | V3/V4 TickMath 与 liquidity 金额换算，协议 adapter 或 V3 自动金额需要时加载 |
@@ -61,7 +63,7 @@
 - 使用静态 HTML 构建，`vite.config.ts` 的 `base` 保持 `./`，方便静态部署。
 - 入口先做浏览器能力检测，不支持 `BigInt` 等 Web3 必需能力时不加载主应用。
 - Token selector、设置、钱包详情、交易历史、K 线、风险详情等弹层按需加载。
-- FourMeme / Flap 内盘 resolver、source 和交易构造使用动态 import，ABI 和内盘逻辑不进入首屏主包。
+- FourMeme / OpenFour / Flap 内盘 resolver、source 和交易构造使用动态 import，ABI 和内盘逻辑不进入首屏主包。
 - RouteFi Onchain final quote builder 使用动态 import，`SwapExecutor` calldata、ERC20 approve 编码和 allowance 读取只在提交前或关闭“节省 Gas”的授权预检时加载；`QuoteEngine` public client 的 viem HTTP transport 也通过动态 import 拆分。
 - Native/Wrapped Native 的 final quote builder 使用动态 import，WETH9 `deposit()` / `withdraw(uint256)` calldata 构造不进入初始提交路径。
 - `/liquidity` 页面和 Pancake/Uniswap V2/V3/V4 adapter 使用动态 import，流动性页面不进入 `/swap` 首屏。

@@ -6,7 +6,7 @@ import { createQuoteSourceRegistry } from './quote-source-registry';
 import { RouteFiOnchainQuoteSource } from './routefi-onchain-quote-source';
 
 async function supportsInternalPool(kind: InternalPoolKind, context: Parameters<typeof detectInternalPoolCandidate>[1]) {
-  if (!detectInternalPoolCandidate(kind, context)) return false;
+  if (kind !== 'openfour' && !detectInternalPoolCandidate(kind, context)) return false;
   const { resolveInternalPool } = await import('./internal/internal-pool-resolver');
   return Boolean(await resolveInternalPool(kind, context));
 }
@@ -29,6 +29,14 @@ export function createDefaultQuoteSourceRegistry() {
         priority: 90,
         supports: (context) => supportsInternalPool('flap', context),
         load: () => import('./internal/flap-quote-source').then((module) => new module.FlapQuoteSource()),
+      }),
+    () =>
+      createLazyQuoteSource({
+        id: 'openfour',
+        name: 'OpenFour',
+        priority: 95,
+        supports: (context) => supportsInternalPool('openfour', context),
+        load: () => import('./internal/openfour-quote-source').then((module) => new module.OpenFourQuoteSource()),
       }),
     () => new RouteFiOnchainQuoteSource(),
   ]);

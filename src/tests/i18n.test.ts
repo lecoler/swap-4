@@ -16,6 +16,9 @@ describe('i18n', () => {
     expect(t('common.copied', undefined, 'zh-CN')).toBe('已复制');
     expect(t('common.copied', undefined, 'zh-TW')).toBe('已複製');
     expect(t('common.copied', undefined, 'en-US')).toBe('Copied');
+    expect(t('swap.openfourNotMatched', undefined, 'zh-CN')).not.toBe('swap.openfourNotMatched');
+    expect(t('swap.openfourExactOutSellUnsupported', undefined, 'zh-TW')).not.toBe('swap.openfourExactOutSellUnsupported');
+    expect(t('swap.openfourTradingUnavailable', undefined, 'en-US')).not.toBe('swap.openfourTradingUnavailable');
   });
 
   it('stores locale', () => {

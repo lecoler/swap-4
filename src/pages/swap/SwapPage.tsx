@@ -195,6 +195,7 @@ function resolveQuoteReadyStatus(result: QuoteResult): SwapStatus {
   if (!details) return 'previewReady';
   if (details.progressRate !== undefined && details.progressRate >= 100) return 'launched';
   if (details.kind === 'fourmeme' && details.status !== undefined && details.status !== 0) return 'tradingUnavailable';
+  if (details.kind === 'openfour' && details.status !== undefined && details.status !== 0) return 'tradingUnavailable';
   if (details.kind === 'flap' && details.status !== undefined && details.status !== 1) return 'tradingUnavailable';
   return 'previewReady';
 }
@@ -223,16 +224,24 @@ function refreshTokenFromList(token: Token | undefined, tokens: Token[]): Token 
   return tokens.find((item) => sameTokenAddress(item.address, token.address)) ?? token;
 }
 
-function resolveRaisedToken(
+async function resolveRaisedToken(
   chainId: number,
   kind: InternalPoolKind,
   address: string,
   tokens: Token[],
-): Token | undefined {
+): Promise<Token | undefined> {
   const existing = tokens.find((token) => sameTokenAddress(token.address, address));
   if (existing) return existing;
   const raised = findInternalRaisedToken(kind, address);
-  if (!raised) return undefined;
+  if (!raised) {
+    if (kind !== 'openfour' || sameTokenAddress(address, ZERO_ADDRESS)) return undefined;
+    try {
+      const { resolveTokenMetadata } = await import('../../tokens/token-metadata');
+      return await resolveTokenMetadata(chainId, address, { knownTokens: tokens });
+    } catch {
+      return undefined;
+    }
+  }
   const chain = getChain(chainId);
   return {
     chainId,
@@ -370,7 +379,10 @@ export function SwapPage(props: SwapPageProps) {
     status === 'swapSubmitting';
   const geckoNetwork = getChain(chainId).geckoNetwork;
   const pricePollIntervalMs = hasActiveAmount ? PRICE_ACTIVE_POLL_INTERVAL_MS : PRICE_IDLE_POLL_INTERVAL_MS;
-  const receiveInputReadonly = internalModeKind === 'flap' || quoteResult?.sourceId === 'flap';
+  const quoteIsOpenFourSell =
+    quoteResult?.sourceId === 'openfour' &&
+    Boolean(quoteResult.raw && typeof quoteResult.raw === 'object' && 'match' in quoteResult.raw && (quoteResult.raw as { match?: { isSell?: boolean } }).match?.isSell);
+  const receiveInputReadonly = internalModeKind === 'flap' || quoteResult?.sourceId === 'flap' || quoteIsOpenFourSell;
   const displayQuoteResult = selectDisplayQuoteResult({
     hasActiveAmount,
     quoteResult,
@@ -538,13 +550,13 @@ export function SwapPage(props: SwapPageProps) {
       const replaceReceive = correction.mainSide === 'input';
       const currentRaisedToken = replaceReceive ? tokenOut : tokenIn;
       setInternalModeKind(correction.kind);
-      if (correction.kind === 'flap' && editedSide === 'receive') {
+      if ((correction.kind === 'flap' || correction.kind === 'openfour') && editedSide === 'receive' && correction.mainSide === 'input') {
         setEditedSide('pay');
         setReceiveAmount('');
       }
       if (sameTokenAddress(currentRaisedToken.address, correction.raisedTokenAddress)) return;
 
-      const raisedToken = resolveRaisedToken(chainId, correction.kind, correction.raisedTokenAddress, tokens);
+      const raisedToken = await resolveRaisedToken(chainId, correction.kind, correction.raisedTokenAddress, tokens);
       if (!raisedToken) return;
 
       // 内盘真实募集币种来自链上信息，自动替换另一边后必须丢弃旧报价和本地估算。
