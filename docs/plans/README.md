@@ -6,6 +6,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `2026-06-22-momoswap-routefi-fast-swap-mode.md` | 待执行 | 计划在设置弹层新增“极速模式”开关；开启后 RouteFi exact input 仍先用 `QuoteEngine` 询价展示预估数量和预估路径，但最终提交改为 `swapBestExactInput`，exact output 第一阶段继续保持 Mode A。 |
 | `2026-06-19-momoswap-routefi-onchain-ca-migration.md` | 已执行 | 已移除旧 Java API 询价/签名/代币列表依赖，普通兑换改为 `QuoteEngine` static call 和 `SwapExecutor` 钱包交易；ERC20 allowance 仍按本次所需输入判断，不足时授权 `uint256.max`，并保留现有 `QuoteSource`、交易历史、gas 档位和 EIP-5792 复用路径。 |
 | `2026-06-19-momoswap-route-path-protocol-arrows.md` | 已执行 | 已将 RouteFi / FourMeme / OpenFour / Flap 的 DEX 协议信息从独立“DEX 类型”行整合进“兑换路径”的 SVG 箭头段，每跳只显示浮在箭头左上方的 16px 无底色 DEX 图标；FSTSwap 和 OpenFour 特定 token 图标已接入。 |
 | `2026-06-20-momoswap-native-wrap-unwrap.md` | 已执行 | 已将原生主币与 wrapped native 的直接互转从 RouteFi 中抽离，按链级 `wrappedNative` 配置走 `native-wrap` QuoteSource 和标准 WETH9 `deposit()` / `withdraw(uint256)` 单笔交易；BSC 支持 BNB/WBNB，Ethereum/Base 按配置支持 ETH/WETH，提交按钮固定显示 `Swap`。 |
