@@ -20,6 +20,7 @@
 ## 范围确认
 
 - 本计划只接 RouteFi Onchain 普通兑换，不影响 `native-wrap`、FourMeme、OpenFour、Flap 和流动性页面。
+- `SwapSettingsDialog` 当前也被流动性页复用；“极速模式”必须只在 `SwapPage` 显式传入控制 props 时渲染，不能无条件出现在流动性设置里。
 - 第一阶段只支持 RouteFi exact input 使用 Mode B。
 - exact output 仍走 `swapExactOutputWithRoute`，避免 V4/Infinity exact output 支持不一致带来的失败边界。
 - 开启极速模式后，UI 仍展示预估数量和预估路径；实际成交路径可能在交易内重算后变化。
@@ -319,9 +320,10 @@ Expected: FAIL，因为 props、文案和 UI 尚未接入。
   const fastSwapChecked = Boolean(props.fastSwapEnabled);
 ```
 
-在“节省 Gas”设置项下方新增：
+在“节省 Gas”设置项下方新增；必须用 `props.onFastSwapChange` 做条件渲染，避免流动性页复用设置弹层时显示普通兑换专属开关：
 
 ```tsx
+      {props.onFastSwapChange ? (
       <div class="fast-swap-setting">
         <div class="setting-copy">
           <h3 class="fast-swap-title">
@@ -345,7 +347,10 @@ Expected: FAIL，因为 props、文案和 UI 尚未接入。
           <span class="setting-switch-thumb" aria-hidden="true" />
         </button>
       </div>
+      ) : null}
 ```
+
+测试需补一条：未传 `onFastSwapChange` 时不渲染“极速模式”，防止影响 `LiquidityPage`。
 
 **Step 4: Add i18n keys**
 
