@@ -321,6 +321,7 @@ export function SwapPage(props: SwapPageProps) {
   const [tokenInRiskLoading, setTokenInRiskLoading] = useState(false);
   const [tokenOutRiskLoading, setTokenOutRiskLoading] = useState(false);
   const [error, setError] = useState('');
+  const [quoteBlockingMessage, setQuoteBlockingMessage] = useState('');
   const [txStatus, setTxStatus] = useState('');
   const [txHash, setTxHash] = useState('');
   const [payBalance, setPayBalance] = useState<string>();
@@ -362,7 +363,7 @@ export function SwapPage(props: SwapPageProps) {
     hasEstimate: estimatedQuoteActive,
     isPreviewExecutable: isPreviewFresh,
     isLoading: status === 'previewLoading',
-    hasError: Boolean(error),
+    hasError: Boolean(error || quoteBlockingMessage),
   });
   const valuation: ValuationResult | undefined = useMemo(() => {
     if (!tokenIn || !tokenOut) return undefined;
@@ -433,6 +434,7 @@ export function SwapPage(props: SwapPageProps) {
     onPollingChange: setQuotePollingActive,
     onSuccess: (result) => {
       if (result.requestKey !== currentQuoteKey || !result.preview || !result.previewRequest) return;
+      clearQuoteBlockingMessage();
       setCachedPreview(currentQuoteKey, result.preview);
       setPreview(result.preview);
       setQuoteResult(result);
@@ -499,8 +501,13 @@ export function SwapPage(props: SwapPageProps) {
 
   function updateSlippageBps(bps: number): void {
     const nextBps = clampSlippageBps(bps);
+    clearQuoteBlockingMessage();
     setSlippageBps(nextBps);
     storeSlippageBps(nextBps);
+  }
+
+  function clearQuoteBlockingMessage(): void {
+    setQuoteBlockingMessage('');
   }
 
   function currentGasOverrides() {
@@ -527,6 +534,7 @@ export function SwapPage(props: SwapPageProps) {
 
   function markSwapSubmittedSuccess(activeWallet: WalletState, swapHash?: `0x${string}`) {
     // 交易已提交后清掉本次输入和旧报价，避免用户误以为还能按旧结果再次提交。
+    clearQuoteBlockingMessage();
     setPayAmount('');
     setReceiveAmount('');
     setEditedSide('pay');
@@ -731,6 +739,7 @@ export function SwapPage(props: SwapPageProps) {
     setFinalQuote(undefined);
     setExecutablePreviewKey('');
     setError('');
+    clearQuoteBlockingMessage();
     setQuoteResult(undefined);
 
     if (!tokenIn || !tokenOut) {
@@ -855,8 +864,23 @@ export function SwapPage(props: SwapPageProps) {
           cacheStatus: cachedPreview ? 'hit' : 'miss',
         });
         if (cancelled) return;
-        setStatus('error');
-        setError(friendlyError(quoteError));
+        const message = friendlyError(quoteError);
+        setStatus('quoteUnavailable');
+        setQuoteBlockingMessage(message);
+        setError('');
+        setPreview(undefined);
+        setQuoteResult(undefined);
+        setLastInternalQuoteResult(undefined);
+        setInternalModeKind(undefined);
+        setPreviewKey('');
+        setExecutablePreviewKey('');
+        setCurrentQuoteKey('');
+        setFinalQuote(undefined);
+        setQuoteRate(undefined);
+        setEstimatedQuoteActive(false);
+        // 询价失败时不能保留派生数量，避免用户把旧报价误认为当前可执行报价。
+        if (quoteSide === 'EXACT_INPUT') setReceiveAmount('');
+        else setPayAmount('');
       }
     }, QUOTE_DEBOUNCE_MS);
 
@@ -1015,6 +1039,9 @@ export function SwapPage(props: SwapPageProps) {
         setError(t('swap.inputAmountRequired'));
         return;
       }
+      if (quoteBlockingMessage) {
+        return;
+      }
 
       const recordSubmittedTrade = (swapHash: `0x${string}`) => {
         const submittedNativeWrapPair =
@@ -1160,6 +1187,7 @@ export function SwapPage(props: SwapPageProps) {
   };
 
   function resetQuoteAfterTokenChange() {
+    clearQuoteBlockingMessage();
     setPreview(undefined);
     setQuoteResult(undefined);
     setLastInternalQuoteResult(undefined);
@@ -1234,6 +1262,7 @@ export function SwapPage(props: SwapPageProps) {
 
   const switchTokens = () => {
     tokenSelectionTouchedRef.current = true;
+    clearQuoteBlockingMessage();
     setTokenIn(tokenOut);
     setTokenOut(tokenIn);
     setPayAmount(tokenOut ? limitDecimalPlaces(receiveAmount, tokenOut.decimals) : receiveAmount);
@@ -1244,6 +1273,7 @@ export function SwapPage(props: SwapPageProps) {
     if (!payBalance || Number(payBalance) <= 0) return;
     const next = tokenIn ? percentDecimalAmount(payBalance, tokenIn.decimals, percent) : payBalance;
     setEditedSide('pay');
+    clearQuoteBlockingMessage();
     setPayAmount(next);
     applyLocalEstimate('pay', next);
   };
@@ -1309,7 +1339,8 @@ export function SwapPage(props: SwapPageProps) {
           receiveReadonly={receiveInputReadonly}
           submitText={submitText}
           status={status}
-          error={error}
+          error={quoteBlockingMessage ? '' : error}
+          quoteBlockingMessage={quoteBlockingMessage}
           valuation={valuation}
           tokenInRisk={tokenInRisk}
           tokenOutRisk={tokenOutRisk}
@@ -1322,6 +1353,7 @@ export function SwapPage(props: SwapPageProps) {
           onOpenRisk={(side) => setRiskDialogSide(side)}
           onPayAmount={(value) => {
             setEditedSide('pay');
+            clearQuoteBlockingMessage();
             const next = tokenIn ? limitDecimalPlaces(value, tokenIn.decimals) : value;
             setPayAmount(next);
             applyLocalEstimate('pay', next);
@@ -1329,6 +1361,7 @@ export function SwapPage(props: SwapPageProps) {
           onReceiveAmount={(value) => {
             if (receiveInputReadonly) return;
             setEditedSide('receive');
+            clearQuoteBlockingMessage();
             const next = tokenOut ? limitDecimalPlaces(value, tokenOut.decimals) : value;
             setReceiveAmount(next);
             applyLocalEstimate('receive', next);

@@ -308,6 +308,74 @@ describe('SwapPage quote timing', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy());
   });
 
+  it('blocks the main swap button with the quote error without duplicating the error banner', async () => {
+    vi.mocked(requestQuoteFromRegistry).mockRejectedValue(new Error('NO_ROUTE'));
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+
+    const button = screen.getByRole('button', { name: '暂无可用流动性。' });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(document.querySelector('.error')).toBeNull();
+
+    fireEvent.click(button);
+    await flushEffects();
+    expect(buildRouteFiOnchainFinalQuote).not.toHaveBeenCalled();
+    expect(submitSwapTx).not.toHaveBeenCalled();
+  });
+
+  it('clears the quote blocking button message after editing the amount', async () => {
+    vi.mocked(requestQuoteFromRegistry).mockRejectedValue(new Error('NO_ROUTE'));
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+    expect(screen.getByRole('button', { name: '暂无可用流动性。' })).toBeTruthy();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
+    await flushEffects();
+
+    expect(screen.queryByRole('button', { name: '暂无可用流动性。' })).toBeNull();
+    expect(document.querySelector('.error')).toBeNull();
+  });
+
+  it('keeps submit errors in the error banner instead of the disabled quote button', async () => {
+    vi.mocked(submitSwapTx).mockRejectedValueOnce(new Error('submit failed'));
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+
+    fireEvent.click(screen.getByRole('button', { name: '交易' }));
+    await flushEffects();
+
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('submit failed'));
+    expect(screen.queryByRole('button', { name: 'submit failed' })).toBeNull();
+  });
+
   it('initializes tokens without requesting the deprecated RouteFi token list', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);
