@@ -50,8 +50,10 @@ import { loadTokenList } from '../../tokens/load-token-list';
 import { switchWalletChain } from '../../wallet/eip1193';
 import { supportsAtomicBatch } from '../../wallet/eip5792';
 import type { WalletState } from '../../wallet/wallet-types';
+import type { RouteFiExecutionMode } from '../../routefi/onchain/final-quote';
 import { useGasSpeedSettings } from '../../wallet/use-gas-speed-settings';
 import { useBatchSettings } from '../../wallet/use-batch-settings';
+import { useFastSwapSettings } from '../../wallet/use-fast-swap-settings';
 import { resolveGasSpeedOverrides } from '../../wallet/gas-overrides';
 import { notifyTx, notifyTxSubmitted } from '../../tx/tx-notifications';
 import { QuoteDetails } from '../../components/QuoteDetails';
@@ -135,6 +137,7 @@ async function buildFinalQuoteForSource(input: {
   inputToken: Token;
   outputToken: Token;
   account: `0x${string}`;
+  routeFiExecutionMode?: RouteFiExecutionMode;
 }): Promise<FinalQuote> {
   if (input.quote.sourceId === 'native-wrap') {
     const { buildNativeWrapFinalQuote } = await import('../../quotes/native-wrap/native-wrap-final-quote');
@@ -153,6 +156,7 @@ async function buildFinalQuoteForSource(input: {
       quote: input.quote,
       inputToken: input.inputToken,
       account: input.account,
+      executionMode: input.routeFiExecutionMode ?? 'fixed-route',
     });
   }
 
@@ -352,6 +356,8 @@ export function SwapPage(props: SwapPageProps) {
   const RouteFiAdvancedRouteDialog = useLazyComponent(routeDetailsOpen, loadRouteFiAdvancedRouteDialog);
   const gasSettings = useGasSpeedSettings({ chainId, wallet });
   const batchSettings = useBatchSettings({ wallet });
+  const fastSwapSettings = useFastSwapSettings();
+  const routeFiExecutionMode: RouteFiExecutionMode = fastSwapSettings.fastSwapEnabled ? 'fast-swap' : 'fixed-route';
 
   const customTokens = useMemo(() => getCustomTokens(chainId), [chainId, tokens.length]);
   const activeAmount = editedSide === 'pay' ? payAmount : receiveAmount;
@@ -474,6 +480,7 @@ export function SwapPage(props: SwapPageProps) {
           quote: quoteResult,
           inputToken: tokenIn,
           account: wallet.account,
+          executionMode: routeFiExecutionMode,
         }),
       )
       .then((nextFinalQuote) => {
@@ -494,6 +501,7 @@ export function SwapPage(props: SwapPageProps) {
     currentQuoteKey,
     isPreviewFresh,
     quoteResult,
+    routeFiExecutionMode,
     status,
     tokenIn,
     wallet,
@@ -514,6 +522,15 @@ export function SwapPage(props: SwapPageProps) {
     clearQuoteBlockingMessage();
     setSlippageBps(nextBps);
     storeSlippageBps(nextBps);
+  }
+
+  function updateFastSwapEnabled(enabled: boolean): void {
+    fastSwapSettings.onFastSwapChange(enabled);
+    // 切换执行模式后旧 calldata 已不可信，必须重新构造 final quote。
+    setFinalQuote(undefined);
+    if (quoteResult?.sourceId === 'routefi' && (status === 'approveReady' || status === 'readyToSwap')) {
+      setStatus('previewReady');
+    }
   }
 
   function clearQuoteBlockingMessage(): void {
@@ -1138,6 +1155,7 @@ export function SwapPage(props: SwapPageProps) {
           inputToken: tokenIn as Token,
           outputToken: tokenOut as Token,
           account: activeWallet.account,
+          routeFiExecutionMode,
         });
       }
       if (!nextFinal) throw new Error(t('swap.noPreviewQuote'));
@@ -1454,11 +1472,13 @@ export function SwapPage(props: SwapPageProps) {
           gasSavingEnabled={batchSettings.gasSavingEnabled}
           gasSavingDisabled={batchSettings.gasSavingDisabled}
           gasSavingUnsupported={batchSettings.gasSavingDisabled && !batchSettings.gasSavingChecking}
+          fastSwapEnabled={fastSwapSettings.fastSwapEnabled}
           onClose={() => setSettingsOpen(false)}
           onThemeChange={props.onThemeChange ?? (() => undefined)}
           onSlippage={updateSlippageBps}
           onGasSpeedChange={gasSettings.onGasSpeedChange}
           onGasSavingChange={batchSettings.onGasSavingChange}
+          onFastSwapChange={updateFastSwapEnabled}
         />
       ) : null}
       {SwapChartDialog ? (
