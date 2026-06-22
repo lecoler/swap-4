@@ -10,6 +10,10 @@ interface SubmitTxOptions {
   gasOverrides?: GasSpeedOverrides;
 }
 
+export interface SubmittedTxReceipt {
+  status: 'success' | 'reverted';
+}
+
 function toBigIntValue(value?: string): bigint | undefined {
   if (!value || value === '0') return undefined;
   return BigInt(value);
@@ -42,7 +46,7 @@ async function sendTxPayload(state: WalletState, tx: TxPayload, options: SubmitT
 export async function submitApproveTx(
   state: WalletState,
   finalQuote: FinalQuote,
-  waitForReceipt: (hash: `0x${string}`) => Promise<void> = (hash) =>
+  waitForReceipt: (hash: `0x${string}`) => Promise<unknown> = (hash) =>
     waitForSubmittedTxReceipt(state, hash),
   options: SubmitTxOptions = {},
 ): Promise<`0x${string}` | undefined> {
@@ -74,10 +78,10 @@ export async function submitBatchedFinalQuote(
   return { batchId: result.batchId, swapHash: result.txHash };
 }
 
-export async function waitForSubmittedTxReceipt(state: WalletState, hash: `0x${string}`): Promise<void> {
+export async function waitForSubmittedTxReceipt(state: WalletState, hash: `0x${string}`): Promise<SubmittedTxReceipt> {
   const client = createPublicClient({
     chain: toViemChain(getChain(state.chainId)),
     transport: custom(state.provider),
   });
-  await client.waitForTransactionReceipt({ hash });
+  return client.waitForTransactionReceipt({ hash });
 }

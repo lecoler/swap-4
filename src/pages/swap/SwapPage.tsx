@@ -55,7 +55,7 @@ import { useGasSpeedSettings } from '../../wallet/use-gas-speed-settings';
 import { useBatchSettings } from '../../wallet/use-batch-settings';
 import { useFastSwapSettings } from '../../wallet/use-fast-swap-settings';
 import { resolveGasSpeedOverrides } from '../../wallet/gas-overrides';
-import { notifyTx, notifyTxSubmitted } from '../../tx/tx-notifications';
+import { notifyTx, notifyTxFailed, notifyTxSubmitted, notifyTxSuccess } from '../../tx/tx-notifications';
 import { QuoteDetails } from '../../components/QuoteDetails';
 import { SwapPanel } from '../../components/SwapPanel';
 import { useLazyComponent } from '../../hooks/useLazyComponent';
@@ -332,8 +332,6 @@ export function SwapPage(props: SwapPageProps) {
   const [tokenOutRiskLoading, setTokenOutRiskLoading] = useState(false);
   const [error, setError] = useState('');
   const [quoteBlockingMessage, setQuoteBlockingMessage] = useState('');
-  const [txStatus, setTxStatus] = useState('');
-  const [txHash, setTxHash] = useState('');
   const [payBalance, setPayBalance] = useState<string>();
   const [receiveBalance, setReceiveBalance] = useState<string>();
   const [balanceRefreshKey, setBalanceRefreshKey] = useState(0);
@@ -545,21 +543,24 @@ export function SwapPage(props: SwapPageProps) {
     });
   }
 
-  function refreshBalancesAfterSubmittedSwap(activeWallet: WalletState, swapHash?: `0x${string}`) {
+  function refreshBalancesAfterSubmittedSwap(activeWallet: WalletState, swapHash?: `0x${string}`, notificationId?: string) {
     setBalanceRefreshKey((key) => key + 1);
     if (!swapHash) return;
     void import('../../wallet/transactions')
       .then((module) => module.waitForSubmittedTxReceipt(activeWallet, swapHash))
-      .then(() => {
+      .then((receipt) => {
         // hash 返回时可能还没出块，receipt 确认后再刷新一次才能拿到真实成交后的余额。
         setBalanceRefreshKey((key) => key + 1);
+        if (!notificationId) return;
+        if (receipt.status === 'reverted') notifyTxFailed(notificationId);
+        else if (receipt.status === 'success') notifyTxSuccess(notificationId);
       })
       .catch(() => {
-        // receipt 监听失败不影响已提交状态；用户仍可手动刷新页面或等待钱包状态更新。
+        // receipt 监听失败不代表交易失败，避免把网络/RPC 问题误显示成链上失败。
       });
   }
 
-  function markSwapSubmittedSuccess(activeWallet: WalletState, swapHash?: `0x${string}`) {
+  function markSwapSubmittedSuccess(activeWallet: WalletState, swapHash?: `0x${string}`, notificationId?: string) {
     // 交易已提交后清掉本次输入和旧报价，避免用户误以为还能按旧结果再次提交。
     clearQuoteBlockingMessage();
     setPayAmount('');
@@ -575,7 +576,7 @@ export function SwapPage(props: SwapPageProps) {
     setEstimatedQuoteActive(false);
     setFinalQuote(undefined);
     setStatus('idle');
-    refreshBalancesAfterSubmittedSwap(activeWallet, swapHash);
+    refreshBalancesAfterSubmittedSwap(activeWallet, swapHash, notificationId);
   }
 
   useEffect(() => {
@@ -1045,8 +1046,6 @@ export function SwapPage(props: SwapPageProps) {
 
   const submit = async () => {
     setError('');
-    setTxStatus('');
-    setTxHash('');
     if (!wallet) {
       try {
         await props.connectWallet();
@@ -1079,10 +1078,8 @@ export function SwapPage(props: SwapPageProps) {
         const routeLabel = submittedNativeWrapPair
           ? nativeWrapRouteFallback(submittedNativeWrapPair)
           : preview?.route?.label ?? preview?.route?.protocols?.join(', ');
-        setTxHash(swapHash);
-        setTxStatus(t('swap.txSubmitted'));
         setStatus('previewReady');
-        notifyTxSubmitted({
+        const notification = notifyTxSubmitted({
           chainId,
           title,
           description: routeLabel,
@@ -1104,7 +1101,7 @@ export function SwapPage(props: SwapPageProps) {
           riskSeverity: tokenOutRisk?.severity,
           createdAt: Date.now(),
         });
-        markSwapSubmittedSuccess(activeWallet, swapHash);
+        markSwapSubmittedSuccess(activeWallet, swapHash, notification.id);
       };
 
       if (status === 'approveReady' && finalQuote) {
@@ -1113,10 +1110,11 @@ export function SwapPage(props: SwapPageProps) {
         const approveHash = await submitApproveTx(activeWallet, finalQuote, undefined, { gasOverrides: currentGasOverrides() });
         if (approveHash) {
           const title = t('txToast.approveTitle');
-          notifyTxSubmitted({
+          notifyTx({
             chainId,
             title,
             txHash: approveHash,
+            status: 'success',
           });
           props.onTradeRecorded?.({
             id: `${Date.now()}-${approveHash}`,
@@ -1129,7 +1127,6 @@ export function SwapPage(props: SwapPageProps) {
             createdAt: Date.now(),
           });
         }
-        setTxStatus(t('swap.approveConfirmed'));
         setStatus('readyToSwap');
         return;
       }
@@ -1187,7 +1184,6 @@ export function SwapPage(props: SwapPageProps) {
                 description: result.batchId,
                 createdAt: Date.now(),
               });
-              setTxStatus(t('swap.batchSubmitted'));
               markSwapSubmittedSuccess(activeWallet, result.swapHash);
             }
             return;
@@ -1227,8 +1223,6 @@ export function SwapPage(props: SwapPageProps) {
     setEstimatedQuoteActive(false);
     setFinalQuote(undefined);
     setError('');
-    setTxStatus('');
-    setTxHash('');
     if (editedSide === 'pay') setReceiveAmount('');
     else setPayAmount('');
   }
@@ -1376,8 +1370,6 @@ export function SwapPage(props: SwapPageProps) {
           tokenOutRisk={tokenOutRisk}
           tokenInRiskLoading={tokenInRiskLoading}
           tokenOutRiskLoading={tokenOutRiskLoading}
-          txStatus={txStatus}
-          txHash={txHash}
           onOpenChart={() => setChartOpen(true)}
           onOpenHistory={props.onOpenHistory}
           onOpenRisk={(side) => setRiskDialogSide(side)}

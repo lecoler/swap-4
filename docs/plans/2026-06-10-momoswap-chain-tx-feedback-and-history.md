@@ -13,7 +13,7 @@
 ## 参考文档
 
 - `docs/frontend-reuse-guide.md`
-  - 优先复用 `Button`、`BaseDialog`、`CopyIconButton`、`TxProgress`、`TradeHistoryDialog`。
+  - 优先复用 `Button`、`BaseDialog`、`CopyIconButton`、`TxToast`、`TradeHistoryDialog`。
   - 流动性页面优先复用 `useLiquidityPoolLookup`、`useLiquidityPositionLookup`、`useLiquidityTokenBalances`、`useLiquiditySubmit`。
   - 链上交易优先复用 `src/wallet/transactions.ts`、`src/liquidity/liquidity-transactions.ts`。
 - `docs/project-status.md`
@@ -25,7 +25,7 @@
 ## 当前问题
 
 1. 流动性添加、撤出、领取收益提交成功后，页面数据不会稳定主动刷新，用户可能短时间看到旧余额、旧仓位、旧可领取收益。
-2. 当前交易结果提示分散：Swap 使用 `TxProgress`，流动性页面使用局部 `actionStatus/actionHash`，体验不统一。
+2. 历史背景：早期交易结果提示分散，Swap 使用局部进度提示，流动性页面使用局部 `actionStatus/actionHash`，体验不统一；当前 Swap 已收敛到全局 `TxToast`。
 3. 当前 `TradeHistoryDialog` 以“交易历史”为中心，主要记录 Swap，不适合承载所有链上请求。
 4. 后续 EIP-5792 批量交易、流动性授权、领取收益等都需要统一展示 hash、状态和跳转。
 
@@ -279,7 +279,7 @@ git commit -m "feat: add global transaction toast"
 
 **Step 4: 保留页面内状态**
 
-页面内的 `TxProgress`、`actionStatus` 暂时保留，避免一次改动过大。后续稳定后再评估是否收敛。
+第一阶段曾暂时保留页面内局部状态，避免一次改动过大；当前 Swap 的局部 hash 展示已移除，链上反馈统一由全局 `TxToast` 承接。
 
 **Step 5: 验证**
 
@@ -438,7 +438,7 @@ git commit -m "docs: document chain transaction feedback plan"
 ## 风险点和取舍
 
 - 是否等待 receipt：等待确认可保证刷新准确，但会让按钮 loading 更久。建议先对关键刷新路径使用已有 wait 工具，普通路径提交后刷新一次，必要时后续加二次刷新。
-- 全局 toast 和页面内 `TxProgress` 会短期并存。这样更稳，后续确认体验后再决定是否去掉局部 hash 展示。
+- 全局 toast 已承接提交 hash、复制、区块浏览器跳转和 receipt 后的成功/失败状态；页面内 `TxProgress` 局部 hash 展示已移除，避免和全局上链提示重复。
 - 历史记录升级要兼容旧记录，否则用户已有本地 swap 历史会丢失或报错。
 - EIP-5792 批量交易可能只有 batch id 或最终 hash，历史记录应允许 `txHash` 暂缺，拿到最终 hash 后再更新。
 - 新增 toast 和历史能力可能增加 `App` 主 chunk。实现时优先保持弹层懒加载，toast 本身要轻量。

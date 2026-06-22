@@ -264,7 +264,7 @@ describe('SwapPage quote timing', () => {
     vi.mocked(submitBatchedFinalQuote).mockClear();
     vi.mocked(submitSwapTx).mockClear();
     vi.mocked(waitForSubmittedTxReceipt).mockClear();
-    vi.mocked(waitForSubmittedTxReceipt).mockResolvedValue(undefined);
+    vi.mocked(waitForSubmittedTxReceipt).mockResolvedValue({ status: 'success' });
     vi.mocked(readTokenBalance).mockReset();
     vi.mocked(readTokenBalance).mockResolvedValue('10');
     vi.mocked(requestQuoteFromRegistry).mockReset();
@@ -766,11 +766,11 @@ describe('SwapPage quote timing', () => {
         }),
       ),
     );
-    expect(getTxNotifications()[0]).toMatchObject({
+    await waitFor(() => expect(getTxNotifications()[0]).toMatchObject({
       title: '兑换交易',
       txHash: '0x3333333333333333333333333333333333333333333333333333333333333333',
-      status: 'submitted',
-    });
+      status: 'success',
+    }));
   });
 
   it('passes fast swap mode to RouteFi final quote after enabling it in settings', async () => {
@@ -845,8 +845,8 @@ describe('SwapPage quote timing', () => {
   it('refreshes balances and clears inputs after a submitted swap transaction', async () => {
     let resolveReceipt: (() => void) | undefined;
     vi.mocked(waitForSubmittedTxReceipt).mockImplementation(
-      () => new Promise<void>((resolve) => {
-        resolveReceipt = resolve;
+      () => new Promise<{ status: 'success' }>((resolve) => {
+        resolveReceipt = () => resolve({ status: 'success' });
       }),
     );
     const fetcher = createFetchMock();

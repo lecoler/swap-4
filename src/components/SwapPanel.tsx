@@ -9,7 +9,6 @@ import { t } from '../i18n';
 import { AmountBox } from './AmountBox';
 import { Button } from './Button';
 import { ErrorBanner } from './ErrorBanner';
-import { TxProgress } from './TxProgress';
 import { SettingsIcon } from './SettingsIcon';
 import { ChartIcon, HistoryIcon } from './SwapActionIcons';
 
@@ -36,8 +35,6 @@ interface SwapPanelProps {
   tokenOutRisk?: TokenRiskSummary;
   tokenInRiskLoading?: boolean;
   tokenOutRiskLoading?: boolean;
-  txStatus?: string;
-  txHash?: string;
   details?: ComponentChildren;
   showDetails?: boolean;
   submitText?: string;
@@ -178,7 +175,6 @@ export function SwapPanel(props: SwapPanelProps) {
       </Button>
       {/* 询价阻断错误已经放到主按钮上，避免按钮下方重复展示同一条错误。 */}
       <ErrorBanner message={props.quoteBlockingMessage ? undefined : props.error} />
-      <TxProgress status={props.txStatus} hash={props.txHash} chainId={props.chainId} />
     </section>
   );
 }
