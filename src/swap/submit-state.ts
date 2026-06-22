@@ -17,6 +17,7 @@ export interface SubmitStateInput {
   payBalance?: string;
   walletConnected?: boolean;
   tokenSymbol?: string;
+  quoteBlockingMessage?: string;
   text: {
     submit: string;
     finalLoading: string;
@@ -94,6 +95,11 @@ export function resolveSubmitState(input: SubmitStateInput): SubmitState {
 
   if (input.walletConnected === false) {
     return { text: input.text.connectWallet, disabled: false, reason: 'connectWallet' };
+  }
+
+  if (input.quoteBlockingMessage) {
+    // 询价失败时直接把阻断原因放到主按钮，避免用户点击没有可执行 quote 的交易。
+    return { text: input.quoteBlockingMessage, disabled: true, reason: 'quoteUnavailable' };
   }
 
   if (input.status === 'quoteUnavailable') {

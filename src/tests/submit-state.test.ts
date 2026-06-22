@@ -128,6 +128,61 @@ describe('resolveSubmitState', () => {
     });
   });
 
+  it('uses quote blocking message as a disabled submit label after form validation', () => {
+    expect(
+      resolveSubmitState({
+        status: 'quoteUnavailable',
+        tokenIn: token,
+        tokenOut: token,
+        payAmount: '1',
+        payBalance: '1.5',
+        walletConnected: true,
+        quoteBlockingMessage: '暂无可用流动性。',
+        text,
+      }),
+    ).toEqual({
+      text: '暂无可用流动性。',
+      disabled: true,
+      reason: 'quoteUnavailable',
+    });
+  });
+
+  it('keeps basic validation labels ahead of quote blocking message', () => {
+    expect(
+      resolveSubmitState({
+        status: 'quoteUnavailable',
+        tokenIn: token,
+        tokenOut: token,
+        payAmount: '',
+        quoteBlockingMessage: '暂无可用流动性。',
+        text,
+      }),
+    ).toMatchObject({
+      text: '输入金额',
+      disabled: true,
+      reason: 'inputAmount',
+    });
+  });
+
+  it('keeps wallet connect clickable ahead of quote blocking message', () => {
+    expect(
+      resolveSubmitState({
+        status: 'quoteUnavailable',
+        tokenIn: token,
+        tokenOut: token,
+        payAmount: '1',
+        payBalance: '1.5',
+        walletConnected: false,
+        quoteBlockingMessage: '暂无可用流动性。',
+        text,
+      }),
+    ).toEqual({
+      text: '请先连接钱包',
+      disabled: false,
+      reason: 'connectWallet',
+    });
+  });
+
   it('blocks submission when the selected source cannot be submitted yet', () => {
     expect(
       resolveSubmitState({
