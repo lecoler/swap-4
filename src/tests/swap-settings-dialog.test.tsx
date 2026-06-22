@@ -172,8 +172,11 @@ describe('SwapSettingsDialog', () => {
     expect(helpButton.querySelector('.help-circle-icon')).toBeTruthy();
     fireEvent.mouseEnter(helpButton);
 
-    expect(screen.getByRole('tooltip').textContent).toContain('链上重新选择当前最优路线');
-    expect(screen.getByRole('tooltip').textContent).toContain('仍会先显示预估数量');
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip.textContent).toContain('交易按输入数量提交时会由合约在链上重新选择当前最优路线。');
+    expect(tooltip.textContent).toContain('仍会先显示预估数量');
+    expect(tooltip.textContent).not.toContain('RouteFi');
+    expect(tooltip.querySelectorAll('.tooltip-line')).toHaveLength(3);
   });
 
   it('hides fast swap switch when the host page does not opt in', () => {

@@ -2600,6 +2600,10 @@ html[data-theme='dark'] .explorer-link-icon {
   z-index: 60;
 }
 
+.tooltip-line {
+  display: block;
+}
+
 .gas-speed-title,
 .gas-saving-title,
 .fast-swap-title {

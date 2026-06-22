@@ -34,6 +34,19 @@ describe('Tooltip', () => {
     expect(screen.getByRole('tooltip').parentElement).toBe(document.body);
   });
 
+  it('splits string content by Chinese period into display lines', () => {
+    render(
+      <Tooltip label="说明" content="第一句。第二句。第三句。">
+        ?
+      </Tooltip>,
+    );
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '说明' }));
+
+    const lines = Array.from(screen.getByRole('tooltip').querySelectorAll('.tooltip-line'));
+    expect(lines.map((line) => line.textContent)).toEqual(['第一句。', '第二句。', '第三句。']);
+  });
+
   it('shows on focus and hides on blur for keyboard users', () => {
     render(
       <Tooltip label="说明" content="键盘内容">

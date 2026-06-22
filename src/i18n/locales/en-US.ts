@@ -289,7 +289,7 @@ export const enUS = {
     gasSavingUnsupported: 'Current wallet environment is unsupported',
     fastSwapTitle: 'Fast mode',
     fastSwapHelpLabel: 'Fast mode info',
-    fastSwapHelp: 'When enabled, RouteFi swaps by input amount let the contract reselect the current best route on-chain. The page still shows an estimated amount and route first, but the executed route may differ and gas may be slightly higher. Swaps by output amount do not use fast mode yet.',
+    fastSwapHelp: 'When enabled, swaps by input amount let the contract reselect the current best route on-chain. The page still shows an estimated amount and route first, but the executed route may differ and gas may be slightly higher. Swaps by output amount do not use fast mode yet.',
     gasDefault: 'Default',
     gasLowest: 'Lowest',
     gasStandard: 'Standard',

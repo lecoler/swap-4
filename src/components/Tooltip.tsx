@@ -12,6 +12,20 @@ interface TooltipProps {
 
 let tooltipIdSeed = 0;
 
+function renderTooltipContent(content: ComponentChildren): ComponentChildren {
+  if (typeof content !== 'string') return content;
+  const normalized = content.replace(/\s*\n+\s*/g, '').trim();
+  const sentences = normalized.match(/[^。]+。?|。/g)?.map((sentence) => sentence.trim()).filter(Boolean) ?? [];
+  if (sentences.length <= 1) return normalized || content;
+
+  return sentences.map((sentence, index) => (
+    // 中文说明按句号分行，避免长 tooltip 挤成一整段。
+    <span class="tooltip-line" key={`${sentence}-${index}`}>
+      {sentence}
+    </span>
+  ));
+}
+
 export function Tooltip(props: TooltipProps) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ left: 24, top: 24 });
@@ -89,7 +103,7 @@ export function Tooltip(props: TooltipProps) {
             role="tooltip"
             style={{ left: `${position.left}px`, top: `${position.top}px` }}
           >
-            {props.content}
+            {renderTooltipContent(props.content)}
           </span>,
           document.body,
         )

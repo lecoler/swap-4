@@ -289,7 +289,7 @@ export const zhTW = {
     gasSavingUnsupported: '目前錢包環境不支援',
     fastSwapTitle: '極速模式',
     fastSwapHelpLabel: '極速模式說明',
-    fastSwapHelp: '開啟後，RouteFi 按輸入數量交易時會由合約在鏈上重新選擇目前最優路線。頁面仍會先顯示預估數量和預估路徑，但實際成交路徑可能不同，gas 也可能略高。按接收數量交易暫不使用極速模式。',
+    fastSwapHelp: '開啟後，交易按輸入數量提交時會由合約在鏈上重新選擇目前最優路線。頁面仍會先顯示預估數量和預估路徑，但實際成交路徑可能不同，gas 也可能略高。按接收數量交易暫不使用極速模式。',
     gasDefault: '預設',
     gasLowest: '最低',
     gasStandard: '標準',
