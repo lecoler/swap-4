@@ -29,6 +29,7 @@ interface SwapPanelProps {
   receiveReadonly?: boolean;
   status: SwapStatus;
   error?: string;
+  quoteBlockingMessage?: string;
   valuation?: ValuationResult;
   tokenInRisk?: TokenRiskSummary;
   tokenOutRisk?: TokenRiskSummary;
@@ -66,6 +67,7 @@ export function SwapPanel(props: SwapPanelProps) {
     payAmount: props.payAmount,
     payBalance: props.payBalance,
     walletConnected: props.walletConnected,
+    quoteBlockingMessage: props.quoteBlockingMessage,
     text: {
       submit: props.submitText ?? t('swap.submit'),
       finalLoading: t('swap.submitFinalLoading'),
@@ -171,7 +173,8 @@ export function SwapPanel(props: SwapPanelProps) {
       >
         {submitState.text}
       </Button>
-      <ErrorBanner message={props.error} />
+      {/* 询价阻断错误已经放到主按钮上，避免按钮下方重复展示同一条错误。 */}
+      <ErrorBanner message={props.quoteBlockingMessage ? undefined : props.error} />
       <TxProgress status={props.txStatus} hash={props.txHash} chainId={props.chainId} />
     </section>
   );
