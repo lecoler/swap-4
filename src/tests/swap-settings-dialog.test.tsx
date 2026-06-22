@@ -152,6 +152,36 @@ describe('SwapSettingsDialog', () => {
     expect(screen.getByRole('tooltip').textContent).toContain('无需支付多次gas，只需支付一次，节省gas。');
   });
 
+  it('shows fast swap switch and explains it with tooltip', () => {
+    const onFastSwapChange = vi.fn();
+    render(
+      <SwapSettingsDialog
+        {...defaultSettingsProps}
+        fastSwapEnabled={false}
+        onFastSwapChange={onFastSwapChange}
+      />,
+    );
+
+    const fastSwapSwitch = screen.getByRole('switch', { name: '极速模式' });
+    expect(fastSwapSwitch.getAttribute('aria-checked')).toBe('false');
+
+    fireEvent.click(fastSwapSwitch);
+    expect(onFastSwapChange).toHaveBeenCalledWith(true);
+
+    const helpButton = screen.getByRole('button', { name: '极速模式说明' });
+    expect(helpButton.querySelector('.help-circle-icon')).toBeTruthy();
+    fireEvent.mouseEnter(helpButton);
+
+    expect(screen.getByRole('tooltip').textContent).toContain('链上重新选择当前最优路线');
+    expect(screen.getByRole('tooltip').textContent).toContain('仍会先显示预估数量');
+  });
+
+  it('hides fast swap switch when the host page does not opt in', () => {
+    render(<SwapSettingsDialog {...defaultSettingsProps} />);
+
+    expect(screen.queryByRole('switch', { name: '极速模式' })).toBeNull();
+  });
+
   it('disables the whole gas saving setting when batch is unsupported', () => {
     render(
       <SwapSettingsDialog

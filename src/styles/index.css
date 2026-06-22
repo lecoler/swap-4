@@ -2378,7 +2378,8 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .theme-setting,
-.gas-saving-setting {
+.gas-saving-setting,
+.fast-swap-setting {
   align-items: center;
   display: flex;
   gap: 16px;
@@ -2600,7 +2601,8 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .gas-speed-title,
-.gas-saving-title {
+.gas-saving-title,
+.fast-swap-title {
   align-items: center;
   display: inline-flex;
   flex-wrap: wrap;

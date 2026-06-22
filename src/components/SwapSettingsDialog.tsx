@@ -18,11 +18,13 @@ interface SwapSettingsDialogProps {
   gasSavingEnabled?: boolean;
   gasSavingDisabled?: boolean;
   gasSavingUnsupported?: boolean;
+  fastSwapEnabled?: boolean;
   onClose: () => void;
   onThemeChange: (mode: ThemeMode) => void;
   onSlippage: (bps: number) => void;
   onGasSpeedChange: (key: GasSpeedKey) => void;
   onGasSavingChange?: (enabled: boolean) => void;
+  onFastSwapChange?: (enabled: boolean) => void;
 }
 
 const presetSlippageBps = [30, 100, 200, 500];
@@ -59,6 +61,7 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
   const maxExceeded = customPercent !== undefined && customPercent > maxSlippagePercent;
   const highRisk = !maxExceeded && props.slippageBps > HIGH_RISK_SLIPPAGE_BPS;
   const gasSavingChecked = Boolean(props.gasSavingEnabled && !props.gasSavingDisabled);
+  const fastSwapChecked = Boolean(props.fastSwapEnabled);
 
   useEffect(() => {
     if (customEditing || customInputRef.current === document.activeElement) return;
@@ -197,6 +200,31 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
           <span class="setting-switch-thumb" aria-hidden="true" />
         </button>
       </div>
+      {props.onFastSwapChange ? (
+        <div class="fast-swap-setting">
+          <div class="setting-copy">
+            <h3 class="fast-swap-title">
+              <span>{t('settings.fastSwapTitle')}</span>
+              <Tooltip className="fast-swap-help" label={t('settings.fastSwapHelpLabel')} content={t('settings.fastSwapHelp')}>
+                <HelpCircleIcon />
+              </Tooltip>
+            </h3>
+          </div>
+          <button
+            class={`setting-switch${fastSwapChecked ? ' active' : ''}`}
+            type="button"
+            role="switch"
+            aria-checked={fastSwapChecked}
+            aria-label={t('settings.fastSwapTitle')}
+            onClick={() => {
+              // 极速模式只改变 RouteFi exactIn 的最终执行函数，报价展示和滑点保护仍走现有 quote。
+              props.onFastSwapChange?.(!fastSwapChecked);
+            }}
+          >
+            <span class="setting-switch-thumb" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
     </BaseDialog>
   );
 }
