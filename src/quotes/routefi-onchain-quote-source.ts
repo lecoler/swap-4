@@ -6,7 +6,6 @@ import { inferOnchainFeeMode, FeeMode } from '../routefi/onchain/fee-mode';
 import { buildRouteFiProtocolLabels, buildRouteFiRouteLabel } from '../routefi/onchain/protocol-label';
 import type {
   QuoteParams,
-  RouteFiOnchainEnabledConfig,
   RouteFiOnchainQuoteResult,
   RouteFiOnchainRawQuote,
   RouteFiOnchainRoute,

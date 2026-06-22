@@ -45,8 +45,7 @@ describe('LiquidityPage', () => {
     resetGeckoTerminalClientState();
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
+      vi.fn(async () => {
         return new Response('{}', { status: 200 });
       }),
     );

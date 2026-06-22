@@ -247,7 +247,6 @@ export const enUS = {
     inputAmountRequired: 'Enter an amount first.',
     selectTradeTokenFirst: 'Select trade tokens first.',
     noPreviewQuote: 'RouteFi did not return a preview quote.',
-    internalSubmitPending: 'Internal-pool trade submission is not connected yet.',
     txSubmitted: 'Transaction submitted',
     approveConfirmed: 'Approval confirmed',
     batchSubmitted: 'Batch transaction submitted',

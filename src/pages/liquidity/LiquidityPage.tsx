@@ -171,7 +171,6 @@ function formatAutoAmountInput(value: number, decimals: number): string {
 export function LiquidityPage(props: LiquidityPageProps) {
   const { chainId } = props;
   const {
-    dexConfigs,
     dexType,
     setDexType,
     feeTier,
@@ -224,9 +223,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
     actionHash,
     liquiditySubmitting,
     shouldShowActionStatus,
-    setActionStatus,
     setActionError,
-    setActionHash,
     resetAction,
     runLiquiditySubmit,
   } = useLiquiditySubmit({
@@ -393,7 +390,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
     canBuildV4Action,
     canBuildPancakeV4Action,
     canBuildV4ClAction,
-    canBuildPancakeV4ClAction,
     canBuildClRangeAction,
     canBuildBinAction,
     canManageLiquidity,
@@ -1124,33 +1120,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
       const gasOverrides = currentGasOverrides();
       const adapter = await loadLiquidityAdapter(dexType, chainId);
       const tx = await adapter.buildCollectFeesTx?.({
-        chainId,
-        dexType,
-        tokenA,
-        tokenB,
-        fee: selectedFeeTier?.fee,
-        poolKind: selectedFeeTier?.poolKind,
-        account: wallet.account,
-        positionId: selectedPositionId,
-      });
-      if (!tx) throw new Error(t('liquidity.adapterUnavailable'));
-      const { submitLiquidityTx } = await import('../../liquidity/liquidity-transactions');
-      const result = await submitLiquidityTx(wallet, tx, { gasOverrides });
-      await refreshLiquidityView();
-      return { hash: result };
-    });
-  };
-
-  const submitBurnPosition = async () => {
-    if (!props.wallet || !tokenA || !tokenB || !dexType || !selectedPositionId) {
-      setActionError(t('liquidity.positionIdRequired'));
-      return;
-    }
-    const wallet = props.wallet;
-    await runTrackedLiquiditySubmit('burn', async () => {
-      const gasOverrides = currentGasOverrides();
-      const adapter = await loadLiquidityAdapter(dexType, chainId);
-      const tx = await adapter.buildBurnPositionTx?.({
         chainId,
         dexType,
         tokenA,

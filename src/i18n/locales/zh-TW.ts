@@ -247,7 +247,6 @@ export const zhTW = {
     inputAmountRequired: '請先輸入金額。',
     selectTradeTokenFirst: '請先選擇交易代幣。',
     noPreviewQuote: 'RouteFi 未返回預覽報價。',
-    internalSubmitPending: '目前內盤交易提交功能待接入。',
     txSubmitted: '交易已提交',
     approveConfirmed: '授權已確認',
     batchSubmitted: '批量交易已提交',

@@ -247,7 +247,6 @@ export const zhCN = {
     inputAmountRequired: '请先输入金额。',
     selectTradeTokenFirst: '请先选择交易代币。',
     noPreviewQuote: 'RouteFi 未返回预览报价。',
-    internalSubmitPending: '当前内盘交易提交功能待接入。',
     txSubmitted: '交易已提交',
     approveConfirmed: '授权已确认',
     batchSubmitted: '批量交易已提交',
