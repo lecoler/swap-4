@@ -30,6 +30,7 @@ interface SwapPanelProps {
   status: SwapStatus;
   error?: string;
   quoteBlockingMessage?: string;
+  hasPendingQuoteEstimate?: boolean;
   valuation?: ValuationResult;
   tokenInRisk?: TokenRiskSummary;
   tokenOutRisk?: TokenRiskSummary;
@@ -68,6 +69,7 @@ export function SwapPanel(props: SwapPanelProps) {
     payBalance: props.payBalance,
     walletConnected: props.walletConnected,
     quoteBlockingMessage: props.quoteBlockingMessage,
+    hasPendingQuoteEstimate: props.hasPendingQuoteEstimate,
     text: {
       submit: props.submitText ?? t('swap.submit'),
       finalLoading: t('swap.submitFinalLoading'),

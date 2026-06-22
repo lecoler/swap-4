@@ -204,6 +204,12 @@ function safeDecimalToUnits(value: string, decimals: number): string | undefined
   }
 }
 
+function hasPositiveDisplayAmount(value: string, token: Token | undefined): boolean {
+  if (!token) return false;
+  const units = safeDecimalToUnits(value, token.decimals);
+  return Boolean(units && BigInt(units) > 0n);
+}
+
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError';
 }
@@ -349,6 +355,10 @@ export function SwapPage(props: SwapPageProps) {
 
   const customTokens = useMemo(() => getCustomTokens(chainId), [chainId, tokens.length]);
   const activeAmount = editedSide === 'pay' ? payAmount : receiveAmount;
+  const pendingQuoteEstimateAmount = editedSide === 'pay' ? receiveAmount : payAmount;
+  const pendingQuoteEstimateToken = editedSide === 'pay' ? tokenOut : tokenIn;
+  const hasPendingQuoteEstimate =
+    status === 'previewLoading' && hasPositiveDisplayAmount(pendingQuoteEstimateAmount, pendingQuoteEstimateToken);
   const isPreviewFresh = Boolean(
     preview &&
       previewKey &&
@@ -1341,6 +1351,8 @@ export function SwapPage(props: SwapPageProps) {
           status={status}
           error={quoteBlockingMessage ? '' : error}
           quoteBlockingMessage={quoteBlockingMessage}
+          // preview 刷新中若已有非 0 本地估算，主按钮保持原提交流程。
+          hasPendingQuoteEstimate={hasPendingQuoteEstimate}
           valuation={valuation}
           tokenInRisk={tokenInRisk}
           tokenOutRisk={tokenOutRisk}

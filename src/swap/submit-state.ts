@@ -19,6 +19,7 @@ export interface SubmitStateInput {
   walletConnected?: boolean;
   tokenSymbol?: string;
   quoteBlockingMessage?: string;
+  hasPendingQuoteEstimate?: boolean;
   text: {
     submit: string;
     finalLoading: string;
@@ -99,8 +100,8 @@ export function resolveSubmitState(input: SubmitStateInput): SubmitState {
     return { text: input.text.connectWallet, disabled: false, reason: 'connectWallet' };
   }
 
-  if (input.status === 'previewLoading') {
-    // 首次询价预估未返回前不允许提交，避免用户用空 preview 进入链上交易流程。
+  if (input.status === 'previewLoading' && !input.hasPendingQuoteEstimate) {
+    // 另一边没有非 0 预估值时不允许提交，避免用户用空 preview 进入链上交易流程。
     return { text: input.text.routeSearching, disabled: true, reason: 'previewLoading' };
   }
 

@@ -610,6 +610,28 @@ describe('SwapPage quote timing', () => {
     expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy();
   });
 
+  it('keeps the swap button available when local estimate is non-zero while refreshing the quote', async () => {
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('302.4');
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
+    await flushEffects();
+
+    const button = screen.getByRole('button', { name: '交易' });
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('604.8');
+    expect(previewCalls()).toHaveLength(1);
+  });
+
   it('clears local estimates and shows route loading after selecting another token', async () => {
     const fetcher = createFetchMock([bnb, usdt, usdc]);
     vi.stubGlobal('fetch', fetcher);

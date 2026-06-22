@@ -165,6 +165,24 @@ describe('resolveSubmitState', () => {
     });
   });
 
+  it('keeps submission available during quote loading when a local estimate exists', () => {
+    expect(
+      resolveSubmitState({
+        status: 'previewLoading',
+        tokenIn: token,
+        tokenOut: token,
+        payAmount: '1',
+        payBalance: '1.5',
+        walletConnected: true,
+        hasPendingQuoteEstimate: true,
+        text,
+      }),
+    ).toEqual({
+      text: '交易',
+      disabled: false,
+    });
+  });
+
   it('uses quote blocking message as a disabled submit label after form validation', () => {
     expect(
       resolveSubmitState({
