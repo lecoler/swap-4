@@ -1,12 +1,15 @@
 # MomoSwap TODO 备忘
 
-更新时间：2026-06-20
+更新时间：2026-06-22
 
 本文档记录暂不适合立即执行、但后续容易遗忘的待办事项。执行具体开发前，应先检查 `docs/project-status.md`、`docs/frontend-reuse-guide.md` 和本文件，确认当前优先级是否仍然成立。
 
 ## 待开发事项
 
-当前暂无单独待开发事项；新增功能计划先写入 `docs/plans/`，再同步到 `docs/project-status.md`。
+| 事项 | 当前状态 | 重新启动条件 | 建议落点 |
+| --- | --- | --- | --- |
+| 恢复 V4 / Pancake Infinity 流动性管理和添加入口 | 已临时隐藏，配置、adapter、自动发现代码保留 | V4/Bin UI 和链上添加/撤出流程重新验收后 | `src/liquidity/config/*`、`src/liquidity/adapters/v4/*`、`LiquidityPage` |
+| 恢复多链网络选择入口 | 已临时只展示 BSC，Ethereum/Base/XLayer 等链配置保留但不进入网络选择和自动同步 | 对应链的普通兑换 source、native-wrap、余额读取和交易提交流程重新确认可用后 | `src/config/chains.ts`、`src/layout/AppShell.tsx`、`src/components/NetworkDialog.tsx` |
 
 ## 暂缓事项
 
@@ -19,6 +22,8 @@
 ## 处理备注
 
 - 暂缓期间不要优先抽取 `useLiquidityRangeInputs`，除非 V4/Bin UI 大改已经进入实现阶段。
+- V4 / Pancake Infinity 的 DEX 配置当前通过 `enabled=false` 暂时隐藏；恢复时优先检查配置 enabled、费率选项、添加/管理表单和 adapter 交易构造。
+- 网络选择当前通过 `getSelectableChains()` 暂时只暴露 BSC；恢复其他链时先扩展 `SELECTABLE_CHAIN_IDS`，再验收 Header、NetworkDialog、钱包链同步、token list、余额读取和交易提交流程。
 - RouteFi Onchain CA 已完成迁移；普通兑换询价使用 `QuoteEngine` static call，交易提交使用 `SwapExecutor`，后端只保留后台扫块、测试池子、自动注册合格 V4 池等职责。
 - RouteFi 合约当前不支持原生主币与 wrapped native 直接互转；当前已按 `docs/plans/2026-06-20-momoswap-native-wrap-unwrap.md` 用 `native-wrap` QuoteSource 走标准 WETH9 `deposit()` / `withdraw(uint256)`。
 - V3 添加流动性价格区间编辑器已完成轻量区间、市价初始化、初始价格汇率分母显示切换、初始价格缺失时禁用全部范围入口，以及价格可靠时的总金额自动拆分；无可靠价格时隐藏总投入金额模块，主流程不展示 K 线图，后续如做高级图表模式，再复用 `useKlineData`。
@@ -26,7 +31,7 @@
 - 如果 V3/V4 UI 改成分面板或分步骤表单，应先确定组件边界，再决定 hook 是按协议拆分还是统一管理。
 - 默认交易速度固定档位应保持按链配置表结构，不要把链级差异散落在设置弹层或页面组件内。
 - V4 预计获得框在数量估算补齐前只能作为位置提示，不要在提交交易时依赖 `--` 占位值。
-- OpenFour 内盘已作为独立计划完成，后续仅按真实样本补充边界状态或正式品牌图标。
+- OpenFour 内盘已作为独立计划完成，OpenFour 相关本地图标已补入；后续仅按真实样本补充边界状态。
 
 ## 维护规则
 

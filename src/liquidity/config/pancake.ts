@@ -37,7 +37,9 @@ export const PANCAKE_LIQUIDITY_CONFIGS: LiquidityDexConfig[] = [
     dexType: 'pancake-v4',
     chainId: 56,
     label: 'PancakeSwap Infinity',
-    enabled: true,
+    // 暂时隐藏 V4 管理/添加入口；保留合约配置和 adapter，后续确认后可重新启用。
+    enabled: false,
+    disabledReason: '暂时隐藏 V4 流动性管理/添加入口，等待后续重新启用',
     wrappedNative: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
     permit2: '0x31c2F6fcFf4F8759b3Bd5Bf0e1084A055615c768',
     pancakeInfinity: {

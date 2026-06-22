@@ -5,6 +5,7 @@ import type { QuoteResult } from '../../quotes/quote-source';
 import type { FinalQuote, Token, TxPayload } from '../types';
 import { ERC20_ABI, SWAP_EXECUTOR_ABI } from './abi';
 import type { QuoteParams, RouteFiOnchainRawQuote, RouteFiOnchainRoute } from './types';
+import { MAX_UINT256_APPROVAL } from '../../wallet/approval';
 
 interface RouteFiOnchainReadClient {
   readContract(request: {
@@ -127,14 +128,14 @@ export async function buildRouteFiOnchainFinalQuote(options: BuildRouteFiOnchain
   const spender = raw.config.contracts.swapExecutor;
   const requiredInput = getRequiredInput(raw);
   const allowance = await readAllowance(options.chainId, options.inputToken, options.account, spender, options.publicClient);
-  // BNB 不走 ERC20 allowance，ERC20 只在当前授权不足时补 approve，保持 EIP-5792 批量路径最小化。
+  // BNB 不走 ERC20 allowance；ERC20 只在当前授权不足时触发 approve，实际授权给 uint256.max。
   const needApprove = !isNativeToken(options.inputToken) && allowance < requiredInput;
   const deadline = getDeadline(raw, options.now ?? Date.now);
 
   return {
     finalQuoteId: `onchain-${options.quote.requestKey}`,
     needApprove,
-    approveTx: needApprove ? buildApproveTx(options.inputToken, spender, requiredInput) : undefined,
+    approveTx: needApprove ? buildApproveTx(options.inputToken, spender, MAX_UINT256_APPROVAL) : undefined,
     swapTx: buildSwapTx(raw, options.inputToken, recipient, deadline),
     expiresAt: new Date(Number(deadline) * 1000).toISOString(),
   };

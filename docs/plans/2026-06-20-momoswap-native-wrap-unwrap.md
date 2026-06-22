@@ -8,7 +8,7 @@
 
 **Tech Stack:** Preact、TypeScript、Viem、Vitest、Playwright、现有 `QuoteSource` registry、`FinalQuote`、`submitSwapTx`、`TxToast`、`TradeHistoryDialog`。
 
-**Status:** 已执行。当前已按链级 `wrappedNative` 配置接入 `native-wrap` QuoteSource 和 WETH9 `deposit()` / `withdraw(uint256)` 单笔交易，BSC 支持 BNB/WBNB，Ethereum/Base 支持 ETH/WETH。
+**Status:** 已执行。当前已按链级 `wrappedNative` 配置接入 `native-wrap` QuoteSource 和 WETH9 `deposit()` / `withdraw(uint256)` 单笔交易，BSC 支持 BNB/WBNB，Ethereum/Base 支持 ETH/WETH；提交按钮固定显示 `Swap`。
 
 ---
 
@@ -28,10 +28,10 @@
 
 | 用户选择 | 询价源 | 交易 | 授权 | 按钮建议 |
 | --- | --- | --- | --- | --- |
-| `BNB -> WBNB` | `native-wrap` | `WBNB.deposit()`，`value=amount` | 不需要 | `包装 BNB` |
-| `WBNB -> BNB` | `native-wrap` | `WBNB.withdraw(amount)`，`value=0` | 不需要 | `解包 WBNB` |
-| `ETH -> WETH` | `native-wrap`，前提是链配置有 WETH | `WETH.deposit()` | 不需要 | `包装 ETH` |
-| `WETH -> ETH` | `native-wrap`，前提是链配置有 WETH | `WETH.withdraw(amount)` | 不需要 | `解包 WETH` |
+| `BNB -> WBNB` | `native-wrap` | `WBNB.deposit()`，`value=amount` | 不需要 | `Swap` |
+| `WBNB -> BNB` | `native-wrap` | `WBNB.withdraw(amount)`，`value=0` | 不需要 | `Swap` |
+| `ETH -> WETH` | `native-wrap`，前提是链配置有 WETH | `WETH.deposit()` | 不需要 | `Swap` |
+| `WETH -> ETH` | `native-wrap`，前提是链配置有 WETH | `WETH.withdraw(amount)` | 不需要 | `Swap` |
 | `BNB -> USDT` | 现有 RouteFi / 内盘逻辑 | 不变 | 视路径而定 | 不变 |
 
 ---
@@ -547,8 +547,8 @@ it('uses native wrap submit text when provided', () => {
     payAmount: '1',
     tokenIn: bnb,
     tokenOut: wbnb,
-    text: { ...baseText, submit: '包装 BNB' },
-  }).text).toBe('包装 BNB');
+    text: { ...baseText, submit: 'Swap' },
+  }).text).toBe('Swap');
 });
 ```
 
@@ -670,13 +670,13 @@ Create `e2e/native-wrap.spec.ts`:
 - Select WBNB as receive token.
 - Enter amount.
 - Assert quote appears without RouteFi JSON-RPC quote mock being required.
-- Assert button text is `包装 BNB`.
+- Assert button text is `Swap`.
 - Submit with mocked wallet.
 - Assert transaction `to` is WBNB and data starts with `0xd0e30db0`.
 
 Add second case for WBNB -> BNB:
 
-- button text `解包 WBNB`
+- button text `Swap`
 - data decodes as `withdraw(uint256)`
 - value is `0`.
 

@@ -1,5 +1,6 @@
 import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult, QuoteSource } from '../quote-source';
 import { QuoteUnsupportedError } from '../quote-source';
+import type { Abi } from 'viem';
 import { t } from '../../i18n';
 import { decimalToUnits } from '../../swap/amount';
 import { flapAbi, getFlapContracts } from './flap-contracts';
@@ -70,32 +71,28 @@ export class FlapQuoteSource implements QuoteSource {
 
     const inputAmount = BigInt(decimalToUnits(context.payAmount, context.inputToken.decimals));
     const client = createInternalPublicClient(context.chainId);
-    const contractsForQuote = [
-      {
+    const tokenInfo = normalizeFlapTokenInfo(
+      await client.readContract({
         address: contracts.contract,
         abi: flapAbi,
         functionName: 'getTokenV7',
         args: [match.mainTokenAddress],
-      },
-      {
-        address: contracts.contract,
-        abi: flapAbi,
-        functionName: 'quoteExactInput',
-        args: [
-          {
-            inputToken: context.inputToken.address,
-            outputToken: context.outputToken.address,
-            inputAmount,
-          },
-        ],
-      },
-    ] as const;
-    const [tokenInfoRaw, outputAmount] = await client.multicall({
-      allowFailure: false,
-      contracts: contractsForQuote,
-    });
-    const tokenInfo = normalizeFlapTokenInfo(tokenInfoRaw);
-    const quotedOutputAmount = outputAmount as bigint;
+      }),
+    );
+    const quoteTokenAddress = resolveFlapContractQuoteToken(match, tokenInfo);
+    const quotedOutputAmount = await client.readContract({
+      address: contracts.contract,
+      abi: flapAbi as Abi,
+      functionName: 'quoteExactInput',
+      args: [
+        {
+          // Flap 合约的计价币使用 getTokenV7.quoteTokenAddress；UI 里显示 BNB 时不能把 ZERO_ADDRESS 传进报价合约。
+          inputToken: match.isSell ? match.mainTokenAddress : quoteTokenAddress,
+          outputToken: match.isSell ? quoteTokenAddress : match.mainTokenAddress,
+          inputAmount,
+        },
+      ],
+    }) as bigint;
     const amountOutMinValue = applySlippageValue(quotedOutputAmount, context.slippageBps);
     const amountOutMin = amountOutMinValue.toString();
     const routeLabel = buildFlapRouteLabel(match);
@@ -149,6 +146,13 @@ export class FlapQuoteSource implements QuoteSource {
       raw,
     };
   }
+}
+
+function resolveFlapContractQuoteToken(
+  match: Pick<InternalPoolMatch, 'raisedTokenAddress'>,
+  tokenInfo: Pick<FlapTokenInfo, 'quoteTokenAddress'>,
+): `0x${string}` {
+  return (tokenInfo.quoteTokenAddress || match.raisedTokenAddress) as `0x${string}`;
 }
 
 function applySlippageValue(amount: bigint, slippageBps: number): bigint {

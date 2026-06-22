@@ -1,6 +1,6 @@
 # RouteFi 路线协议与池子展示补充
 
-更新时间：2026-06-20
+更新时间：2026-06-22
 
 本文整理自用户提供的 RouteFi 前端路线展示补充 HTML，用于补齐 `QuoteEngine.quoteBest...` 返回的 `quoteResult.route.legs[]` 在前端展示时的字段语义。普通兑换的询价和交易主流程仍以 `docs/routefi-onchain-integration.md` 为准。
 
@@ -50,7 +50,7 @@
 | `id("FST_SWAP")` | `FSTSwap` |
 | `id("CUSTOM_ROUTER")` | `Custom Router` |
 
-当前 MomoSwap 兑换路径只显示 DEX 图标，并把完整协议名保留在 `title` / `aria-label` 中；FSTSwap 暂无本地池图标时，主路径可不显示图标，但高级路线详情仍显示 `FSTSwap` 文本。
+当前 MomoSwap 兑换路径只显示 DEX 图标，并把完整协议名保留在 `title` / `aria-label` 中；FSTSwap 已接入本地 `fstswap.jpeg` 图标。OpenFour 内盘如果相邻 token 名称能命中 `Cubepeg`、`Goplus Creator Incentives`、`Goplus SkillRoyalty`、`Likwid Dex`，则显示对应图标；未命中时回退默认 `fourmemev2.jpeg`。
 
 ## Infinity / UniV4 adapterData
 
@@ -116,5 +116,5 @@ bool zeroForOne
 - 两跳路线应显示两段 `legs`，不要把多个池子合并成一个。
 - 用户交易前，`SwapExecutor` 会重新 quote supplied route；如果前端展示的 route 过期，交易可能因为 `REQUOTE_BELOW_MIN_OUT` 或 `QUOTE_FAILED` 回滚。
 - 新开盘池子刚出现时，如果 quote 返回 `NO_ROUTE`，UI 可以提示“池子正在发现和验证中，请稍后重试”。
-- 主交易明细保持轻量：当前只在兑换路径箭头显示 DEX 图标，并在 RouteFi route 有 `legs[]` 时显示“详情”入口。
+- 主交易明细保持轻量：当前只在兑换路径箭头显示 DEX 图标，并在 RouteFi route 有 `legs[]` 时显示放大镜详情入口。
 - RouteFi 高级路线详情已实现为按需加载弹层，入口位于交易明细的“兑换路径”行；弹层复用 `CopyIconButton`，池地址、poolId、adapter、hooks 和 route hash 均可复制。

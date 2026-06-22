@@ -1,19 +1,29 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../config/chains';
 import { FlapQuoteSource } from '../quotes/internal/flap-quote-source';
 import { createQuoteSourceRegistry } from '../quotes/quote-source-registry';
 import { QuoteUnsupportedError, type QuoteRequestContext, type QuoteSource } from '../quotes/quote-source';
 import type { Token } from '../routefi/types';
 
+const readContractMock = vi.hoisted(() => vi.fn());
+
+vi.mock('../quotes/internal/internal-public-client', () => ({
+  createInternalPublicClient: () => ({
+    readContract: readContractMock,
+  }),
+}));
+
+const wbnbAddress = '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c' as const;
+const flapToken = {
+  chainId: 56,
+  address: '0x1111111111111111111111111111111111111111',
+  symbol: 'FLAP',
+  name: 'Flap Token',
+  decimals: 18,
+  internalPoolKind: 'flap',
+} as Token;
+
 function flapContext(overrides: Partial<QuoteRequestContext> = {}): QuoteRequestContext {
-  const flapToken = {
-    chainId: 56,
-    address: '0x1111111111111111111111111111111111111111',
-    symbol: 'FLAP',
-    name: 'Flap Token',
-    decimals: 18,
-    internalPoolKind: 'flap',
-  } as Token;
   return {
     chainId: 56,
     inputToken: {
@@ -34,7 +44,33 @@ function flapContext(overrides: Partial<QuoteRequestContext> = {}): QuoteRequest
   };
 }
 
+function flapTokenInfo() {
+  return {
+    status: 1,
+    reserve: 10_000n,
+    circulatingSupply: 100_000n,
+    price: 1n,
+    tokenVersion: 1,
+    r: 0n,
+    h: 0n,
+    k: 0n,
+    dexSupplyThresh: 0n,
+    quoteTokenAddress: wbnbAddress,
+    nativeToQuoteSwapEnabled: true,
+    extensionID: `0x${'0'.repeat(64)}` as `0x${string}`,
+    taxRate: 100n,
+    pool: `0x${'2'.repeat(40)}` as `0x${string}`,
+    progress: 10n ** 18n,
+    lpFeeProfile: 0,
+    dexId: 0,
+  };
+}
+
 describe('FlapQuoteSource', () => {
+  beforeEach(() => {
+    readContractMock.mockReset();
+  });
+
   it('keeps Flap ahead of RouteFi when the pair is internal', async () => {
     const routefi: QuoteSource = {
       id: 'routefi',
@@ -57,5 +93,38 @@ describe('FlapQuoteSource', () => {
     await expect(
       new FlapQuoteSource().quote(flapContext({ quoteSide: 'exactOut' }), { requestKey: 'k1' }),
     ).rejects.toBeInstanceOf(QuoteUnsupportedError);
+  });
+
+  it('quotes native sell output with the Flap quote token address instead of zero address', async () => {
+    readContractMock.mockImplementation(async ({ functionName, args }) => {
+      if (functionName === 'getTokenV7') return flapTokenInfo();
+      if (functionName === 'quoteExactInput') {
+        expect(args[0]).toMatchObject({
+          inputToken: flapToken.address,
+          outputToken: wbnbAddress,
+          inputAmount: 10_000n * 10n ** 18n,
+        });
+        return 95n * 10n ** 18n;
+      }
+      throw new Error(`unexpected ${functionName}`);
+    });
+
+    const quote = await new FlapQuoteSource().quote(
+      flapContext({
+        inputToken: flapToken,
+        outputToken: {
+          chainId: 56,
+          address: ZERO_ADDRESS,
+          symbol: 'BNB',
+          name: 'BNB',
+          decimals: 18,
+        },
+        payAmount: '10000',
+      }),
+      { requestKey: 'flap-sell' },
+    );
+
+    expect(quote.outputAmount).toBe((95n * 10n ** 18n).toString());
+    expect(readContractMock).toHaveBeenCalledTimes(2);
   });
 });

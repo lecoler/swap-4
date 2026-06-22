@@ -43,7 +43,7 @@ export async function submitApproveTx(
   state: WalletState,
   finalQuote: FinalQuote,
   waitForReceipt: (hash: `0x${string}`) => Promise<void> = (hash) =>
-    waitForTxReceipt(state, hash),
+    waitForSubmittedTxReceipt(state, hash),
   options: SubmitTxOptions = {},
 ): Promise<`0x${string}` | undefined> {
   if (!finalQuote.needApprove || !finalQuote.approveTx) return undefined;
@@ -74,7 +74,7 @@ export async function submitBatchedFinalQuote(
   return { batchId: result.batchId, swapHash: result.txHash };
 }
 
-async function waitForTxReceipt(state: WalletState, hash: `0x${string}`): Promise<void> {
+export async function waitForSubmittedTxReceipt(state: WalletState, hash: `0x${string}`): Promise<void> {
   const client = createPublicClient({
     chain: toViemChain(getChain(state.chainId)),
     transport: custom(state.provider),

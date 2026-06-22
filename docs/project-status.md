@@ -1,6 +1,6 @@
 # MomoSwap 项目状态总览
 
-更新时间：2026-06-20
+更新时间：2026-06-22
 
 ## 当前定位
 
@@ -18,26 +18,26 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | --- | --- |
 | App Shell | 已实现 Header、移动端导航、语言切换、设置弹层、钱包详情弹层 |
 | 主题 | 已实现白天/暗夜切换，默认白天，不跟随系统 |
-| 钱包连接 | 已实现注入钱包连接、刷新恢复、断开钱包、网络切换 |
-| 网络选择 | 已实现选择网络和 `wallet_switchEthereumChain` 调用 |
+| 钱包连接 | 已实现注入钱包连接、刷新恢复、断开钱包、网络切换；当前仅 BSC 会同步为项目链，钱包在其他已配置链时显示网络不一致 |
+| 网络选择 | 当前暂只展示 BSC；其他已配置网络保留在链配置中但不展示选择入口，后续恢复见 `docs/todo.md` |
 | 选择代币 | 已实现 Pancake 风格弹层、常用代币、搜索、导入、管理代币 |
 | 代币头像 | 已实现统一 `TokenAvatar`，支持默认头像和链徽 |
 | 余额读取 | 已实现 native/ERC20 余额读取、Multicall3 批量读取、余额排序 |
 | 代币元数据 | 已实现统一 resolver，优先内置/自定义缓存，缺失时上链查询 |
 | RouteFi 询价 | 已切换为 RouteFi Onchain V1，BSC 普通兑换通过 `QuoteEngine` static call 获取真实 quote，详见 `docs/routefi-onchain-integration.md`；route leg 的具体 venue、池地址和 V4 `poolId` 展示规则见 `docs/routefi-protocol-pool-display.md` |
-| 本地估算 | 已实现输入时使用已确认报价做 UI-only 估算 |
-| 交易明细 | 已实现价格、滑点、手续费、最小接收/最大支付、兑换路径；RouteFi 多跳和 FourMeme / OpenFour / Flap 内盘协议已嵌入路径箭头，仅显示 DEX 图标；RouteFi route 有 `legs[]` 时可打开高级路线详情弹层查看 venue、pool/poolId、fee、hooks、adapter 和 route hash |
+| 本地估算 | 已实现输入时使用已确认报价做 UI-only 估算；RouteFi 界面预估展示值按方向做 0.8% 偏移，下方接收预估上浮、上方支付预估下调，不影响 quote、滑点保护和交易 calldata |
+| 交易明细 | 已实现价格、滑点、手续费、最小接收/最大支付、兑换路径；RouteFi 多跳和 FourMeme / OpenFour / Flap 内盘协议已嵌入路径箭头，仅显示 DEX 图标；FSTSwap 和 OpenFour 已接入本地池图标，OpenFour 可按相邻 token 名称命中特定图标，未命中时回退 `fourmemev2.jpeg`；历史记录和链上交易 toast 中的 DEX 类型也复用同一图标展示；RouteFi route 有 `legs[]` 时可通过放大镜入口打开高级路线详情弹层查看 venue、pool/poolId、fee、hooks、adapter 和 route hash |
 | 交易设置 | 已实现滑点上限、自定义输入、节省 Gas、默认交易速度（GWEI）、节点默认 gas 查询、持久化和快捷编辑 |
 | 风险检测 | 已实现 GoPlus 风险入口、盾牌状态、详情弹层、常用代币过滤 |
-| 交易提交 | 普通兑换已本地构造 `SwapExecutor` calldata，ERC20 授权 spender 为 `SwapExecutor`；`native <-> wrappedNative` 使用标准 WETH9 `deposit()` / `withdraw(uint256)` 单笔交易且不需要授权；继续复用 gas 档位、hash 展示、区块浏览器跳转、全局链上交易提示和 EIP-5792 批量路径 |
-| 交易历史 | 已实现本地历史弹层，覆盖 Swap、授权、批量交易、流动性添加/撤出/领取/清理等链上请求和 hash 跳转 |
+| 交易提交 | 普通兑换已本地构造 `SwapExecutor` calldata，ERC20 授权 spender 为 `SwapExecutor`，按本次所需输入判断是否需要授权，不足时授权 `uint256.max`；内盘 ERC20 授权同样按所需输入判断并对内盘合约授权 `uint256.max`；`native <-> wrappedNative` 使用标准 WETH9 `deposit()` / `withdraw(uint256)` 单笔交易且不需要授权，提交按钮固定显示 `Swap`；Swap 提交后会清空输入和旧报价，hash 返回时刷新一次余额，receipt 确认后再刷新一次余额；继续复用 gas 档位、hash 展示、区块浏览器跳转、全局链上交易提示和 EIP-5792 批量路径 |
+| 交易历史 | 已实现本地历史弹层，覆盖 Swap、授权、批量交易、流动性添加/撤出/领取/清理等链上请求和 hash 跳转；可识别的 DEX 类型显示为图标，非 DEX 文案回退文本 |
 | EIP-5792 | 已实现钱包能力判断；“节省 Gas”开启且钱包支持时批量交易并应用 gas 档位，不支持或关闭时拆分授权/交易；关闭“节省 Gas”时会在报价确认后预检授权，需授权则主动显示授权按钮 |
 | K 线 | 已实现 K 线弹层、输入/输出代币切换、通用 K 线数据 hook、坐标和价格展示 |
-| 询价架构 | 已实现 `QuoteSource`、registry、`native-wrap` source、RouteFi Onchain source、Four/OpenFour/Flap lazy source；RouteFi source 使用 `QuoteEngine` static call，按 `protocolType` 输出每跳 DEX 标签，交易明细通过兑换路径箭头仅显示 DEX 图标，final quote 使用本地 `SwapExecutor` 交易构造；FourMeme 支持 exactIn/exactOut，Flap 明确只支持 exactIn |
+| 询价架构 | 已实现 `QuoteSource`、registry、`native-wrap` source、RouteFi Onchain source、Four/OpenFour/Flap lazy source；RouteFi source 使用 `QuoteEngine` static call，按 `protocolType` 输出每跳 DEX 标签，交易明细通过兑换路径箭头仅显示 DEX 图标，final quote 使用本地 `SwapExecutor` 交易构造；FourMeme 支持 exactIn/exactOut，Flap 明确只支持 exactIn，Flap 报价和提交在 UI 选择原生 BNB 时会使用 `getTokenV7.quoteTokenAddress` 作为合约参数，避免把 `ZERO_ADDRESS` 传入 Flap 合约 |
 | 轮询 | 已实现询价轮询和 USD 现价轮询，失败静默 |
 | 兼容性 | 已实现 BigInt 等运行时能力检测，旧内核显示升级提示 |
-| 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择、V2/V3/V4 添加与管理基础流程；V3/V4 费率档位已外置为可横向比较的选项按钮，V4 的 CL/Bin 池类型不再藏在下拉中；管理 tab 对 V4 CL / Pancake Infinity Bin 已支持自动发现当前钱包仓位，手动 positionId / Bin tokenIds 仅作为兜底入口；添加 tab 的表单和 V3 自动金额/TickMath 计算继续二级按需加载，避免拖慢流动性页首个 chunk；V3 添加流动性已改为简化流程，提供 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口；右侧为 `输入金额` 区，价格可靠时显示带 `$` 前缀的总投入金额自动拆分，无可靠价格时隐藏总投入金额模块并保留双币数量输入；新池顶部展示“该 V3 池还未创建。”短提示，初始价格支持无边框“汇率分母”图标切换显示方向，“使用市价”按钮与 `初始价格` 子标题两端对齐，未输入初始价格时全部范围入口不可点；链上操作成功后会刷新池子、仓位和余额 |
-| 流动性 DEX | 已接入 Pancake/Uniswap V2、V3、V4 adapter，按 DEX 动态加载，支持链级配置、官方地址校验、Pancake Bin explorer API 自动发现和 Pancake/Uniswap V4 CL `nextTokenId + ownerOf` 扫描 |
+| 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择，以及 V2/V3 添加与管理基础流程；V4 / Pancake Infinity 管理和添加入口已临时隐藏，相关配置、adapter 和自动发现代码保留，等待后续重新启用；添加 tab 的表单和 V3 自动金额/TickMath 计算继续二级按需加载，避免拖慢流动性页首个 chunk；V3 添加流动性已改为简化流程，提供 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口；右侧为 `输入金额` 区，价格可靠时显示带 `$` 前缀的总投入金额自动拆分，无可靠价格时隐藏总投入金额模块并保留双币数量输入；新池顶部展示“该 V3 池还未创建。”短提示，初始价格支持无边框“汇率分母”图标切换显示方向，“使用市价”按钮与 `初始价格` 子标题两端对齐，未输入初始价格时全部范围入口不可点；链上操作成功后会刷新池子、仓位和余额 |
+| 流动性 DEX | 当前 UI 仅展示 Pancake/Uniswap V2、V3；V4 / Pancake Infinity 配置已保留但 `enabled=false`，adapter、Pancake Bin explorer API 自动发现和 Pancake/Uniswap V4 CL `nextTokenId + ownerOf` 扫描代码暂不展示给用户 |
 
 ## 当前有效计划
 
@@ -65,7 +65,9 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | --- | --- |
 | 内盘边界状态 | 已接入 owner 检测、募集币校正和核心交易提交，发射完成、募集结束、不可交易等状态仍需继续按真实样本补齐 |
 | 多源最优报价 | 当前不做多源竞价，后续接更多内盘时再扩展 |
+| 多链网络选择恢复 | 当前网络选择暂只保留 BSC，后续恢复 Ethereum/Base/XLayer 等入口前需确认 RouteFi 或对应 source 可用性 |
 | 流动性追加仓位 | 当前添加流动性以新建/基础添加路径为主，继续添加到已有 V3/V4 仓位可单独规划 |
+| 流动性 V4 入口恢复 | V4 / Pancake Infinity 管理和添加入口已临时隐藏，后续恢复前需要重新验收 V4/Bin UI、仓位发现、添加和撤出链上流程 |
 | 流动性 V3/V4 UI | V3 添加流动性简化流程已落地；V4/Bin 和剩余管理 UI 大改仍暂缓，详见 `docs/todo.md` |
 | 默认交易速度链级配置 | 当前已落统一 fallback 档位，后续补不同链最低/标准/快速/即时建议值，详见 `docs/todo.md` |
 | 生产后端部署 | 普通兑换已不依赖旧 RouteFi Java API CORS；后台服务仅保留扫块、测试池子、自动注册合格 V4 池等职责 |

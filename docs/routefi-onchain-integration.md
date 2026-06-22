@@ -1,6 +1,6 @@
 # RouteFi Onchain CA 接入说明
 
-更新时间：2026-06-20
+更新时间：2026-06-22
 
 本文档整理自 `docs/ca.html`，作为 MomoSwap 当前最新的普通兑换询价与交易接入规范。旧 RouteFi Java 后端 API 询价方案已经弃用；后续普通兑换应改为前端直连 RouteFi Onchain V1 的 `QuoteEngine` 和 `SwapExecutor`。路线协议、池地址、`venueKey` 和 `adapterData` 展示细节见 `docs/routefi-protocol-pool-display.md`。
 
@@ -10,7 +10,8 @@
 | --- | --- |
 | 询价 | 前端调用 `QuoteEngine.quoteBestExactInput.staticCall` / `quoteBestExactOutput.staticCall` |
 | 交易 | 用户钱包直接调用 `SwapExecutor` |
-| 授权 | 前端检查 ERC20 `allowance`，不足时授权 `SwapExecutor` |
+| 授权 | 前端检查 ERC20 `allowance` 是否覆盖本次所需输入；不足时向 `SwapExecutor` 授权 `uint256.max` |
+| 界面预估 | RouteFi 输入上方/下方的预估展示值按方向做 0.8% 偏移：接收侧上浮、支付侧下调；该偏移只影响输入框显示，不影响 quote、`amountOutMin`、`maxAmountIn`、授权数量或交易 calldata |
 | 后端角色 | 不参与前端报价、路由、签名或提交交易；仅在后台扫块、测试池子、自动注册合格 V4 池 |
 | 旧 API | `/v1/quote`、`/v1/swap-preview`、`/v1/signed-quote`、`/v1/signed-multihop-quote` 全部弃用 |
 
@@ -63,6 +64,7 @@ RouteFi Onchain 当前不支持原生主币与 wrapped native 的直接互转，
 - `native -> wrappedNative`：调用 `wrappedNative.deposit()`，交易 `value = amountIn`。
 - `wrappedNative -> native`：调用 `wrappedNative.withdraw(amountIn)`，交易 `value = 0`。
 - 是否支持由 `src/config/chains.ts` 的 `wrappedNative` 配置决定；当前 BSC 支持 WBNB，Ethereum/Base 支持 WETH，未配置 wrapper 的链不启用该直连路径。
+- 该路径主按钮固定显示 `Swap`，不再按方向展示“包装/解包”文案。
 
 ### Base Token
 
@@ -91,10 +93,12 @@ Mode A 是默认方案：先 quote 拿 route，再把 route 传给 `SwapExecutor
    - `feeMode = inferFeeMode(...)`
 3. 使用 `QuoteEngine.quoteBestExactInput.staticCall(params, slippageBps)`。
 4. 如果 `quote.ok=false`，展示 `QuoteResult.reason`，不要伪造报价。
-5. 如果输入是 ERC20，检查并授权 `SwapExecutor` 至少 `amountIn`。
+5. 如果输入是 ERC20，检查 `allowance` 是否覆盖 `amountIn`；不足时调用 `approve(SwapExecutor, uint256.max)`。
 6. 调用 `SwapExecutor.swapExactInputWithRoute(params, quote.route, quote.amountOutMin, recipient, deadline)`。
 7. BNB exact input 时，交易 `value = amountIn`；ERC20 exact input 时，`value = 0`。
-8. 等待 receipt，刷新余额和交易历史。
+8. hash 返回后记录交易历史、清空输入并立即刷新一次余额；随后异步等待 receipt，确认后再刷新一次余额。
+
+界面显示说明：`QuoteEngine` 返回值必须原样用于 `amountOutMin`、授权判断和 `SwapExecutor` 参数；输入框里的 RouteFi 预估值可以按产品要求做 UI-only 0.8% 偏移，但不得把偏移后的数值传回交易流程。
 
 ## Exact Output
 
@@ -105,7 +109,7 @@ Exact output 用于用户必须收到固定数量 token 的场景，但不是默
 - `amountIn = 0`
 - `amountOut = requestedAmountOut`
 - 使用 `QuoteEngine.quoteBestExactOutput.staticCall(...)`
-- ERC20 exact output 授权额度至少为 `quote.maxAmountIn`
+- ERC20 exact output 检查 `allowance` 是否覆盖 `quote.maxAmountIn`；不足时调用 `approve(SwapExecutor, uint256.max)`
 - BNB exact output 时，交易 `value = quote.maxAmountIn`，多余 BNB 由合约退款
 - 不支持时提示用户切回 exact input
 

@@ -74,7 +74,12 @@ const poolAssets: Record<string, AssetInfo> = {
   uniswapv2: { label: 'Uniswap V2', src: '/assets/pools/uniswapv2.jpeg' },
   uniswapv3: { label: 'Uniswap V3', src: '/assets/pools/uniswapv3.jpeg' },
   uniswapv4: { label: 'Uniswap V4', src: '/assets/pools/uniswapv4.jpeg' },
+  fstswap: { label: 'FSTSwap', src: '/assets/pools/fstswap.jpeg' },
   openfour: { label: 'OpenFour', src: '/assets/pools/fourmemev2.jpeg' },
+  cubepeg: { label: 'Cubepeg', src: '/assets/pools/Cubepeg.jpg' },
+  goplusCreatorIncentives: { label: 'Goplus Creator Incentives', src: '/assets/pools/Goplus Creator Incentives.png' },
+  goplusSkillRoyalty: { label: 'Goplus SkillRoyalty', src: '/assets/pools/Goplus SkillRoyalty.png' },
+  likwidDex: { label: 'Likwid Dex', src: '/assets/pools/Likwid Dex.png' },
   fourmeme: { label: 'FourMeme', src: '/assets/pools/fourmemev2.jpeg' },
   flap: { label: 'Flap', src: '/assets/pools/flap.png' },
 };
@@ -104,6 +109,16 @@ export function getPoolAsset(label: string | undefined): AssetInfo | undefined {
   if (normalized.includes('pancake') && normalized.includes('v4')) return poolAssets.pancakev4;
   if (normalized.includes('pancake') && normalized.includes('v3')) return poolAssets.pancakev3;
   if (normalized.includes('pancake')) return poolAssets.pancakev2;
+  if (normalized.includes('fstswap') || normalized === 'fst') return poolAssets.fstswap;
+  // OpenFour 部分池子使用项目图标；只有没有命中特定池名时才回退默认 FourMeme 图标。
+  if (normalized.includes('cubepeg')) return poolAssets.cubepeg;
+  if (normalized.includes('gopluscreatorincentives') || normalized.includes('creatorincentives')) {
+    return poolAssets.goplusCreatorIncentives;
+  }
+  if (normalized.includes('goplusskillroyalty') || normalized.includes('skillroyalty')) {
+    return poolAssets.goplusSkillRoyalty;
+  }
+  if (normalized.includes('likwiddex') || normalized.includes('likwid')) return poolAssets.likwidDex;
   if (normalized.includes('openfour')) return poolAssets.openfour;
   if (normalized.includes('four') || normalized.includes('fourmeme')) return poolAssets.fourmeme;
   if (normalized.includes('flap')) return poolAssets.flap;

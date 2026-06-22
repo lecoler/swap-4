@@ -352,6 +352,8 @@ export function inferFeeMode(chainId: 56, tokenIn: string, tokenOut: string): Fe
   <h3>完整示例：USDT → 某 token</h3>
   <pre><code class="language-ts">import { BrowserProvider, Contract, parseUnits } from "ethers";
 
+const MAX_UINT256_APPROVAL = (1n &lt;&lt; 256n) - 1n;
+
 async function ensureBsc(provider: BrowserProvider) {
   const network = await provider.getNetwork();
   if (Number(network.chainId) !== 56) {
@@ -372,7 +374,7 @@ async function ensureAllowance({ signer, token, owner, spender, amount }: {
   const current: bigint = await erc20.allowance(owner, spender);
   if (current >= amount) return;
 
-  const tx = await erc20.approve(spender, amount);
+  const tx = await erc20.approve(spender, MAX_UINT256_APPROVAL);
   await tx.wait();
 }
 
@@ -482,7 +484,7 @@ export async function swapExactInputWithQuotedRoute({ tokenIn, tokenOut, amountI
     throw new Error(`NO_EXACT_OUTPUT_ROUTE: ${decodeQuoteReason(quote.reason)}`);
   }
 
-  // ERC20 exact output 建议 approve maxAmountIn。
+  // ERC20 exact output 用 maxAmountIn 判断是否需要授权；实际 approve 使用 uint256.max。
   // Native BNB exact output 交易 value = maxAmountIn，多余部分合约会退回。
   await ensureAllowance({
     signer,
@@ -553,9 +555,9 @@ export async function swapExactInputWithQuotedRoute({ tokenIn, tokenOut, amountI
     <thead><tr><th>输入类型</th><th>quote 参数</th><th>swap transaction value</th><th>approve</th></tr></thead>
     <tbody>
       <tr><td>BNB exact input</td><td><code>tokenIn=ZERO_ADDRESS</code>, <code>amountIn&gt;0</code></td><td><code>value=amountIn</code></td><td>不需要</td></tr>
-      <tr><td>ERC20 exact input</td><td><code>tokenIn=ERC20</code>, <code>amountIn&gt;0</code></td><td><code>0</code></td><td>approve <code>SwapExecutor</code> 至少 <code>amountIn</code></td></tr>
+      <tr><td>ERC20 exact input</td><td><code>tokenIn=ERC20</code>, <code>amountIn&gt;0</code></td><td><code>0</code></td><td>检查 allowance 是否覆盖 <code>amountIn</code>；不足时 approve <code>uint256.max</code></td></tr>
       <tr><td>BNB exact output</td><td><code>tokenIn=ZERO_ADDRESS</code>, <code>amountOut&gt;0</code></td><td><code>value=maxAmountIn</code></td><td>不需要，合约退款多余 BNB</td></tr>
-      <tr><td>ERC20 exact output</td><td><code>tokenIn=ERC20</code>, <code>amountOut&gt;0</code></td><td><code>0</code></td><td>approve <code>SwapExecutor</code> 至少 <code>maxAmountIn</code></td></tr>
+      <tr><td>ERC20 exact output</td><td><code>tokenIn=ERC20</code>, <code>amountOut&gt;0</code></td><td><code>0</code></td><td>检查 allowance 是否覆盖 <code>maxAmountIn</code>；不足时 approve <code>uint256.max</code></td></tr>
     </tbody>
   </table>
 
@@ -633,7 +635,7 @@ export function decodeQuoteReason(reason: string) {
     <li>只硬编码 <code>QuoteEngine</code> 和 <code>SwapExecutor</code>，不要暴露内部 Registry/Adapter/Module。</li>
     <li>quote 必须用 <code>staticCall</code> / <code>callStatic</code>。</li>
     <li>默认使用 Mode A exact input。</li>
-    <li>BNB 使用 <code>ZERO_ADDRESS</code>；ERC20 需要 approve <code>SwapExecutor</code>。</li>
+    <li>BNB 使用 <code>ZERO_ADDRESS</code>；ERC20 检查 allowance 是否覆盖本次所需输入，不足时 approve <code>SwapExecutor</code> 到 <code>uint256.max</code>。</li>
     <li>禁止 token→token，除非未来合约明确支持。</li>
     <li>不要对 <code>NO_ROUTE</code> 伪造报价。</li>
     <li>新盘场景用 quote 轮询，不要前端自己注册池。</li>
@@ -650,7 +652,7 @@ export function decodeQuoteReason(reason: string) {
     <li>用户输入 token 和 amount。</li>
     <li>调用 <code>quoteBestExactInput.staticCall</code>。</li>
     <li>如果 <code>quote.ok=false</code>，展示暂无路由或轮询新盘。</li>
-    <li>如果 ERC20 输入，检查并发起 approve。</li>
+    <li>如果 ERC20 输入，检查 allowance 并在不足时发起 <code>uint256.max</code> approve。</li>
     <li>调用 <code>swapExactInputWithRoute</code>。</li>
     <li>等待 receipt，刷新余额和成交记录。</li>
   </ol>

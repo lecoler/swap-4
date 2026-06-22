@@ -81,6 +81,15 @@ function hasRouteFiRouteDetails(quoteResult: QuoteResult | undefined, preview: P
   return quoteResult?.sourceId === 'routefi' && Array.isArray(preview?.route?.legs) && preview.route.legs.length > 0;
 }
 
+function RouteDetailsIcon() {
+  return (
+    <svg class="route-details-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="11" cy="11" r="6" />
+      <path d="m16 16 4 4" />
+    </svg>
+  );
+}
+
 export function QuoteDetails(props: QuoteDetailsProps) {
   const { preview, tokenIn, tokenOut } = props;
   const [priceSide, setPriceSide] = useState<'in' | 'out'>('out');
@@ -213,8 +222,14 @@ export function QuoteDetails(props: QuoteDetailsProps) {
                     tokens={props.tokens}
                   />
                   {showRouteDetails ? (
-                    <button class="route-details-button" type="button" onClick={props.onOpenRouteDetails}>
-                      {t('swap.routeDetails')}
+                    <button
+                      class="route-details-button"
+                      type="button"
+                      aria-label={t('swap.routeDetails')}
+                      title={t('swap.routeDetails')}
+                      onClick={props.onOpenRouteDetails}
+                    >
+                      <RouteDetailsIcon />
                     </button>
                   ) : null}
                 </strong>

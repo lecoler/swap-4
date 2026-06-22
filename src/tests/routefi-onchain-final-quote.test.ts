@@ -13,6 +13,7 @@ import type {
 import type { Token } from '../routefi/types';
 import type { QuoteResult } from '../quotes/quote-source';
 import { buildRouteFiOnchainFinalQuote } from '../routefi/onchain/final-quote';
+import { MAX_UINT256_APPROVAL } from '../wallet/approval';
 
 const account = '0x1111111111111111111111111111111111111111' as const;
 const usdtAddress = '0x55d398326f99059ff775485246999027b3197955' as const;
@@ -207,7 +208,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
     expect(finalQuote.approveTx?.to).toBe(usdt.address);
     const decoded = decodeFunctionData({ abi: ERC20_ABI, data: finalQuote.approveTx!.data });
     expect(decoded.functionName).toBe('approve');
-    expect(decoded.args).toEqual([raw.config.contracts.swapExecutor, 100n]);
+    expect(decoded.args).toEqual([raw.config.contracts.swapExecutor, MAX_UINT256_APPROVAL]);
   });
 
   it('uses maxAmountIn as native value for exact-output swaps', async () => {
@@ -250,7 +251,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
     expect(finalQuote.needApprove).toBe(true);
     const decoded = decodeFunctionData({ abi: ERC20_ABI, data: finalQuote.approveTx!.data });
     expect(decoded.functionName).toBe('approve');
-    expect(decoded.args).toEqual([raw.config.contracts.swapExecutor, 120n]);
+    expect(decoded.args).toEqual([raw.config.contracts.swapExecutor, MAX_UINT256_APPROVAL]);
     expect(finalQuote.swapTx.value).toBeUndefined();
   });
 

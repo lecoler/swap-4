@@ -1,5 +1,6 @@
 import type { AppChain } from '../config/chains';
 import { getChainAsset } from '../assets/asset-manifest';
+import { getSelectableChains } from '../config/chains';
 import { t } from '../i18n';
 import { BaseDialog } from './BaseDialog';
 
@@ -12,6 +13,7 @@ interface NetworkDialogProps {
 }
 
 export function NetworkDialog(props: NetworkDialogProps) {
+  const visibleChains = getSelectableChains(props.chains);
   return (
     <BaseDialog
       open={props.open}
@@ -21,7 +23,7 @@ export function NetworkDialog(props: NetworkDialogProps) {
       onClose={props.onClose}
     >
       <div class="token-list network-list">
-        {props.chains.map((chain) => {
+        {visibleChains.map((chain) => {
           const asset = getChainAsset(chain.id);
           const selected = chain.id === props.chainId;
           return (

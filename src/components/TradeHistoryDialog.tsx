@@ -5,6 +5,7 @@ import { t } from '../i18n';
 import { compactAddress } from '../tokens/address-format';
 import { BaseDialog } from './BaseDialog';
 import { CopyIconButton } from './CopyIconButton';
+import { DexProtocolIconGroup } from './DexProtocolIcon';
 import { ExplorerIcon } from './ExplorerIcon';
 
 interface TradeHistoryDialogProps {
@@ -75,7 +76,7 @@ export function TradeHistoryDialog(props: TradeHistoryDialogProps) {
                 ) : (
                   <div class="trade-history-amounts trade-history-action-summary">
                     <strong>{record.title ?? t('history.actionFallback')}</strong>
-                    {record.description ? <span>{record.description}</span> : null}
+                    {record.description ? <DexProtocolIconGroup label={record.description} /> : null}
                   </div>
                 )}
                 <div class="trade-history-meta">
@@ -83,7 +84,9 @@ export function TradeHistoryDialog(props: TradeHistoryDialogProps) {
                     <img class="asset-icon" src={chainAsset.src} alt="" />
                     {chain.name}
                   </span>
-                  <span>{record.routeLabel ?? record.title ?? t('history.routeFallback')}</span>
+                  <span class="trade-history-route-meta">
+                    <DexProtocolIconGroup label={record.routeLabel ?? record.title ?? t('history.routeFallback')} />
+                  </span>
                 </div>
                 {record.txHash ? (
                   <div class="trade-history-hash">

@@ -724,7 +724,7 @@ git commit -m "docs(routefi): document advanced route details"
 - 如果 `venueKey` hash 与合约 `id("...")` 生成值不一致，应立即改为使用合约文档或链上样本确认的 bytes32 常量，并补测试锁定。
 - 如果某些 RouteFi leg 的 `adapterData` 为空或结构变更，UI 必须降级为基本信息展示，不能阻塞 swap。
 - 如果新增弹层显著增大首屏 chunk，必须把 decoder、详情模型和弹层都保持在 lazy chunk。
-- 如果 FSTSwap 暂无图标资源，主路径箭头可以不显示图标，但高级详情必须展示 `FSTSwap` 文本；图标资源后续单独补。
+- FSTSwap 已有本地 `fstswap.jpeg` 图标；高级详情仍必须展示 `FSTSwap` 文本，主路径只展示图标。
 
 ## 建议提交顺序
 

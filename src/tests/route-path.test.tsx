@@ -24,6 +24,14 @@ const worldCup: Token = {
   decimals: 18,
 };
 
+const cubepeg: Token = {
+  chainId: 56,
+  address: '0x2222222222222222222222222222222222222222',
+  symbol: 'Cubepeg',
+  name: 'Cubepeg',
+  decimals: 18,
+};
+
 describe('RoutePath', () => {
   it('renders backend route addresses as token symbols', () => {
     const { container } = render(
@@ -81,6 +89,20 @@ describe('RoutePath', () => {
     expect(container.textContent).not.toContain('FourMeme');
     expect(container.querySelector('.route-hop-badge img')?.getAttribute('src')).toBe('/assets/pools/fourmemev2.jpeg');
     expect(container.querySelector('.route-hop-badge')?.getAttribute('title')).toBe('FourMeme');
+  });
+
+  it('uses OpenFour token-specific icons when the protocol label only says OpenFour', () => {
+    const { container } = render(
+      <RoutePath
+        path={[usdt.address, cubepeg.address]}
+        protocols={['OpenFour']}
+        tokenIn={usdt}
+        tokenOut={cubepeg}
+      />,
+    );
+
+    expect(container.querySelector('.route-hop-badge img')?.getAttribute('src')).toBe('/assets/pools/Cubepeg.jpg');
+    expect(container.querySelector('.route-hop-badge')?.getAttribute('title')).toBe('OpenFour');
   });
 
   it('resolves unknown route addresses through one batch call', async () => {

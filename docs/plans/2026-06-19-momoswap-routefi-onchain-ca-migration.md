@@ -4,7 +4,7 @@
 
 **Goal:** 将普通兑换从旧 RouteFi Java API 全面替换为 `docs/ca.html` / `docs/routefi-onchain-integration.md` 定义的 RouteFi Onchain CA 方案。
 
-**Status:** 已执行。当前实现已移除旧 RouteFi Java API client/source/token list 依赖，普通兑换使用 `QuoteEngine` static call 询价、本地构造 `SwapExecutor` 交易，并通过全量单元测试与生产构建验证。
+**Status:** 已执行。当前实现已移除旧 RouteFi Java API client/source/token list 依赖，普通兑换使用 `QuoteEngine` static call 询价、本地构造 `SwapExecutor` 交易；ERC20 allowance 仍按本次所需输入判断，不足时授权 `uint256.max`，并通过全量单元测试与生产构建验证。
 
 **Architecture:** 保留现有 `QuoteSource` registry、报价缓存、交易明细、EIP-5792 批量交易和交易历史模型；把 `routefi` source 的实现从 `/v1/swap-preview` 改成 `QuoteEngine` static call，把 final quote 从 `/v1/signed-multihop-quote` 改成本地构造 `SwapExecutor` 交易。旧 Java API token list 同步移除，普通兑换只使用内置 token、自定义 token、链上 metadata 和后续独立 token registry。
 
@@ -244,9 +244,9 @@ Test cases:
 
 - BNB exact input：`needApprove=false`，`swapTx.to = SwapExecutor`，`swapTx.value = amountIn`。
 - ERC20 exact input allowance 足够：不生成 approve，`swapTx.value = 0`。
-- ERC20 exact input allowance 不足：生成 `approve(SwapExecutor, amountIn)`。
+- ERC20 exact input allowance 不足：生成 `approve(SwapExecutor, uint256.max)`。
 - BNB exact output：`swapTx.value = quote.maxAmountIn`。
-- ERC20 exact output：approve 金额为 `quote.maxAmountIn`。
+- ERC20 exact output：allowance 按 `quote.maxAmountIn` 判断，不足时 approve 金额为 `uint256.max`。
 - 所有 swap calldata 都包含 `deadline`，默认 `now + 300s`。
 
 **Step 2: 实现 builder**
@@ -266,6 +266,7 @@ return {
 ```
 
 - allowance 用 `publicClient.readContract({ address: tokenIn, abi: ERC20_ABI, functionName: 'allowance', args: [owner, swapExecutor] })`。
+- allowance 判断仍使用本次所需输入金额；`approve` calldata 的 amount 统一使用 `MAX_UINT256_APPROVAL`。
 - swap exact input 默认使用 `swapExactInputWithRoute(params, route, amountOutMin, recipient, deadline)`。
 - swap exact output 使用 `swapExactOutputWithRoute(params, route, requestedAmountOut, maxAmountIn, recipient, deadline)`。
 - 如果 `quote.route.legs.length === 0`，返回 `NO_ROUTE`，不要构造交易。
@@ -472,7 +473,7 @@ git commit -m "docs: mark routefi onchain migration complete"
 - BSC 普通兑换询价由 `QuoteEngine` static call 返回真实 quote。
 - BSC exact input 默认走 `swapExactInputWithRoute`。
 - Exact output 可以报价；不支持的协议有明确提示。
-- ERC20 授权 spender 是 `SwapExecutor`。
+- ERC20 授权 spender 是 `SwapExecutor`，授权额度为 `uint256.max`。
 - BNB 输入使用 `ZERO_ADDRESS` 和正确 tx `value`。
 - `TOKEN_TO_TOKEN_NOT_ALLOWED` 在两个非 base token 交易时阻断。
 - FourMeme / Flap 内盘 source 不受影响。

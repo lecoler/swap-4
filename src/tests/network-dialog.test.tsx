@@ -25,15 +25,17 @@ const chains: AppChain[] = [
 ];
 
 describe('NetworkDialog', () => {
-  it('renders the current chain and handles selection', () => {
+  it('temporarily exposes only BSC and hides other configured chains', () => {
     const onSelect = vi.fn();
     render(<NetworkDialog open chains={chains} chainId={56} onClose={vi.fn()} onSelect={onSelect} />);
 
     expect(screen.getByText('当前网络')).toBeTruthy();
     expect(screen.queryByText('当前网络会用于报价、余额读取和交易提交。')).toBeNull();
+    expect(screen.getByRole('button', { name: /BSC/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /BASE/ })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /BASE/ }));
+    fireEvent.click(screen.getByRole('button', { name: /BSC/ }));
 
-    expect(onSelect).toHaveBeenCalledWith(8453);
+    expect(onSelect).toHaveBeenCalledWith(56);
   });
 });

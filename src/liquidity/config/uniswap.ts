@@ -63,7 +63,9 @@ export const UNISWAP_LIQUIDITY_CONFIGS: LiquidityDexConfig[] = [
     dexType: 'uniswap-v4',
     chainId: 1,
     label: 'Uniswap V4',
-    enabled: true,
+    // 暂时隐藏 V4 管理/添加入口；保留合约配置和 adapter，后续确认后可重新启用。
+    enabled: false,
+    disabledReason: '暂时隐藏 V4 流动性管理/添加入口，等待后续重新启用',
     poolManager: '0x000000000004444c5dc75cB358380D2e3dE08A90',
     positionManager: '0xbD216513d74C8cf14cf4747E6AaA6420FF64ee9e',
     quoter: '0x52f0E24D1c21C8A0cB1e5a5dD6198556BD9E1203',
@@ -82,7 +84,9 @@ export const UNISWAP_LIQUIDITY_CONFIGS: LiquidityDexConfig[] = [
     dexType: 'uniswap-v4',
     chainId: 56,
     label: 'Uniswap V4',
-    enabled: true,
+    // 暂时隐藏 V4 管理/添加入口；保留合约配置和 adapter，后续确认后可重新启用。
+    enabled: false,
+    disabledReason: '暂时隐藏 V4 流动性管理/添加入口，等待后续重新启用',
     poolManager: '0x28e2Ea090877bF75740558f6BFB36A5ffeE9e9dF',
     positionManager: '0x7A4a5c919aE2541AeD11041A1AEeE68f1287f95b',
     quoter: '0x9F75dD27D6664c475B90e105573E550ff69437B0',

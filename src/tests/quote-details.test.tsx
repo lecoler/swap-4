@@ -243,7 +243,10 @@ describe('QuoteDetails', () => {
       />,
     );
 
-    fireEvent.click(getByRole('button', { name: '详情' }));
+    const routeDetailsButton = getByRole('button', { name: '详情' });
+    expect(routeDetailsButton.textContent).toBe('');
+    expect(routeDetailsButton.querySelector('svg')).toBeTruthy();
+    fireEvent.click(routeDetailsButton);
     expect(onOpenRouteDetails).toHaveBeenCalledTimes(1);
   });
 

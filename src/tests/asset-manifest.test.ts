@@ -23,7 +23,12 @@ describe('asset manifest', () => {
   it('maps route labels to pool assets', () => {
     expect(getPoolAsset('PancakeSwap V3')?.label).toBe('PancakeSwap V3');
     expect(getPoolAsset('Uniswap V2')?.label).toBe('Uniswap V2');
+    expect(getPoolAsset('FSTSwap')?.src).toBe('/assets/pools/fstswap.jpeg');
     expect(getPoolAsset('OpenFour')?.label).toBe('OpenFour');
+    expect(getPoolAsset('Cubepeg')?.src).toBe('/assets/pools/Cubepeg.jpg');
+    expect(getPoolAsset('Goplus Creator Incentives')?.src).toBe('/assets/pools/Goplus Creator Incentives.png');
+    expect(getPoolAsset('Goplus SkillRoyalty')?.src).toBe('/assets/pools/Goplus SkillRoyalty.png');
+    expect(getPoolAsset('Likwid Dex')?.src).toBe('/assets/pools/Likwid Dex.png');
     expect(getPoolAsset('FourMeme')?.src).toBe('/assets/pools/fourmemev2.jpeg');
     expect(getPoolAsset('Flap')?.src).toBe('/assets/pools/flap.png');
     expect(getPoolAsset('Unknown')).toBeUndefined();

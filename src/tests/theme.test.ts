@@ -57,4 +57,16 @@ describe('theme', () => {
     expect(routeHopBadgeBlock).not.toMatch(/background(?:-color)?:/);
     expect(routeHopBadgeBlock).not.toContain('box-shadow');
   });
+
+  it('renders the route details trigger as an icon-only button', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/index.css'), 'utf8');
+    const routeDetailsButtonBlock = css.match(/\.route-details-button\s*{[^}]*}/)?.[0] ?? '';
+    expect(routeDetailsButtonBlock).toContain('background: transparent;');
+    expect(routeDetailsButtonBlock).toContain('border: 0;');
+    expect(routeDetailsButtonBlock).toContain('color: var(--muted);');
+    expect(routeDetailsButtonBlock).toContain('height: 20px;');
+    expect(routeDetailsButtonBlock).toContain('padding: 0;');
+    expect(routeDetailsButtonBlock).toContain('width: 20px;');
+    expect(routeDetailsButtonBlock).not.toContain('color-mix');
+  });
 });

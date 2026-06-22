@@ -26,11 +26,12 @@ describe('TradeHistoryDialog', () => {
   });
 
   it('renders trade record details and copy action', () => {
-    render(<TradeHistoryDialog open records={[record]} onClose={vi.fn()} onClear={vi.fn()} />);
+    const { container } = render(<TradeHistoryDialog open records={[record]} onClose={vi.fn()} onClear={vi.fn()} />);
 
     expect(screen.getByText('1 BNB')).toBeTruthy();
     expect(screen.getByText('300 USDT')).toBeTruthy();
-    expect(screen.getByText('PancakeSwap V3')).toBeTruthy();
+    expect(screen.queryByText('PancakeSwap V3')).toBeNull();
+    expect(container.querySelector('.trade-history-route-meta img')?.getAttribute('src')).toBe('/assets/pools/pancakev3.jpeg');
     expect(screen.getByText('0x2222...22222222')).toBeTruthy();
     expect(screen.getByRole('link', { name: '在区块浏览器查看交易' }).getAttribute('href')).toBe(
       'https://bscscan.com/tx/0x2222222222222222222222222222222222222222222222222222222222222222',
@@ -39,7 +40,7 @@ describe('TradeHistoryDialog', () => {
   });
 
   it('renders generic chain action records', () => {
-    render(
+    const { container } = render(
       <TradeHistoryDialog
         open
         records={[
@@ -61,7 +62,8 @@ describe('TradeHistoryDialog', () => {
     );
 
     expect(screen.getAllByText('领取收益').length).toBeGreaterThan(0);
-    expect(screen.getByText('PancakeSwap V3')).toBeTruthy();
+    expect(screen.queryByText('PancakeSwap V3')).toBeNull();
+    expect(container.querySelector('.trade-history-action-summary img')?.getAttribute('src')).toBe('/assets/pools/pancakev3.jpeg');
     expect(screen.getByText('0x2222...22222222')).toBeTruthy();
   });
 

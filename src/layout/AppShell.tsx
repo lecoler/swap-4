@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { readStoredChainId, storeChainId } from '../app/chain-persistence';
-import { SUPPORTED_CHAINS } from '../config/chains';
+import { getSelectableChains, isSelectableChainId, SUPPORTED_CHAINS } from '../config/chains';
 import { routeFromLocation } from '../app/router';
 import type { AppRoute } from '../app/routes';
 import {
@@ -28,10 +28,11 @@ const loadWalletDetailsDialog = () =>
   import('../components/WalletDetailsDialog').then((module) => module.WalletDetailsDialog);
 const loadTradeHistoryDialog = () =>
   import('../components/TradeHistoryDialog').then((module) => module.TradeHistoryDialog);
+const SELECTABLE_CHAINS = getSelectableChains(SUPPORTED_CHAINS);
 
 export function AppShell() {
   const [activeRoute, setActiveRoute] = useState<AppRoute>(() => routeFromLocation(window.location.pathname));
-  const [chainId, setChainId] = useState(() => readStoredChainId(SUPPORTED_CHAINS));
+  const [chainId, setChainId] = useState(() => readStoredChainId(SELECTABLE_CHAINS));
   const [wallets, setWallets] = useState<WalletTarget[]>([]);
   const [wallet, setWallet] = useState<WalletState>();
   const [walletOpen, setWalletOpen] = useState(false);
@@ -76,8 +77,8 @@ export function AppShell() {
             return;
           }
           setWallet(nextWallet);
-          // 钱包当前链代表用户本次实际进入 DApp 前选择的网络，支持链时同步为项目网络。
-          if (SUPPORTED_CHAINS.some((chain) => chain.id === nextWallet.chainId)) {
+          // 目前网络选择只开放 BSC；钱包在其他已配置链时仅显示网络不一致，不自动切换项目链。
+          if (isSelectableChainId(nextWallet.chainId)) {
             storeChainId(nextWallet.chainId);
             setChainId(nextWallet.chainId);
           }
@@ -101,7 +102,7 @@ export function AppShell() {
       if (typeof chainHex !== 'string') return;
       const nextChainId = Number.parseInt(chainHex, 16);
       setWallet((current) => (current ? { ...current, chainId: nextChainId } : current));
-      if (SUPPORTED_CHAINS.some((chain) => chain.id === nextChainId)) {
+      if (isSelectableChainId(nextChainId)) {
         storeChainId(nextChainId);
         setChainId(nextChainId);
       }
@@ -145,7 +146,7 @@ export function AppShell() {
     const nextWallet = await requestWalletConnection(target.provider, target.id);
     storeWalletId(nextWallet.walletId);
     setWallet(nextWallet);
-    if (SUPPORTED_CHAINS.some((chain) => chain.id === nextWallet.chainId)) {
+    if (isSelectableChainId(nextWallet.chainId)) {
       storeChainId(nextWallet.chainId);
       setChainId(nextWallet.chainId);
     }
@@ -170,6 +171,7 @@ export function AppShell() {
   };
 
   const changeChain = (nextChainId: number) => {
+    if (!isSelectableChainId(nextChainId)) return;
     storeChainId(nextChainId);
     setChainId(nextChainId);
     setNetworkOpen(false);
@@ -230,7 +232,7 @@ export function AppShell() {
     <main class="app-shell">
       <AppHeader
         activeRoute={activeRoute}
-        chains={SUPPORTED_CHAINS}
+        chains={SELECTABLE_CHAINS}
         chainId={chainId}
         wallet={wallet}
         wallets={wallets}
@@ -244,7 +246,7 @@ export function AppShell() {
       {NetworkDialog ? (
         <NetworkDialog
           open={networkOpen}
-          chains={SUPPORTED_CHAINS}
+          chains={SELECTABLE_CHAINS}
           chainId={chainId}
           onClose={() => setNetworkOpen(false)}
           onSelect={changeChain}

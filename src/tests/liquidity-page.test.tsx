@@ -15,15 +15,6 @@ async function selectBnbUsdtPair() {
   fireEvent.click(screen.getAllByText('USDT')[0]);
 }
 
-async function selectEthUsdcPair() {
-  fireEvent.click(screen.getAllByRole('button', { name: '选择代币' })[0]);
-  await waitFor(() => expect(screen.getAllByText('ETH').length).toBeGreaterThan(0));
-  fireEvent.click(screen.getAllByText('ETH')[0]);
-  fireEvent.click(screen.getByRole('button', { name: '选择代币' }));
-  await waitFor(() => expect(screen.getAllByText('USDC').length).toBeGreaterThan(0));
-  fireEvent.click(screen.getAllByText('USDC')[0]);
-}
-
 function queryPair() {
   fireEvent.click(screen.getByRole('button', { name: '查询' }));
 }
@@ -140,23 +131,15 @@ describe('LiquidityPage', () => {
     expect(mediumFeeButton.classList.contains('active')).toBe(true);
   });
 
-  it('shows V4 fee tiers as selectable pill buttons', async () => {
+  it('hides temporarily disabled V4 liquidity DEX options', async () => {
     render(<LiquidityPage chainId={56} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap Infinity' }));
 
-    const feeGroup = screen.getByRole('group', { name: '费率档位' });
-    const clButton = screen.getByRole('button', { name: 'CL 0.0067%' });
-    const binButton = screen.getByRole('button', { name: 'Bin 0.0067%' });
-
-    expect(feeGroup).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '费率档位' })).toBeNull();
-    expect(clButton.classList.contains('active')).toBe(true);
-
-    fireEvent.click(binButton);
-
-    expect(binButton.classList.contains('active')).toBe(true);
+    expect(screen.queryByRole('option', { name: 'PancakeSwap Infinity' })).toBeNull();
+    expect(screen.queryByRole('option', { name: 'Uniswap V4' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'CL 0.0067%' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Bin 0.0067%' })).toBeNull();
   });
 
   it('shows a lightweight loading state before rendering the add liquidity panel', async () => {
@@ -1197,188 +1180,39 @@ describe('LiquidityPage', () => {
     expect(getUserPosition).toHaveBeenCalledTimes(2);
   });
 
-  it('queries Pancake Infinity V4 with the selected pool kind and shows initialization inputs for missing pools', async () => {
-    const getPool = vi.fn(async () => ({ status: 'missing' as const }));
+  it('does not expose hidden V4 liquidity adapters through the page selectors', async () => {
+    const pancakeV4GetPool = vi.fn(async () => ({ status: 'missing' as const }));
+    const uniswapV4GetPool = vi.fn(async () => ({ status: 'missing' as const }));
     registerLiquidityAdapter('pancake-v4', async () => ({
       dexType: 'pancake-v4',
-      getPool,
+      getPool: pancakeV4GetPool,
       getUserPosition: vi.fn(),
       buildAddLiquidityTx: vi.fn(),
       buildRemoveLiquidityTx: vi.fn(),
     }));
-
-    render(<LiquidityPage chainId={56} />);
-    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap Infinity' }));
-    await selectBnbUsdtPair();
-    await openAddLiquidityTab();
-
-    await waitFor(() => expect(getPool).toHaveBeenCalledTimes(1));
-    expect(getPool).toHaveBeenCalledWith(expect.objectContaining({ dexType: 'pancake-v4', poolKind: 'CL', fee: 67 }));
-    expectTextIncludes('起始价格（1 BNB = ? USDT）');
-    expect(screen.getByRole('button', { name: '请输入金额' })).toBeTruthy();
-  });
-
-  it('exposes Ethereum Uniswap V4 missing-pool initialization without Pancake Bin controls', async () => {
-    const getPool = vi.fn(async () => ({ status: 'missing' as const }));
     registerLiquidityAdapter('uniswap-v4', async () => ({
       dexType: 'uniswap-v4',
-      getPool,
+      getPool: uniswapV4GetPool,
       getUserPosition: vi.fn(),
       buildInitializePoolTx: vi.fn(),
       buildAddLiquidityTx: vi.fn(),
       buildRemoveLiquidityTx: vi.fn(),
     }));
+
+    const bscView = render(<LiquidityPage chainId={56} />);
+    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
+
+    expect(screen.queryByRole('option', { name: 'PancakeSwap Infinity' })).toBeNull();
+    expect(screen.queryByRole('option', { name: 'Uniswap V4' })).toBeNull();
+    expect(pancakeV4GetPool).not.toHaveBeenCalled();
+    expect(uniswapV4GetPool).not.toHaveBeenCalled();
+
+    bscView.unmount();
 
     render(<LiquidityPage chainId={1} />);
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'Uniswap V4' }));
-    await selectEthUsdcPair();
-    await openAddLiquidityTab();
 
-    await waitFor(() => expect(getPool).toHaveBeenCalledTimes(1));
-    expect(getPool).toHaveBeenCalledWith(expect.objectContaining({ dexType: 'uniswap-v4', fee: 100 }));
-    expectTextIncludes('起始价格（1 ETH = ? USDC）');
-    expect(screen.queryByText('Bin Token IDs')).toBeNull();
-  });
-
-  it('shows a CL position id fallback input for Pancake Infinity V4 management', async () => {
-    const getUserPosition = vi.fn(async () => ({
-      hasPosition: true,
-      positionIds: ['123'],
-      lpBalance: '1000',
-    }));
-    const buildCollectFeesTx = vi.fn(async () => ({
-      to: '0x2222222222222222222222222222222222222222' as `0x${string}`,
-      data: '0x' as `0x${string}`,
-      description: 'collect fees',
-    }));
-    registerLiquidityAdapter('pancake-v4', async () => ({
-      dexType: 'pancake-v4',
-      getPool: vi.fn(async () => ({
-        status: 'exists' as const,
-        poolId: '0x1111111111111111111111111111111111111111111111111111111111111111' as `0x${string}`,
-        token0: '0x0000000000000000000000000000000000000000' as `0x${string}`,
-        token1: '0x55d398326f99059ff775485246999027b3197955' as `0x${string}`,
-        totalSupply: '10000',
-      })),
-      getUserPosition,
-      buildAddLiquidityTx: vi.fn(),
-      buildRemoveLiquidityTx: vi.fn(),
-      buildCollectFeesTx,
-    }));
-
-    render(
-      <LiquidityPage
-        chainId={56}
-        wallet={{ account: '0x1111111111111111111111111111111111111111', chainId: 56 } as never}
-      />,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap Infinity' }));
-    await selectBnbUsdtPair();
-    queryPair();
-
-    expect(await screen.findByText('系统会自动发现当前钱包的 V4 CL 仓位；如未命中，可手动输入 NFT ID 作为兜底。')).toBeTruthy();
-    await waitFor(() => expect(getUserPosition).toHaveBeenCalledWith(expect.objectContaining({ positionId: undefined })));
-    const positionInput = screen.getByPlaceholderText('仓位 ID');
-    fireEvent.input(positionInput, { target: { value: '123' } });
-
-    await waitFor(() => expect(getUserPosition).toHaveBeenCalledWith(expect.objectContaining({ positionId: '123' })));
-    fireEvent.input(screen.getByRole('slider', { name: '撤出比例' }), { target: { value: '50' } });
-    expect(screen.getAllByText('50%').length).toBeGreaterThan(0);
-    expect(screen.getByText('你将获得')).toBeTruthy();
-    expectTextIncludes('BNB --');
-    expectTextIncludes('USDT --');
-    expect(screen.getByRole('button', { name: '领取手续费' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '销毁空仓位' })).toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: '领取手续费' }));
-    await waitFor(() => expect(buildCollectFeesTx).toHaveBeenCalledWith(expect.objectContaining({ positionId: '123' })));
-  });
-
-  it('shows Uniswap V4 CL position management after auto discovery selects a position id', async () => {
-    const getUserPosition = vi.fn(async () => ({
-      hasPosition: true,
-      positionIds: ['456'],
-      lpBalance: '0',
-    }));
-    registerLiquidityAdapter('uniswap-v4', async () => ({
-      dexType: 'uniswap-v4',
-      getPool: vi.fn(async () => ({
-        status: 'exists' as const,
-        poolId: '0x1111111111111111111111111111111111111111111111111111111111111111' as `0x${string}`,
-        token0: '0x0000000000000000000000000000000000000000' as `0x${string}`,
-        token1: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48' as `0x${string}`,
-        totalSupply: '10000',
-      })),
-      getUserPosition,
-      buildInitializePoolTx: vi.fn(),
-      buildAddLiquidityTx: vi.fn(),
-      buildRemoveLiquidityTx: vi.fn(),
-      buildCollectFeesTx: vi.fn(),
-      buildBurnPositionTx: vi.fn(),
-    }));
-
-    render(
-      <LiquidityPage
-        chainId={1}
-        wallet={{ account: '0x1111111111111111111111111111111111111111', chainId: 1 } as never}
-      />,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'Uniswap V4' }));
-    await selectEthUsdcPair();
-    queryPair();
-
-    expect(await screen.findByText('系统会自动发现当前钱包的 V4 CL 仓位；如未命中，可手动输入 NFT ID 作为兜底。')).toBeTruthy();
-    await waitFor(() => expect(getUserPosition).toHaveBeenCalledWith(expect.objectContaining({ positionId: undefined })));
-
-    await waitFor(() => expect(getUserPosition).toHaveBeenCalledWith(expect.objectContaining({ positionId: '456' })));
-    expect(screen.getByRole('button', { name: '领取手续费' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '销毁空仓位' })).toBeNull();
-  });
-
-  it('reads Pancake Infinity Bin positions automatically and keeps explicit token ids as fallback', async () => {
-    const getUserPosition = vi.fn(async () => ({
-      hasPosition: true,
-      positionIds: ['8388607', '8388608'],
-      lpBalance: '4000',
-      binIds: ['8388607', '8388608'],
-      binAmounts: ['1000', '3000'],
-    }));
-    registerLiquidityAdapter('pancake-v4', async () => ({
-      dexType: 'pancake-v4',
-      getPool: vi.fn(async () => ({
-        status: 'exists' as const,
-        poolId: '0x1111111111111111111111111111111111111111111111111111111111111111' as `0x${string}`,
-        token0: '0x0000000000000000000000000000000000000000' as `0x${string}`,
-        token1: '0x55d398326f99059ff775485246999027b3197955' as `0x${string}`,
-        activeId: 8388608,
-      })),
-      getUserPosition,
-      buildAddLiquidityTx: vi.fn(),
-      buildRemoveLiquidityTx: vi.fn(),
-    }));
-
-    render(
-      <LiquidityPage
-        chainId={56}
-        wallet={{ account: '0x1111111111111111111111111111111111111111', chainId: 56 } as never}
-      />,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap Infinity' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Bin 0.0067%' }));
-    await selectBnbUsdtPair();
-    queryPair();
-
-    expect(await screen.findByText('系统会自动发现当前钱包的 Bin tokenIds；如未命中，可手动输入多个 ID，用英文逗号分隔。')).toBeTruthy();
-    await waitFor(() => expect(getUserPosition).toHaveBeenCalledWith(expect.objectContaining({ binIds: undefined })));
-    fireEvent.input(screen.getByPlaceholderText('8388607,8388608'), { target: { value: '8388607,8388608' } });
-
-    await waitFor(() =>
-      expect(getUserPosition).toHaveBeenCalledWith(expect.objectContaining({ binIds: ['8388607', '8388608'] })),
-    );
+    expect(screen.queryByRole('option', { name: 'Uniswap V4' })).toBeNull();
+    expect(uniswapV4GetPool).not.toHaveBeenCalled();
   });
 });

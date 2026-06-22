@@ -18,7 +18,7 @@
   - 链上交易优先复用 `src/wallet/transactions.ts`、`src/liquidity/liquidity-transactions.ts`。
 - `docs/project-status.md`
   - 当前已实现交易 hash 展示、区块浏览器跳转、本地交易历史。
-  - 当前流动性页面已支持 V2/V3/V4 添加、撤出、领取和部分空仓位清理。
+  - 当前流动性页面展示 V2/V3 添加、撤出、领取和部分空仓位清理；V4 / Pancake Infinity 能力保留但入口临时隐藏，等待后续重新启用。
 - `docs/performance-budget.md`
   - 新增全局提示组件和历史弹层改造后必须重新执行 `npm run build` 并同步 gzip 体积。
 

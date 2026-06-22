@@ -4,6 +4,7 @@ import { compactAddress } from '../tokens/address-format';
 import { useTxNotifications } from '../tx/use-tx-notifications';
 import type { TxNotificationStatus } from '../tx/tx-notifications';
 import { CopyIconButton } from './CopyIconButton';
+import { DexProtocolIconGroup } from './DexProtocolIcon';
 import { ExplorerIcon } from './ExplorerIcon';
 
 const statusKey: Record<TxNotificationStatus, string> = {
@@ -35,7 +36,11 @@ export function TxToast() {
               </button>
             </div>
             <strong class="tx-toast-title">{notification.title}</strong>
-            {notification.description ? <p class="tx-toast-description">{notification.description}</p> : null}
+            {notification.description ? (
+              <p class="tx-toast-description">
+                <DexProtocolIconGroup label={notification.description} />
+              </p>
+            ) : null}
             {notification.txHash ? (
               <div class="tx-toast-hash">
                 {explorerUrl ? (

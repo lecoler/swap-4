@@ -457,7 +457,7 @@ Expected:
 - V2 已进入可提交交易的基础版本：支持交易对查询、仓位读取、添加/撤出 tx 构造、授权检查与钱包提交。
 - V3 已进入第一版可提交交易基础版本：支持交易对查询、缺失池子初始化、默认全区间或原始 tick 区间添加流动性、自动发现当前钱包在已选 pair + fee 下的 position、撤出流动性、领取手续费和销毁空仓位。
 - V3 已补充“按价格输入上下界”的友好区间 UI；价格输入会自动换算为按 tickSpacing 对齐的 raw tick，用户仍可手动编辑 raw tick。
-- V4 当前已开放 BSC PancakeSwap Infinity 与官方 Uniswap V4：Pancake Infinity 支持 CL/Bin 池查询、初始化、添加流动性和手动仓位管理；Uniswap V4 支持配置链上的 CL 池查询、初始化、添加流动性和手动 NFT 仓位管理。没有索引器时，V3/V4 仓位仍按“用户选定交易对后输入/选择 position id”的方式处理。
+- V4 / Pancake Infinity 的配置、adapter、仓位自动发现和交易构造能力已保留，但当前管理/添加入口已通过 `enabled=false` 临时隐藏；后续重新开放前需要重新验收 V4/Bin UI、添加、撤出和仓位发现流程。
 
 ---
 

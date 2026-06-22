@@ -411,7 +411,7 @@ Expected: FAIL。
 
 **Step 3: 接入图标**
 
-- 从 MuskSwap 选一个稳定 OpenFour 默认图标；如果没有确定品牌图标，先使用 `OpenFour` 文本和默认池图标，TODO 后续替换。
+- OpenFour 已接入本地池图标：`Cubepeg`、`Goplus Creator Incentives`、`Goplus SkillRoyalty`、`Likwid Dex`；未匹配时使用默认 `fourmemev2.jpeg`。
 - `asset-manifest.ts` 增加 `openfour` 映射。
 
 **Step 4: 验证**
@@ -560,4 +560,4 @@ git commit -m "docs: document openfour internal swap support"
 
 - 状态：已执行。
 - 已实现：OpenFour 作为第三个内盘 lazy `QuoteSource` 接入，支持 BSC `tokens()` + `tokenPhase()` 检测、`quoteAsset` 自动校正、BNB/WBNB 等价匹配、买入 exactIn/exactOut、卖出 exactIn、卖出 exactOut 拒绝、交易构造、授权复用、交易明细和回归测试。
-- 后续：如拿到正式 OpenFour 品牌图标，可替换当前临时复用的 FourMeme 本地图标；其余边界状态按真实样本补充。
+- 后续：OpenFour 相关本地图标已补入；其余边界状态按真实样本补充。

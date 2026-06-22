@@ -10,7 +10,7 @@ describe('TxToast', () => {
   });
 
   it('renders transaction hash links and supports dismissing notifications', async () => {
-    render(<TxToast />);
+    const { container } = render(<TxToast />);
 
     await act(async () => {
       notifyTxSubmitted({
@@ -24,6 +24,8 @@ describe('TxToast', () => {
 
     expect(await screen.findByRole('region', { name: '链上交易提示' })).toBeTruthy();
     expect(screen.getByText('领取收益')).toBeTruthy();
+    expect(screen.queryByText('PancakeSwap V3')).toBeNull();
+    expect(container.querySelector('.tx-toast-description img')?.getAttribute('src')).toBe('/assets/pools/pancakev3.jpeg');
     const link = screen.getByRole('link', { name: '在区块浏览器查看交易' }) as HTMLAnchorElement;
     expect(link.href).toContain(`https://bscscan.com/tx/0x${'a'.repeat(64)}`);
 

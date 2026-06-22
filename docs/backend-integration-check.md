@@ -1,6 +1,6 @@
 # MomoSwap 后端与链上接入检查
 
-更新时间：2026-06-19
+更新时间：2026-06-22
 
 ## 当前状态
 
@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | 普通兑换询价 | `QuoteEngine` static call | 前端用 `quoteBestExactInput.staticCall` / `quoteBestExactOutput.staticCall` |
 | 普通兑换交易 | `SwapExecutor` 钱包交易 | 用户钱包直接向 `SwapExecutor` 发交易 |
-| ERC20 授权 | 前端读取 `allowance` 并 approve | spender 是 `SwapExecutor` |
+| ERC20 授权 | 前端读取 `allowance`，不足时 approve `uint256.max` | spender 是 `SwapExecutor`，是否不足仍按本次所需输入判断 |
 | BNB 输入 | `ZERO_ADDRESS` + tx `value` | BNB 用 `0x0000000000000000000000000000000000000000` 表示 |
 | 后端角色 | 后台服务 | 扫块、测试池子、自动注册合格 V4 池，不参与前端报价/签名/提交 |
 
@@ -63,7 +63,7 @@
 
 - 普通兑换默认使用 `QuoteEngine.quoteBestExactInput.staticCall`，再用 `SwapExecutor.swapExactInputWithRoute` 提交。
 - `QuoteEngine` 的 quote 函数不是 `view`，前端必须用 static call，不要发送 quote 交易。
-- BNB 使用 `ZERO_ADDRESS`；ERC20 输入需要 approve `SwapExecutor`。
+- BNB 使用 `ZERO_ADDRESS`；ERC20 输入先检查 `allowance` 是否覆盖本次所需输入，不足时 approve `SwapExecutor` 到 `uint256.max`。
 - `BNB / WBNB / USDT / USDC` 是当前 base token；两个 token 都不是 base token 时提示 `TOKEN_TO_TOKEN_NOT_ALLOWED`。
 - 新开盘池子只做 quote 轮询，不由前端注册池。
 - FourMeme / Flap 内盘报价和交易仍由前端直连各自合约，不回退旧 RouteFi Java API。

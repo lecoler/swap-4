@@ -323,6 +323,14 @@ button:disabled {
   width: 16px;
 }
 
+.dex-protocol-icon-group,
+.dex-protocol-icon {
+  align-items: center;
+  display: inline-flex;
+  gap: 4px;
+  line-height: 1;
+}
+
 .dex-type-value,
 .dex-type-segment,
 .dex-type-hop {
@@ -2330,22 +2338,35 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .route-details-button {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  align-items: center;
+  background: transparent;
+  border: 0;
   border-radius: 999px;
-  color: var(--accent);
+  color: var(--muted);
   cursor: pointer;
+  display: inline-flex;
   flex: 0 0 auto;
-  font-size: 12px;
-  font-weight: 800;
-  min-height: 26px;
-  padding: 4px 9px;
+  height: 20px;
+  justify-content: center;
+  padding: 0;
+  width: 20px;
 }
 
-.route-details-button:hover,
 .route-details-button:focus-visible {
   box-shadow: var(--focus-ring);
   outline: 0;
+}
+
+.route-details-icon {
+  display: block;
+  fill: none;
+  height: 15px;
+  margin: auto;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.2;
+  width: 15px;
 }
 
 .swap-settings-dialog .dialog-header {

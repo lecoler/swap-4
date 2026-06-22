@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { getPoolAsset } from '../assets/asset-manifest';
 import type { Token } from '../routefi/types';
 import { isHexAddress } from '../tokens/address-format';
 import { resolveTokenMetadataBatch } from '../tokens/token-metadata';
+import { DexProtocolIcon } from './DexProtocolIcon';
 import { RouteTokenSymbol } from './RouteTokenSymbol';
 
 interface RoutePathProps {
@@ -29,24 +29,16 @@ function compactSymbols(tokenIn?: Token, tokenOut?: Token): string[] {
   return [tokenIn?.symbol, tokenOut?.symbol].filter((item): item is string => Boolean(item));
 }
 
+function tokenHints(item: string | undefined, token: Token | undefined): string[] {
+  return [item, token?.symbol, token?.name].filter((value): value is string => Boolean(value));
+}
+
 function RouteHopArrow() {
   return (
     <svg class="route-hop-arrow-svg" viewBox="0 0 64 24" aria-hidden="true" focusable="false">
       <path d="M3 12H50" />
       <path d="M42 4C48 8 53 10 60 12C53 14 48 16 42 20" />
     </svg>
-  );
-}
-
-function RouteHopProtocolBadge({ protocol }: { protocol?: string }) {
-  if (!protocol) return null;
-  const poolAsset = getPoolAsset(protocol);
-  if (!poolAsset) return null;
-  return (
-    <span class="route-hop-badge" title={protocol} aria-label={protocol}>
-      {/* 路径箭头处只显示 DEX 图标，完整协议名保留在 title/aria-label 中。 */}
-      <img class="asset-icon dex-type-icon" src={poolAsset.src} alt="" />
-    </span>
   );
 }
 
@@ -105,6 +97,12 @@ export function RoutePath({
 
   if (!display.length) return <span>--</span>;
 
+  const resolveDisplayToken = (item: string): Token | undefined => {
+    if (!isHexAddress(item)) return undefined;
+    const normalized = item.toLowerCase();
+    return knownByAddress.get(normalized) ?? resolvedTokens[normalized];
+  };
+
   // 没有每跳协议时保留旧的纯文本路径，避免影响没有 DEX 明细的报价来源。
   if (!protocols?.some(Boolean)) {
     return (
@@ -135,7 +133,14 @@ export function RoutePath({
             {index > 0 ? (
               <span class="route-hop">
                 <RouteHopArrow />
-                <RouteHopProtocolBadge protocol={protocols[index - 1]} />
+                <DexProtocolIcon
+                  protocol={protocols[index - 1]}
+                  wrapperClassName="route-hop-badge"
+                  assetHints={[
+                    ...tokenHints(display[index - 1], resolveDisplayToken(display[index - 1])),
+                    ...tokenHints(item, resolveDisplayToken(item)),
+                  ]}
+                />
               </span>
             ) : null}
             <span class="route-token-node">

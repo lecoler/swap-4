@@ -10,6 +10,7 @@ export interface QuoteRate {
   amountOutUnits: string;
   updatedAt: number;
   source: 'seed' | 'confirmed';
+  quoteSource?: string;
 }
 
 function positive(value: string | undefined): value is string {
@@ -41,6 +42,7 @@ export function buildQuoteRate(
     amountOutUnits,
     updatedAt: now,
     source,
+    quoteSource: preview.source,
   };
 }
 

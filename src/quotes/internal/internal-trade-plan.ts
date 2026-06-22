@@ -10,6 +10,7 @@ import type { FourMemeRawQuote } from './fourmeme-quote-source';
 import type { FlapRawQuote } from './flap-quote-source';
 import type { OpenFourRawQuote } from './openfour-quote-source';
 import type { QuoteResult } from '../quote-source';
+import { MAX_UINT256_APPROVAL } from '../../wallet/approval';
 
 type InternalRawQuote = FourMemeRawQuote | FlapRawQuote | OpenFourRawQuote;
 
@@ -114,9 +115,15 @@ function buildFourMemeSwapTx(raw: FourMemeRawQuote, inputToken: Token): TxPayloa
   };
 }
 
+function resolveFlapContractQuoteToken(raw: FlapRawQuote): `0x${string}` {
+  // Flap 内部按 quoteTokenAddress 识别 WBNB 等计价币；UI 的原生币 ZERO_ADDRESS 只用于 value 支付。
+  return (raw.tokenInfo.quoteTokenAddress || raw.match.raisedTokenAddress) as `0x${string}`;
+}
+
 function buildFlapSwapTx(raw: FlapRawQuote, inputToken: Token): TxPayload {
-  const inputAddress = raw.match.isSell ? raw.match.mainTokenAddress : raw.match.raisedTokenAddress;
-  const outputAddress = raw.match.isSell ? raw.match.raisedTokenAddress : raw.match.mainTokenAddress;
+  const quoteTokenAddress = resolveFlapContractQuoteToken(raw);
+  const inputAddress = raw.match.isSell ? raw.match.mainTokenAddress : quoteTokenAddress;
+  const outputAddress = raw.match.isSell ? quoteTokenAddress : raw.match.mainTokenAddress;
   return {
     to: raw.contracts.contract,
     data: encodeFunctionData({
@@ -186,7 +193,8 @@ export async function buildInternalFinalQuote(options: BuildInternalFinalQuoteOp
   const inputAmount = raw.inputAmount;
   const allowance = await readAllowance(options.chainId, options.inputToken, options.account, spender);
   const needApprove = !isNativeToken(options.inputToken) && allowance < inputAmount;
-  const approveTx = needApprove ? buildApproveTx(options.inputToken, spender, inputAmount) : undefined;
+  // 授权触发仍按本次输入金额判断；真正 approve 使用无限额度，减少后续重复授权。
+  const approveTx = needApprove ? buildApproveTx(options.inputToken, spender, MAX_UINT256_APPROVAL) : undefined;
 
   return {
     finalQuoteId: `internal-${raw.kind}-${options.quote.requestKey}`,

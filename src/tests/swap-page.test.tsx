@@ -5,10 +5,11 @@ import { clearQuoteCache } from '../swap/quote-cache';
 import { storeTokenSelection } from '../swap/token-selection';
 import { SwapPage } from '../pages/swap/SwapPage';
 import { supportsAtomicBatch } from '../wallet/eip5792';
-import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx } from '../wallet/transactions';
+import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx, waitForSubmittedTxReceipt } from '../wallet/transactions';
 import { requestQuoteFromRegistry } from '../quotes/quote-polling';
 import { buildRouteFiOnchainFinalQuote } from '../routefi/onchain/final-quote';
 import { buildNativeWrapFinalQuote } from '../quotes/native-wrap/native-wrap-final-quote';
+import { readTokenBalance } from '../wallet/balances';
 import type { QuoteRequestContext, QuoteResult } from '../quotes/quote-source';
 import type { FinalQuote, PreviewQuote, Token } from '../routefi/types';
 import type { Eip1193Provider } from '../wallet/wallet-types';
@@ -21,6 +22,7 @@ vi.mock('../wallet/transactions', () => ({
     swapHash: '0x3333333333333333333333333333333333333333333333333333333333333333',
   })),
   submitSwapTx: vi.fn(async () => '0x3333333333333333333333333333333333333333333333333333333333333333'),
+  waitForSubmittedTxReceipt: vi.fn(async () => undefined),
 }));
 
 vi.mock('../wallet/eip5792', () => ({
@@ -41,6 +43,10 @@ vi.mock('../routefi/onchain/final-quote', () => ({
 
 vi.mock('../quotes/native-wrap/native-wrap-final-quote', () => ({
   buildNativeWrapFinalQuote: vi.fn(),
+}));
+
+vi.mock('../wallet/balances', () => ({
+  readTokenBalance: vi.fn(async () => '10'),
 }));
 
 const bnb: Token = {
@@ -257,6 +263,10 @@ describe('SwapPage quote timing', () => {
     vi.mocked(submitApproveTx).mockClear();
     vi.mocked(submitBatchedFinalQuote).mockClear();
     vi.mocked(submitSwapTx).mockClear();
+    vi.mocked(waitForSubmittedTxReceipt).mockClear();
+    vi.mocked(waitForSubmittedTxReceipt).mockResolvedValue(undefined);
+    vi.mocked(readTokenBalance).mockReset();
+    vi.mocked(readTokenBalance).mockResolvedValue('10');
     vi.mocked(requestQuoteFromRegistry).mockReset();
     vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) =>
       mockQuoteResult(context, options.requestKey),
@@ -367,6 +377,23 @@ describe('SwapPage quote timing', () => {
     expect(request.quoteSide).toBe('exactOut');
     expect(request.receiveAmount).toBe('300');
     expect(request.payAmount).toBe('');
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('0.992');
+  });
+
+  it('raises RouteFi exact-input receive estimates by 0.8% for display only', async () => {
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('302.4');
+    expect(previewCalls()[0][1].payAmount).toBe('1');
   });
 
   it('uses custom slippage above 10% when requesting a preview quote', async () => {
@@ -487,12 +514,12 @@ describe('SwapPage quote timing', () => {
       await vi.advanceTimersByTimeAsync(200);
     });
     await flushEffects();
-    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('300');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('302.4');
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
     await flushEffects();
 
-    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('600');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('604.8');
     expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy();
   });
 
@@ -507,11 +534,11 @@ describe('SwapPage quote timing', () => {
       await vi.advanceTimersByTimeAsync(200);
     });
     await flushEffects();
-    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('300');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('302.4');
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
     await flushEffects();
-    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('600');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('604.8');
 
     fireEvent.click(screen.getByRole('button', { name: /USDT/ }));
     expect(await screen.findByRole('dialog', { name: '选择接收代币' })).toBeTruthy();
@@ -575,7 +602,7 @@ describe('SwapPage quote timing', () => {
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
     await flushEffects();
 
-    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('600');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('604.8');
   });
 
   it('records a submitted trade without confirming critical risk', async () => {
@@ -636,6 +663,66 @@ describe('SwapPage quote timing', () => {
     });
   });
 
+  it('refreshes balances and clears inputs after a submitted swap transaction', async () => {
+    let resolveReceipt: (() => void) | undefined;
+    vi.mocked(waitForSubmittedTxReceipt).mockImplementation(
+      () => new Promise<void>((resolve) => {
+        resolveReceipt = resolve;
+      }),
+    );
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await flushEffects();
+    expect(readTokenBalance).toHaveBeenCalled();
+    const initialBalanceCallCount = vi.mocked(readTokenBalance).mock.calls.length;
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+
+    fireEvent.click(screen.getByRole('button', { name: '交易' }));
+    await flushEffects();
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await flushEffects();
+
+    expect(submitSwapTx).toHaveBeenCalledOnce();
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await flushEffects();
+    expect(vi.mocked(readTokenBalance).mock.calls.length).toBeGreaterThanOrEqual(initialBalanceCallCount + 2);
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('');
+    expect(waitForSubmittedTxReceipt).toHaveBeenCalledWith(
+      wallet,
+      '0x3333333333333333333333333333333333333333333333333333333333333333',
+    );
+
+    resolveReceipt?.();
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await flushEffects();
+    expect(vi.mocked(readTokenBalance).mock.calls.length).toBeGreaterThanOrEqual(initialBalanceCallCount + 4);
+  });
+
   it('submits native wrapper quotes without building a RouteFi final quote', async () => {
     const nativeFinalQuote: FinalQuote = {
       finalQuoteId: 'native-wrap-1',
@@ -676,7 +763,7 @@ describe('SwapPage quote timing', () => {
     });
     await flushEffects();
 
-    fireEvent.click(screen.getByRole('button', { name: '包装 BNB' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Swap' }));
     await flushEffects();
 
     await waitFor(() => expect(buildNativeWrapFinalQuote).toHaveBeenCalledWith(

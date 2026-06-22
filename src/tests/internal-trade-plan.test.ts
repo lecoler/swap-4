@@ -5,8 +5,10 @@ import { buildInternalFinalQuote } from '../quotes/internal/internal-trade-plan'
 import { flapAbi } from '../quotes/internal/flap-contracts';
 import { fourMemeAbi } from '../quotes/internal/fourmeme-contracts';
 import { openFourMemeAbi } from '../quotes/internal/openfour-contracts';
+import { ERC20_ABI } from '../routefi/onchain/abi';
 import type { QuoteResult } from '../quotes/quote-source';
 import type { Token } from '../routefi/types';
+import { MAX_UINT256_APPROVAL } from '../wallet/approval';
 
 const readContractMock = vi.hoisted(() => vi.fn());
 
@@ -22,6 +24,12 @@ const usdt: Token = {
   chainId: 56,
   address: '0x55d398326f99059ff775485246999027b3197955',
   symbol: 'USDT',
+  decimals: 18,
+};
+const wbnb: Token = {
+  chainId: 56,
+  address: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c',
+  symbol: 'WBNB',
   decimals: 18,
 };
 const fourToken: Token = {
@@ -158,6 +166,10 @@ describe('buildInternalFinalQuote', () => {
 
     expect(finalQuote.needApprove).toBe(true);
     expect(finalQuote.approveTx?.to).toBe(fourToken.address);
+    const approval = decodeFunctionData({ abi: ERC20_ABI, data: finalQuote.approveTx!.data });
+    expect(approval.functionName).toBe('approve');
+    expect((approval.args?.[0] as string).toLowerCase()).toBe('0x5c952063c7fc8610ffdb798152d69f0b9550762b');
+    expect(approval.args?.[1]).toBe(MAX_UINT256_APPROVAL);
     expect(decoded.functionName).toBe('sellToken');
     expect(decoded.args?.[0]?.toLowerCase()).toBe(fourToken.address.toLowerCase());
     expect(decoded.args?.slice(1)).toEqual([105n, 300n]);
@@ -194,6 +206,10 @@ describe('buildInternalFinalQuote', () => {
 
     expect(finalQuote.needApprove).toBe(true);
     expect(finalQuote.approveTx?.to).toBe(usdt.address);
+    const approval = decodeFunctionData({ abi: ERC20_ABI, data: finalQuote.approveTx!.data });
+    expect(approval.functionName).toBe('approve');
+    expect((approval.args?.[0] as string).toLowerCase()).toBe('0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0');
+    expect(approval.args?.[1]).toBe(MAX_UINT256_APPROVAL);
     expect(finalQuote.swapTx.value).toBeUndefined();
     expect(decoded.functionName).toBe('swapExactInput');
     const params = decoded.args?.[0] as {
@@ -210,6 +226,76 @@ describe('buildInternalFinalQuote', () => {
     });
     expect(params.inputToken.toLowerCase()).toBe(usdt.address.toLowerCase());
     expect(params.outputToken.toLowerCase()).toBe(flapToken.address.toLowerCase());
+  });
+
+  it('uses Flap quote token address for native buy transaction params while sending native value', async () => {
+    const quote = {
+      sourceId: 'flap',
+      requestKey: 'flap-native-buy',
+      routeLabel: 'Flap',
+      routeTokens: [bnb.address, flapToken.address],
+      raw: {
+        kind: 'flap',
+        match: {
+          kind: 'flap',
+          mainTokenAddress: flapToken.address,
+          raisedTokenAddress: bnb.address,
+          isSell: false,
+        },
+        contracts: {
+          owner: '0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0',
+          contract: '0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0',
+        },
+        tokenInfo: { quoteTokenAddress: wbnb.address },
+        inputAmount: 100n,
+        outputAmount: 200n,
+        minOutputAmount: 198n,
+      },
+    } as QuoteResult;
+
+    const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: bnb, account });
+    const decoded = decodeFunctionData({ abi: flapAbi, data: finalQuote.swapTx.data });
+    const params = decoded.args?.[0] as { inputToken: string; outputToken: string };
+
+    expect(finalQuote.needApprove).toBe(false);
+    expect(finalQuote.swapTx.value).toBe('100');
+    expect(params.inputToken.toLowerCase()).toBe(wbnb.address.toLowerCase());
+    expect(params.outputToken.toLowerCase()).toBe(flapToken.address.toLowerCase());
+  });
+
+  it('uses Flap quote token address for native sell output transaction params', async () => {
+    readContractMock.mockResolvedValue(10n);
+    const quote = {
+      sourceId: 'flap',
+      requestKey: 'flap-native-sell',
+      routeLabel: 'Flap',
+      routeTokens: [flapToken.address, bnb.address],
+      raw: {
+        kind: 'flap',
+        match: {
+          kind: 'flap',
+          mainTokenAddress: flapToken.address,
+          raisedTokenAddress: bnb.address,
+          isSell: true,
+        },
+        contracts: {
+          owner: '0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0',
+          contract: '0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0',
+        },
+        tokenInfo: { quoteTokenAddress: wbnb.address },
+        inputAmount: 100n,
+        outputAmount: 90n,
+        minOutputAmount: 88n,
+      },
+    } as QuoteResult;
+
+    const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: flapToken, account });
+    const decoded = decodeFunctionData({ abi: flapAbi, data: finalQuote.swapTx.data });
+    const params = decoded.args?.[0] as { inputToken: string; outputToken: string };
+
+    expect(finalQuote.needApprove).toBe(true);
+    expect(params.inputToken.toLowerCase()).toBe(flapToken.address.toLowerCase());
+    expect(params.outputToken.toLowerCase()).toBe(wbnb.address.toLowerCase());
   });
 
   it('builds an OpenFour native exact-input buy transaction', async () => {
@@ -323,6 +409,10 @@ describe('buildInternalFinalQuote', () => {
 
     expect(finalQuote.needApprove).toBe(true);
     expect(finalQuote.approveTx?.to).toBe(openToken.address);
+    const approval = decodeFunctionData({ abi: ERC20_ABI, data: finalQuote.approveTx!.data });
+    expect(approval.functionName).toBe('approve');
+    expect((approval.args?.[0] as string).toLowerCase()).toBe('0xebe7b6c1089d9f72ad07f34e36d898e44e5e27f3');
+    expect(approval.args?.[1]).toBe(MAX_UINT256_APPROVAL);
     expect(decoded.functionName).toBe('sell');
     expect(decoded.args?.[0]?.toLowerCase()).toBe(openToken.address.toLowerCase());
     expect(decoded.args?.slice(1)).toEqual([100n, 88n, 0n, '0x']);

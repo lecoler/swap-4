@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-06-20
+更新时间：2026-06-22
 
 本文档用于记录当前项目已经沉淀的统一组件、hooks 和工具方法。新增页面、弹层或业务流程前，应先检查本文档，优先复用既有能力，避免在页面内重复实现相同交互、状态和交易流程。
 
@@ -41,17 +41,18 @@
 | `LoadingInline` | `src/components/LoadingInline.tsx` | 行内加载状态 | `Button`、`TokenSelector`、`LiquidityPage` |
 | `CopyIconButton` | `src/components/CopyIconButton.tsx` | 复制地址、hash 或文本；复制成功后在图标上方显示“已复制”轻弹层 | `TokenAddressLine`、`WalletDetailsDialog`、`TradeHistoryDialog`、`TokenRiskDialog`、`TxToast` |
 | `TokenAddressLine` | `src/components/TokenAddressLine.tsx` | 代币地址展示和复制 | `TokenSelector`、`ManageTokensDialog` |
-| `NetworkDialog` | `src/components/NetworkDialog.tsx` | 网络选择和切换钱包网络 | `AppShell` |
+| `NetworkDialog` | `src/components/NetworkDialog.tsx` | 网络选择和切换钱包网络；当前只展示 `getSelectableChains()` 返回的 BSC | `AppShell` |
 | `WalletDialog` | `src/components/WalletDialog.tsx` | 钱包连接入口 | `AppShell` |
 | `WalletDetailsDialog` | `src/components/WalletDetailsDialog.tsx` | 当前钱包地址、网络和断开连接 | `AppShell` |
 | `ManageTokensDialog` | `src/components/ManageTokensDialog.tsx` | 自定义代币管理 | `SwapPage` |
 | `TradeHistoryDialog` | `src/components/TradeHistoryDialog.tsx` | 本地链上历史记录，支持 Swap、授权、流动性等记录和 hash 跳转 | `AppShell` |
 | `TxProgress` | `src/components/TxProgress.tsx` | 交易提交过程、hash 和状态展示 | `SwapPanel` |
 | `TxToast` | `src/components/TxToast.tsx` | 全局链上交易提示，展示状态、hash、复制和区块浏览器跳转 | `AppShell` |
+| `DexProtocolIcon`、`DexProtocolIconGroup` | `src/components/DexProtocolIcon.tsx` | DEX 类型图标展示，复用 `getPoolAsset`，支持多跳 label 拆分、FSTSwap/OpenFour 特定图标和非 DEX 文案回退 | `RoutePath`、`TradeHistoryDialog`、`TxToast` |
 | `SwapPanel` | `src/components/SwapPanel.tsx` | 兑换主面板组合 | `SwapPage` |
 | `SwapSettingsDialog` | `src/components/SwapSettingsDialog.tsx` | 主题、节省 Gas、默认交易速度、滑点等完整交易设置 | `SwapPage`、`LiquidityPage` |
-| `QuoteDetails` | `src/components/QuoteDetails.tsx` | 价格、滑点、手续费、路径等交易明细；当 route path 已带每跳协议时隐藏旧 DEX 类型行；RouteFi route 有 `legs[]` 时显示高级详情入口 | `SwapPage` |
-| `RoutePath` | `src/components/RoutePath.tsx` | 兑换路径展示，支持每跳协议图标 badge 和内联 SVG 箭头；16px DEX 图标无底色浮在箭头左上方，箭头与币符同线对齐，完整协议名保留在 `title` / `aria-label` 中，RouteFi / FourMeme / OpenFour / Flap 均复用 | `QuoteDetails` |
+| `QuoteDetails` | `src/components/QuoteDetails.tsx` | 价格、滑点、手续费、路径等交易明细；当 route path 已带每跳协议时隐藏旧 DEX 类型行；RouteFi route 有 `legs[]` 时显示放大镜高级详情入口 | `SwapPage` |
+| `RoutePath` | `src/components/RoutePath.tsx` | 兑换路径展示，支持每跳协议图标 badge 和内联 SVG 箭头；16px DEX 图标无底色浮在箭头左上方，箭头与币符同线对齐，完整协议名保留在 `title` / `aria-label` 中；FSTSwap、本地 OpenFour 特定 token 图标、FourMeme、OpenFour 默认图标和 Flap 均复用 `DexProtocolIcon` | `QuoteDetails` |
 | `RouteFiAdvancedRouteDialog` | `src/components/RouteFiAdvancedRouteDialog.tsx` | RouteFi 高级路线详情弹层，按需加载；按 `route.legs[]` 展示 venue、tokenIn/tokenOut、pool/poolId、fee、adapter、hooks、tickSpacing、quoteEnabled/swapEnabled 和 route hash，并复用 `CopyIconButton` | `SwapPage` |
 | `TokenRiskDialog` | `src/components/TokenRiskDialog.tsx` | GoPlus 风险详情，风险检查项说明统一复用 `Tooltip` | `SwapPage` |
 | `SwapChartDialog` | `src/components/SwapChartDialog.tsx` | K 线弹层，数据读取复用 `useKlineData` | `SwapPage` |
@@ -63,10 +64,10 @@
 
 | Hook | 路径 | 复用场景 | 当前主要使用位置 |
 | --- | --- | --- | --- |
-| `useLiquidityDexSelection` | `src/liquidity/use-liquidity-dex-selection.ts` | 根据链和配置维护 DEX、版本、费率、Bin Step 选择 | `LiquidityPage` |
+| `useLiquidityDexSelection` | `src/liquidity/use-liquidity-dex-selection.ts` | 根据链和配置维护 DEX、版本和费率选择；当前只暴露 `enabled=true` 的 V2/V3 配置，V4 / Pancake Infinity 配置暂时保留但不展示 | `LiquidityPage` |
 | `useLiquidityTokenRegistry` | `src/liquidity/use-liquidity-token-registry.ts` | 合并内置、自定义和当前池代币，并提供代币解析 | `LiquidityPage` |
 | `useLiquidityPoolLookup` | `src/liquidity/use-liquidity-pool-lookup.ts` | 按 DEX、版本、代币和费率查询池地址与池状态，并支持交易成功后手动刷新 | `LiquidityPage` |
-| `useLiquidityPositionLookup` | `src/liquidity/use-liquidity-position-lookup.ts` | 查询钱包在 V2/V3/V4/Infinity 下的仓位、余额和可管理状态；V4 CL / Pancake Infinity Bin 允许空手动 ID 进入 adapter 自动发现，并支持交易成功后手动刷新 | `LiquidityPage` |
+| `useLiquidityPositionLookup` | `src/liquidity/use-liquidity-position-lookup.ts` | 查询钱包在 V2/V3/V4/Infinity 下的仓位、余额和可管理状态；V4 CL / Pancake Infinity Bin 自动发现能力保留，但当前 V4 入口已临时隐藏；支持交易成功后手动刷新 | `LiquidityPage` |
 | `useLiquidityTokenBalances` | `src/liquidity/use-liquidity-token-balances.ts` | 读取流动性代币 A/B 的钱包余额，并复用钱包层缓存、Multicall、回退逻辑和手动刷新 | `LiquidityPage` |
 | `useLiquiditySubmit` | `src/liquidity/use-liquidity-submit.ts` | 统一维护流动性提交状态、hash、错误格式化和提交中状态 | `LiquidityPage` |
 
@@ -113,6 +114,8 @@
 | `buildTokenRegistry`、`findTokenInRegistry` | `src/tokens/token-registry.ts` | 构建代币索引、按地址查找代币 | `SwapPage`、`LiquidityPage` |
 | `readTokenBalance`、`readTokenBalanceInfo`、`readTokenBalancesInfoMulticall` | `src/wallet/balances.ts` | 原生币/ERC20 余额读取和批量读取 | `SwapPage`、`LiquidityPage` |
 | `getGasSpeedOptions`、`getStoredGasSpeedKey`、`storeGasSpeedKey` | `src/wallet/gas-speed.ts` | 默认交易速度档位、按链持久化、GWEI/wei 转换 | `SwapPage`、`LiquidityPage` |
+| `getSelectableChains`、`isSelectableChainId` | `src/config/chains.ts` | 当前可在 UI 选择并可自动同步为项目链的网络白名单；暂只开放 BSC，其他链配置保留给图标、历史和后续恢复 | `AppShell`、`NetworkDialog` |
+| `buildQuoteRate`、`estimateAmountIn`、`estimateAmountOut` | `src/swap/quote-estimate.ts` | 已确认报价的 UI-only 本地估算；`QuoteRate.quoteSource` 用于区分 RouteFi / native-wrap / 内盘，RouteFi 展示层再按方向应用 0.8% 偏移 | `SwapPage` |
 | `useGasSpeedSettings` | `src/wallet/use-gas-speed-settings.ts` | 从当前钱包节点查询默认 gas price，并维护用户选择 | `SwapPage`、`LiquidityPage` |
 | `getStoredGasSavingBatchEnabled`、`storeGasSavingBatchEnabled` | `src/wallet/batch-settings.ts` | 全局“节省 Gas”批量交易偏好，默认关闭并持久化 | `SwapPage`、`LiquidityPage` |
 | `useBatchSettings` | `src/wallet/use-batch-settings.ts` | 检测当前钱包 atomic batch 能力，并维护“节省 Gas”开关可用态和有效值 | `SwapPage`、`LiquidityPage` |
@@ -122,14 +125,15 @@
 | `NativeWrapQuoteSource` | `src/quotes/native-wrap/native-wrap-quote-source.ts` | 原生主币与 wrapped native 直接互转的 1:1 本地报价源，优先级高于 RouteFi / 内盘，不展示 DEX 协议路径 | `SwapPage` 的默认 `QuoteSource` registry |
 | `buildNativeWrapFinalQuote` | `src/quotes/native-wrap/native-wrap-final-quote.ts` | 构造标准 WETH9 `deposit()` / `withdraw(uint256)` 单笔交易，不需要 approve，不进入 `SwapExecutor`；提交时按需动态加载 | `SwapPage` |
 | `FourMemeQuoteSource` | `src/quotes/internal/fourmeme-quote-source.ts` | BSC FourMeme 内盘 lazy 报价源，支持买入/卖出 exactIn，并支持下方输入 exactOut；买入 exactOut 走 helper `tryBuy(amount,0)`，卖出 exactOut 以最大可支付主币数量和最小募集币金额保护交易 | `SwapPage` 的默认 `QuoteSource` registry |
-| `FlapQuoteSource` | `src/quotes/internal/flap-quote-source.ts` | BSC Flap 内盘 lazy 报价源，仅支持 exactIn；exactOut 明确拒绝且页面会把接收输入框设为只读，避免回退普通 RouteFi | `SwapPage` 的默认 `QuoteSource` registry |
+| `FlapQuoteSource` | `src/quotes/internal/flap-quote-source.ts` | BSC Flap 内盘 lazy 报价源，仅支持 exactIn；exactOut 明确拒绝且页面会把接收输入框设为只读；报价先读 `getTokenV7`，合约参数使用 `quoteTokenAddress` 而不是 UI 原生币 `ZERO_ADDRESS`，避免回退普通 RouteFi | `SwapPage` 的默认 `QuoteSource` registry |
 | `OpenFourQuoteSource` | `src/quotes/internal/openfour-quote-source.ts` | BSC OpenFour 内盘 lazy 报价源，链上读取 `tokens()`、`tokenPhase()`、helper estimate 和流动性快照；支持买入 exactIn/exactOut、卖出 exactIn，卖出 exactOut 明确拒绝 | `SwapPage` 的默认 `QuoteSource` registry |
 | `resolveInternalPool`、`resolveInternalPairCorrection` | `src/quotes/internal/internal-pool-resolver.ts` | Four/Flap owner 检测、OpenFour `quoteAsset` 自动校正、BNB/WBNB 等价匹配；命中内盘后不回退普通 RouteFi | `SwapPage` 代币选择与内盘 source |
-| `buildInternalFinalQuote` | `src/quotes/internal/internal-trade-plan.ts` | FourMeme / OpenFour / Flap 内盘交易构造和 ERC20 approve 检查；FourMeme 使用 `buyTokenAMAP`、`buyToken`、`sellToken`，OpenFour 使用 `buyByBudget`、`buy`、`sell`，Flap 使用 `swapExactInput` | `SwapPage` 提交前动态加载 |
+| `buildInternalFinalQuote` | `src/quotes/internal/internal-trade-plan.ts` | FourMeme / OpenFour / Flap 内盘交易构造和 ERC20 approve 检查；allowance 按本次所需输入判断，不足时对内盘合约授权 `uint256.max`；FourMeme 使用 `buyTokenAMAP`、`buyToken`、`sellToken`，OpenFour 使用 `buyByBudget`、`buy`、`sell`，Flap 使用 `swapExactInput` 且原生币侧用 `quoteTokenAddress` 构造 calldata、仅通过 tx `value` 传原生币 | `SwapPage` 提交前动态加载 |
 | `RouteFiOnchainQuoteSource` | `src/quotes/routefi-onchain-quote-source.ts` | BSC 普通兑换 RouteFi CA 询价源，使用 `QuoteEngine` static call，并把 `{ params, quote, config }` raw 数据交给 final quote builder；按 route leg 的 `protocolType` 输出具体 DEX 标签 | `SwapPage` 的默认 `QuoteSource` registry |
 | `ProtocolType`、`routeFiVenueKey`、`buildRouteFiRouteLabel`、`buildRouteFiProtocolLabels` | `src/routefi/onchain/protocol-label.ts` | RouteFi Onchain route leg 协议和 venue 映射；`protocolType=0` 优先按 `venueKey` 细分 Pancake V2 / FSTSwap，交易详情通过 `RoutePath` 在每跳箭头段只显示 DEX 图标 | `RouteFiOnchainQuoteSource`、`RoutePath`、`RouteFiAdvancedRouteDialog` |
 | `decodeRouteFiAdapterData`、`buildRouteFiAdvancedRouteDetails` | `src/routefi/onchain/adapter-data.ts`、`src/routefi/onchain/route-details.ts` | RouteFi 高级路线详情解析工具；对 Infinity / UniV4 decode `adapterData` 读取 `poolId`、hooks、tickSpacing 等，V2/V3 保留 `leg.pool` | `RouteFiAdvancedRouteDialog` |
-| `buildRouteFiOnchainFinalQuote` | `src/routefi/onchain/final-quote.ts` | 将 RouteFi Onchain quote 转成 `SwapExecutor` swap calldata，并按 allowance 生成可选 approve tx，兼容现有 `FinalQuote`、gas overrides 和 EIP-5792 批量路径；关闭“节省 Gas”时，`SwapPage` 会在报价确认后预检授权并主动展示授权按钮 | `SwapPage` 提交前或非批量授权预检时动态加载 |
+| `buildRouteFiOnchainFinalQuote` | `src/routefi/onchain/final-quote.ts` | 将 RouteFi Onchain quote 转成 `SwapExecutor` swap calldata，并按 allowance 生成可选 approve tx；allowance 按本次所需输入判断，不足时对 `SwapExecutor` 授权 `uint256.max`；兼容现有 `FinalQuote`、gas overrides 和 EIP-5792 批量路径；关闭“节省 Gas”时，`SwapPage` 会在报价确认后预检授权并主动展示授权按钮 | `SwapPage` 提交前或非批量授权预检时动态加载 |
+| `MAX_UINT256_APPROVAL` | `src/wallet/approval.ts` | Swap 授权统一使用的 `uint256.max` 常量；RouteFi 和内盘 final quote builder 共用，避免按实际交易数量重复授权 | `buildRouteFiOnchainFinalQuote`、`buildInternalFinalQuote` |
 | `submitAtomicBatchIfAvailable` | `src/wallet/tx-batch.ts` | 钱包支持且“节省 Gas”开启时提交原子批量交易，支持 gas overrides | `SwapPage`、流动性交易流程 |
 | `notifyTxSubmitted`、`notifyTx`、`useTxNotifications` | `src/tx/tx-notifications.ts`、`src/tx/use-tx-notifications.ts` | 全局链上交易提示 store 和订阅 hook | `SwapPage`、`LiquidityPage`、`TxToast` |
 | `readTradeHistory`、`saveTradeRecord`、`clearTradeHistory` | `src/history/trade-history.ts` | 本地链上历史记录存储，兼容旧 Swap 记录并支持授权、批量和流动性动作 | `AppShell`、`SwapPage`、`LiquidityPage` |
@@ -143,7 +147,7 @@
 | --- | --- | --- |
 | `ManageLiquidityPanel` | `src/liquidity/components/ManageLiquidityPanel.tsx` | 管理 tab 面板包含查询结果、移除、V3 领取收益、V4 领取手续费和空仓位销毁，后续应从页面编排中拆出 |
 
-V3 添加流动性简化流程已落地；V4/Bin range 输入抽取仍暂缓，详见 `docs/todo.md`。
+V3 添加流动性简化流程已落地；V4 / Pancake Infinity 管理和添加入口已临时隐藏，V4/Bin range 输入抽取仍暂缓，详见 `docs/todo.md`。
 
 ## 文档维护规则
 

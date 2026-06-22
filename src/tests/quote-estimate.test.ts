@@ -27,6 +27,7 @@ describe('quote estimate', () => {
         previewQuoteId: 'pq_1',
         quoteSide: 'EXACT_INPUT',
         expectedAmountOut: '300000000000000000000',
+        source: 'routefi-onchain',
       },
       'confirmed',
       1000,
@@ -36,6 +37,7 @@ describe('quote estimate', () => {
       amountInUnits: '1000000000000000000',
       amountOutUnits: '300000000000000000000',
       source: 'confirmed',
+      quoteSource: 'routefi-onchain',
     });
   });
 

@@ -66,6 +66,8 @@ const gecko = new GeckoTerminalClient(env.geckoTerminalBaseUrl);
 const goPlus = new GoPlusClient(env.riskApiBaseUrl);
 const QUOTE_DEBOUNCE_MS = 200;
 const SEED_QUOTE_DELAY_MS = 300;
+const ROUTEFI_DISPLAY_OFFSET_BPS = 80n;
+const BPS_DENOMINATOR = 10_000n;
 
 const loadTokenSelector = () => import('../../components/TokenSelector').then((module) => module.TokenSelector);
 const loadManageTokensDialog = () => import('../../components/ManageTokensDialog').then((module) => module.ManageTokensDialog);
@@ -163,14 +165,34 @@ async function buildFinalQuoteForSource(input: {
   });
 }
 
+function roundUpDiv(numerator: bigint, denominator: bigint): bigint {
+  return (numerator + denominator - 1n) / denominator;
+}
+
+function routeFiDisplayAmount(value: string | undefined, quoteSource: string | undefined, side: 'pay' | 'receive'): string | undefined {
+  if (!value || quoteSource !== 'routefi-onchain') return value;
+  try {
+    const raw = BigInt(value);
+    if (raw <= 0n) return value;
+    // 该偏移只用于界面预估值展示，不能回写到 quote、滑点保护或交易 calldata。
+    return side === 'receive'
+      ? roundUpDiv(raw * (BPS_DENOMINATOR + ROUTEFI_DISPLAY_OFFSET_BPS), BPS_DENOMINATOR).toString()
+      : ((raw * (BPS_DENOMINATOR - ROUTEFI_DISPLAY_OFFSET_BPS)) / BPS_DENOMINATOR).toString();
+  } catch {
+    return value;
+  }
+}
+
 function previewOutput(preview: PreviewQuote | undefined, tokenOut: Token | undefined): string {
   const value = preview?.expectedAmountOut ?? preview?.requestedAmountOut;
-  return value && tokenOut ? limitDecimalPlaces(unitsToDecimal(value, tokenOut.decimals), tokenOut.decimals) : '';
+  const displayValue = routeFiDisplayAmount(value, preview?.source, 'receive');
+  return displayValue && tokenOut ? limitDecimalPlaces(unitsToDecimal(displayValue, tokenOut.decimals), tokenOut.decimals) : '';
 }
 
 function previewInput(preview: PreviewQuote | undefined, tokenIn: Token | undefined): string {
   const value = preview?.requiredAmountIn ?? preview?.maxAmountIn;
-  return value && tokenIn ? limitDecimalPlaces(unitsToDecimal(value, tokenIn.decimals), tokenIn.decimals) : '';
+  const displayValue = routeFiDisplayAmount(value, preview?.source, 'pay');
+  return displayValue && tokenIn ? limitDecimalPlaces(unitsToDecimal(displayValue, tokenIn.decimals), tokenIn.decimals) : '';
 }
 
 function safeDecimalToUnits(value: string, decimals: number): string | undefined {
@@ -202,9 +224,8 @@ function resolveQuoteReadyStatus(result: QuoteResult): SwapStatus {
 
 function nativeWrapSubmitText(pair: NativeWrapPair | undefined, tokenIn: Token | undefined): string | undefined {
   if (!pair || !tokenIn) return undefined;
-  return pair.direction === 'wrap'
-    ? t('swap.submitWrap', { symbol: tokenIn.symbol })
-    : t('swap.submitUnwrap', { symbol: tokenIn.symbol });
+  // 产品要求 native <-> wrapped native 的主按钮固定展示英文 Swap，不再区分“包装/解包”。
+  return 'Swap';
 }
 
 function nativeWrapTxTitle(pair: NativeWrapPair): string {
@@ -304,6 +325,7 @@ export function SwapPage(props: SwapPageProps) {
   const [txHash, setTxHash] = useState('');
   const [payBalance, setPayBalance] = useState<string>();
   const [receiveBalance, setReceiveBalance] = useState<string>();
+  const [balanceRefreshKey, setBalanceRefreshKey] = useState(0);
   const [selectorSide, setSelectorSide] = useState<EditedSide | null>(null);
   const [lastManualSelectionSide, setLastManualSelectionSide] = useState<EditedSide>();
   const tokenSelectionTouchedRef = useRef(false);
@@ -489,6 +511,38 @@ export function SwapPage(props: SwapPageProps) {
     });
   }
 
+  function refreshBalancesAfterSubmittedSwap(activeWallet: WalletState, swapHash?: `0x${string}`) {
+    setBalanceRefreshKey((key) => key + 1);
+    if (!swapHash) return;
+    void import('../../wallet/transactions')
+      .then((module) => module.waitForSubmittedTxReceipt(activeWallet, swapHash))
+      .then(() => {
+        // hash 返回时可能还没出块，receipt 确认后再刷新一次才能拿到真实成交后的余额。
+        setBalanceRefreshKey((key) => key + 1);
+      })
+      .catch(() => {
+        // receipt 监听失败不影响已提交状态；用户仍可手动刷新页面或等待钱包状态更新。
+      });
+  }
+
+  function markSwapSubmittedSuccess(activeWallet: WalletState, swapHash?: `0x${string}`) {
+    // 交易已提交后清掉本次输入和旧报价，避免用户误以为还能按旧结果再次提交。
+    setPayAmount('');
+    setReceiveAmount('');
+    setEditedSide('pay');
+    setPreview(undefined);
+    setQuoteResult(undefined);
+    setLastInternalQuoteResult(undefined);
+    setPreviewKey('');
+    setExecutablePreviewKey('');
+    setCurrentQuoteKey('');
+    setQuoteRate(undefined);
+    setEstimatedQuoteActive(false);
+    setFinalQuote(undefined);
+    setStatus('idle');
+    refreshBalancesAfterSubmittedSwap(activeWallet, swapHash);
+  }
+
   useEffect(() => {
     let ignore = false;
     tokenSelectionTouchedRef.current = false;
@@ -604,7 +658,7 @@ export function SwapPage(props: SwapPageProps) {
     return () => {
       ignore = true;
     };
-  }, [wallet, tokenIn, tokenOut]);
+  }, [wallet, tokenIn, tokenOut, balanceRefreshKey]);
 
   useEffect(() => {
     setSeedQuoteResult(undefined);
@@ -996,6 +1050,7 @@ export function SwapPage(props: SwapPageProps) {
           riskSeverity: tokenOutRisk?.severity,
           createdAt: Date.now(),
         });
+        markSwapSubmittedSuccess(activeWallet, swapHash);
       };
 
       if (status === 'approveReady' && finalQuote) {
@@ -1078,7 +1133,7 @@ export function SwapPage(props: SwapPageProps) {
                 createdAt: Date.now(),
               });
               setTxStatus(t('swap.batchSubmitted'));
-              setStatus('previewReady');
+              markSwapSubmittedSuccess(activeWallet, result.swapHash);
             }
             return;
           }
@@ -1215,14 +1270,16 @@ export function SwapPage(props: SwapPageProps) {
       if (side === 'pay') {
         const amountInUnits = decimalToUnits(value, tokenIn.decimals);
         const estimatedOut = estimateAmountOut(amountInUnits, quoteRate);
+        const displayOut = routeFiDisplayAmount(estimatedOut, quoteRate.quoteSource, 'receive');
         setReceiveAmount(
-          estimatedOut ? limitDecimalPlaces(unitsToDecimal(estimatedOut, tokenOut.decimals), tokenOut.decimals) : '',
+          displayOut ? limitDecimalPlaces(unitsToDecimal(displayOut, tokenOut.decimals), tokenOut.decimals) : '',
         );
       } else {
         const amountOutUnits = decimalToUnits(value, tokenOut.decimals);
         const estimatedIn = estimateAmountIn(amountOutUnits, quoteRate);
+        const displayIn = routeFiDisplayAmount(estimatedIn, quoteRate.quoteSource, 'pay');
         setPayAmount(
-          estimatedIn ? limitDecimalPlaces(unitsToDecimal(estimatedIn, tokenIn.decimals), tokenIn.decimals) : '',
+          displayIn ? limitDecimalPlaces(unitsToDecimal(displayIn, tokenIn.decimals), tokenIn.decimals) : '',
         );
       }
       // 本地估算只提升输入体感，最终可交易状态仍等待 RouteFi 确认报价。
