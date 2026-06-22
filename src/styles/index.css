@@ -34,6 +34,8 @@
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
   --motion-fast: 140ms ease;
   --motion-normal: 200ms ease;
+  /* loading 旋转统一使用较慢节奏，避免不同入口速度不一致。 */
+  --loading-spin-duration: 1s;
 }
 
 html[data-theme='dark'] {
@@ -925,7 +927,7 @@ button:disabled {
 }
 
 .risk-indicator-loading .risk-indicator-icon {
-  animation: spin .8s linear infinite;
+  animation: spin var(--loading-spin-duration) linear infinite;
   background: transparent;
   border: 2px solid var(--line);
   border-top-color: var(--accent);
@@ -982,7 +984,7 @@ button:disabled {
 }
 
 .input-spinner::before {
-  animation: spin 0.8s linear infinite;
+  animation: spin var(--loading-spin-duration) linear infinite;
   border: 2px solid var(--line);
   border-radius: 999px;
   border-top-color: var(--accent);
@@ -992,7 +994,7 @@ button:disabled {
 }
 
 .loading-inline {
-  animation: spin 0.8s linear infinite;
+  animation: spin var(--loading-spin-duration) linear infinite;
   border: 2px solid var(--line);
   border-radius: 999px;
   border-top-color: var(--accent);
@@ -5076,5 +5078,12 @@ button:focus-visible:not(:disabled) {
   .price-refresh-progress-bar {
     /* 价格刷新圆环是功能性倒计时，保留真实周期方便用户判断下一次刷新时间。 */
     animation-duration: var(--price-refresh-duration, 15000ms) !important;
+  }
+
+  .risk-indicator-loading .risk-indicator-icon,
+  .input-spinner::before,
+  .loading-inline {
+    /* loading 是状态反馈，开启系统减弱动态效果时仍保留统一的加载节奏。 */
+    animation-duration: var(--loading-spin-duration) !important;
   }
 }
