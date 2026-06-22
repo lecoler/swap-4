@@ -124,6 +124,10 @@ Mode B 不传 route，交易里由 `SwapExecutor` 调 `QuoteEngine.quoteBest...`
 - 调用 `swapBestExactInput(params, quote.amountOutMin, recipient, deadline)`
 - BNB / ERC20 的 `value` 和授权规则同 Mode A
 
+当前前端通过设置弹层“极速模式”控制 Mode B。开启后仅 RouteFi exact input 使用 `swapBestExactInput`；exact output 仍使用 `swapExactOutputWithRoute`，避免不同协议 exact output 支持不一致。
+
+极速模式不会跳过询价。前端仍必须先调用 `QuoteEngine.quoteBestExactInput.staticCall` 获取预估数量、预估路径和 `amountOutMin`，并把原始 `quote.amountOutMin` 作为 `userMinOut` 传入交易，不能使用界面 0.8% 偏移后的展示值。
+
 ## 新开盘池子
 
 后台 Launch Fast 会扫新 V4 / Infinity 池，测试合格后自动注册。前端不要注册池，也不要提交 pool 注册交易。

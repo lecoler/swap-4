@@ -50,7 +50,7 @@
 | `TxToast` | `src/components/TxToast.tsx` | 全局链上交易提示，展示状态、hash、复制和区块浏览器跳转 | `AppShell` |
 | `DexProtocolIcon`、`DexProtocolIconGroup` | `src/components/DexProtocolIcon.tsx` | DEX 类型图标展示，复用 `getPoolAsset`，支持多跳 label 拆分、FSTSwap/OpenFour 特定图标和非 DEX 文案回退 | `RoutePath`、`TradeHistoryDialog`、`TxToast` |
 | `SwapPanel` | `src/components/SwapPanel.tsx` | 兑换主面板组合；支持 `quoteBlockingMessage`，询价失败时把阻断文案显示到禁用主按钮并隐藏重复 `ErrorBanner` | `SwapPage` |
-| `SwapSettingsDialog` | `src/components/SwapSettingsDialog.tsx` | 主题、节省 Gas、默认交易速度、滑点等完整交易设置 | `SwapPage`、`LiquidityPage` |
+| `SwapSettingsDialog` | `src/components/SwapSettingsDialog.tsx` | 主题、节省 Gas、默认交易速度、滑点等完整交易设置；“极速模式”只在 `SwapPage` 传入 `onFastSwapChange` 时渲染，避免出现在流动性设置里 | `SwapPage`、`LiquidityPage` |
 | `QuoteDetails` | `src/components/QuoteDetails.tsx` | 价格、滑点、手续费、路径等交易明细；当 route path 已带每跳协议时隐藏旧 DEX 类型行；RouteFi route 有 `legs[]` 时显示放大镜高级详情入口 | `SwapPage` |
 | `RoutePath` | `src/components/RoutePath.tsx` | 兑换路径展示，支持每跳协议图标 badge 和内联 SVG 箭头；16px DEX 图标无底色浮在箭头左上方，箭头与币符同线对齐，完整协议名保留在 `title` / `aria-label` 中；FSTSwap、本地 OpenFour 特定 token 图标、FourMeme、OpenFour 默认图标和 Flap 均复用 `DexProtocolIcon` | `QuoteDetails` |
 | `RouteFiAdvancedRouteDialog` | `src/components/RouteFiAdvancedRouteDialog.tsx` | RouteFi 高级路线详情弹层，按需加载；按 `route.legs[]` 展示 venue、tokenIn/tokenOut、pool/poolId、fee、adapter、hooks、tickSpacing、quoteEnabled/swapEnabled 和 route hash，并复用 `CopyIconButton` | `SwapPage` |
@@ -114,6 +114,7 @@
 | `buildTokenRegistry`、`findTokenInRegistry` | `src/tokens/token-registry.ts` | 构建代币索引、按地址查找代币 | `SwapPage`、`LiquidityPage` |
 | `readTokenBalance`、`readTokenBalanceInfo`、`readTokenBalancesInfoMulticall` | `src/wallet/balances.ts` | 原生币/ERC20 余额读取和批量读取 | `SwapPage`、`LiquidityPage` |
 | `getGasSpeedOptions`、`getStoredGasSpeedKey`、`storeGasSpeedKey` | `src/wallet/gas-speed.ts` | 默认交易速度档位、按链持久化、GWEI/wei 转换 | `SwapPage`、`LiquidityPage` |
+| `getStoredFastSwapEnabled`、`storeFastSwapEnabled`、`useFastSwapSettings` | `src/wallet/fast-swap-settings.ts`、`src/wallet/use-fast-swap-settings.ts` | RouteFi “极速模式”全局偏好，默认关闭；只影响普通兑换 RouteFi exact input 的最终执行函数，不跳过询价 | `SwapPage` |
 | `getSelectableChains`、`isSelectableChainId` | `src/config/chains.ts` | 当前可在 UI 选择并可自动同步为项目链的网络白名单；暂只开放 BSC，其他链配置保留给图标、历史和后续恢复 | `AppShell`、`NetworkDialog` |
 | `buildQuoteRate`、`estimateAmountIn`、`estimateAmountOut` | `src/swap/quote-estimate.ts` | 已确认报价的 UI-only 本地估算；`QuoteRate.quoteSource` 用于区分 RouteFi / native-wrap / 内盘，RouteFi 展示层再按方向应用 0.8% 偏移 | `SwapPage` |
 | `resolveSubmitState` | `src/swap/submit-state.ts` | 统一计算 Swap 主按钮文案、禁用态和阻断原因；基础校验优先于 quote 状态，`previewLoading` 且另一侧预估为空或 0 时才显示“正在寻找最优交易路径”并禁用按钮，已有非 0 本地估算时保持可提交状态；`quoteBlockingMessage` 用于把询价失败短文案放到禁用按钮上 | `SwapPanel` |
@@ -133,7 +134,7 @@
 | `RouteFiOnchainQuoteSource` | `src/quotes/routefi-onchain-quote-source.ts` | BSC 普通兑换 RouteFi CA 询价源，使用 `QuoteEngine` static call，并把 `{ params, quote, config }` raw 数据交给 final quote builder；按 route leg 的 `protocolType` 输出具体 DEX 标签 | `SwapPage` 的默认 `QuoteSource` registry |
 | `ProtocolType`、`routeFiVenueKey`、`buildRouteFiRouteLabel`、`buildRouteFiProtocolLabels` | `src/routefi/onchain/protocol-label.ts` | RouteFi Onchain route leg 协议和 venue 映射；`protocolType=0` 优先按 `venueKey` 细分 Pancake V2 / FSTSwap，交易详情通过 `RoutePath` 在每跳箭头段只显示 DEX 图标 | `RouteFiOnchainQuoteSource`、`RoutePath`、`RouteFiAdvancedRouteDialog` |
 | `decodeRouteFiAdapterData`、`buildRouteFiAdvancedRouteDetails` | `src/routefi/onchain/adapter-data.ts`、`src/routefi/onchain/route-details.ts` | RouteFi 高级路线详情解析工具；对 Infinity / UniV4 decode `adapterData` 读取 `poolId`、hooks、tickSpacing 等，V2/V3 保留 `leg.pool` | `RouteFiAdvancedRouteDialog` |
-| `buildRouteFiOnchainFinalQuote` | `src/routefi/onchain/final-quote.ts` | 将 RouteFi Onchain quote 转成 `SwapExecutor` swap calldata，并按 allowance 生成可选 approve tx；allowance 按本次所需输入判断，不足时对 `SwapExecutor` 授权 `uint256.max`；兼容现有 `FinalQuote`、gas overrides 和 EIP-5792 批量路径；关闭“节省 Gas”时，`SwapPage` 会在报价确认后预检授权并主动展示授权按钮 | `SwapPage` 提交前或非批量授权预检时动态加载 |
+| `buildRouteFiOnchainFinalQuote` | `src/routefi/onchain/final-quote.ts` | 将 RouteFi Onchain quote 转成 `SwapExecutor` swap calldata，并按 allowance 生成可选 approve tx；支持 `executionMode: fixed-route / fast-swap`，默认 Mode A 走 `swapExactInputWithRoute`，极速模式下 exact input 走 `swapBestExactInput`，exact output 仍固定路线；allowance 按本次所需输入判断，不足时对 `SwapExecutor` 授权 `uint256.max`；兼容现有 `FinalQuote`、gas overrides 和 EIP-5792 批量路径；关闭“节省 Gas”时，`SwapPage` 会在报价确认后预检授权并主动展示授权按钮 | `SwapPage` 提交前或非批量授权预检时动态加载 |
 | `MAX_UINT256_APPROVAL` | `src/wallet/approval.ts` | Swap 授权统一使用的 `uint256.max` 常量；RouteFi 和内盘 final quote builder 共用，避免按实际交易数量重复授权 | `buildRouteFiOnchainFinalQuote`、`buildInternalFinalQuote` |
 | `submitAtomicBatchIfAvailable` | `src/wallet/tx-batch.ts` | 钱包支持且“节省 Gas”开启时提交原子批量交易，支持 gas overrides | `SwapPage`、流动性交易流程 |
 | `notifyTxSubmitted`、`notifyTx`、`useTxNotifications` | `src/tx/tx-notifications.ts`、`src/tx/use-tx-notifications.ts` | 全局链上交易提示 store 和订阅 hook | `SwapPage`、`LiquidityPage`、`TxToast` |

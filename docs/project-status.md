@@ -27,13 +27,13 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | RouteFi 询价 | 已切换为 RouteFi Onchain V1，BSC 普通兑换通过 `QuoteEngine` static call 获取真实 quote；询价预估未返回且另一侧预估为空或 0 时，主交易按钮禁用并显示“正在寻找最优交易路径”，已有非 0 本地估算时保持正常提交流程；询价失败会清空可执行 quote/finalQuote，并把短错误文案显示到禁用的主交易按钮上，下方错误区不再重复展示；详见 `docs/routefi-onchain-integration.md`；route leg 的具体 venue、池地址和 V4 `poolId` 展示规则见 `docs/routefi-protocol-pool-display.md` |
 | 本地估算 | 已实现输入时使用已确认报价做 UI-only 估算；RouteFi 界面预估展示值按方向做 0.8% 偏移，下方接收预估上浮、上方支付预估下调，不影响 quote、滑点保护和交易 calldata |
 | 交易明细 | 已实现价格、滑点、手续费、最小接收/最大支付、兑换路径；RouteFi 多跳和 FourMeme / OpenFour / Flap 内盘协议已嵌入路径箭头，仅显示 DEX 图标；FSTSwap 和 OpenFour 已接入本地池图标，OpenFour 可按相邻 token 名称命中特定图标，未命中时回退 `fourmemev2.jpeg`；历史记录和链上交易 toast 中的 DEX 类型也复用同一图标展示；RouteFi route 有 `legs[]` 时可通过放大镜入口打开高级路线详情弹层查看 venue、pool/poolId、fee、hooks、adapter 和 route hash |
-| 交易设置 | 已实现滑点上限、自定义输入、节省 Gas、默认交易速度（GWEI）、节点默认 gas 查询、持久化和快捷编辑 |
+| 交易设置 | 已实现滑点上限、自定义输入、节省 Gas、极速模式、默认交易速度（GWEI）、节点默认 gas 查询、持久化和快捷编辑；极速模式只在普通兑换设置中显示，不进入流动性设置 |
 | 风险检测 | 已实现 GoPlus 风险入口、盾牌状态、详情弹层、常用代币过滤 |
-| 交易提交 | 普通兑换已本地构造 `SwapExecutor` calldata，ERC20 授权 spender 为 `SwapExecutor`，按本次所需输入判断是否需要授权，不足时授权 `uint256.max`；内盘 ERC20 授权同样按所需输入判断并对内盘合约授权 `uint256.max`；`native <-> wrappedNative` 使用标准 WETH9 `deposit()` / `withdraw(uint256)` 单笔交易且不需要授权，提交按钮固定显示 `Swap`；Swap 提交后会清空输入和旧报价，hash 返回时刷新一次余额，receipt 确认后再刷新一次余额；继续复用 gas 档位、hash 展示、区块浏览器跳转、全局链上交易提示和 EIP-5792 批量路径 |
+| 交易提交 | 普通兑换已本地构造 `SwapExecutor` calldata，默认 RouteFi exact input 走 `swapExactInputWithRoute`，开启“极速模式”后 RouteFi exact input 走 `swapBestExactInput` 并由合约交易内重选当前最优路线；exact output 仍走 `swapExactOutputWithRoute`；ERC20 授权 spender 为 `SwapExecutor`，按本次所需输入判断是否需要授权，不足时授权 `uint256.max`；内盘 ERC20 授权同样按所需输入判断并对内盘合约授权 `uint256.max`；`native <-> wrappedNative` 使用标准 WETH9 `deposit()` / `withdraw(uint256)` 单笔交易且不需要授权，提交按钮固定显示 `Swap`；Swap 提交后会清空输入和旧报价，hash 返回时刷新一次余额，receipt 确认后再刷新一次余额；继续复用 gas 档位、hash 展示、区块浏览器跳转、全局链上交易提示和 EIP-5792 批量路径 |
 | 交易历史 | 已实现本地历史弹层，覆盖 Swap、授权、批量交易、流动性添加/撤出/领取/清理等链上请求和 hash 跳转；可识别的 DEX 类型显示为图标，非 DEX 文案回退文本 |
 | EIP-5792 | 已实现钱包能力判断；“节省 Gas”开启且钱包支持时批量交易并应用 gas 档位，不支持或关闭时拆分授权/交易；关闭“节省 Gas”时会在报价确认后预检授权，需授权则主动显示授权按钮 |
 | K 线 | 已实现 K 线弹层、输入/输出代币切换、通用 K 线数据 hook、坐标和价格展示 |
-| 询价架构 | 已实现 `QuoteSource`、registry、`native-wrap` source、RouteFi Onchain source、Four/OpenFour/Flap lazy source；RouteFi source 使用 `QuoteEngine` static call，按 `protocolType` 输出每跳 DEX 标签，交易明细通过兑换路径箭头仅显示 DEX 图标，final quote 使用本地 `SwapExecutor` 交易构造；FourMeme 支持 exactIn/exactOut，Flap 明确只支持 exactIn，Flap 报价和提交在 UI 选择原生 BNB 时会使用 `getTokenV7.quoteTokenAddress` 作为合约参数，避免把 `ZERO_ADDRESS` 传入 Flap 合约 |
+| 询价架构 | 已实现 `QuoteSource`、registry、`native-wrap` source、RouteFi Onchain source、Four/OpenFour/Flap lazy source；RouteFi source 使用 `QuoteEngine` static call，按 `protocolType` 输出每跳 DEX 标签，交易明细通过兑换路径箭头仅显示 DEX 图标，final quote 使用本地 `SwapExecutor` 交易构造；极速模式不会跳过询价，只改变 RouteFi exact input 的最终执行函数；FourMeme 支持 exactIn/exactOut，Flap 明确只支持 exactIn，Flap 报价和提交在 UI 选择原生 BNB 时会使用 `getTokenV7.quoteTokenAddress` 作为合约参数，避免把 `ZERO_ADDRESS` 传入 Flap 合约 |
 | 轮询 | 已实现询价轮询和 USD 现价轮询，失败静默 |
 | 兼容性 | 已实现 BigInt 等运行时能力检测，旧内核显示升级提示 |
 | 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择，以及 V2/V3 添加与管理基础流程；V4 / Pancake Infinity 管理和添加入口已临时隐藏，相关配置、adapter 和自动发现代码保留，等待后续重新启用；添加 tab 的表单和 V3 自动金额/TickMath 计算继续二级按需加载，避免拖慢流动性页首个 chunk；V3 添加流动性已改为简化流程，提供 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口；右侧为 `输入金额` 区，价格可靠时显示带 `$` 前缀的总投入金额自动拆分，无可靠价格时隐藏总投入金额模块并保留双币数量输入；新池顶部展示“该 V3 池还未创建。”短提示，初始价格支持无边框“汇率分母”图标切换显示方向，“使用市价”按钮与 `初始价格` 子标题两端对齐，未输入初始价格时全部范围入口不可点；链上操作成功后会刷新池子、仓位和余额 |
@@ -48,6 +48,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/plans/2026-06-20-momoswap-native-wrap-unwrap.md` | 已执行，原生主币与 wrapped native 直接互转已绕过 RouteFi，按链级 `wrappedNative` 配置走标准 WETH9 wrap/unwrap 单笔交易 |
 | `docs/plans/2026-06-20-momoswap-routefi-advanced-route-details.md` | 已执行，RouteFi route 有 `legs[]` 时可通过交易明细“详情”打开高级路线详情弹层 |
 | `docs/plans/2026-06-22-momoswap-quote-error-submit-block.md` | 已执行，询价错误会阻断主交易按钮、清空可执行报价并避免错误文案重复展示 |
+| `docs/plans/2026-06-22-momoswap-routefi-fast-swap-mode.md` | 已执行，设置弹层已接入“极速模式”，RouteFi exact input 可选 `swapBestExactInput`，exact output 仍固定路线 |
 | `docs/plans/2026-06-17-momoswap-simple-v3-liquidity-add.md` | 已执行 |
 | `docs/plans/2026-06-18-momoswap-v4-position-auto-discovery.md` | 已执行，Pancake Bin 用 Pancake explorer API，V4 CL 用 `nextTokenId + ownerOf` 扫描器并继续链上校验 |
 | `docs/plans/2026-06-16-momoswap-openfour-internal-swap.md` | 已执行，OpenFour 已作为第三个内盘 lazy source 接入，支持买入 exactIn/exactOut、卖出 exactIn、quoteAsset 自动校正、交易构造和明细展示 |
