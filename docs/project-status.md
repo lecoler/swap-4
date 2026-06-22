@@ -24,7 +24,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 代币头像 | 已实现统一 `TokenAvatar`，支持默认头像和链徽 |
 | 余额读取 | 已实现 native/ERC20 余额读取、Multicall3 批量读取、余额排序 |
 | 代币元数据 | 已实现统一 resolver，优先内置/自定义缓存，缺失时上链查询 |
-| RouteFi 询价 | 已切换为 RouteFi Onchain V1，BSC 普通兑换通过 `QuoteEngine` static call 获取真实 quote，详见 `docs/routefi-onchain-integration.md`；route leg 的具体 venue、池地址和 V4 `poolId` 展示规则见 `docs/routefi-protocol-pool-display.md` |
+| RouteFi 询价 | 已切换为 RouteFi Onchain V1，BSC 普通兑换通过 `QuoteEngine` static call 获取真实 quote；询价失败会清空可执行 quote/finalQuote，并把短错误文案显示到禁用的主交易按钮上，下方错误区不再重复展示；详见 `docs/routefi-onchain-integration.md`；route leg 的具体 venue、池地址和 V4 `poolId` 展示规则见 `docs/routefi-protocol-pool-display.md` |
 | 本地估算 | 已实现输入时使用已确认报价做 UI-only 估算；RouteFi 界面预估展示值按方向做 0.8% 偏移，下方接收预估上浮、上方支付预估下调，不影响 quote、滑点保护和交易 calldata |
 | 交易明细 | 已实现价格、滑点、手续费、最小接收/最大支付、兑换路径；RouteFi 多跳和 FourMeme / OpenFour / Flap 内盘协议已嵌入路径箭头，仅显示 DEX 图标；FSTSwap 和 OpenFour 已接入本地池图标，OpenFour 可按相邻 token 名称命中特定图标，未命中时回退 `fourmemev2.jpeg`；历史记录和链上交易 toast 中的 DEX 类型也复用同一图标展示；RouteFi route 有 `legs[]` 时可通过放大镜入口打开高级路线详情弹层查看 venue、pool/poolId、fee、hooks、adapter 和 route hash |
 | 交易设置 | 已实现滑点上限、自定义输入、节省 Gas、默认交易速度（GWEI）、节点默认 gas 查询、持久化和快捷编辑 |
@@ -47,6 +47,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/plans/2026-06-19-momoswap-route-path-protocol-arrows.md` | 已执行，RouteFi / FourMeme / Flap 的协议信息已整合到兑换路径 SVG 箭头段 |
 | `docs/plans/2026-06-20-momoswap-native-wrap-unwrap.md` | 已执行，原生主币与 wrapped native 直接互转已绕过 RouteFi，按链级 `wrappedNative` 配置走标准 WETH9 wrap/unwrap 单笔交易 |
 | `docs/plans/2026-06-20-momoswap-routefi-advanced-route-details.md` | 已执行，RouteFi route 有 `legs[]` 时可通过交易明细“详情”打开高级路线详情弹层 |
+| `docs/plans/2026-06-22-momoswap-quote-error-submit-block.md` | 已执行，询价错误会阻断主交易按钮、清空可执行报价并避免错误文案重复展示 |
 | `docs/plans/2026-06-17-momoswap-simple-v3-liquidity-add.md` | 已执行 |
 | `docs/plans/2026-06-18-momoswap-v4-position-auto-discovery.md` | 已执行，Pancake Bin 用 Pancake explorer API，V4 CL 用 `nextTokenId + ownerOf` 扫描器并继续链上校验 |
 | `docs/plans/2026-06-16-momoswap-openfour-internal-swap.md` | 已执行，OpenFour 已作为第三个内盘 lazy source 接入，支持买入 exactIn/exactOut、卖出 exactIn、quoteAsset 自动校正、交易构造和明细展示 |
@@ -89,6 +90,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/plans/2026-06-19-momoswap-route-path-protocol-arrows.md` | 兑换路径协议箭头展示执行计划 |
 | `docs/plans/2026-06-20-momoswap-native-wrap-unwrap.md` | 原生主币与 wrapped native 直接互转绕过 RouteFi 的执行计划 |
 | `docs/plans/2026-06-20-momoswap-routefi-advanced-route-details.md` | RouteFi 高级路线详情执行计划 |
+| `docs/plans/2026-06-22-momoswap-quote-error-submit-block.md` | 询价错误禁用主交易按钮执行计划 |
 | `docs/plans/2026-06-17-momoswap-simple-v3-liquidity-add.md` | V3 添加流动性简化流程执行计划 |
 | `docs/plans/2026-06-18-momoswap-v4-position-auto-discovery.md` | V4 仓位自动发现执行记录 |
 | `docs/plans/2026-06-16-momoswap-openfour-internal-swap.md` | OpenFour 内盘独立接入执行记录 |

@@ -37,7 +37,7 @@
 | `BaseDialog` | `src/components/BaseDialog.tsx` | 弹层基础壳，包括标题、关闭、遮罩和布局 | `TokenSelector`、`WalletDialog`、`NetworkDialog`、`TradeHistoryDialog` |
 | `Tooltip` | `src/components/Tooltip.tsx` | 问号说明、字段解释等轻弹层；使用 body portal 避免被弹层裁剪，PC 悬浮/聚焦显示，移动端按住显示松开隐藏 | `SwapSettingsDialog`、`TokenRiskDialog` |
 | `HelpCircleIcon` | `src/components/HelpCircleIcon.tsx` | MuskSwap 风格圆形问号说明图标，使用 `currentColor` 适配主题 | `SwapSettingsDialog`、`TokenRiskDialog` |
-| `ErrorBanner` | `src/components/ErrorBanner.tsx` | 页面或面板内错误提示 | `SwapPanel`、`LiquidityPage` |
+| `ErrorBanner` | `src/components/ErrorBanner.tsx` | 页面或面板内错误提示；普通兑换询价阻断错误由 `SwapPanel` 主按钮承载，避免重复展示 | `SwapPanel`、`LiquidityPage` |
 | `LoadingInline` | `src/components/LoadingInline.tsx` | 行内加载状态 | `Button`、`TokenSelector`、`LiquidityPage` |
 | `CopyIconButton` | `src/components/CopyIconButton.tsx` | 复制地址、hash 或文本；复制成功后在图标上方显示“已复制”轻弹层 | `TokenAddressLine`、`WalletDetailsDialog`、`TradeHistoryDialog`、`TokenRiskDialog`、`TxToast` |
 | `TokenAddressLine` | `src/components/TokenAddressLine.tsx` | 代币地址展示和复制 | `TokenSelector`、`ManageTokensDialog` |
@@ -49,7 +49,7 @@
 | `TxProgress` | `src/components/TxProgress.tsx` | 交易提交过程、hash 和状态展示 | `SwapPanel` |
 | `TxToast` | `src/components/TxToast.tsx` | 全局链上交易提示，展示状态、hash、复制和区块浏览器跳转 | `AppShell` |
 | `DexProtocolIcon`、`DexProtocolIconGroup` | `src/components/DexProtocolIcon.tsx` | DEX 类型图标展示，复用 `getPoolAsset`，支持多跳 label 拆分、FSTSwap/OpenFour 特定图标和非 DEX 文案回退 | `RoutePath`、`TradeHistoryDialog`、`TxToast` |
-| `SwapPanel` | `src/components/SwapPanel.tsx` | 兑换主面板组合 | `SwapPage` |
+| `SwapPanel` | `src/components/SwapPanel.tsx` | 兑换主面板组合；支持 `quoteBlockingMessage`，询价失败时把阻断文案显示到禁用主按钮并隐藏重复 `ErrorBanner` | `SwapPage` |
 | `SwapSettingsDialog` | `src/components/SwapSettingsDialog.tsx` | 主题、节省 Gas、默认交易速度、滑点等完整交易设置 | `SwapPage`、`LiquidityPage` |
 | `QuoteDetails` | `src/components/QuoteDetails.tsx` | 价格、滑点、手续费、路径等交易明细；当 route path 已带每跳协议时隐藏旧 DEX 类型行；RouteFi route 有 `legs[]` 时显示放大镜高级详情入口 | `SwapPage` |
 | `RoutePath` | `src/components/RoutePath.tsx` | 兑换路径展示，支持每跳协议图标 badge 和内联 SVG 箭头；16px DEX 图标无底色浮在箭头左上方，箭头与币符同线对齐，完整协议名保留在 `title` / `aria-label` 中；FSTSwap、本地 OpenFour 特定 token 图标、FourMeme、OpenFour 默认图标和 Flap 均复用 `DexProtocolIcon` | `QuoteDetails` |
@@ -116,6 +116,7 @@
 | `getGasSpeedOptions`、`getStoredGasSpeedKey`、`storeGasSpeedKey` | `src/wallet/gas-speed.ts` | 默认交易速度档位、按链持久化、GWEI/wei 转换 | `SwapPage`、`LiquidityPage` |
 | `getSelectableChains`、`isSelectableChainId` | `src/config/chains.ts` | 当前可在 UI 选择并可自动同步为项目链的网络白名单；暂只开放 BSC，其他链配置保留给图标、历史和后续恢复 | `AppShell`、`NetworkDialog` |
 | `buildQuoteRate`、`estimateAmountIn`、`estimateAmountOut` | `src/swap/quote-estimate.ts` | 已确认报价的 UI-only 本地估算；`QuoteRate.quoteSource` 用于区分 RouteFi / native-wrap / 内盘，RouteFi 展示层再按方向应用 0.8% 偏移 | `SwapPage` |
+| `resolveSubmitState` | `src/swap/submit-state.ts` | 统一计算 Swap 主按钮文案、禁用态和阻断原因；基础校验优先于 quote 错误，`quoteBlockingMessage` 用于把询价失败短文案放到禁用按钮上 | `SwapPanel` |
 | `useGasSpeedSettings` | `src/wallet/use-gas-speed-settings.ts` | 从当前钱包节点查询默认 gas price，并维护用户选择 | `SwapPage`、`LiquidityPage` |
 | `getStoredGasSavingBatchEnabled`、`storeGasSavingBatchEnabled` | `src/wallet/batch-settings.ts` | 全局“节省 Gas”批量交易偏好，默认关闭并持久化 | `SwapPage`、`LiquidityPage` |
 | `useBatchSettings` | `src/wallet/use-batch-settings.ts` | 检测当前钱包 atomic batch 能力，并维护“节省 Gas”开关可用态和有效值 | `SwapPage`、`LiquidityPage` |
