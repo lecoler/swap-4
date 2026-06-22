@@ -205,6 +205,7 @@ export const enUS = {
     submitInvalidAmount: 'Enter a valid amount',
     submitInsufficientBalance: 'Insufficient balance',
     submitConnectWallet: 'Connect wallet first',
+    submitRouteSearching: 'Finding the best route',
     submitQuoteUnavailable: 'No quote',
     submitLaunched: 'Launched',
     submitTradingUnavailable: 'Trading unavailable',

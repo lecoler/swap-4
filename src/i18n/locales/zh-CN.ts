@@ -205,6 +205,7 @@ export const zhCN = {
     submitInvalidAmount: '请输入有效金额',
     submitInsufficientBalance: '余额不足',
     submitConnectWallet: '请先连接钱包',
+    submitRouteSearching: '正在寻找最优交易路径',
     submitQuoteUnavailable: '暂无报价',
     submitLaunched: '已发射',
     submitTradingUnavailable: '暂不可交易',

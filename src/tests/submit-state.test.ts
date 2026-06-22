@@ -23,6 +23,7 @@ const text = {
   invalidAmount: '请输入有效金额',
   insufficientBalance: '余额不足',
   connectWallet: '请先连接钱包',
+  routeSearching: '正在寻找最优交易路径',
   quoteUnavailable: '暂无报价',
   launched: '已发射',
   tradingUnavailable: '暂不可交易',
@@ -114,6 +115,42 @@ describe('resolveSubmitState', () => {
     expect(
       resolveSubmitState({
         status: 'idle',
+        tokenIn: token,
+        tokenOut: token,
+        payAmount: '1',
+        payBalance: '1.5',
+        walletConnected: false,
+        text,
+      }),
+    ).toEqual({
+      text: '请先连接钱包',
+      disabled: false,
+      reason: 'connectWallet',
+    });
+  });
+
+  it('blocks submission while the first quote preview is still loading', () => {
+    expect(
+      resolveSubmitState({
+        status: 'previewLoading',
+        tokenIn: token,
+        tokenOut: token,
+        payAmount: '1',
+        payBalance: '1.5',
+        walletConnected: true,
+        text,
+      }),
+    ).toEqual({
+      text: '正在寻找最优交易路径',
+      disabled: true,
+      reason: 'previewLoading',
+    });
+  });
+
+  it('keeps wallet connect clickable ahead of quote loading', () => {
+    expect(
+      resolveSubmitState({
+        status: 'previewLoading',
         tokenIn: token,
         tokenOut: token,
         payAmount: '1',

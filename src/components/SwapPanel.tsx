@@ -82,6 +82,7 @@ export function SwapPanel(props: SwapPanelProps) {
       invalidAmount: t('swap.submitInvalidAmount'),
       insufficientBalance: t('swap.submitInsufficientBalance'),
       connectWallet: t('swap.submitConnectWallet'),
+      routeSearching: t('swap.submitRouteSearching'),
       quoteUnavailable: t('swap.submitQuoteUnavailable'),
       launched: t('swap.submitLaunched'),
       tradingUnavailable: t('swap.submitTradingUnavailable'),

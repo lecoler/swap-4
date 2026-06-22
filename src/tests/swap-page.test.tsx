@@ -331,6 +331,25 @@ describe('SwapPage quote timing', () => {
     expect(submitSwapTx).not.toHaveBeenCalled();
   });
 
+  it('disables the main swap button while waiting for the first quote preview', async () => {
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await flushEffects();
+
+    const button = screen.getByRole('button', { name: '正在寻找最优交易路径' });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(previewCalls()).toHaveLength(0);
+
+    fireEvent.click(button);
+    await flushEffects();
+    expect(buildRouteFiOnchainFinalQuote).not.toHaveBeenCalled();
+    expect(submitSwapTx).not.toHaveBeenCalled();
+  });
+
   it('clears the quote blocking button message after editing the amount', async () => {
     vi.mocked(requestQuoteFromRegistry).mockRejectedValue(new Error('NO_ROUTE'));
     const fetcher = createFetchMock();

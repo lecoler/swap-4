@@ -205,6 +205,7 @@ export const zhTW = {
     submitInvalidAmount: '請輸入有效金額',
     submitInsufficientBalance: '餘額不足',
     submitConnectWallet: '請先連接錢包',
+    submitRouteSearching: '正在尋找最優交易路徑',
     submitQuoteUnavailable: '暫無報價',
     submitLaunched: '已發射',
     submitTradingUnavailable: '暫不可交易',

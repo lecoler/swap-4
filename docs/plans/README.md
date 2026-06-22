@@ -28,7 +28,7 @@
 
 | 模块 | 已实现内容 |
 | --- | --- |
-| RouteFi Onchain Swap | 基础 swap 表单、`QuoteEngine` static call 询价、询价错误禁用主交易按钮并清空可执行报价、`protocolType` 每跳 DEX 标签解析、兑换路径 SVG 箭头内嵌 DEX 图标展示、`SwapExecutor` calldata 构造、授权/交易、EIP-5792 批量提交、提交后输入复位和余额刷新已实现；旧 RouteFi Java API 代码已移除，最新普通兑换接入标准见 `docs/routefi-onchain-integration.md`，route leg 的 venue 和池详情展示规则见 `docs/routefi-protocol-pool-display.md`。 |
+| RouteFi Onchain Swap | 基础 swap 表单、`QuoteEngine` static call 询价、预估未返回前禁用主交易按钮并显示“正在寻找最优交易路径”、询价错误禁用主交易按钮并清空可执行报价、`protocolType` 每跳 DEX 标签解析、兑换路径 SVG 箭头内嵌 DEX 图标展示、`SwapExecutor` calldata 构造、授权/交易、EIP-5792 批量提交、提交后输入复位和余额刷新已实现；旧 RouteFi Java API 代码已移除，最新普通兑换接入标准见 `docs/routefi-onchain-integration.md`，route leg 的 venue 和池详情展示规则见 `docs/routefi-protocol-pool-display.md`。 |
 | LVSwap/Transit 体验 | 本地估算、输入后不清空旧值、交易明细、价格影响、滑点设置、默认交易速度设置、移动端适配。 |
 | App Shell | Header、移动端导航、语言切换、主题切换、钱包详情弹层。 |
 | 选择代币 | Pancake 风格弹层、常用代币、导入代币、管理代币、自定义代币、复制地址、移动端底部弹层。 |

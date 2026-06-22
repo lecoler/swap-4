@@ -7,6 +7,7 @@ export type SubmitBlockReason =
   | 'invalidAmount'
   | 'insufficientBalance'
   | 'connectWallet'
+  | 'previewLoading'
   | 'quoteUnavailable';
 
 export interface SubmitStateInput {
@@ -32,6 +33,7 @@ export interface SubmitStateInput {
     invalidAmount: string;
     insufficientBalance: string;
     connectWallet: string;
+    routeSearching: string;
     quoteUnavailable: string;
     launched: string;
     tradingUnavailable: string;
@@ -95,6 +97,11 @@ export function resolveSubmitState(input: SubmitStateInput): SubmitState {
 
   if (input.walletConnected === false) {
     return { text: input.text.connectWallet, disabled: false, reason: 'connectWallet' };
+  }
+
+  if (input.status === 'previewLoading') {
+    // 首次询价预估未返回前不允许提交，避免用户用空 preview 进入链上交易流程。
+    return { text: input.text.routeSearching, disabled: true, reason: 'previewLoading' };
   }
 
   if (input.quoteBlockingMessage) {
