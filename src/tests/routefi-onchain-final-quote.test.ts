@@ -255,6 +255,46 @@ describe('buildRouteFiOnchainFinalQuote', () => {
     expect(finalQuote.swapTx.value).toBeUndefined();
   });
 
+  it('builds a fast exact-input swap without passing the route', async () => {
+    const raw = rawQuote();
+
+    const finalQuote = await buildRouteFiOnchainFinalQuote({
+      chainId: 56,
+      quote: quoteResult(raw),
+      inputToken: bnb,
+      account,
+      publicClient: publicClient(0n),
+      now: () => nowMs,
+      executionMode: 'fast-swap',
+    });
+
+    const decoded = decodeFunctionData({ abi: SWAP_EXECUTOR_ABI, data: finalQuote.swapTx.data });
+    expect(finalQuote.finalQuoteId).toBe('onchain-fast-swap-request-1');
+    expect(decoded.functionName).toBe('swapBestExactInput');
+    expect(normalizeDecodedAddresses(decoded.args)).toEqual([raw.params, 297n, account, 1_700_000_300n]);
+  });
+
+  it('keeps exact-output swaps on fixed-route mode when fast swap is requested', async () => {
+    const raw = rawQuote({
+      params: { tokenIn: ZERO_ADDRESS, tokenOut: usdt.address, amountIn: 0n, amountOut: 300n, feeMode: FeeMode.FROM_INPUT },
+      quote: { amountIn: 100n, amountOut: 300n, amountOutMin: 0n, maxAmountIn: 120n },
+    });
+
+    const finalQuote = await buildRouteFiOnchainFinalQuote({
+      chainId: 56,
+      quote: quoteResult(raw),
+      inputToken: bnb,
+      account,
+      publicClient: publicClient(0n),
+      now: () => nowMs,
+      executionMode: 'fast-swap',
+    });
+
+    const decoded = decodeFunctionData({ abi: SWAP_EXECUTOR_ABI, data: finalQuote.swapTx.data });
+    expect(finalQuote.finalQuoteId).toBe('onchain-fast-swap-request-1');
+    expect(decoded.functionName).toBe('swapExactOutputWithRoute');
+  });
+
   it('does not build a transaction when the quote has no route legs', async () => {
     const raw = rawQuote({ quote: { route: { legs: [], poolHopCount: 0, routeHash } } });
 
