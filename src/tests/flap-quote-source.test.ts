@@ -1,11 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../config/chains';
+import { clearHandlerPoolTypeCache } from '../handler/handler-pool-types';
 import { FlapQuoteSource } from '../quotes/internal/flap-quote-source';
+import { clearInternalPoolResolverCache } from '../quotes/internal/internal-pool-resolver';
 import { createQuoteSourceRegistry } from '../quotes/quote-source-registry';
 import { QuoteUnsupportedError, type QuoteRequestContext, type QuoteSource } from '../quotes/quote-source';
 import type { Token } from '../routefi/types';
 
 const readContractMock = vi.hoisted(() => vi.fn());
+const handlerReadContractMock = vi.hoisted(() => vi.fn());
+
+vi.mock('../handler/handler-client', () => ({
+  createHandlerPublicClient: () => ({
+    readContract: handlerReadContractMock,
+  }),
+}));
 
 vi.mock('../quotes/internal/internal-public-client', () => ({
   createInternalPublicClient: () => ({
@@ -68,7 +77,15 @@ function flapTokenInfo() {
 
 describe('FlapQuoteSource', () => {
   beforeEach(() => {
+    clearHandlerPoolTypeCache();
+    clearInternalPoolResolverCache();
     readContractMock.mockReset();
+    handlerReadContractMock.mockReset();
+    handlerReadContractMock.mockResolvedValue([3n]);
+    readContractMock.mockImplementation(async ({ functionName }) => {
+      if (functionName === 'getTokenV7') return flapTokenInfo();
+      throw new Error(`unexpected ${functionName}`);
+    });
   });
 
   it('keeps Flap ahead of RouteFi when the pair is internal', async () => {
@@ -125,6 +142,6 @@ describe('FlapQuoteSource', () => {
     );
 
     expect(quote.outputAmount).toBe((95n * 10n ** 18n).toString());
-    expect(readContractMock).toHaveBeenCalledTimes(2);
+    expect(readContractMock).toHaveBeenCalledTimes(3);
   });
 });

@@ -108,7 +108,7 @@ async function loadHandlerPoolTypes(
     abi: handlerAbi,
     functionName: 'detectTokenPoolTypes',
     args: [addresses],
-  });
+  }) as readonly bigint[];
 
   const output: Record<string, HandlerPoolKind> = {};
   addresses.forEach((address, index) => {

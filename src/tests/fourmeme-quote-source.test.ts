@@ -1,13 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../config/chains';
+import { clearHandlerPoolTypeCache } from '../handler/handler-pool-types';
 import { FourMemeQuoteSource } from '../quotes/internal/fourmeme-quote-source';
 import { INTERNAL_POOL_CONTRACTS } from '../quotes/internal/internal-pool-detector';
+import { clearInternalPoolResolverCache } from '../quotes/internal/internal-pool-resolver';
 import { createQuoteSourceRegistry } from '../quotes/quote-source-registry';
 import type { QuoteRequestContext, QuoteSource } from '../quotes/quote-source';
 import type { Token } from '../routefi/types';
 
 const readContractMock = vi.hoisted(() => vi.fn());
 const multicallMock = vi.hoisted(() => vi.fn());
+const handlerReadContractMock = vi.hoisted(() => vi.fn());
+
+vi.mock('../handler/handler-client', () => ({
+  createHandlerPublicClient: () => ({
+    readContract: handlerReadContractMock,
+  }),
+}));
 
 vi.mock('../quotes/internal/internal-public-client', () => ({
   createInternalPublicClient: () => ({
@@ -58,8 +67,18 @@ function fourContext(overrides: Partial<QuoteRequestContext> = {}): QuoteRequest
 
 describe('FourMemeQuoteSource', () => {
   beforeEach(() => {
+    clearHandlerPoolTypeCache();
+    clearInternalPoolResolverCache();
     readContractMock.mockReset();
     multicallMock.mockReset();
+    handlerReadContractMock.mockReset();
+    handlerReadContractMock.mockResolvedValue([1n, 0n]);
+    readContractMock.mockImplementation(async ({ functionName }) => {
+      if (functionName === '_tokenInfos') {
+        return [ZERO_ADDRESS, usdt.address, 1n, 0n, 1000n, 0n, 0n, 500n, 0n, 0n, 0n, 0n, 0n];
+      }
+      throw new Error(`unexpected ${functionName}`);
+    });
   });
 
   it('supports only detected FourMeme internal pools', async () => {
@@ -87,6 +106,12 @@ describe('FourMemeQuoteSource', () => {
   it('quotes FourMeme exact-output buys with max pay amount', async () => {
     const requestedAmountOut = 300n * 10n ** 18n;
     const requiredInput = 1n * 10n ** 18n;
+    readContractMock.mockImplementation(async ({ functionName }) => {
+      if (functionName === '_tokenInfos') {
+        return [ZERO_ADDRESS, ZERO_ADDRESS, 1n, 0n, 1000n, 0n, 0n, 500n, 0n, 0n, 0n, 0n, 0n];
+      }
+      throw new Error(`unexpected ${functionName}`);
+    });
     multicallMock.mockResolvedValueOnce([
       [ZERO_ADDRESS, ZERO_ADDRESS, 1n, 0n, 1000n, 0n, 0n, 500n, 0n, 0n, 0n, 0n, 0n],
       [ZERO_ADDRESS, ZERO_ADDRESS, requestedAmountOut, requiredInput, 0n, requiredInput, 0n, requiredInput],

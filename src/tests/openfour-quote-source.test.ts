@@ -1,11 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../config/chains';
+import { clearHandlerPoolTypeCache } from '../handler/handler-pool-types';
 import { OpenFourQuoteSource } from '../quotes/internal/openfour-quote-source';
+import { clearInternalPoolResolverCache } from '../quotes/internal/internal-pool-resolver';
 import { QuoteUnsupportedError, type QuoteRequestContext } from '../quotes/quote-source';
 import type { Token } from '../routefi/types';
 
 const readContractMock = vi.hoisted(() => vi.fn());
 const multicallMock = vi.hoisted(() => vi.fn());
+const handlerReadContractMock = vi.hoisted(() => vi.fn());
+
+vi.mock('../handler/handler-client', () => ({
+  createHandlerPublicClient: () => ({
+    readContract: handlerReadContractMock,
+  }),
+}));
 
 vi.mock('../quotes/internal/internal-public-client', () => ({
   createInternalPublicClient: () => ({
@@ -93,8 +102,12 @@ function mockOpenFour({ paused = false, available = true, estimateValue = estima
 
 describe('OpenFourQuoteSource', () => {
   beforeEach(() => {
+    clearHandlerPoolTypeCache();
+    clearInternalPoolResolverCache();
     readContractMock.mockReset();
     multicallMock.mockReset();
+    handlerReadContractMock.mockReset();
+    handlerReadContractMock.mockResolvedValue([2n]);
   });
 
   it('quotes OpenFour buy exactIn through estimateBuyByBudget', async () => {
