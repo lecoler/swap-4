@@ -72,8 +72,9 @@
 - 流动性添加 tab 的 `AddLiquidityPanel` 使用动态 import，管理 tab 首次打开不加载 V3 添加表单和简化区间 UI。
 - V3 总预算/双币数量自动拆分与 TickMath 拆成 `v3-auto-amounts`、`ticks` 按需 chunk，只有用户输入 V3 金额或协议 adapter 需要时加载。
 - Logo、钱包图标、余额图标、历史图标等资源使用本地小文件，不把大图或 Base64 直接打入首屏 JS。
-- GeckoTerminal 现价使用内存缓存和 429 退避；GoPlus 风险使用内存缓存，均不阻塞首屏。
-- 现价轮询按场景调整频率：未输入金额时 30 秒刷新一次，输入金额后 15 秒刷新一次，页面隐藏时停止。
+- Swap 当前 USD 价使用 Handler `getTokenPrices(PriceRequest[])` 批量 `eth_call`；K 线仍可使用 GeckoTerminal/MuskSwap 数据源；GoPlus 风险使用内存缓存，均不阻塞首屏。
+- Swap 无金额输入时的现价轮询只读取内存缓存，不立即请求 Handler；后续按 30 秒空闲间隔刷新，输入金额后立即按 15 秒活跃间隔刷新。
+- Handler tax 检测只在 quote 稳定后 debounce 触发，使用 `eth_call` 调 `simulateTokenTaxes`，失败只影响交易详情参考展示。
 - 交易明细的现价刷新进度环使用 SVG + CSS 动画，不使用定时 setState 推动进度。
 - 兑换路径的协议箭头使用内联 SVG 和本地池图标；FSTSwap/OpenFour 新图标作为静态 public 资源引用，不进入 JS bundle。
 - RouteFi 高级路线详情弹层按需加载，`adapterData` decode 和详情 UI 不进入常规交易明细首屏路径。

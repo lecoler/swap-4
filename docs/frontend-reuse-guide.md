@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-06-22
+更新时间：2026-06-24
 
 本文档用于记录当前项目已经沉淀的统一组件、hooks 和工具方法。新增页面、弹层或业务流程前，应先检查本文档，优先复用既有能力，避免在页面内重复实现相同交互、状态和交易流程。
 
@@ -50,7 +50,7 @@
 | `DexProtocolIcon`、`DexProtocolIconGroup` | `src/components/DexProtocolIcon.tsx` | DEX 类型图标展示，复用 `getPoolAsset`，支持多跳 label 拆分、FSTSwap/OpenFour 特定图标和非 DEX 文案回退 | `RoutePath`、`TradeHistoryDialog`、`TxToast` |
 | `SwapPanel` | `src/components/SwapPanel.tsx` | 兑换主面板组合；支持 `quoteBlockingMessage`，询价失败时把阻断文案显示到禁用主按钮并隐藏重复 `ErrorBanner` | `SwapPage` |
 | `SwapSettingsDialog` | `src/components/SwapSettingsDialog.tsx` | 主题、节省 Gas、默认交易速度、滑点等完整交易设置；“极速模式”只在 `SwapPage` 传入 `onFastSwapChange` 时渲染，避免出现在流动性设置里 | `SwapPage`、`LiquidityPage` |
-| `QuoteDetails` | `src/components/QuoteDetails.tsx` | 价格、滑点、手续费、路径等交易明细；当 route path 已带每跳协议时隐藏旧 DEX 类型行；RouteFi route 有 `legs[]` 时显示放大镜高级详情入口 | `SwapPage` |
+| `QuoteDetails` | `src/components/QuoteDetails.tsx` | 价格、滑点、手续费、路径等交易明细；当 route path 已带每跳协议时隐藏旧 DEX 类型行；RouteFi route 有 `legs[]` 时显示放大镜高级详情入口；可展示 Handler 测税参考行 | `SwapPage` |
 | `RoutePath` | `src/components/RoutePath.tsx` | 兑换路径展示，支持每跳协议图标 badge 和内联 SVG 箭头；16px DEX 图标无底色浮在箭头左上方，箭头与币符同线对齐，完整协议名保留在 `title` / `aria-label` 中；FSTSwap、本地 OpenFour 特定 token 图标、FourMeme、OpenFour 默认图标和 Flap 均复用 `DexProtocolIcon` | `QuoteDetails` |
 | `RouteFiAdvancedRouteDialog` | `src/components/RouteFiAdvancedRouteDialog.tsx` | RouteFi 高级路线详情弹层，按需加载；按 `route.legs[]` 展示 venue、tokenIn/tokenOut、pool/poolId、fee、adapter、hooks、tickSpacing、quoteEnabled/swapEnabled 和 route hash，并复用 `CopyIconButton` | `SwapPage` |
 | `TokenRiskDialog` | `src/components/TokenRiskDialog.tsx` | GoPlus 风险详情，风险检查项说明统一复用 `Tooltip` | `SwapPage` |
@@ -103,6 +103,8 @@
 | 方法或分组 | 路径 | 复用场景 | 当前主要使用位置 |
 | --- | --- | --- | --- |
 | `fetchKlineData`、`fetchGeckoKlineData`、`findGeckoPoolForPair`、`KLINE_WINDOWS` | `src/market/kline.ts` | K 线数据读取、GeckoTerminal 兜底池搜索和周期配置 | `useKlineData`、K 线相关组件 |
+| `HandlerTokenPriceClient`、`getHandlerTokenPrices` | `src/handler/handler-token-price-client.ts`、`src/handler/handler-prices.ts` | BSC 当前 USD 现价来源；先复用 Handler 池子类型检测，再用 `getTokenPrices(PriceRequest[])` 一次 `eth_call` 批量读取 USD X18 参考价；不要通过 Multicall3 包装 | `useTokenPricePolling`、`SwapPage`、`LiquidityPage` |
+| `simulateHandlerTokenTax` | `src/handler/handler-tax.ts` | BSC 非 base token 的买税、卖税、转账税参考检测；先用 `QuoteEngine` 获取 `0.001 BNB -> token` 预期值，再用 Handler `simulateTokenTaxes` 做 `eth_call` 并解码 `TaxSimulationResult` custom error；结果只展示不阻断交易 | `SwapPage`、`QuoteDetails` |
 
 ## 交易、钱包、代币与金额工具
 
@@ -128,7 +130,7 @@
 | `FourMemeQuoteSource` | `src/quotes/internal/fourmeme-quote-source.ts` | BSC FourMeme 内盘 lazy 报价源，支持买入/卖出 exactIn，并支持下方输入 exactOut；买入 exactOut 走 helper `tryBuy(amount,0)`，卖出 exactOut 以最大可支付主币数量和最小募集币金额保护交易 | `SwapPage` 的默认 `QuoteSource` registry |
 | `FlapQuoteSource` | `src/quotes/internal/flap-quote-source.ts` | BSC Flap 内盘 lazy 报价源，仅支持 exactIn；exactOut 明确拒绝且页面会把接收输入框设为只读；报价先读 `getTokenV7`，合约参数使用 `quoteTokenAddress` 而不是 UI 原生币 `ZERO_ADDRESS`，避免回退普通 RouteFi | `SwapPage` 的默认 `QuoteSource` registry |
 | `OpenFourQuoteSource` | `src/quotes/internal/openfour-quote-source.ts` | BSC OpenFour 内盘 lazy 报价源，链上读取 `tokens()`、`tokenPhase()`、helper estimate 和流动性快照；支持买入 exactIn/exactOut、卖出 exactIn，卖出 exactOut 明确拒绝 | `SwapPage` 的默认 `QuoteSource` registry |
-| `resolveInternalPool`、`resolveInternalPairCorrection` | `src/quotes/internal/internal-pool-resolver.ts` | Four/Flap owner 检测、OpenFour `quoteAsset` 自动校正、BNB/WBNB 等价匹配；命中内盘后不回退普通 RouteFi | `SwapPage` 代币选择与内盘 source |
+| `resolveInternalPool`、`resolveInternalPairCorrection` | `src/quotes/internal/internal-pool-resolver.ts` | 内盘池子类型只信任 Handler `detectTokenPoolTypes`；Handler 确认为 FourMeme/OpenFour/Flap 后，才读取 `_tokenInfos`、OpenFour `tokens()` / `tokenPhase()` 或 Flap `getTokenV7` 做募集币校正和 BNB/WBNB 等价匹配 | `SwapPage` 代币选择与内盘 source |
 | `buildInternalFinalQuote` | `src/quotes/internal/internal-trade-plan.ts` | FourMeme / OpenFour / Flap 内盘交易构造和 ERC20 approve 检查；allowance 按本次所需输入判断，不足时对内盘合约授权 `uint256.max`；FourMeme 使用 `buyTokenAMAP`、`buyToken`、`sellToken`，OpenFour 使用 `buyByBudget`、`buy`、`sell`，Flap 使用 `swapExactInput` 且原生币侧用 `quoteTokenAddress` 构造 calldata、仅通过 tx `value` 传原生币 | `SwapPage` 提交前动态加载 |
 | `RouteFiOnchainQuoteSource` | `src/quotes/routefi-onchain-quote-source.ts` | BSC 普通兑换 RouteFi CA 询价源，使用 `QuoteEngine` static call，并把 `{ params, quote, config }` raw 数据交给 final quote builder；按 route leg 的 `protocolType` 输出具体 DEX 标签 | `SwapPage` 的默认 `QuoteSource` registry |
 | `ProtocolType`、`routeFiVenueKey`、`buildRouteFiRouteLabel`、`buildRouteFiProtocolLabels` | `src/routefi/onchain/protocol-label.ts` | RouteFi Onchain route leg 协议和 venue 映射；`protocolType=0` 优先按 `venueKey` 细分 Pancake V2 / FSTSwap，交易详情通过 `RoutePath` 在每跳箭头段只显示 DEX 图标 | `RouteFiOnchainQuoteSource`、`RoutePath`、`RouteFiAdvancedRouteDialog` |

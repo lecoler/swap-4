@@ -1,6 +1,6 @@
 # MomoSwap 后端与链上接入检查
 
-更新时间：2026-06-22
+更新时间：2026-06-24
 
 ## 当前状态
 
@@ -31,6 +31,7 @@
 | --- | --- | --- |
 | `QuoteEngine` | `0x37c056B6AE981294607A275340e5e14ecc3dB319` | 询价，只能用 static call |
 | `SwapExecutor` | `0xF1a6Ed9199BeD4332ABCe3dF59Bef0e0979B6f12` | 用户钱包提交 swap |
+| `Handler` | `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1` | 前端辅助检测：批量池子类型、当前 USD X18 参考价、`eth_call/staticCall` 测税 |
 
 前端不要硬编码或暴露 Registry、Adapter、QuoteModule、owner、keeper、私钥或 RPC key。
 
@@ -56,7 +57,7 @@
 | 服务 | Base URL | 用途 |
 | --- | --- | --- |
 | GoPlus | `https://api.gopluslabs.io/api/v1` | 代币风险检测 |
-| GeckoTerminal | `https://api.geckoterminal.com/api/v2` | USD 现价与 K 线备用数据 |
+| GeckoTerminal | `https://api.geckoterminal.com/api/v2` | K 线备用数据；Swap 当前 USD 现价已改由 Handler 提供 |
 | MuskSwap / HelloDex | `https://app.muskcloud.club` | K 线数据 |
 
 ## 前端处理规则
@@ -67,7 +68,10 @@
 - `BNB / WBNB / USDT / USDC` 是当前 base token；两个 token 都不是 base token 时提示 `TOKEN_TO_TOKEN_NOT_ALLOWED`。
 - 新开盘池子只做 quote 轮询，不由前端注册池。
 - FourMeme / Flap 内盘报价和交易仍由前端直连各自合约，不回退旧 RouteFi Java API。
-- GoPlus、GeckoTerminal、K 线接口与 RouteFi Onchain 询价解耦，失败时不阻塞普通询价。
+- FourMeme / OpenFour / Flap 池子类型判断统一使用 Handler `detectTokenPoolTypes`；本地 owner / `tokenPhase()` 只在 Handler 确认后用于募集币校正。
+- Swap 当前 USD 现价统一使用 Handler `getTokenPrices` 的 `eth_call` 批量结果；该方法不是 `view`，不能通过 Multicall3 包装。
+- Handler `simulateTokenTaxes` 只允许前端用 `eth_call/staticCall` 调用，结果只作为交易详情参考，不参与滑点保护、按钮阻断或交易 calldata。
+- GoPlus、Handler 当前价、Handler 测税、GeckoTerminal K 线接口与 RouteFi Onchain 询价解耦，失败时不阻塞普通询价。
 
 ## 已知边界
 

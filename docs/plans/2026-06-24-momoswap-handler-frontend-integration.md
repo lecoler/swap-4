@@ -436,3 +436,13 @@ npm run build
 - **某 token 测税失败**：只影响交易详情参考展示，不影响真实 swap。
 - **K 线仍用 GeckoTerminal**：本阶段不处理历史 K 线数据源，防止范围扩大。
 - **Multicall 误用风险**：只对 view 读使用 Multicall3；Handler nonpayable 的 `getTokenPrices` / `simulateTokenTaxes` 必须走 `eth_call/client.call`。
+
+---
+
+## 执行结果（2026-06-24）
+
+- 已新增 `src/handler/` 前端适配层，固定 BSC Handler 地址 `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1`。
+- Swap 当前 USD 现价已改用 Handler `getTokenPrices(PriceRequest[])` 批量 `eth_call`，不再使用 GeckoTerminal 当前价；K 线历史数据源未在本阶段替换。
+- FourMeme / OpenFour / Flap 池子类型判断已改为 Handler `detectTokenPoolTypes` 唯一入口；本地 owner / `tokenPhase()` 只保留为 Handler 命中后的募集币校正读取。
+- 交易详情已新增 Handler `simulateTokenTaxes` 测税参考展示，包含买入税、卖出税、转账税；失败只显示不可用或阶段失败，不影响交易按钮、滑点保护和 calldata。
+- 已同步相关单测，`npm run test:unit` 通过 `120` 个测试文件、`614` 个测试；`npm run build` 通过，仅保留 Vite 既有大 chunk 提示。
