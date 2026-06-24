@@ -1,0 +1,370 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  createPublicClient,
+  decodeAbiParameters,
+  decodeFunctionResult,
+  encodeFunctionData,
+  http,
+  parseAbiParameters,
+  parseAbi,
+} from 'viem';
+import { bsc } from 'viem/chains';
+
+const ROOT = process.cwd();
+const CONTRACT_FILE = path.join(ROOT, 'contracts', 'Handler.sol');
+const DEFAULT_TOKEN = '0xd5f6ef5deabe61e6d5cdb49bfb6f156f2c1ca715';
+const BSC_RPC_URL = process.env.BSC_RPC_URL || 'https://bsc-dataseed.binance.org';
+const HANDLER_ADDRESS = process.env.PRICE_HANDLER_ADDRESS;
+
+const QUOTE_ENGINE = '0x37c056B6AE981294607A275340e5e14ecc3dB319';
+const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
+const BNB_USD_ORACLE = '0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE';
+const UNISWAP_V4_STATE_VIEW = '0xd13Dd3D6E93f276FAfc9Db9E6BB47C1180aeE0c4';
+const DEFAULT_TOKEN_ARG = process.argv[2] || DEFAULT_TOKEN;
+const ONE_X18 = 10n ** 18n;
+const Q96 = 2n ** 96n;
+const DEFAULT_PROBE_USD_X18 = 10n * ONE_X18;
+const DEFAULT_SLIPPAGE_BPS = 100;
+
+const quoteParamsComponents = [
+  { name: 'tokenIn', type: 'address' },
+  { name: 'tokenOut', type: 'address' },
+  { name: 'amountIn', type: 'uint256' },
+  { name: 'amountOut', type: 'uint256' },
+  { name: 'feeMode', type: 'uint8' },
+];
+
+const legComponents = [
+  { name: 'protocolType', type: 'uint8' },
+  { name: 'venueKey', type: 'bytes32' },
+  { name: 'adapter', type: 'address' },
+  { name: 'tokenIn', type: 'address' },
+  { name: 'tokenOut', type: 'address' },
+  { name: 'pool', type: 'address' },
+  { name: 'fee', type: 'uint24' },
+  { name: 'adapterData', type: 'bytes' },
+  { name: 'poolHops', type: 'uint8' },
+];
+
+const routeComponents = [
+  { name: 'legs', type: 'tuple[]', components: legComponents },
+  { name: 'poolHopCount', type: 'uint8' },
+  { name: 'routeHash', type: 'bytes32' },
+];
+
+const quoteResultComponents = [
+  { name: 'ok', type: 'bool' },
+  { name: 'route', type: 'tuple', components: routeComponents },
+  { name: 'amountIn', type: 'uint256' },
+  { name: 'amountOut', type: 'uint256' },
+  { name: 'amountOutMin', type: 'uint256' },
+  { name: 'requiredAmountIn', type: 'uint256' },
+  { name: 'maxAmountIn', type: 'uint256' },
+  { name: 'feeAmount', type: 'uint256' },
+  { name: 'feeToken', type: 'address' },
+  { name: 'candidateCount', type: 'uint256' },
+  { name: 'failedCandidateCount', type: 'uint256' },
+  { name: 'reason', type: 'bytes32' },
+];
+
+const quoteEngineAbi = [
+  {
+    type: 'function',
+    name: 'quoteBestExactInput',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'params', type: 'tuple', components: quoteParamsComponents },
+      { name: 'slippageBps', type: 'uint16' },
+    ],
+    outputs: [{ name: 'result', type: 'tuple', components: quoteResultComponents }],
+  },
+];
+
+const oracleAbi = parseAbi([
+  'function decimals() view returns (uint8)',
+  'function latestRoundData() view returns (uint80 roundId,int256 answer,uint256 startedAt,uint256 updatedAt,uint80 answeredInRound)',
+]);
+
+const erc20Abi = parseAbi(['function decimals() view returns (uint8)']);
+const v2Abi = parseAbi([
+  'function token0() view returns (address)',
+  'function token1() view returns (address)',
+  'function getReserves() view returns (uint112 reserve0,uint112 reserve1,uint32 blockTimestampLast)',
+]);
+const v3Abi = parseAbi([
+  'function token0() view returns (address)',
+  'function token1() view returns (address)',
+  'function slot0() view returns (uint160 sqrtPriceX96,int24 tick,uint16 observationIndex,uint16 observationCardinality,uint16 observationCardinalityNext,uint32 feeProtocol,bool unlocked)',
+  'function liquidity() view returns (uint128)',
+]);
+const v4StateAbi = parseAbi([
+  'function getSlot0(bytes32 poolId) view returns (uint160 sqrtPriceX96,int24 tick,uint24 protocolFee,uint24 lpFee)',
+  'function getLiquidity(bytes32 poolId) view returns (uint128 liquidity)',
+]);
+const handlerAbi = parseAbi([
+  'function getTokenPrices((uint8 kind,address token)[] requests) returns (int256[] prices)',
+]);
+
+const pancakeInfinityAdapterData = parseAbiParameters(
+  '(bytes32 poolId, bytes32 venueKey, address poolManager, address currency0, address currency1, address hooks, uint24 fee, int24 tickSpacing, bytes32 parameters, bytes hookData, bytes32 hookDataHash, bool quoteEnabled, bool swapEnabled, uint8 hookStatus, bytes extraData) pool, bool zeroForOne',
+);
+
+const uniV4AdapterData = parseAbiParameters(
+  '(bytes32 poolId, bytes32 venueKey, address poolManager, address currency0, address currency1, uint24 fee, int24 tickSpacing, address hooks, bytes hookData, bytes32 hookDataHash, bool quoteEnabled, bool swapEnabled, uint8 hookStatus, bytes extraData) pool, bool zeroForOne',
+);
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function mulDiv(a, b, denominator) {
+  if (denominator === 0n) return 0n;
+  return (a * b) / denominator;
+}
+
+function pow10(exponent) {
+  let result = 1n;
+  for (let i = 0; i < exponent; i += 1) result *= 10n;
+  return result;
+}
+
+function sqrtPriceOutPerIn(sqrtPriceX96, decimals0, decimals1, tokenInIsToken0) {
+  // 这里复刻合约里的 CL/V4 spot 计算，确认 sqrtPriceX96 的正反向和 decimals 缩放一致。
+  const ratioX96 = mulDiv(sqrtPriceX96, sqrtPriceX96, Q96);
+  let forward;
+  if (decimals0 >= decimals1) {
+    forward = mulDiv(ratioX96, ONE_X18 * pow10(decimals0 - decimals1), Q96);
+  } else {
+    forward = mulDiv(ratioX96, ONE_X18, Q96 * pow10(decimals1 - decimals0));
+  }
+  if (forward === 0n) return 0n;
+  return tokenInIsToken0 ? forward : mulDiv(ONE_X18, ONE_X18, forward);
+}
+
+function runMathVectors() {
+  // 数学向量先在本地跑，避免只靠线上池子样本掩盖精度或方向错误。
+  const one = Q96;
+  assert(sqrtPriceOutPerIn(one, 18, 18, true) === ONE_X18, 'same-decimals forward should be 1e18');
+  assert(sqrtPriceOutPerIn(one, 18, 18, false) === ONE_X18, 'same-decimals reverse should be 1e18');
+  assert(sqrtPriceOutPerIn(one, 18, 6, true) === ONE_X18 * 10n ** 12n, 'token0 decimals > token1 decimals scaling failed');
+  assert(sqrtPriceOutPerIn(one, 6, 18, true) === 10n ** 6n, 'token0 decimals < token1 decimals scaling failed');
+  assert(sqrtPriceOutPerIn(one * 2n, 18, 18, true) === 4n * ONE_X18, 'sqrt 2x should produce price 4x');
+  assert(sqrtPriceOutPerIn(one * 2n, 18, 18, false) === ONE_X18 / 4n, 'reverse price should be reciprocal');
+  assert(mulDiv(1n, 1n, 0n) === 0n, 'denominator zero should return 0');
+  console.log('math vectors: ok');
+}
+
+function compileContract() {
+  // 验证脚本固定使用线上部署口径：Solidity 0.8.34 + optimizer runs 200 + viaIR。
+  const source = fs.readFileSync(CONTRACT_FILE, 'utf8');
+  const input = {
+    language: 'Solidity',
+    sources: { 'contracts/Handler.sol': { content: source } },
+    settings: {
+      optimizer: { enabled: true, runs: 200 },
+      viaIR: true,
+      outputSelection: { '*': { '*': ['abi', 'evm.bytecode.object', 'evm.deployedBytecode.object'] } },
+    },
+  };
+  const out = execFileSync('cmd.exe', ['/c', 'npx solc@0.8.34 --standard-json'], {
+    input: JSON.stringify(input),
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  const json = JSON.parse(out.slice(out.indexOf('{')));
+  for (const entry of json.errors || []) {
+    const line = entry.formattedMessage || entry.message;
+    if (entry.severity === 'error') throw new Error(line);
+    console.warn(line);
+  }
+  const compiled = json.contracts['contracts/Handler.sol'].Handler;
+  console.log(
+    `compile: ok, bytecode bytes=${compiled.evm.bytecode.object.length / 2}, runtime bytes=${
+      compiled.evm.deployedBytecode.object.length / 2
+    }`,
+  );
+  return compiled;
+}
+
+async function call(client, to, abi, functionName, args = []) {
+  const data = encodeFunctionData({ abi, functionName, args });
+  const result = await client.call({ to, data });
+  return decodeFunctionResult({ abi, functionName, data: result.data });
+}
+
+async function readBnbUsdX18(client) {
+  const decimals = await call(client, BNB_USD_ORACLE, oracleAbi, 'decimals');
+  const [, answer, , updatedAt, answeredInRound] = await call(client, BNB_USD_ORACLE, oracleAbi, 'latestRoundData');
+  assert(answer > 0n, 'BNB/USD oracle answer is not positive');
+  assert(answeredInRound > 0n && updatedAt > 0n, 'BNB/USD oracle metadata invalid');
+  return decimals <= 18 ? answer * pow10(Number(18 - decimals)) : answer / pow10(Number(decimals - 18));
+}
+
+async function readDecimals(client, token) {
+  if (token.toLowerCase() === '0x0000000000000000000000000000000000000000') return 18;
+  const value = await call(client, token, erc20Abi, 'decimals');
+  return Number(value);
+}
+
+async function quoteRoute(client, token) {
+  const bnbUsdX18 = await readBnbUsdX18(client);
+  const amountIn = mulDiv(DEFAULT_PROBE_USD_X18, ONE_X18, bnbUsdX18);
+  const params = {
+    tokenIn: WBNB,
+    tokenOut: token,
+    amountIn,
+    amountOut: 0n,
+    feeMode: 0,
+  };
+  const data = encodeFunctionData({
+    abi: quoteEngineAbi,
+    functionName: 'quoteBestExactInput',
+    args: [params, DEFAULT_SLIPPAGE_BPS],
+  });
+  const result = await client.call({ to: QUOTE_ENGINE, data });
+  const quote = decodeFunctionResult({ abi: quoteEngineAbi, functionName: 'quoteBestExactInput', data: result.data });
+  assert(quote.ok, `QuoteEngine returned not ok: ${quote.reason}`);
+  return { quote, bnbUsdX18 };
+}
+
+async function spotForLeg(client, leg) {
+  if (leg.protocolType === 0) {
+    const [token0, token1, reserves] = await Promise.all([
+      call(client, leg.pool, v2Abi, 'token0'),
+      call(client, leg.pool, v2Abi, 'token1'),
+      call(client, leg.pool, v2Abi, 'getReserves'),
+    ]);
+    const decimalsIn = await readDecimals(client, leg.tokenIn);
+    const decimalsOut = await readDecimals(client, leg.tokenOut);
+    const tokenInIs0 = leg.tokenIn.toLowerCase() === token0.toLowerCase();
+    const reserveIn = tokenInIs0 ? reserves[0] : reserves[1];
+    const reserveOut = tokenInIs0 ? reserves[1] : reserves[0];
+    assert(
+      tokenInIs0 || leg.tokenIn.toLowerCase() === token1.toLowerCase(),
+      `V2 tokenIn ${leg.tokenIn} does not match pool tokens`,
+    );
+    if (decimalsIn >= decimalsOut) return mulDiv(reserveOut, ONE_X18 * pow10(decimalsIn - decimalsOut), reserveIn);
+    return mulDiv(reserveOut, ONE_X18, reserveIn * pow10(decimalsOut - decimalsIn));
+  }
+
+  if (leg.protocolType === 1) {
+    const [token0, token1, slot0, liquidity] = await Promise.all([
+      call(client, leg.pool, v3Abi, 'token0'),
+      call(client, leg.pool, v3Abi, 'token1'),
+      call(client, leg.pool, v3Abi, 'slot0'),
+      call(client, leg.pool, v3Abi, 'liquidity'),
+    ]);
+    assert(liquidity > 0n, 'V3 liquidity is zero');
+    const decimals0 = await readDecimals(client, token0);
+    const decimals1 = await readDecimals(client, token1);
+    return sqrtPriceOutPerIn(slot0[0], decimals0, decimals1, leg.tokenIn.toLowerCase() === token0.toLowerCase());
+  }
+
+  if (leg.protocolType === 2 || leg.protocolType === 4) {
+    const [pool] = decodeAbiParameters(leg.protocolType === 2 ? pancakeInfinityAdapterData : uniV4AdapterData, leg.adapterData);
+    assert(pool.quoteEnabled && pool.swapEnabled, 'V4-like pool quote/swap disabled');
+    const stateReader = leg.protocolType === 2 ? pool.poolManager : UNISWAP_V4_STATE_VIEW;
+    const [slot0, liquidity] = await Promise.all([
+      call(client, stateReader, v4StateAbi, 'getSlot0', [pool.poolId]),
+      call(client, stateReader, v4StateAbi, 'getLiquidity', [pool.poolId]),
+    ]);
+    assert(liquidity > 0n, 'V4-like liquidity is zero');
+    const decimals0 = await readDecimals(client, pool.currency0);
+    const decimals1 = await readDecimals(client, pool.currency1);
+    return sqrtPriceOutPerIn(slot0[0], decimals0, decimals1, leg.tokenIn.toLowerCase() === pool.currency0.toLowerCase());
+  }
+
+  throw new Error(`script spot validation does not support protocolType ${leg.protocolType}`);
+}
+
+async function validateRouteSpot(token, compiled) {
+  // 用 QuoteEngine route + 池状态本地复刻合约 RouteFi 分支，再和 GeckoTerminal 做展示级偏差检查。
+  const client = createPublicClient({ chain: bsc, transport: http(BSC_RPC_URL) });
+  const { quote, bnbUsdX18 } = await quoteRoute(client, token);
+  let anchorToTokenX18 = ONE_X18;
+  for (const leg of quote.route.legs) {
+    const outPerIn = await spotForLeg(client, leg);
+    anchorToTokenX18 = mulDiv(anchorToTokenX18, outPerIn, ONE_X18);
+  }
+  const spotUsdX18 = mulDiv(bnbUsdX18, ONE_X18, anchorToTokenX18);
+  console.log(`route legs: ${quote.route.legs.length}`);
+  console.log(`local RouteFi spot USD X18: ${spotUsdX18}`);
+  await printGeckoTerminalComparison(token, spotUsdX18);
+  await validateHandlerRuntime(client, token, compiled.evm.deployedBytecode.object);
+
+  if (HANDLER_ADDRESS) {
+    const prices = await call(client, HANDLER_ADDRESS, handlerAbi, 'getTokenPrices', [[{ kind: 0, token }]]);
+    console.log(`handler price USD X18: ${prices[0]}`);
+  } else {
+    console.log('handler price skipped: set PRICE_HANDLER_ADDRESS to compare deployed contract');
+  }
+}
+
+async function validateHandlerRuntime(client, token, runtimeObject) {
+  // 直接执行编译后的 Handler runtime，避免只复刻算法而漏掉 EVM 调用方式问题。
+  const testHandler = '0x1000000000000000000000000000000000000001';
+  const data = encodeFunctionData({
+    abi: handlerAbi,
+    functionName: 'getTokenPrices',
+    args: [[{ kind: 0, token: WBNB }, { kind: 0, token }]],
+  });
+  const result = await client.call({
+    to: testHandler,
+    data,
+    stateOverride: [{ address: testHandler, code: `0x${runtimeObject}` }],
+  });
+  const prices = decodeFunctionResult({ abi: handlerAbi, functionName: 'getTokenPrices', data: result.data });
+  assert(prices[0] > 0n, 'Handler runtime WBNB price returned zero');
+  assert(prices[1] > 0n, 'Handler runtime RouteFi token price returned zero');
+  console.log(`handler runtime WBNB USD X18: ${prices[0]}`);
+  console.log(`handler runtime RouteFi USD X18: ${prices[1]}`);
+}
+
+async function printGeckoTerminalComparison(token, spotUsdX18) {
+  try {
+    const url = `https://api.geckoterminal.com/api/v2/simple/networks/bsc/token_price/${token.toLowerCase()}`;
+    const response = await fetch(url, { headers: { accept: 'application/json' } });
+    if (!response.ok) {
+      console.log(`GeckoTerminal skipped: HTTP ${response.status}`);
+      return;
+    }
+    const payload = await response.json();
+    const value = payload?.data?.attributes?.token_prices?.[token.toLowerCase()];
+    if (!value) {
+      console.log('GeckoTerminal skipped: token price missing');
+      return;
+    }
+    const geckoX18 = decimalStringToX18(value);
+    const diffBps = absDiffBps(spotUsdX18, geckoX18);
+    console.log(`GeckoTerminal USD X18: ${geckoX18}`);
+    console.log(`spot vs GeckoTerminal deviation bps: ${diffBps}`);
+  } catch (error) {
+    console.log(`GeckoTerminal skipped: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+function decimalStringToX18(value) {
+  const [whole, fraction = ''] = String(value).split('.');
+  const padded = `${fraction}000000000000000000`.slice(0, 18);
+  return BigInt(whole || '0') * ONE_X18 + BigInt(padded || '0');
+}
+
+function absDiffBps(a, b) {
+  if (a === 0n && b === 0n) return 0n;
+  const max = a > b ? a : b;
+  const diff = a > b ? a - b : b - a;
+  return mulDiv(diff, 10000n, max);
+}
+
+async function main() {
+  const compiled = compileContract();
+  runMathVectors();
+  await validateRouteSpot(DEFAULT_TOKEN_ARG, compiled);
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

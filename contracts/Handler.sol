@@ -1,0 +1,831 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+/// @title Handler
+/// @notice BSC-only 的 RouteFi / 内盘参考价和模拟测税辅助合约。所有价格仅用于前端展示。
+contract Handler {
+    enum PriceKind {
+        ROUTEFI,
+        FOURMEME,
+        OPENFOUR,
+        FLAP
+    }
+
+    struct PriceRequest {
+        PriceKind kind;
+        address token;
+    }
+
+    struct QuoteParams {
+        address tokenIn;
+        address tokenOut;
+        uint256 amountIn;
+        uint256 amountOut;
+        uint8 feeMode;
+    }
+
+    struct Leg {
+        uint8 protocolType;
+        bytes32 venueKey;
+        address adapter;
+        address tokenIn;
+        address tokenOut;
+        address pool;
+        uint24 fee;
+        bytes adapterData;
+        uint8 poolHops;
+    }
+
+    struct Route {
+        Leg[] legs;
+        uint8 poolHopCount;
+        bytes32 routeHash;
+    }
+
+    struct QuoteResult {
+        bool ok;
+        Route route;
+        uint256 amountIn;
+        uint256 amountOut;
+        uint256 amountOutMin;
+        uint256 requiredAmountIn;
+        uint256 maxAmountIn;
+        uint256 feeAmount;
+        address feeToken;
+        uint256 candidateCount;
+        uint256 failedCandidateCount;
+        bytes32 reason;
+    }
+
+    struct TaxSimulationRequest {
+        QuoteParams buyParams;
+        QuoteParams sellParams;
+        uint256 buyExpectedOut;
+        uint256 buyMinOut;
+        uint256 sellExpectedOut;
+        uint256 sellMinOut;
+        uint256 transferBps;
+        address transferProbe;
+        uint8 flags;
+        uint256 deadline;
+    }
+
+    struct PancakeInfinityPool {
+        bytes32 poolId;
+        bytes32 venueKey;
+        address poolManager;
+        address currency0;
+        address currency1;
+        address hooks;
+        uint24 fee;
+        int24 tickSpacing;
+        bytes32 parameters;
+        bytes hookData;
+        bytes32 hookDataHash;
+        bool quoteEnabled;
+        bool swapEnabled;
+        uint8 hookStatus;
+        bytes extraData;
+    }
+
+    struct UniV4Pool {
+        bytes32 poolId;
+        bytes32 venueKey;
+        address poolManager;
+        address currency0;
+        address currency1;
+        uint24 fee;
+        int24 tickSpacing;
+        address hooks;
+        bytes hookData;
+        bytes32 hookDataHash;
+        bool quoteEnabled;
+        bool swapEnabled;
+        uint8 hookStatus;
+        bytes extraData;
+    }
+
+    struct TaxState {
+        uint8 statusBits;
+        uint8 failedStage;
+        uint256 actualBuyOut;
+        uint256 expectedSellOut;
+        uint256 actualSellOut;
+        uint256 transferSent;
+        uint256 transferReceived;
+    }
+
+    error TooManyBatchItems();
+    error OnlySelf();
+    error TaxSimulationResult(
+        uint8 statusBits,
+        uint8 failedStage,
+        uint256 expectedBuyOut,
+        uint256 actualBuyOut,
+        uint256 expectedSellOut,
+        uint256 actualSellOut,
+        uint256 transferSent,
+        uint256 transferReceived
+    );
+
+    address private constant ZERO_ADDRESS = address(0);
+    address private constant QUOTE_ENGINE = 0x37c056B6AE981294607A275340e5e14ecc3dB319;
+    address private constant SWAP_EXECUTOR = 0xF1a6Ed9199BeD4332ABCe3dF59Bef0e0979B6f12;
+    address private constant WBNB = 0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c;
+    address private constant BNB_USD_ORACLE = 0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE;
+    address private constant UNISWAP_V4_STATE_VIEW = 0xd13Dd3D6E93f276FAfc9Db9E6BB47C1180aeE0c4;
+    address private constant FOURMEME = 0x5c952063c7fc8610FFDB798152D69F0B9550762b;
+    address private constant OPENFOUR = 0xebe7b6C1089D9F72aD07f34E36d898e44E5e27f3;
+    address private constant OPENFOUR_HELPER = 0x97DA82f56FEF1A0B974587a48135fa9dA2A4E905;
+    address private constant FLAP = 0xe2cE6ab80874Fa9Fa2aAE65D277Dd6B8e65C9De0;
+
+    uint8 private constant FEE_MODE_FROM_INPUT = 0;
+    uint8 private constant PROTOCOL_V2_LIKE = 0;
+    uint8 private constant PROTOCOL_V3_LIKE = 1;
+    uint8 private constant PROTOCOL_INFINITY = 2;
+    uint8 private constant PROTOCOL_UNISWAP_V4 = 4;
+    uint256 private constant ONE_X18 = 1e18;
+    uint256 private constant Q96 = 0x1000000000000000000000000;
+    uint256 private constant DEFAULT_PROBE_USD_X18 = 10e18;
+    uint256 private constant PREFUNDED_TAX_SIMULATION_AMOUNT = 0.001 ether;
+    uint256 private constant MAX_ORACLE_STALE_SECONDS = 3600;
+    uint256 private constant MAX_BATCH_SIZE = 20;
+    uint256 private constant MAX_ROUTE_LEGS = 4;
+    uint16 private constant DEFAULT_SLIPPAGE_BPS = 100;
+
+    int256 private constant POOL_ROUTEFI = 0;
+    int256 private constant POOL_FOURMEME = 1;
+    int256 private constant POOL_OPENFOUR = 2;
+    int256 private constant POOL_FLAP = 3;
+
+    uint8 private constant TAX_BUY = 1;
+    uint8 private constant TAX_SELL = 2;
+    uint8 private constant TAX_TRANSFER = 4;
+    uint8 private constant STAGE_NONE = 0;
+    uint8 private constant STAGE_BUY = 1;
+    uint8 private constant STAGE_SELL = 2;
+    uint8 private constant STAGE_TRANSFER = 3;
+
+    bytes4 private constant QUOTE_BEST_EXACT_INPUT_SELECTOR =
+        bytes4(keccak256("quoteBestExactInput((address,address,uint256,uint256,uint8),uint16)"));
+    bytes4 private constant SWAP_BEST_EXACT_INPUT_SELECTOR =
+        bytes4(keccak256("swapBestExactInput((address,address,uint256,uint256,uint8),uint256,address,uint256)"));
+    bytes4 private constant OWNER_SELECTOR = bytes4(keccak256("owner()"));
+    bytes4 private constant OPENFOUR_TOKENS_SELECTOR = bytes4(keccak256("tokens(address)"));
+    bytes4 private constant TOKEN_PHASE_SELECTOR = bytes4(keccak256("tokenPhase()"));
+    bytes4 private constant BALANCE_OF_SELECTOR = bytes4(keccak256("balanceOf(address)"));
+    bytes4 private constant TRANSFER_SELECTOR = bytes4(keccak256("transfer(address,uint256)"));
+    bytes4 private constant APPROVE_SELECTOR = bytes4(keccak256("approve(address,uint256)"));
+
+    receive() external payable {}
+
+    function detectTokenPoolTypes(address[] calldata tokens) external view returns (int256[] memory poolTypes) {
+        if (tokens.length > MAX_BATCH_SIZE) revert TooManyBatchItems();
+        poolTypes = new int256[](tokens.length);
+        for (uint256 i = 0; i < tokens.length; i += 1) {
+            poolTypes[i] = _detectTokenPoolType(tokens[i]);
+        }
+    }
+
+    // 这里故意不是 view：RouteFi QuoteEngine 在 EVM STATICCALL 下会失败，前端仍应通过 eth_call 调用。
+    function getTokenPrices(PriceRequest[] calldata requests) external returns (int256[] memory prices) {
+        if (requests.length > MAX_BATCH_SIZE) revert TooManyBatchItems();
+        prices = new int256[](requests.length);
+        for (uint256 i = 0; i < requests.length; i += 1) {
+            try this.__priceOf(requests[i]) returns (int256 price) {
+                prices[i] = price;
+            } catch {
+                prices[i] = 0;
+            }
+        }
+    }
+
+    function simulateTokenTaxes(TaxSimulationRequest calldata request) external payable {
+        TaxState memory state;
+        QuoteParams memory buyParams = request.buyParams;
+
+        if (buyParams.tokenIn != ZERO_ADDRESS) {
+            revert TaxSimulationResult(0, STAGE_BUY, request.buyExpectedOut, 0, 0, 0, 0, 0);
+        }
+
+        uint256 sampleAmountIn;
+        if (msg.value > 0) {
+            if (msg.value != buyParams.amountIn) {
+                revert TaxSimulationResult(0, STAGE_BUY, request.buyExpectedOut, 0, 0, 0, 0, 0);
+            }
+            sampleAmountIn = msg.value;
+        } else {
+            sampleAmountIn = PREFUNDED_TAX_SIMULATION_AMOUNT;
+        }
+        buyParams.amountIn = sampleAmountIn;
+
+        (bool buyOk, uint256 amountOut) = _simulateBuy(request, buyParams, sampleAmountIn, state);
+        if (!buyOk || amountOut == 0) {
+            revert TaxSimulationResult(0, STAGE_BUY, request.buyExpectedOut, 0, 0, 0, 0, 0);
+        }
+
+        state.statusBits |= TAX_BUY;
+        state.actualBuyOut = amountOut;
+
+        if ((request.flags & TAX_TRANSFER) != 0) {
+            _simulateTransfer(request, buyParams.tokenOut, state);
+        }
+
+        if ((request.flags & TAX_SELL) != 0) {
+            _simulateSell(request, buyParams.tokenOut, state);
+        }
+
+        revert TaxSimulationResult(
+            state.statusBits,
+            state.failedStage,
+            request.buyExpectedOut,
+            state.actualBuyOut,
+            state.expectedSellOut,
+            state.actualSellOut,
+            state.transferSent,
+            state.transferReceived
+        );
+    }
+
+    function __priceOf(PriceRequest calldata request) external returns (int256) {
+        if (msg.sender != address(this)) revert OnlySelf();
+        if (request.kind == PriceKind.ROUTEFI) return _priceRouteFi(request.token);
+        if (request.kind == PriceKind.FOURMEME) return _priceFourMeme(request.token);
+        if (request.kind == PriceKind.OPENFOUR) return _priceOpenFour(request.token);
+        if (request.kind == PriceKind.FLAP) return _priceFlap(request.token);
+        return 0;
+    }
+
+    function __quoteAmountOut(QuoteParams calldata params) external returns (uint256) {
+        if (msg.sender != address(this)) revert OnlySelf();
+        QuoteResult memory result = _quoteBestExactInput(params);
+        if (!result.ok) return 0;
+        return result.amountOut;
+    }
+
+    function _priceRouteFi(address token) private returns (int256) {
+        uint256 bnbUsdX18 = _readBnbUsdX18();
+        if (bnbUsdX18 == 0) return 0;
+        if (token == ZERO_ADDRESS || token == WBNB) return _toInt256(bnbUsdX18);
+
+        uint256 probeAmountIn = _mulDiv(DEFAULT_PROBE_USD_X18, ONE_X18, bnbUsdX18);
+        if (probeAmountIn == 0) return 0;
+
+        QuoteParams memory params = QuoteParams({
+            tokenIn: WBNB,
+            tokenOut: token,
+            amountIn: probeAmountIn,
+            amountOut: 0,
+            feeMode: FEE_MODE_FROM_INPUT
+        });
+
+        QuoteResult memory result = _quoteBestExactInput(params);
+        if (!result.ok || result.route.legs.length == 0 || result.route.legs.length > MAX_ROUTE_LEGS) return 0;
+
+        uint256 anchorToTokenX18 = ONE_X18;
+        for (uint256 i = 0; i < result.route.legs.length; i += 1) {
+            uint256 legOutPerInX18 = _spotOutPerIn(result.route.legs[i]);
+            if (legOutPerInX18 == 0) return 0;
+            anchorToTokenX18 = _mulDiv(anchorToTokenX18, legOutPerInX18, ONE_X18);
+            if (anchorToTokenX18 == 0) return 0;
+        }
+
+        uint256 priceUsdX18 = _mulDiv(bnbUsdX18, ONE_X18, anchorToTokenX18);
+        return _toInt256(priceUsdX18);
+    }
+
+    function _priceFourMeme(address token) private view returns (int256) {
+        try IFourMeme(FOURMEME)._tokenInfos(token) returns (
+            address,
+            address,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256 lastPrice,
+            uint256,
+            uint256,
+            uint256
+        ) {
+            return lastPrice == 0 ? int256(0) : _toInt256(lastPrice);
+        } catch {
+            return 0;
+        }
+    }
+
+    function _priceOpenFour(address token) private view returns (int256) {
+        try IOpenFourHelper(OPENFOUR_HELPER).getCurveLiquiditySnapshot(token) returns (OpenFourSnapshot memory snapshot) {
+            if (!snapshot.available || snapshot.lastPrice == 0) return 0;
+            return _toInt256(snapshot.lastPrice);
+        } catch {
+            return 0;
+        }
+    }
+
+    function _priceFlap(address token) private view returns (int256) {
+        try IFlap(FLAP).getTokenV7(token) returns (FlapTokenState memory state) {
+            return state.price == 0 ? int256(0) : _toInt256(state.price);
+        } catch {
+            return 0;
+        }
+    }
+
+    function _quoteBestExactInput(QuoteParams memory params) private returns (QuoteResult memory result) {
+        // QuoteEngine 报价内部不能处在 STATICCALL 上下文；eth_call 会回滚临时状态，所以这里使用普通 call。
+        (bool success, bytes memory data) = QUOTE_ENGINE.call(
+            abi.encodeWithSelector(QUOTE_BEST_EXACT_INPUT_SELECTOR, params, DEFAULT_SLIPPAGE_BPS)
+        );
+        if (!success || data.length == 0) return result;
+        result = abi.decode(data, (QuoteResult));
+    }
+
+    function _spotOutPerIn(Leg memory leg) private view returns (uint256) {
+        if (leg.protocolType == PROTOCOL_V2_LIKE) return _v2SpotOutPerIn(leg);
+        if (leg.protocolType == PROTOCOL_V3_LIKE) return _clSpotOutPerIn(leg, leg.pool, leg.tokenIn, leg.tokenOut);
+        if (leg.protocolType == PROTOCOL_INFINITY) return _infinitySpotOutPerIn(leg);
+        if (leg.protocolType == PROTOCOL_UNISWAP_V4) return _uniV4SpotOutPerIn(leg);
+        return 0;
+    }
+
+    function _v2SpotOutPerIn(Leg memory leg) private view returns (uint256) {
+        if (leg.pool == ZERO_ADDRESS) return 0;
+        try IV2Pool(leg.pool).token0() returns (address token0) {
+            address token1 = IV2Pool(leg.pool).token1();
+            (uint112 reserve0, uint112 reserve1,) = IV2Pool(leg.pool).getReserves();
+            if (reserve0 == 0 || reserve1 == 0) return 0;
+            if (leg.tokenIn == token0 && leg.tokenOut == token1) {
+                return _reserveOutPerIn(uint256(reserve0), uint256(reserve1), token0, token1);
+            }
+            if (leg.tokenIn == token1 && leg.tokenOut == token0) {
+                return _reserveOutPerIn(uint256(reserve1), uint256(reserve0), token1, token0);
+            }
+            return 0;
+        } catch {
+            return 0;
+        }
+    }
+
+    function _reserveOutPerIn(uint256 reserveIn, uint256 reserveOut, address tokenIn, address tokenOut) private view returns (uint256) {
+        (bool okIn, uint8 decimalsIn) = _readDecimals(tokenIn);
+        (bool okOut, uint8 decimalsOut) = _readDecimals(tokenOut);
+        if (!okIn || !okOut || reserveIn == 0) return 0;
+
+        // 先把 reserveOut / reserveIn 转成“每 1 个输入 token 的输出 token 数量”，再统一放大到 X18。
+        if (decimalsIn >= decimalsOut) {
+            uint256 scale = ONE_X18 * _pow10(decimalsIn - decimalsOut);
+            return _mulDiv(reserveOut, scale, reserveIn);
+        }
+        uint256 denominatorScale = _pow10(decimalsOut - decimalsIn);
+        return _mulDiv(reserveOut, ONE_X18, reserveIn * denominatorScale);
+    }
+
+    function _clSpotOutPerIn(Leg memory leg, address pool, address expectedToken0, address expectedToken1) private view returns (uint256) {
+        if (pool == ZERO_ADDRESS) return 0;
+        try IV3Pool(pool).token0() returns (address token0) {
+            address token1 = IV3Pool(pool).token1();
+            if (expectedToken0 != ZERO_ADDRESS && expectedToken1 != ZERO_ADDRESS) {
+                if (!_matchesPair(token0, token1, expectedToken0, expectedToken1)) return 0;
+            }
+            (uint160 sqrtPriceX96,,,,,,) = IV3Pool(pool).slot0();
+            uint128 liquidity = IV3Pool(pool).liquidity();
+            if (sqrtPriceX96 == 0 || liquidity == 0) return 0;
+            return _sqrtPriceOutPerIn(sqrtPriceX96, token0, token1, leg.tokenIn);
+        } catch {
+            return 0;
+        }
+    }
+
+    function _infinitySpotOutPerIn(Leg memory leg) private view returns (uint256) {
+        try this.__decodeInfinity(leg.adapterData) returns (PancakeInfinityPool memory pool, bool) {
+            if (!pool.quoteEnabled || !pool.swapEnabled) return 0;
+            (uint160 sqrtPriceX96, uint128 liquidity) = _readV4State(pool.poolManager, pool.poolId);
+            if (sqrtPriceX96 == 0 || liquidity == 0) return 0;
+            return _sqrtPriceOutPerIn(sqrtPriceX96, pool.currency0, pool.currency1, leg.tokenIn);
+        } catch {
+            return 0;
+        }
+    }
+
+    function _uniV4SpotOutPerIn(Leg memory leg) private view returns (uint256) {
+        try this.__decodeUniV4(leg.adapterData) returns (UniV4Pool memory pool, bool) {
+            if (!pool.quoteEnabled || !pool.swapEnabled) return 0;
+            (uint160 sqrtPriceX96, uint128 liquidity) = _readV4State(UNISWAP_V4_STATE_VIEW, pool.poolId);
+            if (sqrtPriceX96 == 0 || liquidity == 0) return 0;
+            return _sqrtPriceOutPerIn(sqrtPriceX96, pool.currency0, pool.currency1, leg.tokenIn);
+        } catch {
+            return 0;
+        }
+    }
+
+    function __decodeInfinity(bytes calldata data) external view returns (PancakeInfinityPool memory pool, bool zeroForOne) {
+        if (msg.sender != address(this)) revert OnlySelf();
+        return abi.decode(data, (PancakeInfinityPool, bool));
+    }
+
+    function __decodeUniV4(bytes calldata data) external view returns (UniV4Pool memory pool, bool zeroForOne) {
+        if (msg.sender != address(this)) revert OnlySelf();
+        return abi.decode(data, (UniV4Pool, bool));
+    }
+
+    function _readV4State(address reader, bytes32 poolId) private view returns (uint160 sqrtPriceX96, uint128 liquidity) {
+        (sqrtPriceX96,,,) = IV4StateReader(reader).getSlot0(poolId);
+        liquidity = IV4StateReader(reader).getLiquidity(poolId);
+    }
+
+    function _sqrtPriceOutPerIn(uint160 sqrtPriceX96, address token0, address token1, address tokenIn) private view returns (uint256) {
+        (bool ok0, uint8 decimals0) = _readDecimals(token0);
+        (bool ok1, uint8 decimals1) = _readDecimals(token1);
+        if (!ok0 || !ok1) return 0;
+
+        uint256 ratioX96 = _mulDiv(uint256(sqrtPriceX96), uint256(sqrtPriceX96), Q96);
+        if (ratioX96 == 0) return 0;
+
+        uint256 forwardX18;
+        if (decimals0 >= decimals1) {
+            uint256 scale = ONE_X18 * _pow10(decimals0 - decimals1);
+            forwardX18 = _mulDiv(ratioX96, scale, Q96);
+        } else {
+            uint256 denominator = Q96 * _pow10(decimals1 - decimals0);
+            forwardX18 = _mulDiv(ratioX96, ONE_X18, denominator);
+        }
+        if (forwardX18 == 0) return 0;
+
+        // tokenIn 是 token0 时取 token1/token0；反向时取倒数，保持所有 leg 都返回 outPerIn X18。
+        if (tokenIn == token0) return forwardX18;
+        if (tokenIn == token1) return _mulDiv(ONE_X18, ONE_X18, forwardX18);
+        return 0;
+    }
+
+    function _simulateBuy(
+        TaxSimulationRequest calldata request,
+        QuoteParams memory buyParams,
+        uint256 sampleAmountIn,
+        TaxState memory state
+    ) private returns (bool, uint256) {
+        uint256 beforeBalance = _balanceOf(buyParams.tokenOut, address(this));
+        (bool ok,) = _callSwapBestExactInput(buyParams, request.buyMinOut, address(this), request.deadline, sampleAmountIn);
+        uint256 afterBalance = _balanceOf(buyParams.tokenOut, address(this));
+        if (!ok || afterBalance <= beforeBalance) {
+            state.failedStage = STAGE_BUY;
+            return (false, 0);
+        }
+        return (true, afterBalance - beforeBalance);
+    }
+
+    function _simulateTransfer(TaxSimulationRequest calldata request, address token, TaxState memory state) private {
+        uint256 balance = _balanceOf(token, address(this));
+        if (balance == 0) {
+            state.failedStage = STAGE_TRANSFER;
+            return;
+        }
+        uint256 transferBps = request.transferBps == 0 ? 1000 : request.transferBps;
+        if (transferBps > 10000) transferBps = 10000;
+        uint256 transferAmount = _mulDiv(balance, transferBps, 10000);
+        if (transferAmount == 0) {
+            state.failedStage = STAGE_TRANSFER;
+            return;
+        }
+
+        address probe = request.transferProbe == ZERO_ADDRESS ? 0x000000000000000000000000000000000000dEaD : request.transferProbe;
+        uint256 beforeBalance = _balanceOf(token, probe);
+        bool ok = _callOptionalBool(token, abi.encodeWithSelector(TRANSFER_SELECTOR, probe, transferAmount));
+        uint256 afterBalance = _balanceOf(token, probe);
+        state.transferSent = transferAmount;
+        if (!ok || afterBalance < beforeBalance) {
+            state.failedStage = STAGE_TRANSFER;
+            return;
+        }
+        state.transferReceived = afterBalance - beforeBalance;
+        state.statusBits |= TAX_TRANSFER;
+    }
+
+    function _simulateSell(TaxSimulationRequest calldata request, address sellToken, TaxState memory state) private {
+        QuoteParams memory sellParams = request.sellParams;
+        uint256 sellAmount = _balanceOf(sellToken, address(this));
+        if (sellAmount == 0) {
+            if (state.failedStage == STAGE_NONE) state.failedStage = STAGE_SELL;
+            return;
+        }
+        sellParams.amountIn = sellAmount;
+
+        if (request.sellExpectedOut > 0) {
+            state.expectedSellOut = request.sellExpectedOut;
+        } else {
+            try this.__quoteAmountOut(sellParams) returns (uint256 quotedOut) {
+                state.expectedSellOut = quotedOut;
+            } catch {
+                state.expectedSellOut = 0;
+            }
+        }
+
+        if (!_approveToken(sellToken, SWAP_EXECUTOR, sellAmount)) {
+            if (state.failedStage == STAGE_NONE) state.failedStage = STAGE_SELL;
+            return;
+        }
+
+        uint256 beforeOut = _balanceOf(sellParams.tokenOut, address(this));
+        (bool ok,) = _callSwapBestExactInput(sellParams, request.sellMinOut, address(this), request.deadline, 0);
+        uint256 afterOut = _balanceOf(sellParams.tokenOut, address(this));
+        if (!ok || afterOut <= beforeOut) {
+            if (state.failedStage == STAGE_NONE) state.failedStage = STAGE_SELL;
+            return;
+        }
+        state.actualSellOut = afterOut - beforeOut;
+        state.statusBits |= TAX_SELL;
+    }
+
+    function _callSwapBestExactInput(
+        QuoteParams memory params,
+        uint256 userMinOut,
+        address recipient,
+        uint256 deadline,
+        uint256 value
+    ) private returns (bool ok, uint256 amountOut) {
+        bytes memory data;
+        (ok, data) = SWAP_EXECUTOR.call{ value: value }(
+            abi.encodeWithSelector(SWAP_BEST_EXACT_INPUT_SELECTOR, params, userMinOut, recipient, deadline)
+        );
+        if (!ok || data.length < 32) return (false, 0);
+        amountOut = abi.decode(data, (uint256));
+    }
+
+    function _detectTokenPoolType(address token) private view returns (int256) {
+        if (_skipInternalDetection(token)) return POOL_ROUTEFI;
+
+        (bool ownerOk, address ownerAddress) = _readOwner(token);
+        if (ownerOk) {
+            if (ownerAddress == FOURMEME) return POOL_FOURMEME;
+            if (ownerAddress == FLAP) return POOL_FLAP;
+        }
+
+        if (_isOpenFourToken(token)) return POOL_OPENFOUR;
+        return POOL_ROUTEFI;
+    }
+
+    function _isOpenFourToken(address token) private view returns (bool) {
+        if (!_openFourTokenExists(token)) return false;
+
+        (bool ok, bytes memory data) = token.staticcall(abi.encodeWithSelector(TOKEN_PHASE_SELECTOR));
+        if (!ok || data.length < 32) return false;
+        uint8 phase = abi.decode(data, (uint8));
+        return phase < 3;
+    }
+
+    function _skipInternalDetection(address token) private pure returns (bool) {
+        if (token == ZERO_ADDRESS || token == WBNB) return true;
+        return _isKnownRaisedToken(token);
+    }
+
+    function _openFourTokenExists(address token) private view returns (bool) {
+        (bool ok, bytes memory data) = OPENFOUR.staticcall(abi.encodeWithSelector(OPENFOUR_TOKENS_SELECTOR, token));
+        if (!ok || data.length < 32 * 20) return false;
+        uint256 existsWord;
+        // OpenFour tokens(address) 的 exists 是第 18 个返回字段，前面两个 string 只占 offset slot。
+        assembly {
+            existsWord := mload(add(data, add(32, mul(17, 32))))
+        }
+        return existsWord != 0;
+    }
+
+    function _isKnownRaisedToken(address token) private pure returns (bool) {
+        return token == 0x55d398326f99059fF775485246999027B3197955
+            || token == 0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82
+            || token == 0x9eC02756A559700d8D9e79ECe56809f7bcC5dC27
+            || token == 0x0782b6d8c4551B9760e74c0545a9bCD90bdc41E5
+            || token == 0xF4C8E32EaDEC4BFe97E0F595AdD0f4450a863a11
+            || token == 0xf2c88757f8d03634671208935974B60a2a28Bdb3
+            || token == 0x8d0D000Ee44948FC98c9B98A4FA4921476f08B0d
+            || token == 0x000Ae314E2A2172a039B26378814C252734f556A
+            || token == 0xcE24439F2D9C6a2289F741120FE202248B666666
+            || token == 0x924fa68a0FC644485b8df8AbfA0A41C2e7744444
+            || token == 0x94be0bbA8E1E303fE998c9360B57b826F1A4f828;
+    }
+
+    function _readOwner(address token) private view returns (bool, address) {
+        (bool ok, bytes memory data) = token.staticcall(abi.encodeWithSelector(OWNER_SELECTOR));
+        if (!ok || data.length < 32) return (false, ZERO_ADDRESS);
+        return (true, abi.decode(data, (address)));
+    }
+
+    function _readDecimals(address token) private view returns (bool, uint8) {
+        if (token == ZERO_ADDRESS) return (true, 18);
+        try IERC20Metadata(token).decimals() returns (uint8 value) {
+            if (value > 36) return (false, 0);
+            return (true, value);
+        } catch {
+            return (false, 0);
+        }
+    }
+
+    function _readBnbUsdX18() private view returns (uint256) {
+        try IAggregatorV3(BNB_USD_ORACLE).latestRoundData() returns (
+            uint80 roundId,
+            int256 answer,
+            uint256,
+            uint256 updatedAt,
+            uint80 answeredInRound
+        ) {
+            if (answer <= 0 || updatedAt == 0 || updatedAt > block.timestamp) return 0;
+            if (block.timestamp - updatedAt > MAX_ORACLE_STALE_SECONDS) return 0;
+            if (answeredInRound < roundId) return 0;
+            uint8 decimals = IAggregatorV3(BNB_USD_ORACLE).decimals();
+            if (decimals > 36) return 0;
+            uint256 unsignedAnswer = uint256(answer);
+            if (decimals == 18) return unsignedAnswer;
+            if (decimals < 18) return unsignedAnswer * _pow10(18 - decimals);
+            return unsignedAnswer / _pow10(decimals - 18);
+        } catch {
+            return 0;
+        }
+    }
+
+    function _balanceOf(address token, address owner) private view returns (uint256) {
+        if (token == ZERO_ADDRESS) return owner.balance;
+        (bool ok, bytes memory data) = token.staticcall(abi.encodeWithSelector(BALANCE_OF_SELECTOR, owner));
+        if (!ok || data.length < 32) return 0;
+        return abi.decode(data, (uint256));
+    }
+
+    function _approveToken(address token, address spender, uint256 amount) private returns (bool) {
+        if (_callOptionalBool(token, abi.encodeWithSelector(APPROVE_SELECTOR, spender, amount))) return true;
+        if (!_callOptionalBool(token, abi.encodeWithSelector(APPROVE_SELECTOR, spender, 0))) return false;
+        return _callOptionalBool(token, abi.encodeWithSelector(APPROVE_SELECTOR, spender, amount));
+    }
+
+    function _callOptionalBool(address token, bytes memory callData) private returns (bool) {
+        (bool ok, bytes memory data) = token.call(callData);
+        if (!ok) return false;
+        if (data.length == 0) return true;
+        if (data.length < 32) return false;
+        uint256 value;
+        assembly {
+            value := mload(add(data, 32))
+        }
+        return value != 0;
+    }
+
+    function _matchesPair(address token0, address token1, address expectedA, address expectedB) private pure returns (bool) {
+        return (token0 == expectedA && token1 == expectedB) || (token0 == expectedB && token1 == expectedA);
+    }
+
+    function _scaleDecimals(uint256 value, uint8 fromDecimals, uint8 toDecimals) internal pure returns (uint256) {
+        if (fromDecimals == toDecimals) return value;
+        if (fromDecimals < toDecimals) return value * _pow10(toDecimals - fromDecimals);
+        return value / _pow10(fromDecimals - toDecimals);
+    }
+
+    function _absDiffBps(uint256 a, uint256 b) internal pure returns (uint256) {
+        if (a == 0 && b == 0) return 0;
+        uint256 maxValue = a > b ? a : b;
+        uint256 diff = a > b ? a - b : b - a;
+        return _mulDiv(diff, 10000, maxValue);
+    }
+
+    function _pow10(uint8 exponent) private pure returns (uint256 result) {
+        result = 1;
+        for (uint8 i = 0; i < exponent; i += 1) {
+            result *= 10;
+        }
+    }
+
+    function _toInt256(uint256 value) private pure returns (int256) {
+        if (value > uint256(type(int256).max)) return 0;
+        return int256(value);
+    }
+
+    /// @dev 512-bit mulDiv，来源于 Uniswap FullMath 思路；避免价格平方和 decimals 缩放时溢出。
+    function _mulDiv(uint256 a, uint256 b, uint256 denominator) internal pure returns (uint256 result) {
+        if (denominator == 0) return 0;
+        uint256 prod0;
+        uint256 prod1;
+        assembly {
+            let mm := mulmod(a, b, not(0))
+            prod0 := mul(a, b)
+            prod1 := sub(sub(mm, prod0), lt(mm, prod0))
+        }
+        if (prod1 == 0) return prod0 / denominator;
+        if (denominator <= prod1) return 0;
+
+        uint256 remainder;
+        assembly {
+            remainder := mulmod(a, b, denominator)
+            prod1 := sub(prod1, gt(remainder, prod0))
+            prod0 := sub(prod0, remainder)
+        }
+
+        uint256 twos = denominator & (~denominator + 1);
+        assembly {
+            denominator := div(denominator, twos)
+            prod0 := div(prod0, twos)
+            twos := add(div(sub(0, twos), twos), 1)
+        }
+        prod0 |= prod1 * twos;
+
+        uint256 inverse = (3 * denominator) ^ 2;
+        inverse *= 2 - denominator * inverse;
+        inverse *= 2 - denominator * inverse;
+        inverse *= 2 - denominator * inverse;
+        inverse *= 2 - denominator * inverse;
+        inverse *= 2 - denominator * inverse;
+        inverse *= 2 - denominator * inverse;
+        result = prod0 * inverse;
+    }
+}
+
+interface IAggregatorV3 {
+    function decimals() external view returns (uint8);
+
+    function latestRoundData() external view returns (uint80, int256, uint256, uint256, uint80);
+}
+
+interface IERC20Metadata {
+    function decimals() external view returns (uint8);
+}
+
+interface IV2Pool {
+    function token0() external view returns (address);
+
+    function token1() external view returns (address);
+
+    function getReserves() external view returns (uint112, uint112, uint32);
+}
+
+interface IV3Pool {
+    function token0() external view returns (address);
+
+    function token1() external view returns (address);
+
+    // BSC RouteFi 常见 Pancake V3 池的 feeProtocol 是 uint32；按 uint8 解码会在高位非零时 revert。
+    function slot0() external view returns (uint160, int24, uint16, uint16, uint16, uint32, bool);
+
+    function liquidity() external view returns (uint128);
+}
+
+interface IV4StateReader {
+    function getSlot0(bytes32 poolId) external view returns (uint160, int24, uint24, uint24);
+
+    function getLiquidity(bytes32 poolId) external view returns (uint128);
+}
+
+interface IFourMeme {
+    function _tokenInfos(address token)
+        external
+        view
+        returns (
+            address,
+            address,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256
+        );
+}
+
+struct OpenFourSnapshot {
+    bool available;
+    uint256 initialQuoteLiquidity;
+    uint256 initialTokenLiquidity;
+    uint256 currentQuoteLiquidity;
+    uint256 currentTokenLiquidity;
+    uint256 remainingForSale;
+    uint256 totalRaised;
+    uint256 lastPrice;
+}
+
+interface IOpenFourHelper {
+    function getCurveLiquiditySnapshot(address token) external view returns (OpenFourSnapshot memory);
+}
+
+struct FlapTokenState {
+    uint8 status;
+    uint256 reserve;
+    uint256 circulatingSupply;
+    uint256 price;
+    uint8 tokenVersion;
+    uint256 r;
+    uint256 h;
+    uint256 k;
+    uint256 dexSupplyThresh;
+    address quoteTokenAddress;
+    bool nativeToQuoteSwapEnabled;
+    bytes32 extensionID;
+    uint256 taxRate;
+    address pool;
+    uint256 progress;
+    uint8 lpFeeProfile;
+    uint8 dexId;
+}
+
+interface IFlap {
+    function getTokenV7(address token) external view returns (FlapTokenState memory);
+}
