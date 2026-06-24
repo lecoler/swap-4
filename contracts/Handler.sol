@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity 0.8.34;
 
 /// @title Handler
 /// @notice BSC-only 的 RouteFi / 内盘参考价和模拟测税辅助合约。所有价格仅用于前端展示。

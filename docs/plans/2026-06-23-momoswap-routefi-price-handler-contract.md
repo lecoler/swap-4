@@ -10,7 +10,7 @@
 
 **Architecture:** `Handler` 不替代 `QuoteEngine`、`SwapExecutor` 或内盘交易合约，只作为内盘池子类型检测、价格聚合和模拟测税 handler 使用。前端先按需调用 `detectTokenPoolTypes(tokens)` 批量检测代币属于 FourMeme / OpenFour / Flap 还是普通 RouteFi 类型，方法只返回 `int256[]` 池子类型编码；再通过 `eth_call` 调用 `getTokenPrices(requests)` 批量查询代币现价，方法只返回 `int256[]` 价格数组。RouteFi 分支用 BSC 固定锚定币 WBNB 和 Chainlink BNB/USD oracle 生成美元探针，在 `eth_call` 临时执行中普通 `call` QuoteEngine 后读取返回 route 的 V2/V3/V4/Infinity 池子状态并计算 USD X18 spot；内盘分支按传入 `kind` 读取 FourMeme `_tokenInfos.lastPrice`、OpenFour `getCurveLiquiditySnapshot.lastPrice` 或 Flap `getTokenV7.price`，并统一转换成 USD X18 价格；模拟测税分支通过前端 `staticCall/eth_call` 调用可写方法，内部用 RouteFi Fast Swap 参数做买/卖/转账探测，捕获阶段失败后统一用 custom error 返回完整或部分结果。
 
-**Tech Stack:** Solidity `^0.8.24`、RouteFi Onchain V1 `QuoteEngine` / `SwapExecutor` ABI、Chainlink `AggregatorV3Interface`、Ownable `owner()`、OpenFour `tokens()` / `tokenPhase()`、Uniswap/Pancake V2/V3/V4 池状态读取接口、FourMeme / OpenFour / Flap 只读接口、ERC20 `balanceOf/transfer/approve`、custom error ABI decode、根目录 `contracts/` 独立合约文件、Node + viem 临时验证脚本。
+**Tech Stack:** Solidity `0.8.34`、RouteFi Onchain V1 `QuoteEngine` / `SwapExecutor` ABI、Chainlink `AggregatorV3Interface`、Ownable `owner()`、OpenFour `tokens()` / `tokenPhase()`、Uniswap/Pancake V2/V3/V4 池状态读取接口、FourMeme / OpenFour / Flap 只读接口、ERC20 `balanceOf/transfer/approve`、custom error ABI decode、根目录 `contracts/` 独立合约文件、Node + viem 临时验证脚本。
 
 ---
 
@@ -103,7 +103,7 @@ Flap:        0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0
 
 ```solidity
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity 0.8.34;
 
 contract Handler {
     enum PriceKind {
