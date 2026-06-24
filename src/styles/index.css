@@ -1305,6 +1305,16 @@ button:disabled {
   justify-content: flex-end;
 }
 
+.handler-tax-value {
+  flex-wrap: wrap;
+  max-width: min(280px, 100%);
+  white-space: normal;
+}
+
+.handler-tax-failed {
+  color: color-mix(in srgb, var(--warn) 72%, var(--text));
+}
+
 .detail-price-value {
   align-items: center;
   display: flex;

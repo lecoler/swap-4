@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getChain, ZERO_ADDRESS } from '../../config/chains';
 import { getEnv } from '../../config/env';
 import { HandlerTokenPriceClient } from '../../handler/handler-token-price-client';
+import { resolveHandlerTaxTargetToken, simulateHandlerTokenTax, type HandlerTaxResult } from '../../handler/handler-tax';
 import { calculateUsdValuation, type ValuationResult } from '../../market/usd-valuation';
 import { formatOnChainError } from '../../errors/onchain-error';
 import type { TradeRecord } from '../../history/trade-history';
@@ -325,6 +326,8 @@ export function SwapPage(props: SwapPageProps) {
   const [finalQuote, setFinalQuote] = useState<FinalQuote>();
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [priceRefreshKey, setPriceRefreshKey] = useState(0);
+  const [handlerTaxDetails, setHandlerTaxDetails] = useState<HandlerTaxResult | null>(null);
+  const [handlerTaxLoading, setHandlerTaxLoading] = useState(false);
   const [tokenInRisk, setTokenInRisk] = useState<TokenRiskSummary>();
   const [tokenOutRisk, setTokenOutRisk] = useState<TokenRiskSummary>();
   const [tokenInRiskLoading, setTokenInRiskLoading] = useState(false);
@@ -370,6 +373,10 @@ export function SwapPage(props: SwapPageProps) {
       status !== 'previewLoading',
   );
   const hasActiveAmount = Boolean(activeAmount && Number(activeAmount) > 0);
+  const handlerTaxTargetToken = useMemo(
+    () => resolveHandlerTaxTargetToken({ chainId, tokenIn, tokenOut }),
+    [chainId, tokenIn, tokenOut],
+  );
   const quoteDisplay = deriveQuoteDisplayState({
     hasActiveAmount,
     hasPreview: Boolean(preview),
@@ -513,6 +520,60 @@ export function SwapPage(props: SwapPageProps) {
     onRefreshStart: () => setPriceRefreshKey((key) => key + 1),
     onPrices: setPrices,
   });
+  useEffect(() => {
+    if (!hasActiveAmount || !isPreviewFresh || !quoteResult || quoteResult.requestKey !== currentQuoteKey || !tokenIn || !tokenOut || !handlerTaxTargetToken) {
+      setHandlerTaxLoading(false);
+      setHandlerTaxDetails(null);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setHandlerTaxLoading(true);
+    setHandlerTaxDetails(null);
+    // 测税是纯展示参考，等待 quote 稳定后再触发，避免每次键盘输入都打 RPC。
+    const timeout = window.setTimeout(() => {
+      void simulateHandlerTokenTax({
+        chainId,
+        tokenIn,
+        tokenOut,
+        targetToken: handlerTaxTargetToken,
+        account: wallet?.account,
+      })
+        .then((result) => {
+          if (cancelled) return;
+          setHandlerTaxDetails(result);
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setHandlerTaxDetails({
+            status: 'failed',
+            buyTaxBps: null,
+            sellTaxBps: null,
+            transferTaxBps: null,
+            failedStage: 0,
+            statusBits: 0,
+          });
+        })
+        .finally(() => {
+          if (!cancelled) setHandlerTaxLoading(false);
+        });
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+  }, [
+    chainId,
+    currentQuoteKey,
+    handlerTaxTargetToken,
+    hasActiveAmount,
+    isPreviewFresh,
+    quoteResult,
+    tokenIn,
+    tokenOut,
+    wallet?.account,
+  ]);
 
   function updateSlippageBps(bps: number): void {
     const nextBps = clampSlippageBps(bps);
@@ -1402,6 +1463,8 @@ export function SwapPage(props: SwapPageProps) {
               priceRefreshKey={priceRefreshKey}
               slippageBps={slippageBps}
               internalDetails={displayQuoteResult?.internalDetails}
+              taxDetails={handlerTaxDetails}
+              taxLoading={handlerTaxLoading}
               onEditSlippage={() => setSettingsOpen(true)}
               onOpenRouteDetails={routeDetailsRoute ? () => setRouteDetailsOpen(true) : undefined}
             />

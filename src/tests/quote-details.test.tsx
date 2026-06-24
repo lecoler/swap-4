@@ -423,6 +423,36 @@ describe('QuoteDetails', () => {
     expect(text).not.toContain('最大支付数量');
   });
 
+  it('shows Handler tax simulation as a reference detail row', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_1',
+          quoteSide: 'EXACT_INPUT',
+          amountOutMin: '120000000000000000000',
+          route: { label: 'RouteFi Onchain', path: [bnb.address, worldCup.address], protocols: ['RouteFi Onchain'] },
+        }}
+        tokenIn={bnb}
+        tokenOut={worldCup}
+        taxDetails={{
+          status: 'success',
+          buyTaxBps: 500,
+          sellTaxBps: 200,
+          transferTaxBps: 0,
+          failedStage: 0,
+          statusBits: 7,
+        }}
+        slippageBps={500}
+      />,
+    );
+    const text = container.textContent ?? '';
+
+    expect(text).toContain('税费检测（参考）');
+    expect(text).toContain('买入 5%');
+    expect(text).toContain('卖出 2%');
+    expect(text).toContain('转账 0%');
+  });
+
   it('renders a price refresh progress ring with the polling interval', () => {
     const { container } = render(
       <QuoteDetails

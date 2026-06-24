@@ -1,0 +1,268 @@
+import { decodeErrorResult, encodeFunctionData, type Hex } from 'viem';
+import { ZERO_ADDRESS } from '../config/chains';
+import { QUOTE_ENGINE_ABI } from '../routefi/onchain/abi';
+import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
+import { isBaseToken } from '../routefi/onchain/fee-mode';
+import { FeeMode } from '../routefi/onchain/types';
+import type { Address, Token } from '../routefi/types';
+import { handlerAbi } from './handler-abi';
+import { createHandlerPublicClient } from './handler-client';
+import {
+  getHandlerAddress,
+  HANDLER_TAX_MIN_OUT,
+  HANDLER_TAX_SAMPLE_WEI,
+  isHandlerSupportedChain,
+} from './handler-config';
+import type { HandlerQuoteParams, HandlerTaxSimulationRequest, HandlerTaxSimulationResult } from './handler-types';
+
+export interface HandlerTaxResult {
+  status: 'success' | 'unavailable' | 'failed';
+  buyTaxBps: number | null;
+  sellTaxBps: number | null;
+  transferTaxBps: number | null;
+  failedStage: number;
+  statusBits: number;
+}
+
+interface HandlerTaxClient {
+  call(input: { to: Address; data: Hex; value?: bigint; account?: Address }): Promise<{ data?: Hex }>;
+  simulateContract?(input: {
+    address: Address;
+    abi: typeof QUOTE_ENGINE_ABI;
+    functionName: 'quoteBestExactInput';
+    args: readonly [HandlerQuoteParams, number];
+  }): Promise<{ result: { ok: boolean; amountOut: bigint } }>;
+}
+
+const TAX_TRANSFER_BPS = 1000n;
+const TAX_FLAGS = 1 | 2 | 4;
+const TAX_CACHE_TTL_MS = 30_000;
+const taxCache = new Map<string, { expiresAt: number; result: HandlerTaxResult }>();
+const inFlightTaxes = new Map<string, Promise<HandlerTaxResult>>();
+
+function normalizeAddress(address: string): Address {
+  return address.toLowerCase() as Address;
+}
+
+function unavailable(): HandlerTaxResult {
+  return {
+    status: 'unavailable',
+    buyTaxBps: null,
+    sellTaxBps: null,
+    transferTaxBps: null,
+    failedStage: 0,
+    statusBits: 0,
+  };
+}
+
+function failed(): HandlerTaxResult {
+  return {
+    ...unavailable(),
+    status: 'failed',
+  };
+}
+
+export function clearHandlerTaxState(): void {
+  taxCache.clear();
+  inFlightTaxes.clear();
+}
+
+export function isHandlerTaxExcludedToken(token: Token | undefined): boolean {
+  if (!token || !isHandlerSupportedChain(token.chainId)) return true;
+  if (token.address.toLowerCase() === ZERO_ADDRESS) return true;
+  if (isBaseToken(token.chainId, token.address)) return true;
+  // BSC 常用稳定币不需要测税；USD1 不是 RouteFi base token，但同样属于展示侧稳定币。
+  return ['USDT', 'USDC', 'USD1'].includes(token.symbol.toUpperCase());
+}
+
+export function resolveHandlerTaxTargetToken(input: {
+  chainId: number;
+  tokenIn?: Token;
+  tokenOut?: Token;
+}): Token | undefined {
+  if (!isHandlerSupportedChain(input.chainId)) return undefined;
+  if (input.tokenOut && !isHandlerTaxExcludedToken(input.tokenOut)) return input.tokenOut;
+  if (input.tokenIn && !isHandlerTaxExcludedToken(input.tokenIn)) return input.tokenIn;
+  return undefined;
+}
+
+export function buildHandlerTaxSimulationRequest(input: {
+  chainId: number;
+  targetToken: Token;
+  buyExpectedOut: bigint;
+  deadline?: bigint;
+}): HandlerTaxSimulationRequest {
+  const target = normalizeAddress(input.targetToken.address);
+  return {
+    buyParams: {
+      tokenIn: ZERO_ADDRESS as Address,
+      tokenOut: target,
+      amountIn: HANDLER_TAX_SAMPLE_WEI,
+      amountOut: 0n,
+      feeMode: FeeMode.FROM_INPUT,
+    },
+    sellParams: {
+      tokenIn: target,
+      tokenOut: ZERO_ADDRESS as Address,
+      amountIn: 0n,
+      amountOut: 0n,
+      feeMode: FeeMode.FROM_OUTPUT,
+    },
+    buyExpectedOut: input.buyExpectedOut,
+    buyMinOut: HANDLER_TAX_MIN_OUT,
+    sellExpectedOut: 0n,
+    sellMinOut: HANDLER_TAX_MIN_OUT,
+    transferBps: TAX_TRANSFER_BPS,
+    transferProbe: ZERO_ADDRESS as Address,
+    flags: TAX_FLAGS,
+    deadline: input.deadline ?? BigInt(Math.floor(Date.now() / 1000) + 300),
+  };
+}
+
+export async function simulateHandlerTokenTax(input: {
+  chainId: number;
+  tokenIn?: Token;
+  tokenOut?: Token;
+  targetToken?: Token;
+  account?: Address;
+  client?: HandlerTaxClient;
+}): Promise<HandlerTaxResult> {
+  const targetToken = input.targetToken ?? resolveHandlerTaxTargetToken(input);
+  if (!targetToken || isHandlerTaxExcludedToken(targetToken)) return unavailable();
+
+  const cacheKey = `${input.chainId}:${targetToken.address.toLowerCase()}:${input.account ?? ''}`;
+  const cached = taxCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.result;
+
+  const existing = inFlightTaxes.get(cacheKey);
+  if (existing) return existing;
+
+  const request = loadHandlerTokenTax({ ...input, targetToken });
+  inFlightTaxes.set(cacheKey, request);
+  request.then(
+    () => inFlightTaxes.delete(cacheKey),
+    () => inFlightTaxes.delete(cacheKey),
+  );
+  return request;
+}
+
+async function loadHandlerTokenTax(input: {
+  chainId: number;
+  targetToken: Token;
+  account?: Address;
+  client?: HandlerTaxClient;
+}): Promise<HandlerTaxResult> {
+  const handlerAddress = getHandlerAddress(input.chainId);
+  if (!handlerAddress) return unavailable();
+
+  const client = input.client ?? createHandlerPublicClient(input.chainId);
+  const buyExpectedOut = await quoteBuyExpectedOut(input.chainId, input.targetToken, client);
+  const request = buildHandlerTaxSimulationRequest({
+    chainId: input.chainId,
+    targetToken: input.targetToken,
+    buyExpectedOut,
+  });
+  const data = encodeFunctionData({
+    abi: handlerAbi,
+    functionName: 'simulateTokenTaxes',
+    args: [request],
+  });
+
+  try {
+    // simulateTokenTaxes 是 non-view/payable，但这里只能走 eth_call；value 固定 0 使用合约预充值样本。
+    await client.call({ to: handlerAddress, data, value: 0n, account: input.account });
+    return failed();
+  } catch (error) {
+    const decoded = decodeTaxSimulationError(error);
+    if (!decoded) return failed();
+    const result = normalizeTaxResult(decoded);
+    taxCache.set(`${input.chainId}:${input.targetToken.address.toLowerCase()}:${input.account ?? ''}`, {
+      expiresAt: Date.now() + TAX_CACHE_TTL_MS,
+      result,
+    });
+    return result;
+  }
+}
+
+async function quoteBuyExpectedOut(
+  chainId: number,
+  targetToken: Token,
+  client: HandlerTaxClient,
+): Promise<bigint> {
+  const config = getRouteFiOnchainConfig(chainId);
+  if (!config.enabled || !client.simulateContract) return 0n;
+  try {
+    const { result } = await client.simulateContract({
+      address: config.contracts.quoteEngine,
+      abi: QUOTE_ENGINE_ABI,
+      functionName: 'quoteBestExactInput',
+      args: [
+        {
+          tokenIn: ZERO_ADDRESS as Address,
+          tokenOut: normalizeAddress(targetToken.address),
+          amountIn: HANDLER_TAX_SAMPLE_WEI,
+          amountOut: 0n,
+          feeMode: FeeMode.FROM_INPUT,
+        },
+        config.defaultSlippageBps,
+      ],
+    });
+    return result.ok ? result.amountOut : 0n;
+  } catch {
+    return 0n;
+  }
+}
+
+export function decodeTaxSimulationError(error: unknown): HandlerTaxSimulationResult | undefined {
+  const data = extractHexData(error);
+  if (!data) return undefined;
+  try {
+    const decoded = decodeErrorResult({
+      abi: handlerAbi,
+      data,
+    });
+    if (decoded.errorName !== 'TaxSimulationResult') return undefined;
+    const [statusBits, failedStage, expectedBuyOut, actualBuyOut, expectedSellOut, actualSellOut, transferSent, transferReceived] =
+      decoded.args as readonly [number, number, bigint, bigint, bigint, bigint, bigint, bigint];
+    return {
+      statusBits,
+      failedStage,
+      expectedBuyOut,
+      actualBuyOut,
+      expectedSellOut,
+      actualSellOut,
+      transferSent,
+      transferReceived,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+function extractHexData(error: unknown): Hex | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const maybe = error as { data?: unknown; cause?: unknown };
+  if (typeof maybe.data === 'string' && maybe.data.startsWith('0x')) return maybe.data as Hex;
+  if (maybe.data && typeof maybe.data === 'object') {
+    const nested = maybe.data as { data?: unknown };
+    if (typeof nested.data === 'string' && nested.data.startsWith('0x')) return nested.data as Hex;
+  }
+  return extractHexData(maybe.cause);
+}
+
+function normalizeTaxResult(raw: HandlerTaxSimulationResult): HandlerTaxResult {
+  return {
+    status: raw.statusBits > 0 && raw.failedStage === 0 ? 'success' : 'failed',
+    buyTaxBps: calculateTaxBps(raw.expectedBuyOut, raw.actualBuyOut),
+    sellTaxBps: calculateTaxBps(raw.expectedSellOut, raw.actualSellOut),
+    transferTaxBps: calculateTaxBps(raw.transferSent, raw.transferReceived),
+    failedStage: raw.failedStage,
+    statusBits: raw.statusBits,
+  };
+}
+
+function calculateTaxBps(expected: bigint, actual: bigint): number | null {
+  if (expected <= 0n) return null;
+  if (actual >= expected) return 0;
+  return Number(((expected - actual) * 10_000n) / expected);
+}

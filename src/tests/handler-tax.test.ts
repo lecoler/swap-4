@@ -1,0 +1,143 @@
+import { encodeErrorResult } from 'viem';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ZERO_ADDRESS } from '../config/chains';
+import { handlerAbi } from '../handler/handler-abi';
+import {
+  buildHandlerTaxSimulationRequest,
+  clearHandlerTaxState,
+  decodeTaxSimulationError,
+  resolveHandlerTaxTargetToken,
+  simulateHandlerTokenTax,
+} from '../handler/handler-tax';
+import { HANDLER_TAX_MIN_OUT, HANDLER_TAX_SAMPLE_WEI } from '../handler/handler-config';
+import type { Token } from '../routefi/types';
+
+const bnb: Token = {
+  chainId: 56,
+  address: ZERO_ADDRESS,
+  symbol: 'BNB',
+  decimals: 18,
+};
+
+const usdt: Token = {
+  chainId: 56,
+  address: '0x55d398326f99059ff775485246999027b3197955',
+  symbol: 'USDT',
+  decimals: 18,
+};
+
+const taxedToken: Token = {
+  chainId: 56,
+  address: '0x02bcc4c181b83a8c0a342bc003389cbecb4bc54d',
+  symbol: 'TAX',
+  decimals: 18,
+};
+
+function taxError(args: readonly [number, number, bigint, bigint, bigint, bigint, bigint, bigint]) {
+  return {
+    data: encodeErrorResult({
+      abi: handlerAbi,
+      errorName: 'TaxSimulationResult',
+      args,
+    }),
+  };
+}
+
+describe('handler tax simulation', () => {
+  beforeEach(() => {
+    clearHandlerTaxState();
+  });
+
+  it('selects the non-base token as the tax target', () => {
+    expect(resolveHandlerTaxTargetToken({ chainId: 56, tokenIn: bnb, tokenOut: taxedToken })).toBe(taxedToken);
+    expect(resolveHandlerTaxTargetToken({ chainId: 56, tokenIn: taxedToken, tokenOut: usdt })).toBe(taxedToken);
+    expect(resolveHandlerTaxTargetToken({ chainId: 56, tokenIn: bnb, tokenOut: usdt })).toBeUndefined();
+  });
+
+  it('builds the prefunded tax simulation request with loose minOut values', () => {
+    const request = buildHandlerTaxSimulationRequest({
+      chainId: 56,
+      targetToken: taxedToken,
+      buyExpectedOut: 1000n,
+      deadline: 123n,
+    });
+
+    expect(request.buyParams).toMatchObject({
+      tokenIn: ZERO_ADDRESS,
+      tokenOut: taxedToken.address,
+      amountIn: HANDLER_TAX_SAMPLE_WEI,
+      amountOut: 0n,
+      feeMode: 0,
+    });
+    expect(request.sellParams).toMatchObject({
+      tokenIn: taxedToken.address,
+      tokenOut: ZERO_ADDRESS,
+      amountIn: 0n,
+      amountOut: 0n,
+      feeMode: 1,
+    });
+    expect(request.buyMinOut).toBe(HANDLER_TAX_MIN_OUT);
+    expect(request.sellMinOut).toBe(HANDLER_TAX_MIN_OUT);
+    expect(request.flags).toBe(7);
+    expect(request.deadline).toBe(123n);
+  });
+
+  it('decodes TaxSimulationResult custom errors into tax bps', async () => {
+    const call = vi.fn().mockRejectedValue(taxError([7, 0, 1000n, 950n, 2000n, 1900n, 100n, 95n]));
+    const simulateContract = vi.fn().mockResolvedValue({ result: { ok: true, amountOut: 1000n } });
+
+    const result = await simulateHandlerTokenTax({
+      chainId: 56,
+      tokenIn: bnb,
+      tokenOut: taxedToken,
+      client: { call, simulateContract },
+    });
+
+    expect(simulateContract).toHaveBeenCalledOnce();
+    expect(call).toHaveBeenCalledOnce();
+    expect(call.mock.calls[0][0]).toMatchObject({
+      to: '0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1',
+      value: 0n,
+    });
+    expect(result).toMatchObject({
+      status: 'success',
+      buyTaxBps: 500,
+      sellTaxBps: 500,
+      transferTaxBps: 500,
+      failedStage: 0,
+      statusBits: 7,
+    });
+  });
+
+  it('keeps buy tax unavailable when the expected buy quote is unavailable', async () => {
+    const call = vi.fn().mockRejectedValue(taxError([7, 0, 0n, 950n, 2000n, 1900n, 100n, 100n]));
+    const simulateContract = vi.fn().mockResolvedValue({ result: { ok: false, amountOut: 0n } });
+
+    const result = await simulateHandlerTokenTax({
+      chainId: 56,
+      tokenIn: bnb,
+      tokenOut: taxedToken,
+      client: { call, simulateContract },
+    });
+
+    expect(result.buyTaxBps).toBeNull();
+    expect(result.sellTaxBps).toBe(500);
+    expect(result.transferTaxBps).toBe(0);
+  });
+
+  it('returns unavailable for unsupported or excluded tokens without calling Handler', async () => {
+    const call = vi.fn();
+
+    await expect(simulateHandlerTokenTax({ chainId: 56, tokenIn: bnb, tokenOut: usdt, client: { call } })).resolves.toMatchObject({
+      status: 'unavailable',
+    });
+    await expect(simulateHandlerTokenTax({ chainId: 1, tokenIn: bnb, tokenOut: taxedToken, client: { call } })).resolves.toMatchObject({
+      status: 'unavailable',
+    });
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it('treats non Handler reverts as failed instead of zero tax', () => {
+    expect(decodeTaxSimulationError({ data: '0x1234' })).toBeUndefined();
+  });
+});

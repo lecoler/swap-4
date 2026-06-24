@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'preact/test-utils';
 import { clearQuoteCache } from '../swap/quote-cache';
 import { storeTokenSelection } from '../swap/token-selection';
+import { saveCustomToken } from '../tokens/custom-tokens';
 import { SwapPage } from '../pages/swap/SwapPage';
 import { supportsAtomicBatch } from '../wallet/eip5792';
 import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx, waitForSubmittedTxReceipt } from '../wallet/transactions';
@@ -14,6 +15,10 @@ import type { QuoteRequestContext, QuoteResult } from '../quotes/quote-source';
 import type { FinalQuote, PreviewQuote, Token } from '../routefi/types';
 import type { Eip1193Provider } from '../wallet/wallet-types';
 import { clearTxNotifications, getTxNotifications } from '../tx/tx-notifications';
+
+const handlerTaxMock = vi.hoisted(() => ({
+  simulate: vi.fn(),
+}));
 
 vi.mock('../wallet/transactions', () => ({
   submitApproveTx: vi.fn(async () => `0x${'1'.repeat(64)}`),
@@ -49,6 +54,14 @@ vi.mock('../wallet/balances', () => ({
   readTokenBalance: vi.fn(async () => '10'),
 }));
 
+vi.mock('../handler/handler-tax', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../handler/handler-tax')>();
+  return {
+    ...actual,
+    simulateHandlerTokenTax: handlerTaxMock.simulate,
+  };
+});
+
 const bnb: Token = {
   chainId: 56,
   address: '0x0000000000000000000000000000000000000000',
@@ -78,6 +91,14 @@ const usdc: Token = {
   address: '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d',
   symbol: 'USDC',
   name: 'USD Coin',
+  decimals: 18,
+};
+
+const taxedToken: Token = {
+  chainId: 56,
+  address: '0x02bcc4c181b83a8c0a342bc003389cbecb4bc54d',
+  symbol: 'TAX',
+  name: 'Tax Token',
   decimals: 18,
 };
 
@@ -275,6 +296,15 @@ describe('SwapPage quote timing', () => {
     mockRouteFiFinalQuote();
     vi.mocked(buildNativeWrapFinalQuote).mockReset();
     mockNativeWrapFinalQuote();
+    handlerTaxMock.simulate.mockReset();
+    handlerTaxMock.simulate.mockResolvedValue({
+      status: 'success',
+      buyTaxBps: 500,
+      sellTaxBps: 500,
+      transferTaxBps: 0,
+      failedStage: 0,
+      statusBits: 7,
+    });
     vi.spyOn(console, 'debug').mockImplementation(() => undefined);
   });
 
@@ -423,6 +453,37 @@ describe('SwapPage quote timing', () => {
     expect(screen.getByText('滑点')).toBeTruthy();
   });
 
+
+  it('shows Handler tax simulation in quote details without blocking the swap flow', async () => {
+    saveCustomToken(taxedToken);
+    storeTokenSelection(56, bnb, taxedToken, localStorage);
+    const fetcher = createFetchMock([bnb, taxedToken]);
+    vi.stubGlobal('fetch', fetcher);
+    const { container } = render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(350);
+    });
+    await flushEffects();
+
+    await waitFor(() => expect(container.textContent).toContain('税费检测（参考）'));
+    expect(container.textContent).toContain('买入 5%');
+    expect(container.textContent).toContain('卖出 5%');
+    expect(container.textContent).toContain('转账 0%');
+    expect(handlerTaxMock.simulate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        chainId: 56,
+        targetToken: expect.objectContaining({ address: taxedToken.address }),
+      }),
+    );
+    expect(screen.getByRole('button', { name: '交易' })).toBeTruthy();
+  });
   it('does not quote invalid amounts', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);

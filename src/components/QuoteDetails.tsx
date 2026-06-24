@@ -1,5 +1,6 @@
 import type { PreviewQuote, Token } from '../routefi/types';
 import type { InternalQuoteDetails, QuoteResult } from '../quotes/quote-source';
+import type { HandlerTaxResult } from '../handler/handler-tax';
 import { formatDisplayNumber, formatUsdAmount } from '../format/number';
 import { useEffect, useState } from 'preact/hooks';
 import { unitsToDecimal, trimDecimal } from '../swap/amount';
@@ -19,6 +20,8 @@ interface QuoteDetailsProps {
   priceRefreshKey?: number;
   slippageBps: number;
   internalDetails?: InternalQuoteDetails;
+  taxDetails?: HandlerTaxResult | null;
+  taxLoading?: boolean;
   quoteResult?: QuoteResult;
   onEditSlippage?: () => void;
   onOpenRouteDetails?: () => void;
@@ -27,6 +30,24 @@ interface QuoteDetailsProps {
 function formatPercentFromBps(bps: number): string {
   const value = bps / 100;
   return `${Number.isInteger(value) ? value.toFixed(0) : value.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')}%`;
+}
+
+function formatOptionalTaxBps(bps: number | null): string {
+  return bps === null ? '--' : formatPercentFromBps(bps);
+}
+
+function formatTaxSummary(result: HandlerTaxResult | null | undefined): string | undefined {
+  if (!result) return undefined;
+  if (result.status === 'unavailable') return t('swap.taxUnavailable');
+  const summary = [
+    `${t('swap.taxBuy')} ${formatOptionalTaxBps(result.buyTaxBps)}`,
+    `${t('swap.taxSell')} ${formatOptionalTaxBps(result.sellTaxBps)}`,
+    `${t('swap.taxTransfer')} ${formatOptionalTaxBps(result.transferTaxBps)}`,
+  ].join(' / ');
+  if (result.status === 'failed' && result.failedStage) {
+    return `${summary} · ${t('swap.taxFailedStage', { stage: result.failedStage })}`;
+  }
+  return summary;
 }
 
 function formatUsdTokenPrice(price: number | null | undefined): string | undefined {
@@ -106,7 +127,9 @@ export function QuoteDetails(props: QuoteDetailsProps) {
       ? { label: t('swap.maxPayAmount'), value: maxSpent }
       : { label: t('swap.minReceiveAmount'), value: minReceived }
     : undefined;
-  const hasExpandedDetails = Boolean(preview || props.internalDetails);
+  const taxSummary = props.taxLoading ? t('swap.taxLoading') : formatTaxSummary(props.taxDetails);
+  const hasTradeDetails = Boolean(preview || props.internalDetails);
+  const hasExpandedDetails = hasTradeDetails || Boolean(taxSummary);
   // 路径本身能承载每跳协议时，隐藏旧的独立 DEX 类型行，避免重复信息。
   const routePathHasProtocolBadges = Boolean(preview?.route?.protocols?.length && preview?.route?.path?.length);
   const isNativeWrapQuote = props.quoteResult?.sourceId === 'native-wrap' || preview?.source === 'native-wrap';
@@ -180,6 +203,14 @@ export function QuoteDetails(props: QuoteDetailsProps) {
                 <strong>{props.internalDetails.taxRateText}%</strong>
               </div>
             ) : null}
+            {taxSummary ? (
+              <div class="detail-row">
+                <span>{t('swap.taxSimulation')}</span>
+                <strong class={`detail-value handler-tax-value${props.taxDetails?.status === 'failed' ? ' handler-tax-failed' : ''}`}>
+                  {taxSummary}
+                </strong>
+              </div>
+            ) : null}
             {progressPercent !== undefined ? (
               <div class="internal-progress-row">
                 <div class="detail-row">
@@ -209,7 +240,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
                 <strong>{limitRow.value}</strong>
               </div>
             ) : null}
-            {hasExpandedDetails ? (
+            {hasTradeDetails ? (
               <div class="detail-row">
                 <span>{t('swap.swapPath')}</span>
                 <strong class="detail-route-value">
