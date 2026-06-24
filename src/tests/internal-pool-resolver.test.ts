@@ -1,17 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../config/chains';
 import { createDefaultQuoteSourceRegistry } from '../quotes/default-quote-source-registry';
-import { INTERNAL_POOL_CONTRACTS } from '../quotes/internal/internal-pool-detector';
-import { resolveInternalPool } from '../quotes/internal/internal-pool-resolver';
+import { clearInternalPoolResolverCache, resolveInternalPool } from '../quotes/internal/internal-pool-resolver';
+import type { HandlerPoolKind } from '../handler/handler-types';
 import type { QuoteRequestContext } from '../quotes/quote-source';
 import type { Token } from '../routefi/types';
 
 const readContractMock = vi.hoisted(() => vi.fn());
+const detectHandlerPoolTypesMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../quotes/internal/internal-public-client', () => ({
   createInternalPublicClient: () => ({
     readContract: readContractMock,
   }),
+}));
+
+vi.mock('../handler/handler-pool-types', () => ({
+  detectHandlerPoolTypes: detectHandlerPoolTypesMock,
 }));
 
 const usdt: Token = {
@@ -52,13 +57,65 @@ function context(inputToken = candidateToken, outputToken = usdt): QuoteRequestC
   };
 }
 
+function tokenInfo(token: string, raisedToken: string) {
+  return [
+    token,
+    raisedToken,
+    0n,
+    0n,
+    100n,
+    50n,
+    0n,
+    90n,
+    10n,
+    1n,
+    0n,
+    0n,
+    0n,
+  ] as const;
+}
+
+function flapInfo(quoteTokenAddress: string) {
+  return {
+    status: 1,
+    reserve: 0n,
+    circulatingSupply: 0n,
+    price: 0n,
+    tokenVersion: 7,
+    r: 0n,
+    h: 0n,
+    k: 0n,
+    dexSupplyThresh: 0n,
+    quoteTokenAddress,
+    nativeToQuoteSwapEnabled: false,
+    extensionID: ZERO_ADDRESS,
+    taxRate: 0n,
+    pool: ZERO_ADDRESS,
+    progress: 0n,
+    lpFeeProfile: 0,
+    dexId: 0,
+  };
+}
+
+function mockHandlerKinds(kinds: Record<string, HandlerPoolKind>) {
+  detectHandlerPoolTypesMock.mockResolvedValue(
+    Object.fromEntries(Object.entries(kinds).map(([address, kind]) => [address.toLowerCase(), kind])),
+  );
+}
+
 describe('internal pool resolver', () => {
   beforeEach(() => {
     readContractMock.mockReset();
+    detectHandlerPoolTypesMock.mockReset();
+    clearInternalPoolResolverCache();
   });
 
-  it('detects FourMeme by reading token owner from chain when backend metadata has no owner', async () => {
-    readContractMock.mockResolvedValue(INTERNAL_POOL_CONTRACTS.fourmeme[56].owner);
+  it('detects FourMeme from Handler and validates the raised token from chain state', async () => {
+    mockHandlerKinds({
+      [candidateToken.address]: 'fourmeme',
+      [usdt.address]: 'routefi',
+    });
+    readContractMock.mockResolvedValue(tokenInfo(candidateToken.address, usdt.address));
 
     await expect(resolveInternalPool('fourmeme', context())).resolves.toEqual({
       kind: 'fourmeme',
@@ -67,41 +124,44 @@ describe('internal pool resolver', () => {
       isSell: true,
     });
 
-    expect(readContractMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        address: candidateToken.address,
-        functionName: 'owner',
-      }),
-    );
-  });
-
-  it('keeps normal raised-token pairs on RouteFi when owner does not match internal contracts', async () => {
-    readContractMock.mockResolvedValue('0x1111111111111111111111111111111111111111');
-    const registry = createDefaultQuoteSourceRegistry();
-    const normalCandidate: Token = {
-      ...candidateToken,
-      address: '0x3333333333333333333333333333333333333333',
-      symbol: 'AAA',
-    };
-
-    await expect(registry.select(context(normalCandidate, usdt))).resolves.toMatchObject({ id: 'routefi' });
-  });
-
-  it('does not query Four/Flap owner and does not fall back to RouteFi for non-base token pairs', async () => {
-    const normalToken: Token = {
+    expect(detectHandlerPoolTypesMock).toHaveBeenCalledWith({
       chainId: 56,
-      address: '0x2222222222222222222222222222222222222222',
-      symbol: 'AAA',
-      decimals: 18,
-    };
-    const registry = createDefaultQuoteSourceRegistry();
-
-    await expect(registry.select(context(candidateToken, normalToken))).resolves.toBeUndefined();
+      tokens: [candidateToken.address, usdt.address],
+    });
+    expect(readContractMock).toHaveBeenCalledWith(expect.objectContaining({ functionName: '_tokenInfos' }));
     expect(readContractMock).not.toHaveBeenCalledWith(expect.objectContaining({ functionName: 'owner' }));
   });
 
-  it('uses the same owner detection for native raised-token pairs', async () => {
-    readContractMock.mockResolvedValue(INTERNAL_POOL_CONTRACTS.flap[56].owner);
+  it('keeps normal pairs on RouteFi when Handler reports no internal pool', async () => {
+    mockHandlerKinds({
+      [candidateToken.address]: 'routefi',
+      [usdt.address]: 'routefi',
+    });
+    const registry = createDefaultQuoteSourceRegistry();
+
+    await expect(registry.select(context())).resolves.toMatchObject({ id: 'routefi' });
+    expect(readContractMock).not.toHaveBeenCalled();
+  });
+
+  it('does not support an internal quote when the selected quote token mismatches the real raised token', async () => {
+    const wrongToken: Token = {
+      chainId: 56,
+      address: '0x2222222222222222222222222222222222222222',
+      symbol: 'WRONG',
+      decimals: 18,
+    };
+    mockHandlerKinds({
+      [candidateToken.address]: 'fourmeme',
+      [wrongToken.address]: 'routefi',
+    });
+    readContractMock.mockResolvedValue(tokenInfo(candidateToken.address, usdt.address));
+    const registry = createDefaultQuoteSourceRegistry();
+
+    await expect(resolveInternalPool('fourmeme', context(candidateToken, wrongToken))).resolves.toBeUndefined();
+    await expect(registry.select(context(candidateToken, wrongToken))).resolves.toBeUndefined();
+  });
+
+  it('uses Handler detection for native raised-token pairs', async () => {
     const bnb: Token = { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', decimals: 18 };
     const flapToken: Token = {
       chainId: 56,
@@ -109,6 +169,11 @@ describe('internal pool resolver', () => {
       symbol: 'FLAP',
       decimals: 18,
     };
+    mockHandlerKinds({
+      [bnb.address]: 'routefi',
+      [flapToken.address]: 'flap',
+    });
+    readContractMock.mockResolvedValue(flapInfo(wbnb.address));
 
     await expect(resolveInternalPool('flap', context(bnb, flapToken))).resolves.toEqual({
       kind: 'flap',
@@ -118,34 +183,22 @@ describe('internal pool resolver', () => {
     });
   });
 
-  it('resolves the raised token that should replace the opposite side after internal detection', async () => {
+  it('resolves the raised token that should replace the opposite side after Handler detection', async () => {
     const correctionCandidate: Token = {
       ...candidateToken,
       address: '0x5555555555555555555555555555555555555555',
     };
-    readContractMock
-      .mockResolvedValueOnce(INTERNAL_POOL_CONTRACTS.fourmeme[56].owner)
-      .mockResolvedValueOnce([
-        correctionCandidate.address,
-        usdt.address,
-        0n,
-        0n,
-        100n,
-        50n,
-        0n,
-        90n,
-        10n,
-        1n,
-        0n,
-        0n,
-        0n,
-      ]);
     const wrongToken: Token = {
       chainId: 56,
       address: '0x4444444444444444444444444444444444444444',
       symbol: 'WRONG',
       decimals: 18,
     };
+    mockHandlerKinds({
+      [correctionCandidate.address]: 'fourmeme',
+      [wrongToken.address]: 'routefi',
+    });
+    readContractMock.mockResolvedValue(tokenInfo(correctionCandidate.address, usdt.address));
     const { resolveInternalPairCorrection } = await import('../quotes/internal/internal-pool-resolver');
 
     await expect(resolveInternalPairCorrection(context(correctionCandidate, wrongToken))).resolves.toMatchObject({
@@ -155,42 +208,21 @@ describe('internal pool resolver', () => {
     });
   });
 
-  it('uses cached owner metadata when correcting an internal pair', async () => {
+  it('does not use token owner metadata as a local pool-type fallback', async () => {
     const metadataCandidate: Token = {
       ...candidateToken,
       address: '0x6666666666666666666666666666666666666666',
-      ownerAddress: INTERNAL_POOL_CONTRACTS.fourmeme[56].owner,
+      ownerAddress: '0x5c952063c7fc8610ffdb798152d69f0b9550762b',
     };
-    readContractMock.mockResolvedValueOnce([
-      metadataCandidate.address,
-      usdt.address,
-      0n,
-      0n,
-      100n,
-      50n,
-      0n,
-      90n,
-      10n,
-      1n,
-      0n,
-      0n,
-      0n,
-    ]);
-    const wrongToken: Token = {
-      chainId: 56,
-      address: '0x4444444444444444444444444444444444444444',
-      symbol: 'WRONG',
-      decimals: 18,
-    };
+    mockHandlerKinds({
+      [metadataCandidate.address]: 'routefi',
+      [usdt.address]: 'routefi',
+    });
     const { resolveInternalPairCorrection } = await import('../quotes/internal/internal-pool-resolver');
 
-    await expect(resolveInternalPairCorrection(context(metadataCandidate, wrongToken))).resolves.toMatchObject({
-      kind: 'fourmeme',
-      mainSide: 'input',
-      raisedTokenAddress: usdt.address,
-    });
-    expect(readContractMock).toHaveBeenCalledOnce();
-    expect(readContractMock).toHaveBeenCalledWith(expect.objectContaining({ functionName: '_tokenInfos' }));
+    await expect(resolveInternalPool('fourmeme', context(metadataCandidate, usdt))).resolves.toBeUndefined();
+    await expect(resolveInternalPairCorrection(context(metadataCandidate, usdt))).resolves.toBeUndefined();
+    expect(readContractMock).not.toHaveBeenCalled();
   });
 
   it('detects OpenFour when input is the main token and quoteAsset matches output token', async () => {
@@ -199,6 +231,10 @@ describe('internal pool resolver', () => {
       address: '0x7777777777777777777777777777777777777777',
       symbol: 'OPEN',
     };
+    mockHandlerKinds({
+      [openToken.address]: 'openfour',
+      [usdt.address]: 'routefi',
+    });
     mockOpenFourProbe(openToken.address, usdt.address);
 
     await expect(resolveInternalPool('openfour', context(openToken, usdt))).resolves.toEqual({
@@ -216,6 +252,10 @@ describe('internal pool resolver', () => {
       address: '0x8888888888888888888888888888888888888888',
       symbol: 'OPEN',
     };
+    mockHandlerKinds({
+      [bnb.address]: 'routefi',
+      [openToken.address]: 'openfour',
+    });
     mockOpenFourProbe(openToken.address, wbnb.address);
 
     await expect(resolveInternalPool('openfour', context(bnb, openToken))).resolves.toEqual({
@@ -232,6 +272,10 @@ describe('internal pool resolver', () => {
       address: '0x9999999999999999999999999999999999999999',
       symbol: 'OPEN',
     };
+    mockHandlerKinds({
+      [openToken.address]: 'openfour',
+      [usdt.address]: 'routefi',
+    });
     mockOpenFourProbe(openToken.address, wbnb.address, 3);
 
     await expect(resolveInternalPool('openfour', context(openToken, usdt))).resolves.toBeUndefined();
@@ -249,6 +293,10 @@ describe('internal pool resolver', () => {
       symbol: 'WRONG',
       decimals: 18,
     };
+    mockHandlerKinds({
+      [openToken.address]: 'openfour',
+      [wrongToken.address]: 'routefi',
+    });
     mockOpenFourProbe(openToken.address, wbnb.address);
     const { resolveInternalPairCorrection } = await import('../quotes/internal/internal-pool-resolver');
 

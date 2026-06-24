@@ -1,8 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QuoteRequestContext, QuoteSource } from '../quotes/quote-source';
 import { createDefaultQuoteSourceRegistry } from '../quotes/default-quote-source-registry';
 import { createQuoteSourceRegistry } from '../quotes/quote-source-registry';
 import type { Token } from '../routefi/types';
+
+const detectHandlerPoolTypesMock = vi.hoisted(() => vi.fn());
+
+vi.mock('../handler/handler-pool-types', () => ({
+  detectHandlerPoolTypes: detectHandlerPoolTypesMock,
+}));
 
 const bnb: Token = {
   chainId: 56,
@@ -54,6 +60,15 @@ function mockSource(id: QuoteSource['id'], priority: number, supported: boolean)
 }
 
 describe('quote source registry', () => {
+  beforeEach(() => {
+    detectHandlerPoolTypesMock.mockReset();
+    detectHandlerPoolTypesMock.mockResolvedValue({
+      [bnb.address]: 'routefi',
+      [usdt.address]: 'routefi',
+      [wbnb.address]: 'routefi',
+    });
+  });
+
   it('selects the highest-priority supported source', async () => {
     const registry = createQuoteSourceRegistry([
       () => mockSource('routefi', 10, true),

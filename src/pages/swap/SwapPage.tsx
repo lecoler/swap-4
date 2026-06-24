@@ -14,7 +14,6 @@ import type { FinalQuote, PreviewQuote, Token } from '../../routefi/types';
 import type { RouteFiOnchainRawQuote, RouteFiOnchainRoute } from '../../routefi/onchain/types';
 import { createDefaultQuoteSourceRegistry } from '../../quotes/default-quote-source-registry';
 import type { QuoteResult, QuoteSide as SourceQuoteSide } from '../../quotes/quote-source';
-import { detectInternalPool } from '../../quotes/internal/internal-pool-detector';
 import { findInternalRaisedToken } from '../../quotes/internal/internal-raised-tokens';
 import type { InternalPoolKind } from '../../quotes/internal/internal-pool-types';
 import { requestQuoteFromRegistry } from '../../quotes/quote-polling';
@@ -619,11 +618,6 @@ export function SwapPage(props: SwapPageProps) {
       inputToken: tokenIn,
       outputToken: tokenOut,
     };
-    const localInternalMatch = detectInternalPool(context);
-    if (!localInternalMatch && !lastManualSelectionSide) {
-      setInternalModeKind(undefined);
-      return;
-    }
     let ignore = false;
 
     const syncInternalRaisedToken = async () => {

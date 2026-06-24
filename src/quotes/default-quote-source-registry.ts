@@ -1,12 +1,11 @@
-import { detectInternalPoolCandidate } from './internal/internal-pool-detector';
 import type { InternalPoolKind } from './internal/internal-pool-types';
 import { createLazyQuoteSource } from './lazy-quote-source';
 import { NativeWrapQuoteSource } from './native-wrap/native-wrap-quote-source';
 import { createQuoteSourceRegistry } from './quote-source-registry';
+import type { QuoteRequestContext } from './quote-source';
 import { RouteFiOnchainQuoteSource } from './routefi-onchain-quote-source';
 
-async function supportsInternalPool(kind: InternalPoolKind, context: Parameters<typeof detectInternalPoolCandidate>[1]) {
-  if (kind !== 'openfour' && !detectInternalPoolCandidate(kind, context)) return false;
+async function supportsInternalPool(kind: InternalPoolKind, context: QuoteRequestContext) {
   const { resolveInternalPool } = await import('./internal/internal-pool-resolver');
   return Boolean(await resolveInternalPool(kind, context));
 }
