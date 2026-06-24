@@ -86,7 +86,10 @@ export async function detectHandlerPoolTypes(input: {
 
   const request = loadHandlerPoolTypes(input.chainId, missing, input.client);
   inFlightPoolTypes.set(requestKey, request);
-  request.finally(() => inFlightPoolTypes.delete(requestKey));
+  request.then(
+    () => inFlightPoolTypes.delete(requestKey),
+    () => inFlightPoolTypes.delete(requestKey),
+  );
   return { ...output, ...(await request) };
 }
 

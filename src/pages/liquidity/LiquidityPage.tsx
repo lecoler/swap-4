@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getChain } from '../../config/chains';
-import { getEnv } from '../../config/env';
 import { formatOnChainError } from '../../errors/onchain-error';
 import type { TradeRecord, TxHistoryType } from '../../history/trade-history';
 import { SelectControl } from '../../components/SelectControl';
@@ -56,7 +55,7 @@ import {
   trySortV3Tokens,
   uniqueApprovalSymbols,
 } from '../../liquidity/liquidity-page-helpers';
-import { GeckoTerminalClient } from '../../market/geckoterminal';
+import { HandlerTokenPriceClient } from '../../handler/handler-token-price-client';
 import { calculateUsdValuation, type ValuationResult } from '../../market/usd-valuation';
 import type { Token } from '../../routefi/types';
 import { decimalToUnits, percentDecimalAmount, trimDecimal, unitsToDecimal } from '../../swap/amount';
@@ -92,8 +91,7 @@ interface PendingAddLiquidityApproval {
   approvalsConfirmed: boolean;
 }
 
-const env = getEnv();
-const gecko = new GeckoTerminalClient(env.geckoTerminalBaseUrl);
+const handlerPriceClient = new HandlerTokenPriceClient();
 const loadTokenSelector = () => import('../../components/TokenSelector').then((module) => module.TokenSelector);
 const loadSwapSettingsDialog = () => import('../../components/SwapSettingsDialog').then((module) => module.SwapSettingsDialog);
 // 添加面板包含 V3 区间与金额联动逻辑，进入添加 tab 后再加载，避免拖慢流动性页首屏。
@@ -300,8 +298,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
 
   useTokenPricePolling({
     enabled: activeTab === 'add' && Boolean(tokenA || tokenB),
-    client: gecko,
-    network: getChain(chainId).geckoNetwork,
+    client: handlerPriceClient,
+    chainId,
     tokens: liquidityPriceTokens,
     intervalMs: liquidityPricePollIntervalMs,
     onPrices: setPrices,

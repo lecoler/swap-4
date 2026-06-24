@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getChain, ZERO_ADDRESS } from '../../config/chains';
 import { getEnv } from '../../config/env';
-import { GeckoTerminalClient } from '../../market/geckoterminal';
+import { HandlerTokenPriceClient } from '../../handler/handler-token-price-client';
 import { calculateUsdValuation, type ValuationResult } from '../../market/usd-valuation';
 import { formatOnChainError } from '../../errors/onchain-error';
 import type { TradeRecord } from '../../history/trade-history';
@@ -63,7 +63,7 @@ import { PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS, useTokenPri
 
 const env = getEnv();
 const quoteRegistry = createDefaultQuoteSourceRegistry();
-const gecko = new GeckoTerminalClient(env.geckoTerminalBaseUrl);
+const handlerPriceClient = new HandlerTokenPriceClient();
 const goPlus = new GoPlusClient(env.riskApiBaseUrl);
 const QUOTE_DEBOUNCE_MS = 200;
 const SEED_QUOTE_DELAY_MS = 300;
@@ -413,7 +413,6 @@ export function SwapPage(props: SwapPageProps) {
     status === 'readyToSwap' ||
     status === 'batchSubmitting' ||
     status === 'swapSubmitting';
-  const geckoNetwork = getChain(chainId).geckoNetwork;
   const pricePollIntervalMs = hasActiveAmount ? PRICE_ACTIVE_POLL_INTERVAL_MS : PRICE_IDLE_POLL_INTERVAL_MS;
   const quoteIsOpenFourSell =
     quoteResult?.sourceId === 'openfour' &&
@@ -506,10 +505,11 @@ export function SwapPage(props: SwapPageProps) {
 
   useTokenPricePolling({
     enabled: Boolean(tokenIn || tokenOut),
-    client: gecko,
-    network: geckoNetwork,
+    client: handlerPriceClient,
+    chainId,
     tokens: [tokenIn, tokenOut],
     intervalMs: pricePollIntervalMs,
+    runImmediately: hasActiveAmount,
     onRefreshStart: () => setPriceRefreshKey((key) => key + 1),
     onPrices: setPrices,
   });

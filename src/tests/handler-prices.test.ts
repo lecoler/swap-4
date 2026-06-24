@@ -1,0 +1,90 @@
+import { encodeFunctionResult } from 'viem';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { handlerAbi } from '../handler/handler-abi';
+import { clearHandlerPriceState, buildHandlerPriceRequests, getHandlerTokenPrices } from '../handler/handler-prices';
+import { HandlerPriceKind } from '../handler/handler-types';
+import type { Token } from '../routefi/types';
+
+const four: Token = {
+  chainId: 56,
+  address: '0x13d6bbb894cb90d9f0968b619abf7fbe3f8c4444',
+  symbol: 'FOUR',
+  decimals: 18,
+};
+
+const normal: Token = {
+  chainId: 56,
+  address: '0x000ae314e2a2172a039b26378814c252734f556a',
+  symbol: 'NORMAL',
+  decimals: 18,
+};
+
+describe('handler prices', () => {
+  beforeEach(() => {
+    clearHandlerPriceState();
+  });
+
+  it('builds price requests from Handler pool kinds', () => {
+    const requests = buildHandlerPriceRequests([four, normal], {
+      [four.address]: 'fourmeme',
+      [normal.address]: 'routefi',
+    });
+
+    expect(requests).toEqual([
+      { kind: HandlerPriceKind.FourMeme, token: four.address },
+      { kind: HandlerPriceKind.RouteFi, token: normal.address },
+    ]);
+  });
+
+  it('calls Handler getTokenPrices through eth_call and decodes USD X18 prices', async () => {
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: handlerAbi,
+        functionName: 'getTokenPrices',
+        result: [25_000_000_000_000_000n, 1_500_000_000_000_000_000n],
+      }),
+    });
+
+    const prices = await getHandlerTokenPrices({
+      chainId: 56,
+      tokens: [four, normal],
+      poolKinds: {
+        [four.address]: 'fourmeme',
+        [normal.address]: 'routefi',
+      },
+      client: { call },
+    });
+
+    expect(call).toHaveBeenCalledOnce();
+    expect(call.mock.calls[0][0].to).toBe('0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1');
+    expect(prices[four.address]).toBe(0.025);
+    expect(prices[normal.address]).toBe(1.5);
+  });
+
+  it('deduplicates concurrent price requests', async () => {
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: handlerAbi,
+        functionName: 'getTokenPrices',
+        result: [1_000_000_000_000_000_000n],
+      }),
+    });
+    const input = {
+      chainId: 56,
+      tokens: [normal],
+      poolKinds: { [normal.address]: 'routefi' as const },
+      client: { call },
+    };
+
+    await Promise.all([getHandlerTokenPrices(input), getHandlerTokenPrices(input)]);
+
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not request Handler prices on unsupported chains', async () => {
+    const call = vi.fn();
+
+    await expect(getHandlerTokenPrices({ chainId: 1, tokens: [normal], client: { call } })).resolves.toEqual({});
+    expect(call).not.toHaveBeenCalled();
+  });
+});

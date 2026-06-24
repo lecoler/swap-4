@@ -6,6 +6,20 @@ import { clearLiquidityAdapterRegistry, registerLiquidityAdapter } from '../liqu
 import { LiquidityPage } from '../pages/liquidity/LiquidityPage';
 import { clearTxNotifications, getTxNotifications } from '../tx/tx-notifications';
 
+const handlerPricesMock = vi.hoisted(() => vi.fn());
+
+vi.mock('../handler/handler-token-price-client', () => ({
+  HandlerTokenPriceClient: class {
+    getTokenPrices = handlerPricesMock;
+  },
+}));
+
+const WBNB_ADDRESS = '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c';
+const USDT_ADDRESS = '0x55d398326f99059ff775485246999027b3197955';
+
+function mockHandlerPrices(prices: Record<string, number>) {
+  handlerPricesMock.mockResolvedValue(Object.fromEntries(Object.entries(prices).map(([address, price]) => [address.toLowerCase(), price])));
+}
 async function selectBnbUsdtPair() {
   fireEvent.click(screen.getAllByRole('button', { name: '选择代币' })[0]);
   await waitFor(() => expect(screen.getAllByText('BNB').length).toBeGreaterThan(0));
@@ -43,6 +57,8 @@ describe('LiquidityPage', () => {
     clearTxNotifications();
     clearPriceCache();
     resetGeckoTerminalClientState();
+    handlerPricesMock.mockReset();
+    mockHandlerPrices({});
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => {
@@ -376,6 +392,10 @@ describe('LiquidityPage', () => {
   });
 
   it('shows USD valuations in the add liquidity amount boxes', async () => {
+    mockHandlerPrices({
+      [WBNB_ADDRESS]: 600,
+      [USDT_ADDRESS]: 1,
+    });
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/simple/networks/bsc/token_price/')) {
@@ -471,6 +491,10 @@ describe('LiquidityPage', () => {
   });
 
   it('fills the missing V3 pool initial price from market prices', async () => {
+    mockHandlerPrices({
+      [WBNB_ADDRESS]: 600,
+      [USDT_ADDRESS]: 1,
+    });
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/simple/networks/bsc/token_price/')) {
@@ -622,6 +646,10 @@ describe('LiquidityPage', () => {
   });
 
   it('keeps a missing V3 pool initial price empty until the user confirms it', async () => {
+    mockHandlerPrices({
+      [WBNB_ADDRESS]: 600,
+      [USDT_ADDRESS]: 1,
+    });
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/simple/networks/bsc/token_price/')) {
@@ -677,6 +705,10 @@ describe('LiquidityPage', () => {
   });
 
   it('uses the user-confirmed initial price for a missing V3 pool range and budget split', async () => {
+    mockHandlerPrices({
+      [WBNB_ADDRESS]: 600,
+      [USDT_ADDRESS]: 1,
+    });
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/simple/networks/bsc/token_price/')) {
@@ -761,6 +793,10 @@ describe('LiquidityPage', () => {
   });
 
   it('auto-fills both token amounts from a V3 total budget', async () => {
+    mockHandlerPrices({
+      [WBNB_ADDRESS]: 1,
+      [USDT_ADDRESS]: 1,
+    });
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/simple/networks/bsc/token_price/')) {
@@ -812,6 +848,10 @@ describe('LiquidityPage', () => {
   });
 
   it('keeps V3 total budget and token amounts linked when a token amount changes', async () => {
+    mockHandlerPrices({
+      [WBNB_ADDRESS]: 1,
+      [USDT_ADDRESS]: 1,
+    });
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/simple/networks/bsc/token_price/')) {
