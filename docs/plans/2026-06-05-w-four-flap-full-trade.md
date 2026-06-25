@@ -1,4 +1,4 @@
-# MomoSwap Four/Flap 内盘完整交易接入计划
+# W Four/Flap 内盘完整交易接入计划
 
 更新时间：2026-06-25
 
@@ -26,7 +26,7 @@
 ## 已确认约束与测试样本
 
 - Four/Flap 第一阶段只支持 BSC，不做其它链。
-- Four/Flap 合约版本、ABI、函数参数确认与 MuskSwap 一致，可按 MuskSwap 源码迁移后适配 MomoSwap 的 viem 架构。
+- Four/Flap 合约版本、ABI、函数参数确认与 MuskSwap 一致，可按 MuskSwap 源码迁移后适配 W 的 viem 架构。
 - FourMeme 真实测试代币：`0x10e99a830a5f763a3fa16c27569ac86809964444`。
 - Flap 真实测试代币：`0x4a7cae6e093e330881d8370bb370af8757fc7777`。
 - 真实测试验收只要求构造交易并拉起钱包确认页，不要求实际签名广播成交。
@@ -67,7 +67,7 @@
 MuskSwap 逻辑要点：
 
 - 先通过 pool type 能力对 `tokenA -> tokenB` 和 `tokenB -> tokenA` 做双向检测。
-- MuskSwap 旧逻辑命中 `isInternalPool` 时，会优先使用内部池类型，类型值包括 `FourV2` 和 `Flap`；MomoSwap 当前不再保留该字段，统一以 Handler kind 为准。
+- MuskSwap 旧逻辑命中 `isInternalPool` 时，会优先使用内部池类型，类型值包括 `FourV2` 和 `Flap`；W 当前不再保留该字段，统一以 Handler kind 为准。
 - 未命中内盘时，再按普通 AMM 池或默认池处理。
 - FourMeme 命中后，还会读取 `_tokenInfos`，并通过 `type !== 65536n` 判断是否真实 FourMeme。
 - Flap 命中后，还会读取 `getTokenV7`，获取 `quoteTokenAddress / reserve / taxRate / status` 等信息。
@@ -82,7 +82,7 @@ MuskSwap 募集币种列表：
 - FourMeme：`BNB`、`WBNB`、`USDT`、`CAKE`、`WHY`、`LisUSD`、`Thena`、`SHELL`、`USD1`、`ASTER`。
 - Flap：`BNB`、`WBNB`、`ASTER`、`LisUSD`、`USDT`、`U`、`USD1`、`币安人生`、`KGST`。
 
-MomoSwap 实施任务：
+W 实施任务：
 
 - 新增或增强 `src/quotes/internal` 下的 detector：
   - 输入：`chainId`、`tokenIn`、`tokenOut`、内置常用代币、已导入代币、后端 token list。
@@ -261,7 +261,7 @@ MuskSwap 展示要点：
   - 剩余可售数量。
   - 已募集数量；当 `saleRaisedAmount` 为 0 或不存在时不显示。
 
-MomoSwap 实施任务：
+W 实施任务：
 
 - 新增统一交易明细数据结构，例如：
 

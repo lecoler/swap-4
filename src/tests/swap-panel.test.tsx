@@ -6,7 +6,7 @@ import type { Token } from '../routefi/types';
 const token: Token = {
   chainId: 56,
   address: '0x1111111111111111111111111111111111111111',
-  symbol: 'MOMO',
+  symbol: 'W',
   decimals: 18,
 };
 

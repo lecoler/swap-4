@@ -338,7 +338,7 @@ export interface TxHistoryRecord {
 
 **Step 2: 保持兼容**
 
-如果当前 localStorage key 是 `momoswap:tx-history:*`，优先保留 key，不强制迁移旧记录。读取时对旧字段做兼容归一化。
+如果当前 localStorage key 是 `w:tx-history:*`，优先保留 key，不强制迁移旧记录。读取时对旧字段做兼容归一化。
 
 **Step 3: 改弹层标题和入口**
 
@@ -386,7 +386,7 @@ git commit -m "feat: expand trade history to chain action history"
 - Modify: `docs/project-status.md`
 - Modify: `docs/performance-budget.md`
 - Modify: `docs/plans/README.md`
-- Modify: `docs/plans/2026-06-10-momoswap-chain-tx-feedback-and-history.md`
+- Modify: `docs/plans/2026-06-10-w-chain-tx-feedback-and-history.md`
 
 **Step 1: 更新复用指南**
 
@@ -429,7 +429,7 @@ git diff --check
 **Step 6: 提交**
 
 ```bash
-git add docs/frontend-reuse-guide.md docs/project-status.md docs/performance-budget.md docs/plans/README.md docs/plans/2026-06-10-momoswap-chain-tx-feedback-and-history.md
+git add docs/frontend-reuse-guide.md docs/project-status.md docs/performance-budget.md docs/plans/README.md docs/plans/2026-06-10-w-chain-tx-feedback-and-history.md
 git commit -m "docs: document chain transaction feedback plan"
 ```
 

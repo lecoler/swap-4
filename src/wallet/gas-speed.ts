@@ -24,7 +24,7 @@ type GasSpeedStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
 export const DEFAULT_GAS_SPEED_KEY: GasSpeedKey = 'default';
 
-const GAS_SPEED_STORAGE_PREFIX = 'momoswap.gasSpeed.v1';
+const GAS_SPEED_STORAGE_PREFIX = 'w.gasSpeed.v1';
 
 const gasSpeedLabelFallback: Record<GasSpeedKey, string> = {
   default: '默认',

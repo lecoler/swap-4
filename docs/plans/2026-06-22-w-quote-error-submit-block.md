@@ -1,4 +1,4 @@
-# MomoSwap Quote Error Submit Block Implementation Plan
+# W Quote Error Submit Block Implementation Plan
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
@@ -185,7 +185,7 @@ import type { Token } from '../routefi/types';
 const token: Token = {
   chainId: 56,
   address: '0x1111111111111111111111111111111111111111',
-  symbol: 'MOMO',
+  symbol: 'W',
   decimals: 18,
 };
 

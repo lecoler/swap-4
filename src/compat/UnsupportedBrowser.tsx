@@ -1,7 +1,7 @@
 import type { BrowserSupportReport } from './browser-support';
 
 // 不支持页面也复用 public 静态 Logo，避免图片被打进 JS 依赖图。
-const brandLogo = '/assets/brand/momoswap-logo.png';
+const brandLogo = '/assets/brand/w-logo.png';
 
 interface UnsupportedBrowserProps {
   report: BrowserSupportReport;
@@ -21,7 +21,7 @@ const messages = {
   },
   'en-US': {
     title: 'Browser engine is too old',
-    body: 'This browser is missing required Web3 trading capabilities. Upgrade your browser or open MomoSwap in a wallet browser such as MetaMask, TokenPocket, OKX, Binance, or Gate.',
+    body: 'This browser is missing required Web3 trading capabilities. Upgrade your browser or open W in a wallet browser such as MetaMask, TokenPocket, OKX, Binance, or Gate.',
     missing: 'Missing features',
   },
 } as const;

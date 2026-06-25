@@ -83,7 +83,7 @@ describe('AppHeader', () => {
       />,
     );
 
-    const brand = screen.getByLabelText('MomoSwap');
+    const brand = screen.getByLabelText('W');
     expect(brand.querySelector('img.brand-mark')).toBeTruthy();
   });
 

@@ -7,7 +7,7 @@ export type Locale = 'zh-CN' | 'zh-TW' | 'en-US';
 type MessageKey = string;
 type MessageTree = { readonly [key: string]: string | MessageTree };
 
-const LOCALE_KEY = 'momoswap.locale';
+const LOCALE_KEY = 'w.locale';
 
 const resources: Record<Locale, MessageTree> = {
   'zh-CN': zhCN,

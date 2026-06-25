@@ -49,7 +49,7 @@ describe('gas speed settings', () => {
 
   it('falls back to default for invalid stored values', () => {
     const storage = memoryStorage();
-    storage.setItem('momoswap.gasSpeed.v1:56', 'turbo');
+    storage.setItem('w.gasSpeed.v1:56', 'turbo');
 
     expect(getStoredGasSpeedKey(56, storage)).toBe(DEFAULT_GAS_SPEED_KEY);
   });

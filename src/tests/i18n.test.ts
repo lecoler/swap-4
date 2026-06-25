@@ -24,7 +24,7 @@ describe('i18n', () => {
   it('stores locale', () => {
     const storage = { setItem: vi.fn() };
     setLocale('en-US', storage);
-    expect(storage.setItem).toHaveBeenCalledWith('momoswap.locale', 'en-US');
+    expect(storage.setItem).toHaveBeenCalledWith('w.locale', 'en-US');
   });
 
   it('supports traditional chinese locale', () => {

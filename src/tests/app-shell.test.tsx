@@ -71,13 +71,13 @@ describe('AppShell network selection', () => {
     render(<AppShell />);
 
     await waitFor(() => expect(screen.getByRole('button', { name: '网络不一致' })).toBeTruthy());
-    expect(localStorage.getItem('momoswap.selectedChain.v1')).toBeNull();
+    expect(localStorage.getItem('w.selectedChain.v1')).toBeNull();
     expect(screen.queryByText('BASE')).toBeNull();
     expect(request).not.toHaveBeenCalledWith({ method: 'eth_accounts' });
   });
 
   it('keeps stored BSC when the restored wallet chain is disabled', async () => {
-    localStorage.setItem('momoswap.selectedChain.v1', '56');
+    localStorage.setItem('w.selectedChain.v1', '56');
     storeWalletId('metamask');
     const request = vi.fn(async ({ method }) => {
       if (method === 'eth_chainId') return '0x1';
@@ -91,7 +91,7 @@ describe('AppShell network selection', () => {
     render(<AppShell />);
 
     await waitFor(() => expect(screen.getByRole('button', { name: '网络不一致' })).toBeTruthy());
-    expect(localStorage.getItem('momoswap.selectedChain.v1')).toBe('56');
+    expect(localStorage.getItem('w.selectedChain.v1')).toBe('56');
     expect(screen.queryByText('ETH')).toBeNull();
   });
 
@@ -122,7 +122,7 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    await waitFor(() => expect(localStorage.getItem('momoswap:last-wallet-id')).toBeNull());
+    await waitFor(() => expect(localStorage.getItem('w:last-wallet-id')).toBeNull());
     expect(request).toHaveBeenCalledWith({ method: 'wallet_getPermissions' });
     expect(request).not.toHaveBeenCalledWith({ method: 'eth_accounts' });
   });

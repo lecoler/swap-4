@@ -22,8 +22,8 @@ const usdt: Token = {
 const custom: Token = {
   chainId: 56,
   address: '0x1111111111111111111111111111111111111111',
-  symbol: 'MOMO',
-  name: 'Momo Custom',
+  symbol: 'W',
+  name: 'W Custom',
   decimals: 18,
   imported: true,
 };
@@ -31,7 +31,7 @@ const custom: Token = {
 describe('token selector model', () => {
   it('filters tokens by symbol, name, or address', () => {
     expect(filterTokens([bnb, usdt, custom], 'usd')).toEqual([usdt]);
-    expect(filterTokens([bnb, usdt, custom], 'momo custom')).toEqual([custom]);
+    expect(filterTokens([bnb, usdt, custom], 'w custom')).toEqual([custom]);
     expect(filterTokens([bnb, usdt, custom], '111111')).toEqual([custom]);
   });
 
@@ -55,7 +55,7 @@ describe('token selector model', () => {
 
   it('detects common tokens by chain and address', () => {
     expect(isCommonToken(bnb)).toBe(true);
-    expect(isCommonToken({ ...bnb, address: '0x1111111111111111111111111111111111111111', symbol: 'MOMO' })).toBe(false);
+    expect(isCommonToken({ ...bnb, address: '0x1111111111111111111111111111111111111111', symbol: 'W' })).toBe(false);
   });
 
   it('adds missing common tokens to backend token lists', () => {

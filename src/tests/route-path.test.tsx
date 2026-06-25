@@ -110,7 +110,7 @@ describe('RoutePath', () => {
       '0x1111111111111111111111111111111111111111': {
         chainId: 56,
         address: '0x1111111111111111111111111111111111111111' as `0x${string}`,
-        symbol: 'MOMO',
+        symbol: 'W',
         decimals: 18,
       },
     }));
@@ -125,7 +125,7 @@ describe('RoutePath', () => {
     );
 
     expect(container.textContent).toBe('USDT -> ... -> World Cup');
-    await waitFor(() => expect(container.textContent).toBe('USDT -> MOMO -> World Cup'));
+    await waitFor(() => expect(container.textContent).toBe('USDT -> W -> World Cup'));
     expect(resolveTokens).toHaveBeenCalledOnce();
   });
 

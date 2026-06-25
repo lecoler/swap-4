@@ -1,4 +1,4 @@
-# MomoSwap V3 Liquidity Price Range UI Implementation Plan
+# W V3 Liquidity Price Range UI Implementation Plan
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 

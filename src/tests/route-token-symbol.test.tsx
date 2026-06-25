@@ -12,12 +12,12 @@ describe('RouteTokenSymbol', () => {
           token={{
             chainId: 56,
             address: '0x1111111111111111111111111111111111111111',
-            symbol: 'MOMO',
+            symbol: 'W',
             decimals: 18,
           }}
         />,
       ).container.textContent,
-    ).toBe('MOMO');
+    ).toBe('W');
     expect(render(<RouteTokenSymbol value="0x1111111111111111111111111111111111111111" />).container.textContent).toBe(
       '0x1111...11111111',
     );

@@ -9,7 +9,7 @@ import type { WalletState, WalletTarget } from '../wallet/wallet-types';
 import { SelectControl } from '../components/SelectControl';
 
 // 品牌 Logo 使用 public 静态路径，避免进入首屏 JS 模块图。
-const brandLogo = '/assets/brand/momoswap-logo.png';
+const brandLogo = '/assets/brand/w-logo.png';
 
 interface AppHeaderProps {
   activeRoute: AppRoute;
@@ -42,14 +42,14 @@ export function AppHeader(props: AppHeaderProps) {
         <a
           class="brand"
           href={routeHref('/swap')}
-          aria-label="MomoSwap"
+          aria-label="W"
           onClick={(event) => {
             event.preventDefault();
             props.onNavigate(NAV_ROUTES[0]);
           }}
         >
           <img class="brand-mark" src={brandLogo} alt="" />
-          <span class="brand-name">MomoSwap</span>
+          <span class="brand-name">W</span>
         </a>
       </div>
       <nav class="main-nav desktop-nav" aria-label={t('header.mainNav')}>

@@ -1,6 +1,6 @@
 import type { WalletId } from './wallet-types';
 
-const STORAGE_KEY = 'momoswap:last-wallet-id';
+const STORAGE_KEY = 'w:last-wallet-id';
 const WALLET_IDS: WalletId[] = ['metamask', 'tokenpocket', 'okx', 'binance', 'gate', 'injected'];
 
 function storageAvailable(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | undefined): storage is Pick<

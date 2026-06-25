@@ -29,7 +29,7 @@ describe('trade history storage', () => {
 
   it('builds a chain and wallet scoped storage key', () => {
     expect(tradeHistoryKey(56, '0xABCDEFabcdefABCDEFabcdefABCDEFabcdefABCD')).toBe(
-      'momoswap:tx-history:56:0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+      'w:tx-history:56:0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
     );
   });
 

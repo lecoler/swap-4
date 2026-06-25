@@ -12,7 +12,7 @@ export interface CachedTokenMetadata {
 
 export const TOKEN_METADATA_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-const STORAGE_PREFIX = 'momoswap.tokenMetadata.v1';
+const STORAGE_PREFIX = 'w.tokenMetadata.v1';
 const memoryCache = new Map<string, CachedTokenMetadata>();
 
 function defaultStorage(): Storage | undefined {

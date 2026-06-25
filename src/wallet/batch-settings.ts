@@ -1,6 +1,6 @@
 type BatchSettingsStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-const GAS_SAVING_BATCH_STORAGE_KEY = 'momoswap.gasSavingBatch.v1';
+const GAS_SAVING_BATCH_STORAGE_KEY = 'w.gasSavingBatch.v1';
 
 function resolveStorage(storage?: BatchSettingsStorage): BatchSettingsStorage | undefined {
   return storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);

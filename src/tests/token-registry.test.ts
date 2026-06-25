@@ -21,7 +21,7 @@ describe('token registry', () => {
     const custom: Token = {
       chainId: 56,
       address: '0x1111111111111111111111111111111111111111',
-      symbol: 'MOMO',
+      symbol: 'W',
       decimals: 18,
       imported: true,
     };
@@ -29,7 +29,7 @@ describe('token registry', () => {
 
     const registry = buildTokenRegistry(56, [custom], [duplicate]);
 
-    expect(findTokenInRegistry(registry, custom.address)?.symbol).toBe('MOMO');
+    expect(findTokenInRegistry(registry, custom.address)?.symbol).toBe('W');
     expect(registry.tokens.filter((token) => token.address.toLowerCase() === custom.address).length).toBe(1);
   });
 });

@@ -1,7 +1,7 @@
 type FastSwapSettingsStorage = Pick<Storage, 'getItem' | 'setItem'>;
 type FastSwapReadStorage = Pick<Storage, 'getItem'>;
 
-const FAST_SWAP_STORAGE_KEY = 'momoswap.routefiFastSwap.v1';
+const FAST_SWAP_STORAGE_KEY = 'w.routefiFastSwap.v1';
 
 function resolveStorage(storage?: FastSwapSettingsStorage): FastSwapSettingsStorage | undefined {
   return storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);

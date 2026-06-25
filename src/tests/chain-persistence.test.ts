@@ -22,7 +22,7 @@ describe('chain persistence', () => {
   it('defaults to BSC when no valid chain was stored', () => {
     const storage = memoryStorage();
     expect(readStoredChainId(chains, storage)).toBe(56);
-    storage.setItem('momoswap.selectedChain.v1', '999');
+    storage.setItem('w.selectedChain.v1', '999');
     expect(readStoredChainId(chains, storage)).toBe(56);
   });
 
@@ -35,7 +35,7 @@ describe('chain persistence', () => {
 
   it('does not treat unsupported stored chains as a user selection', () => {
     const storage = memoryStorage();
-    storage.setItem('momoswap.selectedChain.v1', '999');
+    storage.setItem('w.selectedChain.v1', '999');
     expect(hasStoredChainId(chains, storage)).toBe(false);
   });
 });

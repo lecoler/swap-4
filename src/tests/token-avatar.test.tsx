@@ -15,8 +15,8 @@ const usdt: Token = {
 const unknown: Token = {
   chainId: 56,
   address: '0x1111111111111111111111111111111111111111',
-  symbol: 'MOMO',
-  name: 'Momo Token',
+  symbol: 'W',
+  name: 'W Token',
   decimals: 18,
 };
 
@@ -32,13 +32,13 @@ describe('TokenAvatar', () => {
     const { getByAltText } = render(<TokenAvatar token={unknown} />);
     const fallback = getTokenAsset(unknown.chainId, unknown.address, unknown.symbol);
 
-    expect((getByAltText('MOMO') as HTMLImageElement).getAttribute('src')).toBe(fallback.src);
+    expect((getByAltText('W') as HTMLImageElement).getAttribute('src')).toBe(fallback.src);
   });
 
   it('uses token logoUrl when metadata provides a token image', () => {
-    const { getByAltText } = render(<TokenAvatar token={{ ...unknown, logoUrl: 'https://assets.example/momo.png' }} />);
+    const { getByAltText } = render(<TokenAvatar token={{ ...unknown, logoUrl: 'https://assets.example/w.png' }} />);
 
-    expect((getByAltText('MOMO') as HTMLImageElement).getAttribute('src')).toBe('https://assets.example/momo.png');
+    expect((getByAltText('W') as HTMLImageElement).getAttribute('src')).toBe('https://assets.example/w.png');
   });
 
   it('can hide the chain badge and exposes size classes', () => {

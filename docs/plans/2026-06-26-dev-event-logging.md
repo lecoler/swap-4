@@ -12,7 +12,7 @@
 
 ## 背景与约束
 
-当前 `docs/plans/2026-06-25-momoswap-swap-refresh-performance.md` 已落地 `swap-refresh`、`queueReadMulticall`、`valueMulticall`、RPC 启动测速、selection-prewarm 等高频链上读取能力。后续调试这些链上刷新队列时，需要能在开发环境快速看见事件顺序、耗时、key、RPC endpoint 和 Multicall item 数量。
+当前 `docs/plans/2026-06-25-w-swap-refresh-performance.md` 已落地 `swap-refresh`、`queueReadMulticall`、`valueMulticall`、RPC 启动测速、selection-prewarm 等高频链上读取能力。后续调试这些链上刷新队列时，需要能在开发环境快速看见事件顺序、耗时、key、RPC endpoint 和 Multicall item 数量。
 
 Vite 文档确认：
 
@@ -30,10 +30,10 @@ Vite 文档确认：
 
 命名补充：
 
-- 网站标题和 logo 尚未最终确定，本计划新增的技术接口不得继续固化 `momo` / `momoswap` 这类品牌前缀。
+- 当前品牌统一为 `W`，但本计划新增的调试技术接口仍保持中性命名，不绑定网站标题或 logo。
 - 控制台 prefix 使用中性 `[app-debug:<scope>]`。
 - localStorage key 使用中性 `app.debugScopes`。
-- 历史 docs 文件名和既有项目记录不在本计划中批量重命名，避免把品牌调整和开发日志基础设施混成一个大改动。
+- 历史 docs 文件名和既有项目记录已由本次品牌统一改动单独处理，本计划只约束后续日志接口命名。
 
 ---
 
@@ -775,7 +775,7 @@ git commit -m "test: assert dev logs are removed from production bundle"
 
 **Files:**
 
-- Modify: `docs/plans/2026-06-25-momoswap-swap-refresh-performance.md`
+- Modify: `docs/plans/2026-06-25-w-swap-refresh-performance.md`
 - Modify: `docs/plans/README.md`
 - Maybe Modify: `docs/todo.md`
 
@@ -817,7 +817,7 @@ Expected:
 **Step 5: Commit**
 
 ```bash
-git add docs/plans/2026-06-26-dev-event-logging.md docs/plans/2026-06-25-momoswap-swap-refresh-performance.md docs/plans/README.md docs/todo.md
+git add docs/plans/2026-06-26-dev-event-logging.md docs/plans/2026-06-25-w-swap-refresh-performance.md docs/plans/README.md docs/todo.md
 git commit -m "docs: plan dev event logging"
 ```
 

@@ -37,7 +37,7 @@ function storage(): Storage | null {
 }
 
 export function tradeHistoryKey(chainId: number, wallet: string): string {
-  return `momoswap:tx-history:${chainId}:${wallet.toLowerCase()}`;
+  return `w:tx-history:${chainId}:${wallet.toLowerCase()}`;
 }
 
 export function readTradeHistory(chainId: number, wallet: string): TradeRecord[] {

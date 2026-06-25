@@ -112,7 +112,7 @@ Expected: FAIL，因为 `src/wallet/fast-swap-settings.ts` 尚未存在。
 ```ts
 type FastSwapSettingsStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-const FAST_SWAP_STORAGE_KEY = 'momoswap.routefiFastSwap.v1';
+const FAST_SWAP_STORAGE_KEY = 'w.routefiFastSwap.v1';
 
 function resolveStorage(storage?: FastSwapSettingsStorage): FastSwapSettingsStorage | undefined {
   return storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);

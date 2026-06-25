@@ -6,8 +6,8 @@ import { ManageTokensDialog } from '../components/ManageTokensDialog';
 const token: Token = {
   chainId: 56,
   address: '0x1111111111111111111111111111111111111111',
-  symbol: 'MOMO',
-  name: 'Momo Custom',
+  symbol: 'W',
+  name: 'W Custom',
   decimals: 18,
   imported: true,
 };

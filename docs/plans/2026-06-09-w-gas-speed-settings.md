@@ -1,4 +1,4 @@
-# MomoSwap Gas Speed Settings Implementation Plan
+# W Gas Speed Settings Implementation Plan
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
@@ -97,7 +97,7 @@ export interface GasSpeedOption {
 
 - 使用 `parseGwei` 将固定 GWEI 转成 wei 字符串。
 - 默认 gas 使用节点返回的 wei 字符串，不做二次猜测。
-- storage key 建议：`momoswap.gasSpeed.v1:${chainId}`。
+- storage key 建议：`w.gasSpeed.v1:${chainId}`。
 - 配置表先提供 fallback：
 
 ```ts
@@ -647,7 +647,7 @@ Expected: 文档描述与当前实现一致，没有把已完成事项留在待�
 **Step 3: Commit**
 
 ```bash
-git add docs/project-status.md docs/frontend-reuse-guide.md docs/todo.md docs/plans/README.md docs/plans/2026-06-09-momoswap-gas-speed-settings.md
+git add docs/project-status.md docs/frontend-reuse-guide.md docs/todo.md docs/plans/README.md docs/plans/2026-06-09-w-gas-speed-settings.md
 git commit -m "docs: document gas speed settings plan"
 ```
 

@@ -12,7 +12,7 @@ describe('theme', () => {
   it('stores theme mode and resolves explicit theme', () => {
     const storage = { setItem: vi.fn() };
     storeTheme('dark', storage);
-    expect(storage.setItem).toHaveBeenCalledWith('momoswap.theme', 'dark');
+    expect(storage.setItem).toHaveBeenCalledWith('w.theme', 'dark');
     expect(resolveTheme('dark')).toBe('dark');
     expect(resolveTheme('light')).toBe('light');
   });

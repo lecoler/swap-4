@@ -5,8 +5,8 @@ test('custom token management entry points are available', async ({ page }) => {
   await mockRouteFi(page);
 
   await page.goto('/');
-  await expect(page).toHaveTitle('MomoSwap');
-  await expect(page.getByText('MomoSwap')).toBeVisible();
+  await expect(page).toHaveTitle('W');
+  await expect(page.getByRole('link', { name: 'W' })).toBeVisible();
   await page.locator('.token-button').nth(1).click();
   await page.getByRole('button', { name: '管理代币' }).click();
 
@@ -26,8 +26,8 @@ test('custom token management can copy compact address and clear all tokens', as
           {
             chainId: 56,
             address: '0x1111111111111111111111111111111111111111',
-            symbol: 'MOMO',
-            name: 'Momo Custom',
+            symbol: 'W',
+            name: 'W Custom',
             decimals: 18,
             imported: true,
             importedAt: 1770000000000,

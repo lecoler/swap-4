@@ -1,4 +1,4 @@
-# MomoSwap OpenFour Internal Swap Implementation Plan
+# W OpenFour Internal Swap Implementation Plan
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
@@ -20,7 +20,7 @@
 - `D:/items/.tmp/musk-swap3.0/apps/web/src/views/Swap/V3Swap/hooks/usePoolType.ts`
 - `D:/items/.tmp/musk-swap3.0/apps/web/src/views/Swap/V3Swap/hooks/useOpenFourTrade.ts`
 - `D:/items/.tmp/musk-swap3.0/apps/web/src/views/Swap/V3Swap/hooks/useConfirmModalState2.ts`
-- 当前项目内盘计划：`docs/plans/2026-06-05-momoswap-four-flap-full-trade.md`
+- 当前项目内盘计划：`docs/plans/2026-06-05-w-four-flap-full-trade.md`
 
 ## 已确认 OpenFour 链上信息
 

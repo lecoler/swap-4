@@ -724,7 +724,7 @@ describe('SwapPage quote timing', () => {
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
     expect(await screen.findByRole('button', { name: '默认 (0.1)' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '快速 (6)' }));
-    expect(window.localStorage.getItem('momoswap.gasSpeed.v1:56')).toBe('fast');
+    expect(window.localStorage.getItem('w.gasSpeed.v1:56')).toBe('fast');
     first.unmount();
 
     render(<SwapPage chainId={56} wallet={gasWallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);

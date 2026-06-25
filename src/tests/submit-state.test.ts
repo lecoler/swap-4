@@ -5,7 +5,7 @@ import { resolveSubmitState } from '../swap/submit-state';
 const token: Token = {
   chainId: 56,
   address: '0x1111111111111111111111111111111111111111',
-  symbol: 'MOMO',
+  symbol: 'W',
   decimals: 18,
 };
 
@@ -14,7 +14,7 @@ const text = {
   finalLoading: '准备交易中',
   needApprove: '授权并交易',
   batchSubmitting: '批量交易中',
-  approve: '授权 MOMO',
+  approve: '授权 W',
   approving: '授权中',
   ready: '确认交易',
   swapSubmitting: '交易提交中',

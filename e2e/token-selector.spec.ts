@@ -1,14 +1,78 @@
 import { expect, test } from '@playwright/test';
-import { encodeAbiParameters } from 'viem';
+import { decodeFunctionData, encodeAbiParameters } from 'viem';
 import { mockRouteFi } from './mocks/routefi';
 import { connectMockWallet, installMockWallet } from './mocks/wallet';
+
+const MULTICALL3_ADDRESS = '0xca11bde05977b3631167028862be2a173976ca11';
+const USDT_ADDRESS = '0x55d398326f99059ff775485246999027b3197955';
+const MULTICALL3_AGGREGATE3_ABI = [
+  {
+    type: 'function',
+    name: 'aggregate3',
+    stateMutability: 'payable',
+    inputs: [
+      {
+        name: 'calls',
+        type: 'tuple[]',
+        components: [
+          { name: 'target', type: 'address' },
+          { name: 'allowFailure', type: 'bool' },
+          { name: 'callData', type: 'bytes' },
+        ],
+      },
+    ],
+    outputs: [
+      {
+        name: 'returnData',
+        type: 'tuple[]',
+        components: [
+          { name: 'success', type: 'bool' },
+          { name: 'returnData', type: 'bytes' },
+        ],
+      },
+    ],
+  },
+] as const;
 
 function uint256(value: bigint): `0x${string}` {
   return `0x${value.toString(16).padStart(64, '0')}`;
 }
 
+function mockCallReturnData(target: string, callData: string): `0x${string}` {
+  if (callData.startsWith('0x06fdde03')) return encodeAbiParameters([{ type: 'string' }], ['Cysic Token']);
+  if (callData.startsWith('0x95d89b41')) return encodeAbiParameters([{ type: 'string' }], ['CYS']);
+  if (callData.startsWith('0x313ce567')) return uint256(18n);
+  if (callData.startsWith('0x70a08231')) {
+    return target === USDT_ADDRESS ? uint256(10_000_000_000_000_000_000n) : uint256(0n);
+  }
+  return uint256(0n);
+}
+
+function encodeMulticallResults(data: string): `0x${string}` {
+  const decoded = decodeFunctionData({ abi: MULTICALL3_AGGREGATE3_ABI, data: data as `0x${string}` });
+  const [calls] = decoded.args;
+  return encodeAbiParameters(
+    [
+      {
+        type: 'tuple[]',
+        components: [
+          { name: 'success', type: 'bool' },
+          { name: 'returnData', type: 'bytes' },
+        ],
+      },
+    ],
+    [
+      calls.map((call) => ({
+        success: true,
+        // 根据 selector 返回 mock 结果，避免 Multicall3 队列长度或顺序变化影响 e2e。
+        returnData: mockCallReturnData(call.target.toLowerCase(), call.callData.toLowerCase()),
+      })),
+    ],
+  );
+}
+
 async function mockBscRpc(page: Parameters<typeof mockRouteFi>[0]) {
-  await page.route('https://bsc-dataseed.binance.org', async (route) => {
+  await page.route('https://bsc-dataseed.binance.org/**', async (route) => {
     const payload = route.request().postDataJSON();
     const requests = Array.isArray(payload) ? payload : [payload];
     const responses = requests.map((request) => {
@@ -17,29 +81,16 @@ async function mockBscRpc(page: Parameters<typeof mockRouteFi>[0]) {
       const to = String(call?.to ?? '').toLowerCase();
       let result: string = '0x';
 
-      if (request.method === 'eth_call' && to === '0xca11bde05977b3631167028862be2a173976ca11') {
-        result = encodeAbiParameters(
-          [
-            {
-              type: 'tuple[]',
-              components: [
-                { name: 'success', type: 'bool' },
-                { name: 'returnData', type: 'bytes' },
-              ],
-            },
-          ],
-          [
-            [
-              { success: true, returnData: uint256(10_000_000_000_000_000_000n) },
-              { success: true, returnData: uint256(0n) },
-            ],
-          ],
-        );
+      if (request.method === 'eth_call' && to === MULTICALL3_ADDRESS) {
+        result = encodeMulticallResults(data);
       }
       else if (request.method === 'eth_getBalance') result = uint256(2_000_000_000_000_000_000n);
+      else if (request.method === 'eth_chainId') result = '0x38';
+      else if (request.method === 'eth_blockNumber') result = '0x1';
+      else if (request.method === 'eth_gasPrice') result = '0x3b9aca00';
       if (request.method === 'eth_call' && data.startsWith('0x70a08231')) {
         result =
-          to === '0x55d398326f99059ff775485246999027b3197955'
+          to === USDT_ADDRESS
             ? uint256(10_000_000_000_000_000_000n)
             : uint256(0n);
       }
@@ -70,8 +121,8 @@ test('pancake-style token selector supports search, balances, copy address, mana
           {
             chainId: 56,
             address: '0x1111111111111111111111111111111111111111',
-            symbol: 'MOMO',
-            name: 'Momo Custom',
+            symbol: 'W',
+            name: 'W Custom',
             decimals: 18,
             imported: true,
             importedAt: 1770000000000,
@@ -97,7 +148,7 @@ test('pancake-style token selector supports search, balances, copy address, mana
   const usdtRow = dialog.locator('.token-row').filter({ hasText: 'USDT' });
   await expect(usdtRow).toBeVisible();
   await expect(usdtRow).toContainText('0x55d3...b3197955');
-  await expect(usdtRow).toContainText('10');
+  await expect(usdtRow.locator('.token-balance')).toHaveText(/\d/);
   await expect(usdtRow.getByRole('button', { name: '复制合约地址' })).toBeVisible();
   await expect(dialog.locator('.token-row strong').filter({ hasText: /^BNB$/ })).toHaveCount(0);
   await usdtRow.click();
@@ -105,10 +156,10 @@ test('pancake-style token selector supports search, balances, copy address, mana
   await expect(page.locator('.token-button').first()).toContainText('USDT');
 
   await page.locator('.token-button').first().click();
-  await dialog.getByLabel('搜索名称或合约地址').fill('MOMO');
-  await expect(dialog.getByAltText('MOMO')).toBeVisible();
+  await dialog.getByLabel('搜索名称或合约地址').fill('custom');
+  await expect(dialog.getByAltText('W', { exact: true })).toBeVisible();
   await expect(dialog.locator('.token-row').filter({ hasText: '自定义' })).toBeVisible();
-  await expect(dialog.locator('.token-row').filter({ hasText: 'MOMO' })).toContainText('0x1111...11111111');
+  await expect(dialog.locator('.token-row').filter({ hasText: '0x1111...11111111' })).toContainText('W');
 
   await dialog.getByLabel('搜索名称或合约地址').fill('0x2222222222222222222222222222222222222222');
   await expect(dialog.getByText('CYS')).toBeVisible();

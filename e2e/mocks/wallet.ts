@@ -7,7 +7,7 @@ export async function installMockWallet(page: Page) {
   await page.addInitScript(() => {
     const account = '0x1111111111111111111111111111111111111111';
     const recordedTransactions: Record<string, unknown>[] = [];
-    Object.defineProperty(window, '__momoswapMockWalletTransactions', {
+    Object.defineProperty(window, '__wMockWalletTransactions', {
       value: recordedTransactions,
       configurable: true,
     });
@@ -54,7 +54,7 @@ export async function installMockWallet(page: Page) {
 }
 
 export async function getMockWalletTransactions(page: Page): Promise<Record<string, unknown>[]> {
-  return page.evaluate(() => ((window as unknown as { __momoswapMockWalletTransactions?: Record<string, unknown>[] }).__momoswapMockWalletTransactions ?? []));
+  return page.evaluate(() => ((window as unknown as { __wMockWalletTransactions?: Record<string, unknown>[] }).__wMockWalletTransactions ?? []));
 }
 
 export async function connectMockWallet(page: Page) {

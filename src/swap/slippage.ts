@@ -3,7 +3,7 @@ export const HIGH_RISK_SLIPPAGE_BPS = 5000;
 // 自定义滑点最大允许 80%，统一给设置弹层、页面状态和本地缓存使用，避免不同层各自截断。
 export const MAX_SLIPPAGE_BPS = 8000;
 
-const SLIPPAGE_STORAGE_KEY = 'momoswap:slippage-bps:v1';
+const SLIPPAGE_STORAGE_KEY = 'w:slippage-bps:v1';
 
 function resolveStorage(storage?: Pick<Storage, 'getItem' | 'setItem'>): Pick<Storage, 'getItem' | 'setItem'> | undefined {
   return storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);

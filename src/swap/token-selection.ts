@@ -1,7 +1,7 @@
 import type { Token } from '../routefi/types';
 import { resolveDefaultTokenPair } from '../tokens/common-tokens';
 
-const selectionKey = (chainId: number) => `momoswap.swapTokens.v1:${chainId}`;
+const selectionKey = (chainId: number) => `w.swapTokens.v1:${chainId}`;
 
 interface StoredTokenSelection {
   tokenIn: string;

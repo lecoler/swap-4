@@ -27,6 +27,6 @@ describe('batch settings', () => {
   });
 
   it('falls back to disabled for invalid stored values', () => {
-    expect(getStoredGasSavingBatchEnabled(createStorage({ 'momoswap.gasSavingBatch.v1': '1' }))).toBe(false);
+    expect(getStoredGasSavingBatchEnabled(createStorage({ 'w.gasSavingBatch.v1': '1' }))).toBe(false);
   });
 });

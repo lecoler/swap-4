@@ -1,4 +1,4 @@
-# MomoSwap Swap 刷新性能与 Multicall3 方案
+# W Swap 刷新性能与 Multicall3 方案
 
 **Status:** 已执行完成（2026-06-25）。已落地全局调度器、Handler 池子类型/测税去 TTL、内盘 resolver 池子判断去 TTL、RouteFi/Handler 普通读取的 Multicall3 队列、Handler `aggregate3Value` 批量测税、主题适配 tax UI、启动一次性多 RPC 测速、gas/fee idle 预热、SwapPage `swap-refresh` 单任务、交易后 `post-tx-refresh` 触发余额与非公用 token 当前价刷新、selection 阶段非常用 token 池子类型、seed 预询价、缺失 metadata 和测税前置 quote 同一 idle 入口预热；Swap 高频 Handler 当前价在非常用 token pool kind 未预热且 source 未确认时会延后刷新，避免反复触发价格客户端内部池子类型 fallback 检测；关闭“节省 Gas”时的 RouteFi/内盘主动授权预检和当前选择余额读取已作为 `swap-refresh` dirty 子任务按 key 执行一次；approve receipt 确认后会重新构造 final quote 复查 allowance，并在复查成功时使用 no-approval final quote 进入确认交易。
 

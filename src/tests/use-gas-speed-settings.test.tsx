@@ -123,7 +123,7 @@ describe('useGasSpeedSettings', () => {
       document.querySelector('button')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
-    expect(storage.getItem('momoswap.gasSpeed.v1:56')).toBe('fast');
+    expect(storage.getItem('w.gasSpeed.v1:56')).toBe('fast');
     expect(document.body.textContent).toContain('|idle|fast');
   });
 });

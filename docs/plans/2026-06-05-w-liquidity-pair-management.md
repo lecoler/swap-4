@@ -1,4 +1,4 @@
-# MomoSwap Liquidity Pair Management Implementation Plan
+# W Liquidity Pair Management Implementation Plan
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
@@ -564,7 +564,7 @@ Expected:
 ### 2026-06-06 Batch 7
 
 - Continued Task 5 and completed the first usable V3 transaction layer by referencing the MuskSwap V3 flow:
-  - MuskSwap uses `NonfungiblePositionManager.addCallParameters/removeCallParameters/collectCallParameters`; MomoSwap keeps the same parameter model but encodes the minimal ABI inside the lazily loaded V3 adapter chunk to avoid adding SDK weight to the swap first screen.
+  - MuskSwap uses `NonfungiblePositionManager.addCallParameters/removeCallParameters/collectCallParameters`; W keeps the same parameter model but encodes the minimal ABI inside the lazily loaded V3 adapter chunk to avoid adding SDK weight to the swap first screen.
   - V3 pool lookup remains through official factory `getPool(tokenA, tokenB, fee)`.
   - V3 add liquidity now builds `NonfungiblePositionManager.mint` calldata.
   - V3 add liquidity first version defaults to full-range ticks, aligned by the selected fee tier `tickSpacing`.
@@ -626,7 +626,7 @@ Expected:
 
 - Referenced MuskSwap / Pancake V3 SDK flow for missing V3 pool initialization:
   - MuskSwap uses `createAndInitializePoolIfNecessary` before `mint`, then wraps multiple calldata entries through `NonfungiblePositionManager.multicall`.
-  - MomoSwap implemented the same minimal calldata model directly in the lazily loaded V3 adapter, without importing the full SDK into the swap first screen.
+  - W implemented the same minimal calldata model directly in the lazily loaded V3 adapter, without importing the full SDK into the swap first screen.
 - Added lightweight V3 price math:
   - sort tokenA/tokenB into V3 token0/token1 using the wrapped native address;
   - encode user-entered initial price direction as `1 token0 = ? token1`;

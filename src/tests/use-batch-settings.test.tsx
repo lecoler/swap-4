@@ -46,12 +46,12 @@ describe('useBatchSettings', () => {
   });
 
   it('defaults to disabled without a wallet and persists the forced off state', () => {
-    const storage = memoryStorage({ 'momoswap.gasSavingBatch.v1': 'true' });
+    const storage = memoryStorage({ 'w.gasSavingBatch.v1': 'true' });
 
     render(<Harness storage={storage} />);
 
     expect(document.body.textContent).toContain('disabled|unsupported|idle|locked');
-    expect(storage.getItem('momoswap.gasSavingBatch.v1')).toBe('false');
+    expect(storage.getItem('w.gasSavingBatch.v1')).toBe('false');
   });
 
   it('allows enabling when the connected wallet supports atomic batch', async () => {
@@ -70,11 +70,11 @@ describe('useBatchSettings', () => {
     });
 
     expect(document.body.textContent).toContain('enabled|supported|idle|ready');
-    expect(storage.getItem('momoswap.gasSavingBatch.v1')).toBe('true');
+    expect(storage.getItem('w.gasSavingBatch.v1')).toBe('true');
   });
 
   it('forces disabled when the connected wallet does not support atomic batch', async () => {
-    const storage = memoryStorage({ 'momoswap.gasSavingBatch.v1': 'true' });
+    const storage = memoryStorage({ 'w.gasSavingBatch.v1': 'true' });
     const request = vi.fn(async ({ method }: { method: string }) => {
       if (method === 'wallet_getCapabilities') return { '0x38': { atomic: { status: 'unsupported' } } };
       throw new Error(`unexpected ${method}`);
@@ -83,11 +83,11 @@ describe('useBatchSettings', () => {
     render(<Harness wallet={createWallet({ request: request as Eip1193Provider['request'] })} storage={storage} />);
 
     await waitFor(() => expect(document.body.textContent).toContain('disabled|unsupported|idle|locked'));
-    expect(storage.getItem('momoswap.gasSavingBatch.v1')).toBe('false');
+    expect(storage.getItem('w.gasSavingBatch.v1')).toBe('false');
   });
 
   it('checks support again when the wallet chain changes', async () => {
-    const storage = memoryStorage({ 'momoswap.gasSavingBatch.v1': 'true' });
+    const storage = memoryStorage({ 'w.gasSavingBatch.v1': 'true' });
     const request = vi.fn(async ({ method, params }: { method: string; params?: unknown[] }) => {
       if (method !== 'wallet_getCapabilities') throw new Error(`unexpected ${method}`);
       const chains = params?.[1] as string[] | undefined;
@@ -100,7 +100,7 @@ describe('useBatchSettings', () => {
 
     await waitFor(() => expect(document.body.textContent).toContain('disabled|unsupported|idle|locked'));
 
-    storage.setItem('momoswap.gasSavingBatch.v1', 'true');
+    storage.setItem('w.gasSavingBatch.v1', 'true');
     rerender(<Harness wallet={createWallet(provider, 1)} storage={storage} />);
 
     await waitFor(() => expect(document.body.textContent).toContain('enabled|supported|idle|ready'));

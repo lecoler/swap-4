@@ -1,6 +1,6 @@
-# MomoSwap TODO 备忘
+# W TODO 备忘
 
-更新时间：2026-06-25
+更新时间：2026-06-26
 
 本文档记录暂不适合立即执行、但后续容易遗忘的待办事项。执行具体开发前，应先检查 `docs/project-status.md`、`docs/frontend-reuse-guide.md` 和本文件，确认当前优先级是否仍然成立。
 
@@ -25,7 +25,7 @@
 - V4 / Pancake Infinity 的 DEX 配置当前通过 `enabled=false` 暂时隐藏；恢复时优先检查配置 enabled、费率选项、添加/管理表单和 adapter 交易构造。
 - 网络选择当前通过 `getSelectableChains()` 暂时只暴露 BSC；恢复其他链时先扩展 `SELECTABLE_CHAIN_IDS`，再验收 Header、NetworkDialog、钱包链同步、token list、余额读取和交易提交流程。
 - RouteFi Onchain CA 已完成迁移；普通兑换询价使用 `QuoteEngine` static call，交易提交使用 `SwapExecutor`，后端只保留后台扫块、测试池子、自动注册合格 V4 池等职责。
-- RouteFi 合约当前不支持原生主币与 wrapped native 直接互转；当前已按 `docs/plans/2026-06-20-momoswap-native-wrap-unwrap.md` 用 `native-wrap` QuoteSource 走标准 WETH9 `deposit()` / `withdraw(uint256)`。
+- RouteFi 合约当前不支持原生主币与 wrapped native 直接互转；当前已按 `docs/plans/2026-06-20-w-native-wrap-unwrap.md` 用 `native-wrap` QuoteSource 走标准 WETH9 `deposit()` / `withdraw(uint256)`。
 - V3 添加流动性价格区间编辑器已完成轻量区间、市价初始化、初始价格汇率分母显示切换、初始价格缺失时禁用全部范围入口，以及价格可靠时的总金额自动拆分；无可靠价格时隐藏总投入金额模块，主流程不展示 K 线图，后续如做高级图表模式，再复用 `useKlineData`。
 - 如果 V3/V4 UI 大改后仍保留 tick、价格区间、Bin 数量、active id、Bin ids 等输入状态，再统一抽成 hook。
 - 如果 V3/V4 UI 改成分面板或分步骤表单，应先确定组件边界，再决定 hook 是按协议拆分还是统一管理。

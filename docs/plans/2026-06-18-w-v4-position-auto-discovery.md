@@ -1,4 +1,4 @@
-# MomoSwap V4 Position Auto Discovery Implementation Plan
+# W V4 Position Auto Discovery Implementation Plan
 
 **Status:** 已执行。Pancake Infinity Bin 已接 Pancake explorer API 自动发现并链上校验；Pancake Infinity CL / Uniswap V4 CL 已接 `nextTokenId + ownerOf` 扫描器并链上校验；页面层保留手动 ID 输入作为兜底。
 

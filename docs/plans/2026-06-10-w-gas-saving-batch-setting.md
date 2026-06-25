@@ -1,4 +1,4 @@
-# MomoSwap Gas Saving Batch Setting Implementation Plan
+# W Gas Saving Batch Setting Implementation Plan
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
@@ -70,7 +70,7 @@ Expected: FAIL，因为文件尚不存在。
 ```ts
 type BatchSettingsStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-const GAS_SAVING_BATCH_STORAGE_KEY = 'momoswap.gasSavingBatch.v1';
+const GAS_SAVING_BATCH_STORAGE_KEY = 'w.gasSavingBatch.v1';
 
 function resolveStorage(storage?: BatchSettingsStorage): BatchSettingsStorage | undefined {
   return storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);

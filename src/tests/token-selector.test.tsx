@@ -23,8 +23,8 @@ const usdt: Token = {
 const custom: Token = {
   chainId: 56,
   address: '0x1111111111111111111111111111111111111111',
-  symbol: 'MOMO',
-  name: 'Momo Custom',
+  symbol: 'W',
+  name: 'W Custom',
   decimals: 18,
   imported: true,
 };
@@ -82,9 +82,9 @@ describe('TokenSelector', () => {
   it('filters tokens by query', () => {
     renderSelector();
 
-    fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), { target: { value: 'momo' } });
+    fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), { target: { value: 'custom' } });
 
-    expect(screen.getByText('MOMO')).toBeTruthy();
+    expect(screen.getByText('W')).toBeTruthy();
     expect(screen.queryByText('USDT')).toBeNull();
   });
 
@@ -103,7 +103,7 @@ describe('TokenSelector', () => {
       loadBalances: vi.fn(() => new Promise<Record<string, { raw: bigint; formatted: string }>>(() => undefined)),
     });
 
-    fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), { target: { value: 'momo' } });
+    fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), { target: { value: 'custom' } });
 
     await waitFor(() => expect(screen.getByRole('status', { name: '余额加载中' })).toBeTruthy());
   });
@@ -119,7 +119,7 @@ describe('TokenSelector', () => {
       })),
     });
 
-    fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), { target: { value: 'momo' } });
+    fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), { target: { value: 'custom' } });
 
     await waitFor(() => expect(screen.getByText('4.2')).toBeTruthy());
   });

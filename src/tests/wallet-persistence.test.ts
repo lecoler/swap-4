@@ -15,7 +15,7 @@ describe('wallet persistence', () => {
   });
 
   it('ignores unknown stored wallet ids', () => {
-    localStorage.setItem('momoswap:last-wallet-id', 'unknown');
+    localStorage.setItem('w:last-wallet-id', 'unknown');
 
     expect(getStoredWalletId()).toBeUndefined();
   });

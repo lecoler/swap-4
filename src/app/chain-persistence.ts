@@ -1,6 +1,6 @@
 import type { AppChain } from '../config/chains';
 
-const CHAIN_KEY = 'momoswap.selectedChain.v1';
+const CHAIN_KEY = 'w.selectedChain.v1';
 const DEFAULT_CHAIN_ID = 56;
 
 function resolveStorage(storage?: Storage): Storage | undefined {

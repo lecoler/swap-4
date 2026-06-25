@@ -50,7 +50,7 @@
 | `id("FST_SWAP")` | `FSTSwap` |
 | `id("CUSTOM_ROUTER")` | `Custom Router` |
 
-当前 MomoSwap 兑换路径只显示 DEX 图标，并把完整协议名保留在 `title` / `aria-label` 中；FSTSwap 已接入本地 `fstswap.jpeg` 图标。OpenFour 内盘如果相邻 token 名称能命中 `Cubepeg`、`Goplus Creator Incentives`、`Goplus SkillRoyalty`、`Likwid Dex`，则显示对应图标；未命中时回退默认 `fourmemev2.jpeg`。
+当前 W 兑换路径只显示 DEX 图标，并把完整协议名保留在 `title` / `aria-label` 中；FSTSwap 已接入本地 `fstswap.jpeg` 图标。OpenFour 内盘如果相邻 token 名称能命中 `Cubepeg`、`Goplus Creator Incentives`、`Goplus SkillRoyalty`、`Likwid Dex`，则显示对应图标；未命中时回退默认 `fourmemev2.jpeg`。
 
 ## Infinity / UniV4 adapterData
 

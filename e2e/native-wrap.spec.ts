@@ -10,7 +10,7 @@ async function presetPair(page: Page, tokenIn: string, tokenOut: string) {
   await page.addInitScript(
     ([input, output]) => {
       window.localStorage.setItem(
-        'momoswap.swapTokens.v1:56',
+        'w.swapTokens.v1:56',
         JSON.stringify({ tokenIn: input.toLowerCase(), tokenOut: output.toLowerCase() }),
       );
     },

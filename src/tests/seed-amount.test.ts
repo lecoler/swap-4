@@ -25,7 +25,7 @@ describe('seed amount strategy', () => {
   });
 
   it('falls back to generic token seed amounts', () => {
-    expect(resolveSeedAmount(token('MOMO'))).toBe('1');
-    expect(resolveSeedAmounts(token('MOMO'))).toEqual(['1', '10', '100']);
+    expect(resolveSeedAmount(token('W'))).toBe('1');
+    expect(resolveSeedAmounts(token('W'))).toEqual(['1', '10', '100']);
   });
 });

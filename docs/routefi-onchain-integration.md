@@ -2,7 +2,7 @@
 
 更新时间：2026-06-22
 
-本文档整理自 `docs/ca.html`，作为 MomoSwap 当前最新的普通兑换询价与交易接入规范。旧 RouteFi Java 后端 API 询价方案已经弃用；后续普通兑换应改为前端直连 RouteFi Onchain V1 的 `QuoteEngine` 和 `SwapExecutor`。路线协议、池地址、`venueKey` 和 `adapterData` 展示细节见 `docs/routefi-protocol-pool-display.md`。
+本文档整理自 `docs/ca.html`，作为 W 当前最新的普通兑换询价与交易接入规范。旧 RouteFi Java 后端 API 询价方案已经弃用；后续普通兑换应改为前端直连 RouteFi Onchain V1 的 `QuoteEngine` 和 `SwapExecutor`。路线协议、池地址、`venueKey` 和 `adapterData` 展示细节见 `docs/routefi-protocol-pool-display.md`。
 
 ## 当前结论
 
@@ -55,7 +55,7 @@
 
 ### Native / Wrapped Native 直连限制
 
-RouteFi Onchain 当前不支持原生主币与 wrapped native 的直接互转，例如 `BNB <-> WBNB`。该场景已由前端按链级 `wrappedNative` 配置短路，直接调用标准 WETH9 `deposit()` / `withdraw(uint256)`，不进入 `QuoteEngine` / `SwapExecutor`，实现计划见 `docs/plans/2026-06-20-momoswap-native-wrap-unwrap.md`。
+RouteFi Onchain 当前不支持原生主币与 wrapped native 的直接互转，例如 `BNB <-> WBNB`。该场景已由前端按链级 `wrappedNative` 配置短路，直接调用标准 WETH9 `deposit()` / `withdraw(uint256)`，不进入 `QuoteEngine` / `SwapExecutor`，实现计划见 `docs/plans/2026-06-20-w-native-wrap-unwrap.md`。
 
 ## Native / Wrapped Native 直连交易
 
