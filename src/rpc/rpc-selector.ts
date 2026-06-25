@@ -24,6 +24,7 @@ const PROBE_TIMEOUT_MS = 1_200;
 const GLOBAL_SELECTION_TIMEOUT_MS = 1_500;
 const selectionPromises = new Map<number, Promise<RuntimeRpcEndpoint[]>>();
 const selectedEndpoints = new Map<number, RuntimeRpcEndpoint[]>();
+const invalidationAttachedProviders = new WeakSet<Eip1193ReadProvider>();
 
 function now(): number {
   return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
@@ -158,6 +159,18 @@ function buildCandidates(chainId: number, injectedProvider?: Eip1193ReadProvider
   ];
 }
 
+function attachInjectedInvalidation(endpoints: RuntimeRpcEndpoint[]): void {
+  endpoints.forEach((endpoint) => {
+    if (endpoint.kind !== 'injected' || !endpoint.provider?.on || invalidationAttachedProviders.has(endpoint.provider)) return;
+    const disableEndpoint = () => {
+      endpoint.disabled = true;
+    };
+    endpoint.provider.on('chainChanged', disableEndpoint);
+    endpoint.provider.on('disconnect', disableEndpoint);
+    invalidationAttachedProviders.add(endpoint.provider);
+  });
+}
+
 export function startRpcSelection(input: {
   chainId: number;
   injectedProvider?: Eip1193ReadProvider;
@@ -175,6 +188,7 @@ export function startRpcSelection(input: {
     .then((successful) => {
       const fallbackEndpoints = candidates.filter((endpoint) => endpoint.kind !== 'injected');
       const nextEndpoints = successful.length ? successful : fallbackEndpoints;
+      attachInjectedInvalidation(nextEndpoints);
       selectedEndpoints.set(input.chainId, nextEndpoints);
       // 只在启动阶段测速一次；后续 viem fallback 负责故障切换，不做持续 ranking。
       return nextEndpoints;

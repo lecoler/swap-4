@@ -1,6 +1,6 @@
 # MomoSwap TODO 备忘
 
-更新时间：2026-06-22
+更新时间：2026-06-25
 
 本文档记录暂不适合立即执行、但后续容易遗忘的待办事项。执行具体开发前，应先检查 `docs/project-status.md`、`docs/frontend-reuse-guide.md` 和本文件，确认当前优先级是否仍然成立。
 
@@ -10,6 +10,7 @@
 | --- | --- | --- | --- |
 | 恢复 V4 / Pancake Infinity 流动性管理和添加入口 | 已临时隐藏，配置、adapter、自动发现代码保留 | V4/Bin UI 和链上添加/撤出流程重新验收后 | `src/liquidity/config/*`、`src/liquidity/adapters/v4/*`、`LiquidityPage` |
 | 恢复多链网络选择入口 | 已临时只展示 BSC，Ethereum/Base/XLayer 等链配置保留但不进入网络选择和自动同步 | 对应链的普通兑换 source、native-wrap、余额读取和交易提交流程重新确认可用后 | `src/config/chains.ts`、`src/layout/AppShell.tsx`、`src/components/NetworkDialog.tsx` |
+| Swap 刷新完全收敛为唯一 `swap-refresh` 队列 | 已完成全局调度器、普通/带 value Multicall3、Handler tax UI、多 RPC 启动测速；quote、price、readiness 仍是现有业务入口触发 | 准备继续做性能重构，并能一次性回归 RouteFi、FourMeme、OpenFour、Flap、授权预检和交易后刷新 | `src/pages/swap/SwapPage.tsx`、`src/hooks/useQuotePolling.ts`、`src/hooks/useTokenPricePolling.ts`、`src/rpc/*` |
 
 ## 暂缓事项
 
@@ -32,6 +33,7 @@
 - 默认交易速度固定档位应保持按链配置表结构，不要把链级差异散落在设置弹层或页面组件内。
 - V4 预计获得框在数量估算补齐前只能作为位置提示，不要在提交交易时依赖 `--` 占位值。
 - OpenFour 内盘已作为独立计划完成，OpenFour 相关本地图标已补入；后续仅按真实样本补充边界状态。
+- Swap 刷新性能计划已部分执行；后续继续时优先从 `docs/plans/2026-06-25-momoswap-swap-refresh-performance.md` 的未执行项开始，不要重复实现已完成的 `globalRefreshScheduler`、`queueReadMulticall`、`valueMulticall` 和 RPC 启动测速。
 
 ## 维护规则
 

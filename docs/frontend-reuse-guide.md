@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-06-24
+更新时间：2026-06-25
 
 本文档用于记录当前项目已经沉淀的统一组件、hooks 和工具方法。新增页面、弹层或业务流程前，应先检查本文档，优先复用既有能力，避免在页面内重复实现相同交互、状态和交易流程。
 
@@ -50,7 +50,7 @@
 | `DexProtocolIcon`、`DexProtocolIconGroup` | `src/components/DexProtocolIcon.tsx` | DEX 类型图标展示，复用 `getPoolAsset`，支持多跳 label 拆分、FSTSwap/OpenFour 特定图标和非 DEX 文案回退 | `RoutePath`、`TradeHistoryDialog`、`TxToast` |
 | `SwapPanel` | `src/components/SwapPanel.tsx` | 兑换主面板组合；支持 `quoteBlockingMessage`，询价失败时把阻断文案显示到禁用主按钮并隐藏重复 `ErrorBanner` | `SwapPage` |
 | `SwapSettingsDialog` | `src/components/SwapSettingsDialog.tsx` | 主题、节省 Gas、默认交易速度、滑点等完整交易设置；“极速模式”只在 `SwapPage` 传入 `onFastSwapChange` 时渲染，避免出现在流动性设置里 | `SwapPage`、`LiquidityPage` |
-| `QuoteDetails` | `src/components/QuoteDetails.tsx` | 价格、滑点、手续费、路径等交易明细；当 route path 已带每跳协议时隐藏旧 DEX 类型行；RouteFi route 有 `legs[]` 时显示放大镜高级详情入口；可展示 Handler 测税参考行 | `SwapPage` |
+| `QuoteDetails` | `src/components/QuoteDetails.tsx` | 价格、滑点、手续费、路径等交易明细；当 route path 已带每跳协议时隐藏旧 DEX 类型行；RouteFi route 有 `legs[]` 时显示放大镜高级详情入口；可展示买/卖/转三段 Handler 测税参考标签，内盘税率也复用同款标签样式 | `SwapPage` |
 | `RoutePath` | `src/components/RoutePath.tsx` | 兑换路径展示，支持每跳协议图标 badge 和内联 SVG 箭头；16px DEX 图标无底色浮在箭头左上方，箭头与币符同线对齐，完整协议名保留在 `title` / `aria-label` 中；FSTSwap、本地 OpenFour 特定 token 图标、FourMeme、OpenFour 默认图标和 Flap 均复用 `DexProtocolIcon` | `QuoteDetails` |
 | `RouteFiAdvancedRouteDialog` | `src/components/RouteFiAdvancedRouteDialog.tsx` | RouteFi 高级路线详情弹层，按需加载；按 `route.legs[]` 展示 venue、tokenIn/tokenOut、pool/poolId、fee、adapter、hooks、tickSpacing、quoteEnabled/swapEnabled 和 route hash，并复用 `CopyIconButton` | `SwapPage` |
 | `TokenRiskDialog` | `src/components/TokenRiskDialog.tsx` | GoPlus 风险详情，风险检查项说明统一复用 `Tooltip` | `SwapPage` |
@@ -104,8 +104,10 @@
 | 方法或分组 | 路径 | 复用场景 | 当前主要使用位置 |
 | --- | --- | --- | --- |
 | `fetchKlineData`、`fetchGeckoKlineData`、`findGeckoPoolForPair`、`KLINE_WINDOWS` | `src/market/kline.ts` | K 线数据读取、GeckoTerminal 兜底池搜索和周期配置 | `useKlineData`、K 线相关组件 |
-| `HandlerTokenPriceClient`、`getHandlerTokenPrices` | `src/handler/handler-token-price-client.ts`、`src/handler/handler-prices.ts` | BSC 当前 USD 现价来源；先复用 Handler 池子类型检测，再用 `getTokenPrices(PriceRequest[])` 一次 `eth_call` 批量读取 USD X18 参考价；不要通过 Multicall3 包装 | `useTokenPricePolling`、`SwapPage`、`LiquidityPage` |
-| `simulateHandlerTokenTax` | `src/handler/handler-tax.ts` | BSC 非 base token 的买税、卖税、转账税参考检测；先用 `QuoteEngine` 获取 `0.001 BNB -> token` 预期值，再用 Handler `simulateTokenTaxes` 做 `eth_call` 并解码 `TaxSimulationResult` custom error；结果按 token/account 缓存 1 分钟，只展示不阻断交易 | `SwapPage`、`QuoteDetails` |
+| `HandlerTokenPriceClient`、`getHandlerTokenPrices` | `src/handler/handler-token-price-client.ts`、`src/handler/handler-prices.ts` | BSC 当前 USD 现价来源；先复用 Handler 池子类型检测，再用 `getTokenPrices(PriceRequest[])` 批量读取 USD X18 参考价；默认路径通过 `queueReadMulticall` 进入普通 Multicall3 `aggregate3` 队列 | `useTokenPricePolling`、`SwapPage`、`LiquidityPage` |
+| `simulateHandlerTokenTaxes`、`valueMulticall` | `src/handler/handler-tax.ts`、`src/rpc/value-multicall.ts` | BSC 非 base token 的买税、卖税、转账税参考检测；上下币非常用 token 先用 `QuoteEngine` 获取 `0.001 BNB -> token` 预期值，再用 Multicall3 `aggregate3Value` 批量调用 Handler `simulateTokenTaxes`，显式传 `0.001 BNB` value 和钱包 account，并解码失败 item 的 `TaxSimulationResult` custom error；不做 TTL cache，只展示不阻断交易 | `SwapPage`、`QuoteDetails` |
+| `queueReadMulticall`、`readMulticall` | `src/rpc/read-multicall.ts` | 普通合约读取/模拟读取的 Multicall3 `aggregate3` 队列；同一事件循环窗口内的 RouteFi quote、Handler 当前价等默认读取会合并到一次 Multicall3 | `RouteFiOnchainQuoteSource`、`getHandlerTokenPrices` |
+| `createPublicReadClient`、`startRpcSelection` | `src/rpc/public-read-client.ts`、`src/rpc/rpc-selector.ts` | 统一读取型 public client；启动时只测速一次 HTTP/WSS/钱包注入 provider，按最快 endpoint 构造 viem `fallback(..., { rank: false })`，钱包交易仍走钱包 provider | `AppShell`、Handler/RouteFi 读取路径 |
 
 ## 交易、钱包、代币与金额工具
 
