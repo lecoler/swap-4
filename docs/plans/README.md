@@ -1,11 +1,12 @@
 # MomoSwap Plans Index
 
-更新时间：2026-06-25
+更新时间：2026-06-26
 
 ## 当前有效计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `2026-06-26-dev-event-logging.md` | 待执行 | 计划新增开发环境事件日志系统：通过 Vite `define` 注入 `__DEV_EVENT_LOG__`，所有日志调用点使用编译期分支包裹，开发环境可打印完整 RPC endpoint / NodeReal URL / key；调试前缀使用中性的 `app-debug`，不绑定未确定的网站标题或 logo，生产构建通过 tree-shaking 和产物扫描确保日志代码与调试字符串不进包。 |
 | `2026-06-25-momoswap-swap-refresh-performance.md` | 已执行完成 | 已落地全局调度器、SwapPage `swap-refresh` quote/price 单任务、RouteFi/Handler 普通读取 `aggregate3` 队列、Handler `aggregate3Value` 批量测税、主题适配 tax UI、Handler 池子类型/测税去 TTL、selection 非常用 token pool kind、seed 预询价、缺失 metadata 和测税前置 quote 同 idle 入口预热、Swap 高频当前价 pool kind ready gating、多 RPC 启动测速、统一 public read client、gas/fee idle 预热、Swap 余额批量刷新、approve 后 allowance 复查、交易后 `post-tx-refresh` one-shot 和授权读取 Multicall3 队列；swap 后旧 quote allowance / 内盘税率补刷已按过时项清理。 |
 | `2026-06-24-momoswap-handler-frontend-integration.md` | 已执行 | 已将 BSC `Handler` 合约接入 Swap 前端：Swap 当前 USD 现价改为 Handler `getTokenPrices`，FourMeme / OpenFour / Flap 池子类型改为 Handler `detectTokenPoolTypes` 唯一判断来源，交易详情新增 Handler `simulateTokenTaxes` 的 `eth_call/staticCall` tax 参考检测；K 线历史数据源本阶段未替换。 |
 | `2026-06-23-momoswap-routefi-price-handler-contract.md` | 已执行 | 已在根目录新增 `contracts/Handler.sol`、`contracts/README.md` 和验证脚本；BSC 主网已部署并验证地址 `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1`；合约提供 `detectTokenPoolTypes` 池子类型批量检测、`getTokenPrices` USD X18 参考价批量查询，以及仅供 `staticCall/eth_call` 使用的 `simulateTokenTaxes` 测税入口；`getTokenPrices` 因 RouteFi QuoteEngine 不兼容 EVM `STATICCALL`，是供 `eth_call` 使用的 nonpayable 入口；当前部署口径为 Solidity `0.8.34`、optimizer runs `200`、`viaIR=true`，RouteFi 参考价由 QuoteEngine route + 池子状态 + Chainlink BNB/USD 计算 spot；预充值测税样本额固定为 `0.001 BNB`。 |
