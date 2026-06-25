@@ -4,7 +4,7 @@ import { act } from 'preact/test-utils';
 import { clearQuoteCache } from '../swap/quote-cache';
 import { storeTokenSelection } from '../swap/token-selection';
 import { saveCustomToken } from '../tokens/custom-tokens';
-import { SwapPage } from '../pages/swap/SwapPage';
+import { isPricePoolKindsReadyForSwap, SwapPage } from '../pages/swap/SwapPage';
 import { supportsAtomicBatch } from '../wallet/eip5792';
 import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx, waitForSubmittedTxReceipt } from '../wallet/transactions';
 import { requestQuoteFromRegistry } from '../quotes/quote-polling';
@@ -865,6 +865,29 @@ describe('SwapPage quote timing', () => {
       chainId: 56,
       tokens: [taxedToken.address],
     });
+  });
+
+  it('enables Handler price refresh only after selected pool kinds or confirmed source are available', () => {
+    expect(isPricePoolKindsReadyForSwap({
+      selectionPoolTypeKey: '',
+      selectionPoolKindReadyKey: '',
+      hasDisplayQuoteResult: false,
+    })).toBe(true);
+    expect(isPricePoolKindsReadyForSwap({
+      selectionPoolTypeKey: '56:0xnoncommon',
+      selectionPoolKindReadyKey: '',
+      hasDisplayQuoteResult: false,
+    })).toBe(false);
+    expect(isPricePoolKindsReadyForSwap({
+      selectionPoolTypeKey: '56:0xnoncommon',
+      selectionPoolKindReadyKey: '56:0xnoncommon',
+      hasDisplayQuoteResult: false,
+    })).toBe(true);
+    expect(isPricePoolKindsReadyForSwap({
+      selectionPoolTypeKey: '56:0xnoncommon',
+      selectionPoolKindReadyKey: '',
+      hasDisplayQuoteResult: true,
+    })).toBe(true);
   });
 
   it('records a submitted trade without confirming critical risk', async () => {

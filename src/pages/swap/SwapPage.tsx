@@ -287,22 +287,32 @@ function buildKnownHandlerPoolKinds(
   tokens: Array<Token | undefined>,
   result: QuoteResult | undefined,
   prewarmedPoolKinds?: Record<string, HandlerPoolKind>,
+  fillMissingRouteFi = false,
 ): Record<string, HandlerPoolKind> | undefined {
   const output: Record<string, HandlerPoolKind> = {};
   for (const [address, kind] of Object.entries(prewarmedPoolKinds ?? {})) {
     output[address.toLowerCase()] = kind;
   }
-  if (!result) return Object.keys(output).length ? output : undefined;
-  for (const token of tokens) {
-    if (!token) continue;
-    const address = token.address.toLowerCase();
-    output[address] = output[address] ?? 'routefi';
+  if (result || fillMissingRouteFi) {
+    for (const token of tokens) {
+      if (!token) continue;
+      const address = token.address.toLowerCase();
+      output[address] = output[address] ?? 'routefi';
+    }
   }
-  if (result.internalDetails?.availableTokenAddress) {
+  if (result?.internalDetails?.availableTokenAddress) {
     // source 已确认后才把主内盘 token 标记为内盘；source 未确认时仍交给 Handler 检测，避免误判。
     output[result.internalDetails.availableTokenAddress.toLowerCase()] = result.internalDetails.kind;
   }
   return Object.keys(output).length ? output : undefined;
+}
+
+export function isPricePoolKindsReadyForSwap(input: {
+  selectionPoolTypeKey: string;
+  selectionPoolKindReadyKey: string;
+  hasDisplayQuoteResult: boolean;
+}): boolean {
+  return !input.selectionPoolTypeKey || input.selectionPoolKindReadyKey === input.selectionPoolTypeKey || input.hasDisplayQuoteResult;
 }
 
 function refreshTokenFromList(token: Token | undefined, tokens: Token[]): Token | undefined {
@@ -430,6 +440,7 @@ export function SwapPage(props: SwapPageProps) {
   const [quotePollingActive, setQuotePollingActive] = useState(false);
   const [finalQuote, setFinalQuote] = useState<FinalQuote>();
   const [selectionPoolKinds, setSelectionPoolKinds] = useState<Record<string, HandlerPoolKind>>({});
+  const [selectionPoolKindReadyKey, setSelectionPoolKindReadyKey] = useState('');
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [priceRefreshKey, setPriceRefreshKey] = useState(0);
   const [handlerTaxDetails, setHandlerTaxDetails] = useState<HandlerTaxResult | null>(null);
@@ -557,19 +568,24 @@ export function SwapPage(props: SwapPageProps) {
         : '',
     [chainId, selectionPoolTypeTokens],
   );
+  const pricePoolKindsReady = isPricePoolKindsReadyForSwap({
+    selectionPoolTypeKey,
+    selectionPoolKindReadyKey,
+    hasDisplayQuoteResult: Boolean(displayQuoteResult),
+  });
   const knownPricePoolKinds = useMemo(
-    () => buildKnownHandlerPoolKinds([tokenIn, tokenOut], displayQuoteResult, selectionPoolKinds),
-    [displayQuoteResult, selectionPoolKinds, tokenIn, tokenOut],
+    () => buildKnownHandlerPoolKinds([tokenIn, tokenOut], displayQuoteResult, selectionPoolKinds, pricePoolKindsReady),
+    [displayQuoteResult, pricePoolKindsReady, selectionPoolKinds, tokenIn, tokenOut],
   );
   const activePriceTokens = useMemo(
     () => [tokenIn, tokenOut].filter((token): token is Token => Boolean(token)),
     [tokenIn, tokenOut],
   );
   const tokenPriceKey = useMemo(
-    () => activePriceTokens.length
+    () => pricePoolKindsReady && activePriceTokens.length
       ? buildTokenPricePollingCacheKey(chainId, activePriceTokens, knownPricePoolKinds)
       : '',
-    [activePriceTokens, chainId, knownPricePoolKinds],
+    [activePriceTokens, chainId, knownPricePoolKinds, pricePoolKindsReady],
   );
 
   useEffect(() => {
@@ -974,6 +990,7 @@ export function SwapPage(props: SwapPageProps) {
   useEffect(() => {
     if (!tokenSelectionReady) return undefined;
     setSelectionPoolKinds({});
+    setSelectionPoolKindReadyKey('');
     if (!selectionPoolTypeTokens.length || !selectionPoolTypeKey) return undefined;
 
     let cancelled = false;
@@ -985,8 +1002,12 @@ export function SwapPage(props: SwapPageProps) {
           chainId,
           tokens: selectionPoolTypeTokens.map((token) => token.address),
         });
-        if (!cancelled) setSelectionPoolKinds(detected);
+        if (!cancelled) {
+          setSelectionPoolKinds(detected);
+          setSelectionPoolKindReadyKey(selectionPoolTypeKey);
+        }
       } catch {
+        // 池子类型预热失败时不让高频价格刷新走内部 fallback 检测，等待正式 quote 确认 source 后再刷新。
         if (!cancelled) setSelectionPoolKinds({});
       }
     });

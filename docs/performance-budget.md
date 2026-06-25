@@ -90,7 +90,7 @@
 - TxToast 在出现链上交易通知后按需加载，不进入无交易的首屏。
 - RouteFi 高级路线详情弹层按需加载，`adapterData` decode 和详情 UI 不进入常规交易明细首屏路径。
 - 流动性撤出/领取操作卡按可管理仓位结果懒加载，避免进入 `/liquidity` 编排 chunk。
-- 询价轮询按 1200ms 间隔运行，且只在页面可见、输入有效、状态满足时启用，避免后台浪费请求；当前 quote 和 Handler 现价轮询都使用全局调度器，默认 RouteFi quote 与 Handler 当前价读取会进入普通 `aggregate3` 队列；授权读取已默认进入 `queueReadMulticall`；交易后 hash/receipt 已通过 `post-tx-refresh` one-shot 触发余额和非公用 token 当前价补刷；后续仍需把授权/metadata dirty 触发时机、交易后 allowance 复查和内盘税率补刷纳入统一批次。
+- 询价轮询按 1200ms 间隔运行，且只在页面可见、输入有效、状态满足时启用，避免后台浪费请求；当前 quote 和 Handler 现价轮询都使用全局调度器，默认 RouteFi quote 与 Handler 当前价读取会进入普通 `aggregate3` 队列；Swap 高频当前价会等待 selection pool kind 预热或正式 quote source 确认后再带 `poolKinds` 读取，避免 source 未确定时反复触发池子类型 fallback；授权读取已默认进入 `queueReadMulticall`；交易后 hash/receipt 已通过 `post-tx-refresh` one-shot 触发余额和非公用 token 当前价补刷；后续仍需把授权/metadata dirty 触发时机、交易后 allowance 复查和内盘税率补刷纳入统一批次。
 
 ## 维护规则
 
