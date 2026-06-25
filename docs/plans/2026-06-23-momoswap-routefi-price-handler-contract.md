@@ -4,7 +4,7 @@
 
 **Status:** 已执行（2026-06-23），并在 2026-06-24 按部署实测调整为 `contracts/Handler.sol` / `Handler`。合约、README 和本地验证脚本已落到根目录 `contracts/`；实际验收使用验证脚本内置的 solc standard-json + `viaIR: true` 编译，不再使用 solc-js `--bin --abi --overwrite` 命令。
 
-**Verification:** 2026-06-24 版本要求 Solidity `0.8.34`、optimizer runs `200`、`viaIR=true`；RouteFi 展示价保持原计划的 QuoteEngine route + 池子状态 + Chainlink BNB/USD spot 口径。最新校验命令：`node contracts/scripts/validate-routefi-price-handler.mjs 0xd5f6ef5deabe61e6d5cdb49bfb6f156f2c1ca715`，脚本会用 state override 执行编译后的 Handler runtime，确认 `getTokenPrices` 能在 `eth_call` 中返回非 0 RouteFi 价格。
+**Verification:** 2026-06-24 版本要求 Solidity `0.8.34`、optimizer runs `200`、`viaIR=true`；RouteFi 展示价保持原计划的 QuoteEngine route + 池子状态 + Chainlink BNB/USD spot 口径。最新校验命令：`node contracts/scripts/validate-routefi-price-handler.mjs 0xd5f6ef5deabe61e6d5cdb49bfb6f156f2c1ca715`，脚本会用 state override 执行编译后的 Handler runtime，确认 `getTokenPrices` 能在 `eth_call` 中返回非 0 RouteFi 价格。BSC 主网已部署并验证地址 `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1`，剥离 solc metadata 后链上 runtime 与本地编译产物一致；方法级样本验证和 `simulateTokenTaxes` 的 `minOut > 0` 约束已记录到 `contracts/README.md`。
 
 **Goal:** 在项目根目录新增一个 BSC-only `Handler` 合约，批量检测代币池子类型、批量返回统一精度的链上参考现价，并提供基于 `staticCall` 的模拟交易测税入口。
 

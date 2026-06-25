@@ -14,6 +14,15 @@
 | Optimizer | `enabled=true`, `runs=200` |
 | viaIR | `true` |
 
+## BSC 主网部署记录
+
+| 项目 | 值 |
+| --- | --- |
+| Handler 地址 | `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1` |
+| 验证时间 | `2026-06-24` |
+| 验证结果 | 地址 EIP-55 checksum 匹配，BSC runtime 非空，本地 `0.8.34 + viaIR + optimizer runs=200` 编译产物剥离 solc metadata 后与链上 runtime 一致 |
+| 验证时余额 | `0 BNB` |
+
 ## 部署常量
 
 | 名称 | BSC 地址 / 数值 |
@@ -55,11 +64,22 @@ BNB 样本资金来源：
 - 前端传 `msg.value` 时，要求 `msg.value == buyParams.amountIn`，并使用该值。
 - `msg.value == 0` 时，使用合约预充值余额里的固定 `0.001 BNB` 样本额。
 
+`buyMinOut` 和 `sellMinOut` 不要传 `0`。RouteFi `swapBestExactInput` 要求保护值为正数；如果只是做宽松测税，可以传最小正数 `1`，避免最小接收限制本身导致买入或卖出阶段失败。
+
 部署后可以手动向合约转入 `0.001 BNB`。`eth_call` 不会消耗该余额；余额不足时，买入阶段会失败并通过 `TaxSimulationResult` 返回“模拟失败”。
 
 当前合约不包含 owner 或 withdraw 入口。预充值的 `0.001 BNB` 应视为长期锁定的小额样本资金；如果后续需要可回收资金，应先新增带权限控制的提取计划再重新部署。
 
 测税结果是 Handler 合约视角，不等于用户 EOA 真实交易视角。遇到合约地址限制、白名单、黑名单、冷却期、反机器人、最大钱包或最大交易额规则时，结果只适合作为前端参考展示。
+
+## 方法实测记录
+
+2026-06-24 对 BSC 主网 Handler `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1` 做过一次方法级 `eth_call` 验证：
+
+- `detectTokenPoolTypes` 对 FourMeme、OpenFour、Flap、普通 RouteFi 和测税样本 token 的返回分别为 `1 / 2 / 3 / 0 / 0`，符合当前枚举约定。
+- `getTokenPrices` 对上述 5 个样本均返回非 0 USD X18 参考价。
+- `simulateTokenTaxes` 使用 `0.001 BNB`、`buyMinOut=1`、`sellMinOut=1`、`flags=7` 可返回 `statusBits=7`、`failedStage=0`，说明买入、转账和卖出三段流程都能在 `eth_call` 临时状态中执行完成。
+- 同一测税样本在本次 Handler + RouteFi `eth_call` 路径下没有测出额外买税、卖税或转账税；这只代表该样本路径的实测结果，不等于断言 token 永久无税。
 
 ## 限制
 
