@@ -13,7 +13,7 @@
 | `dist/index.html` | 0.32KB | 静态入口 HTML |
 | `assets/index-*.css` | 12.94KB | 全局样式 |
 | `assets/index-*.js` | 6.46KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 130.15KB | 主应用逻辑；minified 420.56KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于首屏预算 |
+| `assets/App-*.js` | 130.17KB | 主应用逻辑；minified 420.62KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于首屏预算 |
 | `assets/wallet-client-*.js` | 0.19KB | 钱包 client 轻量包装，提交交易时按需加载 |
 | `assets/internal-public-client-*.js` | 0.15KB | 内盘 public client 轻量包装，内盘 resolver/source 需要时按需加载 |
 | `assets/createWalletClient-*.js` | 5.37KB | `viem` 钱包客户端构造逻辑，提交交易时按需加载 |
