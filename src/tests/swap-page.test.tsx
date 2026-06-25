@@ -1278,7 +1278,17 @@ describe('SwapPage quote timing', () => {
         data: '0x5678',
       },
     };
-    mockRouteFiFinalQuote(approvalFinalQuote);
+    const approvedFinalQuote: FinalQuote = {
+      finalQuoteId: 'fq_1_after_approve',
+      needApprove: false,
+      swapTx: {
+        to: '0x3333333333333333333333333333333333333333',
+        data: '0x5678',
+      },
+    };
+    vi.mocked(buildRouteFiOnchainFinalQuote)
+      .mockResolvedValueOnce(approvalFinalQuote)
+      .mockResolvedValueOnce(approvedFinalQuote);
     const fetcher = createFetchMock([bnb, usdt]);
     vi.stubGlobal('fetch', fetcher);
     render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
@@ -1305,6 +1315,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     await waitFor(() => expect(screen.getByText('确认交易')).toBeTruthy());
+    expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledTimes(2);
     expect(submitApproveTx).toHaveBeenCalledWith(
       wallet,
       expect.anything(),
@@ -1318,7 +1329,7 @@ describe('SwapPage quote timing', () => {
     await waitFor(() =>
       expect(submitSwapTx).toHaveBeenCalledWith(
         wallet,
-        expect.anything(),
+        approvedFinalQuote,
         { gasOverrides: { gasPrice: '6000000000' } },
       ),
     );

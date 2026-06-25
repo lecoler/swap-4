@@ -1529,6 +1529,26 @@ export function SwapPage(props: SwapPageProps) {
             createdAt: Date.now(),
           });
         }
+        const { approveTx: _approvedTx, ...approvedFinalQuote } = finalQuote;
+        let nextFinalQuote: FinalQuote = { ...approvedFinalQuote, needApprove: false };
+        if (quoteResult && tokenIn && tokenOut) {
+          try {
+            const recheckedFinalQuote = await buildFinalQuoteForSource({
+              chainId,
+              quote: quoteResult,
+              inputToken: tokenIn,
+              outputToken: tokenOut,
+              account: activeWallet.account,
+              routeFiExecutionMode,
+            });
+            if (recheckedFinalQuote && !recheckedFinalQuote.needApprove) {
+              nextFinalQuote = recheckedFinalQuote;
+            }
+          } catch {
+            // approve receipt 已确认；allowance 复查失败时沿用去掉 approve 的 swapTx，避免要求用户重复授权。
+          }
+        }
+        setFinalQuote(nextFinalQuote);
         setStatus('readyToSwap');
         return;
       }
