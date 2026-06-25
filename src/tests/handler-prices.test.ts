@@ -81,6 +81,33 @@ describe('handler prices', () => {
     expect(call).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps in-flight requests separate when pool kinds differ', async () => {
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: handlerAbi,
+        functionName: 'getTokenPrices',
+        result: [1_000_000_000_000_000_000n],
+      }),
+    });
+
+    await Promise.all([
+      getHandlerTokenPrices({
+        chainId: 56,
+        tokens: [normal],
+        poolKinds: { [normal.address]: 'routefi' },
+        client: { call },
+      }),
+      getHandlerTokenPrices({
+        chainId: 56,
+        tokens: [normal],
+        poolKinds: { [normal.address]: 'fourmeme' },
+        client: { call },
+      }),
+    ]);
+
+    expect(call).toHaveBeenCalledTimes(2);
+  });
+
   it('does not request Handler prices on unsupported chains', async () => {
     const call = vi.fn();
 

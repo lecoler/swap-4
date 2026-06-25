@@ -17,8 +17,19 @@ function normalizeAddress(address: string): `0x${string}` {
   return address.toLowerCase() as `0x${string}`;
 }
 
-function requestKey(chainId: number, tokens: readonly Token[]): string {
-  return `${chainId}:${tokens.map((token) => token.address.toLowerCase()).sort().join(',')}`;
+function requestKey(
+  chainId: number,
+  tokens: readonly Token[],
+  poolKinds: Record<string, HandlerPoolKind> | undefined,
+): string {
+  const tokenPart = tokens.map((token) => token.address.toLowerCase()).sort().join(',');
+  const kindPart = poolKinds
+    ? Object.entries(poolKinds)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([address, kind]) => `${address.toLowerCase()}:${kind}`)
+      .join(',')
+    : 'auto';
+  return `${chainId}:${tokenPart}:${kindPart}`;
 }
 
 function decodeUsdX18(value: bigint): number | undefined {
@@ -52,7 +63,7 @@ export async function getHandlerTokenPrices(input: {
   poolKinds?: Record<string, HandlerPoolKind>;
 }): Promise<Record<string, number>> {
   if (!isHandlerSupportedChain(input.chainId) || input.tokens.length === 0) return {};
-  const key = requestKey(input.chainId, input.tokens);
+  const key = requestKey(input.chainId, input.tokens, input.poolKinds);
   const existing = inFlightPrices.get(key);
   if (existing) return existing;
 
