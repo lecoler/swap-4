@@ -143,6 +143,31 @@ describe('internal pool resolver', () => {
     expect(readContractMock).not.toHaveBeenCalled();
   });
 
+  it('does not keep a TTL cache for internal pool detection results', async () => {
+    mockHandlerKinds({
+      [candidateToken.address]: 'routefi',
+      [usdt.address]: 'routefi',
+    });
+
+    await expect(resolveInternalPool('fourmeme', context())).resolves.toBeUndefined();
+    expect(detectHandlerPoolTypesMock).toHaveBeenCalledTimes(1);
+
+    detectHandlerPoolTypesMock.mockReset();
+    mockHandlerKinds({
+      [candidateToken.address]: 'fourmeme',
+      [usdt.address]: 'routefi',
+    });
+    readContractMock.mockResolvedValue(tokenInfo(candidateToken.address, usdt.address));
+
+    await expect(resolveInternalPool('fourmeme', context())).resolves.toEqual({
+      kind: 'fourmeme',
+      mainTokenAddress: candidateToken.address,
+      raisedTokenAddress: usdt.address,
+      isSell: true,
+    });
+    expect(detectHandlerPoolTypesMock).toHaveBeenCalledTimes(1);
+  });
+
   it('does not support an internal quote when the selected quote token mismatches the real raised token', async () => {
     const wrongToken: Token = {
       chainId: 56,

@@ -11,9 +11,6 @@ import { detectHandlerPoolTypes } from '../../handler/handler-pool-types';
 import type { HandlerPoolKind } from '../../handler/handler-types';
 import type { InternalPoolContext, InternalPoolKind, InternalPoolMatch, InternalPoolToken } from './internal-pool-types';
 
-const CACHE_TTL_MS = 30_000;
-const cache = new Map<string, { expiresAt: number; value: InternalPoolMatch | undefined }>();
-
 export interface InternalPairCorrection {
   kind: InternalPoolKind;
   mainToken: InternalPoolToken;
@@ -26,15 +23,6 @@ interface DetectedMainToken {
   mainToken: InternalPoolToken;
   quoteToken: InternalPoolToken;
   mainSide: 'input' | 'output';
-}
-
-function keyOf(kind: InternalPoolKind, context: InternalPoolContext): string {
-  return [
-    kind,
-    context.chainId,
-    context.inputToken.address.toLowerCase(),
-    context.outputToken.address.toLowerCase(),
-  ].join(':');
 }
 
 function normalizeRaisedAddress(address: string): string {
@@ -193,7 +181,7 @@ function orderDetectedMatches(
 }
 
 export function clearInternalPoolResolverCache(): void {
-  cache.clear();
+  // 内盘判断不再保留 TTL 结果缓存；保留该函数是为了兼容测试和旧调用方。
 }
 
 export async function resolveInternalPairCorrection(
@@ -219,13 +207,9 @@ export async function resolveInternalPool(
   context: InternalPoolContext,
 ): Promise<InternalPoolMatch | undefined> {
   if (context.chainId !== BSC_CHAIN_ID) return undefined;
-  const key = keyOf(kind, context);
-  const cached = cache.get(key);
-  if (cached && cached.expiresAt > Date.now()) return cached.value;
 
   const detected = (await detectMainTokens(context)).find((match) => match.kind === kind);
   if (!detected) {
-    cache.set(key, { value: undefined, expiresAt: Date.now() + CACHE_TTL_MS });
     return undefined;
   }
 
@@ -238,6 +222,5 @@ export async function resolveInternalPool(
         isSell: detected.mainSide === 'input',
       }
     : undefined;
-  cache.set(key, { value, expiresAt: Date.now() + CACHE_TTL_MS });
   return value;
 }
