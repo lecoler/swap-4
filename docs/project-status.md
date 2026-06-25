@@ -60,7 +60,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/plans/2026-06-10-momoswap-v3-liquidity-price-range-ui.md` | 已执行 |
 | `docs/plans/2026-06-10-momoswap-chain-tx-feedback-and-history.md` | 已执行 |
 | `docs/plans/2026-06-10-momoswap-gas-saving-batch-setting.md` | 已执行 |
-| `docs/plans/2026-06-25-momoswap-swap-refresh-performance.md` | 部分执行，已落地全局调度器、普通 `aggregate3` 读队列、SwapPage `swap-refresh` quote/price 单任务、Handler `aggregate3Value` 批量测税、tax UI、多 RPC 启动测速、public read client、gas/fee idle 预热、selection 非常用 token pool kind 预热、Swap 高频当前价 pool kind ready gating、Swap 余额批量刷新、approve 后 allowance 复查、交易后 `post-tx-refresh` one-shot 和授权读取 Multicall3 队列；完整 selection-prewarm 聚合、allowance/metadata dirty 触发时机合批和 swap 交易后 allowance/内盘税率补刷仍保留为后续事项 |
+| `docs/plans/2026-06-25-momoswap-swap-refresh-performance.md` | 部分执行，已落地全局调度器、普通 `aggregate3` 读队列、SwapPage `swap-refresh` quote/price 单任务、关闭“节省 Gas”时的 RouteFi 主动授权预检 dirty 子任务、Handler `aggregate3Value` 批量测税、tax UI、多 RPC 启动测速、public read client、gas/fee idle 预热、selection 非常用 token pool kind 预热、Swap 高频当前价 pool kind ready gating、Swap 余额批量刷新、approve 后 allowance 复查、交易后 `post-tx-refresh` one-shot 和授权读取 Multicall3 队列；完整 selection-prewarm 聚合、metadata/余额/内盘主动授权 dirty 触发时机合批和 swap 交易后 allowance/内盘税率补刷仍保留为后续事项 |
 | `docs/plans/2026-06-05-momoswap-four-flap-full-trade.md` | 进行中，核心交易路径已接入，早期前端 owner 检测已被 Handler `detectTokenPoolTypes` 取代，后续按实测补边界状态 |
 | `docs/plans/2026-06-05-momoswap-liquidity-pair-management.md` | 进行中，主流程已完成到 Batch 41，后续维护协议边界 |
 | `docs/plans/2026-06-09-momoswap-gas-speed-settings.md` | 已执行 |
