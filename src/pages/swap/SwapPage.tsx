@@ -283,6 +283,36 @@ function sameTokenAddress(a: string | undefined, b: string | undefined): boolean
   return Boolean(a && b && a.toLowerCase() === b.toLowerCase());
 }
 
+interface SwapAsyncContext {
+  quoteKey: string;
+  tokenInAddress: string;
+  tokenOutAddress: string;
+  account: string;
+}
+
+function buildSwapAsyncContext(input: {
+  quoteKey: string;
+  tokenIn?: Token;
+  tokenOut?: Token;
+  account?: string;
+}): SwapAsyncContext {
+  return {
+    quoteKey: input.quoteKey,
+    tokenInAddress: input.tokenIn?.address.toLowerCase() ?? '',
+    tokenOutAddress: input.tokenOut?.address.toLowerCase() ?? '',
+    account: input.account?.toLowerCase() ?? '',
+  };
+}
+
+function sameSwapAsyncContext(left: SwapAsyncContext, right: SwapAsyncContext): boolean {
+  return (
+    left.quoteKey === right.quoteKey &&
+    left.tokenInAddress === right.tokenInAddress &&
+    left.tokenOutAddress === right.tokenOutAddress &&
+    left.account === right.account
+  );
+}
+
 function buildKnownHandlerPoolKinds(
   tokens: Array<Token | undefined>,
   result: QuoteResult | undefined,
@@ -461,6 +491,9 @@ export function SwapPage(props: SwapPageProps) {
   const postTxRefreshPendingRef = useRef(false);
   const postTxRefreshHandleRef = useRef<RefreshTaskHandle | null>(null);
   const postTxRefreshSnapshotRef = useRef<PostTxRefreshSnapshot | null>(null);
+  const latestSwapAsyncContextRef = useRef<SwapAsyncContext>(
+    buildSwapAsyncContext({ quoteKey: '', tokenIn: undefined, tokenOut: undefined, account: undefined }),
+  );
   const [internalModeKind, setInternalModeKind] = useState<InternalPoolKind>();
   const [manageOpen, setManageOpen] = useState(false);
   const [manageReturnSide, setManageReturnSide] = useState<EditedSide | null>(null);
@@ -479,6 +512,12 @@ export function SwapPage(props: SwapPageProps) {
   const batchSettings = useBatchSettings({ wallet });
   const fastSwapSettings = useFastSwapSettings();
   const routeFiExecutionMode: RouteFiExecutionMode = fastSwapSettings.fastSwapEnabled ? 'fast-swap' : 'fixed-route';
+  latestSwapAsyncContextRef.current = buildSwapAsyncContext({
+    quoteKey: currentQuoteKey,
+    tokenIn,
+    tokenOut,
+    account: wallet?.account,
+  });
 
   const customTokens = useMemo(() => getCustomTokens(chainId), [chainId, tokens.length]);
   const activeAmount = editedSide === 'pay' ? payAmount : receiveAmount;
@@ -1507,6 +1546,12 @@ export function SwapPage(props: SwapPageProps) {
       };
 
       if (status === 'approveReady' && finalQuote) {
+        const approveContext = buildSwapAsyncContext({
+          quoteKey: currentQuoteKey,
+          tokenIn,
+          tokenOut,
+          account: activeWallet.account,
+        });
         setStatus('approving');
         const { submitApproveTx } = await import('../../wallet/transactions');
         const approveHash = await submitApproveTx(activeWallet, finalQuote, undefined, { gasOverrides: currentGasOverrides() });
@@ -1529,6 +1574,10 @@ export function SwapPage(props: SwapPageProps) {
             createdAt: Date.now(),
           });
         }
+        if (!sameSwapAsyncContext(approveContext, latestSwapAsyncContextRef.current)) {
+          // 用户在 approve 等待期间切换了金额/代币/钱包，旧授权结果不能覆盖新的报价状态。
+          return;
+        }
         const { approveTx: _approvedTx, ...approvedFinalQuote } = finalQuote;
         let nextFinalQuote: FinalQuote = { ...approvedFinalQuote, needApprove: false };
         if (quoteResult && tokenIn && tokenOut) {
@@ -1547,6 +1596,10 @@ export function SwapPage(props: SwapPageProps) {
           } catch {
             // approve receipt 已确认；allowance 复查失败时沿用去掉 approve 的 swapTx，避免要求用户重复授权。
           }
+        }
+        if (!sameSwapAsyncContext(approveContext, latestSwapAsyncContextRef.current)) {
+          // allowance 复查期间也可能发生输入变化，写回前必须再校验一次上下文。
+          return;
         }
         setFinalQuote(nextFinalQuote);
         setStatus('readyToSwap');

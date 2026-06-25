@@ -1335,6 +1335,52 @@ describe('SwapPage quote timing', () => {
     );
   });
 
+  it('does not turn a stale approve result into a ready swap after the quote context changes', async () => {
+    const approvalFinalQuote: FinalQuote = {
+      finalQuoteId: 'fq_stale_approve',
+      needApprove: true,
+      approveTx: {
+        to: '0x2222222222222222222222222222222222222222',
+        data: '0x1234',
+      },
+      swapTx: {
+        to: '0x3333333333333333333333333333333333333333',
+        data: '0x5678',
+      },
+    };
+    mockRouteFiFinalQuote(approvalFinalQuote);
+    let resolveApprove: ((hash: `0x${string}`) => void) | undefined;
+    vi.mocked(submitApproveTx).mockImplementation(
+      () => new Promise<`0x${string}`>((resolve) => {
+        resolveApprove = resolve;
+      }),
+    );
+    const fetcher = createFetchMock([bnb, usdt]);
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+    await waitFor(() => expect(screen.getByText('授权 BNB')).toBeTruthy());
+
+    fireEvent.click(screen.getByText('授权 BNB'));
+    await flushEffects();
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
+    await flushEffects();
+
+    await act(async () => {
+      resolveApprove?.('0x1111111111111111111111111111111111111111111111111111111111111111');
+    });
+    await flushEffects();
+
+    expect(screen.queryByText('确认交易')).toBeNull();
+    expect(submitSwapTx).not.toHaveBeenCalled();
+  });
+
   it('opens chart dialog and trade history from swap panel actions', async () => {
     const fetcher = createFetchMock();
     const onOpenHistory = vi.fn();
