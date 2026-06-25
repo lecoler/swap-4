@@ -1,6 +1,6 @@
 # MomoSwap Swap 刷新性能与 Multicall3 方案
 
-**Status:** 部分执行（2026-06-25）。已落地全局调度器、Handler 池子类型/测税去 TTL、RouteFi/Handler 普通读取的 Multicall3 队列、Handler `aggregate3Value` 批量测税、主题适配 tax UI、启动一次性多 RPC 测速；`swap-refresh` 唯一业务队列、selection-prewarm 全量聚合、gas/fee idle 预热、余额/allowance dirty 项统一合批仍保留为后续任务。
+**Status:** 部分执行（2026-06-25）。已落地全局调度器、Handler 池子类型/测税去 TTL、RouteFi/Handler 普通读取的 Multicall3 队列、Handler `aggregate3Value` 批量测税、主题适配 tax UI、启动一次性多 RPC 测速、gas/fee idle 预热；`swap-refresh` 唯一业务队列、selection-prewarm 全量聚合、余额/allowance dirty 项统一合批仍保留为后续任务。
 
 **Goal:** 将 Swap 询价、Handler 当前价、Handler 测税、余额等刷新类任务收敛到一个全局调度器；用 Multicall3 合并已验证可 `eth_call` 的合约读/模拟读，包含普通 `aggregate3` 和带 value 的 `aggregate3Value`，减少节点实际 call 次数；同时明确 seed 预询价、内盘测税和 tax UI 的刷新策略，为后续多 RPC 节点接入预留入口。
 
@@ -11,8 +11,9 @@
 - 已新增 `src/rpc/read-multicall.ts`，默认 RouteFi `QuoteEngine` quote 和 Handler `getTokenPrices` 会进入同一链级 `aggregate3` 队列；同事件循环窗口内可合并成一次 Multicall3。
 - 已新增 `src/rpc/value-multicall.ts`，Handler `simulateTokenTaxes` 通过 `aggregate3Value` 批量执行；每个唯一非常用 token item 传 `0.001 BNB`，顶层 `msg.value` 为 item value 之和，并显式传当前钱包 `account` 给 RPC 做余额校验。
 - 已新增/接入多 RPC 启动测速：`src/rpc/nodereal.ts`、`src/rpc/rpc-config.ts`、`src/rpc/rpc-selector.ts`、`src/rpc/public-read-client.ts`；支持 HTTP/WSS、NodeReal URL 拼接、env 配置、钱包注入 provider 候选和 `rank:false` fallback。
+- 已新增 `src/wallet/gas-price-cache.ts`，首屏通过 `requestIdleCallback` 预热一次默认 gas price；设置弹层后续优先复用缓存，统一 read RPC 失败时再回退钱包节点。
 - 已将 RouteFi tax UI 改为买/卖/转三段主题色标签；内盘税率复用同款标签样式，不显示“模拟交易”项；刷新中保留旧值并显示左侧 loading。
-- 尚未完成：把正式 quote、Handler 当前价、内盘 quote/现价/税率、余额/allowance/metadata dirty 项收敛为一个 `swap-refresh` 业务队列；把 seed、池子类型、metadata、测税前置 quote 收敛为一个完整 `selection-prewarm` 批次；gas/fee data 的 idle 普通 RPC 预热；交易后 post-tx aggregate3 刷新。
+- 尚未完成：把正式 quote、Handler 当前价、内盘 quote/现价/税率、余额/allowance/metadata dirty 项收敛为一个 `swap-refresh` 业务队列；把 seed、池子类型、metadata、测税前置 quote 收敛为一个完整 `selection-prewarm` 批次；交易后 post-tx aggregate3 刷新。
 
 **Non-Goals:**
 
@@ -106,6 +107,7 @@ selection 预热只用于首屏 idle、选币、导入自定义代币后的本�
 - 如果方向是 `targetToken -> native/WBNB`、稳定币路径、exact output，或 fee/source 不一致，则保留单独 seed quote；不使用反向推导代替，避免把买入路径参数误用于卖出估算。
 - seed 产生的 `QuoteRate.source='seed'` 可以用于快速本地估算；当真实询价返回后，必须用 `QuoteRate.source='confirmed'` 覆盖 seed rate。
 - seed 或测税前置 quote 失败不提示、不影响正式询价；某个非常用 token 的测税模拟只在该 token 的测税前置 quote 成功后触发。
+- gas/fee data 首屏 idle 预热已独立落地：通过 `requestIdleCallback` 调用 `preloadDefaultGasPriceWei(chainId)`，只走普通 RPC，不进入 Multicall3。
 
 ---
 
@@ -292,7 +294,7 @@ RouteFi 普通兑换下，`simulateTokenTaxes` 的 UI 改为三段标签：
 ### Phase 2 - 首屏与选币预热一次性化
 
 - 已部分执行：seed warmup 已使用 `requestIdleCallback`，首屏已选 token 和选币变化会按 key 触发。
-- 未执行：gas/fee data idle-bootstrap 全局预热。
+- 已执行：gas/fee data idle-bootstrap 全局预热；默认 gas price 使用统一 public read client 读取并按链缓存，统一 read RPC 失败时保留钱包节点兜底。
 - 已执行：seed warmup 按 seed key 只执行一次。
 - 已执行：移除 Handler 池子类型 TTL cache；当前保留 in-flight 防重入。
 - 已执行：移除 Handler tax TTL cache；当前 RouteFi quote 稳定后按上下币非常用 token 批量触发一次。
@@ -355,7 +357,7 @@ RouteFi 普通兑换下，`simulateTokenTaxes` 的 UI 改为三段标签：
 - `swap-refresh` 能按 dirty 条件补充 `allowance`、余额和 metadata，不会在每 1200ms 无条件重复查授权。
 - 页面隐藏时不继续刷新 quote / price。
 - 首屏已选 token 通过 `requestIdleCallback` 触发一次 selection-prewarm；选币、导入自定义代币仍触发一次 selection-prewarm。
-- 后续验收：gas/fee data 在首屏 idle-bootstrap 中全局预热一次，并保持普通 RPC，不进入 Multicall3。
+- gas/fee data 在首屏 idle-bootstrap 中全局预热一次，并保持普通 RPC，不进入 Multicall3。
 - seed 预询价同一个 seed key 只执行一次，真实询价返回后覆盖 seed rate。
 - Handler 池子类型不做 TTL cache；上下币非常用 token 在 selection 条件触发后检查一次，常用代币不参与内盘判断，且不会破坏私募币自动校正和退出内盘模式。
 - Handler 测税不做 TTL cache；上下币非常用 RouteFi token 在 selection 条件触发后批量测一次，常用代币买/卖默认 `1%`、转账默认 `0%`。

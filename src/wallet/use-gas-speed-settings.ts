@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
-import { createPublicClient, custom } from 'viem';
-import { getChain, toViemChain } from '../config/chains';
+import { getCachedDefaultGasPriceWei, loadDefaultGasPriceWei } from './gas-price-cache';
 import {
   type GasSpeedKey,
   getGasSpeedOptions,
@@ -17,27 +16,16 @@ interface UseGasSpeedSettingsInput {
   storage?: GasSpeedStorage;
 }
 
-async function loadDefaultGasPriceWei(input: { chainId: number; wallet: WalletState }): Promise<string> {
-  const client = createPublicClient({
-    chain: toViemChain(getChain(input.chainId)),
-    transport: custom(input.wallet.provider, { retryCount: 0 }),
-  });
-  return (await client.getGasPrice()).toString();
-}
-
 export function useGasSpeedSettings(input: UseGasSpeedSettingsInput) {
   const [selectedGasSpeed, setSelectedGasSpeed] = useState<GasSpeedKey>(() =>
     getStoredGasSpeedKey(input.chainId, input.storage),
   );
-  const [defaultGasPriceWei, setDefaultGasPriceWei] = useState<string>();
+  const [defaultGasPriceWei, setDefaultGasPriceWei] = useState<string | undefined>(() =>
+    getCachedDefaultGasPriceWei(input.chainId),
+  );
   const [gasLoading, setGasLoading] = useState(false);
 
   const refreshDefaultGasPrice = useCallback(async () => {
-    if (!input.wallet) {
-      setDefaultGasPriceWei(undefined);
-      setGasLoading(false);
-      return;
-    }
     setGasLoading(true);
     try {
       setDefaultGasPriceWei(await loadDefaultGasPriceWei({ chainId: input.chainId, wallet: input.wallet }));
@@ -51,16 +39,12 @@ export function useGasSpeedSettings(input: UseGasSpeedSettingsInput) {
 
   useEffect(() => {
     setSelectedGasSpeed(getStoredGasSpeedKey(input.chainId, input.storage));
+    setDefaultGasPriceWei(getCachedDefaultGasPriceWei(input.chainId));
   }, [input.chainId, input.storage]);
 
   useEffect(() => {
     let active = true;
     const refresh = async () => {
-      if (!input.wallet) {
-        setDefaultGasPriceWei(undefined);
-        setGasLoading(false);
-        return;
-      }
       setGasLoading(true);
       try {
         const gasPriceWei = await loadDefaultGasPriceWei({ chainId: input.chainId, wallet: input.wallet });

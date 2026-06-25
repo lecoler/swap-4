@@ -22,6 +22,13 @@ const handlerTaxMock = vi.hoisted(() => ({
   simulateBatch: vi.fn(),
 }));
 
+const gasPriceCacheMock = vi.hoisted(() => ({
+  getCachedDefaultGasPriceWei: vi.fn(),
+  loadDefaultGasPriceWei: vi.fn(),
+}));
+
+vi.mock('../wallet/gas-price-cache', () => gasPriceCacheMock);
+
 vi.mock('../wallet/transactions', () => ({
   submitApproveTx: vi.fn(async () => `0x${'1'.repeat(64)}`),
   submitBatchedFinalQuote: vi.fn(async () => ({
@@ -291,6 +298,10 @@ describe('SwapPage quote timing', () => {
     vi.mocked(waitForSubmittedTxReceipt).mockResolvedValue({ status: 'success' });
     vi.mocked(readTokenBalance).mockReset();
     vi.mocked(readTokenBalance).mockResolvedValue('10');
+    gasPriceCacheMock.getCachedDefaultGasPriceWei.mockReset();
+    gasPriceCacheMock.getCachedDefaultGasPriceWei.mockReturnValue(undefined);
+    gasPriceCacheMock.loadDefaultGasPriceWei.mockReset();
+    gasPriceCacheMock.loadDefaultGasPriceWei.mockResolvedValue('100000000');
     vi.mocked(requestQuoteFromRegistry).mockReset();
     vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) =>
       mockQuoteResult(context, options.requestKey),

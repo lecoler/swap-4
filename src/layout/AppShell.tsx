@@ -18,6 +18,8 @@ import { clearStoredWalletId, getStoredWalletId, storeWalletId } from '../wallet
 import type { WalletState, WalletTarget } from '../wallet/wallet-types';
 import { SwapPage } from '../pages/swap/SwapPage';
 import { startRpcSelection } from '../rpc/rpc-selector';
+import { requestRefreshIdleCallback } from '../scheduler/global-refresh-scheduler';
+import { preloadDefaultGasPriceWei } from '../wallet/gas-price-cache';
 import { useLazyComponent } from '../hooks/useLazyComponent';
 import { useTxNotifications } from '../tx/use-tx-notifications';
 import { AppHeader } from './AppHeader';
@@ -91,6 +93,13 @@ export function AppShell() {
         .catch(() => clearStoredWalletId());
     }
   }, []);
+
+  useEffect(() => {
+    return requestRefreshIdleCallback(() => {
+      // 首屏空闲时预热默认 gas 价，设置弹层后续打开可直接复用缓存。
+      void preloadDefaultGasPriceWei(chainId);
+    }, 1500, 1000);
+  }, [chainId]);
 
   useEffect(() => {
     if (!wallet?.provider.on) return;
