@@ -1082,6 +1082,27 @@ describe('SwapPage quote timing', () => {
     expect(vi.mocked(readTokenBalancesInfoMulticall).mock.calls.length).toBeGreaterThanOrEqual(initialBalanceCallCount + 2);
   });
 
+  it('does not repeat balance dirty reads on swap refresh ticks for the same selection', async () => {
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await flushEffects();
+
+    expect(readTokenBalancesInfoMulticall).toHaveBeenCalled();
+    const initialBalanceCallCount = vi.mocked(readTokenBalancesInfoMulticall).mock.calls.length;
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_400);
+    });
+    await flushEffects();
+
+    expect(vi.mocked(readTokenBalancesInfoMulticall).mock.calls.length).toBe(initialBalanceCallCount);
+  });
+
   it('submits native wrapper quotes without building a RouteFi final quote', async () => {
     const nativeFinalQuote: FinalQuote = {
       finalQuoteId: 'native-wrap-1',

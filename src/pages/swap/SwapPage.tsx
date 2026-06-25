@@ -313,6 +313,14 @@ function sameSwapAsyncContext(left: SwapAsyncContext, right: SwapAsyncContext): 
   );
 }
 
+function sameSwapTokenAccountContext(left: SwapAsyncContext, right: SwapAsyncContext): boolean {
+  return (
+    left.tokenInAddress === right.tokenInAddress &&
+    left.tokenOutAddress === right.tokenOutAddress &&
+    left.account === right.account
+  );
+}
+
 function buildKnownHandlerPoolKinds(
   tokens: Array<Token | undefined>,
   result: QuoteResult | undefined,
@@ -491,6 +499,7 @@ export function SwapPage(props: SwapPageProps) {
   const postTxRefreshPendingRef = useRef(false);
   const postTxRefreshHandleRef = useRef<RefreshTaskHandle | null>(null);
   const postTxRefreshSnapshotRef = useRef<PostTxRefreshSnapshot | null>(null);
+  const balanceDirtyKeyRef = useRef('');
   const readinessPrecheckKeyRef = useRef('');
   const latestSwapStatusRef = useRef<SwapStatus>('idle');
   const latestSwapAsyncContextRef = useRef<SwapAsyncContext>(
@@ -609,6 +618,16 @@ export function SwapPage(props: SwapPageProps) {
     tokenOut,
     wallet,
   ]);
+  const balanceDirtyKey = useMemo(() => {
+    if (!wallet || (!tokenIn && !tokenOut)) return '';
+    return [
+      chainId,
+      wallet.account.toLowerCase(),
+      tokenIn?.address.toLowerCase() ?? '',
+      tokenOut?.address.toLowerCase() ?? '',
+      balanceRefreshKey,
+    ].join(':');
+  }, [balanceRefreshKey, chainId, tokenIn, tokenOut, wallet]);
   const pricePollIntervalMs = hasActiveAmount ? PRICE_ACTIVE_POLL_INTERVAL_MS : PRICE_IDLE_POLL_INTERVAL_MS;
   const quoteIsOpenFourSell =
     quoteResult?.sourceId === 'openfour' &&
@@ -761,8 +780,32 @@ export function SwapPage(props: SwapPageProps) {
       }
     };
 
+    const refreshBalancesDirty = async () => {
+      if (!balanceDirtyKey || balanceDirtyKeyRef.current === balanceDirtyKey) return;
+      if (!wallet) return;
+      balanceDirtyKeyRef.current = balanceDirtyKey;
+      const balanceContext = buildSwapAsyncContext({
+        quoteKey: currentQuoteKey,
+        tokenIn,
+        tokenOut,
+        account: wallet.account,
+      });
+      try {
+        const nextBalances = await readSwapPairBalances({ wallet, tokenIn, tokenOut });
+        if (stopped || balanceDirtyKeyRef.current !== balanceDirtyKey) return;
+        if (!sameSwapTokenAccountContext(balanceContext, latestSwapAsyncContextRef.current)) return;
+        setPayBalance(nextBalances.payBalance);
+        setReceiveBalance(nextBalances.receiveBalance);
+      } catch {
+        if (!stopped && balanceDirtyKeyRef.current === balanceDirtyKey) {
+          setPayBalance(undefined);
+          setReceiveBalance(undefined);
+        }
+      }
+    };
+
     const runSwapRefresh = async () => {
-      await Promise.allSettled([refreshQuote(), refreshPrices(), refreshReadinessPrecheck()]);
+      await Promise.allSettled([refreshQuote(), refreshPrices(), refreshReadinessPrecheck(), refreshBalancesDirty()]);
     };
 
     // 首轮只补当前价，正式首笔询价仍由输入 debounce 逻辑负责，避免重复抢跑 quote。
@@ -775,6 +818,16 @@ export function SwapPage(props: SwapPageProps) {
     }
     // 授权预检是 swap-refresh 的 dirty 子任务：同一个 key 只跑一次，不做固定 1200ms 轮询。
     if (readinessPrecheckKey) void refreshReadinessPrecheck();
+    if (!balanceDirtyKey) {
+      balanceDirtyKeyRef.current = '';
+      setPayBalance(undefined);
+      setReceiveBalance(undefined);
+    } else if (balanceDirtyKeyRef.current !== balanceDirtyKey) {
+      // 余额是 swap-refresh 的 dirty 子任务；选币/钱包变化或显式刷新 key 变化时只读一次。
+      setPayBalance(undefined);
+      setReceiveBalance(undefined);
+      void refreshBalancesDirty();
+    }
     const handle = globalRefreshScheduler.register({
       id: `swap-refresh:${chainId}:${tokenPriceKey || 'no-price'}:${currentQuoteKey || 'no-quote'}`,
       intervalMs,
@@ -782,7 +835,7 @@ export function SwapPage(props: SwapPageProps) {
       visibleOnly: true,
       runImmediately: false,
       skipIfInFlight: true,
-      dependencyKey: () => `${tokenPriceKey}:${currentQuoteKey}:${hasActiveAmount}:${isPreviewFresh}:${readinessPrecheckKey}`,
+      dependencyKey: () => `${tokenPriceKey}:${currentQuoteKey}:${hasActiveAmount}:${isPreviewFresh}:${readinessPrecheckKey}:${balanceDirtyKey}`,
     });
     return () => {
       stopped = true;
@@ -792,6 +845,7 @@ export function SwapPage(props: SwapPageProps) {
     };
   }, [
     activePriceTokens,
+    balanceDirtyKey,
     chainId,
     currentQuoteKey,
     estimatedQuoteActive,
@@ -1106,37 +1160,6 @@ export function SwapPage(props: SwapPageProps) {
       ignore = true;
     };
   }, [chainId, editedSide, lastManualSelectionSide, tokenIn, tokenOut, tokenSelectionReady, tokens]);
-
-  useEffect(() => {
-    let ignore = false;
-    setPayBalance(undefined);
-    setReceiveBalance(undefined);
-    if (!wallet) return;
-
-    const loadBalances = async () => {
-      try {
-        const { payBalance: nextPayBalance, receiveBalance: nextReceiveBalance } = await readSwapPairBalances({
-          wallet,
-          tokenIn,
-          tokenOut,
-        });
-        if (!ignore) {
-          setPayBalance(nextPayBalance);
-          setReceiveBalance(nextReceiveBalance);
-        }
-      } catch {
-        if (!ignore) {
-          setPayBalance(undefined);
-          setReceiveBalance(undefined);
-        }
-      }
-    };
-
-    void loadBalances();
-    return () => {
-      ignore = true;
-    };
-  }, [wallet, tokenIn, tokenOut, balanceRefreshKey]);
 
   useEffect(() => {
     setSeedQuoteResult(undefined);
