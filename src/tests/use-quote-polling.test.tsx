@@ -3,6 +3,7 @@ import { useQuotePolling } from '../hooks/useQuotePolling';
 import type { QuoteRequestContext, QuoteResult, QuoteSource } from '../quotes/quote-source';
 import { createQuoteSourceRegistry } from '../quotes/quote-source-registry';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { globalRefreshScheduler } from '../scheduler/global-refresh-scheduler';
 
 const context = {
   chainId: 56,
@@ -55,6 +56,7 @@ function PollingHarness(props: {
 
 describe('useQuotePolling', () => {
   afterEach(() => {
+    globalRefreshScheduler.clearTasks();
     vi.useRealTimers();
   });
 

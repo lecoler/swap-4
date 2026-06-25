@@ -14,6 +14,7 @@ import { readTokenBalance } from '../wallet/balances';
 import type { QuoteRequestContext, QuoteResult } from '../quotes/quote-source';
 import type { FinalQuote, PreviewQuote, Token } from '../routefi/types';
 import type { Eip1193Provider } from '../wallet/wallet-types';
+import { globalRefreshScheduler } from '../scheduler/global-refresh-scheduler';
 import { clearTxNotifications, getTxNotifications } from '../tx/tx-notifications';
 
 const handlerTaxMock = vi.hoisted(() => ({
@@ -309,6 +310,7 @@ describe('SwapPage quote timing', () => {
   });
 
   afterEach(() => {
+    globalRefreshScheduler.clearTasks();
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();

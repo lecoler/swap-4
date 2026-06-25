@@ -3,6 +3,7 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRICE_IDLE_POLL_INTERVAL_MS, useTokenPricePolling } from '../hooks/useTokenPricePolling';
 import type { Token } from '../routefi/types';
+import { globalRefreshScheduler } from '../scheduler/global-refresh-scheduler';
 
 const usdt: Token = {
   chainId: 56,
@@ -34,6 +35,7 @@ describe('useTokenPricePolling', () => {
   });
 
   afterEach(() => {
+    globalRefreshScheduler.clearTasks();
     vi.useRealTimers();
     vi.restoreAllMocks();
   });

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { buildPriceCacheKey, getCachedPrices, setCachedPrices } from '../market/price-cache';
 import type { Token } from '../routefi/types';
 import { usePageVisibility } from './usePageVisibility';
+import { globalRefreshScheduler } from '../scheduler/global-refresh-scheduler';
 
 export const PRICE_ACTIVE_POLL_INTERVAL_MS = 1_200;
 export const PRICE_IDLE_POLL_INTERVAL_MS = 1_200;
@@ -59,12 +60,22 @@ export function useTokenPricePolling(options: UseTokenPricePollingOptions): void
       }
     };
 
-    // 首屏无金额输入时允许调用方关闭立即请求，只保留缓存展示和后续轮询，避免价格接口抢首屏资源。
+    // 首轮价格直接发起，避免依赖 USD 价格的 V3 总预算等首屏控件被调度 tick 延后一拍。
     if (options.runImmediately !== false) void load();
-    const interval = window.setInterval(load, options.intervalMs ?? PRICE_POLL_INTERVAL_MS);
+    const intervalMs = options.intervalMs ?? PRICE_POLL_INTERVAL_MS;
+    const handle = globalRefreshScheduler.register({
+      id: `token-price:${options.chainId}:${priceKey}`,
+      intervalMs,
+      run: load,
+      visibleOnly: true,
+      // 后续刷新交给全局调度器；首轮是否立即读取由上方显式控制。
+      runImmediately: false,
+      skipIfInFlight: true,
+      dependencyKey: () => priceKey,
+    });
     return () => {
       stopped = true;
-      window.clearInterval(interval);
+      handle.unregister();
     };
   }, [options.client, options.enabled, options.intervalMs, options.chainId, options.runImmediately, pageVisible, priceKey, addresses.join('|')]);
 }

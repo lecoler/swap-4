@@ -4,6 +4,7 @@ import { resetGeckoTerminalClientState } from '../market/geckoterminal';
 import { clearPriceCache } from '../market/price-cache';
 import { clearLiquidityAdapterRegistry, registerLiquidityAdapter } from '../liquidity/adapters/liquidity-adapter-registry';
 import { LiquidityPage } from '../pages/liquidity/LiquidityPage';
+import { globalRefreshScheduler } from '../scheduler/global-refresh-scheduler';
 import { clearTxNotifications, getTxNotifications } from '../tx/tx-notifications';
 
 const handlerPricesMock = vi.hoisted(() => vi.fn());
@@ -69,6 +70,7 @@ describe('LiquidityPage', () => {
   });
 
   afterEach(() => {
+    globalRefreshScheduler.clearTasks();
     clearLiquidityAdapterRegistry();
     vi.unstubAllGlobals();
   });

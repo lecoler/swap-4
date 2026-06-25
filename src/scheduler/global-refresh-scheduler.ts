@@ -77,14 +77,19 @@ export class GlobalRefreshScheduler {
   }
 
   dispose(): void {
+    this.clearTasks();
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    }
+  }
+
+  clearTasks(): void {
     if (this.timer !== undefined) {
       window.clearTimeout(this.timer);
       this.timer = undefined;
     }
+    // 测试或全局重置时只清空业务任务，不移除 visibility 监听，避免 singleton 后续不可用。
     this.tasks.clear();
-    if (typeof document !== 'undefined') {
-      document.removeEventListener('visibilitychange', this.onVisibilityChange);
-    }
   }
 
   private update(id: string, task: RefreshTask): void {

@@ -3,6 +3,7 @@ import type { QuoteRequestContext, QuoteResult } from '../quotes/quote-source';
 import type { QuoteSourceRegistry } from '../quotes/quote-source-registry';
 import { canPollQuote, QUOTE_POLL_INTERVAL_MS, requestQuoteFromRegistry } from '../quotes/quote-polling';
 import { usePageVisibility } from './usePageVisibility';
+import { globalRefreshScheduler } from '../scheduler/global-refresh-scheduler';
 
 export interface UseQuotePollingOptions {
   enabled: boolean;
@@ -76,10 +77,19 @@ export function useQuotePolling(options: UseQuotePollingOptions): void {
       }
     };
 
-    const id = window.setInterval(tick, intervalMs);
+    const handle = globalRefreshScheduler.register({
+      id: `quote-polling:${options.requestKey}`,
+      intervalMs,
+      run: tick,
+      visibleOnly: true,
+      // 正式首笔询价仍由 SwapPage 的 debounce 逻辑负责；这里只接管后续轮询刷新。
+      runImmediately: false,
+      skipIfInFlight: true,
+      dependencyKey: () => options.requestKey,
+    });
     return () => {
       stopped = true;
-      window.clearInterval(id);
+      handle.unregister();
       if (loadingTimer !== undefined) window.clearTimeout(loadingTimer);
       setPollingActive(false);
       controller?.abort();
