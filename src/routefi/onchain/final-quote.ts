@@ -6,16 +6,7 @@ import type { FinalQuote, Token, TxPayload } from '../types';
 import { ERC20_ABI, SWAP_EXECUTOR_ABI } from './abi';
 import type { QuoteParams, RouteFiOnchainRawQuote, RouteFiOnchainRoute } from './types';
 import { MAX_UINT256_APPROVAL } from '../../wallet/approval';
-import { createPublicReadClient } from '../../rpc/public-read-client';
-
-interface RouteFiOnchainReadClient {
-  readContract(request: {
-    address: `0x${string}`;
-    abi: typeof ERC20_ABI;
-    functionName: 'allowance';
-    args: readonly [`0x${string}`, `0x${string}`];
-  }): Promise<bigint>;
-}
+import { readErc20Allowance, type AllowanceReadClient } from '../../wallet/allowance';
 
 interface BuildRouteFiOnchainFinalQuoteOptions {
   chainId: number;
@@ -23,7 +14,7 @@ interface BuildRouteFiOnchainFinalQuoteOptions {
   inputToken: Token;
   account: `0x${string}`;
   recipient?: `0x${string}`;
-  publicClient?: RouteFiOnchainReadClient;
+  publicClient?: AllowanceReadClient;
   now?: () => number;
   executionMode?: RouteFiExecutionMode;
 }
@@ -107,24 +98,20 @@ function buildSwapTx(
   };
 }
 
-async function getPublicClient(chainId: number): Promise<RouteFiOnchainReadClient> {
-  return createPublicReadClient(chainId) as unknown as RouteFiOnchainReadClient;
-}
-
 async function readAllowance(
   chainId: number,
   token: Token,
   owner: `0x${string}`,
   spender: `0x${string}`,
-  publicClient?: RouteFiOnchainReadClient,
+  publicClient?: AllowanceReadClient,
 ): Promise<bigint> {
   if (isNativeToken(token)) return 0n;
-  const client = publicClient ?? await getPublicClient(chainId);
-  return client.readContract({
-    address: token.address,
-    abi: ERC20_ABI,
-    functionName: 'allowance',
-    args: [owner, spender],
+  return readErc20Allowance({
+    chainId,
+    token: token.address,
+    owner,
+    spender,
+    client: publicClient,
   });
 }
 

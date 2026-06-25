@@ -2,7 +2,6 @@ import { encodeFunctionData } from 'viem';
 import { ZERO_ADDRESS } from '../../config/chains';
 import type { FinalQuote, Token, TxPayload } from '../../routefi/types';
 import { t } from '../../i18n';
-import { createInternalPublicClient } from './internal-public-client';
 import { fourMemeAbi } from './fourmeme-contracts';
 import { flapAbi } from './flap-contracts';
 import { OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF, openFourMemeAbi } from './openfour-contracts';
@@ -11,6 +10,7 @@ import type { FlapRawQuote } from './flap-quote-source';
 import type { OpenFourRawQuote } from './openfour-quote-source';
 import type { QuoteResult } from '../quote-source';
 import { MAX_UINT256_APPROVAL } from '../../wallet/approval';
+import { readErc20Allowance } from '../../wallet/allowance';
 
 type InternalRawQuote = FourMemeRawQuote | FlapRawQuote | OpenFourRawQuote;
 
@@ -59,12 +59,11 @@ async function readAllowance(
   spender: `0x${string}`,
 ): Promise<bigint> {
   if (isNativeToken(token)) return 0n;
-  const client = createInternalPublicClient(chainId);
-  return client.readContract({
-    address: token.address,
-    abi: erc20AllowanceApproveAbi,
-    functionName: 'allowance',
-    args: [owner, spender],
+  return readErc20Allowance({
+    chainId,
+    token: token.address,
+    owner,
+    spender,
   });
 }
 

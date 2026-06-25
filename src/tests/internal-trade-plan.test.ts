@@ -10,12 +10,10 @@ import type { QuoteResult } from '../quotes/quote-source';
 import type { Token } from '../routefi/types';
 import { MAX_UINT256_APPROVAL } from '../wallet/approval';
 
-const readContractMock = vi.hoisted(() => vi.fn());
+const readAllowanceMock = vi.hoisted(() => vi.fn());
 
-vi.mock('../quotes/internal/internal-public-client', () => ({
-  createInternalPublicClient: () => ({
-    readContract: readContractMock,
-  }),
+vi.mock('../wallet/allowance', () => ({
+  readErc20Allowance: readAllowanceMock,
 }));
 
 const account = '0x1111111111111111111111111111111111111111' as const;
@@ -53,7 +51,7 @@ const openToken: Token = {
 
 describe('buildInternalFinalQuote', () => {
   beforeEach(() => {
-    readContractMock.mockReset();
+    readAllowanceMock.mockReset();
   });
 
   it('builds a FourMeme native buy transaction without approval', async () => {
@@ -133,7 +131,7 @@ describe('buildInternalFinalQuote', () => {
   });
 
   it('builds a FourMeme exact-output sell transaction with capped token input', async () => {
-    readContractMock.mockResolvedValue(10n);
+    readAllowanceMock.mockResolvedValue(10n);
     const quote = {
       sourceId: 'fourmeme',
       requestKey: 'four-sell-exact-out',
@@ -176,7 +174,7 @@ describe('buildInternalFinalQuote', () => {
   });
 
   it('builds approval and Flap swap transaction when ERC20 allowance is insufficient', async () => {
-    readContractMock.mockResolvedValue(10n);
+    readAllowanceMock.mockResolvedValue(10n);
     const quote = {
       sourceId: 'flap',
       requestKey: 'flap-1',
@@ -264,7 +262,7 @@ describe('buildInternalFinalQuote', () => {
   });
 
   it('uses Flap quote token address for native sell output transaction params', async () => {
-    readContractMock.mockResolvedValue(10n);
+    readAllowanceMock.mockResolvedValue(10n);
     const quote = {
       sourceId: 'flap',
       requestKey: 'flap-native-sell',
@@ -376,7 +374,7 @@ describe('buildInternalFinalQuote', () => {
   });
 
   it('builds approval and OpenFour sell transaction when ERC20 allowance is insufficient', async () => {
-    readContractMock.mockResolvedValue(10n);
+    readAllowanceMock.mockResolvedValue(10n);
     const quote = {
       sourceId: 'openfour',
       requestKey: 'openfour-sell',

@@ -9,6 +9,7 @@
 - 已新增 `src/scheduler/global-refresh-scheduler.ts`，`useQuotePolling` 与 `useTokenPricePolling` 已迁入全局调度器，默认跳过 in-flight，页面隐藏时暂停可见性任务。
 - 已移除 Handler 池子类型 TTL cache，保留同 key in-flight 防重入；池子类型仍由现有 selection/内盘 resolver 条件触发。
 - 已新增 `src/rpc/read-multicall.ts`，默认 RouteFi `QuoteEngine` quote 和 Handler `getTokenPrices` 会进入同一链级 `aggregate3` 队列；同事件循环窗口内可合并成一次 Multicall3。
+- 已新增 `src/wallet/allowance.ts`，RouteFi / 内盘 final quote 的 ERC20 `allowance(owner, spender)` 默认通过 `queueReadMulticall` 进入普通 `aggregate3` 队列；提交前或关闭“节省 Gas”的授权预检仍按本次所需输入判断是否需要授权。
 - 已新增 `src/rpc/value-multicall.ts`，Handler `simulateTokenTaxes` 通过 `aggregate3Value` 批量执行；每个唯一非常用 token item 传 `0.001 BNB`，顶层 `msg.value` 为 item value 之和，并显式传当前钱包 `account` 给 RPC 做余额校验。
 - 已新增/接入多 RPC 启动测速：`src/rpc/nodereal.ts`、`src/rpc/rpc-config.ts`、`src/rpc/rpc-selector.ts`、`src/rpc/public-read-client.ts`；支持 HTTP/WSS、NodeReal URL 拼接、env 配置、钱包注入 provider 候选和 `rank:false` fallback。
 - 已新增 `src/wallet/gas-price-cache.ts`，首屏通过 `requestIdleCallback` 预热一次默认 gas price；设置弹层后续优先复用缓存，统一 read RPC 失败时再回退钱包节点。
@@ -19,7 +20,7 @@
 - 已将 RouteFi tax UI 改为买/卖/转三段主题色标签；内盘税率复用同款标签样式，不显示“模拟交易”项；刷新中保留旧值并显示左侧 loading。
 - 已将交易 hash 返回和 receipt 确认后的刷新改为 `post-tx-refresh` scheduler one-shot 任务；显式 `runNow()` 立即执行，优先刷新上下币余额，非公用 token 当前价异步 source-aware 补刷，避免慢价格 RPC 阻塞 receipt 通知。
 - 已新增 selection 阶段 Handler pool kind 预热：首屏已选 token、选币、导入自定义代币后通过 idle 只检测上下币里的非常用 token；常用币和 native 不再进入 `detectHandlerPoolTypes`，现有内盘自动校正 resolver 也已同步过滤常用币。
-- 尚未完成：把 allowance/metadata dirty 项收敛进 `swap-refresh`，把 seed、池子类型、metadata、测税前置 quote 收敛为一个完整 `selection-prewarm` 批次；交易后 allowance 复查仍待并入。
+- 尚未完成：把 allowance/metadata dirty 触发时机收敛进 `swap-refresh`，把 seed、池子类型、metadata、测税前置 quote 收敛为一个完整 `selection-prewarm` 批次；交易后 allowance 复查仍待并入。
 
 **Non-Goals:**
 
@@ -324,7 +325,7 @@ RouteFi 普通兑换下，`simulateTokenTaxes` 的 UI 改为三段标签：
 - 未执行：source 未确定时仍依赖 `getHandlerTokenPrices` 内部 fallback 检测；接入完整 `selection-prewarm` 时必须从 selection 状态传入 pool kind，最终去掉高频路径中的 fallback 检测。同步移除或改写 `handler-prices.ts` 中“不能包进 Multicall3”的过时注释。
 - 将原 `tx-readiness` 合并为 `swap-refresh` 的 dirty 条件项：必要余额、缺失 metadata、需要授权预检时的 `allowance(owner, spender)`。
 - `allowance` 不做 1200ms 无条件轮询，只在 token/account/spender 变化、关闭“节省 Gas”、打开确认前、approve 成功后进入下一轮 `swap-refresh`。
-- 已部分执行：RouteFi quote 和 Handler 当前价在同一个 `swap-refresh` tick 内触发，并默认通过 `queueReadMulticall` 进入普通 `aggregate3` 队列；尚未把 allowance/metadata readiness view 纳入同一 `swap-refresh`。
+- 已部分执行：RouteFi quote 和 Handler 当前价在同一个 `swap-refresh` tick 内触发，并默认通过 `queueReadMulticall` 进入普通 `aggregate3` 队列；RouteFi / 内盘 final quote 的 `allowance` 读取也已默认进入 `queueReadMulticall`，但尚未把 allowance/metadata readiness 触发时机纳入同一 `swap-refresh`。
 - RouteFi exactOut 已通过 WBNB -> USDT 同块 Multicall3 回归样本；实现时可与 exactIn 一样纳入 `swap-refresh` 普通 `aggregate3`。如果 exactOut item 失败，本轮按现有 exactOut 不可用逻辑展示错误，不回退 HTTP batch。
 - 询价和现价轮询仍为 1200ms。
 
@@ -342,6 +343,7 @@ RouteFi 普通兑换下，`simulateTokenTaxes` 的 UI 改为三段标签：
 
 - 已部分执行：Swap 表单上下币余额读取优先走 `readTokenBalancesInfoMulticall`，交易 hash 返回和 receipt 确认后的 `balanceRefreshKey` 刷新会复用批量余额读取；批量失败时回退旧单 token 读取。
 - 已部分执行：交易 hash/receipt 到达后通过 scheduler `runNow()` 触发 `post-tx-refresh`；该任务优先刷新上下币余额，并对非公用 token 异步补刷 Handler 当前价。为避免慢价格 RPC 阻塞 receipt 后的余额/通知，当前价补刷不阻塞本轮任务完成。
+- 已部分执行：RouteFi / 内盘授权检查的 `allowance` 读取已抽到共享 `readErc20Allowance`，默认走普通 Multicall3 队列；提交前和授权预检仍按本次所需输入判断，不改变 `uint256.max` 授权策略。
 - 未执行：交易后 allowance 复查、内盘税率 source-aware 同批补刷仍未并入 `post-tx-refresh`。
 - 未执行：关闭“节省 Gas”时的授权预检、余额刷新作为 `swap-refresh` 的 dirty 条件项进入 Multicall3；gas/fee data 等非合约读保持普通按需 RPC。
 

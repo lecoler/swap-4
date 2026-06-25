@@ -18,10 +18,11 @@
 | `assets/internal-public-client-*.js` | 0.10KB | 内盘 public client 轻量包装，内盘 resolver/source 需要时按需加载 |
 | `assets/transactions-*.js` | 0.71KB | swap 交易提交入口 |
 | `assets/TxToast-*.js` | 0.65KB | 全局链上交易提示，出现交易通知后按需加载 |
-| `assets/final-quote-*.js` | 0.92KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前或非批量授权预检时动态加载 |
+| `assets/final-quote-*.js` | 0.91KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前或非批量授权预检时动态加载 |
+| `assets/allowance-*.js` | 0.40KB | ERC20 allowance 读取，默认进入 `queueReadMulticall` |
 | `assets/approval-*.js` | 0.06KB | Swap 无限授权 `uint256.max` 常量，RouteFi 和内盘 final quote builder 共用 |
 | `assets/native-wrap-final-quote-*.js` | 0.52KB | Native/Wrapped Native `deposit()` / `withdraw(uint256)` 交易构造，提交时按需加载 |
-| `assets/token-balances-*.js` | 0.53KB | 钱包余额缓存与批量读取调度，按需加载 |
+| `assets/token-balances-*.js` | 0.52KB | 钱包余额缓存与批量读取调度，按需加载 |
 | `assets/balances-*.js` | 0.74KB | 钱包余额链上读取，按需加载 |
 | `assets/liquidity-transactions-*.js` | 1.13KB | 流动性交易提交入口，按需加载 |
 | `assets/SwapChartDialog-*.js` | 3.51KB | K 线弹层，按需加载 |
@@ -33,16 +34,16 @@
 | `assets/SwapSettingsDialog-*.js` | 2.94KB | 设置弹层，按需加载 |
 | `assets/TokenRiskDialog-*.js` | 1.08KB | 风险详情弹层，按需加载 |
 | `assets/Tooltip-*.js` | 4.05KB | 统一轻弹层与问号图标，按需加载 |
-| `assets/internal-pool-resolver-*.js` | 1.77KB | Four/OpenFour/Flap 内盘识别与募集币校正，按需加载 |
-| `assets/internal-trade-plan-*.js` | 1.03KB | Four/OpenFour/Flap 内盘交易构造，按需加载 |
-| `assets/fourmeme-quote-source-*.js` | 1.49KB | FourMeme 内盘询价，按需加载 |
-| `assets/openfour-quote-source-*.js` | 1.54KB | OpenFour 内盘询价，按需加载 |
+| `assets/internal-pool-resolver-*.js` | 1.81KB | Four/OpenFour/Flap 内盘识别与募集币校正，按需加载 |
+| `assets/internal-trade-plan-*.js` | 1.00KB | Four/OpenFour/Flap 内盘交易构造，按需加载 |
+| `assets/fourmeme-quote-source-*.js` | 1.48KB | FourMeme 内盘询价，按需加载 |
+| `assets/openfour-quote-source-*.js` | 1.53KB | OpenFour 内盘询价，按需加载 |
 | `assets/openfour-contracts-*.js` | 1.58KB | OpenFour ABI 与合约地址配置，随 OpenFour resolver/source/交易构造按需加载 |
 | `assets/flap-quote-source-*.js` | 1.43KB | Flap 内盘询价，按需加载 |
 | `assets/ccip-*.js` | 1.36KB | viem 链上读取辅助 chunk，动态加载 |
 | `assets/v2-adapter-base-*.js` | 1.87KB | 流动性 V2 adapter 基础逻辑，按需加载 |
 | `assets/v3-adapter-base-*.js` | 2.93KB | 流动性 V3 adapter 基础逻辑，按需加载 |
-| `assets/pancake-v4-adapter-*.js` | 4.97KB | Pancake Infinity V4 adapter，按需加载 |
+| `assets/pancake-v4-adapter-*.js` | 4.98KB | Pancake Infinity V4 adapter，按需加载 |
 | `assets/uniswap-v4-adapter-instance-*.js` | 3.05KB | Uniswap V4 adapter，按需加载 |
 | `assets/LiquidityPage-*.js` | 14.63KB | 流动性页面编排，按路由加载；撤出/领取操作卡已拆成按需 chunk，当前低于 15KB 预算线 |
 | `assets/AddLiquidityPanel-*.js` | 2.72KB | 添加流动性表单与 V3 简化区间 UI，进入添加 tab 后加载 |
@@ -70,7 +71,7 @@
 - 入口先做浏览器能力检测，不支持 `BigInt` 等 Web3 必需能力时不加载主应用。
 - Token selector、设置、钱包详情、交易历史、K 线、风险详情等弹层按需加载。
 - FourMeme / OpenFour / Flap 内盘 resolver、source 和交易构造使用动态 import，ABI 和内盘逻辑不进入首屏主包。
-- RouteFi Onchain final quote builder 使用动态 import，`SwapExecutor` calldata、ERC20 approve 编码和 allowance 读取只在提交前或关闭“节省 Gas”的授权预检时加载；`QuoteEngine` public client 的 viem HTTP transport 也通过动态 import 拆分。
+- RouteFi Onchain final quote builder 使用动态 import，`SwapExecutor` calldata、ERC20 approve 编码和 allowance 检查只在提交前或关闭“节省 Gas”的授权预检时加载；allowance 读取默认进入 `queueReadMulticall`，仍按本次所需输入判断是否需要授权；`QuoteEngine` public client 的 viem HTTP transport 也通过动态 import 拆分。
 - Native/Wrapped Native 的 final quote builder 使用动态 import，WETH9 `deposit()` / `withdraw(uint256)` calldata 构造不进入初始提交路径。
 - `/liquidity` 页面和 Pancake/Uniswap V2/V3/V4 adapter 使用动态 import，流动性页面不进入 `/swap` 首屏。
 - 流动性添加 tab 的 `AddLiquidityPanel` 使用动态 import，管理 tab 首次打开不加载 V3 添加表单和简化区间 UI。
@@ -89,7 +90,7 @@
 - TxToast 在出现链上交易通知后按需加载，不进入无交易的首屏。
 - RouteFi 高级路线详情弹层按需加载，`adapterData` decode 和详情 UI 不进入常规交易明细首屏路径。
 - 流动性撤出/领取操作卡按可管理仓位结果懒加载，避免进入 `/liquidity` 编排 chunk。
-- 询价轮询按 1200ms 间隔运行，且只在页面可见、输入有效、状态满足时启用，避免后台浪费请求；当前 quote 和 Handler 现价轮询都使用全局调度器，默认 RouteFi quote 与 Handler 当前价读取会进入普通 `aggregate3` 队列；交易后 hash/receipt 已通过 `post-tx-refresh` one-shot 触发余额和非公用 token 当前价补刷；后续仍需把授权/metadata dirty 项、交易后 allowance 复查和内盘税率补刷纳入统一批次。
+- 询价轮询按 1200ms 间隔运行，且只在页面可见、输入有效、状态满足时启用，避免后台浪费请求；当前 quote 和 Handler 现价轮询都使用全局调度器，默认 RouteFi quote 与 Handler 当前价读取会进入普通 `aggregate3` 队列；授权读取已默认进入 `queueReadMulticall`；交易后 hash/receipt 已通过 `post-tx-refresh` one-shot 触发余额和非公用 token 当前价补刷；后续仍需把授权/metadata dirty 触发时机、交易后 allowance 复查和内盘税率补刷纳入统一批次。
 
 ## 维护规则
 
