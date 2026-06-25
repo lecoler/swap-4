@@ -1060,37 +1060,6 @@ export function SwapPage(props: SwapPageProps) {
   }, [chainId, tokenIn, tokenOut, tokenSelectionReady]);
 
   useEffect(() => {
-    if (!tokenSelectionReady) return undefined;
-    setSelectionPoolKinds({});
-    setSelectionPoolKindReadyKey('');
-    if (!selectionPoolTypeTokens.length || !selectionPoolTypeKey) return undefined;
-
-    let cancelled = false;
-    const cancelWarmup = scheduleSeedQuoteWarmup(async () => {
-      if (document.visibilityState === 'hidden') return;
-      try {
-        const { detectHandlerPoolTypes } = await import('../../handler/handler-pool-types');
-        const detected = await detectHandlerPoolTypes({
-          chainId,
-          tokens: selectionPoolTypeTokens.map((token) => token.address),
-        });
-        if (!cancelled) {
-          setSelectionPoolKinds(detected);
-          setSelectionPoolKindReadyKey(selectionPoolTypeKey);
-        }
-      } catch {
-        // 池子类型预热失败时不让高频价格刷新走内部 fallback 检测，等待正式 quote 确认 source 后再刷新。
-        if (!cancelled) setSelectionPoolKinds({});
-      }
-    });
-
-    return () => {
-      cancelled = true;
-      cancelWarmup();
-    };
-  }, [chainId, selectionPoolTypeKey, selectionPoolTypeTokens, tokenSelectionReady]);
-
-  useEffect(() => {
     if (!tokenSelectionReady || !tokenIn || !tokenOut || chainId !== 56) return;
     const context = {
       chainId,
@@ -1178,12 +1147,31 @@ export function SwapPage(props: SwapPageProps) {
   }, [chainId, tokenIn?.address, tokenOut?.address]);
 
   useEffect(() => {
-    if (!tokenIn || !tokenOut || activeAmount) return;
+    if (!tokenSelectionReady || !tokenIn || !tokenOut) return undefined;
     const quoteSide = 'EXACT_INPUT' as const;
     const controller = new AbortController();
+    let cancelled = false;
+    setSelectionPoolKinds({});
+    setSelectionPoolKindReadyKey('');
     const cancelWarmup = scheduleSeedQuoteWarmup(async () => {
       if (document.visibilityState === 'hidden') return;
-      try {
+
+      const prewarmPoolKinds = async () => {
+        if (selectionPoolTypeTokens.length && selectionPoolTypeKey) {
+          const { detectHandlerPoolTypes } = await import('../../handler/handler-pool-types');
+          const detected = await detectHandlerPoolTypes({
+            chainId,
+            tokens: selectionPoolTypeTokens.map((token) => token.address),
+          });
+          if (!cancelled) {
+            setSelectionPoolKinds(detected);
+            setSelectionPoolKindReadyKey(selectionPoolTypeKey);
+          }
+        }
+      };
+
+      const prewarmSeedQuote = async () => {
+        if (activeAmount || cancelled) return;
         const request = buildPreviewRequest({
           chainId,
           tokenIn,
@@ -1199,7 +1187,7 @@ export function SwapPage(props: SwapPageProps) {
         const cachedSeed = getCachedPreview(quoteKey);
         if (cachedSeed) {
           const cachedRate = buildQuoteRate(request, cachedSeed, 'seed');
-          if (cachedRate) setQuoteRate(cachedRate);
+          if (cachedRate && !cancelled) setQuoteRate(cachedRate);
           return;
         }
         const seedResult = await requestQuoteFromRegistry(
@@ -1218,24 +1206,42 @@ export function SwapPage(props: SwapPageProps) {
           { requestKey: quoteKey, signal: controller.signal },
         );
         const seedPreview = seedResult.preview;
-        if (!seedPreview) return;
+        if (!seedPreview || cancelled) return;
         const nextRate = buildQuoteRate(request, seedPreview, 'seed');
         if (!nextRate) return;
         setCachedPreview(quoteKey, seedPreview);
         setQuoteRate(nextRate);
         setSeedQuoteResult(seedResult.internalDetails ? seedResult : undefined);
         if (seedResult.internalDetails) setLastInternalQuoteResult(seedResult);
-      } catch (seedError) {
+      };
+
+      // selection-prewarm 只排一个 idle 任务；同批子任务并发启动，避免 seed 预询价等待池子类型检测。
+      const [poolKindResult, seedResult] = await Promise.allSettled([prewarmPoolKinds(), prewarmSeedQuote()]);
+      if (poolKindResult.status === 'rejected') {
+        // 池子类型预热失败时不让高频价格刷新走内部 fallback 检测，等待正式 quote 确认 source 后再刷新。
+        if (!cancelled) setSelectionPoolKinds({});
+      }
+      if (seedResult.status === 'rejected') {
         // seed 预询价只用于体感优化，失败不能打断用户正常手动询价。
-        if (!isAbortError(seedError)) return;
+        if (!isAbortError(seedResult.reason)) return;
       }
     });
 
     return () => {
+      cancelled = true;
       cancelWarmup();
       controller.abort();
     };
-  }, [chainId, tokenIn, tokenOut, activeAmount, slippageBps]);
+  }, [
+    activeAmount,
+    chainId,
+    selectionPoolTypeKey,
+    selectionPoolTypeTokens,
+    slippageBps,
+    tokenIn,
+    tokenOut,
+    tokenSelectionReady,
+  ]);
 
   useEffect(() => {
     setFinalQuote(undefined);
