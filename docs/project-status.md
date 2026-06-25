@@ -71,7 +71,6 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 模块 | 待做内容 |
 | --- | --- |
 | 内盘边界状态 | 已由 Handler 接管 owner / OpenFour `tokens()` / `tokenPhase()` 类型检测，前端保留募集币校正和核心交易提交；发射完成、募集结束、不可交易等状态仍需继续按真实样本补齐 |
-| Swap 刷新完全收敛 | 当前已使用全局调度器和 Multicall3 队列，quote/price、当前选择余额和关闭“节省 Gas”时授权预检已收敛到 `swap-refresh`；selection 的池子类型、缺失 metadata、seed 和测税前置 quote 已收敛到 idle 预热；交易后余额和非公用 token 当前价已收敛到 `post-tx-refresh` one-shot |
 | 多源最优报价 | 当前不做多源竞价，后续接更多内盘时再扩展 |
 | 多链网络选择恢复 | 当前网络选择暂只保留 BSC，后续恢复 Ethereum/Base/XLayer 等入口前需确认 RouteFi 或对应 source 可用性 |
 | 流动性追加仓位 | 当前添加流动性以新建/基础添加路径为主，继续添加到已有 V3/V4 仓位可单独规划 |

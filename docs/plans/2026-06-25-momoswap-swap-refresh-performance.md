@@ -90,7 +90,7 @@ export interface RefreshTaskHandle {
 }
 ```
 
-实现时需要保留简体中文注释，说明为什么只使用一个 timer、为什么默认跳过 in-flight。
+实现已保留简体中文注释，说明为什么只使用一个 timer、为什么默认跳过 in-flight。
 
 ---
 
@@ -324,17 +324,17 @@ RouteFi 普通兑换下，`simulateTokenTaxes` 的 UI 改为三段标签：
 ### Phase 3 - Swap 刷新主队列接入
 
 - 已执行：SwapPage 内正式 quote 轮询与 Handler 当前价轮询已收敛为一个 `swap-refresh:<chainId>:<priceKey>:<quoteKey>` scheduler 任务；正式首笔询价仍由输入 debounce 负责，后续刷新由 `swap-refresh` 同 tick 触发 quote 与 price。
-- `useTokenPricePolling` 作为共享 hook 仍被 Liquidity 页面使用；实现时要么把 hook 内部改为注册 scheduler 任务，要么为 Liquidity 明确注册独立 `liquidity-price-refresh` 任务，不能继续保留 hook 内部 `setInterval`。
+- 已执行：`useTokenPricePolling` 作为共享 hook 已改为注册 `globalRefreshScheduler` 任务，Liquidity 等复用方不再在 hook 内部创建业务 `setInterval`。
 - 已执行：`swap-refresh` 统一负责 quote、Handler 当前价；内盘税率随内盘 quote 的 `internalDetails` 返回展示。
 - 已执行：关闭“节省 Gas”时的 RouteFi/内盘主动授权预检、当前选择余额读取已并入 `swap-refresh` dirty 子任务，分别按 key 只执行一次；内盘首次确认 source 后的重报价会释放预检 key，恢复 `previewReady` 后重新执行。
-- 补上 `swap-refresh` 级别的 in-flight 跳过，避免 quote、当前价或 readiness 任一慢请求导致重叠刷新。
-- 将 RouteFi quote、Handler `getTokenPrices`、内盘 quote、内盘现价、内盘税率统一收敛进 `swap-refresh`，按当前 source 选择分支执行。
+- 已执行：`swap-refresh` 级别的 in-flight 跳过已启用，避免 quote、当前价或 readiness 任一慢请求导致重叠刷新。
+- 已执行：RouteFi quote、Handler `getTokenPrices`、内盘 quote、内盘现价、内盘税率已统一收敛进 `swap-refresh`，按当前 source 选择分支执行。
 - 已执行：`useTokenPricePolling` 和 `HandlerTokenPriceClient` 已支持传入 `poolKinds`，SwapPage 在 quote source 已确认后会传入已知 kind，避免稳定报价后的高频价格刷新重新触发池子类型检测。
 - 已执行：Swap 高频当前价在 source 未确定且 selection pool kind 未准备好时会延后刷新，避免 `swap-refresh` 重复触发 `getHandlerTokenPrices` 内部 fallback 检测；`getHandlerTokenPrices` 底层仍保留兼容 fallback，供 Liquidity 等未传入 `poolKinds` 的低频调用路径继续使用。
 - 已执行：将原 `tx-readiness` 合并为 `swap-refresh` 的 dirty 条件项：必要余额、需要授权预检时的 `allowance(owner, spender)`；metadata 已归入 selection-prewarm，不进入 1200ms 主刷新。
 - `allowance` 不做 1200ms 无条件轮询，只在 token/account/spender 变化、关闭“节省 Gas”、打开确认前、approve 成功后进入下一轮 `swap-refresh`。
 - 已执行：RouteFi quote 和 Handler 当前价在同一个 `swap-refresh` tick 内触发，并默认通过 `queueReadMulticall` 进入普通 `aggregate3` 队列；RouteFi / 内盘 final quote 的 `allowance` 读取也已默认进入 `queueReadMulticall`，关闭“节省 Gas”时的 RouteFi/内盘主动授权预检和当前选择余额读取触发时机已纳入 `swap-refresh`；metadata readiness 已归入 selection-prewarm。
-- RouteFi exactOut 已通过 WBNB -> USDT 同块 Multicall3 回归样本；实现时可与 exactIn 一样纳入 `swap-refresh` 普通 `aggregate3`。如果 exactOut item 失败，本轮按现有 exactOut 不可用逻辑展示错误，不回退 HTTP batch。
+- 已执行：RouteFi exactOut 已通过 WBNB -> USDT 同块 Multicall3 回归样本；exactOut 与 exactIn 一样纳入 `swap-refresh` 普通 `aggregate3`。如果 exactOut item 失败，本轮按现有 exactOut 不可用逻辑展示错误，不回退 HTTP batch。
 - 询价和现价轮询仍为 1200ms。
 
 ### Phase 4 - Handler 测税策略与 UI
