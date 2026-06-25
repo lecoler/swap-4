@@ -26,6 +26,63 @@ const selectionPromises = new Map<number, Promise<RuntimeRpcEndpoint[]>>();
 const selectedEndpoints = new Map<number, RuntimeRpcEndpoint[]>();
 const invalidationAttachedProviders = new WeakSet<Eip1193ReadProvider>();
 
+function summarizeProbeResult(result: RpcProbeResult) {
+  return {
+    id: result.endpoint.id,
+    kind: result.endpoint.kind,
+    source: result.endpoint.source,
+    ok: result.ok,
+    latencyMs: Math.round(result.latencyMs),
+    error: result.error,
+  };
+}
+
+function logRpcSelection(input: {
+  chainId: number;
+  candidates: RuntimeRpcEndpoint[];
+  results: RpcProbeResult[];
+  selected: RuntimeRpcEndpoint[];
+  durationMs: number;
+}): void {
+  if (!import.meta.env.DEV) return;
+  // 开发环境只输出脱敏后的 endpoint id，不输出完整 URL，避免 NodeReal key 进入控制台日志。
+  console.info('[rpc-selection] startup probe completed', {
+    chainId: input.chainId,
+    durationMs: Math.round(input.durationMs),
+    candidateCount: input.candidates.length,
+    results: input.results.map(summarizeProbeResult),
+    selected: input.selected.map((endpoint) => ({
+      id: endpoint.id,
+      kind: endpoint.kind,
+      source: endpoint.source,
+      label: endpoint.label,
+    })),
+  });
+}
+
+function logRpcSelectionFallback(input: {
+  chainId: number;
+  candidates: RuntimeRpcEndpoint[];
+  selected: RuntimeRpcEndpoint[];
+  durationMs: number;
+  error: unknown;
+}): void {
+  if (!import.meta.env.DEV) return;
+  // 整体测速超时或异常时仍回退到配置节点，并只输出脱敏后的候选摘要。
+  console.warn('[rpc-selection] startup probe fallback', {
+    chainId: input.chainId,
+    durationMs: Math.round(input.durationMs),
+    candidateCount: input.candidates.length,
+    error: input.error instanceof Error ? input.error.message : String(input.error),
+    selected: input.selected.map((endpoint) => ({
+      id: endpoint.id,
+      kind: endpoint.kind,
+      source: endpoint.source,
+      label: endpoint.label,
+    })),
+  });
+}
+
 function now(): number {
   return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
 }
@@ -178,16 +235,40 @@ export function startRpcSelection(input: {
   const existing = selectionPromises.get(input.chainId);
   if (existing) return existing;
 
+  const startedAt = now();
   const candidates = buildCandidates(input.chainId, input.injectedProvider);
   const promise = Promise.race([
     Promise.all(candidates.map((endpoint) => probeRpcEndpoint(endpoint, input.chainId))),
     timeoutPromise<RpcProbeResult[]>(GLOBAL_SELECTION_TIMEOUT_MS, 'RPC selection timeout'),
   ])
-    .then((results) => results.filter((result) => result.ok).sort((a, b) => a.latencyMs - b.latencyMs).map((result) => result.endpoint))
-    .catch(() => [])
-    .then((successful) => {
+    .then((results) => {
+      const successful = results
+        .filter((result) => result.ok)
+        .sort((a, b) => a.latencyMs - b.latencyMs)
+        .map((result) => result.endpoint);
       const fallbackEndpoints = candidates.filter((endpoint) => endpoint.kind !== 'injected');
       const nextEndpoints = successful.length ? successful : fallbackEndpoints;
+      logRpcSelection({
+        chainId: input.chainId,
+        candidates,
+        results,
+        selected: nextEndpoints,
+        durationMs: now() - startedAt,
+      });
+      return nextEndpoints;
+    })
+    .catch((error) => {
+      const fallbackEndpoints = candidates.filter((endpoint) => endpoint.kind !== 'injected');
+      logRpcSelectionFallback({
+        chainId: input.chainId,
+        candidates,
+        selected: fallbackEndpoints,
+        durationMs: now() - startedAt,
+        error,
+      });
+      return fallbackEndpoints;
+    })
+    .then((nextEndpoints) => {
       attachInjectedInvalidation(nextEndpoints);
       selectedEndpoints.set(input.chainId, nextEndpoints);
       // 只在启动阶段测速一次；后续 viem fallback 负责故障切换，不做持续 ranking。

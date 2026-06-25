@@ -12,6 +12,7 @@
 - 已新增 `src/wallet/allowance.ts`，RouteFi / 内盘 final quote 的 ERC20 `allowance(owner, spender)` 默认通过 `queueReadMulticall` 进入普通 `aggregate3` 队列；提交前或关闭“节省 Gas”的授权预检仍按本次所需输入判断是否需要授权。
 - 已新增 `src/rpc/value-multicall.ts`，Handler `simulateTokenTaxes` 通过 `aggregate3Value` 批量执行；每个唯一非常用 token item 传 `0.001 BNB`，顶层 `msg.value` 为 item value 之和，并显式传当前钱包 `account` 给 RPC 做余额校验。
 - 已新增/接入多 RPC 启动测速：`src/rpc/nodereal.ts`、`src/rpc/rpc-config.ts`、`src/rpc/rpc-selector.ts`、`src/rpc/public-read-client.ts`；支持 HTTP/WSS、NodeReal URL 拼接、env 配置、钱包注入 provider 候选和 `rank:false` fallback。
+- 已补充多 RPC 启动测速验收日志：开发环境会输出 `[rpc-selection] startup probe completed` / fallback 摘要，只展示脱敏 endpoint id，不输出完整 URL 或 NodeReal key；同时新增 `.env.example` 并忽略本地 `.env*`，避免 RPC key 被误提交。
 - 已新增 `src/wallet/gas-price-cache.ts`，首屏通过 `requestIdleCallback` 预热一次默认 gas price；设置弹层后续优先复用缓存，统一 read RPC 失败时再回退钱包节点。
 - 已扩展 `useTokenPricePolling` / `HandlerTokenPriceClient` 支持传入已知 Handler `poolKinds`；SwapPage 在 quote source 已确认后会把已知 RouteFi / 内盘 token kind 传给 Handler 当前价读取，减少稳定报价后的重复池子类型检测。
 - 已将 Swap 表单上下币余额读取改为优先 `readTokenBalancesInfoMulticall` 批量读取，提交 hash 返回和 receipt 确认后的余额刷新会复用同一批量路径；批量失败时回退单 token 读取。
