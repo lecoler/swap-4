@@ -10,6 +10,7 @@ import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx, waitForSubmitte
 import { requestQuoteFromRegistry } from '../quotes/quote-polling';
 import { buildRouteFiOnchainFinalQuote } from '../routefi/onchain/final-quote';
 import { buildNativeWrapFinalQuote } from '../quotes/native-wrap/native-wrap-final-quote';
+import { buildInternalFinalQuote } from '../quotes/internal/internal-trade-plan';
 import { readTokenBalance, readTokenBalancesInfoMulticall } from '../wallet/balances';
 import type { QuoteRequestContext, QuoteResult } from '../quotes/quote-source';
 import type { FinalQuote, PreviewQuote, Token } from '../routefi/types';
@@ -61,6 +62,10 @@ vi.mock('../routefi/onchain/final-quote', () => ({
 
 vi.mock('../quotes/native-wrap/native-wrap-final-quote', () => ({
   buildNativeWrapFinalQuote: vi.fn(),
+}));
+
+vi.mock('../quotes/internal/internal-trade-plan', () => ({
+  buildInternalFinalQuote: vi.fn(),
 }));
 
 vi.mock('../wallet/balances', () => ({
@@ -261,6 +266,10 @@ function mockNativeWrapFinalQuote(finalQuote: FinalQuote = defaultFinalQuote): v
   vi.mocked(buildNativeWrapFinalQuote).mockResolvedValue(finalQuote);
 }
 
+function mockInternalFinalQuote(finalQuote: FinalQuote = defaultFinalQuote): void {
+  vi.mocked(buildInternalFinalQuote).mockResolvedValue(finalQuote);
+}
+
 function createFetchMock(_tokenList = [bnb, usdt], _finalQuote?: Record<string, unknown>) {
   return vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
@@ -333,6 +342,8 @@ describe('SwapPage quote timing', () => {
     mockRouteFiFinalQuote();
     vi.mocked(buildNativeWrapFinalQuote).mockReset();
     mockNativeWrapFinalQuote();
+    vi.mocked(buildInternalFinalQuote).mockReset();
+    mockInternalFinalQuote();
     handlerTaxMock.simulate.mockReset();
     handlerTaxMock.simulate.mockResolvedValue({
       status: 'success',
@@ -1357,6 +1368,68 @@ describe('SwapPage quote timing', () => {
       expect.any(Object),
     ));
     expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the approve button proactively for internal quotes when gas saving is off', async () => {
+    const approvalFinalQuote: FinalQuote = {
+      finalQuoteId: 'fq_internal_approval',
+      needApprove: true,
+      approveTx: {
+        to: '0x2222222222222222222222222222222222222222',
+        data: '0x1234',
+      },
+      swapTx: {
+        to: '0x3333333333333333333333333333333333333333',
+        data: '0x5678',
+      },
+    };
+    mockInternalFinalQuote(approvalFinalQuote);
+    vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) => ({
+      ...mockQuoteResult(context, options.requestKey),
+      sourceId: 'fourmeme',
+      routeLabel: 'FourMeme',
+      internalDetails: {
+        kind: 'fourmeme',
+        progressRate: 30,
+        status: 0,
+      },
+    }));
+    saveCustomToken(taxedToken);
+    storeTokenSelection(56, taxedToken, usdt);
+    const fetcher = createFetchMock([bnb, usdt, taxedToken]);
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_200);
+    });
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_200);
+    });
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await flushEffects();
+
+    expect(buildInternalFinalQuote).toHaveBeenCalled();
+    expect(screen.getByText('授权 TAX')).toBeTruthy();
+    expect(buildRouteFiOnchainFinalQuote).not.toHaveBeenCalled();
   });
 
   it('splits approve and swap when EIP-5792 atomic batch is unsupported', async () => {

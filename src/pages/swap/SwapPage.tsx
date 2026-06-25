@@ -584,12 +584,13 @@ export function SwapPage(props: SwapPageProps) {
   }, [chainId, editedSide, hasActiveAmount, payAmount, receiveAmount, slippageBps, tokenIn, tokenOut, wallet?.account]);
   const quotePollingSubmitting =
     status === 'finalLoading' ||
+    status === 'approveReady' ||
     status === 'approving' ||
     status === 'readyToSwap' ||
     status === 'batchSubmitting' ||
     status === 'swapSubmitting';
   const readinessPrecheckKey = useMemo(() => {
-    if (!wallet || !tokenIn || !tokenOut || !quoteResult || quoteResult.sourceId !== 'routefi') return '';
+    if (!wallet || !tokenIn || !tokenOut || !quoteResult || quoteResult.sourceId === 'native-wrap') return '';
     if (!isPreviewFresh || batchSettings.gasSavingEnabled || status !== 'previewReady') return '';
     if (quoteResult.requestKey !== currentQuoteKey) return '';
     const approvalAmount =
@@ -602,6 +603,7 @@ export function SwapPage(props: SwapPageProps) {
       currentQuoteKey,
       tokenIn.address.toLowerCase(),
       tokenOut.address.toLowerCase(),
+      quoteResult.sourceId,
       wallet.account.toLowerCase(),
       routeFiExecutionMode,
       approvalAmount,
@@ -732,7 +734,10 @@ export function SwapPage(props: SwapPageProps) {
         setInternalModeKind(result.internalDetails?.kind);
         setPreviewKey(requestKey);
         setExecutablePreviewKey(requestKey);
-        setStatus(resolveQuoteReadyStatus(result));
+        if (latestSwapStatusRef.current !== 'approveReady') {
+          // 已经完成主动授权预检时，自动 quote 刷新不能把按钮降级；授权后会重新构造 final quote。
+          setStatus(resolveQuoteReadyStatus(result));
+        }
         setEstimatedQuoteActive(false);
         const nextRate = buildQuoteRate(result.previewRequest, result.preview, 'confirmed');
         if (nextRate) setQuoteRate(nextRate);
@@ -766,10 +771,19 @@ export function SwapPage(props: SwapPageProps) {
           routeFiExecutionMode,
         });
         if (stopped || readinessPrecheckKeyRef.current !== readinessPrecheckKey) return;
-        if (!sameSwapAsyncContext(readinessContext, latestSwapAsyncContextRef.current)) return;
-        if (latestSwapStatusRef.current !== 'previewReady') return;
+        if (!sameSwapAsyncContext(readinessContext, latestSwapAsyncContextRef.current)) {
+          // 输入、代币或钱包已变化时释放本次 dirty key，避免旧预检占住新上下文的重试机会。
+          if (readinessPrecheckKeyRef.current === readinessPrecheckKey) readinessPrecheckKeyRef.current = '';
+          return;
+        }
+        if (latestSwapStatusRef.current !== 'previewReady') {
+          // 内盘 source 首次确认时可能触发一次模式切换重报价；等 previewReady 恢复后再执行同一个预检 key。
+          if (readinessPrecheckKeyRef.current === readinessPrecheckKey) readinessPrecheckKeyRef.current = '';
+          return;
+        }
         if (nextFinalQuote.needApprove) {
           setFinalQuote(nextFinalQuote);
+          latestSwapStatusRef.current = 'approveReady';
           setStatus('approveReady');
         } else {
           // 不需要授权时不缓存 swap calldata；用户点击交易时再用最新 quote 构造 final quote。
@@ -805,7 +819,9 @@ export function SwapPage(props: SwapPageProps) {
     };
 
     const runSwapRefresh = async () => {
-      await Promise.allSettled([refreshQuote(), refreshPrices(), refreshReadinessPrecheck(), refreshBalancesDirty()]);
+      await Promise.allSettled([refreshQuote(), refreshPrices(), refreshBalancesDirty()]);
+      // readiness 依赖当前 quote 状态；放在本 tick 末尾，避免 quote 刷新后把 approveReady 覆盖回 previewReady。
+      await refreshReadinessPrecheck();
     };
 
     // 首轮只补当前价，正式首笔询价仍由输入 debounce 逻辑负责，避免重复抢跑 quote。
@@ -1268,6 +1284,8 @@ export function SwapPage(props: SwapPageProps) {
 
   useEffect(() => {
     setFinalQuote(undefined);
+    // 清理旧 finalQuote 时同步释放主动授权预检 key；内盘模式切换重报价后需要允许同 key 重新预检。
+    readinessPrecheckKeyRef.current = '';
     setExecutablePreviewKey('');
     setError('');
     clearQuoteBlockingMessage();
@@ -1373,7 +1391,10 @@ export function SwapPage(props: SwapPageProps) {
         if (nextRate) setQuoteRate(nextRate);
         if (quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(nextPreview, tokenOut));
         else setPayAmount(previewInput(nextPreview, tokenIn));
-        setStatus(resolveQuoteReadyStatus(quoteResult));
+        if (latestSwapStatusRef.current !== 'approveReady') {
+          // 自动 quote 返回不能降级已经完成的主动授权预检；点击授权后会再次复查 allowance。
+          setStatus(resolveQuoteReadyStatus(quoteResult));
+        }
       } catch (quoteError) {
         if (isAbortError(quoteError)) {
           finishQuoteTiming(timing, {
