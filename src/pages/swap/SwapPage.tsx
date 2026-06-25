@@ -286,12 +286,17 @@ function sameTokenAddress(a: string | undefined, b: string | undefined): boolean
 function buildKnownHandlerPoolKinds(
   tokens: Array<Token | undefined>,
   result: QuoteResult | undefined,
+  prewarmedPoolKinds?: Record<string, HandlerPoolKind>,
 ): Record<string, HandlerPoolKind> | undefined {
-  if (!result) return undefined;
   const output: Record<string, HandlerPoolKind> = {};
+  for (const [address, kind] of Object.entries(prewarmedPoolKinds ?? {})) {
+    output[address.toLowerCase()] = kind;
+  }
+  if (!result) return Object.keys(output).length ? output : undefined;
   for (const token of tokens) {
     if (!token) continue;
-    output[token.address.toLowerCase()] = 'routefi';
+    const address = token.address.toLowerCase();
+    output[address] = output[address] ?? 'routefi';
   }
   if (result.internalDetails?.availableTokenAddress) {
     // source 已确认后才把主内盘 token 标记为内盘；source 未确认时仍交给 Handler 检测，避免误判。
@@ -303,6 +308,19 @@ function buildKnownHandlerPoolKinds(
 function refreshTokenFromList(token: Token | undefined, tokens: Token[]): Token | undefined {
   if (!token) return undefined;
   return tokens.find((item) => sameTokenAddress(item.address, token.address)) ?? token;
+}
+
+function uniqueNonCommonHandlerTokens(tokens: Array<Token | undefined>): Token[] {
+  const output: Token[] = [];
+  const seen = new Set<string>();
+  for (const token of tokens) {
+    if (!token || isCommonToken(token) || token.address.toLowerCase() === ZERO_ADDRESS) continue;
+    const address = token.address.toLowerCase();
+    if (seen.has(address)) continue;
+    seen.add(address);
+    output.push(token);
+  }
+  return output;
 }
 
 async function resolveRaisedToken(
@@ -411,6 +429,7 @@ export function SwapPage(props: SwapPageProps) {
   const [estimatedQuoteActive, setEstimatedQuoteActive] = useState(false);
   const [quotePollingActive, setQuotePollingActive] = useState(false);
   const [finalQuote, setFinalQuote] = useState<FinalQuote>();
+  const [selectionPoolKinds, setSelectionPoolKinds] = useState<Record<string, HandlerPoolKind>>({});
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [priceRefreshKey, setPriceRefreshKey] = useState(0);
   const [handlerTaxDetails, setHandlerTaxDetails] = useState<HandlerTaxResult | null>(null);
@@ -527,9 +546,20 @@ export function SwapPage(props: SwapPageProps) {
       ? getNativeWrapPair(chainId, tokenIn, tokenOut)
       : undefined;
   const submitText = nativeWrapSubmitText(nativeWrapPair, tokenIn);
+  const selectionPoolTypeTokens = useMemo(
+    () => uniqueNonCommonHandlerTokens([tokenIn, tokenOut]),
+    [tokenIn, tokenOut],
+  );
+  const selectionPoolTypeKey = useMemo(
+    () =>
+      selectionPoolTypeTokens.length
+        ? `${chainId}:${selectionPoolTypeTokens.map((token) => token.address.toLowerCase()).sort().join(',')}`
+        : '',
+    [chainId, selectionPoolTypeTokens],
+  );
   const knownPricePoolKinds = useMemo(
-    () => buildKnownHandlerPoolKinds([tokenIn, tokenOut], displayQuoteResult),
-    [displayQuoteResult, tokenIn, tokenOut],
+    () => buildKnownHandlerPoolKinds([tokenIn, tokenOut], displayQuoteResult, selectionPoolKinds),
+    [displayQuoteResult, selectionPoolKinds, tokenIn, tokenOut],
   );
   const activePriceTokens = useMemo(
     () => [tokenIn, tokenOut].filter((token): token is Token => Boolean(token)),
@@ -864,7 +894,7 @@ export function SwapPage(props: SwapPageProps) {
         wallet: activeWallet,
         tokenIn,
         tokenOut,
-        poolKinds: buildKnownHandlerPoolKinds([tokenIn, tokenOut], quoteResult ?? displayQuoteResult),
+        poolKinds: buildKnownHandlerPoolKinds([tokenIn, tokenOut], quoteResult ?? displayQuoteResult, selectionPoolKinds),
       };
       const handle = postTxRefreshHandleRef.current;
       if (handle) handle.runNow();
@@ -940,6 +970,32 @@ export function SwapPage(props: SwapPageProps) {
     if (tokenIn.chainId !== chainId || tokenOut.chainId !== chainId) return;
     storeTokenSelection(chainId, tokenIn, tokenOut);
   }, [chainId, tokenIn, tokenOut, tokenSelectionReady]);
+
+  useEffect(() => {
+    if (!tokenSelectionReady) return undefined;
+    setSelectionPoolKinds({});
+    if (!selectionPoolTypeTokens.length || !selectionPoolTypeKey) return undefined;
+
+    let cancelled = false;
+    const cancelWarmup = scheduleSeedQuoteWarmup(async () => {
+      if (document.visibilityState === 'hidden') return;
+      try {
+        const { detectHandlerPoolTypes } = await import('../../handler/handler-pool-types');
+        const detected = await detectHandlerPoolTypes({
+          chainId,
+          tokens: selectionPoolTypeTokens.map((token) => token.address),
+        });
+        if (!cancelled) setSelectionPoolKinds(detected);
+      } catch {
+        if (!cancelled) setSelectionPoolKinds({});
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      cancelWarmup();
+    };
+  }, [chainId, selectionPoolTypeKey, selectionPoolTypeTokens, tokenSelectionReady]);
 
   useEffect(() => {
     if (!tokenSelectionReady || !tokenIn || !tokenOut || chainId !== 56) return;

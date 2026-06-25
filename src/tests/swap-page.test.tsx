@@ -22,6 +22,10 @@ const handlerTaxMock = vi.hoisted(() => ({
   simulateBatch: vi.fn(),
 }));
 
+const handlerPoolTypesMock = vi.hoisted(() => ({
+  detect: vi.fn(),
+}));
+
 const gasPriceCacheMock = vi.hoisted(() => ({
   getCachedDefaultGasPriceWei: vi.fn(),
   loadDefaultGasPriceWei: vi.fn(),
@@ -74,6 +78,14 @@ vi.mock('../handler/handler-tax', async (importOriginal) => {
     ...actual,
     simulateHandlerTokenTax: handlerTaxMock.simulate,
     simulateHandlerTokenTaxes: handlerTaxMock.simulateBatch,
+  };
+});
+
+vi.mock('../handler/handler-pool-types', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../handler/handler-pool-types')>();
+  return {
+    ...actual,
+    detectHandlerPoolTypes: handlerPoolTypesMock.detect,
   };
 });
 
@@ -341,6 +353,8 @@ describe('SwapPage quote timing', () => {
         statusBits: 7,
       },
     });
+    handlerPoolTypesMock.detect.mockReset();
+    handlerPoolTypesMock.detect.mockResolvedValue({});
     vi.spyOn(console, 'debug').mockImplementation(() => undefined);
   });
 
@@ -821,6 +835,36 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('604.8');
+  });
+
+  it('prewarms Handler pool type only for non-common selected tokens after browser idle', async () => {
+    saveCustomToken(taxedToken);
+    storeTokenSelection(56, bnb, taxedToken, localStorage);
+    const fetcher = createFetchMock([bnb, taxedToken]);
+    const idleCallbacks: IdleRequestCallback[] = [];
+    const requestIdleCallback = vi.fn((callback: IdleRequestCallback) => {
+      idleCallbacks.push(callback);
+      return idleCallbacks.length;
+    });
+    vi.stubGlobal('requestIdleCallback', requestIdleCallback);
+    vi.stubGlobal('cancelIdleCallback', vi.fn());
+    vi.stubGlobal('fetch', fetcher);
+
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    await waitFor(() => expect(requestIdleCallback).toHaveBeenCalled());
+
+    await act(async () => {
+      for (const callback of idleCallbacks) {
+        callback({ didTimeout: false, timeRemaining: () => 50 });
+      }
+    });
+    await flushEffects();
+
+    expect(handlerPoolTypesMock.detect).toHaveBeenCalledWith({
+      chainId: 56,
+      tokens: [taxedToken.address],
+    });
   });
 
   it('records a submitted trade without confirming critical risk', async () => {

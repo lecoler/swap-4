@@ -5,6 +5,7 @@ import { normalizeOpenFourRuntime, type OpenFourRuntime } from './openfour-mappe
 import { createInternalPublicClient } from './internal-public-client';
 import { BSC_CHAIN_ID } from './internal-raised-tokens';
 import { getWrappedNative } from '../../tokens/wrapped-native';
+import { isCommonToken } from '../../tokens/common-tokens';
 import { ZERO_ADDRESS } from '../../config/chains';
 import { detectHandlerPoolTypes } from '../../handler/handler-pool-types';
 import type { HandlerPoolKind } from '../../handler/handler-types';
@@ -146,11 +147,15 @@ async function readRaisedAddress(kind: InternalPoolKind, chainId: number, mainTo
 
 async function detectMainTokens(context: InternalPoolContext): Promise<DetectedMainToken[]> {
   if (context.chainId !== BSC_CHAIN_ID) return [];
+  const detectionTokens = [context.inputToken, context.outputToken].filter(
+    (token) => !isCommonToken(token) && !sameAddress(token.address, ZERO_ADDRESS),
+  );
+  if (!detectionTokens.length) return [];
   let detected: Record<string, HandlerPoolKind>;
   try {
     detected = await detectHandlerPoolTypes({
       chainId: context.chainId,
-      tokens: [context.inputToken.address, context.outputToken.address],
+      tokens: detectionTokens.map((token) => token.address),
     });
   } catch {
     // Handler 是唯一池子类型判断来源；失败时本轮不确认任何内盘。

@@ -126,7 +126,7 @@ describe('internal pool resolver', () => {
 
     expect(detectHandlerPoolTypesMock).toHaveBeenCalledWith({
       chainId: 56,
-      tokens: [candidateToken.address, usdt.address],
+      tokens: [candidateToken.address],
     });
     expect(readContractMock).toHaveBeenCalledWith(expect.objectContaining({ functionName: '_tokenInfos' }));
     expect(readContractMock).not.toHaveBeenCalledWith(expect.objectContaining({ functionName: 'owner' }));
