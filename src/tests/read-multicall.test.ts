@@ -1,0 +1,83 @@
+import { encodeFunctionResult } from 'viem';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { clearReadMulticallQueueForTests, queueReadMulticall, readMulticall } from '../rpc/read-multicall';
+
+const aggregate3Abi = [
+  {
+    type: 'function',
+    name: 'aggregate3',
+    stateMutability: 'payable',
+    inputs: [],
+    outputs: [
+      {
+        name: 'returnData',
+        type: 'tuple[]',
+        components: [
+          { name: 'success', type: 'bool' },
+          { name: 'returnData', type: 'bytes' },
+        ],
+      },
+    ],
+  },
+] as const;
+
+describe('readMulticall', () => {
+  afterEach(() => {
+    clearReadMulticallQueueForTests();
+    vi.useRealTimers();
+  });
+
+  it('calls Multicall3 aggregate3 and decodes item results', async () => {
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: aggregate3Abi,
+        functionName: 'aggregate3',
+        result: [{ success: true, returnData: '0x1234' }],
+      }),
+    });
+
+    const result = await readMulticall({
+      chainId: 56,
+      calls: [{ target: '0x1111111111111111111111111111111111111111', allowFailure: false, callData: '0xabcd' }],
+      client: { call },
+    });
+
+    expect(call).toHaveBeenCalledWith(expect.objectContaining({
+      to: '0xcA11bde05977b3631167028862bE2a173976CA11',
+    }));
+    expect(result).toEqual([{ success: true, returnData: '0x1234' }]);
+  });
+
+  it('batches queued calls into one aggregate3 flush', async () => {
+    vi.useFakeTimers();
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: aggregate3Abi,
+        functionName: 'aggregate3',
+        result: [
+          { success: true, returnData: '0xaaaa' },
+          { success: true, returnData: '0xbbbb' },
+        ],
+      }),
+    });
+    const first = queueReadMulticall({
+      chainId: 56,
+      target: '0x1111111111111111111111111111111111111111',
+      callData: '0xaaaa',
+      client: { call },
+    });
+    const second = queueReadMulticall({
+      chainId: 56,
+      target: '0x2222222222222222222222222222222222222222',
+      callData: '0xbbbb',
+      client: { call },
+    });
+
+    await vi.runOnlyPendingTimersAsync();
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      { success: true, returnData: '0xaaaa' },
+      { success: true, returnData: '0xbbbb' },
+    ]);
+    expect(call).toHaveBeenCalledOnce();
+  });
+});

@@ -2,10 +2,10 @@ import { decodeFunctionResult, encodeFunctionData, formatUnits, type Hex } from 
 import { ZERO_ADDRESS } from '../config/chains';
 import type { Token } from '../routefi/types';
 import { handlerAbi } from './handler-abi';
-import { createHandlerPublicClient } from './handler-client';
 import { getHandlerAddress, isHandlerSupportedChain } from './handler-config';
 import { detectHandlerPoolTypes, handlerPriceKindFromPoolKind } from './handler-pool-types';
 import type { HandlerPoolKind, HandlerPriceRequest } from './handler-types';
+import { queueReadMulticall } from '../rpc/read-multicall';
 
 type HandlerPriceClient = {
   call(input: { to: `0x${string}`; data: Hex }): Promise<{ data?: Hex }>;
@@ -84,20 +84,20 @@ async function loadHandlerTokenPrices(input: {
   const requests = buildHandlerPriceRequests(uniqueTokens, poolKinds);
   if (!requests.length) return {};
 
-  const client = input.client ?? createHandlerPublicClient(input.chainId);
   const data = encodeFunctionData({
     abi: handlerAbi,
     functionName: 'getTokenPrices',
     args: [requests],
   });
 
-  // getTokenPrices 不是 view；这里必须用 eth_call/client.call，不能包进 Multicall3。
-  const response = await client.call({ to: handlerAddress, data });
-  if (!response.data || response.data === '0x') return {};
+  const responseData = input.client
+    ? (await input.client.call({ to: handlerAddress, data })).data
+    : (await queueReadMulticall({ chainId: input.chainId, target: handlerAddress, callData: data })).returnData;
+  if (!responseData || responseData === '0x') return {};
   const decoded = decodeFunctionResult({
     abi: handlerAbi,
     functionName: 'getTokenPrices',
-    data: response.data,
+    data: responseData,
   }) as readonly bigint[];
 
   const output: Record<string, number> = {};

@@ -1,4 +1,5 @@
 import { QUOTE_ENGINE_ABI } from '../routefi/onchain/abi';
+import { decodeFunctionResult, encodeFunctionData } from 'viem';
 import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
 import { decodeQuoteReason } from '../routefi/onchain/errors';
 import { inferOnchainFeeMode, FeeMode } from '../routefi/onchain/fee-mode';
@@ -11,7 +12,7 @@ import type {
 } from '../routefi/onchain/types';
 import type { Address, FeeMode as PreviewFeeMode, PreviewQuote, PreviewRequest, RouteInfo } from '../routefi/types';
 import { decimalToUnits } from '../swap/amount';
-import { createPublicReadClient } from '../rpc/public-read-client';
+import { queueReadMulticall } from '../rpc/read-multicall';
 import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult, QuoteSource } from './quote-source';
 import { QuoteUnsupportedError, toRouteFiQuoteSide } from './quote-source';
 
@@ -54,13 +55,14 @@ export class RouteFiOnchainQuoteSource implements QuoteSource {
 
     const params = buildQuoteParams(context);
     const functionName: QuoteFunctionName = context.quoteSide === 'exactIn' ? 'quoteBestExactInput' : 'quoteBestExactOutput';
-    const publicClient = await this.getPublicClient(context.chainId);
-    const { result: quote } = await publicClient.simulateContract({
-      address: config.contracts.quoteEngine,
-      abi: QUOTE_ENGINE_ABI,
-      functionName,
-      args: [params, context.slippageBps],
-    });
+    const quote = this.options.publicClient
+      ? (await this.options.publicClient.simulateContract({
+          address: config.contracts.quoteEngine,
+          abi: QUOTE_ENGINE_ABI,
+          functionName,
+          args: [params, context.slippageBps],
+        })).result
+      : await quoteViaMulticall(context.chainId, config.contracts.quoteEngine, functionName, params, context.slippageBps);
 
     if (!quote.ok) throw new Error(readQuoteFailureReason(quote));
 
@@ -85,11 +87,30 @@ export class RouteFiOnchainQuoteSource implements QuoteSource {
       raw,
     };
   }
+}
 
-  private async getPublicClient(chainId: number): Promise<RouteFiOnchainPublicClient> {
-    if (this.options.publicClient) return this.options.publicClient;
-    return createPublicReadClient(chainId) as unknown as RouteFiOnchainPublicClient;
-  }
+async function quoteViaMulticall(
+  chainId: number,
+  quoteEngine: Address,
+  functionName: QuoteFunctionName,
+  params: QuoteParams,
+  slippageBps: number,
+): Promise<RouteFiOnchainQuoteResult> {
+  const callData = encodeFunctionData({
+    abi: QUOTE_ENGINE_ABI,
+    functionName,
+    args: [params, slippageBps],
+  });
+  const result = await queueReadMulticall({
+    chainId,
+    target: quoteEngine,
+    callData,
+  });
+  return decodeFunctionResult({
+    abi: QUOTE_ENGINE_ABI,
+    functionName,
+    data: result.returnData,
+  }) as RouteFiOnchainQuoteResult;
 }
 
 function buildQuoteParams(context: QuoteRequestContext): QuoteParams {
