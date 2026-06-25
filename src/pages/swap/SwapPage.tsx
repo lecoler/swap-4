@@ -29,7 +29,6 @@ import {
 import { buildPreviewRequest } from '../../swap/quote-mapping';
 import { quoteSideFromEditedSide, type EditedSide } from '../../swap/quote-mode';
 import { resolveStoredTokenSelection, storeTokenSelection } from '../../swap/token-selection';
-import { finishQuoteTiming, startQuoteTiming } from '../../swap/quote-timing';
 import { resolveSeedAmount } from '../../swap/seed-amount';
 import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../swap/slippage';
 import type { SwapStatus } from '../../swap/swap-machine';
@@ -463,23 +462,31 @@ async function readSwapPairBalances(input: {
   tokenIn?: Token;
   tokenOut?: Token;
 }): Promise<SwapPairBalanceResult> {
-  const { readTokenBalance, readTokenBalancesInfoMulticall } = await import('../../wallet/balances');
+  const { readTokenBalance, readTokenBalancesInfoMulticall, readTokenBalancesInfoQueuedMulticall } = await import('../../wallet/balances');
   const balanceTokens = Array.from(
     new Map([input.tokenIn, input.tokenOut].filter((token): token is Token => Boolean(token)).map((token) => [tokenKey(token), token])).values(),
   );
   try {
-    // 交易前后只关心当前上下币，优先用 Multicall3 合并 ERC20 balanceOf，失败再回退单读。
-    const balanceInfo = await readTokenBalancesInfoMulticall(input.wallet.account, balanceTokens);
+    // Swap 刷新路径优先进入统一读队列，方便与 quote、price、allowance 合并为同一个 aggregate3。
+    const balanceInfo = await readTokenBalancesInfoQueuedMulticall(input.wallet.account, balanceTokens);
     return {
       payBalance: input.tokenIn ? balanceInfo[tokenKey(input.tokenIn)]?.formatted : undefined,
       receiveBalance: input.tokenOut ? balanceInfo[tokenKey(input.tokenOut)]?.formatted : undefined,
     };
   } catch {
-    const [payBalance, receiveBalance] = await Promise.all([
-      input.tokenIn ? readTokenBalance(input.wallet.account, input.tokenIn) : Promise.resolve(undefined),
-      input.tokenOut ? readTokenBalance(input.wallet.account, input.tokenOut) : Promise.resolve(undefined),
-    ]);
-    return { payBalance, receiveBalance };
+    try {
+      const balanceInfo = await readTokenBalancesInfoMulticall(input.wallet.account, balanceTokens);
+      return {
+        payBalance: input.tokenIn ? balanceInfo[tokenKey(input.tokenIn)]?.formatted : undefined,
+        receiveBalance: input.tokenOut ? balanceInfo[tokenKey(input.tokenOut)]?.formatted : undefined,
+      };
+    } catch {
+      const [payBalance, receiveBalance] = await Promise.all([
+        input.tokenIn ? readTokenBalance(input.wallet.account, input.tokenIn) : Promise.resolve(undefined),
+        input.tokenOut ? readTokenBalance(input.wallet.account, input.tokenOut) : Promise.resolve(undefined),
+      ]);
+      return { payBalance, receiveBalance };
+    }
   }
 }
 
@@ -527,6 +534,8 @@ export function SwapPage(props: SwapPageProps) {
   const postTxRefreshPendingRef = useRef(false);
   const postTxRefreshHandleRef = useRef<RefreshTaskHandle | null>(null);
   const postTxRefreshSnapshotRef = useRef<PostTxRefreshSnapshot | null>(null);
+  const swapRefreshHandleRef = useRef<RefreshTaskHandle | null>(null);
+  const pendingSwapRefreshRunKeyRef = useRef('');
   const balanceDirtyKeyRef = useRef('');
   const readinessPrecheckKeyRef = useRef('');
   const handlerTaxRunKeyRef = useRef('');
@@ -742,15 +751,18 @@ export function SwapPage(props: SwapPageProps) {
     let stopped = false;
     let quoteController: AbortController | undefined;
     const intervalMs = hasActiveAmount ? PRICE_ACTIVE_POLL_INTERVAL_MS : PRICE_IDLE_POLL_INTERVAL_MS;
-    const quoteCanRefresh = () =>
-      canPollQuote({
-        enabled: isPreviewFresh,
+    const quoteCanRefresh = () => {
+      const initialQuoteReady = hasActiveAmount && Boolean(currentQuoteKey) && status === 'previewLoading';
+      const quoteInputReady = isPreviewFresh || initialQuoteReady;
+      return canPollQuote({
+        enabled: quoteInputReady,
         pageVisible: true,
         hasActiveAmount,
-        inputIdle: isPreviewFresh,
+        inputIdle: quoteInputReady,
         submitting: quotePollingSubmitting,
-        estimatedQuoteActive,
+        estimatedQuoteActive: initialQuoteReady ? false : estimatedQuoteActive,
       });
+    };
 
     const refreshPrices = async () => {
       if (!hasActiveAmount || !activePriceTokens.length || !tokenPriceKey) return;
@@ -793,8 +805,27 @@ export function SwapPage(props: SwapPageProps) {
         if (nextRate) setQuoteRate(nextRate);
         if (result.previewRequest.quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(result.preview, tokenOut));
         else setPayAmount(previewInput(result.preview, tokenIn));
-      } catch {
-        // 轮询失败保持静默，避免扰动用户当前看到的报价。
+      } catch (quoteError) {
+        if (isAbortError(quoteError)) return;
+        if (latestSwapStatusRef.current === 'previewLoading' || previewKey !== requestKey) {
+          const message = friendlyError(quoteError);
+          setStatus('quoteUnavailable');
+          setQuoteBlockingMessage(message);
+          setError('');
+          setPreview(undefined);
+          setQuoteResult(undefined);
+          setLastInternalQuoteResult(undefined);
+          setInternalModeKind(undefined);
+          setPreviewKey('');
+          setExecutablePreviewKey('');
+          setCurrentQuoteKey('');
+          setFinalQuote(undefined);
+          setQuoteRate(undefined);
+          setEstimatedQuoteActive(false);
+          // 首笔询价失败时清空派生数量，避免旧估算被误认为当前可执行报价。
+          if (pollingQuoteContext.quoteSide === 'exactIn') setReceiveAmount('');
+          else setPayAmount('');
+        }
       } finally {
         quoteController = undefined;
         setQuotePollingActive(false);
@@ -869,9 +900,7 @@ export function SwapPage(props: SwapPageProps) {
     };
 
     const runSwapRefresh = async () => {
-      await Promise.allSettled([refreshQuote(), refreshPrices(), refreshBalancesDirty()]);
-      // readiness 依赖当前 quote 状态；放在本 tick 末尾，避免 quote 刷新后把 approveReady 覆盖回 previewReady。
-      await refreshReadinessPrecheck();
+      await Promise.allSettled([refreshQuote(), refreshPrices(), refreshBalancesDirty(), refreshReadinessPrecheck()]);
     };
 
     // 当前价只跟随 swap-refresh 批次刷新，避免输入金额时额外产生独立 Handler 价格请求。
@@ -895,8 +924,15 @@ export function SwapPage(props: SwapPageProps) {
       skipIfInFlight: true,
       dependencyKey: () => `${tokenPriceKey}:${currentQuoteKey}:${hasActiveAmount}:${isPreviewFresh}:${readinessPrecheckKey}:${balanceDirtyKey}`,
     });
+    swapRefreshHandleRef.current = handle;
+    if (currentQuoteKey && pendingSwapRefreshRunKeyRef.current === currentQuoteKey) {
+      pendingSwapRefreshRunKeyRef.current = '';
+      // 输入 debounce 到期但任务尚未注册时，注册完成后立即补跑首个 swap-refresh。
+      handle.runNow();
+    }
     return () => {
       stopped = true;
+      if (swapRefreshHandleRef.current === handle) swapRefreshHandleRef.current = null;
       handle.unregister();
       setQuotePollingActive(false);
       quoteController?.abort();
@@ -911,10 +947,12 @@ export function SwapPage(props: SwapPageProps) {
     isPreviewFresh,
     knownPricePoolKinds,
     pollingQuoteContext,
+    previewKey,
     quotePollingSubmitting,
     quoteResult,
     readinessPrecheckKey,
     routeFiExecutionMode,
+    status,
     tokenIn,
     tokenOut,
     tokenPriceKey,
@@ -1404,6 +1442,7 @@ export function SwapPage(props: SwapPageProps) {
     setQuoteResult(undefined);
 
     if (!tokenIn || !tokenOut) {
+      pendingSwapRefreshRunKeyRef.current = '';
       return;
     }
     if (internalModeKind === 'flap' && editedSide === 'receive') {
@@ -1411,6 +1450,7 @@ export function SwapPage(props: SwapPageProps) {
       setPreview(undefined);
       setReceiveAmount('');
       setEstimatedQuoteActive(false);
+      pendingSwapRefreshRunKeyRef.current = '';
       return;
     }
     if (!activeAmount || Number(activeAmount) <= 0) {
@@ -1421,6 +1461,7 @@ export function SwapPage(props: SwapPageProps) {
       setCurrentQuoteKey('');
       setExecutablePreviewKey('');
       setEstimatedQuoteActive(false);
+      pendingSwapRefreshRunKeyRef.current = '';
       return;
     }
 
@@ -1445,14 +1486,13 @@ export function SwapPage(props: SwapPageProps) {
       setCurrentQuoteKey('');
       setExecutablePreviewKey('');
       setEstimatedQuoteActive(false);
+      pendingSwapRefreshRunKeyRef.current = '';
       return;
     }
     const quoteKey = buildQuoteCacheKey(request);
     setCurrentQuoteKey(quoteKey);
 
-    // 只接受当前输入对应的 preview，旧请求晚返回时不允许覆盖 UI 状态。
     let cancelled = false;
-    const controller = new AbortController();
     setStatus('previewLoading');
     const cachedPreview = getCachedPreview(quoteKey);
     if (cachedPreview) {
@@ -1461,97 +1501,21 @@ export function SwapPage(props: SwapPageProps) {
       if (quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(cachedPreview, tokenOut));
       else setPayAmount(previewInput(cachedPreview, tokenIn));
     }
-    const timeout = window.setTimeout(async () => {
-      const timing = startQuoteTiming('routefi-onchain-quote');
-      try {
-        const quoteResult = await requestQuoteFromRegistry(
-          quoteRegistry,
-          {
-            chainId,
-            inputToken: tokenIn,
-            outputToken: tokenOut,
-            payAmount,
-            receiveAmount,
-            quoteSide: toSourceQuoteSide(quoteSide),
-            slippageBps,
-            feeMode: 'FROM_INPUT',
-            feeConfigVersion: getChain(chainId).feeConfigVersion,
-          },
-          { requestKey: quoteKey, signal: controller.signal },
-        );
-        const nextPreview = quoteResult.preview;
-        if (!nextPreview) throw new Error(t('swap.noPreviewQuote'));
-        finishQuoteTiming(timing, {
-          status: 'success',
-          debounceMs: QUOTE_DEBOUNCE_MS,
-          chainId,
-          quoteSide,
-          tokenIn: tokenIn.symbol,
-          tokenOut: tokenOut.symbol,
-          cacheStatus: cachedPreview ? 'hit' : 'miss',
-        });
-        if (cancelled) return;
-        setCachedPreview(quoteKey, nextPreview);
-        setPreview(nextPreview);
-        setQuoteResult(quoteResult);
-        setLastInternalQuoteResult(quoteResult.internalDetails ? quoteResult : undefined);
-        setInternalModeKind(quoteResult.internalDetails?.kind);
-        setPreviewKey(quoteKey);
-        setExecutablePreviewKey(quoteKey);
-        setEstimatedQuoteActive(false);
-        const nextRate = buildQuoteRate(request, nextPreview, 'confirmed');
-        if (nextRate) setQuoteRate(nextRate);
-        if (quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(nextPreview, tokenOut));
-        else setPayAmount(previewInput(nextPreview, tokenIn));
-        if (latestSwapStatusRef.current !== 'approveReady') {
-          // 自动 quote 返回不能降级已经完成的主动授权预检；点击授权后会再次复查 allowance。
-          setStatus(resolveQuoteReadyStatus(quoteResult));
-        }
-      } catch (quoteError) {
-        if (isAbortError(quoteError)) {
-          finishQuoteTiming(timing, {
-            status: 'aborted',
-            debounceMs: QUOTE_DEBOUNCE_MS,
-            chainId,
-            tokenIn: tokenIn.symbol,
-            tokenOut: tokenOut.symbol,
-            cacheStatus: cachedPreview ? 'hit' : 'miss',
-          });
-          return;
-        }
-        finishQuoteTiming(timing, {
-          status: 'error',
-          debounceMs: QUOTE_DEBOUNCE_MS,
-          chainId,
-          tokenIn: tokenIn.symbol,
-          tokenOut: tokenOut.symbol,
-          cacheStatus: cachedPreview ? 'hit' : 'miss',
-        });
-        if (cancelled) return;
-        const message = friendlyError(quoteError);
-        setStatus('quoteUnavailable');
-        setQuoteBlockingMessage(message);
-        setError('');
-        setPreview(undefined);
-        setQuoteResult(undefined);
-        setLastInternalQuoteResult(undefined);
-        setInternalModeKind(undefined);
-        setPreviewKey('');
-        setExecutablePreviewKey('');
-        setCurrentQuoteKey('');
-        setFinalQuote(undefined);
-        setQuoteRate(undefined);
-        setEstimatedQuoteActive(false);
-        // 询价失败时不能保留派生数量，避免用户把旧报价误认为当前可执行报价。
-        if (quoteSide === 'EXACT_INPUT') setReceiveAmount('');
-        else setPayAmount('');
+    const timeout = window.setTimeout(() => {
+      if (cancelled) return;
+      const handle = swapRefreshHandleRef.current;
+      if (handle) {
+        handle.runNow();
+        return;
       }
+      // 极端情况下 effect 注册顺序晚于 debounce，到任务注册后补跑同一个 quote key。
+      pendingSwapRefreshRunKeyRef.current = quoteKey;
     }, QUOTE_DEBOUNCE_MS);
 
     return () => {
       cancelled = true;
       window.clearTimeout(timeout);
-      controller.abort();
+      if (pendingSwapRefreshRunKeyRef.current === quoteKey) pendingSwapRefreshRunKeyRef.current = '';
     };
   }, [chainId, tokenIn, tokenOut, activeAmount, editedSide, slippageBps, internalModeKind]);
 

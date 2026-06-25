@@ -1,6 +1,7 @@
-import { createPublicClient, erc20Abi, formatUnits, http } from 'viem';
+import { createPublicClient, decodeFunctionResult, encodeFunctionData, erc20Abi, formatUnits, http } from 'viem';
 import { getChain, toViemChain, ZERO_ADDRESS } from '../config/chains';
 import { createPublicReadClient } from '../rpc/public-read-client';
+import { queueReadMulticall } from '../rpc/read-multicall';
 import type { Token } from '../routefi/types';
 import { tokenKey } from '../tokens/token-selector-model';
 
@@ -10,6 +11,15 @@ export interface TokenBalanceInfo {
 }
 
 const MULTICALL_BALANCE_CHUNK_SIZE = 40;
+const MULTICALL3_GET_ETH_BALANCE_ABI = [
+  {
+    type: 'function',
+    name: 'getEthBalance',
+    stateMutability: 'view',
+    inputs: [{ name: 'addr', type: 'address' }],
+    outputs: [{ name: 'balance', type: 'uint256' }],
+  },
+] as const;
 
 function createBalanceClient(chainId: number, rpcUrl?: string) {
   const chain = getChain(chainId);
@@ -116,6 +126,59 @@ export async function readTokenBalancesInfoMulticall(
       });
     }
   }
+
+  return result;
+}
+
+export async function readTokenBalancesInfoQueuedMulticall(
+  owner: `0x${string}`,
+  tokens: Token[],
+): Promise<Record<string, TokenBalanceInfo>> {
+  const result: Record<string, TokenBalanceInfo> = {};
+  const uniqueTokens = Array.from(new Map(tokens.map((token) => [tokenKey(token), token])).values());
+
+  await Promise.all(
+    uniqueTokens.map(async (token) => {
+      const isNative = token.address.toLowerCase() === ZERO_ADDRESS;
+      const chain = getChain(token.chainId);
+      const target = isNative ? chain.multicall3Address : token.address;
+      if (!target) throw new Error(`Multicall3 is not configured for chain ${token.chainId}`);
+      const callData = isNative
+        ? encodeFunctionData({
+            abi: MULTICALL3_GET_ETH_BALANCE_ABI,
+            functionName: 'getEthBalance',
+            args: [owner],
+          })
+        : encodeFunctionData({
+            abi: erc20Abi,
+            functionName: 'balanceOf',
+            args: [owner],
+          });
+
+      // Swap 高频路径使用统一读队列，方便与同一 refresh tick 的 quote、price、allowance 合并。
+      const response = await queueReadMulticall({
+        chainId: token.chainId,
+        target,
+        callData,
+        allowFailure: true,
+      });
+      let raw = 0n;
+      if (response.success && isNative) {
+        raw = decodeFunctionResult({
+          abi: MULTICALL3_GET_ETH_BALANCE_ABI,
+          functionName: 'getEthBalance',
+          data: response.returnData,
+        }) as bigint;
+      } else if (response.success) {
+        raw = decodeFunctionResult({
+          abi: erc20Abi,
+          functionName: 'balanceOf',
+          data: response.returnData,
+        }) as bigint;
+      }
+      result[tokenKey(token)] = { raw, formatted: formatUnits(raw, token.decimals) };
+    }),
+  );
 
   return result;
 }
