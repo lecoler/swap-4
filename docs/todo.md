@@ -10,7 +10,7 @@
 | --- | --- | --- | --- |
 | 恢复 V4 / Pancake Infinity 流动性管理和添加入口 | 已临时隐藏，配置、adapter、自动发现代码保留 | V4/Bin UI 和链上添加/撤出流程重新验收后 | `src/liquidity/config/*`、`src/liquidity/adapters/v4/*`、`LiquidityPage` |
 | 恢复多链网络选择入口 | 已临时只展示 BSC，Ethereum/Base/XLayer 等链配置保留但不进入网络选择和自动同步 | 对应链的普通兑换 source、native-wrap、余额读取和交易提交流程重新确认可用后 | `src/config/chains.ts`、`src/layout/AppShell.tsx`、`src/components/NetworkDialog.tsx` |
-| Swap 刷新完全收敛为唯一 `swap-refresh` 队列 | 已完成全局调度器、普通/带 value Multicall3、Handler tax UI、多 RPC 启动测速和 gas/fee idle 预热；quote、price、readiness 仍是现有业务入口触发 | 准备继续做性能重构，并能一次性回归 RouteFi、FourMeme、OpenFour、Flap、授权预检和交易后刷新 | `src/pages/swap/SwapPage.tsx`、`src/hooks/useQuotePolling.ts`、`src/hooks/useTokenPricePolling.ts`、`src/rpc/*` |
+| Swap 刷新剩余 dirty/prewarm 收敛 | 已完成全局调度器、SwapPage `swap-refresh` quote/price 单任务、普通/带 value Multicall3、Handler tax UI、多 RPC 启动测速、gas/fee idle 预热和 Swap 余额批量刷新；selection-prewarm、allowance/metadata dirty、post-tx source-aware 刷新仍未完全并入 | 准备继续做性能重构，并能一次性回归 RouteFi、FourMeme、OpenFour、Flap、授权预检和交易后刷新 | `src/pages/swap/SwapPage.tsx`、`src/hooks/useQuotePolling.ts`、`src/hooks/useTokenPricePolling.ts`、`src/rpc/*` |
 
 ## 暂缓事项
 

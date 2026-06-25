@@ -1,6 +1,6 @@
 # MomoSwap Swap 刷新性能与 Multicall3 方案
 
-**Status:** 部分执行（2026-06-25）。已落地全局调度器、Handler 池子类型/测税去 TTL、RouteFi/Handler 普通读取的 Multicall3 队列、Handler `aggregate3Value` 批量测税、主题适配 tax UI、启动一次性多 RPC 测速、gas/fee idle 预热；`swap-refresh` 唯一业务队列、selection-prewarm 全量聚合、余额/allowance dirty 项统一合批仍保留为后续任务。
+**Status:** 部分执行（2026-06-25）。已落地全局调度器、Handler 池子类型/测税去 TTL、RouteFi/Handler 普通读取的 Multicall3 队列、Handler `aggregate3Value` 批量测税、主题适配 tax UI、启动一次性多 RPC 测速、gas/fee idle 预热、SwapPage `swap-refresh` 单任务；selection-prewarm 全量聚合、allowance/metadata dirty 项统一合批、post-tx source-aware 刷新仍保留为后续任务。
 
 **Goal:** 将 Swap 询价、Handler 当前价、Handler 测税、余额等刷新类任务收敛到一个全局调度器；用 Multicall3 合并已验证可 `eth_call` 的合约读/模拟读，包含普通 `aggregate3` 和带 value 的 `aggregate3Value`，减少节点实际 call 次数；同时明确 seed 预询价、内盘测税和 tax UI 的刷新策略，为后续多 RPC 节点接入预留入口。
 
@@ -15,8 +15,9 @@
 - 已扩展 `useTokenPricePolling` / `HandlerTokenPriceClient` 支持传入已知 Handler `poolKinds`；SwapPage 在 quote source 已确认后会把已知 RouteFi / 内盘 token kind 传给 Handler 当前价读取，减少稳定报价后的重复池子类型检测。
 - 已将 Swap 表单上下币余额读取改为优先 `readTokenBalancesInfoMulticall` 批量读取，提交 hash 返回和 receipt 确认后的余额刷新会复用同一批量路径；批量失败时回退单 token 读取。
 - 已修复 Handler 当前价 in-flight 去重 key：同一 token 在不同 `poolKinds` 下的请求不再互相复用，避免 RouteFi / 内盘价格请求串结果。
+- 已将 SwapPage 的正式 quote 轮询与 Handler 当前价轮询收敛为一个 `swap-refresh` scheduler 任务；同一 tick 内并发触发 quote 与 price，二者默认进入同一个普通 `aggregate3` 读队列。
 - 已将 RouteFi tax UI 改为买/卖/转三段主题色标签；内盘税率复用同款标签样式，不显示“模拟交易”项；刷新中保留旧值并显示左侧 loading。
-- 尚未完成：把正式 quote、Handler 当前价、内盘 quote/现价/税率、allowance/metadata dirty 项收敛为一个 `swap-refresh` 业务队列；把 seed、池子类型、metadata、测税前置 quote 收敛为一个完整 `selection-prewarm` 批次；交易后 post-tx source-aware aggregate3 刷新。
+- 尚未完成：把 allowance/metadata dirty 项收敛进 `swap-refresh`，把 seed、池子类型、metadata、测税前置 quote 收敛为一个完整 `selection-prewarm` 批次；交易后 post-tx source-aware aggregate3 刷新。
 
 **Non-Goals:**
 
@@ -311,16 +312,17 @@ RouteFi 普通兑换下，`simulateTokenTaxes` 的 UI 改为三段标签：
 
 ### Phase 3 - Swap 刷新主队列接入
 
-- 未执行：将 SwapPage 内的 `useQuotePolling` 和 `useTokenPricePolling` 收敛为一个 `swap-refresh:<chainId>:<pair>:<side>:<source>` 任务。
+- 已执行：SwapPage 内正式 quote 轮询与 Handler 当前价轮询已收敛为一个 `swap-refresh:<chainId>:<priceKey>:<quoteKey>` scheduler 任务；正式首笔询价仍由输入 debounce 负责，后续刷新由 `swap-refresh` 同 tick 触发 quote 与 price。
 - `useTokenPricePolling` 作为共享 hook 仍被 Liquidity 页面使用；实现时要么把 hook 内部改为注册 scheduler 任务，要么为 Liquidity 明确注册独立 `liquidity-price-refresh` 任务，不能继续保留 hook 内部 `setInterval`。
-- 未执行：`swap-refresh` 统一负责 quote、当前价、内盘税率和 dirty readiness item。
+- 已部分执行：`swap-refresh` 统一负责 quote、Handler 当前价；内盘税率仍随内盘 quote 的 `internalDetails` 返回展示。
+- 未执行：`swap-refresh` 统一负责 dirty readiness item。
 - 补上 `swap-refresh` 级别的 in-flight 跳过，避免 quote、当前价或 readiness 任一慢请求导致重叠刷新。
 - 将 RouteFi quote、Handler `getTokenPrices`、内盘 quote、内盘现价、内盘税率统一收敛进 `swap-refresh`，按当前 source 选择分支执行。
 - 已部分执行：`useTokenPricePolling` 和 `HandlerTokenPriceClient` 已支持传入 `poolKinds`，SwapPage 在 quote source 已确认后会传入已知 kind，避免稳定报价后的高频价格刷新重新触发池子类型检测。
 - 未执行：source 未确定时仍依赖 `getHandlerTokenPrices` 内部 fallback 检测；接入完整 `selection-prewarm` 时必须从 selection 状态传入 pool kind，最终去掉高频路径中的 fallback 检测。同步移除或改写 `handler-prices.ts` 中“不能包进 Multicall3”的过时注释。
 - 将原 `tx-readiness` 合并为 `swap-refresh` 的 dirty 条件项：必要余额、缺失 metadata、需要授权预检时的 `allowance(owner, spender)`。
 - `allowance` 不做 1200ms 无条件轮询，只在 token/account/spender 变化、关闭“节省 Gas”、打开确认前、approve 成功后进入下一轮 `swap-refresh`。
-- 已部分执行：RouteFi quote 和 Handler 当前价默认通过 `queueReadMulticall` 进入普通 `aggregate3` 队列；尚未把 internal view / readiness view 纳入同一 `swap-refresh`。
+- 已部分执行：RouteFi quote 和 Handler 当前价在同一个 `swap-refresh` tick 内触发，并默认通过 `queueReadMulticall` 进入普通 `aggregate3` 队列；尚未把 allowance/metadata readiness view 纳入同一 `swap-refresh`。
 - RouteFi exactOut 已通过 WBNB -> USDT 同块 Multicall3 回归样本；实现时可与 exactIn 一样纳入 `swap-refresh` 普通 `aggregate3`。如果 exactOut item 失败，本轮按现有 exactOut 不可用逻辑展示错误，不回退 HTTP batch。
 - 询价和现价轮询仍为 1200ms。
 
@@ -357,7 +359,7 @@ RouteFi 普通兑换下，`simulateTokenTaxes` 的 UI 改为三段标签：
 
 - 全项目刷新类轮询不再直接创建业务 `setInterval`；Swap 高频刷新只剩调度器内部一个活动 timer，Liquidity 复用的价格刷新也必须迁入 scheduler 或明确为 scheduler 任务。
 - Swap 询价和 Handler 当前价在慢 RPC 下不会重叠请求。
-- 高频刷新只保留 `swap-refresh` 一个业务队列；RouteFi 与内盘按 source 分支执行，不再保留独立 `tx-readiness` 或 `internal-quote` 队列。
+- SwapPage 高频 quote/price 刷新只保留 `swap-refresh` 一个业务队列；RouteFi 与内盘按 source 分支执行，不再保留独立 `internal-quote` 队列。
 - `swap-refresh` 在内盘 source 下能同批获取内盘 quote、内盘现价和内盘税率。
 - `swap-refresh` 能按 dirty 条件补充 `allowance`、余额和 metadata，不会在每 1200ms 无条件重复查授权。
 - 页面隐藏时不继续刷新 quote / price。

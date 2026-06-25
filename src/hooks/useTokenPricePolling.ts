@@ -29,12 +29,20 @@ export interface UseTokenPricePollingOptions {
   onPrices: (prices: Record<string, number>) => void;
 }
 
-function buildPoolKindKey(poolKinds: Record<string, HandlerPoolKind> | undefined): string {
+export function buildPoolKindKey(poolKinds: Record<string, HandlerPoolKind> | undefined): string {
   if (!poolKinds) return 'auto';
   return Object.entries(poolKinds)
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([address, kind]) => `${address}:${kind}`)
     .join('|');
+}
+
+export function buildTokenPricePollingCacheKey(
+  chainId: number,
+  tokens: readonly Token[],
+  poolKinds?: Record<string, HandlerPoolKind>,
+): string {
+  return buildPriceCacheKey(`handler:${chainId}:${buildPoolKindKey(poolKinds)}`, tokens.map((token) => token.address));
 }
 
 export function useTokenPricePolling(options: UseTokenPricePollingOptions): void {
@@ -49,7 +57,9 @@ export function useTokenPricePolling(options: UseTokenPricePollingOptions): void
     .map((token) => token.address);
   const activeTokens = options.tokens.filter((token): token is Token => Boolean(token));
   const poolKindKey = buildPoolKindKey(options.poolKinds);
-  const priceKey = options.chainId && addresses.length ? buildPriceCacheKey(`handler:${options.chainId}:${poolKindKey}`, addresses) : '';
+  const priceKey = options.chainId && addresses.length
+    ? buildTokenPricePollingCacheKey(options.chainId, activeTokens, options.poolKinds)
+    : '';
 
   useEffect(() => {
     if (!options.enabled || !options.chainId || !activeTokens.length) {

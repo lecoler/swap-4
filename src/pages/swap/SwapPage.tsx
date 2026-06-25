@@ -15,7 +15,7 @@ import { createDefaultQuoteSourceRegistry } from '../../quotes/default-quote-sou
 import type { QuoteResult, QuoteSide as SourceQuoteSide } from '../../quotes/quote-source';
 import { findInternalRaisedToken } from '../../quotes/internal/internal-raised-tokens';
 import type { InternalPoolKind } from '../../quotes/internal/internal-pool-types';
-import { requestQuoteFromRegistry } from '../../quotes/quote-polling';
+import { canPollQuote, requestQuoteFromRegistry } from '../../quotes/quote-polling';
 import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../swap/amount';
 import { buildQuoteCacheKey, getCachedPreview, setCachedPreview } from '../../swap/quote-cache';
 import { deriveQuoteDisplayState, selectDisplayQuoteResult } from '../../swap/quote-display';
@@ -58,8 +58,7 @@ import { notifyTx, notifyTxFailed, notifyTxSubmitted, notifyTxSuccess } from '..
 import { QuoteDetails } from '../../components/QuoteDetails';
 import { SwapPanel } from '../../components/SwapPanel';
 import { useLazyComponent } from '../../hooks/useLazyComponent';
-import { useQuotePolling } from '../../hooks/useQuotePolling';
-import { PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS, useTokenPricePolling } from '../../hooks/useTokenPricePolling';
+import { buildTokenPricePollingCacheKey, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS } from '../../hooks/useTokenPricePolling';
 import { HandlerTokenPriceClient } from '../../handler/handler-token-price-client';
 import type { HandlerPoolKind } from '../../handler/handler-types';
 import {
@@ -69,7 +68,8 @@ import {
   simulateHandlerTokenTaxes,
   type HandlerTaxResult,
 } from '../../handler/handler-tax';
-import { requestRefreshIdleCallback } from '../../scheduler/global-refresh-scheduler';
+import { globalRefreshScheduler, requestRefreshIdleCallback } from '../../scheduler/global-refresh-scheduler';
+import { getCachedPrices, setCachedPrices } from '../../market/price-cache';
 
 const env = getEnv();
 const quoteRegistry = createDefaultQuoteSourceRegistry();
@@ -389,6 +389,7 @@ export function SwapPage(props: SwapPageProps) {
   const [selectorSide, setSelectorSide] = useState<EditedSide | null>(null);
   const [lastManualSelectionSide, setLastManualSelectionSide] = useState<EditedSide>();
   const tokenSelectionTouchedRef = useRef(false);
+  const immediatePriceRefreshKeyRef = useRef('');
   const [internalModeKind, setInternalModeKind] = useState<InternalPoolKind>();
   const [manageOpen, setManageOpen] = useState(false);
   const [manageReturnSide, setManageReturnSide] = useState<EditedSide | null>(null);
@@ -489,35 +490,125 @@ export function SwapPage(props: SwapPageProps) {
     () => buildKnownHandlerPoolKinds([tokenIn, tokenOut], displayQuoteResult),
     [displayQuoteResult, tokenIn, tokenOut],
   );
+  const activePriceTokens = useMemo(
+    () => [tokenIn, tokenOut].filter((token): token is Token => Boolean(token)),
+    [tokenIn, tokenOut],
+  );
+  const tokenPriceKey = useMemo(
+    () => activePriceTokens.length
+      ? buildTokenPricePollingCacheKey(chainId, activePriceTokens, knownPricePoolKinds)
+      : '',
+    [activePriceTokens, chainId, knownPricePoolKinds],
+  );
 
-  useQuotePolling({
-    enabled: isPreviewFresh,
-    hasActiveAmount,
-    inputIdle: isPreviewFresh,
-    submitting: quotePollingSubmitting,
+  useEffect(() => {
+    if (tokenPriceKey) setPrices(getCachedPrices(tokenPriceKey) ?? {});
+    else setPrices({});
+  }, [tokenPriceKey]);
+
+  useEffect(() => {
+    if (!activePriceTokens.length && (!pollingQuoteContext || !currentQuoteKey)) return undefined;
+
+    let stopped = false;
+    let quoteController: AbortController | undefined;
+    const intervalMs = hasActiveAmount ? PRICE_ACTIVE_POLL_INTERVAL_MS : PRICE_IDLE_POLL_INTERVAL_MS;
+    const quoteCanRefresh = () =>
+      canPollQuote({
+        enabled: isPreviewFresh,
+        pageVisible: true,
+        hasActiveAmount,
+        inputIdle: isPreviewFresh,
+        submitting: quotePollingSubmitting,
+        estimatedQuoteActive,
+      });
+
+    const refreshPrices = async () => {
+      if (!activePriceTokens.length || !tokenPriceKey) return;
+      try {
+        setPriceRefreshKey((key) => key + 1);
+        const nextPrices = await handlerPriceClient.getTokenPrices(chainId, activePriceTokens, knownPricePoolKinds);
+        if (stopped) return;
+        setCachedPrices(tokenPriceKey, nextPrices);
+        setPrices(nextPrices);
+      } catch {
+        // USD 价格只用于展示，刷新失败保持旧值，避免扰动交易主流程。
+      }
+    };
+
+    const refreshQuote = async () => {
+      if (!pollingQuoteContext || !currentQuoteKey || !quoteCanRefresh() || quoteController) return;
+      quoteController = new AbortController();
+      const requestKey = currentQuoteKey;
+      setQuotePollingActive(true);
+      try {
+        const result = await requestQuoteFromRegistry(quoteRegistry, pollingQuoteContext, {
+          requestKey,
+          signal: quoteController.signal,
+        });
+        if (stopped || result.requestKey !== requestKey || !result.preview || !result.previewRequest) return;
+        clearQuoteBlockingMessage();
+        setCachedPreview(requestKey, result.preview);
+        setPreview(result.preview);
+        setQuoteResult(result);
+        setLastInternalQuoteResult(result.internalDetails ? result : undefined);
+        setInternalModeKind(result.internalDetails?.kind);
+        setPreviewKey(requestKey);
+        setExecutablePreviewKey(requestKey);
+        setStatus(resolveQuoteReadyStatus(result));
+        setEstimatedQuoteActive(false);
+        const nextRate = buildQuoteRate(result.previewRequest, result.preview, 'confirmed');
+        if (nextRate) setQuoteRate(nextRate);
+        if (result.previewRequest.quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(result.preview, tokenOut));
+        else setPayAmount(previewInput(result.preview, tokenIn));
+      } catch {
+        // 轮询失败保持静默，避免扰动用户当前看到的报价。
+      } finally {
+        quoteController = undefined;
+        setQuotePollingActive(false);
+      }
+    };
+
+    const runSwapRefresh = async () => {
+      await Promise.allSettled([refreshQuote(), refreshPrices()]);
+    };
+
+    // 首轮只补当前价，正式首笔询价仍由输入 debounce 逻辑负责，避免重复抢跑 quote。
+    const immediatePriceKey = hasActiveAmount ? tokenPriceKey : '';
+    if (!immediatePriceKey) {
+      immediatePriceRefreshKeyRef.current = '';
+    } else if (immediatePriceRefreshKeyRef.current !== immediatePriceKey) {
+      immediatePriceRefreshKeyRef.current = immediatePriceKey;
+      void refreshPrices();
+    }
+    const handle = globalRefreshScheduler.register({
+      id: `swap-refresh:${chainId}:${tokenPriceKey || 'no-price'}:${currentQuoteKey || 'no-quote'}`,
+      intervalMs,
+      run: runSwapRefresh,
+      visibleOnly: true,
+      runImmediately: false,
+      skipIfInFlight: true,
+      dependencyKey: () => `${tokenPriceKey}:${currentQuoteKey}:${hasActiveAmount}:${isPreviewFresh}`,
+    });
+    return () => {
+      stopped = true;
+      handle.unregister();
+      setQuotePollingActive(false);
+      quoteController?.abort();
+    };
+  }, [
+    activePriceTokens,
+    chainId,
+    currentQuoteKey,
     estimatedQuoteActive,
-    requestKey: currentQuoteKey,
-    context: pollingQuoteContext,
-    registry: quoteRegistry,
-    onPollingChange: setQuotePollingActive,
-    onSuccess: (result) => {
-      if (result.requestKey !== currentQuoteKey || !result.preview || !result.previewRequest) return;
-      clearQuoteBlockingMessage();
-      setCachedPreview(currentQuoteKey, result.preview);
-      setPreview(result.preview);
-      setQuoteResult(result);
-      setLastInternalQuoteResult(result.internalDetails ? result : undefined);
-      setInternalModeKind(result.internalDetails?.kind);
-      setPreviewKey(currentQuoteKey);
-      setExecutablePreviewKey(currentQuoteKey);
-      setStatus(resolveQuoteReadyStatus(result));
-      setEstimatedQuoteActive(false);
-      const nextRate = buildQuoteRate(result.previewRequest, result.preview, 'confirmed');
-      if (nextRate) setQuoteRate(nextRate);
-      if (result.previewRequest.quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(result.preview, tokenOut));
-      else setPayAmount(previewInput(result.preview, tokenIn));
-    },
-  });
+    hasActiveAmount,
+    isPreviewFresh,
+    knownPricePoolKinds,
+    pollingQuoteContext,
+    quotePollingSubmitting,
+    tokenIn,
+    tokenOut,
+    tokenPriceKey,
+  ]);
 
   useEffect(() => {
     if (!wallet || !tokenIn || !quoteResult || quoteResult.sourceId !== 'routefi') return;
@@ -558,18 +649,6 @@ export function SwapPage(props: SwapPageProps) {
     tokenIn,
     wallet,
   ]);
-
-  useTokenPricePolling({
-    enabled: Boolean(tokenIn || tokenOut),
-    client: handlerPriceClient,
-    chainId,
-    tokens: [tokenIn, tokenOut],
-    poolKinds: knownPricePoolKinds,
-    intervalMs: pricePollIntervalMs,
-    runImmediately: hasActiveAmount,
-    onRefreshStart: () => setPriceRefreshKey((key) => key + 1),
-    onPrices: setPrices,
-  });
 
   useEffect(() => {
     if (!hasActiveAmount || !isPreviewFresh || !quoteResult || quoteResult.requestKey !== currentQuoteKey || !tokenIn || !tokenOut) {
