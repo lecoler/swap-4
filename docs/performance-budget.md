@@ -78,7 +78,7 @@
 - V3 总预算/双币数量自动拆分与 TickMath 拆成 `v3-auto-amounts`、`ticks` 按需 chunk，只有用户输入 V3 金额或协议 adapter 需要时加载。
 - Logo、钱包图标、余额图标、历史图标等资源使用本地小文件，不把大图或 Base64 直接打入首屏 JS。
 - Swap 当前 USD 价使用 Handler `getTokenPrices(PriceRequest[])` 批量 `eth_call`；K 线仍可使用 GeckoTerminal/MuskSwap 数据源；GoPlus 风险使用内存缓存，均不阻塞首屏。
-- Swap 无金额输入时的现价轮询只读取内存缓存，不立即请求 Handler；后续按 1200ms 间隔刷新，输入金额后立即请求并按 1200ms 间隔刷新。
+- Swap 无金额输入时的现价只读取内存缓存，不请求 Handler，也不做 1200ms 现价轮询；输入金额后立即请求并按 1200ms 间隔刷新。
 - Handler tax 检测不做后台固定轮询，也不做 TTL cache；当前在正式 RouteFi quote 稳定后，对上下币非常用 token 批量做 `0.001 BNB -> token` 测税前置 quote，成功后再通过 `aggregate3Value` 调 `simulateTokenTaxes`；常用代币买/卖默认 `1%`、转账默认 `0%`，失败只影响交易详情参考展示。
 - Handler 池子类型不做 TTL cache；首屏 idle、选币或导入自定义代币后，只对上下币非常用 token 条件触发一次，常用代币不参与内盘判断，但不破坏私募币自动校正和退出内盘模式。
 - Swap 的 seed 预询价保留用户输入前预热能力，并通过 `requestIdleCallback` / timeout fallback 避免抢首屏；完整 selection-prewarm 聚合、测税前置 quote 复用 seed 仍是后续待办。

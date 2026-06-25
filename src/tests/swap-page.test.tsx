@@ -28,6 +28,8 @@ const handlerPoolTypesMock = vi.hoisted(() => ({
   detect: vi.fn(),
 }));
 
+const handlerPricesMock = vi.hoisted(() => vi.fn());
+
 const gasPriceCacheMock = vi.hoisted(() => ({
   getCachedDefaultGasPriceWei: vi.fn(),
   loadDefaultGasPriceWei: vi.fn(),
@@ -95,6 +97,12 @@ vi.mock('../handler/handler-pool-types', async (importOriginal) => {
     detectHandlerPoolTypes: handlerPoolTypesMock.detect,
   };
 });
+
+vi.mock('../handler/handler-token-price-client', () => ({
+  HandlerTokenPriceClient: class {
+    getTokenPrices = handlerPricesMock;
+  },
+}));
 
 const bnb: Token = {
   chainId: 56,
@@ -388,6 +396,8 @@ describe('SwapPage quote timing', () => {
     handlerTaxMock.quoteExpectedOut.mockResolvedValue(1000n);
     handlerPoolTypesMock.detect.mockReset();
     handlerPoolTypesMock.detect.mockResolvedValue({});
+    handlerPricesMock.mockReset();
+    handlerPricesMock.mockResolvedValue({});
     vi.spyOn(console, 'debug').mockImplementation(() => undefined);
   });
 
@@ -868,6 +878,20 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('604.8');
+  });
+
+  it('does not poll Handler prices before the user enters an amount', async () => {
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3600);
+    });
+    await flushEffects();
+
+    expect(handlerPricesMock).not.toHaveBeenCalled();
   });
 
   it('prewarms Handler pool type only for non-common selected tokens after browser idle', async () => {

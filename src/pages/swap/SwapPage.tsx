@@ -753,7 +753,7 @@ export function SwapPage(props: SwapPageProps) {
       });
 
     const refreshPrices = async () => {
-      if (!activePriceTokens.length || !tokenPriceKey) return;
+      if (!hasActiveAmount || !activePriceTokens.length || !tokenPriceKey) return;
       try {
         setPriceRefreshKey((key) => key + 1);
         const nextPrices = await handlerPriceClient.getTokenPrices(chainId, activePriceTokens, knownPricePoolKinds);
