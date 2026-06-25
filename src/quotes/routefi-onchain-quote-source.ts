@@ -1,4 +1,3 @@
-import { getChain, toViemChain } from '../config/chains';
 import { QUOTE_ENGINE_ABI } from '../routefi/onchain/abi';
 import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
 import { decodeQuoteReason } from '../routefi/onchain/errors';
@@ -12,6 +11,7 @@ import type {
 } from '../routefi/onchain/types';
 import type { Address, FeeMode as PreviewFeeMode, PreviewQuote, PreviewRequest, RouteInfo } from '../routefi/types';
 import { decimalToUnits } from '../swap/amount';
+import { createPublicReadClient } from '../rpc/public-read-client';
 import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult, QuoteSource } from './quote-source';
 import { QuoteUnsupportedError, toRouteFiQuoteSide } from './quote-source';
 
@@ -88,12 +88,7 @@ export class RouteFiOnchainQuoteSource implements QuoteSource {
 
   private async getPublicClient(chainId: number): Promise<RouteFiOnchainPublicClient> {
     if (this.options.publicClient) return this.options.publicClient;
-    const { createPublicClient, http } = await import('viem');
-    const chain = getChain(chainId);
-    return createPublicClient({
-      chain: toViemChain(chain),
-      transport: http(chain.rpcUrls[0]),
-    }) as unknown as RouteFiOnchainPublicClient;
+    return createPublicReadClient(chainId) as unknown as RouteFiOnchainPublicClient;
   }
 }
 

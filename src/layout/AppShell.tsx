@@ -17,6 +17,7 @@ import { getWalletLaunchGuidance } from '../wallet/wallet-launch';
 import { clearStoredWalletId, getStoredWalletId, storeWalletId } from '../wallet/wallet-persistence';
 import type { WalletState, WalletTarget } from '../wallet/wallet-types';
 import { SwapPage } from '../pages/swap/SwapPage';
+import { startRpcSelection } from '../rpc/rpc-selector';
 import { useLazyComponent } from '../hooks/useLazyComponent';
 import { useTxNotifications } from '../tx/use-tx-notifications';
 import { AppHeader } from './AppHeader';
@@ -69,6 +70,7 @@ export function AppShell() {
   useEffect(() => {
     const detected = detectWalletProviders();
     setWallets(detected);
+    void startRpcSelection({ chainId, injectedProvider: detected[0]?.provider }).catch(() => undefined);
     initLocale();
     const storedWalletId = getStoredWalletId();
     const target = detected.find((item) => item.id === storedWalletId);

@@ -1,11 +1,12 @@
 import { encodeFunctionData } from 'viem';
-import { getChain, toViemChain, ZERO_ADDRESS } from '../../config/chains';
+import { ZERO_ADDRESS } from '../../config/chains';
 import { t } from '../../i18n';
 import type { QuoteResult } from '../../quotes/quote-source';
 import type { FinalQuote, Token, TxPayload } from '../types';
 import { ERC20_ABI, SWAP_EXECUTOR_ABI } from './abi';
 import type { QuoteParams, RouteFiOnchainRawQuote, RouteFiOnchainRoute } from './types';
 import { MAX_UINT256_APPROVAL } from '../../wallet/approval';
+import { createPublicReadClient } from '../../rpc/public-read-client';
 
 interface RouteFiOnchainReadClient {
   readContract(request: {
@@ -107,12 +108,7 @@ function buildSwapTx(
 }
 
 async function getPublicClient(chainId: number): Promise<RouteFiOnchainReadClient> {
-  const { createPublicClient, http } = await import('viem');
-  const chain = getChain(chainId);
-  return createPublicClient({
-    chain: toViemChain(chain),
-    transport: http(chain.rpcUrls[0]),
-  }) as unknown as RouteFiOnchainReadClient;
+  return createPublicReadClient(chainId) as unknown as RouteFiOnchainReadClient;
 }
 
 async function readAllowance(

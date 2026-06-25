@@ -1,5 +1,6 @@
 import { createPublicClient, erc20Abi, formatUnits, http } from 'viem';
 import { getChain, toViemChain, ZERO_ADDRESS } from '../config/chains';
+import { createPublicReadClient } from '../rpc/public-read-client';
 import type { Token } from '../routefi/types';
 import { tokenKey } from '../tokens/token-selector-model';
 
@@ -14,10 +15,12 @@ function createBalanceClient(chainId: number, rpcUrl?: string) {
   const chain = getChain(chainId);
   return {
     chain,
-    client: createPublicClient({
-      chain: toViemChain(chain),
-      transport: http(rpcUrl ?? chain.rpcUrls[0]),
-    }),
+    client: rpcUrl
+      ? createPublicClient({
+          chain: toViemChain(chain),
+          transport: http(rpcUrl),
+        })
+      : createPublicReadClient(chainId),
   };
 }
 

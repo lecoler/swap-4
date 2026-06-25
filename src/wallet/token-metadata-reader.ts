@@ -1,6 +1,7 @@
-import { createPublicClient, erc20Abi, http } from 'viem';
-import { getChain, toViemChain, ZERO_ADDRESS } from '../config/chains';
+import { erc20Abi } from 'viem';
+import { getChain, ZERO_ADDRESS } from '../config/chains';
 import { t } from '../i18n';
+import { createPublicReadClient } from '../rpc/public-read-client';
 import type { Address } from '../routefi/types';
 
 export interface TokenMetadataInfo {
@@ -15,10 +16,7 @@ function createMetadataClient(chainId: number) {
   const chain = getChain(chainId);
   return {
     chain,
-    client: createPublicClient({
-      chain: toViemChain(chain),
-      transport: http(chain.rpcUrls[0]),
-    }),
+    client: createPublicReadClient(chainId),
   };
 }
 

@@ -1,10 +1,5 @@
-import { createPublicClient, http } from 'viem';
-import { getChain, toViemChain } from '../../config/chains';
+import { createPublicReadClient } from '../../rpc/public-read-client';
 
 export function createInternalPublicClient(chainId: number) {
-  const chain = getChain(chainId);
-  return createPublicClient({
-    chain: toViemChain(chain),
-    transport: http(chain.rpcUrls[0]),
-  });
+  return createPublicReadClient(chainId);
 }
