@@ -17,6 +17,7 @@
 - 已将 Swap 表单上下币余额读取改为优先 `readTokenBalancesInfoMulticall` 批量读取，提交 hash 返回和 receipt 确认后的余额刷新会复用同一批量路径；批量失败时回退单 token 读取。
 - 已修复 Handler 当前价 in-flight 去重 key：同一 token 在不同 `poolKinds` 下的请求不再互相复用，避免 RouteFi / 内盘价格请求串结果。
 - 已将 SwapPage 的正式 quote 轮询与 Handler 当前价轮询收敛为一个 `swap-refresh` scheduler 任务；同一 tick 内并发触发 quote 与 price，二者默认进入同一个普通 `aggregate3` 读队列。
+- 已移除输入金额后独立抢跑的 Handler 当前价请求；当前价只跟随 `swap-refresh` 批次刷新，避免首笔输入时在正式询价之外多打一笔价格 RPC。
 - 已将 RouteFi tax UI 改为买/卖/转三段主题色标签；内盘税率复用同款标签样式，不显示“模拟交易”项；刷新中保留旧值并显示左侧 loading。
 - 已将交易 hash 返回和 receipt 确认后的刷新改为 `post-tx-refresh` scheduler one-shot 任务；显式 `runNow()` 立即执行，优先刷新上下币余额，非公用 token 当前价异步 source-aware 补刷，避免慢价格 RPC 阻塞 receipt 通知。
 - 已新增 selection 阶段 Handler pool kind 预热：首屏已选 token、选币、导入自定义代币后通过 idle 只检测上下币里的非常用 token；常用币和 native 不再进入 `detectHandlerPoolTypes`，现有内盘自动校正 resolver 也已同步过滤常用币。
@@ -26,6 +27,7 @@
 - 已新增 approve 后 allowance 复查：`submitApproveTx` 等 receipt 成功后重新走 `buildFinalQuoteForSource`，复用 `readErc20Allowance -> queueReadMulticall`；若复查得到 no-approval final quote，则用于后续确认交易，避免沿用仍带 approve 的旧 final quote；approve 等待和 allowance 复查期间会校验最新 quote/token/account 上下文，避免旧授权结果覆盖用户新输入。
 - 已将当前选择余额读取并入 `swap-refresh` dirty 子任务；同一 wallet/tokenIn/tokenOut/balanceRefreshKey 只执行一次，交易后仍由 `post-tx-refresh` 立即刷新余额。
 - 已将测税前置 quote 并入 selection idle 入口：上下币非常用 token 会在选币/首屏恢复后预热 `0.001 BNB -> token` 的 `buyExpectedOut`，RouteFi tax 模拟会优先消费该结果；输入金额变化不会重置 selection-prewarm 状态。
+- 已将 RouteFi tax 模拟绑定到稳定 selection/account key；同一上下币、account 和测税前置 quote key 已完成后，后续 quote 周期刷新不再重复进入 tax loading，也不重复调用 `simulateTokenTaxes`。
 - 已将缺失 metadata 预热并入 selection idle 入口：只对当前上下币中非原生且缺少 `name` 的 token 执行批量 metadata 读取并写入缓存，不强制替换当前选币对象，避免因为展示字段补齐导致 selection-prewarm 重跑。
 - 交易后 allowance / 内盘税率补刷经审查改为不单独执行：成功提交 swap 后当前页面会清空输入、quote 和 finalQuote；下一次输入会重新询价并重新读取 allowance / 内盘税率。额外在 `post-tx-refresh` 中补旧 quote 的 allowance 或内盘税率会产生无效 RPC，且可能把已清空的旧交易状态带回 UI。
 

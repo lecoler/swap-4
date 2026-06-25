@@ -524,12 +524,12 @@ export function SwapPage(props: SwapPageProps) {
   const [selectorSide, setSelectorSide] = useState<EditedSide | null>(null);
   const [lastManualSelectionSide, setLastManualSelectionSide] = useState<EditedSide>();
   const tokenSelectionTouchedRef = useRef(false);
-  const immediatePriceRefreshKeyRef = useRef('');
   const postTxRefreshPendingRef = useRef(false);
   const postTxRefreshHandleRef = useRef<RefreshTaskHandle | null>(null);
   const postTxRefreshSnapshotRef = useRef<PostTxRefreshSnapshot | null>(null);
   const balanceDirtyKeyRef = useRef('');
   const readinessPrecheckKeyRef = useRef('');
+  const handlerTaxRunKeyRef = useRef('');
   const latestSwapStatusRef = useRef<SwapStatus>('idle');
   const latestSwapAsyncContextRef = useRef<SwapAsyncContext>(
     buildSwapAsyncContext({ quoteKey: '', tokenIn: undefined, tokenOut: undefined, account: undefined }),
@@ -874,14 +874,7 @@ export function SwapPage(props: SwapPageProps) {
       await refreshReadinessPrecheck();
     };
 
-    // 首轮只补当前价，正式首笔询价仍由输入 debounce 逻辑负责，避免重复抢跑 quote。
-    const immediatePriceKey = hasActiveAmount ? tokenPriceKey : '';
-    if (!immediatePriceKey) {
-      immediatePriceRefreshKeyRef.current = '';
-    } else if (immediatePriceRefreshKeyRef.current !== immediatePriceKey) {
-      immediatePriceRefreshKeyRef.current = immediatePriceKey;
-      void refreshPrices();
-    }
+    // 当前价只跟随 swap-refresh 批次刷新，避免输入金额时额外产生独立 Handler 价格请求。
     // 授权预检是 swap-refresh 的 dirty 子任务：同一个 key 只跑一次，不做固定 1200ms 轮询。
     if (readinessPrecheckKey) void refreshReadinessPrecheck();
     if (!balanceDirtyKey) {
@@ -991,18 +984,18 @@ export function SwapPage(props: SwapPageProps) {
 
   useEffect(() => {
     if (!hasActiveAmount || !isPreviewFresh || !quoteResult || quoteResult.requestKey !== currentQuoteKey || !tokenIn || !tokenOut) {
+      handlerTaxRunKeyRef.current = '';
       setHandlerTaxLoading(false);
       setHandlerTaxDetails(null);
       return undefined;
     }
     if (quoteResult.sourceId !== 'routefi') {
+      handlerTaxRunKeyRef.current = '';
       setHandlerTaxLoading(false);
       setHandlerTaxDetails(null);
       return undefined;
     }
 
-    let cancelled = false;
-    setHandlerTaxLoading(true);
     const routeFiTargets = [tokenIn, tokenOut].filter(
       (token, index, tokens): token is Token =>
         Boolean(token) &&
@@ -1010,6 +1003,26 @@ export function SwapPage(props: SwapPageProps) {
         !isHandlerTaxExcludedToken(token) &&
         tokens.findIndex((item) => item?.address.toLowerCase() === token.address.toLowerCase()) === index,
     );
+    const taxExpectedOutReady = selectionTaxExpectedOutReadyKey === selectionTaxExpectedOutKey;
+    if (routeFiTargets.length && !taxExpectedOutReady) {
+      handlerTaxRunKeyRef.current = '';
+      setHandlerTaxLoading(false);
+      return undefined;
+    }
+
+    const taxRunKey = [
+      chainId,
+      wallet?.account?.toLowerCase() ?? '',
+      tokenIn.address.toLowerCase(),
+      tokenOut.address.toLowerCase(),
+      routeFiTargets.map((token) => token.address.toLowerCase()).sort().join(','),
+      taxExpectedOutReady ? selectionTaxExpectedOutKey : 'common-only',
+    ].join(':');
+    if (handlerTaxRunKeyRef.current === taxRunKey) return undefined;
+
+    let cancelled = false;
+    handlerTaxRunKeyRef.current = taxRunKey;
+    setHandlerTaxLoading(true);
     const loadBatchTax = () =>
       routeFiTargets.length
         ? simulateHandlerTokenTaxes({

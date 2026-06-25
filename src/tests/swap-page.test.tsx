@@ -552,9 +552,17 @@ describe('SwapPage quote timing', () => {
     saveCustomToken(taxedToken);
     storeTokenSelection(56, bnb, taxedToken, localStorage);
     const fetcher = createFetchMock([bnb, taxedToken]);
+    const idleCallbacks: IdleRequestCallback[] = [];
+    const requestIdleCallback = vi.fn((callback: IdleRequestCallback) => {
+      idleCallbacks.push(callback);
+      return idleCallbacks.length;
+    });
+    vi.stubGlobal('requestIdleCallback', requestIdleCallback);
+    vi.stubGlobal('cancelIdleCallback', vi.fn());
     vi.stubGlobal('fetch', fetcher);
     const { container } = render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
+    await drainIdleCallbacks(idleCallbacks);
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await act(async () => {
@@ -892,6 +900,65 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     expect(handlerPricesMock).not.toHaveBeenCalled();
+  });
+
+  it('waits for the swap-refresh batch before refreshing Handler prices after amount input', async () => {
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    await flushEffects();
+
+    expect(handlerPricesMock).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1200);
+    });
+    await flushEffects();
+
+    expect(handlerPricesMock).toHaveBeenCalledOnce();
+  });
+
+  it('does not rerun Handler tax when the same quote key refreshes', async () => {
+    saveCustomToken(taxedToken);
+    storeTokenSelection(56, bnb, taxedToken, localStorage);
+    const fetcher = createFetchMock([bnb, taxedToken]);
+    const idleCallbacks: IdleRequestCallback[] = [];
+    const requestIdleCallback = vi.fn((callback: IdleRequestCallback) => {
+      idleCallbacks.push(callback);
+      return idleCallbacks.length;
+    });
+    vi.stubGlobal('requestIdleCallback', requestIdleCallback);
+    vi.stubGlobal('cancelIdleCallback', vi.fn());
+    vi.stubGlobal('fetch', fetcher);
+
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    await drainIdleCallbacks(idleCallbacks);
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(350);
+    });
+    await flushEffects();
+
+    expect(handlerTaxMock.simulateBatch).toHaveBeenCalledOnce();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1600);
+    });
+    await flushEffects();
+
+    expect(handlerTaxMock.simulateBatch).toHaveBeenCalledOnce();
   });
 
   it('prewarms Handler pool type only for non-common selected tokens after browser idle', async () => {
