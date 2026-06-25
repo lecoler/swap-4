@@ -20,16 +20,12 @@ describe('token metadata cache', () => {
         address,
         symbol: 'MOMO',
         decimals: 18,
-        ownerAddress: '0x5c952063c7fc8610ffdb798152d69f0b9550762b',
         updatedAt: 1000,
       },
       localStorage,
     );
 
     expect(getCachedTokenMetadata(56, address, 1000, localStorage)?.symbol).toBe('MOMO');
-    expect(getCachedTokenMetadata(56, address, 1000, localStorage)?.ownerAddress).toBe(
-      '0x5c952063c7fc8610ffdb798152d69f0b9550762b',
-    );
   });
 
   it('restores metadata from localStorage after memory cache is cleared', () => {

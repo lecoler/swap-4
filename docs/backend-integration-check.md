@@ -1,6 +1,6 @@
 # MomoSwap 后端与链上接入检查
 
-更新时间：2026-06-24
+更新时间：2026-06-25
 
 ## 当前状态
 
@@ -68,7 +68,7 @@
 - `BNB / WBNB / USDT / USDC` 是当前 base token；两个 token 都不是 base token 时提示 `TOKEN_TO_TOKEN_NOT_ALLOWED`。
 - 新开盘池子只做 quote 轮询，不由前端注册池。
 - FourMeme / Flap 内盘报价和交易仍由前端直连各自合约，不回退旧 RouteFi Java API。
-- FourMeme / OpenFour / Flap 池子类型判断统一使用 Handler `detectTokenPoolTypes`；本地 owner / `tokenPhase()` 只在 Handler 确认后用于募集币校正。
+- FourMeme / OpenFour / Flap 池子类型判断统一使用 Handler `detectTokenPoolTypes`；前端不再读取或缓存 token `owner()`，Handler 确认后才读取 `_tokenInfos`、OpenFour `tokens()` / `tokenPhase()` 或 Flap `getTokenV7` 做募集币校正。
 - Swap 当前 USD 现价统一使用 Handler `getTokenPrices` 的 `eth_call` 批量结果；该方法不是 `view`，不能通过 Multicall3 包装。
 - Handler `simulateTokenTaxes` 只允许前端用 `eth_call/staticCall` 调用；当前前端显式传入 `0.001 BNB` value，暂不走合约预充值路径；结果只作为交易详情参考，不参与滑点保护、按钮阻断或交易 calldata。
 - GoPlus、Handler 当前价、Handler 测税、GeckoTerminal K 线接口与 RouteFi Onchain 询价解耦，失败时不阻塞普通询价。

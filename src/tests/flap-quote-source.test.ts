@@ -29,7 +29,6 @@ const flapToken = {
   symbol: 'FLAP',
   name: 'Flap Token',
   decimals: 18,
-  internalPoolKind: 'flap',
 } as Token;
 
 function flapContext(overrides: Partial<QuoteRequestContext> = {}): QuoteRequestContext {
@@ -110,6 +109,19 @@ describe('FlapQuoteSource', () => {
     await expect(
       new FlapQuoteSource().quote(flapContext({ quoteSide: 'exactOut' }), { requestKey: 'k1' }),
     ).rejects.toBeInstanceOf(QuoteUnsupportedError);
+  });
+
+  it('keeps Flap progress as a ratio from getTokenV7 X18 progress', async () => {
+    const chainProgress = 615_530_340_866_159_634n;
+    readContractMock.mockImplementation(async ({ functionName }) => {
+      if (functionName === 'getTokenV7') return { ...flapTokenInfo(), progress: chainProgress };
+      if (functionName === 'quoteExactInput') return 1n * 10n ** 18n;
+      throw new Error(`unexpected ${functionName}`);
+    });
+
+    const quote = await new FlapQuoteSource().quote(flapContext(), { requestKey: 'flap-progress' });
+
+    expect(quote.internalDetails?.progressRate).toBeCloseTo(0.61553, 5);
   });
 
   it('quotes native sell output with the Flap quote token address instead of zero address', async () => {

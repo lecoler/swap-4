@@ -1,11 +1,12 @@
 # MomoSwap Plans Index
 
-更新时间：2026-06-24
+更新时间：2026-06-25
 
 ## 当前有效计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `2026-06-25-momoswap-swap-refresh-performance.md` | 待执行 | 计划新增 Swap 刷新性能层：用一个全局调度器管理可轮询任务；高频刷新收敛为 `swap-refresh` 一个业务队列，按 RouteFi / 内盘 source 分支执行，内盘分支同批读取 quote、现价和税率，授权/余额/metadata 作为 dirty 条件项进入同批；RouteFi Handler 测税通过 `aggregate3Value` 批量执行，每个唯一 token item 传 `0.001 BNB` 并解码失败 item 的 custom error；首屏已选 token 通过 `requestIdleCallback` 触发一次 selection-prewarm，gas/fee data 同一 idle-bootstrap 全局普通 RPC 预热一次；Handler 池子类型和 Handler 测税不做 TTL cache，常用代币跳过检测并默认买/卖 `1%`、转账 `0%`；多 RPC 节点启动测速一次，支持 HTTP/WSS、钱包注入 provider、NodeReal URL 拼接和开发/生产环境配置。 |
 | `2026-06-24-momoswap-handler-frontend-integration.md` | 已执行 | 已将 BSC `Handler` 合约接入 Swap 前端：Swap 当前 USD 现价改为 Handler `getTokenPrices`，FourMeme / OpenFour / Flap 池子类型改为 Handler `detectTokenPoolTypes` 唯一判断来源，交易详情新增 Handler `simulateTokenTaxes` 的 `eth_call/staticCall` tax 参考检测；K 线历史数据源本阶段未替换。 |
 | `2026-06-23-momoswap-routefi-price-handler-contract.md` | 已执行 | 已在根目录新增 `contracts/Handler.sol`、`contracts/README.md` 和验证脚本；BSC 主网已部署并验证地址 `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1`；合约提供 `detectTokenPoolTypes` 池子类型批量检测、`getTokenPrices` USD X18 参考价批量查询，以及仅供 `staticCall/eth_call` 使用的 `simulateTokenTaxes` 测税入口；`getTokenPrices` 因 RouteFi QuoteEngine 不兼容 EVM `STATICCALL`，是供 `eth_call` 使用的 nonpayable 入口；当前部署口径为 Solidity `0.8.34`、optimizer runs `200`、`viaIR=true`，RouteFi 参考价由 QuoteEngine route + 池子状态 + Chainlink BNB/USD 计算 spot；预充值测税样本额固定为 `0.001 BNB`。 |
 | `2026-06-22-momoswap-quote-error-submit-block.md` | 已执行 | 已在询价失败时把阻断错误显示到禁用的主交易按钮上，例如“暂无可用流动性。”，同时清空可执行 quote/finalQuote，并隐藏按钮下方重复错误；提交后错误仍保留下方错误或 toast。 |
@@ -22,7 +23,7 @@
 | `2026-06-10-momoswap-chain-tx-feedback-and-history.md` | 已执行 | 已完成链上交易成功后的流动性数据刷新、全局交易提示层，以及将交易历史升级为覆盖所有链上请求的历史记录。 |
 | `2026-06-10-momoswap-gas-saving-batch-setting.md` | 已执行 | 已完成设置弹层新增“节省 Gas”全局开关，按钱包 atomic batch 能力控制 Swap 和流动性批量交易。 |
 | `2026-06-09-momoswap-gas-speed-settings.md` | 已执行 | 已完成设置弹层新增 gas 档位、流动性页面复用设置入口，并统一作用于 Swap、EIP-5792 和流动性链上交易。 |
-| `2026-06-05-momoswap-four-flap-full-trade.md` | 进行中 | Four/Flap 主计划。已完成 BSC owner 检测、募集币自动校正、FourMeme exactIn/exactOut、Flap exactIn、交易明细、交易提交、授权与基础回归；Flap exactOut 明确不开发且接收输入框只读，后续继续按真实样本补发射完成、募集结束、不可交易等边界状态。 |
+| `2026-06-05-momoswap-four-flap-full-trade.md` | 进行中 | Four/Flap 主计划。核心报价、募集币自动校正、FourMeme exactIn/exactOut、Flap exactIn、交易明细、交易提交、授权与基础回归已完成；早期前端 owner 检测已被 Handler `detectTokenPoolTypes` 取代；Flap exactOut 明确不开发且接收输入框只读，后续继续按真实样本补发射完成、募集结束、不可交易等边界状态。 |
 | `2026-06-05-momoswap-liquidity-pair-management.md` | 进行中 | 流动性长期计划。已完成懒加载页面、DEX 配置、adapter registry、共享代币选择、V2/V3 查询、添加、撤出、领取和部分空仓位清理；V4 / Pancake Infinity 配置和 adapter 保留但入口临时隐藏，后续恢复前需重新验收高级仓位发现和协议差异。 |
 | `2026-06-08-momoswap-liquidity-tabs-add-manage.md` | 已执行 | 已完成 `管理流动性 / 添加流动性` 双 tab 重构、共享选择状态、添加 tab 后台查池、管理 tab 查询仓位，以及 100% 撤出后的空仓位清理尝试。 |
 
@@ -36,13 +37,13 @@
 | 选择代币 | Pancake 风格弹层、常用代币、导入代币、管理代币、自定义代币、复制地址、移动端底部弹层。 |
 | 代币头像 | 统一 `TokenAvatar`，默认头像、链徽、移动端尺寸适配。 |
 | 余额读取 | multicall 批量读取、余额排序、余额 loading。 |
-| 代币元数据 | 统一 metadata resolver，优先内置/自定义缓存，缺失时上链查询并缓存。 |
+| 代币元数据 | 统一 metadata resolver，优先内置/自定义缓存，缺失时只读取 ERC20 `name/symbol/decimals` 并缓存；前端不再为了内盘判断读取 token `owner()`。 |
 | 风险检测 | GoPlus 风险检测、输入框内风险入口、风险详情弹层、常用代币过滤。 |
 | 交易历史 | 历史记录弹层、交易 hash 跳转区块浏览器、复制功能，覆盖 Swap、授权、批量交易和流动性链上请求。 |
 | EIP-5792 | 支持钱包能力判断；“节省 Gas”开启且钱包支持时批量授权交易，不支持或关闭时拆分授权/交易按钮。 |
 | 浏览器兼容 | BigInt 等 Web3 运行时能力检测，旧内核显示升级提示。 |
 | K线 | K线弹层、输入/输出代币切换、通用 K 线数据 hook。 |
-| 询价架构 | `QuoteSource`、registry、RouteFi Onchain source、Four/OpenFour/Flap source、600ms 静默询价轮询；RouteFi source 已按最新 CA 文档迁移为链上 `QuoteEngine` static call，并从 route leg 为每跳输出 DEX 标签，UI 在路径箭头里只显示 DEX 图标。 |
+| 询价架构 | `QuoteSource`、registry、RouteFi Onchain source、Four/OpenFour/Flap source、1200ms 静默询价轮询；RouteFi source 已按最新 CA 文档迁移为链上 `QuoteEngine` static call，并从 route leg 为每跳输出 DEX 标签，UI 在路径箭头里只显示 DEX 图标。 |
 | 现价轮询 | Swap 当前 USD 现价由 Handler 批量 `eth_call` 提供，当前按 1200ms 间隔刷新且失败静默；K 线历史仍可使用 GeckoTerminal/MuskSwap 数据源。 |
 | Four/OpenFour/Flap 内盘 | 池子类型统一由 Handler `detectTokenPoolTypes` 判断；Handler 命中后再读取 FourMeme `_tokenInfos`、OpenFour `tokens()` / `tokenPhase()` 或 Flap `getTokenV7` 做募集币校正；FourMeme exactOut、Flap 与 OpenFour 卖出接收框只读、内盘交易明细、DEX 图标、授权、交易提交和历史记录已接入。 |
 | 流动性页面 | `/liquidity` 懒加载、管理/添加双 tab、共享 DEX/费率/代币选择、添加 tab 后台查池、V3 简化添加流动性流程、市价初始化、汇率分母显示切换、价格可靠时总金额/tokenA/tokenB 三方联动、无可靠价格时隐藏总投入金额入口、管理 tab 查询仓位。V4 / Pancake Infinity 管理和添加入口已临时隐藏，V3 新池未输入初始价格前会禁用全部价格范围入口。 |

@@ -1,6 +1,6 @@
 # MomoSwap 性能预算
 
-更新时间：2026-06-22
+更新时间：2026-06-25
 
 本文件是长期保留的性能约束文档，用于约束静态构建体积和首屏启动速度。
 
@@ -13,28 +13,30 @@
 | `dist/index.html` | 0.32KB | 静态入口 HTML |
 | `assets/index-*.css` | 12.94KB | 全局样式 |
 | `assets/index-*.js` | 6.46KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 130.14KB | 主应用逻辑；minified 420.56KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于首屏预算 |
+| `assets/App-*.js` | 130.15KB | 主应用逻辑；minified 420.56KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于首屏预算 |
 | `assets/wallet-client-*.js` | 0.19KB | 钱包 client 轻量包装，提交交易时按需加载 |
+| `assets/internal-public-client-*.js` | 0.15KB | 内盘 public client 轻量包装，内盘 resolver/source 需要时按需加载 |
 | `assets/createWalletClient-*.js` | 5.37KB | `viem` 钱包客户端构造逻辑，提交交易时按需加载 |
-| `assets/transactions-*.js` | 0.73KB | swap 交易提交入口 |
+| `assets/transactions-*.js` | 0.74KB | swap 交易提交入口 |
 | `assets/TxToast-*.js` | 0.65KB | 全局链上交易提示，出现交易通知后按需加载 |
 | `assets/final-quote-*.js` | 1.17KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前或非批量授权预检时动态加载 |
 | `assets/approval-*.js` | 0.06KB | Swap 无限授权 `uint256.max` 常量，RouteFi 和内盘 final quote builder 共用 |
 | `assets/native-wrap-final-quote-*.js` | 0.52KB | Native/Wrapped Native `deposit()` / `withdraw(uint256)` 交易构造，提交时按需加载 |
 | `assets/token-balances-*.js` | 0.48KB | 钱包余额缓存与批量读取调度，按需加载 |
-| `assets/balances-*.js` | 0.96KB | 钱包余额链上读取，按需加载 |
+| `assets/balances-*.js` | 0.94KB | 钱包余额链上读取，按需加载 |
 | `assets/liquidity-transactions-*.js` | 1.14KB | 流动性交易提交入口，按需加载 |
 | `assets/SwapChartDialog-*.js` | 3.51KB | K 线弹层，按需加载 |
 | `assets/TradeHistoryDialog-*.js` | 1.02KB | 历史记录弹层，按需加载 |
 | `assets/TokenSelector-*.js` | 1.96KB | 选择代币弹层，按需加载 |
-| `assets/token-metadata-*.js` | 1.19KB | 路径未知地址的 token metadata 解析，RoutePath 需要时再加载 |
+| `assets/token-metadata-reader-*.js` | 0.77KB | ERC20 `name/symbol/decimals` 链上读取，不再读取 token `owner()` |
+| `assets/token-metadata-*.js` | 1.16KB | 路径未知地址的 token metadata 解析，RoutePath 需要时再加载 |
 | `assets/RouteFiAdvancedRouteDialog-*.js` | 1.61KB | RouteFi 高级路线详情弹层，按需加载 |
 | `assets/SwapSettingsDialog-*.js` | 2.94KB | 设置弹层，按需加载 |
 | `assets/TokenRiskDialog-*.js` | 1.08KB | 风险详情弹层，按需加载 |
 | `assets/Tooltip-*.js` | 4.05KB | 统一轻弹层与问号图标，按需加载 |
 | `assets/internal-pool-resolver-*.js` | 1.77KB | Four/OpenFour/Flap 内盘识别与募集币校正，按需加载 |
 | `assets/internal-trade-plan-*.js` | 1.03KB | Four/OpenFour/Flap 内盘交易构造，按需加载 |
-| `assets/fourmeme-quote-source-*.js` | 1.49KB | FourMeme 内盘询价，按需加载 |
+| `assets/fourmeme-quote-source-*.js` | 1.48KB | FourMeme 内盘询价，按需加载 |
 | `assets/openfour-quote-source-*.js` | 1.54KB | OpenFour 内盘询价，按需加载 |
 | `assets/openfour-contracts-*.js` | 1.58KB | OpenFour ABI 与合约地址配置，随 OpenFour resolver/source/交易构造按需加载 |
 | `assets/flap-quote-source-*.js` | 1.43KB | Flap 内盘询价，按需加载 |
@@ -77,15 +79,17 @@
 - Logo、钱包图标、余额图标、历史图标等资源使用本地小文件，不把大图或 Base64 直接打入首屏 JS。
 - Swap 当前 USD 价使用 Handler `getTokenPrices(PriceRequest[])` 批量 `eth_call`；K 线仍可使用 GeckoTerminal/MuskSwap 数据源；GoPlus 风险使用内存缓存，均不阻塞首屏。
 - Swap 无金额输入时的现价轮询只读取内存缓存，不立即请求 Handler；后续按 1200ms 间隔刷新，输入金额后立即请求并按 1200ms 间隔刷新。
-- Handler tax 检测只在 quote 稳定后 debounce 触发，使用 `eth_call` 调 `simulateTokenTaxes`；测税结果按 token/account 缓存 1 分钟，失败只影响交易详情参考展示。
-- Swap 的 seed 预询价保留用户输入前预热能力，但通过 `requestIdleCallback({ timeout: 1500 })` 调度，旧浏览器回退到 1 秒延迟，并在用户输入金额时取消旧预热。
+- Handler tax 检测不做后台固定轮询，也不做 TTL cache；首屏已选 token 在 `requestIdleCallback` 中、选币或导入自定义代币后，对上下币非常用 token 批量做测税前置 quote，成功后再通过 `aggregate3Value` 调 `simulateTokenTaxes`；常用代币买/卖默认 `1%`、转账默认 `0%`，失败只影响交易详情参考展示。
+- Handler 池子类型不做 TTL cache；首屏 idle、选币或导入自定义代币后，只对上下币非常用 token 条件触发一次，常用代币不参与内盘判断，但不破坏私募币自动校正和退出内盘模式。
+- Swap 的 seed 预询价保留用户输入前预热能力，并合并进首屏 idle / 选币 selection-prewarm；当 `0.001 BNB -> token` 的测税前置 quote 与 seed 方向一致时复用该结果，避免额外 seed quote；同一 idle-bootstrap 中全局普通 RPC 预热一次 gas/fee data，旧浏览器只降级调度方式，不新增独立轮询。
+- 多 RPC 节点启动测速只执行一次，目标总预算约 1500ms；开发/生产环境可配置不同 HTTP/WSS endpoint，并可纳入启动时已注入且只读可用的钱包 provider；NodeReal key 通过环境变量注入，不进入首屏 JS 的静态硬编码。
 - 交易明细的现价刷新进度环使用 SVG + CSS 动画，不使用定时 setState 推动进度。
 - 兑换路径的协议箭头使用内联 SVG 和本地池图标；FSTSwap/OpenFour 新图标作为静态 public 资源引用，不进入 JS bundle。
 - RoutePath 只有遇到路径未知地址时才动态加载 token metadata 解析逻辑，常规符号路径不拉取该 chunk。
 - TxToast 在出现链上交易通知后按需加载，不进入无交易的首屏。
 - RouteFi 高级路线详情弹层按需加载，`adapterData` decode 和详情 UI 不进入常规交易明细首屏路径。
 - 流动性撤出/领取操作卡按可管理仓位结果懒加载，避免进入 `/liquidity` 编排 chunk。
-- 询价轮询按 600ms 间隔运行，且只在页面可见、输入有效、状态满足时启用，避免后台浪费请求。
+- 询价轮询按 1200ms 间隔运行，且只在页面可见、输入有效、状态满足时启用，避免后台浪费请求；后续计划见 `docs/plans/2026-06-25-momoswap-swap-refresh-performance.md`，将可轮询刷新统一收敛到单个全局调度器，高频业务只保留 `swap-refresh`，RouteFi / 内盘按 source 分支执行，内盘同批读取 quote、现价和税率，授权/余额/metadata 作为 dirty 条件项进入同批；RouteFi Handler 测税通过 `aggregate3Value` 批量执行，每个唯一 token item 传 `0.001 BNB` 并解码失败 item 的 custom error，gas/receipt 等非合约请求保持独立普通 RPC。
 
 ## 维护规则
 

@@ -21,6 +21,8 @@
 
 ## 关键接入原则
 
+> 2026-06-25 更新：前端 token metadata 不再读取或缓存 `owner()`；FourMeme / Flap 的 owner 类型判断已完全交给 Handler `detectTokenPoolTypes`。Handler 命中后，前端只保留 `_tokenInfos`、OpenFour `tokens()` / `tokenPhase()`、Flap `getTokenV7` 等募集币校正读取。
+
 1. **价格替换范围**
    - Swap 交易详情和 token 当前 USD 价格改为 Handler `getTokenPrices`。
    - GeckoTerminal 不再用于 Swap 当前价格。
@@ -28,7 +30,7 @@
 
 2. **池子类型判断替换范围**
    - FourMeme / OpenFour / Flap / RouteFi 类型判断统一使用 Handler `detectTokenPoolTypes`。
-   - 移除本地 owner / OpenFour `tokens()` / `tokenPhase()` 作为池子类型判断来源；这些合约字段只允许在 Handler 已确认池子类型后，用于募集币校正或交易构造所需的附加数据读取。
+   - 移除本地 owner / OpenFour `tokens()` / `tokenPhase()` 作为池子类型判断来源；前端不再读取 token `owner()`，OpenFour `tokens()` / `tokenPhase()` 等字段只允许在 Handler 已确认池子类型后，用于募集币校正或交易构造所需的附加数据读取。
    - 同一 token 在同一轮询周期内只检测一次，registry 内多个 source 共享检测缓存，避免 FourMeme、OpenFour、Flap 分别重复查链。
 
 3. **tax 检测范围**
@@ -444,6 +446,6 @@ npm run build
 
 - 已新增 `src/handler/` 前端适配层，固定 BSC Handler 地址 `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1`。
 - Swap 当前 USD 现价已改用 Handler `getTokenPrices(PriceRequest[])` 批量 `eth_call`，不再使用 GeckoTerminal 当前价；K 线历史数据源未在本阶段替换。
-- FourMeme / OpenFour / Flap 池子类型判断已改为 Handler `detectTokenPoolTypes` 唯一入口；本地 owner / `tokenPhase()` 只保留为 Handler 命中后的募集币校正读取。
+- FourMeme / OpenFour / Flap 池子类型判断已改为 Handler `detectTokenPoolTypes` 唯一入口；前端 token metadata 不再读取或缓存 `owner()`，OpenFour `tokens()` / `tokenPhase()` 等字段只保留为 Handler 命中后的募集币校正读取。
 - 交易详情已新增 Handler `simulateTokenTaxes` 测税参考展示，包含买入税、卖出税、转账税；前端当前通过 `eth_call` 显式传入 `0.001 BNB` value，暂不走合约预充值路径；失败只显示不可用或阶段失败，不影响交易按钮、滑点保护和 calldata。
 - 已同步相关单测，`npm run test:unit` 通过 `120` 个测试文件、`614` 个测试；`npm run build` 通过，仅保留 Vite 既有大 chunk 提示。

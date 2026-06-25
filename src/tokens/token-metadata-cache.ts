@@ -7,7 +7,6 @@ export interface CachedTokenMetadata {
   name?: string;
   decimals?: number;
   logoUrl?: string;
-  ownerAddress?: Address;
   updatedAt: number;
 }
 
@@ -71,7 +70,6 @@ export function setCachedTokenMetadata(
   const normalized = {
     ...metadata,
     address: metadata.address.toLowerCase() as Address,
-    ownerAddress: metadata.ownerAddress?.toLowerCase() as Address | undefined,
   };
   memoryCache.set(cacheKey(normalized.chainId, normalized.address), normalized);
   storage?.setItem(storageKey(normalized.chainId, normalized.address), JSON.stringify(normalized));

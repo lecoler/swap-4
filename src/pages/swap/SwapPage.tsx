@@ -233,10 +233,16 @@ function toSourceQuoteSide(side: 'EXACT_INPUT' | 'EXACT_OUTPUT'): SourceQuoteSid
   return side === 'EXACT_INPUT' ? 'exactIn' : 'exactOut';
 }
 
+function normalizeInternalProgressPercent(value: number | undefined): number | undefined {
+  if (value === undefined || !Number.isFinite(value)) return undefined;
+  // 内盘来源可能返回 0-1 比例或 0-100 百分比；业务判断先统一成百分比。
+  return value > 0 && value <= 1 ? value * 100 : value;
+}
+
 function resolveQuoteReadyStatus(result: QuoteResult): SwapStatus {
   const details = result.internalDetails;
   if (!details) return 'previewReady';
-  if (details.progressRate !== undefined && details.progressRate >= 100) return 'launched';
+  if ((normalizeInternalProgressPercent(details.progressRate) ?? 0) >= 100) return 'launched';
   if (details.kind === 'fourmeme' && details.status !== undefined && details.status !== 0) return 'tradingUnavailable';
   if (details.kind === 'openfour' && details.status !== undefined && details.status !== 0) return 'tradingUnavailable';
   if (details.kind === 'flap' && details.status !== undefined && details.status !== 1) return 'tradingUnavailable';

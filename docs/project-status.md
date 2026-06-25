@@ -1,6 +1,6 @@
 # MomoSwap 项目状态总览
 
-更新时间：2026-06-24
+更新时间：2026-06-25
 
 ## 当前定位
 
@@ -26,7 +26,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 余额读取 | 已实现 native/ERC20 余额读取、Multicall3 批量读取、余额排序 |
 | 代币元数据 | 已实现统一 resolver，优先内置/自定义缓存，缺失时上链查询；兑换路径只有遇到未知地址时才懒加载 metadata 解析逻辑 |
 | RouteFi 询价 | 已切换为 RouteFi Onchain V1，BSC 普通兑换通过 `QuoteEngine` static call 获取真实 quote；seed 预询价保留用户输入前预热能力，但通过浏览器 idle 调度避免抢首屏；询价预估未返回且另一侧预估为空或 0 时，主交易按钮禁用并显示“正在寻找最优交易路径”，已有非 0 本地估算时保持正常提交流程；询价失败会清空可执行 quote/finalQuote，并把短错误文案显示到禁用的主交易按钮上，下方错误区不再重复展示；详见 `docs/routefi-onchain-integration.md`；route leg 的具体 venue、池地址和 V4 `poolId` 展示规则见 `docs/routefi-protocol-pool-display.md` |
-| RouteFi Handler 合约 | 已新增并接入 `contracts/Handler.sol`、`contracts/README.md` 和 `contracts/scripts/validate-routefi-price-handler.mjs`；BSC 主网已部署并验证地址 `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1`；前端通过 `src/handler/` 统一调用 `detectTokenPoolTypes`、`getTokenPrices` 和 `simulateTokenTaxes`。Swap 当前 USD 价已改为 Handler 批量 `eth_call`，FourMeme / OpenFour / Flap 池子类型已改为 Handler 唯一判断来源，交易详情新增 Handler 测税参考展示；测税当前由前端 `eth_call` 显式传入 `0.001 BNB` value，暂不走合约预充值路径；`getTokenPrices` / `simulateTokenTaxes` 都是供 `eth_call` 使用的 nonpayable/payable 入口，不通过 Multicall3 包装。 |
+| RouteFi Handler 合约 | 已新增并接入 `contracts/Handler.sol`、`contracts/README.md` 和 `contracts/scripts/validate-routefi-price-handler.mjs`；BSC 主网已部署并验证地址 `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1`；前端通过 `src/handler/` 统一调用 `detectTokenPoolTypes`、`getTokenPrices` 和 `simulateTokenTaxes`。Swap 当前 USD 价已改为 Handler 批量 `eth_call`，FourMeme / OpenFour / Flap 池子类型已改为 Handler 唯一判断来源，交易详情新增 Handler 测税参考展示；测税当前由前端 `eth_call` 显式传入 `0.001 BNB` value，暂不走合约预充值路径；当前实现尚未用 Multicall3 包装 Handler 入口，后续刷新性能计划已实测 `detectTokenPoolTypes` / `getTokenPrices` 可进入普通 Multicall3，`simulateTokenTaxes` 可通过 `aggregate3Value` 进入 Multicall3 并解码失败 item 的 custom error。 |
 | 本地估算 | 已实现输入时使用已确认报价做 UI-only 估算；RouteFi 界面预估展示值按方向做 0.8% 偏移，下方接收预估上浮、上方支付预估下调，不影响 quote、滑点保护和交易 calldata |
 | 交易明细 | 已实现价格、滑点、手续费、最小接收/最大支付、兑换路径；RouteFi 多跳和 FourMeme / OpenFour / Flap 内盘协议已嵌入路径箭头，仅显示 DEX 图标；FSTSwap 和 OpenFour 已接入本地池图标，OpenFour 可按相邻 token 名称命中特定图标，未命中时回退 `fourmemev2.jpeg`；历史记录和链上交易 toast 中的 DEX 类型也复用同一图标展示；RouteFi route 有 `legs[]` 时可通过放大镜入口打开高级路线详情弹层查看 venue、pool/poolId、fee、hooks、adapter 和 route hash；BSC 非 base token 会显示 Handler `eth_call` 测税参考，不参与交易阻断 |
 | 交易设置 | 已实现滑点上限、自定义输入、节省 Gas、极速模式、默认交易速度（GWEI）、节点默认 gas 查询、持久化和快捷编辑；极速模式只在普通兑换设置中显示，不进入流动性设置 |
@@ -35,8 +35,8 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 交易历史 | 已实现本地历史弹层，覆盖 Swap、授权、批量交易、流动性添加/撤出/领取/清理等链上请求和 hash 跳转；可识别的 DEX 类型显示为图标，非 DEX 文案回退文本 |
 | EIP-5792 | 已实现钱包能力判断；“节省 Gas”开启且钱包支持时批量交易并应用 gas 档位，不支持或关闭时拆分授权/交易；关闭“节省 Gas”时会在报价确认后预检授权，需授权则主动显示授权按钮 |
 | K 线 | 已实现 K 线弹层、输入/输出代币切换、通用 K 线数据 hook、坐标和价格展示 |
-| 询价架构 | 已实现 `QuoteSource`、registry、`native-wrap` source、RouteFi Onchain source、Four/OpenFour/Flap lazy source；RouteFi source 使用 `QuoteEngine` static call，按 `protocolType` 输出每跳 DEX 标签，交易明细通过兑换路径箭头仅显示 DEX 图标，final quote 使用本地 `SwapExecutor` 交易构造；极速模式不会跳过询价，只改变 RouteFi exact input 的最终执行函数；FourMeme 支持 exactIn/exactOut，Flap 明确只支持 exactIn，Flap 报价和提交在 UI 选择原生 BNB 时会使用 `getTokenV7.quoteTokenAddress` 作为合约参数，避免把 `ZERO_ADDRESS` 传入 Flap 合约；内盘池子类型判断统一使用 Handler `detectTokenPoolTypes`，本地 owner / `tokenPhase()` 只在 Handler 确认后用于募集币校正 |
-| 轮询 | 已实现询价轮询和 Handler USD 现价轮询，失败静默；询价轮询间隔为 600ms；Swap 当前 USD 现价无金额输入时先只读缓存、不立即请求，后续和有金额输入时都按 1200ms 间隔刷新；K 线历史仍可继续使用 GeckoTerminal/MuskSwap 数据源 |
+| 询价架构 | 已实现 `QuoteSource`、registry、`native-wrap` source、RouteFi Onchain source、Four/OpenFour/Flap lazy source；RouteFi source 使用 `QuoteEngine` static call，按 `protocolType` 输出每跳 DEX 标签，交易明细通过兑换路径箭头仅显示 DEX 图标，final quote 使用本地 `SwapExecutor` 交易构造；极速模式不会跳过询价，只改变 RouteFi exact input 的最终执行函数；FourMeme 支持 exactIn/exactOut，Flap 明确只支持 exactIn，Flap 报价和提交在 UI 选择原生 BNB 时会使用 `getTokenV7.quoteTokenAddress` 作为合约参数，避免把 `ZERO_ADDRESS` 传入 Flap 合约；内盘池子类型判断统一使用 Handler `detectTokenPoolTypes`，前端不再读取或缓存 token `owner()`，Handler 命中后才读取 FourMeme `_tokenInfos`、OpenFour `tokens()` / `tokenPhase()` 或 Flap `getTokenV7` 做募集币校正 |
+| 轮询 | 已实现询价轮询和 Handler USD 现价轮询，失败静默；询价轮询间隔为 1200ms；Swap 当前 USD 现价无金额输入时先只读缓存、不立即请求，后续和有金额输入时都按 1200ms 间隔刷新；K 线历史仍可继续使用 GeckoTerminal/MuskSwap 数据源 |
 | 兼容性 | 已实现 BigInt 等运行时能力检测，旧内核显示升级提示 |
 | 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择，以及 V2/V3 添加与管理基础流程；V4 / Pancake Infinity 管理和添加入口已临时隐藏，相关配置、adapter 和自动发现代码保留，等待后续重新启用；添加 tab 的表单和 V3 自动金额/TickMath 计算继续二级按需加载，撤出/领取操作卡在查到可管理仓位后再加载，避免拖慢流动性页首个 chunk；V3 添加流动性已改为简化流程，提供 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口；右侧为 `输入金额` 区，价格可靠时显示带 `$` 前缀的总投入金额自动拆分，无可靠价格时隐藏总投入金额模块并保留双币数量输入；新池顶部展示“该 V3 池还未创建。”短提示，初始价格支持无边框“汇率分母”图标切换显示方向，“使用市价”按钮与 `初始价格` 子标题两端对齐，未输入初始价格时全部范围入口不可点；链上操作成功后会刷新池子、仓位和余额 |
 | 流动性 DEX | 当前 UI 仅展示 Pancake/Uniswap V2、V3；V4 / Pancake Infinity 配置已保留但 `enabled=false`，adapter、Pancake Bin explorer API 自动发现和 Pancake/Uniswap V4 CL `nextTokenId + ownerOf` 扫描代码暂不展示给用户 |
@@ -60,7 +60,8 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/plans/2026-06-10-momoswap-v3-liquidity-price-range-ui.md` | 已执行 |
 | `docs/plans/2026-06-10-momoswap-chain-tx-feedback-and-history.md` | 已执行 |
 | `docs/plans/2026-06-10-momoswap-gas-saving-batch-setting.md` | 已执行 |
-| `docs/plans/2026-06-05-momoswap-four-flap-full-trade.md` | 进行中，核心交易路径已接入，后续按实测补边界状态 |
+| `docs/plans/2026-06-25-momoswap-swap-refresh-performance.md` | 待执行，统一管理 Swap 询价、Handler 当前价、tax、余额等可轮询任务，并接入 Multicall3 RPC 合并；高频刷新收敛为 `swap-refresh` 一个业务队列，RouteFi / 内盘按 source 分支执行，tx-readiness 变为 dirty 条件项；首屏 idle selection-prewarm、gas/fee idle 预热、上下币批量测税、常用代币买/卖默认 1%、转账默认 0%；多 RPC 节点启动测速一次，支持 HTTP/WSS、钱包注入 provider、NodeReal URL 拼接和开发/生产环境配置；不引入 HTTP JSON-RPC batch |
+| `docs/plans/2026-06-05-momoswap-four-flap-full-trade.md` | 进行中，核心交易路径已接入，早期前端 owner 检测已被 Handler `detectTokenPoolTypes` 取代，后续按实测补边界状态 |
 | `docs/plans/2026-06-05-momoswap-liquidity-pair-management.md` | 进行中，主流程已完成到 Batch 41，后续维护协议边界 |
 | `docs/plans/2026-06-09-momoswap-gas-speed-settings.md` | 已执行 |
 | `docs/plans/2026-06-08-momoswap-liquidity-tabs-add-manage.md` | 已执行 |
@@ -69,7 +70,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 | 模块 | 待做内容 |
 | --- | --- |
-| 内盘边界状态 | 已接入 owner 检测、募集币校正和核心交易提交，发射完成、募集结束、不可交易等状态仍需继续按真实样本补齐 |
+| 内盘边界状态 | 已由 Handler 接管 owner / OpenFour `tokens()` / `tokenPhase()` 类型检测，前端保留募集币校正和核心交易提交；发射完成、募集结束、不可交易等状态仍需继续按真实样本补齐 |
 | 多源最优报价 | 当前不做多源竞价，后续接更多内盘时再扩展 |
 | 多链网络选择恢复 | 当前网络选择暂只保留 BSC，后续恢复 Ethereum/Base/XLayer 等入口前需确认 RouteFi 或对应 source 可用性 |
 | 流动性追加仓位 | 当前添加流动性以新建/基础添加路径为主，继续添加到已有 V3/V4 仓位可单独规划 |
@@ -92,6 +93,7 @@ MomoSwap 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/todo.md` | 暂不适合立即执行但需要保留上下文的 TODO 备忘 |
 | `docs/plans/README.md` | 计划文件索引 |
 | `docs/plans/2026-06-23-momoswap-routefi-price-handler-contract.md` | RouteFi Handler 合约执行计划和验收记录 |
+| `docs/plans/2026-06-25-momoswap-swap-refresh-performance.md` | Swap 刷新性能、Multicall3 与 tax UI 方案 |
 | `docs/plans/2026-06-19-momoswap-routefi-onchain-ca-migration.md` | RouteFi Onchain CA 全面替换旧 Java API 的执行计划 |
 | `docs/plans/2026-06-19-momoswap-route-path-protocol-arrows.md` | 兑换路径协议箭头展示执行计划 |
 | `docs/plans/2026-06-20-momoswap-native-wrap-unwrap.md` | 原生主币与 wrapped native 直接互转绕过 RouteFi 的执行计划 |

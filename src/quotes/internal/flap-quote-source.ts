@@ -161,8 +161,9 @@ function applySlippageValue(amount: bigint, slippageBps: number): bigint {
 
 function buildProgressRate(progress: bigint): number {
   const base = 10n ** 18n;
-  const value = Number((progress * 10000n) / base) / 100;
-  return Math.max(0, Math.min(100, value));
+  // Flap getTokenV7.progress 是 X18 比例值；QuoteDetails 负责把 0-1 比例归一化成百分比展示。
+  const value = Number((progress * 1_000_000n) / base) / 1_000_000;
+  return Math.max(0, Math.min(1, value));
 }
 
 function buildFlapSaleRaisedAmount(reserve: bigint, progress: bigint): string | undefined {

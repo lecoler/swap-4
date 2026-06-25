@@ -1,6 +1,8 @@
 # MomoSwap Four/Flap 内盘完整交易接入计划
 
-更新时间：2026-06-20
+更新时间：2026-06-25
+
+> 2026-06-25 当前口径：早期“前端读取 token `owner()` 判断 FourMeme / Flap”的方案已被 `contracts/Handler.sol` 的 `detectTokenPoolTypes` 取代。前端 token metadata 不再读取或缓存 `ownerAddress`；本计划中涉及 owner 本地检测的段落仅作为历史背景保留，不再作为后续执行依据。
 
 ## 目标
 
@@ -17,7 +19,7 @@
 | Four/Flap 授权判断 | 已接入 ERC20 allowance 与授权流程 |
 | Four/Flap 滑点保护 | 已接入交易构造阶段的最小接收/最大支付保护 |
 | Four/Flap 交易记录 | 已接入本地交易历史 |
-| Four/Flap 内盘检测增强 | 已接入 BSC owner 检测、募集币候选过滤和募集币自动校正 |
+| Four/Flap 内盘检测增强 | 池子类型已由 Handler `detectTokenPoolTypes` 接管；前端保留募集币候选过滤和募集币自动校正 |
 | Four/Flap 交易明细展示 | 已接入内盘专属字段、DEX 图标和三语文案 |
 | Four/Flap exactOut | FourMeme 已支持；Flap 明确不支持 exactOut，页面下方接收输入框只读 |
 
@@ -28,8 +30,8 @@
 - FourMeme 真实测试代币：`0x10e99a830a5f763a3fa16c27569ac86809964444`。
 - Flap 真实测试代币：`0x4a7cae6e093e330881d8370bb370af8757fc7777`。
 - 真实测试验收只要求构造交易并拉起钱包确认页，不要求实际签名广播成交。
-- 后端不会返回 Four/Flap owner 或内盘类型，前端必须参考 MuskSwap 自己上链读取候选主币 `owner()` 判断，不允许依赖旧 RouteFi Java 后端 token metadata。
-- 前端自己的代币元数据允许保存 `ownerAddress`：导入代币、路径未知代币查询、K 线标题等统一元数据读取时，可把 `symbol/name/decimals/owner` 一起批量读取并缓存。
+- 后端不会返回 Four/Flap owner 或内盘类型；当前项目已改为通过 Handler `detectTokenPoolTypes` 统一判断池子类型，不再由前端读取候选主币 `owner()`。
+- 前端自己的代币元数据只保存 `symbol/name/decimals/logo` 等展示字段，不再保存 `ownerAddress`。
 - 内盘不可交易按钮文案参考 MuskSwap：
   - 进度已满或已发射：`Launched` / `已发射` / `已發射`。
   - 状态不可交易：`Trading unavailable` / `暂不可交易` / `暫不可交易`。
@@ -65,7 +67,7 @@
 MuskSwap 逻辑要点：
 
 - 先通过 pool type 能力对 `tokenA -> tokenB` 和 `tokenB -> tokenA` 做双向检测。
-- 命中 `isInternalPool` 时，优先使用内部池类型，类型值包括 `FourV2` 和 `Flap`。
+- MuskSwap 旧逻辑命中 `isInternalPool` 时，会优先使用内部池类型，类型值包括 `FourV2` 和 `Flap`；MomoSwap 当前不再保留该字段，统一以 Handler kind 为准。
 - 未命中内盘时，再按普通 AMM 池或默认池处理。
 - FourMeme 命中后，还会读取 `_tokenInfos`，并通过 `type !== 65536n` 判断是否真实 FourMeme。
 - Flap 命中后，还会读取 `getTokenV7`，获取 `quoteTokenAddress / reserve / taxRate / status` 等信息。
@@ -84,20 +86,19 @@ MomoSwap 实施任务：
 
 - 新增或增强 `src/quotes/internal` 下的 detector：
   - 输入：`chainId`、`tokenIn`、`tokenOut`、内置常用代币、已导入代币、后端 token list。
-  - 输出：`InternalPoolDetection`，包含 `kind: 'fourmeme' | 'flap'`、`poolType`、`baseToken`、`raisedToken`、`isSell`、`source`。
+  - 输出：`InternalPoolDetection`，包含 `kind: 'fourmeme' | 'flap' | 'openfour'`、`mainToken`、`raisedToken`、`isSell`、`source`。
 - 引入 pool type 双向检测：
   - `chainId !== 56` 时不启用 Four/Flap detector。
   - 先检测 `tokenIn -> tokenOut`。
   - 再检测 `tokenOut -> tokenIn`。
   - 任一方向标记为 internal pool 时，锁定内盘 source。
-- 引入 owner 链上检测：
+- 引入 Handler 池子类型检测：
   - 先用固定募集币种列表做轻量候选过滤，只有交易对一边是 Four/Flap 募集币种时才继续。
-  - 将另一边作为候选主币，优先使用前端 token metadata 缓存里的 `ownerAddress`；没有缓存时前端调用该 token 的 `owner()`。
-  - owner 命中 FourMeme / Flap 合约地址后，才选择对应内盘 source。
-  - owner 读取结果必须短时缓存，避免输入金额和询价轮询反复读取。
-  - 导入代币时已读取到 owner 的，后续选择该代币不重复读取 owner。
-  - owner 只属于 token metadata，不与钱包余额混在一起；`balanceOf` 仍按钱包地址维度单独批量读取和缓存。
-  - 该检测逻辑必须动态加载，不进入首屏主包。
+  - 将当前交易对 token 批量传给 Handler `detectTokenPoolTypes`，由合约内部处理 FourMeme / Flap owner 和 OpenFour `tokens()` / `tokenPhase()` 检测。
+  - Handler 命中 FourMeme / Flap / OpenFour 后，才选择对应内盘 source。
+  - Handler 检测结果必须短时缓存，避免输入金额和询价轮询反复读取。
+  - 导入代币和路径未知代币只读取 ERC20 `name/symbol/decimals`，不再读取或缓存 owner。
+  - Handler 检测逻辑必须动态加载，不进入首屏主包。
 - 新增 BSC-only 内盘募集币种配置：
   - `FOURMEME_RAISED_TOKENS_BSC`。
   - `FLAP_RAISED_TOKENS_BSC`。
@@ -347,7 +348,7 @@ export interface InternalTradeDetailsViewModel {
 - 按钮文案、loading、授权拆分和批量交易逻辑保持一致。
 - FourMeme `progressRate >= 100` 时按钮显示已发射并禁用。
 - FourMeme `status !== 0` 时按钮显示暂不可交易并禁用。
-- Flap `progressRate >= 100` 时按钮显示已发射并禁用。
+- Flap 的链上 `progress` 按 X18 比例输出到前端，`progressRate` 可为 0-1 比例；按钮状态判断前需统一归一化为百分比，满额时显示已发射并禁用。
 - Flap `status !== 1` 时按钮显示暂不可交易并禁用。
 
 ## 八、测试计划
@@ -398,7 +399,7 @@ git diff --check
 
 - PoolType 合约、FourMeme 合约、Flap 合约地址需要逐链核对。
 - 第一阶段仅做 BSC，后续如果扩链必须新增链级配置，不允许复用 BSC 合约地址。
-- 双向检测需要避免误判，例如普通 AMM 与内盘同时存在时必须以内盘 `isInternalPool` 为准。
+- 双向检测需要避免误判，例如普通 AMM 与内盘同时存在时必须以 Handler 返回的内盘 kind 为准。
 - FourMeme `_tokenInfos` 的 `type/status` 语义必须和 MuskSwap 保持一致。
 - Flap `getTokenV7` 返回字段需要按链上 ABI 精确映射。
 - MuskSwap Four/Flap 合约地址、spender、helper 地址需要逐链核对。

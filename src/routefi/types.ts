@@ -9,7 +9,6 @@ export interface Token {
   name?: string;
   decimals: number;
   logoUrl?: string;
-  ownerAddress?: Address;
   imported?: boolean;
   importedAt?: number;
 }

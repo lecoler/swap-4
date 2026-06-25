@@ -26,14 +26,12 @@ describe('resolve token metadata', () => {
   });
 
   it('reads unknown token and writes cache', async () => {
-    const ownerAddress = '0x5c952063c7fc8610ffdb798152d69f0b9550762b' as const;
     const reader = vi.fn(async () => ({
       chainId: 56,
       address: unknown,
       symbol: 'NEW',
       name: 'New Token',
       decimals: 18,
-      ownerAddress,
     }));
 
     const token = await resolveTokenMetadata(56, unknown, { reader, storage: localStorage, now: 1000 });
@@ -44,15 +42,12 @@ describe('resolve token metadata', () => {
     });
 
     expect(token.symbol).toBe('NEW');
-    expect(token.ownerAddress).toBe(ownerAddress);
     expect(cached.symbol).toBe('NEW');
-    expect(cached.ownerAddress).toBe(ownerAddress);
   });
 
   it('uses one batch call and falls back per unresolved address', async () => {
-    const ownerAddress = '0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0' as const;
     const batchReader = vi.fn(async () => ({
-      [unknown]: { chainId: 56, address: unknown, symbol: 'NEW', decimals: 18, ownerAddress },
+      [unknown]: { chainId: 56, address: unknown, symbol: 'NEW', decimals: 18 },
     }));
     const reader = vi.fn(async (_chainId: number, address: `0x${string}`) => ({
       chainId: 56,
@@ -71,7 +66,6 @@ describe('resolve token metadata', () => {
 
     expect(result[known.address].symbol).toBe('USDT');
     expect(result[unknown].symbol).toBe('NEW');
-    expect(result[unknown].ownerAddress).toBe(ownerAddress);
     expect(result['0x3333333333333333333333333333333333333333'].symbol).toBe('FALLBACK');
     expect(batchReader).toHaveBeenCalledOnce();
     expect(reader).toHaveBeenCalledOnce();

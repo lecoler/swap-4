@@ -53,7 +53,6 @@ function metadataToToken(metadata: TokenMetadataInfo | CachedTokenMetadata): Tok
     name: metadata.name,
     decimals: metadata.decimals ?? 18,
     logoUrl: 'logoUrl' in metadata ? metadata.logoUrl : undefined,
-    ownerAddress: metadata.ownerAddress ? normalizeAddress(metadata.ownerAddress) : undefined,
   };
 }
 
@@ -66,7 +65,6 @@ function cacheToken(token: Token, options: ResolveTokenMetadataOptions): void {
       name: token.name,
       decimals: token.decimals,
       logoUrl: token.logoUrl,
-      ownerAddress: token.ownerAddress,
       updatedAt: options.now ?? Date.now(),
     },
     options.storage,

@@ -9,11 +9,7 @@ export interface InternalPoolMatch {
   isSell: boolean;
 }
 
-export interface InternalPoolToken extends Token {
-  internalPoolKind?: InternalPoolKind;
-  poolType?: string;
-  isInternalPool?: boolean;
-}
+export type InternalPoolToken = Token;
 
 export interface InternalPoolContext {
   chainId: number;

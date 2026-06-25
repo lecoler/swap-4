@@ -208,23 +208,6 @@ describe('internal pool resolver', () => {
     });
   });
 
-  it('does not use token owner metadata as a local pool-type fallback', async () => {
-    const metadataCandidate: Token = {
-      ...candidateToken,
-      address: '0x6666666666666666666666666666666666666666',
-      ownerAddress: '0x5c952063c7fc8610ffdb798152d69f0b9550762b',
-    };
-    mockHandlerKinds({
-      [metadataCandidate.address]: 'routefi',
-      [usdt.address]: 'routefi',
-    });
-    const { resolveInternalPairCorrection } = await import('../quotes/internal/internal-pool-resolver');
-
-    await expect(resolveInternalPool('fourmeme', context(metadataCandidate, usdt))).resolves.toBeUndefined();
-    await expect(resolveInternalPairCorrection(context(metadataCandidate, usdt))).resolves.toBeUndefined();
-    expect(readContractMock).not.toHaveBeenCalled();
-  });
-
   it('detects OpenFour when input is the main token and quoteAsset matches output token', async () => {
     const openToken: Token = {
       ...candidateToken,

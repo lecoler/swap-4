@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../config/chains';
 import { clearHandlerPoolTypeCache } from '../handler/handler-pool-types';
 import { FourMemeQuoteSource } from '../quotes/internal/fourmeme-quote-source';
-import { INTERNAL_POOL_CONTRACTS } from '../quotes/internal/internal-pool-detector';
 import { clearInternalPoolResolverCache } from '../quotes/internal/internal-pool-resolver';
 import { createQuoteSourceRegistry } from '../quotes/quote-source-registry';
 import type { QuoteRequestContext, QuoteSource } from '../quotes/quote-source';
@@ -31,7 +30,6 @@ const fourToken = {
   symbol: 'FOUR',
   name: 'Four Token',
   decimals: 18,
-  ownerAddress: INTERNAL_POOL_CONTRACTS.fourmeme[56].owner,
 } as Token;
 
 const bnb: Token = {

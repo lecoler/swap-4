@@ -1,6 +1,4 @@
-import type { InternalPoolContext, InternalPoolKind, InternalPoolMatch, InternalPoolToken } from './internal-pool-types';
-import { BSC_CHAIN_ID, isInternalRaisedToken } from './internal-raised-tokens';
-
+// 内盘类型识别已经下沉到 Handler，本文件只保留各内盘合约地址配置。
 export const INTERNAL_POOL_CONTRACTS = {
   fourmeme: {
     56: {
@@ -22,70 +20,3 @@ export const INTERNAL_POOL_CONTRACTS = {
     },
   },
 } as const;
-
-function normalizeAddress(address: string): string {
-  return address.toLowerCase();
-}
-
-function normalizePoolType(value: string | undefined): InternalPoolKind | undefined {
-  const normalized = value?.toLowerCase();
-  if (!normalized) return undefined;
-  if (normalized === 'openfour') return 'openfour';
-  if (normalized === 'fourv2' || normalized === 'fourmeme') return 'fourmeme';
-  if (normalized === 'flap') return 'flap';
-  return undefined;
-}
-
-function kindFromOwner(chainId: number, ownerAddress: string | undefined): InternalPoolKind | undefined {
-  if (chainId !== BSC_CHAIN_ID || !ownerAddress) return undefined;
-  const owner = normalizeAddress(ownerAddress);
-  if (owner === INTERNAL_POOL_CONTRACTS.fourmeme[56].owner) return 'fourmeme';
-  if (owner === INTERNAL_POOL_CONTRACTS.flap[56].owner) return 'flap';
-  return undefined;
-}
-
-function kindFromToken(chainId: number, token: InternalPoolToken): InternalPoolKind | undefined {
-  return (
-    token.internalPoolKind ??
-    normalizePoolType(token.poolType) ??
-    (token.isInternalPool ? normalizePoolType(token.poolType) : undefined) ??
-    kindFromOwner(chainId, token.ownerAddress)
-  );
-}
-
-function buildMatch(
-  kind: InternalPoolKind,
-  inputToken: InternalPoolToken,
-  outputToken: InternalPoolToken,
-): InternalPoolMatch | undefined {
-  const inputRaised = isInternalRaisedToken(kind, inputToken.address);
-  const outputRaised = isInternalRaisedToken(kind, outputToken.address);
-  if (inputRaised === outputRaised) return undefined;
-  const mainToken = inputRaised ? outputToken : inputToken;
-  const raisedToken = inputRaised ? inputToken : outputToken;
-  return {
-    kind,
-    mainTokenAddress: mainToken.address,
-    raisedTokenAddress: raisedToken.address,
-    isSell: mainToken.address.toLowerCase() === inputToken.address.toLowerCase(),
-  };
-}
-
-export function detectInternalPoolCandidate(
-  kind: InternalPoolKind,
-  context: InternalPoolContext,
-): InternalPoolMatch | undefined {
-  if (context.chainId !== BSC_CHAIN_ID) return undefined;
-  return buildMatch(kind, context.inputToken, context.outputToken);
-}
-
-export function detectInternalPool(context: InternalPoolContext): InternalPoolMatch | undefined {
-  if (context.chainId !== BSC_CHAIN_ID) return undefined;
-  const inputKind = kindFromToken(context.chainId, context.inputToken);
-  if (inputKind) return buildMatch(inputKind, context.inputToken, context.outputToken);
-
-  const outputKind = kindFromToken(context.chainId, context.outputToken);
-  if (outputKind) return buildMatch(outputKind, context.inputToken, context.outputToken);
-
-  return undefined;
-}
