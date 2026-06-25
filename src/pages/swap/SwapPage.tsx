@@ -385,6 +385,19 @@ function uniqueHandlerTaxTokens(tokens: Array<Token | undefined>): Token[] {
   return output;
 }
 
+function missingMetadataAddresses(tokens: Array<Token | undefined>): `0x${string}`[] {
+  const output: `0x${string}`[] = [];
+  const seen = new Set<string>();
+  for (const token of tokens) {
+    if (!token || token.address.toLowerCase() === ZERO_ADDRESS || token.name?.trim()) continue;
+    const address = token.address.toLowerCase() as `0x${string}`;
+    if (seen.has(address)) continue;
+    seen.add(address);
+    output.push(address);
+  }
+  return output;
+}
+
 async function resolveRaisedToken(
   chainId: number,
   kind: InternalPoolKind,
@@ -689,6 +702,14 @@ export function SwapPage(props: SwapPageProps) {
         ? `${chainId}:${selectionTaxTokens.map((token) => token.address.toLowerCase()).sort().join(',')}`
         : '',
     [chainId, selectionTaxTokens],
+  );
+  const selectionMissingMetadataAddresses = useMemo(() => missingMetadataAddresses([tokenIn, tokenOut]), [tokenIn, tokenOut]);
+  const selectionMetadataKey = useMemo(
+    () =>
+      selectionMissingMetadataAddresses.length
+        ? `${chainId}:${selectionMissingMetadataAddresses.map((address) => address.toLowerCase()).sort().join(',')}`
+        : '',
+    [chainId, selectionMissingMetadataAddresses],
   );
   const pricePoolKindsReady = isPricePoolKindsReadyForSwap({
     selectionPoolTypeKey,
@@ -1309,11 +1330,23 @@ export function SwapPage(props: SwapPageProps) {
         setSelectionTaxExpectedOutReadyKey(selectionTaxExpectedOutKey);
       };
 
+      const prewarmMissingMetadata = async () => {
+        if (!selectionMissingMetadataAddresses.length || !selectionMetadataKey) return;
+        try {
+          const { resolveTokenMetadataBatch } = await import('../../tokens/token-metadata');
+          // metadata 预热只补缓存，不改当前选币对象，避免名称补齐触发 selection-prewarm 重跑。
+          await resolveTokenMetadataBatch(chainId, selectionMissingMetadataAddresses, { knownTokens: [] });
+        } catch {
+          // 缺失 metadata 只影响展示兜底，不阻断池子类型、seed 预询价和测税前置 quote。
+        }
+      };
+
       // selection-prewarm 只排一个 idle 任务；同批子任务并发启动，避免 seed 预询价等待池子类型检测。
       const [poolKindResult, seedResult, taxExpectedOutResult] = await Promise.allSettled([
         prewarmPoolKinds(),
         prewarmSeedQuote(),
         prewarmTaxExpectedOut(),
+        prewarmMissingMetadata(),
       ]);
       if (poolKindResult.status === 'rejected') {
         // 池子类型预热失败时不让高频价格刷新走内部 fallback 检测，等待正式 quote 确认 source 后再刷新。
@@ -1339,6 +1372,8 @@ export function SwapPage(props: SwapPageProps) {
     chainId,
     selectionPoolTypeKey,
     selectionPoolTypeTokens,
+    selectionMetadataKey,
+    selectionMissingMetadataAddresses,
     selectionTaxExpectedOutKey,
     selectionTaxTokens,
     slippageBps,
