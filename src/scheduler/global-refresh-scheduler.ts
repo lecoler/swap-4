@@ -114,7 +114,8 @@ export class GlobalRefreshScheduler {
   private runEntryNow(id: string): void {
     const entry = this.tasks.get(id);
     if (!entry) return;
-    entry.nextRunAt = currentTime();
+    // 手动刷新通常来自交易提交、receipt 到达等明确事件，直接执行能避免再留下一个 0ms timer。
+    this.runDueEntry(entry, currentTime());
     this.scheduleNext();
   }
 

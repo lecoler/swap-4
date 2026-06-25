@@ -68,7 +68,7 @@ import {
   simulateHandlerTokenTaxes,
   type HandlerTaxResult,
 } from '../../handler/handler-tax';
-import { globalRefreshScheduler, requestRefreshIdleCallback } from '../../scheduler/global-refresh-scheduler';
+import { globalRefreshScheduler, requestRefreshIdleCallback, type RefreshTaskHandle } from '../../scheduler/global-refresh-scheduler';
 import { getCachedPrices, setCachedPrices } from '../../market/price-cache';
 
 const env = getEnv();
@@ -78,6 +78,7 @@ const goPlus = new GoPlusClient(env.riskApiBaseUrl);
 const QUOTE_DEBOUNCE_MS = 200;
 const SEED_QUOTE_IDLE_TIMEOUT_MS = 1500;
 const SEED_QUOTE_FALLBACK_DELAY_MS = 1000;
+const POST_TX_REFRESH_INTERVAL_MS = 60_000;
 const ROUTEFI_DISPLAY_OFFSET_BPS = 80n;
 const BPS_DENOMINATOR = 10_000n;
 
@@ -352,6 +353,43 @@ interface SwapPageProps {
   onOpenHistory?: () => void;
 }
 
+interface SwapPairBalanceResult {
+  payBalance?: string;
+  receiveBalance?: string;
+}
+
+interface PostTxRefreshSnapshot {
+  wallet: WalletState;
+  tokenIn?: Token;
+  tokenOut?: Token;
+  poolKinds?: Record<string, HandlerPoolKind>;
+}
+
+async function readSwapPairBalances(input: {
+  wallet: WalletState;
+  tokenIn?: Token;
+  tokenOut?: Token;
+}): Promise<SwapPairBalanceResult> {
+  const { readTokenBalance, readTokenBalancesInfoMulticall } = await import('../../wallet/balances');
+  const balanceTokens = Array.from(
+    new Map([input.tokenIn, input.tokenOut].filter((token): token is Token => Boolean(token)).map((token) => [tokenKey(token), token])).values(),
+  );
+  try {
+    // 交易前后只关心当前上下币，优先用 Multicall3 合并 ERC20 balanceOf，失败再回退单读。
+    const balanceInfo = await readTokenBalancesInfoMulticall(input.wallet.account, balanceTokens);
+    return {
+      payBalance: input.tokenIn ? balanceInfo[tokenKey(input.tokenIn)]?.formatted : undefined,
+      receiveBalance: input.tokenOut ? balanceInfo[tokenKey(input.tokenOut)]?.formatted : undefined,
+    };
+  } catch {
+    const [payBalance, receiveBalance] = await Promise.all([
+      input.tokenIn ? readTokenBalance(input.wallet.account, input.tokenIn) : Promise.resolve(undefined),
+      input.tokenOut ? readTokenBalance(input.wallet.account, input.tokenOut) : Promise.resolve(undefined),
+    ]);
+    return { payBalance, receiveBalance };
+  }
+}
+
 export function SwapPage(props: SwapPageProps) {
   const { chainId, wallet } = props;
   const [tokens, setTokens] = useState<Token[]>(() => initialTokenList(chainId));
@@ -390,6 +428,9 @@ export function SwapPage(props: SwapPageProps) {
   const [lastManualSelectionSide, setLastManualSelectionSide] = useState<EditedSide>();
   const tokenSelectionTouchedRef = useRef(false);
   const immediatePriceRefreshKeyRef = useRef('');
+  const postTxRefreshPendingRef = useRef(false);
+  const postTxRefreshHandleRef = useRef<RefreshTaskHandle | null>(null);
+  const postTxRefreshSnapshotRef = useRef<PostTxRefreshSnapshot | null>(null);
   const [internalModeKind, setInternalModeKind] = useState<InternalPoolKind>();
   const [manageOpen, setManageOpen] = useState(false);
   const [manageReturnSide, setManageReturnSide] = useState<EditedSide | null>(null);
@@ -611,6 +652,66 @@ export function SwapPage(props: SwapPageProps) {
   ]);
 
   useEffect(() => {
+    const runPostTxRefresh = async () => {
+      if (!postTxRefreshPendingRef.current) return;
+      postTxRefreshPendingRef.current = false;
+      const snapshot = postTxRefreshSnapshotRef.current;
+      if (!snapshot) return;
+
+      const snapshotTokens = [snapshot.tokenIn, snapshot.tokenOut].filter((token): token is Token => Boolean(token));
+      const snapshotPriceTokens = snapshotTokens.filter((token) => !isCommonToken(token));
+      const sameSelection =
+        sameTokenAddress(snapshot.tokenIn?.address, tokenIn?.address) &&
+        sameTokenAddress(snapshot.tokenOut?.address, tokenOut?.address) &&
+        snapshot.wallet.account.toLowerCase() === wallet?.account?.toLowerCase();
+
+      try {
+        const nextBalances = await readSwapPairBalances({
+          wallet: snapshot.wallet,
+          tokenIn: snapshot.tokenIn,
+          tokenOut: snapshot.tokenOut,
+        });
+        if (sameSelection) {
+          setPayBalance(nextBalances.payBalance);
+          setReceiveBalance(nextBalances.receiveBalance);
+        }
+      } catch {
+        // 交易后余额刷新失败时保持旧余额，receipt 通知和后续价格补刷不能被阻塞。
+      }
+
+      if (snapshotPriceTokens.length) {
+        // 价格是辅助展示，交易后异步补刷即可；不能让慢 RPC 阻塞 receipt 后的第二次余额刷新。
+        void handlerPriceClient
+          .getTokenPrices(chainId, snapshotPriceTokens, snapshot.poolKinds)
+          .then((nextPrices) => {
+            const snapshotPriceKey = buildTokenPricePollingCacheKey(chainId, snapshotPriceTokens, snapshot.poolKinds);
+            setCachedPrices(snapshotPriceKey, nextPrices);
+            if (sameSelection) {
+              setPriceRefreshKey((key) => key + 1);
+              setPrices(nextPrices);
+            }
+          })
+          .catch(() => undefined);
+      }
+    };
+
+    const handle = globalRefreshScheduler.register({
+      id: `post-tx-refresh:${chainId}`,
+      intervalMs: POST_TX_REFRESH_INTERVAL_MS,
+      run: runPostTxRefresh,
+      enabled: () => postTxRefreshPendingRef.current,
+      visibleOnly: false,
+      runImmediately: false,
+      skipIfInFlight: true,
+    });
+    postTxRefreshHandleRef.current = handle;
+    return () => {
+      if (postTxRefreshHandleRef.current === handle) postTxRefreshHandleRef.current = null;
+      handle.unregister();
+    };
+  }, [chainId, tokenIn, tokenOut, wallet?.account]);
+
+  useEffect(() => {
     if (!wallet || !tokenIn || !quoteResult || quoteResult.sourceId !== 'routefi') return;
     if (!isPreviewFresh || batchSettings.gasSavingEnabled || status !== 'previewReady') return;
 
@@ -757,20 +858,35 @@ export function SwapPage(props: SwapPageProps) {
   }
 
   function refreshBalancesAfterSubmittedSwap(activeWallet: WalletState, swapHash?: `0x${string}`, notificationId?: string) {
-    setBalanceRefreshKey((key) => key + 1);
-    if (!swapHash) return;
-    void import('../../wallet/transactions')
-      .then((module) => module.waitForSubmittedTxReceipt(activeWallet, swapHash))
-      .then((receipt) => {
-        // hash 返回时可能还没出块，receipt 确认后再刷新一次才能拿到真实成交后的余额。
-        setBalanceRefreshKey((key) => key + 1);
-        if (!notificationId) return;
-        if (receipt.status === 'reverted') notifyTxFailed(notificationId);
-        else if (receipt.status === 'success') notifyTxSuccess(notificationId);
-      })
-      .catch(() => {
-        // receipt 监听失败不代表交易失败，避免把网络/RPC 问题误显示成链上失败。
-      });
+    const triggerPostTxRefresh = () => {
+      postTxRefreshPendingRef.current = true;
+      postTxRefreshSnapshotRef.current = {
+        wallet: activeWallet,
+        tokenIn,
+        tokenOut,
+        poolKinds: buildKnownHandlerPoolKinds([tokenIn, tokenOut], quoteResult ?? displayQuoteResult),
+      };
+      const handle = postTxRefreshHandleRef.current;
+      if (handle) handle.runNow();
+      else setBalanceRefreshKey((key) => key + 1);
+    };
+
+    if (swapHash) {
+      void import('../../wallet/transactions')
+        .then((module) => module.waitForSubmittedTxReceipt(activeWallet, swapHash))
+        .then((receipt) => {
+          if (notificationId) {
+            if (receipt.status === 'reverted') notifyTxFailed(notificationId);
+            else if (receipt.status === 'success') notifyTxSuccess(notificationId);
+          }
+          // hash 返回时可能还没出块，receipt 确认后再触发一次 source-aware 刷新才能拿到真实成交后的余额和价格。
+          triggerPostTxRefresh();
+        })
+        .catch(() => {
+          // receipt 监听失败不代表交易失败，避免把网络/RPC 问题误显示成链上失败。
+        });
+    }
+    triggerPostTxRefresh();
   }
 
   function markSwapSubmittedSuccess(activeWallet: WalletState, swapHash?: `0x${string}`, notificationId?: string) {
@@ -881,23 +997,11 @@ export function SwapPage(props: SwapPageProps) {
 
     const loadBalances = async () => {
       try {
-        const { readTokenBalance, readTokenBalancesInfoMulticall } = await import('../../wallet/balances');
-        const balanceTokens = Array.from(
-          new Map([tokenIn, tokenOut].filter((token): token is Token => Boolean(token)).map((token) => [tokenKey(token), token])).values(),
-        );
-        let nextPayBalance: string | undefined;
-        let nextReceiveBalance: string | undefined;
-        try {
-          // Swap 表单只关心当前上下币，先用 Multicall3 合并余额读取，失败时再退回旧的单读路径。
-          const balanceInfo = await readTokenBalancesInfoMulticall(wallet.account, balanceTokens);
-          nextPayBalance = tokenIn ? balanceInfo[tokenKey(tokenIn)]?.formatted : undefined;
-          nextReceiveBalance = tokenOut ? balanceInfo[tokenKey(tokenOut)]?.formatted : undefined;
-        } catch {
-          [nextPayBalance, nextReceiveBalance] = await Promise.all([
-            tokenIn ? readTokenBalance(wallet.account, tokenIn) : Promise.resolve(undefined),
-            tokenOut ? readTokenBalance(wallet.account, tokenOut) : Promise.resolve(undefined),
-          ]);
-        }
+        const { payBalance: nextPayBalance, receiveBalance: nextReceiveBalance } = await readSwapPairBalances({
+          wallet,
+          tokenIn,
+          tokenOut,
+        });
         if (!ignore) {
           setPayBalance(nextPayBalance);
           setReceiveBalance(nextReceiveBalance);

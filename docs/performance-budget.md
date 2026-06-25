@@ -13,7 +13,7 @@
 | `dist/index.html` | 0.31KB | 静态入口 HTML |
 | `assets/index-*.css` | 13.14KB | 全局样式 |
 | `assets/index-*.js` | 6.46KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 135.16KB | 主应用逻辑；minified 437.96KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于首屏预算 |
+| `assets/App-*.js` | 135.46KB | 主应用逻辑；minified 439.19KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于首屏预算 |
 | `assets/wallet-client-*.js` | 5.40KB | 钱包 client 与 viem client 构造逻辑，提交交易时按需加载 |
 | `assets/internal-public-client-*.js` | 0.10KB | 内盘 public client 轻量包装，内盘 resolver/source 需要时按需加载 |
 | `assets/transactions-*.js` | 0.71KB | swap 交易提交入口 |
@@ -44,7 +44,7 @@
 | `assets/v3-adapter-base-*.js` | 2.93KB | 流动性 V3 adapter 基础逻辑，按需加载 |
 | `assets/pancake-v4-adapter-*.js` | 4.97KB | Pancake Infinity V4 adapter，按需加载 |
 | `assets/uniswap-v4-adapter-instance-*.js` | 3.05KB | Uniswap V4 adapter，按需加载 |
-| `assets/LiquidityPage-*.js` | 14.64KB | 流动性页面编排，按路由加载；撤出/领取操作卡已拆成按需 chunk，当前低于 15KB 预算线 |
+| `assets/LiquidityPage-*.js` | 14.63KB | 流动性页面编排，按路由加载；撤出/领取操作卡已拆成按需 chunk，当前低于 15KB 预算线 |
 | `assets/AddLiquidityPanel-*.js` | 2.72KB | 添加流动性表单与 V3 简化区间 UI，进入添加 tab 后加载 |
 | `assets/RemoveLiquidityCard-*.js` | 1.19KB | 撤出流动性、领取收益和移除比例 UI，查到可管理仓位后加载 |
 | `assets/v3-auto-amounts-*.js` | 0.60KB | V3 总预算/双币数量自动拆分计算，输入时按需加载 |
@@ -57,7 +57,7 @@
 | 首屏核心 JS | `<= 150KB gzip` | 通过 |
 | 初始 CSS | `<= 30KB gzip` | 通过 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
-| 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 14.64KB |
+| 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 14.63KB |
 | 图表库 | 不引入重型图表库 | 通过 |
 | UI 框架 | 不引入完整 UI 框架 | 通过 |
 | 钱包 UI Kit | 不进入首屏包 | 通过 |
@@ -89,7 +89,7 @@
 - TxToast 在出现链上交易通知后按需加载，不进入无交易的首屏。
 - RouteFi 高级路线详情弹层按需加载，`adapterData` decode 和详情 UI 不进入常规交易明细首屏路径。
 - 流动性撤出/领取操作卡按可管理仓位结果懒加载，避免进入 `/liquidity` 编排 chunk。
-- 询价轮询按 1200ms 间隔运行，且只在页面可见、输入有效、状态满足时启用，避免后台浪费请求；当前 quote 和 Handler 现价轮询都使用全局调度器，默认 RouteFi quote 与 Handler 当前价读取会进入普通 `aggregate3` 队列；后续仍需把高频业务完全收敛为一个 `swap-refresh` 队列，并把内盘现价/税率、授权/余额/metadata dirty 项纳入同批。
+- 询价轮询按 1200ms 间隔运行，且只在页面可见、输入有效、状态满足时启用，避免后台浪费请求；当前 quote 和 Handler 现价轮询都使用全局调度器，默认 RouteFi quote 与 Handler 当前价读取会进入普通 `aggregate3` 队列；交易后 hash/receipt 已通过 `post-tx-refresh` one-shot 触发余额和非公用 token 当前价补刷；后续仍需把授权/metadata dirty 项、交易后 allowance 复查和内盘税率补刷纳入统一批次。
 
 ## 维护规则
 

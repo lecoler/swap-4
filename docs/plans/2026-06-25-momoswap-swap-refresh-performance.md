@@ -1,6 +1,6 @@
 # MomoSwap Swap 刷新性能与 Multicall3 方案
 
-**Status:** 部分执行（2026-06-25）。已落地全局调度器、Handler 池子类型/测税去 TTL、RouteFi/Handler 普通读取的 Multicall3 队列、Handler `aggregate3Value` 批量测税、主题适配 tax UI、启动一次性多 RPC 测速、gas/fee idle 预热、SwapPage `swap-refresh` 单任务；selection-prewarm 全量聚合、allowance/metadata dirty 项统一合批、post-tx source-aware 刷新仍保留为后续任务。
+**Status:** 部分执行（2026-06-25）。已落地全局调度器、Handler 池子类型/测税去 TTL、RouteFi/Handler 普通读取的 Multicall3 队列、Handler `aggregate3Value` 批量测税、主题适配 tax UI、启动一次性多 RPC 测速、gas/fee idle 预热、SwapPage `swap-refresh` 单任务、交易后 `post-tx-refresh` 触发余额与非公用 token 当前价刷新；selection-prewarm 全量聚合、allowance/metadata dirty 项统一合批仍保留为后续任务。
 
 **Goal:** 将 Swap 询价、Handler 当前价、Handler 测税、余额等刷新类任务收敛到一个全局调度器；用 Multicall3 合并已验证可 `eth_call` 的合约读/模拟读，包含普通 `aggregate3` 和带 value 的 `aggregate3Value`，减少节点实际 call 次数；同时明确 seed 预询价、内盘测税和 tax UI 的刷新策略，为后续多 RPC 节点接入预留入口。
 
@@ -17,7 +17,8 @@
 - 已修复 Handler 当前价 in-flight 去重 key：同一 token 在不同 `poolKinds` 下的请求不再互相复用，避免 RouteFi / 内盘价格请求串结果。
 - 已将 SwapPage 的正式 quote 轮询与 Handler 当前价轮询收敛为一个 `swap-refresh` scheduler 任务；同一 tick 内并发触发 quote 与 price，二者默认进入同一个普通 `aggregate3` 读队列。
 - 已将 RouteFi tax UI 改为买/卖/转三段主题色标签；内盘税率复用同款标签样式，不显示“模拟交易”项；刷新中保留旧值并显示左侧 loading。
-- 尚未完成：把 allowance/metadata dirty 项收敛进 `swap-refresh`，把 seed、池子类型、metadata、测税前置 quote 收敛为一个完整 `selection-prewarm` 批次；交易后 post-tx source-aware aggregate3 刷新。
+- 已将交易 hash 返回和 receipt 确认后的刷新改为 `post-tx-refresh` scheduler one-shot 任务；显式 `runNow()` 立即执行，优先刷新上下币余额，非公用 token 当前价异步 source-aware 补刷，避免慢价格 RPC 阻塞 receipt 通知。
+- 尚未完成：把 allowance/metadata dirty 项收敛进 `swap-refresh`，把 seed、池子类型、metadata、测税前置 quote 收敛为一个完整 `selection-prewarm` 批次；交易后 allowance 复查仍待并入。
 
 **Non-Goals:**
 
@@ -36,7 +37,7 @@
 | Handler 当前 USD 价 | `src/hooks/useTokenPricePolling.ts` | 1200ms | 需要补 in-flight 防重入；该 hook 也被 Liquidity 页面复用，迁移时必须避免残留独立 `setInterval` |
 | Handler 测税 | `src/pages/swap/SwapPage.tsx` + `src/handler/handler-tax.ts` | 当前 UI debounce 300ms，结果缓存 60s | 计划移除 tax cache；首屏/选币/导入后按上下币条件触发一次 |
 | Handler 池子类型 | `src/handler/handler-pool-types.ts` | 当前 30s TTL | 计划移除 TTL cache；首屏/选币/导入后按上下币条件触发一次 |
-| 余额刷新 | `src/wallet/token-balances.ts` | 30s TTL + 交易后主动刷新 | 后续可注册为事件触发任务 |
+| 余额刷新 | `src/wallet/balances.ts` | 交易后 `post-tx-refresh` one-shot + 当前选择变化主动刷新 | 已用 Multicall3 批量读取上下币余额；交易后 hash/receipt 各触发一次 |
 | seed / tax 预热 | `src/pages/swap/SwapPage.tsx` | `requestIdleCallback` / 1s fallback | 改为首屏 idle、选币、导入自定义代币后的 selection key 一次性预热 |
 
 ---
@@ -160,7 +161,7 @@ createPublicClient({
 | 首屏 gas/fee 预热 | `idle-gas-preload` 普通 RPC | gas price / fee data / priority fee 预热 | 不能进 Multicall3，因为不是合约 view；不等待 selection-prewarm 成功 | 首屏 `requestIdleCallback` 中全局只执行一次；失败静默，后续提交交易时仍可按需重新查 |
 | 用户输入金额后的主刷新 | `swap-refresh` 普通 `aggregate3` | RouteFi 分支：RouteFi `QuoteEngine` 正式 quote、Handler `getTokenPrices(PriceRequest[])`；内盘分支：FourMeme/OpenFour/Flap quote、内盘现价、内盘税率；通用条件项：必要 `balanceOf`、dirty `allowance(owner, spender)`、缺失 metadata | Handler `detectTokenPoolTypes` 不放这里，避免金额轮询反复查池子；`simulateTokenTaxes` 不放这里，因为它依赖测税专用 `0.001 BNB -> token` expectedOut；gas/fee data 不进 Multicall3 | 1200ms；页面可见；skip in-flight；amount/token/side/source 变化立即重置；source 未确定时不 quote，等待 selection-prewarm |
 | Handler 测税模拟 | `tax-simulation` 带 value 的 `aggregate3Value` | 上下币非常用且非内盘 token 的 Handler `simulateTokenTaxes(request)` 批量 item；先按 token 地址去重；每个 item `value=0.001 BNB`、`allowFailure=true`，顶层 `msg.value=sum(item.value)` | 常用代币跳过并按买/卖 `1%`、转账 `0%` 填入；内盘 token 不调用 Handler `simulateTokenTaxes`，改用内盘自身税/费字段或显示 `--` | selection-prewarm 的对应 token 测税前置 quote 成功后执行一次；不做 tax TTL cache；预期 item `success=false`，从 `returnData` 解码 `TaxSimulationResult` |
-| 交易提交后刷新 | `post-tx-refresh` 普通 `aggregate3` | tokenIn/tokenOut/native 余额；allowance 复查；source-aware 当前价刷新：RouteFi 用 Handler `getTokenPrices`，内盘用对应内盘现价/税率 view | receipt/block 普通 RPC | hash 返回和 receipt 确认后各 `runNow()` 一次 |
+| 交易提交后刷新 | `post-tx-refresh` one-shot | 已执行：tokenIn/tokenOut/native 余额；非公用 token source-aware 当前价刷新 | receipt/block 普通 RPC；allowance 复查仍未并入 | hash 返回和 receipt 确认后各 `runNow()` 一次 |
 
 ---
 
@@ -339,7 +340,8 @@ RouteFi 普通兑换下，`simulateTokenTaxes` 的 UI 改为三段标签：
 ### Phase 5 - 余额、allowance 与交易后刷新收敛
 
 - 已部分执行：Swap 表单上下币余额读取优先走 `readTokenBalancesInfoMulticall`，交易 hash 返回和 receipt 确认后的 `balanceRefreshKey` 刷新会复用批量余额读取；批量失败时回退旧单 token 读取。
-- 未执行：交易 hash/receipt 到达后通过 scheduler `runNow()` 触发 `post-tx-refresh`，并和 source-aware 当前价/内盘税率刷新同批执行。
+- 已部分执行：交易 hash/receipt 到达后通过 scheduler `runNow()` 触发 `post-tx-refresh`；该任务优先刷新上下币余额，并对非公用 token 异步补刷 Handler 当前价。为避免慢价格 RPC 阻塞 receipt 后的余额/通知，当前价补刷不阻塞本轮任务完成。
+- 未执行：交易后 allowance 复查、内盘税率 source-aware 同批补刷仍未并入 `post-tx-refresh`。
 - 未执行：关闭“节省 Gas”时的授权预检、余额刷新作为 `swap-refresh` 的 dirty 条件项进入 Multicall3；gas/fee data 等非合约读保持普通按需 RPC。
 
 ### Phase 6 - 多 RPC 节点预留

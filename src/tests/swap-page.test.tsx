@@ -875,6 +875,10 @@ describe('SwapPage quote timing', () => {
         }),
       ),
     );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await flushEffects();
     await waitFor(() => expect(getTxNotifications()[0]).toMatchObject({
       title: '兑换交易',
       txHash: '0x3333333333333333333333333333333333333333333333333333333333333333',

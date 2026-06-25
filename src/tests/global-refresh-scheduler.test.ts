@@ -119,6 +119,17 @@ describe('GlobalRefreshScheduler', () => {
 
     scheduler.dispose();
   });
+
+  it('runs a task immediately when runNow is called', () => {
+    const scheduler = new GlobalRefreshScheduler();
+    const run = vi.fn();
+    const handle = scheduler.register({ id: 'post-tx-refresh', intervalMs: 60_000, run });
+
+    handle.runNow();
+
+    expect(run).toHaveBeenCalledOnce();
+    scheduler.dispose();
+  });
 });
 
 describe('requestRefreshIdleCallback', () => {
