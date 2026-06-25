@@ -42,8 +42,8 @@
 | EIP-5792 | 支持钱包能力判断；“节省 Gas”开启且钱包支持时批量授权交易，不支持或关闭时拆分授权/交易按钮。 |
 | 浏览器兼容 | BigInt 等 Web3 运行时能力检测，旧内核显示升级提示。 |
 | K线 | K线弹层、输入/输出代币切换、通用 K 线数据 hook。 |
-| 询价架构 | `QuoteSource`、registry、RouteFi Onchain source、Four/OpenFour/Flap source、静默询价轮询；RouteFi source 已按最新 CA 文档迁移为链上 `QuoteEngine` static call，并从 route leg 为每跳输出 DEX 标签，UI 在路径箭头里只显示 DEX 图标。 |
-| 现价轮询 | Swap 当前 USD 现价由 Handler 批量 `eth_call` 提供，固定间隔刷新且失败静默；K 线历史仍可使用 GeckoTerminal/MuskSwap 数据源。 |
+| 询价架构 | `QuoteSource`、registry、RouteFi Onchain source、Four/OpenFour/Flap source、600ms 静默询价轮询；RouteFi source 已按最新 CA 文档迁移为链上 `QuoteEngine` static call，并从 route leg 为每跳输出 DEX 标签，UI 在路径箭头里只显示 DEX 图标。 |
+| 现价轮询 | Swap 当前 USD 现价由 Handler 批量 `eth_call` 提供，当前按 1200ms 间隔刷新且失败静默；K 线历史仍可使用 GeckoTerminal/MuskSwap 数据源。 |
 | Four/OpenFour/Flap 内盘 | 池子类型统一由 Handler `detectTokenPoolTypes` 判断；Handler 命中后再读取 FourMeme `_tokenInfos`、OpenFour `tokens()` / `tokenPhase()` 或 Flap `getTokenV7` 做募集币校正；FourMeme exactOut、Flap 与 OpenFour 卖出接收框只读、内盘交易明细、DEX 图标、授权、交易提交和历史记录已接入。 |
 | 流动性页面 | `/liquidity` 懒加载、管理/添加双 tab、共享 DEX/费率/代币选择、添加 tab 后台查池、V3 简化添加流动性流程、市价初始化、汇率分母显示切换、价格可靠时总金额/tokenA/tokenB 三方联动、无可靠价格时隐藏总投入金额入口、管理 tab 查询仓位。V4 / Pancake Infinity 管理和添加入口已临时隐藏，V3 新池未输入初始价格前会禁用全部价格范围入口。 |
 | 流动性 adapter | Pancake/Uniswap V2、V3、V4 adapter 代码保留；当前 UI 仅展示 V2/V3，V4 / Pancake Infinity 配置 `enabled=false`。Pancake Infinity Bin explorer API 和 Pancake/Uniswap V4 CL `nextTokenId + ownerOf` 扫描器保留，等待以后重新启用。 |

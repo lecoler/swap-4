@@ -105,7 +105,7 @@
 | --- | --- | --- | --- |
 | `fetchKlineData`、`fetchGeckoKlineData`、`findGeckoPoolForPair`、`KLINE_WINDOWS` | `src/market/kline.ts` | K 线数据读取、GeckoTerminal 兜底池搜索和周期配置 | `useKlineData`、K 线相关组件 |
 | `HandlerTokenPriceClient`、`getHandlerTokenPrices` | `src/handler/handler-token-price-client.ts`、`src/handler/handler-prices.ts` | BSC 当前 USD 现价来源；先复用 Handler 池子类型检测，再用 `getTokenPrices(PriceRequest[])` 一次 `eth_call` 批量读取 USD X18 参考价；不要通过 Multicall3 包装 | `useTokenPricePolling`、`SwapPage`、`LiquidityPage` |
-| `simulateHandlerTokenTax` | `src/handler/handler-tax.ts` | BSC 非 base token 的买税、卖税、转账税参考检测；先用 `QuoteEngine` 获取 `0.001 BNB -> token` 预期值，再用 Handler `simulateTokenTaxes` 做 `eth_call` 并解码 `TaxSimulationResult` custom error；结果只展示不阻断交易 | `SwapPage`、`QuoteDetails` |
+| `simulateHandlerTokenTax` | `src/handler/handler-tax.ts` | BSC 非 base token 的买税、卖税、转账税参考检测；先用 `QuoteEngine` 获取 `0.001 BNB -> token` 预期值，再用 Handler `simulateTokenTaxes` 做 `eth_call` 并解码 `TaxSimulationResult` custom error；结果按 token/account 缓存 1 分钟，只展示不阻断交易 | `SwapPage`、`QuoteDetails` |
 
 ## 交易、钱包、代币与金额工具
 

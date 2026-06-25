@@ -36,7 +36,7 @@ interface HandlerTaxClient {
 
 const TAX_TRANSFER_BPS = 1000n;
 const TAX_FLAGS = 1 | 2 | 4;
-const TAX_CACHE_TTL_MS = 30_000;
+const TAX_CACHE_TTL_MS = 60_000;
 const taxCache = new Map<string, { expiresAt: number; result: HandlerTaxResult }>();
 const inFlightTaxes = new Map<string, Promise<HandlerTaxResult>>();
 

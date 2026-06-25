@@ -3,8 +3,8 @@ import { buildPriceCacheKey, getCachedPrices, setCachedPrices } from '../market/
 import type { Token } from '../routefi/types';
 import { usePageVisibility } from './usePageVisibility';
 
-export const PRICE_ACTIVE_POLL_INTERVAL_MS = 15_000;
-export const PRICE_IDLE_POLL_INTERVAL_MS = 30_000;
+export const PRICE_ACTIVE_POLL_INTERVAL_MS = 1_200;
+export const PRICE_IDLE_POLL_INTERVAL_MS = 1_200;
 export const PRICE_POLL_INTERVAL_MS = PRICE_ACTIVE_POLL_INTERVAL_MS;
 
 export interface TokenPriceClient {

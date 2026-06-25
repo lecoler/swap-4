@@ -252,6 +252,7 @@ npm run test:unit -- src/tests/handler-prices.test.ts src/tests/use-token-price-
   - 使用当前 quote/token 方向构造买卖参数。
   - `buyMinOut=1`、`sellMinOut=1`。
   - 当前前端显式传 `value = 0.001 BNB`，并保证 `msg.value == buyParams.amountIn`，暂不走合约预充值路径。
+  - 测税结果按 token/account 缓存 1 分钟，同一轮 in-flight promise 复用。
   - 用 `publicClient.call({ to: handler, data, value: HANDLER_TAX_SAMPLE_WEI, account })`，只做 eth_call，不走钱包交易。
   - 解析成功结果和 custom error 里的模拟结果，统一成：
 
