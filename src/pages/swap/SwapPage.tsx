@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getChain, ZERO_ADDRESS } from '../../config/chains';
 import { getEnv } from '../../config/env';
-import { HandlerTokenPriceClient } from '../../handler/handler-token-price-client';
-import { resolveHandlerTaxTargetToken, simulateHandlerTokenTax, type HandlerTaxResult } from '../../handler/handler-tax';
 import { calculateUsdValuation, type ValuationResult } from '../../market/usd-valuation';
 import { formatOnChainError } from '../../errors/onchain-error';
 import type { TradeRecord } from '../../history/trade-history';
@@ -61,13 +59,16 @@ import { SwapPanel } from '../../components/SwapPanel';
 import { useLazyComponent } from '../../hooks/useLazyComponent';
 import { useQuotePolling } from '../../hooks/useQuotePolling';
 import { PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS, useTokenPricePolling } from '../../hooks/useTokenPricePolling';
+import { HandlerTokenPriceClient } from '../../handler/handler-token-price-client';
+import { resolveHandlerTaxTargetToken, simulateHandlerTokenTax, type HandlerTaxResult } from '../../handler/handler-tax';
 
 const env = getEnv();
 const quoteRegistry = createDefaultQuoteSourceRegistry();
 const handlerPriceClient = new HandlerTokenPriceClient();
 const goPlus = new GoPlusClient(env.riskApiBaseUrl);
 const QUOTE_DEBOUNCE_MS = 200;
-const SEED_QUOTE_DELAY_MS = 300;
+const SEED_QUOTE_IDLE_TIMEOUT_MS = 1500;
+const SEED_QUOTE_FALLBACK_DELAY_MS = 1000;
 const ROUTEFI_DISPLAY_OFFSET_BPS = 80n;
 const BPS_DENOMINATOR = 10_000n;
 
@@ -78,6 +79,16 @@ const loadSwapChartDialog = () => import('../../components/SwapChartDialog').the
 const loadTokenRiskDialog = () => import('../../components/TokenRiskDialog').then((module) => module.TokenRiskDialog);
 const loadRouteFiAdvancedRouteDialog = () =>
   import('../../components/RouteFiAdvancedRouteDialog').then((module) => module.RouteFiAdvancedRouteDialog);
+
+function scheduleSeedQuoteWarmup(callback: () => void): () => void {
+  if (typeof window.requestIdleCallback === 'function') {
+    // seed 预询价保留“用户输入前预热”的价值，但让浏览器先完成首屏渲染和高优先级交互。
+    const handle = window.requestIdleCallback(callback, { timeout: SEED_QUOTE_IDLE_TIMEOUT_MS });
+    return () => window.cancelIdleCallback?.(handle);
+  }
+  const timeout = window.setTimeout(callback, SEED_QUOTE_FALLBACK_DELAY_MS);
+  return () => window.clearTimeout(timeout);
+}
 
 function nativeTokenRisk(): TokenRiskSummary {
   return {
@@ -520,6 +531,7 @@ export function SwapPage(props: SwapPageProps) {
     onRefreshStart: () => setPriceRefreshKey((key) => key + 1),
     onPrices: setPrices,
   });
+
   useEffect(() => {
     if (!hasActiveAmount || !isPreviewFresh || !quoteResult || quoteResult.requestKey !== currentQuoteKey || !tokenIn || !tokenOut || !handlerTaxTargetToken) {
       setHandlerTaxLoading(false);
@@ -763,7 +775,8 @@ export function SwapPage(props: SwapPageProps) {
     if (!tokenIn || !tokenOut || activeAmount) return;
     const quoteSide = 'EXACT_INPUT' as const;
     const controller = new AbortController();
-    const timeout = window.setTimeout(async () => {
+    const cancelWarmup = scheduleSeedQuoteWarmup(async () => {
+      if (document.visibilityState === 'hidden') return;
       try {
         const request = buildPreviewRequest({
           chainId,
@@ -810,10 +823,10 @@ export function SwapPage(props: SwapPageProps) {
         // seed 预询价只用于体感优化，失败不能打断用户正常手动询价。
         if (!isAbortError(seedError)) return;
       }
-    }, SEED_QUOTE_DELAY_MS);
+    });
 
     return () => {
-      window.clearTimeout(timeout);
+      cancelWarmup();
       controller.abort();
     };
   }, [chainId, tokenIn, tokenOut, activeAmount, slippageBps]);

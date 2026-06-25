@@ -3,9 +3,7 @@ import { getChain } from '../../config/chains';
 import { formatOnChainError } from '../../errors/onchain-error';
 import type { TradeRecord, TxHistoryType } from '../../history/trade-history';
 import { SelectControl } from '../../components/SelectControl';
-import { TokenAvatar } from '../../components/TokenAvatar';
 import { Button } from '../../components/Button';
-import { ErrorBanner } from '../../components/ErrorBanner';
 import { LoadingInline } from '../../components/LoadingInline';
 import { formatDisplayNumber } from '../../format/number';
 import { useTokenPricePolling, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS } from '../../hooks/useTokenPricePolling';
@@ -34,7 +32,6 @@ import {
   calculateInitialPrice,
   calculateV2CounterAmount,
   formatPercentTokenAmount,
-  formatPercentValue,
   formatRawTokenAmount,
   formatTokenAmount,
   getAddLiquidityButtonState,
@@ -55,13 +52,12 @@ import {
   trySortV3Tokens,
   uniqueApprovalSymbols,
 } from '../../liquidity/liquidity-page-helpers';
-import { HandlerTokenPriceClient } from '../../handler/handler-token-price-client';
 import { calculateUsdValuation, type ValuationResult } from '../../market/usd-valuation';
+import { HandlerTokenPriceClient } from '../../handler/handler-token-price-client';
 import type { Token } from '../../routefi/types';
 import { decimalToUnits, percentDecimalAmount, trimDecimal, unitsToDecimal } from '../../swap/amount';
 import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../swap/slippage';
 import type { ThemeMode } from '../../theme/theme';
-import { compactAddress } from '../../tokens/address-format';
 import { applyTokenPairSelection } from '../../tokens/token-pair-selection';
 import { useLazyComponent } from '../../hooks/useLazyComponent';
 import type { LiquidityDexType, LiquidityTxPlan } from '../../liquidity/types';
@@ -96,6 +92,8 @@ const loadTokenSelector = () => import('../../components/TokenSelector').then((m
 const loadSwapSettingsDialog = () => import('../../components/SwapSettingsDialog').then((module) => module.SwapSettingsDialog);
 // 添加面板包含 V3 区间与金额联动逻辑，进入添加 tab 后再加载，避免拖慢流动性页首屏。
 const loadAddLiquidityPanel = () => import('../../liquidity/components/AddLiquidityPanel').then((module) => module.AddLiquidityPanel);
+const loadRemoveLiquidityCard = () =>
+  import('../../liquidity/components/RemoveLiquidityCard').then((module) => module.RemoveLiquidityCard);
 
 function formatRangePriceInput(value: number): string {
   if (!Number.isFinite(value) || value <= 0) return '';
@@ -655,6 +653,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
       removeLiquidity: t('liquidity.removeLiquidity'),
     },
   });
+  const RemoveLiquidityCard = useLazyComponent(showRemoveLiquidityCard, loadRemoveLiquidityCard);
   const canQueryPair = Boolean(dexType && tokenA && tokenB && tokenA.address.toLowerCase() !== tokenB.address.toLowerCase());
   const hasQueryState = Boolean(activeTab === 'manage' && queryKey && queryKey === currentQueryKey && (poolLookup.loading || poolLookup.result || poolLookup.error));
 
@@ -1424,160 +1423,48 @@ export function LiquidityPage(props: LiquidityPageProps) {
               </div>
             ) : null}
             {showRemoveLiquidityCard ? (
-              <div class="liquidity-action-card">
-                <div class="liquidity-action-section">
-                  {canBuildV4ClAction ? (
-                    <>
-                      <label class="liquidity-percent-field">
-                        <span>{t('liquidity.positionId')}</span>
-                        <input
-                          value={selectedPositionId}
-                          inputMode="text"
-                          placeholder={t('liquidity.positionId')}
-                          onInput={(event) => setSelectedPositionId(event.currentTarget.value)}
-                        />
-                      </label>
-                      <p class="liquidity-action-hint">{t('liquidity.v4ClPositionIdHint')}</p>
-                    </>
-                  ) : canBuildBinAction ? (
-                    <>
-                      <label class="liquidity-percent-field">
-                        <span>{t('liquidity.binTokenIds')}</span>
-                        <input
-                          value={binTokenIdsInput}
-                          inputMode="numeric"
-                          placeholder="8388607,8388608"
-                          onInput={(event) => setBinTokenIdsInput(event.currentTarget.value)}
-                        />
-                      </label>
-                      <p class="liquidity-action-hint">{t('liquidity.binTokenIdsHint')}</p>
-                    </>
-                  ) : canBuildV3Action && positionLookup.result?.positionIds?.length ? (
-                    <div class="liquidity-position-field-row">
-                      <label class="liquidity-percent-field liquidity-position-field">
-                        <span>{t('liquidity.position')}</span>
-                        <SelectControl
-                          ariaLabel={t('liquidity.position')}
-                          value={selectedPositionId}
-                          onChange={setSelectedPositionId}
-                          options={positionLookup.result.positionIds.map((id) => ({
-                            value: id,
-                            label: `#${id}`,
-                          }))}
-                        />
-                      </label>
-                    </div>
-                  ) : null}
-                  {canBuildV3Action ? (
-                    <div class="liquidity-remove-receive liquidity-claimable-card">
-                      <div class="liquidity-claimable-header">
-                        <span class="liquidity-remove-receive-title">{t('liquidity.claimableYieldTitle')}</span>
-                        <Button
-                          className="liquidity-collect-fees-button"
-                          variant="secondary"
-                          disabled={!props.wallet || liquiditySubmitting || !hasV3ClaimableYield}
-                          loading={collectFeesSubmitting}
-                          onClick={() => void submitCollectFees()}
-                        >
-                          {collectFeesLabel}
-                        </Button>
-                      </div>
-                      {poolToken0 ? (
-                        <div class="liquidity-remove-receive-row">
-                          <span class="liquidity-remove-receive-token">
-                            <TokenAvatar token={poolToken0} size="sm" className="liquidity-remove-receive-avatar" />
-                            <strong>{poolToken0.symbol}</strong>
-                          </span>
-                          <strong class="liquidity-remove-receive-amount">{claimableYield0 ?? '--'}</strong>
-                        </div>
-                      ) : null}
-                      {poolToken1 ? (
-                        <div class="liquidity-remove-receive-row">
-                          <span class="liquidity-remove-receive-token">
-                            <TokenAvatar token={poolToken1} size="sm" className="liquidity-remove-receive-avatar" />
-                            <strong>{poolToken1.symbol}</strong>
-                          </span>
-                          <strong class="liquidity-remove-receive-amount">{claimableYield1 ?? '--'}</strong>
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : null}
-                  <div class="liquidity-remove-percent">
-                    <div class="liquidity-remove-percent-header">
-                      <span>{t('liquidity.removePercent')}</span>
-                      <strong>{formatPercentValue(removePercent)}</strong>
-                    </div>
-                    <input
-                      aria-label={t('liquidity.removePercent')}
-                      class="liquidity-remove-slider"
-                      type="range"
-                      min="0"
-                      max="100"
-                      step="1"
-                      value={removePercentValue}
-                      style={`--liquidity-remove-percent: ${removePercentValue}%`}
-                      onInput={(event) => setRemovePercent(event.currentTarget.value)}
-                    />
-                    <div class="liquidity-remove-shortcuts">
-                      {[25, 50, 75, 100].map((percent) => (
-                        <button
-                          class={removePercentValue === percent ? 'active' : ''}
-                          key={percent}
-                          type="button"
-                          onClick={() => setRemovePercent(String(percent))}
-                        >
-                          {percent === 100 ? 'MAX' : `${percent}%`}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  {shouldShowRemoveReceiveCard ? (
-                    <div class="liquidity-remove-receive">
-                      <span class="liquidity-remove-receive-title">{t('liquidity.removeReceiveTitle')}</span>
-                      {poolToken0 ? (
-                        <div class="liquidity-remove-receive-row">
-                          <span class="liquidity-remove-receive-token">
-                            <TokenAvatar token={poolToken0} size="sm" className="liquidity-remove-receive-avatar" />
-                            <strong>{poolToken0.symbol}</strong>
-                          </span>
-                          <strong class="liquidity-remove-receive-amount">{removeReceiveAmount0 ?? '--'}</strong>
-                        </div>
-                      ) : null}
-                      {poolToken1 ? (
-                        <div class="liquidity-remove-receive-row">
-                          <span class="liquidity-remove-receive-token">
-                            <TokenAvatar token={poolToken1} size="sm" className="liquidity-remove-receive-avatar" />
-                            <strong>{poolToken1.symbol}</strong>
-                          </span>
-                          <strong class="liquidity-remove-receive-amount">{removeReceiveAmount1 ?? '--'}</strong>
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : null}
-                  <Button
-                    variant="secondary"
-                    block
-                    disabled={removeLiquidityButtonState.disabled || liquiditySubmitting}
-                    loading={removeLiquiditySubmitting}
-                    onClick={() => void submitRemoveLiquidity()}
-                  >
-                    {removeLiquidityButtonState.label}
-                  </Button>
-                  {canBuildV4ClAction ? (
-                    <Button
-                      variant="secondary"
-                      disabled={!props.wallet || liquiditySubmitting}
-                      loading={collectFeesSubmitting}
-                      onClick={() => void submitCollectFees()}
-                    >
-                      {collectFeesLabel}
-                    </Button>
-                  ) : null}
+              RemoveLiquidityCard ? (
+                <RemoveLiquidityCard
+                  canBuildV3Action={canBuildV3Action}
+                  canBuildV4ClAction={canBuildV4ClAction}
+                  canBuildBinAction={canBuildBinAction}
+                  hasWallet={Boolean(props.wallet)}
+                  liquiditySubmitting={liquiditySubmitting}
+                  collectFeesSubmitting={collectFeesSubmitting}
+                  removeLiquiditySubmitting={removeLiquiditySubmitting}
+                  hasV3ClaimableYield={hasV3ClaimableYield}
+                  shouldShowRemoveReceiveCard={shouldShowRemoveReceiveCard}
+                  shouldShowActionStatus={shouldShowActionStatus}
+                  selectedPositionId={selectedPositionId}
+                  binTokenIdsInput={binTokenIdsInput}
+                  positionIds={positionLookup.result?.positionIds}
+                  poolToken0={poolToken0}
+                  poolToken1={poolToken1}
+                  claimableYield0={claimableYield0}
+                  claimableYield1={claimableYield1}
+                  removeReceiveAmount0={removeReceiveAmount0}
+                  removeReceiveAmount1={removeReceiveAmount1}
+                  removePercent={removePercent}
+                  removePercentValue={removePercentValue}
+                  collectFeesLabel={collectFeesLabel}
+                  removeLiquidityButtonState={removeLiquidityButtonState}
+                  actionStatus={actionStatus}
+                  actionHash={actionHash}
+                  actionError={actionError}
+                  onSelectedPositionId={setSelectedPositionId}
+                  onBinTokenIdsInput={setBinTokenIdsInput}
+                  onRemovePercent={setRemovePercent}
+                  onCollectFees={() => void submitCollectFees()}
+                  onRemoveLiquidity={() => void submitRemoveLiquidity()}
+                />
+              ) : (
+                <div class="liquidity-action-card">
+                  <p class="liquidity-status-line">
+                    <LoadingInline label={t('common.loading')} />
+                    <span>{t('common.loading')}</span>
+                  </p>
                 </div>
-                {shouldShowActionStatus ? <p class="liquidity-action-status">{actionStatus}</p> : null}
-                {actionHash ? <p class="liquidity-action-status">{compactAddress(actionHash)}</p> : null}
-                <ErrorBanner message={actionError} />
-              </div>
+              )
             ) : null}
           </>
         )}

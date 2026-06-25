@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Token } from '../routefi/types';
 import { isHexAddress } from '../tokens/address-format';
-import { resolveTokenMetadataBatch } from '../tokens/token-metadata';
 import { DexProtocolIcon } from './DexProtocolIcon';
 import { RouteTokenSymbol } from './RouteTokenSymbol';
+
+type ResolveTokenMetadataBatch = typeof import('../tokens/token-metadata').resolveTokenMetadataBatch;
 
 interface RoutePathProps {
   chainId?: number;
@@ -12,7 +13,7 @@ interface RoutePathProps {
   tokenOut?: Token;
   tokens?: Token[];
   protocols?: string[];
-  resolveTokens?: typeof resolveTokenMetadataBatch;
+  resolveTokens?: ResolveTokenMetadataBatch;
 }
 
 const EMPTY_TOKENS: Token[] = [];
@@ -42,6 +43,12 @@ function RouteHopArrow() {
   );
 }
 
+const resolveRouteTokenMetadata: ResolveTokenMetadataBatch = async (...args) => {
+  // 路径里出现未知合约地址时才加载 token metadata 读取逻辑，避免普通首屏把该模块打入主包。
+  const { resolveTokenMetadataBatch } = await import('../tokens/token-metadata');
+  return resolveTokenMetadataBatch(...args);
+};
+
 export function RoutePath({
   chainId,
   path,
@@ -49,7 +56,7 @@ export function RoutePath({
   tokenOut,
   tokens,
   protocols,
-  resolveTokens = resolveTokenMetadataBatch,
+  resolveTokens = resolveRouteTokenMetadata,
 }: RoutePathProps) {
   const routeTokens = tokens ?? EMPTY_TOKENS;
   const knownTokens = useMemo(() => [tokenIn, tokenOut, ...routeTokens].filter(Boolean) as Token[], [tokenIn, tokenOut, routeTokens]);

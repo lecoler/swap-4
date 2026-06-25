@@ -18,8 +18,8 @@ import { clearStoredWalletId, getStoredWalletId, storeWalletId } from '../wallet
 import type { WalletState, WalletTarget } from '../wallet/wallet-types';
 import { SwapPage } from '../pages/swap/SwapPage';
 import { useLazyComponent } from '../hooks/useLazyComponent';
+import { useTxNotifications } from '../tx/use-tx-notifications';
 import { AppHeader } from './AppHeader';
-import { TxToast } from '../components/TxToast';
 
 const loadLiquidityPage = () => import('../pages/liquidity/LiquidityPage').then((module) => module.LiquidityPage);
 const loadNetworkDialog = () => import('../components/NetworkDialog').then((module) => module.NetworkDialog);
@@ -28,6 +28,7 @@ const loadWalletDetailsDialog = () =>
   import('../components/WalletDetailsDialog').then((module) => module.WalletDetailsDialog);
 const loadTradeHistoryDialog = () =>
   import('../components/TradeHistoryDialog').then((module) => module.TradeHistoryDialog);
+const loadTxToast = () => import('../components/TxToast').then((module) => module.TxToast);
 const SELECTABLE_CHAINS = getSelectableChains(SUPPORTED_CHAINS);
 
 export function AppShell() {
@@ -42,11 +43,13 @@ export function AppShell() {
   const [tradeRecords, setTradeRecords] = useState<TradeRecord[]>([]);
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredTheme());
   const [locale, setLocaleState] = useState<Locale>(() => getStoredLocale());
+  const { notifications: txNotifications } = useTxNotifications();
   const NetworkDialog = useLazyComponent(networkOpen, loadNetworkDialog);
   const WalletDialog = useLazyComponent(walletOpen, loadWalletDialog);
   const WalletDetailsDialog = useLazyComponent(walletDetailsOpen, loadWalletDetailsDialog);
   const TradeHistoryDialog = useLazyComponent(historyOpen, loadTradeHistoryDialog);
   const LiquidityPage = useLazyComponent(activeRoute.id === 'liquidity', loadLiquidityPage);
+  const TxToast = useLazyComponent(txNotifications.length > 0, loadTxToast);
 
   useEffect(() => {
     const syncRoute = () => {
@@ -276,7 +279,7 @@ export function AppShell() {
           onClear={clearCurrentHistory}
         />
       ) : null}
-      <TxToast />
+      {TxToast ? <TxToast /> : null}
     </main>
   );
 }

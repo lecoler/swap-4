@@ -46,7 +46,7 @@
 | `WalletDetailsDialog` | `src/components/WalletDetailsDialog.tsx` | 当前钱包地址、网络和断开连接 | `AppShell` |
 | `ManageTokensDialog` | `src/components/ManageTokensDialog.tsx` | 自定义代币管理 | `SwapPage` |
 | `TradeHistoryDialog` | `src/components/TradeHistoryDialog.tsx` | 本地链上历史记录，支持 Swap、授权、流动性等记录和 hash 跳转 | `AppShell` |
-| `TxToast` | `src/components/TxToast.tsx` | 全局链上交易提示，展示状态、hash、复制和区块浏览器跳转 | `AppShell` |
+| `TxToast` | `src/components/TxToast.tsx` | 全局链上交易提示，展示状态、hash、复制和区块浏览器跳转；出现交易通知后由 `AppShell` 按需加载 | `AppShell` |
 | `DexProtocolIcon`、`DexProtocolIconGroup` | `src/components/DexProtocolIcon.tsx` | DEX 类型图标展示，复用 `getPoolAsset`，支持多跳 label 拆分、FSTSwap/OpenFour 特定图标和非 DEX 文案回退 | `RoutePath`、`TradeHistoryDialog`、`TxToast` |
 | `SwapPanel` | `src/components/SwapPanel.tsx` | 兑换主面板组合；支持 `quoteBlockingMessage`，询价失败时把阻断文案显示到禁用主按钮并隐藏重复 `ErrorBanner` | `SwapPage` |
 | `SwapSettingsDialog` | `src/components/SwapSettingsDialog.tsx` | 主题、节省 Gas、默认交易速度、滑点等完整交易设置；“极速模式”只在 `SwapPage` 传入 `onFastSwapChange` 时渲染，避免出现在流动性设置里 | `SwapPage`、`LiquidityPage` |
@@ -58,6 +58,7 @@
 | `LiquidityPairSelector` | `src/liquidity/components/LiquidityPairSelector.tsx` | 流动性页面代币 A/B 选择组合 | `LiquidityPage` |
 | `V3SimpleRangeSelector` | `src/liquidity/components/V3SimpleRangeSelector.tsx` | V3 添加流动性的简化区间选择，展示 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置`；新池初始价格按两行比例输入展示，`初始价格` 子标题旁提供无边框“汇率分母”图标，“使用市价”按钮与子标题两端对齐；未输入初始价格时全部范围入口不可点，手动设置才露出价格和 Tick | `AddLiquidityPanel` 按需 chunk |
 | `AddLiquidityPanel` | `src/liquidity/components/AddLiquidityPanel.tsx` | 流动性添加 tab 的输入、V3 简化价格区间、内嵌市价初始化、`输入金额` 区、价格可靠时带 `$` 前缀的总投入金额自动拆分、无可靠价格时隐藏总投入金额模块、价格预览、提交状态和错误展示 | `LiquidityPage` 进入添加 tab 后按需加载 |
+| `RemoveLiquidityCard` | `src/liquidity/components/RemoveLiquidityCard.tsx` | 流动性撤出、领取收益、撤出比例和操作状态展示；查到可管理仓位后按需加载，避免进入流动性页编排 chunk | `LiquidityPage` |
 
 ## 流动性 hooks
 

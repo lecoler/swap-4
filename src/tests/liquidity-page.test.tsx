@@ -20,6 +20,7 @@ const USDT_ADDRESS = '0x55d398326f99059ff775485246999027b3197955';
 function mockHandlerPrices(prices: Record<string, number>) {
   handlerPricesMock.mockResolvedValue(Object.fromEntries(Object.entries(prices).map(([address, price]) => [address.toLowerCase(), price])));
 }
+
 async function selectBnbUsdtPair() {
   fireEvent.click(screen.getAllByRole('button', { name: '选择代币' })[0]);
   await waitFor(() => expect(screen.getAllByText('BNB').length).toBeGreaterThan(0));
@@ -237,7 +238,7 @@ describe('LiquidityPage', () => {
     expect(screen.getByText(/池子份额/)).toBeTruthy();
     expect(screen.getByText('可撤出 BNB')).toBeTruthy();
     expect(screen.getByText('可撤出 USDT')).toBeTruthy();
-    expect(screen.getByText('你将获得')).toBeTruthy();
+    expect(await screen.findByText('你将获得')).toBeTruthy();
 
     fireEvent.input(screen.getByLabelText('撤出比例'), { target: { value: '50' } });
     expect(screen.getByText('0.5')).toBeTruthy();

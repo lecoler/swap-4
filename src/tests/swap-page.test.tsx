@@ -310,6 +310,7 @@ describe('SwapPage quote timing', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -453,7 +454,6 @@ describe('SwapPage quote timing', () => {
     expect(screen.getByText('滑点')).toBeTruthy();
   });
 
-
   it('shows Handler tax simulation in quote details without blocking the swap flow', async () => {
     saveCustomToken(taxedToken);
     storeTokenSelection(56, bnb, taxedToken, localStorage);
@@ -484,6 +484,7 @@ describe('SwapPage quote timing', () => {
     );
     expect(screen.getByRole('button', { name: '交易' })).toBeTruthy();
   });
+
   it('does not quote invalid amounts', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);
@@ -755,14 +756,24 @@ describe('SwapPage quote timing', () => {
     expect(tokenButtons[1].getAttribute('aria-label')).toBe('BNB');
   });
 
-  it('prefetches a seed quote and uses it for instant local estimates', async () => {
+  it('prefetches a seed quote after browser idle and uses it for instant local estimates', async () => {
     const fetcher = createFetchMock();
+    let idleCallback: IdleRequestCallback | undefined;
+    const requestIdleCallback = vi.fn((callback: IdleRequestCallback) => {
+      idleCallback = callback;
+      return 1;
+    });
+    vi.stubGlobal('requestIdleCallback', requestIdleCallback);
+    vi.stubGlobal('cancelIdleCallback', vi.fn());
     vi.stubGlobal('fetch', fetcher);
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
 
+    expect(requestIdleCallback).toHaveBeenCalledWith(expect.any(Function), { timeout: 1500 });
+    expect(previewCalls()).toHaveLength(0);
+
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(300);
+      idleCallback?.({ didTimeout: false, timeRemaining: () => 50 });
     });
     await flushEffects();
 
