@@ -8,6 +8,8 @@
 
 **Tech Stack:** Preact + TypeScript + viem `publicClient.call` / `publicClient.multicall` + BSC Multicall3 + Vitest。按 Context7 viem 文档口径，独立 `view` 调用优先用 `publicClient.multicall({ allowFailure: true })`；Handler 的 `getTokenPrices` 与 `simulateTokenTaxes` 是供 `eth_call/staticCall` 使用的 nonpayable 入口，不能通过 Multicall3 的 `staticcall` 直接包进去。
 
+**Superseded Note (2026-06-26):** 后续 `docs/plans/2026-06-25-momoswap-swap-refresh-performance.md` 已实测并接入普通 Multicall3 `aggregate3`：Handler `getTokenPrices` 可作为 `eth_call` item 进入 `queueReadMulticall`；`simulateTokenTaxes` 仍走专用 `aggregate3Value` 并从失败 item 的 `returnData` 解码 tax 结果。
+
 ---
 
 ## 当前 docs 依据
@@ -438,7 +440,7 @@ npm run build
 - **Handler RPC 失败**：价格保持旧缓存；内盘检测本轮视为无法确认，不再调用旧本地检测；tax 显示不可用。
 - **某 token 测税失败**：只影响交易详情参考展示，不影响真实 swap。
 - **K 线仍用 GeckoTerminal**：本阶段不处理历史 K 线数据源，防止范围扩大。
-- **Multicall 误用风险**：只对 view 读使用 Multicall3；Handler nonpayable 的 `getTokenPrices` / `simulateTokenTaxes` 必须走 `eth_call/client.call`。
+- **Multicall 误用风险**：Handler nonpayable 入口不得发送真实交易；后续已验证 `getTokenPrices` 可作为普通 Multicall3 `aggregate3` item 进入 `queueReadMulticall`，`simulateTokenTaxes` 必须走带 value 的 `aggregate3Value` 并解码失败 item 的 `returnData`。
 
 ---
 

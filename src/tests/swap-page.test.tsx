@@ -337,6 +337,13 @@ async function drainIdleCallbacks(idleCallbacks: IdleRequestCallback[]) {
   }
 }
 
+async function advanceSwapRefreshTick() {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1_200);
+  });
+  await flushEffects();
+}
+
 describe('SwapPage quote timing', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -1167,6 +1174,7 @@ describe('SwapPage quote timing', () => {
       await vi.advanceTimersByTimeAsync(200);
     });
     await flushEffects();
+    await advanceSwapRefreshTick();
     await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledOnce());
     expect(buildRouteFiOnchainFinalQuote).toHaveBeenLastCalledWith(expect.objectContaining({ executionMode: 'fixed-route' }));
     expect(screen.getByText('授权 BNB')).toBeTruthy();
@@ -1175,6 +1183,7 @@ describe('SwapPage quote timing', () => {
     fireEvent.click(await screen.findByRole('switch', { name: '极速模式' }));
     fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
 
+    await advanceSwapRefreshTick();
     await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledTimes(2));
     expect(buildRouteFiOnchainFinalQuote).toHaveBeenLastCalledWith(expect.objectContaining({ executionMode: 'fast-swap' }));
     expect(submitApproveTx).not.toHaveBeenCalled();
@@ -1197,6 +1206,7 @@ describe('SwapPage quote timing', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     await flushEffects();
+    await advanceSwapRefreshTick();
     expect(readTokenBalancesInfoMulticall).toHaveBeenCalled();
     const initialBalanceCallCount = vi.mocked(readTokenBalancesInfoMulticall).mock.calls.length;
 
@@ -1251,7 +1261,14 @@ describe('SwapPage quote timing', () => {
     });
     await flushEffects();
 
-    expect(readTokenBalancesInfoMulticall).toHaveBeenCalled();
+    expect(readTokenBalancesInfoMulticall).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_200);
+    });
+    await flushEffects();
+
+    expect(readTokenBalancesInfoMulticall).toHaveBeenCalledOnce();
     const initialBalanceCallCount = vi.mocked(readTokenBalancesInfoMulticall).mock.calls.length;
 
     await act(async () => {
@@ -1409,6 +1426,7 @@ describe('SwapPage quote timing', () => {
     });
     await flushEffects();
 
+    await advanceSwapRefreshTick();
     await waitFor(() => expect(screen.getByText('授权 BNB')).toBeTruthy());
     expect(submitBatchedFinalQuote).not.toHaveBeenCalled();
   });
@@ -1439,6 +1457,7 @@ describe('SwapPage quote timing', () => {
     });
     await flushEffects();
 
+    await advanceSwapRefreshTick();
     await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledOnce());
     expect(screen.getByText('授权 BNB')).toBeTruthy();
     expect(submitBatchedFinalQuote).not.toHaveBeenCalled();
@@ -1461,6 +1480,7 @@ describe('SwapPage quote timing', () => {
     });
     await flushEffects();
 
+    await advanceSwapRefreshTick();
     await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalled());
     expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledOnce();
     await act(async () => {
@@ -1506,6 +1526,7 @@ describe('SwapPage quote timing', () => {
     });
     await flushEffects();
 
+    await advanceSwapRefreshTick();
     await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledOnce());
     fireEvent.click(screen.getByRole('button', { name: '交易' }));
     await flushEffects();
@@ -1623,6 +1644,7 @@ describe('SwapPage quote timing', () => {
     });
     await flushEffects();
 
+    await advanceSwapRefreshTick();
     await waitFor(() => expect(screen.getByText('授权 BNB')).toBeTruthy());
     expect(submitApproveTx).not.toHaveBeenCalled();
 
@@ -1680,6 +1702,7 @@ describe('SwapPage quote timing', () => {
       await vi.advanceTimersByTimeAsync(200);
     });
     await flushEffects();
+    await advanceSwapRefreshTick();
     await waitFor(() => expect(screen.getByText('授权 BNB')).toBeTruthy());
 
     fireEvent.click(screen.getByText('授权 BNB'));

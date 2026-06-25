@@ -875,8 +875,8 @@ export function SwapPage(props: SwapPageProps) {
     };
 
     // 当前价只跟随 swap-refresh 批次刷新，避免输入金额时额外产生独立 Handler 价格请求。
-    // 授权预检是 swap-refresh 的 dirty 子任务：同一个 key 只跑一次，不做固定 1200ms 轮询。
-    if (readinessPrecheckKey) void refreshReadinessPrecheck();
+    // 授权预检和余额都是 swap-refresh 的 dirty 子任务，只标记状态，不在 effect 内额外抢跑链上请求。
+    if (!readinessPrecheckKey) readinessPrecheckKeyRef.current = '';
     if (!balanceDirtyKey) {
       balanceDirtyKeyRef.current = '';
       setPayBalance(undefined);
@@ -885,7 +885,6 @@ export function SwapPage(props: SwapPageProps) {
       // 余额是 swap-refresh 的 dirty 子任务；选币/钱包变化或显式刷新 key 变化时只读一次。
       setPayBalance(undefined);
       setReceiveBalance(undefined);
-      void refreshBalancesDirty();
     }
     const handle = globalRefreshScheduler.register({
       id: `swap-refresh:${chainId}:${tokenPriceKey || 'no-price'}:${currentQuoteKey || 'no-quote'}`,

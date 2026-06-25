@@ -59,6 +59,7 @@ interface ReadQueue {
 }
 
 const queues = new Map<number, ReadQueue>();
+const READ_MULTICALL_BATCH_WINDOW_MS = 16;
 
 export async function readMulticall(input: {
   chainId: number;
@@ -111,11 +112,11 @@ export function queueReadMulticall(input: {
   });
 
   if (queue.timer === undefined) {
-    // 同一个事件循环窗口内的 quote / price 等读取会被收集到一次 aggregate3，减少节点实际 call 次数。
+    // 留出一个极短批处理窗口，收集同一刷新周期内因 async 路径相差几毫秒入队的 quote / price。
     queue.timer = globalThis.setTimeout(() => {
       queue.timer = undefined;
       void flushReadQueue(input.chainId, queue);
-    }, 0);
+    }, READ_MULTICALL_BATCH_WINDOW_MS);
   }
 
   return promise;

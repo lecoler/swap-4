@@ -8,7 +8,7 @@
 
 - 已新增 `src/scheduler/global-refresh-scheduler.ts`，`useQuotePolling` 与 `useTokenPricePolling` 已迁入全局调度器，默认跳过 in-flight，页面隐藏时暂停可见性任务。
 - 已移除 Handler 池子类型 TTL cache，保留同 key in-flight 防重入；同时移除 `internal-pool-resolver` 残留的 30s 结果缓存，池子类型和内盘判定都只跟随当前 selection 条件触发。
-- 已新增 `src/rpc/read-multicall.ts`，默认 RouteFi `QuoteEngine` quote 和 Handler `getTokenPrices` 会进入同一链级 `aggregate3` 队列；同事件循环窗口内可合并成一次 Multicall3。
+- 已新增 `src/rpc/read-multicall.ts`，默认 RouteFi `QuoteEngine` quote 和 Handler `getTokenPrices` 会进入同一链级 `aggregate3` 队列；普通读队列保留 16ms 合批窗口，确保同一 `swap-refresh` 周期内因 async 路径相差几毫秒入队的 quote / price 合并成一次 Multicall3。
 - 已新增 `src/wallet/allowance.ts`，RouteFi / 内盘 final quote 的 ERC20 `allowance(owner, spender)` 默认通过 `queueReadMulticall` 进入普通 `aggregate3` 队列；提交前或关闭“节省 Gas”的授权预检仍按本次所需输入判断是否需要授权。
 - 已新增 `src/rpc/value-multicall.ts`，Handler `simulateTokenTaxes` 通过 `aggregate3Value` 批量执行；每个唯一非常用 token item 传 `0.001 BNB`，顶层 `msg.value` 为 item value 之和，并显式传当前钱包 `account` 给 RPC 做余额校验。
 - 已新增/接入多 RPC 启动测速：`src/rpc/nodereal.ts`、`src/rpc/rpc-config.ts`、`src/rpc/rpc-selector.ts`、`src/rpc/public-read-client.ts`；支持 HTTP/WSS、NodeReal URL 拼接、env 配置、钱包注入 provider 候选和 `rank:false` fallback。
@@ -27,6 +27,8 @@
 - 已将关闭“节省 Gas”时的 RouteFi/内盘主动授权预检并入 `swap-refresh` dirty 子任务；同一个 quote/token/account/source/executionMode key 只执行一次，不做 1200ms 授权轮询；预检进入 `approveReady` 后会暂停自动 quote 刷新，避免按钮被后返回的 quote 降级。
 - 已新增 approve 后 allowance 复查：`submitApproveTx` 等 receipt 成功后重新走 `buildFinalQuoteForSource`，复用 `readErc20Allowance -> queueReadMulticall`；若复查得到 no-approval final quote，则用于后续确认交易，避免沿用仍带 approve 的旧 final quote；approve 等待和 allowance 复查期间会校验最新 quote/token/account 上下文，避免旧授权结果覆盖用户新输入。
 - 已将当前选择余额读取并入 `swap-refresh` dirty 子任务；同一 wallet/tokenIn/tokenOut/balanceRefreshKey 只执行一次，交易后仍由 `post-tx-refresh` 立即刷新余额。
+- 2026-06-26 验收修复：主动授权预检和当前选择余额 dirty 任务不再在 SwapPage effect 内立即抢跑链上请求，只标记 dirty key，统一等待下一次 `swap-refresh` 1200ms tick 执行；相关单测已改为 0ms 不触发、1200ms 触发一次、同 key 后续 tick 不重复。
+- 2026-06-26 浏览器验收修复：输入金额后发现 RouteFi quote 与 Handler 当前价虽然同属 `swap-refresh`，但普通 `aggregate3` 队列 0ms flush 会把相差几毫秒入队的两个 item 拆成两个 RPC；已将 `queueReadMulticall` 改为 16ms 合批窗口，并新增短延迟入队仍合并为一次 aggregate3 的单测。
 - 已将测税前置 quote 并入 selection idle 入口：上下币非常用 token 会在选币/首屏恢复后预热 `0.001 BNB -> token` 的 `buyExpectedOut`，RouteFi tax 模拟会优先消费该结果；输入金额变化不会重置 selection-prewarm 状态。
 - 已将 RouteFi tax 模拟绑定到稳定 selection/account key；同一上下币、account 和测税前置 quote key 已完成后，后续 quote 周期刷新不再重复进入 tax loading，也不重复调用 `simulateTokenTaxes`。
 - 已将缺失 metadata 预热并入 selection idle 入口：只对当前上下币中非原生且缺少 `name` 的 token 执行批量 metadata 读取并写入缓存，不强制替换当前选币对象，避免因为展示字段补齐导致 selection-prewarm 重跑。

@@ -80,4 +80,43 @@ describe('readMulticall', () => {
     ]);
     expect(call).toHaveBeenCalledOnce();
   });
+
+  it('keeps a short batching window for calls queued by near-simultaneous async paths', async () => {
+    vi.useFakeTimers();
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: aggregate3Abi,
+        functionName: 'aggregate3',
+        result: [
+          { success: true, returnData: '0xaaaa' },
+          { success: true, returnData: '0xbbbb' },
+        ],
+      }),
+    });
+    const first = queueReadMulticall({
+      chainId: 56,
+      target: '0x1111111111111111111111111111111111111111',
+      callData: '0xaaaa',
+      client: { call },
+    });
+    let second!: Promise<unknown>;
+    globalThis.setTimeout(() => {
+      second = queueReadMulticall({
+        chainId: 56,
+        target: '0x2222222222222222222222222222222222222222',
+        callData: '0xbbbb',
+        client: { call },
+      });
+    }, 0);
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(call).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(16);
+
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      { success: true, returnData: '0xaaaa' },
+      { success: true, returnData: '0xbbbb' },
+    ]);
+    expect(call).toHaveBeenCalledOnce();
+  });
 });
