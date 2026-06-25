@@ -42,6 +42,7 @@ import {
 } from '../../tokens/custom-tokens';
 import { getCommonTokens, isCommonToken, resolveDefaultTokenPair } from '../../tokens/common-tokens';
 import { applyTokenPairSelection } from '../../tokens/token-pair-selection';
+import { tokenKey } from '../../tokens/token-selector-model';
 import { buildTokenRegistry } from '../../tokens/token-registry';
 import { getNativeWrapPair, type NativeWrapPair } from '../../tokens/wrapped-native';
 import { loadTokenList } from '../../tokens/load-token-list';
@@ -801,11 +802,23 @@ export function SwapPage(props: SwapPageProps) {
 
     const loadBalances = async () => {
       try {
-        const { readTokenBalance } = await import('../../wallet/balances');
-        const [nextPayBalance, nextReceiveBalance] = await Promise.all([
-          tokenIn ? readTokenBalance(wallet.account, tokenIn) : Promise.resolve(undefined),
-          tokenOut ? readTokenBalance(wallet.account, tokenOut) : Promise.resolve(undefined),
-        ]);
+        const { readTokenBalance, readTokenBalancesInfoMulticall } = await import('../../wallet/balances');
+        const balanceTokens = Array.from(
+          new Map([tokenIn, tokenOut].filter((token): token is Token => Boolean(token)).map((token) => [tokenKey(token), token])).values(),
+        );
+        let nextPayBalance: string | undefined;
+        let nextReceiveBalance: string | undefined;
+        try {
+          // Swap 表单只关心当前上下币，先用 Multicall3 合并余额读取，失败时再退回旧的单读路径。
+          const balanceInfo = await readTokenBalancesInfoMulticall(wallet.account, balanceTokens);
+          nextPayBalance = tokenIn ? balanceInfo[tokenKey(tokenIn)]?.formatted : undefined;
+          nextReceiveBalance = tokenOut ? balanceInfo[tokenKey(tokenOut)]?.formatted : undefined;
+        } catch {
+          [nextPayBalance, nextReceiveBalance] = await Promise.all([
+            tokenIn ? readTokenBalance(wallet.account, tokenIn) : Promise.resolve(undefined),
+            tokenOut ? readTokenBalance(wallet.account, tokenOut) : Promise.resolve(undefined),
+          ]);
+        }
         if (!ignore) {
           setPayBalance(nextPayBalance);
           setReceiveBalance(nextReceiveBalance);

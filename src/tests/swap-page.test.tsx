@@ -10,7 +10,7 @@ import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx, waitForSubmitte
 import { requestQuoteFromRegistry } from '../quotes/quote-polling';
 import { buildRouteFiOnchainFinalQuote } from '../routefi/onchain/final-quote';
 import { buildNativeWrapFinalQuote } from '../quotes/native-wrap/native-wrap-final-quote';
-import { readTokenBalance } from '../wallet/balances';
+import { readTokenBalance, readTokenBalancesInfoMulticall } from '../wallet/balances';
 import type { QuoteRequestContext, QuoteResult } from '../quotes/quote-source';
 import type { FinalQuote, PreviewQuote, Token } from '../routefi/types';
 import type { Eip1193Provider } from '../wallet/wallet-types';
@@ -61,6 +61,11 @@ vi.mock('../quotes/native-wrap/native-wrap-final-quote', () => ({
 
 vi.mock('../wallet/balances', () => ({
   readTokenBalance: vi.fn(async () => '10'),
+  readTokenBalancesInfoMulticall: vi.fn(async (_owner, tokens) =>
+    Object.fromEntries(
+      tokens.map((token: Token) => [`${token.chainId}:${token.address.toLowerCase()}`, { raw: 10n, formatted: '10' }]),
+    ),
+  ),
 }));
 
 vi.mock('../handler/handler-tax', async (importOriginal) => {
@@ -298,6 +303,12 @@ describe('SwapPage quote timing', () => {
     vi.mocked(waitForSubmittedTxReceipt).mockResolvedValue({ status: 'success' });
     vi.mocked(readTokenBalance).mockReset();
     vi.mocked(readTokenBalance).mockResolvedValue('10');
+    vi.mocked(readTokenBalancesInfoMulticall).mockReset();
+    vi.mocked(readTokenBalancesInfoMulticall).mockImplementation(async (_owner, balanceTokens) =>
+      Object.fromEntries(
+        balanceTokens.map((token) => [`${token.chainId}:${token.address.toLowerCase()}`, { raw: 10n, formatted: '10' }]),
+      ),
+    );
     gasPriceCacheMock.getCachedDefaultGasPriceWei.mockReset();
     gasPriceCacheMock.getCachedDefaultGasPriceWei.mockReturnValue(undefined);
     gasPriceCacheMock.loadDefaultGasPriceWei.mockReset();
@@ -956,8 +967,8 @@ describe('SwapPage quote timing', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     await flushEffects();
-    expect(readTokenBalance).toHaveBeenCalled();
-    const initialBalanceCallCount = vi.mocked(readTokenBalance).mock.calls.length;
+    expect(readTokenBalancesInfoMulticall).toHaveBeenCalled();
+    const initialBalanceCallCount = vi.mocked(readTokenBalancesInfoMulticall).mock.calls.length;
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await act(async () => {
@@ -983,7 +994,7 @@ describe('SwapPage quote timing', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     await flushEffects();
-    expect(vi.mocked(readTokenBalance).mock.calls.length).toBeGreaterThanOrEqual(initialBalanceCallCount + 2);
+    expect(vi.mocked(readTokenBalancesInfoMulticall).mock.calls.length).toBeGreaterThanOrEqual(initialBalanceCallCount + 1);
     expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('');
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('');
     expect(waitForSubmittedTxReceipt).toHaveBeenCalledWith(
@@ -997,7 +1008,7 @@ describe('SwapPage quote timing', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     await flushEffects();
-    expect(vi.mocked(readTokenBalance).mock.calls.length).toBeGreaterThanOrEqual(initialBalanceCallCount + 4);
+    expect(vi.mocked(readTokenBalancesInfoMulticall).mock.calls.length).toBeGreaterThanOrEqual(initialBalanceCallCount + 2);
   });
 
   it('submits native wrapper quotes without building a RouteFi final quote', async () => {
