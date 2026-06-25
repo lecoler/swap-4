@@ -2,6 +2,7 @@ import { render } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRICE_IDLE_POLL_INTERVAL_MS, useTokenPricePolling } from '../hooks/useTokenPricePolling';
+import type { HandlerPoolKind } from '../handler/handler-types';
 import type { Token } from '../routefi/types';
 import { globalRefreshScheduler } from '../scheduler/global-refresh-scheduler';
 
@@ -16,12 +17,14 @@ function PricePollingHarness(props: {
   runImmediately?: boolean;
   onPrices: (prices: Record<string, number>) => void;
   getTokenPrices: ReturnType<typeof vi.fn>;
+  poolKinds?: Record<string, HandlerPoolKind>;
 }) {
   useTokenPricePolling({
     enabled: true,
     client: { getTokenPrices: props.getTokenPrices } as never,
     chainId: 56,
     tokens: [usdt],
+    poolKinds: props.poolKinds,
     intervalMs: PRICE_IDLE_POLL_INTERVAL_MS,
     runImmediately: props.runImmediately,
     onPrices: props.onPrices,
@@ -69,5 +72,18 @@ describe('useTokenPricePolling', () => {
     });
 
     expect(getTokenPrices).toHaveBeenCalledOnce();
+  });
+
+  it('passes known Handler pool kinds into the price client', async () => {
+    const onPrices = vi.fn();
+    const getTokenPrices = vi.fn(async () => ({ [usdt.address.toLowerCase()]: 1 }));
+    const poolKinds = { [usdt.address.toLowerCase()]: 'routefi' as const };
+
+    render(<PricePollingHarness onPrices={onPrices} getTokenPrices={getTokenPrices} poolKinds={poolKinds} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(getTokenPrices).toHaveBeenCalledWith(56, [usdt], poolKinds);
   });
 });

@@ -12,6 +12,7 @@
 - 已新增 `src/rpc/value-multicall.ts`，Handler `simulateTokenTaxes` 通过 `aggregate3Value` 批量执行；每个唯一非常用 token item 传 `0.001 BNB`，顶层 `msg.value` 为 item value 之和，并显式传当前钱包 `account` 给 RPC 做余额校验。
 - 已新增/接入多 RPC 启动测速：`src/rpc/nodereal.ts`、`src/rpc/rpc-config.ts`、`src/rpc/rpc-selector.ts`、`src/rpc/public-read-client.ts`；支持 HTTP/WSS、NodeReal URL 拼接、env 配置、钱包注入 provider 候选和 `rank:false` fallback。
 - 已新增 `src/wallet/gas-price-cache.ts`，首屏通过 `requestIdleCallback` 预热一次默认 gas price；设置弹层后续优先复用缓存，统一 read RPC 失败时再回退钱包节点。
+- 已扩展 `useTokenPricePolling` / `HandlerTokenPriceClient` 支持传入已知 Handler `poolKinds`；SwapPage 在 quote source 已确认后会把已知 RouteFi / 内盘 token kind 传给 Handler 当前价读取，减少稳定报价后的重复池子类型检测。
 - 已将 RouteFi tax UI 改为买/卖/转三段主题色标签；内盘税率复用同款标签样式，不显示“模拟交易”项；刷新中保留旧值并显示左侧 loading。
 - 尚未完成：把正式 quote、Handler 当前价、内盘 quote/现价/税率、余额/allowance/metadata dirty 项收敛为一个 `swap-refresh` 业务队列；把 seed、池子类型、metadata、测税前置 quote 收敛为一个完整 `selection-prewarm` 批次；交易后 post-tx aggregate3 刷新。
 
@@ -313,7 +314,8 @@ RouteFi 普通兑换下，`simulateTokenTaxes` 的 UI 改为三段标签：
 - 未执行：`swap-refresh` 统一负责 quote、当前价、内盘税率和 dirty readiness item。
 - 补上 `swap-refresh` 级别的 in-flight 跳过，避免 quote、当前价或 readiness 任一慢请求导致重叠刷新。
 - 将 RouteFi quote、Handler `getTokenPrices`、内盘 quote、内盘现价、内盘税率统一收敛进 `swap-refresh`，按当前 source 选择分支执行。
-- `getHandlerTokenPrices` 当前缺少 `poolKinds` 时会内部调用 `detectHandlerPoolTypes`；接入 `swap-refresh` 时必须从 selection-prewarm 状态传入 pool kind，避免高频价格刷新重新触发池子类型检测。同步移除或改写 `handler-prices.ts` 中“不能包进 Multicall3”的过时注释。
+- 已部分执行：`useTokenPricePolling` 和 `HandlerTokenPriceClient` 已支持传入 `poolKinds`，SwapPage 在 quote source 已确认后会传入已知 kind，避免稳定报价后的高频价格刷新重新触发池子类型检测。
+- 未执行：source 未确定时仍依赖 `getHandlerTokenPrices` 内部 fallback 检测；接入完整 `selection-prewarm` 时必须从 selection 状态传入 pool kind，最终去掉高频路径中的 fallback 检测。同步移除或改写 `handler-prices.ts` 中“不能包进 Multicall3”的过时注释。
 - 将原 `tx-readiness` 合并为 `swap-refresh` 的 dirty 条件项：必要余额、缺失 metadata、需要授权预检时的 `allowance(owner, spender)`。
 - `allowance` 不做 1200ms 无条件轮询，只在 token/account/spender 变化、关闭“节省 Gas”、打开确认前、approve 成功后进入下一轮 `swap-refresh`。
 - 已部分执行：RouteFi quote 和 Handler 当前价默认通过 `queueReadMulticall` 进入普通 `aggregate3` 队列；尚未把 internal view / readiness view 纳入同一 `swap-refresh`。

@@ -60,6 +60,7 @@ import { useLazyComponent } from '../../hooks/useLazyComponent';
 import { useQuotePolling } from '../../hooks/useQuotePolling';
 import { PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS, useTokenPricePolling } from '../../hooks/useTokenPricePolling';
 import { HandlerTokenPriceClient } from '../../handler/handler-token-price-client';
+import type { HandlerPoolKind } from '../../handler/handler-types';
 import {
   combinePairTax,
   commonTokenTaxResult,
@@ -280,6 +281,23 @@ function sameTokenAddress(a: string | undefined, b: string | undefined): boolean
   return Boolean(a && b && a.toLowerCase() === b.toLowerCase());
 }
 
+function buildKnownHandlerPoolKinds(
+  tokens: Array<Token | undefined>,
+  result: QuoteResult | undefined,
+): Record<string, HandlerPoolKind> | undefined {
+  if (!result) return undefined;
+  const output: Record<string, HandlerPoolKind> = {};
+  for (const token of tokens) {
+    if (!token) continue;
+    output[token.address.toLowerCase()] = 'routefi';
+  }
+  if (result.internalDetails?.availableTokenAddress) {
+    // source 已确认后才把主内盘 token 标记为内盘；source 未确认时仍交给 Handler 检测，避免误判。
+    output[result.internalDetails.availableTokenAddress.toLowerCase()] = result.internalDetails.kind;
+  }
+  return Object.keys(output).length ? output : undefined;
+}
+
 function refreshTokenFromList(token: Token | undefined, tokens: Token[]): Token | undefined {
   if (!token) return undefined;
   return tokens.find((item) => sameTokenAddress(item.address, token.address)) ?? token;
@@ -466,6 +484,10 @@ export function SwapPage(props: SwapPageProps) {
       ? getNativeWrapPair(chainId, tokenIn, tokenOut)
       : undefined;
   const submitText = nativeWrapSubmitText(nativeWrapPair, tokenIn);
+  const knownPricePoolKinds = useMemo(
+    () => buildKnownHandlerPoolKinds([tokenIn, tokenOut], displayQuoteResult),
+    [displayQuoteResult, tokenIn, tokenOut],
+  );
 
   useQuotePolling({
     enabled: isPreviewFresh,
@@ -541,6 +563,7 @@ export function SwapPage(props: SwapPageProps) {
     client: handlerPriceClient,
     chainId,
     tokens: [tokenIn, tokenOut],
+    poolKinds: knownPricePoolKinds,
     intervalMs: pricePollIntervalMs,
     runImmediately: hasActiveAmount,
     onRefreshStart: () => setPriceRefreshKey((key) => key + 1),

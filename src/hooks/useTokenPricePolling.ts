@@ -3,13 +3,18 @@ import { buildPriceCacheKey, getCachedPrices, setCachedPrices } from '../market/
 import type { Token } from '../routefi/types';
 import { usePageVisibility } from './usePageVisibility';
 import { globalRefreshScheduler } from '../scheduler/global-refresh-scheduler';
+import type { HandlerPoolKind } from '../handler/handler-types';
 
 export const PRICE_ACTIVE_POLL_INTERVAL_MS = 1_200;
 export const PRICE_IDLE_POLL_INTERVAL_MS = 1_200;
 export const PRICE_POLL_INTERVAL_MS = PRICE_ACTIVE_POLL_INTERVAL_MS;
 
 export interface TokenPriceClient {
-  getTokenPrices(chainId: number, tokens: readonly Token[]): Promise<Record<string, number>>;
+  getTokenPrices(
+    chainId: number,
+    tokens: readonly Token[],
+    poolKinds?: Record<string, HandlerPoolKind>,
+  ): Promise<Record<string, number>>;
 }
 
 export interface UseTokenPricePollingOptions {
@@ -17,10 +22,19 @@ export interface UseTokenPricePollingOptions {
   client: TokenPriceClient;
   chainId: number | null;
   tokens: Array<Token | undefined>;
+  poolKinds?: Record<string, HandlerPoolKind>;
   intervalMs?: number;
   runImmediately?: boolean;
   onRefreshStart?: () => void;
   onPrices: (prices: Record<string, number>) => void;
+}
+
+function buildPoolKindKey(poolKinds: Record<string, HandlerPoolKind> | undefined): string {
+  if (!poolKinds) return 'auto';
+  return Object.entries(poolKinds)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([address, kind]) => `${address}:${kind}`)
+    .join('|');
 }
 
 export function useTokenPricePolling(options: UseTokenPricePollingOptions): void {
@@ -34,7 +48,8 @@ export function useTokenPricePolling(options: UseTokenPricePollingOptions): void
     .filter((token): token is Token => Boolean(token))
     .map((token) => token.address);
   const activeTokens = options.tokens.filter((token): token is Token => Boolean(token));
-  const priceKey = options.chainId && addresses.length ? buildPriceCacheKey(`handler:${options.chainId}`, addresses) : '';
+  const poolKindKey = buildPoolKindKey(options.poolKinds);
+  const priceKey = options.chainId && addresses.length ? buildPriceCacheKey(`handler:${options.chainId}:${poolKindKey}`, addresses) : '';
 
   useEffect(() => {
     if (!options.enabled || !options.chainId || !activeTokens.length) {
@@ -51,7 +66,7 @@ export function useTokenPricePolling(options: UseTokenPricePollingOptions): void
     const load = async () => {
       try {
         refreshStartRef.current?.();
-        const nextPrices = await options.client.getTokenPrices(options.chainId as number, activeTokens);
+        const nextPrices = await options.client.getTokenPrices(options.chainId as number, activeTokens, options.poolKinds);
         if (stopped) return;
         setCachedPrices(priceKey, nextPrices);
         pricesRef.current(nextPrices);
@@ -77,5 +92,5 @@ export function useTokenPricePolling(options: UseTokenPricePollingOptions): void
       stopped = true;
       handle.unregister();
     };
-  }, [options.client, options.enabled, options.intervalMs, options.chainId, options.runImmediately, pageVisible, priceKey, addresses.join('|')]);
+  }, [options.client, options.enabled, options.intervalMs, options.chainId, options.poolKinds, options.runImmediately, pageVisible, priceKey, poolKindKey, addresses.join('|')]);
 }
