@@ -83,7 +83,7 @@ git diff -- contracts/Handler.sol contracts/README.md docs/plans/2026-06-23-momo
 
 ```ts
 export const BSC_HANDLER_ADDRESS = '0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1' as const
-export const HANDLER_TAX_SAMPLE_WEI = 1_000_000_000_000_000n // 0.001 BNB，用于预充值测税路径
+export const HANDLER_TAX_SAMPLE_WEI = 1_000_000_000_000_000n // 0.001 BNB，用于显式 msg.value 测税路径
 export const HANDLER_TAX_MIN_OUT = 1n // 宽松测税，避免 minOut=0 触发保护
 ```
 
@@ -251,8 +251,8 @@ npm run test:unit -- src/tests/handler-prices.test.ts src/tests/use-token-price-
   - token 为 native/common stable 时跳过。
   - 使用当前 quote/token 方向构造买卖参数。
   - `buyMinOut=1`、`sellMinOut=1`。
-  - 默认 `value=0`，使用合约预充值 `0.001 BNB` 路径；如果后续前端提供显式 `msg.value`，必须满足 `msg.value == buyParams.amountIn`。
-  - 用 `publicClient.call({ to: handler, data, value: 0n, account })`，只做 eth_call，不走钱包交易。
+  - 当前前端显式传 `value = 0.001 BNB`，并保证 `msg.value == buyParams.amountIn`，暂不走合约预充值路径。
+  - 用 `publicClient.call({ to: handler, data, value: HANDLER_TAX_SAMPLE_WEI, account })`，只做 eth_call，不走钱包交易。
   - 解析成功结果和 custom error 里的模拟结果，统一成：
 
 ```ts
@@ -444,5 +444,5 @@ npm run build
 - 已新增 `src/handler/` 前端适配层，固定 BSC Handler 地址 `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1`。
 - Swap 当前 USD 现价已改用 Handler `getTokenPrices(PriceRequest[])` 批量 `eth_call`，不再使用 GeckoTerminal 当前价；K 线历史数据源未在本阶段替换。
 - FourMeme / OpenFour / Flap 池子类型判断已改为 Handler `detectTokenPoolTypes` 唯一入口；本地 owner / `tokenPhase()` 只保留为 Handler 命中后的募集币校正读取。
-- 交易详情已新增 Handler `simulateTokenTaxes` 测税参考展示，包含买入税、卖出税、转账税；失败只显示不可用或阶段失败，不影响交易按钮、滑点保护和 calldata。
+- 交易详情已新增 Handler `simulateTokenTaxes` 测税参考展示，包含买入税、卖出税、转账税；前端当前通过 `eth_call` 显式传入 `0.001 BNB` value，暂不走合约预充值路径；失败只显示不可用或阶段失败，不影响交易按钮、滑点保护和 calldata。
 - 已同步相关单测，`npm run test:unit` 通过 `120` 个测试文件、`614` 个测试；`npm run build` 通过，仅保留 Vite 既有大 chunk 提示。

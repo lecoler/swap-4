@@ -169,8 +169,8 @@ async function loadHandlerTokenTax(input: {
   });
 
   try {
-    // simulateTokenTaxes 是 non-view/payable，但这里只能走 eth_call；value 固定 0 使用合约预充值样本。
-    await client.call({ to: handlerAddress, data, value: 0n, account: input.account });
+    // simulateTokenTaxes 是 non-view/payable，但这里只能走 eth_call；显式传 0.001 BNB，暂不走合约预充值分支。
+    await client.call({ to: handlerAddress, data, value: HANDLER_TAX_SAMPLE_WEI, account: input.account });
     return failed();
   } catch (error) {
     const decoded = decodeTaxSimulationError(error);

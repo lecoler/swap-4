@@ -70,7 +70,7 @@
 - FourMeme / Flap 内盘报价和交易仍由前端直连各自合约，不回退旧 RouteFi Java API。
 - FourMeme / OpenFour / Flap 池子类型判断统一使用 Handler `detectTokenPoolTypes`；本地 owner / `tokenPhase()` 只在 Handler 确认后用于募集币校正。
 - Swap 当前 USD 现价统一使用 Handler `getTokenPrices` 的 `eth_call` 批量结果；该方法不是 `view`，不能通过 Multicall3 包装。
-- Handler `simulateTokenTaxes` 只允许前端用 `eth_call/staticCall` 调用，结果只作为交易详情参考，不参与滑点保护、按钮阻断或交易 calldata。
+- Handler `simulateTokenTaxes` 只允许前端用 `eth_call/staticCall` 调用；当前前端显式传入 `0.001 BNB` value，暂不走合约预充值路径；结果只作为交易详情参考，不参与滑点保护、按钮阻断或交易 calldata。
 - GoPlus、Handler 当前价、Handler 测税、GeckoTerminal K 线接口与 RouteFi Onchain 询价解耦，失败时不阻塞普通询价。
 
 ## 已知边界
