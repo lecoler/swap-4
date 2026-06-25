@@ -60,7 +60,13 @@ import { useLazyComponent } from '../../hooks/useLazyComponent';
 import { useQuotePolling } from '../../hooks/useQuotePolling';
 import { PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS, useTokenPricePolling } from '../../hooks/useTokenPricePolling';
 import { HandlerTokenPriceClient } from '../../handler/handler-token-price-client';
-import { resolveHandlerTaxTargetToken, simulateHandlerTokenTax, type HandlerTaxResult } from '../../handler/handler-tax';
+import {
+  combinePairTax,
+  commonTokenTaxResult,
+  isHandlerTaxExcludedToken,
+  simulateHandlerTokenTaxes,
+  type HandlerTaxResult,
+} from '../../handler/handler-tax';
 import { requestRefreshIdleCallback } from '../../scheduler/global-refresh-scheduler';
 
 const env = getEnv();
@@ -84,6 +90,17 @@ const loadRouteFiAdvancedRouteDialog = () =>
 function scheduleSeedQuoteWarmup(callback: () => void): () => void {
   // seed 预询价保留“用户输入前预热”的价值，但让浏览器先完成首屏渲染和高优先级交互。
   return requestRefreshIdleCallback(callback, SEED_QUOTE_IDLE_TIMEOUT_MS, SEED_QUOTE_FALLBACK_DELAY_MS);
+}
+
+function unavailableHandlerTaxResult(): HandlerTaxResult {
+  return {
+    status: 'unavailable',
+    buyTaxBps: null,
+    sellTaxBps: null,
+    transferTaxBps: null,
+    failedStage: 0,
+    statusBits: 0,
+  };
 }
 
 function nativeTokenRisk(): TokenRiskSummary {
@@ -386,10 +403,6 @@ export function SwapPage(props: SwapPageProps) {
       status !== 'previewLoading',
   );
   const hasActiveAmount = Boolean(activeAmount && Number(activeAmount) > 0);
-  const handlerTaxTargetToken = useMemo(
-    () => resolveHandlerTaxTargetToken({ chainId, tokenIn, tokenOut }),
-    [chainId, tokenIn, tokenOut],
-  );
   const quoteDisplay = deriveQuoteDisplayState({
     hasActiveAmount,
     hasPreview: Boolean(preview),
@@ -535,7 +548,12 @@ export function SwapPage(props: SwapPageProps) {
   });
 
   useEffect(() => {
-    if (!hasActiveAmount || !isPreviewFresh || !quoteResult || quoteResult.requestKey !== currentQuoteKey || !tokenIn || !tokenOut || !handlerTaxTargetToken) {
+    if (!hasActiveAmount || !isPreviewFresh || !quoteResult || quoteResult.requestKey !== currentQuoteKey || !tokenIn || !tokenOut) {
+      setHandlerTaxLoading(false);
+      setHandlerTaxDetails(null);
+      return undefined;
+    }
+    if (quoteResult.sourceId !== 'routefi') {
       setHandlerTaxLoading(false);
       setHandlerTaxDetails(null);
       return undefined;
@@ -543,19 +561,38 @@ export function SwapPage(props: SwapPageProps) {
 
     let cancelled = false;
     setHandlerTaxLoading(true);
-    setHandlerTaxDetails(null);
-    // 测税是纯展示参考，等待 quote 稳定后再触发，避免每次键盘输入都打 RPC。
+    const routeFiTargets = [tokenIn, tokenOut].filter(
+      (token, index, tokens): token is Token =>
+        Boolean(token) &&
+        !isCommonToken(token) &&
+        !isHandlerTaxExcludedToken(token) &&
+        tokens.findIndex((item) => item?.address.toLowerCase() === token.address.toLowerCase()) === index,
+    );
+    const loadBatchTax = () =>
+      routeFiTargets.length
+        ? simulateHandlerTokenTaxes({
+            chainId,
+            tokenIn,
+            tokenOut,
+            targetTokens: routeFiTargets,
+            account: wallet?.account,
+          })
+        : Promise.resolve<Record<string, HandlerTaxResult>>({});
+
+    const resolveTokenTax = (token: Token, batchTaxPromise: Promise<Record<string, HandlerTaxResult>>): Promise<HandlerTaxResult> => {
+      const address = token.address.toLowerCase();
+      if (isCommonToken(token)) return Promise.resolve(commonTokenTaxResult());
+      if (isHandlerTaxExcludedToken(token)) return Promise.resolve(unavailableHandlerTaxResult());
+      return batchTaxPromise.then((result) => result[address] ?? unavailableHandlerTaxResult());
+    };
+
+    // 测税是展示参考；等待正式 RouteFi quote 稳定后，对上下币各取一次税，再展示综合损耗。
     const timeout = window.setTimeout(() => {
-      void simulateHandlerTokenTax({
-        chainId,
-        tokenIn,
-        tokenOut,
-        targetToken: handlerTaxTargetToken,
-        account: wallet?.account,
-      })
-        .then((result) => {
+      const batchTaxPromise = loadBatchTax();
+      void Promise.all([resolveTokenTax(tokenIn, batchTaxPromise), resolveTokenTax(tokenOut, batchTaxPromise)])
+        .then(([tokenInTax, tokenOutTax]) => {
           if (cancelled) return;
-          setHandlerTaxDetails(result);
+          setHandlerTaxDetails(combinePairTax({ tokenInTax, tokenOutTax }));
         })
         .catch(() => {
           if (cancelled) return;
@@ -580,7 +617,6 @@ export function SwapPage(props: SwapPageProps) {
   }, [
     chainId,
     currentQuoteKey,
-    handlerTaxTargetToken,
     hasActiveAmount,
     isPreviewFresh,
     quoteResult,

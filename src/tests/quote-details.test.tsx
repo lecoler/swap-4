@@ -448,9 +448,30 @@ describe('QuoteDetails', () => {
     const text = container.textContent ?? '';
 
     expect(text).toContain('税费检测（参考）');
-    expect(text).toContain('买入 5%');
-    expect(text).toContain('卖出 2%');
-    expect(text).toContain('转账 0%');
+    expect(text).toContain('买入5%');
+    expect(text).toContain('卖出2%');
+    expect(text).toContain('转账0%');
+    expect(container.querySelectorAll('.tax-pill')).toHaveLength(3);
+  });
+
+  it('renders internal tax rate with the same tax pill style without the simulation row', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{ previewQuoteId: 'pq_1', quoteSide: 'EXACT_INPUT' }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        internalDetails={{ kind: 'flap', taxRateText: '2' }}
+        slippageBps={500}
+      />,
+    );
+    const text = container.textContent ?? '';
+
+    expect(text).toContain('税率');
+    expect(text).not.toContain('税费检测（参考）');
+    expect(text).toContain('买入2%');
+    expect(text).toContain('卖出2%');
+    expect(text).toContain('转账0%');
+    expect(container.querySelectorAll('.tax-pill')).toHaveLength(3);
   });
 
   it('renders a price refresh progress ring with the polling interval', () => {

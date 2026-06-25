@@ -1,13 +1,16 @@
-import { encodeErrorResult } from 'viem';
+import { encodeErrorResult, encodeFunctionResult } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../config/chains';
 import { handlerAbi } from '../handler/handler-abi';
 import {
   buildHandlerTaxSimulationRequest,
   clearHandlerTaxState,
+  combinePairTax,
+  commonTokenTaxResult,
   decodeTaxSimulationError,
   resolveHandlerTaxTargetToken,
   simulateHandlerTokenTax,
+  simulateHandlerTokenTaxes,
 } from '../handler/handler-tax';
 import { HANDLER_TAX_MIN_OUT, HANDLER_TAX_SAMPLE_WEI } from '../handler/handler-config';
 import type { Token } from '../routefi/types';
@@ -42,6 +45,25 @@ function taxError(args: readonly [number, number, bigint, bigint, bigint, bigint
     }),
   };
 }
+
+const aggregate3ValueAbi = [
+  {
+    type: 'function',
+    name: 'aggregate3Value',
+    stateMutability: 'payable',
+    inputs: [],
+    outputs: [
+      {
+        name: 'returnData',
+        type: 'tuple[]',
+        components: [
+          { name: 'success', type: 'bool' },
+          { name: 'returnData', type: 'bytes' },
+        ],
+      },
+    ],
+  },
+] as const;
 
 describe('handler tax simulation', () => {
   beforeEach(() => {
@@ -130,6 +152,54 @@ describe('handler tax simulation', () => {
     expect(call).toHaveBeenCalledTimes(2);
   });
 
+  it('batches Handler tax simulations through aggregate3Value', async () => {
+    const returnData = taxError([7, 0, 1000n, 950n, 2000n, 1900n, 100n, 100n]).data;
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: aggregate3ValueAbi,
+        functionName: 'aggregate3Value',
+        result: [{ success: false, returnData }],
+      }),
+    });
+    const simulateContract = vi.fn().mockResolvedValue({ result: { ok: true, amountOut: 1000n } });
+
+    const result = await simulateHandlerTokenTaxes({
+      chainId: 56,
+      tokenIn: bnb,
+      tokenOut: taxedToken,
+      account: '0xad9ed10fac1926001fec9f84bf39625f671bd4d1',
+      targetTokens: [taxedToken],
+      client: { call, simulateContract },
+    });
+
+    expect(call).toHaveBeenCalledWith(expect.objectContaining({
+      to: '0xcA11bde05977b3631167028862bE2a173976CA11',
+      value: HANDLER_TAX_SAMPLE_WEI,
+      account: '0xad9ed10fac1926001fec9f84bf39625f671bd4d1',
+    }));
+    expect(result[taxedToken.address.toLowerCase()]).toMatchObject({
+      buyTaxBps: 500,
+      sellTaxBps: 500,
+      transferTaxBps: 0,
+    });
+  });
+
+  it('skips batch tax items when the preflight buy quote is unavailable', async () => {
+    const call = vi.fn();
+    const simulateContract = vi.fn().mockResolvedValue({ result: { ok: false, amountOut: 0n } });
+
+    const result = await simulateHandlerTokenTaxes({
+      chainId: 56,
+      tokenIn: bnb,
+      tokenOut: taxedToken,
+      targetTokens: [taxedToken],
+      client: { call, simulateContract },
+    });
+
+    expect(result).toEqual({});
+    expect(call).not.toHaveBeenCalled();
+  });
+
   it('keeps buy tax unavailable when the expected buy quote is unavailable', async () => {
     const call = vi.fn().mockRejectedValue(taxError([7, 0, 0n, 950n, 2000n, 1900n, 100n, 100n]));
     const simulateContract = vi.fn().mockResolvedValue({ result: { ok: false, amountOut: 0n } });
@@ -160,5 +230,24 @@ describe('handler tax simulation', () => {
 
   it('treats non Handler reverts as failed instead of zero tax', () => {
     expect(decodeTaxSimulationError({ data: '0x1234' })).toBeUndefined();
+  });
+
+  it('combines input and output token taxes for the swap detail display', () => {
+    const combined = combinePairTax({
+      tokenInTax: commonTokenTaxResult(),
+      tokenOutTax: {
+        status: 'success',
+        buyTaxBps: 500,
+        sellTaxBps: 300,
+        transferTaxBps: 200,
+        failedStage: 0,
+        statusBits: 7,
+      },
+    });
+
+    expect(combined.buyTaxBps).toBe(600);
+    expect(combined.sellTaxBps).toBe(400);
+    expect(combined.transferTaxBps).toBe(200);
+    expect(combined.status).toBe('success');
   });
 });

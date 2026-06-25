@@ -1315,6 +1315,53 @@ button:disabled {
   color: color-mix(in srgb, var(--warn) 72%, var(--text));
 }
 
+.tax-pill-row {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.tax-pill-row .loading-inline {
+  height: 12px;
+  width: 12px;
+}
+
+.tax-pill {
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  display: inline-flex;
+  gap: 4px;
+  min-height: 24px;
+  padding: 3px 7px;
+}
+
+.tax-pill span,
+.tax-pill strong {
+  font-size: 11px;
+  line-height: 1.1;
+}
+
+.tax-pill-buy {
+  background: color-mix(in srgb, var(--success) 15%, var(--panel));
+  border-color: color-mix(in srgb, var(--success) 34%, var(--line));
+  color: color-mix(in srgb, var(--success) 72%, var(--text));
+}
+
+.tax-pill-sell {
+  background: color-mix(in srgb, var(--danger) 14%, var(--panel));
+  border-color: color-mix(in srgb, var(--danger) 34%, var(--line));
+  color: color-mix(in srgb, var(--danger) 76%, var(--text));
+}
+
+.tax-pill-transfer {
+  background: color-mix(in srgb, var(--warn) 16%, var(--panel));
+  border-color: color-mix(in srgb, var(--warn) 36%, var(--line));
+  color: color-mix(in srgb, var(--warn) 78%, var(--text));
+}
+
 .detail-price-value {
   align-items: center;
   display: flex;

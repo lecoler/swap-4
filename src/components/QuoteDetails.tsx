@@ -7,6 +7,7 @@ import { unitsToDecimal, trimDecimal } from '../swap/amount';
 import { ProtocolSummary } from './ProtocolSummary';
 import { RoutePath } from './RoutePath';
 import { PriceRefreshProgress } from './PriceRefreshProgress';
+import { LoadingInline } from './LoadingInline';
 import { t } from '../i18n';
 
 interface QuoteDetailsProps {
@@ -36,18 +37,45 @@ function formatOptionalTaxBps(bps: number | null): string {
   return bps === null ? '--' : formatPercentFromBps(bps);
 }
 
-function formatTaxSummary(result: HandlerTaxResult | null | undefined): string | undefined {
-  if (!result) return undefined;
-  if (result.status === 'unavailable') return t('swap.taxUnavailable');
-  const summary = [
-    `${t('swap.taxBuy')} ${formatOptionalTaxBps(result.buyTaxBps)}`,
-    `${t('swap.taxSell')} ${formatOptionalTaxBps(result.sellTaxBps)}`,
-    `${t('swap.taxTransfer')} ${formatOptionalTaxBps(result.transferTaxBps)}`,
-  ].join(' / ');
-  if (result.status === 'failed' && result.failedStage) {
-    return `${summary} · ${t('swap.taxFailedStage', { stage: result.failedStage })}`;
-  }
-  return summary;
+function parseTaxRateTextBps(value: string | undefined): number | null {
+  if (!value) return null;
+  const numeric = Number(value.replace('%', ''));
+  return Number.isFinite(numeric) ? Math.max(0, Math.round(numeric * 100)) : null;
+}
+
+function buildInternalTaxResult(value: string | undefined): HandlerTaxResult | undefined {
+  const rateBps = parseTaxRateTextBps(value);
+  if (rateBps === null) return undefined;
+  return {
+    status: 'success',
+    buyTaxBps: rateBps,
+    sellTaxBps: rateBps,
+    transferTaxBps: 0,
+    failedStage: 0,
+    statusBits: 7,
+  };
+}
+
+function TaxPill(props: { kind: 'buy' | 'sell' | 'transfer'; label: string; value: string }) {
+  return (
+    <span class={`tax-pill tax-pill-${props.kind}`}>
+      <span>{props.label}</span>
+      <strong>{props.value}</strong>
+    </span>
+  );
+}
+
+function TaxPills(props: { result?: HandlerTaxResult | null; loading?: boolean }) {
+  if (props.loading && !props.result) return <LoadingInline label={t('swap.taxLoading')} />;
+  if (!props.result) return null;
+  return (
+    <span class={`tax-pill-row${props.result.status === 'failed' ? ' tax-pill-row-failed' : ''}`}>
+      {props.loading ? <LoadingInline label={t('swap.taxLoading')} /> : null}
+      <TaxPill kind="buy" label={t('swap.taxBuy')} value={formatOptionalTaxBps(props.result.buyTaxBps)} />
+      <TaxPill kind="sell" label={t('swap.taxSell')} value={formatOptionalTaxBps(props.result.sellTaxBps)} />
+      <TaxPill kind="transfer" label={t('swap.taxTransfer')} value={formatOptionalTaxBps(props.result.transferTaxBps)} />
+    </span>
+  );
 }
 
 function formatUsdTokenPrice(price: number | null | undefined): string | undefined {
@@ -127,9 +155,10 @@ export function QuoteDetails(props: QuoteDetailsProps) {
       ? { label: t('swap.maxPayAmount'), value: maxSpent }
       : { label: t('swap.minReceiveAmount'), value: minReceived }
     : undefined;
-  const taxSummary = props.taxLoading ? t('swap.taxLoading') : formatTaxSummary(props.taxDetails);
+  const showHandlerTax = Boolean(props.taxLoading || props.taxDetails);
+  const internalTaxResult = !showHandlerTax ? buildInternalTaxResult(props.internalDetails?.taxRateText) : undefined;
   const hasTradeDetails = Boolean(preview || props.internalDetails);
-  const hasExpandedDetails = hasTradeDetails || Boolean(taxSummary);
+  const hasExpandedDetails = hasTradeDetails || showHandlerTax || Boolean(internalTaxResult);
   // 路径本身能承载每跳协议时，隐藏旧的独立 DEX 类型行，避免重复信息。
   const routePathHasProtocolBadges = Boolean(preview?.route?.protocols?.length && preview?.route?.path?.length);
   const isNativeWrapQuote = props.quoteResult?.sourceId === 'native-wrap' || preview?.source === 'native-wrap';
@@ -197,17 +226,19 @@ export function QuoteDetails(props: QuoteDetailsProps) {
             {showProtocolSummary ? (
               <ProtocolSummary preview={preview} quoteResult={props.quoteResult} />
             ) : null}
-            {props.internalDetails?.taxRateText ? (
+            {internalTaxResult ? (
               <div class="detail-row">
                 <span>{t('swap.tax')}</span>
-                <strong>{props.internalDetails.taxRateText}%</strong>
+                <strong class="detail-value handler-tax-value">
+                  <TaxPills result={internalTaxResult} />
+                </strong>
               </div>
             ) : null}
-            {taxSummary ? (
+            {showHandlerTax ? (
               <div class="detail-row">
                 <span>{t('swap.taxSimulation')}</span>
                 <strong class={`detail-value handler-tax-value${props.taxDetails?.status === 'failed' ? ' handler-tax-failed' : ''}`}>
-                  {taxSummary}
+                  <TaxPills result={props.taxDetails} loading={props.taxLoading} />
                 </strong>
               </div>
             ) : null}

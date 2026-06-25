@@ -5,6 +5,7 @@ import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
 import { isBaseToken } from '../routefi/onchain/fee-mode';
 import { FeeMode } from '../routefi/onchain/types';
 import type { Address, Token } from '../routefi/types';
+import { valueMulticall } from '../rpc/value-multicall';
 import { handlerAbi } from './handler-abi';
 import { createHandlerPublicClient } from './handler-client';
 import {
@@ -22,6 +23,11 @@ export interface HandlerTaxResult {
   transferTaxBps: number | null;
   failedStage: number;
   statusBits: number;
+}
+
+export interface HandlerPairTaxInput {
+  tokenInTax: HandlerTaxResult;
+  tokenOutTax: HandlerTaxResult;
 }
 
 interface HandlerTaxClient {
@@ -57,6 +63,43 @@ function failed(): HandlerTaxResult {
   return {
     ...unavailable(),
     status: 'failed',
+  };
+}
+
+export function commonTokenTaxResult(): HandlerTaxResult {
+  return {
+    status: 'success',
+    buyTaxBps: 100,
+    sellTaxBps: 100,
+    transferTaxBps: 0,
+    failedStage: 0,
+    statusBits: 7,
+  };
+}
+
+function addTaxBps(left: number | null, right: number | null): number | null {
+  if (left === null || right === null) return null;
+  return left + right;
+}
+
+export function combinePairTax(input: HandlerPairTaxInput): HandlerTaxResult {
+  const failedStage = input.tokenInTax.failedStage || input.tokenOutTax.failedStage;
+  const status =
+    input.tokenInTax.status === 'failed' || input.tokenOutTax.status === 'failed'
+      ? 'failed'
+      : input.tokenInTax.status === 'unavailable' || input.tokenOutTax.status === 'unavailable'
+        ? 'unavailable'
+        : 'success';
+
+  return {
+    status,
+    // 买入下币时，上币先卖出、下币再买入，UI 展示两侧损耗之和。
+    buyTaxBps: addTaxBps(input.tokenInTax.sellTaxBps, input.tokenOutTax.buyTaxBps),
+    // 卖出下币或反向理解时，对称展示上币买入和下币卖出的综合损耗。
+    sellTaxBps: addTaxBps(input.tokenInTax.buyTaxBps, input.tokenOutTax.sellTaxBps),
+    transferTaxBps: addTaxBps(input.tokenInTax.transferTaxBps, input.tokenOutTax.transferTaxBps),
+    failedStage,
+    statusBits: input.tokenInTax.statusBits | input.tokenOutTax.statusBits,
   };
 }
 
@@ -140,6 +183,70 @@ export async function simulateHandlerTokenTax(input: {
   return request;
 }
 
+export async function simulateHandlerTokenTaxes(input: {
+  chainId: number;
+  tokenIn?: Token;
+  tokenOut?: Token;
+  targetTokens: readonly Token[];
+  account?: Address;
+  client?: HandlerTaxClient;
+}): Promise<Record<string, HandlerTaxResult>> {
+  const handlerAddress = getHandlerAddress(input.chainId);
+  if (!handlerAddress) return {};
+  const uniqueTargets = Array.from(
+    new Map(
+      input.targetTokens
+        .filter((token) => !isHandlerTaxExcludedToken(token))
+        .map((token) => [token.address.toLowerCase(), token]),
+    ).values(),
+  );
+  if (!uniqueTargets.length) return {};
+
+  const client = input.client ?? createHandlerPublicClient(input.chainId);
+  const preparedRequests = await Promise.all(
+    uniqueTargets.map(async (targetToken) => {
+      const buyExpectedOut = await quoteBuyExpectedOut(input.chainId, targetToken, client);
+      if (buyExpectedOut <= 0n) return { targetToken, request: undefined };
+      return {
+        targetToken,
+        request: buildHandlerTaxSimulationRequest({
+          chainId: input.chainId,
+          targetToken,
+          buyExpectedOut,
+        }),
+      };
+    }),
+  );
+  const requests = preparedRequests.filter(
+    (item): item is { targetToken: Token; request: HandlerTaxSimulationRequest } => Boolean(item.request),
+  );
+  if (!requests.length) return {};
+
+  const results = await valueMulticall({
+    chainId: input.chainId,
+    client,
+    account: input.account,
+    calls: requests.map(({ request }) => ({
+      target: handlerAddress,
+      allowFailure: true,
+      value: HANDLER_TAX_SAMPLE_WEI,
+      callData: encodeFunctionData({
+        abi: handlerAbi,
+        functionName: 'simulateTokenTaxes',
+        args: [request],
+      }),
+    })),
+  });
+
+  const output: Record<string, HandlerTaxResult> = {};
+  requests.forEach(({ targetToken }, index) => {
+    const result = results[index];
+    const decoded = result && !result.success ? decodeTaxSimulationData(result.returnData) : undefined;
+    output[targetToken.address.toLowerCase()] = decoded ? normalizeTaxResult(decoded) : failed();
+  });
+  return output;
+}
+
 async function loadHandlerTokenTax(input: {
   chainId: number;
   targetToken: Token;
@@ -205,6 +312,10 @@ async function quoteBuyExpectedOut(
 export function decodeTaxSimulationError(error: unknown): HandlerTaxSimulationResult | undefined {
   const data = extractHexData(error);
   if (!data) return undefined;
+  return decodeTaxSimulationData(data);
+}
+
+export function decodeTaxSimulationData(data: Hex): HandlerTaxSimulationResult | undefined {
   try {
     const decoded = decodeErrorResult({
       abi: handlerAbi,

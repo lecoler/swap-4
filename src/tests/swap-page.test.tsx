@@ -19,6 +19,7 @@ import { clearTxNotifications, getTxNotifications } from '../tx/tx-notifications
 
 const handlerTaxMock = vi.hoisted(() => ({
   simulate: vi.fn(),
+  simulateBatch: vi.fn(),
 }));
 
 vi.mock('../wallet/transactions', () => ({
@@ -60,6 +61,7 @@ vi.mock('../handler/handler-tax', async (importOriginal) => {
   return {
     ...actual,
     simulateHandlerTokenTax: handlerTaxMock.simulate,
+    simulateHandlerTokenTaxes: handlerTaxMock.simulateBatch,
   };
 });
 
@@ -306,6 +308,17 @@ describe('SwapPage quote timing', () => {
       failedStage: 0,
       statusBits: 7,
     });
+    handlerTaxMock.simulateBatch.mockReset();
+    handlerTaxMock.simulateBatch.mockResolvedValue({
+      [taxedToken.address.toLowerCase()]: {
+        status: 'success',
+        buyTaxBps: 500,
+        sellTaxBps: 500,
+        transferTaxBps: 0,
+        failedStage: 0,
+        statusBits: 7,
+      },
+    });
     vi.spyOn(console, 'debug').mockImplementation(() => undefined);
   });
 
@@ -475,13 +488,13 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     await waitFor(() => expect(container.textContent).toContain('税费检测（参考）'));
-    expect(container.textContent).toContain('买入 5%');
-    expect(container.textContent).toContain('卖出 5%');
-    expect(container.textContent).toContain('转账 0%');
-    expect(handlerTaxMock.simulate).toHaveBeenCalledWith(
+    expect(container.textContent).toContain('买入6%');
+    expect(container.textContent).toContain('卖出6%');
+    expect(container.textContent).toContain('转账0%');
+    expect(handlerTaxMock.simulateBatch).toHaveBeenCalledWith(
       expect.objectContaining({
         chainId: 56,
-        targetToken: expect.objectContaining({ address: taxedToken.address }),
+        targetTokens: [expect.objectContaining({ address: taxedToken.address })],
       }),
     );
     expect(screen.getByRole('button', { name: '交易' })).toBeTruthy();
