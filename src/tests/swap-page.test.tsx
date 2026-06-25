@@ -1265,6 +1265,79 @@ describe('SwapPage quote timing', () => {
     expect(submitSwapTx).not.toHaveBeenCalled();
   });
 
+  it('does not repeat the proactive allowance precheck on swap refresh ticks for the same quote key', async () => {
+    const fetcher = createFetchMock([bnb, usdt]);
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+
+    await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalled());
+    expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledOnce();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_400);
+    });
+    await flushEffects();
+
+    expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledOnce();
+  });
+
+  it('rebuilds the final quote on submit after a no-approval proactive precheck', async () => {
+    const stalePrecheckFinalQuote: FinalQuote = {
+      finalQuoteId: 'fq_stale_precheck',
+      needApprove: false,
+      swapTx: {
+        to: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        data: '0xaaaa',
+      },
+    };
+    const freshSubmitFinalQuote: FinalQuote = {
+      finalQuoteId: 'fq_fresh_submit',
+      needApprove: false,
+      swapTx: {
+        to: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+        data: '0xbbbb',
+      },
+    };
+    vi.mocked(buildRouteFiOnchainFinalQuote)
+      .mockResolvedValueOnce(stalePrecheckFinalQuote)
+      .mockResolvedValueOnce(freshSubmitFinalQuote);
+    const fetcher = createFetchMock([bnb, usdt]);
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+
+    await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole('button', { name: '交易' }));
+    await flushEffects();
+
+    await waitFor(() => expect(submitSwapTx).toHaveBeenCalledWith(
+      expect.objectContaining({ account: wallet.account }),
+      freshSubmitFinalQuote,
+      expect.any(Object),
+    ));
+    expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledTimes(2);
+  });
+
   it('splits approve and swap when EIP-5792 atomic batch is unsupported', async () => {
     const approvalFinalQuote: FinalQuote = {
       finalQuoteId: 'fq_1',

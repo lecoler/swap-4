@@ -491,6 +491,8 @@ export function SwapPage(props: SwapPageProps) {
   const postTxRefreshPendingRef = useRef(false);
   const postTxRefreshHandleRef = useRef<RefreshTaskHandle | null>(null);
   const postTxRefreshSnapshotRef = useRef<PostTxRefreshSnapshot | null>(null);
+  const readinessPrecheckKeyRef = useRef('');
+  const latestSwapStatusRef = useRef<SwapStatus>('idle');
   const latestSwapAsyncContextRef = useRef<SwapAsyncContext>(
     buildSwapAsyncContext({ quoteKey: '', tokenIn: undefined, tokenOut: undefined, account: undefined }),
   );
@@ -518,6 +520,7 @@ export function SwapPage(props: SwapPageProps) {
     tokenOut,
     account: wallet?.account,
   });
+  latestSwapStatusRef.current = status;
 
   const customTokens = useMemo(() => getCustomTokens(chainId), [chainId, tokens.length]);
   const activeAmount = editedSide === 'pay' ? payAmount : receiveAmount;
@@ -576,6 +579,36 @@ export function SwapPage(props: SwapPageProps) {
     status === 'readyToSwap' ||
     status === 'batchSubmitting' ||
     status === 'swapSubmitting';
+  const readinessPrecheckKey = useMemo(() => {
+    if (!wallet || !tokenIn || !tokenOut || !quoteResult || quoteResult.sourceId !== 'routefi') return '';
+    if (!isPreviewFresh || batchSettings.gasSavingEnabled || status !== 'previewReady') return '';
+    if (quoteResult.requestKey !== currentQuoteKey) return '';
+    const approvalAmount =
+      quoteResult.inputAmount ??
+      quoteResult.preview?.requiredAmountIn ??
+      quoteResult.preview?.maxAmountIn ??
+      '';
+    return [
+      chainId,
+      currentQuoteKey,
+      tokenIn.address.toLowerCase(),
+      tokenOut.address.toLowerCase(),
+      wallet.account.toLowerCase(),
+      routeFiExecutionMode,
+      approvalAmount,
+    ].join(':');
+  }, [
+    batchSettings.gasSavingEnabled,
+    chainId,
+    currentQuoteKey,
+    isPreviewFresh,
+    quoteResult,
+    routeFiExecutionMode,
+    status,
+    tokenIn,
+    tokenOut,
+    wallet,
+  ]);
   const pricePollIntervalMs = hasActiveAmount ? PRICE_ACTIVE_POLL_INTERVAL_MS : PRICE_IDLE_POLL_INTERVAL_MS;
   const quoteIsOpenFourSell =
     quoteResult?.sourceId === 'openfour' &&
@@ -694,8 +727,42 @@ export function SwapPage(props: SwapPageProps) {
       }
     };
 
+    const refreshReadinessPrecheck = async () => {
+      if (!readinessPrecheckKey || readinessPrecheckKeyRef.current === readinessPrecheckKey) return;
+      if (!wallet || !tokenIn || !tokenOut || !quoteResult) return;
+      readinessPrecheckKeyRef.current = readinessPrecheckKey;
+      const readinessContext = buildSwapAsyncContext({
+        quoteKey: currentQuoteKey,
+        tokenIn,
+        tokenOut,
+        account: wallet.account,
+      });
+      try {
+        const nextFinalQuote = await buildFinalQuoteForSource({
+          chainId,
+          quote: quoteResult,
+          inputToken: tokenIn,
+          outputToken: tokenOut,
+          account: wallet.account,
+          routeFiExecutionMode,
+        });
+        if (stopped || readinessPrecheckKeyRef.current !== readinessPrecheckKey) return;
+        if (!sameSwapAsyncContext(readinessContext, latestSwapAsyncContextRef.current)) return;
+        if (latestSwapStatusRef.current !== 'previewReady') return;
+        if (nextFinalQuote.needApprove) {
+          setFinalQuote(nextFinalQuote);
+          setStatus('approveReady');
+        } else {
+          // 不需要授权时不缓存 swap calldata；用户点击交易时再用最新 quote 构造 final quote。
+          setFinalQuote(undefined);
+        }
+      } catch {
+        // dirty 授权预检只做一次辅助状态刷新；失败时保留点击提交时的正式 final quote 构造。
+      }
+    };
+
     const runSwapRefresh = async () => {
-      await Promise.allSettled([refreshQuote(), refreshPrices()]);
+      await Promise.allSettled([refreshQuote(), refreshPrices(), refreshReadinessPrecheck()]);
     };
 
     // 首轮只补当前价，正式首笔询价仍由输入 debounce 逻辑负责，避免重复抢跑 quote。
@@ -706,6 +773,8 @@ export function SwapPage(props: SwapPageProps) {
       immediatePriceRefreshKeyRef.current = immediatePriceKey;
       void refreshPrices();
     }
+    // 授权预检是 swap-refresh 的 dirty 子任务：同一个 key 只跑一次，不做固定 1200ms 轮询。
+    if (readinessPrecheckKey) void refreshReadinessPrecheck();
     const handle = globalRefreshScheduler.register({
       id: `swap-refresh:${chainId}:${tokenPriceKey || 'no-price'}:${currentQuoteKey || 'no-quote'}`,
       intervalMs,
@@ -713,7 +782,7 @@ export function SwapPage(props: SwapPageProps) {
       visibleOnly: true,
       runImmediately: false,
       skipIfInFlight: true,
-      dependencyKey: () => `${tokenPriceKey}:${currentQuoteKey}:${hasActiveAmount}:${isPreviewFresh}`,
+      dependencyKey: () => `${tokenPriceKey}:${currentQuoteKey}:${hasActiveAmount}:${isPreviewFresh}:${readinessPrecheckKey}`,
     });
     return () => {
       stopped = true;
@@ -731,9 +800,13 @@ export function SwapPage(props: SwapPageProps) {
     knownPricePoolKinds,
     pollingQuoteContext,
     quotePollingSubmitting,
+    quoteResult,
+    readinessPrecheckKey,
+    routeFiExecutionMode,
     tokenIn,
     tokenOut,
     tokenPriceKey,
+    wallet?.account,
   ]);
 
   useEffect(() => {
@@ -795,46 +868,6 @@ export function SwapPage(props: SwapPageProps) {
       handle.unregister();
     };
   }, [chainId, tokenIn, tokenOut, wallet?.account]);
-
-  useEffect(() => {
-    if (!wallet || !tokenIn || !quoteResult || quoteResult.sourceId !== 'routefi') return;
-    if (!isPreviewFresh || batchSettings.gasSavingEnabled || status !== 'previewReady') return;
-
-    let cancelled = false;
-    // 未开启“节省 Gas”时提前读取 allowance；需要授权就主动把主按钮切到授权态。
-    import('../../routefi/onchain/final-quote')
-      .then((module) =>
-        module.buildRouteFiOnchainFinalQuote({
-          chainId,
-          quote: quoteResult,
-          inputToken: tokenIn,
-          account: wallet.account,
-          executionMode: routeFiExecutionMode,
-        }),
-      )
-      .then((nextFinalQuote) => {
-        if (cancelled) return;
-        setFinalQuote(nextFinalQuote);
-        if (nextFinalQuote.needApprove) setStatus('approveReady');
-      })
-      .catch(() => {
-        // 主动检测失败不覆盖当前报价；用户点击提交时仍会走正式 final quote 并展示错误。
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    batchSettings.gasSavingEnabled,
-    chainId,
-    currentQuoteKey,
-    isPreviewFresh,
-    quoteResult,
-    routeFiExecutionMode,
-    status,
-    tokenIn,
-    wallet,
-  ]);
 
   useEffect(() => {
     if (!hasActiveAmount || !isPreviewFresh || !quoteResult || quoteResult.requestKey !== currentQuoteKey || !tokenIn || !tokenOut) {
