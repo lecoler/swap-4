@@ -38,9 +38,9 @@
 | 任务 | 当前位置 | 当前频率/缓存 | 备注 |
 | --- | --- | --- | --- |
 | Swap 询价轮询 | `src/hooks/useQuotePolling.ts` | 1200ms | 已有 in-flight 防重入 |
-| Handler 当前 USD 价 | `src/hooks/useTokenPricePolling.ts` | 1200ms | 需要补 in-flight 防重入；该 hook 也被 Liquidity 页面复用，迁移时必须避免残留独立 `setInterval` |
-| Handler 测税 | `src/pages/swap/SwapPage.tsx` + `src/handler/handler-tax.ts` | 当前 UI debounce 300ms，结果缓存 60s | 计划移除 tax cache；首屏/选币/导入后按上下币条件触发一次 |
-| Handler 池子类型 | `src/handler/handler-pool-types.ts` | 当前 30s TTL | 计划移除 TTL cache；首屏/选币/导入后按上下币条件触发一次 |
+| Handler 当前 USD 价 | `src/hooks/useTokenPricePolling.ts` + `SwapPage` `swap-refresh` | 1200ms | 已迁入全局调度器并默认 skip in-flight；Swap 高频路径会等待 selection pool kind 预热或正式 quote source 确认后再带 `poolKinds` 读取 |
+| Handler 测税 | `src/pages/swap/SwapPage.tsx` + `src/handler/handler-tax.ts` | UI debounce 300ms，无 TTL cache | 已改为 RouteFi source 稳定后按上下币非常用 token 批量触发一次；完整 selection-prewarm 状态消费仍待并入 |
+| Handler 池子类型 | `src/handler/handler-pool-types.ts` | 无 TTL cache，保留 in-flight 防重入 | 已由 selection 阶段 idle 预热触发；完整 selection-prewarm 聚合仍待并入 |
 | 余额刷新 | `src/wallet/balances.ts` | 交易后 `post-tx-refresh` one-shot + 当前选择变化主动刷新 | 已用 Multicall3 批量读取上下币余额；交易后 hash/receipt 各触发一次 |
 | seed / tax 预热 | `src/pages/swap/SwapPage.tsx` | `requestIdleCallback` / 1s fallback | 改为首屏 idle、选币、导入自定义代币后的 selection key 一次性预热 |
 
@@ -165,7 +165,7 @@ createPublicClient({
 | 首屏 gas/fee 预热 | `idle-gas-preload` 普通 RPC | gas price / fee data / priority fee 预热 | 不能进 Multicall3，因为不是合约 view；不等待 selection-prewarm 成功 | 首屏 `requestIdleCallback` 中全局只执行一次；失败静默，后续提交交易时仍可按需重新查 |
 | 用户输入金额后的主刷新 | `swap-refresh` 普通 `aggregate3` | RouteFi 分支：RouteFi `QuoteEngine` 正式 quote、Handler `getTokenPrices(PriceRequest[])`；内盘分支：FourMeme/OpenFour/Flap quote、内盘现价、内盘税率；通用条件项：必要 `balanceOf`、dirty `allowance(owner, spender)`、缺失 metadata | Handler `detectTokenPoolTypes` 不放这里，避免金额轮询反复查池子；`simulateTokenTaxes` 不放这里，因为它依赖测税专用 `0.001 BNB -> token` expectedOut；gas/fee data 不进 Multicall3 | 1200ms；页面可见；skip in-flight；amount/token/side/source 变化立即重置；source 未确定时不 quote，等待 selection-prewarm |
 | Handler 测税模拟 | `tax-simulation` 带 value 的 `aggregate3Value` | 上下币非常用且非内盘 token 的 Handler `simulateTokenTaxes(request)` 批量 item；先按 token 地址去重；每个 item `value=0.001 BNB`、`allowFailure=true`，顶层 `msg.value=sum(item.value)` | 常用代币跳过并按买/卖 `1%`、转账 `0%` 填入；内盘 token 不调用 Handler `simulateTokenTaxes`，改用内盘自身税/费字段或显示 `--` | selection-prewarm 的对应 token 测税前置 quote 成功后执行一次；不做 tax TTL cache；预期 item `success=false`，从 `returnData` 解码 `TaxSimulationResult` |
-| 交易提交后刷新 | `post-tx-refresh` one-shot | 已执行：tokenIn/tokenOut/native 余额；非公用 token source-aware 当前价刷新 | receipt/block 普通 RPC；allowance 复查仍未并入 | hash 返回和 receipt 确认后各 `runNow()` 一次 |
+| 交易提交后刷新 | `post-tx-refresh` one-shot | 已执行：tokenIn/tokenOut/native 余额；非公用 token source-aware 当前价刷新 | receipt/block 普通 RPC；approve 后 allowance 复查已执行；swap 交易后的 allowance/内盘税率补刷仍未并入 | hash 返回和 receipt 确认后各 `runNow()` 一次 |
 
 ---
 
