@@ -36,8 +36,6 @@ interface HandlerTaxClient {
 
 const TAX_TRANSFER_BPS = 1000n;
 const TAX_FLAGS = 1 | 2 | 4;
-const TAX_CACHE_TTL_MS = 60_000;
-const taxCache = new Map<string, { expiresAt: number; result: HandlerTaxResult }>();
 const inFlightTaxes = new Map<string, Promise<HandlerTaxResult>>();
 
 function normalizeAddress(address: string): Address {
@@ -63,7 +61,6 @@ function failed(): HandlerTaxResult {
 }
 
 export function clearHandlerTaxState(): void {
-  taxCache.clear();
   inFlightTaxes.clear();
 }
 
@@ -131,9 +128,6 @@ export async function simulateHandlerTokenTax(input: {
   if (!targetToken || isHandlerTaxExcludedToken(targetToken)) return unavailable();
 
   const cacheKey = `${input.chainId}:${targetToken.address.toLowerCase()}:${input.account ?? ''}`;
-  const cached = taxCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) return cached.result;
-
   const existing = inFlightTaxes.get(cacheKey);
   if (existing) return existing;
 
@@ -175,12 +169,7 @@ async function loadHandlerTokenTax(input: {
   } catch (error) {
     const decoded = decodeTaxSimulationError(error);
     if (!decoded) return failed();
-    const result = normalizeTaxResult(decoded);
-    taxCache.set(`${input.chainId}:${input.targetToken.address.toLowerCase()}:${input.account ?? ''}`, {
-      expiresAt: Date.now() + TAX_CACHE_TTL_MS,
-      result,
-    });
-    return result;
+    return normalizeTaxResult(decoded);
   }
 }
 

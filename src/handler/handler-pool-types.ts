@@ -5,8 +5,6 @@ import type { HandlerPoolKind, HandlerPriceKind } from './handler-types';
 import { HandlerPriceKind as PriceKind } from './handler-types';
 import { ZERO_ADDRESS } from '../config/chains';
 
-const CACHE_TTL_MS = 30_000;
-
 type HandlerPoolClient = {
   readContract(input: {
     address: `0x${string}`;
@@ -16,12 +14,7 @@ type HandlerPoolClient = {
   }): Promise<readonly bigint[]>;
 };
 
-const poolTypeCache = new Map<string, { expiresAt: number; value: HandlerPoolKind }>();
 const inFlightPoolTypes = new Map<string, Promise<Record<string, HandlerPoolKind>>>();
-
-function cacheKey(chainId: number, address: string): string {
-  return `${chainId}:${address.toLowerCase()}`;
-}
 
 function normalizeAddress(address: string | undefined): `0x${string}` | undefined {
   if (!address?.startsWith('0x') || address.length !== 42) return undefined;
@@ -49,7 +42,6 @@ export function handlerPriceKindFromPoolKind(kind: HandlerPoolKind): HandlerPric
 }
 
 export function clearHandlerPoolTypeCache(): void {
-  poolTypeCache.clear();
   inFlightPoolTypes.clear();
 }
 
@@ -61,7 +53,6 @@ export async function detectHandlerPoolTypes(input: {
   const output: Record<string, HandlerPoolKind> = {};
   if (!isHandlerSupportedChain(input.chainId)) return output;
 
-  const now = Date.now();
   const normalized = uniqueSortedAddresses(
     input.tokens.map(normalizeAddress).filter((address): address is `0x${string}` => Boolean(address)),
   );
@@ -71,11 +62,7 @@ export async function detectHandlerPoolTypes(input: {
       output[address] = 'routefi';
       continue;
     }
-    const cached = poolTypeCache.get(cacheKey(input.chainId, address));
-    if (cached && cached.expiresAt > now) {
-      output[address] = cached.value;
-      continue;
-    }
+    // 池子类型只由 selection-prewarm 条件触发；这里不保留 TTL 缓存，避免选币变化后复用过期判断。
     missing.push(address);
   }
   if (!missing.length) return output;
@@ -114,7 +101,6 @@ async function loadHandlerPoolTypes(
   addresses.forEach((address, index) => {
     const kind = handlerPoolKindFromValue(values[index] ?? -1n);
     output[address.toLowerCase()] = kind;
-    poolTypeCache.set(cacheKey(chainId, address), { value: kind, expiresAt: Date.now() + CACHE_TTL_MS });
   });
   return output;
 }

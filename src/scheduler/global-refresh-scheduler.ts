@@ -171,11 +171,11 @@ export class GlobalRefreshScheduler {
 
 export const globalRefreshScheduler = new GlobalRefreshScheduler();
 
-export function requestRefreshIdleCallback(callback: () => void, timeoutMs: number): () => void {
+export function requestRefreshIdleCallback(callback: () => void, timeoutMs: number, fallbackDelayMs = timeoutMs): () => void {
   if (typeof window.requestIdleCallback === 'function') {
     const handle = window.requestIdleCallback(callback, { timeout: timeoutMs });
     return () => window.cancelIdleCallback?.(handle);
   }
-  const handle = window.setTimeout(callback, timeoutMs);
+  const handle = window.setTimeout(callback, fallbackDelayMs);
   return () => window.clearTimeout(handle);
 }

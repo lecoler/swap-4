@@ -61,6 +61,7 @@ import { useQuotePolling } from '../../hooks/useQuotePolling';
 import { PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS, useTokenPricePolling } from '../../hooks/useTokenPricePolling';
 import { HandlerTokenPriceClient } from '../../handler/handler-token-price-client';
 import { resolveHandlerTaxTargetToken, simulateHandlerTokenTax, type HandlerTaxResult } from '../../handler/handler-tax';
+import { requestRefreshIdleCallback } from '../../scheduler/global-refresh-scheduler';
 
 const env = getEnv();
 const quoteRegistry = createDefaultQuoteSourceRegistry();
@@ -81,13 +82,8 @@ const loadRouteFiAdvancedRouteDialog = () =>
   import('../../components/RouteFiAdvancedRouteDialog').then((module) => module.RouteFiAdvancedRouteDialog);
 
 function scheduleSeedQuoteWarmup(callback: () => void): () => void {
-  if (typeof window.requestIdleCallback === 'function') {
-    // seed 预询价保留“用户输入前预热”的价值，但让浏览器先完成首屏渲染和高优先级交互。
-    const handle = window.requestIdleCallback(callback, { timeout: SEED_QUOTE_IDLE_TIMEOUT_MS });
-    return () => window.cancelIdleCallback?.(handle);
-  }
-  const timeout = window.setTimeout(callback, SEED_QUOTE_FALLBACK_DELAY_MS);
-  return () => window.clearTimeout(timeout);
+  // seed 预询价保留“用户输入前预热”的价值，但让浏览器先完成首屏渲染和高优先级交互。
+  return requestRefreshIdleCallback(callback, SEED_QUOTE_IDLE_TIMEOUT_MS, SEED_QUOTE_FALLBACK_DELAY_MS);
 }
 
 function nativeTokenRisk(): TokenRiskSummary {

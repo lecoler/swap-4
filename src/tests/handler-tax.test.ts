@@ -109,6 +109,27 @@ describe('handler tax simulation', () => {
     });
   });
 
+  it('does not keep a TTL cache for completed tax results', async () => {
+    const call = vi.fn().mockRejectedValue(taxError([7, 0, 1000n, 950n, 2000n, 1900n, 100n, 95n]));
+    const simulateContract = vi.fn().mockResolvedValue({ result: { ok: true, amountOut: 1000n } });
+
+    await simulateHandlerTokenTax({
+      chainId: 56,
+      tokenIn: bnb,
+      tokenOut: taxedToken,
+      client: { call, simulateContract },
+    });
+    await simulateHandlerTokenTax({
+      chainId: 56,
+      tokenIn: bnb,
+      tokenOut: taxedToken,
+      client: { call, simulateContract },
+    });
+
+    expect(simulateContract).toHaveBeenCalledTimes(2);
+    expect(call).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps buy tax unavailable when the expected buy quote is unavailable', async () => {
     const call = vi.fn().mockRejectedValue(taxError([7, 0, 0n, 950n, 2000n, 1900n, 100n, 100n]));
     const simulateContract = vi.fn().mockResolvedValue({ result: { ok: false, amountOut: 0n } });

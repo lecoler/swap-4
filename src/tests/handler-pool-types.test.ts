@@ -29,8 +29,8 @@ describe('handler pool types', () => {
     expect(handlerPriceKindFromPoolKind('unknown')).toBe(HandlerPriceKind.RouteFi);
   });
 
-  it('batches unique token addresses and caches the result', async () => {
-    const readContract = vi.fn().mockResolvedValue([1n, 3n]);
+  it('batches unique token addresses without keeping a TTL result cache', async () => {
+    const readContract = vi.fn().mockResolvedValueOnce([1n, 3n]).mockResolvedValueOnce([1n]);
     const first = await detectHandlerPoolTypes({
       chainId: 56,
       tokens: [
@@ -46,11 +46,12 @@ describe('handler pool types', () => {
       client: { readContract },
     });
 
-    expect(readContract).toHaveBeenCalledTimes(1);
+    expect(readContract).toHaveBeenCalledTimes(2);
     expect(readContract.mock.calls[0][0].args[0]).toEqual([
       '0x13d6bbb894cb90d9f0968b619abf7fbe3f8c4444',
       '0xa0c9769fcaaf40338514ec6401def4d8bbd07777',
     ]);
+    expect(readContract.mock.calls[1][0].args[0]).toEqual(['0x13d6bbb894cb90d9f0968b619abf7fbe3f8c4444']);
     expect(first['0x13d6bbb894cb90d9f0968b619abf7fbe3f8c4444']).toBe('fourmeme');
     expect(first['0xa0c9769fcaaf40338514ec6401def4d8bbd07777']).toBe('flap');
     expect(second['0x13d6bbb894cb90d9f0968b619abf7fbe3f8c4444']).toBe('fourmeme');
