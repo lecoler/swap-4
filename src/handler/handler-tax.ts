@@ -190,6 +190,7 @@ export async function simulateHandlerTokenTaxes(input: {
   targetTokens: readonly Token[];
   account?: Address;
   client?: HandlerTaxClient;
+  buyExpectedOutByToken?: Record<string, bigint>;
 }): Promise<Record<string, HandlerTaxResult>> {
   const handlerAddress = getHandlerAddress(input.chainId);
   if (!handlerAddress) return {};
@@ -205,7 +206,9 @@ export async function simulateHandlerTokenTaxes(input: {
   const client = input.client ?? createHandlerPublicClient(input.chainId);
   const preparedRequests = await Promise.all(
     uniqueTargets.map(async (targetToken) => {
-      const buyExpectedOut = await quoteBuyExpectedOut(input.chainId, targetToken, client);
+      const address = targetToken.address.toLowerCase();
+      const buyExpectedOut =
+        input.buyExpectedOutByToken?.[address] ?? (await quoteHandlerTaxBuyExpectedOut(input.chainId, targetToken, client));
       if (buyExpectedOut <= 0n) return { targetToken, request: undefined };
       return {
         targetToken,
@@ -257,7 +260,7 @@ async function loadHandlerTokenTax(input: {
   if (!handlerAddress) return unavailable();
 
   const client = input.client ?? createHandlerPublicClient(input.chainId);
-  const buyExpectedOut = await quoteBuyExpectedOut(input.chainId, input.targetToken, client);
+  const buyExpectedOut = await quoteHandlerTaxBuyExpectedOut(input.chainId, input.targetToken, client);
   const request = buildHandlerTaxSimulationRequest({
     chainId: input.chainId,
     targetToken: input.targetToken,
@@ -280,10 +283,10 @@ async function loadHandlerTokenTax(input: {
   }
 }
 
-async function quoteBuyExpectedOut(
+export async function quoteHandlerTaxBuyExpectedOut(
   chainId: number,
   targetToken: Token,
-  client: HandlerTaxClient,
+  client: HandlerTaxClient = createHandlerPublicClient(chainId),
 ): Promise<bigint> {
   const config = getRouteFiOnchainConfig(chainId);
   if (!config.enabled || !client.simulateContract) return 0n;

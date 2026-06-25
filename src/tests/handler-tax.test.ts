@@ -184,6 +184,37 @@ describe('handler tax simulation', () => {
     });
   });
 
+  it('uses prewarmed buy expected out when provided for batch tax simulations', async () => {
+    const returnData = taxError([7, 0, 1000n, 950n, 2000n, 1900n, 100n, 100n]).data;
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: aggregate3ValueAbi,
+        functionName: 'aggregate3Value',
+        result: [{ success: false, returnData }],
+      }),
+    });
+    const simulateContract = vi.fn();
+
+    const result = await simulateHandlerTokenTaxes({
+      chainId: 56,
+      tokenIn: bnb,
+      tokenOut: taxedToken,
+      targetTokens: [taxedToken],
+      client: { call, simulateContract },
+      buyExpectedOutByToken: {
+        [taxedToken.address.toLowerCase()]: 1000n,
+      },
+    });
+
+    expect(simulateContract).not.toHaveBeenCalled();
+    expect(call).toHaveBeenCalledOnce();
+    expect(result[taxedToken.address.toLowerCase()]).toMatchObject({
+      buyTaxBps: 500,
+      sellTaxBps: 500,
+      transferTaxBps: 0,
+    });
+  });
+
   it('skips batch tax items when the preflight buy quote is unavailable', async () => {
     const call = vi.fn();
     const simulateContract = vi.fn().mockResolvedValue({ result: { ok: false, amountOut: 0n } });

@@ -21,6 +21,7 @@ import { clearTxNotifications, getTxNotifications } from '../tx/tx-notifications
 const handlerTaxMock = vi.hoisted(() => ({
   simulate: vi.fn(),
   simulateBatch: vi.fn(),
+  quoteExpectedOut: vi.fn(),
 }));
 
 const handlerPoolTypesMock = vi.hoisted(() => ({
@@ -83,6 +84,7 @@ vi.mock('../handler/handler-tax', async (importOriginal) => {
     ...actual,
     simulateHandlerTokenTax: handlerTaxMock.simulate,
     simulateHandlerTokenTaxes: handlerTaxMock.simulateBatch,
+    quoteHandlerTaxBuyExpectedOut: handlerTaxMock.quoteExpectedOut,
   };
 });
 
@@ -309,6 +311,24 @@ async function flushEffects() {
   });
 }
 
+async function drainIdleCallbacks(idleCallbacks: IdleRequestCallback[]) {
+  let idleIndex = 0;
+  while (idleIndex < idleCallbacks.length) {
+    const callbacks = idleCallbacks.slice(idleIndex);
+    idleIndex = idleCallbacks.length;
+    await act(async () => {
+      for (const callback of callbacks) {
+        callback({ didTimeout: false, timeRemaining: () => 50 });
+      }
+    });
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await flushEffects();
+  }
+}
+
 describe('SwapPage quote timing', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -364,6 +384,8 @@ describe('SwapPage quote timing', () => {
         statusBits: 7,
       },
     });
+    handlerTaxMock.quoteExpectedOut.mockReset();
+    handlerTaxMock.quoteExpectedOut.mockResolvedValue(1000n);
     handlerPoolTypesMock.detect.mockReset();
     handlerPoolTypesMock.detect.mockResolvedValue({});
     vi.spyOn(console, 'debug').mockImplementation(() => undefined);
@@ -865,17 +887,52 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
     await waitFor(() => expect(requestIdleCallback).toHaveBeenCalled());
 
-    await act(async () => {
-      for (const callback of idleCallbacks) {
-        callback({ didTimeout: false, timeRemaining: () => 50 });
-      }
-    });
-    await flushEffects();
+    await drainIdleCallbacks(idleCallbacks);
 
     expect(handlerPoolTypesMock.detect).toHaveBeenCalledWith({
       chainId: 56,
       tokens: [taxedToken.address],
     });
+  });
+
+  it('passes prewarmed tax expected out into Handler tax simulation', async () => {
+    saveCustomToken(taxedToken);
+    storeTokenSelection(56, bnb, taxedToken, localStorage);
+    const fetcher = createFetchMock([bnb, taxedToken]);
+    const idleCallbacks: IdleRequestCallback[] = [];
+    const requestIdleCallback = vi.fn((callback: IdleRequestCallback) => {
+      idleCallbacks.push(callback);
+      return idleCallbacks.length;
+    });
+    vi.stubGlobal('requestIdleCallback', requestIdleCallback);
+    vi.stubGlobal('cancelIdleCallback', vi.fn());
+    vi.stubGlobal('fetch', fetcher);
+
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    expect(requestIdleCallback).toHaveBeenCalled();
+
+    await drainIdleCallbacks(idleCallbacks);
+
+    expect(handlerTaxMock.quoteExpectedOut).toHaveBeenCalledWith(56, expect.objectContaining({ address: taxedToken.address }));
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(350);
+    });
+    await flushEffects();
+
+    expect(handlerTaxMock.simulateBatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        buyExpectedOutByToken: {
+          [taxedToken.address.toLowerCase()]: 1000n,
+        },
+      }),
+    );
   });
 
   it('enables Handler price refresh only after selected pool kinds or confirmed source are available', () => {

@@ -65,6 +65,7 @@ import {
   combinePairTax,
   commonTokenTaxResult,
   isHandlerTaxExcludedToken,
+  quoteHandlerTaxBuyExpectedOut,
   simulateHandlerTokenTaxes,
   type HandlerTaxResult,
 } from '../../handler/handler-tax';
@@ -371,6 +372,19 @@ function uniqueNonCommonHandlerTokens(tokens: Array<Token | undefined>): Token[]
   return output;
 }
 
+function uniqueHandlerTaxTokens(tokens: Array<Token | undefined>): Token[] {
+  const output: Token[] = [];
+  const seen = new Set<string>();
+  for (const token of tokens) {
+    if (!token || isCommonToken(token) || isHandlerTaxExcludedToken(token)) continue;
+    const address = token.address.toLowerCase();
+    if (seen.has(address)) continue;
+    seen.add(address);
+    output.push(token);
+  }
+  return output;
+}
+
 async function resolveRaisedToken(
   chainId: number,
   kind: InternalPoolKind,
@@ -479,6 +493,8 @@ export function SwapPage(props: SwapPageProps) {
   const [finalQuote, setFinalQuote] = useState<FinalQuote>();
   const [selectionPoolKinds, setSelectionPoolKinds] = useState<Record<string, HandlerPoolKind>>({});
   const [selectionPoolKindReadyKey, setSelectionPoolKindReadyKey] = useState('');
+  const [selectionTaxExpectedOutByToken, setSelectionTaxExpectedOutByToken] = useState<Record<string, bigint>>({});
+  const [selectionTaxExpectedOutReadyKey, setSelectionTaxExpectedOutReadyKey] = useState('');
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [priceRefreshKey, setPriceRefreshKey] = useState(0);
   const [handlerTaxDetails, setHandlerTaxDetails] = useState<HandlerTaxResult | null>(null);
@@ -533,6 +549,8 @@ export function SwapPage(props: SwapPageProps) {
 
   const customTokens = useMemo(() => getCustomTokens(chainId), [chainId, tokens.length]);
   const activeAmount = editedSide === 'pay' ? payAmount : receiveAmount;
+  const activeAmountRef = useRef(activeAmount);
+  activeAmountRef.current = activeAmount;
   const pendingQuoteEstimateAmount = editedSide === 'pay' ? receiveAmount : payAmount;
   const pendingQuoteEstimateToken = editedSide === 'pay' ? tokenOut : tokenIn;
   const hasPendingQuoteEstimate =
@@ -660,6 +678,17 @@ export function SwapPage(props: SwapPageProps) {
         ? `${chainId}:${selectionPoolTypeTokens.map((token) => token.address.toLowerCase()).sort().join(',')}`
         : '',
     [chainId, selectionPoolTypeTokens],
+  );
+  const selectionTaxTokens = useMemo(
+    () => uniqueHandlerTaxTokens([tokenIn, tokenOut]),
+    [tokenIn, tokenOut],
+  );
+  const selectionTaxExpectedOutKey = useMemo(
+    () =>
+      selectionTaxTokens.length
+        ? `${chainId}:${selectionTaxTokens.map((token) => token.address.toLowerCase()).sort().join(',')}`
+        : '',
+    [chainId, selectionTaxTokens],
   );
   const pricePoolKindsReady = isPricePoolKindsReadyForSwap({
     selectionPoolTypeKey,
@@ -968,6 +997,8 @@ export function SwapPage(props: SwapPageProps) {
             tokenOut,
             targetTokens: routeFiTargets,
             account: wallet?.account,
+            buyExpectedOutByToken:
+              selectionTaxExpectedOutReadyKey === selectionTaxExpectedOutKey ? selectionTaxExpectedOutByToken : undefined,
           })
         : Promise.resolve<Record<string, HandlerTaxResult>>({});
 
@@ -1012,6 +1043,9 @@ export function SwapPage(props: SwapPageProps) {
     hasActiveAmount,
     isPreviewFresh,
     quoteResult,
+    selectionTaxExpectedOutByToken,
+    selectionTaxExpectedOutKey,
+    selectionTaxExpectedOutReadyKey,
     tokenIn,
     tokenOut,
     wallet?.account,
@@ -1192,6 +1226,8 @@ export function SwapPage(props: SwapPageProps) {
     let cancelled = false;
     setSelectionPoolKinds({});
     setSelectionPoolKindReadyKey('');
+    setSelectionTaxExpectedOutByToken({});
+    setSelectionTaxExpectedOutReadyKey('');
     const cancelWarmup = scheduleSeedQuoteWarmup(async () => {
       if (document.visibilityState === 'hidden') return;
 
@@ -1210,7 +1246,8 @@ export function SwapPage(props: SwapPageProps) {
       };
 
       const prewarmSeedQuote = async () => {
-        if (activeAmount || cancelled) return;
+        // selection-prewarm 不因金额输入重跑；这里只读取最新输入，避免用户已输入后再补发 seed 预询价。
+        if (activeAmountRef.current || cancelled) return;
         const request = buildPreviewRequest({
           chainId,
           tokenIn,
@@ -1254,15 +1291,42 @@ export function SwapPage(props: SwapPageProps) {
         if (seedResult.internalDetails) setLastInternalQuoteResult(seedResult);
       };
 
+      const prewarmTaxExpectedOut = async () => {
+        if (!selectionTaxTokens.length || !selectionTaxExpectedOutKey) return;
+        const results = await Promise.allSettled(
+          selectionTaxTokens.map(async (token) => ({
+            token,
+            expectedOut: await quoteHandlerTaxBuyExpectedOut(chainId, token),
+          })),
+        );
+        if (cancelled) return;
+        const nextExpectedOut: Record<string, bigint> = {};
+        for (const result of results) {
+          if (result.status !== 'fulfilled' || result.value.expectedOut <= 0n) continue;
+          nextExpectedOut[result.value.token.address.toLowerCase()] = result.value.expectedOut;
+        }
+        setSelectionTaxExpectedOutByToken(nextExpectedOut);
+        setSelectionTaxExpectedOutReadyKey(selectionTaxExpectedOutKey);
+      };
+
       // selection-prewarm 只排一个 idle 任务；同批子任务并发启动，避免 seed 预询价等待池子类型检测。
-      const [poolKindResult, seedResult] = await Promise.allSettled([prewarmPoolKinds(), prewarmSeedQuote()]);
+      const [poolKindResult, seedResult, taxExpectedOutResult] = await Promise.allSettled([
+        prewarmPoolKinds(),
+        prewarmSeedQuote(),
+        prewarmTaxExpectedOut(),
+      ]);
       if (poolKindResult.status === 'rejected') {
         // 池子类型预热失败时不让高频价格刷新走内部 fallback 检测，等待正式 quote 确认 source 后再刷新。
         if (!cancelled) setSelectionPoolKinds({});
       }
       if (seedResult.status === 'rejected') {
         // seed 预询价只用于体感优化，失败不能打断用户正常手动询价。
-        if (!isAbortError(seedResult.reason)) return;
+        if (!isAbortError(seedResult.reason)) setSeedQuoteResult(undefined);
+      }
+      if (taxExpectedOutResult.status === 'rejected' && !cancelled) {
+        // 测税前置 quote 失败只影响 tax 展示准备，不阻断正式询价和交易。
+        setSelectionTaxExpectedOutByToken({});
+        setSelectionTaxExpectedOutReadyKey(selectionTaxExpectedOutKey);
       }
     });
 
@@ -1272,10 +1336,11 @@ export function SwapPage(props: SwapPageProps) {
       controller.abort();
     };
   }, [
-    activeAmount,
     chainId,
     selectionPoolTypeKey,
     selectionPoolTypeTokens,
+    selectionTaxExpectedOutKey,
+    selectionTaxTokens,
     slippageBps,
     tokenIn,
     tokenOut,
