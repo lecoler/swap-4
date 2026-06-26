@@ -60,6 +60,7 @@ export interface LiquidityPositionInput extends LiquidityPairInput {
 export interface LiquidityUserPositionResult {
   hasPosition: boolean;
   positionIds?: string[];
+  selectedPosition?: LiquidityV3SelectedPosition;
   lpBalance?: string;
   pairAddress?: `0x${string}`;
   token0?: `0x${string}`;
@@ -70,6 +71,16 @@ export interface LiquidityUserPositionResult {
   shareBps?: number;
   withdrawable0?: string;
   withdrawable1?: string;
+}
+
+export interface LiquidityV3SelectedPosition {
+  positionId: string;
+  token0: `0x${string}`;
+  token1: `0x${string}`;
+  fee: number;
+  tickLower: number;
+  tickUpper: number;
+  liquidityRaw: string;
 }
 
 export interface LiquidityTxPlan {
@@ -89,6 +100,13 @@ export interface BuildAddLiquidityInput extends LiquidityPositionInput {
   amountB: string;
   slippageBps: number;
   initialSqrtPriceX96?: string;
+}
+
+export interface BuildIncreaseLiquidityInput extends LiquidityPositionInput {
+  positionId: string;
+  amountA: string;
+  amountB: string;
+  slippageBps: number;
 }
 
 export interface BuildInitializePoolInput extends LiquidityPositionInput {

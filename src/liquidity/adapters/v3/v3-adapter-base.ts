@@ -8,6 +8,7 @@ import type {
   BuildAddLiquidityInput,
   BuildBurnPositionInput,
   BuildCollectFeesInput,
+  BuildIncreaseLiquidityInput,
   BuildRemoveLiquidityInput,
   LiquidityDexConfig,
   LiquidityPairInput,
@@ -135,6 +136,17 @@ export class V3LiquidityAdapter implements LiquidityAdapter {
     return {
       hasPosition: liquidity > 0n || tokensOwed0 > 0n || tokensOwed1 > 0n,
       positionIds: positions.map((position) => position.positionId),
+      selectedPosition: positions.length === 1
+        ? {
+            positionId: positions[0].positionId,
+            token0: positions[0].token0,
+            token1: positions[0].token1,
+            fee: positions[0].fee,
+            tickLower: positions[0].tickLower,
+            tickUpper: positions[0].tickUpper,
+            liquidityRaw: positions[0].liquidity.toString(),
+          }
+        : undefined,
       lpBalance: liquidity.toString(),
       token0: positions[0].token0,
       token1: positions[0].token1,
@@ -142,6 +154,34 @@ export class V3LiquidityAdapter implements LiquidityAdapter {
       reserve1: tokensOwed1.toString(),
       withdrawable0: withdrawable?.amount0.toString(),
       withdrawable1: withdrawable?.amount1.toString(),
+    };
+  }
+
+  async buildIncreaseLiquidityTx(input: BuildIncreaseLiquidityInput): Promise<LiquidityTxPlan> {
+    // 追加已有 V3 仓位必须绑定用户持有且匹配当前币对/费率的 tokenId，避免误把输入金额加到错误 NFT。
+    const positions = await this.readExplicitPosition(input);
+    if (!positions.length) {
+      throw new Error(`${this.config.dexType} position is not owned or does not match current pair`);
+    }
+    const sorted = this.sortAmounts(input);
+    return {
+      to: this.getPositionManager(),
+      value: sorted.nativeValue,
+      data: encodeFunctionData({
+        abi: v3PositionManagerAbi,
+        functionName: 'increaseLiquidity',
+        args: [
+          {
+            tokenId: BigInt(input.positionId),
+            amount0Desired: sorted.amount0,
+            amount1Desired: sorted.amount1,
+            amount0Min: sorted.amount0Min,
+            amount1Min: sorted.amount1Min,
+            deadline: deadline(this.now),
+          },
+        ],
+      }),
+      description: `${this.config.label} increase liquidity`,
     };
   }
 
@@ -264,7 +304,7 @@ export class V3LiquidityAdapter implements LiquidityAdapter {
     return normalizeAddress(this.config.wrappedNative);
   }
 
-  private sortAmounts(input: BuildAddLiquidityInput): SortedTokenAmounts {
+  private sortAmounts(input: BuildAddLiquidityInput | BuildIncreaseLiquidityInput): SortedTokenAmounts {
     const tokenA = this.normalizeTokenAddress(input.tokenA);
     const tokenB = this.normalizeTokenAddress(input.tokenB);
     if (tokenA === tokenB) throw new Error('V3 token pair must be different');

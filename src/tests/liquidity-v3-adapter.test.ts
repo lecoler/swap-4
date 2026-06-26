@@ -120,6 +120,66 @@ describe('V3LiquidityAdapter', () => {
     expect(params.tickUpper).toBe(600);
   });
 
+  it('builds increaseLiquidity calldata for an owned matching V3 position', async () => {
+    const readContract = vi.fn(async ({ functionName }: { functionName: string }) => {
+      if (functionName === 'ownerOf') return account;
+      if (functionName === 'positions') {
+        return [0n, ZERO_ADDRESS, usdt.address, '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c', 2500, -600, 600, 1000n, 0n, 0n, 0n, 0n];
+      }
+      throw new Error(`unexpected read ${functionName}`);
+    });
+    const adapter = createAdapter(readContract);
+
+    const tx = await adapter.buildIncreaseLiquidityTx({
+      chainId: 56,
+      dexType: 'pancake-v3',
+      tokenA: bnb,
+      tokenB: usdt,
+      fee: 2500,
+      account,
+      positionId: '123',
+      amountA: '1',
+      amountB: '300',
+      slippageBps: 50,
+    });
+    const decoded = decodeFunctionData({ abi: v3PositionManagerAbi, data: tx.data });
+    const params = decoded.args[0] as Record<string, unknown>;
+
+    expect(decoded.functionName).toBe('increaseLiquidity');
+    expect(params.tokenId).toBe(123n);
+    expect(params.amount0Desired).toBe(300000000000000000000n);
+    expect(params.amount1Desired).toBe(1000000000000000000n);
+    expect(params.amount0Min).toBe(298500000000000000000n);
+    expect(params.amount1Min).toBe(995000000000000000n);
+    expect(tx.value).toBe(1000000000000000000n);
+  });
+
+  it('rejects increaseLiquidity when the selected V3 position is not owned or does not match the pair', async () => {
+    const readContract = vi.fn(async ({ functionName }: { functionName: string }) => {
+      if (functionName === 'ownerOf') return '0x2222222222222222222222222222222222222222';
+      if (functionName === 'positions') {
+        return [0n, ZERO_ADDRESS, usdt.address, '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c', 2500, -600, 600, 1000n, 0n, 0n, 0n, 0n];
+      }
+      throw new Error(`unexpected read ${functionName}`);
+    });
+    const adapter = createAdapter(readContract);
+
+    await expect(
+      adapter.buildIncreaseLiquidityTx({
+        chainId: 56,
+        dexType: 'pancake-v3',
+        tokenA: bnb,
+        tokenB: usdt,
+        fee: 2500,
+        account,
+        positionId: '123',
+        amountA: '1',
+        amountB: '300',
+        slippageBps: 50,
+      }),
+    ).rejects.toThrow('position');
+  });
+
   it('builds V3 initialize and mint multicall when initial sqrt price is provided', async () => {
     const adapter = createAdapter(vi.fn());
 
@@ -266,6 +326,13 @@ describe('V3LiquidityAdapter', () => {
 
     expect(position.hasPosition).toBe(true);
     expect(position.positionIds).toEqual(['123']);
+    expect(position.selectedPosition).toMatchObject({
+      positionId: '123',
+      fee: 2500,
+      tickLower: -887250,
+      tickUpper: 887250,
+      liquidityRaw: '1000',
+    });
     expect(position.lpBalance).toBe('1000');
     expect(BigInt(position.withdrawable0 ?? '0')).toBeGreaterThan(0n);
     expect(BigInt(position.withdrawable1 ?? '0')).toBeGreaterThan(0n);
