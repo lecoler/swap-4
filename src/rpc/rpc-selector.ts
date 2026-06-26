@@ -1,3 +1,4 @@
+import { logDevEvent } from '../debug/dev-event-log';
 import type { RpcEndpointConfig } from './rpc-config';
 import { getConfiguredRpcEndpoints } from './rpc-config';
 
@@ -26,14 +27,15 @@ const selectionPromises = new Map<number, Promise<RuntimeRpcEndpoint[]>>();
 const selectedEndpoints = new Map<number, RuntimeRpcEndpoint[]>();
 const invalidationAttachedProviders = new WeakSet<Eip1193ReadProvider>();
 
-function summarizeProbeResult(result: RpcProbeResult) {
+function serializeEndpoint(endpoint: RuntimeRpcEndpoint) {
   return {
-    id: result.endpoint.id,
-    kind: result.endpoint.kind,
-    source: result.endpoint.source,
-    ok: result.ok,
-    latencyMs: Math.round(result.latencyMs),
-    error: result.error,
+    id: endpoint.id,
+    chainId: endpoint.chainId,
+    kind: endpoint.kind,
+    source: endpoint.source,
+    label: endpoint.label,
+    url: endpoint.url,
+    disabled: endpoint.disabled,
   };
 }
 
@@ -44,20 +46,22 @@ function logRpcSelection(input: {
   selected: RuntimeRpcEndpoint[];
   durationMs: number;
 }): void {
-  if (!import.meta.env.DEV) return;
-  // 开发环境只输出脱敏后的 endpoint id，不输出完整 URL，避免 NodeReal key 进入控制台日志。
-  console.info('[rpc-selection] startup probe completed', {
-    chainId: input.chainId,
-    durationMs: Math.round(input.durationMs),
-    candidateCount: input.candidates.length,
-    results: input.results.map(summarizeProbeResult),
-    selected: input.selected.map((endpoint) => ({
-      id: endpoint.id,
-      kind: endpoint.kind,
-      source: endpoint.source,
-      label: endpoint.label,
-    })),
-  });
+  if (__DEV_EVENT_LOG__) {
+    logDevEvent('rpc-selection', 'probe:completed', () => ({
+      chainId: input.chainId,
+      durationMs: Math.round(input.durationMs),
+      candidateCount: input.candidates.length,
+      candidates: input.candidates.map(serializeEndpoint),
+      results: input.results.map((result) => ({
+        endpoint: serializeEndpoint(result.endpoint),
+        ok: result.ok,
+        latencyMs: Math.round(result.latencyMs),
+        blockNumber: result.blockNumber?.toString(),
+        error: result.error,
+      })),
+      selected: input.selected.map(serializeEndpoint),
+    }));
+  }
 }
 
 function logRpcSelectionFallback(input: {
@@ -67,20 +71,16 @@ function logRpcSelectionFallback(input: {
   durationMs: number;
   error: unknown;
 }): void {
-  if (!import.meta.env.DEV) return;
-  // 整体测速超时或异常时仍回退到配置节点，并只输出脱敏后的候选摘要。
-  console.warn('[rpc-selection] startup probe fallback', {
-    chainId: input.chainId,
-    durationMs: Math.round(input.durationMs),
-    candidateCount: input.candidates.length,
-    error: input.error instanceof Error ? input.error.message : String(input.error),
-    selected: input.selected.map((endpoint) => ({
-      id: endpoint.id,
-      kind: endpoint.kind,
-      source: endpoint.source,
-      label: endpoint.label,
-    })),
-  });
+  if (__DEV_EVENT_LOG__) {
+    logDevEvent('rpc-selection', 'probe:fallback', () => ({
+      chainId: input.chainId,
+      durationMs: Math.round(input.durationMs),
+      candidateCount: input.candidates.length,
+      candidates: input.candidates.map(serializeEndpoint),
+      error: input.error instanceof Error ? input.error.message : String(input.error),
+      selected: input.selected.map(serializeEndpoint),
+    }));
+  }
 }
 
 function now(): number {
