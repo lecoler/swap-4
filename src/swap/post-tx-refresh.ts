@@ -4,8 +4,7 @@ import { buildHandlerPriceReadItem } from '../handler/handler-prices';
 import type { HandlerPoolKind } from '../handler/handler-types';
 import { executeAggregateReadPlan, type AggregateReadItem } from '../rpc/aggregate-read-plan';
 import type { Token } from '../routefi/types';
-import type { TokenBalanceInfo } from '../wallet/balances';
-import { buildSelectionBalanceItems } from './selection-read-items';
+import { buildTokenBalanceReadItems, collectTokenBalanceReadValues } from '../wallet/balance-read-items';
 
 export interface PostTxAggregateRefreshResult {
   payBalance?: string;
@@ -24,7 +23,7 @@ export async function runPostTxAggregateRefresh(input: {
   const tokens = Array.from(
     new Map([input.tokenIn, input.tokenOut].filter((token): token is Token => Boolean(token)).map((token) => [tokenKey(token), token])).values(),
   );
-  const items: AggregateReadItem<unknown>[] = [...buildSelectionBalanceItems({ owner: input.owner, tokens })];
+  const items: AggregateReadItem<unknown>[] = [...buildTokenBalanceReadItems({ owner: input.owner, tokens })];
   const priceTokens = tokens.filter((token) => !isCommonToken(token));
   const priceItem = buildHandlerPriceReadItem({
     chainId: input.chainId,
@@ -41,12 +40,7 @@ export async function runPostTxAggregateRefresh(input: {
     source: 'post-tx-refresh',
     plan: { items },
   });
-  const balances: Record<string, TokenBalanceInfo> = {};
-  for (const value of Object.values(result.values)) {
-    if (!value || typeof value !== 'object' || !('key' in value) || !('balance' in value)) continue;
-    const entry = value as { key: string; balance: TokenBalanceInfo };
-    balances[entry.key] = entry.balance;
-  }
+  const balances = collectTokenBalanceReadValues(result.values);
   return {
     payBalance: input.tokenIn ? balances[tokenKey(input.tokenIn)]?.formatted : undefined,
     receiveBalance: input.tokenOut ? balances[tokenKey(input.tokenOut)]?.formatted : undefined,

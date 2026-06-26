@@ -1,33 +1,10 @@
-import { decodeFunctionData, decodeFunctionResult, encodeFunctionData, type Hex } from 'viem';
+import { decodeFunctionData, erc20Abi } from 'viem';
 import { ZERO_ADDRESS } from '../config/chains';
 import { logDevEvent } from '../debug/dev-event-log';
 import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
 import type { Address, TxPayload } from '../routefi/types';
 import { MAX_UINT256_APPROVAL } from '../wallet/approval';
-import { readErc20Allowance } from '../wallet/allowance';
-
-const ERC20_ALLOWANCE_APPROVE_ABI = [
-  {
-    type: 'function',
-    name: 'allowance',
-    stateMutability: 'view',
-    inputs: [
-      { name: 'owner', type: 'address' },
-      { name: 'spender', type: 'address' },
-    ],
-    outputs: [{ name: '', type: 'uint256' }],
-  },
-  {
-    type: 'function',
-    name: 'approve',
-    stateMutability: 'nonpayable',
-    inputs: [
-      { name: 'spender', type: 'address' },
-      { name: 'amount', type: 'uint256' },
-    ],
-    outputs: [{ name: '', type: 'bool' }],
-  },
-] as const;
+import { decodeErc20AllowanceResult, encodeErc20AllowanceCall, readErc20Allowance } from '../wallet/allowance';
 
 export type AllowanceCacheStatus = 'ready' | 'failed' | 'stale';
 
@@ -169,16 +146,8 @@ export function buildAllowanceReadItem(input: {
     id: input.id ?? `allowance.${input.token.toLowerCase()}.${input.spender.toLowerCase()}`,
     target: normalize(input.token),
     allowFailure: input.allowFailure ?? true,
-    callData: encodeFunctionData({
-      abi: ERC20_ALLOWANCE_APPROVE_ABI,
-      functionName: 'allowance',
-      args: [normalize(input.owner), normalize(input.spender)],
-    }),
-    decode: (returnData: Hex) => decodeFunctionResult({
-      abi: ERC20_ALLOWANCE_APPROVE_ABI,
-      functionName: 'allowance',
-      data: returnData,
-    }) as bigint,
+    callData: encodeErc20AllowanceCall(normalize(input.owner), normalize(input.spender)),
+    decode: decodeErc20AllowanceResult,
   };
 }
 
@@ -190,7 +159,7 @@ export function writeApprovedAllowanceFromTx(input: {
   if (!input.approveTx) return false;
   try {
     const decoded = decodeFunctionData({
-      abi: ERC20_ALLOWANCE_APPROVE_ABI,
+      abi: erc20Abi,
       data: input.approveTx.data,
     });
     if (decoded.functionName !== 'approve') return false;

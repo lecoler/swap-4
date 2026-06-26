@@ -2,6 +2,7 @@ import { decodeFunctionResult, encodeFunctionData } from 'viem';
 import { ZERO_ADDRESS } from '../config/chains';
 import { buildAllowanceReadItem } from './allowance-readiness';
 import { decimalToUnits } from './amount';
+import { applyMaxSlippageValue, applySlippageValue, quoteSellExactOutByPrice } from '../quotes/internal/internal-quote-math';
 import type { InternalPoolMatch } from '../quotes/internal/internal-pool-types';
 import {
   OPEN_FOUR_OPTIONS,
@@ -176,18 +177,6 @@ export function buildOpenFourAmountRefreshPlan(input: OpenFourAmountRefreshInput
   return { items };
 }
 
-function applySlippageValue(amount: bigint, slippageBps: number): bigint {
-  return (amount * BigInt(Math.max(0, 10000 - slippageBps))) / 10000n;
-}
-
-function applyMaxSlippageValue(amount: bigint, slippageBps: number): bigint {
-  return (amount * BigInt(10000 + Math.max(0, slippageBps))) / 10000n;
-}
-
-function quoteSellExactOut(outputAmount: bigint, lastPrice: bigint): bigint {
-  return lastPrice <= 0n ? 0n : (outputAmount * 10n ** 18n) / lastPrice;
-}
-
 export function buildOpenFourInitContextFromAggregate(values: Record<string, unknown>): {
   runtime?: OpenFourRuntime;
   snapshot?: OpenFourSnapshot;
@@ -216,7 +205,7 @@ export function buildOpenFourQuoteResultFromAggregate(input: {
   let outputAmount: bigint;
   if (input.match.isSell && isExactOut) {
     outputAmount = BigInt(decimalToUnits(input.context.receiveAmount, input.context.outputToken.decimals));
-    inputAmount = quoteSellExactOut(outputAmount, snapshot.lastPrice);
+    inputAmount = quoteSellExactOutByPrice(outputAmount, snapshot.lastPrice);
     estimate = {
       curveQuote: outputAmount,
       totalFee: 0n,

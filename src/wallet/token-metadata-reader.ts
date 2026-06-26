@@ -1,6 +1,7 @@
-import { erc20Abi } from 'viem';
+import { decodeFunctionResult, encodeFunctionData, erc20Abi, type Hex } from 'viem';
 import { getChain, ZERO_ADDRESS } from '../config/chains';
 import { t } from '../i18n';
+import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
 import { createPublicReadClient } from '../rpc/public-read-client';
 import type { Address } from '../routefi/types';
 
@@ -10,6 +11,20 @@ export interface TokenMetadataInfo {
   symbol: string;
   name?: string;
   decimals?: number;
+}
+
+export interface TokenMetadataReadCandidate {
+  chainId: number;
+  address: Address;
+  name?: string;
+  symbol?: string;
+  decimals?: number;
+}
+
+export interface TokenMetadataAggregateValue {
+  address: Address;
+  field: 'name' | 'symbol' | 'decimals';
+  value: string | number;
 }
 
 function createMetadataClient(chainId: number) {
@@ -26,6 +41,85 @@ function normalizeString(value: unknown): string | undefined {
 
 function normalizeDecimals(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function normalizeAddress(address: string): Address {
+  return address.toLowerCase() as Address;
+}
+
+export function needsTokenMetadataRead(token: TokenMetadataReadCandidate): boolean {
+  if (token.address.toLowerCase() === ZERO_ADDRESS) return false;
+  return !token.name?.trim() || !token.symbol?.trim() || !Number.isFinite(token.decimals);
+}
+
+export function buildMissingTokenMetadataReadItems(input: {
+  chainId: number;
+  tokens: readonly TokenMetadataReadCandidate[];
+}): AggregateReadItem<TokenMetadataAggregateValue>[] {
+  const uniqueTokens = Array.from(new Map(input.tokens.map((token) => [normalizeAddress(token.address), token])).values());
+  return uniqueTokens
+    .filter(needsTokenMetadataRead)
+    .flatMap((token) => {
+      const address = normalizeAddress(token.address);
+      return [
+        {
+          id: `metadata.${address}.name`,
+          target: address,
+          allowFailure: true,
+          callData: encodeFunctionData({ abi: erc20Abi, functionName: 'name' }),
+          decode: (returnData: Hex) => ({
+            address,
+            field: 'name' as const,
+            value: decodeFunctionResult({ abi: erc20Abi, functionName: 'name', data: returnData }) as string,
+          }),
+        },
+        {
+          id: `metadata.${address}.symbol`,
+          target: address,
+          allowFailure: true,
+          callData: encodeFunctionData({ abi: erc20Abi, functionName: 'symbol' }),
+          decode: (returnData: Hex) => ({
+            address,
+            field: 'symbol' as const,
+            value: decodeFunctionResult({ abi: erc20Abi, functionName: 'symbol', data: returnData }) as string,
+          }),
+        },
+        {
+          id: `metadata.${address}.decimals`,
+          target: address,
+          allowFailure: true,
+          callData: encodeFunctionData({ abi: erc20Abi, functionName: 'decimals' }),
+          decode: (returnData: Hex) => ({
+            address,
+            field: 'decimals' as const,
+            value: Number(decodeFunctionResult({ abi: erc20Abi, functionName: 'decimals', data: returnData })),
+          }),
+        },
+      ];
+    });
+}
+
+export function collectTokenMetadataReadValues(
+  values: Record<string, unknown>,
+  chainId: number,
+): Record<string, TokenMetadataInfo> {
+  const output: Record<string, TokenMetadataInfo> = {};
+  for (const value of Object.values(values)) {
+    if (!value || typeof value !== 'object' || !('address' in value) || !('field' in value)) continue;
+    const entry = value as TokenMetadataAggregateValue;
+    output[entry.address] = output[entry.address] ?? {
+      chainId,
+      address: entry.address,
+      symbol: '',
+    };
+    if (entry.field === 'name' && typeof entry.value === 'string') output[entry.address].name = entry.value;
+    if (entry.field === 'symbol' && typeof entry.value === 'string') output[entry.address].symbol = entry.value;
+    if (entry.field === 'decimals' && typeof entry.value === 'number') output[entry.address].decimals = entry.value;
+  }
+  for (const [address, metadata] of Object.entries(output)) {
+    if (!metadata.symbol) delete output[address];
+  }
+  return output;
 }
 
 export async function readTokenMetadataInfo(chainId: number, address: Address): Promise<TokenMetadataInfo> {

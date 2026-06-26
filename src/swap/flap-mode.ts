@@ -3,6 +3,7 @@ import { buildAllowanceReadItem } from './allowance-readiness';
 import { decimalToUnits } from './amount';
 import { flapAbi, getFlapContracts } from '../quotes/internal/flap-contracts';
 import { buildFlapRouteLabel } from '../quotes/internal/flap-mapper';
+import { applySlippageValue } from '../quotes/internal/internal-quote-math';
 import { findInternalRaisedToken } from '../quotes/internal/internal-raised-tokens';
 import type { InternalPoolMatch } from '../quotes/internal/internal-pool-types';
 import type { FlapRawQuote } from '../quotes/internal/flap-quote-source';
@@ -168,10 +169,6 @@ function resolveFlapContractQuoteToken(
   tokenInfo: Pick<FlapTokenInfo, 'quoteTokenAddress'>,
 ): `0x${string}` {
   return (tokenInfo.quoteTokenAddress || match.raisedTokenAddress) as `0x${string}`;
-}
-
-function applySlippageValue(amount: bigint, slippageBps: number): bigint {
-  return (amount * BigInt(Math.max(0, 10000 - slippageBps))) / 10000n;
 }
 
 function buildProgressRate(progress: bigint): number {

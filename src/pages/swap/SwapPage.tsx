@@ -63,6 +63,7 @@ import { SwapPanel } from '../../components/SwapPanel';
 import { useLazyComponent } from '../../hooks/useLazyComponent';
 import { buildTokenPricePollingCacheKey, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS } from '../../hooks/useTokenPricePolling';
 import { HandlerTokenPriceClient } from '../../handler/handler-token-price-client';
+import { detectHandlerPoolTypes } from '../../handler/handler-pool-types';
 import type { HandlerPoolKind } from '../../handler/handler-types';
 import {
   combinePairTax,
@@ -1690,7 +1691,6 @@ export function SwapPage(props: SwapPageProps) {
       if (!USE_DIRECT_SWAP_AGGREGATE) {
         const prewarmPoolKinds = async () => {
           if (selectionPoolTypeTokens.length && selectionPoolTypeKey) {
-            const { detectHandlerPoolTypes } = await import('../../handler/handler-pool-types');
             const detected = await detectHandlerPoolTypes({
               chainId,
               tokens: selectionPoolTypeTokens.map((token) => token.address),

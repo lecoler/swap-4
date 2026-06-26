@@ -1,18 +1,15 @@
 import { t } from '../i18n';
+import { buildHandlerDetectPoolTypesReadItem } from '../handler/handler-pool-types';
 import type { HandlerPoolKind } from '../handler/handler-types';
 import { logDevEvent } from '../debug/dev-event-log';
 import type { InternalPoolMatch } from '../quotes/internal/internal-pool-types';
 import { executeAggregateReadPlan, type AggregateReadResult } from '../rpc/aggregate-read-plan';
 import type { Token } from '../routefi/types';
 import { getNativeWrapPair } from '../tokens/wrapped-native';
+import { collectTokenBalanceReadValues } from '../wallet/balance-read-items';
 import type { TokenBalanceInfo } from '../wallet/balances';
-import type { TokenMetadataInfo } from '../wallet/token-metadata-reader';
-import {
-  buildHandlerDetectPoolTypesItem,
-  buildSelectionReadPlan,
-  collectSelectionBalances,
-  collectSelectionMetadata,
-} from './selection-read-items';
+import { collectTokenMetadataReadValues, type TokenMetadataInfo } from '../wallet/token-metadata-reader';
+import { buildSelectionReadPlan } from './selection-read-items';
 
 export type SwapMode = 'fourmeme' | 'flap' | 'openfour' | 'native-wrap' | 'routefi';
 
@@ -93,7 +90,7 @@ async function retryDetect(input: {
   tokens: readonly `0x${string}`[];
   execute: typeof executeAggregateReadPlan;
 }): Promise<Record<string, HandlerPoolKind> | undefined> {
-  const item = buildHandlerDetectPoolTypesItem({ chainId: input.chainId, tokens: input.tokens, allowFailure: true });
+  const item = buildHandlerDetectPoolTypesReadItem({ chainId: input.chainId, tokens: input.tokens, allowFailure: true });
   if (!item) return {};
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     const result = await input.execute({
@@ -168,8 +165,8 @@ export async function runSelectionOrchestrator(input: SelectionOrchestratorInput
       poolKinds,
     }),
     poolKinds,
-    balances: collectSelectionBalances(selectionResult.values),
-    metadata: collectSelectionMetadata(selectionResult.values, input.chainId),
+    balances: collectTokenBalanceReadValues(selectionResult.values),
+    metadata: collectTokenMetadataReadValues(selectionResult.values, input.chainId),
     warning,
   };
 

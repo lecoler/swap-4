@@ -4,6 +4,7 @@ import { t } from '../../i18n';
 import { decimalToUnits } from '../../swap/amount';
 import { fourMemeAbi, fourMemeHelperAbi, getFourMemeContracts } from './fourmeme-contracts';
 import { buildFourMemeRouteLabel } from './fourmeme-mapper';
+import { applyMaxSlippageValue, applySlippageValue, quoteSellExactOutByPrice } from './internal-quote-math';
 import { createInternalPublicClient } from './internal-public-client';
 import { findInternalRaisedToken } from './internal-raised-tokens';
 import type { InternalPoolMatch } from './internal-pool-types';
@@ -183,7 +184,7 @@ async function quoteExactOut(
       functionName: '_tokenInfos',
       args: [match.mainTokenAddress],
     })) as FourMemeTokenInfo;
-    return { tokenInfo, inputAmount: quoteSellExactOut(outputAmount, tokenInfo[9]), outputAmount };
+    return { tokenInfo, inputAmount: quoteSellExactOutByPrice(outputAmount, tokenInfo[9]), outputAmount };
   }
 
   const [tokenInfo, quote] = await client.multicall({
@@ -204,18 +205,6 @@ async function quoteExactOut(
     ],
   });
   return { tokenInfo: tokenInfo as FourMemeTokenInfo, inputAmount: quote[5], outputAmount };
-}
-
-function applySlippageValue(amount: bigint, slippageBps: number): bigint {
-  return (amount * BigInt(Math.max(0, 10000 - slippageBps))) / 10000n;
-}
-
-function applyMaxSlippageValue(amount: bigint, slippageBps: number): bigint {
-  return (amount * BigInt(10000 + Math.max(0, slippageBps))) / 10000n;
-}
-
-function quoteSellExactOut(outputAmount: bigint, price: bigint): bigint {
-  return price <= 0n ? 0n : (outputAmount * (10n ** 18n)) / price;
 }
 
 function buildProgressRate(saleAmount: bigint, availableAmount: bigint): number {

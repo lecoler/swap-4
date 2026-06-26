@@ -1,26 +1,29 @@
-import { decodeFunctionResult, encodeFunctionData, type Hex } from 'viem';
+import { decodeFunctionResult, encodeFunctionData, erc20Abi, type Hex } from 'viem';
 import { queueReadMulticall } from '../rpc/read-multicall';
-
-const ERC20_ALLOWANCE_ABI = [
-  {
-    type: 'function',
-    name: 'allowance',
-    stateMutability: 'view',
-    inputs: [
-      { name: 'owner', type: 'address' },
-      { name: 'spender', type: 'address' },
-    ],
-    outputs: [{ name: '', type: 'uint256' }],
-  },
-] as const;
 
 export interface AllowanceReadClient {
   readContract(input: {
     address: `0x${string}`;
-    abi: typeof ERC20_ALLOWANCE_ABI;
+    abi: typeof erc20Abi;
     functionName: 'allowance';
     args: readonly [`0x${string}`, `0x${string}`];
   }): Promise<bigint>;
+}
+
+export function encodeErc20AllowanceCall(owner: `0x${string}`, spender: `0x${string}`): Hex {
+  return encodeFunctionData({
+    abi: erc20Abi,
+    functionName: 'allowance',
+    args: [owner, spender],
+  });
+}
+
+export function decodeErc20AllowanceResult(returnData: Hex): bigint {
+  return decodeFunctionResult({
+    abi: erc20Abi,
+    functionName: 'allowance',
+    data: returnData,
+  }) as bigint;
 }
 
 export async function readErc20Allowance(input: {
@@ -33,17 +36,13 @@ export async function readErc20Allowance(input: {
   if (input.client) {
     return input.client.readContract({
       address: input.token,
-      abi: ERC20_ALLOWANCE_ABI,
+      abi: erc20Abi,
       functionName: 'allowance',
       args: [input.owner, input.spender],
     });
   }
 
-  const callData = encodeFunctionData({
-    abi: ERC20_ALLOWANCE_ABI,
-    functionName: 'allowance',
-    args: [input.owner, input.spender],
-  });
+  const callData = encodeErc20AllowanceCall(input.owner, input.spender);
   // allowance 是标准 view 读，默认进入普通 Multicall3 队列，方便与同一 tick 的其它 dirty 读取合并。
   const result = await queueReadMulticall({
     chainId: input.chainId,
@@ -52,9 +51,5 @@ export async function readErc20Allowance(input: {
     allowFailure: true,
   });
   if (!result.success) throw new Error('ALLOWANCE_READ_FAILED');
-  return decodeFunctionResult({
-    abi: ERC20_ALLOWANCE_ABI,
-    functionName: 'allowance',
-    data: result.returnData as Hex,
-  }) as bigint;
+  return decodeErc20AllowanceResult(result.returnData as Hex);
 }

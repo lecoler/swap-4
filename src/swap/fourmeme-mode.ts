@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import { decimalToUnits } from './amount';
 import { fourMemeAbi, fourMemeHelperAbi, getFourMemeContracts } from '../quotes/internal/fourmeme-contracts';
 import { buildFourMemeRouteLabel } from '../quotes/internal/fourmeme-mapper';
+import { applyMaxSlippageValue, applySlippageValue, quoteSellExactOutByPrice } from '../quotes/internal/internal-quote-math';
 import { findInternalRaisedToken } from '../quotes/internal/internal-raised-tokens';
 import type { InternalPoolMatch } from '../quotes/internal/internal-pool-types';
 import type { FourMemeRawQuote } from '../quotes/internal/fourmeme-quote-source';
@@ -114,18 +115,6 @@ export function buildFourMemeAmountRefreshPlan(input: FourMemeAmountRefreshInput
   return { items };
 }
 
-function applySlippageValue(amount: bigint, slippageBps: number): bigint {
-  return (amount * BigInt(Math.max(0, 10000 - slippageBps))) / 10000n;
-}
-
-function applyMaxSlippageValue(amount: bigint, slippageBps: number): bigint {
-  return (amount * BigInt(10000 + Math.max(0, slippageBps))) / 10000n;
-}
-
-function quoteSellExactOut(outputAmount: bigint, price: bigint): bigint {
-  return price <= 0n ? 0n : (outputAmount * (10n ** 18n)) / price;
-}
-
 function buildProgressRate(saleAmount: bigint, availableAmount: bigint): number {
   if (saleAmount <= 0n) return 0;
   const value = Number(((saleAmount - availableAmount) * 10000n) / saleAmount) / 100;
@@ -147,7 +136,7 @@ export function buildFourMemeQuoteResultFromAggregate(input: {
   const isExactOut = input.context.quoteSide === 'exactOut';
   const inputAmount = isExactOut
     ? input.match.isSell
-      ? quoteSellExactOut(BigInt(decimalToUnits(input.context.receiveAmount, input.context.outputToken.decimals)), tokenInfo[9])
+      ? quoteSellExactOutByPrice(BigInt(decimalToUnits(input.context.receiveAmount, input.context.outputToken.decimals)), tokenInfo[9])
       : ((input.values['fourmeme.tryBuy'] as readonly unknown[] | undefined)?.[5] as bigint | undefined)
     : BigInt(decimalToUnits(input.context.payAmount, input.context.inputToken.decimals));
   const outputAmount = isExactOut

@@ -1,9 +1,11 @@
+import { decodeFunctionResult, encodeFunctionData, type Hex } from 'viem';
+import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
+import { ZERO_ADDRESS } from '../config/chains';
 import { handlerAbi } from './handler-abi';
 import { createHandlerPublicClient } from './handler-client';
 import { getHandlerAddress, isHandlerSupportedChain } from './handler-config';
 import type { HandlerPoolKind, HandlerPriceKind } from './handler-types';
 import { HandlerPriceKind as PriceKind } from './handler-types';
-import { ZERO_ADDRESS } from '../config/chains';
 
 type HandlerPoolClient = {
   readContract(input: {
@@ -34,6 +36,17 @@ export function handlerPoolKindFromValue(value: bigint | number): HandlerPoolKin
   return 'unknown';
 }
 
+function mapPoolKinds(
+  addresses: readonly `0x${string}`[],
+  values: readonly (bigint | number)[],
+): Record<string, HandlerPoolKind> {
+  const output: Record<string, HandlerPoolKind> = {};
+  addresses.forEach((address, index) => {
+    output[address.toLowerCase()] = handlerPoolKindFromValue(values[index] ?? -1n);
+  });
+  return output;
+}
+
 export function handlerPriceKindFromPoolKind(kind: HandlerPoolKind): HandlerPriceKind {
   if (kind === 'fourmeme') return PriceKind.FourMeme;
   if (kind === 'openfour') return PriceKind.OpenFour;
@@ -43,6 +56,35 @@ export function handlerPriceKindFromPoolKind(kind: HandlerPoolKind): HandlerPric
 
 export function clearHandlerPoolTypeCache(): void {
   inFlightPoolTypes.clear();
+}
+
+export function buildHandlerDetectPoolTypesReadItem(input: {
+  chainId: number;
+  tokens: readonly `0x${string}`[];
+  id?: string;
+  allowFailure?: boolean;
+}): AggregateReadItem<Record<string, HandlerPoolKind>> | undefined {
+  const handlerAddress = getHandlerAddress(input.chainId);
+  if (!handlerAddress || !isHandlerSupportedChain(input.chainId) || !input.tokens.length) return undefined;
+  const tokens = uniqueSortedAddresses(input.tokens);
+  return {
+    id: input.id ?? 'handler.detectTokenPoolTypes',
+    target: handlerAddress,
+    allowFailure: input.allowFailure ?? true,
+    callData: encodeFunctionData({
+      abi: handlerAbi,
+      functionName: 'detectTokenPoolTypes',
+      args: [tokens],
+    }),
+    decode: (returnData: Hex) => {
+      const decoded = decodeFunctionResult({
+        abi: handlerAbi,
+        functionName: 'detectTokenPoolTypes',
+        data: returnData,
+      }) as readonly bigint[];
+      return mapPoolKinds(tokens, decoded);
+    },
+  };
 }
 
 export async function detectHandlerPoolTypes(input: {
@@ -97,10 +139,5 @@ async function loadHandlerPoolTypes(
     args: [addresses],
   }) as readonly bigint[];
 
-  const output: Record<string, HandlerPoolKind> = {};
-  addresses.forEach((address, index) => {
-    const kind = handlerPoolKindFromValue(values[index] ?? -1n);
-    output[address.toLowerCase()] = kind;
-  });
-  return output;
+  return mapPoolKinds(addresses, values);
 }

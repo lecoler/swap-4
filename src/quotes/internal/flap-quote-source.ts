@@ -5,6 +5,7 @@ import { t } from '../../i18n';
 import { decimalToUnits } from '../../swap/amount';
 import { flapAbi, getFlapContracts } from './flap-contracts';
 import { buildFlapRouteLabel } from './flap-mapper';
+import { applySlippageValue } from './internal-quote-math';
 import { createInternalPublicClient } from './internal-public-client';
 import { findInternalRaisedToken } from './internal-raised-tokens';
 import type { InternalPoolMatch } from './internal-pool-types';
@@ -153,10 +154,6 @@ function resolveFlapContractQuoteToken(
   tokenInfo: Pick<FlapTokenInfo, 'quoteTokenAddress'>,
 ): `0x${string}` {
   return (tokenInfo.quoteTokenAddress || match.raisedTokenAddress) as `0x${string}`;
-}
-
-function applySlippageValue(amount: bigint, slippageBps: number): bigint {
-  return (amount * BigInt(Math.max(0, 10000 - slippageBps))) / 10000n;
 }
 
 function buildProgressRate(progress: bigint): number {

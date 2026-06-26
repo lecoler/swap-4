@@ -2,6 +2,7 @@ import { ZERO_ADDRESS } from '../../config/chains';
 import { t } from '../../i18n';
 import { decimalToUnits } from '../../swap/amount';
 import { QuoteUnsupportedError, type QuoteRequestContext, type QuoteRequestOptions, type QuoteResult, type QuoteSource } from '../quote-source';
+import { applyMaxSlippageValue, applySlippageValue, quoteSellExactOutByPrice } from './internal-quote-math';
 import { createInternalPublicClient } from './internal-public-client';
 import type { InternalPoolMatch } from './internal-pool-types';
 import { resolveInternalPool } from './internal-pool-resolver';
@@ -162,7 +163,7 @@ async function quoteOpenFourEstimate(
   if (match.isSell) {
     if (context.quoteSide === 'exactOut') {
       const outputAmount = BigInt(decimalToUnits(context.receiveAmount, context.outputToken.decimals));
-      const inputAmount = quoteSellExactOut(outputAmount, snapshot?.lastPrice ?? 0n);
+      const inputAmount = quoteSellExactOutByPrice(outputAmount, snapshot?.lastPrice ?? 0n);
       return {
         estimate: {
           curveQuote: outputAmount,
@@ -208,16 +209,4 @@ async function quoteOpenFourEstimate(
   }));
   if (!estimate) throw new QuoteUnsupportedError(t('swap.openfourTradingUnavailable'));
   return { estimate, inputAmount, outputAmount: estimate.tokenAmount };
-}
-
-function applySlippageValue(amount: bigint, slippageBps: number): bigint {
-  return (amount * BigInt(Math.max(0, 10000 - slippageBps))) / 10000n;
-}
-
-function applyMaxSlippageValue(amount: bigint, slippageBps: number): bigint {
-  return (amount * BigInt(10000 + Math.max(0, slippageBps))) / 10000n;
-}
-
-function quoteSellExactOut(outputAmount: bigint, lastPrice: bigint): bigint {
-  return lastPrice <= 0n ? 0n : (outputAmount * 10n ** 18n) / lastPrice;
 }
