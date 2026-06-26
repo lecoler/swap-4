@@ -2,6 +2,8 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
+> **后续变更（2026-06-26）：** 运行时按 scope 过滤开发日志的能力已移除。本文中涉及 `w.debugScopes` 的内容只保留为历史执行记录，不代表当前项目行为；当前开发环境 dev event 默认输出全部 scope。
+
 **Goal:** 新增一套只在开发环境可用的控制台事件日志系统，并确保生产构建中日志调用、日志模块和调试字符串都被编译期剔除。
 
 **Architecture:** 通过 Vite `define` 注入编译期常量 `__DEV_EVENT_LOG__`，所有日志调用点都必须放在 `if (__DEV_EVENT_LOG__)` 分支内。日志模块集中输出结构化事件，开发环境允许打印完整 RPC endpoint / NodeReal URL / key；生产环境不做 runtime no-op，而是依赖静态替换、dead-code elimination 和构建产物扫描确保不进包。

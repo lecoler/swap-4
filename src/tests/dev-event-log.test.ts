@@ -28,15 +28,19 @@ describe('dev event log', () => {
     );
   });
 
-  it('does not evaluate payload when scope is filtered out', () => {
+  it('ignores legacy runtime scope filters and still prints all scopes', () => {
     localStorage.setItem('w.debugScopes', 'swap-refresh');
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
     const payload = vi.fn(() => ({ url: 'https://bsc-mainnet.nodereal.io/v1/full-key' }));
 
     logDevEvent('rpc-selection', 'probe:completed', payload);
 
-    expect(payload).not.toHaveBeenCalled();
-    expect(debug).not.toHaveBeenCalled();
+    expect(payload).toHaveBeenCalledTimes(1);
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:rpc-selection]',
+      'probe:completed',
+      expect.objectContaining({ url: 'https://bsc-mainnet.nodereal.io/v1/full-key' }),
+    );
   });
 
   it('prints full endpoint url without masking in development logs', () => {
@@ -56,7 +60,7 @@ describe('dev event log', () => {
     );
   });
 
-  it('supports wildcard scope filter', () => {
+  it('prints every scope without checking wildcard filters', () => {
     localStorage.setItem('w.debugScopes', '*');
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
 

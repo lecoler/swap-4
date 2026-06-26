@@ -6,7 +6,6 @@ const root = fileURLToPath(new URL('../dist/', import.meta.url));
 const forbidden = [
   'logDevEvent',
   '[w-debug:',
-  'w.debugScopes',
   'dev-event-log',
   'console.debug',
   '[rpc-selection]',
