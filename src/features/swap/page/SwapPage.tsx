@@ -50,7 +50,7 @@ import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-setti
 import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
 import { useFastSwapSettings } from '../../../domains/wallet/use-fast-swap-settings';
 import { resolveGasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
-import { notifyTx, notifyTxFailed, notifyTxSubmitted, notifyTxSuccess } from '../../../domains/tx/tx-notifications';
+import { notifyTx, notifyTxSubmitted } from '../../../domains/tx/tx-notifications';
 import { QuoteDetails } from '../../../components/QuoteDetails';
 import { SwapPanel } from '../../../components/SwapPanel';
 import { useLazyComponent } from '../../../hooks/useLazyComponent';
@@ -73,7 +73,6 @@ import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-pl
 import { runSelectionOrchestrator, type SwapMode } from '../orchestration/swap-mode-orchestrator';
 import { buildRouteFiModeInitPlan, buildRouteFiSeedContext } from '../modes/routefi/routefi-mode-init';
 import { buildRouteFiAmountRefreshPlan } from '../modes/routefi/routefi-amount-refresh';
-import { runPostTxAggregateRefresh } from '../orchestration/post-tx-refresh';
 import {
   buildFourMemeAmountRefreshPlan,
   buildFourMemeInitPlan,
@@ -95,7 +94,6 @@ import { buildRouteFiQuoteResultFromRaw } from '../../../domains/quotes/routefi-
 import type { RouteFiOnchainQuoteResult } from '../../../domains/routefi/onchain/types';
 import { writeApprovedAllowanceFromTx } from '../tx/allowance-readiness';
 import {
-  POST_TX_REFRESH_INTERVAL_MS,
   QUOTE_DEBOUNCE_MS,
   USE_DIRECT_SWAP_AGGREGATE,
 } from './swap-page-constants';
@@ -135,9 +133,9 @@ import {
   writeInternalInitAllowance,
 } from './swap-page-helpers';
 import { useTokenRisk } from './use-token-risk';
+import { usePostTxRefresh } from './use-post-tx-refresh';
 import type {
   InternalModeInitState,
-  PostTxRefreshSnapshot,
   SwapAsyncContext,
   SwapPageProps,
   SwapPairBalanceResult,
@@ -299,10 +297,6 @@ export function SwapPage(props: SwapPageProps) {
   const [selectorSide, setSelectorSide] = useState<EditedSide | null>(null);
   const [lastManualSelectionSide, setLastManualSelectionSide] = useState<EditedSide>();
   const tokenSelectionTouchedRef = useRef(false);
-  const postTxRefreshPendingRef = useRef(false);
-  const postTxRefreshHandleRef = useRef<RefreshTaskHandle | null>(null);
-  const postTxRefreshDebounceTimerRef = useRef<number | undefined>(undefined);
-  const postTxRefreshSnapshotRef = useRef<PostTxRefreshSnapshot | null>(null);
   const swapRefreshHandleRef = useRef<RefreshTaskHandle | null>(null);
   const pendingSwapRefreshRunKeyRef = useRef('');
   const balanceDirtyKeyRef = useRef('');
@@ -458,6 +452,26 @@ export function SwapPage(props: SwapPageProps) {
     quoteResult,
     seedQuoteResult,
     lastInternalQuoteResult,
+  });
+  const { triggerPostTxRefresh } = usePostTxRefresh({
+    chainId,
+    walletAccount: wallet?.account,
+    tokenIn,
+    tokenOut,
+    quoteResult,
+    displayQuoteResult,
+    selectionPoolKinds,
+    handlerPriceClient,
+    readSwapPairBalances,
+    onBalances: (balances) => {
+      setPayBalance(balances.payBalance);
+      setReceiveBalance(balances.receiveBalance);
+    },
+    onPrices: (nextPrices) => {
+      setPriceRefreshKey((key) => key + 1);
+      setPrices(nextPrices);
+    },
+    onFallbackBalanceRefresh: () => setBalanceRefreshKey((key) => key + 1),
   });
   const displayPreview = hasActiveAmount ? preview : undefined;
   const showSwapDetails = hasActiveAmount || Boolean(seedQuoteResult?.internalDetails);
@@ -953,95 +967,6 @@ export function SwapPage(props: SwapPageProps) {
   ]);
 
   useEffect(() => {
-    const runPostTxRefresh = async () => {
-      if (!postTxRefreshPendingRef.current) return;
-      postTxRefreshPendingRef.current = false;
-      const snapshot = postTxRefreshSnapshotRef.current;
-      if (!snapshot) return;
-
-      const sameSelection =
-        sameTokenAddress(snapshot.tokenIn?.address, tokenIn?.address) &&
-        sameTokenAddress(snapshot.tokenOut?.address, tokenOut?.address) &&
-        snapshot.wallet.account.toLowerCase() === wallet?.account?.toLowerCase();
-
-      if (!USE_DIRECT_SWAP_AGGREGATE) {
-        const snapshotTokens = [snapshot.tokenIn, snapshot.tokenOut].filter((token): token is Token => Boolean(token));
-        const snapshotPriceTokens = snapshotTokens.filter((token) => !isCommonToken(token));
-        try {
-          const nextBalances = await readSwapPairBalances({
-            wallet: snapshot.wallet,
-            tokenIn: snapshot.tokenIn,
-            tokenOut: snapshot.tokenOut,
-          });
-          if (sameSelection) {
-            setPayBalance(nextBalances.payBalance);
-            setReceiveBalance(nextBalances.receiveBalance);
-          }
-        } catch {
-          // 测试模式保留旧 mock 路径；失败时保持旧余额。
-        }
-        if (snapshotPriceTokens.length) {
-          void handlerPriceClient
-            .getTokenPrices(chainId, snapshotPriceTokens, snapshot.poolKinds)
-            .then((nextPrices) => {
-              const snapshotPriceKey = buildTokenPricePollingCacheKey(chainId, snapshotPriceTokens, snapshot.poolKinds);
-              setCachedPrices(snapshotPriceKey, nextPrices);
-              if (sameSelection) {
-                setPriceRefreshKey((key) => key + 1);
-                setPrices(nextPrices);
-              }
-            })
-            .catch(() => undefined);
-        }
-        return;
-      }
-
-      try {
-        const refreshed = await runPostTxAggregateRefresh({
-          chainId,
-          owner: snapshot.wallet.account,
-          tokenIn: snapshot.tokenIn,
-          tokenOut: snapshot.tokenOut,
-          poolKinds: snapshot.poolKinds,
-        });
-        if (sameSelection) {
-          setPayBalance(refreshed.payBalance);
-          setReceiveBalance(refreshed.receiveBalance);
-          const snapshotTokens = [snapshot.tokenIn, snapshot.tokenOut].filter((token): token is Token => Boolean(token));
-          const snapshotPriceTokens = snapshotTokens.filter((token) => !isCommonToken(token));
-          if (snapshotPriceTokens.length && Object.keys(refreshed.prices).length) {
-            const snapshotPriceKey = buildTokenPricePollingCacheKey(chainId, snapshotPriceTokens, snapshot.poolKinds);
-            setCachedPrices(snapshotPriceKey, refreshed.prices);
-            setPriceRefreshKey((key) => key + 1);
-            setPrices(refreshed.prices);
-          }
-        }
-      } catch {
-        // 交易后刷新失败时保持旧余额和价格；后续用户操作会重新触发 dirty 刷新。
-      }
-    };
-
-    const handle = globalRefreshScheduler.register({
-      id: `post-tx-refresh:${chainId}`,
-      intervalMs: POST_TX_REFRESH_INTERVAL_MS,
-      run: runPostTxRefresh,
-      enabled: () => postTxRefreshPendingRef.current,
-      visibleOnly: false,
-      runImmediately: false,
-      skipIfInFlight: true,
-    });
-    postTxRefreshHandleRef.current = handle;
-    return () => {
-      if (postTxRefreshHandleRef.current === handle) postTxRefreshHandleRef.current = null;
-      if (postTxRefreshDebounceTimerRef.current !== undefined) {
-        window.clearTimeout(postTxRefreshDebounceTimerRef.current);
-        postTxRefreshDebounceTimerRef.current = undefined;
-      }
-      handle.unregister();
-    };
-  }, [chainId, tokenIn, tokenOut, wallet?.account]);
-
-  useEffect(() => {
     if (!hasActiveAmount || !isPreviewFresh || !quoteResult || quoteResult.requestKey !== currentQuoteKey || !tokenIn || !tokenOut) {
       handlerTaxRunKeyRef.current = '';
       setHandlerTaxLoading(false);
@@ -1172,50 +1097,6 @@ export function SwapPage(props: SwapPageProps) {
     });
   }
 
-  function refreshBalancesAfterSubmittedSwap(activeWallet: WalletState, swapHash?: `0x${string}`, notificationId?: string) {
-    const triggerPostTxRefresh = () => {
-      postTxRefreshPendingRef.current = true;
-      postTxRefreshSnapshotRef.current = {
-        wallet: activeWallet,
-        tokenIn,
-        tokenOut,
-        poolKinds: buildKnownHandlerPoolKinds([tokenIn, tokenOut], quoteResult ?? displayQuoteResult, selectionPoolKinds),
-      };
-      if (!USE_DIRECT_SWAP_AGGREGATE) {
-        const handle = postTxRefreshHandleRef.current;
-        if (handle) handle.runNow();
-        else setBalanceRefreshKey((key) => key + 1);
-        return;
-      }
-      if (postTxRefreshDebounceTimerRef.current !== undefined) {
-        window.clearTimeout(postTxRefreshDebounceTimerRef.current);
-      }
-      postTxRefreshDebounceTimerRef.current = window.setTimeout(() => {
-        postTxRefreshDebounceTimerRef.current = undefined;
-        const handle = postTxRefreshHandleRef.current;
-        if (handle) handle.runNow();
-        else setBalanceRefreshKey((key) => key + 1);
-      }, POST_TX_REFRESH_INTERVAL_MS);
-    };
-
-    if (swapHash) {
-      void import('../../../domains/wallet/transactions')
-        .then((module) => module.waitForSubmittedTxReceipt(activeWallet, swapHash))
-        .then((receipt) => {
-          if (notificationId) {
-            if (receipt.status === 'reverted') notifyTxFailed(notificationId);
-            else if (receipt.status === 'success') notifyTxSuccess(notificationId);
-          }
-          // hash 返回时可能还没出块，receipt 确认后再触发一次 source-aware 刷新才能拿到真实成交后的余额和价格。
-          triggerPostTxRefresh();
-        })
-        .catch(() => {
-          // receipt 监听失败不代表交易失败，避免把网络/RPC 问题误显示成链上失败。
-        });
-    }
-    triggerPostTxRefresh();
-  }
-
   function markSwapSubmittedSuccess(activeWallet: WalletState, swapHash?: `0x${string}`, notificationId?: string) {
     // 交易已提交后清掉本次输入和旧报价，避免用户误以为还能按旧结果再次提交。
     clearQuoteBlockingMessage();
@@ -1232,7 +1113,7 @@ export function SwapPage(props: SwapPageProps) {
     setEstimatedQuoteActive(false);
     setFinalQuote(undefined);
     setStatus('idle');
-    refreshBalancesAfterSubmittedSwap(activeWallet, swapHash, notificationId);
+    triggerPostTxRefresh(activeWallet, swapHash, notificationId);
   }
 
   useEffect(() => {
