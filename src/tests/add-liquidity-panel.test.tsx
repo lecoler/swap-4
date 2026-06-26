@@ -110,6 +110,51 @@ describe('AddLiquidityPanel', () => {
     expect(screen.queryByText('协议价格刻度')).toBeNull();
   });
 
+  it('renders a V3 add mode switch when existing positions are available', () => {
+    const onMode = vi.fn();
+    render(
+      <AddLiquidityPanel
+        {...defaultProps()}
+        tokenA={bnb}
+        tokenB={usdt}
+        dexType="pancake-v3"
+        canBuildClRangeAction
+        canBuildV3Action
+        v3AddMode="mint"
+        v3PositionIds={['123']}
+        selectedPositionId="123"
+        onV3AddMode={onMode}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '追加已有仓位' }));
+
+    expect(onMode).toHaveBeenCalledWith('increase');
+  });
+
+  it('locks the V3 range editor in increase mode and keeps amount inputs visible', () => {
+    render(
+      <AddLiquidityPanel
+        {...defaultProps()}
+        tokenA={bnb}
+        tokenB={usdt}
+        dexType="pancake-v3"
+        canBuildClRangeAction
+        canBuildV3Action
+        v3AddMode="increase"
+        v3PositionIds={['123']}
+        selectedPositionId="123"
+        v3IncreasePositionSummary={{ feeLabel: '0.25%', tickLower: -600, tickUpper: 600 }}
+      />,
+    );
+
+    expect(document.body.textContent).toContain('追加到仓位');
+    expect(document.body.textContent).toContain('#123');
+    expect(screen.queryByRole('group', { name: '设置价格范围' })).toBeNull();
+    expect(screen.getAllByLabelText('BNB').some((element) => element.tagName === 'INPUT')).toBe(true);
+    expect(screen.getAllByLabelText('USDT').some((element) => element.tagName === 'INPUT')).toBe(true);
+  });
+
   it('shows a market price action for pool initialization', () => {
     const props = {
       ...defaultProps(),

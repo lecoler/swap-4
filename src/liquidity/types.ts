@@ -7,6 +7,7 @@ export type LiquidityDexType =
   | 'uniswap-v3';
 
 export type LiquidityPoolStatus = 'missing' | 'exists' | 'unsupported';
+export type LiquidityV3AddMode = 'mint' | 'increase';
 
 export interface LiquidityFeeTier {
   fee: number;

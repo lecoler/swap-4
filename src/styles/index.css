@@ -3967,6 +3967,58 @@ html[data-theme='dark'] .liquidity-tab.active {
   font-weight: 820;
 }
 
+.v3-add-mode-switch {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.v3-add-mode-switch button {
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 820;
+  min-height: 38px;
+  padding: 0 10px;
+}
+
+.v3-add-mode-switch button.active {
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+  border-color: color-mix(in srgb, var(--accent) 70%, var(--line));
+  color: var(--accent);
+}
+
+.v3-increase-position-card {
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  border-radius: 8px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+}
+
+.v3-increase-position-grid {
+  display: grid;
+  gap: 8px 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.v3-increase-position-grid span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 720;
+}
+
+.v3-increase-position-grid strong {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 840;
+  text-align: right;
+}
+
 .v3-simple-range {
   display: grid;
   gap: 12px;
