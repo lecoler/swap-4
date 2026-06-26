@@ -1,7 +1,7 @@
 import { fireEvent, render, waitFor } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useLiquidityTokenBalances } from '../liquidity/use-liquidity-token-balances';
+import { useLiquidityTokenBalances } from '../features/liquidity/use-liquidity-token-balances';
 import type { Token } from '../domains/routefi/types';
 import { tokenKey } from '../domains/tokens/token-selector-model';
 import type { loadTokenBalances } from '../domains/wallet/token-balances';

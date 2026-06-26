@@ -1,9 +1,9 @@
 import { decodeFunctionData } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../config/chains';
-import { getLiquidityDexConfig } from '../liquidity/config/dex-config';
-import { V2LiquidityAdapter } from '../liquidity/adapters/v2/v2-adapter-base';
-import { v2RouterAbi } from '../liquidity/adapters/v2/v2-abis';
+import { getLiquidityDexConfig } from '../features/liquidity/config/dex-config';
+import { V2LiquidityAdapter } from '../features/liquidity/adapters/v2/v2-adapter-base';
+import { v2RouterAbi } from '../features/liquidity/adapters/v2/v2-abis';
 import type { Token } from '../domains/routefi/types';
 
 const account = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';

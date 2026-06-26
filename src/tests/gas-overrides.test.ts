@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyGasOverridesToTx, resolveGasSpeedOverrides } from '../domains/wallet/gas-overrides';
-import type { LiquidityTxPlan } from '../liquidity/types';
+import type { LiquidityTxPlan } from '../features/liquidity/types';
 import type { TxPayload } from '../domains/routefi/types';
 
 describe('gas overrides', () => {

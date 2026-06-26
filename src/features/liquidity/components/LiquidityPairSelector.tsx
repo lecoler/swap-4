@@ -1,5 +1,5 @@
-import { TokenSelectButton } from '../../components/TokenSelectButton';
-import type { Token } from '../../domains/routefi/types';
+import { TokenSelectButton } from '../../../components/TokenSelectButton';
+import type { Token } from '../../../domains/routefi/types';
 
 interface LiquidityPairSelectorProps {
   tokenPairLabel: string;

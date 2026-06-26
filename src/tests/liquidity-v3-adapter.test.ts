@@ -1,10 +1,10 @@
 import { decodeFunctionData } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../config/chains';
-import { getLiquidityDexConfig } from '../liquidity/config/dex-config';
-import { V3LiquidityAdapter } from '../liquidity/adapters/v3/v3-adapter-base';
-import { v3PositionManagerAbi } from '../liquidity/adapters/v3/v3-abis';
-import { Q96 } from '../liquidity/math/ticks';
+import { getLiquidityDexConfig } from '../features/liquidity/config/dex-config';
+import { V3LiquidityAdapter } from '../features/liquidity/adapters/v3/v3-adapter-base';
+import { v3PositionManagerAbi } from '../features/liquidity/adapters/v3/v3-abis';
+import { Q96 } from '../features/liquidity/math/ticks';
 import type { Token } from '../domains/routefi/types';
 
 const pool = '0xcccccccccccccccccccccccccccccccccccccccc';

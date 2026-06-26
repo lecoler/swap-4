@@ -1,4 +1,4 @@
-import { decimalToUnits } from '../shared/amount';
+import { decimalToUnits } from '../../shared/amount';
 
 export function isAmountGreaterThanBalance(amount: string, balance: string | undefined, decimals: number | undefined): boolean {
   if (!amount.trim() || balance === undefined || decimals === undefined) return false;

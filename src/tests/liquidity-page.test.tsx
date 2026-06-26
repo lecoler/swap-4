@@ -2,8 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/pre
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetGeckoTerminalClientState } from '../domains/market/geckoterminal';
 import { clearPriceCache } from '../domains/market/price-cache';
-import { clearLiquidityAdapterRegistry, registerLiquidityAdapter } from '../liquidity/adapters/liquidity-adapter-registry';
-import { LiquidityPage } from '../pages/liquidity/LiquidityPage';
+import { clearLiquidityAdapterRegistry, registerLiquidityAdapter } from '../features/liquidity/adapters/liquidity-adapter-registry';
+import { LiquidityPage } from '../features/liquidity/page/LiquidityPage';
 import { globalRefreshScheduler } from '../shared/scheduler/global-refresh-scheduler';
 import { clearTxNotifications, getTxNotifications } from '../domains/tx/tx-notifications';
 

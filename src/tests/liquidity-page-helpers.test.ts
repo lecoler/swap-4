@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { getLiquidityDexConfig } from '../liquidity/config/dex-config';
-import { getAddLiquidityButtonState, getLiquidityActionFlags, getRemoveLiquidityState } from '../liquidity/liquidity-page-helpers';
+import { getLiquidityDexConfig } from '../features/liquidity/config/dex-config';
+import { getAddLiquidityButtonState, getLiquidityActionFlags, getRemoveLiquidityState } from '../features/liquidity/liquidity-page-helpers';
 import type { Token } from '../domains/routefi/types';
 
 const tokenA: Token = {

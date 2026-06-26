@@ -24,7 +24,7 @@ import { useLazyComponent } from '../../hooks/useLazyComponent';
 import { useTxNotifications } from '../../domains/tx/use-tx-notifications';
 import { AppHeader } from './AppHeader';
 
-const loadLiquidityPage = () => import('../../pages/liquidity/LiquidityPage').then((module) => module.LiquidityPage);
+const loadLiquidityPage = () => import('../../features/liquidity/page/LiquidityPage').then((module) => module.LiquidityPage);
 const loadNetworkDialog = () => import('../../components/NetworkDialog').then((module) => module.NetworkDialog);
 const loadWalletDialog = () => import('../../components/WalletDialog').then((module) => module.WalletDialog);
 const loadWalletDetailsDialog = () =>

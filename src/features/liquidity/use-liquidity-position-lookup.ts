@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
-import { t } from '../shared/i18n';
-import type { Token } from '../domains/routefi/types';
-import type { WalletState } from '../domains/wallet/wallet-types';
+import { t } from '../../shared/i18n';
+import type { Token } from '../../domains/routefi/types';
+import type { WalletState } from '../../domains/wallet/wallet-types';
 import { loadLiquidityAdapter } from './adapters/liquidity-adapter-registry';
 import type { LiquidityDexType, LiquidityFeeTier, LiquidityPoolStatus, LiquidityUserPositionResult } from './types';
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   calculateV3AutoAmounts,
   calculateV3AutoAmountsFromUsdBudget,
-} from '../liquidity/math/v3-auto-amounts';
+} from '../features/liquidity/math/v3-auto-amounts';
 import {
   getFullRangeTicks,
   getSqrtRatioAtTick,
@@ -10,7 +10,7 @@ import {
   priceToUsableTick,
   tickToHumanPrice,
   Q96,
-} from '../liquidity/math/ticks';
+} from '../features/liquidity/math/ticks';
 
 describe('liquidity tick helpers', () => {
   it('keeps full-range ticks aligned to tick spacing', () => {

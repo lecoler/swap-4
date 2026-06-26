@@ -1,11 +1,11 @@
-import { Button } from '../../components/Button';
-import { ErrorBanner } from '../../components/ErrorBanner';
-import { SelectControl } from '../../components/SelectControl';
-import { TokenAvatar } from '../../components/TokenAvatar';
-import { t } from '../../shared/i18n';
+import { Button } from '../../../components/Button';
+import { ErrorBanner } from '../../../components/ErrorBanner';
+import { SelectControl } from '../../../components/SelectControl';
+import { TokenAvatar } from '../../../components/TokenAvatar';
+import { t } from '../../../shared/i18n';
 import { formatPercentValue } from '../liquidity-page-helpers';
-import type { Token } from '../../domains/routefi/types';
-import { compactAddress } from '../../domains/tokens/address-format';
+import type { Token } from '../../../domains/routefi/types';
+import { compactAddress } from '../../../domains/tokens/address-format';
 
 interface LiquidityButtonState {
   disabled: boolean;

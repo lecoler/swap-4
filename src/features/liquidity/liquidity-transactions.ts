@@ -1,8 +1,8 @@
 import { createPublicClient, custom, encodeFunctionData, erc20Abi } from 'viem';
-import { getChain, toViemChain } from '../config/chains';
-import { createSelectedWalletClient } from '../domains/wallet/wallet-client';
-import { applyGasOverridesToTx, type GasSpeedOverrides } from '../domains/wallet/gas-overrides';
-import type { WalletState } from '../domains/wallet/wallet-types';
+import { getChain, toViemChain } from '../../config/chains';
+import { createSelectedWalletClient } from '../../domains/wallet/wallet-client';
+import { applyGasOverridesToTx, type GasSpeedOverrides } from '../../domains/wallet/gas-overrides';
+import type { WalletState } from '../../domains/wallet/wallet-types';
 import type { LiquidityTxPlan } from './types';
 
 export type LiquidityApprovalRequest = LiquidityErc20ApprovalRequest;

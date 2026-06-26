@@ -8,7 +8,7 @@ vi.mock('../pages/swap/SwapPage', () => ({
   SwapPage: () => <section aria-label="swap-page" />,
 }));
 
-vi.mock('../pages/liquidity/LiquidityPage', () => {
+vi.mock('../features/liquidity/page/LiquidityPage', () => {
   liquidityModuleLoad();
   return {
     LiquidityPage: () => <section aria-label="liquidity-page" />,

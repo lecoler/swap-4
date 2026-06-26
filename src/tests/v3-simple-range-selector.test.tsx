@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import { V3SimpleRangeSelector } from '../liquidity/components/V3SimpleRangeSelector';
+import { V3SimpleRangeSelector } from '../features/liquidity/components/V3SimpleRangeSelector';
 
 function defaultProps() {
   return {
