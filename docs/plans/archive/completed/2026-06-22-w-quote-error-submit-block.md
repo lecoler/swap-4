@@ -13,7 +13,7 @@
 ## 参考资料
 
 - `docs/routefi-onchain-integration.md`：`NO_ROUTE` 普通交易应提示“暂无可用流动性”，并且不能伪造报价。
-- `docs/ca.html`：Quote 错误处理要求，不要对 `NO_ROUTE` 伪造报价。
+- `docs/archive/reference/ca.html`：Quote 错误处理要求，不要对 `NO_ROUTE` 伪造报价。
 - `docs/frontend-reuse-guide.md`：`Button`、`ErrorBanner`、`SwapPanel`、`submitApproveTx` / `submitSwapTx` 的现有职责。
 - `docs/project-status.md`：当前 RouteFi 询价、交易提交和 EIP-5792 状态。
 

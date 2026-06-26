@@ -2,7 +2,7 @@
 
 更新时间：2026-06-26
 
-本文档整理自 `docs/ca.html`，作为 W 当前最新的普通兑换询价与交易接入规范。旧 RouteFi Java 后端 API 询价方案已经弃用；后续普通兑换应改为前端直连 RouteFi Onchain V1 的 `QuoteEngine` 和 `SwapExecutor`。路线协议、池地址、`venueKey` 和 `adapterData` 展示细节见 `docs/routefi-protocol-pool-display.md`。
+本文档整理自 `docs/archive/reference/ca.html`，作为 W 当前最新的普通兑换询价与交易接入规范。旧 RouteFi Java 后端 API 询价方案已经弃用；后续普通兑换应改为前端直连 RouteFi Onchain V1 的 `QuoteEngine` 和 `SwapExecutor`。路线协议、池地址、`venueKey` 和 `adapterData` 展示细节见 `docs/routefi-protocol-pool-display.md`。
 
 ## 当前结论
 

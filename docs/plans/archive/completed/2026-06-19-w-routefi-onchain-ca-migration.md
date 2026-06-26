@@ -2,7 +2,7 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-**Goal:** 将普通兑换从旧 RouteFi Java API 全面替换为 `docs/ca.html` / `docs/routefi-onchain-integration.md` 定义的 RouteFi Onchain CA 方案。
+**Goal:** 将普通兑换从旧 RouteFi Java API 全面替换为 `docs/archive/reference/ca.html` / `docs/routefi-onchain-integration.md` 定义的 RouteFi Onchain CA 方案。
 
 **Status:** 已执行。当前实现已移除旧 RouteFi Java API client/source/token list 依赖，普通兑换使用 `QuoteEngine` static call 询价、本地构造 `SwapExecutor` 交易；ERC20 allowance 仍按本次所需输入判断，不足时授权 `uint256.max`，并通过全量单元测试与生产构建验证。
 
@@ -15,7 +15,7 @@
 ## 参考文档
 
 - 当前最新 CA 方案：`docs/routefi-onchain-integration.md`
-- 原始 CA 文档：`docs/ca.html`
+- 原始 CA 文档：`docs/archive/reference/ca.html`
 - 后端/链上边界：`docs/backend-integration-check.md`
 - 复用索引：`docs/frontend-reuse-guide.md`
 - Context7 viem 结论：非 view 合约静态调用使用 `publicClient.simulateContract(...)` 读取 `result`；合约写交易可用 `walletClient.writeContract(request)`，但本项目为复用 EIP-5792 和历史记录，优先继续构造 `TxPayload` 并交给 `wallet/transactions.ts` 发送。
@@ -101,7 +101,7 @@ Expected: FAIL，因为模块还不存在。
 Implementation notes:
 
 - `ROUTEFI_ONCHAIN_CONFIG[56]` 使用 `docs/routefi-onchain-integration.md` 中的地址。
-- `QUOTE_ENGINE_ABI`、`SWAP_EXECUTOR_ABI`、`ERC20_ABI` 按 `docs/ca.html` 原始签名落地。
+- `QUOTE_ENGINE_ABI`、`SWAP_EXECUTOR_ABI`、`ERC20_ABI` 按 `docs/archive/reference/ca.html` 原始签名落地。
 - `FeeMode` 用数字枚举：`FROM_INPUT = 0`、`FROM_OUTPUT = 1`、`FROM_OUTPUT_CONVERT = 2`，但业务禁止使用 `2`。
 - 注释使用简体中文，只解释 native BNB、base token、fee mode 这些容易误用的边界。
 

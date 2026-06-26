@@ -898,7 +898,7 @@ git commit -m "feat: add V3 increase shortcut from manage tab"
 - Modify: `docs/project-status.md`
 - Modify: `docs/plans/README.md`
 - Modify: `docs/frontend-reuse-guide.md`
-- Modify: `docs/plans/2026-06-26-w-v3-increase-existing-position.md`
+- Modify: `docs/plans/archive/completed/2026-06-26-w-v3-increase-existing-position.md`
 
 **Step 1: Run focused tests**
 

@@ -63,9 +63,9 @@
 | 组件 | 路径 | 适用场景 | 当前主要使用位置 |
 | --- | --- | --- | --- |
 | `Button` | `src/components/Button.tsx` | 统一按钮、加载中状态、禁用态、块级按钮 | `SwapPanel`、`LiquidityPage` |
-| `AmountBox` | `src/components/AmountBox.tsx` | 金额输入、余额展示、快捷百分比、USD 与风险提示 | `SwapPanel`、`LiquidityPage` |
+| `AmountBox` | `src/components/AmountBox.tsx` | 金额输入、余额展示、快捷百分比、USD 与风险提示；`tokenSelectionDisabled` 可锁定代币按钮但保留金额输入 | `SwapPanel`、`LiquidityPage` |
 | `SelectControl` | `src/components/SelectControl.tsx` | 小型下拉选择器、DEX/协议/语言类选项 | `AppHeader`、`LiquidityPage` |
-| `TokenSelectButton` | `src/components/TokenSelectButton.tsx` | 已选代币入口按钮 | `AmountBox`、`LiquidityPage` |
+| `TokenSelectButton` | `src/components/TokenSelectButton.tsx` | 已选代币入口按钮，支持禁用态 | `AmountBox`、`LiquidityPage` |
 | `TokenAvatar` | `src/components/TokenAvatar.tsx` | 代币头像、默认头像、链徽展示 | `TokenSelector`、`ManageTokensDialog`、`TokenRiskDialog`、`LiquidityPage` |
 | `TokenSelector` | `src/components/TokenSelector.tsx` | 代币搜索、常用代币、导入代币、余额排序 | `SwapPage`、`LiquidityPage` |
 | `BaseDialog` | `src/components/BaseDialog.tsx` | 弹层基础壳，包括标题、关闭、遮罩和布局 | `TokenSelector`、`WalletDialog`、`NetworkDialog`、`TradeHistoryDialog` |
@@ -89,9 +89,9 @@
 | `RouteFiAdvancedRouteDialog` | `src/components/RouteFiAdvancedRouteDialog.tsx` | RouteFi 高级路线详情弹层，按需加载；按 `route.legs[]` 展示 venue、tokenIn/tokenOut、pool/poolId、fee、adapter、hooks、tickSpacing、quoteEnabled/swapEnabled 和 route hash，并复用 `CopyIconButton` | `SwapPage` |
 | `TokenRiskDialog` | `src/components/TokenRiskDialog.tsx` | GoPlus 风险详情，风险检查项说明统一复用 `Tooltip` | `SwapPage` |
 | `SwapChartDialog` | `src/components/SwapChartDialog.tsx` | K 线弹层，数据读取复用 `useKlineData` | `SwapPage` |
-| `LiquidityPairSelector` | `src/liquidity/components/LiquidityPairSelector.tsx` | 流动性页面代币 A/B 选择组合 | `LiquidityPage` |
+| `LiquidityPairSelector` | `src/liquidity/components/LiquidityPairSelector.tsx` | 流动性页面代币 A/B 选择组合，V3 追加已有仓位时可整体禁用以锁定 NFT token pair | `LiquidityPage` |
 | `V3SimpleRangeSelector` | `src/liquidity/components/V3SimpleRangeSelector.tsx` | V3 添加流动性的简化区间选择，展示 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置`；新池初始价格按两行比例输入展示，`初始价格` 子标题旁提供无边框“汇率分母”图标，“使用市价”按钮与子标题两端对齐；未输入初始价格时全部范围入口不可点，手动设置才露出价格和 Tick | `AddLiquidityPanel` 按需 chunk |
-| `AddLiquidityPanel` | `src/liquidity/components/AddLiquidityPanel.tsx` | 流动性添加 tab 的输入、V3 `mint / increase` 模式切换、追加已有 V3 仓位只读信息、V3 简化价格区间、内嵌市价初始化、`输入金额` 区、价格可靠时带 `$` 前缀的总投入金额自动拆分、无可靠价格时隐藏总投入金额模块、价格预览、提交状态和错误展示 | `LiquidityPage` 进入添加 tab 后按需加载 |
+| `AddLiquidityPanel` | `src/liquidity/components/AddLiquidityPanel.tsx` | 流动性添加 tab 的输入、V3 `mint / increase` 模式切换、追加已有 V3 仓位只读信息、V3 简化价格区间、内嵌市价初始化、`输入金额` 区、价格可靠时带 `$` 前缀的总投入金额自动拆分、无可靠价格时隐藏总投入金额模块、价格预览、提交状态和错误展示；追加已有仓位时只允许改金额和仓位下拉，不允许改 token pair / fee / tick | `LiquidityPage` 进入添加 tab 后按需加载 |
 | `RemoveLiquidityCard` | `src/liquidity/components/RemoveLiquidityCard.tsx` | 流动性撤出、V3 领取收益、V3 “继续添加流动性”快捷入口、撤出比例和操作状态展示；查到可管理仓位后按需加载，避免进入流动性页编排 chunk | `LiquidityPage` |
 
 ## 流动性 hooks

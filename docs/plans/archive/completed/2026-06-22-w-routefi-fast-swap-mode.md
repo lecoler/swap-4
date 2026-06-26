@@ -13,7 +13,7 @@
 ## 参考资料
 
 - `docs/routefi-onchain-integration.md`：Mode A/Mode B 交易规则；Mode B 明确要求 UI 仍先做 indicative quote，`userMinOut` 不能传 `0`。
-- `docs/ca.html`：原始 CA 文档里的 `swapBestExactInput` 示例。
+- `docs/archive/reference/ca.html`：原始 CA 文档里的 `swapBestExactInput` 示例。
 - `docs/frontend-reuse-guide.md`：设置弹层、交易工具和 RouteFi final quote 的复用入口。
 - `docs/project-status.md`：当前交易设置、RouteFi Onchain 和授权/提交状态。
 

@@ -873,7 +873,7 @@ git commit -m "perf: merge post transaction refresh reads"
 ## Task 10: Documentation and Browser Verification
 
 **Files:**
-- Modify: `docs/temp-dev-event-timer-aggregate3.md`
+- Modify: `docs/archive/temporary/temp-dev-event-timer-aggregate3.md`
 - Modify: `docs/frontend-reuse-guide.md`
 - Modify: `docs/plans/README.md`
 - Test: browser manual verification
@@ -933,7 +933,7 @@ Using Chrome:
 **Step 4: Commit**
 
 ```bash
-git add docs/temp-dev-event-timer-aggregate3.md docs/frontend-reuse-guide.md docs/plans/README.md
+git add docs/archive/temporary/temp-dev-event-timer-aggregate3.md docs/frontend-reuse-guide.md docs/plans/README.md
 git commit -m "docs: document swap mode orchestrator events"
 ```
 

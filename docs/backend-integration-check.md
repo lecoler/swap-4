@@ -4,11 +4,11 @@
 
 ## 当前状态
 
-普通兑换的当前最新接入标准是 RouteFi Onchain V1，详见 `docs/routefi-onchain-integration.md` 和原始参考 `docs/ca.html`。
+普通兑换的当前最新接入标准是 RouteFi Onchain V1，详见 `docs/routefi-onchain-integration.md` 和原始参考 `docs/archive/reference/ca.html`。
 
 旧 RouteFi Java 后端 API 询价/签名方案已经弃用，相关前端 client、quote source、token list 调用和开发代理已移除。普通兑换不再通过 Java 后端获取 preview quote、签名路由或可提交 calldata，而是由前端直接调用链上 `QuoteEngine` 和 `SwapExecutor`。
 
-本项目当前范围仅包含静态前端和 `contracts/Handler.sol` 合约；不规划生产后端部署，也不把 `docs/ca.html` 中提到的后台扫块、池子测试或自动注册服务作为本项目交付内容。
+本项目当前范围仅包含静态前端和 `contracts/Handler.sol` 合约；不规划生产后端部署，也不把 `docs/archive/reference/ca.html` 中提到的后台扫块、池子测试或自动注册服务作为本项目交付内容。
 
 ## 当前使用方案：RouteFi Onchain V1
 

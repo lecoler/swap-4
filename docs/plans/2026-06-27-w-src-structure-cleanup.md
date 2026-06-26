@@ -1157,7 +1157,7 @@ git commit -m "refactor: move unit tests out of src"
 - Modify: `docs/project-status.md`
 - Modify: `docs/frontend-reuse-guide.md`
 - Modify: `docs/plans/README.md`
-- Optional Modify: `docs/temp-dev-event-timer-aggregate3.md` if moved paths affect temporary event notes
+- Optional Modify: `docs/archive/temporary/temp-dev-event-timer-aggregate3.md` if moved paths affect archived temporary event notes
 
 **Step 1: Update docs**
 
