@@ -6,7 +6,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-06-26-w-swap-refresh-single-aggregate3.md` | 待执行 | 计划将 Swap 选币和刷新改为 mode orchestrator：选币后唯一总事件先判定 native-wrap，再按模式用一次 selection `aggregate3` 读取余额、缺失 metadata 和必要的 Handler 池类型；RouteFi 初始化用一次 `aggregate3` 读取 seed quote + tax expectedOut，金额输入 debounce 300ms 后每 1500ms 用一次 `aggregate3` 读取 Handler price + RouteFi quote；FourMeme 初始化读取 `_tokenInfos` 做募集币确认，金额刷新每 1500ms 用一次 `aggregate3` 读取 `_tokenInfos` + `tryBuy` / `trySell`，sell exactOut 保留 `lastPrice` 反推兼容路径；allowance 独立为一次性 readiness 事件。 |
+| `2026-06-26-w-swap-refresh-single-aggregate3.md` | 待执行 | 计划将 Swap 选币和刷新改为 mode orchestrator：选币后唯一总事件先判定 native-wrap，再按模式用一次 selection `aggregate3` 读取余额、缺失 metadata 和必要的 Handler 池类型；RouteFi 初始化用一次 `aggregate3` 读取 seed quote + tax expectedOut，金额输入 debounce 300ms 后每 1500ms 用一次 `aggregate3` 读取 Handler price + RouteFi quote；FourMeme / Flap / OpenFour 初始化分别用一次 `aggregate3` 读取模式状态和可选 allowance，金额刷新每 1500ms 用一次 mode aggregate3；FourMeme sell exactOut 与 OpenFour sell exactOut 保留 `lastPrice` 反推兼容路径；allowance 缓存缺失、failed 或 stale 时立即补查并按 key 去重。 |
 | `2026-06-26-w-v3-increase-existing-position.md` | 待执行 | 计划新增“继续添加到已有 V3 仓位”：复用当前 V3 添加流动性 UI、金额输入和自动拆分能力，新增 `mint / increase` 两种模式；追加模式选择已有 `positionId`，锁定 fee 与 tick 区间，并调用 V3 `NonfungiblePositionManager.increaseLiquidity`，不重新 `mint` 新 NFT。 |
 
 ## 已完成 / 废弃归档计划
