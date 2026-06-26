@@ -20,6 +20,10 @@
 
 - 本仓库包管理器已固定为 `pnpm`，执行本计划时统一使用 `pnpm run ...`，不要再引入旧 lockfile；依赖变化只更新 `pnpm-lock.yaml`。
 - Task 0 只能先检查工作区；不要直接执行 `git add docs/project-rules.md docs src` 这类宽泛提交。若存在无关改动，必须只提交本计划相关文件，或在用户确认后再处理基线提交。
+- 2026-06-27 代码复核：当前 `getAddLiquidityButtonState` 没有 `selectedPositionId` 参数，`selectedPositionId` 只用于 V3 管理/撤出。新增校验时必须限定 `v3AddMode === 'increase'`，不要把“必须选择仓位”套到 V3 `mint` 模式，否则会阻断现有新建仓位流程。
+- 2026-06-27 代码复核：当前 `useLiquidityPositionLookup` 在 hook 内硬编码 `activeTab !== 'manage'` 直接退出。Task 2 应新增显式 `enabled` 参数并用它替代 manage-only 判断；`activeTab` 仍可作为依赖/语义字段保留，但不再作为唯一开关。
+- 2026-06-27 代码复核：当前 V3 adapter 测试已经使用 `createAdapter(readContract)` + `new V3LiquidityAdapter(...)`，Task 1 的测试示例应按现有 helper 增量添加，不要引入新的 mock 注册方式。
+- 2026-06-27 代码复核：当前 `RemoveLiquidityCard` 已有 V3 仓位下拉和领取收益卡片。Task 5 只需要在该卡片内增加“继续添加流动性”入口，不要重写撤出/领取布局。
 - Task 2 的失败测试应只断言添加页会触发 V3 `getUserPosition`；“追加已有仓位”按钮属于 Task 3 UI 范围，不应在 Task 2 提前要求。
 - 管理页“继续添加流动性”入口属于 Task 5。Task 4 的提交测试应从添加页切换到 `increase` 模式，或把“从管理页跳转到添加页”的测试移动到 Task 5，避免任务顺序互相依赖。
 - Task 3 实现只读仓位下拉时需要补充 `SelectControl` import；样式变量应使用当前主题里的 `--line`、`--panel` 等变量，不要使用不存在的 `--border` / `--surface`。
