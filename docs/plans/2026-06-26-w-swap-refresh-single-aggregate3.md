@@ -26,7 +26,15 @@
 - `routefi` 模式初始化触发一次 aggregate3：`seed quote` + `tax expectedOut`。
 - `tax expectedOut` 回来后触发 Handler `simulateTokenTaxes`，继续使用 `aggregate3Value`。
 - `routefi` 输入金额 debounce 300ms 后触发一次 aggregate3：`Handler price` + `RouteFi quote`；有金额时 1500ms 持续刷新，无金额时停止。
-- `allowance` 独立出来，不进入 selection aggregate3 和 RouteFi 金额刷新 aggregate3；输入金额后只允许按 key 执行一次。
+- `fourmeme` 模式初始化触发募集币确认和 allowance readiness；募集币自动校正、退出内盘模式等现有逻辑必须保留。
+- `fourmeme` 有输入金额时启动 1500ms 金额刷新 aggregate3；无输入金额时停止刷新。
+- `fourmeme` 金额刷新：
+  - buy exactIn：`_tokenInfos(mainToken)` + `tryBuy(mainToken, 0, inputAmount)`
+  - buy exactOut：`_tokenInfos(mainToken)` + `tryBuy(mainToken, outputAmount, 0)`
+  - sell exactIn：`_tokenInfos(mainToken)` + `trySell(mainToken, inputAmount)`
+  - sell exactOut：`_tokenInfos(mainToken)` 后按 `lastPrice` 本地反推 inputAmount，兼容旧项目行为；此场景不调用 `trySell`
+- `allowance` 独立出来，不进入 selection aggregate3、RouteFi 金额刷新 aggregate3 或 FourMeme 金额刷新 aggregate3；输入金额后只允许按 `{ chainId, account, tokenIn, spender }` 执行一次，金额变化只用缓存额度比较。
+- `QuoteSourceRegistry.select()` 和各 `QuoteSource.supports()` 不再参与 swap-refresh 主路径；模式选择由 `selection-orchestrator` 一次性产出。
 
 ## Current Problems
 
@@ -36,12 +44,14 @@
 - `swap-refresh` 内 `Promise.allSettled([refreshQuote(), refreshPrices(), refreshBalancesDirty(), refreshReadinessPrecheck()])` 让 quote、price、balance、allowance 各自触发 RPC，再依赖 16ms 队列碰运气合批。
 - `allowance` 跟 quote/readiness 混在一起，spender 依赖交易模式，不能继续放在选币总 aggregate3。
 - 输入金额后的 RouteFi 正式 quote 和 Handler price 仍可能拆成多个 `aggregate3`。
+- 内盘 FourMeme 当前 quote 路径仍由 `QuoteSourceRegistry` / `supports()` 触发重复池子识别，且 `_tokenInfos` 与 `tryBuy` / `trySell` 不是由 mode 事件明确调度。
 
 ## Non-Goals
 
 - 不把 `eth_sendTransaction`、`wallet_sendCalls`、receipt polling、gas price、GoPlus、K 线 HTTP 放进 Multicall3。
 - 不把 Handler `simulateTokenTaxes` 放进普通 `aggregate3`；它继续走带 value 的 `aggregate3Value`。
-- 不在本计划内重写 FourMeme / OpenFour / Flap 内盘 quote 细节；这里只负责 selection 总事件识别出内盘模式并调用现有初始化/quote 路径，后续可单独优化内盘聚合。
+- 不在本计划内重写 Flap / OpenFour 内盘 quote 细节；本计划只新增 FourMeme 聚合刷新，Flap / OpenFour 仍先做 mode handoff。
+- 不替换 FourMeme sell exactOut 的 `lastPrice` 反推兼容行为；该行为按旧项目方式保留，但要在计划和测试中显式标注为兼容路径。
 - 不再以“最小改动保留旧四子任务”为目标；高频 RouteFi 路径必须由确定性 orchestrator 生成一次 `aggregate3`。
 
 ## Event Model
@@ -52,7 +62,9 @@
 | `native-wrap:init` | `swap-mode` | selection 判定 native-wrap | 启动 1500ms native Handler price |
 | `routefi:init` | `swap-mode` | selection 判定 RouteFi，且无输入金额或 mode 刚进入 | 一次 aggregate3：seed quote + tax expectedOut |
 | `routefi:amount-refresh` | `swap-refresh` | 输入金额 debounce 300ms；之后 1500ms | 一次 aggregate3：Handler price + RouteFi quote |
-| `allowance:readiness` | `allowance` | RouteFi 模式、钱包已连接、输入金额后首次需要判断授权 | 独立一次 allowance 读取，按 key 去重 |
+| `fourmeme:init` | `swap-mode` | selection 判定 FourMeme | 读取 `_tokenInfos` 做募集币确认；触发对应 spender 的 allowance readiness |
+| `fourmeme:amount-refresh` | `swap-refresh` | FourMeme 模式且有输入金额；之后 1500ms | 一次 aggregate3：`_tokenInfos` + `tryBuy` / `trySell`；sell exactOut 只读 `_tokenInfos` 后按 `lastPrice` 反推 |
+| `allowance:readiness` | `allowance` | 任一需要 spender 的模式、钱包已连接、输入金额后首次需要判断授权 | 独立一次 allowance 读取，按 key 去重 |
 
 ---
 
@@ -531,7 +543,9 @@ Add tests proving:
 
 - Selection orchestrator never reads allowance.
 - RouteFi amount refresh never reads allowance.
-- In RouteFi mode, after wallet + amount + quote context are available, allowance runs once per `{ chainId, account, tokenIn, spender }`.
+- FourMeme amount refresh never reads allowance.
+- In any mode that needs a spender, after wallet + amount + mode context are available, allowance runs once per `{ chainId, account, tokenIn, spender }`.
+- RouteFi uses the RouteFi spender; FourMeme uses the FourMeme contract spender.
 - Amount changes reuse cached raw allowance and only recompute local approval readiness.
 - Approve receipt updates or invalidates allowance cache.
 - Native token and native-wrap mode skip allowance.
@@ -561,7 +575,7 @@ export interface AllowanceReadinessState {
 Rules:
 
 - The read itself may use existing `readErc20Allowance()`.
-- It must not be part of selection aggregate3 or RouteFi amount aggregate3.
+- It must not be part of selection aggregate3, RouteFi amount aggregate3, or FourMeme amount aggregate3.
 - `needApprove` is derived locally after quote decode using cached allowance.
 - Only approve receipt or account/token/spender change invalidates the cache.
 
@@ -584,11 +598,15 @@ git commit -m "feat: read swap allowance once per spender"
 
 ---
 
-## Task 8: Preserve Internal Mode Handoff
+## Task 8: Implement FourMeme Mode Initialization and Amount Refresh
 
 **Files:**
 - Modify: `src/pages/swap/SwapPage.tsx`
+- Modify: `src/quotes/internal/fourmeme-quote-source.ts`
 - Modify: `src/quotes/internal/internal-pool-resolver.ts`
+- Create: `src/swap/fourmeme-mode.ts`
+- Test: `src/tests/fourmeme-mode.test.ts`
+- Test: `src/tests/fourmeme-quote-source.test.ts`
 - Test: `src/tests/swap-page.test.tsx`
 - Test: `src/tests/internal-pool-resolver.test.ts`
 
@@ -597,45 +615,100 @@ git commit -m "feat: read swap allowance once per spender"
 Add tests proving:
 
 - Selection orchestrator can resolve `fourmeme`, `flap`, and `openfour`.
-- Internal modes do not run RouteFi init or RouteFi amount refresh.
-- Existing internal quote flow still works after mode state is introduced.
-- Internal token selection still performs raised-token correction when existing code requires it.
+- FourMeme mode does not run RouteFi init, RouteFi amount refresh, or Handler tax simulation.
+- `fourmeme:init` reads `_tokenInfos(mainToken)` for raised-token confirmation.
+- FourMeme raised-token correction still replaces the other selected token when `_tokenInfos.quote` differs from the current raised token.
+- Existing exit-internal-mode logic is preserved when the user switches away from an internal token pair.
+- `fourmeme:init` requests allowance readiness for FourMeme contract spender when input token is ERC20.
+- Amount changes do not re-read allowance; they compare against cached raw allowance.
+- FourMeme amount refresh starts only when amount exists and stops when amount is empty.
+- Each FourMeme amount refresh tick executes one direct aggregate3.
+- buy exactIn aggregate3 contains `_tokenInfos(mainToken)` and `tryBuy(mainToken, 0, inputAmount)`.
+- buy exactOut aggregate3 contains `_tokenInfos(mainToken)` and `tryBuy(mainToken, outputAmount, 0)`.
+- sell exactIn aggregate3 contains `_tokenInfos(mainToken)` and `trySell(mainToken, inputAmount)`.
+- sell exactOut aggregate3 contains `_tokenInfos(mainToken)` only, then locally computes `inputAmount = outputAmount * 1e18 / lastPrice`; `lastPrice <= 0` returns the existing no-preview quote state.
+- Flap and OpenFour continue as mode handoff only in this plan.
 
 **Step 2: Run failing tests**
 
 Run:
 
 ```bash
-pnpm test:unit src/tests/swap-page.test.tsx src/tests/internal-pool-resolver.test.ts
+pnpm test:unit src/tests/fourmeme-mode.test.ts src/tests/fourmeme-quote-source.test.ts src/tests/swap-page.test.tsx src/tests/internal-pool-resolver.test.ts
 ```
 
-Expected: FAIL until mode handoff is wired.
+Expected: FAIL until FourMeme mode plans and wiring exist.
 
-**Step 3: Implement handoff**
+**Step 3: Implement FourMeme read plans**
 
-Wire internal modes to existing internal source paths without optimizing their quote RPC yet:
+Create:
 
-- `fourmeme:init` calls existing FourMeme source path.
-- `flap:init` calls existing Flap source path.
-- `openfour:init` calls existing OpenFour source path.
+```ts
+export function buildFourMemeInitPlan(input: FourMemeModeInput): AggregateReadPlan;
+export function buildFourMemeAmountRefreshPlan(input: FourMemeAmountRefreshInput): AggregateReadPlan;
+export function decodeFourMemeAmountRefresh(input: FourMemeAmountRefreshDecodeInput): QuoteResult;
+```
+
+Rules:
+
+- `buildFourMemeInitPlan()` includes `_tokenInfos(mainToken)` only.
+- `buildFourMemeAmountRefreshPlan()` always includes `_tokenInfos(mainToken)`.
+- For buy exactIn, add `tryBuy(mainToken, 0n, inputAmount)`.
+- For buy exactOut, add `tryBuy(mainToken, outputAmount, 0n)`.
+- For sell exactIn, add `trySell(mainToken, inputAmount)`.
+- For sell exactOut, do not add `trySell`; decode `_tokenInfos.lastPrice` and keep the current compatibility formula:
+
+```ts
+const requiredInputAmount = (outputAmount * 10n ** 18n) / lastPrice;
+const maxInputAmount = applyMaxSlippageValue(requiredInputAmount, slippageBps);
+```
+
+- Reuse existing `FourMemeRawQuote` shape so `buildInternalFinalQuote()` and existing submit logic continue to work.
+- Execute amount refresh with `executeAggregateReadPlan({ source: 'fourmeme:amount-refresh' })`.
+- `lastPrice <= 0n` throws or maps to the existing `swap.noPreviewQuote` UI state.
+
+**Step 4: Wire FourMeme mode**
+
+When `activeSwapMode === 'fourmeme'`:
+
+- Run `fourmeme:init` once per `{ chainId, inputToken, outputToken, mainToken }`.
+- Decode `_tokenInfos` and preserve raised-token auto correction.
+- Preserve the current exit-internal-mode behavior when the pair no longer matches an internal token flow.
+- Request allowance readiness once with `spender = getFourMemeContracts(chainId).contract` when input token is ERC20.
+- If no amount exists, unregister FourMeme amount refresh.
+- If amount exists, register one `globalRefreshScheduler` task with `intervalMs = 1500`.
+- Decode all aggregate3 results first, then update quote UI after stale context checks.
+
+For the other internal modes:
+
+- `flap:init` keeps the existing Flap source path.
+- `openfour:init` keeps the existing OpenFour source path.
 - Do not call Handler tax simulation for internal modes.
-- Keep this code behind clear mode branches so a later internal aggregate plan can replace each branch.
+- Keep Flap and OpenFour behind clear mode branches so later plans can optimize them separately.
 
-**Step 4: Run tests**
+**Step 5: Remove registry selection from FourMeme refresh path**
+
+Stop calling `QuoteSourceRegistry.select()` / `FourMemeQuoteSource.supports()` from FourMeme amount refresh:
+
+- The selection orchestrator owns mode detection.
+- FourMeme refresh receives `InternalPoolMatch` / mode context from selection.
+- Keep or delete registry code only after `rg "QuoteSourceRegistry|\\.supports\\(" src tests` confirms no remaining required callers.
+
+**Step 6: Run tests**
 
 Run:
 
 ```bash
-pnpm test:unit src/tests/swap-page.test.tsx src/tests/internal-pool-resolver.test.ts
+pnpm test:unit src/tests/fourmeme-mode.test.ts src/tests/fourmeme-quote-source.test.ts src/tests/swap-page.test.tsx src/tests/internal-pool-resolver.test.ts
 ```
 
 Expected: PASS.
 
-**Step 5: Commit**
+**Step 7: Commit**
 
 ```bash
-git add src/pages/swap/SwapPage.tsx src/quotes/internal/internal-pool-resolver.ts src/tests/swap-page.test.tsx src/tests/internal-pool-resolver.test.ts
-git commit -m "refactor: route swap modes through selection orchestrator"
+git add src/pages/swap/SwapPage.tsx src/quotes/internal/fourmeme-quote-source.ts src/quotes/internal/internal-pool-resolver.ts src/swap/fourmeme-mode.ts src/tests/fourmeme-mode.test.ts src/tests/fourmeme-quote-source.test.ts src/tests/swap-page.test.tsx src/tests/internal-pool-resolver.test.ts
+git commit -m "feat: refresh fourmeme mode with aggregate reads"
 ```
 
 ---
@@ -710,9 +783,10 @@ Document:
 - Selection orchestrator aggregate3 contents.
 - RouteFi init aggregate3 contents.
 - RouteFi amount refresh aggregate3 contents.
+- FourMeme init and amount refresh aggregate3 contents.
 - Allowance one-shot event is independent.
 - Native-wrap mode price interval.
-- Internal modes are handed off but not yet internally optimized.
+- FourMeme is optimized in this plan; Flap and OpenFour are handed off but not yet internally optimized.
 
 **Step 2: Run verification commands**
 
@@ -720,6 +794,7 @@ Run:
 
 ```bash
 pnpm test:unit src/tests/swap-mode-orchestrator.test.ts src/tests/routefi-mode-init.test.ts src/tests/routefi-amount-refresh.test.ts src/tests/allowance-readiness.test.ts src/tests/swap-page.test.tsx
+pnpm test:unit src/tests/fourmeme-mode.test.ts src/tests/fourmeme-quote-source.test.ts
 pnpm build
 pnpm run check:prod-logs
 ```
@@ -743,6 +818,9 @@ Using Chrome:
 5. Enter amount and verify each `routefi:amount-refresh` tick maps to one `aggregate3:start` with Handler price + RouteFi quote only.
 6. Clear amount and verify routefi amount refresh stops.
 7. Verify allowance read occurs at most once per `{ chainId, account, tokenIn, spender }`.
+8. Select a FourMeme pair and verify `fourmeme:init` reads `_tokenInfos` and triggers allowance readiness once.
+9. Enter FourMeme buy/sell amounts and verify each `fourmeme:amount-refresh` tick maps to one `aggregate3:start` with the expected `_tokenInfos` + `tryBuy` / `trySell` shape.
+10. For FourMeme sell exactOut, verify the aggregate3 only reads `_tokenInfos` and uses `lastPrice` to calculate the required input amount.
 
 **Step 4: Commit**
 
@@ -769,5 +847,9 @@ git commit -m "docs: document swap mode orchestrator events"
 - Each RouteFi amount refresh tick emits exactly one normal `aggregate3` with Handler price + RouteFi quote only.
 - Allowance is an independent one-shot readiness event and does not repeat on every amount refresh.
 - Native-wrap mode runs only its 1500ms native price refresh and no RouteFi quote.
-- Internal modes are selected by the orchestrator and handed to existing internal flow.
+- FourMeme mode initialization reads `_tokenInfos` for raised-token confirmation and triggers allowance readiness with the FourMeme spender.
+- FourMeme amount refresh uses one 1500ms aggregate3 and stops when amount is empty.
+- FourMeme sell exactOut keeps the explicit `lastPrice` compatibility formula and does not call `trySell`.
+- Flap and OpenFour are selected by the orchestrator and handed to existing internal flow.
+- `QuoteSourceRegistry.select()` / `supports()` are not used by the new swap-refresh main path.
 - `pnpm build`, targeted `pnpm test:unit`, and `pnpm run check:prod-logs` pass.
