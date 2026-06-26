@@ -53,6 +53,10 @@ function now(): number {
   return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
 }
 
+function byteLength(hex: Hex): number {
+  return hex === '0x' ? 0 : Math.max(0, (hex.length - 2) / 2);
+}
+
 export async function valueMulticall(input: {
   chainId: number;
   calls: readonly ValueMulticallItem[];
@@ -65,11 +69,18 @@ export async function valueMulticall(input: {
   const totalValue = input.calls.reduce((sum, call) => sum + call.value, 0n);
   const startedAt = now();
   if (__DEV_EVENT_LOG__) {
-    logDevEvent('value-multicall', 'call:start', () => ({
+    logDevEvent('value-multicall', 'aggregate3Value:start', () => ({
       chainId: input.chainId,
-      target: multicall3,
+      multicall3,
       itemCount: input.calls.length,
       totalValueWei: totalValue.toString(),
+      items: input.calls.map((call, index) => ({
+        index,
+        target: call.target,
+        allowFailure: call.allowFailure,
+        valueWei: call.value.toString(),
+        callDataBytes: byteLength(call.callData),
+      })),
     }));
   }
   const data = encodeFunctionData({
@@ -93,9 +104,9 @@ export async function valueMulticall(input: {
     });
     if (!response.data || response.data === '0x') {
       if (__DEV_EVENT_LOG__) {
-        logDevEvent('value-multicall', 'call:end', () => ({
+        logDevEvent('value-multicall', 'aggregate3Value:end', () => ({
           chainId: input.chainId,
-          target: multicall3,
+          multicall3,
           itemCount: input.calls.length,
           totalValueWei: totalValue.toString(),
           successCount: 0,
@@ -111,9 +122,9 @@ export async function valueMulticall(input: {
       data: response.data,
     }) as ValueMulticallResult[];
     if (__DEV_EVENT_LOG__) {
-      logDevEvent('value-multicall', 'call:end', () => ({
+      logDevEvent('value-multicall', 'aggregate3Value:end', () => ({
         chainId: input.chainId,
-        target: multicall3,
+        multicall3,
         itemCount: input.calls.length,
         totalValueWei: totalValue.toString(),
         successCount: results.filter((result) => result.success).length,
@@ -124,9 +135,9 @@ export async function valueMulticall(input: {
     return results;
   } catch (error) {
     if (__DEV_EVENT_LOG__) {
-      logDevEvent('value-multicall', 'call:error', () => ({
+      logDevEvent('value-multicall', 'aggregate3Value:error', () => ({
         chainId: input.chainId,
-        target: multicall3,
+        multicall3,
         itemCount: input.calls.length,
         totalValueWei: totalValue.toString(),
         durationMs: Math.round(now() - startedAt),

@@ -3,6 +3,7 @@ export type DevEventScope =
   | 'selection-prewarm'
   | 'multicall'
   | 'value-multicall'
+  | 'timer'
   | 'rpc-selection'
   | 'handler-tax'
   | 'handler-price'
@@ -12,13 +13,6 @@ export type DevEventScope =
 
 export type DevEventPayload = Record<string, unknown>;
 export type DevEventPayloadFactory = () => DevEventPayload;
-
-const DEFAULT_SCOPES = new Set<DevEventScope>([
-  'swap-refresh',
-  'multicall',
-  'value-multicall',
-  'rpc-selection',
-]);
 
 function readScopeFilter(): string | undefined {
   try {
@@ -30,7 +24,8 @@ function readScopeFilter(): string | undefined {
 
 function isScopeEnabled(scope: DevEventScope): boolean {
   const filter = readScopeFilter()?.trim();
-  if (!filter) return DEFAULT_SCOPES.has(scope);
+  // 开发环境默认打印全部事件；localStorage 只作为临时缩小调试范围的可选过滤器。
+  if (!filter) return true;
   if (filter === '*') return true;
   return filter
     .split(',')

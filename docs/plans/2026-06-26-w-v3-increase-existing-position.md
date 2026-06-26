@@ -68,7 +68,7 @@ Expected: worktree may contain prior docs/V4 cleanup changes.
 Run after reviewing scope:
 
 ```powershell
-git add AGENTS.md docs src
+git add docs/project-rules.md docs src
 git commit -m "chore: sync W project boundaries"
 ```
 

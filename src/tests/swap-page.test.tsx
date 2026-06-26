@@ -920,6 +920,28 @@ describe('SwapPage quote timing', () => {
     expect(handlerPricesMock).not.toHaveBeenCalled();
   });
 
+  it('does not emit swap-refresh ticks while only tokens are selected', async () => {
+    localStorage.setItem('w.debugScopes', 'swap-refresh');
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} wallet={undefined} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    debug.mockClear();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3600);
+    });
+    await flushEffects();
+
+    expect(debug).not.toHaveBeenCalledWith(
+      '[w-debug:swap-refresh]',
+      'tick:end',
+      expect.anything(),
+    );
+    debug.mockRestore();
+  });
+
   it('refreshes Handler prices in the first swap-refresh run after amount debounce', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);

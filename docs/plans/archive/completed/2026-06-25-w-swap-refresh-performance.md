@@ -30,6 +30,7 @@
 - 2026-06-26 验收修复：主动授权预检和当前选择余额 dirty 任务不再在 SwapPage effect 内立即抢跑链上请求，只标记 dirty key，统一等待下一次 `swap-refresh` 1200ms tick 执行；相关单测已改为 0ms 不触发、1200ms 触发一次、同 key 后续 tick 不重复。
 - 2026-06-26 浏览器验收修复：输入金额后发现 RouteFi quote 与 Handler 当前价虽然同属 `swap-refresh`，但普通 `aggregate3` 队列 0ms flush 会把相差几毫秒入队的两个 item 拆成两个 RPC；已将 `queueReadMulticall` 改为 16ms 合批窗口，并新增短延迟入队仍合并为一次 aggregate3 的单测。
 - 2026-06-26 验收修复：首笔 quote 不再独立调用 `requestQuoteFromRegistry`；输入金额只负责生成 `currentQuoteKey` 和 loading 状态，200ms debounce 到期后触发 `swap-refresh` 首跑。当前选择余额 dirty 和主动授权预检 dirty 会尽量在首次 `swap-refresh` 中进入同一个 `queueReadMulticall aggregate3`：ERC20/native 余额改走 queued read，native 使用 Multicall3 `getEthBalance(address)`；授权预检随本 tick 并发启动，由 `buildFinalQuoteForSource` 内部的 allowance 读取进入 queued read，完成后再做上下文校验并更新 UI。
+- 2026-06-26 开发日志验收修复：`swap-refresh` 不再因为只选好上下币、但没有输入金额而注册 1200ms 空 tick；只有存在正式金额刷新任务，或余额 / 授权预检 dirty 子任务未完成时才启用。dirty 子任务执行完成后，调度器 `enabled()` 会阻止后续空 tick，避免控制台持续打印 `[w-debug:swap-refresh] tick:end`。
 - 已将测税前置 quote 并入 selection idle 入口：上下币非常用 token 会在选币/首屏恢复后预热 `0.001 BNB -> token` 的 `buyExpectedOut`，RouteFi tax 模拟会优先消费该结果；输入金额变化不会重置 selection-prewarm 状态。
 - 已将 RouteFi tax 模拟绑定到稳定 selection/account key；同一上下币、account 和测税前置 quote key 已完成后，后续 quote 周期刷新不再重复进入 tax loading，也不重复调用 `simulateTokenTaxes`。
 - 已将缺失 metadata 预热并入 selection idle 入口：只对当前上下币中非原生且缺少 `name` 的 token 执行批量 metadata 读取并写入缓存，不强制替换当前选币对象，避免因为展示字段补齐导致 selection-prewarm 重跑。

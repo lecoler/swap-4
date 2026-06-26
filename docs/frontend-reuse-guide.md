@@ -11,6 +11,39 @@
 - 通用展示组件放在 `src/components`，领域逻辑放在对应业务目录，例如流动性逻辑放在 `src/liquidity`。
 - 页面文件只保留页面编排、少量状态衔接和业务入口，不再堆叠可复用的计算或交易细节。
 - 新增或调整共享组件、hook、工具方法后，同步更新本文档。
+- 修改前先搜 `docs/project-rules.md`、本文档和 `docs/project-status.md`，确认是否已有项目边界或全局入口；没有明确理由时不要在页面内重写调度、日志、Multicall、RPC、Handler、交易通知、历史记录或弹层基础设施。
+
+## 复用红线
+
+| 能力 | 必须复用 | 不要重新实现 |
+| --- | --- | --- |
+| 开发调试日志 | `src/debug/dev-event-log.ts` 的 `logDevEvent`，调用点放在 `if (__DEV_EVENT_LOG__)` 内 | 不要直接在业务代码写 `console.debug/log/info/warn`，不要新增第二套 logger、scope 存储 key 或 runtime no-op logger |
+| 全局刷新计时器 | `src/scheduler/global-refresh-scheduler.ts` 的 `globalRefreshScheduler.register()` / `runNow()` | 不要在页面内新增独立 `setInterval` / 循环 timeout 来轮询 quote、price、balance、allowance |
+| 空闲预热 | `requestRefreshIdleCallback()` | 不要直接散落 `requestIdleCallback` / `setTimeout` 预热逻辑，避免首屏阶段重复触发链上请求 |
+| 普通链上读取合批 | `queueReadMulticall()` / `readMulticall()` | 不要为 RouteFi quote、Handler 现价、allowance 等普通读取单独发多个 `readContract`，除非测试注入或协议限制明确要求 |
+| 带 value 的测税合批 | `valueMulticall()` | 不要把 `simulateTokenTaxes` 塞进普通 `aggregate3`；测税需要 `aggregate3Value` 和显式 `0.001 BNB` value |
+| RPC 节点选择 | `startRpcSelection()` / `createPublicReadClient()` | 不要在业务模块内临时 new public client 或自行测速；钱包交易仍走钱包 provider |
+| Handler 池子/价格/税 | `detectHandlerPoolTypes()`、`getHandlerTokenPrices()`、`simulateHandlerTokenTaxes()` | 不要恢复前端 owner/token0/token1/getReserves/slot0/liquidity 作为池子类型判断；普通 Swap 当前价和测税都走 Handler |
+| Swap 按钮和提交状态 | `resolveSubmitState()`、`SwapPanel` | 不要在页面内复制主按钮禁用文案、阻断原因和 preview loading 规则 |
+| 交易通知和历史 | `notifyTxSubmitted()` / `notifyTx()`、`saveTradeRecord()` | 不要每个页面单独实现 toast、hash 复制、区块浏览器跳转或本地历史存储 |
+| 弹层壳和懒加载 | `BaseDialog`、`useLazyComponent()` | 不要新增不同风格的基础弹层或手写重复 lazy state 管理 |
+| 金额与单位转换 | `src/swap/amount.ts`、`safeDecimalToUnits()` | 不要手写 decimal/BigInt 转换，避免精度和小数位处理分叉 |
+| 代币选择与注册表 | `TokenSelector`、`applyTokenPairSelection()`、`buildTokenRegistry()` | 不要在页面内复制导入代币、常用代币、上下币去重和反选逻辑 |
+
+## 全局事件与调度入口
+
+| 事件 / 队列 | 统一入口 | 默认行为 | 复用要求 |
+| --- | --- | --- | --- |
+| `timer` dev event | `logDevEvent('timer', ...)` | 开发环境默认输出 task 注册、排期、tick、skip、runNow、idle scheduled/run/cancel | 新增调度器事件必须扩展 `DevEventScope` 或复用现有 `timer` scope，并同步 `scripts/assert-no-dev-event-log.mjs` 禁止标记 |
+| `swap-refresh` dev event | `logDevEvent('swap-refresh', ...)` | 开发环境默认输出 Swap 刷新 tick start/end/error | 新增 Swap 高频读取应挂到既有 `runSwapRefresh` 或 scheduler dirty 子任务，不新增页面级轮询 |
+| `multicall` dev event | `queueReadMulticall()` 内部统一打印 `aggregate3:queue:item/start/end/error` | 普通读取默认进入 16ms 合批窗口 | RouteFi quote、Handler 价格、allowance、余额 dirty 读取优先进入该队列 |
+| `value-multicall` dev event | `valueMulticall()` 内部统一打印 `aggregate3Value:start/end/error` | Handler 测税批量带 value 执行 | 只用于需要 `msg.value` 的 `eth_call`，普通读不要走这个队列 |
+| `rpc-selection` dev event | `startRpcSelection()` | 首次启动测速一次，开发环境默认输出候选节点、耗时、选中节点和完整 URL | 后续多 RPC 节点能力继续扩展这里，不在业务层插入节点选择 |
+| `handler-tax` dev event | `simulateHandlerTokenTaxes()` | selection / 前置 quote 后触发一次，内盘与常用代币按规则过滤 | 不要给内盘 token 调 Handler 测税；内盘税率走各自 source/合约读取结果 |
+| `handler-price` dev event | `getHandlerTokenPrices()` | Swap 当前 USD 价由 Handler 批量获取并进入普通 Multicall3 | 不要恢复第三方价格 API 作为当前 Swap 价格来源 |
+| `quote` dev event | `RouteFiOnchainQuoteSource` | RouteFi quote start/end/error 只做开发观测 | 不要为 quote timing 新增独立 logger 或旧 `quote-timing` 工具 |
+
+开发环境 dev event 默认全部输出，不需要手动执行 `localStorage` 启动代码；`w.debugScopes` 只用于临时缩小输出范围。生产构建必须继续通过 `__DEV_EVENT_LOG__` 静态剔除，并通过 `npm run check:prod-logs` 扫描。
 
 ## 新页面接入检查
 

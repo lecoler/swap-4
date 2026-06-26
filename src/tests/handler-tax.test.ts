@@ -224,6 +224,52 @@ describe('handler tax simulation', () => {
     );
   });
 
+  it('logs aggregate3Value details when value-multicall scope is enabled', async () => {
+    localStorage.setItem('w.debugScopes', 'value-multicall');
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    const returnData = taxError([7, 0, 1000n, 950n, 2000n, 1900n, 100n, 100n]).data;
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: aggregate3ValueAbi,
+        functionName: 'aggregate3Value',
+        result: [{ success: false, returnData }],
+      }),
+    });
+
+    await simulateHandlerTokenTaxes({
+      chainId: 56,
+      tokenIn: bnb,
+      tokenOut: taxedToken,
+      targetTokens: [taxedToken],
+      client: { call },
+      buyExpectedOutByToken: {
+        [taxedToken.address.toLowerCase()]: 1000n,
+      },
+    });
+
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:value-multicall]',
+      'aggregate3Value:start',
+      expect.objectContaining({
+        chainId: 56,
+        itemCount: 1,
+        totalValueWei: HANDLER_TAX_SAMPLE_WEI.toString(),
+        items: expect.arrayContaining([
+          expect.objectContaining({
+            target: expect.any(String),
+            valueWei: HANDLER_TAX_SAMPLE_WEI.toString(),
+          }),
+        ]),
+      }),
+    );
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:value-multicall]',
+      'aggregate3Value:end',
+      expect.objectContaining({ chainId: 56, itemCount: 1, failureCount: 1 }),
+    );
+    debug.mockRestore();
+  });
+
   it('uses prewarmed buy expected out when provided for batch tax simulations', async () => {
     const returnData = taxError([7, 0, 1000n, 950n, 2000n, 1900n, 100n, 100n]).data;
     const call = vi.fn().mockResolvedValue({

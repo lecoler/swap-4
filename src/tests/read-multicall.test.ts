@@ -109,12 +109,21 @@ describe('readMulticall', () => {
 
     expect(debug).toHaveBeenCalledWith(
       '[w-debug:multicall]',
-      'flush:start',
-      expect.objectContaining({ chainId: 56, itemCount: 1 }),
+      'aggregate3:start',
+      expect.objectContaining({
+        chainId: 56,
+        itemCount: 1,
+        items: expect.arrayContaining([
+          expect.objectContaining({
+            target: '0x1111111111111111111111111111111111111111',
+            callDataBytes: 2,
+          }),
+        ]),
+      }),
     );
     expect(debug).toHaveBeenCalledWith(
       '[w-debug:multicall]',
-      'flush:end',
+      'aggregate3:end',
       expect.objectContaining({ chainId: 56, itemCount: 1, successCount: 1 }),
     );
   });

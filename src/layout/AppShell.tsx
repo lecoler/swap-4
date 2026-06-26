@@ -98,7 +98,7 @@ export function AppShell() {
     return requestRefreshIdleCallback(() => {
       // 首屏空闲时预热默认 gas 价，设置弹层后续打开可直接复用缓存。
       void preloadDefaultGasPriceWei(chainId);
-    }, 1500, 1000);
+    }, 1500, 1000, 'idle-gas-preload');
   }, [chainId]);
 
   useEffect(() => {

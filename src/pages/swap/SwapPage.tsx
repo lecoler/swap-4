@@ -93,7 +93,7 @@ const loadRouteFiAdvancedRouteDialog = () =>
 
 function scheduleSeedQuoteWarmup(callback: () => void): () => void {
   // seed 预询价保留“用户输入前预热”的价值，但让浏览器先完成首屏渲染和高优先级交互。
-  return requestRefreshIdleCallback(callback, SEED_QUOTE_IDLE_TIMEOUT_MS, SEED_QUOTE_FALLBACK_DELAY_MS);
+  return requestRefreshIdleCallback(callback, SEED_QUOTE_IDLE_TIMEOUT_MS, SEED_QUOTE_FALLBACK_DELAY_MS, 'selection-prewarm');
 }
 
 function unavailableHandlerTaxResult(): HandlerTaxResult {
@@ -747,7 +747,28 @@ export function SwapPage(props: SwapPageProps) {
   }, [tokenPriceKey]);
 
   useEffect(() => {
-    if (!activePriceTokens.length && (!pollingQuoteContext || !currentQuoteKey)) return undefined;
+    const hasPendingBalanceDirty = () => Boolean(balanceDirtyKey && balanceDirtyKeyRef.current !== balanceDirtyKey);
+    const hasPendingReadinessPrecheck = () => Boolean(readinessPrecheckKey && readinessPrecheckKeyRef.current !== readinessPrecheckKey);
+    const hasAmountRefreshWork = hasActiveAmount && (
+      Boolean(tokenPriceKey) ||
+      Boolean(pollingQuoteContext && currentQuoteKey)
+    );
+    const hasSwapRefreshWork = () => hasAmountRefreshWork || hasPendingBalanceDirty() || hasPendingReadinessPrecheck();
+
+    // 当前价只跟随 swap-refresh 批次刷新，避免输入金额时额外产生独立 Handler 价格请求。
+    // 授权预检和余额都是 swap-refresh 的 dirty 子任务，只标记状态，不在 effect 内额外抢跑链上请求。
+    if (!readinessPrecheckKey) readinessPrecheckKeyRef.current = '';
+    if (!balanceDirtyKey) {
+      balanceDirtyKeyRef.current = '';
+      setPayBalance(undefined);
+      setReceiveBalance(undefined);
+    } else if (balanceDirtyKeyRef.current !== balanceDirtyKey) {
+      // 余额是 swap-refresh 的 dirty 子任务；选币/钱包变化或显式刷新 key 变化时只读一次。
+      setPayBalance(undefined);
+      setReceiveBalance(undefined);
+    }
+
+    if (!hasSwapRefreshWork()) return undefined;
 
     let stopped = false;
     let quoteController: AbortController | undefined;
@@ -942,22 +963,11 @@ export function SwapPage(props: SwapPageProps) {
       }
     };
 
-    // 当前价只跟随 swap-refresh 批次刷新，避免输入金额时额外产生独立 Handler 价格请求。
-    // 授权预检和余额都是 swap-refresh 的 dirty 子任务，只标记状态，不在 effect 内额外抢跑链上请求。
-    if (!readinessPrecheckKey) readinessPrecheckKeyRef.current = '';
-    if (!balanceDirtyKey) {
-      balanceDirtyKeyRef.current = '';
-      setPayBalance(undefined);
-      setReceiveBalance(undefined);
-    } else if (balanceDirtyKeyRef.current !== balanceDirtyKey) {
-      // 余额是 swap-refresh 的 dirty 子任务；选币/钱包变化或显式刷新 key 变化时只读一次。
-      setPayBalance(undefined);
-      setReceiveBalance(undefined);
-    }
     const handle = globalRefreshScheduler.register({
       id: `swap-refresh:${chainId}:${tokenPriceKey || 'no-price'}:${currentQuoteKey || 'no-quote'}`,
       intervalMs,
       run: runSwapRefresh,
+      enabled: hasSwapRefreshWork,
       visibleOnly: true,
       runImmediately: false,
       skipIfInFlight: true,

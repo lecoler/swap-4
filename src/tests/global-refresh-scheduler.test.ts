@@ -8,11 +8,13 @@ function setDocumentHidden(hidden: boolean): void {
 
 describe('GlobalRefreshScheduler', () => {
   beforeEach(() => {
+    localStorage.clear();
     vi.useFakeTimers();
     setDocumentHidden(false);
   });
 
   afterEach(() => {
+    localStorage.clear();
     vi.useRealTimers();
     setDocumentHidden(false);
   });
@@ -130,14 +132,46 @@ describe('GlobalRefreshScheduler', () => {
     expect(run).toHaveBeenCalledOnce();
     scheduler.dispose();
   });
+
+  it('logs timer task lifecycle when timer scope is enabled', async () => {
+    localStorage.setItem('w.debugScopes', 'timer');
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    const scheduler = new GlobalRefreshScheduler();
+    const run = vi.fn();
+
+    scheduler.register({ id: 'swap-refresh:test', intervalMs: 100, run });
+
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:timer]',
+      'task:register',
+      expect.objectContaining({ id: 'swap-refresh:test', intervalMs: 100 }),
+    );
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:timer]',
+      'task:run:start',
+      expect.objectContaining({ id: 'swap-refresh:test' }),
+    );
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:timer]',
+      'task:run:end',
+      expect.objectContaining({ id: 'swap-refresh:test', status: 'fulfilled' }),
+    );
+
+    scheduler.dispose();
+    debug.mockRestore();
+  });
 });
 
 describe('requestRefreshIdleCallback', () => {
   beforeEach(() => {
+    localStorage.clear();
     vi.useFakeTimers();
   });
 
   afterEach(() => {
+    localStorage.clear();
     vi.useRealTimers();
   });
 
@@ -154,5 +188,32 @@ describe('requestRefreshIdleCallback', () => {
     expect(callback).toHaveBeenCalledOnce();
     cancel();
     Object.defineProperty(window, 'requestIdleCallback', { configurable: true, value: restore });
+  });
+
+  it('logs idle fallback scheduling when timer scope is enabled', async () => {
+    localStorage.setItem('w.debugScopes', 'timer');
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    const callback = vi.fn();
+    const restore = window.requestIdleCallback;
+    Object.defineProperty(window, 'requestIdleCallback', { configurable: true, value: undefined });
+
+    const cancel = requestRefreshIdleCallback(callback, 250, 100, 'selection-prewarm');
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(callback).toHaveBeenCalledOnce();
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:timer]',
+      'idle:scheduled',
+      expect.objectContaining({ label: 'selection-prewarm', mode: 'timeout-fallback' }),
+    );
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:timer]',
+      'idle:run',
+      expect.objectContaining({ label: 'selection-prewarm', mode: 'timeout-fallback' }),
+    );
+
+    cancel();
+    Object.defineProperty(window, 'requestIdleCallback', { configurable: true, value: restore });
+    debug.mockRestore();
   });
 });

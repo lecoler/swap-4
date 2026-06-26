@@ -12,6 +12,18 @@ const forbidden = [
   '[rpc-selection]',
   '[quote-timing]',
   'VITE_DEBUG_QUOTE_TIMING',
+  'aggregate3:queue:item',
+  'aggregate3:start',
+  'aggregate3:end',
+  'aggregate3:error',
+  'aggregate3Value:start',
+  'aggregate3Value:end',
+  'aggregate3Value:error',
+  'task:register',
+  'task:run:start',
+  'task:run:end',
+  'idle:scheduled',
+  'idle:run',
 ];
 const scanExtensions = new Set(['.js', '.html', '.css', '.map']);
 

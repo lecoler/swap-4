@@ -67,6 +67,10 @@ function now(): number {
   return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
 }
 
+function byteLength(hex: Hex): number {
+  return hex === '0x' ? 0 : Math.max(0, (hex.length - 2) / 2);
+}
+
 export async function readMulticall(input: {
   chainId: number;
   calls: readonly ReadMulticallItem[];
@@ -118,10 +122,11 @@ export function queueReadMulticall(input: {
       reject,
     });
     if (__DEV_EVENT_LOG__) {
-      logDevEvent('multicall', 'queue:item', () => ({
+      logDevEvent('multicall', 'aggregate3:queue:item', () => ({
         chainId: input.chainId,
         target: item.target,
         allowFailure: item.allowFailure,
+        callDataBytes: byteLength(item.callData),
         queuedCount: queue.calls.length,
       }));
     }
@@ -142,12 +147,18 @@ async function flushReadQueue(chainId: number, queue: ReadQueue): Promise<void> 
   const pending = queue.calls.splice(0, queue.calls.length);
   if (!pending.length) return;
   const startedAt = now();
+  const multicall3 = getChain(chainId).multicall3Address;
   if (__DEV_EVENT_LOG__) {
-    logDevEvent('multicall', 'flush:start', () => ({
+    logDevEvent('multicall', 'aggregate3:start', () => ({
       chainId,
+      multicall3,
       itemCount: pending.length,
-      targets: pending.map((call) => call.item.target),
-      allowFailure: pending.map((call) => call.item.allowFailure),
+      items: pending.map((call, index) => ({
+        index,
+        target: call.item.target,
+        allowFailure: call.item.allowFailure,
+        callDataBytes: byteLength(call.item.callData),
+      })),
       queueDelayMs: Math.round(startedAt - Math.min(...pending.map((call) => call.enqueuedAt))),
     }));
   }
@@ -170,8 +181,9 @@ async function flushReadQueue(chainId: number, queue: ReadQueue): Promise<void> 
       call.resolve(result);
     });
     if (__DEV_EVENT_LOG__) {
-      logDevEvent('multicall', 'flush:end', () => ({
+      logDevEvent('multicall', 'aggregate3:end', () => ({
         chainId,
+        multicall3,
         itemCount: pending.length,
         successCount: results.filter((result) => result.success).length,
         failureCount: results.filter((result) => !result.success).length,
@@ -180,8 +192,9 @@ async function flushReadQueue(chainId: number, queue: ReadQueue): Promise<void> 
     }
   } catch (error) {
     if (__DEV_EVENT_LOG__) {
-      logDevEvent('multicall', 'flush:error', () => ({
+      logDevEvent('multicall', 'aggregate3:error', () => ({
         chainId,
+        multicall3,
         itemCount: pending.length,
         durationMs: Math.round(now() - startedAt),
         error: error instanceof Error ? error.message : String(error),

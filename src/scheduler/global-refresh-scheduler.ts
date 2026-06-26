@@ -1,3 +1,5 @@
+import { logDevEvent } from '../debug/dev-event-log';
+
 export interface RefreshTask {
   id: string;
   intervalMs: number;
@@ -39,11 +41,21 @@ function shouldSkipInFlight(task: RefreshTask): boolean {
   return task.skipIfInFlight !== false;
 }
 
+function roundDelay(ms: number): number {
+  return Math.max(0, Math.round(ms));
+}
+
 export class GlobalRefreshScheduler {
   private readonly tasks = new Map<string, RefreshTaskEntry>();
   private timer: number | undefined;
   private readonly onVisibilityChange = (): void => {
     const now = currentTime();
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('timer', 'visibility:change', () => ({
+        visible: isPageVisible(),
+        taskCount: this.tasks.size,
+      }));
+    }
     for (const entry of this.tasks.values()) {
       if (entry.task.visibleOnly && isPageVisible()) {
         entry.nextRunAt = now;
@@ -67,6 +79,17 @@ export class GlobalRefreshScheduler {
       inFlight: false,
     };
     this.tasks.set(task.id, entry);
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('timer', 'task:register', () => ({
+        id: task.id,
+        intervalMs: task.intervalMs,
+        runImmediately: Boolean(task.runImmediately),
+        visibleOnly: Boolean(task.visibleOnly),
+        skipIfInFlight: shouldSkipInFlight(task),
+        dependencyKey: entry.dependencyKey,
+        nextRunInMs: roundDelay(entry.nextRunAt - now),
+      }));
+    }
     this.scheduleNext();
 
     return {
@@ -89,6 +112,11 @@ export class GlobalRefreshScheduler {
       this.timer = undefined;
     }
     // 测试或全局重置时只清空业务任务，不移除 visibility 监听，避免 singleton 后续不可用。
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('timer', 'tasks:clear', () => ({
+        taskCount: this.tasks.size,
+      }));
+    }
     this.tasks.clear();
   }
 
@@ -103,17 +131,41 @@ export class GlobalRefreshScheduler {
       // token、账户、方向等依赖变化时重新排期；需要即时反馈的任务会立刻运行。
       existing.nextRunAt = task.runImmediately ? currentTime() : currentTime() + task.intervalMs;
     }
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('timer', 'task:update', () => ({
+        id,
+        intervalMs: task.intervalMs,
+        runImmediately: Boolean(task.runImmediately),
+        visibleOnly: Boolean(task.visibleOnly),
+        skipIfInFlight: shouldSkipInFlight(task),
+        dependencyChanged,
+        dependencyKey: existing.dependencyKey,
+        nextRunInMs: roundDelay(existing.nextRunAt - currentTime()),
+      }));
+    }
     this.scheduleNext();
   }
 
   private unregister(id: string): void {
-    this.tasks.delete(id);
+    const existed = this.tasks.delete(id);
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('timer', 'task:unregister', () => ({
+        id,
+        existed,
+        taskCount: this.tasks.size,
+      }));
+    }
     this.scheduleNext();
   }
 
   private runEntryNow(id: string): void {
     const entry = this.tasks.get(id);
     if (!entry) return;
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('timer', 'task:runNow', () => ({
+        id,
+      }));
+    }
     // 手动刷新通常来自交易提交、receipt 到达等明确事件，直接执行能避免再留下一个 0ms timer。
     this.runDueEntry(entry, currentTime());
     this.scheduleNext();
@@ -131,13 +183,36 @@ export class GlobalRefreshScheduler {
       if (entry.task.enabled && !entry.task.enabled()) continue;
       nearest = nearest === undefined ? entry.nextRunAt : Math.min(nearest, entry.nextRunAt);
     }
-    if (nearest === undefined) return;
-    this.timer = window.setTimeout(() => this.tick(), Math.max(0, nearest - now));
+    if (nearest === undefined) {
+      if (__DEV_EVENT_LOG__) {
+        logDevEvent('timer', 'schedule:idle', () => ({
+          taskCount: this.tasks.size,
+        }));
+      }
+      return;
+    }
+    const delayMs = Math.max(0, nearest - now);
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('timer', 'schedule:next', () => ({
+        delayMs: roundDelay(delayMs),
+        taskCount: this.tasks.size,
+      }));
+    }
+    this.timer = window.setTimeout(() => this.tick(), delayMs);
   }
 
   private tick(): void {
     this.timer = undefined;
     const now = currentTime();
+    const dueTaskIds = Array.from(this.tasks.values())
+      .filter((entry) => entry.nextRunAt <= now)
+      .map((entry) => entry.task.id);
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('timer', 'tick', () => ({
+        dueTaskIds,
+        taskCount: this.tasks.size,
+      }));
+    }
     for (const entry of this.tasks.values()) {
       if (entry.nextRunAt > now) continue;
       this.runDueEntry(entry, now);
@@ -149,39 +224,147 @@ export class GlobalRefreshScheduler {
     const task = entry.task;
     if (task.enabled && !task.enabled()) {
       entry.nextRunAt = now + task.intervalMs;
+      if (__DEV_EVENT_LOG__) {
+        logDevEvent('timer', 'task:skip', () => ({
+          id: task.id,
+          reason: 'disabled',
+          nextRunInMs: task.intervalMs,
+        }));
+      }
       return;
     }
-    if (task.visibleOnly && !isPageVisible()) return;
+    if (task.visibleOnly && !isPageVisible()) {
+      if (__DEV_EVENT_LOG__) {
+        logDevEvent('timer', 'task:skip', () => ({
+          id: task.id,
+          reason: 'hidden',
+        }));
+      }
+      return;
+    }
     if (entry.inFlight && shouldSkipInFlight(task)) {
       // 慢 RPC 未完成时跳过本轮，防止同一任务堆积多次链上请求。
       entry.nextRunAt = now + task.intervalMs;
+      if (__DEV_EVENT_LOG__) {
+        logDevEvent('timer', 'task:skip', () => ({
+          id: task.id,
+          reason: 'in-flight',
+          nextRunInMs: task.intervalMs,
+        }));
+      }
       return;
     }
 
+    const startedAt = currentTime();
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('timer', 'task:run:start', () => ({
+        id: task.id,
+        intervalMs: task.intervalMs,
+        dependencyKey: entry.dependencyKey,
+      }));
+    }
     try {
       const result = task.run();
       entry.nextRunAt = now + task.intervalMs;
       if (result && typeof result.then === 'function') {
         entry.inFlight = true;
-        result.finally(() => {
+        void result.then(
+          () => {
+            if (__DEV_EVENT_LOG__) {
+              logDevEvent('timer', 'task:run:end', () => ({
+                id: task.id,
+                status: 'fulfilled',
+                durationMs: roundDelay(currentTime() - startedAt),
+                nextRunInMs: task.intervalMs,
+              }));
+            }
+          },
+          (error) => {
+            if (__DEV_EVENT_LOG__) {
+              logDevEvent('timer', 'task:run:end', () => ({
+                id: task.id,
+                status: 'rejected',
+                durationMs: roundDelay(currentTime() - startedAt),
+                nextRunInMs: task.intervalMs,
+                error: error instanceof Error ? error.message : String(error),
+              }));
+            }
+          },
+        ).finally(() => {
           entry.inFlight = false;
           entry.nextRunAt = currentTime() + task.intervalMs;
           this.scheduleNext();
         });
+      } else if (__DEV_EVENT_LOG__) {
+        logDevEvent('timer', 'task:run:end', () => ({
+          id: task.id,
+          status: 'fulfilled',
+          durationMs: roundDelay(currentTime() - startedAt),
+          nextRunInMs: task.intervalMs,
+        }));
       }
-    } catch {
+    } catch (error) {
       entry.nextRunAt = now + task.intervalMs;
+      if (__DEV_EVENT_LOG__) {
+        logDevEvent('timer', 'task:run:end', () => ({
+          id: task.id,
+          status: 'thrown',
+          durationMs: roundDelay(currentTime() - startedAt),
+          nextRunInMs: task.intervalMs,
+          error: error instanceof Error ? error.message : String(error),
+        }));
+      }
     }
   }
 }
 
 export const globalRefreshScheduler = new GlobalRefreshScheduler();
 
-export function requestRefreshIdleCallback(callback: () => void, timeoutMs: number, fallbackDelayMs = timeoutMs): () => void {
+export function requestRefreshIdleCallback(
+  callback: () => void,
+  timeoutMs: number,
+  fallbackDelayMs = timeoutMs,
+  label = 'idle',
+): () => void {
   if (typeof window.requestIdleCallback === 'function') {
-    const handle = window.requestIdleCallback(callback, { timeout: timeoutMs });
-    return () => window.cancelIdleCallback?.(handle);
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('timer', 'idle:scheduled', () => ({
+        label,
+        mode: 'requestIdleCallback',
+        timeoutMs,
+      }));
+    }
+    const handle = window.requestIdleCallback(() => {
+      if (__DEV_EVENT_LOG__) {
+        logDevEvent('timer', 'idle:run', () => ({ label, mode: 'requestIdleCallback' }));
+      }
+      callback();
+    }, { timeout: timeoutMs });
+    return () => {
+      if (__DEV_EVENT_LOG__) {
+        logDevEvent('timer', 'idle:cancel', () => ({ label, mode: 'requestIdleCallback' }));
+      }
+      window.cancelIdleCallback?.(handle);
+    };
   }
-  const handle = window.setTimeout(callback, fallbackDelayMs);
-  return () => window.clearTimeout(handle);
+  if (__DEV_EVENT_LOG__) {
+    logDevEvent('timer', 'idle:scheduled', () => ({
+      label,
+      mode: 'timeout-fallback',
+      timeoutMs,
+      fallbackDelayMs,
+    }));
+  }
+  const handle = window.setTimeout(() => {
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('timer', 'idle:run', () => ({ label, mode: 'timeout-fallback' }));
+    }
+    callback();
+  }, fallbackDelayMs);
+  return () => {
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('timer', 'idle:cancel', () => ({ label, mode: 'timeout-fallback' }));
+    }
+    window.clearTimeout(handle);
+  };
 }

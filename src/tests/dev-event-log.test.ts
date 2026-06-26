@@ -10,15 +10,21 @@ describe('dev event log', () => {
     vi.restoreAllMocks();
   });
 
-  it('prints default core scopes when no runtime filter is configured', () => {
+  it('prints all scopes when no runtime filter is configured', () => {
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
 
     logDevEvent('swap-refresh', 'tick:start', { requestKey: 'quote:1' });
+    logDevEvent('timer', 'task:run:start', { id: 'swap-refresh' });
 
     expect(debug).toHaveBeenCalledWith(
       '[w-debug:swap-refresh]',
       'tick:start',
       expect.objectContaining({ requestKey: 'quote:1' }),
+    );
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:timer]',
+      'task:run:start',
+      expect.objectContaining({ id: 'swap-refresh' }),
     );
   });
 

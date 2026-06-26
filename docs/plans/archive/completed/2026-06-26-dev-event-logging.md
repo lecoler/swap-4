@@ -8,6 +8,8 @@
 
 **Tech Stack:** Vite 7、TypeScript、Preact、Vitest、Rollup/Vite production build、Context7 Vite 文档口径。
 
+**Implementation Supplement (2026-06-26):** 已追加 `timer` scope，用于观察全局调度器 task 注册、排期、tick、skip、runNow、idle callback scheduled/run/cancel 等计时器事件；普通 Multicall3 日志 action 已明确为 `aggregate3:queue:item` / `aggregate3:start` / `aggregate3:end` / `aggregate3:error`；带 value 的测税日志 action 已明确为 `aggregate3Value:start` / `aggregate3Value:end` / `aggregate3Value:error`。开发环境默认输出全部 dev event，不需要手动执行 `localStorage` 启动代码；`w.debugScopes` 只作为临时缩小输出范围的可选过滤器。生产扫描脚本已把这些新增 action 纳入禁止标记，避免调试日志字符串残留到 build 包。
+
 ---
 
 ## 背景与约束
@@ -54,6 +56,7 @@ export type DevEventScope =
   | 'selection-prewarm'
   | 'multicall'
   | 'value-multicall'
+  | 'timer'
   | 'rpc-selection'
   | 'handler-tax'
   | 'handler-price'
@@ -92,13 +95,13 @@ logDevEvent('swap-refresh', 'tick:start', expensivePayload());
 
 ## 日志输出规则
 
-开发环境默认开启，支持 runtime 过滤。
+开发环境默认开启并输出全部 scope，支持 runtime 可选过滤。
 
 过滤方式建议：
 
-- `localStorage.w.debugScopes = '*'`：显示全部。
-- `localStorage.w.debugScopes = 'swap-refresh,multicall,rpc-selection'`：只显示指定 scope。
-- 未配置时默认显示核心 scope：`swap-refresh,multicall,value-multicall,rpc-selection`。
+- 未配置时默认显示全部 scope，不需要手动启动。
+- `localStorage.w.debugScopes = '*'`：仍显示全部。
+- `localStorage.w.debugScopes = 'swap-refresh,multicall,rpc-selection'`：临时只显示指定 scope。
 - `VITE_DEV_EVENT_LOG=false` 时，开发 server 也关闭编译期日志。
 
 生产构建规则：
@@ -123,8 +126,9 @@ logDevEvent('swap-refresh', 'tick:start', expensivePayload());
 | --- | --- | --- |
 | `rpc-selection` | `probe:completed` / `probe:fallback` | `chainId`、`durationMs`、`candidates`、`results`、`selected`、完整 `url` |
 | `swap-refresh` | `tick:start` / `tick:end` / `quote:error` | `chainId`、`currentQuoteKey`、`tokenPriceKey`、`hasActiveAmount`、`durationMs` |
-| `multicall` | `queue:item` / `flush:start` / `flush:end` | `chainId`、`itemCount`、`targets`、`allowFailure`、`durationMs` |
-| `value-multicall` | `call:start` / `call:end` | `chainId`、`itemCount`、`totalValueWei`、`successCount`、`failureCount` |
+| `multicall` | `aggregate3:queue:item` / `aggregate3:start` / `aggregate3:end` / `aggregate3:error` | `chainId`、`multicall3`、`itemCount`、`items`、`allowFailure`、`callDataBytes`、`durationMs` |
+| `value-multicall` | `aggregate3Value:start` / `aggregate3Value:end` / `aggregate3Value:error` | `chainId`、`multicall3`、`itemCount`、`items`、`totalValueWei`、`successCount`、`failureCount` |
+| `timer` | `task:register` / `schedule:next` / `tick` / `task:skip` / `task:run:start` / `task:run:end` / `task:runNow` / `idle:scheduled` / `idle:run` / `idle:cancel` | `id`、`intervalMs`、`dependencyKey`、`delayMs`、`reason`、`durationMs`、`label` |
 | `handler-tax` | `simulate:start` / `simulate:end` | `chainId`、`targetTokens`、`sampleValueWei`、`durationMs` |
 | `handler-price` | `prices:start` / `prices:end` | `chainId`、`tokens`、`poolKinds`、`durationMs` |
 | `quote` | `routefi:start` / `routefi:end` / `routefi:error` | `chainId`、`quoteSide`、`tokenIn`、`tokenOut`、`requestKey`、`durationMs` |
@@ -252,7 +256,8 @@ git commit -m "chore: add dev event log build flag"
 
 测试目标：
 
-- 默认输出核心 scope。
+- 默认输出全部 scope。
+- 未设置 `localStorage.w.debugScopes` 时也输出全部 scope。
 - `localStorage.w.debugScopes='swap-refresh'` 时只输出 `swap-refresh`。
 - `localStorage.w.debugScopes='*'` 时输出全部。
 - payload function 只在 scope 命中时执行。
@@ -333,13 +338,6 @@ export type DevEventScope =
 export type DevEventPayload = Record<string, unknown>;
 export type DevEventPayloadFactory = () => DevEventPayload;
 
-const DEFAULT_SCOPES = new Set<DevEventScope>([
-  'swap-refresh',
-  'multicall',
-  'value-multicall',
-  'rpc-selection',
-]);
-
 function readScopeFilter(): string | undefined {
   try {
     return window.localStorage.getItem('w.debugScopes') ?? undefined;
@@ -349,9 +347,10 @@ function readScopeFilter(): string | undefined {
 }
 
 function isScopeEnabled(scope: DevEventScope): boolean {
-  const filter = readScopeFilter();
-  if (!filter) return DEFAULT_SCOPES.has(scope);
-  if (filter.trim() === '*') return true;
+  const filter = readScopeFilter()?.trim();
+  // 开发环境默认打印全部事件；localStorage 只作为临时缩小调试范围的可选过滤器。
+  if (!filter) return true;
+  if (filter === '*') return true;
   return filter
     .split(',')
     .map((item) => item.trim())
@@ -552,7 +551,7 @@ const runSwapRefresh = async () => {
 更新 `swap-page.test.tsx`：
 
 - spy `console.debug`。
-- `localStorage.w.debugScopes='swap-refresh'`。
+- 默认不设置 `localStorage.w.debugScopes` 也能看到 `swap-refresh`；如需隔离测试，可临时设置为 `swap-refresh`。
 - 输入金额并推进 `200ms`。
 - 断言出现 `tick:start` 和 `tick:end`。
 
@@ -594,9 +593,10 @@ git commit -m "feat: log swap refresh dev events"
 
 建议记录：
 
-- 入队 item：`queue:item`
-- flush 开始：`flush:start`
-- flush 结束：`flush:end`
+- 入队 item：`aggregate3:queue:item`
+- flush 开始：`aggregate3:start`
+- flush 结束：`aggregate3:end`
+- flush 失败：`aggregate3:error`
 
 字段：
 
@@ -611,8 +611,9 @@ git commit -m "feat: log swap refresh dev events"
 
 建议记录：
 
-- `call:start`
-- `call:end`
+- `aggregate3Value:start`
+- `aggregate3Value:end`
+- `aggregate3Value:error`
 
 字段：
 
@@ -897,13 +898,6 @@ Run:
 
 ```bash
 npm run dev
-```
-
-浏览器控制台执行：
-
-```js
-localStorage.setItem('w.debugScopes', '*')
-location.reload()
 ```
 
 Expected:
