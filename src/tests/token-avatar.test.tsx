@@ -1,7 +1,7 @@
 import { render } from '@testing-library/preact';
 import { describe, expect, it } from 'vitest';
 import { getTokenAsset } from '../assets/asset-manifest';
-import type { Token } from '../routefi/types';
+import type { Token } from '../domains/routefi/types';
 import { TokenAvatar } from '../components/TokenAvatar';
 
 const usdt: Token = {

@@ -1,4 +1,4 @@
-import type { Token } from '../routefi/types';
+import type { Token } from '../domains/routefi/types';
 
 export type LiquidityDexType =
   | 'pancake-v2'

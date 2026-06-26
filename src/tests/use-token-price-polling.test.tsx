@@ -2,9 +2,9 @@ import { render } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRICE_IDLE_POLL_INTERVAL_MS, useTokenPricePolling } from '../hooks/useTokenPricePolling';
-import type { HandlerPoolKind } from '../handler/handler-types';
-import type { Token } from '../routefi/types';
-import { globalRefreshScheduler } from '../scheduler/global-refresh-scheduler';
+import type { HandlerPoolKind } from '../domains/handler/handler-types';
+import type { Token } from '../domains/routefi/types';
+import { globalRefreshScheduler } from '../shared/scheduler/global-refresh-scheduler';
 
 const usdt: Token = {
   chainId: 56,

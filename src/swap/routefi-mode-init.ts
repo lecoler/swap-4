@@ -1,9 +1,9 @@
-import { buildHandlerTaxExpectedOutItem, isHandlerTaxExcludedToken } from '../handler/handler-tax';
-import { buildRouteFiQuoteReadItem } from '../quotes/routefi-onchain-quote-source';
-import type { QuoteRequestContext } from '../quotes/quote-source';
-import type { AggregateReadItem, AggregateReadPlan } from '../rpc/aggregate-read-plan';
-import type { Token } from '../routefi/types';
-import { isCommonToken } from '../tokens/common-tokens';
+import { buildHandlerTaxExpectedOutItem, isHandlerTaxExcludedToken } from '../domains/handler/handler-tax';
+import { buildRouteFiQuoteReadItem } from '../domains/quotes/routefi-onchain-quote-source';
+import type { QuoteRequestContext } from '../domains/quotes/quote-source';
+import type { AggregateReadItem, AggregateReadPlan } from '../domains/rpc/aggregate-read-plan';
+import type { Token } from '../domains/routefi/types';
+import { isCommonToken } from '../domains/tokens/common-tokens';
 
 export interface RouteFiModeInitInput {
   chainId: number;

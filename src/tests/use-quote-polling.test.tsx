@@ -1,9 +1,9 @@
 import { render } from '@testing-library/preact';
 import { useQuotePolling } from '../hooks/useQuotePolling';
-import type { QuoteRequestContext, QuoteResult, QuoteSource } from '../quotes/quote-source';
-import { createQuoteSourceRegistry } from '../quotes/quote-source-registry';
+import type { QuoteRequestContext, QuoteResult, QuoteSource } from '../domains/quotes/quote-source';
+import { createQuoteSourceRegistry } from '../domains/quotes/quote-source-registry';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { globalRefreshScheduler } from '../scheduler/global-refresh-scheduler';
+import { globalRefreshScheduler } from '../shared/scheduler/global-refresh-scheduler';
 
 const context = {
   chainId: 56,

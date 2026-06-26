@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GlobalRefreshScheduler, requestRefreshIdleCallback } from '../scheduler/global-refresh-scheduler';
+import { GlobalRefreshScheduler, requestRefreshIdleCallback } from '../shared/scheduler/global-refresh-scheduler';
 
 function setDocumentHidden(hidden: boolean): void {
   Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });

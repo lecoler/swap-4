@@ -1,5 +1,5 @@
-import { t } from '../i18n';
-import type { Token } from '../routefi/types';
+import { t } from '../shared/i18n';
+import type { Token } from '../domains/routefi/types';
 import { BaseDialog } from './BaseDialog';
 import { TokenAvatar } from './TokenAvatar';
 import { TokenAddressLine } from './TokenAddressLine';

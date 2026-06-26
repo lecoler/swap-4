@@ -1,0 +1,61 @@
+import { ZERO_ADDRESS } from '../../../config/chains';
+import type { Address } from '../types';
+import { decodeRouteFiAdapterData, type RouteFiDecodedV4Pool } from './adapter-data';
+import { routeFiProtocolLabel } from './protocol-label';
+import type { RouteFiOnchainRoute } from './types';
+
+export interface RouteFiAdvancedRouteDetails {
+  routeHash: `0x${string}`;
+  poolHopCount: number;
+  legs: RouteFiAdvancedRouteLegDetail[];
+}
+
+export interface RouteFiAdvancedRouteLegDetail {
+  index: number;
+  protocolType: number;
+  protocolLabel: string;
+  venueKey: `0x${string}`;
+  adapter: Address;
+  tokenIn: Address;
+  tokenOut: Address;
+  poolAddress?: Address;
+  poolId?: `0x${string}`;
+  fee: number;
+  poolHops: number;
+  decoded?: RouteFiDecodedV4Pool;
+  decodeStatus: 'none' | 'ok' | 'error';
+  decodeError?: string;
+}
+
+function isZeroAddress(address: Address): boolean {
+  return address.toLowerCase() === ZERO_ADDRESS;
+}
+
+export function buildRouteFiAdvancedRouteDetails(route: RouteFiOnchainRoute): RouteFiAdvancedRouteDetails {
+  return {
+    routeHash: route.routeHash,
+    poolHopCount: route.poolHopCount,
+    legs: route.legs.map((leg, index) => {
+      const decoded = decodeRouteFiAdapterData(leg);
+      const decodedPool = decoded.kind === 'pancake-infinity' || decoded.kind === 'uniswap-v4' ? decoded : undefined;
+
+      return {
+        index,
+        protocolType: leg.protocolType,
+        protocolLabel: routeFiProtocolLabel(leg),
+        venueKey: leg.venueKey,
+        adapter: leg.adapter,
+        tokenIn: leg.tokenIn,
+        tokenOut: leg.tokenOut,
+        // V4 / Infinity 的 leg.pool 可能是 address(0)，不能当作真实池地址展示。
+        poolAddress: isZeroAddress(leg.pool) ? undefined : leg.pool,
+        poolId: decodedPool?.poolId,
+        fee: leg.fee,
+        poolHops: leg.poolHops,
+        decoded: decodedPool,
+        decodeStatus: decoded.kind === 'decode-error' ? 'error' : decoded.kind === 'none' ? 'none' : 'ok',
+        decodeError: decoded.kind === 'decode-error' ? decoded.message : undefined,
+      };
+    }),
+  };
+}

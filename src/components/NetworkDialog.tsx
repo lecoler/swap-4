@@ -1,7 +1,7 @@
 import type { AppChain } from '../config/chains';
 import { getChainAsset } from '../assets/asset-manifest';
 import { getSelectableChains } from '../config/chains';
-import { t } from '../i18n';
+import { t } from '../shared/i18n';
 import { BaseDialog } from './BaseDialog';
 
 interface NetworkDialogProps {

@@ -1,8 +1,8 @@
 import { getChainAsset } from '../assets/asset-manifest';
 import { getBlockExplorerTxUrl, getChain } from '../config/chains';
-import type { TradeRecord, TradeStatus } from '../history/trade-history';
-import { t } from '../i18n';
-import { compactAddress } from '../tokens/address-format';
+import type { TradeRecord, TradeStatus } from '../domains/history/trade-history';
+import { t } from '../shared/i18n';
+import { compactAddress } from '../domains/tokens/address-format';
 import { BaseDialog } from './BaseDialog';
 import { CopyIconButton } from './CopyIconButton';
 import { DexProtocolIconGroup } from './DexProtocolIcon';

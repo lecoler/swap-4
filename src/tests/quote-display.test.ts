@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { deriveQuoteDisplayState, selectDisplayQuoteResult } from '../swap/quote-display';
-import type { QuoteResult } from '../quotes/quote-source';
+import type { QuoteResult } from '../domains/quotes/quote-source';
 
 const internalQuote: QuoteResult = {
   sourceId: 'fourmeme',

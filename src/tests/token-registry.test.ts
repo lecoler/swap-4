@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Token } from '../routefi/types';
-import { buildTokenRegistry, findTokenInRegistry } from '../tokens/token-registry';
+import type { Token } from '../domains/routefi/types';
+import { buildTokenRegistry, findTokenInRegistry } from '../domains/tokens/token-registry';
 
 const backendUsdt: Token = {
   chainId: 56,

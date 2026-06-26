@@ -1,4 +1,4 @@
-import { t } from '../../i18n';
+import { t } from '../../shared/i18n';
 import { V3_RANGE_PRESET_PERCENTS, type V3RangeMode } from '../v3-simple-add-flow';
 
 interface V3SimpleRangeSelectorProps {

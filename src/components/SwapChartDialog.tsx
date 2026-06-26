@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'preact/hooks';
-import { KLINE_WINDOWS, resolveRouteFiKlinePool, type KlinePoint } from '../market/kline';
-import { useKlineData } from '../market/use-kline-data';
-import type { PreviewQuote, Token } from '../routefi/types';
-import { t } from '../i18n';
+import { KLINE_WINDOWS, resolveRouteFiKlinePool, type KlinePoint } from '../domains/market/kline';
+import { useKlineData } from '../domains/market/use-kline-data';
+import type { PreviewQuote, Token } from '../domains/routefi/types';
+import { t } from '../shared/i18n';
 import { BaseDialog } from './BaseDialog';
 
 type ChartSide = 'out' | 'in';

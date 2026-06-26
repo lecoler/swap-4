@@ -1,7 +1,7 @@
-import { formatBalanceAmount, formatUsdAmount } from '../format/number';
-import { t } from '../i18n';
-import type { TokenRiskSummary } from '../risk/token-risk';
-import type { Token } from '../routefi/types';
+import { formatBalanceAmount, formatUsdAmount } from '../shared/format/number';
+import { t } from '../shared/i18n';
+import type { TokenRiskSummary } from '../domains/risk/token-risk';
+import type { Token } from '../domains/routefi/types';
 import { RiskIndicator } from './RiskIndicator';
 import { TokenSelectButton } from './TokenSelectButton';
 

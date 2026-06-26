@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../config/chains';
-import { RouteFiOnchainQuoteSource } from '../quotes/routefi-onchain-quote-source';
-import type { QuoteRequestContext } from '../quotes/quote-source';
-import { FeeMode } from '../routefi/onchain/fee-mode';
-import { routeFiVenueKey } from '../routefi/onchain/protocol-label';
-import type { Token } from '../routefi/types';
+import { RouteFiOnchainQuoteSource } from '../domains/quotes/routefi-onchain-quote-source';
+import type { QuoteRequestContext } from '../domains/quotes/quote-source';
+import { FeeMode } from '../domains/routefi/onchain/fee-mode';
+import { routeFiVenueKey } from '../domains/routefi/onchain/protocol-label';
+import type { Token } from '../domains/routefi/types';
 
 const usdt: Token = {
   chainId: 56,

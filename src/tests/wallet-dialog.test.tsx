@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import type { Eip1193Provider, WalletTarget } from '../wallet/wallet-types';
+import type { Eip1193Provider, WalletTarget } from '../domains/wallet/wallet-types';
 import { WalletDialog } from '../components/WalletDialog';
 
 const provider: Eip1193Provider = {

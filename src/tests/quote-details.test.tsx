@@ -1,6 +1,6 @@
 import { fireEvent, render } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import type { Token } from '../routefi/types';
+import type { Token } from '../domains/routefi/types';
 import { QuoteDetails } from '../components/QuoteDetails';
 
 const usdt: Token = {

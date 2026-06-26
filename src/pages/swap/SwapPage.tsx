@@ -1,26 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getChain, ZERO_ADDRESS } from '../../config/chains';
 import { getEnv } from '../../config/env';
-import { calculateUsdValuation, type ValuationResult } from '../../market/usd-valuation';
-import { formatOnChainError } from '../../errors/onchain-error';
-import type { TradeRecord } from '../../history/trade-history';
-import { GoPlusClient } from '../../risk/goplus';
-import { t } from '../../i18n';
-import { buildRiskCacheKey, getCachedRisk, setCachedRisk } from '../../risk/risk-cache';
-import { summarizeTokenRisk, type TokenRiskSummary } from '../../risk/token-risk';
-import { friendlyError } from '../../routefi/errors';
-import type { Address, FinalQuote, PreviewQuote, Token } from '../../routefi/types';
-import type { RouteFiOnchainRawQuote, RouteFiOnchainRoute } from '../../routefi/onchain/types';
-import { createDefaultQuoteSourceRegistry } from '../../quotes/default-quote-source-registry';
-import type { QuoteResult, QuoteSide as SourceQuoteSide } from '../../quotes/quote-source';
-import { findInternalRaisedToken } from '../../quotes/internal/internal-raised-tokens';
-import type { InternalPoolKind, InternalPoolMatch } from '../../quotes/internal/internal-pool-types';
-import type { OpenFourRuntime } from '../../quotes/internal/openfour-mapper';
-import { getFourMemeContracts } from '../../quotes/internal/fourmeme-contracts';
-import { getFlapContracts } from '../../quotes/internal/flap-contracts';
-import { getOpenFourContracts } from '../../quotes/internal/openfour-contracts';
-import { canPollQuote, requestQuoteFromRegistry } from '../../quotes/quote-polling';
-import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../swap/amount';
+import { calculateUsdValuation, type ValuationResult } from '../../domains/market/usd-valuation';
+import { formatOnChainError } from '../../shared/errors/onchain-error';
+import type { TradeRecord } from '../../domains/history/trade-history';
+import { GoPlusClient } from '../../domains/risk/goplus';
+import { t } from '../../shared/i18n';
+import { buildRiskCacheKey, getCachedRisk, setCachedRisk } from '../../domains/risk/risk-cache';
+import { summarizeTokenRisk, type TokenRiskSummary } from '../../domains/risk/token-risk';
+import { friendlyError } from '../../domains/routefi/errors';
+import type { Address, FinalQuote, PreviewQuote, Token } from '../../domains/routefi/types';
+import type { RouteFiOnchainRawQuote, RouteFiOnchainRoute } from '../../domains/routefi/onchain/types';
+import { createDefaultQuoteSourceRegistry } from '../../domains/quotes/default-quote-source-registry';
+import type { QuoteResult, QuoteSide as SourceQuoteSide } from '../../domains/quotes/quote-source';
+import { findInternalRaisedToken } from '../../domains/quotes/internal/internal-raised-tokens';
+import type { InternalPoolKind, InternalPoolMatch } from '../../domains/quotes/internal/internal-pool-types';
+import type { OpenFourRuntime } from '../../domains/quotes/internal/openfour-mapper';
+import { getFourMemeContracts } from '../../domains/quotes/internal/fourmeme-contracts';
+import { getFlapContracts } from '../../domains/quotes/internal/flap-contracts';
+import { getOpenFourContracts } from '../../domains/quotes/internal/openfour-contracts';
+import { canPollQuote, requestQuoteFromRegistry } from '../../domains/quotes/quote-polling';
+import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../shared/amount';
 import { buildQuoteCacheKey, getCachedPreview, setCachedPreview } from '../../swap/quote-cache';
 import { deriveQuoteDisplayState, selectDisplayQuoteResult } from '../../swap/quote-display';
 import {
@@ -34,37 +34,37 @@ import { buildPreviewRequest } from '../../swap/quote-mapping';
 import { quoteSideFromEditedSide, type EditedSide } from '../../swap/quote-mode';
 import { resolveStoredTokenSelection, storeTokenSelection } from '../../swap/token-selection';
 import { resolveSeedAmount } from '../../swap/seed-amount';
-import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../swap/slippage';
+import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../shared/settings/slippage';
 import type { SwapStatus } from '../../swap/swap-machine';
-import type { ThemeMode } from '../../theme/theme';
+import type { ThemeMode } from '../../shared/theme/theme';
 import {
   clearCustomTokens,
   getCustomTokens,
   removeCustomToken,
   saveCustomToken,
-} from '../../tokens/custom-tokens';
-import { getCommonTokens, isCommonToken, resolveDefaultTokenPair } from '../../tokens/common-tokens';
-import { applyTokenPairSelection } from '../../tokens/token-pair-selection';
-import { tokenKey } from '../../tokens/token-selector-model';
-import { buildTokenRegistry } from '../../tokens/token-registry';
-import { getNativeWrapPair, getWrappedNative, type NativeWrapPair } from '../../tokens/wrapped-native';
-import { loadTokenList } from '../../tokens/load-token-list';
-import { switchWalletChain } from '../../wallet/eip1193';
-import { supportsAtomicBatch } from '../../wallet/eip5792';
-import type { WalletState } from '../../wallet/wallet-types';
-import type { RouteFiExecutionMode } from '../../routefi/onchain/final-quote';
-import { useGasSpeedSettings } from '../../wallet/use-gas-speed-settings';
-import { useBatchSettings } from '../../wallet/use-batch-settings';
-import { useFastSwapSettings } from '../../wallet/use-fast-swap-settings';
-import { resolveGasSpeedOverrides } from '../../wallet/gas-overrides';
-import { notifyTx, notifyTxFailed, notifyTxSubmitted, notifyTxSuccess } from '../../tx/tx-notifications';
+} from '../../domains/tokens/custom-tokens';
+import { getCommonTokens, isCommonToken, resolveDefaultTokenPair } from '../../domains/tokens/common-tokens';
+import { applyTokenPairSelection } from '../../domains/tokens/token-pair-selection';
+import { tokenKey } from '../../domains/tokens/token-selector-model';
+import { buildTokenRegistry } from '../../domains/tokens/token-registry';
+import { getNativeWrapPair, getWrappedNative, type NativeWrapPair } from '../../domains/tokens/wrapped-native';
+import { loadTokenList } from '../../domains/tokens/load-token-list';
+import { switchWalletChain } from '../../domains/wallet/eip1193';
+import { supportsAtomicBatch } from '../../domains/wallet/eip5792';
+import type { WalletState } from '../../domains/wallet/wallet-types';
+import type { RouteFiExecutionMode } from '../../domains/routefi/onchain/final-quote';
+import { useGasSpeedSettings } from '../../domains/wallet/use-gas-speed-settings';
+import { useBatchSettings } from '../../domains/wallet/use-batch-settings';
+import { useFastSwapSettings } from '../../domains/wallet/use-fast-swap-settings';
+import { resolveGasSpeedOverrides } from '../../domains/wallet/gas-overrides';
+import { notifyTx, notifyTxFailed, notifyTxSubmitted, notifyTxSuccess } from '../../domains/tx/tx-notifications';
 import { QuoteDetails } from '../../components/QuoteDetails';
 import { SwapPanel } from '../../components/SwapPanel';
 import { useLazyComponent } from '../../hooks/useLazyComponent';
 import { buildTokenPricePollingCacheKey, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS } from '../../hooks/useTokenPricePolling';
-import { HandlerTokenPriceClient } from '../../handler/handler-token-price-client';
-import { detectHandlerPoolTypes } from '../../handler/handler-pool-types';
-import type { HandlerPoolKind } from '../../handler/handler-types';
+import { HandlerTokenPriceClient } from '../../domains/handler/handler-token-price-client';
+import { detectHandlerPoolTypes } from '../../domains/handler/handler-pool-types';
+import type { HandlerPoolKind } from '../../domains/handler/handler-types';
 import {
   combinePairTax,
   commonTokenTaxResult,
@@ -72,11 +72,11 @@ import {
   quoteHandlerTaxBuyExpectedOut,
   simulateHandlerTokenTaxes,
   type HandlerTaxResult,
-} from '../../handler/handler-tax';
-import { globalRefreshScheduler, requestRefreshIdleCallback, type RefreshTaskHandle } from '../../scheduler/global-refresh-scheduler';
-import { getCachedPrices, setCachedPrices } from '../../market/price-cache';
-import { logDevEvent } from '../../debug/dev-event-log';
-import { executeAggregateReadPlan } from '../../rpc/aggregate-read-plan';
+} from '../../domains/handler/handler-tax';
+import { globalRefreshScheduler, requestRefreshIdleCallback, type RefreshTaskHandle } from '../../shared/scheduler/global-refresh-scheduler';
+import { getCachedPrices, setCachedPrices } from '../../domains/market/price-cache';
+import { logDevEvent } from '../../shared/debug/dev-event-log';
+import { executeAggregateReadPlan } from '../../domains/rpc/aggregate-read-plan';
 import { runSelectionOrchestrator, type SwapMode } from '../../swap/swap-mode-orchestrator';
 import { buildRouteFiModeInitPlan, buildRouteFiSeedContext } from '../../swap/routefi-mode-init';
 import { buildRouteFiAmountRefreshPlan } from '../../swap/routefi-amount-refresh';
@@ -98,8 +98,8 @@ import {
   buildOpenFourInitPlan,
   buildOpenFourQuoteResultFromAggregate,
 } from '../../swap/openfour-mode';
-import { buildRouteFiQuoteResultFromRaw } from '../../quotes/routefi-onchain-quote-source';
-import type { RouteFiOnchainQuoteResult } from '../../routefi/onchain/types';
+import { buildRouteFiQuoteResultFromRaw } from '../../domains/quotes/routefi-onchain-quote-source';
+import type { RouteFiOnchainQuoteResult } from '../../domains/routefi/onchain/types';
 import { setCachedAllowance, writeApprovedAllowanceFromTx } from '../../swap/allowance-readiness';
 
 const env = getEnv();
@@ -199,7 +199,7 @@ async function buildFinalQuoteForSource(input: {
   routeFiExecutionMode?: RouteFiExecutionMode;
 }): Promise<FinalQuote> {
   if (input.quote.sourceId === 'native-wrap') {
-    const { buildNativeWrapFinalQuote } = await import('../../quotes/native-wrap/native-wrap-final-quote');
+    const { buildNativeWrapFinalQuote } = await import('../../domains/quotes/native-wrap/native-wrap-final-quote');
     return buildNativeWrapFinalQuote({
       chainId: input.chainId,
       inputToken: input.inputToken,
@@ -209,7 +209,7 @@ async function buildFinalQuoteForSource(input: {
     });
   }
   if (input.quote.sourceId === 'routefi') {
-    const { buildRouteFiOnchainFinalQuote } = await import('../../routefi/onchain/final-quote');
+    const { buildRouteFiOnchainFinalQuote } = await import('../../domains/routefi/onchain/final-quote');
     return buildRouteFiOnchainFinalQuote({
       chainId: input.chainId,
       quote: input.quote,
@@ -219,7 +219,7 @@ async function buildFinalQuoteForSource(input: {
     });
   }
 
-  const { buildInternalFinalQuote } = await import('../../quotes/internal/internal-trade-plan');
+  const { buildInternalFinalQuote } = await import('../../domains/quotes/internal/internal-trade-plan');
   return buildInternalFinalQuote({
     chainId: input.chainId,
     quote: input.quote,
@@ -441,7 +441,7 @@ async function resolveRaisedToken(
   if (!raised) {
     if (kind !== 'openfour' || sameTokenAddress(address, ZERO_ADDRESS)) return undefined;
     try {
-      const { resolveTokenMetadata } = await import('../../tokens/token-metadata');
+      const { resolveTokenMetadata } = await import('../../domains/tokens/token-metadata');
       return await resolveTokenMetadata(chainId, address, { knownTokens: tokens });
     } catch {
       return undefined;
@@ -580,7 +580,7 @@ async function readSwapPairBalances(input: {
   tokenIn?: Token;
   tokenOut?: Token;
 }): Promise<SwapPairBalanceResult> {
-  const { readTokenBalance, readTokenBalancesInfoMulticall, readTokenBalancesInfoQueuedMulticall } = await import('../../wallet/balances');
+  const { readTokenBalance, readTokenBalancesInfoMulticall, readTokenBalancesInfoQueuedMulticall } = await import('../../domains/wallet/balances');
   const balanceTokens = Array.from(
     new Map([input.tokenIn, input.tokenOut].filter((token): token is Token => Boolean(token)).map((token) => [tokenKey(token), token])).values(),
   );
@@ -1552,7 +1552,7 @@ export function SwapPage(props: SwapPageProps) {
     };
 
     if (swapHash) {
-      void import('../../wallet/transactions')
+      void import('../../domains/wallet/transactions')
         .then((module) => module.waitForSubmittedTxReceipt(activeWallet, swapHash))
         .then((receipt) => {
           if (notificationId) {
@@ -1632,7 +1632,7 @@ export function SwapPage(props: SwapPageProps) {
     let ignore = false;
 
     const syncInternalRaisedToken = async () => {
-      const { resolveInternalPairCorrection } = await import('../../quotes/internal/internal-pool-resolver');
+      const { resolveInternalPairCorrection } = await import('../../domains/quotes/internal/internal-pool-resolver');
       const correction = await resolveInternalPairCorrection(
         context,
         lastManualSelectionSide === 'pay' ? 'input' : lastManualSelectionSide === 'receive' ? 'output' : undefined,
@@ -2342,7 +2342,7 @@ export function SwapPage(props: SwapPageProps) {
           account: activeWallet.account,
         });
         setStatus('approving');
-        const { submitApproveTx } = await import('../../wallet/transactions');
+        const { submitApproveTx } = await import('../../domains/wallet/transactions');
         const approveHash = await submitApproveTx(activeWallet, finalQuote, undefined, { gasOverrides: currentGasOverrides() });
         if (approveHash) {
           const title = t('txToast.approveTitle');
@@ -2402,7 +2402,7 @@ export function SwapPage(props: SwapPageProps) {
 
       if (status === 'readyToSwap' && finalQuote) {
         setStatus('swapSubmitting');
-        const { submitSwapTx } = await import('../../wallet/transactions');
+        const { submitSwapTx } = await import('../../domains/wallet/transactions');
         const swapHash = await submitSwapTx(activeWallet, finalQuote, { gasOverrides: currentGasOverrides() });
         recordSubmittedTrade(swapHash);
         return;
@@ -2433,7 +2433,7 @@ export function SwapPage(props: SwapPageProps) {
           const batchSupported = await supportsAtomicBatch(activeWallet);
           if (batchSupported) {
             setStatus('batchSubmitting');
-            const { submitBatchedFinalQuote } = await import('../../wallet/transactions');
+            const { submitBatchedFinalQuote } = await import('../../domains/wallet/transactions');
             const result = await submitBatchedFinalQuote(activeWallet, resolvedFinalQuote, { gasOverrides: currentGasOverrides() });
             if (result.swapHash) recordSubmittedTrade(result.swapHash);
             else {
@@ -2463,7 +2463,7 @@ export function SwapPage(props: SwapPageProps) {
       }
 
       setStatus('swapSubmitting');
-      const { submitSwapTx } = await import('../../wallet/transactions');
+      const { submitSwapTx } = await import('../../domains/wallet/transactions');
       const swapHash = await submitSwapTx(activeWallet, resolvedFinalQuote, { gasOverrides: currentGasOverrides() });
       recordSubmittedTrade(swapHash);
     } catch (submitError) {

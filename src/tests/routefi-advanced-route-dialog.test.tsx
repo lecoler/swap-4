@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { encodeAbiParameters, parseAbiParameters } from 'viem';
 import { ZERO_ADDRESS } from '../config/chains';
 import { RouteFiAdvancedRouteDialog } from '../components/RouteFiAdvancedRouteDialog';
-import { routeFiVenueKey } from '../routefi/onchain/protocol-label';
-import type { Token } from '../routefi/types';
+import { routeFiVenueKey } from '../domains/routefi/onchain/protocol-label';
+import type { Token } from '../domains/routefi/types';
 
 const usdt: Token = {
   chainId: 56,

@@ -1,10 +1,10 @@
-import { isCommonToken } from '../tokens/common-tokens';
-import { tokenKey } from '../tokens/token-selector-model';
-import { buildHandlerPriceReadItem } from '../handler/handler-prices';
-import type { HandlerPoolKind } from '../handler/handler-types';
-import { executeAggregateReadPlan, type AggregateReadItem } from '../rpc/aggregate-read-plan';
-import type { Token } from '../routefi/types';
-import { buildTokenBalanceReadItems, collectTokenBalanceReadValues } from '../wallet/balance-read-items';
+import { isCommonToken } from '../domains/tokens/common-tokens';
+import { tokenKey } from '../domains/tokens/token-selector-model';
+import { buildHandlerPriceReadItem } from '../domains/handler/handler-prices';
+import type { HandlerPoolKind } from '../domains/handler/handler-types';
+import { executeAggregateReadPlan, type AggregateReadItem } from '../domains/rpc/aggregate-read-plan';
+import type { Token } from '../domains/routefi/types';
+import { buildTokenBalanceReadItems, collectTokenBalanceReadValues } from '../domains/wallet/balance-read-items';
 
 export interface PostTxAggregateRefreshResult {
   payBalance?: string;

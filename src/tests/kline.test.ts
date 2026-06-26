@@ -5,8 +5,8 @@ import {
   fetchKlineData,
   findGeckoPoolForPair,
   KLINE_WINDOWS,
-} from '../market/kline';
-import type { PreviewQuote, Token } from '../routefi/types';
+} from '../domains/market/kline';
+import type { PreviewQuote, Token } from '../domains/routefi/types';
 
 describe('kline data helpers', () => {
   it('extracts explicit pool fields from preview route data', () => {

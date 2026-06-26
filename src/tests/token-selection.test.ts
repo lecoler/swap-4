@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveStoredTokenSelection, storeTokenSelection } from '../swap/token-selection';
-import type { Token } from '../routefi/types';
+import type { Token } from '../domains/routefi/types';
 
 function memoryStorage(): Storage {
   const values = new Map<string, string>();

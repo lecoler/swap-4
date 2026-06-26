@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import { AddLiquidityPanel } from '../liquidity/components/AddLiquidityPanel';
-import type { Token } from '../routefi/types';
+import type { Token } from '../domains/routefi/types';
 
 const bnb: Token = {
   chainId: 56,

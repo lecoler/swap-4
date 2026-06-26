@@ -1,9 +1,9 @@
 import { render, screen, waitFor } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { KLINE_WINDOWS } from '../market/kline';
-import { useKlineData } from '../market/use-kline-data';
-import type { Token } from '../routefi/types';
+import { KLINE_WINDOWS } from '../domains/market/kline';
+import { useKlineData } from '../domains/market/use-kline-data';
+import type { Token } from '../domains/routefi/types';
 
 const bnb: Token = {
   chainId: 56,

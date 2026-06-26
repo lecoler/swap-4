@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getChain } from '../../config/chains';
-import { formatOnChainError } from '../../errors/onchain-error';
-import type { TradeRecord, TxHistoryType } from '../../history/trade-history';
+import { formatOnChainError } from '../../shared/errors/onchain-error';
+import type { TradeRecord, TxHistoryType } from '../../domains/history/trade-history';
 import { SelectControl } from '../../components/SelectControl';
 import { Button } from '../../components/Button';
 import { LoadingInline } from '../../components/LoadingInline';
-import { formatDisplayNumber } from '../../format/number';
+import { formatDisplayNumber } from '../../shared/format/number';
 import { useTokenPricePolling, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS } from '../../hooks/useTokenPricePolling';
-import { t } from '../../i18n';
+import { t } from '../../shared/i18n';
 import { loadLiquidityAdapter } from '../../liquidity/adapters/liquidity-adapter-registry';
 import { isAmountGreaterThanBalance } from '../../liquidity/amount-guard';
 import { getFullRangeTicks, priceToUsableTick, tickToHumanPrice } from '../../liquidity/math/tick-price';
@@ -49,21 +49,21 @@ import {
   trySortV3Tokens,
   uniqueApprovalSymbols,
 } from '../../liquidity/liquidity-page-helpers';
-import { calculateUsdValuation, type ValuationResult } from '../../market/usd-valuation';
-import { HandlerTokenPriceClient } from '../../handler/handler-token-price-client';
-import type { Token } from '../../routefi/types';
-import { decimalToUnits, percentDecimalAmount, trimDecimal, unitsToDecimal } from '../../swap/amount';
-import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../swap/slippage';
-import type { ThemeMode } from '../../theme/theme';
-import { applyTokenPairSelection } from '../../tokens/token-pair-selection';
+import { calculateUsdValuation, type ValuationResult } from '../../domains/market/usd-valuation';
+import { HandlerTokenPriceClient } from '../../domains/handler/handler-token-price-client';
+import type { Token } from '../../domains/routefi/types';
+import { decimalToUnits, percentDecimalAmount, trimDecimal, unitsToDecimal } from '../../shared/amount';
+import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../shared/settings/slippage';
+import type { ThemeMode } from '../../shared/theme/theme';
+import { applyTokenPairSelection } from '../../domains/tokens/token-pair-selection';
 import { useLazyComponent } from '../../hooks/useLazyComponent';
 import type { LiquidityDexType, LiquidityTxPlan, LiquidityV3AddMode } from '../../liquidity/types';
 import type { LiquidityApprovalRequest } from '../../liquidity/liquidity-transactions';
-import type { WalletState } from '../../wallet/wallet-types';
-import { useGasSpeedSettings } from '../../wallet/use-gas-speed-settings';
-import { useBatchSettings } from '../../wallet/use-batch-settings';
-import { resolveGasSpeedOverrides } from '../../wallet/gas-overrides';
-import { notifyTxSubmitted } from '../../tx/tx-notifications';
+import type { WalletState } from '../../domains/wallet/wallet-types';
+import { useGasSpeedSettings } from '../../domains/wallet/use-gas-speed-settings';
+import { useBatchSettings } from '../../domains/wallet/use-batch-settings';
+import { resolveGasSpeedOverrides } from '../../domains/wallet/gas-overrides';
+import { notifyTxSubmitted } from '../../domains/tx/tx-notifications';
 
 interface LiquidityPageProps {
   chainId: number;
@@ -978,7 +978,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
       const approvals = buildAddLiquidityApprovals();
       const approvalTxs = await resolveLiquidityApprovalTxs(wallet, approvals);
       if (approvalTxs.length) {
-        const { submitAtomicBatchIfAvailable } = await import('../../wallet/tx-batch');
+        const { submitAtomicBatchIfAvailable } = await import('../../domains/wallet/tx-batch');
         const batchResult = await submitAtomicBatchIfAvailable(wallet, [...approvalTxs, tx], {
           allowBatch: batchSettings.gasSavingEnabled,
           gasOverrides,

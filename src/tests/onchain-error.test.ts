@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatOnChainError, isUserRejectedError } from '../errors/onchain-error';
+import { formatOnChainError, isUserRejectedError } from '../shared/errors/onchain-error';
 
 describe('formatOnChainError', () => {
   it('hides viem wallet request details when the user rejects a request', () => {

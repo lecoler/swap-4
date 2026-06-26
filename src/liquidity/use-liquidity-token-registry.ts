@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { Token } from '../routefi/types';
-import { getCommonTokens } from '../tokens/common-tokens';
-import { getCustomTokens, saveCustomToken } from '../tokens/custom-tokens';
-import { loadTokenList } from '../tokens/load-token-list';
-import { getCachedBackendTokens } from '../tokens/token-list-cache';
-import { buildTokenRegistry } from '../tokens/token-registry';
+import type { Token } from '../domains/routefi/types';
+import { getCommonTokens } from '../domains/tokens/common-tokens';
+import { getCustomTokens, saveCustomToken } from '../domains/tokens/custom-tokens';
+import { loadTokenList } from '../domains/tokens/load-token-list';
+import { getCachedBackendTokens } from '../domains/tokens/token-list-cache';
+import { buildTokenRegistry } from '../domains/tokens/token-registry';
 
 type LoadBackendTokens = (chainId: number) => Promise<Token[]>;
 

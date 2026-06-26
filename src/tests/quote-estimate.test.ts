@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PreviewRequest } from '../routefi/types';
+import type { PreviewRequest } from '../domains/routefi/types';
 import {
   buildQuoteRate,
   estimateAmountIn,

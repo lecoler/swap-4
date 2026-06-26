@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getLiquidityDexConfig } from '../liquidity/config/dex-config';
 import { getAddLiquidityButtonState, getLiquidityActionFlags, getRemoveLiquidityState } from '../liquidity/liquidity-page-helpers';
-import type { Token } from '../routefi/types';
+import type { Token } from '../domains/routefi/types';
 
 const tokenA: Token = {
   chainId: 56,

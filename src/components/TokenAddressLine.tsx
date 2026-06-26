@@ -1,6 +1,6 @@
-import { t } from '../i18n';
+import { t } from '../shared/i18n';
 import { ZERO_ADDRESS } from '../config/chains';
-import { compactAddress } from '../tokens/address-format';
+import { compactAddress } from '../domains/tokens/address-format';
 import { CopyIconButton } from './CopyIconButton';
 
 interface TokenAddressLineProps {

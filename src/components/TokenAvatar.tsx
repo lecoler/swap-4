@@ -1,5 +1,5 @@
 import { getChainAsset, getTokenAsset } from '../assets/asset-manifest';
-import type { Token } from '../routefi/types';
+import type { Token } from '../domains/routefi/types';
 
 interface TokenAvatarProps {
   token: Token;

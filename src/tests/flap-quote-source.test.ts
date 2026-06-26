@@ -1,22 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../config/chains';
-import { clearHandlerPoolTypeCache } from '../handler/handler-pool-types';
-import { FlapQuoteSource } from '../quotes/internal/flap-quote-source';
-import { clearInternalPoolResolverCache } from '../quotes/internal/internal-pool-resolver';
-import { createQuoteSourceRegistry } from '../quotes/quote-source-registry';
-import { QuoteUnsupportedError, type QuoteRequestContext, type QuoteSource } from '../quotes/quote-source';
-import type { Token } from '../routefi/types';
+import { clearHandlerPoolTypeCache } from '../domains/handler/handler-pool-types';
+import { FlapQuoteSource } from '../domains/quotes/internal/flap-quote-source';
+import { clearInternalPoolResolverCache } from '../domains/quotes/internal/internal-pool-resolver';
+import { createQuoteSourceRegistry } from '../domains/quotes/quote-source-registry';
+import { QuoteUnsupportedError, type QuoteRequestContext, type QuoteSource } from '../domains/quotes/quote-source';
+import type { Token } from '../domains/routefi/types';
 
 const readContractMock = vi.hoisted(() => vi.fn());
 const handlerReadContractMock = vi.hoisted(() => vi.fn());
 
-vi.mock('../handler/handler-client', () => ({
+vi.mock('../domains/handler/handler-client', () => ({
   createHandlerPublicClient: () => ({
     readContract: handlerReadContractMock,
   }),
 }));
 
-vi.mock('../quotes/internal/internal-public-client', () => ({
+vi.mock('../domains/quotes/internal/internal-public-client', () => ({
   createInternalPublicClient: () => ({
     readContract: readContractMock,
   }),

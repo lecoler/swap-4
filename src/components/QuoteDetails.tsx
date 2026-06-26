@@ -1,14 +1,14 @@
-import type { PreviewQuote, Token } from '../routefi/types';
-import type { InternalQuoteDetails, QuoteResult } from '../quotes/quote-source';
-import type { HandlerTaxResult } from '../handler/handler-tax';
-import { formatDisplayNumber, formatUsdAmount } from '../format/number';
+import type { PreviewQuote, Token } from '../domains/routefi/types';
+import type { InternalQuoteDetails, QuoteResult } from '../domains/quotes/quote-source';
+import type { HandlerTaxResult } from '../domains/handler/handler-tax';
+import { formatDisplayNumber, formatUsdAmount } from '../shared/format/number';
 import { useEffect, useState } from 'preact/hooks';
-import { unitsToDecimal, trimDecimal } from '../swap/amount';
+import { unitsToDecimal, trimDecimal } from '../shared/amount';
 import { ProtocolSummary } from './ProtocolSummary';
 import { RoutePath } from './RoutePath';
 import { PriceRefreshProgress } from './PriceRefreshProgress';
 import { LoadingInline } from './LoadingInline';
-import { t } from '../i18n';
+import { t } from '../shared/i18n';
 
 interface QuoteDetailsProps {
   chainId?: number;

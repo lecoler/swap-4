@@ -1,11 +1,11 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import type { Token } from '../routefi/types';
-import type { ValuationResult } from '../market/usd-valuation';
-import type { TokenRiskSummary } from '../risk/token-risk';
+import type { Token } from '../domains/routefi/types';
+import type { ValuationResult } from '../domains/market/usd-valuation';
+import type { TokenRiskSummary } from '../domains/risk/token-risk';
 import type { SwapStatus } from '../swap/swap-machine';
 import { resolveSubmitState } from '../swap/submit-state';
-import { t } from '../i18n';
+import { t } from '../shared/i18n';
 import { AmountBox } from './AmountBox';
 import { Button } from './Button';
 import { ErrorBanner } from './ErrorBanner';

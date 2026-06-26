@@ -4,14 +4,14 @@ import {
   getCachedDefaultGasPriceWei,
   loadDefaultGasPriceWei,
   preloadDefaultGasPriceWei,
-} from '../wallet/gas-price-cache';
+} from '../domains/wallet/gas-price-cache';
 
 const publicReadClient = vi.hoisted(() => ({
   createPublicReadClient: vi.fn(),
   getGasPrice: vi.fn(),
 }));
 
-vi.mock('../rpc/public-read-client', () => ({
+vi.mock('../domains/rpc/public-read-client', () => ({
   createPublicReadClient: publicReadClient.createPublicReadClient,
 }));
 

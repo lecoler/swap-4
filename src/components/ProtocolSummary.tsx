@@ -1,7 +1,7 @@
 import { getPoolAsset } from '../assets/asset-manifest';
-import { t } from '../i18n';
-import type { PreviewQuote } from '../routefi/types';
-import type { QuoteResult } from '../quotes/quote-source';
+import { t } from '../shared/i18n';
+import type { PreviewQuote } from '../domains/routefi/types';
+import type { QuoteResult } from '../domains/quotes/quote-source';
 
 interface ProtocolSummaryProps {
   preview?: PreviewQuote;

@@ -1,4 +1,4 @@
-import type { WalletId } from '../wallet/wallet-types';
+import type { WalletId } from '../domains/wallet/wallet-types';
 
 export interface AssetInfo {
   label: string;

@@ -1,15 +1,15 @@
 import { cleanup, render, waitFor } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useGasSpeedSettings } from '../wallet/use-gas-speed-settings';
-import type { Eip1193Provider, WalletState } from '../wallet/wallet-types';
+import { useGasSpeedSettings } from '../domains/wallet/use-gas-speed-settings';
+import type { Eip1193Provider, WalletState } from '../domains/wallet/wallet-types';
 
 const gasPriceCache = vi.hoisted(() => ({
   getCachedDefaultGasPriceWei: vi.fn(),
   loadDefaultGasPriceWei: vi.fn(),
 }));
 
-vi.mock('../wallet/gas-price-cache', () => gasPriceCache);
+vi.mock('../domains/wallet/gas-price-cache', () => gasPriceCache);
 
 function createWallet(provider: Eip1193Provider, chainId = 56): WalletState {
   return {

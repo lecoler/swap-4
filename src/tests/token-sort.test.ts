@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Token } from '../routefi/types';
-import { tokenKey } from '../tokens/token-selector-model';
-import { sortTokensForSelector } from '../tokens/token-sort';
+import type { Token } from '../domains/routefi/types';
+import { tokenKey } from '../domains/tokens/token-selector-model';
+import { sortTokensForSelector } from '../domains/tokens/token-sort';
 
 function token(symbol: string, address: string, imported = false, importedAt?: number): Token {
   return {

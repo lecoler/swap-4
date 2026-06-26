@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { readWalletConnection } from '../wallet/eip1193';
-import { clearStoredWalletId, getStoredWalletId, storeWalletId } from '../wallet/wallet-persistence';
-import type { Eip1193Provider } from '../wallet/wallet-types';
+import { readWalletConnection } from '../domains/wallet/eip1193';
+import { clearStoredWalletId, getStoredWalletId, storeWalletId } from '../domains/wallet/wallet-persistence';
+import type { Eip1193Provider } from '../domains/wallet/wallet-types';
 
 describe('wallet persistence', () => {
   it('stores and clears the selected wallet id only', () => {

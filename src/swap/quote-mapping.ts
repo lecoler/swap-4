@@ -5,8 +5,8 @@ import type {
   PreviewRequest,
   QuoteSide,
   Token,
-} from '../routefi/types';
-import { decimalToUnits } from './amount';
+} from '../domains/routefi/types';
+import { decimalToUnits } from '../shared/amount';
 import { createNonce } from './nonce';
 
 export interface BuildPreviewInput {

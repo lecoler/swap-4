@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/preact';
 import { describe, expect, it } from 'vitest';
-import { getBrowserSupportReport } from '../compat/browser-support';
-import { UnsupportedBrowser } from '../compat/UnsupportedBrowser';
+import { getBrowserSupportReport } from '../shared/compat/browser-support';
+import { UnsupportedBrowser } from '../shared/compat/UnsupportedBrowser';
 
 const supportedScope = {
   BigInt,

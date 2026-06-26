@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Token } from '../routefi/types';
-import { clearTokenMetadataCache } from '../tokens/token-metadata-cache';
-import { resolveTokenMetadata, resolveTokenMetadataBatch } from '../tokens/token-metadata';
+import type { Token } from '../domains/routefi/types';
+import { clearTokenMetadataCache } from '../domains/tokens/token-metadata-cache';
+import { resolveTokenMetadata, resolveTokenMetadataBatch } from '../domains/tokens/token-metadata';
 
 const known: Token = {
   chainId: 56,

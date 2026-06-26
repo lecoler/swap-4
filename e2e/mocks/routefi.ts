@@ -1,10 +1,10 @@
 import type { Page } from '@playwright/test';
 import { decodeFunctionData, encodeAbiParameters, encodeFunctionResult, parseAbiParameters } from 'viem';
 import { MULTICALL3_ADDRESS, ZERO_ADDRESS } from '../../src/config/chains';
-import { ERC20_ABI, QUOTE_ENGINE_ABI } from '../../src/routefi/onchain/abi';
-import { getRouteFiOnchainConfig } from '../../src/routefi/onchain/config';
-import { routeFiVenueKey } from '../../src/routefi/onchain/protocol-label';
-import type { QuoteParams, RouteFiOnchainQuoteResult, RouteFiOnchainRoute } from '../../src/routefi/onchain/types';
+import { ERC20_ABI, QUOTE_ENGINE_ABI } from '../../src/domains/routefi/onchain/abi';
+import { getRouteFiOnchainConfig } from '../../src/domains/routefi/onchain/config';
+import { routeFiVenueKey } from '../../src/domains/routefi/onchain/protocol-label';
+import type { QuoteParams, RouteFiOnchainQuoteResult, RouteFiOnchainRoute } from '../../src/domains/routefi/onchain/types';
 
 interface MockRouteFiOptions {
   previewDelayMs?: number;

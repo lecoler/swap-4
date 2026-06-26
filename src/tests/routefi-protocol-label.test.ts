@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRouteFiProtocolLabels, buildRouteFiRouteLabel, routeFiProtocolLabel, routeFiVenueKey } from '../routefi/onchain/protocol-label';
+import { buildRouteFiProtocolLabels, buildRouteFiRouteLabel, routeFiProtocolLabel, routeFiVenueKey } from '../domains/routefi/onchain/protocol-label';
 
 describe('routeFiProtocolLabel', () => {
   it('uses venueKey to distinguish v2-like venues', () => {

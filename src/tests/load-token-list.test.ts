@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Token } from '../routefi/types';
-import { saveCustomToken } from '../tokens/custom-tokens';
-import { loadTokenList } from '../tokens/load-token-list';
+import type { Token } from '../domains/routefi/types';
+import { saveCustomToken } from '../domains/tokens/custom-tokens';
+import { loadTokenList } from '../domains/tokens/load-token-list';
 
 const bscBackendToken: Token = {
   chainId: 56,

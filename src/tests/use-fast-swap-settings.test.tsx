@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it } from 'vitest';
-import { useFastSwapSettings } from '../wallet/use-fast-swap-settings';
+import { useFastSwapSettings } from '../domains/wallet/use-fast-swap-settings';
 
 function storage(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial));

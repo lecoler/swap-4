@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { t } from '../i18n';
-import { clampSlippageBps, HIGH_RISK_SLIPPAGE_BPS, MAX_SLIPPAGE_BPS } from '../swap/slippage';
-import type { ThemeMode } from '../theme/theme';
-import { formatGasSpeedOptionLabel, type GasSpeedKey, type GasSpeedOption } from '../wallet/gas-speed';
+import { t } from '../shared/i18n';
+import { clampSlippageBps, HIGH_RISK_SLIPPAGE_BPS, MAX_SLIPPAGE_BPS } from '../shared/settings/slippage';
+import type { ThemeMode } from '../shared/theme/theme';
+import { formatGasSpeedOptionLabel, type GasSpeedKey, type GasSpeedOption } from '../domains/wallet/gas-speed';
 import { BaseDialog } from './BaseDialog';
 import { HelpCircleIcon } from './HelpCircleIcon';
 import { MoonModeIcon, SunModeIcon } from './ThemeModeIcons';

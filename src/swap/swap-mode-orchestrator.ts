@@ -1,14 +1,14 @@
-import { t } from '../i18n';
-import { buildHandlerDetectPoolTypesReadItem } from '../handler/handler-pool-types';
-import type { HandlerPoolKind } from '../handler/handler-types';
-import { logDevEvent } from '../debug/dev-event-log';
-import type { InternalPoolMatch } from '../quotes/internal/internal-pool-types';
-import { executeAggregateReadPlan, type AggregateReadResult } from '../rpc/aggregate-read-plan';
-import type { Token } from '../routefi/types';
-import { getNativeWrapPair } from '../tokens/wrapped-native';
-import { collectTokenBalanceReadValues } from '../wallet/balance-read-items';
-import type { TokenBalanceInfo } from '../wallet/balances';
-import { collectTokenMetadataReadValues, type TokenMetadataInfo } from '../wallet/token-metadata-reader';
+import { t } from '../shared/i18n';
+import { buildHandlerDetectPoolTypesReadItem } from '../domains/handler/handler-pool-types';
+import type { HandlerPoolKind } from '../domains/handler/handler-types';
+import { logDevEvent } from '../shared/debug/dev-event-log';
+import type { InternalPoolMatch } from '../domains/quotes/internal/internal-pool-types';
+import { executeAggregateReadPlan, type AggregateReadResult } from '../domains/rpc/aggregate-read-plan';
+import type { Token } from '../domains/routefi/types';
+import { getNativeWrapPair } from '../domains/tokens/wrapped-native';
+import { collectTokenBalanceReadValues } from '../domains/wallet/balance-read-items';
+import type { TokenBalanceInfo } from '../domains/wallet/balances';
+import { collectTokenMetadataReadValues, type TokenMetadataInfo } from '../domains/wallet/token-metadata-reader';
 import { buildSelectionReadPlan } from './selection-read-items';
 
 export type SwapMode = 'fourmeme' | 'flap' | 'openfour' | 'native-wrap' | 'routefi';

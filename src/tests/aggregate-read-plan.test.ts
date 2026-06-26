@@ -1,6 +1,6 @@
 import { encodeFunctionResult } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
-import { executeAggregateReadPlan } from '../rpc/aggregate-read-plan';
+import { executeAggregateReadPlan } from '../domains/rpc/aggregate-read-plan';
 
 const aggregate3Abi = [
   {

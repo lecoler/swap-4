@@ -1,9 +1,9 @@
 import { decodeFunctionResult, encodeFunctionData } from 'viem';
 import { ZERO_ADDRESS } from '../config/chains';
 import { buildAllowanceReadItem } from './allowance-readiness';
-import { decimalToUnits } from './amount';
-import { applyMaxSlippageValue, applySlippageValue, quoteSellExactOutByPrice } from '../quotes/internal/internal-quote-math';
-import type { InternalPoolMatch } from '../quotes/internal/internal-pool-types';
+import { decimalToUnits } from '../shared/amount';
+import { applyMaxSlippageValue, applySlippageValue, quoteSellExactOutByPrice } from '../domains/quotes/internal/internal-quote-math';
+import type { InternalPoolMatch } from '../domains/quotes/internal/internal-pool-types';
 import {
   OPEN_FOUR_OPTIONS,
   OPEN_FOUR_PROOF,
@@ -11,7 +11,7 @@ import {
   openFourMemeAbi,
   openFourMemeHelperAbi,
   openFourTokenPhaseAbi,
-} from '../quotes/internal/openfour-contracts';
+} from '../domains/quotes/internal/openfour-contracts';
 import {
   buildOpenFourRouteLabel,
   calculateOpenFourEstimateFeeRate,
@@ -22,11 +22,11 @@ import {
   type OpenFourEstimate,
   type OpenFourRuntime,
   type OpenFourSnapshot,
-} from '../quotes/internal/openfour-mapper';
-import type { OpenFourRawQuote } from '../quotes/internal/openfour-quote-source';
-import type { QuoteRequestContext, QuoteResult } from '../quotes/quote-source';
-import type { AggregateReadItem, AggregateReadPlan } from '../rpc/aggregate-read-plan';
-import type { Address } from '../routefi/types';
+} from '../domains/quotes/internal/openfour-mapper';
+import type { OpenFourRawQuote } from '../domains/quotes/internal/openfour-quote-source';
+import type { QuoteRequestContext, QuoteResult } from '../domains/quotes/quote-source';
+import type { AggregateReadItem, AggregateReadPlan } from '../domains/rpc/aggregate-read-plan';
+import type { Address } from '../domains/routefi/types';
 
 export interface OpenFourModeInput {
   chainId: number;

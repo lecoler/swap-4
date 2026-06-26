@@ -5,8 +5,8 @@ import {
   detectHandlerPoolTypes,
   handlerPoolKindFromValue,
   handlerPriceKindFromPoolKind,
-} from '../handler/handler-pool-types';
-import { HandlerPriceKind } from '../handler/handler-types';
+} from '../domains/handler/handler-pool-types';
+import { HandlerPriceKind } from '../domains/handler/handler-types';
 
 describe('handler pool types', () => {
   beforeEach(() => {

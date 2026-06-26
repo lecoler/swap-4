@@ -3,20 +3,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'preact/test-utils';
 import { clearQuoteCache } from '../swap/quote-cache';
 import { storeTokenSelection } from '../swap/token-selection';
-import { saveCustomToken } from '../tokens/custom-tokens';
+import { saveCustomToken } from '../domains/tokens/custom-tokens';
 import { isPricePoolKindsReadyForSwap, SwapPage } from '../pages/swap/SwapPage';
-import { supportsAtomicBatch } from '../wallet/eip5792';
-import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx, waitForSubmittedTxReceipt } from '../wallet/transactions';
-import { requestQuoteFromRegistry } from '../quotes/quote-polling';
-import { buildRouteFiOnchainFinalQuote } from '../routefi/onchain/final-quote';
-import { buildNativeWrapFinalQuote } from '../quotes/native-wrap/native-wrap-final-quote';
-import { buildInternalFinalQuote } from '../quotes/internal/internal-trade-plan';
-import { readTokenBalance, readTokenBalancesInfoMulticall, readTokenBalancesInfoQueuedMulticall } from '../wallet/balances';
-import type { QuoteRequestContext, QuoteResult } from '../quotes/quote-source';
-import type { FinalQuote, PreviewQuote, Token } from '../routefi/types';
-import type { Eip1193Provider } from '../wallet/wallet-types';
-import { globalRefreshScheduler } from '../scheduler/global-refresh-scheduler';
-import { clearTxNotifications, getTxNotifications } from '../tx/tx-notifications';
+import { supportsAtomicBatch } from '../domains/wallet/eip5792';
+import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx, waitForSubmittedTxReceipt } from '../domains/wallet/transactions';
+import { requestQuoteFromRegistry } from '../domains/quotes/quote-polling';
+import { buildRouteFiOnchainFinalQuote } from '../domains/routefi/onchain/final-quote';
+import { buildNativeWrapFinalQuote } from '../domains/quotes/native-wrap/native-wrap-final-quote';
+import { buildInternalFinalQuote } from '../domains/quotes/internal/internal-trade-plan';
+import { readTokenBalance, readTokenBalancesInfoMulticall, readTokenBalancesInfoQueuedMulticall } from '../domains/wallet/balances';
+import type { QuoteRequestContext, QuoteResult } from '../domains/quotes/quote-source';
+import type { FinalQuote, PreviewQuote, Token } from '../domains/routefi/types';
+import type { Eip1193Provider } from '../domains/wallet/wallet-types';
+import { globalRefreshScheduler } from '../shared/scheduler/global-refresh-scheduler';
+import { clearTxNotifications, getTxNotifications } from '../domains/tx/tx-notifications';
 
 const handlerTaxMock = vi.hoisted(() => ({
   simulate: vi.fn(),
@@ -35,9 +35,9 @@ const gasPriceCacheMock = vi.hoisted(() => ({
   loadDefaultGasPriceWei: vi.fn(),
 }));
 
-vi.mock('../wallet/gas-price-cache', () => gasPriceCacheMock);
+vi.mock('../domains/wallet/gas-price-cache', () => gasPriceCacheMock);
 
-vi.mock('../wallet/transactions', () => ({
+vi.mock('../domains/wallet/transactions', () => ({
   submitApproveTx: vi.fn(async () => `0x${'1'.repeat(64)}`),
   submitBatchedFinalQuote: vi.fn(async () => ({
     batchId: 'batch_1',
@@ -47,31 +47,31 @@ vi.mock('../wallet/transactions', () => ({
   waitForSubmittedTxReceipt: vi.fn(async () => undefined),
 }));
 
-vi.mock('../wallet/eip5792', () => ({
+vi.mock('../domains/wallet/eip5792', () => ({
   supportsAtomicBatch: vi.fn(async () => false),
 }));
 
-vi.mock('../quotes/quote-polling', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../quotes/quote-polling')>();
+vi.mock('../domains/quotes/quote-polling', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../domains/quotes/quote-polling')>();
   return {
     ...actual,
     requestQuoteFromRegistry: vi.fn(),
   };
 });
 
-vi.mock('../routefi/onchain/final-quote', () => ({
+vi.mock('../domains/routefi/onchain/final-quote', () => ({
   buildRouteFiOnchainFinalQuote: vi.fn(),
 }));
 
-vi.mock('../quotes/native-wrap/native-wrap-final-quote', () => ({
+vi.mock('../domains/quotes/native-wrap/native-wrap-final-quote', () => ({
   buildNativeWrapFinalQuote: vi.fn(),
 }));
 
-vi.mock('../quotes/internal/internal-trade-plan', () => ({
+vi.mock('../domains/quotes/internal/internal-trade-plan', () => ({
   buildInternalFinalQuote: vi.fn(),
 }));
 
-vi.mock('../wallet/balances', () => ({
+vi.mock('../domains/wallet/balances', () => ({
   readTokenBalance: vi.fn(async () => '10'),
   readTokenBalancesInfoQueuedMulticall: vi.fn(async (_owner, tokens) =>
     Object.fromEntries(
@@ -85,8 +85,8 @@ vi.mock('../wallet/balances', () => ({
   ),
 }));
 
-vi.mock('../handler/handler-tax', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../handler/handler-tax')>();
+vi.mock('../domains/handler/handler-tax', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../domains/handler/handler-tax')>();
   return {
     ...actual,
     simulateHandlerTokenTax: handlerTaxMock.simulate,
@@ -95,15 +95,15 @@ vi.mock('../handler/handler-tax', async (importOriginal) => {
   };
 });
 
-vi.mock('../handler/handler-pool-types', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../handler/handler-pool-types')>();
+vi.mock('../domains/handler/handler-pool-types', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../domains/handler/handler-pool-types')>();
   return {
     ...actual,
     detectHandlerPoolTypes: handlerPoolTypesMock.detect,
   };
 });
 
-vi.mock('../handler/handler-token-price-client', () => ({
+vi.mock('../domains/handler/handler-token-price-client', () => ({
   HandlerTokenPriceClient: class {
     getTokenPrices = handlerPricesMock;
   },

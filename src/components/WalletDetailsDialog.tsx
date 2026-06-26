@@ -1,8 +1,8 @@
 import { getWalletAsset, getChainAsset } from '../assets/asset-manifest';
 import { getChain } from '../config/chains';
-import { t } from '../i18n';
-import { compactWalletAddress } from '../tokens/address-format';
-import type { WalletState } from '../wallet/wallet-types';
+import { t } from '../shared/i18n';
+import { compactWalletAddress } from '../domains/tokens/address-format';
+import type { WalletState } from '../domains/wallet/wallet-types';
 import { BaseDialog } from './BaseDialog';
 import { CopyIconButton } from './CopyIconButton';
 

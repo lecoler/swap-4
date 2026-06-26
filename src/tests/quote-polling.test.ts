@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { canPollQuote, requestQuoteFromRegistry } from '../quotes/quote-polling';
-import type { QuoteRequestContext, QuoteSource } from '../quotes/quote-source';
-import { createQuoteSourceRegistry } from '../quotes/quote-source-registry';
+import { canPollQuote, requestQuoteFromRegistry } from '../domains/quotes/quote-polling';
+import type { QuoteRequestContext, QuoteSource } from '../domains/quotes/quote-source';
+import { createQuoteSourceRegistry } from '../domains/quotes/quote-source-registry';
 
 describe('quote polling', () => {
   it('polls only when the quote is stable and the page is usable', () => {

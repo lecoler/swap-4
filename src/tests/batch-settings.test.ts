@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getStoredGasSavingBatchEnabled, storeGasSavingBatchEnabled } from '../wallet/batch-settings';
+import { getStoredGasSavingBatchEnabled, storeGasSavingBatchEnabled } from '../domains/wallet/batch-settings';
 
 function createStorage(initial: Record<string, string> = {}) {
   const store = { ...initial };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { getOpenFourContracts, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF } from '../quotes/internal/openfour-contracts';
-import type { InternalPoolKind } from '../quotes/internal/internal-pool-types';
-import type { QuoteSourceId } from '../quotes/quote-source';
+import { getOpenFourContracts, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF } from '../domains/quotes/internal/openfour-contracts';
+import type { InternalPoolKind } from '../domains/quotes/internal/internal-pool-types';
+import type { QuoteSourceId } from '../domains/quotes/quote-source';
 
 describe('OpenFour contract config', () => {
   it('returns BSC OpenFour contracts only', () => {

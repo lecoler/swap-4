@@ -1,7 +1,7 @@
-import type { Token } from '../routefi/types';
-import type { RouteFiOnchainRoute } from '../routefi/onchain/types';
-import { buildRouteFiAdvancedRouteDetails, type RouteFiAdvancedRouteLegDetail } from '../routefi/onchain/route-details';
-import { t } from '../i18n';
+import type { Token } from '../domains/routefi/types';
+import type { RouteFiOnchainRoute } from '../domains/routefi/onchain/types';
+import { buildRouteFiAdvancedRouteDetails, type RouteFiAdvancedRouteLegDetail } from '../domains/routefi/onchain/route-details';
+import { t } from '../shared/i18n';
 import { BaseDialog } from './BaseDialog';
 import { CopyIconButton } from './CopyIconButton';
 

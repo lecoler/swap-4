@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { applyTheme, getStoredTheme, resolveTheme, storeTheme } from '../theme/theme';
+import { applyTheme, getStoredTheme, resolveTheme, storeTheme } from '../shared/theme/theme';
 
 describe('theme', () => {
   it('normalizes stored theme mode', () => {

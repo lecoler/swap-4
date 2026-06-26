@@ -1,6 +1,6 @@
 import { render, waitFor } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import type { Token } from '../routefi/types';
+import type { Token } from '../domains/routefi/types';
 import { RoutePath } from '../components/RoutePath';
 
 const usdt: Token = {

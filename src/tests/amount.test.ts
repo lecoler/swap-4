@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decimalToUnits, limitDecimalPlaces, normalizeDecimalInput, percentDecimalAmount, trimDecimal, unitsToDecimal } from '../swap/amount';
+import { decimalToUnits, limitDecimalPlaces, normalizeDecimalInput, percentDecimalAmount, trimDecimal, unitsToDecimal } from '../shared/amount';
 
 describe('amount utilities', () => {
   it('converts 6 decimal token amounts to smallest units', () => {

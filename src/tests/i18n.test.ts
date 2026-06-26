@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getStoredLocale, setLocale, t } from '../i18n';
+import { getStoredLocale, setLocale, t } from '../shared/i18n';
 
 describe('i18n', () => {
   it('falls back to zh-CN for unknown stored locale', () => {

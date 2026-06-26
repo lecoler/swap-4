@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { Token } from '../routefi/types';
-import { tokenKey } from '../tokens/token-selector-model';
-import { loadTokenBalances } from '../wallet/token-balances';
-import type { WalletState } from '../wallet/wallet-types';
+import type { Token } from '../domains/routefi/types';
+import { tokenKey } from '../domains/tokens/token-selector-model';
+import { loadTokenBalances } from '../domains/wallet/token-balances';
+import type { WalletState } from '../domains/wallet/wallet-types';
 
 interface UseLiquidityTokenBalancesOptions {
   wallet?: WalletState;

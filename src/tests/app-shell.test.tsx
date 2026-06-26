@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AppShell } from '../layout/AppShell';
-import { storeWalletId } from '../wallet/wallet-persistence';
-import type { Eip1193Provider } from '../wallet/wallet-types';
+import { AppShell } from '../app/layout/AppShell';
+import { storeWalletId } from '../domains/wallet/wallet-persistence';
+import type { Eip1193Provider } from '../domains/wallet/wallet-types';
 
 vi.mock('../pages/swap/SwapPage', () => ({
   SwapPage: () => <section aria-label="swap-page" />,

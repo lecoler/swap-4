@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import type { TradeRecord } from '../history/trade-history';
+import type { TradeRecord } from '../domains/history/trade-history';
 import { TradeHistoryDialog } from '../components/TradeHistoryDialog';
 
 const record: TradeRecord = {

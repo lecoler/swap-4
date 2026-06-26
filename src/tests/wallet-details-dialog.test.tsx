@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import type { WalletState } from '../wallet/wallet-types';
+import type { WalletState } from '../domains/wallet/wallet-types';
 import { WalletDetailsDialog } from '../components/WalletDetailsDialog';
 
 const wallet: WalletState = {

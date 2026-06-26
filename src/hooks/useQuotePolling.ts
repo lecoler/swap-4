@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'preact/hooks';
-import type { QuoteRequestContext, QuoteResult } from '../quotes/quote-source';
-import type { QuoteSourceRegistry } from '../quotes/quote-source-registry';
-import { canPollQuote, QUOTE_POLL_INTERVAL_MS, requestQuoteFromRegistry } from '../quotes/quote-polling';
+import type { QuoteRequestContext, QuoteResult } from '../domains/quotes/quote-source';
+import type { QuoteSourceRegistry } from '../domains/quotes/quote-source-registry';
+import { canPollQuote, QUOTE_POLL_INTERVAL_MS, requestQuoteFromRegistry } from '../domains/quotes/quote-polling';
 import { usePageVisibility } from './usePageVisibility';
-import { globalRefreshScheduler } from '../scheduler/global-refresh-scheduler';
+import { globalRefreshScheduler } from '../shared/scheduler/global-refresh-scheduler';
 
 export interface UseQuotePollingOptions {
   enabled: boolean;

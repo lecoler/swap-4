@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import type { Token } from '../routefi/types';
-import { summarizeTokenRisk } from '../risk/token-risk';
+import type { Token } from '../domains/routefi/types';
+import { summarizeTokenRisk } from '../domains/risk/token-risk';
 import { TokenRiskDialog } from '../components/TokenRiskDialog';
 
 const token: Token = {

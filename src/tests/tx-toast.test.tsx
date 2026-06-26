@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TxToast } from '../components/TxToast';
-import { clearTxNotifications, notifyTxSubmitted } from '../tx/tx-notifications';
+import { clearTxNotifications, notifyTxSubmitted } from '../domains/tx/tx-notifications';
 
 describe('TxToast', () => {
   afterEach(() => {

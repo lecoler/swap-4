@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Token } from '../routefi/types';
+import type { Token } from '../domains/routefi/types';
 import { resolveSeedAmount, resolveSeedAmounts, resolveSeedAmountUnits } from '../swap/seed-amount';
 
 function token(symbol: string, decimals = 18): Token {

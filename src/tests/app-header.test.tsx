@@ -2,8 +2,8 @@ import { fireEvent, render, screen, within } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import type { AppChain } from '../config/chains';
 import { APP_ROUTES } from '../app/routes';
-import { AppHeader } from '../layout/AppHeader';
-import type { WalletState } from '../wallet/wallet-types';
+import { AppHeader } from '../app/layout/AppHeader';
+import type { WalletState } from '../domains/wallet/wallet-types';
 
 const chains: AppChain[] = [
   {

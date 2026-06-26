@@ -1,19 +1,19 @@
 import { decodeFunctionData } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../config/chains';
-import { buildInternalFinalQuote } from '../quotes/internal/internal-trade-plan';
-import { flapAbi } from '../quotes/internal/flap-contracts';
-import { fourMemeAbi } from '../quotes/internal/fourmeme-contracts';
-import { openFourMemeAbi } from '../quotes/internal/openfour-contracts';
-import { ERC20_ABI } from '../routefi/onchain/abi';
-import type { QuoteResult } from '../quotes/quote-source';
-import type { Token } from '../routefi/types';
-import { MAX_UINT256_APPROVAL } from '../wallet/approval';
+import { buildInternalFinalQuote } from '../domains/quotes/internal/internal-trade-plan';
+import { flapAbi } from '../domains/quotes/internal/flap-contracts';
+import { fourMemeAbi } from '../domains/quotes/internal/fourmeme-contracts';
+import { openFourMemeAbi } from '../domains/quotes/internal/openfour-contracts';
+import { ERC20_ABI } from '../domains/routefi/onchain/abi';
+import type { QuoteResult } from '../domains/quotes/quote-source';
+import type { Token } from '../domains/routefi/types';
+import { MAX_UINT256_APPROVAL } from '../domains/wallet/approval';
 import { clearAllowanceReadinessCache } from '../swap/allowance-readiness';
 
 const readAllowanceMock = vi.hoisted(() => vi.fn());
 
-vi.mock('../wallet/allowance', () => ({
+vi.mock('../domains/wallet/allowance', () => ({
   readErc20Allowance: readAllowanceMock,
 }));
 

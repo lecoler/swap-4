@@ -1,8 +1,8 @@
 import { encodeFunctionData } from 'viem';
 import { ZERO_ADDRESS } from '../../../config/chains';
-import type { Token } from '../../../routefi/types';
-import { decimalToUnits } from '../../../swap/amount';
-import { createInternalPublicClient } from '../../../quotes/internal/internal-public-client';
+import type { Token } from '../../../domains/routefi/types';
+import { decimalToUnits } from '../../../shared/amount';
+import { createInternalPublicClient } from '../../../domains/quotes/internal/internal-public-client';
 import type {
   BuildAddLiquidityInput,
   BuildRemoveLiquidityInput,

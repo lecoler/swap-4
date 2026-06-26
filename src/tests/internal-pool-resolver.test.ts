@@ -1,21 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../config/chains';
-import { createDefaultQuoteSourceRegistry } from '../quotes/default-quote-source-registry';
-import { clearInternalPoolResolverCache, resolveInternalPool } from '../quotes/internal/internal-pool-resolver';
-import type { HandlerPoolKind } from '../handler/handler-types';
-import type { QuoteRequestContext } from '../quotes/quote-source';
-import type { Token } from '../routefi/types';
+import { createDefaultQuoteSourceRegistry } from '../domains/quotes/default-quote-source-registry';
+import { clearInternalPoolResolverCache, resolveInternalPool } from '../domains/quotes/internal/internal-pool-resolver';
+import type { HandlerPoolKind } from '../domains/handler/handler-types';
+import type { QuoteRequestContext } from '../domains/quotes/quote-source';
+import type { Token } from '../domains/routefi/types';
 
 const readContractMock = vi.hoisted(() => vi.fn());
 const detectHandlerPoolTypesMock = vi.hoisted(() => vi.fn());
 
-vi.mock('../quotes/internal/internal-public-client', () => ({
+vi.mock('../domains/quotes/internal/internal-public-client', () => ({
   createInternalPublicClient: () => ({
     readContract: readContractMock,
   }),
 }));
 
-vi.mock('../handler/handler-pool-types', () => ({
+vi.mock('../domains/handler/handler-pool-types', () => ({
   detectHandlerPoolTypes: detectHandlerPoolTypesMock,
 }));
 
@@ -224,7 +224,7 @@ describe('internal pool resolver', () => {
       [wrongToken.address]: 'routefi',
     });
     readContractMock.mockResolvedValue(tokenInfo(correctionCandidate.address, usdt.address));
-    const { resolveInternalPairCorrection } = await import('../quotes/internal/internal-pool-resolver');
+    const { resolveInternalPairCorrection } = await import('../domains/quotes/internal/internal-pool-resolver');
 
     await expect(resolveInternalPairCorrection(context(correctionCandidate, wrongToken))).resolves.toMatchObject({
       kind: 'fourmeme',
@@ -306,7 +306,7 @@ describe('internal pool resolver', () => {
       [wrongToken.address]: 'routefi',
     });
     mockOpenFourProbe(openToken.address, wbnb.address);
-    const { resolveInternalPairCorrection } = await import('../quotes/internal/internal-pool-resolver');
+    const { resolveInternalPairCorrection } = await import('../domains/quotes/internal/internal-pool-resolver');
 
     await expect(resolveInternalPairCorrection(context(openToken, wrongToken))).resolves.toMatchObject({
       kind: 'openfour',

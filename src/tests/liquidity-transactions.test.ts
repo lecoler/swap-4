@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { submitLiquidityTx, submitLiquidityTxWithApprovals } from '../liquidity/liquidity-transactions';
 import type { LiquidityTxPlan } from '../liquidity/types';
-import type { Eip1193Provider, WalletState } from '../wallet/wallet-types';
+import type { Eip1193Provider, WalletState } from '../domains/wallet/wallet-types';
 
 function walletWithProvider(provider: Eip1193Provider): WalletState {
   return {

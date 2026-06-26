@@ -1,0 +1,74 @@
+import { t } from '../../shared/i18n';
+import type { FeeMode, PreviewQuote, PreviewRequest, Token } from '../routefi/types';
+
+export type QuoteSourceId = 'native-wrap' | 'routefi' | 'fourmeme' | 'openfour' | 'flap';
+export type QuoteSide = 'exactIn' | 'exactOut';
+
+export interface QuoteRequestContext {
+  chainId: number;
+  account?: `0x${string}`;
+  inputToken: Token;
+  outputToken: Token;
+  payAmount: string;
+  receiveAmount: string;
+  quoteSide: QuoteSide;
+  slippageBps: number;
+  feeMode: FeeMode;
+  feeConfigVersion?: string;
+}
+
+export interface QuoteRequestOptions {
+  signal?: AbortSignal;
+  requestKey: string;
+}
+
+export interface InternalQuoteDetails {
+  kind: 'fourmeme' | 'flap' | 'openfour';
+  status?: number;
+  launchTime?: number;
+  taxRateText?: string;
+  progressRate?: number;
+  availableAmount?: string;
+  availableSymbol?: string;
+  availableTokenAddress?: string;
+  raisedAmount?: string;
+  raisedSymbol?: string;
+  raisedTokenAddress?: string;
+  saleRaisedAmount?: string;
+}
+
+export interface QuoteResult {
+  sourceId: QuoteSourceId;
+  requestKey: string;
+  inputAmount?: string;
+  outputAmount?: string;
+  routeLabel: string;
+  routeTokens: string[];
+  dexType?: string;
+  priceImpactPct?: number;
+  minReceiveAmount?: string;
+  maxPayAmount?: string;
+  previewRequest?: PreviewRequest;
+  preview?: PreviewQuote;
+  internalDetails?: InternalQuoteDetails;
+  raw: unknown;
+}
+
+export interface QuoteSource {
+  id: QuoteSourceId;
+  name: string;
+  priority: number;
+  supports(context: QuoteRequestContext): boolean | Promise<boolean>;
+  quote(context: QuoteRequestContext, options: QuoteRequestOptions): Promise<QuoteResult>;
+}
+
+export class QuoteUnsupportedError extends Error {
+  constructor(message = t('swap.unsupportedQuoteSource')) {
+    super(message);
+    this.name = 'QuoteUnsupportedError';
+  }
+}
+
+export function toRouteFiQuoteSide(side: QuoteSide): 'EXACT_INPUT' | 'EXACT_OUTPUT' {
+  return side === 'exactIn' ? 'EXACT_INPUT' : 'EXACT_OUTPUT';
+}

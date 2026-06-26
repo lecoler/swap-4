@@ -5,7 +5,7 @@ import { getLiquidityDexConfig } from '../liquidity/config/dex-config';
 import { V3LiquidityAdapter } from '../liquidity/adapters/v3/v3-adapter-base';
 import { v3PositionManagerAbi } from '../liquidity/adapters/v3/v3-abis';
 import { Q96 } from '../liquidity/math/ticks';
-import type { Token } from '../routefi/types';
+import type { Token } from '../domains/routefi/types';
 
 const pool = '0xcccccccccccccccccccccccccccccccccccccccc';
 const account = '0x1111111111111111111111111111111111111111';

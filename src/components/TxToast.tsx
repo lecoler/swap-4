@@ -1,8 +1,8 @@
 import { getBlockExplorerTxUrl } from '../config/chains';
-import { t } from '../i18n';
-import { compactAddress } from '../tokens/address-format';
-import { useTxNotifications } from '../tx/use-tx-notifications';
-import type { TxNotificationStatus } from '../tx/tx-notifications';
+import { t } from '../shared/i18n';
+import { compactAddress } from '../domains/tokens/address-format';
+import { useTxNotifications } from '../domains/tx/use-tx-notifications';
+import type { TxNotificationStatus } from '../domains/tx/tx-notifications';
 import { CopyIconButton } from './CopyIconButton';
 import { DexProtocolIconGroup } from './DexProtocolIcon';
 import { ExplorerIcon } from './ExplorerIcon';

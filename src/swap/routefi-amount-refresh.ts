@@ -1,9 +1,9 @@
-import { buildHandlerPriceReadItem } from '../handler/handler-prices';
-import type { HandlerPoolKind } from '../handler/handler-types';
-import { buildRouteFiQuoteReadItem } from '../quotes/routefi-onchain-quote-source';
-import type { QuoteRequestContext, QuoteSide } from '../quotes/quote-source';
-import type { AggregateReadItem, AggregateReadPlan } from '../rpc/aggregate-read-plan';
-import type { Token } from '../routefi/types';
+import { buildHandlerPriceReadItem } from '../domains/handler/handler-prices';
+import type { HandlerPoolKind } from '../domains/handler/handler-types';
+import { buildRouteFiQuoteReadItem } from '../domains/quotes/routefi-onchain-quote-source';
+import type { QuoteRequestContext, QuoteSide } from '../domains/quotes/quote-source';
+import type { AggregateReadItem, AggregateReadPlan } from '../domains/rpc/aggregate-read-plan';
+import type { Token } from '../domains/routefi/types';
 
 export interface RouteFiAmountRefreshInput {
   chainId: number;

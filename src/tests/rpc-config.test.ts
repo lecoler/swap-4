@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getNodeRealRpcUrl } from '../rpc/nodereal';
-import { getConfiguredRpcEndpoints } from '../rpc/rpc-config';
-import { clearRpcSelectionForTests, probeRpcEndpoint } from '../rpc/rpc-selector';
+import { getNodeRealRpcUrl } from '../domains/rpc/nodereal';
+import { getConfiguredRpcEndpoints } from '../domains/rpc/rpc-config';
+import { clearRpcSelectionForTests, probeRpcEndpoint } from '../domains/rpc/rpc-selector';
 
 describe('rpc configuration', () => {
   afterEach(() => {

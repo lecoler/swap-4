@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBalanceAmount, formatDisplayNumber, formatUsdAmount } from '../format/number';
+import { formatBalanceAmount, formatDisplayNumber, formatUsdAmount } from '../shared/format/number';
 
 describe('number format', () => {
   it('trims normal balances to the requested precision', () => {

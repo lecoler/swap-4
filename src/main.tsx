@@ -1,6 +1,6 @@
 import { render } from 'preact';
-import { getBrowserSupportReport } from './compat/browser-support';
-import { UnsupportedBrowser } from './compat/UnsupportedBrowser';
+import { getBrowserSupportReport } from './shared/compat/browser-support';
+import { UnsupportedBrowser } from './shared/compat/UnsupportedBrowser';
 import './styles/index.css';
 
 const root = document.getElementById('app');

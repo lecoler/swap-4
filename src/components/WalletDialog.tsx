@@ -1,6 +1,6 @@
 import { getWalletAsset } from '../assets/asset-manifest';
-import { t } from '../i18n';
-import type { WalletId, WalletTarget } from '../wallet/wallet-types';
+import { t } from '../shared/i18n';
+import type { WalletId, WalletTarget } from '../domains/wallet/wallet-types';
 import { BaseDialog } from './BaseDialog';
 
 const SUPPORTED_WALLET_IDS: WalletId[] = ['metamask', 'tokenpocket', 'okx', 'binance', 'gate', 'injected'];

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearRpcSelectionForTests, getSelectedRpcEndpoints, startRpcSelection } from '../rpc/rpc-selector';
+import { clearRpcSelectionForTests, getSelectedRpcEndpoints, startRpcSelection } from '../domains/rpc/rpc-selector';
 
 describe('rpc selector', () => {
   beforeEach(() => {

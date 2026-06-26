@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAX_UINT256_APPROVAL } from '../wallet/approval';
+import { MAX_UINT256_APPROVAL } from '../domains/wallet/approval';
 import {
   clearAllowanceReadinessCache,
   ensureAllowanceReady,

@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/preact';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AppShell } from '../layout/AppShell';
+import { AppShell } from '../app/layout/AppShell';
 
 const liquidityModuleLoad = vi.hoisted(() => vi.fn());
 

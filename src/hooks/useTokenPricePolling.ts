@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'preact/hooks';
-import { buildPriceCacheKey, getCachedPrices, setCachedPrices } from '../market/price-cache';
-import type { Token } from '../routefi/types';
+import { buildPriceCacheKey, getCachedPrices, setCachedPrices } from '../domains/market/price-cache';
+import type { Token } from '../domains/routefi/types';
 import { usePageVisibility } from './usePageVisibility';
-import { globalRefreshScheduler } from '../scheduler/global-refresh-scheduler';
-import type { HandlerPoolKind } from '../handler/handler-types';
+import { globalRefreshScheduler } from '../shared/scheduler/global-refresh-scheduler';
+import type { HandlerPoolKind } from '../domains/handler/handler-types';
 
 export const PRICE_ACTIVE_POLL_INTERVAL_MS = 1_500;
 export const PRICE_IDLE_POLL_INTERVAL_MS = 1_500;

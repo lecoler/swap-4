@@ -1,7 +1,7 @@
-import { t } from '../i18n';
-import type { TokenRiskItem, TokenRiskSummary } from '../risk/token-risk';
-import type { Token } from '../routefi/types';
-import { compactAddress } from '../tokens/address-format';
+import { t } from '../shared/i18n';
+import type { TokenRiskItem, TokenRiskSummary } from '../domains/risk/token-risk';
+import type { Token } from '../domains/routefi/types';
+import { compactAddress } from '../domains/tokens/address-format';
 import { ZERO_ADDRESS } from '../config/chains';
 import { BaseDialog } from './BaseDialog';
 import { CopyIconButton } from './CopyIconButton';

@@ -4,7 +4,7 @@ import { ZERO_ADDRESS } from '../config/chains';
 import { getLiquidityDexConfig } from '../liquidity/config/dex-config';
 import { V2LiquidityAdapter } from '../liquidity/adapters/v2/v2-adapter-base';
 import { v2RouterAbi } from '../liquidity/adapters/v2/v2-abis';
-import type { Token } from '../routefi/types';
+import type { Token } from '../domains/routefi/types';
 
 const account = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const pair = '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';

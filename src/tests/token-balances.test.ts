@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Token } from '../routefi/types';
-import { clearTokenBalanceCache, loadTokenBalances } from '../wallet/token-balances';
+import type { Token } from '../domains/routefi/types';
+import { clearTokenBalanceCache, loadTokenBalances } from '../domains/wallet/token-balances';
 
 function token(symbol: string, address: string): Token {
   return {

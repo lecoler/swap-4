@@ -1,10 +1,10 @@
 import { encodeFunctionResult } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { readErc20Allowance } from '../wallet/allowance';
+import { readErc20Allowance } from '../domains/wallet/allowance';
 
 const queueReadMulticallMock = vi.hoisted(() => vi.fn());
 
-vi.mock('../rpc/read-multicall', () => ({
+vi.mock('../domains/rpc/read-multicall', () => ({
   queueReadMulticall: queueReadMulticallMock,
 }));
 

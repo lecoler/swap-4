@@ -1,9 +1,9 @@
 import { decodeFunctionData } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../config/chains';
-import { handlerAbi } from '../handler/handler-abi';
+import { handlerAbi } from '../domains/handler/handler-abi';
 import { buildSelectionReadPlan } from '../swap/selection-read-items';
-import type { Token } from '../routefi/types';
+import type { Token } from '../domains/routefi/types';
 
 function token(symbol: string, address: string, overrides: Partial<Token> = {}): Token {
   return {

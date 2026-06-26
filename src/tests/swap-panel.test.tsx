@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import { SwapPanel } from '../components/SwapPanel';
-import type { Token } from '../routefi/types';
+import type { Token } from '../domains/routefi/types';
 
 const token: Token = {
   chainId: 56,

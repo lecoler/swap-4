@@ -1,19 +1,19 @@
 import { decodeFunctionData } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../config/chains';
-import { ERC20_ABI, SWAP_EXECUTOR_ABI } from '../routefi/onchain/abi';
-import { FeeMode } from '../routefi/onchain/fee-mode';
-import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
+import { ERC20_ABI, SWAP_EXECUTOR_ABI } from '../domains/routefi/onchain/abi';
+import { FeeMode } from '../domains/routefi/onchain/fee-mode';
+import { getRouteFiOnchainConfig } from '../domains/routefi/onchain/config';
 import type {
   QuoteParams,
   RouteFiOnchainQuoteResult,
   RouteFiOnchainRawQuote,
   RouteFiOnchainRoute,
-} from '../routefi/onchain/types';
-import type { Token } from '../routefi/types';
-import type { QuoteResult } from '../quotes/quote-source';
-import { buildRouteFiOnchainFinalQuote } from '../routefi/onchain/final-quote';
-import { MAX_UINT256_APPROVAL } from '../wallet/approval';
+} from '../domains/routefi/onchain/types';
+import type { Token } from '../domains/routefi/types';
+import type { QuoteResult } from '../domains/quotes/quote-source';
+import { buildRouteFiOnchainFinalQuote } from '../domains/routefi/onchain/final-quote';
+import { MAX_UINT256_APPROVAL } from '../domains/wallet/approval';
 
 const account = '0x1111111111111111111111111111111111111111' as const;
 const usdtAddress = '0x55d398326f99059ff775485246999027b3197955' as const;

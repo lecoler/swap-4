@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { vi } from 'vitest';
-import { GoPlusClient } from '../risk/goplus';
-import { buildRiskCacheKey, clearRiskCache, getCachedRisk, RISK_CACHE_TTL_MS, setCachedRisk } from '../risk/risk-cache';
-import { summarizeTokenRisk } from '../risk/token-risk';
+import { GoPlusClient } from '../domains/risk/goplus';
+import { buildRiskCacheKey, clearRiskCache, getCachedRisk, RISK_CACHE_TTL_MS, setCachedRisk } from '../domains/risk/risk-cache';
+import { summarizeTokenRisk } from '../domains/risk/token-risk';
 
 describe('token risk summary', () => {
   it('calls the GoPlus token security endpoint shape', async () => {

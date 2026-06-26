@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { runPostTxAggregateRefresh } from '../swap/post-tx-refresh';
-import type { Token } from '../routefi/types';
+import type { Token } from '../domains/routefi/types';
 
 const bnb: Token = {
   chainId: 56,

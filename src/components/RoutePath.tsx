@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import type { Token } from '../routefi/types';
-import { isHexAddress } from '../tokens/address-format';
+import type { Token } from '../domains/routefi/types';
+import { isHexAddress } from '../domains/tokens/address-format';
 import { DexProtocolIcon } from './DexProtocolIcon';
 import { RouteTokenSymbol } from './RouteTokenSymbol';
 
-type ResolveTokenMetadataBatch = typeof import('../tokens/token-metadata').resolveTokenMetadataBatch;
+type ResolveTokenMetadataBatch = typeof import('../domains/tokens/token-metadata').resolveTokenMetadataBatch;
 
 interface RoutePathProps {
   chainId?: number;
@@ -45,7 +45,7 @@ function RouteHopArrow() {
 
 const resolveRouteTokenMetadata: ResolveTokenMetadataBatch = async (...args) => {
   // 路径里出现未知合约地址时才加载 token metadata 读取逻辑，避免普通首屏把该模块打入主包。
-  const { resolveTokenMetadataBatch } = await import('../tokens/token-metadata');
+  const { resolveTokenMetadataBatch } = await import('../domains/tokens/token-metadata');
   return resolveTokenMetadataBatch(...args);
 };
 

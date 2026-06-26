@@ -1,8 +1,8 @@
 import { cleanup, render, waitFor } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useBatchSettings } from '../wallet/use-batch-settings';
-import type { Eip1193Provider, WalletState } from '../wallet/wallet-types';
+import { useBatchSettings } from '../domains/wallet/use-batch-settings';
+import type { Eip1193Provider, WalletState } from '../domains/wallet/wallet-types';
 
 function memoryStorage(initial: Record<string, string> = {}): Pick<Storage, 'getItem' | 'setItem'> {
   const values = new Map(Object.entries(initial));

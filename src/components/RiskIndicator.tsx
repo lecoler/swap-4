@@ -1,5 +1,5 @@
-import { t } from '../i18n';
-import type { TokenRiskSummary } from '../risk/token-risk';
+import { t } from '../shared/i18n';
+import type { TokenRiskSummary } from '../domains/risk/token-risk';
 
 interface RiskIndicatorProps {
   risk?: TokenRiskSummary;

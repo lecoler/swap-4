@@ -1,22 +1,22 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetGeckoTerminalClientState } from '../market/geckoterminal';
-import { clearPriceCache } from '../market/price-cache';
+import { resetGeckoTerminalClientState } from '../domains/market/geckoterminal';
+import { clearPriceCache } from '../domains/market/price-cache';
 import { clearLiquidityAdapterRegistry, registerLiquidityAdapter } from '../liquidity/adapters/liquidity-adapter-registry';
 import { LiquidityPage } from '../pages/liquidity/LiquidityPage';
-import { globalRefreshScheduler } from '../scheduler/global-refresh-scheduler';
-import { clearTxNotifications, getTxNotifications } from '../tx/tx-notifications';
+import { globalRefreshScheduler } from '../shared/scheduler/global-refresh-scheduler';
+import { clearTxNotifications, getTxNotifications } from '../domains/tx/tx-notifications';
 
 const handlerPricesMock = vi.hoisted(() => vi.fn());
 const loadTokenBalancesMock = vi.hoisted(() => vi.fn());
 
-vi.mock('../handler/handler-token-price-client', () => ({
+vi.mock('../domains/handler/handler-token-price-client', () => ({
   HandlerTokenPriceClient: class {
     getTokenPrices = handlerPricesMock;
   },
 }));
 
-vi.mock('../wallet/token-balances', () => ({
+vi.mock('../domains/wallet/token-balances', () => ({
   loadTokenBalances: loadTokenBalancesMock,
 }));
 

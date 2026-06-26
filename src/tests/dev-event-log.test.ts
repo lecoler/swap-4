@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { logDevEvent } from '../debug/dev-event-log';
+import { logDevEvent } from '../shared/debug/dev-event-log';
 
 describe('dev event log', () => {
   beforeEach(() => {
