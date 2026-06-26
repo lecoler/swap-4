@@ -44,6 +44,7 @@ RouteFi quote、Handler price、balance、allowance 通过 `queueReadMulticall()
 4. Decode 和 UI 写回分离：先完整解码结果，再统一做上下文校验和状态写入。
 5. Direct `readMulticall()` 执行也必须输出现有 dev event：`aggregate3:start/end/error`。否则浏览器调试会丢失关键日志。
 6. RouteFi path 先落地；内盘 path 分 source 逐步迁移；post-tx 和 selection-prewarm 最后收敛。
+7. 高频路径以“确定性单 aggregate3 orchestrator”为目标；不要为了保留现有四个子任务结构而继续依赖机会型队列合批。
 
 ---
 
@@ -60,8 +61,7 @@ Add a test that calls `readMulticall()` directly and expects dev logs:
 
 ```ts
 it('logs aggregate3 start/end for direct readMulticall calls', async () => {
-  localStorage.setItem('w.debug', '1');
-  const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+  const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
 
   await readMulticall({
     chainId: 56,
@@ -69,8 +69,8 @@ it('logs aggregate3 start/end for direct readMulticall calls', async () => {
     client: mockClient,
   });
 
-  expect(info).toHaveBeenCalledWith(expect.stringContaining('[w-debug:multicall]'), expect.stringContaining('aggregate3:start'));
-  expect(info).toHaveBeenCalledWith(expect.stringContaining('[w-debug:multicall]'), expect.stringContaining('aggregate3:end'));
+  expect(debug).toHaveBeenCalledWith('[w-debug:multicall]', 'aggregate3:start', expect.any(Object));
+  expect(debug).toHaveBeenCalledWith('[w-debug:multicall]', 'aggregate3:end', expect.any(Object));
 });
 ```
 
@@ -216,7 +216,76 @@ git commit -m "feat: add aggregate read plan executor"
 
 ---
 
-## Task 3: Extract RouteFi Quote Aggregate Item Builder
+## Task 3: Add Source Resolution Cache for Quote Registry
+
+**Files:**
+- Modify: `src/quotes/quote-source-registry.ts`
+- Modify: `src/quotes/default-quote-source-registry.ts`
+- Modify: `src/quotes/internal/internal-pool-resolver.ts`
+- Test: `src/tests/quote-source-registry.test.ts`
+- Test: `src/tests/internal-pool-resolver.test.ts`
+
+**Step 1: Write failing tests**
+
+Add tests proving:
+
+- A single `select(context)` call does not call `detectHandlerPoolTypes()` separately for FourMeme, Flap, and OpenFour.
+- If `supports()` resolves an internal match, `quote()` can reuse the resolved match instead of re-reading.
+- Cache is request-scoped or selection-scoped, not a stale global TTL.
+- RouteFi direct read plan is used only when `resolveQuoteSourceContext(context).sourceId === 'routefi'`.
+
+**Step 2: Run failing tests**
+
+Run:
+
+```bash
+pnpm test:unit src/tests/quote-source-registry.test.ts src/tests/internal-pool-resolver.test.ts
+```
+
+Expected: FAIL due repeated resolver calls.
+
+**Step 3: Implement scoped resolution**
+
+Expose one source-resolution entrypoint before the high-frequency read plan work:
+
+```ts
+export interface ResolvedQuoteSourceContext {
+  sourceId: 'native-wrap' | 'routefi' | 'fourmeme' | 'openfour' | 'flap';
+  internalMatch?: InternalPoolMatch;
+  poolKinds: Record<string, HandlerPoolKind>;
+}
+
+export async function resolveQuoteSourceContext(context: QuoteRequestContext): Promise<ResolvedQuoteSourceContext>;
+```
+
+Rules:
+
+- `select(context)` must call the resolver once and pass the resolved context to `supports()` / `quote()`.
+- Internal source `quote()` must accept and reuse `internalMatch` when available instead of calling `resolveInternalPool()` again.
+- RouteFi direct swap-refresh plan must not run until source resolution says `sourceId === 'routefi'`.
+- The result must be invalidated by chain, tokenIn, tokenOut, quote side, selected raised token, and fee mode.
+- Avoid broad TTL cache; use request-scope cache and optional selection-scope state owned by `SwapPage`.
+
+**Step 4: Run tests**
+
+Run:
+
+```bash
+pnpm test:unit src/tests/quote-source-registry.test.ts src/tests/internal-pool-resolver.test.ts
+```
+
+Expected: PASS.
+
+**Step 5: Commit**
+
+```bash
+git add src/quotes/quote-source-registry.ts src/quotes/default-quote-source-registry.ts src/quotes/internal/internal-pool-resolver.ts src/tests/quote-source-registry.test.ts src/tests/internal-pool-resolver.test.ts
+git commit -m "refactor: resolve quote source once per request"
+```
+
+---
+
+## Task 4: Extract RouteFi Quote Aggregate Item Builder
 
 **Files:**
 - Modify: `src/quotes/routefi-onchain-quote-source.ts`
@@ -259,7 +328,7 @@ export function buildRouteFiQuoteReadItem(input: {
 }): AggregateReadItem<QuoteResult>;
 ```
 
-Keep `RouteFiOnchainQuoteSource.quote()` behavior unchanged for now by using this helper internally with a one-item `executeAggregateReadPlan()` or existing `queueReadMulticall()` until Task 6.
+Keep `RouteFiOnchainQuoteSource.quote()` behavior unchanged for now by using this helper internally with a one-item `executeAggregateReadPlan()` or existing `queueReadMulticall()` until Task 7.
 
 **Step 4: Run test**
 
@@ -280,7 +349,7 @@ git commit -m "refactor: expose routefi quote aggregate item"
 
 ---
 
-## Task 4: Add Handler Price, Balance, and Allowance Read Item Builders
+## Task 5: Add Handler Price, Balance, and Allowance Read Item Builders
 
 **Files:**
 - Modify: `src/handler/handler-prices.ts`
@@ -297,6 +366,7 @@ Add tests for:
 - `buildHandlerPricesReadItem()`
 - `buildTokenBalanceReadItems()`
 - `buildErc20AllowanceReadItem()`
+- `buildHandlerPricesReadItem()` throws or returns `undefined` when non-common token `poolKinds` are missing, instead of calling `detectHandlerPoolTypes()`.
 
 Expected:
 
@@ -327,6 +397,8 @@ Rules:
 - ERC20 balance uses `balanceOf(owner)`.
 - Allowance uses `allowance(owner, spender)`.
 - Handler price uses one `getTokenPrices(PriceRequest[])` item.
+- Handler price read item requires caller-provided `poolKinds`; it must not call `detectHandlerPoolTypes()` from inside the swap-refresh high-frequency path.
+- Keep `getHandlerTokenPrices()` backward compatible for non-swap callers, but the read item builder used by `swap-refresh` must be pure encode/decode only.
 
 **Step 4: Run tests**
 
@@ -347,7 +419,7 @@ git commit -m "refactor: expose swap read item builders"
 
 ---
 
-## Task 5: Build RouteFi Swap Refresh Read Plan
+## Task 6: Build RouteFi Swap Refresh Read Plan
 
 **Files:**
 - Create: `src/swap/swap-refresh-read-plan.ts`
@@ -363,6 +435,8 @@ Test scenarios:
    - includes two balance items
    - includes allowance item
    - executes as one plan
+   - requires `resolvedSource.sourceId === 'routefi'`
+   - does not call registry `select()` or any source `supports()` inside the plan builder
 
 2. Native input:
    - includes native `getEthBalance`
@@ -375,6 +449,10 @@ Test scenarios:
 4. Native wrap source:
    - no quote RPC item
    - no allowance item
+
+5. Missing `knownPricePoolKinds` for non-common price tokens:
+   - skips Handler price item or marks price as not ready
+   - does not call `detectHandlerPoolTypes()`
 
 **Step 2: Run failing test**
 
@@ -401,6 +479,7 @@ export function buildSwapRefreshReadPlan(input: {
   wallet?: WalletState;
   activePriceTokens: Token[];
   knownPricePoolKinds?: Record<string, HandlerPoolKind>;
+  resolvedSource: ResolvedQuoteSourceContext;
   includeQuote: boolean;
   includePrices: boolean;
   includeBalances: boolean;
@@ -416,6 +495,8 @@ Plan output must include:
 - context needed to compare stale token/account/quote key before writing UI state
 
 Allowance item can be included before quote decode because spender and token are known. The required amount comparison happens after quote decode.
+
+The builder must be a pure planner: no registry selection, no `supports()`, no `detectHandlerPoolTypes()`, no `readContract()`, and no state writes.
 
 **Step 4: Run test**
 
@@ -436,7 +517,7 @@ git commit -m "feat: build routefi swap refresh read plan"
 
 ---
 
-## Task 6: Refactor SwapPage RouteFi Path to One Aggregate3 Per Tick
+## Task 7: Refactor SwapPage RouteFi Path to One Aggregate3 Per Tick
 
 **Files:**
 - Modify: `src/pages/swap/SwapPage.tsx`
@@ -450,6 +531,8 @@ Add a SwapPage test that enters an amount on a RouteFi pair and asserts:
 - it contains quote + price + dirty balances when applicable
 - it does not call `requestQuoteFromRegistry()` separately inside `refreshQuote()`
 - it does not call `handlerPriceClient.getTokenPrices()` separately inside `refreshPrices()`
+- it does not call `resolveInternalPool()` / `detectHandlerPoolTypes()` during the high-frequency tick after source has been resolved
+- if source is not resolved yet, it runs the source resolver path first and does not force RouteFi quote
 
 Mock at the aggregate read plan executor boundary.
 
@@ -467,15 +550,20 @@ Expected: FAIL because SwapPage still runs four sub tasks.
 
 Replace the RouteFi branch of `runSwapRefresh()`:
 
+- Resolve or read cached `ResolvedQuoteSourceContext` before building the high-frequency plan.
+- If `resolvedSource.sourceId !== 'routefi'`, do not execute the RouteFi read plan.
 - Build one read plan.
 - Execute it with `executeAggregateReadPlan({ source: 'swap-refresh' })`.
 - Decode quote, prices, balances, allowance from the same result.
 - Apply state updates with the same stale-context checks already present.
+- Remove the old `Promise.allSettled([refreshQuote(), refreshPrices(), refreshBalancesDirty(), refreshReadinessPrecheck()])` path for resolved RouteFi pairs; the single read plan replaces those subtask RPC calls.
+- If `knownPricePoolKinds` are not ready, skip price for this tick instead of calling Handler pool detection from inside price refresh.
 
 Keep fallback behavior:
 
 - If source is native-wrap, skip RPC quote.
 - If source is internal and internal plan is not implemented yet, keep old internal path behind a clearly named fallback branch.
+- If source is unknown, run only the source-resolution path and wait for the next tick / `runNow()` before quote.
 - If direct plan throws entirely, preserve existing `quoteUnavailable` behavior for quote failure.
 
 **Step 4: Run test**
@@ -510,62 +598,6 @@ Using Chrome dev tools:
 ```bash
 git add src/pages/swap/SwapPage.tsx src/tests/swap-page.test.tsx
 git commit -m "feat: execute routefi swap refresh as one aggregate3"
-```
-
----
-
-## Task 7: Add Source Resolution Cache for Quote Registry
-
-**Files:**
-- Modify: `src/quotes/quote-source-registry.ts`
-- Modify: `src/quotes/default-quote-source-registry.ts`
-- Modify: `src/quotes/internal/internal-pool-resolver.ts`
-- Test: `src/tests/quote-source-registry.test.ts`
-- Test: `src/tests/internal-pool-resolver.test.ts`
-
-**Step 1: Write failing tests**
-
-Add tests proving:
-
-- A single `select(context)` call does not call `detectHandlerPoolTypes()` separately for FourMeme, Flap, and OpenFour.
-- If `supports()` resolves an internal match, `quote()` can reuse the resolved match instead of re-reading.
-- Cache is request-scoped or selection-scoped, not a stale global TTL.
-
-**Step 2: Run failing tests**
-
-Run:
-
-```bash
-pnpm test:unit src/tests/quote-source-registry.test.ts src/tests/internal-pool-resolver.test.ts
-```
-
-Expected: FAIL due repeated resolver calls.
-
-**Step 3: Implement scoped resolution**
-
-Options, in priority order:
-
-1. Add `QuoteRequestContext.resolvedSource?: ResolvedQuoteSource` from selection-prewarm.
-2. Add request-scoped memo inside registry `select(context)`.
-3. Expose `resolveQuoteSourceContext(context)` that returns `{ sourceId, internalMatch?, poolKinds? }`.
-
-Avoid broad TTL cache. The result must be invalidated by chain, tokenIn, tokenOut, quote side, and selected raised token.
-
-**Step 4: Run tests**
-
-Run:
-
-```bash
-pnpm test:unit src/tests/quote-source-registry.test.ts src/tests/internal-pool-resolver.test.ts
-```
-
-Expected: PASS.
-
-**Step 5: Commit**
-
-```bash
-git add src/quotes/quote-source-registry.ts src/quotes/default-quote-source-registry.ts src/quotes/internal/internal-pool-resolver.ts src/tests/quote-source-registry.test.ts src/tests/internal-pool-resolver.test.ts
-git commit -m "refactor: cache quote source resolution per request"
 ```
 
 ---
@@ -659,7 +691,7 @@ Expected: FAIL until internal plan is wired.
 
 **Step 3: Wire internal plan**
 
-Use resolved source information from Task 7:
+Use resolved source information from Task 3:
 
 - FourMeme: add token info + tryBuy/trySell item.
 - OpenFour: add runtime + snapshot + estimate item.
