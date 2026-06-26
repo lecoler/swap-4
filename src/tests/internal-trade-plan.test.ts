@@ -9,7 +9,7 @@ import { ERC20_ABI } from '../domains/routefi/onchain/abi';
 import type { QuoteResult } from '../domains/quotes/quote-source';
 import type { Token } from '../domains/routefi/types';
 import { MAX_UINT256_APPROVAL } from '../domains/wallet/approval';
-import { clearAllowanceReadinessCache } from '../swap/allowance-readiness';
+import { clearAllowanceReadinessCache } from '../features/swap/tx/allowance-readiness';
 
 const readAllowanceMock = vi.hoisted(() => vi.fn());
 

@@ -1,16 +1,16 @@
 import { decodeFunctionResult, encodeFunctionData } from 'viem';
-import { buildAllowanceReadItem } from './allowance-readiness';
-import { t } from '../shared/i18n';
-import { decimalToUnits } from '../shared/amount';
-import { fourMemeAbi, fourMemeHelperAbi, getFourMemeContracts } from '../domains/quotes/internal/fourmeme-contracts';
-import { buildFourMemeRouteLabel } from '../domains/quotes/internal/fourmeme-mapper';
-import { applyMaxSlippageValue, applySlippageValue, quoteSellExactOutByPrice } from '../domains/quotes/internal/internal-quote-math';
-import { findInternalRaisedToken } from '../domains/quotes/internal/internal-raised-tokens';
-import type { InternalPoolMatch } from '../domains/quotes/internal/internal-pool-types';
-import type { FourMemeRawQuote } from '../domains/quotes/internal/fourmeme-quote-source';
-import type { QuoteRequestContext, QuoteResult } from '../domains/quotes/quote-source';
-import type { AggregateReadItem, AggregateReadPlan } from '../domains/rpc/aggregate-read-plan';
-import type { Address } from '../domains/routefi/types';
+import { buildAllowanceReadItem } from '../../tx/allowance-readiness';
+import { t } from '../../../../shared/i18n';
+import { decimalToUnits } from '../../../../shared/amount';
+import { fourMemeAbi, fourMemeHelperAbi, getFourMemeContracts } from '../../../../domains/quotes/internal/fourmeme-contracts';
+import { buildFourMemeRouteLabel } from '../../../../domains/quotes/internal/fourmeme-mapper';
+import { applyMaxSlippageValue, applySlippageValue, quoteSellExactOutByPrice } from '../../../../domains/quotes/internal/internal-quote-math';
+import { findInternalRaisedToken } from '../../../../domains/quotes/internal/internal-raised-tokens';
+import type { InternalPoolMatch } from '../../../../domains/quotes/internal/internal-pool-types';
+import type { FourMemeRawQuote } from '../../../../domains/quotes/internal/fourmeme-quote-source';
+import type { QuoteRequestContext, QuoteResult } from '../../../../domains/quotes/quote-source';
+import type { AggregateReadItem, AggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
+import type { Address } from '../../../../domains/routefi/types';
 
 export interface FourMemeModeInput {
   chainId: number;

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { buildQuoteCacheKey, clearQuoteCache, getCachedPreview, QUOTE_CACHE_TTL_MS, setCachedPreview } from '../swap/quote-cache';
+import { buildQuoteCacheKey, clearQuoteCache, getCachedPreview, QUOTE_CACHE_TTL_MS, setCachedPreview } from '../features/swap/quote/quote-cache';
 import type { PreviewQuote, PreviewRequest } from '../domains/routefi/types';
 
 const baseRequest: PreviewRequest = {

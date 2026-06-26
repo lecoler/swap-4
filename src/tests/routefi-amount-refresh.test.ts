@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../config/chains';
 import type { HandlerPoolKind } from '../domains/handler/handler-types';
 import type { Token } from '../domains/routefi/types';
-import { buildRouteFiAmountRefreshPlan } from '../swap/routefi-amount-refresh';
+import { buildRouteFiAmountRefreshPlan } from '../features/swap/modes/routefi/routefi-amount-refresh';
 
 function token(symbol: string, address: string): Token {
   return {

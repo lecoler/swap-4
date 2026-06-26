@@ -1,15 +1,15 @@
 import { decodeFunctionResult, encodeFunctionData, type Abi } from 'viem';
-import { buildAllowanceReadItem } from './allowance-readiness';
-import { decimalToUnits } from '../shared/amount';
-import { flapAbi, getFlapContracts } from '../domains/quotes/internal/flap-contracts';
-import { buildFlapRouteLabel } from '../domains/quotes/internal/flap-mapper';
-import { applySlippageValue } from '../domains/quotes/internal/internal-quote-math';
-import { findInternalRaisedToken } from '../domains/quotes/internal/internal-raised-tokens';
-import type { InternalPoolMatch } from '../domains/quotes/internal/internal-pool-types';
-import type { FlapRawQuote } from '../domains/quotes/internal/flap-quote-source';
-import type { QuoteRequestContext, QuoteResult } from '../domains/quotes/quote-source';
-import type { AggregateReadItem, AggregateReadPlan } from '../domains/rpc/aggregate-read-plan';
-import type { Address } from '../domains/routefi/types';
+import { buildAllowanceReadItem } from '../../tx/allowance-readiness';
+import { decimalToUnits } from '../../../../shared/amount';
+import { flapAbi, getFlapContracts } from '../../../../domains/quotes/internal/flap-contracts';
+import { buildFlapRouteLabel } from '../../../../domains/quotes/internal/flap-mapper';
+import { applySlippageValue } from '../../../../domains/quotes/internal/internal-quote-math';
+import { findInternalRaisedToken } from '../../../../domains/quotes/internal/internal-raised-tokens';
+import type { InternalPoolMatch } from '../../../../domains/quotes/internal/internal-pool-types';
+import type { FlapRawQuote } from '../../../../domains/quotes/internal/flap-quote-source';
+import type { QuoteRequestContext, QuoteResult } from '../../../../domains/quotes/quote-source';
+import type { AggregateReadItem, AggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
+import type { Address } from '../../../../domains/routefi/types';
 
 export interface FlapModeInput {
   chainId: number;

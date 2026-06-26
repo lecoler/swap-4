@@ -1,5 +1,5 @@
-import type { Token } from '../domains/routefi/types';
-import { decimalToUnits } from '../shared/amount';
+import type { Token } from '../../../domains/routefi/types';
+import { decimalToUnits } from '../../../shared/amount';
 
 const NATIVE_SEED_SYMBOLS = new Set(['BNB', 'ETH', 'OKB']);
 const STABLE_SEED_SYMBOLS = new Set(['USDT', 'USDC', 'DAI']);

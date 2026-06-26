@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Token } from '../domains/routefi/types';
-import { buildFinalQuoteRequest, buildPreviewRequest } from '../swap/quote-mapping';
+import { buildFinalQuoteRequest, buildPreviewRequest } from '../features/swap/quote/quote-mapping';
 
 const usdc: Token = {
   chainId: 1,

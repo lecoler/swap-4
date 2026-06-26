@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveStoredTokenSelection, storeTokenSelection } from '../swap/token-selection';
+import { resolveStoredTokenSelection, storeTokenSelection } from '../features/swap/core/token-selection';
 import type { Token } from '../domains/routefi/types';
 
 function memoryStorage(): Storage {

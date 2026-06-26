@@ -21,21 +21,21 @@ import { getFlapContracts } from '../../domains/quotes/internal/flap-contracts';
 import { getOpenFourContracts } from '../../domains/quotes/internal/openfour-contracts';
 import { canPollQuote, requestQuoteFromRegistry } from '../../domains/quotes/quote-polling';
 import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../shared/amount';
-import { buildQuoteCacheKey, getCachedPreview, setCachedPreview } from '../../swap/quote-cache';
-import { deriveQuoteDisplayState, selectDisplayQuoteResult } from '../../swap/quote-display';
+import { buildQuoteCacheKey, getCachedPreview, setCachedPreview } from '../../features/swap/quote/quote-cache';
+import { deriveQuoteDisplayState, selectDisplayQuoteResult } from '../../features/swap/quote/quote-display';
 import {
   buildQuoteRate,
   estimateAmountIn,
   estimateAmountOut,
   isQuoteRateUsable,
   type QuoteRate,
-} from '../../swap/quote-estimate';
-import { buildPreviewRequest } from '../../swap/quote-mapping';
-import { quoteSideFromEditedSide, type EditedSide } from '../../swap/quote-mode';
-import { resolveStoredTokenSelection, storeTokenSelection } from '../../swap/token-selection';
-import { resolveSeedAmount } from '../../swap/seed-amount';
+} from '../../features/swap/quote/quote-estimate';
+import { buildPreviewRequest } from '../../features/swap/quote/quote-mapping';
+import { quoteSideFromEditedSide, type EditedSide } from '../../features/swap/core/quote-mode';
+import { resolveStoredTokenSelection, storeTokenSelection } from '../../features/swap/core/token-selection';
+import { resolveSeedAmount } from '../../features/swap/core/seed-amount';
 import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../shared/settings/slippage';
-import type { SwapStatus } from '../../swap/swap-machine';
+import type { SwapStatus } from '../../features/swap/tx/swap-machine';
 import type { ThemeMode } from '../../shared/theme/theme';
 import {
   clearCustomTokens,
@@ -77,30 +77,30 @@ import { globalRefreshScheduler, requestRefreshIdleCallback, type RefreshTaskHan
 import { getCachedPrices, setCachedPrices } from '../../domains/market/price-cache';
 import { logDevEvent } from '../../shared/debug/dev-event-log';
 import { executeAggregateReadPlan } from '../../domains/rpc/aggregate-read-plan';
-import { runSelectionOrchestrator, type SwapMode } from '../../swap/swap-mode-orchestrator';
-import { buildRouteFiModeInitPlan, buildRouteFiSeedContext } from '../../swap/routefi-mode-init';
-import { buildRouteFiAmountRefreshPlan } from '../../swap/routefi-amount-refresh';
-import { runPostTxAggregateRefresh } from '../../swap/post-tx-refresh';
+import { runSelectionOrchestrator, type SwapMode } from '../../features/swap/orchestration/swap-mode-orchestrator';
+import { buildRouteFiModeInitPlan, buildRouteFiSeedContext } from '../../features/swap/modes/routefi/routefi-mode-init';
+import { buildRouteFiAmountRefreshPlan } from '../../features/swap/modes/routefi/routefi-amount-refresh';
+import { runPostTxAggregateRefresh } from '../../features/swap/orchestration/post-tx-refresh';
 import {
   buildFourMemeAmountRefreshPlan,
   buildFourMemeInitPlan,
   buildFourMemeQuoteResultFromAggregate,
-} from '../../swap/fourmeme-mode';
+} from '../../features/swap/modes/fourmeme/fourmeme-mode';
 import {
   buildFlapAmountRefreshPlan,
   buildFlapInitPlan,
   buildFlapQuoteResultFromAggregate,
   getFlapQuoteTokenAddressFromValue,
-} from '../../swap/flap-mode';
+} from '../../features/swap/modes/flap/flap-mode';
 import {
   buildOpenFourAmountRefreshPlan,
   buildOpenFourInitContextFromAggregate,
   buildOpenFourInitPlan,
   buildOpenFourQuoteResultFromAggregate,
-} from '../../swap/openfour-mode';
+} from '../../features/swap/modes/openfour/openfour-mode';
 import { buildRouteFiQuoteResultFromRaw } from '../../domains/quotes/routefi-onchain-quote-source';
 import type { RouteFiOnchainQuoteResult } from '../../domains/routefi/onchain/types';
-import { setCachedAllowance, writeApprovedAllowanceFromTx } from '../../swap/allowance-readiness';
+import { setCachedAllowance, writeApprovedAllowanceFromTx } from '../../features/swap/tx/allowance-readiness';
 
 const env = getEnv();
 const quoteRegistry = createDefaultQuoteSourceRegistry();

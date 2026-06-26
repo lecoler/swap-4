@@ -1,4 +1,4 @@
-import type { PreviewQuote, PreviewRequest } from '../domains/routefi/types';
+import type { PreviewQuote, PreviewRequest } from '../../../domains/routefi/types';
 
 export const QUOTE_RATE_TTL_MS = 30_000;
 

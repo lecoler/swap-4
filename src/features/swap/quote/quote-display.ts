@@ -1,4 +1,4 @@
-import type { QuoteResult } from '../domains/quotes/quote-source';
+import type { QuoteResult } from '../../../domains/quotes/quote-source';
 
 export type QuoteDisplayMode = 'idle' | 'estimated' | 'confirming' | 'confirmed' | 'stale' | 'error';
 

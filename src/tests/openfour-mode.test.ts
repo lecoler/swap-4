@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { InternalPoolMatch } from '../domains/quotes/internal/internal-pool-types';
 import { getOpenFourContracts } from '../domains/quotes/internal/openfour-contracts';
-import { buildOpenFourAmountRefreshPlan, buildOpenFourInitPlan } from '../swap/openfour-mode';
+import { buildOpenFourAmountRefreshPlan, buildOpenFourInitPlan } from '../features/swap/modes/openfour/openfour-mode';
 
 const match: InternalPoolMatch = {
   kind: 'openfour',

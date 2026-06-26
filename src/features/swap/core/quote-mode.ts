@@ -1,4 +1,4 @@
-import type { QuoteSide } from '../domains/routefi/types';
+import type { QuoteSide } from '../../../domains/routefi/types';
 
 export type EditedSide = 'pay' | 'receive';
 

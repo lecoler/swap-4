@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deriveQuoteDisplayState, selectDisplayQuoteResult } from '../swap/quote-display';
+import { deriveQuoteDisplayState, selectDisplayQuoteResult } from '../features/swap/quote/quote-display';
 import type { QuoteResult } from '../domains/quotes/quote-source';
 
 const internalQuote: QuoteResult = {

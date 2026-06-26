@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'preact/test-utils';
-import { clearQuoteCache } from '../swap/quote-cache';
-import { storeTokenSelection } from '../swap/token-selection';
+import { clearQuoteCache } from '../features/swap/quote/quote-cache';
+import { storeTokenSelection } from '../features/swap/core/token-selection';
 import { saveCustomToken } from '../domains/tokens/custom-tokens';
 import { isPricePoolKindsReadyForSwap, SwapPage } from '../pages/swap/SwapPage';
 import { supportsAtomicBatch } from '../domains/wallet/eip5792';

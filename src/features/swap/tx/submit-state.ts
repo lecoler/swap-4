@@ -1,4 +1,4 @@
-import type { Token } from '../domains/routefi/types';
+import type { Token } from '../../../domains/routefi/types';
 import type { SwapStatus } from './swap-machine';
 
 export type SubmitBlockReason =

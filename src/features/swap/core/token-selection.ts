@@ -1,5 +1,5 @@
-import type { Token } from '../domains/routefi/types';
-import { resolveDefaultTokenPair } from '../domains/tokens/common-tokens';
+import type { Token } from '../../../domains/routefi/types';
+import { resolveDefaultTokenPair } from '../../../domains/tokens/common-tokens';
 
 const selectionKey = (chainId: number) => `w.swapTokens.v1:${chainId}`;
 

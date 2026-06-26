@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { InternalPoolMatch } from '../domains/quotes/internal/internal-pool-types';
 import { getFourMemeContracts } from '../domains/quotes/internal/fourmeme-contracts';
-import { buildFourMemeAmountRefreshPlan, buildFourMemeInitPlan } from '../swap/fourmeme-mode';
+import { buildFourMemeAmountRefreshPlan, buildFourMemeInitPlan } from '../features/swap/modes/fourmeme/fourmeme-mode';
 
 const match: InternalPoolMatch = {
   kind: 'fourmeme',

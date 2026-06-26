@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { runPostTxAggregateRefresh } from '../swap/post-tx-refresh';
+import { runPostTxAggregateRefresh } from '../features/swap/orchestration/post-tx-refresh';
 import type { Token } from '../domains/routefi/types';
 
 const bnb: Token = {

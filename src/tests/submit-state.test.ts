@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Token } from '../domains/routefi/types';
-import { resolveSubmitState } from '../swap/submit-state';
+import { resolveSubmitState } from '../features/swap/tx/submit-state';
 
 const token: Token = {
   chainId: 56,

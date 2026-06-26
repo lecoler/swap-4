@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../config/chains';
 import type { Token } from '../domains/routefi/types';
-import { buildRouteFiModeInitPlan } from '../swap/routefi-mode-init';
+import { buildRouteFiModeInitPlan } from '../features/swap/modes/routefi/routefi-mode-init';
 
 function token(symbol: string, address: string): Token {
   return {
