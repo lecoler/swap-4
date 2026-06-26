@@ -3,7 +3,6 @@ import { getChain, ZERO_ADDRESS } from '../../../config/chains';
 import { getEnv } from '../../../config/env';
 import { calculateUsdValuation, type ValuationResult } from '../../../domains/market/usd-valuation';
 import { formatOnChainError } from '../../../shared/errors/onchain-error';
-import type { TradeRecord } from '../../../domains/history/trade-history';
 import { GoPlusClient } from '../../../domains/risk/goplus';
 import { t } from '../../../shared/i18n';
 import { buildRiskCacheKey, getCachedRisk, setCachedRisk } from '../../../domains/risk/risk-cache';
@@ -36,7 +35,6 @@ import { resolveStoredTokenSelection, storeTokenSelection } from '../core/token-
 import { resolveSeedAmount } from '../core/seed-amount';
 import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../../shared/settings/slippage';
 import type { SwapStatus } from '../tx/swap-machine';
-import type { ThemeMode } from '../../../shared/theme/theme';
 import {
   clearCustomTokens,
   getCustomTokens,
@@ -101,18 +99,27 @@ import {
 import { buildRouteFiQuoteResultFromRaw } from '../../../domains/quotes/routefi-onchain-quote-source';
 import type { RouteFiOnchainQuoteResult } from '../../../domains/routefi/onchain/types';
 import { setCachedAllowance, writeApprovedAllowanceFromTx } from '../tx/allowance-readiness';
+import {
+  BPS_DENOMINATOR,
+  POST_TX_REFRESH_INTERVAL_MS,
+  QUOTE_DEBOUNCE_MS,
+  ROUTEFI_DISPLAY_OFFSET_BPS,
+  SEED_QUOTE_FALLBACK_DELAY_MS,
+  SEED_QUOTE_IDLE_TIMEOUT_MS,
+  USE_DIRECT_SWAP_AGGREGATE,
+} from './swap-page-constants';
+import type {
+  InternalModeInitState,
+  PostTxRefreshSnapshot,
+  SwapAsyncContext,
+  SwapPageProps,
+  SwapPairBalanceResult,
+} from './swap-page-types';
 
 const env = getEnv();
 const quoteRegistry = createDefaultQuoteSourceRegistry();
 const handlerPriceClient = new HandlerTokenPriceClient();
 const goPlus = new GoPlusClient(env.riskApiBaseUrl);
-const QUOTE_DEBOUNCE_MS = 200;
-const SEED_QUOTE_IDLE_TIMEOUT_MS = 1500;
-const SEED_QUOTE_FALLBACK_DELAY_MS = 1000;
-const POST_TX_REFRESH_INTERVAL_MS = 1_500;
-const ROUTEFI_DISPLAY_OFFSET_BPS = 80n;
-const BPS_DENOMINATOR = 10_000n;
-const USE_DIRECT_SWAP_AGGREGATE = import.meta.env.MODE !== 'test';
 
 const loadTokenSelector = () => import('../../../components/TokenSelector').then((module) => module.TokenSelector);
 const loadManageTokensDialog = () => import('../../../components/ManageTokensDialog').then((module) => module.ManageTokensDialog);
@@ -315,13 +322,6 @@ function sameTokenAddress(a: string | undefined, b: string | undefined): boolean
   return Boolean(a && b && a.toLowerCase() === b.toLowerCase());
 }
 
-interface SwapAsyncContext {
-  quoteKey: string;
-  tokenInAddress: string;
-  tokenOutAddress: string;
-  account: string;
-}
-
 function buildSwapAsyncContext(input: {
   quoteKey: string;
   tokenIn?: Token;
@@ -487,36 +487,6 @@ function resolveDisplayedInternalRaisedAddress(chainId: number, actualRaised: st
 function internalRaisedMatches(chainId: number, actualRaised: string | undefined, selectedRaised?: Token): boolean {
   if (!actualRaised || !selectedRaised) return false;
   return sameTokenAddress(actualRaised, selectedRaised.address) || isNativeWrappedEquivalent(chainId, actualRaised, selectedRaised.address);
-}
-
-interface SwapPageProps {
-  chainId: number;
-  wallet?: WalletState;
-  onWalletChange: (wallet: WalletState) => void;
-  connectWallet: () => Promise<WalletState>;
-  themeMode?: ThemeMode;
-  onThemeChange?: (mode: ThemeMode) => void;
-  onTradeRecorded?: (record: TradeRecord) => void;
-  onOpenHistory?: () => void;
-}
-
-interface SwapPairBalanceResult {
-  payBalance?: string;
-  receiveBalance?: string;
-}
-
-interface PostTxRefreshSnapshot {
-  wallet: WalletState;
-  tokenIn?: Token;
-  tokenOut?: Token;
-  poolKinds?: Record<string, HandlerPoolKind>;
-}
-
-interface InternalModeInitState {
-  key: string;
-  match: InternalPoolMatch;
-  flapQuoteTokenAddress?: Address;
-  openFourRuntime?: OpenFourRuntime;
 }
 
 function isInternalSwapMode(mode: SwapMode): mode is InternalPoolKind {
