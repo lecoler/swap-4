@@ -1,6 +1,9 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  define: {
+    __DEV_EVENT_LOG__: 'true',
+  },
   test: {
     environment: 'jsdom',
     globals: true,
