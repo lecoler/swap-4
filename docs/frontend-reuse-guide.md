@@ -6,9 +6,9 @@
 
 ## 复用原则
 
-- 新功能优先查阅 `src/components`、`src/liquidity`、`src/swap`、`src/tokens`、`src/wallet`。
+- 新功能优先查阅 `src/components`、`src/features/*`、`src/domains/*`、`src/shared/*`。
 - 同一类 UI 或逻辑第二次出现时，优先抽为共享组件、hook 或纯函数。
-- 通用展示组件放在 `src/components`，领域逻辑放在对应业务目录，例如流动性逻辑放在 `src/liquidity`。
+- 通用展示组件放在 `src/components`，页面级业务闭环放在 `src/features/*`，跨 feature 领域能力放在 `src/domains/*`。
 - 页面文件只保留页面编排、少量状态衔接和业务入口，不再堆叠可复用的计算或交易细节。
 - 新增或调整共享组件、hook、工具方法后，同步更新本文档。
 - 修改前先搜 `docs/project-rules.md`、本文档和 `docs/project-status.md`，确认是否已有项目边界或全局入口；没有明确理由时不要在页面内重写调度、日志、Multicall、RPC、Handler、交易通知、历史记录或弹层基础设施。
@@ -22,13 +22,14 @@
 - `utils/*` 只放无业务含义的纯函数；不得把合约、报价、钱包逻辑塞入 utils。
 - `pages/*` 只做路由入口 wrapper，复杂业务应下沉到 `features/*/page`。
 - `features/*` 之间禁止互相 import；跨 feature 复用逻辑必须上移到 `domains/*`、`shared/*` 或 `utils/*`。
+- `tests/unit/*` 放 Vitest 单元测试；不要再把测试文件放回 `src/tests`。
 
 ## 复用红线
 
 | 能力 | 必须复用 | 不要重新实现 |
 | --- | --- | --- |
-| 开发调试日志 | `src/debug/dev-event-log.ts` 的 `logDevEvent`，调用点放在 `if (__DEV_EVENT_LOG__)` 内 | 不要直接在业务代码写 `console.debug/log/info/warn`，不要新增第二套 logger、scope 存储 key 或 runtime no-op logger |
-| 全局刷新计时器 | `src/scheduler/global-refresh-scheduler.ts` 的 `globalRefreshScheduler.register()` / `runNow()` | 不要在页面内新增独立 `setInterval` / 循环 timeout 来轮询 quote、price、balance、allowance |
+| 开发调试日志 | `src/shared/debug/dev-event-log.ts` 的 `logDevEvent`，调用点放在 `if (__DEV_EVENT_LOG__)` 内 | 不要直接在业务代码写 `console.debug/log/info/warn`，不要新增第二套 logger、scope 存储 key 或 runtime no-op logger |
+| 全局刷新计时器 | `src/shared/scheduler/global-refresh-scheduler.ts` 的 `globalRefreshScheduler.register()` / `runNow()` | 不要在页面内新增独立 `setInterval` / 循环 timeout 来轮询 quote、price、balance、allowance |
 | 空闲预热 | `requestRefreshIdleCallback()` | 不要直接散落 `requestIdleCallback` / `setTimeout` 预热逻辑，避免首屏阶段重复触发链上请求 |
 | 普通链上读取合批 | `queueReadMulticall()` / `readMulticall()` / `executeAggregateReadPlan()` | 不要为 RouteFi quote、Handler 现价、allowance、selection、内盘 init/amount-refresh 等普通读取单独发多个 `readContract`，除非测试注入或协议限制明确要求 |
 | 带 value 的测税合批 | `valueMulticall()` | 不要把 `simulateTokenTaxes` 塞进普通 `aggregate3`；测税需要 `aggregate3Value` 和显式 `0.001 BNB` value |
@@ -37,7 +38,7 @@
 | Swap 按钮和提交状态 | `resolveSubmitState()`、`SwapPanel` | 不要在页面内复制主按钮禁用文案、阻断原因和 preview loading 规则 |
 | 交易通知和历史 | `notifyTxSubmitted()` / `notifyTx()`、`saveTradeRecord()` | 不要每个页面单独实现 toast、hash 复制、区块浏览器跳转或本地历史存储 |
 | 弹层壳和懒加载 | `BaseDialog`、`useLazyComponent()` | 不要新增不同风格的基础弹层或手写重复 lazy state 管理 |
-| 金额与单位转换 | `src/swap/amount.ts`、`safeDecimalToUnits()` | 不要手写 decimal/BigInt 转换，避免精度和小数位处理分叉 |
+| 金额与单位转换 | `src/shared/amount.ts`、`safeDecimalToUnits()` | 不要手写 decimal/BigInt 转换，避免精度和小数位处理分叉 |
 | 代币选择与注册表 | `TokenSelector`、`applyTokenPairSelection()`、`buildTokenRegistry()` | 不要在页面内复制导入代币、常用代币、上下币去重和反选逻辑 |
 
 ## 全局事件与调度入口
@@ -64,9 +65,21 @@
 | 是否需要弹层 | 优先使用 `BaseDialog`，再组合业务内容 |
 | 是否需要按钮状态 | 优先使用 `Button`，复杂禁用原因抽成纯函数 |
 | 是否需要地址复制 | 优先使用 `CopyIconButton`、`TokenAddressLine` |
-| 是否需要金额换算 | 优先使用 `src/swap/amount.ts` 或 `src/liquidity/liquidity-page-helpers.ts` |
-| 是否需要钱包交易 | 优先使用 `src/wallet/transactions.ts`、`src/liquidity/liquidity-transactions.ts` |
+| 是否需要金额换算 | 优先使用 `src/shared/amount.ts` 或 `src/features/liquidity/liquidity-page-helpers.ts` |
+| 是否需要钱包交易 | 优先使用 `src/domains/wallet/transactions.ts`、`src/features/liquidity/liquidity-transactions.ts` |
 | 是否属于重业务页面 | 优先懒加载页面和协议 adapter，避免增加首屏包体积 |
+
+## Swap feature 页面模块
+
+| 模块 | 路径 | 职责 | 备注 |
+| --- | --- | --- | --- |
+| `SwapPage` route wrapper | `src/pages/swap/SwapPage.tsx` | 路由入口，仅 re-export feature 实现 | 不在 wrapper 内增加业务逻辑 |
+| `SwapPage` feature implementation | `src/features/swap/page/SwapPage.tsx` | Swap 页面编排、UI props 衔接、selection / swap-refresh / mode-init / submit 高耦合流程 | 已从 100KB+ 页面拆出常量、类型、纯 helper、token risk 和 post-tx refresh；selection、swap-refresh、mode-init、submit 仍保留在页面内，后续若继续拆分必须单独验证 effect 时序和 RPC 调度不变 |
+| 页面常量 | `src/features/swap/page/swap-page-constants.ts` | debounce、idle 预热、post-tx refresh、RouteFi 展示偏移等页面常量 | 不放协议 ABI 或合约地址 |
+| 页面类型 | `src/features/swap/page/swap-page-types.ts` | 页面局部上下文、snapshot 和 init state 类型 | 不作为跨 feature API |
+| 页面纯 helper | `src/features/swap/page/swap-page-helpers.ts` | token 地址比较、quote 展示估算、selection readiness、内盘 init key、fallback token 等纯辅助逻辑 | 新增纯逻辑优先放这里并补 `tests/unit/swap-page-helpers.test.ts` |
+| `useTokenRisk` | `src/features/swap/page/use-token-risk.ts` | GoPlus 风险读取、cache 复用、loading 状态 | 只处理单 token 风险，不耦合 Swap 提交 |
+| `usePostTxRefresh` | `src/features/swap/page/use-post-tx-refresh.ts` | swap hash/receipt 后 1500ms debounce，触发余额和可选 Handler price 刷新 | 复用 `post-tx-refresh` direct aggregate3，不读 quote / allowance |
 
 ## 统一 UI 组件
 
@@ -99,107 +112,107 @@
 | `RouteFiAdvancedRouteDialog` | `src/components/RouteFiAdvancedRouteDialog.tsx` | RouteFi 高级路线详情弹层，按需加载；按 `route.legs[]` 展示 venue、tokenIn/tokenOut、pool/poolId、fee、adapter、hooks、tickSpacing、quoteEnabled/swapEnabled 和 route hash，并复用 `CopyIconButton` | `SwapPage` |
 | `TokenRiskDialog` | `src/components/TokenRiskDialog.tsx` | GoPlus 风险详情，风险检查项说明统一复用 `Tooltip` | `SwapPage` |
 | `SwapChartDialog` | `src/components/SwapChartDialog.tsx` | K 线弹层，数据读取复用 `useKlineData` | `SwapPage` |
-| `LiquidityPairSelector` | `src/liquidity/components/LiquidityPairSelector.tsx` | 流动性页面代币 A/B 选择组合，V3 追加已有仓位时可整体禁用以锁定 NFT token pair | `LiquidityPage` |
-| `V3SimpleRangeSelector` | `src/liquidity/components/V3SimpleRangeSelector.tsx` | V3 添加流动性的简化区间选择，展示 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置`；新池初始价格按两行比例输入展示，`初始价格` 子标题旁提供无边框“汇率分母”图标，“使用市价”按钮与子标题两端对齐；未输入初始价格时全部范围入口不可点，手动设置才露出价格和 Tick | `AddLiquidityPanel` 按需 chunk |
-| `AddLiquidityPanel` | `src/liquidity/components/AddLiquidityPanel.tsx` | 流动性添加 tab 的输入、V3 `mint / increase` 模式切换、追加已有 V3 仓位只读信息、V3 简化价格区间、内嵌市价初始化、`输入金额` 区、价格可靠时带 `$` 前缀的总投入金额自动拆分、无可靠价格时隐藏总投入金额模块、价格预览、提交状态和错误展示；追加已有仓位时只允许改金额和仓位下拉，不允许改 token pair / fee / tick | `LiquidityPage` 进入添加 tab 后按需加载 |
-| `RemoveLiquidityCard` | `src/liquidity/components/RemoveLiquidityCard.tsx` | 流动性撤出、V3 领取收益、V3 “继续添加流动性”快捷入口、撤出比例和操作状态展示；查到可管理仓位后按需加载，避免进入流动性页编排 chunk | `LiquidityPage` |
+| `LiquidityPairSelector` | `src/features/liquidity/components/LiquidityPairSelector.tsx` | 流动性页面代币 A/B 选择组合，V3 追加已有仓位时可整体禁用以锁定 NFT token pair | `LiquidityPage` |
+| `V3SimpleRangeSelector` | `src/features/liquidity/components/V3SimpleRangeSelector.tsx` | V3 添加流动性的简化区间选择，展示 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置`；新池初始价格按两行比例输入展示，`初始价格` 子标题旁提供无边框“汇率分母”图标，“使用市价”按钮与子标题两端对齐；未输入初始价格时全部范围入口不可点，手动设置才露出价格和 Tick | `AddLiquidityPanel` 按需 chunk |
+| `AddLiquidityPanel` | `src/features/liquidity/components/AddLiquidityPanel.tsx` | 流动性添加 tab 的输入、V3 `mint / increase` 模式切换、追加已有 V3 仓位只读信息、V3 简化价格区间、内嵌市价初始化、`输入金额` 区、价格可靠时带 `$` 前缀的总投入金额自动拆分、无可靠价格时隐藏总投入金额模块、价格预览、提交状态和错误展示；追加已有仓位时只允许改金额和仓位下拉，不允许改 token pair / fee / tick | `LiquidityPage` 进入添加 tab 后按需加载 |
+| `RemoveLiquidityCard` | `src/features/liquidity/components/RemoveLiquidityCard.tsx` | 流动性撤出、V3 领取收益、V3 “继续添加流动性”快捷入口、撤出比例和操作状态展示；查到可管理仓位后按需加载，避免进入流动性页编排 chunk | `LiquidityPage` |
 
 ## 流动性 hooks
 
 | Hook | 路径 | 复用场景 | 当前主要使用位置 |
 | --- | --- | --- | --- |
-| `useLiquidityDexSelection` | `src/liquidity/use-liquidity-dex-selection.ts` | 根据链和配置维护 DEX、版本和费率选择；当前只保留并暴露 V2/V3 配置 | `LiquidityPage` |
-| `useLiquidityTokenRegistry` | `src/liquidity/use-liquidity-token-registry.ts` | 合并内置、自定义和当前池代币，并提供代币解析 | `LiquidityPage` |
-| `useLiquidityPoolLookup` | `src/liquidity/use-liquidity-pool-lookup.ts` | 按 DEX、版本、代币和费率查询池地址与池状态，并支持交易成功后手动刷新 | `LiquidityPage` |
-| `useLiquidityPositionLookup` | `src/liquidity/use-liquidity-position-lookup.ts` | 查询钱包在 V2/V3 下的仓位、余额和可管理状态；V3 添加页可显式 `enabled` 读取 positionId 供追加模式使用；支持交易成功后手动刷新 | `LiquidityPage` |
-| `useLiquidityTokenBalances` | `src/liquidity/use-liquidity-token-balances.ts` | 读取流动性代币 A/B 的钱包余额，并复用钱包层缓存、Multicall、回退逻辑和手动刷新 | `LiquidityPage` |
-| `useLiquiditySubmit` | `src/liquidity/use-liquidity-submit.ts` | 统一维护流动性提交状态、hash、错误格式化和提交中状态 | `LiquidityPage` |
+| `useLiquidityDexSelection` | `src/features/liquidity/use-liquidity-dex-selection.ts` | 根据链和配置维护 DEX、版本和费率选择；当前只保留并暴露 V2/V3 配置 | `LiquidityPage` |
+| `useLiquidityTokenRegistry` | `src/features/liquidity/use-liquidity-token-registry.ts` | 合并内置、自定义和当前池代币，并提供代币解析 | `LiquidityPage` |
+| `useLiquidityPoolLookup` | `src/features/liquidity/use-liquidity-pool-lookup.ts` | 按 DEX、版本、代币和费率查询池地址与池状态，并支持交易成功后手动刷新 | `LiquidityPage` |
+| `useLiquidityPositionLookup` | `src/features/liquidity/use-liquidity-position-lookup.ts` | 查询钱包在 V2/V3 下的仓位、余额和可管理状态；V3 添加页可显式 `enabled` 读取 positionId 供追加模式使用；支持交易成功后手动刷新 | `LiquidityPage` |
+| `useLiquidityTokenBalances` | `src/features/liquidity/use-liquidity-token-balances.ts` | 读取流动性代币 A/B 的钱包余额，并复用钱包层缓存、Multicall、回退逻辑和手动刷新 | `LiquidityPage` |
+| `useLiquiditySubmit` | `src/features/liquidity/use-liquidity-submit.ts` | 统一维护流动性提交状态、hash、错误格式化和提交中状态 | `LiquidityPage` |
 
 ## 市场数据 hooks
 
 | Hook | 路径 | 复用场景 | 当前主要使用位置 |
 | --- | --- | --- | --- |
-| `useKlineData` | `src/market/use-kline-data.ts` | 基于显式池地址读取 MuskSwap K 线，并在失败时用 GeckoTerminal 兜底；内置 abort 防止旧请求覆盖新交易对 | `SwapChartDialog` |
+| `useKlineData` | `src/domains/market/use-kline-data.ts` | 基于显式池地址读取 MuskSwap K 线，并在失败时用 GeckoTerminal 兜底；内置 abort 防止旧请求覆盖新交易对 | `SwapChartDialog` |
 
 ## 流动性工具方法
 
 | 方法或分组 | 路径 | 复用场景 | 当前主要使用位置 |
 | --- | --- | --- | --- |
-| `isNativeToken` | `src/liquidity/liquidity-page-helpers.ts` | 判断原生币地址 | `LiquidityPage`、流动性交易流程 |
-| `toPercentBps`、`normalizePercentValue`、`formatPercentValue`、`percentOf` | `src/liquidity/liquidity-page-helpers.ts` | 百分比输入、显示和移除流动性比例计算 | `LiquidityPage` |
-| `parseTick`、`parsePositiveInteger` | `src/liquidity/liquidity-page-helpers.ts` | V3 tick 和仓位 ID 等正整数输入解析 | `LiquidityPage` |
-| `getAmountsForLiquidity` | `src/liquidity/math/ticks.ts` | 按当前价格、tick 区间和 liquidity 估算 V3 仓位可撤出的 token0/token1 全量 | V3 流动性 adapter、预计获得展示 |
-| `getFullRangeTicks`、`priceToUsableTick`、`tickToHumanPrice` | `src/liquidity/math/tick-price.ts` | 轻量 tick 范围、价格输入转 tick、当前 tick 转用户可读 `1 token0 = ? token1` 价格 | `LiquidityPage` V3 价格区间编辑器、`v3-simple-add-flow` |
-| `calculateV3AutoAmounts`、`calculateV3AutoAmountsFromUsdBudget` | `src/liquidity/math/v3-auto-amounts.ts` | 按 V3 当前 tick 和价格区间联动总预算/token0/token1；总预算模式需要双币 USD 价格，单边代币数量模式可在无 USD 价格的新池中计算另一边；页面输入时动态加载，避免拖慢流动性页首个 chunk | `LiquidityPage` V3 添加流动性三方联动输入 |
-| `V3_RECOMMENDED_RANGE_PERCENT`、`V3_RANGE_PRESET_PERCENTS`、`getDefaultV3RangeMode`、`shouldUseCompactV3AddFlow` | `src/liquidity/v3-simple-add-flow.ts` | V3 简化加池默认策略、固定快捷比例和模式判断；当前池价可用时默认 50%，自定义百分比限制在 `(0,100]` 并复用推荐区间计算，否则回退全区间 | `LiquidityPage`、`V3SimpleRangeSelector` |
-| `safeDecimalToUnits`、`isPositiveUnits` | `src/liquidity/liquidity-page-helpers.ts` | 金额安全转换和正数判断 | `LiquidityPage`、流动性交易流程 |
-| `matchesPoolAddress`、`getPoolToken` | `src/liquidity/liquidity-page-helpers.ts` | 池地址、池代币匹配 | `LiquidityPage` |
-| `formatRawTokenAmount`、`formatTokenAmount`、`formatPercentTokenAmount` | `src/liquidity/liquidity-page-helpers.ts` | 链上原始数量格式化 | `LiquidityPage` |
-| `getPoolReserveForToken`、`calculateV2CounterAmount`、`calculateInitialPrice` | `src/liquidity/liquidity-page-helpers.ts` | V2 反向数量估算、初始价格计算 | `LiquidityPage` |
-| `trySortV3Tokens` | `src/liquidity/liquidity-page-helpers.ts` | 按 V3 协议规则排序代币 | `LiquidityPage`、流动性交易流程 |
-| `getFeeTierValue`、`getDexVersionLabel` | `src/liquidity/liquidity-page-helpers.ts` | 协议配置解析和展示 | `LiquidityPage` |
-| `uniqueApprovalSymbols` | `src/liquidity/liquidity-page-helpers.ts` | 授权代币文案去重 | `LiquidityPage` |
-| `getLiquidityActionFlags`、`getAddLiquidityButtonState`、`getRemoveLiquidityState` | `src/liquidity/liquidity-page-helpers.ts` | 流动性操作状态、添加/移除按钮禁用原因、V3 increase 模式 positionId 校验、管理卡片和添加快捷入口显示状态 | `LiquidityPage` |
+| `isNativeToken` | `src/features/liquidity/liquidity-page-helpers.ts` | 判断原生币地址 | `LiquidityPage`、流动性交易流程 |
+| `toPercentBps`、`normalizePercentValue`、`formatPercentValue`、`percentOf` | `src/features/liquidity/liquidity-page-helpers.ts` | 百分比输入、显示和移除流动性比例计算 | `LiquidityPage` |
+| `parseTick`、`parsePositiveInteger` | `src/features/liquidity/liquidity-page-helpers.ts` | V3 tick 和仓位 ID 等正整数输入解析 | `LiquidityPage` |
+| `getAmountsForLiquidity` | `src/features/liquidity/math/ticks.ts` | 按当前价格、tick 区间和 liquidity 估算 V3 仓位可撤出的 token0/token1 全量 | V3 流动性 adapter、预计获得展示 |
+| `getFullRangeTicks`、`priceToUsableTick`、`tickToHumanPrice` | `src/features/liquidity/math/tick-price.ts` | 轻量 tick 范围、价格输入转 tick、当前 tick 转用户可读 `1 token0 = ? token1` 价格 | `LiquidityPage` V3 价格区间编辑器、`v3-simple-add-flow` |
+| `calculateV3AutoAmounts`、`calculateV3AutoAmountsFromUsdBudget` | `src/features/liquidity/math/v3-auto-amounts.ts` | 按 V3 当前 tick 和价格区间联动总预算/token0/token1；总预算模式需要双币 USD 价格，单边代币数量模式可在无 USD 价格的新池中计算另一边；页面输入时动态加载，避免拖慢流动性页首个 chunk | `LiquidityPage` V3 添加流动性三方联动输入 |
+| `V3_RECOMMENDED_RANGE_PERCENT`、`V3_RANGE_PRESET_PERCENTS`、`getDefaultV3RangeMode`、`shouldUseCompactV3AddFlow` | `src/features/liquidity/v3-simple-add-flow.ts` | V3 简化加池默认策略、固定快捷比例和模式判断；当前池价可用时默认 50%，自定义百分比限制在 `(0,100]` 并复用推荐区间计算，否则回退全区间 | `LiquidityPage`、`V3SimpleRangeSelector` |
+| `safeDecimalToUnits`、`isPositiveUnits` | `src/features/liquidity/liquidity-page-helpers.ts` | 金额安全转换和正数判断 | `LiquidityPage`、流动性交易流程 |
+| `matchesPoolAddress`、`getPoolToken` | `src/features/liquidity/liquidity-page-helpers.ts` | 池地址、池代币匹配 | `LiquidityPage` |
+| `formatRawTokenAmount`、`formatTokenAmount`、`formatPercentTokenAmount` | `src/features/liquidity/liquidity-page-helpers.ts` | 链上原始数量格式化 | `LiquidityPage` |
+| `getPoolReserveForToken`、`calculateV2CounterAmount`、`calculateInitialPrice` | `src/features/liquidity/liquidity-page-helpers.ts` | V2 反向数量估算、初始价格计算 | `LiquidityPage` |
+| `trySortV3Tokens` | `src/features/liquidity/liquidity-page-helpers.ts` | 按 V3 协议规则排序代币 | `LiquidityPage`、流动性交易流程 |
+| `getFeeTierValue`、`getDexVersionLabel` | `src/features/liquidity/liquidity-page-helpers.ts` | 协议配置解析和展示 | `LiquidityPage` |
+| `uniqueApprovalSymbols` | `src/features/liquidity/liquidity-page-helpers.ts` | 授权代币文案去重 | `LiquidityPage` |
+| `getLiquidityActionFlags`、`getAddLiquidityButtonState`、`getRemoveLiquidityState` | `src/features/liquidity/liquidity-page-helpers.ts` | 流动性操作状态、添加/移除按钮禁用原因、V3 increase 模式 positionId 校验、管理卡片和添加快捷入口显示状态 | `LiquidityPage` |
 
 ## 市场数据工具
 
 | 方法或分组 | 路径 | 复用场景 | 当前主要使用位置 |
 | --- | --- | --- | --- |
-| `fetchKlineData`、`fetchGeckoKlineData`、`findGeckoPoolForPair`、`KLINE_WINDOWS` | `src/market/kline.ts` | K 线数据读取、GeckoTerminal 兜底池搜索和周期配置 | `useKlineData`、K 线相关组件 |
-| `HandlerTokenPriceClient`、`getHandlerTokenPrices` | `src/handler/handler-token-price-client.ts`、`src/handler/handler-prices.ts` | BSC 当前 USD 现价来源；先复用 Handler 池子类型检测，再用 `getTokenPrices(PriceRequest[])` 批量读取 USD X18 参考价；默认路径通过 `queueReadMulticall` 进入普通 Multicall3 `aggregate3` 队列 | `useTokenPricePolling`、`SwapPage`、`LiquidityPage` |
-| `simulateHandlerTokenTaxes`、`valueMulticall` | `src/handler/handler-tax.ts`、`src/rpc/value-multicall.ts` | BSC 非 base token 的买税、卖税、转账税参考检测；上下币非常用 token 先用 `QuoteEngine` 获取 `0.001 BNB -> token` 预期值，再用 Multicall3 `aggregate3Value` 批量调用 Handler `simulateTokenTaxes`，显式传 `0.001 BNB` value 和钱包 account，并解码失败 item 的 `TaxSimulationResult` custom error；不做 TTL cache，只展示不阻断交易 | `SwapPage`、`QuoteDetails` |
-| `queueReadMulticall`、`readMulticall`、`executeAggregateReadPlan` | `src/rpc/read-multicall.ts`、`src/rpc/aggregate-read-plan.ts` | 普通合约读取/模拟读取的 Multicall3 `aggregate3` 能力；队列路径合并同一事件循环窗口，direct plan 路径带 `source` 日志并要求 item id 唯一 | `RouteFiOnchainQuoteSource`、`getHandlerTokenPrices`、`selection-orchestrator`、各 swap mode init/amount-refresh、`post-tx-refresh` |
-| `selection-orchestrator` | `src/swap/swap-mode-orchestrator.ts`、`src/swap/selection-read-items.ts`、`src/handler/handler-pool-types.ts`、`src/wallet/balance-read-items.ts`、`src/wallet/token-metadata-reader.ts` | 选币后的唯一总事件；先判定 native-wrap，再用一次 direct aggregate3 读取必要 Handler 池类型、余额和缺失 metadata；常用代币通过 `isCommonToken()` 过滤并默认 RouteFi，selection 不读 allowance；底层 ABI 编解码复用 handler/wallet 领域模块 | `SwapPage` |
-| RouteFi mode aggregate | `src/swap/routefi-mode-init.ts`、`src/swap/routefi-amount-refresh.ts` | RouteFi init 用一次 aggregate3 读取 seed quote + tax expectedOut；金额刷新用一次 aggregate3 读取 Handler price + RouteFi quote，避免 quote/price 并发拆批 | `SwapPage` |
-| 内盘 mode aggregate | `src/swap/fourmeme-mode.ts`、`src/swap/flap-mode.ts`、`src/swap/openfour-mode.ts`、`src/quotes/internal/internal-quote-math.ts` | FourMeme/Flap/OpenFour init 与 amount-refresh 的 direct aggregate3 构建和 QuoteResult 解码；init 可包含 optional allowance，amount-refresh 不读 allowance；slippage 与 sell exactOut 价格反推共用内盘报价数学工具，旧 QuoteSource 兜底路径也复用同一公式 | `SwapPage` |
-| `allowance-readiness` | `src/swap/allowance-readiness.ts`、`src/wallet/allowance.ts` | ERC20 `allowance(owner, spender)` readiness cache；missing/failed/stale 时立即触发一次按 key 去重的 fallback 读取，approve receipt 成功后乐观写入 `uint256.max` | `buildRouteFiOnchainFinalQuote`、`buildInternalFinalQuote`、内盘 init aggregate |
-| `post-tx-refresh` | `src/swap/post-tx-refresh.ts` | swap hash/receipt 后 1500ms debounce 合并，使用一次 direct aggregate3 读取余额和可选 Handler price，不读 quote/allowance | `SwapPage` |
-| `createPublicReadClient`、`startRpcSelection` | `src/rpc/public-read-client.ts`、`src/rpc/rpc-selector.ts` | 统一读取型 public client；启动时只测速一次 HTTP/WSS/钱包注入 provider，按最快 endpoint 构造 viem `fallback(..., { rank: false })`，钱包交易仍走钱包 provider | `AppShell`、Handler/RouteFi 读取路径 |
+| `fetchKlineData`、`fetchGeckoKlineData`、`findGeckoPoolForPair`、`KLINE_WINDOWS` | `src/domains/market/kline.ts` | K 线数据读取、GeckoTerminal 兜底池搜索和周期配置 | `useKlineData`、K 线相关组件 |
+| `HandlerTokenPriceClient`、`getHandlerTokenPrices` | `src/domains/handler/handler-token-price-client.ts`、`src/domains/handler/handler-prices.ts` | BSC 当前 USD 现价来源；先复用 Handler 池子类型检测，再用 `getTokenPrices(PriceRequest[])` 批量读取 USD X18 参考价；默认路径通过 `queueReadMulticall` 进入普通 Multicall3 `aggregate3` 队列 | `useTokenPricePolling`、`SwapPage`、`LiquidityPage` |
+| `simulateHandlerTokenTaxes`、`valueMulticall` | `src/domains/handler/handler-tax.ts`、`src/domains/rpc/value-multicall.ts` | BSC 非 base token 的买税、卖税、转账税参考检测；上下币非常用 token 先用 `QuoteEngine` 获取 `0.001 BNB -> token` 预期值，再用 Multicall3 `aggregate3Value` 批量调用 Handler `simulateTokenTaxes`，显式传 `0.001 BNB` value 和钱包 account，并解码失败 item 的 `TaxSimulationResult` custom error；不做 TTL cache，只展示不阻断交易 | `SwapPage`、`QuoteDetails` |
+| `queueReadMulticall`、`readMulticall`、`executeAggregateReadPlan` | `src/domains/rpc/read-multicall.ts`、`src/domains/rpc/aggregate-read-plan.ts` | 普通合约读取/模拟读取的 Multicall3 `aggregate3` 能力；队列路径合并同一事件循环窗口，direct plan 路径带 `source` 日志并要求 item id 唯一 | `RouteFiOnchainQuoteSource`、`getHandlerTokenPrices`、`selection-orchestrator`、各 swap mode init/amount-refresh、`post-tx-refresh` |
+| `selection-orchestrator` | `src/features/swap/orchestration/swap-mode-orchestrator.ts`、`src/features/swap/orchestration/selection-read-items.ts`、`src/domains/handler/handler-pool-types.ts`、`src/domains/wallet/balance-read-items.ts`、`src/domains/wallet/token-metadata-reader.ts` | 选币后的唯一总事件；先判定 native-wrap，再用一次 direct aggregate3 读取必要 Handler 池类型、余额和缺失 metadata；常用代币通过 `isCommonToken()` 过滤并默认 RouteFi，selection 不读 allowance；底层 ABI 编解码复用 handler/wallet 领域模块 | `SwapPage` |
+| RouteFi mode aggregate | `src/features/swap/modes/routefi/routefi-mode-init.ts`、`src/features/swap/modes/routefi/routefi-amount-refresh.ts` | RouteFi init 用一次 aggregate3 读取 seed quote + tax expectedOut；金额刷新用一次 aggregate3 读取 Handler price + RouteFi quote，避免 quote/price 并发拆批 | `SwapPage` |
+| 内盘 mode aggregate | `src/features/swap/modes/fourmeme/fourmeme-mode.ts`、`src/features/swap/modes/flap/flap-mode.ts`、`src/features/swap/modes/openfour/openfour-mode.ts`、`src/domains/quotes/internal/internal-quote-math.ts` | FourMeme/Flap/OpenFour init 与 amount-refresh 的 direct aggregate3 构建和 QuoteResult 解码；init 可包含 optional allowance，amount-refresh 不读 allowance；slippage 与 sell exactOut 价格反推共用内盘报价数学工具，旧 QuoteSource 兜底路径也复用同一公式 | `SwapPage` |
+| `allowance-readiness` | `src/features/swap/tx/allowance-readiness.ts`、`src/domains/wallet/allowance.ts` | ERC20 `allowance(owner, spender)` readiness cache；missing/failed/stale 时立即触发一次按 key 去重的 fallback 读取，approve receipt 成功后乐观写入 `uint256.max` | `buildRouteFiOnchainFinalQuote`、`buildInternalFinalQuote`、内盘 init aggregate |
+| `post-tx-refresh` | `src/features/swap/orchestration/post-tx-refresh.ts` | swap hash/receipt 后 1500ms debounce 合并，使用一次 direct aggregate3 读取余额和可选 Handler price，不读 quote/allowance | `SwapPage` |
+| `createPublicReadClient`、`startRpcSelection` | `src/domains/rpc/public-read-client.ts`、`src/domains/rpc/rpc-selector.ts` | 统一读取型 public client；启动时只测速一次 HTTP/WSS/钱包注入 provider，按最快 endpoint 构造 viem `fallback(..., { rank: false })`，钱包交易仍走钱包 provider | `AppShell`、Handler/RouteFi 读取路径 |
 
 ## 交易、钱包、代币与金额工具
 
 | 方法或分组 | 路径 | 复用场景 | 当前主要使用位置 |
 | --- | --- | --- | --- |
-| `normalizeDecimalInput`、`decimalToUnits`、`unitsToDecimal`、`limitDecimalPlaces`、`percentDecimalAmount`、`trimDecimal` | `src/swap/amount.ts` | 兑换和流动性中的金额输入、单位转换、百分比金额 | `SwapPage`、`LiquidityPage` |
-| `isSameToken`、`applyTokenPairSelection` | `src/tokens/token-pair-selection.ts` | 双代币选择去重、反选和替换逻辑 | `SwapPage`、`LiquidityPage` |
-| `buildTokenRegistry`、`findTokenInRegistry` | `src/tokens/token-registry.ts` | 构建代币索引、按地址查找代币 | `SwapPage`、`LiquidityPage` |
-| `readTokenBalance`、`readTokenBalanceInfo`、`readTokenBalancesInfoMulticall`、`buildTokenBalanceReadItems` | `src/wallet/balances.ts`、`src/wallet/balance-read-items.ts` | 原生币/ERC20 余额读取和批量读取；direct aggregate3 / queued multicall 的余额 item 共用同一套 `balanceOf/getEthBalance` 编解码 | `SwapPage`、`LiquidityPage`、`selection-orchestrator`、`post-tx-refresh` |
-| `getGasSpeedOptions`、`getStoredGasSpeedKey`、`storeGasSpeedKey` | `src/wallet/gas-speed.ts` | 默认交易速度档位、按链持久化、GWEI/wei 转换 | `SwapPage`、`LiquidityPage` |
-| `getStoredFastSwapEnabled`、`storeFastSwapEnabled`、`useFastSwapSettings` | `src/wallet/fast-swap-settings.ts`、`src/wallet/use-fast-swap-settings.ts` | RouteFi “极速模式”全局偏好，默认关闭；只影响普通兑换 RouteFi exact input 的最终执行函数，不跳过询价 | `SwapPage` |
+| `normalizeDecimalInput`、`decimalToUnits`、`unitsToDecimal`、`limitDecimalPlaces`、`percentDecimalAmount`、`trimDecimal` | `src/shared/amount.ts` | 兑换和流动性中的金额输入、单位转换、百分比金额 | `SwapPage`、`LiquidityPage` |
+| `isSameToken`、`applyTokenPairSelection` | `src/domains/tokens/token-pair-selection.ts` | 双代币选择去重、反选和替换逻辑 | `SwapPage`、`LiquidityPage` |
+| `buildTokenRegistry`、`findTokenInRegistry` | `src/domains/tokens/token-registry.ts` | 构建代币索引、按地址查找代币 | `SwapPage`、`LiquidityPage` |
+| `readTokenBalance`、`readTokenBalanceInfo`、`readTokenBalancesInfoMulticall`、`buildTokenBalanceReadItems` | `src/domains/wallet/balances.ts`、`src/domains/wallet/balance-read-items.ts` | 原生币/ERC20 余额读取和批量读取；direct aggregate3 / queued multicall 的余额 item 共用同一套 `balanceOf/getEthBalance` 编解码 | `SwapPage`、`LiquidityPage`、`selection-orchestrator`、`post-tx-refresh` |
+| `getGasSpeedOptions`、`getStoredGasSpeedKey`、`storeGasSpeedKey` | `src/domains/wallet/gas-speed.ts` | 默认交易速度档位、按链持久化、GWEI/wei 转换 | `SwapPage`、`LiquidityPage` |
+| `getStoredFastSwapEnabled`、`storeFastSwapEnabled`、`useFastSwapSettings` | `src/domains/wallet/fast-swap-settings.ts`、`src/domains/wallet/use-fast-swap-settings.ts` | RouteFi “极速模式”全局偏好，默认关闭；只影响普通兑换 RouteFi exact input 的最终执行函数，不跳过询价 | `SwapPage` |
 | `getSelectableChains`、`isSelectableChainId` | `src/config/chains.ts` | 当前可在 UI 选择并可自动同步为项目链的网络白名单；暂只开放 BSC，其他链配置保留给图标、历史和后续恢复 | `AppShell`、`NetworkDialog` |
-| `buildQuoteRate`、`estimateAmountIn`、`estimateAmountOut` | `src/swap/quote-estimate.ts` | 已确认报价的 UI-only 本地估算；`QuoteRate.quoteSource` 用于区分 RouteFi / native-wrap / 内盘，RouteFi 展示层再按方向应用 0.8% 偏移 | `SwapPage` |
-| `resolveSubmitState` | `src/swap/submit-state.ts` | 统一计算 Swap 主按钮文案、禁用态和阻断原因；基础校验优先于 quote 状态，`previewLoading` 且另一侧预估为空或 0 时才显示“正在寻找最优交易路径”并禁用按钮，已有非 0 本地估算时保持可提交状态；`quoteBlockingMessage` 用于把询价失败短文案放到禁用按钮上 | `SwapPanel` |
-| `useGasSpeedSettings` | `src/wallet/use-gas-speed-settings.ts` | 从当前钱包节点查询默认 gas price，并维护用户选择 | `SwapPage`、`LiquidityPage` |
-| `getStoredGasSavingBatchEnabled`、`storeGasSavingBatchEnabled` | `src/wallet/batch-settings.ts` | 全局“节省 Gas”批量交易偏好，默认关闭并持久化 | `SwapPage`、`LiquidityPage` |
-| `useBatchSettings` | `src/wallet/use-batch-settings.ts` | 检测当前钱包 atomic batch 能力，并维护“节省 Gas”开关可用态和有效值 | `SwapPage`、`LiquidityPage` |
-| `resolveGasSpeedOverrides`、`applyGasOverridesToTx` | `src/wallet/gas-overrides.ts` | 将交易速度选择转换为交易 gas 参数，并清理冲突 fee 字段 | `SwapPage`、`LiquidityPage`、交易工具 |
-| `submitApproveTx`、`submitSwapTx`、`submitBatchedFinalQuote` | `src/wallet/transactions.ts` | 普通兑换授权、提交和 EIP-5792 批量交易，支持 gas overrides；批量路径由“节省 Gas”开关控制 | `SwapPage` |
-| `getWrappedNative`、`getNativeWrapPair` | `src/tokens/wrapped-native.ts` | 按链级 `wrappedNative` 配置识别 `native <-> wrappedNative`，不按 symbol 猜测 BNB/WBNB 或 ETH/WETH | `NativeWrapQuoteSource`、`SwapPage` |
-| `NativeWrapQuoteSource` | `src/quotes/native-wrap/native-wrap-quote-source.ts` | 原生主币与 wrapped native 直接互转的 1:1 本地报价源，优先级高于 RouteFi / 内盘，不展示 DEX 协议路径 | `SwapPage` 的默认 `QuoteSource` registry |
-| `buildNativeWrapFinalQuote` | `src/quotes/native-wrap/native-wrap-final-quote.ts` | 构造标准 WETH9 `deposit()` / `withdraw(uint256)` 单笔交易，不需要 approve，不进入 `SwapExecutor`；提交时按需动态加载 | `SwapPage` |
-| `FourMemeQuoteSource` | `src/quotes/internal/fourmeme-quote-source.ts`、`src/swap/fourmeme-mode.ts` | BSC FourMeme 内盘报价；dev/build 高频路径由 `fourmeme:init` / `fourmeme:amount-refresh` direct aggregate3 驱动，旧 QuoteSource 保留为低频/测试兜底。支持买入/卖出 exactIn 和 exactOut；卖出 exactOut 按 `_tokenInfos.lastPrice` 本地反推，`lastPrice <= 0` 按 0 | `SwapPage` |
-| `FlapQuoteSource` | `src/quotes/internal/flap-quote-source.ts`、`src/swap/flap-mode.ts` | BSC Flap 内盘报价；dev/build 高频路径由 `flap:init` / `flap:amount-refresh` direct aggregate3 驱动，旧 QuoteSource 保留为低频/测试兜底。仅支持 exactIn；exactOut 明确拒绝且页面会把接收输入框设为只读；`quoteExactInput` 使用 init 缓存的 `quoteTokenAddress` | `SwapPage` |
-| `OpenFourQuoteSource` | `src/quotes/internal/openfour-quote-source.ts`、`src/swap/openfour-mode.ts` | BSC OpenFour 内盘报价；dev/build 高频路径由 `openfour:init` / `openfour:amount-refresh` direct aggregate3 驱动，旧 QuoteSource 保留为低频/测试兜底。支持买入 exactIn/exactOut、卖出 exactIn；卖出 exactOut 按 snapshot `lastPrice` 本地反推，`lastPrice <= 0` 按 0，最终交易构造 `sell(...)` | `SwapPage` |
-| `resolveInternalPool`、`resolveInternalPairCorrection` | `src/quotes/internal/internal-pool-resolver.ts` | 内盘池子类型只信任 Handler `detectTokenPoolTypes`；direct 模式下选币判断由 `selection-orchestrator` 负责，募集币校正由内盘 init aggregate3 结果负责；该 resolver 主要保留给测试模式、旧 QuoteSource 兜底和低频提交前刷新 | `SwapPage` 兜底路径 |
-| `buildInternalFinalQuote` | `src/quotes/internal/internal-trade-plan.ts` | FourMeme / OpenFour / Flap 内盘交易构造和 ERC20 approve 检查；allowance 先查 readiness cache，缺失/failed/stale 时再按 key 去重补读，按本次所需输入判断，不足时对内盘合约授权 `uint256.max`；OpenFour sell exactOut 已支持 `sell(mainToken, maxInputAmount, minOutputAmount, ...)` | `SwapPage` 提交前动态加载 |
-| `RouteFiOnchainQuoteSource` | `src/quotes/routefi-onchain-quote-source.ts` | BSC 普通兑换 RouteFi CA 询价源，使用 `QuoteEngine` static call，并把 `{ params, quote, config }` raw 数据交给 final quote builder；按 route leg 的 `protocolType` 输出具体 DEX 标签 | `SwapPage` 的默认 `QuoteSource` registry |
-| `ProtocolType`、`routeFiVenueKey`、`buildRouteFiRouteLabel`、`buildRouteFiProtocolLabels` | `src/routefi/onchain/protocol-label.ts` | RouteFi Onchain route leg 协议和 venue 映射；`protocolType=0` 优先按 `venueKey` 细分 Pancake V2 / FSTSwap，交易详情通过 `RoutePath` 在每跳箭头段只显示 DEX 图标 | `RouteFiOnchainQuoteSource`、`RoutePath`、`RouteFiAdvancedRouteDialog` |
-| `decodeRouteFiAdapterData`、`buildRouteFiAdvancedRouteDetails` | `src/routefi/onchain/adapter-data.ts`、`src/routefi/onchain/route-details.ts` | RouteFi 高级路线详情解析工具；对 Infinity / UniV4 decode `adapterData` 读取 `poolId`、hooks、tickSpacing 等，V2/V3 保留 `leg.pool` | `RouteFiAdvancedRouteDialog` |
-| `buildRouteFiOnchainFinalQuote` | `src/routefi/onchain/final-quote.ts` | 将 RouteFi Onchain quote 转成 `SwapExecutor` swap calldata，并按 allowance readiness cache 生成可选 approve tx；支持 `executionMode: fixed-route / fast-swap`，默认 Mode A 走 `swapExactInputWithRoute`，极速模式下 exact input 走 `swapBestExactInput`，exact output 仍固定路线；关闭“节省 Gas”时，`SwapPage` 会在报价确认后预检授权并主动展示授权按钮 | `SwapPage` 提交前或非批量授权预检时动态加载 |
-| `MAX_UINT256_APPROVAL` | `src/wallet/approval.ts` | Swap 授权统一使用的 `uint256.max` 常量；RouteFi 和内盘 final quote builder 共用，避免按实际交易数量重复授权 | `buildRouteFiOnchainFinalQuote`、`buildInternalFinalQuote` |
-| `submitAtomicBatchIfAvailable` | `src/wallet/tx-batch.ts` | 钱包支持且“节省 Gas”开启时提交原子批量交易，支持 gas overrides | `SwapPage`、流动性交易流程 |
-| `notifyTxSubmitted`、`notifyTx`、`useTxNotifications` | `src/tx/tx-notifications.ts`、`src/tx/use-tx-notifications.ts` | 全局链上交易提示 store 和订阅 hook | `SwapPage`、`LiquidityPage`、`TxToast` |
-| `readTradeHistory`、`saveTradeRecord`、`clearTradeHistory` | `src/history/trade-history.ts` | 本地链上历史记录存储，兼容旧 Swap 记录并支持授权、批量和流动性动作 | `AppShell`、`SwapPage`、`LiquidityPage` |
-| `submitLiquidityTx`、`submitLiquidityTxAndWait` | `src/liquidity/liquidity-transactions.ts` | 单笔流动性交易提交和等待确认，支持 gas overrides | `LiquidityPage` |
-| `resolveLiquidityApprovalTxs`、`submitLiquidityApprovalTxs` | `src/liquidity/liquidity-transactions.ts` | 流动性授权交易解析和提交，提交阶段支持 gas overrides | `LiquidityPage` |
-| `submitLiquidityTxWithApprovals`、`submitLiquidityTxWithApprovalsAndWait` | `src/liquidity/liquidity-transactions.ts` | 授权加主交易的完整流动性提交流程，支持 gas overrides | `LiquidityPage` |
-| `V3LiquidityAdapter.buildIncreaseLiquidityTx` | `src/liquidity/adapters/v3/v3-adapter-base.ts` | 继续添加到已有 V3 NFT 仓位；提交前校验 `ownerOf`、pair 和 fee，构造 `NonfungiblePositionManager.increaseLiquidity`，不传 tick、不初始化新池 | `LiquidityPage` V3 increase 模式 |
+| `buildQuoteRate`、`estimateAmountIn`、`estimateAmountOut` | `src/features/swap/quote/quote-estimate.ts` | 已确认报价的 UI-only 本地估算；`QuoteRate.quoteSource` 用于区分 RouteFi / native-wrap / 内盘，RouteFi 展示层再按方向应用 0.8% 偏移 | `SwapPage` |
+| `resolveSubmitState` | `src/features/swap/tx/submit-state.ts` | 统一计算 Swap 主按钮文案、禁用态和阻断原因；基础校验优先于 quote 状态，`previewLoading` 且另一侧预估为空或 0 时才显示“正在寻找最优交易路径”并禁用按钮，已有非 0 本地估算时保持可提交状态；`quoteBlockingMessage` 用于把询价失败短文案放到禁用按钮上 | `SwapPanel` |
+| `useGasSpeedSettings` | `src/domains/wallet/use-gas-speed-settings.ts` | 从当前钱包节点查询默认 gas price，并维护用户选择 | `SwapPage`、`LiquidityPage` |
+| `getStoredGasSavingBatchEnabled`、`storeGasSavingBatchEnabled` | `src/domains/wallet/batch-settings.ts` | 全局“节省 Gas”批量交易偏好，默认关闭并持久化 | `SwapPage`、`LiquidityPage` |
+| `useBatchSettings` | `src/domains/wallet/use-batch-settings.ts` | 检测当前钱包 atomic batch 能力，并维护“节省 Gas”开关可用态和有效值 | `SwapPage`、`LiquidityPage` |
+| `resolveGasSpeedOverrides`、`applyGasOverridesToTx` | `src/domains/wallet/gas-overrides.ts` | 将交易速度选择转换为交易 gas 参数，并清理冲突 fee 字段 | `SwapPage`、`LiquidityPage`、交易工具 |
+| `submitApproveTx`、`submitSwapTx`、`submitBatchedFinalQuote` | `src/domains/wallet/transactions.ts` | 普通兑换授权、提交和 EIP-5792 批量交易，支持 gas overrides；批量路径由“节省 Gas”开关控制 | `SwapPage` |
+| `getWrappedNative`、`getNativeWrapPair` | `src/domains/tokens/wrapped-native.ts` | 按链级 `wrappedNative` 配置识别 `native <-> wrappedNative`，不按 symbol 猜测 BNB/WBNB 或 ETH/WETH | `NativeWrapQuoteSource`、`SwapPage` |
+| `NativeWrapQuoteSource` | `src/domains/quotes/native-wrap/native-wrap-quote-source.ts` | 原生主币与 wrapped native 直接互转的 1:1 本地报价源，优先级高于 RouteFi / 内盘，不展示 DEX 协议路径 | `SwapPage` 的默认 `QuoteSource` registry |
+| `buildNativeWrapFinalQuote` | `src/domains/quotes/native-wrap/native-wrap-final-quote.ts` | 构造标准 WETH9 `deposit()` / `withdraw(uint256)` 单笔交易，不需要 approve，不进入 `SwapExecutor`；提交时按需动态加载 | `SwapPage` |
+| `FourMemeQuoteSource` | `src/domains/quotes/internal/fourmeme-quote-source.ts`、`src/features/swap/modes/fourmeme/fourmeme-mode.ts` | BSC FourMeme 内盘报价；dev/build 高频路径由 `fourmeme:init` / `fourmeme:amount-refresh` direct aggregate3 驱动，旧 QuoteSource 保留为低频/测试兜底。支持买入/卖出 exactIn 和 exactOut；卖出 exactOut 按 `_tokenInfos.lastPrice` 本地反推，`lastPrice <= 0` 按 0 | `SwapPage` |
+| `FlapQuoteSource` | `src/domains/quotes/internal/flap-quote-source.ts`、`src/features/swap/modes/flap/flap-mode.ts` | BSC Flap 内盘报价；dev/build 高频路径由 `flap:init` / `flap:amount-refresh` direct aggregate3 驱动，旧 QuoteSource 保留为低频/测试兜底。仅支持 exactIn；exactOut 明确拒绝且页面会把接收输入框设为只读；`quoteExactInput` 使用 init 缓存的 `quoteTokenAddress` | `SwapPage` |
+| `OpenFourQuoteSource` | `src/domains/quotes/internal/openfour-quote-source.ts`、`src/features/swap/modes/openfour/openfour-mode.ts` | BSC OpenFour 内盘报价；dev/build 高频路径由 `openfour:init` / `openfour:amount-refresh` direct aggregate3 驱动，旧 QuoteSource 保留为低频/测试兜底。支持买入 exactIn/exactOut、卖出 exactIn；卖出 exactOut 按 snapshot `lastPrice` 本地反推，`lastPrice <= 0` 按 0，最终交易构造 `sell(...)` | `SwapPage` |
+| `resolveInternalPool`、`resolveInternalPairCorrection` | `src/domains/quotes/internal/internal-pool-resolver.ts` | 内盘池子类型只信任 Handler `detectTokenPoolTypes`；direct 模式下选币判断由 `selection-orchestrator` 负责，募集币校正由内盘 init aggregate3 结果负责；该 resolver 主要保留给测试模式、旧 QuoteSource 兜底和低频提交前刷新 | `SwapPage` 兜底路径 |
+| `buildInternalFinalQuote` | `src/domains/quotes/internal/internal-trade-plan.ts` | FourMeme / OpenFour / Flap 内盘交易构造和 ERC20 approve 检查；allowance 先查 readiness cache，缺失/failed/stale 时再按 key 去重补读，按本次所需输入判断，不足时对内盘合约授权 `uint256.max`；OpenFour sell exactOut 已支持 `sell(mainToken, maxInputAmount, minOutputAmount, ...)` | `SwapPage` 提交前动态加载 |
+| `RouteFiOnchainQuoteSource` | `src/domains/quotes/routefi-onchain-quote-source.ts` | BSC 普通兑换 RouteFi CA 询价源，使用 `QuoteEngine` static call，并把 `{ params, quote, config }` raw 数据交给 final quote builder；按 route leg 的 `protocolType` 输出具体 DEX 标签 | `SwapPage` 的默认 `QuoteSource` registry |
+| `ProtocolType`、`routeFiVenueKey`、`buildRouteFiRouteLabel`、`buildRouteFiProtocolLabels` | `src/domains/routefi/onchain/protocol-label.ts` | RouteFi Onchain route leg 协议和 venue 映射；`protocolType=0` 优先按 `venueKey` 细分 Pancake V2 / FSTSwap，交易详情通过 `RoutePath` 在每跳箭头段只显示 DEX 图标 | `RouteFiOnchainQuoteSource`、`RoutePath`、`RouteFiAdvancedRouteDialog` |
+| `decodeRouteFiAdapterData`、`buildRouteFiAdvancedRouteDetails` | `src/domains/routefi/onchain/adapter-data.ts`、`src/domains/routefi/onchain/route-details.ts` | RouteFi 高级路线详情解析工具；对 Infinity / UniV4 decode `adapterData` 读取 `poolId`、hooks、tickSpacing 等，V2/V3 保留 `leg.pool` | `RouteFiAdvancedRouteDialog` |
+| `buildRouteFiOnchainFinalQuote` | `src/domains/routefi/onchain/final-quote.ts` | 将 RouteFi Onchain quote 转成 `SwapExecutor` swap calldata，并按 allowance readiness cache 生成可选 approve tx；支持 `executionMode: fixed-route / fast-swap`，默认 Mode A 走 `swapExactInputWithRoute`，极速模式下 exact input 走 `swapBestExactInput`，exact output 仍固定路线；关闭“节省 Gas”时，`SwapPage` 会在报价确认后预检授权并主动展示授权按钮 | `SwapPage` 提交前或非批量授权预检时动态加载 |
+| `MAX_UINT256_APPROVAL` | `src/domains/wallet/approval.ts` | Swap 授权统一使用的 `uint256.max` 常量；RouteFi 和内盘 final quote builder 共用，避免按实际交易数量重复授权 | `buildRouteFiOnchainFinalQuote`、`buildInternalFinalQuote` |
+| `submitAtomicBatchIfAvailable` | `src/domains/wallet/tx-batch.ts` | 钱包支持且“节省 Gas”开启时提交原子批量交易，支持 gas overrides | `SwapPage`、流动性交易流程 |
+| `notifyTxSubmitted`、`notifyTx`、`useTxNotifications` | `src/domains/tx/tx-notifications.ts`、`src/domains/tx/use-tx-notifications.ts` | 全局链上交易提示 store 和订阅 hook | `SwapPage`、`LiquidityPage`、`TxToast` |
+| `readTradeHistory`、`saveTradeRecord`、`clearTradeHistory` | `src/domains/history/trade-history.ts` | 本地链上历史记录存储，兼容旧 Swap 记录并支持授权、批量和流动性动作 | `AppShell`、`SwapPage`、`LiquidityPage` |
+| `submitLiquidityTx`、`submitLiquidityTxAndWait` | `src/features/liquidity/liquidity-transactions.ts` | 单笔流动性交易提交和等待确认，支持 gas overrides | `LiquidityPage` |
+| `resolveLiquidityApprovalTxs`、`submitLiquidityApprovalTxs` | `src/features/liquidity/liquidity-transactions.ts` | 流动性授权交易解析和提交，提交阶段支持 gas overrides | `LiquidityPage` |
+| `submitLiquidityTxWithApprovals`、`submitLiquidityTxWithApprovalsAndWait` | `src/features/liquidity/liquidity-transactions.ts` | 授权加主交易的完整流动性提交流程，支持 gas overrides | `LiquidityPage` |
+| `V3LiquidityAdapter.buildIncreaseLiquidityTx` | `src/features/liquidity/adapters/v3/v3-adapter-base.ts` | 继续添加到已有 V3 NFT 仓位；提交前校验 `ownerOf`、pair 和 fee，构造 `NonfungiblePositionManager.increaseLiquidity`，不传 tick、不初始化新池 | `LiquidityPage` V3 increase 模式 |
 
 ## 后续优先抽取候选
 
 | 候选项 | 建议落点 | 原因 |
 | --- | --- | --- |
-| `ManageLiquidityPanel` | `src/liquidity/components/ManageLiquidityPanel.tsx` | 管理 tab 面板包含查询结果、移除、V3 领取收益和空仓位销毁，后续应从页面编排中拆出 |
+| `ManageLiquidityPanel` | `src/features/liquidity/components/ManageLiquidityPanel.tsx` | 管理 tab 面板包含查询结果、移除、V3 领取收益和空仓位销毁，后续应从页面编排中拆出 |
 
 V3 添加流动性简化流程已落地；V4 / Pancake Infinity 流动性管理已废弃并从代码移除，后续不要把旧 V4 adapter 或 Bin 输入重新作为复用候选。
 

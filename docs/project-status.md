@@ -28,7 +28,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 余额读取 | 已实现 native/ERC20 余额读取、Multicall3 批量读取、余额排序 |
 | 代币元数据 | 已实现统一 resolver，优先内置/自定义缓存，缺失时上链查询；兑换路径只有遇到未知地址时才懒加载 metadata 解析逻辑 |
 | RouteFi 询价 | 已切换为 RouteFi Onchain V1，BSC 普通兑换通过 `QuoteEngine` static call 获取真实 quote；seed 预询价保留用户输入前预热能力，但通过浏览器 idle 调度避免抢首屏；询价预估未返回且另一侧预估为空或 0 时，主交易按钮禁用并显示“正在寻找最优交易路径”，已有非 0 本地估算时保持正常提交流程；询价失败会清空可执行 quote/finalQuote，并把短错误文案显示到禁用的主交易按钮上，下方错误区不再重复展示；详见 `docs/routefi-onchain-integration.md`；route leg 的具体 venue、池地址和 V4 `poolId` 展示规则见 `docs/routefi-protocol-pool-display.md` |
-| RouteFi Handler 合约 | 已新增并接入 `contracts/Handler.sol`、`contracts/README.md` 和 `contracts/scripts/validate-routefi-price-handler.mjs`；BSC 主网已部署并验证地址 `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1`；前端通过 `src/handler/` 统一调用 `detectTokenPoolTypes`、`getTokenPrices` 和 `simulateTokenTaxes`。Swap 当前 USD 价已改为 Handler 批量 `eth_call`，FourMeme / OpenFour / Flap 池子类型已改为 Handler 唯一判断来源；默认 Handler 当前价读取通过 `queueReadMulticall` 进入普通 Multicall3 `aggregate3` 队列；RouteFi 测税通过 `aggregate3Value` 批量执行，每个唯一非常用 token 显式传入 `0.001 BNB` value 和当前钱包 account，失败 item 的 `returnData` 会解码 `TaxSimulationResult`；常用代币买/卖默认 `1%`、转账默认 `0%`，内盘 source 不调用 Handler 测税。 |
+| RouteFi Handler 合约 | 已新增并接入 `contracts/Handler.sol`、`contracts/README.md` 和 `contracts/scripts/validate-routefi-price-handler.mjs`；BSC 主网已部署并验证地址 `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1`；前端通过 `src/domains/handler/` 统一调用 `detectTokenPoolTypes`、`getTokenPrices` 和 `simulateTokenTaxes`。Swap 当前 USD 价已改为 Handler 批量 `eth_call`，FourMeme / OpenFour / Flap 池子类型已改为 Handler 唯一判断来源；默认 Handler 当前价读取通过 `queueReadMulticall` 进入普通 Multicall3 `aggregate3` 队列；RouteFi 测税通过 `aggregate3Value` 批量执行，每个唯一非常用 token 显式传入 `0.001 BNB` value 和当前钱包 account，失败 item 的 `returnData` 会解码 `TaxSimulationResult`；常用代币买/卖默认 `1%`、转账默认 `0%`，内盘 source 不调用 Handler 测税。 |
 | 本地估算 | 已实现输入时使用已确认报价做 UI-only 估算；RouteFi 界面预估展示值按方向做 0.8% 偏移，下方接收预估上浮、上方支付预估下调，不影响 quote、滑点保护和交易 calldata |
 | 交易明细 | 已实现价格、滑点、手续费、最小接收/最大支付、兑换路径；RouteFi 多跳和 FourMeme / OpenFour / Flap 内盘协议已嵌入路径箭头，仅显示 DEX 图标；FSTSwap 和 OpenFour 已接入本地池图标，OpenFour 可按相邻 token 名称命中特定图标，未命中时回退 `fourmemev2.jpeg`；历史记录和链上交易 toast 中的 DEX 类型也复用同一图标展示；RouteFi route 有 `legs[]` 时可通过放大镜入口打开高级路线详情弹层查看 venue、pool/poolId、fee、hooks、adapter 和 route hash；BSC 非 base token 会显示 Handler `eth_call` 测税参考，不参与交易阻断 |
 | 交易设置 | 已实现滑点上限、自定义输入、节省 Gas、极速模式、默认交易速度（GWEI）、节点默认 gas 查询、首屏 idle 默认 gas 价预热、持久化和快捷编辑；极速模式只在普通兑换设置中显示，不进入流动性设置 |
@@ -48,7 +48,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 | 文件 | 状态 |
 | --- | --- |
-| `docs/plans/2026-06-27-w-src-structure-cleanup.md` | 执行中，计划分阶段整理 `src` 目录分层并拆分大文件 |
+| 无 | 当前没有已确认要立即执行的计划 |
 
 ## 归档计划入口
 
@@ -89,6 +89,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/plans/archive/completed/2026-06-22-w-quote-error-submit-block.md` | 询价错误禁用主交易按钮执行计划 |
 | `docs/plans/archive/completed/2026-06-17-w-simple-v3-liquidity-add.md` | V3 添加流动性简化流程执行计划 |
 | `docs/plans/archive/completed/2026-06-26-w-v3-increase-existing-position.md` | 已执行：继续添加到已有 V3 仓位执行计划 |
+| `docs/plans/archive/completed/2026-06-27-w-src-structure-cleanup.md` | 已执行：`src` 分层迁移、Swap/Liquidity feature 边界、单测移出 `src`、SwapPage 低风险模块抽离；selection / swap-refresh / mode-init / submit 的进一步 hook 化需后续单独计划 |
 | `docs/plans/archive/deprecated/2026-06-18-w-v4-position-auto-discovery.md` | 已废弃归档：V4 流动性仓位自动发现历史记录，当前代码已移除，不作为有效计划 |
 | `docs/plans/archive/completed/2026-06-16-w-openfour-internal-swap.md` | OpenFour 内盘独立接入执行记录 |
 | `docs/plans/archive/completed/2026-06-05-w-four-flap-full-trade.md` | Four/Flap 内盘核心交易与边界状态计划 |

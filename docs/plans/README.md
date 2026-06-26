@@ -6,12 +6,13 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-06-27-w-src-structure-cleanup.md` | 待执行 | 计划将 `src` 迁移为 `features / domains / shared / state / utils` 等清晰分层，并分阶段整理 Swap/Liquidity、拆分 100KB+ 的 `SwapPage.tsx`、可选将单测移出 `src/tests`；迁移要求每阶段 `git mv`、更新 imports、完整验证并独立提交。 |
+| 无 | - | 当前没有已确认要立即执行的计划。 |
 
 ## 已完成 / 废弃归档计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `archive/completed/2026-06-27-w-src-structure-cleanup.md` | 已执行完成 | 已将 `src` 整理为 `app / components / config / domains / features / hooks / pages / shared / styles` 等分层，Swap/Liquidity 进入 feature 边界，`tests/unit` 承接单元测试并继续被 TypeScript/Vitest 覆盖；`SwapPage` 已抽出常量、类型、纯 helper、token risk 和 post-tx refresh。selection / swap-refresh / mode-init / submit 因涉及 effect 时序和 RPC 调度，保留在页面内，后续如继续拆分需要单独计划和专项验收。 |
 | `archive/completed/2026-06-26-w-v3-increase-existing-position.md` | 已执行完成 | 已实现“继续添加到已有 V3 仓位”：管理 tab 可从已有 V3 position 进入添加 tab，添加 tab 支持 `新建仓位 / 追加已有仓位` 模式；追加模式读取已有 positionId，锁定 NFT token pair、fee 与 tick 区间，复用金额输入和 V3 自动金额联动，并通过 V3 adapter 调用 `NonfungiblePositionManager.increaseLiquidity`，不重新 `mint` 新 NFT。 |
 | `archive/completed/2026-06-26-w-swap-refresh-single-aggregate3.md` | 已执行完成 | 已落地 Swap `selection-orchestrator`、direct aggregate read plan、RouteFi init/amount-refresh、FourMeme/Flap/OpenFour init 与 amount-refresh、allowance readiness cache、approve 后 allowance 乐观缓存、post-tx 1500ms debounce 合并刷新，以及 dev event 日志。dev/build 高频路径通过 mode direct aggregate3 减少 RPC；测试模式保留旧 mock 兜底。2026-06-27 已用 Chrome 验收 BNB -> USDT RouteFi 输入金额场景，观察到 `selection:start/end`、`swap-refresh tick` 与每 tick 一次 `aggregate3`。 |
 | `archive/completed/2026-06-26-dev-event-logging.md` | 已执行 | 已新增开发环境事件日志系统：通过 Vite `define` 注入 `__DEV_EVENT_LOG__`，所有日志调用点使用编译期分支包裹；开发环境默认打印全部 dev event，不支持运行时按 scope 过滤，并可打印完整 RPC endpoint / NodeReal URL / key、观察 `timer`、`aggregate3`、`aggregate3Value` 事件；生产构建通过 tree-shaking 和 `check:prod-logs` 扫描确认日志代码与调试字符串不进包。 |

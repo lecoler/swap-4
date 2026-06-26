@@ -8,13 +8,13 @@
 
 | 事项 | 当前状态 | 重新启动条件 | 建议落点 |
 | --- | --- | --- | --- |
-| 恢复多链网络选择入口 | 已临时只展示 BSC，Ethereum/Base/XLayer 等链配置保留但不进入网络选择和自动同步 | 对应链的普通兑换 source、native-wrap、余额读取和交易提交流程重新确认可用后 | `src/config/chains.ts`、`src/layout/AppShell.tsx`、`src/components/NetworkDialog.tsx` |
+| 恢复多链网络选择入口 | 已临时只展示 BSC，Ethereum/Base/XLayer 等链配置保留但不进入网络选择和自动同步 | 对应链的普通兑换 source、native-wrap、余额读取和交易提交流程重新确认可用后 | `src/config/chains.ts`、`src/app/layout/AppShell.tsx`、`src/components/NetworkDialog.tsx` |
 
 ## 暂缓事项
 
 | 事项 | 当前状态 | 暂缓原因 | 重新启动条件 | 建议落点 |
 | --- | --- | --- | --- | --- |
-| 不同链默认交易速度固定档位配置 | 待补充 | 当前默认交易速度功能先使用统一 fallback 档位，后续需要按链补齐最低/标准/快速/即时的真实建议值 | 用户提供各链 gas 档位，或完成链级 gas 策略调研后 | `src/wallet/gas-speed.ts` |
+| 不同链默认交易速度固定档位配置 | 待补充 | 当前默认交易速度功能先使用统一 fallback 档位，后续需要按链补齐最低/标准/快速/即时的真实建议值 | 用户提供各链 gas 档位，或完成链级 gas 策略调研后 | `src/domains/wallet/gas-speed.ts` |
 
 ## 处理备注
 
