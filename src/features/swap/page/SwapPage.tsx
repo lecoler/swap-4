@@ -5,8 +5,6 @@ import { calculateUsdValuation, type ValuationResult } from '../../../domains/ma
 import { formatOnChainError } from '../../../shared/errors/onchain-error';
 import { GoPlusClient } from '../../../domains/risk/goplus';
 import { t } from '../../../shared/i18n';
-import { buildRiskCacheKey, getCachedRisk, setCachedRisk } from '../../../domains/risk/risk-cache';
-import { summarizeTokenRisk, type TokenRiskSummary } from '../../../domains/risk/token-risk';
 import { friendlyError } from '../../../domains/routefi/errors';
 import type { Address, FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
 import type { RouteFiOnchainRoute } from '../../../domains/routefi/onchain/types';
@@ -115,7 +113,6 @@ import {
   isNativeWrappedEquivalent,
   isPricePoolKindsReadyForSwap,
   missingMetadataAddresses,
-  nativeTokenRisk,
   nativeWrapRouteFallback,
   nativeWrapSubmitText,
   nativeWrapTxTitle,
@@ -137,6 +134,7 @@ import {
   uniqueNonCommonHandlerTokens,
   writeInternalInitAllowance,
 } from './swap-page-helpers';
+import { useTokenRisk } from './use-token-risk';
 import type {
   InternalModeInitState,
   PostTxRefreshSnapshot,
@@ -291,10 +289,8 @@ export function SwapPage(props: SwapPageProps) {
   const [priceRefreshKey, setPriceRefreshKey] = useState(0);
   const [handlerTaxDetails, setHandlerTaxDetails] = useState<HandlerTaxResult | null>(null);
   const [handlerTaxLoading, setHandlerTaxLoading] = useState(false);
-  const [tokenInRisk, setTokenInRisk] = useState<TokenRiskSummary>();
-  const [tokenOutRisk, setTokenOutRisk] = useState<TokenRiskSummary>();
-  const [tokenInRiskLoading, setTokenInRiskLoading] = useState(false);
-  const [tokenOutRiskLoading, setTokenOutRiskLoading] = useState(false);
+  const { risk: tokenInRisk, loading: tokenInRiskLoading } = useTokenRisk({ chainId, token: tokenIn, client: goPlus });
+  const { risk: tokenOutRisk, loading: tokenOutRiskLoading } = useTokenRisk({ chainId, token: tokenOut, client: goPlus });
   const [error, setError] = useState('');
   const [quoteBlockingMessage, setQuoteBlockingMessage] = useState('');
   const [payBalance, setPayBalance] = useState<string>();
@@ -1799,74 +1795,6 @@ export function SwapPage(props: SwapPageProps) {
       if (pendingSwapRefreshRunKeyRef.current === quoteKey) pendingSwapRefreshRunKeyRef.current = '';
     };
   }, [chainId, tokenIn, tokenOut, activeAmount, editedSide, slippageBps, internalModeKind]);
-
-  useEffect(() => {
-    let ignore = false;
-    setTokenInRisk(undefined);
-    setTokenInRiskLoading(false);
-    if (!tokenIn) return;
-    if (isCommonToken(tokenIn)) return;
-    if (tokenIn.address.toLowerCase() === ZERO_ADDRESS) {
-      setTokenInRisk(nativeTokenRisk());
-      return;
-    }
-    const riskKey = buildRiskCacheKey(chainId, tokenIn.address);
-    const cachedRisk = getCachedRisk(riskKey);
-    if (cachedRisk !== undefined) {
-      setTokenInRisk(summarizeTokenRisk(cachedRisk));
-      return;
-    }
-    setTokenInRiskLoading(true);
-    goPlus
-      .getTokenSecurity(chainId, tokenIn.address)
-      .then((payload) => {
-        setCachedRisk(riskKey, payload);
-        if (!ignore) setTokenInRisk(summarizeTokenRisk(payload));
-      })
-      .catch(() => {
-        if (!ignore) setTokenInRisk(summarizeTokenRisk(null));
-      })
-      .finally(() => {
-        if (!ignore) setTokenInRiskLoading(false);
-      });
-    return () => {
-      ignore = true;
-    };
-  }, [chainId, tokenIn]);
-
-  useEffect(() => {
-    let ignore = false;
-    setTokenOutRisk(undefined);
-    setTokenOutRiskLoading(false);
-    if (!tokenOut) return;
-    if (isCommonToken(tokenOut)) return;
-    if (tokenOut.address.toLowerCase() === ZERO_ADDRESS) {
-      setTokenOutRisk(nativeTokenRisk());
-      return;
-    }
-    const riskKey = buildRiskCacheKey(chainId, tokenOut.address);
-    const cachedRisk = getCachedRisk(riskKey);
-    if (cachedRisk !== undefined) {
-      setTokenOutRisk(summarizeTokenRisk(cachedRisk));
-      return;
-    }
-    setTokenOutRiskLoading(true);
-    goPlus
-      .getTokenSecurity(chainId, tokenOut.address)
-      .then((payload) => {
-        setCachedRisk(riskKey, payload);
-        if (!ignore) setTokenOutRisk(summarizeTokenRisk(payload));
-      })
-      .catch(() => {
-        if (!ignore) setTokenOutRisk(summarizeTokenRisk(null));
-      })
-      .finally(() => {
-        if (!ignore) setTokenOutRiskLoading(false);
-      });
-    return () => {
-      ignore = true;
-    };
-  }, [chainId, tokenOut]);
 
   // 复用当前表单状态生成预览请求，提交前刷新真实报价时也走同一套参数。
   const buildCurrentPreviewRequest = (user?: `0x${string}`) => {
