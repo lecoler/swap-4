@@ -3,15 +3,16 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "packageManager": "pnpm@11.9.0",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "npm run test:unit",
+    "test": "pnpm run test:unit",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
     "check:prod-logs": "node scripts/assert-no-dev-event-log.mjs",
-    "check": "npm run test:unit && npm run build"
+    "check": "pnpm run test:unit && pnpm run build"
   },
   "dependencies": {
     "preact": "^10.27.2",

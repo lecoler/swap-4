@@ -16,6 +16,19 @@
 - `docs/plans/README.md` 当前记录：`V3 高级仓位` 已指向本计划；更高级索引器能力后续再单独规划。
 - 本计划只处理“继续添加到已有 V3 仓位”；不恢复 V4 / Pancake Infinity，不引入后端，不实现多源最优报价。
 
+## Execution Notes Added After Review
+
+- 本仓库包管理器已固定为 `pnpm`，执行本计划时统一使用 `pnpm run ...`，不要再引入或更新 `package-lock.json`。
+- Task 0 只能先检查工作区；不要直接执行 `git add docs/project-rules.md docs src` 这类宽泛提交。若存在无关改动，必须只提交本计划相关文件，或在用户确认后再处理基线提交。
+- Task 2 的失败测试应只断言添加页会触发 V3 `getUserPosition`；“追加已有仓位”按钮属于 Task 3 UI 范围，不应在 Task 2 提前要求。
+- 管理页“继续添加流动性”入口属于 Task 5。Task 4 的提交测试应从添加页切换到 `increase` 模式，或把“从管理页跳转到添加页”的测试移动到 Task 5，避免任务顺序互相依赖。
+- Task 3 实现只读仓位下拉时需要补充 `SelectControl` import；样式变量应使用当前主题里的 `--line`、`--panel` 等变量，不要使用不存在的 `--border` / `--surface`。
+- Task 4 不能只定义 `effectiveV3TickLower/effectiveV3TickUpper`；还必须把它们用于 `canUseV3AutoBudget`、`canUseV3LinkedTokenAmounts`、`applyV3AutoBudget`、`applyV3LinkedTokenAmount` 等所有 V3 自动金额计算入口。
+- Task 4 切换 `v3AddMode` 或 `selectedPositionId` 时必须清空 pending approval / pending transaction 状态，避免用户授权后换仓位却继续提交旧交易。
+- Task 4 的 `submitAddLiquidity` 在 `increase` 模式下应跳过新池初始化分支，不计算也不传 `initialSqrtPriceX96`，并在缺少 `buildIncreaseLiquidityTx` 或 `selectedPositionId` 时给出禁用/错误状态。
+- `追加已有仓位` 的只读信息如果承诺展示当前价格、区间状态、可撤出数量，就需要从 `positionLookup.result` / `selectedPosition` 派生并传入 UI；否则应把 UX 文案降级为只展示已实现字段。
+- 最终验证除单测和构建外，还应运行 `pnpm run check:prod-logs`；如果构建 chunk 体积变化明显，同步更新 `docs/performance-budget.md`。
+
 ## Product Rules
 
 1. `mint` 模式继续创建新 V3 NFT 仓位。
@@ -65,14 +78,14 @@ Expected: worktree may contain prior docs/V4 cleanup changes.
 
 **Step 2: Commit current unrelated baseline before implementing this plan**
 
-Run after reviewing scope:
+Only run after reviewing scope and confirming the files are unrelated baseline changes that should be committed separately:
 
 ```powershell
-git add docs/project-rules.md docs src
+git add <explicit-related-files>
 git commit -m "chore: sync W project boundaries"
 ```
 
-Expected: baseline commit created before V3 increase work starts.
+Expected: scoped baseline commit created before V3 increase work starts, or no commit if the worktree is already clean.
 
 ## Task 1: Add V3 increaseLiquidity Adapter Contract
 
@@ -154,7 +167,7 @@ it('rejects increaseLiquidity when the selected V3 position is not owned or does
 Run:
 
 ```powershell
-npm run test:unit -- src/tests/liquidity-v3-adapter.test.ts
+pnpm run test:unit -- src/tests/liquidity-v3-adapter.test.ts
 ```
 
 Expected: fail because ABI/interface/method do not exist yet.
@@ -290,7 +303,7 @@ selectedPosition: positions.length === 1 ? {
 Run:
 
 ```powershell
-npm run test:unit -- src/tests/liquidity-v3-adapter.test.ts
+pnpm run test:unit -- src/tests/liquidity-v3-adapter.test.ts
 ```
 
 Expected: pass.
@@ -350,14 +363,13 @@ it('reads V3 positions on the add tab so users can append liquidity to an existi
   await openAddLiquidityTab();
 
   await waitFor(() => expect(getUserPosition).toHaveBeenCalled());
-  expect(await screen.findByRole('button', { name: '追加已有仓位' })).toBeTruthy();
 });
 ```
 
 Run:
 
 ```powershell
-npm run test:unit -- src/tests/liquidity-page.test.tsx
+pnpm run test:unit -- src/tests/liquidity-page.test.tsx
 ```
 
 Expected: fail because add tab does not load positions.
@@ -410,7 +422,7 @@ enabled: activeTab === 'manage' || shouldLookupV3PositionsOnAdd,
 Run:
 
 ```powershell
-npm run test:unit -- src/tests/liquidity-page.test.tsx
+pnpm run test:unit -- src/tests/liquidity-page.test.tsx
 ```
 
 Expected: pass after later UI task if the button exists; at this task, keep assertion focused on `getUserPosition` if UI is not implemented yet.
@@ -512,6 +524,8 @@ onSelectedPositionId?: (value: string) => void;
 
 **Step 3: Render mode switch and read-only position card**
 
+Ensure `SelectControl` is imported from the local shared component before adding the dropdown.
+
 In V3 section before `V3SimpleRangeSelector`, render:
 
 ```tsx
@@ -599,13 +613,13 @@ In `src/styles/index.css`, add theme-aware styles near existing V3 simple range 
 
 .v3-add-mode-switch button,
 .v3-increase-position-card {
-  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
 }
 
 .v3-add-mode-switch button.active {
-  border-color: color-mix(in srgb, var(--accent) 70%, var(--border));
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 70%, var(--line));
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
 }
 
 .v3-increase-position-card {
@@ -627,7 +641,7 @@ In `src/styles/index.css`, add theme-aware styles near existing V3 simple range 
 Run:
 
 ```powershell
-npm run test:unit -- src/tests/add-liquidity-panel.test.tsx
+pnpm run test:unit -- src/tests/add-liquidity-panel.test.tsx
 ```
 
 Expected: pass.
@@ -647,17 +661,6 @@ git commit -m "feat: add V3 existing position add mode UI"
 - Test: `src/tests/liquidity-page.test.tsx`
 
 **Step 1: Write failing page tests**
-
-Add test for switching from manage tab:
-
-```ts
-it('opens the add tab in V3 increase mode from an existing position', async () => {
-  // Arrange V3 adapter with positionIds ['123'] and selectedPosition metadata.
-  // Query pair on manage tab.
-  // Click "继续添加流动性".
-  // Expect add tab selected and "追加到仓位 #123" visible.
-});
-```
 
 Add test for submission:
 
@@ -694,6 +697,8 @@ Reset on pair/dex/fee/chain change:
 setV3AddMode('mint');
 ```
 
+Also reset pending approvals / pending transaction state when `v3AddMode` or `selectedPositionId` changes, because the prepared spender, calldata and target NFT can become stale after a mode or position switch.
+
 Auto fallback:
 
 ```ts
@@ -713,7 +718,7 @@ const effectiveV3TickLower = v3AddMode === 'increase' ? selectedV3Position?.tick
 const effectiveV3TickUpper = v3AddMode === 'increase' ? selectedV3Position?.tickUpper : parsedV3TickUpper;
 ```
 
-Use `effectiveV3TickLower/effectiveV3TickUpper` for V3 auto amount calculations in increase mode.
+Use `effectiveV3TickLower/effectiveV3TickUpper` for every V3 auto amount path in increase mode, including `canUseV3AutoBudget`, `canUseV3LinkedTokenAmounts`, `applyV3AutoBudget`, and `applyV3LinkedTokenAmount`.
 
 Add Simplified Chinese comment:
 
@@ -784,14 +789,14 @@ const tx = v3AddMode === 'increase' && canBuildV3Action
 if (!tx) throw new Error(t('liquidity.adapterUnavailable'));
 ```
 
-Do not pass `initialSqrtPriceX96` in increase mode.
+Do not pass `initialSqrtPriceX96` in increase mode, and skip the new-pool initialization calculation before this branch.
 
 **Step 7: Run tests**
 
 Run:
 
 ```powershell
-npm run test:unit -- src/tests/liquidity-page.test.tsx src/tests/liquidity-page-helpers.test.ts
+pnpm run test:unit -- src/tests/liquidity-page.test.tsx src/tests/liquidity-page-helpers.test.ts
 ```
 
 Expected: pass.
@@ -821,6 +826,13 @@ Add test:
 it('shows a continue-add button for V3 positions on the manage tab', async () => {
   // Query V3 position.
   expect(await screen.findByRole('button', { name: '继续添加流动性' })).toBeTruthy();
+});
+
+it('opens the add tab in V3 increase mode from an existing position', async () => {
+  // Arrange V3 adapter with positionIds ['123'] and selectedPosition metadata.
+  // Query pair on manage tab.
+  // Click "继续添加流动性".
+  // Expect add tab selected and "追加到仓位 #123" visible.
 });
 ```
 
@@ -862,7 +874,7 @@ Pass to `RemoveLiquidityCard`.
 **Step 4: Run tests**
 
 ```powershell
-npm run test:unit -- src/tests/liquidity-page.test.tsx
+pnpm run test:unit -- src/tests/liquidity-page.test.tsx
 ```
 
 Expected: pass.
@@ -885,7 +897,7 @@ git commit -m "feat: add V3 increase shortcut from manage tab"
 **Step 1: Run focused tests**
 
 ```powershell
-npm run test:unit -- src/tests/liquidity-v3-adapter.test.ts src/tests/add-liquidity-panel.test.tsx src/tests/liquidity-page.test.tsx src/tests/liquidity-page-helpers.test.ts
+pnpm run test:unit -- src/tests/liquidity-v3-adapter.test.ts src/tests/add-liquidity-panel.test.tsx src/tests/liquidity-page.test.tsx src/tests/liquidity-page-helpers.test.ts
 ```
 
 Expected: pass.
@@ -893,7 +905,7 @@ Expected: pass.
 **Step 2: Run full unit tests**
 
 ```powershell
-npm run test:unit
+pnpm run test:unit
 ```
 
 Expected: pass.
@@ -901,12 +913,20 @@ Expected: pass.
 **Step 3: Build**
 
 ```powershell
-npm run build
+pnpm run build
 ```
 
 Expected: pass; note existing chunk warnings if unchanged.
 
-**Step 4: Optional UI acceptance**
+**Step 4: Production log scan**
+
+```powershell
+pnpm run check:prod-logs
+```
+
+Expected: pass.
+
+**Step 5: Optional UI acceptance**
 
 If browser validation is needed, prefer Control Chrome:
 
@@ -918,7 +938,7 @@ If browser validation is needed, prefer Control Chrome:
 6. Confirm add tab opens in `追加已有仓位` mode.
 7. Confirm range fields are read-only and submit uses `increaseLiquidity`.
 
-**Step 5: Update docs**
+**Step 6: Update docs**
 
 - In `docs/project-status.md`, move `流动性追加仓位` from pending to implemented after verification.
 - In `docs/plans/README.md`, mark this plan as `已执行`.
@@ -927,7 +947,7 @@ If browser validation is needed, prefer Control Chrome:
   - V3 increase flow reuses amount inputs and auto amount calculations.
   - V3 increase flow must call adapter `buildIncreaseLiquidityTx`.
 
-**Step 6: Commit**
+**Step 7: Commit**
 
 ```powershell
 git add docs src
