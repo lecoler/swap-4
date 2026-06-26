@@ -944,6 +944,39 @@ describe('SwapPage quote timing', () => {
     expect(previewCalls()).toHaveLength(1);
   });
 
+  it('logs the first swap-refresh tick after amount debounce in development', async () => {
+    localStorage.setItem('w.debugScopes', 'swap-refresh');
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    debug.mockClear();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await flushEffects();
+
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:swap-refresh]',
+      'tick:start',
+      expect.objectContaining({
+        chainId: 56,
+        hasActiveAmount: true,
+      }),
+    );
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:swap-refresh]',
+      'tick:end',
+      expect.objectContaining({
+        chainId: 56,
+        results: expect.arrayContaining(['fulfilled']),
+      }),
+    );
+  });
+
   it('does not rerun Handler tax when the same quote key refreshes', async () => {
     saveCustomToken(taxedToken);
     storeTokenSelection(56, bnb, taxedToken, localStorage);

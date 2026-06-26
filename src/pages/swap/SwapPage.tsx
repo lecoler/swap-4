@@ -70,6 +70,7 @@ import {
 } from '../../handler/handler-tax';
 import { globalRefreshScheduler, requestRefreshIdleCallback, type RefreshTaskHandle } from '../../scheduler/global-refresh-scheduler';
 import { getCachedPrices, setCachedPrices } from '../../market/price-cache';
+import { logDevEvent } from '../../debug/dev-event-log';
 
 const env = getEnv();
 const quoteRegistry = createDefaultQuoteSourceRegistry();
@@ -900,7 +901,45 @@ export function SwapPage(props: SwapPageProps) {
     };
 
     const runSwapRefresh = async () => {
-      await Promise.allSettled([refreshQuote(), refreshPrices(), refreshBalancesDirty(), refreshReadinessPrecheck()]);
+      const startedAt = performance.now();
+      if (__DEV_EVENT_LOG__) {
+        logDevEvent('swap-refresh', 'tick:start', () => ({
+          chainId,
+          currentQuoteKey,
+          tokenPriceKey,
+          readinessPrecheckKey,
+          balanceDirtyKey,
+          hasActiveAmount,
+        }));
+      }
+      try {
+        const results = await Promise.allSettled([
+          refreshQuote(),
+          refreshPrices(),
+          refreshBalancesDirty(),
+          refreshReadinessPrecheck(),
+        ]);
+        if (__DEV_EVENT_LOG__) {
+          logDevEvent('swap-refresh', 'tick:end', () => ({
+            chainId,
+            currentQuoteKey,
+            tokenPriceKey,
+            durationMs: Math.round(performance.now() - startedAt),
+            results: results.map((result) => result.status),
+          }));
+        }
+      } catch (error) {
+        if (__DEV_EVENT_LOG__) {
+          logDevEvent('swap-refresh', 'tick:error', () => ({
+            chainId,
+            currentQuoteKey,
+            tokenPriceKey,
+            durationMs: Math.round(performance.now() - startedAt),
+            error: error instanceof Error ? error.message : String(error),
+          }));
+        }
+        throw error;
+      }
     };
 
     // 当前价只跟随 swap-refresh 批次刷新，避免输入金额时额外产生独立 Handler 价格请求。
