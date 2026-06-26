@@ -8,11 +8,16 @@ import { globalRefreshScheduler } from '../scheduler/global-refresh-scheduler';
 import { clearTxNotifications, getTxNotifications } from '../tx/tx-notifications';
 
 const handlerPricesMock = vi.hoisted(() => vi.fn());
+const loadTokenBalancesMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../handler/handler-token-price-client', () => ({
   HandlerTokenPriceClient: class {
     getTokenPrices = handlerPricesMock;
   },
+}));
+
+vi.mock('../wallet/token-balances', () => ({
+  loadTokenBalances: loadTokenBalancesMock,
 }));
 
 const WBNB_ADDRESS = '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c';
@@ -60,6 +65,15 @@ describe('LiquidityPage', () => {
     clearPriceCache();
     resetGeckoTerminalClientState();
     handlerPricesMock.mockReset();
+    loadTokenBalancesMock.mockReset();
+    loadTokenBalancesMock.mockImplementation(async (_owner: string, tokens: Array<{ chainId: number; address: string }>) =>
+      Object.fromEntries(
+        tokens.map((token) => [
+          `${token.chainId}:${token.address.toLowerCase()}`,
+          { raw: 1000000000000000000000000n, formatted: '1000000' },
+        ]),
+      ),
+    );
     mockHandlerPrices({});
     vi.stubGlobal(
       'fetch',
@@ -611,6 +625,136 @@ describe('LiquidityPage', () => {
         fee: 100,
       }),
     );
+  });
+
+  it('submits increaseLiquidity instead of mint when V3 add mode is increase', async () => {
+    const buildIncreaseLiquidityTx = vi.fn(async () => ({
+      to: '0x2222222222222222222222222222222222222222' as const,
+      data: '0x1234' as const,
+      value: 1000000000000000000n,
+      description: 'increase liquidity',
+    }));
+    const buildAddLiquidityTx = vi.fn(async () => ({
+      to: '0x3333333333333333333333333333333333333333' as const,
+      data: '0x5678' as const,
+      description: 'mint liquidity',
+    }));
+    registerLiquidityAdapter('pancake-v3', async () => ({
+      dexType: 'pancake-v3',
+      getPool: vi.fn(async () => ({
+        status: 'exists' as const,
+        poolAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const,
+        token0: USDT_ADDRESS as `0x${string}`,
+        token1: WBNB_ADDRESS as `0x${string}`,
+        currentTick: 0,
+      })),
+      getUserPosition: vi.fn(async (input: { positionId?: string }) => ({
+        hasPosition: true,
+        positionIds: ['123'],
+        selectedPosition: {
+          positionId: input.positionId ?? '123',
+          token0: USDT_ADDRESS as `0x${string}`,
+          token1: WBNB_ADDRESS as `0x${string}`,
+          fee: 100,
+          tickLower: -600,
+          tickUpper: 600,
+          liquidityRaw: '1000',
+        },
+        lpBalance: '1000',
+        token0: USDT_ADDRESS as `0x${string}`,
+        token1: WBNB_ADDRESS as `0x${string}`,
+      })),
+      buildAddLiquidityTx,
+      buildIncreaseLiquidityTx,
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+    const provider = {
+      request: vi.fn(async ({ method }: { method: string }) => {
+        if (method === 'eth_chainId') return '0x38';
+        if (method === 'eth_gasPrice') return '0x3b9aca00';
+        if (method === 'eth_call') return `0x${'f'.repeat(64)}`;
+        if (method === 'eth_sendTransaction') return `0x${'d'.repeat(64)}`;
+        if (method === 'wallet_getCapabilities') throw new Error('unsupported');
+        return null;
+      }),
+    };
+
+    render(
+      <LiquidityPage
+        chainId={56}
+        wallet={{
+          account: '0x1111111111111111111111111111111111111111',
+          chainId: 56,
+          walletId: 'injected',
+          provider,
+        } as never}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
+    await selectBnbUsdtPair();
+    await openAddLiquidityTab();
+    fireEvent.click(await screen.findByRole('button', { name: '追加已有仓位' }));
+    await waitFor(() => expect(document.body.textContent).toContain('#123'));
+
+    const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
+    fireEvent.input(amountInputs[0], { target: { value: '1' } });
+    await waitFor(() => expect(Number(amountInputs[1].value)).toBeGreaterThan(0));
+    fireEvent.click(await screen.findByRole('button', { name: '继续添加流动性' }));
+
+    await waitFor(() => expect(buildIncreaseLiquidityTx).toHaveBeenCalledWith(expect.objectContaining({ positionId: '123' })));
+    expect(buildAddLiquidityTx).not.toHaveBeenCalled();
+    expect(provider.request.mock.calls.some(([request]) => request.method === 'eth_sendTransaction')).toBe(true);
+  });
+
+  it('opens the add tab in V3 increase mode from an existing manage position', async () => {
+    registerLiquidityAdapter('pancake-v3', async () => ({
+      dexType: 'pancake-v3',
+      getPool: vi.fn(async () => ({
+        status: 'exists' as const,
+        poolAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const,
+        token0: USDT_ADDRESS as `0x${string}`,
+        token1: WBNB_ADDRESS as `0x${string}`,
+        currentTick: 0,
+      })),
+      getUserPosition: vi.fn(async (input: { positionId?: string }) => ({
+        hasPosition: true,
+        positionIds: ['123'],
+        selectedPosition: {
+          positionId: input.positionId ?? '123',
+          token0: USDT_ADDRESS as `0x${string}`,
+          token1: WBNB_ADDRESS as `0x${string}`,
+          fee: 100,
+          tickLower: -600,
+          tickUpper: 600,
+          liquidityRaw: '1000',
+        },
+        lpBalance: '1000',
+        token0: USDT_ADDRESS as `0x${string}`,
+        token1: WBNB_ADDRESS as `0x${string}`,
+        withdrawable0: '1000000000000000000',
+        withdrawable1: '1000000000000000000',
+      })),
+      buildAddLiquidityTx: vi.fn(),
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+
+    render(
+      <LiquidityPage
+        chainId={56}
+        wallet={{ account: '0x1111111111111111111111111111111111111111', chainId: 56 } as never}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
+    await selectBnbUsdtPair();
+    queryPair();
+
+    fireEvent.click(await screen.findByRole('button', { name: '继续添加流动性' }));
+
+    expect(screen.getByRole('tab', { name: '添加流动性' }).getAttribute('aria-selected')).toBe('true');
+    await waitFor(() => expect(document.body.textContent).toContain('追加到仓位'));
+    await waitFor(() => expect(document.body.textContent).toContain('#123'));
   });
 
   it('defaults V3 add liquidity to system recommended range when current price exists', async () => {

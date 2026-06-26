@@ -32,11 +32,13 @@ interface RemoveLiquidityCardProps {
   removePercent: string;
   removePercentValue: number;
   collectFeesLabel: string;
+  increaseLiquidityLabel?: string;
   removeLiquidityButtonState: LiquidityButtonState;
   actionStatus: string;
   actionHash?: string;
   actionError?: string;
   onSelectedPositionId: (value: string) => void;
+  onIncreaseLiquidity?: () => void;
   onRemovePercent: (value: string) => void;
   onCollectFees: () => void;
   onRemoveLiquidity: () => void;
@@ -95,6 +97,16 @@ export function RemoveLiquidityCard(props: RemoveLiquidityCardProps) {
               </div>
             ) : null}
           </div>
+        ) : null}
+        {props.canBuildV3Action && props.positionIds?.length && props.onIncreaseLiquidity ? (
+          <Button
+            variant="secondary"
+            block
+            disabled={props.liquiditySubmitting}
+            onClick={props.onIncreaseLiquidity}
+          >
+            {props.increaseLiquidityLabel ?? t('liquidity.v3IncreaseLiquidity')}
+          </Button>
         ) : null}
         <div class="liquidity-remove-percent">
           <div class="liquidity-remove-percent-header">

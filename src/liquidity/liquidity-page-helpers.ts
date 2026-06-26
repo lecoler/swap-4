@@ -3,7 +3,7 @@ import { formatDisplayNumber } from '../format/number';
 import type { Token } from '../routefi/types';
 import { decimalToUnits, limitDecimalPlaces, unitsToDecimal } from '../swap/amount';
 import type { LiquidityApprovalRequest } from './liquidity-transactions';
-import type { LiquidityDexConfig, LiquidityDexType, LiquidityFeeTier, LiquidityPoolLookupResult, LiquidityPoolStatus } from './types';
+import type { LiquidityDexConfig, LiquidityDexType, LiquidityFeeTier, LiquidityPoolLookupResult, LiquidityPoolStatus, LiquidityV3AddMode } from './types';
 import { sortV3Tokens } from './math/v3-price';
 
 interface LiquidityActionFlagsOptions {
@@ -40,6 +40,9 @@ interface AddLiquidityButtonStateOptions {
   canAddLiquidity: boolean;
   missingInitialPrice: boolean;
   poolStatus?: LiquidityPoolStatus;
+  v3AddMode?: LiquidityV3AddMode;
+  selectedPositionId?: string;
+  positionRequiredLabel?: string;
   labels: AddLiquidityButtonLabels;
 }
 
@@ -263,6 +266,9 @@ export function getAddLiquidityButtonState(options: AddLiquidityButtonStateOptio
   if (options.isPoolLoading) return { disabled: true, label: options.labels.checkingPair };
   if (!options.canAddLiquidity) return { disabled: true, label: options.labels.unavailable };
   if (options.missingInitialPrice) return { disabled: true, label: options.labels.initialPriceRequired };
+  if (options.v3AddMode === 'increase' && !options.selectedPositionId) {
+    return { disabled: true, label: options.positionRequiredLabel ?? options.labels.unavailable };
+  }
   return {
     disabled: false,
     label: options.poolStatus === 'missing' ? options.labels.addNewLiquidity : options.labels.addLiquidity,

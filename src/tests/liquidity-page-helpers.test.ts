@@ -139,6 +139,45 @@ describe('liquidity page helpers', () => {
     ).toEqual({ disabled: false, label: labels.addNewLiquidity });
   });
 
+  it('requires a selected V3 position only for increase mode', () => {
+    expect(
+      getAddLiquidityButtonState({
+        tokenA,
+        tokenB,
+        dexType: 'pancake-v3',
+        hasLiquidityAmounts: true,
+        hasValidLiquidityAmounts: true,
+        hasWallet: true,
+        hasInsufficientLiquidityBalance: false,
+        isPoolLoading: false,
+        canAddLiquidity: true,
+        missingInitialPrice: false,
+        v3AddMode: 'increase',
+        selectedPositionId: '',
+        positionRequiredLabel: 'select existing position',
+        labels,
+      }),
+    ).toEqual({ disabled: true, label: 'select existing position' });
+
+    expect(
+      getAddLiquidityButtonState({
+        tokenA,
+        tokenB,
+        dexType: 'pancake-v3',
+        hasLiquidityAmounts: true,
+        hasValidLiquidityAmounts: true,
+        hasWallet: true,
+        hasInsufficientLiquidityBalance: false,
+        isPoolLoading: false,
+        canAddLiquidity: true,
+        missingInitialPrice: false,
+        v3AddMode: 'mint',
+        selectedPositionId: '',
+        labels,
+      }),
+    ).toEqual({ disabled: false, label: labels.addLiquidity });
+  });
+
   it('shows the add shortcut for an existing manageable pool without a position', () => {
     const state = getRemoveLiquidityState({
       tokenA,

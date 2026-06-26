@@ -57,7 +57,7 @@ import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../
 import type { ThemeMode } from '../../theme/theme';
 import { applyTokenPairSelection } from '../../tokens/token-pair-selection';
 import { useLazyComponent } from '../../hooks/useLazyComponent';
-import type { LiquidityDexType, LiquidityTxPlan } from '../../liquidity/types';
+import type { LiquidityDexType, LiquidityTxPlan, LiquidityV3AddMode } from '../../liquidity/types';
 import type { LiquidityApprovalRequest } from '../../liquidity/liquidity-transactions';
 import type { WalletState } from '../../wallet/wallet-types';
 import { useGasSpeedSettings } from '../../wallet/use-gas-speed-settings';
@@ -189,6 +189,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const [liquidityEditedSide, setLiquidityEditedSide] = useState<LiquidityTokenSide>();
   const [removePercent, setRemovePercent] = useState('100');
   const [selectedPositionId, setSelectedPositionId] = useState('');
+  const [v3AddMode, setV3AddMode] = useState<LiquidityV3AddMode>('mint');
   const [tickLowerInput, setTickLowerInput] = useState('');
   const [tickUpperInput, setTickUpperInput] = useState('');
   const [priceLowerInput, setPriceLowerInput] = useState('');
@@ -326,6 +327,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
     setV3RecommendedRangePercent(V3_RECOMMENDED_RANGE_PERCENT);
     setV3CustomRangePercentInput('');
     setSelectedPositionId('');
+    setV3AddMode('mint');
     setRemovePercent('100');
     setAmountA('');
     setAmountB('');
@@ -348,6 +350,11 @@ export function LiquidityPage(props: LiquidityPageProps) {
   ]);
 
   useEffect(() => {
+    setPendingAddLiquidityApproval(undefined);
+    resetAction();
+  }, [resetAction, selectedPositionId, v3AddMode]);
+
+  useEffect(() => {
     setTokenA(undefined);
     setTokenB(undefined);
   }, [chainId]);
@@ -362,6 +369,11 @@ export function LiquidityPage(props: LiquidityPageProps) {
       setSelectedPositionId(positionIds[0]);
     }
   }, [positionLookup.result?.positionIds, selectedPositionId]);
+
+  useEffect(() => {
+    if (v3AddMode !== 'increase' || !positionLookup.result) return;
+    if (!(positionLookup.result.positionIds ?? []).length) setV3AddMode('mint');
+  }, [positionLookup.result, v3AddMode]);
 
   const formattedLpBalance = positionLookup.result?.lpBalance
     ? formatDisplayNumber(unitsToDecimal(positionLookup.result.lpBalance, 18), 6)
@@ -392,7 +404,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const hasInsufficientLiquidityBalance =
     hasValidLiquidityAmounts &&
     (isAmountGreaterThanBalance(amountA, tokenABalance, tokenA?.decimals) || isAmountGreaterThanBalance(amountB, tokenBBalance, tokenB?.decimals));
-  const missingInitialPrice = Boolean(v3PoolNeedsInitialization && !initialPriceInput.trim());
+  const missingInitialPrice = Boolean(v3AddMode !== 'increase' && v3PoolNeedsInitialization && !initialPriceInput.trim());
   const addLiquidityButtonState = getAddLiquidityButtonState({
     tokenA,
     tokenB,
@@ -405,6 +417,9 @@ export function LiquidityPage(props: LiquidityPageProps) {
     canAddLiquidity,
     missingInitialPrice,
     poolStatus: poolLookup.result?.status,
+    v3AddMode,
+    selectedPositionId,
+    positionRequiredLabel: t('liquidity.v3NoPositionToIncrease'),
     labels: {
       selectToken: t('liquidity.submitSelectToken'),
       inputAmount: t('liquidity.submitInputAmount'),
@@ -415,7 +430,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
       unavailable: t('liquidity.unavailable'),
       initialPriceRequired: t('liquidity.initialPriceRequired'),
       addNewLiquidity: t('liquidity.addNewLiquidity'),
-      addLiquidity: t('liquidity.addLiquidity'),
+      addLiquidity: v3AddMode === 'increase' ? t('liquidity.v3IncreaseLiquidity') : t('liquidity.addLiquidity'),
     },
   });
   const effectiveAddLiquidityButtonState = pendingAddLiquidityApproval
@@ -441,8 +456,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
     return approvals;
   };
   const v3SortedTokens = canBuildV3Action ? trySortV3Tokens(tokenA, tokenB, selectedConfig?.wrappedNative) : undefined;
-  const initialPriceTokens = v3PoolNeedsInitialization ? v3SortedTokens : undefined;
-  const useInvertedV3InitialPrice = Boolean(canBuildV3Action && v3PoolNeedsInitialization && v3InitialPriceInverted);
+  const initialPriceTokens = v3PoolNeedsInitialization && v3AddMode !== 'increase' ? v3SortedTokens : undefined;
+  const useInvertedV3InitialPrice = Boolean(canBuildV3Action && v3AddMode !== 'increase' && v3PoolNeedsInitialization && v3InitialPriceInverted);
   const displayedInitialPriceInput = useInvertedV3InitialPrice ? formatInvertedPriceInput(initialPriceInput) : initialPriceInput;
   const initialPriceToken0Usd = initialPriceTokens ? priceForToken(liquidityPrices, initialPriceTokens.token0, selectedConfig?.wrappedNative) : undefined;
   const initialPriceToken1Usd = initialPriceTokens ? priceForToken(liquidityPrices, initialPriceTokens.token1, selectedConfig?.wrappedNative) : undefined;
@@ -460,6 +475,10 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const tokenBReserve = getPoolReserveForToken(poolLookup.result, tokenB, selectedConfig?.wrappedNative);
   const withdrawable0 = formatTokenAmount(positionLookup.result?.withdrawable0, poolToken0);
   const withdrawable1 = formatTokenAmount(positionLookup.result?.withdrawable1, poolToken1);
+  const selectedV3Position = canBuildV3Action ? positionLookup.result?.selectedPosition : undefined;
+  const selectedV3PositionFeeLabel = selectedV3Position
+    ? feeOptions.find((option) => option.value === selectedV3Position.fee.toString())?.label ?? `${selectedV3Position.fee / 10000}%`
+    : undefined;
   // V3 适配器的 reserve0/reserve1 在仓位结果中表示 tokensOwed，可作为当前可领取收益展示；其他协议不复用该字段。
   const claimableYield0 = canBuildV3Action ? formatRawTokenAmount(positionLookup.result?.reserve0, poolToken0) : undefined;
   const claimableYield1 = canBuildV3Action ? formatRawTokenAmount(positionLookup.result?.reserve1, poolToken1) : undefined;
@@ -506,12 +525,15 @@ export function LiquidityPage(props: LiquidityPageProps) {
       : undefined;
   const parsedV3TickLower = canBuildV3Action ? parseTick(tickLowerInput) : undefined;
   const parsedV3TickUpper = canBuildV3Action ? parseTick(tickUpperInput) : undefined;
+  // 追加模式的 tick 来自已选仓位 NFT，不能继续使用用户可编辑的价格区间输入。
+  const effectiveV3TickLower = v3AddMode === 'increase' ? selectedV3Position?.tickLower : parsedV3TickLower;
+  const effectiveV3TickUpper = v3AddMode === 'increase' ? selectedV3Position?.tickUpper : parsedV3TickUpper;
   const canUseV3AutoBudget = Boolean(
     canBuildV3Action &&
       v3SortedTokens &&
       v3RangeCurrentTick !== undefined &&
-      parsedV3TickLower !== undefined &&
-      parsedV3TickUpper !== undefined &&
+      effectiveV3TickLower !== undefined &&
+      effectiveV3TickUpper !== undefined &&
       v3Token0PriceUsd &&
       v3Token1PriceUsd,
   );
@@ -519,8 +541,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
     canBuildV3Action &&
       v3SortedTokens &&
       v3RangeCurrentTick !== undefined &&
-      parsedV3TickLower !== undefined &&
-      parsedV3TickUpper !== undefined,
+      effectiveV3TickLower !== undefined &&
+      effectiveV3TickUpper !== undefined,
   );
 
   useEffect(() => {
@@ -609,6 +631,14 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const RemoveLiquidityCard = useLazyComponent(showRemoveLiquidityCard, loadRemoveLiquidityCard);
   const canQueryPair = Boolean(dexType && tokenA && tokenB && tokenA.address.toLowerCase() !== tokenB.address.toLowerCase());
   const hasQueryState = Boolean(activeTab === 'manage' && queryKey && queryKey === currentQueryKey && (poolLookup.loading || poolLookup.result || poolLookup.error));
+
+  const openIncreaseLiquidityForSelectedPosition = () => {
+    if (!selectedPositionId && positionLookup.result?.positionIds?.[0]) {
+      setSelectedPositionId(positionLookup.result.positionIds[0]);
+    }
+    setV3AddMode('increase');
+    setActiveTab('add');
+  };
 
   const updateLiquidityAmount = (side: LiquidityTokenSide, value: string) => {
     if (canUseV3LinkedTokenAmounts) {
@@ -740,8 +770,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
     const requestId = v3AmountCalculationRequest.current + 1;
     v3AmountCalculationRequest.current = requestId;
     if (!canUseV3AutoBudget || !v3SortedTokens || v3RangeCurrentTick === undefined) return;
-    const tickLower = parseTick(tickLowerInput);
-    const tickUpper = parseTick(tickUpperInput);
+    const tickLower = effectiveV3TickLower;
+    const tickUpper = effectiveV3TickUpper;
     if (tickLower === undefined || tickUpper === undefined || !tokenA || !tokenB) return;
     const { calculateV3AutoAmounts } = await import('../../liquidity/math/v3-auto-amounts');
     if (requestId !== v3AmountCalculationRequest.current) return;
@@ -775,8 +805,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
     if (!v3SortedTokens || v3RangeCurrentTick === undefined || !tokenA || !tokenB) {
       return;
     }
-    const tickLower = parseTick(tickLowerInput);
-    const tickUpper = parseTick(tickUpperInput);
+    const tickLower = effectiveV3TickLower;
+    const tickUpper = effectiveV3TickUpper;
     if (tickLower === undefined || tickUpper === undefined) {
       return;
     }
@@ -872,6 +902,10 @@ export function LiquidityPage(props: LiquidityPageProps) {
       setActionError(t('liquidity.submitInsufficientBalance'));
       return;
     }
+    if (v3AddMode === 'increase' && canBuildV3Action && !selectedPositionId) {
+      setActionError(t('liquidity.v3NoPositionToIncrease'));
+      return;
+    }
     const wallet = props.wallet;
     if (pendingAddLiquidityApproval) {
       await runTrackedLiquiditySubmit('add', async ({ setStatus, labels }) => {
@@ -897,10 +931,10 @@ export function LiquidityPage(props: LiquidityPageProps) {
     await runTrackedLiquiditySubmit('add', async ({ setStatus, setError, labels }) => {
       const gasOverrides = currentGasOverrides();
       const adapter = await loadLiquidityAdapter(dexType, chainId);
-      const tickLower = canBuildClRangeAction ? parseTick(tickLowerInput) : undefined;
-      const tickUpper = canBuildClRangeAction ? parseTick(tickUpperInput) : undefined;
+      const tickLower = canBuildClRangeAction && v3AddMode !== 'increase' ? parseTick(tickLowerInput) : undefined;
+      const tickUpper = canBuildClRangeAction && v3AddMode !== 'increase' ? parseTick(tickUpperInput) : undefined;
       let initialSqrtPriceX96: string | undefined;
-      if (v3PoolNeedsInitialization) {
+      if (v3AddMode !== 'increase' && v3PoolNeedsInitialization) {
         if (!initialPriceTokens || !initialPriceInput.trim()) {
           setError(t('liquidity.initialPriceRequired'));
           return { status: '' };
@@ -912,20 +946,34 @@ export function LiquidityPage(props: LiquidityPageProps) {
         ).toString();
       }
       const { resolveLiquidityApprovalTxs, submitLiquidityTx } = await import('../../liquidity/liquidity-transactions');
-      const tx = await adapter.buildAddLiquidityTx({
-        chainId,
-        dexType,
-        tokenA,
-        tokenB,
-        fee: selectedFeeTier?.fee,
-        tickLower,
-        tickUpper,
-        account: wallet.account,
-        amountA,
-        amountB,
-        slippageBps,
-        initialSqrtPriceX96,
-      });
+      const tx = v3AddMode === 'increase' && canBuildV3Action
+        ? await adapter.buildIncreaseLiquidityTx?.({
+            chainId,
+            dexType,
+            tokenA,
+            tokenB,
+            fee: selectedFeeTier?.fee,
+            account: wallet.account,
+            positionId: selectedPositionId,
+            amountA,
+            amountB,
+            slippageBps,
+          })
+        : await adapter.buildAddLiquidityTx({
+            chainId,
+            dexType,
+            tokenA,
+            tokenB,
+            fee: selectedFeeTier?.fee,
+            tickLower,
+            tickUpper,
+            account: wallet.account,
+            amountA,
+            amountB,
+            slippageBps,
+            initialSqrtPriceX96,
+          });
+      if (!tx) throw new Error(t('liquidity.adapterUnavailable'));
       const approvals = buildAddLiquidityApprovals();
       const approvalTxs = await resolveLiquidityApprovalTxs(wallet, approvals);
       if (approvalTxs.length) {
@@ -1182,6 +1230,14 @@ export function LiquidityPage(props: LiquidityPageProps) {
             v3CustomRangePercentInput={v3CustomRangePercentInput}
             v3RecommendedDisabled={!v3RangeCurrentPrice}
             v3RangeControlsDisabled={v3RangeControlsDisabled}
+            v3AddMode={v3AddMode}
+            v3PositionIds={positionLookup.result?.positionIds}
+            selectedPositionId={selectedPositionId}
+            v3IncreasePositionSummary={{
+              feeLabel: selectedV3PositionFeeLabel,
+              tickLower: selectedV3Position?.tickLower,
+              tickUpper: selectedV3Position?.tickUpper,
+            }}
             autoBudgetInput={v3AutoBudgetInput}
             canUseAutoBudget={canUseV3AutoBudget}
             autoBudgetDisabledReason={canBuildV3Action && !canUseV3AutoBudget ? t('liquidity.autoBudgetUnavailable') : undefined}
@@ -1213,6 +1269,13 @@ export function LiquidityPage(props: LiquidityPageProps) {
               if (marketInitialPriceInput) setInitialPriceInput(marketInitialPriceInput);
             }}
             onAutoBudgetInput={(value) => void applyV3AutoBudget(value)}
+            onV3AddMode={(mode) => {
+              setV3AddMode(mode);
+              if (mode === 'increase' && !selectedPositionId && positionLookup.result?.positionIds?.[0]) {
+                setSelectedPositionId(positionLookup.result.positionIds[0]);
+              }
+            }}
+            onSelectedPositionId={setSelectedPositionId}
             onPriceLowerInput={(value) => syncV3PriceTick('lower', value)}
             onPriceUpperInput={(value) => syncV3PriceTick('upper', value)}
             onV3RangeMode={applyV3RangeMode}
@@ -1346,11 +1409,13 @@ export function LiquidityPage(props: LiquidityPageProps) {
                   removePercent={removePercent}
                   removePercentValue={removePercentValue}
                   collectFeesLabel={collectFeesLabel}
+                  increaseLiquidityLabel={t('liquidity.v3IncreaseLiquidity')}
                   removeLiquidityButtonState={removeLiquidityButtonState}
                   actionStatus={actionStatus}
                   actionHash={actionHash}
                   actionError={actionError}
                   onSelectedPositionId={setSelectedPositionId}
+                  onIncreaseLiquidity={openIncreaseLiquidityForSelectedPosition}
                   onRemovePercent={setRemovePercent}
                   onCollectFees={() => void submitCollectFees()}
                   onRemoveLiquidity={() => void submitRemoveLiquidity()}
