@@ -21,6 +21,13 @@ Vite 文档确认：
 
 本计划采用自定义常量 `__DEV_EVENT_LOG__`，不用散落的 `import.meta.env.DEV`。
 
+预验证结果（2026-06-26）：
+
+- 已在当前项目中临时加入 `__DEV_EVENT_LOG__ = false`、静态 import 的 `dev-event-log-proof` 模块，以及 `if (__DEV_EVENT_LOG__) { logDevEventProof() }` 调用点。
+- `logDevEventProof()` 内包含唯一标记：`W_DEV_EVENT_TREE_SHAKE_PROOF_SHOULD_NOT_BUILD`、`[w-debug:proof-tree-shake]`、`proof:should-not-build`、`dev-event-log-proof`、`logDevEventProof`。
+- 执行 `npm run build` 后，递归扫描 `dist` 未发现上述任何标记，说明在当前 Vite/Rollup 构建配置下，`define=false` 的分支和无副作用静态 import logger 模块可以被生产构建清理。
+- 验证用临时代码已移除；正式实现仍必须保留最终的 `check:prod-logs` 扫描作为回归保护。
+
 用户已明确调整日志策略：
 
 - 不需要隐私脱敏。
@@ -98,7 +105,7 @@ logDevEvent('swap-refresh', 'tick:start', expensivePayload());
 
 - `__DEV_EVENT_LOG__` 必须为 `false`。
 - 不允许依赖 runtime 判断隐藏日志。
-- 构建后 `dist/assets` 中不得出现 `logDevEvent`、`[w-debug:`、`w.debugScopes`、`dev-event-log`、`console.debug` 等唯一调试标记。
+- 构建后 `dist` 中不得出现 `logDevEvent`、`[w-debug:`、`w.debugScopes`、`dev-event-log`、`console.debug`、`[rpc-selection]`、`[quote-timing]`、`VITE_DEBUG_QUOTE_TIMING` 等唯一调试标记。
 - 不用 `swap-refresh`、`NodeReal` 这类业务字符串做生产扫描禁用词，因为它们可能是正常业务代码或配置代码的一部分。
 
 完整 endpoint 输出规则：
@@ -364,6 +371,12 @@ export function logDevEvent(
 }
 ```
 
+执行注意：
+
+- `src/debug/dev-event-log.ts` 必须保持无顶层副作用；只允许定义常量、纯函数和导出类型，避免业务模块静态 import 后给生产 tree-shaking 增加副作用判断负担。
+- 业务模块可以静态 import `logDevEvent`，但实际调用必须只出现在 `if (__DEV_EVENT_LOG__) { ... }` 内。
+- 不允许在 `if (__DEV_EVENT_LOG__)` 外提前构造日志 payload，尤其不能提前调用可能触发 RPC、读写状态或重计算大对象的函数。
+
 **Step 4: 跑测试确认通过**
 
 Run:
@@ -401,6 +414,7 @@ git commit -m "feat: add dev event logger"
 - 删除 `summarizeProbeResult` 的脱敏摘要用途，或改为完整摘要。
 - `logRpcSelection` 和 `logRpcSelectionFallback` 改用 `logDevEvent`。
 - 调用点必须在 `if (__DEV_EVENT_LOG__)` 内。
+- 需要同步移除旧标记 `[rpc-selection]`、`console.info`、`console.warn` 的开发日志路径，避免生产扫描漏掉旧日志。
 
 实现草案：
 
@@ -681,7 +695,7 @@ git commit -m "feat: log multicall and handler dev events"
 
 脚本职责：
 
-- 扫描 `dist/assets` 下 `.js` 文件。
+- 递归扫描 `dist` 下 `.js`、`.html`、`.css`、`.map` 文件；当前 `build.sourcemap=false`，扫描 `.map` 是为了后续配置变化时不漏。
 - 发现禁止字符串时退出 1。
 - 禁止字符串只使用唯一调试标记，避免误伤正常业务字符串：
   - `logDevEvent`
@@ -689,34 +703,42 @@ git commit -m "feat: log multicall and handler dev events"
   - `w.debugScopes`
   - `dev-event-log`
   - `console.debug`
+  - `[rpc-selection]`
+  - `[quote-timing]`
+  - `VITE_DEBUG_QUOTE_TIMING`
 
 脚本草案：
 
 ```js
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = new URL('../dist/assets/', import.meta.url);
+const root = fileURLToPath(new URL('../dist/', import.meta.url));
 const forbidden = [
   'logDevEvent',
   '[w-debug:',
   'w.debugScopes',
   'dev-event-log',
   'console.debug',
+  '[rpc-selection]',
+  '[quote-timing]',
+  'VITE_DEBUG_QUOTE_TIMING',
 ];
+const scanExtensions = new Set(['.js', '.html', '.css', '.map']);
 
-async function collectJsFiles(dir) {
+async function collectFiles(dir) {
   const entries = await readdir(dir, { withFileTypes: true });
   const files = [];
   for (const entry of entries) {
     const fullPath = join(dir, entry.name);
-    if (entry.isDirectory()) files.push(...await collectJsFiles(fullPath));
-    else if (entry.name.endsWith('.js')) files.push(fullPath);
+    if (entry.isDirectory()) files.push(...await collectFiles(fullPath));
+    else if ([...scanExtensions].some((ext) => entry.name.endsWith(ext))) files.push(fullPath);
   }
   return files;
 }
 
-const files = await collectJsFiles(root);
+const files = await collectFiles(root);
 const hits = [];
 for (const file of files) {
   const content = await readFile(file, 'utf8');
@@ -747,6 +769,8 @@ console.log('Production bundle is free of dev event log markers.');
 ```
 
 不建议把它立刻塞进 `build`，避免本地普通 build 输出过多步骤；建议先在本计划验收和后续 CI 中显式执行。
+
+执行注意：后续如果希望每次 `npm run check` 都覆盖生产日志剔除，可以把 `check` 扩展为 `npm run test:unit && npm run build && npm run check:prod-logs`；但本计划初次落地时先显式执行，避免把构建扫描失败和普通构建失败混在一起。
 
 **Step 3: 验证**
 
@@ -795,7 +819,7 @@ git commit -m "test: assert dev logs are removed from production bundle"
 
 **Step 2: 更新 plans README**
 
-把本计划加入“当前有效计划”，状态先写“待执行”；执行完成后改为“已执行”。
+把本计划保留在“当前待执行计划”，状态先写“待执行”；执行完成后移动到 `archive/completed/` 并在索引中改为“已执行”。
 
 **Step 3: docs/todo 检查**
 
@@ -811,6 +835,7 @@ rg -n "脱敏|NodeReal key|dev event|__DEV_EVENT_LOG__|w.debugScopes|app.debugSc
 
 Expected:
 
+- 允许出现“无需脱敏 / 不做脱敏 / 允许完整 NodeReal URL / key”的新口径。
 - 不再存在过时的“必须脱敏 NodeReal key”要求。
 - 新计划和刷新性能计划口径一致。
 
