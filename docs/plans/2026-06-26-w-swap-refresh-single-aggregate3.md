@@ -572,7 +572,7 @@ Add tests proving:
 - Duplicate cache-miss fallback reads are deduped by `{ chainId, account, tokenIn, spender }`.
 - Submit/final quote readiness waits for the fallback read result before deciding `needApprove`.
 - Internal init allowance failure does not fail the whole init aggregate3.
-- Approve receipt updates or invalidates allowance cache.
+- Approve receipt optimistically writes `MAX_UINT256_APPROVAL` into the allowance cache for the approved key; only when later submit/build detects missing/failed/stale cache does it refetch.
 - Native token and native-wrap mode skip allowance.
 
 **Step 2: Run failing tests**
@@ -623,7 +623,8 @@ Rules:
 - `needApprove` is derived locally after quote decode using cached allowance.
 - `ensureAllowanceReady()` first checks cache; if the cache is missing, failed, or stale, it immediately reads allowance and updates cache.
 - In-flight fallback reads are shared for the same key.
-- Only approve receipt, account/token/spender change, or explicit stale marking invalidates the cache.
+- Approve receipt success updates the cache to `MAX_UINT256_APPROVAL` instead of immediately re-reading allowance.
+- Account/token/spender change or explicit stale marking invalidates the cache.
 
 **Step 4: Run tests**
 
@@ -651,6 +652,7 @@ git commit -m "feat: read swap allowance once per spender"
 - Modify: `src/quotes/internal/fourmeme-quote-source.ts`
 - Modify: `src/quotes/internal/flap-quote-source.ts`
 - Modify: `src/quotes/internal/openfour-quote-source.ts`
+- Modify: `src/quotes/internal/internal-trade-plan.ts`
 - Modify: `src/quotes/internal/internal-pool-resolver.ts`
 - Create: `src/swap/fourmeme-mode.ts`
 - Create: `src/swap/flap-mode.ts`
@@ -661,6 +663,7 @@ git commit -m "feat: read swap allowance once per spender"
 - Test: `src/tests/flap-quote-source.test.ts`
 - Test: `src/tests/openfour-mode.test.ts`
 - Test: `src/tests/openfour-quote-source.test.ts`
+- Test: `src/tests/internal-trade-plan.test.ts`
 - Test: `src/tests/swap-page.test.tsx`
 - Test: `src/tests/internal-pool-resolver.test.ts`
 
@@ -691,13 +694,15 @@ Add tests proving:
 - OpenFour buy exactOut amount refresh contains `getCurveLiquiditySnapshot(mainToken)` and `estimateBuy(...)`.
 - OpenFour sell exactIn amount refresh contains `getCurveLiquiditySnapshot(mainToken)` and `estimateSell(...)`.
 - OpenFour sell exactOut amount refresh contains `getCurveLiquiditySnapshot(mainToken)` only, then locally computes `inputAmount = outputAmount * 1e18 / snapshot.lastPrice`; `lastPrice <= 0` produces input amount 0.
+- OpenFour sell exactOut no longer throws in `buildInternalFinalQuote()`; final tx uses `sell(mainToken, maxInputAmount, outputAmount, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF)`.
+- OpenFour sell exactOut receive input is editable; Flap receive input remains readonly.
 
 **Step 2: Run failing tests**
 
 Run:
 
 ```bash
-pnpm test:unit src/tests/fourmeme-mode.test.ts src/tests/flap-mode.test.ts src/tests/openfour-mode.test.ts src/tests/fourmeme-quote-source.test.ts src/tests/flap-quote-source.test.ts src/tests/openfour-quote-source.test.ts src/tests/swap-page.test.tsx src/tests/internal-pool-resolver.test.ts
+pnpm test:unit src/tests/fourmeme-mode.test.ts src/tests/flap-mode.test.ts src/tests/openfour-mode.test.ts src/tests/fourmeme-quote-source.test.ts src/tests/flap-quote-source.test.ts src/tests/openfour-quote-source.test.ts src/tests/internal-trade-plan.test.ts src/tests/swap-page.test.tsx src/tests/internal-pool-resolver.test.ts
 ```
 
 Expected: FAIL until internal mode plans and wiring exist.
@@ -765,7 +770,7 @@ const requiredInputAmount = snapshot.lastPrice <= 0n ? 0n : (outputAmount * 10n 
 const maxInputAmount = applyMaxSlippageValue(requiredInputAmount, slippageBps);
 ```
 
-- Reuse existing `FlapRawQuote` and `OpenFourRawQuote` shapes so `buildInternalFinalQuote()` and existing submit logic continue to work.
+- Reuse existing `FlapRawQuote` and `OpenFourRawQuote` shapes; update `buildInternalFinalQuote()` so OpenFour sell exactOut uses `sell(mainToken, raw.inputAmount, raw.minOutputAmount, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF)` instead of throwing.
 - Execute with source labels `flap:amount-refresh` and `openfour:amount-refresh`.
 
 **Step 5: Wire internal modes**
@@ -780,6 +785,7 @@ When `activeSwapMode` is an internal mode:
 - If no amount exists, unregister the mode amount refresh.
 - If amount exists, init has completed, and there is no running mode amount refresh, register one `globalRefreshScheduler` task with `intervalMs = 1500`.
 - At the end of each internal mode init, call the same amount-refresh bootstrap once; this prevents missing the first refresh when the amount existed before init completed.
+- Update Swap UI readonly rules: Flap receive input remains readonly, but OpenFour sell receive input must be editable so users can trigger sell exactOut.
 - Decode all aggregate3 results first, then update quote UI after stale context checks.
 - Do not call Handler tax simulation for internal modes.
 
@@ -796,7 +802,7 @@ Stop calling `QuoteSourceRegistry.select()` / internal `supports()` from interna
 Run:
 
 ```bash
-pnpm test:unit src/tests/fourmeme-mode.test.ts src/tests/flap-mode.test.ts src/tests/openfour-mode.test.ts src/tests/fourmeme-quote-source.test.ts src/tests/flap-quote-source.test.ts src/tests/openfour-quote-source.test.ts src/tests/swap-page.test.tsx src/tests/internal-pool-resolver.test.ts
+pnpm test:unit src/tests/fourmeme-mode.test.ts src/tests/flap-mode.test.ts src/tests/openfour-mode.test.ts src/tests/fourmeme-quote-source.test.ts src/tests/flap-quote-source.test.ts src/tests/openfour-quote-source.test.ts src/tests/internal-trade-plan.test.ts src/tests/swap-page.test.tsx src/tests/internal-pool-resolver.test.ts
 ```
 
 Expected: PASS.
@@ -804,7 +810,7 @@ Expected: PASS.
 **Step 8: Commit**
 
 ```bash
-git add src/pages/swap/SwapPage.tsx src/quotes/internal/fourmeme-quote-source.ts src/quotes/internal/flap-quote-source.ts src/quotes/internal/openfour-quote-source.ts src/quotes/internal/internal-pool-resolver.ts src/swap/fourmeme-mode.ts src/swap/flap-mode.ts src/swap/openfour-mode.ts src/tests/fourmeme-mode.test.ts src/tests/flap-mode.test.ts src/tests/openfour-mode.test.ts src/tests/fourmeme-quote-source.test.ts src/tests/flap-quote-source.test.ts src/tests/openfour-quote-source.test.ts src/tests/swap-page.test.tsx src/tests/internal-pool-resolver.test.ts
+git add src/pages/swap/SwapPage.tsx src/quotes/internal/fourmeme-quote-source.ts src/quotes/internal/flap-quote-source.ts src/quotes/internal/openfour-quote-source.ts src/quotes/internal/internal-trade-plan.ts src/quotes/internal/internal-pool-resolver.ts src/swap/fourmeme-mode.ts src/swap/flap-mode.ts src/swap/openfour-mode.ts src/tests/fourmeme-mode.test.ts src/tests/flap-mode.test.ts src/tests/openfour-mode.test.ts src/tests/fourmeme-quote-source.test.ts src/tests/flap-quote-source.test.ts src/tests/openfour-quote-source.test.ts src/tests/internal-trade-plan.test.ts src/tests/swap-page.test.tsx src/tests/internal-pool-resolver.test.ts
 git commit -m "feat: refresh internal swap modes with aggregate reads"
 ```
 
@@ -891,7 +897,7 @@ Run:
 
 ```bash
 pnpm test:unit src/tests/swap-mode-orchestrator.test.ts src/tests/routefi-mode-init.test.ts src/tests/routefi-amount-refresh.test.ts src/tests/allowance-readiness.test.ts src/tests/swap-page.test.tsx
-pnpm test:unit src/tests/fourmeme-mode.test.ts src/tests/flap-mode.test.ts src/tests/openfour-mode.test.ts src/tests/fourmeme-quote-source.test.ts src/tests/flap-quote-source.test.ts src/tests/openfour-quote-source.test.ts
+pnpm test:unit src/tests/fourmeme-mode.test.ts src/tests/flap-mode.test.ts src/tests/openfour-mode.test.ts src/tests/fourmeme-quote-source.test.ts src/tests/flap-quote-source.test.ts src/tests/openfour-quote-source.test.ts src/tests/internal-trade-plan.test.ts
 pnpm build
 pnpm run check:prod-logs
 ```
@@ -921,6 +927,8 @@ Using Chrome:
 11. Select a Flap pair and verify `flap:init` aggregate3 reads `getTokenV7` + allowance, and `flap:amount-refresh` reads `getTokenV7` + `quoteExactInput`.
 12. Select an OpenFour pair and verify `openfour:init` aggregate3 reads `tokens` + `tokenPhase` + snapshot + allowance.
 13. Verify OpenFour amount refresh reads snapshot + the matching estimator, and sell exactOut reads only snapshot before using `lastPrice`; `lastPrice <= 0` yields 0.
+14. Verify OpenFour sell receive input is editable and can trigger exactOut, while Flap receive input remains readonly.
+15. Verify OpenFour sell exactOut final quote builds a `sell` tx and does not throw `openfourExactOutSellUnsupported`.
 
 **Step 4: Commit**
 
@@ -947,6 +955,7 @@ git commit -m "docs: document swap mode orchestrator events"
 - Each RouteFi amount refresh tick emits exactly one normal `aggregate3` with Handler price + RouteFi quote only.
 - Allowance is read through internal init aggregate3 or RouteFi one-shot readiness, never through amount refresh.
 - Missing, failed, or stale allowance cache immediately triggers one deduped fallback allowance read.
+- Approve receipt success updates allowance cache optimistically and does not immediately force a duplicate allowance read.
 - Native-wrap mode runs only its 1500ms native price refresh and no RouteFi quote.
 - FourMeme mode initialization reads `_tokenInfos` and optional allowance in one aggregate3.
 - FourMeme amount refresh uses one 1500ms aggregate3 and stops when amount is empty.
@@ -956,5 +965,6 @@ git commit -m "docs: document swap mode orchestrator events"
 - OpenFour mode initialization reads `tokens`, `tokenPhase`, snapshot and optional allowance in one aggregate3.
 - OpenFour amount refresh uses one 1500ms aggregate3 and starts only when amount exists, init is ready, and no same-mode amount refresh is already running.
 - OpenFour sell exactOut uses `snapshot.lastPrice` compatibility formula and does not call `estimateSell`; `lastPrice <= 0` yields 0.
+- OpenFour sell exactOut receive input is editable and final quote builds an OpenFour `sell` transaction instead of throwing.
 - `QuoteSourceRegistry.select()` / `supports()` are not used by the new swap-refresh main path.
 - `pnpm build`, targeted `pnpm test:unit`, and `pnpm run check:prod-logs` pass.
