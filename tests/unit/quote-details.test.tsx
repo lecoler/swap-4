@@ -1,0 +1,491 @@
+import { fireEvent, render } from '@testing-library/preact';
+import { describe, expect, it, vi } from 'vitest';
+import type { Token } from '../../src/domains/routefi/types';
+import { QuoteDetails } from '../../src/components/QuoteDetails';
+
+const usdt: Token = {
+  chainId: 56,
+  address: '0x55d398326f99059ff775485246999027b3197955',
+  symbol: 'USDT',
+  decimals: 18,
+};
+
+const wbnb: Token = {
+  chainId: 56,
+  address: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c',
+  symbol: 'WBNB',
+  decimals: 18,
+};
+
+const bnb: Token = {
+  chainId: 56,
+  address: '0x0000000000000000000000000000000000000000',
+  symbol: 'BNB',
+  decimals: 18,
+};
+
+const worldCup: Token = {
+  chainId: 56,
+  address: '0x924fa68a0fc644485b8df8abfa0a41c2e7744444',
+  symbol: 'World Cup',
+  decimals: 18,
+};
+
+describe('QuoteDetails', () => {
+  it('does not render valuation or estimated price impact rows in the detail list', () => {
+    const { container } = render(<QuoteDetails slippageBps={500} />);
+
+    expect(container.textContent).not.toContain('预估价格影响');
+    expect(container.textContent).not.toContain('支付估值');
+    expect(container.textContent).not.toContain('接收估值');
+  });
+
+  it('renames route to swap path and keeps it at the bottom', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_1',
+          quoteSide: 'EXACT_INPUT',
+          amountOutMin: '120000000000000000000',
+        }}
+        tokenOut={worldCup}
+        slippageBps={500}
+      />,
+    );
+    const text = container.textContent ?? '';
+
+    expect(text).not.toContain('路由');
+    expect(text).toContain('兑换路径');
+    expect(text.indexOf('兑换路径')).toBeGreaterThan(text.indexOf('最小接收数量'));
+  });
+
+  it('shows only price and slippage before a quote is available', () => {
+    const { container } = render(<QuoteDetails tokenIn={usdt} tokenOut={worldCup} slippageBps={500} />);
+    const text = container.textContent ?? '';
+
+    expect(text).toContain('价格');
+    expect(text).toContain('滑点');
+    expect(text).not.toContain('DEX 类型');
+    expect(text).not.toContain('兑换路径');
+    expect(text.indexOf('价格')).toBeLessThan(text.indexOf('滑点'));
+  });
+
+  it('expands quote-only rows after a quote is available and keeps DEX below slippage', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_1',
+          quoteSide: 'EXACT_INPUT',
+          amountOutMin: '120000000000000000000',
+          route: { label: 'PancakeSwap', path: [usdt.address, worldCup.address] },
+        }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        slippageBps={500}
+      />,
+    );
+    const text = container.textContent ?? '';
+
+    expect(container.querySelector('.quote-details-extra.expanded')).toBeTruthy();
+    expect(text.indexOf('DEX 类型')).toBeGreaterThan(text.indexOf('滑点'));
+    expect(text.indexOf('兑换路径')).toBeGreaterThan(text.indexOf('DEX 类型'));
+  });
+
+  it('renders internal DEX icons in the DEX type row', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_1',
+          quoteSide: 'EXACT_INPUT',
+          route: { label: 'FourMeme', path: [usdt.address, worldCup.address] },
+        }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.querySelector('.detail-value img')?.getAttribute('src')).toBe('/assets/pools/fourmemev2.jpeg');
+  });
+
+  it('renders RouteFi onchain DEX icons from readable protocol labels', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_1',
+          quoteSide: 'EXACT_INPUT',
+          route: { label: 'PancakeSwap V3', path: [usdt.address, worldCup.address] },
+        }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.querySelector('.detail-value img')?.getAttribute('src')).toBe('/assets/pools/pancakev3.jpeg');
+    expect(container.querySelector('.detail-value img')?.classList.contains('dex-type-icon')).toBe(true);
+    const dexRow = Array.from(container.querySelectorAll('.detail-row')).find((row) => row.textContent?.includes('DEX 类型'));
+    expect(dexRow?.textContent).toContain('V3');
+    expect(dexRow?.textContent).not.toContain('PancakeSwap');
+  });
+
+  it('embeds RouteFi DEX protocols into the swap path instead of a separate DEX row', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_1',
+          quoteSide: 'EXACT_INPUT',
+          amountOutMin: '120000000000000000000',
+          route: {
+            label: 'PancakeSwap V2 -> Uniswap V4',
+            protocols: ['PancakeSwap V2', 'Uniswap V4'],
+            path: [usdt.address, wbnb.address, worldCup.address],
+          },
+        }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        tokens={[wbnb]}
+        slippageBps={500}
+      />,
+    );
+
+    const text = container.textContent ?? '';
+    expect(text).not.toContain('DEX 类型');
+    expect(text).toContain('兑换路径');
+    expect(text).not.toContain('PancakeSwap');
+    expect(text).not.toContain('Uniswap');
+    expect(text).not.toContain('V2');
+    expect(text).not.toContain('V4');
+    expect(container.querySelectorAll('.route-hop-badge img')).toHaveLength(2);
+  });
+
+  it('embeds internal pool protocol into the swap path arrow', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_1',
+          quoteSide: 'EXACT_INPUT',
+          route: {
+            label: 'FourMeme',
+            protocols: ['FourMeme'],
+            path: [usdt.address, worldCup.address],
+          },
+        }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.textContent).not.toContain('DEX 类型');
+    expect(container.textContent).not.toContain('FourMeme');
+    expect(container.querySelector('.route-hop-badge img')?.getAttribute('src')).toBe('/assets/pools/fourmemev2.jpeg');
+  });
+
+  it('renders native wrap details as a plain 1:1 path without DEX badges', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'native-wrap-k1',
+          quoteSide: 'EXACT_INPUT',
+          expectedAmountOut: '1000000000000000000',
+          amountOutMin: '1000000000000000000',
+          route: { label: 'BNB -> WBNB', path: [bnb.address, wbnb.address] },
+          source: 'native-wrap',
+        }}
+        quoteResult={{
+          sourceId: 'native-wrap',
+          requestKey: 'k1',
+          inputAmount: '1000000000000000000',
+          outputAmount: '1000000000000000000',
+          routeLabel: 'Wrap BNB',
+          routeTokens: [bnb.address, wbnb.address],
+          raw: { direction: 'wrap' },
+        }}
+        tokenIn={bnb}
+        tokenOut={wbnb}
+        slippageBps={500}
+      />,
+    );
+    const text = container.textContent ?? '';
+
+    expect(text).toContain('1 WBNB = 1 BNB');
+    expect(text).toContain('兑换路径');
+    expect(text).toContain('BNB -> WBNB');
+    expect(text).not.toContain('DEX 类型');
+    expect(container.querySelector('.route-hop-badge')).toBeNull();
+  });
+
+  it('shows RouteFi route details action only for RouteFi quotes with legs', () => {
+    const onOpenRouteDetails = vi.fn();
+    const { getByRole } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_1',
+          quoteSide: 'EXACT_INPUT',
+          route: {
+            protocols: ['PancakeSwap V2'],
+            path: [usdt.address, worldCup.address],
+            legs: [{ protocolType: 0 }],
+          },
+        }}
+        quoteResult={{
+          sourceId: 'routefi',
+          requestKey: 'k1',
+          routeLabel: 'PancakeSwap V2',
+          routeTokens: [usdt.address, worldCup.address],
+          raw: {},
+        }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        slippageBps={500}
+        onOpenRouteDetails={onOpenRouteDetails}
+      />,
+    );
+
+    const routeDetailsButton = getByRole('button', { name: '详情' });
+    expect(routeDetailsButton.textContent).toBe('');
+    expect(routeDetailsButton.querySelector('svg')).toBeTruthy();
+    fireEvent.click(routeDetailsButton);
+    expect(onOpenRouteDetails).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not show RouteFi route details action for internal quotes', () => {
+    const { queryByRole } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_1',
+          quoteSide: 'EXACT_INPUT',
+          route: {
+            protocols: ['FourMeme'],
+            path: [usdt.address, worldCup.address],
+            legs: [{ protocolType: 0 }],
+          },
+        }}
+        quoteResult={{
+          sourceId: 'fourmeme',
+          requestKey: 'k1',
+          routeLabel: 'FourMeme',
+          routeTokens: [usdt.address, worldCup.address],
+          raw: {},
+        }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        slippageBps={500}
+        onOpenRouteDetails={vi.fn()}
+      />,
+    );
+
+    expect(queryByRole('button', { name: '详情' })).toBeNull();
+  });
+
+  it('shows only minimum receive amount for exact-input quotes', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_1',
+          quoteSide: 'EXACT_INPUT',
+          amountOutMin: '120000000000000000000',
+        }}
+        tokenOut={worldCup}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.textContent).toContain('最小接收数量');
+    expect(container.textContent).toContain('120 World Cup');
+    expect(container.textContent).not.toContain('最大支付数量');
+    expect(container.textContent).not.toContain('最少收到');
+    expect(container.textContent).not.toContain('最多支付');
+  });
+
+  it('shows only maximum pay amount for exact-output quotes', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_1',
+          quoteSide: 'EXACT_OUTPUT',
+          maxAmountIn: '5000000000000000000',
+        }}
+        tokenIn={usdt}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.textContent).toContain('最大支付数量');
+    expect(container.textContent).toContain('5 USDT');
+    expect(container.textContent).not.toContain('最小接收数量');
+    expect(container.textContent).not.toContain('最少收到');
+    expect(container.textContent).not.toContain('最多支付');
+  });
+
+  it('shows the receive token USD price first and switches to the pay token price', () => {
+    const { container, getByRole } = render(
+      <QuoteDetails
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        prices={{
+          [usdt.address.toLowerCase()]: 1,
+          [worldCup.address.toLowerCase()]: 0.04001,
+        }}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.textContent).toContain('1 World Cup = $0.04001');
+    expect((container.textContent ?? '').indexOf('价格')).toBeLessThan((container.textContent ?? '').indexOf('滑点'));
+
+    fireEvent.click(getByRole('button', { name: '切换价格代币' }));
+
+    expect(container.textContent).toContain('1 USDT = $1');
+  });
+
+  it('formats tiny USD token prices with subscript zero notation', () => {
+    const { container } = render(
+      <QuoteDetails
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        prices={{
+          [worldCup.address.toLowerCase()]: 0.000000000417714236333214,
+        }}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.textContent).toContain('1 World Cup = $0.0₉417714');
+  });
+
+  it('falls back to the quote rate when USD price is unavailable', () => {
+    const { container } = render(
+      <QuoteDetails
+        quoteResult={{
+          sourceId: 'fourmeme',
+          requestKey: 'k1',
+          inputAmount: '1000000000000000000',
+          outputAmount: '2500000000000000000000',
+          routeLabel: 'FourMeme',
+          routeTokens: [usdt.address, worldCup.address],
+          raw: {},
+        }}
+        tokenIn={{ ...usdt, symbol: 'BNB' }}
+        tokenOut={{ ...worldCup, symbol: 'Weston' }}
+        prices={{
+          [worldCup.address.toLowerCase()]: Number.NaN,
+        }}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.textContent).toContain('1 Weston = 0.0004 BNB');
+  });
+
+  it('normalizes ratio progress values before rendering the progress bar', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{ previewQuoteId: 'pq_1', quoteSide: 'EXACT_INPUT' }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        internalDetails={{ kind: 'flap', progressRate: 0.42 }}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.textContent).toContain('42%');
+    expect(container.querySelector('.internal-progress-track span')?.getAttribute('style')).toContain('width: 42%');
+  });
+
+  it('shows seed internal details without showing quote limit rows', () => {
+    const { container } = render(
+      <QuoteDetails
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        quoteResult={{
+          sourceId: 'fourmeme',
+          requestKey: 'seed',
+          routeLabel: 'FourMeme',
+          routeTokens: [usdt.address, worldCup.address],
+          dexType: 'FourMeme',
+          raw: {},
+        }}
+        internalDetails={{ kind: 'fourmeme', progressRate: 38, availableAmount: '1000000000000000000', availableSymbol: 'World Cup' }}
+        slippageBps={500}
+      />,
+    );
+    const text = container.textContent ?? '';
+
+    expect(container.querySelector('.quote-details-extra.expanded')).toBeTruthy();
+    expect(text).toContain('DEX 类型');
+    expect(text).toContain('FourMeme');
+    expect(container.querySelector('.detail-value img')?.getAttribute('src')).toBe('/assets/pools/fourmemev2.jpeg');
+    expect(text).toContain('进度');
+    expect(text).toContain('38%');
+    expect(text).not.toContain('最小接收数量');
+    expect(text).not.toContain('最大支付数量');
+  });
+
+  it('shows Handler tax simulation as a reference detail row', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_1',
+          quoteSide: 'EXACT_INPUT',
+          amountOutMin: '120000000000000000000',
+          route: { label: 'RouteFi Onchain', path: [bnb.address, worldCup.address], protocols: ['RouteFi Onchain'] },
+        }}
+        tokenIn={bnb}
+        tokenOut={worldCup}
+        taxDetails={{
+          status: 'success',
+          buyTaxBps: 500,
+          sellTaxBps: 200,
+          transferTaxBps: 0,
+          failedStage: 0,
+          statusBits: 7,
+        }}
+        slippageBps={500}
+      />,
+    );
+    const text = container.textContent ?? '';
+
+    expect(text).toContain('税费检测（参考）');
+    expect(text).toContain('买入5%');
+    expect(text).toContain('卖出2%');
+    expect(text).toContain('转账0%');
+    expect(container.querySelectorAll('.tax-pill')).toHaveLength(3);
+  });
+
+  it('renders internal tax rate with the same tax pill style without the simulation row', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{ previewQuoteId: 'pq_1', quoteSide: 'EXACT_INPUT' }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        internalDetails={{ kind: 'flap', taxRateText: '2' }}
+        slippageBps={500}
+      />,
+    );
+    const text = container.textContent ?? '';
+
+    expect(text).toContain('税率');
+    expect(text).not.toContain('税费检测（参考）');
+    expect(text).toContain('买入2%');
+    expect(text).toContain('卖出2%');
+    expect(text).toContain('转账0%');
+    expect(container.querySelectorAll('.tax-pill')).toHaveLength(3);
+  });
+
+  it('renders a price refresh progress ring with the polling interval', () => {
+    const { container } = render(
+      <QuoteDetails
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        priceRefreshIntervalMs={15000}
+        priceRefreshKey={1}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.querySelector('.price-refresh-progress')).toBeTruthy();
+    expect(container.querySelector('.price-refresh-progress-bar')?.getAttribute('style')).toContain('15000ms');
+  });
+});

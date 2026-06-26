@@ -1,0 +1,63 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { buildQuoteCacheKey, clearQuoteCache, getCachedPreview, QUOTE_CACHE_TTL_MS, setCachedPreview } from '../../src/features/swap/quote/quote-cache';
+import type { PreviewQuote, PreviewRequest } from '../../src/domains/routefi/types';
+
+const baseRequest: PreviewRequest = {
+  chainId: 56,
+  tokenIn: '0x0000000000000000000000000000000000000000',
+  tokenOut: '0x55d398326f99059ff775485246999027b3197955',
+  amountIn: '1000000000000000000',
+  quoteSide: 'EXACT_INPUT',
+  slippageBps: 50,
+  feeMode: 'FROM_INPUT',
+  feeConfigVersion: '7',
+};
+
+const preview: PreviewQuote = {
+  previewQuoteId: 'pq_1',
+  quoteSide: 'EXACT_INPUT',
+  expectedAmountOut: '300000000000000000000',
+  amountOutMin: '297000000000000000000',
+};
+
+describe('quote cache', () => {
+  beforeEach(() => {
+    clearQuoteCache();
+  });
+
+  it('returns cached previews within the ttl', () => {
+    const key = buildQuoteCacheKey(baseRequest);
+
+    setCachedPreview(key, preview, 1000);
+
+    expect(getCachedPreview(key, 1000 + QUOTE_CACHE_TTL_MS - 1)).toEqual(preview);
+  });
+
+  it('expires cached previews after the ttl', () => {
+    const key = buildQuoteCacheKey(baseRequest);
+
+    setCachedPreview(key, preview, 1000);
+
+    expect(getCachedPreview(key, 1000 + QUOTE_CACHE_TTL_MS + 1)).toBeUndefined();
+  });
+
+  it('uses amount, side, token, slippage, fee mode, and fee version in the cache key', () => {
+    const key = buildQuoteCacheKey(baseRequest);
+    const changedAmount = buildQuoteCacheKey({ ...baseRequest, amountIn: '2' });
+    const changedSide = buildQuoteCacheKey({
+      ...baseRequest,
+      amountIn: undefined,
+      amountOut: '300000000000000000000',
+      quoteSide: 'EXACT_OUTPUT',
+    });
+    const changedToken = buildQuoteCacheKey({
+      ...baseRequest,
+      tokenOut: '0x1111111111111111111111111111111111111111',
+    });
+    const changedSlippage = buildQuoteCacheKey({ ...baseRequest, slippageBps: 100 });
+    const changedFeeMode = buildQuoteCacheKey({ ...baseRequest, feeMode: 'FROM_OUTPUT' });
+    const changedFeeVersion = buildQuoteCacheKey({ ...baseRequest, feeConfigVersion: '8' });
+
+    expect(new Set([key, changedAmount, changedSide, changedToken, changedSlippage, changedFeeMode, changedFeeVersion]).size).toBe(7);
+  });
+});

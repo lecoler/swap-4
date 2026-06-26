@@ -1,0 +1,35 @@
+import { render, screen } from '@testing-library/preact';
+import { describe, expect, it } from 'vitest';
+import { getBrowserSupportReport } from '../../src/shared/compat/browser-support';
+import { UnsupportedBrowser } from '../../src/shared/compat/UnsupportedBrowser';
+
+const supportedScope = {
+  BigInt,
+  fetch: () => undefined,
+  Promise,
+  URL,
+  AbortController,
+  crypto: {
+    getRandomValues: () => undefined,
+  },
+};
+
+describe('browser support guard', () => {
+  it('requires BigInt and other Web3 runtime features', () => {
+    const report = getBrowserSupportReport({ ...supportedScope, BigInt: undefined });
+
+    expect(report.supported).toBe(false);
+    expect(report.missing).toContain('BigInt');
+  });
+
+  it('passes when all required runtime features exist', () => {
+    expect(getBrowserSupportReport(supportedScope).supported).toBe(true);
+  });
+
+  it('renders a localized unsupported browser message', () => {
+    render(<UnsupportedBrowser report={{ supported: false, missing: ['BigInt'] }} language="en-US" />);
+
+    expect(screen.getByText('Browser engine is too old')).toBeTruthy();
+    expect(screen.getByText('BigInt')).toBeTruthy();
+  });
+});

@@ -1,0 +1,72 @@
+import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { applyTheme, getStoredTheme, resolveTheme, storeTheme } from '../../src/shared/theme/theme';
+
+describe('theme', () => {
+  it('normalizes stored theme mode', () => {
+    const storage = { getItem: vi.fn(() => 'unexpected') };
+    expect(getStoredTheme(storage)).toBe('light');
+  });
+
+  it('stores theme mode and resolves explicit theme', () => {
+    const storage = { setItem: vi.fn() };
+    storeTheme('dark', storage);
+    expect(storage.setItem).toHaveBeenCalledWith('w.theme', 'dark');
+    expect(resolveTheme('dark')).toBe('dark');
+    expect(resolveTheme('light')).toBe('light');
+  });
+
+  it('applies resolved theme to document root', () => {
+    const root = document.createElement('html');
+    applyTheme('light', root);
+    expect(root.dataset.theme).toBe('light');
+    expect(root.dataset.themeMode).toBe('light');
+  });
+
+  it('defines the technology color and motion tokens', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/index.css'), 'utf8');
+    expect(css).toContain('--accent: #14c8a8');
+    expect(css).toContain('--tech-blue: #2f80ff');
+    expect(css).toContain("--overlay: rgba(0, 0, 0, 0.62)");
+    expect(css).toContain('@keyframes dialogFadeIn');
+    expect(css).toContain('@keyframes sheetSlideUp');
+    expect(css).toContain('--motion-normal: 200ms ease');
+  });
+
+  it('scopes DEX type icons to 16px without changing the global asset icon size', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/index.css'), 'utf8');
+    const dexTypeIconBlock = css.match(/\.dex-type-icon\s*{[^}]*}/)?.[0] ?? '';
+    expect(css).toMatch(/\.asset-icon\s*{[\s\S]*?height:\s*24px;[\s\S]*?width:\s*24px;[\s\S]*?}/);
+    expect(dexTypeIconBlock).toContain('height: 16px;');
+    expect(dexTypeIconBlock).toContain('width: 16px;');
+  });
+
+  it('defines route hop arrow and badge styles', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/index.css'), 'utf8');
+    expect(css).toContain('.route-hop-arrow-svg');
+    expect(css).toContain('.route-hop-badge');
+    expect(css).toContain('stroke-linecap: round');
+  });
+
+  it('floats the route DEX icon above the arrow without a background plate', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/index.css'), 'utf8');
+    const routeHopBadgeBlock = css.match(/\.route-hop-badge\s*{[^}]*}/)?.[0] ?? '';
+    expect(css).toMatch(/\.route-hop\s*{[\s\S]*?align-items:\s*center;[\s\S]*?display:\s*inline-flex;[\s\S]*?position:\s*relative;[\s\S]*?}/);
+    expect(css).toMatch(/\.route-hop-badge\s*{[\s\S]*?left:\s*40%;[\s\S]*?position:\s*absolute;[\s\S]*?top:\s*6%;[\s\S]*?transform:\s*translate\(-50%, -50%\);[\s\S]*?}/);
+    expect(routeHopBadgeBlock).not.toMatch(/background(?:-color)?:/);
+    expect(routeHopBadgeBlock).not.toContain('box-shadow');
+  });
+
+  it('renders the route details trigger as an icon-only button', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/index.css'), 'utf8');
+    const routeDetailsButtonBlock = css.match(/\.route-details-button\s*{[^}]*}/)?.[0] ?? '';
+    expect(routeDetailsButtonBlock).toContain('background: transparent;');
+    expect(routeDetailsButtonBlock).toContain('border: 0;');
+    expect(routeDetailsButtonBlock).toContain('color: var(--muted);');
+    expect(routeDetailsButtonBlock).toContain('height: 20px;');
+    expect(routeDetailsButtonBlock).toContain('padding: 0;');
+    expect(routeDetailsButtonBlock).toContain('width: 20px;');
+    expect(routeDetailsButtonBlock).not.toContain('color-mix');
+  });
+});

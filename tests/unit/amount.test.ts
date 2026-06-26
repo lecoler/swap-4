@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { decimalToUnits, limitDecimalPlaces, normalizeDecimalInput, percentDecimalAmount, trimDecimal, unitsToDecimal } from '../../src/shared/amount';
+
+describe('amount utilities', () => {
+  it('converts 6 decimal token amounts to smallest units', () => {
+    expect(decimalToUnits('1.25', 6)).toBe('1250000');
+  });
+
+  it('converts 18 decimal token amounts to smallest units', () => {
+    expect(decimalToUnits('0.000000000000000001', 18)).toBe('1');
+  });
+
+  it('rejects too many decimals', () => {
+    expect(() => decimalToUnits('1.0000001', 6)).toThrow('最多支持 6 位小数');
+  });
+
+  it('rejects negative and scientific notation', () => {
+    expect(() => normalizeDecimalInput('-1')).toThrow();
+    expect(() => normalizeDecimalInput('1e5')).toThrow();
+  });
+
+  it('converts units back to decimal text', () => {
+    expect(unitsToDecimal('1250000', 6)).toBe('1.25');
+  });
+
+  it('trims decimal display without rounding', () => {
+    expect(trimDecimal('1.23456789', 4)).toBe('1.2345');
+  });
+
+  it('limits visible amount decimals by token precision and the 9-place display cap', () => {
+    expect(limitDecimalPlaces('0.123456789987654321', 18)).toBe('0.123456789');
+    expect(limitDecimalPlaces('0.123456789987654321', 6)).toBe('0.123456');
+    expect(limitDecimalPlaces('123', 18)).toBe('123');
+  });
+
+  it('keeps invalid decimal text so the form can show a validation state', () => {
+    expect(limitDecimalPlaces('0.0.1212', 18)).toBe('0.0.1212');
+  });
+
+  it('calculates quick percentage amounts without scientific notation', () => {
+    expect(percentDecimalAmount('0.000000000516388494', 18, 100)).toBe('0.000000000');
+    expect(percentDecimalAmount('0.000000000516388494', 18, 50, 18)).toBe('0.000000000258194247');
+  });
+});

@@ -1,0 +1,199 @@
+import { fireEvent, render, screen, within } from '@testing-library/preact';
+import { describe, expect, it, vi } from 'vitest';
+import type { AppChain } from '../../src/config/chains';
+import { APP_ROUTES } from '../../src/app/routes';
+import { AppHeader } from '../../src/app/layout/AppHeader';
+import type { WalletState } from '../../src/domains/wallet/wallet-types';
+
+const chains: AppChain[] = [
+  {
+    id: 56,
+    key: 'bsc',
+    name: 'BSC',
+    geckoNetwork: 'bsc',
+    feeConfigVersion: '7',
+    nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
+    rpcUrls: ['https://bsc.example'],
+  },
+];
+
+const wallet: WalletState = {
+  walletId: 'metamask',
+  account: '0x1111111111111111111111111111111111111111',
+  chainId: 56,
+  provider: {
+    request: async <T = unknown>() => '0x1' as T,
+  },
+};
+
+describe('AppHeader', () => {
+  it('renders a language dropdown and changes locale', () => {
+    const onLocaleChange = vi.fn();
+    render(
+      <AppHeader
+        activeRoute={APP_ROUTES[0]}
+        chains={chains}
+        chainId={56}
+        wallets={[]}
+        locale="zh-CN"
+        onNavigate={vi.fn()}
+        onOpenNetwork={vi.fn()}
+        onConnect={vi.fn()}
+        onLocaleChange={onLocaleChange}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '语言' }));
+    fireEvent.click(screen.getByRole('option', { name: '繁體中文' }));
+
+    expect(onLocaleChange).toHaveBeenCalledWith('zh-TW');
+  });
+
+  it('uses icon chevrons instead of text chevrons', () => {
+    render(
+      <AppHeader
+        activeRoute={APP_ROUTES[0]}
+        chains={chains}
+        chainId={56}
+        wallets={[]}
+        locale="zh-CN"
+        onNavigate={vi.fn()}
+        onOpenNetwork={vi.fn()}
+        onConnect={vi.fn()}
+        onLocaleChange={vi.fn()}
+      />,
+    );
+
+    expect(document.querySelectorAll('.chevron-icon').length).toBeGreaterThan(0);
+    expect(screen.queryByText('⌄')).toBeNull();
+  });
+
+  it('renders the image brand logo', () => {
+    render(
+      <AppHeader
+        activeRoute={APP_ROUTES[0]}
+        chains={chains}
+        chainId={56}
+        wallets={[]}
+        locale="zh-CN"
+        onNavigate={vi.fn()}
+        onOpenNetwork={vi.fn()}
+        onConnect={vi.fn()}
+        onLocaleChange={vi.fn()}
+      />,
+    );
+
+    const brand = screen.getByLabelText('W');
+    expect(brand.querySelector('img.brand-mark')).toBeTruthy();
+  });
+
+  it('shows wallet logo and address when connected', () => {
+    render(
+      <AppHeader
+        activeRoute={APP_ROUTES[0]}
+        chains={chains}
+        chainId={56}
+        wallet={wallet}
+        wallets={[]}
+        locale="zh-CN"
+        onNavigate={vi.fn()}
+        onOpenNetwork={vi.fn()}
+        onConnect={vi.fn()}
+        onLocaleChange={vi.fn()}
+      />,
+    );
+
+    const walletButton = screen.getByRole('button', { name: /0x1111/ });
+    expect(walletButton.querySelector('.wallet-action-icon')).toBeTruthy();
+  });
+
+  it('shows a network mismatch label when wallet chain differs from the app chain', () => {
+    render(
+      <AppHeader
+        activeRoute={APP_ROUTES[0]}
+        chains={chains}
+        chainId={56}
+        wallet={{ ...wallet, chainId: 1 }}
+        wallets={[]}
+        locale="zh-CN"
+        onNavigate={vi.fn()}
+        onOpenNetwork={vi.fn()}
+        onConnect={vi.fn()}
+        onLocaleChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: '网络不一致' })).toBeTruthy();
+    expect(screen.getByText('网络不一致')).toBeTruthy();
+  });
+
+  it('renders desktop routes and a mobile drawer entry without the old mobile bottom nav', () => {
+    render(
+      <AppHeader
+        activeRoute={APP_ROUTES[0]}
+        chains={chains}
+        chainId={56}
+        wallets={[]}
+        locale="zh-CN"
+        onNavigate={vi.fn()}
+        onOpenNetwork={vi.fn()}
+        onConnect={vi.fn()}
+        onLocaleChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryAllByRole('link', { name: '交易' })).toHaveLength(1);
+    expect(screen.queryAllByRole('link', { name: '流动性' })).toHaveLength(1);
+    expect(document.querySelector('.mobile-bottom-nav')).toBeNull();
+    expect(screen.getByRole('button', { name: '打开导航菜单' })).toBeTruthy();
+    expect(document.querySelector('.mobile-route-select')).toBeNull();
+    expect(screen.queryByRole('link', { name: '资产' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '记录' })).toBeNull();
+  });
+
+  it('navigates from the mobile route drawer', () => {
+    const onNavigate = vi.fn();
+    render(
+      <AppHeader
+        activeRoute={APP_ROUTES[0]}
+        chains={chains}
+        chainId={56}
+        wallets={[]}
+        locale="zh-CN"
+        onNavigate={onNavigate}
+        onOpenNetwork={vi.fn()}
+        onConnect={vi.fn()}
+        onLocaleChange={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
+    const drawer = document.querySelector('.mobile-nav-drawer.open');
+    if (!drawer) throw new Error('mobile drawer should be open');
+    fireEvent.click(within(drawer as HTMLElement).getByRole('link', { name: '流动性' }));
+
+    expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({ id: 'liquidity' }));
+  });
+
+  it('uses clean path navigation without hash fragments', () => {
+    const onNavigate = vi.fn();
+    render(
+      <AppHeader
+        activeRoute={APP_ROUTES[0]}
+        chains={chains}
+        chainId={56}
+        wallets={[]}
+        locale="zh-CN"
+        onNavigate={onNavigate}
+        onOpenNetwork={vi.fn()}
+        onConnect={vi.fn()}
+        onLocaleChange={vi.fn()}
+      />,
+    );
+
+    const liquidityLink = screen.getAllByRole('link', { name: '流动性' })[0] as HTMLAnchorElement;
+    expect(liquidityLink.getAttribute('href')).toBe('/liquidity');
+    fireEvent.click(liquidityLink);
+    expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({ id: 'liquidity' }));
+  });
+});

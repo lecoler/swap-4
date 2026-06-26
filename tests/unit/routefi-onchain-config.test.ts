@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { ZERO_ADDRESS } from '../../src/config/chains';
+import { getRouteFiOnchainConfig } from '../../src/domains/routefi/onchain/config';
+import { FeeMode, inferOnchainFeeMode, isBaseToken, normalizeForBaseCheck } from '../../src/domains/routefi/onchain/fee-mode';
+
+const wbnb = '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c';
+const usdt = '0x55d398326f99059ff775485246999027b3197955';
+const memeToken = '0x1111111111111111111111111111111111111111';
+const otherMemeToken = '0x2222222222222222222222222222222222222222';
+
+describe('RouteFi Onchain config', () => {
+  it('returns the enabled BSC QuoteEngine and SwapExecutor config', () => {
+    const config = getRouteFiOnchainConfig(56);
+
+    expect(config).toMatchObject({
+      enabled: true,
+      chainId: 56,
+      contracts: {
+        quoteEngine: '0x37c056B6AE981294607A275340e5e14ecc3dB319',
+        swapExecutor: '0xF1a6Ed9199BeD4332ABCe3dF59Bef0e0979B6f12',
+      },
+      defaultSlippageBps: 100,
+      defaultDeadlineSeconds: 300,
+    });
+  });
+
+  it('returns a disabled config for chains without RouteFi Onchain CA', () => {
+    expect(getRouteFiOnchainConfig(1)).toMatchObject({
+      enabled: false,
+      chainId: 1,
+    });
+  });
+
+  it('normalizes native BNB into WBNB for base-token checks', () => {
+    expect(normalizeForBaseCheck(56, ZERO_ADDRESS)).toBe(wbnb);
+    expect(isBaseToken(56, ZERO_ADDRESS)).toBe(true);
+    expect(isBaseToken(56, usdt)).toBe(true);
+    expect(isBaseToken(56, memeToken)).toBe(false);
+  });
+
+  it('infers fee mode from the CA base-token rules', () => {
+    expect(inferOnchainFeeMode(56, ZERO_ADDRESS, memeToken)).toBe(FeeMode.FROM_INPUT);
+    expect(inferOnchainFeeMode(56, memeToken, usdt)).toBe(FeeMode.FROM_OUTPUT);
+    expect(inferOnchainFeeMode(56, ZERO_ADDRESS, usdt)).toBe(FeeMode.FROM_INPUT);
+    expect(() => inferOnchainFeeMode(56, memeToken, otherMemeToken)).toThrow('TOKEN_TO_TOKEN_NOT_ALLOWED');
+  });
+});

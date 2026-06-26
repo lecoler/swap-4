@@ -1,0 +1,310 @@
+import { decodeFunctionData } from 'viem';
+import { describe, expect, it, vi } from 'vitest';
+import { ZERO_ADDRESS } from '../../src/config/chains';
+import { ERC20_ABI, SWAP_EXECUTOR_ABI } from '../../src/domains/routefi/onchain/abi';
+import { FeeMode } from '../../src/domains/routefi/onchain/fee-mode';
+import { getRouteFiOnchainConfig } from '../../src/domains/routefi/onchain/config';
+import type {
+  QuoteParams,
+  RouteFiOnchainQuoteResult,
+  RouteFiOnchainRawQuote,
+  RouteFiOnchainRoute,
+} from '../../src/domains/routefi/onchain/types';
+import type { Token } from '../../src/domains/routefi/types';
+import type { QuoteResult } from '../../src/domains/quotes/quote-source';
+import { buildRouteFiOnchainFinalQuote } from '../../src/domains/routefi/onchain/final-quote';
+import { MAX_UINT256_APPROVAL } from '../../src/domains/wallet/approval';
+
+const account = '0x1111111111111111111111111111111111111111' as const;
+const usdtAddress = '0x55d398326f99059ff775485246999027b3197955' as const;
+const memeAddress = '0x2222222222222222222222222222222222222222' as const;
+const routeHash = `0x${'a'.repeat(64)}` as const;
+const emptyBytes32 = `0x${'0'.repeat(64)}` as const;
+const nowMs = 1_700_000_000_000;
+
+const bnb: Token = {
+  chainId: 56,
+  address: ZERO_ADDRESS,
+  symbol: 'BNB',
+  decimals: 18,
+};
+
+const usdt: Token = {
+  chainId: 56,
+  address: usdtAddress,
+  symbol: 'USDT',
+  decimals: 18,
+};
+
+const meme: Token = {
+  chainId: 56,
+  address: memeAddress,
+  symbol: 'MEME',
+  decimals: 18,
+};
+
+interface RawQuoteOverrides {
+  params?: Partial<QuoteParams>;
+  quote?: Partial<Omit<RouteFiOnchainQuoteResult, 'route'>> & {
+    route?: Partial<RouteFiOnchainRoute>;
+  };
+}
+
+function rawQuote(overrides: RawQuoteOverrides = {}): RouteFiOnchainRawQuote {
+  const config = getRouteFiOnchainConfig(56);
+  if (!config.enabled) throw new Error('BSC RouteFi Onchain config missing');
+  const base: RouteFiOnchainRawQuote = {
+    config,
+    params: {
+      tokenIn: bnb.address,
+      tokenOut: usdt.address,
+      amountIn: 100n,
+      amountOut: 0n,
+      feeMode: FeeMode.FROM_INPUT,
+    },
+    quote: {
+      ok: true,
+      route: {
+        legs: [
+          {
+            protocolType: 1,
+            venueKey: emptyBytes32,
+            adapter: '0x3333333333333333333333333333333333333333',
+            tokenIn: bnb.address,
+            tokenOut: usdt.address,
+            pool: '0x4444444444444444444444444444444444444444',
+            fee: 2500,
+            adapterData: '0x',
+            poolHops: 1,
+          },
+        ],
+        poolHopCount: 1,
+        routeHash,
+      },
+      amountIn: 100n,
+      amountOut: 300n,
+      amountOutMin: 297n,
+      requiredAmountIn: 100n,
+      maxAmountIn: 0n,
+      feeAmount: 0n,
+      feeToken: ZERO_ADDRESS,
+      candidateCount: 1n,
+      failedCandidateCount: 0n,
+      reason: emptyBytes32,
+    },
+  };
+  return {
+    ...base,
+    ...overrides,
+    params: { ...base.params, ...overrides.params },
+    quote: {
+      ...base.quote,
+      ...overrides.quote,
+      route: {
+        ...base.quote.route,
+        ...overrides.quote?.route,
+      },
+    },
+  };
+}
+
+function quoteResult(raw: RouteFiOnchainRawQuote): QuoteResult {
+  return {
+    sourceId: 'routefi',
+    requestKey: 'request-1',
+    inputAmount: raw.quote.amountIn.toString(),
+    outputAmount: raw.quote.amountOut.toString(),
+    routeLabel: 'RouteFi Onchain',
+    routeTokens: [raw.params.tokenIn, raw.params.tokenOut],
+    raw,
+  };
+}
+
+function publicClient(allowance: bigint) {
+  return {
+    readContract: vi.fn().mockResolvedValue(allowance),
+  };
+}
+
+function normalizeDecodedAddresses(value: unknown): unknown {
+  if (typeof value === 'string' && /^0x[a-fA-F0-9]{40}$/.test(value)) return value.toLowerCase();
+  if (Array.isArray(value)) return value.map((item) => normalizeDecodedAddresses(item));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, nestedValue]) => [key, normalizeDecodedAddresses(nestedValue)]),
+    );
+  }
+  return value;
+}
+
+describe('buildRouteFiOnchainFinalQuote', () => {
+  it('builds a native BNB exact-input swap without approval', async () => {
+    const raw = rawQuote();
+    const client = publicClient(0n);
+
+    const finalQuote = await buildRouteFiOnchainFinalQuote({
+      chainId: 56,
+      quote: quoteResult(raw),
+      inputToken: bnb,
+      account,
+      publicClient: client,
+      now: () => nowMs,
+    });
+
+    expect(client.readContract).not.toHaveBeenCalled();
+    expect(finalQuote.needApprove).toBe(false);
+    expect(finalQuote.approveTx).toBeUndefined();
+    expect(finalQuote.swapTx).toMatchObject({
+      to: raw.config.contracts.swapExecutor,
+      value: '100',
+    });
+    const decoded = decodeFunctionData({ abi: SWAP_EXECUTOR_ABI, data: finalQuote.swapTx.data });
+    expect(decoded.functionName).toBe('swapExactInputWithRoute');
+    expect(normalizeDecodedAddresses(decoded.args)).toEqual([raw.params, raw.quote.route, 297n, account, 1_700_000_300n]);
+  });
+
+  it('skips ERC20 approval when allowance already covers exact input', async () => {
+    const raw = rawQuote({
+      params: { tokenIn: usdt.address, tokenOut: ZERO_ADDRESS, amountIn: 100n, amountOut: 0n, feeMode: FeeMode.FROM_INPUT },
+    });
+    const client = publicClient(100n);
+
+    const finalQuote = await buildRouteFiOnchainFinalQuote({
+      chainId: 56,
+      quote: quoteResult(raw),
+      inputToken: usdt,
+      account,
+      publicClient: client,
+      now: () => nowMs,
+    });
+
+    expect(client.readContract).toHaveBeenCalledWith(
+      expect.objectContaining({
+        address: usdt.address,
+        functionName: 'allowance',
+        args: [account, raw.config.contracts.swapExecutor],
+      }),
+    );
+    expect(finalQuote.needApprove).toBe(false);
+    expect(finalQuote.approveTx).toBeUndefined();
+    expect(finalQuote.swapTx.value).toBeUndefined();
+  });
+
+  it('adds ERC20 approval for exact input when allowance is insufficient', async () => {
+    const raw = rawQuote({
+      params: { tokenIn: usdt.address, tokenOut: ZERO_ADDRESS, amountIn: 100n, amountOut: 0n, feeMode: FeeMode.FROM_INPUT },
+    });
+
+    const finalQuote = await buildRouteFiOnchainFinalQuote({
+      chainId: 56,
+      quote: quoteResult(raw),
+      inputToken: usdt,
+      account,
+      publicClient: publicClient(10n),
+      now: () => nowMs,
+    });
+
+    expect(finalQuote.needApprove).toBe(true);
+    expect(finalQuote.approveTx?.to).toBe(usdt.address);
+    const decoded = decodeFunctionData({ abi: ERC20_ABI, data: finalQuote.approveTx!.data });
+    expect(decoded.functionName).toBe('approve');
+    expect(decoded.args).toEqual([raw.config.contracts.swapExecutor, MAX_UINT256_APPROVAL]);
+  });
+
+  it('uses maxAmountIn as native value for exact-output swaps', async () => {
+    const raw = rawQuote({
+      params: { tokenIn: ZERO_ADDRESS, tokenOut: usdt.address, amountIn: 0n, amountOut: 300n, feeMode: FeeMode.FROM_INPUT },
+      quote: { amountIn: 100n, amountOut: 300n, amountOutMin: 0n, maxAmountIn: 120n },
+    });
+
+    const finalQuote = await buildRouteFiOnchainFinalQuote({
+      chainId: 56,
+      quote: quoteResult(raw),
+      inputToken: bnb,
+      account,
+      publicClient: publicClient(0n),
+      now: () => nowMs,
+    });
+
+    expect(finalQuote.needApprove).toBe(false);
+    expect(finalQuote.swapTx.value).toBe('120');
+    const decoded = decodeFunctionData({ abi: SWAP_EXECUTOR_ABI, data: finalQuote.swapTx.data });
+    expect(decoded.functionName).toBe('swapExactOutputWithRoute');
+    expect(normalizeDecodedAddresses(decoded.args)).toEqual([raw.params, raw.quote.route, 300n, 120n, account, 1_700_000_300n]);
+  });
+
+  it('approves maxAmountIn for ERC20 exact-output swaps', async () => {
+    const raw = rawQuote({
+      params: { tokenIn: meme.address, tokenOut: usdt.address, amountIn: 0n, amountOut: 300n, feeMode: FeeMode.FROM_OUTPUT },
+      quote: { amountIn: 100n, amountOut: 300n, amountOutMin: 0n, maxAmountIn: 120n },
+    });
+
+    const finalQuote = await buildRouteFiOnchainFinalQuote({
+      chainId: 56,
+      quote: quoteResult(raw),
+      inputToken: meme,
+      account,
+      publicClient: publicClient(119n),
+      now: () => nowMs,
+    });
+
+    expect(finalQuote.needApprove).toBe(true);
+    const decoded = decodeFunctionData({ abi: ERC20_ABI, data: finalQuote.approveTx!.data });
+    expect(decoded.functionName).toBe('approve');
+    expect(decoded.args).toEqual([raw.config.contracts.swapExecutor, MAX_UINT256_APPROVAL]);
+    expect(finalQuote.swapTx.value).toBeUndefined();
+  });
+
+  it('builds a fast exact-input swap without passing the route', async () => {
+    const raw = rawQuote();
+
+    const finalQuote = await buildRouteFiOnchainFinalQuote({
+      chainId: 56,
+      quote: quoteResult(raw),
+      inputToken: bnb,
+      account,
+      publicClient: publicClient(0n),
+      now: () => nowMs,
+      executionMode: 'fast-swap',
+    });
+
+    const decoded = decodeFunctionData({ abi: SWAP_EXECUTOR_ABI, data: finalQuote.swapTx.data });
+    expect(finalQuote.finalQuoteId).toBe('onchain-fast-swap-request-1');
+    expect(decoded.functionName).toBe('swapBestExactInput');
+    expect(normalizeDecodedAddresses(decoded.args)).toEqual([raw.params, 297n, account, 1_700_000_300n]);
+  });
+
+  it('keeps exact-output swaps on fixed-route mode when fast swap is requested', async () => {
+    const raw = rawQuote({
+      params: { tokenIn: ZERO_ADDRESS, tokenOut: usdt.address, amountIn: 0n, amountOut: 300n, feeMode: FeeMode.FROM_INPUT },
+      quote: { amountIn: 100n, amountOut: 300n, amountOutMin: 0n, maxAmountIn: 120n },
+    });
+
+    const finalQuote = await buildRouteFiOnchainFinalQuote({
+      chainId: 56,
+      quote: quoteResult(raw),
+      inputToken: bnb,
+      account,
+      publicClient: publicClient(0n),
+      now: () => nowMs,
+      executionMode: 'fast-swap',
+    });
+
+    const decoded = decodeFunctionData({ abi: SWAP_EXECUTOR_ABI, data: finalQuote.swapTx.data });
+    expect(finalQuote.finalQuoteId).toBe('onchain-fast-swap-request-1');
+    expect(decoded.functionName).toBe('swapExactOutputWithRoute');
+  });
+
+  it('does not build a transaction when the quote has no route legs', async () => {
+    const raw = rawQuote({ quote: { route: { legs: [], poolHopCount: 0, routeHash } } });
+
+    await expect(buildRouteFiOnchainFinalQuote({
+      chainId: 56,
+      quote: quoteResult(raw),
+      inputToken: bnb,
+      account,
+      publicClient: publicClient(0n),
+      now: () => nowMs,
+    })).rejects.toThrow('NO_ROUTE');
+  });
+});

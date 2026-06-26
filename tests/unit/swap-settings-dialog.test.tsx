@@ -1,0 +1,203 @@
+import { fireEvent, render, screen } from '@testing-library/preact';
+import { useState } from 'preact/hooks';
+import { describe, expect, it, vi } from 'vitest';
+import { SwapSettingsDialog } from '../../src/components/SwapSettingsDialog';
+import { getGasSpeedOptions } from '../../src/domains/wallet/gas-speed';
+
+const gasOptions = getGasSpeedOptions(56, '100000000');
+const defaultSettingsProps = {
+  open: true,
+  themeMode: 'light' as const,
+  slippageBps: 100,
+  gasOptions,
+  selectedGasSpeed: 'default' as const,
+  gasSavingEnabled: false,
+  gasSavingDisabled: false,
+  gasSavingUnsupported: false,
+  onClose: vi.fn(),
+  onThemeChange: vi.fn(),
+  onSlippage: vi.fn(),
+  onGasSpeedChange: vi.fn(),
+  onGasSavingChange: vi.fn(),
+};
+
+describe('SwapSettingsDialog', () => {
+  it('updates slippage from preset and keeps custom percent editing stable', () => {
+    const onSlippage = vi.fn();
+    function Host() {
+      const [slippageBps, setSlippageBps] = useState(120);
+      return (
+        <SwapSettingsDialog
+          {...defaultSettingsProps}
+          themeMode="light"
+          slippageBps={slippageBps}
+          onSlippage={(bps) => {
+            setSlippageBps(bps);
+            onSlippage(bps);
+          }}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.click(screen.getByRole('button', { name: '1%' }));
+    expect(onSlippage).toHaveBeenLastCalledWith(100);
+
+    const customInput = screen.getByLabelText('自定义滑点') as HTMLInputElement;
+    expect(customInput.placeholder).toBe('自定义');
+
+    fireEvent.focus(customInput);
+    fireEvent.input(customInput, { target: { value: '1' } });
+    expect(customInput.value).toBe('1');
+    expect(onSlippage).toHaveBeenLastCalledWith(100);
+
+    fireEvent.input(customInput, { target: { value: '1.5' } });
+    expect(customInput.value).toBe('1.5');
+    expect(onSlippage).toHaveBeenLastCalledWith(150);
+
+    fireEvent.input(customInput, { target: { value: '80' } });
+    expect(onSlippage).toHaveBeenLastCalledWith(8000);
+    expect(screen.getByText('滑点超过 50%，请确认可承受较大的价格波动。')).toBeTruthy();
+
+    fireEvent.input(customInput, { target: { value: '90' } });
+    expect(onSlippage).toHaveBeenLastCalledWith(8000);
+    expect(screen.getByText('最大滑点为 80%。')).toBeTruthy();
+  });
+
+  it('switches dark mode from the settings toggle', () => {
+    const onThemeChange = vi.fn();
+    render(
+      <SwapSettingsDialog
+        {...defaultSettingsProps}
+        themeMode="light"
+        onThemeChange={onThemeChange}
+      />,
+    );
+
+    expect(screen.queryByText('跟随系统')).toBeNull();
+    const darkModeSwitch = screen.getByRole('switch', { name: '深色模式' });
+    expect(darkModeSwitch.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(darkModeSwitch);
+    expect(onThemeChange).toHaveBeenCalledWith('dark');
+  });
+
+  it('shows gas speed and slippage above dark mode and updates selection', () => {
+    const onGasSpeedChange = vi.fn();
+    const { container } = render(
+      <SwapSettingsDialog
+        {...defaultSettingsProps}
+        gasOptions={getGasSpeedOptions(56)}
+        selectedGasSpeed="fast"
+        onGasSpeedChange={onGasSpeedChange}
+      />,
+    );
+
+    const gasGroup = screen.getByRole('group', { name: '默认交易速度（GWEI）' });
+    const slippageGroup = screen.getByRole('group', { name: '滑点上限' });
+    const darkModeSwitch = screen.getByRole('switch', { name: '深色模式' });
+    expect(container.compareDocumentPosition(gasGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(gasGroup.compareDocumentPosition(slippageGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(slippageGroup.compareDocumentPosition(darkModeSwitch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('button', { name: '默认' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '快速 (6)' }).className).toContain('active');
+
+    fireEvent.click(screen.getByRole('button', { name: '快速 (6)' }));
+
+    expect(onGasSpeedChange).toHaveBeenCalledWith('fast');
+  });
+
+  it('shows gas speed help popover while the question icon is hovered', () => {
+    render(
+      <SwapSettingsDialog
+        {...defaultSettingsProps}
+      />,
+    );
+
+    expect(screen.queryByRole('tooltip')).toBeNull();
+
+    const helpButton = screen.getByRole('button', { name: '默认交易速度说明' });
+    expect(helpButton.querySelector('.help-circle-icon')).toBeTruthy();
+    fireEvent.mouseEnter(helpButton);
+
+    expect(screen.getByRole('tooltip').textContent).toContain('GWEI 越高 = 速度越快 = 费用越高');
+
+    fireEvent.mouseLeave(helpButton);
+
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('shows gas saving switch and explains it with tooltip', () => {
+    const onGasSavingChange = vi.fn();
+    const { container } = render(
+      <SwapSettingsDialog
+        {...defaultSettingsProps}
+        onGasSavingChange={onGasSavingChange}
+      />,
+    );
+
+    const gasSavingSwitch = screen.getByRole('switch', { name: '节省 Gas' });
+    expect(container.compareDocumentPosition(gasSavingSwitch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(gasSavingSwitch.getAttribute('aria-checked')).toBe('false');
+
+    fireEvent.click(gasSavingSwitch);
+    expect(onGasSavingChange).toHaveBeenCalledWith(true);
+
+    const helpButton = screen.getByRole('button', { name: '节省 Gas说明' });
+    expect(helpButton.querySelector('.help-circle-icon')).toBeTruthy();
+
+    fireEvent.mouseEnter(helpButton);
+
+    expect(screen.getByRole('tooltip').textContent).toContain('基于EIP-7702标准，将授权和交易合并成一个交易请求。');
+    expect(screen.getByRole('tooltip').textContent).toContain('无需支付多次gas，只需支付一次，节省gas。');
+  });
+
+  it('shows fast swap switch and explains it with tooltip', () => {
+    const onFastSwapChange = vi.fn();
+    render(
+      <SwapSettingsDialog
+        {...defaultSettingsProps}
+        fastSwapEnabled={false}
+        onFastSwapChange={onFastSwapChange}
+      />,
+    );
+
+    const fastSwapSwitch = screen.getByRole('switch', { name: '极速模式' });
+    expect(fastSwapSwitch.getAttribute('aria-checked')).toBe('false');
+
+    fireEvent.click(fastSwapSwitch);
+    expect(onFastSwapChange).toHaveBeenCalledWith(true);
+
+    const helpButton = screen.getByRole('button', { name: '极速模式说明' });
+    expect(helpButton.querySelector('.help-circle-icon')).toBeTruthy();
+    fireEvent.mouseEnter(helpButton);
+
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip.textContent).toContain('交易按输入数量提交时会由合约在链上重新选择当前最优路线。');
+    expect(tooltip.textContent).toContain('仍会先显示预估数量');
+    expect(tooltip.textContent).not.toContain('RouteFi');
+    expect(tooltip.querySelectorAll('.tooltip-line')).toHaveLength(3);
+  });
+
+  it('hides fast swap switch when the host page does not opt in', () => {
+    render(<SwapSettingsDialog {...defaultSettingsProps} />);
+
+    expect(screen.queryByRole('switch', { name: '极速模式' })).toBeNull();
+  });
+
+  it('disables the whole gas saving setting when batch is unsupported', () => {
+    render(
+      <SwapSettingsDialog
+        {...defaultSettingsProps}
+        gasSavingEnabled
+        gasSavingDisabled
+        gasSavingUnsupported
+      />,
+    );
+
+    const gasSavingSwitch = screen.getByRole('switch', { name: '节省 Gas' });
+    expect((gasSavingSwitch as HTMLButtonElement).disabled).toBe(true);
+    expect(gasSavingSwitch.getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByText('当前钱包环境不支持')).toBeTruthy();
+  });
+});
