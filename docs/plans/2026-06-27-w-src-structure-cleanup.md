@@ -4,7 +4,7 @@
 
 **Goal:** 将 `src` 整理成“通用壳层 + features + domains + shared/state/utils”的清晰结构，并把超大的 `SwapPage.tsx` 拆成可维护的页面编排和业务 hooks。
 
-**Architecture:** 采用分阶段迁移，不一次性大搬家。第一阶段只做目录边界和无行为变化的 `git mv`；第二阶段整理 swap/liquidity feature；第三阶段拆 `SwapPage.tsx` 大文件；最后再考虑将 `src/tests` 迁到根目录 `tests/unit`。迁移期间使用短期 re-export/route wrapper 保持外部 import 稳定，每个阶段独立验证和提交。
+**Architecture:** 采用分阶段迁移，不一次性大搬家。第一阶段先记录目录边界；第二阶段先把跨 feature 的纯工具和全局服务放到稳定位置，再整理 domains/shared/app shell；第三阶段整理 swap/liquidity feature；第四阶段拆 `SwapPage.tsx` 大文件；最后再考虑将 `src/tests` 迁到根目录 `tests/unit`。迁移期间使用短期 route wrapper 保持路由 import 稳定，但不为所有旧目录制造长期 re-export 兼容层；每个阶段独立验证和提交。
 
 **Tech Stack:** Preact, TypeScript, Vite, Vitest, pnpm, viem, existing global refresh scheduler, existing QuoteSource / aggregate3 swap architecture.
 
@@ -19,6 +19,7 @@
 ```text
 src/
   app/                 应用入口组合、全局 shell、provider 组装
+    layout/            AppShell/AppHeader 等应用壳层
   assets/              静态资源
   components/          跨 feature UI 组件
   config/              链配置、环境配置
@@ -50,7 +51,10 @@ src/
     debug/
     errors/
     format/
+    i18n/
     scheduler/
+    settings/
+    theme/
 ```
 
 `pages` 与 `views` 不同时存在。当前项目已有 `pages`，继续保留 `pages` 作为路由入口；不新增 `views`。
@@ -59,8 +63,10 @@ src/
 
 - `src/pages/swap/SwapPage.tsx` 约 113KB，页面 UI、selection、swap-refresh、mode init、post-tx、submit、risk、gas、settings 全部混在一个文件。
 - `src/swap/` 同时放通用金额工具、状态机、quote 展示、selection 编排、mode aggregate、post-tx refresh、allowance readiness。
+- `src/swap/amount.ts` 和 `src/swap/slippage.ts` 已被 `liquidity`、`components`、`market`、`quotes` 等跨 feature 使用，不能再归入 swap feature 私有目录。
 - `src/quotes/internal/` 同时放内盘 contracts、mapper、quote source、pool resolver、trade plan。
 - `src/wallet/` 同时放钱包连接、交易提交、gas 设置、balance、allowance、hooks。
+- `src/layout`、`src/i18n`、`src/theme` 是全局服务，但当前仍作为 top-level peer；目标结构需要明确归属到 `app/layout`、`shared/i18n`、`shared/theme`。
 - `src/tests/` 在 `src` 下有 127 个测试文件，目录浏览噪音较大；但迁移测试路径会触发大量 import 调整，放到最后。
 
 ## Non-Goals
@@ -70,6 +76,8 @@ src/
 - 不把所有领域代码强行塞到 `utils`。
 - 不在同一个提交中同时移动大量目录和重写业务逻辑。
 - 不删除测试模式旧兜底路径，除非另有独立计划确认。
+- 不让 `features/liquidity` 依赖 `features/swap`；跨 feature 纯函数必须进入 `utils/*` 或 `shared/*`。
+- 不为了省事给所有旧目录新增长期 barrel wrapper；wrapper 只允许用于 `pages/*` 路由入口，且必须在最终清理中复查。
 
 ## Execution Rules
 
@@ -100,11 +108,9 @@ src/features/swap/
     use-token-risk.ts
 
   core/
-    amount.ts
     nonce.ts
     quote-mode.ts
     seed-amount.ts
-    slippage.ts
 
   quote/
     quote-cache.ts
@@ -134,10 +140,17 @@ src/features/swap/
     swap-machine.ts
 ```
 
+跨 feature 已确认复用的文件不要放入 `features/swap/core`：
+
+```text
+src/shared/amount.ts                   金额 parse/format/ratio；保留 i18n 校验错误
+src/shared/settings/slippage.ts        swap/liquidity 共用滑点设置
+```
+
 `src/pages/swap/SwapPage.tsx` 在迁移期可以先保留为：
 
 ```ts
-export { SwapPage } from '../../features/swap/page/SwapPage';
+export * from '../../features/swap/page/SwapPage';
 export { default } from '../../features/swap/page/SwapPage';
 ```
 
@@ -161,9 +174,11 @@ Add a short "Src 目录边界" section to `docs/frontend-reuse-guide.md`:
 
 - `features/*` 放页面级业务闭环，例如 swap/liquidity。
 - `domains/*` 放可被多个 feature 复用的业务领域能力，例如 wallet/tokens/routefi/handler/rpc。
-- `shared/*` 放无具体业务页面归属的基础设施，例如 debug/errors/scheduler/compat。
+- `app/layout/*` 放 AppShell/AppHeader 等应用壳层。
+- `shared/*` 放无具体业务页面归属的基础设施，例如 debug/errors/scheduler/compat/i18n/theme/settings。
 - `utils/*` 只放无业务含义的纯函数；不得把合约、报价、钱包逻辑塞入 utils。
 - `pages/*` 只做路由入口 wrapper，复杂业务应下沉到 `features/*/page`。
+- `features/*` 之间禁止互相 import；跨 feature 复用逻辑必须上移到 `domains/*`、`shared/*` 或 `utils/*`。
 ```
 
 **Step 2: Run baseline verification**
@@ -193,9 +208,14 @@ git commit -m "docs: define src structure boundaries"
 
 ---
 
-## Task 2: Create Domains And Shared Layers
+## Task 2: Create App, Domains And Shared Layers
 
 **Files:**
+- Move: `src/layout/**` -> `src/app/layout/**`
+- Move: `src/i18n/**` -> `src/shared/i18n/**`
+- Move: `src/theme/**` -> `src/shared/theme/**`
+- Move: `src/swap/amount.ts` -> `src/shared/amount.ts`
+- Move: `src/swap/slippage.ts` -> `src/shared/settings/slippage.ts`
 - Move: `src/handler/**` -> `src/domains/handler/**`
 - Move: `src/history/**` -> `src/domains/history/**`
 - Move: `src/market/**` -> `src/domains/market/**`
@@ -211,15 +231,59 @@ git commit -m "docs: define src structure boundaries"
 - Move: `src/errors/**` -> `src/shared/errors/**`
 - Move: `src/format/**` -> `src/shared/format/**`
 - Move: `src/scheduler/**` -> `src/shared/scheduler/**`
-- Modify: all imports referencing old paths
+- Modify: all imports, dynamic imports and `vi.mock` paths referencing old paths
 - Test: full unit tests
 
-**Step 1: Move one domain group at a time**
+**Step 1: Move cross-feature shared helpers first**
+
+These two files are used by swap, liquidity, components, market and quotes. Move them before feature moves so later tasks do not create `features/liquidity -> features/swap` imports:
+
+```bash
+New-Item -ItemType Directory -Force -Path src\shared, src\shared\settings | Out-Null
+git mv src\swap\amount.ts src\shared\amount.ts
+git mv src\swap\slippage.ts src\shared\settings\slippage.ts
+```
+
+Update imports, dynamic imports and mocks.
+
+Keep the internal `i18n` import inside `src/shared/amount.ts` pointing to the still-existing `src/i18n` during this step. Update it to `./i18n` only after Step 2 moves `src/i18n` into `src/shared/i18n`.
+
+Run:
+
+```bash
+pnpm test:unit src/tests/amount.test.ts src/tests/liquidity-page.test.tsx src/tests/liquidity-v2-adapter.test.ts src/tests/liquidity-v3-adapter.test.ts src/tests/swap-settings-dialog.test.tsx
+pnpm build
+```
+
+Expected: PASS and no liquidity/components/domains file imports from `features/swap`.
+
+**Step 2: Move app shell and global infrastructure**
+
+```bash
+New-Item -ItemType Directory -Force -Path src\app\layout, src\shared | Out-Null
+git mv src\layout\AppShell.tsx src\app\layout\AppShell.tsx
+git mv src\layout\AppHeader.tsx src\app\layout\AppHeader.tsx
+git mv src\i18n src\shared\i18n
+git mv src\theme src\shared\theme
+```
+
+Update imports in `src/app/App.tsx`, components and tests.
+
+Run:
+
+```bash
+pnpm test:unit src/tests/app-shell.test.tsx src/tests/app-shell-liquidity-lazy.test.tsx src/tests/app-header.test.tsx src/tests/i18n.test.ts src/tests/theme.test.ts src/tests/swap-settings-dialog.test.tsx
+pnpm build
+```
+
+Expected: PASS.
+
+**Step 3: Move one domain group at a time**
 
 Use `git mv`, not copy/delete:
 
 ```bash
-mkdir src\domains src\shared
+New-Item -ItemType Directory -Force -Path src\domains | Out-Null
 git mv src\handler src\domains\handler
 git mv src\rpc src\domains\rpc
 ```
@@ -233,7 +297,7 @@ pnpm build
 
 Expected: PASS.
 
-**Step 2: Continue remaining domains**
+**Step 4: Continue remaining domains**
 
 Move the rest in small batches:
 
@@ -250,7 +314,7 @@ git mv src\history src\domains\history
 
 For each batch, update imports and run targeted tests that mention the moved area.
 
-**Step 3: Move shared infrastructure**
+**Step 5: Move remaining shared infrastructure**
 
 ```bash
 git mv src\compat src\shared\compat
@@ -262,21 +326,23 @@ git mv src\scheduler src\shared\scheduler
 
 Update imports.
 
-**Step 4: Search for old path remnants**
+**Step 6: Search for old path remnants**
 
 Run:
 
 ```bash
-rg "from ['\"]\\.\\./(handler|wallet|tokens|routefi|quotes|rpc|market|risk|tx|history|debug|errors|scheduler|format|compat)" src
-rg "src/(handler|wallet|tokens|routefi|quotes|rpc|market|risk|tx|history|debug|errors|scheduler|format|compat)" docs src
+rg "from ['\"]\\.\\./(handler|wallet|tokens|routefi|quotes|rpc|market|risk|tx|history|debug|errors|scheduler|format|compat|layout|i18n|theme|swap/amount|swap/slippage)" src
+rg "src/(handler|wallet|tokens|routefi|quotes|rpc|market|risk|tx|history|debug|errors|scheduler|format|compat|layout|i18n|theme|swap/amount|swap/slippage)" docs src
+rg "features/swap" src/liquidity src/domains src/components
 ```
 
 Expected:
 
 - No stale import path that should have moved.
 - Docs references intentionally updated or noted.
+- Last search has no output; swap feature internals must not be imported by liquidity/domains/components.
 
-**Step 5: Run full verification**
+**Step 7: Run full verification**
 
 Run:
 
@@ -289,7 +355,7 @@ git diff --check
 
 Expected: PASS. Build should not introduce dynamic/static import warnings beyond the known large chunk warning.
 
-**Step 6: Commit**
+**Step 8: Commit**
 
 ```bash
 git add src docs
@@ -309,7 +375,7 @@ git commit -m "refactor: move shared domains under domains and shared"
 **Step 1: Move liquidity implementation**
 
 ```bash
-mkdir src\features
+New-Item -ItemType Directory -Force -Path src\features | Out-Null
 git mv src\liquidity src\features\liquidity
 ```
 
@@ -324,8 +390,14 @@ src/features/liquidity/page/LiquidityPage.tsx
 Then replace route wrapper with:
 
 ```ts
-export { LiquidityPage } from '../../features/liquidity/page/LiquidityPage';
+export * from '../../features/liquidity/page/LiquidityPage';
 export { default } from '../../features/liquidity/page/LiquidityPage';
+```
+
+If the moved implementation has no default export, add it without changing the existing named export:
+
+```ts
+export default LiquidityPage;
 ```
 
 If the current page is already a thin wrapper, only update imports.
@@ -363,11 +435,9 @@ git commit -m "refactor: move liquidity into feature boundary"
 ## Task 4: Move Swap Helpers Into Feature Subfolders
 
 **Files:**
-- Move: `src/swap/amount.ts` -> `src/features/swap/core/amount.ts`
 - Move: `src/swap/nonce.ts` -> `src/features/swap/core/nonce.ts`
 - Move: `src/swap/quote-mode.ts` -> `src/features/swap/core/quote-mode.ts`
 - Move: `src/swap/seed-amount.ts` -> `src/features/swap/core/seed-amount.ts`
-- Move: `src/swap/slippage.ts` -> `src/features/swap/core/slippage.ts`
 - Move: `src/swap/quote-cache.ts` -> `src/features/swap/quote/quote-cache.ts`
 - Move: `src/swap/quote-display.ts` -> `src/features/swap/quote/quote-display.ts`
 - Move: `src/swap/quote-estimate.ts` -> `src/features/swap/quote/quote-estimate.ts`
@@ -386,17 +456,17 @@ git commit -m "refactor: move liquidity into feature boundary"
 - Move: `src/swap/token-selection.ts` -> `src/features/swap/core/token-selection.ts`
 - Modify: imports in SwapPage, quotes, routefi final quote, tests
 
+Do not move `src/shared/amount.ts` or `src/shared/settings/slippage.ts` into `features/swap`; those are intentionally shared by swap, liquidity, components, market and quotes.
+
 **Step 1: Move only core and quote helpers first**
 
 Run:
 
 ```bash
-mkdir src\features\swap\core src\features\swap\quote
-git mv src\swap\amount.ts src\features\swap\core\amount.ts
+New-Item -ItemType Directory -Force -Path src\features\swap\core, src\features\swap\quote | Out-Null
 git mv src\swap\nonce.ts src\features\swap\core\nonce.ts
 git mv src\swap\quote-mode.ts src\features\swap\core\quote-mode.ts
 git mv src\swap\seed-amount.ts src\features\swap\core\seed-amount.ts
-git mv src\swap\slippage.ts src\features\swap\core\slippage.ts
 git mv src\swap\token-selection.ts src\features\swap\core\token-selection.ts
 git mv src\swap\quote-cache.ts src\features\swap\quote\quote-cache.ts
 git mv src\swap\quote-display.ts src\features\swap\quote\quote-display.ts
@@ -409,7 +479,7 @@ Update imports.
 Run:
 
 ```bash
-pnpm test:unit src/tests/amount.test.ts src/tests/quote-*.test.ts src/tests/swap-page.test.tsx
+pnpm test:unit src/tests/quote-*.test.ts src/tests/swap-page.test.tsx
 pnpm build
 ```
 
@@ -420,7 +490,7 @@ Expected: PASS.
 Run:
 
 ```bash
-mkdir src\features\swap\orchestration src\features\swap\modes\routefi src\features\swap\modes\fourmeme src\features\swap\modes\flap src\features\swap\modes\openfour
+New-Item -ItemType Directory -Force -Path src\features\swap\orchestration, src\features\swap\modes\routefi, src\features\swap\modes\fourmeme, src\features\swap\modes\flap, src\features\swap\modes\openfour | Out-Null
 git mv src\swap\selection-read-items.ts src\features\swap\orchestration\selection-read-items.ts
 git mv src\swap\swap-mode-orchestrator.ts src\features\swap\orchestration\swap-mode-orchestrator.ts
 git mv src\swap\post-tx-refresh.ts src\features\swap\orchestration\post-tx-refresh.ts
@@ -447,7 +517,7 @@ Expected: PASS.
 Run:
 
 ```bash
-mkdir src\features\swap\tx
+New-Item -ItemType Directory -Force -Path src\features\swap\tx | Out-Null
 git mv src\swap\allowance-readiness.ts src\features\swap\tx\allowance-readiness.ts
 git mv src\swap\submit-state.ts src\features\swap\tx\submit-state.ts
 git mv src\swap\swap-machine.ts src\features\swap\tx\swap-machine.ts
@@ -501,7 +571,7 @@ git commit -m "refactor: group swap helpers by feature boundary"
 Run:
 
 ```bash
-mkdir src\features\swap\page
+New-Item -ItemType Directory -Force -Path src\features\swap\page | Out-Null
 git mv src\pages\swap\SwapPage.tsx src\features\swap\page\SwapPage.tsx
 ```
 
@@ -510,11 +580,11 @@ git mv src\pages\swap\SwapPage.tsx src\features\swap\page\SwapPage.tsx
 Create `src/pages/swap/SwapPage.tsx`:
 
 ```ts
-export { SwapPage } from '../../features/swap/page/SwapPage';
+export * from '../../features/swap/page/SwapPage';
 export { default } from '../../features/swap/page/SwapPage';
 ```
 
-If `SwapPage` does not currently have a default export, add one in the moved implementation:
+This preserves existing named exports such as `isPricePoolKindsReadyForSwap`. If `SwapPage` does not currently have a default export, add one in the moved implementation:
 
 ```ts
 export default SwapPage;
@@ -1090,6 +1160,7 @@ git commit -m "refactor: simplify swap page composition"
 **Files:**
 - Move: `src/tests/**` -> `tests/unit/**`
 - Modify: `vitest.config.ts`
+- Modify: `tsconfig.json`
 - Modify: test imports
 - Test: full unit tests
 
@@ -1100,11 +1171,11 @@ This task is optional but recommended after code moves are stable. It makes `src
 Run:
 
 ```bash
-mkdir tests
+New-Item -ItemType Directory -Force -Path tests | Out-Null
 git mv src\tests tests\unit
 ```
 
-**Step 2: Update Vitest config**
+**Step 2: Update Vitest and TypeScript config**
 
 Change:
 
@@ -1116,6 +1187,12 @@ to:
 
 ```ts
 include: ['tests/unit/**/*.test.ts', 'tests/unit/**/*.test.tsx'],
+```
+
+Also update `tsconfig.json` so `pnpm build` still type-checks moved tests:
+
+```json
+"include": ["src", "tests/unit", "vite.config.ts", "vitest.config.ts", "playwright.config.ts", "e2e"]
 ```
 
 **Step 3: Update imports**
@@ -1140,12 +1217,12 @@ pnpm test:unit
 pnpm build
 ```
 
-Expected: PASS.
+Expected: PASS, and test files remain covered by TypeScript type checking after the move.
 
 **Step 5: Commit**
 
 ```bash
-git add tests vitest.config.ts src
+git add tests vitest.config.ts tsconfig.json src
 git commit -m "refactor: move unit tests out of src"
 ```
 
@@ -1163,9 +1240,10 @@ git commit -m "refactor: move unit tests out of src"
 
 Update docs to reflect:
 
-- New `src/features/*` and `src/domains/*` structure.
+- New `src/app/layout/*`, `src/features/*`, `src/domains/*`, `src/shared/*` and `src/utils/*` structure.
 - `SwapPage` is now a light composition layer.
 - Swap aggregate3 docs point to moved files.
+- Shared helpers now live at `src/shared/amount.ts` and `src/shared/settings/slippage.ts`.
 - `src/tests` migration status if Task 15 was executed.
 
 **Step 2: Run full verification**
@@ -1216,11 +1294,17 @@ git commit -m "docs: document src structure migration"
 | Dev event logs disappear after moves | Run `pnpm run check:prod-logs` and browser dev smoke test |
 | aggregate3 behavior changes accidentally | Keep mode/orchestration logic unchanged; only move files before behavior refactors |
 | Re-export wrappers hide stale paths forever | Add final cleanup step to remove wrappers after all imports are updated |
+| Moving shared helpers under `features/swap` creates feature dependency inversion | Move `amount.ts` to `src/shared` and `slippage.ts` to `src/shared/settings`; verify `features/liquidity` does not import `features/swap` |
+| Route wrappers drop named exports used by tests or helpers | Use `export * from ...` plus default export, not only `export { Component }` |
+| Moving tests out of `src` removes build-time type checking | Update both `vitest.config.ts` and `tsconfig.json`; verify with `pnpm build` |
 
 ## Completion Criteria
 
-- `src` top level no longer has `swap`, `liquidity`, `handler`, `routefi`, `quotes`, `rpc`, `tokens`, `wallet`, `market`, `risk`, `tx`, `history` as mixed peer directories.
+- `src` top level no longer has `swap`, `liquidity`, `handler`, `routefi`, `quotes`, `rpc`, `tokens`, `wallet`, `market`, `risk`, `tx`, `history`, `layout`, `i18n`, `theme` as mixed peer directories.
+- `src/swap/amount.ts` and `src/swap/slippage.ts` no longer exist; they are available at `src/shared/amount.ts` and `src/shared/settings/slippage.ts`.
+- `src/features/liquidity`, `src/domains` and `src/components` do not import from `src/features/swap`.
 - `src/features/swap/page/SwapPage.tsx` is a composition layer rather than a 100KB+ all-in-one file.
 - Swap high-frequency aggregate3 behavior remains unchanged.
+- If Task 15 is executed, moved tests still run via Vitest and are still type-checked by `pnpm build`.
 - `pnpm test:unit`, `pnpm build`, `pnpm run check:prod-logs`, and `git diff --check` pass.
 - Docs reflect the new structure.
