@@ -1,5 +1,6 @@
 import { QUOTE_ENGINE_ABI } from '../routefi/onchain/abi';
 import { decodeFunctionResult, encodeFunctionData } from 'viem';
+import { logDevEvent } from '../debug/dev-event-log';
 import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
 import { decodeQuoteReason } from '../routefi/onchain/errors';
 import { inferOnchainFeeMode, FeeMode } from '../routefi/onchain/fee-mode';
@@ -17,6 +18,10 @@ import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult, QuoteSource
 import { QuoteUnsupportedError, toRouteFiQuoteSide } from './quote-source';
 
 type QuoteFunctionName = 'quoteBestExactInput' | 'quoteBestExactOutput';
+
+function now(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+}
 
 export interface RouteFiOnchainPublicClient {
   simulateContract(request: {
@@ -55,22 +60,75 @@ export class RouteFiOnchainQuoteSource implements QuoteSource {
 
     const params = buildQuoteParams(context);
     const functionName: QuoteFunctionName = context.quoteSide === 'exactIn' ? 'quoteBestExactInput' : 'quoteBestExactOutput';
-    const quote = this.options.publicClient
-      ? (await this.options.publicClient.simulateContract({
-          address: config.contracts.quoteEngine,
-          abi: QUOTE_ENGINE_ABI,
-          functionName,
-          args: [params, context.slippageBps],
-        })).result
-      : await quoteViaMulticall(context.chainId, config.contracts.quoteEngine, functionName, params, context.slippageBps);
+    const startedAt = now();
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('quote', 'routefi:start', () => ({
+        chainId: context.chainId,
+        quoteSide: context.quoteSide,
+        tokenIn: context.inputToken.address,
+        tokenOut: context.outputToken.address,
+        requestKey: options.requestKey,
+      }));
+    }
+    let quote: RouteFiOnchainQuoteResult;
+    try {
+      quote = this.options.publicClient
+        ? (await this.options.publicClient.simulateContract({
+            address: config.contracts.quoteEngine,
+            abi: QUOTE_ENGINE_ABI,
+            functionName,
+            args: [params, context.slippageBps],
+          })).result
+        : await quoteViaMulticall(context.chainId, config.contracts.quoteEngine, functionName, params, context.slippageBps);
+    } catch (error) {
+      if (__DEV_EVENT_LOG__) {
+        logDevEvent('quote', 'routefi:error', () => ({
+          chainId: context.chainId,
+          quoteSide: context.quoteSide,
+          tokenIn: context.inputToken.address,
+          tokenOut: context.outputToken.address,
+          requestKey: options.requestKey,
+          durationMs: Math.round(now() - startedAt),
+          error: error instanceof Error ? error.message : String(error),
+        }));
+      }
+      throw error;
+    }
 
-    if (!quote.ok) throw new Error(readQuoteFailureReason(quote));
+    if (!quote.ok) {
+      const reason = readQuoteFailureReason(quote);
+      if (__DEV_EVENT_LOG__) {
+        logDevEvent('quote', 'routefi:error', () => ({
+          chainId: context.chainId,
+          quoteSide: context.quoteSide,
+          tokenIn: context.inputToken.address,
+          tokenOut: context.outputToken.address,
+          requestKey: options.requestKey,
+          durationMs: Math.round(now() - startedAt),
+          error: reason,
+        }));
+      }
+      throw new Error(reason);
+    }
 
     const previewRequest = buildOnchainPreviewRequest(context, params);
     const routeLabel = buildRouteFiRouteLabel(quote.route.legs);
     const routeProtocols = buildRouteFiProtocolLabels(quote.route.legs);
     const preview = buildOnchainPreview(options.requestKey, previewRequest, quote, routeLabel, routeProtocols);
     const raw: RouteFiOnchainRawQuote = { params, quote, config };
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('quote', 'routefi:end', () => ({
+        chainId: context.chainId,
+        quoteSide: context.quoteSide,
+        tokenIn: context.inputToken.address,
+        tokenOut: context.outputToken.address,
+        requestKey: options.requestKey,
+        amountIn: quote.amountIn.toString(),
+        amountOut: quote.amountOut.toString(),
+        legCount: quote.route.legs.length,
+        durationMs: Math.round(now() - startedAt),
+      }));
+    }
 
     return {
       sourceId: this.id,

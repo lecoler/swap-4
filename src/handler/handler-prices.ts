@@ -1,5 +1,6 @@
 import { decodeFunctionResult, encodeFunctionData, formatUnits, type Hex } from 'viem';
 import { ZERO_ADDRESS } from '../config/chains';
+import { logDevEvent } from '../debug/dev-event-log';
 import type { Token } from '../routefi/types';
 import { handlerAbi } from './handler-abi';
 import { getHandlerAddress, isHandlerSupportedChain } from './handler-config';
@@ -12,6 +13,10 @@ type HandlerPriceClient = {
 };
 
 const inFlightPrices = new Map<string, Promise<Record<string, number>>>();
+
+function now(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+}
 
 function normalizeAddress(address: string): `0x${string}` {
   return address.toLowerCase() as `0x${string}`;
@@ -95,6 +100,14 @@ async function loadHandlerTokenPrices(input: {
   const requests = buildHandlerPriceRequests(uniqueTokens, poolKinds);
   if (!requests.length) return {};
 
+  const startedAt = now();
+  if (__DEV_EVENT_LOG__) {
+    logDevEvent('handler-price', 'prices:start', () => ({
+      chainId: input.chainId,
+      tokens: uniqueTokens.map((token) => token.address),
+      poolKinds,
+    }));
+  }
   const data = encodeFunctionData({
     abi: handlerAbi,
     functionName: 'getTokenPrices',
@@ -116,5 +129,14 @@ async function loadHandlerTokenPrices(input: {
     const price = decodeUsdX18(decoded[index] ?? 0n);
     if (price !== undefined) output[token.address.toLowerCase()] = price;
   });
+  if (__DEV_EVENT_LOG__) {
+    logDevEvent('handler-price', 'prices:end', () => ({
+      chainId: input.chainId,
+      tokens: uniqueTokens.map((token) => token.address),
+      poolKinds,
+      priceCount: Object.keys(output).length,
+      durationMs: Math.round(now() - startedAt),
+    }));
+  }
   return output;
 }

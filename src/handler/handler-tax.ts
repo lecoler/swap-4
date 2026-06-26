@@ -1,5 +1,6 @@
 import { decodeErrorResult, encodeFunctionData, type Hex } from 'viem';
 import { ZERO_ADDRESS } from '../config/chains';
+import { logDevEvent } from '../debug/dev-event-log';
 import { QUOTE_ENGINE_ABI } from '../routefi/onchain/abi';
 import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
 import { isBaseToken } from '../routefi/onchain/fee-mode';
@@ -43,6 +44,10 @@ interface HandlerTaxClient {
 const TAX_TRANSFER_BPS = 1000n;
 const TAX_FLAGS = 1 | 2 | 4;
 const inFlightTaxes = new Map<string, Promise<HandlerTaxResult>>();
+
+function now(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+}
 
 function normalizeAddress(address: string): Address {
   return address.toLowerCase() as Address;
@@ -201,7 +206,15 @@ export async function simulateHandlerTokenTaxes(input: {
         .map((token) => [token.address.toLowerCase(), token]),
     ).values(),
   );
-  if (!uniqueTargets.length) return {};
+  if (!uniqueTargets.length) {
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('handler-tax', 'simulate:skip', () => ({
+        chainId: input.chainId,
+        reason: 'no-targets',
+      }));
+    }
+    return {};
+  }
 
   const client = input.client ?? createHandlerPublicClient(input.chainId);
   const preparedRequests = await Promise.all(
@@ -223,8 +236,28 @@ export async function simulateHandlerTokenTaxes(input: {
   const requests = preparedRequests.filter(
     (item): item is { targetToken: Token; request: HandlerTaxSimulationRequest } => Boolean(item.request),
   );
-  if (!requests.length) return {};
+  if (!requests.length) {
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('handler-tax', 'simulate:skip', () => ({
+        chainId: input.chainId,
+        reason: 'no-buy-expected-out',
+        targetTokens: uniqueTargets.map((token) => token.address),
+      }));
+    }
+    return {};
+  }
 
+  const startedAt = now();
+  if (__DEV_EVENT_LOG__) {
+    logDevEvent('handler-tax', 'simulate:start', () => ({
+      chainId: input.chainId,
+      targetTokens: requests.map(({ targetToken }) => targetToken.address),
+      sampleValueWei: HANDLER_TAX_SAMPLE_WEI.toString(),
+      buyExpectedOutByToken: Object.fromEntries(
+        requests.map(({ targetToken, request }) => [targetToken.address.toLowerCase(), request.buyExpectedOut.toString()]),
+      ),
+    }));
+  }
   const results = await valueMulticall({
     chainId: input.chainId,
     client,
@@ -247,6 +280,16 @@ export async function simulateHandlerTokenTaxes(input: {
     const decoded = result && !result.success ? decodeTaxSimulationData(result.returnData) : undefined;
     output[targetToken.address.toLowerCase()] = decoded ? normalizeTaxResult(decoded) : failed();
   });
+  if (__DEV_EVENT_LOG__) {
+    logDevEvent('handler-tax', 'simulate:end', () => ({
+      chainId: input.chainId,
+      targetTokens: requests.map(({ targetToken }) => targetToken.address),
+      sampleValueWei: HANDLER_TAX_SAMPLE_WEI.toString(),
+      successCount: Object.values(output).filter((result) => result.status === 'success').length,
+      failureCount: Object.values(output).filter((result) => result.status !== 'success').length,
+      durationMs: Math.round(now() - startedAt),
+    }));
+  }
   return output;
 }
 
@@ -272,14 +315,43 @@ async function loadHandlerTokenTax(input: {
     args: [request],
   });
 
+  const startedAt = now();
+  if (__DEV_EVENT_LOG__) {
+    logDevEvent('handler-tax', 'simulate:start', () => ({
+      chainId: input.chainId,
+      targetTokens: [input.targetToken.address],
+      sampleValueWei: HANDLER_TAX_SAMPLE_WEI.toString(),
+      buyExpectedOutByToken: {
+        [input.targetToken.address.toLowerCase()]: buyExpectedOut.toString(),
+      },
+    }));
+  }
   try {
     // simulateTokenTaxes 是 non-view/payable，但这里只能走 eth_call；显式传 0.001 BNB，暂不走合约预充值分支。
     await client.call({ to: handlerAddress, data, value: HANDLER_TAX_SAMPLE_WEI, account: input.account });
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('handler-tax', 'simulate:end', () => ({
+        chainId: input.chainId,
+        targetTokens: [input.targetToken.address],
+        sampleValueWei: HANDLER_TAX_SAMPLE_WEI.toString(),
+        status: 'failed',
+        durationMs: Math.round(now() - startedAt),
+      }));
+    }
     return failed();
   } catch (error) {
     const decoded = decodeTaxSimulationError(error);
-    if (!decoded) return failed();
-    return normalizeTaxResult(decoded);
+    const result = decoded ? normalizeTaxResult(decoded) : failed();
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('handler-tax', 'simulate:end', () => ({
+        chainId: input.chainId,
+        targetTokens: [input.targetToken.address],
+        sampleValueWei: HANDLER_TAX_SAMPLE_WEI.toString(),
+        status: result.status,
+        durationMs: Math.round(now() - startedAt),
+      }));
+    }
+    return result;
   }
 }
 

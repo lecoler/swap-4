@@ -1,5 +1,6 @@
 import { decodeFunctionResult, encodeFunctionData, type Hex } from 'viem';
 import { getChain } from '../config/chains';
+import { logDevEvent } from '../debug/dev-event-log';
 import { createPublicReadClient } from './public-read-client';
 
 const MULTICALL3_READ_ABI = [
@@ -48,6 +49,7 @@ interface ReadMulticallClient {
 
 interface PendingReadCall {
   item: ReadMulticallItem;
+  enqueuedAt: number;
   resolve: (result: ReadMulticallResult) => void;
   reject: (error: unknown) => void;
 }
@@ -60,6 +62,10 @@ interface ReadQueue {
 
 const queues = new Map<number, ReadQueue>();
 const READ_MULTICALL_BATCH_WINDOW_MS = 16;
+
+function now(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+}
 
 export async function readMulticall(input: {
   chainId: number;
@@ -100,15 +106,25 @@ export function queueReadMulticall(input: {
   if (!queue.client && input.client) queue.client = input.client;
 
   const promise = new Promise<ReadMulticallResult>((resolve, reject) => {
+    const item = {
+      target: input.target,
+      allowFailure: input.allowFailure ?? false,
+      callData: input.callData,
+    };
     queue.calls.push({
-      item: {
-        target: input.target,
-        allowFailure: input.allowFailure ?? false,
-        callData: input.callData,
-      },
+      item,
+      enqueuedAt: now(),
       resolve,
       reject,
     });
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('multicall', 'queue:item', () => ({
+        chainId: input.chainId,
+        target: item.target,
+        allowFailure: item.allowFailure,
+        queuedCount: queue.calls.length,
+      }));
+    }
   });
 
   if (queue.timer === undefined) {
@@ -125,6 +141,16 @@ export function queueReadMulticall(input: {
 async function flushReadQueue(chainId: number, queue: ReadQueue): Promise<void> {
   const pending = queue.calls.splice(0, queue.calls.length);
   if (!pending.length) return;
+  const startedAt = now();
+  if (__DEV_EVENT_LOG__) {
+    logDevEvent('multicall', 'flush:start', () => ({
+      chainId,
+      itemCount: pending.length,
+      targets: pending.map((call) => call.item.target),
+      allowFailure: pending.map((call) => call.item.allowFailure),
+      queueDelayMs: Math.round(startedAt - Math.min(...pending.map((call) => call.enqueuedAt))),
+    }));
+  }
   try {
     const results = await readMulticall({
       chainId,
@@ -143,7 +169,24 @@ async function flushReadQueue(chainId: number, queue: ReadQueue): Promise<void> 
       }
       call.resolve(result);
     });
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('multicall', 'flush:end', () => ({
+        chainId,
+        itemCount: pending.length,
+        successCount: results.filter((result) => result.success).length,
+        failureCount: results.filter((result) => !result.success).length,
+        durationMs: Math.round(now() - startedAt),
+      }));
+    }
   } catch (error) {
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('multicall', 'flush:error', () => ({
+        chainId,
+        itemCount: pending.length,
+        durationMs: Math.round(now() - startedAt),
+        error: error instanceof Error ? error.message : String(error),
+      }));
+    }
     pending.forEach((call) => call.reject(error));
   }
 }

@@ -1,5 +1,5 @@
 import { encodeFunctionResult } from 'viem';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handlerAbi } from '../handler/handler-abi';
 import { clearHandlerPriceState, buildHandlerPriceRequests, getHandlerTokenPrices } from '../handler/handler-prices';
 import { HandlerPriceKind } from '../handler/handler-types';
@@ -22,6 +22,11 @@ const normal: Token = {
 describe('handler prices', () => {
   beforeEach(() => {
     clearHandlerPriceState();
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('builds price requests from Handler pool kinds', () => {
@@ -59,6 +64,36 @@ describe('handler prices', () => {
     expect(call.mock.calls[0][0].to).toBe('0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1');
     expect(prices[four.address]).toBe(0.025);
     expect(prices[normal.address]).toBe(1.5);
+  });
+
+  it('logs Handler price events when handler-price scope is enabled', async () => {
+    localStorage.setItem('w.debugScopes', 'handler-price');
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: handlerAbi,
+        functionName: 'getTokenPrices',
+        result: [1_500_000_000_000_000_000n],
+      }),
+    });
+
+    await getHandlerTokenPrices({
+      chainId: 56,
+      tokens: [normal],
+      poolKinds: { [normal.address]: 'routefi' },
+      client: { call },
+    });
+
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:handler-price]',
+      'prices:start',
+      expect.objectContaining({ chainId: 56, tokens: [normal.address] }),
+    );
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:handler-price]',
+      'prices:end',
+      expect.objectContaining({ chainId: 56, priceCount: 1 }),
+    );
   });
 
   it('deduplicates concurrent price requests', async () => {

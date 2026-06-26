@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../config/chains';
 import { RouteFiOnchainQuoteSource } from '../quotes/routefi-onchain-quote-source';
 import type { QuoteRequestContext } from '../quotes/quote-source';
@@ -98,6 +98,11 @@ function sourceWithQuote(result = quoteResult()) {
 }
 
 describe('RouteFiOnchainQuoteSource', () => {
+  afterEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
   it('quotes exact input through QuoteEngine static simulation', async () => {
     const { publicClient, source } = sourceWithQuote();
 
@@ -139,6 +144,25 @@ describe('RouteFiOnchainQuoteSource', () => {
         protocols: ['PancakeSwap V3'],
       },
     });
+  });
+
+  it('logs RouteFi quote lifecycle when quote scope is enabled', async () => {
+    localStorage.setItem('w.debugScopes', 'quote');
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    const { source } = sourceWithQuote();
+
+    await source.quote(context(), { requestKey: 'k-log' });
+
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:quote]',
+      'routefi:start',
+      expect.objectContaining({ chainId: 56, requestKey: 'k-log' }),
+    );
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:quote]',
+      'routefi:end',
+      expect.objectContaining({ chainId: 56, requestKey: 'k-log', amountOut: '300000000000000000000' }),
+    );
   });
 
   it('summarizes multiple RouteFi onchain protocol legs with readable DEX names', async () => {

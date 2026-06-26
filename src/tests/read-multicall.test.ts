@@ -1,5 +1,5 @@
 import { encodeFunctionResult } from 'viem';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearReadMulticallQueueForTests, queueReadMulticall, readMulticall } from '../rpc/read-multicall';
 
 const aggregate3Abi = [
@@ -22,9 +22,14 @@ const aggregate3Abi = [
 ] as const;
 
 describe('readMulticall', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+  });
+
   afterEach(() => {
     clearReadMulticallQueueForTests();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('calls Multicall3 aggregate3 and decodes item results', async () => {
@@ -79,6 +84,39 @@ describe('readMulticall', () => {
       { success: true, returnData: '0xbbbb' },
     ]);
     expect(call).toHaveBeenCalledOnce();
+  });
+
+  it('logs queued aggregate3 flushes when multicall scope is enabled', async () => {
+    localStorage.setItem('w.debugScopes', 'multicall');
+    vi.useFakeTimers();
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: aggregate3Abi,
+        functionName: 'aggregate3',
+        result: [{ success: true, returnData: '0xaaaa' }],
+      }),
+    });
+
+    const result = queueReadMulticall({
+      chainId: 56,
+      target: '0x1111111111111111111111111111111111111111',
+      callData: '0xaaaa',
+      client: { call },
+    });
+    await vi.runOnlyPendingTimersAsync();
+    await expect(result).resolves.toEqual({ success: true, returnData: '0xaaaa' });
+
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:multicall]',
+      'flush:start',
+      expect.objectContaining({ chainId: 56, itemCount: 1 }),
+    );
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:multicall]',
+      'flush:end',
+      expect.objectContaining({ chainId: 56, itemCount: 1, successCount: 1 }),
+    );
   });
 
   it('keeps a short batching window for calls queued by near-simultaneous async paths', async () => {

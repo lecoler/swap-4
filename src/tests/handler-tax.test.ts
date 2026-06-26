@@ -1,5 +1,5 @@
 import { encodeErrorResult, encodeFunctionResult } from 'viem';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../config/chains';
 import { handlerAbi } from '../handler/handler-abi';
 import {
@@ -68,6 +68,11 @@ const aggregate3ValueAbi = [
 describe('handler tax simulation', () => {
   beforeEach(() => {
     clearHandlerTaxState();
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('selects the non-base token as the tax target', () => {
@@ -182,6 +187,41 @@ describe('handler tax simulation', () => {
       sellTaxBps: 500,
       transferTaxBps: 0,
     });
+  });
+
+  it('logs batch Handler tax simulation events when handler-tax scope is enabled', async () => {
+    localStorage.setItem('w.debugScopes', 'handler-tax');
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    const returnData = taxError([7, 0, 1000n, 950n, 2000n, 1900n, 100n, 100n]).data;
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: aggregate3ValueAbi,
+        functionName: 'aggregate3Value',
+        result: [{ success: false, returnData }],
+      }),
+    });
+
+    await simulateHandlerTokenTaxes({
+      chainId: 56,
+      tokenIn: bnb,
+      tokenOut: taxedToken,
+      targetTokens: [taxedToken],
+      client: { call },
+      buyExpectedOutByToken: {
+        [taxedToken.address.toLowerCase()]: 1000n,
+      },
+    });
+
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:handler-tax]',
+      'simulate:start',
+      expect.objectContaining({ chainId: 56, sampleValueWei: HANDLER_TAX_SAMPLE_WEI.toString() }),
+    );
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:handler-tax]',
+      'simulate:end',
+      expect.objectContaining({ chainId: 56, successCount: 1 }),
+    );
   });
 
   it('uses prewarmed buy expected out when provided for batch tax simulations', async () => {
