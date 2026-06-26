@@ -32,7 +32,7 @@
   - buy exactIn：`_tokenInfos(mainToken)` + `tryBuy(mainToken, 0, inputAmount)`
   - buy exactOut：`_tokenInfos(mainToken)` + `tryBuy(mainToken, outputAmount, 0)`
   - sell exactIn：`_tokenInfos(mainToken)` + `trySell(mainToken, inputAmount)`
-  - sell exactOut：`_tokenInfos(mainToken)` 后按 `lastPrice` 本地反推 inputAmount，兼容旧项目行为；此场景不调用 `trySell`
+  - sell exactOut：`_tokenInfos(mainToken)` 后按 `lastPrice` 本地反推 inputAmount，兼容旧项目行为；此场景不调用 `trySell`；`lastPrice <= 0` 时按 0 处理
 - `flap` 模式初始化触发一次 aggregate3：`getTokenV7(mainToken)` + `allowance(owner, flapContract)`。
 - `flap` 有输入金额时启动 1500ms 金额刷新 aggregate3：`getTokenV7(mainToken)` + `quoteExactInput(...)`；无输入金额时停止刷新；exactOut 继续不支持。
 - `openfour` 模式初始化触发一次 aggregate3：`tokens(mainToken)` + `tokenPhase()` + `getCurveLiquiditySnapshot(mainToken)` + `allowance(owner, openFourContract)`。
@@ -40,9 +40,10 @@
   - buy exactIn：`getCurveLiquiditySnapshot(mainToken)` + `estimateBuyByBudget(...)`
   - buy exactOut：`getCurveLiquiditySnapshot(mainToken)` + `estimateBuy(...)`
   - sell exactIn：`getCurveLiquiditySnapshot(mainToken)` + `estimateSell(...)`
-  - sell exactOut：`getCurveLiquiditySnapshot(mainToken)` 后按 `snapshot.lastPrice` 本地反推 inputAmount，兼容 FourMeme 的价格反推策略
+  - sell exactOut：`getCurveLiquiditySnapshot(mainToken)` 后按 `snapshot.lastPrice` 本地反推 inputAmount，兼容 FourMeme 的价格反推策略；`lastPrice <= 0` 时按 0 处理
 - `allowance` 不进入 selection aggregate3，也不进入任何 amount-refresh aggregate3；内部模式 init aggregate3 可包含 allowance，RouteFi 仍使用独立 readiness 读取。输入金额后只允许按 `{ chainId, account, tokenIn, spender }` 执行一次，金额变化只用缓存额度比较。
-- 所有模式在 swap 判断授权时如果读取不到可用 allowance 缓存，或缓存状态是 failed/stale，必须立即触发一次 allowance 查询并按 key 去重；不能把缓存缺失误判为已授权或永远停留在未知状态。
+- 所有模式在 swap 判断授权时如果读取不到可用 allowance 缓存，或缓存状态是 failed/stale，必须立即触发一次 allowance 查询并按 key 去重；不能把缓存缺失误判为已授权或永远停留在未知状态。该功能作为 allowance 缓存补充能力存在，即使正常 init 已读取 allowance，也要覆盖账号后连、init allowance 失败和 mode 切换竞态。
+- 所有 mode amount-refresh 的 1500ms 轮询启动条件为：已有金额输入、对应 init 已完成、当前没有同 mode 的 1500ms 轮询正在运行；每个 init 事件末尾都要调用一次 amount-refresh bootstrap，避免金额早于 init 完成时漏触发。
 - `QuoteSourceRegistry.select()` 和各 `QuoteSource.supports()` 不再参与 swap-refresh 主路径；模式选择由 `selection-orchestrator` 一次性产出。
 
 ## Current Problems
@@ -298,6 +299,7 @@ Implementation rules:
 
 - Use `getNativeWrapPair()` first. If present, execute selection aggregate3 with balance and missing metadata items only, then return `mode: 'native-wrap'`.
 - For non native-wrap, execute one selection aggregate3 with Handler detect, balance and missing metadata items.
+- Handler detect item in the selection aggregate3 must use `allowFailure=true`; this preserves balance/metadata results when detect fails.
 - If Handler detect item fails, retry detect only up to 3 times; do not repeat balances/metadata on each retry.
 - After all retries fail, return `mode: 'routefi'`, default unknown non-common poolKinds to `routefi`, and include a warning for UI.
 - Use `logDevEvent('swap-mode', 'selection:start/end/error', ...)`; update `DevEventScope`.
@@ -404,7 +406,8 @@ git commit -m "feat: initialize native wrap mode"
 
 Add tests proving:
 
-- Entering RouteFi mode with no amount executes one aggregate3 containing seed quote and tax expectedOut items.
+- Entering RouteFi mode executes one init aggregate3 containing seed quote and tax expectedOut items.
+- If RouteFi mode is entered while an amount is already active, init still runs once so tax expectedOut / tax simulation are not skipped.
 - Common tokens and excluded tax tokens do not get tax expectedOut items.
 - If seed quote fails, it does not block mode.
 - If tax expectedOut succeeds, `simulateHandlerTokenTaxes()` runs once through `aggregate3Value`.
@@ -438,12 +441,12 @@ Rules:
 
 **Step 4: Wire SwapPage**
 
-When `activeSwapMode === 'routefi'` and there is no active amount:
+When `activeSwapMode === 'routefi'`:
 
 - Run RouteFi init once per selection key.
 - Store seed quote as local `QuoteRate.source='seed'`.
 - Store tax expectedOut by token for tax simulation.
-- Do not register amount refresh interval.
+- At the end of init, call the shared amount-refresh bootstrap once; it only starts polling when amount refresh conditions are satisfied.
 
 **Step 5: Run tests**
 
@@ -521,8 +524,9 @@ Replace old high-frequency `swap-refresh` RouteFi branch:
 
 - `debounceMs = 300`
 - `intervalMs = 1500`
-- enabled only when `activeSwapMode === 'routefi' && hasActiveAmount`
+- enabled only when `activeSwapMode === 'routefi' && hasActiveAmount && routefiInitReady && !routefiAmountRefreshRunning`
 - no amount means no RouteFi amount refresh task
+- after RouteFi init finishes, call the same scheduler bootstrap to avoid missing the first amount refresh when the amount existed before init completed
 
 **Step 5: Run tests**
 
@@ -567,6 +571,7 @@ Add tests proving:
 - Reading a missing, failed, or stale allowance cache entry immediately triggers one allowance query for the same key.
 - Duplicate cache-miss fallback reads are deduped by `{ chainId, account, tokenIn, spender }`.
 - Submit/final quote readiness waits for the fallback read result before deciding `needApprove`.
+- Internal init allowance failure does not fail the whole init aggregate3.
 - Approve receipt updates or invalidates allowance cache.
 - Native token and native-wrap mode skip allowance.
 
@@ -612,6 +617,7 @@ Rules:
 
 - `buildAllowanceReadItem()` returns `undefined` for native input token, missing owner, or missing spender.
 - Internal mode init plans may include `buildAllowanceReadItem()` in the same aggregate3 as their mode init reads.
+- Allowance items inside internal init aggregate3 must use `allowFailure=true`; allowance failure must not block mode init.
 - RouteFi keeps using `ensureAllowanceReady()` as an independent one-shot readiness read.
 - Amount refresh plans must not include allowance for any mode.
 - `needApprove` is derived locally after quote decode using cached allowance.
@@ -678,13 +684,13 @@ Add tests proving:
 - buy exactIn aggregate3 contains `_tokenInfos(mainToken)` and `tryBuy(mainToken, 0, inputAmount)`.
 - buy exactOut aggregate3 contains `_tokenInfos(mainToken)` and `tryBuy(mainToken, outputAmount, 0)`.
 - sell exactIn aggregate3 contains `_tokenInfos(mainToken)` and `trySell(mainToken, inputAmount)`.
-- sell exactOut aggregate3 contains `_tokenInfos(mainToken)` only, then locally computes `inputAmount = outputAmount * 1e18 / lastPrice`; `lastPrice <= 0` returns the existing no-preview quote state.
+- sell exactOut aggregate3 contains `_tokenInfos(mainToken)` only, then locally computes `inputAmount = outputAmount * 1e18 / lastPrice`; `lastPrice <= 0` produces input amount 0.
 - Flap amount refresh contains `getTokenV7(mainToken)` and `quoteExactInput(...)`.
 - Flap exactOut remains unsupported and does not start quote reads.
 - OpenFour buy exactIn amount refresh contains `getCurveLiquiditySnapshot(mainToken)` and `estimateBuyByBudget(...)`.
 - OpenFour buy exactOut amount refresh contains `getCurveLiquiditySnapshot(mainToken)` and `estimateBuy(...)`.
 - OpenFour sell exactIn amount refresh contains `getCurveLiquiditySnapshot(mainToken)` and `estimateSell(...)`.
-- OpenFour sell exactOut amount refresh contains `getCurveLiquiditySnapshot(mainToken)` only, then locally computes `inputAmount = outputAmount * 1e18 / snapshot.lastPrice`; `lastPrice <= 0` returns the existing no-preview quote state.
+- OpenFour sell exactOut amount refresh contains `getCurveLiquiditySnapshot(mainToken)` only, then locally computes `inputAmount = outputAmount * 1e18 / snapshot.lastPrice`; `lastPrice <= 0` produces input amount 0.
 
 **Step 2: Run failing tests**
 
@@ -712,7 +718,9 @@ Rules:
 - `buildFlapInitPlan()` includes `getTokenV7(mainToken)` and optional `allowance`.
 - `buildOpenFourInitPlan()` includes `tokens(mainToken)`, `tokenPhase()` on the main token address, `getCurveLiquiditySnapshot(mainToken)`, and optional `allowance`.
 - Optional allowance uses `buildAllowanceReadItem()` with the mode contract as spender.
+- Optional allowance item must use `allowFailure=true`; decode failures write a failed/stale cache entry and are handled by `ensureAllowanceReady()`.
 - Decode init data into mode context caches before starting amount refresh.
+- Flap init must cache `getTokenV7.quoteTokenAddress`; amount refresh uses this cached quote token when building `quoteExactInput`.
 
 **Step 4: Implement internal amount refresh plans**
 
@@ -736,15 +744,16 @@ Rules:
 - For sell exactOut, do not add `trySell`; decode `_tokenInfos.lastPrice` and keep the current compatibility formula:
 
 ```ts
-const requiredInputAmount = (outputAmount * 10n ** 18n) / lastPrice;
+const requiredInputAmount = lastPrice <= 0n ? 0n : (outputAmount * 10n ** 18n) / lastPrice;
 const maxInputAmount = applyMaxSlippageValue(requiredInputAmount, slippageBps);
 ```
 
 - Reuse existing `FourMemeRawQuote` shape so `buildInternalFinalQuote()` and existing submit logic continue to work.
 - Execute amount refresh with `executeAggregateReadPlan({ source: 'fourmeme:amount-refresh' })`.
-- `lastPrice <= 0n` throws or maps to the existing `swap.noPreviewQuote` UI state.
+- `lastPrice <= 0n` produces `requiredInputAmount = 0n` and `maxInputAmount = 0n`; do not throw.
 - `buildFlapAmountRefreshPlan()` includes `getTokenV7(mainToken)` and `quoteExactInput`.
-- Flap `quoteExactInput` must use `getTokenV7.quoteTokenAddress` for quote token, while UI may display native BNB.
+- Flap `quoteExactInput` must use the cached `quoteTokenAddress` from `flap:init` for quote token, while UI may display native BNB.
+- The refreshed `getTokenV7` result updates the Flap mode cache for future ticks; if `quoteTokenAddress` changes, restart the mode init before the next quote.
 - `buildOpenFourAmountRefreshPlan()` includes `getCurveLiquiditySnapshot(mainToken)` and one estimator except sell exactOut.
 - OpenFour buy exactIn uses `estimateBuyByBudget(mainToken, trader, inputAmount, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF)`.
 - OpenFour buy exactOut uses `estimateBuy(mainToken, trader, outputAmount, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF)`.
@@ -752,7 +761,7 @@ const maxInputAmount = applyMaxSlippageValue(requiredInputAmount, slippageBps);
 - OpenFour sell exactOut does not call `estimateSell`; decode `snapshot.lastPrice` and keep the compatibility formula:
 
 ```ts
-const requiredInputAmount = (outputAmount * 10n ** 18n) / snapshot.lastPrice;
+const requiredInputAmount = snapshot.lastPrice <= 0n ? 0n : (outputAmount * 10n ** 18n) / snapshot.lastPrice;
 const maxInputAmount = applyMaxSlippageValue(requiredInputAmount, slippageBps);
 ```
 
@@ -769,7 +778,8 @@ When `activeSwapMode` is an internal mode:
 - Store allowance result from init aggregate3 into the allowance readiness cache.
 - If init did not include allowance, but swap later needs authorization and cache is missing/failed/stale, call `ensureAllowanceReady()` immediately.
 - If no amount exists, unregister the mode amount refresh.
-- If amount exists, register one `globalRefreshScheduler` task with `intervalMs = 1500`.
+- If amount exists, init has completed, and there is no running mode amount refresh, register one `globalRefreshScheduler` task with `intervalMs = 1500`.
+- At the end of each internal mode init, call the same amount-refresh bootstrap once; this prevents missing the first refresh when the amount existed before init completed.
 - Decode all aggregate3 results first, then update quote UI after stale context checks.
 - Do not call Handler tax simulation for internal modes.
 
@@ -907,10 +917,10 @@ Using Chrome:
 7. Verify allowance read occurs at most once per `{ chainId, account, tokenIn, spender }`, and clearing the cache or forcing failed/stale state triggers one immediate fallback read.
 8. Select a FourMeme pair and verify `fourmeme:init` aggregate3 reads `_tokenInfos` + allowance when input is ERC20.
 9. Enter FourMeme buy/sell amounts and verify each `fourmeme:amount-refresh` tick maps to one `aggregate3:start` with the expected `_tokenInfos` + `tryBuy` / `trySell` shape.
-10. For FourMeme sell exactOut, verify the aggregate3 only reads `_tokenInfos` and uses `lastPrice` to calculate the required input amount.
+10. For FourMeme sell exactOut, verify the aggregate3 only reads `_tokenInfos` and uses `lastPrice` to calculate the required input amount; `lastPrice <= 0` yields 0.
 11. Select a Flap pair and verify `flap:init` aggregate3 reads `getTokenV7` + allowance, and `flap:amount-refresh` reads `getTokenV7` + `quoteExactInput`.
 12. Select an OpenFour pair and verify `openfour:init` aggregate3 reads `tokens` + `tokenPhase` + snapshot + allowance.
-13. Verify OpenFour amount refresh reads snapshot + the matching estimator, and sell exactOut reads only snapshot before using `lastPrice`.
+13. Verify OpenFour amount refresh reads snapshot + the matching estimator, and sell exactOut reads only snapshot before using `lastPrice`; `lastPrice <= 0` yields 0.
 
 **Step 4: Commit**
 
@@ -933,18 +943,18 @@ git commit -m "docs: document swap mode orchestrator events"
 - RouteFi mode init runs one aggregate3 for seed quote + tax expectedOut.
 - Handler tax simulation remains `aggregate3Value`.
 - RouteFi amount refresh uses debounce 300ms.
-- RouteFi amount refresh interval is 1500ms and stops when amount is empty.
+- RouteFi amount refresh interval is 1500ms and starts only when amount exists, init is ready, and no same-mode amount refresh is already running.
 - Each RouteFi amount refresh tick emits exactly one normal `aggregate3` with Handler price + RouteFi quote only.
 - Allowance is read through internal init aggregate3 or RouteFi one-shot readiness, never through amount refresh.
 - Missing, failed, or stale allowance cache immediately triggers one deduped fallback allowance read.
 - Native-wrap mode runs only its 1500ms native price refresh and no RouteFi quote.
 - FourMeme mode initialization reads `_tokenInfos` and optional allowance in one aggregate3.
 - FourMeme amount refresh uses one 1500ms aggregate3 and stops when amount is empty.
-- FourMeme sell exactOut keeps the explicit `lastPrice` compatibility formula and does not call `trySell`.
+- FourMeme sell exactOut keeps the explicit `lastPrice` compatibility formula and does not call `trySell`; `lastPrice <= 0` yields 0.
 - Flap mode initialization reads `getTokenV7` and optional allowance in one aggregate3.
-- Flap amount refresh uses one 1500ms aggregate3 with `getTokenV7` + `quoteExactInput`; Flap exactOut remains unsupported.
+- Flap amount refresh uses one 1500ms aggregate3 with `getTokenV7` + `quoteExactInput`, and `quoteExactInput` uses the cached quote token from init; Flap exactOut remains unsupported.
 - OpenFour mode initialization reads `tokens`, `tokenPhase`, snapshot and optional allowance in one aggregate3.
-- OpenFour amount refresh uses one 1500ms aggregate3 and stops when amount is empty.
-- OpenFour sell exactOut uses `snapshot.lastPrice` compatibility formula and does not call `estimateSell`.
+- OpenFour amount refresh uses one 1500ms aggregate3 and starts only when amount exists, init is ready, and no same-mode amount refresh is already running.
+- OpenFour sell exactOut uses `snapshot.lastPrice` compatibility formula and does not call `estimateSell`; `lastPrice <= 0` yields 0.
 - `QuoteSourceRegistry.select()` / `supports()` are not used by the new swap-refresh main path.
 - `pnpm build`, targeted `pnpm test:unit`, and `pnpm run check:prod-logs` pass.
