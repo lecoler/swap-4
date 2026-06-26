@@ -6,6 +6,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `2026-06-27-w-src-structure-cleanup.md` | 待执行 | 计划将 `src` 迁移为 `features / domains / shared / state / utils` 等清晰分层，并分阶段整理 Swap/Liquidity、拆分 100KB+ 的 `SwapPage.tsx`、可选将单测移出 `src/tests`；迁移要求每阶段 `git mv`、更新 imports、完整验证并独立提交。 |
 | `2026-06-26-w-v3-increase-existing-position.md` | 待执行 | 计划新增“继续添加到已有 V3 仓位”：复用当前 V3 添加流动性 UI、金额输入和自动拆分能力，新增 `mint / increase` 两种模式；追加模式选择已有 `positionId`，锁定 fee 与 tick 区间，并调用 V3 `NonfungiblePositionManager.increaseLiquidity`，不重新 `mint` 新 NFT。 |
 
 ## 已完成 / 废弃归档计划
