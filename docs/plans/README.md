@@ -6,7 +6,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-06-26-w-swap-refresh-single-aggregate3.md` | 待执行 | 计划将 Swap 高频刷新从“多个子任务并发触发 RPC，再依赖 16ms 队列合批”改为“先解析并缓存 source，再构建本 tick 的完整读计划，最后一次性执行 Multicall3 `aggregate3`”：优先修 source resolution、RouteFi quote、Handler price、余额和 allowance，随后处理内盘 quote 聚合、selection-prewarm 测税 expectedOut 过滤和 post-tx 余额/价格合并刷新。 |
+| `2026-06-26-w-swap-refresh-single-aggregate3.md` | 待执行 | 计划将 Swap 选币和非内盘刷新改为 mode orchestrator：选币后唯一总事件先判定 native-wrap，再按模式用一次 selection `aggregate3` 读取余额、缺失 metadata 和必要的 Handler 池类型；RouteFi 初始化用一次 `aggregate3` 读取 seed quote + tax expectedOut，金额输入 debounce 300ms 后每 1500ms 用一次 `aggregate3` 读取 Handler price + RouteFi quote；allowance 独立为一次性 readiness 事件。 |
 | `2026-06-26-w-v3-increase-existing-position.md` | 待执行 | 计划新增“继续添加到已有 V3 仓位”：复用当前 V3 添加流动性 UI、金额输入和自动拆分能力，新增 `mint / increase` 两种模式；追加模式选择已有 `positionId`，锁定 fee 与 tick 区间，并调用 V3 `NonfungiblePositionManager.increaseLiquidity`，不重新 `mint` 新 NFT。 |
 
 ## 已完成 / 废弃归档计划

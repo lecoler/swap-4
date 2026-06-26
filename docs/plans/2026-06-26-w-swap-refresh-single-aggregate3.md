@@ -1,183 +1,107 @@
-# Swap Refresh Single Aggregate3 Read Plan Implementation Plan
+# Swap Mode Orchestrator Aggregate3 Implementation Plan
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-**Goal:** 将 Swap 高频刷新从“多个子任务并发触发 RPC，再依赖 16ms 队列合批”改为“先构建本 tick 的完整读计划，再一次性执行 Multicall3 `aggregate3`”，最大限度减少 swap 交易流程中的 RPC 次数。
+**Goal:** 将 Swap 的选币、模式识别、RouteFi 初始化和金额刷新改为由明确事件编排，减少 RPC 次数，并让非内盘 RouteFi 金额刷新稳定成为一次 Multicall3 `aggregate3`。
 
-**Architecture:** 新增一个 typed aggregate read plan 层，把 RouteFi quote、Handler price、balance、allowance、内盘 quote 所需的 `eth_call` 都建模为可解码的 `AggregateReadItem`。`swap-refresh` 不再让子任务自行发 RPC，而是在 source 已知时一次 `readMulticall()` 执行全部 read item；source 未知时只允许低频 selection/source-resolver 阶段先解析并缓存 source。带 value 的 Handler tax 继续使用 `aggregate3Value`，钱包、gas、receipt 等非合约 read 不进入 Multicall3。
+**Architecture:** 新增一个选币后的唯一总事件 `selection-orchestrator`，先判断 `native-wrap`，再按模式构建一次普通 `aggregate3`：所有模式读取余额和缺失 metadata，非 `native-wrap` 才读取 Handler 池类型，并据此进入 `fourmeme`、`flap`、`openfour`、`native-wrap` 或 `routefi` 五种模式。RouteFi 模式拆成初始化事件和金额刷新事件：初始化只做 seed quote、tax expectedOut 和后续 `aggregate3Value` 测税；金额刷新在输入 debounce 300ms 后按 1500ms 轮询，一次 `aggregate3` 只包含 Handler price 与 RouteFi quote。
 
-**Tech Stack:** Preact, TypeScript, viem ABI encode/decode, Vitest, Vite, pnpm, Multicall3 `aggregate3` / `aggregate3Value`.
+**Tech Stack:** Preact, TypeScript, viem ABI encode/decode, Vitest, Vite, pnpm, global refresh scheduler, Multicall3 `aggregate3` / `aggregate3Value`.
 
 ---
 
-## Current Problem
+## Confirmed Requirements
 
-当前 `SwapPage` 的 `swap-refresh` 已经收敛为一个 scheduler task，但内部仍是并发启动多个子任务：
+- `detectTokenPoolTypes()` 不能接收常用代币；常用代币用 `isCommonToken()` 过滤，并默认写入 `poolKinds[address] = 'routefi'`。
+- 选币后只允许一个总事件负责调度：先判断 `native-wrap`，然后执行 selection aggregate3；`native-wrap` 只跳过 Handler detect，但仍保留余额读取。
+- selection aggregate3 内容：
+  - Handler `detectTokenPoolTypes(address[])`，仅非 `native-wrap` 且存在非常用 ERC20 token 时加入
+  - `balanceOf` / Multicall3 `getEthBalance`
+  - ERC20 `name` / `symbol` / `decimals`，仅缺省时读取
+- selection aggregate3 不包含 `allowance`。
+- Handler `detectTokenPoolTypes(address[])` 失败后单独重试 3 次；都失败时复用 UI 错误提示，同时强制进入 RouteFi 模式。
+- selection 总事件成功后必须能判定五种模式，并调用对应模式初始化事件。
+- 首屏加载完成后的 idle 必须触发一次 selection 总事件。
+- `native-wrap` 模式初始化后，只启动 1500ms 的 native Handler price 查询；余额仍来自 selection 总事件。
+- `routefi` 模式初始化触发一次 aggregate3：`seed quote` + `tax expectedOut`。
+- `tax expectedOut` 回来后触发 Handler `simulateTokenTaxes`，继续使用 `aggregate3Value`。
+- `routefi` 输入金额 debounce 300ms 后触发一次 aggregate3：`Handler price` + `RouteFi quote`；有金额时 1500ms 持续刷新，无金额时停止。
+- `allowance` 独立出来，不进入 selection aggregate3 和 RouteFi 金额刷新 aggregate3；输入金额后只允许按 key 执行一次。
 
-- `refreshQuote()`
-- `refreshPrices()`
-- `refreshBalancesDirty()`
-- `refreshReadinessPrecheck()`
+## Current Problems
 
-RouteFi quote、Handler price、balance、allowance 通过 `queueReadMulticall()` 有机会被 16ms 合批窗口收进同一个 `aggregate3`。但这仍然是机会型合批，不是确定性单 RPC。更重要的是，以下路径仍绕开统一队列：
+当前 `SwapPage` 仍保留多个分散入口：
 
-- 内盘 quote source 使用 viem `readContract()` / `multicall()`。
-- quote source registry 的 `supports()` 会重复触发 internal resolver 链上读取。
-- selection-prewarm 的 tax expectedOut 使用 `simulateContract()`，不是 `queueReadMulticall()`。
-- post-tx refresh 余额和价格分离执行，且 hash / receipt 各触发一次。
-
-本计划的目标不是去掉 scheduler，而是让 scheduler 每个高频 tick 只执行一个显式 read plan。
+- `selection-prewarm` 内并发执行 pool kind、seed quote、tax expectedOut、metadata，没有统一输出 swap mode。
+- `swap-refresh` 内 `Promise.allSettled([refreshQuote(), refreshPrices(), refreshBalancesDirty(), refreshReadinessPrecheck()])` 让 quote、price、balance、allowance 各自触发 RPC，再依赖 16ms 队列碰运气合批。
+- `allowance` 跟 quote/readiness 混在一起，spender 依赖交易模式，不能继续放在选币总 aggregate3。
+- 输入金额后的 RouteFi 正式 quote 和 Handler price 仍可能拆成多个 `aggregate3`。
 
 ## Non-Goals
 
-- 不把 `eth_sendTransaction`、`wallet_sendCalls`、`wallet_getCapabilities`、`wallet_getCallsStatus`、`waitForTransactionReceipt` 放进 Multicall3。
-- 不把 `eth_gasPrice`、receipt、block number、GoPlus、K 线 HTTP 请求放进 Multicall3。
-- 不把 Handler `simulateTokenTaxes` 混进普通 `aggregate3`。它继续走 `aggregate3Value`，并且最好延迟到 RouteFi source 确认后执行。
-- 不为了“单 RPC”在每个 tick 里无条件塞入所有可能 source 的所有重型 call。source 未知时先低频解析 source。
-- 不改变交易安全语义：提交前仍必须有最新 quote；ERC20 授权判断仍按当前输入和 spender 判断。
+- 不把 `eth_sendTransaction`、`wallet_sendCalls`、receipt polling、gas price、GoPlus、K 线 HTTP 放进 Multicall3。
+- 不把 Handler `simulateTokenTaxes` 放进普通 `aggregate3`；它继续走带 value 的 `aggregate3Value`。
+- 不在本计划内重写 FourMeme / OpenFour / Flap 内盘 quote 细节；这里只负责 selection 总事件识别出内盘模式并调用现有初始化/quote 路径，后续可单独优化内盘聚合。
+- 不再以“最小改动保留旧四子任务”为目标；高频 RouteFi 路径必须由确定性 orchestrator 生成一次 `aggregate3`。
 
-## Design Rules
+## Event Model
 
-1. `swap-refresh` 高频路径必须 source-aware：source 未知时不进入正式 quote 高频刷新，先等待 selection/source resolver。
-2. 同一个 `swap-refresh` tick 最多发出一次普通 Multicall3 `aggregate3` RPC。
-3. `aggregate3` 内每个 item 使用 `allowFailure` 做 item 级失败隔离；失败只影响对应 UI，不拖垮整批。
-4. Decode 和 UI 写回分离：先完整解码结果，再统一做上下文校验和状态写入。
-5. Direct `readMulticall()` 执行也必须输出现有 dev event：`aggregate3:start/end/error`。否则浏览器调试会丢失关键日志。
-6. RouteFi path 先落地；内盘 path 分 source 逐步迁移；post-tx 和 selection-prewarm 最后收敛。
-7. 高频路径以“确定性单 aggregate3 orchestrator”为目标；不要为了保留现有四个子任务结构而继续依赖机会型队列合批。
+| Event | Scope | Trigger | RPC policy |
+| --- | --- | --- | --- |
+| `selection-orchestrator` | `swap-mode` | tokenIn/tokenOut/account/chain 变化；首屏 idle；导入 token 后选中 | 先 native-wrap 判断；随后一次 selection aggregate3；native-wrap 跳过 Handler detect 但保留余额读取 |
+| `native-wrap:init` | `swap-mode` | selection 判定 native-wrap | 启动 1500ms native Handler price |
+| `routefi:init` | `swap-mode` | selection 判定 RouteFi，且无输入金额或 mode 刚进入 | 一次 aggregate3：seed quote + tax expectedOut |
+| `routefi:amount-refresh` | `swap-refresh` | 输入金额 debounce 300ms；之后 1500ms | 一次 aggregate3：Handler price + RouteFi quote |
+| `allowance:readiness` | `allowance` | RouteFi 模式、钱包已连接、输入金额后首次需要判断授权 | 独立一次 allowance 读取，按 key 去重 |
 
 ---
 
-## Task 1: Add Direct Aggregate3 Logging for `readMulticall`
+## Task 1: Add Direct Aggregate3 Logging and Read Plan Primitive
 
 **Files:**
 - Modify: `src/rpc/read-multicall.ts`
-- Test: `src/tests/read-multicall.test.ts`
-- Docs: `docs/temp-dev-event-timer-aggregate3.md`
-
-**Step 1: Write failing test for direct `readMulticall` logging**
-
-Add a test that calls `readMulticall()` directly and expects dev logs:
-
-```ts
-it('logs aggregate3 start/end for direct readMulticall calls', async () => {
-  const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
-
-  await readMulticall({
-    chainId: 56,
-    calls: [{ target: '0x0000000000000000000000000000000000000001', allowFailure: true, callData: '0x' }],
-    client: mockClient,
-  });
-
-  expect(debug).toHaveBeenCalledWith('[w-debug:multicall]', 'aggregate3:start', expect.any(Object));
-  expect(debug).toHaveBeenCalledWith('[w-debug:multicall]', 'aggregate3:end', expect.any(Object));
-});
-```
-
-**Step 2: Run failing test**
-
-Run:
-
-```bash
-pnpm test:unit src/tests/read-multicall.test.ts
-```
-
-Expected: FAIL because only queued flush currently logs `aggregate3:start/end`.
-
-**Step 3: Refactor logging into shared helper**
-
-Move common start/end/error logging out of `flushReadQueue()` into a shared helper that both direct `readMulticall()` and queued flush can call.
-
-Implementation notes:
-
-- Add optional `logContext?: { source?: string; queueDelayMs?: number }` to `readMulticall()`.
-- Preserve current fields: `chainId`, `multicall3`, `itemCount`, `items`, `queueDelayMs`, `durationMs`, `successCount`, `failureCount`, `error`.
-- For direct read plan calls, use `source: 'direct'` or `source: 'swap-refresh-plan'`.
-- Keep existing queued logs backward compatible.
-
-**Step 4: Run test**
-
-Run:
-
-```bash
-pnpm test:unit src/tests/read-multicall.test.ts
-```
-
-Expected: PASS.
-
-**Step 5: Update temp docs**
-
-Update `docs/temp-dev-event-timer-aggregate3.md` to say `aggregate3:start/end/error` can be emitted by queued flush or direct read plan execution.
-
-**Step 6: Commit**
-
-```bash
-git add src/rpc/read-multicall.ts src/tests/read-multicall.test.ts docs/temp-dev-event-timer-aggregate3.md
-git commit -m "chore: log direct aggregate3 reads"
-```
-
----
-
-## Task 2: Add Typed Aggregate Read Plan Primitives
-
-**Files:**
 - Create: `src/rpc/aggregate-read-plan.ts`
+- Test: `src/tests/read-multicall.test.ts`
 - Test: `src/tests/aggregate-read-plan.test.ts`
 
 **Step 1: Write failing tests**
 
-Test cases:
+Add tests proving:
 
-- Executes multiple typed items with one `readMulticall()` call.
-- Preserves item order.
-- Returns decoded values by item id.
-- Handles `allowFailure=true` item failure without failing the whole plan.
-- Throws for `allowFailure=false` item failure.
+- Direct `readMulticall()` emits `aggregate3:start/end/error` through `console.debug`.
+- `executeAggregateReadPlan()` executes typed items with one `readMulticall()` call.
+- Item ids are unique; duplicate ids throw before RPC.
+- `allowFailure=true` item failure does not reject the whole plan.
 
-Example shape:
+Example direct log assertion:
 
 ```ts
-const plan = createAggregateReadPlan()
-  .add({
-    id: 'quote',
-    target,
-    callData,
-    allowFailure: false,
-    decode: () => ({ amountOut: 1n }),
-  })
-  .add({
-    id: 'price',
-    target,
-    callData,
-    allowFailure: true,
-    decode: () => 100,
-  });
-
-const result = await executeAggregateReadPlan({ chainId: 56, plan, readMulticall: mockReadMulticall });
-expect(result.get('quote')).toEqual({ amountOut: 1n });
-expect(result.get('price')).toBe(100);
+const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+await readMulticall({ chainId: 56, calls: [item], client: mockClient, logContext: { source: 'routefi:amount-refresh' } });
+expect(debug).toHaveBeenCalledWith('[w-debug:multicall]', 'aggregate3:start', expect.any(Object));
+expect(debug).toHaveBeenCalledWith('[w-debug:multicall]', 'aggregate3:end', expect.any(Object));
 ```
 
-**Step 2: Run failing test**
+**Step 2: Run failing tests**
 
 Run:
 
 ```bash
-pnpm test:unit src/tests/aggregate-read-plan.test.ts
+pnpm test:unit src/tests/read-multicall.test.ts src/tests/aggregate-read-plan.test.ts
 ```
 
-Expected: FAIL because file does not exist.
+Expected: FAIL until direct logging and read plan primitives exist.
 
-**Step 3: Implement primitives**
+**Step 3: Implement**
 
-Create:
+Add:
 
 ```ts
 export interface AggregateReadItem<T> {
   id: string;
   target: `0x${string}`;
   callData: Hex;
-  allowFailure?: boolean;
+  allowFailure: boolean;
   decode: (returnData: Hex) => T;
 }
 
@@ -185,24 +109,22 @@ export interface AggregateReadPlan {
   items: AggregateReadItem<unknown>[];
 }
 
-export function createAggregateReadPlan(): AggregateReadPlanBuilder;
-
 export async function executeAggregateReadPlan(input: {
   chainId: number;
   plan: AggregateReadPlan;
-  source?: string;
+  source: string;
   read?: typeof readMulticall;
 }): Promise<AggregateReadResult>;
 ```
 
-Use `readMulticall()` directly, not `queueReadMulticall()`.
+`queueReadMulticall()` keeps existing behavior. Direct read plan calls use `readMulticall()` with `logContext.source`.
 
-**Step 4: Run test**
+**Step 4: Run tests**
 
 Run:
 
 ```bash
-pnpm test:unit src/tests/aggregate-read-plan.test.ts
+pnpm test:unit src/tests/read-multicall.test.ts src/tests/aggregate-read-plan.test.ts
 ```
 
 Expected: PASS.
@@ -210,68 +132,501 @@ Expected: PASS.
 **Step 5: Commit**
 
 ```bash
-git add src/rpc/aggregate-read-plan.ts src/tests/aggregate-read-plan.test.ts
+git add src/rpc/read-multicall.ts src/rpc/aggregate-read-plan.ts src/tests/read-multicall.test.ts src/tests/aggregate-read-plan.test.ts
 git commit -m "feat: add aggregate read plan executor"
 ```
 
 ---
 
-## Task 3: Add Source Resolution Cache for Quote Registry
+## Task 2: Build Selection Aggregate Item Builders
 
 **Files:**
-- Modify: `src/quotes/quote-source-registry.ts`
-- Modify: `src/quotes/default-quote-source-registry.ts`
+- Modify: `src/handler/handler-pool-types.ts`
+- Modify: `src/wallet/balances.ts`
+- Modify: `src/wallet/token-metadata-reader.ts`
+- Create: `src/swap/selection-read-items.ts`
+- Test: `src/tests/handler-pool-types.test.ts`
+- Test: `src/tests/token-balances.test.ts`
+- Test: `src/tests/token-metadata-reader.test.ts`
+- Test: `src/tests/selection-read-items.test.ts`
+
+**Step 1: Write failing tests**
+
+Add tests proving:
+
+- `buildSelectionPoolKindInput(tokens)` filters `isCommonToken()` and native token.
+- Filtered common tokens are returned as default `routefi` poolKinds without RPC.
+- Handler detect item is omitted when all selected tokens are common/native.
+- Balance items include current tokenIn/tokenOut for connected wallet.
+- Metadata items are added only for ERC20 tokens with missing `name` / `symbol` / `decimals`.
+- No allowance item is ever produced by selection read items.
+
+**Step 2: Run failing tests**
+
+Run:
+
+```bash
+pnpm test:unit src/tests/handler-pool-types.test.ts src/tests/token-balances.test.ts src/tests/token-metadata-reader.test.ts src/tests/selection-read-items.test.ts
+```
+
+Expected: FAIL until builders exist.
+
+**Step 3: Implement builders**
+
+Create pure builders:
+
+```ts
+export function buildHandlerDetectPoolTypesItem(input: {
+  chainId: number;
+  tokens: Token[];
+}): AggregateReadItem<Record<string, HandlerPoolKind>> | undefined;
+
+export function buildSelectionBalanceItems(input: {
+  owner?: `0x${string}`;
+  tokens: Token[];
+}): AggregateReadItem<TokenBalanceInfo>[];
+
+export function buildMissingMetadataItems(input: {
+  chainId: number;
+  tokens: Token[];
+}): AggregateReadItem<TokenMetadata>[];
+```
+
+Rules:
+
+- Common tokens are never sent to Handler detect.
+- Native token is never sent to ERC20 metadata.
+- Builders only encode/decode; no state writes and no RPC.
+
+**Step 4: Run tests**
+
+Run:
+
+```bash
+pnpm test:unit src/tests/handler-pool-types.test.ts src/tests/token-balances.test.ts src/tests/token-metadata-reader.test.ts src/tests/selection-read-items.test.ts
+```
+
+Expected: PASS.
+
+**Step 5: Commit**
+
+```bash
+git add src/handler/handler-pool-types.ts src/wallet/balances.ts src/wallet/token-metadata-reader.ts src/swap/selection-read-items.ts src/tests/handler-pool-types.test.ts src/tests/token-balances.test.ts src/tests/token-metadata-reader.test.ts src/tests/selection-read-items.test.ts
+git commit -m "feat: build selection aggregate read items"
+```
+
+---
+
+## Task 3: Implement Selection Mode Orchestrator
+
+**Files:**
+- Modify: `src/debug/dev-event-log.ts`
+- Create: `src/swap/swap-mode-orchestrator.ts`
+- Modify: `src/pages/swap/SwapPage.tsx`
+- Test: `src/tests/swap-mode-orchestrator.test.ts`
+- Test: `src/tests/swap-page.test.tsx`
+
+**Step 1: Write failing tests**
+
+Add tests proving:
+
+- First step checks `native-wrap`; native-wrap mode does not call Handler detect but still reads balances.
+- Non native-wrap mode executes one selection aggregate3 containing detect, balance and missing metadata items.
+- `detectTokenPoolTypes` failure retries 3 times as separate detect aggregate/read attempts.
+- After 3 failures, UI receives an error message and mode falls back to `routefi`.
+- Successful detect resolves exactly one mode: `fourmeme`, `flap`, `openfour`, `routefi`.
+- Common tokens default to `routefi` and do not enter detect call data.
+- `allowance` is not called by selection orchestrator.
+- Initial page idle triggers selection orchestrator once through `requestRefreshIdleCallback()`.
+
+**Step 2: Run failing tests**
+
+Run:
+
+```bash
+pnpm test:unit src/tests/swap-mode-orchestrator.test.ts src/tests/swap-page.test.tsx
+```
+
+Expected: FAIL because selection is still split across existing `selection-prewarm` effects.
+
+**Step 3: Implement mode types and orchestrator**
+
+Add:
+
+```ts
+export type SwapMode = 'fourmeme' | 'flap' | 'openfour' | 'native-wrap' | 'routefi';
+
+export interface SelectionOrchestratorResult {
+  mode: SwapMode;
+  poolKinds: Record<string, HandlerPoolKind>;
+  balances: Record<string, TokenBalanceInfo>;
+  metadata: Record<string, TokenMetadata>;
+  warning?: string;
+}
+
+export async function runSelectionOrchestrator(input: SelectionOrchestratorInput): Promise<SelectionOrchestratorResult>;
+```
+
+Implementation rules:
+
+- Use `getNativeWrapPair()` first. If present, execute selection aggregate3 with balance and missing metadata items only, then return `mode: 'native-wrap'`.
+- For non native-wrap, execute one selection aggregate3 with Handler detect, balance and missing metadata items.
+- If Handler detect item fails, retry detect only up to 3 times; do not repeat balances/metadata on each retry.
+- After all retries fail, return `mode: 'routefi'`, default unknown non-common poolKinds to `routefi`, and include a warning for UI.
+- Use `logDevEvent('swap-mode', 'selection:start/end/error', ...)`; update `DevEventScope`.
+
+**Step 4: Wire SwapPage**
+
+Replace existing selection-prewarm effect with one orchestrator entrypoint:
+
+- Trigger on tokenIn/tokenOut/chain/account changes.
+- Trigger once from first page idle after token selection is ready.
+- Store `activeSwapMode`, `selectionPoolKinds`, `selectionBalances`, and missing metadata cache updates.
+- Call the matching mode initialization event after mode is resolved.
+- Reuse existing UI error surface for detect failure warning while continuing RouteFi mode.
+
+**Step 5: Run tests**
+
+Run:
+
+```bash
+pnpm test:unit src/tests/swap-mode-orchestrator.test.ts src/tests/swap-page.test.tsx
+```
+
+Expected: PASS.
+
+**Step 6: Commit**
+
+```bash
+git add src/debug/dev-event-log.ts src/swap/swap-mode-orchestrator.ts src/pages/swap/SwapPage.tsx src/tests/swap-mode-orchestrator.test.ts src/tests/swap-page.test.tsx
+git commit -m "feat: add swap mode selection orchestrator"
+```
+
+---
+
+## Task 4: Implement Native Wrap Mode Initialization
+
+**Files:**
+- Modify: `src/pages/swap/SwapPage.tsx`
+- Create: `src/swap/native-wrap-mode.ts`
+- Test: `src/tests/native-wrap-mode.test.ts`
+- Test: `src/tests/swap-page.test.tsx`
+
+**Step 1: Write failing tests**
+
+Add tests proving:
+
+- Native-wrap mode does not request RouteFi quote.
+- Native-wrap mode does not request allowance.
+- Native-wrap mode keeps balances from selection orchestrator; it must not start a second balance read.
+- Native-wrap mode starts a 1500ms Handler native price refresh.
+- Leaving native-wrap mode unregisters the interval.
+
+**Step 2: Run failing tests**
+
+Run:
+
+```bash
+pnpm test:unit src/tests/native-wrap-mode.test.ts src/tests/swap-page.test.tsx
+```
+
+Expected: FAIL until native-wrap init event exists.
+
+**Step 3: Implement**
+
+Use `globalRefreshScheduler.register()` for a mode-scoped task:
+
+```ts
+id: `native-wrap:init-price:${chainId}:${tokenIn.address}:${tokenOut.address}`
+intervalMs: 1500
+```
+
+The run function builds one Handler price item/read. If the current selected tokens are common/native and Handler price is unavailable, keep existing cached/display behavior and do not block wrap/unwrap.
+
+**Step 4: Run tests**
+
+Run:
+
+```bash
+pnpm test:unit src/tests/native-wrap-mode.test.ts src/tests/swap-page.test.tsx
+```
+
+Expected: PASS.
+
+**Step 5: Commit**
+
+```bash
+git add src/swap/native-wrap-mode.ts src/pages/swap/SwapPage.tsx src/tests/native-wrap-mode.test.ts src/tests/swap-page.test.tsx
+git commit -m "feat: initialize native wrap mode"
+```
+
+---
+
+## Task 5: Implement RouteFi Mode Initialization
+
+**Files:**
+- Modify: `src/quotes/routefi-onchain-quote-source.ts`
+- Create: `src/swap/routefi-mode-init.ts`
+- Modify: `src/handler/handler-tax.ts`
+- Modify: `src/pages/swap/SwapPage.tsx`
+- Test: `src/tests/routefi-mode-init.test.ts`
+- Test: `src/tests/handler-tax.test.ts`
+- Test: `src/tests/swap-page.test.tsx`
+
+**Step 1: Write failing tests**
+
+Add tests proving:
+
+- Entering RouteFi mode with no amount executes one aggregate3 containing seed quote and tax expectedOut items.
+- Common tokens and excluded tax tokens do not get tax expectedOut items.
+- If seed quote fails, it does not block mode.
+- If tax expectedOut succeeds, `simulateHandlerTokenTaxes()` runs once through `aggregate3Value`.
+- RouteFi mode init does not read allowance.
+
+**Step 2: Run failing tests**
+
+Run:
+
+```bash
+pnpm test:unit src/tests/routefi-mode-init.test.ts src/tests/handler-tax.test.ts src/tests/swap-page.test.tsx
+```
+
+Expected: FAIL until RouteFi init plan exists.
+
+**Step 3: Implement read item builders**
+
+Add pure builders:
+
+```ts
+export function buildRouteFiSeedQuoteItem(input: RouteFiSeedQuoteInput): AggregateReadItem<RouteFiSeedQuoteResult>;
+export function buildRouteFiTaxExpectedOutItems(input: RouteFiTaxExpectedOutInput): AggregateReadItem<RouteFiTaxExpectedOutResult>[];
+```
+
+Rules:
+
+- Seed quote uses current token pair and fixed seed amount from existing `resolveSeedAmount(tokenIn)`.
+- Tax expectedOut uses `0.001 BNB -> token` for unique non-common RouteFi tax tokens.
+- Execute with `executeAggregateReadPlan({ source: 'routefi:init' })`.
+- After expectedOut returns, call `simulateHandlerTokenTaxes()` once.
+
+**Step 4: Wire SwapPage**
+
+When `activeSwapMode === 'routefi'` and there is no active amount:
+
+- Run RouteFi init once per selection key.
+- Store seed quote as local `QuoteRate.source='seed'`.
+- Store tax expectedOut by token for tax simulation.
+- Do not register amount refresh interval.
+
+**Step 5: Run tests**
+
+Run:
+
+```bash
+pnpm test:unit src/tests/routefi-mode-init.test.ts src/tests/handler-tax.test.ts src/tests/swap-page.test.tsx
+```
+
+Expected: PASS.
+
+**Step 6: Commit**
+
+```bash
+git add src/quotes/routefi-onchain-quote-source.ts src/swap/routefi-mode-init.ts src/handler/handler-tax.ts src/pages/swap/SwapPage.tsx src/tests/routefi-mode-init.test.ts src/tests/handler-tax.test.ts src/tests/swap-page.test.tsx
+git commit -m "feat: initialize routefi mode with aggregate reads"
+```
+
+---
+
+## Task 6: Implement RouteFi Amount Refresh
+
+**Files:**
+- Modify: `src/quotes/routefi-onchain-quote-source.ts`
+- Create: `src/swap/routefi-amount-refresh.ts`
+- Modify: `src/pages/swap/SwapPage.tsx`
+- Test: `src/tests/routefi-amount-refresh.test.ts`
+- Test: `src/tests/swap-page.test.tsx`
+
+**Step 1: Write failing tests**
+
+Add tests proving:
+
+- Input amount waits 300ms debounce before the first refresh.
+- First refresh executes one direct aggregate3 with exactly Handler price and RouteFi quote items.
+- The refresh interval is 1500ms while amount exists.
+- Clearing amount unregisters/stops the interval.
+- No balance, metadata, allowance, source detect, or tax expectedOut item is included in amount refresh.
+- RouteFi quote failure sets existing quote unavailable UI state.
+
+**Step 2: Run failing tests**
+
+Run:
+
+```bash
+pnpm test:unit src/tests/routefi-amount-refresh.test.ts src/tests/swap-page.test.tsx
+```
+
+Expected: FAIL until amount refresh is separated from old `swap-refresh`.
+
+**Step 3: Implement read plan**
+
+Create:
+
+```ts
+export function buildRouteFiAmountRefreshPlan(input: {
+  chainId: number;
+  quoteContext: QuoteRequestContext;
+  requestKey: string;
+  priceTokens: Token[];
+  poolKinds: Record<string, HandlerPoolKind>;
+}): AggregateReadPlan;
+```
+
+Rules:
+
+- Plan includes `routefi:quote` and `handler:price` only.
+- Use existing poolKinds from selection orchestrator; do not call `detectHandlerPoolTypes()`.
+- Execute with `executeAggregateReadPlan({ source: 'routefi:amount-refresh' })`.
+- Decode all results first, then update quote/price UI after stale context checks.
+
+**Step 4: Wire scheduler**
+
+Replace old high-frequency `swap-refresh` RouteFi branch:
+
+- `debounceMs = 300`
+- `intervalMs = 1500`
+- enabled only when `activeSwapMode === 'routefi' && hasActiveAmount`
+- no amount means no RouteFi amount refresh task
+
+**Step 5: Run tests**
+
+Run:
+
+```bash
+pnpm test:unit src/tests/routefi-amount-refresh.test.ts src/tests/swap-page.test.tsx
+```
+
+Expected: PASS.
+
+**Step 6: Commit**
+
+```bash
+git add src/quotes/routefi-onchain-quote-source.ts src/swap/routefi-amount-refresh.ts src/pages/swap/SwapPage.tsx src/tests/routefi-amount-refresh.test.ts src/tests/swap-page.test.tsx
+git commit -m "feat: refresh routefi amount with one aggregate3"
+```
+
+---
+
+## Task 7: Move Allowance to Independent One-Shot Readiness Event
+
+**Files:**
+- Modify: `src/wallet/allowance.ts`
+- Create: `src/swap/allowance-readiness.ts`
+- Modify: `src/pages/swap/SwapPage.tsx`
+- Test: `src/tests/allowance-readiness.test.ts`
+- Test: `src/tests/swap-page.test.tsx`
+
+**Step 1: Write failing tests**
+
+Add tests proving:
+
+- Selection orchestrator never reads allowance.
+- RouteFi amount refresh never reads allowance.
+- In RouteFi mode, after wallet + amount + quote context are available, allowance runs once per `{ chainId, account, tokenIn, spender }`.
+- Amount changes reuse cached raw allowance and only recompute local approval readiness.
+- Approve receipt updates or invalidates allowance cache.
+- Native token and native-wrap mode skip allowance.
+
+**Step 2: Run failing tests**
+
+Run:
+
+```bash
+pnpm test:unit src/tests/allowance-readiness.test.ts src/tests/swap-page.test.tsx
+```
+
+Expected: FAIL until allowance is independent from refresh tasks.
+
+**Step 3: Implement**
+
+Add:
+
+```ts
+export interface AllowanceReadinessState {
+  key: string;
+  allowance: bigint;
+  status: 'idle' | 'loading' | 'ready' | 'failed';
+}
+```
+
+Rules:
+
+- The read itself may use existing `readErc20Allowance()`.
+- It must not be part of selection aggregate3 or RouteFi amount aggregate3.
+- `needApprove` is derived locally after quote decode using cached allowance.
+- Only approve receipt or account/token/spender change invalidates the cache.
+
+**Step 4: Run tests**
+
+Run:
+
+```bash
+pnpm test:unit src/tests/allowance-readiness.test.ts src/tests/swap-page.test.tsx
+```
+
+Expected: PASS.
+
+**Step 5: Commit**
+
+```bash
+git add src/wallet/allowance.ts src/swap/allowance-readiness.ts src/pages/swap/SwapPage.tsx src/tests/allowance-readiness.test.ts src/tests/swap-page.test.tsx
+git commit -m "feat: read swap allowance once per spender"
+```
+
+---
+
+## Task 8: Preserve Internal Mode Handoff
+
+**Files:**
+- Modify: `src/pages/swap/SwapPage.tsx`
 - Modify: `src/quotes/internal/internal-pool-resolver.ts`
-- Test: `src/tests/quote-source-registry.test.ts`
+- Test: `src/tests/swap-page.test.tsx`
 - Test: `src/tests/internal-pool-resolver.test.ts`
 
 **Step 1: Write failing tests**
 
 Add tests proving:
 
-- A single `select(context)` call does not call `detectHandlerPoolTypes()` separately for FourMeme, Flap, and OpenFour.
-- If `supports()` resolves an internal match, `quote()` can reuse the resolved match instead of re-reading.
-- Cache is request-scoped or selection-scoped, not a stale global TTL.
-- RouteFi direct read plan is used only when `resolveQuoteSourceContext(context).sourceId === 'routefi'`.
+- Selection orchestrator can resolve `fourmeme`, `flap`, and `openfour`.
+- Internal modes do not run RouteFi init or RouteFi amount refresh.
+- Existing internal quote flow still works after mode state is introduced.
+- Internal token selection still performs raised-token correction when existing code requires it.
 
 **Step 2: Run failing tests**
 
 Run:
 
 ```bash
-pnpm test:unit src/tests/quote-source-registry.test.ts src/tests/internal-pool-resolver.test.ts
+pnpm test:unit src/tests/swap-page.test.tsx src/tests/internal-pool-resolver.test.ts
 ```
 
-Expected: FAIL due repeated resolver calls.
+Expected: FAIL until mode handoff is wired.
 
-**Step 3: Implement scoped resolution**
+**Step 3: Implement handoff**
 
-Expose one source-resolution entrypoint before the high-frequency read plan work:
+Wire internal modes to existing internal source paths without optimizing their quote RPC yet:
 
-```ts
-export interface ResolvedQuoteSourceContext {
-  sourceId: 'native-wrap' | 'routefi' | 'fourmeme' | 'openfour' | 'flap';
-  internalMatch?: InternalPoolMatch;
-  poolKinds: Record<string, HandlerPoolKind>;
-}
-
-export async function resolveQuoteSourceContext(context: QuoteRequestContext): Promise<ResolvedQuoteSourceContext>;
-```
-
-Rules:
-
-- `select(context)` must call the resolver once and pass the resolved context to `supports()` / `quote()`.
-- Internal source `quote()` must accept and reuse `internalMatch` when available instead of calling `resolveInternalPool()` again.
-- RouteFi direct swap-refresh plan must not run until source resolution says `sourceId === 'routefi'`.
-- The result must be invalidated by chain, tokenIn, tokenOut, quote side, selected raised token, and fee mode.
-- Avoid broad TTL cache; use request-scope cache and optional selection-scope state owned by `SwapPage`.
+- `fourmeme:init` calls existing FourMeme source path.
+- `flap:init` calls existing Flap source path.
+- `openfour:init` calls existing OpenFour source path.
+- Do not call Handler tax simulation for internal modes.
+- Keep this code behind clear mode branches so a later internal aggregate plan can replace each branch.
 
 **Step 4: Run tests**
 
 Run:
 
 ```bash
-pnpm test:unit src/tests/quote-source-registry.test.ts src/tests/internal-pool-resolver.test.ts
+pnpm test:unit src/tests/swap-page.test.tsx src/tests/internal-pool-resolver.test.ts
 ```
 
 Expected: PASS.
@@ -279,496 +634,53 @@ Expected: PASS.
 **Step 5: Commit**
 
 ```bash
-git add src/quotes/quote-source-registry.ts src/quotes/default-quote-source-registry.ts src/quotes/internal/internal-pool-resolver.ts src/tests/quote-source-registry.test.ts src/tests/internal-pool-resolver.test.ts
-git commit -m "refactor: resolve quote source once per request"
+git add src/pages/swap/SwapPage.tsx src/quotes/internal/internal-pool-resolver.ts src/tests/swap-page.test.tsx src/tests/internal-pool-resolver.test.ts
+git commit -m "refactor: route swap modes through selection orchestrator"
 ```
 
 ---
 
-## Task 4: Extract RouteFi Quote Aggregate Item Builder
+## Task 9: Merge Post-Tx Balance and Price Refresh
 
 **Files:**
-- Modify: `src/quotes/routefi-onchain-quote-source.ts`
-- Create: `src/quotes/routefi-onchain-quote-call.ts`
-- Test: `src/tests/routefi-onchain-quote-source.test.ts`
-
-**Step 1: Write failing test**
-
-Add a test that builds a RouteFi quote aggregate item and decodes the same result currently decoded by `RouteFiOnchainQuoteSource.quote()`.
-
-Expected helper:
-
-```ts
-const item = buildRouteFiQuoteReadItem({ chainId, context, requestKey });
-expect(item.id).toBe('routefi:quote');
-expect(item.target).toBe(config.contracts.quoteEngine);
-expect(item.allowFailure).toBe(false);
-expect(item.decode(encodedReturnData)).toMatchObject({ sourceId: 'routefi' });
-```
-
-**Step 2: Run failing test**
-
-Run:
-
-```bash
-pnpm test:unit src/tests/routefi-onchain-quote-source.test.ts
-```
-
-Expected: FAIL because helper does not exist.
-
-**Step 3: Extract helper**
-
-Move encode/decode pieces from `quoteViaMulticall()` into reusable builder:
-
-```ts
-export function buildRouteFiQuoteReadItem(input: {
-  chainId: number;
-  context: QuoteRequestContext;
-  requestKey: string;
-}): AggregateReadItem<QuoteResult>;
-```
-
-Keep `RouteFiOnchainQuoteSource.quote()` behavior unchanged for now by using this helper internally with a one-item `executeAggregateReadPlan()` or existing `queueReadMulticall()` until Task 7.
-
-**Step 4: Run test**
-
-Run:
-
-```bash
-pnpm test:unit src/tests/routefi-onchain-quote-source.test.ts
-```
-
-Expected: PASS.
-
-**Step 5: Commit**
-
-```bash
-git add src/quotes/routefi-onchain-quote-source.ts src/quotes/routefi-onchain-quote-call.ts src/tests/routefi-onchain-quote-source.test.ts
-git commit -m "refactor: expose routefi quote aggregate item"
-```
-
----
-
-## Task 5: Add Handler Price, Balance, and Allowance Read Item Builders
-
-**Files:**
-- Modify: `src/handler/handler-prices.ts`
-- Modify: `src/wallet/balances.ts`
-- Modify: `src/wallet/allowance.ts`
-- Test: `src/tests/handler-prices.test.ts`
-- Test: `src/tests/token-balances.test.ts`
-- Test: `src/tests/allowance.test.ts`
-
-**Step 1: Write failing tests**
-
-Add tests for:
-
-- `buildHandlerPricesReadItem()`
-- `buildTokenBalanceReadItems()`
-- `buildErc20AllowanceReadItem()`
-- `buildHandlerPricesReadItem()` throws or returns `undefined` when non-common token `poolKinds` are missing, instead of calling `detectHandlerPoolTypes()`.
-
-Expected:
-
-```ts
-const item = buildErc20AllowanceReadItem({ chainId, token, owner, spender });
-expect(item.target).toBe(token);
-expect(item.allowFailure).toBe(true);
-expect(item.decode(encodedAllowance)).toBe(100n);
-```
-
-**Step 2: Run failing tests**
-
-Run:
-
-```bash
-pnpm test:unit src/tests/handler-prices.test.ts src/tests/token-balances.test.ts src/tests/allowance.test.ts
-```
-
-Expected: FAIL because builders do not exist.
-
-**Step 3: Implement builders**
-
-Rules:
-
-- Existing public APIs stay backward compatible.
-- Existing queued helpers can call the new builders internally.
-- Native balance must use Multicall3 `getEthBalance(address)` item.
-- ERC20 balance uses `balanceOf(owner)`.
-- Allowance uses `allowance(owner, spender)`.
-- Handler price uses one `getTokenPrices(PriceRequest[])` item.
-- Handler price read item requires caller-provided `poolKinds`; it must not call `detectHandlerPoolTypes()` from inside the swap-refresh high-frequency path.
-- Keep `getHandlerTokenPrices()` backward compatible for non-swap callers, but the read item builder used by `swap-refresh` must be pure encode/decode only.
-
-**Step 4: Run tests**
-
-Run:
-
-```bash
-pnpm test:unit src/tests/handler-prices.test.ts src/tests/token-balances.test.ts src/tests/allowance.test.ts
-```
-
-Expected: PASS.
-
-**Step 5: Commit**
-
-```bash
-git add src/handler/handler-prices.ts src/wallet/balances.ts src/wallet/allowance.ts src/tests/handler-prices.test.ts src/tests/token-balances.test.ts src/tests/allowance.test.ts
-git commit -m "refactor: expose swap read item builders"
-```
-
----
-
-## Task 6: Build RouteFi Swap Refresh Read Plan
-
-**Files:**
-- Create: `src/swap/swap-refresh-read-plan.ts`
-- Test: `src/tests/swap-refresh-read-plan.test.ts`
-
-**Step 1: Write failing tests**
-
-Test scenarios:
-
-1. RouteFi exact input with ERC20 input, wallet connected, dirty balance and readiness:
-   - includes RouteFi quote item
-   - includes Handler price item
-   - includes two balance items
-   - includes allowance item
-   - executes as one plan
-   - requires `resolvedSource.sourceId === 'routefi'`
-   - does not call registry `select()` or any source `supports()` inside the plan builder
-
-2. Native input:
-   - includes native `getEthBalance`
-   - does not include allowance item
-
-3. No active amount:
-   - no quote item
-   - may include dirty balance item only
-
-4. Native wrap source:
-   - no quote RPC item
-   - no allowance item
-
-5. Missing `knownPricePoolKinds` for non-common price tokens:
-   - skips Handler price item or marks price as not ready
-   - does not call `detectHandlerPoolTypes()`
-
-**Step 2: Run failing test**
-
-Run:
-
-```bash
-pnpm test:unit src/tests/swap-refresh-read-plan.test.ts
-```
-
-Expected: FAIL because file does not exist.
-
-**Step 3: Implement RouteFi plan builder**
-
-Create:
-
-```ts
-export function buildSwapRefreshReadPlan(input: {
-  chainId: number;
-  quoteContext?: QuoteRequestContext;
-  currentQuoteKey: string;
-  quoteResult?: QuoteResult;
-  tokenIn?: Token;
-  tokenOut?: Token;
-  wallet?: WalletState;
-  activePriceTokens: Token[];
-  knownPricePoolKinds?: Record<string, HandlerPoolKind>;
-  resolvedSource: ResolvedQuoteSourceContext;
-  includeQuote: boolean;
-  includePrices: boolean;
-  includeBalances: boolean;
-  includeReadinessPrecheck: boolean;
-  routeFiExecutionMode: RouteFiExecutionMode;
-}): SwapRefreshReadPlan;
-```
-
-Plan output must include:
-
-- `plan`: `AggregateReadPlan`
-- decode/apply metadata, not direct `setState`
-- context needed to compare stale token/account/quote key before writing UI state
-
-Allowance item can be included before quote decode because spender and token are known. The required amount comparison happens after quote decode.
-
-The builder must be a pure planner: no registry selection, no `supports()`, no `detectHandlerPoolTypes()`, no `readContract()`, and no state writes.
-
-**Step 4: Run test**
-
-Run:
-
-```bash
-pnpm test:unit src/tests/swap-refresh-read-plan.test.ts
-```
-
-Expected: PASS.
-
-**Step 5: Commit**
-
-```bash
-git add src/swap/swap-refresh-read-plan.ts src/tests/swap-refresh-read-plan.test.ts
-git commit -m "feat: build routefi swap refresh read plan"
-```
-
----
-
-## Task 7: Refactor SwapPage RouteFi Path to One Aggregate3 Per Tick
-
-**Files:**
+- Create: `src/swap/post-tx-refresh.ts`
 - Modify: `src/pages/swap/SwapPage.tsx`
-- Test: `src/tests/swap-page.test.tsx`
-
-**Step 1: Write failing test**
-
-Add a SwapPage test that enters an amount on a RouteFi pair and asserts:
-
-- exactly one direct aggregate read is executed for first `swap-refresh`
-- it contains quote + price + dirty balances when applicable
-- it does not call `requestQuoteFromRegistry()` separately inside `refreshQuote()`
-- it does not call `handlerPriceClient.getTokenPrices()` separately inside `refreshPrices()`
-- it does not call `resolveInternalPool()` / `detectHandlerPoolTypes()` during the high-frequency tick after source has been resolved
-- if source is not resolved yet, it runs the source resolver path first and does not force RouteFi quote
-
-Mock at the aggregate read plan executor boundary.
-
-**Step 2: Run failing test**
-
-Run:
-
-```bash
-pnpm test:unit src/tests/swap-page.test.tsx
-```
-
-Expected: FAIL because SwapPage still runs four sub tasks.
-
-**Step 3: Implement RouteFi read plan execution**
-
-Replace the RouteFi branch of `runSwapRefresh()`:
-
-- Resolve or read cached `ResolvedQuoteSourceContext` before building the high-frequency plan.
-- If `resolvedSource.sourceId !== 'routefi'`, do not execute the RouteFi read plan.
-- Build one read plan.
-- Execute it with `executeAggregateReadPlan({ source: 'swap-refresh' })`.
-- Decode quote, prices, balances, allowance from the same result.
-- Apply state updates with the same stale-context checks already present.
-- Remove the old `Promise.allSettled([refreshQuote(), refreshPrices(), refreshBalancesDirty(), refreshReadinessPrecheck()])` path for resolved RouteFi pairs; the single read plan replaces those subtask RPC calls.
-- If `knownPricePoolKinds` are not ready, skip price for this tick instead of calling Handler pool detection from inside price refresh.
-
-Keep fallback behavior:
-
-- If source is native-wrap, skip RPC quote.
-- If source is internal and internal plan is not implemented yet, keep old internal path behind a clearly named fallback branch.
-- If source is unknown, run only the source-resolution path and wait for the next tick / `runNow()` before quote.
-- If direct plan throws entirely, preserve existing `quoteUnavailable` behavior for quote failure.
-
-**Step 4: Run test**
-
-Run:
-
-```bash
-pnpm test:unit src/tests/swap-page.test.tsx
-```
-
-Expected: PASS.
-
-**Step 5: Browser debug acceptance**
-
-Run local dev server:
-
-```bash
-pnpm dev --host 127.0.0.1
-```
-
-Using Chrome dev tools:
-
-1. Open Swap page; if port 3000 is already occupied by the current dev server, reuse the existing open Swap tab.
-2. Select a RouteFi pair.
-3. Enter an amount.
-4. Filter console for `[w-debug:multicall]`.
-5. Verify first `swap-refresh` produces one `aggregate3:start` with item count covering quote + price + balance/allowance if dirty.
-6. Verify no adjacent second `aggregate3:start` appears for Handler price in the same tick.
-
-**Step 6: Commit**
-
-```bash
-git add src/pages/swap/SwapPage.tsx src/tests/swap-page.test.tsx
-git commit -m "feat: execute routefi swap refresh as one aggregate3"
-```
-
----
-
-## Task 8: Migrate Internal Quote Sources to Aggregate Read Items
-
-**Files:**
-- Modify: `src/quotes/internal/fourmeme-quote-source.ts`
-- Modify: `src/quotes/internal/openfour-quote-source.ts`
-- Modify: `src/quotes/internal/flap-quote-source.ts`
-- Create: `src/quotes/internal/internal-quote-read-items.ts`
-- Test: `src/tests/fourmeme-quote-source.test.ts`
-- Test: `src/tests/openfour-quote-source.test.ts`
-- Test: `src/tests/flap-quote-source.test.ts`
-
-**Step 1: Write failing tests**
-
-For each internal source, add tests that build aggregate read items and decode the same raw quote currently returned by direct `readContract()` / `multicall()`.
-
-Coverage:
-
-- FourMeme exact input buy/sell.
-- FourMeme exact output buy/sell.
-- OpenFour buy exact input, buy exact output, sell exact input.
-- Flap exact input.
-
-**Step 2: Run failing tests**
-
-Run:
-
-```bash
-pnpm test:unit src/tests/fourmeme-quote-source.test.ts src/tests/openfour-quote-source.test.ts src/tests/flap-quote-source.test.ts
-```
-
-Expected: FAIL because builders do not exist.
-
-**Step 3: Implement internal read item builders**
-
-Rules:
-
-- Use known `InternalPoolMatch`; do not re-resolve source inside quote builder.
-- Encode all safe view calls as aggregate items.
-- Preserve exact existing slippage and raw quote calculations.
-- For OpenFour, include runtime/snapshot and estimate calls in one plan when possible.
-- For Flap, include `getTokenV7` and `quoteExactInput` in one plan only if `quoteTokenAddress` is already known. If `quoteTokenAddress` depends on `getTokenV7`, use cached resolver data or split into low-frequency resolver + high-frequency quote plan.
-
-**Step 4: Run tests**
-
-Run:
-
-```bash
-pnpm test:unit src/tests/fourmeme-quote-source.test.ts src/tests/openfour-quote-source.test.ts src/tests/flap-quote-source.test.ts
-```
-
-Expected: PASS.
-
-**Step 5: Commit**
-
-```bash
-git add src/quotes/internal/*.ts src/tests/fourmeme-quote-source.test.ts src/tests/openfour-quote-source.test.ts src/tests/flap-quote-source.test.ts
-git commit -m "refactor: expose internal quote aggregate items"
-```
-
----
-
-## Task 9: Extend Swap Refresh Plan to Internal Sources
-
-**Files:**
-- Modify: `src/swap/swap-refresh-read-plan.ts`
-- Modify: `src/pages/swap/SwapPage.tsx`
-- Test: `src/tests/swap-refresh-read-plan.test.ts`
+- Test: `src/tests/post-tx-refresh.test.ts`
 - Test: `src/tests/swap-page.test.tsx`
 
 **Step 1: Write failing tests**
 
-Add tests for each internal source:
+Add tests proving:
 
-- `swap-refresh` builds one aggregate plan with internal quote items + Handler price + dirty balances + allowance when applicable.
-- It does not call source `quote()` direct read path during high-frequency tick.
-- Internal source does not call Handler `simulateTokenTaxes`.
-
-**Step 2: Run failing tests**
-
-Run:
-
-```bash
-pnpm test:unit src/tests/swap-refresh-read-plan.test.ts src/tests/swap-page.test.tsx
-```
-
-Expected: FAIL until internal plan is wired.
-
-**Step 3: Wire internal plan**
-
-Use resolved source information from Task 3:
-
-- FourMeme: add token info + tryBuy/trySell item.
-- OpenFour: add runtime + snapshot + estimate item.
-- Flap: add getTokenV7 + quote item when quote token is known; otherwise use resolver prepass before high-frequency refresh.
-
-**Step 4: Run tests**
-
-Run:
-
-```bash
-pnpm test:unit src/tests/swap-refresh-read-plan.test.ts src/tests/swap-page.test.tsx
-```
-
-Expected: PASS.
-
-**Step 5: Browser debug acceptance**
-
-Using Chrome:
-
-1. Select a known FourMeme / OpenFour / Flap token pair.
-2. Enter amount.
-3. Filter console for `[w-debug:multicall]`.
-4. Verify high-frequency `swap-refresh` emits one `aggregate3:start` per tick.
-5. Verify no direct internal `readContract` RPC is visible as a separate aggregate/multicall request in the same tick.
-
-**Step 6: Commit**
-
-```bash
-git add src/swap/swap-refresh-read-plan.ts src/pages/swap/SwapPage.tsx src/tests/swap-refresh-read-plan.test.ts src/tests/swap-page.test.tsx
-git commit -m "feat: execute internal swap refresh as one aggregate3"
-```
-
----
-
-## Task 10: Refactor Selection Prewarm to Avoid Wasted Tax ExpectedOut RPC
-
-**Files:**
-- Modify: `src/pages/swap/SwapPage.tsx`
-- Modify: `src/handler/handler-tax.ts`
-- Test: `src/tests/swap-page.test.tsx`
-- Test: `src/tests/handler-tax.test.ts`
-
-**Step 1: Write failing tests**
-
-Test:
-
-- If pool kind resolves to FourMeme/OpenFour/Flap, `quoteHandlerTaxBuyExpectedOut()` is not called.
-- If pool kind resolves to RouteFi, expectedOut is called once per unique non-common RouteFi token.
-- `quoteHandlerTaxBuyExpectedOut()` uses aggregate read item / `readMulticall`, not direct `simulateContract`, when used by Swap prewarm.
+- Hash and receipt callbacks within a debounce window collapse into one refresh.
+- Post-tx refresh executes one aggregate3 containing balances and Handler price when price is needed.
+- Post-tx refresh does not run RouteFi quote or allowance.
 
 **Step 2: Run failing tests**
 
 Run:
 
 ```bash
-pnpm test:unit src/tests/swap-page.test.tsx src/tests/handler-tax.test.ts
+pnpm test:unit src/tests/post-tx-refresh.test.ts src/tests/swap-page.test.tsx
 ```
 
-Expected: FAIL because current prewarm starts tax expectedOut in parallel with pool kind.
+Expected: FAIL because current post-tx price and balance are split.
 
-**Step 3: Implement source-aware tax expectedOut**
+**Step 3: Implement**
 
-Change selection-prewarm sequence:
+Add `schedulePostTxRefresh(reason)` with:
 
-1. Run pool kind detection first or build a combined resolver plan.
-2. Filter `selectionTaxTokens` to RouteFi pool kind only.
-3. Run expectedOut only for remaining tokens.
-4. Keep failures silent.
-
-For non-Swap callers, keep `simulateHandlerTokenTaxes()` fallback that can call `quoteHandlerTaxBuyExpectedOut()` internally.
+- debounce `1500ms`
+- balance items for tokenIn/tokenOut
+- Handler price item only if current mode needs price display
+- stale selection checks before state writes
 
 **Step 4: Run tests**
 
 Run:
 
 ```bash
-pnpm test:unit src/tests/swap-page.test.tsx src/tests/handler-tax.test.ts
+pnpm test:unit src/tests/post-tx-refresh.test.ts src/tests/swap-page.test.tsx
 ```
 
 Expected: PASS.
@@ -776,113 +688,47 @@ Expected: PASS.
 **Step 5: Commit**
 
 ```bash
-git add src/pages/swap/SwapPage.tsx src/handler/handler-tax.ts src/tests/swap-page.test.tsx src/tests/handler-tax.test.ts
-git commit -m "perf: skip routefi tax prewarm for internal tokens"
-```
-
----
-
-## Task 11: Merge Post-Tx Balance and Price Refresh into One Aggregate3
-
-**Files:**
-- Modify: `src/pages/swap/SwapPage.tsx`
-- Modify: `src/swap/swap-refresh-read-plan.ts`
-- Test: `src/tests/swap-page.test.tsx`
-
-**Step 1: Write failing test**
-
-After submitted swap:
-
-- `post-tx-refresh` builds one aggregate plan containing balances and Handler prices.
-- It does not first await balances and then asynchronously fire price RPC.
-- Hash and receipt callbacks within the debounce window should collapse into one post-tx aggregate run.
-- If the receipt arrives after the debounce window, a second run is allowed only when it uses the same merged aggregate plan.
-
-**Step 2: Run failing test**
-
-Run:
-
-```bash
-pnpm test:unit src/tests/swap-page.test.tsx
-```
-
-Expected: FAIL because current price refresh is async after balances.
-
-**Step 3: Implement post-tx plan**
-
-Build `buildPostTxRefreshReadPlan()`:
-
-- tokenIn/tokenOut balance items
-- Handler price item for non-common snapshot tokens
-- source-aware poolKinds from snapshot
-
-Add `schedulePostTxRefresh(reason)` in `SwapPage.tsx`:
-
-- `POST_TX_REFRESH_DEBOUNCE_MS = 1500` as a conservative default.
-- `hash` schedules a refresh instead of running immediately.
-- `receipt` reuses the same scheduler and forces the latest snapshot into the pending run.
-- The scheduler must ignore duplicate in-flight reasons and must never issue balance and price as separate RPC chains.
-
-Decision:
-
-- Keep both hash and receipt as trigger sources for UI correctness.
-- Collapse close hash / receipt callbacks into one aggregate run.
-- Do not switch to receipt-only in this plan unless product explicitly accepts slower post-submit balance feedback.
-
-**Step 4: Run test**
-
-Run:
-
-```bash
-pnpm test:unit src/tests/swap-page.test.tsx
-```
-
-Expected: PASS.
-
-**Step 5: Commit**
-
-```bash
-git add src/pages/swap/SwapPage.tsx src/swap/swap-refresh-read-plan.ts src/tests/swap-page.test.tsx
+git add src/swap/post-tx-refresh.ts src/pages/swap/SwapPage.tsx src/tests/post-tx-refresh.test.ts src/tests/swap-page.test.tsx
 git commit -m "perf: merge post transaction refresh reads"
 ```
 
 ---
 
-## Task 12: Documentation and Browser Verification
+## Task 10: Documentation and Browser Verification
 
 **Files:**
 - Modify: `docs/temp-dev-event-timer-aggregate3.md`
+- Modify: `docs/frontend-reuse-guide.md`
 - Modify: `docs/plans/README.md`
 - Test: browser manual verification
 
-**Step 1: Update temporary event docs**
+**Step 1: Update docs**
 
-Update `docs/temp-dev-event-timer-aggregate3.md`:
+Document:
 
-- `aggregate3:start/end/error` can come from queued flush or direct read plan.
-- `swap-refresh` RouteFi path should now be one direct `aggregate3` per tick.
-- Internal path should be documented source by source after Tasks 8-9.
-- selection-prewarm tax expectedOut should be documented as source-aware after Task 10.
-- post-tx refresh should be documented as one aggregate read after Task 11.
+- `swap-mode` dev events.
+- Selection orchestrator aggregate3 contents.
+- RouteFi init aggregate3 contents.
+- RouteFi amount refresh aggregate3 contents.
+- Allowance one-shot event is independent.
+- Native-wrap mode price interval.
+- Internal modes are handed off but not yet internally optimized.
 
-**Step 2: Update plan index**
-
-Add this plan to `docs/plans/README.md` under current plans until implementation finishes.
-
-**Step 3: Run verification commands**
+**Step 2: Run verification commands**
 
 Run:
 
 ```bash
-pnpm test:unit src/tests/read-multicall.test.ts src/tests/aggregate-read-plan.test.ts src/tests/swap-refresh-read-plan.test.ts src/tests/swap-page.test.tsx
+pnpm test:unit src/tests/swap-mode-orchestrator.test.ts src/tests/routefi-mode-init.test.ts src/tests/routefi-amount-refresh.test.ts src/tests/allowance-readiness.test.ts src/tests/swap-page.test.tsx
 pnpm build
+pnpm run check:prod-logs
 ```
 
 Expected: PASS.
 
-**Step 4: Browser verification**
+**Step 3: Browser verification**
 
-Run:
+Run or reuse existing dev server:
 
 ```bash
 pnpm dev --host 127.0.0.1
@@ -890,34 +736,38 @@ pnpm dev --host 127.0.0.1
 
 Using Chrome:
 
-1. Open current Swap page; if the current Chrome tab already points at a running dev server on port 3000, reuse it.
-2. Filter console by `[w-debug:multicall]`, `[w-debug:swap-refresh]`, and `[w-debug:timer]`.
-3. RouteFi pair: input amount and verify one `swap-refresh` tick maps to one `aggregate3:start`.
-4. Internal pair: input amount and verify one `swap-refresh` tick maps to one `aggregate3:start` after internal plan tasks are complete.
-5. Verify no amount input does not emit continuous empty `swap-refresh` ticks.
-6. Submit path dry-run only up to wallet prompt; do not sign transactions.
+1. Load Swap page and verify idle triggers one `swap-mode selection:start/end`.
+2. Select a common-token RouteFi pair and verify Handler detect does not include common tokens.
+3. Select a native-wrap pair and verify RouteFi quote/allowance do not run.
+4. Select a RouteFi pair with no amount and verify one `routefi:init` aggregate3 contains seed quote + tax expectedOut.
+5. Enter amount and verify each `routefi:amount-refresh` tick maps to one `aggregate3:start` with Handler price + RouteFi quote only.
+6. Clear amount and verify routefi amount refresh stops.
+7. Verify allowance read occurs at most once per `{ chainId, account, tokenIn, spender }`.
 
-**Step 5: Commit**
+**Step 4: Commit**
 
 ```bash
-git add docs/temp-dev-event-timer-aggregate3.md docs/plans/README.md docs/plans/2026-06-26-w-swap-refresh-single-aggregate3.md
-git commit -m "docs: document single aggregate3 swap refresh"
+git add docs/temp-dev-event-timer-aggregate3.md docs/frontend-reuse-guide.md docs/plans/README.md
+git commit -m "docs: document swap mode orchestrator events"
 ```
 
 ---
 
 ## Acceptance Checklist
 
-- RouteFi `swap-refresh` high-frequency tick uses one direct `aggregate3` call for quote + price + dirty balance + dirty allowance.
-- Internal `swap-refresh` high-frequency tick uses one direct `aggregate3` call when source/match is known.
-- Source resolution does not repeatedly call `detectHandlerPoolTypes()` for each source `supports()`.
-- Internal source `quote()` does not re-run resolver if a resolved match is already available.
-- Selection-prewarm does not run RouteFi tax expectedOut for internal pool tokens.
-- Direct read plan aggregate calls emit the same dev event actions as queued aggregate calls.
-- `post-tx-refresh` balance + price read is one aggregate call.
-- Close hash / receipt post-tx triggers are debounced into one merged aggregate run.
-- `aggregate3Value` remains separate for Handler tax simulation.
-- Wallet, gas, receipt, GoPlus, and K-line requests are explicitly documented as non-aggregate RPC or HTTP.
-- `pnpm test:unit` targeted tests pass.
-- `pnpm build` passes.
-- Chrome console verification confirms one `swap-refresh` tick maps to one `aggregate3:start` on implemented paths.
+- Common tokens are filtered before Handler detect and default to `routefi`.
+- Token selection has one orchestrator entrypoint.
+- First page idle triggers the selection orchestrator once.
+- Native-wrap is detected before any Handler detect or RouteFi quote.
+- Selection aggregate3 contains detect, balances and missing metadata only; native-wrap selection aggregate3 omits detect but keeps balances.
+- Selection aggregate3 never contains allowance.
+- Handler detect failure retries 3 times; after all retries, UI shows an error and mode falls back to RouteFi.
+- RouteFi mode init runs one aggregate3 for seed quote + tax expectedOut.
+- Handler tax simulation remains `aggregate3Value`.
+- RouteFi amount refresh uses debounce 300ms.
+- RouteFi amount refresh interval is 1500ms and stops when amount is empty.
+- Each RouteFi amount refresh tick emits exactly one normal `aggregate3` with Handler price + RouteFi quote only.
+- Allowance is an independent one-shot readiness event and does not repeat on every amount refresh.
+- Native-wrap mode runs only its 1500ms native price refresh and no RouteFi quote.
+- Internal modes are selected by the orchestrator and handed to existing internal flow.
+- `pnpm build`, targeted `pnpm test:unit`, and `pnpm run check:prod-logs` pass.
