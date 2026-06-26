@@ -4,29 +4,12 @@ import { createSelectedWalletClient } from '../wallet/wallet-client';
 import { applyGasOverridesToTx, type GasSpeedOverrides } from '../wallet/gas-overrides';
 import type { WalletState } from '../wallet/wallet-types';
 import type { LiquidityTxPlan } from './types';
-import {
-  buildPermit2ApproveCalldata,
-  buildPermit2AllowanceArgs,
-  MAX_PERMIT2_AMOUNT,
-  MAX_PERMIT2_EXPIRATION,
-  permit2Abi,
-} from './adapters/v4/v4-permit2';
 
-export type LiquidityApprovalRequest =
-  | LiquidityErc20ApprovalRequest
-  | LiquidityPermit2ApprovalRequest;
+export type LiquidityApprovalRequest = LiquidityErc20ApprovalRequest;
 
 export interface LiquidityErc20ApprovalRequest {
   type?: 'erc20';
   token: `0x${string}`;
-  spender: `0x${string}`;
-  amount: bigint;
-}
-
-export interface LiquidityPermit2ApprovalRequest {
-  type: 'permit2';
-  token: `0x${string}`;
-  permit2: `0x${string}`;
   spender: `0x${string}`;
   amount: bigint;
 }
@@ -110,36 +93,7 @@ async function buildErc20ApprovalTxIfNeeded(
   };
 }
 
-async function buildPermit2ApprovalTxIfNeeded(
-  state: WalletState,
-  approval: LiquidityPermit2ApprovalRequest,
-): Promise<LiquidityTxPlan | undefined> {
-  if (approval.amount <= 0n) return undefined;
-  const publicClient = createWalletPublicClient(state);
-  const [allowance, expiration] = await publicClient.readContract({
-    address: approval.permit2,
-    abi: permit2Abi,
-    functionName: 'allowance',
-    args: buildPermit2AllowanceArgs(state.account, approval.token, approval.spender),
-  });
-  const now = Math.floor(Date.now() / 1000);
-  const hasEnoughPermit2Allowance = allowance >= approval.amount && Number(expiration) > now + 15 * 60;
-  if (hasEnoughPermit2Allowance) return undefined;
-
-  return {
-    to: approval.permit2,
-    data: buildPermit2ApproveCalldata(
-      approval.token,
-      approval.spender,
-      MAX_PERMIT2_AMOUNT,
-      MAX_PERMIT2_EXPIRATION,
-    ),
-    description: 'approve Permit2 liquidity spender',
-  };
-}
-
 async function buildApprovalTxIfNeeded(state: WalletState, approval: LiquidityApprovalRequest): Promise<LiquidityTxPlan | undefined> {
-  if (approval.type === 'permit2') return buildPermit2ApprovalTxIfNeeded(state, approval);
   return buildErc20ApprovalTxIfNeeded(state, approval);
 }
 

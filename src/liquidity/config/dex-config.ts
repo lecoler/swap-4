@@ -37,13 +37,4 @@ export function assertLiquidityDexConfig(config: LiquidityDexConfig): void {
   ) {
     throw new Error(`V3 liquidity config ${config.dexType} misses factory/positionManager/wrappedNative/fee tiers`);
   }
-  if (config.dexType === 'pancake-v4') {
-    if (!config.wrappedNative || !config.feeTiers?.length || !config.pancakeInfinity) {
-      throw new Error(`Pancake Infinity config ${config.dexType} misses wrappedNative/fee tiers/infinity addresses`);
-    }
-    return;
-  }
-  if (config.dexType === 'uniswap-v4' && (!config.poolManager || !config.positionManager || !config.stateView)) {
-    throw new Error(`Uniswap V4 liquidity config ${config.dexType} misses poolManager/positionManager/stateView`);
-  }
 }

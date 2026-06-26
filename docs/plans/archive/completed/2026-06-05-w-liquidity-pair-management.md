@@ -1,10 +1,14 @@
 # W Liquidity Pair Management Implementation Plan
 
+**Status:** 已完成。当前项目只保留 V2/V3 流动性管理；本计划中 V4 / Pancake Infinity 相关任务和历史执行记录已标记为废弃，相关代码、配置、测试和 UI 已移除。
+
+> **Deprecated Boundary:** V4 / Pancake Infinity 流动性管理不再是当前项目范围。本文后续涉及 `pancake-v4`、`uniswap-v4`、Pancake Infinity、Bin、Permit2、PoolKey 或 V4 自动发现的段落仅作为历史记录保留，不再作为待执行计划或恢复依据。
+
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
 **Goal:** 构建流动性管理入口，让用户主动选择 DEX 类型与代币 A/B 后，查询官方交易对是否存在，并提供添加、管理、撤出个人流动性的能力。
 
-**Architecture:** 流动性功能采用 `dexType` 驱动的 adapter 架构，`dexType` 直接表示完整协议类型，例如 `pancake-v2`、`pancake-v3`、`pancake-v4`、`uniswap-v2`、`uniswap-v3`、`uniswap-v4`。页面不自动扫描钱包下所有池子，只在用户选定 DEX 类型与代币对后按需查询对应官方 factory / router / position manager / pool manager。UI 优先复用当前已有的弹层、按钮、代币头像、选择器、金额输入、loading、复制等组件，只在确有差异时新增轻量组件。流动性页面和各 DEX adapter 必须动态加载，避免影响 `/swap` 首屏。
+**Architecture:** 流动性功能采用 `dexType` 驱动的 adapter 架构，当前只保留 `pancake-v2`、`pancake-v3`、`uniswap-v2`、`uniswap-v3`。页面不自动扫描钱包下所有池子，只在用户选定 DEX 类型与代币对后按需查询对应官方 factory / router / position manager。UI 优先复用当前已有的弹层、按钮、代币头像、选择器、金额输入、loading、复制等组件，只在确有差异时新增轻量组件。流动性页面和各 DEX adapter 必须动态加载，避免影响 `/swap` 首屏。
 
 **Tech Stack:** Preact, TypeScript, Vite dynamic import, viem, existing wallet/token components, official PancakeSwap/Uniswap contracts.
 
@@ -14,7 +18,7 @@
 
 - 不做全自动搜索钱包所有池子。
 - 用户必须先选择 `dexType`、代币 A、代币 B。
-- V3/V4 需要继续选择费率档位；V4 需要预留 hook / pool key 配置。
+- V3 需要继续选择费率档位；V4 / Pancake Infinity 流动性管理已废弃，不再预留 hook / pool key 配置。
 - 如果交易对存在，显示交易对信息和用户当前仓位，提供管理操作。
 - 如果交易对不存在，显示“该交易对暂未创建”，并提供添加新交易对/初始化池子的流程。
 - “撤出交易对”在 UI 文案中应表达为“撤出流动性”，因为用户不能删除官方池子，只能撤出自己的 LP / position。
@@ -446,18 +450,17 @@ Expected:
 
 ---
 
-## Open Decisions Before Implementation
+## Historical V4 Decisions
 
-- `pancake-v4` 在具体链上使用哪套官方 V4/Infinity 合约地址，需要实现前逐链确认，不能从 Uniswap V4 复用地址或 ABI。
-- V3/V4 用户 position 查询第一版建议在选定 pair 后过滤用户 position；如果某个官方 PositionManager 不支持枚举，需要降级为“用户输入/导入 position id”。
-- V4 hooks 第一版建议只支持默认无 hook 池，后续再扩展自定义 hook 池。
+- 以下 V4 / Pancake Infinity 决策已废弃，仅作为历史记录保留，不再进入当前实现或 TODO。
+- 当前有效范围只保留 V2/V3 流动性管理。
 
 ## Execution Boundary
 
 - V2 已进入可提交交易的基础版本：支持交易对查询、仓位读取、添加/撤出 tx 构造、授权检查与钱包提交。
 - V3 已进入第一版可提交交易基础版本：支持交易对查询、缺失池子初始化、默认全区间或原始 tick 区间添加流动性、自动发现当前钱包在已选 pair + fee 下的 position、撤出流动性、领取手续费和销毁空仓位。
 - V3 已补充“按价格输入上下界”的友好区间 UI；价格输入会自动换算为按 tickSpacing 对齐的 raw tick，用户仍可手动编辑 raw tick。
-- V4 / Pancake Infinity 的配置、adapter、仓位自动发现和交易构造能力已保留，但当前管理/添加入口已通过 `enabled=false` 临时隐藏；后续重新开放前需要重新验收 V4/Bin UI、添加、撤出和仓位发现流程。
+- V4 / Pancake Infinity 流动性管理曾在历史批次中实现并隐藏；当前已废弃并移除相关配置、adapter、仓位自动发现、Bin 输入和交易构造代码。
 
 ---
 

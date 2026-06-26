@@ -1,5 +1,7 @@
 # W Simple V3 Liquidity Add Implementation Plan
 
+> **Current Boundary (2026-06-26):** 本计划只对当前 V3 添加流动性流程有效；历史文本中提到的 V4/Bin 兼容已不再适用，V4 / Pancake Infinity 流动性管理已废弃并从代码移除。
+
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
 **Goal:** 将 V3 添加流动性改成“小白可用”的简洁流程：强默认、少选择、桌面两栏、普通模式隐藏复杂设置。
@@ -619,7 +621,7 @@ const applyV3RangeMode = (mode: V3RangeMode) => {
 };
 ```
 
-Existing `applyV3PriceRangePreset` can remain for V4/Bin compatibility or be reduced to call `applyV3RangeMode`; do not remove tests that cover the old helper until replacements pass.
+Existing `applyV3PriceRangePreset` can be reduced to call `applyV3RangeMode` after V3 replacements pass; V4/Bin compatibility is no longer required.
 
 **Step 5: Apply strong defaults after pool price is known**
 

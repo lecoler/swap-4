@@ -6,13 +6,14 @@
 
 W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
+- `W` 是固定统一品牌名和内部命名空间；未来网站标题、Logo、对外展示名称可以调整，但代码、localStorage key、计划文档和测试样例默认继续使用 `W` / `w`，且不为旧 `momo` / `momoswap` 数据做兼容迁移。
 - 首屏打开快。
 - 普通兑换当前走 RouteFi Onchain V1，由前端直连 `QuoteEngine` 询价、`SwapExecutor` 提交交易；`native <-> wrappedNative` 直连交易由 `native-wrap` 本地报价和 WETH9 wrapper 单笔交易处理；旧 RouteFi Java API 询价/签名/token list 代码已移除。
 - FourMeme / OpenFour / Flap 内盘报价由前端直连合约处理。
 - BSC-only `Handler` 合约已接入前端，用于批量池子类型检测、USD X18 当前参考价查询和 `eth_call/staticCall` 测税模拟。
 - UI 体验参考 LVSwap、TransitSwap、MuskSwap，并保持自有视觉风格。
 - 支持简体中文、繁体中文、英文。
-- 项目尚未正式上线；品牌、localStorage key、测试样例等命名变更不需要兼容旧 `momo` / `momoswap` 数据，后续不为旧 key 增加迁移或 fallback。
+- 项目范围仅包含前端和 `contracts/Handler.sol` 合约；不规划生产后端部署，不在前端实现多源最优报价竞价。
 
 ## 已实现模块
 
@@ -39,77 +40,63 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 询价架构 | 已实现 `QuoteSource`、registry、`native-wrap` source、RouteFi Onchain source、Four/OpenFour/Flap lazy source；RouteFi source 使用 `QuoteEngine` static call，按 `protocolType` 输出每跳 DEX 标签，交易明细通过兑换路径箭头仅显示 DEX 图标，final quote 使用本地 `SwapExecutor` 交易构造；极速模式不会跳过询价，只改变 RouteFi exact input 的最终执行函数；FourMeme 支持 exactIn/exactOut，Flap 明确只支持 exactIn，Flap 报价和提交在 UI 选择原生 BNB 时会使用 `getTokenV7.quoteTokenAddress` 作为合约参数，避免把 `ZERO_ADDRESS` 传入 Flap 合约；内盘池子类型判断统一使用 Handler `detectTokenPoolTypes`，前端不再读取或缓存 token `owner()`，内盘 resolver 不保留池子判断 TTL 结果缓存，Handler 命中后才读取 FourMeme `_tokenInfos`、OpenFour `tokens()` / `tokenPhase()` 或 Flap `getTokenV7` 做募集币校正 |
 | 轮询 | 已实现全局刷新调度器；SwapPage 高频 quote 与 Handler USD 现价已收敛为一个 `swap-refresh` scheduler 任务，询价/现价间隔均为 1200ms，默认跳过 in-flight；Swap 当前 USD 现价无金额输入时只读缓存，不做 Handler 当前价轮询，输入金额后才由 `swap-refresh` 按 1200ms 刷新，且不再独立抢跑 Handler 当前价请求；同一 `swap-refresh` tick 内 RouteFi QuoteEngine quote 与 Handler 当前价读取会进入同一普通 Multicall3 队列，普通读队列使用 16ms 合批窗口，把同一刷新周期内相差几毫秒入队的 quote / price 合并为一次 aggregate3；selection 阶段会在同一个 idle 入口内并发预热非常用上下币 Handler pool kind、seed 预询价、缺失 metadata 和测税前置 quote，RouteFi tax 模拟优先消费已预热的 `0.001 BNB -> token` `buyExpectedOut`，同一 selection/account key 完成后后续 quote 周期刷新不再重复测税 loading；Swap 高频当前价在非常用 token pool kind 未预热且 quote source 未确认时会延后刷新，预热成功或 source 确认后继续把已知 Handler pool kind 传给当前价读取，减少高频路径重复池子类型检测；关闭“节省 Gas”时的 RouteFi/内盘主动授权预检、当前选择余额读取已并入 `swap-refresh` dirty 子任务，同一 key 只执行一次，且不会在 effect 内立即抢跑链上请求，进入 `approveReady` 后会暂停自动 quote 刷新；默认 gas price 已在首屏 idle 通过普通 RPC 预热；交易 hash 返回和 receipt 确认后会通过 `post-tx-refresh` one-shot 刷新上下币余额并异步补刷非公用 token 当前价；成功提交 swap 后清空输入和旧 quote，不再补旧 quote 的 allowance / 内盘税率；K 线历史仍可继续使用 GeckoTerminal/MuskSwap 数据源 |
 | 兼容性 | 已实现 BigInt 等运行时能力检测，旧内核显示升级提示 |
-| 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择，以及 V2/V3 添加与管理基础流程；V4 / Pancake Infinity 管理和添加入口已临时隐藏，相关配置、adapter 和自动发现代码保留，等待后续重新启用；添加 tab 的表单和 V3 自动金额/TickMath 计算继续二级按需加载，撤出/领取操作卡在查到可管理仓位后再加载，避免拖慢流动性页首个 chunk；V3 添加流动性已改为简化流程，提供 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口；右侧为 `输入金额` 区，价格可靠时显示带 `$` 前缀的总投入金额自动拆分，无可靠价格时隐藏总投入金额模块并保留双币数量输入；新池顶部展示“该 V3 池还未创建。”短提示，初始价格支持无边框“汇率分母”图标切换显示方向，“使用市价”按钮与 `初始价格` 子标题两端对齐，未输入初始价格时全部范围入口不可点；链上操作成功后会刷新池子、仓位和余额 |
-| 流动性 DEX | 当前 UI 仅展示 Pancake/Uniswap V2、V3；V4 / Pancake Infinity 配置已保留但 `enabled=false`，adapter、Pancake Bin explorer API 自动发现和 Pancake/Uniswap V4 CL `nextTokenId + ownerOf` 扫描代码暂不展示给用户 |
+| 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择，以及 V2/V3 添加与管理基础流程；V4 / Pancake Infinity 流动性管理已废弃并移除，不再保留配置、adapter、Bin 自动发现或 V4 仓位扫描代码；添加 tab 的表单和 V3 自动金额/TickMath 计算继续二级按需加载，撤出/领取操作卡在查到可管理仓位后再加载，避免拖慢流动性页首个 chunk；V3 添加流动性已改为简化流程，提供 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口；右侧为 `输入金额` 区，价格可靠时显示带 `$` 前缀的总投入金额自动拆分，无可靠价格时隐藏总投入金额模块并保留双币数量输入；新池顶部展示“该 V3 池还未创建。”短提示，初始价格支持无边框“汇率分母”图标切换显示方向，“使用市价”按钮与 `初始价格` 子标题两端对齐，未输入初始价格时全部范围入口不可点；链上操作成功后会刷新池子、仓位和余额 |
+| 流动性 DEX | 当前 UI 仅展示 Pancake/Uniswap V2、V3；V4 / Pancake Infinity 流动性管理已明确放弃，后续不新增相关 adapter/config/UI/test，除非有新的独立计划推翻该决策 |
 
-## 当前有效计划
+## 当前待执行计划
 
 | 文件 | 状态 |
 | --- | --- |
-| `docs/plans/2026-06-24-w-handler-frontend-integration.md` | 已执行，已将 BSC `Handler` 合约接入 Swap 前端：Swap 当前现价改为 Handler、内盘池子类型判断改为 Handler 唯一来源、交易详情新增 `eth_call/staticCall` tax 参考检测；K 线历史数据源不在本阶段替换 |
-| `docs/plans/2026-06-23-w-routefi-price-handler-contract.md` | 已执行，根目录 `contracts/` 已新增 BSC-only `Handler` 合约、README 和验证脚本，支持批量池子类型检测、USD X18 参考价查询和 `eth_call/staticCall` 测税模拟；`getTokenPrices` 是供 `eth_call` 使用的 nonpayable 入口，不是 `view` |
-| `docs/plans/2026-06-19-w-routefi-onchain-ca-migration.md` | 已执行，普通兑换已全面替换旧 RouteFi Java API，改为 QuoteEngine static call 和 SwapExecutor 钱包交易 |
-| `docs/plans/2026-06-19-w-route-path-protocol-arrows.md` | 已执行，RouteFi / FourMeme / Flap 的协议信息已整合到兑换路径 SVG 箭头段 |
-| `docs/plans/2026-06-20-w-native-wrap-unwrap.md` | 已执行，原生主币与 wrapped native 直接互转已绕过 RouteFi，按链级 `wrappedNative` 配置走标准 WETH9 wrap/unwrap 单笔交易 |
-| `docs/plans/2026-06-20-w-routefi-advanced-route-details.md` | 已执行，RouteFi route 有 `legs[]` 时可通过交易明细“详情”打开高级路线详情弹层 |
-| `docs/plans/2026-06-22-w-quote-error-submit-block.md` | 已执行，询价错误会阻断主交易按钮、清空可执行报价并避免错误文案重复展示 |
-| `docs/plans/2026-06-22-w-routefi-fast-swap-mode.md` | 已执行，设置弹层已接入“极速模式”，RouteFi exact input 可选 `swapBestExactInput`，exact output 仍固定路线 |
-| `docs/plans/2026-06-17-w-simple-v3-liquidity-add.md` | 已执行 |
-| `docs/plans/2026-06-18-w-v4-position-auto-discovery.md` | 已执行，Pancake Bin 用 Pancake explorer API，V4 CL 用 `nextTokenId + ownerOf` 扫描器并继续链上校验 |
-| `docs/plans/2026-06-16-w-openfour-internal-swap.md` | 已执行，OpenFour 已作为第三个内盘 lazy source 接入，支持买入 exactIn/exactOut、卖出 exactIn、quoteAsset 自动校正、交易构造和明细展示 |
-| `docs/plans/2026-06-10-w-v3-liquidity-auto-amounts.md` | 已执行 |
-| `docs/plans/2026-06-10-w-v3-liquidity-price-range-ui.md` | 已执行 |
-| `docs/plans/2026-06-10-w-chain-tx-feedback-and-history.md` | 已执行 |
-| `docs/plans/2026-06-10-w-gas-saving-batch-setting.md` | 已执行 |
-| `docs/plans/2026-06-25-w-swap-refresh-performance.md` | 已执行完成，已落地全局调度器、普通 `aggregate3` 读队列、SwapPage `swap-refresh` quote/price 单任务、关闭“节省 Gas”时的 RouteFi/内盘主动授权预检 dirty 子任务、当前选择余额 dirty 子任务、Handler `aggregate3Value` 批量测税、tax UI、多 RPC 启动测速、public read client、gas/fee idle 预热、selection 非常用 token pool kind、seed 预询价、缺失 metadata 与测税前置 quote 同 idle 入口预热、Swap 高频当前价 pool kind ready gating、Swap 余额批量刷新、approve 后 allowance 复查、交易后 `post-tx-refresh` one-shot 和授权读取 Multicall3 队列；swap 后旧 quote allowance / 内盘税率补刷已按过时项清理 |
-| `docs/plans/2026-06-05-w-four-flap-full-trade.md` | 进行中，核心交易路径已接入，早期前端 owner 检测已被 Handler `detectTokenPoolTypes` 取代，后续按实测补边界状态 |
-| `docs/plans/2026-06-05-w-liquidity-pair-management.md` | 进行中，主流程已完成到 Batch 41，后续维护协议边界 |
-| `docs/plans/2026-06-09-w-gas-speed-settings.md` | 已执行 |
-| `docs/plans/2026-06-08-w-liquidity-tabs-add-manage.md` | 已执行 |
+| `docs/plans/2026-06-26-dev-event-logging.md` | 待执行，计划新增开发环境事件日志系统；调试命名空间使用 `W` / `w` 规则，生产构建必须剔除日志代码和调试字符串 |
+| `docs/plans/2026-06-26-w-v3-increase-existing-position.md` | 待执行，计划新增继续添加到已有 V3 仓位：复用当前 V3 添加流动性 UI，选择已有 `positionId` 后调用 `increaseLiquidity`，不重新 `mint` 新仓位 |
+
+## 归档计划入口
+
+| 目录 | 用途 |
+| --- | --- |
+| `docs/plans/archive/completed/` | 已执行或已完成计划；仅作历史追溯和实现细节参考，不作为当前待办 |
+| `docs/plans/archive/deprecated/` | 已废弃计划；当前不允许按这些计划恢复功能，除非有新的明确计划推翻现有边界 |
 
 ## 待完成事项
 
 | 模块 | 待做内容 |
 | --- | --- |
-| 内盘边界状态 | 已由 Handler 接管 owner / OpenFour `tokens()` / `tokenPhase()` 类型检测，前端保留募集币校正和核心交易提交；发射完成、募集结束、不可交易等状态仍需继续按真实样本补齐 |
-| 多源最优报价 | 当前不做多源竞价，后续接更多内盘时再扩展 |
 | 多链网络选择恢复 | 当前网络选择暂只保留 BSC，后续恢复 Ethereum/Base/XLayer 等入口前需确认 RouteFi 或对应 source 可用性 |
-| 流动性追加仓位 | 当前添加流动性以新建/基础添加路径为主，继续添加到已有 V3/V4 仓位可单独规划 |
-| 流动性 V4 入口恢复 | V4 / Pancake Infinity 管理和添加入口已临时隐藏，后续恢复前需要重新验收 V4/Bin UI、仓位发现、添加和撤出链上流程 |
-| 流动性 V3/V4 UI | V3 添加流动性简化流程已落地；V4/Bin 和剩余管理 UI 大改仍暂缓，详见 `docs/todo.md` |
+| 流动性追加仓位 | 当前添加流动性以新建/基础添加路径为主；继续添加到已有 V3 仓位已形成 `docs/plans/2026-06-26-w-v3-increase-existing-position.md` 待执行计划 |
 | 默认交易速度链级配置 | 当前已落统一 fallback 档位，后续补不同链最低/标准/快速/即时建议值，详见 `docs/todo.md` |
-| 生产后端部署 | 普通兑换已不依赖旧 RouteFi Java API CORS；后台服务仅保留扫块、测试池子、自动注册合格 V4 池等职责 |
 
 ## 文档保留规则
 
 | 文档 | 用途 |
 | --- | --- |
 | `docs/project-status.md` | 当前项目状态总览 |
-| `docs/backend-integration-check.md` | 当前后端/第三方接口接入说明 |
+| `AGENTS.md` | 项目级规则，记录 `W` 品牌命名空间、前端+Handler 范围、流动性 V4 废弃和报价边界 |
+| `docs/backend-integration-check.md` | 当前前端直连链上和旧后端接口弃用边界说明 |
 | `docs/routefi-onchain-integration.md` | 当前最新 RouteFi Onchain CA 询价与交易接入规范，整理自 `docs/ca.html` |
 | `docs/routefi-protocol-pool-display.md` | RouteFi `route.legs[]` 协议、venue、池地址、V4 `poolId` 与高级展示规则 |
-| `docs/ca.html` | RouteFi Onchain CA 原始参考文档 |
+| `docs/ca.html` | RouteFi Onchain CA 原始参考文档；其中后台扫块/注册等描述属于外部 RouteFi 参考，不是本项目生产后端部署范围 |
 | `docs/performance-budget.md` | 当前构建体积和首屏性能预算 |
 | `docs/frontend-reuse-guide.md` | 前端共享组件、hooks、工具方法复用索引，新页面/新功能开发前优先查阅 |
 | `docs/todo.md` | 暂不适合立即执行但需要保留上下文的 TODO 备忘 |
 | `docs/plans/README.md` | 计划文件索引 |
-| `docs/plans/2026-06-23-w-routefi-price-handler-contract.md` | RouteFi Handler 合约执行计划和验收记录 |
-| `docs/plans/2026-06-25-w-swap-refresh-performance.md` | Swap 刷新性能、Multicall3 与 tax UI 方案 |
-| `docs/plans/2026-06-19-w-routefi-onchain-ca-migration.md` | RouteFi Onchain CA 全面替换旧 Java API 的执行计划 |
-| `docs/plans/2026-06-19-w-route-path-protocol-arrows.md` | 兑换路径协议箭头展示执行计划 |
-| `docs/plans/2026-06-20-w-native-wrap-unwrap.md` | 原生主币与 wrapped native 直接互转绕过 RouteFi 的执行计划 |
-| `docs/plans/2026-06-20-w-routefi-advanced-route-details.md` | RouteFi 高级路线详情执行计划 |
-| `docs/plans/2026-06-22-w-quote-error-submit-block.md` | 询价错误禁用主交易按钮执行计划 |
-| `docs/plans/2026-06-17-w-simple-v3-liquidity-add.md` | V3 添加流动性简化流程执行计划 |
-| `docs/plans/2026-06-18-w-v4-position-auto-discovery.md` | V4 仓位自动发现执行记录 |
-| `docs/plans/2026-06-16-w-openfour-internal-swap.md` | OpenFour 内盘独立接入执行记录 |
-| `docs/plans/2026-06-05-w-four-flap-full-trade.md` | Four/Flap 内盘核心交易与边界状态计划 |
-| `docs/plans/2026-06-05-w-liquidity-pair-management.md` | 流动性页面与 adapter 长期计划 |
-| `docs/plans/2026-06-09-w-gas-speed-settings.md` | 默认交易速度设置执行记录 |
-| `docs/plans/2026-06-08-w-liquidity-tabs-add-manage.md` | 流动性双 tab 重构执行记录 |
-| `docs/plans/2026-06-10-w-chain-tx-feedback-and-history.md` | 链上交易反馈、流动性刷新和历史记录升级计划 |
-| `docs/plans/2026-06-10-w-gas-saving-batch-setting.md` | 节省 Gas / EIP-5792 批量交易设置执行记录 |
-| `docs/plans/2026-06-10-w-v3-liquidity-auto-amounts.md` | V3 添加流动性总金额和双币数量自动联动执行记录 |
-| `docs/plans/2026-06-10-w-v3-liquidity-price-range-ui.md` | V3 添加流动性价格区间编辑器计划 |
+| `docs/plans/archive/completed/2026-06-23-w-routefi-price-handler-contract.md` | RouteFi Handler 合约执行计划和验收记录 |
+| `docs/plans/archive/completed/2026-06-25-w-swap-refresh-performance.md` | Swap 刷新性能、Multicall3 与 tax UI 方案 |
+| `docs/plans/archive/completed/2026-06-19-w-routefi-onchain-ca-migration.md` | RouteFi Onchain CA 全面替换旧 Java API 的执行计划 |
+| `docs/plans/archive/completed/2026-06-19-w-route-path-protocol-arrows.md` | 兑换路径协议箭头展示执行计划 |
+| `docs/plans/archive/completed/2026-06-20-w-native-wrap-unwrap.md` | 原生主币与 wrapped native 直接互转绕过 RouteFi 的执行计划 |
+| `docs/plans/archive/completed/2026-06-20-w-routefi-advanced-route-details.md` | RouteFi 高级路线详情执行计划 |
+| `docs/plans/archive/completed/2026-06-22-w-quote-error-submit-block.md` | 询价错误禁用主交易按钮执行计划 |
+| `docs/plans/archive/completed/2026-06-17-w-simple-v3-liquidity-add.md` | V3 添加流动性简化流程执行计划 |
+| `docs/plans/2026-06-26-w-v3-increase-existing-position.md` | 继续添加到已有 V3 仓位执行计划 |
+| `docs/plans/archive/deprecated/2026-06-18-w-v4-position-auto-discovery.md` | 已废弃归档：V4 流动性仓位自动发现历史记录，当前代码已移除，不作为有效计划 |
+| `docs/plans/archive/completed/2026-06-16-w-openfour-internal-swap.md` | OpenFour 内盘独立接入执行记录 |
+| `docs/plans/archive/completed/2026-06-05-w-four-flap-full-trade.md` | Four/Flap 内盘核心交易与边界状态计划 |
+| `docs/plans/archive/completed/2026-06-05-w-liquidity-pair-management.md` | 流动性页面与 adapter 长期计划 |
+| `docs/plans/archive/completed/2026-06-09-w-gas-speed-settings.md` | 默认交易速度设置执行记录 |
+| `docs/plans/archive/completed/2026-06-08-w-liquidity-tabs-add-manage.md` | 流动性双 tab 重构执行记录 |
+| `docs/plans/archive/completed/2026-06-10-w-chain-tx-feedback-and-history.md` | 链上交易反馈、流动性刷新和历史记录升级计划 |
+| `docs/plans/archive/completed/2026-06-10-w-gas-saving-batch-setting.md` | 节省 Gas / EIP-5792 批量交易设置执行记录 |
+| `docs/plans/archive/completed/2026-06-10-w-v3-liquidity-auto-amounts.md` | V3 添加流动性总金额和双币数量自动联动执行记录 |
+| `docs/plans/archive/completed/2026-06-10-w-v3-liquidity-price-range-ui.md` | V3 添加流动性价格区间编辑器计划 |
 
 过时的一次性验收报告和旧 V1 checklist 不再保留，避免后续开发误用旧要求。

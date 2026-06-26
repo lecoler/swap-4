@@ -12,7 +12,7 @@
 
 ## 背景与约束
 
-当前 `docs/plans/2026-06-25-w-swap-refresh-performance.md` 已落地 `swap-refresh`、`queueReadMulticall`、`valueMulticall`、RPC 启动测速、selection-prewarm 等高频链上读取能力。后续调试这些链上刷新队列时，需要能在开发环境快速看见事件顺序、耗时、key、RPC endpoint 和 Multicall item 数量。
+当前 `docs/plans/archive/completed/2026-06-25-w-swap-refresh-performance.md` 已落地 `swap-refresh`、`queueReadMulticall`、`valueMulticall`、RPC 启动测速、selection-prewarm 等高频链上读取能力。后续调试这些链上刷新队列时，需要能在开发环境快速看见事件顺序、耗时、key、RPC endpoint 和 Multicall item 数量。
 
 Vite 文档确认：
 
@@ -30,10 +30,10 @@ Vite 文档确认：
 
 命名补充：
 
-- 当前品牌统一为 `W`，但本计划新增的调试技术接口仍保持中性命名，不绑定网站标题或 logo。
-- 控制台 prefix 使用中性 `[app-debug:<scope>]`。
-- localStorage key 使用中性 `app.debugScopes`。
-- 历史 docs 文件名和既有项目记录已由本次品牌统一改动单独处理，本计划只约束后续日志接口命名。
+- `W` 是本项目固定的统一品牌名和命名空间；未来网站标题、Logo、对外展示名称可以调整，但不会改变 `W` 在代码、localStorage、计划文档和测试样例中的统一品牌地位。
+- 控制台 prefix 使用 `[w-debug:<scope>]`。
+- localStorage key 使用 `w.debugScopes`。
+- 本计划禁止继续新增 `momo` / `momoswap` / `app.debugScopes` 作为调试命名空间；项目尚未正式上线，不需要兼容旧调试 key。
 
 ---
 
@@ -89,8 +89,8 @@ logDevEvent('swap-refresh', 'tick:start', expensivePayload());
 
 过滤方式建议：
 
-- `localStorage.app.debugScopes = '*'`：显示全部。
-- `localStorage.app.debugScopes = 'swap-refresh,multicall,rpc-selection'`：只显示指定 scope。
+- `localStorage.w.debugScopes = '*'`：显示全部。
+- `localStorage.w.debugScopes = 'swap-refresh,multicall,rpc-selection'`：只显示指定 scope。
 - 未配置时默认显示核心 scope：`swap-refresh,multicall,value-multicall,rpc-selection`。
 - `VITE_DEV_EVENT_LOG=false` 时，开发 server 也关闭编译期日志。
 
@@ -98,7 +98,7 @@ logDevEvent('swap-refresh', 'tick:start', expensivePayload());
 
 - `__DEV_EVENT_LOG__` 必须为 `false`。
 - 不允许依赖 runtime 判断隐藏日志。
-- 构建后 `dist/assets` 中不得出现 `logDevEvent`、`[app-debug:`、`app.debugScopes`、`dev-event-log`、`console.debug` 等唯一调试标记。
+- 构建后 `dist/assets` 中不得出现 `logDevEvent`、`[w-debug:`、`w.debugScopes`、`dev-event-log`、`console.debug` 等唯一调试标记。
 - 不用 `swap-refresh`、`NodeReal` 这类业务字符串做生产扫描禁用词，因为它们可能是正常业务代码或配置代码的一部分。
 
 完整 endpoint 输出规则：
@@ -246,8 +246,8 @@ git commit -m "chore: add dev event log build flag"
 测试目标：
 
 - 默认输出核心 scope。
-- `localStorage.app.debugScopes='swap-refresh'` 时只输出 `swap-refresh`。
-- `localStorage.app.debugScopes='*'` 时输出全部。
+- `localStorage.w.debugScopes='swap-refresh'` 时只输出 `swap-refresh`。
+- `localStorage.w.debugScopes='*'` 时输出全部。
 - payload function 只在 scope 命中时执行。
 - 支持完整 URL 字段，不做脱敏。
 
@@ -263,7 +263,7 @@ describe('dev event log', () => {
   });
 
   it('does not evaluate payload when scope is filtered out', () => {
-    localStorage.setItem('app.debugScopes', 'swap-refresh');
+    localStorage.setItem('w.debugScopes', 'swap-refresh');
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
     const payload = vi.fn(() => ({ url: 'https://bsc-mainnet.nodereal.io/v1/full-key' }));
 
@@ -275,7 +275,7 @@ describe('dev event log', () => {
   });
 
   it('prints full endpoint url without masking in development logs', () => {
-    localStorage.setItem('app.debugScopes', 'rpc-selection');
+    localStorage.setItem('w.debugScopes', 'rpc-selection');
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
 
     logDevEvent('rpc-selection', 'probe:completed', {
@@ -283,7 +283,7 @@ describe('dev event log', () => {
     });
 
     expect(debug).toHaveBeenCalledWith(
-      '[app-debug:rpc-selection]',
+      '[w-debug:rpc-selection]',
       'probe:completed',
       expect.objectContaining({
         url: 'https://bsc-mainnet.nodereal.io/v1/full-key',
@@ -335,7 +335,7 @@ const DEFAULT_SCOPES = new Set<DevEventScope>([
 
 function readScopeFilter(): string | undefined {
   try {
-    return window.localStorage.getItem('app.debugScopes') ?? undefined;
+    return window.localStorage.getItem('w.debugScopes') ?? undefined;
   } catch {
     return undefined;
   }
@@ -360,7 +360,7 @@ export function logDevEvent(
   if (!isScopeEnabled(scope)) return;
   const nextPayload = typeof payload === 'function' ? payload() : payload;
   // 开发环境调试用，允许输出完整 RPC URL / NodeReal key；生产构建必须剔除调用点。
-  console.debug(`[app-debug:${scope}]`, action, nextPayload ?? {});
+  console.debug(`[w-debug:${scope}]`, action, nextPayload ?? {});
 }
 ```
 
@@ -538,7 +538,7 @@ const runSwapRefresh = async () => {
 更新 `swap-page.test.tsx`：
 
 - spy `console.debug`。
-- `localStorage.app.debugScopes='swap-refresh'`。
+- `localStorage.w.debugScopes='swap-refresh'`。
 - 输入金额并推进 `200ms`。
 - 断言出现 `tick:start` 和 `tick:end`。
 
@@ -685,8 +685,8 @@ git commit -m "feat: log multicall and handler dev events"
 - 发现禁止字符串时退出 1。
 - 禁止字符串只使用唯一调试标记，避免误伤正常业务字符串：
   - `logDevEvent`
-  - `[app-debug:`
-  - `app.debugScopes`
+  - `[w-debug:`
+  - `w.debugScopes`
   - `dev-event-log`
   - `console.debug`
 
@@ -699,8 +699,8 @@ import { join } from 'node:path';
 const root = new URL('../dist/assets/', import.meta.url);
 const forbidden = [
   'logDevEvent',
-  '[app-debug:',
-  'app.debugScopes',
+  '[w-debug:',
+  'w.debugScopes',
   'dev-event-log',
   'console.debug',
 ];
@@ -775,7 +775,7 @@ git commit -m "test: assert dev logs are removed from production bundle"
 
 **Files:**
 
-- Modify: `docs/plans/2026-06-25-w-swap-refresh-performance.md`
+- Modify: `docs/plans/archive/completed/2026-06-25-w-swap-refresh-performance.md`
 - Modify: `docs/plans/README.md`
 - Maybe Modify: `docs/todo.md`
 
@@ -806,7 +806,7 @@ git commit -m "test: assert dev logs are removed from production bundle"
 Run:
 
 ```bash
-rg -n "脱敏|NodeReal key|dev event|__DEV_EVENT_LOG__|app.debugScopes" docs
+rg -n "脱敏|NodeReal key|dev event|__DEV_EVENT_LOG__|w.debugScopes|app.debugScopes" docs
 ```
 
 Expected:
@@ -817,7 +817,7 @@ Expected:
 **Step 5: Commit**
 
 ```bash
-git add docs/plans/2026-06-26-dev-event-logging.md docs/plans/2026-06-25-w-swap-refresh-performance.md docs/plans/README.md docs/todo.md
+git add docs/plans/2026-06-26-dev-event-logging.md docs/plans/archive/completed/2026-06-25-w-swap-refresh-performance.md docs/plans/README.md docs/todo.md
 git commit -m "docs: plan dev event logging"
 ```
 
@@ -877,7 +877,7 @@ npm run dev
 浏览器控制台执行：
 
 ```js
-localStorage.setItem('app.debugScopes', '*')
+localStorage.setItem('w.debugScopes', '*')
 location.reload()
 ```
 
@@ -907,7 +907,7 @@ Expected:
 - 所有业务调用点都使用 `if (__DEV_EVENT_LOG__)` 包裹。
 - 没有新增裸 `console.log` / `console.debug` 到业务代码。
 - payload 生成函数不会在 scope 过滤不命中时执行。
-- 生产构建中没有 `[app-debug:`、`logDevEvent`、`app.debugScopes`、`dev-event-log`、`console.debug` 等唯一调试标记。
+- 生产构建中没有 `[w-debug:`、`logDevEvent`、`w.debugScopes`、`dev-event-log`、`console.debug` 等唯一调试标记。
 - `rpc-selection` 开发日志允许完整 URL，不做脱敏。
 - 日志不改变 quote、price、tax、balance、allowance 的请求时序。
 - docs 中不存在过时的“NodeReal key 必须脱敏”要求。

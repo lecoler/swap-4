@@ -647,7 +647,7 @@ Expected: 文档描述与当前实现一致，没有把已完成事项留在待�
 **Step 3: Commit**
 
 ```bash
-git add docs/project-status.md docs/frontend-reuse-guide.md docs/todo.md docs/plans/README.md docs/plans/2026-06-09-w-gas-speed-settings.md
+git add docs/project-status.md docs/frontend-reuse-guide.md docs/todo.md docs/plans/README.md docs/plans/archive/completed/2026-06-09-w-gas-speed-settings.md
 git commit -m "docs: document gas speed settings plan"
 ```
 

@@ -39,16 +39,13 @@ import {
   getPoolToken,
   getLiquidityActionFlags,
   getRemoveLiquidityState,
-  getV4PositionManager,
   isNativeToken,
   isPositiveUnits,
   normalizePercentValue,
   percentOf,
-  parsePositiveInteger,
   parseTick,
   safeDecimalToUnits,
   toPercentBps,
-  trySortInfinityTokens,
   trySortV3Tokens,
   uniqueApprovalSymbols,
 } from '../../liquidity/liquidity-page-helpers';
@@ -202,11 +199,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const [v3RangeMode, setV3RangeMode] = useState<V3RangeMode>('full');
   const [v3RecommendedRangePercent, setV3RecommendedRangePercent] = useState(V3_RECOMMENDED_RANGE_PERCENT);
   const [v3CustomRangePercentInput, setV3CustomRangePercentInput] = useState('');
-  const [binCountXInput, setBinCountXInput] = useState('2');
-  const [binCountYInput, setBinCountYInput] = useState('2');
-  const [binIdSlippageInput, setBinIdSlippageInput] = useState('0');
-  const [binInitialActiveIdInput, setBinInitialActiveIdInput] = useState('8388608');
-  const [binTokenIdsInput, setBinTokenIdsInput] = useState('');
   const [queryKey, setQueryKey] = useState('');
   const [activeTab, setActiveTab] = useState<LiquidityTab>('manage');
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -238,8 +230,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const AddLiquidityPanel = useLazyComponent(activeTab === 'add', loadAddLiquidityPanel);
   const gasSettings = useGasSpeedSettings({ chainId, wallet: props.wallet });
   const batchSettings = useBatchSettings({ wallet: props.wallet });
-  // V3/V4 费率档位都需要直接横向比较；V4 的 CL/Bin 也外置为选项按钮，避免下拉隐藏池类型。
-  const showFeeTierButtons = (dexType.endsWith('-v3') || dexType.endsWith('-v4')) && feeOptions.length > 0;
+  // V3 费率档位直接横向展示，避免下拉隐藏常用费率。
+  const showFeeTierButtons = dexType.endsWith('-v3') && feeOptions.length > 0;
   const currentQueryKey = `${chainId}:${dexType}:${feeTier}:${tokenA?.address ?? ''}:${tokenB?.address ?? ''}`;
   const lastAppliedV3DefaultKey = useRef('');
   // V3 金额联动走动态 import，使用序号防止旧计算覆盖最新输入。
@@ -256,7 +248,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
   });
   const { positionLookup, reloadPosition } = useLiquidityPositionLookup({
     activeTab,
-    binTokenIdsInput,
     chainId,
     currentQueryKey,
     dexType,
@@ -327,11 +318,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
     setV3RangeMode('full');
     setV3RecommendedRangePercent(V3_RECOMMENDED_RANGE_PERCENT);
     setV3CustomRangePercentInput('');
-    setBinCountXInput('10');
-    setBinCountYInput('10');
-    setBinInitialActiveIdInput('8388608');
-    setBinIdSlippageInput('5');
-    setBinTokenIdsInput('');
     setSelectedPositionId('');
     setRemovePercent('100');
     setAmountA('');
@@ -351,10 +337,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
     initialPriceInput,
     tickLowerInput,
     tickUpperInput,
-    binCountXInput,
-    binCountYInput,
-    binInitialActiveIdInput,
-    binIdSlippageInput,
     v3AutoBudgetInput,
   ]);
 
@@ -383,15 +365,10 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const {
     canBuildV2Action,
     canBuildV3Action,
-    canBuildV4Action,
-    canBuildPancakeV4Action,
-    canBuildV4ClAction,
     canBuildClRangeAction,
-    canBuildBinAction,
     canManageLiquidity,
     canAddLiquidity,
     v3PoolNeedsInitialization,
-    v4PoolNeedsInitialization,
     v2PoolNeedsInitialization,
   } = getLiquidityActionFlags({
     selectedConfig,
@@ -408,7 +385,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const hasInsufficientLiquidityBalance =
     hasValidLiquidityAmounts &&
     (isAmountGreaterThanBalance(amountA, tokenABalance, tokenA?.decimals) || isAmountGreaterThanBalance(amountB, tokenBBalance, tokenB?.decimals));
-  const missingInitialPrice = Boolean((v3PoolNeedsInitialization || (v4PoolNeedsInitialization && canBuildV4ClAction)) && !initialPriceInput.trim());
+  const missingInitialPrice = Boolean(v3PoolNeedsInitialization && !initialPriceInput.trim());
   const addLiquidityButtonState = getAddLiquidityButtonState({
     tokenA,
     tokenB,
@@ -442,47 +419,22 @@ export function LiquidityPage(props: LiquidityPageProps) {
           : t('liquidity.approveTokens', { symbols: pendingAddLiquidityApproval.approvalSymbols.join(' / ') }),
       }
     : addLiquidityButtonState;
-  const v4PositionManager = getV4PositionManager(selectedConfig, selectedFeeTier);
-  const approvalSpender = canBuildV4Action
-    ? v4PositionManager
-    : canBuildV3Action
-      ? selectedConfig?.positionManager
-      : selectedConfig?.router;
+  const approvalSpender = canBuildV3Action ? selectedConfig?.positionManager : selectedConfig?.router;
   const buildAddLiquidityApprovals = (): LiquidityApprovalRequest[] => {
     if (!tokenA || !tokenB || !approvalSpender) return [];
     const approvals: LiquidityApprovalRequest[] = [];
-    const permit2 = canBuildV4Action ? selectedConfig?.pancakeInfinity?.permit2 ?? selectedConfig?.permit2 : undefined;
     if (!isNativeToken(tokenA)) {
       const amount = BigInt(decimalToUnits(amountA, tokenA.decimals));
-      approvals.push({ token: tokenA.address, spender: permit2 ?? approvalSpender, amount });
-      if (permit2) {
-        approvals.push({
-          type: 'permit2',
-          token: tokenA.address,
-          permit2,
-          spender: approvalSpender,
-          amount,
-        });
-      }
+      approvals.push({ token: tokenA.address, spender: approvalSpender, amount });
     }
     if (!isNativeToken(tokenB)) {
       const amount = BigInt(decimalToUnits(amountB, tokenB.decimals));
-      approvals.push({ token: tokenB.address, spender: permit2 ?? approvalSpender, amount });
-      if (permit2) {
-        approvals.push({
-          type: 'permit2',
-          token: tokenB.address,
-          permit2,
-          spender: approvalSpender,
-          amount,
-        });
-      }
+      approvals.push({ token: tokenB.address, spender: approvalSpender, amount });
     }
     return approvals;
   };
   const v3SortedTokens = canBuildV3Action ? trySortV3Tokens(tokenA, tokenB, selectedConfig?.wrappedNative) : undefined;
-  const v4SortedTokens = canBuildV4Action ? trySortInfinityTokens(tokenA, tokenB) : undefined;
-  const initialPriceTokens = v3PoolNeedsInitialization ? v3SortedTokens : canBuildV4ClAction && v4PoolNeedsInitialization ? v4SortedTokens : undefined;
+  const initialPriceTokens = v3PoolNeedsInitialization ? v3SortedTokens : undefined;
   const useInvertedV3InitialPrice = Boolean(canBuildV3Action && v3PoolNeedsInitialization && v3InitialPriceInverted);
   const displayedInitialPriceInput = useInvertedV3InitialPrice ? formatInvertedPriceInput(initialPriceInput) : initialPriceInput;
   const initialPriceToken0Usd = initialPriceTokens ? priceForToken(liquidityPrices, initialPriceTokens.token0, selectedConfig?.wrappedNative) : undefined;
@@ -605,8 +557,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const hasValidRemovePercent = removePercentBps > 0;
   const removeReceiveAmount0 = formatPercentTokenAmount(positionLookup.result?.withdrawable0, poolToken0, removePercentBps);
   const removeReceiveAmount1 = formatPercentTokenAmount(positionLookup.result?.withdrawable1, poolToken1, removePercentBps);
-  // V3/V4 管理区固定展示预计获得框；V4 暂无可撤出数量估算时使用占位，避免撤出按钮上方布局跳动。
-  const shouldShowRemoveReceiveCard = Boolean(removeReceiveAmount0 || removeReceiveAmount1 || canBuildV3Action || canBuildV4Action);
+  // V3 管理区固定展示预计获得框，避免撤出按钮上方布局跳动。
+  const shouldShowRemoveReceiveCard = Boolean(removeReceiveAmount0 || removeReceiveAmount1 || canBuildV3Action);
   const hasExistingPosition = Boolean(positionLookup.result?.hasPosition);
   // 已有仓位结果刷新详情时保留摘要展示，只在首次读取且没有结果时显示整块 loading，避免 V3 二段查询闪烁。
   const isInitialPositionLoading = positionLookup.loading && !positionLookup.result;
@@ -631,15 +583,10 @@ export function LiquidityPage(props: LiquidityPageProps) {
     positionError: positionLookup.error,
     canManageLiquidity,
     canBuildV3Action,
-    canBuildV4ClAction,
-    canBuildBinAction,
-    canBuildPancakeV4Action,
-    poolKind: selectedFeeTier?.poolKind,
     poolStatus: poolLookup.result?.status,
     hasPosition: hasExistingPosition,
     hasValidRemovePercent,
     selectedPositionId,
-    binAmounts: positionLookup.result?.binAmounts,
     labels: {
       selectToken: t('liquidity.submitSelectToken'),
       connectWallet: t('liquidity.submitConnectWallet'),
@@ -649,7 +596,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
       removeNoPosition: t('liquidity.removeNoPosition'),
       removeInvalidPercent: t('liquidity.removeInvalidPercent'),
       removeSelectPosition: t('liquidity.removeSelectPosition'),
-      removeInputBinTokenIds: t('liquidity.removeInputBinTokenIds'),
       removeLiquidity: t('liquidity.removeLiquidity'),
     },
   });
@@ -947,7 +893,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
       const tickLower = canBuildClRangeAction ? parseTick(tickLowerInput) : undefined;
       const tickUpper = canBuildClRangeAction ? parseTick(tickUpperInput) : undefined;
       let initialSqrtPriceX96: string | undefined;
-      if (v3PoolNeedsInitialization || (v4PoolNeedsInitialization && canBuildV4ClAction)) {
+      if (v3PoolNeedsInitialization) {
         if (!initialPriceTokens || !initialPriceInput.trim()) {
           setError(t('liquidity.initialPriceRequired'));
           return { status: '' };
@@ -958,40 +904,13 @@ export function LiquidityPage(props: LiquidityPageProps) {
           initialPriceTokens.token1,
         ).toString();
       }
-      const { resolveLiquidityApprovalTxs, submitLiquidityTx, submitLiquidityTxAndWait } = await import('../../liquidity/liquidity-transactions');
-      if (v4PoolNeedsInitialization) {
-        const initTx = await adapter.buildInitializePoolTx?.({
-          chainId,
-          dexType,
-          tokenA,
-          tokenB,
-          fee: selectedFeeTier?.fee,
-          poolKind: selectedFeeTier?.poolKind,
-          account: wallet.account,
-          initialSqrtPriceX96,
-          activeId: selectedFeeTier?.poolKind === 'Bin' ? parsePositiveInteger(binInitialActiveIdInput) : undefined,
-        });
-        if (!initTx) throw new Error(t('liquidity.adapterUnavailable'));
-        setStatus(labels.initializingPool);
-        await submitLiquidityTxAndWait(wallet, initTx, { gasOverrides });
-        const initializedPool = await adapter.getPool({
-          chainId,
-          dexType,
-          tokenA,
-          tokenB,
-          fee: selectedFeeTier?.fee,
-          poolKind: selectedFeeTier?.poolKind,
-        });
-        setPoolLookup({ loading: false, result: initializedPool });
-        setStatus(labels.submitting);
-      }
+      const { resolveLiquidityApprovalTxs, submitLiquidityTx } = await import('../../liquidity/liquidity-transactions');
       const tx = await adapter.buildAddLiquidityTx({
         chainId,
         dexType,
         tokenA,
         tokenB,
         fee: selectedFeeTier?.fee,
-        poolKind: selectedFeeTier?.poolKind,
         tickLower,
         tickUpper,
         account: wallet.account,
@@ -999,9 +918,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
         amountB,
         slippageBps,
         initialSqrtPriceX96,
-        binCountX: canBuildBinAction ? parsePositiveInteger(binCountXInput) : undefined,
-        binCountY: canBuildBinAction ? parsePositiveInteger(binCountYInput) : undefined,
-        idSlippage: canBuildBinAction ? parsePositiveInteger(binIdSlippageInput) ?? 0 : undefined,
       });
       const approvals = buildAddLiquidityApprovals();
       const approvalTxs = await resolveLiquidityApprovalTxs(wallet, approvals);
@@ -1038,12 +954,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
       setActionError(t('liquidity.actionMissingInput'));
       return;
     }
-    if ((canBuildV3Action || canBuildV4ClAction) && !selectedPositionId) {
+    if (canBuildV3Action && !selectedPositionId) {
       setActionError(t('liquidity.positionIdRequired'));
-      return;
-    }
-    if (canBuildPancakeV4Action && selectedFeeTier?.poolKind === 'Bin' && !positionLookup.result?.binAmounts?.length) {
-      setActionError(t('liquidity.binTokenIdsRequired'));
       return;
     }
     const wallet = props.wallet;
@@ -1057,21 +969,17 @@ export function LiquidityPage(props: LiquidityPageProps) {
         tokenA,
         tokenB,
         fee: selectedFeeTier?.fee,
-        poolKind: selectedFeeTier?.poolKind,
         account: wallet.account,
         positionId: selectedPositionId || undefined,
         percentBps,
         slippageBps,
-        liquidityRaw: canBuildV4Action ? positionLookup.result?.lpBalance : undefined,
-        binIds: canBuildBinAction ? positionLookup.result?.binIds : undefined,
-        binAmounts: canBuildBinAction ? positionLookup.result?.binAmounts : undefined,
       });
       const { submitLiquidityTx, submitLiquidityTxWithApprovals, submitLiquidityTxWithApprovalsAndWait } = await import('../../liquidity/liquidity-transactions');
       const lpBalance = BigInt(positionLookup.result?.lpBalance ?? '0');
       const approvals = selectedConfig?.router && poolLookup.result?.poolAddress
         ? [{ token: poolLookup.result.poolAddress, spender: selectedConfig.router, amount: percentOf(lpBalance, percentBps) }]
         : [];
-      const shouldAutoBurnEmptyPosition = percentBps === 10_000 && Boolean(selectedPositionId) && (canBuildV3Action || canBuildV4ClAction);
+      const shouldAutoBurnEmptyPosition = percentBps === 10_000 && Boolean(selectedPositionId) && canBuildV3Action;
       const result = shouldAutoBurnEmptyPosition
         ? await submitLiquidityTxWithApprovalsAndWait(wallet, tx, approvals, { gasOverrides })
         : await submitLiquidityTxWithApprovals(wallet, tx, approvals, { gasOverrides });
@@ -1085,7 +993,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
             tokenA,
             tokenB,
             fee: selectedFeeTier?.fee,
-            poolKind: selectedFeeTier?.poolKind,
             account: wallet.account,
             positionId: selectedPositionId,
           });
@@ -1122,7 +1029,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
         tokenA,
         tokenB,
         fee: selectedFeeTier?.fee,
-        poolKind: selectedFeeTier?.poolKind,
         account: wallet.account,
         positionId: selectedPositionId,
       });
@@ -1253,10 +1159,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
             poolLoading={poolLookup.loading}
             poolError={poolLookup.error}
             canBuildClRangeAction={canBuildClRangeAction}
-            canBuildBinAction={canBuildBinAction}
             canBuildV3Action={canBuildV3Action}
-            canBuildV4ClAction={canBuildV4ClAction}
-            v4PoolNeedsInitialization={v4PoolNeedsInitialization}
             initialPriceTokens={initialPriceTokens}
             initialPriceInput={displayedInitialPriceInput}
             initialPriceInverted={useInvertedV3InitialPrice}
@@ -1277,10 +1180,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
             autoBudgetDisabledReason={canBuildV3Action && !canUseV3AutoBudget ? t('liquidity.autoBudgetUnavailable') : undefined}
             tickLowerInput={tickLowerInput}
             tickUpperInput={tickUpperInput}
-            binCountXInput={binCountXInput}
-            binCountYInput={binCountYInput}
-            binInitialActiveIdInput={binInitialActiveIdInput}
-            binIdSlippageInput={binIdSlippageInput}
             amountA={amountA}
             amountB={amountB}
             tokenABalance={tokenABalance}
@@ -1319,10 +1218,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
               setPriceUpperInput('');
               setTickUpperInput(value);
             }}
-            onBinCountXInput={setBinCountXInput}
-            onBinCountYInput={setBinCountYInput}
-            onBinInitialActiveIdInput={setBinInitialActiveIdInput}
-            onBinIdSlippageInput={setBinIdSlippageInput}
             onSubmit={() => void submitAddLiquidity()}
           />
         ) : activeTab === 'add' ? (
@@ -1426,8 +1321,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
               RemoveLiquidityCard ? (
                 <RemoveLiquidityCard
                   canBuildV3Action={canBuildV3Action}
-                  canBuildV4ClAction={canBuildV4ClAction}
-                  canBuildBinAction={canBuildBinAction}
                   hasWallet={Boolean(props.wallet)}
                   liquiditySubmitting={liquiditySubmitting}
                   collectFeesSubmitting={collectFeesSubmitting}
@@ -1436,7 +1329,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
                   shouldShowRemoveReceiveCard={shouldShowRemoveReceiveCard}
                   shouldShowActionStatus={shouldShowActionStatus}
                   selectedPositionId={selectedPositionId}
-                  binTokenIdsInput={binTokenIdsInput}
                   positionIds={positionLookup.result?.positionIds}
                   poolToken0={poolToken0}
                   poolToken1={poolToken1}
@@ -1452,7 +1344,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
                   actionHash={actionHash}
                   actionError={actionError}
                   onSelectedPositionId={setSelectedPositionId}
-                  onBinTokenIdsInput={setBinTokenIdsInput}
                   onRemovePercent={setRemovePercent}
                   onCollectFees={() => void submitCollectFees()}
                   onRemoveLiquidity={() => void submitRemoveLiquidity()}

@@ -34,10 +34,10 @@ describe('liquidity adapter registry', () => {
   });
 
   it('passes chainId into registered loaders', async () => {
-    const loader = vi.fn(async () => adapter('uniswap-v4'));
-    registerLiquidityAdapter('uniswap-v4', loader);
+    const loader = vi.fn(async () => adapter('pancake-v3'));
+    registerLiquidityAdapter('pancake-v3', loader);
 
-    await expect(loadLiquidityAdapter('uniswap-v4', 56)).resolves.toMatchObject({ dexType: 'uniswap-v4' });
+    await expect(loadLiquidityAdapter('pancake-v3', 56)).resolves.toMatchObject({ dexType: 'pancake-v3' });
 
     expect(loader).toHaveBeenCalledWith(56);
   });
@@ -48,9 +48,9 @@ describe('liquidity adapter registry', () => {
   });
 
   it('throws when an adapter is not registered', async () => {
-    unregisterLiquidityAdapter('uniswap-v4');
+    unregisterLiquidityAdapter('pancake-v3');
 
-    await expect(loadLiquidityAdapter('uniswap-v4')).rejects.toThrow('not registered');
+    await expect(loadLiquidityAdapter('pancake-v3')).rejects.toThrow('not registered');
   });
 
   it('can unregister a dexType adapter', async () => {

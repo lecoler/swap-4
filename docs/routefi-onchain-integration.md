@@ -1,6 +1,6 @@
 # RouteFi Onchain CA 接入说明
 
-更新时间：2026-06-22
+更新时间：2026-06-26
 
 本文档整理自 `docs/ca.html`，作为 W 当前最新的普通兑换询价与交易接入规范。旧 RouteFi Java 后端 API 询价方案已经弃用；后续普通兑换应改为前端直连 RouteFi Onchain V1 的 `QuoteEngine` 和 `SwapExecutor`。路线协议、池地址、`venueKey` 和 `adapterData` 展示细节见 `docs/routefi-protocol-pool-display.md`。
 
@@ -12,7 +12,7 @@
 | 交易 | 用户钱包直接调用 `SwapExecutor` |
 | 授权 | 前端检查 ERC20 `allowance` 是否覆盖本次所需输入；不足时向 `SwapExecutor` 授权 `uint256.max` |
 | 界面预估 | RouteFi 输入上方/下方的预估展示值按方向做 0.8% 偏移：接收侧上浮、支付侧下调；该偏移只影响输入框显示，不影响 quote、`amountOutMin`、`maxAmountIn`、授权数量或交易 calldata |
-| 后端角色 | 不参与前端报价、路由、签名或提交交易；仅在后台扫块、测试池子、自动注册合格 V4 池 |
+| 后端角色 | 不在本项目范围内；当前项目仅负责前端和 Handler 合约，普通兑换由前端直连链上合约完成 |
 | 旧 API | `/v1/quote`、`/v1/swap-preview`、`/v1/signed-quote`、`/v1/signed-multihop-quote` 全部弃用 |
 
 ## BSC 硬编码配置
@@ -55,7 +55,7 @@
 
 ### Native / Wrapped Native 直连限制
 
-RouteFi Onchain 当前不支持原生主币与 wrapped native 的直接互转，例如 `BNB <-> WBNB`。该场景已由前端按链级 `wrappedNative` 配置短路，直接调用标准 WETH9 `deposit()` / `withdraw(uint256)`，不进入 `QuoteEngine` / `SwapExecutor`，实现计划见 `docs/plans/2026-06-20-w-native-wrap-unwrap.md`。
+RouteFi Onchain 当前不支持原生主币与 wrapped native 的直接互转，例如 `BNB <-> WBNB`。该场景已由前端按链级 `wrappedNative` 配置短路，直接调用标准 WETH9 `deposit()` / `withdraw(uint256)`，不进入 `QuoteEngine` / `SwapExecutor`，实现计划见 `docs/plans/archive/completed/2026-06-20-w-native-wrap-unwrap.md`。
 
 ## Native / Wrapped Native 直连交易
 
@@ -130,7 +130,7 @@ Mode B 不传 route，交易里由 `SwapExecutor` 调 `QuoteEngine.quoteBest...`
 
 ## 新开盘池子
 
-后台 Launch Fast 会扫新 V4 / Infinity 池，测试合格后自动注册。前端不要注册池，也不要提交 pool 注册交易。
+外部 RouteFi 服务可能存在新池发现或注册流程，但不属于当前 W 前端+Handler 项目的交付范围。前端不要注册池，也不要提交 pool 注册交易。
 
 用户刚打开新盘时可能遇到：
 

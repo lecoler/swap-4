@@ -1,12 +1,14 @@
-# W 后端与链上接入检查
+# W 前端直连链上与旧后端弃用边界
 
-更新时间：2026-06-25
+更新时间：2026-06-26
 
 ## 当前状态
 
 普通兑换的当前最新接入标准是 RouteFi Onchain V1，详见 `docs/routefi-onchain-integration.md` 和原始参考 `docs/ca.html`。
 
 旧 RouteFi Java 后端 API 询价/签名方案已经弃用，相关前端 client、quote source、token list 调用和开发代理已移除。普通兑换不再通过 Java 后端获取 preview quote、签名路由或可提交 calldata，而是由前端直接调用链上 `QuoteEngine` 和 `SwapExecutor`。
+
+本项目当前范围仅包含静态前端和 `contracts/Handler.sol` 合约；不规划生产后端部署，也不把 `docs/ca.html` 中提到的后台扫块、池子测试或自动注册服务作为本项目交付内容。
 
 ## 当前使用方案：RouteFi Onchain V1
 
@@ -16,7 +18,7 @@
 | 普通兑换交易 | `SwapExecutor` 钱包交易 | 用户钱包直接向 `SwapExecutor` 发交易 |
 | ERC20 授权 | 前端读取 `allowance`，不足时 approve `uint256.max` | spender 是 `SwapExecutor`，是否不足仍按本次所需输入判断 |
 | BNB 输入 | `ZERO_ADDRESS` + tx `value` | BNB 用 `0x0000000000000000000000000000000000000000` 表示 |
-| 后端角色 | 后台服务 | 扫块、测试池子、自动注册合格 V4 池，不参与前端报价/签名/提交 |
+| 后端角色 | 不在本项目范围内 | 本项目不部署生产后端；普通兑换、Handler 价格和测税均由前端通过链上调用完成 |
 
 当前生产可用链：
 
@@ -66,12 +68,13 @@
 - `QuoteEngine` 的 quote 函数不是 `view`，前端必须用 static call，不要发送 quote 交易。
 - BNB 使用 `ZERO_ADDRESS`；ERC20 输入先检查 `allowance` 是否覆盖本次所需输入，不足时 approve `SwapExecutor` 到 `uint256.max`。
 - `BNB / WBNB / USDT / USDC` 是当前 base token；两个 token 都不是 base token 时提示 `TOKEN_TO_TOKEN_NOT_ALLOWED`。
-- 新开盘池子只做 quote 轮询，不由前端注册池。
+- 新开盘池子只做 quote 轮询，不由前端注册池；后台注册逻辑不属于本项目前端+Handler 范围。
 - FourMeme / Flap 内盘报价和交易仍由前端直连各自合约，不回退旧 RouteFi Java API。
 - FourMeme / OpenFour / Flap 池子类型判断统一使用 Handler `detectTokenPoolTypes`；前端不再读取或缓存 token `owner()`，Handler 确认后才读取 `_tokenInfos`、OpenFour `tokens()` / `tokenPhase()` 或 Flap `getTokenV7` 做募集币校正。
 - Swap 当前 USD 现价统一使用 Handler `getTokenPrices` 的 `eth_call` 批量结果；该方法不是 `view`，但已通过 BSC 样本验证可作为普通 Multicall3 `aggregate3` item 由 `queueReadMulticall` 包装，调用方仍不得发送真实交易。
 - Handler `simulateTokenTaxes` 只允许前端用 `eth_call/staticCall` 调用；当前前端显式传入 `0.001 BNB` value，暂不走合约预充值路径；结果只作为交易详情参考，不参与滑点保护、按钮阻断或交易 calldata。
 - GoPlus、Handler 当前价、Handler 测税、GeckoTerminal K 线接口与 RouteFi Onchain 询价解耦，失败时不阻塞普通询价。
+- 普通 Swap 最优报价完全交由 RouteFi / Handler 合约能力处理，前端不做多源最优报价竞价。
 
 ## 已知边界
 

@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-06-25
+更新时间：2026-06-26
 
 本文档用于记录当前项目已经沉淀的统一组件、hooks 和工具方法。新增页面、弹层或业务流程前，应先检查本文档，优先复用既有能力，避免在页面内重复实现相同交互、状态和交易流程。
 
@@ -64,10 +64,10 @@
 
 | Hook | 路径 | 复用场景 | 当前主要使用位置 |
 | --- | --- | --- | --- |
-| `useLiquidityDexSelection` | `src/liquidity/use-liquidity-dex-selection.ts` | 根据链和配置维护 DEX、版本和费率选择；当前只暴露 `enabled=true` 的 V2/V3 配置，V4 / Pancake Infinity 配置暂时保留但不展示 | `LiquidityPage` |
+| `useLiquidityDexSelection` | `src/liquidity/use-liquidity-dex-selection.ts` | 根据链和配置维护 DEX、版本和费率选择；当前只保留并暴露 V2/V3 配置 | `LiquidityPage` |
 | `useLiquidityTokenRegistry` | `src/liquidity/use-liquidity-token-registry.ts` | 合并内置、自定义和当前池代币，并提供代币解析 | `LiquidityPage` |
 | `useLiquidityPoolLookup` | `src/liquidity/use-liquidity-pool-lookup.ts` | 按 DEX、版本、代币和费率查询池地址与池状态，并支持交易成功后手动刷新 | `LiquidityPage` |
-| `useLiquidityPositionLookup` | `src/liquidity/use-liquidity-position-lookup.ts` | 查询钱包在 V2/V3/V4/Infinity 下的仓位、余额和可管理状态；V4 CL / Pancake Infinity Bin 自动发现能力保留，但当前 V4 入口已临时隐藏；支持交易成功后手动刷新 | `LiquidityPage` |
+| `useLiquidityPositionLookup` | `src/liquidity/use-liquidity-position-lookup.ts` | 查询钱包在 V2/V3 下的仓位、余额和可管理状态；支持交易成功后手动刷新 | `LiquidityPage` |
 | `useLiquidityTokenBalances` | `src/liquidity/use-liquidity-token-balances.ts` | 读取流动性代币 A/B 的钱包余额，并复用钱包层缓存、Multicall、回退逻辑和手动刷新 | `LiquidityPage` |
 | `useLiquiditySubmit` | `src/liquidity/use-liquidity-submit.ts` | 统一维护流动性提交状态、hash、错误格式化和提交中状态 | `LiquidityPage` |
 
@@ -83,8 +83,8 @@
 | --- | --- | --- | --- |
 | `isNativeToken` | `src/liquidity/liquidity-page-helpers.ts` | 判断原生币地址 | `LiquidityPage`、流动性交易流程 |
 | `toPercentBps`、`normalizePercentValue`、`formatPercentValue`、`percentOf` | `src/liquidity/liquidity-page-helpers.ts` | 百分比输入、显示和移除流动性比例计算 | `LiquidityPage` |
-| `parseTick`、`parsePositiveInteger`、`parsePositiveIntegerList` | `src/liquidity/liquidity-page-helpers.ts` | V3/V4 tick、Infinity Bin id 输入解析 | `LiquidityPage` |
-| `getAmountsForLiquidity` | `src/liquidity/math/ticks.ts` | 按当前价格、tick 区间和 liquidity 估算 V3/CL 仓位可撤出的 token0/token1 全量 | V3/V4 流动性 adapter、预计获得展示 |
+| `parseTick`、`parsePositiveInteger` | `src/liquidity/liquidity-page-helpers.ts` | V3 tick 和仓位 ID 等正整数输入解析 | `LiquidityPage` |
+| `getAmountsForLiquidity` | `src/liquidity/math/ticks.ts` | 按当前价格、tick 区间和 liquidity 估算 V3 仓位可撤出的 token0/token1 全量 | V3 流动性 adapter、预计获得展示 |
 | `getFullRangeTicks`、`priceToUsableTick`、`tickToHumanPrice` | `src/liquidity/math/tick-price.ts` | 轻量 tick 范围、价格输入转 tick、当前 tick 转用户可读 `1 token0 = ? token1` 价格 | `LiquidityPage` V3 价格区间编辑器、`v3-simple-add-flow` |
 | `calculateV3AutoAmounts`、`calculateV3AutoAmountsFromUsdBudget` | `src/liquidity/math/v3-auto-amounts.ts` | 按 V3 当前 tick 和价格区间联动总预算/token0/token1；总预算模式需要双币 USD 价格，单边代币数量模式可在无 USD 价格的新池中计算另一边；页面输入时动态加载，避免拖慢流动性页首个 chunk | `LiquidityPage` V3 添加流动性三方联动输入 |
 | `V3_RECOMMENDED_RANGE_PERCENT`、`V3_RANGE_PRESET_PERCENTS`、`getDefaultV3RangeMode`、`shouldUseCompactV3AddFlow` | `src/liquidity/v3-simple-add-flow.ts` | V3 简化加池默认策略、固定快捷比例和模式判断；当前池价可用时默认 50%，自定义百分比限制在 `(0,100]` 并复用推荐区间计算，否则回退全区间 | `LiquidityPage`、`V3SimpleRangeSelector` |
@@ -92,12 +92,10 @@
 | `matchesPoolAddress`、`getPoolToken` | `src/liquidity/liquidity-page-helpers.ts` | 池地址、池代币匹配 | `LiquidityPage` |
 | `formatRawTokenAmount`、`formatTokenAmount`、`formatPercentTokenAmount` | `src/liquidity/liquidity-page-helpers.ts` | 链上原始数量格式化 | `LiquidityPage` |
 | `getPoolReserveForToken`、`calculateV2CounterAmount`、`calculateInitialPrice` | `src/liquidity/liquidity-page-helpers.ts` | V2 反向数量估算、初始价格计算 | `LiquidityPage` |
-| `trySortV3Tokens`、`trySortInfinityTokens` | `src/liquidity/liquidity-page-helpers.ts` | 按协议规则排序代币 | `LiquidityPage`、流动性交易流程 |
-| `getV4PositionManager`、`getFeeTierValue`、`getDexVersionLabel` | `src/liquidity/liquidity-page-helpers.ts` | 协议配置解析和展示 | `LiquidityPage` |
+| `trySortV3Tokens` | `src/liquidity/liquidity-page-helpers.ts` | 按 V3 协议规则排序代币 | `LiquidityPage`、流动性交易流程 |
+| `getFeeTierValue`、`getDexVersionLabel` | `src/liquidity/liquidity-page-helpers.ts` | 协议配置解析和展示 | `LiquidityPage` |
 | `uniqueApprovalSymbols` | `src/liquidity/liquidity-page-helpers.ts` | 授权代币文案去重 | `LiquidityPage` |
 | `getLiquidityActionFlags`、`getAddLiquidityButtonState`、`getRemoveLiquidityState` | `src/liquidity/liquidity-page-helpers.ts` | 流动性操作状态、添加/移除按钮禁用原因、管理卡片和添加快捷入口显示状态 | `LiquidityPage` |
-| `getPancakeBinTokenId`、`mapPancakeBinApiRowsToTokenIds`、`fetchPancakeBinPositionRowsByOwner` | `src/liquidity/adapters/v4/pancake-bin-position-api.ts` | Pancake Infinity Bin 自动发现：用 explorer API 的 `poolId/binId` 映射 ERC1155 tokenId，再由 adapter 继续链上校验 | `PancakeInfinityAdapter` |
-| `scanV4NftPositionIdsByOwner` | `src/liquidity/adapters/v4/v4-nft-position-scanner.ts` | V4 CL 自动发现：用 `nextTokenId + ownerOf` 扫描当前钱包 NFT 候选仓位，adapter 再校验 PoolKey 和 liquidity | `PancakeInfinityAdapter`、`UniswapV4Adapter` |
 
 ## 市场数据工具
 
@@ -152,9 +150,9 @@
 
 | 候选项 | 建议落点 | 原因 |
 | --- | --- | --- |
-| `ManageLiquidityPanel` | `src/liquidity/components/ManageLiquidityPanel.tsx` | 管理 tab 面板包含查询结果、移除、V3 领取收益、V4 领取手续费和空仓位销毁，后续应从页面编排中拆出 |
+| `ManageLiquidityPanel` | `src/liquidity/components/ManageLiquidityPanel.tsx` | 管理 tab 面板包含查询结果、移除、V3 领取收益和空仓位销毁，后续应从页面编排中拆出 |
 
-V3 添加流动性简化流程已落地；V4 / Pancake Infinity 管理和添加入口已临时隐藏，V4/Bin range 输入抽取仍暂缓，详见 `docs/todo.md`。
+V3 添加流动性简化流程已落地；V4 / Pancake Infinity 流动性管理已废弃并从代码移除，后续不要把旧 V4 adapter 或 Bin 输入重新作为复用候选。
 
 ## 文档维护规则
 

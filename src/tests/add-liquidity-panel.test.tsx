@@ -34,10 +34,6 @@ function defaultProps() {
     onPriceUpperInput: vi.fn(),
     onTickLowerInput: vi.fn(),
     onTickUpperInput: vi.fn(),
-    onBinCountXInput: vi.fn(),
-    onBinCountYInput: vi.fn(),
-    onBinInitialActiveIdInput: vi.fn(),
-    onBinIdSlippageInput: vi.fn(),
   };
 }
 

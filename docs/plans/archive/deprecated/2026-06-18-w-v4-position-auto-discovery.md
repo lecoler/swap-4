@@ -1,6 +1,8 @@
 # W V4 Position Auto Discovery Implementation Plan
 
-**Status:** 已执行。Pancake Infinity Bin 已接 Pancake explorer API 自动发现并链上校验；Pancake Infinity CL / Uniswap V4 CL 已接 `nextTokenId + ownerOf` 扫描器并链上校验；页面层保留手动 ID 输入作为兜底。
+**Status:** 已废弃归档。Pancake Infinity Bin / V4 CL 自动发现曾经实现过，但当前已决定放弃 V4 / Pancake Infinity 流动性管理，相关代码、测试、配置和 UI 已移除。本文仅保留为历史记录，不再作为待执行计划或恢复依据。
+
+> **Deprecated Boundary:** 当前项目只保留 V2/V3 流动性管理。不要依据本文恢复 `src/liquidity/adapters/v4/*`、Bin API、V4 NFT 扫描或 V4 流动性 UI，除非有新的明确计划推翻该决策。
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 

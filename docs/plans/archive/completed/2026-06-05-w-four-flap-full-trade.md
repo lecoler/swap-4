@@ -1,6 +1,8 @@
 # W Four/Flap 内盘完整交易接入计划
 
-更新时间：2026-06-25
+更新时间：2026-06-26
+
+**Status:** 已完成。FourMeme / OpenFour / Flap 内盘核心报价、募集币校正、交易提交、授权、交易明细与基础回归已落地；真实样本边界由用户遇到具体案例后再自行补充，不纳入当前待办计划。
 
 > 2026-06-25 当前口径：早期“前端读取 token `owner()` 判断 FourMeme / Flap”的方案已被 `contracts/Handler.sol` 的 `detectTokenPoolTypes` 取代。前端 token metadata 不再读取或缓存 `ownerAddress`；本计划中涉及 owner 本地检测的段落仅作为历史背景保留，不再作为后续执行依据。
 

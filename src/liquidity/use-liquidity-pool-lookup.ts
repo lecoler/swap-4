@@ -55,7 +55,6 @@ export function useLiquidityPoolLookup(options: UseLiquidityPoolLookupOptions) {
           tokenA,
           tokenB,
           fee: options.selectedFeeTier?.fee,
-          poolKind: options.selectedFeeTier?.poolKind,
         }),
       )
       .then((result) => {
@@ -75,7 +74,6 @@ export function useLiquidityPoolLookup(options: UseLiquidityPoolLookupOptions) {
     options.dexType,
     options.queryKey,
     options.selectedFeeTier?.fee,
-    options.selectedFeeTier?.poolKind,
     options.tokenA,
     options.tokenB,
     refreshNonce,

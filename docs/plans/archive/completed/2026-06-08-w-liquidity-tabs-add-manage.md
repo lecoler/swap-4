@@ -1,5 +1,7 @@
 # W Liquidity Tabs Add/Manage Implementation Plan
 
+> **Current Boundary (2026-06-26):** 本计划已完成。当前项目只保留 V2/V3 流动性管理；本文中 V4 / Pancake Infinity / Bin 的历史描述不再作为有效需求，相关代码已移除。
+
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
 **Goal:** 将流动性页面重构为 `管理流动性 / 添加流动性` 双 tab 布局，共享同一组 DEX、费率和代币选择状态，让添加流动性无需先查询，管理流动性负责查询仓位、撤出和领取收益。
@@ -15,8 +17,8 @@
 - 已实现添加 tab 不点击查询也直接展示添加表单，并后台查询池子状态。
 - 已保留管理 tab 的手动查询和仓位管理能力。
 - 已删除旧 `actionMode` 跳转卡片逻辑和旧样式。
-- 已实现重新选择 DEX / 费率 / 代币时保留当前 tab，并清空旧查询、仓位、金额、tick、bin 与交易状态。
-- 已接入 V3 / V4 CL 撤出 100% 后自动尝试清理空仓位；清理失败不会覆盖撤出成功状态。
+- 已实现重新选择 DEX / 费率 / 代币时保留当前 tab，并清空旧查询、仓位、金额、tick 与交易状态。
+- 已接入 V3 撤出 100% 后自动尝试清理空仓位；清理失败不会覆盖撤出成功状态。
 - 已补充三语国际化与回归测试。
 - 执行时验证：`npm run test:unit` 通过 374 条测试，`npm run build` 通过。
 - 2026-06-09 复验：`npm run test:unit` 通过 382 条测试，`npm run build` 通过。
@@ -45,10 +47,10 @@
   - 无仓位时展示空状态。
   - 池子不存在时展示不可管理状态。
 - 不单独展示“销毁空仓位”主入口。
-- 当 V3 / V4 CL 撤出比例为 100% 时，系统自动尝试清理空仓位。
+- 当 V3 撤出比例为 100% 时，系统自动尝试清理空仓位；历史 V4 CL 相关清理逻辑已随 V4 流动性管理废弃。
 - 如果清理空仓位失败但撤出成功，不应把主流程标记为失败；应优先反馈“流动性已撤出”。
 - V2 不存在 NFT 仓位，不展示或执行 burn。
-- Pancake Infinity Bin 是否支持自动清理需要按 adapter 能力判断，不能盲目执行。
+- Pancake Infinity Bin 相关清理逻辑已废弃，不再作为当前执行依据。
 - 全部新增文案必须接入英文、简体中文、繁体中文国际化。
 - 代码中新增复杂逻辑需要添加简体中文注释，说明产品意图或协议差异。
 
@@ -67,8 +69,7 @@
 - `src/liquidity/adapters/**`
   - V2 使用 router `addLiquidity / removeLiquidity`。
   - V3 当前添加走 `mint`，撤出走 `decreaseLiquidity`。
-  - V4 CL 当前添加走 mint 风格的 `modifyLiquidities`，撤出走 decrease 风格 payload。
-  - Pancake Infinity Bin 有单独 Bin add/remove 路径。
+  - 历史 V4 CL / Pancake Infinity Bin adapter 路径已废弃并从代码移除。
 - `src/tests/liquidity-page.test.tsx`
   - 已覆盖代币选择、查询、添加、V3/V4 参数、仓位管理等基础行为。
 
@@ -419,7 +420,7 @@ const isFullRemove = toPercentBps(removePercent) >= 10000;
 流程：
 
 - 先提交 remove。
-- 如果是 V3/V4 CL 且 `isFullRemove`：
+- 如果是 V3 且 `isFullRemove`：
   - 尝试 collect。
   - 尝试 burn。
 - collect/burn 失败不能覆盖 remove 成功状态。
@@ -444,16 +445,14 @@ emptyPositionCleanupSkipped: '流动性已撤出，空仓位可稍后清理',
 
 - V2：不执行 burn。
 - V3：可执行 burn。
-- Uniswap V4 CL：按当前 adapter 能力执行。
-- Pancake Infinity CL：按当前 adapter 能力执行。
-- Pancake Infinity Bin：暂不自动 burn，除非 adapter 明确支持。
+- 历史 Uniswap V4 / Pancake Infinity CL / Bin 清理路径已废弃，不再执行。
 
 **Step 6: 验证**
 
 Run:
 
 ```bash
-npm run test:unit -- liquidity-page liquidity-v3-adapter liquidity-v4-adapter liquidity-uniswap-v4-adapter --reporter verbose
+npm run test:unit -- liquidity-page liquidity-v3-adapter --reporter verbose
 npm run build
 ```
 
@@ -573,10 +572,8 @@ Expected:
 
 ## Open Questions
 
-- V3 / V4 “继续添加到已有仓位”是否本轮实现？
+- V3 “继续添加到已有仓位”是否本轮实现？
   - 本计划默认不实现，只保留后续扩展空间。
   - 如果要实现，需要在添加 tab 增加 `新建仓位 / 追加到已有仓位` 选择。
-- Pancake Infinity Bin 是否支持安全自动清理空仓位？
-  - 本计划默认不自动 burn Bin，除非 adapter 明确支持。
 - 100% 撤出后的 collect/burn 是否需要用户二次确认？
   - 按当前产品方向，不做二次确认，直接拉起钱包。

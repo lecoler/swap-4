@@ -18,7 +18,7 @@
   - 链上交易优先复用 `src/wallet/transactions.ts`、`src/liquidity/liquidity-transactions.ts`。
 - `docs/project-status.md`
   - 当前已实现交易 hash 展示、区块浏览器跳转、本地交易历史。
-  - 当前流动性页面展示 V2/V3 添加、撤出、领取和部分空仓位清理；V4 / Pancake Infinity 能力保留但入口临时隐藏，等待后续重新启用。
+  - 当前流动性页面展示 V2/V3 添加、撤出、领取和部分空仓位清理；V4 / Pancake Infinity 流动性管理已废弃并移除，不再作为后续恢复入口。
 - `docs/performance-budget.md`
   - 新增全局提示组件和历史弹层改造后必须重新执行 `npm run build` 并同步 gzip 体积。
 
@@ -340,6 +340,8 @@ export interface TxHistoryRecord {
 
 如果当前 localStorage key 是 `w:tx-history:*`，优先保留 key，不强制迁移旧记录。读取时对旧字段做兼容归一化。
 
+当前口径更新：项目尚未正式上线，品牌和 localStorage key 已统一为 `W` / `w.*` / `w:*`；本历史计划不要求兼容旧 `momo` / `momoswap` 命名导致的本地数据，也不应新增旧 key 迁移或 fallback 读取。
+
 **Step 3: 改弹层标题和入口**
 
 文案建议：
@@ -386,7 +388,7 @@ git commit -m "feat: expand trade history to chain action history"
 - Modify: `docs/project-status.md`
 - Modify: `docs/performance-budget.md`
 - Modify: `docs/plans/README.md`
-- Modify: `docs/plans/2026-06-10-w-chain-tx-feedback-and-history.md`
+- Modify: `docs/plans/archive/completed/2026-06-10-w-chain-tx-feedback-and-history.md`
 
 **Step 1: 更新复用指南**
 
@@ -429,7 +431,7 @@ git diff --check
 **Step 6: 提交**
 
 ```bash
-git add docs/frontend-reuse-guide.md docs/project-status.md docs/performance-budget.md docs/plans/README.md docs/plans/2026-06-10-w-chain-tx-feedback-and-history.md
+git add docs/frontend-reuse-guide.md docs/project-status.md docs/performance-budget.md docs/plans/README.md docs/plans/archive/completed/2026-06-10-w-chain-tx-feedback-and-history.md
 git commit -m "docs: document chain transaction feedback plan"
 ```
 
@@ -439,7 +441,7 @@ git commit -m "docs: document chain transaction feedback plan"
 
 - 是否等待 receipt：等待确认可保证刷新准确，但会让按钮 loading 更久。建议先对关键刷新路径使用已有 wait 工具，普通路径提交后刷新一次，必要时后续加二次刷新。
 - 全局 toast 已承接提交 hash、复制、区块浏览器跳转和 receipt 后的成功/失败状态；页面内 `TxProgress` 局部 hash 展示已移除，避免和全局上链提示重复。
-- 历史记录升级要兼容旧记录，否则用户已有本地 swap 历史会丢失或报错。
+- 历史记录升级当时提到的兼容旧记录，仅限 `w:tx-history:*` 内部字段结构；当前未上线阶段不为旧 `momo` / `momoswap` 品牌 key 保留数据兼容。
 - EIP-5792 批量交易可能只有 batch id 或最终 hash，历史记录应允许 `txHash` 暂缺，拿到最终 hash 后再更新。
 - 新增 toast 和历史能力可能增加 `App` 主 chunk。实现时优先保持弹层懒加载，toast 本身要轻量。
 

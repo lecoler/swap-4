@@ -149,7 +149,7 @@ describe('LiquidityPage', () => {
     expect(mediumFeeButton.classList.contains('active')).toBe(true);
   });
 
-  it('hides temporarily disabled V4 liquidity DEX options', async () => {
+  it('does not expose abandoned V4 liquidity DEX options', async () => {
     render(<LiquidityPage chainId={56} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
@@ -1222,32 +1222,12 @@ describe('LiquidityPage', () => {
     expect(getUserPosition).toHaveBeenCalledTimes(2);
   });
 
-  it('does not expose hidden V4 liquidity adapters through the page selectors', async () => {
-    const pancakeV4GetPool = vi.fn(async () => ({ status: 'missing' as const }));
-    const uniswapV4GetPool = vi.fn(async () => ({ status: 'missing' as const }));
-    registerLiquidityAdapter('pancake-v4', async () => ({
-      dexType: 'pancake-v4',
-      getPool: pancakeV4GetPool,
-      getUserPosition: vi.fn(),
-      buildAddLiquidityTx: vi.fn(),
-      buildRemoveLiquidityTx: vi.fn(),
-    }));
-    registerLiquidityAdapter('uniswap-v4', async () => ({
-      dexType: 'uniswap-v4',
-      getPool: uniswapV4GetPool,
-      getUserPosition: vi.fn(),
-      buildInitializePoolTx: vi.fn(),
-      buildAddLiquidityTx: vi.fn(),
-      buildRemoveLiquidityTx: vi.fn(),
-    }));
-
+  it('keeps abandoned V4 liquidity adapters out of the selector on every chain', async () => {
     const bscView = render(<LiquidityPage chainId={56} />);
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
 
     expect(screen.queryByRole('option', { name: 'PancakeSwap Infinity' })).toBeNull();
     expect(screen.queryByRole('option', { name: 'Uniswap V4' })).toBeNull();
-    expect(pancakeV4GetPool).not.toHaveBeenCalled();
-    expect(uniswapV4GetPool).not.toHaveBeenCalled();
 
     bscView.unmount();
 
@@ -1255,6 +1235,5 @@ describe('LiquidityPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
 
     expect(screen.queryByRole('option', { name: 'Uniswap V4' })).toBeNull();
-    expect(uniswapV4GetPool).not.toHaveBeenCalled();
   });
 });

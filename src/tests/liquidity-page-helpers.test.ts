@@ -41,12 +41,11 @@ const removeLabels = {
   removeNoPosition: 'no position',
   removeInvalidPercent: 'invalid percent',
   removeSelectPosition: 'select position',
-  removeInputBinTokenIds: 'input bin token ids',
   removeLiquidity: 'remove liquidity',
 };
 
 describe('liquidity page helpers', () => {
-  it('builds action flags for missing V2 and V4 Bin pools', () => {
+  it('builds action flags for missing V2 and V3 pools', () => {
     const v2Config = getLiquidityDexConfig(56, 'pancake-v2');
     const v2Flags = getLiquidityActionFlags({
       selectedConfig: v2Config,
@@ -61,21 +60,20 @@ describe('liquidity page helpers', () => {
     expect(v2Flags.v2PoolNeedsInitialization).toBe(true);
     expect(v2Flags.canBuildClRangeAction).toBe(false);
 
-    const v4Config = getLiquidityDexConfig(56, 'pancake-v4');
-    const binTier = v4Config?.feeTiers?.find((tier) => tier.poolKind === 'Bin');
-    const binFlags = getLiquidityActionFlags({
-      selectedConfig: v4Config,
-      selectedFeeTier: binTier,
-      dexType: 'pancake-v4',
+    const v3Config = getLiquidityDexConfig(56, 'pancake-v3');
+    const v3Flags = getLiquidityActionFlags({
+      selectedConfig: v3Config,
+      selectedFeeTier: v3Config?.feeTiers?.[0],
+      dexType: 'pancake-v3',
       tokenA,
       tokenB,
       poolStatus: 'missing',
     });
 
-    expect(binFlags.canBuildV4Action).toBe(true);
-    expect(binFlags.canBuildBinAction).toBe(true);
-    expect(binFlags.canBuildV4ClAction).toBe(false);
-    expect(binFlags.v4PoolNeedsInitialization).toBe(true);
+    expect(v3Flags.canBuildV3Action).toBe(true);
+    expect(v3Flags.canBuildClRangeAction).toBe(true);
+    expect(v3Flags.v3PoolNeedsInitialization).toBe(true);
+    expect(v3Flags.canAddLiquidity).toBe(true);
   });
 
   it('keeps action flags disabled until a token pair and dex are selected', () => {
@@ -159,26 +157,6 @@ describe('liquidity page helpers', () => {
     expect(state.buttonState).toEqual({ disabled: true, label: removeLabels.removeNoPosition });
   });
 
-  it('keeps the remove card visible for V4 auto position lookup flows', () => {
-    const state = getRemoveLiquidityState({
-      tokenA,
-      tokenB,
-      dexType: 'pancake-v4',
-      hasWallet: true,
-      poolStatus: 'exists',
-      canManageLiquidity: true,
-      canBuildV4ClAction: true,
-      hasPosition: false,
-      hasValidRemovePercent: true,
-      labels: removeLabels,
-    });
-
-    expect(state.needsManualPositionLookup).toBe(false);
-    expect(state.showAddLiquidityShortcut).toBe(false);
-    expect(state.showRemoveLiquidityCard).toBe(true);
-    expect(state.buttonState).toEqual({ disabled: true, label: removeLabels.removeNoPosition });
-  });
-
   it('orders remove liquidity button guards before enabling submission', () => {
     expect(
       getRemoveLiquidityState({
@@ -235,23 +213,6 @@ describe('liquidity page helpers', () => {
         labels: removeLabels,
       }).buttonState,
     ).toEqual({ disabled: true, label: removeLabels.removeSelectPosition });
-
-    expect(
-      getRemoveLiquidityState({
-        tokenA,
-        tokenB,
-        dexType: 'pancake-v4',
-        hasWallet: true,
-        poolStatus: 'exists',
-        canManageLiquidity: true,
-        canBuildPancakeV4Action: true,
-        poolKind: 'Bin',
-        selectedPositionId: '1',
-        hasPosition: true,
-        hasValidRemovePercent: true,
-        labels: removeLabels,
-      }).buttonState,
-    ).toEqual({ disabled: true, label: removeLabels.removeInputBinTokenIds });
 
     expect(
       getRemoveLiquidityState({

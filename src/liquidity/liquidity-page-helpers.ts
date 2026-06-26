@@ -3,7 +3,6 @@ import { formatDisplayNumber } from '../format/number';
 import type { Token } from '../routefi/types';
 import { decimalToUnits, limitDecimalPlaces, unitsToDecimal } from '../swap/amount';
 import type { LiquidityApprovalRequest } from './liquidity-transactions';
-import { getLiquidityDexConfigs } from './config/dex-config';
 import type { LiquidityDexConfig, LiquidityDexType, LiquidityFeeTier, LiquidityPoolLookupResult, LiquidityPoolStatus } from './types';
 import { sortV3Tokens } from './math/v3-price';
 
@@ -53,7 +52,6 @@ interface RemoveLiquidityButtonLabels {
   removeNoPosition: string;
   removeInvalidPercent: string;
   removeSelectPosition: string;
-  removeInputBinTokenIds: string;
   removeLiquidity: string;
 }
 
@@ -67,15 +65,10 @@ interface RemoveLiquidityStateOptions {
   positionError?: string;
   canManageLiquidity: boolean;
   canBuildV3Action?: boolean;
-  canBuildV4ClAction?: boolean;
-  canBuildBinAction?: boolean;
-  canBuildPancakeV4Action?: boolean;
-  poolKind?: LiquidityFeeTier['poolKind'];
   poolStatus?: LiquidityPoolStatus;
   hasPosition: boolean;
   hasValidRemovePercent: boolean;
   selectedPositionId?: string;
-  binAmounts?: string[];
   labels: RemoveLiquidityButtonLabels;
 }
 
@@ -118,13 +111,6 @@ export function parseTick(value: string): number | undefined {
 export function parsePositiveInteger(value: string): number | undefined {
   const parsed = Number(value.trim());
   return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
-}
-
-export function parsePositiveIntegerList(value: string): string[] {
-  return value
-    .split(',')
-    .map((item) => item.trim())
-    .filter((item) => /^\d+$/.test(item));
 }
 
 export function safeDecimalToUnits(value: string, decimals: number): string | undefined {
@@ -229,35 +215,12 @@ export function trySortV3Tokens(tokenA: Token | undefined, tokenB: Token | undef
   }
 }
 
-export function trySortInfinityTokens(tokenA: Token | undefined, tokenB: Token | undefined) {
-  if (!tokenA || !tokenB) return undefined;
-  const addressA = isNativeToken(tokenA) ? ZERO_ADDRESS : tokenA.address.toLowerCase();
-  const addressB = isNativeToken(tokenB) ? ZERO_ADDRESS : tokenB.address.toLowerCase();
-  if (addressA === addressB) return undefined;
-  return addressA < addressB
-    ? { token0: tokenA, token1: tokenB }
-    : { token0: tokenB, token1: tokenA };
-}
-
-export function getV4PositionManager(
-  config: ReturnType<typeof getLiquidityDexConfigs>[number] | undefined,
-  feeTier: LiquidityFeeTier | undefined,
-): `0x${string}` | undefined {
-  if (!config || !config.dexType.endsWith('-v4')) return undefined;
-  if (config.dexType === 'pancake-v4') {
-    return feeTier?.poolKind === 'Bin'
-      ? config.pancakeInfinity?.binPositionManager
-      : config.pancakeInfinity?.clPositionManager;
-  }
-  return config.positionManager;
-}
-
 export function getFeeTierValue(tier: LiquidityFeeTier): string {
-  return tier.poolKind ? `${tier.poolKind}:${tier.fee}` : tier.fee.toString();
+  return tier.fee.toString();
 }
 
 export function getDexVersionLabel(dexType: LiquidityDexType): string {
-  return dexType.endsWith('-v4') ? 'V4' : dexType.endsWith('-v3') ? 'V3' : 'V2';
+  return dexType.endsWith('-v3') ? 'V3' : 'V2';
 }
 
 export function uniqueApprovalSymbols(approvals: LiquidityApprovalRequest[], tokenA: Token, tokenB: Token): string[] {
@@ -273,32 +236,20 @@ export function getLiquidityActionFlags(options: LiquidityActionFlagsOptions) {
   const hasPairInput = Boolean(options.tokenA && options.tokenB && options.dexType);
   const canBuildV2Action = Boolean(options.selectedConfig?.dexType.endsWith('-v2') && hasPairInput);
   const canBuildV3Action = Boolean(options.selectedConfig?.dexType.endsWith('-v3') && hasPairInput);
-  const canBuildV4Action = Boolean(options.selectedConfig?.dexType.endsWith('-v4') && hasPairInput);
-  const canBuildPancakeV4Action = Boolean(options.selectedConfig?.dexType === 'pancake-v4' && hasPairInput);
-  const canBuildV4ClAction = canBuildV4Action && (options.selectedFeeTier?.poolKind ?? 'CL') === 'CL';
-  const canBuildPancakeV4ClAction = canBuildPancakeV4Action && options.selectedFeeTier?.poolKind === 'CL';
-  const canBuildClRangeAction = canBuildV3Action || canBuildV4ClAction;
-  const canBuildBinAction = canBuildPancakeV4Action && options.selectedFeeTier?.poolKind === 'Bin';
-  const canManageLiquidity = canBuildV2Action || canBuildV3Action || canBuildV4Action;
+  const canBuildClRangeAction = canBuildV3Action;
+  const canManageLiquidity = canBuildV2Action || canBuildV3Action;
   const hasInitializablePoolStatus = options.poolStatus === 'exists' || options.poolStatus === 'missing';
-  const canAddLiquidity = canBuildV2Action || (canBuildV3Action && hasInitializablePoolStatus) || (canBuildV4Action && hasInitializablePoolStatus);
+  const canAddLiquidity = canBuildV2Action || (canBuildV3Action && hasInitializablePoolStatus);
   const v3PoolNeedsInitialization = canBuildV3Action && options.poolStatus === 'missing';
-  const v4PoolNeedsInitialization = canBuildV4Action && options.poolStatus === 'missing';
   const v2PoolNeedsInitialization = canBuildV2Action && options.poolStatus === 'missing';
 
   return {
     canBuildV2Action,
     canBuildV3Action,
-    canBuildV4Action,
-    canBuildPancakeV4Action,
-    canBuildV4ClAction,
-    canBuildPancakeV4ClAction,
     canBuildClRangeAction,
-    canBuildBinAction,
     canManageLiquidity,
     canAddLiquidity,
     v3PoolNeedsInitialization,
-    v4PoolNeedsInitialization,
     v2PoolNeedsInitialization,
   };
 }
@@ -324,10 +275,8 @@ export function getRemoveLiquidityState(options: RemoveLiquidityStateOptions): {
   showAddLiquidityShortcut: boolean;
   buttonState: LiquidityButtonState;
 } {
-  const supportsAutoPositionLookup = Boolean(options.canBuildV4ClAction || options.canBuildBinAction);
   const needsManualPositionLookup = false;
-  // V4 CL / Infinity Bin 会自动发现仓位；即使暂未查到，也保留移除卡片用于显示查询状态和手动兜底输入。
-  const shouldShowPositionLookupCard = needsManualPositionLookup || supportsAutoPositionLookup;
+  const shouldShowPositionLookupCard = needsManualPositionLookup;
   const showRemoveLiquidityCard = Boolean(
     options.poolStatus === 'exists' &&
       options.canManageLiquidity &&
@@ -399,20 +348,12 @@ export function getRemoveLiquidityState(options: RemoveLiquidityStateOptions): {
       buttonState: { disabled: true, label: options.labels.removeInvalidPercent },
     };
   }
-  if ((options.canBuildV3Action || options.canBuildV4ClAction) && !options.selectedPositionId) {
+  if (options.canBuildV3Action && !options.selectedPositionId) {
     return {
       needsManualPositionLookup,
       showRemoveLiquidityCard,
       showAddLiquidityShortcut,
       buttonState: { disabled: true, label: options.labels.removeSelectPosition },
-    };
-  }
-  if (options.canBuildPancakeV4Action && options.poolKind === 'Bin' && !options.binAmounts?.length) {
-    return {
-      needsManualPositionLookup,
-      showRemoveLiquidityCard,
-      showAddLiquidityShortcut,
-      buttonState: { disabled: true, label: options.labels.removeInputBinTokenIds },
     };
   }
   return {

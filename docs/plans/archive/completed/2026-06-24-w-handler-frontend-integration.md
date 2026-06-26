@@ -8,7 +8,7 @@
 
 **Tech Stack:** Preact + TypeScript + viem `publicClient.call` / `publicClient.multicall` + BSC Multicall3 + Vitest。按 Context7 viem 文档口径，独立 `view` 调用优先用 `publicClient.multicall({ allowFailure: true })`；Handler 的 `getTokenPrices` 与 `simulateTokenTaxes` 是供 `eth_call/staticCall` 使用的 nonpayable 入口，不能通过 Multicall3 的 `staticcall` 直接包进去。
 
-**Superseded Note (2026-06-26):** 后续 `docs/plans/2026-06-25-w-swap-refresh-performance.md` 已实测并接入普通 Multicall3 `aggregate3`：Handler `getTokenPrices` 可作为 `eth_call` item 进入 `queueReadMulticall`；`simulateTokenTaxes` 仍走专用 `aggregate3Value` 并从失败 item 的 `returnData` 解码 tax 结果。
+**Superseded Note (2026-06-26):** 后续 `docs/plans/archive/completed/2026-06-25-w-swap-refresh-performance.md` 已实测并接入普通 Multicall3 `aggregate3`：Handler `getTokenPrices` 可作为 `eth_call` item 进入 `queueReadMulticall`；`simulateTokenTaxes` 仍走专用 `aggregate3Value` 并从失败 item 的 `returnData` 解码 tax 结果。
 
 ---
 
@@ -17,7 +17,7 @@
 - `docs/project-status.md`：当前项目仍有“USD 现价轮询，失败静默；GeckoTerminal 429 退避”，并记录 Handler 已部署但尚未接入前端。
 - `docs/frontend-reuse-guide.md`：现有 `useTokenPricePolling` 使用 GeckoTerminal；FourMeme / OpenFour / Flap 通过本地 `resolveInternalPool`、`resolveInternalPairCorrection` 做内盘识别和募集币校正。
 - `contracts/README.md`：`getTokenPrices` 必须用 `eth_call/client.call` 读取，`simulateTokenTaxes` 必须用 `eth_call/staticCall` 模拟，测税样本额固定 `0.001 BNB`，`buyMinOut` / `sellMinOut` 建议传 `1`。
-- `docs/plans/2026-06-23-w-routefi-price-handler-contract.md`：Handler 已完成部署与方法级验证，前端应复用该合约作为 BSC-only 辅助数据源。
+- `docs/plans/archive/completed/2026-06-23-w-routefi-price-handler-contract.md`：Handler 已完成部署与方法级验证，前端应复用该合约作为 BSC-only 辅助数据源。
 
 ---
 
@@ -60,7 +60,7 @@
 
 ```powershell
 git status --short
-git diff -- contracts/Handler.sol contracts/README.md docs/plans/2026-06-23-w-routefi-price-handler-contract.md
+git diff -- contracts/Handler.sol contracts/README.md docs/plans/archive/completed/2026-06-23-w-routefi-price-handler-contract.md
 ```
 
 **阶段自查**

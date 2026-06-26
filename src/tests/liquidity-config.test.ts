@@ -16,25 +16,25 @@ describe('liquidity dex config', () => {
     });
   });
 
-  it('hides V4 liquidity configs from enabled user choices while keeping V2/V3 visible', () => {
+  it('exposes only retained V2/V3 liquidity configs', () => {
     const bscConfigs = getLiquidityDexConfigs(56);
-    expect(bscConfigs.map((config) => config.dexType)).toContain('pancake-v2');
-    expect(bscConfigs.map((config) => config.dexType)).toContain('pancake-v3');
-    expect(bscConfigs.map((config) => config.dexType)).toContain('uniswap-v2');
-    expect(bscConfigs.map((config) => config.dexType)).toContain('uniswap-v3');
-    expect(bscConfigs.find((config) => config.dexType === 'pancake-v4')?.enabled).toBe(false);
-    expect(bscConfigs.find((config) => config.dexType === 'uniswap-v4')?.enabled).toBe(false);
+    expect(bscConfigs.map((config) => config.dexType)).toEqual([
+      'pancake-v2',
+      'pancake-v3',
+      'uniswap-v2',
+      'uniswap-v3',
+    ]);
 
     const ethConfigs = getLiquidityDexConfigs(1);
-    expect(ethConfigs.map((config) => config.dexType)).toContain('uniswap-v2');
-    expect(ethConfigs.map((config) => config.dexType)).toContain('uniswap-v3');
-    expect(ethConfigs.find((config) => config.dexType === 'uniswap-v4')?.enabled).toBe(false);
+    expect(ethConfigs.map((config) => config.dexType)).toEqual(['uniswap-v2', 'uniswap-v3']);
 
-    expect(getEnabledLiquidityDexConfigs(56).map((config) => config.dexType)).not.toContain('pancake-v4');
-    expect(getEnabledLiquidityDexConfigs(56).map((config) => config.dexType)).not.toContain('uniswap-v4');
-    expect(getEnabledLiquidityDexConfigs(56).map((config) => config.dexType)).toContain('uniswap-v2');
-    expect(getEnabledLiquidityDexConfigs(56).map((config) => config.dexType)).toContain('uniswap-v3');
-    expect(getEnabledLiquidityDexConfigs(1).map((config) => config.dexType)).not.toContain('uniswap-v4');
+    expect(getEnabledLiquidityDexConfigs(56).map((config) => config.dexType)).toEqual([
+      'pancake-v2',
+      'pancake-v3',
+      'uniswap-v2',
+      'uniswap-v3',
+    ]);
+    expect(getEnabledLiquidityDexConfigs(1).map((config) => config.dexType)).toEqual(['uniswap-v2', 'uniswap-v3']);
   });
 
   it('exposes official Uniswap V2/V3 deployments on BNB Chain', () => {
@@ -56,48 +56,8 @@ describe('liquidity dex config', () => {
     expect(bscUniswapV3?.feeTiers?.some((tier) => tier.fee === 3000 && tier.tickSpacing === 60)).toBe(true);
   });
 
-  it('keeps official Pancake Infinity BSC addresses while the UI entry is temporarily disabled', () => {
-    const pancakeV4 = getLiquidityDexConfigs(56).find((config) => config.dexType === 'pancake-v4');
-
-    expect(pancakeV4?.enabled).toBe(false);
-    expect(pancakeV4?.disabledReason).toContain('暂时隐藏');
-    expect(pancakeV4?.sourceUrl).toContain('pancakeswap/infinity-periphery');
-    expect(pancakeV4?.pancakeInfinity).toMatchObject({
-      vault: '0x238a358808379702088667322f80aC48bAd5e6c4',
-      clPoolManager: '0xa0FfB9c1CE1Fe56963B0321B32E7A0302114058b',
-      binPoolManager: '0xC697d2898e0D09264376196696c51D7aBbbAA4a9',
-      clPositionManager: '0x55f4c8abA71A1e923edC303eb4fEfF14608cC226',
-      binPositionManager: '0x3D311D6283Dd8aB90bb0031835C8e606349e2850',
-      clQuoter: '0xd0737C9762912dD34c3271197E362Aa736Df0926',
-      binQuoter: '0xC631f4B0Fc2Dd68AD45f74B2942628db117dD359',
-    });
-    expect(pancakeV4?.feeTiers?.some((tier) => tier.poolKind === 'CL' && tier.tickSpacing === 10)).toBe(true);
-    expect(pancakeV4?.feeTiers?.some((tier) => tier.poolKind === 'Bin' && tier.binStep === 10)).toBe(true);
-  });
-
-  it('keeps official Uniswap V4 deployments while the UI entries are temporarily disabled', () => {
-    const ethUniswapV4 = getLiquidityDexConfigs(1).find((config) => config.dexType === 'uniswap-v4');
-    const bscUniswapV4 = getLiquidityDexConfigs(56).find((config) => config.dexType === 'uniswap-v4');
-
-    expect(ethUniswapV4).toMatchObject({
-      enabled: false,
-      disabledReason: expect.stringContaining('暂时隐藏'),
-      poolManager: '0x000000000004444c5dc75cB358380D2e3dE08A90',
-      positionManager: '0xbD216513d74C8cf14cf4747E6AaA6420FF64ee9e',
-      quoter: '0x52f0E24D1c21C8A0cB1e5a5dD6198556BD9E1203',
-      stateView: '0x7FFE42C4A5DEeA5b0fec41C94C136Cf115597227',
-      permit2: '0x000000000022D473030F116dDEE9F6B43aC78BA3',
-    });
-    expect(bscUniswapV4).toMatchObject({
-      enabled: false,
-      disabledReason: expect.stringContaining('暂时隐藏'),
-      poolManager: '0x28e2Ea090877bF75740558f6BFB36A5ffeE9e9dF',
-      positionManager: '0x7A4a5c919aE2541AeD11041A1AEeE68f1287f95b',
-      quoter: '0x9F75dD27D6664c475B90e105573E550ff69437B0',
-      stateView: '0xD13Dd3D6E93f276FAfc9Db9E6BB47C1180aeE0c4',
-      permit2: '0x000000000022D473030F116dDEE9F6B43aC78BA3',
-    });
-    expect(ethUniswapV4?.feeTiers?.some((tier) => tier.fee === 500 && tier.tickSpacing === 10)).toBe(true);
-    expect(bscUniswapV4?.feeTiers?.some((tier) => tier.fee === 3000 && tier.tickSpacing === 60)).toBe(true);
+  it('does not retain V4 or Pancake Infinity liquidity configs', () => {
+    expect(LIQUIDITY_DEX_CONFIGS.some((config) => config.dexType.endsWith('-v4'))).toBe(false);
+    expect(LIQUIDITY_DEX_CONFIGS.some((config) => config.label.includes('Infinity'))).toBe(false);
   });
 });

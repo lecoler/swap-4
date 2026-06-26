@@ -22,10 +22,7 @@ interface AddLiquidityPanelProps {
   poolLoading?: boolean;
   poolError?: string;
   canBuildClRangeAction?: boolean;
-  canBuildBinAction?: boolean;
   canBuildV3Action?: boolean;
-  canBuildV4ClAction?: boolean;
-  v4PoolNeedsInitialization?: boolean;
   initialPriceTokens?: { token0: Token; token1: Token };
   initialPriceInput?: string;
   initialPriceInverted?: boolean;
@@ -46,10 +43,6 @@ interface AddLiquidityPanelProps {
   autoBudgetDisabledReason?: string;
   tickLowerInput?: string;
   tickUpperInput?: string;
-  binCountXInput?: string;
-  binCountYInput?: string;
-  binInitialActiveIdInput?: string;
-  binIdSlippageInput?: string;
   amountA: string;
   amountB: string;
   tokenABalance?: string;
@@ -80,10 +73,6 @@ interface AddLiquidityPanelProps {
   onV3CustomRangePercentInput?: (value: string) => void;
   onTickLowerInput: (value: string) => void;
   onTickUpperInput: (value: string) => void;
-  onBinCountXInput: (value: string) => void;
-  onBinCountYInput: (value: string) => void;
-  onBinInitialActiveIdInput: (value: string) => void;
-  onBinIdSlippageInput: (value: string) => void;
   onSubmit: () => void;
 }
 
@@ -142,7 +131,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
           ) : props.poolError ? (
             <p class="liquidity-action-hint">{props.poolError}</p>
           ) : null}
-          {props.canBuildClRangeAction || props.canBuildBinAction ? (
+          {props.canBuildClRangeAction ? (
             <>
               {props.initialPriceTokens && !useV3InitialRatioCopy ? (
                 <div class={`liquidity-initial-price-field${useV3InitialRatioCopy ? ' simple-initial-ratio' : ''}`}>
@@ -226,7 +215,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                     </div>
                   ) : (
                     <>
-                      <p class="liquidity-action-hint">{props.canBuildV4ClAction ? t('liquidity.v4ClTickRangeHint') : t('liquidity.v3TickRangeHint')}</p>
+                      <p class="liquidity-action-hint">{t('liquidity.v3TickRangeHint')}</p>
                       <div class="liquidity-action-grid">
                         <label>
                           <span>{t('liquidity.tickLower')}</span>
@@ -247,35 +236,6 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                       </div>
                     </>
                   )}
-                </>
-              ) : null}
-              {props.canBuildBinAction ? (
-                <>
-                  <p class="liquidity-action-hint">{t('liquidity.v4BinRangeHint')}</p>
-                  <div class="liquidity-action-grid">
-                    <label>
-                      <span>{t('liquidity.binCountX')}</span>
-                      <input value={props.binCountXInput} inputMode="numeric" onInput={(event) => props.onBinCountXInput(event.currentTarget.value)} />
-                    </label>
-                    <label>
-                      <span>{t('liquidity.binCountY')}</span>
-                      <input value={props.binCountYInput} inputMode="numeric" onInput={(event) => props.onBinCountYInput(event.currentTarget.value)} />
-                    </label>
-                  </div>
-                  {props.v4PoolNeedsInitialization ? (
-                    <label class="liquidity-percent-field">
-                      <span>{t('liquidity.binInitialActiveId')}</span>
-                      <input
-                        value={props.binInitialActiveIdInput}
-                        inputMode="numeric"
-                        onInput={(event) => props.onBinInitialActiveIdInput(event.currentTarget.value)}
-                      />
-                    </label>
-                  ) : null}
-                  <label class="liquidity-percent-field">
-                    <span>{t('liquidity.binIdSlippage')}</span>
-                    <input value={props.binIdSlippageInput} inputMode="numeric" onInput={(event) => props.onBinIdSlippageInput(event.currentTarget.value)} />
-                  </label>
                 </>
               ) : null}
             </>

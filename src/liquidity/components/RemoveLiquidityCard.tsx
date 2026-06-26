@@ -14,8 +14,6 @@ interface LiquidityButtonState {
 
 interface RemoveLiquidityCardProps {
   canBuildV3Action: boolean;
-  canBuildV4ClAction: boolean;
-  canBuildBinAction: boolean;
   hasWallet: boolean;
   liquiditySubmitting: boolean;
   collectFeesSubmitting: boolean;
@@ -24,7 +22,6 @@ interface RemoveLiquidityCardProps {
   shouldShowRemoveReceiveCard: boolean;
   shouldShowActionStatus: boolean;
   selectedPositionId: string;
-  binTokenIdsInput: string;
   positionIds?: string[];
   poolToken0?: Token;
   poolToken1?: Token;
@@ -40,7 +37,6 @@ interface RemoveLiquidityCardProps {
   actionHash?: string;
   actionError?: string;
   onSelectedPositionId: (value: string) => void;
-  onBinTokenIdsInput: (value: string) => void;
   onRemovePercent: (value: string) => void;
   onCollectFees: () => void;
   onRemoveLiquidity: () => void;
@@ -50,33 +46,7 @@ export function RemoveLiquidityCard(props: RemoveLiquidityCardProps) {
   return (
     <div class="liquidity-action-card">
       <div class="liquidity-action-section">
-        {props.canBuildV4ClAction ? (
-          <>
-            <label class="liquidity-percent-field">
-              <span>{t('liquidity.positionId')}</span>
-              <input
-                value={props.selectedPositionId}
-                inputMode="text"
-                placeholder={t('liquidity.positionId')}
-                onInput={(event) => props.onSelectedPositionId(event.currentTarget.value)}
-              />
-            </label>
-            <p class="liquidity-action-hint">{t('liquidity.v4ClPositionIdHint')}</p>
-          </>
-        ) : props.canBuildBinAction ? (
-          <>
-            <label class="liquidity-percent-field">
-              <span>{t('liquidity.binTokenIds')}</span>
-              <input
-                value={props.binTokenIdsInput}
-                inputMode="numeric"
-                placeholder="8388607,8388608"
-                onInput={(event) => props.onBinTokenIdsInput(event.currentTarget.value)}
-              />
-            </label>
-            <p class="liquidity-action-hint">{t('liquidity.binTokenIdsHint')}</p>
-          </>
-        ) : props.canBuildV3Action && props.positionIds?.length ? (
+        {props.canBuildV3Action && props.positionIds?.length ? (
           <div class="liquidity-position-field-row">
             <label class="liquidity-percent-field liquidity-position-field">
               <span>{t('liquidity.position')}</span>
@@ -187,16 +157,6 @@ export function RemoveLiquidityCard(props: RemoveLiquidityCardProps) {
         >
           {props.removeLiquidityButtonState.label}
         </Button>
-        {props.canBuildV4ClAction ? (
-          <Button
-            variant="secondary"
-            disabled={!props.hasWallet || props.liquiditySubmitting}
-            loading={props.collectFeesSubmitting}
-            onClick={props.onCollectFees}
-          >
-            {props.collectFeesLabel}
-          </Button>
-        ) : null}
       </div>
       {/* 链上动作仍保留在卡片底部展示，组件懒加载不改变原交互位置。 */}
       {props.shouldShowActionStatus ? <p class="liquidity-action-status">{props.actionStatus}</p> : null}

@@ -3,7 +3,6 @@ import { t } from '../i18n';
 import type { Token } from '../routefi/types';
 import type { WalletState } from '../wallet/wallet-types';
 import { loadLiquidityAdapter } from './adapters/liquidity-adapter-registry';
-import { parsePositiveIntegerList } from './liquidity-page-helpers';
 import type { LiquidityDexType, LiquidityFeeTier, LiquidityPoolStatus, LiquidityUserPositionResult } from './types';
 
 export interface LiquidityPositionLookupState {
@@ -14,7 +13,6 @@ export interface LiquidityPositionLookupState {
 
 interface UseLiquidityPositionLookupOptions {
   activeTab: 'manage' | 'add';
-  binTokenIdsInput: string;
   chainId: number;
   currentQueryKey: string;
   dexType: LiquidityDexType | '';
@@ -58,9 +56,7 @@ export function useLiquidityPositionLookup(options: UseLiquidityPositionLookupOp
     const dexType = options.dexType;
     const tokenA = options.tokenA;
     const tokenB = options.tokenB;
-    const parsedBinIds = parsePositiveIntegerList(options.binTokenIdsInput);
     // V3 会先扫描仓位 ID，再带选中的 ID 刷新详情；刷新期间保留旧结果，避免撤出表单闪烁消失。
-    // V4 CL / Bin 也允许空 ID 进入 adapter，由协议层自动发现候选仓位；手动输入只作为兜底条件参与刷新。
     setPositionLookup((current) => ({ loading: true, result: current.result, error: undefined }));
     loadLiquidityAdapter(dexType, options.chainId)
       .then((adapter) =>
@@ -70,10 +66,8 @@ export function useLiquidityPositionLookup(options: UseLiquidityPositionLookupOp
           tokenA,
           tokenB,
           fee: options.selectedFeeTier?.fee,
-          poolKind: options.selectedFeeTier?.poolKind,
           account,
           positionId: options.selectedPositionId.trim() || undefined,
-          binIds: options.selectedFeeTier?.poolKind === 'Bin' && parsedBinIds.length ? parsedBinIds : undefined,
         }),
       )
       .then((result) => {
@@ -88,7 +82,6 @@ export function useLiquidityPositionLookup(options: UseLiquidityPositionLookupOp
     };
   }, [
     options.activeTab,
-    options.binTokenIdsInput,
     options.chainId,
     options.currentQueryKey,
     options.dexType,
@@ -98,7 +91,6 @@ export function useLiquidityPositionLookup(options: UseLiquidityPositionLookupOp
     account,
     options.queryKey,
     options.selectedPositionId,
-    options.selectedFeeTier?.poolKind,
     tokenAAddress,
     tokenBAddress,
     refreshNonce,

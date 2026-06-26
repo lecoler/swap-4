@@ -2,31 +2,37 @@
 
 更新时间：2026-06-26
 
-## 当前有效计划
+## 当前待执行计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-06-26-dev-event-logging.md` | 待执行 | 计划新增开发环境事件日志系统：通过 Vite `define` 注入 `__DEV_EVENT_LOG__`，所有日志调用点使用编译期分支包裹，开发环境可打印完整 RPC endpoint / NodeReal URL / key；调试前缀使用中性的 `app-debug`，不绑定未确定的网站标题或 logo，生产构建通过 tree-shaking 和产物扫描确保日志代码与调试字符串不进包。 |
-| `2026-06-25-w-swap-refresh-performance.md` | 已执行完成 | 已落地全局调度器、SwapPage `swap-refresh` quote/price 单任务、RouteFi/Handler 普通读取 `aggregate3` 队列、Handler `aggregate3Value` 批量测税、主题适配 tax UI、Handler 池子类型/测税去 TTL、selection 非常用 token pool kind、seed 预询价、缺失 metadata 和测税前置 quote 同 idle 入口预热、Swap 高频当前价 pool kind ready gating、多 RPC 启动测速、统一 public read client、gas/fee idle 预热、Swap 余额批量刷新、approve 后 allowance 复查、交易后 `post-tx-refresh` one-shot 和授权读取 Multicall3 队列；swap 后旧 quote allowance / 内盘税率补刷已按过时项清理。 |
-| `2026-06-24-w-handler-frontend-integration.md` | 已执行 | 已将 BSC `Handler` 合约接入 Swap 前端：Swap 当前 USD 现价改为 Handler `getTokenPrices`，FourMeme / OpenFour / Flap 池子类型改为 Handler `detectTokenPoolTypes` 唯一判断来源，交易详情新增 Handler `simulateTokenTaxes` 的 `eth_call/staticCall` tax 参考检测；K 线历史数据源本阶段未替换。 |
-| `2026-06-23-w-routefi-price-handler-contract.md` | 已执行 | 已在根目录新增 `contracts/Handler.sol`、`contracts/README.md` 和验证脚本；BSC 主网已部署并验证地址 `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1`；合约提供 `detectTokenPoolTypes` 池子类型批量检测、`getTokenPrices` USD X18 参考价批量查询，以及仅供 `staticCall/eth_call` 使用的 `simulateTokenTaxes` 测税入口；`getTokenPrices` 因 RouteFi QuoteEngine 不兼容 EVM `STATICCALL`，是供 `eth_call` 使用的 nonpayable 入口；当前部署口径为 Solidity `0.8.34`、optimizer runs `200`、`viaIR=true`，RouteFi 参考价由 QuoteEngine route + 池子状态 + Chainlink BNB/USD 计算 spot；预充值测税样本额固定为 `0.001 BNB`。 |
-| `2026-06-22-w-quote-error-submit-block.md` | 已执行 | 已在询价失败时把阻断错误显示到禁用的主交易按钮上，例如“暂无可用流动性。”，同时清空可执行 quote/finalQuote，并隐藏按钮下方重复错误；提交后错误仍保留下方错误或 toast。 |
-| `2026-06-22-w-routefi-fast-swap-mode.md` | 已执行 | 已在设置弹层新增“极速模式”开关；开启后 RouteFi exact input 仍先用 `QuoteEngine` 询价展示预估数量和预估路径，但最终提交改为 `swapBestExactInput`，exact output 第一阶段继续保持 Mode A。 |
-| `2026-06-19-w-routefi-onchain-ca-migration.md` | 已执行 | 已移除旧 Java API 询价/签名/代币列表依赖，普通兑换改为 `QuoteEngine` static call 和 `SwapExecutor` 钱包交易；ERC20 allowance 仍按本次所需输入判断，不足时授权 `uint256.max`，并保留现有 `QuoteSource`、交易历史、gas 档位和 EIP-5792 复用路径。 |
-| `2026-06-19-w-route-path-protocol-arrows.md` | 已执行 | 已将 RouteFi / FourMeme / OpenFour / Flap 的 DEX 协议信息从独立“DEX 类型”行整合进“兑换路径”的 SVG 箭头段，每跳只显示浮在箭头左上方的 16px 无底色 DEX 图标；FSTSwap 和 OpenFour 特定 token 图标已接入。 |
-| `2026-06-20-w-native-wrap-unwrap.md` | 已执行 | 已将原生主币与 wrapped native 的直接互转从 RouteFi 中抽离，按链级 `wrappedNative` 配置走 `native-wrap` QuoteSource 和标准 WETH9 `deposit()` / `withdraw(uint256)` 单笔交易；BSC 支持 BNB/WBNB，Ethereum/Base 按配置支持 ETH/WETH，提交按钮固定显示 `Swap`。 |
-| `2026-06-20-w-routefi-advanced-route-details.md` | 已执行 | 已实现 RouteFi 高级路线详情：主路径仍只显示 DEX 图标，交易明细提供放大镜详情入口；按 `route.legs[]` 展示真实 venue、FSTSwap、V2/V3 池地址、Infinity/UniV4 `poolId`、fee、hooks、adapter 和 route hash，详情弹层按需加载。 |
-| `2026-06-17-w-simple-v3-liquidity-add.md` | 已执行 | 已完成 V3 添加流动性的简化流程：`10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口、`输入金额` 区、价格可靠时带 `$` 前缀的总投入金额主输入、无可靠价格时隐藏总投入金额模块、单币数量联动、V3 新池两行初始价格比例输入、无边框汇率分母图标和桌面两栏布局；未输入初始价格时全部范围入口不可点。 |
-| `2026-06-18-w-v4-position-auto-discovery.md` | 已执行 | 已实现 V4 仓位自动发现：Pancake Infinity Bin 直接使用 Pancake explorer API 发现候选 ERC1155 tokenIds，Pancake/Uniswap V4 CL 使用 `nextTokenId + ownerOf` 批量扫描器，并统一接入现有 `useLiquidityPositionLookup`。 |
-| `2026-06-16-w-openfour-internal-swap.md` | 已执行 | OpenFour 已作为第三个内盘 lazy `QuoteSource` 接入：BSC OpenFour 检测、quoteAsset 自动校正、买入 exactIn/exactOut、卖出 exactIn、交易构造、授权复用、明细、本地图标和测试已落地。 |
-| `2026-06-10-w-v3-liquidity-auto-amounts.md` | 已执行 | 已完成 V3 添加流动性的“使用市价”初始化价格，以及价格可靠时的总金额/tokenA/tokenB 三方联动自动拆分。 |
-| `2026-06-10-w-v3-liquidity-price-range-ui.md` | 已执行 | 已完成 V3 添加流动性价格区间编辑器：基于 currentTick 展示当前价，隐藏主流程 Tick，并提供价格区间和快捷比例；K 线图不进入主流程。 |
-| `2026-06-10-w-chain-tx-feedback-and-history.md` | 已执行 | 已完成链上交易成功后的流动性数据刷新、全局交易提示层，以及将交易历史升级为覆盖所有链上请求的历史记录。 |
-| `2026-06-10-w-gas-saving-batch-setting.md` | 已执行 | 已完成设置弹层新增“节省 Gas”全局开关，按钱包 atomic batch 能力控制 Swap 和流动性批量交易。 |
-| `2026-06-09-w-gas-speed-settings.md` | 已执行 | 已完成设置弹层新增 gas 档位、流动性页面复用设置入口，并统一作用于 Swap、EIP-5792 和流动性链上交易。 |
-| `2026-06-05-w-four-flap-full-trade.md` | 进行中 | Four/Flap 主计划。核心报价、募集币自动校正、FourMeme exactIn/exactOut、Flap exactIn、交易明细、交易提交、授权与基础回归已完成；早期前端 owner 检测已被 Handler `detectTokenPoolTypes` 取代；Flap exactOut 明确不开发且接收输入框只读，后续继续按真实样本补发射完成、募集结束、不可交易等边界状态。 |
-| `2026-06-05-w-liquidity-pair-management.md` | 进行中 | 流动性长期计划。已完成懒加载页面、DEX 配置、adapter registry、共享代币选择、V2/V3 查询、添加、撤出、领取和部分空仓位清理；V4 / Pancake Infinity 配置和 adapter 保留但入口临时隐藏，后续恢复前需重新验收高级仓位发现和协议差异。 |
-| `2026-06-08-w-liquidity-tabs-add-manage.md` | 已执行 | 已完成 `管理流动性 / 添加流动性` 双 tab 重构、共享选择状态、添加 tab 后台查池、管理 tab 查询仓位，以及 100% 撤出后的空仓位清理尝试。 |
+| `2026-06-26-dev-event-logging.md` | 待执行 | 计划新增开发环境事件日志系统：通过 Vite `define` 注入 `__DEV_EVENT_LOG__`，所有日志调用点使用编译期分支包裹，开发环境可打印完整 RPC endpoint / NodeReal URL / key；调试前缀和 localStorage key 遵守固定 `W` 品牌命名空间，使用 `w-debug` / `w.debugScopes`，生产构建通过 tree-shaking 和产物扫描确保日志代码与调试字符串不进包。 |
+| `2026-06-26-w-v3-increase-existing-position.md` | 待执行 | 计划新增“继续添加到已有 V3 仓位”：复用当前 V3 添加流动性 UI、金额输入和自动拆分能力，新增 `mint / increase` 两种模式；追加模式选择已有 `positionId`，锁定 fee 与 tick 区间，并调用 V3 `NonfungiblePositionManager.increaseLiquidity`，不重新 `mint` 新 NFT。 |
+
+## 已完成 / 废弃归档计划
+
+| 文件 | 状态 | 说明 |
+| --- | --- | --- |
+| `archive/completed/2026-06-25-w-swap-refresh-performance.md` | 已执行完成 | 已落地全局调度器、SwapPage `swap-refresh` quote/price 单任务、RouteFi/Handler 普通读取 `aggregate3` 队列、Handler `aggregate3Value` 批量测税、主题适配 tax UI、Handler 池子类型/测税去 TTL、selection 非常用 token pool kind、seed 预询价、缺失 metadata 和测税前置 quote 同 idle 入口预热、Swap 高频当前价 pool kind ready gating、多 RPC 启动测速、统一 public read client、gas/fee idle 预热、Swap 余额批量刷新、approve 后 allowance 复查、交易后 `post-tx-refresh` one-shot 和授权读取 Multicall3 队列；swap 后旧 quote allowance / 内盘税率补刷已按过时项清理。 |
+| `archive/completed/2026-06-24-w-handler-frontend-integration.md` | 已执行 | 已将 BSC `Handler` 合约接入 Swap 前端：Swap 当前 USD 现价改为 Handler `getTokenPrices`，FourMeme / OpenFour / Flap 池子类型改为 Handler `detectTokenPoolTypes` 唯一判断来源，交易详情新增 Handler `simulateTokenTaxes` 的 `eth_call/staticCall` tax 参考检测；K 线历史数据源本阶段未替换。 |
+| `archive/completed/2026-06-23-w-routefi-price-handler-contract.md` | 已执行 | 已在根目录新增 `contracts/Handler.sol`、`contracts/README.md` 和验证脚本；BSC 主网已部署并验证地址 `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1`；合约提供 `detectTokenPoolTypes` 池子类型批量检测、`getTokenPrices` USD X18 参考价批量查询，以及仅供 `staticCall/eth_call` 使用的 `simulateTokenTaxes` 测税入口；`getTokenPrices` 因 RouteFi QuoteEngine 不兼容 EVM `STATICCALL`，是供 `eth_call` 使用的 nonpayable 入口；当前部署口径为 Solidity `0.8.34`、optimizer runs `200`、`viaIR=true`，RouteFi 参考价由 QuoteEngine route + 池子状态 + Chainlink BNB/USD 计算 spot；预充值测税样本额固定为 `0.001 BNB`。 |
+| `archive/completed/2026-06-22-w-quote-error-submit-block.md` | 已执行 | 已在询价失败时把阻断错误显示到禁用的主交易按钮上，例如“暂无可用流动性。”，同时清空可执行 quote/finalQuote，并隐藏按钮下方重复错误；提交后错误仍保留下方错误或 toast。 |
+| `archive/completed/2026-06-22-w-routefi-fast-swap-mode.md` | 已执行 | 已在设置弹层新增“极速模式”开关；开启后 RouteFi exact input 仍先用 `QuoteEngine` 询价展示预估数量和预估路径，但最终提交改为 `swapBestExactInput`，exact output 第一阶段继续保持 Mode A。 |
+| `archive/completed/2026-06-19-w-routefi-onchain-ca-migration.md` | 已执行 | 已移除旧 Java API 询价/签名/代币列表依赖，普通兑换改为 `QuoteEngine` static call 和 `SwapExecutor` 钱包交易；ERC20 allowance 仍按本次所需输入判断，不足时授权 `uint256.max`，并保留现有 `QuoteSource`、交易历史、gas 档位和 EIP-5792 复用路径。 |
+| `archive/completed/2026-06-19-w-route-path-protocol-arrows.md` | 已执行 | 已将 RouteFi / FourMeme / OpenFour / Flap 的 DEX 协议信息从独立“DEX 类型”行整合进“兑换路径”的 SVG 箭头段，每跳只显示浮在箭头左上方的 16px 无底色 DEX 图标；FSTSwap 和 OpenFour 特定 token 图标已接入。 |
+| `archive/completed/2026-06-20-w-native-wrap-unwrap.md` | 已执行 | 已将原生主币与 wrapped native 的直接互转从 RouteFi 中抽离，按链级 `wrappedNative` 配置走 `native-wrap` QuoteSource 和标准 WETH9 `deposit()` / `withdraw(uint256)` 单笔交易；BSC 支持 BNB/WBNB，Ethereum/Base 按配置支持 ETH/WETH，提交按钮固定显示 `Swap`。 |
+| `archive/completed/2026-06-20-w-routefi-advanced-route-details.md` | 已执行 | 已实现 RouteFi 高级路线详情：主路径仍只显示 DEX 图标，交易明细提供放大镜详情入口；按 `route.legs[]` 展示真实 venue、FSTSwap、V2/V3 池地址、Infinity/UniV4 `poolId`、fee、hooks、adapter 和 route hash，详情弹层按需加载。 |
+| `archive/completed/2026-06-17-w-simple-v3-liquidity-add.md` | 已执行 | 已完成 V3 添加流动性的简化流程：`10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口、`输入金额` 区、价格可靠时带 `$` 前缀的总投入金额主输入、无可靠价格时隐藏总投入金额模块、单币数量联动、V3 新池两行初始价格比例输入、无边框汇率分母图标和桌面两栏布局；未输入初始价格时全部范围入口不可点。 |
+| `archive/deprecated/2026-06-18-w-v4-position-auto-discovery.md` | 已废弃归档 | 历史记录仅用于说明曾经实现过 V4 / Pancake Infinity 流动性仓位发现；当前已决定放弃 V4 流动性管理，相关代码、测试、配置和 TODO 已移除，不作为有效开发计划。 |
+| `archive/completed/2026-06-16-w-openfour-internal-swap.md` | 已执行 | OpenFour 已作为第三个内盘 lazy `QuoteSource` 接入：BSC OpenFour 检测、quoteAsset 自动校正、买入 exactIn/exactOut、卖出 exactIn、交易构造、授权复用、明细、本地图标和测试已落地。 |
+| `archive/completed/2026-06-10-w-v3-liquidity-auto-amounts.md` | 已执行 | 已完成 V3 添加流动性的“使用市价”初始化价格，以及价格可靠时的总金额/tokenA/tokenB 三方联动自动拆分。 |
+| `archive/completed/2026-06-10-w-v3-liquidity-price-range-ui.md` | 已执行 | 已完成 V3 添加流动性价格区间编辑器：基于 currentTick 展示当前价，隐藏主流程 Tick，并提供价格区间和快捷比例；K 线图不进入主流程。 |
+| `archive/completed/2026-06-10-w-chain-tx-feedback-and-history.md` | 已执行 | 已完成链上交易成功后的流动性数据刷新、全局交易提示层，以及将交易历史升级为覆盖所有链上请求的历史记录。 |
+| `archive/completed/2026-06-10-w-gas-saving-batch-setting.md` | 已执行 | 已完成设置弹层新增“节省 Gas”全局开关，按钱包 atomic batch 能力控制 Swap 和流动性批量交易。 |
+| `archive/completed/2026-06-09-w-gas-speed-settings.md` | 已执行 | 已完成设置弹层新增 gas 档位、流动性页面复用设置入口，并统一作用于 Swap、EIP-5792 和流动性链上交易。 |
+| `archive/completed/2026-06-05-w-four-flap-full-trade.md` | 已完成 | Four/Flap 主计划已完成。核心报价、募集币自动校正、FourMeme exactIn/exactOut、Flap exactIn、交易明细、交易提交、授权与基础回归已完成；早期前端 owner 检测已被 Handler `detectTokenPoolTypes` 取代；Flap exactOut 明确不开发且接收输入框只读。 |
+| `archive/completed/2026-06-05-w-liquidity-pair-management.md` | 已完成 | 流动性长期计划已完成到当前范围：V2/V3 查询、添加、撤出、领取和部分空仓位清理已落地；计划中的 V4 / Pancake Infinity 流动性部分已废弃并从代码移除。 |
+| `archive/completed/2026-06-08-w-liquidity-tabs-add-manage.md` | 已执行 | 已完成 `管理流动性 / 添加流动性` 双 tab 重构、共享选择状态、添加 tab 后台查池、管理 tab 查询仓位，以及 100% 撤出后的空仓位清理尝试。 |
 
 ## 已实现功能汇总
 
@@ -47,17 +53,15 @@
 | 询价架构 | `QuoteSource`、registry、RouteFi Onchain source、Four/OpenFour/Flap source、1200ms 静默询价轮询；RouteFi source 已按最新 CA 文档迁移为链上 `QuoteEngine` static call，并从 route leg 为每跳输出 DEX 标签，UI 在路径箭头里只显示 DEX 图标。 |
 | 现价轮询 | Swap 当前 USD 现价由 Handler 批量 `eth_call` 提供，当前按 1200ms 间隔刷新且失败静默；K 线历史仍可使用 GeckoTerminal/MuskSwap 数据源。 |
 | Four/OpenFour/Flap 内盘 | 池子类型统一由 Handler `detectTokenPoolTypes` 判断；Handler 命中后再读取 FourMeme `_tokenInfos`、OpenFour `tokens()` / `tokenPhase()` 或 Flap `getTokenV7` 做募集币校正；FourMeme exactOut、Flap 与 OpenFour 卖出接收框只读、内盘交易明细、DEX 图标、授权、交易提交和历史记录已接入。 |
-| 流动性页面 | `/liquidity` 懒加载、管理/添加双 tab、共享 DEX/费率/代币选择、添加 tab 后台查池、V3 简化添加流动性流程、市价初始化、汇率分母显示切换、价格可靠时总金额/tokenA/tokenB 三方联动、无可靠价格时隐藏总投入金额入口、管理 tab 查询仓位。V4 / Pancake Infinity 管理和添加入口已临时隐藏，V3 新池未输入初始价格前会禁用全部价格范围入口。 |
-| 流动性 adapter | Pancake/Uniswap V2、V3、V4 adapter 代码保留；当前 UI 仅展示 V2/V3，V4 / Pancake Infinity 配置 `enabled=false`。Pancake Infinity Bin explorer API 和 Pancake/Uniswap V4 CL `nextTokenId + ownerOf` 扫描器保留，等待以后重新启用。 |
+| 流动性页面 | `/liquidity` 懒加载、管理/添加双 tab、共享 DEX/费率/代币选择、添加 tab 后台查池、V3 简化添加流动性流程、市价初始化、汇率分母显示切换、价格可靠时总金额/tokenA/tokenB 三方联动、无可靠价格时隐藏总投入金额入口、管理 tab 查询仓位。V4 / Pancake Infinity 流动性管理已废弃并移除，V3 新池未输入初始价格前会禁用全部价格范围入口。 |
+| 流动性 adapter | 仅保留 Pancake/Uniswap V2、V3 adapter；V4 / Pancake Infinity 流动性 adapter、配置、Bin 自动发现和 V4 NFT 扫描器已移除。 |
 
 ## 尚未完成或后续单独计划
 
 | 模块 | 待做内容 |
 | --- | --- |
-| 内盘边界状态 | 发射完成、募集结束、不可交易按钮文案等仍需继续按 MuskSwap 实测补齐。 |
-| 多源最优报价 | 当前不做多源竞价；后续如要接其他内盘，可在 `QuoteSource` 上扩展。 |
-| V3/V4 高级仓位 | 继续添加到已有仓位和更高级索引器能力后续再单独规划。 |
-| V4 流动性入口恢复 | 当前 V4 / Pancake Infinity 管理和添加入口临时隐藏，后续重新启用前需要完整验收 UI、自动发现、添加和撤出流程。 |
+| 多链网络选择恢复 | 当前网络选择暂只保留 BSC；恢复 Ethereum/Base/XLayer 等入口前，需要先确认对应链普通兑换 source、native-wrap、余额读取和交易提交流程可用。 |
+| V3 高级仓位 | `2026-06-26-w-v3-increase-existing-position.md` 已规划继续添加到已有 V3 仓位；更高级索引器能力后续再单独规划。 |
 | 默认交易速度链级配置 | 当前计划先落统一 fallback 档位，后续补不同链的最低/标准/快速/即时建议值。 |
 
 ## 已清理的过时计划
@@ -83,4 +87,4 @@
 - `2026-06-04-w-token-metadata-unification.md`
 - `2026-06-04-w-token-risk-indicator-dialog.md`
 - `2026-06-05-w-balance-refresh-and-startup-check.md`
-- `2026-06-22-w-internal-onchain-usd-price.md`（已由 `2026-06-23-w-routefi-price-handler-contract.md` 统一承接）
+- `2026-06-22-w-internal-onchain-usd-price.md`（已由 `archive/completed/2026-06-23-w-routefi-price-handler-contract.md` 统一承接）
