@@ -7,12 +7,12 @@
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
 | `2026-06-27-w-src-structure-cleanup.md` | 待执行 | 计划将 `src` 迁移为 `features / domains / shared / state / utils` 等清晰分层，并分阶段整理 Swap/Liquidity、拆分 100KB+ 的 `SwapPage.tsx`、可选将单测移出 `src/tests`；迁移要求每阶段 `git mv`、更新 imports、完整验证并独立提交。 |
-| `2026-06-26-w-v3-increase-existing-position.md` | 待执行 | 计划新增“继续添加到已有 V3 仓位”：复用当前 V3 添加流动性 UI、金额输入和自动拆分能力，新增 `mint / increase` 两种模式；追加模式选择已有 `positionId`，锁定 fee 与 tick 区间，并调用 V3 `NonfungiblePositionManager.increaseLiquidity`，不重新 `mint` 新 NFT。 |
 
 ## 已完成 / 废弃归档计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `2026-06-26-w-v3-increase-existing-position.md` | 已执行完成 | 已实现“继续添加到已有 V3 仓位”：管理 tab 可从已有 V3 position 进入添加 tab，添加 tab 支持 `新建仓位 / 追加已有仓位` 模式；追加模式读取已有 positionId，锁定 NFT fee 与 tick 区间，复用金额输入和 V3 自动金额联动，并通过 V3 adapter 调用 `NonfungiblePositionManager.increaseLiquidity`，不重新 `mint` 新 NFT。 |
 | `2026-06-26-w-swap-refresh-single-aggregate3.md` | 已执行完成 | 已落地 Swap `selection-orchestrator`、direct aggregate read plan、RouteFi init/amount-refresh、FourMeme/Flap/OpenFour init 与 amount-refresh、allowance readiness cache、approve 后 allowance 乐观缓存、post-tx 1500ms debounce 合并刷新，以及 dev event 日志。dev/build 高频路径通过 mode direct aggregate3 减少 RPC；测试模式保留旧 mock 兜底。2026-06-27 已用 Chrome 验收 BNB -> USDT RouteFi 输入金额场景，观察到 `selection:start/end`、`swap-refresh tick` 与每 tick 一次 `aggregate3`。 |
 | `archive/completed/2026-06-26-dev-event-logging.md` | 已执行 | 已新增开发环境事件日志系统：通过 Vite `define` 注入 `__DEV_EVENT_LOG__`，所有日志调用点使用编译期分支包裹；开发环境默认打印全部 dev event，不支持运行时按 scope 过滤，并可打印完整 RPC endpoint / NodeReal URL / key、观察 `timer`、`aggregate3`、`aggregate3Value` 事件；生产构建通过 tree-shaking 和 `check:prod-logs` 扫描确认日志代码与调试字符串不进包。 |
 | `archive/completed/2026-06-25-w-swap-refresh-performance.md` | 已执行完成 | 已落地全局调度器、SwapPage `swap-refresh` quote/price 单任务、RouteFi/Handler 普通读取 `aggregate3` 队列、Handler `aggregate3Value` 批量测税、主题适配 tax UI、Handler 池子类型/测税去 TTL、selection 非常用 token pool kind、seed 预询价、缺失 metadata 和测税前置 quote 同 idle 入口预热、Swap 高频当前价 pool kind ready gating、多 RPC 启动测速、统一 public read client、gas/fee idle 预热、Swap 余额批量刷新、approve 后 allowance 复查、交易后 `post-tx-refresh` one-shot 和授权读取 Multicall3 队列；swap 后旧 quote allowance / 内盘税率补刷已按过时项清理。 |
@@ -55,15 +55,15 @@
 | 询价架构 | dev/build 的 Swap 高频路径已由 `selection-orchestrator` + mode init/amount-refresh direct aggregate3 编排；`QuoteSource` registry 保留给测试模式、native-wrap 本地 quote 和提交前 stale preview 兜底。RouteFi source 已按最新 CA 文档迁移为链上 `QuoteEngine` static call，并从 route leg 为每跳输出 DEX 标签。 |
 | 现价轮询 | Swap 当前 USD 现价由 Handler 批量 `eth_call` 提供，当前随 swap-refresh 按 1500ms 间隔刷新且失败静默；K 线历史仍可使用 GeckoTerminal/MuskSwap 数据源。 |
 | Four/OpenFour/Flap 内盘 | 池子类型统一由 selection orchestrator 中的 Handler `detectTokenPoolTypes` 判断；Handler 命中后，各 mode init aggregate3 读取 FourMeme `_tokenInfos`、OpenFour `tokens()` / `tokenPhase()` / snapshot 或 Flap `getTokenV7` 做募集币校正和 allowance cache 写入；FourMeme/OpenFour sell exactOut 均按 `lastPrice` 反推并支持提交，Flap exactOut 仍只读禁用。 |
-| 流动性页面 | `/liquidity` 懒加载、管理/添加双 tab、共享 DEX/费率/代币选择、添加 tab 后台查池、V3 简化添加流动性流程、市价初始化、汇率分母显示切换、价格可靠时总金额/tokenA/tokenB 三方联动、无可靠价格时隐藏总投入金额入口、管理 tab 查询仓位。V4 / Pancake Infinity 流动性管理已废弃并移除，V3 新池未输入初始价格前会禁用全部价格范围入口。 |
-| 流动性 adapter | 仅保留 Pancake/Uniswap V2、V3 adapter；V4 / Pancake Infinity 流动性 adapter、配置、Bin 自动发现和 V4 NFT 扫描器已移除。 |
+| 流动性页面 | `/liquidity` 懒加载、管理/添加双 tab、共享 DEX/费率/代币选择、添加 tab 后台查池、V3 简化添加流动性流程、市价初始化、汇率分母显示切换、价格可靠时总金额/tokenA/tokenB 三方联动、无可靠价格时隐藏总投入金额入口、管理 tab 查询仓位；已有 V3 仓位可点击“继续添加流动性”进入添加 tab 的追加模式，锁定该 NFT 的 fee 与 tick 区间并继续复用金额输入。V4 / Pancake Infinity 流动性管理已废弃并移除，V3 新池未输入初始价格前会禁用全部价格范围入口。 |
+| 流动性 adapter | 仅保留 Pancake/Uniswap V2、V3 adapter；V3 adapter 支持 `mint` 新仓位、`increaseLiquidity` 追加已有 NFT、撤出、领取收益和空仓位销毁；V4 / Pancake Infinity 流动性 adapter、配置、Bin 自动发现和 V4 NFT 扫描器已移除。 |
 
 ## 尚未完成或后续单独计划
 
 | 模块 | 待做内容 |
 | --- | --- |
 | 多链网络选择恢复 | 当前网络选择暂只保留 BSC；恢复 Ethereum/Base/XLayer 等入口前，需要先确认对应链普通兑换 source、native-wrap、余额读取和交易提交流程可用。 |
-| V3 高级仓位 | `2026-06-26-w-v3-increase-existing-position.md` 已规划继续添加到已有 V3 仓位；更高级索引器能力后续再单独规划。 |
+| V3 高级仓位索引 | 已支持在当前交易对范围内追加已有 V3 仓位；更高级的全局 NFT 资产页、跨池索引器或批量聚合能力后续再单独规划。 |
 | 默认交易速度链级配置 | 当前计划先落统一 fallback 档位，后续补不同链的最低/标准/快速/即时建议值。 |
 
 ## 已清理的过时计划

@@ -4,6 +4,8 @@
 
 **Goal:** 在当前 V3 添加流动性页面上增加“继续添加到已有 V3 仓位”能力，让用户选择已有 `tokenId` 后通过 `increaseLiquidity` 追加资金，而不是重新 `mint` 一个新仓位。
 
+**Status:** 已执行完成，完成日期 2026-06-27。
+
 **Architecture:** 复用当前 V3 简化添加流动性的金额输入、自动拆分、授权、gas 档位、交易历史和交易提示；新增 `mint / increase` 两种添加模式。`increase` 模式必须绑定已有 `tokenId`，锁定该仓位的 token pair、fee 和 tick 区间，只允许用户输入追加金额，并由 V3 adapter 构造 `NonfungiblePositionManager.increaseLiquidity` calldata。
 
 **Tech Stack:** Preact、TypeScript、Vite、Vitest、viem、Pancake/Uniswap V3 `NonfungiblePositionManager`、现有 `src/liquidity/` adapter 和 `/liquidity` 页面。
@@ -960,6 +962,7 @@ git commit -m "docs: mark V3 increase position flow complete"
 
 ## Acceptance Criteria
 
+- 2026-06-27 执行结果：以下验收项已通过 focused unit tests；最终 full unit/build/prod-log scan 结果以本次执行总结为准。
 - 用户在 V3 管理 tab 查到已有仓位后，可以点击“继续添加流动性”进入添加 tab。
 - 添加 tab 可在“新建仓位 / 追加已有仓位”之间切换。
 - 追加已有仓位时必须选择 `positionId`。

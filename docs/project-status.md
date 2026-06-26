@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-06-26
+更新时间：2026-06-27
 
 ## 当前定位
 
@@ -41,14 +41,14 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 轮询 | 已实现全局刷新调度器；SwapPage 高频 quote 与 Handler USD 现价已收敛为一个 `swap-refresh` scheduler 任务，询价/现价间隔均为 1500ms，默认跳过 in-flight；dev/build 高频路径由 `selection-orchestrator` + mode init/amount-refresh direct aggregate3 编排：RouteFi amount-refresh 将 Handler 当前价与 RouteFi quote 合并为一次普通 `aggregate3`，FourMeme/Flap/OpenFour amount-refresh 也各自使用一次 mode aggregate3；Swap 当前 USD 现价无金额输入时只读缓存，不做 Handler 当前价轮询；selection 阶段使用一次 aggregate3 读取必要 Handler pool kind、余额和缺失 metadata，常用代币不进 detect；关闭“节省 Gas”时的主动授权预检使用 allowance readiness cache，缺失/failed/stale 才按 key 去重补读；默认 gas price 已在首屏 idle 通过普通 RPC 预热；交易 hash 返回和 receipt 确认后通过 1500ms debounce 合并为一次 `post-tx-refresh` aggregate3 刷新余额和可选当前价；成功提交 swap 后清空输入和旧 quote，不再补旧 quote 的 allowance / 内盘税率；K 线历史仍可继续使用 GeckoTerminal/MuskSwap 数据源 |
 | 开发调试日志 | 已实现开发环境事件日志系统；通过 Vite `define` 注入 `__DEV_EVENT_LOG__`，业务日志调用点使用编译期分支包裹，开发环境默认输出全部 dev event，不支持运行时按 scope 过滤；当前覆盖 `timer`、`swap-refresh`、`multicall`、`value-multicall`、`rpc-selection`、`handler-tax`、`handler-price`、`quote` 等 scope；生产构建新增 `check:prod-logs` 扫描，确认 `[w-debug:`、`logDevEvent`、`console.debug` 等调试标记不进入包 |
 | 兼容性 | 已实现 BigInt 等运行时能力检测，旧内核显示升级提示 |
-| 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择，以及 V2/V3 添加与管理基础流程；V4 / Pancake Infinity 流动性管理已废弃并移除，不再保留配置、adapter、Bin 自动发现或 V4 仓位扫描代码；添加 tab 的表单和 V3 自动金额/TickMath 计算继续二级按需加载，撤出/领取操作卡在查到可管理仓位后再加载，避免拖慢流动性页首个 chunk；V3 添加流动性已改为简化流程，提供 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口；右侧为 `输入金额` 区，价格可靠时显示带 `$` 前缀的总投入金额自动拆分，无可靠价格时隐藏总投入金额模块并保留双币数量输入；新池顶部展示“该 V3 池还未创建。”短提示，初始价格支持无边框“汇率分母”图标切换显示方向，“使用市价”按钮与 `初始价格` 子标题两端对齐，未输入初始价格时全部范围入口不可点；链上操作成功后会刷新池子、仓位和余额 |
+| 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择，以及 V2/V3 添加与管理基础流程；V4 / Pancake Infinity 流动性管理已废弃并移除，不再保留配置、adapter、Bin 自动发现或 V4 仓位扫描代码；添加 tab 的表单和 V3 自动金额/TickMath 计算继续二级按需加载，撤出/领取操作卡在查到可管理仓位后再加载，避免拖慢流动性页首个 chunk；V3 添加流动性已改为简化流程，提供 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口；右侧为 `输入金额` 区，价格可靠时显示带 `$` 前缀的总投入金额自动拆分，无可靠价格时隐藏总投入金额模块并保留双币数量输入；已有 V3 仓位支持在管理 tab 点击“继续添加流动性”，进入添加 tab 的 `新建仓位 / 追加已有仓位` 模式，追加模式锁定 NFT 的 fee 与 tick 区间并调用 `increaseLiquidity`；新池顶部展示“该 V3 池还未创建。”短提示，初始价格支持无边框“汇率分母”图标切换显示方向，“使用市价”按钮与 `初始价格` 子标题两端对齐，未输入初始价格时全部范围入口不可点；链上操作成功后会刷新池子、仓位和余额 |
 | 流动性 DEX | 当前 UI 仅展示 Pancake/Uniswap V2、V3；V4 / Pancake Infinity 流动性管理已明确放弃，后续不新增相关 adapter/config/UI/test，除非有新的独立计划推翻该决策 |
 
 ## 当前待执行计划
 
 | 文件 | 状态 |
 | --- | --- |
-| `docs/plans/2026-06-26-w-v3-increase-existing-position.md` | 待执行，计划新增继续添加到已有 V3 仓位：复用当前 V3 添加流动性 UI，选择已有 `positionId` 后调用 `increaseLiquidity`，不重新 `mint` 新仓位 |
+| `docs/plans/2026-06-27-w-src-structure-cleanup.md` | 待执行，计划分阶段整理 `src` 目录分层并拆分大文件 |
 
 ## 归档计划入口
 
@@ -62,7 +62,6 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 模块 | 待做内容 |
 | --- | --- |
 | 多链网络选择恢复 | 当前网络选择暂只保留 BSC，后续恢复 Ethereum/Base/XLayer 等入口前需确认 RouteFi 或对应 source 可用性 |
-| 流动性追加仓位 | 当前添加流动性以新建/基础添加路径为主；继续添加到已有 V3 仓位已形成 `docs/plans/2026-06-26-w-v3-increase-existing-position.md` 待执行计划 |
 | 默认交易速度链级配置 | 当前已落统一 fallback 档位，后续补不同链最低/标准/快速/即时建议值，详见 `docs/todo.md` |
 
 ## 文档保留规则
@@ -88,7 +87,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/plans/archive/completed/2026-06-20-w-routefi-advanced-route-details.md` | RouteFi 高级路线详情执行计划 |
 | `docs/plans/archive/completed/2026-06-22-w-quote-error-submit-block.md` | 询价错误禁用主交易按钮执行计划 |
 | `docs/plans/archive/completed/2026-06-17-w-simple-v3-liquidity-add.md` | V3 添加流动性简化流程执行计划 |
-| `docs/plans/2026-06-26-w-v3-increase-existing-position.md` | 继续添加到已有 V3 仓位执行计划 |
+| `docs/plans/2026-06-26-w-v3-increase-existing-position.md` | 已执行：继续添加到已有 V3 仓位执行计划 |
 | `docs/plans/archive/deprecated/2026-06-18-w-v4-position-auto-discovery.md` | 已废弃归档：V4 流动性仓位自动发现历史记录，当前代码已移除，不作为有效计划 |
 | `docs/plans/archive/completed/2026-06-16-w-openfour-internal-swap.md` | OpenFour 内盘独立接入执行记录 |
 | `docs/plans/archive/completed/2026-06-05-w-four-flap-full-trade.md` | Four/Flap 内盘核心交易与边界状态计划 |
