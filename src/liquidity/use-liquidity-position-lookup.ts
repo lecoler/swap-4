@@ -16,6 +16,7 @@ interface UseLiquidityPositionLookupOptions {
   chainId: number;
   currentQueryKey: string;
   dexType: LiquidityDexType | '';
+  enabled?: boolean;
   feeTier: string;
   poolAddress?: string;
   poolStatus?: LiquidityPoolStatus;
@@ -38,10 +39,12 @@ export function useLiquidityPositionLookup(options: UseLiquidityPositionLookupOp
 
   useEffect(() => {
     let ignore = false;
+    const lookupEnabled = options.enabled ?? options.activeTab === 'manage';
+    const lookupKey = options.activeTab === 'add' ? options.currentQueryKey : options.queryKey;
     if (
-      options.activeTab !== 'manage' ||
-      !options.queryKey ||
-      options.queryKey !== options.currentQueryKey ||
+      !lookupEnabled ||
+      !lookupKey ||
+      lookupKey !== options.currentQueryKey ||
       !account ||
       !options.dexType ||
       !options.tokenA ||
@@ -56,6 +59,7 @@ export function useLiquidityPositionLookup(options: UseLiquidityPositionLookupOp
     const dexType = options.dexType;
     const tokenA = options.tokenA;
     const tokenB = options.tokenB;
+    // V3 添加页也需要读取 positionId，供“追加已有仓位”模式选择；V2 仍只在管理页读取。
     // V3 会先扫描仓位 ID，再带选中的 ID 刷新详情；刷新期间保留旧结果，避免撤出表单闪烁消失。
     setPositionLookup((current) => ({ loading: true, result: current.result, error: undefined }));
     loadLiquidityAdapter(dexType, options.chainId)
@@ -85,6 +89,7 @@ export function useLiquidityPositionLookup(options: UseLiquidityPositionLookupOp
     options.chainId,
     options.currentQueryKey,
     options.dexType,
+    options.enabled,
     options.feeTier,
     options.poolAddress,
     options.poolStatus,

@@ -562,6 +562,57 @@ describe('LiquidityPage', () => {
     await waitFor(() => expectTextIncludes('当前价格1'));
   });
 
+  it('reads V3 positions on the add tab so users can append liquidity to an existing position', async () => {
+    const getUserPosition = vi.fn(async (input: { positionId?: string }) => ({
+      hasPosition: true,
+      positionIds: [input.positionId ?? '123'],
+      selectedPosition: {
+        positionId: input.positionId ?? '123',
+        token0: USDT_ADDRESS as `0x${string}`,
+        token1: WBNB_ADDRESS as `0x${string}`,
+        fee: 2500,
+        tickLower: -600,
+        tickUpper: 600,
+        liquidityRaw: '1000',
+      },
+      lpBalance: '1000',
+      token0: USDT_ADDRESS as `0x${string}`,
+      token1: WBNB_ADDRESS as `0x${string}`,
+    }));
+    registerLiquidityAdapter('pancake-v3', async () => ({
+      dexType: 'pancake-v3',
+      getPool: vi.fn(async () => ({
+        status: 'exists' as const,
+        poolAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const,
+        token0: USDT_ADDRESS as `0x${string}`,
+        token1: WBNB_ADDRESS as `0x${string}`,
+        currentTick: 0,
+      })),
+      getUserPosition,
+      buildAddLiquidityTx: vi.fn(),
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+
+    render(
+      <LiquidityPage
+        chainId={56}
+        wallet={{ account: '0x1111111111111111111111111111111111111111', chainId: 56 } as never}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
+    await selectBnbUsdtPair();
+    await openAddLiquidityTab();
+
+    await waitFor(() => expect(getUserPosition).toHaveBeenCalled());
+    expect(getUserPosition).toHaveBeenCalledWith(
+      expect.objectContaining({
+        account: '0x1111111111111111111111111111111111111111',
+        fee: 100,
+      }),
+    );
+  });
+
   it('defaults V3 add liquidity to system recommended range when current price exists', async () => {
     registerLiquidityAdapter('pancake-v3', async () => ({
       dexType: 'pancake-v3',

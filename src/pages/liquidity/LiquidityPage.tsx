@@ -246,11 +246,18 @@ export function LiquidityPage(props: LiquidityPageProps) {
     tokenA,
     tokenB,
   });
+  const shouldLookupV3PositionsOnAdd = Boolean(
+    activeTab === 'add' &&
+      dexType.endsWith('-v3') &&
+      props.wallet &&
+      poolLookup.result?.status === 'exists',
+  );
   const { positionLookup, reloadPosition } = useLiquidityPositionLookup({
     activeTab,
     chainId,
     currentQueryKey,
     dexType,
+    enabled: activeTab === 'manage' || shouldLookupV3PositionsOnAdd,
     feeTier,
     poolAddress: poolLookup.result?.poolAddress,
     poolStatus: poolLookup.result?.status,
