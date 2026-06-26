@@ -12,6 +12,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 - BSC-only `Handler` 合约已接入前端，用于批量池子类型检测、USD X18 当前参考价查询和 `eth_call/staticCall` 测税模拟。
 - UI 体验参考 LVSwap、TransitSwap、MuskSwap，并保持自有视觉风格。
 - 支持简体中文、繁体中文、英文。
+- 项目尚未正式上线；品牌、localStorage key、测试样例等命名变更不需要兼容旧 `momo` / `momoswap` 数据，后续不为旧 key 增加迁移或 fallback。
 
 ## 已实现模块
 
