@@ -48,7 +48,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 | 文件 | 状态 |
 | --- | --- |
-| `docs/plans/2026-06-27-w-src-structure-cleanup.md` | 待执行，计划分阶段整理 `src` 目录分层并拆分大文件 |
+| `docs/plans/2026-06-27-w-src-structure-cleanup.md` | 执行中，计划分阶段整理 `src` 目录分层并拆分大文件 |
 
 ## 归档计划入口
 

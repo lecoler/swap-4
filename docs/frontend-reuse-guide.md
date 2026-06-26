@@ -13,6 +13,16 @@
 - 新增或调整共享组件、hook、工具方法后，同步更新本文档。
 - 修改前先搜 `docs/project-rules.md`、本文档和 `docs/project-status.md`，确认是否已有项目边界或全局入口；没有明确理由时不要在页面内重写调度、日志、Multicall、RPC、Handler、交易通知、历史记录或弹层基础设施。
 
+## Src 目录边界
+
+- `features/*` 放页面级业务闭环，例如 swap/liquidity。
+- `domains/*` 放可被多个 feature 复用的业务领域能力，例如 wallet/tokens/routefi/handler/rpc。
+- `app/layout/*` 放 AppShell/AppHeader 等应用壳层。
+- `shared/*` 放无具体业务页面归属的基础设施，例如 debug/errors/scheduler/compat/i18n/theme/settings。
+- `utils/*` 只放无业务含义的纯函数；不得把合约、报价、钱包逻辑塞入 utils。
+- `pages/*` 只做路由入口 wrapper，复杂业务应下沉到 `features/*/page`。
+- `features/*` 之间禁止互相 import；跨 feature 复用逻辑必须上移到 `domains/*`、`shared/*` 或 `utils/*`。
+
 ## 复用红线
 
 | 能力 | 必须复用 | 不要重新实现 |
