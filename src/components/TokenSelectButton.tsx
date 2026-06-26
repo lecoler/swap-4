@@ -6,6 +6,7 @@ interface TokenSelectButtonProps {
   token?: Token;
   label?: string;
   className?: string;
+  disabled?: boolean;
   onClick: () => void;
 }
 
@@ -16,6 +17,7 @@ export function TokenSelectButton(props: TokenSelectButtonProps) {
       class={`token-button${props.className ? ` ${props.className}` : ''}`}
       type="button"
       aria-label={label}
+      disabled={props.disabled}
       onClick={props.onClick}
     >
       {props.token ? <TokenAvatar token={props.token} size="sm" /> : null}

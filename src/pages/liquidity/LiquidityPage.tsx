@@ -397,6 +397,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
     tokenB,
     poolStatus: poolLookup.result?.status,
   });
+  const isV3IncreaseMode = Boolean(canBuildV3Action && v3AddMode === 'increase');
   const amountARawForSubmit = tokenA ? safeDecimalToUnits(amountA, tokenA.decimals) : undefined;
   const amountBRawForSubmit = tokenB ? safeDecimalToUnits(amountB, tokenB.decimals) : undefined;
   const hasLiquidityAmounts = Boolean(amountA.trim() && amountB.trim());
@@ -1173,6 +1174,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
             selectTokenLabel={t('liquidity.selectToken')}
             tokenA={tokenA}
             tokenB={tokenB}
+            disabled={isV3IncreaseMode}
             onSelectTokenA={() => setSelectorSide('tokenA')}
             onSelectTokenB={() => setSelectorSide('tokenB')}
           />
@@ -1185,6 +1187,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
                     key={option.value}
                     class={`liquidity-fee-pill${feeTier === option.value ? ' active' : ''}`}
                     type="button"
+                    disabled={isV3IncreaseMode}
                     aria-pressed={feeTier === option.value}
                     onClick={() => setFeeTier(option.value)}
                   >
@@ -1251,6 +1254,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
             amountBUsd={liquidityValuation?.amountOutUsd}
             v2InitialPriceAtoB={v2InitialPriceAtoB}
             v2InitialPriceBtoA={v2InitialPriceBtoA}
+            tokenSelectionDisabled={isV3IncreaseMode}
             buttonState={effectiveAddLiquidityButtonState}
             liquiditySubmitting={addLiquiditySubmitting}
             shouldShowActionStatus={shouldShowActionStatus}

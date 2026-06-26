@@ -6,6 +6,7 @@ interface LiquidityPairSelectorProps {
   selectTokenLabel: string;
   tokenA?: Token;
   tokenB?: Token;
+  disabled?: boolean;
   onSelectTokenA: () => void;
   onSelectTokenB: () => void;
 }
@@ -15,10 +16,10 @@ export function LiquidityPairSelector(props: LiquidityPairSelectorProps) {
     <div class="liquidity-token-placeholder">
       <span>{props.tokenPairLabel}</span>
       <div class="liquidity-token-actions">
-        <TokenSelectButton token={props.tokenA} label={props.selectTokenLabel} onClick={props.onSelectTokenA} />
+        <TokenSelectButton token={props.tokenA} label={props.selectTokenLabel} disabled={props.disabled} onClick={props.onSelectTokenA} />
         {/* 保留原有加号结构，避免抽组件后影响当前流动性页面布局。 */}
         <span class="liquidity-pair-plus" aria-hidden="true" />
-        <TokenSelectButton token={props.tokenB} label={props.selectTokenLabel} onClick={props.onSelectTokenB} />
+        <TokenSelectButton token={props.tokenB} label={props.selectTokenLabel} disabled={props.disabled} onClick={props.onSelectTokenB} />
       </div>
     </div>
   );

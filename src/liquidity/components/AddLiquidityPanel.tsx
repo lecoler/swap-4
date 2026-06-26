@@ -62,6 +62,7 @@ interface AddLiquidityPanelProps {
   amountBUsd?: number;
   v2InitialPriceAtoB?: string;
   v2InitialPriceBtoA?: string;
+  tokenSelectionDisabled?: boolean;
   buttonState: AddLiquidityButtonState;
   liquiditySubmitting?: boolean;
   shouldShowActionStatus?: boolean;
@@ -117,6 +118,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
         token={props.tokenA}
         balance={props.tokenABalance}
         usd={props.amountAUsd}
+        tokenSelectionDisabled={props.tokenSelectionDisabled}
         onAmount={props.onAmountA}
         onToken={props.onSelectTokenA}
         onQuick={props.onQuickTokenA}
@@ -127,6 +129,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
         token={props.tokenB}
         balance={props.tokenBBalance}
         usd={props.amountBUsd}
+        tokenSelectionDisabled={props.tokenSelectionDisabled}
         onAmount={props.onAmountB}
         onToken={props.onSelectTokenB}
         onQuick={props.onQuickTokenB}

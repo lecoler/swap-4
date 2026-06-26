@@ -3575,6 +3575,23 @@ html[data-theme='dark'] .explorer-link-icon {
   color: var(--accent);
 }
 
+.liquidity-fee-pill:disabled {
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+.liquidity-fee-pill:disabled:hover,
+.liquidity-fee-pill:disabled:focus-visible {
+  border-color: var(--line);
+  box-shadow: none;
+  color: var(--text);
+}
+
+.liquidity-fee-pill.active:disabled {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .liquidity-token-actions {
   align-items: center;
   display: flex;

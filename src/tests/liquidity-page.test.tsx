@@ -755,6 +755,10 @@ describe('LiquidityPage', () => {
     expect(screen.getByRole('tab', { name: '添加流动性' }).getAttribute('aria-selected')).toBe('true');
     await waitFor(() => expect(document.body.textContent).toContain('追加到仓位'));
     await waitFor(() => expect(document.body.textContent).toContain('#123'));
+    expect((screen.getByRole('button', { name: '0.01%' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: '0.25%' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getAllByRole('button', { name: 'BNB' }).every((element) => (element as HTMLButtonElement).disabled)).toBe(true);
+    expect(screen.getAllByRole('button', { name: 'USDT' }).every((element) => (element as HTMLButtonElement).disabled)).toBe(true);
   });
 
   it('defaults V3 add liquidity to system recommended range when current price exists', async () => {

@@ -16,6 +16,7 @@ interface AmountBoxProps {
   riskLoading?: boolean;
   loading?: boolean;
   readonly?: boolean;
+  tokenSelectionDisabled?: boolean;
   onAmount: (value: string) => void;
   onToken: () => void;
   onOpenRisk?: () => void;
@@ -73,7 +74,7 @@ export function AmountBox(props: AmountBoxProps) {
           onInput={(event) => props.onAmount(event.currentTarget.value)}
           aria-label={props.label}
         />
-        <TokenSelectButton token={props.token} onClick={props.onToken} />
+        <TokenSelectButton token={props.token} disabled={props.tokenSelectionDisabled} onClick={props.onToken} />
       </div>
       {usdText || priceImpactText || showRisk ? (
         <div class="amount-footer">

@@ -145,6 +145,7 @@ describe('AddLiquidityPanel', () => {
         v3PositionIds={['123']}
         selectedPositionId="123"
         v3IncreasePositionSummary={{ feeLabel: '0.25%', tickLower: -600, tickUpper: 600 }}
+        tokenSelectionDisabled
       />,
     );
 
@@ -153,6 +154,8 @@ describe('AddLiquidityPanel', () => {
     expect(screen.queryByRole('group', { name: '设置价格范围' })).toBeNull();
     expect(screen.getAllByLabelText('BNB').some((element) => element.tagName === 'INPUT')).toBe(true);
     expect(screen.getAllByLabelText('USDT').some((element) => element.tagName === 'INPUT')).toBe(true);
+    expect(screen.getAllByRole('button', { name: 'BNB' }).every((element) => (element as HTMLButtonElement).disabled)).toBe(true);
+    expect(screen.getAllByRole('button', { name: 'USDT' }).every((element) => (element as HTMLButtonElement).disabled)).toBe(true);
   });
 
   it('shows a market price action for pool initialization', () => {
