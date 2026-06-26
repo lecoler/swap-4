@@ -10,7 +10,7 @@ import type { FlapRawQuote } from './flap-quote-source';
 import type { OpenFourRawQuote } from './openfour-quote-source';
 import type { QuoteResult } from '../quote-source';
 import { MAX_UINT256_APPROVAL } from '../../wallet/approval';
-import { readErc20Allowance } from '../../wallet/allowance';
+import { ensureAllowanceReady } from '../../swap/allowance-readiness';
 
 type InternalRawQuote = FourMemeRawQuote | FlapRawQuote | OpenFourRawQuote;
 
@@ -59,7 +59,7 @@ async function readAllowance(
   spender: `0x${string}`,
 ): Promise<bigint> {
   if (isNativeToken(token)) return 0n;
-  return readErc20Allowance({
+  return ensureAllowanceReady({
     chainId,
     token: token.address,
     owner,
@@ -144,7 +144,6 @@ function buildFlapSwapTx(raw: FlapRawQuote, inputToken: Token): TxPayload {
 
 function buildOpenFourSwapTx(raw: OpenFourRawQuote, inputToken: Token): TxPayload {
   if (raw.match.isSell) {
-    if (raw.quoteSide === 'exactOut') throw new Error(t('swap.openfourExactOutSellUnsupported'));
     return {
       to: raw.contracts.contract,
       data: encodeFunctionData({

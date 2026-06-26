@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { ZERO_ADDRESS } from '../config/chains';
+import type { HandlerPoolKind } from '../handler/handler-types';
+import type { Token } from '../routefi/types';
+import { buildRouteFiAmountRefreshPlan } from '../swap/routefi-amount-refresh';
+
+function token(symbol: string, address: string): Token {
+  return {
+    chainId: 56,
+    address: address as `0x${string}`,
+    symbol,
+    name: symbol,
+    decimals: 18,
+  };
+}
+
+const bnb = token('BNB', ZERO_ADDRESS);
+const usdt = token('USDT', '0x55d398326f99059ff775485246999027b3197955');
+
+describe('routefi amount refresh', () => {
+  it('builds one aggregate plan with Handler price and RouteFi quote only', () => {
+    const poolKinds: Record<string, HandlerPoolKind> = {
+      [bnb.address.toLowerCase()]: 'routefi',
+      [usdt.address.toLowerCase()]: 'routefi',
+    };
+    const plan = buildRouteFiAmountRefreshPlan({
+      chainId: 56,
+      tokenIn: bnb,
+      tokenOut: usdt,
+      payAmount: '1',
+      receiveAmount: '',
+      quoteSide: 'exactIn',
+      slippageBps: 100,
+      feeConfigVersion: 'test',
+      poolKinds,
+    });
+
+    expect(plan.items.map((item) => item.id)).toEqual(['handler.price', 'routefi.quote']);
+    expect(plan.items.some((item) => item.id.toLowerCase().includes('allowance'))).toBe(false);
+    expect(plan.items.some((item) => item.id.startsWith('balance.'))).toBe(false);
+  });
+});

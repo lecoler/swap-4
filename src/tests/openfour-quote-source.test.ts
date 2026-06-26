@@ -3,7 +3,7 @@ import { ZERO_ADDRESS } from '../config/chains';
 import { clearHandlerPoolTypeCache } from '../handler/handler-pool-types';
 import { OpenFourQuoteSource } from '../quotes/internal/openfour-quote-source';
 import { clearInternalPoolResolverCache } from '../quotes/internal/internal-pool-resolver';
-import { QuoteUnsupportedError, type QuoteRequestContext } from '../quotes/quote-source';
+import type { QuoteRequestContext } from '../quotes/quote-source';
 import type { Token } from '../routefi/types';
 
 const readContractMock = vi.hoisted(() => vi.fn());
@@ -74,8 +74,8 @@ function openFourInfo(paused = false) {
   ];
 }
 
-function snapshot(available = true) {
-  return [available, 1000n, 1000n, 600n, 750n, 750n, 400n, 1n];
+function snapshot(available = true, lastPrice = 10n ** 18n) {
+  return [available, 1000n, 1000n, 600n, 750n, 750n, 400n, lastPrice];
 }
 
 function estimate({ curveQuote = 100n, totalFee = 5n, userPays = 100n, userReceives = 95n, tokenAmount = 200n } = {}) {
@@ -158,14 +158,17 @@ describe('OpenFourQuoteSource', () => {
     expect(readContractMock).toHaveBeenCalledWith(expect.objectContaining({ functionName: 'estimateSell' }));
   });
 
-  it('rejects OpenFour sell exactOut and returns unavailable status for paused pools', async () => {
+  it('quotes OpenFour sell exactOut from snapshot lastPrice and returns unavailable status for paused pools', async () => {
     mockOpenFour();
-    await expect(
-      new OpenFourQuoteSource().quote(
-        context({ inputToken: openToken, outputToken: bnb, payAmount: '', receiveAmount: '100', quoteSide: 'exactOut' }),
-        { requestKey: 'k4' },
-      ),
-    ).rejects.toBeInstanceOf(QuoteUnsupportedError);
+    const quote = await new OpenFourQuoteSource().quote(
+      context({ inputToken: openToken, outputToken: bnb, payAmount: '', receiveAmount: '100', quoteSide: 'exactOut' }),
+      { requestKey: 'k4' },
+    );
+
+    expect(quote.inputAmount).toBe('100');
+    expect(quote.maxPayAmount).toBe('100');
+    expect(quote.outputAmount).toBe('100');
+    expect(readContractMock).not.toHaveBeenCalledWith(expect.objectContaining({ functionName: 'estimateSell' }));
 
     mockOpenFour({ paused: true });
     await expect(new OpenFourQuoteSource().quote(context(), { requestKey: 'k5' })).resolves.toMatchObject({

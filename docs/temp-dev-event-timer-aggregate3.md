@@ -1,97 +1,110 @@
 # 临时数据：Dev Event Timer、Aggregate3 与 Swap RPC 清单
 
-更新时间：2026-06-26
+更新时间：2026-06-27
 
-> 临时数据：本文基于 2026-06-26 当前源码整理，用于排查 `timer`、`aggregate3`、`aggregate3Value` 相关开发日志，以及 swap 交易流程中的 RPC 调用事件。后续如果 `src/scheduler/global-refresh-scheduler.ts`、`src/rpc/read-multicall.ts`、`src/rpc/value-multicall.ts`、`src/pages/swap/SwapPage.tsx`、`src/quotes/**`、`src/handler/**` 或 `src/wallet/**` 发生变化，应重新核对本文。
+> 临时数据：本文按当前源码整理，用于排查 `timer`、`swap-mode`、`swap-refresh`、`aggregate3`、`aggregate3Value` 与 swap 交易流程 RPC。后续如果 `src/pages/swap/SwapPage.tsx`、`src/swap/**`、`src/rpc/**`、`src/handler/**`、`src/quotes/**` 或 `src/wallet/**` 变化，应重新核对本文。
 
-开发环境 dev event 默认输出全部 scope，不支持运行时按 scope 过滤。排查特定事件时，请在浏览器控制台按 `[w-debug:<scope>]` 或 action 文本筛选。
+开发环境 dev event 默认输出全部 scope，不支持运行时按 scope 过滤。排查时直接在控制台按 `[w-debug:<scope>]`、`action` 或 `source` 字段筛选。
 
 ## 计时器事件
 
 | Scope | Action | 什么时候触发 | 作用 | 关键字段 |
 | --- | --- | --- | --- | --- |
-| `timer` | `visibility:change` | 页面可见性变化时 | 让 `visibleOnly` 任务在页面重新可见时尽快重排 | `visible`, `taskCount` |
-| `timer` | `task:register` | 业务注册 scheduler task 时 | 记录任务进入全局调度器 | `id`, `intervalMs`, `runImmediately`, `visibleOnly`, `skipIfInFlight`, `dependencyKey`, `nextRunInMs` |
-| `timer` | `tasks:clear` | 测试或全局重置清空任务时 | 确认 scheduler 任务被清空 | `taskCount` |
-| `timer` | `task:update` | 任务配置或依赖更新时 | 观察 token、account、side 等依赖变化是否触发重排 | `id`, `dependencyChanged`, `dependencyKey`, `nextRunInMs` |
-| `timer` | `task:unregister` | 页面卸载或任务取消注册时 | 确认任务从 scheduler 移除 | `id`, `existed`, `taskCount` |
-| `timer` | `task:runNow` | 代码显式调用 `runNow()` 时 | 交易提交、receipt 到达等事件触发立即刷新 | `id` |
-| `timer` | `schedule:idle` | 当前没有可运行任务时 | 表示 scheduler 没有设置下一个 timer | `taskCount` |
-| `timer` | `schedule:next` | scheduler 计算出最近任务并设置 `setTimeout` 时 | 观察下次 tick 还有多久 | `delayMs`, `taskCount` |
+| `timer` | `visibility:change` | 页面可见性变化时 | 页面重新可见时让 `visibleOnly` 任务尽快重排 | `visible`, `taskCount` |
+| `timer` | `task:register` | 注册全局刷新任务时 | 记录任务进入 scheduler | `id`, `intervalMs`, `runImmediately`, `visibleOnly`, `skipIfInFlight`, `dependencyKey`, `nextRunInMs` |
+| `timer` | `task:update` | 任务配置或依赖变化时 | 观察 token、account、amount 等依赖是否触发重排 | `id`, `dependencyChanged`, `dependencyKey`, `nextRunInMs` |
+| `timer` | `task:unregister` | 页面卸载或任务取消时 | 确认任务移除 | `id`, `existed`, `taskCount` |
+| `timer` | `task:runNow` | 代码显式调用 `runNow()` 时 | 输入 debounce 到期、init 完成、post-tx debounce 到期等触发立即刷新 | `id` |
+| `timer` | `schedule:idle` | 当前没有可运行任务时 | scheduler 没有下一个 timer | `taskCount` |
+| `timer` | `schedule:next` | scheduler 设置下一次 tick 时 | 观察下一轮刷新距离 | `delayMs`, `taskCount` |
 | `timer` | `tick` | 全局 timer 到点执行时 | 找出本轮到期任务 | `dueTaskIds`, `taskCount` |
-| `timer` | `task:skip` | 任务到点但不能执行时 | 解释为什么跳过本轮 | `id`, `reason`, `nextRunInMs` |
+| `timer` | `task:skip` | 任务到点但不能执行时 | 解释跳过原因 | `id`, `reason`, `nextRunInMs` |
 | `timer` | `task:run:start` | 某个任务开始执行前 | 标记任务实际开始 | `id`, `intervalMs`, `dependencyKey` |
-| `timer` | `task:run:end` | 任务同步或异步结束、reject、throw 时 | 记录执行结果、耗时和下次间隔 | `id`, `status`, `durationMs`, `nextRunInMs`, `error` |
-| `timer` | `idle:scheduled` | 调用 `requestRefreshIdleCallback()` 后 | 记录 idle 预热任务已排期 | `label`, `mode`, `timeoutMs`, `fallbackDelayMs` |
-| `timer` | `idle:run` | idle callback 或 fallback timeout 真正执行时 | 确认首屏或选币预热开始跑 | `label`, `mode` |
-| `timer` | `idle:cancel` | idle 预热被取消时 | 避免旧 token 或旧页面上下文继续执行 | `label`, `mode` |
+| `timer` | `task:run:end` | 任务结束、reject 或 throw 时 | 记录执行结果、耗时和下次间隔 | `id`, `status`, `durationMs`, `nextRunInMs`, `error` |
+| `timer` | `idle:scheduled` | `requestRefreshIdleCallback()` 排期后 | 首屏/选币预热已排期 | `label`, `mode`, `timeoutMs`, `fallbackDelayMs` |
+| `timer` | `idle:run` | idle callback 或 fallback timeout 执行时 | 首屏/选币预热开始 | `label`, `mode` |
+| `timer` | `idle:cancel` | idle 预热取消时 | 避免旧 token 上下文继续执行 | `label`, `mode` |
 
-`task:skip.reason` 当前有三类：`disabled`、`hidden`、`in-flight`。其中 `in-flight` 用于防止慢 RPC 未完成时同一任务堆积多次链上请求。
+`task:skip.reason` 当前常见值：`disabled`、`hidden`、`in-flight`。
 
 ## Aggregate3 事件
 
 | Scope | Action | 什么时候触发 | 作用 | 关键字段 |
 | --- | --- | --- | --- | --- |
-| `multicall` | `aggregate3:queue:item` | 每次调用 `queueReadMulticall()` 入队时 | 观察一个普通读或模拟读是否进入合批队列 | `chainId`, `target`, `allowFailure`, `callDataBytes`, `queuedCount` |
-| `multicall` | `aggregate3:start` | 16ms 合批窗口结束，准备 flush 队列时 | 记录本次 Multicall3 `aggregate3` 批次内容 | `chainId`, `multicall3`, `itemCount`, `items`, `queueDelayMs` |
-| `multicall` | `aggregate3:end` | `aggregate3` 返回并分发结果后 | 统计成功/失败 item 数和耗时 | `chainId`, `multicall3`, `itemCount`, `successCount`, `failureCount`, `durationMs` |
-| `multicall` | `aggregate3:error` | 整个 `aggregate3` 调用失败时 | 定位整批失败的链、Multicall3 地址和错误 | `chainId`, `multicall3`, `itemCount`, `durationMs`, `error` |
+| `multicall` | `aggregate3:queue:item` | `queueReadMulticall()` 入队时 | 观察普通读是否进入 16ms 队列 | `chainId`, `target`, `allowFailure`, `callDataBytes`, `queuedCount` |
+| `multicall` | `aggregate3:start` | 队列 flush 或 direct `readMulticall()` 执行前 | 记录一次 Multicall3 `aggregate3` 内容 | `chainId`, `multicall3`, `source`, `itemCount`, `items`, `queueDelayMs` |
+| `multicall` | `aggregate3:end` | `aggregate3` 返回并分发结果后 | 统计成功/失败 item 数和耗时 | `chainId`, `multicall3`, `source`, `itemCount`, `successCount`, `failureCount`, `durationMs` |
+| `multicall` | `aggregate3:error` | 整个 `aggregate3` 调用失败时 | 定位整批失败原因 | `chainId`, `multicall3`, `source`, `itemCount`, `durationMs`, `error` |
 | `value-multicall` | `aggregate3Value:start` | 调用 `valueMulticall()` 前 | 记录带 value 的批量 `eth_call` 内容 | `chainId`, `multicall3`, `itemCount`, `totalValueWei`, `items` |
 | `value-multicall` | `aggregate3Value:end` | `aggregate3Value` 返回后 | 统计带 value 批次成功/失败数量 | `chainId`, `multicall3`, `itemCount`, `totalValueWei`, `successCount`, `failureCount`, `durationMs` |
-| `value-multicall` | `aggregate3Value:error` | 整个 `aggregate3Value` 调用失败时 | 定位带 value 批次失败原因 | `chainId`, `multicall3`, `itemCount`, `totalValueWei`, `durationMs`, `error` |
+| `value-multicall` | `aggregate3Value:error` | 整个 `aggregate3Value` 失败时 | 定位带 value 批次失败原因 | `chainId`, `multicall3`, `itemCount`, `totalValueWei`, `durationMs`, `error` |
 
-## 进入 Aggregate3 的业务路径
+说明：direct aggregate3 通过 `executeAggregateReadPlan({ source })` 进入，`source` 会写到 `aggregate3:start/end/error`；队列 aggregate3 没有业务 `source`，靠 16ms 队列合并。
 
-| 业务路径 | 使用方式 | 什么时候触发 | 作用 |
+## Swap Mode 事件
+
+| Scope | Action | 什么时候触发 | 作用 | 关键字段 |
+| --- | --- | --- | --- | --- |
+| `swap-mode` | `selection:start` | 首屏 idle 或 token/account/chain 变化后执行 `selection-orchestrator` | 记录选币总事件输入和本次 aggregate3 item 数 | `chainId`, `tokenIn`, `tokenOut`, `owner`, `nativeWrap`, `itemCount`, `detectTokens` |
+| `swap-mode` | `selection:end` | selection aggregate3 成功且模式确认后 | 输出最终 swap mode、池类型、余额/metadata 数量 | `chainId`, `mode`, `poolKinds`, `balanceCount`, `metadataCount` |
+| `swap-mode` | `selection:error` | Handler detect 失败且 3 次 detect-only 重试仍失败时 | UI 提示错误，同时强制回退 RouteFi | `chainId`, `mode`, `poolKinds`, `warning` |
+| `swap-refresh` | `tick:start` | `swap-refresh:*` scheduler tick 开始 | 观察本轮是否有 quote、price、balance、allowance dirty 工作 | `chainId`, `currentQuoteKey`, `tokenPriceKey`, `readinessPrecheckKey`, `balanceDirtyKey`, `hasActiveAmount` |
+| `swap-refresh` | `tick:end` | 本轮 refresh 完成 | 记录各子任务状态和耗时 | `durationMs`, `results` |
+| `swap-refresh` | `tick:error` | 本轮 refresh 抛错 | 定位 refresh 失败 | `durationMs`, `error` |
+
+## 进入 Aggregate3 的 Swap 业务路径
+
+| 业务路径 | 使用方式 | 触发时机 | 当前 aggregate3 内容 |
 | --- | --- | --- | --- |
-| RouteFi quote | `queueReadMulticall()` -> `aggregate3` | Swap 输入金额后，`swap-refresh` tick 执行正式 quote | 把 QuoteEngine quote 纳入普通 Multicall3 读队列 |
-| Handler 当前价 | `queueReadMulticall()` -> `aggregate3` | Swap 当前 USD 价刷新时 | 与 quote 尽量合并为同一次 `aggregate3` |
-| ERC20 allowance | `queueReadMulticall()` -> `aggregate3` | 构造 final quote 或主动授权预检时 | 批量读 `allowance(owner, spender)` |
-| 余额 dirty 读取 | `queueReadMulticall()` -> `aggregate3` | 当前选择余额刷新、交易后刷新时 | ERC20 `balanceOf` 和 native `getEthBalance` 合批读取 |
-| Handler 测税 | `valueMulticall()` -> `aggregate3Value` | selection/tax 前置 quote 成功后 | 每个非常用 token 用 `0.001 BNB` value 模拟测税，并解码失败 item 的 `TaxSimulationResult` |
+| `selection-orchestrator` | direct `executeAggregateReadPlan()` | 首屏 idle、token/account/chain 变化 | 可选 Handler `detectTokenPoolTypes(address[])`、余额 `balanceOf/getEthBalance`、缺失 metadata `name/symbol/decimals`；`native-wrap` 跳过 detect；selection 永不包含 allowance |
+| `selection-orchestrator:detect-retry` | direct `executeAggregateReadPlan()` | selection 中 Handler detect item 失败后 | 只重试 Handler `detectTokenPoolTypes(address[])`，最多 3 次；不重复余额/metadata |
+| `routefi:init` | direct `executeAggregateReadPlan()` | selection 确认为 RouteFi 后 | `routefi.seedQuote` + 非常用/非排除 token 的 `handler.taxExpectedOut.*`；不读 allowance |
+| `routefi:amount-refresh` | direct `executeAggregateReadPlan()` | 有金额、debounce 到期、RouteFi mode、swap-refresh tick | `handler.price` + `routefi.quote`；该路径不再并发单独 `refreshPrices()` |
+| `fourmeme:init` | direct `executeAggregateReadPlan()` | selection 确认为 FourMeme 后 | `_tokenInfos(mainToken)` + 可选 ERC20 `allowance(owner, fourMemeContract)`；init 结果用于募集币校正和 allowance cache 写入 |
+| `fourmeme:amount-refresh` | direct `executeAggregateReadPlan()` | FourMeme init 完成且有金额，swap-refresh tick | `_tokenInfos(mainToken)` + `tryBuy` / `trySell`；sell exactOut 只读 `_tokenInfos`，本地按 `lastPrice` 反推，`lastPrice <= 0` 按 0 |
+| `flap:init` | direct `executeAggregateReadPlan()` | selection 确认为 Flap 后 | `getTokenV7(mainToken)` + 可选 ERC20 `allowance(owner, flapContract)`；缓存 `quoteTokenAddress` |
+| `flap:amount-refresh` | direct `executeAggregateReadPlan()` | Flap init 完成且 exactIn 有金额，swap-refresh tick | `getTokenV7(mainToken)` + `quoteExactInput(...)`；Flap exactOut 仍不支持 |
+| `openfour:init` | direct `executeAggregateReadPlan()` | selection 确认为 OpenFour 后 | `tokens(mainToken)` + `tokenPhase()` + `getCurveLiquiditySnapshot(mainToken)` + 可选 ERC20 `allowance(owner, openFourContract)` |
+| `openfour:amount-refresh` | direct `executeAggregateReadPlan()` | OpenFour init 完成且有金额，swap-refresh tick | snapshot + `estimateBuyByBudget` / `estimateBuy` / `estimateSell`；sell exactOut 只读 snapshot，本地按 `lastPrice` 反推，`lastPrice <= 0` 按 0 |
+| `post-tx-refresh` | direct `executeAggregateReadPlan()` | swap hash/receipt 后 1500ms debounce 合并触发 | 余额 `balanceOf/getEthBalance` + 可选 `handler.price`；不读 quote 或 allowance |
+| Handler 测税 | `valueMulticall()` -> `aggregate3Value` | RouteFi quote 稳定且 tax expectedOut ready 后 | Handler `simulateTokenTaxes`，显式 `0.001 BNB` value；内盘不跑 |
+| allowance readiness | 独立缓存 + `queueReadMulticall()` fallback | RouteFi final quote / 内盘 final quote 判断授权时 | 按 `{ chainId, owner, token, spender }` 读一次并缓存；missing/failed/stale 立即触发一次去重补查；approve 成功后乐观写 `uint256.max` |
 
 ## Swap RPC 调用事件清单
 
-范围说明：
-
-- 仅统计 swap 交易流程相关的链上 RPC、钱包 JSON-RPC 和 Multicall3 调用。
-- GoPlus 风险接口、行情 K 线等外部 HTTP 服务不计入 RPC。
-- 项目没有显式调用 `estimateGas`；但钱包在 `sendTransaction` 内部可能自行发起 gas、nonce 或模拟类 RPC。
-
-| 阶段 / 事件 | 触发时机 | RPC / 合约调用 | 作用 | 优化关注点 |
+| 阶段 / 事件 | 触发时机 | RPC / 合约调用 | 作用 | 当前状态 |
 | --- | --- | --- | --- | --- |
-| RPC 节点测速 | App 启动时 | `eth_chainId`、`eth_blockNumber`，每个候选 endpoint 一次 | 选择最快 read RPC | 可缓存上次成功 endpoint，减少启动探测量。代码：`src/rpc/rpc-selector.ts` |
-| 钱包恢复连接 | App 启动且本地有钱包记录 | `wallet_getPermissions`、`eth_accounts`、必要时 `eth_chainId` | 静默恢复钱包 | 已只在启动跑，影响不大。代码：`src/wallet/eip1193.ts` |
-| 用户连接 / 切链 | 点击连接或提交时链不一致 | `eth_requestAccounts`、`eth_chainId`、`wallet_switchEthereumChain` / `wallet_addEthereumChain` | 获取账号和切到目标链 | 用户动作，基本不可省。代码：`src/wallet/eip1193.ts` |
-| Gas 价读取 | Swap 页面挂载、gas 设置刷新 | `eth_gasPrice` | 生成 gas speed overrides | 如果默认不主动传 gas，可延迟到设置面板打开或提交前。代码：`src/wallet/gas-price-cache.ts` |
-| 批量交易能力检测 | 钱包连接后、提交批量交易前 | `wallet_getCapabilities` | 判断是否支持 EIP-5792 atomic batch | 当前设置 hook 查一次，提交时还会再查一次；可按 wallet+chain 缓存。代码：`src/wallet/use-batch-settings.ts`、`src/pages/swap/SwapPage.tsx` |
-| 选币预热：池类型 | `tokenIn` / `tokenOut` 变化后 idle | Handler `detectTokenPoolTypes(address[])` | 判断 RouteFi / FourMeme / OpenFour / Flap | 目前只 in-flight 去重、无 TTL；后续 source 筛选还可能重复读。代码：`src/handler/handler-pool-types.ts` |
-| 选币预热：seed quote | 选币后无输入金额，idle 触发 | `requestQuoteFromRegistry()`；RouteFi 时走 QuoteEngine `quoteBestExactInput` via `aggregate3` | 无金额时先展示参考汇率 | 可和首次正式 quote 去重；用户已输入时已跳过。代码：`src/pages/swap/SwapPage.tsx` |
-| 选币预热：测税 expectedOut | 非常用、非排除 token 变化后 | QuoteEngine `quoteBestExactInput` via `simulateContract`，每个 token 一次 | 为后续 Handler 测税准备买入期望值 | 当前即使最终是内盘 source 也可能预热，建议等 source 确认后只对 RouteFi 做。代码：`src/handler/handler-tax.ts` |
-| 选币预热：缺失 metadata | token 缺 name / decimals 时 | ERC20 `name`、`symbol`、`decimals` via viem `multicall`，失败再单读 | 补齐 token 展示信息 | 已有本地缓存；保持低优先级即可。代码：`src/wallet/token-metadata-reader.ts` |
-| 报价 source 筛选 | 每次 seed / 正式 / 提交前报价 | registry 顺序调用各 source `supports()`；内部池会触发 `resolveInternalPool()` | 决定用 NativeWrap、内盘还是 RouteFi | 明显重复点：`supports()` 读链，选中后 `quote()` 又读一次。代码：`src/quotes/quote-source-registry.ts` |
-| 内盘池解析 | 内盘 supports / quote 阶段 | `detectHandlerPoolTypes()` + FourMeme `_tokenInfos` / Flap `getTokenV7` / OpenFour `tokens` + `tokenPhase` | 确认主 token 和 raised token | 与预热、source 筛选、quote 存在重复，建议做 request-scope 或短 TTL 缓存。代码：`src/quotes/internal/internal-pool-resolver.ts` |
-| 正式 RouteFi quote | 输入金额 debounce 200ms 后，之后约 1.2s 刷新 | QuoteEngine `quoteBestExactInput` / `quoteBestExactOutput` via `queueReadMulticall()` -> `aggregate3` | 获取可执行 preview | 已可和 price / balance / allowance 合批；可考虑更长轮询或输入稳定后降频。代码：`src/quotes/routefi-onchain-quote-source.ts` |
-| 正式内盘 quote | 同正式 quote | FourMeme / OpenFour / Flap 的 `readContract` / viem `multicall` | 获取内盘报价和进度信息 | 没走项目统一 `queueReadMulticall()`，不能和同 tick 的其他读取合并。代码：`src/quotes/internal/*-quote-source.ts` |
-| Handler 价格刷新 | `swap-refresh` tick，当前有输入金额时约 1.2s 一次 | Handler `getTokenPrices` via `queueReadMulticall()` -> `aggregate3` | USD 估值 / 展示价格 | 展示类 RPC，可用 60s price cache 降频或按 UI 展开状态读取。代码：`src/handler/handler-prices.ts` |
-| 余额 dirty 刷新 | 钱包、token、显式 refresh key 变化 | 原生 `getEthBalance` 或 ERC20 `balanceOf` via `queueReadMulticall()` | 展示上下币余额 | 已按 dirty key 只读一次；post-tx 触发两次可优化。代码：`src/wallet/balances.ts` |
-| 授权预检 | `previewReady` 后、非 native-wrap、非 batch 模式 | ERC20 `allowance` via `queueReadMulticall()` | 提前把按钮切到 `approveReady` | 可延迟到提交时，或缓存 allowance。代码：`src/pages/swap/SwapPage.tsx` |
-| Handler 测税 | RouteFi quote 稳定后 300ms | Handler `simulateTokenTaxes` via Multicall3 `aggregate3Value` | 展示买 / 卖 / 转账税 | 已按 token pair 跑一次；可延迟到详情展开。代码：`src/handler/handler-tax.ts` |
-| 提交前刷新 executable preview | 用户点击提交且当前 preview 不 fresh | 再走一次 `requestQuoteFromRegistry()` | 防止用旧报价提交 | 可用更明确的 quote 过期时间减少重复刷新。代码：`src/pages/swap/SwapPage.tsx` |
-| 构造 final quote | 点击提交或授权预检 | ERC20 `allowance` via `queueReadMulticall()` | 判断是否需要 approve，构造 calldata | 和授权预检可能重复。代码：`src/routefi/onchain/final-quote.ts`、`src/quotes/internal/internal-trade-plan.ts` |
-| Approve 提交 | 需要授权时 | 钱包 `sendTransaction`，随后 `waitForTransactionReceipt` 轮询 | 发授权并等待确认 | 必要调用；approve 后 allowance 复查可考虑省略或用乐观缓存。代码：`src/wallet/transactions.ts` |
-| Approve 后复查 | approve receipt 确认后 | 再读一次 ERC20 `allowance` | 确认授权已生效 | 可优化为 receipt 成功后直接更新 allowance 缓存。代码：`src/pages/swap/SwapPage.tsx` |
-| Swap 提交 | `readyToSwap` / final no approve | 钱包 `sendTransaction`，之后 receipt 轮询 | 发交易并通知状态 | 必要调用；钱包内部还可能自己做 gas / nonce 估算。代码：`src/wallet/transactions.ts` |
-| 批量 approve + swap | `gasSavingEnabled` 且钱包支持 | `wallet_sendCalls`，随后 `wallet_getCallsStatus` 最多 8 次 | 原子批量提交 | 可复用能力检测结果，按需减少 status polling。代码：`src/wallet/eip5792.ts` |
-| 交易后刷新 | swap hash 返回立即一次，receipt 后再一次 | 余额 `aggregate3` + Handler 价格 `aggregate3` | 更新成交后余额 / 价格 | 明显可减：可改成 receipt-only，或 hash / receipt 合并防抖。代码：`src/pages/swap/SwapPage.tsx` |
+| RPC 节点测速 | App 启动 | `eth_chainId`、`eth_blockNumber` | 选择最快 read RPC | 保留；非 swap 高频路径 |
+| 钱包恢复/连接/切链 | App 启动或用户操作 | `wallet_getPermissions`、`eth_accounts`、`eth_chainId`、`wallet_switchEthereumChain` | 连接钱包和网络 | 必要钱包 RPC |
+| Gas 价读取 | Swap 页面设置/预热 | `eth_gasPrice` | gas speed overrides | 保留 |
+| 批量交易能力检测 | 钱包连接和批量提交前 | `wallet_getCapabilities` | 判断 EIP-5792 能力 | 可后续按 wallet+chain 缓存 |
+| 选币总事件 | idle 或 token/account/chain 变化 | 一次 `selection-orchestrator` aggregate3 | 确认 mode、读余额、补 metadata | 已改为 direct aggregate3；常用代币不进 Handler detect |
+| Handler detect 失败兜底 | detect item 失败 | 最多 3 次 detect-only aggregate3 | 尽量确认内盘类型 | 3 次失败后 UI 提示并强制 RouteFi |
+| RouteFi 初始化 | selection 确认为 RouteFi | 一次 `routefi:init` aggregate3 | seed quote + tax expectedOut | 已合并 |
+| RouteFi 金额刷新 | 有金额后 debounce，之后 scheduler tick | 一次 `routefi:amount-refresh` aggregate3 | Handler price + RouteFi quote | 已合并；不再并发 price |
+| FourMeme 初始化 | selection 确认为 FourMeme | 一次 `fourmeme:init` aggregate3 | `_tokenInfos`、可选 allowance、募集币校正 | 已合并 |
+| FourMeme 金额刷新 | FourMeme init 完成且有金额 | 一次 `fourmeme:amount-refresh` aggregate3 | `_tokenInfos` + `tryBuy/trySell` 或 sell exactOut 本地反推 | 已合并 |
+| Flap 初始化 | selection 确认为 Flap | 一次 `flap:init` aggregate3 | `getTokenV7`、可选 allowance、quote token 缓存 | 已合并 |
+| Flap 金额刷新 | Flap init 完成且 exactIn 有金额 | 一次 `flap:amount-refresh` aggregate3 | `getTokenV7` + `quoteExactInput` | 已合并 |
+| OpenFour 初始化 | selection 确认为 OpenFour | 一次 `openfour:init` aggregate3 | runtime、phase、snapshot、可选 allowance | 已合并 |
+| OpenFour 金额刷新 | OpenFour init 完成且有金额 | 一次 `openfour:amount-refresh` aggregate3 | snapshot + estimator；sell exactOut 本地反推 | 已合并 |
+| Native wrap | selection 先判定 native-wrap | selection 只读余额/metadata；金额 quote 走本地 NativeWrap source | 避免 RouteFi/allowance | 当前仍复用 `swap-refresh` 调度，本地 quote 不产生合约 RPC；价格展示仍可能走 Handler price |
+| Handler 测税 | RouteFi quote 稳定后 300ms | `simulateTokenTaxes` via `aggregate3Value` | 展示买/卖/转税 | 保留，仅 RouteFi |
+| 授权预检 / final quote | `previewReady` 或点击提交 | allowance cache，缺失时单次 fallback 读取 | 判断 approve | 已加 readiness cache；输入金额变化复用缓存值 |
+| Approve 提交 | 需要授权时 | 钱包 `sendTransaction` + receipt polling | 发授权 | 必要钱包 RPC；receipt 成功后写 `uint256.max` cache，不主动复查 |
+| Swap 提交 | `readyToSwap` 或 final no approve | 钱包 `sendTransaction` / `wallet_sendCalls` + receipt/status polling | 发交易 | 必要钱包 RPC |
+| 交易后刷新 | hash/receipt 后 | 1500ms debounce 后一次 `post-tx-refresh` aggregate3 | 刷余额和价格 | 已合并；不读 quote/allowance |
+| 提交前 executable preview | 点击提交且当前 preview 不 fresh | `requestQuoteFromRegistry()` | 防止旧报价提交 | 仍保留兜底；不是 1.5s 高频路径 |
 
-## Swap RPC 优先优化点
+## 当前优化效果与剩余注意点
 
-| 优先级 | 优化点 | 原因 | 建议方向 |
-| --- | --- | --- | --- |
-| P0 | 报价 source 筛选 / 内盘解析重复读链 | `supports()`、`quote()`、selection-prewarm 之间可能重复调用 `detectHandlerPoolTypes()` 和内盘 raised token 读取 | 为单次 quote 增加 request-scope 缓存，或把 selection-prewarm 的 pool kind 结果传给 quote registry |
-| P0 | 交易后双刷新 | hash 返回后和 receipt 确认后各读一次余额 / 价格 | 如果业务允许，改成 receipt-only；或对 hash / receipt 刷新做防抖合并 |
-| P1 | Handler 价格轮询 | 价格只用于展示，但有输入金额时约 1.2s 刷新一次 | 复用 60s price cache，延长刷新间隔，或仅详情区域可见时刷新 |
-| P1 | allowance 重复读取 | 授权预检、提交构造 final quote、approve 后复查都可能读同一组 `owner/token/spender` | 增加 allowance 缓存，并在 approve receipt 成功后乐观更新 |
-| P1 | 测税 expectedOut 预热 | 内盘 token 也可能先跑 RouteFi expectedOut 预热 | 等 source 确认是 RouteFi 后再预热；或按 pool kind 跳过内盘 token |
-| P2 | 内盘 quote 未进入统一读队列 | FourMeme / OpenFour / Flap 使用 viem `readContract` / `multicall`，不能和 `swap-refresh` 同 tick 合并 | 将可安全合批的 view 调用迁移到 `queueReadMulticall()`，或在内部 source 内部做更粗粒度合批 |
+| 项目 | 当前状态 | 对 RPC 次数的影响 |
+| --- | --- | --- |
+| 高频 RouteFi quote + price | 已从并发子任务改为 `routefi:amount-refresh` 单次 aggregate3 | 每 tick 从“quote 和 price 可能拆成两次 aggregate3”降为一次 aggregate3 |
+| 内盘报价 | FourMeme/Flap/OpenFour init 与 amount-refresh 已 direct aggregate3 | 避免旧 `supports()` / `quote()` 高频重复读链 |
+| selection | 常用代币过滤，detect/balance/metadata 同一次 aggregate3 | 选币阶段减少分散 RPC；detect 失败不重复余额/metadata |
+| allowance | selection/amount-refresh 不读 allowance；init 可读并写 cache；final quote cache-miss 才补查 | 金额变化不重复读 allowance |
+| approve 后复查 | approve receipt 成功后写 max allowance cache | 省掉 approve 后立即复查 allowance |
+| post-tx | hash/receipt 触发合并为 1500ms debounce + 一次 aggregate3 | 减少交易后重复余额/价格刷新 |
+| 测试模式 | `import.meta.env.MODE === 'test'` 保留旧 mock 路径 | 仅为测试兼容，不代表 dev/build 运行路径 |
+| 剩余兜底 | 提交前 preview 不 fresh 时仍走 registry 刷新 | 低频安全兜底，后续可再改为按 active mode 调 direct aggregate |

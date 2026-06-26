@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-06-26
+更新时间：2026-06-27
 
 本文档用于记录当前项目已经沉淀的统一组件、hooks 和工具方法。新增页面、弹层或业务流程前，应先检查本文档，优先复用既有能力，避免在页面内重复实现相同交互、状态和交易流程。
 
@@ -20,7 +20,7 @@
 | 开发调试日志 | `src/debug/dev-event-log.ts` 的 `logDevEvent`，调用点放在 `if (__DEV_EVENT_LOG__)` 内 | 不要直接在业务代码写 `console.debug/log/info/warn`，不要新增第二套 logger、scope 存储 key 或 runtime no-op logger |
 | 全局刷新计时器 | `src/scheduler/global-refresh-scheduler.ts` 的 `globalRefreshScheduler.register()` / `runNow()` | 不要在页面内新增独立 `setInterval` / 循环 timeout 来轮询 quote、price、balance、allowance |
 | 空闲预热 | `requestRefreshIdleCallback()` | 不要直接散落 `requestIdleCallback` / `setTimeout` 预热逻辑，避免首屏阶段重复触发链上请求 |
-| 普通链上读取合批 | `queueReadMulticall()` / `readMulticall()` | 不要为 RouteFi quote、Handler 现价、allowance 等普通读取单独发多个 `readContract`，除非测试注入或协议限制明确要求 |
+| 普通链上读取合批 | `queueReadMulticall()` / `readMulticall()` / `executeAggregateReadPlan()` | 不要为 RouteFi quote、Handler 现价、allowance、selection、内盘 init/amount-refresh 等普通读取单独发多个 `readContract`，除非测试注入或协议限制明确要求 |
 | 带 value 的测税合批 | `valueMulticall()` | 不要把 `simulateTokenTaxes` 塞进普通 `aggregate3`；测税需要 `aggregate3Value` 和显式 `0.001 BNB` value |
 | RPC 节点选择 | `startRpcSelection()` / `createPublicReadClient()` | 不要在业务模块内临时 new public client 或自行测速；钱包交易仍走钱包 provider |
 | Handler 池子/价格/税 | `detectHandlerPoolTypes()`、`getHandlerTokenPrices()`、`simulateHandlerTokenTaxes()` | 不要恢复前端 owner/token0/token1/getReserves/slot0/liquidity 作为池子类型判断；普通 Swap 当前价和测税都走 Handler |
@@ -36,7 +36,8 @@
 | --- | --- | --- | --- |
 | `timer` dev event | `logDevEvent('timer', ...)` | 开发环境默认输出 task 注册、排期、tick、skip、runNow、idle scheduled/run/cancel | 新增调度器事件必须扩展 `DevEventScope` 或复用现有 `timer` scope，并同步 `scripts/assert-no-dev-event-log.mjs` 禁止标记 |
 | `swap-refresh` dev event | `logDevEvent('swap-refresh', ...)` | 开发环境默认输出 Swap 刷新 tick start/end/error | 新增 Swap 高频读取应挂到既有 `runSwapRefresh` 或 scheduler dirty 子任务，不新增页面级轮询 |
-| `multicall` dev event | `queueReadMulticall()` 内部统一打印 `aggregate3:queue:item/start/end/error` | 普通读取默认进入 16ms 合批窗口 | RouteFi quote、Handler 价格、allowance、余额 dirty 读取优先进入该队列 |
+| `swap-mode` dev event | `runSelectionOrchestrator()` | 开发环境默认输出 selection start/end/error，并带 mode、poolKinds、detectTokens | 新增选币后模式判断必须挂到 selection orchestrator，不要恢复分散的 source `supports()` 高频判断 |
+| `multicall` dev event | `queueReadMulticall()` / `executeAggregateReadPlan()` 内部统一打印 `aggregate3:queue:item/start/end/error` | 队列读取默认进入 16ms 合批窗口；direct plan 会带 `source` 字段 | RouteFi quote、Handler 价格、allowance、余额 dirty 读取优先进入队列；selection、mode init、mode amount-refresh、post-tx refresh 使用 direct plan |
 | `value-multicall` dev event | `valueMulticall()` 内部统一打印 `aggregate3Value:start/end/error` | Handler 测税批量带 value 执行 | 只用于需要 `msg.value` 的 `eth_call`，普通读不要走这个队列 |
 | `rpc-selection` dev event | `startRpcSelection()` | 首次启动测速一次，开发环境默认输出候选节点、耗时、选中节点和完整 URL | 后续多 RPC 节点能力继续扩展这里，不在业务层插入节点选择 |
 | `handler-tax` dev event | `simulateHandlerTokenTaxes()` | selection / 前置 quote 后触发一次，内盘与常用代币按规则过滤 | 不要给内盘 token 调 Handler 测税；内盘税率走各自 source/合约读取结果 |
@@ -137,8 +138,12 @@
 | `fetchKlineData`、`fetchGeckoKlineData`、`findGeckoPoolForPair`、`KLINE_WINDOWS` | `src/market/kline.ts` | K 线数据读取、GeckoTerminal 兜底池搜索和周期配置 | `useKlineData`、K 线相关组件 |
 | `HandlerTokenPriceClient`、`getHandlerTokenPrices` | `src/handler/handler-token-price-client.ts`、`src/handler/handler-prices.ts` | BSC 当前 USD 现价来源；先复用 Handler 池子类型检测，再用 `getTokenPrices(PriceRequest[])` 批量读取 USD X18 参考价；默认路径通过 `queueReadMulticall` 进入普通 Multicall3 `aggregate3` 队列 | `useTokenPricePolling`、`SwapPage`、`LiquidityPage` |
 | `simulateHandlerTokenTaxes`、`valueMulticall` | `src/handler/handler-tax.ts`、`src/rpc/value-multicall.ts` | BSC 非 base token 的买税、卖税、转账税参考检测；上下币非常用 token 先用 `QuoteEngine` 获取 `0.001 BNB -> token` 预期值，再用 Multicall3 `aggregate3Value` 批量调用 Handler `simulateTokenTaxes`，显式传 `0.001 BNB` value 和钱包 account，并解码失败 item 的 `TaxSimulationResult` custom error；不做 TTL cache，只展示不阻断交易 | `SwapPage`、`QuoteDetails` |
-| `queueReadMulticall`、`readMulticall` | `src/rpc/read-multicall.ts` | 普通合约读取/模拟读取的 Multicall3 `aggregate3` 队列；同一事件循环窗口内的 RouteFi quote、Handler 当前价等默认读取会合并到一次 Multicall3 | `RouteFiOnchainQuoteSource`、`getHandlerTokenPrices` |
-| `readErc20Allowance` | `src/wallet/allowance.ts` | ERC20 `allowance(owner, spender)` 读取；默认通过 `queueReadMulticall` 进入普通 Multicall3 队列，注入测试/特殊 client 时保留 `readContract` 路径；失败时抛错，不把失败误当授权足够 | `buildRouteFiOnchainFinalQuote`、`buildInternalFinalQuote` |
+| `queueReadMulticall`、`readMulticall`、`executeAggregateReadPlan` | `src/rpc/read-multicall.ts`、`src/rpc/aggregate-read-plan.ts` | 普通合约读取/模拟读取的 Multicall3 `aggregate3` 能力；队列路径合并同一事件循环窗口，direct plan 路径带 `source` 日志并要求 item id 唯一 | `RouteFiOnchainQuoteSource`、`getHandlerTokenPrices`、`selection-orchestrator`、各 swap mode init/amount-refresh、`post-tx-refresh` |
+| `selection-orchestrator` | `src/swap/swap-mode-orchestrator.ts`、`src/swap/selection-read-items.ts` | 选币后的唯一总事件；先判定 native-wrap，再用一次 direct aggregate3 读取必要 Handler 池类型、余额和缺失 metadata；常用代币通过 `isCommonToken()` 过滤并默认 RouteFi，selection 不读 allowance | `SwapPage` |
+| RouteFi mode aggregate | `src/swap/routefi-mode-init.ts`、`src/swap/routefi-amount-refresh.ts` | RouteFi init 用一次 aggregate3 读取 seed quote + tax expectedOut；金额刷新用一次 aggregate3 读取 Handler price + RouteFi quote，避免 quote/price 并发拆批 | `SwapPage` |
+| 内盘 mode aggregate | `src/swap/fourmeme-mode.ts`、`src/swap/flap-mode.ts`、`src/swap/openfour-mode.ts` | FourMeme/Flap/OpenFour init 与 amount-refresh 的 direct aggregate3 构建和 QuoteResult 解码；init 可包含 optional allowance，amount-refresh 不读 allowance | `SwapPage` |
+| `allowance-readiness` | `src/swap/allowance-readiness.ts`、`src/wallet/allowance.ts` | ERC20 `allowance(owner, spender)` readiness cache；missing/failed/stale 时立即触发一次按 key 去重的 fallback 读取，approve receipt 成功后乐观写入 `uint256.max` | `buildRouteFiOnchainFinalQuote`、`buildInternalFinalQuote`、内盘 init aggregate |
+| `post-tx-refresh` | `src/swap/post-tx-refresh.ts` | swap hash/receipt 后 1500ms debounce 合并，使用一次 direct aggregate3 读取余额和可选 Handler price，不读 quote/allowance | `SwapPage` |
 | `createPublicReadClient`、`startRpcSelection` | `src/rpc/public-read-client.ts`、`src/rpc/rpc-selector.ts` | 统一读取型 public client；启动时只测速一次 HTTP/WSS/钱包注入 provider，按最快 endpoint 构造 viem `fallback(..., { rank: false })`，钱包交易仍走钱包 provider | `AppShell`、Handler/RouteFi 读取路径 |
 
 ## 交易、钱包、代币与金额工具
@@ -162,15 +167,15 @@
 | `getWrappedNative`、`getNativeWrapPair` | `src/tokens/wrapped-native.ts` | 按链级 `wrappedNative` 配置识别 `native <-> wrappedNative`，不按 symbol 猜测 BNB/WBNB 或 ETH/WETH | `NativeWrapQuoteSource`、`SwapPage` |
 | `NativeWrapQuoteSource` | `src/quotes/native-wrap/native-wrap-quote-source.ts` | 原生主币与 wrapped native 直接互转的 1:1 本地报价源，优先级高于 RouteFi / 内盘，不展示 DEX 协议路径 | `SwapPage` 的默认 `QuoteSource` registry |
 | `buildNativeWrapFinalQuote` | `src/quotes/native-wrap/native-wrap-final-quote.ts` | 构造标准 WETH9 `deposit()` / `withdraw(uint256)` 单笔交易，不需要 approve，不进入 `SwapExecutor`；提交时按需动态加载 | `SwapPage` |
-| `FourMemeQuoteSource` | `src/quotes/internal/fourmeme-quote-source.ts` | BSC FourMeme 内盘 lazy 报价源，支持买入/卖出 exactIn，并支持下方输入 exactOut；买入 exactOut 走 helper `tryBuy(amount,0)`，卖出 exactOut 以最大可支付主币数量和最小募集币金额保护交易 | `SwapPage` 的默认 `QuoteSource` registry |
-| `FlapQuoteSource` | `src/quotes/internal/flap-quote-source.ts` | BSC Flap 内盘 lazy 报价源，仅支持 exactIn；exactOut 明确拒绝且页面会把接收输入框设为只读；报价先读 `getTokenV7`，合约参数使用 `quoteTokenAddress` 而不是 UI 原生币 `ZERO_ADDRESS`，避免回退普通 RouteFi | `SwapPage` 的默认 `QuoteSource` registry |
-| `OpenFourQuoteSource` | `src/quotes/internal/openfour-quote-source.ts` | BSC OpenFour 内盘 lazy 报价源，链上读取 `tokens()`、`tokenPhase()`、helper estimate 和流动性快照；支持买入 exactIn/exactOut、卖出 exactIn，卖出 exactOut 明确拒绝 | `SwapPage` 的默认 `QuoteSource` registry |
-| `resolveInternalPool`、`resolveInternalPairCorrection` | `src/quotes/internal/internal-pool-resolver.ts` | 内盘池子类型只信任 Handler `detectTokenPoolTypes`；Handler 确认为 FourMeme/OpenFour/Flap 后，才读取 `_tokenInfos`、OpenFour `tokens()` / `tokenPhase()` 或 Flap `getTokenV7` 做募集币校正和 BNB/WBNB 等价匹配 | `SwapPage` 代币选择与内盘 source |
-| `buildInternalFinalQuote` | `src/quotes/internal/internal-trade-plan.ts` | FourMeme / OpenFour / Flap 内盘交易构造和 ERC20 approve 检查；allowance 通过 `readErc20Allowance` 进入 Multicall3 队列，按本次所需输入判断，不足时对内盘合约授权 `uint256.max`；FourMeme 使用 `buyTokenAMAP`、`buyToken`、`sellToken`，OpenFour 使用 `buyByBudget`、`buy`、`sell`，Flap 使用 `swapExactInput` 且原生币侧用 `quoteTokenAddress` 构造 calldata、仅通过 tx `value` 传原生币 | `SwapPage` 提交前动态加载 |
+| `FourMemeQuoteSource` | `src/quotes/internal/fourmeme-quote-source.ts`、`src/swap/fourmeme-mode.ts` | BSC FourMeme 内盘报价；dev/build 高频路径由 `fourmeme:init` / `fourmeme:amount-refresh` direct aggregate3 驱动，旧 QuoteSource 保留为低频/测试兜底。支持买入/卖出 exactIn 和 exactOut；卖出 exactOut 按 `_tokenInfos.lastPrice` 本地反推，`lastPrice <= 0` 按 0 | `SwapPage` |
+| `FlapQuoteSource` | `src/quotes/internal/flap-quote-source.ts`、`src/swap/flap-mode.ts` | BSC Flap 内盘报价；dev/build 高频路径由 `flap:init` / `flap:amount-refresh` direct aggregate3 驱动，旧 QuoteSource 保留为低频/测试兜底。仅支持 exactIn；exactOut 明确拒绝且页面会把接收输入框设为只读；`quoteExactInput` 使用 init 缓存的 `quoteTokenAddress` | `SwapPage` |
+| `OpenFourQuoteSource` | `src/quotes/internal/openfour-quote-source.ts`、`src/swap/openfour-mode.ts` | BSC OpenFour 内盘报价；dev/build 高频路径由 `openfour:init` / `openfour:amount-refresh` direct aggregate3 驱动，旧 QuoteSource 保留为低频/测试兜底。支持买入 exactIn/exactOut、卖出 exactIn；卖出 exactOut 按 snapshot `lastPrice` 本地反推，`lastPrice <= 0` 按 0，最终交易构造 `sell(...)` | `SwapPage` |
+| `resolveInternalPool`、`resolveInternalPairCorrection` | `src/quotes/internal/internal-pool-resolver.ts` | 内盘池子类型只信任 Handler `detectTokenPoolTypes`；direct 模式下选币判断由 `selection-orchestrator` 负责，募集币校正由内盘 init aggregate3 结果负责；该 resolver 主要保留给测试模式、旧 QuoteSource 兜底和低频提交前刷新 | `SwapPage` 兜底路径 |
+| `buildInternalFinalQuote` | `src/quotes/internal/internal-trade-plan.ts` | FourMeme / OpenFour / Flap 内盘交易构造和 ERC20 approve 检查；allowance 先查 readiness cache，缺失/failed/stale 时再按 key 去重补读，按本次所需输入判断，不足时对内盘合约授权 `uint256.max`；OpenFour sell exactOut 已支持 `sell(mainToken, maxInputAmount, minOutputAmount, ...)` | `SwapPage` 提交前动态加载 |
 | `RouteFiOnchainQuoteSource` | `src/quotes/routefi-onchain-quote-source.ts` | BSC 普通兑换 RouteFi CA 询价源，使用 `QuoteEngine` static call，并把 `{ params, quote, config }` raw 数据交给 final quote builder；按 route leg 的 `protocolType` 输出具体 DEX 标签 | `SwapPage` 的默认 `QuoteSource` registry |
 | `ProtocolType`、`routeFiVenueKey`、`buildRouteFiRouteLabel`、`buildRouteFiProtocolLabels` | `src/routefi/onchain/protocol-label.ts` | RouteFi Onchain route leg 协议和 venue 映射；`protocolType=0` 优先按 `venueKey` 细分 Pancake V2 / FSTSwap，交易详情通过 `RoutePath` 在每跳箭头段只显示 DEX 图标 | `RouteFiOnchainQuoteSource`、`RoutePath`、`RouteFiAdvancedRouteDialog` |
 | `decodeRouteFiAdapterData`、`buildRouteFiAdvancedRouteDetails` | `src/routefi/onchain/adapter-data.ts`、`src/routefi/onchain/route-details.ts` | RouteFi 高级路线详情解析工具；对 Infinity / UniV4 decode `adapterData` 读取 `poolId`、hooks、tickSpacing 等，V2/V3 保留 `leg.pool` | `RouteFiAdvancedRouteDialog` |
-| `buildRouteFiOnchainFinalQuote` | `src/routefi/onchain/final-quote.ts` | 将 RouteFi Onchain quote 转成 `SwapExecutor` swap calldata，并按 allowance 生成可选 approve tx；支持 `executionMode: fixed-route / fast-swap`，默认 Mode A 走 `swapExactInputWithRoute`，极速模式下 exact input 走 `swapBestExactInput`，exact output 仍固定路线；allowance 通过 `readErc20Allowance` 进入 Multicall3 队列，按本次所需输入判断，不足时对 `SwapExecutor` 授权 `uint256.max`；兼容现有 `FinalQuote`、gas overrides 和 EIP-5792 批量路径；关闭“节省 Gas”时，`SwapPage` 会在报价确认后预检授权并主动展示授权按钮 | `SwapPage` 提交前或非批量授权预检时动态加载 |
+| `buildRouteFiOnchainFinalQuote` | `src/routefi/onchain/final-quote.ts` | 将 RouteFi Onchain quote 转成 `SwapExecutor` swap calldata，并按 allowance readiness cache 生成可选 approve tx；支持 `executionMode: fixed-route / fast-swap`，默认 Mode A 走 `swapExactInputWithRoute`，极速模式下 exact input 走 `swapBestExactInput`，exact output 仍固定路线；关闭“节省 Gas”时，`SwapPage` 会在报价确认后预检授权并主动展示授权按钮 | `SwapPage` 提交前或非批量授权预检时动态加载 |
 | `MAX_UINT256_APPROVAL` | `src/wallet/approval.ts` | Swap 授权统一使用的 `uint256.max` 常量；RouteFi 和内盘 final quote builder 共用，避免按实际交易数量重复授权 | `buildRouteFiOnchainFinalQuote`、`buildInternalFinalQuote` |
 | `submitAtomicBatchIfAvailable` | `src/wallet/tx-batch.ts` | 钱包支持且“节省 Gas”开启时提交原子批量交易，支持 gas overrides | `SwapPage`、流动性交易流程 |
 | `notifyTxSubmitted`、`notifyTx`、`useTxNotifications` | `src/tx/tx-notifications.ts`、`src/tx/use-tx-notifications.ts` | 全局链上交易提示 store 和订阅 hook | `SwapPage`、`LiquidityPage`、`TxToast` |

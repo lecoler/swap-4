@@ -7,6 +7,7 @@ import { ERC20_ABI, SWAP_EXECUTOR_ABI } from './abi';
 import type { QuoteParams, RouteFiOnchainRawQuote, RouteFiOnchainRoute } from './types';
 import { MAX_UINT256_APPROVAL } from '../../wallet/approval';
 import { readErc20Allowance, type AllowanceReadClient } from '../../wallet/allowance';
+import { ensureAllowanceReady } from '../../swap/allowance-readiness';
 
 interface BuildRouteFiOnchainFinalQuoteOptions {
   chainId: number;
@@ -106,6 +107,14 @@ async function readAllowance(
   publicClient?: AllowanceReadClient,
 ): Promise<bigint> {
   if (isNativeToken(token)) return 0n;
+  if (!publicClient) {
+    return ensureAllowanceReady({
+      chainId,
+      token: token.address,
+      owner,
+      spender,
+    });
+  }
   return readErc20Allowance({
     chainId,
     token: token.address,

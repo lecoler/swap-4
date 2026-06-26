@@ -1,4 +1,4 @@
-import { decodeErrorResult, encodeFunctionData, type Hex } from 'viem';
+import { decodeErrorResult, decodeFunctionResult, encodeFunctionData, type Hex } from 'viem';
 import { ZERO_ADDRESS } from '../config/chains';
 import { logDevEvent } from '../debug/dev-event-log';
 import { QUOTE_ENGINE_ABI } from '../routefi/onchain/abi';
@@ -6,6 +6,7 @@ import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
 import { isBaseToken } from '../routefi/onchain/fee-mode';
 import { FeeMode } from '../routefi/onchain/types';
 import type { Address, Token } from '../routefi/types';
+import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
 import { valueMulticall } from '../rpc/value-multicall';
 import { handlerAbi } from './handler-abi';
 import { createHandlerPublicClient } from './handler-client';
@@ -129,6 +130,45 @@ export function resolveHandlerTaxTargetToken(input: {
   if (input.tokenOut && !isHandlerTaxExcludedToken(input.tokenOut)) return input.tokenOut;
   if (input.tokenIn && !isHandlerTaxExcludedToken(input.tokenIn)) return input.tokenIn;
   return undefined;
+}
+
+export function buildHandlerTaxExpectedOutItem(input: {
+  chainId: number;
+  targetToken: Token;
+  id?: string;
+  allowFailure?: boolean;
+}): AggregateReadItem<{ token: Token; expectedOut: bigint }> | undefined {
+  if (isHandlerTaxExcludedToken(input.targetToken)) return undefined;
+  const config = getRouteFiOnchainConfig(input.chainId);
+  if (!config.enabled) return undefined;
+  const target = normalizeAddress(input.targetToken.address);
+  return {
+    id: input.id ?? `handler.taxExpectedOut.${target}`,
+    target: config.contracts.quoteEngine,
+    allowFailure: input.allowFailure ?? true,
+    callData: encodeFunctionData({
+      abi: QUOTE_ENGINE_ABI,
+      functionName: 'quoteBestExactInput',
+      args: [
+        {
+          tokenIn: ZERO_ADDRESS as Address,
+          tokenOut: target,
+          amountIn: HANDLER_TAX_SAMPLE_WEI,
+          amountOut: 0n,
+          feeMode: FeeMode.FROM_INPUT,
+        },
+        config.defaultSlippageBps,
+      ],
+    }),
+    decode: (returnData) => {
+      const result = decodeFunctionResult({
+        abi: QUOTE_ENGINE_ABI,
+        functionName: 'quoteBestExactInput',
+        data: returnData,
+      }) as { ok: boolean; amountOut: bigint };
+      return { token: input.targetToken, expectedOut: result.ok ? result.amountOut : 0n };
+    },
+  };
 }
 
 export function buildHandlerTaxSimulationRequest(input: {

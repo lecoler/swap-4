@@ -80,7 +80,7 @@
 - V3 总预算/双币数量自动拆分与 TickMath 拆成 `v3-auto-amounts`、`ticks` 按需 chunk，只有用户输入 V3 金额或协议 adapter 需要时加载。
 - Logo、钱包图标、余额图标、历史图标等资源使用本地小文件，不把大图或 Base64 直接打入首屏 JS。
 - Swap 当前 USD 价使用 Handler `getTokenPrices(PriceRequest[])` 批量 `eth_call`；K 线仍可使用 GeckoTerminal/MuskSwap 数据源；GoPlus 风险使用内存缓存，均不阻塞首屏。
-- Swap 无金额输入时的现价只读取内存缓存，不请求 Handler，也不做 1200ms 现价轮询；输入金额后当前价跟随 `swap-refresh` 批次按 1200ms 间隔刷新，不单独抢跑 Handler 现价请求。
+- Swap 无金额输入时的现价只读取内存缓存，不请求 Handler，也不做 1500ms 现价轮询；输入金额后当前价跟随 `swap-refresh` 批次按 1500ms 间隔刷新，不单独抢跑 Handler 现价请求。
 - Handler tax 检测不做后台固定轮询，也不做 TTL cache；当前在正式 RouteFi quote 稳定后，对上下币非常用 token 批量做 `0.001 BNB -> token` 测税前置 quote，成功后再通过 `aggregate3Value` 调 `simulateTokenTaxes`；常用代币买/卖默认 `1%`、转账默认 `0%`，失败只影响交易详情参考展示。
 - Handler 池子类型不做 TTL cache；首屏 idle、选币或导入自定义代币后，只对上下币非常用 token 条件触发一次，常用代币不参与内盘判断，但不破坏私募币自动校正和退出内盘模式。
 - Swap 的 seed 预询价保留用户输入前预热能力，并已通过 `requestIdleCallback` / timeout fallback 与 Handler pool kind、缺失 metadata、测税前置 quote 合并到 selection-prewarm；可复用测税前置 quote 的场景不再额外发 seed quote。
@@ -92,8 +92,8 @@
 - TxToast 在出现链上交易通知后按需加载，不进入无交易的首屏。
 - RouteFi 高级路线详情弹层按需加载，`adapterData` decode 和详情 UI 不进入常规交易明细首屏路径。
 - 流动性撤出/领取操作卡按可管理仓位结果懒加载，避免进入 `/liquidity` 编排 chunk。
-- 询价轮询按 1200ms 间隔运行，且只在页面可见、输入有效、状态满足时启用，避免后台浪费请求；当前 quote 和 Handler 现价轮询都使用全局调度器，默认 RouteFi quote 与 Handler 当前价读取会进入普通 `aggregate3` 队列；Swap 高频当前价会等待 selection pool kind 预热或正式 quote source 确认后再带 `poolKinds` 读取，避免 source 未确定时反复触发池子类型 fallback；授权读取已默认进入 `queueReadMulticall`，approve receipt 确认后会重新构造 final quote 复查 allowance 并写回 no-approval final quote；metadata readiness 已归入 selection-prewarm；交易后 hash/receipt 已通过 `post-tx-refresh` one-shot 触发余额和非公用 token 当前价补刷。
-- Swap 当前选择余额和关闭“节省 Gas”时的主动授权预检只作为 `swap-refresh` dirty 子任务执行；effect 只标记 key，不在 0ms 立即发链上请求，同一 key 在 1200ms tick 执行一次后不重复轮询。
+- 询价轮询按 1500ms 间隔运行，且只在页面可见、输入有效、状态满足时启用，避免后台浪费请求；当前 dev/build 高频路径由 mode direct aggregate3 编排，RouteFi amount-refresh 将 Handler 当前价与 RouteFi quote 合并为一次普通 `aggregate3`；授权读取使用 allowance readiness cache，approve receipt 确认后乐观写入 max allowance；交易后 hash/receipt 通过 1500ms debounce 合并为一次 `post-tx-refresh` aggregate3。
+- Swap 当前选择余额和关闭“节省 Gas”时的主动授权预检只作为 `swap-refresh` dirty 子任务执行；effect 只标记 key，不在 0ms 立即发链上请求，同一 key 在 1500ms tick 执行一次后不重复轮询。
 - 普通 Multicall3 读队列保留 16ms 合批窗口；这是 RPC 合并窗口，不是业务刷新周期，用来把同一 `swap-refresh` 周期内的 RouteFi quote、Handler 当前价、allowance / balance dirty item 合并为尽量少的 `aggregate3`。
 
 ## 维护规则

@@ -59,9 +59,6 @@ export class OpenFourQuoteSource implements QuoteSource {
       outputToken: context.outputToken,
     });
     if (!match || match.kind !== 'openfour') throw new QuoteUnsupportedError(t('swap.openfourNotMatched'));
-    if (match.isSell && context.quoteSide === 'exactOut') {
-      throw new QuoteUnsupportedError(t('swap.openfourExactOutSellUnsupported'));
-    }
 
     const contracts = getOpenFourContracts(context.chainId);
     if (!contracts?.contract || !contracts.helper) throw new QuoteUnsupportedError(t('swap.openfourContractMissing'));
@@ -88,7 +85,7 @@ export class OpenFourQuoteSource implements QuoteSource {
     const snapshot = normalizeOpenFourSnapshot(snapshotRaw);
     if (!runtime?.exists || !runtime.quoteAsset || !snapshot) throw new QuoteUnsupportedError(t('swap.openfourNotMatched'));
 
-    const quoted = await quoteOpenFourEstimate(context, match, contracts, client);
+    const quoted = await quoteOpenFourEstimate(context, match, contracts, client, snapshot);
     const isExactOut = context.quoteSide === 'exactOut';
     const minOutputAmount = isExactOut ? quoted.outputAmount : applySlippageValue(quoted.outputAmount, context.slippageBps);
     const maxInputAmount = isExactOut ? applyMaxSlippageValue(quoted.inputAmount, context.slippageBps) : undefined;
@@ -159,9 +156,26 @@ async function quoteOpenFourEstimate(
   match: InternalPoolMatch,
   contracts: NonNullable<ReturnType<typeof getOpenFourContracts>>,
   client: ReturnType<typeof createInternalPublicClient>,
+  snapshot?: OpenFourSnapshot,
 ): Promise<{ estimate: OpenFourEstimate; inputAmount: bigint; outputAmount: bigint }> {
   const trader = context.account ?? ZERO_ADDRESS;
   if (match.isSell) {
+    if (context.quoteSide === 'exactOut') {
+      const outputAmount = BigInt(decimalToUnits(context.receiveAmount, context.outputToken.decimals));
+      const inputAmount = quoteSellExactOut(outputAmount, snapshot?.lastPrice ?? 0n);
+      return {
+        estimate: {
+          curveQuote: outputAmount,
+          totalFee: 0n,
+          userPays: inputAmount,
+          userReceives: outputAmount,
+          tokenAmount: inputAmount,
+          executionPrice: snapshot?.lastPrice ?? 0n,
+        },
+        inputAmount,
+        outputAmount,
+      };
+    }
     const inputAmount = BigInt(decimalToUnits(context.payAmount, context.inputToken.decimals));
     const estimate = normalizeOpenFourEstimate(await client.readContract({
       address: contracts.helper,
@@ -202,4 +216,8 @@ function applySlippageValue(amount: bigint, slippageBps: number): bigint {
 
 function applyMaxSlippageValue(amount: bigint, slippageBps: number): bigint {
   return (amount * BigInt(10000 + Math.max(0, slippageBps))) / 10000n;
+}
+
+function quoteSellExactOut(outputAmount: bigint, lastPrice: bigint): bigint {
+  return lastPrice <= 0n ? 0n : (outputAmount * 10n ** 18n) / lastPrice;
 }

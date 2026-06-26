@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import type { InternalPoolMatch } from '../quotes/internal/internal-pool-types';
+import { getFlapContracts } from '../quotes/internal/flap-contracts';
+import { buildFlapAmountRefreshPlan, buildFlapInitPlan } from '../swap/flap-mode';
+
+const match: InternalPoolMatch = {
+  kind: 'flap',
+  mainTokenAddress: '0xa0c9769fcaaf40338514ec6401def4d8bbd07777',
+  raisedTokenAddress: '0x0000000000000000000000000000000000000000',
+  isSell: false,
+};
+
+describe('flap mode', () => {
+  it('builds init aggregate3 with getTokenV7 and optional allowance', () => {
+    const plan = buildFlapInitPlan({
+      chainId: 56,
+      match,
+      owner: '0x1111111111111111111111111111111111111111',
+      inputTokenAddress: '0x2222222222222222222222222222222222222222',
+    });
+
+    expect(plan.items.map((item) => item.id)).toEqual([
+      'flap.getTokenV7',
+      `allowance.0x2222222222222222222222222222222222222222.${getFlapContracts(56)?.contract.toLowerCase()}`,
+    ]);
+  });
+
+  it('builds amount refresh with getTokenV7 and quoteExactInput', () => {
+    const plan = buildFlapAmountRefreshPlan({
+      chainId: 56,
+      match,
+      inputAmount: 100n,
+      cachedQuoteTokenAddress: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c',
+    });
+
+    expect(plan.items.map((item) => item.id)).toEqual(['flap.getTokenV7', 'flap.quoteExactInput']);
+  });
+});

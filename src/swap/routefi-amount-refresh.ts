@@ -1,0 +1,52 @@
+import { buildHandlerPriceReadItem } from '../handler/handler-prices';
+import type { HandlerPoolKind } from '../handler/handler-types';
+import { buildRouteFiQuoteReadItem } from '../quotes/routefi-onchain-quote-source';
+import type { QuoteRequestContext, QuoteSide } from '../quotes/quote-source';
+import type { AggregateReadItem, AggregateReadPlan } from '../rpc/aggregate-read-plan';
+import type { Token } from '../routefi/types';
+
+export interface RouteFiAmountRefreshInput {
+  chainId: number;
+  tokenIn: Token;
+  tokenOut: Token;
+  payAmount: string;
+  receiveAmount: string;
+  quoteSide: QuoteSide;
+  slippageBps: number;
+  feeConfigVersion?: string;
+  account?: `0x${string}`;
+  poolKinds: Record<string, HandlerPoolKind>;
+}
+
+function buildContext(input: RouteFiAmountRefreshInput): QuoteRequestContext {
+  return {
+    chainId: input.chainId,
+    inputToken: input.tokenIn,
+    outputToken: input.tokenOut,
+    payAmount: input.payAmount,
+    receiveAmount: input.receiveAmount,
+    quoteSide: input.quoteSide,
+    slippageBps: input.slippageBps,
+    feeMode: 'FROM_INPUT',
+    feeConfigVersion: input.feeConfigVersion,
+    account: input.account,
+  };
+}
+
+export function buildRouteFiAmountRefreshPlan(input: RouteFiAmountRefreshInput): AggregateReadPlan {
+  const items: AggregateReadItem<unknown>[] = [];
+  const priceItem = buildHandlerPriceReadItem({
+    chainId: input.chainId,
+    tokens: [input.tokenIn, input.tokenOut],
+    poolKinds: input.poolKinds,
+    id: 'handler.price',
+    allowFailure: true,
+  });
+  if (priceItem) items.push(priceItem);
+  items.push(buildRouteFiQuoteReadItem({
+    context: buildContext(input),
+    id: 'routefi.quote',
+    allowFailure: false,
+  }));
+  return { items };
+}

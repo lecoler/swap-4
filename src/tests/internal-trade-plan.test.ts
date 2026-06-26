@@ -9,6 +9,7 @@ import { ERC20_ABI } from '../routefi/onchain/abi';
 import type { QuoteResult } from '../quotes/quote-source';
 import type { Token } from '../routefi/types';
 import { MAX_UINT256_APPROVAL } from '../wallet/approval';
+import { clearAllowanceReadinessCache } from '../swap/allowance-readiness';
 
 const readAllowanceMock = vi.hoisted(() => vi.fn());
 
@@ -51,6 +52,7 @@ const openToken: Token = {
 
 describe('buildInternalFinalQuote', () => {
   beforeEach(() => {
+    clearAllowanceReadinessCache();
     readAllowanceMock.mockReset();
   });
 
@@ -414,5 +416,45 @@ describe('buildInternalFinalQuote', () => {
     expect(decoded.functionName).toBe('sell');
     expect(decoded.args?.[0]?.toLowerCase()).toBe(openToken.address.toLowerCase());
     expect(decoded.args?.slice(1)).toEqual([100n, 88n, 0n, '0x']);
+  });
+
+  it('builds OpenFour sell exact-output transaction using max input and requested output', async () => {
+    readAllowanceMock.mockResolvedValue(1000n);
+    const quote = {
+      sourceId: 'openfour',
+      requestKey: 'openfour-sell-out',
+      routeLabel: 'OpenFour',
+      routeTokens: [openToken.address, usdt.address],
+      raw: {
+        kind: 'openfour',
+        quoteSide: 'exactOut',
+        match: {
+          kind: 'openfour',
+          mainTokenAddress: openToken.address,
+          raisedTokenAddress: usdt.address,
+          isSell: true,
+        },
+        contracts: {
+          contract: '0xebe7b6c1089d9f72ad07f34e36d898e44e5e27f3',
+          helper: '0x97da82f56fef1a0b974587a48135fa9da2a4e905',
+        },
+        runtime: {} as unknown,
+        snapshot: {} as unknown,
+        estimate: {} as unknown,
+        inputAmount: 105n,
+        requiredInputAmount: 100n,
+        outputAmount: 100n,
+        minOutputAmount: 100n,
+        maxInputAmount: 105n,
+      },
+    } as QuoteResult;
+
+    const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: openToken, account });
+    const decoded = decodeFunctionData({ abi: openFourMemeAbi, data: finalQuote.swapTx.data });
+
+    expect(finalQuote.needApprove).toBe(false);
+    expect(decoded.functionName).toBe('sell');
+    expect(decoded.args?.[0]?.toLowerCase()).toBe(openToken.address.toLowerCase());
+    expect(decoded.args?.slice(1)).toEqual([105n, 100n, 0n, '0x']);
   });
 });

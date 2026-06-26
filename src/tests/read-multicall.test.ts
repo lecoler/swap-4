@@ -53,6 +53,35 @@ describe('readMulticall', () => {
     expect(result).toEqual([{ success: true, returnData: '0x1234' }]);
   });
 
+  it('logs direct aggregate3 reads with source context', async () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: aggregate3Abi,
+        functionName: 'aggregate3',
+        result: [{ success: true, returnData: '0x1234' }],
+      }),
+    });
+
+    await readMulticall({
+      chainId: 56,
+      calls: [{ target: '0x1111111111111111111111111111111111111111', allowFailure: false, callData: '0xabcd' }],
+      client: { call },
+      logContext: { source: 'routefi:amount-refresh' },
+    });
+
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:multicall]',
+      'aggregate3:start',
+      expect.objectContaining({ chainId: 56, source: 'routefi:amount-refresh', itemCount: 1 }),
+    );
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:multicall]',
+      'aggregate3:end',
+      expect.objectContaining({ chainId: 56, source: 'routefi:amount-refresh', itemCount: 1, successCount: 1 }),
+    );
+  });
+
   it('batches queued calls into one aggregate3 flush', async () => {
     vi.useFakeTimers();
     const call = vi.fn().mockResolvedValue({

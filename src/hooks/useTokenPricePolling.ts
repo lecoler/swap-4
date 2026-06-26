@@ -5,8 +5,8 @@ import { usePageVisibility } from './usePageVisibility';
 import { globalRefreshScheduler } from '../scheduler/global-refresh-scheduler';
 import type { HandlerPoolKind } from '../handler/handler-types';
 
-export const PRICE_ACTIVE_POLL_INTERVAL_MS = 1_200;
-export const PRICE_IDLE_POLL_INTERVAL_MS = 1_200;
+export const PRICE_ACTIVE_POLL_INTERVAL_MS = 1_500;
+export const PRICE_IDLE_POLL_INTERVAL_MS = 1_500;
 export const PRICE_POLL_INTERVAL_MS = PRICE_ACTIVE_POLL_INTERVAL_MS;
 
 export interface TokenPriceClient {

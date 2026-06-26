@@ -1,18 +1,18 @@
 # W Plans Index
 
-更新时间：2026-06-26
+更新时间：2026-06-27
 
 ## 当前待执行计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-06-26-w-swap-refresh-single-aggregate3.md` | 待执行 | 计划将 Swap 选币和刷新改为 mode orchestrator：选币后唯一总事件先判定 native-wrap，再按模式用一次 selection `aggregate3` 读取余额、缺失 metadata 和必要的 Handler 池类型；RouteFi 初始化用一次 `aggregate3` 读取 seed quote + tax expectedOut，金额输入 debounce 300ms 后每 1500ms 用一次 `aggregate3` 读取 Handler price + RouteFi quote；FourMeme / Flap / OpenFour 初始化分别用一次 `aggregate3` 读取模式状态和可选 allowance，金额刷新在已有金额、init 完成且无同 mode 轮询运行时每 1500ms 用一次 mode aggregate3；FourMeme sell exactOut 与 OpenFour sell exactOut 保留 `lastPrice` 反推兼容路径；allowance 缓存缺失、failed 或 stale 时立即补查并按 key 去重。 |
 | `2026-06-26-w-v3-increase-existing-position.md` | 待执行 | 计划新增“继续添加到已有 V3 仓位”：复用当前 V3 添加流动性 UI、金额输入和自动拆分能力，新增 `mint / increase` 两种模式；追加模式选择已有 `positionId`，锁定 fee 与 tick 区间，并调用 V3 `NonfungiblePositionManager.increaseLiquidity`，不重新 `mint` 新 NFT。 |
 
 ## 已完成 / 废弃归档计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `2026-06-26-w-swap-refresh-single-aggregate3.md` | 已执行完成 | 已落地 Swap `selection-orchestrator`、direct aggregate read plan、RouteFi init/amount-refresh、FourMeme/Flap/OpenFour init 与 amount-refresh、allowance readiness cache、approve 后 allowance 乐观缓存、post-tx 1500ms debounce 合并刷新，以及 dev event 日志。dev/build 高频路径通过 mode direct aggregate3 减少 RPC；测试模式保留旧 mock 兜底。2026-06-27 已用 Chrome 验收 BNB -> USDT RouteFi 输入金额场景，观察到 `selection:start/end`、`swap-refresh tick` 与每 tick 一次 `aggregate3`。 |
 | `archive/completed/2026-06-26-dev-event-logging.md` | 已执行 | 已新增开发环境事件日志系统：通过 Vite `define` 注入 `__DEV_EVENT_LOG__`，所有日志调用点使用编译期分支包裹；开发环境默认打印全部 dev event，不支持运行时按 scope 过滤，并可打印完整 RPC endpoint / NodeReal URL / key、观察 `timer`、`aggregate3`、`aggregate3Value` 事件；生产构建通过 tree-shaking 和 `check:prod-logs` 扫描确认日志代码与调试字符串不进包。 |
 | `archive/completed/2026-06-25-w-swap-refresh-performance.md` | 已执行完成 | 已落地全局调度器、SwapPage `swap-refresh` quote/price 单任务、RouteFi/Handler 普通读取 `aggregate3` 队列、Handler `aggregate3Value` 批量测税、主题适配 tax UI、Handler 池子类型/测税去 TTL、selection 非常用 token pool kind、seed 预询价、缺失 metadata 和测税前置 quote 同 idle 入口预热、Swap 高频当前价 pool kind ready gating、多 RPC 启动测速、统一 public read client、gas/fee idle 预热、Swap 余额批量刷新、approve 后 allowance 复查、交易后 `post-tx-refresh` one-shot 和授权读取 Multicall3 队列；swap 后旧 quote allowance / 内盘税率补刷已按过时项清理。 |
 | `archive/completed/2026-06-24-w-handler-frontend-integration.md` | 已执行 | 已将 BSC `Handler` 合约接入 Swap 前端：Swap 当前 USD 现价改为 Handler `getTokenPrices`，FourMeme / OpenFour / Flap 池子类型改为 Handler `detectTokenPoolTypes` 唯一判断来源，交易详情新增 Handler `simulateTokenTaxes` 的 `eth_call/staticCall` tax 参考检测；K 线历史数据源本阶段未替换。 |
@@ -51,9 +51,9 @@
 | EIP-5792 | 支持钱包能力判断；“节省 Gas”开启且钱包支持时批量授权交易，不支持或关闭时拆分授权/交易按钮。 |
 | 浏览器兼容 | BigInt 等 Web3 运行时能力检测，旧内核显示升级提示。 |
 | K线 | K线弹层、输入/输出代币切换、通用 K 线数据 hook。 |
-| 询价架构 | `QuoteSource`、registry、RouteFi Onchain source、Four/OpenFour/Flap source、1200ms 静默询价轮询；RouteFi source 已按最新 CA 文档迁移为链上 `QuoteEngine` static call，并从 route leg 为每跳输出 DEX 标签，UI 在路径箭头里只显示 DEX 图标。 |
-| 现价轮询 | Swap 当前 USD 现价由 Handler 批量 `eth_call` 提供，当前按 1200ms 间隔刷新且失败静默；K 线历史仍可使用 GeckoTerminal/MuskSwap 数据源。 |
-| Four/OpenFour/Flap 内盘 | 池子类型统一由 Handler `detectTokenPoolTypes` 判断；Handler 命中后再读取 FourMeme `_tokenInfos`、OpenFour `tokens()` / `tokenPhase()` 或 Flap `getTokenV7` 做募集币校正；FourMeme exactOut、Flap 与 OpenFour 卖出接收框只读、内盘交易明细、DEX 图标、授权、交易提交和历史记录已接入。 |
+| 询价架构 | dev/build 的 Swap 高频路径已由 `selection-orchestrator` + mode init/amount-refresh direct aggregate3 编排；`QuoteSource` registry 保留给测试模式、native-wrap 本地 quote 和提交前 stale preview 兜底。RouteFi source 已按最新 CA 文档迁移为链上 `QuoteEngine` static call，并从 route leg 为每跳输出 DEX 标签。 |
+| 现价轮询 | Swap 当前 USD 现价由 Handler 批量 `eth_call` 提供，当前随 swap-refresh 按 1500ms 间隔刷新且失败静默；K 线历史仍可使用 GeckoTerminal/MuskSwap 数据源。 |
+| Four/OpenFour/Flap 内盘 | 池子类型统一由 selection orchestrator 中的 Handler `detectTokenPoolTypes` 判断；Handler 命中后，各 mode init aggregate3 读取 FourMeme `_tokenInfos`、OpenFour `tokens()` / `tokenPhase()` / snapshot 或 Flap `getTokenV7` 做募集币校正和 allowance cache 写入；FourMeme/OpenFour sell exactOut 均按 `lastPrice` 反推并支持提交，Flap exactOut 仍只读禁用。 |
 | 流动性页面 | `/liquidity` 懒加载、管理/添加双 tab、共享 DEX/费率/代币选择、添加 tab 后台查池、V3 简化添加流动性流程、市价初始化、汇率分母显示切换、价格可靠时总金额/tokenA/tokenB 三方联动、无可靠价格时隐藏总投入金额入口、管理 tab 查询仓位。V4 / Pancake Infinity 流动性管理已废弃并移除，V3 新池未输入初始价格前会禁用全部价格范围入口。 |
 | 流动性 adapter | 仅保留 Pancake/Uniswap V2、V3 adapter；V4 / Pancake Infinity 流动性 adapter、配置、Bin 自动发现和 V4 NFT 扫描器已移除。 |
 

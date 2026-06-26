@@ -1,0 +1,60 @@
+import { buildHandlerTaxExpectedOutItem, isHandlerTaxExcludedToken } from '../handler/handler-tax';
+import { buildRouteFiQuoteReadItem } from '../quotes/routefi-onchain-quote-source';
+import type { QuoteRequestContext } from '../quotes/quote-source';
+import type { AggregateReadItem, AggregateReadPlan } from '../rpc/aggregate-read-plan';
+import type { Token } from '../routefi/types';
+import { isCommonToken } from '../tokens/common-tokens';
+
+export interface RouteFiModeInitInput {
+  chainId: number;
+  tokenIn: Token;
+  tokenOut: Token;
+  seedAmount: string;
+  slippageBps: number;
+  feeConfigVersion?: string;
+  account?: `0x${string}`;
+}
+
+export function buildRouteFiSeedContext(input: RouteFiModeInitInput): QuoteRequestContext {
+  return {
+    chainId: input.chainId,
+    inputToken: input.tokenIn,
+    outputToken: input.tokenOut,
+    payAmount: input.seedAmount,
+    receiveAmount: '',
+    quoteSide: 'exactIn',
+    slippageBps: input.slippageBps,
+    feeMode: 'FROM_INPUT',
+    feeConfigVersion: input.feeConfigVersion,
+    account: input.account,
+  };
+}
+
+function uniqueTaxTargets(tokens: readonly Token[]): Token[] {
+  return Array.from(
+    new Map(
+      tokens
+        .filter((token) => !isCommonToken(token) && !isHandlerTaxExcludedToken(token))
+        .map((token) => [token.address.toLowerCase(), token]),
+    ).values(),
+  );
+}
+
+export function buildRouteFiModeInitPlan(input: RouteFiModeInitInput): AggregateReadPlan {
+  const items: AggregateReadItem<unknown>[] = [
+    buildRouteFiQuoteReadItem({
+      context: buildRouteFiSeedContext(input),
+      id: 'routefi.seedQuote',
+      allowFailure: true,
+    }),
+  ];
+  for (const token of uniqueTaxTargets([input.tokenIn, input.tokenOut])) {
+    const item = buildHandlerTaxExpectedOutItem({
+      chainId: input.chainId,
+      targetToken: token,
+      allowFailure: true,
+    });
+    if (item) items.push(item);
+  }
+  return { items };
+}

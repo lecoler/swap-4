@@ -215,8 +215,7 @@ function applyMaxSlippageValue(amount: bigint, slippageBps: number): bigint {
 }
 
 function quoteSellExactOut(outputAmount: bigint, price: bigint): bigint {
-  if (price <= 0n) throw new QuoteUnsupportedError(t('swap.noPreviewQuote'));
-  return (outputAmount * (10n ** 18n)) / price;
+  return price <= 0n ? 0n : (outputAmount * (10n ** 18n)) / price;
 }
 
 function buildProgressRate(saleAmount: bigint, availableAmount: bigint): number {

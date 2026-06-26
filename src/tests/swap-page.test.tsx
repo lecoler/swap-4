@@ -344,7 +344,7 @@ async function drainIdleCallbacks(idleCallbacks: IdleRequestCallback[]) {
 
 async function advanceSwapRefreshTick() {
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(1_200);
+    await vi.advanceTimersByTimeAsync(1_500);
   });
   await flushEffects();
 }
@@ -1332,7 +1332,7 @@ describe('SwapPage quote timing', () => {
     expect(readTokenBalancesInfoQueuedMulticall).not.toHaveBeenCalled();
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_200);
+      await vi.advanceTimersByTimeAsync(1_500);
     });
     await flushEffects();
 
@@ -1648,7 +1648,7 @@ describe('SwapPage quote timing', () => {
     });
     await flushEffects();
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_200);
+      await vi.advanceTimersByTimeAsync(1_500);
     });
     await flushEffects();
     await act(async () => {
@@ -1656,7 +1656,7 @@ describe('SwapPage quote timing', () => {
     });
     await flushEffects();
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_200);
+      await vi.advanceTimersByTimeAsync(1_500);
     });
     await flushEffects();
     await act(async () => {

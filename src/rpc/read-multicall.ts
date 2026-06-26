@@ -43,8 +43,12 @@ export interface ReadMulticallResult {
   returnData: Hex;
 }
 
-interface ReadMulticallClient {
+export interface ReadMulticallClient {
   call(input: { to: `0x${string}`; data: Hex }): Promise<{ data?: Hex }>;
+}
+
+export interface ReadMulticallLogContext {
+  source?: string;
 }
 
 interface PendingReadCall {
@@ -75,10 +79,26 @@ export async function readMulticall(input: {
   chainId: number;
   calls: readonly ReadMulticallItem[];
   client?: ReadMulticallClient;
+  logContext?: ReadMulticallLogContext;
 }): Promise<ReadMulticallResult[]> {
   if (!input.calls.length) return [];
   const multicall3 = getChain(input.chainId).multicall3Address;
   if (!multicall3) throw new Error(`Multicall3 is not configured for chain ${input.chainId}`);
+  const startedAt = now();
+  if (__DEV_EVENT_LOG__ && input.logContext) {
+    logDevEvent('multicall', 'aggregate3:start', () => ({
+      chainId: input.chainId,
+      multicall3,
+      source: input.logContext?.source,
+      itemCount: input.calls.length,
+      items: input.calls.map((call, index) => ({
+        index,
+        target: call.target,
+        allowFailure: call.allowFailure,
+        callDataBytes: byteLength(call.callData),
+      })),
+    }));
+  }
   const data = encodeFunctionData({
     abi: MULTICALL3_READ_ABI,
     functionName: 'aggregate3',
@@ -89,13 +109,40 @@ export async function readMulticall(input: {
     }))],
   });
 
-  const response = await (input.client ?? createPublicReadClient(input.chainId)).call({ to: multicall3, data });
-  if (!response.data || response.data === '0x') return [];
-  return decodeFunctionResult({
-    abi: MULTICALL3_READ_ABI,
-    functionName: 'aggregate3',
-    data: response.data,
-  }) as ReadMulticallResult[];
+  try {
+    const response = await (input.client ?? createPublicReadClient(input.chainId)).call({ to: multicall3, data });
+    const results = !response.data || response.data === '0x'
+      ? []
+      : decodeFunctionResult({
+          abi: MULTICALL3_READ_ABI,
+          functionName: 'aggregate3',
+          data: response.data,
+        }) as ReadMulticallResult[];
+    if (__DEV_EVENT_LOG__ && input.logContext) {
+      logDevEvent('multicall', 'aggregate3:end', () => ({
+        chainId: input.chainId,
+        multicall3,
+        source: input.logContext?.source,
+        itemCount: input.calls.length,
+        successCount: results.filter((result) => result.success).length,
+        failureCount: results.filter((result) => !result.success).length,
+        durationMs: Math.round(now() - startedAt),
+      }));
+    }
+    return results;
+  } catch (error) {
+    if (__DEV_EVENT_LOG__ && input.logContext) {
+      logDevEvent('multicall', 'aggregate3:error', () => ({
+        chainId: input.chainId,
+        multicall3,
+        source: input.logContext?.source,
+        itemCount: input.calls.length,
+        durationMs: Math.round(now() - startedAt),
+        error: error instanceof Error ? error.message : String(error),
+      }));
+    }
+    throw error;
+  }
 }
 
 export function queueReadMulticall(input: {

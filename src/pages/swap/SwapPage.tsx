@@ -9,12 +9,16 @@ import { t } from '../../i18n';
 import { buildRiskCacheKey, getCachedRisk, setCachedRisk } from '../../risk/risk-cache';
 import { summarizeTokenRisk, type TokenRiskSummary } from '../../risk/token-risk';
 import { friendlyError } from '../../routefi/errors';
-import type { FinalQuote, PreviewQuote, Token } from '../../routefi/types';
+import type { Address, FinalQuote, PreviewQuote, Token } from '../../routefi/types';
 import type { RouteFiOnchainRawQuote, RouteFiOnchainRoute } from '../../routefi/onchain/types';
 import { createDefaultQuoteSourceRegistry } from '../../quotes/default-quote-source-registry';
 import type { QuoteResult, QuoteSide as SourceQuoteSide } from '../../quotes/quote-source';
 import { findInternalRaisedToken } from '../../quotes/internal/internal-raised-tokens';
-import type { InternalPoolKind } from '../../quotes/internal/internal-pool-types';
+import type { InternalPoolKind, InternalPoolMatch } from '../../quotes/internal/internal-pool-types';
+import type { OpenFourRuntime } from '../../quotes/internal/openfour-mapper';
+import { getFourMemeContracts } from '../../quotes/internal/fourmeme-contracts';
+import { getFlapContracts } from '../../quotes/internal/flap-contracts';
+import { getOpenFourContracts } from '../../quotes/internal/openfour-contracts';
 import { canPollQuote, requestQuoteFromRegistry } from '../../quotes/quote-polling';
 import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../swap/amount';
 import { buildQuoteCacheKey, getCachedPreview, setCachedPreview } from '../../swap/quote-cache';
@@ -43,7 +47,7 @@ import { getCommonTokens, isCommonToken, resolveDefaultTokenPair } from '../../t
 import { applyTokenPairSelection } from '../../tokens/token-pair-selection';
 import { tokenKey } from '../../tokens/token-selector-model';
 import { buildTokenRegistry } from '../../tokens/token-registry';
-import { getNativeWrapPair, type NativeWrapPair } from '../../tokens/wrapped-native';
+import { getNativeWrapPair, getWrappedNative, type NativeWrapPair } from '../../tokens/wrapped-native';
 import { loadTokenList } from '../../tokens/load-token-list';
 import { switchWalletChain } from '../../wallet/eip1193';
 import { supportsAtomicBatch } from '../../wallet/eip5792';
@@ -71,6 +75,31 @@ import {
 import { globalRefreshScheduler, requestRefreshIdleCallback, type RefreshTaskHandle } from '../../scheduler/global-refresh-scheduler';
 import { getCachedPrices, setCachedPrices } from '../../market/price-cache';
 import { logDevEvent } from '../../debug/dev-event-log';
+import { executeAggregateReadPlan } from '../../rpc/aggregate-read-plan';
+import { runSelectionOrchestrator, type SwapMode } from '../../swap/swap-mode-orchestrator';
+import { buildRouteFiModeInitPlan, buildRouteFiSeedContext } from '../../swap/routefi-mode-init';
+import { buildRouteFiAmountRefreshPlan } from '../../swap/routefi-amount-refresh';
+import { runPostTxAggregateRefresh } from '../../swap/post-tx-refresh';
+import {
+  buildFourMemeAmountRefreshPlan,
+  buildFourMemeInitPlan,
+  buildFourMemeQuoteResultFromAggregate,
+} from '../../swap/fourmeme-mode';
+import {
+  buildFlapAmountRefreshPlan,
+  buildFlapInitPlan,
+  buildFlapQuoteResultFromAggregate,
+  getFlapQuoteTokenAddressFromValue,
+} from '../../swap/flap-mode';
+import {
+  buildOpenFourAmountRefreshPlan,
+  buildOpenFourInitContextFromAggregate,
+  buildOpenFourInitPlan,
+  buildOpenFourQuoteResultFromAggregate,
+} from '../../swap/openfour-mode';
+import { buildRouteFiQuoteResultFromRaw } from '../../quotes/routefi-onchain-quote-source';
+import type { RouteFiOnchainQuoteResult } from '../../routefi/onchain/types';
+import { setCachedAllowance, writeApprovedAllowanceFromTx } from '../../swap/allowance-readiness';
 
 const env = getEnv();
 const quoteRegistry = createDefaultQuoteSourceRegistry();
@@ -79,9 +108,10 @@ const goPlus = new GoPlusClient(env.riskApiBaseUrl);
 const QUOTE_DEBOUNCE_MS = 200;
 const SEED_QUOTE_IDLE_TIMEOUT_MS = 1500;
 const SEED_QUOTE_FALLBACK_DELAY_MS = 1000;
-const POST_TX_REFRESH_INTERVAL_MS = 60_000;
+const POST_TX_REFRESH_INTERVAL_MS = 1_500;
 const ROUTEFI_DISPLAY_OFFSET_BPS = 80n;
 const BPS_DENOMINATOR = 10_000n;
+const USE_DIRECT_SWAP_AGGREGATE = import.meta.env.MODE !== 'test';
 
 const loadTokenSelector = () => import('../../components/TokenSelector').then((module) => module.TokenSelector);
 const loadManageTokensDialog = () => import('../../components/ManageTokensDialog').then((module) => module.ManageTokensDialog);
@@ -435,6 +465,29 @@ function resolveDefaultOppositeToken(chainId: number, side: EditedSide, selected
   return undefined;
 }
 
+function isNativeWrappedEquivalent(chainId: number, left: string | undefined, right: string | undefined): boolean {
+  const wrapped = getWrappedNative(chainId);
+  if (!wrapped || !left || !right) return false;
+  return (
+    (sameTokenAddress(left, ZERO_ADDRESS) && sameTokenAddress(right, wrapped.address)) ||
+    (sameTokenAddress(left, wrapped.address) && sameTokenAddress(right, ZERO_ADDRESS))
+  );
+}
+
+function resolveDisplayedInternalRaisedAddress(chainId: number, actualRaised: string | undefined, selectedRaised?: Token): Address | undefined {
+  if (!actualRaised) return undefined;
+  const wrapped = getWrappedNative(chainId);
+  if (wrapped && selectedRaised && sameTokenAddress(selectedRaised.address, ZERO_ADDRESS) && sameTokenAddress(actualRaised, wrapped.address)) {
+    return ZERO_ADDRESS as Address;
+  }
+  return actualRaised.toLowerCase() as Address;
+}
+
+function internalRaisedMatches(chainId: number, actualRaised: string | undefined, selectedRaised?: Token): boolean {
+  if (!actualRaised || !selectedRaised) return false;
+  return sameTokenAddress(actualRaised, selectedRaised.address) || isNativeWrappedEquivalent(chainId, actualRaised, selectedRaised.address);
+}
+
 interface SwapPageProps {
   chainId: number;
   wallet?: WalletState;
@@ -456,6 +509,69 @@ interface PostTxRefreshSnapshot {
   tokenIn?: Token;
   tokenOut?: Token;
   poolKinds?: Record<string, HandlerPoolKind>;
+}
+
+interface InternalModeInitState {
+  key: string;
+  match: InternalPoolMatch;
+  flapQuoteTokenAddress?: Address;
+  openFourRuntime?: OpenFourRuntime;
+}
+
+function isInternalSwapMode(mode: SwapMode): mode is InternalPoolKind {
+  return mode === 'fourmeme' || mode === 'flap' || mode === 'openfour';
+}
+
+function buildInternalModeInitKey(input: {
+  chainId: number;
+  mode: SwapMode;
+  match?: InternalPoolMatch;
+  tokenIn?: Token;
+  tokenOut?: Token;
+  owner?: Address;
+}): string {
+  if (!isInternalSwapMode(input.mode) || !input.match || !input.tokenIn || !input.tokenOut) return '';
+  return [
+    input.chainId,
+    input.mode,
+    input.match.mainTokenAddress.toLowerCase(),
+    input.match.raisedTokenAddress.toLowerCase(),
+    input.match.isSell ? 'sell' : 'buy',
+    input.tokenIn.address.toLowerCase(),
+    input.tokenOut.address.toLowerCase(),
+    input.owner?.toLowerCase() ?? '',
+  ].join(':');
+}
+
+function internalModeSpender(chainId: number, mode: InternalPoolKind): Address | undefined {
+  if (mode === 'fourmeme') return getFourMemeContracts(chainId)?.contract;
+  if (mode === 'flap') return getFlapContracts(chainId)?.contract;
+  return getOpenFourContracts(chainId)?.contract;
+}
+
+function writeInternalInitAllowance(input: {
+  chainId: number;
+  mode: InternalPoolKind;
+  token?: Token;
+  owner?: Address;
+  resultItems: Record<string, { success: boolean }>;
+  values: Record<string, unknown>;
+}): void {
+  if (!input.token || !input.owner || sameTokenAddress(input.token.address, ZERO_ADDRESS)) return;
+  const spender = internalModeSpender(input.chainId, input.mode);
+  if (!spender) return;
+  const id = `allowance.${input.token.address.toLowerCase()}.${spender.toLowerCase()}`;
+  const item = input.resultItems[id];
+  if (!item) return;
+  const allowance = typeof input.values[id] === 'bigint' ? input.values[id] as bigint : 0n;
+  setCachedAllowance({
+    chainId: input.chainId,
+    token: input.token.address,
+    owner: input.owner,
+    spender,
+    allowance,
+    status: item.success ? 'ready' : 'failed',
+  });
 }
 
 async function readSwapPairBalances(input: {
@@ -516,6 +632,9 @@ export function SwapPage(props: SwapPageProps) {
   const [selectionPoolKindReadyKey, setSelectionPoolKindReadyKey] = useState('');
   const [selectionTaxExpectedOutByToken, setSelectionTaxExpectedOutByToken] = useState<Record<string, bigint>>({});
   const [selectionTaxExpectedOutReadyKey, setSelectionTaxExpectedOutReadyKey] = useState('');
+  const [activeSwapMode, setActiveSwapMode] = useState<SwapMode>('routefi');
+  const [activeInternalMatch, setActiveInternalMatch] = useState<InternalPoolMatch>();
+  const [internalModeInitState, setInternalModeInitState] = useState<InternalModeInitState>();
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [priceRefreshKey, setPriceRefreshKey] = useState(0);
   const [handlerTaxDetails, setHandlerTaxDetails] = useState<HandlerTaxResult | null>(null);
@@ -534,6 +653,7 @@ export function SwapPage(props: SwapPageProps) {
   const tokenSelectionTouchedRef = useRef(false);
   const postTxRefreshPendingRef = useRef(false);
   const postTxRefreshHandleRef = useRef<RefreshTaskHandle | null>(null);
+  const postTxRefreshDebounceTimerRef = useRef<number | undefined>(undefined);
   const postTxRefreshSnapshotRef = useRef<PostTxRefreshSnapshot | null>(null);
   const swapRefreshHandleRef = useRef<RefreshTaskHandle | null>(null);
   const pendingSwapRefreshRunKeyRef = useRef('');
@@ -671,12 +791,20 @@ export function SwapPage(props: SwapPageProps) {
       balanceRefreshKey,
     ].join(':');
   }, [balanceRefreshKey, chainId, tokenIn, tokenOut, wallet]);
+  const internalModeInitKey = useMemo(
+    () => buildInternalModeInitKey({
+      chainId,
+      mode: activeSwapMode,
+      match: activeInternalMatch,
+      tokenIn,
+      tokenOut,
+      owner: wallet?.account,
+    }),
+    [activeInternalMatch, activeSwapMode, chainId, tokenIn, tokenOut, wallet?.account],
+  );
   const pricePollIntervalMs = hasActiveAmount ? PRICE_ACTIVE_POLL_INTERVAL_MS : PRICE_IDLE_POLL_INTERVAL_MS;
-  const quoteIsOpenFourSell =
-    quoteResult?.sourceId === 'openfour' &&
-    Boolean(quoteResult.raw && typeof quoteResult.raw === 'object' && 'match' in quoteResult.raw && (quoteResult.raw as { match?: { isSell?: boolean } }).match?.isSell);
   // Flap 当前只支持 swapExactInput，不开放 exactOut；命中 Flap 时直接锁定下方接收输入框。
-  const receiveInputReadonly = internalModeKind === 'flap' || quoteResult?.sourceId === 'flap' || quoteIsOpenFourSell;
+  const receiveInputReadonly = internalModeKind === 'flap' || quoteResult?.sourceId === 'flap';
   const displayQuoteResult = selectDisplayQuoteResult({
     hasActiveAmount,
     quoteResult,
@@ -712,14 +840,6 @@ export function SwapPage(props: SwapPageProps) {
         ? `${chainId}:${selectionTaxTokens.map((token) => token.address.toLowerCase()).sort().join(',')}`
         : '',
     [chainId, selectionTaxTokens],
-  );
-  const selectionMissingMetadataAddresses = useMemo(() => missingMetadataAddresses([tokenIn, tokenOut]), [tokenIn, tokenOut]);
-  const selectionMetadataKey = useMemo(
-    () =>
-      selectionMissingMetadataAddresses.length
-        ? `${chainId}:${selectionMissingMetadataAddresses.map((address) => address.toLowerCase()).sort().join(',')}`
-        : '',
-    [chainId, selectionMissingMetadataAddresses],
   );
   const pricePoolKindsReady = isPricePoolKindsReadyForSwap({
     selectionPoolTypeKey,
@@ -799,6 +919,183 @@ export function SwapPage(props: SwapPageProps) {
       }
     };
 
+    const applyQuoteRefreshResult = (result: QuoteResult, requestKey: string) => {
+      if (stopped || result.requestKey !== requestKey || !result.preview) return;
+      clearQuoteBlockingMessage();
+      setCachedPreview(requestKey, result.preview);
+      setPreview(result.preview);
+      setQuoteResult(result);
+      setLastInternalQuoteResult(result.internalDetails ? result : undefined);
+      setInternalModeKind(result.internalDetails?.kind);
+      setPreviewKey(requestKey);
+      setExecutablePreviewKey(requestKey);
+      if (latestSwapStatusRef.current !== 'approveReady') {
+        setStatus(resolveQuoteReadyStatus(result));
+      }
+      setEstimatedQuoteActive(false);
+      if (result.previewRequest) {
+        const nextRate = buildQuoteRate(result.previewRequest, result.preview, 'confirmed');
+        if (nextRate) setQuoteRate(nextRate);
+      }
+      const previewQuoteSide = result.previewRequest?.quoteSide ?? result.preview.quoteSide;
+      if (previewQuoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(result.preview, tokenOut));
+      else setPayAmount(previewInput(result.preview, tokenIn));
+    };
+
+    const refreshRouteFiAggregate = async () => {
+      if (!pollingQuoteContext || !currentQuoteKey || !quoteCanRefresh()) return;
+      const requestKey = currentQuoteKey;
+      setQuotePollingActive(true);
+      try {
+        const plan = buildRouteFiAmountRefreshPlan({
+          chainId,
+          tokenIn: pollingQuoteContext.inputToken,
+          tokenOut: pollingQuoteContext.outputToken,
+          payAmount: pollingQuoteContext.payAmount,
+          receiveAmount: pollingQuoteContext.receiveAmount,
+          quoteSide: pollingQuoteContext.quoteSide,
+          slippageBps: pollingQuoteContext.slippageBps,
+          feeConfigVersion: pollingQuoteContext.feeConfigVersion,
+          account: pollingQuoteContext.account,
+          poolKinds: buildKnownHandlerPoolKinds(
+            [pollingQuoteContext.inputToken, pollingQuoteContext.outputToken],
+            displayQuoteResult,
+            selectionPoolKinds,
+            true,
+          ) ?? {},
+        });
+        const aggregate = await executeAggregateReadPlan({
+          chainId,
+          source: 'routefi:amount-refresh',
+          plan,
+        });
+        const nextPrices = aggregate.values['handler.price'] as Record<string, number> | undefined;
+        if (nextPrices && tokenPriceKey) {
+          setPriceRefreshKey((key) => key + 1);
+          setCachedPrices(tokenPriceKey, nextPrices);
+          setPrices(nextPrices);
+        }
+        const rawQuote = aggregate.values['routefi.quote'] as RouteFiOnchainQuoteResult | undefined;
+        if (!rawQuote) return;
+        const result = buildRouteFiQuoteResultFromRaw({
+          context: pollingQuoteContext,
+          requestKey,
+          quote: rawQuote,
+        });
+        applyQuoteRefreshResult(result, requestKey);
+      } catch (quoteError) {
+        if (latestSwapStatusRef.current === 'previewLoading' || previewKey !== requestKey) {
+          const message = friendlyError(quoteError);
+          setStatus('quoteUnavailable');
+          setQuoteBlockingMessage(message);
+          setError('');
+          setPreview(undefined);
+          setQuoteResult(undefined);
+          setLastInternalQuoteResult(undefined);
+          setInternalModeKind(undefined);
+          setPreviewKey('');
+          setExecutablePreviewKey('');
+          setCurrentQuoteKey('');
+          setFinalQuote(undefined);
+          setQuoteRate(undefined);
+          setEstimatedQuoteActive(false);
+          if (pollingQuoteContext.quoteSide === 'exactIn') setReceiveAmount('');
+          else setPayAmount('');
+        }
+      } finally {
+        setQuotePollingActive(false);
+      }
+    };
+
+    const refreshInternalAggregate = async () => {
+      if (!pollingQuoteContext || !currentQuoteKey || !quoteCanRefresh()) return;
+      if (!internalModeInitState || internalModeInitState.key !== internalModeInitKey) return;
+      const mode = internalModeInitState.match.kind;
+      if (activeSwapMode !== mode) return;
+      if (mode === 'flap' && pollingQuoteContext.quoteSide === 'exactOut') return;
+      const requestKey = currentQuoteKey;
+      setQuotePollingActive(true);
+      try {
+        const inputAmount = pollingQuoteContext.payAmount
+          ? BigInt(decimalToUnits(pollingQuoteContext.payAmount, pollingQuoteContext.inputToken.decimals))
+          : 0n;
+        const outputAmount = pollingQuoteContext.receiveAmount
+          ? BigInt(decimalToUnits(pollingQuoteContext.receiveAmount, pollingQuoteContext.outputToken.decimals))
+          : 0n;
+        const plan = mode === 'fourmeme'
+          ? buildFourMemeAmountRefreshPlan({
+              chainId,
+              match: internalModeInitState.match,
+              quoteSide: pollingQuoteContext.quoteSide,
+              inputAmount,
+              outputAmount,
+            })
+          : mode === 'flap'
+            ? buildFlapAmountRefreshPlan({
+                chainId,
+                match: internalModeInitState.match,
+                inputAmount,
+                cachedQuoteTokenAddress: internalModeInitState.flapQuoteTokenAddress ?? internalModeInitState.match.raisedTokenAddress,
+              })
+            : buildOpenFourAmountRefreshPlan({
+                chainId,
+                match: internalModeInitState.match,
+                quoteSide: pollingQuoteContext.quoteSide,
+                trader: pollingQuoteContext.account,
+                inputAmount,
+                outputAmount,
+              });
+        const aggregate = await executeAggregateReadPlan({
+          chainId,
+          source: `${mode}:amount-refresh`,
+          plan,
+        });
+        const result = mode === 'fourmeme'
+          ? buildFourMemeQuoteResultFromAggregate({
+              context: pollingQuoteContext,
+              requestKey,
+              match: internalModeInitState.match,
+              values: aggregate.values,
+            })
+          : mode === 'flap'
+            ? buildFlapQuoteResultFromAggregate({
+                context: pollingQuoteContext,
+                requestKey,
+                match: internalModeInitState.match,
+                values: aggregate.values,
+              })
+            : buildOpenFourQuoteResultFromAggregate({
+                context: pollingQuoteContext,
+                requestKey,
+                match: internalModeInitState.match,
+                runtime: internalModeInitState.openFourRuntime as OpenFourRuntime,
+                values: aggregate.values,
+              });
+        applyQuoteRefreshResult(result, requestKey);
+      } catch (quoteError) {
+        if (latestSwapStatusRef.current === 'previewLoading' || previewKey !== requestKey) {
+          const message = friendlyError(quoteError);
+          setStatus('quoteUnavailable');
+          setQuoteBlockingMessage(message);
+          setError('');
+          setPreview(undefined);
+          setQuoteResult(undefined);
+          setLastInternalQuoteResult(undefined);
+          setInternalModeKind(undefined);
+          setPreviewKey('');
+          setExecutablePreviewKey('');
+          setCurrentQuoteKey('');
+          setFinalQuote(undefined);
+          setQuoteRate(undefined);
+          setEstimatedQuoteActive(false);
+          if (pollingQuoteContext.quoteSide === 'exactIn') setReceiveAmount('');
+          else setPayAmount('');
+        }
+      } finally {
+        setQuotePollingActive(false);
+      }
+    };
+
     const refreshQuote = async () => {
       if (!pollingQuoteContext || !currentQuoteKey || !quoteCanRefresh() || quoteController) return;
       quoteController = new AbortController();
@@ -809,24 +1106,7 @@ export function SwapPage(props: SwapPageProps) {
           requestKey,
           signal: quoteController.signal,
         });
-        if (stopped || result.requestKey !== requestKey || !result.preview || !result.previewRequest) return;
-        clearQuoteBlockingMessage();
-        setCachedPreview(requestKey, result.preview);
-        setPreview(result.preview);
-        setQuoteResult(result);
-        setLastInternalQuoteResult(result.internalDetails ? result : undefined);
-        setInternalModeKind(result.internalDetails?.kind);
-        setPreviewKey(requestKey);
-        setExecutablePreviewKey(requestKey);
-        if (latestSwapStatusRef.current !== 'approveReady') {
-          // 已经完成主动授权预检时，自动 quote 刷新不能把按钮降级；授权后会重新构造 final quote。
-          setStatus(resolveQuoteReadyStatus(result));
-        }
-        setEstimatedQuoteActive(false);
-        const nextRate = buildQuoteRate(result.previewRequest, result.preview, 'confirmed');
-        if (nextRate) setQuoteRate(nextRate);
-        if (result.previewRequest.quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(result.preview, tokenOut));
-        else setPayAmount(previewInput(result.preview, tokenIn));
+        applyQuoteRefreshResult(result, requestKey);
       } catch (quoteError) {
         if (isAbortError(quoteError)) return;
         if (latestSwapStatusRef.current === 'previewLoading' || previewKey !== requestKey) {
@@ -934,9 +1214,20 @@ export function SwapPage(props: SwapPageProps) {
         }));
       }
       try {
+        const useRouteFiAggregate =
+          USE_DIRECT_SWAP_AGGREGATE &&
+          activeSwapMode === 'routefi' &&
+          hasActiveAmount &&
+          Boolean(pollingQuoteContext && currentQuoteKey);
+        const useInternalAggregate =
+          USE_DIRECT_SWAP_AGGREGATE &&
+          isInternalSwapMode(activeSwapMode) &&
+          Boolean(internalModeInitState && internalModeInitState.key === internalModeInitKey) &&
+          hasActiveAmount &&
+          Boolean(pollingQuoteContext && currentQuoteKey);
         const results = await Promise.allSettled([
-          refreshQuote(),
-          refreshPrices(),
+          useRouteFiAggregate ? refreshRouteFiAggregate() : useInternalAggregate ? refreshInternalAggregate() : refreshQuote(),
+          useRouteFiAggregate || useInternalAggregate ? Promise.resolve() : refreshPrices(),
           refreshBalancesDirty(),
           refreshReadinessPrecheck(),
         ]);
@@ -988,11 +1279,14 @@ export function SwapPage(props: SwapPageProps) {
     };
   }, [
     activePriceTokens,
+    activeSwapMode,
     balanceDirtyKey,
     chainId,
     currentQuoteKey,
     estimatedQuoteActive,
     hasActiveAmount,
+    internalModeInitKey,
+    internalModeInitState,
     isPreviewFresh,
     knownPricePoolKinds,
     pollingQuoteContext,
@@ -1006,6 +1300,8 @@ export function SwapPage(props: SwapPageProps) {
     tokenOut,
     tokenPriceKey,
     wallet?.account,
+    displayQuoteResult,
+    selectionPoolKinds,
   ]);
 
   useEffect(() => {
@@ -1015,40 +1311,65 @@ export function SwapPage(props: SwapPageProps) {
       const snapshot = postTxRefreshSnapshotRef.current;
       if (!snapshot) return;
 
-      const snapshotTokens = [snapshot.tokenIn, snapshot.tokenOut].filter((token): token is Token => Boolean(token));
-      const snapshotPriceTokens = snapshotTokens.filter((token) => !isCommonToken(token));
       const sameSelection =
         sameTokenAddress(snapshot.tokenIn?.address, tokenIn?.address) &&
         sameTokenAddress(snapshot.tokenOut?.address, tokenOut?.address) &&
         snapshot.wallet.account.toLowerCase() === wallet?.account?.toLowerCase();
 
-      try {
-        const nextBalances = await readSwapPairBalances({
-          wallet: snapshot.wallet,
-          tokenIn: snapshot.tokenIn,
-          tokenOut: snapshot.tokenOut,
-        });
-        if (sameSelection) {
-          setPayBalance(nextBalances.payBalance);
-          setReceiveBalance(nextBalances.receiveBalance);
+      if (!USE_DIRECT_SWAP_AGGREGATE) {
+        const snapshotTokens = [snapshot.tokenIn, snapshot.tokenOut].filter((token): token is Token => Boolean(token));
+        const snapshotPriceTokens = snapshotTokens.filter((token) => !isCommonToken(token));
+        try {
+          const nextBalances = await readSwapPairBalances({
+            wallet: snapshot.wallet,
+            tokenIn: snapshot.tokenIn,
+            tokenOut: snapshot.tokenOut,
+          });
+          if (sameSelection) {
+            setPayBalance(nextBalances.payBalance);
+            setReceiveBalance(nextBalances.receiveBalance);
+          }
+        } catch {
+          // 测试模式保留旧 mock 路径；失败时保持旧余额。
         }
-      } catch {
-        // 交易后余额刷新失败时保持旧余额，receipt 通知和后续价格补刷不能被阻塞。
+        if (snapshotPriceTokens.length) {
+          void handlerPriceClient
+            .getTokenPrices(chainId, snapshotPriceTokens, snapshot.poolKinds)
+            .then((nextPrices) => {
+              const snapshotPriceKey = buildTokenPricePollingCacheKey(chainId, snapshotPriceTokens, snapshot.poolKinds);
+              setCachedPrices(snapshotPriceKey, nextPrices);
+              if (sameSelection) {
+                setPriceRefreshKey((key) => key + 1);
+                setPrices(nextPrices);
+              }
+            })
+            .catch(() => undefined);
+        }
+        return;
       }
 
-      if (snapshotPriceTokens.length) {
-        // 价格是辅助展示，交易后异步补刷即可；不能让慢 RPC 阻塞 receipt 后的第二次余额刷新。
-        void handlerPriceClient
-          .getTokenPrices(chainId, snapshotPriceTokens, snapshot.poolKinds)
-          .then((nextPrices) => {
+      try {
+        const refreshed = await runPostTxAggregateRefresh({
+          chainId,
+          owner: snapshot.wallet.account,
+          tokenIn: snapshot.tokenIn,
+          tokenOut: snapshot.tokenOut,
+          poolKinds: snapshot.poolKinds,
+        });
+        if (sameSelection) {
+          setPayBalance(refreshed.payBalance);
+          setReceiveBalance(refreshed.receiveBalance);
+          const snapshotTokens = [snapshot.tokenIn, snapshot.tokenOut].filter((token): token is Token => Boolean(token));
+          const snapshotPriceTokens = snapshotTokens.filter((token) => !isCommonToken(token));
+          if (snapshotPriceTokens.length && Object.keys(refreshed.prices).length) {
             const snapshotPriceKey = buildTokenPricePollingCacheKey(chainId, snapshotPriceTokens, snapshot.poolKinds);
-            setCachedPrices(snapshotPriceKey, nextPrices);
-            if (sameSelection) {
-              setPriceRefreshKey((key) => key + 1);
-              setPrices(nextPrices);
-            }
-          })
-          .catch(() => undefined);
+            setCachedPrices(snapshotPriceKey, refreshed.prices);
+            setPriceRefreshKey((key) => key + 1);
+            setPrices(refreshed.prices);
+          }
+        }
+      } catch {
+        // 交易后刷新失败时保持旧余额和价格；后续用户操作会重新触发 dirty 刷新。
       }
     };
 
@@ -1064,6 +1385,10 @@ export function SwapPage(props: SwapPageProps) {
     postTxRefreshHandleRef.current = handle;
     return () => {
       if (postTxRefreshHandleRef.current === handle) postTxRefreshHandleRef.current = null;
+      if (postTxRefreshDebounceTimerRef.current !== undefined) {
+        window.clearTimeout(postTxRefreshDebounceTimerRef.current);
+        postTxRefreshDebounceTimerRef.current = undefined;
+      }
       handle.unregister();
     };
   }, [chainId, tokenIn, tokenOut, wallet?.account]);
@@ -1208,9 +1533,21 @@ export function SwapPage(props: SwapPageProps) {
         tokenOut,
         poolKinds: buildKnownHandlerPoolKinds([tokenIn, tokenOut], quoteResult ?? displayQuoteResult, selectionPoolKinds),
       };
-      const handle = postTxRefreshHandleRef.current;
-      if (handle) handle.runNow();
-      else setBalanceRefreshKey((key) => key + 1);
+      if (!USE_DIRECT_SWAP_AGGREGATE) {
+        const handle = postTxRefreshHandleRef.current;
+        if (handle) handle.runNow();
+        else setBalanceRefreshKey((key) => key + 1);
+        return;
+      }
+      if (postTxRefreshDebounceTimerRef.current !== undefined) {
+        window.clearTimeout(postTxRefreshDebounceTimerRef.current);
+      }
+      postTxRefreshDebounceTimerRef.current = window.setTimeout(() => {
+        postTxRefreshDebounceTimerRef.current = undefined;
+        const handle = postTxRefreshHandleRef.current;
+        if (handle) handle.runNow();
+        else setBalanceRefreshKey((key) => key + 1);
+      }, POST_TX_REFRESH_INTERVAL_MS);
     };
 
     if (swapHash) {
@@ -1284,6 +1621,7 @@ export function SwapPage(props: SwapPageProps) {
   }, [chainId, tokenIn, tokenOut, tokenSelectionReady]);
 
   useEffect(() => {
+    if (USE_DIRECT_SWAP_AGGREGATE) return;
     if (!tokenSelectionReady || !tokenIn || !tokenOut || chainId !== 56) return;
     const context = {
       chainId,
@@ -1342,7 +1680,6 @@ export function SwapPage(props: SwapPageProps) {
   useEffect(() => {
     if (!tokenSelectionReady || !tokenIn || !tokenOut) return undefined;
     const quoteSide = 'EXACT_INPUT' as const;
-    const controller = new AbortController();
     let cancelled = false;
     setSelectionPoolKinds({});
     setSelectionPoolKindReadyKey('');
@@ -1350,135 +1687,379 @@ export function SwapPage(props: SwapPageProps) {
     setSelectionTaxExpectedOutReadyKey('');
     const cancelWarmup = scheduleSeedQuoteWarmup(async () => {
       if (document.visibilityState === 'hidden') return;
-
-      const prewarmPoolKinds = async () => {
-        if (selectionPoolTypeTokens.length && selectionPoolTypeKey) {
-          const { detectHandlerPoolTypes } = await import('../../handler/handler-pool-types');
-          const detected = await detectHandlerPoolTypes({
-            chainId,
-            tokens: selectionPoolTypeTokens.map((token) => token.address),
-          });
-          if (!cancelled) {
-            setSelectionPoolKinds(detected);
-            setSelectionPoolKindReadyKey(selectionPoolTypeKey);
+      if (!USE_DIRECT_SWAP_AGGREGATE) {
+        const prewarmPoolKinds = async () => {
+          if (selectionPoolTypeTokens.length && selectionPoolTypeKey) {
+            const { detectHandlerPoolTypes } = await import('../../handler/handler-pool-types');
+            const detected = await detectHandlerPoolTypes({
+              chainId,
+              tokens: selectionPoolTypeTokens.map((token) => token.address),
+            });
+            if (!cancelled) {
+              setSelectionPoolKinds(detected);
+              setSelectionPoolKindReadyKey(selectionPoolTypeKey);
+            }
           }
-        }
-      };
-
-      const prewarmSeedQuote = async () => {
-        // selection-prewarm 不因金额输入重跑；这里只读取最新输入，避免用户已输入后再补发 seed 预询价。
-        if (activeAmountRef.current || cancelled) return;
-        const request = buildPreviewRequest({
-          chainId,
-          tokenIn,
-          tokenOut,
-          payAmount: resolveSeedAmount(tokenIn),
-          receiveAmount: '',
-          quoteSide,
-          slippageBps,
-          feeMode: 'FROM_INPUT',
-          feeConfigVersion: getChain(chainId).feeConfigVersion,
-        });
-        const quoteKey = buildQuoteCacheKey(request);
-        const cachedSeed = getCachedPreview(quoteKey);
-        if (cachedSeed) {
-          const cachedRate = buildQuoteRate(request, cachedSeed, 'seed');
-          if (cachedRate && !cancelled) setQuoteRate(cachedRate);
-          return;
-        }
-        const seedResult = await requestQuoteFromRegistry(
-          quoteRegistry,
-          {
+        };
+        const prewarmSeedQuote = async () => {
+          if (activeAmountRef.current || cancelled) return;
+          const seedAmount = resolveSeedAmount(tokenIn);
+          const request = buildPreviewRequest({
             chainId,
-            inputToken: tokenIn,
-            outputToken: tokenOut,
-            payAmount: resolveSeedAmount(tokenIn),
+            tokenIn,
+            tokenOut,
+            payAmount: seedAmount,
             receiveAmount: '',
-            quoteSide: 'exactIn',
+            quoteSide,
             slippageBps,
             feeMode: 'FROM_INPUT',
             feeConfigVersion: getChain(chainId).feeConfigVersion,
-          },
-          { requestKey: quoteKey, signal: controller.signal },
-        );
-        const seedPreview = seedResult.preview;
-        if (!seedPreview || cancelled) return;
-        const nextRate = buildQuoteRate(request, seedPreview, 'seed');
-        if (!nextRate) return;
-        setCachedPreview(quoteKey, seedPreview);
-        setQuoteRate(nextRate);
-        setSeedQuoteResult(seedResult.internalDetails ? seedResult : undefined);
-        if (seedResult.internalDetails) setLastInternalQuoteResult(seedResult);
-      };
-
-      const prewarmTaxExpectedOut = async () => {
-        if (!selectionTaxTokens.length || !selectionTaxExpectedOutKey) return;
-        const results = await Promise.allSettled(
-          selectionTaxTokens.map(async (token) => ({
-            token,
-            expectedOut: await quoteHandlerTaxBuyExpectedOut(chainId, token),
-          })),
-        );
+          });
+          const quoteKey = buildQuoteCacheKey(request);
+          const cachedSeed = getCachedPreview(quoteKey);
+          if (cachedSeed) {
+            const cachedRate = buildQuoteRate(request, cachedSeed, 'seed');
+            if (cachedRate && !cancelled) setQuoteRate(cachedRate);
+            return;
+          }
+          const seedResult = await requestQuoteFromRegistry(
+            quoteRegistry,
+            {
+              chainId,
+              inputToken: tokenIn,
+              outputToken: tokenOut,
+              payAmount: seedAmount,
+              receiveAmount: '',
+              quoteSide: 'exactIn',
+              slippageBps,
+              feeMode: 'FROM_INPUT',
+              feeConfigVersion: getChain(chainId).feeConfigVersion,
+            },
+            { requestKey: quoteKey },
+          );
+          const seedPreview = seedResult.preview;
+          if (!seedPreview || cancelled) return;
+          const nextRate = buildQuoteRate(request, seedPreview, 'seed');
+          if (nextRate) setQuoteRate(nextRate);
+          setCachedPreview(quoteKey, seedPreview);
+          setSeedQuoteResult(seedResult.internalDetails ? seedResult : undefined);
+          if (seedResult.internalDetails) setLastInternalQuoteResult(seedResult);
+        };
+        const prewarmTaxExpectedOut = async () => {
+          if (!selectionTaxTokens.length || !selectionTaxExpectedOutKey) return;
+          const results = await Promise.allSettled(
+            selectionTaxTokens.map(async (token) => ({
+              token,
+              expectedOut: await quoteHandlerTaxBuyExpectedOut(chainId, token),
+            })),
+          );
+          if (cancelled) return;
+          const nextExpectedOut: Record<string, bigint> = {};
+          for (const result of results) {
+            if (result.status !== 'fulfilled' || result.value.expectedOut <= 0n) continue;
+            nextExpectedOut[result.value.token.address.toLowerCase()] = result.value.expectedOut;
+          }
+          setSelectionTaxExpectedOutByToken(nextExpectedOut);
+          setSelectionTaxExpectedOutReadyKey(selectionTaxExpectedOutKey);
+        };
+        await Promise.allSettled([prewarmPoolKinds(), prewarmSeedQuote(), prewarmTaxExpectedOut()]);
+        return;
+      }
+      try {
+        const selection = await runSelectionOrchestrator({
+          chainId,
+          tokenIn,
+          tokenOut,
+          owner: wallet?.account,
+        });
         if (cancelled) return;
-        const nextExpectedOut: Record<string, bigint> = {};
-        for (const result of results) {
-          if (result.status !== 'fulfilled' || result.value.expectedOut <= 0n) continue;
-          nextExpectedOut[result.value.token.address.toLowerCase()] = result.value.expectedOut;
+        setActiveSwapMode(selection.mode);
+        setActiveInternalMatch(selection.internalMatch);
+        if (!selection.internalMatch) setInternalModeInitState(undefined);
+        setInternalModeKind(isInternalSwapMode(selection.mode) ? selection.mode : undefined);
+        setSelectionPoolKinds(selection.poolKinds);
+        setSelectionPoolKindReadyKey(selectionPoolTypeKey);
+        if (selection.warning) setError(selection.warning);
+        const pay = selection.balances[tokenKey(tokenIn)]?.formatted;
+        const receive = selection.balances[tokenKey(tokenOut)]?.formatted;
+        if (pay !== undefined || receive !== undefined) {
+          setPayBalance(pay);
+          setReceiveBalance(receive);
+          if (balanceDirtyKey) balanceDirtyKeyRef.current = balanceDirtyKey;
         }
-        setSelectionTaxExpectedOutByToken(nextExpectedOut);
-        setSelectionTaxExpectedOutReadyKey(selectionTaxExpectedOutKey);
-      };
-
-      const prewarmMissingMetadata = async () => {
-        if (!selectionMissingMetadataAddresses.length || !selectionMetadataKey) return;
-        try {
-          const { resolveTokenMetadataBatch } = await import('../../tokens/token-metadata');
-          // metadata 预热只补缓存，不改当前选币对象，避免名称补齐触发 selection-prewarm 重跑。
-          await resolveTokenMetadataBatch(chainId, selectionMissingMetadataAddresses, { knownTokens: [] });
-        } catch {
-          // 缺失 metadata 只影响展示兜底，不阻断池子类型、seed 预询价和测税前置 quote。
+        if (selection.mode === 'routefi') {
+          const seedAmount = resolveSeedAmount(tokenIn);
+          const request = buildPreviewRequest({
+            chainId,
+            tokenIn,
+            tokenOut,
+            payAmount: seedAmount,
+            receiveAmount: '',
+            quoteSide,
+            slippageBps,
+            feeMode: 'FROM_INPUT',
+            feeConfigVersion: getChain(chainId).feeConfigVersion,
+          });
+          const quoteKey = buildQuoteCacheKey(request);
+          if (!USE_DIRECT_SWAP_AGGREGATE) {
+            const prewarmSeedQuote = async () => {
+              if (activeAmountRef.current || cancelled) return;
+              const cachedSeed = getCachedPreview(quoteKey);
+              if (cachedSeed) {
+                const cachedRate = buildQuoteRate(request, cachedSeed, 'seed');
+                if (cachedRate && !cancelled) setQuoteRate(cachedRate);
+                return;
+              }
+              const seedResult = await requestQuoteFromRegistry(
+                quoteRegistry,
+                {
+                  chainId,
+                  inputToken: tokenIn,
+                  outputToken: tokenOut,
+                  payAmount: seedAmount,
+                  receiveAmount: '',
+                  quoteSide: 'exactIn',
+                  slippageBps,
+                  feeMode: 'FROM_INPUT',
+                  feeConfigVersion: getChain(chainId).feeConfigVersion,
+                },
+                { requestKey: quoteKey },
+              );
+              const seedPreview = seedResult.preview;
+              if (!seedPreview || cancelled) return;
+              const nextRate = buildQuoteRate(request, seedPreview, 'seed');
+              if (nextRate) setQuoteRate(nextRate);
+              setCachedPreview(quoteKey, seedPreview);
+              setSeedQuoteResult(seedResult.internalDetails ? seedResult : undefined);
+              if (seedResult.internalDetails) setLastInternalQuoteResult(seedResult);
+            };
+            const prewarmTaxExpectedOut = async () => {
+              if (!selectionTaxTokens.length || !selectionTaxExpectedOutKey) return;
+              const results = await Promise.allSettled(
+                selectionTaxTokens.map(async (token) => ({
+                  token,
+                  expectedOut: await quoteHandlerTaxBuyExpectedOut(chainId, token),
+                })),
+              );
+              if (cancelled) return;
+              const nextExpectedOut: Record<string, bigint> = {};
+              for (const result of results) {
+                if (result.status !== 'fulfilled' || result.value.expectedOut <= 0n) continue;
+                nextExpectedOut[result.value.token.address.toLowerCase()] = result.value.expectedOut;
+              }
+              setSelectionTaxExpectedOutByToken(nextExpectedOut);
+              setSelectionTaxExpectedOutReadyKey(selectionTaxExpectedOutKey);
+            };
+            await Promise.allSettled([prewarmSeedQuote(), prewarmTaxExpectedOut()]);
+            return;
+          }
+          const initPlan = buildRouteFiModeInitPlan({
+            chainId,
+            tokenIn,
+            tokenOut,
+            seedAmount,
+            slippageBps,
+            feeConfigVersion: getChain(chainId).feeConfigVersion,
+            account: wallet?.account,
+          });
+          const init = await executeAggregateReadPlan({
+            chainId,
+            source: 'routefi:init',
+            plan: initPlan,
+          });
+          if (cancelled) return;
+          const nextExpectedOut: Record<string, bigint> = {};
+          for (const [id, value] of Object.entries(init.values)) {
+            if (!id.startsWith('handler.taxExpectedOut.')) continue;
+            const entry = value as { token?: Token; expectedOut?: bigint };
+            if (entry.token && entry.expectedOut && entry.expectedOut > 0n) {
+              nextExpectedOut[entry.token.address.toLowerCase()] = entry.expectedOut;
+            }
+          }
+          setSelectionTaxExpectedOutByToken(nextExpectedOut);
+          setSelectionTaxExpectedOutReadyKey(selectionTaxExpectedOutKey);
+          const rawSeed = init.values['routefi.seedQuote'] as RouteFiOnchainQuoteResult | undefined;
+          if (!activeAmountRef.current && rawSeed?.ok) {
+            const seedContext = buildRouteFiSeedContext({
+              chainId,
+              tokenIn,
+              tokenOut,
+              seedAmount,
+              slippageBps,
+              feeConfigVersion: getChain(chainId).feeConfigVersion,
+              account: wallet?.account,
+            });
+            const seedResult = buildRouteFiQuoteResultFromRaw({
+              context: seedContext,
+              requestKey: quoteKey,
+              quote: rawSeed,
+            });
+            const seedPreview = seedResult.preview;
+            if (seedPreview) {
+              const nextRate = buildQuoteRate(request, seedPreview, 'seed');
+              if (nextRate) setQuoteRate(nextRate);
+              setCachedPreview(quoteKey, seedPreview);
+              setSeedQuoteResult(undefined);
+            }
+          }
+        } else {
+          setSelectionTaxExpectedOutByToken({});
+          setSelectionTaxExpectedOutReadyKey('');
         }
-      };
-
-      // selection-prewarm 只排一个 idle 任务；同批子任务并发启动，避免 seed 预询价等待池子类型检测。
-      const [poolKindResult, seedResult, taxExpectedOutResult] = await Promise.allSettled([
-        prewarmPoolKinds(),
-        prewarmSeedQuote(),
-        prewarmTaxExpectedOut(),
-        prewarmMissingMetadata(),
-      ]);
-      if (poolKindResult.status === 'rejected') {
-        // 池子类型预热失败时不让高频价格刷新走内部 fallback 检测，等待正式 quote 确认 source 后再刷新。
-        if (!cancelled) setSelectionPoolKinds({});
-      }
-      if (seedResult.status === 'rejected') {
-        // seed 预询价只用于体感优化，失败不能打断用户正常手动询价。
-        if (!isAbortError(seedResult.reason)) setSeedQuoteResult(undefined);
-      }
-      if (taxExpectedOutResult.status === 'rejected' && !cancelled) {
-        // 测税前置 quote 失败只影响 tax 展示准备，不阻断正式询价和交易。
-        setSelectionTaxExpectedOutByToken({});
-        setSelectionTaxExpectedOutReadyKey(selectionTaxExpectedOutKey);
+      } catch (selectionError) {
+        if (!cancelled && !isAbortError(selectionError)) {
+          setActiveSwapMode('routefi');
+          setActiveInternalMatch(undefined);
+          setInternalModeInitState(undefined);
+          setSelectionPoolKinds({});
+          setSelectionPoolKindReadyKey(selectionPoolTypeKey);
+        }
       }
     });
 
     return () => {
       cancelled = true;
       cancelWarmup();
-      controller.abort();
     };
   }, [
     chainId,
     selectionPoolTypeKey,
     selectionPoolTypeTokens,
-    selectionMetadataKey,
-    selectionMissingMetadataAddresses,
+    balanceDirtyKey,
     selectionTaxExpectedOutKey,
     selectionTaxTokens,
     slippageBps,
     tokenIn,
     tokenOut,
     tokenSelectionReady,
+  ]);
+
+  useEffect(() => {
+    if (!USE_DIRECT_SWAP_AGGREGATE || !internalModeInitKey || !activeInternalMatch || !isInternalSwapMode(activeSwapMode) || !tokenIn || !tokenOut) {
+      if (!isInternalSwapMode(activeSwapMode)) setInternalModeInitState(undefined);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setInternalModeInitState(undefined);
+    const mode = activeSwapMode;
+    const match = activeInternalMatch;
+
+    const runInternalInit = async () => {
+      try {
+        const plan = mode === 'fourmeme'
+          ? buildFourMemeInitPlan({
+              chainId,
+              match,
+              owner: wallet?.account,
+              inputTokenAddress: tokenIn.address,
+            })
+          : mode === 'flap'
+            ? buildFlapInitPlan({
+                chainId,
+                match,
+                owner: wallet?.account,
+                inputTokenAddress: tokenIn.address,
+              })
+            : buildOpenFourInitPlan({
+                chainId,
+                match,
+                owner: wallet?.account,
+                inputTokenAddress: tokenIn.address,
+              });
+        const init = await executeAggregateReadPlan({
+          chainId,
+          source: `${mode}:init`,
+          plan,
+        });
+        if (cancelled) return;
+        let flapQuoteTokenAddress: Address | undefined;
+        let openFourRuntime: OpenFourRuntime | undefined;
+        let actualRaisedAddress: Address | undefined;
+        if (mode === 'fourmeme') {
+          const tokenInfo = init.values['fourmeme.tokenInfo'] as readonly unknown[] | undefined;
+          actualRaisedAddress = tokenInfo?.[1] as Address | undefined;
+        }
+        if (mode === 'flap') {
+          flapQuoteTokenAddress = getFlapQuoteTokenAddressFromValue({
+            match,
+            value: init.values['flap.getTokenV7'],
+          });
+          actualRaisedAddress = flapQuoteTokenAddress;
+        }
+        if (mode === 'openfour') {
+          const openFour = buildOpenFourInitContextFromAggregate(init.values);
+          if (!openFour.runtime?.exists || !openFour.runtime.quoteAsset) throw new Error(t('swap.openfourNotMatched'));
+          openFourRuntime = openFour.runtime;
+          actualRaisedAddress = openFour.runtime.quoteAsset;
+        }
+
+        const selectedRaisedToken = match.isSell ? tokenOut : tokenIn;
+        if (actualRaisedAddress && !internalRaisedMatches(chainId, actualRaisedAddress, selectedRaisedToken)) {
+          const displayedRaisedAddress = resolveDisplayedInternalRaisedAddress(chainId, actualRaisedAddress, selectedRaisedToken);
+          const raisedToken = displayedRaisedAddress
+            ? await resolveRaisedToken(chainId, mode, displayedRaisedAddress, tokens)
+            : undefined;
+          if (!cancelled && raisedToken) {
+            resetQuoteAfterTokenChange();
+            setTokens((current) =>
+              current.some((token) => sameTokenAddress(token.address, raisedToken.address)) ? current : [...current, raisedToken],
+            );
+            if (match.isSell) setTokenOut(raisedToken);
+            else setTokenIn(raisedToken);
+            return;
+          }
+        }
+
+        const normalizedMatch: InternalPoolMatch = {
+          ...match,
+          raisedTokenAddress: resolveDisplayedInternalRaisedAddress(chainId, actualRaisedAddress, selectedRaisedToken) ?? match.raisedTokenAddress,
+        };
+        writeInternalInitAllowance({
+          chainId,
+          mode,
+          token: tokenIn,
+          owner: wallet?.account,
+          resultItems: init.items,
+          values: init.values,
+        });
+
+        const nextState: InternalModeInitState = { key: internalModeInitKey, match: normalizedMatch };
+        if (mode === 'flap') nextState.flapQuoteTokenAddress = flapQuoteTokenAddress;
+        if (mode === 'openfour') nextState.openFourRuntime = openFourRuntime;
+        if (
+          activeInternalMatch?.kind !== normalizedMatch.kind ||
+          !sameTokenAddress(activeInternalMatch?.mainTokenAddress, normalizedMatch.mainTokenAddress) ||
+          !sameTokenAddress(activeInternalMatch?.raisedTokenAddress, normalizedMatch.raisedTokenAddress) ||
+          activeInternalMatch?.isSell !== normalizedMatch.isSell
+        ) {
+          setActiveInternalMatch(normalizedMatch);
+        }
+        setInternalModeInitState(nextState);
+        if (activeAmountRef.current && swapRefreshHandleRef.current) {
+          swapRefreshHandleRef.current.runNow();
+        }
+      } catch (initError) {
+        if (cancelled) return;
+        setInternalModeInitState(undefined);
+        setQuoteBlockingMessage(friendlyError(initError));
+        setStatus('quoteUnavailable');
+      }
+    };
+
+    void runInternalInit();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeInternalMatch,
+    activeSwapMode,
+    chainId,
+    internalModeInitKey,
+    tokenIn,
+    tokenOut,
+    tokens,
+    wallet?.account,
   ]);
 
   useEffect(() => {
@@ -1786,6 +2367,11 @@ export function SwapPage(props: SwapPageProps) {
           // 用户在 approve 等待期间切换了金额/代币/钱包，旧授权结果不能覆盖新的报价状态。
           return;
         }
+        writeApprovedAllowanceFromTx({
+          chainId,
+          owner: activeWallet.account,
+          approveTx: finalQuote.approveTx,
+        });
         const { approveTx: _approvedTx, ...approvedFinalQuote } = finalQuote;
         let nextFinalQuote: FinalQuote = { ...approvedFinalQuote, needApprove: false };
         if (quoteResult && tokenIn && tokenOut) {

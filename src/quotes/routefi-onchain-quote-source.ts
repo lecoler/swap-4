@@ -14,10 +14,11 @@ import type {
 import type { Address, FeeMode as PreviewFeeMode, PreviewQuote, PreviewRequest, RouteInfo } from '../routefi/types';
 import { decimalToUnits } from '../swap/amount';
 import { queueReadMulticall } from '../rpc/read-multicall';
+import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
 import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult, QuoteSource } from './quote-source';
 import { QuoteUnsupportedError, toRouteFiQuoteSide } from './quote-source';
 
-type QuoteFunctionName = 'quoteBestExactInput' | 'quoteBestExactOutput';
+export type QuoteFunctionName = 'quoteBestExactInput' | 'quoteBestExactOutput';
 
 function now(): number {
   return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
@@ -179,6 +180,66 @@ function buildQuoteParams(context: QuoteRequestContext): QuoteParams {
     amountIn: exactInput ? BigInt(decimalToUnits(context.payAmount, context.inputToken.decimals)) : 0n,
     amountOut: exactInput ? 0n : BigInt(decimalToUnits(context.receiveAmount, context.outputToken.decimals)),
     feeMode: inferOnchainFeeMode(context.chainId, context.inputToken.address, context.outputToken.address),
+  };
+}
+
+export function buildRouteFiQuoteParams(context: QuoteRequestContext): QuoteParams {
+  return buildQuoteParams(context);
+}
+
+export function buildRouteFiQuoteReadItem(input: {
+  context: QuoteRequestContext;
+  id?: string;
+  allowFailure?: boolean;
+}): AggregateReadItem<RouteFiOnchainQuoteResult> {
+  const config = getRouteFiOnchainConfig(input.context.chainId);
+  if (!config.enabled) throw new QuoteUnsupportedError(config.reason);
+  const params = buildQuoteParams(input.context);
+  const functionName: QuoteFunctionName = input.context.quoteSide === 'exactIn' ? 'quoteBestExactInput' : 'quoteBestExactOutput';
+  return {
+    id: input.id ?? 'routefi.quote',
+    target: config.contracts.quoteEngine,
+    allowFailure: input.allowFailure ?? false,
+    callData: encodeFunctionData({
+      abi: QUOTE_ENGINE_ABI,
+      functionName,
+      args: [params, input.context.slippageBps],
+    }),
+    decode: (returnData) => decodeFunctionResult({
+      abi: QUOTE_ENGINE_ABI,
+      functionName,
+      data: returnData,
+    }) as RouteFiOnchainQuoteResult,
+  };
+}
+
+export function buildRouteFiQuoteResultFromRaw(input: {
+  context: QuoteRequestContext;
+  requestKey: string;
+  quote: RouteFiOnchainQuoteResult;
+}): QuoteResult {
+  if (!input.quote.ok) throw new Error(readQuoteFailureReason(input.quote));
+  const params = buildQuoteParams(input.context);
+  const previewRequest = buildOnchainPreviewRequest(input.context, params);
+  const routeLabel = buildRouteFiRouteLabel(input.quote.route.legs);
+  const routeProtocols = buildRouteFiProtocolLabels(input.quote.route.legs);
+  const preview = buildOnchainPreview(input.requestKey, previewRequest, input.quote, routeLabel, routeProtocols);
+  const config = getRouteFiOnchainConfig(input.context.chainId);
+  if (!config.enabled) throw new QuoteUnsupportedError(config.reason);
+  const raw: RouteFiOnchainRawQuote = { params, quote: input.quote, config };
+  return {
+    sourceId: 'routefi',
+    requestKey: input.requestKey,
+    inputAmount: input.quote.amountIn.toString(),
+    outputAmount: input.quote.amountOut.toString(),
+    routeLabel,
+    routeTokens: buildRouteTokens(input.quote.route, params),
+    dexType: routeLabel,
+    minReceiveAmount: input.context.quoteSide === 'exactIn' ? input.quote.amountOutMin.toString() : undefined,
+    maxPayAmount: input.context.quoteSide === 'exactOut' ? input.quote.maxAmountIn.toString() : undefined,
+    previewRequest,
+    preview,
+    raw,
   };
 }
 

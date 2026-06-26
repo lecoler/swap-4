@@ -7,6 +7,7 @@ import { getHandlerAddress, isHandlerSupportedChain } from './handler-config';
 import { detectHandlerPoolTypes, handlerPriceKindFromPoolKind } from './handler-pool-types';
 import type { HandlerPoolKind, HandlerPriceRequest } from './handler-types';
 import { queueReadMulticall } from '../rpc/read-multicall';
+import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
 
 type HandlerPriceClient = {
   call(input: { to: `0x${string}`; data: Hex }): Promise<{ data?: Hex }>;
@@ -43,6 +44,23 @@ function decodeUsdX18(value: bigint): number | undefined {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
+export function decodeHandlerTokenPrices(input: {
+  tokens: readonly Token[];
+  returnData: Hex;
+}): Record<string, number> {
+  const decoded = decodeFunctionResult({
+    abi: handlerAbi,
+    functionName: 'getTokenPrices',
+    data: input.returnData,
+  }) as readonly bigint[];
+  const output: Record<string, number> = {};
+  input.tokens.forEach((token, index) => {
+    const price = decodeUsdX18(decoded[index] ?? 0n);
+    if (price !== undefined) output[token.address.toLowerCase()] = price;
+  });
+  return output;
+}
+
 export function clearHandlerPriceState(): void {
   inFlightPrices.clear();
 }
@@ -59,6 +77,33 @@ export function buildHandlerPriceRequests(
       token: address,
     };
   });
+}
+
+export function buildHandlerPriceReadItem(input: {
+  chainId: number;
+  tokens: readonly Token[];
+  poolKinds: Record<string, HandlerPoolKind>;
+  id?: string;
+  allowFailure?: boolean;
+}): AggregateReadItem<Record<string, number>> | undefined {
+  const handlerAddress = getHandlerAddress(input.chainId);
+  if (!handlerAddress || !isHandlerSupportedChain(input.chainId) || !input.tokens.length) return undefined;
+  const uniqueTokens = Array.from(
+    new Map(input.tokens.map((token) => [token.address.toLowerCase(), token])).values(),
+  );
+  const requests = buildHandlerPriceRequests(uniqueTokens, input.poolKinds);
+  if (!requests.length) return undefined;
+  return {
+    id: input.id ?? 'handler.price',
+    target: handlerAddress,
+    allowFailure: input.allowFailure ?? true,
+    callData: encodeFunctionData({
+      abi: handlerAbi,
+      functionName: 'getTokenPrices',
+      args: [requests],
+    }),
+    decode: (returnData) => decodeHandlerTokenPrices({ tokens: uniqueTokens, returnData }),
+  };
 }
 
 export async function getHandlerTokenPrices(input: {
@@ -118,17 +163,7 @@ async function loadHandlerTokenPrices(input: {
     ? (await input.client.call({ to: handlerAddress, data })).data
     : (await queueReadMulticall({ chainId: input.chainId, target: handlerAddress, callData: data })).returnData;
   if (!responseData || responseData === '0x') return {};
-  const decoded = decodeFunctionResult({
-    abi: handlerAbi,
-    functionName: 'getTokenPrices',
-    data: responseData,
-  }) as readonly bigint[];
-
-  const output: Record<string, number> = {};
-  uniqueTokens.forEach((token, index) => {
-    const price = decodeUsdX18(decoded[index] ?? 0n);
-    if (price !== undefined) output[token.address.toLowerCase()] = price;
-  });
+  const output = decodeHandlerTokenPrices({ tokens: uniqueTokens, returnData: responseData });
   if (__DEV_EVENT_LOG__) {
     logDevEvent('handler-price', 'prices:end', () => ({
       chainId: input.chainId,
