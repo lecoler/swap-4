@@ -68,7 +68,7 @@ Expected: 确认 `SwapSettingsDialog`、交易工具、流动性 TODO 的当前�
 Run:
 
 ```bash
-npm run test:unit -- src/tests/gas-speed.test.ts
+pnpm run test:unit -- src/tests/gas-speed.test.ts
 ```
 
 Expected: FAIL，因为 `src/wallet/gas-speed.ts` 尚未存在。
@@ -114,7 +114,7 @@ const fallbackGasSpeedPresets = [
 **Step 3: Run tests**
 
 ```bash
-npm run test:unit -- src/tests/gas-speed.test.ts
+pnpm run test:unit -- src/tests/gas-speed.test.ts
 ```
 
 Expected: PASS。
@@ -147,7 +147,7 @@ git commit -m "feat: add gas speed settings model"
 Run:
 
 ```bash
-npm run test:unit -- src/tests/use-gas-speed-settings.test.tsx
+pnpm run test:unit -- src/tests/use-gas-speed-settings.test.tsx
 ```
 
 Expected: FAIL。
@@ -180,7 +180,7 @@ export function useGasSpeedSettings(input: {
 **Step 3: Run tests**
 
 ```bash
-npm run test:unit -- src/tests/use-gas-speed-settings.test.tsx
+pnpm run test:unit -- src/tests/use-gas-speed-settings.test.tsx
 ```
 
 Expected: PASS。
@@ -217,7 +217,7 @@ git commit -m "feat: query default gas speed from wallet node"
 Run:
 
 ```bash
-npm run test:unit -- src/tests/swap-settings-dialog.test.tsx
+pnpm run test:unit -- src/tests/swap-settings-dialog.test.tsx
 ```
 
 Expected: FAIL。
@@ -261,7 +261,7 @@ onGasSpeedChange: (key: GasSpeedKey) => void;
 **Step 5: Run tests**
 
 ```bash
-npm run test:unit -- src/tests/swap-settings-dialog.test.tsx
+pnpm run test:unit -- src/tests/swap-settings-dialog.test.tsx
 ```
 
 Expected: PASS。
@@ -292,7 +292,7 @@ git commit -m "feat: add gas speed controls to settings dialog"
 Run:
 
 ```bash
-npm run test:unit -- src/tests/swap-page.test.tsx
+pnpm run test:unit -- src/tests/swap-page.test.tsx
 ```
 
 Expected: FAIL。
@@ -317,7 +317,7 @@ onGasSpeedChange={gasSettings.onGasSpeedChange}
 **Step 3: Run tests**
 
 ```bash
-npm run test:unit -- src/tests/swap-page.test.tsx
+pnpm run test:unit -- src/tests/swap-page.test.tsx
 ```
 
 Expected: PASS。
@@ -349,7 +349,7 @@ git commit -m "feat: wire gas speed settings into swap page"
 Run:
 
 ```bash
-npm run test:unit -- src/tests/liquidity-page.test.tsx
+pnpm run test:unit -- src/tests/liquidity-page.test.tsx
 ```
 
 Expected: FAIL。
@@ -387,7 +387,7 @@ const [slippageBps, setSlippageBps] = useState(() => getStoredSlippageBps());
 **Step 4: Run tests**
 
 ```bash
-npm run test:unit -- src/tests/liquidity-page.test.tsx
+pnpm run test:unit -- src/tests/liquidity-page.test.tsx
 ```
 
 Expected: PASS。
@@ -422,7 +422,7 @@ git commit -m "feat: reuse settings dialog on liquidity page"
 Run:
 
 ```bash
-npm run test:unit -- src/tests/gas-overrides.test.ts
+pnpm run test:unit -- src/tests/gas-overrides.test.ts
 ```
 
 Expected: FAIL。
@@ -470,7 +470,7 @@ maxPriorityFeePerGas?: string;
 **Step 4: Run tests**
 
 ```bash
-npm run test:unit -- src/tests/gas-overrides.test.ts
+pnpm run test:unit -- src/tests/gas-overrides.test.ts
 ```
 
 Expected: PASS。
@@ -505,7 +505,7 @@ git commit -m "feat: add shared gas override helper"
 Run:
 
 ```bash
-npm run test:unit -- src/tests/transactions.test.ts src/tests/eip5792.test.ts src/tests/tx-batch.test.ts
+pnpm run test:unit -- src/tests/transactions.test.ts src/tests/eip5792.test.ts src/tests/tx-batch.test.ts
 ```
 
 Expected: FAIL。
@@ -529,7 +529,7 @@ interface SubmitTxOptions {
 **Step 4: Run tests**
 
 ```bash
-npm run test:unit -- src/tests/transactions.test.ts src/tests/eip5792.test.ts src/tests/tx-batch.test.ts
+pnpm run test:unit -- src/tests/transactions.test.ts src/tests/eip5792.test.ts src/tests/tx-batch.test.ts
 ```
 
 Expected: PASS。
@@ -563,7 +563,7 @@ git commit -m "feat: apply gas speed to swap transactions"
 Run:
 
 ```bash
-npm run test:unit -- src/tests/liquidity-page.test.tsx src/tests/use-liquidity-submit.test.tsx
+pnpm run test:unit -- src/tests/liquidity-page.test.tsx src/tests/use-liquidity-submit.test.tsx
 ```
 
 Expected: FAIL。
@@ -603,7 +603,7 @@ const gasOverrides = resolveGasSpeedOverrides({
 **Step 4: Run tests**
 
 ```bash
-npm run test:unit -- src/tests/liquidity-page.test.tsx src/tests/use-liquidity-submit.test.tsx
+pnpm run test:unit -- src/tests/liquidity-page.test.tsx src/tests/use-liquidity-submit.test.tsx
 ```
 
 Expected: PASS。
@@ -661,7 +661,7 @@ git commit -m "docs: document gas speed settings plan"
 **Step 1: Full unit tests**
 
 ```bash
-npm run test:unit
+pnpm run test:unit
 ```
 
 Expected: PASS。
@@ -669,7 +669,7 @@ Expected: PASS。
 **Step 2: Production build**
 
 ```bash
-npm run build
+pnpm run build
 ```
 
 Expected: PASS。
@@ -679,7 +679,7 @@ Expected: PASS。
 启动：
 
 ```bash
-npm run dev
+pnpm run dev
 ```
 
 检查：

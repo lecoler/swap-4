@@ -58,7 +58,7 @@
 Run:
 
 ```bash
-npm run test:unit -- src/tests/batch-settings.test.ts
+pnpm run test:unit -- src/tests/batch-settings.test.ts
 ```
 
 Expected: FAIL，因为文件尚不存在。
@@ -92,7 +92,7 @@ export function storeGasSavingBatchEnabled(enabled: boolean, storage?: BatchSett
 Run:
 
 ```bash
-npm run test:unit -- src/tests/batch-settings.test.ts
+pnpm run test:unit -- src/tests/batch-settings.test.ts
 ```
 
 Expected: PASS。
@@ -123,7 +123,7 @@ git commit -m "feat: add gas saving batch preference"
 Run:
 
 ```bash
-npm run test:unit -- src/tests/use-batch-settings.test.tsx
+pnpm run test:unit -- src/tests/use-batch-settings.test.tsx
 ```
 
 Expected: FAIL。
@@ -147,7 +147,7 @@ Expected: FAIL。
 Run:
 
 ```bash
-npm run test:unit -- src/tests/use-batch-settings.test.tsx
+pnpm run test:unit -- src/tests/use-batch-settings.test.tsx
 ```
 
 Expected: PASS。
@@ -182,7 +182,7 @@ git commit -m "feat: detect gas saving batch availability"
 Run:
 
 ```bash
-npm run test:unit -- src/tests/swap-settings-dialog.test.tsx
+pnpm run test:unit -- src/tests/swap-settings-dialog.test.tsx
 ```
 
 Expected: FAIL。
@@ -209,7 +209,7 @@ Expected: FAIL。
 Run:
 
 ```bash
-npm run test:unit -- src/tests/swap-settings-dialog.test.tsx
+pnpm run test:unit -- src/tests/swap-settings-dialog.test.tsx
 ```
 
 Expected: PASS。
@@ -239,7 +239,7 @@ git commit -m "feat: add gas saving setting control"
 Run:
 
 ```bash
-npm run test:unit -- src/tests/swap-page.test.tsx
+pnpm run test:unit -- src/tests/swap-page.test.tsx
 ```
 
 Expected: FAIL。
@@ -259,7 +259,7 @@ Expected: FAIL。
 Run:
 
 ```bash
-npm run test:unit -- src/tests/swap-page.test.tsx
+pnpm run test:unit -- src/tests/swap-page.test.tsx
 ```
 
 Expected: PASS。
@@ -290,7 +290,7 @@ git commit -m "feat: gate swap batch submission by setting"
 Run:
 
 ```bash
-npm run test:unit -- src/tests/liquidity-page.test.tsx src/tests/tx-batch.test.ts
+pnpm run test:unit -- src/tests/liquidity-page.test.tsx src/tests/tx-batch.test.ts
 ```
 
 Expected: FAIL。
@@ -308,7 +308,7 @@ Expected: FAIL。
 Run:
 
 ```bash
-npm run test:unit -- src/tests/liquidity-page.test.tsx src/tests/tx-batch.test.ts
+pnpm run test:unit -- src/tests/liquidity-page.test.tsx src/tests/tx-batch.test.ts
 ```
 
 Expected: PASS。
@@ -341,7 +341,7 @@ git commit -m "feat: gate liquidity batch submission by setting"
 Run:
 
 ```bash
-npm run check
+pnpm run check
 ```
 
 Expected:

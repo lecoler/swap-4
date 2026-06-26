@@ -27,7 +27,7 @@ Vite 文档确认：
 
 - 已在当前项目中临时加入 `__DEV_EVENT_LOG__ = false`、静态 import 的 `dev-event-log-proof` 模块，以及 `if (__DEV_EVENT_LOG__) { logDevEventProof() }` 调用点。
 - `logDevEventProof()` 内包含唯一标记：`W_DEV_EVENT_TREE_SHAKE_PROOF_SHOULD_NOT_BUILD`、`[w-debug:proof-tree-shake]`、`proof:should-not-build`、`dev-event-log-proof`、`logDevEventProof`。
-- 执行 `npm run build` 后，递归扫描 `dist` 未发现上述任何标记，说明在当前 Vite/Rollup 构建配置下，`define=false` 的分支和无副作用静态 import logger 模块可以被生产构建清理。
+- 执行 `pnpm run build` 后，递归扫描 `dist` 未发现上述任何标记，说明在当前 Vite/Rollup 构建配置下，`define=false` 的分支和无副作用静态 import logger 模块可以被生产构建清理。
 - 验证用临时代码已移除；正式实现仍必须保留最终的 `check:prod-logs` 扫描作为回归保护。
 
 用户已明确调整日志策略：
@@ -228,7 +228,7 @@ declare const __DEV_EVENT_LOG__: boolean;
 Run:
 
 ```bash
-npm run build
+pnpm run build
 ```
 
 Expected:
@@ -311,7 +311,7 @@ describe('dev event log', () => {
 Run:
 
 ```bash
-npx vitest run src/tests/dev-event-log.test.ts
+pnpm exec vitest run src/tests/dev-event-log.test.ts
 ```
 
 Expected:
@@ -381,7 +381,7 @@ export function logDevEvent(
 Run:
 
 ```bash
-npx vitest run src/tests/dev-event-log.test.ts
+pnpm exec vitest run src/tests/dev-event-log.test.ts
 ```
 
 Expected:
@@ -476,7 +476,7 @@ function logRpcSelection(input: {
 Run:
 
 ```bash
-npx vitest run src/tests/quote-timing.test.ts src/tests/swap-page.test.tsx
+pnpm exec vitest run src/tests/quote-timing.test.ts src/tests/swap-page.test.tsx
 ```
 
 Expected:
@@ -560,7 +560,7 @@ const runSwapRefresh = async () => {
 Run:
 
 ```bash
-npx vitest run src/tests/swap-page.test.tsx
+pnpm exec vitest run src/tests/swap-page.test.tsx
 ```
 
 Expected:
@@ -668,7 +668,7 @@ git commit -m "feat: log swap refresh dev events"
 Run:
 
 ```bash
-npx vitest run src/tests/read-multicall.test.ts src/tests/handler-tax.test.ts src/tests/handler-prices.test.ts
+pnpm exec vitest run src/tests/read-multicall.test.ts src/tests/handler-tax.test.ts src/tests/handler-prices.test.ts
 ```
 
 Expected:
@@ -771,15 +771,15 @@ console.log('Production bundle is free of dev event log markers.');
 
 不建议把它立刻塞进 `build`，避免本地普通 build 输出过多步骤；建议先在本计划验收和后续 CI 中显式执行。
 
-执行注意：后续如果希望每次 `npm run check` 都覆盖生产日志剔除，可以把 `check` 扩展为 `npm run test:unit && npm run build && npm run check:prod-logs`；但本计划初次落地时先显式执行，避免把构建扫描失败和普通构建失败混在一起。
+执行注意：后续如果希望每次 `pnpm run check` 都覆盖生产日志剔除，可以把 `check` 扩展为 `pnpm run test:unit && pnpm run build && pnpm run check:prod-logs`；但本计划初次落地时先显式执行，避免把构建扫描失败和普通构建失败混在一起。
 
 **Step 3: 验证**
 
 Run:
 
 ```bash
-npm run build
-npm run check:prod-logs
+pnpm run build
+pnpm run check:prod-logs
 ```
 
 Expected:
@@ -860,7 +860,7 @@ git commit -m "docs: plan dev event logging"
 Run:
 
 ```bash
-npm run test:unit
+pnpm run test:unit
 ```
 
 Expected:
@@ -872,7 +872,7 @@ Expected:
 Run:
 
 ```bash
-npm run build
+pnpm run build
 ```
 
 Expected:
@@ -885,7 +885,7 @@ Expected:
 Run:
 
 ```bash
-npm run check:prod-logs
+pnpm run check:prod-logs
 ```
 
 Expected:
@@ -897,7 +897,7 @@ Expected:
 Run:
 
 ```bash
-npm run dev
+pnpm run dev
 ```
 
 Expected:

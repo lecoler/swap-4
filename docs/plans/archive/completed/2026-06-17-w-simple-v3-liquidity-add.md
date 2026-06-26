@@ -80,7 +80,7 @@ describe('v3-simple-add-flow', () => {
 Run:
 
 ```bash
-npm run test:unit -- v3-simple-add-flow --reporter verbose
+pnpm run test:unit -- v3-simple-add-flow --reporter verbose
 ```
 
 Expected: FAIL because `src/liquidity/v3-simple-add-flow.ts` does not exist.
@@ -112,7 +112,7 @@ export function getDefaultV3RangeMode(options: {
 Run:
 
 ```bash
-npm run test:unit -- v3-simple-add-flow --reporter verbose
+pnpm run test:unit -- v3-simple-add-flow --reporter verbose
 ```
 
 Expected: PASS.
@@ -198,7 +198,7 @@ describe('V3SimpleRangeSelector', () => {
 Run:
 
 ```bash
-npm run test:unit -- v3-simple-range-selector --reporter verbose
+pnpm run test:unit -- v3-simple-range-selector --reporter verbose
 ```
 
 Expected: FAIL because the component does not exist.
@@ -296,7 +296,7 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
 Run:
 
 ```bash
-npm run test:unit -- v3-simple-range-selector --reporter verbose
+pnpm run test:unit -- v3-simple-range-selector --reporter verbose
 ```
 
 Expected: PASS after i18n keys are added in Task 5; before Task 5, expected failure may be missing text keys.
@@ -381,7 +381,7 @@ it('reveals manual V3 price controls only when manual range is selected', () => 
 Run:
 
 ```bash
-npm run test:unit -- add-liquidity-panel --reporter verbose
+pnpm run test:unit -- add-liquidity-panel --reporter verbose
 ```
 
 Expected: FAIL because `AddLiquidityPanel` does not accept `v3RangeMode`, `v3RecommendedRangePercent`, or `onV3RangeMode`.
@@ -469,7 +469,7 @@ For V2, V4 CL, and Bin paths, keep the current UI unchanged.
 Run:
 
 ```bash
-npm run test:unit -- add-liquidity-panel v3-simple-range-selector --reporter verbose
+pnpm run test:unit -- add-liquidity-panel v3-simple-range-selector --reporter verbose
 ```
 
 Expected: PASS after Task 5 i18n keys are available.
@@ -565,7 +565,7 @@ it('auto-fills new V3 pool initial price from market price when available', asyn
 Run:
 
 ```bash
-npm run test:unit -- liquidity-page --reporter verbose
+pnpm run test:unit -- liquidity-page --reporter verbose
 ```
 
 Expected: FAIL because range mode state and auto initial price defaults do not exist.
@@ -680,7 +680,7 @@ Keep `onV3PriceRangePreset={applyV3PriceRangePreset}` only if old tests still ne
 Run:
 
 ```bash
-npm run test:unit -- liquidity-page add-liquidity-panel v3-simple-add-flow --reporter verbose
+pnpm run test:unit -- liquidity-page add-liquidity-panel v3-simple-add-flow --reporter verbose
 ```
 
 Expected: PASS.
@@ -722,7 +722,7 @@ Adjust import style to match the existing test file.
 Run:
 
 ```bash
-npm run test:unit -- i18n --reporter verbose
+pnpm run test:unit -- i18n --reporter verbose
 ```
 
 Expected: FAIL because keys are missing.
@@ -759,7 +759,7 @@ Use concise wording:
 Run:
 
 ```bash
-npm run test:unit -- i18n v3-simple-range-selector add-liquidity-panel --reporter verbose
+pnpm run test:unit -- i18n v3-simple-range-selector add-liquidity-panel --reporter verbose
 ```
 
 Expected: PASS.
@@ -800,7 +800,7 @@ it('uses the wide simple add layout for V3 add liquidity only', async () => {
 Run:
 
 ```bash
-npm run test:unit -- liquidity-page --reporter verbose
+pnpm run test:unit -- liquidity-page --reporter verbose
 ```
 
 Expected: FAIL because the class is not present.
@@ -887,7 +887,7 @@ Do not add charts, decorative images, or extra palette complexity.
 Run:
 
 ```bash
-npm run test:unit -- liquidity-page add-liquidity-panel --reporter verbose
+pnpm run test:unit -- liquidity-page add-liquidity-panel --reporter verbose
 ```
 
 Expected: PASS.
@@ -897,7 +897,7 @@ Expected: PASS.
 Run dev server if not already running:
 
 ```bash
-npm run dev -- --host 127.0.0.1 --port 5173
+pnpm run dev -- --host 127.0.0.1 --port 5173
 ```
 
 Open `/liquidity` in browser and check:
@@ -954,7 +954,7 @@ it('explains missing V3 pool initialization as an initial ratio', () => {
 Run:
 
 ```bash
-npm run test:unit -- add-liquidity-panel liquidity-page --reporter verbose
+pnpm run test:unit -- add-liquidity-panel liquidity-page --reporter verbose
 ```
 
 Expected: FAIL because current text is `起始价格`.
@@ -988,7 +988,7 @@ Use:
 Run:
 
 ```bash
-npm run test:unit -- add-liquidity-panel liquidity-page --reporter verbose
+pnpm run test:unit -- add-liquidity-panel liquidity-page --reporter verbose
 ```
 
 Expected: PASS.
@@ -1014,7 +1014,7 @@ git commit -m "feat: simplify v3 pool initialization"
 Run:
 
 ```bash
-npm run test:unit -- v3-simple-add-flow v3-simple-range-selector add-liquidity-panel liquidity-page liquidity-ticks liquidity-v3-adapter i18n --reporter verbose
+pnpm run test:unit -- v3-simple-add-flow v3-simple-range-selector add-liquidity-panel liquidity-page liquidity-ticks liquidity-v3-adapter i18n --reporter verbose
 ```
 
 Expected: PASS.
@@ -1024,7 +1024,7 @@ Expected: PASS.
 Run:
 
 ```bash
-npm run test:unit
+pnpm run test:unit
 ```
 
 Expected: PASS.
@@ -1034,7 +1034,7 @@ Expected: PASS.
 Run:
 
 ```bash
-npm run build
+pnpm run build
 ```
 
 Expected: PASS. Confirm there is no new dependency and no large chart chunk.

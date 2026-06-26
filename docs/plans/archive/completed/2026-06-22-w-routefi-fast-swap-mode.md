@@ -102,7 +102,7 @@ describe('fast-swap-settings', () => {
 Run:
 
 ```bash
-npm run test:unit -- src/tests/fast-swap-settings.test.ts
+pnpm run test:unit -- src/tests/fast-swap-settings.test.ts
 ```
 
 Expected: FAIL，因为 `src/wallet/fast-swap-settings.ts` 尚未存在。
@@ -134,7 +134,7 @@ export function storeFastSwapEnabled(enabled: boolean, storage?: FastSwapSetting
 Run:
 
 ```bash
-npm run test:unit -- src/tests/fast-swap-settings.test.ts
+pnpm run test:unit -- src/tests/fast-swap-settings.test.ts
 ```
 
 Expected: PASS。
@@ -203,7 +203,7 @@ describe('useFastSwapSettings', () => {
 Run:
 
 ```bash
-npm run test:unit -- src/tests/use-fast-swap-settings.test.tsx
+pnpm run test:unit -- src/tests/use-fast-swap-settings.test.tsx
 ```
 
 Expected: FAIL，因为 hook 尚未存在。
@@ -242,7 +242,7 @@ export function useFastSwapSettings(input: UseFastSwapSettingsInput = {}) {
 Run:
 
 ```bash
-npm run test:unit -- src/tests/use-fast-swap-settings.test.tsx
+pnpm run test:unit -- src/tests/use-fast-swap-settings.test.tsx
 ```
 
 Expected: PASS。
@@ -300,7 +300,7 @@ it('shows fast swap switch and explains it with tooltip', () => {
 Run:
 
 ```bash
-npm run test:unit -- src/tests/swap-settings-dialog.test.tsx
+pnpm run test:unit -- src/tests/swap-settings-dialog.test.tsx
 ```
 
 Expected: FAIL，因为 props、文案和 UI 尚未接入。
@@ -383,7 +383,7 @@ Expected: FAIL，因为 props、文案和 UI 尚未接入。
 Run:
 
 ```bash
-npm run test:unit -- src/tests/swap-settings-dialog.test.tsx
+pnpm run test:unit -- src/tests/swap-settings-dialog.test.tsx
 ```
 
 Expected: PASS。
@@ -456,7 +456,7 @@ it('keeps exact-output swaps on fixed-route mode when fast swap is requested', a
 Run:
 
 ```bash
-npm run test:unit -- src/tests/routefi-onchain-final-quote.test.ts
+pnpm run test:unit -- src/tests/routefi-onchain-final-quote.test.ts
 ```
 
 Expected: FAIL，因为 `executionMode` 尚未支持。
@@ -537,7 +537,7 @@ function buildSwapTx(
 Run:
 
 ```bash
-npm run test:unit -- src/tests/routefi-onchain-final-quote.test.ts
+pnpm run test:unit -- src/tests/routefi-onchain-final-quote.test.ts
 ```
 
 Expected: PASS。
@@ -586,7 +586,7 @@ expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledWith(expect.objectContaini
 Run:
 
 ```bash
-npm run test:unit -- src/tests/swap-page.test.tsx
+pnpm run test:unit -- src/tests/swap-page.test.tsx
 ```
 
 Expected: FAIL，因为页面尚未接入 hook 和参数。
@@ -681,7 +681,7 @@ RouteFi 分支：
 Run:
 
 ```bash
-npm run test:unit -- src/tests/swap-page.test.tsx
+pnpm run test:unit -- src/tests/swap-page.test.tsx
 ```
 
 Expected: PASS。
@@ -758,7 +758,7 @@ git commit -m "docs: update fast swap mode records"
 Run:
 
 ```bash
-npm run test:unit -- src/tests/fast-swap-settings.test.ts src/tests/use-fast-swap-settings.test.tsx src/tests/swap-settings-dialog.test.tsx src/tests/routefi-onchain-final-quote.test.ts src/tests/swap-page.test.tsx
+pnpm run test:unit -- src/tests/fast-swap-settings.test.ts src/tests/use-fast-swap-settings.test.tsx src/tests/swap-settings-dialog.test.tsx src/tests/routefi-onchain-final-quote.test.ts src/tests/swap-page.test.tsx
 ```
 
 Expected: PASS。
@@ -768,8 +768,8 @@ Expected: PASS。
 Run:
 
 ```bash
-npm run test:unit
-npm run build
+pnpm run test:unit
+pnpm run build
 git diff --check
 ```
 

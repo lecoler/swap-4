@@ -20,7 +20,7 @@
   - 当前已实现交易 hash 展示、区块浏览器跳转、本地交易历史。
   - 当前流动性页面展示 V2/V3 添加、撤出、领取和部分空仓位清理；V4 / Pancake Infinity 流动性管理已废弃并移除，不再作为后续恢复入口。
 - `docs/performance-budget.md`
-  - 新增全局提示组件和历史弹层改造后必须重新执行 `npm run build` 并同步 gzip 体积。
+  - 新增全局提示组件和历史弹层改造后必须重新执行 `pnpm run build` 并同步 gzip 体积。
 
 ## 当前问题
 
@@ -61,7 +61,7 @@
 **Step 2: 运行测试确认失败**
 
 ```bash
-npm run test:unit -- src/tests/liquidity-page.test.tsx -t "refreshes liquidity data"
+pnpm run test:unit -- src/tests/liquidity-page.test.tsx -t "refreshes liquidity data"
 ```
 
 Expected: FAIL，因为 hooks 当前没有统一 reload 能力。
@@ -96,7 +96,7 @@ const reload = () => setRefreshNonce((value) => value + 1);
 **Step 4: 运行 hook/页面测试**
 
 ```bash
-npm run test:unit -- src/tests/liquidity-page.test.tsx
+pnpm run test:unit -- src/tests/liquidity-page.test.tsx
 ```
 
 Expected: PASS。
@@ -157,8 +157,8 @@ const refreshLiquidityView = async () => {
 **Step 4: 验证**
 
 ```bash
-npm run test:unit -- src/tests/liquidity-page.test.tsx
-npm run check
+pnpm run test:unit -- src/tests/liquidity-page.test.tsx
+pnpm run check
 ```
 
 Expected: PASS。
@@ -235,8 +235,8 @@ UI 要求：
 **Step 6: 验证**
 
 ```bash
-npm run test:unit -- src/tests/tx-notifications.test.ts src/tests/tx-toast.test.tsx
-npm run check
+pnpm run test:unit -- src/tests/tx-notifications.test.ts src/tests/tx-toast.test.tsx
+pnpm run check
 ```
 
 **Step 7: 提交**
@@ -284,8 +284,8 @@ git commit -m "feat: add global transaction toast"
 **Step 5: 验证**
 
 ```bash
-npm run test:unit -- src/tests/swap-page.test.tsx src/tests/liquidity-page.test.tsx
-npm run check
+pnpm run test:unit -- src/tests/swap-page.test.tsx src/tests/liquidity-page.test.tsx
+pnpm run check
 ```
 
 **Step 6: 提交**
@@ -367,9 +367,9 @@ export interface TxHistoryRecord {
 **Step 5: 验证**
 
 ```bash
-npm run test:unit -- src/tests/trade-history.test.ts src/tests/trade-history-dialog.test.tsx
-npm run test:unit -- src/tests/swap-page.test.tsx src/tests/liquidity-page.test.tsx
-npm run check
+pnpm run test:unit -- src/tests/trade-history.test.ts src/tests/trade-history-dialog.test.tsx
+pnpm run test:unit -- src/tests/swap-page.test.tsx src/tests/liquidity-page.test.tsx
+pnpm run check
 ```
 
 **Step 6: 提交**
@@ -412,7 +412,7 @@ git commit -m "feat: expand trade history to chain action history"
 运行：
 
 ```bash
-npm run build
+pnpm run build
 ```
 
 按输出同步 `docs/performance-budget.md`。
@@ -424,7 +424,7 @@ npm run build
 **Step 5: 最终检查**
 
 ```bash
-npm run check
+pnpm run check
 git diff --check
 ```
 
@@ -462,7 +462,7 @@ git commit -m "docs: document chain transaction feedback plan"
 - 所有链上请求成功或失败都有统一提示。
 - 提示中的 hash 可复制、可跳转区块浏览器。
 - 历史记录弹层能展示 Swap、授权、添加流动性、撤出流动性、领取收益、销毁仓位。
-- `npm run check` 通过。
+- `pnpm run check` 通过。
 - `docs/frontend-reuse-guide.md`、`docs/project-status.md`、`docs/performance-budget.md` 和计划索引已同步。
 
 ## Execution Log

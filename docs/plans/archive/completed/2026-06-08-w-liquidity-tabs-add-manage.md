@@ -20,8 +20,8 @@
 - 已实现重新选择 DEX / 费率 / 代币时保留当前 tab，并清空旧查询、仓位、金额、tick 与交易状态。
 - 已接入 V3 撤出 100% 后自动尝试清理空仓位；清理失败不会覆盖撤出成功状态。
 - 已补充三语国际化与回归测试。
-- 执行时验证：`npm run test:unit` 通过 374 条测试，`npm run build` 通过。
-- 2026-06-09 复验：`npm run test:unit` 通过 382 条测试，`npm run build` 通过。
+- 执行时验证：`pnpm run test:unit` 通过 374 条测试，`pnpm run build` 通过。
+- 2026-06-09 复验：`pnpm run test:unit` 通过 382 条测试，`pnpm run build` 通过。
 
 ---
 
@@ -103,7 +103,7 @@ expect(screen.getByRole('button', { name: 'USDT' })).toBeTruthy();
 Run:
 
 ```bash
-npm run test:unit -- liquidity-page -t "shares pair selection between liquidity tabs" --reporter verbose
+pnpm run test:unit -- liquidity-page -t "shares pair selection between liquidity tabs" --reporter verbose
 ```
 
 Expected:
@@ -125,7 +125,7 @@ const [activeTab, setActiveTab] = useState<LiquidityTab>('manage');
 Run:
 
 ```bash
-npm run test:unit -- liquidity-page -t "shares pair selection between liquidity tabs" --reporter verbose
+pnpm run test:unit -- liquidity-page -t "shares pair selection between liquidity tabs" --reporter verbose
 ```
 
 Expected:
@@ -204,7 +204,7 @@ addTab: '添加流動性',
 Run:
 
 ```bash
-npm run test:unit -- liquidity-page --reporter verbose
+pnpm run test:unit -- liquidity-page --reporter verbose
 ```
 
 Expected:
@@ -258,7 +258,7 @@ expect(screen.getByRole('button', { name: /添加流动性|添加新流动性|�
 Run:
 
 ```bash
-npm run test:unit -- liquidity-page -t "add tab shows add form without manual query" --reporter verbose
+pnpm run test:unit -- liquidity-page -t "add tab shows add form without manual query" --reporter verbose
 ```
 
 Expected:
@@ -313,7 +313,7 @@ await waitFor(() => expect(getPool).toHaveBeenCalledTimes(1));
 Run:
 
 ```bash
-npm run test:unit -- liquidity-page --reporter verbose
+pnpm run test:unit -- liquidity-page --reporter verbose
 ```
 
 Expected:
@@ -369,7 +369,7 @@ function resetLiquidityContextAfterPairChange(): void {
 Run:
 
 ```bash
-npm run test:unit -- liquidity-page -t "keeps active tab when pair changes" --reporter verbose
+pnpm run test:unit -- liquidity-page -t "keeps active tab when pair changes" --reporter verbose
 ```
 
 Expected:
@@ -452,8 +452,8 @@ emptyPositionCleanupSkipped: '流动性已撤出，空仓位可稍后清理',
 Run:
 
 ```bash
-npm run test:unit -- liquidity-page liquidity-v3-adapter --reporter verbose
-npm run build
+pnpm run test:unit -- liquidity-page liquidity-v3-adapter --reporter verbose
+pnpm run build
 ```
 
 Expected:
@@ -506,8 +506,8 @@ Run:
 
 ```bash
 rg -n "actionMode|liquidity-operation-card" src
-npm run test:unit -- liquidity-page --reporter verbose
-npm run build
+pnpm run test:unit -- liquidity-page --reporter verbose
+pnpm run build
 ```
 
 Expected:
@@ -526,7 +526,7 @@ Expected:
 Run:
 
 ```bash
-npm run test:unit
+pnpm run test:unit
 ```
 
 Expected:
@@ -537,7 +537,7 @@ Expected:
 Run:
 
 ```bash
-npm run build
+pnpm run build
 ```
 
 Expected:
@@ -559,7 +559,7 @@ Expected:
 
 **Step 4: 手动检查**
 
-使用 `npm run dev` 后检查：
+使用 `pnpm run dev` 后检查：
 
 - 管理 tab 可查询池子。
 - 管理 tab 有仓位时可进入撤出/领取收益。

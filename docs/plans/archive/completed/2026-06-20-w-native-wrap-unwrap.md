@@ -119,7 +119,7 @@ describe('wrapped native config', () => {
 Run:
 
 ```bash
-npm run test:unit -- src/tests/wrapped-native.test.ts
+pnpm run test:unit -- src/tests/wrapped-native.test.ts
 ```
 
 Expected: FAIL because `src/tokens/wrapped-native.ts` does not exist.
@@ -218,7 +218,7 @@ export function getNativeWrapPair(chainId: number, tokenIn: Pick<Token, 'address
 Run:
 
 ```bash
-npm run test:unit -- src/tests/wrapped-native.test.ts
+pnpm run test:unit -- src/tests/wrapped-native.test.ts
 ```
 
 Expected: PASS.
@@ -288,7 +288,7 @@ describe('NativeWrapQuoteSource', () => {
 Run:
 
 ```bash
-npm run test:unit -- src/tests/native-wrap-quote-source.test.ts
+pnpm run test:unit -- src/tests/native-wrap-quote-source.test.ts
 ```
 
 Expected: FAIL because quote source does not exist and `QuoteSourceId` does not include `native-wrap`.
@@ -341,7 +341,7 @@ Modify `src/tests/quote-source-registry.test.ts` to assert `native-wrap` wins fo
 Run:
 
 ```bash
-npm run test:unit -- src/tests/native-wrap-quote-source.test.ts src/tests/quote-source-registry.test.ts
+pnpm run test:unit -- src/tests/native-wrap-quote-source.test.ts src/tests/quote-source-registry.test.ts
 ```
 
 Expected: PASS.
@@ -414,7 +414,7 @@ describe('buildNativeWrapFinalQuote', () => {
 Run:
 
 ```bash
-npm run test:unit -- src/tests/native-wrap-final-quote.test.ts
+pnpm run test:unit -- src/tests/native-wrap-final-quote.test.ts
 ```
 
 Expected: FAIL because builder does not exist.
@@ -438,7 +438,7 @@ Implementation requirements:
 Run:
 
 ```bash
-npm run test:unit -- src/tests/native-wrap-final-quote.test.ts
+pnpm run test:unit -- src/tests/native-wrap-final-quote.test.ts
 ```
 
 Expected: PASS.
@@ -474,7 +474,7 @@ Modify `src/tests/swap-page.test.tsx`:
 Run:
 
 ```bash
-npm run test:unit -- src/tests/swap-page.test.tsx
+pnpm run test:unit -- src/tests/swap-page.test.tsx
 ```
 
 Expected: FAIL because SwapPage only dispatches `routefi` vs internal final quote builders.
@@ -508,7 +508,7 @@ Keep `native-wrap` out of the proactive approval effect because it never needs a
 Run:
 
 ```bash
-npm run test:unit -- src/tests/swap-page.test.tsx src/tests/native-wrap-final-quote.test.ts
+pnpm run test:unit -- src/tests/swap-page.test.tsx src/tests/native-wrap-final-quote.test.ts
 ```
 
 Expected: PASS.
@@ -597,7 +597,7 @@ export type TxHistoryType =
 Run:
 
 ```bash
-npm run test:unit -- src/tests/submit-state.test.ts src/tests/trade-history-dialog.test.tsx src/tests/swap-page.test.tsx
+pnpm run test:unit -- src/tests/submit-state.test.ts src/tests/trade-history-dialog.test.tsx src/tests/swap-page.test.tsx
 ```
 
 Expected: PASS.
@@ -642,7 +642,7 @@ Rules:
 Run:
 
 ```bash
-npm run test:unit -- src/tests/quote-details.test.tsx
+pnpm run test:unit -- src/tests/quote-details.test.tsx
 ```
 
 Expected: PASS.
@@ -685,7 +685,7 @@ Add second case for WBNB -> BNB:
 Run:
 
 ```bash
-npx playwright test e2e/native-wrap.spec.ts
+pnpm exec playwright test e2e/native-wrap.spec.ts
 ```
 
 Expected: FAIL before implementation or until selectors/mocks are complete.
@@ -699,7 +699,7 @@ Ensure E2E wallet mock can capture and assert native wrap tx. Do not route these
 Run:
 
 ```bash
-npx playwright test e2e/native-wrap.spec.ts
+pnpm exec playwright test e2e/native-wrap.spec.ts
 ```
 
 Expected: PASS.
@@ -752,7 +752,7 @@ In `docs/frontend-reuse-guide.md`, add entries for:
 Run:
 
 ```bash
-npm run build
+pnpm run build
 ```
 
 Expected: Build passes. If chunk sizes changed, update `docs/performance-budget.md`. Native wrap code should remain small and should not pull new dependencies into `App` unnecessarily.
@@ -776,7 +776,7 @@ git commit -m "docs: document native wrap flow"
 Run:
 
 ```bash
-npm run check
+pnpm run check
 ```
 
 Expected: all unit tests pass and production build succeeds.
@@ -786,7 +786,7 @@ Expected: all unit tests pass and production build succeeds.
 Run:
 
 ```bash
-npm run test:e2e
+pnpm run test:e2e
 ```
 
 Expected: all Playwright tests pass.
@@ -796,7 +796,7 @@ Expected: all Playwright tests pass.
 Run:
 
 ```bash
-npm audit --audit-level=moderate
+pnpm audit --audit-level=moderate
 ```
 
 Expected: `found 0 vulnerabilities`.
@@ -816,7 +816,7 @@ Expected: no whitespace errors. CRLF warnings are acceptable if consistent with 
 If any verification-only docs changes were needed:
 
 ```bash
-git add docs package-lock.json package.json
+git add docs pnpm-lock.yaml package.json
 git commit -m "chore: verify native wrap flow"
 ```
 

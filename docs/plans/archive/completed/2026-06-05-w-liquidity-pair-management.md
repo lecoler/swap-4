@@ -60,8 +60,8 @@ const loadLiquidityPage = () =>
 Run:
 
 ```bash
-npm run test:unit -- app-shell-liquidity-lazy
-npm run build
+pnpm run test:unit -- app-shell-liquidity-lazy
+pnpm run build
 ```
 
 Expected:
@@ -124,7 +124,7 @@ export interface LiquidityDexConfig {
 Run:
 
 ```bash
-npm run test:unit -- liquidity-config
+pnpm run test:unit -- liquidity-config
 ```
 
 Expected:
@@ -168,7 +168,7 @@ if (dexType === 'pancake-v2') return import('./v2/pancake-v2-adapter');
 Run:
 
 ```bash
-npm run test:unit -- liquidity-adapter-registry
+pnpm run test:unit -- liquidity-adapter-registry
 ```
 
 Expected:
@@ -221,7 +221,7 @@ factory.getPair(tokenA, tokenB)
 Run:
 
 ```bash
-npm run test:unit -- liquidity-v2-adapter
+pnpm run test:unit -- liquidity-v2-adapter
 ```
 
 Expected:
@@ -269,7 +269,7 @@ factory.getPool(tokenA, tokenB, fee)
 Run:
 
 ```bash
-npm run test:unit -- liquidity-v3-adapter
+pnpm run test:unit -- liquidity-v3-adapter
 ```
 
 Expected:
@@ -324,7 +324,7 @@ export interface LiquidityV4PoolKey {
 Run:
 
 ```bash
-npm run test:unit -- liquidity-v4-pool-key
+pnpm run test:unit -- liquidity-v4-pool-key
 ```
 
 Expected:
@@ -392,7 +392,7 @@ UI 顺序：
 Run:
 
 ```bash
-npm run test:unit -- liquidity-page
+pnpm run test:unit -- liquidity-page
 ```
 
 Expected:
@@ -414,7 +414,7 @@ Expected:
 Run:
 
 ```bash
-npm run build
+pnpm run build
 ```
 
 Expected:
@@ -427,7 +427,7 @@ Expected:
 Run:
 
 ```bash
-npm run test:unit
+pnpm run test:unit
 ```
 
 Expected:
@@ -473,8 +473,8 @@ Expected:
 - Completed Task 3: Added the liquidity adapter interface and registry with lazy loader injection.
 - Supplemented the plan and implementation so liquidity token selection reuses the swap `TokenSelector` and the same token registry/custom-token list instead of maintaining a second token list.
 - Verification:
-  - `npm run test:unit -- app-shell-liquidity-lazy liquidity-config liquidity-adapter-registry` passed.
-  - `npm run build` passed.
+  - `pnpm run test:unit -- app-shell-liquidity-lazy liquidity-config liquidity-adapter-registry` passed.
+  - `pnpm run build` passed.
   - Build output contains a separate `LiquidityPage` chunk.
 
 ### 2026-06-06 Batch 2
@@ -489,9 +489,9 @@ Expected:
 - Added `wrappedNative` to enabled V2 configs so native BNB/ETH selection maps to WBNB/WETH for factory/router operations.
 - Added default lazy adapter loaders for `pancake-v2` and `uniswap-v2`; these are only loaded when requested and do not enter `/swap` first-screen bundle.
 - Verification:
-  - `npm run test:unit -- liquidity-page app-shell-liquidity-lazy liquidity-config liquidity-adapter-registry liquidity-v2-adapter swap-page` passed.
-  - `npm run test:unit` passed.
-  - `npm run build` passed.
+  - `pnpm run test:unit -- liquidity-page app-shell-liquidity-lazy liquidity-config liquidity-adapter-registry liquidity-v2-adapter swap-page` passed.
+  - `pnpm run test:unit` passed.
+  - `pnpm run build` passed.
 
 ### 2026-06-06 Batch 3
 
@@ -507,9 +507,9 @@ Expected:
   - pair missing;
   - adapter not connected yet.
 - Verification:
-  - `npm run test:unit -- liquidity-page app-shell-liquidity-lazy liquidity-config liquidity-adapter-registry liquidity-v2-adapter` passed.
-  - `npm run test:unit` passed.
-  - `npm run build` passed.
+  - `pnpm run test:unit -- liquidity-page app-shell-liquidity-lazy liquidity-config liquidity-adapter-registry liquidity-v2-adapter` passed.
+  - `pnpm run test:unit` passed.
+  - `pnpm run build` passed.
 
 ### 2026-06-06 Batch 4
 
@@ -523,9 +523,9 @@ Expected:
 - Added fee tier selector to the liquidity page. It is shown only when the selected DEX config has fee tiers.
 - Deferred V3 add/remove liquidity tx planning until the page has explicit tick range / position id interaction. Current adapter methods intentionally throw for V3 add/remove to avoid constructing unsafe or incomplete transactions.
 - Verification:
-  - `npm run test:unit -- liquidity-v3-adapter --reporter verbose` passed.
-  - `npm run test:unit` passed.
-  - `npm run build` passed.
+  - `pnpm run test:unit -- liquidity-v3-adapter --reporter verbose` passed.
+  - `pnpm run test:unit` passed.
+  - `pnpm run build` passed.
 
 ### 2026-06-06 Batch 5
 
@@ -540,9 +540,9 @@ Expected:
   - pool share.
 - V2 positions use the existing adapter `getUserPosition`; V3 currently returns no position until explicit position id / tick range UI is added.
 - Verification:
-  - `npm run test:unit -- liquidity-page app-shell-liquidity-lazy liquidity-config liquidity-adapter-registry liquidity-v2-adapter liquidity-v3-adapter` passed.
-  - `npm run test:unit` passed.
-  - `npm run build` passed.
+  - `pnpm run test:unit -- liquidity-page app-shell-liquidity-lazy liquidity-config liquidity-adapter-registry liquidity-v2-adapter liquidity-v3-adapter` passed.
+  - `pnpm run test:unit` passed.
+  - `pnpm run build` passed.
 
 ### 2026-06-06 Batch 6
 
@@ -560,9 +560,9 @@ Expected:
 - Added `submitLiquidityTx` as a small liquidity-specific transaction helper so liquidity tx submission does not depend on swap `FinalQuote`.
 - V3/V4 action panel currently displays the adapter unavailable state, because V3 still needs explicit tick range / position id interaction and V4 remains disabled until official addresses are confirmed.
 - Verification:
-  - `npm run test:unit -- liquidity-page app-shell-liquidity-lazy liquidity-config liquidity-adapter-registry liquidity-v2-adapter liquidity-v3-adapter` passed.
-  - `npm run test:unit` passed.
-  - `npm run build` passed.
+  - `pnpm run test:unit -- liquidity-page app-shell-liquidity-lazy liquidity-config liquidity-adapter-registry liquidity-v2-adapter liquidity-v3-adapter` passed.
+  - `pnpm run test:unit` passed.
+  - `pnpm run build` passed.
 
 ### 2026-06-06 Batch 7
 
@@ -580,9 +580,9 @@ Expected:
   - V3 approvals use official `positionManager`, while V2 approvals still use official router.
 - Added `src/liquidity/math/ticks.ts` for shared full-range tick calculation.
 - Verification:
-  - `npm run test:unit -- liquidity-v3-adapter liquidity-page` passed.
-  - `npm run build` passed.
-  - `npm run test:unit` passed.
+  - `pnpm run test:unit -- liquidity-v3-adapter liquidity-page` passed.
+  - `pnpm run build` passed.
+  - `pnpm run test:unit` passed.
   - `git diff --check` passed with only existing CRLF conversion warnings.
 
 ### 2026-06-06 Batch 8
@@ -598,8 +598,8 @@ Expected:
   - remove liquidity and collect fees use the selected discovered position id internally.
 - Kept the scan bounded to the first 50 NFTs under the selected position manager to avoid turning the liquidity page into a heavy account-wide scanner.
 - Verification:
-  - `npm run test:unit -- liquidity-v3-adapter liquidity-page token-selector token-selector-model` passed.
-  - `npm run build` passed.
+  - `pnpm run test:unit -- liquidity-v3-adapter liquidity-page token-selector token-selector-model` passed.
+  - `pnpm run build` passed.
 
 ### 2026-06-06 Batch 9
 
@@ -611,7 +611,7 @@ Expected:
   - The page adds a “销毁空仓位” action that uses the currently auto-discovered/selected V3 position id.
 - Kept V3 range UI intentionally raw-tick based for this batch. A later user-facing price-range editor should convert price bounds to ticks and validate pool initialization state.
 - Verification:
-  - `npm run test:unit -- liquidity-v3-adapter liquidity-page token-selector token-selector-model` passed.
+  - `pnpm run test:unit -- liquidity-v3-adapter liquidity-page token-selector token-selector-model` passed.
 
 ### 2026-06-06 Batch 10
 
@@ -622,8 +622,8 @@ Expected:
   - Missing V3 pool state no longer exposes the add-liquidity submit path, because V3 pool initialization still needs explicit initial price / sqrtPriceX96 support.
   - V3 pool lookup loading state no longer flashes the generic adapter-unavailable message.
 - Verification:
-  - `npm run test:unit -- liquidity-page liquidity-v2-adapter liquidity-v3-adapter token-selector` passed.
-  - `npm run build` passed; `LiquidityPage` remains a separate lazy chunk.
+  - `pnpm run test:unit -- liquidity-page liquidity-v2-adapter liquidity-v3-adapter token-selector` passed.
+  - `pnpm run build` passed; `LiquidityPage` remains a separate lazy chunk.
 
 ### 2026-06-06 Batch 11
 
@@ -639,8 +639,8 @@ Expected:
   - submit builds `multicall([createAndInitializePoolIfNecessary, mint])`;
   - existing V3 pools still use the normal single `mint` calldata path.
 - Verification:
-  - `npm run test:unit -- liquidity-v3-adapter liquidity-page liquidity-v2-adapter token-selector` passed.
-  - `npm run build` passed; V3 initialization code stays in the V3 adapter / liquidity lazy chunks.
+  - `pnpm run test:unit -- liquidity-v3-adapter liquidity-page liquidity-v2-adapter token-selector` passed.
+  - `pnpm run build` passed; V3 initialization code stays in the V3 adapter / liquidity lazy chunks.
 
 ### 2026-06-06 Batch 12
 
@@ -664,7 +664,7 @@ Expected:
   - Uniswap V4 uses a different pool key / state view model;
   - official per-chain deployed addresses and position-manager calldata must be confirmed before enabling transactions.
 - Verification:
-  - `npm run test:unit -- liquidity-v4-pool-key --reporter verbose` passed.
+  - `pnpm run test:unit -- liquidity-v4-pool-key --reporter verbose` passed.
 
 ### 2026-06-06 Batch 13
 
@@ -695,7 +695,7 @@ Expected:
 - Registered `pancake-v4` in the adapter registry as a lazy loader, while keeping the DEX config disabled so users cannot enter incomplete V4 trading flows from the UI yet.
 - V4 add/remove transaction methods intentionally throw `not implemented` until Permit2 + PositionManager `modifyLiquidities` action encoding is complete.
 - Verification:
-  - `npm run test:unit -- liquidity-v4-adapter liquidity-v4-pool-key liquidity-config liquidity-adapter-registry --reporter verbose` passed.
+  - `pnpm run test:unit -- liquidity-v4-adapter liquidity-v4-pool-key liquidity-config liquidity-adapter-registry --reporter verbose` passed.
 
 ### 2026-06-06 Batch 15
 
@@ -711,7 +711,7 @@ Expected:
   - invalid price rejection
 - Updated i18n for English, Simplified Chinese and Traditional Chinese.
 - Verification:
-  - `npm run test:unit -- liquidity-ticks liquidity-page liquidity-v3-adapter --reporter verbose` passed.
+  - `pnpm run test:unit -- liquidity-ticks liquidity-page liquidity-v3-adapter --reporter verbose` passed.
 
 ### 2026-06-06 Batch 16
 
@@ -729,7 +729,7 @@ Expected:
   - Bin result returns `poolId`, token0/token1 and active bin `reserve0/reserve1`;
   - transaction methods remain disabled.
 - Verification:
-  - `npm run test:unit -- liquidity-v4-adapter liquidity-v4-pool-key liquidity-config --reporter verbose` passed.
+  - `pnpm run test:unit -- liquidity-v4-adapter liquidity-v4-pool-key liquidity-config --reporter verbose` passed.
 
 ### 2026-06-06 Batch 17
 
@@ -754,7 +754,7 @@ Expected:
   - `BIN_ADD_LIQUIDITY = 0x19`.
 - V4 transaction UI remains disabled because Permit2 signing, amount-to-liquidity calculation, native-token sweep handling, increase/decrease/burn flows and exact slippage math are still not complete.
 - Verification:
-  - `npm run test:unit -- liquidity-v4-position-planner liquidity-v4-adapter liquidity-v4-pool-key --reporter verbose` passed.
+  - `pnpm run test:unit -- liquidity-v4-position-planner liquidity-v4-adapter liquidity-v4-pool-key --reporter verbose` passed.
 
 ### 2026-06-06 Batch 19
 
@@ -770,7 +770,7 @@ Expected:
   - `BIN_REMOVE_LIQUIDITY = 0x1a`.
 - Kept V4 UI and adapter transaction methods disabled. The new layer only serializes official payloads; it does not yet solve Permit2, liquidity amount math, user position discovery, native settlement, or slippage calculation.
 - Verification:
-  - `npm run test:unit -- liquidity-v4-position-planner liquidity-v4-adapter liquidity-v4-pool-key --reporter verbose` passed.
+  - `pnpm run test:unit -- liquidity-v4-position-planner liquidity-v4-adapter liquidity-v4-pool-key --reporter verbose` passed.
 
 ### 2026-06-06 Batch 20
 
@@ -780,7 +780,7 @@ Expected:
   - BNB Chain `PoolManager`, `PositionManager`, `Quoter`, `StateView`, `Permit2`.
 - Kept `uniswap-v4` disabled on both chains because the Uniswap V4 adapter, PoolKey/StateView read path, PositionManager calldata, Permit2 flow and UI gating are not implemented yet.
 - Verification:
-  - `npm run test:unit -- liquidity-config --reporter verbose` passed.
+  - `pnpm run test:unit -- liquidity-config --reporter verbose` passed.
 
 ### 2026-06-06 Batch 21
 
@@ -792,7 +792,7 @@ Expected:
 - Added a planner convenience helper that builds `BIN_ADD_LIQUIDITY` payloads from `activeId + binCountX + binCountY`, so the future UI does not need to manually assemble `deltaIds/distribution`.
 - This remains pure calculation and payload serialization. It does not enable Pancake Infinity UI or submit V4 transactions.
 - Verification:
-  - `npm run test:unit -- liquidity-bin-liquidity liquidity-v4-position-planner --reporter verbose` passed.
+  - `pnpm run test:unit -- liquidity-bin-liquidity liquidity-v4-position-planner --reporter verbose` passed.
 
 ### 2026-06-06 Batch 22
 
@@ -808,7 +808,7 @@ Expected:
   - Permit2 signature request;
   - PositionManager calldata submission.
 - Verification:
-  - `npm run test:unit -- liquidity-v4-permit2 liquidity-bin-liquidity liquidity-v4-position-planner --reporter verbose` passed.
+  - `pnpm run test:unit -- liquidity-v4-permit2 liquidity-bin-liquidity liquidity-v4-position-planner --reporter verbose` passed.
 
 ### 2026-06-06 Batch 23
 
@@ -822,7 +822,7 @@ Expected:
   - token0/token1 raw amounts.
 - The implementation remains pure math and does not enable V4 UI or submit transactions.
 - Verification:
-  - `npm run test:unit -- liquidity-ticks liquidity-v4-position-planner liquidity-v4-adapter --reporter verbose` passed.
+  - `pnpm run test:unit -- liquidity-ticks liquidity-v4-position-planner liquidity-v4-adapter --reporter verbose` passed.
 
 ### 2026-06-06 Batch 24
 
@@ -835,7 +835,7 @@ Expected:
   - Bin pool reads now return the current `activeId` from `BinPoolManager.getSlot0`.
 - This prepares the adapter to build CL liquidity and Bin distribution transactions using current pool state. It is still read-only and does not enable V4 UI.
 - Verification:
-  - `npm run test:unit -- liquidity-v4-adapter liquidity-page liquidity-ticks --reporter verbose` passed.
+  - `pnpm run test:unit -- liquidity-v4-adapter liquidity-page liquidity-ticks --reporter verbose` passed.
 
 ### 2026-06-06 Batch 25
 
@@ -850,7 +850,7 @@ Expected:
 - Bin add-liquidity remains disabled in the adapter because the UI still needs explicit Bin range selection and the final Permit2/settlement flow before it is safe to expose.
 - Pancake Infinity remains disabled in config/UI, so this batch only advances the lazy V4 adapter chunk and does not affect `/swap` first-screen behavior.
 - Verification:
-  - `npm run test:unit -- liquidity-v4-adapter liquidity-v4-position-planner liquidity-ticks --reporter verbose` passed.
+  - `pnpm run test:unit -- liquidity-v4-adapter liquidity-v4-position-planner liquidity-ticks --reporter verbose` passed.
 
 ### 2026-06-06 Batch 26
 
@@ -871,7 +871,7 @@ Expected:
 - Added Uniswap V4 standard fee tiers to the disabled config so the read adapter can be tested and the future UI has a stable option model.
 - Registered `uniswap-v4` as a lazy adapter loader. Since the config remains disabled, this does not expose Uniswap V4 in the page or affect `/swap` first-screen behavior.
 - Verification:
-  - `npm run test:unit -- liquidity-uniswap-v4-adapter liquidity-v4-pool-key liquidity-adapter-registry liquidity-config --reporter verbose` passed.
+  - `pnpm run test:unit -- liquidity-uniswap-v4-adapter liquidity-v4-pool-key liquidity-adapter-registry liquidity-config --reporter verbose` passed.
 
 ### 2026-06-06 Batch 27
 
@@ -889,7 +889,7 @@ Expected:
   - sends native value when one side is native.
 - Pancake Infinity V4 remains disabled in config/UI. The adapter-level Bin transaction builder is not exposed until the page has explicit Bin range controls and V4 authorization/settlement handling.
 - Verification:
-  - `npm run test:unit -- liquidity-v4-adapter liquidity-bin-liquidity liquidity-v4-position-planner --reporter verbose` passed.
+  - `pnpm run test:unit -- liquidity-v4-adapter liquidity-bin-liquidity liquidity-v4-position-planner --reporter verbose` passed.
 
 ### 2026-06-06 Batch 28
 
@@ -909,7 +909,7 @@ Expected:
   - Bin positions are ERC1155 ids. Without an indexer or event-derived id list, the frontend cannot lightly discover all user bin tokenIds from only a wallet address.
   - This adapter method therefore requires explicit `binIds/binAmounts` and remains hidden from UI until a proper position discovery or import flow is designed.
 - Verification:
-  - `npm run test:unit -- liquidity-v4-adapter liquidity-bin-liquidity liquidity-v4-position-planner --reporter verbose` passed.
+  - `pnpm run test:unit -- liquidity-v4-adapter liquidity-bin-liquidity liquidity-v4-position-planner --reporter verbose` passed.
 
 ### 2026-06-06 Batch 29
 
@@ -924,7 +924,7 @@ Expected:
   - CL remove requires a position id and current position liquidity.
   - Since V4 CL position discovery is not implemented yet, this remains an adapter-level capability and is not exposed in the liquidity UI.
 - Verification:
-  - `npm run test:unit -- liquidity-v4-adapter liquidity-v4-position-planner liquidity-ticks --reporter verbose` passed.
+  - `pnpm run test:unit -- liquidity-v4-adapter liquidity-v4-position-planner liquidity-ticks --reporter verbose` passed.
 
 ### 2026-06-06 Batch 30
 
@@ -945,9 +945,9 @@ Expected:
   - V4 adapter, V4 ABI and liquidity transaction helpers remain in lazy chunks;
   - `/swap` continues to load without the liquidity adapter modules.
 - Verification:
-  - `npm run test:unit -- liquidity-config liquidity-page liquidity-v4-adapter liquidity-v4-permit2 --reporter verbose` passed.
-  - `npm run test:unit` passed: 78 files, 334 tests.
-  - `npm run build` passed.
+  - `pnpm run test:unit -- liquidity-config liquidity-page liquidity-v4-adapter liquidity-v4-permit2 --reporter verbose` passed.
+  - `pnpm run test:unit` passed: 78 files, 334 tests.
+  - `pnpm run build` passed.
 
 ### 2026-06-06 Batch 31
 
@@ -966,9 +966,9 @@ Expected:
   - V4 初始化 ABI、adapter 与交易提交工具仍在 liquidity lazy chunks 中；
   - `/swap` 首屏不加载 V4 adapter。
 - Verification:
-  - `npm run test:unit -- liquidity-v4-adapter liquidity-page liquidity-config --reporter verbose` passed.
-  - `npm run test:unit` passed.
-  - `npm run build` passed.
+  - `pnpm run test:unit -- liquidity-v4-adapter liquidity-page liquidity-config --reporter verbose` passed.
+  - `pnpm run test:unit` passed.
+  - `pnpm run build` passed.
 
 ### 2026-06-06 Batch 32
 
@@ -988,10 +988,10 @@ Expected:
   - new CL position read ABI remains inside the V4 liquidity adapter lazy chunk;
   - `/swap` first screen remains unaffected.
 - Verification:
-  - `npm run test:unit -- liquidity-v4-adapter liquidity-page liquidity-config --reporter verbose` passed.
-  - `npm run test:unit -- liquidity-v4-position-planner liquidity-v4-pool-key --reporter verbose` passed.
-  - `npm run test:unit` passed.
-  - `npm run build` passed.
+  - `pnpm run test:unit -- liquidity-v4-adapter liquidity-page liquidity-config --reporter verbose` passed.
+  - `pnpm run test:unit -- liquidity-v4-position-planner liquidity-v4-pool-key --reporter verbose` passed.
+  - `pnpm run test:unit` passed.
+  - `pnpm run build` passed.
 
 ### 2026-06-06 Batch 33
 
@@ -1005,8 +1005,8 @@ Expected:
   - V4 Bin collect remains unavailable because Bin ERC1155 position ids are not discoverable without an indexer/import flow;
   - V4 CL burn remains hidden because `CL_BURN_POSITION` can automatically remove non-empty liquidity, which is too risky for a “burn empty position” button.
 - Verification:
-  - `npm run test:unit -- liquidity-v4-adapter liquidity-v4-position-planner liquidity-page --reporter verbose` passed.
-  - `npm run build` passed.
+  - `pnpm run test:unit -- liquidity-v4-adapter liquidity-v4-position-planner liquidity-page --reporter verbose` passed.
+  - `pnpm run build` passed.
 
 ### 2026-06-06 Batch 34
 
@@ -1019,8 +1019,8 @@ Expected:
   - `CL_BURN_POSITION` can automatically remove non-empty liquidity in the official contract, so the page exposes it only as “burn empty position” after a zero-liquidity check;
   - Bin burn/collect remains hidden because Bin positions still need explicit ERC1155 id discovery/import design.
 - Verification:
-  - `npm run test:unit -- liquidity-v4-adapter liquidity-page liquidity-v4-position-planner --reporter verbose` passed.
-  - `npm run build` passed.
+  - `pnpm run test:unit -- liquidity-v4-adapter liquidity-page liquidity-v4-position-planner --reporter verbose` passed.
+  - `pnpm run build` passed.
 
 ### 2026-06-06 Batch 35
 
@@ -1040,8 +1040,8 @@ Expected:
   - Bin position ABI and parsing remain in the V4 liquidity adapter lazy chunk;
   - `/swap` first screen remains unaffected.
 - Verification:
-  - `npm run test:unit -- liquidity-v4-adapter liquidity-page --reporter verbose` passed.
-  - `npm run build` passed.
+  - `pnpm run test:unit -- liquidity-v4-adapter liquidity-page --reporter verbose` passed.
+  - `pnpm run build` passed.
 
 ### 2026-06-06 Batch 36
 
@@ -1065,9 +1065,9 @@ Expected:
   - the new Uniswap V4 planner is imported only by the lazy V4 adapter chunk;
   - `/swap` first screen remains unaffected.
 - Verification:
-  - `npm run test:unit -- liquidity-uniswap-v4-adapter liquidity-v4-pool-key --reporter verbose` passed.
-  - `npm run test:unit` passed: 78 files, 345 tests.
-  - `npm run build` passed.
+  - `pnpm run test:unit -- liquidity-uniswap-v4-adapter liquidity-v4-pool-key --reporter verbose` passed.
+  - `pnpm run test:unit` passed: 78 files, 345 tests.
+  - `pnpm run build` passed.
 
 ### 2026-06-06 Batch 37
 
@@ -1082,7 +1082,7 @@ Expected:
   - generic V4 uses config-level `permit2` + `positionManager`;
   - Pancake Infinity still uses its CL/Bin PositionManager addresses.
 - Verification:
-  - `npm run test:unit -- liquidity-config liquidity-page liquidity-uniswap-v4-adapter --reporter verbose` passed.
+  - `pnpm run test:unit -- liquidity-config liquidity-page liquidity-uniswap-v4-adapter --reporter verbose` passed.
 
 ### 2026-06-06 Batch 38
 
@@ -1100,7 +1100,7 @@ Expected:
 - Internationalization:
   - changed the V4 CL position-id hint from Pancake-specific wording to generic V4 wording in Simplified Chinese, Traditional Chinese and English.
 - Verification:
-  - `npm run test:unit -- liquidity-uniswap-v4-adapter liquidity-page liquidity-config --reporter verbose` passed.
+  - `pnpm run test:unit -- liquidity-uniswap-v4-adapter liquidity-page liquidity-config --reporter verbose` passed.
 
 ### 2026-06-06 Batch 39
 
@@ -1114,9 +1114,9 @@ Expected:
   - the registry still uses dynamic imports;
   - Uniswap V4 adapter code remains in its lazy adapter chunk and is not loaded by `/swap` first screen.
 - Verification:
-  - `npm run test:unit -- liquidity-adapter-registry liquidity-config liquidity-page liquidity-uniswap-v4-adapter --reporter verbose` passed.
-  - `npm run test:unit` passed: 78 files, 351 tests.
-  - `npm run build` passed.
+  - `pnpm run test:unit -- liquidity-adapter-registry liquidity-config liquidity-page liquidity-uniswap-v4-adapter --reporter verbose` passed.
+  - `pnpm run test:unit` passed: 78 files, 351 tests.
+  - `pnpm run build` passed.
   - `git diff --check` passed.
 
 ### 2026-06-06 Batch 40
@@ -1144,7 +1144,7 @@ Expected:
   - a non-empty Pancake Infinity CL position can trigger `buildCollectFeesTx`;
   - burn-empty-position remains hidden for non-empty V4 CL positions.
 - Verification:
-  - `npm run test:unit -- liquidity-page --reporter verbose` passed.
-  - `npm run test:unit` passed.
-  - `npm run build` passed.
+  - `pnpm run test:unit -- liquidity-page --reporter verbose` passed.
+  - `pnpm run test:unit` passed.
+  - `pnpm run build` passed.
   - `git diff --check` passed, with only Git line-ending warnings.

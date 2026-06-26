@@ -392,8 +392,8 @@ export interface InternalTradeDetailsViewModel {
 验证命令：
 
 ```bash
-npm run test:unit
-npm run build
+pnpm run test:unit
+pnpm run build
 git diff --check
 ```
 

@@ -91,7 +91,7 @@ expect(() => inferOnchainFeeMode(56, memeToken, otherMemeToken)).toThrow('TOKEN_
 Run:
 
 ```bash
-npm run test:unit -- src/tests/routefi-onchain-config.test.ts
+pnpm run test:unit -- src/tests/routefi-onchain-config.test.ts
 ```
 
 Expected: FAIL，因为模块还不存在。
@@ -110,7 +110,7 @@ Implementation notes:
 Run:
 
 ```bash
-npm run test:unit -- src/tests/routefi-onchain-config.test.ts
+pnpm run test:unit -- src/tests/routefi-onchain-config.test.ts
 git diff --check
 git add src/routefi/onchain src/tests/routefi-onchain-config.test.ts
 git commit -m "feat: add routefi onchain config"
@@ -136,7 +136,7 @@ Test cases:
 Run:
 
 ```bash
-npm run test:unit -- src/tests/load-token-list.test.ts src/tests/swap-page.test.tsx
+pnpm run test:unit -- src/tests/load-token-list.test.ts src/tests/swap-page.test.tsx
 ```
 
 Expected: FAIL，当前 `SwapPage` / `LiquidityPage` 仍依赖 `routeFi.getTokens`。
@@ -155,7 +155,7 @@ Implementation notes:
 Run:
 
 ```bash
-npm run test:unit -- src/tests/load-token-list.test.ts src/tests/swap-page.test.tsx
+pnpm run test:unit -- src/tests/load-token-list.test.ts src/tests/swap-page.test.tsx
 git diff --check
 git add src/tokens src/pages/swap/SwapPage.tsx src/pages/liquidity/LiquidityPage.tsx src/tests/load-token-list.test.ts src/tests/swap-page.test.tsx
 git commit -m "refactor: detach token list from routefi api"
@@ -224,7 +224,7 @@ Implementation notes:
 Run:
 
 ```bash
-npm run test:unit -- src/tests/routefi-onchain-quote-source.test.ts src/tests/quote-source-registry.test.ts
+pnpm run test:unit -- src/tests/routefi-onchain-quote-source.test.ts src/tests/quote-source-registry.test.ts
 git diff --check
 git add src/quotes src/swap/quote-cache.ts src/tests/routefi-onchain-quote-source.test.ts src/tests/quote-source-registry.test.ts
 git commit -m "feat: quote routefi onchain via quote engine"
@@ -284,7 +284,7 @@ Implementation notes:
 Run:
 
 ```bash
-npm run test:unit -- src/tests/routefi-onchain-final-quote.test.ts src/tests/transactions.test.ts
+pnpm run test:unit -- src/tests/routefi-onchain-final-quote.test.ts src/tests/transactions.test.ts
 git diff --check
 git add src/routefi/onchain/final-quote.ts src/wallet/transactions.ts src/tests/routefi-onchain-final-quote.test.ts src/tests/transactions.test.ts
 git commit -m "feat: build routefi onchain swap transactions"
@@ -331,7 +331,7 @@ refreshed.quoteResult.sourceId === 'routefi'
 Run:
 
 ```bash
-npm run test:unit -- src/tests/swap-page.test.tsx src/tests/quote-mapping.test.ts
+pnpm run test:unit -- src/tests/swap-page.test.tsx src/tests/quote-mapping.test.ts
 git diff --check
 git add src/pages/swap/SwapPage.tsx src/swap/quote-mapping.ts src/swap/quote-timing.ts src/tests/swap-page.test.tsx src/tests/quote-mapping.test.ts
 git commit -m "refactor: use routefi onchain final quote in swap page"
@@ -371,7 +371,7 @@ Implementation notes:
 Run:
 
 ```bash
-npm run test:unit -- src/tests/routefi-errors.test.ts src/tests/use-quote-polling.test.tsx
+pnpm run test:unit -- src/tests/routefi-errors.test.ts src/tests/use-quote-polling.test.tsx
 git diff --check
 git add src/routefi src/i18n src/tests/routefi-errors.test.ts src/tests/use-quote-polling.test.tsx
 git commit -m "feat: handle routefi onchain quote errors"
@@ -413,7 +413,7 @@ Implementation notes:
 Run:
 
 ```bash
-npm run test:unit -- src/tests/quote-source-registry.test.ts src/tests/swap-page.test.tsx
+pnpm run test:unit -- src/tests/quote-source-registry.test.ts src/tests/swap-page.test.tsx
 git diff --check
 git add src vite.config.ts
 git commit -m "refactor: remove deprecated routefi api client"
@@ -434,8 +434,8 @@ git commit -m "refactor: remove deprecated routefi api client"
 Run:
 
 ```bash
-npm run test:unit
-npm run build
+pnpm run test:unit
+pnpm run build
 git diff --check
 rg -n "RouteFiClient|/v1/quote|/v1/swap-preview|/v1/signed-quote|/v1/signed-multihop-quote|VITE_ROUTEFI_API_BASE_URL" src docs
 ```
@@ -479,6 +479,6 @@ git commit -m "docs: mark routefi onchain migration complete"
 - FourMeme / Flap 内盘 source 不受影响。
 - EIP-5792 批量授权 + 交易仍可用。
 - 交易历史、全局交易提示、gas 档位、区块浏览器跳转仍可用。
-- `npm run test:unit` 通过。
-- `npm run build` 通过。
+- `pnpm run test:unit` 通过。
+- `pnpm run build` 通过。
 - `docs/todo.md` 已清理完成项，仍保留未完成事项。

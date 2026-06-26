@@ -120,7 +120,7 @@ export function createHandlerPublicClient(rpcUrl: string) {
 **测试**
 
 ```powershell
-npm run test:unit -- src/tests/handler-config.test.ts
+pnpm run test:unit -- src/tests/handler-config.test.ts
 ```
 
 **阶段自查**
@@ -164,7 +164,7 @@ npm run test:unit -- src/tests/handler-config.test.ts
 **测试**
 
 ```powershell
-npm run test:unit -- src/tests/internal-pool-resolver.test.ts src/tests/default-quote-source-registry.test.ts
+pnpm run test:unit -- src/tests/internal-pool-resolver.test.ts src/tests/default-quote-source-registry.test.ts
 ```
 
 **阶段自查**
@@ -225,7 +225,7 @@ export interface TokenPriceClient {
 **测试**
 
 ```powershell
-npm run test:unit -- src/tests/handler-prices.test.ts src/tests/use-token-price-polling.test.tsx src/tests/swap-page.test.tsx
+pnpm run test:unit -- src/tests/handler-prices.test.ts src/tests/use-token-price-polling.test.tsx src/tests/swap-page.test.tsx
 ```
 
 **阶段自查**
@@ -279,7 +279,7 @@ export interface HandlerTaxResult {
 **测试**
 
 ```powershell
-npm run test:unit -- src/tests/handler-tax.test.ts
+pnpm run test:unit -- src/tests/handler-tax.test.ts
 ```
 
 **阶段自查**
@@ -319,7 +319,7 @@ taxLoading?: boolean
 **测试**
 
 ```powershell
-npm run test:unit -- src/tests/swap-page.test.tsx
+pnpm run test:unit -- src/tests/swap-page.test.tsx
 ```
 
 **阶段自查**
@@ -397,8 +397,8 @@ rg -n "GeckoTerminal|现价|Handler|simulateTokenTaxes|detectTokenPoolTypes|Mult
 **命令**
 
 ```powershell
-npm run test:unit
-npm run build
+pnpm run test:unit
+pnpm run build
 ```
 
 **浏览器验证**
@@ -450,4 +450,4 @@ npm run build
 - Swap 当前 USD 现价已改用 Handler `getTokenPrices(PriceRequest[])` 批量 `eth_call`，不再使用 GeckoTerminal 当前价；K 线历史数据源未在本阶段替换。
 - FourMeme / OpenFour / Flap 池子类型判断已改为 Handler `detectTokenPoolTypes` 唯一入口；前端 token metadata 不再读取或缓存 `owner()`，OpenFour `tokens()` / `tokenPhase()` 等字段只保留为 Handler 命中后的募集币校正读取。
 - 交易详情已新增 Handler `simulateTokenTaxes` 测税参考展示，包含买入税、卖出税、转账税；前端当前通过 `eth_call` 显式传入 `0.001 BNB` value，暂不走合约预充值路径；失败只显示不可用或阶段失败，不影响交易按钮、滑点保护和 calldata。
-- 已同步相关单测，`npm run test:unit` 通过 `120` 个测试文件、`614` 个测试；`npm run build` 通过，仅保留 Vite 既有大 chunk 提示。
+- 已同步相关单测，`pnpm run test:unit` 通过 `120` 个测试文件、`614` 个测试；`pnpm run build` 通过，仅保留 Vite 既有大 chunk 提示。

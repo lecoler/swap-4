@@ -36,7 +36,7 @@
 - 多跳路线的高级详情按 leg 顺序展示，每跳编号和主路径一致。
 - 池地址、`poolId`、adapter、hooks、route hash 可复制，并复用 `CopyIconButton` 的“已复制”轻弹层。
 - 高级详情弹层打开前，不加载 adapterData decoder 和详情弹层代码。
-- `npm run check` 通过；涉及 UI 的 Playwright 回归通过。
+- `pnpm run check` 通过；涉及 UI 的 Playwright 回归通过。
 
 ## Task 0: 开发前检查与隔离
 
@@ -108,7 +108,7 @@ it('keeps per-hop protocol labels aligned with route legs', () => {
 Run:
 
 ```bash
-npm run test:unit -- src/tests/routefi-protocol-label.test.ts
+pnpm run test:unit -- src/tests/routefi-protocol-label.test.ts
 ```
 
 Expected: FAIL，因为现有 `routeFiProtocolLabel` 只接收 number，且没有 `venueKey` 映射。
@@ -148,7 +148,7 @@ export function routeFiProtocolLabel(leg: RouteFiProtocolLike): string {
 Run:
 
 ```bash
-npm run test:unit -- src/tests/routefi-protocol-label.test.ts src/tests/routefi-onchain-quote-source.test.ts
+pnpm run test:unit -- src/tests/routefi-protocol-label.test.ts src/tests/routefi-onchain-quote-source.test.ts
 ```
 
 Expected: PASS。
@@ -218,7 +218,7 @@ it('decodes pancake infinity adapter data', () => {
 Run:
 
 ```bash
-npm run test:unit -- src/tests/routefi-adapter-data.test.ts
+pnpm run test:unit -- src/tests/routefi-adapter-data.test.ts
 ```
 
 Expected: FAIL，因为文件不存在。
@@ -263,7 +263,7 @@ export type RouteFiDecodedAdapterData =
 Run:
 
 ```bash
-npm run test:unit -- src/tests/routefi-adapter-data.test.ts
+pnpm run test:unit -- src/tests/routefi-adapter-data.test.ts
 ```
 
 Expected: PASS。
@@ -323,7 +323,7 @@ it('does not treat zero pool as real pool for v4-like legs', () => {
 Run:
 
 ```bash
-npm run test:unit -- src/tests/routefi-route-details.test.ts
+pnpm run test:unit -- src/tests/routefi-route-details.test.ts
 ```
 
 Expected: FAIL。
@@ -369,7 +369,7 @@ export interface RouteFiAdvancedRouteLegDetail {
 Run:
 
 ```bash
-npm run test:unit -- src/tests/routefi-route-details.test.ts src/tests/routefi-adapter-data.test.ts src/tests/routefi-protocol-label.test.ts
+pnpm run test:unit -- src/tests/routefi-route-details.test.ts src/tests/routefi-adapter-data.test.ts src/tests/routefi-protocol-label.test.ts
 ```
 
 Expected: PASS。
@@ -399,7 +399,7 @@ git commit -m "feat(routefi): build advanced route detail model"
 Run:
 
 ```bash
-npm run test:unit -- src/tests/routefi-onchain-quote-source.test.ts
+pnpm run test:unit -- src/tests/routefi-onchain-quote-source.test.ts
 ```
 
 Expected: 当前实现会把 `protocolType=0` 显示成 PancakeSwap V2，测试失败。
@@ -419,7 +419,7 @@ Expected: 当前实现会把 `protocolType=0` 显示成 PancakeSwap V2，测试�
 Run:
 
 ```bash
-npm run test:unit -- src/tests/routefi-onchain-quote-source.test.ts
+pnpm run test:unit -- src/tests/routefi-onchain-quote-source.test.ts
 ```
 
 Expected: PASS。
@@ -454,7 +454,7 @@ git commit -m "fix(routefi): keep venue-aware protocol labels in quotes"
 Run:
 
 ```bash
-npm run test:unit -- src/tests/routefi-advanced-route-dialog.test.tsx
+pnpm run test:unit -- src/tests/routefi-advanced-route-dialog.test.tsx
 ```
 
 Expected: FAIL。
@@ -525,7 +525,7 @@ interface RouteFiAdvancedRouteDialogProps {
 Run:
 
 ```bash
-npm run test:unit -- src/tests/routefi-advanced-route-dialog.test.tsx src/tests/i18n.test.ts
+pnpm run test:unit -- src/tests/routefi-advanced-route-dialog.test.tsx src/tests/i18n.test.ts
 ```
 
 Expected: PASS。
@@ -565,7 +565,7 @@ interface QuoteDetailsProps {
 Run:
 
 ```bash
-npm run test:unit -- src/tests/routefi-quote-details.test.tsx
+pnpm run test:unit -- src/tests/routefi-quote-details.test.tsx
 ```
 
 Expected: FAIL。
@@ -606,7 +606,7 @@ function getRouteFiRouteFromQuoteResult(result?: QuoteResult): RouteFiOnchainRou
 Run:
 
 ```bash
-npm run test:unit -- src/tests/routefi-quote-details.test.tsx
+pnpm run test:unit -- src/tests/routefi-quote-details.test.tsx
 ```
 
 Expected: PASS。
@@ -637,7 +637,7 @@ git commit -m "feat(routefi): lazy load advanced route details"
 Run:
 
 ```bash
-npx playwright test e2e/swap-exact-input.spec.ts
+pnpm exec playwright test e2e/swap-exact-input.spec.ts
 ```
 
 Expected: 首次 FAIL，直到 UI 接入完成。
@@ -652,7 +652,7 @@ Expected: 首次 FAIL，直到 UI 接入完成。
 Run:
 
 ```bash
-npx playwright test e2e/swap-exact-input.spec.ts e2e/swap-exact-output.spec.ts
+pnpm exec playwright test e2e/swap-exact-input.spec.ts e2e/swap-exact-output.spec.ts
 ```
 
 Expected: PASS。
@@ -687,8 +687,8 @@ git commit -m "test(routefi): cover advanced route details"
 Run:
 
 ```bash
-npm run check
-npm run test:e2e
+pnpm run check
+pnpm run test:e2e
 git diff --check
 ```
 
@@ -704,7 +704,7 @@ Expected:
 Run:
 
 ```bash
-npm run build
+pnpm run build
 ```
 
 检查输出：

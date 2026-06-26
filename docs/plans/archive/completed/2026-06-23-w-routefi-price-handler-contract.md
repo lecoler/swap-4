@@ -1,4 +1,4 @@
-﻿# RouteFi Handler Contract Implementation Plan
+# RouteFi Handler Contract Implementation Plan
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
@@ -70,7 +70,7 @@ contracts/
 
 说明：
 
-- `contracts/Handler.sol`：独立 Solidity 合约，无外部 npm/forge import。
+- `contracts/Handler.sol`：独立 Solidity 合约，无外部 pnpm/forge import。
 - `contracts/README.md`：记录部署参数、BSC 地址、X18 价格口径和限制。
 - `contracts/scripts/validate-routefi-price-handler.mjs`：本地验证脚本，用 viem 对比合约逻辑与前端临时计算结果；不进入前端 bundle。
 

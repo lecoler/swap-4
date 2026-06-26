@@ -113,7 +113,7 @@ it('renders internal pool protocol badges on the route arrow', () => {
 Run:
 
 ```bash
-npm run test:unit -- src/tests/route-path.test.tsx
+pnpm run test:unit -- src/tests/route-path.test.tsx
 ```
 
 Expected: FAIL，因为 `RoutePath` 还没有 `protocols` prop 和箭头 badge。
@@ -279,7 +279,7 @@ return (
 Run:
 
 ```bash
-npm run test:unit -- src/tests/route-path.test.tsx
+pnpm run test:unit -- src/tests/route-path.test.tsx
 ```
 
 Expected: PASS。
@@ -365,7 +365,7 @@ it('embeds internal pool protocol into the swap path arrow', () => {
 Run:
 
 ```bash
-npm run test:unit -- src/tests/quote-details.test.tsx
+pnpm run test:unit -- src/tests/quote-details.test.tsx
 ```
 
 Expected: FAIL，因为 `QuoteDetails` 仍渲染 `ProtocolSummary`。
@@ -407,7 +407,7 @@ const routePathHasProtocolBadges = Boolean(preview?.route?.protocols?.length && 
 Run:
 
 ```bash
-npm run test:unit -- src/tests/quote-details.test.tsx src/tests/route-path.test.tsx
+pnpm run test:unit -- src/tests/quote-details.test.tsx src/tests/route-path.test.tsx
 ```
 
 Expected: PASS。
@@ -455,7 +455,7 @@ it('defines route hop arrow and badge styles', () => {
 1. 启动本地服务：
 
 ```bash
-npm run dev -- --host 127.0.0.1
+pnpm run dev -- --host 127.0.0.1
 ```
 
 2. 用 Control Chrome 打开 `/swap`。
@@ -472,7 +472,7 @@ npm run dev -- --host 127.0.0.1
 Run:
 
 ```bash
-npm run test:unit -- src/tests/theme.test.ts src/tests/quote-details.test.tsx src/tests/route-path.test.tsx
+pnpm run test:unit -- src/tests/theme.test.ts src/tests/quote-details.test.tsx src/tests/route-path.test.tsx
 ```
 
 Expected: PASS。
@@ -526,7 +526,7 @@ git commit -m "style: tune route protocol arrow display"
 Run:
 
 ```bash
-npm run build
+pnpm run build
 ```
 
 如果 `assets/index-*.css` 或 `assets/App-*.js` gzip 变化，更新 `docs/performance-budget.md`。
@@ -545,8 +545,8 @@ git commit -m "docs: plan route protocol arrow display"
 Run:
 
 ```bash
-npm run test:unit
-npm run build
+pnpm run test:unit
+pnpm run build
 git diff --check
 ```
 

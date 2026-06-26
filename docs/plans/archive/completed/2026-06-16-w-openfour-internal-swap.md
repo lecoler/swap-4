@@ -128,7 +128,7 @@ OpenFour 需要复用现有详情字段，并补齐：
 Run:
 
 ```bash
-npm run test:unit -- openfour-contracts --reporter verbose
+pnpm run test:unit -- openfour-contracts --reporter verbose
 ```
 
 Expected: 因文件不存在而失败。
@@ -153,7 +153,7 @@ Expected: 因文件不存在而失败。
 Run:
 
 ```bash
-npm run test:unit -- openfour-contracts --reporter verbose
+pnpm run test:unit -- openfour-contracts --reporter verbose
 ```
 
 Expected: PASS。
@@ -189,7 +189,7 @@ git commit -m "feat: add openfour contract config"
 Run:
 
 ```bash
-npm run test:unit -- internal-pool-resolver internal-pool-detector --reporter verbose
+pnpm run test:unit -- internal-pool-resolver internal-pool-detector --reporter verbose
 ```
 
 Expected: FAIL。
@@ -220,7 +220,7 @@ Expected: FAIL。
 Run:
 
 ```bash
-npm run test:unit -- internal-pool-resolver internal-pool-detector swap-page --reporter verbose
+pnpm run test:unit -- internal-pool-resolver internal-pool-detector swap-page --reporter verbose
 ```
 
 Expected: PASS。
@@ -258,7 +258,7 @@ git commit -m "feat: detect openfour internal pools"
 Run:
 
 ```bash
-npm run test:unit -- openfour-quote-source quote-source-registry --reporter verbose
+pnpm run test:unit -- openfour-quote-source quote-source-registry --reporter verbose
 ```
 
 Expected: FAIL。
@@ -303,7 +303,7 @@ createLazyQuoteSource({
 Run:
 
 ```bash
-npm run test:unit -- openfour-quote-source quote-source-registry --reporter verbose
+pnpm run test:unit -- openfour-quote-source quote-source-registry --reporter verbose
 ```
 
 Expected: PASS。
@@ -335,7 +335,7 @@ git commit -m "feat: quote openfour internal swaps"
 Run:
 
 ```bash
-npm run test:unit -- internal-trade-plan --reporter verbose
+pnpm run test:unit -- internal-trade-plan --reporter verbose
 ```
 
 Expected: FAIL。
@@ -357,7 +357,7 @@ Expected: FAIL。
 Run:
 
 ```bash
-npm run test:unit -- internal-trade-plan --reporter verbose
+pnpm run test:unit -- internal-trade-plan --reporter verbose
 ```
 
 Expected: PASS。
@@ -395,7 +395,7 @@ git commit -m "feat: build openfour swap transactions"
 Run:
 
 ```bash
-npm run test:unit -- quote-details asset-manifest submit-state --reporter verbose
+pnpm run test:unit -- quote-details asset-manifest submit-state --reporter verbose
 ```
 
 Expected: FAIL。
@@ -419,7 +419,7 @@ Expected: FAIL。
 Run:
 
 ```bash
-npm run test:unit -- quote-details asset-manifest submit-state --reporter verbose
+pnpm run test:unit -- quote-details asset-manifest submit-state --reporter verbose
 ```
 
 Expected: PASS。
@@ -450,7 +450,7 @@ git commit -m "feat: show openfour swap state and details"
 Run:
 
 ```bash
-npm run test:unit -- i18n --reporter verbose
+pnpm run test:unit -- i18n --reporter verbose
 ```
 
 Expected: FAIL。
@@ -470,7 +470,7 @@ Expected: FAIL。
 Run:
 
 ```bash
-npm run test:unit -- i18n --reporter verbose
+pnpm run test:unit -- i18n --reporter verbose
 ```
 
 Expected: PASS。
@@ -496,7 +496,7 @@ git commit -m "feat: add openfour swap messages"
 **Step 1: 运行专项测试**
 
 ```bash
-npm run test:unit -- openfour internal-pool quote-source internal-trade-plan quote-details asset-manifest submit-state --reporter verbose
+pnpm run test:unit -- openfour internal-pool quote-source internal-trade-plan quote-details asset-manifest submit-state --reporter verbose
 ```
 
 Expected: PASS。
@@ -504,7 +504,7 @@ Expected: PASS。
 **Step 2: 运行全量测试**
 
 ```bash
-npm run test:unit
+pnpm run test:unit
 ```
 
 Expected: PASS。
@@ -512,7 +512,7 @@ Expected: PASS。
 **Step 3: 构建检查**
 
 ```bash
-npm run build
+pnpm run build
 ```
 
 Expected: PASS。若出现 Vite chunk warning，确认是否仍为既有警告；OpenFour ABI/source 应保持 lazy chunk，不进入首屏主包。

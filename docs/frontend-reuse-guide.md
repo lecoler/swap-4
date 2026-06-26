@@ -43,7 +43,7 @@
 | `handler-price` dev event | `getHandlerTokenPrices()` | Swap 当前 USD 价由 Handler 批量获取并进入普通 Multicall3 | 不要恢复第三方价格 API 作为当前 Swap 价格来源 |
 | `quote` dev event | `RouteFiOnchainQuoteSource` | RouteFi quote start/end/error 只做开发观测 | 不要为 quote timing 新增独立 logger 或旧 `quote-timing` 工具 |
 
-开发环境 dev event 默认全部输出，不需要手动执行 `localStorage` 启动代码；`w.debugScopes` 只用于临时缩小输出范围。生产构建必须继续通过 `__DEV_EVENT_LOG__` 静态剔除，并通过 `npm run check:prod-logs` 扫描。
+开发环境 dev event 默认全部输出，不需要手动执行 `localStorage` 启动代码；`w.debugScopes` 只用于临时缩小输出范围。生产构建必须继续通过 `__DEV_EVENT_LOG__` 静态剔除，并通过 `pnpm run check:prod-logs` 扫描。
 
 ## 新页面接入检查
 

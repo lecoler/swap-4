@@ -6,7 +6,7 @@
 
 ## 最新构建结果
 
-执行命令：`npm run build`
+执行命令：`pnpm run build`
 
 | 产物 | gzip 体积 | 说明 |
 | --- | ---: | --- |
@@ -98,8 +98,8 @@
 
 ## 维护规则
 
-- 每次新增依赖、图表、钱包 SDK、图片资源或大 ABI 后，都要重新执行 `npm run build`。
-- 每次新增流动性协议 adapter 或交易 planner 后，都要重新执行 `npm run build` 并更新本表。
+- 每次新增依赖、图表、钱包 SDK、图片资源或大 ABI 后，都要重新执行 `pnpm run build`。
+- 每次新增流动性协议 adapter 或交易 planner 后，都要重新执行 `pnpm run build` 并更新本表。
 - 如果首屏核心 JS 接近 `150KB gzip`，优先做动态 import，而不是继续堆到 `App` 主 chunk。
 - 如果 `LiquidityPage` 接近或超过 `15KB gzip`，优先继续拆分管理子流程或协议专属面板，并保持 V3 添加表单、自动金额计算和 adapter 逻辑按需加载。
 - 如果 CSS 超过 `30KB gzip`，优先清理重复样式和无用状态类。

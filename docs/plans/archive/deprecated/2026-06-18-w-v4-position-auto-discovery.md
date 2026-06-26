@@ -103,7 +103,7 @@ describe('pancake bin position api helpers', () => {
 Run:
 
 ```bash
-npm run test:unit -- liquidity-pancake-bin-position-api.test.ts
+pnpm run test:unit -- liquidity-pancake-bin-position-api.test.ts
 ```
 
 Expected: FAIL because helper file does not exist.
@@ -147,7 +147,7 @@ export function mapPancakeBinApiRowsToTokenIds(rows: PancakeBinApiPositionRow[],
 Run:
 
 ```bash
-npm run test:unit -- liquidity-pancake-bin-position-api.test.ts
+pnpm run test:unit -- liquidity-pancake-bin-position-api.test.ts
 ```
 
 Expected: PASS.
@@ -212,7 +212,7 @@ it('fetches pancake bin rows with pagination', async () => {
 Run:
 
 ```bash
-npm run test:unit -- liquidity-pancake-bin-position-api.test.ts
+pnpm run test:unit -- liquidity-pancake-bin-position-api.test.ts
 ```
 
 Expected: FAIL because fetcher does not exist.
@@ -268,7 +268,7 @@ export async function fetchPancakeBinPositionRowsByOwner(input: FetchPancakeBinP
 Run:
 
 ```bash
-npm run test:unit -- liquidity-pancake-bin-position-api.test.ts
+pnpm run test:unit -- liquidity-pancake-bin-position-api.test.ts
 ```
 
 Expected: PASS.
@@ -325,7 +325,7 @@ describe('scanV4NftPositionIdsByOwner', () => {
 Run:
 
 ```bash
-npm run test:unit -- liquidity-v4-nft-position-scanner.test.ts
+pnpm run test:unit -- liquidity-v4-nft-position-scanner.test.ts
 ```
 
 Expected: FAIL because scanner does not exist.
@@ -388,7 +388,7 @@ export async function scanV4NftPositionIdsByOwner(input: {
 Run:
 
 ```bash
-npm run test:unit -- liquidity-v4-nft-position-scanner.test.ts
+pnpm run test:unit -- liquidity-v4-nft-position-scanner.test.ts
 ```
 
 Expected: PASS.
@@ -441,7 +441,7 @@ expect(result.binAmounts).toEqual(['42']);
 Run:
 
 ```bash
-npm run test:unit -- liquidity-v4-adapter.test.ts
+pnpm run test:unit -- liquidity-v4-adapter.test.ts
 ```
 
 Expected: FAIL because adapter still requires manual `positionId` / `binIds`.
@@ -483,7 +483,7 @@ Add a Chinese comment:
 Run:
 
 ```bash
-npm run test:unit -- liquidity-v4-adapter.test.ts
+pnpm run test:unit -- liquidity-v4-adapter.test.ts
 ```
 
 Expected: PASS.
@@ -519,7 +519,7 @@ expect(result.positionIds).toEqual(['1']);
 Run:
 
 ```bash
-npm run test:unit -- liquidity-uniswap-v4-adapter.test.ts
+pnpm run test:unit -- liquidity-uniswap-v4-adapter.test.ts
 ```
 
 Expected: FAIL because Uniswap V4 adapter returns no position without manual `positionId`.
@@ -545,7 +545,7 @@ Add a Chinese comment:
 Run:
 
 ```bash
-npm run test:unit -- liquidity-uniswap-v4-adapter.test.ts
+pnpm run test:unit -- liquidity-uniswap-v4-adapter.test.ts
 ```
 
 Expected: PASS.
@@ -588,7 +588,7 @@ it('queries Pancake Infinity Bin positions without manual bin ids', async () => 
 Run:
 
 ```bash
-npm run test:unit -- liquidity-page.test.tsx
+pnpm run test:unit -- liquidity-page.test.tsx
 ```
 
 Expected: FAIL because `useLiquidityPositionLookup` currently blocks V4 lookup when manual ids are empty.
@@ -615,7 +615,7 @@ Adjust `getLiquidityActionFlags` and page rendering so:
 Run:
 
 ```bash
-npm run test:unit -- liquidity-page.test.tsx
+pnpm run test:unit -- liquidity-page.test.tsx
 ```
 
 Expected: PASS.
@@ -642,11 +642,11 @@ git commit -m "feat: query v4 positions automatically"
 Run:
 
 ```bash
-npm run test:unit -- liquidity-pancake-bin-position-api.test.ts
-npm run test:unit -- liquidity-v4-nft-position-scanner.test.ts
-npm run test:unit -- liquidity-v4-adapter.test.ts
-npm run test:unit -- liquidity-uniswap-v4-adapter.test.ts
-npm run test:unit -- liquidity-page.test.tsx
+pnpm run test:unit -- liquidity-pancake-bin-position-api.test.ts
+pnpm run test:unit -- liquidity-v4-nft-position-scanner.test.ts
+pnpm run test:unit -- liquidity-v4-adapter.test.ts
+pnpm run test:unit -- liquidity-uniswap-v4-adapter.test.ts
+pnpm run test:unit -- liquidity-page.test.tsx
 ```
 
 Expected: all pass.
@@ -656,7 +656,7 @@ Expected: all pass.
 Run:
 
 ```bash
-npm run test:unit
+pnpm run test:unit
 ```
 
 Expected: all tests pass.
@@ -666,7 +666,7 @@ Expected: all tests pass.
 Run:
 
 ```bash
-npm run build
+pnpm run build
 ```
 
 Expected:

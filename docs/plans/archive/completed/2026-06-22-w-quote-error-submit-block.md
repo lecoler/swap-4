@@ -123,7 +123,7 @@ it('keeps wallet connect clickable ahead of quote blocking message', () => {
 Run:
 
 ```bash
-npm run test:unit -- src/tests/submit-state.test.ts
+pnpm run test:unit -- src/tests/submit-state.test.ts
 ```
 
 Expected: FAIL，因为 `quoteBlockingMessage` 尚未存在。
@@ -152,7 +152,7 @@ Expected: FAIL，因为 `quoteBlockingMessage` 尚未存在。
 Run:
 
 ```bash
-npm run test:unit -- src/tests/submit-state.test.ts
+pnpm run test:unit -- src/tests/submit-state.test.ts
 ```
 
 Expected: PASS。
@@ -224,7 +224,7 @@ it('shows quote blocking message on the submit button without duplicating the er
 Run:
 
 ```bash
-npm run test:unit -- src/tests/swap-panel.test.tsx
+pnpm run test:unit -- src/tests/swap-panel.test.tsx
 ```
 
 Expected: FAIL，因为 `quoteBlockingMessage` prop 尚未接入。
@@ -309,7 +309,7 @@ expect(screen.queryByText('暂无可用流动性。', { selector: '.error, .erro
 Run:
 
 ```bash
-npm run test:unit -- src/tests/swap-page.test.tsx
+pnpm run test:unit -- src/tests/swap-page.test.tsx
 ```
 
 Expected: FAIL，因为页面还只维护统一 `error`。
@@ -399,7 +399,7 @@ Expected: FAIL，因为页面还只维护统一 `error`。
 Run:
 
 ```bash
-npm run test:unit -- src/tests/swap-page.test.tsx
+pnpm run test:unit -- src/tests/swap-page.test.tsx
 ```
 
 Expected: PASS。
@@ -464,7 +464,7 @@ function quoteBlockingText(error: unknown): string {
 Run:
 
 ```bash
-npm run test:unit -- src/tests/submit-state.test.ts src/tests/swap-page.test.tsx
+pnpm run test:unit -- src/tests/submit-state.test.ts src/tests/swap-page.test.tsx
 ```
 
 Expected: PASS。
@@ -538,7 +538,7 @@ git commit -m "docs: update quote error submit block records"
 Run:
 
 ```bash
-npm run test:unit -- src/tests/submit-state.test.ts src/tests/swap-page.test.tsx
+pnpm run test:unit -- src/tests/submit-state.test.ts src/tests/swap-page.test.tsx
 ```
 
 Expected: PASS。
@@ -548,8 +548,8 @@ Expected: PASS。
 Run:
 
 ```bash
-npm run test:unit
-npm run build
+pnpm run test:unit
+pnpm run build
 git diff --check
 ```
 
