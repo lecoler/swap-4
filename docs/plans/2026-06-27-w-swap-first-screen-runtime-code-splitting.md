@@ -86,6 +86,18 @@
 
 不建议调整顺序。`swap-refresh-runtime` 风险最高，因为它承载 quote、price、balance dirty 和 allowance readiness dirty 的 1500ms 调度；必须等低风险任务稳定后再做。
 
+### 3.1 审查修正：静态依赖入口必须一并处理
+
+当前源码里有几个静态依赖入口会影响 runtime splitting 的真实收益：
+
+| 依赖 | 当前入口 | 风险 | 处理方式 |
+| --- | --- | --- | --- |
+| `domains/handler/handler-tax` | `SwapPage.tsx` 直接 import；`swap-page-helpers.ts` import；`routefi-mode-init.ts` import | 只移走 `SwapPage` 内联 tax effect 不一定降低主包，因为其它入口仍会把 handler-tax 拉进 `App` | Task 2 先拆 tax effect；Task 3 移走 `routefi-mode-init` 静态入口；Task 5 清理 `swap-page-helpers` 入口；验收时按真实 build 结果判断 |
+| `swap-page-helpers.ts` | `SwapPage`、submit hook、selection hook、refresh hook、post-tx hook 多处 import | 该文件同时包含首屏 UI helper、Handler tax helper、内盘合约 helper、allowance cache helper，容易成为主包依赖汇聚点 | Task 5 必须执行；如果 Task 2 / Task 3 后 App gzip 未下降，优先提前执行 Task 5 |
+| `scheduleSelectionOrchestratorIdle()` | 当前定义在 `swap-page-helpers.ts` | selection hook 即使只需要 idle helper，也会通过大 helper 文件带入额外依赖 | Task 3 必须把 idle helper 移到轻量文件，例如 `selection-idle.ts` |
+
+因此，本计划的验收不能只看“新增 runtime 文件”，还必须看 build 后 `App-*.js` 是否真的下降。如果某个任务因为其它静态入口暂时没有体积收益，需要在任务结果里记录原因，并继续后续依赖岛拆分。
+
 ## 4. Runtime Code Splitting 统一实现模式
 
 ### 4.1 Hook 只保留轻量壳
@@ -162,13 +174,19 @@ function loadSwapSubmitRuntime() {
 事件型 hook，例如 submit，必须用 ref 保存最新 input：
 
 ```ts
+import { t } from '../../../shared/i18n';
+
 export function useSwapSubmit(input: UseSwapSubmitInput) {
   const inputRef = useRef(input);
   inputRef.current = input;
 
   const submit = async () => {
-    const runtime = await loadSwapSubmitRuntime();
-    await runtime.runSwapSubmit(inputRef.current);
+    try {
+      const runtime = await loadSwapSubmitRuntime();
+      await runtime.runSwapSubmit(inputRef.current);
+    } catch {
+      inputRef.current.setError(t('swap.runtimeLoadFailed'));
+    }
   };
 
   return { submit };
@@ -176,6 +194,8 @@ export function useSwapSubmit(input: UseSwapSubmitInput) {
 ```
 
 原因：用户点击时可能已经经历过金额、token、wallet 或 slippage 变化，不能使用旧闭包。
+
+动态 import 失败也必须兜底。chunk 加载失败时不能让点击、selection 或 refresh 静默无响应；submit hook 至少要写入 `setError()`，selection runtime 至少要按当前 selection 失败策略回退 `routefi`，swap-refresh runtime 至少要进入当前 quote/balance/readiness dirty 的失败路径。
 
 ### 4.6 预取策略
 
@@ -278,6 +298,7 @@ rg -n "^import .*from" src/features/swap/page/use-swap-submit.ts
 
 ```ts
 import { useRef } from 'preact/hooks';
+import { t } from '../../../shared/i18n';
 import type { UseSwapSubmitInput } from './swap-submit-runtime';
 
 let submitRuntimePromise: Promise<typeof import('./swap-submit-runtime')> | undefined;
@@ -292,8 +313,13 @@ export function useSwapSubmit(input: UseSwapSubmitInput) {
   inputRef.current = input;
 
   const submit = async () => {
-    const runtime = await loadSubmitRuntime();
-    await runtime.runSwapSubmit(inputRef.current);
+    try {
+      const runtime = await loadSubmitRuntime();
+      await runtime.runSwapSubmit(inputRef.current);
+    } catch {
+      // 动态 chunk 加载失败时也要给 UI 一个明确错误，不能静默吞掉点击。
+      inputRef.current.setError(t('swap.runtimeLoadFailed'));
+    }
   };
 
   return { submit };
@@ -305,6 +331,8 @@ export function useSwapSubmit(input: UseSwapSubmitInput) {
 - `import type` 必须保持 type-only，避免 runtime 被静态打包。
 - `submit` 使用 `inputRef.current`，避免用户点击时使用旧闭包。
 - 不在 render 阶段 import runtime。
+- 动态 import 失败时必须写入错误状态；不要让主按钮点击无反馈。
+- 如果当前没有 `swap.runtimeLoadFailed` i18n key，需要新增短文案，例如“交易模块加载失败，请重试。”。
 
 ### Step 4: 验证功能
 
@@ -348,6 +376,8 @@ git commit -m "perf: lazy load swap submit runtime"
 
 **目的：** Handler tax 只在 RouteFi quote ready 且有输入金额时加载；无金额首屏不加载测税逻辑。
 
+注意：本任务不会单独保证 `domains/handler/handler-tax` 立刻离开 `App` 主包，因为当前 `routefi-mode-init.ts` 和 `swap-page-helpers.ts` 仍会静态引用它。Task 2 的目标是先移走 `SwapPage` 的测税 effect 和直接 tax 依赖；真实主包收益需要结合 Task 3 和 Task 5 验证。
+
 **Files:**
 
 - Modify: `src/features/swap/page/SwapPage.tsx`
@@ -382,6 +412,8 @@ hook 壳只负责：
 - 设置/清理 300ms timeout；
 - 动态加载 runtime；
 - cleanup 时取消写回。
+- 不从 `domains/handler/handler-tax` 做普通 import。
+- 如需 `HandlerTaxResult`，只能使用 `import type`。
 
 ### Step 2: 创建 runtime
 
@@ -412,6 +444,7 @@ export async function loadRouteFiPairHandlerTax(input: {
 - `SwapPage.tsx` 不再静态 import `../../../domains/handler/handler-tax`。
 - `SwapPage.tsx` 不再保留大段 Handler tax effect。
 - 常用代币和 excluded token 的逻辑必须保持不变。
+- 如果 `uniqueHandlerTaxTokens()` 仍在 `swap-page-helpers.ts` 并继续静态 import `isHandlerTaxExcludedToken()`，则必须在任务结果里记录“handler-tax 仍由 helper 入口进入 App”，后续 Task 5 必须清理。
 
 ### Step 3: 替换 SwapPage effect
 
@@ -422,7 +455,7 @@ export async function loadRouteFiPairHandlerTax(input: {
   - `commonTokenTaxResult`
   - `isHandlerTaxExcludedToken`
   - `simulateHandlerTokenTaxes`
-  - `HandlerTaxResult`
+- 将 `HandlerTaxResult` 改为 type-only import，或改为从轻量类型文件导入；
 - 新增：
   - `import { useHandlerTaxEffect } from './use-handler-tax-effect';`
 - 用 `useHandlerTaxEffect({...})` 替换当前内联 tax effect。
@@ -440,9 +473,10 @@ pnpm run measure:first-screen
 预期：
 
 - build 输出中出现 `handler-tax-runtime-*.js` 或相关异步 chunk。
-- `App-*.js` gzip 下降。
+- `App-*.js` gzip 不应上升；是否下降取决于 Task 3 / Task 5 是否已清掉其它 handler-tax 静态入口。
 - 首屏 500ms 内 BSC RPC 仍为 `0`。
 - 输入 RouteFi 金额后，tax 参考信息仍可正常出现。
+- 运行 `rg -n "from '../../../domains/handler/handler-tax'|from './swap-page-helpers'" src/features/swap/page`，确认 handler-tax 的剩余静态入口有记录、有后续任务处理。
 
 ### Step 5: Commit
 
@@ -460,11 +494,27 @@ git commit -m "perf: lazy load handler tax runtime"
 **Files:**
 
 - Modify: `src/features/swap/page/use-selection-orchestrator-effect.ts`
+- Create: `src/features/swap/page/selection-idle.ts`
 - Create: `src/features/swap/page/selection-orchestrator-runtime.ts`
 - Test: `tests/unit/swap-page.test.tsx`
 - Optional Test: `tests/unit/swap-mode-orchestrator.test.ts`
 
-### Step 1: 划分壳和 runtime
+### Step 1: 先拆出轻量 idle helper
+
+创建 `src/features/swap/page/selection-idle.ts`：
+
+- 移入 `scheduleSelectionOrchestratorIdle()`。
+- 只允许 import：
+  - `requestDelayedRefreshIdleCallback`
+  - `FIRST_SCREEN_IDLE_MIN_DELAY_MS`
+  - `SEED_QUOTE_IDLE_TIMEOUT_MS`
+  - `SEED_QUOTE_FALLBACK_DELAY_MS`
+- 不允许 import `swap-page-helpers.ts`。
+- 不允许 import handler tax、内盘合约配置或 allowance cache。
+
+`use-selection-orchestrator-effect.ts` 后续必须从 `selection-idle.ts` import idle helper，避免为了一个 idle 函数静态拉入整个 `swap-page-helpers.ts`。
+
+### Step 2: 划分壳和 runtime
 
 `use-selection-orchestrator-effect.ts` 保留：
 
@@ -473,6 +523,7 @@ git commit -m "perf: lazy load handler tax runtime"
 - `scheduleSelectionOrchestratorIdle()`
 - cancellation 状态
 - 动态 import runtime
+- `isAbortError` 如仍需要，必须来自轻量 helper 或本文件内实现；不要为了 `isAbortError` import 大 `swap-page-helpers.ts`
 
 移入 `selection-orchestrator-runtime.ts`：
 
@@ -487,7 +538,7 @@ git commit -m "perf: lazy load handler tax runtime"
 - `resolveSeedAmount()`
 - `buildQuoteRate()`
 
-### Step 2: runtime API
+### Step 3: runtime API
 
 创建：
 
@@ -522,7 +573,7 @@ if (input.isCancelled()) return;
 - `runSelectionOrchestrator()` 后；
 - `executeAggregateReadPlan()` 后；
 
-### Step 3: 保留失败策略
+### Step 4: 保留失败策略
 
 必须保持当前语义：
 
@@ -532,8 +583,9 @@ if (input.isCancelled()) return;
 - `routefi:init` seed quote 只更新 quote rate 和 preview cache，不改变用户输入。
 - selection 错误时回退 `routefi`。
 - abort 错误不写错误状态。
+- runtime chunk 加载失败时按 selection 错误处理：回退 `routefi`，清空 internal match，释放 internal init state，不阻断页面。
 
-### Step 4: 验证
+### Step 5: 验证
 
 运行：
 
@@ -550,11 +602,12 @@ pnpm run measure:first-screen
 - 首个 selection aggregate3 仍在 delayed idle 后触发。
 - 默认 BNB / USDT 首屏显示正常。
 - 选币后仍能正确进入 native-wrap / routefi / 内盘模式。
+- `use-selection-orchestrator-effect.ts` 不再普通 import `executeAggregateReadPlan`、`buildRouteFiModeInitPlan`、`runSelectionOrchestrator`。
 
-### Step 5: Commit
+### Step 6: Commit
 
 ```bash
-git add src/features/swap/page/use-selection-orchestrator-effect.ts src/features/swap/page/selection-orchestrator-runtime.ts tests/unit/swap-page.test.tsx
+git add src/features/swap/page/use-selection-orchestrator-effect.ts src/features/swap/page/selection-idle.ts src/features/swap/page/selection-orchestrator-runtime.ts tests/unit/swap-page.test.tsx
 git commit -m "perf: lazy load selection orchestrator runtime"
 ```
 
@@ -624,6 +677,7 @@ export async function runSwapRefreshRuntime(input: SwapRefreshRuntimeInput): Pro
 - 使用 module-level promise 缓存 runtime import，避免每 1500ms 重新下载/解析。
 - `skipIfInFlight: true` 必须保留。
 - `runImmediately: false` 必须保留。
+- runtime 加载失败必须进入现有失败路径：quote 失败走 `quoteUnavailable`，余额/授权 dirty 失败不得重复无限触发。
 
 ### Step 3: 避免首屏误加载
 
@@ -639,6 +693,8 @@ const runSwapRefresh = async () => {
 ```
 
 如果当前没有 active amount、没有 balance dirty、没有 readiness dirty，effect 应直接返回，不注册 scheduler，也不加载 runtime。
+
+如果 `use-swap-refresh-effect.ts` 仍需要 `buildKnownHandlerPoolKinds`、`buildSwapAsyncContext`、`sameSwapAsyncContext` 等 helper，应优先确认这些 helper 不再从大 `swap-page-helpers.ts` 带入 handler-tax 或内盘合约依赖。否则该任务即使创建 runtime，也可能无法获得预期主包下降，需要提前执行 Task 5 的相关拆分。
 
 ### Step 4: 验证 RouteFi
 
@@ -708,6 +764,7 @@ rg -n "export function|export const|export type" src/features/swap/page/swap-pag
 | 首屏 UI / 金额展示 | `previewInput`、`previewOutput`、`routeFiDisplayAmount`、`hasPositiveDisplayAmount`、`safeDecimalToUnits` | `swap-ui-helpers.ts` |
 | token 选择 / metadata | `initialTokenList`、`fallbackTokens`、`refreshTokenFromList`、`missingMetadataAddresses` | 保留或拆到 `swap-ui-helpers.ts` |
 | async context | `buildSwapAsyncContext`、`sameSwapAsyncContext`、`sameSwapTokenAccountContext` | 保留或拆到 `swap-async-context.ts` |
+| Handler tax | `uniqueHandlerTaxTokens`、`unavailableHandlerTaxResult`、`resolveTokenTaxResult` | `handler-tax-runtime.ts` 或 `handler-tax-helpers.ts`，但不能让 `SwapPage` 因普通 UI helper 静态带入 handler-tax |
 | 内盘相关 | `internalRaisedMatches`、`resolveDisplayedInternalRaisedAddress`、`writeInternalInitAllowance` | `swap-internal-helpers.ts` |
 | delayed idle | `scheduleSelectionOrchestratorIdle` | 可保留轻量文件，避免导入内盘依赖 |
 
@@ -715,13 +772,18 @@ rg -n "export function|export const|export type" src/features/swap/page/swap-pag
 
 `swap-page-helpers.ts` 当前静态 import：
 
+- `commonTokenTaxResult`
+- `isHandlerTaxExcludedToken`
+- `HandlerTaxResult`
 - `getFlapContracts`
 - `getFourMemeContracts`
 - `getOpenFourContracts`
 - `setCachedAllowance`
 
-这些只应由内盘 init / runtime 使用。移动到 `swap-internal-helpers.ts`，并更新：
+这些只应由 tax runtime、内盘 init 或 runtime 使用。移动到对应文件，并更新：
 
+- `use-handler-tax-effect.ts`
+- `handler-tax-runtime.ts`
 - `use-internal-mode-init-effect.ts`
 - `selection-orchestrator-runtime.ts` 如需要
 - `swap-refresh-runtime.ts` 如需要
