@@ -548,27 +548,27 @@ async function drainIdleCallbacks(idleCallbacks: IdleRequestCallback[]) {
     });
     await flushEffects();
     await flushDynamicImports();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(FIRST_SCREEN_IDLE_MIN_DELAY_MS);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(FIRST_SCREEN_IDLE_MIN_DELAY_MS);
     await flushDynamicImports();
   }
 }
 
 async function advanceSelectionOrchestratorFallback() {
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(1_000);
-  });
-  await flushEffects();
+  await advanceTimersAndFlush(1_000);
 }
 
 async function advanceSwapRefreshTick() {
+  await advanceTimersAndFlush(1_500);
+}
+async function advanceTimersAndFlush(ms: number) {
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(1_500);
+    await vi.advanceTimersByTimeAsync(ms);
   });
   await flushEffects();
+  await flushDynamicImports();
+  await flushEffects();
 }
+
 
 describe('SwapPage quote timing', () => {
   beforeEach(() => {
@@ -664,10 +664,7 @@ describe('SwapPage quote timing', () => {
     });
     expect(previewCalls()).toHaveLength(0);
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(1);
 
     expect(previewCalls()).toHaveLength(1);
     expect(hasDeprecatedRouteFiApiCall(fetcher)).toBe(false);
@@ -682,10 +679,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
 
     const button = screen.getByRole('button', { name: '暂无可用流动性。' });
     expect((button as HTMLButtonElement).disabled).toBe(true);
@@ -724,10 +718,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
     expect(screen.getByRole('button', { name: '暂无可用流动性。' })).toBeTruthy();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
@@ -745,14 +736,8 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(200);
 
     fireEvent.click(screen.getByRole('button', { name: '交易' }));
     await flushEffects();
@@ -807,28 +792,13 @@ describe('SwapPage quote timing', () => {
     await drainIdleCallbacks(idleCallbacks);
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(250);
-    });
-    await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(350);
-    });
-    await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(250);
+    await advanceTimersAndFlush(350);
+    await advanceTimersAndFlush(0);
     await flushDynamicImports();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(350);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(350);
     await flushDynamicImports();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(0);
     await flushDynamicImports();
 
     expect(container.textContent).toContain('税费检测（参考）');
@@ -876,10 +846,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     fireEvent.input(screen.getByLabelText('接收'), { target: { value: '300' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
 
     const request = previewCalls()[0][1];
     expect(request.quoteSide).toBe('exactOut');
@@ -895,10 +862,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
 
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('302.4');
     expect(previewCalls()[0][1].payAmount).toBe('1');
@@ -916,10 +880,7 @@ describe('SwapPage quote timing', () => {
     fireEvent.input(customSlippage, { target: { value: '12.5' } });
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
 
     const request = previewCalls()[0][1];
     expect(request.slippageBps).toBe(1250);
@@ -959,10 +920,7 @@ describe('SwapPage quote timing', () => {
     };
     const first = render(<SwapPage chainId={56} wallet={gasWallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_000);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(1_000);
 
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
     expect(await screen.findByRole('button', { name: '默认 (0.1)' })).toBeTruthy();
@@ -972,10 +930,7 @@ describe('SwapPage quote timing', () => {
 
     render(<SwapPage chainId={56} wallet={gasWallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_000);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(1_000);
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
 
     expect((await screen.findByRole('button', { name: '快速 (6)' })).className).toContain('active');
@@ -988,10 +943,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '0.0.1212' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(250);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(250);
 
     expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('0.0.1212');
     expect(screen.getByRole('button', { name: '请输入有效金额' })).toBeTruthy();
@@ -1027,10 +979,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('302.4');
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
@@ -1047,10 +996,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('302.4');
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
@@ -1069,10 +1015,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('302.4');
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
@@ -1142,9 +1085,8 @@ describe('SwapPage quote timing', () => {
 
     await act(async () => {
       idleCallback?.({ didTimeout: false, timeRemaining: () => 50 });
-      await vi.advanceTimersByTimeAsync(FIRST_SCREEN_IDLE_MIN_DELAY_MS);
     });
-    await flushEffects();
+    await advanceTimersAndFlush(FIRST_SCREEN_IDLE_MIN_DELAY_MS);
 
     const seedRequest = previewCalls()[0][1];
     expect(seedRequest.payAmount).toBe('0.1');
@@ -1161,10 +1103,7 @@ describe('SwapPage quote timing', () => {
     render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3600);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(3600);
 
     expect(handlerPricesMock).not.toHaveBeenCalled();
   });
@@ -1178,10 +1117,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
     debug.mockClear();
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3600);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(3600);
 
     expect(debug).not.toHaveBeenCalledWith(
       '[w-debug:swap-refresh]',
@@ -1198,18 +1134,12 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(199);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(199);
 
     expect(handlerPricesMock).not.toHaveBeenCalled();
     expect(previewCalls()).toHaveLength(0);
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(1);
 
     expect(handlerPricesMock).toHaveBeenCalledOnce();
     expect(previewCalls()).toHaveLength(1);
@@ -1225,10 +1155,7 @@ describe('SwapPage quote timing', () => {
     debug.mockClear();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
 
     expect(debug).toHaveBeenCalledWith(
       '[w-debug:swap-refresh]',
@@ -1266,21 +1193,12 @@ describe('SwapPage quote timing', () => {
     await drainIdleCallbacks(idleCallbacks);
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(250);
-    });
-    await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(350);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(250);
+    await advanceTimersAndFlush(350);
 
     expect(handlerTaxMock.simulateBatch).toHaveBeenCalledOnce();
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1600);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(1600);
 
     expect(handlerTaxMock.simulateBatch).toHaveBeenCalledOnce();
   });
@@ -1337,14 +1255,8 @@ describe('SwapPage quote timing', () => {
     expect(handlerTaxMock.quoteExpectedOut).toHaveBeenCalledWith(56, expect.objectContaining({ address: taxedToken.address }));
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(250);
-    });
-    await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(350);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(250);
+    await advanceTimersAndFlush(350);
 
     expect(handlerTaxMock.simulateBatch).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1397,14 +1309,8 @@ describe('SwapPage quote timing', () => {
     await advanceSelectionOrchestratorFallback();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(200);
 
     fireEvent.click(screen.getByRole('button', { name: '交易' }));
     await flushEffects();
@@ -1431,10 +1337,7 @@ describe('SwapPage quote timing', () => {
         }),
       ),
     );
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(0);
     await waitFor(() => expect(getTxNotifications()[0]).toMatchObject({
       title: '兑换交易',
       txHash: '0x3333333333333333333333333333333333333333333333333333333333333333',
@@ -1454,14 +1357,8 @@ describe('SwapPage quote timing', () => {
     fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(200);
 
     fireEvent.click(screen.getByRole('button', { name: '交易' }));
     await flushEffects();
@@ -1493,10 +1390,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
     await advanceSwapRefreshTick();
     await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledOnce());
     expect(buildRouteFiOnchainFinalQuote).toHaveBeenLastCalledWith(expect.objectContaining({ executionMode: 'fixed-route' }));
@@ -1525,38 +1419,23 @@ describe('SwapPage quote timing', () => {
     render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
     await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(0);
     await advanceSwapRefreshTick();
     const initialPostTxRefreshCount = vi.mocked(executeAggregateReadPlan).mock.calls
       .filter(([input]) => input.source === 'post-tx-refresh').length;
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(200);
 
     fireEvent.click(screen.getByRole('button', { name: '交易' }));
     await flushEffects();
     await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(0);
 
     expect(submitSwapTx).toHaveBeenCalledOnce();
     await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_500);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(1_500);
     expect(vi.mocked(executeAggregateReadPlan).mock.calls
       .filter(([input]) => input.source === 'post-tx-refresh').length).toBeGreaterThanOrEqual(initialPostTxRefreshCount + 1);
     expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('');
@@ -1568,10 +1447,7 @@ describe('SwapPage quote timing', () => {
 
     resolveReceipt?.();
     await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_500);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(1_500);
     expect(vi.mocked(executeAggregateReadPlan).mock.calls
       .filter(([input]) => input.source === 'post-tx-refresh').length).toBeGreaterThanOrEqual(initialPostTxRefreshCount + 2);
   });
@@ -1581,26 +1457,17 @@ describe('SwapPage quote timing', () => {
     vi.stubGlobal('fetch', fetcher);
     render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(0);
 
     const selectionCalls = () => vi.mocked(executeAggregateReadPlan).mock.calls
       .filter(([input]) => input.source === 'selection-orchestrator');
     expect(selectionCalls()).toHaveLength(0);
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_500);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(1_500);
 
     expect(selectionCalls()).toHaveLength(1);
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2_400);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(2_400);
 
     expect(selectionCalls()).toHaveLength(1);
   });
@@ -1637,14 +1504,8 @@ describe('SwapPage quote timing', () => {
     await advanceSelectionOrchestratorFallback();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(200);
     await advanceSwapRefreshTick();
     expect(requestQuoteFromRegistry).toHaveBeenCalledWith(
       expect.anything(),
@@ -1717,14 +1578,8 @@ describe('SwapPage quote timing', () => {
     fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(200);
 
     fireEvent.click(screen.getByRole('button', { name: '交易' }));
     await flushEffects();
@@ -1760,14 +1615,8 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(200);
 
     await advanceSwapRefreshTick();
     await waitFor(() => expect(screen.getByText('授权 BNB')).toBeTruthy());
@@ -1795,10 +1644,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
 
     await advanceSwapRefreshTick();
     await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledOnce());
@@ -1814,22 +1660,13 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(200);
 
     await advanceSwapRefreshTick();
     await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalled());
     expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledOnce();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2_400);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(2_400);
 
     expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledOnce();
   });
@@ -1860,14 +1697,8 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(200);
 
     await advanceSwapRefreshTick();
     await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledOnce());
@@ -1919,30 +1750,12 @@ describe('SwapPage quote timing', () => {
     vi.mocked(buildRouteFiOnchainFinalQuote).mockClear();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_500);
-    });
-    await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_500);
-    });
-    await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(1_500);
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(1_500);
+    await advanceTimersAndFlush(0);
 
     expect(buildInternalFinalQuote).toHaveBeenCalled();
     expect(screen.getByText('授权 TAX')).toBeTruthy();
@@ -1983,14 +1796,8 @@ describe('SwapPage quote timing', () => {
     fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(200);
 
     await advanceSwapRefreshTick();
     await waitFor(() => expect(screen.getByText('授权 BNB')).toBeTruthy());
@@ -2046,10 +1853,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await flushEffects();
+    await advanceTimersAndFlush(200);
     await advanceSwapRefreshTick();
     await waitFor(() => expect(screen.getByText('授权 BNB')).toBeTruthy());
 
