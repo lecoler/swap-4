@@ -6,7 +6,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| 暂无 | - | 当前没有已确认待执行计划。 |
+| `2026-06-27-w-swap-first-screen-runtime-code-splitting.md` | 待执行 | 继续优化 Swap 首屏主包：将交易提交、Handler tax、selection orchestrator 重逻辑、swap-refresh 重逻辑和 helper 依赖岛改为按需 runtime 加载，目标把 `App` chunk 从 `141.95KB gzip` 压到 `<= 140KB`，并保持首屏 500ms 内 BSC RPC 为 0。 |
 
 ## 已完成 / 废弃归档计划
 
