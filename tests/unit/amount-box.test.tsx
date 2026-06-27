@@ -82,6 +82,16 @@ describe('AmountBox', () => {
     expect((getByLabelText('接收') as HTMLInputElement).readOnly).toBe(true);
   });
 
+  it('sets stable id and name attributes on the amount input', () => {
+    const { getByLabelText } = render(
+      <AmountBox label="支付" name="swap-pay-amount" amount="" balance="1" onAmount={vi.fn()} onToken={vi.fn()} />,
+    );
+
+    const input = getByLabelText('支付') as HTMLInputElement;
+    expect(input.id).toBe('swap-pay-amount');
+    expect(input.name).toBe('swap-pay-amount');
+  });
+
   it('shows quick amount buttons only when a quick callback is provided', () => {
     const onQuick = vi.fn();
     const { getByText } = render(

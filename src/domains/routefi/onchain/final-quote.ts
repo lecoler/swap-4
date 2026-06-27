@@ -7,7 +7,7 @@ import { ERC20_ABI, SWAP_EXECUTOR_ABI } from './abi';
 import type { QuoteParams, RouteFiOnchainRawQuote, RouteFiOnchainRoute } from './types';
 import { MAX_UINT256_APPROVAL } from '../../wallet/approval';
 import { readErc20Allowance, type AllowanceReadClient } from '../../wallet/allowance';
-import { ensureAllowanceReady } from '../../../features/swap/tx/allowance-readiness';
+import { ensureAllowanceReady } from '../../wallet/allowance-readiness';
 
 interface BuildRouteFiOnchainFinalQuoteOptions {
   chainId: number;

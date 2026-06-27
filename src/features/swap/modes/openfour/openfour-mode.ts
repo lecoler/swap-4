@@ -1,6 +1,6 @@
 import { decodeFunctionResult, encodeFunctionData } from 'viem';
 import { ZERO_ADDRESS } from '../../../../config/chains';
-import { buildAllowanceReadItem } from '../../tx/allowance-readiness';
+import { buildAllowanceReadItem } from '../../../../domains/wallet/allowance-readiness';
 import { decimalToUnits } from '../../../../shared/amount';
 import { applyMaxSlippageValue, applySlippageValue, quoteSellExactOutByPrice } from '../../../../domains/quotes/internal/internal-quote-math';
 import type { InternalPoolMatch } from '../../../../domains/quotes/internal/internal-pool-types';

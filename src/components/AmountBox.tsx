@@ -7,6 +7,7 @@ import { TokenSelectButton } from './TokenSelectButton';
 
 interface AmountBoxProps {
   label: string;
+  name?: string;
   amount: string;
   token?: Token;
   balance?: string;
@@ -51,6 +52,7 @@ export function AmountBox(props: AmountBoxProps) {
   const usdText = props.amount.trim() ? formatUsdAmount(props.usd) : '';
   const priceImpactText = props.amount.trim() ? formatPriceImpactBps(props.priceImpactBps) : '';
   const showRisk = Boolean(props.risk || props.riskLoading);
+  const inputName = props.name ?? `amount-${props.label}`;
 
   return (
     <section class="amount-box">
@@ -67,7 +69,9 @@ export function AmountBox(props: AmountBoxProps) {
       <div class="amount-row">
         <input
           class={amountInputClass(props.amount)}
+          id={inputName}
           inputMode="decimal"
+          name={inputName}
           placeholder="0"
           readOnly={props.readonly}
           value={props.amount}

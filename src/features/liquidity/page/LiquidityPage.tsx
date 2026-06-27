@@ -64,6 +64,7 @@ import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-setti
 import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
 import { resolveGasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
 import { notifyTxSubmitted } from '../../../domains/tx/tx-notifications';
+import '../liquidity.css';
 
 interface LiquidityPageProps {
   chainId: number;

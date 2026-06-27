@@ -1,16 +1,16 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import type { Token } from '../domains/routefi/types';
-import type { ValuationResult } from '../domains/market/usd-valuation';
-import type { TokenRiskSummary } from '../domains/risk/token-risk';
-import type { SwapStatus } from '../features/swap/tx/swap-machine';
-import { resolveSubmitState } from '../features/swap/tx/submit-state';
-import { t } from '../shared/i18n';
-import { AmountBox } from './AmountBox';
-import { Button } from './Button';
-import { ErrorBanner } from './ErrorBanner';
-import { SettingsIcon } from './SettingsIcon';
-import { ChartIcon, HistoryIcon } from './SwapActionIcons';
+import type { Token } from '../../../domains/routefi/types';
+import type { ValuationResult } from '../../../domains/market/usd-valuation';
+import type { TokenRiskSummary } from '../../../domains/risk/token-risk';
+import type { SwapStatus } from '../tx/swap-machine';
+import { resolveSubmitState } from '../tx/submit-state';
+import { t } from '../../../shared/i18n';
+import { AmountBox } from '../../../components/AmountBox';
+import { Button } from '../../../components/Button';
+import { ErrorBanner } from '../../../components/ErrorBanner';
+import { SettingsIcon } from '../../../components/SettingsIcon';
+import { ChartIcon, HistoryIcon } from '../../../components/SwapActionIcons';
 
 const DETAILS_ANIMATION_MS = 220;
 
@@ -117,6 +117,7 @@ export function SwapPanel(props: SwapPanelProps) {
       </div>
       <AmountBox
         label={t('Pay')}
+        name="swap-pay-amount"
         amount={props.payAmount}
         token={props.tokenIn}
         balance={props.payBalance}
@@ -145,6 +146,7 @@ export function SwapPanel(props: SwapPanelProps) {
       </div>
       <AmountBox
         label={t('Receive')}
+        name="swap-receive-amount"
         amount={props.receiveAmount}
         token={props.tokenOut}
         balance={props.receiveBalance}

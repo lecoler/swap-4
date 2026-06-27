@@ -1,5 +1,5 @@
 import { decodeFunctionResult, encodeFunctionData } from 'viem';
-import { buildAllowanceReadItem } from '../../tx/allowance-readiness';
+import { buildAllowanceReadItem } from '../../../../domains/wallet/allowance-readiness';
 import { t } from '../../../../shared/i18n';
 import { decimalToUnits } from '../../../../shared/amount';
 import { fourMemeAbi, fourMemeHelperAbi, getFourMemeContracts } from '../../../../domains/quotes/internal/fourmeme-contracts';

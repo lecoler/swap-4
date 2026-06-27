@@ -12,14 +12,9 @@ import {
 import { getStoredLocale, initLocale, setLocale, t, type Locale } from '../../shared/i18n';
 import { loadLocaleMessages, requestLocaleLoadIdleCallback } from '../../shared/i18n/locale-loader';
 import { applyTheme, getStoredTheme, storeTheme, type ThemeMode } from '../../shared/theme/theme';
-import { detectWalletProviders } from '../../domains/wallet/providers';
-import { requestEip6963Providers } from '../../domains/wallet/eip6963';
-import { readWalletConnection, requestWalletConnection, switchWalletChain } from '../../domains/wallet/eip1193';
-import { getWalletLaunchGuidance } from '../../domains/wallet/wallet-launch';
 import { clearStoredWalletId, getStoredWalletId, storeWalletId } from '../../domains/wallet/wallet-persistence';
 import type { WalletState, WalletTarget } from '../../domains/wallet/wallet-types';
 import { SwapPage } from '../../pages/swap/SwapPage';
-import { startRpcSelection } from '../../domains/rpc/rpc-selector';
 import { requestDelayedRefreshIdleCallback } from '../../shared/scheduler/global-refresh-scheduler';
 import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../../shared/scheduler/idle-timing';
 import { useLazyComponent } from '../../hooks/useLazyComponent';
@@ -34,6 +29,8 @@ const loadWalletDetailsDialog = () =>
 const loadTradeHistoryDialog = () =>
   import('../../components/TradeHistoryDialog').then((module) => module.TradeHistoryDialog);
 const loadTxToast = () => import('../../components/TxToast').then((module) => module.TxToast);
+const loadWalletSessionRuntime = () => import('../runtime/wallet-session-runtime');
+const loadRpcSelectionRuntime = () => import('../runtime/rpc-selection-runtime');
 const SELECTABLE_CHAINS = getSelectableChains(SUPPORTED_CHAINS);
 
 export function AppShell() {
@@ -57,13 +54,6 @@ export function AppShell() {
   const LiquidityPage = useLazyComponent(activeRoute.id === 'liquidity', loadLiquidityPage);
   const TxToast = useLazyComponent(txNotifications.length > 0, loadTxToast);
 
-  const refreshWalletProviders = async (): Promise<WalletTarget[]> => {
-    const eip6963Providers = await requestEip6963Providers().catch(() => []);
-    const detected = detectWalletProviders(window, eip6963Providers);
-    setWallets(detected);
-    return detected;
-  };
-
   useEffect(() => {
     const syncRoute = () => {
       const nextRoute = routeFromLocation(window.location.pathname);
@@ -81,31 +71,47 @@ export function AppShell() {
 
   useEffect(() => {
     let active = true;
-    const detected = detectWalletProviders();
-    setWallets(detected);
-    void requestEip6963Providers().then((eip6963Providers) => {
-      if (active) setWallets(detectWalletProviders(window, eip6963Providers));
-    }).catch(() => undefined);
     const initialLocale = initLocale();
     setLocaleState(initialLocale);
     const storedWalletId = getStoredWalletId();
-    const target = detected.find((item) => item.id === storedWalletId);
+    let rpcSelectionStarted = false;
     const runRpcSelection = () => {
-      void startRpcSelection({ chainId }).catch(() => undefined);
+      if (rpcSelectionStarted) return;
+      rpcSelectionStarted = true;
+      void loadRpcSelectionRuntime()
+        .then((runtime) => runtime.startAppRpcSelection({ chainId }))
+        .catch(() => undefined);
     };
-    const cancelRpcSelection = target
-      ? undefined
-      : requestDelayedRefreshIdleCallback(
-          runRpcSelection,
-          1_500,
-          1_000,
-          FIRST_SCREEN_IDLE_MIN_DELAY_MS,
-          'rpc-selection',
-        );
-    if (target) {
-      runRpcSelection();
-      readWalletConnection(target.provider, target.id, { requestAccounts: 'ifPermissioned' })
-        .then((nextWallet) => {
+    const cancelRpcSelection = requestDelayedRefreshIdleCallback(
+      runRpcSelection,
+      1_500,
+      1_000,
+      FIRST_SCREEN_IDLE_MIN_DELAY_MS,
+      'rpc-selection',
+    );
+    if (storedWalletId) {
+      void loadWalletSessionRuntime()
+        .then(async (walletRuntime) => {
+          let detected = walletRuntime.detectWalletTargets();
+          if (!active) return;
+          setWallets(detected);
+          let target = detected.find((item) => item.id === storedWalletId);
+          if (!target) {
+            detected = await walletRuntime.refreshWalletTargets().catch(() => []);
+            if (!active) return;
+            setWallets(detected);
+            target = detected.find((item) => item.id === storedWalletId);
+          }
+          if (!target) {
+            clearStoredWalletId();
+            return;
+          }
+          cancelRpcSelection();
+          runRpcSelection();
+          const nextWallet = await walletRuntime.readWalletConnection(target.provider, target.id, {
+            requestAccounts: 'ifPermissioned',
+          });
+          if (!active) return;
           if (!nextWallet) {
             clearStoredWalletId();
             return;
@@ -198,11 +204,12 @@ export function AppShell() {
   };
 
   const connectWallet = async (selected?: WalletTarget): Promise<WalletState> => {
-    const detected = selected ? wallets : await refreshWalletProviders();
+    const walletRuntime = await loadWalletSessionRuntime();
+    const detected = selected ? wallets : await walletRuntime.refreshWalletTargets();
     setWallets(detected);
     const target = selected ?? detected[0];
-    if (!target) throw new Error(getWalletLaunchGuidance('injected'));
-    const nextWallet = await requestWalletConnection(target.provider, target.id);
+    if (!target) throw new Error(walletRuntime.getWalletLaunchGuidance('injected'));
+    const nextWallet = await walletRuntime.requestWalletConnection(target.provider, target.id);
     storeWalletId(nextWallet.walletId);
     setWallet(nextWallet);
     if (isSelectableChainId(nextWallet.chainId)) {
@@ -218,10 +225,13 @@ export function AppShell() {
       setWalletDetailsOpen(true);
       return;
     }
-    const detected = detectWalletProviders();
-    setWallets(detected);
-    void refreshWalletProviders();
     setWalletOpen(true);
+    void loadWalletSessionRuntime()
+      .then(async (walletRuntime) => {
+        setWallets(walletRuntime.detectWalletTargets());
+        setWallets(await walletRuntime.refreshWalletTargets());
+      })
+      .catch(() => undefined);
   };
 
   const disconnectWallet = () => {
@@ -236,7 +246,8 @@ export function AppShell() {
     setChainId(nextChainId);
     setNetworkOpen(false);
     if (!wallet || wallet.chainId === nextChainId) return;
-    void switchWalletChain(wallet.provider, nextChainId)
+    void loadWalletSessionRuntime()
+      .then((walletRuntime) => walletRuntime.switchWalletChain(wallet.provider, nextChainId))
       .then(() => setWallet((current) => (current ? { ...current, chainId: nextChainId } : current)))
       .catch(() => {
         // 用户拒绝或钱包不支持切链时不回滚项目链；提交交易前仍会再次要求切换。

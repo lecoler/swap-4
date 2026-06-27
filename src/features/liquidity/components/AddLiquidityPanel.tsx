@@ -114,6 +114,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
     <div class="liquidity-amount-stack">
       <AmountBox
         label={props.tokenA.symbol}
+        name="liquidity-token-a-amount"
         amount={props.amountA}
         token={props.tokenA}
         balance={props.tokenABalance}
@@ -125,6 +126,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
       />
       <AmountBox
         label={props.tokenB.symbol}
+        name="liquidity-token-b-amount"
         amount={props.amountB}
         token={props.tokenB}
         balance={props.tokenBBalance}

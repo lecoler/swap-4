@@ -1,5 +1,5 @@
 import { decodeFunctionResult, encodeFunctionData, type Abi } from 'viem';
-import { buildAllowanceReadItem } from '../../tx/allowance-readiness';
+import { buildAllowanceReadItem } from '../../../../domains/wallet/allowance-readiness';
 import { decimalToUnits } from '../../../../shared/amount';
 import { flapAbi, getFlapContracts } from '../../../../domains/quotes/internal/flap-contracts';
 import { buildFlapRouteLabel } from '../../../../domains/quotes/internal/flap-mapper';

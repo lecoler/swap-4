@@ -16,7 +16,7 @@ import type { QuoteSourceRegistry } from '../../../domains/quotes/quote-source-r
 import { requestQuoteFromRegistry } from '../../../domains/quotes/quote-polling';
 import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { notifyTx, notifyTxSubmitted } from '../../../domains/tx/tx-notifications';
-import { writeApprovedAllowanceFromTx } from '../tx/allowance-readiness';
+import { writeApprovedAllowanceFromTx } from '../../../domains/wallet/allowance-readiness';
 import type { SwapStatus } from '../tx/swap-machine';
 import type { EditedSide } from '../core/quote-mode';
 import { quoteSideFromEditedSide } from '../core/quote-mode';

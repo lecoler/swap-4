@@ -173,7 +173,7 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    expect(startRpcSelection).toHaveBeenCalledWith({ chainId: 56 });
+    await waitFor(() => expect(startRpcSelection).toHaveBeenCalledWith({ chainId: 56 }));
     await waitFor(() => expect(screen.getByRole('button', { name: '0x1111...1111' })).toBeTruthy());
   });
 });

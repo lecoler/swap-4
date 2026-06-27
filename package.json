@@ -28,9 +28,5 @@
     "typescript": "^5.9.3",
     "vite": "^7.2.4",
     "vitest": "^4.0.14"
-  },
-  "overrides": {
-    "esbuild": "^0.28.1",
-    "ws": "^8.21.0"
   }
 }

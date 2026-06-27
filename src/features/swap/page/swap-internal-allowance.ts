@@ -4,7 +4,7 @@ import { getFourMemeContracts } from '../../../domains/quotes/internal/fourmeme-
 import { getOpenFourContracts } from '../../../domains/quotes/internal/openfour-contracts';
 import type { InternalPoolKind } from '../../../domains/quotes/internal/internal-pool-types';
 import type { Address, Token } from '../../../domains/routefi/types';
-import { setCachedAllowance } from '../tx/allowance-readiness';
+import { setCachedAllowance } from '../../../domains/wallet/allowance-readiness';
 
 function sameTokenAddress(a: string | undefined, b: string | undefined): boolean {
   return Boolean(a && b && a.toLowerCase() === b.toLowerCase());

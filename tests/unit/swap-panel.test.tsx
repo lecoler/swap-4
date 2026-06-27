@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import { SwapPanel } from '../../src/components/SwapPanel';
+import { SwapPanel } from '../../src/features/swap/components/SwapPanel';
 import type { Token } from '../../src/domains/routefi/types';
 
 const token: Token = {

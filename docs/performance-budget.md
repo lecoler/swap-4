@@ -11,9 +11,11 @@
 | 产物 | gzip 体积 | 说明 |
 | --- | ---: | --- |
 | `dist/index.html` | 0.31KB | 静态入口 HTML |
-| `assets/index-*.css` | 13.31KB | 全局样式 |
+| `assets/index-*.css` | 10.75KB | 全局样式；流动性页面样式已拆到路由 CSS chunk |
 | `assets/index-*.js` | 6.45KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 121.83KB | 主应用逻辑；minified 398.02KB，仍触发 Vite 350KB 单 chunk 警告；i18n 懒加载和 Swap runtime code splitting 后已低于 140KB 第二阶段目标 |
+| `assets/App-*.js` | 120.71KB | 主应用逻辑；minified 394.61KB，仍触发 Vite 350KB 单 chunk 警告；i18n 懒加载、Swap runtime code splitting、钱包/RPC runtime 拆分和流动性 CSS 拆分后已低于 140KB 第二阶段目标 |
+| `assets/wallet-session-runtime-*.js` | 1.14KB | 钱包 provider 发现、连接恢复和链切换 runtime；有保存钱包或用户打开钱包弹层时按需加载 |
+| `assets/rpc-selection-runtime-*.js` | 0.13KB | 内置 RPC 节点测速入口；无保存钱包冷启动延后到 idle，有保存钱包恢复时再立即加载 |
 | `assets/wallet-client-*.js` | 5.50KB | 钱包 client 与 viem client 构造逻辑，提交交易时按需加载 |
 | `assets/internal-public-client-*.js` | 0.10KB | 内盘 public client 轻量包装，内盘 resolver/source 需要时按需加载 |
 | `assets/transactions-*.js` | 0.69KB | swap 交易提交入口 |
@@ -52,6 +54,7 @@
 | `assets/v2-adapter-base-*.js` | 1.86KB | 流动性 V2 adapter 基础逻辑，按需加载 |
 | `assets/v3-adapter-base-*.js` | 3.08KB | 流动性 V3 adapter 基础逻辑，按需加载 |
 | `assets/LiquidityPage-*.js` | 13.13KB | 流动性页面编排，按路由加载；撤出/领取操作卡已拆成按需 chunk，当前低于 15KB 预算线 |
+| `assets/LiquidityPage-*.css` | 3.19KB | 流动性页面专属样式，进入 `/liquidity` 路由后再加载 |
 | `assets/AddLiquidityPanel-*.js` | 3.17KB | 添加流动性表单与 V3 简化区间 UI，进入添加 tab 后加载 |
 | `assets/RemoveLiquidityCard-*.js` | 1.14KB | 撤出流动性、领取收益和移除比例 UI，查到可管理仓位后加载 |
 | `assets/v3-auto-amounts-*.js` | 0.60KB | V3 总预算/双币数量自动拆分计算，输入时按需加载 |
@@ -75,13 +78,13 @@ pnpm run measure:first-screen
 
 | Profile | Heading visible | FCP | Load | 3 秒内 BSC RPC | 500ms 内 BSC RPC | 横向溢出 |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| desktop | 76ms | 72ms | 77ms | 2 | 0 | 否 |
-| mobile | 90ms | 88ms | 90ms | 2 | 0 | 否 |
+| desktop | 77ms | 76ms | 77ms | 2 | 0 | 否 |
+| mobile | 82ms | 80ms | 82ms | 2 | 0 | 否 |
 
 RPC 明细：
 
-- desktop：`eth_chainId` + `eth_blockNumber` 877ms，`selection-orchestrator` aggregate3 885ms。
-- mobile：`eth_chainId` + `eth_blockNumber` 895ms，`selection-orchestrator` aggregate3 904ms。
+- desktop：`eth_chainId` + `eth_blockNumber` 888ms，`selection-orchestrator` aggregate3 896ms。
+- mobile：`eth_chainId` + `eth_blockNumber` 884ms，`selection-orchestrator` aggregate3 888ms。
 
 结论：无已保存钱包冷启动时，`rpc-selection` 和 `selection-orchestrator` 都已延后到首屏稳定后；首屏 500ms 内没有 BSC RPC。钱包 gas price 已归入 active wallet provider 上下文，无已连接钱包时不做首屏预热。
 
@@ -89,7 +92,7 @@ RPC 明细：
 
 | 项目 | 目标 | 当前状态 |
 | --- | ---: | --- |
-| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 121.83KB gzip；已低于 `<= 140KB` 第二阶段目标 |
+| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 120.71KB gzip；已低于 `<= 140KB` 第二阶段目标 |
 | 初始 CSS | `<= 30KB gzip` | 通过 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
 | 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 13.13KB |
@@ -108,10 +111,11 @@ RPC 明细：
 - FourMeme / OpenFour / Flap 内盘 resolver、source、mode builder 和交易构造使用动态 import，ABI 和内盘逻辑不进入首屏主包。
 - Swap 交易详情 `QuoteDetails` 在有金额或有详情数据时才按需加载，不进入无金额首屏主包。
 - Swap 提交、Handler tax effect、selection orchestrator runtime、swap-refresh runtime 已拆为按需 runtime chunk；首屏 hook 只保留轻量生命周期壳，不静态拉入提交、测税和高频刷新重逻辑。
+- 钱包 provider 发现、EIP-6963 刷新、连接恢复和 RPC 节点测速入口已拆为 App runtime chunk；无保存钱包冷启动不在 AppShell 初始化阶段静态拉入钱包/RPC 重逻辑。
 - GoPlus 风险客户端不在模块初始化时创建；只有非常用 ERC20 且风险 cache miss 时才动态加载 `goplus` chunk。
 - RouteFi Onchain final quote builder 使用动态 import，`SwapExecutor` calldata、ERC20 approve 编码和 allowance 检查只在提交前或关闭“节省 Gas”的授权预检时加载；allowance 读取默认进入 `queueReadMulticall`，仍按本次所需输入判断是否需要授权；`QuoteEngine` public client 的 viem HTTP transport 也通过动态 import 拆分。
 - Native/Wrapped Native 的 final quote builder 使用动态 import，WETH9 `deposit()` / `withdraw(uint256)` calldata 构造不进入初始提交路径。
-- `/liquidity` 页面和 Pancake/Uniswap V2/V3 adapter 使用动态 import，流动性页面不进入 `/swap` 首屏。
+- `/liquidity` 页面、页面专属 CSS 和 Pancake/Uniswap V2/V3 adapter 使用动态 import，流动性页面不进入 `/swap` 首屏。
 - 流动性添加 tab 的 `AddLiquidityPanel` 使用动态 import，管理 tab 首次打开不加载 V3 添加表单和简化区间 UI。
 - V3 总预算/双币数量自动拆分与 TickMath 拆成 `v3-auto-amounts`、`ticks` 按需 chunk，只有用户输入 V3 金额或协议 adapter 需要时加载。
 - Logo、钱包图标、余额图标、历史图标等资源使用本地小文件，不把大图或 Base64 直接打入首屏 JS。

@@ -6,7 +6,7 @@ import {
   getCachedAllowance,
   markAllowanceStale,
   setCachedAllowance,
-} from '../../src/features/swap/tx/allowance-readiness';
+} from '../../src/domains/wallet/allowance-readiness';
 
 const key = {
   chainId: 56,

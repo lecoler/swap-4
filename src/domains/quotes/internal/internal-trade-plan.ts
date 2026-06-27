@@ -10,7 +10,7 @@ import type { FlapRawQuote } from './flap-quote-source';
 import type { OpenFourRawQuote } from './openfour-quote-source';
 import type { QuoteResult } from '../quote-source';
 import { MAX_UINT256_APPROVAL } from '../../wallet/approval';
-import { ensureAllowanceReady } from '../../../features/swap/tx/allowance-readiness';
+import { ensureAllowanceReady } from '../../wallet/allowance-readiness';
 
 type InternalRawQuote = FourMemeRawQuote | FlapRawQuote | OpenFourRawQuote;
 
