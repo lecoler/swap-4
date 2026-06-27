@@ -368,3 +368,74 @@ export function requestRefreshIdleCallback(
     window.clearTimeout(handle);
   };
 }
+
+export function requestDelayedRefreshIdleCallback(
+  callback: () => void,
+  timeoutMs: number,
+  fallbackDelayMs = timeoutMs,
+  minDelayMs = 0,
+  label = 'idle',
+): () => void {
+  let cancelled = false;
+  let idleReady = false;
+  let delayReady = minDelayMs <= 0;
+  let idleHandle: number | undefined;
+  let timeoutFallbackHandle: number | undefined;
+  let delayHandle: number | undefined;
+
+  const runIfReady = () => {
+    if (cancelled || !idleReady || !delayReady) return;
+    cancelled = true;
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('timer', 'idle:delayed-run', () => ({ label, timeoutMs, fallbackDelayMs, minDelayMs }));
+    }
+    callback();
+  };
+
+  if (__DEV_EVENT_LOG__) {
+    logDevEvent('timer', 'idle:delayed-scheduled', () => ({ label, timeoutMs, fallbackDelayMs, minDelayMs }));
+  }
+
+  const markIdleReady = (mode: 'requestIdleCallback' | 'timeout-fallback') => {
+    if (cancelled) return;
+    idleReady = true;
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('timer', 'idle:delayed-ready', () => ({ label, reason: 'idle', mode }));
+    }
+    runIfReady();
+  };
+
+  if (typeof window.requestIdleCallback === 'function') {
+    idleHandle = window.requestIdleCallback(() => markIdleReady('requestIdleCallback'), { timeout: timeoutMs });
+  } else {
+    timeoutFallbackHandle = window.setTimeout(() => markIdleReady('timeout-fallback'), fallbackDelayMs);
+  }
+
+  if (delayReady) {
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('timer', 'idle:delayed-ready', () => ({ label, reason: 'min-delay', minDelayMs }));
+    }
+  } else {
+    delayHandle = window.setTimeout(() => {
+      if (cancelled) return;
+      delayReady = true;
+      if (__DEV_EVENT_LOG__) {
+        logDevEvent('timer', 'idle:delayed-ready', () => ({ label, reason: 'min-delay', minDelayMs }));
+      }
+      runIfReady();
+    }, minDelayMs);
+  }
+
+  runIfReady();
+
+  return () => {
+    if (cancelled) return;
+    cancelled = true;
+    if (idleHandle !== undefined) window.cancelIdleCallback?.(idleHandle);
+    if (timeoutFallbackHandle !== undefined) window.clearTimeout(timeoutFallbackHandle);
+    if (delayHandle !== undefined) window.clearTimeout(delayHandle);
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('timer', 'idle:delayed-cancel', () => ({ label, timeoutMs, fallbackDelayMs, minDelayMs }));
+    }
+  };
+}

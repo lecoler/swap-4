@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GlobalRefreshScheduler, requestRefreshIdleCallback } from '../../src/shared/scheduler/global-refresh-scheduler';
+import {
+  GlobalRefreshScheduler,
+  requestDelayedRefreshIdleCallback,
+  requestRefreshIdleCallback,
+} from '../../src/shared/scheduler/global-refresh-scheduler';
 
 function setDocumentHidden(hidden: boolean): void {
   Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
@@ -215,5 +219,92 @@ describe('requestRefreshIdleCallback', () => {
     cancel();
     Object.defineProperty(window, 'requestIdleCallback', { configurable: true, value: restore });
     debug.mockRestore();
+  });
+});
+
+describe('requestDelayedRefreshIdleCallback', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+    vi.useRealTimers();
+  });
+
+  it('waits for min delay even when idle fires first', async () => {
+    const callback = vi.fn();
+    const restoreIdle = window.requestIdleCallback;
+    const restoreCancel = window.cancelIdleCallback;
+    Object.defineProperty(window, 'requestIdleCallback', {
+      configurable: true,
+      value: (cb: IdleRequestCallback) => {
+        window.setTimeout(() => cb({ didTimeout: false, timeRemaining: () => 50 }), 0);
+        return 1;
+      },
+    });
+    Object.defineProperty(window, 'cancelIdleCallback', { configurable: true, value: vi.fn() });
+
+    const cancel = requestDelayedRefreshIdleCallback(callback, 1_500, 1_000, 800, 'selection-orchestrator');
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(callback).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(798);
+    expect(callback).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(callback).toHaveBeenCalledOnce();
+
+    cancel();
+    Object.defineProperty(window, 'requestIdleCallback', { configurable: true, value: restoreIdle });
+    Object.defineProperty(window, 'cancelIdleCallback', { configurable: true, value: restoreCancel });
+  });
+
+  it('waits for idle even when min delay fires first', async () => {
+    const callback = vi.fn();
+    const restore = window.requestIdleCallback;
+    let idleCallback: IdleRequestCallback | undefined;
+    Object.defineProperty(window, 'requestIdleCallback', {
+      configurable: true,
+      value: (cb: IdleRequestCallback) => {
+        idleCallback = cb;
+        return 1;
+      },
+    });
+
+    const cancel = requestDelayedRefreshIdleCallback(callback, 1_500, 1_000, 800, 'selection-orchestrator');
+
+    await vi.advanceTimersByTimeAsync(800);
+    expect(callback).not.toHaveBeenCalled();
+    idleCallback?.({ didTimeout: false, timeRemaining: () => 50 });
+    expect(callback).toHaveBeenCalledOnce();
+
+    cancel();
+    Object.defineProperty(window, 'requestIdleCallback', { configurable: true, value: restore });
+  });
+
+  it('cancels both idle and delay handles', async () => {
+    const callback = vi.fn();
+    const cancelIdle = vi.fn();
+    const restoreIdle = window.requestIdleCallback;
+    const restoreCancel = window.cancelIdleCallback;
+    Object.defineProperty(window, 'requestIdleCallback', {
+      configurable: true,
+      value: (cb: IdleRequestCallback) => {
+        window.setTimeout(() => cb({ didTimeout: false, timeRemaining: () => 50 }), 0);
+        return 7;
+      },
+    });
+    Object.defineProperty(window, 'cancelIdleCallback', { configurable: true, value: cancelIdle });
+
+    const cancel = requestDelayedRefreshIdleCallback(callback, 1_500, 1_000, 800, 'selection-orchestrator');
+    cancel();
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(callback).not.toHaveBeenCalled();
+    expect(cancelIdle).toHaveBeenCalledWith(7);
+
+    Object.defineProperty(window, 'requestIdleCallback', { configurable: true, value: restoreIdle });
+    Object.defineProperty(window, 'cancelIdleCallback', { configurable: true, value: restoreCancel });
   });
 });
