@@ -35,7 +35,7 @@
 | `SwapExecutor` | `0xF1a6Ed9199BeD4332ABCe3dF59Bef0e0979B6f12` | 用户钱包提交 swap |
 | `Handler` | `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1` | 前端辅助检测：批量池子类型、当前 USD X18 参考价、`eth_call/staticCall` 测税 |
 
-前端不要硬编码或暴露 Registry、Adapter、QuoteModule、owner、keeper 或私钥。读取型 RPC 的额外节点和 NodeReal key 统一在 `src/config/node.ts` 按 `chainId` 管理；钱包交易仍走用户钱包 provider。
+前端不要硬编码或暴露 Registry、Adapter、QuoteModule、owner、keeper 或私钥。读取型 RPC 的额外节点和 NodeReal key 统一在 `src/config/node.ts` 按 `chainId` 管理；每个 NodeReal key 单独声明支持的 `http` / `wss` transport，其中 `http` 表示 HTTPS JSON-RPC endpoint，钱包交易仍走用户钱包 provider。
 
 ## 已弃用：RouteFi Java API 询价方案
 

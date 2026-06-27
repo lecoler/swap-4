@@ -25,23 +25,31 @@ describe('rpc configuration', () => {
     vi.resetModules();
     vi.doMock('../../src/config/node', () => ({
       getRpcNodeConfig: () => ({
-        nodeRealKeys: ['key-a', 'key-b'],
-        nodeRealTransports: ['http', 'wss'],
+        nodeReal: [
+          { key: 'http-only', transports: ['http'] },
+          { key: 'wss-only', transports: ['wss'] },
+          { key: 'both', transports: ['http', 'wss'] },
+        ],
         httpUrls: ['https://config-rpc.test'],
         wssUrls: ['wss://config-rpc.test'],
       }),
     }));
-    vi.stubEnv('VITE_BSC_NODEREAL_KEYS', 'key-a,key-b');
+    vi.stubEnv('VITE_BSC_NODEREAL_KEYS', 'env-key');
     vi.stubEnv('VITE_BSC_RPC_HTTP_URLS', 'https://env-rpc.test');
     vi.stubEnv('VITE_BSC_RPC_WSS_URLS', 'wss://env-rpc.test');
     const { getConfiguredRpcEndpoints: getConfiguredRpcEndpointsWithMock } = await import('../../src/domains/rpc/rpc-config');
 
     const endpoints = getConfiguredRpcEndpointsWithMock(56);
 
-    expect(endpoints.some((endpoint) => endpoint.url === 'https://bsc-mainnet.nodereal.io/v1/key-a')).toBe(true);
-    expect(endpoints.some((endpoint) => endpoint.url === 'wss://bsc-mainnet.nodereal.io/ws/v1/key-b')).toBe(true);
+    expect(endpoints.some((endpoint) => endpoint.url === 'https://bsc-mainnet.nodereal.io/v1/http-only')).toBe(true);
+    expect(endpoints.some((endpoint) => endpoint.url === 'wss://bsc-mainnet.nodereal.io/ws/v1/http-only')).toBe(false);
+    expect(endpoints.some((endpoint) => endpoint.url === 'https://bsc-mainnet.nodereal.io/v1/wss-only')).toBe(false);
+    expect(endpoints.some((endpoint) => endpoint.url === 'wss://bsc-mainnet.nodereal.io/ws/v1/wss-only')).toBe(true);
+    expect(endpoints.some((endpoint) => endpoint.url === 'https://bsc-mainnet.nodereal.io/v1/both')).toBe(true);
+    expect(endpoints.some((endpoint) => endpoint.url === 'wss://bsc-mainnet.nodereal.io/ws/v1/both')).toBe(true);
     expect(endpoints.some((endpoint) => endpoint.url === 'https://config-rpc.test')).toBe(true);
     expect(endpoints.some((endpoint) => endpoint.url === 'wss://config-rpc.test')).toBe(true);
+    expect(endpoints.some((endpoint) => endpoint.url === 'https://bsc-mainnet.nodereal.io/v1/env-key')).toBe(false);
     expect(endpoints.some((endpoint) => endpoint.url === 'https://env-rpc.test')).toBe(false);
     expect(endpoints.some((endpoint) => endpoint.url === 'wss://env-rpc.test')).toBe(false);
     expect(endpoints.some((endpoint) => endpoint.url === 'https://bsc-dataseed.binance.org')).toBe(true);

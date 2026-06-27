@@ -13,7 +13,7 @@
 | `dist/index.html` | 0.31KB | 静态入口 HTML |
 | `assets/index-*.css` | 13.31KB | 全局样式 |
 | `assets/index-*.js` | 6.45KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 145.54KB | 主应用逻辑；minified 484.50KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于 App chunk 预算 |
+| `assets/App-*.js` | 145.51KB | 主应用逻辑；minified 484.41KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于 App chunk 预算 |
 | `assets/wallet-client-*.js` | 5.41KB | 钱包 client 与 viem client 构造逻辑，提交交易时按需加载 |
 | `assets/internal-public-client-*.js` | 0.10KB | 内盘 public client 轻量包装，内盘 resolver/source 需要时按需加载 |
 | `assets/transactions-*.js` | 0.71KB | swap 交易提交入口 |
@@ -36,7 +36,7 @@
 | `assets/fourmeme-quote-source-*.js` | 1.41KB | FourMeme 内盘询价，按需加载 |
 | `assets/openfour-quote-source-*.js` | 1.56KB | OpenFour 内盘询价，按需加载 |
 | `assets/flap-quote-source-*.js` | 1.38KB | Flap 内盘询价，按需加载 |
-| `assets/ccip-*.js` | 1.36KB | viem 链上读取辅助 chunk，动态加载 |
+| `assets/ccip-*.js` | 1.37KB | viem 链上读取辅助 chunk，动态加载 |
 | `assets/pancake-v2-adapter-*.js` | 0.29KB | PancakeSwap V2 adapter 入口，按需加载 |
 | `assets/pancake-v3-adapter-*.js` | 0.30KB | PancakeSwap V3 adapter 入口，按需加载 |
 | `assets/uniswap-v2-adapter-*.js` | 0.33KB | Uniswap V2 adapter 入口，按需加载 |
@@ -44,7 +44,7 @@
 | `assets/v2-adapter-base-*.js` | 1.86KB | 流动性 V2 adapter 基础逻辑，按需加载 |
 | `assets/v3-adapter-base-*.js` | 3.08KB | 流动性 V3 adapter 基础逻辑，按需加载 |
 | `assets/LiquidityPage-*.js` | 12.85KB | 流动性页面编排，按路由加载；撤出/领取操作卡已拆成按需 chunk，当前低于 15KB 预算线 |
-| `assets/AddLiquidityPanel-*.js` | 2.90KB | 添加流动性表单与 V3 简化区间 UI，进入添加 tab 后加载 |
+| `assets/AddLiquidityPanel-*.js` | 2.91KB | 添加流动性表单与 V3 简化区间 UI，进入添加 tab 后加载 |
 | `assets/RemoveLiquidityCard-*.js` | 1.09KB | 撤出流动性、领取收益和移除比例 UI，查到可管理仓位后加载 |
 | `assets/v3-auto-amounts-*.js` | 0.60KB | V3 总预算/双币数量自动拆分计算，输入时按需加载 |
 | `assets/ticks-*.js` | 0.96KB | V3 TickMath 与 liquidity 金额换算，协议 adapter 或 V3 自动金额需要时加载 |
@@ -53,7 +53,7 @@
 
 | 项目 | 目标 | 当前状态 |
 | --- | ---: | --- |
-| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 145.54KB gzip |
+| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 145.51KB gzip |
 | 初始 CSS | `<= 30KB gzip` | 通过 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
 | 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 12.85KB |
@@ -81,7 +81,7 @@
 - Handler 池子类型不做 TTL cache；首屏 idle、选币或导入自定义代币后，只对上下币非常用 token 条件触发一次，常用代币不参与内盘判断，但不破坏私募币自动校正和退出内盘模式。
 - Swap 的选币总事件已统一为 `selection-orchestrator`，在 `requestIdleCallback` / timeout fallback 中一次性读取 Handler pool kind、余额和缺失 metadata；RouteFi 模式确认后再由 `routefi:init` 合并 seed quote 与测税前置 quote，可复用测税前置 quote 的场景不再额外发 seed quote。
 - 默认 gas price 通过 `requestIdleCallback` 在首屏 idle 阶段预热一次，使用统一 public read client 读取并按链缓存；gas/fee data 属于普通 RPC，不进入 Multicall3。
-- 多 RPC 节点启动测速只执行一次，目标总预算约 1500ms；公共 RPC 保留在 `src/config/chains.ts`，额外 HTTP/WSS endpoint 和 NodeReal key 统一在 `src/config/node.ts` 按 `chainId` 配置，并可纳入启动时已注入且只读可用的钱包 provider。
+- 多 RPC 节点启动测速只执行一次，目标总预算约 1500ms；公共 RPC 保留在 `src/config/chains.ts`，额外 HTTP/WSS endpoint 和 NodeReal key 统一在 `src/config/node.ts` 按 `chainId` 配置；每个 NodeReal key 必须单独声明支持的 `http` / `wss` transport，其中 `http` 表示 HTTPS JSON-RPC endpoint，并可纳入启动时已注入且只读可用的钱包 provider。
 - 交易明细的现价刷新进度环使用 SVG + CSS 动画，不使用定时 setState 推动进度。
 - 兑换路径的协议箭头使用内联 SVG 和本地池图标；FSTSwap/OpenFour 新图标作为静态 public 资源引用，不进入 JS bundle。
 - RoutePath 只有遇到路径未知地址时才动态加载 token metadata 解析逻辑，常规符号路径不拉取该 chunk。

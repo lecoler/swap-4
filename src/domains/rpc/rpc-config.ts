@@ -1,5 +1,5 @@
 import { getChain } from '../../config/chains';
-import { getRpcNodeConfig } from '../../config/node';
+import { getRpcNodeConfig, type NodeRealNodeConfig } from '../../config/node';
 import { getNodeRealRpcUrl, type NodeRealTransport } from './nodereal';
 
 export type RpcEndpointKind = 'http' | 'wss' | 'injected';
@@ -26,9 +26,13 @@ function uniqueEndpoints(endpoints: RpcEndpointConfig[]): RpcEndpointConfig[] {
   return output;
 }
 
-function buildNodeRealEndpoints(chainId: number, keys: string[], transports: NodeRealTransport[]): RpcEndpointConfig[] {
-  return keys.flatMap((key) =>
-    transports.flatMap((transport) => {
+function buildNodeRealEndpoints(chainId: number, nodes: readonly NodeRealNodeConfig[]): RpcEndpointConfig[] {
+  return nodes.flatMap(({ key, transports }) => {
+    const validTransports = transports.filter(
+      (transport): transport is NodeRealTransport => transport === 'http' || transport === 'wss',
+    );
+
+    return validTransports.flatMap((transport) => {
       const url = getNodeRealRpcUrl({ chainId, key, transport });
       if (!url) return [];
       return [{
@@ -39,19 +43,16 @@ function buildNodeRealEndpoints(chainId: number, keys: string[], transports: Nod
         label: `NodeReal ${transport.toUpperCase()}`,
         url,
       }];
-    }),
-  );
+    });
+  });
 }
 
 export function getConfiguredRpcEndpoints(chainId: number): RpcEndpointConfig[] {
   const chain = getChain(chainId);
   const nodeConfig = getRpcNodeConfig(chainId);
-  const nodeRealTransports = nodeConfig.nodeRealTransports.filter(
-    (transport): transport is NodeRealTransport => transport === 'http' || transport === 'wss',
-  );
 
   const endpoints: RpcEndpointConfig[] = [
-    ...buildNodeRealEndpoints(chainId, [...nodeConfig.nodeRealKeys], nodeRealTransports),
+    ...buildNodeRealEndpoints(chainId, nodeConfig.nodeReal),
     ...nodeConfig.httpUrls.map((url, index) => ({
       id: `configured:${chainId}:http:${index}`,
       chainId,
