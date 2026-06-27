@@ -81,7 +81,7 @@
 3. `perf: defer first screen idle rpc`
 4. `perf: lazy load internal swap mode modules`
 5. `perf: lazy load quote details`
-6. `perf: defer token risk client creation`
+6. `perf: lazy load token risk client`
 7. `refactor: split swap page effects`，仅在前 6 个任务稳定后执行
 8. `docs: update performance and event docs`
 
@@ -129,10 +129,7 @@ import { resolve } from 'node:path';
 
 const targetUrl = process.env.FIRST_SCREEN_URL ?? 'http://127.0.0.1:4173/';
 const outputPath = resolve('.tmp/first-screen-load-latest.json');
-
-function now() {
-  return Number(performance.now().toFixed(1));
-}
+const MULTICALL3_AGGREGATE3_SELECTOR = '0x82ad56cb';
 
 function parseJsonRpc(postData) {
   if (!postData) return [];
@@ -141,11 +138,16 @@ function parseJsonRpc(postData) {
     const items = Array.isArray(body) ? body : [body];
     return items
       .filter((item) => item && typeof item === 'object' && typeof item.method === 'string')
-      .map((item) => ({
-        method: item.method,
-        to: typeof item.params?.[0]?.to === 'string' ? item.params[0].to : undefined,
-        data: typeof item.params?.[0]?.data === 'string' ? item.params[0].data : undefined,
-      }));
+      .map((item) => {
+        const to = typeof item.params?.[0]?.to === 'string' ? item.params[0].to : undefined;
+        const data = typeof item.params?.[0]?.data === 'string' ? item.params[0].data : undefined;
+        return {
+          method: item.method,
+          to,
+          data,
+          isAggregate3: item.method === 'eth_call' && data?.toLowerCase().startsWith(MULTICALL3_AGGREGATE3_SELECTOR),
+        };
+      });
   } catch {
     return [];
   }
@@ -153,11 +155,6 @@ function parseJsonRpc(postData) {
 
 function isLocalRequest(url) {
   return url.startsWith('http://127.0.0.1:4173') || url.startsWith('http://localhost:4173');
-}
-
-function isRpcRequest(request) {
-  const postData = request.postData();
-  return parseJsonRpc(postData).length > 0;
 }
 
 async function runProfile(name, contextOptions) {
@@ -223,7 +220,10 @@ async function runProfile(name, contextOptions) {
       bodyWidth: document.body.scrollWidth,
       viewportWidth: window.innerWidth,
       headingText: document.querySelector('h1')?.textContent ?? '',
-      ctaText: document.querySelector('button[type="submit"]')?.textContent ?? '',
+      ctaText:
+        document.querySelector('button.swap-cta .app-button-content')?.textContent?.trim() ??
+        document.querySelector('button.swap-cta')?.textContent?.trim() ??
+        '',
     };
   });
 
@@ -243,6 +243,9 @@ async function runProfile(name, contextOptions) {
     headingVisibleWallMs,
     loadWallMs,
     paint: performanceData.paints,
+    firstPaintMs: performanceData.paints.find((item) => item.name === 'first-paint')?.startTime ?? null,
+    firstContentfulPaintMs:
+      performanceData.paints.find((item) => item.name === 'first-contentful-paint')?.startTime ?? null,
     requests: {
       total: requests.length,
       local: localRequests.length,
@@ -552,7 +555,7 @@ git commit -m "feat: add delayed idle scheduler"
 
 **Files:**
 
-- Modify: `src/features/swap/page/swap-page-constants.ts`
+- Create: `src/shared/scheduler/idle-timing.ts`
 - Modify: `src/features/swap/page/swap-page-helpers.ts`
 - Modify: `src/app/layout/AppShell.tsx`
 - Modify: `tests/unit/swap-page-helpers.test.ts`
@@ -643,18 +646,20 @@ Expected:
 
 ### Step 4: 实现常量和调用点
 
-修改 `src/features/swap/page/swap-page-constants.ts`：
+新增 `src/shared/scheduler/idle-timing.ts`：
 
 ```ts
 export const FIRST_SCREEN_IDLE_MIN_DELAY_MS = 800;
 ```
 
+这个常量被 `AppShell` 和 Swap selection idle 同时使用，必须放在 `shared`，不要让 `app/layout` 反向依赖 `features/swap/page`。
+
 修改 `src/features/swap/page/swap-page-helpers.ts`：
 
 ```ts
 import { requestDelayedRefreshIdleCallback } from '../../../shared/scheduler/global-refresh-scheduler';
+import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../../../shared/scheduler/idle-timing';
 import {
-  FIRST_SCREEN_IDLE_MIN_DELAY_MS,
   SEED_QUOTE_FALLBACK_DELAY_MS,
   SEED_QUOTE_IDLE_TIMEOUT_MS,
 } from './swap-page-constants';
@@ -673,8 +678,8 @@ export function scheduleSelectionOrchestratorIdle(callback: () => void): () => v
 修改 `src/app/layout/AppShell.tsx`：
 
 ```ts
-import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../../features/swap/page/swap-page-constants';
 import { requestDelayedRefreshIdleCallback } from '../../shared/scheduler/global-refresh-scheduler';
+import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../../shared/scheduler/idle-timing';
 ```
 
 gas preload effect 改为：
@@ -729,7 +734,7 @@ Expected:
 ### Step 7: Commit
 
 ```bash
-git add src/shared/scheduler/global-refresh-scheduler.ts src/features/swap/page/swap-page-constants.ts src/features/swap/page/swap-page-helpers.ts src/app/layout/AppShell.tsx tests/unit/global-refresh-scheduler.test.ts tests/unit/swap-page-helpers.test.ts tests/unit/app-shell.test.tsx docs/archive/temporary/temp-dev-event-timer-aggregate3.md
+git add src/shared/scheduler/global-refresh-scheduler.ts src/shared/scheduler/idle-timing.ts src/features/swap/page/swap-page-helpers.ts src/app/layout/AppShell.tsx tests/unit/global-refresh-scheduler.test.ts tests/unit/swap-page-helpers.test.ts tests/unit/app-shell.test.tsx docs/archive/temporary/temp-dev-event-timer-aggregate3.md
 git commit -m "perf: defer first screen idle rpc"
 ```
 
@@ -1030,7 +1035,7 @@ details={
 注意：
 
 - `showDetails={showSwapDetails}` 保持不变；
-- `details` 为 `null` 时，`SwapPanel` 需要能正常渲染空详情。如果现有 `SwapPanel` 不接受空 details，先改 `SwapPanel` 的类型为 `details?: ComponentChildren`；
+- 当前 `SwapPanelProps.details` 已经是可选 `ComponentChildren`，`details` 为 `null` 时应正常渲染空详情，不需要改 `SwapPanel` 类型；
 - 不改变 `QuoteDetails` 本身测试，`tests/unit/quote-details.test.tsx` 继续保留直接渲染。
 
 ### Step 4: 验证
@@ -1057,7 +1062,7 @@ git add src/features/swap/page/SwapPage.tsx tests/unit/swap-page.test.tsx
 git commit -m "perf: lazy load quote details"
 ```
 
-## Task 6: GoPlus 风险客户端延后创建
+## Task 6: GoPlus 风险客户端动态加载
 
 **Files:**
 
@@ -1070,16 +1075,16 @@ git commit -m "perf: lazy load quote details"
 
 需要覆盖：
 
-- 常用代币不创建 client；
-- native token 不创建 client；
-- 命中 risk cache 不创建 client；
-- 非常用 ERC20 且 cache miss 时才创建 client；
+- 常用代币不触发 `getClient()`；
+- native token 不触发 `getClient()`；
+- 命中 risk cache 不触发 `getClient()`；
+- 非常用 ERC20 且 cache miss 时才触发 `getClient()`；
 - token 变化时仍遵守 ignore guard，避免过期请求写回。
 
 测试结构建议：
 
 ```ts
-it('does not create GoPlus client for common tokens', async () => {
+it('does not load GoPlus client for common tokens', async () => {
   const getClient = vi.fn();
   renderHook(() => useTokenRisk({ chainId: 56, token: commonToken, getClient }));
 
@@ -1116,7 +1121,7 @@ Expected:
 export function useTokenRisk(input: {
   chainId: number;
   token?: Token;
-  getClient: () => GoPlusClient;
+  getClient: () => Promise<GoPlusClient>;
 }): {
   risk: TokenRiskSummary | undefined;
   loading: boolean;
@@ -1127,8 +1132,25 @@ export function useTokenRisk(input: {
 
 ```ts
 setLoading(true);
-const client = input.getClient();
-client
+input
+  .getClient()
+  .then((client) => client.getTokenSecurity(input.chainId, input.token.address))
+  .then((payload) => {
+    setCachedRisk(riskKey, payload);
+    if (!ignore) setRisk(summarizeTokenRisk(payload));
+  })
+  .catch(() => {
+    if (!ignore) setRisk(summarizeTokenRisk(null));
+  })
+  .finally(() => {
+    if (!ignore) setLoading(false);
+  });
+```
+
+不要保留旧写法：
+
+```ts
+input.client
   .getTokenSecurity(input.chainId, input.token.address)
   ...
 ```
@@ -1141,20 +1163,28 @@ effect dependency 改为：
 
 ### Step 4: 修改 SwapPage
 
-`SwapPage.tsx` 顶层移除：
+`SwapPage.tsx` 顶层移除运行时 import：
 
 ```ts
-const goPlus = new GoPlusClient(env.riskApiBaseUrl);
+import { GoPlusClient } from '../../../domains/risk/goplus';
 ```
 
-组件内新增：
+如需要类型，改成 type-only import：
 
 ```ts
-const goPlusRef = useRef<GoPlusClient>();
+import type { GoPlusClient } from '../../../domains/risk/goplus';
+```
+
+组件内新增动态 import factory：
+
+```ts
+const goPlusPromiseRef = useRef<Promise<GoPlusClient>>();
 const getGoPlusClient = useMemo(
-  () => () => {
-    goPlusRef.current ??= new GoPlusClient(env.riskApiBaseUrl);
-    return goPlusRef.current;
+  () => async () => {
+    goPlusPromiseRef.current ??= import('../../../domains/risk/goplus').then(({ GoPlusClient }) => {
+      return new GoPlusClient(env.riskApiBaseUrl);
+    });
+    return goPlusPromiseRef.current;
   },
   [],
 );
@@ -1175,23 +1205,7 @@ const { risk: tokenOutRisk, loading: tokenOutRiskLoading } = useTokenRisk({
 });
 ```
 
-如果 build 后 `goplus.ts` 仍在主包，并且压包效果不明显，再做第二阶段动态 import：
-
-```ts
-type GoPlusClientInstance = InstanceType<typeof import('../../../domains/risk/goplus').GoPlusClient>;
-const goPlusPromiseRef = useRef<Promise<GoPlusClientInstance>>();
-const getGoPlusClient = useMemo(
-  () => async () => {
-    goPlusPromiseRef.current ??= import('../../../domains/risk/goplus').then(({ GoPlusClient }) => {
-      return new GoPlusClient(env.riskApiBaseUrl);
-    });
-    return goPlusPromiseRef.current;
-  },
-  [],
-);
-```
-
-这会把 `useTokenRisk()` 改成 async factory，改动更大，因此第一阶段先用同步 factory。
+这样 `goplus.ts` 不再通过 `SwapPage` 静态进入主包，只有非常用 token 风险检测实际发生时才加载。
 
 ### Step 5: 验证
 
@@ -1206,13 +1220,13 @@ Expected:
 
 - 常用代币不创建 client；
 - 非常用 token 仍能查风险；
-- 首屏不会顶层创建 GoPlus client。
+- 首屏不会顶层创建或静态加载 GoPlus client。
 
 ### Step 6: Commit
 
 ```bash
 git add src/features/swap/page/use-token-risk.ts src/features/swap/page/SwapPage.tsx tests/unit/token-risk.test.ts tests/unit/swap-page.test.tsx
-git commit -m "perf: defer token risk client creation"
+git commit -m "perf: lazy load token risk client"
 ```
 
 ## Task 7: 复测并决定是否延后 startRpcSelection
@@ -1232,6 +1246,13 @@ git commit -m "perf: defer token risk client creation"
 - 有已保存钱包时必须保持立即恢复，不延后。
 
 ### 可选实现方案
+
+使用 Task 3 新增的 shared 常量：
+
+```ts
+import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../../shared/scheduler/idle-timing';
+import { requestDelayedRefreshIdleCallback } from '../../shared/scheduler/global-refresh-scheduler';
+```
 
 增加判断：
 
