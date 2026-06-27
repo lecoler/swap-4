@@ -2,14 +2,7 @@ import { logDevEvent } from '../../shared/debug/dev-event-log';
 import type { RpcEndpointConfig } from './rpc-config';
 import { getConfiguredRpcEndpoints } from './rpc-config';
 
-interface Eip1193ReadProvider {
-  request(input: { method: string; params?: unknown[] }): Promise<unknown>;
-  on?: (event: string, listener: (...args: unknown[]) => void) => void;
-  removeListener?: (event: string, listener: (...args: unknown[]) => void) => void;
-}
-
 export interface RuntimeRpcEndpoint extends RpcEndpointConfig {
-  provider?: Eip1193ReadProvider;
   disabled?: boolean;
 }
 
@@ -25,7 +18,6 @@ const PROBE_TIMEOUT_MS = 1_200;
 const GLOBAL_SELECTION_TIMEOUT_MS = 1_500;
 const selectionPromises = new Map<number, Promise<RuntimeRpcEndpoint[]>>();
 const selectedEndpoints = new Map<number, RuntimeRpcEndpoint[]>();
-const invalidationAttachedProviders = new WeakSet<Eip1193ReadProvider>();
 
 function serializeEndpoint(endpoint: RuntimeRpcEndpoint) {
   return {
@@ -182,61 +174,23 @@ async function probeWss(endpoint: RuntimeRpcEndpoint, expectedChainId: number): 
   }
 }
 
-async function probeInjected(endpoint: RuntimeRpcEndpoint, expectedChainId: number): Promise<RpcProbeResult> {
-  const startedAt = now();
-  try {
-    const chainId = parseChainId(await endpoint.provider?.request({ method: 'eth_chainId' }));
-    if (chainId !== expectedChainId) throw new Error(`chain mismatch ${chainId ?? 'unknown'}`);
-    const block = await endpoint.provider?.request({ method: 'eth_blockNumber' });
-    return { endpoint, ok: true, latencyMs: now() - startedAt, blockNumber: parseBlockNumber(block) };
-  } catch (error) {
-    return { endpoint, ok: false, latencyMs: now() - startedAt, error: error instanceof Error ? error.message : String(error) };
-  }
-}
-
 export async function probeRpcEndpoint(endpoint: RuntimeRpcEndpoint, expectedChainId: number): Promise<RpcProbeResult> {
-  if (endpoint.kind === 'injected') return probeInjected(endpoint, expectedChainId);
   if (endpoint.kind === 'wss') return probeWss(endpoint, expectedChainId);
   return probeHttp(endpoint, expectedChainId);
 }
 
-function buildCandidates(chainId: number, injectedProvider?: Eip1193ReadProvider): RuntimeRpcEndpoint[] {
-  const configured: RuntimeRpcEndpoint[] = getConfiguredRpcEndpoints(chainId);
-  if (!injectedProvider) return configured;
-  return [
-    {
-      id: `injected:${chainId}`,
-      chainId,
-      kind: 'injected',
-      source: 'injected',
-      label: 'Injected Wallet',
-      provider: injectedProvider,
-    },
-    ...configured,
-  ];
-}
-
-function attachInjectedInvalidation(endpoints: RuntimeRpcEndpoint[]): void {
-  endpoints.forEach((endpoint) => {
-    if (endpoint.kind !== 'injected' || !endpoint.provider?.on || invalidationAttachedProviders.has(endpoint.provider)) return;
-    const disableEndpoint = () => {
-      endpoint.disabled = true;
-    };
-    endpoint.provider.on('chainChanged', disableEndpoint);
-    endpoint.provider.on('disconnect', disableEndpoint);
-    invalidationAttachedProviders.add(endpoint.provider);
-  });
+function buildCandidates(chainId: number): RuntimeRpcEndpoint[] {
+  return getConfiguredRpcEndpoints(chainId);
 }
 
 export function startRpcSelection(input: {
   chainId: number;
-  injectedProvider?: Eip1193ReadProvider;
 }): Promise<RuntimeRpcEndpoint[]> {
   const existing = selectionPromises.get(input.chainId);
   if (existing) return existing;
 
   const startedAt = now();
-  const candidates = buildCandidates(input.chainId, input.injectedProvider);
+  const candidates = buildCandidates(input.chainId);
   const promise = Promise.race([
     Promise.all(candidates.map((endpoint) => probeRpcEndpoint(endpoint, input.chainId))),
     timeoutPromise<RpcProbeResult[]>(GLOBAL_SELECTION_TIMEOUT_MS, 'RPC selection timeout'),
@@ -246,7 +200,7 @@ export function startRpcSelection(input: {
         .filter((result) => result.ok)
         .sort((a, b) => a.latencyMs - b.latencyMs)
         .map((result) => result.endpoint);
-      const fallbackEndpoints = candidates.filter((endpoint) => endpoint.kind !== 'injected');
+      const fallbackEndpoints = candidates;
       const nextEndpoints = successful.length ? successful : fallbackEndpoints;
       logRpcSelection({
         chainId: input.chainId,
@@ -258,7 +212,7 @@ export function startRpcSelection(input: {
       return nextEndpoints;
     })
     .catch((error) => {
-      const fallbackEndpoints = candidates.filter((endpoint) => endpoint.kind !== 'injected');
+      const fallbackEndpoints = candidates;
       logRpcSelectionFallback({
         chainId: input.chainId,
         candidates,
@@ -269,7 +223,6 @@ export function startRpcSelection(input: {
       return fallbackEndpoints;
     })
     .then((nextEndpoints) => {
-      attachInjectedInvalidation(nextEndpoints);
       selectedEndpoints.set(input.chainId, nextEndpoints);
       // 只在启动阶段测速一次；后续 viem fallback 负责故障切换，不做持续 ranking。
       return nextEndpoints;

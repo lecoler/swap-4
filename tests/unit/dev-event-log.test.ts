@@ -72,4 +72,16 @@ describe('dev event log', () => {
       expect.objectContaining({ tokenCount: 2 }),
     );
   });
+
+  it('supports wallet diagnostics scope', () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+
+    logDevEvent('wallet', 'provider:detected', { count: 1 });
+
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:wallet]',
+      'provider:detected',
+      expect.objectContaining({ count: 1 }),
+    );
+  });
 });

@@ -1,10 +1,9 @@
 import type { FinalQuote, TxPayload } from '../routefi/types';
-import { createPublicClient, custom } from 'viem';
 import { createSelectedWalletClient } from './wallet-client';
 import type { WalletState } from './wallet-types';
-import { getChain, toViemChain } from '../../config/chains';
 import { submitAtomicBatchIfAvailable } from './tx-batch';
 import { applyGasOverridesToTx, type GasSpeedOverrides } from './gas-overrides';
+import { createPublicReadClient } from '../rpc/public-read-client';
 
 interface SubmitTxOptions {
   gasOverrides?: GasSpeedOverrides;
@@ -79,9 +78,6 @@ export async function submitBatchedFinalQuote(
 }
 
 export async function waitForSubmittedTxReceipt(state: WalletState, hash: `0x${string}`): Promise<SubmittedTxReceipt> {
-  const client = createPublicClient({
-    chain: toViemChain(getChain(state.chainId)),
-    transport: custom(state.provider),
-  });
+  const client = createPublicReadClient(state.chainId);
   return client.waitForTransactionReceipt({ hash });
 }

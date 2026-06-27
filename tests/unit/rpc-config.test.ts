@@ -83,24 +83,4 @@ describe('rpc configuration', () => {
     expect(result.blockNumber).toBe(16n);
   });
 
-  it('probes injected wallet provider without requesting accounts', async () => {
-    const request = vi.fn(async ({ method }: { method: string }) => {
-      if (method === 'eth_chainId') return '0x38';
-      if (method === 'eth_blockNumber') return '0x20';
-      throw new Error(method);
-    });
-
-    const result = await probeRpcEndpoint({
-      id: 'injected:test',
-      chainId: 56,
-      kind: 'injected',
-      source: 'injected',
-      label: 'Injected',
-      provider: { request },
-    }, 56);
-
-    expect(result.ok).toBe(true);
-    expect(result.blockNumber).toBe(32n);
-    expect(request).not.toHaveBeenCalledWith(expect.objectContaining({ method: 'eth_requestAccounts' }));
-  });
 });

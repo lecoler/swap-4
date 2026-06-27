@@ -17,11 +17,16 @@ export interface Eip1193Provider {
   providers?: Eip1193Provider[];
 }
 
+export type WalletProviderSource = 'namespace' | 'eip6963' | 'window-ethereum';
+
 export interface WalletTarget {
   id: WalletId;
   label: string;
   provider: Eip1193Provider;
   injected: boolean;
+  source?: WalletProviderSource;
+  rdns?: string;
+  eip6963Name?: string;
   mobileExchangeApp?: boolean;
   extension?: boolean;
 }

@@ -40,7 +40,7 @@ describe('wallet provider detection', () => {
       },
     });
 
-    expect(wallets.map((wallet) => wallet.id)).toEqual(['tokenpocket', 'metamask', 'injected']);
+    expect(wallets.map((wallet) => wallet.id)).toEqual(['tokenpocket', 'injected']);
   });
 
   it('deduplicates TokenPocket when namespace and window.ethereum expose different provider objects', () => {
@@ -58,25 +58,52 @@ describe('wallet provider detection', () => {
     expect(wallet.id).toBe('okx');
   });
 
-  it('detects Binance from namespace', () => {
-    const [wallet] = detectWalletProviders({ BinanceChain: provider() });
+  it('uses binancew3w.ethereum as the Binance DApp browser provider', () => {
+    const binancew3wProvider = provider({ isBinanceWallet: true });
+
+    const [wallet] = detectWalletProviders({ binancew3w: { ethereum: binancew3wProvider } });
 
     expect(wallet.id).toBe('binance');
+    expect(wallet.label).toBe('Binance Web3 Wallet');
+    expect(wallet.provider).toBe(binancew3wProvider);
+    expect(wallet.source).toBe('namespace');
   });
 
-  it('detects Gate from namespace', () => {
-    const [wallet] = detectWalletProviders({ gatewallet: { ethereum: provider() } });
+  it('does not register legacy BinanceChain without the documented binancew3w provider', () => {
+    const wallets = detectWalletProviders({ BinanceChain: provider({ isBinance: true }) } as never);
 
-    expect(wallet.id).toBe('gate');
+    expect(wallets.some((item) => item.id === 'binance')).toBe(false);
   });
 
-  it('returns multiple providers for explicit selection', () => {
+  it('does not classify generic ethereum providers as Binance without binancew3w', () => {
     const wallets = detectWalletProviders({
-      ethereum: {
-        request: async <T = unknown>() => '0x1' as T,
-        providers: [provider({ isMetaMask: true }), provider({ isOkxWallet: true })],
-      },
+      ethereum: provider({ isBinanceWallet: true }),
     });
+
+    expect(wallets.some((wallet) => wallet.id === 'binance')).toBe(false);
+  });
+
+  it('does not register undocumented Gate namespace as a dedicated wallet', () => {
+    const wallets = detectWalletProviders({ gatewallet: { ethereum: provider({ isGateWallet: true }) } } as never);
+
+    expect(wallets.some((wallet) => wallet.id === 'gate')).toBe(false);
+  });
+
+  it('uses EIP-6963 providers for explicit selection', () => {
+    const metamaskProvider = provider({ isMetaMask: true });
+    const okxProvider = provider({ isOkxWallet: true });
+    const wallets = detectWalletProviders({
+      ethereum: provider(),
+    }, [
+      {
+        info: { uuid: '1', name: 'MetaMask', icon: '', rdns: 'io.metamask' },
+        provider: metamaskProvider,
+      },
+      {
+        info: { uuid: '2', name: 'OKX Wallet', icon: '', rdns: 'com.okx.wallet' },
+        provider: okxProvider,
+      },
+    ]);
 
     expect(wallets.map((wallet) => wallet.id)).toEqual(['metamask', 'okx', 'injected']);
   });

@@ -6,27 +6,21 @@ describe('rpc selector', () => {
     clearRpcSelectionForTests();
   });
 
-  it('disables an injected read endpoint after wallet chain changes', async () => {
-    const listeners = new Map<string, () => void>();
-    const provider = {
-      request: vi.fn(async ({ method }: { method: string }) => {
-        if (method === 'eth_chainId') return '0x38';
-        if (method === 'eth_blockNumber') return '0x123';
-        return undefined;
-      }),
-      on: vi.fn((event: string, listener: () => void) => {
-        listeners.set(event, listener);
-      }),
-    };
+  it('does not include injected wallet endpoints in selected RPC endpoints', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(JSON.stringify([
+          { id: 1, result: '0x38' },
+          { id: 2, result: '0x123' },
+        ]), { status: 200 }),
+      ),
+    );
 
-    await startRpcSelection({ chainId: 56, injectedProvider: provider });
-    const [endpoint] = getSelectedRpcEndpoints(56);
+    await startRpcSelection({ chainId: 56 });
+    const endpoints = getSelectedRpcEndpoints(56);
 
-    expect(endpoint.kind).toBe('injected');
-    expect(endpoint.disabled).toBeFalsy();
-
-    listeners.get('chainChanged')?.();
-
-    expect(endpoint.disabled).toBe(true);
+    expect(endpoints.length).toBeGreaterThan(0);
+    expect(endpoints.some((endpoint) => endpoint.id.startsWith('injected:'))).toBe(false);
   });
 });

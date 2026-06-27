@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
 import { requestDelayedRefreshIdleCallback } from '../../shared/scheduler/global-refresh-scheduler';
 import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../../shared/scheduler/idle-timing';
-import { getCachedDefaultGasPriceWei, loadDefaultGasPriceWei } from './gas-price-cache';
+import { getCachedWalletGasPriceWei, loadWalletGasPriceWei } from './wallet-gas-price';
 import {
   type GasSpeedKey,
   getGasSpeedOptions,
@@ -23,14 +23,14 @@ export function useGasSpeedSettings(input: UseGasSpeedSettingsInput) {
     getStoredGasSpeedKey(input.chainId, input.storage),
   );
   const [defaultGasPriceWei, setDefaultGasPriceWei] = useState<string | undefined>(() =>
-    getCachedDefaultGasPriceWei(input.chainId),
+    getCachedWalletGasPriceWei(input.wallet),
   );
   const [gasLoading, setGasLoading] = useState(false);
 
   const refreshDefaultGasPrice = useCallback(async () => {
     setGasLoading(true);
     try {
-      setDefaultGasPriceWei(await loadDefaultGasPriceWei({ chainId: input.chainId, wallet: input.wallet }));
+      setDefaultGasPriceWei(input.wallet ? await loadWalletGasPriceWei(input.wallet) : undefined);
     } catch {
       // 节点 gas 查询失败时不阻断设置弹层；选择默认会回退为不主动传 gas 参数。
       setDefaultGasPriceWei(undefined);
@@ -41,15 +41,22 @@ export function useGasSpeedSettings(input: UseGasSpeedSettingsInput) {
 
   useEffect(() => {
     setSelectedGasSpeed(getStoredGasSpeedKey(input.chainId, input.storage));
-    setDefaultGasPriceWei(getCachedDefaultGasPriceWei(input.chainId));
-  }, [input.chainId, input.storage]);
+    setDefaultGasPriceWei(getCachedWalletGasPriceWei(input.wallet));
+  }, [input.chainId, input.storage, input.wallet]);
 
   useEffect(() => {
+    if (!input.wallet) {
+      setDefaultGasPriceWei(undefined);
+      setGasLoading(false);
+      return;
+    }
+
+    const wallet = input.wallet;
     let active = true;
     const refresh = async () => {
       setGasLoading(true);
       try {
-        const gasPriceWei = await loadDefaultGasPriceWei({ chainId: input.chainId, wallet: input.wallet });
+        const gasPriceWei = await loadWalletGasPriceWei(wallet);
         if (active) setDefaultGasPriceWei(gasPriceWei);
       } catch {
         if (active) setDefaultGasPriceWei(undefined);

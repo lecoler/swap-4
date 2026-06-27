@@ -6,7 +6,7 @@ import { clearQuoteCache } from '../../src/features/swap/quote/quote-cache';
 import { storeTokenSelection } from '../../src/features/swap/core/token-selection';
 import { saveCustomToken } from '../../src/domains/tokens/custom-tokens';
 import { isPricePoolKindsReadyForSwap, SwapPage } from '../../src/pages/swap/SwapPage';
-import { supportsAtomicBatch } from '../../src/domains/wallet/eip5792';
+import { loadAtomicBatchSupport } from '../../src/domains/wallet/wallet-capabilities-cache';
 import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx, waitForSubmittedTxReceipt } from '../../src/domains/wallet/transactions';
 import { requestQuoteFromRegistry } from '../../src/domains/quotes/quote-polling';
 import { executeAggregateReadPlan } from '../../src/domains/rpc/aggregate-read-plan';
@@ -39,11 +39,11 @@ const handlerPricesMock = vi.hoisted(() => vi.fn());
 const aggregateReadPlanMock = vi.hoisted(() => vi.fn());
 
 const gasPriceCacheMock = vi.hoisted(() => ({
-  getCachedDefaultGasPriceWei: vi.fn(),
-  loadDefaultGasPriceWei: vi.fn(),
+  getCachedWalletGasPriceWei: vi.fn(),
+  loadWalletGasPriceWei: vi.fn(),
 }));
 
-vi.mock('../../src/domains/wallet/gas-price-cache', () => gasPriceCacheMock);
+vi.mock('../../src/domains/wallet/wallet-gas-price', () => gasPriceCacheMock);
 
 vi.mock('../../src/domains/wallet/transactions', () => ({
   submitApproveTx: vi.fn(async () => `0x${'1'.repeat(64)}`),
@@ -55,8 +55,8 @@ vi.mock('../../src/domains/wallet/transactions', () => ({
   waitForSubmittedTxReceipt: vi.fn(async () => undefined),
 }));
 
-vi.mock('../../src/domains/wallet/eip5792', () => ({
-  supportsAtomicBatch: vi.fn(async () => false),
+vi.mock('../../src/domains/wallet/wallet-capabilities-cache', () => ({
+  loadAtomicBatchSupport: vi.fn(async () => false),
 }));
 
 vi.mock('../../src/domains/quotes/quote-polling', async (importOriginal) => {
@@ -566,8 +566,8 @@ describe('SwapPage quote timing', () => {
     window.localStorage.clear();
     clearTxNotifications();
     clearQuoteCache();
-    vi.mocked(supportsAtomicBatch).mockClear();
-    vi.mocked(supportsAtomicBatch).mockResolvedValue(false);
+    vi.mocked(loadAtomicBatchSupport).mockClear();
+    vi.mocked(loadAtomicBatchSupport).mockResolvedValue(false);
     vi.mocked(submitApproveTx).mockClear();
     vi.mocked(submitBatchedFinalQuote).mockClear();
     vi.mocked(submitSwapTx).mockClear();
@@ -587,10 +587,10 @@ describe('SwapPage quote timing', () => {
         balanceTokens.map((token) => [`${token.chainId}:${token.address.toLowerCase()}`, { raw: 10n, formatted: '10' }]),
       ),
     );
-    gasPriceCacheMock.getCachedDefaultGasPriceWei.mockReset();
-    gasPriceCacheMock.getCachedDefaultGasPriceWei.mockReturnValue(undefined);
-    gasPriceCacheMock.loadDefaultGasPriceWei.mockReset();
-    gasPriceCacheMock.loadDefaultGasPriceWei.mockResolvedValue('100000000');
+    gasPriceCacheMock.getCachedWalletGasPriceWei.mockReset();
+    gasPriceCacheMock.getCachedWalletGasPriceWei.mockReturnValue(undefined);
+    gasPriceCacheMock.loadWalletGasPriceWei.mockReset();
+    gasPriceCacheMock.loadWalletGasPriceWei.mockResolvedValue('100000000');
     vi.mocked(requestQuoteFromRegistry).mockReset();
     vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) =>
       mockQuoteResult(context, options.requestKey),
@@ -1665,7 +1665,7 @@ describe('SwapPage quote timing', () => {
   });
 
   it('uses EIP-5792 batch submission when wallet supports atomic batch', async () => {
-    vi.mocked(supportsAtomicBatch).mockResolvedValue(true);
+    vi.mocked(loadAtomicBatchSupport).mockResolvedValue(true);
     const approvalFinalQuote: FinalQuote = {
       finalQuoteId: 'fq_1',
       needApprove: true,
@@ -1715,7 +1715,7 @@ describe('SwapPage quote timing', () => {
   });
 
   it('splits approve and swap when gas saving setting is off even if wallet supports atomic batch', async () => {
-    vi.mocked(supportsAtomicBatch).mockResolvedValue(true);
+    vi.mocked(loadAtomicBatchSupport).mockResolvedValue(true);
     const approvalFinalQuote: FinalQuote = {
       finalQuoteId: 'fq_1',
       needApprove: true,
@@ -1750,7 +1750,7 @@ describe('SwapPage quote timing', () => {
   });
 
   it('shows the approve button proactively when gas saving is off and approval is required', async () => {
-    vi.mocked(supportsAtomicBatch).mockResolvedValue(true);
+    vi.mocked(loadAtomicBatchSupport).mockResolvedValue(true);
     const approvalFinalQuote: FinalQuote = {
       finalQuoteId: 'fq_1',
       needApprove: true,

@@ -1,5 +1,5 @@
-import { createPublicClient, erc20Abi, formatUnits, http } from 'viem';
-import { getChain, toViemChain, ZERO_ADDRESS } from '../../config/chains';
+import { erc20Abi, formatUnits } from 'viem';
+import { getChain, ZERO_ADDRESS } from '../../config/chains';
 import { createPublicReadClient } from '../rpc/public-read-client';
 import { queueReadMulticall } from '../rpc/read-multicall';
 import type { Token } from '../routefi/types';
@@ -13,16 +13,11 @@ export interface TokenBalanceInfo {
 
 const MULTICALL_BALANCE_CHUNK_SIZE = 40;
 
-function createBalanceClient(chainId: number, rpcUrl?: string) {
+function createBalanceClient(chainId: number) {
   const chain = getChain(chainId);
   return {
     chain,
-    client: rpcUrl
-      ? createPublicClient({
-          chain: toViemChain(chain),
-          transport: http(rpcUrl),
-        })
-      : createPublicReadClient(chainId),
+    client: createPublicReadClient(chainId),
   };
 }
 
@@ -37,18 +32,16 @@ function chunkTokens(tokens: Token[], size: number): Token[][] {
 export async function readTokenBalance(
   owner: `0x${string}`,
   token: Token,
-  rpcUrl?: string,
 ): Promise<string> {
-  const balance = await readTokenBalanceRaw(owner, token, rpcUrl);
+  const balance = await readTokenBalanceRaw(owner, token);
   return formatUnits(balance, token.decimals);
 }
 
 async function readTokenBalanceRaw(
   owner: `0x${string}`,
   token: Token,
-  rpcUrl?: string,
 ): Promise<bigint> {
-  const { client } = createBalanceClient(token.chainId, rpcUrl);
+  const { client } = createBalanceClient(token.chainId);
 
   if (token.address.toLowerCase() === ZERO_ADDRESS) {
     return client.getBalance({ address: owner });
@@ -65,16 +58,14 @@ async function readTokenBalanceRaw(
 export async function readTokenBalanceInfo(
   owner: `0x${string}`,
   token: Token,
-  rpcUrl?: string,
 ): Promise<TokenBalanceInfo> {
-  const raw = await readTokenBalanceRaw(owner, token, rpcUrl);
+  const raw = await readTokenBalanceRaw(owner, token);
   return { raw, formatted: formatUnits(raw, token.decimals) };
 }
 
 export async function readTokenBalancesInfoMulticall(
   owner: `0x${string}`,
   tokens: Token[],
-  rpcUrl?: string,
 ): Promise<Record<string, TokenBalanceInfo>> {
   const result: Record<string, TokenBalanceInfo> = {};
   const groups = new Map<number, Token[]>();
@@ -84,7 +75,7 @@ export async function readTokenBalancesInfoMulticall(
   }
 
   for (const [chainId, groupTokens] of groups) {
-    const { chain, client } = createBalanceClient(chainId, rpcUrl);
+    const { chain, client } = createBalanceClient(chainId);
     const nativeTokens = groupTokens.filter((token) => token.address.toLowerCase() === ZERO_ADDRESS);
     const erc20Tokens = groupTokens.filter((token) => token.address.toLowerCase() !== ZERO_ADDRESS);
 

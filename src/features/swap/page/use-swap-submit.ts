@@ -4,7 +4,7 @@ import type { TradeRecord } from '../../../domains/history/trade-history';
 import type { GasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
 import { resolveGasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
 import { switchWalletChain } from '../../../domains/wallet/eip1193';
-import { supportsAtomicBatch } from '../../../domains/wallet/eip5792';
+import { loadAtomicBatchSupport } from '../../../domains/wallet/wallet-capabilities-cache';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { formatOnChainError } from '../../../shared/errors/onchain-error';
 import { t } from '../../../shared/i18n';
@@ -332,7 +332,7 @@ export function useSwapSubmit(input: UseSwapSubmitInput) {
 
       if (resolvedFinalQuote.needApprove) {
         if (input.batchGasSavingEnabled) {
-          const batchSupported = await supportsAtomicBatch(activeWallet);
+          const batchSupported = await loadAtomicBatchSupport(activeWallet);
           if (batchSupported) {
             input.setStatus('batchSubmitting');
             const { submitBatchedFinalQuote } = await import('../../../domains/wallet/transactions');

@@ -1,5 +1,6 @@
 import { chainIdToHex, getChain } from '../../config/chains';
 import { getRpcHttpUrls } from '../../config/node';
+import { logDevEvent } from '../../shared/debug/dev-event-log';
 import { t } from '../../shared/i18n';
 import type { Eip1193Provider, WalletId, WalletState } from './wallet-types';
 
@@ -41,6 +42,9 @@ export async function requestWalletConnection(
   provider: Eip1193Provider,
   walletId: WalletId,
 ): Promise<WalletState> {
+  if (__DEV_EVENT_LOG__) {
+    logDevEvent('wallet', 'connect:requested', { walletId });
+  }
   const accounts = await provider.request<string[]>({ method: 'eth_requestAccounts' });
   const chainHex = await provider.request<string>({ method: 'eth_chainId' });
   const account = accounts[0] as `0x${string}` | undefined;
@@ -49,12 +53,20 @@ export async function requestWalletConnection(
     throw new Error(t('wallet.noAccounts'));
   }
 
-  return {
+  const state = {
     provider,
     walletId,
     account,
     chainId: Number.parseInt(chainHex, 16),
   };
+  if (__DEV_EVENT_LOG__) {
+    logDevEvent('wallet', 'connect:restored', {
+      walletId,
+      account,
+      chainId: state.chainId,
+    });
+  }
+  return state;
 }
 
 export async function readWalletConnection(
@@ -77,12 +89,21 @@ export async function readWalletConnection(
   const chainHex = exposedChainId
     ? undefined
     : await provider.request<string>({ method: 'eth_chainId' });
-  return {
+  const state = {
     provider,
     walletId,
     account,
     chainId: exposedChainId ?? Number.parseInt(chainHex as string, 16),
   };
+  if (__DEV_EVENT_LOG__) {
+    logDevEvent('wallet', 'connect:restored', {
+      walletId,
+      account,
+      chainId: state.chainId,
+      source: account ? 'read' : 'none',
+    });
+  }
+  return state;
 }
 
 export async function switchWalletChain(

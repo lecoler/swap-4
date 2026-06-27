@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import { getStoredGasSavingBatchEnabled, storeGasSavingBatchEnabled } from './batch-settings';
-import { supportsAtomicBatch } from './eip5792';
+import { loadAtomicBatchSupport } from './wallet-capabilities-cache';
 import type { WalletState } from './wallet-types';
 
 type BatchSettingsStorage = Pick<Storage, 'getItem' | 'setItem'>;
@@ -35,7 +35,7 @@ export function useBatchSettings(input: UseBatchSettingsInput) {
     }
 
     setGasSavingChecking(true);
-    void supportsAtomicBatch(wallet)
+    void loadAtomicBatchSupport(wallet)
       .then((supported) => {
         if (!active) return;
         setGasSavingSupported(supported);

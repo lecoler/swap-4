@@ -5,11 +5,11 @@ import { useGasSpeedSettings } from '../../src/domains/wallet/use-gas-speed-sett
 import type { Eip1193Provider, WalletState } from '../../src/domains/wallet/wallet-types';
 
 const gasPriceCache = vi.hoisted(() => ({
-  getCachedDefaultGasPriceWei: vi.fn(),
-  loadDefaultGasPriceWei: vi.fn(),
+  getCachedWalletGasPriceWei: vi.fn(),
+  loadWalletGasPriceWei: vi.fn(),
 }));
 
-vi.mock('../../src/domains/wallet/gas-price-cache', () => gasPriceCache);
+vi.mock('../../src/domains/wallet/wallet-gas-price', () => gasPriceCache);
 
 function createWallet(provider: Eip1193Provider, chainId = 56): WalletState {
   return {
@@ -54,10 +54,10 @@ function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> {
 describe('useGasSpeedSettings', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    gasPriceCache.getCachedDefaultGasPriceWei.mockReset();
-    gasPriceCache.loadDefaultGasPriceWei.mockReset();
-    gasPriceCache.getCachedDefaultGasPriceWei.mockReturnValue(undefined);
-    gasPriceCache.loadDefaultGasPriceWei.mockResolvedValue(undefined);
+    gasPriceCache.getCachedWalletGasPriceWei.mockReset();
+    gasPriceCache.loadWalletGasPriceWei.mockReset();
+    gasPriceCache.getCachedWalletGasPriceWei.mockReturnValue(undefined);
+    gasPriceCache.loadWalletGasPriceWei.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -73,8 +73,8 @@ describe('useGasSpeedSettings', () => {
   }
 
   it('uses cached gas price before the refresh completes', async () => {
-    gasPriceCache.getCachedDefaultGasPriceWei.mockReturnValue('200000000');
-    gasPriceCache.loadDefaultGasPriceWei.mockResolvedValue('300000000');
+    gasPriceCache.getCachedWalletGasPriceWei.mockReturnValue('200000000');
+    gasPriceCache.loadWalletGasPriceWei.mockResolvedValue('300000000');
     const provider = {
       request: vi.fn() as Eip1193Provider['request'],
     };
@@ -82,15 +82,15 @@ describe('useGasSpeedSettings', () => {
     render(<Harness chainId={56} wallet={createWallet(provider)} />);
 
     expect(document.body.textContent).toContain('默认 (0.2)|200000000|idle|default');
-    expect(gasPriceCache.loadDefaultGasPriceWei).not.toHaveBeenCalled();
+    expect(gasPriceCache.loadWalletGasPriceWei).not.toHaveBeenCalled();
 
     await runDelayedGasRefresh();
 
     await waitFor(() => expect(document.body.textContent).toContain('默认 (0.3)|300000000|idle|default'));
   });
 
-  it('queries the default gas price through the shared cache service', async () => {
-    gasPriceCache.loadDefaultGasPriceWei.mockResolvedValue('100000000');
+  it('queries the default gas price through the active wallet cache service', async () => {
+    gasPriceCache.loadWalletGasPriceWei.mockResolvedValue('100000000');
     const provider = {
       request: vi.fn() as Eip1193Provider['request'],
     };
@@ -98,15 +98,15 @@ describe('useGasSpeedSettings', () => {
 
     render(<Harness chainId={56} wallet={wallet} />);
 
-    expect(gasPriceCache.loadDefaultGasPriceWei).not.toHaveBeenCalled();
+    expect(gasPriceCache.loadWalletGasPriceWei).not.toHaveBeenCalled();
     await runDelayedGasRefresh();
 
     await waitFor(() => expect(document.body.textContent).toContain('默认 (0.1)|100000000|idle|default'));
-    expect(gasPriceCache.loadDefaultGasPriceWei).toHaveBeenCalledWith({ chainId: 56, wallet });
+    expect(gasPriceCache.loadWalletGasPriceWei).toHaveBeenCalledWith(wallet);
   });
 
   it('falls back to plain default when gas query fails', async () => {
-    gasPriceCache.loadDefaultGasPriceWei.mockRejectedValue(new Error('rpc failed'));
+    gasPriceCache.loadWalletGasPriceWei.mockRejectedValue(new Error('rpc failed'));
     const provider = {
       request: vi.fn() as Eip1193Provider['request'],
     };
@@ -118,21 +118,21 @@ describe('useGasSpeedSettings', () => {
     await waitFor(() => expect(document.body.textContent).toContain('默认|-|idle|default'));
   });
 
-  it('loads public default gas without a connected wallet', async () => {
-    gasPriceCache.loadDefaultGasPriceWei.mockResolvedValue('100000000');
+  it('does not load default gas without a connected wallet', async () => {
+    gasPriceCache.loadWalletGasPriceWei.mockResolvedValue('100000000');
 
     render(<Harness chainId={56} />);
 
-    expect(gasPriceCache.loadDefaultGasPriceWei).not.toHaveBeenCalled();
+    expect(gasPriceCache.loadWalletGasPriceWei).not.toHaveBeenCalled();
     await runDelayedGasRefresh();
 
-    await waitFor(() => expect(document.body.textContent).toContain('默认 (0.1)|100000000|idle|default'));
-    expect(gasPriceCache.loadDefaultGasPriceWei).toHaveBeenCalledWith({ chainId: 56, wallet: undefined });
+    await waitFor(() => expect(document.body.textContent).toContain('默认|-|idle|default'));
+    expect(gasPriceCache.loadWalletGasPriceWei).not.toHaveBeenCalled();
   });
 
   it('stores the selected gas speed per chain', async () => {
     const storage = memoryStorage();
-    gasPriceCache.loadDefaultGasPriceWei.mockResolvedValue('100000000');
+    gasPriceCache.loadWalletGasPriceWei.mockResolvedValue('100000000');
     const request = vi.fn();
     const provider = {
       request: request as Eip1193Provider['request'],

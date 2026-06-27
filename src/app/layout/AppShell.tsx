@@ -12,6 +12,7 @@ import {
 import { getStoredLocale, initLocale, setLocale, t, type Locale } from '../../shared/i18n';
 import { applyTheme, getStoredTheme, storeTheme, type ThemeMode } from '../../shared/theme/theme';
 import { detectWalletProviders } from '../../domains/wallet/providers';
+import { requestEip6963Providers } from '../../domains/wallet/eip6963';
 import { readWalletConnection, requestWalletConnection, switchWalletChain } from '../../domains/wallet/eip1193';
 import { getWalletLaunchGuidance } from '../../domains/wallet/wallet-launch';
 import { clearStoredWalletId, getStoredWalletId, storeWalletId } from '../../domains/wallet/wallet-persistence';
@@ -20,7 +21,6 @@ import { SwapPage } from '../../pages/swap/SwapPage';
 import { startRpcSelection } from '../../domains/rpc/rpc-selector';
 import { requestDelayedRefreshIdleCallback } from '../../shared/scheduler/global-refresh-scheduler';
 import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../../shared/scheduler/idle-timing';
-import { preloadDefaultGasPriceWei } from '../../domains/wallet/gas-price-cache';
 import { useLazyComponent } from '../../hooks/useLazyComponent';
 import { useTxNotifications } from '../../domains/tx/use-tx-notifications';
 import { AppHeader } from './AppHeader';
@@ -55,6 +55,13 @@ export function AppShell() {
   const LiquidityPage = useLazyComponent(activeRoute.id === 'liquidity', loadLiquidityPage);
   const TxToast = useLazyComponent(txNotifications.length > 0, loadTxToast);
 
+  const refreshWalletProviders = async (): Promise<WalletTarget[]> => {
+    const eip6963Providers = await requestEip6963Providers().catch(() => []);
+    const detected = detectWalletProviders(window, eip6963Providers);
+    setWallets(detected);
+    return detected;
+  };
+
   useEffect(() => {
     const syncRoute = () => {
       const nextRoute = routeFromLocation(window.location.pathname);
@@ -71,13 +78,17 @@ export function AppShell() {
   };
 
   useEffect(() => {
+    let active = true;
     const detected = detectWalletProviders();
     setWallets(detected);
+    void requestEip6963Providers().then((eip6963Providers) => {
+      if (active) setWallets(detectWalletProviders(window, eip6963Providers));
+    }).catch(() => undefined);
     initLocale();
     const storedWalletId = getStoredWalletId();
     const target = detected.find((item) => item.id === storedWalletId);
     const runRpcSelection = () => {
-      void startRpcSelection({ chainId, injectedProvider: detected[0]?.provider }).catch(() => undefined);
+      void startRpcSelection({ chainId }).catch(() => undefined);
     };
     const cancelRpcSelection = target
       ? undefined
@@ -105,21 +116,11 @@ export function AppShell() {
         })
         .catch(() => clearStoredWalletId());
     }
-    return () => cancelRpcSelection?.();
+    return () => {
+      active = false;
+      cancelRpcSelection?.();
+    };
   }, []);
-
-  useEffect(() => {
-    return requestDelayedRefreshIdleCallback(
-      () => {
-        // 首屏稳定后的空闲时预热默认 gas 价，设置弹层后续打开可直接复用缓存。
-        void preloadDefaultGasPriceWei(chainId);
-      },
-      1_500,
-      1_000,
-      FIRST_SCREEN_IDLE_MIN_DELAY_MS,
-      'idle-gas-preload',
-    );
-  }, [chainId]);
 
   useEffect(() => {
     if (!wallet?.provider.on) return;
@@ -173,7 +174,7 @@ export function AppShell() {
   };
 
   const connectWallet = async (selected?: WalletTarget): Promise<WalletState> => {
-    const detected = selected ? wallets : detectWalletProviders();
+    const detected = selected ? wallets : await refreshWalletProviders();
     setWallets(detected);
     const target = selected ?? detected[0];
     if (!target) throw new Error(getWalletLaunchGuidance('injected'));
@@ -195,6 +196,7 @@ export function AppShell() {
     }
     const detected = detectWalletProviders();
     setWallets(detected);
+    void refreshWalletProviders();
     setWalletOpen(true);
   };
 

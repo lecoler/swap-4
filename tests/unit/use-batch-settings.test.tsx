@@ -1,7 +1,8 @@
 import { cleanup, render, waitFor } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useBatchSettings } from '../../src/domains/wallet/use-batch-settings';
+import { clearWalletCapabilitiesCacheForTests } from '../../src/domains/wallet/wallet-capabilities-cache';
 import type { Eip1193Provider, WalletState } from '../../src/domains/wallet/wallet-types';
 
 function memoryStorage(initial: Record<string, string> = {}): Pick<Storage, 'getItem' | 'setItem'> {
@@ -40,6 +41,10 @@ function Harness(props: { wallet?: WalletState; storage?: Pick<Storage, 'getItem
 }
 
 describe('useBatchSettings', () => {
+  beforeEach(() => {
+    clearWalletCapabilitiesCacheForTests();
+  });
+
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();

@@ -1,8 +1,8 @@
-import { createPublicClient, custom, encodeFunctionData, erc20Abi } from 'viem';
-import { getChain, toViemChain } from '../../config/chains';
+import { encodeFunctionData, erc20Abi } from 'viem';
 import { createSelectedWalletClient } from '../../domains/wallet/wallet-client';
 import { applyGasOverridesToTx, type GasSpeedOverrides } from '../../domains/wallet/gas-overrides';
 import type { WalletState } from '../../domains/wallet/wallet-types';
+import { createPublicReadClient } from '../../domains/rpc/public-read-client';
 import type { LiquidityTxPlan } from './types';
 
 export type LiquidityApprovalRequest = LiquidityErc20ApprovalRequest;
@@ -16,13 +16,6 @@ export interface LiquidityErc20ApprovalRequest {
 
 interface SubmitLiquidityTxOptions {
   gasOverrides?: GasSpeedOverrides;
-}
-
-function createWalletPublicClient(state: WalletState) {
-  return createPublicClient({
-    chain: toViemChain(getChain(state.chainId)),
-    transport: custom(state.provider),
-  });
 }
 
 function toBigIntValue(value?: string): bigint | undefined {
@@ -63,7 +56,7 @@ export async function submitLiquidityTxAndWait(
   options: SubmitLiquidityTxOptions = {},
 ): Promise<`0x${string}`> {
   const hash = await submitLiquidityTx(state, tx, options);
-  const publicClient = createWalletPublicClient(state);
+  const publicClient = createPublicReadClient(state.chainId);
   await publicClient.waitForTransactionReceipt({ hash });
   return hash;
 }
@@ -73,7 +66,7 @@ async function buildErc20ApprovalTxIfNeeded(
   approval: LiquidityErc20ApprovalRequest,
 ): Promise<LiquidityTxPlan | undefined> {
   if (approval.amount <= 0n) return undefined;
-  const publicClient = createWalletPublicClient(state);
+  const publicClient = createPublicReadClient(state.chainId);
   const allowance = await publicClient.readContract({
     address: approval.token,
     abi: erc20Abi,
@@ -114,7 +107,7 @@ export async function submitLiquidityApprovalTxs(
   approvalTxs: LiquidityTxPlan[],
   options: SubmitLiquidityTxOptions = {},
 ): Promise<`0x${string}`[]> {
-  const publicClient = createWalletPublicClient(state);
+  const publicClient = createPublicReadClient(state.chainId);
   const approveHashes: `0x${string}`[] = [];
   for (const tx of approvalTxs) {
     const hash = await submitLiquidityTx(state, tx, options);

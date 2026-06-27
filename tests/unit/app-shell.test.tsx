@@ -1,17 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../../src/app/layout/AppShell';
-import { preloadDefaultGasPriceWei } from '../../src/domains/wallet/gas-price-cache';
 import { startRpcSelection } from '../../src/domains/rpc/rpc-selector';
 import { storeWalletId } from '../../src/domains/wallet/wallet-persistence';
 import type { Eip1193Provider } from '../../src/domains/wallet/wallet-types';
 
 vi.mock('../../src/pages/swap/SwapPage', () => ({
   SwapPage: () => <section aria-label="swap-page" />,
-}));
-
-vi.mock('../../src/domains/wallet/gas-price-cache', () => ({
-  preloadDefaultGasPriceWei: vi.fn(async () => 1n),
 }));
 
 vi.mock('../../src/domains/rpc/rpc-selector', () => ({
@@ -35,7 +30,6 @@ describe('AppShell network selection', () => {
   beforeEach(() => {
     localStorage.clear();
     window.history.replaceState(null, '', '/swap');
-    vi.mocked(preloadDefaultGasPriceWei).mockClear();
     vi.mocked(startRpcSelection).mockClear();
   });
 
@@ -139,33 +133,6 @@ describe('AppShell network selection', () => {
     expect(request).not.toHaveBeenCalledWith({ method: 'eth_accounts' });
   });
 
-  it('defers first screen gas preload through delayed idle', async () => {
-    vi.useFakeTimers();
-    const restoreIdle = window.requestIdleCallback;
-    const restoreCancel = window.cancelIdleCallback;
-    Object.defineProperty(window, 'requestIdleCallback', {
-      configurable: true,
-      value: (cb: IdleRequestCallback) => {
-        window.setTimeout(() => cb({ didTimeout: false, timeRemaining: () => 50 }), 0);
-        return 1;
-      },
-    });
-    Object.defineProperty(window, 'cancelIdleCallback', { configurable: true, value: vi.fn() });
-
-    render(<AppShell />);
-
-    await vi.advanceTimersByTimeAsync(0);
-    expect(preloadDefaultGasPriceWei).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(799);
-    expect(preloadDefaultGasPriceWei).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(preloadDefaultGasPriceWei).toHaveBeenCalledWith(56);
-
-    Object.defineProperty(window, 'requestIdleCallback', { configurable: true, value: restoreIdle });
-    Object.defineProperty(window, 'cancelIdleCallback', { configurable: true, value: restoreCancel });
-    vi.useRealTimers();
-  });
-
   it('defers rpc selection on cold launch without a stored wallet', async () => {
     vi.useFakeTimers();
     const restoreIdle = window.requestIdleCallback;
@@ -186,7 +153,7 @@ describe('AppShell network selection', () => {
     await vi.advanceTimersByTimeAsync(799);
     expect(startRpcSelection).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
-    expect(startRpcSelection).toHaveBeenCalledWith({ chainId: 56, injectedProvider: undefined });
+    expect(startRpcSelection).toHaveBeenCalledWith({ chainId: 56 });
 
     Object.defineProperty(window, 'requestIdleCallback', { configurable: true, value: restoreIdle });
     Object.defineProperty(window, 'cancelIdleCallback', { configurable: true, value: restoreCancel });
@@ -206,7 +173,7 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    expect(startRpcSelection).toHaveBeenCalledWith({ chainId: 56, injectedProvider: expect.any(Object) });
+    expect(startRpcSelection).toHaveBeenCalledWith({ chainId: 56 });
     await waitFor(() => expect(screen.getByRole('button', { name: '0x1111...1111' })).toBeTruthy());
   });
 });

@@ -9,7 +9,8 @@ export type DevEventScope =
   | 'handler-price'
   | 'quote'
   | 'allowance'
-  | 'balance';
+  | 'balance'
+  | 'wallet';
 
 export type DevEventPayload = Record<string, unknown>;
 export type DevEventPayloadFactory = () => DevEventPayload;

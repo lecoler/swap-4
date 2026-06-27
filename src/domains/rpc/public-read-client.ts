@@ -1,24 +1,42 @@
-import { createPublicClient, custom, fallback, http, webSocket } from 'viem';
+import { createPublicClient, fallback, http, webSocket } from 'viem';
 import { getChain, toViemChain } from '../../config/chains';
 import { getPrimaryRpcHttpUrl } from '../../config/node';
 import { getSelectedRpcEndpoints, type RuntimeRpcEndpoint } from './rpc-selector';
 
 function endpointTransport(endpoint: RuntimeRpcEndpoint) {
   if (endpoint.kind === 'wss' && endpoint.url) return webSocket(endpoint.url);
-  if (endpoint.kind === 'injected' && endpoint.provider) return custom(endpoint.provider as never, { retryCount: 0 });
   return http(endpoint.url);
+}
+
+const clientCache = new Map<string, ReturnType<typeof createPublicClient>>();
+
+function endpointSignature(endpoints: RuntimeRpcEndpoint[]): string {
+  return endpoints
+    .map((endpoint) => `${endpoint.id}:${endpoint.kind}:${endpoint.url ?? ''}:${endpoint.disabled ? 'disabled' : 'enabled'}`)
+    .join('|');
 }
 
 export function createPublicReadClient(chainId: number) {
   const chain = getChain(chainId);
   const endpoints = getSelectedRpcEndpoints(chainId).filter((endpoint) => !endpoint.disabled);
+  const signature = endpointSignature(endpoints);
+  const cacheKey = `${chainId}:${signature}`;
+  const cached = clientCache.get(cacheKey);
+  if (cached) return cached;
+
   const transports = endpoints.map(endpointTransport);
   const transport = transports.length > 1 ? fallback(transports, { rank: false }) : transports[0] ?? http(getPrimaryRpcHttpUrl(chainId));
 
-  return createPublicClient({
+  const client = createPublicClient({
     batch: { multicall: true },
     chain: toViemChain(chain),
     // RPC 顺序来自启动测速；这里显式关闭 viem 持续 ranking，只保留失败切换。
     transport,
   });
+  clientCache.set(cacheKey, client);
+  return client;
+}
+
+export function clearPublicReadClientCacheForTests(): void {
+  clientCache.clear();
 }

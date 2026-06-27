@@ -2,8 +2,8 @@ import { getChain } from '../../config/chains';
 import { getRpcNodeConfig, type NodeRealNodeConfig } from '../../config/node';
 import { getNodeRealRpcUrl, type NodeRealTransport } from './nodereal';
 
-export type RpcEndpointKind = 'http' | 'wss' | 'injected';
-export type RpcEndpointSource = 'nodereal' | 'configured' | 'injected';
+export type RpcEndpointKind = 'http' | 'wss';
+export type RpcEndpointSource = 'nodereal' | 'configured';
 
 export interface RpcEndpointConfig {
   id: string;
