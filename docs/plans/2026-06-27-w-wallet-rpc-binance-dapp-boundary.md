@@ -706,6 +706,7 @@ git commit -m "feat: load gas price from active wallet"
 - Create: `src/domains/wallet/wallet-capabilities-cache.ts`
 - Modify: `src/domains/wallet/use-batch-settings.ts`
 - Modify: `src/features/swap/page/use-swap-submit.ts`
+- Modify if Swap runtime splitting already ran: `src/features/swap/page/swap-submit-runtime.ts`
 - Modify: `src/domains/wallet/tx-batch.ts`
 - Test: `tests/unit/eip5792.test.ts`
 - Test: `tests/unit/use-batch-settings.test.tsx`
@@ -821,10 +822,13 @@ In:
 ```txt
 src/domains/wallet/use-batch-settings.ts
 src/features/swap/page/use-swap-submit.ts
+src/features/swap/page/swap-submit-runtime.ts, if swap submit runtime splitting has already been executed
 src/domains/wallet/tx-batch.ts
 ```
 
 For `tx-batch.ts`, preserve `skipSupportCheck` semantics.
+
+Cross-plan note: preferred order is to execute this wallet/RPC boundary plan before the Swap runtime code splitting plan. If the runtime code splitting plan is executed first, this task must update `swap-submit-runtime.ts` instead of editing only the light hook shell, otherwise the submit path will keep calling the old capability reader.
 
 **Step 5: Run tests**
 

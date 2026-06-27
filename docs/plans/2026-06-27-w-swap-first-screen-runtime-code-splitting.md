@@ -185,7 +185,7 @@ export function useSwapSubmit(input: UseSwapSubmitInput) {
       const runtime = await loadSwapSubmitRuntime();
       await runtime.runSwapSubmit(inputRef.current);
     } catch {
-      inputRef.current.setError(t('swap.runtimeLoadFailed'));
+      inputRef.current.setError(t('Transaction module failed to load. Please retry.'));
     }
   };
 
@@ -318,7 +318,7 @@ export function useSwapSubmit(input: UseSwapSubmitInput) {
       await runtime.runSwapSubmit(inputRef.current);
     } catch {
       // 动态 chunk 加载失败时也要给 UI 一个明确错误，不能静默吞掉点击。
-      inputRef.current.setError(t('swap.runtimeLoadFailed'));
+      inputRef.current.setError(t('Transaction module failed to load. Please retry.'));
     }
   };
 
@@ -332,7 +332,8 @@ export function useSwapSubmit(input: UseSwapSubmitInput) {
 - `submit` 使用 `inputRef.current`，避免用户点击时使用旧闭包。
 - 不在 render 阶段 import runtime。
 - 动态 import 失败时必须写入错误状态；不要让主按钮点击无反馈。
-- 如果当前没有 `swap.runtimeLoadFailed` i18n key，需要新增短文案，例如“交易模块加载失败，请重试。”。
+- i18n 懒加载计划会把英文展示文案作为 key，因此这里不要新增 `swap.runtimeLoadFailed` 这类语义 key；直接使用英文文案 key，并在 `zh-CN` / `zh-TW` 语言包里补对应翻译。
+- 如果钱包/RPC 边界计划已经先执行，`supportsAtomicBatch` 应已被 `loadAtomicBatchSupport` 取代；迁移 submit runtime 时必须保留缓存后的能力读取，不要把直接 `supportsAtomicBatch()` 调用重新带回提交路径。
 
 ### Step 4: 验证功能
 

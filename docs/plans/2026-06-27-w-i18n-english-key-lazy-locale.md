@@ -612,6 +612,8 @@ void localeRevision;
 
 This state exists to rerender the tree after async locale messages load.
 
+Cross-plan note: `AppShell` is also modified by the wallet/RPC boundary plan for provider discovery, RPC selection, and gas preload removal. Keep the locale idle-load effect independent from wallet/RPC effects, and do not remove or merge wallet cleanup logic when adding the locale revision effect.
+
 **Step 2: Resolve initial locale without loading any locale pack**
 
 During AppShell initialization:
