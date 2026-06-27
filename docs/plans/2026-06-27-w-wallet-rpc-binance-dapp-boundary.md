@@ -27,7 +27,7 @@ src/config/node.ts
 2. `rpc-selector` 会把 injected provider 当成普通 RPC endpoint 参与测速。
 3. `public-read-client` 支持通过 `custom(wallet.provider)` 做普通 read transport。
 4. `eth_gasPrice` 当前更像普通 gas cache，但业务上它属于钱包交易上下文。
-5. Binance DApp Browser 场景下，当前 `providers.ts` 的 Binance 检测顺序可能让 `window.BinanceChain` 先于 `window.binancew3w.ethereum` 命中。
+5. Binance DApp Browser 场景下，当前 `providers.ts` 仍包含 `window.BinanceChain` 这类 Binance 旧注入入口；Binance 最新文档未要求兼容该入口，本项目尚未上线，不保留这类旧兼容路径。
 6. `wallet_getCapabilities` 当前可能在 batch 设置、swap submit、tx batch 中重复查询。
 
 本计划的核心结论：
@@ -44,7 +44,7 @@ Binance 最新官方文档决策依据：
 2. EVM-Compatible Provider 文档明确说明 Binance App DApp Browser 内会自动注入 `window.binancew3w.ethereum`。
 3. 同一页文档将旧的 `@binance/w3w-rainbow-connector-v2` 等专有 connector 标为 deprecated，并建议使用标准 WalletConnect v2 或 injected provider。
 
-因此，本项目 Binance 上架目标路径只以 `window.binancew3w.ethereum` 作为 Binance App DApp Browser 的官方 provider 来源；`window.BinanceChain` 仅作为非目标环境的 best-effort fallback，不作为 Binance DApp Browser 验收标准。
+因此，本项目 Binance 上架目标路径只以 `window.binancew3w.ethereum` 作为 Binance App DApp Browser 的官方 provider 来源；不保留 `window.BinanceChain` 旧兼容 fallback，除非后续 Binance 最新文档明确要求。
 
 ## 2. 非目标
 
@@ -110,19 +110,17 @@ src/domains/wallet/binance-wallet-adapter.ts
 - Modify: `src/domains/wallet/providers.ts`
 - Test: `tests/unit/wallet-providers.test.ts`
 
-**Goal:** 按 Binance 最新 EVM-Compatible Provider 文档，Binance App 内 DApp Browser 的目标 provider 是 `window.binancew3w.ethereum`。如果同一个 Binance 钱包同时暴露多个来源，项目内部应选择 `window.binancew3w.ethereum` 作为该 Binance 钱包的 canonical provider；`window.BinanceChain` 只作为非目标环境 best-effort fallback。这不改变用户在钱包连接弹窗里选择 MetaMask、OKX、TokenPocket、Binance 或其它钱包的权利。
+**Goal:** 按 Binance 最新 EVM-Compatible Provider 文档，Binance App 内 DApp Browser 的目标 provider 是 `window.binancew3w.ethereum`。项目内部应将它作为 Binance 钱包的 canonical provider；不为 Binance 旧注入入口做兼容 fallback。这不改变用户在钱包连接弹窗里选择 MetaMask、OKX、TokenPocket、Binance 或其它钱包的权利。
 
 **Step 1: Add failing tests**
 
 在 `tests/unit/wallet-providers.test.ts` 增加用例：
 
 ```ts
-it('prefers binancew3w.ethereum over BinanceChain in Binance DApp browser', () => {
-  const binanceChain = provider({ isBinance: true });
+it('uses binancew3w.ethereum as the Binance DApp browser provider', () => {
   const binancew3wProvider = provider({ isBinanceWallet: true });
 
   const [wallet] = detectWalletProviders({
-    BinanceChain: binanceChain,
     binancew3w: { ethereum: binancew3wProvider },
   });
 
@@ -131,12 +129,11 @@ it('prefers binancew3w.ethereum over BinanceChain in Binance DApp browser', () =
   expect(wallet.provider).toBe(binancew3wProvider);
 });
 
-it('keeps BinanceChain as best-effort fallback outside the target Binance DApp browser path', () => {
+it('does not register legacy BinanceChain without the documented binancew3w provider', () => {
   const binanceChain = provider({ isBinance: true });
-  const [wallet] = detectWalletProviders({ BinanceChain: binanceChain });
+  const wallets = detectWalletProviders({ BinanceChain: binanceChain });
 
-  expect(wallet.id).toBe('binance');
-  expect(wallet.provider).toBe(binanceChain);
+  expect(wallets.some((wallet) => wallet.id === 'binance')).toBe(false);
 });
 ```
 
@@ -148,18 +145,17 @@ Run:
 pnpm vitest run tests/unit/wallet-providers.test.ts
 ```
 
-Expected: first new test fails if current detection selects `BinanceChain` before the official `binancew3w.ethereum` provider.
+Expected: new tests fail until legacy `BinanceChain` detection is removed and Binance detection follows the official `binancew3w.ethereum` path.
 
 **Step 3: Implement provider source priority**
 
-按 Binance 最新文档调整 `src/domains/wallet/providers.ts` 的 Binance 检测顺序：
+按 Binance 最新文档调整 `src/domains/wallet/providers.ts` 的 Binance 检测逻辑：
 
 ```ts
 add(unwrapProvider(win.binancew3w), 'binance');
-add(unwrapProvider(win.BinanceChain), 'binance');
 ```
 
-并确保 `unwrapProvider()` 对 `{ ethereum }` 形式继续有效。
+同时移除 `WalletWindow.BinanceChain` 类型和对应检测调用。`unwrapProvider()` 仍需支持 `{ ethereum }` 形式，以便读取 `window.binancew3w.ethereum`。
 
 **Step 4: Run test to verify it passes**
 
