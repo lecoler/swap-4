@@ -2,11 +2,11 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-**Goal:** 将项目内置 RPC 读取层与钱包 provider 交易层彻底分离，并针对 Binance 交易所 App 内 DApp Browser 上架环境规范同一 Binance 钱包的 provider 来源选择，优先使用 `window.binancew3w.ethereum`。
+**Goal:** 将项目内置 RPC 读取层与钱包 provider 交易层彻底分离，并将当前项目支持的钱包接入方式全部对齐各自最新官方文档或最终版 EIP 标准；针对 Binance 交易所 App 内 DApp Browser 上架环境规范同一 Binance 钱包的 provider 来源选择，优先使用 `window.binancew3w.ethereum`。
 
 **Architecture:** 普通链上读取只走 `config/node.ts` 管理的内置 RPC，并继续承接 `aggregate3`、quote、余额、授权和 metadata 等高频查询；钱包 provider 只负责连接、账号/链状态、`eth_gasPrice`、切链、签名、发交易和钱包能力。Binance 上架第一阶段不引入 WalletConnect 或 Binance 专有 SDK，除非 Binance 审核 checklist 明确要求。
 
-**Tech Stack:** Preact, TypeScript, Vite, viem, EIP-1193 wallet provider, Binance Web3 Wallet injected provider.
+**Tech Stack:** Preact, TypeScript, Vite, viem, EIP-1193 wallet provider, EIP-6963 provider discovery, Binance Web3 Wallet injected provider.
 
 ---
 
@@ -33,12 +33,15 @@ src/config/node.ts
 8. 计划也需要明确内置 RPC runtime 必须全局统一，避免各 feature 自行创建 public client、fallback transport、RPC selection 或轮询入口，导致内置节点 RPC 调用次数和客户端资源占用失控。
 9. 当前 `handler-client`、`wallet/balances` 仍存在可传 `rpcUrl` 后自建 `createPublicClient(http(...))` 的逃逸路径，计划必须要求移除。
 10. 当前 swap/liquidity 交易回执等待、liquidity approval allowance 检查会通过 `custom(wallet.provider)` 创建 public client 轮询或读取，这会增加钱包 provider RPC 压力；计划必须改为内置 RPC。
+11. 当前 `providers.ts` 只靠钱包私有 namespace、非标准 `ethereum.providers[]` 和若干 flag 识别钱包；MetaMask、Binance、TokenPocket 官方文档均已提到 EIP-6963，继续只靠 `ethereum.providers[]` 不符合最新多钱包发现方式。
+12. Gate 目前没有找到可引用的官方 EVM injected provider 文档；本项目不能继续把 `window.gatewallet` 当成已确认官方入口。若后续无法补充官方文档，Gate 只能通过 EIP-6963 / 通用 EIP-1193 injected provider 出现，不保留专门 namespace 假设。
 
 本计划的核心结论：
 
 ```txt
 普通查询：只走项目内置 RPC。
 交易相关钱包能力：只走当前 active wallet provider。
+钱包发现：只按官方文档入口或最终版 EIP 标准实现，不按历史经验猜 namespace。
 Binance DApp Browser：当同一个 Binance 钱包暴露多个 provider 来源时，优先使用 window.binancew3w.ethereum。
 ```
 
@@ -50,6 +53,19 @@ Binance 最新官方文档决策依据：
 
 因此，本项目 Binance 上架目标路径只以 `window.binancew3w.ethereum` 作为 Binance App DApp Browser 的官方 provider 来源；不保留 `window.BinanceChain` 旧兼容 fallback，除非后续 Binance 最新文档明确要求。
 
+### 1.1 当前支持钱包的官方依据
+
+本表是执行本计划时的钱包接入 source of truth。新增、删除或调整钱包检测入口前，必须先更新本表并附官方文档链接；不能凭历史经验、社区帖子或钱包 flag 名称猜测。
+
+| 钱包 | 当前 UI 支持 | 最新官方依据 | 接入结论 |
+| --- | --- | --- | --- |
+| MetaMask | `metamask` | MetaMask Ethereum Provider API：provider 遵循 EIP-1193，注入为 `window.ethereum`；官方推荐 EIP-6963 做多 injected provider 发现。<https://docs.metamask.io/metamask-connect/evm/reference/provider-api/> | 优先通过 EIP-6963 获取用户选择的 MetaMask provider；未发现 EIP-6963 时才用 `window.ethereum.isMetaMask` 作为 fallback。`isMetaMask` 是非标准属性，不能覆盖更明确的官方 namespace / EIP-6963 选择。 |
+| TokenPocket | `tokenpocket` | TokenPocket Ethereum Provider API：检测 `window.ethereum` 或 `window.tokenpocket.ethereum`，支持 EIP-1193，并说明支持 EIP-6963。<https://help.tokenpocket.pro/developer-en/extension-wallet/api-reference/ethereum-provider-api> | 保留 `window.tokenpocket.ethereum` 官方 namespace；同时接入 EIP-6963。不要只依赖 `window.ethereum.providers[]`。 |
+| OKX Wallet | `okx` | OKX Wallet DApp Connect：Extension Wallet 使用 `window.okxwallet`，连接使用 `okxwallet.request({ method: 'eth_requestAccounts' })`；OKX 也提供 App Wallet SDK/UI，但 ProviderAPI 是官方可选接入方式。<https://web3.okx.com/onchainos/dev-docs/wallet/dapp-connect/chains/evm/provider> | 保留 `window.okxwallet` 官方 namespace。App Wallet 外部浏览器深链/SDK 不在本阶段引入；若后续需要 OKX App 外部浏览器唤起，再单独建计划并征求是否加 SDK。 |
+| Binance Web3 Wallet | `binance` | Binance EVM-Compatible Provider：Binance App DApp Browser 自动注入 `window.binancew3w.ethereum`；EIP-6963 也支持；旧专有 connector deprecated。<https://developers.binance.com/docs/binance-w3w/evm-compatible-provider> | Binance 身份只来自 `window.binancew3w.ethereum` 或 EIP-6963 明确宣布的 Binance provider；移除 `window.BinanceChain` 和 generic provider flag 分类，不做旧版本兼容。 |
+| Gate Wallet | `gate` | 截至 2026-06-27，本次核对未找到 Gate 官方 EVM injected provider / DApp Provider API 文档能证明 `window.gatewallet` 是当前官方入口。 | 不保留 `window.gatewallet` 专用入口假设；Gate 若支持 EIP-6963 或标准 `window.ethereum`，可作为 EIP-6963 / generic injected provider 出现。若要保留独立 Gate 按钮，必须先补 Gate 官方 provider 文档。 |
+| Injected Wallet | `injected` | EIP-1193 Final：provider 必须实现 `request()` 和 `accountsChanged` / `chainChanged` 等事件；EIP-6963 Final：推荐用事件发现多个 injected provider。<https://eips.ethereum.org/EIPS/eip-1193> / <https://eips.ethereum.org/EIPS/eip-6963> | 通用 injected 只作为最后 fallback，不再依赖非标准 `ethereum.providers[]` 作为主要多钱包来源。 |
+
 ## 2. 非目标
 
 本计划不做以下内容：
@@ -60,6 +76,7 @@ Binance 最新官方文档决策依据：
 4. 不恢复 injected provider 作为默认 read RPC。
 5. 不做无关 UI 重构。
 6. 不改 Swap 的 mode 业务规则。
+7. 不保留官方文档无法证明的旧 namespace / 旧 SDK / 旧 connector 兼容路径；如确需兼容，必须先询问并得到明确确认。
 
 ## 3. 目标调用边界
 
@@ -153,16 +170,61 @@ Base EIP-1193 helpers
 
 ```txt
 src/domains/wallet/providers.ts
+src/domains/wallet/eip6963.ts
 src/domains/wallet/eip1193.ts
 src/domains/wallet/wallet-gas-price.ts
 src/domains/wallet/wallet-capabilities-cache.ts
 ```
+
+Provider detection 必须按以下优先级实现：
+
+1. 官方明确 namespace：`window.binancew3w.ethereum`、`window.okxwallet`、`window.tokenpocket.ethereum`。
+2. EIP-6963 announced providers：用于 MetaMask、Binance、TokenPocket 和其它支持 EIP-6963 的钱包，保留 provider detail 的 `info.name` / `info.rdns` 仅用于展示和去重，不把 `rdns` 当成不可伪造的安全凭据。
+3. `window.ethereum` fallback：只在 EIP-6963 和官方 namespace 都没有提供更明确的 provider 时作为 generic injected 或 MetaMask / TokenPocket fallback 使用。
+
+不再使用：
+
+1. `window.BinanceChain`。
+2. 未经官方文档确认的 `window.gatewallet` 专用入口。
+3. `window.ethereum.providers[]` 作为多钱包主发现机制；它不是 EIP-6963，也不是各钱包官方最新推荐路径。
+4. `isOKExWallet` 这类历史命名 fallback，除非 OKX 最新文档重新要求。
 
 如果后续 Binance 审核明确要求 SDK，再新增：
 
 ```txt
 src/domains/wallet/binance-wallet-adapter.ts
 ```
+
+## 6.1 Task 0: Official provider discovery baseline
+
+**Files:**
+
+- Create: `src/domains/wallet/eip6963.ts`
+- Modify: `src/domains/wallet/providers.ts`
+- Modify: `src/domains/wallet/wallet-types.ts`
+- Modify: `src/app/layout/AppShell.tsx`
+- Test: `tests/unit/wallet-providers.test.ts`
+
+**Goal:** 将钱包发现从“猜 namespace / 扫 `ethereum.providers[]`”调整为“官方 namespace + EIP-6963 + generic fallback”，并保持 App 级唯一 active wallet 约束。
+
+**Implementation requirements:**
+
+1. 新增 EIP-6963 类型和发现函数，监听 `eip6963:announceProvider`，再 dispatch `eip6963:requestProvider`。
+2. 发现函数必须有短超时预算，不能阻塞首屏；建议只在 AppShell mount 后 idle / 打开钱包弹层时刷新钱包列表。
+3. `WalletTarget` 增加可选 `source` / `rdns` / `eip6963Name` 字段，方便开发日志和人工验收确认 provider 来源。
+4. `detectWalletProviders()` 保留同步官方 namespace fallback，但增加一个参数接收已收集的 EIP-6963 providers。
+5. 去重优先级：同一 provider 引用只显示一次；同一 wallet id 的官方 namespace 优先于 generic fallback；EIP-6963 provider 应保留用户可选项，不被 `window.ethereum` 覆盖。
+6. 钱包弹层仍由用户选择目标钱包；“优先级”只用于同一个钱包暴露多个入口时选 canonical provider，不替用户决定连接哪个钱包。
+7. AppShell 不得在 Swap/Liquidity 内部重新检测钱包；钱包列表刷新仍只在 App 级入口执行。
+
+**Tests to add/update:**
+
+1. EIP-6963 announced MetaMask appears as `metamask` with `source: 'eip6963'`.
+2. EIP-6963 announced Binance appears as `binance` only when announcement/name/known source matches Binance profile; generic `isBinanceWallet` flag alone 不再分类为 Binance。
+3. `window.binancew3w.ethereum` wins over `window.ethereum` Binance-like flag.
+4. `window.BinanceChain` no longer registers Binance.
+5. `window.gatewallet` no longer creates a dedicated `gate` wallet without official source; if Gate is discovered via EIP-6963, it may render from announced metadata or generic injected profile.
+6. `window.ethereum.providers[]` is ignored or only used as a last-resort legacy generic list after explicit user approval；本计划默认移除。
 
 ## 7. Task 1: Binance DApp Browser provider source priority
 
