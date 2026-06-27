@@ -2,21 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getChain } from '../../../config/chains';
 import { getEnv } from '../../../config/env';
 import { calculateUsdValuation, type ValuationResult } from '../../../domains/market/usd-valuation';
-import { formatOnChainError } from '../../../shared/errors/onchain-error';
 import type { GoPlusClient } from '../../../domains/risk/goplus';
 import { t } from '../../../shared/i18n';
-import { friendlyError } from '../../../domains/routefi/errors';
 import type { FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
 import type { RouteFiOnchainRoute } from '../../../domains/routefi/onchain/types';
 import { createDefaultQuoteSourceRegistry } from '../../../domains/quotes/default-quote-source-registry';
 import type { QuoteResult, QuoteSide as SourceQuoteSide } from '../../../domains/quotes/quote-source';
 import type { InternalPoolKind, InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
-import { requestQuoteFromRegistry } from '../../../domains/quotes/quote-polling';
 import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../../shared/amount';
-import { buildQuoteCacheKey, getCachedPreview, setCachedPreview } from '../quote/quote-cache';
+import { buildQuoteCacheKey, getCachedPreview } from '../quote/quote-cache';
 import { deriveQuoteDisplayState, selectDisplayQuoteResult } from '../quote/quote-display';
 import {
-  buildQuoteRate,
   estimateAmountIn,
   estimateAmountOut,
   isQuoteRateUsable,
@@ -39,15 +35,10 @@ import { tokenKey } from '../../../domains/tokens/token-selector-model';
 import { buildTokenRegistry } from '../../../domains/tokens/token-registry';
 import { getNativeWrapPair, getWrappedNative, type NativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { loadTokenList } from '../../../domains/tokens/load-token-list';
-import { switchWalletChain } from '../../../domains/wallet/eip1193';
-import { supportsAtomicBatch } from '../../../domains/wallet/eip5792';
-import type { WalletState } from '../../../domains/wallet/wallet-types';
 import type { RouteFiExecutionMode } from '../../../domains/routefi/onchain/final-quote';
 import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
 import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
 import { useFastSwapSettings } from '../../../domains/wallet/use-fast-swap-settings';
-import { resolveGasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
-import { notifyTx, notifyTxSubmitted } from '../../../domains/tx/tx-notifications';
 import { SwapPanel } from '../../../components/SwapPanel';
 import { useLazyComponent } from '../../../hooks/useLazyComponent';
 import { buildTokenPricePollingCacheKey, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS } from '../../../hooks/useTokenPricePolling';
@@ -62,7 +53,6 @@ import {
 import type { RefreshTaskHandle } from '../../../shared/scheduler/global-refresh-scheduler';
 import { getCachedPrices } from '../../../domains/market/price-cache';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
-import { writeApprovedAllowanceFromTx } from '../tx/allowance-readiness';
 import { QUOTE_DEBOUNCE_MS } from './swap-page-constants';
 import {
   buildInternalModeInitKey,
@@ -76,17 +66,13 @@ import {
   isNativeWrappedEquivalent,
   isPricePoolKindsReadyForSwap,
   missingMetadataAddresses,
-  nativeWrapRouteFallback,
   nativeWrapSubmitText,
-  nativeWrapTxTitle,
   previewInput,
   previewOutput,
   refreshTokenFromList,
   resolveDefaultOppositeToken,
-  resolveQuoteReadyStatus,
   routeFiDisplayAmount,
   safeDecimalToUnits,
-  sameSwapAsyncContext,
   toSourceQuoteSide,
   unavailableHandlerTaxResult,
   uniqueHandlerTaxTokens,
@@ -97,6 +83,7 @@ import { usePostTxRefresh } from './use-post-tx-refresh';
 import { useSelectionOrchestratorEffect } from './use-selection-orchestrator-effect';
 import { useSwapRefreshEffect } from './use-swap-refresh-effect';
 import { useInternalModeInitEffect } from './use-internal-mode-init-effect';
+import { useSwapSubmit } from './use-swap-submit';
 import type {
   InternalModeInitState,
   SwapAsyncContext,
@@ -613,33 +600,6 @@ export function SwapPage(props: SwapPageProps) {
     setQuoteBlockingMessage('');
   }
 
-  function currentGasOverrides() {
-    return resolveGasSpeedOverrides({
-      chainId,
-      selectedGasSpeed: gasSettings.selectedGasSpeed,
-      defaultGasPriceWei: gasSettings.defaultGasPriceWei,
-    });
-  }
-
-  function markSwapSubmittedSuccess(activeWallet: WalletState, swapHash?: `0x${string}`, notificationId?: string) {
-    // 交易已提交后清掉本次输入和旧报价，避免用户误以为还能按旧结果再次提交。
-    clearQuoteBlockingMessage();
-    setPayAmount('');
-    setReceiveAmount('');
-    setEditedSide('pay');
-    setPreview(undefined);
-    setQuoteResult(undefined);
-    setLastInternalQuoteResult(undefined);
-    setPreviewKey('');
-    setExecutablePreviewKey('');
-    setCurrentQuoteKey('');
-    setQuoteRate(undefined);
-    setEstimatedQuoteActive(false);
-    setFinalQuote(undefined);
-    setStatus('idle');
-    triggerPostTxRefresh(activeWallet, swapHash, notificationId);
-  }
-
   useEffect(() => {
     let ignore = false;
     tokenSelectionTouchedRef.current = false;
@@ -816,267 +776,52 @@ export function SwapPage(props: SwapPageProps) {
     };
   }, [chainId, tokenIn, tokenOut, activeAmount, editedSide, slippageBps, internalModeKind]);
 
-  // 复用当前表单状态生成预览请求，提交前刷新真实报价时也走同一套参数。
-  const buildCurrentPreviewRequest = (user?: `0x${string}`) => {
-    if (!tokenIn || !tokenOut) throw new Error(t('swap.selectTradeTokenFirst'));
-    return buildPreviewRequest({
-      chainId,
-      tokenIn,
-      tokenOut,
-      payAmount,
-      receiveAmount,
-      quoteSide: quoteSideFromEditedSide(editedSide),
-      slippageBps,
-      feeMode: 'FROM_INPUT',
-      feeConfigVersion: getChain(chainId).feeConfigVersion,
-      user,
-    });
-  };
-
-  // 乐观估算只能用于展示；真正提交前必须静默刷新一次可执行预览报价。
-  const refreshExecutablePreview = async (user?: `0x${string}`) => {
-    const request = buildCurrentPreviewRequest(user);
-    if (!tokenIn || !tokenOut) throw new Error(t('swap.selectTradeTokenFirst'));
-    const quoteKey = buildQuoteCacheKey(request);
-    const quoteResult = await requestQuoteFromRegistry(
-      quoteRegistry,
-      {
-        chainId,
-        account: user,
-        inputToken: tokenIn,
-        outputToken: tokenOut,
-        payAmount,
-        receiveAmount,
-        quoteSide: toSourceQuoteSide(request.quoteSide),
-        slippageBps,
-        feeMode: 'FROM_INPUT',
-        feeConfigVersion: getChain(chainId).feeConfigVersion,
-      },
-      { requestKey: quoteKey },
-    );
-    const nextPreview = quoteResult.preview;
-    if (!nextPreview) throw new Error(t('swap.noPreviewQuote'));
-    setCachedPreview(quoteKey, nextPreview);
-    setPreview(nextPreview);
-    setQuoteResult(quoteResult);
-    setLastInternalQuoteResult(quoteResult.internalDetails ? quoteResult : undefined);
-    setInternalModeKind(quoteResult.internalDetails?.kind);
-    setPreviewKey(quoteKey);
-    setExecutablePreviewKey(quoteKey);
-    setCurrentQuoteKey(quoteKey);
-    setEstimatedQuoteActive(false);
-    const nextRate = buildQuoteRate(request, nextPreview, 'confirmed');
-    if (nextRate) setQuoteRate(nextRate);
-    if (request.quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(nextPreview, tokenOut));
-    else setPayAmount(previewInput(nextPreview, tokenIn));
-    setStatus(resolveQuoteReadyStatus(quoteResult));
-    return { request, preview: nextPreview, quoteResult };
-  };
-
-  const submit = async () => {
-    setError('');
-    if (!wallet) {
-      try {
-        await props.connectWallet();
-      } catch (connectError) {
-        setError(formatOnChainError(connectError, t('swap.connectWalletFailed')));
-      }
-      return;
-    }
-    try {
-      let activeWallet = wallet;
-      if (wallet.chainId !== chainId) {
-        await switchWalletChain(wallet.provider, chainId);
-        activeWallet = { ...wallet, chainId };
-        props.onWalletChange(activeWallet);
-      }
-      if (!hasActiveAmount) {
-        setError(t('swap.inputAmountRequired'));
-        return;
-      }
-      if (quoteBlockingMessage) {
-        return;
-      }
-
-      const recordSubmittedTrade = (swapHash: `0x${string}`) => {
-        const submittedNativeWrapPair =
-          quoteResult?.sourceId === 'native-wrap' && tokenIn && tokenOut
-            ? getNativeWrapPair(chainId, tokenIn, tokenOut)
-            : undefined;
-        const title = submittedNativeWrapPair ? nativeWrapTxTitle(submittedNativeWrapPair) : t('txToast.swapTitle');
-        const routeLabel = submittedNativeWrapPair
-          ? nativeWrapRouteFallback(submittedNativeWrapPair)
-          : preview?.route?.label ?? preview?.route?.protocols?.join(', ');
-        setStatus('previewReady');
-        const notification = notifyTxSubmitted({
-          chainId,
-          title,
-          description: routeLabel,
-          txHash: swapHash,
-        });
-        props.onTradeRecorded?.({
-          id: `${Date.now()}-${swapHash}`,
-          chainId,
-          wallet: activeWallet.account,
-          type: submittedNativeWrapPair?.direction ?? 'swap',
-          status: 'submitted',
-          title,
-          tokenInSymbol: tokenIn?.symbol ?? '',
-          tokenOutSymbol: tokenOut?.symbol ?? '',
-          amountIn: payAmount,
-          amountOut: receiveAmount,
-          routeLabel,
-          txHash: swapHash,
-          riskSeverity: tokenOutRisk?.severity,
-          createdAt: Date.now(),
-        });
-        markSwapSubmittedSuccess(activeWallet, swapHash, notification.id);
-      };
-
-      if (status === 'approveReady' && finalQuote) {
-        const approveContext = buildSwapAsyncContext({
-          quoteKey: currentQuoteKey,
-          tokenIn,
-          tokenOut,
-          account: activeWallet.account,
-        });
-        setStatus('approving');
-        const { submitApproveTx } = await import('../../../domains/wallet/transactions');
-        const approveHash = await submitApproveTx(activeWallet, finalQuote, undefined, { gasOverrides: currentGasOverrides() });
-        if (approveHash) {
-          const title = t('txToast.approveTitle');
-          notifyTx({
-            chainId,
-            title,
-            txHash: approveHash,
-            status: 'success',
-          });
-          props.onTradeRecorded?.({
-            id: `${Date.now()}-${approveHash}`,
-            chainId,
-            wallet: activeWallet.account,
-            type: 'approve',
-            status: 'submitted',
-            title,
-            txHash: approveHash,
-            createdAt: Date.now(),
-          });
-        }
-        if (!sameSwapAsyncContext(approveContext, latestSwapAsyncContextRef.current)) {
-          // 用户在 approve 等待期间切换了金额/代币/钱包，旧授权结果不能覆盖新的报价状态。
-          return;
-        }
-        writeApprovedAllowanceFromTx({
-          chainId,
-          owner: activeWallet.account,
-          approveTx: finalQuote.approveTx,
-        });
-        const { approveTx: _approvedTx, ...approvedFinalQuote } = finalQuote;
-        let nextFinalQuote: FinalQuote = { ...approvedFinalQuote, needApprove: false };
-        if (quoteResult && tokenIn && tokenOut) {
-          try {
-            const recheckedFinalQuote = await buildFinalQuoteForSource({
-              chainId,
-              quote: quoteResult,
-              inputToken: tokenIn,
-              outputToken: tokenOut,
-              account: activeWallet.account,
-              routeFiExecutionMode,
-            });
-            if (recheckedFinalQuote && !recheckedFinalQuote.needApprove) {
-              nextFinalQuote = recheckedFinalQuote;
-            }
-          } catch {
-            // approve receipt 已确认；allowance 复查失败时沿用去掉 approve 的 swapTx，避免要求用户重复授权。
-          }
-        }
-        if (!sameSwapAsyncContext(approveContext, latestSwapAsyncContextRef.current)) {
-          // allowance 复查期间也可能发生输入变化，写回前必须再校验一次上下文。
-          return;
-        }
-        setFinalQuote(nextFinalQuote);
-        setStatus('readyToSwap');
-        return;
-      }
-
-      if (status === 'readyToSwap' && finalQuote) {
-        setStatus('swapSubmitting');
-        const { submitSwapTx } = await import('../../../domains/wallet/transactions');
-        const swapHash = await submitSwapTx(activeWallet, finalQuote, { gasOverrides: currentGasOverrides() });
-        recordSubmittedTrade(swapHash);
-        return;
-      }
-
-      setStatus('finalLoading');
-      const refreshed = isPreviewFresh
-        ? { request: buildCurrentPreviewRequest(activeWallet.account), preview: preview as PreviewQuote, quoteResult }
-        : await refreshExecutablePreview(activeWallet.account);
-      if (!refreshed.quoteResult) throw new Error(t('swap.noPreviewQuote'));
-      let nextFinal = finalQuote;
-      if (!nextFinal) {
-        nextFinal = await buildFinalQuoteForSource({
-          chainId,
-          quote: refreshed.quoteResult as QuoteResult,
-          inputToken: tokenIn as Token,
-          outputToken: tokenOut as Token,
-          account: activeWallet.account,
-          routeFiExecutionMode,
-        });
-      }
-      if (!nextFinal) throw new Error(t('swap.noPreviewQuote'));
-      const resolvedFinalQuote = nextFinal;
-      setFinalQuote(resolvedFinalQuote);
-
-      if (resolvedFinalQuote.needApprove) {
-        if (batchSettings.gasSavingEnabled) {
-          const batchSupported = await supportsAtomicBatch(activeWallet);
-          if (batchSupported) {
-            setStatus('batchSubmitting');
-            const { submitBatchedFinalQuote } = await import('../../../domains/wallet/transactions');
-            const result = await submitBatchedFinalQuote(activeWallet, resolvedFinalQuote, { gasOverrides: currentGasOverrides() });
-            if (result.swapHash) recordSubmittedTrade(result.swapHash);
-            else {
-              const title = t('txToast.batchTitle');
-              notifyTxSubmitted({
-                chainId,
-                title,
-                description: result.batchId,
-              });
-              props.onTradeRecorded?.({
-                id: `${Date.now()}-${result.batchId}`,
-                chainId,
-                wallet: activeWallet.account,
-                type: 'batch',
-                status: 'submitted',
-                title,
-                description: result.batchId,
-                createdAt: Date.now(),
-              });
-              markSwapSubmittedSuccess(activeWallet, result.swapHash);
-            }
-            return;
-          }
-        }
-        setStatus('approveReady');
-        return;
-      }
-
-      setStatus('swapSubmitting');
-      const { submitSwapTx } = await import('../../../domains/wallet/transactions');
-      const swapHash = await submitSwapTx(activeWallet, resolvedFinalQuote, { gasOverrides: currentGasOverrides() });
-      recordSubmittedTrade(swapHash);
-    } catch (submitError) {
-      const message = friendlyError(submitError);
-      setStatus('error');
-      setError(message);
-      notifyTx({
-        chainId,
-        title: t('txToast.failedTitle'),
-        description: message,
-        status: 'failed',
-      });
-    }
-  };
+  const { submit } = useSwapSubmit({
+    batchGasSavingEnabled: batchSettings.gasSavingEnabled,
+    chainId,
+    currentQuoteKey,
+    defaultGasPriceWei: gasSettings.defaultGasPriceWei,
+    editedSide,
+    finalQuote,
+    hasActiveAmount,
+    isPreviewFresh,
+    payAmount,
+    preview,
+    quoteBlockingMessage,
+    quoteRegistry,
+    quoteResult,
+    receiveAmount,
+    routeFiExecutionMode,
+    selectedGasSpeed: gasSettings.selectedGasSpeed,
+    slippageBps,
+    status,
+    tokenIn,
+    tokenOut,
+    tokenOutRiskSeverity: tokenOutRisk?.severity,
+    wallet,
+    latestSwapAsyncContextRef,
+    buildFinalQuoteForSource,
+    clearQuoteBlockingMessage,
+    connectWallet: props.connectWallet,
+    onTradeRecorded: props.onTradeRecorded,
+    onWalletChange: props.onWalletChange,
+    triggerPostTxRefresh,
+    setCurrentQuoteKey,
+    setEditedSide,
+    setError,
+    setEstimatedQuoteActive,
+    setExecutablePreviewKey,
+    setFinalQuote,
+    setInternalModeKind,
+    setLastInternalQuoteResult,
+    setPayAmount,
+    setPreview,
+    setPreviewKey,
+    setQuoteRate,
+    setQuoteResult,
+    setReceiveAmount,
+    setStatus,
+  });
 
   function resetQuoteAfterTokenChange() {
     clearQuoteBlockingMessage();
