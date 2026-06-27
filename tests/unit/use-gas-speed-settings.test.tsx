@@ -53,6 +53,9 @@ function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> {
 
 describe('useGasSpeedSettings', () => {
   beforeEach(() => {
+    vi.useFakeTimers();
+    gasPriceCache.getCachedDefaultGasPriceWei.mockReset();
+    gasPriceCache.loadDefaultGasPriceWei.mockReset();
     gasPriceCache.getCachedDefaultGasPriceWei.mockReturnValue(undefined);
     gasPriceCache.loadDefaultGasPriceWei.mockResolvedValue(undefined);
   });
@@ -60,7 +63,14 @@ describe('useGasSpeedSettings', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
+
+  async function runDelayedGasRefresh() {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+  }
 
   it('uses cached gas price before the refresh completes', async () => {
     gasPriceCache.getCachedDefaultGasPriceWei.mockReturnValue('200000000');
@@ -71,7 +81,11 @@ describe('useGasSpeedSettings', () => {
 
     render(<Harness chainId={56} wallet={createWallet(provider)} />);
 
-    expect(document.body.textContent).toContain('默认 (0.2)|200000000|loading|default');
+    expect(document.body.textContent).toContain('默认 (0.2)|200000000|idle|default');
+    expect(gasPriceCache.loadDefaultGasPriceWei).not.toHaveBeenCalled();
+
+    await runDelayedGasRefresh();
+
     await waitFor(() => expect(document.body.textContent).toContain('默认 (0.3)|300000000|idle|default'));
   });
 
@@ -83,6 +97,9 @@ describe('useGasSpeedSettings', () => {
     const wallet = createWallet(provider);
 
     render(<Harness chainId={56} wallet={wallet} />);
+
+    expect(gasPriceCache.loadDefaultGasPriceWei).not.toHaveBeenCalled();
+    await runDelayedGasRefresh();
 
     await waitFor(() => expect(document.body.textContent).toContain('默认 (0.1)|100000000|idle|default'));
     expect(gasPriceCache.loadDefaultGasPriceWei).toHaveBeenCalledWith({ chainId: 56, wallet });
@@ -96,6 +113,8 @@ describe('useGasSpeedSettings', () => {
 
     render(<Harness chainId={56} wallet={createWallet(provider)} />);
 
+    await runDelayedGasRefresh();
+
     await waitFor(() => expect(document.body.textContent).toContain('默认|-|idle|default'));
   });
 
@@ -103,6 +122,9 @@ describe('useGasSpeedSettings', () => {
     gasPriceCache.loadDefaultGasPriceWei.mockResolvedValue('100000000');
 
     render(<Harness chainId={56} />);
+
+    expect(gasPriceCache.loadDefaultGasPriceWei).not.toHaveBeenCalled();
+    await runDelayedGasRefresh();
 
     await waitFor(() => expect(document.body.textContent).toContain('默认 (0.1)|100000000|idle|default'));
     expect(gasPriceCache.loadDefaultGasPriceWei).toHaveBeenCalledWith({ chainId: 56, wallet: undefined });
@@ -117,6 +139,7 @@ describe('useGasSpeedSettings', () => {
     };
 
     render(<Harness chainId={56} wallet={createWallet(provider)} storage={storage} />);
+    await runDelayedGasRefresh();
     await waitFor(() => expect(document.body.textContent).toContain('|idle|default'));
 
     await act(async () => {

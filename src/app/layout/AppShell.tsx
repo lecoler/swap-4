@@ -18,7 +18,8 @@ import { clearStoredWalletId, getStoredWalletId, storeWalletId } from '../../dom
 import type { WalletState, WalletTarget } from '../../domains/wallet/wallet-types';
 import { SwapPage } from '../../pages/swap/SwapPage';
 import { startRpcSelection } from '../../domains/rpc/rpc-selector';
-import { requestRefreshIdleCallback } from '../../shared/scheduler/global-refresh-scheduler';
+import { requestDelayedRefreshIdleCallback } from '../../shared/scheduler/global-refresh-scheduler';
+import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../../shared/scheduler/idle-timing';
 import { preloadDefaultGasPriceWei } from '../../domains/wallet/gas-price-cache';
 import { useLazyComponent } from '../../hooks/useLazyComponent';
 import { useTxNotifications } from '../../domains/tx/use-tx-notifications';
@@ -95,10 +96,16 @@ export function AppShell() {
   }, []);
 
   useEffect(() => {
-    return requestRefreshIdleCallback(() => {
-      // 首屏空闲时预热默认 gas 价，设置弹层后续打开可直接复用缓存。
-      void preloadDefaultGasPriceWei(chainId);
-    }, 1500, 1000, 'idle-gas-preload');
+    return requestDelayedRefreshIdleCallback(
+      () => {
+        // 首屏稳定后的空闲时预热默认 gas 价，设置弹层后续打开可直接复用缓存。
+        void preloadDefaultGasPriceWei(chainId);
+      },
+      1_500,
+      1_000,
+      FIRST_SCREEN_IDLE_MIN_DELAY_MS,
+      'idle-gas-preload',
+    );
   }, [chainId]);
 
   useEffect(() => {

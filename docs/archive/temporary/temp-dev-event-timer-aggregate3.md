@@ -24,6 +24,10 @@
 | `timer` | `idle:scheduled` | `requestRefreshIdleCallback()` 排期后 | 首屏/选币预热已排期 | `label`, `mode`, `timeoutMs`, `fallbackDelayMs` |
 | `timer` | `idle:run` | idle callback 或 fallback timeout 执行时 | 首屏/选币预热开始 | `label`, `mode` |
 | `timer` | `idle:cancel` | idle 预热取消时 | 避免旧 token 上下文继续执行 | `label`, `mode` |
+| `timer` | `idle:delayed-scheduled` | `requestDelayedRefreshIdleCallback()` 排期后 | 首屏稳定后的 idle 任务已排期 | `label`, `timeoutMs`, `fallbackDelayMs`, `minDelayMs` |
+| `timer` | `idle:delayed-ready` | idle 条件或最小延迟条件满足时 | 观察 delayed idle 两个条件是否都已满足 | `label`, `reason`, `mode`, `minDelayMs` |
+| `timer` | `idle:delayed-run` | idle 和最小延迟都满足后 | 真正开始首屏延后任务 | `label`, `timeoutMs`, `fallbackDelayMs`, `minDelayMs` |
+| `timer` | `idle:delayed-cancel` | delayed idle 任务取消时 | 避免旧 token 或旧链上下文继续执行 | `label`, `timeoutMs`, `fallbackDelayMs`, `minDelayMs` |
 
 `task:skip.reason` 当前常见值：`disabled`、`hidden`、`in-flight`。
 
@@ -56,7 +60,7 @@
 
 | 业务路径 | 使用方式 | 触发时机 | 当前 aggregate3 内容 |
 | --- | --- | --- | --- |
-| `selection-orchestrator` | direct `executeAggregateReadPlan()` | 首屏 idle、token/account/chain 变化 | 可选 Handler `detectTokenPoolTypes(address[])`、余额 `balanceOf/getEthBalance`、缺失 metadata `name/symbol/decimals`；`native-wrap` 跳过 detect；selection 永不包含 allowance |
+| `selection-orchestrator` | direct `executeAggregateReadPlan()` | 首屏稳定后的 delayed idle、token/account/chain 变化 | 可选 Handler `detectTokenPoolTypes(address[])`、余额 `balanceOf/getEthBalance`、缺失 metadata `name/symbol/decimals`；`native-wrap` 跳过 detect；selection 永不包含 allowance |
 | `selection-orchestrator:detect-retry` | direct `executeAggregateReadPlan()` | selection 中 Handler detect item 失败后 | 只重试 Handler `detectTokenPoolTypes(address[])`，最多 3 次；不重复余额/metadata |
 | `routefi:init` | direct `executeAggregateReadPlan()` | selection 确认为 RouteFi 后 | `routefi.seedQuote` + 非常用/非排除 token 的 `handler.taxExpectedOut.*`；不读 allowance |
 | `routefi:amount-refresh` | direct `executeAggregateReadPlan()` | 有金额、debounce 到期、RouteFi mode、swap-refresh tick | `handler.price` + `routefi.quote`；该路径不再并发单独 `refreshPrices()` |
@@ -76,7 +80,7 @@
 | --- | --- | --- | --- | --- |
 | RPC 节点测速 | App 启动 | `eth_chainId`、`eth_blockNumber` | 选择最快 read RPC | 保留；非 swap 高频路径 |
 | 钱包恢复/连接/切链 | App 启动或用户操作 | `wallet_getPermissions`、`eth_accounts`、`eth_chainId`、`wallet_switchEthereumChain` | 连接钱包和网络 | 必要钱包 RPC |
-| Gas 价读取 | Swap 页面设置/预热 | `eth_gasPrice` | gas speed overrides | 保留 |
+| Gas 价读取 | Swap 页面设置/预热 | `eth_gasPrice` | gas speed overrides | 首屏稳定后的 delayed idle 预热；设置或提交需要时仍可按需读取 |
 | 批量交易能力检测 | 钱包连接和批量提交前 | `wallet_getCapabilities` | 判断 EIP-5792 能力 | 可后续按 wallet+chain 缓存 |
 | 选币总事件 | idle 或 token/account/chain 变化 | 一次 `selection-orchestrator` aggregate3 | 确认 mode、读余额、补 metadata | 已改为 direct aggregate3；常用代币不进 Handler detect |
 | Handler detect 失败兜底 | detect item 失败 | 最多 3 次 detect-only aggregate3 | 尽量确认内盘类型 | 3 次失败后 UI 提示并强制 RouteFi |

@@ -19,7 +19,8 @@ import { getCustomTokens } from '../../../domains/tokens/custom-tokens';
 import { getWrappedNative, type NativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { decimalToUnits, limitDecimalPlaces, unitsToDecimal } from '../../../shared/amount';
 import { t } from '../../../shared/i18n';
-import { requestRefreshIdleCallback } from '../../../shared/scheduler/global-refresh-scheduler';
+import { requestDelayedRefreshIdleCallback } from '../../../shared/scheduler/global-refresh-scheduler';
+import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../../../shared/scheduler/idle-timing';
 import type { EditedSide } from '../core/quote-mode';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import { setCachedAllowance } from '../tx/allowance-readiness';
@@ -33,8 +34,14 @@ import {
 import type { SwapAsyncContext } from './swap-page-types';
 
 export function scheduleSelectionOrchestratorIdle(callback: () => void): () => void {
-  // 选币总事件在 idle 阶段执行，避免首屏渲染和高优先级交互被链上读取抢占。
-  return requestRefreshIdleCallback(callback, SEED_QUOTE_IDLE_TIMEOUT_MS, SEED_QUOTE_FALLBACK_DELAY_MS, 'selection-orchestrator');
+  // 选币总事件在首屏稳定后的 idle 阶段执行，避免链上读取抢占初始渲染。
+  return requestDelayedRefreshIdleCallback(
+    callback,
+    SEED_QUOTE_IDLE_TIMEOUT_MS,
+    SEED_QUOTE_FALLBACK_DELAY_MS,
+    FIRST_SCREEN_IDLE_MIN_DELAY_MS,
+    'selection-orchestrator',
+  );
 }
 
 export function unavailableHandlerTaxResult(): HandlerTaxResult {

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import { requestDelayedRefreshIdleCallback } from '../../shared/scheduler/global-refresh-scheduler';
+import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../../shared/scheduler/idle-timing';
 import { getCachedDefaultGasPriceWei, loadDefaultGasPriceWei } from './gas-price-cache';
 import {
   type GasSpeedKey,
@@ -55,9 +57,18 @@ export function useGasSpeedSettings(input: UseGasSpeedSettingsInput) {
         if (active) setGasLoading(false);
       }
     };
-    void refresh();
+    const cancel = requestDelayedRefreshIdleCallback(
+      () => {
+        void refresh();
+      },
+      1_500,
+      1_000,
+      FIRST_SCREEN_IDLE_MIN_DELAY_MS,
+      'gas-speed-default',
+    );
     return () => {
       active = false;
+      cancel();
     };
   }, [input.chainId, input.wallet]);
 

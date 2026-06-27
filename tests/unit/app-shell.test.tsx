@@ -1,11 +1,16 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../../src/app/layout/AppShell';
+import { preloadDefaultGasPriceWei } from '../../src/domains/wallet/gas-price-cache';
 import { storeWalletId } from '../../src/domains/wallet/wallet-persistence';
 import type { Eip1193Provider } from '../../src/domains/wallet/wallet-types';
 
 vi.mock('../../src/pages/swap/SwapPage', () => ({
   SwapPage: () => <section aria-label="swap-page" />,
+}));
+
+vi.mock('../../src/domains/wallet/gas-price-cache', () => ({
+  preloadDefaultGasPriceWei: vi.fn(async () => 1n),
 }));
 
 function installEthereumProvider(request: Eip1193Provider['request'], exposed: Partial<Eip1193Provider> = {}) {
@@ -25,6 +30,7 @@ describe('AppShell network selection', () => {
   beforeEach(() => {
     localStorage.clear();
     window.history.replaceState(null, '', '/swap');
+    vi.mocked(preloadDefaultGasPriceWei).mockClear();
   });
 
   afterEach(() => {
@@ -125,5 +131,32 @@ describe('AppShell network selection', () => {
     await waitFor(() => expect(localStorage.getItem('w:last-wallet-id')).toBeNull());
     expect(request).toHaveBeenCalledWith({ method: 'wallet_getPermissions' });
     expect(request).not.toHaveBeenCalledWith({ method: 'eth_accounts' });
+  });
+
+  it('defers first screen gas preload through delayed idle', async () => {
+    vi.useFakeTimers();
+    const restoreIdle = window.requestIdleCallback;
+    const restoreCancel = window.cancelIdleCallback;
+    Object.defineProperty(window, 'requestIdleCallback', {
+      configurable: true,
+      value: (cb: IdleRequestCallback) => {
+        window.setTimeout(() => cb({ didTimeout: false, timeRemaining: () => 50 }), 0);
+        return 1;
+      },
+    });
+    Object.defineProperty(window, 'cancelIdleCallback', { configurable: true, value: vi.fn() });
+
+    render(<AppShell />);
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(preloadDefaultGasPriceWei).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(799);
+    expect(preloadDefaultGasPriceWei).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(preloadDefaultGasPriceWei).toHaveBeenCalledWith(56);
+
+    Object.defineProperty(window, 'requestIdleCallback', { configurable: true, value: restoreIdle });
+    Object.defineProperty(window, 'cancelIdleCallback', { configurable: true, value: restoreCancel });
+    vi.useRealTimers();
   });
 });

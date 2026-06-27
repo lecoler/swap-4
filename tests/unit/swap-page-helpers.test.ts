@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildKnownHandlerPoolKinds,
   isPricePoolKindsReadyForSwap,
+  scheduleSelectionOrchestratorIdle,
   sameTokenAddress,
 } from '../../src/features/swap/page/swap-page-helpers';
 import type { Token } from '../../src/domains/routefi/types';
@@ -13,6 +14,10 @@ const tokenA: Token = {
   name: 'Token A',
   decimals: 18,
 };
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('swap page helpers', () => {
   it('keeps known handler pool kinds by lower-case token address', () => {
@@ -45,5 +50,32 @@ describe('swap page helpers', () => {
     expect(
       sameTokenAddress('0xAa000000000000000000000000000000000000Aa', '0xaa000000000000000000000000000000000000aa'),
     ).toBe(true);
+  });
+
+  it('delays selection orchestrator until first screen idle min delay passes', async () => {
+    vi.useFakeTimers();
+    const callback = vi.fn();
+    const restoreIdle = window.requestIdleCallback;
+    const restoreCancel = window.cancelIdleCallback;
+    Object.defineProperty(window, 'requestIdleCallback', {
+      configurable: true,
+      value: (cb: IdleRequestCallback) => {
+        window.setTimeout(() => cb({ didTimeout: false, timeRemaining: () => 50 }), 0);
+        return 1;
+      },
+    });
+    Object.defineProperty(window, 'cancelIdleCallback', { configurable: true, value: vi.fn() });
+
+    const cancel = scheduleSelectionOrchestratorIdle(callback);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(callback).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(799);
+    expect(callback).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(callback).toHaveBeenCalledOnce();
+
+    cancel();
+    Object.defineProperty(window, 'requestIdleCallback', { configurable: true, value: restoreIdle });
+    Object.defineProperty(window, 'cancelIdleCallback', { configurable: true, value: restoreCancel });
   });
 });

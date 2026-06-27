@@ -1,0 +1,1 @@
+export const FIRST_SCREEN_IDLE_MIN_DELAY_MS = 800;
