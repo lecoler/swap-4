@@ -1,0 +1,739 @@
+# Wallet RPC Boundary and Binance DApp Browser Implementation Plan
+
+> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
+
+**Goal:** 将项目内置 RPC 读取层与钱包 provider 交易层彻底分离，并针对 Binance 交易所 App 内 DApp Browser 上架环境优先适配 `window.binancew3w.ethereum`。
+
+**Architecture:** 普通链上读取只走 `config/node.ts` 管理的内置 RPC，并继续承接 `aggregate3`、quote、余额、授权和 metadata 等高频查询；钱包 provider 只负责连接、账号/链状态、`eth_gasPrice`、切链、签名、发交易和钱包能力。Binance 上架第一阶段不引入 WalletConnect 或 Binance 专有 SDK，除非 Binance 审核 checklist 明确要求。
+
+**Tech Stack:** Preact, TypeScript, Vite, viem, EIP-1193 wallet provider, Binance Web3 Wallet injected provider.
+
+---
+
+## 1. 背景和结论
+
+当前项目已经有相对统一的内置 RPC 管理链路：
+
+```txt
+src/config/node.ts
+  -> src/domains/rpc/rpc-config.ts
+  -> src/domains/rpc/rpc-selector.ts
+  -> src/domains/rpc/public-read-client.ts
+```
+
+但目前仍有几个边界问题：
+
+1. `AppShell` 会把第一个检测到的钱包 provider 传入 `startRpcSelection()`。
+2. `rpc-selector` 会把 injected provider 当成普通 RPC endpoint 参与测速。
+3. `public-read-client` 支持通过 `custom(wallet.provider)` 做普通 read transport。
+4. `eth_gasPrice` 当前更像普通 gas cache，但业务上它属于钱包交易上下文。
+5. Binance DApp Browser 场景下，当前 `providers.ts` 的 Binance 检测顺序可能让 `window.BinanceChain` 先于 `window.binancew3w.ethereum` 命中。
+6. `wallet_getCapabilities` 当前可能在 batch 设置、swap submit、tx batch 中重复查询。
+
+本计划的核心结论：
+
+```txt
+普通查询：只走项目内置 RPC。
+交易相关钱包能力：只走当前 active wallet provider。
+Binance DApp Browser：优先使用 window.binancew3w.ethereum。
+```
+
+## 2. 非目标
+
+本计划不做以下内容：
+
+1. 不引入 WalletConnect / Reown AppKit。
+2. 不引入 Binance 专有 SDK，除非后续 Binance 上架 checklist 明确要求。
+3. 不为每个钱包复制一套完整 adapter。
+4. 不恢复 injected provider 作为默认 read RPC。
+5. 不做无关 UI 重构。
+6. 不改 Swap 的 mode 业务规则。
+
+## 3. 目标调用边界
+
+| 调用 | 通道 | 说明 |
+| --- | --- | --- |
+| `balanceOf` | 内置 RPC | 可进入 `aggregate3` |
+| native balance | 内置 RPC | 可进入 `aggregate3` / multicall read plan |
+| `allowance` | 内置 RPC | 仍由 allowance cache / readiness 维护 |
+| token `name/symbol/decimals` | 内置 RPC | 缺省 metadata 读取 |
+| Handler `detectTokenPoolTypes` | 内置 RPC | selection orchestrator 聚合读取 |
+| Handler price / tax / simulate | 内置 RPC | 高频查询不走钱包 |
+| RouteFi quote | 内置 RPC | quote / static call 不走钱包 |
+| Multicall3 / `aggregate3` | 内置 RPC | RPC 优化主路径 |
+| `eth_blockNumber` | 内置 RPC | 测速、调试、缓存新鲜度 |
+| `eth_gasPrice` | 钱包 provider | 交易 gas 上下文，按 active wallet 查询 |
+| `eth_requestAccounts` | 钱包 provider | 连接钱包 |
+| `eth_chainId` for wallet state | 钱包 provider | 读取钱包当前链 |
+| `wallet_switchEthereumChain` | 钱包 provider | 切链 |
+| `eth_sendTransaction` | 钱包 provider | approve / swap / liquidity tx |
+| `wallet_getCapabilities` | 钱包 provider | 钱包批量交易能力 |
+| `wallet_sendCalls` | 钱包 provider | EIP-5792 batch tx |
+
+## 4. Wallet 适配策略
+
+不要为每个钱包写一套完整 adapter。先采用：
+
+```txt
+Base EIP-1193 helpers
+  + Wallet profile / provider detection priority
+  + 有差异的钱包再补轻量 patch
+```
+
+当前阶段的最小结构：
+
+```txt
+src/domains/wallet/providers.ts
+src/domains/wallet/eip1193.ts
+src/domains/wallet/wallet-gas-price.ts
+src/domains/wallet/wallet-capabilities-cache.ts
+```
+
+如果后续 Binance 审核明确要求 SDK，再新增：
+
+```txt
+src/domains/wallet/binance-wallet-adapter.ts
+```
+
+## 5. Task 1: Binance DApp Browser provider priority
+
+**Files:**
+
+- Modify: `src/domains/wallet/providers.ts`
+- Test: `tests/unit/wallet-providers.test.ts`
+
+**Goal:** Binance App 内 DApp Browser 优先使用 `window.binancew3w.ethereum`，再 fallback 到 `window.binancew3w` 和 `window.BinanceChain`。
+
+**Step 1: Add failing tests**
+
+在 `tests/unit/wallet-providers.test.ts` 增加用例：
+
+```ts
+it('prefers binancew3w.ethereum over BinanceChain in Binance DApp browser', () => {
+  const binanceChain = provider({ isBinance: true });
+  const binancew3wProvider = provider({ isBinanceWallet: true });
+
+  const [wallet] = detectWalletProviders({
+    BinanceChain: binanceChain,
+    binancew3w: { ethereum: binancew3wProvider },
+  });
+
+  expect(wallet.id).toBe('binance');
+  expect(wallet.label).toBe('Binance Web3 Wallet');
+  expect(wallet.provider).toBe(binancew3wProvider);
+});
+
+it('falls back to BinanceChain when binancew3w is unavailable', () => {
+  const binanceChain = provider({ isBinance: true });
+  const [wallet] = detectWalletProviders({ BinanceChain: binanceChain });
+
+  expect(wallet.id).toBe('binance');
+  expect(wallet.provider).toBe(binanceChain);
+});
+```
+
+**Step 2: Run test to verify it fails**
+
+Run:
+
+```bash
+pnpm vitest run tests/unit/wallet-providers.test.ts
+```
+
+Expected: first new test fails because current detection can select `BinanceChain` before `binancew3w.ethereum`.
+
+**Step 3: Implement provider priority**
+
+调整 `src/domains/wallet/providers.ts` 的 Binance 检测顺序：
+
+```ts
+add(unwrapProvider(win.binancew3w), 'binance');
+add(unwrapProvider(win.BinanceChain), 'binance');
+```
+
+并确保 `unwrapProvider()` 对 `{ ethereum }` 形式继续有效。
+
+**Step 4: Run test to verify it passes**
+
+Run:
+
+```bash
+pnpm vitest run tests/unit/wallet-providers.test.ts
+```
+
+Expected: PASS.
+
+**Step 5: Commit**
+
+```bash
+git add src/domains/wallet/providers.ts tests/unit/wallet-providers.test.ts
+git commit -m "fix: prefer binance dapp browser provider"
+```
+
+## 6. Task 2: Remove injected provider from RPC selection
+
+**Files:**
+
+- Modify: `src/app/layout/AppShell.tsx`
+- Modify: `src/domains/rpc/rpc-selector.ts`
+- Modify: `src/domains/rpc/rpc-config.ts`
+- Modify: `src/domains/rpc/public-read-client.ts`
+- Test: `tests/unit/rpc-selector.test.ts`
+- Test: `tests/unit/rpc-config.test.ts`
+
+**Goal:** 内置 RPC selection 只管理 `config/node.ts` 中的 NodeReal / configured HTTP / WSS endpoints，不再接收或测速 injected wallet provider。
+
+**Step 1: Add failing tests**
+
+更新 `tests/unit/rpc-selector.test.ts`：
+
+1. 删除或改写当前 `startRpcSelection({ chainId: 56, injectedProvider })` 用例。
+2. 新增断言：`startRpcSelection({ chainId: 56 })` 不调用任何钱包 provider。
+3. 新增断言：selected endpoints 不包含 `kind: 'injected'`。
+
+示例：
+
+```ts
+it('does not probe injected providers during rpc selection', async () => {
+  await startRpcSelection({ chainId: 56 });
+  const endpoints = getSelectedRpcEndpoints(56);
+
+  expect(endpoints.some((endpoint) => endpoint.kind === 'injected')).toBe(false);
+});
+```
+
+**Step 2: Run test to verify it fails**
+
+Run:
+
+```bash
+pnpm vitest run tests/unit/rpc-selector.test.ts tests/unit/rpc-config.test.ts
+```
+
+Expected: FAIL until implementation removes injected support.
+
+**Step 3: Update `AppShell`**
+
+Change:
+
+```ts
+void startRpcSelection({ chainId, injectedProvider: detected[0]?.provider }).catch(() => undefined);
+```
+
+To:
+
+```ts
+void startRpcSelection({ chainId }).catch(() => undefined);
+```
+
+**Step 4: Remove injected endpoint type from RPC config/selector**
+
+In `src/domains/rpc/rpc-config.ts`:
+
+```ts
+export type RpcEndpointKind = 'http' | 'wss';
+export type RpcEndpointSource = 'nodereal' | 'configured';
+```
+
+In `src/domains/rpc/rpc-selector.ts`, remove:
+
+```ts
+interface Eip1193ReadProvider
+provider?: Eip1193ReadProvider
+probeInjected()
+buildCandidates(chainId, injectedProvider)
+attachInjectedInvalidation()
+invalidationAttachedProviders
+```
+
+Keep:
+
+```ts
+function buildCandidates(chainId: number): RuntimeRpcEndpoint[] {
+  return getConfiguredRpcEndpoints(chainId);
+}
+```
+
+**Step 5: Remove injected transport from public read client**
+
+In `src/domains/rpc/public-read-client.ts`, remove:
+
+```ts
+import { custom } from 'viem';
+if (endpoint.kind === 'injected' && endpoint.provider) return custom(endpoint.provider as never, { retryCount: 0 });
+```
+
+Only keep `http()` and `webSocket()`.
+
+**Step 6: Run tests**
+
+Run:
+
+```bash
+pnpm vitest run tests/unit/rpc-selector.test.ts tests/unit/rpc-config.test.ts
+```
+
+Expected: PASS.
+
+**Step 7: Commit**
+
+```bash
+git add src/app/layout/AppShell.tsx src/domains/rpc/rpc-selector.ts src/domains/rpc/rpc-config.ts src/domains/rpc/public-read-client.ts tests/unit/rpc-selector.test.ts tests/unit/rpc-config.test.ts
+git commit -m "refactor: keep wallet provider out of rpc selection"
+```
+
+## 7. Task 3: Wallet gas price service
+
+**Files:**
+
+- Create: `src/domains/wallet/wallet-gas-price.ts`
+- Modify: `src/domains/wallet/use-gas-speed-settings.ts`
+- Modify: `src/app/layout/AppShell.tsx`
+- Modify: `tests/unit/gas-price-cache.test.ts` or replace with `tests/unit/wallet-gas-price.test.ts`
+- Test: `tests/unit/use-gas-speed-settings.test.tsx`
+
+**Goal:** `eth_gasPrice` 属于钱包交易层，统一从 active wallet provider 查询，并使用 wallet/account/chain 维度缓存；首屏不再 idle 预热 gas price。
+
+**Step 1: Add failing tests**
+
+Create `tests/unit/wallet-gas-price.test.ts`:
+
+```ts
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { clearWalletGasPriceCacheForTests, loadWalletGasPriceWei } from '../../src/domains/wallet/wallet-gas-price';
+import type { WalletState } from '../../src/domains/wallet/wallet-types';
+
+function walletWithProvider(request: ReturnType<typeof vi.fn>): WalletState {
+  return {
+    walletId: 'binance',
+    account: '0x1111111111111111111111111111111111111111',
+    chainId: 56,
+    provider: { request },
+  };
+}
+
+describe('wallet gas price', () => {
+  beforeEach(() => clearWalletGasPriceCacheForTests());
+
+  it('loads gas price from wallet provider', async () => {
+    const request = vi.fn().mockResolvedValue('0x165a0bc00');
+    await expect(loadWalletGasPriceWei(walletWithProvider(request))).resolves.toBe('6000000000');
+
+    expect(request).toHaveBeenCalledWith({ method: 'eth_gasPrice' });
+  });
+
+  it('dedupes repeated loads for the same wallet account and chain', async () => {
+    const request = vi.fn().mockResolvedValue('0x165a0bc00');
+    const wallet = walletWithProvider(request);
+
+    await Promise.all([loadWalletGasPriceWei(wallet), loadWalletGasPriceWei(wallet)]);
+
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+});
+```
+
+**Step 2: Run test to verify it fails**
+
+Run:
+
+```bash
+pnpm vitest run tests/unit/wallet-gas-price.test.ts
+```
+
+Expected: FAIL because module does not exist.
+
+**Step 3: Implement `wallet-gas-price.ts`**
+
+Implementation requirements:
+
+```ts
+import type { WalletState } from './wallet-types';
+
+const DEFAULT_TTL_MS = 15_000;
+const cache = new Map<string, { value: string; expiresAt: number }>();
+const inFlight = new Map<string, Promise<string>>();
+
+function cacheKey(wallet: WalletState): string {
+  return `${wallet.walletId}:${wallet.account.toLowerCase()}:${wallet.chainId}`;
+}
+
+function now(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+}
+
+export function getCachedWalletGasPriceWei(wallet: WalletState): string | undefined {
+  const item = cache.get(cacheKey(wallet));
+  if (!item || item.expiresAt <= now()) return undefined;
+  return item.value;
+}
+
+export async function loadWalletGasPriceWei(wallet: WalletState, ttlMs = DEFAULT_TTL_MS): Promise<string> {
+  const key = cacheKey(wallet);
+  const cached = getCachedWalletGasPriceWei(wallet);
+  if (cached) return cached;
+  const existing = inFlight.get(key);
+  if (existing) return existing;
+
+  const promise = wallet.provider.request<string>({ method: 'eth_gasPrice' })
+    .then((hex) => BigInt(hex).toString())
+    .then((value) => {
+      cache.set(key, { value, expiresAt: now() + ttlMs });
+      return value;
+    })
+    .finally(() => inFlight.delete(key));
+
+  inFlight.set(key, promise);
+  return promise;
+}
+
+export function clearWalletGasPriceCacheForTests(): void {
+  cache.clear();
+  inFlight.clear();
+}
+```
+
+**Step 4: Remove AppShell idle gas preload**
+
+In `src/app/layout/AppShell.tsx`, remove:
+
+```ts
+import { preloadDefaultGasPriceWei } from '../../domains/wallet/gas-price-cache';
+```
+
+Remove effect labeled `idle-gas-preload`.
+
+If `gas-price-cache.ts` becomes unused after migration, remove it in a cleanup task instead of leaving dead code.
+
+**Step 5: Update gas speed hook**
+
+In `src/domains/wallet/use-gas-speed-settings.ts`, switch default gas loading to wallet source:
+
+```ts
+if (!input.wallet) {
+  setDefaultGasPriceWei(undefined);
+  return;
+}
+
+setDefaultGasPriceWei(await loadWalletGasPriceWei(input.wallet));
+```
+
+Wallet provider failure should leave default gas undefined and surface the existing UI error path if present. Do not fallback to internal RPC.
+
+**Step 6: Run tests**
+
+Run:
+
+```bash
+pnpm vitest run tests/unit/wallet-gas-price.test.ts tests/unit/use-gas-speed-settings.test.tsx tests/unit/gas-speed.test.ts tests/unit/gas-overrides.test.ts
+```
+
+Expected: PASS.
+
+**Step 7: Commit**
+
+```bash
+git add src/domains/wallet/wallet-gas-price.ts src/domains/wallet/use-gas-speed-settings.ts src/app/layout/AppShell.tsx tests/unit/wallet-gas-price.test.ts tests/unit/use-gas-speed-settings.test.tsx tests/unit/gas-speed.test.ts tests/unit/gas-overrides.test.ts
+git commit -m "feat: load gas price from active wallet"
+```
+
+## 8. Task 4: Wallet capabilities cache
+
+**Files:**
+
+- Create: `src/domains/wallet/wallet-capabilities-cache.ts`
+- Modify: `src/domains/wallet/use-batch-settings.ts`
+- Modify: `src/features/swap/page/use-swap-submit.ts`
+- Modify: `src/domains/wallet/tx-batch.ts`
+- Test: `tests/unit/eip5792.test.ts`
+- Test: `tests/unit/use-batch-settings.test.tsx`
+- Test: `tests/unit/tx-batch.test.ts`
+- Create: `tests/unit/wallet-capabilities-cache.test.ts`
+
+**Goal:** 同一 `walletId/account/chainId` 的 `wallet_getCapabilities` 只查一次，并在 batch 设置、swap submit、tx batch 中复用。
+
+**Step 1: Add failing tests**
+
+Create `tests/unit/wallet-capabilities-cache.test.ts`:
+
+```ts
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearWalletCapabilitiesCacheForTests, loadAtomicBatchSupport } from '../../src/domains/wallet/wallet-capabilities-cache';
+import type { WalletState } from '../../src/domains/wallet/wallet-types';
+
+function walletWithProvider(request: ReturnType<typeof vi.fn>): WalletState {
+  return {
+    walletId: 'binance',
+    account: '0x1111111111111111111111111111111111111111',
+    chainId: 56,
+    provider: { request },
+  };
+}
+
+describe('wallet capabilities cache', () => {
+  beforeEach(() => clearWalletCapabilitiesCacheForTests());
+
+  it('dedupes atomic batch support reads', async () => {
+    const request = vi.fn().mockResolvedValue({
+      '0x38': { atomic: { status: 'supported' } },
+    });
+    const wallet = walletWithProvider(request);
+
+    await Promise.all([loadAtomicBatchSupport(wallet), loadAtomicBatchSupport(wallet)]);
+
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+});
+```
+
+**Step 2: Run test to verify it fails**
+
+Run:
+
+```bash
+pnpm vitest run tests/unit/wallet-capabilities-cache.test.ts
+```
+
+Expected: FAIL because module does not exist.
+
+**Step 3: Implement cache wrapper**
+
+Implementation outline:
+
+```ts
+import { supportsAtomicBatch } from './eip5792';
+import type { WalletState } from './wallet-types';
+
+const cache = new Map<string, boolean>();
+const inFlight = new Map<string, Promise<boolean>>();
+
+function key(wallet: WalletState): string {
+  return `${wallet.walletId}:${wallet.account.toLowerCase()}:${wallet.chainId}`;
+}
+
+export function getCachedAtomicBatchSupport(wallet: WalletState): boolean | undefined {
+  return cache.get(key(wallet));
+}
+
+export function loadAtomicBatchSupport(wallet: WalletState): Promise<boolean> {
+  const cacheKey = key(wallet);
+  if (cache.has(cacheKey)) return Promise.resolve(cache.get(cacheKey) as boolean);
+  const existing = inFlight.get(cacheKey);
+  if (existing) return existing;
+
+  const promise = supportsAtomicBatch(wallet)
+    .then((supported) => {
+      cache.set(cacheKey, supported);
+      return supported;
+    })
+    .finally(() => inFlight.delete(cacheKey));
+
+  inFlight.set(cacheKey, promise);
+  return promise;
+}
+
+export function clearWalletCapabilitiesCacheForTests(): void {
+  cache.clear();
+  inFlight.clear();
+}
+```
+
+**Step 4: Replace direct support reads**
+
+Replace:
+
+```ts
+supportsAtomicBatch(wallet)
+```
+
+With:
+
+```ts
+loadAtomicBatchSupport(wallet)
+```
+
+In:
+
+```txt
+src/domains/wallet/use-batch-settings.ts
+src/features/swap/page/use-swap-submit.ts
+src/domains/wallet/tx-batch.ts
+```
+
+For `tx-batch.ts`, preserve `skipSupportCheck` semantics.
+
+**Step 5: Run tests**
+
+Run:
+
+```bash
+pnpm vitest run tests/unit/wallet-capabilities-cache.test.ts tests/unit/eip5792.test.ts tests/unit/use-batch-settings.test.tsx tests/unit/tx-batch.test.ts tests/unit/transactions.test.ts
+```
+
+Expected: PASS.
+
+**Step 6: Commit**
+
+```bash
+git add src/domains/wallet/wallet-capabilities-cache.ts src/domains/wallet/use-batch-settings.ts src/features/swap/page/use-swap-submit.ts src/domains/wallet/tx-batch.ts tests/unit/wallet-capabilities-cache.test.ts tests/unit/eip5792.test.ts tests/unit/use-batch-settings.test.tsx tests/unit/tx-batch.test.ts tests/unit/transactions.test.ts
+git commit -m "feat: cache wallet batch capabilities"
+```
+
+## 9. Task 5: Binance wallet diagnostics
+
+**Files:**
+
+- Modify: `src/domains/wallet/providers.ts`
+- Modify: `src/domains/wallet/eip1193.ts`
+- Modify: `src/domains/wallet/wallet-gas-price.ts`
+- Modify: `src/domains/wallet/wallet-capabilities-cache.ts`
+- Test: `tests/unit/dev-event-log.test.ts`
+
+**Goal:** 增加开发环境日志，方便 Binance App DApp Browser 上架自测时确认 provider 选择、gas、capabilities 和交易前状态。
+
+**Step 1: Add log points**
+
+Use existing `logDevEvent` pattern. Only log under `__DEV_EVENT_LOG__`.
+
+Suggested events:
+
+```txt
+wallet provider:detected
+wallet provider:selected
+wallet connect:requested
+wallet connect:restored
+wallet chain:changed
+wallet accounts:changed
+wallet gas-price:loaded
+wallet capabilities:loaded
+```
+
+Do not log private keys. Do not log signatures. Account address is acceptable only if existing dev log policy already allows wallet addresses.
+
+**Step 2: Run tests**
+
+Run:
+
+```bash
+pnpm vitest run tests/unit/dev-event-log.test.ts tests/unit/wallet-providers.test.ts tests/unit/wallet-gas-price.test.ts tests/unit/wallet-capabilities-cache.test.ts
+```
+
+Expected: PASS.
+
+**Step 3: Commit**
+
+```bash
+git add src/domains/wallet/providers.ts src/domains/wallet/eip1193.ts src/domains/wallet/wallet-gas-price.ts src/domains/wallet/wallet-capabilities-cache.ts tests/unit/dev-event-log.test.ts
+git commit -m "chore: add wallet diagnostics for binance testing"
+```
+
+## 10. Task 6: Binance DApp Browser checklist docs
+
+**Files:**
+
+- Create: `docs/binance-dapp-browser-checklist.md`
+- Modify: `docs/plans/README.md`
+
+**Goal:** 给 Binance 上架和人工验收留下明确 checklist。
+
+**Step 1: Create checklist doc**
+
+Create `docs/binance-dapp-browser-checklist.md`:
+
+```md
+# Binance DApp Browser Checklist
+
+> 临时上架自测清单；提交 Binance 审核前需要用真实 Binance App DApp Browser 验证。
+
+## Environment
+
+- Binance App Web3 / DApp Browser 打开正式部署 URL
+- 当前链为 BSC
+- 页面可以检测到 `window.binancew3w.ethereum`
+
+## Wallet
+
+- 钱包弹层显示 `Binance Web3 Wallet`
+- 点击连接后能读取账号
+- 切账号后 UI 更新
+- 切链后 UI 更新
+- 断开后 UI 清空 wallet state
+
+## RPC Boundary
+
+- `rpc-selection` 日志中没有 injected endpoint
+- 普通 balance / allowance / quote / aggregate3 走内置 RPC
+- `eth_gasPrice` 走 Binance provider
+
+## Swap
+
+- BNB -> ERC20 RouteFi 输入金额后能 quote
+- ERC20 -> BNB RouteFi 输入金额后能 quote
+- approve 使用 Binance provider
+- swap 使用 Binance provider
+- 交易成功后余额刷新
+- 交易失败有明确提示
+
+## Layout
+
+- 首屏无横向溢出
+- 弹层在 Binance App 内显示正常
+- 键盘弹起后输入区不被遮挡
+```
+
+**Step 2: Update plan index**
+
+After implementation is complete, move this plan to `archive/completed` and update `docs/plans/README.md`.
+
+**Step 3: Commit**
+
+```bash
+git add docs/binance-dapp-browser-checklist.md docs/plans/README.md
+git commit -m "docs: add binance dapp browser checklist"
+```
+
+## 11. Final verification
+
+Run:
+
+```bash
+pnpm vitest run tests/unit/wallet-providers.test.ts tests/unit/rpc-selector.test.ts tests/unit/rpc-config.test.ts tests/unit/wallet-gas-price.test.ts tests/unit/wallet-capabilities-cache.test.ts tests/unit/use-gas-speed-settings.test.tsx tests/unit/use-batch-settings.test.tsx tests/unit/tx-batch.test.ts tests/unit/transactions.test.ts
+pnpm run typecheck
+pnpm run build
+pnpm run measure:first-screen
+```
+
+Expected:
+
+1. Unit tests pass.
+2. TypeScript passes.
+3. Production build passes.
+4. First-screen 500ms BSC RPC remains 0.
+5. `App` chunk should not materially increase.
+6. No injected endpoint appears in `rpc-selection` logs.
+7. Binance provider is only used for wallet state, gas price, capabilities and transactions.
+
+## 12. Manual Binance App acceptance
+
+Use Binance App DApp Browser when available:
+
+1. Open deployed URL.
+2. Confirm wallet provider selected is `binancew3w.ethereum`.
+3. Connect Binance Web3 Wallet.
+4. Confirm BSC chain.
+5. Execute BNB -> common ERC20 test flow with a tiny amount.
+6. Execute ERC20 approve with a tiny amount flow.
+7. Execute ERC20 -> BNB test flow with a tiny amount.
+8. Confirm `eth_gasPrice` is requested from Binance provider only when needed.
+9. Confirm ordinary swap-refresh / aggregate3 does not use wallet provider.
+10. Confirm no console errors in Binance App remote debugging if available.
+
+## 13. Rollback plan
+
+If Binance App rejects `eth_gasPrice` or transaction gas fields:
+
+1. Keep injected provider out of RPC selection.
+2. Add a wallet-gas feature flag at code level, not env, defaulting to Binance provider.
+3. If Binance checklist explicitly requires SDK, add a dedicated follow-up plan for Binance SDK/Web3 Connect integration.
+
+Do not restore injected provider as a normal read RPC without explicit user approval.
