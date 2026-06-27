@@ -29,6 +29,7 @@ src/config/node.ts
 4. `eth_gasPrice` 当前更像普通 gas cache，但业务上它属于钱包交易上下文。
 5. Binance DApp Browser 场景下，当前 `providers.ts` 仍包含 `window.BinanceChain` 这类 Binance 旧注入入口；Binance 最新文档未要求兼容该入口，本项目尚未上线，不保留这类旧兼容路径。
 6. `wallet_getCapabilities` 当前可能在 batch 设置、swap submit、tx batch 中重复查询。
+7. 计划需要明确 active wallet 运行时必须全局唯一，避免多个模块各自维护 provider、重复监听钱包事件或重复触发钱包侧 RPC，破坏既有 RPC 调用次数优化。
 
 本计划的核心结论：
 
@@ -78,7 +79,33 @@ Binance 最新官方文档决策依据：
 | `wallet_getCapabilities` | 钱包 provider | 钱包批量交易能力 |
 | `wallet_sendCalls` | 钱包 provider | EIP-5792 batch tx |
 
-## 4. Wallet 适配策略
+## 4. Active wallet singleton contract
+
+必须严格遵守以下约束：
+
+1. 运行时只允许一个 active wallet 实例，即一个 `WalletState | undefined`。
+2. 业务模块不得自行调用 `detectWalletProviders()` 获取新 provider；检测钱包只允许发生在 App 启动、打开钱包弹层或用户显式刷新钱包列表。
+3. Swap、Liquidity、gas、capabilities、transactions、batch tx 都必须复用同一个 active wallet 对象。
+4. 钱包事件监听只能绑定在当前 active wallet provider 上，并且 provider/account/chain 变化时必须清理旧监听。
+5. `wallet-gas-price`、`wallet-capabilities-cache` 等缓存必须以 `walletId + account + chainId` 为 key，不能以临时 provider 引用创建多份缓存。
+6. 任何普通 read client 不得用 `custom(wallet.provider)` 创建查询 transport。
+7. 钱包 provider 不得进入 `rpc-selector`，避免普通查询、测速和 fallback 消耗钱包侧 RPC。
+8. 新增钱包相关功能时，只能接收 active wallet 参数或从统一 wallet runtime/hook 获取；不得在 feature 内部重新检测或缓存另一个钱包实例。
+
+验收时必须检查：
+
+```bash
+rg -n "detectWalletProviders\\(" src
+rg -n "custom\\(.*wallet\\.provider|kind: 'injected'|source: 'injected'" src
+```
+
+预期：
+
+1. `detectWalletProviders()` 只出现在 App 级钱包入口，不出现在 Swap/RouteFi/refresh/gas/capabilities 高频路径。
+2. `custom(wallet.provider)` 不出现在普通 read RPC 代码中。
+3. `rpc-selector` 不再包含 injected endpoint。
+
+## 5. Wallet 适配策略
 
 不要为每个钱包写一套完整 adapter。先采用：
 
@@ -103,7 +130,7 @@ src/domains/wallet/wallet-capabilities-cache.ts
 src/domains/wallet/binance-wallet-adapter.ts
 ```
 
-## 5. Task 1: Binance DApp Browser provider source priority
+## 6. Task 1: Binance DApp Browser provider source priority
 
 **Files:**
 
@@ -174,7 +201,7 @@ git add src/domains/wallet/providers.ts tests/unit/wallet-providers.test.ts
 git commit -m "fix: prefer binance dapp browser provider"
 ```
 
-## 6. Task 2: Remove injected provider from RPC selection
+## 7. Task 2: Remove injected provider from RPC selection
 
 **Files:**
 
@@ -194,6 +221,7 @@ git commit -m "fix: prefer binance dapp browser provider"
 1. 删除或改写当前 `startRpcSelection({ chainId: 56, injectedProvider })` 用例。
 2. 新增断言：`startRpcSelection({ chainId: 56 })` 不调用任何钱包 provider。
 3. 新增断言：selected endpoints 不包含 `kind: 'injected'`。
+4. 新增或更新 AppShell 测试：启动 RPC selection 时不向 `startRpcSelection` 传钱包 provider。
 
 示例：
 
@@ -286,7 +314,7 @@ git add src/app/layout/AppShell.tsx src/domains/rpc/rpc-selector.ts src/domains/
 git commit -m "refactor: keep wallet provider out of rpc selection"
 ```
 
-## 7. Task 3: Wallet gas price service
+## 8. Task 3: Wallet gas price service
 
 **Files:**
 
@@ -397,6 +425,12 @@ export function clearWalletGasPriceCacheForTests(): void {
 }
 ```
 
+Implementation constraints:
+
+1. `loadWalletGasPriceWei()` 只能接收 active wallet，不允许内部调用 `detectWalletProviders()`。
+2. 不允许创建新的 wallet provider 实例。
+3. 同一 active wallet/account/chain 的并发请求必须复用 in-flight promise。
+
 **Step 4: Remove AppShell idle gas preload**
 
 In `src/app/layout/AppShell.tsx`, remove:
@@ -441,7 +475,7 @@ git add src/domains/wallet/wallet-gas-price.ts src/domains/wallet/use-gas-speed-
 git commit -m "feat: load gas price from active wallet"
 ```
 
-## 8. Task 4: Wallet capabilities cache
+## 9. Task 4: Wallet capabilities cache
 
 **Files:**
 
@@ -455,6 +489,8 @@ git commit -m "feat: load gas price from active wallet"
 - Create: `tests/unit/wallet-capabilities-cache.test.ts`
 
 **Goal:** 同一 `walletId/account/chainId` 的 `wallet_getCapabilities` 只查一次，并在 batch 设置、swap submit、tx batch 中复用。
+
+该 cache 只能基于 active wallet 读取，不允许 feature 模块重新检测 provider 或创建第二个 wallet 实例。
 
 **Step 1: Add failing tests**
 
@@ -583,7 +619,7 @@ git add src/domains/wallet/wallet-capabilities-cache.ts src/domains/wallet/use-b
 git commit -m "feat: cache wallet batch capabilities"
 ```
 
-## 9. Task 5: Binance wallet diagnostics
+## 10. Task 5: Binance wallet diagnostics
 
 **Files:**
 
@@ -631,7 +667,7 @@ git add src/domains/wallet/providers.ts src/domains/wallet/eip1193.ts src/domain
 git commit -m "chore: add wallet diagnostics for binance testing"
 ```
 
-## 10. Task 6: Binance DApp Browser checklist docs
+## 11. Task 6: Binance DApp Browser checklist docs
 
 **Files:**
 
@@ -696,7 +732,7 @@ git add docs/binance-dapp-browser-checklist.md docs/plans/README.md
 git commit -m "docs: add binance dapp browser checklist"
 ```
 
-## 11. Final verification
+## 12. Final verification
 
 Run:
 
@@ -705,6 +741,8 @@ pnpm vitest run tests/unit/wallet-providers.test.ts tests/unit/rpc-selector.test
 pnpm run typecheck
 pnpm run build
 pnpm run measure:first-screen
+rg -n "detectWalletProviders\\(" src
+rg -n "custom\\(.*wallet\\.provider|kind: 'injected'|source: 'injected'" src
 ```
 
 Expected:
@@ -716,8 +754,10 @@ Expected:
 5. `App` chunk should not materially increase.
 6. No injected endpoint appears in `rpc-selection` logs.
 7. Binance provider is only used for wallet state, gas price, capabilities and transactions.
+8. Wallet runtime remains a single active wallet object shared by AppShell, Swap, Liquidity, gas, capabilities and tx submit.
+9. No feature-level module re-detects wallets or creates a second wallet provider instance.
 
-## 12. Manual Binance App acceptance
+## 13. Manual Binance App acceptance
 
 Use Binance App DApp Browser when available:
 
@@ -732,7 +772,7 @@ Use Binance App DApp Browser when available:
 9. Confirm ordinary swap-refresh / aggregate3 does not use wallet provider.
 10. Confirm no console errors in Binance App remote debugging if available.
 
-## 13. Rollback plan
+## 14. Rollback plan
 
 If Binance App rejects `eth_gasPrice` or transaction gas fields:
 
