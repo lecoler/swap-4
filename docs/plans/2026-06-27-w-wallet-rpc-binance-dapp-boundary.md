@@ -31,6 +31,8 @@ src/config/node.ts
 6. `wallet_getCapabilities` 当前可能在 batch 设置、swap submit、tx batch 中重复查询。
 7. 计划需要明确 active wallet 运行时必须全局唯一，避免多个模块各自维护 provider、重复监听钱包事件或重复触发钱包侧 RPC，破坏既有 RPC 调用次数优化。
 8. 计划也需要明确内置 RPC runtime 必须全局统一，避免各 feature 自行创建 public client、fallback transport、RPC selection 或轮询入口，导致内置节点 RPC 调用次数和客户端资源占用失控。
+9. 当前 `handler-client`、`wallet/balances` 仍存在可传 `rpcUrl` 后自建 `createPublicClient(http(...))` 的逃逸路径，计划必须要求移除。
+10. 当前 swap/liquidity 交易回执等待、liquidity approval allowance 检查会通过 `custom(wallet.provider)` 创建 public client 轮询或读取，这会增加钱包 provider RPC 压力；计划必须改为内置 RPC。
 
 本计划的核心结论：
 
@@ -77,6 +79,8 @@ Binance 最新官方文档决策依据：
 | `eth_chainId` for wallet state | 钱包 provider | 读取钱包当前链 |
 | `wallet_switchEthereumChain` | 钱包 provider | 切链 |
 | `eth_sendTransaction` | 钱包 provider | approve / swap / liquidity tx |
+| transaction receipt polling | 内置 RPC | 交易发出后的回执轮询是查询，不占用钱包 provider |
+| liquidity approval allowance check | 内置 RPC | allowance 查询不走钱包 provider |
 | `wallet_getCapabilities` | 钱包 provider | 钱包批量交易能力 |
 | `wallet_sendCalls` | 钱包 provider | EIP-5792 batch tx |
 
@@ -92,6 +96,7 @@ Binance 最新官方文档决策依据：
 6. 任何普通 read client 不得用 `custom(wallet.provider)` 创建查询 transport。
 7. 钱包 provider 不得进入 `rpc-selector`，避免普通查询、测速和 fallback 消耗钱包侧 RPC。
 8. 新增钱包相关功能时，只能接收 active wallet 参数或从统一 wallet runtime/hook 获取；不得在 feature 内部重新检测或缓存另一个钱包实例。
+9. `custom(wallet.provider)` 只允许用于 `createSelectedWalletClient()` 这类交易发送 client，不允许用于 receipt polling、allowance、balance 或其它 read。
 
 验收时必须检查：
 
@@ -118,6 +123,7 @@ rg -n "custom\\(.*wallet\\.provider|kind: 'injected'|source: 'injected'" src
 6. NodeReal/configured endpoints 只能由 `src/config/node.ts` 和 `src/domains/rpc/rpc-config.ts` 管理，feature 模块不得读取节点 URL 自行请求。
 7. `rpc-selector` 负责节点测速和排序；`public-read-client` 负责共享 read client；业务模块只消费 read client，不感知具体节点列表。
 8. 所有定时/轮询类读取仍由现有 scheduler / swap-refresh 控制，不能因为新增 RPC runtime cache 而新增额外轮询。
+9. 不保留 `rpcUrl?: string` 这类绕过共享 RPC runtime 的普通读取参数，除非是测试专用 helper 且不在生产路径导出。
 
 验收时必须检查：
 
@@ -190,6 +196,15 @@ it('does not register legacy BinanceChain without the documented binancew3w prov
 
   expect(wallets.some((wallet) => wallet.id === 'binance')).toBe(false);
 });
+
+it('does not classify generic ethereum providers as Binance without binancew3w', () => {
+  const binanceLikeProvider = provider({ isBinanceWallet: true });
+  const wallets = detectWalletProviders({
+    ethereum: { providers: [binanceLikeProvider] } as never,
+  });
+
+  expect(wallets.some((wallet) => wallet.id === 'binance')).toBe(false);
+});
 ```
 
 **Step 2: Run test to verify it fails**
@@ -210,7 +225,7 @@ Expected: new tests fail until legacy `BinanceChain` detection is removed and Bi
 add(unwrapProvider(win.binancew3w), 'binance');
 ```
 
-同时移除 `WalletWindow.BinanceChain` 类型和对应检测调用。`unwrapProvider()` 仍需支持 `{ ethereum }` 形式，以便读取 `window.binancew3w.ethereum`。
+同时移除 `WalletWindow.BinanceChain` 类型和对应检测调用，并且不要再通过 generic `ethereum.providers[]` 中的 `isBinance` / `isBinanceWallet` 标识把 provider 分类成 Binance。Binance 钱包身份只来自官方文档路径 `window.binancew3w.ethereum`。`unwrapProvider()` 仍需支持 `{ ethereum }` 形式，以便读取 `window.binancew3w.ethereum`。
 
 **Step 4: Run test to verify it passes**
 
@@ -342,14 +357,21 @@ git add src/app/layout/AppShell.tsx src/domains/rpc/rpc-selector.ts src/domains/
 git commit -m "refactor: keep wallet provider out of rpc selection"
 ```
 
-## 9. Task 3: Shared public read client cache
+## 9. Task 3: Shared public read client cache and remove read escape hatches
 
 **Files:**
 
 - Modify: `src/domains/rpc/public-read-client.ts`
+- Modify: `src/domains/handler/handler-client.ts`
+- Modify: `src/domains/wallet/balances.ts`
+- Modify: `src/domains/wallet/transactions.ts`
+- Modify: `src/features/liquidity/liquidity-transactions.ts`
 - Test: Create `tests/unit/public-read-client.test.ts` if missing, or extend the existing RPC tests.
+- Test: `tests/unit/handler-config.test.ts`
+- Test: `tests/unit/transactions.test.ts`
+- Test: `tests/unit/liquidity-transactions.test.ts`
 
-**Goal:** 内置 RPC read client 必须全局统一复用，避免同一 chain 和同一 selected endpoints 下重复创建 viem public client / fallback transport。
+**Goal:** 内置 RPC read client 必须全局统一复用，避免同一 chain 和同一 selected endpoints 下重复创建 viem public client / fallback transport；同时移除生产读取路径中绕过 shared RPC runtime 的 `rpcUrl` / wallet public client 逃逸路径。
 
 **Step 1: Add failing tests**
 
@@ -366,7 +388,30 @@ it('reuses public read client for the same chain and endpoint signature', () => 
 
 If existing implementation currently creates a new client each call, this test should fail.
 
-**Step 2: Implement endpoint signature cache**
+**Step 2: Remove ad-hoc HTTP read clients**
+
+Remove or restrict these production read escape hatches:
+
+1. `src/domains/handler/handler-client.ts`
+   - Remove `rpcUrl?: string` from `createHandlerPublicClient()`.
+   - Always use `createPublicReadClient(chainId)`.
+   - If tests need a custom client, use existing function injection in handler modules instead of passing an RPC URL.
+
+2. `src/domains/wallet/balances.ts`
+   - Remove optional `rpcUrl?: string` parameters from balance readers.
+   - `createBalanceClient()` must always use `createPublicReadClient(chainId)`.
+   - High-frequency swap path should continue to prefer queued multicall.
+
+3. `src/domains/wallet/transactions.ts`
+   - `waitForSubmittedTxReceipt()` must use `createPublicReadClient(state.chainId)`, not `createPublicClient({ transport: custom(state.provider) })`.
+   - `custom(state.provider)` remains only for sending transactions through `createSelectedWalletClient()`.
+
+4. `src/features/liquidity/liquidity-transactions.ts`
+   - Remove `createWalletPublicClient()`.
+   - Receipt waits use `createPublicReadClient(state.chainId)`.
+   - `resolveLiquidityApprovalTxs()` allowance reads use `createPublicReadClient(state.chainId)` or shared allowance helper, not wallet provider.
+
+**Step 3: Implement endpoint signature cache**
 
 In `src/domains/rpc/public-read-client.ts`:
 
@@ -404,20 +449,20 @@ Implementation notes:
 2. Do not include injected provider because Task 2 removes it.
 3. Do not add polling or ranking here; viem fallback remains `rank: false`.
 
-**Step 3: Run tests**
+**Step 4: Run tests**
 
 Run:
 
 ```bash
-pnpm vitest run tests/unit/public-read-client.test.ts tests/unit/rpc-selector.test.ts tests/unit/rpc-config.test.ts
+pnpm vitest run tests/unit/public-read-client.test.ts tests/unit/rpc-selector.test.ts tests/unit/rpc-config.test.ts tests/unit/handler-config.test.ts tests/unit/transactions.test.ts tests/unit/liquidity-transactions.test.ts
 ```
 
 Expected: PASS.
 
-**Step 4: Commit**
+**Step 5: Commit**
 
 ```bash
-git add src/domains/rpc/public-read-client.ts tests/unit/public-read-client.test.ts
+git add src/domains/rpc/public-read-client.ts src/domains/handler/handler-client.ts src/domains/wallet/balances.ts src/domains/wallet/transactions.ts src/features/liquidity/liquidity-transactions.ts tests/unit/public-read-client.test.ts tests/unit/handler-config.test.ts tests/unit/transactions.test.ts tests/unit/liquidity-transactions.test.ts
 git commit -m "refactor: cache public read clients"
 ```
 
@@ -426,9 +471,11 @@ git commit -m "refactor: cache public read clients"
 **Files:**
 
 - Create: `src/domains/wallet/wallet-gas-price.ts`
+- Delete: `src/domains/wallet/gas-price-cache.ts`
 - Modify: `src/domains/wallet/use-gas-speed-settings.ts`
 - Modify: `src/app/layout/AppShell.tsx`
-- Modify: `tests/unit/gas-price-cache.test.ts` or replace with `tests/unit/wallet-gas-price.test.ts`
+- Delete: `tests/unit/gas-price-cache.test.ts`
+- Create: `tests/unit/wallet-gas-price.test.ts`
 - Test: `tests/unit/use-gas-speed-settings.test.tsx`
 
 **Goal:** `eth_gasPrice` 属于钱包交易层，统一从 active wallet provider 查询，并使用 wallet/account/chain 维度缓存；首屏不再 idle 预热 gas price。
@@ -548,7 +595,14 @@ import { preloadDefaultGasPriceWei } from '../../domains/wallet/gas-price-cache'
 
 Remove effect labeled `idle-gas-preload`.
 
-If `gas-price-cache.ts` becomes unused after migration, remove it in a cleanup task instead of leaving dead code.
+Delete the old public gas cache files:
+
+```txt
+src/domains/wallet/gas-price-cache.ts
+tests/unit/gas-price-cache.test.ts
+```
+
+Do not keep a second default gas price cache that reads from internal RPC.
 
 **Step 5: Update gas speed hook**
 
@@ -579,6 +633,7 @@ Expected: PASS.
 
 ```bash
 git add src/domains/wallet/wallet-gas-price.ts src/domains/wallet/use-gas-speed-settings.ts src/app/layout/AppShell.tsx tests/unit/wallet-gas-price.test.ts tests/unit/use-gas-speed-settings.test.tsx tests/unit/gas-speed.test.ts tests/unit/gas-overrides.test.ts
+git rm src/domains/wallet/gas-price-cache.ts tests/unit/gas-price-cache.test.ts
 git commit -m "feat: load gas price from active wallet"
 ```
 
@@ -852,6 +907,7 @@ rg -n "detectWalletProviders\\(" src
 rg -n "custom\\(.*wallet\\.provider|kind: 'injected'|source: 'injected'" src
 rg -n "createPublicClient|http\\(|webSocket\\(" src
 rg -n "getConfiguredRpcEndpoints|getSelectedRpcEndpoints|startRpcSelection\\(" src
+rg -n "rpcUrl\\?:|custom\\(state\\.provider\\)|custom\\(wallet\\.provider" src
 ```
 
 Expected:
@@ -867,6 +923,8 @@ Expected:
 9. No feature-level module re-detects wallets or creates a second wallet provider instance.
 10. Built-in RPC runtime remains shared: feature modules do not create their own public client, fallback transport, endpoint list or selection flow.
 11. Same chain + selected endpoint signature reuses one cached public read client.
+12. Handler, token balance, transaction receipt polling and liquidity allowance reads no longer bypass shared internal RPC.
+13. `custom(state.provider)` may remain only in the wallet transaction sending client; it must not remain in receipt polling, allowance, balance or ordinary read helpers.
 
 ## 15. Manual Binance App acceptance
 
