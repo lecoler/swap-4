@@ -51,7 +51,6 @@ import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
 import { useFastSwapSettings } from '../../../domains/wallet/use-fast-swap-settings';
 import { resolveGasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
 import { notifyTx, notifyTxSubmitted } from '../../../domains/tx/tx-notifications';
-import { QuoteDetails } from '../../../components/QuoteDetails';
 import { SwapPanel } from '../../../components/SwapPanel';
 import { useLazyComponent } from '../../../hooks/useLazyComponent';
 import { buildTokenPricePollingCacheKey, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS } from '../../../hooks/useTokenPricePolling';
@@ -134,6 +133,7 @@ const loadSwapChartDialog = () => import('../../../components/SwapChartDialog').
 const loadTokenRiskDialog = () => import('../../../components/TokenRiskDialog').then((module) => module.TokenRiskDialog);
 const loadRouteFiAdvancedRouteDialog = () =>
   import('../../../components/RouteFiAdvancedRouteDialog').then((module) => module.RouteFiAdvancedRouteDialog);
+const loadQuoteDetails = () => import('../../../components/QuoteDetails').then((module) => module.QuoteDetails);
 
 async function buildFinalQuoteForSource(input: {
   chainId: number;
@@ -451,6 +451,7 @@ export function SwapPage(props: SwapPageProps) {
   });
   const displayPreview = hasActiveAmount ? preview : undefined;
   const showSwapDetails = hasActiveAmount || Boolean(seedQuoteResult?.internalDetails);
+  const QuoteDetails = useLazyComponent(showSwapDetails, loadQuoteDetails);
   const routeDetailsRoute = getRouteFiRouteFromQuoteResult(displayQuoteResult);
   const nativeWrapPair =
     displayQuoteResult?.sourceId === 'native-wrap' && tokenIn && tokenOut
@@ -1923,23 +1924,25 @@ export function SwapPage(props: SwapPageProps) {
           onSubmit={submit}
           showDetails={showSwapDetails}
           details={
-            <QuoteDetails
-              preview={displayPreview}
-              tokenIn={tokenIn}
-              tokenOut={tokenOut}
-              tokens={tokens}
-              chainId={chainId}
-              prices={prices}
-              quoteResult={displayQuoteResult}
-              priceRefreshIntervalMs={pricePollIntervalMs}
-              priceRefreshKey={priceRefreshKey}
-              slippageBps={slippageBps}
-              internalDetails={displayQuoteResult?.internalDetails}
-              taxDetails={handlerTaxDetails}
-              taxLoading={handlerTaxLoading}
-              onEditSlippage={() => setSettingsOpen(true)}
-              onOpenRouteDetails={routeDetailsRoute ? () => setRouteDetailsOpen(true) : undefined}
-            />
+            QuoteDetails ? (
+              <QuoteDetails
+                preview={displayPreview}
+                tokenIn={tokenIn}
+                tokenOut={tokenOut}
+                tokens={tokens}
+                chainId={chainId}
+                prices={prices}
+                quoteResult={displayQuoteResult}
+                priceRefreshIntervalMs={pricePollIntervalMs}
+                priceRefreshKey={priceRefreshKey}
+                slippageBps={slippageBps}
+                internalDetails={displayQuoteResult?.internalDetails}
+                taxDetails={handlerTaxDetails}
+                taxLoading={handlerTaxLoading}
+                onEditSlippage={() => setSettingsOpen(true)}
+                onOpenRouteDetails={routeDetailsRoute ? () => setRouteDetailsOpen(true) : undefined}
+              />
+            ) : null
           }
         />
       </section>

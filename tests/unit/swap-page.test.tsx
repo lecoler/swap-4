@@ -775,6 +775,7 @@ describe('SwapPage quote timing', () => {
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await flushEffects();
 
+    await waitFor(() => expect(screen.getByText('价格')).toBeTruthy());
     expect(screen.getByText('价格')).toBeTruthy();
     expect(screen.getByText('滑点')).toBeTruthy();
   });
@@ -985,6 +986,7 @@ describe('SwapPage quote timing', () => {
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await flushEffects();
 
+    await waitFor(() => expect(screen.getByText('5%')).toBeTruthy());
     expect(screen.getByText('5%')).toBeTruthy();
     expect(screen.queryByText('5.00%')).toBeNull();
 
