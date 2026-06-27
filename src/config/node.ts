@@ -7,16 +7,12 @@ export interface NodeRealNodeConfig {
 
 export interface RpcNodeConfig {
   nodeReal: readonly NodeRealNodeConfig[];
-  publicHttpUrls: readonly string[];
-  publicWssUrls: readonly string[];
   httpUrls: readonly string[];
   wssUrls: readonly string[];
 }
 
 const EMPTY_RPC_NODE_CONFIG: RpcNodeConfig = {
   nodeReal: [],
-  publicHttpUrls: [],
-  publicWssUrls: [],
   httpUrls: [],
   wssUrls: [],
 };
@@ -24,9 +20,7 @@ const EMPTY_RPC_NODE_CONFIG: RpcNodeConfig = {
 export const RPC_NODE_CONFIG_BY_CHAIN_ID: Record<number, RpcNodeConfig> = {
   1: {
     nodeReal: [],
-    publicHttpUrls: ['https://ethereum.publicnode.com'],
-    publicWssUrls: [],
-    httpUrls: [],
+    httpUrls: ['https://ethereum.publicnode.com'],
     wssUrls: [],
   },
   56: {
@@ -37,23 +31,17 @@ export const RPC_NODE_CONFIG_BY_CHAIN_ID: Record<number, RpcNodeConfig> = {
       // { key: 'node-real-wss-key', transports: ['wss'] },
       // { key: 'node-real-both-key', transports: ['http', 'wss'] },
     ],
-    publicHttpUrls: ['https://bsc-dataseed.binance.org'],
-    publicWssUrls: [],
-    httpUrls: [],
+    httpUrls: ['https://bsc-dataseed.binance.org'],
     wssUrls: [],
   },
   8453: {
     nodeReal: [],
-    publicHttpUrls: ['https://mainnet.base.org'],
-    publicWssUrls: [],
-    httpUrls: [],
+    httpUrls: ['https://mainnet.base.org'],
     wssUrls: [],
   },
   196: {
     nodeReal: [],
-    publicHttpUrls: ['https://rpc.xlayer.tech'],
-    publicWssUrls: [],
-    httpUrls: [],
+    httpUrls: ['https://rpc.xlayer.tech'],
     wssUrls: [],
   },
 };
@@ -64,7 +52,7 @@ export function getRpcNodeConfig(chainId: number): RpcNodeConfig {
 
 export function getRpcHttpUrls(chainId: number): string[] {
   const config = getRpcNodeConfig(chainId);
-  return [...config.publicHttpUrls, ...config.httpUrls];
+  return [...config.httpUrls];
 }
 
 export function getPrimaryRpcHttpUrl(chainId: number): string {

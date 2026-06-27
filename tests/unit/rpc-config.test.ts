@@ -21,7 +21,7 @@ describe('rpc configuration', () => {
     expect(getNodeRealRpcUrl({ chainId: 1, key: 'abc', transport: 'http' })).toBeNull();
   });
 
-  it('merges source-configured node endpoints with public node endpoints and ignores RPC env overrides', async () => {
+  it('merges source-configured node endpoints and ignores RPC env overrides', async () => {
     vi.resetModules();
     vi.doMock('../../src/config/node', () => ({
       getRpcNodeConfig: () => ({
@@ -30,10 +30,8 @@ describe('rpc configuration', () => {
           { key: 'wss-only', transports: ['wss'] },
           { key: 'both', transports: ['http', 'wss'] },
         ],
-        publicHttpUrls: ['https://public-rpc.test'],
-        publicWssUrls: ['wss://public-rpc.test'],
-        httpUrls: ['https://config-rpc.test'],
-        wssUrls: ['wss://config-rpc.test'],
+        httpUrls: ['https://public-rpc.test', 'https://config-rpc.test'],
+        wssUrls: ['wss://public-rpc.test', 'wss://config-rpc.test'],
       }),
     }));
     vi.stubEnv('VITE_BSC_NODEREAL_KEYS', 'env-key');
@@ -50,8 +48,8 @@ describe('rpc configuration', () => {
     expect(endpoints.some((endpoint) => endpoint.url === 'https://bsc-mainnet.nodereal.io/v1/both')).toBe(true);
     expect(endpoints.some((endpoint) => endpoint.url === 'wss://bsc-mainnet.nodereal.io/ws/v1/both')).toBe(true);
     expect(endpoints).toEqual(expect.arrayContaining([
-      expect.objectContaining({ source: 'public', kind: 'http', url: 'https://public-rpc.test' }),
-      expect.objectContaining({ source: 'public', kind: 'wss', url: 'wss://public-rpc.test' }),
+      expect.objectContaining({ source: 'configured', kind: 'http', url: 'https://public-rpc.test' }),
+      expect.objectContaining({ source: 'configured', kind: 'wss', url: 'wss://public-rpc.test' }),
     ]));
     expect(endpoints.some((endpoint) => endpoint.url === 'https://config-rpc.test')).toBe(true);
     expect(endpoints.some((endpoint) => endpoint.url === 'wss://config-rpc.test')).toBe(true);

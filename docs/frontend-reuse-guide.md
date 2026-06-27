@@ -33,7 +33,7 @@
 | 空闲预热 | `requestRefreshIdleCallback()` | 不要直接散落 `requestIdleCallback` / `setTimeout` 预热逻辑，避免首屏阶段重复触发链上请求 |
 | 普通链上读取合批 | `queueReadMulticall()` / `readMulticall()` / `executeAggregateReadPlan()` | 不要为 RouteFi quote、Handler 现价、allowance、selection、内盘 init/amount-refresh 等普通读取单独发多个 `readContract`，除非测试注入或协议限制明确要求 |
 | 带 value 的测税合批 | `valueMulticall()` | 不要把 `simulateTokenTaxes` 塞进普通 `aggregate3`；测税需要 `aggregate3Value` 和显式 `0.001 BNB` value |
-| RPC 节点选择 | `getRpcNodeConfig()` / `startRpcSelection()` / `createPublicReadClient()` | 不要在业务模块内临时 new public client、自行测速，或通过 env / `chains.ts` 分散维护链级 RPC 节点；公共/额外 HTTP/WSS endpoint 和 NodeReal key 统一放在 `src/config/node.ts`，每个 NodeReal key 单独声明支持的 transport，`http` 表示 HTTPS JSON-RPC，钱包交易仍走钱包 provider |
+| RPC 节点选择 | `getRpcNodeConfig()` / `startRpcSelection()` / `createPublicReadClient()` | 不要在业务模块内临时 new public client、自行测速，或通过 env / `chains.ts` 分散维护链级 RPC 节点；普通 HTTP/WSS URL 节点和 NodeReal key 统一放在 `src/config/node.ts`，每个 NodeReal key 单独声明支持的 transport，`http` 表示 HTTPS JSON-RPC，钱包交易仍走钱包 provider |
 | Handler 池子/价格/税 | `detectHandlerPoolTypes()`、`getHandlerTokenPrices()`、`simulateHandlerTokenTaxes()` | 不要恢复前端 owner/token0/token1/getReserves/slot0/liquidity 作为池子类型判断；普通 Swap 当前价和测税都走 Handler |
 | Swap 按钮和提交状态 | `resolveSubmitState()`、`SwapPanel` | 不要在页面内复制主按钮禁用文案、阻断原因和 preview loading 规则 |
 | 交易通知和历史 | `notifyTxSubmitted()` / `notifyTx()`、`saveTradeRecord()` | 不要每个页面单独实现 toast、hash 复制、区块浏览器跳转或本地历史存储 |
@@ -167,7 +167,7 @@
 | 内盘 mode aggregate | `src/features/swap/modes/fourmeme/fourmeme-mode.ts`、`src/features/swap/modes/flap/flap-mode.ts`、`src/features/swap/modes/openfour/openfour-mode.ts`、`src/domains/quotes/internal/internal-quote-math.ts` | FourMeme/Flap/OpenFour init 与 amount-refresh 的 direct aggregate3 构建和 QuoteResult 解码；init 可包含 optional allowance，amount-refresh 不读 allowance；slippage 与 sell exactOut 价格反推共用内盘报价数学工具，QuoteSource 独立报价路径也复用同一公式 | `SwapPage` |
 | `allowance-readiness` | `src/features/swap/tx/allowance-readiness.ts`、`src/domains/wallet/allowance.ts` | ERC20 `allowance(owner, spender)` readiness cache；missing/failed/stale 时立即触发一次按 key 去重的 fallback 读取，approve receipt 成功后乐观写入 `uint256.max` | `buildRouteFiOnchainFinalQuote`、`buildInternalFinalQuote`、内盘 init aggregate |
 | `post-tx-refresh` | `src/features/swap/orchestration/post-tx-refresh.ts` | swap hash/receipt 后 1500ms debounce 合并，使用一次 direct aggregate3 读取余额和可选 Handler price，不读 quote/allowance | `SwapPage` |
-| `getRpcNodeConfig`、`createPublicReadClient`、`startRpcSelection` | `src/config/node.ts`、`src/domains/rpc/public-read-client.ts`、`src/domains/rpc/rpc-selector.ts` | 统一读取型 public client；公共/额外 HTTP/WSS endpoint 和 NodeReal key 按 `chainId` 在源码配置里维护，每个 NodeReal key 单独声明支持的 transport，`http` 表示 HTTPS JSON-RPC，启动时只测速一次 HTTP/WSS/钱包注入 provider，按最快 endpoint 构造 viem `fallback(..., { rank: false })`，钱包交易仍走钱包 provider | `AppShell`、Handler/RouteFi 读取路径 |
+| `getRpcNodeConfig`、`createPublicReadClient`、`startRpcSelection` | `src/config/node.ts`、`src/domains/rpc/public-read-client.ts`、`src/domains/rpc/rpc-selector.ts` | 统一读取型 public client；普通 HTTP/WSS URL 节点和 NodeReal key 按 `chainId` 在源码配置里维护，每个 NodeReal key 单独声明支持的 transport，`http` 表示 HTTPS JSON-RPC，启动时只测速一次 HTTP/WSS/钱包注入 provider，按最快 endpoint 构造 viem `fallback(..., { rank: false })`，钱包交易仍走钱包 provider | `AppShell`、Handler/RouteFi 读取路径 |
 
 ## 交易、钱包、代币与金额工具
 

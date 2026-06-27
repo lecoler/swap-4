@@ -3,7 +3,7 @@ import { getRpcNodeConfig, type NodeRealNodeConfig } from '../../config/node';
 import { getNodeRealRpcUrl, type NodeRealTransport } from './nodereal';
 
 export type RpcEndpointKind = 'http' | 'wss' | 'injected';
-export type RpcEndpointSource = 'nodereal' | 'configured' | 'public' | 'injected';
+export type RpcEndpointSource = 'nodereal' | 'configured' | 'injected';
 
 export interface RpcEndpointConfig {
   id: string;
@@ -53,22 +53,6 @@ export function getConfiguredRpcEndpoints(chainId: number): RpcEndpointConfig[] 
 
   const endpoints: RpcEndpointConfig[] = [
     ...buildNodeRealEndpoints(chainId, nodeConfig.nodeReal),
-    ...nodeConfig.publicHttpUrls.map((url, index) => ({
-      id: `public:${chainId}:http:${index}`,
-      chainId,
-      kind: 'http' as const,
-      source: 'public' as const,
-      label: 'Public HTTP',
-      url,
-    })),
-    ...nodeConfig.publicWssUrls.map((url, index) => ({
-      id: `public:${chainId}:wss:${index}`,
-      chainId,
-      kind: 'wss' as const,
-      source: 'public' as const,
-      label: 'Public WSS',
-      url,
-    })),
     ...nodeConfig.httpUrls.map((url, index) => ({
       id: `configured:${chainId}:http:${index}`,
       chainId,
