@@ -10,6 +10,26 @@
 
 ---
 
+## 执行结果
+
+完成时间：2026-06-27
+
+实际执行范围：
+
+- 已完成 Task 1-6：首屏测量脚本、delayed idle scheduler、首屏非必要 RPC 延后、内盘 mode builder 按需加载、QuoteDetails 按需加载、GoPlus client 按需加载。
+- 已执行 Task 7：无已保存钱包的冷启动 `rpc-selection` 延后到 delayed idle；已保存钱包恢复仍立即执行。
+- 未执行 Task 8：`SwapPage` 大文件拆 hook 属可维护性后续项，不是当前首屏 RPC 或主包体积硬收益；本次为避免扩大 effect 时序和 RPC 调度风险，保持后续单独规划。
+
+最终验证摘要：
+
+- `pnpm test`：通过。
+- `pnpm run build`：通过，`App-*.js` 为 `462.94KB min / 140.24KB gzip`。
+- `pnpm run check`：通过。
+- `pnpm run measure:first-screen`：通过，desktop `heading=72ms / fcp=76ms / load=73ms`，mobile `heading=71ms / fcp=68ms / load=71ms`。
+- 无已保存钱包冷启动首屏 500ms 内 BSC RPC：`0`；3 秒内三类 BSC RPC 均延后到约 `879-890ms` 后。
+
+---
+
 ## 0. 背景和当前基线
 
 ### 已验证状态

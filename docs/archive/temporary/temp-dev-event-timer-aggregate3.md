@@ -49,7 +49,7 @@
 
 | Scope | Action | 什么时候触发 | 作用 | 关键字段 |
 | --- | --- | --- | --- | --- |
-| `swap-mode` | `selection:start` | 首屏 idle 或 token/account/chain 变化后执行 `selection-orchestrator` | 记录选币总事件输入和本次 aggregate3 item 数 | `chainId`, `tokenIn`, `tokenOut`, `owner`, `nativeWrap`, `itemCount`, `detectTokens` |
+| `swap-mode` | `selection:start` | 首屏稳定后的 delayed idle 或 token/account/chain 变化后执行 `selection-orchestrator` | 记录选币总事件输入和本次 aggregate3 item 数 | `chainId`, `tokenIn`, `tokenOut`, `owner`, `nativeWrap`, `itemCount`, `detectTokens` |
 | `swap-mode` | `selection:end` | selection aggregate3 成功且模式确认后 | 输出最终 swap mode、池类型、余额/metadata 数量 | `chainId`, `mode`, `poolKinds`, `balanceCount`, `metadataCount` |
 | `swap-mode` | `selection:error` | Handler detect 失败且 3 次 detect-only 重试仍失败时 | UI 提示错误，同时强制回退 RouteFi | `chainId`, `mode`, `poolKinds`, `warning` |
 | `swap-refresh` | `tick:start` | `swap-refresh:*` scheduler tick 开始 | 观察本轮是否有 quote、price、balance、allowance dirty 工作 | `chainId`, `currentQuoteKey`, `tokenPriceKey`, `readinessPrecheckKey`, `balanceDirtyKey`, `hasActiveAmount` |
@@ -78,7 +78,7 @@
 
 | 阶段 / 事件 | 触发时机 | RPC / 合约调用 | 作用 | 当前状态 |
 | --- | --- | --- | --- | --- |
-| RPC 节点测速 | App 启动 | `eth_chainId`、`eth_blockNumber` | 选择最快 read RPC | 保留；非 swap 高频路径 |
+| RPC 节点测速 | App 启动；无已保存钱包冷启动延后到 delayed idle，已保存钱包恢复立即执行 | `eth_chainId`、`eth_blockNumber` | 选择最快 read RPC | 保留；非 swap 高频路径 |
 | 钱包恢复/连接/切链 | App 启动或用户操作 | `wallet_getPermissions`、`eth_accounts`、`eth_chainId`、`wallet_switchEthereumChain` | 连接钱包和网络 | 必要钱包 RPC |
 | Gas 价读取 | Swap 页面设置/预热 | `eth_gasPrice` | gas speed overrides | 首屏稳定后的 delayed idle 预热；设置或提交需要时仍可按需读取 |
 | 批量交易能力检测 | 钱包连接和批量提交前 | `wallet_getCapabilities` | 判断 EIP-5792 能力 | 可后续按 wallet+chain 缓存 |
@@ -112,3 +112,4 @@
 | post-tx | hash/receipt 触发合并为 1500ms debounce + 一次 aggregate3 | 减少交易后重复余额/价格刷新 |
 | 测试覆盖 | 单测 mock `executeAggregateReadPlan` 并覆盖 `selection-orchestrator` / mode init / amount-refresh | 测试与页面高频路径保持同一 direct aggregate3 模型 |
 | 剩余兜底 | 提交前 preview 不 fresh 时仍走 registry 刷新 | 低频安全兜底，后续可再改为按 active mode 调 direct aggregate |
+| 首屏 RPC | 无已保存钱包冷启动下，`rpc-selection`、`idle-gas-preload`、`selection-orchestrator` 均走 delayed idle | 首屏 500ms 内 BSC RPC 为 0；最新测量三类 RPC 都在约 879-890ms 后触发 |

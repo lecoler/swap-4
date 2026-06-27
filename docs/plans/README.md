@@ -6,12 +6,13 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-06-27-w-first-screen-load-follow-up-optimization.md` | 待确认 | 基于首屏检查结果继续优化：固化首屏测量脚本、延后非必要 idle RPC、按需加载内盘 mode builder / QuoteDetails / GoPlus，并在验证稳定后再决定是否拆分 `SwapPage` 大文件。 |
+| 暂无 | - | 当前没有已确认待执行计划。 |
 
 ## 已完成 / 废弃归档计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `archive/completed/2026-06-27-w-first-screen-load-follow-up-optimization.md` | 已执行完成 | 已新增首屏测量脚本，新增 delayed idle scheduler，延后 gas preload、selection orchestrator 和无已保存钱包冷启动的 rpc-selection；FourMeme/Flap/OpenFour mode builder、QuoteDetails 和 GoPlus client 已按需加载。最终 `App` chunk 为 140.24KB gzip，首屏 500ms 内 BSC RPC 为 0。计划中的 `SwapPage` 大文件拆 hook 属可维护性后续项，本次未执行，避免在性能任务中引入大范围 effect 时序重构风险。 |
 | `archive/completed/2026-06-27-w-src-structure-cleanup.md` | 已执行完成 | 已将 `src` 整理为 `app / components / config / domains / features / hooks / pages / shared / styles` 等分层，Swap/Liquidity 进入 feature 边界，`tests/unit` 承接单元测试并继续被 TypeScript/Vitest 覆盖；`SwapPage` 已抽出常量、类型、纯 helper、token risk 和 post-tx refresh。selection / swap-refresh / mode-init / submit 因涉及 effect 时序和 RPC 调度，保留在页面内，后续如继续拆分需要单独计划和专项验收。 |
 | `archive/completed/2026-06-26-w-v3-increase-existing-position.md` | 已执行完成 | 已实现“继续添加到已有 V3 仓位”：管理 tab 可从已有 V3 position 进入添加 tab，添加 tab 支持 `新建仓位 / 追加已有仓位` 模式；追加模式读取已有 positionId，锁定 NFT token pair、fee 与 tick 区间，复用金额输入和 V3 自动金额联动，并通过 V3 adapter 调用 `NonfungiblePositionManager.increaseLiquidity`，不重新 `mint` 新 NFT。 |
 | `archive/completed/2026-06-26-w-swap-refresh-single-aggregate3.md` | 已执行完成 | 已落地 Swap `selection-orchestrator`、direct aggregate read plan、RouteFi init/amount-refresh、FourMeme/Flap/OpenFour init 与 amount-refresh、allowance readiness cache、approve 后 allowance 乐观缓存、post-tx 1500ms debounce 合并刷新，以及 dev event 日志。页面高频路径和测试均走 direct aggregate3 模型以减少 RPC。2026-06-27 已用 Chrome 验收 BNB -> USDT RouteFi 输入金额场景，观察到 `selection:start/end`、`swap-refresh tick` 与每 tick 一次 `aggregate3`。 |

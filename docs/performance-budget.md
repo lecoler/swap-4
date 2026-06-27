@@ -13,7 +13,7 @@
 | `dist/index.html` | 0.31KB | 静态入口 HTML |
 | `assets/index-*.css` | 13.31KB | 全局样式 |
 | `assets/index-*.js` | 6.45KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 145.55KB | 主应用逻辑；minified 484.50KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 仍低于 App chunk 预算 |
+| `assets/App-*.js` | 140.24KB | 主应用逻辑；minified 462.94KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 已低于 App chunk 预算并达到首屏优化第一阶段目标 |
 | `assets/wallet-client-*.js` | 5.41KB | 钱包 client 与 viem client 构造逻辑，提交交易时按需加载 |
 | `assets/internal-public-client-*.js` | 0.10KB | 内盘 public client 轻量包装，内盘 resolver/source 需要时按需加载 |
 | `assets/transactions-*.js` | 0.71KB | swap 交易提交入口 |
@@ -30,7 +30,9 @@
 | `assets/RouteFiAdvancedRouteDialog-*.js` | 1.61KB | RouteFi 高级路线详情弹层，按需加载 |
 | `assets/SwapSettingsDialog-*.js` | 2.94KB | 设置弹层，按需加载 |
 | `assets/TokenRiskDialog-*.js` | 1.08KB | 风险详情弹层，按需加载 |
+| `assets/goplus-*.js` | 0.39KB | GoPlus 风险客户端，只有非常用 ERC20 且风险 cache miss 时按需加载 |
 | `assets/Tooltip-*.js` | 4.05KB | 统一轻弹层与问号图标，按需加载 |
+| `assets/QuoteDetails-*.js` | 3.39KB | Swap 交易详情，用户输入金额或出现详情数据后按需加载 |
 | `assets/internal-pool-resolver-*.js` | 1.02KB | Four/OpenFour/Flap 内盘识别与募集币校正，按需加载 |
 | `assets/internal-trade-plan-*.js` | 0.94KB | Four/OpenFour/Flap 内盘交易构造，按需加载 |
 | `assets/fourmeme-quote-source-*.js` | 1.41KB | FourMeme 内盘询价，按需加载 |
@@ -61,11 +63,27 @@ pnpm run measure:first-screen
 
 脚本输出 `.tmp/first-screen-load-latest.json`，该文件只用于本地对比，不提交到 git。
 
+## 最新首屏测量结果
+
+执行命令：`pnpm run measure:first-screen`
+
+| Profile | Heading visible | FCP | Load | 3 秒内 BSC RPC | 500ms 内 BSC RPC | 横向溢出 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| desktop | 72ms | 76ms | 73ms | 3 | 0 | 否 |
+| mobile | 71ms | 68ms | 71ms | 3 | 0 | 否 |
+
+RPC 明细：
+
+- desktop：`eth_gasPrice` 887ms，`eth_chainId` + `eth_blockNumber` 887ms，`selection-orchestrator` aggregate3 890ms。
+- mobile：`eth_gasPrice` 879ms，`eth_chainId` + `eth_blockNumber` 879ms，`selection-orchestrator` aggregate3 882ms。
+
+结论：无已保存钱包冷启动时，`idle-gas-preload`、`rpc-selection` 和 `selection-orchestrator` 都已延后到首屏稳定后；首屏 500ms 内没有 BSC RPC。
+
 ## 预算目标
 
 | 项目 | 目标 | 当前状态 |
 | --- | ---: | --- |
-| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 145.55KB gzip |
+| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 140.24KB gzip；已达到 `<= 142KB` 第一阶段目标，距离 `<= 140KB` 第二阶段目标约 0.24KB |
 | 初始 CSS | `<= 30KB gzip` | 通过 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
 | 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 12.85KB |
@@ -80,7 +98,9 @@ pnpm run measure:first-screen
 - 使用静态 HTML 构建，`vite.config.ts` 的 `base` 保持 `./`，方便静态部署。
 - 入口先做浏览器能力检测，不支持 `BigInt` 等 Web3 必需能力时不加载主应用。
 - Token selector、设置、钱包详情、交易历史、K 线、风险详情等弹层按需加载。
-- FourMeme / OpenFour / Flap 内盘 resolver、source 和交易构造使用动态 import，ABI 和内盘逻辑不进入首屏主包。
+- FourMeme / OpenFour / Flap 内盘 resolver、source、mode builder 和交易构造使用动态 import，ABI 和内盘逻辑不进入首屏主包。
+- Swap 交易详情 `QuoteDetails` 在有金额或有详情数据时才按需加载，不进入无金额首屏主包。
+- GoPlus 风险客户端不在模块初始化时创建；只有非常用 ERC20 且风险 cache miss 时才动态加载 `goplus` chunk。
 - RouteFi Onchain final quote builder 使用动态 import，`SwapExecutor` calldata、ERC20 approve 编码和 allowance 检查只在提交前或关闭“节省 Gas”的授权预检时加载；allowance 读取默认进入 `queueReadMulticall`，仍按本次所需输入判断是否需要授权；`QuoteEngine` public client 的 viem HTTP transport 也通过动态 import 拆分。
 - Native/Wrapped Native 的 final quote builder 使用动态 import，WETH9 `deposit()` / `withdraw(uint256)` calldata 构造不进入初始提交路径。
 - `/liquidity` 页面和 Pancake/Uniswap V2/V3 adapter 使用动态 import，流动性页面不进入 `/swap` 首屏。
@@ -92,8 +112,8 @@ pnpm run measure:first-screen
 - Handler tax 检测不做后台固定轮询，也不做 TTL cache；当前在正式 RouteFi quote 稳定后，对上下币非常用 token 批量做 `0.001 BNB -> token` 测税前置 quote，成功后再通过 `aggregate3Value` 调 `simulateTokenTaxes`；常用代币买/卖默认 `1%`、转账默认 `0%`，失败只影响交易详情参考展示。
 - Handler 池子类型不做 TTL cache；首屏 idle、选币或导入自定义代币后，只对上下币非常用 token 条件触发一次，常用代币不参与内盘判断，但不破坏私募币自动校正和退出内盘模式。
 - Swap 的选币总事件已统一为 `selection-orchestrator`，在 `requestIdleCallback` / timeout fallback 中一次性读取 Handler pool kind、余额和缺失 metadata；RouteFi 模式确认后再由 `routefi:init` 合并 seed quote 与测税前置 quote，可复用测税前置 quote 的场景不再额外发 seed quote。
-- 默认 gas price 通过 `requestIdleCallback` 在首屏 idle 阶段预热一次，使用统一 public read client 读取并按链缓存；gas/fee data 属于普通 RPC，不进入 Multicall3。
-- 多 RPC 节点启动测速只执行一次，目标总预算约 1500ms；读取型普通 HTTP/WSS URL 节点和 NodeReal key 全部统一在 `src/config/node.ts` 按 `chainId` 配置；每个 NodeReal key 必须单独声明支持的 `http` / `wss` transport，其中 `http` 表示 HTTPS JSON-RPC endpoint，并可纳入启动时已注入且只读可用的钱包 provider。
+- 默认 gas price 通过 delayed idle 在首屏稳定后预热一次，使用统一 public read client 读取并按链缓存；gas/fee data 属于普通 RPC，不进入 Multicall3。
+- 多 RPC 节点启动测速只执行一次；无已保存钱包的冷启动通过 delayed idle 延后到首屏稳定后，已保存钱包恢复时仍立即执行。读取型普通 HTTP/WSS URL 节点和 NodeReal key 全部统一在 `src/config/node.ts` 按 `chainId` 配置；每个 NodeReal key 必须单独声明支持的 `http` / `wss` transport，其中 `http` 表示 HTTPS JSON-RPC endpoint，并可纳入启动时已注入且只读可用的钱包 provider。
 - 交易明细的现价刷新进度环使用 SVG + CSS 动画，不使用定时 setState 推动进度。
 - 兑换路径的协议箭头使用内联 SVG 和本地池图标；FSTSwap/OpenFour 新图标作为静态 public 资源引用，不进入 JS bundle。
 - RoutePath 只有遇到路径未知地址时才动态加载 token metadata 解析逻辑，常规符号路径不拉取该 chunk。

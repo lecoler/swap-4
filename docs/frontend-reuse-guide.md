@@ -30,10 +30,10 @@
 | --- | --- | --- |
 | 开发调试日志 | `src/shared/debug/dev-event-log.ts` 的 `logDevEvent`，调用点放在 `if (__DEV_EVENT_LOG__)` 内 | 不要直接在业务代码写 `console.debug/log/info/warn`，不要新增第二套 logger、scope 存储 key 或 runtime no-op logger |
 | 全局刷新计时器 | `src/shared/scheduler/global-refresh-scheduler.ts` 的 `globalRefreshScheduler.register()` / `runNow()` | 不要在页面内新增独立 `setInterval` / 循环 timeout 来轮询 quote、price、balance、allowance |
-| 空闲预热 | `requestRefreshIdleCallback()` | 不要直接散落 `requestIdleCallback` / `setTimeout` 预热逻辑，避免首屏阶段重复触发链上请求 |
+| 空闲预热 | 首屏链上预热使用 `requestDelayedRefreshIdleCallback()`；非首屏普通 idle 可复用 `requestRefreshIdleCallback()` | 不要直接散落 `requestIdleCallback` / `setTimeout` 预热逻辑，避免首屏阶段重复触发链上请求 |
 | 普通链上读取合批 | `queueReadMulticall()` / `readMulticall()` / `executeAggregateReadPlan()` | 不要为 RouteFi quote、Handler 现价、allowance、selection、内盘 init/amount-refresh 等普通读取单独发多个 `readContract`，除非测试注入或协议限制明确要求 |
 | 带 value 的测税合批 | `valueMulticall()` | 不要把 `simulateTokenTaxes` 塞进普通 `aggregate3`；测税需要 `aggregate3Value` 和显式 `0.001 BNB` value |
-| RPC 节点选择 | `getRpcNodeConfig()` / `startRpcSelection()` / `createPublicReadClient()` | 不要在业务模块内临时 new public client、自行测速，或通过 env / `chains.ts` 分散维护链级 RPC 节点；普通 HTTP/WSS URL 节点和 NodeReal key 统一放在 `src/config/node.ts`，每个 NodeReal key 单独声明支持的 transport，`http` 表示 HTTPS JSON-RPC，钱包交易仍走钱包 provider |
+| RPC 节点选择 | `getRpcNodeConfig()` / `startRpcSelection()` / `createPublicReadClient()` | 不要在业务模块内临时 new public client、自行测速，或通过 env / `chains.ts` 分散维护链级 RPC 节点；普通 HTTP/WSS URL 节点和 NodeReal key 统一放在 `src/config/node.ts`，每个 NodeReal key 单独声明支持的 transport，`http` 表示 HTTPS JSON-RPC，钱包交易仍走钱包 provider；无已保存钱包的冷启动测速由 `AppShell` delayed idle 调度，已保存钱包恢复仍立即执行 |
 | Handler 池子/价格/税 | `detectHandlerPoolTypes()`、`getHandlerTokenPrices()`、`simulateHandlerTokenTaxes()` | 不要恢复前端 owner/token0/token1/getReserves/slot0/liquidity 作为池子类型判断；普通 Swap 当前价和测税都走 Handler |
 | Swap 按钮和提交状态 | `resolveSubmitState()`、`SwapPanel` | 不要在页面内复制主按钮禁用文案、阻断原因和 preview loading 规则 |
 | 交易通知和历史 | `notifyTxSubmitted()` / `notifyTx()`、`saveTradeRecord()` | 不要每个页面单独实现 toast、hash 复制、区块浏览器跳转或本地历史存储 |
@@ -50,7 +50,7 @@
 | `swap-mode` dev event | `runSelectionOrchestrator()` | 开发环境默认输出 selection start/end/error，并带 mode、poolKinds、detectTokens | 新增选币后模式判断必须挂到 selection orchestrator，不要恢复分散的 source `supports()` 高频判断 |
 | `multicall` dev event | `queueReadMulticall()` / `executeAggregateReadPlan()` 内部统一打印 `aggregate3:queue:item/start/end/error` | 队列读取默认进入 16ms 合批窗口；direct plan 会带 `source` 字段 | RouteFi quote、Handler 价格、allowance、余额 dirty 读取优先进入队列；selection、mode init、mode amount-refresh、post-tx refresh 使用 direct plan |
 | `value-multicall` dev event | `valueMulticall()` 内部统一打印 `aggregate3Value:start/end/error` | Handler 测税批量带 value 执行 | 只用于需要 `msg.value` 的 `eth_call`，普通读不要走这个队列 |
-| `rpc-selection` dev event | `startRpcSelection()` | 首次启动测速一次，开发环境默认输出候选节点、耗时、选中节点和完整 URL | 后续多 RPC 节点能力继续扩展这里，不在业务层插入节点选择 |
+| `rpc-selection` dev event | `AppShell` + `startRpcSelection()` | 首次启动测速一次；无已保存钱包冷启动走 delayed idle，已保存钱包恢复立即执行；开发环境默认输出候选节点、耗时、选中节点和完整 URL | 后续多 RPC 节点能力继续扩展这里，不在业务层插入节点选择 |
 | `handler-tax` dev event | `simulateHandlerTokenTaxes()` | selection / 前置 quote 后触发一次，内盘与常用代币按规则过滤 | 不要给内盘 token 调 Handler 测税；内盘税率走各自 source/合约读取结果 |
 | `handler-price` dev event | `getHandlerTokenPrices()` | Swap 当前 USD 价由 Handler 批量获取并进入普通 Multicall3 | 不要恢复第三方价格 API 作为当前 Swap 价格来源 |
 | `quote` dev event | `RouteFiOnchainQuoteSource` | RouteFi quote start/end/error 只做开发观测 | 不要为 quote timing 新增独立 logger 或旧 `quote-timing` 工具 |
@@ -78,7 +78,8 @@
 | 页面常量 | `src/features/swap/page/swap-page-constants.ts` | debounce、idle 预热、post-tx refresh、RouteFi 展示偏移等页面常量 | 不放协议 ABI 或合约地址 |
 | 页面类型 | `src/features/swap/page/swap-page-types.ts` | 页面局部上下文、snapshot 和 init state 类型 | 不作为跨 feature API |
 | 页面纯 helper | `src/features/swap/page/swap-page-helpers.ts` | token 地址比较、quote 展示估算、selection readiness、内盘 init key、fallback token 等纯辅助逻辑 | 新增纯逻辑优先放这里并补 `tests/unit/swap-page-helpers.test.ts` |
-| `useTokenRisk` | `src/features/swap/page/use-token-risk.ts` | GoPlus 风险读取、cache 复用、loading 状态 | 只处理单 token 风险，不耦合 Swap 提交 |
+| 内盘 mode loader | `src/features/swap/page/internal-mode-loaders.ts` | FourMeme / Flap / OpenFour mode builder 的动态加载和 promise cache | `SwapPage` 不允许再静态 import 内盘 mode builder；内盘 init / amount-refresh 进入对应模式后再加载 |
+| `useTokenRisk` | `src/features/swap/page/use-token-risk.ts` | GoPlus 风险读取、cache 复用、loading 状态 | 只处理单 token 风险，不耦合 Swap 提交；入参使用 `getClient()`，常用代币、native token、cache hit 都不得加载 GoPlus client |
 | `usePostTxRefresh` | `src/features/swap/page/use-post-tx-refresh.ts` | swap hash/receipt 后 1500ms debounce，触发余额和可选 Handler price 刷新 | 复用 `post-tx-refresh` direct aggregate3，不读 quote / allowance |
 
 ## 统一 UI 组件
@@ -107,7 +108,7 @@
 | `DexProtocolIcon`、`DexProtocolIconGroup` | `src/components/DexProtocolIcon.tsx` | DEX 类型图标展示，复用 `getPoolAsset`，支持多跳 label 拆分、FSTSwap/OpenFour 特定图标和非 DEX 文案回退 | `RoutePath`、`TradeHistoryDialog`、`TxToast` |
 | `SwapPanel` | `src/components/SwapPanel.tsx` | 兑换主面板组合；支持 `quoteBlockingMessage`，询价失败时把阻断文案显示到禁用主按钮并隐藏重复 `ErrorBanner` | `SwapPage` |
 | `SwapSettingsDialog` | `src/components/SwapSettingsDialog.tsx` | 主题、节省 Gas、默认交易速度、滑点等完整交易设置；“极速模式”只在 `SwapPage` 传入 `onFastSwapChange` 时渲染，避免出现在流动性设置里 | `SwapPage`、`LiquidityPage` |
-| `QuoteDetails` | `src/components/QuoteDetails.tsx` | 价格、滑点、手续费、路径等交易明细；当 route path 已带每跳协议时隐藏旧 DEX 类型行；RouteFi route 有 `legs[]` 时显示放大镜高级详情入口；可展示买/卖/转三段 Handler 测税参考标签，内盘税率也复用同款标签样式 | `SwapPage` |
+| `QuoteDetails` | `src/components/QuoteDetails.tsx` | 价格、滑点、手续费、路径等交易明细；当 route path 已带每跳协议时隐藏旧 DEX 类型行；RouteFi route 有 `legs[]` 时显示放大镜高级详情入口；可展示买/卖/转三段 Handler 测税参考标签，内盘税率也复用同款标签样式 | `SwapPage` 通过 `useLazyComponent(showSwapDetails, loadQuoteDetails)` 按需加载，首屏无金额时不进入主包 |
 | `RoutePath` | `src/components/RoutePath.tsx` | 兑换路径展示，支持每跳协议图标 badge 和内联 SVG 箭头；16px DEX 图标无底色浮在箭头左上方，箭头与币符同线对齐，完整协议名保留在 `title` / `aria-label` 中；FSTSwap、本地 OpenFour 特定 token 图标、FourMeme、OpenFour 默认图标和 Flap 均复用 `DexProtocolIcon` | `QuoteDetails` |
 | `RouteFiAdvancedRouteDialog` | `src/components/RouteFiAdvancedRouteDialog.tsx` | RouteFi 高级路线详情弹层，按需加载；按 `route.legs[]` 展示 venue、tokenIn/tokenOut、pool/poolId、fee、adapter、hooks、tickSpacing、quoteEnabled/swapEnabled 和 route hash，并复用 `CopyIconButton` | `SwapPage` |
 | `TokenRiskDialog` | `src/components/TokenRiskDialog.tsx` | GoPlus 风险详情，风险检查项说明统一复用 `Tooltip` | `SwapPage` |
