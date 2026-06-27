@@ -5,7 +5,7 @@ import { mockRouteFi } from './mocks/routefi';
 import { connectMockWallet, installMockWallet } from './mocks/wallet';
 
 test('user can quote a desired receive amount', async ({ page }) => {
-  await installMockWallet(page);
+  await installMockWallet(page, { mockRpc: false });
   await mockRouteFi(page);
   await mockGeckoTerminal(page);
   await mockGoPlus(page);
@@ -13,12 +13,12 @@ test('user can quote a desired receive amount', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('接收').fill('100');
 
-  await expect(page.getByLabel('支付')).toHaveValue('102');
+  await expect(page.getByLabel('支付')).toHaveValue('101.184');
   await expect(page.getByText('最大支付数量')).toBeVisible();
 
   await connectMockWallet(page);
   await expect(page.getByRole('button', { name: /0x1111/ })).toBeVisible();
   await expect(page.locator('.swap-cta')).toHaveText('交易');
   await page.locator('.swap-cta').click();
-  await expect(page.getByText('交易已提交')).toBeVisible();
+  await expect(page.getByRole('region', { name: '链上交易提示' }).getByText('已提交')).toBeVisible();
 });

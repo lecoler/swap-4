@@ -111,7 +111,7 @@ async function mockBscRpc(page: Parameters<typeof mockRouteFi>[0]) {
 
 test('pancake-style token selector supports search, balances, copy address, manage entry, and inline import', async ({ page }) => {
   await mockRouteFi(page);
-  await installMockWallet(page);
+  await installMockWallet(page, { mockRpc: false });
   await mockBscRpc(page);
   await page.addInitScript(() => {
     localStorage.setItem(

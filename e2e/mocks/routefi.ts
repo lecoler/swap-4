@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test';
 import { decodeFunctionData, encodeAbiParameters, encodeFunctionResult, parseAbiParameters } from 'viem';
 import { MULTICALL3_ADDRESS, ZERO_ADDRESS } from '../../src/config/chains';
+import { handlerAbi } from '../../src/domains/handler/handler-abi';
+import { getHandlerAddress } from '../../src/domains/handler/handler-config';
 import { ERC20_ABI, QUOTE_ENGINE_ABI } from '../../src/domains/routefi/onchain/abi';
 import { getRouteFiOnchainConfig } from '../../src/domains/routefi/onchain/config';
 import { routeFiVenueKey } from '../../src/domains/routefi/onchain/protocol-label';
@@ -24,12 +26,43 @@ const bscConfig = routeFiBscConfig;
 const BSC_RPC_URL = 'https://bsc-dataseed.binance.org/**';
 const USDT = bscConfig.tokens.USDT.address.toLowerCase();
 const QUOTE_ENGINE = bscConfig.contracts.quoteEngine.toLowerCase();
+const HANDLER = getHandlerAddress(56)?.toLowerCase();
 const EMPTY_BYTES32 = `0x${'0'.repeat(64)}` as const;
 const ROUTE_HASH = `0x${'ab'.repeat(32)}` as const;
 const MOCK_BALANCE = 1_000_000_000_000_000_000_000n;
 const MAX_ALLOWANCE = (1n << 256n) - 1n;
+const USD_PRICE_X18 = 1_000_000_000_000_000_000n;
 const MOCK_POOL_ID = `0x${'12'.repeat(32)}` as const;
 const MOCK_HOOKS = '0x7777777777777777777777777777777777777777';
+
+const MULTICALL3_AGGREGATE3_ABI = [
+  {
+    type: 'function',
+    name: 'aggregate3',
+    stateMutability: 'payable',
+    inputs: [
+      {
+        name: 'calls',
+        type: 'tuple[]',
+        components: [
+          { name: 'target', type: 'address' },
+          { name: 'allowFailure', type: 'bool' },
+          { name: 'callData', type: 'bytes' },
+        ],
+      },
+    ],
+    outputs: [
+      {
+        name: 'returnData',
+        type: 'tuple[]',
+        components: [
+          { name: 'success', type: 'bool' },
+          { name: 'returnData', type: 'bytes' },
+        ],
+      },
+    ],
+  },
+] as const;
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -113,7 +146,69 @@ function quoteForParams(params: QuoteParams, exactInput: boolean): RouteFiOnchai
   };
 }
 
-function encodeMulticallBalances(): `0x${string}` {
+function encodeString(value: string): `0x${string}` {
+  return encodeAbiParameters([{ type: 'string' }], [value]);
+}
+
+function encodeMulticallResults(data: `0x${string}`, options: MockRouteFiOptions): Promise<`0x${string}`> {
+  const decoded = decodeFunctionData({ abi: MULTICALL3_AGGREGATE3_ABI, data });
+  const [calls] = decoded.args;
+  return Promise.all(
+    calls.map(async (call) => {
+      try {
+        return {
+          success: true,
+          returnData: await handleEthCall(
+            {
+              to: call.target,
+              data: call.callData,
+            },
+            options,
+          ),
+        };
+      } catch (error) {
+        if (call.allowFailure) return { success: false, returnData: '0x' as const };
+        throw error;
+      }
+    }),
+  ).then((results) =>
+    encodeAbiParameters(
+      [
+        {
+          type: 'tuple[]',
+          components: [
+            { name: 'success', type: 'bool' },
+            { name: 'returnData', type: 'bytes' },
+          ],
+        },
+      ],
+      [results],
+    ),
+  );
+}
+
+function encodeHandlerPrices(data: `0x${string}`): `0x${string}` {
+  const decoded = decodeFunctionData({ abi: handlerAbi, data });
+  if (decoded.functionName === 'detectTokenPoolTypes') {
+    const [tokens] = decoded.args;
+    return encodeFunctionResult({
+      abi: handlerAbi,
+      functionName: 'detectTokenPoolTypes',
+      result: tokens.map(() => 0n),
+    });
+  }
+  if (decoded.functionName === 'getTokenPrices') {
+    const [requests] = decoded.args;
+    return encodeFunctionResult({
+      abi: handlerAbi,
+      functionName: 'getTokenPrices',
+      result: requests.map(() => USD_PRICE_X18),
+    });
+  }
+  return '0x';
+}
+
+function encodeLegacyMulticallBalances(): `0x${string}` {
   return encodeAbiParameters(
     [
       {
@@ -136,6 +231,14 @@ function encodeMulticallBalances(): `0x${string}` {
 async function handleEthCall(call: Record<string, unknown>, options: MockRouteFiOptions): Promise<`0x${string}`> {
   const to = String(call.to ?? '').toLowerCase();
   const data = String(call.data ?? '0x') as `0x${string}`;
+
+  if (to === MULTICALL3_ADDRESS.toLowerCase()) {
+    if (data.startsWith('0x82ad56cb')) return encodeMulticallResults(data, options);
+    if (data.startsWith('0x4d2301cc')) return uint256Word(MOCK_BALANCE);
+    return encodeLegacyMulticallBalances();
+  }
+
+  if (HANDLER && to === HANDLER) return encodeHandlerPrices(data);
 
   if (to === QUOTE_ENGINE) {
     if (options.previewDelayMs) await delay(options.previewDelayMs);
@@ -167,7 +270,10 @@ async function handleEthCall(call: Record<string, unknown>, options: MockRouteFi
     }
   }
 
-  if (to === MULTICALL3_ADDRESS.toLowerCase()) return encodeMulticallBalances();
+  if (data.startsWith('0x06fdde03')) return encodeString(to === USDT ? 'Tether USD' : 'Cysic Token');
+  if (data.startsWith('0x95d89b41')) return encodeString(to === USDT ? 'USDT' : 'CYS');
+  if (data.startsWith('0x313ce567')) return uint256Word(18n);
+  if (data.startsWith('0x70a08231')) return uint256Word(MOCK_BALANCE);
 
   // 其他 eth_call 多为余额或元数据兜底，返回 uint256 避免 E2E 依赖真实 RPC。
   return uint256Word(MOCK_BALANCE);

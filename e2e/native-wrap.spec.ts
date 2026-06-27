@@ -34,10 +34,10 @@ test('user can wrap BNB into WBNB without RouteFi', async ({ page }) => {
   await expect(page.locator('.route-hop-badge')).toHaveCount(0);
   await expect(page.getByText('DEX 类型')).toHaveCount(0);
   await connectMockWallet(page);
-  await expect(page.locator('.swap-cta')).toHaveText('包装 BNB');
+  await expect(page.locator('.swap-cta')).toHaveText('Swap');
   await page.locator('.swap-cta').click();
 
-  await expect(page.getByText('交易已提交')).toBeVisible();
+  await expect(page.getByRole('region', { name: '链上交易提示' }).getByText('已提交')).toBeVisible();
   const [tx] = await getMockWalletTransactions(page);
   expect(String(tx.to).toLowerCase()).toBe(WBNB);
   expect(tx.data).toBe('0xd0e30db0');
@@ -50,10 +50,10 @@ test('user can unwrap WBNB into BNB without RouteFi', async ({ page }) => {
   await page.getByLabel('支付').fill('2');
   await expect(page.getByLabel('接收')).toHaveValue('2');
   await connectMockWallet(page);
-  await expect(page.locator('.swap-cta')).toHaveText('解包 WBNB');
+  await expect(page.locator('.swap-cta')).toHaveText('Swap');
   await page.locator('.swap-cta').click();
 
-  await expect(page.getByText('交易已提交')).toBeVisible();
+  await expect(page.getByRole('region', { name: '链上交易提示' }).getByText('已提交')).toBeVisible();
   const [tx] = await getMockWalletTransactions(page);
   expect(String(tx.to).toLowerCase()).toBe(WBNB);
   expect(tx.data).toBe(`0x2e1a7d4d${(2_000_000_000_000_000_000n).toString(16).padStart(64, '0')}`);

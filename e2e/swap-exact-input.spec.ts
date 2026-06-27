@@ -5,7 +5,7 @@ import { mockRouteFi } from './mocks/routefi';
 import { connectMockWallet, installMockWallet } from './mocks/wallet';
 
 test('user can quote and submit an exact-input swap', async ({ page }) => {
-  await installMockWallet(page);
+  await installMockWallet(page, { mockRpc: false });
   await mockRouteFi(page);
   await mockGeckoTerminal(page);
   await mockGoPlus(page);
@@ -13,7 +13,7 @@ test('user can quote and submit an exact-input swap', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('支付').fill('100');
 
-  await expect(page.getByLabel('接收')).toHaveValue('99');
+  await expect(page.getByLabel('接收')).toHaveValue('99.792');
   await expect(page.locator('.route-hop-badge[title="Pancake Infinity CL"]')).toBeVisible();
   await expect(page.getByText('最小接收数量')).toBeVisible();
   await page.getByRole('button', { name: '详情' }).click();
@@ -34,7 +34,7 @@ test('user can quote and submit an exact-input swap', async ({ page }) => {
   await expect(page.getByRole('button', { name: /0x1111/ })).toBeVisible();
   await expect(page.locator('.swap-cta')).toHaveText('交易');
   await page.locator('.swap-cta').click();
-  await expect(page.getByText('交易已提交')).toBeVisible();
+  await expect(page.getByRole('region', { name: '链上交易提示' }).getByText('已提交')).toBeVisible();
   await expect(page.getByRole('link', { name: '在区块浏览器查看交易' }).first()).toHaveAttribute(
     'href',
     'https://bscscan.com/tx/0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',

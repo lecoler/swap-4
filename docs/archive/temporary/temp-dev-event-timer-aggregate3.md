@@ -2,7 +2,7 @@
 
 更新时间：2026-06-27
 
-> 临时数据：本文按当前源码整理，用于排查 `timer`、`swap-mode`、`swap-refresh`、`aggregate3`、`aggregate3Value` 与 swap 交易流程 RPC。后续如果 `src/pages/swap/SwapPage.tsx`、`src/swap/**`、`src/rpc/**`、`src/handler/**`、`src/quotes/**` 或 `src/wallet/**` 变化，应重新核对本文。
+> 临时数据：本文按当前源码整理，用于排查 `timer`、`swap-mode`、`swap-refresh`、`aggregate3`、`aggregate3Value` 与 swap 交易流程 RPC。后续如果 `src/pages/swap/SwapPage.tsx`、`src/features/swap/**`、`src/domains/rpc/**`、`src/domains/handler/**`、`src/domains/quotes/**` 或 `src/domains/wallet/**` 变化，应重新核对本文。
 
 开发环境 dev event 默认输出全部 scope，不支持运行时按 scope 过滤。排查时直接在控制台按 `[w-debug:<scope>]`、`action` 或 `source` 字段筛选。
 

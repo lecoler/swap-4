@@ -3,9 +3,38 @@ import type { Page } from '@playwright/test';
 const MOCK_BALANCE_HEX = '0x3635c9adc5dea00000';
 const MOCK_BALANCE_WORD = `0x${MOCK_BALANCE_HEX.slice(2).padStart(64, '0')}`;
 
-export async function installMockWallet(page: Page) {
-  await page.addInitScript(() => {
+interface InstallMockWalletOptions {
+  mockRpc?: boolean;
+}
+
+export async function installMockWallet(page: Page, options: InstallMockWalletOptions = {}) {
+  await page.addInitScript((useInlineRpcMock: boolean) => {
     const account = '0x1111111111111111111111111111111111111111';
+    const rpcUrl = 'https://bsc-dataseed.binance.org/';
+    const mockBalanceHex = '0x3635c9adc5dea00000';
+    const mockBalanceWord = `0x${mockBalanceHex.slice(2).padStart(64, '0')}`;
+    const inlineRpcResult = (method: string) => {
+      if (method === 'eth_call') return mockBalanceWord;
+      if (method === 'eth_getBalance') return mockBalanceHex;
+      if (method === 'eth_chainId') return '0x38';
+      if (method === 'eth_blockNumber') return '0x1';
+      if (method === 'eth_gasPrice') return '0x3b9aca00';
+      return undefined;
+    };
+    const forwardRpc = async (method: string, params?: unknown[]) => {
+      if (useInlineRpcMock) {
+        const result = inlineRpcResult(method);
+        if (result !== undefined) return result;
+      }
+      const response = await fetch(rpcUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: params ?? [] }),
+      });
+      const payload = await response.json() as { result?: unknown; error?: { message?: string } };
+      if (payload.error) throw new Error(payload.error.message ?? 'Mock wallet RPC request failed');
+      return payload.result;
+    };
     const recordedTransactions: Record<string, unknown>[] = [];
     Object.defineProperty(window, '__wMockWalletTransactions', {
       value: recordedTransactions,
@@ -19,13 +48,21 @@ export async function installMockWallet(page: Page) {
       isMetaMask: true,
       selectedAddress: account,
       chainId: '0x38',
-      request: async ({ method, params }: { method: string; params?: Record<string, unknown>[] }) => {
+      request: async ({ method, params }: { method: string; params?: unknown[] }) => {
         if (method === 'wallet_getPermissions') return [{ parentCapability: 'eth_accounts' }];
         if (method === 'eth_requestAccounts') return [account];
         if (method === 'eth_accounts') return [account];
         if (method === 'eth_chainId') return '0x38';
+        if (
+          method === 'eth_call' ||
+          method === 'eth_getBalance' ||
+          method === 'eth_blockNumber' ||
+          method === 'eth_gasPrice'
+        ) {
+          return forwardRpc(method, params);
+        }
         if (method === 'eth_sendTransaction') {
-          if (params?.[0]) recordedTransactions.push(serializeTx(params[0]));
+          if (params?.[0] && typeof params[0] === 'object') recordedTransactions.push(serializeTx(params[0] as Record<string, unknown>));
           return '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
         }
         if (method === 'wallet_switchEthereumChain') return null;
@@ -39,7 +76,8 @@ export async function installMockWallet(page: Page) {
       value: provider,
       configurable: true,
     });
-  });
+  }, options.mockRpc !== false);
+  if (options.mockRpc === false) return;
   await page.route('https://bsc-dataseed.binance.org/**', async (route) => {
     const request = route.request().postDataJSON() as { id?: number; method?: string };
     const result = request.method === 'eth_call' ? MOCK_BALANCE_WORD : request.method === 'eth_getBalance' ? MOCK_BALANCE_HEX : '0x1';
