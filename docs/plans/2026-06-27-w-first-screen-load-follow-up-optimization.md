@@ -875,12 +875,9 @@ const initPlan =
 
 在 init 结果解析中：
 
-```ts
-if (loadedMode.kind === 'openfour') {
-  const openFour = loadedMode.module.buildOpenFourInitContextFromAggregate(init.values);
-  ...
-}
-```
+- `loadedMode.kind === 'openfour'` 时调用 `loadedMode.module.buildOpenFourInitContextFromAggregate(init.values)`；
+- 后续仍复用当前 `SwapPage` 已有的 OpenFour init-context 写回逻辑；
+- 不新增第二套 OpenFour 状态，不改变现有退出内盘模式逻辑。
 
 在 amount-refresh 逻辑中改为：
 
@@ -1147,13 +1144,7 @@ input
   });
 ```
 
-不要保留旧写法：
-
-```ts
-input.client
-  .getTokenSecurity(input.chainId, input.token.address)
-  ...
-```
+不要保留旧写法。执行后 `src/features/swap/page/use-token-risk.ts` 内不应再出现 `input.client`。
 
 effect dependency 改为：
 
@@ -1254,26 +1245,9 @@ import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../../shared/scheduler/idle-timi
 import { requestDelayedRefreshIdleCallback } from '../../shared/scheduler/global-refresh-scheduler';
 ```
 
-增加判断：
+当前 `AppShell` 同一个 effect 还做钱包恢复，不能为了延后 `startRpcSelection()` 直接提前 `return`。实现时应把 rpc selection idle cancel handle 存起来，在 effect cleanup 里取消。
 
-```ts
-const storedWalletId = getStoredWalletId();
-const target = detected.find((item) => item.id === storedWalletId);
-
-const runRpcSelection = () => {
-  void startRpcSelection({ chainId, injectedProvider: detected[0]?.provider }).catch(() => undefined);
-};
-
-if (target) {
-  runRpcSelection();
-} else {
-  return requestDelayedRefreshIdleCallback(runRpcSelection, 1_500, 1_000, FIRST_SCREEN_IDLE_MIN_DELAY_MS, 'rpc-selection');
-}
-```
-
-注意：当前 `AppShell` 同一个 effect 还做钱包恢复，不能直接 `return` 导致后续逻辑被跳过。若实现此可选项，应把 rpc selection idle cancel handle 存起来，在 effect cleanup 里取消。
-
-更稳妥结构：
+推荐结构：
 
 ```ts
 useEffect(() => {
@@ -1294,12 +1268,14 @@ useEffect(() => {
 
   if (target) {
     void startRpcSelection({ chainId, injectedProvider: detected[0]?.provider }).catch(() => undefined);
-    readWalletConnection(...);
+    // Keep the existing readWalletConnection target restore branch here without behavior changes.
   }
 
   return () => cancelRpcSelection?.();
 }, []);
 ```
+
+实现该可选项前，先把当前 `target` 钱包恢复分支抽成局部函数或保持原内联代码；只允许调整 `startRpcSelection()` 的触发时机，不允许同时改钱包恢复语义。
 
 ### 验证
 
