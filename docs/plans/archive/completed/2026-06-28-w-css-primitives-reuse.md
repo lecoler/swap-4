@@ -10,6 +10,21 @@
 
 ---
 
+## 2026-06-28 Final Review
+
+本计划已执行并归档。最终审查确认：
+
+| 项目 | 结果 |
+| --- | --- |
+| 代码落地 | 已新增 `src/styles/primitives.css`，并由 `src/styles/index.css` 统一引入。 |
+| 复用范围 | 共享弹层、按钮、金额框、下拉和流动性低风险结构已复用 `w-*` primitives，保留业务语义类。 |
+| 清理范围 | 已清理对应重复 CSS、无用类型/参数和旧兼容残留；未引入新 CSS 框架或依赖。 |
+| 文档同步 | 已同步 `docs/frontend-reuse-guide.md`、`docs/performance-budget.md`、`docs/project-status.md` 和 `docs/plans/README.md`。 |
+| 自动化验证 | 已通过 `pnpm run check`、`pnpm run check:prod-logs`、`pnpm audit --prod`、`pnpm exec tsc --noEmit --noUnusedLocals --noUnusedParameters`、`git diff --check`。 |
+| 浏览器验收 | 未完成真实钱包环境验收：Chrome/Playwright 工具当时只暴露 `about:blank`，未能连接用户已打开的项目标签页；按用户要求未打开新标签页。 |
+
+后续如需补做视觉/钱包环境验收，必须先让调试工具连接到用户已打开的项目标签页，再在同一标签内检查 `/swap` 和 `/liquidity`。不得新开标签页替代验收。
+
 ## Background
 
 当前项目已经有一部分全局复用：
@@ -444,6 +459,8 @@ Expected:
 
 Use the existing Chrome project tab, not a new tab.
 
+If the browser automation tool only exposes `about:blank` or cannot see the user's existing project tab, mark browser validation as blocked and record the limitation. Do not open a new tab/window to replace the wallet-context validation.
+
 Checklist:
 
 - Existing wallet environment remains visible.
@@ -481,7 +498,7 @@ git commit -m "docs: archive css primitive reuse plan"
 - `pnpm run check` passes.
 - `pnpm run check:prod-logs` passes.
 - `pnpm audit --prod` passes.
-- Existing Chrome project tab validation passes without opening a new tab.
+- Existing Chrome project tab validation is attempted without opening a new tab. If tooling cannot see the existing project tab, the limitation is recorded instead of opening a new tab/window.
 
 ## Risk Controls
 
@@ -489,4 +506,4 @@ git commit -m "docs: archive css primitive reuse plan"
 - Migrate only low-risk repeated patterns first.
 - Do not move route-only styles back into global CSS.
 - Watch `assets/index-*.css` gzip. If it grows by more than 1KB gzip after primitives + migration, stop and reassess before committing.
-- Browser validation must use the user's existing project tab to preserve wallet provider state.
+- Browser validation must use the user's existing project tab to preserve wallet provider state; if that tab is not visible to tooling, record the blocked state and stop browser validation.
