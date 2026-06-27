@@ -73,11 +73,23 @@ export function AppShell() {
   useEffect(() => {
     const detected = detectWalletProviders();
     setWallets(detected);
-    void startRpcSelection({ chainId, injectedProvider: detected[0]?.provider }).catch(() => undefined);
     initLocale();
     const storedWalletId = getStoredWalletId();
     const target = detected.find((item) => item.id === storedWalletId);
+    const runRpcSelection = () => {
+      void startRpcSelection({ chainId, injectedProvider: detected[0]?.provider }).catch(() => undefined);
+    };
+    const cancelRpcSelection = target
+      ? undefined
+      : requestDelayedRefreshIdleCallback(
+          runRpcSelection,
+          1_500,
+          1_000,
+          FIRST_SCREEN_IDLE_MIN_DELAY_MS,
+          'rpc-selection',
+        );
     if (target) {
+      runRpcSelection();
       readWalletConnection(target.provider, target.id, { requestAccounts: 'ifPermissioned' })
         .then((nextWallet) => {
           if (!nextWallet) {
@@ -93,6 +105,7 @@ export function AppShell() {
         })
         .catch(() => clearStoredWalletId());
     }
+    return () => cancelRpcSelection?.();
   }, []);
 
   useEffect(() => {

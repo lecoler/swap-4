@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../../src/app/layout/AppShell';
 import { preloadDefaultGasPriceWei } from '../../src/domains/wallet/gas-price-cache';
+import { startRpcSelection } from '../../src/domains/rpc/rpc-selector';
 import { storeWalletId } from '../../src/domains/wallet/wallet-persistence';
 import type { Eip1193Provider } from '../../src/domains/wallet/wallet-types';
 
@@ -11,6 +12,10 @@ vi.mock('../../src/pages/swap/SwapPage', () => ({
 
 vi.mock('../../src/domains/wallet/gas-price-cache', () => ({
   preloadDefaultGasPriceWei: vi.fn(async () => 1n),
+}));
+
+vi.mock('../../src/domains/rpc/rpc-selector', () => ({
+  startRpcSelection: vi.fn(async () => undefined),
 }));
 
 function installEthereumProvider(request: Eip1193Provider['request'], exposed: Partial<Eip1193Provider> = {}) {
@@ -31,6 +36,7 @@ describe('AppShell network selection', () => {
     localStorage.clear();
     window.history.replaceState(null, '', '/swap');
     vi.mocked(preloadDefaultGasPriceWei).mockClear();
+    vi.mocked(startRpcSelection).mockClear();
   });
 
   afterEach(() => {
@@ -158,5 +164,49 @@ describe('AppShell network selection', () => {
     Object.defineProperty(window, 'requestIdleCallback', { configurable: true, value: restoreIdle });
     Object.defineProperty(window, 'cancelIdleCallback', { configurable: true, value: restoreCancel });
     vi.useRealTimers();
+  });
+
+  it('defers rpc selection on cold launch without a stored wallet', async () => {
+    vi.useFakeTimers();
+    const restoreIdle = window.requestIdleCallback;
+    const restoreCancel = window.cancelIdleCallback;
+    Object.defineProperty(window, 'requestIdleCallback', {
+      configurable: true,
+      value: (cb: IdleRequestCallback) => {
+        window.setTimeout(() => cb({ didTimeout: false, timeRemaining: () => 50 }), 0);
+        return 1;
+      },
+    });
+    Object.defineProperty(window, 'cancelIdleCallback', { configurable: true, value: vi.fn() });
+
+    render(<AppShell />);
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(startRpcSelection).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(799);
+    expect(startRpcSelection).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(startRpcSelection).toHaveBeenCalledWith({ chainId: 56, injectedProvider: undefined });
+
+    Object.defineProperty(window, 'requestIdleCallback', { configurable: true, value: restoreIdle });
+    Object.defineProperty(window, 'cancelIdleCallback', { configurable: true, value: restoreCancel });
+    vi.useRealTimers();
+  });
+
+  it('keeps rpc selection immediate when restoring a stored wallet', async () => {
+    storeWalletId('metamask');
+    const request = vi.fn(async ({ method }) => {
+      if (method === 'eth_chainId') return '0x38';
+      return null;
+    }) as Eip1193Provider['request'];
+    installEthereumProvider(request, {
+      selectedAddress: '0x1111111111111111111111111111111111111111',
+      chainId: '0x38',
+    });
+
+    render(<AppShell />);
+
+    expect(startRpcSelection).toHaveBeenCalledWith({ chainId: 56, injectedProvider: expect.any(Object) });
+    await waitFor(() => expect(screen.getByRole('button', { name: '0x1111...1111' })).toBeTruthy());
   });
 });
