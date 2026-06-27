@@ -1,10 +1,29 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getStoredLocale, setLocale, t } from '../../src/shared/i18n';
+import { getStoredLocale, resolveNavigatorLocale, setLocale, t } from '../../src/shared/i18n';
 
 describe('i18n', () => {
-  it('falls back to zh-CN for unknown stored locale', () => {
+  it('falls back to en-US for unknown stored locale', () => {
     const storage = { getItem: vi.fn(() => 'fr-FR') };
-    expect(getStoredLocale(storage)).toBe('zh-CN');
+    expect(getStoredLocale(storage, 'zh-CN')).toBe('en-US');
+  });
+
+  it('uses navigator language when locale is not cached', () => {
+    const storage = { getItem: vi.fn(() => null) };
+    expect(getStoredLocale(storage, 'zh-CN')).toBe('zh-CN');
+    expect(getStoredLocale(storage, 'zh-TW')).toBe('zh-TW');
+    expect(getStoredLocale(storage, 'en-US')).toBe('en-US');
+  });
+
+  it('falls back to en-US when navigator language is unsupported', () => {
+    const storage = { getItem: vi.fn(() => null) };
+    expect(getStoredLocale(storage, 'ja-JP')).toBe('en-US');
+    expect(getStoredLocale(storage, 'en-GB')).toBe('en-US');
+    expect(resolveNavigatorLocale(null)).toBe('en-US');
+  });
+
+  it('keeps stored locale before navigator language', () => {
+    const storage = { getItem: vi.fn(() => 'zh-TW') };
+    expect(getStoredLocale(storage, 'en-US')).toBe('zh-TW');
   });
 
   it('translates keys and interpolates params', () => {

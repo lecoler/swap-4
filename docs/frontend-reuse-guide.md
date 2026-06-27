@@ -34,6 +34,7 @@
 | 普通链上读取合批 | `queueReadMulticall()` / `readMulticall()` / `executeAggregateReadPlan()` | 不要为 RouteFi quote、Handler 现价、allowance、selection、内盘 init/amount-refresh 等普通读取单独发多个 `readContract`，除非测试注入或协议限制明确要求 |
 | 带 value 的测税合批 | `valueMulticall()` | 不要把 `simulateTokenTaxes` 塞进普通 `aggregate3`；测税需要 `aggregate3Value` 和显式 `0.001 BNB` value |
 | RPC 节点选择 | `getRpcNodeConfig()` / `startRpcSelection()` / `createPublicReadClient()` | 不要在业务模块内临时 new public client、自行测速，或通过 env / `chains.ts` 分散维护链级 RPC 节点；普通 HTTP/WSS URL 节点和 NodeReal key 统一放在 `src/config/node.ts`，每个 NodeReal key 单独声明支持的 transport，`http` 表示 HTTPS JSON-RPC，钱包交易仍走钱包 provider；无已保存钱包的冷启动测速由 `AppShell` delayed idle 调度，已保存钱包恢复仍立即执行 |
+| 国际化默认语言 | `src/shared/i18n` 的 `getStoredLocale()` / `initLocale()` | 不要在业务组件内自行读取 `navigator.language` 或硬编码默认中文；首次启动无 `w.locale` 缓存时按 `navigator.language` 匹配 `zh-CN` / `zh-TW` / `en-US`，不支持的语言统一回退 `en-US` |
 | Handler 池子/价格/税 | `detectHandlerPoolTypes()`、`getHandlerTokenPrices()`、`simulateHandlerTokenTaxes()` | 不要恢复前端 owner/token0/token1/getReserves/slot0/liquidity 作为池子类型判断；普通 Swap 当前价和测税都走 Handler |
 | Swap 按钮和提交状态 | `resolveSubmitState()`、`SwapPanel` | 不要在页面内复制主按钮禁用文案、阻断原因和 preview loading 规则 |
 | 交易通知和历史 | `notifyTxSubmitted()` / `notifyTx()`、`saveTradeRecord()` | 不要每个页面单独实现 toast、hash 复制、区块浏览器跳转或本地历史存储 |

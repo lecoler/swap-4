@@ -8,6 +8,7 @@ type MessageKey = string;
 type MessageTree = { readonly [key: string]: string | MessageTree };
 
 const LOCALE_KEY = 'w.locale';
+const DEFAULT_LOCALE: Locale = 'en-US';
 
 const resources: Record<Locale, MessageTree> = {
   'zh-CN': zhCN,
@@ -15,14 +16,31 @@ const resources: Record<Locale, MessageTree> = {
   'en-US': enUS,
 };
 
-let activeLocale: Locale = 'zh-CN';
+let activeLocale: Locale = DEFAULT_LOCALE;
 
-export function normalizeLocale(value: string | null | undefined): Locale {
-  return value === 'en-US' || value === 'zh-CN' || value === 'zh-TW' ? value : 'zh-CN';
+function isSupportedLocale(value: string | null | undefined): value is Locale {
+  return value === 'en-US' || value === 'zh-CN' || value === 'zh-TW';
 }
 
-export function getStoredLocale(storage: Pick<Storage, 'getItem'> = localStorage): Locale {
-  return normalizeLocale(storage.getItem(LOCALE_KEY));
+function readNavigatorLanguage(): string | undefined {
+  return typeof navigator === 'undefined' ? undefined : navigator.language;
+}
+
+export function normalizeLocale(value: string | null | undefined): Locale {
+  return isSupportedLocale(value) ? value : DEFAULT_LOCALE;
+}
+
+export function resolveNavigatorLocale(language: string | null | undefined = readNavigatorLanguage()): Locale {
+  return normalizeLocale(language);
+}
+
+export function getStoredLocale(
+  storage: Pick<Storage, 'getItem'> = localStorage,
+  navigatorLanguage: string | null | undefined = readNavigatorLanguage(),
+): Locale {
+  const storedLocale = storage.getItem(LOCALE_KEY);
+  if (isSupportedLocale(storedLocale)) return storedLocale;
+  return storedLocale == null ? resolveNavigatorLocale(navigatorLanguage) : DEFAULT_LOCALE;
 }
 
 export function setLocale(locale: Locale, storage: Pick<Storage, 'setItem'> = localStorage) {
