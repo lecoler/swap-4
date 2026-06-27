@@ -48,7 +48,7 @@ export function SelectControl<T extends string>(props: SelectControlProps<T>) {
   return (
     <div class={`select-control${open ? ' open' : ''}`} ref={rootRef}>
       <button
-        class="select-control-trigger"
+        class="select-control-trigger w-row"
         type="button"
         aria-label={props.ariaLabel}
         aria-haspopup="listbox"
@@ -64,7 +64,7 @@ export function SelectControl<T extends string>(props: SelectControlProps<T>) {
         <div class="select-control-menu" role="listbox" aria-label={props.ariaLabel}>
           {props.options.map((option) => (
             <button
-              class={`select-control-option${option.value === props.value ? ' selected' : ''}`}
+              class={`select-control-option w-row${option.value === props.value ? ' selected' : ''}`}
               type="button"
               role="option"
               aria-label={option.ariaLabel}

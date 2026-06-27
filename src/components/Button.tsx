@@ -38,7 +38,7 @@ export function Button(props: ButtonProps) {
       onClick={props.onClick}
     >
       {props.loading ? <LoadingInline label={typeof props.children === 'string' ? props.children : undefined} /> : null}
-      <span class="app-button-content">{props.children}</span>
+      <span class="app-button-content w-truncate">{props.children}</span>
     </button>
   );
 }

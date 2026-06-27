@@ -5,9 +5,8 @@ import { calculateUsdValuation, type ValuationResult } from '../../../domains/ma
 import type { GoPlusClient } from '../../../domains/risk/goplus';
 import { t } from '../../../shared/i18n';
 import type { FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
-import type { RouteFiOnchainRoute } from '../../../domains/routefi/onchain/types';
 import { createDefaultQuoteSourceRegistry } from '../../../domains/quotes/default-quote-source-registry';
-import type { QuoteResult, QuoteSide as SourceQuoteSide } from '../../../domains/quotes/quote-source';
+import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { InternalPoolKind, InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
 import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../../shared/amount';
 import { buildQuoteCacheKey, getCachedPreview } from '../quote/quote-cache';
@@ -30,9 +29,8 @@ import {
   saveCustomToken,
 } from '../../../domains/tokens/custom-tokens';
 import { applyTokenPairSelection } from '../../../domains/tokens/token-pair-selection';
-import { tokenKey } from '../../../domains/tokens/token-selector-model';
 import { buildTokenRegistry } from '../../../domains/tokens/token-registry';
-import { getNativeWrapPair, getWrappedNative, type NativeWrapPair } from '../../../domains/tokens/wrapped-native';
+import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { loadTokenList } from '../../../domains/tokens/load-token-list';
 import type { RouteFiExecutionMode } from '../../../domains/routefi/onchain/final-quote';
 import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
@@ -55,10 +53,7 @@ import {
   getRouteFiRouteFromQuoteResult,
   hasPositiveDisplayAmount,
   initialTokenList,
-  isAbortError,
-  isNativeWrappedEquivalent,
   isPricePoolKindsReadyForSwap,
-  missingMetadataAddresses,
   nativeWrapSubmitText,
   previewInput,
   previewOutput,

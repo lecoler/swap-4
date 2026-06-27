@@ -1,6 +1,6 @@
 # W 性能预算
 
-更新时间：2026-06-27
+更新时间：2026-06-28
 
 本文件是长期保留的性能约束文档，用于约束静态构建体积和首屏启动速度。
 
@@ -11,9 +11,9 @@
 | 产物 | gzip 体积 | 说明 |
 | --- | ---: | --- |
 | `dist/index.html` | 0.31KB | 静态入口 HTML |
-| `assets/index-*.css` | 10.75KB | 全局样式；流动性页面样式已拆到路由 CSS chunk |
+| `assets/index-*.css` | 10.87KB | 全局样式；已包含小型 `w-*` CSS primitives，流动性页面样式仍拆到路由 CSS chunk |
 | `assets/index-*.js` | 6.45KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 120.71KB | 主应用逻辑；minified 394.61KB，仍触发 Vite 350KB 单 chunk 警告；i18n 懒加载、Swap runtime code splitting、钱包/RPC runtime 拆分和流动性 CSS 拆分后已低于 140KB 第二阶段目标 |
+| `assets/App-*.js` | 120.72KB | 主应用逻辑；minified 394.63KB，仍触发 Vite 350KB 单 chunk 警告；i18n 懒加载、Swap runtime code splitting、钱包/RPC runtime 拆分和流动性 CSS 拆分后已低于 140KB 第二阶段目标 |
 | `assets/wallet-session-runtime-*.js` | 1.14KB | 钱包 provider 发现、连接恢复和链切换 runtime；有保存钱包或用户打开钱包弹层时按需加载 |
 | `assets/rpc-selection-runtime-*.js` | 0.13KB | 内置 RPC 节点测速入口；无保存钱包冷启动延后到 idle，有保存钱包恢复时再立即加载 |
 | `assets/wallet-client-*.js` | 5.50KB | 钱包 client 与 viem client 构造逻辑，提交交易时按需加载 |
@@ -53,10 +53,10 @@
 | `assets/uniswap-v3-adapter-*.js` | 0.34KB | Uniswap V3 adapter 入口，按需加载 |
 | `assets/v2-adapter-base-*.js` | 1.86KB | 流动性 V2 adapter 基础逻辑，按需加载 |
 | `assets/v3-adapter-base-*.js` | 3.08KB | 流动性 V3 adapter 基础逻辑，按需加载 |
-| `assets/LiquidityPage-*.js` | 13.13KB | 流动性页面编排，按路由加载；撤出/领取操作卡已拆成按需 chunk，当前低于 15KB 预算线 |
+| `assets/LiquidityPage-*.js` | 13.19KB | 流动性页面编排，按路由加载；撤出/领取操作卡已拆成按需 chunk，当前低于 15KB 预算线 |
 | `assets/LiquidityPage-*.css` | 3.19KB | 流动性页面专属样式，进入 `/liquidity` 路由后再加载 |
-| `assets/AddLiquidityPanel-*.js` | 3.17KB | 添加流动性表单与 V3 简化区间 UI，进入添加 tab 后加载 |
-| `assets/RemoveLiquidityCard-*.js` | 1.14KB | 撤出流动性、领取收益和移除比例 UI，查到可管理仓位后加载 |
+| `assets/AddLiquidityPanel-*.js` | 3.21KB | 添加流动性表单与 V3 简化区间 UI，进入添加 tab 后加载 |
+| `assets/RemoveLiquidityCard-*.js` | 1.16KB | 撤出流动性、领取收益和移除比例 UI，查到可管理仓位后加载 |
 | `assets/v3-auto-amounts-*.js` | 0.60KB | V3 总预算/双币数量自动拆分计算，输入时按需加载 |
 | `assets/ticks-*.js` | 0.95KB | V3 TickMath 与 liquidity 金额换算，协议 adapter 或 V3 自动金额需要时加载 |
 
@@ -105,6 +105,7 @@ RPC 明细：
 ## 当前优化策略
 
 - 使用静态 HTML 构建，`vite.config.ts` 的 `base` 保持 `./`，方便静态部署。
+- 全局 CSS 仅保留主题 token、基础组件和小型 `w-*` primitives；布局、间距、卡片、字段、辅助文本等重复样式优先复用 `src/styles/primitives.css`，route-only 业务样式继续留在对应路由 CSS chunk。
 - 入口先做浏览器能力检测，不支持 `BigInt` 等 Web3 必需能力时不加载主应用。
 - Token selector、设置、钱包详情、交易历史、K 线、风险详情等弹层按需加载。
 - 国际化使用英文展示文案即 key；`en-US` 不维护语言包，`zh-CN` / `zh-TW` 语言包通过 dynamic import 在首屏稳定/空闲后加载，不进入 App 主 chunk。

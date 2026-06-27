@@ -111,7 +111,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
   const showV3AddModeSwitch = Boolean(props.canBuildV3Action && props.v3PositionIds?.length);
   const isV3IncreaseMode = Boolean(props.canBuildV3Action && props.v3AddMode === 'increase');
   const amountBoxes = props.tokenA && props.tokenB ? (
-    <div class="liquidity-amount-stack">
+    <div class="liquidity-amount-stack w-stack">
       <AmountBox
         label={props.tokenA.symbol}
         name="liquidity-token-a-amount"
@@ -140,16 +140,16 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
   ) : null;
 
   return (
-    <div class="liquidity-action-card liquidity-action-page">
+    <div class="liquidity-action-card liquidity-action-page w-card-muted w-stack">
       {hasPairInput && props.tokenA && props.tokenB ? (
-        <div class="liquidity-action-section">
+        <div class="liquidity-action-section w-stack">
           {props.poolLoading ? (
-            <p class="liquidity-status-line">
+            <p class="liquidity-status-line w-row">
               <LoadingInline label={t('Checking pair')} />
               <span>{t('Checking pair')}</span>
             </p>
           ) : props.poolError ? (
-            <p class="liquidity-action-hint">{props.poolError}</p>
+            <p class="liquidity-action-hint w-hint">{props.poolError}</p>
           ) : null}
           {props.canBuildClRangeAction ? (
             <>
@@ -202,7 +202,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                         <div class="liquidity-simple-range-column">
                           {isV3IncreaseMode ? (
                             // 追加已有 V3 仓位时，价格区间由 NFT 固定，前端只展示不允许编辑。
-                            <section class="v3-increase-position-card">
+                            <section class="v3-increase-position-card w-stack">
                               <div class="v3-simple-section-heading">
                                 <div class="v3-simple-section-title">
                                   <span>{t('Add to position')}</span>
@@ -285,7 +285,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                     </>
                   ) : (
                     <>
-                      <p class="liquidity-action-hint">{t('Full range is used by default. You can enter a price range or a custom tick range aligned to tickSpacing.')}</p>
+                      <p class="liquidity-action-hint w-hint">{t('Full range is used by default. You can enter a price range or a custom tick range aligned to tickSpacing.')}</p>
                       <div class="liquidity-action-grid">
                         <label>
                           <span>{t('Lower Tick')}</span>
@@ -341,7 +341,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
           </Button>
         </div>
       ) : (
-        <div class="liquidity-action-section">
+        <div class="liquidity-action-section w-stack">
           <p>{t('Select a DEX type and two tokens first.')}</p>
           <Button
             variant="primary"

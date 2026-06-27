@@ -53,12 +53,12 @@ export function BaseDialog(props: BaseDialogProps) {
       onClick={closeFromBackdrop}
     >
       <div class={`dialog dialog-panel ${props.panelClassName ?? ''}`} onClick={(event) => event.stopPropagation()}>
-        <div class="dialog-header">
-          <div class="dialog-title-group">
+        <div class="dialog-header w-row-between">
+          <div class="dialog-title-group w-row">
             {props.leadingAction}
             <h2>{props.title}</h2>
           </div>
-          <div class="dialog-header-actions">
+          <div class="dialog-header-actions w-row">
             {props.headerActions}
             <button class="icon-button" type="button" aria-label={props.closeLabel ?? t('Close')} onClick={props.onClose}>
               <span class="close-icon" aria-hidden="true" />

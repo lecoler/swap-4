@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { getChain } from '../../../config/chains';
 import { formatOnChainError } from '../../../shared/errors/onchain-error';
 import type { TradeRecord, TxHistoryType } from '../../../domains/history/trade-history';
 import { SelectControl } from '../../../components/SelectControl';
@@ -930,7 +929,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
       });
       return;
     }
-    await runTrackedLiquiditySubmit('add', async ({ setStatus, setError, labels }) => {
+    await runTrackedLiquiditySubmit('add', async ({ setError, labels }) => {
       const gasOverrides = currentGasOverrides();
       const adapter = await loadLiquidityAdapter(dexType, chainId);
       const tickLower = canBuildClRangeAction && v3AddMode !== 'increase' ? parseTick(tickLowerInput) : undefined;
@@ -1169,7 +1168,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
           </div>
         </div>
 
-        <div class="liquidity-form-grid">
+        <div class="liquidity-form-grid w-stack">
           <LiquidityPairSelector
             tokenPairLabel={t('Token Pair')}
             selectTokenLabel={t('Select Token')}
@@ -1180,9 +1179,9 @@ export function LiquidityPage(props: LiquidityPageProps) {
             onSelectTokenB={() => setSelectorSide('tokenB')}
           />
           {feeOptions.length ? showFeeTierButtons ? (
-            <div class="liquidity-field liquidity-fee-field">
-              <span>{t('Fee Tier')}</span>
-              <div class="liquidity-fee-pills" role="group" aria-label={t('Fee Tier')}>
+            <div class="liquidity-field liquidity-fee-field w-field">
+              <span class="w-label">{t('Fee Tier')}</span>
+              <div class="liquidity-fee-pills w-cluster" role="group" aria-label={t('Fee Tier')}>
                 {feeOptions.map((option) => (
                   <button
                     key={option.value}
@@ -1198,8 +1197,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
               </div>
             </div>
           ) : (
-            <label class="liquidity-field">
-              <span>{t('Fee Tier')}</span>
+            <label class="liquidity-field w-field">
+              <span class="w-label">{t('Fee Tier')}</span>
               <SelectControl
                 ariaLabel={t('Fee Tier')}
                 value={feeTier}
@@ -1313,7 +1312,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
             <div class="liquidity-result-card">
               {selectedConfig ? (
                 <>
-                  <div class="liquidity-current-dex-row">
+                  <div class="liquidity-current-dex-row w-row-between">
                     <span class="detail-label">{t('Selected DEX')}</span>
                     <strong class="liquidity-current-dex-value">
                       {selectedDexOption?.iconSrc ? (
@@ -1325,7 +1324,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
                   {!hasQueryState ? (
                     <p>{selectedConfig.enabled ? t('Select token A and token B to check the pair.') : selectedConfig.disabledReason}</p>
                   ) : poolLookup.loading ? (
-                    <p class="liquidity-status-line">
+                    <p class="liquidity-status-line w-row">
                       <LoadingInline label={t('Checking pair')} />
                       <span>{t('Checking pair')}</span>
                     </p>
@@ -1334,7 +1333,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
                   ) : props.wallet && poolLookup.result?.status === 'exists' ? (
                     <div class="liquidity-position-summary">
                       {isInitialPositionLoading ? (
-                        <p class="liquidity-status-line">
+                        <p class="liquidity-status-line w-row">
                           <LoadingInline label={t('Reading position')} />
                           <span>{t('Reading position')}</span>
                         </p>
@@ -1363,7 +1362,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
                             </span>
                           ) : null}
                           {isRefreshingPosition ? (
-                            <p class="liquidity-status-line">
+                            <p class="liquidity-status-line w-row">
                               <LoadingInline label={t('Reading position')} />
                               <span>{t('Reading position')}</span>
                             </p>
@@ -1384,8 +1383,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
               )}
             </div>
             {showAddLiquidityShortcut ? (
-              <div class="liquidity-action-card">
-                <div class="liquidity-action-section">
+              <div class="liquidity-action-card w-card-muted w-stack">
+                <div class="liquidity-action-section w-stack">
                   <Button variant="primary" block onClick={() => setActiveTab('add')}>
                     {t('Add Liquidity')}
                   </Button>
@@ -1426,8 +1425,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
                   onRemoveLiquidity={() => void submitRemoveLiquidity()}
                 />
               ) : (
-                <div class="liquidity-action-card">
-                  <p class="liquidity-status-line">
+                <div class="liquidity-action-card w-card-muted w-stack">
+                  <p class="liquidity-status-line w-row">
                     <LoadingInline label={t('Loading')} />
                     <span>{t('Loading')}</span>
                   </p>

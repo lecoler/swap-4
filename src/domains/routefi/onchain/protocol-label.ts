@@ -38,9 +38,7 @@ export function routeFiVenueKey(name: RouteFiVenueName | string): `0x${string}` 
   return keccak256(toBytes(name));
 }
 
-export function routeFiProtocolLabel(legOrProtocolType: RouteFiProtocolLike | number): string {
-  if (typeof legOrProtocolType === 'number') return PROTOCOL_LABELS[legOrProtocolType] ?? `Protocol #${legOrProtocolType}`;
-
+export function routeFiProtocolLabel(legOrProtocolType: RouteFiProtocolLike): string {
   // protocolType=0 只是 V2-like，必须优先按 venueKey 细分真实 DEX。
   const venueLabel = legOrProtocolType.venueKey ? VENUE_KEY_LABELS[legOrProtocolType.venueKey.toLowerCase()] : undefined;
   if (venueLabel) return venueLabel;

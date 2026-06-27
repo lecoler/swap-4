@@ -60,27 +60,16 @@
 }
 
 .liquidity-form-grid {
-  display: grid;
-  gap: 14px;
+  --w-gap: 14px;
 }
 
 .liquidity-field,
 .liquidity-token-placeholder {
-  display: grid;
-  gap: 8px;
-}
-
-.liquidity-field > span,
-.liquidity-token-placeholder > span {
-  color: var(--muted);
-  font-size: 12px;
+  --w-gap: 8px;
 }
 
 .liquidity-fee-pills {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  --w-gap: 8px;
 }
 
 .liquidity-fee-pill {
@@ -134,10 +123,8 @@
 }
 
 .liquidity-token-actions {
-  align-items: center;
-  display: flex;
   flex-wrap: nowrap;
-  gap: 10px;
+  --w-gap: 10px;
   width: 100%;
 }
 
@@ -197,11 +184,7 @@
 }
 
 .liquidity-current-dex-row {
-  align-items: center;
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-  min-width: 0;
+  --w-gap: 12px;
 }
 
 .liquidity-result-card .liquidity-current-dex-value {
@@ -279,9 +262,7 @@ html[data-theme='dark'] .liquidity-tab.active {
 }
 
 .liquidity-status-line {
-  align-items: center;
-  display: flex;
-  gap: 8px;
+  --w-gap: 8px;
 }
 
 .liquidity-position-summary {
@@ -321,13 +302,10 @@ html[data-theme='dark'] .liquidity-tab.active {
 }
 
 .liquidity-action-card {
-  background: var(--panel-2);
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  display: grid;
-  gap: 14px;
+  --w-gap: 14px;
+  --w-pad: 16px;
+  --w-radius: 18px;
   margin-top: 14px;
-  padding: 16px;
 }
 
 .liquidity-subpage-heading {
@@ -363,24 +341,15 @@ html[data-theme='dark'] .liquidity-tab.active {
 }
 
 .liquidity-action-section {
-  display: grid;
-  gap: 10px;
+  --w-gap: 10px;
 }
 
 .liquidity-amount-stack {
-  display: grid;
-  gap: 12px;
+  --w-gap: 12px;
 }
 
 .liquidity-action-section strong {
   font-size: 14px;
-}
-
-.liquidity-action-hint {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.45;
-  margin: 0;
 }
 
 .liquidity-initial-price-preview {
@@ -549,11 +518,10 @@ html[data-theme='dark'] .liquidity-tab.active {
 }
 
 .v3-increase-position-card {
+  --w-gap: 12px;
   background: color-mix(in srgb, var(--panel) 92%, transparent);
   border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
   border-radius: 8px;
-  display: grid;
-  gap: 12px;
   min-width: 0;
   padding: 14px;
 }

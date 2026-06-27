@@ -1,3 +1,5 @@
+@import './primitives.css';
+
 :root {
   color: var(--text);
   background: var(--bg);
@@ -295,12 +297,6 @@ button:disabled {
   opacity: 1;
 }
 
-.app-button-content {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .chain-pill,
 .wallet-action {
   align-items: center;
@@ -474,15 +470,13 @@ button:disabled {
 }
 
 .select-control-trigger {
-  align-items: center;
+  --w-gap: 6px;
   background: var(--control-bg);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   color: var(--text);
-  display: inline-flex;
   font-size: 13px;
   font-weight: 760;
-  gap: 6px;
   min-height: 38px;
   padding: 0 10px;
   transition:
@@ -530,15 +524,13 @@ button:disabled {
 }
 
 .select-control-option {
-  align-items: center;
+  --w-gap: 8px;
   background: transparent;
   border: 0;
   border-radius: 6px;
   color: var(--text);
-  display: inline-flex;
   font-size: 13px;
   font-weight: 720;
-  gap: 8px;
   min-height: 32px;
   padding: 0 9px;
   text-align: left;
@@ -788,9 +780,6 @@ button:disabled {
   border-color: var(--line);
 }
 
-.amount-row,
-.amount-meta,
-.quick-row,
 .detail-row,
 .route-line {
   align-items: center;
@@ -799,18 +788,19 @@ button:disabled {
   gap: 10px;
 }
 
+.amount-row,
+.amount-meta {
+  --w-gap: 10px;
+}
+
 .amount-box > .amount-meta:first-child {
   margin-bottom: 6px;
 }
 
 .amount-footer {
-  align-items: center;
-  display: flex;
-  gap: 8px;
-  justify-content: space-between;
+  --w-gap: 8px;
   margin-top: 4px;
   min-height: 16px;
-  min-width: 0;
 }
 
 .amount-valuation {
@@ -1089,6 +1079,7 @@ button:disabled {
 }
 
 .quick-row {
+  --w-gap: 10px;
   justify-content: flex-start;
   margin-top: 8px;
 }
@@ -1654,13 +1645,9 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .dialog-header {
-  align-items: center;
+  --w-gap: 10px;
   flex: 0 0 auto;
-  display: flex;
-  gap: 10px;
-  justify-content: space-between;
   margin-bottom: 12px;
-  min-width: 0;
 }
 
 .dialog-header h2 {
@@ -1672,18 +1659,12 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .dialog-title-group {
-  align-items: center;
-  display: inline-flex;
-  gap: 8px;
-  min-width: 0;
+  --w-gap: 8px;
 }
 
 .dialog-header-actions {
-  align-items: center;
-  display: inline-flex;
   flex: 0 0 auto;
-  gap: 8px;
-  min-width: 0;
+  --w-gap: 8px;
 }
 
 .dialog-title-action {

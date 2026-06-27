@@ -22,8 +22,8 @@ describe('routeFiProtocolLabel', () => {
     expect(buildRouteFiRouteLabel(legs)).toBe('FSTSwap -> Pancake Infinity CL');
   });
 
-  it('keeps legacy protocolType fallback when venueKey is absent', () => {
-    expect(routeFiProtocolLabel(0)).toBe('PancakeSwap V2');
+  it('uses protocolType when venueKey is not recognized', () => {
+    expect(routeFiProtocolLabel({ protocolType: 0, venueKey: `0x${'0'.repeat(64)}` })).toBe('PancakeSwap V2');
     expect(routeFiProtocolLabel({ protocolType: 1 })).toBe('PancakeSwap V3');
   });
 });

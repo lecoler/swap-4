@@ -56,7 +56,7 @@ export function AmountBox(props: AmountBoxProps) {
 
   return (
     <section class="amount-box">
-      <div class="amount-meta">
+      <div class="amount-meta w-row-between">
         <span class="amount-label-line">
           <span class="amount-label">{props.label}</span>
           {props.loading ? <span class="input-spinner" aria-label={t('Confirming quote')} /> : null}
@@ -66,7 +66,7 @@ export function AmountBox(props: AmountBoxProps) {
           <span class="amount-balance-value">{balanceText}</span>
         </span>
       </div>
-      <div class="amount-row">
+      <div class="amount-row w-row-between">
         <input
           class={amountInputClass(props.amount)}
           id={inputName}
@@ -81,7 +81,7 @@ export function AmountBox(props: AmountBoxProps) {
         <TokenSelectButton token={props.token} disabled={props.tokenSelectionDisabled} onClick={props.onToken} />
       </div>
       {usdText || priceImpactText || showRisk ? (
-        <div class="amount-footer">
+        <div class="amount-footer w-row-between">
           {usdText || priceImpactText ? (
             <span class="amount-valuation">
               <span class="muted amount-usd">{usdText}</span>
@@ -96,7 +96,7 @@ export function AmountBox(props: AmountBoxProps) {
         </div>
       ) : null}
       {props.onQuick ? (
-        <div class="quick-row">
+        <div class="quick-row w-row">
           {[25, 50, 75, 100].map((percent) => (
             <button key={percent} type="button" onClick={() => props.onQuick?.(percent)}>
               {percent === 100 ? 'MAX' : `${percent}%`}

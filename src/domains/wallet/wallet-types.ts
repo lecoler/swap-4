@@ -10,11 +10,9 @@ export interface Eip1193Provider {
   isMetaMask?: boolean;
   isTokenPocket?: boolean;
   isOkxWallet?: boolean;
-  isOKExWallet?: boolean;
   isBinance?: boolean;
   isBinanceWallet?: boolean;
   isGateWallet?: boolean;
-  providers?: Eip1193Provider[];
 }
 
 export type WalletProviderSource = 'namespace' | 'eip6963' | 'window-ethereum';

@@ -46,8 +46,8 @@ interface RemoveLiquidityCardProps {
 
 export function RemoveLiquidityCard(props: RemoveLiquidityCardProps) {
   return (
-    <div class="liquidity-action-card">
-      <div class="liquidity-action-section">
+    <div class="liquidity-action-card w-card-muted w-stack">
+      <div class="liquidity-action-section w-stack">
         {props.canBuildV3Action && props.positionIds?.length ? (
           <div class="liquidity-position-field-row">
             <label class="liquidity-percent-field liquidity-position-field">

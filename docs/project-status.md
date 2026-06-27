@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-06-27
+更新时间：2026-06-28
 
 ## 当前定位
 
@@ -20,6 +20,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 模块 | 当前状态 |
 | --- | --- |
 | App Shell | 已实现 Header、移动端导航、语言切换、设置弹层、钱包详情弹层 |
+| 前端样式复用 | 已新增 `src/styles/primitives.css`，沉淀 `w-stack`、`w-row`、`w-row-between`、`w-cluster`、`w-card`、`w-card-muted`、`w-field`、`w-label`、`w-muted`、`w-hint`、`w-truncate`、`w-break` 等全局 CSS primitives；后续布局、间距、卡片、字段和辅助文本应优先复用 primitives，不再在 feature CSS 里重复写通用声明 |
 | 国际化 | 已改为英文展示文案即 key；`en-US` 不维护语言包，`zh-CN` / `zh-TW` 通过 dynamic import 在首屏稳定/空闲后加载；首次启动无 `w.locale` 缓存时读取 `navigator.language`，不支持的语言进入 key-only 英文显示并不加载额外语言包 |
 | 主题 | 已实现白天/暗夜切换，默认白天，不跟随系统 |
 | 钱包连接 | 已实现注入钱包连接、刷新恢复、断开钱包、网络切换；当前仅 BSC 会同步为项目链，钱包在其他已配置链时显示网络不一致；钱包发现按 EIP-6963 / EIP-1193 和官方 namespace 接入，Binance App DApp Browser 使用 `window.binancew3w.ethereum`，不保留官方文档无法证明的旧 namespace |
@@ -41,7 +42,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 询价架构 | 已实现 `QuoteSource`、registry、`native-wrap` source、RouteFi Onchain source、Four/OpenFour/Flap lazy source；RouteFi source 使用 `QuoteEngine` static call，按 `protocolType` 输出每跳 DEX 标签，交易明细通过兑换路径箭头仅显示 DEX 图标，final quote 使用本地 `SwapExecutor` 交易构造；极速模式不会跳过询价，只改变 RouteFi exact input 的最终执行函数；FourMeme 支持 exactIn/exactOut，Flap 明确只支持 exactIn，Flap 报价和提交在 UI 选择原生 BNB 时会使用 `getTokenV7.quoteTokenAddress` 作为合约参数，避免把 `ZERO_ADDRESS` 传入 Flap 合约；内盘池子类型判断统一使用 Handler `detectTokenPoolTypes`，前端不再读取或缓存 token `owner()`，内盘 resolver 不保留池子判断 TTL 结果缓存，Handler 命中后才读取 FourMeme `_tokenInfos`、OpenFour `tokens()` / `tokenPhase()` 或 Flap `getTokenV7` 做募集币校正 |
 | 轮询 | 已实现全局刷新调度器；SwapPage 高频 quote 与 Handler USD 现价已收敛为一个 `swap-refresh` scheduler 任务，询价/现价间隔均为 1500ms，默认跳过 in-flight；dev/build 高频路径由 `selection-orchestrator` + mode init/amount-refresh direct aggregate3 编排：RouteFi amount-refresh 将 Handler 当前价与 RouteFi quote 合并为一次普通 `aggregate3`，FourMeme/Flap/OpenFour amount-refresh 也各自使用一次 mode aggregate3；Swap 当前 USD 现价无金额输入时只读缓存，不做 Handler 当前价轮询；selection 阶段使用一次 aggregate3 读取必要 Handler pool kind、余额和缺失 metadata，常用代币不进 detect；关闭“节省 Gas”时的主动授权预检使用 allowance readiness cache，缺失/failed/stale 才按 key 去重补读；默认 gas price 只在 active wallet provider 上下文中读取，无已连接钱包冷启动不做 gas 预热；交易 hash 返回和 receipt 确认后通过 1500ms debounce 合并为一次 `post-tx-refresh` aggregate3 刷新余额和可选当前价；成功提交 swap 后清空输入和旧 quote，不再补旧 quote 的 allowance / 内盘税率；K 线历史仍可继续使用 GeckoTerminal/MuskSwap 数据源 |
 | 开发调试日志 | 已实现开发环境事件日志系统；通过 Vite `define` 注入 `__DEV_EVENT_LOG__`，业务日志调用点使用编译期分支包裹，开发环境默认输出全部 dev event，不支持运行时按 scope 过滤；当前覆盖 `timer`、`swap-refresh`、`multicall`、`value-multicall`、`rpc-selection`、`handler-tax`、`handler-price`、`quote` 等 scope；生产构建新增 `check:prod-logs` 扫描，确认 `[w-debug:`、`logDevEvent`、`console.debug` 等调试标记不进入包 |
-| 首屏性能 | 当前 `App-*.js` 为 394.61KB min / 120.71KB gzip，`index-*.css` 为 58.79KB min / 10.75KB gzip，流动性专属 CSS 已拆成 `/liquidity` 路由 chunk；Swap 提交、Handler tax、selection orchestrator、swap-refresh、钱包 provider 发现和 RPC 节点测速重逻辑已拆为 runtime chunk；最新首屏测量 desktop FCP 76ms、mobile FCP 80ms，500ms 内 BSC RPC 为 0 |
+| 首屏性能 | 当前 `App-*.js` 为 394.63KB min / 120.72KB gzip，`index-*.css` 为 59.34KB min / 10.87KB gzip，流动性专属 CSS 已拆成 `/liquidity` 路由 chunk；Swap 提交、Handler tax、selection orchestrator、swap-refresh、钱包 provider 发现和 RPC 节点测速重逻辑已拆为 runtime chunk；最新首屏测量 desktop FCP 76ms、mobile FCP 80ms，500ms 内 BSC RPC 为 0 |
 | 兼容性 | 已实现 BigInt 等运行时能力检测，旧内核显示升级提示 |
 | 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择，以及 V2/V3 添加与管理基础流程；V4 / Pancake Infinity 流动性管理已废弃并移除，不再保留配置、adapter、Bin 自动发现或 V4 仓位扫描代码；添加 tab 的表单和 V3 自动金额/TickMath 计算继续二级按需加载，撤出/领取操作卡在查到可管理仓位后再加载，避免拖慢流动性页首个 chunk；V3 添加流动性已改为简化流程，提供 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口；右侧为 `输入金额` 区，价格可靠时显示带 `$` 前缀的总投入金额自动拆分，无可靠价格时隐藏总投入金额模块并保留双币数量输入；已有 V3 仓位支持在管理 tab 点击“继续添加流动性”，进入添加 tab 的 `新建仓位 / 追加已有仓位` 模式，追加模式锁定 NFT 的 token pair、fee 与 tick 区间并调用 `increaseLiquidity`；新池顶部展示“该 V3 池还未创建。”短提示，初始价格支持无边框“汇率分母”图标切换显示方向，“使用市价”按钮与 `初始价格` 子标题两端对齐，未输入初始价格时全部范围入口不可点；链上操作成功后会刷新池子、仓位和余额 |
 | 流动性 DEX | 当前 UI 仅展示 Pancake/Uniswap V2、V3；V4 / Pancake Infinity 流动性管理已明确放弃，后续不新增相关 adapter/config/UI/test，除非有新的独立计划推翻该决策 |

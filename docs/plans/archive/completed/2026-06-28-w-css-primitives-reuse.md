@@ -1,6 +1,6 @@
 # CSS Primitives Reuse Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
+> **For Claude:** REQUIRED SUB-SKILL: Use executing-plans to implement this plan task-by-task.
 
 **Goal:** 建立一套小而稳定的全局 CSS primitives，让布局、间距、卡片、字段、状态文本等高频样式优先复用，减少后续页面重复写新的局部 CSS。
 

@@ -1,0 +1,75 @@
+.w-stack {
+  display: grid;
+  gap: var(--w-gap, 12px);
+}
+
+.w-row {
+  align-items: center;
+  display: flex;
+  gap: var(--w-gap, 8px);
+  min-width: 0;
+}
+
+.w-row-between {
+  align-items: center;
+  display: flex;
+  gap: var(--w-gap, 12px);
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.w-cluster {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--w-gap, 8px);
+}
+
+.w-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--w-radius, 14px);
+  padding: var(--w-pad, 12px);
+}
+
+.w-card-muted {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--w-radius, 14px);
+  padding: var(--w-pad, 12px);
+}
+
+.w-field {
+  display: grid;
+  gap: var(--w-gap, 6px);
+  min-width: 0;
+}
+
+.w-label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 720;
+}
+
+.w-muted {
+  color: var(--muted);
+}
+
+.w-hint {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.w-truncate {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.w-break {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

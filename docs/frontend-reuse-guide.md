@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-06-27
+更新时间：2026-06-28
 
 本文档用于记录当前项目已经沉淀的统一组件、hooks 和工具方法。新增页面、弹层或业务流程前，应先检查本文档，优先复用既有能力，避免在页面内重复实现相同交互、状态和交易流程。
 
@@ -10,6 +10,7 @@
 - 同一类 UI 或逻辑第二次出现时，优先抽为共享组件、hook 或纯函数。
 - 通用展示组件放在 `src/components`，页面级业务闭环放在 `src/features/*`，跨 feature 领域能力放在 `src/domains/*`。
 - 页面文件只保留页面编排、少量状态衔接和业务入口，不再堆叠可复用的计算或交易细节。
+- 通用布局、间距、卡片、字段、辅助文本和截断行为优先复用 `src/styles/primitives.css` 的 `w-*` primitives；业务类只保留业务含义和差异化视觉。
 - 新增或调整共享组件、hook、工具方法后，同步更新本文档。
 - 修改前先搜 `docs/project-rules.md`、本文档和 `docs/project-status.md`，确认是否已有项目边界或全局入口；没有明确理由时不要在页面内重写调度、日志、Multicall、RPC、Handler、交易通知、历史记录或弹层基础设施。
 
@@ -39,6 +40,7 @@
 | Swap 按钮和提交状态 | `resolveSubmitState()`、`SwapPanel` | 不要在页面内复制主按钮禁用文案、阻断原因和 preview loading 规则 |
 | 交易通知和历史 | `notifyTxSubmitted()` / `notifyTx()`、`saveTradeRecord()` | 不要每个页面单独实现 toast、hash 复制、区块浏览器跳转或本地历史存储 |
 | 弹层壳和懒加载 | `BaseDialog`、`useLazyComponent()` | 不要新增不同风格的基础弹层或手写重复 lazy state 管理 |
+| 全局 CSS primitives | `src/styles/primitives.css` 的 `w-stack`、`w-row`、`w-row-between`、`w-cluster`、`w-card`、`w-card-muted`、`w-field`、`w-label`、`w-muted`、`w-hint`、`w-truncate`、`w-break` | 不要在 feature CSS 里重复写通用 `display: flex/grid`、`gap`、基础卡片、字段标签、辅助文本和截断规则；确需尺寸差异时优先用 `--w-gap`、`--w-pad`、`--w-radius` 局部覆盖 |
 | 金额与单位转换 | `src/shared/amount.ts`、`safeDecimalToUnits()` | 不要手写 decimal/BigInt 转换，避免精度和小数位处理分叉 |
 | 代币选择与注册表 | `TokenSelector`、`applyTokenPairSelection()`、`buildTokenRegistry()` | 不要在页面内复制导入代币、常用代币、上下币去重和反选逻辑 |
 
@@ -69,6 +71,28 @@
 | 是否需要金额换算 | 优先使用 `src/shared/amount.ts` 或 `src/features/liquidity/liquidity-page-helpers.ts` |
 | 是否需要钱包交易 | 优先使用 `src/domains/wallet/transactions.ts`、`src/features/liquidity/liquidity-transactions.ts` |
 | 是否属于重业务页面 | 优先懒加载页面和协议 adapter，避免增加首屏包体积 |
+
+## CSS Primitives
+
+全局 CSS primitives 位于 `src/styles/primitives.css`，由 `src/styles/index.css` 统一引入。它们是低层布局能力，不替代业务语义类；组件或页面应同时保留 `.swap-*`、`.liquidity-*`、`.dialog-*` 等语义类，便于测试、排查和后续局部样式覆盖。
+
+| Primitive | 用途 | 典型用法 |
+| --- | --- | --- |
+| `w-stack` | 垂直 grid 栈 | 表单块、卡片内部纵向区块；用 `--w-gap` 调整间距 |
+| `w-row` | 横向行布局 | 状态行、按钮组、图标 + 文案；用 `--w-gap` 调整间距 |
+| `w-row-between` | 两端对齐行布局 | 金额头部、弹层标题栏、详情行 |
+| `w-cluster` | 可换行横向集合 | pill 组、快捷选项组 |
+| `w-card` / `w-card-muted` | 基础卡片表面 | 通用白底/弱底卡片；用 `--w-pad`、`--w-radius` 调整尺寸 |
+| `w-field` / `w-label` | 字段栈和字段标签 | label + 控件组合 |
+| `w-muted` / `w-hint` | 弱化文本和辅助说明 | 表单提示、非阻断说明 |
+| `w-truncate` / `w-break` | 文本收敛 | 按钮文案、省略号地址、允许断行的长文本 |
+
+使用规则：
+
+- 同一类布局或文本行为出现 3 次以上时，优先复用 primitives。
+- 业务视觉、协议图标、滑杆、K 线、复杂 responsive 布局仍放在对应 feature CSS。
+- 不把 route-only 的业务样式迁回全局 CSS；全局只放跨页面复用能力。
+- 新增 primitive 前先检查是否能通过 `--w-gap`、`--w-pad`、`--w-radius` 局部覆盖解决。
 
 ## Swap feature 页面模块
 

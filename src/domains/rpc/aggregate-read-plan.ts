@@ -1,5 +1,5 @@
 import type { Hex } from 'viem';
-import { readMulticall, type ReadMulticallClient, type ReadMulticallResult } from './read-multicall';
+import { readMulticall, type ReadMulticallClient } from './read-multicall';
 
 export interface AggregateReadItem<T> {
   id: string;

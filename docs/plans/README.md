@@ -6,12 +6,13 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-06-28-w-css-primitives-reuse.md` | 待执行 | 建立小而稳定的全局 CSS primitives，沉淀布局、间距、卡片、字段和状态文本等可复用样式，并同步更新前端复用文档，减少后续重复写局部 CSS。 |
+| 无 | 当前没有已确认要立即执行的计划 | - |
 
 ## 已完成 / 废弃归档计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `archive/completed/2026-06-28-w-css-primitives-reuse.md` | 已执行完成 | 已新增 `src/styles/primitives.css` 并接入全局样式入口，沉淀 `w-*` 布局/卡片/字段/文本 primitives；共享弹层、按钮、金额框、下拉和流动性低风险结构已复用 primitives，清理对应重复 CSS，并同步 `docs/frontend-reuse-guide.md` / `docs/performance-budget.md` / `docs/project-status.md`。自动化检查通过；浏览器工具仅暴露 `about:blank`，未能连接用户既有项目标签页做钱包环境验收。 |
 | `archive/completed/2026-06-27-w-swap-first-screen-runtime-code-splitting.md` | 已执行完成 | 已将 Swap 提交、Handler tax effect、selection orchestrator runtime、swap-refresh runtime 和 helper 依赖岛拆成按需 chunk；`App` chunk 从 141.95KB gzip 降至 121.83KB gzip，首屏 500ms 内 BSC RPC 继续为 0。 |
 | `archive/completed/2026-06-27-w-i18n-english-key-lazy-locale.md` | 已执行完成 | 已移除 `en-US` 语言包，改为英文展示文案即 key；`zh-CN` / `zh-TW` 语言包通过 dynamic import 在首屏稳定/空闲后加载，首次启动无缓存仍读取 `navigator.language`，不支持语言不加载额外语言包。 |
 | `archive/completed/2026-06-27-w-wallet-rpc-binance-dapp-boundary.md` | 已执行完成 | 已分离钱包 provider 与内置 RPC：普通读取走统一内置 RPC runtime，钱包 provider 只负责连接、账号/链状态、gas、切链、签名、发交易和能力读取；Binance App DApp Browser 使用官方 `window.binancew3w.ethereum`，不保留旧 namespace。 |

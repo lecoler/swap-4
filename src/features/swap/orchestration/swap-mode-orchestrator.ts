@@ -3,7 +3,7 @@ import { buildHandlerDetectPoolTypesReadItem } from '../../../domains/handler/ha
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import { logDevEvent } from '../../../shared/debug/dev-event-log';
 import type { InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
-import { executeAggregateReadPlan, type AggregateReadResult } from '../../../domains/rpc/aggregate-read-plan';
+import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
 import type { Token } from '../../../domains/routefi/types';
 import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { collectTokenBalanceReadValues } from '../../../domains/wallet/balance-read-items';
