@@ -1,14 +1,6 @@
 import { getChain, ZERO_ADDRESS } from '../../../config/chains';
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
-import {
-  commonTokenTaxResult,
-  isHandlerTaxExcludedToken,
-  type HandlerTaxResult,
-} from '../../../domains/handler/handler-tax';
 import type { InternalPoolKind, InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
-import { getFlapContracts } from '../../../domains/quotes/internal/flap-contracts';
-import { getFourMemeContracts } from '../../../domains/quotes/internal/fourmeme-contracts';
-import { getOpenFourContracts } from '../../../domains/quotes/internal/openfour-contracts';
 import type { QuoteResult, QuoteSide as SourceQuoteSide } from '../../../domains/quotes/quote-source';
 import type { RouteFiOnchainRawQuote, RouteFiOnchainRoute } from '../../../domains/routefi/onchain/types';
 import type { Address, PreviewQuote, Token } from '../../../domains/routefi/types';
@@ -21,24 +13,12 @@ import { decimalToUnits, limitDecimalPlaces, unitsToDecimal } from '../../../sha
 import { t } from '../../../shared/i18n';
 import type { EditedSide } from '../core/quote-mode';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
-import { setCachedAllowance } from '../tx/allowance-readiness';
 import type { SwapStatus } from '../tx/swap-machine';
 import {
   BPS_DENOMINATOR,
   ROUTEFI_DISPLAY_OFFSET_BPS,
 } from './swap-page-constants';
 import type { SwapAsyncContext } from './swap-page-types';
-
-export function unavailableHandlerTaxResult(): HandlerTaxResult {
-  return {
-    status: 'unavailable',
-    buyTaxBps: null,
-    sellTaxBps: null,
-    transferTaxBps: null,
-    failedStage: 0,
-    statusBits: 0,
-  };
-}
 
 export function nativeTokenRisk(): TokenRiskSummary {
   return {
@@ -261,16 +241,7 @@ export function uniqueNonCommonHandlerTokens(tokens: Array<Token | undefined>): 
 }
 
 export function uniqueHandlerTaxTokens(tokens: Array<Token | undefined>): Token[] {
-  const output: Token[] = [];
-  const seen = new Set<string>();
-  for (const token of tokens) {
-    if (!token || isCommonToken(token) || isHandlerTaxExcludedToken(token)) continue;
-    const address = token.address.toLowerCase();
-    if (seen.has(address)) continue;
-    seen.add(address);
-    output.push(token);
-  }
-  return output;
+  return uniqueNonCommonHandlerTokens(tokens);
 }
 
 export function missingMetadataAddresses(tokens: Array<Token | undefined>): `0x${string}`[] {
@@ -341,45 +312,4 @@ export function buildInternalModeInitKey(input: {
     input.tokenOut.address.toLowerCase(),
     input.owner?.toLowerCase() ?? '',
   ].join(':');
-}
-
-function internalModeSpender(chainId: number, mode: InternalPoolKind): Address | undefined {
-  if (mode === 'fourmeme') return getFourMemeContracts(chainId)?.contract;
-  if (mode === 'flap') return getFlapContracts(chainId)?.contract;
-  return getOpenFourContracts(chainId)?.contract;
-}
-
-export function writeInternalInitAllowance(input: {
-  chainId: number;
-  mode: InternalPoolKind;
-  token?: Token;
-  owner?: Address;
-  resultItems: Record<string, { success: boolean }>;
-  values: Record<string, unknown>;
-}): void {
-  if (!input.token || !input.owner || sameTokenAddress(input.token.address, ZERO_ADDRESS)) return;
-  const spender = internalModeSpender(input.chainId, input.mode);
-  if (!spender) return;
-  const id = `allowance.${input.token.address.toLowerCase()}.${spender.toLowerCase()}`;
-  const item = input.resultItems[id];
-  if (!item) return;
-  const allowance = typeof input.values[id] === 'bigint' ? (input.values[id] as bigint) : 0n;
-  setCachedAllowance({
-    chainId: input.chainId,
-    token: input.token.address,
-    owner: input.owner,
-    spender,
-    allowance,
-    status: item.success ? 'ready' : 'failed',
-  });
-}
-
-export function resolveTokenTaxResult(
-  token: Token,
-  batchTaxPromise: Promise<Record<string, HandlerTaxResult>>,
-): Promise<HandlerTaxResult> {
-  if (isCommonToken(token)) return Promise.resolve(commonTokenTaxResult());
-  if (isHandlerTaxExcludedToken(token)) return Promise.resolve(unavailableHandlerTaxResult());
-  const address = token.address.toLowerCase();
-  return batchTaxPromise.then((result) => result[address] ?? unavailableHandlerTaxResult());
 }

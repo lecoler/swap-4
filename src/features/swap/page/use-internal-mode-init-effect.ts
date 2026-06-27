@@ -16,8 +16,8 @@ import {
   isInternalSwapMode,
   resolveDisplayedInternalRaisedAddress,
   sameTokenAddress,
-  writeInternalInitAllowance,
 } from './swap-page-helpers';
+import { writeInternalInitAllowance } from './swap-internal-allowance';
 import type { InternalModeInitState } from './swap-page-types';
 
 async function resolveRaisedToken(

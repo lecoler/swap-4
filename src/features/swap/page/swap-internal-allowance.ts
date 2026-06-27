@@ -1,0 +1,42 @@
+import { ZERO_ADDRESS } from '../../../config/chains';
+import { getFlapContracts } from '../../../domains/quotes/internal/flap-contracts';
+import { getFourMemeContracts } from '../../../domains/quotes/internal/fourmeme-contracts';
+import { getOpenFourContracts } from '../../../domains/quotes/internal/openfour-contracts';
+import type { InternalPoolKind } from '../../../domains/quotes/internal/internal-pool-types';
+import type { Address, Token } from '../../../domains/routefi/types';
+import { setCachedAllowance } from '../tx/allowance-readiness';
+
+function sameTokenAddress(a: string | undefined, b: string | undefined): boolean {
+  return Boolean(a && b && a.toLowerCase() === b.toLowerCase());
+}
+
+function internalModeSpender(chainId: number, mode: InternalPoolKind): Address | undefined {
+  if (mode === 'fourmeme') return getFourMemeContracts(chainId)?.contract;
+  if (mode === 'flap') return getFlapContracts(chainId)?.contract;
+  return getOpenFourContracts(chainId)?.contract;
+}
+
+export function writeInternalInitAllowance(input: {
+  chainId: number;
+  mode: InternalPoolKind;
+  token?: Token;
+  owner?: Address;
+  resultItems: Record<string, { success: boolean }>;
+  values: Record<string, unknown>;
+}): void {
+  if (!input.token || !input.owner || sameTokenAddress(input.token.address, ZERO_ADDRESS)) return;
+  const spender = internalModeSpender(input.chainId, input.mode);
+  if (!spender) return;
+  const id = `allowance.${input.token.address.toLowerCase()}.${spender.toLowerCase()}`;
+  const item = input.resultItems[id];
+  if (!item) return;
+  const allowance = typeof input.values[id] === 'bigint' ? (input.values[id] as bigint) : 0n;
+  setCachedAllowance({
+    chainId: input.chainId,
+    token: input.token.address,
+    owner: input.owner,
+    spender,
+    allowance,
+    status: item.success ? 'ready' : 'failed',
+  });
+}
