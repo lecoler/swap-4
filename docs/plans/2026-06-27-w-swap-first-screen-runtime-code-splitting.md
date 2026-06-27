@@ -57,6 +57,7 @@
 明确不做：
 
 - 不新增依赖。
+- 暂不引入 `terser`、`lightningcss`、gzip/brotli 生成插件等额外压缩库；本计划只做 runtime code splitting。
 - 不拆 `SwapPanel` 首屏表单本体，避免 loading 闪烁。
 - 不恢复 `selection-prewarm`。
 - 不做历史版本兼容迁移。
@@ -74,6 +75,131 @@
 4. `perf: lazy load swap refresh runtime`
 5. `refactor: split swap helper dependency islands`
 6. `docs: update first screen runtime splitting results`
+
+本计划的执行优先级是：
+
+1. 先做 `swap-submit-runtime`：边界最清晰，只在用户点击交易时需要，首屏完全不需要。
+2. 再做 `handler-tax-runtime`：只在 RouteFi quote ready 且有金额时需要，首屏无金额不需要。
+3. 再做 `selection-orchestrator-runtime`：仍由 delayed idle 触发，但重逻辑不进主包。
+4. 再做 `swap-refresh-runtime`：输入金额后才需要 quote/price/internal amount-refresh 重逻辑。
+5. 最后做 helper 依赖岛拆分：收益依赖前面拆分结果，作为清理主包依赖链的收尾任务。
+
+不建议调整顺序。`swap-refresh-runtime` 风险最高，因为它承载 quote、price、balance dirty 和 allowance readiness dirty 的 1500ms 调度；必须等低风险任务稳定后再做。
+
+## 4. Runtime Code Splitting 统一实现模式
+
+### 4.1 Hook 只保留轻量壳
+
+`SwapPage` 仍正常静态 import hook，但 hook 文件只能保留：
+
+- Preact lifecycle：`useEffect` / `useRef` / `useMemo`。
+- 入参类型和 setter 透传。
+- scheduler 注册与 cleanup。
+- delayed idle / debounce / timeout 壳。
+- 必须在当前 render 立即执行的轻量状态判断。
+
+hook 文件不得静态 import 首屏不执行的重运行时依赖，例如：
+
+- wallet transaction 提交逻辑；
+- RouteFi final quote / stale quote refresh；
+- Handler tax；
+- RouteFi seed init；
+- routefi amount-refresh；
+- internal mode amount-refresh builder；
+- Handler price client；
+- Multicall3 aggregate read plan executor；
+- 内盘合约配置和 allowance decode。
+
+### 4.2 Runtime 文件承接业务逻辑
+
+runtime 文件命名固定为：
+
+- `swap-submit-runtime.ts`
+- `handler-tax-runtime.ts`
+- `selection-orchestrator-runtime.ts`
+- `swap-refresh-runtime.ts`
+
+runtime 文件可以静态 import 自己需要的重依赖，因为 runtime 本身会成为异步 chunk。
+
+### 4.3 只允许 type-only 引用 runtime 类型
+
+hook 壳如果需要 runtime 类型，必须使用：
+
+```ts
+import type { UseSwapSubmitInput } from './swap-submit-runtime';
+```
+
+不允许写成：
+
+```ts
+import { runSwapSubmit } from './swap-submit-runtime';
+```
+
+原因：普通 import 会把 runtime 重新拉回 `App-*.js` 主 chunk。
+
+### 4.4 动态 import 使用 module-level promise 缓存
+
+每个 runtime 使用同一模式：
+
+```ts
+let runtimePromise: Promise<typeof import('./swap-submit-runtime')> | undefined;
+
+function loadSwapSubmitRuntime() {
+  runtimePromise ??= import('./swap-submit-runtime');
+  return runtimePromise;
+}
+```
+
+要求：
+
+- 不在 render 阶段调用 loader。
+- 不在 effect 注册阶段无条件调用 loader。
+- 只在真实事件发生时加载 runtime。
+- 同一个 runtime 不重复 import。
+
+### 4.5 传参使用当前 render 的最新 input
+
+事件型 hook，例如 submit，必须用 ref 保存最新 input：
+
+```ts
+export function useSwapSubmit(input: UseSwapSubmitInput) {
+  const inputRef = useRef(input);
+  inputRef.current = input;
+
+  const submit = async () => {
+    const runtime = await loadSwapSubmitRuntime();
+    await runtime.runSwapSubmit(inputRef.current);
+  };
+
+  return { submit };
+}
+```
+
+原因：用户点击时可能已经经历过金额、token、wallet 或 slippage 变化，不能使用旧闭包。
+
+### 4.6 预取策略
+
+默认不做首屏预取。
+
+允许的后续优化：
+
+- `swap-submit-runtime` 可以在状态进入 `previewReady` / `approveReady` / `readyToSwap` 后通过 delayed idle 预取，减少首次点击延迟。
+- `swap-refresh-runtime` 可以在用户输入金额非空后立即预取，但不能在无金额首屏预取。
+
+第一版执行时先不做预取，先验证主包下降和功能稳定；只有用户实际感受到首次交互延迟时再补预取。
+
+### 4.7 验收关注点
+
+每个 runtime 任务完成后必须检查：
+
+- build 输出是否出现对应 runtime 异步 chunk。
+- `App-*.js` gzip 是否下降或至少不回升。
+- 首屏 500ms 内 BSC RPC 仍为 `0`。
+- 相关流程功能不变：
+  - submit runtime：提交、授权、batch、toast、history、post-tx refresh。
+  - handler tax runtime：RouteFi 有金额时税率展示。
+  - selection runtime：默认首屏 delayed idle 后选币总事件、native-wrap、routefi、内盘判断。
+  - swap-refresh runtime：RouteFi 和内盘输入金额后的 1500ms aggregate3。
 
 建议每完成一个任务都执行：
 
