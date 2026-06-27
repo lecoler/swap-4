@@ -30,6 +30,7 @@ src/config/node.ts
 5. Binance DApp Browser 场景下，当前 `providers.ts` 仍包含 `window.BinanceChain` 这类 Binance 旧注入入口；Binance 最新文档未要求兼容该入口，本项目尚未上线，不保留这类旧兼容路径。
 6. `wallet_getCapabilities` 当前可能在 batch 设置、swap submit、tx batch 中重复查询。
 7. 计划需要明确 active wallet 运行时必须全局唯一，避免多个模块各自维护 provider、重复监听钱包事件或重复触发钱包侧 RPC，破坏既有 RPC 调用次数优化。
+8. 计划也需要明确内置 RPC runtime 必须全局统一，避免各 feature 自行创建 public client、fallback transport、RPC selection 或轮询入口，导致内置节点 RPC 调用次数和客户端资源占用失控。
 
 本计划的核心结论：
 
@@ -105,7 +106,34 @@ rg -n "custom\\(.*wallet\\.provider|kind: 'injected'|source: 'injected'" src
 2. `custom(wallet.provider)` 不出现在普通 read RPC 代码中。
 3. `rpc-selector` 不再包含 injected endpoint。
 
-## 5. Wallet 适配策略
+## 5. Built-in RPC runtime singleton contract
+
+必须严格遵守以下约束：
+
+1. 每条 chain 只允许一个统一的内置 RPC runtime 入口。
+2. `startRpcSelection(chainId)` 只能由 App 级启动流程触发，并且继续保持每条 chain in-flight 去重和结果缓存；feature 模块不得自行触发 RPC selection。
+3. 所有普通 read 必须通过 `src/domains/rpc/public-read-client.ts` 或其上层 `read-multicall` / `aggregate-read-plan` 进入，不允许 feature 内部直接 `createPublicClient(http(...))`。
+4. `public-read-client` 应缓存 viem public client，缓存 key 至少包含 `chainId` 和 selected endpoints signature，避免每个调用点重复创建 fallback transport。
+5. selected endpoints 变化时允许创建新 client，但不能在同一 selected endpoints 下重复创建多个长期 client。
+6. NodeReal/configured endpoints 只能由 `src/config/node.ts` 和 `src/domains/rpc/rpc-config.ts` 管理，feature 模块不得读取节点 URL 自行请求。
+7. `rpc-selector` 负责节点测速和排序；`public-read-client` 负责共享 read client；业务模块只消费 read client，不感知具体节点列表。
+8. 所有定时/轮询类读取仍由现有 scheduler / swap-refresh 控制，不能因为新增 RPC runtime cache 而新增额外轮询。
+
+验收时必须检查：
+
+```bash
+rg -n "createPublicClient|http\\(|webSocket\\(" src
+rg -n "getConfiguredRpcEndpoints|getSelectedRpcEndpoints|startRpcSelection\\(" src
+```
+
+预期：
+
+1. `createPublicClient` / `http` / `webSocket` 只出现在 RPC runtime、明确的钱包交易辅助或测试允许范围内；普通 feature 不直接创建 read client。
+2. `startRpcSelection()` 只由 App 级入口触发。
+3. `getSelectedRpcEndpoints()` 只由 shared public read client 消费。
+4. 内置 RPC client 缓存能证明同一 chain + endpoint signature 复用同一个 public client。
+
+## 6. Wallet 适配策略
 
 不要为每个钱包写一套完整 adapter。先采用：
 
@@ -130,7 +158,7 @@ src/domains/wallet/wallet-capabilities-cache.ts
 src/domains/wallet/binance-wallet-adapter.ts
 ```
 
-## 6. Task 1: Binance DApp Browser provider source priority
+## 7. Task 1: Binance DApp Browser provider source priority
 
 **Files:**
 
@@ -201,7 +229,7 @@ git add src/domains/wallet/providers.ts tests/unit/wallet-providers.test.ts
 git commit -m "fix: prefer binance dapp browser provider"
 ```
 
-## 7. Task 2: Remove injected provider from RPC selection
+## 8. Task 2: Remove injected provider from RPC selection
 
 **Files:**
 
@@ -314,7 +342,86 @@ git add src/app/layout/AppShell.tsx src/domains/rpc/rpc-selector.ts src/domains/
 git commit -m "refactor: keep wallet provider out of rpc selection"
 ```
 
-## 8. Task 3: Wallet gas price service
+## 9. Task 3: Shared public read client cache
+
+**Files:**
+
+- Modify: `src/domains/rpc/public-read-client.ts`
+- Test: Create `tests/unit/public-read-client.test.ts` if missing, or extend the existing RPC tests.
+
+**Goal:** 内置 RPC read client 必须全局统一复用，避免同一 chain 和同一 selected endpoints 下重复创建 viem public client / fallback transport。
+
+**Step 1: Add failing tests**
+
+Create or update tests to assert:
+
+```ts
+it('reuses public read client for the same chain and endpoint signature', () => {
+  const first = createPublicReadClient(56);
+  const second = createPublicReadClient(56);
+
+  expect(second).toBe(first);
+});
+```
+
+If existing implementation currently creates a new client each call, this test should fail.
+
+**Step 2: Implement endpoint signature cache**
+
+In `src/domains/rpc/public-read-client.ts`:
+
+```ts
+const clientCache = new Map<string, ReturnType<typeof createPublicClient>>();
+
+function endpointSignature(endpoints: RuntimeRpcEndpoint[]): string {
+  return endpoints
+    .map((endpoint) => `${endpoint.id}:${endpoint.kind}:${endpoint.url ?? ''}:${endpoint.disabled ? 'disabled' : 'enabled'}`)
+    .join('|');
+}
+
+export function createPublicReadClient(chainId: number) {
+  const chain = getChain(chainId);
+  const endpoints = getSelectedRpcEndpoints(chainId).filter((endpoint) => !endpoint.disabled);
+  const signature = endpointSignature(endpoints);
+  const cacheKey = `${chainId}:${signature}`;
+  const cached = clientCache.get(cacheKey);
+  if (cached) return cached;
+
+  // existing transport creation
+
+  clientCache.set(cacheKey, client);
+  return client;
+}
+
+export function clearPublicReadClientCacheForTests(): void {
+  clientCache.clear();
+}
+```
+
+Implementation notes:
+
+1. Signature must include disabled state so provider invalidation does not reuse stale client.
+2. Do not include injected provider because Task 2 removes it.
+3. Do not add polling or ranking here; viem fallback remains `rank: false`.
+
+**Step 3: Run tests**
+
+Run:
+
+```bash
+pnpm vitest run tests/unit/public-read-client.test.ts tests/unit/rpc-selector.test.ts tests/unit/rpc-config.test.ts
+```
+
+Expected: PASS.
+
+**Step 4: Commit**
+
+```bash
+git add src/domains/rpc/public-read-client.ts tests/unit/public-read-client.test.ts
+git commit -m "refactor: cache public read clients"
+```
+
+## 10. Task 4: Wallet gas price service
 
 **Files:**
 
@@ -475,7 +582,7 @@ git add src/domains/wallet/wallet-gas-price.ts src/domains/wallet/use-gas-speed-
 git commit -m "feat: load gas price from active wallet"
 ```
 
-## 9. Task 4: Wallet capabilities cache
+## 11. Task 5: Wallet capabilities cache
 
 **Files:**
 
@@ -619,7 +726,7 @@ git add src/domains/wallet/wallet-capabilities-cache.ts src/domains/wallet/use-b
 git commit -m "feat: cache wallet batch capabilities"
 ```
 
-## 10. Task 5: Binance wallet diagnostics
+## 12. Task 6: Binance wallet diagnostics
 
 **Files:**
 
@@ -667,7 +774,7 @@ git add src/domains/wallet/providers.ts src/domains/wallet/eip1193.ts src/domain
 git commit -m "chore: add wallet diagnostics for binance testing"
 ```
 
-## 11. Task 6: Binance DApp Browser checklist docs
+## 13. Task 7: Binance DApp Browser checklist docs
 
 **Files:**
 
@@ -732,7 +839,7 @@ git add docs/binance-dapp-browser-checklist.md docs/plans/README.md
 git commit -m "docs: add binance dapp browser checklist"
 ```
 
-## 12. Final verification
+## 14. Final verification
 
 Run:
 
@@ -743,6 +850,8 @@ pnpm run build
 pnpm run measure:first-screen
 rg -n "detectWalletProviders\\(" src
 rg -n "custom\\(.*wallet\\.provider|kind: 'injected'|source: 'injected'" src
+rg -n "createPublicClient|http\\(|webSocket\\(" src
+rg -n "getConfiguredRpcEndpoints|getSelectedRpcEndpoints|startRpcSelection\\(" src
 ```
 
 Expected:
@@ -756,8 +865,10 @@ Expected:
 7. Binance provider is only used for wallet state, gas price, capabilities and transactions.
 8. Wallet runtime remains a single active wallet object shared by AppShell, Swap, Liquidity, gas, capabilities and tx submit.
 9. No feature-level module re-detects wallets or creates a second wallet provider instance.
+10. Built-in RPC runtime remains shared: feature modules do not create their own public client, fallback transport, endpoint list or selection flow.
+11. Same chain + selected endpoint signature reuses one cached public read client.
 
-## 13. Manual Binance App acceptance
+## 15. Manual Binance App acceptance
 
 Use Binance App DApp Browser when available:
 
@@ -772,7 +883,7 @@ Use Binance App DApp Browser when available:
 9. Confirm ordinary swap-refresh / aggregate3 does not use wallet provider.
 10. Confirm no console errors in Binance App remote debugging if available.
 
-## 14. Rollback plan
+## 16. Rollback plan
 
 If Binance App rejects `eth_gasPrice` or transaction gas fields:
 

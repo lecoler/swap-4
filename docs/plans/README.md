@@ -6,7 +6,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-06-27-w-wallet-rpc-binance-dapp-boundary.md` | 待执行 | 梳理钱包 provider 与内置 RPC 的边界：普通链上查询只走 `config/node.ts` 内置 RPC，钱包 provider 仅负责连接、账号/链状态、`eth_gasPrice`、切链、签名、发交易和钱包能力；要求全局只复用一个 active wallet 实例，避免 feature 内重新检测/缓存 provider；同时针对 Binance 交易所 App 内 DApp Browser 上架环境严格按最新文档使用 `window.binancew3w.ethereum`，移除 injected provider 参与普通 RPC selection，并补 Binance 上架自测 checklist。 |
+| `2026-06-27-w-wallet-rpc-binance-dapp-boundary.md` | 待执行 | 梳理钱包 provider 与内置 RPC 的边界：普通链上查询只走 `config/node.ts` 内置 RPC，钱包 provider 仅负责连接、账号/链状态、`eth_gasPrice`、切链、签名、发交易和钱包能力；要求全局只复用一个 active wallet 实例和一个共享内置 RPC runtime，避免 feature 内重新检测/缓存 provider 或自行创建 public client/fallback transport；同时针对 Binance 交易所 App 内 DApp Browser 上架环境严格按最新文档使用 `window.binancew3w.ethereum`，移除 injected provider 参与普通 RPC selection，并补 Binance 上架自测 checklist。 |
 | `2026-06-27-w-swap-first-screen-runtime-code-splitting.md` | 待执行 | 继续优化 Swap 首屏主包：将交易提交、Handler tax、selection orchestrator 重逻辑、swap-refresh 重逻辑和 helper 依赖岛改为按需 runtime 加载，目标把 `App` chunk 从 `141.95KB gzip` 压到 `<= 140KB`，并保持首屏 500ms 内 BSC RPC 为 0。 |
 
 ## 已完成 / 废弃归档计划
