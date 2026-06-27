@@ -13,7 +13,7 @@ import type { QuoteResult, QuoteSide as SourceQuoteSide } from '../../../domains
 import { findInternalRaisedToken } from '../../../domains/quotes/internal/internal-raised-tokens';
 import type { InternalPoolKind, InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
 import type { OpenFourRuntime } from '../../../domains/quotes/internal/openfour-mapper';
-import { canPollQuote, requestQuoteFromRegistry } from '../../../domains/quotes/quote-polling';
+import { requestQuoteFromRegistry } from '../../../domains/quotes/quote-polling';
 import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../../shared/amount';
 import { buildQuoteCacheKey, getCachedPreview, setCachedPreview } from '../quote/quote-cache';
 import { deriveQuoteDisplayState, selectDisplayQuoteResult } from '../quote/quote-display';
@@ -53,7 +53,6 @@ import { notifyTx, notifyTxSubmitted } from '../../../domains/tx/tx-notification
 import { SwapPanel } from '../../../components/SwapPanel';
 import { useLazyComponent } from '../../../hooks/useLazyComponent';
 import { buildTokenPricePollingCacheKey, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS } from '../../../hooks/useTokenPricePolling';
-import { HandlerTokenPriceClient } from '../../../domains/handler/handler-token-price-client';
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import {
   combinePairTax,
@@ -62,14 +61,10 @@ import {
   simulateHandlerTokenTaxes,
   type HandlerTaxResult,
 } from '../../../domains/handler/handler-tax';
-import { globalRefreshScheduler, type RefreshTaskHandle } from '../../../shared/scheduler/global-refresh-scheduler';
-import { getCachedPrices, setCachedPrices } from '../../../domains/market/price-cache';
-import { logDevEvent } from '../../../shared/debug/dev-event-log';
+import type { RefreshTaskHandle } from '../../../shared/scheduler/global-refresh-scheduler';
+import { getCachedPrices } from '../../../domains/market/price-cache';
 import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
-import { buildRouteFiAmountRefreshPlan } from '../modes/routefi/routefi-amount-refresh';
-import { buildRouteFiQuoteResultFromRaw } from '../../../domains/quotes/routefi-onchain-quote-source';
-import type { RouteFiOnchainQuoteResult } from '../../../domains/routefi/onchain/types';
 import { writeApprovedAllowanceFromTx } from '../tx/allowance-readiness';
 import { QUOTE_DEBOUNCE_MS } from './swap-page-constants';
 import { loadInternalMode } from './internal-mode-loaders';
@@ -99,7 +94,6 @@ import {
   routeFiDisplayAmount,
   safeDecimalToUnits,
   sameSwapAsyncContext,
-  sameSwapTokenAccountContext,
   sameTokenAddress,
   toSourceQuoteSide,
   unavailableHandlerTaxResult,
@@ -110,17 +104,16 @@ import {
 import { useTokenRisk } from './use-token-risk';
 import { usePostTxRefresh } from './use-post-tx-refresh';
 import { useSelectionOrchestratorEffect } from './use-selection-orchestrator-effect';
+import { useSwapRefreshEffect } from './use-swap-refresh-effect';
 import type {
   InternalModeInitState,
   SwapAsyncContext,
   SwapPageProps,
-  SwapPairBalanceResult,
 } from './swap-page-types';
 
 export { isPricePoolKindsReadyForSwap } from './swap-page-helpers';
 
 const quoteRegistry = createDefaultQuoteSourceRegistry();
-const handlerPriceClient = new HandlerTokenPriceClient();
 
 const loadTokenSelector = () => import('../../../components/TokenSelector').then((module) => module.TokenSelector);
 const loadManageTokensDialog = () => import('../../../components/ManageTokensDialog').then((module) => module.ManageTokensDialog);
@@ -195,39 +188,6 @@ async function resolveRaisedToken(
     name: sameTokenAddress(raised.address, ZERO_ADDRESS) ? chain.nativeCurrency.name : raised.symbol,
     decimals: raised.decimals,
   };
-}
-
-async function readSwapPairBalances(input: {
-  wallet: WalletState;
-  tokenIn?: Token;
-  tokenOut?: Token;
-}): Promise<SwapPairBalanceResult> {
-  const { readTokenBalance, readTokenBalancesInfoMulticall, readTokenBalancesInfoQueuedMulticall } = await import('../../../domains/wallet/balances');
-  const balanceTokens = Array.from(
-    new Map([input.tokenIn, input.tokenOut].filter((token): token is Token => Boolean(token)).map((token) => [tokenKey(token), token])).values(),
-  );
-  try {
-    // Swap 刷新路径优先进入统一读队列，方便与 quote、price、allowance 合并为同一个 aggregate3。
-    const balanceInfo = await readTokenBalancesInfoQueuedMulticall(input.wallet.account, balanceTokens);
-    return {
-      payBalance: input.tokenIn ? balanceInfo[tokenKey(input.tokenIn)]?.formatted : undefined,
-      receiveBalance: input.tokenOut ? balanceInfo[tokenKey(input.tokenOut)]?.formatted : undefined,
-    };
-  } catch {
-    try {
-      const balanceInfo = await readTokenBalancesInfoMulticall(input.wallet.account, balanceTokens);
-      return {
-        payBalance: input.tokenIn ? balanceInfo[tokenKey(input.tokenIn)]?.formatted : undefined,
-        receiveBalance: input.tokenOut ? balanceInfo[tokenKey(input.tokenOut)]?.formatted : undefined,
-      };
-    } catch {
-      const [payBalance, receiveBalance] = await Promise.all([
-        input.tokenIn ? readTokenBalance(input.wallet.account, input.tokenIn) : Promise.resolve(undefined),
-        input.tokenOut ? readTokenBalance(input.wallet.account, input.tokenOut) : Promise.resolve(undefined),
-      ]);
-      return { payBalance, receiveBalance };
-    }
-  }
 }
 
 export function SwapPage(props: SwapPageProps) {
@@ -511,422 +471,13 @@ export function SwapPage(props: SwapPageProps) {
     else setPrices({});
   }, [tokenPriceKey]);
 
-  useEffect(() => {
-    const hasPendingBalanceDirty = () => Boolean(balanceDirtyKey && balanceDirtyKeyRef.current !== balanceDirtyKey);
-    const hasPendingReadinessPrecheck = () => Boolean(readinessPrecheckKey && readinessPrecheckKeyRef.current !== readinessPrecheckKey);
-    const hasAmountRefreshWork = hasActiveAmount && (
-      Boolean(tokenPriceKey) ||
-      Boolean(pollingQuoteContext && currentQuoteKey)
-    );
-    const hasSwapRefreshWork = () => hasAmountRefreshWork || hasPendingBalanceDirty() || hasPendingReadinessPrecheck();
-
-    // 当前价只跟随 swap-refresh 批次刷新，避免输入金额时额外产生独立 Handler 价格请求。
-    // 授权预检和余额都是 swap-refresh 的 dirty 子任务，只标记状态，不在 effect 内额外抢跑链上请求。
-    if (!readinessPrecheckKey) readinessPrecheckKeyRef.current = '';
-    if (!balanceDirtyKey) {
-      balanceDirtyKeyRef.current = '';
-      setPayBalance(undefined);
-      setReceiveBalance(undefined);
-    } else if (balanceDirtyKeyRef.current !== balanceDirtyKey) {
-      // 余额是 swap-refresh 的 dirty 子任务；选币/钱包变化或显式刷新 key 变化时只读一次。
-      setPayBalance(undefined);
-      setReceiveBalance(undefined);
-    }
-
-    if (!hasSwapRefreshWork()) return undefined;
-
-    let stopped = false;
-    let quoteController: AbortController | undefined;
-    const intervalMs = hasActiveAmount ? PRICE_ACTIVE_POLL_INTERVAL_MS : PRICE_IDLE_POLL_INTERVAL_MS;
-    const quoteCanRefresh = () => {
-      const initialQuoteReady = hasActiveAmount && Boolean(currentQuoteKey) && status === 'previewLoading';
-      const quoteInputReady = isPreviewFresh || initialQuoteReady;
-      return canPollQuote({
-        enabled: quoteInputReady,
-        pageVisible: true,
-        hasActiveAmount,
-        inputIdle: quoteInputReady,
-        submitting: quotePollingSubmitting,
-        estimatedQuoteActive: initialQuoteReady ? false : estimatedQuoteActive,
-      });
-    };
-
-    const refreshPrices = async () => {
-      if (!hasActiveAmount || !activePriceTokens.length || !tokenPriceKey) return;
-      try {
-        setPriceRefreshKey((key) => key + 1);
-        const nextPrices = await handlerPriceClient.getTokenPrices(chainId, activePriceTokens, knownPricePoolKinds);
-        if (stopped) return;
-        setCachedPrices(tokenPriceKey, nextPrices);
-        setPrices(nextPrices);
-      } catch {
-        // USD 价格只用于展示，刷新失败保持旧值，避免扰动交易主流程。
-      }
-    };
-
-    const applyQuoteRefreshResult = (result: QuoteResult, requestKey: string) => {
-      if (stopped || result.requestKey !== requestKey || !result.preview) return;
-      clearQuoteBlockingMessage();
-      setCachedPreview(requestKey, result.preview);
-      setPreview(result.preview);
-      setQuoteResult(result);
-      setLastInternalQuoteResult(result.internalDetails ? result : undefined);
-      setInternalModeKind(result.internalDetails?.kind);
-      setPreviewKey(requestKey);
-      setExecutablePreviewKey(requestKey);
-      if (latestSwapStatusRef.current !== 'approveReady') {
-        setStatus(resolveQuoteReadyStatus(result));
-      }
-      setEstimatedQuoteActive(false);
-      if (result.previewRequest) {
-        const nextRate = buildQuoteRate(result.previewRequest, result.preview, 'confirmed');
-        if (nextRate) setQuoteRate(nextRate);
-      }
-      const previewQuoteSide = result.previewRequest?.quoteSide ?? result.preview.quoteSide;
-      if (previewQuoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(result.preview, tokenOut));
-      else setPayAmount(previewInput(result.preview, tokenIn));
-    };
-
-    const refreshRouteFiAggregate = async () => {
-      if (!pollingQuoteContext || !currentQuoteKey || !quoteCanRefresh()) return;
-      const requestKey = currentQuoteKey;
-      setQuotePollingActive(true);
-      try {
-        const plan = buildRouteFiAmountRefreshPlan({
-          chainId,
-          tokenIn: pollingQuoteContext.inputToken,
-          tokenOut: pollingQuoteContext.outputToken,
-          payAmount: pollingQuoteContext.payAmount,
-          receiveAmount: pollingQuoteContext.receiveAmount,
-          quoteSide: pollingQuoteContext.quoteSide,
-          slippageBps: pollingQuoteContext.slippageBps,
-          feeConfigVersion: pollingQuoteContext.feeConfigVersion,
-          account: pollingQuoteContext.account,
-          poolKinds: buildKnownHandlerPoolKinds(
-            [pollingQuoteContext.inputToken, pollingQuoteContext.outputToken],
-            displayQuoteResult,
-            selectionPoolKinds,
-            true,
-          ) ?? {},
-        });
-        const aggregate = await executeAggregateReadPlan({
-          chainId,
-          source: 'routefi:amount-refresh',
-          plan,
-        });
-        const nextPrices = aggregate.values['handler.price'] as Record<string, number> | undefined;
-        if (nextPrices && tokenPriceKey) {
-          setPriceRefreshKey((key) => key + 1);
-          setCachedPrices(tokenPriceKey, nextPrices);
-          setPrices(nextPrices);
-        }
-        const rawQuote = aggregate.values['routefi.quote'] as RouteFiOnchainQuoteResult | undefined;
-        if (!rawQuote) return;
-        const result = buildRouteFiQuoteResultFromRaw({
-          context: pollingQuoteContext,
-          requestKey,
-          quote: rawQuote,
-        });
-        applyQuoteRefreshResult(result, requestKey);
-      } catch (quoteError) {
-        if (latestSwapStatusRef.current === 'previewLoading' || previewKey !== requestKey) {
-          const message = friendlyError(quoteError);
-          setStatus('quoteUnavailable');
-          setQuoteBlockingMessage(message);
-          setError('');
-          setPreview(undefined);
-          setQuoteResult(undefined);
-          setLastInternalQuoteResult(undefined);
-          setInternalModeKind(undefined);
-          setPreviewKey('');
-          setExecutablePreviewKey('');
-          setCurrentQuoteKey('');
-          setFinalQuote(undefined);
-          setQuoteRate(undefined);
-          setEstimatedQuoteActive(false);
-          if (pollingQuoteContext.quoteSide === 'exactIn') setReceiveAmount('');
-          else setPayAmount('');
-        }
-      } finally {
-        setQuotePollingActive(false);
-      }
-    };
-
-    const refreshInternalAggregate = async () => {
-      if (!pollingQuoteContext || !currentQuoteKey || !quoteCanRefresh()) return;
-      if (!internalModeInitState || internalModeInitState.key !== internalModeInitKey) return;
-      const mode = internalModeInitState.match.kind;
-      if (activeSwapMode !== mode) return;
-      if (mode === 'flap' && pollingQuoteContext.quoteSide === 'exactOut') return;
-      const requestKey = currentQuoteKey;
-      setQuotePollingActive(true);
-      try {
-        const loadedMode = await loadInternalMode(mode);
-        const inputAmount = pollingQuoteContext.payAmount
-          ? BigInt(decimalToUnits(pollingQuoteContext.payAmount, pollingQuoteContext.inputToken.decimals))
-          : 0n;
-        const outputAmount = pollingQuoteContext.receiveAmount
-          ? BigInt(decimalToUnits(pollingQuoteContext.receiveAmount, pollingQuoteContext.outputToken.decimals))
-          : 0n;
-        const plan = loadedMode.kind === 'fourmeme'
-          ? loadedMode.module.buildFourMemeAmountRefreshPlan({
-              chainId,
-              match: internalModeInitState.match,
-              quoteSide: pollingQuoteContext.quoteSide,
-              inputAmount,
-              outputAmount,
-            })
-          : loadedMode.kind === 'flap'
-            ? loadedMode.module.buildFlapAmountRefreshPlan({
-                chainId,
-                match: internalModeInitState.match,
-                inputAmount,
-                cachedQuoteTokenAddress: internalModeInitState.flapQuoteTokenAddress ?? internalModeInitState.match.raisedTokenAddress,
-              })
-            : loadedMode.module.buildOpenFourAmountRefreshPlan({
-                chainId,
-                match: internalModeInitState.match,
-                quoteSide: pollingQuoteContext.quoteSide,
-                trader: pollingQuoteContext.account,
-                inputAmount,
-                outputAmount,
-              });
-        const aggregate = await executeAggregateReadPlan({
-          chainId,
-          source: `${mode}:amount-refresh`,
-          plan,
-        });
-        const result = loadedMode.kind === 'fourmeme'
-          ? loadedMode.module.buildFourMemeQuoteResultFromAggregate({
-              context: pollingQuoteContext,
-              requestKey,
-              match: internalModeInitState.match,
-              values: aggregate.values,
-            })
-          : loadedMode.kind === 'flap'
-            ? loadedMode.module.buildFlapQuoteResultFromAggregate({
-                context: pollingQuoteContext,
-                requestKey,
-                match: internalModeInitState.match,
-                values: aggregate.values,
-              })
-            : loadedMode.module.buildOpenFourQuoteResultFromAggregate({
-                context: pollingQuoteContext,
-                requestKey,
-                match: internalModeInitState.match,
-                runtime: internalModeInitState.openFourRuntime as OpenFourRuntime,
-                values: aggregate.values,
-              });
-        applyQuoteRefreshResult(result, requestKey);
-      } catch (quoteError) {
-        if (latestSwapStatusRef.current === 'previewLoading' || previewKey !== requestKey) {
-          const message = friendlyError(quoteError);
-          setStatus('quoteUnavailable');
-          setQuoteBlockingMessage(message);
-          setError('');
-          setPreview(undefined);
-          setQuoteResult(undefined);
-          setLastInternalQuoteResult(undefined);
-          setInternalModeKind(undefined);
-          setPreviewKey('');
-          setExecutablePreviewKey('');
-          setCurrentQuoteKey('');
-          setFinalQuote(undefined);
-          setQuoteRate(undefined);
-          setEstimatedQuoteActive(false);
-          if (pollingQuoteContext.quoteSide === 'exactIn') setReceiveAmount('');
-          else setPayAmount('');
-        }
-      } finally {
-        setQuotePollingActive(false);
-      }
-    };
-
-    const refreshQuote = async () => {
-      if (!pollingQuoteContext || !currentQuoteKey || !quoteCanRefresh() || quoteController) return;
-      quoteController = new AbortController();
-      const requestKey = currentQuoteKey;
-      setQuotePollingActive(true);
-      try {
-        const result = await requestQuoteFromRegistry(quoteRegistry, pollingQuoteContext, {
-          requestKey,
-          signal: quoteController.signal,
-        });
-        applyQuoteRefreshResult(result, requestKey);
-      } catch (quoteError) {
-        if (isAbortError(quoteError)) return;
-        if (latestSwapStatusRef.current === 'previewLoading' || previewKey !== requestKey) {
-          const message = friendlyError(quoteError);
-          setStatus('quoteUnavailable');
-          setQuoteBlockingMessage(message);
-          setError('');
-          setPreview(undefined);
-          setQuoteResult(undefined);
-          setLastInternalQuoteResult(undefined);
-          setInternalModeKind(undefined);
-          setPreviewKey('');
-          setExecutablePreviewKey('');
-          setCurrentQuoteKey('');
-          setFinalQuote(undefined);
-          setQuoteRate(undefined);
-          setEstimatedQuoteActive(false);
-          // 首笔询价失败时清空派生数量，避免旧估算被误认为当前可执行报价。
-          if (pollingQuoteContext.quoteSide === 'exactIn') setReceiveAmount('');
-          else setPayAmount('');
-        }
-      } finally {
-        quoteController = undefined;
-        setQuotePollingActive(false);
-      }
-    };
-
-    const refreshReadinessPrecheck = async () => {
-      if (!readinessPrecheckKey || readinessPrecheckKeyRef.current === readinessPrecheckKey) return;
-      if (!wallet || !tokenIn || !tokenOut || !quoteResult) return;
-      readinessPrecheckKeyRef.current = readinessPrecheckKey;
-      const readinessContext = buildSwapAsyncContext({
-        quoteKey: currentQuoteKey,
-        tokenIn,
-        tokenOut,
-        account: wallet.account,
-      });
-      try {
-        const nextFinalQuote = await buildFinalQuoteForSource({
-          chainId,
-          quote: quoteResult,
-          inputToken: tokenIn,
-          outputToken: tokenOut,
-          account: wallet.account,
-          routeFiExecutionMode,
-        });
-        if (stopped || readinessPrecheckKeyRef.current !== readinessPrecheckKey) return;
-        if (!sameSwapAsyncContext(readinessContext, latestSwapAsyncContextRef.current)) {
-          // 输入、代币或钱包已变化时释放本次 dirty key，避免旧预检占住新上下文的重试机会。
-          if (readinessPrecheckKeyRef.current === readinessPrecheckKey) readinessPrecheckKeyRef.current = '';
-          return;
-        }
-        if (latestSwapStatusRef.current !== 'previewReady') {
-          // 内盘 source 首次确认时可能触发一次模式切换重报价；等 previewReady 恢复后再执行同一个预检 key。
-          if (readinessPrecheckKeyRef.current === readinessPrecheckKey) readinessPrecheckKeyRef.current = '';
-          return;
-        }
-        if (nextFinalQuote.needApprove) {
-          setFinalQuote(nextFinalQuote);
-          latestSwapStatusRef.current = 'approveReady';
-          setStatus('approveReady');
-        } else {
-          // 不需要授权时不缓存 swap calldata；用户点击交易时再用最新 quote 构造 final quote。
-          setFinalQuote(undefined);
-        }
-      } catch {
-        // dirty 授权预检只做一次辅助状态刷新；失败时保留点击提交时的正式 final quote 构造。
-      }
-    };
-
-    const refreshBalancesDirty = async () => {
-      if (!balanceDirtyKey || balanceDirtyKeyRef.current === balanceDirtyKey) return;
-      if (!wallet) return;
-      balanceDirtyKeyRef.current = balanceDirtyKey;
-      const balanceContext = buildSwapAsyncContext({
-        quoteKey: currentQuoteKey,
-        tokenIn,
-        tokenOut,
-        account: wallet.account,
-      });
-      try {
-        const nextBalances = await readSwapPairBalances({ wallet, tokenIn, tokenOut });
-        if (stopped || balanceDirtyKeyRef.current !== balanceDirtyKey) return;
-        if (!sameSwapTokenAccountContext(balanceContext, latestSwapAsyncContextRef.current)) return;
-        setPayBalance(nextBalances.payBalance);
-        setReceiveBalance(nextBalances.receiveBalance);
-      } catch {
-        if (!stopped && balanceDirtyKeyRef.current === balanceDirtyKey) {
-          setPayBalance(undefined);
-          setReceiveBalance(undefined);
-        }
-      }
-    };
-
-    const runSwapRefresh = async () => {
-      const startedAt = performance.now();
-      if (__DEV_EVENT_LOG__) {
-        logDevEvent('swap-refresh', 'tick:start', () => ({
-          chainId,
-          currentQuoteKey,
-          tokenPriceKey,
-          readinessPrecheckKey,
-          balanceDirtyKey,
-          hasActiveAmount,
-        }));
-      }
-      try {
-        const useRouteFiAggregate =
-          activeSwapMode === 'routefi' &&
-          hasActiveAmount &&
-          Boolean(pollingQuoteContext && currentQuoteKey);
-        const useInternalAggregate =
-          isInternalSwapMode(activeSwapMode) &&
-          Boolean(internalModeInitState && internalModeInitState.key === internalModeInitKey) &&
-          hasActiveAmount &&
-          Boolean(pollingQuoteContext && currentQuoteKey);
-        const results = await Promise.allSettled([
-          useRouteFiAggregate ? refreshRouteFiAggregate() : useInternalAggregate ? refreshInternalAggregate() : refreshQuote(),
-          useRouteFiAggregate || useInternalAggregate ? Promise.resolve() : refreshPrices(),
-          refreshBalancesDirty(),
-          refreshReadinessPrecheck(),
-        ]);
-        if (__DEV_EVENT_LOG__) {
-          logDevEvent('swap-refresh', 'tick:end', () => ({
-            chainId,
-            currentQuoteKey,
-            tokenPriceKey,
-            durationMs: Math.round(performance.now() - startedAt),
-            results: results.map((result) => result.status),
-          }));
-        }
-      } catch (error) {
-        if (__DEV_EVENT_LOG__) {
-          logDevEvent('swap-refresh', 'tick:error', () => ({
-            chainId,
-            currentQuoteKey,
-            tokenPriceKey,
-            durationMs: Math.round(performance.now() - startedAt),
-            error: error instanceof Error ? error.message : String(error),
-          }));
-        }
-        throw error;
-      }
-    };
-
-    const handle = globalRefreshScheduler.register({
-      id: `swap-refresh:${chainId}:${tokenPriceKey || 'no-price'}:${currentQuoteKey || 'no-quote'}`,
-      intervalMs,
-      run: runSwapRefresh,
-      enabled: hasSwapRefreshWork,
-      visibleOnly: true,
-      runImmediately: false,
-      skipIfInFlight: true,
-      dependencyKey: () => `${tokenPriceKey}:${currentQuoteKey}:${hasActiveAmount}:${isPreviewFresh}:${readinessPrecheckKey}:${balanceDirtyKey}`,
-    });
-    swapRefreshHandleRef.current = handle;
-    if (currentQuoteKey && pendingSwapRefreshRunKeyRef.current === currentQuoteKey) {
-      pendingSwapRefreshRunKeyRef.current = '';
-      // 输入 debounce 到期但任务尚未注册时，注册完成后立即补跑首个 swap-refresh。
-      handle.runNow();
-    }
-    return () => {
-      stopped = true;
-      if (swapRefreshHandleRef.current === handle) swapRefreshHandleRef.current = null;
-      handle.unregister();
-      setQuotePollingActive(false);
-      quoteController?.abort();
-    };
-  }, [
+  useSwapRefreshEffect({
     activePriceTokens,
     activeSwapMode,
     balanceDirtyKey,
     chainId,
     currentQuoteKey,
+    displayQuoteResult,
     estimatedQuoteActive,
     hasActiveAmount,
     internalModeInitKey,
@@ -936,17 +487,44 @@ export function SwapPage(props: SwapPageProps) {
     pollingQuoteContext,
     previewKey,
     quotePollingSubmitting,
+    quoteRegistry,
     quoteResult,
     readinessPrecheckKey,
     routeFiExecutionMode,
+    selectionPoolKinds,
     status,
     tokenIn,
     tokenOut,
     tokenPriceKey,
-    wallet?.account,
-    displayQuoteResult,
-    selectionPoolKinds,
-  ]);
+    wallet,
+    balanceDirtyKeyRef,
+    latestSwapAsyncContextRef,
+    latestSwapStatusRef,
+    pendingSwapRefreshRunKeyRef,
+    readinessPrecheckKeyRef,
+    swapRefreshHandleRef,
+    buildFinalQuoteForSource,
+    setCurrentQuoteKey,
+    setError,
+    setEstimatedQuoteActive,
+    setExecutablePreviewKey,
+    setFinalQuote,
+    setInternalModeKind,
+    setLastInternalQuoteResult,
+    setPayAmount,
+    setPayBalance,
+    setPreview,
+    setPreviewKey,
+    setPriceRefreshKey,
+    setPrices,
+    setQuoteBlockingMessage,
+    setQuotePollingActive,
+    setQuoteRate,
+    setQuoteResult,
+    setReceiveAmount,
+    setReceiveBalance,
+    setStatus,
+  });
 
   useEffect(() => {
     if (!hasActiveAmount || !isPreviewFresh || !quoteResult || quoteResult.requestKey !== currentQuoteKey || !tokenIn || !tokenOut) {
