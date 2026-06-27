@@ -2,9 +2,9 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-**Goal:** 将国际化从“首屏静态加载全部语言包”改为“英文展示文案即 key，非英文语言包按需/空闲加载”，并保留首次启动无缓存时读取 `navigator.language` 决定目标语言。
+**Goal:** 将国际化从“首屏静态加载全部语言包”改为“英文展示文案即 key，首屏不主动加载任何语言包，空闲后再加载目标语言包”，并保留首次启动无缓存时读取 `navigator.language` 决定目标语言。
 
-**Architecture:** 英文不再作为语言包存在，`t('Connect Wallet')` 在任何语言包未加载时直接返回英文 key；`zh-CN` / `zh-TW` 语言包改为以英文文案为 key 的扁平映射，并通过 dynamic import 加载。首屏初始化仍先按 `w.locale` 缓存，否则读取 `navigator.language`，不支持的浏览器语言回退到 `en-US` 且不加载额外语言包。
+**Architecture:** 英文不再作为语言包存在，`t('Connect Wallet')` 在任何语言包未加载时直接返回 key 内容，也就是英文展示文案。首屏初始化只解析目标 locale：先读 `w.locale` 缓存，无缓存再读 `navigator.language`，不支持的浏览器语言回退到 `en-US`；首屏渲染期间不主动加载 `zh-CN` / `zh-TW`，等首屏稳定/空闲后再 dynamic import 目标语言包并触发 rerender。
 
 **Tech Stack:** Preact, TypeScript, Vite dynamic import, Vitest, existing `src/shared/i18n`, existing idle scheduling utilities where appropriate.
 
@@ -22,6 +22,13 @@ src/shared/i18n/index.ts
 ```
 
 因此只要 `AppShell` / `AppHeader` import `shared/i18n`，三份语言包都会进入首屏依赖图。当前三个语言包源码合计约 `61.5KB`，源码 gzip 粗略约 `16.1KB`；未来随着 Swap、Liquidity、钱包、错误文案继续增加，会持续推高 `App` 首屏 chunk。
+
+目标不是“首屏加载英文包”，因为英文包将不存在。目标是：
+
+```txt
+首屏：不加载任何语言包，直接显示英文 key 内容。
+空闲：如果目标 locale 是 zh-CN / zh-TW，再加载对应语言包并 rerender。
+```
 
 ## 2. Target Behavior
 
@@ -48,8 +55,9 @@ else:
    - 不加载任何 locale chunk。
    - 所有 `t()` 直接返回英文 key。
 5. 如果目标语言是 `zh-CN` / `zh-TW`：
-   - 首屏先同步显示英文 key，保证首屏不被语言包阻塞。
-   - 首屏稳定后通过 idle / short timeout dynamic import 对应语言包。
+   - 首屏仍不主动加载对应语言包。
+   - 首屏同步显示 key 内容，也就是英文展示文案，保证首屏不被语言包阻塞。
+   - 首屏稳定/空闲后通过 idle / short timeout dynamic import 对应语言包。
    - 语言包加载完成后触发一次 AppShell rerender，文本切换到目标语言。
 6. 切换语言时：
    - 切到 `en-US`：立即更新，不加载语言包。
@@ -570,7 +578,7 @@ git add src/shared/i18n/locale-options.ts src/app/layout/AppHeader.tsx tests/uni
 git commit -m "refactor: decouple locale labels from i18n packs"
 ```
 
-## 11. Task 7: Load Target Locale After First Paint
+## 11. Task 7: Load Target Locale Only After First Screen Idle
 
 **Files:**
 
@@ -589,7 +597,16 @@ void localeRevision;
 
 This state exists to rerender the tree after async locale messages load.
 
-**Step 2: Load initial locale without blocking first render**
+**Step 2: Resolve initial locale without loading any locale pack**
+
+During AppShell initialization:
+
+1. Use stored `w.locale` if valid.
+2. If no stored locale exists, read `navigator.language`.
+3. If `navigator.language` is unsupported, resolve `en-US`.
+4. Do not call `loadLocaleMessages()` during this initial render path.
+
+**Step 3: Schedule target locale after first screen idle**
 
 After `initLocale()` / `getStoredLocale()` resolves the target locale, schedule:
 
@@ -614,22 +631,22 @@ export function requestLocaleLoadIdleCallback(task: () => void): () => void {
 }
 ```
 
-**Step 3: Load immediately on manual language switch**
+**Step 4: Load immediately on manual language switch**
 
 When user chooses `zh-CN` or `zh-TW`, call `loadLocaleMessages(nextLocale)` immediately after `setLocale(nextLocale)` and bump revision after it resolves.
 
 For `en-US`, no import is needed; just bump revision after updating locale.
 
-**Step 4: Add tests**
+**Step 5: Add tests**
 
 Test expectations:
 
 1. Initial locale still comes from stored value before `navigator.language`.
 2. With no cache, `navigator.language = 'zh-CN'` sets active locale to `zh-CN`.
-3. Before messages load, text falls back to English key.
+3. Before idle locale load runs, text falls back to key content.
 4. After loader resolves, AppShell rerenders.
 
-**Step 5: Run tests**
+**Step 6: Run tests**
 
 Run:
 
@@ -639,7 +656,7 @@ pnpm vitest run tests/unit/app-shell.test.tsx tests/unit/i18n.test.ts
 
 Expected: PASS.
 
-**Step 6: Commit**
+**Step 7: Commit**
 
 ```bash
 git add src/app/layout/AppShell.tsx src/shared/i18n tests/unit/app-shell.test.tsx tests/unit/i18n.test.ts
