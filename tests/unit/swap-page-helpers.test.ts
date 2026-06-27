@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildKnownHandlerPoolKinds,
   isPricePoolKindsReadyForSwap,
-  scheduleSelectionOrchestratorIdle,
   sameTokenAddress,
 } from '../../src/features/swap/page/swap-page-helpers';
+import { scheduleSelectionOrchestratorIdle } from '../../src/features/swap/page/selection-idle';
 import type { Token } from '../../src/domains/routefi/types';
 
 const tokenA: Token = {

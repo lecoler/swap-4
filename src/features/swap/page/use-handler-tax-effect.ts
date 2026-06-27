@@ -8,7 +8,10 @@ import type { WalletState } from '../../../domains/wallet/wallet-types';
 let handlerTaxRuntimePromise: Promise<typeof import('./handler-tax-runtime')> | undefined;
 
 function loadHandlerTaxRuntime() {
-  handlerTaxRuntimePromise ??= import('./handler-tax-runtime');
+  handlerTaxRuntimePromise ??= import('./handler-tax-runtime').catch((error) => {
+    handlerTaxRuntimePromise = undefined;
+    throw error;
+  });
   return handlerTaxRuntimePromise;
 }
 

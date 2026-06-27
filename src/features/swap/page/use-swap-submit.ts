@@ -5,7 +5,10 @@ import type { UseSwapSubmitInput } from './swap-submit-runtime';
 let submitRuntimePromise: Promise<typeof import('./swap-submit-runtime')> | undefined;
 
 function loadSwapSubmitRuntime() {
-  submitRuntimePromise ??= import('./swap-submit-runtime');
+  submitRuntimePromise ??= import('./swap-submit-runtime').catch((error) => {
+    submitRuntimePromise = undefined;
+    throw error;
+  });
   return submitRuntimePromise;
 }
 

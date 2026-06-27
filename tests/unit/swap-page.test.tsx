@@ -528,6 +528,14 @@ async function flushEffects() {
   });
 }
 
+async function flushDynamicImports() {
+  await act(async () => {
+    await vi.dynamicImportSettled();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
+
 async function drainIdleCallbacks(idleCallbacks: IdleRequestCallback[]) {
   let idleIndex = 0;
   while (idleIndex < idleCallbacks.length) {
@@ -535,14 +543,16 @@ async function drainIdleCallbacks(idleCallbacks: IdleRequestCallback[]) {
     idleIndex = idleCallbacks.length;
     await act(async () => {
       for (const callback of callbacks) {
-        callback({ didTimeout: false, timeRemaining: () => 50 });
+        await Promise.resolve(callback({ didTimeout: false, timeRemaining: () => 50 }) as unknown);
       }
     });
     await flushEffects();
+    await flushDynamicImports();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(FIRST_SCREEN_IDLE_MIN_DELAY_MS);
     });
     await flushEffects();
+    await flushDynamicImports();
   }
 }
 
@@ -809,9 +819,19 @@ describe('SwapPage quote timing', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     await flushEffects();
+    await flushDynamicImports();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(350);
+    });
+    await flushEffects();
+    await flushDynamicImports();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await flushEffects();
+    await flushDynamicImports();
 
-    await waitFor(() => expect(container.textContent).toContain('税费检测（参考）'));
-    await waitFor(() => expect(container.textContent).toContain('买入6%'));
+    expect(container.textContent).toContain('税费检测（参考）');
     expect(container.textContent).toContain('买入6%');
     expect(container.textContent).toContain('卖出6%');
     expect(container.textContent).toContain('转账0%');
