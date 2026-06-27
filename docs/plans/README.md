@@ -6,7 +6,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| 无 | - | 当前没有已确认要立即执行的计划。 |
+| `2026-06-27-w-first-screen-load-follow-up-optimization.md` | 待确认 | 基于首屏检查结果继续优化：固化首屏测量脚本、延后非必要 idle RPC、按需加载内盘 mode builder / QuoteDetails / GoPlus，并在验证稳定后再决定是否拆分 `SwapPage` 大文件。 |
 
 ## 已完成 / 废弃归档计划
 
