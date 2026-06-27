@@ -1,4 +1,5 @@
 import type { Chain } from 'viem';
+import { getRpcHttpUrls } from './node';
 
 export interface AppChain {
   id: number;
@@ -11,7 +12,6 @@ export interface AppChain {
     symbol: string;
     decimals: number;
   };
-  rpcUrls: string[];
   blockExplorerUrl?: string;
   multicall3Address?: `0x${string}`;
   wrappedNative?: {
@@ -33,7 +33,6 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     geckoNetwork: 'eth',
     feeConfigVersion: '1',
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-    rpcUrls: ['https://ethereum.publicnode.com'],
     blockExplorerUrl: 'https://etherscan.io',
     multicall3Address: MULTICALL3_ADDRESS,
     wrappedNative: {
@@ -50,7 +49,6 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     geckoNetwork: 'bsc',
     feeConfigVersion: '7',
     nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
-    rpcUrls: ['https://bsc-dataseed.binance.org'],
     blockExplorerUrl: 'https://bscscan.com',
     multicall3Address: MULTICALL3_ADDRESS,
     wrappedNative: {
@@ -67,7 +65,6 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     geckoNetwork: 'base',
     feeConfigVersion: '1',
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-    rpcUrls: ['https://mainnet.base.org'],
     blockExplorerUrl: 'https://basescan.org',
     multicall3Address: MULTICALL3_ADDRESS,
     wrappedNative: {
@@ -84,7 +81,6 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     geckoNetwork: null,
     feeConfigVersion: '1',
     nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 },
-    rpcUrls: ['https://rpc.xlayer.tech'],
     blockExplorerUrl: 'https://www.oklink.com/xlayer',
     multicall3Address: MULTICALL3_ADDRESS,
   },
@@ -116,13 +112,14 @@ export function getBlockExplorerTxUrl(chainId: number, txHash: string): string |
 }
 
 export function toViemChain(chain: AppChain): Chain {
+  const rpcUrls = getRpcHttpUrls(chain.id);
   return {
     id: chain.id,
     name: chain.name,
     nativeCurrency: chain.nativeCurrency,
     rpcUrls: {
-      default: { http: chain.rpcUrls },
-      public: { http: chain.rpcUrls },
+      default: { http: rpcUrls },
+      public: { http: rpcUrls },
     },
     blockExplorers: chain.blockExplorerUrl
       ? {

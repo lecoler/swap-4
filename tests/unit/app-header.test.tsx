@@ -13,7 +13,6 @@ const chains: AppChain[] = [
     geckoNetwork: 'bsc',
     feeConfigVersion: '7',
     nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
-    rpcUrls: ['https://bsc.example'],
   },
 ];
 

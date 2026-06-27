@@ -1,5 +1,6 @@
 import { createPublicClient, custom, fallback, http, webSocket } from 'viem';
 import { getChain, toViemChain } from '../../config/chains';
+import { getPrimaryRpcHttpUrl } from '../../config/node';
 import { getSelectedRpcEndpoints, type RuntimeRpcEndpoint } from './rpc-selector';
 
 function endpointTransport(endpoint: RuntimeRpcEndpoint) {
@@ -12,7 +13,7 @@ export function createPublicReadClient(chainId: number) {
   const chain = getChain(chainId);
   const endpoints = getSelectedRpcEndpoints(chainId).filter((endpoint) => !endpoint.disabled);
   const transports = endpoints.map(endpointTransport);
-  const transport = transports.length > 1 ? fallback(transports, { rank: false }) : transports[0] ?? http(chain.rpcUrls[0]);
+  const transport = transports.length > 1 ? fallback(transports, { rank: false }) : transports[0] ?? http(getPrimaryRpcHttpUrl(chainId));
 
   return createPublicClient({
     batch: { multicall: true },

@@ -48,11 +48,27 @@ function buildNodeRealEndpoints(chainId: number, nodes: readonly NodeRealNodeCon
 }
 
 export function getConfiguredRpcEndpoints(chainId: number): RpcEndpointConfig[] {
-  const chain = getChain(chainId);
+  getChain(chainId);
   const nodeConfig = getRpcNodeConfig(chainId);
 
   const endpoints: RpcEndpointConfig[] = [
     ...buildNodeRealEndpoints(chainId, nodeConfig.nodeReal),
+    ...nodeConfig.publicHttpUrls.map((url, index) => ({
+      id: `public:${chainId}:http:${index}`,
+      chainId,
+      kind: 'http' as const,
+      source: 'public' as const,
+      label: 'Public HTTP',
+      url,
+    })),
+    ...nodeConfig.publicWssUrls.map((url, index) => ({
+      id: `public:${chainId}:wss:${index}`,
+      chainId,
+      kind: 'wss' as const,
+      source: 'public' as const,
+      label: 'Public WSS',
+      url,
+    })),
     ...nodeConfig.httpUrls.map((url, index) => ({
       id: `configured:${chainId}:http:${index}`,
       chainId,
@@ -69,16 +85,8 @@ export function getConfiguredRpcEndpoints(chainId: number): RpcEndpointConfig[] 
       label: 'Configured WSS',
       url,
     })),
-    ...chain.rpcUrls.map((url, index) => ({
-      id: `public:${chainId}:http:${index}`,
-      chainId,
-      kind: 'http' as const,
-      source: 'public' as const,
-      label: 'Public HTTP',
-      url,
-    })),
   ];
 
-  // 链级额外节点统一维护在 config/node.ts，便于后续按 chainId 扩展。
+  // 链级节点统一维护在 config/node.ts，便于后续按 chainId 扩展。
   return uniqueEndpoints(endpoints);
 }

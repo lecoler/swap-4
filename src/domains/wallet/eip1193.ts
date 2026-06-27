@@ -1,4 +1,5 @@
 import { chainIdToHex, getChain } from '../../config/chains';
+import { getRpcHttpUrls } from '../../config/node';
 import { t } from '../../shared/i18n';
 import type { Eip1193Provider, WalletId, WalletState } from './wallet-types';
 
@@ -104,7 +105,7 @@ export async function switchWalletChain(
           chainId: chainIdToHex(chainId),
           chainName: chain.name,
           nativeCurrency: chain.nativeCurrency,
-          rpcUrls: chain.rpcUrls,
+          rpcUrls: getRpcHttpUrls(chainId),
           blockExplorerUrls: chain.blockExplorerUrl ? [chain.blockExplorerUrl] : [],
         },
       ],

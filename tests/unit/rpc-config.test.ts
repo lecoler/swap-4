@@ -21,7 +21,7 @@ describe('rpc configuration', () => {
     expect(getNodeRealRpcUrl({ chainId: 1, key: 'abc', transport: 'http' })).toBeNull();
   });
 
-  it('merges source-configured node endpoints with public chain endpoints and ignores RPC env overrides', async () => {
+  it('merges source-configured node endpoints with public node endpoints and ignores RPC env overrides', async () => {
     vi.resetModules();
     vi.doMock('../../src/config/node', () => ({
       getRpcNodeConfig: () => ({
@@ -30,6 +30,8 @@ describe('rpc configuration', () => {
           { key: 'wss-only', transports: ['wss'] },
           { key: 'both', transports: ['http', 'wss'] },
         ],
+        publicHttpUrls: ['https://public-rpc.test'],
+        publicWssUrls: ['wss://public-rpc.test'],
         httpUrls: ['https://config-rpc.test'],
         wssUrls: ['wss://config-rpc.test'],
       }),
@@ -47,12 +49,16 @@ describe('rpc configuration', () => {
     expect(endpoints.some((endpoint) => endpoint.url === 'wss://bsc-mainnet.nodereal.io/ws/v1/wss-only')).toBe(true);
     expect(endpoints.some((endpoint) => endpoint.url === 'https://bsc-mainnet.nodereal.io/v1/both')).toBe(true);
     expect(endpoints.some((endpoint) => endpoint.url === 'wss://bsc-mainnet.nodereal.io/ws/v1/both')).toBe(true);
+    expect(endpoints).toEqual(expect.arrayContaining([
+      expect.objectContaining({ source: 'public', kind: 'http', url: 'https://public-rpc.test' }),
+      expect.objectContaining({ source: 'public', kind: 'wss', url: 'wss://public-rpc.test' }),
+    ]));
     expect(endpoints.some((endpoint) => endpoint.url === 'https://config-rpc.test')).toBe(true);
     expect(endpoints.some((endpoint) => endpoint.url === 'wss://config-rpc.test')).toBe(true);
     expect(endpoints.some((endpoint) => endpoint.url === 'https://bsc-mainnet.nodereal.io/v1/env-key')).toBe(false);
     expect(endpoints.some((endpoint) => endpoint.url === 'https://env-rpc.test')).toBe(false);
     expect(endpoints.some((endpoint) => endpoint.url === 'wss://env-rpc.test')).toBe(false);
-    expect(endpoints.some((endpoint) => endpoint.url === 'https://bsc-dataseed.binance.org')).toBe(true);
+    expect(endpoints.some((endpoint) => endpoint.url === 'https://bsc-dataseed.binance.org')).toBe(false);
   });
 
   it('probes HTTP endpoints with chain and block JSON-RPC calls', async () => {

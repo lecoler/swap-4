@@ -15,6 +15,6 @@ export function createHandlerPublicClient(chainId = BSC_HANDLER_CHAIN_ID, rpcUrl
     // 独立 view 读取允许 viem 自动合并到 Multicall3；Handler nonpayable 入口仍会显式走 client.call。
     batch: { multicall: true },
     chain: toViemChain(chain),
-    transport: http(rpcUrl ?? chain.rpcUrls[0]),
+    transport: http(rpcUrl),
   });
 }
