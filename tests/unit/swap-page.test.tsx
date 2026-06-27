@@ -10,6 +10,7 @@ import { supportsAtomicBatch } from '../../src/domains/wallet/eip5792';
 import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx, waitForSubmittedTxReceipt } from '../../src/domains/wallet/transactions';
 import { requestQuoteFromRegistry } from '../../src/domains/quotes/quote-polling';
 import { executeAggregateReadPlan } from '../../src/domains/rpc/aggregate-read-plan';
+import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../../src/shared/scheduler/idle-timing';
 import { buildRouteFiOnchainFinalQuote } from '../../src/domains/routefi/onchain/final-quote';
 import { buildNativeWrapFinalQuote } from '../../src/domains/quotes/native-wrap/native-wrap-final-quote';
 import { buildInternalFinalQuote } from '../../src/domains/quotes/internal/internal-trade-plan';
@@ -539,7 +540,7 @@ async function drainIdleCallbacks(idleCallbacks: IdleRequestCallback[]) {
     });
     await flushEffects();
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(FIRST_SCREEN_IDLE_MIN_DELAY_MS);
     });
     await flushEffects();
   }
@@ -932,6 +933,10 @@ describe('SwapPage quote timing', () => {
     };
     const first = render(<SwapPage chainId={56} wallet={gasWallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    await flushEffects();
 
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
     expect(await screen.findByRole('button', { name: '默认 (0.1)' })).toBeTruthy();
@@ -940,6 +945,10 @@ describe('SwapPage quote timing', () => {
     first.unmount();
 
     render(<SwapPage chainId={56} wallet={gasWallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
     await flushEffects();
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
 
@@ -1106,6 +1115,7 @@ describe('SwapPage quote timing', () => {
 
     await act(async () => {
       idleCallback?.({ didTimeout: false, timeRemaining: () => 50 });
+      await vi.advanceTimersByTimeAsync(FIRST_SCREEN_IDLE_MIN_DELAY_MS);
     });
     await flushEffects();
 

@@ -71,27 +71,11 @@ import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-pl
 import { runSelectionOrchestrator, type SwapMode } from '../orchestration/swap-mode-orchestrator';
 import { buildRouteFiModeInitPlan, buildRouteFiSeedContext } from '../modes/routefi/routefi-mode-init';
 import { buildRouteFiAmountRefreshPlan } from '../modes/routefi/routefi-amount-refresh';
-import {
-  buildFourMemeAmountRefreshPlan,
-  buildFourMemeInitPlan,
-  buildFourMemeQuoteResultFromAggregate,
-} from '../modes/fourmeme/fourmeme-mode';
-import {
-  buildFlapAmountRefreshPlan,
-  buildFlapInitPlan,
-  buildFlapQuoteResultFromAggregate,
-  getFlapQuoteTokenAddressFromValue,
-} from '../modes/flap/flap-mode';
-import {
-  buildOpenFourAmountRefreshPlan,
-  buildOpenFourInitContextFromAggregate,
-  buildOpenFourInitPlan,
-  buildOpenFourQuoteResultFromAggregate,
-} from '../modes/openfour/openfour-mode';
 import { buildRouteFiQuoteResultFromRaw } from '../../../domains/quotes/routefi-onchain-quote-source';
 import type { RouteFiOnchainQuoteResult } from '../../../domains/routefi/onchain/types';
 import { writeApprovedAllowanceFromTx } from '../tx/allowance-readiness';
 import { QUOTE_DEBOUNCE_MS } from './swap-page-constants';
+import { loadInternalMode } from './internal-mode-loaders';
 import {
   buildInternalModeInitKey,
   buildKnownHandlerPoolKinds,
@@ -670,28 +654,29 @@ export function SwapPage(props: SwapPageProps) {
       const requestKey = currentQuoteKey;
       setQuotePollingActive(true);
       try {
+        const loadedMode = await loadInternalMode(mode);
         const inputAmount = pollingQuoteContext.payAmount
           ? BigInt(decimalToUnits(pollingQuoteContext.payAmount, pollingQuoteContext.inputToken.decimals))
           : 0n;
         const outputAmount = pollingQuoteContext.receiveAmount
           ? BigInt(decimalToUnits(pollingQuoteContext.receiveAmount, pollingQuoteContext.outputToken.decimals))
           : 0n;
-        const plan = mode === 'fourmeme'
-          ? buildFourMemeAmountRefreshPlan({
+        const plan = loadedMode.kind === 'fourmeme'
+          ? loadedMode.module.buildFourMemeAmountRefreshPlan({
               chainId,
               match: internalModeInitState.match,
               quoteSide: pollingQuoteContext.quoteSide,
               inputAmount,
               outputAmount,
             })
-          : mode === 'flap'
-            ? buildFlapAmountRefreshPlan({
+          : loadedMode.kind === 'flap'
+            ? loadedMode.module.buildFlapAmountRefreshPlan({
                 chainId,
                 match: internalModeInitState.match,
                 inputAmount,
                 cachedQuoteTokenAddress: internalModeInitState.flapQuoteTokenAddress ?? internalModeInitState.match.raisedTokenAddress,
               })
-            : buildOpenFourAmountRefreshPlan({
+            : loadedMode.module.buildOpenFourAmountRefreshPlan({
                 chainId,
                 match: internalModeInitState.match,
                 quoteSide: pollingQuoteContext.quoteSide,
@@ -704,21 +689,21 @@ export function SwapPage(props: SwapPageProps) {
           source: `${mode}:amount-refresh`,
           plan,
         });
-        const result = mode === 'fourmeme'
-          ? buildFourMemeQuoteResultFromAggregate({
+        const result = loadedMode.kind === 'fourmeme'
+          ? loadedMode.module.buildFourMemeQuoteResultFromAggregate({
               context: pollingQuoteContext,
               requestKey,
               match: internalModeInitState.match,
               values: aggregate.values,
             })
-          : mode === 'flap'
-            ? buildFlapQuoteResultFromAggregate({
+          : loadedMode.kind === 'flap'
+            ? loadedMode.module.buildFlapQuoteResultFromAggregate({
                 context: pollingQuoteContext,
                 requestKey,
                 match: internalModeInitState.match,
                 values: aggregate.values,
               })
-            : buildOpenFourQuoteResultFromAggregate({
+            : loadedMode.module.buildOpenFourQuoteResultFromAggregate({
                 context: pollingQuoteContext,
                 requestKey,
                 match: internalModeInitState.match,
@@ -1287,21 +1272,23 @@ export function SwapPage(props: SwapPageProps) {
 
     const runInternalInit = async () => {
       try {
-        const plan = mode === 'fourmeme'
-          ? buildFourMemeInitPlan({
+        const loadedMode = await loadInternalMode(mode);
+        if (cancelled) return;
+        const plan = loadedMode.kind === 'fourmeme'
+          ? loadedMode.module.buildFourMemeInitPlan({
               chainId,
               match,
               owner: wallet?.account,
               inputTokenAddress: tokenIn.address,
             })
-          : mode === 'flap'
-            ? buildFlapInitPlan({
+          : loadedMode.kind === 'flap'
+            ? loadedMode.module.buildFlapInitPlan({
                 chainId,
                 match,
                 owner: wallet?.account,
                 inputTokenAddress: tokenIn.address,
               })
-            : buildOpenFourInitPlan({
+            : loadedMode.module.buildOpenFourInitPlan({
                 chainId,
                 match,
                 owner: wallet?.account,
@@ -1320,15 +1307,15 @@ export function SwapPage(props: SwapPageProps) {
           const tokenInfo = init.values['fourmeme.tokenInfo'] as readonly unknown[] | undefined;
           actualRaisedAddress = tokenInfo?.[1] as Address | undefined;
         }
-        if (mode === 'flap') {
-          flapQuoteTokenAddress = getFlapQuoteTokenAddressFromValue({
+        if (loadedMode.kind === 'flap') {
+          flapQuoteTokenAddress = loadedMode.module.getFlapQuoteTokenAddressFromValue({
             match,
             value: init.values['flap.getTokenV7'],
           });
           actualRaisedAddress = flapQuoteTokenAddress;
         }
-        if (mode === 'openfour') {
-          const openFour = buildOpenFourInitContextFromAggregate(init.values);
+        if (loadedMode.kind === 'openfour') {
+          const openFour = loadedMode.module.buildOpenFourInitContextFromAggregate(init.values);
           if (!openFour.runtime?.exists || !openFour.runtime.quoteAsset) throw new Error(t('swap.openfourNotMatched'));
           openFourRuntime = openFour.runtime;
           actualRaisedAddress = openFour.runtime.quoteAsset;
