@@ -13,7 +13,7 @@
 | `dist/index.html` | 0.31KB | 静态入口 HTML |
 | `assets/index-*.css` | 13.31KB | 全局样式 |
 | `assets/index-*.js` | 6.45KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 140.24KB | 主应用逻辑；minified 462.94KB，仍触发 Vite 350KB 单 chunk 警告，但 gzip 已低于 App chunk 预算并达到首屏优化第一阶段目标 |
+| `assets/App-*.js` | 141.95KB | 主应用逻辑；minified 472.54KB，仍触发 Vite 350KB 单 chunk 警告；Task 8 拆 hook 后 gzip 仍低于 App chunk 预算并保持首屏优化第一阶段目标 |
 | `assets/wallet-client-*.js` | 5.41KB | 钱包 client 与 viem client 构造逻辑，提交交易时按需加载 |
 | `assets/internal-public-client-*.js` | 0.10KB | 内盘 public client 轻量包装，内盘 resolver/source 需要时按需加载 |
 | `assets/transactions-*.js` | 0.71KB | swap 交易提交入口 |
@@ -69,13 +69,13 @@ pnpm run measure:first-screen
 
 | Profile | Heading visible | FCP | Load | 3 秒内 BSC RPC | 500ms 内 BSC RPC | 横向溢出 |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| desktop | 72ms | 76ms | 73ms | 3 | 0 | 否 |
-| mobile | 71ms | 68ms | 71ms | 3 | 0 | 否 |
+| desktop | 67ms | 64ms | 67ms | 3 | 0 | 否 |
+| mobile | 81ms | 76ms | 81ms | 3 | 0 | 否 |
 
 RPC 明细：
 
-- desktop：`eth_gasPrice` 887ms，`eth_chainId` + `eth_blockNumber` 887ms，`selection-orchestrator` aggregate3 890ms。
-- mobile：`eth_gasPrice` 879ms，`eth_chainId` + `eth_blockNumber` 879ms，`selection-orchestrator` aggregate3 882ms。
+- desktop：`eth_gasPrice` 875ms，`eth_chainId` + `eth_blockNumber` 875ms，`selection-orchestrator` aggregate3 878ms。
+- mobile：`eth_gasPrice` 894ms，`eth_chainId` + `eth_blockNumber` 894ms，`selection-orchestrator` aggregate3 896ms。
 
 结论：无已保存钱包冷启动时，`idle-gas-preload`、`rpc-selection` 和 `selection-orchestrator` 都已延后到首屏稳定后；首屏 500ms 内没有 BSC RPC。
 
@@ -83,7 +83,7 @@ RPC 明细：
 
 | 项目 | 目标 | 当前状态 |
 | --- | ---: | --- |
-| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 140.24KB gzip；已达到 `<= 142KB` 第一阶段目标，距离 `<= 140KB` 第二阶段目标约 0.24KB |
+| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 141.95KB gzip；仍达到 `<= 142KB` 第一阶段目标，距离 `<= 140KB` 第二阶段目标约 1.95KB |
 | 初始 CSS | `<= 30KB gzip` | 通过 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
 | 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 12.85KB |
@@ -123,6 +123,7 @@ RPC 明细：
 - 询价轮询按 1500ms 间隔运行，且只在页面可见、输入有效、状态满足时启用，避免后台浪费请求；当前 dev/build 高频路径由 mode direct aggregate3 编排，RouteFi amount-refresh 将 Handler 当前价与 RouteFi quote 合并为一次普通 `aggregate3`；授权读取使用 allowance readiness cache，approve receipt 确认后乐观写入 max allowance；交易后 hash/receipt 通过 1500ms debounce 合并为一次 `post-tx-refresh` aggregate3。
 - Swap 当前选择余额和关闭“节省 Gas”时的主动授权预检只作为 `swap-refresh` dirty 子任务执行；effect 只标记 key，不在 0ms 立即发链上请求，同一 key 在 1500ms tick 执行一次后不重复轮询。
 - 普通 Multicall3 读队列保留 16ms 合批窗口；这是 RPC 合并窗口，不是业务刷新周期，用来把同一 `swap-refresh` 周期内的 RouteFi quote、Handler 当前价、allowance / balance dirty item 合并为尽量少的 `aggregate3`。
+- `SwapPage` 大文件已按职责拆出 `useSelectionOrchestratorEffect()`、`useSwapRefreshEffect()`、`useInternalModeInitEffect()` 和 `useSwapSubmit()`；本项是可维护性拆分，不作为首屏体积硬收益，后续继续压缩 App chunk 时仍优先动态 import 或移出非首屏依赖。
 
 ## 维护规则
 
