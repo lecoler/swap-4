@@ -29,7 +29,6 @@ import {
   removeCustomToken,
   saveCustomToken,
 } from '../../../domains/tokens/custom-tokens';
-import { isCommonToken } from '../../../domains/tokens/common-tokens';
 import { applyTokenPairSelection } from '../../../domains/tokens/token-pair-selection';
 import { tokenKey } from '../../../domains/tokens/token-selector-model';
 import { buildTokenRegistry } from '../../../domains/tokens/token-registry';
@@ -43,13 +42,7 @@ import { SwapPanel } from '../../../components/SwapPanel';
 import { useLazyComponent } from '../../../hooks/useLazyComponent';
 import { buildTokenPricePollingCacheKey, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS } from '../../../hooks/useTokenPricePolling';
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
-import {
-  combinePairTax,
-  commonTokenTaxResult,
-  isHandlerTaxExcludedToken,
-  simulateHandlerTokenTaxes,
-  type HandlerTaxResult,
-} from '../../../domains/handler/handler-tax';
+import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import type { RefreshTaskHandle } from '../../../shared/scheduler/global-refresh-scheduler';
 import { getCachedPrices } from '../../../domains/market/price-cache';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
@@ -74,7 +67,6 @@ import {
   routeFiDisplayAmount,
   safeDecimalToUnits,
   toSourceQuoteSide,
-  unavailableHandlerTaxResult,
   uniqueHandlerTaxTokens,
   uniqueNonCommonHandlerTokens,
 } from './swap-page-helpers';
@@ -84,6 +76,7 @@ import { useSelectionOrchestratorEffect } from './use-selection-orchestrator-eff
 import { useSwapRefreshEffect } from './use-swap-refresh-effect';
 import { useInternalModeInitEffect } from './use-internal-mode-init-effect';
 import { useSwapSubmit } from './use-swap-submit';
+import { useHandlerTaxEffect } from './use-handler-tax-effect';
 import type {
   InternalModeInitState,
   SwapAsyncContext,
@@ -477,98 +470,10 @@ export function SwapPage(props: SwapPageProps) {
     setStatus,
   });
 
-  useEffect(() => {
-    if (!hasActiveAmount || !isPreviewFresh || !quoteResult || quoteResult.requestKey !== currentQuoteKey || !tokenIn || !tokenOut) {
-      handlerTaxRunKeyRef.current = '';
-      setHandlerTaxLoading(false);
-      setHandlerTaxDetails(null);
-      return undefined;
-    }
-    if (quoteResult.sourceId !== 'routefi') {
-      handlerTaxRunKeyRef.current = '';
-      setHandlerTaxLoading(false);
-      setHandlerTaxDetails(null);
-      return undefined;
-    }
-
-    const routeFiTargets = [tokenIn, tokenOut].filter(
-      (token, index, tokens): token is Token =>
-        Boolean(token) &&
-        !isCommonToken(token) &&
-        !isHandlerTaxExcludedToken(token) &&
-        tokens.findIndex((item) => item?.address.toLowerCase() === token.address.toLowerCase()) === index,
-    );
-    const taxExpectedOutReady = selectionTaxExpectedOutReadyKey === selectionTaxExpectedOutKey;
-    if (routeFiTargets.length && !taxExpectedOutReady) {
-      handlerTaxRunKeyRef.current = '';
-      setHandlerTaxLoading(false);
-      return undefined;
-    }
-
-    const taxRunKey = [
-      chainId,
-      wallet?.account?.toLowerCase() ?? '',
-      tokenIn.address.toLowerCase(),
-      tokenOut.address.toLowerCase(),
-      routeFiTargets.map((token) => token.address.toLowerCase()).sort().join(','),
-      taxExpectedOutReady ? selectionTaxExpectedOutKey : 'common-only',
-    ].join(':');
-    if (handlerTaxRunKeyRef.current === taxRunKey) return undefined;
-
-    let cancelled = false;
-    handlerTaxRunKeyRef.current = taxRunKey;
-    setHandlerTaxLoading(true);
-    const loadBatchTax = () =>
-      routeFiTargets.length
-        ? simulateHandlerTokenTaxes({
-            chainId,
-            tokenIn,
-            tokenOut,
-            targetTokens: routeFiTargets,
-            account: wallet?.account,
-            buyExpectedOutByToken:
-              selectionTaxExpectedOutReadyKey === selectionTaxExpectedOutKey ? selectionTaxExpectedOutByToken : undefined,
-          })
-        : Promise.resolve<Record<string, HandlerTaxResult>>({});
-
-    const resolveTokenTax = (token: Token, batchTaxPromise: Promise<Record<string, HandlerTaxResult>>): Promise<HandlerTaxResult> => {
-      const address = token.address.toLowerCase();
-      if (isCommonToken(token)) return Promise.resolve(commonTokenTaxResult());
-      if (isHandlerTaxExcludedToken(token)) return Promise.resolve(unavailableHandlerTaxResult());
-      return batchTaxPromise.then((result) => result[address] ?? unavailableHandlerTaxResult());
-    };
-
-    // 测税是展示参考；等待正式 RouteFi quote 稳定后，对上下币各取一次税，再展示综合损耗。
-    const timeout = window.setTimeout(() => {
-      const batchTaxPromise = loadBatchTax();
-      void Promise.all([resolveTokenTax(tokenIn, batchTaxPromise), resolveTokenTax(tokenOut, batchTaxPromise)])
-        .then(([tokenInTax, tokenOutTax]) => {
-          if (cancelled) return;
-          setHandlerTaxDetails(combinePairTax({ tokenInTax, tokenOutTax }));
-        })
-        .catch(() => {
-          if (cancelled) return;
-          setHandlerTaxDetails({
-            status: 'failed',
-            buyTaxBps: null,
-            sellTaxBps: null,
-            transferTaxBps: null,
-            failedStage: 0,
-            statusBits: 0,
-          });
-        })
-        .finally(() => {
-          if (!cancelled) setHandlerTaxLoading(false);
-        });
-    }, 300);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timeout);
-    };
-  }, [
+  useHandlerTaxEffect({
     chainId,
     currentQuoteKey,
+    handlerTaxRunKeyRef,
     hasActiveAmount,
     isPreviewFresh,
     quoteResult,
@@ -577,8 +482,10 @@ export function SwapPage(props: SwapPageProps) {
     selectionTaxExpectedOutReadyKey,
     tokenIn,
     tokenOut,
-    wallet?.account,
-  ]);
+    wallet,
+    setHandlerTaxDetails,
+    setHandlerTaxLoading,
+  });
 
   function updateSlippageBps(bps: number): void {
     const nextBps = clampSlippageBps(bps);

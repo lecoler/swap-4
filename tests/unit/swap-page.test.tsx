@@ -805,8 +805,13 @@ describe('SwapPage quote timing', () => {
       await vi.advanceTimersByTimeAsync(350);
     });
     await flushEffects();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await flushEffects();
 
     await waitFor(() => expect(container.textContent).toContain('税费检测（参考）'));
+    await waitFor(() => expect(container.textContent).toContain('买入6%'));
     expect(container.textContent).toContain('买入6%');
     expect(container.textContent).toContain('卖出6%');
     expect(container.textContent).toContain('转账0%');
