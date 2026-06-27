@@ -33,7 +33,7 @@
 | 默认滑点 | `100` bps |
 | 默认 deadline | `300` 秒 |
 
-前端配置里不要放 Registry、Adapter、QuoteModule、owner、keeper、私钥或 RPC key。
+前端配置里不要放 Registry、Adapter、QuoteModule、owner、keeper 或私钥。读取型 RPC 的额外节点和 NodeReal key 统一在 `src/config/node.ts` 按 `chainId` 管理；钱包交易仍走用户钱包 provider。
 
 ## Route ProtocolType 路径展示
 

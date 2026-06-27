@@ -1,4 +1,5 @@
 import { getChain } from '../../config/chains';
+import { getRpcNodeConfig } from '../../config/node';
 import { getNodeRealRpcUrl, type NodeRealTransport } from './nodereal';
 
 export type RpcEndpointKind = 'http' | 'wss' | 'injected';
@@ -11,13 +12,6 @@ export interface RpcEndpointConfig {
   source: RpcEndpointSource;
   label: string;
   url?: string;
-}
-
-function splitEnvList(value: string | undefined): string[] {
-  return (value ?? '')
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean);
 }
 
 function uniqueEndpoints(endpoints: RpcEndpointConfig[]): RpcEndpointConfig[] {
@@ -51,14 +45,14 @@ function buildNodeRealEndpoints(chainId: number, keys: string[], transports: Nod
 
 export function getConfiguredRpcEndpoints(chainId: number): RpcEndpointConfig[] {
   const chain = getChain(chainId);
-  const nodeRealKeys = splitEnvList(import.meta.env.VITE_BSC_NODEREAL_KEYS);
-  const httpUrls = splitEnvList(import.meta.env.VITE_BSC_RPC_HTTP_URLS);
-  const wssUrls = splitEnvList(import.meta.env.VITE_BSC_RPC_WSS_URLS);
-  const includeWss = import.meta.env.VITE_BSC_RPC_INCLUDE_WSS !== 'false';
+  const nodeConfig = getRpcNodeConfig(chainId);
+  const nodeRealTransports = nodeConfig.nodeRealTransports.filter(
+    (transport): transport is NodeRealTransport => transport === 'http' || transport === 'wss',
+  );
 
   const endpoints: RpcEndpointConfig[] = [
-    ...buildNodeRealEndpoints(chainId, nodeRealKeys, includeWss ? ['http', 'wss'] : ['http']),
-    ...httpUrls.map((url, index) => ({
+    ...buildNodeRealEndpoints(chainId, [...nodeConfig.nodeRealKeys], nodeRealTransports),
+    ...nodeConfig.httpUrls.map((url, index) => ({
       id: `configured:${chainId}:http:${index}`,
       chainId,
       kind: 'http' as const,
@@ -66,7 +60,7 @@ export function getConfiguredRpcEndpoints(chainId: number): RpcEndpointConfig[] 
       label: 'Configured HTTP',
       url,
     })),
-    ...wssUrls.map((url, index) => ({
+    ...nodeConfig.wssUrls.map((url, index) => ({
       id: `configured:${chainId}:wss:${index}`,
       chainId,
       kind: 'wss' as const,
@@ -84,6 +78,6 @@ export function getConfiguredRpcEndpoints(chainId: number): RpcEndpointConfig[] 
     })),
   ];
 
-  // RPC key 从 env 注入，源码只保留拼接规则；开发和生产可用不同 env 列表。
+  // 链级额外节点统一维护在 config/node.ts，便于后续按 chainId 扩展。
   return uniqueEndpoints(endpoints);
 }
