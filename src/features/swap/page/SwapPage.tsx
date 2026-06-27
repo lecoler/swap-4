@@ -27,7 +27,6 @@ import {
 import { buildPreviewRequest } from '../quote/quote-mapping';
 import { quoteSideFromEditedSide, type EditedSide } from '../core/quote-mode';
 import { resolveStoredTokenSelection, storeTokenSelection } from '../core/token-selection';
-import { resolveSeedAmount } from '../core/seed-amount';
 import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../../shared/settings/slippage';
 import type { SwapStatus } from '../tx/swap-machine';
 import {
@@ -67,8 +66,7 @@ import { globalRefreshScheduler, type RefreshTaskHandle } from '../../../shared/
 import { getCachedPrices, setCachedPrices } from '../../../domains/market/price-cache';
 import { logDevEvent } from '../../../shared/debug/dev-event-log';
 import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
-import { runSelectionOrchestrator, type SwapMode } from '../orchestration/swap-mode-orchestrator';
-import { buildRouteFiModeInitPlan, buildRouteFiSeedContext } from '../modes/routefi/routefi-mode-init';
+import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import { buildRouteFiAmountRefreshPlan } from '../modes/routefi/routefi-amount-refresh';
 import { buildRouteFiQuoteResultFromRaw } from '../../../domains/quotes/routefi-onchain-quote-source';
 import type { RouteFiOnchainQuoteResult } from '../../../domains/routefi/onchain/types';
@@ -103,7 +101,6 @@ import {
   sameSwapAsyncContext,
   sameSwapTokenAccountContext,
   sameTokenAddress,
-  scheduleSelectionOrchestratorIdle,
   toSourceQuoteSide,
   unavailableHandlerTaxResult,
   uniqueHandlerTaxTokens,
@@ -112,6 +109,7 @@ import {
 } from './swap-page-helpers';
 import { useTokenRisk } from './use-token-risk';
 import { usePostTxRefresh } from './use-post-tx-refresh';
+import { useSelectionOrchestratorEffect } from './use-selection-orchestrator-effect';
 import type {
   InternalModeInitState,
   SwapAsyncContext,
@@ -1141,132 +1139,32 @@ export function SwapPage(props: SwapPageProps) {
     setLastInternalQuoteResult(undefined);
   }, [chainId, tokenIn?.address, tokenOut?.address]);
 
-  useEffect(() => {
-    if (!tokenSelectionReady || !tokenIn || !tokenOut) return undefined;
-    const quoteSide = 'EXACT_INPUT' as const;
-    let cancelled = false;
-    setSelectionPoolKinds({});
-    setSelectionPoolKindReadyKey('');
-    setSelectionTaxExpectedOutByToken({});
-    setSelectionTaxExpectedOutReadyKey('');
-    const cancelWarmup = scheduleSelectionOrchestratorIdle(async () => {
-      if (document.visibilityState === 'hidden') return;
-      try {
-        const selection = await runSelectionOrchestrator({
-          chainId,
-          tokenIn,
-          tokenOut,
-          owner: wallet?.account,
-        });
-        if (cancelled) return;
-        setActiveSwapMode(selection.mode);
-        setActiveInternalMatch(selection.internalMatch);
-        if (!selection.internalMatch) setInternalModeInitState(undefined);
-        setInternalModeKind(isInternalSwapMode(selection.mode) ? selection.mode : undefined);
-        setSelectionPoolKinds(selection.poolKinds);
-        setSelectionPoolKindReadyKey(selectionPoolTypeKey);
-        if (selection.warning) setError(selection.warning);
-        const pay = selection.balances[tokenKey(tokenIn)]?.formatted;
-        const receive = selection.balances[tokenKey(tokenOut)]?.formatted;
-        if (pay !== undefined || receive !== undefined) {
-          setPayBalance(pay);
-          setReceiveBalance(receive);
-          if (balanceDirtyKey) balanceDirtyKeyRef.current = balanceDirtyKey;
-        }
-        if (selection.mode === 'routefi') {
-          const seedAmount = resolveSeedAmount(tokenIn);
-          const request = buildPreviewRequest({
-            chainId,
-            tokenIn,
-            tokenOut,
-            payAmount: seedAmount,
-            receiveAmount: '',
-            quoteSide,
-            slippageBps,
-            feeMode: 'FROM_INPUT',
-            feeConfigVersion: getChain(chainId).feeConfigVersion,
-          });
-          const quoteKey = buildQuoteCacheKey(request);
-          const initPlan = buildRouteFiModeInitPlan({
-            chainId,
-            tokenIn,
-            tokenOut,
-            seedAmount,
-            slippageBps,
-            feeConfigVersion: getChain(chainId).feeConfigVersion,
-            account: wallet?.account,
-          });
-          const init = await executeAggregateReadPlan({
-            chainId,
-            source: 'routefi:init',
-            plan: initPlan,
-          });
-          if (cancelled) return;
-          const nextExpectedOut: Record<string, bigint> = {};
-          for (const [id, value] of Object.entries(init.values)) {
-            if (!id.startsWith('handler.taxExpectedOut.')) continue;
-            const entry = value as { token?: Token; expectedOut?: bigint };
-            if (entry.token && entry.expectedOut && entry.expectedOut > 0n) {
-              nextExpectedOut[entry.token.address.toLowerCase()] = entry.expectedOut;
-            }
-          }
-          setSelectionTaxExpectedOutByToken(nextExpectedOut);
-          setSelectionTaxExpectedOutReadyKey(selectionTaxExpectedOutKey);
-          const rawSeed = init.values['routefi.seedQuote'] as RouteFiOnchainQuoteResult | undefined;
-          if (!activeAmountRef.current && rawSeed?.ok) {
-            const seedContext = buildRouteFiSeedContext({
-              chainId,
-              tokenIn,
-              tokenOut,
-              seedAmount,
-              slippageBps,
-              feeConfigVersion: getChain(chainId).feeConfigVersion,
-              account: wallet?.account,
-            });
-            const seedResult = buildRouteFiQuoteResultFromRaw({
-              context: seedContext,
-              requestKey: quoteKey,
-              quote: rawSeed,
-            });
-            const seedPreview = seedResult.preview;
-            if (seedPreview) {
-              const nextRate = buildQuoteRate(request, seedPreview, 'seed');
-              if (nextRate) setQuoteRate(nextRate);
-              setCachedPreview(quoteKey, seedPreview);
-              setSeedQuoteResult(undefined);
-            }
-          }
-        } else {
-          setSelectionTaxExpectedOutByToken({});
-          setSelectionTaxExpectedOutReadyKey('');
-        }
-      } catch (selectionError) {
-        if (!cancelled && !isAbortError(selectionError)) {
-          setActiveSwapMode('routefi');
-          setActiveInternalMatch(undefined);
-          setInternalModeInitState(undefined);
-          setSelectionPoolKinds({});
-          setSelectionPoolKindReadyKey(selectionPoolTypeKey);
-        }
-      }
-    });
-
-    return () => {
-      cancelled = true;
-      cancelWarmup();
-    };
-  }, [
+  useSelectionOrchestratorEffect({
     chainId,
-    selectionPoolTypeKey,
-    selectionPoolTypeTokens,
-    balanceDirtyKey,
-    selectionTaxExpectedOutKey,
-    selectionTaxTokens,
-    slippageBps,
     tokenIn,
     tokenOut,
+    owner: wallet?.account,
     tokenSelectionReady,
-  ]);
+    selectionPoolTypeKey,
+    selectionTaxExpectedOutKey,
+    balanceDirtyKey,
+    slippageBps,
+    activeAmountRef,
+    balanceDirtyKeyRef,
+    setActiveSwapMode,
+    setActiveInternalMatch,
+    setInternalModeInitState,
+    setInternalModeKind,
+    setSelectionPoolKinds,
+    setSelectionPoolKindReadyKey,
+    setSelectionTaxExpectedOutByToken,
+    setSelectionTaxExpectedOutReadyKey,
+    setError,
+    setPayBalance,
+    setReceiveBalance,
+    setQuoteRate,
+    setSeedQuoteResult,
+  });
 
   useEffect(() => {
     if (!internalModeInitKey || !activeInternalMatch || !isInternalSwapMode(activeSwapMode) || !tokenIn || !tokenOut) {
