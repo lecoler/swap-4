@@ -1,18 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { getChain, ZERO_ADDRESS } from '../../../config/chains';
+import { getChain } from '../../../config/chains';
 import { getEnv } from '../../../config/env';
 import { calculateUsdValuation, type ValuationResult } from '../../../domains/market/usd-valuation';
 import { formatOnChainError } from '../../../shared/errors/onchain-error';
 import type { GoPlusClient } from '../../../domains/risk/goplus';
 import { t } from '../../../shared/i18n';
 import { friendlyError } from '../../../domains/routefi/errors';
-import type { Address, FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
+import type { FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
 import type { RouteFiOnchainRoute } from '../../../domains/routefi/onchain/types';
 import { createDefaultQuoteSourceRegistry } from '../../../domains/quotes/default-quote-source-registry';
 import type { QuoteResult, QuoteSide as SourceQuoteSide } from '../../../domains/quotes/quote-source';
-import { findInternalRaisedToken } from '../../../domains/quotes/internal/internal-raised-tokens';
 import type { InternalPoolKind, InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
-import type { OpenFourRuntime } from '../../../domains/quotes/internal/openfour-mapper';
 import { requestQuoteFromRegistry } from '../../../domains/quotes/quote-polling';
 import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../../shared/amount';
 import { buildQuoteCacheKey, getCachedPreview, setCachedPreview } from '../quote/quote-cache';
@@ -63,11 +61,9 @@ import {
 } from '../../../domains/handler/handler-tax';
 import type { RefreshTaskHandle } from '../../../shared/scheduler/global-refresh-scheduler';
 import { getCachedPrices } from '../../../domains/market/price-cache';
-import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import { writeApprovedAllowanceFromTx } from '../tx/allowance-readiness';
 import { QUOTE_DEBOUNCE_MS } from './swap-page-constants';
-import { loadInternalMode } from './internal-mode-loaders';
 import {
   buildInternalModeInitKey,
   buildKnownHandlerPoolKinds,
@@ -76,9 +72,7 @@ import {
   getRouteFiRouteFromQuoteResult,
   hasPositiveDisplayAmount,
   initialTokenList,
-  internalRaisedMatches,
   isAbortError,
-  isInternalSwapMode,
   isNativeWrappedEquivalent,
   isPricePoolKindsReadyForSwap,
   missingMetadataAddresses,
@@ -89,22 +83,20 @@ import {
   previewOutput,
   refreshTokenFromList,
   resolveDefaultOppositeToken,
-  resolveDisplayedInternalRaisedAddress,
   resolveQuoteReadyStatus,
   routeFiDisplayAmount,
   safeDecimalToUnits,
   sameSwapAsyncContext,
-  sameTokenAddress,
   toSourceQuoteSide,
   unavailableHandlerTaxResult,
   uniqueHandlerTaxTokens,
   uniqueNonCommonHandlerTokens,
-  writeInternalInitAllowance,
 } from './swap-page-helpers';
 import { useTokenRisk } from './use-token-risk';
 import { usePostTxRefresh } from './use-post-tx-refresh';
 import { useSelectionOrchestratorEffect } from './use-selection-orchestrator-effect';
 import { useSwapRefreshEffect } from './use-swap-refresh-effect';
+import { useInternalModeInitEffect } from './use-internal-mode-init-effect';
 import type {
   InternalModeInitState,
   SwapAsyncContext,
@@ -160,34 +152,6 @@ async function buildFinalQuoteForSource(input: {
     inputToken: input.inputToken,
     account: input.account,
   });
-}
-
-async function resolveRaisedToken(
-  chainId: number,
-  kind: InternalPoolKind,
-  address: string,
-  tokens: Token[],
-): Promise<Token | undefined> {
-  const existing = tokens.find((token) => sameTokenAddress(token.address, address));
-  if (existing) return existing;
-  const raised = findInternalRaisedToken(kind, address);
-  if (!raised) {
-    if (kind !== 'openfour' || sameTokenAddress(address, ZERO_ADDRESS)) return undefined;
-    try {
-      const { resolveTokenMetadata } = await import('../../../domains/tokens/token-metadata');
-      return await resolveTokenMetadata(chainId, address, { knownTokens: tokens });
-    } catch {
-      return undefined;
-    }
-  }
-  const chain = getChain(chainId);
-  return {
-    chainId,
-    address: raised.address,
-    symbol: raised.symbol,
-    name: sameTokenAddress(raised.address, ZERO_ADDRESS) ? chain.nativeCurrency.name : raised.symbol,
-    decimals: raised.decimals,
-  };
 }
 
 export function SwapPage(props: SwapPageProps) {
@@ -744,135 +708,26 @@ export function SwapPage(props: SwapPageProps) {
     setSeedQuoteResult,
   });
 
-  useEffect(() => {
-    if (!internalModeInitKey || !activeInternalMatch || !isInternalSwapMode(activeSwapMode) || !tokenIn || !tokenOut) {
-      if (!isInternalSwapMode(activeSwapMode)) setInternalModeInitState(undefined);
-      return undefined;
-    }
-
-    let cancelled = false;
-    setInternalModeInitState(undefined);
-    const mode = activeSwapMode;
-    const match = activeInternalMatch;
-
-    const runInternalInit = async () => {
-      try {
-        const loadedMode = await loadInternalMode(mode);
-        if (cancelled) return;
-        const plan = loadedMode.kind === 'fourmeme'
-          ? loadedMode.module.buildFourMemeInitPlan({
-              chainId,
-              match,
-              owner: wallet?.account,
-              inputTokenAddress: tokenIn.address,
-            })
-          : loadedMode.kind === 'flap'
-            ? loadedMode.module.buildFlapInitPlan({
-                chainId,
-                match,
-                owner: wallet?.account,
-                inputTokenAddress: tokenIn.address,
-              })
-            : loadedMode.module.buildOpenFourInitPlan({
-                chainId,
-                match,
-                owner: wallet?.account,
-                inputTokenAddress: tokenIn.address,
-              });
-        const init = await executeAggregateReadPlan({
-          chainId,
-          source: `${mode}:init`,
-          plan,
-        });
-        if (cancelled) return;
-        let flapQuoteTokenAddress: Address | undefined;
-        let openFourRuntime: OpenFourRuntime | undefined;
-        let actualRaisedAddress: Address | undefined;
-        if (mode === 'fourmeme') {
-          const tokenInfo = init.values['fourmeme.tokenInfo'] as readonly unknown[] | undefined;
-          actualRaisedAddress = tokenInfo?.[1] as Address | undefined;
-        }
-        if (loadedMode.kind === 'flap') {
-          flapQuoteTokenAddress = loadedMode.module.getFlapQuoteTokenAddressFromValue({
-            match,
-            value: init.values['flap.getTokenV7'],
-          });
-          actualRaisedAddress = flapQuoteTokenAddress;
-        }
-        if (loadedMode.kind === 'openfour') {
-          const openFour = loadedMode.module.buildOpenFourInitContextFromAggregate(init.values);
-          if (!openFour.runtime?.exists || !openFour.runtime.quoteAsset) throw new Error(t('swap.openfourNotMatched'));
-          openFourRuntime = openFour.runtime;
-          actualRaisedAddress = openFour.runtime.quoteAsset;
-        }
-
-        const selectedRaisedToken = match.isSell ? tokenOut : tokenIn;
-        if (actualRaisedAddress && !internalRaisedMatches(chainId, actualRaisedAddress, selectedRaisedToken)) {
-          const displayedRaisedAddress = resolveDisplayedInternalRaisedAddress(chainId, actualRaisedAddress, selectedRaisedToken);
-          const raisedToken = displayedRaisedAddress
-            ? await resolveRaisedToken(chainId, mode, displayedRaisedAddress, tokens)
-            : undefined;
-          if (!cancelled && raisedToken) {
-            resetQuoteAfterTokenChange();
-            setTokens((current) =>
-              current.some((token) => sameTokenAddress(token.address, raisedToken.address)) ? current : [...current, raisedToken],
-            );
-            if (match.isSell) setTokenOut(raisedToken);
-            else setTokenIn(raisedToken);
-            return;
-          }
-        }
-
-        const normalizedMatch: InternalPoolMatch = {
-          ...match,
-          raisedTokenAddress: resolveDisplayedInternalRaisedAddress(chainId, actualRaisedAddress, selectedRaisedToken) ?? match.raisedTokenAddress,
-        };
-        writeInternalInitAllowance({
-          chainId,
-          mode,
-          token: tokenIn,
-          owner: wallet?.account,
-          resultItems: init.items,
-          values: init.values,
-        });
-
-        const nextState: InternalModeInitState = { key: internalModeInitKey, match: normalizedMatch };
-        if (mode === 'flap') nextState.flapQuoteTokenAddress = flapQuoteTokenAddress;
-        if (mode === 'openfour') nextState.openFourRuntime = openFourRuntime;
-        if (
-          activeInternalMatch?.kind !== normalizedMatch.kind ||
-          !sameTokenAddress(activeInternalMatch?.mainTokenAddress, normalizedMatch.mainTokenAddress) ||
-          !sameTokenAddress(activeInternalMatch?.raisedTokenAddress, normalizedMatch.raisedTokenAddress) ||
-          activeInternalMatch?.isSell !== normalizedMatch.isSell
-        ) {
-          setActiveInternalMatch(normalizedMatch);
-        }
-        setInternalModeInitState(nextState);
-        if (activeAmountRef.current && swapRefreshHandleRef.current) {
-          swapRefreshHandleRef.current.runNow();
-        }
-      } catch (initError) {
-        if (cancelled) return;
-        setInternalModeInitState(undefined);
-        setQuoteBlockingMessage(friendlyError(initError));
-        setStatus('quoteUnavailable');
-      }
-    };
-
-    void runInternalInit();
-    return () => {
-      cancelled = true;
-    };
-  }, [
+  useInternalModeInitEffect({
     activeInternalMatch,
     activeSwapMode,
     chainId,
     internalModeInitKey,
+    owner: wallet?.account,
     tokenIn,
     tokenOut,
     tokens,
-    wallet?.account,
-  ]);
+    activeAmountRef,
+    swapRefreshHandleRef,
+    resetQuoteAfterTokenChange,
+    setActiveInternalMatch,
+    setInternalModeInitState,
+    setQuoteBlockingMessage,
+    setStatus,
+    setTokenIn,
+    setTokenOut,
+    setTokens,
+  });
 
   useEffect(() => {
     setFinalQuote(undefined);
