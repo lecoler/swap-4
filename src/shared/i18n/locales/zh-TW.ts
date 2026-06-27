@@ -92,6 +92,7 @@ export const zhTW: LocaleMessages = {
   "Collect Yield": "領取收益",
   "Clean Position": "清理倉位",
   "On-chain Request Failed": "鏈上請求失敗",
+  "Transaction module failed to load. Please retry.": "交易模組載入失敗，請重試。",
   "K-Line": "K線",
   "Open K-line chart": "打開K線圖",
   "Close K-line chart": "關閉K線圖",
