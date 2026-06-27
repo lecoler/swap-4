@@ -3,7 +3,7 @@ import { getChain, ZERO_ADDRESS } from '../../../config/chains';
 import { getEnv } from '../../../config/env';
 import { calculateUsdValuation, type ValuationResult } from '../../../domains/market/usd-valuation';
 import { formatOnChainError } from '../../../shared/errors/onchain-error';
-import { GoPlusClient } from '../../../domains/risk/goplus';
+import type { GoPlusClient } from '../../../domains/risk/goplus';
 import { t } from '../../../shared/i18n';
 import { friendlyError } from '../../../domains/routefi/errors';
 import type { Address, FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
@@ -121,10 +121,8 @@ import type {
 
 export { isPricePoolKindsReadyForSwap } from './swap-page-helpers';
 
-const env = getEnv();
 const quoteRegistry = createDefaultQuoteSourceRegistry();
 const handlerPriceClient = new HandlerTokenPriceClient();
-const goPlus = new GoPlusClient(env.riskApiBaseUrl);
 
 const loadTokenSelector = () => import('../../../components/TokenSelector').then((module) => module.TokenSelector);
 const loadManageTokensDialog = () => import('../../../components/ManageTokensDialog').then((module) => module.ManageTokensDialog);
@@ -266,8 +264,18 @@ export function SwapPage(props: SwapPageProps) {
   const [priceRefreshKey, setPriceRefreshKey] = useState(0);
   const [handlerTaxDetails, setHandlerTaxDetails] = useState<HandlerTaxResult | null>(null);
   const [handlerTaxLoading, setHandlerTaxLoading] = useState(false);
-  const { risk: tokenInRisk, loading: tokenInRiskLoading } = useTokenRisk({ chainId, token: tokenIn, client: goPlus });
-  const { risk: tokenOutRisk, loading: tokenOutRiskLoading } = useTokenRisk({ chainId, token: tokenOut, client: goPlus });
+  const goPlusPromiseRef = useRef<Promise<GoPlusClient>>();
+  const getGoPlusClient = useMemo(
+    () => async () => {
+      goPlusPromiseRef.current ??= import('../../../domains/risk/goplus').then(({ GoPlusClient }) => {
+        return new GoPlusClient(getEnv().riskApiBaseUrl);
+      });
+      return goPlusPromiseRef.current;
+    },
+    [],
+  );
+  const { risk: tokenInRisk, loading: tokenInRiskLoading } = useTokenRisk({ chainId, token: tokenIn, getClient: getGoPlusClient });
+  const { risk: tokenOutRisk, loading: tokenOutRiskLoading } = useTokenRisk({ chainId, token: tokenOut, getClient: getGoPlusClient });
   const [error, setError] = useState('');
   const [quoteBlockingMessage, setQuoteBlockingMessage] = useState('');
   const [payBalance, setPayBalance] = useState<string>();

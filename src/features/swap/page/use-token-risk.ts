@@ -10,7 +10,7 @@ import { nativeTokenRisk } from './swap-page-helpers';
 export function useTokenRisk(input: {
   chainId: number;
   token?: Token;
-  client: GoPlusClient;
+  getClient: () => Promise<GoPlusClient>;
 }): {
   risk: TokenRiskSummary | undefined;
   loading: boolean;
@@ -23,20 +23,22 @@ export function useTokenRisk(input: {
     setRisk(undefined);
     setLoading(false);
     if (!input.token) return;
-    if (isCommonToken(input.token)) return;
-    if (input.token.address.toLowerCase() === ZERO_ADDRESS) {
+    const token = input.token;
+    if (isCommonToken(token)) return;
+    if (token.address.toLowerCase() === ZERO_ADDRESS) {
       setRisk(nativeTokenRisk());
       return;
     }
-    const riskKey = buildRiskCacheKey(input.chainId, input.token.address);
+    const riskKey = buildRiskCacheKey(input.chainId, token.address);
     const cachedRisk = getCachedRisk(riskKey);
     if (cachedRisk !== undefined) {
       setRisk(summarizeTokenRisk(cachedRisk));
       return;
     }
     setLoading(true);
-    input.client
-      .getTokenSecurity(input.chainId, input.token.address)
+    input
+      .getClient()
+      .then((client) => client.getTokenSecurity(input.chainId, token.address))
       .then((payload) => {
         setCachedRisk(riskKey, payload);
         if (!ignore) setRisk(summarizeTokenRisk(payload));
@@ -50,7 +52,7 @@ export function useTokenRisk(input: {
     return () => {
       ignore = true;
     };
-  }, [input.chainId, input.token, input.client]);
+  }, [input.chainId, input.token, input.getClient]);
 
   return { risk, loading };
 }
