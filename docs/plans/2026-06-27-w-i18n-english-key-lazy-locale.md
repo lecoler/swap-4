@@ -188,6 +188,7 @@ it('uses navigator language when locale is not cached', () => {
   expect(getStoredLocale(storage, 'zh-CN')).toBe('zh-CN');
   expect(getStoredLocale(storage, 'zh-TW')).toBe('zh-TW');
   expect(getStoredLocale(storage, 'en-US')).toBe('en-US');
+  // en-US here means key-only English display mode, not an English locale pack.
   expect(getStoredLocale(storage, 'ja-JP')).toBe('en-US');
 });
 ```
@@ -212,6 +213,7 @@ Do not commit failing tests alone unless this task is paired with Task 2 in the 
 
 - Modify: `src/shared/i18n/index.ts`
 - Create: `src/shared/i18n/types.ts`
+- Create: `src/shared/i18n/message-store.ts`
 - Test: `tests/unit/i18n.test.ts`
 
 **Step 1: Create shared i18n types**
@@ -235,11 +237,13 @@ import { zhCN } from './locales/zh-CN';
 import { zhTW } from './locales/zh-TW';
 ```
 
-Replace `resources` with loaded message cache:
+Create `src/shared/i18n/message-store.ts` and move runtime message storage into it:
 
 ```ts
 const loadedMessages: Partial<Record<Locale, LocaleMessages>> = {};
 ```
+
+`index.ts` should call this message store for lookup and test helpers. Keep storage outside `index.ts` so `locale-loader.ts` does not need to import from `index.ts`, avoiding a circular dependency once dynamic loading is added.
 
 **Step 3: Implement English-key fallback**
 
@@ -256,17 +260,15 @@ export function t(key: string, params?: Record<string, string | number>, locale 
 
 **Step 4: Add test helpers**
 
-Export test helpers guarded by naming convention:
+Export test helpers from `index.ts`, but implement them through `message-store.ts`:
 
 ```ts
 export function setLocaleMessagesForTests(locale: Locale, messages: LocaleMessages): void {
-  loadedMessages[locale] = messages;
+  setLocaleMessages(locale, messages);
 }
 
 export function clearLoadedLocaleMessagesForTests(): void {
-  for (const locale of Object.keys(loadedMessages) as Locale[]) {
-    delete loadedMessages[locale];
-  }
+  clearLocaleMessages();
 }
 ```
 
@@ -295,6 +297,7 @@ git commit -m "refactor: support english i18n keys"
 
 - Create: `src/shared/i18n/locale-loader.ts`
 - Modify: `src/shared/i18n/index.ts`
+- Modify: `src/shared/i18n/message-store.ts`
 - Test: `tests/unit/i18n.test.ts`
 
 **Step 1: Add failing tests**
@@ -319,7 +322,7 @@ Create `src/shared/i18n/locale-loader.ts`:
 
 ```ts
 import type { Locale, LocaleMessages } from './types';
-import { setLocaleMessages } from './index';
+import { setLocaleMessages } from './message-store';
 
 const loaders: Partial<Record<Locale, () => Promise<{ default?: LocaleMessages; messages?: LocaleMessages }>>> = {
   'zh-CN': () => import('./locales/zh-CN').then((module) => ({ messages: module.zhCN })),
@@ -353,7 +356,7 @@ export function loadLocaleMessages(locale: Locale): Promise<void> {
 }
 ```
 
-`setLocaleMessages()` should be exported from `index.ts` as an internal runtime helper.
+`setLocaleMessages()` should live in `message-store.ts`. Do not import `index.ts` from `locale-loader.ts`; otherwise `index.ts -> locale-loader.ts -> index.ts` can become a circular runtime dependency when AppShell imports both.
 
 **Step 3: Run tests**
 
@@ -518,7 +521,18 @@ const RISK_INDICATOR_TEXT = {
 t(RISK_INDICATOR_TEXT[severity ?? 'unknown'])
 ```
 
-**Step 5: Run focused tests**
+**Step 5: Migrate by area, not as one large edit**
+
+执行时按以下顺序分批迁移并分别跑相关测试，避免一次性修改所有 call site 后难以定位问题：
+
+1. `src/app` / `src/components` / `src/shared`：Header、弹层、通用组件。
+2. `src/features/swap`：Swap 表单、交易详情、错误提示、内盘/RouteFi 文案。
+3. `src/features/liquidity`：添加/管理流动性、V2/V3 文案。
+4. `src/domains` 中仍直接暴露给 UI 的错误文案或 helper map。
+
+每批迁移后都运行对应 focused tests，再继续下一批。
+
+**Step 6: Run focused tests**
 
 Run:
 
@@ -528,7 +542,7 @@ pnpm vitest run tests/unit/i18n.test.ts tests/unit/app-header.test.tsx tests/uni
 
 Expected: PASS after all affected expectations are updated.
 
-**Step 6: Commit**
+**Step 7: Commit**
 
 ```bash
 git add src tests/unit
@@ -623,6 +637,10 @@ Use the project’s existing idle helper if it fits without coupling i18n to RPC
 
 ```ts
 export function requestLocaleLoadIdleCallback(task: () => void): () => void {
+  if (typeof window === 'undefined') {
+    task();
+    return () => undefined;
+  }
   if ('requestIdleCallback' in window) {
     const id = window.requestIdleCallback(task, { timeout: 1000 });
     return () => window.cancelIdleCallback?.(id);
