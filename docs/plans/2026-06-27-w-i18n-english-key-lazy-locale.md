@@ -4,7 +4,7 @@
 
 **Goal:** 将国际化从“首屏静态加载全部语言包”改为“英文展示文案即 key，首屏不主动加载任何语言包，空闲后再加载目标语言包”，并保留首次启动无缓存时读取 `navigator.language` 决定目标语言。
 
-**Architecture:** 英文不再作为语言包存在，`t('Connect Wallet')` 在任何语言包未加载时直接返回 key 内容，也就是英文展示文案。首屏初始化只解析目标 locale：先读 `w.locale` 缓存，无缓存再读 `navigator.language`，不支持的浏览器语言回退到 `en-US`；首屏渲染期间不主动加载 `zh-CN` / `zh-TW`，等首屏稳定/空闲后再 dynamic import 目标语言包并触发 rerender。
+**Architecture:** 英文不再作为语言包存在，`t('Connect Wallet')` 在任何语言包未加载时直接返回 key 内容，也就是英文展示文案。首屏初始化只解析目标 locale：先读 `w.locale` 缓存，无缓存再读 `navigator.language`；如果浏览器语言不在项目支持范围内，则进入 key-only 英文显示模式，不加载额外语言包。首屏渲染期间不主动加载 `zh-CN` / `zh-TW`，等首屏稳定/空闲后再 dynamic import 目标语言包并触发 rerender。
 
 **Tech Stack:** Preact, TypeScript, Vite dynamic import, Vitest, existing `src/shared/i18n`, existing idle scheduling utilities where appropriate.
 
@@ -33,6 +33,7 @@ src/shared/i18n/index.ts
 ## 2. Target Behavior
 
 1. `en-US` 不再有语言包文件。
+   - 后续代码里仍可保留 `en-US` 作为 locale 值和语言选择项，但它只表示 key-only 英文显示模式，不表示存在 `en-US` locale pack。
 2. 英文展示文案就是 key，例如：
 
 ```ts
@@ -48,10 +49,10 @@ if localStorage['w.locale'] is supported:
 else:
   use navigator.language
   if navigator.language not in ['zh-CN', 'zh-TW', 'en-US']:
-    fallback to en-US
+    use key-only English display and load no locale pack
 ```
 
-4. 如果目标语言是 `en-US`：
+4. 如果目标语言是 `en-US` 或不支持的浏览器语言：
    - 不加载任何 locale chunk。
    - 所有 `t()` 直接返回英文 key。
 5. 如果目标语言是 `zh-CN` / `zh-TW`：
@@ -603,7 +604,7 @@ During AppShell initialization:
 
 1. Use stored `w.locale` if valid.
 2. If no stored locale exists, read `navigator.language`.
-3. If `navigator.language` is unsupported, resolve `en-US`.
+3. If `navigator.language` is unsupported, use key-only English display and do not load any locale pack.
 4. Do not call `loadLocaleMessages()` during this initial render path.
 
 **Step 3: Schedule target locale after first screen idle**
@@ -837,7 +838,7 @@ Expected:
 3. No static `en-US` locale import remains.
 4. No old semantic i18n keys remain in code call sites, except documentation/archive files.
 5. `navigator.language` is still used for first launch when no cached locale exists.
-6. Unsupported browser language still falls back to `en-US` and loads no locale chunk.
+6. Unsupported browser language stays in key-only English display mode and loads no locale chunk.
 7. Chinese and Traditional Chinese locale payloads are not embedded in `App-*.js`.
 
 ## 16. Rollback Plan
