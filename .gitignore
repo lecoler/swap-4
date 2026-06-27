@@ -1,6 +1,7 @@
 .idea/
 .worktrees/
 .playwright-mcp/
+.tmp/
 node_modules/
 dist/
 coverage/

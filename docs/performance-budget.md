@@ -49,6 +49,18 @@
 | `assets/v3-auto-amounts-*.js` | 0.60KB | V3 总预算/双币数量自动拆分计算，输入时按需加载 |
 | `assets/ticks-*.js` | 0.95KB | V3 TickMath 与 liquidity 金额换算，协议 adapter 或 V3 自动金额需要时加载 |
 
+## 首屏测量方法
+
+本地首屏回归使用固定 preview + Playwright 脚本测量：
+
+```bash
+pnpm run build
+pnpm exec vite preview --host 127.0.0.1 --port 4173
+pnpm run measure:first-screen
+```
+
+脚本输出 `.tmp/first-screen-load-latest.json`，该文件只用于本地对比，不提交到 git。
+
 ## 预算目标
 
 | 项目 | 目标 | 当前状态 |

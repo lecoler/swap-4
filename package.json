@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0",
+    "measure:first-screen": "node scripts/measure-first-screen.mjs",
     "test": "pnpm run test:unit",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
