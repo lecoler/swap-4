@@ -34,7 +34,7 @@
 | 普通链上读取合批 | `queueReadMulticall()` / `readMulticall()` / `executeAggregateReadPlan()` | 不要为 RouteFi quote、Handler 现价、allowance、selection、内盘 init/amount-refresh 等普通读取单独发多个 `readContract`，除非测试注入或协议限制明确要求 |
 | 带 value 的测税合批 | `valueMulticall()` | 不要把 `simulateTokenTaxes` 塞进普通 `aggregate3`；测税需要 `aggregate3Value` 和显式 `0.001 BNB` value |
 | RPC 节点选择 | `getRpcNodeConfig()` / `startRpcSelection()` / `createPublicReadClient()` | 不要在业务模块内临时 new public client、自行测速，或通过 env / `chains.ts` 分散维护链级 RPC 节点；普通 HTTP/WSS URL 节点和 NodeReal key 统一放在 `src/config/node.ts`，每个 NodeReal key 单独声明支持的 transport，`http` 表示 HTTPS JSON-RPC，钱包交易仍走钱包 provider；无已保存钱包的冷启动测速由 `AppShell` delayed idle 调度，已保存钱包恢复仍立即执行 |
-| 国际化默认语言 | `src/shared/i18n` 的 `getStoredLocale()` / `initLocale()` | 不要在业务组件内自行读取 `navigator.language` 或硬编码默认中文；首次启动无 `w.locale` 缓存时按 `navigator.language` 匹配 `zh-CN` / `zh-TW` / `en-US`，不支持的语言统一回退 `en-US` |
+| 国际化默认语言 | `src/shared/i18n` 的 `getStoredLocale()` / `initLocale()` / `loadLocaleMessages()` | 不要在业务组件内自行读取 `navigator.language` 或硬编码默认中文；英文展示文案即 key，`en-US` 不维护语言包；首次启动无 `w.locale` 缓存时按 `navigator.language` 匹配 `zh-CN` / `zh-TW` / `en-US`，不支持时进入 key-only 英文显示并不加载额外语言包；非英文语言包只能通过 dynamic import 在首屏稳定/空闲后加载 |
 | Handler 池子/价格/税 | `detectHandlerPoolTypes()`、`getHandlerTokenPrices()`、`simulateHandlerTokenTaxes()` | 不要恢复前端 owner/token0/token1/getReserves/slot0/liquidity 作为池子类型判断；普通 Swap 当前价和测税都走 Handler |
 | Swap 按钮和提交状态 | `resolveSubmitState()`、`SwapPanel` | 不要在页面内复制主按钮禁用文案、阻断原因和 preview loading 规则 |
 | 交易通知和历史 | `notifyTxSubmitted()` / `notifyTx()`、`saveTradeRecord()` | 不要每个页面单独实现 toast、hash 复制、区块浏览器跳转或本地历史存储 |
@@ -84,6 +84,7 @@
 | `useSwapRefreshEffect` | `src/features/swap/page/use-swap-refresh-effect.ts` | `swap-refresh` scheduler 任务，负责 RouteFi / 内盘 amount-refresh aggregate3、Handler price、余额 dirty 和授权预检 dirty 子任务 | 必须保持 `globalRefreshScheduler`、skip in-flight、stale guard 和 pending run key，不新增页面级轮询 |
 | `useInternalModeInitEffect` | `src/features/swap/page/use-internal-mode-init-effect.ts` | FourMeme / Flap / OpenFour init aggregate3、募集币校正、allowance cache 写入和 init 后补触发 amount-refresh | 内盘 init 逻辑集中维护；不要在页面内恢复内盘 mode builder 静态 import |
 | `useSwapSubmit` | `src/features/swap/page/use-swap-submit.ts` | Swap 提交链路：连接钱包、切链、提交前可执行 quote、final quote、approve/swap/EIP-5792、交易通知、交易历史和 post-tx refresh | 提交错误和交易通知统一在这里处理；页面只传当前状态和 setters |
+| Swap runtime chunks | `swap-submit-runtime.ts`、`handler-tax-runtime.ts`、`selection-orchestrator-runtime.ts`、`swap-refresh-runtime.ts` | 首屏不执行的提交、测税、选币总事件和高频刷新重逻辑 | hook 文件只保留轻量生命周期壳和 dynamic import promise cache；不要把这些 runtime 重新静态 import 回 `SwapPage` 或首屏模块 |
 | `useTokenRisk` | `src/features/swap/page/use-token-risk.ts` | GoPlus 风险读取、cache 复用、loading 状态 | 只处理单 token 风险，不耦合 Swap 提交；入参使用 `getClient()`，常用代币、native token、cache hit 都不得加载 GoPlus client |
 | `usePostTxRefresh` | `src/features/swap/page/use-post-tx-refresh.ts` | swap hash/receipt 后 1500ms debounce，触发余额和可选 Handler price 刷新 | 复用 `post-tx-refresh` direct aggregate3，不读 quote / allowance |
 

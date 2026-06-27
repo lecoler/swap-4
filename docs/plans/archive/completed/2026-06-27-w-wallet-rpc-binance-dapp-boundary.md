@@ -10,6 +10,17 @@
 
 ---
 
+## 执行结果
+
+状态：已执行完成。
+
+- 已提交：`b507fee refactor: separate wallet provider from read rpc`。
+- 普通链上读取统一走内置 RPC runtime，不再把钱包 provider 作为普通 read RPC endpoint 参与测速或 fallback。
+- 钱包 provider 只负责连接、账号/链状态、`eth_gasPrice`、切链、签名、发交易和钱包能力。
+- 内置 RPC client 按 `chainId + endpoint signature` 复用，避免 feature 内重复创建 public client / fallback transport。
+- Binance App DApp Browser 使用官方 `window.binancew3w.ethereum`；不保留 `window.BinanceChain` 等未确认旧 namespace。
+- 当前支持钱包按官方文档或 EIP-1193/EIP-6963 标准接入，无法确认官方文档的专用 namespace 不作为独立钱包入口。
+
 ## 1. 背景和结论
 
 当前项目已经有相对统一的内置 RPC 管理链路：

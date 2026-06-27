@@ -6,15 +6,16 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-06-27-w-i18n-english-key-lazy-locale.md` | 待执行 | 将国际化改为英文展示文案即 key：`en-US` 不再维护语言包，首屏不主动加载任何语言包而是直接显示 key 内容；首次启动仍按缓存优先、无缓存读取 `navigator.language`，目标为 `zh-CN` / `zh-TW` 时等首屏稳定/空闲后再动态加载对应语言包，以减少语言包增长对首屏主包的影响。 |
-| `2026-06-27-w-wallet-rpc-binance-dapp-boundary.md` | 待执行 | 梳理钱包 provider 与内置 RPC 的边界：普通链上查询只走 `config/node.ts` 内置 RPC，钱包 provider 仅负责连接、账号/链状态、`eth_gasPrice`、切链、签名、发交易和钱包能力；要求全局只复用一个 active wallet 实例和一个共享内置 RPC runtime，避免 feature 内重新检测/缓存 provider 或自行创建 public client/fallback transport；同时要求当前钱包支持全部按最新官方文档或 EIP-1193/EIP-6963 标准接入，针对 Binance 交易所 App 内 DApp Browser 上架环境严格使用 `window.binancew3w.ethereum`，移除旧 namespace / 旧 SDK / 未确认官方入口和 injected provider 普通 RPC selection，并补 Binance 上架自测 checklist。 |
-| `2026-06-27-w-swap-first-screen-runtime-code-splitting.md` | 待执行 | 继续优化 Swap 首屏主包：将交易提交、Handler tax、selection orchestrator 重逻辑、swap-refresh 重逻辑和 helper 依赖岛改为按需 runtime 加载，目标把 `App` chunk 从 `141.95KB gzip` 压到 `<= 140KB`，并保持首屏 500ms 内 BSC RPC 为 0。 |
+| 无 | 当前没有已确认要立即执行的计划 | - |
 
 ## 已完成 / 废弃归档计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `archive/completed/2026-06-27-w-first-screen-load-follow-up-optimization.md` | 已执行完成 | 已新增首屏测量脚本，新增 delayed idle scheduler，延后 gas preload、selection orchestrator 和无已保存钱包冷启动的 rpc-selection；FourMeme/Flap/OpenFour mode builder、QuoteDetails 和 GoPlus client 已按需加载；`SwapPage` 已按职责拆出 selection orchestrator、swap-refresh、internal mode init 和 submit hooks。当前 `App` chunk 为 141.95KB gzip，仍低于 142KB 第一阶段目标，首屏 500ms 内 BSC RPC 为 0。 |
+| `archive/completed/2026-06-27-w-swap-first-screen-runtime-code-splitting.md` | 已执行完成 | 已将 Swap 提交、Handler tax effect、selection orchestrator runtime、swap-refresh runtime 和 helper 依赖岛拆成按需 chunk；`App` chunk 从 141.95KB gzip 降至 121.83KB gzip，首屏 500ms 内 BSC RPC 继续为 0。 |
+| `archive/completed/2026-06-27-w-i18n-english-key-lazy-locale.md` | 已执行完成 | 已移除 `en-US` 语言包，改为英文展示文案即 key；`zh-CN` / `zh-TW` 语言包通过 dynamic import 在首屏稳定/空闲后加载，首次启动无缓存仍读取 `navigator.language`，不支持语言不加载额外语言包。 |
+| `archive/completed/2026-06-27-w-wallet-rpc-binance-dapp-boundary.md` | 已执行完成 | 已分离钱包 provider 与内置 RPC：普通读取走统一内置 RPC runtime，钱包 provider 只负责连接、账号/链状态、gas、切链、签名、发交易和能力读取；Binance App DApp Browser 使用官方 `window.binancew3w.ethereum`，不保留旧 namespace。 |
+| `archive/completed/2026-06-27-w-first-screen-load-follow-up-optimization.md` | 已执行完成 | 已新增首屏测量脚本，新增 delayed idle scheduler，延后当时的 gas preload、selection orchestrator 和无已保存钱包冷启动的 rpc-selection；FourMeme/Flap/OpenFour mode builder、QuoteDetails 和 GoPlus client 已按需加载；`SwapPage` 已按职责拆出 selection orchestrator、swap-refresh、internal mode init 和 submit hooks。该阶段 `App` chunk 为 141.95KB gzip，首屏 500ms 内 BSC RPC 为 0；最新体积以本索引上方 runtime code splitting 计划和 `docs/performance-budget.md` 为准。 |
 | `archive/completed/2026-06-27-w-src-structure-cleanup.md` | 已执行完成 | 已将 `src` 整理为 `app / components / config / domains / features / hooks / pages / shared / styles` 等分层，Swap/Liquidity 进入 feature 边界，`tests/unit` 承接单元测试并继续被 TypeScript/Vitest 覆盖；`SwapPage` 已抽出常量、类型、纯 helper、token risk、post-tx refresh、selection orchestrator、swap-refresh、internal mode init 和 submit hooks。 |
 | `archive/completed/2026-06-26-w-v3-increase-existing-position.md` | 已执行完成 | 已实现“继续添加到已有 V3 仓位”：管理 tab 可从已有 V3 position 进入添加 tab，添加 tab 支持 `新建仓位 / 追加已有仓位` 模式；追加模式读取已有 positionId，锁定 NFT token pair、fee 与 tick 区间，复用金额输入和 V3 自动金额联动，并通过 V3 adapter 调用 `NonfungiblePositionManager.increaseLiquidity`，不重新 `mint` 新 NFT。 |
 | `archive/completed/2026-06-26-w-swap-refresh-single-aggregate3.md` | 已执行完成 | 已落地 Swap `selection-orchestrator`、direct aggregate read plan、RouteFi init/amount-refresh、FourMeme/Flap/OpenFour init 与 amount-refresh、allowance readiness cache、approve 后 allowance 乐观缓存、post-tx 1500ms debounce 合并刷新，以及 dev event 日志。页面高频路径和测试均走 direct aggregate3 模型以减少 RPC。2026-06-27 已用 Chrome 验收 BNB -> USDT RouteFi 输入金额场景，观察到 `selection:start/end`、`swap-refresh tick` 与每 tick 一次 `aggregate3`。 |

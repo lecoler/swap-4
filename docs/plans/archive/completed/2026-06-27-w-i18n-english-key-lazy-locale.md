@@ -10,6 +10,16 @@
 
 ---
 
+## 执行结果
+
+状态：已执行完成。
+
+- 已提交：`0b65d90 perf: lazy load locale messages`。
+- `en-US` 语言包已移除，英文展示文案即 key；没有额外英文包需要加载。
+- `zh-CN` / `zh-TW` 语言包通过 dynamic import 生成独立 chunk，当前均约 `7.96KB gzip`。
+- 首次启动仍先读 `w.locale`，无缓存再读 `navigator.language`；不支持语言进入 key-only 英文显示并不加载额外语言包。
+- 浏览器验收：`navigator.language=zh-CN` 时首屏先渲染 key 内容，空闲后加载 `zh-CN` chunk 并切换为中文；`http://192.168.31.200:3000/` 验证无控制台 error/warn。
+
 ## 1. Current State
 
 当前实现：

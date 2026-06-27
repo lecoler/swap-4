@@ -10,6 +10,17 @@
 
 ---
 
+## 执行结果
+
+状态：已执行完成。
+
+- 已提交：`47afdf7 perf: lazy load swap submit runtime`、`e2ce3c8 perf: lazy load handler tax runtime`、`a0eab4f perf: lazy load selection orchestrator runtime`、`d87da76 perf: lazy load swap refresh runtime`、`6c46e7a refactor: split swap helper dependency islands`、`8c4f617 fix: strip dev event markers from production bundle`。
+- 最新构建：`App-*.js` 为 `398.02KB min / 121.83KB gzip`。
+- 对比本计划基线：`App-*.js` gzip 从 `141.95KB` 降至 `121.83KB`，减少约 `20.12KB gzip`。
+- 最新首屏测量：desktop `heading=76ms / fcp=72ms / load=77ms`；mobile `heading=90ms / fcp=88ms / load=90ms`。
+- 首屏 RPC：500ms 内 BSC RPC 为 `0`；3 秒内 BSC RPC 为 `2`，分别是 delayed idle 的 `eth_chainId+eth_blockNumber` 和 `selection-orchestrator` aggregate3。
+- 浏览器验收：重启当前项目 Vite dev server 后，在 `http://192.168.31.200:3000/` 验证首屏中文懒加载、BNB->USDT 输入金额报价、税费展示和未连接钱包按钮状态，控制台无 error/warn。
+
 ## 0. 当前基线
 
 最近验证结果：
