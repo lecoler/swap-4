@@ -130,7 +130,7 @@ function assertHasRoute(route: RouteFiOnchainRoute): void {
 
 export async function buildRouteFiOnchainFinalQuote(options: BuildRouteFiOnchainFinalQuoteOptions): Promise<FinalQuote> {
   const raw = options.quote.raw;
-  if (!isRouteFiOnchainRawQuote(raw)) throw new Error(t('swap.unsupportedQuoteSource'));
+  if (!isRouteFiOnchainRawQuote(raw)) throw new Error(t('This quote source does not support the current trade.'));
   assertHasRoute(raw.quote.route);
 
   const recipient = options.recipient ?? options.account;

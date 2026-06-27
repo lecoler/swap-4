@@ -1032,7 +1032,7 @@ export function SwapPage(props: SwapPageProps) {
       </section>
       {TokenSelector ? (
         <TokenSelector
-          title={selectorSide === 'pay' ? t('tokenSelector.selectPay') : t('tokenSelector.selectReceive')}
+          title={selectorSide === 'pay' ? t('Select pay token') : t('Select receive token')}
           open={selectorSide !== null}
           chainId={chainId}
           walletAccount={wallet?.account}

@@ -67,7 +67,7 @@ function CandleChart({ data }: { data: KlinePoint[] }) {
   const lowIndex = visible.indexOf(lowPoint);
 
   return (
-    <svg class="kline-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={t('chart.title')}>
+    <svg class="kline-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={t('K-Line')}>
       <rect class="kline-bg" x="0" y="0" width={width} height={height} />
       {yTicks.map((tick) => (
         <g key={tick}>
@@ -137,8 +137,8 @@ export function SwapChartDialog(props: SwapChartDialogProps) {
   return (
     <BaseDialog
       open={props.open}
-      title={t('chart.title')}
-      closeLabel={t('chart.close')}
+      title={t('K-Line')}
+      closeLabel={t('Close K-line chart')}
       panelClassName="chart-dialog"
       onClose={props.onClose}
     >
@@ -149,7 +149,7 @@ export function SwapChartDialog(props: SwapChartDialogProps) {
             <button
               class="chart-switch-button"
               type="button"
-              aria-label={t('chart.switchToken')}
+              aria-label={t('Switch chart token')}
               onClick={() => setChartSide(chartSide === 'out' ? 'in' : 'out')}
             >
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -163,9 +163,9 @@ export function SwapChartDialog(props: SwapChartDialogProps) {
           <span>{`1 ${chartToken?.symbol ?? '--'} = ${formatPrice(stats?.current)} ${counterpartToken?.symbol ?? '--'}`}</span>
         </div>
         <div class="chart-stats">
-          <span>{t('chart.current')}: {formatPrice(stats?.current)}</span>
-          <span>{t('chart.low')}: {formatPrice(stats?.low)}</span>
-          <span>{t('chart.high')}: {formatPrice(stats?.high)}</span>
+          <span>{t('Current')}: {formatPrice(stats?.current)}</span>
+          <span>{t('Low')}: {formatPrice(stats?.low)}</span>
+          <span>{t('High')}: {formatPrice(stats?.high)}</span>
         </div>
       </div>
       <div class="chart-window-row">
@@ -182,15 +182,15 @@ export function SwapChartDialog(props: SwapChartDialogProps) {
       </div>
       <div class="chart-stage">
         {loading ? (
-          <div class="chart-state">{t('chart.loading')}</div>
+          <div class="chart-state">{t('Loading K-line data')}</div>
         ) : error ? (
-          <div class="chart-state">{t('chart.loadFailed')}</div>
+          <div class="chart-state">{t('Failed to load K-line data')}</div>
         ) : !pool ? (
-          <div class="chart-state">{t('chart.noPoolDescription')}</div>
+          <div class="chart-state">{t('No usable pool address was found for the current route, so K-line data cannot be loaded.')}</div>
         ) : data.length ? (
           <CandleChart data={data} />
         ) : (
-          <div class="chart-state">{t('chart.empty')}</div>
+          <div class="chart-state">{t('No K-line data yet')}</div>
         )}
       </div>
     </BaseDialog>

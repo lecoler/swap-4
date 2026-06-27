@@ -51,9 +51,9 @@ export function RemoveLiquidityCard(props: RemoveLiquidityCardProps) {
         {props.canBuildV3Action && props.positionIds?.length ? (
           <div class="liquidity-position-field-row">
             <label class="liquidity-percent-field liquidity-position-field">
-              <span>{t('liquidity.position')}</span>
+              <span>{t('Position')}</span>
               <SelectControl
-                ariaLabel={t('liquidity.position')}
+                ariaLabel={t('Position')}
                 value={props.selectedPositionId}
                 onChange={props.onSelectedPositionId}
                 options={props.positionIds.map((id) => ({
@@ -67,7 +67,7 @@ export function RemoveLiquidityCard(props: RemoveLiquidityCardProps) {
         {props.canBuildV3Action ? (
           <div class="liquidity-remove-receive liquidity-claimable-card">
             <div class="liquidity-claimable-header">
-              <span class="liquidity-remove-receive-title">{t('liquidity.claimableYieldTitle')}</span>
+              <span class="liquidity-remove-receive-title">{t('Claimable Yield')}</span>
               <Button
                 className="liquidity-collect-fees-button"
                 variant="secondary"
@@ -105,16 +105,16 @@ export function RemoveLiquidityCard(props: RemoveLiquidityCardProps) {
             disabled={props.liquiditySubmitting}
             onClick={props.onIncreaseLiquidity}
           >
-            {props.increaseLiquidityLabel ?? t('liquidity.v3IncreaseLiquidity')}
+            {props.increaseLiquidityLabel ?? t('Add more liquidity')}
           </Button>
         ) : null}
         <div class="liquidity-remove-percent">
           <div class="liquidity-remove-percent-header">
-            <span>{t('liquidity.removePercent')}</span>
+            <span>{t('Remove Percent')}</span>
             <strong>{formatPercentValue(props.removePercent)}</strong>
           </div>
           <input
-            aria-label={t('liquidity.removePercent')}
+            aria-label={t('Remove Percent')}
             class="liquidity-remove-slider"
             type="range"
             min="0"
@@ -139,7 +139,7 @@ export function RemoveLiquidityCard(props: RemoveLiquidityCardProps) {
         </div>
         {props.shouldShowRemoveReceiveCard ? (
           <div class="liquidity-remove-receive">
-            <span class="liquidity-remove-receive-title">{t('liquidity.removeReceiveTitle')}</span>
+            <span class="liquidity-remove-receive-title">{t('You will receive')}</span>
             {props.poolToken0 ? (
               <div class="liquidity-remove-receive-row">
                 <span class="liquidity-remove-receive-token">

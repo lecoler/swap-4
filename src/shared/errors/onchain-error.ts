@@ -28,8 +28,8 @@ export function isUserRejectedError(error: unknown): boolean {
   );
 }
 
-export function formatOnChainError(error: unknown, fallback = t('swap.unknownError')): string {
-  if (isUserRejectedError(error)) return t('swap.userRejected');
+export function formatOnChainError(error: unknown, fallback = t('Unknown error')): string {
+  if (isUserRejectedError(error)) return t('User cancelled');
   if (error instanceof Error && error.message.trim()) return error.message;
 
   const message = readErrorField(error, 'message');

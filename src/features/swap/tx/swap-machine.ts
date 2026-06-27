@@ -49,7 +49,7 @@ export function reduceSwapState(
     case 'FINAL_OK':
       return { status: event.needApprove ? 'needApprove' : 'readyToSwap' };
     case 'RATE_LIMIT':
-      return { status: 'rateLimited', message: t('swap.rateLimited') };
+      return { status: 'rateLimited', message: t('Too many requests. Try again later.') };
     case 'ERROR':
       return { status: 'error', message: event.message };
     case 'RESET':

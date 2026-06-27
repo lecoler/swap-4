@@ -69,7 +69,7 @@ export function CopyIconButton(props: CopyIconButtonProps) {
       document.body.appendChild(feedback);
       feedbackRef.current = feedback;
     }
-    feedback.textContent = props.copiedLabel ?? t('common.copied');
+    feedback.textContent = props.copiedLabel ?? t('Copied');
     updatePopoverPosition();
   };
 

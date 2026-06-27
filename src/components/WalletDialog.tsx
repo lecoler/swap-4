@@ -1,6 +1,7 @@
 import { getWalletAsset } from '../assets/asset-manifest';
 import { t } from '../shared/i18n';
 import type { WalletId, WalletTarget } from '../domains/wallet/wallet-types';
+import { WALLET_LAUNCH_GUIDANCE } from '../domains/wallet/wallet-launch';
 import { BaseDialog } from './BaseDialog';
 
 const SUPPORTED_WALLET_IDS: WalletId[] = ['metamask', 'tokenpocket', 'okx', 'binance', 'gate', 'injected'];
@@ -28,8 +29,8 @@ export function WalletDialog(props: WalletDialogProps) {
   return (
     <BaseDialog
       open={props.open}
-      title={t('wallet.title')}
-      closeLabel={t('common.close')}
+      title={t('Connect Wallet')}
+      closeLabel={t('Close')}
       panelClassName="wallet-dialog"
       onClose={props.onClose}
     >
@@ -38,9 +39,9 @@ export function WalletDialog(props: WalletDialogProps) {
           const wallet = option.wallet;
           const description = wallet
             ? wallet.mobileExchangeApp
-              ? t('wallet.exchangeWallet')
-              : t('wallet.injectedWallet')
-            : t(`wallet.guidance.${option.id}`);
+              ? t('Exchange or mobile Web3 wallet')
+              : t('Browser injected wallet')
+            : t(WALLET_LAUNCH_GUIDANCE[option.id]);
           return (
             <button
               class={`wallet-card${option.detected ? '' : ' unavailable'}`}
@@ -56,7 +57,7 @@ export function WalletDialog(props: WalletDialogProps) {
                 <span class="wallet-title-line">
                   <strong>{wallet?.label ?? option.asset.label}</strong>
                   <span class={`wallet-tag${option.detected ? '' : ' muted-tag'}`}>
-                    {option.detected ? t('wallet.connectTag') : t('wallet.notDetectedTag')}
+                    {option.detected ? t('Connect') : t('Not detected')}
                   </span>
                 </span>
                 <span class="muted">{description}</span>
@@ -65,7 +66,7 @@ export function WalletDialog(props: WalletDialogProps) {
           );
         })}
       </div>
-      <p class="dialog-note wallet-note">{t('wallet.safety')}</p>
+      <p class="dialog-note wallet-note">{t('Make sure you are using a trusted wallet environment.')}</p>
     </BaseDialog>
   );
 }

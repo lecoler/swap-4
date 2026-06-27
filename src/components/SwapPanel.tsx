@@ -68,23 +68,23 @@ export function SwapPanel(props: SwapPanelProps) {
     quoteBlockingMessage: props.quoteBlockingMessage,
     hasPendingQuoteEstimate: props.hasPendingQuoteEstimate,
     text: {
-      submit: props.submitText ?? t('swap.submit'),
-      finalLoading: t('swap.submitFinalLoading'),
-      needApprove: t('swap.submitNeedApprove'),
-      batchSubmitting: t('swap.submitBatchLoading'),
-      approve: t('swap.submitApprove', { symbol: props.tokenIn?.symbol ?? '' }),
-      approving: t('swap.submitApproveLoading'),
-      ready: t('swap.submitReady'),
-      swapSubmitting: t('swap.submitSwapLoading'),
-      selectToken: t('swap.submitSelectToken'),
-      inputAmount: t('swap.submitInputAmount'),
-      invalidAmount: t('swap.submitInvalidAmount'),
-      insufficientBalance: t('swap.submitInsufficientBalance'),
-      connectWallet: t('swap.submitConnectWallet'),
-      routeSearching: t('swap.submitRouteSearching'),
-      quoteUnavailable: t('swap.submitQuoteUnavailable'),
-      launched: t('swap.submitLaunched'),
-      tradingUnavailable: t('swap.submitTradingUnavailable'),
+      submit: props.submitText ?? t('Swap'),
+      finalLoading: t('Preparing trade'),
+      needApprove: t('Approve and Swap'),
+      batchSubmitting: t('Submitting batch'),
+      approve: t('Approve {{symbol}}', { symbol: props.tokenIn?.symbol ?? '' }),
+      approving: t('Approving'),
+      ready: t('Confirm Swap'),
+      swapSubmitting: t('Submitting swap'),
+      selectToken: t('Select token'),
+      inputAmount: t('Enter amount'),
+      invalidAmount: t('Enter a valid amount'),
+      insufficientBalance: t('Insufficient balance'),
+      connectWallet: t('Connect wallet first'),
+      routeSearching: t('Finding the best route'),
+      quoteUnavailable: t('No quote'),
+      launched: t('Launched'),
+      tradingUnavailable: t('Trading unavailable'),
     },
   });
 
@@ -101,22 +101,22 @@ export function SwapPanel(props: SwapPanelProps) {
     <section class="swap-panel">
       <div class="panel-header">
         <div class="panel-title-block">
-          <h1>{t('swap.exchangeTitle')}</h1>
+          <h1>{t('Swap tokens')}</h1>
         </div>
-        <div class="panel-actions" aria-label={t('swap.actions')}>
-          <button class="icon-button panel-action-button" type="button" aria-label={t('chart.open')} onClick={props.onOpenChart}>
+        <div class="panel-actions" aria-label={t('Trade tools')}>
+          <button class="icon-button panel-action-button" type="button" aria-label={t('Open K-line chart')} onClick={props.onOpenChart}>
             <ChartIcon />
           </button>
-          <button class="icon-button panel-action-button" type="button" aria-label={t('history.title')} onClick={props.onOpenHistory}>
+          <button class="icon-button panel-action-button" type="button" aria-label={t('History')} onClick={props.onOpenHistory}>
             <HistoryIcon />
           </button>
-          <button class="icon-button panel-action-button" type="button" aria-label={t('swap.settings')} onClick={props.onSettings}>
+          <button class="icon-button panel-action-button" type="button" aria-label={t('Settings')} onClick={props.onSettings}>
             <SettingsIcon />
           </button>
         </div>
       </div>
       <AmountBox
-        label={t('swap.pay')}
+        label={t('Pay')}
         amount={props.payAmount}
         token={props.tokenIn}
         balance={props.payBalance}
@@ -130,7 +130,7 @@ export function SwapPanel(props: SwapPanelProps) {
         onQuick={props.onQuickAmount}
       />
       <div class="switch-row">
-        <button class="icon-button switch-button" type="button" aria-label={t('swap.switchTokens')} onClick={props.onSwitchTokens}>
+        <button class="icon-button switch-button" type="button" aria-label={t('Switch tokens')} onClick={props.onSwitchTokens}>
           <svg class="switch-icon switch-icon-down" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 4v14" />
             <path d="M7 13l5 5 5-5" />
@@ -144,7 +144,7 @@ export function SwapPanel(props: SwapPanelProps) {
         </button>
       </div>
       <AmountBox
-        label={t('swap.receive')}
+        label={t('Receive')}
         amount={props.receiveAmount}
         token={props.tokenOut}
         balance={props.receiveBalance}

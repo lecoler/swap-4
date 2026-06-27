@@ -129,7 +129,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput) {
         }
         if (loadedMode.kind === 'openfour') {
           const openFour = loadedMode.module.buildOpenFourInitContextFromAggregate(init.values);
-          if (!openFour.runtime?.exists || !openFour.runtime.quoteAsset) throw new Error(t('swap.openfourNotMatched'));
+          if (!openFour.runtime?.exists || !openFour.runtime.quoteAsset) throw new Error(t('The current pair is not an OpenFour internal pool.'));
           openFourRuntime = openFour.runtime;
           actualRaisedAddress = openFour.runtime.quoteAsset;
         }

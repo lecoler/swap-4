@@ -14,9 +14,9 @@ export class RouteFiError extends Error {
 }
 
 export function friendlyError(error: unknown): string {
-  if (isUserRejectedError(error)) return t('swap.userRejected');
+  if (isUserRejectedError(error)) return t('User cancelled');
   if (error instanceof RouteFiError) {
-    if (error.status === 429) return t('swap.rateLimited');
+    if (error.status === 429) return t('Too many requests. Try again later.');
     const onchainMessage = formatRouteFiOnchainError(error);
     if (onchainMessage) return onchainMessage;
     return error.message;

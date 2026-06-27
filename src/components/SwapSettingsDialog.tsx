@@ -71,21 +71,21 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
   return (
     <BaseDialog
       open={props.open}
-      title={t('settings.title')}
-      closeLabel={t('settings.close')}
+      title={t('Settings')}
+      closeLabel={t('Close settings')}
       panelClassName="swap-settings-dialog"
       onClose={props.onClose}
     >
       <div class="gas-speed-setting">
         <div class="setting-copy">
           <h3 class="gas-speed-title">
-            <span>{t('settings.gasSpeedTitle')}</span>
-            <Tooltip className="gas-speed-help" label={t('settings.gasSpeedHelpLabel')} content={t('settings.gasSpeedHelp')}>
+            <span>{t('Default transaction speed (GWEI)')}</span>
+            <Tooltip className="gas-speed-help" label={t('Default transaction speed info')} content={t('Adjust the gas price (on-chain transaction fee) for on-chain actions. Higher GWEI = faster speed = higher cost. Choose Default to use your current blockchain RPC node settings.')}>
               <HelpCircleIcon />
             </Tooltip>
           </h3>
         </div>
-        <div class="gas-speed-control" role="group" aria-label={t('settings.gasSpeedTitle')}>
+        <div class="gas-speed-control" role="group" aria-label={t('Default transaction speed (GWEI)')}>
           {props.gasOptions.map((option) => {
             const label = formatGasSpeedOptionLabel(option, t);
             return (
@@ -95,7 +95,7 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
                 type="button"
                 onClick={() => props.onGasSpeedChange(option.key)}
               >
-                {option.key === 'default' && props.gasLoading ? t('settings.gasDefault') : label}
+                {option.key === 'default' && props.gasLoading ? t('Default') : label}
               </button>
             );
           })}
@@ -103,9 +103,9 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
       </div>
       <div class="slippage-setting">
         <div class="setting-copy">
-          <h3>{t('settings.slippageTitle')}</h3>
+          <h3>{t('Max slippage')}</h3>
         </div>
-        <div class="slippage-control" role="group" aria-label={t('settings.slippageTitle')}>
+        <div class="slippage-control" role="group" aria-label={t('Max slippage')}>
           {presetSlippageBps.map((bps) => (
             <button
               class={`slippage-option${activePreset === bps ? ' active' : ''}`}
@@ -117,7 +117,7 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
             </button>
           ))}
           <label class={`slippage-custom${customActive ? ' active' : ''}`}>
-            <span class="sr-only">{t('settings.customSlippage')}</span>
+            <span class="sr-only">{t('Custom slippage')}</span>
             <input
               ref={customInputRef}
               inputMode="decimal"
@@ -125,8 +125,8 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
               max={String(maxSlippagePercent)}
               type="text"
               value={customValue}
-              aria-label={t('settings.customSlippage')}
-              placeholder={t('settings.customSlippageShort')}
+              aria-label={t('Custom slippage')}
+              placeholder={t('Custom')}
               onFocus={() => {
                 setCustomEditing(true);
                 if (isPreset) setCustomValue('');
@@ -145,24 +145,24 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
         </div>
         {maxExceeded ? (
           <p class="slippage-hint danger" role="alert">
-            {t('settings.slippageMaxWarning', { max: maxSlippagePercent })}
+            {t('Maximum slippage is {{max}}%.', { max: maxSlippagePercent })}
           </p>
         ) : highRisk ? (
           <p class="slippage-hint warning" role="status">
-            {t('settings.slippageHighRiskWarning', { threshold: highRiskSlippagePercent })}
+            {t('Slippage is above {{threshold}}%. Make sure you can accept large price movement.', { threshold: highRiskSlippagePercent })}
           </p>
         ) : null}
       </div>
       <div class="theme-setting">
         <div class="setting-copy">
-          <h3>{t('settings.darkMode')}</h3>
+          <h3>{t('Dark mode')}</h3>
         </div>
         <button
           class={`theme-switch${isDarkMode ? ' dark' : ''}`}
           type="button"
           role="switch"
           aria-checked={isDarkMode}
-          aria-label={t('settings.darkMode')}
+          aria-label={t('Dark mode')}
           onClick={() => props.onThemeChange(isDarkMode ? 'light' : 'dark')}
         >
           <span class="theme-switch-thumb" aria-hidden="true" />
@@ -177,11 +177,11 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
       <div class={`gas-saving-setting${props.gasSavingDisabled ? ' disabled' : ''}`} aria-disabled={props.gasSavingDisabled ? 'true' : undefined}>
         <div class="setting-copy">
           <h3 class="gas-saving-title">
-            <span>{t('settings.gasSavingTitle')}</span>
-            <Tooltip className="gas-saving-help" label={t('settings.gasSavingHelpLabel')} content={t('settings.gasSavingHelp')}>
+            <span>{t('Save Gas')}</span>
+            <Tooltip className="gas-saving-help" label={t('Save Gas info')} content={t('Based on the EIP-7702 standard, approvals and trades are merged into one transaction request.\n\nYou only pay gas once instead of multiple times, saving gas.')}>
               <HelpCircleIcon />
             </Tooltip>
-            {props.gasSavingUnsupported ? <span class="gas-saving-unsupported">{t('settings.gasSavingUnsupported')}</span> : null}
+            {props.gasSavingUnsupported ? <span class="gas-saving-unsupported">{t('Current wallet environment is unsupported')}</span> : null}
           </h3>
         </div>
         <button
@@ -190,7 +190,7 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
           role="switch"
           disabled={props.gasSavingDisabled}
           aria-checked={gasSavingChecked}
-          aria-label={t('settings.gasSavingTitle')}
+          aria-label={t('Save Gas')}
           onClick={() => {
             // 不支持批量交易时由 disabled 拦截，避免用户误以为开启后仍会合并交易。
             if (props.gasSavingDisabled) return;
@@ -204,8 +204,8 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
         <div class="fast-swap-setting">
           <div class="setting-copy">
             <h3 class="fast-swap-title">
-              <span>{t('settings.fastSwapTitle')}</span>
-              <Tooltip className="fast-swap-help" label={t('settings.fastSwapHelpLabel')} content={t('settings.fastSwapHelp')}>
+              <span>{t('Fast mode')}</span>
+              <Tooltip className="fast-swap-help" label={t('Fast mode info')} content={t('When enabled, swaps by input amount let the contract reselect the current best route on-chain. The page still shows an estimated amount and route first, but the executed route may differ and gas may be slightly higher. Swaps by output amount do not use fast mode yet.')}>
                 <HelpCircleIcon />
               </Tooltip>
             </h3>
@@ -215,7 +215,7 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
             type="button"
             role="switch"
             aria-checked={fastSwapChecked}
-            aria-label={t('settings.fastSwapTitle')}
+            aria-label={t('Fast mode')}
             onClick={() => {
               // 极速模式只改变 RouteFi exactIn 的最终执行函数，报价展示和滑点保护仍走现有 quote。
               props.onFastSwapChange?.(!fastSwapChecked);

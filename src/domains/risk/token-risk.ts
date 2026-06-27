@@ -23,6 +23,15 @@ export interface TokenRiskSummary {
   items: TokenRiskItem[];
 }
 
+export const RISK_INDICATOR_LABELS: Record<RiskSeverity | 'loading', string> = {
+  low: 'Low risk',
+  medium: 'Attention',
+  high: 'High risk',
+  critical: 'High risk',
+  unknown: 'Unchecked',
+  loading: 'Checking',
+};
+
 const HIGH_FLAGS: Array<keyof GoPlusSecurityPayload> = [
   'is_honeypot',
   'is_blacklisted',
@@ -47,26 +56,26 @@ const RISK_ITEM_DEFINITIONS: Array<{
   riskWhen: RiskWhen;
   danger?: boolean;
 }> = [
-  { key: 'is_honeypot', labelKey: 'risk.items.isHoneypot.label', descriptionKey: 'risk.items.isHoneypot.description', riskWhen: 'yes', danger: true },
-  { key: 'cannot_buy', labelKey: 'risk.items.cannotBuy.label', descriptionKey: 'risk.items.cannotBuy.description', riskWhen: 'yes', danger: true },
-  { key: 'cannot_sell_all', labelKey: 'risk.items.cannotSellAll.label', descriptionKey: 'risk.items.cannotSellAll.description', riskWhen: 'yes' },
-  { key: 'external_call', labelKey: 'risk.items.externalCall.label', descriptionKey: 'risk.items.externalCall.description', riskWhen: 'yes' },
-  { key: 'is_blacklisted', labelKey: 'risk.items.isBlacklisted.label', descriptionKey: 'risk.items.isBlacklisted.description', riskWhen: 'yes', danger: true },
-  { key: 'is_whitelisted', labelKey: 'risk.items.isWhitelisted.label', descriptionKey: 'risk.items.isWhitelisted.description', riskWhen: 'yes' },
-  { key: 'is_anti_whale', labelKey: 'risk.items.isAntiWhale.label', descriptionKey: 'risk.items.isAntiWhale.description', riskWhen: 'yes' },
-  { key: 'trading_cooldown', labelKey: 'risk.items.tradingCooldown.label', descriptionKey: 'risk.items.tradingCooldown.description', riskWhen: 'yes' },
-  { key: 'transfer_pausable', labelKey: 'risk.items.transferPausable.label', descriptionKey: 'risk.items.transferPausable.description', riskWhen: 'yes' },
-  { key: 'is_mintable', labelKey: 'risk.items.isMintable.label', descriptionKey: 'risk.items.isMintable.description', riskWhen: 'yes' },
-  { key: 'is_open_source', labelKey: 'risk.items.isOpenSource.label', descriptionKey: 'risk.items.isOpenSource.description', riskWhen: 'no' },
-  { key: 'is_proxy', labelKey: 'risk.items.isProxy.label', descriptionKey: 'risk.items.isProxy.description', riskWhen: 'yes' },
-  { key: 'hidden_owner', labelKey: 'risk.items.hiddenOwner.label', descriptionKey: 'risk.items.hiddenOwner.description', riskWhen: 'yes' },
+  { key: 'is_honeypot', labelKey: 'Honeypot token', descriptionKey: 'If a token is a honeypot, users may be able to buy it but cannot sell normally.', riskWhen: 'yes', danger: true },
+  { key: 'cannot_buy', labelKey: 'Can buy', descriptionKey: 'If buying is restricted by the contract, users may not be able to buy this token through a DEX.', riskWhen: 'yes', danger: true },
+  { key: 'cannot_sell_all', labelKey: 'Can sell all', descriptionKey: 'If the full balance cannot be sold, users may only sell part of their balance or the trade may fail.', riskWhen: 'yes' },
+  { key: 'external_call', labelKey: 'External call risk', descriptionKey: 'The contract may depend on external contracts. If those contracts fail or are attacked, token behavior may be affected.', riskWhen: 'yes' },
+  { key: 'is_blacklisted', labelKey: 'Blacklist function', descriptionKey: 'A blacklist function may restrict transfers or trades for selected addresses.', riskWhen: 'yes', danger: true },
+  { key: 'is_whitelisted', labelKey: 'Whitelist function', descriptionKey: 'A whitelist function may allow only selected addresses to transfer or trade.', riskWhen: 'yes' },
+  { key: 'is_anti_whale', labelKey: 'Anti-whale rule', descriptionKey: 'Anti-whale rules may limit trade size or wallet holdings and cause large trades to fail.', riskWhen: 'yes' },
+  { key: 'trading_cooldown', labelKey: 'Trading cooldown', descriptionKey: 'A cooldown limits repeated trades and may block another buy or sell for a period of time.', riskWhen: 'yes' },
+  { key: 'transfer_pausable', labelKey: 'Pausable transfer', descriptionKey: 'If transfers can be paused, the administrator may stop transfers or trading.', riskWhen: 'yes' },
+  { key: 'is_mintable', labelKey: 'Mintable token', descriptionKey: 'Mintable supply can change over time and may affect token price and holders.', riskWhen: 'yes' },
+  { key: 'is_open_source', labelKey: 'Open source', descriptionKey: 'Closed-source contracts are harder to review, making security risk harder to evaluate.', riskWhen: 'no' },
+  { key: 'is_proxy', labelKey: 'Proxy contract', descriptionKey: 'Proxy contracts may allow logic upgrades, so behavior can change later.', riskWhen: 'yes' },
+  { key: 'hidden_owner', labelKey: 'Hidden owner permission', descriptionKey: 'A hidden owner may keep privileged permissions that users cannot easily identify.', riskWhen: 'yes' },
   {
     key: 'can_take_back_ownership',
-    labelKey: 'risk.items.canTakeBackOwnership.label',
-    descriptionKey: 'risk.items.canTakeBackOwnership.description',
+    labelKey: 'Can take back ownership',
+    descriptionKey: 'Ownership may be reclaimed even after it appears to have been renounced.',
     riskWhen: 'yes',
   },
-  { key: 'owner_change_balance', labelKey: 'risk.items.ownerChangeBalance.label', descriptionKey: 'risk.items.ownerChangeBalance.description', riskWhen: 'yes' },
+  { key: 'owner_change_balance', labelKey: 'Owner can change balance', descriptionKey: 'If the owner can change balances, user holdings may be increased or reduced unexpectedly.', riskWhen: 'yes' },
 ];
 
 function isTrue(value: string | undefined): boolean {
@@ -92,21 +101,21 @@ function riskItemStatus(value: string | undefined, riskWhen: RiskWhen, danger?: 
 
 function label(flag: keyof GoPlusSecurityPayload): string {
   const labels: Partial<Record<keyof GoPlusSecurityPayload, string>> = {
-    is_honeypot: t('risk.flags.honeypot'),
-    is_blacklisted: t('risk.flags.blacklisted'),
-    cannot_buy: t('risk.flags.cannotBuy'),
-    is_mintable: t('risk.flags.mintable'),
-    is_proxy: t('risk.flags.proxy'),
-    transfer_pausable: t('risk.flags.transferPausable'),
-    hidden_owner: t('risk.flags.hiddenOwner'),
-    is_anti_whale: t('risk.flags.antiWhale'),
+    is_honeypot: t('Possible honeypot'),
+    is_blacklisted: t('Blacklist risk'),
+    cannot_buy: t('May be unable to buy'),
+    is_mintable: t('Mintable'),
+    is_proxy: t('Proxy contract'),
+    transfer_pausable: t('Transfer can be paused'),
+    hidden_owner: t('Hidden owner'),
+    is_anti_whale: t('Anti-whale limit'),
   };
   return labels[flag] ?? flag;
 }
 
 export function summarizeTokenRisk(payload: GoPlusSecurityPayload | null): TokenRiskSummary {
   if (!payload) {
-    return { severity: 'unknown', flags: [t('risk.flags.noData')], trusted: false, raw: null, items: [] };
+    return { severity: 'unknown', flags: [t('No third-party risk data')], trusted: false, raw: null, items: [] };
   }
 
   const high = HIGH_FLAGS.filter((flag) => isTrue(payload[flag]));
@@ -128,7 +137,7 @@ export function summarizeTokenRisk(payload: GoPlusSecurityPayload | null): Token
 
   return {
     severity: trusted && severity !== 'critical' ? 'low' : severity,
-    flags: flags.length ? flags : [t('risk.flags.noMajor')],
+    flags: flags.length ? flags : [t('No major risk flags found')],
     buyTax: payload.buy_tax,
     sellTax: payload.sell_tax,
     trusted,

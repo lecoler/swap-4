@@ -35,10 +35,10 @@ const gasSpeedLabelFallback: Record<GasSpeedKey, string> = {
 };
 
 export const fallbackGasSpeedPresets: readonly GasSpeedPreset[] = [
-  { key: 'lowest', labelKey: 'settings.gasLowest', gwei: '0.05' },
-  { key: 'standard', labelKey: 'settings.gasStandard', gwei: '5' },
-  { key: 'fast', labelKey: 'settings.gasFast', gwei: '6' },
-  { key: 'instant', labelKey: 'settings.gasInstant', gwei: '7' },
+  { key: 'lowest', labelKey: 'Lowest', gwei: '0.05' },
+  { key: 'standard', labelKey: 'Standard', gwei: '5' },
+  { key: 'fast', labelKey: 'Fast', gwei: '6' },
+  { key: 'instant', labelKey: 'Instant', gwei: '7' },
 ];
 
 // 后续拿到不同链的真实建议值后，只需要在这里按 chainId 覆盖固定档位。
@@ -73,7 +73,7 @@ export function storeGasSpeedKey(chainId: number, key: GasSpeedKey, storage?: Ga
 export function getGasSpeedOptions(chainId: number, defaultGasPriceWei?: string): GasSpeedOption[] {
   const defaultOption = {
     key: DEFAULT_GAS_SPEED_KEY,
-    labelKey: 'settings.gasDefault',
+    labelKey: 'Default',
     gasPriceWei: defaultGasPriceWei,
     valueGwei: defaultGasPriceWei ? formatGwei(BigInt(defaultGasPriceWei)) : undefined,
   };

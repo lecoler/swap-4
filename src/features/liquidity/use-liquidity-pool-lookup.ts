@@ -37,7 +37,7 @@ export function useLiquidityPoolLookup(options: UseLiquidityPoolLookupOptions) {
       };
     }
     if (options.tokenA.address.toLowerCase() === options.tokenB.address.toLowerCase()) {
-      setPoolLookup({ loading: false, error: t('liquidity.sameToken') });
+      setPoolLookup({ loading: false, error: t('Select two different tokens.') });
       return () => {
         ignore = true;
       };
@@ -61,7 +61,7 @@ export function useLiquidityPoolLookup(options: UseLiquidityPoolLookupOptions) {
         if (!ignore) setPoolLookup({ loading: false, result });
       })
       .catch(() => {
-        if (!ignore) setPoolLookup({ loading: false, error: t('liquidity.adapterUnavailable') });
+        if (!ignore) setPoolLookup({ loading: false, error: t('Liquidity management for this DEX is not connected yet.') });
       });
 
     return () => {

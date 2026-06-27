@@ -34,14 +34,14 @@ function CopyValue({ label, value }: { label: string; value: string }) {
   return (
     <span class="routefi-route-copy-value">
       <code title={value}>{shortHex(value)}</code>
-      <CopyIconButton value={value} ariaLabel={t('swap.copyRouteValue', { label })} />
+      <CopyIconButton value={value} ariaLabel={t('Copy {{label}}', { label })} />
     </span>
   );
 }
 
 function Field({ label, value, copy }: { label: string; value?: string | number | boolean; copy?: boolean }) {
   if (value === undefined || value === '') return null;
-  const display = typeof value === 'boolean' ? t(value ? 'risk.value.yes' : 'risk.value.no') : String(value);
+  const display = typeof value === 'boolean' ? t(value ? 'Yes' : 'No') : String(value);
   return (
     <div class="routefi-route-field">
       <span>{label}</span>
@@ -56,27 +56,27 @@ function RouteLeg({ leg, tokensByAddress }: { leg: RouteFiAdvancedRouteLegDetail
   return (
     <li class="routefi-route-leg">
       <div class="routefi-route-leg-header">
-        <span>{t('swap.routeLeg', { index: leg.index + 1 })}</span>
+        <span>{t('#{{index}}', { index: leg.index + 1 })}</span>
         <strong>{leg.protocolLabel}</strong>
         <em>
           {tokenIn} -&gt; {tokenOut}
         </em>
       </div>
       <div class="routefi-route-field-grid">
-        <Field label={t('swap.routeFee')} value={leg.fee} />
-        <Field label={t('swap.poolHopCount')} value={leg.poolHops} />
-        <Field label={t('swap.poolAddress')} value={leg.poolAddress} copy />
-        <Field label={t('swap.poolId')} value={leg.poolId} copy />
-        <Field label={t('swap.adapter')} value={leg.adapter} copy />
+        <Field label={t('Fee')} value={leg.fee} />
+        <Field label={t('Pool hops')} value={leg.poolHops} />
+        <Field label={t('Pool address')} value={leg.poolAddress} copy />
+        <Field label={t('Pool ID')} value={leg.poolId} copy />
+        <Field label={t('Adapter')} value={leg.adapter} copy />
         {/* V4-like 池子的 hooks、tickSpacing 等只来自 adapterData 解码结果。 */}
-        <Field label={t('swap.currency0')} value={leg.decoded?.currency0} copy />
-        <Field label={t('swap.currency1')} value={leg.decoded?.currency1} copy />
-        <Field label={t('swap.hooks')} value={leg.decoded?.hooks} copy />
-        <Field label={t('swap.tickSpacing')} value={leg.decoded?.tickSpacing} />
-        <Field label={t('swap.quoteEnabled')} value={leg.decoded?.quoteEnabled} />
-        <Field label={t('swap.swapEnabled')} value={leg.decoded?.swapEnabled} />
-        <Field label={t('swap.zeroForOne')} value={leg.decoded?.zeroForOne} />
-        {leg.decodeStatus === 'error' ? <Field label={t('swap.decodeFailed')} value={leg.decodeError ?? t('swap.decodeFailed')} /> : null}
+        <Field label={t('Currency0')} value={leg.decoded?.currency0} copy />
+        <Field label={t('Currency1')} value={leg.decoded?.currency1} copy />
+        <Field label={t('Hooks')} value={leg.decoded?.hooks} copy />
+        <Field label={t('Tick spacing')} value={leg.decoded?.tickSpacing} />
+        <Field label={t('Quote enabled')} value={leg.decoded?.quoteEnabled} />
+        <Field label={t('Swap enabled')} value={leg.decoded?.swapEnabled} />
+        <Field label={t('zeroForOne')} value={leg.decoded?.zeroForOne} />
+        {leg.decodeStatus === 'error' ? <Field label={t('Pool details decode failed')} value={leg.decodeError ?? t('Pool details decode failed')} /> : null}
       </div>
     </li>
   );
@@ -89,13 +89,13 @@ export function RouteFiAdvancedRouteDialog(props: RouteFiAdvancedRouteDialogProp
   return (
     <BaseDialog
       open={props.open}
-      title={t('swap.advancedRouteDetails')}
+      title={t('Advanced Route Details')}
       panelClassName="routefi-advanced-route-dialog"
       onClose={props.onClose}
     >
       <div class="routefi-route-summary">
-        <Field label={t('swap.routeHash')} value={details.routeHash} copy />
-        <Field label={t('swap.poolHopCount')} value={details.poolHopCount} />
+        <Field label={t('Route hash')} value={details.routeHash} copy />
+        <Field label={t('Pool hops')} value={details.poolHopCount} />
       </div>
       <ol class="routefi-route-leg-list">
         {details.legs.map((leg) => (

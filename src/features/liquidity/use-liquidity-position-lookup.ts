@@ -78,7 +78,7 @@ export function useLiquidityPositionLookup(options: UseLiquidityPositionLookupOp
         if (!ignore) setPositionLookup({ loading: false, result });
       })
       .catch(() => {
-        if (!ignore) setPositionLookup({ loading: false, error: t('liquidity.positionUnavailable') });
+        if (!ignore) setPositionLookup({ loading: false, error: t('Unable to read position right now.') });
       });
 
     return () => {

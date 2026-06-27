@@ -11,7 +11,7 @@ interface SelectControlOption<T extends string> {
 
 interface SelectControlProps<T extends string> {
   value: T;
-  options: SelectControlOption<T>[];
+  options: readonly SelectControlOption<T>[];
   ariaLabel: string;
   onChange: (value: T) => void;
 }

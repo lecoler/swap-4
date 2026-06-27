@@ -217,12 +217,12 @@ export function LiquidityPage(props: LiquidityPageProps) {
     runLiquiditySubmit,
   } = useLiquiditySubmit({
     labels: {
-      submitting: t('liquidity.submitting'),
-      approvingTokens: t('liquidity.approvingTokens'),
-      initializingPool: t('liquidity.initializingPool'),
-      burningEmptyPosition: t('liquidity.burningEmptyPosition'),
-      submitted: t('liquidity.submitted'),
-      actionFailed: t('liquidity.actionFailed'),
+      submitting: t('Submitting transaction'),
+      approvingTokens: t('Approving tokens'),
+      initializingPool: t('Preparing liquidity add'),
+      burningEmptyPosition: t('Burning empty position'),
+      submitted: t('Transaction submitted'),
+      actionFailed: t('Transaction failed'),
     },
     formatError: formatOnChainError,
   });
@@ -420,26 +420,26 @@ export function LiquidityPage(props: LiquidityPageProps) {
     poolStatus: poolLookup.result?.status,
     v3AddMode,
     selectedPositionId,
-    positionRequiredLabel: t('liquidity.v3NoPositionToIncrease'),
+    positionRequiredLabel: t('No existing V3 position is available for this wallet.'),
     labels: {
-      selectToken: t('liquidity.submitSelectToken'),
-      inputAmount: t('liquidity.submitInputAmount'),
-      invalidAmount: t('liquidity.submitInvalidAmount'),
-      connectWallet: t('liquidity.submitConnectWallet'),
-      insufficientBalance: t('liquidity.submitInsufficientBalance'),
-      checkingPair: t('liquidity.checkingPair'),
-      unavailable: t('liquidity.unavailable'),
-      initialPriceRequired: t('liquidity.initialPriceRequired'),
-      addNewLiquidity: t('liquidity.addNewLiquidity'),
-      addLiquidity: v3AddMode === 'increase' ? t('liquidity.v3IncreaseLiquidity') : t('liquidity.addLiquidity'),
+      selectToken: t('Select tokens'),
+      inputAmount: t('Enter liquidity amount'),
+      invalidAmount: t('Enter a valid amount'),
+      connectWallet: t('Connect wallet'),
+      insufficientBalance: t('Insufficient balance'),
+      checkingPair: t('Checking pair'),
+      unavailable: t('Unavailable'),
+      initialPriceRequired: t('Enter the starting price first.'),
+      addNewLiquidity: t('Add New Liquidity'),
+      addLiquidity: v3AddMode === 'increase' ? t('Add more liquidity') : t('Add Liquidity'),
     },
   });
   const effectiveAddLiquidityButtonState = pendingAddLiquidityApproval
     ? {
         disabled: false,
         label: pendingAddLiquidityApproval.approvalsConfirmed
-          ? t('liquidity.confirmAddLiquidity')
-          : t('liquidity.approveTokens', { symbols: pendingAddLiquidityApproval.approvalSymbols.join(' / ') }),
+          ? t('Confirm Add Liquidity')
+          : t('Approve {{symbols}}', { symbols: pendingAddLiquidityApproval.approvalSymbols.join(' / ') }),
       }
     : addLiquidityButtonState;
   const approvalSpender = canBuildV3Action ? selectedConfig?.positionManager : selectedConfig?.router;
@@ -485,11 +485,11 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const claimableYield1 = canBuildV3Action ? formatRawTokenAmount(positionLookup.result?.reserve1, poolToken1) : undefined;
   const hasV3ClaimableYield = isPositiveUnits(positionLookup.result?.reserve0) || isPositiveUnits(positionLookup.result?.reserve1);
   const priceRangeLabel = v3SortedTokens
-    ? t('liquidity.v3PriceRangeLabel', {
+    ? t('Price Range', {
         token0: v3SortedTokens.token0.symbol,
         token1: v3SortedTokens.token1.symbol,
       })
-    : t('liquidity.v3PriceRange');
+    : t('Price Range');
   const v3Token0PriceUsd = v3SortedTokens ? priceForToken(liquidityPrices, v3SortedTokens.token0, selectedConfig?.wrappedNative) : undefined;
   const v3Token1PriceUsd = v3SortedTokens ? priceForToken(liquidityPrices, v3SortedTokens.token1, selectedConfig?.wrappedNative) : undefined;
   const v3MarketPrice = deriveToken1PerToken0PriceFromUsd({
@@ -597,8 +597,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const addLiquiditySubmitting = liquiditySubmitting && submittingLiquidityAction === 'add';
   const removeLiquiditySubmitting = liquiditySubmitting && submittingLiquidityAction === 'remove';
   const collectFeesSubmitting = liquiditySubmitting && submittingLiquidityAction === 'collect';
-  const connectedCollectFeesLabel = canBuildV3Action ? t('liquidity.collectFeesShort') : t('liquidity.collectFees');
-  const collectFeesLabel = props.wallet ? connectedCollectFeesLabel : t('swap.submitConnectWallet');
+  const connectedCollectFeesLabel = canBuildV3Action ? t('Collect Yield') : t('Collect Fees');
+  const collectFeesLabel = props.wallet ? connectedCollectFeesLabel : t('Connect wallet first');
   const {
     showRemoveLiquidityCard,
     showAddLiquidityShortcut,
@@ -618,15 +618,15 @@ export function LiquidityPage(props: LiquidityPageProps) {
     hasValidRemovePercent,
     selectedPositionId,
     labels: {
-      selectToken: t('liquidity.submitSelectToken'),
-      connectWallet: t('liquidity.submitConnectWallet'),
-      checkingPair: t('liquidity.checkingPair'),
-      checkingPosition: t('liquidity.checkingPosition'),
-      unavailable: t('liquidity.unavailable'),
-      removeNoPosition: t('liquidity.removeNoPosition'),
-      removeInvalidPercent: t('liquidity.removeInvalidPercent'),
-      removeSelectPosition: t('liquidity.removeSelectPosition'),
-      removeLiquidity: t('liquidity.removeLiquidity'),
+      selectToken: t('Select tokens'),
+      connectWallet: t('Connect wallet'),
+      checkingPair: t('Checking pair'),
+      checkingPosition: t('Reading position'),
+      unavailable: t('Unavailable'),
+      removeNoPosition: t('No removable position'),
+      removeInvalidPercent: t('Select remove percent'),
+      removeSelectPosition: t('Select position'),
+      removeLiquidity: t('Remove Liquidity'),
     },
   });
   const RemoveLiquidityCard = useLazyComponent(showRemoveLiquidityCard, loadRemoveLiquidityCard);
@@ -656,11 +656,11 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const queryPair = () => {
     resetAction();
     if (!dexType || !tokenA || !tokenB) {
-      setPoolLookup({ loading: false, error: t('liquidity.queryMissingInput') });
+      setPoolLookup({ loading: false, error: t('Select a DEX type and two tokens first.') });
       return;
     }
     if (tokenA.address.toLowerCase() === tokenB.address.toLowerCase()) {
-      setPoolLookup({ loading: false, error: t('liquidity.sameToken') });
+      setPoolLookup({ loading: false, error: t('Select two different tokens.') });
       return;
     }
     setQueryKey(currentQueryKey);
@@ -872,10 +872,10 @@ export function LiquidityPage(props: LiquidityPageProps) {
   };
 
   const liquidityTxTitle = (action: LiquiditySubmittingAction): string => {
-    if (action === 'add') return t('txToast.addLiquidityTitle');
-    if (action === 'remove') return t('txToast.removeLiquidityTitle');
-    if (action === 'collect') return t('txToast.collectYieldTitle');
-    return t('txToast.burnPositionTitle');
+    if (action === 'add') return t('Add Liquidity');
+    if (action === 'remove') return t('Remove Liquidity');
+    if (action === 'collect') return t('Collect Yield');
+    return t('Clean Position');
   };
 
   const liquidityTxHistoryType = (action: LiquiditySubmittingAction): TxHistoryType => {
@@ -896,15 +896,15 @@ export function LiquidityPage(props: LiquidityPageProps) {
 
   const submitAddLiquidity = async () => {
     if (!props.wallet || !tokenA || !tokenB || !dexType || !amountA || !amountB) {
-      setActionError(t('liquidity.actionMissingInput'));
+      setActionError(t('Fill in all required fields first.'));
       return;
     }
     if (hasInsufficientLiquidityBalance) {
-      setActionError(t('liquidity.submitInsufficientBalance'));
+      setActionError(t('Insufficient balance'));
       return;
     }
     if (v3AddMode === 'increase' && canBuildV3Action && !selectedPositionId) {
-      setActionError(t('liquidity.v3NoPositionToIncrease'));
+      setActionError(t('No existing V3 position is available for this wallet.'));
       return;
     }
     const wallet = props.wallet;
@@ -937,7 +937,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
       let initialSqrtPriceX96: string | undefined;
       if (v3AddMode !== 'increase' && v3PoolNeedsInitialization) {
         if (!initialPriceTokens || !initialPriceInput.trim()) {
-          setError(t('liquidity.initialPriceRequired'));
+          setError(t('Enter the starting price first.'));
           return { status: '' };
         }
         initialSqrtPriceX96 = encodeInitialSqrtPriceX96(
@@ -974,7 +974,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
             slippageBps,
             initialSqrtPriceX96,
           });
-      if (!tx) throw new Error(t('liquidity.adapterUnavailable'));
+      if (!tx) throw new Error(t('Liquidity management for this DEX is not connected yet.'));
       const approvals = buildAddLiquidityApprovals();
       const approvalTxs = await resolveLiquidityApprovalTxs(wallet, approvals);
       if (approvalTxs.length) {
@@ -1007,11 +1007,11 @@ export function LiquidityPage(props: LiquidityPageProps) {
       return;
     }
     if (!props.wallet || !tokenA || !tokenB || !dexType) {
-      setActionError(t('liquidity.actionMissingInput'));
+      setActionError(t('Fill in all required fields first.'));
       return;
     }
     if (canBuildV3Action && !selectedPositionId) {
-      setActionError(t('liquidity.positionIdRequired'));
+      setActionError(t('This wallet has no manageable V3 position.'));
       return;
     }
     const wallet = props.wallet;
@@ -1069,7 +1069,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
 
   const submitCollectFees = async () => {
     if (!props.wallet || !tokenA || !tokenB || !dexType || !selectedPositionId) {
-      setActionError(t('liquidity.positionIdRequired'));
+      setActionError(t('This wallet has no manageable V3 position.'));
       return;
     }
     if (canBuildV3Action && !hasV3ClaimableYield) {
@@ -1088,7 +1088,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
         account: wallet.account,
         positionId: selectedPositionId,
       });
-      if (!tx) throw new Error(t('liquidity.adapterUnavailable'));
+      if (!tx) throw new Error(t('Liquidity management for this DEX is not connected yet.'));
       const { submitLiquidityTx } = await import('../liquidity-transactions');
       const result = await submitLiquidityTx(wallet, tx, { gasOverrides });
       await refreshLiquidityView();
@@ -1126,9 +1126,9 @@ export function LiquidityPage(props: LiquidityPageProps) {
   }
 
   return (
-    <section class="liquidity-page" aria-label={t('liquidity.title')}>
+    <section class="liquidity-page" aria-label={t('Liquidity')}>
       <div class="liquidity-tabs-row">
-        <div class="liquidity-tabs" role="tablist" aria-label={t('liquidity.title')}>
+        <div class="liquidity-tabs" role="tablist" aria-label={t('Liquidity')}>
           <button
             class={`liquidity-tab${activeTab === 'manage' ? ' active' : ''}`}
             type="button"
@@ -1136,7 +1136,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
             aria-selected={activeTab === 'manage'}
             onClick={() => setActiveTab('manage')}
           >
-            {t('liquidity.manageTab')}
+            {t('Manage Liquidity')}
           </button>
           <button
             class={`liquidity-tab${activeTab === 'add' ? ' active' : ''}`}
@@ -1145,22 +1145,22 @@ export function LiquidityPage(props: LiquidityPageProps) {
             aria-selected={activeTab === 'add'}
             onClick={() => setActiveTab('add')}
           >
-            {t('liquidity.addTab')}
+            {t('Add Liquidity')}
           </button>
         </div>
-        <button class="icon-button liquidity-settings-button" type="button" aria-label={t('swap.settings')} onClick={() => setSettingsOpen(true)}>
+        <button class="icon-button liquidity-settings-button" type="button" aria-label={t('Settings')} onClick={() => setSettingsOpen(true)}>
           <SettingsIcon />
         </button>
       </div>
       <div class={`liquidity-panel${activeTab === 'add' && canBuildV3Action ? ' simple-v3-add' : ''}`}>
         <div class="liquidity-heading">
           <div>
-            <h1>{t('liquidity.title')}</h1>
-            <p>{t('liquidity.subtitle')}</p>
+            <h1>{t('Liquidity')}</h1>
+            <p>{t('Choose a DEX type and token pair before checking and managing the pool.')}</p>
           </div>
           <div class="liquidity-heading-dex">
             <SelectControl
-              ariaLabel={t('liquidity.dexType')}
+              ariaLabel={t('DEX Type')}
               value={dexType}
               onChange={(value) => setDexType(value as LiquidityDexType)}
               options={dexOptions}
@@ -1170,8 +1170,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
 
         <div class="liquidity-form-grid">
           <LiquidityPairSelector
-            tokenPairLabel={t('liquidity.tokenPair')}
-            selectTokenLabel={t('liquidity.selectToken')}
+            tokenPairLabel={t('Token Pair')}
+            selectTokenLabel={t('Select Token')}
             tokenA={tokenA}
             tokenB={tokenB}
             disabled={isV3IncreaseMode}
@@ -1180,8 +1180,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
           />
           {feeOptions.length ? showFeeTierButtons ? (
             <div class="liquidity-field liquidity-fee-field">
-              <span>{t('liquidity.feeTier')}</span>
-              <div class="liquidity-fee-pills" role="group" aria-label={t('liquidity.feeTier')}>
+              <span>{t('Fee Tier')}</span>
+              <div class="liquidity-fee-pills" role="group" aria-label={t('Fee Tier')}>
                 {feeOptions.map((option) => (
                   <button
                     key={option.value}
@@ -1198,9 +1198,9 @@ export function LiquidityPage(props: LiquidityPageProps) {
             </div>
           ) : (
             <label class="liquidity-field">
-              <span>{t('liquidity.feeTier')}</span>
+              <span>{t('Fee Tier')}</span>
               <SelectControl
-                ariaLabel={t('liquidity.feeTier')}
+                ariaLabel={t('Fee Tier')}
                 value={feeTier}
                 onChange={setFeeTier}
                 options={feeOptions}
@@ -1226,7 +1226,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
             priceLowerInput={priceLowerInput}
             priceUpperInput={priceUpperInput}
             v3RangeCurrentPrice={v3RangeCurrentPrice}
-            v3RangeCurrentPriceLabel={v3PoolNeedsInitialization ? t('liquidity.initialPriceReference') : undefined}
+            v3RangeCurrentPriceLabel={v3PoolNeedsInitialization ? t('Initial Price') : undefined}
             v3RangeMode={v3RangeMode}
             v3RecommendedRangePercent={v3RecommendedRangePercent}
             v3RecommendedRangePercents={V3_RANGE_PRESET_PERCENTS}
@@ -1243,7 +1243,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
             }}
             autoBudgetInput={v3AutoBudgetInput}
             canUseAutoBudget={canUseV3AutoBudget}
-            autoBudgetDisabledReason={canBuildV3Action && !canUseV3AutoBudget ? t('liquidity.autoBudgetUnavailable') : undefined}
+            autoBudgetDisabledReason={canBuildV3Action && !canUseV3AutoBudget ? t('No reliable price is available for automatic splitting.') : undefined}
             tickLowerInput={tickLowerInput}
             tickUpperInput={tickUpperInput}
             amountA={amountA}
@@ -1295,7 +1295,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
             onSubmit={() => void submitAddLiquidity()}
           />
         ) : activeTab === 'add' ? (
-          <div class="route-loading">{t('common.loading')}</div>
+          <div class="route-loading">{t('Loading')}</div>
         ) : (
           <>
             <Button
@@ -1306,14 +1306,14 @@ export function LiquidityPage(props: LiquidityPageProps) {
               loading={poolLookup.loading}
               onClick={queryPair}
             >
-              {poolLookup.loading ? t('liquidity.checkingPair') : t('liquidity.queryPair')}
+              {poolLookup.loading ? t('Checking pair') : t('Check')}
             </Button>
 
             <div class="liquidity-result-card">
               {selectedConfig ? (
                 <>
                   <div class="liquidity-current-dex-row">
-                    <span class="detail-label">{t('liquidity.currentDex')}</span>
+                    <span class="detail-label">{t('Selected DEX')}</span>
                     <strong class="liquidity-current-dex-value">
                       {selectedDexOption?.iconSrc ? (
                         <img class="select-control-icon" src={selectedDexOption.iconSrc} alt={selectedDexOption.iconAlt ?? ''} />
@@ -1322,11 +1322,11 @@ export function LiquidityPage(props: LiquidityPageProps) {
                     </strong>
                   </div>
                   {!hasQueryState ? (
-                    <p>{selectedConfig.enabled ? t('liquidity.waitingForPair') : selectedConfig.disabledReason}</p>
+                    <p>{selectedConfig.enabled ? t('Select token A and token B to check the pair.') : selectedConfig.disabledReason}</p>
                   ) : poolLookup.loading ? (
                     <p class="liquidity-status-line">
-                      <LoadingInline label={t('liquidity.checkingPair')} />
-                      <span>{t('liquidity.checkingPair')}</span>
+                      <LoadingInline label={t('Checking pair')} />
+                      <span>{t('Checking pair')}</span>
                     </p>
                   ) : poolLookup.error ? (
                     <p>{poolLookup.error}</p>
@@ -1334,59 +1334,59 @@ export function LiquidityPage(props: LiquidityPageProps) {
                     <div class="liquidity-position-summary">
                       {isInitialPositionLoading ? (
                         <p class="liquidity-status-line">
-                          <LoadingInline label={t('liquidity.checkingPosition')} />
-                          <span>{t('liquidity.checkingPosition')}</span>
+                          <LoadingInline label={t('Reading position')} />
+                          <span>{t('Reading position')}</span>
                         </p>
                       ) : positionLookup.error ? (
                         <p>{positionLookup.error}</p>
                       ) : positionLookup.result?.hasPosition ? (
                         <>
                           <span>
-                            <span>{t('liquidity.lpBalance')}</span>
+                            <span>{t('LP Balance')}</span>
                             <strong>{formattedLpBalance ?? '--'}</strong>
                           </span>
                           <span>
-                            <span>{t('liquidity.poolShare')}</span>
+                            <span>{t('Pool Share')}</span>
                             <strong>{formattedShare ?? '0'}%</strong>
                           </span>
                           {withdrawable0 ? (
                             <span>
-                              <span>{t('liquidity.withdrawableA', { symbol: poolToken0?.symbol ?? 'A' })}</span>
+                              <span>{t('Withdrawable {{symbol}}', { symbol: poolToken0?.symbol ?? 'A' })}</span>
                               <strong>{withdrawable0}</strong>
                             </span>
                           ) : null}
                           {withdrawable1 ? (
                             <span>
-                              <span>{t('liquidity.withdrawableB', { symbol: poolToken1?.symbol ?? 'B' })}</span>
+                              <span>{t('Withdrawable {{symbol}}', { symbol: poolToken1?.symbol ?? 'B' })}</span>
                               <strong>{withdrawable1}</strong>
                             </span>
                           ) : null}
                           {isRefreshingPosition ? (
                             <p class="liquidity-status-line">
-                              <LoadingInline label={t('liquidity.checkingPosition')} />
-                              <span>{t('liquidity.checkingPosition')}</span>
+                              <LoadingInline label={t('Reading position')} />
+                              <span>{t('Reading position')}</span>
                             </p>
                           ) : null}
                         </>
                       ) : (
-                        <p>{t('liquidity.noPosition')}</p>
+                        <p>{t('This wallet has no position in the selected pair.')}</p>
                       )}
                     </div>
                   ) : props.wallet ? (
-                    <p>{t('liquidity.noPosition')}</p>
+                    <p>{t('This wallet has no position in the selected pair.')}</p>
                   ) : (
-                    <p>{t('liquidity.connectWalletForPosition')}</p>
+                    <p>{t('Connect wallet to view your liquidity position.')}</p>
                   )}
                 </>
               ) : (
-                <p>{t('liquidity.noDexConfig')}</p>
+                <p>{t('No liquidity config is available on the current network.')}</p>
               )}
             </div>
             {showAddLiquidityShortcut ? (
               <div class="liquidity-action-card">
                 <div class="liquidity-action-section">
                   <Button variant="primary" block onClick={() => setActiveTab('add')}>
-                    {t('liquidity.addLiquidity')}
+                    {t('Add Liquidity')}
                   </Button>
                 </div>
               </div>
@@ -1413,7 +1413,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
                   removePercent={removePercent}
                   removePercentValue={removePercentValue}
                   collectFeesLabel={collectFeesLabel}
-                  increaseLiquidityLabel={t('liquidity.v3IncreaseLiquidity')}
+                  increaseLiquidityLabel={t('Add more liquidity')}
                   removeLiquidityButtonState={removeLiquidityButtonState}
                   actionStatus={actionStatus}
                   actionHash={actionHash}
@@ -1427,8 +1427,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
               ) : (
                 <div class="liquidity-action-card">
                   <p class="liquidity-status-line">
-                    <LoadingInline label={t('common.loading')} />
-                    <span>{t('common.loading')}</span>
+                    <LoadingInline label={t('Loading')} />
+                    <span>{t('Loading')}</span>
                   </p>
                 </div>
               )
@@ -1438,7 +1438,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
       </div>
       {TokenSelector && selectorSide ? (
         <TokenSelector
-          title={selectorSide === 'tokenA' ? t('liquidity.selectTokenA') : t('liquidity.selectTokenB')}
+          title={selectorSide === 'tokenA' ? t('Select Token A') : t('Select Token B')}
           chainId={chainId}
           walletAccount={props.wallet?.account}
           selectedToken={selectedToken}

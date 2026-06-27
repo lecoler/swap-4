@@ -58,10 +58,10 @@ export class FourMemeQuoteSource implements QuoteSource {
       outputToken: context.outputToken,
     });
     if (!match || match.kind !== 'fourmeme') {
-      throw new QuoteUnsupportedError(t('swap.fourmemeNotMatched'));
+      throw new QuoteUnsupportedError(t('The current pair is not a FourMeme internal pool.'));
     }
     const contracts = getFourMemeContracts(context.chainId);
-    if (!contracts?.helper || !contracts.contract) throw new QuoteUnsupportedError(t('swap.fourmemeHelperMissing'));
+    if (!contracts?.helper || !contracts.contract) throw new QuoteUnsupportedError(t('FourMeme helper is not configured for the current chain.'));
 
     const client = createInternalPublicClient(context.chainId);
     const isExactOut = context.quoteSide === 'exactOut';
@@ -70,7 +70,7 @@ export class FourMemeQuoteSource implements QuoteSource {
       : await quoteExactIn(context, match, contracts, client);
     const tokenInfo = quoted.tokenInfo;
     if (tokenInfo[2] === 65536n) {
-      throw new QuoteUnsupportedError(t('swap.fourmemeNotMatched'));
+      throw new QuoteUnsupportedError(t('The current pair is not a FourMeme internal pool.'));
     }
     const amountOutMinValue = isExactOut ? quoted.outputAmount : applySlippageValue(quoted.outputAmount, context.slippageBps);
     const maxInputAmount = isExactOut ? applyMaxSlippageValue(quoted.inputAmount, context.slippageBps) : quoted.inputAmount;

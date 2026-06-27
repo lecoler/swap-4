@@ -61,14 +61,14 @@ export class FlapQuoteSource implements QuoteSource {
       outputToken: context.outputToken,
     });
     if (!match || match.kind !== 'flap') {
-      throw new QuoteUnsupportedError(t('swap.flapNotMatched'));
+      throw new QuoteUnsupportedError(t('The current pair is not a Flap internal pool.'));
     }
     if (context.quoteSide === 'exactOut') {
-      throw new QuoteUnsupportedError(t('swap.flapExactOutUnsupported'));
+      throw new QuoteUnsupportedError(t('Flap does not support exact-output quotes yet.'));
     }
 
     const contracts = getFlapContracts(context.chainId);
-    if (!contracts?.contract) throw new QuoteUnsupportedError(t('swap.flapContractMissing'));
+    if (!contracts?.contract) throw new QuoteUnsupportedError(t('Flap contract is not configured for the current chain.'));
 
     const inputAmount = BigInt(decimalToUnits(context.payAmount, context.inputToken.decimals));
     const client = createInternalPublicClient(context.chainId);

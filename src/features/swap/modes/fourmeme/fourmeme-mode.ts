@@ -128,10 +128,10 @@ export function buildFourMemeQuoteResultFromAggregate(input: {
   values: Record<string, unknown>;
 }): QuoteResult {
   const contracts = getFourMemeContracts(input.context.chainId);
-  if (!contracts?.helper || !contracts.contract) throw new Error(t('swap.fourmemeHelperMissing'));
+  if (!contracts?.helper || !contracts.contract) throw new Error(t('FourMeme helper is not configured for the current chain.'));
   const tokenInfo = input.values['fourmeme.tokenInfo'] as FourMemeRawQuote['tokenInfo'] | undefined;
-  if (!tokenInfo) throw new Error(t('swap.fourmemeNotMatched'));
-  if (tokenInfo[2] === 65536n) throw new Error(t('swap.fourmemeNotMatched'));
+  if (!tokenInfo) throw new Error(t('The current pair is not a FourMeme internal pool.'));
+  if (tokenInfo[2] === 65536n) throw new Error(t('The current pair is not a FourMeme internal pool.'));
 
   const isExactOut = input.context.quoteSide === 'exactOut';
   const inputAmount = isExactOut
@@ -142,7 +142,7 @@ export function buildFourMemeQuoteResultFromAggregate(input: {
   const outputAmount = isExactOut
     ? BigInt(decimalToUnits(input.context.receiveAmount, input.context.outputToken.decimals))
     : ((input.values[input.match.isSell ? 'fourmeme.trySell' : 'fourmeme.tryBuy'] as readonly unknown[] | undefined)?.[2] as bigint | undefined);
-  if (inputAmount === undefined || outputAmount === undefined) throw new Error(t('swap.noPreviewQuote'));
+  if (inputAmount === undefined || outputAmount === undefined) throw new Error(t('RouteFi did not return a preview quote.'));
 
   const amountOutMinValue = isExactOut ? outputAmount : applySlippageValue(outputAmount, input.context.slippageBps);
   const maxInputAmount = isExactOut ? applyMaxSlippageValue(inputAmount, input.context.slippageBps) : inputAmount;

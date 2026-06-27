@@ -7,8 +7,8 @@ export interface AppRoute {
 }
 
 export const APP_ROUTES: AppRoute[] = [
-  { id: 'swap', path: '/swap', labelKey: 'nav.swap' },
-  { id: 'liquidity', path: '/liquidity', labelKey: 'nav.liquidity' },
+  { id: 'swap', path: '/swap', labelKey: 'Swap' },
+  { id: 'liquidity', path: '/liquidity', labelKey: 'Liquidity' },
 ];
 
 export const DEFAULT_ROUTE = APP_ROUTES[0];

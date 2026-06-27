@@ -49,7 +49,7 @@ function buildUnwrapTx(wrappedAddress: `0x${string}`, inputAmount: string): TxPa
 
 export async function buildNativeWrapFinalQuote(options: BuildNativeWrapFinalQuoteOptions): Promise<FinalQuote> {
   const pair = getNativeWrapPair(options.chainId, options.inputToken, options.outputToken);
-  if (!pair) throw new Error(t('swap.unsupportedQuoteSource'));
+  if (!pair) throw new Error(t('This quote source does not support the current trade.'));
 
   const now = options.now ?? Date.now;
   const expiresAt = new Date(now() + 10 * 60 * 1000).toISOString();

@@ -121,7 +121,7 @@ export function useSwapSubmit(input: UseSwapSubmitInput) {
   }
 
   const buildCurrentPreviewRequest = (user?: `0x${string}`) => {
-    if (!input.tokenIn || !input.tokenOut) throw new Error(t('swap.selectTradeTokenFirst'));
+    if (!input.tokenIn || !input.tokenOut) throw new Error(t('Select trade tokens first.'));
     return buildPreviewRequest({
       chainId: input.chainId,
       tokenIn: input.tokenIn,
@@ -138,7 +138,7 @@ export function useSwapSubmit(input: UseSwapSubmitInput) {
 
   const refreshExecutablePreview = async (user?: `0x${string}`) => {
     const request = buildCurrentPreviewRequest(user);
-    if (!input.tokenIn || !input.tokenOut) throw new Error(t('swap.selectTradeTokenFirst'));
+    if (!input.tokenIn || !input.tokenOut) throw new Error(t('Select trade tokens first.'));
     const quoteKey = buildQuoteCacheKey(request);
     const quoteResult = await requestQuoteFromRegistry(
       input.quoteRegistry,
@@ -157,7 +157,7 @@ export function useSwapSubmit(input: UseSwapSubmitInput) {
       { requestKey: quoteKey },
     );
     const nextPreview = quoteResult.preview;
-    if (!nextPreview) throw new Error(t('swap.noPreviewQuote'));
+    if (!nextPreview) throw new Error(t('RouteFi did not return a preview quote.'));
     setCachedPreview(quoteKey, nextPreview);
     input.setPreview(nextPreview);
     input.setQuoteResult(quoteResult);
@@ -181,7 +181,7 @@ export function useSwapSubmit(input: UseSwapSubmitInput) {
       try {
         await input.connectWallet();
       } catch (connectError) {
-        input.setError(formatOnChainError(connectError, t('swap.connectWalletFailed')));
+        input.setError(formatOnChainError(connectError, t('Failed to connect wallet')));
       }
       return;
     }
@@ -193,7 +193,7 @@ export function useSwapSubmit(input: UseSwapSubmitInput) {
         input.onWalletChange(activeWallet);
       }
       if (!input.hasActiveAmount) {
-        input.setError(t('swap.inputAmountRequired'));
+        input.setError(t('Enter an amount first.'));
         return;
       }
       if (input.quoteBlockingMessage) {
@@ -205,7 +205,7 @@ export function useSwapSubmit(input: UseSwapSubmitInput) {
           input.quoteResult?.sourceId === 'native-wrap' && input.tokenIn && input.tokenOut
             ? getNativeWrapPair(input.chainId, input.tokenIn, input.tokenOut)
             : undefined;
-        const title = submittedNativeWrapPair ? nativeWrapTxTitle(submittedNativeWrapPair) : t('txToast.swapTitle');
+        const title = submittedNativeWrapPair ? nativeWrapTxTitle(submittedNativeWrapPair) : t('Swap Transaction');
         const routeLabel = submittedNativeWrapPair
           ? nativeWrapRouteFallback(submittedNativeWrapPair)
           : input.preview?.route?.label ?? input.preview?.route?.protocols?.join(', ');
@@ -246,7 +246,7 @@ export function useSwapSubmit(input: UseSwapSubmitInput) {
         const { submitApproveTx } = await import('../../../domains/wallet/transactions');
         const approveHash = await submitApproveTx(activeWallet, input.finalQuote, undefined, { gasOverrides: currentGasOverrides() });
         if (approveHash) {
-          const title = t('txToast.approveTitle');
+          const title = t('Approval Transaction');
           notifyTx({
             chainId: input.chainId,
             title,
@@ -313,10 +313,10 @@ export function useSwapSubmit(input: UseSwapSubmitInput) {
       const refreshed = input.isPreviewFresh
         ? { request: buildCurrentPreviewRequest(activeWallet.account), preview: input.preview as PreviewQuote, quoteResult: input.quoteResult }
         : await refreshExecutablePreview(activeWallet.account);
-      if (!refreshed.quoteResult) throw new Error(t('swap.noPreviewQuote'));
+      if (!refreshed.quoteResult) throw new Error(t('RouteFi did not return a preview quote.'));
       let nextFinal = input.finalQuote;
       if (!nextFinal) {
-        if (!input.tokenIn || !input.tokenOut) throw new Error(t('swap.selectTradeTokenFirst'));
+        if (!input.tokenIn || !input.tokenOut) throw new Error(t('Select trade tokens first.'));
         nextFinal = await input.buildFinalQuoteForSource({
           chainId: input.chainId,
           quote: refreshed.quoteResult as QuoteResult,
@@ -326,7 +326,7 @@ export function useSwapSubmit(input: UseSwapSubmitInput) {
           routeFiExecutionMode: input.routeFiExecutionMode,
         });
       }
-      if (!nextFinal) throw new Error(t('swap.noPreviewQuote'));
+      if (!nextFinal) throw new Error(t('RouteFi did not return a preview quote.'));
       const resolvedFinalQuote = nextFinal;
       input.setFinalQuote(resolvedFinalQuote);
 
@@ -339,7 +339,7 @@ export function useSwapSubmit(input: UseSwapSubmitInput) {
             const result = await submitBatchedFinalQuote(activeWallet, resolvedFinalQuote, { gasOverrides: currentGasOverrides() });
             if (result.swapHash) recordSubmittedTrade(result.swapHash);
             else {
-              const title = t('txToast.batchTitle');
+              const title = t('Batch Transaction');
               notifyTxSubmitted({
                 chainId: input.chainId,
                 title,
@@ -374,7 +374,7 @@ export function useSwapSubmit(input: UseSwapSubmitInput) {
       input.setError(message);
       notifyTx({
         chainId: input.chainId,
-        title: t('txToast.failedTitle'),
+        title: t('On-chain Request Failed'),
         description: message,
         status: 'failed',
       });

@@ -17,13 +17,13 @@ export function ManageTokensDialog(props: ManageTokensDialogProps) {
   return (
     <BaseDialog
       open={props.open}
-      title={t('tokenSelector.manageTokens')}
-      closeLabel={t('tokenSelector.close')}
+      title={t('Manage Tokens')}
+      closeLabel={t('Close token selector')}
       panelClassName="manage-token-dialog"
       onClose={props.onClose}
       leadingAction={
         props.onBack ? (
-          <button class="icon-button" type="button" aria-label={t('tokenSelector.back')} onClick={props.onBack}>
+          <button class="icon-button" type="button" aria-label={t('Back to token selector')} onClick={props.onBack}>
             <svg class="back-chevron-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M15 6 9 12l6 6" />
             </svg>
@@ -33,7 +33,7 @@ export function ManageTokensDialog(props: ManageTokensDialogProps) {
       headerActions={
         props.tokens.length ? (
           <button class="button ghost dialog-title-action" type="button" onClick={props.onClear}>
-            {t('tokenSelector.clearAll')}
+            {t('Remove All')}
           </button>
         ) : null
       }
@@ -52,7 +52,7 @@ export function ManageTokensDialog(props: ManageTokensDialogProps) {
               <button
                 class="icon-button remove-token-button"
                 type="button"
-                aria-label={t('tokenSelector.remove')}
+                aria-label={t('Remove')}
                 onClick={() => props.onRemove(token)}
               >
                 <span class="trash-icon" aria-hidden="true" />
@@ -60,7 +60,7 @@ export function ManageTokensDialog(props: ManageTokensDialogProps) {
             </div>
           ))
         ) : (
-          <div class="empty-state">{t('tokenSelector.noCustomTokens')}</div>
+          <div class="empty-state">{t('No custom tokens yet')}</div>
         )}
       </div>
     </BaseDialog>

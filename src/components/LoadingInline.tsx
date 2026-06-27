@@ -5,5 +5,5 @@ interface LoadingInlineProps {
 }
 
 export function LoadingInline(props: LoadingInlineProps) {
-  return <span class="loading-inline" role="status" aria-label={props.label ?? t('common.loading')} />;
+  return <span class="loading-inline" role="status" aria-label={props.label ?? t('Loading')} />;
 }

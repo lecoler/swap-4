@@ -148,9 +148,7 @@ export async function runSelectionOrchestrator(input: SelectionOrchestratorInput
     if (retryResult) {
       poolKinds = { ...poolKinds, ...retryResult };
     } else {
-      warning = t('swap.poolTypeDetectFailed', undefined, 'zh-CN') === 'swap.poolTypeDetectFailed'
-        ? '池子类型检测失败，已回退到 RouteFi 模式。'
-        : t('swap.poolTypeDetectFailed');
+      warning = t('Pool type detection failed. Falling back to RouteFi mode.');
       poolKinds = fillRouteFiFallbacks(poolKinds, tokens);
     }
   }

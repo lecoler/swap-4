@@ -11,7 +11,7 @@ interface TokenSelectButtonProps {
 }
 
 export function TokenSelectButton(props: TokenSelectButtonProps) {
-  const label = props.token?.symbol ?? props.label ?? t('swap.selectToken');
+  const label = props.token?.symbol ?? props.label ?? t('Select');
   return (
     <button
       class={`token-button${props.className ? ` ${props.className}` : ''}`}

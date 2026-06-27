@@ -66,14 +66,14 @@ function TaxPill(props: { kind: 'buy' | 'sell' | 'transfer'; label: string; valu
 }
 
 function TaxPills(props: { result?: HandlerTaxResult | null; loading?: boolean }) {
-  if (props.loading && !props.result) return <LoadingInline label={t('swap.taxLoading')} />;
+  if (props.loading && !props.result) return <LoadingInline label={t('Checking tax')} />;
   if (!props.result) return null;
   return (
     <span class={`tax-pill-row${props.result.status === 'failed' ? ' tax-pill-row-failed' : ''}`}>
-      {props.loading ? <LoadingInline label={t('swap.taxLoading')} /> : null}
-      <TaxPill kind="buy" label={t('swap.taxBuy')} value={formatOptionalTaxBps(props.result.buyTaxBps)} />
-      <TaxPill kind="sell" label={t('swap.taxSell')} value={formatOptionalTaxBps(props.result.sellTaxBps)} />
-      <TaxPill kind="transfer" label={t('swap.taxTransfer')} value={formatOptionalTaxBps(props.result.transferTaxBps)} />
+      {props.loading ? <LoadingInline label={t('Checking tax')} /> : null}
+      <TaxPill kind="buy" label={t('Buy')} value={formatOptionalTaxBps(props.result.buyTaxBps)} />
+      <TaxPill kind="sell" label={t('Sell')} value={formatOptionalTaxBps(props.result.sellTaxBps)} />
+      <TaxPill kind="transfer" label={t('Transfer')} value={formatOptionalTaxBps(props.result.transferTaxBps)} />
     </span>
   );
 }
@@ -152,8 +152,8 @@ export function QuoteDetails(props: QuoteDetailsProps) {
       : '--';
   const limitRow = preview
     ? preview.quoteSide === 'EXACT_OUTPUT'
-      ? { label: t('swap.maxPayAmount'), value: maxSpent }
-      : { label: t('swap.minReceiveAmount'), value: minReceived }
+      ? { label: t('Maximum paid'), value: maxSpent }
+      : { label: t('Minimum received'), value: minReceived }
     : undefined;
   const showHandlerTax = Boolean(props.taxLoading || props.taxDetails);
   const internalTaxResult = !showHandlerTax ? buildInternalTaxResult(props.internalDetails?.taxRateText) : undefined;
@@ -192,12 +192,12 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     <section class="quote-details">
       <div class="detail-list">
         <div class="detail-row">
-          <span>{t('swap.price')}</span>
+          <span>{t('Price')}</span>
           <strong class="detail-price-value">
             <button
               class="detail-price-button"
               type="button"
-              aria-label={t('swap.switchPriceToken')}
+              aria-label={t('Switch price token')}
               onClick={() => setPriceSide((side) => (side === 'out' ? 'in' : 'out'))}
             >
               <span>{priceToken ? `1 ${priceToken.symbol} = ${priceText}` : '--'}</span>
@@ -208,11 +208,11 @@ export function QuoteDetails(props: QuoteDetailsProps) {
           </strong>
         </div>
         <div class="detail-row">
-          <span>{t('swap.slippage')}</span>
+          <span>{t('Slippage')}</span>
           <strong class="detail-value">
             {formatPercentFromBps(props.slippageBps)}
             {props.onEditSlippage ? (
-              <button class="detail-edit-button" type="button" aria-label={t('settings.editSlippage')} onClick={props.onEditSlippage}>
+              <button class="detail-edit-button" type="button" aria-label={t('Edit max slippage')} onClick={props.onEditSlippage}>
                 <svg class="detail-edit-icon" viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z" />
                   <path d="M14 7l3 3" />
@@ -228,7 +228,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
             ) : null}
             {internalTaxResult ? (
               <div class="detail-row">
-                <span>{t('swap.tax')}</span>
+                <span>{t('Tax')}</span>
                 <strong class="detail-value handler-tax-value">
                   <TaxPills result={internalTaxResult} />
                 </strong>
@@ -236,7 +236,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
             ) : null}
             {showHandlerTax ? (
               <div class="detail-row">
-                <span>{t('swap.taxSimulation')}</span>
+                <span>{t('Tax check (reference)')}</span>
                 <strong class={`detail-value handler-tax-value${props.taxDetails?.status === 'failed' ? ' handler-tax-failed' : ''}`}>
                   <TaxPills result={props.taxDetails} loading={props.taxLoading} />
                 </strong>
@@ -245,7 +245,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
             {progressPercent !== undefined ? (
               <div class="internal-progress-row">
                 <div class="detail-row">
-                  <span>{t('swap.progress')}</span>
+                  <span>{t('Progress')}</span>
                   <strong>{formatDisplayNumber(progressPercent, 2)}%</strong>
                 </div>
                 <div class="internal-progress-track" aria-hidden="true">
@@ -255,13 +255,13 @@ export function QuoteDetails(props: QuoteDetailsProps) {
             ) : null}
             {availableText ? (
               <div class="detail-row">
-                <span>{t('swap.availableForSale')}</span>
+                <span>{t('Available for sale')}</span>
                 <strong>{availableText}</strong>
               </div>
             ) : null}
             {raisedText ? (
               <div class="detail-row">
-                <span>{t('swap.raisedAmount')}</span>
+                <span>{t('Raised amount')}</span>
                 <strong>{saleRaisedText ? `${raisedText} / ${saleRaisedText}` : raisedText}</strong>
               </div>
             ) : null}
@@ -273,7 +273,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
             ) : null}
             {hasTradeDetails ? (
               <div class="detail-row">
-                <span>{t('swap.swapPath')}</span>
+                <span>{t('Swap path')}</span>
                 <strong class="detail-route-value">
                   <RoutePath
                     chainId={props.chainId}
@@ -287,8 +287,8 @@ export function QuoteDetails(props: QuoteDetailsProps) {
                     <button
                       class="route-details-button"
                       type="button"
-                      aria-label={t('swap.routeDetails')}
-                      title={t('swap.routeDetails')}
+                      aria-label={t('Details')}
+                      title={t('Details')}
                       onClick={props.onOpenRouteDetails}
                     >
                       <RouteDetailsIcon />

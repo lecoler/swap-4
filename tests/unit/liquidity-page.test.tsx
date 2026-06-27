@@ -9,6 +9,10 @@ import { clearTxNotifications, getTxNotifications } from '../../src/domains/tx/t
 
 const handlerPricesMock = vi.hoisted(() => vi.fn());
 const loadTokenBalancesMock = vi.hoisted(() => vi.fn());
+const publicReadClientMock = vi.hoisted(() => ({
+  readContract: vi.fn(),
+  waitForTransactionReceipt: vi.fn(),
+}));
 
 vi.mock('../../src/domains/handler/handler-token-price-client', () => ({
   HandlerTokenPriceClient: class {
@@ -18,6 +22,10 @@ vi.mock('../../src/domains/handler/handler-token-price-client', () => ({
 
 vi.mock('../../src/domains/wallet/token-balances', () => ({
   loadTokenBalances: loadTokenBalancesMock,
+}));
+
+vi.mock('../../src/domains/rpc/public-read-client', () => ({
+  createPublicReadClient: vi.fn(() => publicReadClientMock),
 }));
 
 const WBNB_ADDRESS = '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c';
@@ -66,6 +74,10 @@ describe('LiquidityPage', () => {
     resetGeckoTerminalClientState();
     handlerPricesMock.mockReset();
     loadTokenBalancesMock.mockReset();
+    publicReadClientMock.readContract.mockReset();
+    publicReadClientMock.readContract.mockResolvedValue((1n << 256n) - 1n);
+    publicReadClientMock.waitForTransactionReceipt.mockReset();
+    publicReadClientMock.waitForTransactionReceipt.mockResolvedValue({ status: 'success' });
     loadTokenBalancesMock.mockImplementation(async (_owner: string, tokens: Array<{ chainId: number; address: string }>) =>
       Object.fromEntries(
         tokens.map((token) => [
@@ -704,7 +716,7 @@ describe('LiquidityPage', () => {
 
     await waitFor(() => expect(buildIncreaseLiquidityTx).toHaveBeenCalledWith(expect.objectContaining({ positionId: '123' })));
     expect(buildAddLiquidityTx).not.toHaveBeenCalled();
-    expect(provider.request.mock.calls.some(([request]) => request.method === 'eth_sendTransaction')).toBe(true);
+    await waitFor(() => expect(provider.request.mock.calls.some(([request]) => request.method === 'eth_sendTransaction')).toBe(true));
   });
 
   it('opens the add tab in V3 increase mode from an existing manage position', async () => {

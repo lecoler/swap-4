@@ -77,7 +77,7 @@ export async function resolveTokenMetadata(
   options: ResolveTokenMetadataOptions = {},
 ): Promise<Token> {
   if (!isHexAddress(address) || address.toLowerCase() === ZERO_ADDRESS) {
-    throw new Error(t('tokenSelector.invalidContractAddress'));
+    throw new Error(t('Enter a valid ERC-20 contract address.'));
   }
 
   const known = findKnownToken(chainId, address, options.knownTokens);

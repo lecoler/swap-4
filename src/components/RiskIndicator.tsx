@@ -1,5 +1,5 @@
 import { t } from '../shared/i18n';
-import type { TokenRiskSummary } from '../domains/risk/token-risk';
+import { RISK_INDICATOR_LABELS, type TokenRiskSummary } from '../domains/risk/token-risk';
 
 interface RiskIndicatorProps {
   risk?: TokenRiskSummary;
@@ -8,8 +8,8 @@ interface RiskIndicatorProps {
 }
 
 function severityLabel(risk?: TokenRiskSummary, loading?: boolean): string {
-  if (loading) return t('risk.indicator.loading');
-  return t(`risk.indicator.${risk?.severity ?? 'unknown'}`);
+  const severity = loading ? 'loading' : (risk?.severity ?? 'unknown');
+  return t(RISK_INDICATOR_LABELS[severity]);
 }
 
 export function RiskIndicator(props: RiskIndicatorProps) {

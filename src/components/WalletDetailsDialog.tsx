@@ -23,34 +23,34 @@ export function WalletDetailsDialog(props: WalletDetailsDialogProps) {
   return (
     <BaseDialog
       open={props.open}
-      title={t('wallet.detailsTitle')}
-      closeLabel={t('common.close')}
+      title={t('Wallet Details')}
+      closeLabel={t('Close')}
       panelClassName="wallet-details-dialog"
       onClose={props.onClose}
     >
       <div class="wallet-details-card">
         <img class="wallet-details-icon" src={walletAsset.src} alt="" />
         <div class="wallet-details-main">
-          <span class="muted">{t('wallet.connectedWith')}</span>
+          <span class="muted">{t('Connected wallet')}</span>
           <strong>{walletAsset.label}</strong>
         </div>
       </div>
       <div class="wallet-detail-row">
-        <span>{t('wallet.walletAddress')}</span>
+        <span>{t('Wallet address')}</span>
         <strong class="detail-value">
           {compactWalletAddress(props.wallet.account)}
-          <CopyIconButton value={props.wallet.account} ariaLabel={t('tokenSelector.copyAddress')} />
+          <CopyIconButton value={props.wallet.account} ariaLabel={t('Copy contract address')} />
         </strong>
       </div>
       <div class="wallet-detail-row">
-        <span>{t('wallet.connectedChain')}</span>
+        <span>{t('Current network')}</span>
         <strong class="detail-value">
           <img class="asset-icon" src={chainAsset.src} alt="" />
           {chain.name}
         </strong>
       </div>
       <button class="button wallet-disconnect" type="button" onClick={props.onDisconnect}>
-        {t('wallet.disconnect')}
+        {t('Disconnect wallet')}
       </button>
     </BaseDialog>
   );

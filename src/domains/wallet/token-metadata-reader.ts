@@ -123,7 +123,7 @@ export function collectTokenMetadataReadValues(
 }
 
 export async function readTokenMetadataInfo(chainId: number, address: Address): Promise<TokenMetadataInfo> {
-  if (address.toLowerCase() === ZERO_ADDRESS) throw new Error(t('tokenSelector.nativeMetadataUnavailable'));
+  if (address.toLowerCase() === ZERO_ADDRESS) throw new Error(t('Native tokens do not need ERC20 metadata reads.'));
   const { client } = createMetadataClient(chainId);
   const [name, symbol, decimals] = await Promise.all([
     client.readContract({ address, abi: erc20Abi, functionName: 'name' }).catch(() => undefined),
@@ -131,7 +131,7 @@ export async function readTokenMetadataInfo(chainId: number, address: Address): 
     client.readContract({ address, abi: erc20Abi, functionName: 'decimals' }).catch(() => undefined),
   ]);
   const tokenSymbol = normalizeString(symbol);
-  if (!tokenSymbol) throw new Error(t('tokenSelector.tokenSymbolUnavailable'));
+  if (!tokenSymbol) throw new Error(t('Token symbol could not be read.'));
   return {
     chainId,
     address: address.toLowerCase() as Address,

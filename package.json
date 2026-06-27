@@ -13,7 +13,8 @@
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
     "check:prod-logs": "node scripts/assert-no-dev-event-log.mjs",
-    "check": "pnpm run test:unit && pnpm run build"
+    "check:i18n": "node scripts/assert-i18n-english-keys.mjs",
+    "check": "pnpm run test:unit && pnpm run check:i18n && pnpm run build"
   },
   "dependencies": {
     "preact": "^10.27.2",

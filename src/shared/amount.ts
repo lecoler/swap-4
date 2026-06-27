@@ -4,10 +4,10 @@ export function normalizeDecimalInput(value: string): string {
   const trimmed = value.trim();
   if (trimmed === '') return '';
   if (!/^\d*(?:\.\d*)?$/.test(trimmed)) {
-    throw new Error(t('swap.invalidNumber'));
+    throw new Error(t('Enter a valid number'));
   }
   if (trimmed === '.') {
-    throw new Error(t('swap.invalidNumber'));
+    throw new Error(t('Enter a valid number'));
   }
   const [whole = '0', fraction] = trimmed.split('.');
   const safeWhole = whole.replace(/^0+(?=\d)/, '') || '0';
@@ -19,7 +19,7 @@ export function decimalToUnits(value: string, decimals: number): string {
   if (!normalized) return '0';
   const [whole, fraction = ''] = normalized.split('.');
   if (fraction.length > decimals) {
-    throw new Error(t('swap.maxDecimals', { decimals }));
+    throw new Error(t('Up to {{decimals}} decimal places are supported', { decimals }));
   }
   const padded = fraction.padEnd(decimals, '0');
   const result = `${whole}${padded}`.replace(/^0+(?=\d)/, '');

@@ -31,6 +31,6 @@ export async function requestQuoteFromRegistry(
   options: QuoteRequestOptions,
 ): Promise<QuoteResult> {
   const source = await registry.select(context);
-  if (!source) throw new Error(t('swap.noQuoteSource'));
+  if (!source) throw new Error(t('No quote source is available.'));
   return source.quote(context, options);
 }

@@ -63,7 +63,7 @@ export interface QuoteSource {
 }
 
 export class QuoteUnsupportedError extends Error {
-  constructor(message = t('swap.unsupportedQuoteSource')) {
+  constructor(message = t('This quote source does not support the current trade.')) {
     super(message);
     this.name = 'QuoteUnsupportedError';
   }

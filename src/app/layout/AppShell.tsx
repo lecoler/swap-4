@@ -10,6 +10,7 @@ import {
   type TradeRecord,
 } from '../../domains/history/trade-history';
 import { getStoredLocale, initLocale, setLocale, t, type Locale } from '../../shared/i18n';
+import { loadLocaleMessages, requestLocaleLoadIdleCallback } from '../../shared/i18n/locale-loader';
 import { applyTheme, getStoredTheme, storeTheme, type ThemeMode } from '../../shared/theme/theme';
 import { detectWalletProviders } from '../../domains/wallet/providers';
 import { requestEip6963Providers } from '../../domains/wallet/eip6963';
@@ -47,6 +48,7 @@ export function AppShell() {
   const [tradeRecords, setTradeRecords] = useState<TradeRecord[]>([]);
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredTheme());
   const [locale, setLocaleState] = useState<Locale>(() => getStoredLocale());
+  const [, setLocaleRevision] = useState(0);
   const { notifications: txNotifications } = useTxNotifications();
   const NetworkDialog = useLazyComponent(networkOpen, loadNetworkDialog);
   const WalletDialog = useLazyComponent(walletOpen, loadWalletDialog);
@@ -84,7 +86,8 @@ export function AppShell() {
     void requestEip6963Providers().then((eip6963Providers) => {
       if (active) setWallets(detectWalletProviders(window, eip6963Providers));
     }).catch(() => undefined);
-    initLocale();
+    const initialLocale = initLocale();
+    setLocaleState(initialLocale);
     const storedWalletId = getStoredWalletId();
     const target = detected.find((item) => item.id === storedWalletId);
     const runRpcSelection = () => {
@@ -121,6 +124,20 @@ export function AppShell() {
       cancelRpcSelection?.();
     };
   }, []);
+
+  useEffect(() => {
+    if (locale === 'en-US') return undefined;
+    let cancelled = false;
+    const cancelIdleLoad = requestLocaleLoadIdleCallback(() => {
+      void loadLocaleMessages(locale).then(() => {
+        if (!cancelled) setLocaleRevision((value) => value + 1);
+      });
+    });
+    return () => {
+      cancelled = true;
+      cancelIdleLoad();
+    };
+  }, [locale]);
 
   useEffect(() => {
     if (!wallet?.provider.on) return;
@@ -171,6 +188,13 @@ export function AppShell() {
   const changeLocale = (nextLocale: Locale) => {
     setLocale(nextLocale);
     setLocaleState(nextLocale);
+    if (nextLocale === 'en-US') {
+      setLocaleRevision((value) => value + 1);
+      return;
+    }
+    void loadLocaleMessages(nextLocale).then(() => {
+      setLocaleRevision((value) => value + 1);
+    });
   };
 
   const connectWallet = async (selected?: WalletTarget): Promise<WalletState> => {
@@ -258,7 +282,7 @@ export function AppShell() {
           onChainActionRecorded={recordTrade}
         />
       ) : (
-        <section class="route-loading">{t('common.loading')}</section>
+        <section class="route-loading">{t('Loading')}</section>
       );
     }
     return null;

@@ -1,4 +1,5 @@
-import { setLocale } from '../src/shared/i18n';
+import { setLocale, setLocaleMessagesForTests } from '../src/shared/i18n';
+import { zhCN } from '../src/shared/i18n/locales/zh-CN';
 
 if (typeof navigator !== 'undefined') {
   Object.defineProperty(navigator, 'language', {
@@ -7,4 +8,5 @@ if (typeof navigator !== 'undefined') {
   });
 }
 
+setLocaleMessagesForTests('zh-CN', zhCN);
 setLocale('zh-CN', { setItem: () => undefined });

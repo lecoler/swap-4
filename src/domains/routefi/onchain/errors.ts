@@ -64,15 +64,15 @@ export function formatRouteFiOnchainError(error: unknown): string | undefined {
   if (!code) return undefined;
   switch (code) {
     case 'NO_ROUTE':
-      return t('swap.routefiNoRoute');
+      return t('No usable liquidity is available.');
     case 'QUOTE_FAILED':
-      return t('swap.routefiQuoteFailed');
+      return t('Quote failed. Try again later.');
     case 'TOKEN_TO_TOKEN_NOT_ALLOWED':
-      return t('swap.routefiTokenToTokenNotAllowed');
+      return t('RouteFi Onchain requires at least one side to be BNB/WBNB/USDT/USDC.');
     case 'UNSUPPORTED_EXACT_OUTPUT_PROTOCOL':
-      return t('swap.routefiExactOutputUnsupported');
+      return t('This route does not support exact-output swaps. Switch back to entering the pay amount.');
     case 'REQUOTE_BELOW_MIN_OUT':
-      return t('swap.routefiRequoteBelowMinOut');
+      return t('Price changed. Request a fresh quote.');
   }
 }
 

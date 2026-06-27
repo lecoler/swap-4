@@ -31,7 +31,7 @@ export function ProtocolSummary({ preview, quoteResult }: ProtocolSummaryProps) 
   const displayItems = buildDexDisplayItems(protocolLabel, preview?.route?.protocols);
   return (
     <div class="detail-row">
-      <span>{t('swap.dexType')}</span>
+      <span>{t('DEX type')}</span>
       <strong class="detail-value dex-type-value">
         {displayItems.length ? (
           displayItems.map((item, index) => {

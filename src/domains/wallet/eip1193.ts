@@ -50,7 +50,7 @@ export async function requestWalletConnection(
   const account = accounts[0] as `0x${string}` | undefined;
 
   if (!account) {
-    throw new Error(t('wallet.noAccounts'));
+    throw new Error(t('Wallet did not return an account.'));
   }
 
   const state = {

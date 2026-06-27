@@ -38,7 +38,7 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
   const isPresetRecommended = recommendedRangePercents.some((percent) => percent === props.recommendedRangePercent);
   const isCustomRecommended = props.mode === 'recommended' && !isPresetRecommended;
   const showInitialPriceInput = Boolean(props.initialPriceLabel && props.onInitialPriceInput);
-  const sectionTitle = showInitialPriceInput ? t('liquidity.initialPriceReference') : t('liquidity.simpleRangeTitle');
+  const sectionTitle = showInitialPriceInput ? t('Initial Price') : t('Set Price Range');
   const initialPriceBaseSymbol = props.initialPriceBaseSymbol ?? '';
   const initialPriceQuoteSymbol = props.initialPriceQuoteSymbol ?? '';
   const recommendedEntryDisabled = Boolean(props.recommendedDisabled || props.rangeControlsDisabled);
@@ -54,7 +54,7 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
             <button
               class="v3-simple-price-direction-button"
               type="button"
-              aria-label={t('liquidity.toggleQuoteDenominator')}
+              aria-label={t('Switch quote denominator')}
               aria-pressed={props.initialPriceInverted}
               onClick={() => props.onInitialPriceDirectionToggle?.()}
             >
@@ -70,7 +70,7 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
             disabled={!props.canUseMarketInitialPrice || !props.onUseMarketInitialPrice}
             onClick={() => props.onUseMarketInitialPrice?.()}
           >
-            {t('liquidity.useMarketPrice')}
+            {t('Use Market')}
           </button>
         ) : null}
       </div>
@@ -90,12 +90,12 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
         </div>
       ) : (
         <div class="v3-simple-current-price">
-          <span>{props.currentPriceLabel ?? t('liquidity.currentPrice')}</span>
+          <span>{props.currentPriceLabel ?? t('Current Price')}</span>
           <strong>{props.currentPriceText}</strong>
         </div>
       )}
-      <span class="v3-simple-range-subtitle">{t('liquidity.priceRangeSubtitle')}</span>
-      <div class="v3-simple-range-modes" role="group" aria-label={t('liquidity.simpleRangeTitle')}>
+      <span class="v3-simple-range-subtitle">{t('Price Range')}</span>
+      <div class="v3-simple-range-modes" role="group" aria-label={t('Set Price Range')}>
         {recommendedRangePercents.map((percent) => (
           <button
             key={percent}
@@ -113,14 +113,14 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
           disabled={props.rangeControlsDisabled}
           onClick={() => props.onMode('full')}
         >
-          {t('liquidity.fullRange')}
+          {t('Full Range')}
         </button>
         <label class={`v3-simple-range-custom${isCustomRecommended ? ' active' : ''}${recommendedEntryDisabled ? ' disabled' : ''}`}>
-          <span>{t('liquidity.rangeCustomPercent')}</span>
+          <span>{t('Custom')}</span>
           <input
             value={props.customRangePercentInput}
             inputMode="decimal"
-            aria-label={t('liquidity.rangeCustomPercentInput')}
+            aria-label={t('Custom percentage')}
             disabled={recommendedEntryDisabled}
             onInput={(event) => props.onCustomRangePercentInput?.(event.currentTarget.value)}
           />
@@ -132,45 +132,45 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
           disabled={props.rangeControlsDisabled}
           onClick={() => props.onMode('manual')}
         >
-          {t('liquidity.rangeManual')}
+          {t('Manual')}
         </button>
       </div>
       <p class="v3-simple-range-hint">
         {props.mode === 'recommended'
-          ? t('liquidity.rangeRecommendedHint', { percent: props.recommendedRangePercent })
+          ? t('The app sets a range {{percent}}% around the current price.', { percent: props.recommendedRangePercent })
           : props.mode === 'full'
-            ? t('liquidity.rangeFullHint')
-            : t('liquidity.rangeManualHint')}
+            ? t('Full range is simpler, but capital efficiency is lower.')
+            : t('Manual range is for users familiar with V3 concentrated liquidity.')}
       </p>
 
       {props.mode === 'manual' ? (
         <>
           <div class="liquidity-price-card-grid">
             <label class="liquidity-price-card">
-              <span>{t('liquidity.priceLower')}</span>
+              <span>{t('Min Price')}</span>
               <input
                 value={props.priceLowerInput}
                 inputMode="decimal"
-                aria-label={t('liquidity.priceLower')}
+                aria-label={t('Min Price')}
                 onInput={(event) => props.onPriceLowerInput(event.currentTarget.value)}
               />
             </label>
             <label class="liquidity-price-card">
-              <span>{t('liquidity.priceUpper')}</span>
+              <span>{t('Max Price')}</span>
               <input
                 value={props.priceUpperInput}
                 inputMode="decimal"
-                aria-label={t('liquidity.priceUpper')}
+                aria-label={t('Max Price')}
                 onInput={(event) => props.onPriceUpperInput(event.currentTarget.value)}
               />
             </label>
           </div>
           <details class="liquidity-advanced-range">
-            <summary>{t('liquidity.protocolPriceTicks')}</summary>
-            <p>{t('liquidity.protocolPriceTicksHint')}</p>
+            <summary>{t('Protocol Price Ticks')}</summary>
+            <p>{t('Ticks are V3 protocol price grid numbers. The app converts your price inputs automatically, so most users do not need to edit them.')}</p>
             <div class="liquidity-action-grid">
               <label>
-                <span>{t('liquidity.protocolTickLower')}</span>
+                <span>{t('Lower Grid')}</span>
                 <input
                   value={props.tickLowerInput}
                   inputMode="numeric"
@@ -178,7 +178,7 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
                 />
               </label>
               <label>
-                <span>{t('liquidity.protocolTickUpper')}</span>
+                <span>{t('Upper Grid')}</span>
                 <input
                   value={props.tickUpperInput}
                   inputMode="numeric"

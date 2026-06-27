@@ -57,9 +57,9 @@ export function AmountBox(props: AmountBoxProps) {
       <div class="amount-meta">
         <span class="amount-label-line">
           <span class="amount-label">{props.label}</span>
-          {props.loading ? <span class="input-spinner" aria-label={t('swap.priceConfirming')} /> : null}
+          {props.loading ? <span class="input-spinner" aria-label={t('Confirming quote')} /> : null}
         </span>
-        <span class="muted amount-balance" aria-label={t('swap.balance', { balance: balanceText })}>
+        <span class="muted amount-balance" aria-label={t('Balance {{balance}}', { balance: balanceText })}>
           <span class="balance-icon" aria-hidden="true" />
           <span class="amount-balance-value">{balanceText}</span>
         </span>
@@ -82,7 +82,7 @@ export function AmountBox(props: AmountBoxProps) {
             <span class="amount-valuation">
               <span class="muted amount-usd">{usdText}</span>
               {priceImpactText ? (
-                <span class={priceImpactClass(props.priceImpactBps)} aria-label={`${t('swap.priceImpact')} ${priceImpactText}`}>
+                <span class={priceImpactClass(props.priceImpactBps)} aria-label={`${t('Price impact')} ${priceImpactText}`}>
                   ({priceImpactText})
                 </span>
               ) : null}

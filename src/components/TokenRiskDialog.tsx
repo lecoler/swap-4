@@ -1,5 +1,5 @@
 import { t } from '../shared/i18n';
-import type { TokenRiskItem, TokenRiskSummary } from '../domains/risk/token-risk';
+import { RISK_INDICATOR_LABELS, type TokenRiskItem, type TokenRiskSummary } from '../domains/risk/token-risk';
 import type { Token } from '../domains/routefi/types';
 import { compactAddress } from '../domains/tokens/address-format';
 import { ZERO_ADDRESS } from '../config/chains';
@@ -27,9 +27,9 @@ function formatTax(value: string | undefined): string {
 }
 
 function riskValue(value: string): string {
-  if (value === 'yes') return t('risk.value.yes');
-  if (value === 'no') return t('risk.value.no');
-  if (!value || value === '-') return t('risk.value.unknown');
+  if (value === 'yes') return t('Yes');
+  if (value === 'no') return t('No');
+  if (!value || value === '-') return t('-');
   return value;
 }
 
@@ -43,7 +43,7 @@ function RiskItemRow({ item }: { item: TokenRiskItem }) {
         <div class="risk-check-title">
           <span class="risk-check-label">{label}</span>
           {/* 风险项说明统一复用 Tooltip，避免弹层内再维护单独的点击展开状态。 */}
-          <Tooltip className="risk-check-help" label={t('risk.itemHelpLabel', { label })} content={description}>
+          <Tooltip className="risk-check-help" label={t('{{label}} help', { label })} content={description}>
             <HelpCircleIcon />
           </Tooltip>
         </div>
@@ -60,19 +60,19 @@ export function TokenRiskDialog(props: TokenRiskDialogProps) {
   return (
     <BaseDialog
       open={props.open}
-      title={t('risk.dialogTitle')}
-      closeLabel={t('risk.close')}
+      title={t('Risk Check')}
+      closeLabel={t('Close risk check')}
       panelClassName="token-risk-dialog"
       onClose={props.onClose}
       headerActions={
         props.onRefresh ? (
           <button class="button ghost dialog-title-action" type="button" onClick={props.onRefresh}>
-            {t('risk.refresh')}
+            {t('Refresh')}
           </button>
         ) : null
       }
     >
-      <div class="risk-reference-note">{t('risk.referenceNotice')}</div>
+      <div class="risk-reference-note">{t('Some contract parameters may change, so these results are for reference only.')}</div>
 
       <div class="risk-token-head">
         {props.token ? <TokenAvatar token={props.token} size="md" /> : null}
@@ -81,33 +81,33 @@ export function TokenRiskDialog(props: TokenRiskDialogProps) {
           {props.token ? (
             <span class="risk-token-address">
               {compactAddress(props.token.address)}
-              <CopyIconButton value={props.token.address} ariaLabel={t('tokenSelector.copyAddress')} />
+              <CopyIconButton value={props.token.address} ariaLabel={t('Copy contract address')} />
             </span>
           ) : null}
         </div>
         <span class={`risk-dialog-badge risk-dialog-badge-${props.risk?.severity ?? 'unknown'}`}>
-          {props.loading ? t('risk.indicator.loading') : t(`risk.indicator.${props.risk?.severity ?? 'unknown'}`)}
+          {t(RISK_INDICATOR_LABELS[props.loading ? 'loading' : (props.risk?.severity ?? 'unknown')])}
         </span>
       </div>
 
       {isNative ? (
-        <div class="empty-state">{t('risk.nativeToken')}</div>
+        <div class="empty-state">{t('Native token, no ERC20 contract risk.')}</div>
       ) : (
         <>
           <section class="risk-tax-section">
-            <h3>{t('risk.taxTitle')}</h3>
+            <h3>{t('Tax')}</h3>
             <div class="risk-tax-table">
-              <span>{t('risk.provider')}</span>
-              <span>{t('risk.buyTax')}</span>
-              <span>{t('risk.sellTax')}</span>
-              <strong>{t('risk.source')}</strong>
+              <span>{t('Provider')}</span>
+              <span>{t('Buy tax')}</span>
+              <span>{t('Sell tax')}</span>
+              <strong>{t('GoPlus')}</strong>
               <strong>{formatTax(props.risk?.buyTax)}</strong>
               <strong>{formatTax(props.risk?.sellTax)}</strong>
             </div>
           </section>
 
           <section class="risk-check-section">
-            <h3>{t('risk.itemsTitle')}</h3>
+            <h3>{t('Checks')}</h3>
             {items.length ? (
               <div class="risk-check-list">
                 {items.map((item) => (
@@ -115,7 +115,7 @@ export function TokenRiskDialog(props: TokenRiskDialogProps) {
                 ))}
               </div>
             ) : (
-              <div class="empty-state">{props.loading ? t('risk.indicator.loading') : t('risk.noData')}</div>
+              <div class="empty-state">{t(props.loading ? RISK_INDICATOR_LABELS.loading : 'No third-party risk data')}</div>
             )}
           </section>
         </>

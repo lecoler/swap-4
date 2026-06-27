@@ -60,7 +60,7 @@ export function BaseDialog(props: BaseDialogProps) {
           </div>
           <div class="dialog-header-actions">
             {props.headerActions}
-            <button class="icon-button" type="button" aria-label={props.closeLabel ?? t('common.close')} onClick={props.onClose}>
+            <button class="icon-button" type="button" aria-label={props.closeLabel ?? t('Close')} onClick={props.onClose}>
               <span class="close-icon" aria-hidden="true" />
             </button>
           </div>

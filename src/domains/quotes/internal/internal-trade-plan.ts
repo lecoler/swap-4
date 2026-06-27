@@ -185,7 +185,7 @@ function buildSwapTx(raw: InternalRawQuote, inputToken: Token): TxPayload {
 
 export async function buildInternalFinalQuote(options: BuildInternalFinalQuoteOptions): Promise<FinalQuote> {
   const raw = options.quote.raw;
-  if (!isInternalRawQuote(raw)) throw new Error(t('swap.unsupportedQuoteSource'));
+  if (!isInternalRawQuote(raw)) throw new Error(t('This quote source does not support the current trade.'));
 
   const spender = raw.contracts.contract;
   const inputAmount = raw.inputAmount;

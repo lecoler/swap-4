@@ -17,8 +17,8 @@ export function NetworkDialog(props: NetworkDialogProps) {
   return (
     <BaseDialog
       open={props.open}
-      title={t('network.title')}
-      closeLabel={t('common.close')}
+      title={t('Select network')}
+      closeLabel={t('Close')}
       panelClassName="network-dialog"
       onClose={props.onClose}
     >
@@ -37,10 +37,10 @@ export function NetworkDialog(props: NetworkDialogProps) {
                 <img class="asset-icon" src={asset.src} alt="" />
                 <span class="network-copy">
                   <strong>{chain.name}</strong>
-                  <div class="muted">{t('network.chainId', { chainId: chain.id })}</div>
+                  <div class="muted">{t('Chain ID {{chainId}}', { chainId: chain.id })}</div>
                 </span>
               </span>
-              {selected ? <span class="status-pill">{t('network.current')}</span> : null}
+              {selected ? <span class="status-pill">{t('Current network')}</span> : null}
             </button>
           );
         })}

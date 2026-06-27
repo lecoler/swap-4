@@ -16,7 +16,7 @@ export function TokenAddressLine(props: TokenAddressLineProps) {
   return (
     <span class="token-address-line">
       <span>{compactAddress(props.address)}</span>
-      <CopyIconButton value={props.address} ariaLabel={t('tokenSelector.copyAddress')} />
+      <CopyIconButton value={props.address} ariaLabel={t('Copy contract address')} />
     </span>
   );
 }

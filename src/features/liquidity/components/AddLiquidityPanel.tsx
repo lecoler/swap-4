@@ -99,8 +99,8 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
       : props.initialPriceTokens;
   const initialPriceLabel = initialPriceDisplayTokens
     ? useV3InitialRatioCopy
-      ? `${t('liquidity.initialRatioTitle')}（1 ${initialPriceDisplayTokens.token0.symbol} = ? ${initialPriceDisplayTokens.token1.symbol}）`
-      : t('liquidity.initialPrice', {
+      ? `${t('Initial Price')}（1 ${initialPriceDisplayTokens.token0.symbol} = ? ${initialPriceDisplayTokens.token1.symbol}）`
+      : t('Starting Price (1 {{token0}} = ? {{token1}})', {
           token0: initialPriceDisplayTokens.token0.symbol,
           token1: initialPriceDisplayTokens.token1.symbol,
         })
@@ -143,8 +143,8 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
         <div class="liquidity-action-section">
           {props.poolLoading ? (
             <p class="liquidity-status-line">
-              <LoadingInline label={t('liquidity.checkingPair')} />
-              <span>{t('liquidity.checkingPair')}</span>
+              <LoadingInline label={t('Checking pair')} />
+              <span>{t('Checking pair')}</span>
             </p>
           ) : props.poolError ? (
             <p class="liquidity-action-hint">{props.poolError}</p>
@@ -168,7 +168,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                     disabled={!props.canUseMarketInitialPrice || !props.onUseMarketInitialPrice}
                     onClick={() => props.onUseMarketInitialPrice?.()}
                   >
-                    {t('liquidity.useMarketPrice')}
+                    {t('Use Market')}
                   </button>
                 </div>
               ) : null}
@@ -177,14 +177,14 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                   {props.canBuildV3Action ? (
                     <>
                       {showV3AddModeSwitch ? (
-                        <div class="v3-add-mode-switch" role="group" aria-label={t('liquidity.v3AddMode')}>
+                        <div class="v3-add-mode-switch" role="group" aria-label={t('V3 add mode')}>
                           <button
                             type="button"
                             class={props.v3AddMode !== 'increase' ? 'active' : ''}
                             aria-pressed={props.v3AddMode !== 'increase'}
                             onClick={() => props.onV3AddMode?.('mint')}
                           >
-                            {t('liquidity.v3MintNewPosition')}
+                            {t('New position')}
                           </button>
                           <button
                             type="button"
@@ -192,7 +192,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                             aria-pressed={props.v3AddMode === 'increase'}
                             onClick={() => props.onV3AddMode?.('increase')}
                           >
-                            {t('liquidity.v3IncreaseExistingPosition')}
+                            {t('Add to existing')}
                           </button>
                         </div>
                       ) : null}
@@ -203,24 +203,24 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                             <section class="v3-increase-position-card">
                               <div class="v3-simple-section-heading">
                                 <div class="v3-simple-section-title">
-                                  <span>{t('liquidity.v3IncreasePositionTitle')}</span>
+                                  <span>{t('Add to position')}</span>
                                   <strong>{props.selectedPositionId ? `#${props.selectedPositionId}` : '--'}</strong>
                                 </div>
                               </div>
                               {props.v3PositionIds?.length ? (
                                 <SelectControl
-                                  ariaLabel={t('liquidity.position')}
+                                  ariaLabel={t('Position')}
                                   value={props.selectedPositionId ?? ''}
                                   onChange={(value) => props.onSelectedPositionId?.(value)}
                                   options={props.v3PositionIds.map((id) => ({ value: id, label: `#${id}` }))}
                                 />
                               ) : null}
                               <div class="v3-increase-position-grid">
-                                <span>{t('liquidity.feeTier')}</span>
+                                <span>{t('Fee Tier')}</span>
                                 <strong>{props.v3IncreasePositionSummary?.feeLabel ?? '--'}</strong>
-                                <span>{t('liquidity.protocolTickLower')}</span>
+                                <span>{t('Lower Grid')}</span>
                                 <strong>{props.v3IncreasePositionSummary?.tickLower ?? '--'}</strong>
-                                <span>{t('liquidity.protocolTickUpper')}</span>
+                                <span>{t('Upper Grid')}</span>
                                 <strong>{props.v3IncreasePositionSummary?.tickUpper ?? '--'}</strong>
                               </div>
                             </section>
@@ -233,9 +233,9 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                               recommendedDisabled={props.v3RecommendedDisabled}
                               currentPriceText={formatRangePrice(props.v3RangeCurrentPrice)}
                               currentPriceLabel={props.v3RangeCurrentPriceLabel}
-                              rangeLabel={props.priceRangeLabel ?? t('liquidity.v3PriceRange')}
+                              rangeLabel={props.priceRangeLabel ?? t('Price Range')}
                               initialPriceLabel={props.initialPriceTokens ? initialPriceLabel : undefined}
-                              initialPriceNotice={useV3InitialRatioCopy ? t('liquidity.v3PoolMissingShort') : undefined}
+                              initialPriceNotice={useV3InitialRatioCopy ? t('This V3 pool has not been created yet.') : undefined}
                               initialPriceInput={props.initialPriceInput}
                               initialPriceBaseSymbol={initialPriceDisplayTokens?.token0.symbol}
                               initialPriceQuoteSymbol={initialPriceDisplayTokens?.token1.symbol}
@@ -259,10 +259,10 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                           )}
                         </div>
                         <div class="liquidity-simple-deposit-column">
-                          <span class="liquidity-simple-deposit-title">{t('liquidity.amountSectionTitle')}</span>
+                          <span class="liquidity-simple-deposit-title">{t('Enter Amount')}</span>
                           {showAutoBudgetModule ? (
                             <label class="liquidity-auto-budget-field liquidity-total-budget-field">
-                              <span>{t('liquidity.totalBudgetUsd')}</span>
+                              <span>{t('Total deposit')}</span>
                               <div class={`liquidity-budget-input-shell${autoBudgetHasValue ? '' : ' empty'}${autoBudgetDisabled ? ' disabled' : ''}`}>
                                 {/* 美元单位固定作为输入框前缀，标题只保留业务含义。 */}
                                 <span class="liquidity-budget-prefix">$</span>
@@ -271,7 +271,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                                   inputMode="decimal"
                                   disabled={autoBudgetDisabled}
                                   placeholder="0"
-                                  aria-label={t('liquidity.totalBudgetUsd')}
+                                  aria-label={t('Total deposit')}
                                   onInput={(event) => props.onAutoBudgetInput?.(event.currentTarget.value)}
                                 />
                               </div>
@@ -283,10 +283,10 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                     </>
                   ) : (
                     <>
-                      <p class="liquidity-action-hint">{t('liquidity.v3TickRangeHint')}</p>
+                      <p class="liquidity-action-hint">{t('Full range is used by default. You can enter a price range or a custom tick range aligned to tickSpacing.')}</p>
                       <div class="liquidity-action-grid">
                         <label>
-                          <span>{t('liquidity.tickLower')}</span>
+                          <span>{t('Lower Tick')}</span>
                           <input
                             value={props.tickLowerInput}
                             inputMode="numeric"
@@ -294,7 +294,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                           />
                         </label>
                         <label>
-                          <span>{t('liquidity.tickUpper')}</span>
+                          <span>{t('Upper Tick')}</span>
                           <input
                             value={props.tickUpperInput}
                             inputMode="numeric"
@@ -311,20 +311,20 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
           {props.canBuildV3Action ? null : amountBoxes}
           {props.tokenA && props.tokenB && props.v2InitialPriceAtoB && props.v2InitialPriceBtoA ? (
             <div class="liquidity-initial-price-preview">
-              <span class="liquidity-initial-price-title">{t('liquidity.initialPricePreviewTitle')}</span>
+              <span class="liquidity-initial-price-title">{t('Initial price')}</span>
               <div class="liquidity-initial-price-row">
-                <span>{t('liquidity.initialPricePreviewLine', { base: props.tokenA.symbol })}</span>
+                <span>{t('1 {{base}} =', { base: props.tokenA.symbol })}</span>
                 <strong>{`${props.v2InitialPriceAtoB} ${props.tokenB.symbol}`}</strong>
               </div>
               <div class="liquidity-initial-price-row">
-                <span>{t('liquidity.initialPricePreviewLine', { base: props.tokenB.symbol })}</span>
+                <span>{t('1 {{base}} =', { base: props.tokenB.symbol })}</span>
                 <strong>{`${props.v2InitialPriceBtoA} ${props.tokenA.symbol}`}</strong>
               </div>
             </div>
           ) : null}
           {props.canBuildV3Action && props.tokenA && props.tokenB ? (
             <div class="liquidity-split-summary">
-              <span>{t('liquidity.estimatedTokenSplit')}</span>
+              <span>{t('Estimated use')}</span>
               <strong>{formatSplitSummary(props)}</strong>
             </div>
           ) : null}
@@ -340,7 +340,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
         </div>
       ) : (
         <div class="liquidity-action-section">
-          <p>{t('liquidity.queryMissingInput')}</p>
+          <p>{t('Select a DEX type and two tokens first.')}</p>
           <Button
             variant="primary"
             block

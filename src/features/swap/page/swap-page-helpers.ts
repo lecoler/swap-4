@@ -58,7 +58,7 @@ export function unavailableHandlerTaxResult(): HandlerTaxResult {
 export function nativeTokenRisk(): TokenRiskSummary {
   return {
     severity: 'low',
-    flags: [t('risk.nativeToken')],
+    flags: [t('Native token, no ERC20 contract risk.')],
     trusted: true,
     raw: null,
     items: [],
@@ -183,11 +183,11 @@ export function nativeWrapSubmitText(pair: NativeWrapPair | undefined, tokenIn: 
 }
 
 export function nativeWrapTxTitle(pair: NativeWrapPair): string {
-  return pair.direction === 'wrap' ? t('txToast.wrapTitle') : t('txToast.unwrapTitle');
+  return pair.direction === 'wrap' ? t('Wrap Transaction') : t('Unwrap Transaction');
 }
 
 export function nativeWrapRouteFallback(pair: NativeWrapPair): string {
-  return pair.direction === 'wrap' ? t('history.wrapFallback') : t('history.unwrapFallback');
+  return pair.direction === 'wrap' ? t('Wrap') : t('Unwrap');
 }
 
 export function sameTokenAddress(a: string | undefined, b: string | undefined): boolean {

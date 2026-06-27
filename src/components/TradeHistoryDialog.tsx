@@ -16,9 +16,9 @@ interface TradeHistoryDialogProps {
 }
 
 const statusKey: Record<TradeStatus, string> = {
-  submitted: 'history.submitted',
-  success: 'history.success',
-  failed: 'history.failed',
+  submitted: 'Submitted',
+  success: 'Success',
+  failed: 'Failed',
 };
 
 function formatTime(timestamp: number): string {
@@ -38,8 +38,8 @@ export function TradeHistoryDialog(props: TradeHistoryDialogProps) {
   return (
     <BaseDialog
       open={props.open}
-      title={t('history.title')}
-      closeLabel={t('history.close')}
+      title={t('History')}
+      closeLabel={t('Close history')}
       panelClassName="trade-history-dialog"
       onClose={props.onClose}
       headerActions={
@@ -47,10 +47,10 @@ export function TradeHistoryDialog(props: TradeHistoryDialogProps) {
           <button
             class="button ghost dialog-title-action"
             type="button"
-            aria-label={t('history.clearAria')}
+            aria-label={t('Clear history')}
             onClick={props.onClear}
           >
-            {t('history.clear')}
+            {t('Clear')}
           </button>
         ) : null
       }
@@ -75,7 +75,7 @@ export function TradeHistoryDialog(props: TradeHistoryDialogProps) {
                   </div>
                 ) : (
                   <div class="trade-history-amounts trade-history-action-summary">
-                    <strong>{record.title ?? t('history.actionFallback')}</strong>
+                    <strong>{record.title ?? t('On-chain transaction')}</strong>
                     {record.description ? <DexProtocolIconGroup label={record.description} /> : null}
                   </div>
                 )}
@@ -85,7 +85,7 @@ export function TradeHistoryDialog(props: TradeHistoryDialogProps) {
                     {chain.name}
                   </span>
                   <span class="trade-history-route-meta">
-                    <DexProtocolIconGroup label={record.routeLabel ?? record.title ?? t('history.routeFallback')} />
+                    <DexProtocolIconGroup label={record.routeLabel ?? record.title ?? t('RouteFi')} />
                   </span>
                 </div>
                 {record.txHash ? (
@@ -96,7 +96,7 @@ export function TradeHistoryDialog(props: TradeHistoryDialogProps) {
                         href={explorerUrl}
                         target="_blank"
                         rel="noreferrer"
-                        aria-label={t('common.viewTxOnExplorer')}
+                        aria-label={t('View transaction on block explorer')}
                       >
                         <span>{compactAddress(record.txHash)}</span>
                         <ExplorerIcon />
@@ -104,7 +104,7 @@ export function TradeHistoryDialog(props: TradeHistoryDialogProps) {
                     ) : (
                       <span>{compactAddress(record.txHash)}</span>
                     )}
-                    <CopyIconButton value={record.txHash} ariaLabel={t('history.copyHash')} />
+                    <CopyIconButton value={record.txHash} ariaLabel={t('Copy transaction hash')} />
                   </div>
                 ) : null}
               </article>
@@ -114,7 +114,7 @@ export function TradeHistoryDialog(props: TradeHistoryDialogProps) {
       ) : (
         <div class="trade-history-empty">
           <span class="trade-history-empty-icon" aria-hidden="true" />
-          <strong>{t('history.empty')}</strong>
+          <strong>{t('No history yet')}</strong>
         </div>
       )}
     </BaseDialog>

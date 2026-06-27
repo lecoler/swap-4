@@ -8,10 +8,10 @@ import { DexProtocolIconGroup } from './DexProtocolIcon';
 import { ExplorerIcon } from './ExplorerIcon';
 
 const statusKey: Record<TxNotificationStatus, string> = {
-  submitting: 'txToast.submitting',
-  submitted: 'txToast.submitted',
-  success: 'txToast.success',
-  failed: 'txToast.failed',
+  submitting: 'Submitting',
+  submitted: 'Submitted',
+  success: 'Success',
+  failed: 'Failed',
 };
 
 export function TxToast() {
@@ -19,7 +19,7 @@ export function TxToast() {
   if (!notifications.length) return null;
 
   return (
-    <section class="tx-toast-region" aria-label={t('txToast.regionLabel')} aria-live="polite">
+    <section class="tx-toast-region" aria-label={t('On-chain transaction notifications')} aria-live="polite">
       {notifications.map((notification) => {
         const explorerUrl = notification.txHash ? getBlockExplorerTxUrl(notification.chainId, notification.txHash) : undefined;
         return (
@@ -29,7 +29,7 @@ export function TxToast() {
               <button
                 class="tx-toast-close"
                 type="button"
-                aria-label={t('txToast.dismiss')}
+                aria-label={t('Dismiss transaction notification')}
                 onClick={() => dismiss(notification.id)}
               >
                 ×
@@ -49,7 +49,7 @@ export function TxToast() {
                     href={explorerUrl}
                     target="_blank"
                     rel="noreferrer"
-                    aria-label={t('common.viewTxOnExplorer')}
+                    aria-label={t('View transaction on block explorer')}
                   >
                     <span>{compactAddress(notification.txHash)}</span>
                     <ExplorerIcon />
@@ -57,7 +57,7 @@ export function TxToast() {
                 ) : (
                   <span>{compactAddress(notification.txHash)}</span>
                 )}
-                <CopyIconButton value={notification.txHash} ariaLabel={t('txToast.copyHash')} />
+                <CopyIconButton value={notification.txHash} ariaLabel={t('Copy transaction hash')} />
               </div>
             ) : null}
           </article>

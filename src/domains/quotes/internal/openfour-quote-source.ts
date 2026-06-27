@@ -59,10 +59,10 @@ export class OpenFourQuoteSource implements QuoteSource {
       inputToken: context.inputToken,
       outputToken: context.outputToken,
     });
-    if (!match || match.kind !== 'openfour') throw new QuoteUnsupportedError(t('swap.openfourNotMatched'));
+    if (!match || match.kind !== 'openfour') throw new QuoteUnsupportedError(t('The current pair is not an OpenFour internal pool.'));
 
     const contracts = getOpenFourContracts(context.chainId);
-    if (!contracts?.contract || !contracts.helper) throw new QuoteUnsupportedError(t('swap.openfourContractMissing'));
+    if (!contracts?.contract || !contracts.helper) throw new QuoteUnsupportedError(t('OpenFour contracts are not configured for the current chain.'));
 
     const client = createInternalPublicClient(context.chainId);
     const [runtimeRaw, snapshotRaw] = await client.multicall({
@@ -84,7 +84,7 @@ export class OpenFourQuoteSource implements QuoteSource {
     });
     const runtime = normalizeOpenFourRuntime(runtimeRaw);
     const snapshot = normalizeOpenFourSnapshot(snapshotRaw);
-    if (!runtime?.exists || !runtime.quoteAsset || !snapshot) throw new QuoteUnsupportedError(t('swap.openfourNotMatched'));
+    if (!runtime?.exists || !runtime.quoteAsset || !snapshot) throw new QuoteUnsupportedError(t('The current pair is not an OpenFour internal pool.'));
 
     const quoted = await quoteOpenFourEstimate(context, match, contracts, client, snapshot);
     const isExactOut = context.quoteSide === 'exactOut';
@@ -184,7 +184,7 @@ async function quoteOpenFourEstimate(
       functionName: 'estimateSell',
       args: [match.mainTokenAddress, trader, inputAmount, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF],
     }));
-    if (!estimate) throw new QuoteUnsupportedError(t('swap.openfourTradingUnavailable'));
+    if (!estimate) throw new QuoteUnsupportedError(t('OpenFour trading is currently unavailable.'));
     return { estimate, inputAmount, outputAmount: estimate.userReceives };
   }
 
@@ -196,7 +196,7 @@ async function quoteOpenFourEstimate(
       functionName: 'estimateBuy',
       args: [match.mainTokenAddress, trader, outputAmount, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF],
     }));
-    if (!estimate) throw new QuoteUnsupportedError(t('swap.openfourTradingUnavailable'));
+    if (!estimate) throw new QuoteUnsupportedError(t('OpenFour trading is currently unavailable.'));
     return { estimate, inputAmount: estimate.userPays, outputAmount };
   }
 
@@ -207,6 +207,6 @@ async function quoteOpenFourEstimate(
     functionName: 'estimateBuyByBudget',
     args: [match.mainTokenAddress, trader, inputAmount, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF],
   }));
-  if (!estimate) throw new QuoteUnsupportedError(t('swap.openfourTradingUnavailable'));
+  if (!estimate) throw new QuoteUnsupportedError(t('OpenFour trading is currently unavailable.'));
   return { estimate, inputAmount, outputAmount: estimate.tokenAmount };
 }
