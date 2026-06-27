@@ -1,6 +1,5 @@
 export type DevEventScope =
   | 'swap-refresh'
-  | 'selection-prewarm'
   | 'swap-mode'
   | 'multicall'
   | 'value-multicall'

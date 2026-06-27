@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'preact/test-utils';
+import { decodeFunctionData } from 'viem';
 import { clearQuoteCache } from '../../src/features/swap/quote/quote-cache';
 import { storeTokenSelection } from '../../src/features/swap/core/token-selection';
 import { saveCustomToken } from '../../src/domains/tokens/custom-tokens';
@@ -8,15 +9,20 @@ import { isPricePoolKindsReadyForSwap, SwapPage } from '../../src/pages/swap/Swa
 import { supportsAtomicBatch } from '../../src/domains/wallet/eip5792';
 import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx, waitForSubmittedTxReceipt } from '../../src/domains/wallet/transactions';
 import { requestQuoteFromRegistry } from '../../src/domains/quotes/quote-polling';
+import { executeAggregateReadPlan } from '../../src/domains/rpc/aggregate-read-plan';
 import { buildRouteFiOnchainFinalQuote } from '../../src/domains/routefi/onchain/final-quote';
 import { buildNativeWrapFinalQuote } from '../../src/domains/quotes/native-wrap/native-wrap-final-quote';
 import { buildInternalFinalQuote } from '../../src/domains/quotes/internal/internal-trade-plan';
 import { readTokenBalance, readTokenBalancesInfoMulticall, readTokenBalancesInfoQueuedMulticall } from '../../src/domains/wallet/balances';
 import type { QuoteRequestContext, QuoteResult } from '../../src/domains/quotes/quote-source';
+import { handlerAbi } from '../../src/domains/handler/handler-abi';
+import { QUOTE_ENGINE_ABI } from '../../src/domains/routefi/onchain/abi';
+import type { QuoteParams, RouteFiOnchainQuoteResult } from '../../src/domains/routefi/onchain/types';
 import type { FinalQuote, PreviewQuote, Token } from '../../src/domains/routefi/types';
 import type { Eip1193Provider } from '../../src/domains/wallet/wallet-types';
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
 import { clearTxNotifications, getTxNotifications } from '../../src/domains/tx/tx-notifications';
+import { ZERO_ADDRESS } from '../../src/config/chains';
 
 const handlerTaxMock = vi.hoisted(() => ({
   simulate: vi.fn(),
@@ -29,6 +35,7 @@ const handlerPoolTypesMock = vi.hoisted(() => ({
 }));
 
 const handlerPricesMock = vi.hoisted(() => vi.fn());
+const aggregateReadPlanMock = vi.hoisted(() => vi.fn());
 
 const gasPriceCacheMock = vi.hoisted(() => ({
   getCachedDefaultGasPriceWei: vi.fn(),
@@ -56,6 +63,14 @@ vi.mock('../../src/domains/quotes/quote-polling', async (importOriginal) => {
   return {
     ...actual,
     requestQuoteFromRegistry: vi.fn(),
+  };
+});
+
+vi.mock('../../src/domains/rpc/aggregate-read-plan', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/domains/rpc/aggregate-read-plan')>();
+  return {
+    ...actual,
+    executeAggregateReadPlan: aggregateReadPlanMock,
   };
 });
 
@@ -172,6 +187,99 @@ function decimalToMockUnits(value: string, decimals: number): string {
   const [whole = '0', fraction = ''] = value.split('.');
   const paddedFraction = `${fraction}${'0'.repeat(decimals)}`.slice(0, decimals);
   return `${BigInt(whole || '0') * 10n ** BigInt(decimals) + BigInt(paddedFraction || '0')}`;
+}
+
+function unitsToMockDecimal(value: bigint, decimals: number): string {
+  const scale = 10n ** BigInt(decimals);
+  const whole = value / scale;
+  const fraction = value % scale;
+  if (fraction === 0n) return whole.toString();
+  return `${whole}.${fraction.toString().padStart(decimals, '0').replace(/0+$/, '')}`;
+}
+
+function findMockToken(address: string): Token {
+  const lower = address.toLowerCase();
+  return [bnb, usdt, wbnb, usdc, taxedToken].find((token) => token.address.toLowerCase() === lower) ?? {
+    chainId: 56,
+    address: lower as `0x${string}`,
+    symbol: 'MOCK',
+    name: 'Mock Token',
+    decimals: 18,
+  };
+}
+
+function routeFiContextFromReadItem(item: { callData: `0x${string}` }, chainId: number): QuoteRequestContext {
+  const decoded = decodeFunctionData({
+    abi: QUOTE_ENGINE_ABI,
+    data: item.callData,
+  });
+  const [params, slippageBps] = decoded.args as readonly [QuoteParams, number];
+  const inputToken = findMockToken(params.tokenIn);
+  const outputToken = findMockToken(params.tokenOut);
+  const exactIn = params.amountIn > 0n;
+  return {
+    chainId,
+    inputToken,
+    outputToken,
+    payAmount: exactIn ? unitsToMockDecimal(params.amountIn, inputToken.decimals) : '',
+    receiveAmount: exactIn ? '' : unitsToMockDecimal(params.amountOut, outputToken.decimals),
+    quoteSide: exactIn ? 'exactIn' : 'exactOut',
+    slippageBps,
+    feeMode: 'FROM_INPUT',
+    feeConfigVersion: '7',
+  };
+}
+
+function mockRouteFiRawQuote(context: QuoteRequestContext): RouteFiOnchainQuoteResult {
+  const preview = mockPreviewFromContext(context, 'aggregate');
+  const amountIn = BigInt(preview.requiredAmountIn ?? preview.maxAmountIn ?? '0');
+  const amountOut = BigInt(preview.expectedAmountOut ?? preview.requestedAmountOut ?? '0');
+  return {
+    ok: true,
+    route: {
+      legs: [{
+        protocolType: 0,
+        venueKey: `0x${'0'.repeat(64)}`,
+        adapter: `0x${'0'.repeat(40)}`,
+        tokenIn: context.inputToken.address,
+        tokenOut: context.outputToken.address,
+        pool: `0x${'0'.repeat(40)}`,
+        fee: 0,
+        adapterData: '0x',
+        poolHops: 1,
+      }],
+      poolHopCount: 1,
+      routeHash: `0x${'0'.repeat(64)}`,
+    },
+    amountIn,
+    amountOut,
+    amountOutMin: BigInt(preview.amountOutMin ?? preview.requestedAmountOut ?? preview.expectedAmountOut ?? '0'),
+    requiredAmountIn: BigInt(preview.requiredAmountIn ?? preview.maxAmountIn ?? '0'),
+    maxAmountIn: BigInt(preview.maxAmountIn ?? preview.requiredAmountIn ?? '0'),
+    feeAmount: 0n,
+    feeToken: context.inputToken.address,
+    candidateCount: 1n,
+    failedCandidateCount: 0n,
+    reason: '0x',
+  };
+}
+
+function mockFourMemeTokenInfo(mainToken: Token = taxedToken, raisedToken: Token = usdt) {
+  return [
+    mainToken.address,
+    raisedToken.address,
+    0n,
+    0n,
+    1000n,
+    0n,
+    0n,
+    700n,
+    0n,
+    10n ** 18n,
+    0n,
+    0n,
+    0n,
+  ] as const;
 }
 
 function mockPreviewFromContext(context: QuoteRequestContext, requestKey = 'quote-key'): PreviewQuote {
@@ -312,6 +420,101 @@ function previewCalls() {
   return vi.mocked(requestQuoteFromRegistry).mock.calls;
 }
 
+async function mockAggregateReadPlan(input: {
+  chainId: number;
+  source: string;
+  plan: { items: Array<{ id: string; callData: `0x${string}`; allowFailure: boolean }> };
+}) {
+  const items: Record<string, { success: boolean; returnData: `0x${string}`; value?: unknown }> = {};
+  const values: Record<string, unknown> = {};
+
+  for (const item of input.plan.items) {
+    try {
+      if (item.id === 'handler.detectTokenPoolTypes') {
+        const decoded = decodeFunctionData({
+          abi: handlerAbi,
+          data: item.callData,
+        });
+        const [tokens] = decoded.args as readonly [readonly `0x${string}`[]];
+        const detected = await handlerPoolTypesMock.detect({
+          chainId: input.chainId,
+          tokens,
+        });
+        items[item.id] = { success: true, returnData: '0x', value: detected };
+        values[item.id] = detected;
+        continue;
+      }
+
+      if (item.id.startsWith('balance.')) {
+        const key = item.id.slice('balance.'.length);
+        const token = findMockToken(key.split(':')[1] ?? ZERO_ADDRESS);
+        const value = {
+          key,
+          token,
+          balance: { raw: 10n, formatted: '10' },
+        };
+        items[item.id] = { success: true, returnData: '0x', value };
+        values[item.id] = value;
+        continue;
+      }
+
+      if (item.id === 'handler.price') {
+        const prices = await handlerPricesMock();
+        items[item.id] = { success: true, returnData: '0x', value: prices };
+        values[item.id] = prices;
+        continue;
+      }
+
+      if (item.id === 'fourmeme.tokenInfo') {
+        const value = mockFourMemeTokenInfo();
+        items[item.id] = { success: true, returnData: '0x', value };
+        values[item.id] = value;
+        continue;
+      }
+
+      if (item.id === 'fourmeme.trySell' || item.id === 'fourmeme.tryBuy') {
+        const outputAmount = 300n * 10n ** 18n;
+        const value = [0n, 0n, outputAmount, 0n, 0n, 10n ** 18n];
+        items[item.id] = { success: true, returnData: '0x', value };
+        values[item.id] = value;
+        continue;
+      }
+
+      if (item.id.startsWith('allowance.')) {
+        items[item.id] = { success: true, returnData: '0x', value: 0n };
+        values[item.id] = 0n;
+        continue;
+      }
+
+      if (item.id === 'routefi.quote' || item.id === 'routefi.seedQuote') {
+        const context = routeFiContextFromReadItem(item, input.chainId);
+        await vi.mocked(requestQuoteFromRegistry)({} as never, context, { requestKey: item.id });
+        const quote = mockRouteFiRawQuote(context);
+        items[item.id] = { success: true, returnData: '0x', value: quote };
+        values[item.id] = quote;
+        continue;
+      }
+
+      if (item.id.startsWith('handler.taxExpectedOut.')) {
+        const address = item.id.slice('handler.taxExpectedOut.'.length);
+        const token = findMockToken(address);
+        const expectedOut = await handlerTaxMock.quoteExpectedOut(input.chainId, token);
+        const value = { token, expectedOut };
+        items[item.id] = { success: true, returnData: '0x', value };
+        values[item.id] = value;
+        continue;
+      }
+
+      items[item.id] = { success: false, returnData: '0x' };
+    } catch (error) {
+      if (!item.allowFailure) throw error;
+      items[item.id] = { success: false, returnData: '0x' };
+    }
+  }
+
+  return { items, values };
+}
+
 function hasDeprecatedRouteFiApiCall(fetcher: ReturnType<typeof createFetchMock>) {
   return fetcher.mock.calls.some(([input]) => String(input).includes('/v1/'));
 }
@@ -340,6 +543,13 @@ async function drainIdleCallbacks(idleCallbacks: IdleRequestCallback[]) {
     });
     await flushEffects();
   }
+}
+
+async function advanceSelectionOrchestratorFallback() {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1_000);
+  });
+  await flushEffects();
 }
 
 async function advanceSwapRefreshTick() {
@@ -384,6 +594,8 @@ describe('SwapPage quote timing', () => {
     vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) =>
       mockQuoteResult(context, options.requestKey),
     );
+    vi.mocked(executeAggregateReadPlan).mockReset();
+    vi.mocked(executeAggregateReadPlan).mockImplementation(mockAggregateReadPlan);
     vi.mocked(buildRouteFiOnchainFinalQuote).mockReset();
     mockRouteFiFinalQuote();
     vi.mocked(buildNativeWrapFinalQuote).mockReset();
@@ -1055,10 +1267,15 @@ describe('SwapPage quote timing', () => {
 
     await drainIdleCallbacks(idleCallbacks);
 
-    expect(handlerPoolTypesMock.detect).toHaveBeenCalledWith({
-      chainId: 56,
-      tokens: [taxedToken.address],
+    const selectionCall = vi.mocked(executeAggregateReadPlan).mock.calls.find(([input]) => input.source === 'selection-orchestrator')?.[0];
+    const detectItem = selectionCall?.plan.items.find((item) => item.id === 'handler.detectTokenPoolTypes');
+    expect(detectItem).toBeTruthy();
+    const decoded = decodeFunctionData({
+      abi: handlerAbi,
+      data: detectItem?.callData as `0x${string}`,
     });
+    const decodedAddresses = decoded.args[0] as readonly `0x${string}`[];
+    expect(decodedAddresses.map((address) => address.toLowerCase())).toEqual([taxedToken.address.toLowerCase()]);
   });
 
   it('passes prewarmed tax expected out into Handler tax simulation', async () => {
@@ -1140,6 +1357,7 @@ describe('SwapPage quote timing', () => {
       />,
     );
     await flushEffects();
+    await advanceSelectionOrchestratorFallback();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await act(async () => {
@@ -1275,8 +1493,8 @@ describe('SwapPage quote timing', () => {
     });
     await flushEffects();
     await advanceSwapRefreshTick();
-    expect(readTokenBalancesInfoQueuedMulticall).toHaveBeenCalled();
-    const initialBalanceCallCount = vi.mocked(readTokenBalancesInfoQueuedMulticall).mock.calls.length;
+    const initialPostTxRefreshCount = vi.mocked(executeAggregateReadPlan).mock.calls
+      .filter(([input]) => input.source === 'post-tx-refresh').length;
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await act(async () => {
@@ -1299,10 +1517,11 @@ describe('SwapPage quote timing', () => {
     expect(submitSwapTx).toHaveBeenCalledOnce();
     await flushEffects();
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(1_500);
     });
     await flushEffects();
-    expect(vi.mocked(readTokenBalancesInfoQueuedMulticall).mock.calls.length).toBeGreaterThanOrEqual(initialBalanceCallCount + 1);
+    expect(vi.mocked(executeAggregateReadPlan).mock.calls
+      .filter(([input]) => input.source === 'post-tx-refresh').length).toBeGreaterThanOrEqual(initialPostTxRefreshCount + 1);
     expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('');
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('');
     expect(waitForSubmittedTxReceipt).toHaveBeenCalledWith(
@@ -1313,10 +1532,11 @@ describe('SwapPage quote timing', () => {
     resolveReceipt?.();
     await flushEffects();
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(1_500);
     });
     await flushEffects();
-    expect(vi.mocked(readTokenBalancesInfoQueuedMulticall).mock.calls.length).toBeGreaterThanOrEqual(initialBalanceCallCount + 2);
+    expect(vi.mocked(executeAggregateReadPlan).mock.calls
+      .filter(([input]) => input.source === 'post-tx-refresh').length).toBeGreaterThanOrEqual(initialPostTxRefreshCount + 2);
   });
 
   it('does not repeat balance dirty reads on swap refresh ticks for the same selection', async () => {
@@ -1329,22 +1549,23 @@ describe('SwapPage quote timing', () => {
     });
     await flushEffects();
 
-    expect(readTokenBalancesInfoQueuedMulticall).not.toHaveBeenCalled();
+    const selectionCalls = () => vi.mocked(executeAggregateReadPlan).mock.calls
+      .filter(([input]) => input.source === 'selection-orchestrator');
+    expect(selectionCalls()).toHaveLength(0);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1_500);
     });
     await flushEffects();
 
-    expect(readTokenBalancesInfoQueuedMulticall).toHaveBeenCalledOnce();
-    const initialBalanceCallCount = vi.mocked(readTokenBalancesInfoQueuedMulticall).mock.calls.length;
+    expect(selectionCalls()).toHaveLength(1);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2_400);
     });
     await flushEffects();
 
-    expect(vi.mocked(readTokenBalancesInfoQueuedMulticall).mock.calls.length).toBe(initialBalanceCallCount);
+    expect(selectionCalls()).toHaveLength(1);
   });
 
   it('submits native wrapper quotes without building a RouteFi final quote', async () => {
@@ -1376,6 +1597,7 @@ describe('SwapPage quote timing', () => {
       />,
     );
     await flushEffects();
+    await advanceSelectionOrchestratorFallback();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await act(async () => {
@@ -1386,11 +1608,25 @@ describe('SwapPage quote timing', () => {
       await vi.advanceTimersByTimeAsync(200);
     });
     await flushEffects();
+    await advanceSwapRefreshTick();
+    expect(requestQuoteFromRegistry).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        inputToken: expect.objectContaining({ symbol: 'BNB' }),
+        outputToken: expect.objectContaining({ symbol: 'WBNB' }),
+      }),
+      expect.anything(),
+    );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Swap' }));
+    const submitButton = screen.getByRole('button', { name: 'Swap' }) as HTMLButtonElement;
+    expect(submitButton.disabled).toBe(false);
+    await act(async () => {
+      fireEvent.click(submitButton);
+    });
+    await vi.dynamicImportSettled();
     await flushEffects();
 
-    await waitFor(() => expect(buildNativeWrapFinalQuote).toHaveBeenCalledWith(
+    expect(buildNativeWrapFinalQuote).toHaveBeenCalledWith(
       expect.objectContaining({
         chainId: 56,
         inputToken: expect.objectContaining({ symbol: 'BNB' }),
@@ -1398,10 +1634,12 @@ describe('SwapPage quote timing', () => {
         inputAmount: '1000000000000000000',
         account: wallet.account,
       }),
-    ));
+    );
     expect(buildRouteFiOnchainFinalQuote).not.toHaveBeenCalled();
-    await waitFor(() => expect(submitSwapTx).toHaveBeenCalledWith(wallet, nativeFinalQuote, expect.anything()));
-    expect(getTxNotifications()[0]).toMatchObject({ title: '包装交易', status: 'submitted' });
+    await vi.dynamicImportSettled();
+    await flushEffects();
+    expect(submitSwapTx).toHaveBeenCalledWith(wallet, nativeFinalQuote, expect.anything());
+    expect(getTxNotifications()[0]).toMatchObject({ title: '包装交易', status: 'success' });
     expect(onTradeRecorded).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'wrap',
@@ -1633,10 +1871,15 @@ describe('SwapPage quote timing', () => {
     }));
     saveCustomToken(taxedToken);
     storeTokenSelection(56, taxedToken, usdt);
+    handlerPoolTypesMock.detect.mockResolvedValue({
+      [taxedToken.address.toLowerCase()]: 'fourmeme',
+    });
     const fetcher = createFetchMock([bnb, usdt, taxedToken]);
     vi.stubGlobal('fetch', fetcher);
     render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
+    await advanceSelectionOrchestratorFallback();
+    vi.mocked(buildRouteFiOnchainFinalQuote).mockClear();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await act(async () => {

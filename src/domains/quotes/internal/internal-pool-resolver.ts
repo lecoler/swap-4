@@ -11,13 +11,6 @@ import { detectHandlerPoolTypes } from '../../handler/handler-pool-types';
 import type { HandlerPoolKind } from '../../handler/handler-types';
 import type { InternalPoolContext, InternalPoolKind, InternalPoolMatch, InternalPoolToken } from './internal-pool-types';
 
-export interface InternalPairCorrection {
-  kind: InternalPoolKind;
-  mainToken: InternalPoolToken;
-  mainSide: 'input' | 'output';
-  raisedTokenAddress: string;
-}
-
 interface DetectedMainToken {
   kind: InternalPoolKind;
   mainToken: InternalPoolToken;
@@ -170,36 +163,6 @@ async function detectMainTokens(context: InternalPoolContext): Promise<DetectedM
     });
   }
   return matches;
-}
-
-function orderDetectedMatches(
-  matches: DetectedMainToken[],
-  preferredSide?: 'input' | 'output',
-): DetectedMainToken[] {
-  if (!preferredSide) return matches;
-  return [...matches].sort((a, b) => (a.mainSide === preferredSide ? -1 : b.mainSide === preferredSide ? 1 : 0));
-}
-
-export function clearInternalPoolResolverCache(): void {
-  // 内盘判断不再保留 TTL 结果缓存；保留该函数是为了兼容测试和旧调用方。
-}
-
-export async function resolveInternalPairCorrection(
-  context: InternalPoolContext,
-  preferredSide?: 'input' | 'output',
-): Promise<InternalPairCorrection | undefined> {
-  const matches = orderDetectedMatches(await detectMainTokens(context), preferredSide);
-  for (const match of matches) {
-    const raisedTokenAddress = await readRaisedAddress(match.kind, context.chainId, match.mainToken.address);
-    if (!raisedTokenAddress) continue;
-    return {
-      kind: match.kind,
-      mainToken: match.mainToken,
-      mainSide: match.mainSide,
-      raisedTokenAddress: resolveDisplayedQuoteAsset(context.chainId, raisedTokenAddress),
-    };
-  }
-  return undefined;
 }
 
 export async function resolveInternalPool(

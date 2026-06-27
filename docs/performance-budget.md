@@ -79,7 +79,7 @@
 - Swap 无金额输入时的现价只读取内存缓存，不请求 Handler，也不做 1500ms 现价轮询；输入金额后当前价跟随 `swap-refresh` 批次按 1500ms 间隔刷新，不单独抢跑 Handler 现价请求。
 - Handler tax 检测不做后台固定轮询，也不做 TTL cache；当前在正式 RouteFi quote 稳定后，对上下币非常用 token 批量做 `0.001 BNB -> token` 测税前置 quote，成功后再通过 `aggregate3Value` 调 `simulateTokenTaxes`；常用代币买/卖默认 `1%`、转账默认 `0%`，失败只影响交易详情参考展示。
 - Handler 池子类型不做 TTL cache；首屏 idle、选币或导入自定义代币后，只对上下币非常用 token 条件触发一次，常用代币不参与内盘判断，但不破坏私募币自动校正和退出内盘模式。
-- Swap 的 seed 预询价保留用户输入前预热能力，并已通过 `requestIdleCallback` / timeout fallback 与 Handler pool kind、缺失 metadata、测税前置 quote 合并到 selection-prewarm；可复用测税前置 quote 的场景不再额外发 seed quote。
+- Swap 的选币总事件已统一为 `selection-orchestrator`，在 `requestIdleCallback` / timeout fallback 中一次性读取 Handler pool kind、余额和缺失 metadata；RouteFi 模式确认后再由 `routefi:init` 合并 seed quote 与测税前置 quote，可复用测税前置 quote 的场景不再额外发 seed quote。
 - 默认 gas price 通过 `requestIdleCallback` 在首屏 idle 阶段预热一次，使用统一 public read client 读取并按链缓存；gas/fee data 属于普通 RPC，不进入 Multicall3。
 - 多 RPC 节点启动测速只执行一次，目标总预算约 1500ms；开发/生产环境可配置不同 HTTP/WSS endpoint，并可纳入启动时已注入且只读可用的钱包 provider；NodeReal key 通过环境变量注入，不进入首屏 JS 的静态硬编码。
 - 交易明细的现价刷新进度环使用 SVG + CSS 动画，不使用定时 setState 推动进度。

@@ -28,7 +28,7 @@ describe('dev event log', () => {
     );
   });
 
-  it('ignores legacy runtime scope filters and still prints all scopes', () => {
+  it('ignores runtime scope filters and still prints all scopes', () => {
     localStorage.setItem('w.debugScopes', 'swap-refresh');
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
     const payload = vi.fn(() => ({ url: 'https://bsc-mainnet.nodereal.io/v1/full-key' }));

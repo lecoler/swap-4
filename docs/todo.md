@@ -26,7 +26,7 @@
 - 如果 V3 UI 继续拆成分面板或分步骤表单，应先确定组件边界，再决定 hook 是按协议拆分还是统一管理。
 - 默认交易速度固定档位应保持按链配置表结构，不要把链级差异散落在设置弹层或页面组件内。
 - OpenFour 内盘已作为独立计划完成，OpenFour 相关本地图标已补入；后续真实样本边界由用户遇到具体案例后再自行补充，不作为当前 TODO。
-- Swap 刷新性能计划已完成；后续不要重复实现已完成的 `globalRefreshScheduler`、`queueReadMulticall`、`valueMulticall`、RPC 启动测速和 selection-prewarm。
+- Swap 刷新性能计划已完成；后续不要重复实现已完成的 `globalRefreshScheduler`、direct `aggregate3` read plan、`valueMulticall`、RPC 启动测速和 `selection-orchestrator`。
 
 ## 维护规则
 

@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/config/chains';
 import { clearHandlerPoolTypeCache } from '../../src/domains/handler/handler-pool-types';
 import { FourMemeQuoteSource } from '../../src/domains/quotes/internal/fourmeme-quote-source';
-import { clearInternalPoolResolverCache } from '../../src/domains/quotes/internal/internal-pool-resolver';
 import { createQuoteSourceRegistry } from '../../src/domains/quotes/quote-source-registry';
 import type { QuoteRequestContext, QuoteSource } from '../../src/domains/quotes/quote-source';
 import type { Token } from '../../src/domains/routefi/types';
@@ -66,7 +65,6 @@ function fourContext(overrides: Partial<QuoteRequestContext> = {}): QuoteRequest
 describe('FourMemeQuoteSource', () => {
   beforeEach(() => {
     clearHandlerPoolTypeCache();
-    clearInternalPoolResolverCache();
     readContractMock.mockReset();
     multicallMock.mockReset();
     handlerReadContractMock.mockReset();

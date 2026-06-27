@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/config/chains';
 import { clearHandlerPoolTypeCache } from '../../src/domains/handler/handler-pool-types';
 import { FlapQuoteSource } from '../../src/domains/quotes/internal/flap-quote-source';
-import { clearInternalPoolResolverCache } from '../../src/domains/quotes/internal/internal-pool-resolver';
 import { createQuoteSourceRegistry } from '../../src/domains/quotes/quote-source-registry';
 import { QuoteUnsupportedError, type QuoteRequestContext, type QuoteSource } from '../../src/domains/quotes/quote-source';
 import type { Token } from '../../src/domains/routefi/types';
@@ -77,7 +76,6 @@ function flapTokenInfo() {
 describe('FlapQuoteSource', () => {
   beforeEach(() => {
     clearHandlerPoolTypeCache();
-    clearInternalPoolResolverCache();
     readContractMock.mockReset();
     handlerReadContractMock.mockReset();
     handlerReadContractMock.mockResolvedValue([3n]);

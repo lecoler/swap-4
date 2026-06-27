@@ -197,19 +197,19 @@ describe('requestRefreshIdleCallback', () => {
     const restore = window.requestIdleCallback;
     Object.defineProperty(window, 'requestIdleCallback', { configurable: true, value: undefined });
 
-    const cancel = requestRefreshIdleCallback(callback, 250, 100, 'selection-prewarm');
+    const cancel = requestRefreshIdleCallback(callback, 250, 100, 'selection-orchestrator');
     await vi.advanceTimersByTimeAsync(100);
 
     expect(callback).toHaveBeenCalledOnce();
     expect(debug).toHaveBeenCalledWith(
       '[w-debug:timer]',
       'idle:scheduled',
-      expect.objectContaining({ label: 'selection-prewarm', mode: 'timeout-fallback' }),
+      expect.objectContaining({ label: 'selection-orchestrator', mode: 'timeout-fallback' }),
     );
     expect(debug).toHaveBeenCalledWith(
       '[w-debug:timer]',
       'idle:run',
-      expect.objectContaining({ label: 'selection-prewarm', mode: 'timeout-fallback' }),
+      expect.objectContaining({ label: 'selection-orchestrator', mode: 'timeout-fallback' }),
     );
 
     cancel();

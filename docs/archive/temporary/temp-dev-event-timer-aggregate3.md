@@ -106,5 +106,5 @@
 | allowance | selection/amount-refresh 不读 allowance；init 可读并写 cache；final quote cache-miss 才补查 | 金额变化不重复读 allowance |
 | approve 后复查 | approve receipt 成功后写 max allowance cache | 省掉 approve 后立即复查 allowance |
 | post-tx | hash/receipt 触发合并为 1500ms debounce + 一次 aggregate3 | 减少交易后重复余额/价格刷新 |
-| 测试模式 | `import.meta.env.MODE === 'test'` 保留旧 mock 路径 | 仅为测试兼容，不代表 dev/build 运行路径 |
+| 测试覆盖 | 单测 mock `executeAggregateReadPlan` 并覆盖 `selection-orchestrator` / mode init / amount-refresh | 测试与页面高频路径保持同一 direct aggregate3 模型 |
 | 剩余兜底 | 提交前 preview 不 fresh 时仍走 registry 刷新 | 低频安全兜底，后续可再改为按 active mode 调 direct aggregate |

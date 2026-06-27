@@ -32,9 +32,9 @@ import {
 } from './swap-page-constants';
 import type { SwapAsyncContext } from './swap-page-types';
 
-export function scheduleSeedQuoteWarmup(callback: () => void): () => void {
-  // seed 预询价保留“用户输入前预热”的价值，但让浏览器先完成首屏渲染和高优先级交互。
-  return requestRefreshIdleCallback(callback, SEED_QUOTE_IDLE_TIMEOUT_MS, SEED_QUOTE_FALLBACK_DELAY_MS, 'selection-prewarm');
+export function scheduleSelectionOrchestratorIdle(callback: () => void): () => void {
+  // 选币总事件在 idle 阶段执行，避免首屏渲染和高优先级交互被链上读取抢占。
+  return requestRefreshIdleCallback(callback, SEED_QUOTE_IDLE_TIMEOUT_MS, SEED_QUOTE_FALLBACK_DELAY_MS, 'selection-orchestrator');
 }
 
 export function unavailableHandlerTaxResult(): HandlerTaxResult {

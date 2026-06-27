@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/config/chains';
 import { createDefaultQuoteSourceRegistry } from '../../src/domains/quotes/default-quote-source-registry';
-import { clearInternalPoolResolverCache, resolveInternalPool } from '../../src/domains/quotes/internal/internal-pool-resolver';
+import { resolveInternalPool } from '../../src/domains/quotes/internal/internal-pool-resolver';
 import type { HandlerPoolKind } from '../../src/domains/handler/handler-types';
 import type { QuoteRequestContext } from '../../src/domains/quotes/quote-source';
 import type { Token } from '../../src/domains/routefi/types';
@@ -107,7 +107,6 @@ describe('internal pool resolver', () => {
   beforeEach(() => {
     readContractMock.mockReset();
     detectHandlerPoolTypesMock.mockReset();
-    clearInternalPoolResolverCache();
   });
 
   it('detects FourMeme from Handler and validates the raised token from chain state', async () => {
@@ -208,31 +207,6 @@ describe('internal pool resolver', () => {
     });
   });
 
-  it('resolves the raised token that should replace the opposite side after Handler detection', async () => {
-    const correctionCandidate: Token = {
-      ...candidateToken,
-      address: '0x5555555555555555555555555555555555555555',
-    };
-    const wrongToken: Token = {
-      chainId: 56,
-      address: '0x4444444444444444444444444444444444444444',
-      symbol: 'WRONG',
-      decimals: 18,
-    };
-    mockHandlerKinds({
-      [correctionCandidate.address]: 'fourmeme',
-      [wrongToken.address]: 'routefi',
-    });
-    readContractMock.mockResolvedValue(tokenInfo(correctionCandidate.address, usdt.address));
-    const { resolveInternalPairCorrection } = await import('../../src/domains/quotes/internal/internal-pool-resolver');
-
-    await expect(resolveInternalPairCorrection(context(correctionCandidate, wrongToken))).resolves.toMatchObject({
-      kind: 'fourmeme',
-      mainSide: 'input',
-      raisedTokenAddress: usdt.address,
-    });
-  });
-
   it('detects OpenFour when input is the main token and quoteAsset matches output token', async () => {
     const openToken: Token = {
       ...candidateToken,
@@ -289,31 +263,6 @@ describe('internal pool resolver', () => {
     await expect(resolveInternalPool('openfour', context(openToken, usdt))).resolves.toBeUndefined();
   });
 
-  it('resolves OpenFour quoteAsset as the token that should replace the opposite side', async () => {
-    const openToken: Token = {
-      ...candidateToken,
-      address: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-      symbol: 'OPEN',
-    };
-    const wrongToken: Token = {
-      chainId: 56,
-      address: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
-      symbol: 'WRONG',
-      decimals: 18,
-    };
-    mockHandlerKinds({
-      [openToken.address]: 'openfour',
-      [wrongToken.address]: 'routefi',
-    });
-    mockOpenFourProbe(openToken.address, wbnb.address);
-    const { resolveInternalPairCorrection } = await import('../../src/domains/quotes/internal/internal-pool-resolver');
-
-    await expect(resolveInternalPairCorrection(context(openToken, wrongToken))).resolves.toMatchObject({
-      kind: 'openfour',
-      mainSide: 'input',
-      raisedTokenAddress: ZERO_ADDRESS,
-    });
-  });
 });
 
 function openFourInfo(token: string, quoteAsset: string, exists = true) {

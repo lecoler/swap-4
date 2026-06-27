@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'preact/hooks';
-import type { HandlerTokenPriceClient } from '../../../domains/handler/handler-token-price-client';
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { Token } from '../../../domains/routefi/types';
@@ -11,7 +10,7 @@ import { buildTokenPricePollingCacheKey } from '../../../hooks/useTokenPricePoll
 import { globalRefreshScheduler } from '../../../shared/scheduler/global-refresh-scheduler';
 import { runPostTxAggregateRefresh } from '../orchestration/post-tx-refresh';
 import { buildKnownHandlerPoolKinds, sameTokenAddress } from './swap-page-helpers';
-import { POST_TX_REFRESH_INTERVAL_MS, USE_DIRECT_SWAP_AGGREGATE } from './swap-page-constants';
+import { POST_TX_REFRESH_INTERVAL_MS } from './swap-page-constants';
 import type { PostTxRefreshSnapshot, SwapPairBalanceResult } from './swap-page-types';
 
 export function usePostTxRefresh(input: {
@@ -22,8 +21,6 @@ export function usePostTxRefresh(input: {
   quoteResult?: QuoteResult;
   displayQuoteResult?: QuoteResult;
   selectionPoolKinds: Record<string, HandlerPoolKind>;
-  handlerPriceClient: HandlerTokenPriceClient;
-  readSwapPairBalances: (input: { wallet: WalletState; tokenIn?: Token; tokenOut?: Token }) => Promise<SwapPairBalanceResult>;
   onBalances: (balances: SwapPairBalanceResult) => void;
   onPrices: (prices: Record<string, number>) => void;
   onFallbackBalanceRefresh: () => void;
@@ -49,32 +46,6 @@ export function usePostTxRefresh(input: {
         sameTokenAddress(snapshot.tokenIn?.address, latest.tokenIn?.address) &&
         sameTokenAddress(snapshot.tokenOut?.address, latest.tokenOut?.address) &&
         snapshot.wallet.account.toLowerCase() === latest.walletAccount?.toLowerCase();
-
-      if (!USE_DIRECT_SWAP_AGGREGATE) {
-        const snapshotTokens = [snapshot.tokenIn, snapshot.tokenOut].filter((token): token is Token => Boolean(token));
-        const snapshotPriceTokens = snapshotTokens.filter((token) => !isCommonToken(token));
-        try {
-          const nextBalances = await latest.readSwapPairBalances({
-            wallet: snapshot.wallet,
-            tokenIn: snapshot.tokenIn,
-            tokenOut: snapshot.tokenOut,
-          });
-          if (sameSelection) latest.onBalances(nextBalances);
-        } catch {
-          // 测试模式保留旧 mock 路径；失败时保持旧余额。
-        }
-        if (snapshotPriceTokens.length) {
-          void latest.handlerPriceClient
-            .getTokenPrices(latest.chainId, snapshotPriceTokens, snapshot.poolKinds)
-            .then((nextPrices) => {
-              const snapshotPriceKey = buildTokenPricePollingCacheKey(latest.chainId, snapshotPriceTokens, snapshot.poolKinds);
-              setCachedPrices(snapshotPriceKey, nextPrices);
-              if (sameSelection) latest.onPrices(nextPrices);
-            })
-            .catch(() => undefined);
-        }
-        return;
-      }
 
       try {
         const refreshed = await runPostTxAggregateRefresh({
@@ -136,12 +107,6 @@ export function usePostTxRefresh(input: {
           latest.selectionPoolKinds,
         ),
       };
-      if (!USE_DIRECT_SWAP_AGGREGATE) {
-        const handle = handleRef.current;
-        if (handle) handle.runNow();
-        else latest.onFallbackBalanceRefresh();
-        return;
-      }
       if (debounceTimerRef.current !== undefined) {
         window.clearTimeout(debounceTimerRef.current);
       }

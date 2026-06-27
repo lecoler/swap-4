@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/config/chains';
 import { clearHandlerPoolTypeCache } from '../../src/domains/handler/handler-pool-types';
 import { OpenFourQuoteSource } from '../../src/domains/quotes/internal/openfour-quote-source';
-import { clearInternalPoolResolverCache } from '../../src/domains/quotes/internal/internal-pool-resolver';
 import type { QuoteRequestContext } from '../../src/domains/quotes/quote-source';
 import type { Token } from '../../src/domains/routefi/types';
 
@@ -103,7 +102,6 @@ function mockOpenFour({ paused = false, available = true, estimateValue = estima
 describe('OpenFourQuoteSource', () => {
   beforeEach(() => {
     clearHandlerPoolTypeCache();
-    clearInternalPoolResolverCache();
     readContractMock.mockReset();
     multicallMock.mockReset();
     handlerReadContractMock.mockReset();

@@ -104,7 +104,7 @@ export async function detectHandlerPoolTypes(input: {
       output[address] = 'routefi';
       continue;
     }
-    // 池子类型只由 selection-prewarm 条件触发；这里不保留 TTL 缓存，避免选币变化后复用过期判断。
+    // 池子类型只由选币总事件触发；这里不保留 TTL 缓存，避免选币变化后复用过期判断。
     missing.push(address);
   }
   if (!missing.length) return output;
