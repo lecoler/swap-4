@@ -2,7 +2,7 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-**Goal:** 将项目内置 RPC 读取层与钱包 provider 交易层彻底分离，并针对 Binance 交易所 App 内 DApp Browser 上架环境优先适配 `window.binancew3w.ethereum`。
+**Goal:** 将项目内置 RPC 读取层与钱包 provider 交易层彻底分离，并针对 Binance 交易所 App 内 DApp Browser 上架环境规范同一 Binance 钱包的 provider 来源选择，优先使用 `window.binancew3w.ethereum`。
 
 **Architecture:** 普通链上读取只走 `config/node.ts` 管理的内置 RPC，并继续承接 `aggregate3`、quote、余额、授权和 metadata 等高频查询；钱包 provider 只负责连接、账号/链状态、`eth_gasPrice`、切链、签名、发交易和钱包能力。Binance 上架第一阶段不引入 WalletConnect 或 Binance 专有 SDK，除非 Binance 审核 checklist 明确要求。
 
@@ -35,7 +35,7 @@ src/config/node.ts
 ```txt
 普通查询：只走项目内置 RPC。
 交易相关钱包能力：只走当前 active wallet provider。
-Binance DApp Browser：优先使用 window.binancew3w.ethereum。
+Binance DApp Browser：当同一个 Binance 钱包暴露多个 provider 来源时，优先使用 window.binancew3w.ethereum。
 ```
 
 ## 2. 非目标
@@ -95,14 +95,14 @@ src/domains/wallet/wallet-capabilities-cache.ts
 src/domains/wallet/binance-wallet-adapter.ts
 ```
 
-## 5. Task 1: Binance DApp Browser provider priority
+## 5. Task 1: Binance DApp Browser provider source priority
 
 **Files:**
 
 - Modify: `src/domains/wallet/providers.ts`
 - Test: `tests/unit/wallet-providers.test.ts`
 
-**Goal:** Binance App 内 DApp Browser 优先使用 `window.binancew3w.ethereum`，再 fallback 到 `window.binancew3w` 和 `window.BinanceChain`。
+**Goal:** Binance App 内 DApp Browser 中，如果同一个 Binance 钱包同时暴露 `window.binancew3w.ethereum`、`window.binancew3w` 或 `window.BinanceChain`，项目内部应选择 `window.binancew3w.ethereum` 作为该 Binance 钱包的 canonical provider，再 fallback 到其它 Binance 来源。这不改变用户在钱包连接弹窗里选择 MetaMask、OKX、TokenPocket、Binance 或其它钱包的权利。
 
 **Step 1: Add failing tests**
 
@@ -142,7 +142,7 @@ pnpm vitest run tests/unit/wallet-providers.test.ts
 
 Expected: first new test fails because current detection can select `BinanceChain` before `binancew3w.ethereum`.
 
-**Step 3: Implement provider priority**
+**Step 3: Implement provider source priority**
 
 调整 `src/domains/wallet/providers.ts` 的 Binance 检测顺序：
 
