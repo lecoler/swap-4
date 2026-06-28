@@ -4,7 +4,7 @@
 
 **Goal:** 在 Swap 页面新增“自动滑点”模式，使用当前测税结果 + 1% 作为实际滑点，并把设置弹窗滑点选项调整为 `自动 / 0.5% / 1% / 5% / 自定义`；Liquidity 页面不显示“自动”。
 
-**Architecture:** 保留现有手动滑点缓存，只新增 Swap 专属的自动滑点开关。报价、final quote、提交交易和交易详情使用 `effectiveSlippageBps`，该值由 `autoSlippageEnabled ? resolvedAutoSlippageBps ?? manualSlippageBps : manualSlippageBps` 派生，不把自动计算值写回手动滑点缓存，避免高频写入和污染 Liquidity 页面。
+**Architecture:** 保留现有手动滑点缓存，只新增 Swap 专属的自动滑点开关。报价、final quote、提交交易和交易详情使用 `effectiveSlippageBps`，该值由 `autoSlippageEnabled ? resolveAutoSlippageBps(...) : manualSlippageBps` 派生；helper 本身会在无税率时返回手动滑点兜底。不把自动计算值写回手动滑点缓存，避免高频写入和污染 Liquidity 页面。
 
 **Tech Stack:** Preact、TypeScript、Vite、Vitest、现有 `SwapSettingsDialog` / `QuoteDetails` / Handler tax runtime / i18n。
 
@@ -25,6 +25,7 @@
 - 自动滑点开启时，交易详情滑点栏显示 `3%（自动）` 这类标识。
 - 自动滑点不得高频写入 storage，也不得把自动值保存为用户手动滑点。
 - 自动模式没有可用税率时，临时使用手动滑点兜底。
+- 自动模式本身不是独立 switch；在设置项里选择 `自动` 开启，选择任意手动预设或自定义关闭。再次点击已选中的 `自动` 保持开启，避免没有明确手动目标值时误切换。
 
 ## 关键边界
 
@@ -36,6 +37,8 @@
   - `transferTaxBps` 不直接等价于 swap 执行滑点。
   - 全部取最大值会过度放大滑点。
 - 当前 Handler 测税通常依赖有效 quote；如果自动模式开启但初始 quote 因兜底手动滑点过低失败，第一版不会凭空得到税率。这种情况下继续显示手动滑点兜底，后续如需“quote 失败时主动用更高 bootstrap 滑点探测”，应单独规划。
+- Handler 测税 `status: 'failed'` 不代表所有字段都不可用：当前 `normalizeTaxResult()` 会保留已能计算出的 `buyTaxBps/sellTaxBps/transferTaxBps`。自动滑点只需要当前方向 `buyTaxBps`，所以只要 `buyTaxBps !== null` 就可以使用，不应强制要求 `status === 'success'`。
+- Native wrap 没有测税数据，自动模式下继续使用手动滑点兜底；该值不影响 wrap/unwrap 本身的无滑点报价。
 
 ---
 
@@ -70,6 +73,22 @@ describe('auto slippage', () => {
           transferTaxBps: 400,
           failedStage: 0,
           statusBits: 7,
+        },
+      }),
+    ).toBe(250 + AUTO_SLIPPAGE_EXTRA_BPS);
+  });
+
+  it('uses available buy tax even when a later Handler tax stage failed', () => {
+    expect(
+      resolveAutoSlippageBps({
+        fallbackBps: 50,
+        handlerTaxDetails: {
+          status: 'failed',
+          buyTaxBps: 250,
+          sellTaxBps: null,
+          transferTaxBps: null,
+          failedStage: 2,
+          statusBits: 1,
         },
       }),
     ).toBe(250 + AUTO_SLIPPAGE_EXTRA_BPS);
@@ -181,7 +200,7 @@ export function resolveAutoSlippageBps(input: {
   internalTaxRateText?: string;
 }): number {
   const handlerTaxBps =
-    input.handlerTaxDetails?.status === 'success' && input.handlerTaxDetails.buyTaxBps !== null
+    input.handlerTaxDetails && input.handlerTaxDetails.buyTaxBps !== null
       ? input.handlerTaxDetails.buyTaxBps
       : undefined;
   const internalTaxBps = handlerTaxBps === undefined ? parseTaxRateTextBps(input.internalTaxRateText) : undefined;
@@ -291,6 +310,12 @@ if (autoSlippageChecked) {
   setCustomValue('');
   return;
 }
+```
+
+该 effect 依赖数组必须包含 `autoSlippageChecked`：
+
+```ts
+}, [autoSlippageChecked, customEditing, isPreset, props.slippageBps]);
 ```
 
 - 在滑点 group 里先渲染：
@@ -405,13 +430,15 @@ const [manualSlippageBps, setManualSlippageBps] = useState(() => getStoredSlippa
 const [autoSlippageEnabled, setAutoSlippageEnabled] = useState(() => getStoredAutoSlippageEnabled());
 ```
 
-新增派生值：
+新增派生值。注意当前 `SwapPage` 里 `pollingQuoteContext` 声明早于 `displayQuoteResult`，不要在这里引用 `displayQuoteResult`，否则容易产生声明顺序/TDZ 隐患。内盘税率直接从已存在的 quote state 里取：
 
 ```ts
+const autoInternalTaxRateText =
+  quoteResult?.internalDetails?.taxRateText ?? lastInternalQuoteResult?.internalDetails?.taxRateText;
 const autoSlippageBps = resolveAutoSlippageBps({
   fallbackBps: manualSlippageBps,
   handlerTaxDetails,
-  internalTaxRateText: displayQuoteResult?.internalDetails?.taxRateText,
+  internalTaxRateText: autoInternalTaxRateText,
 });
 const effectiveSlippageBps = autoSlippageEnabled ? autoSlippageBps : manualSlippageBps;
 ```
@@ -421,10 +448,11 @@ const effectiveSlippageBps = autoSlippageEnabled ? autoSlippageBps : manualSlipp
 - 不需要 `setAutoSlippageBps`。
 - `resolveAutoSlippageBps()` 返回 primitive number，相同值不会造成 React/Preact 状态写入。
 - 高频 quote 刷新不会写 storage。
+- Handler 测税结果回来后，`effectiveSlippageBps` 可能从手动兜底值变成 `税率 + 1%`，此时触发一次新 quote 是预期行为；这不是高频设置滑点，因为不会写入手动滑点缓存。
 
 **Step 4: 替换业务路径使用 effective slippage**
 
-所有用于报价、final quote、submit、selection orchestrator、swap-refresh、quote key、QuoteDetails 展示的 `slippageBps` 改为 `effectiveSlippageBps`。
+所有用于报价、final quote、submit、selection orchestrator、swap-refresh、quote key、QuoteDetails 展示的 `slippageBps` 改为 `effectiveSlippageBps`，并同步更新相关 `useMemo/useEffect/useCallback` 依赖数组。
 
 重点位置：
 
@@ -471,6 +499,11 @@ function updateAutoSlippageEnabled(enabled: boolean): void {
 />
 ```
 
+说明：
+
+- 设置弹窗在自动模式下传入 `effectiveSlippageBps`，用于高风险/最大值提示。
+- 弹窗自身必须在 `autoSlippageEnabled` 时清空自定义输入并优先高亮 `自动`，不能把自动计算出的 `6%` 显示成“自定义 6%”。
+
 **Step 6: 运行通过测试**
 
 Run:
@@ -512,13 +545,7 @@ slippageAuto?: boolean;
 
 ```tsx
 {formatPercentFromBps(props.slippageBps)}
-{props.slippageAuto ? <span class="detail-auto-mode">{t('Auto suffix')}</span> : null}
-```
-
-如果不想新增样式，可直接拼接：
-
-```tsx
-{props.slippageAuto ? t('{{value}} (Auto)', { value: formatPercentFromBps(props.slippageBps) }) : formatPercentFromBps(props.slippageBps)}
+{props.slippageAuto ? <span class="detail-auto-mode">{t('(Auto)')}</span> : null}
 ```
 
 推荐组件化显示，避免未来样式调整困难。
@@ -558,15 +585,17 @@ Expected: PASS。
 
 ```ts
 "Auto": "自动",
-"Auto suffix": "（自动）",
+"(Auto)": "（自动）",
 ```
 
 繁体：
 
 ```ts
 "Auto": "自動",
-"Auto suffix": "（自動）",
+"(Auto)": "（自動）",
 ```
+
+注意：当前项目是“英文文案即 key”，没有英文语言包。新增 key 必须本身就是英文界面可直接展示的文案，因此不能使用 `Auto suffix` 这类非展示文案 key。
 
 Run:
 
@@ -592,7 +621,10 @@ Expected: PASS。
 - Swap 的自动滑点只保存开关，不保存自动计算值。
 - Liquidity 继续使用手动滑点，不显示自动。
 - 自动滑点来源为当前方向测税 `buyTaxBps + 1%`，内盘使用 `internalDetails.taxRateText + 1%`。
+- Handler 测税即使 `status: failed`，只要 `buyTaxBps !== null` 仍可用于自动滑点；`status` 只影响税率展示样式，不应阻断当前方向可用税率。
 - 自动滑点无法获取税率时使用手动滑点兜底。
+- Native wrap 没有测税来源，自动模式下仍显示自动标识但使用手动滑点兜底；该值不影响 wrap/unwrap。
+- i18n 继续使用英文文案即 key，新增 `Auto`、`(Auto)` 时不要引入英文包或非展示 key。
 
 ---
 
@@ -636,7 +668,8 @@ git diff --check
 5. 输入普通 RouteFi 金额。
 6. 等测税完成后确认交易详情滑点显示 `税率 + 1%` 且带 `（自动）`。
 7. 确认刷新/轮询期间没有高频写入 `w:slippage-bps:v1`。
-8. 点击 `0.5% / 1% / 5% / 自定义` 任一手动项，确认自动模式关闭。
+8. 确认刷新/轮询期间只写入 `w:swap-auto-slippage:v1` 开关，不把自动计算值写入 `w:slippage-bps:v1`。
+9. 点击 `0.5% / 1% / 5% / 自定义` 任一手动项，确认自动模式关闭。
 
 ---
 
