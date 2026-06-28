@@ -815,6 +815,62 @@ describe('SwapPage quote timing', () => {
     expect(screen.getByRole('button', { name: '交易' })).toBeTruthy();
   });
 
+  it('uses tax plus 1% as effective slippage when auto slippage is enabled', async () => {
+    saveCustomToken(taxedToken);
+    storeTokenSelection(56, bnb, taxedToken, localStorage);
+    const fetcher = createFetchMock([bnb, taxedToken]);
+    const idleCallbacks: IdleRequestCallback[] = [];
+    const requestIdleCallback = vi.fn((callback: IdleRequestCallback) => {
+      idleCallbacks.push(callback);
+      return idleCallbacks.length;
+    });
+    vi.stubGlobal('requestIdleCallback', requestIdleCallback);
+    vi.stubGlobal('cancelIdleCallback', vi.fn());
+    vi.stubGlobal('fetch', fetcher);
+
+    const { container } = render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    await drainIdleCallbacks(idleCallbacks);
+
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    fireEvent.click(await screen.findByRole('button', { name: '自动' }));
+    expect(window.localStorage.getItem('w:swap-auto-slippage:v1')).toBe('1');
+    fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(250);
+    await advanceTimersAndFlush(350);
+    await advanceTimersAndFlush(0);
+    await flushDynamicImports();
+    await advanceTimersAndFlush(350);
+    await flushDynamicImports();
+    await advanceTimersAndFlush(250);
+    await flushDynamicImports();
+
+    expect(handlerTaxMock.simulateBatch).toHaveBeenCalled();
+    expect(container.textContent).toContain('6%（自动）');
+    expect(previewCalls().some(([, context]) => context.slippageBps === 600)).toBe(true);
+    expect(window.localStorage.getItem('w:slippage-bps:v1')).not.toBe('600');
+  });
+
+  it('turns off swap auto slippage when a manual preset is selected', async () => {
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    fireEvent.click(await screen.findByRole('button', { name: '自动' }));
+    fireEvent.click(screen.getByRole('button', { name: '0.5%' }));
+    expect(window.localStorage.getItem('w:swap-auto-slippage:v1')).toBe('0');
+    fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(250);
+
+    expect(previewCalls()[0][1].slippageBps).toBe(50);
+  });
+
   it('does not quote invalid amounts', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);

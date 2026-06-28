@@ -22,6 +22,69 @@ const defaultSettingsProps = {
 };
 
 describe('SwapSettingsDialog', () => {
+  it('shows auto slippage only when host opts in', () => {
+    const onAutoSlippageChange = vi.fn();
+    const onSlippage = vi.fn();
+
+    render(
+      <SwapSettingsDialog
+        {...defaultSettingsProps}
+        autoSlippageEnabled={false}
+        onAutoSlippageChange={onAutoSlippageChange}
+        onSlippage={onSlippage}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: '自动' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '0.5%' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '1%' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '5%' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '0.3%' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '2%' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '自动' }));
+    expect(onAutoSlippageChange).toHaveBeenCalledWith(true);
+    expect(onSlippage).not.toHaveBeenCalled();
+  });
+
+  it('hides auto slippage when host page does not opt in', () => {
+    render(<SwapSettingsDialog {...defaultSettingsProps} />);
+
+    expect(screen.queryByRole('button', { name: '自动' })).toBeNull();
+    expect(screen.getByRole('button', { name: '0.5%' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '1%' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '5%' })).toBeTruthy();
+  });
+
+  it('turns off auto slippage when a manual option or custom input is used', () => {
+    const onAutoSlippageChange = vi.fn();
+    const onSlippage = vi.fn();
+
+    render(
+      <SwapSettingsDialog
+        {...defaultSettingsProps}
+        autoSlippageEnabled
+        slippageBps={600}
+        onAutoSlippageChange={onAutoSlippageChange}
+        onSlippage={onSlippage}
+      />,
+    );
+
+    const autoOption = screen.getByRole('button', { name: '自动' });
+    expect(autoOption.className).toContain('active');
+    expect((screen.getByLabelText('自定义滑点') as HTMLInputElement).value).toBe('');
+
+    fireEvent.click(screen.getByRole('button', { name: '0.5%' }));
+    expect(onAutoSlippageChange).toHaveBeenLastCalledWith(false);
+    expect(onSlippage).toHaveBeenLastCalledWith(50);
+
+    const customInput = screen.getByLabelText('自定义滑点') as HTMLInputElement;
+    fireEvent.focus(customInput);
+    fireEvent.input(customInput, { target: { value: '3' } });
+    expect(onAutoSlippageChange).toHaveBeenLastCalledWith(false);
+    expect(onSlippage).toHaveBeenLastCalledWith(300);
+  });
+
   it('updates slippage from preset and keeps custom percent editing stable', () => {
     const onSlippage = vi.fn();
     function Host() {

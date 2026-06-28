@@ -19,15 +19,17 @@ interface SwapSettingsDialogProps {
   gasSavingDisabled?: boolean;
   gasSavingUnsupported?: boolean;
   fastSwapEnabled?: boolean;
+  autoSlippageEnabled?: boolean;
   onClose: () => void;
   onThemeChange: (mode: ThemeMode) => void;
   onSlippage: (bps: number) => void;
   onGasSpeedChange: (key: GasSpeedKey) => void;
   onGasSavingChange?: (enabled: boolean) => void;
   onFastSwapChange?: (enabled: boolean) => void;
+  onAutoSlippageChange?: (enabled: boolean) => void;
 }
 
-const presetSlippageBps = [30, 100, 200, 500];
+const presetSlippageBps = [50, 100, 500];
 
 function formatSlippagePercent(bps: number): string {
   return (bps / 100).toString();
@@ -53,8 +55,9 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
   const customInputRef = useRef<HTMLInputElement>(null);
   const [customValue, setCustomValue] = useState(() => (isPreset ? '' : formatSlippagePercent(props.slippageBps)));
   const [customEditing, setCustomEditing] = useState(false);
-  const activePreset = isPreset && !customEditing ? props.slippageBps : null;
-  const customActive = customEditing || !isPreset;
+  const autoSlippageChecked = Boolean(props.autoSlippageEnabled && props.onAutoSlippageChange);
+  const activePreset = !autoSlippageChecked && isPreset && !customEditing ? props.slippageBps : null;
+  const customActive = !autoSlippageChecked && (customEditing || !isPreset);
   const customPercent = parseSlippagePercent(customValue);
   const maxSlippagePercent = MAX_SLIPPAGE_BPS / 100;
   const highRiskSlippagePercent = HIGH_RISK_SLIPPAGE_BPS / 100;
@@ -64,9 +67,13 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
   const fastSwapChecked = Boolean(props.fastSwapEnabled);
 
   useEffect(() => {
+    if (autoSlippageChecked) {
+      setCustomValue('');
+      return;
+    }
     if (customEditing || customInputRef.current === document.activeElement) return;
     setCustomValue(isPreset ? '' : formatSlippagePercent(props.slippageBps));
-  }, [customEditing, isPreset, props.slippageBps]);
+  }, [autoSlippageChecked, customEditing, isPreset, props.slippageBps]);
 
   return (
     <BaseDialog
@@ -106,12 +113,24 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
           <h3>{t('Max slippage')}</h3>
         </div>
         <div class="slippage-control" role="group" aria-label={t('Max slippage')}>
+          {props.onAutoSlippageChange ? (
+            <button
+              class={`slippage-option${autoSlippageChecked ? ' active' : ''}`}
+              type="button"
+              onClick={() => props.onAutoSlippageChange?.(true)}
+            >
+              {t('Auto')}
+            </button>
+          ) : null}
           {presetSlippageBps.map((bps) => (
             <button
               class={`slippage-option${activePreset === bps ? ' active' : ''}`}
               key={bps}
               type="button"
-              onClick={() => props.onSlippage(bps)}
+              onClick={() => {
+                props.onAutoSlippageChange?.(false);
+                props.onSlippage(bps);
+              }}
             >
               {formatSlippagePercent(bps)}%
             </button>
@@ -128,11 +147,13 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
               aria-label={t('Custom slippage')}
               placeholder={t('Custom')}
               onFocus={() => {
+                props.onAutoSlippageChange?.(false);
                 setCustomEditing(true);
-                if (isPreset) setCustomValue('');
+                if (autoSlippageChecked || isPreset) setCustomValue('');
               }}
               onBlur={() => setCustomEditing(false)}
               onInput={(event) => {
+                props.onAutoSlippageChange?.(false);
                 setCustomEditing(true);
                 const nextValue = event.currentTarget.value;
                 setCustomValue(nextValue);

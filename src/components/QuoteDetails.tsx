@@ -22,6 +22,7 @@ interface QuoteDetailsProps {
   priceRefreshIntervalMs?: number;
   priceRefreshKey?: number;
   slippageBps: number;
+  slippageAuto?: boolean;
   internalDetails?: InternalQuoteDetails;
   taxDetails?: HandlerTaxResult | null;
   taxLoading?: boolean;
@@ -233,6 +234,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
           <span>{t('Slippage')}</span>
           <strong class="detail-value">
             {formatPercentFromBps(props.slippageBps)}
+            {props.slippageAuto ? <span class="detail-auto-mode">{t('(Auto)')}</span> : null}
             {props.onEditSlippage ? (
               <button class="detail-edit-button" type="button" aria-label={t('Edit max slippage')} onClick={props.onEditSlippage}>
                 <svg class="detail-edit-icon" viewBox="0 0 24 24" aria-hidden="true">

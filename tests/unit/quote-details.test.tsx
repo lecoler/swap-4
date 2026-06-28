@@ -70,6 +70,12 @@ describe('QuoteDetails', () => {
     expect(text.indexOf('价格')).toBeLessThan(text.indexOf('滑点'));
   });
 
+  it('marks slippage as automatic when auto mode is enabled', () => {
+    const { container } = render(<QuoteDetails slippageBps={300} slippageAuto />);
+
+    expect(container.textContent).toContain('3%（自动）');
+  });
+
   it('expands quote-only rows after a quote is available and keeps DEX below slippage', () => {
     const { container } = render(
       <QuoteDetails

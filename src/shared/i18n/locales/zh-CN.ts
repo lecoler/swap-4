@@ -219,6 +219,8 @@ export const zhCN: LocaleMessages = {
   "Fast": "快速",
   "Instant": "即时",
   "Max slippage": "滑点上限",
+  "Auto": "自动",
+  "(Auto)": "（自动）",
   "Custom slippage": "自定义滑点",
   "Custom": "自定义",
   "Edit max slippage": "编辑滑点上限",

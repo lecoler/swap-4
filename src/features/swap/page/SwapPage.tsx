@@ -72,6 +72,11 @@ import { useSwapRefreshEffect } from './use-swap-refresh-effect';
 import { useInternalModeInitEffect } from './use-internal-mode-init-effect';
 import { useSwapSubmit } from './use-swap-submit';
 import { useHandlerTaxEffect } from './use-handler-tax-effect';
+import {
+  getStoredAutoSlippageEnabled,
+  resolveAutoSlippageBps,
+  storeAutoSlippageEnabled,
+} from './auto-slippage';
 import type {
   InternalModeInitState,
   SwapAsyncContext,
@@ -137,7 +142,8 @@ export function SwapPage(props: SwapPageProps) {
   const [payAmount, setPayAmount] = useState('');
   const [receiveAmount, setReceiveAmount] = useState('');
   const [editedSide, setEditedSide] = useState<EditedSide>('pay');
-  const [slippageBps, setSlippageBps] = useState(() => getStoredSlippageBps());
+  const [manualSlippageBps, setManualSlippageBps] = useState(() => getStoredSlippageBps());
+  const [autoSlippageEnabled, setAutoSlippageEnabled] = useState(() => getStoredAutoSlippageEnabled());
   const [status, setStatus] = useState<SwapStatus>('idle');
   const [preview, setPreview] = useState<PreviewQuote>();
   const [quoteResult, setQuoteResult] = useState<QuoteResult>();
@@ -160,6 +166,7 @@ export function SwapPage(props: SwapPageProps) {
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [priceRefreshKey, setPriceRefreshKey] = useState(0);
   const [handlerTaxDetails, setHandlerTaxDetails] = useState<HandlerTaxResult | null>(null);
+  const [autoSlippageTaxDetails, setAutoSlippageTaxDetails] = useState<HandlerTaxResult | null>(null);
   const [handlerTaxLoading, setHandlerTaxLoading] = useState(false);
   const goPlusPromiseRef = useRef<Promise<GoPlusClient>>();
   const getGoPlusClient = useMemo(
@@ -239,6 +246,15 @@ export function SwapPage(props: SwapPageProps) {
     isLoading: status === 'previewLoading',
     hasError: Boolean(error || quoteBlockingMessage),
   });
+  const autoInternalTaxRateText =
+    quoteResult?.internalDetails?.taxRateText ?? lastInternalQuoteResult?.internalDetails?.taxRateText;
+  const handlerTaxForAutoSlippage = autoSlippageTaxDetails ?? handlerTaxDetails;
+  const autoSlippageBps = resolveAutoSlippageBps({
+    fallbackBps: manualSlippageBps,
+    handlerTaxDetails: handlerTaxForAutoSlippage,
+    internalTaxRateText: autoInternalTaxRateText,
+  });
+  const effectiveSlippageBps = autoSlippageEnabled ? autoSlippageBps : manualSlippageBps;
   const valuation: ValuationResult | undefined = useMemo(() => {
     if (!tokenIn || !tokenOut) return undefined;
     return calculateUsdValuation({
@@ -262,12 +278,12 @@ export function SwapPage(props: SwapPageProps) {
       payAmount,
       receiveAmount,
       quoteSide: toSourceQuoteSide(quoteSide),
-      slippageBps,
+      slippageBps: effectiveSlippageBps,
       feeMode: 'FROM_INPUT' as const,
       feeConfigVersion: getChain(chainId).feeConfigVersion,
       account: wallet?.account,
     };
-  }, [chainId, editedSide, hasActiveAmount, payAmount, receiveAmount, slippageBps, tokenIn, tokenOut, wallet?.account]);
+  }, [chainId, editedSide, effectiveSlippageBps, hasActiveAmount, payAmount, receiveAmount, tokenIn, tokenOut, wallet?.account]);
   const quotePollingSubmitting =
     status === 'finalLoading' ||
     status === 'approveReady' ||
@@ -482,11 +498,36 @@ export function SwapPage(props: SwapPageProps) {
     setHandlerTaxLoading,
   });
 
-  function updateSlippageBps(bps: number): void {
+  useEffect(() => {
+    setAutoSlippageTaxDetails(null);
+  }, [chainId, tokenIn?.address, tokenOut?.address]);
+
+  useEffect(() => {
+    if (!hasActiveAmount) {
+      setAutoSlippageTaxDetails(null);
+      return;
+    }
+    if (!handlerTaxDetails) return;
+    if (handlerTaxDetails.buyTaxBps === null) {
+      setAutoSlippageTaxDetails(null);
+      return;
+    }
+    setAutoSlippageTaxDetails(handlerTaxDetails);
+  }, [handlerTaxDetails, hasActiveAmount]);
+
+  function updateManualSlippageBps(bps: number): void {
     const nextBps = clampSlippageBps(bps);
     clearQuoteBlockingMessage();
-    setSlippageBps(nextBps);
+    setAutoSlippageEnabled(false);
+    storeAutoSlippageEnabled(false);
+    setManualSlippageBps(nextBps);
     storeSlippageBps(nextBps);
+  }
+
+  function updateAutoSlippageEnabled(enabled: boolean): void {
+    clearQuoteBlockingMessage();
+    setAutoSlippageEnabled(enabled);
+    storeAutoSlippageEnabled(enabled);
   }
 
   function updateFastSwapEnabled(enabled: boolean): void {
@@ -537,7 +578,7 @@ export function SwapPage(props: SwapPageProps) {
 
   useEffect(() => {
     setSeedQuoteResult(undefined);
-  }, [chainId, tokenIn?.address, tokenOut?.address, activeAmount, slippageBps]);
+  }, [chainId, tokenIn?.address, tokenOut?.address, activeAmount, effectiveSlippageBps]);
 
   useEffect(() => {
     setLastInternalQuoteResult(undefined);
@@ -552,7 +593,7 @@ export function SwapPage(props: SwapPageProps) {
     selectionPoolTypeKey,
     selectionTaxExpectedOutKey,
     balanceDirtyKey,
-    slippageBps,
+    slippageBps: effectiveSlippageBps,
     activeAmountRef,
     balanceDirtyKeyRef,
     setActiveSwapMode,
@@ -634,7 +675,7 @@ export function SwapPage(props: SwapPageProps) {
         payAmount,
         receiveAmount,
         quoteSide,
-        slippageBps,
+        slippageBps: effectiveSlippageBps,
         feeMode: 'FROM_INPUT',
         feeConfigVersion: getChain(chainId).feeConfigVersion,
       });
@@ -676,7 +717,7 @@ export function SwapPage(props: SwapPageProps) {
       window.clearTimeout(timeout);
       if (pendingSwapRefreshRunKeyRef.current === quoteKey) pendingSwapRefreshRunKeyRef.current = '';
     };
-  }, [chainId, tokenIn, tokenOut, activeAmount, editedSide, slippageBps, internalModeKind]);
+  }, [chainId, tokenIn, tokenOut, activeAmount, editedSide, effectiveSlippageBps, internalModeKind]);
 
   const { submit } = useSwapSubmit({
     batchGasSavingEnabled: batchSettings.gasSavingEnabled,
@@ -695,7 +736,7 @@ export function SwapPage(props: SwapPageProps) {
     receiveAmount,
     routeFiExecutionMode,
     selectedGasSpeed: gasSettings.selectedGasSpeed,
-    slippageBps,
+    slippageBps: effectiveSlippageBps,
     status,
     tokenIn,
     tokenOut,
@@ -921,9 +962,10 @@ export function SwapPage(props: SwapPageProps) {
                 quoteResult={displayQuoteResult}
                 priceRefreshIntervalMs={pricePollIntervalMs}
                 priceRefreshKey={priceRefreshKey}
-                slippageBps={slippageBps}
+                slippageBps={effectiveSlippageBps}
+                slippageAuto={autoSlippageEnabled}
                 internalDetails={displayQuoteResult?.internalDetails}
-                taxDetails={handlerTaxDetails}
+                taxDetails={handlerTaxDetails ?? autoSlippageTaxDetails}
                 taxLoading={handlerTaxLoading}
                 onEditSlippage={() => setSettingsOpen(true)}
                 onOpenRouteDetails={routeDetailsRoute ? () => setRouteDetailsOpen(true) : undefined}
@@ -975,7 +1017,8 @@ export function SwapPage(props: SwapPageProps) {
         <SwapSettingsDialog
           open={settingsOpen}
           themeMode={props.themeMode ?? 'light'}
-          slippageBps={slippageBps}
+          slippageBps={effectiveSlippageBps}
+          autoSlippageEnabled={autoSlippageEnabled}
           gasOptions={gasSettings.gasOptions}
           selectedGasSpeed={gasSettings.selectedGasSpeed}
           gasLoading={gasSettings.gasLoading}
@@ -985,7 +1028,8 @@ export function SwapPage(props: SwapPageProps) {
           fastSwapEnabled={fastSwapSettings.fastSwapEnabled}
           onClose={() => setSettingsOpen(false)}
           onThemeChange={props.onThemeChange ?? (() => undefined)}
-          onSlippage={updateSlippageBps}
+          onSlippage={updateManualSlippageBps}
+          onAutoSlippageChange={updateAutoSlippageEnabled}
           onGasSpeedChange={gasSettings.onGasSpeedChange}
           onGasSavingChange={batchSettings.onGasSavingChange}
           onFastSwapChange={updateFastSwapEnabled}

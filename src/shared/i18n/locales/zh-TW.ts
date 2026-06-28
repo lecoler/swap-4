@@ -219,6 +219,8 @@ export const zhTW: LocaleMessages = {
   "Fast": "快速",
   "Instant": "即時",
   "Max slippage": "滑點上限",
+  "Auto": "自動",
+  "(Auto)": "（自動）",
   "Custom slippage": "自訂滑點",
   "Custom": "自訂",
   "Edit max slippage": "編輯滑點上限",

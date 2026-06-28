@@ -11,9 +11,9 @@
 | 产物 | gzip 体积 | 说明 |
 | --- | ---: | --- |
 | `dist/index.html` | 0.31KB | 静态入口 HTML |
-| `assets/index-*.css` | 10.81KB | 全局样式；已包含小型 `w-*` CSS primitives，流动性页面样式仍拆到路由 CSS chunk |
+| `assets/index-*.css` | 10.85KB | 全局样式；已包含小型 `w-*` CSS primitives，流动性页面样式仍拆到路由 CSS chunk |
 | `assets/index-*.js` | 6.45KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 120.72KB | 主应用逻辑；minified 394.60KB，仍触发 Vite 350KB 单 chunk 警告；i18n 懒加载、Swap runtime code splitting、钱包/RPC runtime 拆分和流动性 CSS 拆分后已低于 140KB 第二阶段目标 |
+| `assets/App-*.js` | 121.15KB | 主应用逻辑；minified 395.63KB，仍触发 Vite 350KB 单 chunk 警告；i18n 懒加载、Swap runtime code splitting、钱包/RPC runtime 拆分和流动性 CSS 拆分后已低于 140KB 第二阶段目标 |
 | `assets/wallet-session-runtime-*.js` | 1.14KB | 钱包 provider 发现、连接恢复和链切换 runtime；有保存钱包或用户打开钱包弹层时按需加载 |
 | `assets/rpc-selection-runtime-*.js` | 0.13KB | 内置 RPC 节点测速入口；无保存钱包冷启动延后到 idle，有保存钱包恢复时再立即加载 |
 | `assets/wallet-client-*.js` | 5.49KB | 钱包 client 与 viem client 构造逻辑，提交交易时按需加载 |
@@ -27,7 +27,7 @@
 | `assets/handler-tax-*.js` | 1.92KB | Handler `simulateTokenTaxes` 领域逻辑，测税时按需加载 |
 | `assets/selection-orchestrator-runtime-*.js` | 2.10KB | 选币总事件 runtime，首屏 idle 或选币后按需加载 |
 | `assets/swap-refresh-runtime-*.js` | 2.60KB | `swap-refresh` 高频刷新 runtime，输入金额或 dirty 子任务触发后按需加载 |
-| `assets/zh-CN-*.js` / `assets/zh-TW-*.js` | 7.96KB | 非英文语言包；英文文案即 key，无 `en-US` 语言包，目标语言在首屏稳定/空闲后按需加载 |
+| `assets/zh-CN-*.js` / `assets/zh-TW-*.js` | 8.02KB / 8.01KB | 非英文语言包；英文文案即 key，无 `en-US` 语言包，目标语言在首屏稳定/空闲后按需加载 |
 | `assets/token-balances-*.js` | 0.52KB | 钱包余额缓存与批量读取调度，按需加载 |
 | `assets/balances-*.js` | 0.87KB | 钱包余额链上读取，按需加载 |
 | `assets/liquidity-transactions-*.js` | 0.72KB | 流动性交易提交入口，按需加载 |
@@ -36,11 +36,11 @@
 | `assets/TokenSelector-*.js` | 1.98KB | 选择代币弹层，按需加载 |
 | `assets/token-metadata-*.js` | 1.16KB | 路径未知地址的 token metadata 解析，RoutePath 需要时再加载 |
 | `assets/RouteFiAdvancedRouteDialog-*.js` | 1.63KB | RouteFi 高级路线详情弹层，按需加载 |
-| `assets/SwapSettingsDialog-*.js` | 3.35KB | 设置弹层，按需加载 |
+| `assets/SwapSettingsDialog-*.js` | 3.43KB | 设置弹层，按需加载 |
 | `assets/TokenRiskDialog-*.js` | 1.13KB | 风险详情弹层，按需加载 |
 | `assets/goplus-*.js` | 0.39KB | GoPlus 风险客户端，只有非常用 ERC20 且风险 cache miss 时按需加载 |
 | `assets/Tooltip-*.js` | 4.05KB | 统一轻弹层与问号图标，按需加载 |
-| `assets/QuoteDetails-*.js` | 3.42KB | Swap 交易详情，用户输入金额或出现详情数据后按需加载 |
+| `assets/QuoteDetails-*.js` | 3.59KB | Swap 交易详情，用户输入金额或出现详情数据后按需加载 |
 | `assets/internal-pool-resolver-*.js` | 1.04KB | Four/OpenFour/Flap 内盘识别与募集币校正，按需加载 |
 | `assets/internal-trade-plan-*.js` | 0.96KB | Four/OpenFour/Flap 内盘交易构造，按需加载 |
 | `assets/fourmeme-quote-source-*.js` | 1.49KB | FourMeme 内盘询价，按需加载 |
@@ -92,7 +92,7 @@ RPC 明细：
 
 | 项目 | 目标 | 当前状态 |
 | --- | ---: | --- |
-| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 120.72KB gzip；已低于 `<= 140KB` 第二阶段目标 |
+| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 121.15KB gzip；已低于 `<= 140KB` 第二阶段目标 |
 | 初始 CSS | `<= 30KB gzip` | 通过 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
 | 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 13.20KB |

@@ -6,12 +6,13 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-06-28-w-auto-slippage-from-tax.md` | 待执行 | Swap 设置弹窗新增“自动”滑点模式，手动预设调整为 `0.5% / 1% / 5%`；自动模式使用当前方向测税结果 + 1% 作为有效滑点，自动值不写入手动滑点缓存，Liquidity 页面不显示自动。 |
+| 无 | - | 当前没有已确认要立即执行的计划。 |
 
 ## 已完成 / 废弃归档计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `archive/completed/2026-06-28-w-auto-slippage-from-tax.md` | 已执行完成 | Swap 设置弹窗已新增“自动”滑点模式，手动预设调整为 `0.5% / 1% / 5%`；自动模式使用当前方向测税结果 + 1% 作为有效滑点，自动值不写入手动滑点缓存，Liquidity 页面不显示自动。 |
 | `archive/completed/2026-06-28-w-css-primitives-reuse.md` | 已执行完成 | 已新增 `src/styles/primitives.css` 并接入全局样式入口，沉淀 `w-*` 布局/卡片/字段/文本 primitives；共享弹层、按钮、金额框、下拉和流动性低风险结构已复用 primitives，清理对应重复 CSS，并同步 `docs/frontend-reuse-guide.md` / `docs/performance-budget.md` / `docs/project-status.md`。自动化检查通过；浏览器工具仅暴露 `about:blank`，未能连接用户既有项目标签页做钱包环境验收。 |
 | `archive/completed/2026-06-27-w-swap-first-screen-runtime-code-splitting.md` | 已执行完成 | 已将 Swap 提交、Handler tax effect、selection orchestrator runtime、swap-refresh runtime 和 helper 依赖岛拆成按需 chunk；`App` chunk 从 141.95KB gzip 降至 121.83KB gzip，首屏 500ms 内 BSC RPC 继续为 0。 |
 | `archive/completed/2026-06-27-w-i18n-english-key-lazy-locale.md` | 已执行完成 | 已移除 `en-US` 语言包，改为英文展示文案即 key；`zh-CN` / `zh-TW` 语言包通过 dynamic import 在首屏稳定/空闲后加载，首次启动无缓存仍读取 `navigator.language`，不支持语言不加载额外语言包。 |
