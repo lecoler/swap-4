@@ -111,11 +111,6 @@ export function parseTick(value: string): number | undefined {
   return Number.isInteger(parsed) ? parsed : undefined;
 }
 
-export function parsePositiveInteger(value: string): number | undefined {
-  const parsed = Number(value.trim());
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
-}
-
 export function safeDecimalToUnits(value: string, decimals: number): string | undefined {
   if (!value.trim()) return undefined;
   try {
@@ -134,7 +129,7 @@ export function isPositiveUnits(value: string | undefined): boolean {
   }
 }
 
-export function matchesPoolAddress(token: Token | undefined, poolAddress: string | undefined, wrappedNative?: string): boolean {
+function matchesPoolAddress(token: Token | undefined, poolAddress: string | undefined, wrappedNative?: string): boolean {
   if (!token || !poolAddress) return false;
   const normalizedPoolAddress = poolAddress.toLowerCase();
   if (token.address.toLowerCase() === normalizedPoolAddress) return true;

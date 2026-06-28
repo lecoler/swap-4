@@ -45,7 +45,7 @@ export function decodeQuoteReason(reason?: string): RouteFiOnchainErrorCode | un
   return decoded && isRouteFiOnchainErrorCode(decoded) ? decoded : undefined;
 }
 
-export function getRouteFiOnchainErrorCode(error: unknown): RouteFiOnchainErrorCode | undefined {
+function getRouteFiOnchainErrorCode(error: unknown): RouteFiOnchainErrorCode | undefined {
   if (typeof error === 'string') return decodeQuoteReason(error) ?? findCodeInText(error);
   if (!error || typeof error !== 'object') return undefined;
 

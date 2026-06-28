@@ -70,7 +70,7 @@ const walletAssets: Record<WalletId, AssetInfo> = {
 const poolAssets: Record<string, AssetInfo> = {
   pancakev2: { label: 'PancakeSwap V2', src: '/assets/pools/pancakev2.jpeg' },
   pancakev3: { label: 'PancakeSwap V3', src: '/assets/pools/pancakev3.jpeg' },
-  pancakev4: { label: 'PancakeSwap V4', src: '/assets/pools/pancakev4.jpeg' },
+  pancakeInfinity: { label: 'Pancake Infinity CL', src: '/assets/pools/pancake-infinity.jpeg' },
   uniswapv2: { label: 'Uniswap V2', src: '/assets/pools/uniswapv2.jpeg' },
   uniswapv3: { label: 'Uniswap V3', src: '/assets/pools/uniswapv3.jpeg' },
   uniswapv4: { label: 'Uniswap V4', src: '/assets/pools/uniswapv4.jpeg' },
@@ -105,8 +105,7 @@ export function getPoolAsset(label: string | undefined): AssetInfo | undefined {
   if (!label) return undefined;
   const normalized = label.toLowerCase().replace(/[^a-z0-9]/g, '');
   // 后端可能返回 PancakeSwap、Pancake V3、Uniswap V2 等不同写法，这里统一归一化匹配。
-  if (normalized.includes('pancake') && normalized.includes('infinity')) return poolAssets.pancakev4;
-  if (normalized.includes('pancake') && normalized.includes('v4')) return poolAssets.pancakev4;
+  if (normalized.includes('pancake') && normalized.includes('infinity')) return poolAssets.pancakeInfinity;
   if (normalized.includes('pancake') && normalized.includes('v3')) return poolAssets.pancakev3;
   if (normalized.includes('pancake')) return poolAssets.pancakev2;
   if (normalized.includes('fstswap') || normalized === 'fst') return poolAssets.fstswap;

@@ -8,7 +8,7 @@ import {
 
 export type { TokenBalanceInfo } from './balances';
 
-export const TOKEN_BALANCE_TTL_MS = 30_000;
+const TOKEN_BALANCE_TTL_MS = 30_000;
 
 type BalanceReader = (owner: `0x${string}`, token: Token) => Promise<TokenBalanceInfo>;
 type BatchBalanceReader = (owner: `0x${string}`, tokens: Token[]) => Promise<Record<string, TokenBalanceInfo>>;

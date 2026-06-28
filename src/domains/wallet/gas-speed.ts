@@ -34,7 +34,7 @@ const gasSpeedLabelFallback: Record<GasSpeedKey, string> = {
   instant: '即时',
 };
 
-export const fallbackGasSpeedPresets: readonly GasSpeedPreset[] = [
+const fallbackGasSpeedPresets: readonly GasSpeedPreset[] = [
   { key: 'lowest', labelKey: 'Lowest', gwei: '0.05' },
   { key: 'standard', labelKey: 'Standard', gwei: '5' },
   { key: 'fast', labelKey: 'Fast', gwei: '6' },

@@ -2,9 +2,6 @@ import { t } from '../../shared/i18n';
 import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult } from './quote-source';
 import type { QuoteSourceRegistry } from './quote-source-registry';
 
-export const QUOTE_POLL_INTERVAL_MS = 1_500;
-export const QUOTE_INPUT_IDLE_MS = 1500;
-
 export interface QuotePollingState {
   enabled: boolean;
   pageVisible: boolean;

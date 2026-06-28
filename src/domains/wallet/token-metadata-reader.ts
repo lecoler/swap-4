@@ -47,7 +47,7 @@ function normalizeAddress(address: string): Address {
   return address.toLowerCase() as Address;
 }
 
-export function needsTokenMetadataRead(token: TokenMetadataReadCandidate): boolean {
+function needsTokenMetadataRead(token: TokenMetadataReadCandidate): boolean {
   if (token.address.toLowerCase() === ZERO_ADDRESS) return false;
   return !token.name?.trim() || !token.symbol?.trim() || !Number.isFinite(token.decimals);
 }

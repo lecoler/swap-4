@@ -34,7 +34,7 @@ export function zeroTokenBalance(token: Token): TokenBalanceInfo {
   return { raw: 0n, formatted: formatUnits(0n, token.decimals) };
 }
 
-export function buildTokenBalanceReadItem(input: {
+function buildTokenBalanceReadItem(input: {
   owner: `0x${string}`;
   token: Token;
 }): TokenBalanceReadItem {

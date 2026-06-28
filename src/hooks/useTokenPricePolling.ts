@@ -7,7 +7,6 @@ import type { HandlerPoolKind } from '../domains/handler/handler-types';
 
 export const PRICE_ACTIVE_POLL_INTERVAL_MS = 1_500;
 export const PRICE_IDLE_POLL_INTERVAL_MS = 1_500;
-export const PRICE_POLL_INTERVAL_MS = PRICE_ACTIVE_POLL_INTERVAL_MS;
 
 export interface TokenPriceClient {
   getTokenPrices(
@@ -29,7 +28,7 @@ export interface UseTokenPricePollingOptions {
   onPrices: (prices: Record<string, number>) => void;
 }
 
-export function buildPoolKindKey(poolKinds: Record<string, HandlerPoolKind> | undefined): string {
+function buildPoolKindKey(poolKinds: Record<string, HandlerPoolKind> | undefined): string {
   if (!poolKinds) return 'auto';
   return Object.entries(poolKinds)
     .sort(([left], [right]) => left.localeCompare(right))
@@ -87,7 +86,7 @@ export function useTokenPricePolling(options: UseTokenPricePollingOptions): void
 
     // 首轮价格直接发起，避免依赖 USD 价格的 V3 总预算等首屏控件被调度 tick 延后一拍。
     if (options.runImmediately !== false) void load();
-    const intervalMs = options.intervalMs ?? PRICE_POLL_INTERVAL_MS;
+    const intervalMs = options.intervalMs ?? PRICE_ACTIVE_POLL_INTERVAL_MS;
     const handle = globalRefreshScheduler.register({
       id: `token-price:${options.chainId}:${priceKey}`,
       intervalMs,

@@ -9,7 +9,7 @@ function normalizeAddress(address: string): Address {
   return address.toLowerCase() as Address;
 }
 
-export function isNativeToken(address: string): boolean {
+function isNativeToken(address: string): boolean {
   return normalizeAddress(address) === ZERO_ADDRESS;
 }
 

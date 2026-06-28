@@ -11,18 +11,18 @@
 | 产物 | gzip 体积 | 说明 |
 | --- | ---: | --- |
 | `dist/index.html` | 0.31KB | 静态入口 HTML |
-| `assets/index-*.css` | 10.87KB | 全局样式；已包含小型 `w-*` CSS primitives，流动性页面样式仍拆到路由 CSS chunk |
+| `assets/index-*.css` | 10.81KB | 全局样式；已包含小型 `w-*` CSS primitives，流动性页面样式仍拆到路由 CSS chunk |
 | `assets/index-*.js` | 6.45KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 120.72KB | 主应用逻辑；minified 394.63KB，仍触发 Vite 350KB 单 chunk 警告；i18n 懒加载、Swap runtime code splitting、钱包/RPC runtime 拆分和流动性 CSS 拆分后已低于 140KB 第二阶段目标 |
+| `assets/App-*.js` | 120.72KB | 主应用逻辑；minified 394.60KB，仍触发 Vite 350KB 单 chunk 警告；i18n 懒加载、Swap runtime code splitting、钱包/RPC runtime 拆分和流动性 CSS 拆分后已低于 140KB 第二阶段目标 |
 | `assets/wallet-session-runtime-*.js` | 1.14KB | 钱包 provider 发现、连接恢复和链切换 runtime；有保存钱包或用户打开钱包弹层时按需加载 |
 | `assets/rpc-selection-runtime-*.js` | 0.13KB | 内置 RPC 节点测速入口；无保存钱包冷启动延后到 idle，有保存钱包恢复时再立即加载 |
-| `assets/wallet-client-*.js` | 5.50KB | 钱包 client 与 viem client 构造逻辑，提交交易时按需加载 |
+| `assets/wallet-client-*.js` | 5.49KB | 钱包 client 与 viem client 构造逻辑，提交交易时按需加载 |
 | `assets/internal-public-client-*.js` | 0.10KB | 内盘 public client 轻量包装，内盘 resolver/source 需要时按需加载 |
-| `assets/transactions-*.js` | 0.69KB | swap 交易提交入口 |
-| `assets/TxToast-*.js` | 0.65KB | 全局链上交易提示，出现交易通知后按需加载 |
+| `assets/transactions-*.js` | 0.70KB | swap 交易提交入口 |
+| `assets/TxToast-*.js` | 0.68KB | 全局链上交易提示，出现交易通知后按需加载 |
 | `assets/final-quote-*.js` | 0.92KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前或非批量授权预检时动态加载 |
 | `assets/native-wrap-final-quote-*.js` | 0.54KB | Native/Wrapped Native `deposit()` / `withdraw(uint256)` 交易构造，提交时按需加载 |
-| `assets/swap-submit-runtime-*.js` | 2.17KB | Swap 提交编排 runtime，点击/预检提交时按需加载 |
+| `assets/swap-submit-runtime-*.js` | 2.19KB | Swap 提交编排 runtime，点击/预检提交时按需加载 |
 | `assets/handler-tax-runtime-*.js` | 0.56KB | Handler tax effect runtime，进入税费检测条件后按需加载 |
 | `assets/handler-tax-*.js` | 1.92KB | Handler `simulateTokenTaxes` 领域逻辑，测税时按需加载 |
 | `assets/selection-orchestrator-runtime-*.js` | 2.10KB | 选币总事件 runtime，首屏 idle 或选币后按需加载 |
@@ -30,35 +30,35 @@
 | `assets/zh-CN-*.js` / `assets/zh-TW-*.js` | 7.96KB | 非英文语言包；英文文案即 key，无 `en-US` 语言包，目标语言在首屏稳定/空闲后按需加载 |
 | `assets/token-balances-*.js` | 0.52KB | 钱包余额缓存与批量读取调度，按需加载 |
 | `assets/balances-*.js` | 0.87KB | 钱包余额链上读取，按需加载 |
-| `assets/liquidity-transactions-*.js` | 0.74KB | 流动性交易提交入口，按需加载 |
-| `assets/SwapChartDialog-*.js` | 3.50KB | K 线弹层，按需加载 |
-| `assets/TradeHistoryDialog-*.js` | 1.02KB | 历史记录弹层，按需加载 |
-| `assets/TokenSelector-*.js` | 1.95KB | 选择代币弹层，按需加载 |
-| `assets/token-metadata-*.js` | 1.13KB | 路径未知地址的 token metadata 解析，RoutePath 需要时再加载 |
-| `assets/RouteFiAdvancedRouteDialog-*.js` | 1.61KB | RouteFi 高级路线详情弹层，按需加载 |
-| `assets/SwapSettingsDialog-*.js` | 2.94KB | 设置弹层，按需加载 |
-| `assets/TokenRiskDialog-*.js` | 1.08KB | 风险详情弹层，按需加载 |
+| `assets/liquidity-transactions-*.js` | 0.72KB | 流动性交易提交入口，按需加载 |
+| `assets/SwapChartDialog-*.js` | 3.56KB | K 线弹层，按需加载 |
+| `assets/TradeHistoryDialog-*.js` | 1.05KB | 历史记录弹层，按需加载 |
+| `assets/TokenSelector-*.js` | 1.98KB | 选择代币弹层，按需加载 |
+| `assets/token-metadata-*.js` | 1.16KB | 路径未知地址的 token metadata 解析，RoutePath 需要时再加载 |
+| `assets/RouteFiAdvancedRouteDialog-*.js` | 1.63KB | RouteFi 高级路线详情弹层，按需加载 |
+| `assets/SwapSettingsDialog-*.js` | 3.35KB | 设置弹层，按需加载 |
+| `assets/TokenRiskDialog-*.js` | 1.13KB | 风险详情弹层，按需加载 |
 | `assets/goplus-*.js` | 0.39KB | GoPlus 风险客户端，只有非常用 ERC20 且风险 cache miss 时按需加载 |
 | `assets/Tooltip-*.js` | 4.05KB | 统一轻弹层与问号图标，按需加载 |
-| `assets/QuoteDetails-*.js` | 3.39KB | Swap 交易详情，用户输入金额或出现详情数据后按需加载 |
-| `assets/internal-pool-resolver-*.js` | 1.02KB | Four/OpenFour/Flap 内盘识别与募集币校正，按需加载 |
-| `assets/internal-trade-plan-*.js` | 0.94KB | Four/OpenFour/Flap 内盘交易构造，按需加载 |
-| `assets/fourmeme-quote-source-*.js` | 1.41KB | FourMeme 内盘询价，按需加载 |
-| `assets/openfour-quote-source-*.js` | 1.56KB | OpenFour 内盘询价，按需加载 |
-| `assets/flap-quote-source-*.js` | 1.38KB | Flap 内盘询价，按需加载 |
-| `assets/ccip-*.js` | 1.37KB | viem 链上读取辅助 chunk，动态加载 |
-| `assets/pancake-v2-adapter-*.js` | 0.29KB | PancakeSwap V2 adapter 入口，按需加载 |
-| `assets/pancake-v3-adapter-*.js` | 0.30KB | PancakeSwap V3 adapter 入口，按需加载 |
-| `assets/uniswap-v2-adapter-*.js` | 0.33KB | Uniswap V2 adapter 入口，按需加载 |
-| `assets/uniswap-v3-adapter-*.js` | 0.34KB | Uniswap V3 adapter 入口，按需加载 |
-| `assets/v2-adapter-base-*.js` | 1.86KB | 流动性 V2 adapter 基础逻辑，按需加载 |
+| `assets/QuoteDetails-*.js` | 3.42KB | Swap 交易详情，用户输入金额或出现详情数据后按需加载 |
+| `assets/internal-pool-resolver-*.js` | 1.04KB | Four/OpenFour/Flap 内盘识别与募集币校正，按需加载 |
+| `assets/internal-trade-plan-*.js` | 0.96KB | Four/OpenFour/Flap 内盘交易构造，按需加载 |
+| `assets/fourmeme-quote-source-*.js` | 1.49KB | FourMeme 内盘询价，按需加载 |
+| `assets/openfour-quote-source-*.js` | 1.63KB | OpenFour 内盘询价，按需加载 |
+| `assets/flap-quote-source-*.js` | 1.48KB | Flap 内盘询价，按需加载 |
+| `assets/ccip-*.js` | 1.36KB | viem 链上读取辅助 chunk，动态加载 |
+| `assets/pancake-v2-adapter-*.js` | 0.33KB | PancakeSwap V2 adapter 入口，按需加载 |
+| `assets/pancake-v3-adapter-*.js` | 0.34KB | PancakeSwap V3 adapter 入口，按需加载 |
+| `assets/uniswap-v2-adapter-*.js` | 0.37KB | Uniswap V2 adapter 入口，按需加载 |
+| `assets/uniswap-v3-adapter-*.js` | 0.39KB | Uniswap V3 adapter 入口，按需加载 |
+| `assets/v2-adapter-base-*.js` | 1.87KB | 流动性 V2 adapter 基础逻辑，按需加载 |
 | `assets/v3-adapter-base-*.js` | 3.08KB | 流动性 V3 adapter 基础逻辑，按需加载 |
-| `assets/LiquidityPage-*.js` | 13.19KB | 流动性页面编排，按路由加载；撤出/领取操作卡已拆成按需 chunk，当前低于 15KB 预算线 |
+| `assets/LiquidityPage-*.js` | 13.20KB | 流动性页面编排，按路由加载；撤出/领取操作卡已拆成按需 chunk，当前低于 15KB 预算线 |
 | `assets/LiquidityPage-*.css` | 3.19KB | 流动性页面专属样式，进入 `/liquidity` 路由后再加载 |
 | `assets/AddLiquidityPanel-*.js` | 3.21KB | 添加流动性表单与 V3 简化区间 UI，进入添加 tab 后加载 |
 | `assets/RemoveLiquidityCard-*.js` | 1.16KB | 撤出流动性、领取收益和移除比例 UI，查到可管理仓位后加载 |
-| `assets/v3-auto-amounts-*.js` | 0.60KB | V3 总预算/双币数量自动拆分计算，输入时按需加载 |
-| `assets/ticks-*.js` | 0.95KB | V3 TickMath 与 liquidity 金额换算，协议 adapter 或 V3 自动金额需要时加载 |
+| `assets/v3-auto-amounts-*.js` | 0.64KB | V3 总预算/双币数量自动拆分计算，输入时按需加载 |
+| `assets/ticks-*.js` | 0.96KB | V3 TickMath 与 liquidity 金额换算，协议 adapter 或 V3 自动金额需要时加载 |
 
 ## 首屏测量方法
 
@@ -92,10 +92,10 @@ RPC 明细：
 
 | 项目 | 目标 | 当前状态 |
 | --- | ---: | --- |
-| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 120.71KB gzip；已低于 `<= 140KB` 第二阶段目标 |
+| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 120.72KB gzip；已低于 `<= 140KB` 第二阶段目标 |
 | 初始 CSS | `<= 30KB gzip` | 通过 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
-| 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 13.13KB |
+| 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 13.20KB |
 | 图表库 | 不引入重型图表库 | 通过 |
 | UI 框架 | 不引入完整 UI 框架 | 通过 |
 | 钱包 UI Kit | 不进入首屏包 | 通过 |
@@ -137,6 +137,8 @@ RPC 明细：
 - Swap 当前选择余额和关闭“节省 Gas”时的主动授权预检只作为 `swap-refresh` dirty 子任务执行；effect 只标记 key，不在 0ms 立即发链上请求，同一 key 在 1500ms tick 执行一次后不重复轮询。
 - 普通 Multicall3 读队列保留 16ms 合批窗口；这是 RPC 合并窗口，不是业务刷新周期，用来把同一 `swap-refresh` 周期内的 RouteFi quote、Handler 当前价、allowance / balance dirty item 合并为尽量少的 `aggregate3`。
 - `SwapPage` 大文件已按职责拆出 `useSelectionOrchestratorEffect()`、`useSwapRefreshEffect()`、`useInternalModeInitEffect()` 和 `useSwapSubmit()`；本项是可维护性拆分，不作为首屏体积硬收益，后续继续压缩 App chunk 时仍优先动态 import 或移出非首屏依赖。
+- 旧版 `useQuotePolling` hook 已移除；询价刷新统一走 `swap-refresh` / mode direct aggregate3 runtime，不再保留历史轮询兼容入口。
+- RouteFi `protocolType = 2` 统一展示为 `Pancake Infinity CL`；旧 `PancakeSwap V4` / `pancakev4` 资源命名不再作为活跃代码路径保留。
 
 ## 维护规则
 

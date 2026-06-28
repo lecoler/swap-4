@@ -1,4 +1,4 @@
-import { INTERNAL_POOL_CONTRACTS } from './internal-pool-detector';
+import { INTERNAL_POOL_CONTRACTS } from './internal-pool-contracts';
 
 export const OPEN_FOUR_OPTIONS = 0n;
 export const OPEN_FOUR_PROOF = '0x' as const;

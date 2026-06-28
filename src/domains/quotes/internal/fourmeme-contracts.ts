@@ -1,4 +1,4 @@
-import { INTERNAL_POOL_CONTRACTS } from './internal-pool-detector';
+import { INTERNAL_POOL_CONTRACTS } from './internal-pool-contracts';
 
 export const fourMemeAbi = [
   {

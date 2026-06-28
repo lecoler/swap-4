@@ -24,7 +24,7 @@ function splitProtocolLabel(label: string | undefined): string[] {
     .filter(Boolean);
 }
 
-export function resolveDexProtocolAsset(protocol: string | undefined, assetHints?: string[]): AssetInfo | undefined {
+function resolveDexProtocolAsset(protocol: string | undefined, assetHints?: string[]): AssetInfo | undefined {
   if (!protocol) return undefined;
   const hintedAsset = isOpenFourProtocol(protocol)
     ? assetHints?.map((hint) => getPoolAsset(hint)).find(Boolean)

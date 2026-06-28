@@ -50,7 +50,7 @@ export async function submitLiquidityTx(
   return client.sendTransaction(request as Parameters<typeof client.sendTransaction>[0]);
 }
 
-export async function submitLiquidityTxAndWait(
+async function submitLiquidityTxAndWait(
   state: WalletState,
   tx: LiquidityTxPlan,
   options: SubmitLiquidityTxOptions = {},

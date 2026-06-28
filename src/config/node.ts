@@ -1,4 +1,4 @@
-export type RpcNodeTransport = 'http' | 'wss';
+type RpcNodeTransport = 'http' | 'wss';
 
 export interface NodeRealNodeConfig {
   key: string;
@@ -17,7 +17,7 @@ const EMPTY_RPC_NODE_CONFIG: RpcNodeConfig = {
   wssUrls: [],
 };
 
-export const RPC_NODE_CONFIG_BY_CHAIN_ID: Record<number, RpcNodeConfig> = {
+const RPC_NODE_CONFIG_BY_CHAIN_ID: Record<number, RpcNodeConfig> = {
   1: {
     nodeReal: [],
     httpUrls: ['https://ethereum.publicnode.com'],

@@ -3407,31 +3407,6 @@ html[data-theme='dark'] .explorer-link-icon {
   border-style: dashed;
 }
 
-.placeholder-page {
-  margin: 0 auto;
-  max-width: 1120px;
-}
-
-.placeholder-card {
-  background: var(--panel);
-  background: color-mix(in srgb, var(--panel) 94%, transparent);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 28px;
-}
-
-.placeholder-card h1 {
-  font-size: 22px;
-  margin: 14px 0 8px;
-}
-
-.placeholder-card p {
-  color: var(--muted);
-  margin: 0;
-  max-width: 560px;
-}
-
 .route-loading {
   color: var(--muted);
   padding: 40px 16px;

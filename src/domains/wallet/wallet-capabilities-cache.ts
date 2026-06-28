@@ -9,10 +9,6 @@ function cacheKey(wallet: WalletState): string {
   return `${wallet.walletId}:${wallet.account.toLowerCase()}:${wallet.chainId}`;
 }
 
-export function getCachedAtomicBatchSupport(wallet: WalletState): boolean | undefined {
-  return atomicBatchCache.get(cacheKey(wallet));
-}
-
 export function loadAtomicBatchSupport(wallet: WalletState): Promise<boolean> {
   const key = cacheKey(wallet);
   if (atomicBatchCache.has(key)) return Promise.resolve(atomicBatchCache.get(key) as boolean);

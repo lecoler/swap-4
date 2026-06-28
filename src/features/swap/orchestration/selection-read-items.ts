@@ -22,7 +22,7 @@ function uniqueTokens(tokens: readonly Token[]): Token[] {
   return Array.from(new Map(tokens.map((token) => [tokenKey(token), token])).values());
 }
 
-export function buildSelectionPoolKindInput(input: {
+function buildSelectionPoolKindInput(input: {
   chainId: number;
   tokens: readonly Token[];
 }): { detectTokens: `0x${string}`[]; defaultPoolKinds: Record<string, HandlerPoolKind> } {

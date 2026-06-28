@@ -44,7 +44,7 @@ function decodeUsdX18(value: bigint): number | undefined {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
-export function decodeHandlerTokenPrices(input: {
+function decodeHandlerTokenPrices(input: {
   tokens: readonly Token[];
   returnData: Hex;
 }): Record<string, number> {

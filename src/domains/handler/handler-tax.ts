@@ -430,7 +430,7 @@ export function decodeTaxSimulationError(error: unknown): HandlerTaxSimulationRe
   return decodeTaxSimulationData(data);
 }
 
-export function decodeTaxSimulationData(data: Hex): HandlerTaxSimulationResult | undefined {
+function decodeTaxSimulationData(data: Hex): HandlerTaxSimulationResult | undefined {
   try {
     const decoded = decodeErrorResult({
       abi: handlerAbi,

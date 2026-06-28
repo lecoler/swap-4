@@ -5,7 +5,6 @@ export const ProtocolType = {
   PANCAKE_V2: 0,
   PANCAKE_V3: 1,
   INFINITY: 2,
-  PANCAKE_V4: 2,
   CUSTOM_ROUTER: 3,
   UNISWAP_V4: 4,
 } as const;
@@ -13,7 +12,7 @@ export const ProtocolType = {
 const PROTOCOL_LABELS: Record<number, string> = {
   [ProtocolType.PANCAKE_V2]: 'PancakeSwap V2',
   [ProtocolType.PANCAKE_V3]: 'PancakeSwap V3',
-  [ProtocolType.PANCAKE_V4]: 'PancakeSwap V4',
+  [ProtocolType.INFINITY]: 'Pancake Infinity CL',
   [ProtocolType.CUSTOM_ROUTER]: 'Custom Router',
   [ProtocolType.UNISWAP_V4]: 'Uniswap V4',
 };

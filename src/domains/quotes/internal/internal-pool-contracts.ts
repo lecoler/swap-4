@@ -1,4 +1,3 @@
-// 内盘类型识别已经下沉到 Handler，本文件只保留各内盘合约地址配置。
 export const INTERNAL_POOL_CONTRACTS = {
   fourmeme: {
     56: {

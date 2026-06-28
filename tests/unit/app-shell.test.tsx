@@ -28,12 +28,14 @@ function installEthereumProvider(request: Eip1193Provider['request'], exposed: P
 
 describe('AppShell network selection', () => {
   beforeEach(() => {
+    vi.useRealTimers();
     localStorage.clear();
     window.history.replaceState(null, '', '/swap');
     vi.mocked(startRpcSelection).mockClear();
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     Object.defineProperty(window, 'ethereum', {
       configurable: true,

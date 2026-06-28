@@ -125,7 +125,7 @@ export function toSourceQuoteSide(side: 'EXACT_INPUT' | 'EXACT_OUTPUT'): SourceQ
   return side === 'EXACT_INPUT' ? 'exactIn' : 'exactOut';
 }
 
-export function normalizeInternalProgressPercent(value: number | undefined): number | undefined {
+function normalizeInternalProgressPercent(value: number | undefined): number | undefined {
   if (value === undefined || !Number.isFinite(value)) return undefined;
   // 内盘来源可能返回 0-1 比例或 0-100 百分比；业务判断先统一成百分比。
   return value > 0 && value <= 1 ? value * 100 : value;
@@ -244,19 +244,6 @@ export function uniqueHandlerTaxTokens(tokens: Array<Token | undefined>): Token[
   return uniqueNonCommonHandlerTokens(tokens);
 }
 
-export function missingMetadataAddresses(tokens: Array<Token | undefined>): `0x${string}`[] {
-  const output: `0x${string}`[] = [];
-  const seen = new Set<string>();
-  for (const token of tokens) {
-    if (!token || token.address.toLowerCase() === ZERO_ADDRESS || token.name?.trim()) continue;
-    const address = token.address.toLowerCase() as `0x${string}`;
-    if (seen.has(address)) continue;
-    seen.add(address);
-    output.push(address);
-  }
-  return output;
-}
-
 export function resolveDefaultOppositeToken(chainId: number, side: EditedSide, selectedToken: Token, tokens: Token[]): Token | undefined {
   const defaults = resolveDefaultTokenPair(chainId, tokens.length ? tokens : fallbackTokens(chainId));
   const preferred = side === 'pay' ? defaults.tokenOut : defaults.tokenIn;
@@ -266,7 +253,7 @@ export function resolveDefaultOppositeToken(chainId: number, side: EditedSide, s
   return undefined;
 }
 
-export function isNativeWrappedEquivalent(chainId: number, left: string | undefined, right: string | undefined): boolean {
+function isNativeWrappedEquivalent(chainId: number, left: string | undefined, right: string | undefined): boolean {
   const wrapped = getWrappedNative(chainId);
   if (!wrapped || !left || !right) return false;
   return (

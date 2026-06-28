@@ -2,7 +2,7 @@ export type ThemeMode = 'light' | 'dark';
 
 const THEME_KEY = 'w.theme';
 
-export function normalizeThemeMode(value: string | null | undefined): ThemeMode {
+function normalizeThemeMode(value: string | null | undefined): ThemeMode {
   return value === 'dark' ? 'dark' : 'light';
 }
 

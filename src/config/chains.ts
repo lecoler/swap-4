@@ -86,7 +86,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
   },
 ];
 
-export const SELECTABLE_CHAIN_IDS = [56] as const;
+const SELECTABLE_CHAIN_IDS = [56] as const;
 
 export function isSelectableChainId(chainId: number): boolean {
   // RouteFi Onchain 当前生产只开放 BSC，其他链配置先保留但不展示可切换入口。

@@ -7,7 +7,7 @@ export interface TokenPairSelection {
   second?: Token;
 }
 
-export function isSameToken(a: Token | undefined, b: Token | undefined): boolean {
+function isSameToken(a: Token | undefined, b: Token | undefined): boolean {
   return Boolean(a && b && a.address.toLowerCase() === b.address.toLowerCase());
 }
 

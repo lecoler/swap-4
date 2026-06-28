@@ -25,5 +25,6 @@ describe('routeFiProtocolLabel', () => {
   it('uses protocolType when venueKey is not recognized', () => {
     expect(routeFiProtocolLabel({ protocolType: 0, venueKey: `0x${'0'.repeat(64)}` })).toBe('PancakeSwap V2');
     expect(routeFiProtocolLabel({ protocolType: 1 })).toBe('PancakeSwap V3');
+    expect(routeFiProtocolLabel({ protocolType: 2 })).toBe('Pancake Infinity CL');
   });
 });

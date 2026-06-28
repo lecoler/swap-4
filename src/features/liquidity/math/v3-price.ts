@@ -48,7 +48,7 @@ export function sortV3Tokens(tokenA: Token, tokenB: Token, wrappedNative?: `0x${
   };
 }
 
-export function encodeSqrtRatioX96(amount1: bigint, amount0: bigint): bigint {
+function encodeSqrtRatioX96(amount1: bigint, amount0: bigint): bigint {
   if (amount0 <= 0n || amount1 <= 0n) throw new Error('V3 initial price must be greater than 0');
   const ratioX192 = (amount1 << 192n) / amount0;
   return sqrt(ratioX192);

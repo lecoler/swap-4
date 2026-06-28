@@ -3,7 +3,7 @@ import type { RouteFiOnchainConfig, RouteFiOnchainDisabledConfig } from './types
 
 const DEFAULT_DISABLED_REASON = 'RouteFi Onchain CA is not enabled on this chain';
 
-export const ROUTEFI_ONCHAIN_CONFIG: Record<number, RouteFiOnchainConfig> = {
+const ROUTEFI_ONCHAIN_CONFIG: Record<number, RouteFiOnchainConfig> = {
   56: {
     enabled: true,
     chainId: 56,

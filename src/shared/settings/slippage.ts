@@ -1,4 +1,4 @@
-export const DEFAULT_SLIPPAGE_BPS = 50;
+const DEFAULT_SLIPPAGE_BPS = 50;
 export const HIGH_RISK_SLIPPAGE_BPS = 5000;
 // 自定义滑点最大允许 80%，统一给设置弹层、页面状态和本地缓存使用，避免不同层各自截断。
 export const MAX_SLIPPAGE_BPS = 8000;

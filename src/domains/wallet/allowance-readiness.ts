@@ -34,7 +34,7 @@ function normalize(address: string): Address {
   return address.toLowerCase() as Address;
 }
 
-export function allowanceReadinessKey(input: AllowanceReadinessKey): string {
+function allowanceReadinessKey(input: AllowanceReadinessKey): string {
   return [
     input.chainId,
     normalize(input.owner),

@@ -1,6 +1,6 @@
 export const MIN_TICK = -887272;
 export const MAX_TICK = 887272;
-export const TICK_BASE = 1.0001;
+const TICK_BASE = 1.0001;
 
 function nearestUsableTick(tick: number, tickSpacing: number): number {
   const rounded = Math.round(tick / tickSpacing) * tickSpacing;
