@@ -171,7 +171,7 @@
 | --- | --- | --- | --- |
 | `isNativeToken` | `src/features/liquidity/liquidity-page-helpers.ts` | 判断原生币地址 | `LiquidityPage`、流动性交易流程 |
 | `toPercentBps`、`normalizePercentValue`、`formatPercentValue`、`percentOf` | `src/features/liquidity/liquidity-page-helpers.ts` | 百分比输入、显示和移除流动性比例计算 | `LiquidityPage` |
-| `parseTick`、`parsePositiveInteger` | `src/features/liquidity/liquidity-page-helpers.ts` | V3 tick 和仓位 ID 等正整数输入解析 | `LiquidityPage` |
+| `parseTick` | `src/features/liquidity/liquidity-page-helpers.ts` | V3 tick 输入解析 | `LiquidityPage` |
 | `getAmountsForLiquidity` | `src/features/liquidity/math/ticks.ts` | 按当前价格、tick 区间和 liquidity 估算 V3 仓位可撤出的 token0/token1 全量 | V3 流动性 adapter、预计获得展示 |
 | `getFullRangeTicks`、`priceToUsableTick`、`tickToHumanPrice` | `src/features/liquidity/math/tick-price.ts` | 轻量 tick 范围、价格输入转 tick、当前 tick 转用户可读 `1 token0 = ? token1` 价格 | `LiquidityPage` V3 价格区间编辑器、`v3-simple-add-flow` |
 | `calculateV3AutoAmounts`、`calculateV3AutoAmountsFromUsdBudget` | `src/features/liquidity/math/v3-auto-amounts.ts` | 按 V3 当前 tick 和价格区间联动总预算/token0/token1；总预算模式需要双币 USD 价格，单边代币数量模式可在无 USD 价格的新池中计算另一边；页面输入时动态加载，避免拖慢流动性页首个 chunk | `LiquidityPage` V3 添加流动性三方联动输入 |
