@@ -362,8 +362,9 @@ describe('handler tax simulation', () => {
       },
     });
 
-    expect(combined.buyTaxBps).toBe(600);
-    expect(combined.sellTaxBps).toBe(400);
+    expect(commonTokenTaxResult()).toMatchObject({ buyTaxBps: 0, sellTaxBps: 0, transferTaxBps: 0 });
+    expect(combined.buyTaxBps).toBe(500);
+    expect(combined.sellTaxBps).toBe(300);
     expect(combined.transferTaxBps).toBe(200);
     expect(combined.status).toBe('success');
   });

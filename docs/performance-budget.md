@@ -122,7 +122,7 @@ RPC 明细：
 - Logo、钱包图标、余额图标、历史图标等资源使用本地小文件，不把大图或 Base64 直接打入首屏 JS。
 - Swap 当前 USD 价使用 Handler `getTokenPrices(PriceRequest[])` 批量 `eth_call`；K 线仍可使用 GeckoTerminal/MuskSwap 数据源；GoPlus 风险使用内存缓存，均不阻塞首屏。
 - Swap 无金额输入时的现价只读取内存缓存，不请求 Handler，也不做 1500ms 现价轮询；输入金额后当前价跟随 `swap-refresh` 批次按 1500ms 间隔刷新，不单独抢跑 Handler 现价请求。
-- Handler tax 检测不做后台固定轮询，也不做 TTL cache；当前在正式 RouteFi quote 稳定后，对上下币非常用 token 批量做 `0.001 BNB -> token` 测税前置 quote，成功后再通过 `aggregate3Value` 调 `simulateTokenTaxes`；常用代币买/卖默认 `1%`、转账默认 `0%`，失败只影响交易详情参考展示。
+- Handler tax 检测不做后台固定轮询，也不做 TTL cache；当前在正式 RouteFi quote 稳定后，对上下币非常用 token 批量做 `0.001 BNB -> token` 测税前置 quote，成功后再通过 `aggregate3Value` 调 `simulateTokenTaxes`；常用代币买/卖/转账默认 `0%`，失败只影响交易详情参考展示。
 - Handler 池子类型不做 TTL cache；首屏 idle、选币或导入自定义代币后，只对上下币非常用 token 条件触发一次，常用代币不参与内盘判断，但不破坏私募币自动校正和退出内盘模式。
 - Swap 的选币总事件已统一为 `selection-orchestrator`，在 `requestIdleCallback` / timeout fallback 中一次性读取 Handler pool kind、余额和缺失 metadata；RouteFi 模式确认后再由 `routefi:init` 合并 seed quote 与测税前置 quote，可复用测税前置 quote 的场景不再额外发 seed quote。
 - 默认 gas price 只在 active wallet provider 上下文中读取，用于钱包交易 gas overrides；无已连接钱包的冷启动不做 gas 预热。普通区块高度和链状态读取继续走内置 RPC，gas/fee data 不进入 Multicall3。

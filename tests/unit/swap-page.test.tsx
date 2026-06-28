@@ -801,10 +801,11 @@ describe('SwapPage quote timing', () => {
     await advanceTimersAndFlush(0);
     await flushDynamicImports();
 
-    expect(container.textContent).toContain('税费检测（参考）');
-    expect(container.textContent).toContain('买入6%');
-    expect(container.textContent).toContain('卖出6%');
-    expect(container.textContent).toContain('转账0%');
+    expect(container.textContent).toContain('税率');
+    expect(container.textContent).not.toContain('税费检测（参考）');
+    expect(container.textContent).toContain('买5%');
+    expect(container.textContent).toContain('卖5%');
+    expect(container.textContent).toContain('转0%');
     expect(handlerTaxMock.simulateBatch).toHaveBeenCalledWith(
       expect.objectContaining({
         chainId: 56,

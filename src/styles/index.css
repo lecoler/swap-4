@@ -1296,6 +1296,16 @@ button:disabled {
   justify-content: flex-end;
 }
 
+.detail-label-with-help {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.tax-rate-help {
+  flex: 0 0 auto;
+}
+
 .handler-tax-value {
   flex-wrap: wrap;
   max-width: min(280px, 100%);

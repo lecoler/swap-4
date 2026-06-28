@@ -447,10 +447,12 @@ describe('QuoteDetails', () => {
     );
     const text = container.textContent ?? '';
 
-    expect(text).toContain('税费检测（参考）');
-    expect(text).toContain('买入5%');
-    expect(text).toContain('卖出2%');
-    expect(text).toContain('转账0%');
+    expect(text).toContain('税率');
+    expect(text).not.toContain('税费检测（参考）');
+    expect(text).toContain('买5%');
+    expect(text).toContain('卖2%');
+    expect(text).toContain('转0%');
+    expect(container.querySelector('.tax-rate-help')?.getAttribute('aria-label')).toBe('税率说明');
     expect(container.querySelectorAll('.tax-pill')).toHaveLength(3);
   });
 
@@ -468,9 +470,10 @@ describe('QuoteDetails', () => {
 
     expect(text).toContain('税率');
     expect(text).not.toContain('税费检测（参考）');
-    expect(text).toContain('买入2%');
-    expect(text).toContain('卖出2%');
-    expect(text).toContain('转账0%');
+    expect(text).toContain('买2%');
+    expect(text).toContain('卖2%');
+    expect(text).toContain('转0%');
+    expect(container.querySelector('.tax-rate-help')).toBeNull();
     expect(container.querySelectorAll('.tax-pill')).toHaveLength(3);
   });
 

@@ -8,6 +8,8 @@ import { ProtocolSummary } from './ProtocolSummary';
 import { RoutePath } from './RoutePath';
 import { PriceRefreshProgress } from './PriceRefreshProgress';
 import { LoadingInline } from './LoadingInline';
+import { Tooltip } from './Tooltip';
+import { HelpCircleIcon } from './HelpCircleIcon';
 import { t } from '../shared/i18n';
 
 interface QuoteDetailsProps {
@@ -74,6 +76,26 @@ function TaxPills(props: { result?: HandlerTaxResult | null; loading?: boolean }
       <TaxPill kind="buy" label={t('Buy')} value={formatOptionalTaxBps(props.result.buyTaxBps)} />
       <TaxPill kind="sell" label={t('Sell')} value={formatOptionalTaxBps(props.result.sellTaxBps)} />
       <TaxPill kind="transfer" label={t('Transfer')} value={formatOptionalTaxBps(props.result.transferTaxBps)} />
+    </span>
+  );
+}
+
+function HandlerTaxRateLabel() {
+  return (
+    <span class="detail-label-with-help">
+      <span>{t('Tax')}</span>
+      <Tooltip
+        className="tax-rate-help"
+        label={t('Tax rate info')}
+        content={
+          <>
+            <span class="tooltip-line">{t('Calculated by simulated trades')}</span>
+            <span class="tooltip-line">{t('For reference only')}</span>
+          </>
+        }
+      >
+        <HelpCircleIcon />
+      </Tooltip>
     </span>
   );
 }
@@ -236,7 +258,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
             ) : null}
             {showHandlerTax ? (
               <div class="detail-row">
-                <span>{t('Tax check (reference)')}</span>
+                <HandlerTaxRateLabel />
                 <strong class={`detail-value handler-tax-value${props.taxDetails?.status === 'failed' ? ' handler-tax-failed' : ''}`}>
                   <TaxPills result={props.taxDetails} loading={props.taxLoading} />
                 </strong>

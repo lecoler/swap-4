@@ -75,8 +75,8 @@ function failed(): HandlerTaxResult {
 export function commonTokenTaxResult(): HandlerTaxResult {
   return {
     status: 'success',
-    buyTaxBps: 100,
-    sellTaxBps: 100,
+    buyTaxBps: 0,
+    sellTaxBps: 0,
     transferTaxBps: 0,
     failedStage: 0,
     statusBits: 7,
