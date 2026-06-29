@@ -17,7 +17,7 @@ export function applyTokenPairSelection(
   selectedToken: Token,
 ): TokenPairSelection {
   if (side === 'first') {
-    // 新选择的代币优先生效；若与另一侧重复，则把当前侧旧值换到另一侧。
+    // 新选择的代币优先生效；若与另一侧重复，则把当前侧原有值换到另一侧。
     return isSameToken(selectedToken, current.second)
       ? { first: selectedToken, second: current.first }
       : { first: selectedToken, second: current.second };

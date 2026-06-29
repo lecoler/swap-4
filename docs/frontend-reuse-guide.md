@@ -11,6 +11,7 @@
 - 通用展示组件放在 `src/components`，页面级业务闭环放在 `src/features/*`，跨 feature 领域能力放在 `src/domains/*`。
 - 页面文件只保留页面编排、少量状态衔接和业务入口，不再堆叠可复用的计算或交易细节。
 - 通用布局、间距、卡片、字段、辅助文本和截断行为优先复用 `src/styles/primitives.css` 的 `w-*` primitives；业务类只保留业务含义和差异化视觉。
+- 全局样式按 `tokens.css`、`base.css`、`primitives.css`、`components.css`、`utilities.css` 分层；新增样式前先确认应属于全局层还是 feature 私有 CSS。
 - 新增或调整共享组件、hook、工具方法后，同步更新本文档。
 - 修改前先搜 `docs/project-rules.md`、本文档和 `docs/project-status.md`，确认是否已有项目边界或全局入口；没有明确理由时不要在页面内重写调度、日志、Multicall、RPC、Handler、交易通知、历史记录或弹层基础设施。
 
@@ -40,7 +41,7 @@
 | Swap 按钮和提交状态 | `resolveSubmitState()`、`SwapPanel` | 不要在页面内复制主按钮禁用文案、阻断原因和 preview loading 规则 |
 | 交易通知和历史 | `notifyTxSubmitted()` / `notifyTx()`、`saveTradeRecord()` | 不要每个页面单独实现 toast、hash 复制、区块浏览器跳转或本地历史存储 |
 | 弹层壳和懒加载 | `BaseDialog`、`useLazyComponent()` | 不要新增不同风格的基础弹层或手写重复 lazy state 管理 |
-| 全局 CSS primitives | `src/styles/primitives.css` 的 `w-stack`、`w-row`、`w-row-between`、`w-cluster`、`w-card`、`w-card-muted`、`w-field`、`w-label`、`w-muted`、`w-hint`、`w-truncate`、`w-break` | 不要在 feature CSS 里重复写通用 `display: flex/grid`、`gap`、基础卡片、字段标签、辅助文本和截断规则；确需尺寸差异时优先用 `--w-gap`、`--w-pad`、`--w-radius` 局部覆盖 |
+| 全局 CSS primitives | `src/styles/primitives.css` 的 `w-stack`、`w-section`、`w-row`、`w-row-between`、`w-cluster`、`w-toolbar`、`w-icon-button-row`、`w-meta-row`、`w-panel`、`w-card`、`w-card-muted`、`w-field`、`w-label`、`w-muted`、`w-hint`、`w-truncate`、`w-break` | 不要在 feature CSS 里重复写通用 `display: flex/grid`、`gap`、基础面板/卡片、字段标签、辅助文本和截断规则；确需尺寸差异时优先用 `--w-gap`、`--w-pad`、`--w-radius`、`--w-shadow` 局部覆盖 |
 | 金额与单位转换 | `src/shared/amount.ts`、`safeDecimalToUnits()` | 不要手写 decimal/BigInt 转换，避免精度和小数位处理分叉 |
 | 代币选择与注册表 | `TokenSelector`、`applyTokenPairSelection()`、`buildTokenRegistry()` | 不要在页面内复制导入代币、常用代币、上下币去重和反选逻辑 |
 
@@ -56,7 +57,7 @@
 | `rpc-selection` dev event | `AppShell` + `startRpcSelection()` | 首次启动测速一次；无已保存钱包冷启动走 delayed idle，已保存钱包恢复立即执行；开发环境默认输出候选节点、耗时、选中节点和完整 URL | 后续多 RPC 节点能力继续扩展这里，不在业务层插入节点选择 |
 | `handler-tax` dev event | `simulateHandlerTokenTaxes()` | selection / 前置 quote 后触发一次，内盘与常用代币按规则过滤 | 不要给内盘 token 调 Handler 测税；内盘税率走各自 source/合约读取结果 |
 | `handler-price` dev event | `getHandlerTokenPrices()` | Swap 当前 USD 价由 Handler 批量获取并进入普通 Multicall3 | 不要恢复第三方价格 API 作为当前 Swap 价格来源 |
-| `quote` dev event | `RouteFiOnchainQuoteSource` | RouteFi quote start/end/error 只做开发观测 | 不要为 quote timing 新增独立 logger 或旧 `quote-timing` 工具 |
+| `quote` dev event | `RouteFiOnchainQuoteSource` | RouteFi quote start/end/error 只做开发观测 | 不要为 quote timing 新增独立 logger 或额外 `quote-timing` 工具 |
 
 开发环境 dev event 默认全部输出，不支持运行时按 scope 过滤；需要排查特定事件时直接按控制台文本或 scope 前缀筛选。生产构建必须继续通过 `__DEV_EVENT_LOG__` 静态剔除，并通过 `pnpm run check:prod-logs` 扫描。
 
@@ -76,12 +77,26 @@
 
 全局 CSS primitives 位于 `src/styles/primitives.css`，由 `src/styles/index.css` 统一引入。它们是低层布局能力，不替代业务语义类；组件或页面应同时保留 `.swap-*`、`.liquidity-*`、`.dialog-*` 等语义类，便于测试、排查和后续局部样式覆盖。
 
+全局 CSS 分层规则：
+
+- `tokens.css` 只放 `:root` 与主题变量。
+- `base.css` 只放 reset、`html/body/#app`、基础排版和基础控件 reset。
+- `primitives.css` 只放可跨页面复用的 `w-*` 低层布局/表面/文本能力。
+- `components.css` 只放跨页面共享组件样式，例如应用壳、按钮、弹层、选择器、金额输入、代币按钮。
+- `utilities.css` 只放极小的通用工具类，例如 `sr-only`、route loading。
+- feature 私有样式继续放在对应 feature CSS，route-only 样式不要塞回全局入口。
+
 | Primitive | 用途 | 典型用法 |
 | --- | --- | --- |
 | `w-stack` | 垂直 grid 栈 | 表单块、卡片内部纵向区块；用 `--w-gap` 调整间距 |
+| `w-section` | 垂直区块栈 | 页面区块、弹层 body 中的大段内容 |
 | `w-row` | 横向行布局 | 状态行、按钮组、图标 + 文案；用 `--w-gap` 调整间距 |
 | `w-row-between` | 两端对齐行布局 | 金额头部、弹层标题栏、详情行 |
 | `w-cluster` | 可换行横向集合 | pill 组、快捷选项组 |
+| `w-toolbar` | 可换行工具栏 | 筛选器、操作按钮组；用 `--w-justify` 调整主轴对齐 |
+| `w-icon-button-row` | 图标按钮行 | header 右侧 icon-only 操作区 |
+| `w-meta-row` | 弱化元信息行 | 时间、来源、辅助状态标签 |
+| `w-panel` | 基础面板表面 | 页面主面板、弹层内面板；用 `--w-pad`、`--w-radius`、`--w-shadow` 调整 |
 | `w-card` / `w-card-muted` | 基础卡片表面 | 通用白底/弱底卡片；用 `--w-pad`、`--w-radius` 调整尺寸 |
 | `w-field` / `w-label` | 字段栈和字段标签 | label + 控件组合 |
 | `w-muted` / `w-hint` | 弱化文本和辅助说明 | 表单提示、非阻断说明 |
@@ -138,7 +153,7 @@
 | `DexProtocolIcon`、`DexProtocolIconGroup` | `src/components/DexProtocolIcon.tsx` | DEX 类型图标展示，复用 `getPoolAsset`，支持多跳 label 拆分、FSTSwap/OpenFour 特定图标和非 DEX 文案回退 | `RoutePath`、`TradeHistoryDialog`、`TxToast` |
 | `SwapPanel` | `src/features/swap/components/SwapPanel.tsx` | 兑换主面板组合；支持 `quoteBlockingMessage`，询价失败时把阻断文案显示到禁用主按钮并隐藏重复 `ErrorBanner`；属于 Swap feature 私有组合组件，不放入全局 `components/` | `SwapPage` |
 | `SwapSettingsDialog` | `src/components/SwapSettingsDialog.tsx` | 主题、节省 Gas、默认交易速度、滑点等完整交易设置；手动滑点预设统一为 `0.5% / 1% / 5% / 自定义`；只有宿主页传入 `onAutoSlippageChange` 时才显示 `Auto`，用于 Swap 自动滑点，Liquidity 不传该回调所以不显示；“极速模式”只在 `SwapPage` 传入 `onFastSwapChange` 时渲染，避免出现在流动性设置里 | `SwapPage`、`LiquidityPage` |
-| `QuoteDetails` | `src/components/QuoteDetails.tsx` | 价格、滑点、手续费、路径等交易明细；`slippageAuto` 为 true 时在滑点值后显示 `(Auto)`；当 route path 已带每跳协议时隐藏旧 DEX 类型行；RouteFi route 有 `legs[]` 时显示放大镜高级详情入口；可展示买/卖/转三段 Handler 测税参考标签，内盘税率也复用同款标签样式 | `SwapPage` 通过 `useLazyComponent(showSwapDetails, loadQuoteDetails)` 按需加载，首屏无金额时不进入主包 |
+| `QuoteDetails` | `src/components/QuoteDetails.tsx` | 价格、滑点、手续费、路径等交易明细；`slippageAuto` 为 true 时在滑点值后显示 `(Auto)`；当 route path 已带每跳协议时隐藏独立 DEX 类型行；RouteFi route 有 `legs[]` 时显示放大镜高级详情入口；可展示买/卖/转三段 Handler 测税参考标签，内盘税率也复用同款标签样式 | `SwapPage` 通过 `useLazyComponent(showSwapDetails, loadQuoteDetails)` 按需加载，首屏无金额时不进入主包 |
 | `RoutePath` | `src/components/RoutePath.tsx` | 兑换路径展示，支持每跳协议图标 badge 和内联 SVG 箭头；16px DEX 图标无底色浮在箭头左上方，箭头与币符同线对齐，完整协议名保留在 `title` / `aria-label` 中；FSTSwap、本地 OpenFour 特定 token 图标、FourMeme、OpenFour 默认图标和 Flap 均复用 `DexProtocolIcon` | `QuoteDetails` |
 | `RouteFiAdvancedRouteDialog` | `src/components/RouteFiAdvancedRouteDialog.tsx` | RouteFi 高级路线详情弹层，按需加载；按 `route.legs[]` 展示 venue、tokenIn/tokenOut、pool/poolId、fee、adapter、hooks、tickSpacing、quoteEnabled/swapEnabled 和 route hash，并复用 `CopyIconButton` | `SwapPage` |
 | `TokenRiskDialog` | `src/components/TokenRiskDialog.tsx` | GoPlus 风险详情，风险检查项说明统一复用 `Tooltip` | `SwapPage` |
@@ -163,7 +178,7 @@
 
 | Hook | 路径 | 复用场景 | 当前主要使用位置 |
 | --- | --- | --- | --- |
-| `useKlineData` | `src/domains/market/use-kline-data.ts` | 基于显式池地址读取 MuskSwap K 线，并在失败时用 GeckoTerminal 兜底；内置 abort 防止旧请求覆盖新交易对 | `SwapChartDialog` |
+| `useKlineData` | `src/domains/market/use-kline-data.ts` | 基于显式池地址读取 MuskSwap K 线，并在失败时用 GeckoTerminal 兜底；内置 abort 防止过期请求覆盖新交易对 | `SwapChartDialog` |
 
 ## 流动性工具方法
 
@@ -246,7 +261,7 @@
 | --- | --- | --- |
 | `ManageLiquidityPanel` | `src/features/liquidity/components/ManageLiquidityPanel.tsx` | 管理 tab 面板包含查询结果、移除、V3 领取收益和空仓位销毁，后续应从页面编排中拆出 |
 
-V3 添加流动性简化流程已落地；V4 / Pancake Infinity 流动性管理已废弃并从代码移除，后续不要把旧 V4 adapter 或 Bin 输入重新作为复用候选。
+V3 添加流动性简化流程已落地；V4 / Pancake Infinity 流动性管理已废弃并从代码移除，后续不要把废弃 V4 adapter 或 Bin 输入重新作为复用候选。
 
 ## 文档维护规则
 

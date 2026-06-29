@@ -9,7 +9,7 @@ import { buildTokenRegistry } from '../../domains/tokens/token-registry';
 type LoadBackendTokens = (chainId: number) => Promise<Token[]>;
 
 function getInitialLiquidityTokens(chainId: number, useBackendCache: boolean): Token[] {
-  // 只有调用方明确提供 backend loader 时才读取旧缓存；普通 CA 流程不再继承旧 Java token list。
+  // 只有调用方明确提供远程 token loader 时才读取对应缓存；默认只使用常用 token 与用户自定义 token。
   const baseTokens = useBackendCache ? getCachedBackendTokens(chainId) ?? getCommonTokens(chainId) : getCommonTokens(chainId);
   return buildTokenRegistry(chainId, baseTokens, getCustomTokens(chainId)).tokens;
 }

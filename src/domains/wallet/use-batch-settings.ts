@@ -44,7 +44,7 @@ export function useBatchSettings(input: UseBatchSettingsInput) {
           setGasSavingEnabled(getStoredGasSavingBatchEnabled(input.storage));
           return;
         }
-        // 当前钱包环境不支持批量交易时强制关闭，避免用户保存的旧偏好触发无效批量提交。
+        // 当前钱包环境不支持批量交易时强制关闭，避免已保存偏好触发无效批量提交。
         setGasSavingEnabled(false);
         storeGasSavingBatchEnabled(false, input.storage);
       })

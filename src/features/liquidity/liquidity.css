@@ -8,12 +8,10 @@
 }
 
 .liquidity-panel {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 28px;
-  box-shadow: var(--shadow);
+  --w-pad: 22px;
+  --w-radius: 28px;
+  --w-shadow: var(--shadow);
   max-width: 520px;
-  padding: 22px;
   width: min(100%, 520px);
 }
 
@@ -24,9 +22,7 @@
 
 .liquidity-heading {
   align-items: flex-start;
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
+  --w-gap: 12px;
   margin-bottom: 22px;
 }
 
@@ -170,11 +166,9 @@
 }
 
 .liquidity-result-card {
-  background: var(--panel-2);
-  border: 1px solid var(--line);
-  border-radius: 18px;
+  --w-pad: 16px;
+  --w-radius: 18px;
   margin-top: 18px;
-  padding: 16px;
 }
 
 .liquidity-result-card strong {
@@ -188,11 +182,10 @@
 }
 
 .liquidity-result-card .liquidity-current-dex-value {
-  align-items: center;
+  --w-gap: 8px;
   color: var(--text);
   display: inline-flex;
   flex: 0 0 auto;
-  gap: 8px;
   justify-content: flex-end;
   margin-top: 0;
   min-width: 0;
@@ -266,22 +259,16 @@ html[data-theme='dark'] .liquidity-tab.active {
 }
 
 .liquidity-position-summary {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  --w-gap: 8px;
+  --w-pad: 12px;
+  --w-radius: 14px;
   color: var(--muted);
-  display: grid;
   font-size: 13px;
-  gap: 8px;
   margin-top: 12px;
-  padding: 12px;
 }
 
 .liquidity-position-summary > span {
-  align-items: center;
-  display: flex;
   gap: 12px;
-  justify-content: space-between;
 }
 
 .liquidity-position-summary strong {

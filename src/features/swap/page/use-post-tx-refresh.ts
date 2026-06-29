@@ -69,7 +69,7 @@ export function usePostTxRefresh(input: {
           }
         }
       } catch {
-        // 交易后刷新失败时保持旧余额和价格；后续用户操作会重新触发 dirty 刷新。
+        // 交易后刷新失败时保持当前余额和价格；后续用户操作会重新触发 dirty 刷新。
       }
     };
 

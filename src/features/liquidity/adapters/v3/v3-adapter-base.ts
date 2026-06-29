@@ -1,6 +1,8 @@
 import { encodeFunctionData } from 'viem';
 import { ZERO_ADDRESS } from '../../../../config/chains';
 import { createInternalPublicClient } from '../../../../domains/quotes/internal/internal-public-client';
+import { executeAggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
+import type { ReadMulticallClient } from '../../../../domains/rpc/read-multicall';
 import type { Token } from '../../../../domains/routefi/types';
 import { decimalToUnits } from '../../../../shared/amount';
 import { getAmountsForLiquidity, getFullRangeTicks } from '../../math/ticks';
@@ -18,14 +20,25 @@ import type {
   LiquidityUserPositionResult,
 } from '../../types';
 import type { LiquidityAdapter } from '../liquidity-adapter';
-import { v3FactoryAbi, v3PoolAbi, v3PositionManagerAbi } from './v3-abis';
+import { v3FactoryAbi, v3PositionManagerAbi } from './v3-abis';
+import {
+  buildV3ExplicitPositionReadPlan,
+  buildV3OwnerTokenIdsReadPlan,
+  buildV3PoolReadPlan,
+  buildV3PositionsReadPlan,
+  readV3ExplicitPositionValues,
+  readV3OwnerTokenIds,
+  readV3PoolValues,
+  readV3Positions,
+  type V3PositionReadValues,
+} from './v3-read-plan';
 
 const DEFAULT_DEADLINE_SECONDS = 20 * 60;
 const BASIS_POINTS = 10000n;
 const MAX_UINT128 = (1n << 128n) - 1n;
 const MAX_V3_POSITION_SCAN = 50;
 
-interface V3ReadClient {
+interface V3ReadClient extends ReadMulticallClient {
   readContract(args: {
     address: `0x${string}`;
     abi: readonly unknown[];
@@ -101,22 +114,16 @@ export class V3LiquidityAdapter implements LiquidityAdapter {
     );
     if (pool.toLowerCase() === ZERO_ADDRESS) return { status: 'missing' };
 
-    const [token0, token1, liquidity, slot0] = await Promise.all([
-      this.client.readContract({ address: pool, abi: v3PoolAbi, functionName: 'token0' }),
-      this.client.readContract({ address: pool, abi: v3PoolAbi, functionName: 'token1' }),
-      this.client.readContract({ address: pool, abi: v3PoolAbi, functionName: 'liquidity' }),
-      this.client.readContract({ address: pool, abi: v3PoolAbi, functionName: 'slot0' }),
-    ]);
-    const slot0Data = slot0 as readonly [bigint, number, number, number, number, number, boolean];
+    const poolValues = await this.readPoolValues(pool);
 
     return {
       status: 'exists',
       poolAddress: pool,
-      token0: normalizeAddress(token0 as string),
-      token1: normalizeAddress(token1 as string),
-      totalSupply: (liquidity as bigint).toString(),
-      sqrtPriceX96: slot0Data[0].toString(),
-      currentTick: slot0Data[1],
+      token0: poolValues.token0,
+      token1: poolValues.token1,
+      totalSupply: poolValues.liquidity.toString(),
+      sqrtPriceX96: poolValues.sqrtPriceX96.toString(),
+      currentTick: poolValues.currentTick,
     };
   }
 
@@ -327,21 +334,22 @@ export class V3LiquidityAdapter implements LiquidityAdapter {
     };
   }
 
-  private async readExplicitPosition(input: LiquidityPositionInput): Promise<Awaited<ReturnType<V3LiquidityAdapter['readPosition']>>[]> {
+  private async readExplicitPosition(input: LiquidityPositionInput): Promise<V3PositionReadValues[]> {
     if (!input.positionId) return [];
-    const position = await this.readPosition(input.positionId);
-    const owner = normalizeAddress(
-      (await this.client.readContract({
-        address: this.getPositionManager(),
-        abi: v3PositionManagerAbi,
-        functionName: 'ownerOf',
-        args: [BigInt(input.positionId)],
-      })) as string,
-    );
+    const aggregate = await executeAggregateReadPlan({
+      chainId: this.config.chainId,
+      source: 'liquidity:v3:position-explicit',
+      client: this.client,
+      plan: buildV3ExplicitPositionReadPlan({
+        positionManager: this.getPositionManager(),
+        positionId: input.positionId,
+      }),
+    });
+    const { owner, position } = readV3ExplicitPositionValues(aggregate);
     return owner === normalizeAddress(input.account) && this.matchesPosition(input, position) ? [position] : [];
   }
 
-  private async readMatchingOwnerPositions(input: LiquidityPositionInput): Promise<Awaited<ReturnType<V3LiquidityAdapter['readPosition']>>[]> {
+  private async readMatchingOwnerPositions(input: LiquidityPositionInput): Promise<V3PositionReadValues[]> {
     const balance = (await this.client.readContract({
       address: this.getPositionManager(),
       abi: v3PositionManagerAbi,
@@ -351,17 +359,27 @@ export class V3LiquidityAdapter implements LiquidityAdapter {
     const scanCount = Math.min(Number(balance), MAX_V3_POSITION_SCAN);
     if (scanCount <= 0) return [];
 
-    const tokenIds = await Promise.all(
-      Array.from({ length: scanCount }, (_, index) =>
-        this.client.readContract({
-          address: this.getPositionManager(),
-          abi: v3PositionManagerAbi,
-          functionName: 'tokenOfOwnerByIndex',
-          args: [input.account, BigInt(index)],
-        }),
-      ),
-    );
-    const positions = await Promise.all(tokenIds.map((tokenId) => this.readPosition((tokenId as bigint).toString())));
+    const tokenIdsAggregate = await executeAggregateReadPlan({
+      chainId: this.config.chainId,
+      source: 'liquidity:v3:owner-token-ids',
+      client: this.client,
+      plan: buildV3OwnerTokenIdsReadPlan({
+        positionManager: this.getPositionManager(),
+        account: input.account,
+        count: scanCount,
+      }),
+    });
+    const tokenIds = readV3OwnerTokenIds(tokenIdsAggregate, scanCount).map((tokenId) => tokenId.toString());
+    const positionsAggregate = await executeAggregateReadPlan({
+      chainId: this.config.chainId,
+      source: 'liquidity:v3:owner-positions',
+      client: this.client,
+      plan: buildV3PositionsReadPlan({
+        positionManager: this.getPositionManager(),
+        positionIds: tokenIds,
+      }),
+    });
+    const positions = readV3Positions(positionsAggregate, tokenIds);
     // 只在用户已选定 pair + fee 后过滤当前 pair 的仓位，不做全局资产页式扫描展示。
     return positions.filter((position) => this.matchesPosition(input, position));
   }
@@ -396,10 +414,7 @@ export class V3LiquidityAdapter implements LiquidityAdapter {
     };
   }
 
-  private matchesPosition(
-    input: LiquidityPairInput,
-    position: Awaited<ReturnType<V3LiquidityAdapter['readPosition']>>,
-  ): boolean {
+  private matchesPosition(input: LiquidityPairInput, position: V3PositionReadValues): boolean {
     const tokenA = this.normalizeTokenAddress(input.tokenA);
     const tokenB = this.normalizeTokenAddress(input.tokenB);
     const fee = this.getFee(input);
@@ -411,7 +426,7 @@ export class V3LiquidityAdapter implements LiquidityAdapter {
 
   private estimateWithdrawableAmounts(
     sqrtRatioCurrentX96: bigint,
-    positions: Awaited<ReturnType<V3LiquidityAdapter['readPosition']>>[],
+    positions: V3PositionReadValues[],
   ): { amount0: bigint; amount1: bigint } {
     // 页面会按用户选择的撤出比例再次折算，这里只返回当前仓位全量可撤出的 token0/token1。
     return positions.reduce(
@@ -459,5 +474,15 @@ export class V3LiquidityAdapter implements LiquidityAdapter {
 
   private assertFactory(): void {
     if (!this.config.factory) throw new Error(`${this.config.dexType} misses factory address`);
+  }
+
+  private async readPoolValues(pool: `0x${string}`) {
+    const aggregate = await executeAggregateReadPlan({
+      chainId: this.config.chainId,
+      source: 'liquidity:v3:pool',
+      client: this.client,
+      plan: buildV3PoolReadPlan(pool),
+    });
+    return readV3PoolValues(aggregate);
   }
 }

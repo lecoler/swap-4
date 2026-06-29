@@ -1,6 +1,6 @@
 # W Plans Index
 
-更新时间：2026-06-28
+更新时间：2026-06-29
 
 ## 当前待执行计划
 
@@ -12,6 +12,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `archive/completed/2026-06-29-w-performance-rpc-structure-follow-up.md` | 已执行完成 | 已继续收敛 Swap 首屏静态依赖，final quote 与 token list 进入 runtime；Liquidity V2/V3 池信息、仓位和 V3 owner scan 读取改为 direct aggregate3；`LiquidityPage` 拆出表单状态、V3 range state、action handlers 和管理面板；全局 CSS 拆为 tokens/base/primitives/components/utilities 层并补充 primitives；主动源码中的旧兼容误导性注释已清理。 |
 | `archive/completed/2026-06-28-w-auto-slippage-from-tax.md` | 已执行完成 | Swap 设置弹窗已新增“自动”滑点模式，手动预设调整为 `0.5% / 1% / 5%`；自动模式使用当前方向测税结果 + 1% 作为有效滑点，自动值不写入手动滑点缓存，Liquidity 页面不显示自动。 |
 | `archive/completed/2026-06-28-w-css-primitives-reuse.md` | 已执行完成 | 已新增 `src/styles/primitives.css` 并接入全局样式入口，沉淀 `w-*` 布局/卡片/字段/文本 primitives；共享弹层、按钮、金额框、下拉和流动性低风险结构已复用 primitives，清理对应重复 CSS，并同步 `docs/frontend-reuse-guide.md` / `docs/performance-budget.md` / `docs/project-status.md`。自动化检查通过；浏览器工具仅暴露 `about:blank`，未能连接用户既有项目标签页做钱包环境验收。 |
 | `archive/completed/2026-06-27-w-swap-first-screen-runtime-code-splitting.md` | 已执行完成 | 已将 Swap 提交、Handler tax effect、selection orchestrator runtime、swap-refresh runtime 和 helper 依赖岛拆成按需 chunk；`App` chunk 从 141.95KB gzip 降至 121.83KB gzip，首屏 500ms 内 BSC RPC 继续为 0。 |

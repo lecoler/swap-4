@@ -1,24 +1,19 @@
-import { getChain, ZERO_ADDRESS } from '../../../config/chains';
+import { ZERO_ADDRESS } from '../../../config/chains';
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import type { InternalPoolKind, InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
 import type { QuoteResult, QuoteSide as SourceQuoteSide } from '../../../domains/quotes/quote-source';
 import type { RouteFiOnchainRawQuote, RouteFiOnchainRoute } from '../../../domains/routefi/onchain/types';
-import type { Address, PreviewQuote, Token } from '../../../domains/routefi/types';
+import type { Address, Token } from '../../../domains/routefi/types';
 import type { TokenRiskSummary } from '../../../domains/risk/token-risk';
-import { getCommonTokens, isCommonToken, resolveDefaultTokenPair } from '../../../domains/tokens/common-tokens';
-import { buildTokenRegistry } from '../../../domains/tokens/token-registry';
-import { getCustomTokens } from '../../../domains/tokens/custom-tokens';
+import { isCommonToken } from '../../../domains/tokens/common-tokens';
 import { getWrappedNative, type NativeWrapPair } from '../../../domains/tokens/wrapped-native';
-import { decimalToUnits, limitDecimalPlaces, unitsToDecimal } from '../../../shared/amount';
 import { t } from '../../../shared/i18n';
-import type { EditedSide } from '../core/quote-mode';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import type { SwapStatus } from '../tx/swap-machine';
-import {
-  BPS_DENOMINATOR,
-  ROUTEFI_DISPLAY_OFFSET_BPS,
-} from './swap-page-constants';
+import { sameTokenAddress } from './swap-address-helpers';
 import type { SwapAsyncContext } from './swap-page-types';
+
+export { sameTokenAddress } from './swap-address-helpers';
 
 export function nativeTokenRisk(): TokenRiskSummary {
   return {
@@ -30,91 +25,10 @@ export function nativeTokenRisk(): TokenRiskSummary {
   };
 }
 
-export function fallbackTokens(chainId: number): Token[] {
-  const commonTokens = getCommonTokens(chainId);
-  if (commonTokens.length >= 2) {
-    const { tokenIn, tokenOut } = resolveDefaultTokenPair(chainId, commonTokens);
-    return [
-      ...(tokenIn ? [tokenIn] : []),
-      ...(tokenOut ? [tokenOut] : []),
-      ...commonTokens.filter((token) => token.address !== tokenIn?.address && token.address !== tokenOut?.address),
-    ];
-  }
-  const chain = getChain(chainId);
-  const native: Token = {
-    chainId,
-    address: ZERO_ADDRESS,
-    symbol: chain.nativeCurrency.symbol,
-    name: chain.nativeCurrency.name,
-    decimals: chain.nativeCurrency.decimals,
-  };
-  const stable: Token = {
-    chainId,
-    address:
-      chainId === 56
-        ? '0x55d398326f99059ff775485246999027b3197955'
-        : '0xdac17f958d2ee523a2206206994597c13d831ec7',
-    symbol: 'USDT',
-    name: 'Tether USD',
-    decimals: chainId === 1 ? 6 : 18,
-  };
-  return [native, stable];
-}
-
-export function initialTokenList(chainId: number): Token[] {
-  // 普通兑换已迁移到 CA 询价，无 backend loader 时不要把旧 Java token list 缓存带回页面。
-  return buildTokenRegistry(chainId, fallbackTokens(chainId), getCustomTokens(chainId)).tokens;
-}
-
 export function getRouteFiRouteFromQuoteResult(result?: QuoteResult): RouteFiOnchainRoute | undefined {
   if (result?.sourceId !== 'routefi') return undefined;
   const raw = result.raw as Partial<RouteFiOnchainRawQuote> | undefined;
   return raw?.quote?.route?.legs?.length ? raw.quote.route : undefined;
-}
-
-function roundUpDiv(numerator: bigint, denominator: bigint): bigint {
-  return (numerator + denominator - 1n) / denominator;
-}
-
-export function routeFiDisplayAmount(value: string | undefined, quoteSource: string | undefined, side: 'pay' | 'receive'): string | undefined {
-  if (!value || quoteSource !== 'routefi-onchain') return value;
-  try {
-    const raw = BigInt(value);
-    if (raw <= 0n) return value;
-    // 该偏移只用于界面预估值展示，不能回写到 quote、滑点保护或交易 calldata。
-    return side === 'receive'
-      ? roundUpDiv(raw * (BPS_DENOMINATOR + ROUTEFI_DISPLAY_OFFSET_BPS), BPS_DENOMINATOR).toString()
-      : ((raw * (BPS_DENOMINATOR - ROUTEFI_DISPLAY_OFFSET_BPS)) / BPS_DENOMINATOR).toString();
-  } catch {
-    return value;
-  }
-}
-
-export function previewOutput(preview: PreviewQuote | undefined, tokenOut: Token | undefined): string {
-  const value = preview?.expectedAmountOut ?? preview?.requestedAmountOut;
-  const displayValue = routeFiDisplayAmount(value, preview?.source, 'receive');
-  return displayValue && tokenOut ? limitDecimalPlaces(unitsToDecimal(displayValue, tokenOut.decimals), tokenOut.decimals) : '';
-}
-
-export function previewInput(preview: PreviewQuote | undefined, tokenIn: Token | undefined): string {
-  const value = preview?.requiredAmountIn ?? preview?.maxAmountIn;
-  const displayValue = routeFiDisplayAmount(value, preview?.source, 'pay');
-  return displayValue && tokenIn ? limitDecimalPlaces(unitsToDecimal(displayValue, tokenIn.decimals), tokenIn.decimals) : '';
-}
-
-export function safeDecimalToUnits(value: string, decimals: number): string | undefined {
-  if (!value || Number(value) <= 0) return undefined;
-  try {
-    return decimalToUnits(value, decimals);
-  } catch {
-    return undefined;
-  }
-}
-
-export function hasPositiveDisplayAmount(value: string, token: Token | undefined): boolean {
-  if (!token) return false;
-  const units = safeDecimalToUnits(value, token.decimals);
-  return Boolean(units && BigInt(units) > 0n);
 }
 
 export function isAbortError(error: unknown): boolean {
@@ -153,10 +67,6 @@ export function nativeWrapTxTitle(pair: NativeWrapPair): string {
 
 export function nativeWrapRouteFallback(pair: NativeWrapPair): string {
   return pair.direction === 'wrap' ? t('Wrap') : t('Unwrap');
-}
-
-export function sameTokenAddress(a: string | undefined, b: string | undefined): boolean {
-  return Boolean(a && b && a.toLowerCase() === b.toLowerCase());
 }
 
 export function buildSwapAsyncContext(input: {
@@ -222,11 +132,6 @@ export function isPricePoolKindsReadyForSwap(input: {
   return !input.selectionPoolTypeKey || input.selectionPoolKindReadyKey === input.selectionPoolTypeKey || input.hasDisplayQuoteResult;
 }
 
-export function refreshTokenFromList(token: Token | undefined, tokens: Token[]): Token | undefined {
-  if (!token) return undefined;
-  return tokens.find((item) => sameTokenAddress(item.address, token.address)) ?? token;
-}
-
 export function uniqueNonCommonHandlerTokens(tokens: Array<Token | undefined>): Token[] {
   const output: Token[] = [];
   const seen = new Set<string>();
@@ -242,15 +147,6 @@ export function uniqueNonCommonHandlerTokens(tokens: Array<Token | undefined>): 
 
 export function uniqueHandlerTaxTokens(tokens: Array<Token | undefined>): Token[] {
   return uniqueNonCommonHandlerTokens(tokens);
-}
-
-export function resolveDefaultOppositeToken(chainId: number, side: EditedSide, selectedToken: Token, tokens: Token[]): Token | undefined {
-  const defaults = resolveDefaultTokenPair(chainId, tokens.length ? tokens : fallbackTokens(chainId));
-  const preferred = side === 'pay' ? defaults.tokenOut : defaults.tokenIn;
-  const fallback = side === 'pay' ? defaults.tokenIn : defaults.tokenOut;
-  if (preferred && !sameTokenAddress(preferred.address, selectedToken.address)) return preferred;
-  if (fallback && !sameTokenAddress(fallback.address, selectedToken.address)) return fallback;
-  return undefined;
 }
 
 function isNativeWrappedEquivalent(chainId: number, left: string | undefined, right: string | undefined): boolean {

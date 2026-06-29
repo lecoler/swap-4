@@ -27,23 +27,23 @@ import {
   buildSwapAsyncContext,
   nativeWrapRouteFallback,
   nativeWrapTxTitle,
-  previewInput,
-  previewOutput,
   resolveQuoteReadyStatus,
   sameSwapAsyncContext,
   toSourceQuoteSide,
 } from './swap-page-helpers';
+import { previewInput, previewOutput } from './swap-display-helpers';
 import type { InternalPoolKind } from '../../../domains/quotes/internal/internal-pool-types';
 import type { RiskSeverity } from '../../../domains/risk/token-risk';
 import type { SwapAsyncContext } from './swap-page-types';
 
-export interface BuildFinalQuoteForSourceInput {
-  chainId: number;
-  quote: QuoteResult;
-  inputToken: Token;
-  outputToken: Token;
-  account: `0x${string}`;
-  routeFiExecutionMode?: RouteFiExecutionMode;
+let finalQuoteRuntimePromise: Promise<typeof import('./swap-final-quote-runtime')> | undefined;
+
+function loadFinalQuoteRuntime() {
+  finalQuoteRuntimePromise ??= import('./swap-final-quote-runtime').catch((error) => {
+    finalQuoteRuntimePromise = undefined;
+    throw error;
+  });
+  return finalQuoteRuntimePromise;
 }
 
 export interface UseSwapSubmitInput {
@@ -70,7 +70,6 @@ export interface UseSwapSubmitInput {
   tokenOutRiskSeverity?: RiskSeverity;
   wallet?: WalletState;
   latestSwapAsyncContextRef: { current: SwapAsyncContext };
-  buildFinalQuoteForSource: (input: BuildFinalQuoteForSourceInput) => Promise<FinalQuote>;
   clearQuoteBlockingMessage: () => void;
   connectWallet: () => Promise<WalletState>;
   onTradeRecorded?: (record: TradeRecord) => void;
@@ -102,7 +101,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
     });
 
   function markSwapSubmittedSuccess(activeWallet: WalletState, swapHash?: `0x${string}`, notificationId?: string) {
-    // 交易已提交后清掉本次输入和旧报价，避免用户误以为还能按旧结果再次提交。
+    // 交易已提交后清掉本次输入和过期报价，避免用户误以为还能按过期结果再次提交。
     input.clearQuoteBlockingMessage();
     input.setPayAmount('');
     input.setReceiveAmount('');
@@ -264,7 +263,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
           });
         }
         if (!sameSwapAsyncContext(approveContext, input.latestSwapAsyncContextRef.current)) {
-          // 用户在 approve 等待期间切换了金额/代币/钱包，旧授权结果不能覆盖新的报价状态。
+          // 用户在 approve 等待期间切换了金额/代币/钱包，过期授权结果不能覆盖新的报价状态。
           return;
         }
         writeApprovedAllowanceFromTx({
@@ -276,7 +275,8 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
         let nextFinalQuote: FinalQuote = { ...approvedFinalQuote, needApprove: false };
         if (input.quoteResult && input.tokenIn && input.tokenOut) {
           try {
-            const recheckedFinalQuote = await input.buildFinalQuoteForSource({
+            const { buildFinalQuoteForSource } = await loadFinalQuoteRuntime();
+            const recheckedFinalQuote = await buildFinalQuoteForSource({
               chainId: input.chainId,
               quote: input.quoteResult,
               inputToken: input.tokenIn,
@@ -316,7 +316,8 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
       let nextFinal = input.finalQuote;
       if (!nextFinal) {
         if (!input.tokenIn || !input.tokenOut) throw new Error(t('Select trade tokens first.'));
-        nextFinal = await input.buildFinalQuoteForSource({
+        const { buildFinalQuoteForSource } = await loadFinalQuoteRuntime();
+        nextFinal = await buildFinalQuoteForSource({
           chainId: input.chainId,
           quote: refreshed.quoteResult as QuoteResult,
           inputToken: input.tokenIn,

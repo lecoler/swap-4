@@ -10,17 +10,17 @@ interface UnsupportedBrowserProps {
 
 const messages = {
   'zh-CN': {
-    title: '浏览器内核过旧',
+    title: '浏览器缺少必需能力',
     body: '当前浏览器缺少 Web3 交易必需能力，请升级浏览器，或使用 MetaMask、TokenPocket、OKX、Binance、Gate 等钱包内置浏览器打开。',
     missing: '缺失能力',
   },
   'zh-TW': {
-    title: '瀏覽器核心過舊',
+    title: '瀏覽器缺少必需能力',
     body: '目前瀏覽器缺少 Web3 交易必需能力，請升級瀏覽器，或使用 MetaMask、TokenPocket、OKX、Binance、Gate 等錢包內建瀏覽器開啟。',
     missing: '缺失能力',
   },
   'en-US': {
-    title: 'Browser engine is too old',
+    title: 'Browser missing required features',
     body: 'This browser is missing required Web3 trading capabilities. Upgrade your browser or open W in a wallet browser such as MetaMask, TokenPocket, OKX, Binance, or Gate.',
     missing: 'Missing features',
   },

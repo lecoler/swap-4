@@ -29,7 +29,7 @@ describe('browser support guard', () => {
   it('renders a localized unsupported browser message', () => {
     render(<UnsupportedBrowser report={{ supported: false, missing: ['BigInt'] }} language="en-US" />);
 
-    expect(screen.getByText('Browser engine is too old')).toBeTruthy();
+    expect(screen.getByText('Browser missing required features')).toBeTruthy();
     expect(screen.getByText('BigInt')).toBeTruthy();
   });
 });

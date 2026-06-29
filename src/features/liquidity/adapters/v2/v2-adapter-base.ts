@@ -1,5 +1,7 @@
 import { encodeFunctionData } from 'viem';
 import { ZERO_ADDRESS } from '../../../../config/chains';
+import type { ReadMulticallClient } from '../../../../domains/rpc/read-multicall';
+import { executeAggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
 import type { Token } from '../../../../domains/routefi/types';
 import { decimalToUnits } from '../../../../shared/amount';
 import { createInternalPublicClient } from '../../../../domains/quotes/internal/internal-public-client';
@@ -14,12 +16,13 @@ import type {
   LiquidityUserPositionResult,
 } from '../../types';
 import type { LiquidityAdapter } from '../liquidity-adapter';
-import { v2FactoryAbi, v2PairAbi, v2RouterAbi } from './v2-abis';
+import { v2FactoryAbi, v2RouterAbi } from './v2-abis';
+import { buildV2PoolReadPlan, readV2PoolValues } from './v2-read-plan';
 
 const DEFAULT_DEADLINE_SECONDS = 20 * 60;
 const BASIS_POINTS = 10000n;
 
-interface V2ReadClient {
+interface V2ReadClient extends ReadMulticallClient {
   readContract(args: {
     address: `0x${string}`;
     abi: readonly unknown[];
@@ -90,51 +93,37 @@ export class V2LiquidityAdapter implements LiquidityAdapter {
     const pair = await this.readPairAddress(input);
     if (pair.toLowerCase() === ZERO_ADDRESS) return { status: 'missing' };
 
-    const [token0, token1, reserves, totalSupply] = await Promise.all([
-      this.client.readContract({ address: pair, abi: v2PairAbi, functionName: 'token0' }),
-      this.client.readContract({ address: pair, abi: v2PairAbi, functionName: 'token1' }),
-      this.client.readContract({ address: pair, abi: v2PairAbi, functionName: 'getReserves' }),
-      this.client.readContract({ address: pair, abi: v2PairAbi, functionName: 'totalSupply' }),
-    ]);
-    const [reserve0, reserve1] = reserves as readonly [bigint, bigint, number];
+    const pool = await this.readPoolValues(pair);
 
     return {
       status: 'exists',
       poolAddress: pair,
-      token0: normalizeAddress(token0 as string),
-      token1: normalizeAddress(token1 as string),
-      reserve0: reserve0.toString(),
-      reserve1: reserve1.toString(),
-      totalSupply: (totalSupply as bigint).toString(),
+      token0: pool.token0,
+      token1: pool.token1,
+      reserve0: pool.reserve0.toString(),
+      reserve1: pool.reserve1.toString(),
+      totalSupply: pool.totalSupply.toString(),
     };
   }
 
   async getUserPosition(input: LiquidityPositionInput): Promise<LiquidityUserPositionResult> {
-    const pool = await this.getPool(input);
-    if (pool.status !== 'exists' || !pool.poolAddress) return { hasPosition: false };
-
-    const lpBalance = (await this.client.readContract({
-      address: pool.poolAddress,
-      abi: v2PairAbi,
-      functionName: 'balanceOf',
-      args: [input.account],
-    })) as bigint;
-    const totalSupply = BigInt(pool.totalSupply ?? '0');
-    const reserve0 = BigInt(pool.reserve0 ?? '0');
-    const reserve1 = BigInt(pool.reserve1 ?? '0');
+    const pair = await this.readPairAddress(input);
+    if (pair.toLowerCase() === ZERO_ADDRESS) return { hasPosition: false };
+    const pool = await this.readPoolValues(pair, input.account);
+    const lpBalance = pool.lpBalance ?? 0n;
 
     return {
       hasPosition: lpBalance > 0n,
-      pairAddress: pool.poolAddress,
+      pairAddress: pair,
       lpBalance: lpBalance.toString(),
       token0: pool.token0,
       token1: pool.token1,
-      reserve0: pool.reserve0,
-      reserve1: pool.reserve1,
-      totalSupply: pool.totalSupply,
-      shareBps: calcShareBps(lpBalance, totalSupply),
-      withdrawable0: reserveShare(reserve0, lpBalance, totalSupply).toString(),
-      withdrawable1: reserveShare(reserve1, lpBalance, totalSupply).toString(),
+      reserve0: pool.reserve0.toString(),
+      reserve1: pool.reserve1.toString(),
+      totalSupply: pool.totalSupply.toString(),
+      shareBps: calcShareBps(lpBalance, pool.totalSupply),
+      withdrawable0: reserveShare(pool.reserve0, lpBalance, pool.totalSupply).toString(),
+      withdrawable1: reserveShare(pool.reserve1, lpBalance, pool.totalSupply).toString(),
     };
   }
 
@@ -231,6 +220,16 @@ export class V2LiquidityAdapter implements LiquidityAdapter {
       args: [pair.tokenA, pair.tokenB],
     });
     return normalizeAddress(address as string);
+  }
+
+  private async readPoolValues(pair: `0x${string}`, account?: `0x${string}`) {
+    const aggregate = await executeAggregateReadPlan({
+      chainId: this.config.chainId,
+      source: account ? 'liquidity:v2:position' : 'liquidity:v2:pool',
+      client: this.client,
+      plan: buildV2PoolReadPlan({ pair, account }),
+    });
+    return readV2PoolValues(aggregate);
   }
 
   private normalizePair(tokenA: Token, tokenB: Token): NormalizedPair {

@@ -31,7 +31,6 @@ import {
 import { applyTokenPairSelection } from '../../../domains/tokens/token-pair-selection';
 import { buildTokenRegistry } from '../../../domains/tokens/token-registry';
 import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
-import { loadTokenList } from '../../../domains/tokens/load-token-list';
 import type { RouteFiExecutionMode } from '../../../domains/routefi/onchain/final-quote';
 import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
 import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
@@ -49,22 +48,26 @@ import {
   buildInternalModeInitKey,
   buildKnownHandlerPoolKinds,
   buildSwapAsyncContext,
-  fallbackTokens,
   getRouteFiRouteFromQuoteResult,
-  hasPositiveDisplayAmount,
-  initialTokenList,
   isPricePoolKindsReadyForSwap,
   nativeWrapSubmitText,
-  previewInput,
-  previewOutput,
-  refreshTokenFromList,
-  resolveDefaultOppositeToken,
-  routeFiDisplayAmount,
-  safeDecimalToUnits,
   toSourceQuoteSide,
   uniqueHandlerTaxTokens,
   uniqueNonCommonHandlerTokens,
 } from './swap-page-helpers';
+import {
+  hasPositiveDisplayAmount,
+  previewInput,
+  previewOutput,
+  routeFiDisplayAmount,
+  safeDecimalToUnits,
+} from './swap-display-helpers';
+import {
+  fallbackTokens,
+  initialTokenList,
+  refreshTokenFromList,
+  resolveDefaultOppositeToken,
+} from './swap-selection-helpers';
 import { useTokenRisk } from './use-token-risk';
 import { usePostTxRefresh } from './use-post-tx-refresh';
 import { useSelectionOrchestratorEffect } from './use-selection-orchestrator-effect';
@@ -95,44 +98,6 @@ const loadTokenRiskDialog = () => import('../../../components/TokenRiskDialog').
 const loadRouteFiAdvancedRouteDialog = () =>
   import('../../../components/RouteFiAdvancedRouteDialog').then((module) => module.RouteFiAdvancedRouteDialog);
 const loadQuoteDetails = () => import('../../../components/QuoteDetails').then((module) => module.QuoteDetails);
-
-async function buildFinalQuoteForSource(input: {
-  chainId: number;
-  quote: QuoteResult;
-  inputToken: Token;
-  outputToken: Token;
-  account: `0x${string}`;
-  routeFiExecutionMode?: RouteFiExecutionMode;
-}): Promise<FinalQuote> {
-  if (input.quote.sourceId === 'native-wrap') {
-    const { buildNativeWrapFinalQuote } = await import('../../../domains/quotes/native-wrap/native-wrap-final-quote');
-    return buildNativeWrapFinalQuote({
-      chainId: input.chainId,
-      inputToken: input.inputToken,
-      outputToken: input.outputToken,
-      inputAmount: input.quote.inputAmount ?? '0',
-      account: input.account,
-    });
-  }
-  if (input.quote.sourceId === 'routefi') {
-    const { buildRouteFiOnchainFinalQuote } = await import('../../../domains/routefi/onchain/final-quote');
-    return buildRouteFiOnchainFinalQuote({
-      chainId: input.chainId,
-      quote: input.quote,
-      inputToken: input.inputToken,
-      account: input.account,
-      executionMode: input.routeFiExecutionMode ?? 'fixed-route',
-    });
-  }
-
-  const { buildInternalFinalQuote } = await import('../../../domains/quotes/internal/internal-trade-plan');
-  return buildInternalFinalQuote({
-    chainId: input.chainId,
-    quote: input.quote,
-    inputToken: input.inputToken,
-    account: input.account,
-  });
-}
 
 export function SwapPage(props: SwapPageProps) {
   const { chainId, wallet } = props;
@@ -458,7 +423,6 @@ export function SwapPage(props: SwapPageProps) {
     pendingSwapRefreshRunKeyRef,
     readinessPrecheckKeyRef,
     swapRefreshHandleRef,
-    buildFinalQuoteForSource,
     setCurrentQuoteKey,
     setError,
     setEstimatedQuoteActive,
@@ -532,7 +496,7 @@ export function SwapPage(props: SwapPageProps) {
 
   function updateFastSwapEnabled(enabled: boolean): void {
     fastSwapSettings.onFastSwapChange(enabled);
-    // 切换执行模式后旧 calldata 已不可信，必须重新构造 final quote。
+    // 切换执行模式后现有 calldata 已不可信，必须重新构造 final quote。
     setFinalQuote(undefined);
     if (quoteResult?.sourceId === 'routefi' && (status === 'approveReady' || status === 'readyToSwap')) {
       setStatus('previewReady');
@@ -552,18 +516,20 @@ export function SwapPage(props: SwapPageProps) {
     setTokenIn(selected.tokenIn);
     setTokenOut(selected.tokenOut);
     setTokenSelectionReady(true);
-    loadTokenList(chainId).then((merged) => {
-      if (ignore) return;
-      setTokens(merged);
-      if (!tokenSelectionTouchedRef.current) {
-        const nextSelected = resolveStoredTokenSelection(chainId, merged);
-        setTokenIn(nextSelected.tokenIn);
-        setTokenOut(nextSelected.tokenOut);
-        return;
-      }
-      setTokenIn((current) => refreshTokenFromList(current, merged));
-      setTokenOut((current) => refreshTokenFromList(current, merged));
-    });
+    void import('./swap-token-list-runtime')
+      .then((runtime) => runtime.loadSwapTokenList(chainId))
+      .then((merged) => {
+        if (ignore) return;
+        setTokens(merged);
+        if (!tokenSelectionTouchedRef.current) {
+          const nextSelected = resolveStoredTokenSelection(chainId, merged);
+          setTokenIn(nextSelected.tokenIn);
+          setTokenOut(nextSelected.tokenOut);
+          return;
+        }
+        setTokenIn((current) => refreshTokenFromList(current, merged));
+        setTokenOut((current) => refreshTokenFromList(current, merged));
+      });
     return () => {
       ignore = true;
     };
@@ -634,7 +600,7 @@ export function SwapPage(props: SwapPageProps) {
 
   useEffect(() => {
     setFinalQuote(undefined);
-    // 清理旧 finalQuote 时同步释放主动授权预检 key；内盘模式切换重报价后需要允许同 key 重新预检。
+    // 清理现有 finalQuote 时同步释放主动授权预检 key；内盘模式切换重报价后需要允许同 key 重新预检。
     readinessPrecheckKeyRef.current = '';
     setExecutablePreviewKey('');
     setError('');
@@ -743,7 +709,6 @@ export function SwapPage(props: SwapPageProps) {
     tokenOutRiskSeverity: tokenOutRisk?.severity,
     wallet,
     latestSwapAsyncContextRef,
-    buildFinalQuoteForSource,
     clearQuoteBlockingMessage,
     connectWallet: props.connectWallet,
     onTradeRecorded: props.onTradeRecorded,

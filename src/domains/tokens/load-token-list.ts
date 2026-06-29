@@ -11,7 +11,7 @@ export function loadTokenList(
   const localTokens = () => buildTokenRegistry(chainId, getCommonTokens(chainId), getCustomTokens(chainId)).tokens;
 
   if (!loadBackendTokens) {
-    // CA 迁移后普通兑换不再请求旧 Java token list；无 loader 时只合并本地和自定义 token。
+    // 无 loader 时只合并本地常用 token 与用户自定义 token；普通兑换不依赖远程 token list。
     return Promise.resolve(localTokens());
   }
 

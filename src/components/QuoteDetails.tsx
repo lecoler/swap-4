@@ -130,7 +130,7 @@ function formatQuoteRatePrice(
 
 function normalizeProgressPercent(value: number | undefined): number | undefined {
   if (value === undefined || !Number.isFinite(value)) return undefined;
-  // 兼容不同来源：0-1 视为比例，1-100 视为百分比。
+  // 不同 quote source 可能返回比例或百分比；展示前统一成百分比。
   const percent = value > 0 && value <= 1 ? value * 100 : value;
   return Math.max(0, Math.min(100, percent));
 }
@@ -182,7 +182,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
   const internalTaxResult = !showHandlerTax ? buildInternalTaxResult(props.internalDetails?.taxRateText) : undefined;
   const hasTradeDetails = Boolean(preview || props.internalDetails);
   const hasExpandedDetails = hasTradeDetails || showHandlerTax || Boolean(internalTaxResult);
-  // 路径本身能承载每跳协议时，隐藏旧的独立 DEX 类型行，避免重复信息。
+  // 路径本身能承载每跳协议时，隐藏独立 DEX 类型行，避免重复信息。
   const routePathHasProtocolBadges = Boolean(preview?.route?.protocols?.length && preview?.route?.path?.length);
   const isNativeWrapQuote = props.quoteResult?.sourceId === 'native-wrap' || preview?.source === 'native-wrap';
   const showProtocolSummary = hasExpandedDetails && !routePathHasProtocolBadges && !isNativeWrapQuote;

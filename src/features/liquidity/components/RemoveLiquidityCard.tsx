@@ -12,7 +12,7 @@ interface LiquidityButtonState {
   label: string;
 }
 
-interface RemoveLiquidityCardProps {
+export interface RemoveLiquidityCardProps {
   canBuildV3Action: boolean;
   hasWallet: boolean;
   liquiditySubmitting: boolean;

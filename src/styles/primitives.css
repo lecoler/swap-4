@@ -39,6 +39,45 @@
   padding: var(--w-pad, 12px);
 }
 
+.w-section {
+  display: grid;
+  gap: var(--w-gap, 16px);
+  min-width: 0;
+}
+
+.w-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--w-radius, var(--radius));
+  box-shadow: var(--w-shadow, none);
+  padding: var(--w-pad, 14px);
+}
+
+.w-toolbar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--w-gap, 8px);
+  justify-content: var(--w-justify, flex-start);
+  min-width: 0;
+}
+
+.w-icon-button-row {
+  align-items: center;
+  display: flex;
+  gap: var(--w-gap, 8px);
+}
+
+.w-meta-row {
+  align-items: baseline;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--w-font-size, 12px);
+  gap: var(--w-gap, 6px);
+  min-width: 0;
+}
+
 .w-field {
   display: grid;
   gap: var(--w-gap, 6px);

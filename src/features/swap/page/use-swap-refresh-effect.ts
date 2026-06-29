@@ -84,7 +84,6 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     input.activeSwapMode,
     input.balanceDirtyKey,
     input.balanceDirtyKeyRef,
-    input.buildFinalQuoteForSource,
     input.chainId,
     input.currentQuoteKey,
     input.displayQuoteResult,

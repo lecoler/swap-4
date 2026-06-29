@@ -1,9 +1,9 @@
-import { decodeFunctionData } from 'viem';
+import { decodeFunctionData, encodeFunctionResult, type Abi, type Hex } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/config/chains';
 import { getLiquidityDexConfig } from '../../src/features/liquidity/config/dex-config';
 import { V3LiquidityAdapter } from '../../src/features/liquidity/adapters/v3/v3-adapter-base';
-import { v3PositionManagerAbi } from '../../src/features/liquidity/adapters/v3/v3-abis';
+import { v3PoolAbi, v3PositionManagerAbi } from '../../src/features/liquidity/adapters/v3/v3-abis';
 import { Q96 } from '../../src/features/liquidity/math/ticks';
 import type { Token } from '../../src/domains/routefi/types';
 
@@ -16,13 +16,90 @@ const usdt: Token = {
   symbol: 'USDT',
   decimals: 18,
 };
+const aggregate3Abi = [
+  {
+    type: 'function',
+    name: 'aggregate3',
+    stateMutability: 'payable',
+    inputs: [
+      {
+        name: 'calls',
+        type: 'tuple[]',
+        components: [
+          { name: 'target', type: 'address' },
+          { name: 'allowFailure', type: 'bool' },
+          { name: 'callData', type: 'bytes' },
+        ],
+      },
+    ],
+    outputs: [
+      {
+        name: 'returnData',
+        type: 'tuple[]',
+        components: [
+          { name: 'success', type: 'bool' },
+          { name: 'returnData', type: 'bytes' },
+        ],
+      },
+    ],
+  },
+] as const;
+
+const v3ReadAbi = [...v3PoolAbi, ...v3PositionManagerAbi] as const;
+
+function createAggregateCallMock(readContract: ReturnType<typeof vi.fn>, abi: Abi) {
+  const read = readContract as unknown as (args: {
+    address: `0x${string}`;
+    abi: Abi;
+    functionName: string;
+    args?: readonly unknown[];
+  }) => Promise<unknown>;
+  return vi.fn(async ({ data }: { data: Hex }) => {
+    const decoded = decodeFunctionData({ abi: aggregate3Abi, data });
+    const calls = decoded.args[0] as readonly { target: `0x${string}`; allowFailure: boolean; callData: Hex }[];
+    const results = await Promise.all(
+      calls.map(async (call) => {
+        try {
+          const callData = decodeFunctionData({ abi, data: call.callData });
+          const result = await read({
+            address: call.target,
+            abi,
+            functionName: callData.functionName,
+            args: callData.args,
+          });
+          return {
+            success: true,
+            returnData: encodeFunctionResult({
+              abi,
+              functionName: callData.functionName,
+              result,
+            } as never),
+          };
+        } catch (error) {
+          if (!call.allowFailure) throw error;
+          return { success: false, returnData: '0x' as Hex };
+        }
+      }),
+    );
+    return {
+      data: encodeFunctionResult({
+        abi: aggregate3Abi,
+        functionName: 'aggregate3',
+        result: results,
+      }),
+    };
+  });
+}
 
 function createAdapter(readContract: ReturnType<typeof vi.fn>) {
   const config = getLiquidityDexConfig(56, 'pancake-v3');
   if (!config) throw new Error('missing config');
   return new V3LiquidityAdapter({
     config,
-    client: { readContract: readContract as never },
+    client: {
+      call: createAggregateCallMock(readContract, v3ReadAbi as unknown as Abi),
+      readContract: readContract as never,
+    },
   });
 }
 

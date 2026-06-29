@@ -110,7 +110,7 @@ export function RoutePath({
     return knownByAddress.get(normalized) ?? resolvedTokens[normalized];
   };
 
-  // 没有每跳协议时保留旧的纯文本路径，避免影响没有 DEX 明细的报价来源。
+  // 没有每跳协议时保留纯文本路径，避免影响没有 DEX 明细的报价来源。
   if (!protocols?.some(Boolean)) {
     return (
       <span class="route-path">

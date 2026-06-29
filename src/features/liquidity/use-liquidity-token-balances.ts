@@ -54,7 +54,7 @@ export function useLiquidityTokenBalances(options: UseLiquidityTokenBalancesOpti
         setTokenABalance(undefined);
         setTokenBBalance(undefined);
       } finally {
-        // 组件快速切换代币或钱包时，只允许最后一次请求落地，避免旧余额覆盖新选择。
+        // 组件快速切换代币或钱包时，只允许最后一次请求落地，避免过期余额覆盖新选择。
         if (!ignore) setLoading(false);
       }
     };

@@ -1,6 +1,6 @@
 # W 性能预算
 
-更新时间：2026-06-28
+更新时间：2026-06-29
 
 本文件是长期保留的性能约束文档，用于约束静态构建体积和首屏启动速度。
 
@@ -11,25 +11,25 @@
 | 产物 | gzip 体积 | 说明 |
 | --- | ---: | --- |
 | `dist/index.html` | 0.31KB | 静态入口 HTML |
-| `assets/index-*.css` | 10.85KB | 全局样式；已包含小型 `w-*` CSS primitives，流动性页面样式仍拆到路由 CSS chunk |
-| `assets/index-*.js` | 6.45KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 121.15KB | 主应用逻辑；minified 395.63KB，仍触发 Vite 350KB 单 chunk 警告；i18n 懒加载、Swap runtime code splitting、钱包/RPC runtime 拆分和流动性 CSS 拆分后已低于 140KB 第二阶段目标 |
+| `assets/index-*.css` | 10.94KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk |
+| `assets/index-*.js` | 6.41KB | 运行时能力检测与应用入口 |
+| `assets/App-*.js` | 120.86KB | 主应用逻辑；minified 394.45KB，仍触发 Vite 350KB 单 chunk 警告；i18n 懒加载、Swap runtime code splitting、钱包/RPC runtime 拆分和流动性 CSS 拆分后已低于 140KB 第二阶段目标 |
 | `assets/wallet-session-runtime-*.js` | 1.14KB | 钱包 provider 发现、连接恢复和链切换 runtime；有保存钱包或用户打开钱包弹层时按需加载 |
 | `assets/rpc-selection-runtime-*.js` | 0.13KB | 内置 RPC 节点测速入口；无保存钱包冷启动延后到 idle，有保存钱包恢复时再立即加载 |
 | `assets/wallet-client-*.js` | 5.49KB | 钱包 client 与 viem client 构造逻辑，提交交易时按需加载 |
 | `assets/internal-public-client-*.js` | 0.10KB | 内盘 public client 轻量包装，内盘 resolver/source 需要时按需加载 |
-| `assets/transactions-*.js` | 0.70KB | swap 交易提交入口 |
+| `assets/transactions-*.js` | 0.69KB | swap 交易提交入口 |
 | `assets/TxToast-*.js` | 0.68KB | 全局链上交易提示，出现交易通知后按需加载 |
 | `assets/final-quote-*.js` | 0.92KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前或非批量授权预检时动态加载 |
 | `assets/native-wrap-final-quote-*.js` | 0.54KB | Native/Wrapped Native `deposit()` / `withdraw(uint256)` 交易构造，提交时按需加载 |
-| `assets/swap-submit-runtime-*.js` | 2.19KB | Swap 提交编排 runtime，点击/预检提交时按需加载 |
+| `assets/swap-submit-runtime-*.js` | 2.28KB | Swap 提交编排 runtime，点击/预检提交时按需加载；final quote builder 已从 SwapPage 静态依赖图移出 |
 | `assets/handler-tax-runtime-*.js` | 0.56KB | Handler tax effect runtime，进入税费检测条件后按需加载 |
-| `assets/handler-tax-*.js` | 1.92KB | Handler `simulateTokenTaxes` 领域逻辑，测税时按需加载 |
+| `assets/handler-tax-*.js` | 1.91KB | Handler `simulateTokenTaxes` 领域逻辑，测税时按需加载 |
 | `assets/selection-orchestrator-runtime-*.js` | 2.10KB | 选币总事件 runtime，首屏 idle 或选币后按需加载 |
-| `assets/swap-refresh-runtime-*.js` | 2.60KB | `swap-refresh` 高频刷新 runtime，输入金额或 dirty 子任务触发后按需加载 |
+| `assets/swap-refresh-runtime-*.js` | 2.69KB | `swap-refresh` 高频刷新 runtime，输入金额或 dirty 子任务触发后按需加载；final quote builder 按需加载 |
 | `assets/zh-CN-*.js` / `assets/zh-TW-*.js` | 8.02KB / 8.01KB | 非英文语言包；英文文案即 key，无 `en-US` 语言包，目标语言在首屏稳定/空闲后按需加载 |
 | `assets/token-balances-*.js` | 0.52KB | 钱包余额缓存与批量读取调度，按需加载 |
-| `assets/balances-*.js` | 0.87KB | 钱包余额链上读取，按需加载 |
+| `assets/balances-*.js` | 0.84KB | 钱包余额链上读取，按需加载 |
 | `assets/liquidity-transactions-*.js` | 0.72KB | 流动性交易提交入口，按需加载 |
 | `assets/SwapChartDialog-*.js` | 3.56KB | K 线弹层，按需加载 |
 | `assets/TradeHistoryDialog-*.js` | 1.05KB | 历史记录弹层，按需加载 |
@@ -51,12 +51,12 @@
 | `assets/pancake-v3-adapter-*.js` | 0.34KB | PancakeSwap V3 adapter 入口，按需加载 |
 | `assets/uniswap-v2-adapter-*.js` | 0.37KB | Uniswap V2 adapter 入口，按需加载 |
 | `assets/uniswap-v3-adapter-*.js` | 0.39KB | Uniswap V3 adapter 入口，按需加载 |
-| `assets/v2-adapter-base-*.js` | 1.87KB | 流动性 V2 adapter 基础逻辑，按需加载 |
-| `assets/v3-adapter-base-*.js` | 3.08KB | 流动性 V3 adapter 基础逻辑，按需加载 |
-| `assets/LiquidityPage-*.js` | 13.20KB | 流动性页面编排，按路由加载；撤出/领取操作卡已拆成按需 chunk，当前低于 15KB 预算线 |
+| `assets/v2-adapter-base-*.js` | 2.10KB | 流动性 V2 adapter 基础逻辑，按需加载；池信息和用户仓位读取已通过 direct aggregate3 合批 |
+| `assets/v3-adapter-base-*.js` | 3.59KB | 流动性 V3 adapter 基础逻辑，按需加载；池信息、显式 position 和 owner scan 已通过 direct aggregate3 合批 |
+| `assets/LiquidityPage-*.js` | 14.20KB | 流动性页面编排，按路由加载；表单状态、V3 range state、动作 handler 和管理面板已拆出，仍低于 15KB 预算线 |
 | `assets/LiquidityPage-*.css` | 3.19KB | 流动性页面专属样式，进入 `/liquidity` 路由后再加载 |
-| `assets/AddLiquidityPanel-*.js` | 3.21KB | 添加流动性表单与 V3 简化区间 UI，进入添加 tab 后加载 |
-| `assets/RemoveLiquidityCard-*.js` | 1.16KB | 撤出流动性、领取收益和移除比例 UI，查到可管理仓位后加载 |
+| `assets/AddLiquidityPanel-*.js` | 3.22KB | 添加流动性表单与 V3 简化区间 UI，进入添加 tab 后加载 |
+| `assets/RemoveLiquidityCard-*.js` | 1.18KB | 撤出流动性、领取收益和移除比例 UI，查到可管理仓位后加载 |
 | `assets/v3-auto-amounts-*.js` | 0.64KB | V3 总预算/双币数量自动拆分计算，输入时按需加载 |
 | `assets/ticks-*.js` | 0.96KB | V3 TickMath 与 liquidity 金额换算，协议 adapter 或 V3 自动金额需要时加载 |
 
@@ -92,10 +92,10 @@ RPC 明细：
 
 | 项目 | 目标 | 当前状态 |
 | --- | ---: | --- |
-| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 121.15KB gzip；已低于 `<= 140KB` 第二阶段目标 |
+| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 120.86KB gzip；已低于 `<= 140KB` 第二阶段目标 |
 | 初始 CSS | `<= 30KB gzip` | 通过 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
-| 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 13.20KB |
+| 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 14.20KB |
 | 图表库 | 不引入重型图表库 | 通过 |
 | UI 框架 | 不引入完整 UI 框架 | 通过 |
 | 钱包 UI Kit | 不进入首屏包 | 通过 |
@@ -105,7 +105,7 @@ RPC 明细：
 ## 当前优化策略
 
 - 使用静态 HTML 构建，`vite.config.ts` 的 `base` 保持 `./`，方便静态部署。
-- 全局 CSS 仅保留主题 token、基础组件和小型 `w-*` primitives；布局、间距、卡片、字段、辅助文本等重复样式优先复用 `src/styles/primitives.css`，route-only 业务样式继续留在对应路由 CSS chunk。
+- 全局 CSS 入口已拆成 `tokens.css`、`base.css`、`primitives.css`、`components.css`、`utilities.css`；布局、间距、面板、卡片、字段、辅助文本等重复样式优先复用 `src/styles/primitives.css`，route-only 业务样式继续留在对应路由 CSS chunk。
 - 入口先做浏览器能力检测，不支持 `BigInt` 等 Web3 必需能力时不加载主应用。
 - Token selector、设置、钱包详情、交易历史、K 线、风险详情等弹层按需加载。
 - 国际化使用英文展示文案即 key；`en-US` 不维护语言包，`zh-CN` / `zh-TW` 语言包通过 dynamic import 在首屏稳定/空闲后加载，不进入 App 主 chunk。
@@ -132,7 +132,8 @@ RPC 明细：
 - RoutePath 只有遇到路径未知地址时才动态加载 token metadata 解析逻辑，常规符号路径不拉取该 chunk。
 - TxToast 在出现链上交易通知后按需加载，不进入无交易的首屏。
 - RouteFi 高级路线详情弹层按需加载，`adapterData` decode 和详情 UI 不进入常规交易明细首屏路径。
-- 流动性撤出/领取操作卡按可管理仓位结果懒加载，避免进入 `/liquidity` 编排 chunk。
+- 流动性 V2/V3 池信息、用户仓位和 V3 owner scan 读取已改为 direct aggregate3 read plan，减少进入流动性页后的独立 `eth_call` 次数；撤出/领取操作卡按可管理仓位结果懒加载，避免进入 `/liquidity` 编排 chunk。
+- `LiquidityPage` 已拆出表单状态、V3 range state、链上 action handlers 和 `ManageLiquidityPanel`，页面文件只保留主要编排；下一步若继续压缩可优先抽离 V3 价格/区间派生 view-model。
 - 询价轮询按 1500ms 间隔运行，且只在页面可见、输入有效、状态满足时启用，避免后台浪费请求；当前 dev/build 高频路径由 mode direct aggregate3 编排，RouteFi amount-refresh 将 Handler 当前价与 RouteFi quote 合并为一次普通 `aggregate3`；授权读取使用 allowance readiness cache，approve receipt 确认后乐观写入 max allowance；交易后 hash/receipt 通过 1500ms debounce 合并为一次 `post-tx-refresh` aggregate3。
 - Swap 当前选择余额和关闭“节省 Gas”时的主动授权预检只作为 `swap-refresh` dirty 子任务执行；effect 只标记 key，不在 0ms 立即发链上请求，同一 key 在 1500ms tick 执行一次后不重复轮询。
 - 普通 Multicall3 读队列保留 16ms 合批窗口；这是 RPC 合并窗口，不是业务刷新周期，用来把同一 `swap-refresh` 周期内的 RouteFi quote、Handler 当前价、allowance / balance dirty item 合并为尽量少的 `aggregate3`。

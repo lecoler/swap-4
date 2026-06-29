@@ -22,13 +22,32 @@ import { buildRouteFiAmountRefreshPlan } from '../modes/routefi/routefi-amount-r
 import type { QuoteRate } from '../quote/quote-estimate';
 import { buildQuoteRate } from '../quote/quote-estimate';
 import { setCachedPreview } from '../quote/quote-cache';
-import { previewInput, previewOutput, resolveQuoteReadyStatus, isAbortError, isInternalSwapMode, buildKnownHandlerPoolKinds, buildSwapAsyncContext, sameSwapAsyncContext, sameSwapTokenAccountContext } from './swap-page-helpers';
+import { previewInput, previewOutput } from './swap-display-helpers';
+import {
+  buildKnownHandlerPoolKinds,
+  buildSwapAsyncContext,
+  isAbortError,
+  isInternalSwapMode,
+  resolveQuoteReadyStatus,
+  sameSwapAsyncContext,
+  sameSwapTokenAccountContext,
+} from './swap-page-helpers';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import type { SwapStatus } from '../tx/swap-machine';
 import { loadInternalMode } from './internal-mode-loaders';
 import type { InternalModeInitState, SwapAsyncContext, SwapPairBalanceResult } from './swap-page-types';
 
 const handlerPriceClient = new HandlerTokenPriceClient();
+
+let finalQuoteRuntimePromise: Promise<typeof import('./swap-final-quote-runtime')> | undefined;
+
+function loadFinalQuoteRuntime() {
+  finalQuoteRuntimePromise ??= import('./swap-final-quote-runtime').catch((error) => {
+    finalQuoteRuntimePromise = undefined;
+    throw error;
+  });
+  return finalQuoteRuntimePromise;
+}
 
 async function readSwapPairBalances(input: {
   wallet: WalletState;
@@ -63,15 +82,6 @@ async function readSwapPairBalances(input: {
   }
 }
 
-export interface BuildFinalQuoteForSourceInput {
-  chainId: number;
-  quote: QuoteResult;
-  inputToken: Token;
-  outputToken: Token;
-  account: `0x${string}`;
-  routeFiExecutionMode?: RouteFiExecutionMode;
-}
-
 export interface SwapRefreshEffectInput {
   activePriceTokens: Token[];
   activeSwapMode: SwapMode;
@@ -104,7 +114,6 @@ export interface SwapRefreshEffectInput {
   pendingSwapRefreshRunKeyRef: { current: string };
   readinessPrecheckKeyRef: { current: string };
   swapRefreshHandleRef: { current: RefreshTaskHandle | null };
-  buildFinalQuoteForSource: (input: BuildFinalQuoteForSourceInput) => Promise<FinalQuote>;
   setCurrentQuoteKey: Dispatch<StateUpdater<string>>;
   setError: Dispatch<StateUpdater<string>>;
   setEstimatedQuoteActive: Dispatch<StateUpdater<boolean>>;
@@ -155,7 +164,7 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
         setCachedPrices(input.tokenPriceKey, nextPrices);
         input.setPrices(nextPrices);
       } catch {
-        // USD 价格只用于展示，刷新失败保持旧值，避免扰动交易主流程。
+        // USD 价格只用于展示，刷新失败保持当前值，避免扰动交易主流程。
       }
     };
 
@@ -354,7 +363,8 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
         account: input.wallet.account,
       });
       try {
-        const nextFinalQuote = await input.buildFinalQuoteForSource({
+        const { buildFinalQuoteForSource } = await loadFinalQuoteRuntime();
+        const nextFinalQuote = await buildFinalQuoteForSource({
           chainId: input.chainId,
           quote: input.quoteResult,
           inputToken: input.tokenIn,
@@ -364,7 +374,7 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
         });
         if (control.isStopped() || input.readinessPrecheckKeyRef.current !== input.readinessPrecheckKey) return;
         if (!sameSwapAsyncContext(readinessContext, input.latestSwapAsyncContextRef.current)) {
-          // 输入、代币或钱包已变化时释放本次 dirty key，避免旧预检占住新上下文的重试机会。
+          // 输入、代币或钱包已变化时释放本次 dirty key，避免过期预检占住新上下文的重试机会。
           if (input.readinessPrecheckKeyRef.current === input.readinessPrecheckKey) input.readinessPrecheckKeyRef.current = '';
           return;
         }
