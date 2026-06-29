@@ -76,6 +76,7 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
     if (input.handlerTaxRunKeyRef.current === taxRunKey) return undefined;
 
     let cancelled = false;
+    let completed = false;
     input.handlerTaxRunKeyRef.current = taxRunKey;
     input.setHandlerTaxLoading(true);
 
@@ -101,6 +102,7 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
           input.setHandlerTaxDetails(failedHandlerTaxResult());
         })
         .finally(() => {
+          completed = true;
           if (!cancelled) input.setHandlerTaxLoading(false);
         });
     }, 300);
@@ -108,6 +110,9 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
     return () => {
       cancelled = true;
       window.clearTimeout(timeout);
+      if (!completed && input.handlerTaxRunKeyRef.current === taxRunKey) {
+        input.handlerTaxRunKeyRef.current = '';
+      }
     };
   }, [
     input.chainId,

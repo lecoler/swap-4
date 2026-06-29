@@ -1,0 +1,108 @@
+import { render, screen } from '@testing-library/preact';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useMemo, useRef, useState } from 'preact/hooks';
+import type { HandlerTaxResult } from '../../src/domains/handler/handler-tax';
+import type { QuoteResult } from '../../src/domains/quotes/quote-source';
+import type { Token } from '../../src/domains/routefi/types';
+import { useHandlerTaxEffect } from '../../src/features/swap/page/use-handler-tax-effect';
+
+const bnb: Token = {
+  chainId: 56,
+  address: '0x0000000000000000000000000000000000000000',
+  symbol: 'BNB',
+  name: 'BNB',
+  decimals: 18,
+};
+
+const usdt: Token = {
+  chainId: 56,
+  address: '0x55d398326f99059ff775485246999027b3197955',
+  symbol: 'USDT',
+  name: 'Tether USD',
+  decimals: 18,
+};
+
+function HandlerTaxHarness(props: { quoteNonce: number }) {
+  const [loading, setLoading] = useState(false);
+  const [details, setDetails] = useState<HandlerTaxResult | null>(null);
+  const runKeyRef = useRef('');
+  const quoteResult = useMemo<QuoteResult>(
+    () => ({
+      sourceId: 'routefi',
+      requestKey: 'quote-key',
+      inputAmount: '1000000000000000000',
+      outputAmount: '300000000000000000000',
+      routeLabel: 'RouteFi',
+      routeTokens: [bnb.address, usdt.address],
+      raw: { quoteNonce: props.quoteNonce },
+    }),
+    [props.quoteNonce],
+  );
+
+  useHandlerTaxEffect({
+    chainId: 56,
+    currentQuoteKey: 'quote-key',
+    handlerTaxRunKeyRef: runKeyRef,
+    hasActiveAmount: true,
+    isPreviewFresh: true,
+    quoteResult,
+    selectionTaxExpectedOutByToken: {},
+    selectionTaxExpectedOutKey: '',
+    selectionTaxExpectedOutReadyKey: '',
+    tokenIn: bnb,
+    tokenOut: usdt,
+    wallet: {
+      walletId: 'metamask',
+      account: '0x1111111111111111111111111111111111111111',
+      chainId: 56,
+      provider: { request: vi.fn() },
+    },
+    setHandlerTaxDetails: setDetails,
+    setHandlerTaxLoading: setLoading,
+  });
+
+  return (
+    <div>
+      <span data-testid="tax-loading">{String(loading)}</span>
+      <span data-testid="tax-status">{details?.status ?? 'none'}</span>
+    </div>
+  );
+}
+
+async function flushEffects() {
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
+
+describe('useHandlerTaxEffect', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('does not leave tax loading stuck when the same run key is cancelled before debounce fires', async () => {
+    const { rerender } = render(<HandlerTaxHarness quoteNonce={1} />);
+    await flushEffects();
+
+    expect(screen.getByTestId('tax-loading').textContent).toBe('true');
+
+    rerender(<HandlerTaxHarness quoteNonce={2} />);
+    await flushEffects();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+      await vi.dynamicImportSettled();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('tax-loading').textContent).toBe('false');
+    expect(screen.getByTestId('tax-status').textContent).toBe('success');
+  });
+});

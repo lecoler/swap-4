@@ -6,7 +6,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| 无 | - | 当前没有已确认要立即执行的计划。 |
+| `2026-06-29-w-first-screen-abi-runtime-trim.md` | 待执行 | 首屏 App chunk 继续减重：拆分 Handler / FourMeme / OpenFour / Flap ABI，避免测税和内盘 helper ABI 进入首屏主包；后续将 quote registry runtime 化，并新增首屏 runtime 边界扫描。 |
 
 ## 已完成 / 废弃归档计划
 
