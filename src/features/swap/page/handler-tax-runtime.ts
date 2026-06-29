@@ -56,13 +56,16 @@ export async function loadRouteFiPairHandlerTax(input: RouteFiPairHandlerTaxInpu
   const targetTokens = uniqueRouteFiHandlerTaxTokens([input.tokenIn, input.tokenOut]);
   const taxExpectedOutReady = input.selectionTaxExpectedOutReadyKey === input.selectionTaxExpectedOutKey;
   if (targetTokens.length && !taxExpectedOutReady) return undefined;
+  const targetTokensWithExpectedOut = taxExpectedOutReady
+    ? targetTokens.filter((token) => (input.buyExpectedOutByToken?.[token.address.toLowerCase()] ?? 0n) > 0n)
+    : targetTokens;
 
-  const batchTaxPromise = targetTokens.length
+  const batchTaxPromise = targetTokensWithExpectedOut.length
     ? simulateHandlerTokenTaxes({
         chainId: input.chainId,
         tokenIn: input.tokenIn,
         tokenOut: input.tokenOut,
-        targetTokens,
+        targetTokens: targetTokensWithExpectedOut,
         account: input.account,
         buyExpectedOutByToken: taxExpectedOutReady ? input.buyExpectedOutByToken : undefined,
       })

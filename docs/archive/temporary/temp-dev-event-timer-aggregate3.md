@@ -71,7 +71,7 @@
 | `openfour:init` | direct `executeAggregateReadPlan()` | selection 确认为 OpenFour 后 | `tokens(mainToken)` + `tokenPhase()` + `getCurveLiquiditySnapshot(mainToken)` + 可选 ERC20 `allowance(owner, openFourContract)` |
 | `openfour:amount-refresh` | direct `executeAggregateReadPlan()` | OpenFour init 完成且有金额，swap-refresh tick | snapshot + `estimateBuyByBudget` / `estimateBuy` / `estimateSell`；sell exactOut 只读 snapshot，本地按 `lastPrice` 反推，`lastPrice <= 0` 按 0 |
 | `post-tx-refresh` | direct `executeAggregateReadPlan()` | swap hash/receipt 后 1500ms debounce 合并触发 | 余额 `balanceOf/getEthBalance` + 可选 `handler.price`；不读 quote 或 allowance |
-| Handler 测税 | `valueMulticall()` -> `aggregate3Value` | RouteFi quote 稳定且 tax expectedOut ready 后 | Handler `simulateTokenTaxes`，显式 `0.001 BNB` value；内盘不跑 |
+| Handler 测税 | `valueMulticall()` -> `aggregate3Value` | `routefi:init` 的 tax expectedOut ready 后；不依赖用户输入金额 | Handler `simulateTokenTaxes`，显式 `0.001 BNB` value；内盘不跑；常用/排除 token 默认 0% |
 | allowance readiness | 独立缓存 + `queueReadMulticall()` fallback | RouteFi final quote / 内盘 final quote 判断授权时 | 按 `{ chainId, owner, token, spender }` 读一次并缓存；missing/failed/stale 立即触发一次去重补查；approve 成功后乐观写 `uint256.max` |
 
 ## Swap RPC 调用事件清单
@@ -93,7 +93,7 @@
 | OpenFour 初始化 | selection 确认为 OpenFour | 一次 `openfour:init` aggregate3 | runtime、phase、snapshot、可选 allowance | 已合并 |
 | OpenFour 金额刷新 | OpenFour init 完成且有金额 | 一次 `openfour:amount-refresh` aggregate3 | snapshot + estimator；sell exactOut 本地反推 | 已合并 |
 | Native wrap | selection 先判定 native-wrap | selection 只读余额/metadata；金额 quote 走本地 NativeWrap source | 避免 RouteFi/allowance | 当前仍复用 `swap-refresh` 调度，本地 quote 不产生合约 RPC；价格展示仍可能走 Handler price |
-| Handler 测税 | RouteFi quote 稳定后 300ms | `simulateTokenTaxes` via `aggregate3Value` | 展示买/卖/转税 | 保留，仅 RouteFi |
+| Handler 测税 | `routefi:init` 的 `handler.taxExpectedOut.*` 成功后 | `simulateTokenTaxes` via `aggregate3Value` | 展示买/卖/转税；自动滑点复用 | 保留，仅 RouteFi；输入金额不再作为非常用 token 测税前置条件 |
 | 授权预检 / final quote | `previewReady` 或点击提交 | allowance cache，缺失时单次 fallback 读取 | 判断 approve | 已加 readiness cache；输入金额变化复用缓存值 |
 | Approve 提交 | 需要授权时 | 钱包 `sendTransaction` + receipt polling | 发授权 | 必要钱包 RPC；receipt 成功后写 `uint256.max` cache，不主动复查 |
 | Swap 提交 | `readyToSwap` 或 final no approve | 钱包 `sendTransaction` / `wallet_sendCalls` + receipt/status polling | 发交易 | 必要钱包 RPC |

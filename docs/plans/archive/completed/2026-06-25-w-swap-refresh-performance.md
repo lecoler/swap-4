@@ -2,6 +2,8 @@
 
 **Status:** 已执行完成（2026-06-25）。已落地全局调度器、Handler 池子类型/测税去 TTL、内盘 resolver 池子判断去 TTL、RouteFi/Handler 普通读取的 Multicall3 队列、Handler `aggregate3Value` 批量测税、主题适配 tax UI、启动一次性多 RPC 测速、gas/fee idle 预热、SwapPage `swap-refresh` 单任务、交易后 `post-tx-refresh` 触发余额与非公用 token 当前价刷新、selection 阶段非常用 token 池子类型、seed 预询价、缺失 metadata 和测税前置 quote 同一 idle 入口预热；Swap 高频 Handler 当前价在非常用 token pool kind 未预热且 source 未确认时会延后刷新，避免反复触发价格客户端内部池子类型 fallback 检测；关闭“节省 Gas”时的 RouteFi/内盘主动授权预检和当前选择余额读取已作为 `swap-refresh` dirty 子任务按 key 执行一次；approve receipt 确认后会重新构造 final quote 复查 allowance，并在复查成功时使用 no-approval final quote 进入确认交易。
 
+**Superseded Note (2026-06-29):** 本计划正文中“RouteFi quote 稳定后触发测税”的旧口径已被后续修正。最新规则是：`routefi:init` 合并 `0.001 BNB -> token` 测税前置 quote，前置 quote ready 后立即通过 `aggregate3Value` 触发 `simulateTokenTaxes`；用户输入金额不再作为非常用 RouteFi token 测税的前置条件。
+
 **Goal:** 将 Swap 询价、Handler 当前价、Handler 测税、余额等刷新类任务收敛到一个全局调度器；用 Multicall3 合并已验证可 `eth_call` 的合约读/模拟读，包含普通 `aggregate3` 和带 value 的 `aggregate3Value`，减少节点实际 call 次数；同时明确 seed 预询价、内盘测税和 tax UI 的刷新策略，为后续多 RPC 节点接入预留入口。
 
 **Implementation Record (2026-06-25):**

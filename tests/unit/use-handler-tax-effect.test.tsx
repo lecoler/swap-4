@@ -41,6 +41,7 @@ function HandlerTaxHarness(props: { quoteNonce: number }) {
   );
 
   useHandlerTaxEffect({
+    activeSwapMode: 'routefi',
     chainId: 56,
     currentQuoteKey: 'quote-key',
     handlerTaxRunKeyRef: runKeyRef,

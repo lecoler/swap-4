@@ -8,6 +8,8 @@
 
 **Tech Stack:** Preact、TypeScript、Vite dynamic import、Vitest、Playwright first-screen measurement、viem、Multicall3 aggregate3、pnpm。
 
+**Superseded Note (2026-06-29):** 本计划中“Handler tax 只在 RouteFi quote ready 且有输入金额时加载”的执行口径已被后续修正。最新规则是：`routefi:init` 的 `tax expectedOut` ready 后立即按需加载 Handler tax runtime 并触发 `simulateTokenTaxes`，不等待用户输入金额；首屏仍通过 selection delayed idle 与 dynamic import 保持按需加载。
+
 ---
 
 ## 执行结果

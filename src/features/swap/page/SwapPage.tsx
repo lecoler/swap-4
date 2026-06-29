@@ -446,6 +446,7 @@ export function SwapPage(props: SwapPageProps) {
   });
 
   useHandlerTaxEffect({
+    activeSwapMode,
     chainId,
     currentQuoteKey,
     handlerTaxRunKeyRef,
@@ -559,7 +560,7 @@ export function SwapPage(props: SwapPageProps) {
     selectionPoolTypeKey,
     selectionTaxExpectedOutKey,
     balanceDirtyKey,
-    slippageBps: effectiveSlippageBps,
+    slippageBps: manualSlippageBps,
     activeAmountRef,
     balanceDirtyKeyRef,
     setActiveSwapMode,

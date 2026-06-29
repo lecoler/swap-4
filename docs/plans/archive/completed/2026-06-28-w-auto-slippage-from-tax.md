@@ -8,6 +8,8 @@
 
 **Tech Stack:** Preact、TypeScript、Vite、Vitest、现有 `SwapSettingsDialog` / `QuoteDetails` / Handler tax runtime / i18n。
 
+**Superseded Note (2026-06-29):** 本计划中“当前 Handler 测税通常依赖有效 quote / 如果没有 quote 就没有测税”的边界已被后续修正。最新规则是：RouteFi 非常用 token 的 Handler 测税在 `routefi:init` 的 `tax expectedOut` ready 后触发，不依赖用户输入金额；自动滑点优先消费该预热结果。无可用测税结果时仍继续使用手动滑点兜底。
+
 ---
 
 ## 需求确认

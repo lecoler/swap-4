@@ -846,6 +846,7 @@ describe('SwapPage quote timing', () => {
     await flushDynamicImports();
     await advanceTimersAndFlush(250);
     await flushDynamicImports();
+    await flushEffects();
 
     expect(handlerTaxMock.simulateBatch).toHaveBeenCalled();
     expect(container.textContent).toContain('6%（自动）');
@@ -1322,6 +1323,44 @@ describe('SwapPage quote timing', () => {
         },
       }),
     );
+  });
+
+  it('runs Handler tax simulation after RouteFi init before the user enters an amount', async () => {
+    saveCustomToken(taxedToken);
+    storeTokenSelection(56, bnb, taxedToken, localStorage);
+    const fetcher = createFetchMock([bnb, taxedToken]);
+    const idleCallbacks: IdleRequestCallback[] = [];
+    const requestIdleCallback = vi.fn((callback: IdleRequestCallback) => {
+      idleCallbacks.push(callback);
+      return idleCallbacks.length;
+    });
+    vi.stubGlobal('requestIdleCallback', requestIdleCallback);
+    vi.stubGlobal('cancelIdleCallback', vi.fn());
+    vi.stubGlobal('fetch', fetcher);
+
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    expect(requestIdleCallback).toHaveBeenCalled();
+
+    await drainIdleCallbacks(idleCallbacks);
+    await flushEffects();
+    await flushDynamicImports();
+
+    expect(handlerTaxMock.simulateBatch).toHaveBeenCalledOnce();
+    expect(handlerTaxMock.simulateBatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        buyExpectedOutByToken: {
+          [taxedToken.address.toLowerCase()]: 1000n,
+        },
+      }),
+    );
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(250);
+    await advanceTimersAndFlush(350);
+    await flushDynamicImports();
+
+    expect(handlerTaxMock.simulateBatch).toHaveBeenCalledOnce();
   });
 
   it('enables Handler price refresh only after selected pool kinds or confirmed source are available', () => {
