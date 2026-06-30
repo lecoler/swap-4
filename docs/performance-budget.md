@@ -13,19 +13,21 @@
 | `dist/index.html` | 0.31KB | 静态入口 HTML |
 | `assets/index-*.css` | 10.94KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk |
 | `assets/index-*.js` | 6.41KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 116.32KB | 主应用逻辑；minified 369.56KB，仍触发 Vite 350KB 单 chunk 警告；Handler / 内盘 ABI 按调用路径拆分，quote registry runtime 化，runtime-only symbol 已不进入 App chunk |
+| `assets/App-*.js` | 114.17KB | 主应用逻辑；minified 362.83KB，仍触发 Vite 350KB 单 chunk 警告；交易历史、交易后刷新、Handler / 内盘 ABI、quote registry 均已按需 runtime 化，runtime-only symbol 已不进入 App chunk |
 | `assets/wallet-session-runtime-*.js` | 1.14KB | 钱包 provider 发现、连接恢复和链切换 runtime；有保存钱包或用户打开钱包弹层时按需加载 |
 | `assets/rpc-selection-runtime-*.js` | 0.13KB | 内置 RPC 节点测速入口；无保存钱包冷启动延后到 idle，有保存钱包恢复时再立即加载 |
 | `assets/wallet-client-*.js` | 5.49KB | 钱包 client 与 viem client 构造逻辑，提交交易时按需加载 |
 | `assets/internal-public-client-*.js` | 0.10KB | 内盘 public client 轻量包装，内盘 resolver/source 需要时按需加载 |
 | `assets/transactions-*.js` | 0.69KB | swap 交易提交入口 |
 | `assets/TxToast-*.js` | 0.68KB | 全局链上交易提示，出现交易通知后按需加载 |
+| `assets/trade-history-runtime-*.js` | 0.34KB | 交易历史读写 runtime，打开历史弹层、清空历史或写入交易记录时按需加载 |
 | `assets/final-quote-*.js` | 0.92KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前或非批量授权预检时动态加载 |
 | `assets/native-wrap-final-quote-*.js` | 0.54KB | Native/Wrapped Native `deposit()` / `withdraw(uint256)` 交易构造，提交时按需加载 |
 | `assets/swap-submit-runtime-*.js` | 2.33KB | Swap 提交编排 runtime，点击/预检提交时按需加载；final quote builder 和 quote registry 已从 SwapPage 静态依赖图移出 |
-| `assets/handler-tax-runtime-*.js` | 2.03KB | Handler tax effect 与 `simulateTokenTaxes` runtime，进入税费检测条件后按需加载；Handler ABI 已按 detect / price / tax / expected-out 拆分 |
-| `assets/selection-orchestrator-runtime-*.js` | 2.10KB | 选币总事件 runtime，首屏 idle 或选币后按需加载 |
-| `assets/swap-refresh-runtime-*.js` | 2.74KB | `swap-refresh` 高频刷新 runtime，输入金额或 dirty 子任务触发后按需加载；quote registry 仅在 fallback quote refresh 时通过 runtime getter 创建 |
+| `assets/handler-tax-runtime-*.js` | 2.04KB | Handler tax effect 与 `simulateTokenTaxes` runtime，进入税费检测条件后按需加载；Handler ABI 已按 detect / price / tax / expected-out 拆分 |
+| `assets/selection-orchestrator-runtime-*.js` | 2.23KB | 选币总事件 runtime，首屏 idle 或选币后按需加载 |
+| `assets/swap-refresh-runtime-*.js` | 2.84KB | `swap-refresh` 高频刷新 runtime，输入金额或 dirty 子任务触发后按需加载；quote registry 仅在 fallback quote refresh 时通过 runtime getter 创建 |
+| `assets/post-tx-refresh-runtime-*.js` | 0.82KB | 交易 hash / receipt 后的余额和可选当前价刷新 runtime，交易后通过 1500ms debounce 按需加载并合并执行 |
 | `assets/zh-CN-*.js` / `assets/zh-TW-*.js` | 8.02KB / 8.01KB | 非英文语言包；英文文案即 key，无 `en-US` 语言包，目标语言在首屏稳定/空闲后按需加载 |
 | `assets/token-balances-*.js` | 0.52KB | 钱包余额缓存与批量读取调度，按需加载 |
 | `assets/balances-*.js` | 0.84KB | 钱包余额链上读取，按需加载 |
@@ -54,7 +56,7 @@
 | `assets/uniswap-v3-adapter-*.js` | 0.39KB | Uniswap V3 adapter 入口，按需加载 |
 | `assets/v2-adapter-base-*.js` | 2.10KB | 流动性 V2 adapter 基础逻辑，按需加载；池信息和用户仓位读取已通过 direct aggregate3 合批 |
 | `assets/v3-adapter-base-*.js` | 3.59KB | 流动性 V3 adapter 基础逻辑，按需加载；池信息、显式 position 和 owner scan 已通过 direct aggregate3 合批 |
-| `assets/LiquidityPage-*.js` | 14.20KB | 流动性页面编排，按路由加载；表单状态、V3 range state、动作 handler 和管理面板已拆出，仍低于 15KB 预算线 |
+| `assets/LiquidityPage-*.js` | 14.28KB | 流动性页面编排，按路由加载；表单状态、V3 range state、动作 handler 和管理面板已拆出，仍低于 15KB 预算线 |
 | `assets/LiquidityPage-*.css` | 3.19KB | 流动性页面专属样式，进入 `/liquidity` 路由后再加载 |
 | `assets/AddLiquidityPanel-*.js` | 3.22KB | 添加流动性表单与 V3 简化区间 UI，进入添加 tab 后加载 |
 | `assets/RemoveLiquidityCard-*.js` | 1.18KB | 撤出流动性、领取收益和移除比例 UI，查到可管理仓位后加载 |
@@ -79,13 +81,13 @@ pnpm run measure:first-screen
 
 | Profile | Heading visible | FCP | Load | 3 秒内 BSC RPC | 500ms 内 BSC RPC | 横向溢出 |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| desktop | 77ms | 76ms | 77ms | 2 | 0 | 否 |
-| mobile | 82ms | 80ms | 82ms | 2 | 0 | 否 |
+| desktop | 67ms | 64ms | 68ms | 2 | 0 | 否 |
+| mobile | 66ms | 72ms | 66ms | 2 | 0 | 否 |
 
 RPC 明细：
 
-- desktop：`eth_chainId` + `eth_blockNumber` 888ms，`selection-orchestrator` aggregate3 896ms。
-- mobile：`eth_chainId` + `eth_blockNumber` 884ms，`selection-orchestrator` aggregate3 888ms。
+- desktop：`eth_chainId` + `eth_blockNumber` 867ms，`selection-orchestrator` aggregate3 880ms。
+- mobile：`eth_chainId` + `eth_blockNumber` 878ms，`selection-orchestrator` aggregate3 889ms。
 
 结论：无已保存钱包冷启动时，`rpc-selection` 和 `selection-orchestrator` 都已延后到首屏稳定后；首屏 500ms 内没有 BSC RPC。钱包 gas price 已归入 active wallet provider 上下文，无已连接钱包时不做首屏预热。
 
@@ -93,7 +95,7 @@ RPC 明细：
 
 | 项目 | 目标 | 当前状态 |
 | --- | ---: | --- |
-| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 116.32KB gzip；已低于 `<= 140KB` 第二阶段目标，距离 `<= 115KB` 首个 ABI runtime trim 目标还差约 1.32KB |
+| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 114.17KB gzip；已达成 `<= 115KB` final trim 目标 |
 | 初始 CSS | `<= 30KB gzip` | 通过 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
 | 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 14.20KB |
@@ -106,7 +108,7 @@ RPC 明细：
 ## 当前优化策略
 
 - 使用静态 HTML 构建，`vite.config.ts` 的 `base` 保持 `./`，方便静态部署。
-- 2026-06-30 已将 `pnpm run check:first-screen-runtime` 切为 strict 并接入 `pnpm run check`；最新扫描 `App` chunk 中 `simulateTokenTaxes`、`TaxSimulationResult`、`tryBuy`、`trySell`、`estimateBuyByBudget`、`estimateSell` 以及 RouteFi quote / swap diagnostic symbol 均为 `none`。
+- 2026-06-30 已将 `pnpm run check:first-screen-runtime` 切为 strict 并接入 `pnpm run check`；最新扫描 `App` chunk 中 `simulateTokenTaxes`、`TaxSimulationResult`、`tryBuy`、`trySell`、`estimateBuyByBudget`、`estimateSell`、`runPostTxAggregateRefresh`、交易历史存储实现细节以及 RouteFi quote / swap diagnostic symbol 均为 `none`。
 - Handler ABI 必须按调用路径维护：`handler-detect-abi.ts`、`handler-price-abi.ts`、`handler-tax-expected-out.ts`、`handler-tax-abi.ts`。RouteFi init 只能导入 expected-out 与 tax rules，不能静态导入 `simulateTokenTaxes` runtime。
 - 全局 CSS 入口已拆成 `tokens.css`、`base.css`、`primitives.css`、`components.css`、`utilities.css`；布局、间距、面板、卡片、字段、辅助文本等重复样式优先复用 `src/styles/primitives.css`，route-only 业务样式继续留在对应路由 CSS chunk。
 - 入口先做浏览器能力检测，不支持 `BigInt` 等 Web3 必需能力时不加载主应用。
@@ -115,6 +117,7 @@ RPC 明细：
 - FourMeme / OpenFour / Flap 内盘 resolver、source、mode builder 和交易构造使用动态 import，ABI 按 init / quote / trade 拆分；地址配置文件不得再导出宽 ABI，避免被首屏地址读取误带入 quote/trade ABI。
 - Swap 交易详情 `QuoteDetails` 在有金额或有详情数据时才按需加载，不进入无金额首屏主包。
 - Swap 提交、Handler tax effect、selection orchestrator runtime、swap-refresh runtime 和 quote registry runtime 已拆为按需 chunk；首屏 hook 只保留轻量生命周期壳，不静态拉入提交、测税、高频刷新和默认 QuoteSource registry。
+- 交易历史读写只在打开历史弹层、清空历史或写入交易记录时加载；交易后的余额/价格刷新只在 hash/receipt 后加载 `post-tx-refresh` runtime；gas speed 的 GWEI/WEI 转换使用本地轻量 helper，不再把 `viem` 数值格式化工具带入首屏。
 - 钱包 provider 发现、EIP-6963 刷新、连接恢复和 RPC 节点测速入口已拆为 App runtime chunk；无保存钱包冷启动不在 AppShell 初始化阶段静态拉入钱包/RPC 重逻辑。
 - GoPlus 风险客户端不在模块初始化时创建；只有非常用 ERC20 且风险 cache miss 时才动态加载 `goplus` chunk。
 - RouteFi Onchain final quote builder 使用动态 import，`SwapExecutor` calldata、ERC20 approve 编码和 allowance 检查只在提交前或关闭“节省 Gas”的授权预检时加载；allowance 读取默认进入 `queueReadMulticall`，仍按本次所需输入判断是否需要授权；`QuoteEngine` public client 的 viem HTTP transport 也通过动态 import 拆分。

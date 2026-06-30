@@ -6,12 +6,13 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-06-30-w-first-screen-final-trim.md` | 待执行 | 继续压缩首屏 `App` chunk，目标从约 116.4KB gzip 收敛到 `<=115KB gzip`，同时守住首屏 500ms BSC RPC 为 0 的边界。 |
+| 暂无 | - | 当前没有待执行计划。 |
 
 ## 已完成 / 废弃归档计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `archive/completed/2026-06-30-w-first-screen-final-trim.md` | 已执行完成 | 已将交易历史读写、交易后余额/价格刷新和 gas-speed GWEI/WEI 转换从首屏静态依赖中移出；新增 runtime 边界扫描项，`App` chunk 降至 114.17KB gzip，首屏 500ms 内 BSC RPC 继续为 0。 |
 | `archive/completed/2026-06-29-w-first-screen-abi-runtime-trim.md` | 已执行完成 | 已新增并 strict 化首屏 runtime 边界扫描；Handler / FourMeme / OpenFour / Flap ABI 按 detect/price/tax/init/quote/trade 等调用路径拆分；默认 QuoteSource registry 改为 runtime getter；删除 Swap 宽 helper 入口，App chunk 降至 116.32KB gzip，runtime-only / diagnostic symbol 均不在 App chunk。 |
 | `archive/completed/2026-06-29-w-performance-rpc-structure-follow-up.md` | 已执行完成 | 已继续收敛 Swap 首屏静态依赖，final quote 与 token list 进入 runtime；Liquidity V2/V3 池信息、仓位和 V3 owner scan 读取改为 direct aggregate3；`LiquidityPage` 拆出表单状态、V3 range state、action handlers 和管理面板；全局 CSS 拆为 tokens/base/primitives/components/utilities 层并补充 primitives；主动源码中的旧兼容误导性注释已清理。 |
 | `archive/completed/2026-06-28-w-auto-slippage-from-tax.md` | 已执行完成 | Swap 设置弹窗已新增“自动”滑点模式，手动预设调整为 `0.5% / 1% / 5%`；自动模式使用当前方向测税结果 + 1% 作为有效滑点，自动值不写入手动滑点缓存，Liquidity 页面不显示自动。 |
