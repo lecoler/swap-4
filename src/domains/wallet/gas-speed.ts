@@ -1,5 +1,3 @@
-import { formatGwei, parseGwei } from 'viem';
-
 export type GasSpeedKey = 'default' | 'lowest' | 'standard' | 'fast' | 'instant';
 
 export type FixedGasSpeedKey = Exclude<GasSpeedKey, 'default'>;
@@ -43,6 +41,7 @@ const fallbackGasSpeedPresets: readonly GasSpeedPreset[] = [
 
 // 后续拿到不同链的真实建议值后，只需要在这里按 chainId 覆盖固定档位。
 const gasSpeedPresetsByChain: Partial<Record<number, readonly GasSpeedPreset[]>> = {};
+const GWEI_WEI_SCALE = 1_000_000_000n;
 
 function resolveStorage(storage?: GasSpeedStorage): GasSpeedStorage | undefined {
   return storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
@@ -60,6 +59,22 @@ function getGasSpeedPresets(chainId: number): readonly GasSpeedPreset[] {
   return gasSpeedPresetsByChain[chainId] ?? fallbackGasSpeedPresets;
 }
 
+function parseGweiToWei(value: string): bigint {
+  const normalized = value.trim();
+  if (!/^\d+(?:\.\d{1,9})?$/.test(normalized)) {
+    throw new Error(`Invalid GWEI value: ${value}`);
+  }
+  const [whole, fraction = ''] = normalized.split('.');
+  return BigInt(whole) * GWEI_WEI_SCALE + BigInt(fraction.padEnd(9, '0'));
+}
+
+function formatWeiToGwei(value: bigint): string {
+  const whole = value / GWEI_WEI_SCALE;
+  const fraction = value % GWEI_WEI_SCALE;
+  if (fraction === 0n) return whole.toString();
+  return `${whole}.${fraction.toString().padStart(9, '0').replace(/0+$/, '')}`;
+}
+
 export function getStoredGasSpeedKey(chainId: number, storage?: Pick<Storage, 'getItem'>): GasSpeedKey {
   const targetStorage = storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
   const stored = targetStorage?.getItem(storageKey(chainId));
@@ -75,14 +90,14 @@ export function getGasSpeedOptions(chainId: number, defaultGasPriceWei?: string)
     key: DEFAULT_GAS_SPEED_KEY,
     labelKey: 'Default',
     gasPriceWei: defaultGasPriceWei,
-    valueGwei: defaultGasPriceWei ? formatGwei(BigInt(defaultGasPriceWei)) : undefined,
+    valueGwei: defaultGasPriceWei ? formatWeiToGwei(BigInt(defaultGasPriceWei)) : undefined,
   };
   const options = [
     defaultOption,
     ...getGasSpeedPresets(chainId).map((preset) => ({
       key: preset.key,
       labelKey: preset.labelKey,
-      gasPriceWei: parseGwei(preset.gwei).toString(),
+      gasPriceWei: parseGweiToWei(preset.gwei).toString(),
       valueGwei: preset.gwei,
     })),
   ];

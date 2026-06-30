@@ -2,17 +2,13 @@ import { useEffect, useRef } from 'preact/hooks';
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { Token } from '../../../domains/routefi/types';
-import { isCommonToken } from '../../../domains/tokens/common-tokens';
 import { notifyTxFailed, notifyTxSuccess } from '../../../domains/tx/tx-notifications';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
-import { setCachedPrices } from '../../../domains/market/price-cache';
-import { buildTokenPricePollingCacheKey } from '../../../hooks/useTokenPricePolling';
 import { globalRefreshScheduler } from '../../../shared/scheduler/global-refresh-scheduler';
-import { runPostTxAggregateRefresh } from '../orchestration/post-tx-refresh';
-import { sameTokenAddress } from './swap-address-helpers';
-import { buildKnownHandlerPoolKinds } from './swap-tax-token-helpers';
 import { POST_TX_REFRESH_INTERVAL_MS } from './swap-page-constants';
 import type { PostTxRefreshSnapshot, SwapPairBalanceResult } from './swap-page-types';
+
+const loadPostTxRefreshRuntime = () => import('./post-tx-refresh-runtime');
 
 export function usePostTxRefresh(input: {
   chainId: number;
@@ -43,32 +39,17 @@ export function usePostTxRefresh(input: {
       if (!snapshot) return;
       const latest = inputRef.current;
 
-      const sameSelection =
-        sameTokenAddress(snapshot.tokenIn?.address, latest.tokenIn?.address) &&
-        sameTokenAddress(snapshot.tokenOut?.address, latest.tokenOut?.address) &&
-        snapshot.wallet.account.toLowerCase() === latest.walletAccount?.toLowerCase();
-
       try {
-        const refreshed = await runPostTxAggregateRefresh({
+        const runtime = await loadPostTxRefreshRuntime();
+        await runtime.executePostTxRefresh({
           chainId: latest.chainId,
-          owner: snapshot.wallet.account,
-          tokenIn: snapshot.tokenIn,
-          tokenOut: snapshot.tokenOut,
-          poolKinds: snapshot.poolKinds,
+          walletAccount: latest.walletAccount,
+          snapshot,
+          tokenIn: latest.tokenIn,
+          tokenOut: latest.tokenOut,
+          onBalances: latest.onBalances,
+          onPrices: latest.onPrices,
         });
-        if (sameSelection) {
-          latest.onBalances({
-            payBalance: refreshed.payBalance,
-            receiveBalance: refreshed.receiveBalance,
-          });
-          const snapshotTokens = [snapshot.tokenIn, snapshot.tokenOut].filter((token): token is Token => Boolean(token));
-          const snapshotPriceTokens = snapshotTokens.filter((token) => !isCommonToken(token));
-          if (snapshotPriceTokens.length && Object.keys(refreshed.prices).length) {
-            const snapshotPriceKey = buildTokenPricePollingCacheKey(latest.chainId, snapshotPriceTokens, snapshot.poolKinds);
-            setCachedPrices(snapshotPriceKey, refreshed.prices);
-            latest.onPrices(refreshed.prices);
-          }
-        }
       } catch {
         // 交易后刷新失败时保持当前余额和价格；后续用户操作会重新触发 dirty 刷新。
       }
@@ -97,26 +78,30 @@ export function usePostTxRefresh(input: {
   const triggerPostTxRefresh = (activeWallet: WalletState, swapHash?: `0x${string}`, notificationId?: string) => {
     const latest = inputRef.current;
     const runRefresh = () => {
-      pendingRef.current = true;
-      snapshotRef.current = {
-        wallet: activeWallet,
-        tokenIn: latest.tokenIn,
-        tokenOut: latest.tokenOut,
-        poolKinds: buildKnownHandlerPoolKinds(
-          [latest.tokenIn, latest.tokenOut],
-          latest.quoteResult ?? latest.displayQuoteResult,
-          latest.selectionPoolKinds,
-        ),
-      };
-      if (debounceTimerRef.current !== undefined) {
-        window.clearTimeout(debounceTimerRef.current);
-      }
-      debounceTimerRef.current = window.setTimeout(() => {
-        debounceTimerRef.current = undefined;
-        const handle = handleRef.current;
-        if (handle) handle.runNow();
-        else latest.onFallbackBalanceRefresh();
-      }, POST_TX_REFRESH_INTERVAL_MS);
+      void loadPostTxRefreshRuntime()
+        .then((runtime) => {
+          pendingRef.current = true;
+          snapshotRef.current = runtime.buildPostTxRefreshSnapshot({
+            wallet: activeWallet,
+            tokenIn: latest.tokenIn,
+            tokenOut: latest.tokenOut,
+            quoteResult: latest.quoteResult,
+            displayQuoteResult: latest.displayQuoteResult,
+            selectionPoolKinds: latest.selectionPoolKinds,
+          });
+          if (debounceTimerRef.current !== undefined) {
+            window.clearTimeout(debounceTimerRef.current);
+          }
+          debounceTimerRef.current = window.setTimeout(() => {
+            debounceTimerRef.current = undefined;
+            const handle = handleRef.current;
+            if (handle) handle.runNow();
+            else latest.onFallbackBalanceRefresh();
+          }, POST_TX_REFRESH_INTERVAL_MS);
+        })
+        .catch(() => {
+          // Chunk 加载失败时保持当前余额和价格，避免交易后刷新造成未处理的 Promise rejection。
+        });
     };
 
     if (swapHash) {

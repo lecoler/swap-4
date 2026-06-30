@@ -12,6 +12,10 @@ const FORBIDDEN_SYMBOLS = [
   'trySell',
   'estimateBuyByBudget',
   'estimateSell',
+  'w:tx-history',
+  'tradeHistoryKey',
+  'MAX_HISTORY_RECORDS',
+  'runPostTxAggregateRefresh',
 ];
 
 const DIAGNOSTIC_SYMBOLS = [
