@@ -29,6 +29,17 @@ describe('custom token storage', () => {
     expect(getCustomTokens(1)).toEqual([]);
   });
 
+  it('uses the W storage namespace without reading legacy RouteFi custom token storage', () => {
+    localStorage.setItem('routefi.customTokens.v1', JSON.stringify({ 56: [token] }));
+
+    expect(getCustomTokens(56)).toEqual([]);
+
+    saveCustomToken(token);
+
+    expect(localStorage.getItem('w.customTokens.v1')).toContain('"CT"');
+    expect(localStorage.getItem('routefi.customTokens.v1')).toContain('"CT"');
+  });
+
   it('removes imported tokens', () => {
     saveCustomToken(token);
     removeCustomToken(56, token.address);

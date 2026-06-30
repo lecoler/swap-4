@@ -1,6 +1,6 @@
 import type { Token } from '../routefi/types';
 
-const STORAGE_KEY = 'routefi.customTokens.v1';
+const STORAGE_KEY = 'w.customTokens.v1';
 
 type StoredTokens = Record<string, Token[]>;
 
