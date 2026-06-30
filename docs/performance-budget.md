@@ -11,9 +11,9 @@
 | 产物 | gzip 体积 | 说明 |
 | --- | ---: | --- |
 | `dist/index.html` | 0.31KB | 静态入口 HTML |
-| `assets/index-*.css` | 10.94KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk |
-| `assets/index-*.js` | 6.41KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 114.17KB | 主应用逻辑；minified 362.83KB，仍触发 Vite 350KB 单 chunk 警告；交易历史、交易后刷新、Handler / 内盘 ABI、quote registry 均已按需 runtime 化，runtime-only symbol 已不进入 App chunk |
+| `assets/index-*.css` | 11.02KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk |
+| `assets/index-*.js` | 6.42KB | 运行时能力检测与应用入口 |
+| `assets/App-*.js` | 114.19KB | 主应用逻辑；minified 363.03KB，仍触发 Vite 350KB 单 chunk 警告；交易历史、交易后刷新、Handler / 内盘 ABI、quote registry 和 K 线数据层均已按需 runtime 化，runtime-only symbol 已不进入 App chunk |
 | `assets/wallet-session-runtime-*.js` | 1.14KB | 钱包 provider 发现、连接恢复和链切换 runtime；有保存钱包或用户打开钱包弹层时按需加载 |
 | `assets/rpc-selection-runtime-*.js` | 0.13KB | 内置 RPC 节点测速入口；无保存钱包冷启动延后到 idle，有保存钱包恢复时再立即加载 |
 | `assets/wallet-client-*.js` | 5.49KB | 钱包 client 与 viem client 构造逻辑，提交交易时按需加载 |
@@ -28,11 +28,11 @@
 | `assets/selection-orchestrator-runtime-*.js` | 2.23KB | 选币总事件 runtime，首屏 idle 或选币后按需加载 |
 | `assets/swap-refresh-runtime-*.js` | 2.84KB | `swap-refresh` 高频刷新 runtime，输入金额或 dirty 子任务触发后按需加载；quote registry 仅在 fallback quote refresh 时通过 runtime getter 创建 |
 | `assets/post-tx-refresh-runtime-*.js` | 0.82KB | 交易 hash / receipt 后的余额和可选当前价刷新 runtime，交易后通过 1500ms debounce 按需加载并合并执行 |
-| `assets/zh-CN-*.js` / `assets/zh-TW-*.js` | 8.02KB / 8.01KB | 非英文语言包；英文文案即 key，无 `en-US` 语言包，目标语言在首屏稳定/空闲后按需加载 |
+| `assets/zh-CN-*.js` / `assets/zh-TW-*.js` | 7.99KB / 7.99KB | 非英文语言包；英文文案即 key，无 `en-US` 语言包，目标语言在首屏稳定/空闲后按需加载 |
 | `assets/token-balances-*.js` | 0.52KB | 钱包余额缓存与批量读取调度，按需加载 |
 | `assets/balances-*.js` | 0.84KB | 钱包余额链上读取，按需加载 |
 | `assets/liquidity-transactions-*.js` | 0.72KB | 流动性交易提交入口，按需加载 |
-| `assets/SwapChartDialog-*.js` | 3.56KB | K 线弹层，按需加载 |
+| `assets/SwapChartDialog-*.js` | 3.53KB | K 线弹层，按需加载；打开后才请求 GeckoTerminal pools/OHLCV |
 | `assets/TradeHistoryDialog-*.js` | 1.05KB | 历史记录弹层，按需加载 |
 | `assets/TokenSelector-*.js` | 1.98KB | 选择代币弹层，按需加载 |
 | `assets/token-metadata-*.js` | 1.16KB | 路径未知地址的 token metadata 解析，RoutePath 需要时再加载 |
@@ -112,7 +112,7 @@ RPC 明细：
 - Handler ABI 必须按调用路径维护：`handler-detect-abi.ts`、`handler-price-abi.ts`、`handler-tax-expected-out.ts`、`handler-tax-abi.ts`。RouteFi init 只能导入 expected-out 与 tax rules，不能静态导入 `simulateTokenTaxes` runtime。
 - 全局 CSS 入口已拆成 `tokens.css`、`base.css`、`primitives.css`、`components.css`、`utilities.css`；布局、间距、面板、卡片、字段、辅助文本等重复样式优先复用 `src/styles/primitives.css`，route-only 业务样式继续留在对应路由 CSS chunk。
 - 入口先做浏览器能力检测，不支持 `BigInt` 等 Web3 必需能力时不加载主应用。
-- Token selector、设置、钱包详情、交易历史、K 线、风险详情等弹层按需加载。
+- Token selector、设置、钱包详情、交易历史、K 线、风险详情等弹层按需加载；K 线数据层不进入 `App` chunk。
 - 国际化使用英文展示文案即 key；`en-US` 不维护语言包，`zh-CN` / `zh-TW` 语言包通过 dynamic import 在首屏稳定/空闲后加载，不进入 App 主 chunk。
 - FourMeme / OpenFour / Flap 内盘 resolver、source、mode builder 和交易构造使用动态 import，ABI 按 init / quote / trade 拆分；地址配置文件不得再导出宽 ABI，避免被首屏地址读取误带入 quote/trade ABI。
 - Swap 交易详情 `QuoteDetails` 在有金额或有详情数据时才按需加载，不进入无金额首屏主包。
@@ -126,7 +126,7 @@ RPC 明细：
 - 流动性添加 tab 的 `AddLiquidityPanel` 使用动态 import，管理 tab 首次打开不加载 V3 添加表单和简化区间 UI。
 - V3 总预算/双币数量自动拆分与 TickMath 拆成 `v3-auto-amounts`、`ticks` 按需 chunk，只有用户输入 V3 金额或协议 adapter 需要时加载。
 - Logo、钱包图标、余额图标、历史图标等资源使用本地小文件，不把大图或 Base64 直接打入首屏 JS。
-- Swap 当前 USD 价使用 Handler `getTokenPrices(PriceRequest[])` 批量 `eth_call`；K 线仍可使用 GeckoTerminal/MuskSwap 数据源；GoPlus 风险使用内存缓存，均不阻塞首屏。
+- Swap 当前 USD 价使用 Handler `getTokenPrices(PriceRequest[])` 批量 `eth_call`；K 线仅在弹层打开后使用 GeckoTerminal pools/OHLCV，不参与首屏和 swap-refresh；GoPlus 风险使用内存缓存，均不阻塞首屏。
 - Swap 无金额输入时的现价只读取内存缓存，不请求 Handler，也不做 1500ms 现价轮询；输入金额后当前价跟随 `swap-refresh` 批次按 1500ms 间隔刷新，不单独抢跑 Handler 现价请求。
 - Handler tax 检测不做后台固定轮询，也不做 TTL cache；RouteFi mode init 通过 `routefi:init` 合并 seed quote 与上下币非常用 token 的 `0.001 BNB -> token` 测税前置 quote，前置 quote ready 后立即通过 `aggregate3Value` 调 `simulateTokenTaxes`，不等待用户输入金额；转账税探针必须显式使用非 dead 的普通地址，避免销毁地址免税导致低估；常用代币买/卖/转账默认 `0%`，失败只影响交易详情参考展示。
 - Handler 池子类型不做 TTL cache；首屏 idle、选币或导入自定义代币后，只对上下币非常用 token 条件触发一次，常用代币不参与内盘判断，但不破坏私募币自动校正和退出内盘模式。

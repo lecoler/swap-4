@@ -38,9 +38,9 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 交易提交 | 普通兑换已本地构造 `SwapExecutor` calldata，默认 RouteFi exact input 走 `swapExactInputWithRoute`，开启“极速模式”后 RouteFi exact input 走 `swapBestExactInput` 并由合约交易内重选当前最优路线；exact output 仍走 `swapExactOutputWithRoute`；ERC20 授权 spender 为 `SwapExecutor`，allowance 读取默认进入 Multicall3 队列，按本次所需输入判断是否需要授权，不足时授权 `uint256.max`；approve receipt 确认后会重新构造 final quote 复查 allowance，复查成功时把 no-approval final quote 写回并进入确认交易，写回前会校验最新 quote/token/account 上下文，避免过期授权结果覆盖用户新输入；内盘 ERC20 授权同样按所需输入判断并对内盘合约授权 `uint256.max`；`native <-> wrappedNative` 使用标准 WETH9 `deposit()` / `withdraw(uint256)` 单笔交易且不需要授权，提交按钮固定显示 `Swap`；Swap 提交后会清空输入和过期报价，hash 返回时刷新一次余额，receipt 确认后再刷新一次余额，余额读取优先用 Multicall3 批量读取上下币并在失败时回退单读；全局上链提示从“已提交”更新为“成功/失败”；Swap 主按钮下方不再重复展示局部 hash 提示；继续复用 gas 档位、区块浏览器跳转、全局链上交易提示和 EIP-5792 批量路径 |
 | 交易历史 | 已实现本地历史弹层，覆盖 Swap、授权、批量交易、流动性添加/撤出/领取/清理等链上请求和 hash 跳转；可识别的 DEX 类型显示为图标，非 DEX 文案回退文本 |
 | EIP-5792 | 已实现钱包能力判断；“节省 Gas”开启且钱包支持时批量交易并应用 gas 档位，不支持或关闭时拆分授权/交易；关闭“节省 Gas”时会在报价确认后预检授权，需授权则主动显示授权按钮 |
-| K 线 | 已实现 K 线弹层、输入/输出代币切换、通用 K 线数据 hook、坐标和价格展示 |
+| K 线 | 已实现 K 线弹层、输入/输出代币切换、坐标和价格展示；弹层点击后按需加载，数据源仅 GeckoTerminal，池子只由当前选择的两个 token 地址发现；未找到池子显示“暂未找到该交易对池子” |
 | 询价架构 | 已实现 `QuoteSource`、registry、`native-wrap` source、RouteFi Onchain source、Four/OpenFour/Flap lazy source；RouteFi source 使用 `QuoteEngine` static call，按 `protocolType` 输出每跳 DEX 标签，交易明细通过兑换路径箭头仅显示 DEX 图标，final quote 使用本地 `SwapExecutor` 交易构造；极速模式不会跳过询价，只改变 RouteFi exact input 的最终执行函数；FourMeme 支持 exactIn/exactOut，Flap 明确只支持 exactIn，Flap 报价和提交在 UI 选择原生 BNB 时会使用 `getTokenV7.quoteTokenAddress` 作为合约参数，避免把 `ZERO_ADDRESS` 传入 Flap 合约；内盘池子类型判断统一使用 Handler `detectTokenPoolTypes`，前端不再读取或缓存 token `owner()`，内盘 resolver 不保留池子判断 TTL 结果缓存，Handler 命中后才读取 FourMeme `_tokenInfos`、OpenFour `tokens()` / `tokenPhase()` 或 Flap `getTokenV7` 做募集币校正 |
-| 轮询 | 已实现全局刷新调度器；SwapPage 高频 quote 与 Handler USD 现价已收敛为一个 `swap-refresh` scheduler 任务，询价/现价间隔均为 1500ms，默认跳过 in-flight；dev/build 高频路径由 `selection-orchestrator` + mode init/amount-refresh direct aggregate3 编排：RouteFi amount-refresh 将 Handler 当前价与 RouteFi quote 合并为一次普通 `aggregate3`，FourMeme/Flap/OpenFour amount-refresh 也各自使用一次 mode aggregate3；Swap 当前 USD 现价无金额输入时只读缓存，不做 Handler 当前价轮询；selection 阶段使用一次 aggregate3 读取必要 Handler pool kind、余额和缺失 metadata，常用代币不进 detect；关闭“节省 Gas”时的主动授权预检使用 allowance readiness cache，缺失/failed/stale 才按 key 去重补读；默认 gas price 只在 active wallet provider 上下文中读取，无已连接钱包冷启动不做 gas 预热；交易 hash 返回和 receipt 确认后通过 1500ms debounce 合并为一次 `post-tx-refresh` aggregate3 刷新余额和可选当前价；成功提交 swap 后清空输入和过期 quote，不再补过期 quote 的 allowance / 内盘税率；K 线历史仍可继续使用 GeckoTerminal/MuskSwap 数据源 |
+| 轮询 | 已实现全局刷新调度器；SwapPage 高频 quote 与 Handler USD 现价已收敛为一个 `swap-refresh` scheduler 任务，询价/现价间隔均为 1500ms，默认跳过 in-flight；dev/build 高频路径由 `selection-orchestrator` + mode init/amount-refresh direct aggregate3 编排：RouteFi amount-refresh 将 Handler 当前价与 RouteFi quote 合并为一次普通 `aggregate3`，FourMeme/Flap/OpenFour amount-refresh 也各自使用一次 mode aggregate3；Swap 当前 USD 现价无金额输入时只读缓存，不做 Handler 当前价轮询；selection 阶段使用一次 aggregate3 读取必要 Handler pool kind、余额和缺失 metadata，常用代币不进 detect；关闭“节省 Gas”时的主动授权预检使用 allowance readiness cache，缺失/failed/stale 才按 key 去重补读；默认 gas price 只在 active wallet provider 上下文中读取，无已连接钱包冷启动不做 gas 预热；交易 hash 返回和 receipt 确认后通过 1500ms debounce 合并为一次 `post-tx-refresh` aggregate3 刷新余额和可选当前价；成功提交 swap 后清空输入和过期 quote，不再补过期 quote 的 allowance / 内盘税率；K 线不参与 `swap-refresh`，只在弹层打开后请求 GeckoTerminal |
 | 开发调试日志 | 已实现开发环境事件日志系统；通过 Vite `define` 注入 `__DEV_EVENT_LOG__`，业务日志调用点使用编译期分支包裹，开发环境默认输出全部 dev event，不支持运行时按 scope 过滤；当前覆盖 `timer`、`swap-refresh`、`multicall`、`value-multicall`、`rpc-selection`、`handler-tax`、`handler-price`、`quote` 等 scope；生产构建新增 `check:prod-logs` 扫描，确认 `[w-debug:`、`logDevEvent`、`console.debug` 等调试标记不进入包 |
 | 首屏性能 | 当前 `App-*.js` 为 362.83KB min / 114.17KB gzip，`index-*.css` 为 59.73KB min / 10.94KB gzip，流动性专属 CSS 已拆成 `/liquidity` 路由 chunk；交易历史读写、交易后刷新、Handler / 内盘 ABI、默认 QuoteSource registry 已 runtime 化，`check:first-screen-runtime --strict` 已接入 `pnpm run check` 且 runtime-only / diagnostic symbol 均不在 App chunk；最新首屏测量 desktop FCP 64ms、mobile FCP 72ms，500ms 内 BSC RPC 为 0 |
 | 兼容性 | 已实现 BigInt 等运行时能力检测，不支持 Web3 必需能力的浏览器显示升级提示 |
@@ -51,7 +51,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 | 文件 | 状态 |
 | --- | --- |
-| `docs/plans/2026-06-30-w-geckoterminal-kline-rework.md` | 待执行：重做 K 线为点击弹层后按需加载、GeckoTerminal-only、仅依赖当前选择 token 地址，未找到池子显示“暂未找到该交易对池子” |
+| 暂无 | 当前没有待执行计划 |
 
 ## 归档计划入口
 
@@ -86,6 +86,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/plans/archive/completed/2026-06-29-w-performance-rpc-structure-follow-up.md` | 已执行：Swap 首屏依赖收敛、Liquidity aggregate3 read plan、LiquidityPage 编排拆分、CSS 分层和旧兼容误导性注释清理 |
 | `docs/plans/archive/completed/2026-06-29-w-first-screen-abi-runtime-trim.md` | 已执行：首屏 runtime 边界扫描 strict 化，Handler / FourMeme / OpenFour / Flap ABI 按调用路径拆分，默认 QuoteSource registry runtime 化，Swap helper 宽入口拆分并移除 |
 | `docs/plans/archive/completed/2026-06-30-w-first-screen-final-trim.md` | 已执行：交易历史读写、交易后刷新和 gas-speed 格式化从首屏静态依赖中移出，App chunk 达到 114.17KB gzip，首屏 500ms BSC RPC 保持 0 |
+| `docs/plans/archive/completed/2026-06-30-w-geckoterminal-kline-rework.md` | 已执行：K 线弹层保持按需加载，数据源改为 GeckoTerminal-only，基于当前选择 token 地址发现池子和读取 OHLCV，移除 RouteFi/MuskSwap K 线依赖 |
 | `docs/plans/archive/completed/2026-06-23-w-routefi-price-handler-contract.md` | RouteFi Handler 合约执行计划和验收记录 |
 | `docs/plans/archive/completed/2026-06-25-w-swap-refresh-performance.md` | Swap 刷新性能、Multicall3 与 tax UI 方案 |
 | `docs/plans/archive/completed/2026-06-19-w-routefi-onchain-ca-migration.md` | RouteFi Onchain CA 全面替换旧 Java API 的执行计划 |

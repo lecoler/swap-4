@@ -17,6 +17,13 @@
 - 当前没找到池子时展示的是 `当前路线暂未找到可用池地址，无法读取K线数据。`，该文案绑定了 RouteFi 路线语义，应替换为 `暂未找到该交易对池子`。
 - Context7 已按 GeckoTerminal API 文档复核：GeckoTerminal Public API 可用 token 或 pool address 查询链上市场数据，支持“查某 token 的 pools”和“对 pool 读取 OHLCV candlestick 数据”；`/pools` 类接口支持 `order=h24_volume_usd_desc` 等排序参数。参考：`https://apiguide.geckoterminal.com/`。
 
+## 执行结果
+
+- 已执行完成：K 线弹层继续通过 `SwapPage` dynamic import 按需加载，数据层改为 GeckoTerminal-only。
+- 已移除 active code 中的 RouteFi K 线池解析、MuskSwap K 线接口、`/musk-api` 代理和 `VITE_KLINE_API_BASE_URL`。
+- 已新增 `not-found` 状态，没找到交易对池子时显示 `暂未找到该交易对池子`，并确认 `loading` 会在该状态下结束。
+- 已新增 GeckoTerminal 429 冷却，避免命中公开 API 限流后继续刷请求。
+
 ## 不做事项
 
 - 不从 RouteFi `preview.route`、`route.legs[]`、`poolAddress` 或 `poolId` 推断 K 线池子。
@@ -264,10 +271,14 @@ export function resolveRouteFiKlinePool(...)
 export async function fetchKlineData(...)
 ```
 
-保留 `Token` 类型导入，但仅用于两个已选择代币：
+新增 K 线自己的轻量 token 引用类型，避免 `domains/market` 反向依赖 RouteFi 命名空间：
 
 ```ts
-import type { Token } from '../routefi/types';
+export interface KlineTokenRef {
+  chainId?: number;
+  address: `0x${string}`;
+  symbol?: string;
+}
 ```
 
 **Step 2: 收窄 KlinePool 类型**
@@ -320,7 +331,9 @@ async function fetchGeckoTokenPools(
     url.searchParams.set('order', 'h24_volume_usd_desc');
     url.searchParams.set('page', String(page));
     const response = await fetch(url, { method: 'GET', signal: options?.signal });
-    if (response.status === 429) throw new Error('GECKOTERMINAL_RATE_LIMITED');
+    if (response.status === 429) {
+      applyRateLimitCooldown(response);
+    }
     const payload = await response.json();
     if (!response.ok || !Array.isArray(payload?.data)) break;
     pools.push(...payload.data);
@@ -330,7 +343,7 @@ async function fetchGeckoTokenPools(
 }
 ```
 
-Expected: 不无限翻页；公开 API 429 会进入明确错误。
+Expected: 不无限翻页；公开 API 429 会进入明确错误并启动分钟级冷却，冷却期内不继续请求 GeckoTerminal。
 
 **Step 5: 实现双向池发现**
 
@@ -473,6 +486,12 @@ setData(geckoData);
 setStatus(geckoData.length ? 'ready' : 'empty');
 ```
 
+`load().finally()` 必须保留：
+
+```ts
+if (!controller.signal.aborted) setLoading(false);
+```
+
 catch 中：
 
 ```ts
@@ -505,7 +524,7 @@ Run:
 pnpm run test:unit -- tests/unit/use-kline-data.test.tsx
 ```
 
-Expected: `tests/unit/use-kline-data.test.tsx` 通过。
+Expected: `tests/unit/use-kline-data.test.tsx` 通过，并覆盖 `not-found` 时 `loading === false`。
 
 **Step 6: Commit**
 
@@ -688,7 +707,7 @@ Run:
 rg -n "musk-api|VITE_KLINE_API_BASE_URL|app\\.muskcloud\\.club|fetchKlineData|resolveRouteFiKlinePool|routeFiPool|No usable pool address was found" src tests vite.config.ts
 ```
 
-Expected: 无匹配。若只在 archived docs 中出现，可以保留历史记录；active `src` / `tests` / `vite.config.ts` 必须无匹配。
+Expected: 无匹配。若只在 archived docs 中出现，可以保留历史记录；active `src` / `tests` / `vite.config.ts` 必须无匹配。`rg` 在无匹配时退出码为 `1`，此处代表通过。
 
 **Step 5: 运行 i18n 检查**
 
@@ -829,7 +848,7 @@ Run:
 rg -n "routeFiPool|resolveRouteFiKlinePool|extractChartPoolAddress|fetchKlineData|musk-api|VITE_KLINE_API_BASE_URL|app\\.muskcloud\\.club|No usable pool address was found" src tests vite.config.ts docs/backend-integration-check.md docs/frontend-reuse-guide.md docs/project-status.md docs/performance-budget.md
 ```
 
-Expected: active code 和当前文档无旧 K 线路径；历史归档不要求清理。
+Expected: active code 和当前文档无旧 K 线路径；历史归档不要求清理。`rg` 在无匹配时退出码为 `1`，此处代表通过。
 
 **Step 6: Commit**
 

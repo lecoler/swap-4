@@ -161,7 +161,7 @@
 | `RoutePath` | `src/components/RoutePath.tsx` | 兑换路径展示，支持每跳协议图标 badge 和内联 SVG 箭头；16px DEX 图标无底色浮在箭头左上方，箭头与币符同线对齐，完整协议名保留在 `title` / `aria-label` 中；FSTSwap、本地 OpenFour 特定 token 图标、FourMeme、OpenFour 默认图标和 Flap 均复用 `DexProtocolIcon` | `QuoteDetails` |
 | `RouteFiAdvancedRouteDialog` | `src/components/RouteFiAdvancedRouteDialog.tsx` | RouteFi 高级路线详情弹层，按需加载；按 `route.legs[]` 展示 venue、tokenIn/tokenOut、pool/poolId、fee、adapter、hooks、tickSpacing、quoteEnabled/swapEnabled 和 route hash，并复用 `CopyIconButton` | `SwapPage` |
 | `TokenRiskDialog` | `src/components/TokenRiskDialog.tsx` | GoPlus 风险详情，风险检查项说明统一复用 `Tooltip` | `SwapPage` |
-| `SwapChartDialog` | `src/components/SwapChartDialog.tsx` | K 线弹层，数据读取复用 `useKlineData` | `SwapPage` |
+| `SwapChartDialog` | `src/components/SwapChartDialog.tsx` | K 线弹层，点击打开后才加载；数据读取复用 `useKlineData`，未找到池子显示“暂未找到该交易对池子” | `SwapPage` |
 | `LiquidityPairSelector` | `src/features/liquidity/components/LiquidityPairSelector.tsx` | 流动性页面代币 A/B 选择组合，V3 追加已有仓位时可整体禁用以锁定 NFT token pair | `LiquidityPage` |
 | `V3SimpleRangeSelector` | `src/features/liquidity/components/V3SimpleRangeSelector.tsx` | V3 添加流动性的简化区间选择，展示 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置`；新池初始价格按两行比例输入展示，`初始价格` 子标题旁提供无边框“汇率分母”图标，“使用市价”按钮与子标题两端对齐；未输入初始价格时全部范围入口不可点，手动设置才露出价格和 Tick | `AddLiquidityPanel` 按需 chunk |
 | `AddLiquidityPanel` | `src/features/liquidity/components/AddLiquidityPanel.tsx` | 流动性添加 tab 的输入、V3 `mint / increase` 模式切换、追加已有 V3 仓位只读信息、V3 简化价格区间、内嵌市价初始化、`输入金额` 区、价格可靠时带 `$` 前缀的总投入金额自动拆分、无可靠价格时隐藏总投入金额模块、价格预览、提交状态和错误展示；追加已有仓位时只允许改金额和仓位下拉，不允许改 token pair / fee / tick | `LiquidityPage` 进入添加 tab 后按需加载 |
@@ -182,7 +182,7 @@
 
 | Hook | 路径 | 复用场景 | 当前主要使用位置 |
 | --- | --- | --- | --- |
-| `useKlineData` | `src/domains/market/use-kline-data.ts` | 基于显式池地址读取 MuskSwap K 线，并在失败时用 GeckoTerminal 兜底；内置 abort 防止过期请求覆盖新交易对 | `SwapChartDialog` |
+| `useKlineData` | `src/domains/market/use-kline-data.ts` | GeckoTerminal-only K 线读取；仅依赖当前选择的两个 token 地址，状态包含 `not-found`，内置 abort 防止过期请求覆盖新交易对 | `SwapChartDialog` |
 
 ## 流动性工具方法
 
@@ -208,7 +208,7 @@
 
 | 方法或分组 | 路径 | 复用场景 | 当前主要使用位置 |
 | --- | --- | --- | --- |
-| `fetchKlineData`、`fetchGeckoKlineData`、`findGeckoPoolForPair`、`KLINE_WINDOWS` | `src/domains/market/kline.ts` | K 线数据读取、GeckoTerminal 兜底池搜索和周期配置 | `useKlineData`、K 线相关组件 |
+| `fetchGeckoKlineData`、`findGeckoPoolForPair`、`KLINE_WINDOWS`、`KlineTokenRef` | `src/domains/market/kline.ts` | GeckoTerminal 池搜索、OHLCV 读取、原生币 wrapped 映射、429 冷却和周期配置；不依赖 RouteFi preview 或 MuskSwap K 线接口 | `useKlineData`、K 线相关组件 |
 | `HandlerTokenPriceClient`、`getHandlerTokenPrices` | `src/domains/handler/handler-token-price-client.ts`、`src/domains/handler/handler-prices.ts` | BSC 当前 USD 现价来源；先复用 Handler 池子类型检测，再用 `getTokenPrices(PriceRequest[])` 批量读取 USD X18 参考价；默认路径通过 `queueReadMulticall` 进入普通 Multicall3 `aggregate3` 队列 | `useTokenPricePolling`、`useSwapRefreshEffect`、`LiquidityPage` |
 | `simulateHandlerTokenTaxes`、`valueMulticall` | `src/domains/handler/handler-tax.ts`、`src/domains/rpc/value-multicall.ts` | BSC 非 base token 的买税、卖税、转账税参考检测；RouteFi init 先用 `QuoteEngine` 获取上下币非常用 token 的 `0.001 BNB -> token` 预期值，再用 Multicall3 `aggregate3Value` 批量调用 Handler `simulateTokenTaxes`，显式传 `0.001 BNB` value、钱包 account 和非 dead 的普通转账税探针地址，并解码失败 item 的 `TaxSimulationResult` custom error；测税不依赖用户输入金额；常用代币默认 `0%`；不做 TTL cache，只展示不阻断交易；Swap 自动滑点复用当前方向 `buyTaxBps + 1%`，即使 `status: failed` 但 `buyTaxBps !== null` 仍可使用 | `SwapPage`、`QuoteDetails` |
 | `risk-cache` | `src/domains/risk/risk-cache.ts` | GoPlus 风险 payload TTL cache 和同 key in-flight 请求复用 | 所有 GoPlus 风险读取必须复用 `loadCachedRisk()`；不要在 hook 或组件内直接对同一 token 地址启动第二个并发请求 |

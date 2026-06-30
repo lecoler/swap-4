@@ -6,12 +6,13 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-06-30-w-geckoterminal-kline-rework.md` | 待执行 | 重做 Swap K 线：点击弹层后才加载，仅基于当前选择的两个 token 地址使用 GeckoTerminal 发现池子和读取 OHLCV；未找到池子时显示“暂未找到该交易对池子”。 |
+| 暂无 | - | 当前没有待执行计划。 |
 
 ## 已完成 / 废弃归档计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `archive/completed/2026-06-30-w-geckoterminal-kline-rework.md` | 已执行完成 | Swap K 线保持弹层按需加载，数据源改为 GeckoTerminal-only；池子仅由当前选择的两个 token 地址发现，OHLCV 使用 GeckoTerminal，未找到池子时显示“暂未找到该交易对池子”，并移除旧 K 线代理与后端配置。 |
 | `archive/completed/2026-06-30-w-first-screen-final-trim.md` | 已执行完成 | 已将交易历史读写、交易后余额/价格刷新和 gas-speed GWEI/WEI 转换从首屏静态依赖中移出；新增 runtime 边界扫描项，`App` chunk 降至 114.17KB gzip，首屏 500ms 内 BSC RPC 继续为 0。 |
 | `archive/completed/2026-06-29-w-first-screen-abi-runtime-trim.md` | 已执行完成 | 已新增并 strict 化首屏 runtime 边界扫描；Handler / FourMeme / OpenFour / Flap ABI 按 detect/price/tax/init/quote/trade 等调用路径拆分；默认 QuoteSource registry 改为 runtime getter；删除 Swap 宽 helper 入口，App chunk 降至 116.32KB gzip，runtime-only / diagnostic symbol 均不在 App chunk。 |
 | `archive/completed/2026-06-29-w-performance-rpc-structure-follow-up.md` | 已执行完成 | 已继续收敛 Swap 首屏静态依赖，final quote 与 token list 进入 runtime；Liquidity V2/V3 池信息、仓位和 V3 owner scan 读取改为 direct aggregate3；`LiquidityPage` 拆出表单状态、V3 range state、action handlers 和管理面板；全局 CSS 拆为 tokens/base/primitives/components/utilities 层并补充 primitives；主动源码中的旧兼容误导性注释已清理。 |
@@ -61,9 +62,9 @@
 | 交易历史 | 历史记录弹层、交易 hash 跳转区块浏览器、复制功能，覆盖 Swap、授权、批量交易和流动性链上请求。 |
 | EIP-5792 | 支持钱包能力判断；“节省 Gas”开启且钱包支持时批量授权交易，不支持或关闭时拆分授权/交易按钮。 |
 | 浏览器兼容 | BigInt 等 Web3 运行时能力检测，旧内核显示升级提示。 |
-| K线 | K线弹层、输入/输出代币切换、通用 K 线数据 hook。 |
+| K线 | K线弹层、输入/输出代币切换、GeckoTerminal-only 数据 hook、池子未找到状态。 |
 | 询价架构 | dev/build 的 Swap 高频路径已由 `selection-orchestrator` + mode init/amount-refresh direct aggregate3 编排；`QuoteSource` registry 保留给测试模式、native-wrap 本地 quote 和提交前 stale preview 兜底。RouteFi source 已按最新 CA 文档迁移为链上 `QuoteEngine` static call，并从 route leg 为每跳输出 DEX 标签。 |
-| 现价轮询 | Swap 当前 USD 现价由 Handler 批量 `eth_call` 提供，当前随 swap-refresh 按 1500ms 间隔刷新且失败静默；K 线历史仍可使用 GeckoTerminal/MuskSwap 数据源。 |
+| 现价轮询 | Swap 当前 USD 现价由 Handler 批量 `eth_call` 提供，当前随 swap-refresh 按 1500ms 间隔刷新且失败静默；K 线不参与 swap-refresh，仅在弹层打开后请求 GeckoTerminal。 |
 | Four/OpenFour/Flap 内盘 | 池子类型统一由 selection orchestrator 中的 Handler `detectTokenPoolTypes` 判断；Handler 命中后，各 mode init aggregate3 读取 FourMeme `_tokenInfos`、OpenFour `tokens()` / `tokenPhase()` / snapshot 或 Flap `getTokenV7` 做募集币校正和 allowance cache 写入；FourMeme/OpenFour sell exactOut 均按 `lastPrice` 反推并支持提交，Flap exactOut 仍只读禁用。 |
 | 流动性页面 | `/liquidity` 懒加载、管理/添加双 tab、共享 DEX/费率/代币选择、添加 tab 后台查池、V3 简化添加流动性流程、市价初始化、汇率分母显示切换、价格可靠时总金额/tokenA/tokenB 三方联动、无可靠价格时隐藏总投入金额入口、管理 tab 查询仓位；已有 V3 仓位可点击“继续添加流动性”进入添加 tab 的追加模式，锁定该 NFT 的 token pair、fee 与 tick 区间并继续复用金额输入。V4 / Pancake Infinity 流动性管理已废弃并移除，V3 新池未输入初始价格前会禁用全部价格范围入口。 |
 | 流动性 adapter | 仅保留 Pancake/Uniswap V2、V3 adapter；V3 adapter 支持 `mint` 新仓位、`increaseLiquidity` 追加已有 NFT、撤出、领取收益和空仓位销毁；V4 / Pancake Infinity 流动性 adapter、配置、Bin 自动发现和 V4 NFT 扫描器已移除。 |
