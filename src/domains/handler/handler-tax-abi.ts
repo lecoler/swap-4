@@ -1,52 +1,24 @@
-export const handlerAbi = [
-  {
-    inputs: [{ internalType: 'address[]', name: 'tokens', type: 'address[]' }],
-    name: 'detectTokenPoolTypes',
-    outputs: [{ internalType: 'int256[]', name: 'poolTypes', type: 'int256[]' }],
-    stateMutability: 'view',
-    type: 'function',
-  },
-  {
-    inputs: [
-      {
-        components: [
-          { internalType: 'enum Handler.PriceKind', name: 'kind', type: 'uint8' },
-          { internalType: 'address', name: 'token', type: 'address' },
-        ],
-        internalType: 'struct Handler.PriceRequest[]',
-        name: 'requests',
-        type: 'tuple[]',
-      },
-    ],
-    name: 'getTokenPrices',
-    outputs: [{ internalType: 'int256[]', name: 'prices', type: 'int256[]' }],
-    stateMutability: 'nonpayable',
-    type: 'function',
-  },
+const QUOTE_PARAMS_COMPONENTS = [
+  { internalType: 'address', name: 'tokenIn', type: 'address' },
+  { internalType: 'address', name: 'tokenOut', type: 'address' },
+  { internalType: 'uint256', name: 'amountIn', type: 'uint256' },
+  { internalType: 'uint256', name: 'amountOut', type: 'uint256' },
+  { internalType: 'uint8', name: 'feeMode', type: 'uint8' },
+] as const;
+
+export const handlerTaxAbi = [
   {
     inputs: [
       {
         components: [
           {
-            components: [
-              { internalType: 'address', name: 'tokenIn', type: 'address' },
-              { internalType: 'address', name: 'tokenOut', type: 'address' },
-              { internalType: 'uint256', name: 'amountIn', type: 'uint256' },
-              { internalType: 'uint256', name: 'amountOut', type: 'uint256' },
-              { internalType: 'uint8', name: 'feeMode', type: 'uint8' },
-            ],
+            components: QUOTE_PARAMS_COMPONENTS,
             internalType: 'struct Handler.QuoteParams',
             name: 'buyParams',
             type: 'tuple',
           },
           {
-            components: [
-              { internalType: 'address', name: 'tokenIn', type: 'address' },
-              { internalType: 'address', name: 'tokenOut', type: 'address' },
-              { internalType: 'uint256', name: 'amountIn', type: 'uint256' },
-              { internalType: 'uint256', name: 'amountOut', type: 'uint256' },
-              { internalType: 'uint8', name: 'feeMode', type: 'uint8' },
-            ],
+            components: QUOTE_PARAMS_COMPONENTS,
             internalType: 'struct Handler.QuoteParams',
             name: 'sellParams',
             type: 'tuple',

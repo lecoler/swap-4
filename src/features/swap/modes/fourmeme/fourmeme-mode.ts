@@ -2,7 +2,9 @@ import { decodeFunctionResult, encodeFunctionData } from 'viem';
 import { buildAllowanceReadItem } from '../../../../domains/wallet/allowance-readiness';
 import { t } from '../../../../shared/i18n';
 import { decimalToUnits } from '../../../../shared/amount';
-import { fourMemeAbi, fourMemeHelperAbi, getFourMemeContracts } from '../../../../domains/quotes/internal/fourmeme-contracts';
+import { getFourMemeContracts } from '../../../../domains/quotes/internal/fourmeme-contracts';
+import { fourMemeInitAbi } from '../../../../domains/quotes/internal/fourmeme-init-abi';
+import { fourMemeQuoteAbi } from '../../../../domains/quotes/internal/fourmeme-quote-abi';
 import { buildFourMemeRouteLabel } from '../../../../domains/quotes/internal/fourmeme-mapper';
 import { applyMaxSlippageValue, applySlippageValue, quoteSellExactOutByPrice } from '../../../../domains/quotes/internal/internal-quote-math';
 import { findInternalRaisedToken } from '../../../../domains/quotes/internal/internal-raised-tokens';
@@ -44,12 +46,12 @@ export function buildFourMemeTokenInfoItem(input: {
     target: contracts.contract,
     allowFailure: false,
     callData: encodeFunctionData({
-      abi: fourMemeAbi,
+      abi: fourMemeInitAbi,
       functionName: '_tokenInfos',
       args: [input.match.mainTokenAddress],
     }),
     decode: (returnData) => decodeFunctionResult({
-      abi: fourMemeAbi,
+      abi: fourMemeInitAbi,
       functionName: '_tokenInfos',
       data: returnData,
     }),
@@ -80,12 +82,12 @@ export function buildFourMemeAmountRefreshPlan(input: FourMemeAmountRefreshInput
       target: contracts.helper,
       allowFailure: false,
       callData: encodeFunctionData({
-        abi: fourMemeHelperAbi,
+        abi: fourMemeQuoteAbi,
         functionName: 'trySell',
         args: [input.match.mainTokenAddress, input.inputAmount],
       }),
       decode: (returnData) => decodeFunctionResult({
-        abi: fourMemeHelperAbi,
+        abi: fourMemeQuoteAbi,
         functionName: 'trySell',
         data: returnData,
       }),
@@ -98,7 +100,7 @@ export function buildFourMemeAmountRefreshPlan(input: FourMemeAmountRefreshInput
     target: contracts.helper,
     allowFailure: false,
     callData: encodeFunctionData({
-      abi: fourMemeHelperAbi,
+      abi: fourMemeQuoteAbi,
       functionName: 'tryBuy',
       args: [
         input.match.mainTokenAddress,
@@ -107,7 +109,7 @@ export function buildFourMemeAmountRefreshPlan(input: FourMemeAmountRefreshInput
       ],
     }),
     decode: (returnData) => decodeFunctionResult({
-      abi: fourMemeHelperAbi,
+      abi: fourMemeQuoteAbi,
       functionName: 'tryBuy',
       data: returnData,
     }),

@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildKnownHandlerPoolKinds,
   isPricePoolKindsReadyForSwap,
-  sameTokenAddress,
-} from '../../src/features/swap/page/swap-page-helpers';
+} from '../../src/features/swap/page/swap-tax-token-helpers';
+import { sameTokenAddress } from '../../src/features/swap/page/swap-address-helpers';
 import { scheduleSelectionOrchestratorIdle } from '../../src/features/swap/page/selection-idle';
 import type { Token } from '../../src/domains/routefi/types';
 

@@ -2,7 +2,9 @@ import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult, QuoteSource
 import { QuoteUnsupportedError } from '../quote-source';
 import { t } from '../../../shared/i18n';
 import { decimalToUnits } from '../../../shared/amount';
-import { fourMemeAbi, fourMemeHelperAbi, getFourMemeContracts } from './fourmeme-contracts';
+import { getFourMemeContracts } from './fourmeme-contracts';
+import { fourMemeInitAbi } from './fourmeme-init-abi';
+import { fourMemeQuoteAbi } from './fourmeme-quote-abi';
 import { buildFourMemeRouteLabel } from './fourmeme-mapper';
 import { applyMaxSlippageValue, applySlippageValue, quoteSellExactOutByPrice } from './internal-quote-math';
 import { createInternalPublicClient } from './internal-public-client';
@@ -148,20 +150,20 @@ async function quoteExactIn(
     contracts: [
       {
         address: contracts.contract,
-        abi: fourMemeAbi,
+        abi: fourMemeInitAbi,
         functionName: '_tokenInfos',
         args: [match.mainTokenAddress],
       },
       match.isSell
         ? {
             address: contracts.helper,
-            abi: fourMemeHelperAbi,
+            abi: fourMemeQuoteAbi,
             functionName: 'trySell',
             args: [match.mainTokenAddress, inputAmount],
           }
         : {
             address: contracts.helper,
-            abi: fourMemeHelperAbi,
+            abi: fourMemeQuoteAbi,
             functionName: 'tryBuy',
             args: [match.mainTokenAddress, 0n, inputAmount],
           },
@@ -180,7 +182,7 @@ async function quoteExactOut(
   if (match.isSell) {
     const tokenInfo = (await client.readContract({
       address: contracts.contract,
-      abi: fourMemeAbi,
+      abi: fourMemeInitAbi,
       functionName: '_tokenInfos',
       args: [match.mainTokenAddress],
     })) as FourMemeTokenInfo;
@@ -192,13 +194,13 @@ async function quoteExactOut(
     contracts: [
       {
         address: contracts.contract,
-        abi: fourMemeAbi,
+        abi: fourMemeInitAbi,
         functionName: '_tokenInfos',
         args: [match.mainTokenAddress],
       },
       {
         address: contracts.helper,
-        abi: fourMemeHelperAbi,
+        abi: fourMemeQuoteAbi,
         functionName: 'tryBuy',
         args: [match.mainTokenAddress, outputAmount, 0n],
       },

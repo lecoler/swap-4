@@ -4,14 +4,9 @@ import { buildAllowanceReadItem } from '../../../../domains/wallet/allowance-rea
 import { decimalToUnits } from '../../../../shared/amount';
 import { applyMaxSlippageValue, applySlippageValue, quoteSellExactOutByPrice } from '../../../../domains/quotes/internal/internal-quote-math';
 import type { InternalPoolMatch } from '../../../../domains/quotes/internal/internal-pool-types';
-import {
-  OPEN_FOUR_OPTIONS,
-  OPEN_FOUR_PROOF,
-  getOpenFourContracts,
-  openFourMemeAbi,
-  openFourMemeHelperAbi,
-  openFourTokenPhaseAbi,
-} from '../../../../domains/quotes/internal/openfour-contracts';
+import { OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF, getOpenFourContracts } from '../../../../domains/quotes/internal/openfour-contracts';
+import { openFourInitAbi } from '../../../../domains/quotes/internal/openfour-init-abi';
+import { openFourQuoteAbi } from '../../../../domains/quotes/internal/openfour-quote-abi';
 import {
   buildOpenFourRouteLabel,
   calculateOpenFourEstimateFeeRate,
@@ -61,12 +56,12 @@ export function buildOpenFourSnapshotItem(input: {
     target: contracts.helper,
     allowFailure: false,
     callData: encodeFunctionData({
-      abi: openFourMemeHelperAbi,
+      abi: openFourInitAbi,
       functionName: 'getCurveLiquiditySnapshot',
       args: [input.match.mainTokenAddress],
     }),
     decode: (returnData) => decodeFunctionResult({
-      abi: openFourMemeHelperAbi,
+      abi: openFourInitAbi,
       functionName: 'getCurveLiquiditySnapshot',
       data: returnData,
     }),
@@ -81,12 +76,12 @@ export function buildOpenFourInitPlan(input: OpenFourModeInput): AggregateReadPl
       target: contracts.contract,
       allowFailure: false,
       callData: encodeFunctionData({
-        abi: openFourMemeAbi,
+        abi: openFourInitAbi,
         functionName: 'tokens',
         args: [input.match.mainTokenAddress],
       }),
       decode: (returnData) => decodeFunctionResult({
-        abi: openFourMemeAbi,
+        abi: openFourInitAbi,
         functionName: 'tokens',
         data: returnData,
       }),
@@ -96,11 +91,11 @@ export function buildOpenFourInitPlan(input: OpenFourModeInput): AggregateReadPl
       target: input.match.mainTokenAddress,
       allowFailure: true,
       callData: encodeFunctionData({
-        abi: openFourTokenPhaseAbi,
+        abi: openFourInitAbi,
         functionName: 'tokenPhase',
       }),
       decode: (returnData) => decodeFunctionResult({
-        abi: openFourTokenPhaseAbi,
+        abi: openFourInitAbi,
         functionName: 'tokenPhase',
         data: returnData,
       }),
@@ -129,12 +124,12 @@ export function buildOpenFourAmountRefreshPlan(input: OpenFourAmountRefreshInput
       target: contracts.helper,
       allowFailure: false,
       callData: encodeFunctionData({
-        abi: openFourMemeHelperAbi,
+        abi: openFourQuoteAbi,
         functionName: 'estimateSell',
         args: [input.match.mainTokenAddress, trader, input.inputAmount, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF],
       }),
       decode: (returnData) => decodeFunctionResult({
-        abi: openFourMemeHelperAbi,
+        abi: openFourQuoteAbi,
         functionName: 'estimateSell',
         data: returnData,
       }),
@@ -147,12 +142,12 @@ export function buildOpenFourAmountRefreshPlan(input: OpenFourAmountRefreshInput
       target: contracts.helper,
       allowFailure: false,
       callData: encodeFunctionData({
-        abi: openFourMemeHelperAbi,
+        abi: openFourQuoteAbi,
         functionName: 'estimateBuy',
         args: [input.match.mainTokenAddress, trader, input.outputAmount, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF],
       }),
       decode: (returnData) => decodeFunctionResult({
-        abi: openFourMemeHelperAbi,
+        abi: openFourQuoteAbi,
         functionName: 'estimateBuy',
         data: returnData,
       }),
@@ -164,12 +159,12 @@ export function buildOpenFourAmountRefreshPlan(input: OpenFourAmountRefreshInput
     target: contracts.helper,
     allowFailure: false,
     callData: encodeFunctionData({
-      abi: openFourMemeHelperAbi,
+      abi: openFourQuoteAbi,
       functionName: 'estimateBuyByBudget',
       args: [input.match.mainTokenAddress, trader, input.inputAmount, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF],
     }),
     decode: (returnData) => decodeFunctionResult({
-      abi: openFourMemeHelperAbi,
+      abi: openFourQuoteAbi,
       functionName: 'estimateBuyByBudget',
       data: returnData,
     }),

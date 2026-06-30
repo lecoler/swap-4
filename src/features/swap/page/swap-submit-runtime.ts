@@ -12,7 +12,6 @@ import { friendlyError } from '../../../domains/routefi/errors';
 import type { RouteFiExecutionMode } from '../../../domains/routefi/onchain/final-quote';
 import type { FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
-import type { QuoteSourceRegistry } from '../../../domains/quotes/quote-source-registry';
 import { requestQuoteFromRegistry } from '../../../domains/quotes/quote-polling';
 import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { notifyTx, notifyTxSubmitted } from '../../../domains/tx/tx-notifications';
@@ -23,17 +22,13 @@ import { quoteSideFromEditedSide } from '../core/quote-mode';
 import { buildQuoteCacheKey, setCachedPreview } from '../quote/quote-cache';
 import { buildQuoteRate, type QuoteRate } from '../quote/quote-estimate';
 import { buildPreviewRequest } from '../quote/quote-mapping';
-import {
-  buildSwapAsyncContext,
-  nativeWrapRouteFallback,
-  nativeWrapTxTitle,
-  resolveQuoteReadyStatus,
-  sameSwapAsyncContext,
-  toSourceQuoteSide,
-} from './swap-page-helpers';
+import { buildSwapAsyncContext, sameSwapAsyncContext } from './swap-async-context';
+import { nativeWrapRouteFallback, nativeWrapTxTitle } from './swap-native-wrap-helpers';
+import { resolveQuoteReadyStatus, toSourceQuoteSide } from './swap-quote-status-helpers';
 import { previewInput, previewOutput } from './swap-display-helpers';
 import type { InternalPoolKind } from '../../../domains/quotes/internal/internal-pool-types';
 import type { RiskSeverity } from '../../../domains/risk/token-risk';
+import { getSwapQuoteRegistry } from './quote-registry-runtime';
 import type { SwapAsyncContext } from './swap-page-types';
 
 let finalQuoteRuntimePromise: Promise<typeof import('./swap-final-quote-runtime')> | undefined;
@@ -58,7 +53,6 @@ export interface UseSwapSubmitInput {
   payAmount: string;
   preview?: PreviewQuote;
   quoteBlockingMessage: string;
-  quoteRegistry: QuoteSourceRegistry;
   quoteResult?: QuoteResult;
   receiveAmount: string;
   routeFiExecutionMode: RouteFiExecutionMode;
@@ -140,7 +134,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
     if (!input.tokenIn || !input.tokenOut) throw new Error(t('Select trade tokens first.'));
     const quoteKey = buildQuoteCacheKey(request);
     const quoteResult = await requestQuoteFromRegistry(
-      input.quoteRegistry,
+      getSwapQuoteRegistry(),
       {
         chainId: input.chainId,
         account: user,

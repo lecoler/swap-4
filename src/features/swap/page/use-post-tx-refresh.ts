@@ -9,7 +9,8 @@ import { setCachedPrices } from '../../../domains/market/price-cache';
 import { buildTokenPricePollingCacheKey } from '../../../hooks/useTokenPricePolling';
 import { globalRefreshScheduler } from '../../../shared/scheduler/global-refresh-scheduler';
 import { runPostTxAggregateRefresh } from '../orchestration/post-tx-refresh';
-import { buildKnownHandlerPoolKinds, sameTokenAddress } from './swap-page-helpers';
+import { sameTokenAddress } from './swap-address-helpers';
+import { buildKnownHandlerPoolKinds } from './swap-tax-token-helpers';
 import { POST_TX_REFRESH_INTERVAL_MS } from './swap-page-constants';
 import type { PostTxRefreshSnapshot, SwapPairBalanceResult } from './swap-page-types';
 

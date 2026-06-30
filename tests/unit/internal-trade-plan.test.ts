@@ -2,9 +2,9 @@ import { decodeFunctionData } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/config/chains';
 import { buildInternalFinalQuote } from '../../src/domains/quotes/internal/internal-trade-plan';
-import { flapAbi } from '../../src/domains/quotes/internal/flap-contracts';
-import { fourMemeAbi } from '../../src/domains/quotes/internal/fourmeme-contracts';
-import { openFourMemeAbi } from '../../src/domains/quotes/internal/openfour-contracts';
+import { flapTradeAbi } from '../../src/domains/quotes/internal/flap-trade-abi';
+import { fourMemeTradeAbi } from '../../src/domains/quotes/internal/fourmeme-trade-abi';
+import { openFourTradeAbi } from '../../src/domains/quotes/internal/openfour-trade-abi';
 import { ERC20_ABI } from '../../src/domains/routefi/onchain/abi';
 import type { QuoteResult } from '../../src/domains/quotes/quote-source';
 import type { Token } from '../../src/domains/routefi/types';
@@ -84,7 +84,7 @@ describe('buildInternalFinalQuote', () => {
     } as QuoteResult;
 
     const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: bnb, account });
-    const decoded = decodeFunctionData({ abi: fourMemeAbi, data: finalQuote.swapTx.data });
+    const decoded = decodeFunctionData({ abi: fourMemeTradeAbi, data: finalQuote.swapTx.data });
 
     expect(finalQuote.needApprove).toBe(false);
     expect(finalQuote.approveTx).toBeUndefined();
@@ -123,7 +123,7 @@ describe('buildInternalFinalQuote', () => {
     } as QuoteResult;
 
     const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: bnb, account });
-    const decoded = decodeFunctionData({ abi: fourMemeAbi, data: finalQuote.swapTx.data });
+    const decoded = decodeFunctionData({ abi: fourMemeTradeAbi, data: finalQuote.swapTx.data });
 
     expect(finalQuote.needApprove).toBe(false);
     expect(finalQuote.swapTx.value).toBe('105');
@@ -162,7 +162,7 @@ describe('buildInternalFinalQuote', () => {
     } as QuoteResult;
 
     const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: fourToken, account });
-    const decoded = decodeFunctionData({ abi: fourMemeAbi, data: finalQuote.swapTx.data });
+    const decoded = decodeFunctionData({ abi: fourMemeTradeAbi, data: finalQuote.swapTx.data });
 
     expect(finalQuote.needApprove).toBe(true);
     expect(finalQuote.approveTx?.to).toBe(fourToken.address);
@@ -202,7 +202,7 @@ describe('buildInternalFinalQuote', () => {
     } as QuoteResult;
 
     const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: usdt, account });
-    const decoded = decodeFunctionData({ abi: flapAbi, data: finalQuote.swapTx.data });
+    const decoded = decodeFunctionData({ abi: flapTradeAbi, data: finalQuote.swapTx.data });
 
     expect(finalQuote.needApprove).toBe(true);
     expect(finalQuote.approveTx?.to).toBe(usdt.address);
@@ -254,7 +254,7 @@ describe('buildInternalFinalQuote', () => {
     } as QuoteResult;
 
     const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: bnb, account });
-    const decoded = decodeFunctionData({ abi: flapAbi, data: finalQuote.swapTx.data });
+    const decoded = decodeFunctionData({ abi: flapTradeAbi, data: finalQuote.swapTx.data });
     const params = decoded.args?.[0] as { inputToken: string; outputToken: string };
 
     expect(finalQuote.needApprove).toBe(false);
@@ -290,7 +290,7 @@ describe('buildInternalFinalQuote', () => {
     } as QuoteResult;
 
     const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: flapToken, account });
-    const decoded = decodeFunctionData({ abi: flapAbi, data: finalQuote.swapTx.data });
+    const decoded = decodeFunctionData({ abi: flapTradeAbi, data: finalQuote.swapTx.data });
     const params = decoded.args?.[0] as { inputToken: string; outputToken: string };
 
     expect(finalQuote.needApprove).toBe(true);
@@ -327,7 +327,7 @@ describe('buildInternalFinalQuote', () => {
     } as QuoteResult;
 
     const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: bnb, account });
-    const decoded = decodeFunctionData({ abi: openFourMemeAbi, data: finalQuote.swapTx.data });
+    const decoded = decodeFunctionData({ abi: openFourTradeAbi, data: finalQuote.swapTx.data });
 
     expect(finalQuote.needApprove).toBe(false);
     expect(finalQuote.swapTx.value).toBe('100');
@@ -367,7 +367,7 @@ describe('buildInternalFinalQuote', () => {
     } as QuoteResult;
 
     const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: bnb, account });
-    const decoded = decodeFunctionData({ abi: openFourMemeAbi, data: finalQuote.swapTx.data });
+    const decoded = decodeFunctionData({ abi: openFourTradeAbi, data: finalQuote.swapTx.data });
 
     expect(finalQuote.swapTx.value).toBe('105');
     expect(decoded.functionName).toBe('buy');
@@ -405,7 +405,7 @@ describe('buildInternalFinalQuote', () => {
     } as QuoteResult;
 
     const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: openToken, account });
-    const decoded = decodeFunctionData({ abi: openFourMemeAbi, data: finalQuote.swapTx.data });
+    const decoded = decodeFunctionData({ abi: openFourTradeAbi, data: finalQuote.swapTx.data });
 
     expect(finalQuote.needApprove).toBe(true);
     expect(finalQuote.approveTx?.to).toBe(openToken.address);
@@ -450,7 +450,7 @@ describe('buildInternalFinalQuote', () => {
     } as QuoteResult;
 
     const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: openToken, account });
-    const decoded = decodeFunctionData({ abi: openFourMemeAbi, data: finalQuote.swapTx.data });
+    const decoded = decodeFunctionData({ abi: openFourTradeAbi, data: finalQuote.swapTx.data });
 
     expect(finalQuote.needApprove).toBe(false);
     expect(decoded.functionName).toBe('sell');

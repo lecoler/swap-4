@@ -3,9 +3,9 @@ import {
   combinePairTax,
   commonTokenTaxResult,
   isHandlerTaxExcludedToken,
-  simulateHandlerTokenTaxes,
   type HandlerTaxResult,
-} from '../../../domains/handler/handler-tax';
+} from '../../../domains/handler/handler-tax-rules';
+import { simulateHandlerTokenTaxes } from '../../../domains/handler/handler-tax';
 import type { Address, Token } from '../../../domains/routefi/types';
 
 export function unavailableHandlerTaxResult(): HandlerTaxResult {

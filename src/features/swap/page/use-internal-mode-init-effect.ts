@@ -11,12 +11,12 @@ import type { RefreshTaskHandle } from '../../../shared/scheduler/global-refresh
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import type { SwapStatus } from '../tx/swap-machine';
 import { loadInternalMode } from './internal-mode-loaders';
+import { sameTokenAddress } from './swap-address-helpers';
 import {
   internalRaisedMatches,
   isInternalSwapMode,
   resolveDisplayedInternalRaisedAddress,
-  sameTokenAddress,
-} from './swap-page-helpers';
+} from './swap-internal-mode-helpers';
 import { writeInternalInitAllowance } from './swap-internal-allowance';
 import type { InternalModeInitState } from './swap-page-types';
 

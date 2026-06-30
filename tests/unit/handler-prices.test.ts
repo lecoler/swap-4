@@ -1,6 +1,6 @@
 import { encodeFunctionResult } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { handlerAbi } from '../../src/domains/handler/handler-abi';
+import { handlerPriceAbi } from '../../src/domains/handler/handler-price-abi';
 import { clearHandlerPriceState, buildHandlerPriceRequests, getHandlerTokenPrices } from '../../src/domains/handler/handler-prices';
 import { HandlerPriceKind } from '../../src/domains/handler/handler-types';
 import type { Token } from '../../src/domains/routefi/types';
@@ -44,7 +44,7 @@ describe('handler prices', () => {
   it('calls Handler getTokenPrices through eth_call and decodes USD X18 prices', async () => {
     const call = vi.fn().mockResolvedValue({
       data: encodeFunctionResult({
-        abi: handlerAbi,
+        abi: handlerPriceAbi,
         functionName: 'getTokenPrices',
         result: [25_000_000_000_000_000n, 1_500_000_000_000_000_000n],
       }),
@@ -71,7 +71,7 @@ describe('handler prices', () => {
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
     const call = vi.fn().mockResolvedValue({
       data: encodeFunctionResult({
-        abi: handlerAbi,
+        abi: handlerPriceAbi,
         functionName: 'getTokenPrices',
         result: [1_500_000_000_000_000_000n],
       }),
@@ -99,7 +99,7 @@ describe('handler prices', () => {
   it('deduplicates concurrent price requests', async () => {
     const call = vi.fn().mockResolvedValue({
       data: encodeFunctionResult({
-        abi: handlerAbi,
+        abi: handlerPriceAbi,
         functionName: 'getTokenPrices',
         result: [1_000_000_000_000_000_000n],
       }),
@@ -119,7 +119,7 @@ describe('handler prices', () => {
   it('keeps in-flight requests separate when pool kinds differ', async () => {
     const call = vi.fn().mockResolvedValue({
       data: encodeFunctionResult({
-        abi: handlerAbi,
+        abi: handlerPriceAbi,
         functionName: 'getTokenPrices',
         result: [1_000_000_000_000_000_000n],
       }),

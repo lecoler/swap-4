@@ -6,13 +6,9 @@ import { applyMaxSlippageValue, applySlippageValue, quoteSellExactOutByPrice } f
 import { createInternalPublicClient } from './internal-public-client';
 import type { InternalPoolMatch } from './internal-pool-types';
 import { resolveInternalPool } from './internal-pool-resolver';
-import {
-  OPEN_FOUR_OPTIONS,
-  OPEN_FOUR_PROOF,
-  getOpenFourContracts,
-  openFourMemeAbi,
-  openFourMemeHelperAbi,
-} from './openfour-contracts';
+import { OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF, getOpenFourContracts } from './openfour-contracts';
+import { openFourInitAbi } from './openfour-init-abi';
+import { openFourQuoteAbi } from './openfour-quote-abi';
 import {
   buildOpenFourRouteLabel,
   calculateOpenFourEstimateFeeRate,
@@ -70,13 +66,13 @@ export class OpenFourQuoteSource implements QuoteSource {
       contracts: [
         {
           address: contracts.contract,
-          abi: openFourMemeAbi,
+          abi: openFourInitAbi,
           functionName: 'tokens',
           args: [match.mainTokenAddress],
         },
         {
           address: contracts.helper,
-          abi: openFourMemeHelperAbi,
+          abi: openFourInitAbi,
           functionName: 'getCurveLiquiditySnapshot',
           args: [match.mainTokenAddress],
         },
@@ -180,7 +176,7 @@ async function quoteOpenFourEstimate(
     const inputAmount = BigInt(decimalToUnits(context.payAmount, context.inputToken.decimals));
     const estimate = normalizeOpenFourEstimate(await client.readContract({
       address: contracts.helper,
-      abi: openFourMemeHelperAbi,
+      abi: openFourQuoteAbi,
       functionName: 'estimateSell',
       args: [match.mainTokenAddress, trader, inputAmount, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF],
     }));
@@ -192,7 +188,7 @@ async function quoteOpenFourEstimate(
     const outputAmount = BigInt(decimalToUnits(context.receiveAmount, context.outputToken.decimals));
     const estimate = normalizeOpenFourEstimate(await client.readContract({
       address: contracts.helper,
-      abi: openFourMemeHelperAbi,
+      abi: openFourQuoteAbi,
       functionName: 'estimateBuy',
       args: [match.mainTokenAddress, trader, outputAmount, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF],
     }));
@@ -203,7 +199,7 @@ async function quoteOpenFourEstimate(
   const inputAmount = BigInt(decimalToUnits(context.payAmount, context.inputToken.decimals));
   const estimate = normalizeOpenFourEstimate(await client.readContract({
     address: contracts.helper,
-    abi: openFourMemeHelperAbi,
+    abi: openFourQuoteAbi,
     functionName: 'estimateBuyByBudget',
     args: [match.mainTokenAddress, trader, inputAmount, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF],
   }));

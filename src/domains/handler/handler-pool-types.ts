@@ -1,7 +1,7 @@
 import { decodeFunctionResult, encodeFunctionData, type Hex } from 'viem';
 import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
 import { ZERO_ADDRESS } from '../../config/chains';
-import { handlerAbi } from './handler-abi';
+import { handlerDetectAbi } from './handler-detect-abi';
 import { createHandlerPublicClient } from './handler-client';
 import { getHandlerAddress, isHandlerSupportedChain } from './handler-config';
 import type { HandlerPoolKind, HandlerPriceKind } from './handler-types';
@@ -10,7 +10,7 @@ import { HandlerPriceKind as PriceKind } from './handler-types';
 type HandlerPoolClient = {
   readContract(input: {
     address: `0x${string}`;
-    abi: typeof handlerAbi;
+    abi: typeof handlerDetectAbi;
     functionName: 'detectTokenPoolTypes';
     args: readonly [readonly `0x${string}`[]];
   }): Promise<readonly bigint[]>;
@@ -72,13 +72,13 @@ export function buildHandlerDetectPoolTypesReadItem(input: {
     target: handlerAddress,
     allowFailure: input.allowFailure ?? true,
     callData: encodeFunctionData({
-      abi: handlerAbi,
+      abi: handlerDetectAbi,
       functionName: 'detectTokenPoolTypes',
       args: [tokens],
     }),
     decode: (returnData: Hex) => {
       const decoded = decodeFunctionResult({
-        abi: handlerAbi,
+        abi: handlerDetectAbi,
         functionName: 'detectTokenPoolTypes',
         data: returnData,
       }) as readonly bigint[];
@@ -134,7 +134,7 @@ async function loadHandlerPoolTypes(
   // Handler 合约自身支持 address[] 批量检测，这里一次传入本轮缺失 token。
   const values = await client.readContract({
     address: handlerAddress,
-    abi: handlerAbi,
+    abi: handlerDetectAbi,
     functionName: 'detectTokenPoolTypes',
     args: [addresses],
   }) as readonly bigint[];

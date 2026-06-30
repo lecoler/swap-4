@@ -1,7 +1,7 @@
 import { decodeFunctionData } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/config/chains';
-import { handlerAbi } from '../../src/domains/handler/handler-abi';
+import { handlerDetectAbi } from '../../src/domains/handler/handler-detect-abi';
 import { buildSelectionReadPlan } from '../../src/features/swap/orchestration/selection-read-items';
 import type { Token } from '../../src/domains/routefi/types';
 
@@ -32,7 +32,7 @@ describe('selection read items', () => {
     expect(selection.defaultPoolKinds[usdt.address.toLowerCase()]).toBe('routefi');
     const detect = selection.plan.items.find((item) => item.id === 'handler.detectTokenPoolTypes');
     expect(detect).toBeTruthy();
-    const decoded = decodeFunctionData({ abi: handlerAbi, data: detect?.callData ?? '0x' });
+    const decoded = decodeFunctionData({ abi: handlerDetectAbi, data: detect?.callData ?? '0x' });
     expect(decoded.functionName).toBe('detectTokenPoolTypes');
     expect((decoded.args[0] as readonly string[]).map((address: string) => address.toLowerCase())).toEqual([meme.address.toLowerCase()]);
   });

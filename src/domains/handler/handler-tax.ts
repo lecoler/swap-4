@@ -1,45 +1,36 @@
-import { decodeErrorResult, decodeFunctionResult, encodeFunctionData, type Hex } from 'viem';
+import { decodeErrorResult, encodeFunctionData, type Hex } from 'viem';
 import { ZERO_ADDRESS } from '../../config/chains';
 import { logDevEvent } from '../../shared/debug/dev-event-log';
-import { QUOTE_ENGINE_ABI } from '../routefi/onchain/abi';
-import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
-import { isBaseToken } from '../routefi/onchain/fee-mode';
 import { FeeMode } from '../routefi/onchain/types';
 import type { Address, Token } from '../routefi/types';
-import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
 import { valueMulticall } from '../rpc/value-multicall';
-import { handlerAbi } from './handler-abi';
+import { handlerTaxAbi } from './handler-tax-abi';
 import { createHandlerPublicClient } from './handler-client';
 import {
   getHandlerAddress,
   HANDLER_TAX_MIN_OUT,
   HANDLER_TAX_SAMPLE_WEI,
-  isHandlerSupportedChain,
 } from './handler-config';
-import type { HandlerQuoteParams, HandlerTaxSimulationRequest, HandlerTaxSimulationResult } from './handler-types';
+import { quoteHandlerTaxBuyExpectedOut, type HandlerTaxExpectedOutClient } from './handler-tax-expected-out';
+import {
+  failedHandlerTaxResult,
+  isHandlerTaxExcludedToken,
+  resolveHandlerTaxTargetToken,
+  unavailableHandlerTaxResult,
+  type HandlerTaxResult,
+} from './handler-tax-rules';
+import type { HandlerTaxSimulationRequest, HandlerTaxSimulationResult } from './handler-types';
 
-export interface HandlerTaxResult {
-  status: 'success' | 'unavailable' | 'failed';
-  buyTaxBps: number | null;
-  sellTaxBps: number | null;
-  transferTaxBps: number | null;
-  failedStage: number;
-  statusBits: number;
-}
+export {
+  combinePairTax,
+  commonTokenTaxResult,
+  isHandlerTaxExcludedToken,
+  resolveHandlerTaxTargetToken,
+} from './handler-tax-rules';
+export type { HandlerPairTaxInput, HandlerTaxResult } from './handler-tax-rules';
 
-export interface HandlerPairTaxInput {
-  tokenInTax: HandlerTaxResult;
-  tokenOutTax: HandlerTaxResult;
-}
-
-interface HandlerTaxClient {
+interface HandlerTaxClient extends HandlerTaxExpectedOutClient {
   call(input: { to: Address; data: Hex; value?: bigint; account?: Address }): Promise<{ data?: Hex }>;
-  simulateContract?(input: {
-    address: Address;
-    abi: typeof QUOTE_ENGINE_ABI;
-    functionName: 'quoteBestExactInput';
-    args: readonly [HandlerQuoteParams, number];
-  }): Promise<{ result: { ok: boolean; amountOut: bigint } }>;
 }
 
 const TAX_TRANSFER_BPS = 1000n;
@@ -54,121 +45,8 @@ function normalizeAddress(address: string): Address {
   return address.toLowerCase() as Address;
 }
 
-function unavailable(): HandlerTaxResult {
-  return {
-    status: 'unavailable',
-    buyTaxBps: null,
-    sellTaxBps: null,
-    transferTaxBps: null,
-    failedStage: 0,
-    statusBits: 0,
-  };
-}
-
-function failed(): HandlerTaxResult {
-  return {
-    ...unavailable(),
-    status: 'failed',
-  };
-}
-
-export function commonTokenTaxResult(): HandlerTaxResult {
-  return {
-    status: 'success',
-    buyTaxBps: 0,
-    sellTaxBps: 0,
-    transferTaxBps: 0,
-    failedStage: 0,
-    statusBits: 7,
-  };
-}
-
-function addTaxBps(left: number | null, right: number | null): number | null {
-  if (left === null || right === null) return null;
-  return left + right;
-}
-
-export function combinePairTax(input: HandlerPairTaxInput): HandlerTaxResult {
-  const failedStage = input.tokenInTax.failedStage || input.tokenOutTax.failedStage;
-  const status =
-    input.tokenInTax.status === 'failed' || input.tokenOutTax.status === 'failed'
-      ? 'failed'
-      : input.tokenInTax.status === 'unavailable' || input.tokenOutTax.status === 'unavailable'
-        ? 'unavailable'
-        : 'success';
-
-  return {
-    status,
-    // 买入下币时，上币先卖出、下币再买入，UI 展示两侧损耗之和。
-    buyTaxBps: addTaxBps(input.tokenInTax.sellTaxBps, input.tokenOutTax.buyTaxBps),
-    // 卖出下币或反向理解时，对称展示上币买入和下币卖出的综合损耗。
-    sellTaxBps: addTaxBps(input.tokenInTax.buyTaxBps, input.tokenOutTax.sellTaxBps),
-    transferTaxBps: addTaxBps(input.tokenInTax.transferTaxBps, input.tokenOutTax.transferTaxBps),
-    failedStage,
-    statusBits: input.tokenInTax.statusBits | input.tokenOutTax.statusBits,
-  };
-}
-
 export function clearHandlerTaxState(): void {
   inFlightTaxes.clear();
-}
-
-export function isHandlerTaxExcludedToken(token: Token | undefined): boolean {
-  if (!token || !isHandlerSupportedChain(token.chainId)) return true;
-  if (token.address.toLowerCase() === ZERO_ADDRESS) return true;
-  if (isBaseToken(token.chainId, token.address)) return true;
-  // BSC 常用稳定币不需要测税；USD1 不是 RouteFi base token，但同样属于展示侧稳定币。
-  return ['USDT', 'USDC', 'USD1'].includes(token.symbol.toUpperCase());
-}
-
-export function resolveHandlerTaxTargetToken(input: {
-  chainId: number;
-  tokenIn?: Token;
-  tokenOut?: Token;
-}): Token | undefined {
-  if (!isHandlerSupportedChain(input.chainId)) return undefined;
-  if (input.tokenOut && !isHandlerTaxExcludedToken(input.tokenOut)) return input.tokenOut;
-  if (input.tokenIn && !isHandlerTaxExcludedToken(input.tokenIn)) return input.tokenIn;
-  return undefined;
-}
-
-export function buildHandlerTaxExpectedOutItem(input: {
-  chainId: number;
-  targetToken: Token;
-  id?: string;
-  allowFailure?: boolean;
-}): AggregateReadItem<{ token: Token; expectedOut: bigint }> | undefined {
-  if (isHandlerTaxExcludedToken(input.targetToken)) return undefined;
-  const config = getRouteFiOnchainConfig(input.chainId);
-  if (!config.enabled) return undefined;
-  const target = normalizeAddress(input.targetToken.address);
-  return {
-    id: input.id ?? `handler.taxExpectedOut.${target}`,
-    target: config.contracts.quoteEngine,
-    allowFailure: input.allowFailure ?? true,
-    callData: encodeFunctionData({
-      abi: QUOTE_ENGINE_ABI,
-      functionName: 'quoteBestExactInput',
-      args: [
-        {
-          tokenIn: ZERO_ADDRESS as Address,
-          tokenOut: target,
-          amountIn: HANDLER_TAX_SAMPLE_WEI,
-          amountOut: 0n,
-          feeMode: FeeMode.FROM_INPUT,
-        },
-        config.defaultSlippageBps,
-      ],
-    }),
-    decode: (returnData) => {
-      const result = decodeFunctionResult({
-        abi: QUOTE_ENGINE_ABI,
-        functionName: 'quoteBestExactInput',
-        data: returnData,
-      }) as { ok: boolean; amountOut: bigint };
-      return { token: input.targetToken, expectedOut: result.ok ? result.amountOut : 0n };
-    },
-  };
 }
 
 export function buildHandlerTaxSimulationRequest(input: {
@@ -213,7 +91,7 @@ export async function simulateHandlerTokenTax(input: {
   client?: HandlerTaxClient;
 }): Promise<HandlerTaxResult> {
   const targetToken = input.targetToken ?? resolveHandlerTaxTargetToken(input);
-  if (!targetToken || isHandlerTaxExcludedToken(targetToken)) return unavailable();
+  if (!targetToken || isHandlerTaxExcludedToken(targetToken)) return unavailableHandlerTaxResult();
 
   const cacheKey = `${input.chainId}:${targetToken.address.toLowerCase()}:${input.account ?? ''}`;
   const existing = inFlightTaxes.get(cacheKey);
@@ -307,7 +185,7 @@ export async function simulateHandlerTokenTaxes(input: {
       allowFailure: true,
       value: HANDLER_TAX_SAMPLE_WEI,
       callData: encodeFunctionData({
-        abi: handlerAbi,
+        abi: handlerTaxAbi,
         functionName: 'simulateTokenTaxes',
         args: [request],
       }),
@@ -318,7 +196,7 @@ export async function simulateHandlerTokenTaxes(input: {
   requests.forEach(({ targetToken }, index) => {
     const result = results[index];
     const decoded = result && !result.success ? decodeTaxSimulationData(result.returnData) : undefined;
-    output[targetToken.address.toLowerCase()] = decoded ? normalizeTaxResult(decoded) : failed();
+    output[targetToken.address.toLowerCase()] = decoded ? normalizeTaxResult(decoded) : failedHandlerTaxResult();
   });
   if (__DEV_EVENT_LOG__) {
     logDevEvent('handler-tax', 'simulate:end', () => ({
@@ -340,7 +218,7 @@ async function loadHandlerTokenTax(input: {
   client?: HandlerTaxClient;
 }): Promise<HandlerTaxResult> {
   const handlerAddress = getHandlerAddress(input.chainId);
-  if (!handlerAddress) return unavailable();
+  if (!handlerAddress) return unavailableHandlerTaxResult();
 
   const client = input.client ?? createHandlerPublicClient(input.chainId);
   const buyExpectedOut = await quoteHandlerTaxBuyExpectedOut(input.chainId, input.targetToken, client);
@@ -350,7 +228,7 @@ async function loadHandlerTokenTax(input: {
     buyExpectedOut,
   });
   const data = encodeFunctionData({
-    abi: handlerAbi,
+    abi: handlerTaxAbi,
     functionName: 'simulateTokenTaxes',
     args: [request],
   });
@@ -378,10 +256,10 @@ async function loadHandlerTokenTax(input: {
         durationMs: Math.round(now() - startedAt),
       }));
     }
-    return failed();
+    return failedHandlerTaxResult();
   } catch (error) {
     const decoded = decodeTaxSimulationError(error);
-    const result = decoded ? normalizeTaxResult(decoded) : failed();
+    const result = decoded ? normalizeTaxResult(decoded) : failedHandlerTaxResult();
     if (__DEV_EVENT_LOG__) {
       logDevEvent('handler-tax', 'simulate:end', () => ({
         chainId: input.chainId,
@@ -395,34 +273,7 @@ async function loadHandlerTokenTax(input: {
   }
 }
 
-export async function quoteHandlerTaxBuyExpectedOut(
-  chainId: number,
-  targetToken: Token,
-  client: HandlerTaxClient = createHandlerPublicClient(chainId),
-): Promise<bigint> {
-  const config = getRouteFiOnchainConfig(chainId);
-  if (!config.enabled || !client.simulateContract) return 0n;
-  try {
-    const { result } = await client.simulateContract({
-      address: config.contracts.quoteEngine,
-      abi: QUOTE_ENGINE_ABI,
-      functionName: 'quoteBestExactInput',
-      args: [
-        {
-          tokenIn: ZERO_ADDRESS as Address,
-          tokenOut: normalizeAddress(targetToken.address),
-          amountIn: HANDLER_TAX_SAMPLE_WEI,
-          amountOut: 0n,
-          feeMode: FeeMode.FROM_INPUT,
-        },
-        config.defaultSlippageBps,
-      ],
-    });
-    return result.ok ? result.amountOut : 0n;
-  } catch {
-    return 0n;
-  }
-}
+export { quoteHandlerTaxBuyExpectedOut } from './handler-tax-expected-out';
 
 export function decodeTaxSimulationError(error: unknown): HandlerTaxSimulationResult | undefined {
   const data = extractHexData(error);
@@ -433,7 +284,7 @@ export function decodeTaxSimulationError(error: unknown): HandlerTaxSimulationRe
 function decodeTaxSimulationData(data: Hex): HandlerTaxSimulationResult | undefined {
   try {
     const decoded = decodeErrorResult({
-      abi: handlerAbi,
+      abi: handlerTaxAbi,
       data,
     });
     if (decoded.errorName !== 'TaxSimulationResult') return undefined;

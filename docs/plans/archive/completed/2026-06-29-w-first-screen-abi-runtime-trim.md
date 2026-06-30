@@ -2,6 +2,8 @@
 
 > **For implementation agent:** Execute task-by-task and verify after each runtime boundary change. If an execution-plan skill is available in the current agent environment, use it before touching code.
 
+> **Execution result 2026-06-30:** Completed. `App-*.js` moved from the documented baseline `394.45KB / 120.86KB gzip` to `369.56KB / 116.32KB gzip`. `check:first-screen-runtime` is now strict and included in `pnpm run check`; latest scan reports no forbidden or diagnostic symbols in the App chunk. The Vite 350KB single chunk warning remains intentionally visible.
+
 **Goal:** Reduce the `/swap` first-screen `App` chunk by keeping Handler tax ABI, internal quote helper ABI, and quote registry runtime code out of the initial bundle.
 
 **Architecture:** Keep first-screen modules as light orchestration shells. Split large ABI arrays by call path, move quote registry creation behind runtime loaders, and add bundle-string regression checks so runtime-only contract methods cannot be statically pulled back into `App`.

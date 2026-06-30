@@ -1,7 +1,9 @@
-import { decodeFunctionResult, encodeFunctionData, type Abi } from 'viem';
+import { decodeFunctionResult, encodeFunctionData } from 'viem';
 import { buildAllowanceReadItem } from '../../../../domains/wallet/allowance-readiness';
 import { decimalToUnits } from '../../../../shared/amount';
-import { flapAbi, getFlapContracts } from '../../../../domains/quotes/internal/flap-contracts';
+import { getFlapContracts } from '../../../../domains/quotes/internal/flap-contracts';
+import { flapInitAbi } from '../../../../domains/quotes/internal/flap-init-abi';
+import { flapQuoteAbi } from '../../../../domains/quotes/internal/flap-quote-abi';
 import { buildFlapRouteLabel } from '../../../../domains/quotes/internal/flap-mapper';
 import { applySlippageValue } from '../../../../domains/quotes/internal/internal-quote-math';
 import { findInternalRaisedToken } from '../../../../domains/quotes/internal/internal-raised-tokens';
@@ -42,12 +44,12 @@ export function buildFlapTokenInfoItem(input: {
     target: contracts.contract,
     allowFailure: false,
     callData: encodeFunctionData({
-      abi: flapAbi,
+      abi: flapInitAbi,
       functionName: 'getTokenV7',
       args: [input.match.mainTokenAddress],
     }),
     decode: (returnData) => decodeFunctionResult({
-      abi: flapAbi,
+      abi: flapInitAbi,
       functionName: 'getTokenV7',
       data: returnData,
     }),
@@ -79,7 +81,7 @@ export function buildFlapAmountRefreshPlan(input: FlapAmountRefreshInput): Aggre
         target: contracts.contract,
         allowFailure: false,
         callData: encodeFunctionData({
-          abi: flapAbi as Abi,
+          abi: flapQuoteAbi,
           functionName: 'quoteExactInput',
           args: [
             {
@@ -90,7 +92,7 @@ export function buildFlapAmountRefreshPlan(input: FlapAmountRefreshInput): Aggre
           ],
         }),
         decode: (returnData) => decodeFunctionResult({
-          abi: flapAbi as Abi,
+          abi: flapQuoteAbi,
           functionName: 'quoteExactInput',
           data: returnData,
         }),

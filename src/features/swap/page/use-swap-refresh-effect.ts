@@ -99,7 +99,6 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     input.pollingQuoteContext,
     input.previewKey,
     input.quotePollingSubmitting,
-    input.quoteRegistry,
     input.quoteResult,
     input.readinessPrecheckKey,
     input.readinessPrecheckKeyRef,

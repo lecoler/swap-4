@@ -1,9 +1,10 @@
 import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult, QuoteSource } from '../quote-source';
 import { QuoteUnsupportedError } from '../quote-source';
-import type { Abi } from 'viem';
 import { t } from '../../../shared/i18n';
 import { decimalToUnits } from '../../../shared/amount';
-import { flapAbi, getFlapContracts } from './flap-contracts';
+import { getFlapContracts } from './flap-contracts';
+import { flapInitAbi } from './flap-init-abi';
+import { flapQuoteAbi } from './flap-quote-abi';
 import { buildFlapRouteLabel } from './flap-mapper';
 import { applySlippageValue } from './internal-quote-math';
 import { createInternalPublicClient } from './internal-public-client';
@@ -75,7 +76,7 @@ export class FlapQuoteSource implements QuoteSource {
     const tokenInfo = normalizeFlapTokenInfo(
       await client.readContract({
         address: contracts.contract,
-        abi: flapAbi,
+        abi: flapInitAbi,
         functionName: 'getTokenV7',
         args: [match.mainTokenAddress],
       }),
@@ -83,7 +84,7 @@ export class FlapQuoteSource implements QuoteSource {
     const quoteTokenAddress = resolveFlapContractQuoteToken(match, tokenInfo);
     const quotedOutputAmount = await client.readContract({
       address: contracts.contract,
-      abi: flapAbi as Abi,
+      abi: flapQuoteAbi,
       functionName: 'quoteExactInput',
       args: [
         {

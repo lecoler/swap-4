@@ -2,9 +2,10 @@ import { encodeFunctionData } from 'viem';
 import { ZERO_ADDRESS } from '../../../config/chains';
 import type { FinalQuote, Token, TxPayload } from '../../routefi/types';
 import { t } from '../../../shared/i18n';
-import { fourMemeAbi } from './fourmeme-contracts';
-import { flapAbi } from './flap-contracts';
-import { OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF, openFourMemeAbi } from './openfour-contracts';
+import { fourMemeTradeAbi } from './fourmeme-trade-abi';
+import { flapTradeAbi } from './flap-trade-abi';
+import { OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF } from './openfour-contracts';
+import { openFourTradeAbi } from './openfour-trade-abi';
 import type { FourMemeRawQuote } from './fourmeme-quote-source';
 import type { FlapRawQuote } from './flap-quote-source';
 import type { OpenFourRawQuote } from './openfour-quote-source';
@@ -84,7 +85,7 @@ function buildFourMemeSwapTx(raw: FourMemeRawQuote, inputToken: Token): TxPayloa
     return {
       to: raw.contracts.contract,
       data: encodeFunctionData({
-        abi: fourMemeAbi,
+        abi: fourMemeTradeAbi,
         functionName: 'sellToken',
         args: [raw.match.mainTokenAddress, raw.inputAmount, raw.minOutputAmount],
       }),
@@ -95,7 +96,7 @@ function buildFourMemeSwapTx(raw: FourMemeRawQuote, inputToken: Token): TxPayloa
     return {
       to: raw.contracts.contract,
       data: encodeFunctionData({
-        abi: fourMemeAbi,
+        abi: fourMemeTradeAbi,
         functionName: 'buyToken',
         args: [raw.match.mainTokenAddress, raw.outputAmount, raw.inputAmount],
       }),
@@ -106,7 +107,7 @@ function buildFourMemeSwapTx(raw: FourMemeRawQuote, inputToken: Token): TxPayloa
   return {
     to: raw.contracts.contract,
     data: encodeFunctionData({
-      abi: fourMemeAbi,
+      abi: fourMemeTradeAbi,
       functionName: 'buyTokenAMAP',
       args: [raw.match.mainTokenAddress, raw.inputAmount, raw.minOutputAmount],
     }),
@@ -126,7 +127,7 @@ function buildFlapSwapTx(raw: FlapRawQuote, inputToken: Token): TxPayload {
   return {
     to: raw.contracts.contract,
     data: encodeFunctionData({
-      abi: flapAbi,
+      abi: flapTradeAbi,
       functionName: 'swapExactInput',
       args: [
         {
@@ -147,7 +148,7 @@ function buildOpenFourSwapTx(raw: OpenFourRawQuote, inputToken: Token): TxPayloa
     return {
       to: raw.contracts.contract,
       data: encodeFunctionData({
-        abi: openFourMemeAbi,
+        abi: openFourTradeAbi,
         functionName: 'sell',
         args: [raw.match.mainTokenAddress, raw.inputAmount, raw.minOutputAmount, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF],
       }),
@@ -158,7 +159,7 @@ function buildOpenFourSwapTx(raw: OpenFourRawQuote, inputToken: Token): TxPayloa
     return {
       to: raw.contracts.contract,
       data: encodeFunctionData({
-        abi: openFourMemeAbi,
+        abi: openFourTradeAbi,
         functionName: 'buy',
         args: [raw.match.mainTokenAddress, raw.outputAmount, raw.inputAmount, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF],
       }),
@@ -169,7 +170,7 @@ function buildOpenFourSwapTx(raw: OpenFourRawQuote, inputToken: Token): TxPayloa
   return {
     to: raw.contracts.contract,
     data: encodeFunctionData({
-      abi: openFourMemeAbi,
+      abi: openFourTradeAbi,
       functionName: 'buyByBudget',
       args: [raw.match.mainTokenAddress, raw.inputAmount, raw.minOutputAmount, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF],
     }),

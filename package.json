@@ -15,7 +15,8 @@
     "test:e2e": "playwright test",
     "check:prod-logs": "node scripts/assert-no-dev-event-log.mjs",
     "check:i18n": "node scripts/assert-i18n-english-keys.mjs",
-    "check": "pnpm run test:unit && pnpm run check:i18n && pnpm run build"
+    "check:first-screen-runtime": "node scripts/assert-first-screen-runtime-boundary.mjs --strict",
+    "check": "pnpm run test:unit && pnpm run check:i18n && pnpm run build && pnpm run check:first-screen-runtime"
   },
   "dependencies": {
     "preact": "^10.27.2",

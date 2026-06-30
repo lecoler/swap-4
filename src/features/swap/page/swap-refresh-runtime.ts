@@ -9,7 +9,6 @@ import { setCachedPrices } from '../../../domains/market/price-cache';
 import type { InternalPoolKind } from '../../../domains/quotes/internal/internal-pool-types';
 import type { OpenFourRuntime } from '../../../domains/quotes/internal/openfour-mapper';
 import type { QuoteRequestContext, QuoteResult } from '../../../domains/quotes/quote-source';
-import type { QuoteSourceRegistry } from '../../../domains/quotes/quote-source-registry';
 import { requestQuoteFromRegistry, canPollQuote } from '../../../domains/quotes/quote-polling';
 import { buildRouteFiQuoteResultFromRaw } from '../../../domains/quotes/routefi-onchain-quote-source';
 import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
@@ -23,18 +22,14 @@ import type { QuoteRate } from '../quote/quote-estimate';
 import { buildQuoteRate } from '../quote/quote-estimate';
 import { setCachedPreview } from '../quote/quote-cache';
 import { previewInput, previewOutput } from './swap-display-helpers';
-import {
-  buildKnownHandlerPoolKinds,
-  buildSwapAsyncContext,
-  isAbortError,
-  isInternalSwapMode,
-  resolveQuoteReadyStatus,
-  sameSwapAsyncContext,
-  sameSwapTokenAccountContext,
-} from './swap-page-helpers';
+import { buildSwapAsyncContext, isAbortError, sameSwapAsyncContext, sameSwapTokenAccountContext } from './swap-async-context';
+import { isInternalSwapMode } from './swap-internal-mode-helpers';
+import { resolveQuoteReadyStatus } from './swap-quote-status-helpers';
+import { buildKnownHandlerPoolKinds } from './swap-tax-token-helpers';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import type { SwapStatus } from '../tx/swap-machine';
 import { loadInternalMode } from './internal-mode-loaders';
+import { getSwapQuoteRegistry } from './quote-registry-runtime';
 import type { InternalModeInitState, SwapAsyncContext, SwapPairBalanceResult } from './swap-page-types';
 
 const handlerPriceClient = new HandlerTokenPriceClient();
@@ -98,7 +93,6 @@ export interface SwapRefreshEffectInput {
   pollingQuoteContext?: QuoteRequestContext;
   previewKey: string;
   quotePollingSubmitting: boolean;
-  quoteRegistry: QuoteSourceRegistry;
   quoteResult?: QuoteResult;
   readinessPrecheckKey: string;
   routeFiExecutionMode: RouteFiExecutionMode;
@@ -338,7 +332,7 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
       const requestKey = input.currentQuoteKey;
       input.setQuotePollingActive(true);
       try {
-        const result = await requestQuoteFromRegistry(input.quoteRegistry, input.pollingQuoteContext, {
+        const result = await requestQuoteFromRegistry(getSwapQuoteRegistry(), input.pollingQuoteContext, {
           requestKey,
           signal: control.quoteControllerRef.current.signal,
         });

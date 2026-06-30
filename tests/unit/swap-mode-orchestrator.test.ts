@@ -1,7 +1,7 @@
 import { encodeFunctionResult } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/config/chains';
-import { handlerAbi } from '../../src/domains/handler/handler-abi';
+import { handlerDetectAbi } from '../../src/domains/handler/handler-detect-abi';
 import { runSelectionOrchestrator } from '../../src/features/swap/orchestration/swap-mode-orchestrator';
 import type { Token } from '../../src/domains/routefi/types';
 
@@ -21,7 +21,7 @@ const wbnb = token('WBNB', '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c');
 const usdt = token('USDT', '0x55d398326f99059ff775485246999027b3197955');
 const four = token('FOUR', '0x13d6bbb894cb90d9f0968b619abf7fbe3f8c4444');
 
-const detectFourData = encodeFunctionResult({ abi: handlerAbi, functionName: 'detectTokenPoolTypes', result: [1n] });
+const detectFourData = encodeFunctionResult({ abi: handlerDetectAbi, functionName: 'detectTokenPoolTypes', result: [1n] });
 
 describe('runSelectionOrchestrator', () => {
   it('detects native-wrap before Handler detect while still reading balances', async () => {

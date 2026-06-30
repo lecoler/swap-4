@@ -5,7 +5,7 @@ import { buildRiskCacheKey, getCachedRisk, setCachedRisk } from '../../../domain
 import { summarizeTokenRisk, type TokenRiskSummary } from '../../../domains/risk/token-risk';
 import type { Token } from '../../../domains/routefi/types';
 import { isCommonToken } from '../../../domains/tokens/common-tokens';
-import { nativeTokenRisk } from './swap-page-helpers';
+import { nativeTokenRisk } from './swap-token-risk-helpers';
 
 export function useTokenRisk(input: {
   chainId: number;

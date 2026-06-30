@@ -1,6 +1,6 @@
 # W 性能预算
 
-更新时间：2026-06-29
+更新时间：2026-06-30
 
 本文件是长期保留的性能约束文档，用于约束静态构建体积和首屏启动速度。
 
@@ -13,7 +13,7 @@
 | `dist/index.html` | 0.31KB | 静态入口 HTML |
 | `assets/index-*.css` | 10.94KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk |
 | `assets/index-*.js` | 6.41KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 120.86KB | 主应用逻辑；minified 394.45KB，仍触发 Vite 350KB 单 chunk 警告；i18n 懒加载、Swap runtime code splitting、钱包/RPC runtime 拆分和流动性 CSS 拆分后已低于 140KB 第二阶段目标 |
+| `assets/App-*.js` | 116.32KB | 主应用逻辑；minified 369.56KB，仍触发 Vite 350KB 单 chunk 警告；Handler / 内盘 ABI 按调用路径拆分，quote registry runtime 化，runtime-only symbol 已不进入 App chunk |
 | `assets/wallet-session-runtime-*.js` | 1.14KB | 钱包 provider 发现、连接恢复和链切换 runtime；有保存钱包或用户打开钱包弹层时按需加载 |
 | `assets/rpc-selection-runtime-*.js` | 0.13KB | 内置 RPC 节点测速入口；无保存钱包冷启动延后到 idle，有保存钱包恢复时再立即加载 |
 | `assets/wallet-client-*.js` | 5.49KB | 钱包 client 与 viem client 构造逻辑，提交交易时按需加载 |
@@ -22,11 +22,10 @@
 | `assets/TxToast-*.js` | 0.68KB | 全局链上交易提示，出现交易通知后按需加载 |
 | `assets/final-quote-*.js` | 0.92KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前或非批量授权预检时动态加载 |
 | `assets/native-wrap-final-quote-*.js` | 0.54KB | Native/Wrapped Native `deposit()` / `withdraw(uint256)` 交易构造，提交时按需加载 |
-| `assets/swap-submit-runtime-*.js` | 2.28KB | Swap 提交编排 runtime，点击/预检提交时按需加载；final quote builder 已从 SwapPage 静态依赖图移出 |
-| `assets/handler-tax-runtime-*.js` | 0.56KB | Handler tax effect runtime，进入税费检测条件后按需加载 |
-| `assets/handler-tax-*.js` | 1.91KB | Handler `simulateTokenTaxes` 领域逻辑，测税时按需加载 |
+| `assets/swap-submit-runtime-*.js` | 2.33KB | Swap 提交编排 runtime，点击/预检提交时按需加载；final quote builder 和 quote registry 已从 SwapPage 静态依赖图移出 |
+| `assets/handler-tax-runtime-*.js` | 2.03KB | Handler tax effect 与 `simulateTokenTaxes` runtime，进入税费检测条件后按需加载；Handler ABI 已按 detect / price / tax / expected-out 拆分 |
 | `assets/selection-orchestrator-runtime-*.js` | 2.10KB | 选币总事件 runtime，首屏 idle 或选币后按需加载 |
-| `assets/swap-refresh-runtime-*.js` | 2.69KB | `swap-refresh` 高频刷新 runtime，输入金额或 dirty 子任务触发后按需加载；final quote builder 按需加载 |
+| `assets/swap-refresh-runtime-*.js` | 2.74KB | `swap-refresh` 高频刷新 runtime，输入金额或 dirty 子任务触发后按需加载；quote registry 仅在 fallback quote refresh 时通过 runtime getter 创建 |
 | `assets/zh-CN-*.js` / `assets/zh-TW-*.js` | 8.02KB / 8.01KB | 非英文语言包；英文文案即 key，无 `en-US` 语言包，目标语言在首屏稳定/空闲后按需加载 |
 | `assets/token-balances-*.js` | 0.52KB | 钱包余额缓存与批量读取调度，按需加载 |
 | `assets/balances-*.js` | 0.84KB | 钱包余额链上读取，按需加载 |
@@ -41,11 +40,13 @@
 | `assets/goplus-*.js` | 0.39KB | GoPlus 风险客户端，只有非常用 ERC20 且风险 cache miss 时按需加载 |
 | `assets/Tooltip-*.js` | 4.05KB | 统一轻弹层与问号图标，按需加载 |
 | `assets/QuoteDetails-*.js` | 3.59KB | Swap 交易详情，用户输入金额或出现详情数据后按需加载 |
-| `assets/internal-pool-resolver-*.js` | 1.04KB | Four/OpenFour/Flap 内盘识别与募集币校正，按需加载 |
-| `assets/internal-trade-plan-*.js` | 0.96KB | Four/OpenFour/Flap 内盘交易构造，按需加载 |
-| `assets/fourmeme-quote-source-*.js` | 1.49KB | FourMeme 内盘询价，按需加载 |
-| `assets/openfour-quote-source-*.js` | 1.63KB | OpenFour 内盘询价，按需加载 |
-| `assets/flap-quote-source-*.js` | 1.48KB | Flap 内盘询价，按需加载 |
+| `assets/internal-pool-resolver-*.js` | 1.06KB | Four/OpenFour/Flap 内盘识别与募集币校正，按需加载；只依赖 init ABI |
+| `assets/internal-trade-plan-*.js` | 1.17KB | Four/OpenFour/Flap 内盘交易构造，按需加载；只依赖 trade ABI |
+| `assets/fourmeme-quote-source-*.js` | 1.58KB | FourMeme 内盘询价，按需加载；只依赖 init / quote ABI |
+| `assets/openfour-quote-source-*.js` | 1.73KB | OpenFour 内盘询价，按需加载；只依赖 init / quote ABI |
+| `assets/flap-quote-source-*.js` | 1.57KB | Flap 内盘询价，按需加载；只依赖 init / quote ABI |
+| `assets/quote-registry-runtime-*.js` | 1.77KB | 默认 QuoteSource registry，只有 fallback quote refresh 或提交前 stale preview 刷新需要时按需加载 |
+| `assets/routefi-onchain-quote-source-*.js` | 1.78KB | RouteFi `QuoteEngine` QuoteSource，随 quote registry runtime 按需加载 |
 | `assets/ccip-*.js` | 1.36KB | viem 链上读取辅助 chunk，动态加载 |
 | `assets/pancake-v2-adapter-*.js` | 0.33KB | PancakeSwap V2 adapter 入口，按需加载 |
 | `assets/pancake-v3-adapter-*.js` | 0.34KB | PancakeSwap V3 adapter 入口，按需加载 |
@@ -92,7 +93,7 @@ RPC 明细：
 
 | 项目 | 目标 | 当前状态 |
 | --- | ---: | --- |
-| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 120.86KB gzip；已低于 `<= 140KB` 第二阶段目标 |
+| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 116.32KB gzip；已低于 `<= 140KB` 第二阶段目标，距离 `<= 115KB` 首个 ABI runtime trim 目标还差约 1.32KB |
 | 初始 CSS | `<= 30KB gzip` | 通过 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
 | 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 14.20KB |
@@ -105,13 +106,15 @@ RPC 明细：
 ## 当前优化策略
 
 - 使用静态 HTML 构建，`vite.config.ts` 的 `base` 保持 `./`，方便静态部署。
+- 2026-06-30 已将 `pnpm run check:first-screen-runtime` 切为 strict 并接入 `pnpm run check`；最新扫描 `App` chunk 中 `simulateTokenTaxes`、`TaxSimulationResult`、`tryBuy`、`trySell`、`estimateBuyByBudget`、`estimateSell` 以及 RouteFi quote / swap diagnostic symbol 均为 `none`。
+- Handler ABI 必须按调用路径维护：`handler-detect-abi.ts`、`handler-price-abi.ts`、`handler-tax-expected-out.ts`、`handler-tax-abi.ts`。RouteFi init 只能导入 expected-out 与 tax rules，不能静态导入 `simulateTokenTaxes` runtime。
 - 全局 CSS 入口已拆成 `tokens.css`、`base.css`、`primitives.css`、`components.css`、`utilities.css`；布局、间距、面板、卡片、字段、辅助文本等重复样式优先复用 `src/styles/primitives.css`，route-only 业务样式继续留在对应路由 CSS chunk。
 - 入口先做浏览器能力检测，不支持 `BigInt` 等 Web3 必需能力时不加载主应用。
 - Token selector、设置、钱包详情、交易历史、K 线、风险详情等弹层按需加载。
 - 国际化使用英文展示文案即 key；`en-US` 不维护语言包，`zh-CN` / `zh-TW` 语言包通过 dynamic import 在首屏稳定/空闲后加载，不进入 App 主 chunk。
-- FourMeme / OpenFour / Flap 内盘 resolver、source、mode builder 和交易构造使用动态 import，ABI 和内盘逻辑不进入首屏主包。
+- FourMeme / OpenFour / Flap 内盘 resolver、source、mode builder 和交易构造使用动态 import，ABI 按 init / quote / trade 拆分；地址配置文件不得再导出宽 ABI，避免被首屏地址读取误带入 quote/trade ABI。
 - Swap 交易详情 `QuoteDetails` 在有金额或有详情数据时才按需加载，不进入无金额首屏主包。
-- Swap 提交、Handler tax effect、selection orchestrator runtime、swap-refresh runtime 已拆为按需 runtime chunk；首屏 hook 只保留轻量生命周期壳，不静态拉入提交、测税和高频刷新重逻辑。
+- Swap 提交、Handler tax effect、selection orchestrator runtime、swap-refresh runtime 和 quote registry runtime 已拆为按需 chunk；首屏 hook 只保留轻量生命周期壳，不静态拉入提交、测税、高频刷新和默认 QuoteSource registry。
 - 钱包 provider 发现、EIP-6963 刷新、连接恢复和 RPC 节点测速入口已拆为 App runtime chunk；无保存钱包冷启动不在 AppShell 初始化阶段静态拉入钱包/RPC 重逻辑。
 - GoPlus 风险客户端不在模块初始化时创建；只有非常用 ERC20 且风险 cache miss 时才动态加载 `goplus` chunk。
 - RouteFi Onchain final quote builder 使用动态 import，`SwapExecutor` calldata、ERC20 approve 编码和 allowance 检查只在提交前或关闭“节省 Gas”的授权预检时加载；allowance 读取默认进入 `queueReadMulticall`，仍按本次所需输入判断是否需要授权；`QuoteEngine` public client 的 viem HTTP transport 也通过动态 import 拆分。

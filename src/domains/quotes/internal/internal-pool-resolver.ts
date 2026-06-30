@@ -1,6 +1,9 @@
-import { flapAbi, getFlapContracts } from './flap-contracts';
-import { fourMemeAbi, getFourMemeContracts } from './fourmeme-contracts';
-import { getOpenFourContracts, openFourMemeAbi, openFourTokenPhaseAbi } from './openfour-contracts';
+import { getFlapContracts } from './flap-contracts';
+import { flapInitAbi } from './flap-init-abi';
+import { getFourMemeContracts } from './fourmeme-contracts';
+import { fourMemeInitAbi } from './fourmeme-init-abi';
+import { getOpenFourContracts } from './openfour-contracts';
+import { openFourInitAbi } from './openfour-init-abi';
 import { normalizeOpenFourRuntime, type OpenFourRuntime } from './openfour-mapper';
 import { createInternalPublicClient } from './internal-public-client';
 import { BSC_CHAIN_ID } from './internal-raised-tokens';
@@ -72,13 +75,13 @@ async function readOpenFourCandidate(
     const [runtimeRaw, phaseRaw] = await Promise.all([
       client.readContract({
         address: contracts.contract,
-        abi: openFourMemeAbi,
+        abi: openFourInitAbi,
         functionName: 'tokens',
         args: [tokenAddress as `0x${string}`],
       }),
       client.readContract({
         address: tokenAddress as `0x${string}`,
-        abi: openFourTokenPhaseAbi,
+        abi: openFourInitAbi,
         functionName: 'tokenPhase',
       }),
     ]);
@@ -99,7 +102,7 @@ async function readRaisedAddress(kind: InternalPoolKind, chainId: number, mainTo
       if (!contracts?.contract) return undefined;
       const info = await client.readContract({
         address: contracts.contract,
-        abi: fourMemeAbi,
+        abi: fourMemeInitAbi,
         functionName: '_tokenInfos',
         args: [mainTokenAddress as `0x${string}`],
       });
@@ -112,7 +115,7 @@ async function readRaisedAddress(kind: InternalPoolKind, chainId: number, mainTo
       if (!contracts?.contract) return undefined;
       const info = await client.readContract({
         address: contracts.contract,
-        abi: flapAbi,
+        abi: flapInitAbi,
         functionName: 'getTokenV7',
         args: [mainTokenAddress as `0x${string}`],
       });

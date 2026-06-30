@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test';
 import { decodeFunctionData, encodeAbiParameters, encodeFunctionResult, parseAbiParameters } from 'viem';
 import { MULTICALL3_ADDRESS, ZERO_ADDRESS } from '../../src/config/chains';
-import { handlerAbi } from '../../src/domains/handler/handler-abi';
+import { handlerDetectAbi } from '../../src/domains/handler/handler-detect-abi';
+import { handlerPriceAbi } from '../../src/domains/handler/handler-price-abi';
 import { getHandlerAddress } from '../../src/domains/handler/handler-config';
 import { ERC20_ABI, QUOTE_ENGINE_ABI } from '../../src/domains/routefi/onchain/abi';
 import { getRouteFiOnchainConfig } from '../../src/domains/routefi/onchain/config';
@@ -34,6 +35,7 @@ const MAX_ALLOWANCE = (1n << 256n) - 1n;
 const USD_PRICE_X18 = 1_000_000_000_000_000_000n;
 const MOCK_POOL_ID = `0x${'12'.repeat(32)}` as const;
 const MOCK_HOOKS = '0x7777777777777777777777777777777777777777';
+const handlerMockAbi = [...handlerDetectAbi, ...handlerPriceAbi] as const;
 
 const MULTICALL3_AGGREGATE3_ABI = [
   {
@@ -188,11 +190,11 @@ function encodeMulticallResults(data: `0x${string}`, options: MockRouteFiOptions
 }
 
 function encodeHandlerPrices(data: `0x${string}`): `0x${string}` {
-  const decoded = decodeFunctionData({ abi: handlerAbi, data });
+  const decoded = decodeFunctionData({ abi: handlerMockAbi, data });
   if (decoded.functionName === 'detectTokenPoolTypes') {
     const [tokens] = decoded.args;
     return encodeFunctionResult({
-      abi: handlerAbi,
+      abi: handlerDetectAbi,
       functionName: 'detectTokenPoolTypes',
       result: tokens.map(() => 0n),
     });
@@ -200,7 +202,7 @@ function encodeHandlerPrices(data: `0x${string}`): `0x${string}` {
   if (decoded.functionName === 'getTokenPrices') {
     const [requests] = decoded.args;
     return encodeFunctionResult({
-      abi: handlerAbi,
+      abi: handlerPriceAbi,
       functionName: 'getTokenPrices',
       result: requests.map(() => USD_PRICE_X18),
     });

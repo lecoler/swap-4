@@ -16,7 +16,7 @@ import { buildNativeWrapFinalQuote } from '../../src/domains/quotes/native-wrap/
 import { buildInternalFinalQuote } from '../../src/domains/quotes/internal/internal-trade-plan';
 import { readTokenBalance, readTokenBalancesInfoMulticall, readTokenBalancesInfoQueuedMulticall } from '../../src/domains/wallet/balances';
 import type { QuoteRequestContext, QuoteResult } from '../../src/domains/quotes/quote-source';
-import { handlerAbi } from '../../src/domains/handler/handler-abi';
+import { handlerDetectAbi } from '../../src/domains/handler/handler-detect-abi';
 import { QUOTE_ENGINE_ABI } from '../../src/domains/routefi/onchain/abi';
 import type { QuoteParams, RouteFiOnchainQuoteResult } from '../../src/domains/routefi/onchain/types';
 import type { FinalQuote, PreviewQuote, Token } from '../../src/domains/routefi/types';
@@ -433,7 +433,7 @@ async function mockAggregateReadPlan(input: {
     try {
       if (item.id === 'handler.detectTokenPoolTypes') {
         const decoded = decodeFunctionData({
-          abi: handlerAbi,
+          abi: handlerDetectAbi,
           data: item.callData,
         });
         const [tokens] = decoded.args as readonly [readonly `0x${string}`[]];
@@ -1284,7 +1284,7 @@ describe('SwapPage quote timing', () => {
     const detectItem = selectionCall?.plan.items.find((item) => item.id === 'handler.detectTokenPoolTypes');
     expect(detectItem).toBeTruthy();
     const decoded = decodeFunctionData({
-      abi: handlerAbi,
+      abi: handlerDetectAbi,
       data: detectItem?.callData as `0x${string}`,
     });
     const decodedAddresses = decoded.args[0] as readonly `0x${string}`[];

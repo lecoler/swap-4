@@ -2,7 +2,7 @@ import { decodeFunctionResult, encodeFunctionData, formatUnits, type Hex } from 
 import { ZERO_ADDRESS } from '../../config/chains';
 import { logDevEvent } from '../../shared/debug/dev-event-log';
 import type { Token } from '../routefi/types';
-import { handlerAbi } from './handler-abi';
+import { handlerPriceAbi } from './handler-price-abi';
 import { getHandlerAddress, isHandlerSupportedChain } from './handler-config';
 import { detectHandlerPoolTypes, handlerPriceKindFromPoolKind } from './handler-pool-types';
 import type { HandlerPoolKind, HandlerPriceRequest } from './handler-types';
@@ -49,7 +49,7 @@ function decodeHandlerTokenPrices(input: {
   returnData: Hex;
 }): Record<string, number> {
   const decoded = decodeFunctionResult({
-    abi: handlerAbi,
+    abi: handlerPriceAbi,
     functionName: 'getTokenPrices',
     data: input.returnData,
   }) as readonly bigint[];
@@ -98,7 +98,7 @@ export function buildHandlerPriceReadItem(input: {
     target: handlerAddress,
     allowFailure: input.allowFailure ?? true,
     callData: encodeFunctionData({
-      abi: handlerAbi,
+      abi: handlerPriceAbi,
       functionName: 'getTokenPrices',
       args: [requests],
     }),
@@ -154,7 +154,7 @@ async function loadHandlerTokenPrices(input: {
     }));
   }
   const data = encodeFunctionData({
-    abi: handlerAbi,
+    abi: handlerPriceAbi,
     functionName: 'getTokenPrices',
     args: [requests],
   });

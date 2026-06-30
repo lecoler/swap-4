@@ -5,7 +5,6 @@ import { calculateUsdValuation, type ValuationResult } from '../../../domains/ma
 import type { GoPlusClient } from '../../../domains/risk/goplus';
 import { t } from '../../../shared/i18n';
 import type { FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
-import { createDefaultQuoteSourceRegistry } from '../../../domains/quotes/default-quote-source-registry';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { InternalPoolKind, InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
 import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../../shared/amount';
@@ -44,17 +43,16 @@ import type { RefreshTaskHandle } from '../../../shared/scheduler/global-refresh
 import { getCachedPrices } from '../../../domains/market/price-cache';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import { QUOTE_DEBOUNCE_MS } from './swap-page-constants';
+import { buildSwapAsyncContext } from './swap-async-context';
+import { buildInternalModeInitKey } from './swap-internal-mode-helpers';
+import { nativeWrapSubmitText } from './swap-native-wrap-helpers';
+import { getRouteFiRouteFromQuoteResult, toSourceQuoteSide } from './swap-quote-status-helpers';
 import {
-  buildInternalModeInitKey,
   buildKnownHandlerPoolKinds,
-  buildSwapAsyncContext,
-  getRouteFiRouteFromQuoteResult,
   isPricePoolKindsReadyForSwap,
-  nativeWrapSubmitText,
-  toSourceQuoteSide,
   uniqueHandlerTaxTokens,
   uniqueNonCommonHandlerTokens,
-} from './swap-page-helpers';
+} from './swap-tax-token-helpers';
 import {
   hasPositiveDisplayAmount,
   previewInput,
@@ -86,9 +84,7 @@ import type {
   SwapPageProps,
 } from './swap-page-types';
 
-export { isPricePoolKindsReadyForSwap } from './swap-page-helpers';
-
-const quoteRegistry = createDefaultQuoteSourceRegistry();
+export { isPricePoolKindsReadyForSwap } from './swap-tax-token-helpers';
 
 const loadTokenSelector = () => import('../../../components/TokenSelector').then((module) => module.TokenSelector);
 const loadManageTokensDialog = () => import('../../../components/ManageTokensDialog').then((module) => module.ManageTokensDialog);
@@ -407,7 +403,6 @@ export function SwapPage(props: SwapPageProps) {
     pollingQuoteContext,
     previewKey,
     quotePollingSubmitting,
-    quoteRegistry,
     quoteResult,
     readinessPrecheckKey,
     routeFiExecutionMode,
@@ -698,7 +693,6 @@ export function SwapPage(props: SwapPageProps) {
     payAmount,
     preview,
     quoteBlockingMessage,
-    quoteRegistry,
     quoteResult,
     receiveAmount,
     routeFiExecutionMode,

@@ -1,7 +1,7 @@
 import { encodeErrorResult, encodeFunctionResult } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/config/chains';
-import { handlerAbi } from '../../src/domains/handler/handler-abi';
+import { handlerTaxAbi } from '../../src/domains/handler/handler-tax-abi';
 import {
   buildHandlerTaxSimulationRequest,
   clearHandlerTaxState,
@@ -39,7 +39,7 @@ const taxedToken: Token = {
 function taxError(args: readonly [number, number, bigint, bigint, bigint, bigint, bigint, bigint]) {
   return {
     data: encodeErrorResult({
-      abi: handlerAbi,
+      abi: handlerTaxAbi,
       errorName: 'TaxSimulationResult',
       args,
     }),
