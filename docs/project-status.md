@@ -51,7 +51,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 | 文件 | 状态 |
 | --- | --- |
-| 暂无 | 当前没有待执行计划 |
+| `docs/plans/2026-06-30-w-geckoterminal-kline-rework.md` | 待执行：重做 K 线为点击弹层后按需加载、GeckoTerminal-only、仅依赖当前选择 token 地址，未找到池子显示“暂未找到该交易对池子” |
 
 ## 归档计划入口
 
