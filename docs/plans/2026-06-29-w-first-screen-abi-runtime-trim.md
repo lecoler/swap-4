@@ -1,6 +1,6 @@
 # First Screen ABI Runtime Trim Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
+> **For implementation agent:** Execute task-by-task and verify after each runtime boundary change. If an execution-plan skill is available in the current agent environment, use it before touching code.
 
 **Goal:** Reduce the `/swap` first-screen `App` chunk by keeping Handler tax ABI, internal quote helper ABI, and quote registry runtime code out of the initial bundle.
 
@@ -24,6 +24,12 @@ Known issue discovered before this plan:
 - The fix must remain covered by `tests/unit/use-handler-tax-effect.test.tsx`.
 - ABI/runtime work in this plan must not reintroduce stuck tax loading or extra amount-input tax loops.
 
+Review note 2026-06-30:
+
+- `routefi:init` currently imports `buildHandlerTaxExpectedOutItem()` / `isHandlerTaxExcludedToken()` from `handler-tax.ts`. Splitting only `handler-abi.ts` is not enough, because expected-out prewarm can remain coupled to the heavier tax simulation module. This plan now explicitly separates tax target rules, expected-out prewarm, and `simulateTokenTaxes` runtime.
+- Current tests import `handlerAbi` from more than `handler-tax.test.ts`; the verification matrix below now includes `handler-prices`, `handler-pool-types`, `swap-mode-orchestrator`, and `routefi-mode-init`.
+- `SwapPage` currently passes a static `quoteRegistry` through refresh/submit input types. Moving registry creation behind a runtime loader must remove the prop/type as well, otherwise the static import can remain accidentally.
+
 The current target is not to hide the warning by raising `chunkSizeWarningLimit`; the target is to remove runtime-only ABI and quote source code from the first-screen graph.
 
 ---
@@ -42,6 +48,10 @@ The current target is not to hide the warning by raising `chunkSizeWarningLimit`
   - `trySell`
   - `estimateBuyByBudget`
   - `estimateSell`
+- Diagnostic-only symbols to report, but not initially fail strict mode unless they are confirmed to come from first-screen static imports:
+  - `quoteBestExactInput`
+  - `swapBestExactInput`
+  - `swapExactInputWithRoute`
 - Tax loading must settle after quote refresh churn:
   - `pnpm vitest run tests/unit/use-handler-tax-effect.test.tsx`
   - no infinite `Checking tax` state after amount input.
@@ -116,10 +126,18 @@ Update `docs/performance-budget.md` with a short note under current optimization
 - Create: `src/domains/handler/handler-detect-abi.ts`
 - Create: `src/domains/handler/handler-price-abi.ts`
 - Create: `src/domains/handler/handler-tax-abi.ts`
+- Create: `src/domains/handler/handler-tax-rules.ts`
+- Create: `src/domains/handler/handler-tax-expected-out.ts`
 - Modify: `src/domains/handler/handler-pool-types.ts`
 - Modify: `src/domains/handler/handler-prices.ts`
 - Modify: `src/domains/handler/handler-tax.ts`
+- Modify: `src/features/swap/modes/routefi/routefi-mode-init.ts`
+- Modify: `src/features/swap/page/handler-tax-runtime.ts`
 - Modify: `tests/unit/handler-tax.test.ts`
+- Modify: `tests/unit/handler-prices.test.ts`
+- Modify: `tests/unit/handler-pool-types.test.ts`
+- Modify: `tests/unit/swap-mode-orchestrator.test.ts`
+- Modify: `tests/unit/routefi-mode-init.test.ts`
 - Modify if needed: `tests/unit/swap-page.test.tsx`
 - Delete or keep as test-only compatibility: `src/domains/handler/handler-abi.ts`
 
@@ -137,6 +155,20 @@ Update `docs/performance-budget.md` with a short note under current optimization
 
 - `simulateTokenTaxes(TaxSimulationRequest)`
 - `TaxSimulationResult` custom error
+
+`handler-tax-rules.ts` contains only light, ABI-free tax helpers:
+
+- `commonTokenTaxResult()`
+- shared unavailable / failed result helpers if needed
+- `isHandlerTaxExcludedToken()`
+- `resolveHandlerTaxTargetToken()` if still needed outside simulation
+- `combinePairTax()`
+
+`handler-tax-expected-out.ts` contains only RouteFi expected-out prewarm logic:
+
+- `buildHandlerTaxExpectedOutItem()`
+- `quoteHandlerTaxBuyExpectedOut()` only if the simulation fallback still needs it
+- imports `QUOTE_ENGINE_ABI`, but must not import `handler-tax-abi.ts` or `simulateTokenTaxes`
 
 **Step 2: Update pool type code**
 
@@ -160,16 +192,35 @@ In `handler-tax.ts`:
 - Replace `handlerAbi` with `handlerTaxAbi` only for:
   - `simulateTokenTaxes`
   - `decodeTaxSimulationData()`
-- Keep `QUOTE_ENGINE_ABI` separate for tax expected-out quote.
+- Keep `simulateHandlerTokenTaxes()` / `simulateHandlerTokenTax()` in this runtime-heavy file.
+- Move expected-out prewarm out of this file so `routefi:init` can import `handler-tax-expected-out.ts` without pulling `simulateTokenTaxes`.
+
+**Step 4.1: Update RouteFi mode init**
+
+In `routefi-mode-init.ts`:
+
+- Replace imports from `handler-tax.ts` with:
+  - `buildHandlerTaxExpectedOutItem()` from `handler-tax-expected-out.ts`
+  - `isHandlerTaxExcludedToken()` from `handler-tax-rules.ts`
+- Keep the current behavior: common/excluded tokens skip expected-out prewarm; common token tax later defaults to `0%`.
+
+**Step 4.2: Update Handler tax runtime**
+
+In `handler-tax-runtime.ts`:
+
+- Import `combinePairTax()`, `commonTokenTaxResult()`, and `isHandlerTaxExcludedToken()` from `handler-tax-rules.ts`.
+- Import only `simulateHandlerTokenTaxes()` from `handler-tax.ts`.
+- Keep the current routefi:init behavior: if `selectionTaxExpectedOutReadyKey === selectionTaxExpectedOutKey`, only simulate tokens with positive expectedOut in `buyExpectedOutByToken`.
 
 **Step 5: Update tests**
 
 Existing tests that decode aggregate items may import `handlerAbi`. Replace with the specific ABI required by the item:
 
 - `handlerDetectAbi` for `handler.detectTokenPoolTypes`
+- `handlerPriceAbi` for `handler.price`
 - `handlerTaxAbi` for tax simulation errors
 
-Do not keep `handlerAbi` as a broad import in test helpers unless the file is explicitly marked test-only and excluded from production imports.
+Do not keep `handlerAbi` as a broad production import. Prefer deleting `handler-abi.ts` after all imports are migrated. If a broad ABI is still useful in tests, create it under `tests/unit/helpers/` so production code cannot import it accidentally.
 
 **Step 6: Verify**
 
@@ -177,6 +228,7 @@ Run:
 
 ```bash
 pnpm vitest run tests/unit/handler-tax.test.ts tests/unit/swap-page.test.tsx
+pnpm vitest run tests/unit/handler-prices.test.ts tests/unit/handler-pool-types.test.ts tests/unit/swap-mode-orchestrator.test.ts tests/unit/routefi-mode-init.test.ts
 pnpm run build
 pnpm run check:first-screen-runtime
 ```
@@ -213,7 +265,7 @@ Expected:
   - `buyTokenAMAP`
   - `sellToken`
 
-Keep `getFourMemeContracts()` in `fourmeme-contracts.ts` or move to a small `internal-contract-addresses.ts` if that avoids importing ABI files.
+Keep `getFourMemeContracts()` in `fourmeme-contracts.ts` only if that file no longer exports broad ABI arrays. Otherwise move contract addresses to a small address-only config file. Do not rely on tree-shaking of unused ABI exports from a module that is imported for addresses.
 
 **Step 2: Update mode init / amount-refresh**
 
@@ -233,6 +285,7 @@ Run:
 
 ```bash
 pnpm vitest run tests/unit/fourmeme-quote-source.test.ts tests/unit/swap-page.test.tsx
+pnpm vitest run tests/unit/fourmeme-mode.test.ts tests/unit/internal-trade-plan.test.ts
 pnpm run build
 pnpm run check:first-screen-runtime
 ```
@@ -272,7 +325,7 @@ Expected:
   - `buyByBudget`
   - `sell`
 
-Keep constants `OPEN_FOUR_OPTIONS` and `OPEN_FOUR_PROOF` in a tiny constants file or in `openfour-contracts.ts` if importing it does not pull ABI arrays.
+Keep constants `OPEN_FOUR_OPTIONS` and `OPEN_FOUR_PROOF` in a tiny constants file or in `openfour-contracts.ts` only if importing it does not pull ABI arrays. After the split, `openfour-contracts.ts` should keep only contract addresses and tiny constants.
 
 **Step 2: Update mode init / amount-refresh**
 
@@ -291,6 +344,7 @@ Run:
 
 ```bash
 pnpm vitest run tests/unit/openfour-quote-source.test.ts tests/unit/swap-page.test.tsx
+pnpm vitest run tests/unit/openfour-contracts.test.ts tests/unit/openfour-mode.test.ts tests/unit/internal-trade-plan.test.ts
 pnpm run build
 pnpm run check:first-screen-runtime
 ```
@@ -324,6 +378,8 @@ Expected:
 - `flap-trade-abi.ts`
   - `swapExactInput`
 
+After the split, `flap-contracts.ts` should keep only contract addresses / chain config and must not export broad ABI arrays.
+
 **Step 2: Preserve behavior**
 
 - Flap init caches the first `getTokenV7(mainToken)` value.
@@ -336,6 +392,7 @@ Run:
 
 ```bash
 pnpm vitest run tests/unit/flap-quote-source.test.ts tests/unit/swap-page.test.tsx
+pnpm vitest run tests/unit/flap-mode.test.ts tests/unit/internal-trade-plan.test.ts
 pnpm run build
 pnpm run check:first-screen-runtime
 ```
@@ -384,6 +441,13 @@ const quoteRegistry = createDefaultQuoteSourceRegistry();
 
 Do not replace it with another static registry import.
 
+Also remove `quoteRegistry` from:
+
+- `SwapRefreshEffectInput`
+- `UseSwapSubmitInput`
+- `useSwapRefreshEffect()` input plumbing if it only forwarded the registry
+- `useSwapSubmit()` input plumbing if it only forwarded the registry
+
 **Step 3: Update refresh runtime**
 
 `swap-refresh-runtime.ts` should call `getSwapQuoteRegistry()` only in the fallback `refreshQuote()` path that still uses `requestQuoteFromRegistry()`.
@@ -397,12 +461,15 @@ Direct aggregate paths should stay as-is:
 
 `swap-submit-runtime.ts` should call `getSwapQuoteRegistry()` only when it needs to refresh a stale executable preview through `requestQuoteFromRegistry()`.
 
+Do not construct the registry in `runSwapSubmit()` unless `refreshExecutablePreview()` is actually called.
+
 **Step 5: Verify**
 
 Run:
 
 ```bash
 pnpm vitest run tests/unit/swap-page.test.tsx
+pnpm vitest run tests/unit/quote-source-registry.test.ts tests/unit/quote-polling.test.ts tests/unit/native-wrap-quote-source.test.ts
 pnpm run build
 pnpm run check:first-screen-runtime
 ```
@@ -452,6 +519,7 @@ Expected:
 
 - No behavior change.
 - Fewer shared helper dependencies are hoisted into `App`.
+- If helper splitting yields no measurable `App` chunk reduction after the ABI/registry tasks, stop splitting for this plan. Record that the dependency island is already acceptable and move to strict boundary checks.
 
 ---
 
@@ -537,4 +605,3 @@ Expected:
 5. `perf: load swap quote registry at runtime`
 6. `refactor: tighten swap helper dependency islands`
 7. `docs: update first screen performance budget`
-
