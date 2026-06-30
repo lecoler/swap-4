@@ -12,7 +12,11 @@ import {
   simulateHandlerTokenTax,
   simulateHandlerTokenTaxes,
 } from '../../src/domains/handler/handler-tax';
-import { HANDLER_TAX_MIN_OUT, HANDLER_TAX_SAMPLE_WEI } from '../../src/domains/handler/handler-config';
+import {
+  HANDLER_TAX_MIN_OUT,
+  HANDLER_TAX_SAMPLE_WEI,
+  HANDLER_TAX_TRANSFER_PROBE_ADDRESS,
+} from '../../src/domains/handler/handler-config';
 import type { Token } from '../../src/domains/routefi/types';
 
 const bnb: Token = {
@@ -105,6 +109,9 @@ describe('handler tax simulation', () => {
     });
     expect(request.buyMinOut).toBe(HANDLER_TAX_MIN_OUT);
     expect(request.sellMinOut).toBe(HANDLER_TAX_MIN_OUT);
+    expect(request.transferProbe).toBe(HANDLER_TAX_TRANSFER_PROBE_ADDRESS);
+    expect(request.transferProbe).not.toBe(ZERO_ADDRESS);
+    expect(request.transferProbe.toLowerCase()).not.toBe('0x000000000000000000000000000000000000dead');
     expect(request.flags).toBe(7);
     expect(request.deadline).toBe(123n);
   });

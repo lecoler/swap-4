@@ -10,6 +10,7 @@ import {
   getHandlerAddress,
   HANDLER_TAX_MIN_OUT,
   HANDLER_TAX_SAMPLE_WEI,
+  HANDLER_TAX_TRANSFER_PROBE_ADDRESS,
 } from './handler-config';
 import { quoteHandlerTaxBuyExpectedOut, type HandlerTaxExpectedOutClient } from './handler-tax-expected-out';
 import {
@@ -76,7 +77,7 @@ export function buildHandlerTaxSimulationRequest(input: {
     sellExpectedOut: 0n,
     sellMinOut: HANDLER_TAX_MIN_OUT,
     transferBps: TAX_TRANSFER_BPS,
-    transferProbe: ZERO_ADDRESS as Address,
+    transferProbe: HANDLER_TAX_TRANSFER_PROBE_ADDRESS,
     flags: TAX_FLAGS,
     deadline: input.deadline ?? BigInt(Math.floor(Date.now() / 1000) + 300),
   };
