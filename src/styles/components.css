@@ -506,6 +506,88 @@ html[data-theme='dark'] .brand-title-image-dark {
   width: 100%;
 }
 
+.swap-banner-placeholder {
+  background: var(--panel);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--panel) 88%, var(--accent)), transparent 72%),
+    linear-gradient(100deg, color-mix(in srgb, var(--panel-2) 84%, var(--tech-blue)), var(--panel));
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  height: 104px;
+  justify-self: stretch;
+  max-width: 430px;
+  overflow: hidden;
+  position: relative;
+  width: 100%;
+}
+
+.swap-banner-blur {
+  background:
+    linear-gradient(115deg, color-mix(in srgb, var(--accent) 20%, transparent), transparent 34%),
+    linear-gradient(145deg, transparent 28%, color-mix(in srgb, var(--tech-blue) 22%, transparent) 62%, transparent),
+    linear-gradient(20deg, color-mix(in srgb, var(--accent-2) 18%, transparent), transparent 58%);
+  filter: blur(18px);
+  inset: -16px;
+  position: absolute;
+  transform: scale(1.05);
+}
+
+.swap-banner-sheen {
+  animation: bannerShimmer 2.6s ease-in-out infinite;
+  background: linear-gradient(105deg, transparent 0 34%, color-mix(in srgb, white 22%, transparent) 48%, transparent 62% 100%);
+  inset: 0;
+  position: absolute;
+  transform: translateX(-100%);
+}
+
+.swap-banner-skeleton-copy {
+  display: grid;
+  gap: 10px;
+  left: 18px;
+  max-width: 62%;
+  position: absolute;
+  top: 24px;
+  width: 250px;
+}
+
+.swap-banner-skeleton-line,
+.swap-banner-skeleton-chip {
+  background: color-mix(in srgb, var(--panel-elevated) 64%, white 20%);
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, white 18%, transparent);
+  display: block;
+}
+
+.swap-banner-skeleton-line-primary {
+  height: 18px;
+  width: 78%;
+}
+
+.swap-banner-skeleton-line-secondary {
+  height: 11px;
+  opacity: 0.72;
+  width: 52%;
+}
+
+.swap-banner-skeleton-chip {
+  bottom: 18px;
+  height: 28px;
+  position: absolute;
+  right: 18px;
+  width: 92px;
+}
+
+@keyframes bannerShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  54%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+
 .panel-header {
   align-items: flex-start;
   display: flex;
@@ -3599,6 +3681,10 @@ html[data-theme='dark'] .explorer-link-icon {
     grid-template-columns: 1fr;
   }
 
+  .swap-banner-placeholder {
+    height: 92px;
+  }
+
   .amount-input {
     font-size: 28px;
   }
@@ -3644,6 +3730,22 @@ html[data-theme='dark'] .explorer-link-icon {
     flex-basis: 96px;
     max-width: 96px;
     width: 96px;
+  }
+
+  .swap-banner-placeholder {
+    height: 88px;
+  }
+
+  .swap-banner-skeleton-copy {
+    left: 14px;
+    top: 20px;
+  }
+
+  .swap-banner-skeleton-chip {
+    bottom: 14px;
+    height: 24px;
+    right: 14px;
+    width: 78px;
   }
 
   .amount-row {
@@ -3875,5 +3977,11 @@ button:focus-visible:not(:disabled) {
   .loading-inline {
     /* loading 是状态反馈，开启系统减弱动态效果时仍保留统一的加载节奏。 */
     animation-duration: var(--loading-spin-duration) !important;
+  }
+
+  .swap-banner-sheen {
+    animation: none !important;
+    opacity: 0.35;
+    transform: none;
   }
 }

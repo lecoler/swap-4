@@ -34,6 +34,7 @@ import type { RouteFiExecutionMode } from '../../../domains/routefi/onchain/fina
 import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
 import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
 import { useFastSwapSettings } from '../../../domains/wallet/use-fast-swap-settings';
+import { SwapBannerPlaceholder } from '../components/SwapBannerPlaceholder';
 import { SwapPanel } from '../components/SwapPanel';
 import { useLazyComponent } from '../../../hooks/useLazyComponent';
 import { buildTokenPricePollingCacheKey, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS } from '../../../hooks/useTokenPricePolling';
@@ -862,6 +863,7 @@ export function SwapPage(props: SwapPageProps) {
   return (
     <>
       <section class="swap-layout">
+        <SwapBannerPlaceholder />
         <SwapPanel
           chainId={chainId}
           tokenIn={tokenIn}

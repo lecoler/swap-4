@@ -11,9 +11,9 @@
 | 产物 | gzip 体积 | 说明 |
 | --- | ---: | --- |
 | `dist/index.html` | 0.31KB | 静态入口 HTML |
-| `assets/index-*.css` | 11.02KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk |
+| `assets/index-*.css` | 11.46KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk；Swap banner 占位样式进入全局样式 |
 | `assets/index-*.js` | 6.42KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 114.20KB | 主应用逻辑；minified 363.03KB，仍触发 Vite 350KB 单 chunk 警告；交易历史、交易后刷新、Handler / 内盘 ABI、quote registry 和 K 线数据层均已按需 runtime 化，runtime-only symbol 已不进入 App chunk |
+| `assets/App-*.js` | 114.27KB | 主应用逻辑；minified 363.47KB，仍触发 Vite 350KB 单 chunk 警告；交易历史、交易后刷新、Handler / 内盘 ABI、quote registry 和 K 线数据层均已按需 runtime 化，runtime-only symbol 已不进入 App chunk |
 | `assets/wallet-session-runtime-*.js` | 1.14KB | 钱包 provider 发现、连接恢复和链切换 runtime；有保存钱包或用户打开钱包弹层时按需加载 |
 | `assets/rpc-selection-runtime-*.js` | 0.13KB | 内置 RPC 节点测速入口；无保存钱包冷启动延后到 idle，有保存钱包恢复时再立即加载 |
 | `assets/wallet-client-*.js` | 5.49KB | 钱包 client 与 viem client 构造逻辑，提交交易时按需加载 |
@@ -95,7 +95,7 @@ RPC 明细：
 
 | 项目 | 目标 | 当前状态 |
 | --- | ---: | --- |
-| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 114.20KB gzip；已达成 `<= 115KB` final trim 目标 |
+| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 114.27KB gzip；仍低于 `<= 115KB` final trim 目标 |
 | 初始 CSS | `<= 30KB gzip` | 通过 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
 | 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 14.10KB |

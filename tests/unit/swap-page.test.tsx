@@ -758,6 +758,22 @@ describe('SwapPage quote timing', () => {
     expect(screen.getByText('USDT')).toBeTruthy();
   });
 
+  it('renders the banner loading placeholder above the swap card', async () => {
+    const fetcher = createFetchMock();
+    vi.stubGlobal('fetch', fetcher);
+
+    const { container } = render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    const layout = container.querySelector('.swap-layout');
+    const banner = container.querySelector('.swap-banner-placeholder');
+    const panel = container.querySelector('.swap-panel');
+
+    expect(layout?.children[0]).toBe(banner);
+    expect(layout?.children[1]).toBe(panel);
+    expect(banner?.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('shows quote details only after the user enters an amount', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);
