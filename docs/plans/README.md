@@ -6,7 +6,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| 暂无 | - | 当前没有待执行计划。 |
+| `2026-06-30-w-homepage-seo-baseline.md` | 待域名确认后执行 | MuskSwap 首页 SEO 基础接入；只做英文单版本、官网根路径 canonical、首页-only sitemap、robots 和品牌级结构化数据，不做页面级 SEO 或 i18n SEO。 |
 
 ## 已完成 / 废弃归档计划
 
