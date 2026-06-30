@@ -3,12 +3,7 @@ import { readStoredChainId, storeChainId } from '../chain-persistence';
 import { getSelectableChains, isSelectableChainId, SUPPORTED_CHAINS } from '../../config/chains';
 import { routeFromLocation } from '../router';
 import type { AppRoute } from '../routes';
-import {
-  clearTradeHistory,
-  readTradeHistory,
-  saveTradeRecord,
-  type TradeRecord,
-} from '../../domains/history/trade-history';
+import type { TradeRecord } from '../../domains/history/trade-history';
 import { getStoredLocale, initLocale, setLocale, t, type Locale } from '../../shared/i18n';
 import { loadLocaleMessages, requestLocaleLoadIdleCallback } from '../../shared/i18n/locale-loader';
 import { applyTheme, getStoredTheme, storeTheme, type ThemeMode } from '../../shared/theme/theme';
@@ -31,6 +26,7 @@ const loadTradeHistoryDialog = () =>
 const loadTxToast = () => import('../../components/TxToast').then((module) => module.TxToast);
 const loadWalletSessionRuntime = () => import('../runtime/wallet-session-runtime');
 const loadRpcSelectionRuntime = () => import('../runtime/rpc-selection-runtime');
+const loadTradeHistoryRuntime = () => import('../runtime/trade-history-runtime');
 const SELECTABLE_CHAINS = getSelectableChains(SUPPORTED_CHAINS);
 
 export function AppShell() {
@@ -178,12 +174,8 @@ export function AppShell() {
   }, [themeMode]);
 
   useEffect(() => {
-    if (!wallet) {
-      setTradeRecords([]);
-      return;
-    }
-    setTradeRecords(readTradeHistory(chainId, wallet.account));
-  }, [chainId, wallet?.account]);
+    if (!wallet) setTradeRecords([]);
+  }, [wallet]);
 
   const changeTheme = (mode: ThemeMode) => {
     storeTheme(mode);
@@ -255,17 +247,28 @@ export function AppShell() {
   };
 
   const recordTrade = (record: TradeRecord) => {
-    setTradeRecords(saveTradeRecord(record));
+    void loadTradeHistoryRuntime().then((runtime) => {
+      setTradeRecords(runtime.saveTradeRecord(record));
+    });
   };
 
   const openHistory = () => {
-    if (wallet) setTradeRecords(readTradeHistory(chainId, wallet.account));
     setHistoryOpen(true);
+    if (!wallet) return;
+    void loadTradeHistoryRuntime().then((runtime) => {
+      setTradeRecords(runtime.readTradeHistory(chainId, wallet.account));
+    });
   };
 
   const clearCurrentHistory = () => {
-    if (wallet) clearTradeHistory(chainId, wallet.account);
-    setTradeRecords([]);
+    if (!wallet) {
+      setTradeRecords([]);
+      return;
+    }
+    void loadTradeHistoryRuntime().then((runtime) => {
+      runtime.clearTradeHistory(chainId, wallet.account);
+      setTradeRecords([]);
+    });
   };
 
   const renderRoute = () => {
