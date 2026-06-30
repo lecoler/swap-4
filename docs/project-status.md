@@ -51,7 +51,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 | 文件 | 状态 |
 | --- | --- |
-| 无 | 当前没有已确认要立即执行的计划 |
+| `docs/plans/2026-06-30-w-first-screen-final-trim.md` | 待执行：继续压缩首屏 `App` chunk，目标 `<=115KB gzip`，并保持首屏 500ms BSC RPC 为 0 |
 
 ## 归档计划入口
 
