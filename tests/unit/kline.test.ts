@@ -53,6 +53,10 @@ describe('kline data helpers', () => {
     resetKlineGeckoClientState();
   });
 
+  it('exposes the requested GeckoTerminal windows in display order', () => {
+    expect(KLINE_WINDOWS.map((item) => item.label)).toEqual(['5m', '15m', '1h', '4h', '1D']);
+  });
+
   it('finds the highest-volume GeckoTerminal pool for the selected token pair without RouteFi data', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input).toLowerCase();
@@ -146,11 +150,37 @@ describe('kline data helpers', () => {
 
     expect(url).toContain('/networks/bsc/pools/0x3333333333333333333333333333333333333333/ohlcv/minute');
     expect(url).toContain('token=quote');
-    expect(url).toContain('aggregate=1');
+    expect(url).toContain('aggregate=5');
     expect(url).toContain('limit=100');
     expect(url).toContain('currency=token');
     expect(data.map((item) => item.timestamp)).toEqual([1, 2]);
     expect(data[0]).toMatchObject({ open: 1, high: 1.25, low: 0.9, close: 1.2, volume: 8 });
+  });
+
+  it('maps the 4h window to GeckoTerminal hourly aggregation', async () => {
+    const fetcher = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          data: {
+            attributes: {
+              ohlcv_list: [[1, 1, 1.25, 0.9, 1.2, 8]],
+            },
+          },
+        }),
+      ),
+    );
+    vi.stubGlobal('fetch', fetcher);
+
+    const fourHour = KLINE_WINDOWS.find((item) => item.label === '4h');
+    expect(fourHour).toBeTruthy();
+    await fetchGeckoKlineData(56, '0x3333333333333333333333333333333333333333', fourHour!, {
+      baseUrl: 'https://api.geckoterminal.com/api/v2',
+    });
+
+    const calls = fetcher.mock.calls as unknown as Array<[URL, RequestInit?]>;
+    const url = String(calls[0]?.[0]);
+    expect(url).toContain('/ohlcv/hour');
+    expect(url).toContain('aggregate=4');
   });
 
   it('stops requesting during GeckoTerminal kline rate-limit cooldown', async () => {

@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/preact';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SwapChartDialog } from '../../src/components/SwapChartDialog';
 import type { UseKlineDataResult } from '../../src/domains/market/use-kline-data';
 import type { Token } from '../../src/domains/routefi/types';
@@ -27,6 +27,31 @@ const tokenOut: Token = {
 };
 
 describe('SwapChartDialog', () => {
+  beforeEach(() => {
+    mocks.useKlineData.mockReset();
+  });
+
+  it('defaults to the 15m window and offers 5m, 4h, and daily windows', () => {
+    mocks.useKlineData.mockReturnValue({
+      loading: false,
+      status: 'empty',
+      error: '',
+      data: [],
+      refetch: vi.fn(),
+    } satisfies UseKlineDataResult);
+
+    render(<SwapChartDialog open chainId={56} tokenIn={tokenIn} tokenOut={tokenOut} onClose={vi.fn()} />);
+
+    expect(screen.queryByRole('button', { name: '1m' })).toBeNull();
+    expect(screen.getByRole('button', { name: '5m' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '4h' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '1D' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '15m' }).className).toContain('active');
+    expect(mocks.useKlineData).toHaveBeenCalledWith(expect.objectContaining({
+      window: expect.objectContaining({ label: '15m' }),
+    }));
+  });
+
   it('formats tiny K-line prices with the shared compact number style', () => {
     mocks.useKlineData.mockReturnValue({
       loading: false,

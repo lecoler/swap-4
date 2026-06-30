@@ -13,6 +13,8 @@ export interface KlinePoint {
 export interface KlineWindow {
   label: string;
   apiValue: number;
+  geckoTimeframe: 'minute' | 'hour' | 'day';
+  geckoAggregate: number;
 }
 
 export interface KlineTokenRef {
@@ -30,10 +32,11 @@ export interface KlinePool {
 }
 
 export const KLINE_WINDOWS: KlineWindow[] = [
-  { label: '1m', apiValue: 1 },
-  { label: '15m', apiValue: 2 },
-  { label: '1h', apiValue: 3 },
-  { label: '1D', apiValue: 4 },
+  { label: '5m', apiValue: 5, geckoTimeframe: 'minute', geckoAggregate: 5 },
+  { label: '15m', apiValue: 15, geckoTimeframe: 'minute', geckoAggregate: 15 },
+  { label: '1h', apiValue: 60, geckoTimeframe: 'hour', geckoAggregate: 1 },
+  { label: '4h', apiValue: 240, geckoTimeframe: 'hour', geckoAggregate: 4 },
+  { label: '1D', apiValue: 1440, geckoTimeframe: 'day', geckoAggregate: 1 },
 ];
 
 const GECKO_POOL_DISCOVERY_PAGES = 2;
@@ -68,10 +71,7 @@ function tokenIdAddress(id: string | undefined): `0x${string}` | undefined {
 }
 
 function windowToGecko(window: KlineWindow): { timeframe: 'minute' | 'hour' | 'day'; aggregate: number } {
-  if (window.apiValue === 2) return { timeframe: 'minute', aggregate: 15 };
-  if (window.apiValue === 3) return { timeframe: 'hour', aggregate: 1 };
-  if (window.apiValue === 4) return { timeframe: 'day', aggregate: 1 };
-  return { timeframe: 'minute', aggregate: 1 };
+  return { timeframe: window.geckoTimeframe, aggregate: window.geckoAggregate };
 }
 
 function shouldFetchNextPoolsPage(payload: Record<string, unknown>, currentPage: number): boolean {

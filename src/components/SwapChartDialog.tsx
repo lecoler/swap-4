@@ -16,6 +16,8 @@ interface SwapChartDialogProps {
   onClose: () => void;
 }
 
+const DEFAULT_KLINE_WINDOW_INDEX = Math.max(0, KLINE_WINDOWS.findIndex((item) => item.label === '15m'));
+
 function formatPrice(value: number | undefined): string {
   if (value === undefined || Number.isNaN(value) || !Number.isFinite(value)) return '--';
   return formatDisplayNumber(value, 6) ?? '--';
@@ -116,7 +118,7 @@ function CandleChart({ data }: { data: KlinePoint[] }) {
 }
 
 export function SwapChartDialog(props: SwapChartDialogProps) {
-  const [windowIndex, setWindowIndex] = useState(0);
+  const [windowIndex, setWindowIndex] = useState(DEFAULT_KLINE_WINDOW_INDEX);
   const [chartSide, setChartSide] = useState<ChartSide>('out');
   const chartToken = chartSide === 'out' ? props.tokenOut : props.tokenIn;
   const counterpartToken = chartSide === 'out' ? props.tokenIn : props.tokenOut;
