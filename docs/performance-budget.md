@@ -13,7 +13,7 @@
 | `dist/index.html` | 0.31KB | 静态入口 HTML |
 | `assets/index-*.css` | 11.02KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk |
 | `assets/index-*.js` | 6.42KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 114.19KB | 主应用逻辑；minified 363.03KB，仍触发 Vite 350KB 单 chunk 警告；交易历史、交易后刷新、Handler / 内盘 ABI、quote registry 和 K 线数据层均已按需 runtime 化，runtime-only symbol 已不进入 App chunk |
+| `assets/App-*.js` | 114.21KB | 主应用逻辑；minified 363.03KB，仍触发 Vite 350KB 单 chunk 警告；交易历史、交易后刷新、Handler / 内盘 ABI、quote registry 和 K 线数据层均已按需 runtime 化，runtime-only symbol 已不进入 App chunk |
 | `assets/wallet-session-runtime-*.js` | 1.14KB | 钱包 provider 发现、连接恢复和链切换 runtime；有保存钱包或用户打开钱包弹层时按需加载 |
 | `assets/rpc-selection-runtime-*.js` | 0.13KB | 内置 RPC 节点测速入口；无保存钱包冷启动延后到 idle，有保存钱包恢复时再立即加载 |
 | `assets/wallet-client-*.js` | 5.49KB | 钱包 client 与 viem client 构造逻辑，提交交易时按需加载 |
@@ -56,7 +56,7 @@
 | `assets/uniswap-v3-adapter-*.js` | 0.39KB | Uniswap V3 adapter 入口，按需加载 |
 | `assets/v2-adapter-base-*.js` | 2.10KB | 流动性 V2 adapter 基础逻辑，按需加载；池信息和用户仓位读取已通过 direct aggregate3 合批 |
 | `assets/v3-adapter-base-*.js` | 3.59KB | 流动性 V3 adapter 基础逻辑，按需加载；池信息、显式 position 和 owner scan 已通过 direct aggregate3 合批 |
-| `assets/LiquidityPage-*.js` | 14.28KB | 流动性页面编排，按路由加载；表单状态、V3 range state、动作 handler 和管理面板已拆出，仍低于 15KB 预算线 |
+| `assets/LiquidityPage-*.js` | 14.09KB | 流动性页面编排，按路由加载；表单状态、V3 range state、动作 handler 和管理面板已拆出，仍低于 15KB 预算线 |
 | `assets/LiquidityPage-*.css` | 3.19KB | 流动性页面专属样式，进入 `/liquidity` 路由后再加载 |
 | `assets/AddLiquidityPanel-*.js` | 3.22KB | 添加流动性表单与 V3 简化区间 UI，进入添加 tab 后加载 |
 | `assets/RemoveLiquidityCard-*.js` | 1.18KB | 撤出流动性、领取收益和移除比例 UI，查到可管理仓位后加载 |
@@ -95,10 +95,10 @@ RPC 明细：
 
 | 项目 | 目标 | 当前状态 |
 | --- | ---: | --- |
-| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 114.17KB gzip；已达成 `<= 115KB` final trim 目标 |
+| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 114.21KB gzip；已达成 `<= 115KB` final trim 目标 |
 | 初始 CSS | `<= 30KB gzip` | 通过 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
-| 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 14.20KB |
+| 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 14.09KB |
 | 图表库 | 不引入重型图表库 | 通过 |
 | UI 框架 | 不引入完整 UI 框架 | 通过 |
 | 钱包 UI Kit | 不进入首屏包 | 通过 |

@@ -2,18 +2,18 @@ import { describe, expect, it } from 'vitest';
 import type { Token } from '../../src/domains/routefi/types';
 import { buildTokenRegistry, findTokenInRegistry } from '../../src/domains/tokens/token-registry';
 
-const backendUsdt: Token = {
+const listedUsdt: Token = {
   chainId: 56,
   address: '0x55d398326f99059ff775485246999027b3197955',
-  symbol: 'USDT-BACKEND',
+  symbol: 'USDT-LISTED',
   decimals: 18,
 };
 
 describe('token registry', () => {
-  it('keeps backend token priority and adds common tokens', () => {
-    const registry = buildTokenRegistry(56, [backendUsdt], []);
+  it('keeps base token priority and adds common tokens', () => {
+    const registry = buildTokenRegistry(56, [listedUsdt], []);
 
-    expect(findTokenInRegistry(registry, backendUsdt.address)?.symbol).toBe('USDT-BACKEND');
+    expect(findTokenInRegistry(registry, listedUsdt.address)?.symbol).toBe('USDT-LISTED');
     expect(findTokenInRegistry(registry, '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c')?.symbol).toBe('WBNB');
   });
 

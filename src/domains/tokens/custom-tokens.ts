@@ -52,9 +52,9 @@ export function clearCustomTokens(chainId: number): void {
   writeAll(all);
 }
 
-export function mergeTokens(backendTokens: Token[], customTokens: Token[]): Token[] {
+export function mergeTokens(baseTokens: Token[], customTokens: Token[]): Token[] {
   const map = new Map<string, Token>();
-  for (const token of backendTokens) map.set(token.address.toLowerCase(), token);
+  for (const token of baseTokens) map.set(token.address.toLowerCase(), token);
   for (const token of customTokens) {
     if (!map.has(token.address.toLowerCase())) map.set(token.address.toLowerCase(), token);
   }

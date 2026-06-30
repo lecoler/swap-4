@@ -6,7 +6,7 @@
 
 普通兑换的当前最新接入标准是 RouteFi Onchain V1，详见 `docs/routefi-onchain-integration.md` 和原始参考 `docs/archive/reference/ca.html`。
 
-旧 RouteFi Java 后端 API 询价/签名方案已经弃用，相关前端 client、quote source、token list 调用和开发代理已移除。普通兑换不再通过 Java 后端获取 preview quote、签名路由或可提交 calldata，而是由前端直接调用链上 `QuoteEngine` 和 `SwapExecutor`。
+旧 RouteFi Java 后端 API 询价/签名方案已经弃用，相关前端 client、quote source、token list 调用、旧 token list 缓存兼容和开发代理已移除。普通兑换不再通过 Java 后端获取 preview quote、签名路由、远程代币列表或可提交 calldata，而是由前端直接调用链上 `QuoteEngine` 和 `SwapExecutor`。
 
 本项目当前范围仅包含静态前端和 `contracts/Handler.sol` 合约；不规划生产后端部署，也不把 `docs/archive/reference/ca.html` 中提到的后台扫块、池子测试或自动注册服务作为本项目交付内容。
 
@@ -42,7 +42,7 @@
 | 接口 | 状态 | 旧用途 | 后续处理 |
 | --- | --- | --- | --- |
 | `POST /v1/client-session` | Deprecated | 创建客户端会话 | 普通兑换不再需要 |
-| `GET /v1/tokens?chainId=...` | Deprecated for quote flow | 获取后端代币列表 | 代币列表后续按独立 token registry 方案维护 |
+| `GET /v1/tokens?chainId=...` | Removed | 获取远程代币列表 | 前端不再接入该接口或旧缓存；当前使用本地常用 token、用户自定义 token 和按需链上 metadata |
 | `POST /v1/quote` | Deprecated | 旧询价入口 | 禁止新代码使用 |
 | `POST /v1/swap-preview` | Deprecated | 旧 preview quote | 迁移到 `QuoteEngine` static call |
 | `POST /v1/signed-quote` | Deprecated | 旧签名 quote | 禁止新代码使用 |

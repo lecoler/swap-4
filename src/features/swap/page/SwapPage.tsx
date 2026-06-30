@@ -793,7 +793,7 @@ export function SwapPage(props: SwapPageProps) {
 
   const clearTokens = () => {
     clearCustomTokens(chainId);
-    // 清空自定义代币后保留后端代币列表，避免管理动作意外回退到最小 fallback 列表。
+    // 清空自定义代币后保留当前基础代币列表，避免管理动作意外回退到最小 fallback 列表。
     refreshTokensAfterCustomChange([]);
   };
 

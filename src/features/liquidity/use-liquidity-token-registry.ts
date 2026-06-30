@@ -3,30 +3,25 @@ import type { Token } from '../../domains/routefi/types';
 import { getCommonTokens } from '../../domains/tokens/common-tokens';
 import { getCustomTokens, saveCustomToken } from '../../domains/tokens/custom-tokens';
 import { loadTokenList } from '../../domains/tokens/load-token-list';
-import { getCachedBackendTokens } from '../../domains/tokens/token-list-cache';
 import { buildTokenRegistry } from '../../domains/tokens/token-registry';
 
-type LoadBackendTokens = (chainId: number) => Promise<Token[]>;
-
-function getInitialLiquidityTokens(chainId: number, useBackendCache: boolean): Token[] {
-  // 只有调用方明确提供远程 token loader 时才读取对应缓存；默认只使用常用 token 与用户自定义 token。
-  const baseTokens = useBackendCache ? getCachedBackendTokens(chainId) ?? getCommonTokens(chainId) : getCommonTokens(chainId);
-  return buildTokenRegistry(chainId, baseTokens, getCustomTokens(chainId)).tokens;
+function getInitialLiquidityTokens(chainId: number): Token[] {
+  return buildTokenRegistry(chainId, getCommonTokens(chainId), getCustomTokens(chainId)).tokens;
 }
 
-export function useLiquidityTokenRegistry(chainId: number, loadBackendTokens?: LoadBackendTokens) {
-  const [tokens, setTokens] = useState<Token[]>(() => getInitialLiquidityTokens(chainId, Boolean(loadBackendTokens)));
+export function useLiquidityTokenRegistry(chainId: number) {
+  const [tokens, setTokens] = useState<Token[]>(() => getInitialLiquidityTokens(chainId));
 
   useEffect(() => {
     let ignore = false;
-    setTokens(getInitialLiquidityTokens(chainId, Boolean(loadBackendTokens)));
-    loadTokenList(chainId, loadBackendTokens ? () => loadBackendTokens(chainId) : undefined).then((nextTokens) => {
+    setTokens(getInitialLiquidityTokens(chainId));
+    loadTokenList(chainId).then((nextTokens) => {
       if (!ignore) setTokens(nextTokens);
     });
     return () => {
       ignore = true;
     };
-  }, [chainId, loadBackendTokens]);
+  }, [chainId]);
 
   const importToken = (token: Token) => {
     const nextCustomTokens = saveCustomToken(token);

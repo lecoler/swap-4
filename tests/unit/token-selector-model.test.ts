@@ -58,7 +58,7 @@ describe('token selector model', () => {
     expect(isCommonToken({ ...bnb, address: '0x1111111111111111111111111111111111111111', symbol: 'W' })).toBe(false);
   });
 
-  it('adds missing common tokens to backend token lists', () => {
+  it('adds missing common tokens to base token lists', () => {
     const merged = mergeCommonTokens(56, [bnb, usdt]);
 
     expect(merged.map((token) => token.symbol)).toEqual(['BNB', 'USDT', 'WBNB', 'USDC', 'USD1', 'FIST']);

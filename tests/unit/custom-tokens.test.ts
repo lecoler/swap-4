@@ -36,7 +36,7 @@ describe('custom token storage', () => {
     expect(getCustomTokens(56)).toEqual([]);
   });
 
-  it('does not duplicate backend tokens when merging', () => {
+  it('does not duplicate base tokens when merging', () => {
     const merged = mergeTokens([{ ...token, imported: false }], [{ ...token, imported: true }]);
 
     expect(merged).toHaveLength(1);

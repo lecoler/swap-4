@@ -8,8 +8,8 @@ export interface TokenRegistry {
   byAddress: Map<string, Token>;
 }
 
-export function buildTokenRegistry(chainId: number, backendTokens: Token[], customTokens: Token[]): TokenRegistry {
-  const tokens = mergeTokens(mergeCommonTokens(chainId, backendTokens), customTokens).filter(
+export function buildTokenRegistry(chainId: number, baseTokens: Token[], customTokens: Token[]): TokenRegistry {
+  const tokens = mergeTokens(mergeCommonTokens(chainId, baseTokens), customTokens).filter(
     (token) => token.chainId === chainId,
   );
   return {
