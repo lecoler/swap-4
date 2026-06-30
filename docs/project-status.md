@@ -52,6 +52,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 文件 | 状态 |
 | --- | --- |
 | `docs/plans/2026-06-30-w-homepage-seo-baseline.md` | 待网站正式域名确认后执行 |
+| `docs/plans/2026-06-30-w-json-token-list.md` | 待执行 |
 
 ## 归档计划入口
 
@@ -65,6 +66,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 | 模块 | 待做内容 |
 | --- | --- |
+| JSON token list 接入 | 待执行；使用项目自有静态 `/token-list/manifest.json` 和链级 hash payload，只接收当前 `Token` 模型字段，按需刷新并使用 `w.tokenList.*` 缓存，详见 `docs/plans/2026-06-30-w-json-token-list.md` |
 | 首页 SEO 基础接入 | 待正式 HTTPS 域名确定后执行；只做 MuskSwap 英文单版本、官网根路径 canonical、首页-only sitemap、robots 和品牌级结构化数据，详见 `docs/plans/2026-06-30-w-homepage-seo-baseline.md` 与 `docs/todo.md` |
 | 多链网络选择恢复 | 当前网络选择暂只保留 BSC，后续恢复 Ethereum/Base/XLayer 等入口前需确认 RouteFi 或对应 source 可用性 |
 | 默认交易速度链级配置 | 当前已落统一 fallback 档位，后续补不同链最低/标准/快速/即时建议值，详见 `docs/todo.md` |
