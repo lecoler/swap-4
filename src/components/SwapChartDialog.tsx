@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { KLINE_WINDOWS, type KlinePoint } from '../domains/market/kline';
 import { useKlineData } from '../domains/market/use-kline-data';
 import type { Token } from '../domains/routefi/types';
+import { formatDisplayNumber } from '../shared/format/number';
 import { t } from '../shared/i18n';
 import { BaseDialog } from './BaseDialog';
 
@@ -16,9 +17,8 @@ interface SwapChartDialogProps {
 }
 
 function formatPrice(value: number | undefined): string {
-  if (!value) return '--';
-  if (value >= 1) return value.toLocaleString(undefined, { maximumFractionDigits: 6 });
-  return value.toPrecision(6);
+  if (value === undefined || Number.isNaN(value) || !Number.isFinite(value)) return '--';
+  return formatDisplayNumber(value, 6) ?? '--';
 }
 
 function formatAxisTime(timestamp: number): string {
