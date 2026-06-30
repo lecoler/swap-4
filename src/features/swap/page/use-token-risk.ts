@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { ZERO_ADDRESS } from '../../../config/chains';
 import type { GoPlusClient } from '../../../domains/risk/goplus';
-import { buildRiskCacheKey, getCachedRisk, setCachedRisk } from '../../../domains/risk/risk-cache';
+import { buildRiskCacheKey, getCachedRisk, loadCachedRisk } from '../../../domains/risk/risk-cache';
 import { summarizeTokenRisk, type TokenRiskSummary } from '../../../domains/risk/token-risk';
 import type { Token } from '../../../domains/routefi/types';
 import { isCommonToken } from '../../../domains/tokens/common-tokens';
@@ -17,30 +17,32 @@ export function useTokenRisk(input: {
 } {
   const [risk, setRisk] = useState<TokenRiskSummary>();
   const [loading, setLoading] = useState(false);
+  const tokenAddress = input.token?.address.toLowerCase();
+  const tokenChainId = input.token?.chainId;
 
   useEffect(() => {
     let ignore = false;
     setRisk(undefined);
     setLoading(false);
-    if (!input.token) return;
+    if (!input.token || !tokenAddress) return;
     const token = input.token;
     if (isCommonToken(token)) return;
-    if (token.address.toLowerCase() === ZERO_ADDRESS) {
+    if (tokenAddress === ZERO_ADDRESS) {
       setRisk(nativeTokenRisk());
       return;
     }
-    const riskKey = buildRiskCacheKey(input.chainId, token.address);
+    const riskKey = buildRiskCacheKey(input.chainId, tokenAddress);
     const cachedRisk = getCachedRisk(riskKey);
     if (cachedRisk !== undefined) {
       setRisk(summarizeTokenRisk(cachedRisk));
       return;
     }
     setLoading(true);
-    input
-      .getClient()
-      .then((client) => client.getTokenSecurity(input.chainId, token.address))
+    loadCachedRisk(riskKey, async () => {
+      const client = await input.getClient();
+      return client.getTokenSecurity(input.chainId, tokenAddress);
+    })
       .then((payload) => {
-        setCachedRisk(riskKey, payload);
         if (!ignore) setRisk(summarizeTokenRisk(payload));
       })
       .catch(() => {
@@ -52,7 +54,7 @@ export function useTokenRisk(input: {
     return () => {
       ignore = true;
     };
-  }, [input.chainId, input.token, input.getClient]);
+  }, [input.chainId, tokenAddress, tokenChainId, input.getClient]);
 
   return { risk, loading };
 }

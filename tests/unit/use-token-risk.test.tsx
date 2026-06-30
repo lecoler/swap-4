@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/preact';
+import { useEffect, useState } from 'preact/hooks';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Token } from '../../src/domains/routefi/types';
 import { buildRiskCacheKey, clearRiskCache, setCachedRisk } from '../../src/domains/risk/risk-cache';
@@ -42,6 +43,19 @@ function RiskProbe(props: {
   );
 }
 
+function ReplacedTokenRiskProbe(props: {
+  getClient: () => Promise<GoPlusClient>;
+}) {
+  const [token, setToken] = useState<Token>(taxedToken);
+  useTokenRisk({ chainId: 56, token, getClient: props.getClient });
+
+  useEffect(() => {
+    setToken({ ...taxedToken });
+  }, []);
+
+  return null;
+}
+
 describe('useTokenRisk', () => {
   afterEach(() => {
     clearRiskCache();
@@ -83,5 +97,21 @@ describe('useTokenRisk', () => {
     await waitFor(() => expect(screen.getByTestId('severity').textContent).toBe('critical'));
     expect(getClient).toHaveBeenCalledOnce();
     expect(getTokenSecurity).toHaveBeenCalledWith(56, taxedToken.address);
+  });
+
+  it('does not duplicate requests when the same token address is replaced before the first request settles', async () => {
+    const pending: Array<(payload: { is_honeypot: string }) => void> = [];
+    const getTokenSecurity = vi.fn(
+      () =>
+        new Promise<{ is_honeypot: string }>((resolve) => {
+          pending.push(resolve);
+        }),
+    );
+    const getClient = vi.fn(async () => ({ getTokenSecurity }) as unknown as GoPlusClient);
+
+    render(<ReplacedTokenRiskProbe getClient={getClient} />);
+
+    await waitFor(() => expect(getTokenSecurity).toHaveBeenCalledOnce());
+    pending.forEach((resolve) => resolve({ is_honeypot: '0' }));
   });
 });

@@ -8,6 +8,7 @@ interface RiskCacheEntry {
 }
 
 const riskCache = new Map<string, RiskCacheEntry>();
+const riskInFlight = new Map<string, Promise<GoPlusSecurityPayload | null>>();
 
 export function buildRiskCacheKey(chainId: number, address: string): string {
   return `${chainId}|${address.toLowerCase()}`;
@@ -28,6 +29,30 @@ export function setCachedRisk(key: string, payload: GoPlusSecurityPayload | null
   riskCache.set(key, { payload, createdAt: now });
 }
 
+export function loadCachedRisk(
+  key: string,
+  load: () => Promise<GoPlusSecurityPayload | null>,
+): Promise<GoPlusSecurityPayload | null> {
+  const cached = getCachedRisk(key);
+  if (cached !== undefined) return Promise.resolve(cached);
+
+  const pending = riskInFlight.get(key);
+  if (pending) return pending;
+
+  let request: Promise<GoPlusSecurityPayload | null>;
+  request = load()
+    .then((payload) => {
+      setCachedRisk(key, payload);
+      return payload;
+    })
+    .finally(() => {
+      if (riskInFlight.get(key) === request) riskInFlight.delete(key);
+    });
+  riskInFlight.set(key, request);
+  return request;
+}
+
 export function clearRiskCache(): void {
   riskCache.clear();
+  riskInFlight.clear();
 }

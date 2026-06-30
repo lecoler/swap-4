@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-06-28
+更新时间：2026-06-30
 
 本文档用于记录当前项目已经沉淀的统一组件、hooks 和工具方法。新增页面、弹层或业务流程前，应先检查本文档，优先复用既有能力，避免在页面内重复实现相同交互、状态和交易流程。
 
@@ -127,7 +127,7 @@
 | `useInternalModeInitEffect` | `src/features/swap/page/use-internal-mode-init-effect.ts` | FourMeme / Flap / OpenFour init aggregate3、募集币校正、allowance cache 写入和 init 后补触发 amount-refresh | 内盘 init 逻辑集中维护；不要在页面内恢复内盘 mode builder 静态 import |
 | `useSwapSubmit` | `src/features/swap/page/use-swap-submit.ts` | Swap 提交链路：连接钱包、切链、提交前可执行 quote、final quote、approve/swap/EIP-5792、交易通知、交易历史和 post-tx refresh | 提交错误和交易通知统一在这里处理；页面只传当前状态和 setters |
 | Swap runtime chunks | `swap-submit-runtime.ts`、`handler-tax-runtime.ts`、`selection-orchestrator-runtime.ts`、`swap-refresh-runtime.ts`、`quote-registry-runtime.ts` | 首屏不执行的提交、测税、选币总事件、高频刷新和默认 QuoteSource registry | hook 文件只保留轻量生命周期壳和 dynamic import promise cache；不要把这些 runtime 重新静态 import 回 `SwapPage` 或首屏模块 |
-| `useTokenRisk` | `src/features/swap/page/use-token-risk.ts` | GoPlus 风险读取、cache 复用、loading 状态 | 只处理单 token 风险，不耦合 Swap 提交；入参使用 `getClient()`，常用代币、native token、cache hit 都不得加载 GoPlus client |
+| `useTokenRisk` | `src/features/swap/page/use-token-risk.ts` | GoPlus 风险读取、cache / in-flight 复用、loading 状态 | 只处理单 token 风险，不耦合 Swap 提交；入参使用 `getClient()`，常用代币、native token、cache hit 都不得加载 GoPlus client；effect 依赖必须使用稳定的 `chainId + token.address` key，不要依赖整个 token 对象，避免首屏 token 对象替换重复请求 |
 | `usePostTxRefresh` | `src/features/swap/page/use-post-tx-refresh.ts` | swap hash/receipt 后 1500ms debounce，触发余额和可选 Handler price 刷新 | 复用 `post-tx-refresh` direct aggregate3，不读 quote / allowance |
 
 ## 统一 UI 组件
@@ -210,6 +210,7 @@
 | `fetchKlineData`、`fetchGeckoKlineData`、`findGeckoPoolForPair`、`KLINE_WINDOWS` | `src/domains/market/kline.ts` | K 线数据读取、GeckoTerminal 兜底池搜索和周期配置 | `useKlineData`、K 线相关组件 |
 | `HandlerTokenPriceClient`、`getHandlerTokenPrices` | `src/domains/handler/handler-token-price-client.ts`、`src/domains/handler/handler-prices.ts` | BSC 当前 USD 现价来源；先复用 Handler 池子类型检测，再用 `getTokenPrices(PriceRequest[])` 批量读取 USD X18 参考价；默认路径通过 `queueReadMulticall` 进入普通 Multicall3 `aggregate3` 队列 | `useTokenPricePolling`、`useSwapRefreshEffect`、`LiquidityPage` |
 | `simulateHandlerTokenTaxes`、`valueMulticall` | `src/domains/handler/handler-tax.ts`、`src/domains/rpc/value-multicall.ts` | BSC 非 base token 的买税、卖税、转账税参考检测；RouteFi init 先用 `QuoteEngine` 获取上下币非常用 token 的 `0.001 BNB -> token` 预期值，再用 Multicall3 `aggregate3Value` 批量调用 Handler `simulateTokenTaxes`，显式传 `0.001 BNB` value 和钱包 account，并解码失败 item 的 `TaxSimulationResult` custom error；测税不依赖用户输入金额；常用代币默认 `0%`；不做 TTL cache，只展示不阻断交易；Swap 自动滑点复用当前方向 `buyTaxBps + 1%`，即使 `status: failed` 但 `buyTaxBps !== null` 仍可使用 | `SwapPage`、`QuoteDetails` |
+| `risk-cache` | `src/domains/risk/risk-cache.ts` | GoPlus 风险 payload TTL cache 和同 key in-flight 请求复用 | 所有 GoPlus 风险读取必须复用 `loadCachedRisk()`；不要在 hook 或组件内直接对同一 token 地址启动第二个并发请求 |
 | `queueReadMulticall`、`readMulticall`、`executeAggregateReadPlan` | `src/domains/rpc/read-multicall.ts`、`src/domains/rpc/aggregate-read-plan.ts` | 普通合约读取/模拟读取的 Multicall3 `aggregate3` 能力；队列路径合并同一事件循环窗口，direct plan 路径带 `source` 日志并要求 item id 唯一 | `RouteFiOnchainQuoteSource`、`getHandlerTokenPrices`、`selection-orchestrator`、各 swap mode init/amount-refresh、`post-tx-refresh` |
 | `selection-orchestrator` | `src/features/swap/orchestration/swap-mode-orchestrator.ts`、`src/features/swap/orchestration/selection-read-items.ts`、`src/domains/handler/handler-pool-types.ts`、`src/domains/wallet/balance-read-items.ts`、`src/domains/wallet/token-metadata-reader.ts` | 选币后的唯一总事件；先判定 native-wrap，再用一次 direct aggregate3 读取必要 Handler 池类型、余额和缺失 metadata；常用代币通过 `isCommonToken()` 过滤并默认 RouteFi，selection 不读 allowance；底层 ABI 编解码复用 handler/wallet 领域模块 | `useSelectionOrchestratorEffect` |
 | RouteFi mode aggregate | `src/features/swap/modes/routefi/routefi-mode-init.ts`、`src/features/swap/modes/routefi/routefi-amount-refresh.ts` | RouteFi init 用一次 aggregate3 读取 seed quote + tax expectedOut，并在 tax expectedOut ready 后触发一次 Handler 测税；金额刷新用一次 aggregate3 读取 Handler price + RouteFi quote，避免 quote/price 并发拆批 | `useSelectionOrchestratorEffect`、`useSwapRefreshEffect` |

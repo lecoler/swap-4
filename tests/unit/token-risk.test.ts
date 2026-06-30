@@ -1,10 +1,20 @@
-import { describe, expect, it } from 'vitest';
-import { vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GoPlusClient } from '../../src/domains/risk/goplus';
-import { buildRiskCacheKey, clearRiskCache, getCachedRisk, RISK_CACHE_TTL_MS, setCachedRisk } from '../../src/domains/risk/risk-cache';
+import {
+  buildRiskCacheKey,
+  clearRiskCache,
+  getCachedRisk,
+  loadCachedRisk,
+  RISK_CACHE_TTL_MS,
+  setCachedRisk,
+} from '../../src/domains/risk/risk-cache';
 import { summarizeTokenRisk } from '../../src/domains/risk/token-risk';
 
 describe('token risk summary', () => {
+  afterEach(() => {
+    clearRiskCache();
+  });
+
   it('calls the GoPlus token security endpoint shape', async () => {
     const fetcher = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ result: {} }), { status: 200 }),
@@ -59,7 +69,6 @@ describe('token risk summary', () => {
   });
 
   it('reuses cached token risk within the ttl', () => {
-    clearRiskCache();
     const key = buildRiskCacheKey(56, '0x55d398326f99059ff775485246999027b3197955');
     const payload = { is_honeypot: '0', trust_list: '1' };
 
@@ -67,5 +76,20 @@ describe('token risk summary', () => {
 
     expect(getCachedRisk(key, 1000 + RISK_CACHE_TTL_MS - 1)).toEqual(payload);
     expect(getCachedRisk(key, 1000 + RISK_CACHE_TTL_MS + 1)).toBeUndefined();
+  });
+
+  it('shares in-flight token risk requests by cache key', async () => {
+    const key = buildRiskCacheKey(56, '0x02bcc4c181b83a8c0a342bc003389cbecb4bc54d');
+    const loader = vi.fn(async () => ({ is_honeypot: '0', trust_list: '1' }));
+
+    const [first, second] = await Promise.all([
+      loadCachedRisk(key, loader),
+      loadCachedRisk(key, loader),
+    ]);
+
+    expect(loader).toHaveBeenCalledOnce();
+    expect(first).toEqual({ is_honeypot: '0', trust_list: '1' });
+    expect(second).toEqual(first);
+    expect(getCachedRisk(key)).toEqual(first);
   });
 });
