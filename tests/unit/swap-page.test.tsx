@@ -1982,13 +1982,14 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     expect(screen.queryByText('即时交易代币')).toBeNull();
+    expect(fetcher.mock.calls.some(([input]) => String(input).includes('/ohlcv/'))).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: '打开K线图' }));
     expect(await screen.findByRole('dialog', { name: 'K线' })).toBeTruthy();
     expect(screen.getByText('1 USDT = -- BNB')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '切换图表代币' }));
     await waitFor(() => expect(screen.getByText('1 BNB = -- USDT')).toBeTruthy());
     await waitFor(() =>
-      expect(screen.getByText('当前路线暂未找到可用池地址，无法读取K线数据。')).toBeTruthy(),
+      expect(screen.getByText('暂未找到该交易对池子')).toBeTruthy(),
     );
 
     fireEvent.click(screen.getByRole('button', { name: '历史记录' }));

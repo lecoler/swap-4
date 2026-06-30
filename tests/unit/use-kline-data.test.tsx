@@ -1,36 +1,31 @@
 import { render, screen, waitFor } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { KLINE_WINDOWS } from '../../src/domains/market/kline';
+import { KLINE_WINDOWS, resetKlineGeckoClientState, type KlineTokenRef } from '../../src/domains/market/kline';
 import { useKlineData } from '../../src/domains/market/use-kline-data';
-import type { Token } from '../../src/domains/routefi/types';
 
-const bnb: Token = {
+const bnb: KlineTokenRef = {
   chainId: 56,
   address: '0x0000000000000000000000000000000000000000',
   symbol: 'BNB',
-  name: 'BNB',
-  decimals: 18,
 };
 
-const usdt: Token = {
+const usdt: KlineTokenRef = {
   chainId: 56,
   address: '0x55d398326f99059ff775485246999027b3197955',
   symbol: 'USDT',
-  name: 'Tether USD',
-  decimals: 18,
 };
 
-function HookHarness(props: {
-  enabled?: boolean;
-  poolAddress?: `0x${string}`;
-  tokenBase?: Token;
-  tokenQuote?: Token;
-}) {
+const usdc: KlineTokenRef = {
+  chainId: 56,
+  address: '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d',
+  symbol: 'USDC',
+};
+
+function HookHarness(props: { enabled?: boolean; tokenBase?: KlineTokenRef; tokenQuote?: KlineTokenRef }) {
   const result = useKlineData({
     enabled: props.enabled ?? true,
     chainId: 56,
-    poolAddress: props.poolAddress,
     tokenBase: props.tokenBase ?? usdt,
     tokenQuote: props.tokenQuote ?? bnb,
     window: KLINE_WINDOWS[0],
@@ -39,6 +34,7 @@ function HookHarness(props: {
   return (
     <div>
       <span data-testid="loading">{String(result.loading)}</span>
+      <span data-testid="status">{result.status}</span>
       <span data-testid="error">{result.error}</span>
       <span data-testid="pool">{result.pool?.address ?? ''}</span>
       <span data-testid="close">{result.data[result.data.length - 1]?.close ?? ''}</span>
@@ -46,14 +42,14 @@ function HookHarness(props: {
   );
 }
 
-function geckoPoolsResponse(poolAddress: string) {
+function geckoPoolsResponse(poolAddress: string, baseAddress = usdt.address) {
   return new Response(
     JSON.stringify({
       data: [
         {
           attributes: { address: poolAddress },
           relationships: {
-            base_token: { data: { id: `bsc_${usdt.address.toLowerCase()}` } },
+            base_token: { data: { id: `bsc_${baseAddress.toLowerCase()}` } },
             quote_token: { data: { id: 'bsc_0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c' } },
           },
         },
@@ -77,90 +73,76 @@ function geckoOhlcvResponse(close: number) {
 describe('useKlineData', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    resetKlineGeckoClientState();
   });
 
-  it('loads kline data from explicit pool address first', async () => {
-    const fetcher = vi.fn(async (_input: RequestInfo | URL) =>
-      new Response(
-        JSON.stringify({
-          code: 200,
-          data: [{ timestamp: 1, O: '1', C: '1.2', L: '0.9', H: '1.3', volume: '8' }],
-        }),
-      ),
-    );
-    vi.stubGlobal('fetch', fetcher);
-
-    // 流动性页面已有池地址时，应优先读取自有 K 线接口，不依赖 Swap 报价路线。
-    render(<HookHarness poolAddress="0x2222222222222222222222222222222222222222" />);
-
-    await waitFor(() => expect(screen.getByTestId('close').textContent).toBe('1.2'));
-    expect(String(fetcher.mock.calls[0]?.[0])).toContain('/api/openapi/kcharts/getChart');
-    expect(String(fetcher.mock.calls[0]?.[0])).toContain('pool=0x2222222222222222222222222222222222222222');
-  });
-
-  it('falls back to GeckoTerminal when the primary kline request fails', async () => {
+  it('loads GeckoTerminal data without requesting the MuskSwap kline API', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes('/api/openapi/kcharts/getChart')) {
-        return new Response(JSON.stringify({ code: 500, data: [] }), { status: 500 });
-      }
-      if (url.includes('/tokens/') && url.includes('/pools')) {
-        return geckoPoolsResponse('0x3333333333333333333333333333333333333333');
-      }
+      expect(url).not.toContain('/api/openapi/kcharts/getChart');
+      if (url.includes('/tokens/') && url.includes('/pools')) return geckoPoolsResponse('0x3333333333333333333333333333333333333333');
       return geckoOhlcvResponse(1.8);
     });
     vi.stubGlobal('fetch', fetcher);
 
-    render(<HookHarness poolAddress="0x2222222222222222222222222222222222222222" />);
+    render(<HookHarness />);
 
-    await waitFor(() => expect(screen.getByTestId('pool').textContent).toBe('0x3333333333333333333333333333333333333333'));
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('ready'));
+    expect(screen.getByTestId('loading').textContent).toBe('false');
+    expect(screen.getByTestId('pool').textContent).toBe('0x3333333333333333333333333333333333333333');
     expect(screen.getByTestId('close').textContent).toBe('1.8');
+  });
+
+  it('marks a selected pair as not found when GeckoTerminal has no matching pool', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: [] }))));
+
+    render(<HookHarness />);
+
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('not-found'));
+    expect(screen.getByTestId('loading').textContent).toBe('false');
+    expect(screen.getByTestId('error').textContent).toBe('');
+    expect(screen.getByTestId('pool').textContent).toBe('');
   });
 
   it('does not request data when disabled', async () => {
     const fetcher = vi.fn();
     vi.stubGlobal('fetch', fetcher);
 
-    render(<HookHarness enabled={false} poolAddress="0x2222222222222222222222222222222222222222" />);
+    render(<HookHarness enabled={false} />);
 
     expect(fetcher).not.toHaveBeenCalled();
     expect(screen.getByTestId('loading').textContent).toBe('false');
+    expect(screen.getByTestId('status').textContent).toBe('idle');
   });
 
   it('keeps stale requests from overwriting the latest pair data', async () => {
-    let resolveFirst: ((value: Response) => void) | undefined;
+    let resolveFirstPools: ((value: Response) => void) | undefined;
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes('pool=0x1111111111111111111111111111111111111111')) {
+      const url = String(input).toLowerCase();
+      if (url.includes(`/tokens/${usdt.address.toLowerCase()}/pools`)) {
         return new Promise<Response>((resolve) => {
-          resolveFirst = resolve;
+          resolveFirstPools = resolve;
         });
       }
-      return new Response(
-        JSON.stringify({
-          code: 200,
-          data: [{ timestamp: 2, O: '2', C: '2.2', L: '1.9', H: '2.3', volume: '8' }],
-        }),
-      );
+      if (url.includes(`/tokens/${usdc.address.toLowerCase()}/pools`)) {
+        return geckoPoolsResponse('0x4444444444444444444444444444444444444444', usdc.address);
+      }
+      if (url.includes('/ohlcv/')) return geckoOhlcvResponse(2.2);
+      return new Response(JSON.stringify({ data: [] }));
     });
     vi.stubGlobal('fetch', fetcher);
 
-    const view = render(<HookHarness poolAddress="0x1111111111111111111111111111111111111111" />);
-    view.rerender(<HookHarness poolAddress="0x2222222222222222222222222222222222222222" />);
+    const view = render(<HookHarness tokenBase={usdt} />);
+    view.rerender(<HookHarness tokenBase={usdc} />);
 
-    await waitFor(() => expect(screen.getByTestId('close').textContent).toBe('2.2'));
+    await waitFor(() => expect(screen.getByTestId('pool').textContent).toBe('0x4444444444444444444444444444444444444444'));
+    expect(screen.getByTestId('close').textContent).toBe('2.2');
 
     await act(async () => {
-      resolveFirst?.(
-        new Response(
-          JSON.stringify({
-            code: 200,
-            data: [{ timestamp: 1, O: '1', C: '1.1', L: '0.9', H: '1.2', volume: '8' }],
-          }),
-        ),
-      );
+      resolveFirstPools?.(geckoPoolsResponse('0x3333333333333333333333333333333333333333', usdt.address));
     });
 
+    expect(screen.getByTestId('pool').textContent).toBe('0x4444444444444444444444444444444444444444');
     expect(screen.getByTestId('close').textContent).toBe('2.2');
   });
 });

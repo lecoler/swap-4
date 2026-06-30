@@ -1,5 +1,4 @@
 import { getChain, ZERO_ADDRESS } from '../../config/chains';
-import type { PreviewQuote, Token } from '../routefi/types';
 import { isHexAddress } from '../tokens/address-format';
 
 export interface KlinePoint {
@@ -16,10 +15,18 @@ export interface KlineWindow {
   apiValue: number;
 }
 
+export interface KlineTokenRef {
+  chainId?: number;
+  address: `0x${string}`;
+  symbol?: string;
+}
+
 export interface KlinePool {
   address: `0x${string}`;
-  source: 'routefi' | 'geckoterminal';
-  chartToken?: 'base' | 'quote';
+  source: 'geckoterminal';
+  chartToken: 'base' | 'quote';
+  baseTokenAddress?: `0x${string}`;
+  quoteTokenAddress?: `0x${string}`;
 }
 
 export const KLINE_WINDOWS: KlineWindow[] = [
@@ -29,50 +36,35 @@ export const KLINE_WINDOWS: KlineWindow[] = [
   { label: '1D', apiValue: 4 },
 ];
 
-const wrappedNativeByChain: Record<number, `0x${string}`> = {
-  1: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
-  56: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
-  8453: '0x4200000000000000000000000000000000000006',
-};
+const GECKO_POOL_DISCOVERY_PAGES = 2;
+const RATE_LIMIT_COOLDOWN_MS = 60_000;
 
-const poolKeys = new Set(['pairAddress', 'poolAddress', 'pool', 'pair', 'lpAddress']);
-const nestedKeys = new Set(['route', 'routes', 'legs', 'branches', 'selectedRoute', 'poolInfo', 'poolInfos']);
+let klineRateLimitedUntil = 0;
 
-function findPoolAddress(source: unknown): `0x${string}` | undefined {
-  if (!source || typeof source !== 'object') return undefined;
-  if (Array.isArray(source)) {
-    for (const item of source) {
-      const found = findPoolAddress(item);
-      if (found) return found;
-    }
-    return undefined;
-  }
-
-  const record = source as Record<string, unknown>;
-  for (const key of poolKeys) {
-    if (isHexAddress(record[key])) return record[key];
-  }
-  for (const key of nestedKeys) {
-    const found = findPoolAddress(record[key]);
-    if (found) return found;
-  }
-  return undefined;
+export function resetKlineGeckoClientState(): void {
+  klineRateLimitedUntil = 0;
 }
 
-export function extractChartPoolAddress(preview: PreviewQuote | undefined): `0x${string}` | undefined {
-  // RouteFi 文档暂未承诺 pool 字段；这里只读取显式池/交易对字段，不从 token path 猜测。
-  return findPoolAddress(preview?.route);
+function assertNotRateLimited(): void {
+  if (Date.now() < klineRateLimitedUntil) throw new Error('GECKOTERMINAL_RATE_LIMITED');
 }
 
-function normalizeGeckoAddress(chainId: number, token: Token | undefined): `0x${string}` | undefined {
+function applyRateLimitCooldown(response: Response): never {
+  const retryAfter = Number(response.headers.get('retry-after'));
+  klineRateLimitedUntil = Date.now() + (Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : RATE_LIMIT_COOLDOWN_MS);
+  throw new Error('GECKOTERMINAL_RATE_LIMITED');
+}
+
+function normalizeGeckoAddress(chainId: number, token: KlineTokenRef | undefined): `0x${string}` | undefined {
   if (!token) return undefined;
-  if (token.address.toLowerCase() === ZERO_ADDRESS) return wrappedNativeByChain[chainId];
-  return token.address;
+  if (token.address.toLowerCase() !== ZERO_ADDRESS) return token.address;
+  return getChain(chainId).wrappedNative?.address;
 }
 
-function tokenIdAddress(id: string | undefined): string | undefined {
+function tokenIdAddress(id: string | undefined): `0x${string}` | undefined {
   const parts = id?.split('_');
-  return parts?.[parts.length - 1]?.toLowerCase();
+  const address = parts?.[parts.length - 1];
+  return isHexAddress(address) ? address : undefined;
 }
 
 function windowToGecko(window: KlineWindow): { timeframe: 'minute' | 'hour' | 'day'; aggregate: number } {
@@ -82,83 +74,109 @@ function windowToGecko(window: KlineWindow): { timeframe: 'minute' | 'hour' | 'd
   return { timeframe: 'minute', aggregate: 1 };
 }
 
-export async function findGeckoPoolForPair(
-  chainId: number,
-  chartToken: Token | undefined,
-  counterpartToken: Token | undefined,
+function shouldFetchNextPoolsPage(payload: Record<string, unknown>, currentPage: number): boolean {
+  const links = payload.links as { next?: unknown } | undefined;
+  if (typeof links?.next === 'string' && links.next.length > 0) return currentPage < GECKO_POOL_DISCOVERY_PAGES;
+
+  const meta = payload.meta as { total_pages?: unknown } | undefined;
+  const totalPages = Number(meta?.total_pages);
+  return Number.isFinite(totalPages) && currentPage < Math.min(totalPages, GECKO_POOL_DISCOVERY_PAGES);
+}
+
+async function fetchGeckoTokenPools(
+  network: string,
+  tokenAddress: `0x${string}`,
   options?: { signal?: AbortSignal; baseUrl?: string },
-): Promise<KlinePool | undefined> {
-  const network = getChain(chainId).geckoNetwork;
-  const queryAddress = normalizeGeckoAddress(chainId, chartToken);
-  const counterpart = normalizeGeckoAddress(chainId, counterpartToken);
-  if (!network || !queryAddress) return undefined;
+): Promise<unknown[]> {
+  assertNotRateLimited();
 
   const baseUrl = options?.baseUrl?.replace(/\/$/, '') || 'https://api.geckoterminal.com/api/v2';
-  const url = new URL(`${baseUrl}/networks/${network}/tokens/${queryAddress}/pools`, globalThis.location?.origin ?? 'http://localhost');
-  const response = await fetch(url, { method: 'GET', signal: options?.signal });
-  const payload = await response.json();
-  if (!response.ok || !Array.isArray(payload?.data)) return undefined;
+  const pools: unknown[] = [];
+  for (let page = 1; page <= GECKO_POOL_DISCOVERY_PAGES; page += 1) {
+    const url = new URL(`${baseUrl}/networks/${network}/tokens/${tokenAddress}/pools`, globalThis.location?.origin ?? 'http://localhost');
+    url.searchParams.set('include', 'base_token,quote_token');
+    url.searchParams.set('order', 'h24_volume_usd_desc');
+    url.searchParams.set('page', String(page));
 
-  const counterpartAddress = counterpart?.toLowerCase();
-  const matched =
-    payload.data.find((item: Record<string, unknown>) => {
-      if (!counterpartAddress) return true;
-      const relationships = item.relationships as
-        | { base_token?: { data?: { id?: string } }; quote_token?: { data?: { id?: string } } }
-        | undefined;
-      const base = tokenIdAddress(relationships?.base_token?.data?.id);
-      const quote = tokenIdAddress(relationships?.quote_token?.data?.id);
-      return base === counterpartAddress || quote === counterpartAddress;
-    }) ?? payload.data[0];
-  const address = (matched?.attributes as { address?: unknown } | undefined)?.address;
+    const response = await fetch(url, { method: 'GET', signal: options?.signal });
+    if (response.status === 429) applyRateLimitCooldown(response);
+
+    const payload = (await response.json()) as Record<string, unknown>;
+    if (!response.ok || !Array.isArray(payload.data)) break;
+    pools.push(...payload.data);
+    if (payload.data.length === 0 || !shouldFetchNextPoolsPage(payload, page)) break;
+  }
+  return pools;
+}
+
+function resolvePoolForPair(
+  rawPool: unknown,
+  chartAddress: `0x${string}`,
+  counterpartAddress: `0x${string}`,
+): KlinePool | undefined {
+  if (!rawPool || typeof rawPool !== 'object') return undefined;
+  const pool = rawPool as {
+    attributes?: { address?: unknown };
+    relationships?: {
+      base_token?: { data?: { id?: string } };
+      quote_token?: { data?: { id?: string } };
+    };
+  };
+  const address = pool.attributes?.address;
   if (!isHexAddress(address)) return undefined;
-  const relationships = matched.relationships as
-    | { base_token?: { data?: { id?: string } }; quote_token?: { data?: { id?: string } } }
-    | undefined;
-  const selectedAddress = queryAddress.toLowerCase();
-  const base = tokenIdAddress(relationships?.base_token?.data?.id);
-  const quote = tokenIdAddress(relationships?.quote_token?.data?.id);
+
+  const baseTokenAddress = tokenIdAddress(pool.relationships?.base_token?.data?.id);
+  const quoteTokenAddress = tokenIdAddress(pool.relationships?.quote_token?.data?.id);
+  if (!baseTokenAddress || !quoteTokenAddress) return undefined;
+
+  const chart = chartAddress.toLowerCase();
+  const counterpart = counterpartAddress.toLowerCase();
+  const base = baseTokenAddress.toLowerCase();
+  const quote = quoteTokenAddress.toLowerCase();
+  const matchesPair =
+    (base === chart && quote === counterpart) ||
+    (base === counterpart && quote === chart);
+  if (!matchesPair) return undefined;
+
   return {
     address,
     source: 'geckoterminal',
-    chartToken: quote === selectedAddress && base !== selectedAddress ? 'quote' : 'base',
+    chartToken: base === chart ? 'base' : 'quote',
+    baseTokenAddress,
+    quoteTokenAddress,
   };
 }
 
-export function resolveRouteFiKlinePool(preview: PreviewQuote | undefined): KlinePool | undefined {
-  const address = extractChartPoolAddress(preview);
-  return address ? { address, source: 'routefi' } : undefined;
-}
-
-export async function fetchKlineData(
+export async function findGeckoPoolForPair(
   chainId: number,
-  poolAddress: `0x${string}`,
-  klineWindow: KlineWindow,
+  chartToken: KlineTokenRef | undefined,
+  counterpartToken: KlineTokenRef | undefined,
   options?: { signal?: AbortSignal; baseUrl?: string },
-): Promise<KlinePoint[]> {
-  const baseUrl = options?.baseUrl?.replace(/\/$/, '') || 'https://app.muskcloud.club';
-  const url = new URL(`${baseUrl}/api/openapi/kcharts/getChart`, globalThis.location?.origin ?? 'http://localhost');
-  url.searchParams.set('chainId', String(chainId));
-  url.searchParams.set('pool', poolAddress);
-  url.searchParams.set('timeframe', String(klineWindow.apiValue));
+): Promise<KlinePool | undefined> {
+  const network = getChain(chainId).geckoNetwork;
+  const chartAddress = normalizeGeckoAddress(chainId, chartToken);
+  const counterpartAddress = normalizeGeckoAddress(chainId, counterpartToken);
+  if (!network || !chartAddress || !counterpartAddress) return undefined;
 
-  const response = await fetch(url, { method: 'GET', signal: options?.signal });
-  const payload = await response.json();
-  if (!response.ok || payload?.code !== 200 || !Array.isArray(payload.data)) {
-    throw new Error('KLINE_UNAVAILABLE');
+  const queryAddresses = Array.from(new Set([chartAddress, counterpartAddress].map((address) => address.toLowerCase() as `0x${string}`)));
+  const pools: unknown[] = [];
+  const seenPools = new Set<string>();
+  for (const queryAddress of queryAddresses) {
+    const tokenPools = await fetchGeckoTokenPools(network, queryAddress, options);
+    for (const pool of tokenPools) {
+      const address = (pool as { attributes?: { address?: unknown } } | undefined)?.attributes?.address;
+      const key = typeof address === 'string' ? address.toLowerCase() : '';
+      if (key && seenPools.has(key)) continue;
+      if (key) seenPools.add(key);
+      pools.push(pool);
+    }
   }
 
-  return payload.data
-    .map((item: Record<string, unknown>) => ({
-      timestamp: Number(item.timestamp ?? item.time ?? 0),
-      open: Number(item.O ?? item.open ?? 0),
-      close: Number(item.C ?? item.close ?? 0),
-      low: Number(item.L ?? item.low ?? 0),
-      high: Number(item.H ?? item.high ?? 0),
-      volume: Number(item.volume ?? 0),
-    }))
-    .filter((item: KlinePoint) => item.timestamp > 0 && item.open > 0 && item.close > 0 && item.low > 0 && item.high > 0)
-    .sort((left: KlinePoint, right: KlinePoint) => left.timestamp - right.timestamp);
+  for (const pool of pools) {
+    const resolved = resolvePoolForPair(pool, chartAddress, counterpartAddress);
+    if (resolved) return resolved;
+  }
+  return undefined;
 }
 
 export async function fetchGeckoKlineData(
@@ -167,6 +185,8 @@ export async function fetchGeckoKlineData(
   klineWindow: KlineWindow,
   options?: { signal?: AbortSignal; baseUrl?: string; chartToken?: 'base' | 'quote' },
 ): Promise<KlinePoint[]> {
+  assertNotRateLimited();
+
   const network = getChain(chainId).geckoNetwork;
   if (!network) return [];
 
@@ -179,9 +199,11 @@ export async function fetchGeckoKlineData(
   url.searchParams.set('token', options?.chartToken ?? 'base');
   url.searchParams.set('aggregate', String(aggregate));
   url.searchParams.set('limit', '100');
-  url.searchParams.set('currency', 'usd');
+  url.searchParams.set('currency', 'token');
 
   const response = await fetch(url, { method: 'GET', signal: options?.signal });
+  if (response.status === 429) applyRateLimitCooldown(response);
+
   const payload = await response.json();
   const candles = payload?.data?.attributes?.ohlcv_list;
   if (!response.ok || !Array.isArray(candles)) throw new Error('KLINE_UNAVAILABLE');

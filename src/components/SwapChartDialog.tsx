@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'preact/hooks';
-import { KLINE_WINDOWS, resolveRouteFiKlinePool, type KlinePoint } from '../domains/market/kline';
+import { useState } from 'preact/hooks';
+import { KLINE_WINDOWS, type KlinePoint } from '../domains/market/kline';
 import { useKlineData } from '../domains/market/use-kline-data';
-import type { PreviewQuote, Token } from '../domains/routefi/types';
+import type { Token } from '../domains/routefi/types';
 import { t } from '../shared/i18n';
 import { BaseDialog } from './BaseDialog';
 
@@ -10,7 +10,6 @@ type ChartSide = 'out' | 'in';
 interface SwapChartDialogProps {
   open: boolean;
   chainId: number;
-  preview?: PreviewQuote;
   tokenIn?: Token;
   tokenOut?: Token;
   onClose: () => void;
@@ -119,16 +118,13 @@ function CandleChart({ data }: { data: KlinePoint[] }) {
 export function SwapChartDialog(props: SwapChartDialogProps) {
   const [windowIndex, setWindowIndex] = useState(0);
   const [chartSide, setChartSide] = useState<ChartSide>('out');
-  const routeFiPool = useMemo(() => resolveRouteFiKlinePool(props.preview), [props.preview]);
   const chartToken = chartSide === 'out' ? props.tokenOut : props.tokenIn;
   const counterpartToken = chartSide === 'out' ? props.tokenIn : props.tokenOut;
   const chartPairLabel = `${chartToken?.symbol ?? '--'} / ${counterpartToken?.symbol ?? '--'}`;
-  const { data, pool, loading, error } = useKlineData({
+  const { data, pool, loading, status, error } = useKlineData({
     enabled: props.open,
     chainId: props.chainId,
     window: KLINE_WINDOWS[windowIndex],
-    // RouteFi 返回池地址时只用于输出币视角；输入币视角交给 GeckoTerminal 重新匹配方向。
-    routeFiPool: chartSide === 'out' ? routeFiPool : undefined,
     tokenBase: chartToken,
     tokenQuote: counterpartToken,
   });
@@ -183,10 +179,14 @@ export function SwapChartDialog(props: SwapChartDialogProps) {
       <div class="chart-stage">
         {loading ? (
           <div class="chart-state">{t('Loading K-line data')}</div>
+        ) : status === 'not-found' ? (
+          <div class="chart-state">{t('No pool found for this trading pair')}</div>
         ) : error ? (
-          <div class="chart-state">{t('Failed to load K-line data')}</div>
+          <div class="chart-state">
+            {error === 'GECKOTERMINAL_RATE_LIMITED' ? t('Too many requests. Try again later.') : t('Failed to load K-line data')}
+          </div>
         ) : !pool ? (
-          <div class="chart-state">{t('No usable pool address was found for the current route, so K-line data cannot be loaded.')}</div>
+          <div class="chart-state">{t('No pool found for this trading pair')}</div>
         ) : data.length ? (
           <CandleChart data={data} />
         ) : (

@@ -999,7 +999,6 @@ export function SwapPage(props: SwapPageProps) {
         <SwapChartDialog
           open={chartOpen}
           chainId={chainId}
-          preview={preview}
           tokenIn={tokenIn}
           tokenOut={tokenOut}
           onClose={() => setChartOpen(false)}

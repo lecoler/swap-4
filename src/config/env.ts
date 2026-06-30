@@ -1,7 +1,6 @@
 export interface AppEnv {
   riskApiBaseUrl: string;
   geckoTerminalBaseUrl: string;
-  klineApiBaseUrl: string;
 }
 
 export function getEnv(): AppEnv {
@@ -12,8 +11,5 @@ export function getEnv(): AppEnv {
     geckoTerminalBaseUrl:
       import.meta.env.VITE_GECKO_API_BASE_URL?.replace(/\/$/, '') ||
       'https://api.geckoterminal.com/api/v2',
-    klineApiBaseUrl:
-      import.meta.env.VITE_KLINE_API_BASE_URL?.replace(/\/$/, '') ||
-      (import.meta.env.DEV ? '/musk-api' : 'https://app.muskcloud.club'),
   };
 }

@@ -99,7 +99,7 @@ export const zhTW: LocaleMessages = {
   "Loading K-line data": "正在載入K線資料",
   "No K-line data yet": "暫無K線資料",
   "Failed to load K-line data": "K線資料載入失敗",
-  "No usable pool address was found for the current route, so K-line data cannot be loaded.": "目前路線暫未找到可用池地址，無法讀取K線資料。",
+  "No pool found for this trading pair": "暫未找到該交易對池子",
   "Current": "目前",
   "Low": "最低",
   "High": "最高",
