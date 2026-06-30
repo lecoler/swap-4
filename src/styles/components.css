@@ -39,10 +39,36 @@
   border-radius: 10px;
   box-shadow: 0 0 18px rgba(47, 128, 255, 0.18);
   box-shadow: 0 0 18px color-mix(in srgb, var(--tech-blue) 18%, transparent);
-  display: block;
+  display: none;
   height: 36px;
   object-fit: cover;
   width: 36px;
+}
+
+.brand-title {
+  display: block;
+  height: 36px;
+  width: min(226px, 38vw);
+}
+
+.brand-title-image {
+  display: block;
+  height: 36px;
+  object-fit: contain;
+  object-position: left center;
+  width: auto;
+}
+
+.brand-title-image-dark {
+  display: none;
+}
+
+html[data-theme='dark'] .brand-title-image-light {
+  display: none;
+}
+
+html[data-theme='dark'] .brand-title-image-dark {
+  display: block;
 }
 
 .brand-name {
@@ -3380,6 +3406,14 @@ html[data-theme='dark'] .explorer-link-icon {
     flex: 1 1 auto;
     gap: 6px;
     min-width: 0;
+  }
+
+  .brand-mark {
+    display: block;
+  }
+
+  .brand-title {
+    display: none;
   }
 
   .brand-name {

@@ -10,7 +10,9 @@ import type { WalletState, WalletTarget } from '../../domains/wallet/wallet-type
 import { SelectControl } from '../../components/SelectControl';
 
 // 品牌 Logo 使用 public 静态路径，避免进入首屏 JS 模块图。
-const brandLogo = '/assets/brand/w-logo.png';
+const brandLogo = '/assets/brand/musk-logo.png';
+const brandTitleDark = '/assets/brand/nav-title-dark.png';
+const brandTitleLight = '/assets/brand/nav-title-light.png';
 
 interface AppHeaderProps {
   activeRoute: AppRoute;
@@ -43,14 +45,17 @@ export function AppHeader(props: AppHeaderProps) {
         <a
           class="brand"
           href={routeHref('/swap')}
-          aria-label="W"
+          aria-label="MuskSwap"
           onClick={(event) => {
             event.preventDefault();
             props.onNavigate(NAV_ROUTES[0]);
           }}
         >
           <img class="brand-mark" src={brandLogo} alt="" />
-          <span class="brand-name">W</span>
+          <span class="brand-title" aria-hidden="true">
+            <img class="brand-title-image brand-title-image-light" src={brandTitleLight} alt="" />
+            <img class="brand-title-image brand-title-image-dark" src={brandTitleDark} alt="" />
+          </span>
         </a>
       </div>
       <nav class="main-nav desktop-nav" aria-label={t('Main navigation')}>

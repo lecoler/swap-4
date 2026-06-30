@@ -21,6 +21,7 @@
 - `features/*` 放页面级业务闭环，例如 swap/liquidity。
 - `domains/*` 放可被多个 feature 复用的业务领域能力，例如 wallet/tokens/routefi/handler/rpc。
 - `app/layout/*` 放 AppShell/AppHeader 等应用壳层。
+- AppShell/AppHeader 的对外品牌展示使用 `public/favicon.ico`、`public/logo.png` 和 `public/assets/brand/*` 中的 MuskSwap 静态资源；内部命名空间和缓存 key 继续遵循 `W` / `w`。
 - `shared/*` 放无具体业务页面归属的基础设施，例如 debug/errors/scheduler/compat/i18n/theme/settings。
 - `utils/*` 只放无业务含义的纯函数；不得把合约、报价、钱包逻辑塞入 utils。
 - `pages/*` 只做路由入口 wrapper，复杂业务应下沉到 `features/*/page`。

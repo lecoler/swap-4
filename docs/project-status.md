@@ -6,7 +6,7 @@
 
 W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
-- `W` 是固定统一品牌名和内部命名空间；未来网站标题、Logo、对外展示名称可以调整，但代码、localStorage key、计划文档和测试样例默认继续使用 `W` / `w`，且不为旧 `momo` / `momoswap` 数据做兼容迁移。
+- `W` 是固定内部命名空间；当前网站标题、favicon、Header Logo 和对外展示名称为 `MuskSwap`，但代码、localStorage key、计划文档和测试样例默认继续使用 `W` / `w`，且不为旧 `momo` / `momoswap` 数据做兼容迁移。
 - 首屏打开快。
 - 普通兑换当前走 RouteFi Onchain V1，由前端直连 `QuoteEngine` 询价、`SwapExecutor` 提交交易；`native <-> wrappedNative` 直连交易由 `native-wrap` 本地报价和 WETH9 wrapper 单笔交易处理；旧 RouteFi Java API 询价/签名/token list 代码已移除。
 - FourMeme / OpenFour / Flap 内盘报价由前端直连合约处理。
@@ -19,7 +19,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 | 模块 | 当前状态 |
 | --- | --- |
-| App Shell | 已实现 Header、移动端导航、语言切换、设置弹层、钱包详情弹层 |
+| App Shell | 已实现 Header、移动端导航、语言切换、设置弹层、钱包详情弹层；Header 使用 MuskSwap 明暗主题标题图和移动端 Logo |
 | 前端样式复用 | 全局 CSS 已拆为 `tokens/base/primitives/components/utilities` 层；`src/styles/primitives.css` 沉淀 `w-stack`、`w-section`、`w-row`、`w-row-between`、`w-cluster`、`w-toolbar`、`w-icon-button-row`、`w-meta-row`、`w-panel`、`w-card`、`w-card-muted`、`w-field`、`w-label`、`w-muted`、`w-hint`、`w-truncate`、`w-break` 等全局 primitives；后续布局、间距、面板、卡片、字段和辅助文本应优先复用 primitives，不再在 feature CSS 里重复写通用声明 |
 | 国际化 | 已改为英文展示文案即 key；`en-US` 不维护语言包，`zh-CN` / `zh-TW` 通过 dynamic import 在首屏稳定/空闲后加载；首次启动无 `w.locale` 缓存时读取 `navigator.language`，不支持的语言进入 key-only 英文显示并不加载额外语言包 |
 | 主题 | 已实现白天/暗夜切换，默认白天，不跟随系统 |
@@ -73,7 +73,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 文档 | 用途 |
 | --- | --- |
 | `docs/project-status.md` | 当前项目状态总览 |
-| `docs/project-rules.md` | 项目级规则，记录 `W` 品牌命名空间、前端+Handler 范围、流动性 V4 废弃和报价边界 |
+| `docs/project-rules.md` | 项目级规则，记录 `W` 内部命名空间、MuskSwap 对外展示、前端+Handler 范围、流动性 V4 废弃和报价边界 |
 | `docs/backend-integration-check.md` | 当前前端直连链上和旧后端接口弃用边界说明 |
 | `docs/routefi-onchain-integration.md` | 当前最新 RouteFi Onchain CA 询价与交易接入规范，整理自 `docs/archive/reference/ca.html` |
 | `docs/routefi-protocol-pool-display.md` | RouteFi `route.legs[]` 协议、venue、池地址、V4 `poolId` 与高级展示规则 |

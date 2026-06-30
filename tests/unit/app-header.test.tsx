@@ -82,8 +82,10 @@ describe('AppHeader', () => {
       />,
     );
 
-    const brand = screen.getByLabelText('W');
+    const brand = screen.getByLabelText('MuskSwap');
     expect(brand.querySelector('img.brand-mark')).toBeTruthy();
+    expect(brand.querySelector('img.brand-title-image-light')?.getAttribute('src')).toBe('/assets/brand/nav-title-light.png');
+    expect(brand.querySelector('img.brand-title-image-dark')?.getAttribute('src')).toBe('/assets/brand/nav-title-dark.png');
   });
 
   it('shows wallet logo and address when connected', () => {
