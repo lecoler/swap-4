@@ -64,10 +64,15 @@ Expected:
 
 Run:
 
-```bash
+```powershell
 pnpm run build
-pnpm exec vite preview --host 127.0.0.1 --port 4173
-pnpm run measure:first-screen
+$preview = Start-Process -FilePath "pnpm.cmd" -ArgumentList @("exec", "vite", "preview", "--host", "127.0.0.1", "--port", "4173") -WindowStyle Hidden -PassThru
+try {
+  Start-Sleep -Seconds 2
+  pnpm run measure:first-screen
+} finally {
+  Stop-Process -Id $preview.Id -ErrorAction SilentlyContinue
+}
 ```
 
 Expected:
@@ -177,23 +182,15 @@ const loadTradeHistoryRuntime = () => import('../runtime/trade-history-runtime')
 
 **Step 3: 异步读取钱包历史**
 
-将当前 wallet/chain effect 中的同步读取改成：
+将当前 wallet/chain effect 中的同步读取改成只清空断开钱包状态，不在钱包恢复或切链时主动加载历史 chunk：
 
 ```ts
 useEffect(() => {
-  if (!wallet) {
-    setTradeRecords([]);
-    return;
-  }
-  let cancelled = false;
-  void loadTradeHistoryRuntime().then((runtime) => {
-    if (!cancelled) setTradeRecords(runtime.readTradeHistory(chainId, wallet.account));
-  });
-  return () => {
-    cancelled = true;
-  };
-}, [chainId, wallet?.account]);
+  if (!wallet) setTradeRecords([]);
+}, [wallet]);
 ```
+
+Rationale: 历史记录只在用户打开历史弹层或产生新交易记录后需要；钱包恢复阶段主动读取历史会额外加载 async chunk，反而扩大保存钱包场景的首屏资源请求。
 
 **Step 4: 异步打开历史弹层读取**
 
@@ -220,6 +217,8 @@ const recordTrade = (record: TradeRecord) => {
   });
 };
 ```
+
+如果后续发现短时间内同一交易连续写入 `submitted -> success/failed` 存在顺序问题，则在 `AppShell` 内复用一个 `tradeHistoryRuntimePromiseRef` 或串行 `historyWriteQueueRef`，但第一版不提前增加队列复杂度。
 
 **Step 6: 异步清空当前历史**
 
@@ -299,15 +298,17 @@ Expected:
 - 如果变量同时影响主按钮、报价执行、自动滑点或输入框，不拆。
 - 如果只影响详情展示，可以移动到懒加载组件或 runtime。
 
-**Step 2: 优先移动纯展示派生函数**
+**Step 2: 优先下沉纯展示派生函数**
 
-若确认可拆，Create `src/features/swap/page/swap-details-runtime.ts`，只导出纯函数，不持有状态：
+若确认可拆，优先把调用点下沉到已经懒加载的 `QuoteDetails` / `RouteFiAdvancedRouteDialog`，让 `SwapPage` 不再为了详情入口静态计算纯展示数据。
 
-```ts
-export { getRouteFiRouteFromQuoteResult } from './swap-quote-status-helpers';
-```
+允许的方向：
 
-或更优先：把调用点下沉到 `QuoteDetails` 内部，让 `SwapPage` 只传 `displayQuoteResult`。
+- `QuoteDetails` 内部判断是否显示详情按钮。
+- `RouteFiAdvancedRouteDialog` 接收 `quoteResult` 后自行解析 route。
+- `SwapPage` 只保留会影响主交易按钮、报价执行、自动滑点、输入框状态的派生数据。
+
+不推荐为了一个很小的纯函数新建 `swap-details-runtime.ts`。只有当构建分析证明该 helper 静态牵入了明显更大的依赖，并且收益 `>=0.2KB gzip` 时才创建 runtime。
 
 **Step 3: 保持 `QuoteDetails` 懒加载条件不变**
 
@@ -382,10 +383,15 @@ Expected:
 
 Run:
 
-```bash
+```powershell
 pnpm run build
-pnpm exec vite preview --host 127.0.0.1 --port 4173
-pnpm run measure:first-screen
+$preview = Start-Process -FilePath "pnpm.cmd" -ArgumentList @("exec", "vite", "preview", "--host", "127.0.0.1", "--port", "4173") -WindowStyle Hidden -PassThru
+try {
+  Start-Sleep -Seconds 2
+  pnpm run measure:first-screen
+} finally {
+  Stop-Process -Id $preview.Id -ErrorAction SilentlyContinue
+}
 ```
 
 Expected:
@@ -426,14 +432,18 @@ Expected:
 
 **Step 2: 增补禁止回流符号**
 
-如果新增了明确只应存在于 async chunk 的符号，例如：
+如果新增了明确只应存在于 async chunk 的实现细节符号，再加入扫描。注意不要加入动态 import 文件名或调用方必须引用的 export 名，否则会误报。
 
-- `trade-history-runtime`
-- `readTradeHistory`
-- `clearTradeHistory`
-- `saveTradeRecord`
+推荐扫描实现细节，例如：
 
-则将它们加入 `scripts/assert-first-screen-runtime-boundary.mjs` 的首屏 `App` chunk 禁止列表。
+- `w:tx-history`
+- `tradeHistoryKey`
+- `MAX_HISTORY_RECORDS`
+
+不推荐扫描这些名称：
+
+- `trade-history-runtime`：动态 import 路径本身可能正常出现在 `App` chunk。
+- `readTradeHistory` / `clearTradeHistory` / `saveTradeRecord`：调用方通过 `runtime.readTradeHistory()` 访问 export 时，属性名可能正常出现在 `App` chunk。
 
 **Step 3: 验证**
 
@@ -500,8 +510,8 @@ Expected: 引用状态一致，无“当前待执行计划”与归档状态矛�
 **Step 5: Commit**
 
 ```bash
-git add docs/performance-budget.md docs/project-status.md docs/plans/README.md docs/plans/2026-06-30-w-first-screen-final-trim.md
-git commit -m "docs: add first screen final trim plan"
+git add -A docs/performance-budget.md docs/project-status.md docs/plans/README.md docs/plans/2026-06-30-w-first-screen-final-trim.md docs/plans/archive/completed/2026-06-30-w-first-screen-final-trim.md
+git commit -m "docs: record first screen final trim results"
 ```
 
 ---
@@ -552,4 +562,3 @@ git commit -m "docs: add first screen final trim plan"
 - `index-*.css` 继续低于 `30KB gzip`。
 - 首屏 runtime strict scan 通过。
 - 用户当前浏览器项目标签页验收无控制台异常。
-
