@@ -11,8 +11,6 @@ export const zhCN: LocaleMessages = {
   "No injected wallet network was detected. Open this page inside a wallet DApp browser to continue.": "未检测到注入的钱包网络。请在钱包 DApp 浏览器中打开此页面继续。",
   "Choose network type": "选择网络类型",
   "Both EVM and Solana wallets were detected. Choose which environment to use.": "同时检测到 EVM 和 Solana 钱包。请选择要使用的环境。",
-  "Use EVM": "使用 EVM",
-  "Use Solana": "使用 Solana",
   "Unsupported EVM network": "暂不支持该 EVM 网络",
   "Please switch your wallet to BSC and refresh this page.": "请将钱包切换到 BSC 后刷新页面。",
   "Solana is not supported yet": "暂不支持 Solana",

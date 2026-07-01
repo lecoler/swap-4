@@ -1,26 +1,41 @@
 import { t } from '../../shared/i18n';
-import type { NetworkKind } from '../network/network-kind-persistence';
+import { getSelectableNetworks, type SelectableNetwork } from '../../config/networks';
+import { SwapLoadingPreview } from './SwapLoadingPreview';
 
 interface NetworkKindDialogProps {
-  onSelect: (kind: NetworkKind) => void;
+  onSelect: (network: SelectableNetwork) => void;
 }
 
 export function NetworkKindDialog(props: NetworkKindDialogProps) {
   return (
-    <section class="app-probe-shell">
-      <div class="app-network-state">
-        <h1>{t('Choose network type')}</h1>
-        <p>{t('Both EVM and Solana wallets were detected. Choose which environment to use.')}</p>
-        <div class="network-kind-actions">
-          <button class="button primary" type="button" onClick={() => props.onSelect('evm')}>
-            {t('Use EVM')}
-          </button>
-          <button class="button secondary" type="button" onClick={() => props.onSelect('solana')}>
-            {t('Use Solana')}
-          </button>
+    <SwapLoadingPreview>
+      <div class="network-kind-dialog" role="dialog" aria-modal="true" aria-labelledby="network-kind-title">
+        <div class="network-kind-head">
+          <h1 id="network-kind-title">{t('Choose network type')}</h1>
+          <p>{t('Both EVM and Solana wallets were detected. Choose which environment to use.')}</p>
+        </div>
+        <div class="network-kind-list" role="list">
+          {getSelectableNetworks().map((network) => (
+            <button
+              class="network-kind-item"
+              key={network.key}
+              type="button"
+              onClick={() => props.onSelect(network)}
+            >
+              <img class="network-kind-icon" src={network.iconSrc} alt="" />
+              <span class="network-kind-copy">
+                <strong>{network.name}</strong>
+                <span>
+                  {network.networkKind === 'evm'
+                    ? t('Chain ID {{chainId}}', { chainId: network.chainId })
+                    : 'Solana'}
+                </span>
+              </span>
+              <span class="chevron-icon" aria-hidden="true" />
+            </button>
+          ))}
         </div>
       </div>
-    </section>
+    </SwapLoadingPreview>
   );
 }
-

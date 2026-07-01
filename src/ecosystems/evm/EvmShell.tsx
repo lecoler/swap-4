@@ -29,9 +29,20 @@ const loadRpcSelectionRuntime = () => import('./runtime/rpc-selection-runtime');
 const loadTradeHistoryRuntime = () => import('./runtime/trade-history-runtime');
 const SELECTABLE_CHAINS = getSelectableChains(SUPPORTED_CHAINS);
 
-export function EvmShell() {
+interface EvmShellProps {
+  initialChainId?: number;
+}
+
+function resolveInitialChainId(initialChainId: number | undefined): number {
+  if (initialChainId && isSelectableChainId(initialChainId)) {
+    return initialChainId;
+  }
+  return readStoredChainId(SELECTABLE_CHAINS);
+}
+
+export function EvmShell(props: EvmShellProps) {
   const [activeRoute, setActiveRoute] = useState<AppRoute>(() => routeFromLocation(window.location.pathname));
-  const [chainId, setChainId] = useState(() => readStoredChainId(SELECTABLE_CHAINS));
+  const [chainId, setChainId] = useState(() => resolveInitialChainId(props.initialChainId));
   const [wallets, setWallets] = useState<WalletTarget[]>([]);
   const [wallet, setWallet] = useState<WalletState>();
   const [walletOpen, setWalletOpen] = useState(false);
@@ -49,6 +60,12 @@ export function EvmShell() {
   const TradeHistoryDialog = useLazyComponent(historyOpen, loadTradeHistoryDialog);
   const LiquidityPage = useLazyComponent(activeRoute.id === 'liquidity', loadLiquidityPage);
   const TxToast = useLazyComponent(txNotifications.length > 0, loadTxToast);
+
+  useEffect(() => {
+    if (props.initialChainId && isSelectableChainId(props.initialChainId)) {
+      storeChainId(props.initialChainId);
+    }
+  }, [props.initialChainId]);
 
   useEffect(() => {
     const syncRoute = () => {

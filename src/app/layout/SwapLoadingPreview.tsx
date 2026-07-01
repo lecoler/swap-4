@@ -1,9 +1,18 @@
+import type { ComponentChildren } from 'preact';
 import { t } from '../../shared/i18n';
 
-export function SwapLoadingPreview() {
+interface SwapLoadingPreviewProps {
+  children?: ComponentChildren;
+}
+
+export function SwapLoadingPreview(props: SwapLoadingPreviewProps) {
   return (
-    <section class="app-probe-shell" aria-busy="true" aria-label={t('Detecting wallet environment')}>
-      <div class="swap-probe-card">
+    <section
+      class="app-probe-shell"
+      aria-busy={props.children ? undefined : true}
+      aria-label={t('Detecting wallet environment')}
+    >
+      <div class={`swap-probe-card${props.children ? ' has-overlay' : ''}`}>
         <div class="swap-probe-blur" aria-hidden="true">
           <div class="swap-probe-row">
             <span />
@@ -21,9 +30,12 @@ export function SwapLoadingPreview() {
           <div class="swap-probe-meta" />
           <div class="swap-probe-button" />
         </div>
-        <p class="swap-probe-status">{t('Detecting wallet environment')}</p>
+        {props.children ? (
+          <div class="swap-probe-overlay">{props.children}</div>
+        ) : (
+          <p class="swap-probe-status">{t('Detecting wallet environment')}</p>
+        )}
       </div>
     </section>
   );
 }
-

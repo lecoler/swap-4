@@ -1,4 +1,6 @@
-export type NetworkKind = 'evm' | 'solana';
+import type { NetworkKind } from '../../config/networks';
+
+export type { NetworkKind };
 
 const NETWORK_KIND_KEY = 'w.selectedNetworkKind.v1';
 
@@ -18,4 +20,3 @@ export function readStoredNetworkKind(storage?: Storage): NetworkKind | undefine
 export function storeNetworkKind(kind: NetworkKind, storage?: Storage): void {
   resolveStorage(storage)?.setItem(NETWORK_KIND_KEY, kind);
 }
-

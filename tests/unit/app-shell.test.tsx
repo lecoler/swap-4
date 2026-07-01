@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../../src/app/layout/AppShell';
 import { startAppRpcSelection } from '../../src/ecosystems/evm/runtime/rpc-selection-runtime';
@@ -169,6 +169,56 @@ describe('AppShell network selection', () => {
     render(<AppShell />);
 
     expect(await screen.findByRole('heading', { name: /Unsupported EVM network|暂不支持该 EVM 网络/ })).toBeTruthy();
+    expect(startAppRpcSelection).not.toHaveBeenCalled();
+  });
+
+  it('shows the unified network list over the blurred swap preview when EVM and Solana are both detected', async () => {
+    const request = vi.fn(async ({ method }) => {
+      if (method === 'eth_chainId') return '0x38';
+      return null;
+    }) as Eip1193Provider['request'];
+    installEthereumProvider(request, {
+      chainId: '0x38',
+    });
+    Object.defineProperty(window, 'solana', {
+      configurable: true,
+      value: { isPhantom: true },
+    });
+
+    render(<AppShell />);
+
+    const dialog = await screen.findByRole('dialog', { name: /Choose network type|选择网络类型/ });
+    expect(document.querySelector('.swap-probe-blur')).toBeTruthy();
+    const bscButton = within(dialog).getByRole('button', { name: /BSC/ });
+    const solanaButton = within(dialog).getByRole('button', { name: /Solana/ });
+    expect(bscButton.querySelector('img')?.getAttribute('src')).toBe('/assets/chains/bnb.png');
+    expect(solanaButton.querySelector('img')?.getAttribute('src')).toBe('/assets/chains/sol.png');
+
+    fireEvent.click(bscButton);
+
+    expect(await screen.findByLabelText('swap-page')).toBeTruthy();
+    await waitFor(() => expect(localStorage.getItem('w.selectedChain.v1')).toBe('56'));
+  });
+
+  it('keeps Solana as a selectable network option in the same overlay list', async () => {
+    const request = vi.fn(async ({ method }) => {
+      if (method === 'eth_chainId') return '0x38';
+      return null;
+    }) as Eip1193Provider['request'];
+    installEthereumProvider(request, {
+      chainId: '0x38',
+    });
+    Object.defineProperty(window, 'solana', {
+      configurable: true,
+      value: { isPhantom: true },
+    });
+
+    render(<AppShell />);
+
+    const dialog = await screen.findByRole('dialog', { name: /Choose network type|选择网络类型/ });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Solana/ }));
+
+    expect(await screen.findByRole('heading', { name: /Solana is not supported yet|暂不支持 Solana/ })).toBeTruthy();
     expect(startAppRpcSelection).not.toHaveBeenCalled();
   });
 

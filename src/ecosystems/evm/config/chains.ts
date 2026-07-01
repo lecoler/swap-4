@@ -1,4 +1,5 @@
 import type { Chain } from 'viem';
+import { getSelectableEvmChainIds } from '../../../config/networks';
 import { getRpcHttpUrls } from './node';
 
 export interface AppChain {
@@ -86,15 +87,16 @@ export const SUPPORTED_CHAINS: AppChain[] = [
   },
 ];
 
-const SELECTABLE_CHAIN_IDS = [56] as const;
-
 export function isSelectableChainId(chainId: number): boolean {
-  // RouteFi Onchain 当前生产只开放 BSC，其他链配置先保留但不展示可切换入口。
-  return SELECTABLE_CHAIN_IDS.some((id) => id === chainId);
+  return getSelectableEvmChainIds().includes(chainId);
 }
 
 export function getSelectableChains(chains: AppChain[] = SUPPORTED_CHAINS): AppChain[] {
-  return chains.filter((chain) => isSelectableChainId(chain.id));
+  const byId = new Map(chains.map((chain) => [chain.id, chain]));
+  return getSelectableEvmChainIds().flatMap((chainId) => {
+    const chain = byId.get(chainId);
+    return chain ? [chain] : [];
+  });
 }
 
 export function getChain(chainId: number): AppChain {

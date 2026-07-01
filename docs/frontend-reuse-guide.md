@@ -19,6 +19,7 @@
 ## Src 目录边界
 
 - `app/**` 放轻量应用壳、主题/语言、网络探测、生态分发和首屏提示态；不得静态 import `src/ecosystems/evm/**`，只允许动态加载 `EvmShell`。
+- `config/networks.ts` 放全局网络选择配置，首屏网络选择弹层和 EVM 内部网络弹层都直接使用这一份列表；这里只放展示名、图标、网络类型和 EVM `chainId`，不放 RPC、合约或 token 运行时配置。
 - `ecosystems/evm/features/*` 放 EVM 页面级业务闭环，例如 swap/liquidity。
 - `ecosystems/evm/domains/*` 放 EVM 业务领域能力，例如 wallet/tokens/routefi/handler/rpc。
 - `ecosystems/evm/components/*` 放依赖 EVM token/address/wallet/chain 的展示组件。
@@ -151,7 +152,7 @@
 | `LoadingInline` | `src/components/LoadingInline.tsx` | 行内加载状态 | `Button`、`TokenSelector`、`LiquidityPage` |
 | `CopyIconButton` | `src/components/CopyIconButton.tsx` | 复制地址、hash 或文本；复制成功后在图标上方显示“已复制”轻弹层 | `TokenAddressLine`、`WalletDetailsDialog`、`TradeHistoryDialog`、`TokenRiskDialog`、`TxToast` |
 | `TokenAddressLine` | `src/components/TokenAddressLine.tsx` | 代币地址展示和复制 | `TokenSelector`、`ManageTokensDialog` |
-| `NetworkDialog` | `src/components/NetworkDialog.tsx` | 网络选择和切换钱包网络；当前只展示 `getSelectableChains()` 返回的 BSC | `AppShell` |
+| `NetworkDialog` | `src/ecosystems/evm/components/NetworkDialog.tsx` | EVM 内部网络选择和切换钱包网络；列表直接来自 `src/config/networks.ts` 的 EVM 项 | `EvmShell` |
 | `WalletDialog` | `src/components/WalletDialog.tsx` | 钱包连接入口 | `AppShell` |
 | `WalletDetailsDialog` | `src/components/WalletDetailsDialog.tsx` | 当前钱包地址、网络和断开连接 | `AppShell` |
 | `ManageTokensDialog` | `src/components/ManageTokensDialog.tsx` | 自定义代币管理 | `SwapPage` |
@@ -234,7 +235,7 @@
 | `getGasSpeedOptions`、`getStoredGasSpeedKey`、`storeGasSpeedKey` | `src/domains/wallet/gas-speed.ts` | 默认交易速度档位、按链持久化、GWEI/wei 转换 | `SwapPage`、`LiquidityPage` |
 | `getStoredFastSwapEnabled`、`storeFastSwapEnabled`、`useFastSwapSettings` | `src/domains/wallet/fast-swap-settings.ts`、`src/domains/wallet/use-fast-swap-settings.ts` | RouteFi “极速模式”全局偏好，默认关闭；只影响普通兑换 RouteFi exact input 的最终执行函数，不跳过询价 | `SwapPage` |
 | `resolveAutoSlippageBps`、`getStoredAutoSlippageEnabled`、`storeAutoSlippageEnabled` | `src/features/swap/page/auto-slippage.ts` | Swap 专属自动滑点；只保存 `w:swap-auto-slippage:v1` 开关，不把自动计算值写入 `w:slippage-bps:v1`；优先使用 Handler 当前方向 `buyTaxBps + 1%`，缺失时可用内盘 `taxRateText + 1%`，再缺失则临时回退手动滑点；结果必须经过 `clampSlippageBps()` | `SwapPage` |
-| `getSelectableChains`、`isSelectableChainId` | `src/config/chains.ts` | 当前可在 UI 选择并可自动同步为项目链的网络白名单；暂只开放 BSC，其他链配置保留给图标、历史和后续恢复 | `AppShell`、`NetworkDialog` |
+| `SELECTABLE_NETWORKS`、`getSelectableNetworks`、`getSelectableEvmChainIds` | `src/config/networks.ts` | 全局网络选择列表；当前开放 BSC EVM 和 Solana 类型入口，EVM 内部 `getSelectableChains()` 只从这里派生可选 EVM 链 | `AppShell`、`NetworkKindDialog`、`NetworkDialog` |
 | `buildQuoteRate`、`estimateAmountIn`、`estimateAmountOut` | `src/features/swap/quote/quote-estimate.ts` | 已确认报价的 UI-only 本地估算；`QuoteRate.quoteSource` 用于区分 RouteFi / native-wrap / 内盘，RouteFi 展示层再按方向应用 0.8% 偏移 | `SwapPage` |
 | `resolveSubmitState` | `src/features/swap/tx/submit-state.ts` | 统一计算 Swap 主按钮文案、禁用态和阻断原因；基础校验优先于 quote 状态，`previewLoading` 且另一侧预估为空或 0 时才显示“正在寻找最优交易路径”并禁用按钮，已有非 0 本地估算时保持可提交状态；`quoteBlockingMessage` 用于把询价失败短文案放到禁用按钮上 | `SwapPanel` |
 | `useGasSpeedSettings` | `src/domains/wallet/use-gas-speed-settings.ts` | 从当前钱包节点查询默认 gas price，并维护用户选择 | `SwapPage`、`LiquidityPage` |

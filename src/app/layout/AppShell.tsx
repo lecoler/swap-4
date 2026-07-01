@@ -2,8 +2,9 @@ import { useEffect, useState } from 'preact/hooks';
 import { getStoredLocale, initLocale, setLocale, t, type Locale } from '../../shared/i18n';
 import { loadLocaleMessages, requestLocaleLoadIdleCallback } from '../../shared/i18n/locale-loader';
 import { applyTheme, getStoredTheme } from '../../shared/theme/theme';
+import { isSelectableEvmChainId, type SelectableNetwork } from '../../config/networks';
 import { probeInjectedNetworks, type InjectedNetworkProbeResult } from '../network/injected-network-probe';
-import { storeNetworkKind, type NetworkKind } from '../network/network-kind-persistence';
+import { storeNetworkKind } from '../network/network-kind-persistence';
 import { DappBrowserRequiredState } from './DappBrowserRequiredState';
 import { NetworkKindDialog } from './NetworkKindDialog';
 import { SwapLoadingPreview } from './SwapLoadingPreview';
@@ -15,7 +16,6 @@ type SolanaUnsupportedComponent = typeof import('../../ecosystems/solana/SolanaU
 
 let evmShellPromise: Promise<EvmShellComponent> | undefined;
 let solanaStatePromise: Promise<SolanaUnsupportedComponent> | undefined;
-const SUPPORTED_LIGHTWEIGHT_EVM_CHAIN_IDS = new Set([56]);
 
 function loadEvmShell() {
   evmShellPromise ??= import('../../ecosystems/evm/EvmShell').then((module) => module.EvmShell);
@@ -33,7 +33,7 @@ function resolveMode(result: InjectedNetworkProbeResult): AppMode {
   const hasReadableEvm = Boolean(result.evm?.chainId);
   const hasEvm = Boolean(hasReadableEvm || result.hasStoredEvmWallet);
   const hasSolana = Boolean(result.solana?.detected);
-  const evmMode = result.evm?.chainId && !SUPPORTED_LIGHTWEIGHT_EVM_CHAIN_IDS.has(result.evm.chainId) ? 'evm-unsupported' : 'evm';
+  const evmMode = result.evm?.chainId && !isSelectableEvmChainId(result.evm.chainId) ? 'evm-unsupported' : 'evm';
   if (hasEvm && hasSolana) {
     if (result.storedKind === 'evm') return evmMode;
     if (result.storedKind === 'solana') return 'solana';
@@ -48,7 +48,7 @@ export function AppShell() {
   const [mode, setMode] = useState<AppMode>('probing');
   const [locale, setLocaleState] = useState<Locale>(() => getStoredLocale());
   const [, setLocaleRevision] = useState(0);
-  const [probeResult, setProbeResult] = useState<InjectedNetworkProbeResult>();
+  const [initialEvmChainId, setInitialEvmChainId] = useState<number>();
   const [EvmShell, setEvmShell] = useState<EvmShellComponent>();
   const [SolanaUnsupportedState, setSolanaUnsupportedState] = useState<SolanaUnsupportedComponent>();
 
@@ -77,8 +77,11 @@ export function AppShell() {
     void probeInjectedNetworks()
       .then((result) => {
         if (!active) return;
-        setProbeResult(result);
-        setMode(resolveMode(result));
+        const nextMode = resolveMode(result);
+        if (nextMode === 'evm' && result.evm?.chainId && isSelectableEvmChainId(result.evm.chainId)) {
+          setInitialEvmChainId(result.evm.chainId);
+        }
+        setMode(nextMode);
       })
       .catch(() => {
         if (active) setMode('none');
@@ -110,17 +113,14 @@ export function AppShell() {
     };
   }, [mode]);
 
-  const chooseNetworkKind = (kind: NetworkKind) => {
-    storeNetworkKind(kind);
-    if (
-      kind === 'evm' &&
-      probeResult?.evm?.chainId &&
-      !SUPPORTED_LIGHTWEIGHT_EVM_CHAIN_IDS.has(probeResult.evm.chainId)
-    ) {
-      setMode('evm-unsupported');
+  const chooseNetwork = (network: SelectableNetwork) => {
+    storeNetworkKind(network.networkKind);
+    if (network.networkKind === 'evm') {
+      setInitialEvmChainId(network.chainId);
+      setMode(isSelectableEvmChainId(network.chainId) ? 'evm' : 'evm-unsupported');
       return;
     }
-    setMode(kind);
+    setMode('solana');
   };
 
   const changeLocale = (nextLocale: Locale) => {
@@ -133,10 +133,10 @@ export function AppShell() {
     void loadLocaleMessages(nextLocale).then(() => setLocaleRevision((value) => value + 1));
   };
 
-  if (mode === 'evm') return EvmShell ? <EvmShell /> : <SwapLoadingPreview />;
+  if (mode === 'evm') return EvmShell ? <EvmShell initialChainId={initialEvmChainId} /> : <SwapLoadingPreview />;
   if (mode === 'evm-unsupported') return <UnsupportedEvmNetworkState />;
   if (mode === 'solana') return SolanaUnsupportedState ? <SolanaUnsupportedState /> : <SwapLoadingPreview />;
-  if (mode === 'choose') return <NetworkKindDialog onSelect={chooseNetworkKind} />;
+  if (mode === 'choose') return <NetworkKindDialog onSelect={chooseNetwork} />;
   if (mode === 'none') return <DappBrowserRequiredState />;
 
   return (
