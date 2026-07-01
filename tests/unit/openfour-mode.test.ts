@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { InternalPoolMatch } from '../../src/domains/quotes/internal/internal-pool-types';
-import { getOpenFourContracts } from '../../src/domains/quotes/internal/openfour-contracts';
-import { buildOpenFourAmountRefreshPlan, buildOpenFourInitPlan } from '../../src/features/swap/modes/openfour/openfour-mode';
+import type { InternalPoolMatch } from '../../src/ecosystems/evm/domains/quotes/internal/internal-pool-types';
+import { getOpenFourContracts } from '../../src/ecosystems/evm/domains/quotes/internal/openfour-contracts';
+import { buildOpenFourAmountRefreshPlan, buildOpenFourInitPlan } from '../../src/ecosystems/evm/features/swap/modes/openfour/openfour-mode';
 
 const match: InternalPoolMatch = {
   kind: 'openfour',

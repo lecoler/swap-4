@@ -1,11 +1,11 @@
 import { decodeFunctionData, encodeFunctionResult, type Abi, type Hex } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
-import { ZERO_ADDRESS } from '../../src/config/chains';
-import { getLiquidityDexConfig } from '../../src/features/liquidity/config/dex-config';
-import { V3LiquidityAdapter } from '../../src/features/liquidity/adapters/v3/v3-adapter-base';
-import { v3PoolAbi, v3PositionManagerAbi } from '../../src/features/liquidity/adapters/v3/v3-abis';
-import { Q96 } from '../../src/features/liquidity/math/ticks';
-import type { Token } from '../../src/domains/routefi/types';
+import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { getLiquidityDexConfig } from '../../src/ecosystems/evm/features/liquidity/config/dex-config';
+import { V3LiquidityAdapter } from '../../src/ecosystems/evm/features/liquidity/adapters/v3/v3-adapter-base';
+import { v3PoolAbi, v3PositionManagerAbi } from '../../src/ecosystems/evm/features/liquidity/adapters/v3/v3-abis';
+import { Q96 } from '../../src/ecosystems/evm/features/liquidity/math/ticks';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
 const pool = '0xcccccccccccccccccccccccccccccccccccccccc';
 const account = '0x1111111111111111111111111111111111111111';

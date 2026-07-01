@@ -4,7 +4,7 @@ import {
   getCachedTokenMetadata,
   setCachedTokenMetadata,
   TOKEN_METADATA_TTL_MS,
-} from '../../src/domains/tokens/token-metadata-cache';
+} from '../../src/ecosystems/evm/domains/tokens/token-metadata-cache';
 
 const address = '0x2222222222222222222222222222222222222222' as const;
 

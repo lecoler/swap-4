@@ -1,6 +1,6 @@
 # W 性能预算
 
-更新时间：2026-06-30
+更新时间：2026-07-01
 
 本文件是长期保留的性能约束文档，用于约束静态构建体积和首屏启动速度。
 
@@ -10,12 +10,13 @@
 
 | 产物 | gzip 体积 | 说明 |
 | --- | ---: | --- |
-| `dist/index.html` | 0.31KB | 静态入口 HTML |
-| `assets/index-*.css` | 11.46KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk；Swap banner 占位样式进入全局样式 |
-| `assets/index-*.js` | 6.42KB | 运行时能力检测与应用入口 |
-| `assets/App-*.js` | 114.27KB | 主应用逻辑；minified 363.47KB，仍触发 Vite 350KB 单 chunk 警告；交易历史、交易后刷新、Handler / 内盘 ABI、quote registry 和 K 线数据层均已按需 runtime 化，runtime-only symbol 已不进入 App chunk |
-| `assets/wallet-session-runtime-*.js` | 1.14KB | 钱包 provider 发现、连接恢复和链切换 runtime；有保存钱包或用户打开钱包弹层时按需加载 |
-| `assets/rpc-selection-runtime-*.js` | 0.13KB | 内置 RPC 节点测速入口；无保存钱包冷启动延后到 idle，有保存钱包恢复时再立即加载 |
+| `dist/index.html` | 0.34KB | 静态入口 HTML |
+| `assets/index-*.css` | 11.90KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk；轻量 Swap loading preview 样式进入全局样式 |
+| `assets/index-*.js` | 5.99KB | 运行时能力检测与应用入口；不支持 `BigInt` 时只渲染 `UnsupportedBrowser` |
+| `assets/App-*.js` | 3.66KB | 轻量 App 壳、主题/语言、注入网络探测和生态分发；不静态导入 EVM 业务 |
+| `assets/EvmShell-*.js` | 31.02KB | EVM 业务壳；确认进入 BSC/EVM 环境后动态加载 |
+| `assets/evm-viem-*.js` | 85.73KB | viem 运行时 chunk；不进入首屏 App chunk |
+| `assets/evm-runtime-*.js` | 4.65KB | EVM 钱包恢复、RPC selection、交易历史等 runtime 入口；进入 EVM 后按需加载 |
 | `assets/wallet-client-*.js` | 5.49KB | 钱包 client 与 viem client 构造逻辑，提交交易时按需加载 |
 | `assets/internal-public-client-*.js` | 0.10KB | 内盘 public client 轻量包装，内盘 resolver/source 需要时按需加载 |
 | `assets/transactions-*.js` | 0.69KB | swap 交易提交入口 |
@@ -28,7 +29,7 @@
 | `assets/selection-orchestrator-runtime-*.js` | 2.23KB | 选币总事件 runtime，首屏 idle 或选币后按需加载 |
 | `assets/swap-refresh-runtime-*.js` | 2.84KB | `swap-refresh` 高频刷新 runtime，输入金额或 dirty 子任务触发后按需加载；quote registry 仅在 fallback quote refresh 时通过 runtime getter 创建 |
 | `assets/post-tx-refresh-runtime-*.js` | 0.82KB | 交易 hash / receipt 后的余额和可选当前价刷新 runtime，交易后通过 1500ms debounce 按需加载并合并执行 |
-| `assets/zh-CN-*.js` / `assets/zh-TW-*.js` | 7.99KB / 7.99KB | 非英文语言包；英文文案即 key，无 `en-US` 语言包，目标语言在首屏稳定/空闲后按需加载 |
+| `assets/zh-CN-*.js` / `assets/zh-TW-*.js` | 8.36KB / 8.35KB | 非英文语言包；英文文案即 key，无 `en-US` 语言包，目标语言在首屏稳定/空闲后按需加载 |
 | `assets/token-balances-*.js` | 0.52KB | 钱包余额缓存与批量读取调度，按需加载 |
 | `assets/balances-*.js` | 0.84KB | 钱包余额链上读取，按需加载 |
 | `assets/liquidity-transactions-*.js` | 0.72KB | 流动性交易提交入口，按需加载 |
@@ -79,23 +80,23 @@ pnpm run measure:first-screen
 
 执行命令：`pnpm run measure:first-screen`
 
-| Profile | Heading visible | FCP | Load | 3 秒内 BSC RPC | 500ms 内 BSC RPC | 横向溢出 |
+| Profile | Shell visible | FCP | Load | 3 秒内 BSC RPC | 500ms 内 BSC RPC | 横向溢出 |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| desktop | 67ms | 64ms | 68ms | 2 | 0 | 否 |
-| mobile | 66ms | 72ms | 66ms | 2 | 0 | 否 |
+| desktop | 56ms | 64ms | 57ms | 0 | 0 | 否 |
+| mobile | 47ms | 48ms | 47ms | 0 | 0 | 否 |
 
 RPC 明细：
 
-- desktop：`eth_chainId` + `eth_blockNumber` 867ms，`selection-orchestrator` aggregate3 880ms。
-- mobile：`eth_chainId` + `eth_blockNumber` 878ms，`selection-orchestrator` aggregate3 889ms。
+- desktop：无 RPC 请求。
+- mobile：无 RPC 请求。
 
-结论：无已保存钱包冷启动时，`rpc-selection` 和 `selection-orchestrator` 都已延后到首屏稳定后；首屏 500ms 内没有 BSC RPC。钱包 gas price 已归入 active wallet provider 上下文，无已连接钱包时不做首屏预热。
+结论：无已保存钱包且无可读注入网络时，首屏停在轻量探测/DApp 浏览器提示，不加载 EVM runtime，也不启动 BSC RPC。进入 BSC/EVM 后，`rpc-selection` 和 `selection-orchestrator` 仍由 EVM shell 延后或按需触发。
 
 ## 预算目标
 
 | 项目 | 目标 | 当前状态 |
 | --- | ---: | --- |
-| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 114.27KB gzip；仍低于 `<= 115KB` final trim 目标 |
+| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 3.66KB gzip，EVM/viem 已移出首屏 |
 | 初始 CSS | `<= 30KB gzip` | 通过 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
 | 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 14.10KB |
@@ -108,10 +109,11 @@ RPC 明细：
 ## 当前优化策略
 
 - 使用静态 HTML 构建，`vite.config.ts` 的 `base` 保持 `./`，方便静态部署。
-- 2026-06-30 已将 `pnpm run check:first-screen-runtime` 切为 strict 并接入 `pnpm run check`；最新扫描 `App` chunk 中 `simulateTokenTaxes`、`TaxSimulationResult`、`tryBuy`、`trySell`、`estimateBuyByBudget`、`estimateSell`、`runPostTxAggregateRefresh`、交易历史存储实现细节以及 RouteFi quote / swap diagnostic symbol 均为 `none`。
+- 2026-07-01 已将 EVM 业务迁入 `src/ecosystems/evm/**`，`src/app/**` 只保留轻量探测和生态分发；`pnpm run check:first-screen-runtime` 会同时扫描 `App` chunk 和 `src/app/**` 静态导入边界。
 - Handler ABI 必须按调用路径维护：`handler-detect-abi.ts`、`handler-price-abi.ts`、`handler-tax-expected-out.ts`、`handler-tax-abi.ts`。RouteFi init 只能导入 expected-out 与 tax rules，不能静态导入 `simulateTokenTaxes` runtime。
 - 全局 CSS 入口已拆成 `tokens.css`、`base.css`、`primitives.css`、`components.css`、`utilities.css`；布局、间距、面板、卡片、字段、辅助文本等重复样式优先复用 `src/styles/primitives.css`，route-only 业务样式继续留在对应路由 CSS chunk。
-- 入口先做浏览器能力检测，不支持 `BigInt` 等 Web3 必需能力时不加载主应用。
+- 入口先做浏览器能力检测，不支持 `BigInt` 等 Web3 必需能力时不加载主应用；通过后先运行轻量注入网络探测，探测中只显示高斯模糊 Swap loading preview。
+- 无已保存钱包且无可读注入网络时，首屏显示“请用 DApp 浏览器访问”；探测到非 BSC EVM 链时显示网络不支持提示，不加载 EVM runtime、不启动 BSC RPC。
 - Token selector、设置、钱包详情、交易历史、K 线、风险详情等弹层按需加载；K 线数据层不进入 `App` chunk。
 - 国际化使用英文展示文案即 key；`en-US` 不维护语言包，`zh-CN` / `zh-TW` 语言包通过 dynamic import 在首屏稳定/空闲后加载，不进入 App 主 chunk。
 - FourMeme / OpenFour / Flap 内盘 resolver、source、mode builder 和交易构造使用动态 import，ABI 按 init / quote / trade 拆分；地址配置文件不得再导出宽 ABI，避免被首屏地址读取误带入 quote/trade ABI。

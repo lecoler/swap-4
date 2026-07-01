@@ -1,8 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { KLINE_WINDOWS, resetKlineGeckoClientState, type KlineTokenRef } from '../../src/domains/market/kline';
-import { useKlineData } from '../../src/domains/market/use-kline-data';
+import { KLINE_WINDOWS, resetKlineGeckoClientState, type KlineTokenRef } from '../../src/ecosystems/evm/domains/market/kline';
+import { useKlineData } from '../../src/ecosystems/evm/domains/market/use-kline-data';
 
 const bnb: KlineTokenRef = {
   chainId: 56,

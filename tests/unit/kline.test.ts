@@ -5,7 +5,7 @@ import {
   KLINE_WINDOWS,
   resetKlineGeckoClientState,
   type KlineTokenRef,
-} from '../../src/domains/market/kline';
+} from '../../src/ecosystems/evm/domains/market/kline';
 
 const tokenA: KlineTokenRef = {
   chainId: 56,

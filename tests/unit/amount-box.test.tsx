@@ -1,6 +1,6 @@
 import { fireEvent, render } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import { AmountBox } from '../../src/components/AmountBox';
+import { AmountBox } from '../../src/ecosystems/evm/components/AmountBox';
 
 describe('AmountBox', () => {
   it('does not show the USD placeholder before the user enters an amount', () => {

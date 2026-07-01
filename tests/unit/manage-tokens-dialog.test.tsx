@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import type { Token } from '../../src/domains/routefi/types';
-import { ManageTokensDialog } from '../../src/components/ManageTokensDialog';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import { ManageTokensDialog } from '../../src/ecosystems/evm/components/ManageTokensDialog';
 
 const token: Token = {
   chainId: 56,

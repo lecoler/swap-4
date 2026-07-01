@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearWalletGasPriceCacheForTests, getCachedWalletGasPriceWei, loadWalletGasPriceWei } from '../../src/domains/wallet/wallet-gas-price';
-import type { Eip1193Provider, WalletState } from '../../src/domains/wallet/wallet-types';
+import { clearWalletGasPriceCacheForTests, getCachedWalletGasPriceWei, loadWalletGasPriceWei } from '../../src/ecosystems/evm/domains/wallet/wallet-gas-price';
+import type { Eip1193Provider, WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 
 function walletWithProvider(request: ReturnType<typeof vi.fn>): WalletState {
   return {

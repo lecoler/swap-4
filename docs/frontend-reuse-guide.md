@@ -1,14 +1,14 @@
 # 前端复用指南
 
-更新时间：2026-06-30
+更新时间：2026-07-01
 
 本文档用于记录当前项目已经沉淀的统一组件、hooks 和工具方法。新增页面、弹层或业务流程前，应先检查本文档，优先复用既有能力，避免在页面内重复实现相同交互、状态和交易流程。
 
 ## 复用原则
 
-- 新功能优先查阅 `src/components`、`src/features/*`、`src/domains/*`、`src/shared/*`。
+- 新功能优先查阅 `src/ecosystems/evm/components`、`src/ecosystems/evm/features/*`、`src/ecosystems/evm/domains/*`、`src/shared/*`。
 - 同一类 UI 或逻辑第二次出现时，优先抽为共享组件、hook 或纯函数。
-- 通用展示组件放在 `src/components`，页面级业务闭环放在 `src/features/*`，跨 feature 领域能力放在 `src/domains/*`。
+- 当前链上业务默认归属 EVM，通用展示组件放在 `src/ecosystems/evm/components`，页面级业务闭环放在 `src/ecosystems/evm/features/*`，跨 feature 领域能力放在 `src/ecosystems/evm/domains/*`；只有真正链无关的能力进入 `src/shared/*`。
 - 页面文件只保留页面编排、少量状态衔接和业务入口，不再堆叠可复用的计算或交易细节。
 - 通用布局、间距、卡片、字段、辅助文本和截断行为优先复用 `src/styles/primitives.css` 的 `w-*` primitives；业务类只保留业务含义和差异化视觉。
 - 全局样式按 `tokens.css`、`base.css`、`primitives.css`、`components.css`、`utilities.css` 分层；新增样式前先确认应属于全局层还是 feature 私有 CSS。
@@ -18,14 +18,17 @@
 
 ## Src 目录边界
 
-- `features/*` 放页面级业务闭环，例如 swap/liquidity。
-- `domains/*` 放可被多个 feature 复用的业务领域能力，例如 wallet/tokens/routefi/handler/rpc。
-- `app/layout/*` 放 AppShell/AppHeader 等应用壳层。
-- AppShell/AppHeader 的对外品牌展示使用 `public/favicon.ico`、`public/logo.png` 和 `public/assets/brand/*` 中的 MuskSwap 静态资源；内部命名空间和缓存 key 继续遵循 `W` / `w`。
+- `app/**` 放轻量应用壳、主题/语言、网络探测、生态分发和首屏提示态；不得静态 import `src/ecosystems/evm/**`，只允许动态加载 `EvmShell`。
+- `ecosystems/evm/features/*` 放 EVM 页面级业务闭环，例如 swap/liquidity。
+- `ecosystems/evm/domains/*` 放 EVM 业务领域能力，例如 wallet/tokens/routefi/handler/rpc。
+- `ecosystems/evm/components/*` 放依赖 EVM token/address/wallet/chain 的展示组件。
+- `ecosystems/solana/*` 当前只放 Solana 注入识别后的不支持提示，后续 Solana 业务独立实现，不复用 EVM 业务模块。
+- `app/layout/*` 放轻量 AppShell、首屏 loading preview、DApp 浏览器提示、网络类型选择等应用壳层。
+- App 壳层的对外品牌展示使用 `public/favicon.ico`、`public/logo.png` 和 `public/assets/brand/*` 中的 MuskSwap 静态资源；内部命名空间和缓存 key 继续遵循 `W` / `w`。
 - `shared/*` 放无具体业务页面归属的基础设施，例如 debug/errors/scheduler/compat/i18n/theme/settings。
 - `utils/*` 只放无业务含义的纯函数；不得把合约、报价、钱包逻辑塞入 utils。
-- `pages/*` 只做路由入口 wrapper，复杂业务应下沉到 `features/*/page`。
-- `features/*` 之间禁止互相 import；跨 feature 复用逻辑必须上移到 `domains/*`、`shared/*` 或 `utils/*`。
+- `ecosystems/evm/pages/*` 只做 EVM 路由入口 wrapper，复杂业务应下沉到 `ecosystems/evm/features/*/page`。
+- EVM `features/*` 之间禁止互相 import；跨 feature 复用逻辑必须上移到 `ecosystems/evm/domains/*`、`shared/*` 或链无关工具。
 - `tests/unit/*` 放 Vitest 单元测试；不要再把测试文件放回 `src/tests`。
 
 ## 复用红线

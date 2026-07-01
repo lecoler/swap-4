@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
 import { describe, expect, it, vi } from 'vitest';
-import { SwapSettingsDialog } from '../../src/components/SwapSettingsDialog';
-import { getGasSpeedOptions } from '../../src/domains/wallet/gas-speed';
+import { SwapSettingsDialog } from '../../src/ecosystems/evm/components/SwapSettingsDialog';
+import { getGasSpeedOptions } from '../../src/ecosystems/evm/domains/wallet/gas-speed';
 
 const gasOptions = getGasSpeedOptions(56, '100000000');
 const defaultSettingsProps = {

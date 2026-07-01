@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { QuoteRequestContext, QuoteSource } from '../../src/domains/quotes/quote-source';
-import { createDefaultQuoteSourceRegistry } from '../../src/domains/quotes/default-quote-source-registry';
-import { createQuoteSourceRegistry } from '../../src/domains/quotes/quote-source-registry';
-import type { Token } from '../../src/domains/routefi/types';
+import type { QuoteRequestContext, QuoteSource } from '../../src/ecosystems/evm/domains/quotes/quote-source';
+import { createDefaultQuoteSourceRegistry } from '../../src/ecosystems/evm/domains/quotes/default-quote-source-registry';
+import { createQuoteSourceRegistry } from '../../src/ecosystems/evm/domains/quotes/quote-source-registry';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
 const detectHandlerPoolTypesMock = vi.hoisted(() => vi.fn());
 
-vi.mock('../../src/domains/handler/handler-pool-types', () => ({
+vi.mock('../../src/ecosystems/evm/domains/handler/handler-pool-types', () => ({
   detectHandlerPoolTypes: detectHandlerPoolTypesMock,
 }));
 

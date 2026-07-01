@@ -1,6 +1,6 @@
 import { render } from '@testing-library/preact';
 import { describe, expect, it } from 'vitest';
-import { RouteTokenSymbol } from '../../src/components/RouteTokenSymbol';
+import { RouteTokenSymbol } from '../../src/ecosystems/evm/components/RouteTokenSymbol';
 
 describe('RouteTokenSymbol', () => {
   it('renders known symbol, loading placeholder, and compact fallback', () => {

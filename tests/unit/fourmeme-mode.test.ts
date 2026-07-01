@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { InternalPoolMatch } from '../../src/domains/quotes/internal/internal-pool-types';
-import { getFourMemeContracts } from '../../src/domains/quotes/internal/fourmeme-contracts';
-import { buildFourMemeAmountRefreshPlan, buildFourMemeInitPlan } from '../../src/features/swap/modes/fourmeme/fourmeme-mode';
+import type { InternalPoolMatch } from '../../src/ecosystems/evm/domains/quotes/internal/internal-pool-types';
+import { getFourMemeContracts } from '../../src/ecosystems/evm/domains/quotes/internal/fourmeme-contracts';
+import { buildFourMemeAmountRefreshPlan, buildFourMemeInitPlan } from '../../src/ecosystems/evm/features/swap/modes/fourmeme/fourmeme-mode';
 
 const match: InternalPoolMatch = {
   kind: 'fourmeme',

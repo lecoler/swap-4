@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { encodeAbiParameters, parseAbiParameters } from 'viem';
-import { decodeRouteFiAdapterData } from '../../src/domains/routefi/onchain/adapter-data';
-import { routeFiVenueKey } from '../../src/domains/routefi/onchain/protocol-label';
+import { decodeRouteFiAdapterData } from '../../src/ecosystems/evm/domains/routefi/onchain/adapter-data';
+import { routeFiVenueKey } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
 
 const emptyBytes32 = `0x${'0'.repeat(64)}` as const;
 

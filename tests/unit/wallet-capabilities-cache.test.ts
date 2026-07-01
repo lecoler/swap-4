@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearWalletCapabilitiesCacheForTests, loadAtomicBatchSupport } from '../../src/domains/wallet/wallet-capabilities-cache';
-import type { Eip1193Provider, WalletState } from '../../src/domains/wallet/wallet-types';
+import { clearWalletCapabilitiesCacheForTests, loadAtomicBatchSupport } from '../../src/ecosystems/evm/domains/wallet/wallet-capabilities-cache';
+import type { Eip1193Provider, WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 
 function walletWithProvider(request: ReturnType<typeof vi.fn>): WalletState {
   return {

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import type { TradeRecord } from '../../src/domains/history/trade-history';
-import { TradeHistoryDialog } from '../../src/components/TradeHistoryDialog';
+import type { TradeRecord } from '../../src/ecosystems/evm/domains/history/trade-history';
+import { TradeHistoryDialog } from '../../src/ecosystems/evm/components/TradeHistoryDialog';
 
 const record: TradeRecord = {
   id: 'tx_1',

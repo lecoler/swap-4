@@ -1,7 +1,7 @@
 import { encodeErrorResult, encodeFunctionResult } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ZERO_ADDRESS } from '../../src/config/chains';
-import { handlerTaxAbi } from '../../src/domains/handler/handler-tax-abi';
+import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { handlerTaxAbi } from '../../src/ecosystems/evm/domains/handler/handler-tax-abi';
 import {
   buildHandlerTaxSimulationRequest,
   clearHandlerTaxState,
@@ -11,13 +11,13 @@ import {
   resolveHandlerTaxTargetToken,
   simulateHandlerTokenTax,
   simulateHandlerTokenTaxes,
-} from '../../src/domains/handler/handler-tax';
+} from '../../src/ecosystems/evm/domains/handler/handler-tax';
 import {
   HANDLER_TAX_MIN_OUT,
   HANDLER_TAX_SAMPLE_WEI,
   HANDLER_TAX_TRANSFER_PROBE_ADDRESS,
-} from '../../src/domains/handler/handler-config';
-import type { Token } from '../../src/domains/routefi/types';
+} from '../../src/ecosystems/evm/domains/handler/handler-config';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
 const bnb: Token = {
   chainId: 56,

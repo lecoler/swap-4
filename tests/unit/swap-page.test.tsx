@@ -2,28 +2,28 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/pre
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'preact/test-utils';
 import { decodeFunctionData } from 'viem';
-import { clearQuoteCache } from '../../src/features/swap/quote/quote-cache';
-import { storeTokenSelection } from '../../src/features/swap/core/token-selection';
-import { saveCustomToken } from '../../src/domains/tokens/custom-tokens';
-import { isPricePoolKindsReadyForSwap, SwapPage } from '../../src/pages/swap/SwapPage';
-import { loadAtomicBatchSupport } from '../../src/domains/wallet/wallet-capabilities-cache';
-import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx, waitForSubmittedTxReceipt } from '../../src/domains/wallet/transactions';
-import { requestQuoteFromRegistry } from '../../src/domains/quotes/quote-polling';
-import { executeAggregateReadPlan } from '../../src/domains/rpc/aggregate-read-plan';
+import { clearQuoteCache } from '../../src/ecosystems/evm/features/swap/quote/quote-cache';
+import { storeTokenSelection } from '../../src/ecosystems/evm/features/swap/core/token-selection';
+import { saveCustomToken } from '../../src/ecosystems/evm/domains/tokens/custom-tokens';
+import { isPricePoolKindsReadyForSwap, SwapPage } from '../../src/ecosystems/evm/pages/swap/SwapPage';
+import { loadAtomicBatchSupport } from '../../src/ecosystems/evm/domains/wallet/wallet-capabilities-cache';
+import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx, waitForSubmittedTxReceipt } from '../../src/ecosystems/evm/domains/wallet/transactions';
+import { requestQuoteFromRegistry } from '../../src/ecosystems/evm/domains/quotes/quote-polling';
+import { executeAggregateReadPlan } from '../../src/ecosystems/evm/domains/rpc/aggregate-read-plan';
 import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../../src/shared/scheduler/idle-timing';
-import { buildRouteFiOnchainFinalQuote } from '../../src/domains/routefi/onchain/final-quote';
-import { buildNativeWrapFinalQuote } from '../../src/domains/quotes/native-wrap/native-wrap-final-quote';
-import { buildInternalFinalQuote } from '../../src/domains/quotes/internal/internal-trade-plan';
-import { readTokenBalance, readTokenBalancesInfoMulticall, readTokenBalancesInfoQueuedMulticall } from '../../src/domains/wallet/balances';
-import type { QuoteRequestContext, QuoteResult } from '../../src/domains/quotes/quote-source';
-import { handlerDetectAbi } from '../../src/domains/handler/handler-detect-abi';
-import { QUOTE_ENGINE_ABI } from '../../src/domains/routefi/onchain/abi';
-import type { QuoteParams, RouteFiOnchainQuoteResult } from '../../src/domains/routefi/onchain/types';
-import type { FinalQuote, PreviewQuote, Token } from '../../src/domains/routefi/types';
-import type { Eip1193Provider } from '../../src/domains/wallet/wallet-types';
+import { buildRouteFiOnchainFinalQuote } from '../../src/ecosystems/evm/domains/routefi/onchain/final-quote';
+import { buildNativeWrapFinalQuote } from '../../src/ecosystems/evm/domains/quotes/native-wrap/native-wrap-final-quote';
+import { buildInternalFinalQuote } from '../../src/ecosystems/evm/domains/quotes/internal/internal-trade-plan';
+import { readTokenBalance, readTokenBalancesInfoMulticall, readTokenBalancesInfoQueuedMulticall } from '../../src/ecosystems/evm/domains/wallet/balances';
+import type { QuoteRequestContext, QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
+import { handlerDetectAbi } from '../../src/ecosystems/evm/domains/handler/handler-detect-abi';
+import { QUOTE_ENGINE_ABI } from '../../src/ecosystems/evm/domains/routefi/onchain/abi';
+import type { QuoteParams, RouteFiOnchainQuoteResult } from '../../src/ecosystems/evm/domains/routefi/onchain/types';
+import type { FinalQuote, PreviewQuote, Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Eip1193Provider } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
-import { clearTxNotifications, getTxNotifications } from '../../src/domains/tx/tx-notifications';
-import { ZERO_ADDRESS } from '../../src/config/chains';
+import { clearTxNotifications, getTxNotifications } from '../../src/ecosystems/evm/domains/tx/tx-notifications';
+import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 
 const handlerTaxMock = vi.hoisted(() => ({
   simulate: vi.fn(),
@@ -43,9 +43,9 @@ const gasPriceCacheMock = vi.hoisted(() => ({
   loadWalletGasPriceWei: vi.fn(),
 }));
 
-vi.mock('../../src/domains/wallet/wallet-gas-price', () => gasPriceCacheMock);
+vi.mock('../../src/ecosystems/evm/domains/wallet/wallet-gas-price', () => gasPriceCacheMock);
 
-vi.mock('../../src/domains/wallet/transactions', () => ({
+vi.mock('../../src/ecosystems/evm/domains/wallet/transactions', () => ({
   submitApproveTx: vi.fn(async () => `0x${'1'.repeat(64)}`),
   submitBatchedFinalQuote: vi.fn(async () => ({
     batchId: 'batch_1',
@@ -55,39 +55,39 @@ vi.mock('../../src/domains/wallet/transactions', () => ({
   waitForSubmittedTxReceipt: vi.fn(async () => undefined),
 }));
 
-vi.mock('../../src/domains/wallet/wallet-capabilities-cache', () => ({
+vi.mock('../../src/ecosystems/evm/domains/wallet/wallet-capabilities-cache', () => ({
   loadAtomicBatchSupport: vi.fn(async () => false),
 }));
 
-vi.mock('../../src/domains/quotes/quote-polling', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/domains/quotes/quote-polling')>();
+vi.mock('../../src/ecosystems/evm/domains/quotes/quote-polling', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/ecosystems/evm/domains/quotes/quote-polling')>();
   return {
     ...actual,
     requestQuoteFromRegistry: vi.fn(),
   };
 });
 
-vi.mock('../../src/domains/rpc/aggregate-read-plan', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/domains/rpc/aggregate-read-plan')>();
+vi.mock('../../src/ecosystems/evm/domains/rpc/aggregate-read-plan', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/ecosystems/evm/domains/rpc/aggregate-read-plan')>();
   return {
     ...actual,
     executeAggregateReadPlan: aggregateReadPlanMock,
   };
 });
 
-vi.mock('../../src/domains/routefi/onchain/final-quote', () => ({
+vi.mock('../../src/ecosystems/evm/domains/routefi/onchain/final-quote', () => ({
   buildRouteFiOnchainFinalQuote: vi.fn(),
 }));
 
-vi.mock('../../src/domains/quotes/native-wrap/native-wrap-final-quote', () => ({
+vi.mock('../../src/ecosystems/evm/domains/quotes/native-wrap/native-wrap-final-quote', () => ({
   buildNativeWrapFinalQuote: vi.fn(),
 }));
 
-vi.mock('../../src/domains/quotes/internal/internal-trade-plan', () => ({
+vi.mock('../../src/ecosystems/evm/domains/quotes/internal/internal-trade-plan', () => ({
   buildInternalFinalQuote: vi.fn(),
 }));
 
-vi.mock('../../src/domains/wallet/balances', () => ({
+vi.mock('../../src/ecosystems/evm/domains/wallet/balances', () => ({
   readTokenBalance: vi.fn(async () => '10'),
   readTokenBalancesInfoQueuedMulticall: vi.fn(async (_owner, tokens) =>
     Object.fromEntries(
@@ -101,8 +101,8 @@ vi.mock('../../src/domains/wallet/balances', () => ({
   ),
 }));
 
-vi.mock('../../src/domains/handler/handler-tax', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/domains/handler/handler-tax')>();
+vi.mock('../../src/ecosystems/evm/domains/handler/handler-tax', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/ecosystems/evm/domains/handler/handler-tax')>();
   return {
     ...actual,
     simulateHandlerTokenTax: handlerTaxMock.simulate,
@@ -111,15 +111,15 @@ vi.mock('../../src/domains/handler/handler-tax', async (importOriginal) => {
   };
 });
 
-vi.mock('../../src/domains/handler/handler-pool-types', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/domains/handler/handler-pool-types')>();
+vi.mock('../../src/ecosystems/evm/domains/handler/handler-pool-types', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/ecosystems/evm/domains/handler/handler-pool-types')>();
   return {
     ...actual,
     detectHandlerPoolTypes: handlerPoolTypesMock.detect,
   };
 });
 
-vi.mock('../../src/domains/handler/handler-token-price-client', () => ({
+vi.mock('../../src/ecosystems/evm/domains/handler/handler-token-price-client', () => ({
   HandlerTokenPriceClient: class {
     getTokenPrices = handlerPricesMock;
   },

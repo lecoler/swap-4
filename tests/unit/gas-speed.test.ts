@@ -5,7 +5,7 @@ import {
   getGasSpeedOptions,
   getStoredGasSpeedKey,
   storeGasSpeedKey,
-} from '../../src/domains/wallet/gas-speed';
+} from '../../src/ecosystems/evm/domains/wallet/gas-speed';
 
 function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> {
   const values = new Map<string, string>();

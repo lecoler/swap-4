@@ -1,10 +1,10 @@
 import { render } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import { encodeAbiParameters, parseAbiParameters } from 'viem';
-import { ZERO_ADDRESS } from '../../src/config/chains';
-import { RouteFiAdvancedRouteDialog } from '../../src/components/RouteFiAdvancedRouteDialog';
-import { routeFiVenueKey } from '../../src/domains/routefi/onchain/protocol-label';
-import type { Token } from '../../src/domains/routefi/types';
+import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { RouteFiAdvancedRouteDialog } from '../../src/ecosystems/evm/components/RouteFiAdvancedRouteDialog';
+import { routeFiVenueKey } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
 const usdt: Token = {
   chainId: 56,

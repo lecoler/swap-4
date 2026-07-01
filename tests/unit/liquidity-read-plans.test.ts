@@ -1,15 +1,15 @@
 import { decodeFunctionData, encodeFunctionResult, type Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
-import type { AggregateReadPlan } from '../../src/domains/rpc/aggregate-read-plan';
-import { buildV2PoolReadPlan } from '../../src/features/liquidity/adapters/v2/v2-read-plan';
-import { v2PairAbi } from '../../src/features/liquidity/adapters/v2/v2-abis';
+import type { AggregateReadPlan } from '../../src/ecosystems/evm/domains/rpc/aggregate-read-plan';
+import { buildV2PoolReadPlan } from '../../src/ecosystems/evm/features/liquidity/adapters/v2/v2-read-plan';
+import { v2PairAbi } from '../../src/ecosystems/evm/features/liquidity/adapters/v2/v2-abis';
 import {
   buildV3ExplicitPositionReadPlan,
   buildV3OwnerTokenIdsReadPlan,
   buildV3PoolReadPlan,
   buildV3PositionsReadPlan,
-} from '../../src/features/liquidity/adapters/v3/v3-read-plan';
-import { v3PoolAbi, v3PositionManagerAbi } from '../../src/features/liquidity/adapters/v3/v3-abis';
+} from '../../src/ecosystems/evm/features/liquidity/adapters/v3/v3-read-plan';
+import { v3PoolAbi, v3PositionManagerAbi } from '../../src/ecosystems/evm/features/liquidity/adapters/v3/v3-abis';
 
 const pair = '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 const pool = '0xcccccccccccccccccccccccccccccccccccccccc';

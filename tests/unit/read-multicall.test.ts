@@ -1,6 +1,6 @@
 import { encodeFunctionResult } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearReadMulticallQueueForTests, queueReadMulticall, readMulticall } from '../../src/domains/rpc/read-multicall';
+import { clearReadMulticallQueueForTests, queueReadMulticall, readMulticall } from '../../src/ecosystems/evm/domains/rpc/read-multicall';
 
 const aggregate3Abi = [
   {

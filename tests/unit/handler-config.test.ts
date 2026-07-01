@@ -7,8 +7,8 @@ import {
   HANDLER_TAX_MIN_OUT,
   HANDLER_TAX_SAMPLE_WEI,
   isHandlerSupportedChain,
-} from '../../src/domains/handler/handler-config';
-import { createHandlerPublicClient } from '../../src/domains/handler/handler-client';
+} from '../../src/ecosystems/evm/domains/handler/handler-config';
+import { createHandlerPublicClient } from '../../src/ecosystems/evm/domains/handler/handler-client';
 
 describe('handler config', () => {
   it('keeps the deployed BSC Handler address checksummed and complete', () => {

@@ -5,7 +5,7 @@ import {
   deriveV3CurrentTickFromPrice,
   getDefaultV3RangeMode,
   shouldUseCompactV3AddFlow,
-} from '../../src/features/liquidity/v3-simple-add-flow';
+} from '../../src/ecosystems/evm/features/liquidity/v3-simple-add-flow';
 
 describe('v3-simple-add-flow', () => {
   it('uses a conservative recommended range for simple V3 adds', () => {

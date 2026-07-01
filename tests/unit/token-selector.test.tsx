@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import { act } from 'preact/test-utils';
-import type { Token } from '../../src/domains/routefi/types';
-import { TokenSelector } from '../../src/components/TokenSelector';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import { TokenSelector } from '../../src/ecosystems/evm/components/TokenSelector';
 
 const bnb: Token = {
   chainId: 56,

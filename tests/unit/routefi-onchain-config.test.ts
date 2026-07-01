@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ZERO_ADDRESS } from '../../src/config/chains';
-import { getRouteFiOnchainConfig } from '../../src/domains/routefi/onchain/config';
-import { FeeMode, inferOnchainFeeMode, isBaseToken, normalizeForBaseCheck } from '../../src/domains/routefi/onchain/fee-mode';
+import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
+import { FeeMode, inferOnchainFeeMode, isBaseToken, normalizeForBaseCheck } from '../../src/ecosystems/evm/domains/routefi/onchain/fee-mode';
 
 const wbnb = '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c';
 const usdt = '0x55d398326f99059ff775485246999027b3197955';

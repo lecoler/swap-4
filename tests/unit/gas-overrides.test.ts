@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { applyGasOverridesToTx, resolveGasSpeedOverrides } from '../../src/domains/wallet/gas-overrides';
-import type { LiquidityTxPlan } from '../../src/features/liquidity/types';
-import type { TxPayload } from '../../src/domains/routefi/types';
+import { applyGasOverridesToTx, resolveGasSpeedOverrides } from '../../src/ecosystems/evm/domains/wallet/gas-overrides';
+import type { LiquidityTxPlan } from '../../src/ecosystems/evm/features/liquidity/types';
+import type { TxPayload } from '../../src/ecosystems/evm/domains/routefi/types';
 
 describe('gas overrides', () => {
   it('resolves fixed gas speed to wei gasPrice', () => {

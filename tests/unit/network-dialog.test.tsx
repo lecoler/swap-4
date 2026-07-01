@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import type { AppChain } from '../../src/config/chains';
-import { NetworkDialog } from '../../src/components/NetworkDialog';
+import type { AppChain } from '../../src/ecosystems/evm/config/chains';
+import { NetworkDialog } from '../../src/ecosystems/evm/components/NetworkDialog';
 
 const chains: AppChain[] = [
   {

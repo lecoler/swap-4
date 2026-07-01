@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getNodeRealRpcUrl } from '../../src/domains/rpc/nodereal';
-import { clearRpcSelectionForTests, probeRpcEndpoint } from '../../src/domains/rpc/rpc-selector';
+import { getNodeRealRpcUrl } from '../../src/ecosystems/evm/domains/rpc/nodereal';
+import { clearRpcSelectionForTests, probeRpcEndpoint } from '../../src/ecosystems/evm/domains/rpc/rpc-selector';
 
 describe('rpc configuration', () => {
   afterEach(() => {
     clearRpcSelectionForTests();
-    vi.doUnmock('../../src/config/node');
+    vi.doUnmock('../../src/ecosystems/evm/config/node');
     vi.resetModules();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
@@ -23,7 +23,7 @@ describe('rpc configuration', () => {
 
   it('merges source-configured node endpoints and ignores RPC env overrides', async () => {
     vi.resetModules();
-    vi.doMock('../../src/config/node', () => ({
+    vi.doMock('../../src/ecosystems/evm/config/node', () => ({
       getRpcNodeConfig: () => ({
         nodeReal: [
           { key: 'http-only', transports: ['http'] },
@@ -37,7 +37,7 @@ describe('rpc configuration', () => {
     vi.stubEnv('VITE_BSC_NODEREAL_KEYS', 'env-key');
     vi.stubEnv('VITE_BSC_RPC_HTTP_URLS', 'https://env-rpc.test');
     vi.stubEnv('VITE_BSC_RPC_WSS_URLS', 'wss://env-rpc.test');
-    const { getConfiguredRpcEndpoints: getConfiguredRpcEndpointsWithMock } = await import('../../src/domains/rpc/rpc-config');
+    const { getConfiguredRpcEndpoints: getConfiguredRpcEndpointsWithMock } = await import('../../src/ecosystems/evm/domains/rpc/rpc-config');
 
     const endpoints = getConfiguredRpcEndpointsWithMock(56);
 

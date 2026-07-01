@@ -1,16 +1,16 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../../src/app/layout/AppShell';
-import { startRpcSelection } from '../../src/domains/rpc/rpc-selector';
-import { storeWalletId } from '../../src/domains/wallet/wallet-persistence';
-import type { Eip1193Provider } from '../../src/domains/wallet/wallet-types';
+import { startAppRpcSelection } from '../../src/ecosystems/evm/runtime/rpc-selection-runtime';
+import { storeWalletId } from '../../src/ecosystems/evm/domains/wallet/wallet-persistence';
+import type { Eip1193Provider } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 
-vi.mock('../../src/pages/swap/SwapPage', () => ({
+vi.mock('../../src/ecosystems/evm/pages/swap/SwapPage', () => ({
   SwapPage: () => <section aria-label="swap-page" />,
 }));
 
-vi.mock('../../src/domains/rpc/rpc-selector', () => ({
-  startRpcSelection: vi.fn(async () => undefined),
+vi.mock('../../src/ecosystems/evm/runtime/rpc-selection-runtime', () => ({
+  startAppRpcSelection: vi.fn(async () => undefined),
 }));
 
 function installEthereumProvider(request: Eip1193Provider['request'], exposed: Partial<Eip1193Provider> = {}) {
@@ -31,13 +31,17 @@ describe('AppShell network selection', () => {
     vi.useRealTimers();
     localStorage.clear();
     window.history.replaceState(null, '', '/swap');
-    vi.mocked(startRpcSelection).mockClear();
+    vi.mocked(startAppRpcSelection).mockClear();
   });
 
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     Object.defineProperty(window, 'ethereum', {
+      configurable: true,
+      value: undefined,
+    });
+    Object.defineProperty(window, 'solana', {
       configurable: true,
       value: undefined,
     });
@@ -78,7 +82,7 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    await waitFor(() => expect(screen.getByRole('button', { name: '网络不一致' })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('heading', { name: /Unsupported EVM network|暂不支持该 EVM 网络/ })).toBeTruthy());
     expect(localStorage.getItem('w.selectedChain.v1')).toBeNull();
     expect(screen.queryByText('BASE')).toBeNull();
     expect(request).not.toHaveBeenCalledWith({ method: 'eth_accounts' });
@@ -98,7 +102,7 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    await waitFor(() => expect(screen.getByRole('button', { name: '网络不一致' })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('heading', { name: /Unsupported EVM network|暂不支持该 EVM 网络/ })).toBeTruthy());
     expect(localStorage.getItem('w.selectedChain.v1')).toBe('56');
     expect(screen.queryByText('ETH')).toBeNull();
   });
@@ -135,31 +139,64 @@ describe('AppShell network selection', () => {
     expect(request).not.toHaveBeenCalledWith({ method: 'eth_accounts' });
   });
 
-  it('defers rpc selection on cold launch without a stored wallet', async () => {
-    vi.useFakeTimers();
-    const restoreIdle = window.requestIdleCallback;
-    const restoreCancel = window.cancelIdleCallback;
-    Object.defineProperty(window, 'requestIdleCallback', {
-      configurable: true,
-      value: (cb: IdleRequestCallback) => {
-        window.setTimeout(() => cb({ didTimeout: false, timeRemaining: () => 50 }), 0);
-        return 1;
-      },
-    });
-    Object.defineProperty(window, 'cancelIdleCallback', { configurable: true, value: vi.fn() });
+  it('asks for a DApp browser when no wallet or injected network is readable', async () => {
+    render(<AppShell />);
+
+    expect(await screen.findByRole('heading', { name: /Please open with a DApp browser|请用 DApp 浏览器访问/ })).toBeTruthy();
+    expect(startAppRpcSelection).not.toHaveBeenCalled();
+  });
+
+  it('asks for a DApp browser when an EVM provider has no readable chain and no stored wallet', async () => {
+    const request = vi.fn(async () => null) as Eip1193Provider['request'];
+    installEthereumProvider(request);
 
     render(<AppShell />);
 
-    await vi.advanceTimersByTimeAsync(0);
-    expect(startRpcSelection).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(799);
-    expect(startRpcSelection).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(startRpcSelection).toHaveBeenCalledWith({ chainId: 56 });
+    expect(await screen.findByRole('heading', { name: /Please open with a DApp browser|请用 DApp 浏览器访问/ })).toBeTruthy();
+    expect(request).toHaveBeenCalledWith({ method: 'eth_chainId' });
+    expect(startAppRpcSelection).not.toHaveBeenCalled();
+  });
 
-    Object.defineProperty(window, 'requestIdleCallback', { configurable: true, value: restoreIdle });
-    Object.defineProperty(window, 'cancelIdleCallback', { configurable: true, value: restoreCancel });
-    vi.useRealTimers();
+  it('shows an unsupported EVM network before loading the EVM runtime', async () => {
+    const request = vi.fn(async ({ method }) => {
+      if (method === 'eth_chainId') return '0x1';
+      return null;
+    }) as Eip1193Provider['request'];
+    installEthereumProvider(request, {
+      chainId: '0x1',
+    });
+
+    render(<AppShell />);
+
+    expect(await screen.findByRole('heading', { name: /Unsupported EVM network|暂不支持该 EVM 网络/ })).toBeTruthy();
+    expect(startAppRpcSelection).not.toHaveBeenCalled();
+  });
+
+  it('shows the Solana unsupported state without loading the EVM runtime', async () => {
+    Object.defineProperty(window, 'solana', {
+      configurable: true,
+      value: { isPhantom: true },
+    });
+
+    render(<AppShell />);
+
+    expect(await screen.findByRole('heading', { name: /Solana is not supported yet|暂不支持 Solana/ })).toBeTruthy();
+    expect(startAppRpcSelection).not.toHaveBeenCalled();
+  });
+
+  it('renders EVM without starting rpc selection before the cold first screen is visible', async () => {
+    const request = vi.fn(async ({ method }) => {
+      if (method === 'eth_chainId') return '0x38';
+      return null;
+    }) as Eip1193Provider['request'];
+    installEthereumProvider(request, {
+      chainId: '0x38',
+    });
+
+    render(<AppShell />);
+
+    expect(await screen.findByLabelText('swap-page')).toBeTruthy();
+    expect(startAppRpcSelection).not.toHaveBeenCalled();
   });
 
   it('keeps rpc selection immediate when restoring a stored wallet', async () => {
@@ -175,7 +212,7 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    await waitFor(() => expect(startRpcSelection).toHaveBeenCalledWith({ chainId: 56 }));
+    await waitFor(() => expect(startAppRpcSelection).toHaveBeenCalledWith({ chainId: 56 }));
     await waitFor(() => expect(screen.getByRole('button', { name: '0x1111...1111' })).toBeTruthy());
   });
 });

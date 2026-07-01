@@ -1,19 +1,19 @@
 import { decodeFunctionData } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ZERO_ADDRESS } from '../../src/config/chains';
-import { buildInternalFinalQuote } from '../../src/domains/quotes/internal/internal-trade-plan';
-import { flapTradeAbi } from '../../src/domains/quotes/internal/flap-trade-abi';
-import { fourMemeTradeAbi } from '../../src/domains/quotes/internal/fourmeme-trade-abi';
-import { openFourTradeAbi } from '../../src/domains/quotes/internal/openfour-trade-abi';
-import { ERC20_ABI } from '../../src/domains/routefi/onchain/abi';
-import type { QuoteResult } from '../../src/domains/quotes/quote-source';
-import type { Token } from '../../src/domains/routefi/types';
-import { MAX_UINT256_APPROVAL } from '../../src/domains/wallet/approval';
-import { clearAllowanceReadinessCache } from '../../src/domains/wallet/allowance-readiness';
+import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { buildInternalFinalQuote } from '../../src/ecosystems/evm/domains/quotes/internal/internal-trade-plan';
+import { flapTradeAbi } from '../../src/ecosystems/evm/domains/quotes/internal/flap-trade-abi';
+import { fourMemeTradeAbi } from '../../src/ecosystems/evm/domains/quotes/internal/fourmeme-trade-abi';
+import { openFourTradeAbi } from '../../src/ecosystems/evm/domains/quotes/internal/openfour-trade-abi';
+import { ERC20_ABI } from '../../src/ecosystems/evm/domains/routefi/onchain/abi';
+import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import { MAX_UINT256_APPROVAL } from '../../src/ecosystems/evm/domains/wallet/approval';
+import { clearAllowanceReadinessCache } from '../../src/ecosystems/evm/domains/wallet/allowance-readiness';
 
 const readAllowanceMock = vi.hoisted(() => vi.fn());
 
-vi.mock('../../src/domains/wallet/allowance', () => ({
+vi.mock('../../src/ecosystems/evm/domains/wallet/allowance', () => ({
   readErc20Allowance: readAllowanceMock,
 }));
 

@@ -4,7 +4,7 @@ import {
   getStoredAutoSlippageEnabled,
   resolveAutoSlippageBps,
   storeAutoSlippageEnabled,
-} from '../../src/features/swap/page/auto-slippage';
+} from '../../src/ecosystems/evm/features/swap/page/auto-slippage';
 
 describe('auto slippage', () => {
   it('uses current-direction Handler buy tax plus 1%', () => {

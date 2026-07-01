@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { FinalQuote } from '../../src/domains/routefi/types';
-import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx } from '../../src/domains/wallet/transactions';
-import type { Eip1193Provider, WalletState } from '../../src/domains/wallet/wallet-types';
+import type { FinalQuote } from '../../src/ecosystems/evm/domains/routefi/types';
+import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx } from '../../src/ecosystems/evm/domains/wallet/transactions';
+import type { Eip1193Provider, WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 
 describe('wallet transactions', () => {
   it('waits for approval confirmation before returning the approve hash', async () => {

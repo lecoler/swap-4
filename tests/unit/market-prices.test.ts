@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { GeckoTerminalClient, resetGeckoTerminalClientState } from '../../src/domains/market/geckoterminal';
-import { buildPriceCacheKey, clearPriceCache, getCachedPrices, PRICE_CACHE_TTL_MS, setCachedPrices } from '../../src/domains/market/price-cache';
-import { calculateUsdValuation } from '../../src/domains/market/usd-valuation';
-import type { Token } from '../../src/domains/routefi/types';
+import { GeckoTerminalClient, resetGeckoTerminalClientState } from '../../src/ecosystems/evm/domains/market/geckoterminal';
+import { buildPriceCacheKey, clearPriceCache, getCachedPrices, PRICE_CACHE_TTL_MS, setCachedPrices } from '../../src/ecosystems/evm/domains/market/price-cache';
+import { calculateUsdValuation } from '../../src/ecosystems/evm/domains/market/usd-valuation';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
 const tokenIn: Token = {
   chainId: 1,

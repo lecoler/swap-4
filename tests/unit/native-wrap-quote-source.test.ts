@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ZERO_ADDRESS } from '../../src/config/chains';
-import { NativeWrapQuoteSource } from '../../src/domains/quotes/native-wrap/native-wrap-quote-source';
-import type { Token } from '../../src/domains/routefi/types';
+import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { NativeWrapQuoteSource } from '../../src/ecosystems/evm/domains/quotes/native-wrap/native-wrap-quote-source';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
 const bnb: Token = { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', decimals: 18 };
 const wbnb: Token = { chainId: 56, address: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c', symbol: 'WBNB', decimals: 18 };

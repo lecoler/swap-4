@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ZERO_ADDRESS } from '../../src/config/chains';
-import type { HandlerPoolKind } from '../../src/domains/handler/handler-types';
-import type { Token } from '../../src/domains/routefi/types';
-import { buildRouteFiAmountRefreshPlan } from '../../src/features/swap/modes/routefi/routefi-amount-refresh';
+import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import type { HandlerPoolKind } from '../../src/ecosystems/evm/domains/handler/handler-types';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import { buildRouteFiAmountRefreshPlan } from '../../src/ecosystems/evm/features/swap/modes/routefi/routefi-amount-refresh';
 
 function token(symbol: string, address: string): Token {
   return {

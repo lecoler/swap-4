@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import { SelectControl } from '../../src/components/SelectControl';
+import { SelectControl } from '../../src/ecosystems/evm/components/SelectControl';
 
 describe('SelectControl', () => {
   it('renders options and emits selected value', () => {

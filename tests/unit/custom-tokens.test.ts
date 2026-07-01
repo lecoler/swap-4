@@ -5,8 +5,8 @@ import {
   mergeTokens,
   removeCustomToken,
   saveCustomToken,
-} from '../../src/domains/tokens/custom-tokens';
-import type { Token } from '../../src/domains/routefi/types';
+} from '../../src/ecosystems/evm/domains/tokens/custom-tokens';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
 const token: Token = {
   chainId: 56,

@@ -2,10 +2,10 @@ import { render, screen } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMemo, useRef, useState } from 'preact/hooks';
-import type { HandlerTaxResult } from '../../src/domains/handler/handler-tax';
-import type { QuoteResult } from '../../src/domains/quotes/quote-source';
-import type { Token } from '../../src/domains/routefi/types';
-import { useHandlerTaxEffect } from '../../src/features/swap/page/use-handler-tax-effect';
+import type { HandlerTaxResult } from '../../src/ecosystems/evm/domains/handler/handler-tax';
+import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import { useHandlerTaxEffect } from '../../src/ecosystems/evm/features/swap/page/use-handler-tax-effect';
 
 const bnb: Token = {
   chainId: 56,

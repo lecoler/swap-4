@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { resolveStoredTokenSelection, storeTokenSelection } from '../../src/features/swap/core/token-selection';
-import type { Token } from '../../src/domains/routefi/types';
+import { resolveStoredTokenSelection, storeTokenSelection } from '../../src/ecosystems/evm/features/swap/core/token-selection';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
 function memoryStorage(): Storage {
   const values = new Map<string, string>();

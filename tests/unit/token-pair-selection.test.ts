@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Token } from '../../src/domains/routefi/types';
-import { applyTokenPairSelection } from '../../src/domains/tokens/token-pair-selection';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import { applyTokenPairSelection } from '../../src/ecosystems/evm/domains/tokens/token-pair-selection';
 
 const bnb: Token = {
   chainId: 56,

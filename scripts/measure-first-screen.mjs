@@ -75,9 +75,19 @@ async function runProfile(name, contextOptions) {
   const wallStart = Date.now();
   await page.goto(targetUrl, { waitUntil: 'domcontentloaded' });
   const domContentLoadedWallMs = Date.now() - wallStart;
-  const heading = page.getByRole('heading', { name: /兑换|兌換|Swap/i }).first();
-  await heading.waitFor({ state: 'visible', timeout: 10_000 });
-  const headingVisibleWallMs = Date.now() - wallStart;
+  await page.waitForFunction(
+    () => {
+      const bodyText = document.body.textContent ?? '';
+      return (
+        /兑换|兌換|Swap|请用 DApp 浏览器访问|請用 DApp 瀏覽器訪問|Please open with a DApp browser|暂不支持 Solana|暫不支援 Solana|Solana is not supported yet|暂不支持该 EVM 网络|暫不支援該 EVM 網路|Unsupported EVM network/i.test(
+          bodyText,
+        ) || Boolean(document.querySelector('[aria-label="Detecting wallet environment"]'))
+      );
+    },
+    undefined,
+    { timeout: 10_000 },
+  );
+  const firstShellVisibleWallMs = Date.now() - wallStart;
   await page.waitForLoadState('load');
   const loadWallMs = Date.now() - wallStart;
   await page.waitForTimeout(3_000);
@@ -127,7 +137,7 @@ async function runProfile(name, contextOptions) {
     name,
     targetUrl,
     domContentLoadedWallMs,
-    headingVisibleWallMs,
+    firstShellVisibleWallMs,
     loadWallMs,
     paint: performanceData.paints,
     firstPaintMs: summarizePaint(performanceData.paints, 'first-paint'),
@@ -165,7 +175,7 @@ for (const result of results) {
   console.log(
     [
       `[${result.name}]`,
-      `heading=${result.headingVisibleWallMs}ms`,
+      `shell=${result.firstShellVisibleWallMs}ms`,
       `fcp=${result.firstContentfulPaintMs ?? 'n/a'}ms`,
       `load=${result.loadWallMs}ms`,
       `rpc=${result.requests.rpc}`,

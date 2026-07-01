@@ -1,10 +1,10 @@
 import { render, screen, waitFor } from '@testing-library/preact';
 import { useEffect, useState } from 'preact/hooks';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Token } from '../../src/domains/routefi/types';
-import { buildRiskCacheKey, clearRiskCache, setCachedRisk } from '../../src/domains/risk/risk-cache';
-import type { GoPlusClient } from '../../src/domains/risk/goplus';
-import { useTokenRisk } from '../../src/features/swap/page/use-token-risk';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import { buildRiskCacheKey, clearRiskCache, setCachedRisk } from '../../src/ecosystems/evm/domains/risk/risk-cache';
+import type { GoPlusClient } from '../../src/ecosystems/evm/domains/risk/goplus';
+import { useTokenRisk } from '../../src/ecosystems/evm/features/swap/page/use-token-risk';
 
 const bnb: Token = {
   chainId: 56,

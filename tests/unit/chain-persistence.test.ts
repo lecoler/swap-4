@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { hasStoredChainId, readStoredChainId, storeChainId } from '../../src/app/chain-persistence';
-import type { AppChain } from '../../src/config/chains';
+import { hasStoredChainId, readStoredChainId, storeChainId } from '../../src/ecosystems/evm/chain-persistence';
+import type { AppChain } from '../../src/ecosystems/evm/config/chains';
 
 function memoryStorage(): Storage {
   const values = new Map<string, string>();

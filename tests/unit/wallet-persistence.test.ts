@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { readWalletConnection } from '../../src/domains/wallet/eip1193';
-import { clearStoredWalletId, getStoredWalletId, storeWalletId } from '../../src/domains/wallet/wallet-persistence';
-import type { Eip1193Provider } from '../../src/domains/wallet/wallet-types';
+import { readWalletConnection } from '../../src/ecosystems/evm/domains/wallet/eip1193';
+import { clearStoredWalletId, getStoredWalletId, storeWalletId } from '../../src/ecosystems/evm/domains/wallet/wallet-persistence';
+import type { Eip1193Provider } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 
 describe('wallet persistence', () => {
   it('stores and clears the selected wallet id only', () => {

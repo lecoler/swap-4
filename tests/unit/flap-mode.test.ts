@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { InternalPoolMatch } from '../../src/domains/quotes/internal/internal-pool-types';
-import { getFlapContracts } from '../../src/domains/quotes/internal/flap-contracts';
-import { buildFlapAmountRefreshPlan, buildFlapInitPlan } from '../../src/features/swap/modes/flap/flap-mode';
+import type { InternalPoolMatch } from '../../src/ecosystems/evm/domains/quotes/internal/internal-pool-types';
+import { getFlapContracts } from '../../src/ecosystems/evm/domains/quotes/internal/flap-contracts';
+import { buildFlapAmountRefreshPlan, buildFlapInitPlan } from '../../src/ecosystems/evm/features/swap/modes/flap/flap-mode';
 
 const match: InternalPoolMatch = {
   kind: 'flap',

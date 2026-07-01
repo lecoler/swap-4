@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compactAddress, compactWalletAddress, isHexAddress } from '../../src/domains/tokens/address-format';
+import { compactAddress, compactWalletAddress, isHexAddress } from '../../src/ecosystems/evm/domains/tokens/address-format';
 
 describe('address format', () => {
   it('keeps the first 6 and last 8 characters by default', () => {

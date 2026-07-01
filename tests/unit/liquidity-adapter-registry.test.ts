@@ -4,8 +4,8 @@ import {
   loadLiquidityAdapter,
   registerLiquidityAdapter,
   unregisterLiquidityAdapter,
-} from '../../src/features/liquidity/adapters/liquidity-adapter-registry';
-import type { LiquidityAdapter } from '../../src/features/liquidity/adapters/liquidity-adapter';
+} from '../../src/ecosystems/evm/features/liquidity/adapters/liquidity-adapter-registry';
+import type { LiquidityAdapter } from '../../src/ecosystems/evm/features/liquidity/adapters/liquidity-adapter';
 
 function adapter(dexType: LiquidityAdapter['dexType']): LiquidityAdapter {
   return {

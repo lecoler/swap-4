@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Token } from '../../src/domains/routefi/types';
-import { filterTokens, getPopularTokens } from '../../src/domains/tokens/token-selector-model';
-import { getCommonTokens, isCommonToken, mergeCommonTokens } from '../../src/domains/tokens/common-tokens';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import { filterTokens, getPopularTokens } from '../../src/ecosystems/evm/domains/tokens/token-selector-model';
+import { getCommonTokens, isCommonToken, mergeCommonTokens } from '../../src/ecosystems/evm/domains/tokens/common-tokens';
 
 const bnb: Token = {
   chainId: 56,

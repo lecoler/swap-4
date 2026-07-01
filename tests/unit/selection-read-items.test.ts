@@ -1,9 +1,9 @@
 import { decodeFunctionData } from 'viem';
 import { describe, expect, it } from 'vitest';
-import { ZERO_ADDRESS } from '../../src/config/chains';
-import { handlerDetectAbi } from '../../src/domains/handler/handler-detect-abi';
-import { buildSelectionReadPlan } from '../../src/features/swap/orchestration/selection-read-items';
-import type { Token } from '../../src/domains/routefi/types';
+import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { handlerDetectAbi } from '../../src/ecosystems/evm/domains/handler/handler-detect-abi';
+import { buildSelectionReadPlan } from '../../src/ecosystems/evm/features/swap/orchestration/selection-read-items';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
 function token(symbol: string, address: string, overrides: Partial<Token> = {}): Token {
   return {

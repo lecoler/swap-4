@@ -4,10 +4,20 @@ import process from 'node:process';
 
 const STRICT = process.argv.includes('--strict');
 const ASSETS_DIR = path.resolve(process.cwd(), 'dist', 'assets');
+const APP_SOURCE_DIR = path.resolve(process.cwd(), 'src', 'app');
 
 const FORBIDDEN_SYMBOLS = [
+  'https://bsc-dataseed.binance.org',
+  'bsc-dataseed',
+  'createPublicClient',
+  'createWalletClient',
   'simulateTokenTaxes',
   'TaxSimulationResult',
+  'RouteFi Onchain CA',
+  'QUOTE_ENGINE_ABI',
+  'HANDLER_TAX_ABI',
+  '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c',
+  '0x55d398326f99059ff775485246999027b3197955',
   'tryBuy',
   'trySell',
   'estimateBuyByBudget',
@@ -31,6 +41,32 @@ function newestAppChunk(files) {
   return appChunks[0];
 }
 
+async function walkSourceFiles(dir, out = []) {
+  const entries = await readdir(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      await walkSourceFiles(fullPath, out);
+    } else if (/\.(ts|tsx)$/.test(entry.name)) {
+      out.push(fullPath);
+    }
+  }
+  return out;
+}
+
+async function findStaticEvmSourceImports() {
+  const violations = [];
+  const staticImportPattern =
+    /\b(?:import|export)\s+(?!\()(?:(?:type\s+)?[\s\S]*?\s+from\s+)?['"][^'"]*ecosystems\/evm[^'"]*['"]/g;
+  for (const file of await walkSourceFiles(APP_SOURCE_DIR)) {
+    const source = await readFile(file, 'utf8');
+    for (const match of source.matchAll(staticImportPattern)) {
+      violations.push(`${path.relative(process.cwd(), file)}: ${match[0].replace(/\s+/g, ' ')}`);
+    }
+  }
+  return violations;
+}
+
 async function main() {
   let files;
   try {
@@ -50,13 +86,21 @@ async function main() {
   const source = await readFile(chunkPath, 'utf8');
   const foundForbidden = FORBIDDEN_SYMBOLS.filter((symbol) => source.includes(symbol));
   const foundDiagnostic = DIAGNOSTIC_SYMBOLS.filter((symbol) => source.includes(symbol));
+  const staticEvmImports = await findStaticEvmSourceImports();
 
   console.log(`[first-screen-runtime] Scanned ${path.relative(process.cwd(), chunkPath)}`);
   console.log(`[first-screen-runtime] Forbidden symbols: ${foundForbidden.length ? foundForbidden.join(', ') : 'none'}`);
   console.log(`[first-screen-runtime] Diagnostic symbols: ${foundDiagnostic.length ? foundDiagnostic.join(', ') : 'none'}`);
+  console.log(
+    `[first-screen-runtime] App static EVM imports: ${staticEvmImports.length ? staticEvmImports.join(' | ') : 'none'}`,
+  );
 
   if (STRICT && foundForbidden.length) {
     console.error('[first-screen-runtime] Runtime-only symbols leaked into App chunk.');
+    process.exit(1);
+  }
+  if (STRICT && staticEvmImports.length) {
+    console.error('[first-screen-runtime] src/app contains static imports from the EVM ecosystem.');
     process.exit(1);
   }
 }

@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ZERO_ADDRESS } from '../../src/config/chains';
+import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import {
   clearHandlerPoolTypeCache,
   detectHandlerPoolTypes,
   handlerPoolKindFromValue,
   handlerPriceKindFromPoolKind,
-} from '../../src/domains/handler/handler-pool-types';
-import { HandlerPriceKind } from '../../src/domains/handler/handler-types';
+} from '../../src/ecosystems/evm/domains/handler/handler-pool-types';
+import { HandlerPriceKind } from '../../src/ecosystems/evm/domains/handler/handler-types';
 
 describe('handler pool types', () => {
   beforeEach(() => {

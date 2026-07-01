@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { encodeAbiParameters, parseAbiParameters } from 'viem';
-import { ZERO_ADDRESS } from '../../src/config/chains';
-import { buildRouteFiAdvancedRouteDetails } from '../../src/domains/routefi/onchain/route-details';
-import { routeFiVenueKey } from '../../src/domains/routefi/onchain/protocol-label';
-import type { RouteFiOnchainRoute } from '../../src/domains/routefi/onchain/types';
+import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { buildRouteFiAdvancedRouteDetails } from '../../src/ecosystems/evm/domains/routefi/onchain/route-details';
+import { routeFiVenueKey } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
+import type { RouteFiOnchainRoute } from '../../src/ecosystems/evm/domains/routefi/onchain/types';
 
 const emptyBytes32 = `0x${'0'.repeat(64)}` as const;
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reduceSwapState } from '../../src/features/swap/tx/swap-machine';
+import { reduceSwapState } from '../../src/ecosystems/evm/features/swap/tx/swap-machine';
 
 describe('swap state machine', () => {
   it('moves from preview to approval-required state', () => {

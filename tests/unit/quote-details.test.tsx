@@ -1,7 +1,7 @@
 import { fireEvent, render } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import type { Token } from '../../src/domains/routefi/types';
-import { QuoteDetails } from '../../src/components/QuoteDetails';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import { QuoteDetails } from '../../src/ecosystems/evm/components/QuoteDetails';
 
 const usdt: Token = {
   chainId: 56,

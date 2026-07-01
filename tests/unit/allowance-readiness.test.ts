@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAX_UINT256_APPROVAL } from '../../src/domains/wallet/approval';
+import { MAX_UINT256_APPROVAL } from '../../src/ecosystems/evm/domains/wallet/approval';
 import {
   clearAllowanceReadinessCache,
   ensureAllowanceReady,
   getCachedAllowance,
   markAllowanceStale,
   setCachedAllowance,
-} from '../../src/domains/wallet/allowance-readiness';
+} from '../../src/ecosystems/evm/domains/wallet/allowance-readiness';
 
 const key = {
   chainId: 56,

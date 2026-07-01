@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   clearInternalModeLoaderCacheForTests,
   loadInternalMode,
-} from '../../src/features/swap/page/internal-mode-loaders';
+} from '../../src/ecosystems/evm/features/swap/page/internal-mode-loaders';
 
 describe('internal mode loaders', () => {
   it('loads fourmeme mode lazily and caches the promise', async () => {

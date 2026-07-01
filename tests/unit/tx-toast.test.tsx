@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
-import { TxToast } from '../../src/components/TxToast';
-import { clearTxNotifications, notifyTxSubmitted } from '../../src/domains/tx/tx-notifications';
+import { TxToast } from '../../src/ecosystems/evm/components/TxToast';
+import { clearTxNotifications, notifyTxSubmitted } from '../../src/ecosystems/evm/domains/tx/tx-notifications';
 
 describe('TxToast', () => {
   afterEach(() => {

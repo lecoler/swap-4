@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getChainAsset, getPoolAsset, getTokenAsset, getWalletAsset } from '../../src/assets/asset-manifest';
+import { getChainAsset, getPoolAsset, getTokenAsset, getWalletAsset } from '../../src/ecosystems/evm/assets/asset-manifest';
 
 describe('asset manifest', () => {
   it('returns supported chain assets and fallback chain assets', () => {

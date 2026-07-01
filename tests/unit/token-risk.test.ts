@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GoPlusClient } from '../../src/domains/risk/goplus';
+import { GoPlusClient } from '../../src/ecosystems/evm/domains/risk/goplus';
 import {
   buildRiskCacheKey,
   clearRiskCache,
@@ -7,8 +7,8 @@ import {
   loadCachedRisk,
   RISK_CACHE_TTL_MS,
   setCachedRisk,
-} from '../../src/domains/risk/risk-cache';
-import { summarizeTokenRisk } from '../../src/domains/risk/token-risk';
+} from '../../src/ecosystems/evm/domains/risk/risk-cache';
+import { summarizeTokenRisk } from '../../src/ecosystems/evm/domains/risk/token-risk';
 
 describe('token risk summary', () => {
   afterEach(() => {

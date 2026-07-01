@@ -1,10 +1,10 @@
 import { decodeFunctionData, encodeFunctionResult, type Abi, type Hex } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
-import { ZERO_ADDRESS } from '../../src/config/chains';
-import { getLiquidityDexConfig } from '../../src/features/liquidity/config/dex-config';
-import { V2LiquidityAdapter } from '../../src/features/liquidity/adapters/v2/v2-adapter-base';
-import { v2PairAbi, v2RouterAbi } from '../../src/features/liquidity/adapters/v2/v2-abis';
-import type { Token } from '../../src/domains/routefi/types';
+import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { getLiquidityDexConfig } from '../../src/ecosystems/evm/features/liquidity/config/dex-config';
+import { V2LiquidityAdapter } from '../../src/ecosystems/evm/features/liquidity/adapters/v2/v2-adapter-base';
+import { v2PairAbi, v2RouterAbi } from '../../src/ecosystems/evm/features/liquidity/adapters/v2/v2-abis';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
 const aggregate3Abi = [
   {

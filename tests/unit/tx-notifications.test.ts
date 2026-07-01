@@ -8,7 +8,7 @@ import {
   notifyTxSubmitted,
   notifyTxSuccess,
   subscribeTxNotifications,
-} from '../../src/domains/tx/tx-notifications';
+} from '../../src/ecosystems/evm/domains/tx/tx-notifications';
 
 describe('tx notifications', () => {
   afterEach(() => {

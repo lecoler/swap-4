@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getChain, MULTICALL3_ADDRESS, SUPPORTED_CHAINS, toViemChain } from '../../src/config/chains';
+import { getChain, MULTICALL3_ADDRESS, SUPPORTED_CHAINS, toViemChain } from '../../src/ecosystems/evm/config/chains';
 
 describe('multicall config', () => {
   it('configures multicall3 for every supported chain', () => {

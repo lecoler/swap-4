@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { sendAtomicBatch, supportsAtomicBatch } from '../../src/domains/wallet/eip5792';
-import type { Eip1193Provider, WalletState } from '../../src/domains/wallet/wallet-types';
+import { sendAtomicBatch, supportsAtomicBatch } from '../../src/ecosystems/evm/domains/wallet/eip5792';
+import type { Eip1193Provider, WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 
 function walletWithProvider(provider: Eip1193Provider): WalletState {
   return {

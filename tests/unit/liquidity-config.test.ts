@@ -4,7 +4,7 @@ import {
   assertLiquidityDexConfig,
   getEnabledLiquidityDexConfigs,
   getLiquidityDexConfigs,
-} from '../../src/features/liquidity/config/dex-config';
+} from '../../src/ecosystems/evm/features/liquidity/config/dex-config';
 
 describe('liquidity dex config', () => {
   it('keeps source metadata for every config', () => {

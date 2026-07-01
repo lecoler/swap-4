@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { PreviewRequest } from '../../src/domains/routefi/types';
+import type { PreviewRequest } from '../../src/ecosystems/evm/domains/routefi/types';
 import {
   buildQuoteRate,
   estimateAmountIn,
   estimateAmountOut,
   isQuoteRateUsable,
   QUOTE_RATE_TTL_MS,
-} from '../../src/features/swap/quote/quote-estimate';
+} from '../../src/ecosystems/evm/features/swap/quote/quote-estimate';
 
 const exactInputRequest: PreviewRequest = {
   chainId: 56,

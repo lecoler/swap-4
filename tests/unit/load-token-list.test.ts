@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Token } from '../../src/domains/routefi/types';
-import { saveCustomToken } from '../../src/domains/tokens/custom-tokens';
-import { loadTokenList } from '../../src/domains/tokens/load-token-list';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import { saveCustomToken } from '../../src/ecosystems/evm/domains/tokens/custom-tokens';
+import { loadTokenList } from '../../src/ecosystems/evm/domains/tokens/load-token-list';
 
 const customToken: Token = {
   chainId: 56,

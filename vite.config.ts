@@ -19,6 +19,15 @@ export default defineConfig(({ command, mode }) => {
       sourcemap: false,
       cssCodeSplit: true,
       chunkSizeWarningLimit: 350,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            const normalizedId = id.replace(/\\/g, '/');
+            if (normalizedId.includes('/node_modules/viem/')) return 'evm-viem';
+            if (normalizedId.includes('/src/ecosystems/evm/runtime/')) return 'evm-runtime';
+          },
+        },
+      },
     },
   };
 });

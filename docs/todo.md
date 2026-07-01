@@ -1,6 +1,6 @@
 # W TODO 备忘
 
-更新时间：2026-06-30
+更新时间：2026-07-01
 
 本文档记录暂不适合立即执行、但后续容易遗忘的待办事项。执行具体开发前，应先检查 `docs/project-rules.md`、`docs/project-status.md`、`docs/frontend-reuse-guide.md` 和本文件，确认当前优先级是否仍然成立。
 
@@ -9,13 +9,13 @@
 | 事项 | 当前状态 | 重新启动条件 | 建议落点 |
 | --- | --- | --- | --- |
 | MuskSwap 首页 SEO 基础接入 | 已写入计划 `docs/plans/2026-06-30-w-homepage-seo-baseline.md`，暂缓执行 | 网站正式 HTTPS 域名确定后 | `index.html`、`public/robots.txt`、`public/sitemap.xml` |
-| 恢复多链网络选择入口 | 已临时只展示 BSC，Ethereum/Base/XLayer 等链配置保留但不进入网络选择和自动同步 | 对应链的普通兑换 source、native-wrap、余额读取和交易提交流程重新确认可用后 | `src/config/chains.ts`、`src/app/layout/AppShell.tsx`、`src/components/NetworkDialog.tsx` |
+| 恢复多链网络选择入口 | 已临时只展示 BSC，Ethereum/Base/XLayer 等链配置保留在 EVM 生态内但不进入网络选择和自动同步；非 BSC 注入网络在 App 层直接提示不支持 | 对应链的普通兑换 source、native-wrap、余额读取和交易提交流程重新确认可用后 | `src/ecosystems/evm/config/chains.ts`、`src/ecosystems/evm/EvmShell.tsx`、`src/ecosystems/evm/components/NetworkDialog.tsx` |
 
 ## 暂缓事项
 
 | 事项 | 当前状态 | 暂缓原因 | 重新启动条件 | 建议落点 |
 | --- | --- | --- | --- | --- |
-| 不同链默认交易速度固定档位配置 | 待补充 | 当前默认交易速度功能先使用统一 fallback 档位，后续需要按链补齐最低/标准/快速/即时的真实建议值 | 用户提供各链 gas 档位，或完成链级 gas 策略调研后 | `src/domains/wallet/gas-speed.ts` |
+| 不同链默认交易速度固定档位配置 | 待补充 | 当前默认交易速度功能先使用统一 fallback 档位，后续需要按链补齐最低/标准/快速/即时的真实建议值 | 用户提供各链 gas 档位，或完成链级 gas 策略调研后 | `src/ecosystems/evm/domains/wallet/gas-speed.ts` |
 
 ## 处理备注
 

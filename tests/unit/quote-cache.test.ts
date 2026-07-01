@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { buildQuoteCacheKey, clearQuoteCache, getCachedPreview, QUOTE_CACHE_TTL_MS, setCachedPreview } from '../../src/features/swap/quote/quote-cache';
-import type { PreviewQuote, PreviewRequest } from '../../src/domains/routefi/types';
+import { buildQuoteCacheKey, clearQuoteCache, getCachedPreview, QUOTE_CACHE_TTL_MS, setCachedPreview } from '../../src/ecosystems/evm/features/swap/quote/quote-cache';
+import type { PreviewQuote, PreviewRequest } from '../../src/ecosystems/evm/domains/routefi/types';
 
 const baseRequest: PreviewRequest = {
   chainId: 56,

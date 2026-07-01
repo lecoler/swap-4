@@ -1,0 +1,57 @@
+import { logDevEvent } from '../../../../shared/debug/dev-event-log';
+import type { WalletState } from './wallet-types';
+
+const DEFAULT_TTL_MS = 15_000;
+
+const gasPriceCache = new Map<string, { value: string; expiresAt: number }>();
+const gasPriceInFlight = new Map<string, Promise<string>>();
+
+function now(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+}
+
+function cacheKey(wallet: WalletState): string {
+  return `${wallet.walletId}:${wallet.account.toLowerCase()}:${wallet.chainId}`;
+}
+
+export function getCachedWalletGasPriceWei(wallet?: WalletState): string | undefined {
+  if (!wallet) return undefined;
+  const item = gasPriceCache.get(cacheKey(wallet));
+  if (!item || item.expiresAt <= now()) return undefined;
+  return item.value;
+}
+
+export async function loadWalletGasPriceWei(wallet: WalletState, ttlMs = DEFAULT_TTL_MS): Promise<string> {
+  const key = cacheKey(wallet);
+  const cached = getCachedWalletGasPriceWei(wallet);
+  if (cached) return cached;
+
+  const existing = gasPriceInFlight.get(key);
+  if (existing) return existing;
+
+  const promise = wallet.provider.request<string>({ method: 'eth_gasPrice' })
+    .then((hex) => BigInt(hex).toString())
+    .then((value) => {
+      gasPriceCache.set(key, { value, expiresAt: now() + ttlMs });
+      if (__DEV_EVENT_LOG__) {
+        logDevEvent('wallet', 'gas-price:loaded', {
+          walletId: wallet.walletId,
+          account: wallet.account,
+          chainId: wallet.chainId,
+          value,
+        });
+      }
+      return value;
+    })
+    .finally(() => {
+      gasPriceInFlight.delete(key);
+    });
+
+  gasPriceInFlight.set(key, promise);
+  return promise;
+}
+
+export function clearWalletGasPriceCacheForTests(): void {
+  gasPriceCache.clear();
+  gasPriceInFlight.clear();
+}

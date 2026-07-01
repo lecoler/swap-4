@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import type { Token } from '../../src/domains/routefi/types';
-import { summarizeTokenRisk } from '../../src/domains/risk/token-risk';
-import { TokenRiskDialog } from '../../src/components/TokenRiskDialog';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import { summarizeTokenRisk } from '../../src/ecosystems/evm/domains/risk/token-risk';
+import { TokenRiskDialog } from '../../src/ecosystems/evm/components/TokenRiskDialog';
 
 const token: Token = {
   chainId: 56,

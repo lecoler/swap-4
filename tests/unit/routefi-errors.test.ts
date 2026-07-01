@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { friendlyError, RouteFiError } from '../../src/domains/routefi/errors';
-import { decodeQuoteReason } from '../../src/domains/routefi/onchain/errors';
+import { friendlyError, RouteFiError } from '../../src/ecosystems/evm/domains/routefi/errors';
+import { decodeQuoteReason } from '../../src/ecosystems/evm/domains/routefi/onchain/errors';
 
 function bytes32Text(text: string): `0x${string}` {
   return `0x${[...text].map((char) => char.charCodeAt(0).toString(16).padStart(2, '0')).join('').padEnd(64, '0')}`;

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import { useLiquiditySubmit, type LiquiditySubmitTask } from '../../src/features/liquidity/use-liquidity-submit';
+import { useLiquiditySubmit, type LiquiditySubmitTask } from '../../src/ecosystems/evm/features/liquidity/use-liquidity-submit';
 
 const labels = {
   submitting: 'submitting',

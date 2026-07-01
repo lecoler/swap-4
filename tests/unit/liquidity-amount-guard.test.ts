@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isAmountGreaterThanBalance } from '../../src/features/liquidity/amount-guard';
+import { isAmountGreaterThanBalance } from '../../src/ecosystems/evm/features/liquidity/amount-guard';
 
 describe('liquidity amount guard', () => {
   it('detects insufficient balance using token smallest units', () => {

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it } from 'vitest';
-import { Tooltip } from '../../src/components/Tooltip';
+import { Tooltip } from '../../src/ecosystems/evm/components/Tooltip';
 
 describe('Tooltip', () => {
   it('shows on desktop hover and hides when the pointer leaves', () => {

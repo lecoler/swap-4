@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { detectWalletProviders } from '../../src/domains/wallet/providers';
-import type { Eip1193Provider } from '../../src/domains/wallet/wallet-types';
+import { detectWalletProviders } from '../../src/ecosystems/evm/domains/wallet/providers';
+import type { Eip1193Provider } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 
 function provider(flags: Partial<Eip1193Provider> = {}): Eip1193Provider {
   return {

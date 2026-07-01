@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getStoredFastSwapEnabled, storeFastSwapEnabled } from '../../src/domains/wallet/fast-swap-settings';
+import { getStoredFastSwapEnabled, storeFastSwapEnabled } from '../../src/ecosystems/evm/domains/wallet/fast-swap-settings';
 
 function storage(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial));

@@ -5,7 +5,7 @@ import {
   saveTradeRecord,
   tradeHistoryKey,
   type TradeRecord,
-} from '../../src/domains/history/trade-history';
+} from '../../src/ecosystems/evm/domains/history/trade-history';
 
 const record: TradeRecord = {
   id: 'tx_1',

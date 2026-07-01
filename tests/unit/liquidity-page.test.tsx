@@ -1,11 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetGeckoTerminalClientState } from '../../src/domains/market/geckoterminal';
-import { clearPriceCache } from '../../src/domains/market/price-cache';
-import { clearLiquidityAdapterRegistry, registerLiquidityAdapter } from '../../src/features/liquidity/adapters/liquidity-adapter-registry';
-import { LiquidityPage } from '../../src/features/liquidity/page/LiquidityPage';
+import { resetGeckoTerminalClientState } from '../../src/ecosystems/evm/domains/market/geckoterminal';
+import { clearPriceCache } from '../../src/ecosystems/evm/domains/market/price-cache';
+import { clearLiquidityAdapterRegistry, registerLiquidityAdapter } from '../../src/ecosystems/evm/features/liquidity/adapters/liquidity-adapter-registry';
+import { LiquidityPage } from '../../src/ecosystems/evm/features/liquidity/page/LiquidityPage';
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
-import { clearTxNotifications, getTxNotifications } from '../../src/domains/tx/tx-notifications';
+import { clearTxNotifications, getTxNotifications } from '../../src/ecosystems/evm/domains/tx/tx-notifications';
 
 const handlerPricesMock = vi.hoisted(() => vi.fn());
 const loadTokenBalancesMock = vi.hoisted(() => vi.fn());
@@ -14,17 +14,17 @@ const publicReadClientMock = vi.hoisted(() => ({
   waitForTransactionReceipt: vi.fn(),
 }));
 
-vi.mock('../../src/domains/handler/handler-token-price-client', () => ({
+vi.mock('../../src/ecosystems/evm/domains/handler/handler-token-price-client', () => ({
   HandlerTokenPriceClient: class {
     getTokenPrices = handlerPricesMock;
   },
 }));
 
-vi.mock('../../src/domains/wallet/token-balances', () => ({
+vi.mock('../../src/ecosystems/evm/domains/wallet/token-balances', () => ({
   loadTokenBalances: loadTokenBalancesMock,
 }));
 
-vi.mock('../../src/domains/rpc/public-read-client', () => ({
+vi.mock('../../src/ecosystems/evm/domains/rpc/public-read-client', () => ({
   createPublicReadClient: vi.fn(() => publicReadClientMock),
 }));
 

@@ -1,8 +1,8 @@
 import { render } from '@testing-library/preact';
 import { describe, expect, it } from 'vitest';
-import { getTokenAsset } from '../../src/assets/asset-manifest';
-import type { Token } from '../../src/domains/routefi/types';
-import { TokenAvatar } from '../../src/components/TokenAvatar';
+import { getTokenAsset } from '../../src/ecosystems/evm/assets/asset-manifest';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import { TokenAvatar } from '../../src/ecosystems/evm/components/TokenAvatar';
 
 const usdt: Token = {
   chainId: 56,

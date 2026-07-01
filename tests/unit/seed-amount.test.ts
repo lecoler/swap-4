@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Token } from '../../src/domains/routefi/types';
-import { resolveSeedAmount, resolveSeedAmounts, resolveSeedAmountUnits } from '../../src/features/swap/core/seed-amount';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import { resolveSeedAmount, resolveSeedAmounts, resolveSeedAmountUnits } from '../../src/ecosystems/evm/features/swap/core/seed-amount';
 
 function token(symbol: string, decimals = 18): Token {
   return {

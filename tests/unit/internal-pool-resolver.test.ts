@@ -1,21 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ZERO_ADDRESS } from '../../src/config/chains';
-import { createDefaultQuoteSourceRegistry } from '../../src/domains/quotes/default-quote-source-registry';
-import { resolveInternalPool } from '../../src/domains/quotes/internal/internal-pool-resolver';
-import type { HandlerPoolKind } from '../../src/domains/handler/handler-types';
-import type { QuoteRequestContext } from '../../src/domains/quotes/quote-source';
-import type { Token } from '../../src/domains/routefi/types';
+import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { createDefaultQuoteSourceRegistry } from '../../src/ecosystems/evm/domains/quotes/default-quote-source-registry';
+import { resolveInternalPool } from '../../src/ecosystems/evm/domains/quotes/internal/internal-pool-resolver';
+import type { HandlerPoolKind } from '../../src/ecosystems/evm/domains/handler/handler-types';
+import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
 const readContractMock = vi.hoisted(() => vi.fn());
 const detectHandlerPoolTypesMock = vi.hoisted(() => vi.fn());
 
-vi.mock('../../src/domains/quotes/internal/internal-public-client', () => ({
+vi.mock('../../src/ecosystems/evm/domains/quotes/internal/internal-public-client', () => ({
   createInternalPublicClient: () => ({
     readContract: readContractMock,
   }),
 }));
 
-vi.mock('../../src/domains/handler/handler-pool-types', () => ({
+vi.mock('../../src/ecosystems/evm/domains/handler/handler-pool-types', () => ({
   detectHandlerPoolTypes: detectHandlerPoolTypesMock,
 }));
 

@@ -1,14 +1,15 @@
 import { render, screen, waitFor } from '@testing-library/preact';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../../src/app/layout/AppShell';
+import type { Eip1193Provider } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 
 const liquidityModuleLoad = vi.hoisted(() => vi.fn());
 
-vi.mock('../../src/pages/swap/SwapPage', () => ({
+vi.mock('../../src/ecosystems/evm/pages/swap/SwapPage', () => ({
   SwapPage: () => <section aria-label="swap-page" />,
 }));
 
-vi.mock('../../src/features/liquidity/page/LiquidityPage', () => {
+vi.mock('../../src/ecosystems/evm/features/liquidity/page/LiquidityPage', () => {
   liquidityModuleLoad();
   return {
     LiquidityPage: () => <section aria-label="liquidity-page" />,
@@ -19,6 +20,26 @@ describe('AppShell liquidity lazy route', () => {
   beforeEach(() => {
     localStorage.clear();
     liquidityModuleLoad.mockClear();
+    Object.defineProperty(window, 'ethereum', {
+      configurable: true,
+      value: {
+        chainId: '0x38',
+        isMetaMask: true,
+        on: vi.fn(),
+        removeListener: vi.fn(),
+        request: vi.fn(async ({ method }) => {
+          if (method === 'eth_chainId') return '0x38';
+          return null;
+        }) as Eip1193Provider['request'],
+      },
+    });
+  });
+
+  afterEach(() => {
+    Object.defineProperty(window, 'ethereum', {
+      configurable: true,
+      value: undefined,
+    });
   });
 
   it('does not load the liquidity page module on /swap first screen', async () => {
@@ -26,7 +47,7 @@ describe('AppShell liquidity lazy route', () => {
 
     render(<AppShell />);
 
-    expect(screen.getByLabelText('swap-page')).toBeTruthy();
+    expect(await screen.findByLabelText('swap-page')).toBeTruthy();
     await waitFor(() => expect(liquidityModuleLoad).not.toHaveBeenCalled());
   });
 

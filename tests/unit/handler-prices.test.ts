@@ -1,9 +1,9 @@
 import { encodeFunctionResult } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { handlerPriceAbi } from '../../src/domains/handler/handler-price-abi';
-import { clearHandlerPriceState, buildHandlerPriceRequests, getHandlerTokenPrices } from '../../src/domains/handler/handler-prices';
-import { HandlerPriceKind } from '../../src/domains/handler/handler-types';
-import type { Token } from '../../src/domains/routefi/types';
+import { handlerPriceAbi } from '../../src/ecosystems/evm/domains/handler/handler-price-abi';
+import { clearHandlerPriceState, buildHandlerPriceRequests, getHandlerTokenPrices } from '../../src/ecosystems/evm/domains/handler/handler-prices';
+import { HandlerPriceKind } from '../../src/ecosystems/evm/domains/handler/handler-types';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
 const four: Token = {
   chainId: 56,
