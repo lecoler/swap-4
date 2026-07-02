@@ -1,4 +1,5 @@
 import { t } from '../../i18n';
+import { TokenAvatarView } from '../TokenAvatarView';
 import { TokenSelectButtonView } from '../TokenSelectButtonView';
 import type { TokenAmountFieldViewProps } from './types';
 import { RiskIndicatorView } from './RiskIndicatorView';
@@ -43,7 +44,10 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
         <TokenSelectButtonView
           symbol={props.token?.symbol}
           label={t('Select token')}
-          avatar={props.token?.avatar ?? (props.token?.logoUrl ? <img class="token-icon" src={props.token.logoUrl} alt="" /> : null)}
+          avatar={
+            props.token?.avatar ??
+            (props.token ? <TokenAvatarView symbol={props.token.symbol} logoUrl={props.token.logoUrl} size="sm" showChainBadge={false} /> : null)
+          }
           onClick={props.onToken}
         />
       </div>

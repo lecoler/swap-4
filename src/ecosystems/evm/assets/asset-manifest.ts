@@ -1,12 +1,9 @@
+import { getDefaultTokenAsset, type AssetInfo } from '../../../shared/assets/asset-manifest';
 import type { WalletId } from '../domains/wallet/wallet-types';
 
-export interface AssetInfo {
-  label: string;
-  src: string;
-}
+export type { AssetInfo } from '../../../shared/assets/asset-manifest';
 
 const chainFallback = '/assets/fallback/chain.svg';
-const tokenFallback = '/assets/fallback/token.svg';
 const walletFallback = '/assets/fallback/wallet.svg';
 
 const chainAssets: Record<number, AssetInfo> = {
@@ -94,7 +91,7 @@ export function getTokenAsset(chainId: number, address: string, symbol?: string)
     return nativeAssets[chainId] ?? getChainAsset(chainId);
   }
   const key = `${chainId}:${address.toLowerCase()}`;
-  return tokenAssets[key] ?? { label: symbol ?? 'Token', src: tokenFallback };
+  return tokenAssets[key] ?? getDefaultTokenAsset(symbol);
 }
 
 export function getWalletAsset(walletId: WalletId): AssetInfo {

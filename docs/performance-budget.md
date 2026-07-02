@@ -14,9 +14,9 @@
 | `assets/index-*.css` | 12.22KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk；轻量 Swap loading preview、网络未选择真实 Shell 和 shared 网络选择弹层样式进入全局样式 |
 | `assets/index-*.js` | 5.99KB | 运行时能力检测与应用入口；不支持 `BigInt` 时只渲染 `UnsupportedBrowser` |
 | `assets/App-*.js` | 5.53KB | 轻量 App 壳、主题/语言、注入网络探测、全局网络选择配置、NetworkPendingShell、Solana Shell 加载失败重试态、shared 语言选择、shared 网络选择弹层和生态分发；不静态导入 EVM/Solana 业务 runtime、Solana SDK 或 muskcloud Solana endpoint |
-| `assets/EvmShell-*.js` | 29.42KB | EVM 业务壳；确认进入开放 EVM 网络后动态加载，语言选择组件已上移 shared |
+| `assets/EvmShell-*.js` | 29.40KB | EVM 业务壳；确认进入开放 EVM 网络后动态加载，语言选择组件已上移 shared |
 | `assets/SolanaShellEntry-*.js` | 9.02KB | Solana runtime 前置入口；只在进入 Solana 网络后加载浏览器端 `Buffer` shim，再继续动态加载真实 SolanaShell，避免 Vite dev externalize Node builtin 导致 UI 打不开 |
-| `assets/SolanaShell-*.js` | 73.72KB | Solana 业务壳；确认进入 Solana 网络后经 SolanaShellEntry 动态加载，包含 Solana SDK/runtime、muskcloud quote/swap、Solana token/risk/wrap/history、GoPlus Solana risk 和 Solana adapter，不进入 App 首屏 chunk |
+| `assets/SolanaShell-*.js` | 73.73KB | Solana 业务壳；确认进入 Solana 网络后经 SolanaShellEntry 动态加载，包含 Solana SDK/runtime、muskcloud quote/swap、Solana token/risk/wrap/history、GoPlus Solana risk 和 Solana adapter，不进入 App 首屏 chunk |
 | `assets/NetworkDialog-*.js` | 0.34KB | EVM 内部切网 wrapper，复用 shared `NetworkSelectionDialog`，展示开放 EVM 项和 Solana 入口 |
 | `assets/evm-viem-*.js` | 88.01KB | viem 运行时 chunk；不进入首屏 App chunk |
 | `assets/evm-runtime-*.js` | 4.65KB | EVM 钱包恢复、RPC selection、交易历史等 runtime 入口；进入 EVM 后按需加载 |
@@ -43,7 +43,7 @@
 | `assets/TradeHistoryDialogView-*.js` | 0.91KB | shared history view，EVM hash 与 Solana signature 均通过 txId/explorerUrl 展示 |
 | `assets/TokenSelector-*.js` | 1.52KB | EVM 选择代币 adapter，按需加载 |
 | `assets/TokenSelectorDialogView-*.js` | 1.11KB | shared token selector view，EVM/Solana adapter 复用 |
-| `assets/TokenAvatarView-*.js` | 4.90KB | shared 代币头像、代币选择按钮、工具图标和轻量 icon view chunk；EVM/Solana token selector、Swap 卡片工具按钮复用，仍按生态 runtime 加载 |
+| `assets/compat.module-*.js` | 4.94KB | shared 代币头像、全局默认代币头像资产、代币选择按钮、工具图标和轻量 icon view chunk；EVM/Solana token selector、Swap 卡片工具按钮复用，仍按生态 runtime 加载 |
 | `assets/token-metadata-*.js` | 1.16KB | 路径未知地址的 token metadata 解析，RoutePath 需要时再加载 |
 | `assets/RouteFiAdvancedRouteDialog-*.js` | 1.63KB | RouteFi 高级路线详情弹层，按需加载 |
 | `assets/SwapSettingsDialog-*.js` | 3.43KB | 设置弹层，按需加载 |

@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { getTokenAsset } from '../../src/ecosystems/evm/assets/asset-manifest';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import { TokenAvatar } from '../../src/ecosystems/evm/components/TokenAvatar';
+import { DEFAULT_TOKEN_ASSET } from '../../src/shared/assets/asset-manifest';
+import { TokenAvatarView } from '../../src/shared/components/TokenAvatarView';
 
 const usdt: Token = {
   chainId: 56,
@@ -33,6 +35,13 @@ describe('TokenAvatar', () => {
     const fallback = getTokenAsset(unknown.chainId, unknown.address, unknown.symbol);
 
     expect((getByAltText('W') as HTMLImageElement).getAttribute('src')).toBe(fallback.src);
+    expect(fallback.src).toBe(DEFAULT_TOKEN_ASSET.src);
+  });
+
+  it('keeps the default token image in the shared avatar view', () => {
+    const { getByAltText } = render(<TokenAvatarView symbol="ABC" showChainBadge={false} />);
+
+    expect((getByAltText('ABC') as HTMLImageElement).getAttribute('src')).toBe(DEFAULT_TOKEN_ASSET.src);
   });
 
   it('uses token logoUrl when metadata provides a token image', () => {
