@@ -14,9 +14,9 @@
 | `assets/index-*.css` | 12.22KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk；轻量 Swap loading preview、网络未选择真实 Shell 和 shared 网络选择弹层样式进入全局样式 |
 | `assets/index-*.js` | 5.99KB | 运行时能力检测与应用入口；不支持 `BigInt` 时只渲染 `UnsupportedBrowser` |
 | `assets/App-*.js` | 5.47KB | 轻量 App 壳、主题/语言、注入网络探测、全局网络选择配置、NetworkPendingShell、Solana Shell 加载失败重试态、shared 语言选择、shared 网络选择弹层和生态分发；不静态导入 EVM/Solana 业务 runtime、Solana SDK 或 muskcloud Solana endpoint |
-| `assets/EvmShell-*.js` | 29.39KB | EVM 业务壳；确认进入开放 EVM 网络后动态加载，语言选择组件已上移 shared |
+| `assets/EvmShell-*.js` | 29.41KB | EVM 业务壳；确认进入开放 EVM 网络后动态加载，语言选择组件已上移 shared |
 | `assets/SolanaShellEntry-*.js` | 9.02KB | Solana runtime 前置入口；只在进入 Solana 网络后加载浏览器端 `Buffer` shim，再继续动态加载真实 SolanaShell，避免 Vite dev externalize Node builtin 导致 UI 打不开 |
-| `assets/SolanaShell-*.js` | 73.79KB | Solana 业务壳；确认进入 Solana 网络后经 SolanaShellEntry 动态加载，包含 Solana SDK/runtime、muskcloud quote/swap、Solana token/risk/wrap/history、GoPlus Solana risk 和 Solana adapter，不进入 App 首屏 chunk |
+| `assets/SolanaShell-*.js` | 73.84KB | Solana 业务壳；确认进入 Solana 网络后经 SolanaShellEntry 动态加载，包含 Solana SDK/runtime、muskcloud quote/swap、Solana token/risk/wrap/history、GoPlus Solana risk 和 Solana adapter，不进入 App 首屏 chunk |
 | `assets/NetworkDialog-*.js` | 0.34KB | EVM 内部切网 wrapper，复用 shared `NetworkSelectionDialog`，展示开放 EVM 项和 Solana 入口 |
 | `assets/evm-viem-*.js` | 88.01KB | viem 运行时 chunk；不进入首屏 App chunk |
 | `assets/evm-runtime-*.js` | 4.65KB | EVM 钱包恢复、RPC selection、交易历史等 runtime 入口；进入 EVM 后按需加载 |

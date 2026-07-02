@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { NAV_ROUTES, type AppRoute } from '../../app/routes';
 import { getSelectableNetworks, type SelectableNetwork } from '../../config/networks';
 import { t, type Locale, getStoredLocale, setLocale } from '../../shared/i18n';
@@ -65,6 +65,7 @@ export function SolanaShell(props: SolanaShellProps) {
   const [providers, setProviders] = useState<SolanaWalletProviderInfo[]>(() => detectSolanaProviders());
   const [txNotifications, setTxNotifications] = useState<TxNotificationView[]>([]);
   const [tradeRecords, setTradeRecords] = useState<SolanaTradeRecord[]>([]);
+  const manualDisconnectRef = useRef(false);
   const connection = useMemo(() => createSolanaConnection(), []);
 
   useEffect(() => {
@@ -89,6 +90,7 @@ export function SolanaShell(props: SolanaShellProps) {
   const selectWallet = async (option: WalletOptionView) => {
     const provider = providers.find((item) => item.id === option.id);
     if (!provider) return;
+    manualDisconnectRef.current = false;
     const nextWallet = await connectSolanaWallet(provider);
     storeSolanaWalletId(provider.id);
     setWallet(nextWallet);
@@ -96,6 +98,7 @@ export function SolanaShell(props: SolanaShellProps) {
   };
 
   const disconnect = () => {
+    manualDisconnectRef.current = true;
     clearStoredSolanaWalletId();
     if (wallet) void disconnectSolanaWallet(wallet.provider);
     setWallet(undefined);
@@ -214,6 +217,7 @@ export function SolanaShell(props: SolanaShellProps) {
   useEffect(() => {
     if (!wallet?.provider.on) return;
     const onConnect = (publicKey?: unknown) => {
+      if (manualDisconnectRef.current) return;
       const address = publicKey && typeof publicKey === 'object' && 'toBase58' in publicKey ? publicKey : wallet.provider.publicKey;
       if (!address) return;
       void restoreSolanaWallet({
@@ -232,6 +236,7 @@ export function SolanaShell(props: SolanaShellProps) {
       setTradeRecords([]);
     };
     const onAccountChanged = () => {
+      if (manualDisconnectRef.current) return;
       void restoreSolanaWallet({
         id: providers.find((provider) => provider.provider === wallet.provider)?.id ?? 'injected',
         label: wallet.providerLabel,

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SolanaShell } from '../../src/ecosystems/solana/SolanaShell';
+import { getStoredSolanaWalletId } from '../../src/ecosystems/solana/domains/wallet-persistence';
 
 const publicKey = { toBase58: () => '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgZGH' };
 
@@ -48,5 +49,47 @@ describe('SolanaShell', () => {
     expect(within(detailsDialog).getByText('7xKX...gZGH')).toBeTruthy();
     expect(within(detailsDialog).getByText('Solana')).toBeTruthy();
     expect(within(detailsDialog).getByRole('button', { name: /Disconnect wallet|断开钱包/ })).toBeTruthy();
+  });
+
+  it('does not reconnect from wallet events after an explicit disconnect', async () => {
+    const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
+    const provider = (window as unknown as {
+      solana: {
+        disconnect: ReturnType<typeof vi.fn>;
+        on: ReturnType<typeof vi.fn>;
+        removeListener: ReturnType<typeof vi.fn>;
+      };
+    }).solana;
+    const emit = (event: string, ...args: unknown[]) => {
+      listeners.get(event)?.forEach((listener) => listener(...args));
+    };
+    provider.on = vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+      const eventListeners = listeners.get(event) ?? new Set();
+      eventListeners.add(listener);
+      listeners.set(event, eventListeners);
+    });
+    provider.removeListener = vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+      listeners.get(event)?.delete(listener);
+    });
+    provider.disconnect = vi.fn(() => {
+      emit('accountChanged', publicKey);
+      emit('connect', publicKey);
+    });
+
+    render(<SolanaShell />);
+
+    fireEvent.click(screen.getByRole('button', { name: '连接钱包' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Phantom/ }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '7xKX...gZGH' })).toBeTruthy());
+    await waitFor(() => expect(provider.on).toHaveBeenCalledWith('accountChanged', expect.any(Function)));
+    fireEvent.click(screen.getByRole('button', { name: '7xKX...gZGH' }));
+    const detailsDialog = await screen.findByRole('dialog', { name: /Wallet details|钱包详情/ });
+    fireEvent.click(within(detailsDialog).getByRole('button', { name: /Disconnect wallet|断开钱包/ }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '连接钱包' })).toBeTruthy());
+    expect(screen.queryByRole('button', { name: '7xKX...gZGH' })).toBeNull();
+    expect(getStoredSolanaWalletId()).toBeUndefined();
+    expect(provider.disconnect).toHaveBeenCalled();
   });
 });
