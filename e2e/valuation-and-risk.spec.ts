@@ -1,8 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { mockGeckoTerminal } from './mocks/geckoterminal';
 import { mockRouteFi } from './mocks/routefi';
+import { installMockWallet } from './mocks/wallet';
 
 test('valuation panel renders third-party price data', async ({ page }) => {
+  await installMockWallet(page, { mockRpc: false });
   await mockRouteFi(page);
   await mockGeckoTerminal(page);
 

@@ -8,6 +8,8 @@ import {
   mockSolanaSwapApis,
 } from './mocks/solana-wallet';
 
+test.use({ locale: 'en-US' });
+
 test('solana swap reuses the shared swap UI and completes a mocked transaction', async ({ page }) => {
   const quoteUrls: string[] = [];
   const geckoUrls: string[] = [];
@@ -66,7 +68,7 @@ test('solana swap reuses the shared swap UI and completes a mocked transaction',
   await expect.poll(() => geckoUrls.some((url) => url.includes('/networks/solana/'))).toBe(true);
   await page.keyboard.press('Escape');
 
-  await page.locator('.token-select-button').first().click();
+  await page.locator('.token-button').first().click();
   const tokenDialog = page.getByRole('dialog', { name: 'Select pay token' });
   await expect(tokenDialog).toContainText('Common Tokens');
   await expect(tokenDialog.getByRole('button', { name: 'Manage Tokens' })).toBeVisible();

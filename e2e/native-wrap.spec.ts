@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mockGeckoTerminal } from './mocks/geckoterminal';
 import { mockGoPlus } from './mocks/goplus';
+import { mockBscRpc } from './mocks/bsc-rpc';
 import { connectMockWallet, getMockWalletTransactions, installMockWallet } from './mocks/wallet';
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
@@ -19,7 +20,8 @@ async function presetPair(page: Page, tokenIn: string, tokenOut: string) {
 }
 
 async function setupNativeWrapPage(page: Page, tokenIn: string, tokenOut: string) {
-  await installMockWallet(page);
+  await installMockWallet(page, { mockRpc: false });
+  await mockBscRpc(page);
   await presetPair(page, tokenIn, tokenOut);
   await mockGeckoTerminal(page);
   await mockGoPlus(page);
@@ -29,6 +31,8 @@ async function setupNativeWrapPage(page: Page, tokenIn: string, tokenOut: string
 test('user can wrap BNB into WBNB without RouteFi', async ({ page }) => {
   await setupNativeWrapPage(page, ZERO_ADDRESS, WBNB);
 
+  await expect(page.locator('.token-button').first()).toContainText('BNB');
+  await expect(page.locator('.token-button').nth(1)).toContainText('WBNB');
   await page.getByLabel('支付').fill('1');
   await expect(page.getByLabel('接收')).toHaveValue('1');
   await expect(page.locator('.route-hop-badge')).toHaveCount(0);
@@ -47,6 +51,8 @@ test('user can wrap BNB into WBNB without RouteFi', async ({ page }) => {
 test('user can unwrap WBNB into BNB without RouteFi', async ({ page }) => {
   await setupNativeWrapPage(page, WBNB, ZERO_ADDRESS);
 
+  await expect(page.locator('.token-button').first()).toContainText('WBNB');
+  await expect(page.locator('.token-button').nth(1)).toContainText('BNB');
   await page.getByLabel('支付').fill('2');
   await expect(page.getByLabel('接收')).toHaveValue('2');
   await connectMockWallet(page);

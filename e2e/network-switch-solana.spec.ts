@@ -3,6 +3,8 @@ import { mockRouteFi } from './mocks/routefi';
 import { installMockSolanaWallet } from './mocks/solana-wallet';
 import { installMockWallet } from './mocks/wallet';
 
+test.use({ locale: 'en-US' });
+
 test('switching from the EVM network selector opens the Solana swap shell', async ({ page }) => {
   await installMockWallet(page, { mockRpc: false });
   await installMockSolanaWallet(page);

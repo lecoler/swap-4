@@ -680,7 +680,7 @@ export function SwapPage(props: SwapPageProps) {
       window.clearTimeout(timeout);
       if (pendingSwapRefreshRunKeyRef.current === quoteKey) pendingSwapRefreshRunKeyRef.current = '';
     };
-  }, [chainId, tokenIn, tokenOut, activeAmount, editedSide, effectiveSlippageBps, internalModeKind]);
+  }, [chainId, tokenIn, tokenOut, activeAmount, editedSide, effectiveSlippageBps, internalModeKind, activeSwapMode]);
 
   const { submit } = useSwapSubmit({
     batchGasSavingEnabled: batchSettings.gasSavingEnabled,
@@ -817,7 +817,26 @@ export function SwapPage(props: SwapPageProps) {
   };
 
   const applyLocalEstimate = (side: EditedSide, value: string) => {
-    if (!tokenIn || !tokenOut || !quoteRate) {
+    if (!tokenIn || !tokenOut) {
+      setEstimatedQuoteActive(false);
+      if (side === 'pay') setReceiveAmount('');
+      else setPayAmount('');
+      return;
+    }
+    const nativePair = getNativeWrapPair(chainId, tokenIn, tokenOut);
+    if (nativePair) {
+      setEstimatedQuoteActive(false);
+      if (!value || Number(value) <= 0) {
+        if (side === 'pay') setReceiveAmount('');
+        else setPayAmount('');
+        return;
+      }
+      if (side === 'pay') setReceiveAmount(limitDecimalPlaces(value, tokenOut.decimals));
+      else setPayAmount(limitDecimalPlaces(value, tokenIn.decimals));
+      setStatus('previewLoading');
+      return;
+    }
+    if (!quoteRate) {
       setEstimatedQuoteActive(false);
       if (side === 'pay') setReceiveAmount('');
       else setPayAmount('');

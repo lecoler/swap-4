@@ -1,12 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { mockRouteFi } from './mocks/routefi';
+import { installMockWallet } from './mocks/wallet';
 
 test('custom token management entry points are available', async ({ page }) => {
+  await installMockWallet(page);
   await mockRouteFi(page);
 
   await page.goto('/');
-  await expect(page).toHaveTitle('W');
-  await expect(page.getByRole('link', { name: 'W' })).toBeVisible();
+  await expect(page).toHaveTitle('MuskSwap');
+  await expect(page.getByRole('link', { name: 'MuskSwap' })).toBeVisible();
   await page.locator('.token-button').nth(1).click();
   await page.getByRole('button', { name: '管理代币' }).click();
 
@@ -17,10 +19,11 @@ test('custom token management entry points are available', async ({ page }) => {
 });
 
 test('custom token management can copy compact address and clear all tokens', async ({ page }) => {
+  await installMockWallet(page);
   await mockRouteFi(page);
   await page.addInitScript(() => {
     localStorage.setItem(
-      'routefi.customTokens.v1',
+      'w.customTokens.v1',
       JSON.stringify({
         56: [
           {

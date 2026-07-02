@@ -117,10 +117,11 @@ export async function installMultiWallet(page: Page) {
       removeListener: () => undefined,
     });
     Object.defineProperty(window, 'ethereum', {
-      value: {
-        request: async () => '0x38',
-        providers: [makeProvider('isMetaMask'), makeProvider('isOkxWallet')],
-      },
+      value: makeProvider('isMetaMask'),
+      configurable: true,
+    });
+    Object.defineProperty(window, 'okxwallet', {
+      value: makeProvider('isOkxWallet'),
       configurable: true,
     });
   });
