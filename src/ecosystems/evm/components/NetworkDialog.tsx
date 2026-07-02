@@ -1,5 +1,5 @@
 import type { AppChain } from '../config/chains';
-import { getSelectableEvmNetworks, type SelectableEvmNetwork } from '../../../config/networks';
+import { getSelectableNetworks, type SelectableNetwork } from '../../../config/networks';
 import { NetworkSelectionDialog } from '../../../shared/components/NetworkSelectionDialog';
 import { t } from '../../../shared/i18n';
 
@@ -8,17 +8,15 @@ interface NetworkDialogProps {
   chains: AppChain[];
   chainId: number;
   onClose: () => void;
-  onSelect: (chainId: number) => void;
+  onSelect: (network: SelectableNetwork) => void;
 }
 
 export function NetworkDialog(props: NetworkDialogProps) {
   const chainsById = new Map(props.chains.map((chain) => [chain.id, chain]));
-  const visibleNetworks = getSelectableEvmNetworks().filter((network) => chainsById.has(network.chainId));
-  const selected = visibleNetworks.find((network) => network.chainId === props.chainId);
-
-  const selectNetwork = (network: SelectableEvmNetwork) => {
-    props.onSelect(network.chainId);
-  };
+  const visibleNetworks = getSelectableNetworks().filter(
+    (network) => network.networkKind === 'solana' || chainsById.has(network.chainId),
+  );
+  const selected = visibleNetworks.find((network) => network.networkKind === 'evm' && network.chainId === props.chainId);
 
   return (
     <NetworkSelectionDialog
@@ -27,9 +25,7 @@ export function NetworkDialog(props: NetworkDialogProps) {
       selectedKey={selected?.key}
       selectedLabel={t('Current network')}
       onClose={props.onClose}
-      onSelect={(network) => {
-        if (network.networkKind === 'evm') selectNetwork(network);
-      }}
+      onSelect={props.onSelect}
     />
   );
 }

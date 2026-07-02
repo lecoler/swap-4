@@ -47,7 +47,7 @@ describe('AppShell network selection', () => {
     });
   });
 
-  it('temporarily exposes only BSC in the network selector', async () => {
+  it('exposes BSC and Solana in the EVM network selector', async () => {
     storeWalletId('metamask');
     const request = vi.fn(async ({ method }) => {
       if (method === 'eth_chainId') return '0x38';
@@ -66,7 +66,27 @@ describe('AppShell network selection', () => {
     fireEvent.click(screen.getByRole('button', { name: '选择网络' }));
 
     expect(await screen.findByRole('button', { name: /BSC/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Solana/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /BASE/ })).toBeNull();
+  });
+
+  it('can switch from the EVM network selector to the Solana placeholder route', async () => {
+    const request = vi.fn(async ({ method }) => {
+      if (method === 'eth_chainId') return '0x38';
+      return null;
+    }) as Eip1193Provider['request'];
+    installEthereumProvider(request, {
+      chainId: '0x38',
+    });
+
+    render(<AppShell />);
+
+    expect(await screen.findByLabelText('swap-page')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '选择网络' }));
+    const dialog = await screen.findByRole('dialog', { name: /Select network|选择网络/ });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Solana/ }));
+
+    expect(await screen.findByRole('heading', { name: /Solana is not supported yet|暂不支持 Solana/ })).toBeTruthy();
   });
 
   it('does not restore a disabled wallet chain on first launch', async () => {

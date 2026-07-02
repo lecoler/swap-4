@@ -46,10 +46,11 @@ export function NetworkSelectionDialog(props: NetworkSelectionDialogProps) {
                     : 'Solana'}
                 </span>
               </span>
-              <span class="network-selection-trailing">
-                {selected && props.selectedLabel ? <span class="status-pill">{props.selectedLabel}</span> : null}
-                <span class="chevron-icon" aria-hidden="true" />
-              </span>
+              {selected && props.selectedLabel ? (
+                <span class="network-selection-trailing">
+                  <span class="status-pill">{props.selectedLabel}</span>
+                </span>
+              ) : null}
             </button>
           );
         })}

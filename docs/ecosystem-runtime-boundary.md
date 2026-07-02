@@ -22,7 +22,7 @@
 - 无已保存 EVM 钱包且无可读注入网络时，渲染“请用 DApp 浏览器访问”。
 - Solana 注入只检测 `window.solana`、`window.phantom?.solana`、`window.backpack`、`window.solflare` 等对象，不连接、不请求账户。
 - EVM 注入只读取公开 `chainId` 或无授权 `eth_chainId`，不请求账户。
-- 当前全局网络选择配置只开放 BSC EVM 和 Solana 类型入口；Solana 仍进入暂不支持提示。探测到未在全局配置开放的 EVM 链时，App 层直接显示不支持提示，不加载 EVM runtime，也不启动 BSC RPC。
+- 当前全局网络选择配置只开放 BSC EVM 和 Solana 类型入口；Solana 仍进入暂不支持提示，且 EVM 内部网络弹层也展示 Solana 入口并交回 App 层切换。探测到未在全局配置开放的 EVM 链时，App 层直接显示不支持提示，不加载 EVM runtime，也不启动 BSC RPC。
 
 ## 防回流检查
 

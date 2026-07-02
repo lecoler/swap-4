@@ -146,14 +146,14 @@
 | `TokenAvatar` | `src/components/TokenAvatar.tsx` | 代币头像、默认头像、链徽展示 | `TokenSelector`、`ManageTokensDialog`、`TokenRiskDialog`、`LiquidityPage` |
 | `TokenSelector` | `src/components/TokenSelector.tsx` | 代币搜索、常用代币、导入代币、余额排序 | `SwapPage`、`LiquidityPage` |
 | `BaseDialog` | `src/shared/components/BaseDialog.tsx` | 跨生态弹层基础壳，包括标题、关闭、遮罩、Escape 和焦点恢复 | `TokenSelector`、`WalletDialog`、`NetworkSelectionDialog`、`TradeHistoryDialog` |
-| `NetworkSelectionDialog` | `src/shared/components/NetworkSelectionDialog.tsx` | 链无关的全局网络选择展示组件，列表来自 `src/config/networks.ts`，由调用方适配选择后的生态/链行为 | `NetworkPendingShell`、EVM `NetworkDialog`；后续 Solana 内部切网继续复用 |
+| `NetworkSelectionDialog` | `src/shared/components/NetworkSelectionDialog.tsx` | 链无关的全局网络选择展示组件，列表来自 `src/config/networks.ts`，移动端按底部全宽 sheet 展示，列表项不显示右侧箭头，由调用方适配选择后的生态/链行为 | `NetworkPendingShell`、EVM `NetworkDialog`；后续 Solana 内部切网继续复用 |
 | `Tooltip` | `src/components/Tooltip.tsx` | 问号说明、字段解释等轻弹层；使用 body portal 避免被弹层裁剪，PC 悬浮/聚焦显示，移动端按住显示松开隐藏；字符串内容会按中文句号自动分行 | `SwapSettingsDialog`、`TokenRiskDialog` |
 | `HelpCircleIcon` | `src/components/HelpCircleIcon.tsx` | MuskSwap 风格圆形问号说明图标，使用 `currentColor` 适配主题 | `SwapSettingsDialog`、`TokenRiskDialog` |
 | `ErrorBanner` | `src/components/ErrorBanner.tsx` | 页面或面板内错误提示；普通兑换询价阻断错误由 `SwapPanel` 主按钮承载，避免重复展示 | `SwapPanel`、`LiquidityPage` |
 | `LoadingInline` | `src/components/LoadingInline.tsx` | 行内加载状态 | `Button`、`TokenSelector`、`LiquidityPage` |
 | `CopyIconButton` | `src/components/CopyIconButton.tsx` | 复制地址、hash 或文本；复制成功后在图标上方显示“已复制”轻弹层 | `TokenAddressLine`、`WalletDetailsDialog`、`TradeHistoryDialog`、`TokenRiskDialog`、`TxToast` |
 | `TokenAddressLine` | `src/components/TokenAddressLine.tsx` | 代币地址展示和复制 | `TokenSelector`、`ManageTokensDialog` |
-| `NetworkDialog` | `src/ecosystems/evm/components/NetworkDialog.tsx` | EVM 内部网络选择 wrapper；过滤 `src/config/networks.ts` 的 EVM 项并复用 shared `NetworkSelectionDialog` | `EvmShell` |
+| `NetworkDialog` | `src/ecosystems/evm/components/NetworkDialog.tsx` | EVM 内部网络选择 wrapper；复用 shared `NetworkSelectionDialog`，展示开放 EVM 项和 Solana 入口，EVM 项切链，Solana 项交回 App 层切到 Solana 占位状态 | `EvmShell` |
 | `WalletDialog` | `src/components/WalletDialog.tsx` | 钱包连接入口 | `AppShell` |
 | `WalletDetailsDialog` | `src/components/WalletDetailsDialog.tsx` | 当前钱包地址、网络和断开连接 | `AppShell` |
 | `ManageTokensDialog` | `src/components/ManageTokensDialog.tsx` | 自定义代币管理 | `SwapPage` |

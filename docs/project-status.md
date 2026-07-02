@@ -24,7 +24,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 国际化 | 已改为英文展示文案即 key；`en-US` 不维护语言包，`zh-CN` / `zh-TW` 通过 dynamic import 在首屏稳定/空闲后加载；首次启动无 `w.locale` 缓存时读取 `navigator.language`，不支持的语言进入 key-only 英文显示并不加载额外语言包 |
 | 主题 | 已实现白天/暗夜切换，默认白天，不跟随系统 |
 | 钱包连接 | 已实现注入钱包连接、刷新恢复、断开钱包、网络切换；当前仅 BSC 会同步为项目链，钱包在其他已配置链时显示网络不一致；钱包发现按 EIP-6963 / EIP-1193 和官方 namespace 接入，Binance App DApp Browser 使用 `window.binancew3w.ethereum`，不保留官方文档无法证明的旧 namespace |
-| 网络选择 | 已将首屏网络选择改为极简真实 Header（品牌、“请选择”网络按钮、shared `SelectControl` 语言入口）+ 低强度整卡高斯模糊的 Swap 预览；“选择网络”弹层默认打开、可关闭，并可通过 Header 网络按钮重新打开；shared `NetworkSelectionDialog` 同时服务 App pending、EVM 内部切网和后续 Solana 切网，全局网络选择配置位于 `src/config/networks.ts`，当前展示 BSC EVM 与 Solana 类型入口；其他已配置 EVM 网络保留在运行时链详情中但不进入全局选择配置，后续恢复见 `docs/todo.md` |
+| 网络选择 | 已将首屏网络选择改为极简真实 Header（品牌、“请选择”网络按钮、shared `SelectControl` 语言入口）+ 低强度整卡高斯模糊的 Swap 预览；“选择网络”弹层默认打开、可关闭，并可通过 Header 网络按钮重新打开；shared `NetworkSelectionDialog` 同时服务 App pending、EVM 内部切网和后续 Solana 切网，移动端为底部全宽 sheet，列表项不显示右侧箭头；全局网络选择配置位于 `src/config/networks.ts`，当前展示 BSC EVM 与 Solana 类型入口，EVM 内部弹层选择 Solana 会切到 Solana 占位状态；其他已配置 EVM 网络保留在运行时链详情中但不进入全局选择配置，后续恢复见 `docs/todo.md` |
 | 选择代币 | 已实现 Pancake 风格弹层、常用代币、搜索、导入、管理代币 |
 | 代币头像 | 已实现统一 `TokenAvatar`，支持默认头像和链徽 |
 | 余额读取 | 已实现 native/ERC20 余额读取、Multicall3 批量读取、余额排序 |
@@ -68,7 +68,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | --- | --- |
 | JSON token list 接入 | 待执行；使用项目自有静态 `/token-list/manifest.json` 和链级 hash payload，只接收当前 `Token` 模型字段，按需刷新并使用 `w.tokenList.*` 缓存，详见 `docs/plans/2026-06-30-w-json-token-list.md` |
 | 首页 SEO 基础接入 | 待正式 HTTPS 域名确定后执行；只做 MuskSwap 英文单版本、官网根路径 canonical、首页-only sitemap、robots 和品牌级结构化数据，详见 `docs/plans/2026-06-30-w-homepage-seo-baseline.md` 与 `docs/todo.md` |
-| 多链网络选择恢复 | 当前全局网络选择配置只开放 BSC EVM，后续恢复 Ethereum/Base/XLayer 等入口前需确认 RouteFi 或对应 source 可用性，并统一扩展 `src/config/networks.ts` |
+| 多链网络选择恢复 | 当前全局网络选择配置只开放 BSC EVM 与 Solana 占位入口，后续恢复 Ethereum/Base/XLayer 等入口前需确认 RouteFi 或对应 source 可用性，并统一扩展 `src/config/networks.ts` |
 | 默认交易速度链级配置 | 当前已落统一 fallback 档位，后续补不同链最低/标准/快速/即时建议值，详见 `docs/todo.md` |
 
 ## 文档保留规则

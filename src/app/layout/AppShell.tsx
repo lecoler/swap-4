@@ -133,7 +133,9 @@ export function AppShell() {
     void loadLocaleMessages(nextLocale).then(() => setLocaleRevision((value) => value + 1));
   };
 
-  if (mode === 'evm') return EvmShell ? <EvmShell initialChainId={initialEvmChainId} /> : <SwapLoadingPreview />;
+  if (mode === 'evm') {
+    return EvmShell ? <EvmShell initialChainId={initialEvmChainId} onSelectNetwork={chooseNetwork} /> : <SwapLoadingPreview />;
+  }
   if (mode === 'evm-unsupported') return <UnsupportedEvmNetworkState />;
   if (mode === 'solana') return SolanaUnsupportedState ? <SolanaUnsupportedState /> : <SwapLoadingPreview />;
   if (mode === 'choose') {

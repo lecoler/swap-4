@@ -15,6 +15,7 @@ import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../../shared/scheduler/idle-timi
 import { useLazyComponent } from './hooks/useLazyComponent';
 import { useTxNotifications } from './domains/tx/use-tx-notifications';
 import { AppHeader } from './layout/AppHeader';
+import type { SelectableNetwork } from '../../config/networks';
 
 const loadLiquidityPage = () => import('./pages/liquidity/LiquidityPage').then((module) => module.LiquidityPage);
 const loadNetworkDialog = () => import('./components/NetworkDialog').then((module) => module.NetworkDialog);
@@ -31,6 +32,7 @@ const SELECTABLE_CHAINS = getSelectableChains(SUPPORTED_CHAINS);
 
 interface EvmShellProps {
   initialChainId?: number;
+  onSelectNetwork?: (network: SelectableNetwork) => void;
 }
 
 function resolveInitialChainId(initialChainId: number | undefined): number {
@@ -263,6 +265,15 @@ export function EvmShell(props: EvmShellProps) {
       });
   };
 
+  const changeNetwork = (network: SelectableNetwork) => {
+    if (network.networkKind === 'evm') {
+      changeChain(network.chainId);
+      return;
+    }
+    setNetworkOpen(false);
+    props.onSelectNetwork?.(network);
+  };
+
   const recordTrade = (record: TradeRecord) => {
     void loadTradeHistoryRuntime().then((runtime) => {
       setTradeRecords(runtime.saveTradeRecord(record));
@@ -340,7 +351,7 @@ export function EvmShell(props: EvmShellProps) {
           chains={SELECTABLE_CHAINS}
           chainId={chainId}
           onClose={() => setNetworkOpen(false)}
-          onSelect={changeChain}
+          onSelect={changeNetwork}
         />
       ) : null}
       {WalletDialog ? (

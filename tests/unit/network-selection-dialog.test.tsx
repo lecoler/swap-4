@@ -17,6 +17,7 @@ describe('NetworkSelectionDialog', () => {
 
     expect(screen.getByRole('dialog', { name: /Select network|选择网络/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Solana/ })).toBeTruthy();
+    expect(document.querySelector('.network-selection-list .chevron-icon')).toBeNull();
     expect(onSelect).toHaveBeenCalledWith(networks[0]);
   });
 
