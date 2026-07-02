@@ -27,11 +27,15 @@
 - 首屏 runtime 检查脚本需要补 Solana forbidden markers，确保 `@solana/web3.js`、`node.muskcloud.club/sol`、`solQuote`、`solSwap` 不进入 App 首屏 chunk。
 - 浏览器端不要假设 Node `Buffer` 全局存在；`VersionedTransaction.deserialize` 的 base64 解码应使用显式依赖或浏览器 `atob` 转 `Uint8Array`，并用 Vite build 验证不引入首屏 polyfill。
 - `solSwap` 返回的是待用户签名的外部序列化交易；提交前必须做轻量交易体校验，至少确认用户 public key 是签名者/fee payer、quote input/output mint 与当前表单一致、`feeAccount` 只命中静态白名单、没有额外用户签名者，再交给钱包签名，避免盲签。
-- `signAndSendTransaction` 不同钱包返回值可能是 string 或 `{ signature }`；`sendSolanaTransaction` 必须统一归一化 signature，并在成功后用 `connection.confirmTransaction` 或当前 blockhash strategy 做确认/失败提示。
+- `signAndSendTransaction` 不同钱包返回值可能是 string 或 `{ signature }`；`sendSolanaTransaction` 必须统一归一化 signature，并在成功后用匹配交易 blockhash 的确认策略、signature status 轮询或 legacy confirm 做确认/失败提示。
+- 外部 `solSwap` 交易确认不能把已提交 signature 和“重新获取的最新 blockhash”强行配对；若 swap API / 解码交易不能提供与交易 `recentBlockhash` 匹配的 `lastValidBlockHeight`，确认逻辑必须退回到 `getSignatureStatuses` 轮询或 legacy `confirmTransaction(signature)`，避免使用错误 blockhash 造成假失败/假成功。
+- Versioned transaction 可能使用 Address Lookup Table；交易体校验若需要检查 fee account、program id、账户集合或额外签名者，必须先解析 `message.addressTableLookups` 并用 `message.getAccountKeys({ addressLookupTableAccounts })` 获取完整账户集合。无法解析 lookup table 时，不得声称完成 fee account/账户白名单校验。
 - Token2022 fee 处理需要在 quote 前优先识别 owner；若只能在 swap 前识别出 Token2022，必须重新获取不带 `platformFeeBps` 的 quote，避免 quote 与 swap body 金额不一致。
 - `SOL_NATIVE_TOKEN_ID` 是原生 SOL UI sentinel，不是可发送给 SPL Token / metadata / ATA API 的真实 mint；所有 RPC、quote、swap、balance 和风险入口必须先转换为 `WSOL_MINT` 或走 native SOL 分支。
 - SPL 余额和 ATA 读取不能默认只用 Token Program；实现需先读取 mint owner 或同时覆盖 Token Program / Token2022 Program，否则 Token2022 余额、ATA 和 feeAccount 判断会分叉。
 - SOL/wSOL wrap 交易必须补齐 `feePayer`、recent blockhash 和确认流程；unwrap 当前计划是关闭 WSOL ATA，因此 UI 只能做“全部 unwrap”，不能让用户误以为支持部分 unwrap。
+- Solana 风险双来源请求必须加 TTL cache 和同 mint in-flight 去重；不要在两个金额框、TokenSelector 导入预览和风险弹层之间重复打 RugCheck / muskcloud 请求。
+- Solana 交易通知和历史不能直接复用 EVM `txHash: 0x...` 类型；若复用现有通知/历史 UI，必须先抽到 shared tx 模块并把交易标识泛化为 `txId/signature`，再由 EVM/Solana adapter 填充浏览器链接。
 
 ## UI Reuse Contract
 
@@ -291,7 +295,9 @@ POST `https://node.muskcloud.club/solSwap`:
   - If provider has `signAndSendTransaction`, use it.
   - Else if provider has `signTransaction`, send via `connection.sendRawTransaction`.
   - Normalize wallet results from either `string` or `{ signature: string }` to a signature string.
-  - Confirm submitted signatures with the latest blockhash strategy when available, and surface confirmation failure separately from user rejection.
+  - Confirm submitted signatures with the matching blockhash strategy only when the transaction's `recentBlockhash` and matching `lastValidBlockHeight` are available.
+  - For externally serialized swap transactions where the matching `lastValidBlockHeight` is unavailable, use `getSignatureStatuses` polling or legacy `confirmTransaction(signature)` instead of pairing the signature with a newly fetched blockhash.
+  - Surface confirmation failure separately from user rejection.
   - Throw user-facing error if neither exists.
 
 **Tests:**
@@ -302,6 +308,7 @@ POST `https://node.muskcloud.club/solSwap`:
 - send path chooses `signAndSendTransaction` before `signTransaction`.
 - send path normalizes string and object signature return values.
 - confirmation failure produces a normalized error without marking the swap as successful.
+- external swap confirmation does not use a newly fetched blockhash for an older serialized transaction.
 
 ## Task 4: Add Solana Client, Tokens, Metadata, And Balances
 
@@ -391,6 +398,7 @@ POST `https://node.muskcloud.club/solSwap`:
 
 - Export:
   - `isSolanaToken2022(connection, inputMint, outputMint): Promise<boolean>`
+  - `loadSolanaAddressLookupTables(connection, transaction): Promise<AddressLookupTableAccount[]>`
   - `buildSolanaSwapBody(params): Record<string, unknown>`
   - `decodeSolanaSwapTransaction(base64): VersionedTransaction`
   - `verifySolanaSwapTransaction(transaction, expected): void`
@@ -405,7 +413,9 @@ POST `https://node.muskcloud.club/solSwap`:
   - POSTs to `SOLANA_SWAP_URL`.
   - Throws on `simulationError`.
   - Deserializes `swapTransaction` with a browser-safe base64 decoder that returns `Uint8Array`; do not rely on a global Node `Buffer`.
+  - Loads Address Lookup Tables for v0 transactions before account verification.
   - Verifies the transaction before wallet signing: current wallet must be a required signer, the expected fee payer / account keys must match the quote context as far as the serialized message allows, and any platform fee account must be in `SOLANA_FEE_ACCOUNTS_BY_MINT`.
+  - Rejects or surfaces a blocking verification error if lookup tables required for account validation cannot be loaded.
   - Sends through `sendSolanaTransaction`.
 
 **Tests:**
@@ -416,6 +426,8 @@ POST `https://node.muskcloud.club/solSwap`:
 - Simulation error becomes user-facing error.
 - Browser-safe base64 decoder works when `globalThis.Buffer` is undefined.
 - Transaction verification rejects wrong signer or unknown fee account.
+- Transaction verification covers account keys loaded from Address Lookup Tables.
+- Transaction verification fails closed when required lookup tables cannot be resolved.
 - Versioned transaction is passed to wallet send function.
 
 ## Task 7: Add SOL/wSOL Wrap Runtime
@@ -455,6 +467,7 @@ POST `https://node.muskcloud.club/solSwap`:
 **Files:**
 
 - Create: `src/ecosystems/solana/domains/risk.ts`
+- Create: `src/ecosystems/solana/domains/risk-cache.ts`
 - Test: `tests/unit/solana-risk.test.ts`
 
 **Implementation:**
@@ -464,6 +477,7 @@ POST `https://node.muskcloud.club/solSwap`:
   - `fetchSolanaTokenRiskComparison(mint, fetcher = fetch)`
   - `summarizeSolanaRiskSource(report)`
   - `summarizeSolanaRiskComparison(comparison)`
+- `risk-cache.ts` exports Solana risk TTL cache and same-mint in-flight dedupe helpers, modeled after the EVM risk cache but keyed by Solana mint and source set.
 - Request both sources independently with `Promise.allSettled`:
   - RugCheck: `https://api.rugcheck.xyz/v1/tokens/${mint}/report`
   - muskcloud: `https://app.muskcloud.club/swap/tokenSolanaSecurity2?contractAddresses=${mint}`
@@ -485,6 +499,7 @@ POST `https://node.muskcloud.club/solSwap`:
 - Derive the combined risk badge from the highest severity across successful sources; if both fail, use unknown.
 - Skip `SOL_NATIVE_TOKEN_ID` and native SOL; do not call risk APIs with the native UI sentinel.
 - Do not implement EVM-style buy/sell/transfer tax simulation for Solana. Token2022 transfer fee is the only v1 fee-like Solana signal and must be displayed separately from EVM tax wording.
+- TokenSelector import preview, amount field risk badge and risk dialog must share the same cache/in-flight request for a mint.
 
 **Tests:**
 
@@ -494,6 +509,7 @@ POST `https://node.muskcloud.club/solSwap`:
 - muskcloud failure still returns the RugCheck source report if RugCheck succeeds.
 - Both failures produce an unknown combined summary and per-source errors.
 - Transfer fee config is normalized.
+- Risk cache dedupes concurrent same-mint requests and expires by TTL.
 - Native SOL is skipped.
 - Source and combined risk level mapping handles danger/warn/empty/failed payloads.
 
@@ -508,6 +524,8 @@ POST `https://node.muskcloud.club/solSwap`:
 - Create: `src/shared/components/swap/SwapSettingsDialogView.tsx`
 - Create: `src/shared/components/swap/TokenRiskComparisonDialogView.tsx`
 - Create: `src/shared/components/swap/types.ts`
+- Create or modify: `src/shared/tx/tx-notifications.ts`
+- Create or modify: `src/shared/tx/trade-history.ts`
 - Modify: `src/ecosystems/evm/features/swap/components/SwapPanel.tsx`
 - Modify: `src/ecosystems/evm/components/AmountBox.tsx`
 - Modify: `src/ecosystems/evm/components/TokenSelector.tsx`
@@ -531,10 +549,16 @@ POST `https://node.muskcloud.club/solSwap`:
   - EVM components become thin adapters over shared views where practical; keep EVM behavior unchanged.
   - Solana components become thin adapters over shared views and Solana domain state.
   - Risk UI follows the existing EVM pattern: amount field shows a compact risk badge, clicking it opens a detailed risk dialog. Solana dialog uses the shared `TokenRiskComparisonDialogView` to show RugCheck and `tokenSolanaSecurity2` side by side.
+- Shared tx notification/history extraction:
+  - If Solana v1 shows tx toast/history, move the chain-neutral notification/history store to `src/shared/tx/**` or create equivalent Solana-owned modules.
+  - Shared tx records must use `txId: string` / `explorerUrl?: string` instead of EVM-only ``txHash: `0x${string}```.
+  - EVM adapter keeps current EVM behavior and maps `0x` hash to `txId`.
+  - Solana adapter maps Solana signature to `txId` and builds Solscan URL with `SOLANA_EXPLORER_URL`.
 - `SolanaShell`:
   - Creates connection.
   - Detects provider.
   - Holds wallet/account state.
+  - Uses shared transaction notification/history primitives only after they are generalized to non-`0x` transaction ids; otherwise keeps Solana-specific notification/history inside `src/ecosystems/solana/**`.
   - Renders app brand shell and Solana swap page.
   - Imports `solana.css` inside Solana runtime only.
 - `SolanaSwapPage`:
@@ -607,11 +631,14 @@ POST `https://node.muskcloud.club/solSwap`:
 - Keep Node compatibility shims such as `buffer` out of the App chunk; if a polyfill is required, it must live only in Solana runtime chunks.
 - Allow these markers only in Solana chunks.
 - Add source scan guard so `src/app/**` cannot statically import `src/ecosystems/solana/**`, except dynamic import in `AppShell`.
+- Add source scan guard so `src/ecosystems/solana/**` cannot import `src/ecosystems/evm/**`.
+- Add source scan guard so `src/shared/components/swap/**` and `src/shared/tx/**` cannot import any ecosystem runtime.
 
 **Acceptance:**
 
 - `pnpm run check:first-screen-runtime` passes.
 - If a future static Solana import leaks into App chunk, the check fails.
+- If Solana imports EVM runtime, or shared Swap/tx imports an ecosystem runtime, the check fails.
 
 ## Task 12: Add E2E Coverage
 
@@ -639,6 +666,8 @@ POST `https://node.muskcloud.club/solSwap`:
   - Verify `platformFeeBps=100` in non-Token2022 quote URL.
   - Verify swap POST contains expected `feeAccount`.
   - Verify serialized transaction validation rejects a mismatched signer or unknown fee account before invoking wallet signing.
+  - Verify serialized transaction validation resolves Address Lookup Tables for account checks, and fails closed when a required lookup table mock is missing.
+  - Verify external swap confirmation does not use a newly fetched unrelated blockhash.
   - Verify Token2022 mock omits `platformFeeBps` and triggers a re-quote if Token2022 is detected after an earlier fee quote.
   - Verify Solana risk dialog shows both RugCheck and `tokenSolanaSecurity2` source results.
 
@@ -704,13 +733,17 @@ Expected:
 - Swap request includes correct static `feeAccount` for WSOL/USDT/USDC when applicable.
 - Token2022 branch clears platform fee and omits fee account.
 - Serialized swap transactions are decoded without relying on global `Buffer` and are checked for expected signer / fee account before wallet signing.
+- Versioned transaction verification resolves Address Lookup Tables or fails closed before wallet signing.
 - Submitted signatures are normalized across wallet providers and confirmed before showing success.
+- Externally serialized swap transaction confirmation does not pair the signature with an unrelated newly fetched blockhash.
 - SOL/wSOL direct wrap and 100% unwrap work without muskcloud quote.
 - Unknown Solana token metadata is fetched from `getSolanaToken`.
 - Solana risk requests RugCheck and `tokenSolanaSecurity2` independently and shows both sources in the risk dialog.
+- Solana risk uses TTL cache and in-flight dedupe for same-mint requests.
 - Solana shows quote-derived price, price impact and swap USD value when `solQuote` returns them.
 - Solana shows Token2022 transfer fee as transfer fee / Token2022 fee, not as EVM buy/sell tax.
 - Solana does not call EVM `getTax`, Handler tax simulation, GoPlus EVM risk APIs, or EVM buy/sell tax UI.
 - Shared Swap UI contains no EVM domain imports, Solana SDK imports, Solana endpoint literals, or EVM ABI/runtime imports.
+- Shared tx notification/history, if reused, accepts Solana signatures and does not require EVM `0x` hashes.
 - `REFERRAL_KEY` is recorded as public referral config, not treated as a secret.
 - No Solana liquidity UI or adapter is added in v1.
