@@ -1,0 +1,51 @@
+import { fireEvent, render, screen } from '@testing-library/preact';
+import { describe, expect, it, vi } from 'vitest';
+import type { SelectableNetwork } from '../../src/config/networks';
+import { NetworkSelectionDialog } from '../../src/shared/components/NetworkSelectionDialog';
+
+const networks: SelectableNetwork[] = [
+  { networkKind: 'evm', key: 'bsc', name: 'BSC', chainId: 56, iconSrc: '/assets/chains/bnb.png' },
+  { networkKind: 'solana', key: 'solana', name: 'Solana', iconSrc: '/assets/chains/sol.png' },
+];
+
+describe('NetworkSelectionDialog', () => {
+  it('renders global network options and calls onSelect', () => {
+    const onSelect = vi.fn();
+    render(<NetworkSelectionDialog open networks={networks} onClose={vi.fn()} onSelect={onSelect} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /BSC/ }));
+
+    expect(screen.getByRole('dialog', { name: /Select network|选择网络/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Solana/ })).toBeTruthy();
+    expect(onSelect).toHaveBeenCalledWith(networks[0]);
+  });
+
+  it('supports selected state and close action for wrappers', () => {
+    const onClose = vi.fn();
+    render(
+      <NetworkSelectionDialog
+        open
+        networks={networks}
+        selectedKey="bsc"
+        selectedLabel="Current network"
+        onClose={onClose}
+        onSelect={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Current network')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Close|关闭/ }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps shared dialog keyboard and backdrop close behavior', () => {
+    const onClose = vi.fn();
+    render(<NetworkSelectionDialog open networks={networks} onClose={onClose} onSelect={vi.fn()} />);
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('dialog', { name: /Select network|选择网络/ }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+});

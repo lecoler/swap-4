@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-07-01
+更新时间：2026-07-02
 
 本文档用于记录当前项目已经沉淀的统一组件、hooks 和工具方法。新增页面、弹层或业务流程前，应先检查本文档，优先复用既有能力，避免在页面内重复实现相同交互、状态和交易流程。
 
@@ -18,15 +18,15 @@
 
 ## Src 目录边界
 
-- `app/**` 放轻量应用壳、主题/语言、网络探测、生态分发和首屏提示态；不得静态 import `src/ecosystems/evm/**`，只允许动态加载 `EvmShell`。
+- `app/**` 放轻量应用壳、主题/语言、网络探测、生态分发和首屏提示态；不得静态 import `src/ecosystems/evm/**` 或 `src/ecosystems/solana/**`，只允许动态加载生态入口。
 - `config/networks.ts` 放全局网络选择配置，首屏网络选择弹层和 EVM 内部网络弹层都直接使用这一份列表；这里只放展示名、图标、网络类型和 EVM `chainId`，不放 RPC、合约或 token 运行时配置。
 - `ecosystems/evm/features/*` 放 EVM 页面级业务闭环，例如 swap/liquidity。
 - `ecosystems/evm/domains/*` 放 EVM 业务领域能力，例如 wallet/tokens/routefi/handler/rpc。
 - `ecosystems/evm/components/*` 放依赖 EVM token/address/wallet/chain 的展示组件。
 - `ecosystems/solana/*` 当前只放 Solana 注入识别后的不支持提示，后续 Solana 业务独立实现，不复用 EVM 业务模块。
-- `app/layout/*` 放轻量 AppShell、首屏 loading preview、DApp 浏览器提示、网络类型选择等应用壳层。
+- `app/layout/*` 放轻量 AppShell、首屏 loading preview、DApp 浏览器提示、网络未选择真实 Shell 等应用壳层；未选择网络时只显示品牌、“请选择”网络按钮、语言入口和整卡 blur 的 Swap 预览。
 - App 壳层的对外品牌展示使用 `public/favicon.ico`、`public/logo.png` 和 `public/assets/brand/*` 中的 MuskSwap 静态资源；内部命名空间和缓存 key 继续遵循 `W` / `w`。
-- `shared/*` 放无具体业务页面归属的基础设施，例如 debug/errors/scheduler/compat/i18n/theme/settings。
+- `shared/*` 放无具体业务页面归属的基础设施，例如 debug/errors/scheduler/compat/i18n/theme/settings，以及跨生态可复用的基础弹层和网络选择展示组件。
 - `utils/*` 只放无业务含义的纯函数；不得把合约、报价、钱包逻辑塞入 utils。
 - `ecosystems/evm/pages/*` 只做 EVM 路由入口 wrapper，复杂业务应下沉到 `ecosystems/evm/features/*/page`。
 - EVM `features/*` 之间禁止互相 import；跨 feature 复用逻辑必须上移到 `ecosystems/evm/domains/*`、`shared/*` 或链无关工具。
@@ -48,7 +48,7 @@
 | Handler 池子/价格/税 | `detectHandlerPoolTypes()`、`getHandlerTokenPrices()`、`simulateHandlerTokenTaxes()` | 不要恢复前端 owner/token0/token1/getReserves/slot0/liquidity 作为池子类型判断；普通 Swap 当前价和测税都走 Handler；Swap 自动滑点只复用当前方向测税结果，不新增独立测税轮询 |
 | Swap 按钮和提交状态 | `resolveSubmitState()`、`SwapPanel` | 不要在页面内复制主按钮禁用文案、阻断原因和 preview loading 规则 |
 | 交易通知和历史 | `notifyTxSubmitted()` / `notifyTx()`、`saveTradeRecord()` | 不要每个页面单独实现 toast、hash 复制、区块浏览器跳转或本地历史存储 |
-| 弹层壳和懒加载 | `BaseDialog`、`useLazyComponent()` | 不要新增不同风格的基础弹层或手写重复 lazy state 管理 |
+| 弹层壳和懒加载 | `src/shared/components/BaseDialog.tsx`、`useLazyComponent()` | 不要新增不同风格的基础弹层或手写重复 lazy state 管理 |
 | 全局 CSS primitives | `src/styles/primitives.css` 的 `w-stack`、`w-section`、`w-row`、`w-row-between`、`w-cluster`、`w-toolbar`、`w-icon-button-row`、`w-meta-row`、`w-panel`、`w-card`、`w-card-muted`、`w-field`、`w-label`、`w-muted`、`w-hint`、`w-truncate`、`w-break` | 不要在 feature CSS 里重复写通用 `display: flex/grid`、`gap`、基础面板/卡片、字段标签、辅助文本和截断规则；确需尺寸差异时优先用 `--w-gap`、`--w-pad`、`--w-radius`、`--w-shadow` 局部覆盖 |
 | 金额与单位转换 | `src/shared/amount.ts`、`safeDecimalToUnits()` | 不要手写 decimal/BigInt 转换，避免精度和小数位处理分叉 |
 | 代币选择与注册表 | `TokenSelector`、`applyTokenPairSelection()`、`buildTokenRegistry()` | 不要在页面内复制导入代币、常用代币、上下币去重和反选逻辑 |
@@ -145,14 +145,15 @@
 | `TokenSelectButton` | `src/components/TokenSelectButton.tsx` | 已选代币入口按钮，支持禁用态 | `AmountBox`、`LiquidityPage` |
 | `TokenAvatar` | `src/components/TokenAvatar.tsx` | 代币头像、默认头像、链徽展示 | `TokenSelector`、`ManageTokensDialog`、`TokenRiskDialog`、`LiquidityPage` |
 | `TokenSelector` | `src/components/TokenSelector.tsx` | 代币搜索、常用代币、导入代币、余额排序 | `SwapPage`、`LiquidityPage` |
-| `BaseDialog` | `src/components/BaseDialog.tsx` | 弹层基础壳，包括标题、关闭、遮罩和布局 | `TokenSelector`、`WalletDialog`、`NetworkDialog`、`TradeHistoryDialog` |
+| `BaseDialog` | `src/shared/components/BaseDialog.tsx` | 跨生态弹层基础壳，包括标题、关闭、遮罩、Escape 和焦点恢复 | `TokenSelector`、`WalletDialog`、`NetworkSelectionDialog`、`TradeHistoryDialog` |
+| `NetworkSelectionDialog` | `src/shared/components/NetworkSelectionDialog.tsx` | 链无关的全局网络选择展示组件，列表来自 `src/config/networks.ts`，由调用方适配选择后的生态/链行为 | `NetworkPendingShell`、EVM `NetworkDialog`；后续 Solana 内部切网继续复用 |
 | `Tooltip` | `src/components/Tooltip.tsx` | 问号说明、字段解释等轻弹层；使用 body portal 避免被弹层裁剪，PC 悬浮/聚焦显示，移动端按住显示松开隐藏；字符串内容会按中文句号自动分行 | `SwapSettingsDialog`、`TokenRiskDialog` |
 | `HelpCircleIcon` | `src/components/HelpCircleIcon.tsx` | MuskSwap 风格圆形问号说明图标，使用 `currentColor` 适配主题 | `SwapSettingsDialog`、`TokenRiskDialog` |
 | `ErrorBanner` | `src/components/ErrorBanner.tsx` | 页面或面板内错误提示；普通兑换询价阻断错误由 `SwapPanel` 主按钮承载，避免重复展示 | `SwapPanel`、`LiquidityPage` |
 | `LoadingInline` | `src/components/LoadingInline.tsx` | 行内加载状态 | `Button`、`TokenSelector`、`LiquidityPage` |
 | `CopyIconButton` | `src/components/CopyIconButton.tsx` | 复制地址、hash 或文本；复制成功后在图标上方显示“已复制”轻弹层 | `TokenAddressLine`、`WalletDetailsDialog`、`TradeHistoryDialog`、`TokenRiskDialog`、`TxToast` |
 | `TokenAddressLine` | `src/components/TokenAddressLine.tsx` | 代币地址展示和复制 | `TokenSelector`、`ManageTokensDialog` |
-| `NetworkDialog` | `src/ecosystems/evm/components/NetworkDialog.tsx` | EVM 内部网络选择和切换钱包网络；列表直接来自 `src/config/networks.ts` 的 EVM 项 | `EvmShell` |
+| `NetworkDialog` | `src/ecosystems/evm/components/NetworkDialog.tsx` | EVM 内部网络选择 wrapper；过滤 `src/config/networks.ts` 的 EVM 项并复用 shared `NetworkSelectionDialog` | `EvmShell` |
 | `WalletDialog` | `src/components/WalletDialog.tsx` | 钱包连接入口 | `AppShell` |
 | `WalletDetailsDialog` | `src/components/WalletDetailsDialog.tsx` | 当前钱包地址、网络和断开连接 | `AppShell` |
 | `ManageTokensDialog` | `src/components/ManageTokensDialog.tsx` | 自定义代币管理 | `SwapPage` |
@@ -235,7 +236,7 @@
 | `getGasSpeedOptions`、`getStoredGasSpeedKey`、`storeGasSpeedKey` | `src/domains/wallet/gas-speed.ts` | 默认交易速度档位、按链持久化、GWEI/wei 转换 | `SwapPage`、`LiquidityPage` |
 | `getStoredFastSwapEnabled`、`storeFastSwapEnabled`、`useFastSwapSettings` | `src/domains/wallet/fast-swap-settings.ts`、`src/domains/wallet/use-fast-swap-settings.ts` | RouteFi “极速模式”全局偏好，默认关闭；只影响普通兑换 RouteFi exact input 的最终执行函数，不跳过询价 | `SwapPage` |
 | `resolveAutoSlippageBps`、`getStoredAutoSlippageEnabled`、`storeAutoSlippageEnabled` | `src/features/swap/page/auto-slippage.ts` | Swap 专属自动滑点；只保存 `w:swap-auto-slippage:v1` 开关，不把自动计算值写入 `w:slippage-bps:v1`；优先使用 Handler 当前方向 `buyTaxBps + 1%`，缺失时可用内盘 `taxRateText + 1%`，再缺失则临时回退手动滑点；结果必须经过 `clampSlippageBps()` | `SwapPage` |
-| `SELECTABLE_NETWORKS`、`getSelectableNetworks`、`getSelectableEvmChainIds` | `src/config/networks.ts` | 全局网络选择列表；当前开放 BSC EVM 和 Solana 类型入口，EVM 内部 `getSelectableChains()` 只从这里派生可选 EVM 链 | `AppShell`、`NetworkKindDialog`、`NetworkDialog` |
+| `SELECTABLE_NETWORKS`、`getSelectableNetworks`、`getSelectableEvmChainIds` | `src/config/networks.ts` | 全局网络选择列表；当前开放 BSC EVM 和 Solana 类型入口，EVM 内部 `getSelectableChains()` 只从这里派生可选 EVM 链 | `NetworkPendingShell`、`NetworkSelectionDialog`、`NetworkDialog` |
 | `buildQuoteRate`、`estimateAmountIn`、`estimateAmountOut` | `src/features/swap/quote/quote-estimate.ts` | 已确认报价的 UI-only 本地估算；`QuoteRate.quoteSource` 用于区分 RouteFi / native-wrap / 内盘，RouteFi 展示层再按方向应用 0.8% 偏移 | `SwapPage` |
 | `resolveSubmitState` | `src/features/swap/tx/submit-state.ts` | 统一计算 Swap 主按钮文案、禁用态和阻断原因；基础校验优先于 quote 状态，`previewLoading` 且另一侧预估为空或 0 时才显示“正在寻找最优交易路径”并禁用按钮，已有非 0 本地估算时保持可提交状态；`quoteBlockingMessage` 用于把询价失败短文案放到禁用按钮上 | `SwapPanel` |
 | `useGasSpeedSettings` | `src/domains/wallet/use-gas-speed-settings.ts` | 从当前钱包节点查询默认 gas price，并维护用户选择 | `SwapPage`、`LiquidityPage` |

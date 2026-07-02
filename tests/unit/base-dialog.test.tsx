@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import { BaseDialog } from '../../src/ecosystems/evm/components/BaseDialog';
+import { BaseDialog } from '../../src/shared/components/BaseDialog';
 
 describe('BaseDialog', () => {
   it('closes when the backdrop is clicked', () => {

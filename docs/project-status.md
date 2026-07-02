@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-07-01
+更新时间：2026-07-02
 
 ## 当前定位
 
@@ -24,7 +24,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 国际化 | 已改为英文展示文案即 key；`en-US` 不维护语言包，`zh-CN` / `zh-TW` 通过 dynamic import 在首屏稳定/空闲后加载；首次启动无 `w.locale` 缓存时读取 `navigator.language`，不支持的语言进入 key-only 英文显示并不加载额外语言包 |
 | 主题 | 已实现白天/暗夜切换，默认白天，不跟随系统 |
 | 钱包连接 | 已实现注入钱包连接、刷新恢复、断开钱包、网络切换；当前仅 BSC 会同步为项目链，钱包在其他已配置链时显示网络不一致；钱包发现按 EIP-6963 / EIP-1193 和官方 namespace 接入，Binance App DApp Browser 使用 `window.binancew3w.ethereum`，不保留官方文档无法证明的旧 namespace |
-| 网络选择 | 已将首屏网络类型选择改为覆盖在高斯模糊 Swap 预览上的选择弹层；全局网络选择配置位于 `src/config/networks.ts`，当前展示 BSC EVM 与 Solana 类型入口，EVM 内部网络弹层也直接使用同一份配置；其他已配置 EVM 网络保留在运行时链详情中但不进入全局选择配置，后续恢复见 `docs/todo.md` |
+| 网络选择 | 已将首屏网络选择改为极简真实 Header（品牌、“请选择”网络按钮、语言入口）+ 整卡高斯模糊的 Swap 预览；“选择网络”弹层默认打开、可关闭，并可通过 Header 网络按钮重新打开；shared `NetworkSelectionDialog` 同时服务 App pending、EVM 内部切网和后续 Solana 切网，全局网络选择配置位于 `src/config/networks.ts`，当前展示 BSC EVM 与 Solana 类型入口；其他已配置 EVM 网络保留在运行时链详情中但不进入全局选择配置，后续恢复见 `docs/todo.md` |
 | 选择代币 | 已实现 Pancake 风格弹层、常用代币、搜索、导入、管理代币 |
 | 代币头像 | 已实现统一 `TokenAvatar`，支持默认头像和链徽 |
 | 余额读取 | 已实现 native/ERC20 余额读取、Multicall3 批量读取、余额排序 |

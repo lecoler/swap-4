@@ -54,10 +54,10 @@ async function walkSourceFiles(dir, out = []) {
   return out;
 }
 
-async function findStaticEvmSourceImports() {
+async function findStaticEcosystemSourceImports() {
   const violations = [];
   const staticImportPattern =
-    /\b(?:import|export)\s+(?!\()(?:(?:type\s+)?[\s\S]*?\s+from\s+)?['"][^'"]*ecosystems\/evm[^'"]*['"]/g;
+    /\b(?:import|export)\s+(?!\()(?:(?:type\s+)?[\s\S]*?\s+from\s+)?['"][^'"]*ecosystems\/(?:evm|solana)[^'"]*['"]/g;
   for (const file of await walkSourceFiles(APP_SOURCE_DIR)) {
     const source = await readFile(file, 'utf8');
     for (const match of source.matchAll(staticImportPattern)) {
@@ -86,21 +86,23 @@ async function main() {
   const source = await readFile(chunkPath, 'utf8');
   const foundForbidden = FORBIDDEN_SYMBOLS.filter((symbol) => source.includes(symbol));
   const foundDiagnostic = DIAGNOSTIC_SYMBOLS.filter((symbol) => source.includes(symbol));
-  const staticEvmImports = await findStaticEvmSourceImports();
+  const staticEcosystemImports = await findStaticEcosystemSourceImports();
 
   console.log(`[first-screen-runtime] Scanned ${path.relative(process.cwd(), chunkPath)}`);
   console.log(`[first-screen-runtime] Forbidden symbols: ${foundForbidden.length ? foundForbidden.join(', ') : 'none'}`);
   console.log(`[first-screen-runtime] Diagnostic symbols: ${foundDiagnostic.length ? foundDiagnostic.join(', ') : 'none'}`);
   console.log(
-    `[first-screen-runtime] App static EVM imports: ${staticEvmImports.length ? staticEvmImports.join(' | ') : 'none'}`,
+    `[first-screen-runtime] App static ecosystem imports: ${
+      staticEcosystemImports.length ? staticEcosystemImports.join(' | ') : 'none'
+    }`,
   );
 
   if (STRICT && foundForbidden.length) {
     console.error('[first-screen-runtime] Runtime-only symbols leaked into App chunk.');
     process.exit(1);
   }
-  if (STRICT && staticEvmImports.length) {
-    console.error('[first-screen-runtime] src/app contains static imports from the EVM ecosystem.');
+  if (STRICT && staticEcosystemImports.length) {
+    console.error('[first-screen-runtime] src/app contains static imports from an ecosystem runtime.');
     process.exit(1);
   }
 }

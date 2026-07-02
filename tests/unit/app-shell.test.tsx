@@ -172,7 +172,7 @@ describe('AppShell network selection', () => {
     expect(startAppRpcSelection).not.toHaveBeenCalled();
   });
 
-  it('shows the unified network list over the blurred swap preview when EVM and Solana are both detected', async () => {
+  it('shows a minimal header, blurred swap card, and reopenable network selector', async () => {
     const request = vi.fn(async ({ method }) => {
       if (method === 'eth_chainId') return '0x38';
       return null;
@@ -187,10 +187,27 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    const dialog = await screen.findByRole('dialog', { name: /Choose network type|选择网络类型/ });
-    expect(document.querySelector('.swap-probe-blur')).toBeTruthy();
-    const bscButton = within(dialog).getByRole('button', { name: /BSC/ });
-    const solanaButton = within(dialog).getByRole('button', { name: /Solana/ });
+    const dialog = await screen.findByRole('dialog', { name: /Select network|选择网络/ });
+
+    expect(screen.getByRole('banner')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'MuskSwap' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /请选择|Please select/ })).toBeTruthy();
+    expect(screen.getByLabelText(/Language|语言/)).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: /Main navigation|主导航/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Connect Wallet|连接钱包/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Open navigation menu|打开导航菜单/ })).toBeNull();
+    expect(document.querySelector('.network-pending-shell')).toBeTruthy();
+    expect(document.querySelector('.swap-layout.network-pending-layout')).toBeTruthy();
+    expect(document.querySelector('.swap-panel.network-pending-card.network-pending-blur')).toBeTruthy();
+    expect(document.querySelector('.swap-probe-card')).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Close|关闭/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Select network|选择网络/ })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: /请选择|Please select/ }));
+    const reopenedDialog = await screen.findByRole('dialog', { name: /Select network|选择网络/ });
+
+    const bscButton = within(reopenedDialog).getByRole('button', { name: /BSC/ });
+    const solanaButton = within(reopenedDialog).getByRole('button', { name: /Solana/ });
     expect(bscButton.querySelector('img')?.getAttribute('src')).toBe('/assets/chains/bnb.png');
     expect(solanaButton.querySelector('img')?.getAttribute('src')).toBe('/assets/chains/sol.png');
 
@@ -215,7 +232,7 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    const dialog = await screen.findByRole('dialog', { name: /Choose network type|选择网络类型/ });
+    const dialog = await screen.findByRole('dialog', { name: /Select network|选择网络/ });
     fireEvent.click(within(dialog).getByRole('button', { name: /Solana/ }));
 
     expect(await screen.findByRole('heading', { name: /Solana is not supported yet|暂不支持 Solana/ })).toBeTruthy();

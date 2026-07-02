@@ -24,15 +24,16 @@ const chains: AppChain[] = [
 ];
 
 describe('NetworkDialog', () => {
-  it('temporarily exposes only BSC and hides other configured chains', () => {
+  it('uses the shared network selector but only exposes selectable EVM networks', () => {
     const onSelect = vi.fn();
     render(<NetworkDialog open chains={chains} chainId={56} onClose={vi.fn()} onSelect={onSelect} />);
 
     const [bscNetwork] = getSelectableNetworks().filter((network) => network.networkKind === 'evm');
+    expect(screen.getByRole('dialog', { name: /Select network|选择网络/ })).toBeTruthy();
     expect(screen.getByText('当前网络')).toBeTruthy();
-    expect(screen.queryByText('当前网络会用于报价、余额读取和交易提交。')).toBeNull();
     const bscButton = screen.getByRole('button', { name: /BSC/ });
     expect(bscButton.querySelector('img')?.getAttribute('src')).toBe(bscNetwork.iconSrc);
+    expect(screen.queryByRole('button', { name: /Solana/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /BASE/ })).toBeNull();
 
     fireEvent.click(bscButton);

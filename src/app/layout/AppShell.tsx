@@ -6,7 +6,7 @@ import { isSelectableEvmChainId, type SelectableNetwork } from '../../config/net
 import { probeInjectedNetworks, type InjectedNetworkProbeResult } from '../network/injected-network-probe';
 import { storeNetworkKind } from '../network/network-kind-persistence';
 import { DappBrowserRequiredState } from './DappBrowserRequiredState';
-import { NetworkKindDialog } from './NetworkKindDialog';
+import { NetworkPendingShell } from './NetworkPendingShell';
 import { SwapLoadingPreview } from './SwapLoadingPreview';
 import { UnsupportedEvmNetworkState } from './UnsupportedEvmNetworkState';
 
@@ -136,7 +136,9 @@ export function AppShell() {
   if (mode === 'evm') return EvmShell ? <EvmShell initialChainId={initialEvmChainId} /> : <SwapLoadingPreview />;
   if (mode === 'evm-unsupported') return <UnsupportedEvmNetworkState />;
   if (mode === 'solana') return SolanaUnsupportedState ? <SolanaUnsupportedState /> : <SwapLoadingPreview />;
-  if (mode === 'choose') return <NetworkKindDialog onSelect={chooseNetwork} />;
+  if (mode === 'choose') {
+    return <NetworkPendingShell locale={locale} onLocaleChange={changeLocale} onSelectNetwork={chooseNetwork} />;
+  }
   if (mode === 'none') return <DappBrowserRequiredState />;
 
   return (

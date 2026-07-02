@@ -1,6 +1,6 @@
 # W Plans Index
 
-更新时间：2026-06-30
+更新时间：2026-07-02
 
 ## 当前待执行计划
 
@@ -8,11 +8,13 @@
 | --- | --- | --- |
 | `2026-06-30-w-homepage-seo-baseline.md` | 待域名确认后执行 | MuskSwap 首页 SEO 基础接入；只做英文单版本、官网根路径 canonical、首页-only sitemap、robots 和品牌级结构化数据，不做页面级 SEO 或 i18n SEO。 |
 | `2026-06-30-w-json-token-list.md` | 待执行 | 项目自有 JSON token list 接入；只接受当前 `Token` 模型字段，使用 manifest + hash payload + `w.tokenList.*` 缓存，打开代币选择器或流动性路由后按需刷新，不影响首屏。 |
+| `2026-07-01-w-solana-swap-integration.md` | 待执行 | Solana Swap v1 接入；在 `src/ecosystems/solana/**` 独立实现 Solana 钱包、代币、余额、muskcloud quote/swap、SOL/wSOL 包装、手续费 feeAccount 和风险读取，同时保持 Solana SDK 与接口不进入首屏 App chunk。 |
 
 ## 已完成 / 废弃归档计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `archive/completed/2026-07-02-w-network-selection-real-shell.md` | 已执行完成 | 网络选择首屏已改为极简 Header（品牌、“请选择”、语言）+ Swap 整卡高斯模糊；shared `NetworkSelectionDialog` 已供 App pending 与 EVM 内部切网复用，弹层默认显示、可关闭并可通过 Header 网络按钮重新打开。 |
 | `archive/completed/2026-06-30-w-geckoterminal-kline-rework.md` | 已执行完成 | Swap K 线保持弹层按需加载，数据源改为 GeckoTerminal-only；池子仅由当前选择的两个 token 地址发现，OHLCV 使用 GeckoTerminal，未找到池子时显示“暂未找到该交易对池子”，并移除旧 K 线代理与后端配置。 |
 | `archive/completed/2026-06-30-w-first-screen-final-trim.md` | 已执行完成 | 已将交易历史读写、交易后余额/价格刷新和 gas-speed GWEI/WEI 转换从首屏静态依赖中移出；新增 runtime 边界扫描项，`App` chunk 降至 114.17KB gzip，首屏 500ms 内 BSC RPC 继续为 0。 |
 | `archive/completed/2026-06-29-w-first-screen-abi-runtime-trim.md` | 已执行完成 | 已新增并 strict 化首屏 runtime 边界扫描；Handler / FourMeme / OpenFour / Flap ABI 按 detect/price/tax/init/quote/trade 等调用路径拆分；默认 QuoteSource registry 改为 runtime getter；删除 Swap 宽 helper 入口，App chunk 降至 116.32KB gzip，runtime-only / diagnostic symbol 均不在 App chunk。 |
