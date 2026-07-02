@@ -5,9 +5,9 @@ import { NAV_ROUTES, type AppRoute } from '../../../app/routes';
 import { routeHref } from '../../../app/router';
 import { t, type Locale } from '../../../shared/i18n';
 import { LOCALE_OPTIONS } from '../../../shared/i18n/locale-options';
+import { SelectControl } from '../../../shared/components/SelectControl';
 import { compactWalletAddress } from '../domains/tokens/address-format';
 import type { WalletState, WalletTarget } from '../domains/wallet/wallet-types';
-import { SelectControl } from '../components/SelectControl';
 
 // 品牌 Logo 使用 public 静态路径，避免进入首屏 JS 模块图。
 const brandLogo = '/assets/brand/musk-logo.png';

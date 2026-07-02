@@ -193,6 +193,8 @@ describe('AppShell network selection', () => {
     expect(screen.getByRole('link', { name: 'MuskSwap' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /请选择|Please select/ })).toBeTruthy();
     expect(screen.getByLabelText(/Language|语言/)).toBeTruthy();
+    expect(document.querySelector('.top-actions .select-control')).toBeTruthy();
+    expect(document.querySelector('.network-pending-locale')).toBeNull();
     expect(screen.queryByRole('navigation', { name: /Main navigation|主导航/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Connect Wallet|连接钱包/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Open navigation menu|打开导航菜单/ })).toBeNull();

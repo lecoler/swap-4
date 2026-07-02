@@ -4159,24 +4159,8 @@ button:focus-visible:not(:disabled) {
   min-width: 128px;
 }
 
-.network-pending-locale {
-  align-items: center;
-  display: inline-flex;
-  padding: 0;
-}
-
-.network-pending-locale select {
-  appearance: none;
-  background: transparent;
-  border: 0;
-  color: var(--text);
-  font: inherit;
-  min-height: 36px;
-  padding: 0 14px;
-}
-
 .network-pending-blur {
-  filter: blur(8px);
+  filter: blur(4px);
   opacity: 0.74;
   pointer-events: none;
   user-select: none;

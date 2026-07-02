@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { getSelectableNetworks, type SelectableNetwork } from '../../config/networks';
 import { NetworkSelectionDialog } from '../../shared/components/NetworkSelectionDialog';
+import { SelectControl } from '../../shared/components/SelectControl';
 import { t, type Locale } from '../../shared/i18n';
 import { LOCALE_OPTIONS } from '../../shared/i18n/locale-options';
 
@@ -38,16 +39,12 @@ export function NetworkPendingShell(props: NetworkPendingShellProps) {
             <span>{t('Please select')}</span>
             <span class="chevron-icon" aria-hidden="true" />
           </button>
-          <label class="select network-pending-locale">
-            <span class="sr-only">{t('Language')}</span>
-            <select value={props.locale} onChange={(event) => props.onLocaleChange(event.currentTarget.value as Locale)}>
-              {LOCALE_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SelectControl
+            ariaLabel={t('Language')}
+            value={props.locale}
+            onChange={props.onLocaleChange}
+            options={LOCALE_OPTIONS}
+          />
         </div>
       </header>
 
