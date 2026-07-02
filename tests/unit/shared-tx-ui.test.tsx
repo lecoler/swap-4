@@ -53,6 +53,25 @@ describe('shared tx UI', () => {
     expect(document.querySelector('.status-pill.tx-toast-status-failed')?.textContent).toBe('失败');
   });
 
+  it('does not repeat the status label as a toast title', () => {
+    render(
+      <TxToastView
+        notifications={[
+          {
+            id: 'cancelled_tx',
+            status: 'failed',
+            title: '失败',
+            description: '用户已取消',
+          },
+        ]}
+        onDismiss={vi.fn()}
+      />,
+    );
+
+    expect(document.querySelector('.tx-toast-title')).toBeNull();
+    expect(screen.getByText('用户已取消')).toBeTruthy();
+  });
+
   it('renders Solana history records with generic tx ids and explorer links', () => {
     const onClear = vi.fn();
     render(

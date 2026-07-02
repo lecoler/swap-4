@@ -23,10 +23,12 @@ export function TxToastView(props: TxToastViewProps) {
     <section class="tx-toast-region" aria-label={t('On-chain transaction notifications')} aria-live="polite">
       {props.notifications.map((notification) => {
         const txIdLabel = notification.txIdLabel ?? (notification.txId ? compactTxId(notification.txId) : undefined);
+        const statusLabel = t(statusKey[notification.status]);
+        const showTitle = notification.title.trim() && notification.title.trim() !== statusLabel;
         return (
           <article class={`tx-toast tx-toast-${notification.status}`} key={notification.id}>
             <div class="tx-toast-head">
-              <span class={`status-pill tx-toast-status-${notification.status}`}>{t(statusKey[notification.status])}</span>
+              <span class={`status-pill tx-toast-status-${notification.status}`}>{statusLabel}</span>
               <button
                 class="tx-toast-close"
                 type="button"
@@ -36,7 +38,7 @@ export function TxToastView(props: TxToastViewProps) {
                 x
               </button>
             </div>
-            <strong class="tx-toast-title">{notification.title}</strong>
+            {showTitle ? <strong class="tx-toast-title">{notification.title}</strong> : null}
             {notification.description ? <p class="tx-toast-description">{notification.description}</p> : null}
             {notification.txId ? (
               <div class="tx-toast-hash">
