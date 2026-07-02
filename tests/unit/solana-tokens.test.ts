@@ -1,0 +1,110 @@
+import { PublicKey } from '@solana/web3.js';
+import { describe, expect, it } from 'vitest';
+import { SOL_NATIVE_TOKEN_ID, SOLANA_CHAIN_ID, SOLANA_TOKEN_2022_PROGRAM, USDC_MINT, USDT_MINT, WSOL_MINT } from '../../src/ecosystems/solana/domains/config';
+import {
+  applySolanaTokenPairSelection,
+  fetchSolanaTokenMetadata,
+  getSolanaCommonTokens,
+  getSolanaTokenList,
+  loadSolanaDefaultTokenList,
+  mergeSolanaTokens,
+  readSolanaCustomTokens,
+  restoreSolanaTokenPair,
+  sortSolanaTokenSelectorRows,
+  validateSolanaTokenImport,
+} from '../../src/ecosystems/solana/domains/tokens';
+import { isSolanaToken2022Mint, readSolanaMintProgramOwner } from '../../src/ecosystems/solana/domains/token-program';
+import type { SolanaToken } from '../../src/ecosystems/solana/domains/types';
+import { writeSolanaCustomTokens } from '../../src/ecosystems/solana/domains/custom-tokens';
+
+const imported: SolanaToken = {
+  id: 'ImportMint1111111111111111111111111111111111',
+  mint: 'ImportMint1111111111111111111111111111111111',
+  symbol: 'IMP',
+  name: 'Imported',
+  decimals: 6,
+  imported: true,
+  importedAt: 10,
+};
+
+describe('solana tokens', () => {
+  it('provides common SOL/USDT/USDC tokens and an explicit empty default list placeholder', () => {
+    expect(getSolanaCommonTokens().map((token) => token.symbol)).toEqual(['SOL', 'USDT', 'USDC']);
+    expect(getSolanaCommonTokens().map((token) => token.mint)).toEqual([SOL_NATIVE_TOKEN_ID, USDT_MINT, USDC_MINT]);
+    expect(loadSolanaDefaultTokenList()).toEqual([]);
+  });
+
+  it('maps metadata address/logoURI fields to mint/logoUrl', async () => {
+    const fetcher = async () => new Response(JSON.stringify({
+      address: USDT_MINT,
+      symbol: 'USDT',
+      name: 'Tether USD',
+      decimals: 6,
+      logoURI: 'https://cdn.test/usdt.png',
+    }));
+
+    await expect(fetchSolanaTokenMetadata(USDT_MINT, fetcher)).resolves.toMatchObject({
+      mint: USDT_MINT,
+      logoUrl: 'https://cdn.test/usdt.png',
+    });
+  });
+
+  it('merges common, imported, placeholder, and metadata tokens without duplicates', () => {
+    const metadataToken = { ...imported, symbol: 'META' };
+    const list = getSolanaTokenList([imported], [metadataToken, { ...metadataToken, mint: USDC_MINT }]);
+
+    expect(list.find((token) => token.symbol === 'SOL')).toBeTruthy();
+    expect(list.filter((token) => token.mint === imported.mint)).toHaveLength(1);
+    expect(list.filter((token) => token.mint === USDC_MINT)).toHaveLength(1);
+    expect(mergeSolanaTokens(getSolanaCommonTokens(), [{ ...getSolanaCommonTokens()[1], imported: true }])).toHaveLength(3);
+  });
+
+  it('sorts selector rows like BSC and pins the selected token first', () => {
+    const [sol, usdt, usdc] = getSolanaCommonTokens();
+    const customOld = { ...imported, importedAt: 1 };
+    const customNew = { ...imported, mint: 'New111111111111111111111111111111111111111', id: 'New111111111111111111111111111111111111111', symbol: 'NEW', importedAt: 20 };
+    const sorted = sortSolanaTokenSelectorRows([sol, customOld, usdc, customNew, usdt], customOld, {
+      [usdc.mint]: { raw: 10n, formatted: '10' },
+      [usdt.mint]: { raw: 20n, formatted: '20' },
+    });
+
+    expect(sorted.map((token) => token.symbol)).toEqual(['IMP', 'USDT', 'USDC', 'NEW', 'SOL']);
+  });
+
+  it('persists custom tokens by Solana wallet and chain id without touching EVM keys', () => {
+    localStorage.clear();
+    localStorage.setItem('w.customTokens.v1', JSON.stringify({ 56: [{ symbol: 'EVM' }] }));
+    writeSolanaCustomTokens(localStorage, 'wallet-a', [imported]);
+
+    expect(readSolanaCustomTokens(localStorage, 'wallet-a')).toHaveLength(1);
+    expect(readSolanaCustomTokens(localStorage, 'wallet-b')).toEqual([]);
+    expect(localStorage.getItem('w.solana.customTokens.v1')).toContain(`${SOLANA_CHAIN_ID}:wallet-a`);
+    expect(localStorage.getItem('w.customTokens.v1')).toContain('EVM');
+  });
+
+  it('rejects invalid imports and native SOL sentinel as a custom SPL mint', () => {
+    expect(validateSolanaTokenImport(WSOL_MINT)).toBe(WSOL_MINT);
+    expect(() => validateSolanaTokenImport(SOL_NATIVE_TOKEN_ID)).toThrow(/Native SOL/);
+    expect(() => validateSolanaTokenImport('0x1111111111111111111111111111111111111111')).toThrow(/Invalid Solana mint/);
+  });
+
+  it('restores and swaps SOL/USDT token pair selections', () => {
+    const tokens = getSolanaCommonTokens();
+    const restored = restoreSolanaTokenPair(tokens);
+    expect(restored.payToken?.symbol).toBe('SOL');
+    expect(restored.receiveToken?.symbol).toBe('USDT');
+
+    const swapped = applySolanaTokenPairSelection(restored, 'pay', restored.receiveToken!);
+    expect(swapped.payToken?.symbol).toBe('USDT');
+    expect(swapped.receiveToken?.symbol).toBe('SOL');
+  });
+
+  it('reads mint program owner and detects Token2022 mints', async () => {
+    const connection = {
+      getAccountInfo: async () => ({ owner: new PublicKey(SOLANA_TOKEN_2022_PROGRAM) }),
+    };
+
+    await expect(readSolanaMintProgramOwner(connection, USDT_MINT)).resolves.toBe(SOLANA_TOKEN_2022_PROGRAM);
+    await expect(isSolanaToken2022Mint(connection, USDT_MINT)).resolves.toBe(true);
+  });
+});

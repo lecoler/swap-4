@@ -8,6 +8,7 @@ export interface SolanaToken {
   isNative?: boolean;
   isToken2022?: boolean;
   imported?: boolean;
+  importedAt?: number;
 }
 
 export interface SolanaQuoteRoutePlanStep {
@@ -43,6 +44,11 @@ export interface SolanaTrade {
   outputToken: SolanaToken;
   inputAmount: string;
   outputAmount: string;
+  minimumAmount?: string;
+  priceImpactPct?: string;
+  swapUsdValue?: string;
+  routePlan?: SolanaQuoteRoutePlanStep[];
+  quoteResponse?: SolanaQuoteResponse;
   quote?: SolanaQuoteResponse;
   signature?: string;
 }

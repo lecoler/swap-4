@@ -1,0 +1,59 @@
+import { PublicKey } from '@solana/web3.js';
+import { describe, expect, it, vi } from 'vitest';
+import { SOL_NATIVE_TOKEN_ID, USDC_MINT, USDT_MINT } from '../../src/ecosystems/solana/domains/config';
+import { readSolanaNativeBalance, readSolanaTokenBalances } from '../../src/ecosystems/solana/domains/balances';
+import type { SolanaToken } from '../../src/ecosystems/solana/domains/types';
+
+const owner = new PublicKey('11111111111111111111111111111111');
+const usdt: SolanaToken = { id: USDT_MINT, mint: USDT_MINT, symbol: 'USDT', name: 'Tether USD', decimals: 6 };
+const usdc: SolanaToken = { id: USDC_MINT, mint: USDC_MINT, symbol: 'USDC', name: 'USD Coin', decimals: 6 };
+const sol: SolanaToken = { id: SOL_NATIVE_TOKEN_ID, mint: SOL_NATIVE_TOKEN_ID, symbol: 'SOL', name: 'Solana', decimals: 9, isNative: true };
+
+function parsedTokenAccount(mint: string, amount: string, decimals: number) {
+  return {
+    account: {
+      data: {
+        parsed: {
+          info: {
+            mint,
+            tokenAmount: { amount, decimals },
+          },
+        },
+      },
+    },
+  };
+}
+
+describe('solana balances', () => {
+  it('reads native SOL lamports as a raw string', async () => {
+    const connection = { getBalance: vi.fn(async () => 123n as unknown as number) };
+    await expect(readSolanaNativeBalance(connection, owner)).resolves.toBe('123');
+  });
+
+  it('reads SPL balances and skips native SOL for token account scans', async () => {
+    const connection = {
+      getParsedTokenAccountsByOwner: vi.fn(async (_owner, filter) => ({
+        value: filter.programId.toBase58().startsWith('Tokenz')
+          ? [parsedTokenAccount(USDC_MINT, '2500000', 6)]
+          : [parsedTokenAccount(USDT_MINT, '1000000', 6)],
+      })),
+    };
+
+    const balances = await readSolanaTokenBalances(connection, owner, [sol, usdt, usdc]);
+
+    expect(balances[USDT_MINT]).toEqual({ raw: 1_000_000n, formatted: '1' });
+    expect(balances[USDC_MINT]).toEqual({ raw: 2_500_000n, formatted: '2.5' });
+    expect(balances[SOL_NATIVE_TOKEN_ID]).toBeUndefined();
+    expect(connection.getParsedTokenAccountsByOwner).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns zero when token accounts are missing', async () => {
+    const connection = {
+      getParsedTokenAccountsByOwner: vi.fn(async () => ({ value: [] })),
+    };
+
+    await expect(readSolanaTokenBalances(connection, owner, [usdt])).resolves.toEqual({
+      [USDT_MINT]: { raw: 0n, formatted: '0' },
+    });
+  });
+});

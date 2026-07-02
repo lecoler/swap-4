@@ -1,0 +1,64 @@
+import { PublicKey, type Connection } from '@solana/web3.js';
+import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from '@solana/spl-token';
+import { isNativeSolanaToken, normalizeSolanaMintForApi, toSolanaPublicKey } from './address';
+import { formatSolanaUnits } from './amount';
+import type { SolanaTokenBalanceInfo } from './token-selection';
+import type { SolanaToken } from './types';
+
+export interface SolanaParsedTokenAccountsConnection {
+  getParsedTokenAccountsByOwner: (
+    owner: PublicKey,
+    filter: { programId: PublicKey },
+  ) => Promise<{ value: Array<{ account: { data: { parsed: { info: { mint?: string; tokenAmount?: { amount?: string; decimals?: number } } } } } }> }>;
+}
+
+function getParsedAmount(account: unknown): { amount: string; decimals: number } | undefined {
+  const parsed = (account as { account?: { data?: { parsed?: { info?: { tokenAmount?: { amount?: string; decimals?: number } } } } } })
+    .account?.data?.parsed?.info?.tokenAmount;
+  if (!parsed || typeof parsed.amount !== 'string' || typeof parsed.decimals !== 'number') return undefined;
+  return { amount: parsed.amount, decimals: parsed.decimals };
+}
+
+export async function readSolanaNativeBalance(
+  connection: Pick<Connection, 'getBalance'>,
+  publicKey: string | PublicKey,
+): Promise<string> {
+  const owner = typeof publicKey === 'string' ? toSolanaPublicKey(publicKey) : publicKey;
+  return String(await connection.getBalance(owner));
+}
+
+export async function readSolanaTokenBalances(
+  connection: SolanaParsedTokenAccountsConnection,
+  publicKey: string | PublicKey,
+  tokens: SolanaToken[],
+): Promise<Record<string, SolanaTokenBalanceInfo>> {
+  const owner = typeof publicKey === 'string' ? toSolanaPublicKey(publicKey) : publicKey;
+  const mints = new Map(tokens.filter((token) => !isNativeSolanaToken(token.mint)).map((token) => [normalizeSolanaMintForApi(token.mint), token]));
+  const balances: Record<string, SolanaTokenBalanceInfo> = {};
+
+  for (const programId of [TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID]) {
+    const response = await connection.getParsedTokenAccountsByOwner(owner, { programId });
+    for (const account of response.value) {
+      const mint = (account.account.data.parsed.info as { mint?: string }).mint;
+      if (!mint || !mints.has(mint)) continue;
+      const token = mints.get(mint);
+      if (!token) continue;
+      const amount = getParsedAmount(account);
+      if (!amount) continue;
+      const raw = BigInt(amount.amount);
+      balances[token.mint] = {
+        raw,
+        formatted: formatSolanaUnits(raw, amount.decimals),
+      };
+    }
+  }
+
+  for (const token of mints.values()) {
+    balances[token.mint] ??= {
+      raw: 0n,
+      formatted: formatSolanaUnits(0n, token.decimals),
+    };
+  }
+
+  return balances;
+}

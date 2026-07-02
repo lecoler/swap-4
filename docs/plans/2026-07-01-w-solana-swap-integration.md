@@ -12,13 +12,16 @@
 
 ## Status
 
-执行中。已在 `feat/solana-swap-integration` 完成首批任务：
+执行中。已在 `feat/solana-swap-integration` 完成任务：
 
 - Task 1：已添加 `@solana/web3.js`、`@solana/spl-token`，并更新 lockfile。
 - Task 2：已添加 Solana 配置、地址、金额、fee account、基础类型等领域工具。
 - Task 3：已添加 Solana 注入钱包探测、连接/断开、签名发送和 signature status 确认运行时。
+- Task 4：已添加 Solana connection、common/custom/default-list placeholder、metadata、token selection、Token2022 owner 检测和余额读取。
+- Task 5：已添加 Solana quote URL 构造、Token2022 fee 分支、quote 响应到 trade view data 的映射。
+- Task 6：已添加 Solana swap body 构造、浏览器安全 base64 解码、ALT 加载、交易体签名前校验和 swap 执行入口。
 
-下一批从 Task 4（Solana client、token、metadata、balance）开始。
+下一批从 Task 7（SOL/wSOL wrap runtime）开始。
 
 ## Plan Review Fixes
 
