@@ -514,7 +514,7 @@ html[data-theme='dark'] .brand-title-image-dark {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  height: 104px;
+  height: 120px;
   justify-self: stretch;
   max-width: 430px;
   overflow: hidden;
@@ -3685,10 +3685,6 @@ html[data-theme='dark'] .explorer-link-icon {
     grid-template-columns: 1fr;
   }
 
-  .swap-banner-placeholder {
-    height: 92px;
-  }
-
   .amount-input {
     font-size: 28px;
   }
@@ -3734,10 +3730,6 @@ html[data-theme='dark'] .explorer-link-icon {
     flex-basis: 96px;
     max-width: 96px;
     width: 96px;
-  }
-
-  .swap-banner-placeholder {
-    height: 88px;
   }
 
   .swap-banner-skeleton-copy {
