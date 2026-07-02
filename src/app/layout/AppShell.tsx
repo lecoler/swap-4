@@ -25,7 +25,12 @@ function loadEvmShell() {
 }
 
 function loadSolanaShell() {
-  solanaShellPromise ??= import('../../ecosystems/solana/SolanaShell').then((module) => module.SolanaShell);
+  solanaShellPromise ??= import('../../ecosystems/solana/SolanaShell')
+    .then((module) => module.SolanaShell)
+    .catch((error) => {
+      solanaShellPromise = undefined;
+      throw error;
+    });
   return solanaShellPromise;
 }
 
@@ -113,6 +118,7 @@ export function AppShell() {
   useEffect(() => {
     if (mode !== 'solana') return;
     let active = true;
+    setSolanaUnsupportedState(undefined);
     void loadSolanaShell()
       .then((component) => {
         if (active) setSolanaShell(() => component);
@@ -134,6 +140,7 @@ export function AppShell() {
       setMode(isSelectableEvmChainId(network.chainId) ? 'evm' : 'evm-unsupported');
       return;
     }
+    setSolanaUnsupportedState(undefined);
     setMode('solana');
   };
 
