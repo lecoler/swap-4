@@ -20,6 +20,7 @@ export interface AppHeaderNetworkView {
 
 export interface AppHeaderViewProps {
   activeRoute: AppRoute;
+  navRoutes?: AppRoute[];
   network: AppHeaderNetworkView;
   wallet: AppHeaderWalletView;
   locale: Locale;
@@ -35,6 +36,8 @@ const brandTitleLight = '/assets/brand/nav-title-light.png';
 
 export function AppHeaderView(props: AppHeaderViewProps) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const navRoutes = props.navRoutes ?? NAV_ROUTES;
+  const homeRoute = navRoutes[0] ?? NAV_ROUTES[0];
   const navigateMobileRoute = (route: AppRoute) => {
     props.onNavigate(route);
     setMobileNavOpen(false);
@@ -49,7 +52,7 @@ export function AppHeaderView(props: AppHeaderViewProps) {
           aria-label="MuskSwap"
           onClick={(event) => {
             event.preventDefault();
-            props.onNavigate(NAV_ROUTES[0]);
+            props.onNavigate(homeRoute);
           }}
         >
           <img class="brand-mark" src={brandLogo} alt="" />
@@ -60,7 +63,7 @@ export function AppHeaderView(props: AppHeaderViewProps) {
         </a>
       </div>
       <nav class="main-nav desktop-nav" aria-label={t('Main navigation')}>
-        {NAV_ROUTES.map((route) => (
+        {navRoutes.map((route) => (
           <a
             class={`nav-link${props.activeRoute.id === route.id ? ' active' : ''}`}
             href={routeHref(route.path)}
@@ -132,7 +135,7 @@ export function AppHeaderView(props: AppHeaderViewProps) {
           </button>
         </div>
         <nav class="mobile-nav-links" aria-label={t('Main navigation')}>
-          {NAV_ROUTES.map((route) => (
+          {navRoutes.map((route) => (
             <a
               class={`mobile-nav-item${props.activeRoute.id === route.id ? ' active' : ''}`}
               href={routeHref(route.path)}

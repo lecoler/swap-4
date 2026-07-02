@@ -1,0 +1,40 @@
+import { fireEvent, render, screen } from '@testing-library/preact';
+import { describe, expect, it, vi } from 'vitest';
+import { NAV_ROUTES } from '../../src/app/routes';
+import { AppHeaderView } from '../../src/shared/components/AppHeaderView';
+
+const baseProps = {
+  activeRoute: NAV_ROUTES[0],
+  network: { label: 'Solana', iconSrc: '/assets/chains/sol.png' },
+  wallet: { label: 'Connect Wallet' },
+  locale: 'en-US' as const,
+  onNavigate: vi.fn(),
+  onOpenNetwork: vi.fn(),
+  onConnect: vi.fn(),
+  onLocaleChange: vi.fn(),
+};
+
+describe('AppHeaderView', () => {
+  it('can hide EVM-only liquidity navigation for Solana', () => {
+    const { container } = render(<AppHeaderView {...baseProps} navRoutes={[NAV_ROUTES[0]]} />);
+
+    expect(container.querySelector('a[href="/swap"]')).toBeTruthy();
+    expect(container.querySelector('a[href="/liquidity"]')).toBeNull();
+    expect(container.textContent).not.toContain('流动性');
+  });
+
+  it('keeps liquidity navigation available by default', () => {
+    const { container } = render(<AppHeaderView {...baseProps} />);
+
+    expect(container.querySelector('a[href="/liquidity"]')).toBeTruthy();
+  });
+
+  it('uses the provided first route as the brand target', () => {
+    const onNavigate = vi.fn();
+    render(<AppHeaderView {...baseProps} navRoutes={[NAV_ROUTES[0]]} onNavigate={onNavigate} />);
+
+    fireEvent.click(screen.getByLabelText('MuskSwap'));
+
+    expect(onNavigate).toHaveBeenCalledWith(NAV_ROUTES[0]);
+  });
+});

@@ -165,7 +165,7 @@
 | `BaseDialog` | `src/shared/components/BaseDialog.tsx` | 跨生态弹层基础壳，包括标题、关闭、遮罩、Escape 和焦点恢复 | `TokenSelector`、`WalletDialog`、`NetworkSelectionDialog`、`TradeHistoryDialog` |
 | Shared Swap views | `src/shared/components/swap/**` | 链无关 Swap 面板、金额框、代币选择、管理代币、设置、交易详情、风险对比和 K 线展示；只接收 view model | EVM/BSC `SwapPage` adapter、Solana `SolanaSwapPage` adapter |
 | Shared tx views | `src/shared/components/TxToastView.tsx`、`src/shared/components/TradeHistoryDialogView.tsx`、`src/shared/tx/**` | 链无关交易通知和历史记录，支持 EVM hash 与 Solana signature | EVM `TxToast` / `TradeHistoryDialog` adapter、Solana `SolanaShell` |
-| Shared wallet/header views | `src/shared/components/AppHeaderView.tsx`、`WalletDialogView.tsx`、`WalletDetailsDialogView.tsx` | 链无关 Header、钱包选择、钱包详情字段集 | `EvmShell`、`SolanaShell` |
+| Shared wallet/header views | `src/shared/components/AppHeaderView.tsx`、`WalletDialogView.tsx`、`WalletDetailsDialogView.tsx` | 链无关 Header、钱包选择、钱包详情字段集；`AppHeaderView.navRoutes` 可按生态隐藏 EVM-only 入口，例如 Solana 不展示流动性 | `EvmShell`、`SolanaShell` |
 | Shared token avatar | `src/shared/components/TokenAvatarView.tsx`、`src/shared/assets/asset-manifest.ts` | 链无关头像壳、全局默认代币头像 fallback 和链徽标叠加 | EVM `TokenAvatar`、Solana `SolanaTokenAvatar` adapter、shared `TokenAmountField` |
 | Shared token select button | `src/shared/components/TokenSelectButtonView.tsx` | 链无关代币选择按钮外观，Swap 按钮头像统一使用 `sm` 尺寸，保持圆角、头像、链徽、箭头一致 | EVM `TokenSelectButton`、shared `TokenAmountField` |
 | `NetworkSelectionDialog` | `src/shared/components/NetworkSelectionDialog.tsx` | 链无关的全局网络选择展示组件，列表来自 `src/config/networks.ts`，移动端按底部全宽 sheet 展示，列表项不显示右侧箭头，由调用方适配选择后的生态/链行为 | `NetworkPendingShell`、EVM `NetworkDialog`；后续 Solana 内部切网继续复用 |

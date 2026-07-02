@@ -37,6 +37,8 @@ interface SolanaShellProps {
   onSelectNetwork?: (network: SelectableNetwork) => void;
 }
 
+const SOLANA_NAV_ROUTES = [NAV_ROUTES[0]];
+
 function compactSolanaAddress(address: string): string {
   return `${address.slice(0, 4)}...${address.slice(-4)}`;
 }
@@ -256,6 +258,7 @@ export function SolanaShell(props: SolanaShellProps) {
     <main class="app-shell solana-shell" data-connection-endpoint={connection.rpcEndpoint}>
       <AppHeaderView
         activeRoute={activeRoute}
+        navRoutes={SOLANA_NAV_ROUTES}
         network={{ label: 'Solana', iconSrc: '/assets/chains/sol.png' }}
         wallet={{ label: walletLabel, mobileLabel: wallet ? `...${wallet.address.slice(-4)}` : undefined, connected: Boolean(wallet) }}
         locale={locale}
