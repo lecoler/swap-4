@@ -511,9 +511,10 @@ html[data-theme='dark'] .brand-title-image-dark {
   background:
     linear-gradient(135deg, color-mix(in srgb, var(--panel) 88%, var(--accent)), transparent 72%),
     linear-gradient(100deg, color-mix(in srgb, var(--panel-2) 84%, var(--tech-blue)), var(--panel));
-  border: 1px solid var(--line);
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    var(--shadow);
   height: 120px;
   justify-self: stretch;
   max-width: 430px;
