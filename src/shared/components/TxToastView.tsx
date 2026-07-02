@@ -1,0 +1,65 @@
+import { t } from '../i18n';
+import { CopyIconButton } from './CopyIconButton';
+import { ExplorerIcon } from './ExplorerIcon';
+import { compactTxId } from '../tx/format';
+import type { TxNotificationView, TxViewStatus } from '../tx/types';
+
+interface TxToastViewProps {
+  notifications: TxNotificationView[];
+  onDismiss: (id: string) => void;
+}
+
+const statusKey: Record<TxViewStatus, string> = {
+  submitting: 'Submitting',
+  submitted: 'Submitted',
+  success: 'Success',
+  failed: 'Failed',
+};
+
+export function TxToastView(props: TxToastViewProps) {
+  if (!props.notifications.length) return null;
+
+  return (
+    <section class="tx-toast-region" aria-label={t('On-chain transaction notifications')} aria-live="polite">
+      {props.notifications.map((notification) => {
+        const txIdLabel = notification.txIdLabel ?? (notification.txId ? compactTxId(notification.txId) : undefined);
+        return (
+          <article class={`tx-toast tx-toast-${notification.status}`} key={notification.id}>
+            <div class="tx-toast-head">
+              <span class={`status-pill tx-toast-status-${notification.status}`}>{t(statusKey[notification.status])}</span>
+              <button
+                class="tx-toast-close"
+                type="button"
+                aria-label={t('Dismiss transaction notification')}
+                onClick={() => props.onDismiss(notification.id)}
+              >
+                x
+              </button>
+            </div>
+            <strong class="tx-toast-title">{notification.title}</strong>
+            {notification.description ? <p class="tx-toast-description">{notification.description}</p> : null}
+            {notification.txId ? (
+              <div class="tx-toast-hash">
+                {notification.explorerUrl ? (
+                  <a
+                    class="tx-hash-link"
+                    href={notification.explorerUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={t('View transaction on block explorer')}
+                  >
+                    <span>{txIdLabel}</span>
+                    <ExplorerIcon />
+                  </a>
+                ) : (
+                  <span>{txIdLabel}</span>
+                )}
+                <CopyIconButton value={notification.txId} ariaLabel={t('Copy transaction hash')} />
+              </div>
+            ) : null}
+          </article>
+        );
+      })}
+    </section>
+  );
+}

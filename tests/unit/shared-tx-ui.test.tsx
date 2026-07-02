@@ -1,0 +1,76 @@
+import { fireEvent, render, screen } from '@testing-library/preact';
+import { describe, expect, it, vi } from 'vitest';
+import { TxToastView } from '../../src/shared/components/TxToastView';
+import { TradeHistoryDialogView } from '../../src/shared/components/TradeHistoryDialogView';
+
+const solanaSignature =
+  '5UfgJ6n5X3cYyE4r9Qk6G3qN5Y8m5D2vP9x4N3b7W8c1A2s3D4f5G6h7J8k9L0m1N2p3Q4r5S6t7U8v9W0x';
+
+describe('shared tx UI', () => {
+  it('renders a Solana signature toast without requiring an EVM hash', () => {
+    const onDismiss = vi.fn();
+    render(
+      <TxToastView
+        notifications={[
+          {
+            id: 'sol_tx_1',
+            status: 'submitted',
+            title: 'Solana swap submitted',
+            description: <span>Jupiter</span>,
+            txId: solanaSignature,
+            explorerUrl: `https://solscan.io/tx/${solanaSignature}`,
+          },
+        ]}
+        onDismiss={onDismiss}
+      />,
+    );
+
+    expect(screen.getByRole('region', { name: '链上交易提示' })).toBeTruthy();
+    expect(screen.getByText('Solana swap submitted')).toBeTruthy();
+    expect(screen.getByText(`${solanaSignature.slice(0, 6)}...${solanaSignature.slice(-8)}`)).toBeTruthy();
+    expect(screen.getByRole('link', { name: '在区块浏览器查看交易' }).getAttribute('href')).toBe(
+      `https://solscan.io/tx/${solanaSignature}`,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '关闭交易提示' }));
+    expect(onDismiss).toHaveBeenCalledWith('sol_tx_1');
+  });
+
+  it('renders Solana history records with generic tx ids and explorer links', () => {
+    const onClear = vi.fn();
+    render(
+      <TradeHistoryDialogView
+        open
+        records={[
+          {
+            id: 'sol_history_1',
+            status: 'success',
+            createdAt: Date.UTC(2026, 5, 2, 12, 0, 0),
+            tokenInSymbol: 'SOL',
+            tokenOutSymbol: 'USDT',
+            amountIn: '1',
+            amountOut: '140',
+            routeLabel: 'Jupiter',
+            chainLabel: 'Solana',
+            chainIconSrc: '/assets/chains/sol.png',
+            txId: solanaSignature,
+            explorerUrl: `https://solscan.io/tx/${solanaSignature}`,
+          },
+        ]}
+        onClose={vi.fn()}
+        onClear={onClear}
+      />,
+    );
+
+    expect(screen.getByText('1 SOL')).toBeTruthy();
+    expect(screen.getByText('140 USDT')).toBeTruthy();
+    expect(screen.getByText('Solana')).toBeTruthy();
+    expect(screen.getByText('Jupiter')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '在区块浏览器查看交易' }).getAttribute('href')).toBe(
+      `https://solscan.io/tx/${solanaSignature}`,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '清空记录' }));
+    expect(onClear).toHaveBeenCalledOnce();
+  });
+});
