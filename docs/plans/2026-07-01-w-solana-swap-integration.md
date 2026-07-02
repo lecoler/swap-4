@@ -107,6 +107,20 @@ export interface SwapRiskSourceView {
 - `resolveSubmitState` 可以抽成链无关 `resolveSwapSubmitState`，但状态输入必须是通用 UI 状态；EVM 的 approve/batch 状态和 Solana 的 sign/send/confirm 状态通过 adapter 映射，避免把某条链的交易状态泄漏给另一条链。
 - Solana 首屏仍只能动态加载 `SolanaShell`；shared UI 可以被 EVM/Solana runtime 复用，但 shared 层不得 import `@solana/*`、EVM ABI、RouteFi/Handler runtime 或 muskcloud Solana endpoint。
 
+## Shared UI Bundle Strategy
+
+采用“内部 UI 公共包 + 生态 UI adapter 包”的加载模型：
+
+- `ui-shared`：`src/shared/components/**`、`src/shared/components/swap/**`、`src/shared/tx/**`、`src/shared/market/**` 中的链无关展示层和 view-model 类型。该层不包含 EVM/Solana SDK、ABI、RPC、quote/swap endpoint 或钱包 provider runtime。
+- `evm-ui-adapter`：`src/ecosystems/evm/**` 中把 BSC/EVM wallet/token/quote/risk/tx/history/kline 状态映射成 shared view model 的薄适配层。
+- `solana-ui-adapter`：`src/ecosystems/solana/**` 中把 Solana wallet/mint/quote/risk/signature/kline 状态映射成 shared view model 的薄适配层。
+- 进入 EVM/BSC 时加载：App 壳 + `ui-shared` + `evm-ui-adapter` + EVM runtime 按需 chunk。
+- 进入 Solana 时加载：App 壳 + `ui-shared` + `solana-ui-adapter` + Solana runtime 按需 chunk。
+- 从 EVM/BSC 切到 Solana 时，浏览器应复用已缓存的 `ui-shared` chunk，只增量加载 `solana-ui-adapter` 和 Solana SDK/runtime；从 Solana 切回 EVM/BSC 同理。
+- `ui-shared` 不应进入 App first-screen chunk，除非是 App 壳已经使用的极轻量基础组件；Swap 主面板、TokenSelector、设置、K 线、风险、tx/history 等 shared UI 必须在确认生态后再加载。
+- 优先依赖 Vite/Rollup 对动态 import 共享依赖的自然拆分；若 build 后发现 shared UI 被重复打进 EVM/Solana chunks，或被错误并入 App chunk，再通过 `vite.config.ts` `manualChunks` 精准拆出 `shared-swap-ui` / `shared-tx-ui` / `shared-shell-ui`。
+- 验收时必须检查构建产物：shared UI 只出现一份，EVM 与 Solana adapter 不重复打包同一大段 UI，Solana SDK/muskcloud endpoint 不进入 shared UI 或 App chunk。
+
 ## EVM Swap Parity Scope
 
 除 Liquidity 外，Solana v1 以“用户体感接近 EVM Swap”为目标。对齐范围按三档执行：
@@ -705,6 +719,8 @@ POST `https://node.muskcloud.club/solSwap`:
   - Solana components must become thin adapters over shared views and Solana domain state.
   - EVM and Solana adapters should be the only places that know about EVM `0x` addresses, Solana base58 mints, EVM tx hash shape, Solana signature shape, chain-specific wallet providers, explorer URL construction and chain-specific settings.
   - Shared CSS classes should preserve the current BSC visual result; Solana-specific CSS may only cover runtime-only differences, not duplicate whole component styles.
+  - Organize imports so shared UI behaves like an internal UI package: EVM/BSC and Solana import shared views from stable shared entrypoints, while shared views never import either adapter.
+  - Keep ecosystem adapters small enough that switching networks mostly loads the target adapter/runtime; the shared UI chunk should be cache-reused across EVM and Solana sessions.
   - Risk UI follows the existing EVM pattern: amount field shows a compact risk badge, clicking it opens a detailed risk dialog. Solana dialog uses the shared `TokenRiskComparisonDialogView` to show RugCheck and `tokenSolanaSecurity2` side by side.
   - K-line UI follows the existing EVM pattern: panel chart icon opens a lazy dialog, supports token-side switch and `5m / 15m / 1h / 4h / 1D` windows, and shows the same loading/not-found/rate-limited/error/empty states.
   - Chart UI extraction is required: put chart rendering/window controls/state layout in shared components; keep GeckoTerminal network, token address normalization and fetch logic in EVM/Solana domain adapters.
@@ -801,6 +817,7 @@ POST `https://node.muskcloud.club/solSwap`:
 **Files:**
 
 - Modify: `scripts/assert-first-screen-runtime-boundary.mjs`
+- Modify: `vite.config.ts` only if Rollup duplicates shared UI or inlines shared Swap UI into App/EVM/Solana chunks incorrectly
 - Test: existing `pnpm run check:first-screen-runtime`
 
 **Implementation:**
@@ -823,6 +840,10 @@ POST `https://node.muskcloud.club/solSwap`:
 - Add source scan guard so `src/ecosystems/solana/**` cannot import `src/ecosystems/evm/**`.
 - Add source scan guard so `src/shared/components/**`, `src/shared/tx/**` and `src/shared/market/**` cannot import any ecosystem runtime.
 - Add source scan guard or focused tests so Solana UI components use shared view modules for shared surfaces instead of maintaining copied EVM JSX/CSS.
+- Add build-output inspection for the shared UI package model:
+  - App first-screen chunk must not contain shared Swap UI, Solana SDK, muskcloud Solana endpoints or GeckoTerminal K-line runtime.
+  - Shared UI chunk(s) must not contain EVM ABI/runtime, Solana SDK/runtime or ecosystem endpoint literals.
+  - EVM and Solana adapter chunks should not each contain duplicated shared view code; if duplication appears, add precise `manualChunks` entries for shared UI groups.
 
 **Acceptance:**
 
@@ -830,6 +851,7 @@ POST `https://node.muskcloud.club/solSwap`:
 - If a future static Solana import leaks into App chunk, the check fails.
 - If Solana imports EVM runtime, or shared UI/tx/market imports an ecosystem runtime, the check fails.
 - If a shared UI surface is implemented as a Solana-only copy instead of shared view + adapter, the focused test/source guard fails.
+- Build output shows one reusable shared UI layer plus ecosystem-specific adapter/runtime chunks, not duplicated EVM/Solana UI copies.
 
 ## Task 12: Add E2E Coverage
 
@@ -885,6 +907,7 @@ POST `https://node.muskcloud.club/solSwap`:
 - Modify: `docs/project-status.md`
 - Modify: `docs/frontend-reuse-guide.md`
 - Modify: `docs/ecosystem-runtime-boundary.md`
+- Modify: `docs/performance-budget.md`
 - Optional: `docs/todo.md`
 
 **Implementation:**
@@ -896,9 +919,13 @@ POST `https://node.muskcloud.club/solSwap`:
 - `docs/frontend-reuse-guide.md`:
   - Update `src/ecosystems/solana/**` from placeholder to independent Solana swap runtime.
   - Record no EVM domain type reuse for Solana mint/token/quote/wallet.
+  - Record the internal shared UI package model: shared view components live in `src/shared/**`, while EVM and Solana own only adapters and runtime state.
 - `docs/ecosystem-runtime-boundary.md`:
   - Update Solana section to describe dynamic SolanaShell.
   - Record SDK/API forbidden markers in first-screen chunk.
+- `docs/performance-budget.md`:
+  - Record resulting `ui-shared` / EVM adapter / Solana adapter chunk sizes after implementation.
+  - Confirm switching EVM/BSC <-> Solana reuses the shared UI chunk and only loads the target ecosystem adapter/runtime.
 - `docs/plans/README.md`:
   - Move this plan from current pending to completed only after implementation and verification.
 
@@ -923,6 +950,7 @@ Expected:
 - Unit tests pass.
 - Build passes.
 - Runtime boundary check confirms Solana SDK and muskcloud Solana endpoints do not enter App first-screen chunk.
+- Build output confirms shared UI is cache-reusable across EVM and Solana, with ecosystem adapters/runtime loaded separately.
 - E2E mock validates Solana swap fee parameters.
 
 ## Final Acceptance Checklist
@@ -932,6 +960,7 @@ Expected:
 - Current BSC/EVM UI surfaces have been extracted into shared view components and are reused by both EVM and Solana adapters.
 - EVM/BSC components are thin adapters over shared views where they overlap with Solana; no EVM domain type leaks into shared props.
 - Solana UI does not copy EVM JSX/CSS for shared surfaces and does not import `src/ecosystems/evm/**`.
+- Chunking follows the internal UI package model: shared UI loads once and is reused when switching between EVM/BSC and Solana; only the target ecosystem adapter/runtime loads incrementally.
 - Solana app header, network/wallet entry, theme/locale actions, wallet dialogs and swap panel visually match the existing BSC swap shell where chain differences allow.
 - Solana and EVM/BSC network selectors support switching between each other.
 - Solana wallet details only shows connected wallet type, copyable wallet address, current network and disconnect wallet.
