@@ -36,6 +36,23 @@ describe('shared tx UI', () => {
     expect(onDismiss).toHaveBeenCalledWith('sol_tx_1');
   });
 
+  it('marks failed transaction toasts with the failed status class', () => {
+    render(
+      <TxToastView
+        notifications={[
+          {
+            id: 'failed_tx',
+            status: 'failed',
+            title: 'Failed',
+          },
+        ]}
+        onDismiss={vi.fn()}
+      />,
+    );
+
+    expect(document.querySelector('.status-pill.tx-toast-status-failed')?.textContent).toBe('失败');
+  });
+
   it('renders Solana history records with generic tx ids and explorer links', () => {
     const onClear = vi.fn();
     render(

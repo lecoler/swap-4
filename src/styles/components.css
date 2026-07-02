@@ -1589,18 +1589,18 @@ html[data-theme='dark'] .brand-title-image-dark {
   outline: 0;
 }
 
-.tx-toast-status-submitting,
-.tx-toast-status-submitted {
+.status-pill.tx-toast-status-submitting,
+.status-pill.tx-toast-status-submitted {
   background: var(--accent-soft);
   color: var(--accent);
 }
 
-.tx-toast-status-success {
+.status-pill.tx-toast-status-success {
   background: color-mix(in srgb, var(--success) 14%, var(--panel));
   color: var(--success);
 }
 
-.tx-toast-status-failed {
+.status-pill.tx-toast-status-failed {
   background: color-mix(in srgb, var(--danger) 14%, var(--panel));
   color: var(--danger);
 }
