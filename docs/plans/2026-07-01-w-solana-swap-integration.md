@@ -91,6 +91,27 @@ export interface SwapRiskSourceView {
 - `resolveSubmitState` 可以抽成链无关 `resolveSwapSubmitState`，但状态输入必须是通用 UI 状态；EVM 的 approve/batch 状态和 Solana 的 sign/send/confirm 状态通过 adapter 映射，避免把某条链的交易状态泄漏给另一条链。
 - Solana 首屏仍只能动态加载 `SolanaShell`；shared UI 可以被 EVM/Solana runtime 复用，但 shared 层不得 import `@solana/*`、EVM ABI、RouteFi/Handler runtime 或 muskcloud Solana endpoint。
 
+## EVM Swap Parity Scope
+
+除 Liquidity 外，Solana v1 应尽量对齐当前 EVM Swap 的用户可见能力，但实现保持 Solana 独立：
+
+| EVM Swap 能力 | Solana v1 对齐方式 | 备注 |
+| --- | --- | --- |
+| 应用 Header、网络选择、钱包入口、语言/主题 | 复用 shared header/view pattern 或实现 Solana adapter，视觉与 EVM 一致 | 不直接 import EVM `AppHeader` 类型 |
+| Swap 主面板、上下金额框、切换按钮、快捷比例、主按钮状态 | 抽到 shared Swap UI，由 EVM/Solana adapter 接入 | 主按钮状态映射到 Solana connect/sign/send/confirm |
+| 常用代币 | 内置 `SOL / USDT / USDC`，以 common token chips 展示 | SOL 使用 UI sentinel，API 前转 WSOL |
+| 代币列表 | 支持 common tokens + custom imported tokens + metadata resolved token；若无完整远端 Solana token list，v1 不伪造列表来源 | 后续若接入远端列表，另补 list loader |
+| 导入代币、管理代币 | 复用 TokenSelector/ManageTokens 的 shared 视图，Solana 自己实现 base58 mint 校验、metadata、风险确认、localStorage | 不复用 EVM `isHexAddress` |
+| 余额展示与排序 | 读取 native SOL、SPL Token、Token2022 余额，并在 selector 中显示/排序 | 使用 cache/in-flight 避免重复 RPC |
+| 询价、价格、滑点、路线详情 | 使用 `solQuote` 返回数据展示 quote-derived price、priceImpact、minimum received、routePlan | 不接入独立 spot price oracle |
+| 设置弹层 | 复用设置弹层视觉；Solana 显示手动滑点、自动滑点、priority fee 档位 | 不显示 EVM gas saving / fast swap |
+| 风险入口和风险弹层 | 复用 EVM 风险入口/弹层的信息层级，展示 RugCheck 与 `tokenSolanaSecurity2` 双来源对比 | 不显示 EVM buy/sell tax |
+| 上链 toast | 抽到 shared tx toast 或做 Solana adapter，显示 signing/submitted/success/failed、signature、Solscan 链接 | tx id 是 Solana signature，不是 `0x` hash |
+| 交易历史 | 抽到 shared history 或做 Solana adapter，保存 swap/wrap/unwrap 状态、金额、token、route、signature、Solscan 链接 | localStorage key 按 `chainId=-1 + wallet` 隔离 |
+| 提交后刷新 | 成功/失败后刷新余额、quote 状态、history、toast | 与 EVM post-tx refresh 体感一致 |
+| K 线/图表按钮 | v1 不承诺 Solana K 线数据源；若没有可用数据源，保留布局槽位但隐藏或禁用图表入口 | 不为了 UI 对齐接入不稳定行情源 |
+| 流动性 | 不实现 | 明确不在 v1 范围 |
+
 ## Solana Price, Tax, And Risk Capability
 
 - 代币价格：按 quote-derived 方案实现。`solQuote` 返回 `inAmount`、`outAmount`、`priceImpactPct`、`swapUsdValue`、`routePlan`，v1 用这些数据展示 1 token 兑换价格、价格影响、最小接收、路线和当前输入金额对应 USD。当前参考项目的 `useCurrencyUsdPrice` 不覆盖 Solana `chainId=-1`，所以 v1 不接入独立 Solana token spot price oracle，也不在 token 列表里承诺常驻 USD 单价；若后续需要常驻行情，再另立计划接入稳定 Solana price API。
@@ -316,6 +337,9 @@ POST `https://node.muskcloud.club/solSwap`:
 
 - Create: `src/ecosystems/solana/domains/client.ts`
 - Create: `src/ecosystems/solana/domains/tokens.ts`
+- Create: `src/ecosystems/solana/domains/token-list.ts`
+- Create: `src/ecosystems/solana/domains/custom-tokens.ts`
+- Create: `src/ecosystems/solana/domains/token-selection.ts`
 - Create: `src/ecosystems/solana/domains/balances.ts`
 - Test: `tests/unit/solana-tokens.test.ts`
 - Test: `tests/unit/solana-balances.test.ts`
@@ -328,9 +352,17 @@ POST `https://node.muskcloud.club/solSwap`:
   - `findSolanaCommonToken(mint)`
   - `fetchSolanaTokenMetadata(mint, fetcher = fetch)`
   - `mergeSolanaTokens(base, imported)`
+  - `getSolanaTokenList(imported, resolvedMetadata)`
+  - `validateSolanaTokenImport(mint)`
+  - `readSolanaCustomTokens(storage, account)`
+  - `writeSolanaCustomTokens(storage, account, tokens)`
+  - `resolveSolanaTokenSelection(query, state)`
   - `readSolanaMintProgramOwner(connection, mint)`
   - `isSolanaToken2022Mint(connection, mint)`
 - Metadata endpoint: `GET ${SOLANA_METADATA_BASE_URL}/api/getSolanaToken?address=${mint}`.
+- Token list v1 is intentionally local-first: common tokens + imported tokens + search-resolved metadata tokens. Do not invent a remote Solana token-list source unless a stable API is explicitly added.
+- Custom/imported tokens persist in localStorage by wallet account and `SOLANA_CHAIN_ID`, isolated from EVM token storage.
+- Token selection state should support EVM-parity UX: common token chips, search by symbol/name/mint, import preview, import confirmation, manage imported tokens, and stable selected pay/receive pair.
 - `balances.ts` exports:
   - `readSolanaNativeBalance(connection, publicKey)`
   - `readSolanaTokenBalances(connection, publicKey, tokens)`
@@ -341,6 +373,10 @@ POST `https://node.muskcloud.club/solSwap`:
 
 - Common tokens include SOL/USDT/USDC.
 - Metadata response maps `address/logoURI` to `mint/logoUrl`.
+- Token list merges common, imported and metadata-resolved tokens without duplicates.
+- Custom tokens persist by wallet and do not leak into EVM localStorage keys.
+- Token import rejects invalid base58 mints and `SOL_NATIVE_TOKEN_ID` as a custom SPL mint.
+- Token selection can restore a stored SOL/USDT pair and can swap pay/receive selections.
 - Native balance returns raw lamports as string.
 - SPL balance handles existing ATA.
 - SPL balance returns `0` when ATA missing and fallback scan finds nothing.
@@ -523,7 +559,9 @@ POST `https://node.muskcloud.club/solSwap`:
 - Create: `src/shared/components/swap/SwapTradeDetailsView.tsx`
 - Create: `src/shared/components/swap/SwapSettingsDialogView.tsx`
 - Create: `src/shared/components/swap/TokenRiskComparisonDialogView.tsx`
+- Create: `src/shared/components/swap/ManageTokensDialogView.tsx`
 - Create: `src/shared/components/swap/types.ts`
+- Create or modify: `src/shared/components/AppHeaderView.tsx`
 - Create or modify: `src/shared/tx/tx-notifications.ts`
 - Create or modify: `src/shared/tx/trade-history.ts`
 - Modify: `src/ecosystems/evm/features/swap/components/SwapPanel.tsx`
@@ -531,10 +569,17 @@ POST `https://node.muskcloud.club/solSwap`:
 - Modify: `src/ecosystems/evm/components/TokenSelector.tsx`
 - Create: `src/ecosystems/solana/SolanaShell.tsx`
 - Create: `src/ecosystems/solana/pages/SolanaSwapPage.tsx`
+- Create: `src/ecosystems/solana/layout/SolanaHeader.tsx`
 - Create: `src/ecosystems/solana/components/SolanaSwapPanel.tsx`
 - Create: `src/ecosystems/solana/components/SolanaTokenSelector.tsx`
+- Create: `src/ecosystems/solana/components/SolanaManageTokensDialog.tsx`
 - Create: `src/ecosystems/solana/components/SolanaTradeDetails.tsx`
 - Create: `src/ecosystems/solana/components/SolanaSettingsDialog.tsx`
+- Create: `src/ecosystems/solana/components/SolanaWalletDialog.tsx`
+- Create: `src/ecosystems/solana/components/SolanaWalletDetailsDialog.tsx`
+- Create: `src/ecosystems/solana/components/SolanaTxToast.tsx`
+- Create: `src/ecosystems/solana/components/SolanaTradeHistoryDialog.tsx`
+- Create: `src/ecosystems/solana/components/SolanaRouteDetailsDialog.tsx`
 - Create: `src/ecosystems/solana/solana.css`
 - Test: `tests/unit/solana-shell.test.tsx`
 - Test: `tests/unit/solana-swap-panel.test.tsx`
@@ -554,23 +599,32 @@ POST `https://node.muskcloud.club/solSwap`:
   - Shared tx records must use `txId: string` / `explorerUrl?: string` instead of EVM-only ``txHash: `0x${string}```.
   - EVM adapter keeps current EVM behavior and maps `0x` hash to `txId`.
   - Solana adapter maps Solana signature to `txId` and builds Solscan URL with `SOLANA_EXPLORER_URL`.
+  - Solana transaction history records swap/wrap/unwrap type, input/output tokens, raw/display amounts, route label, status, created/updated timestamps, signature and explorer URL.
+  - Solana history storage key must include `SOLANA_CHAIN_ID` and wallet public key so EVM histories and different Solana wallets cannot collide.
 - `SolanaShell`:
   - Creates connection.
   - Detects provider.
   - Holds wallet/account state.
+  - Holds theme, locale, wallet dialog, wallet details, tx toast and trade history dialog state using the same visible shell behavior as EVM where practical.
   - Uses shared transaction notification/history primitives only after they are generalized to non-`0x` transaction ids; otherwise keeps Solana-specific notification/history inside `src/ecosystems/solana/**`.
-  - Renders app brand shell and Solana swap page.
+  - Renders app brand shell, network/wallet/header actions and Solana swap page with EVM-parity spacing, density and modal behavior.
   - Imports `solana.css` inside Solana runtime only.
 - `SolanaSwapPage`:
   - Defaults to `SOL -> USDT`.
+  - Exposes handlers for token selector, manage tokens, settings, risk dialog, route details, transaction history, wallet connection and wallet details.
   - Maintains pay/receive amount, selected tokens, balances, quote, quote loading/error, swap status.
   - Debounces quote after positive input.
+  - Loads common tokens first, then merges imported tokens and metadata-resolved search results.
+  - Shows `SOL / USDT / USDC` as common token chips and keeps token selector/list/import/manage interactions visually aligned with EVM.
   - Uses direct wrap runtime for SOL/wSOL pair.
   - Uses muskcloud quote/swap for all other pairs.
   - Maps Solana token/risk/quote state to shared UI view models without converting Solana mints into EVM addresses.
   - Shows quote-derived price, `swapUsdValue`, `priceImpactPct`, minimum received and route summary when available.
+  - Shows route detail dialog from `routePlan` when available; if no Solana chart data source exists, hide or disable the chart/K-line entry rather than showing stale EVM chart UI.
   - Shows RugCheck and `tokenSolanaSecurity2` risk comparison in the risk dialog.
   - Shows Token2022 transfer fee as a source-specific fee hint, not as EVM buy/sell tax.
+  - Shows signing/submitted/success/failed toast states and writes a trade history record after swap/wrap/unwrap status changes.
+  - On success or terminal failure, refresh balances, invalidate or refresh quote state, and update tx toast/history so post-transaction behavior feels consistent with EVM.
 - UI:
   - Follow current app primitives and CSS tokens.
   - Reuse shared Swap UI components instead of cloning EVM markup into Solana-only components.
@@ -588,6 +642,12 @@ POST `https://node.muskcloud.club/solSwap`:
 - Shared Swap UI renders the same amount-field, submit-state and detail slots for EVM adapter and Solana adapter fixtures.
 - Solana UI does not import EVM `Token`, EVM `QuoteSource`, EVM `resolveSubmitState`, or EVM token selector domain helpers.
 - Solana risk dialog displays both RugCheck and `tokenSolanaSecurity2` source cards when both mocks succeed, and displays a per-source error when only one source fails.
+- Token selector shows common token chips, supports base58 mint import preview, persists imported tokens, and manage-token removal updates the list.
+- Settings dialog shows Solana slippage and priority fee controls, and does not render EVM gas saving / fast swap options.
+- Route details dialog renders mocked `routePlan` and is hidden/disabled when no route data exists.
+- Tx toast renders Solana signature/Solscan link and does not require a `0x` hash.
+- Trade history records mocked swap/wrap/unwrap actions and opens Solscan links.
+- Post-transaction refresh calls balance reload and quote invalidation/update hooks.
 
 ## Task 10: Wire AppShell To SolanaShell
 
@@ -670,6 +730,12 @@ POST `https://node.muskcloud.club/solSwap`:
   - Verify external swap confirmation does not use a newly fetched unrelated blockhash.
   - Verify Token2022 mock omits `platformFeeBps` and triggers a re-quote if Token2022 is detected after an earlier fee quote.
   - Verify Solana risk dialog shows both RugCheck and `tokenSolanaSecurity2` source results.
+  - Verify token selector shows SOL/USDT/USDC common tokens and supports custom mint import/manage flow.
+  - Verify settings modal shows priority fee controls and not EVM gas saving / fast swap controls.
+  - Verify route details opens from the quote route summary.
+  - Verify submitted swap shows signing/submitted/success toast states with a Solscan link.
+  - Verify successful swap writes a Solana trade history row scoped to the connected wallet.
+  - Verify swap completion refreshes balances and quote-visible state.
 
 **Acceptance:**
 
@@ -727,7 +793,9 @@ Expected:
 
 - Solana-only wallet environment no longer shows “Solana is not supported yet”; it opens Solana swap.
 - EVM path behavior is unchanged.
+- Solana app header, network/wallet entry, theme/locale actions, wallet dialogs and swap panel visually match the existing EVM swap shell where chain differences allow.
 - Solana SDK is loaded only through Solana runtime chunk.
+- Solana token selector supports common tokens, base58 mint search/import, manage imported tokens, selected pair restore and balance-aware rows.
 - Non-Token2022 quote request includes `platformFeeBps=100`.
 - Token2022 quote request omits platform fee; late Token2022 detection triggers a re-quote without `platformFeeBps`.
 - Swap request includes correct static `feeAccount` for WSOL/USDT/USDC when applicable.
@@ -736,11 +804,15 @@ Expected:
 - Versioned transaction verification resolves Address Lookup Tables or fails closed before wallet signing.
 - Submitted signatures are normalized across wallet providers and confirmed before showing success.
 - Externally serialized swap transaction confirmation does not pair the signature with an unrelated newly fetched blockhash.
+- Solana tx toast shows signing/submitted/success/failed states with signature and Solscan link.
+- Solana trade history stores swap/wrap/unwrap records by wallet and opens Solscan links.
+- Solana post-transaction flow refreshes balances, quote state, toast and history.
 - SOL/wSOL direct wrap and 100% unwrap work without muskcloud quote.
 - Unknown Solana token metadata is fetched from `getSolanaToken`.
 - Solana risk requests RugCheck and `tokenSolanaSecurity2` independently and shows both sources in the risk dialog.
 - Solana risk uses TTL cache and in-flight dedupe for same-mint requests.
 - Solana shows quote-derived price, price impact and swap USD value when `solQuote` returns them.
+- Solana route details render from `routePlan`; chart/K-line entry is hidden or disabled unless a Solana data source is explicitly added.
 - Solana shows Token2022 transfer fee as transfer fee / Token2022 fee, not as EVM buy/sell tax.
 - Solana does not call EVM `getTax`, Handler tax simulation, GoPlus EVM risk APIs, or EVM buy/sell tax UI.
 - Shared Swap UI contains no EVM domain imports, Solana SDK imports, Solana endpoint literals, or EVM ABI/runtime imports.
