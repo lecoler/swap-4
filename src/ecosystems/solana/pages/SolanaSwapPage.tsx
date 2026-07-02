@@ -5,7 +5,7 @@ import { formatBalanceAmount, formatUsdAmount } from '../../../shared/format/num
 import { t } from '../../../shared/i18n';
 import { parseSolanaUnits, formatSolanaUnits } from '../domains/amount';
 import { normalizeSolanaMintForApi } from '../domains/address';
-import { readSolanaNativeBalance, readSolanaTokenBalances } from '../domains/balances';
+import { buildSolanaNativeBalanceMap, readSolanaNativeBalance, readSolanaTokenBalances } from '../domains/balances';
 import { SOL_NATIVE_TOKEN_ID } from '../domains/config';
 import { fetchSolanaQuote } from '../domains/quote';
 import { fetchSolanaTokenRiskComparisonCached } from '../domains/risk-cache';
@@ -146,10 +146,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
       const nativeRaw = nativeResult.value;
       setBalances({
         ...nextBalances,
-        [SOL_NATIVE_TOKEN_ID]: {
-          raw: BigInt(nativeRaw),
-          formatted: formatSolanaUnits(BigInt(nativeRaw), 9),
-        },
+        ...buildSolanaNativeBalanceMap(nativeRaw),
       });
     }
     void loadBalances().catch(() => {

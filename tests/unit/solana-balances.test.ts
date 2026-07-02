@@ -1,7 +1,7 @@
 import { PublicKey } from '@solana/web3.js';
 import { describe, expect, it, vi } from 'vitest';
-import { SOL_NATIVE_TOKEN_ID, USDC_MINT, USDT_MINT } from '../../src/ecosystems/solana/domains/config';
-import { readSolanaNativeBalance, readSolanaTokenBalances } from '../../src/ecosystems/solana/domains/balances';
+import { SOL_NATIVE_TOKEN_ID, USDC_MINT, USDT_MINT, WSOL_MINT } from '../../src/ecosystems/solana/domains/config';
+import { buildSolanaNativeBalanceMap, readSolanaNativeBalance, readSolanaTokenBalances } from '../../src/ecosystems/solana/domains/balances';
 import type { SolanaToken } from '../../src/ecosystems/solana/domains/types';
 
 const owner = new PublicKey('11111111111111111111111111111111');
@@ -28,6 +28,13 @@ describe('solana balances', () => {
   it('reads native SOL lamports as a raw string', async () => {
     const connection = { getBalance: vi.fn(async () => 123n as unknown as number) };
     await expect(readSolanaNativeBalance(connection, owner)).resolves.toBe('123');
+  });
+
+  it('indexes native SOL balance by both UI id and normalized mint key', () => {
+    const balances = buildSolanaNativeBalanceMap('1230000000');
+
+    expect(balances[SOL_NATIVE_TOKEN_ID]).toEqual({ raw: 1_230_000_000n, formatted: '1.23' });
+    expect(balances[WSOL_MINT]).toBe(balances[SOL_NATIVE_TOKEN_ID]);
   });
 
   it('reads SPL balances and skips native SOL for token account scans', async () => {
