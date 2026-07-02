@@ -103,7 +103,8 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: /Unsupported EVM network|暂不支持该 EVM 网络/ })).toBeTruthy());
+    expect(await screen.findByRole('dialog', { name: /Select network|选择网络/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /请选择|Please select/ })).toBeTruthy();
     expect(localStorage.getItem('w.selectedChain.v1')).toBeNull();
     expect(screen.queryByText('BASE')).toBeNull();
     expect(request).not.toHaveBeenCalledWith({ method: 'eth_accounts' });
@@ -123,7 +124,8 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: /Unsupported EVM network|暂不支持该 EVM 网络/ })).toBeTruthy());
+    expect(await screen.findByRole('dialog', { name: /Select network|选择网络/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /请选择|Please select/ })).toBeTruthy();
     expect(localStorage.getItem('w.selectedChain.v1')).toBe('56');
     expect(screen.queryByText('ETH')).toBeNull();
   });
@@ -178,7 +180,7 @@ describe('AppShell network selection', () => {
     expect(startAppRpcSelection).not.toHaveBeenCalled();
   });
 
-  it('shows an unsupported EVM network before loading the EVM runtime', async () => {
+  it('returns to network selection instead of loading EVM runtime on an unsupported EVM chain', async () => {
     const request = vi.fn(async ({ method }) => {
       if (method === 'eth_chainId') return '0x1';
       return null;
@@ -189,7 +191,9 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    expect(await screen.findByRole('heading', { name: /Unsupported EVM network|暂不支持该 EVM 网络/ })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: /Select network|选择网络/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /请选择|Please select/ })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /Unsupported EVM network|暂不支持该 EVM 网络/ })).toBeNull();
     expect(startAppRpcSelection).not.toHaveBeenCalled();
   });
 

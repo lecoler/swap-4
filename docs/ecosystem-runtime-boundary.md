@@ -23,7 +23,7 @@
 - 无已保存 EVM 钱包且无可读注入网络时，渲染“请用 DApp 浏览器访问”。
 - Solana 注入只检测 `window.solana`、`window.phantom?.solana`、`window.backpack`、`window.solflare` 等对象，不连接、不请求账户。
 - EVM 注入只读取公开 `chainId` 或无授权 `eth_chainId`，不请求账户。
-- 当前全局网络选择配置只开放 BSC EVM 和 Solana 类型入口；EVM 内部网络弹层可切到 Solana，Solana Header 可切回 BSC/EVM。App 层只能动态加载 `SolanaShellEntry`，不得静态导入 `@solana/web3.js`、`@solana/spl-token`、muskcloud Solana endpoint 或 Buffer/polyfill。`Buffer` shim 只能留在 Solana runtime chunk，避免 Vite dev 把 Node builtin externalize 后导致 Solana UI 加载失败。探测到未在全局配置开放的 EVM 链时，App 层直接显示不支持提示，不加载 EVM runtime，也不启动 BSC RPC。
+- 当前全局网络选择配置只开放 BSC EVM 和 Solana 类型入口；EVM 内部网络弹层可切到 Solana，Solana Header 可切回 BSC/EVM。App 层只能动态加载 `SolanaShellEntry`，不得静态导入 `@solana/web3.js`、`@solana/spl-token`、muskcloud Solana endpoint 或 Buffer/polyfill。`Buffer` shim 只能留在 Solana runtime chunk，避免 Vite dev 把 Node builtin externalize 后导致 Solana UI 加载失败。探测到未在全局配置开放的 EVM 链时，App 层回到未选择网络态并打开网络选择弹层，不加载 EVM runtime，也不启动 BSC RPC。
 
 ## 防回流检查
 

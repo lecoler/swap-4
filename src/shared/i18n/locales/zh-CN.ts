@@ -9,8 +9,6 @@ export const zhCN: LocaleMessages = {
   "Detecting wallet environment": "正在检测钱包环境",
   "Please open with a DApp browser": "请用 DApp 浏览器访问",
   "No injected wallet network was detected. Open this page inside a wallet DApp browser to continue.": "未检测到注入的钱包网络。请在钱包 DApp 浏览器中打开此页面继续。",
-  "Unsupported EVM network": "暂不支持该 EVM 网络",
-  "Please switch your wallet to BSC and refresh this page.": "请将钱包切换到 BSC 后刷新页面。",
   "Solana interface failed to load": "Solana 交易界面加载失败",
   "This does not mean your wallet is unsupported. Retry loading the Solana interface, then connect a Solana wallet from the wallet button.": "这不代表你的钱包环境不支持 Solana。请重试加载 Solana 界面，然后通过钱包按钮连接 Solana 钱包。",
   "Retry": "重试",

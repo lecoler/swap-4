@@ -8,9 +8,8 @@ import { storeNetworkKind } from '../network/network-kind-persistence';
 import { DappBrowserRequiredState } from './DappBrowserRequiredState';
 import { NetworkPendingShell } from './NetworkPendingShell';
 import { SwapLoadingPreview } from './SwapLoadingPreview';
-import { UnsupportedEvmNetworkState } from './UnsupportedEvmNetworkState';
 
-type AppMode = 'probing' | 'choose' | 'evm' | 'evm-unsupported' | 'solana' | 'none';
+type AppMode = 'probing' | 'choose' | 'evm' | 'solana' | 'none';
 type EvmShellComponent = typeof import('../../ecosystems/evm/EvmShell').EvmShell;
 type SolanaShellComponent = typeof import('../../ecosystems/solana/SolanaShell').SolanaShell;
 
@@ -36,7 +35,7 @@ function resolveMode(result: InjectedNetworkProbeResult): AppMode {
   const hasReadableEvm = Boolean(result.evm?.chainId);
   const hasEvm = Boolean(hasReadableEvm || result.hasStoredEvmWallet);
   const hasSolana = Boolean(result.solana?.detected);
-  const evmMode = result.evm?.chainId && !isSelectableEvmChainId(result.evm.chainId) ? 'evm-unsupported' : 'evm';
+  const evmMode = result.evm?.chainId && !isSelectableEvmChainId(result.evm.chainId) ? 'choose' : 'evm';
   if (hasEvm && hasSolana) {
     if (result.storedKind === 'evm') return evmMode;
     if (result.storedKind === 'solana') return 'solana';
@@ -128,7 +127,7 @@ export function AppShell() {
     storeNetworkKind(network.networkKind);
     if (network.networkKind === 'evm') {
       setInitialEvmChainId(network.chainId);
-      setMode(isSelectableEvmChainId(network.chainId) ? 'evm' : 'evm-unsupported');
+      setMode(isSelectableEvmChainId(network.chainId) ? 'evm' : 'choose');
       return;
     }
     setSolanaLoadFailed(false);
@@ -153,7 +152,6 @@ export function AppShell() {
   if (mode === 'evm') {
     return EvmShell ? <EvmShell initialChainId={initialEvmChainId} onSelectNetwork={chooseNetwork} /> : <SwapLoadingPreview />;
   }
-  if (mode === 'evm-unsupported') return <UnsupportedEvmNetworkState />;
   if (mode === 'solana') {
     if (SolanaShell) return <SolanaShell onSelectNetwork={chooseNetwork} />;
     return solanaLoadFailed ? <SolanaLoadFailedState onRetry={retrySolanaLoad} /> : <SwapLoadingPreview />;

@@ -9,7 +9,7 @@
 | 事项 | 当前状态 | 重新启动条件 | 建议落点 |
 | --- | --- | --- | --- |
 | MuskSwap 首页 SEO 基础接入 | 已写入计划 `docs/plans/2026-06-30-w-homepage-seo-baseline.md`，暂缓执行 | 网站正式 HTTPS 域名确定后 | `index.html`、`public/robots.txt`、`public/sitemap.xml` |
-| 恢复多链网络选择入口 | 全局网络选择配置当前只开放 BSC EVM 与 Solana 入口；Ethereum/Base/XLayer 等 EVM 链配置保留在 EVM 生态运行时内但不进入全局选择配置；非开放 EVM 注入网络在 App 层直接提示不支持；App pending、EVM 内部切网和 Solana 内部切网已复用 shared `NetworkSelectionDialog` | 对应链的普通兑换 source、native-wrap、余额读取和交易提交流程重新确认可用后 | `src/config/networks.ts`、`src/ecosystems/evm/config/chains.ts`、`src/ecosystems/evm/EvmShell.tsx`、`src/shared/components/NetworkSelectionDialog.tsx` |
+| 恢复多链网络选择入口 | 全局网络选择配置当前只开放 BSC EVM 与 Solana 入口；Ethereum/Base/XLayer 等 EVM 链配置保留在 EVM 生态运行时内但不进入全局选择配置；非开放 EVM 注入网络在 App 层回到首屏网络选择态；App pending、EVM 内部切网和 Solana 内部切网已复用 shared `NetworkSelectionDialog` | 对应链的普通兑换 source、native-wrap、余额读取和交易提交流程重新确认可用后 | `src/config/networks.ts`、`src/ecosystems/evm/config/chains.ts`、`src/ecosystems/evm/EvmShell.tsx`、`src/shared/components/NetworkSelectionDialog.tsx` |
 
 ## 暂缓事项
 
