@@ -43,6 +43,7 @@ Solana v1 需要复用当前 EVM Swap 的交互骨架和视觉语言，但不能
   - `TokenSelectorDialogView`：弹层壳、搜索框、常用 token chips、token row、导入预览、空状态。
   - `SwapTradeDetailsView`：价格、滑点、最小接收、价格影响、路线摘要、Token2022 transfer fee/risk 提示。
   - `SwapSettingsDialogView`：手动滑点、自动滑点和优先费/交易速度等设置槽位。
+  - `TokenRiskComparisonDialogView`：复用当前 EVM 风险弹层的信息层级，支持多来源风险检查结果并排展示。
 - 共享展示组件 props 使用最小 view model：
 
 ```ts
@@ -61,6 +62,22 @@ export interface SwapRiskView {
   label: string;
   details?: string[];
   loading?: boolean;
+  sources?: SwapRiskSourceView[];
+}
+
+export interface SwapRiskSourceView {
+  source: 'RugCheck' | 'tokenSolanaSecurity2' | 'GoPlus';
+  level: 'unknown' | 'low' | 'medium' | 'high';
+  status: 'success' | 'error' | 'loading';
+  risks: { level: 'danger' | 'warn'; name: string; value: string }[];
+  totalHolders?: number;
+  transferFee?: {
+    current: number;
+    next: number;
+    nextBlock: number;
+    showNext: boolean;
+  };
+  error?: string;
 }
 ```
 
@@ -72,11 +89,11 @@ export interface SwapRiskView {
 
 ## Solana Price, Tax, And Risk Capability
 
-- 代币价格：可实现“交易内价格”和“报价 USD 价值”。`solQuote` 返回 `inAmount`、`outAmount`、`priceImpactPct`、`swapUsdValue`、`routePlan`，可以用于展示 1 token 兑换价格、价格影响、最小接收和当前输入金额对应 USD。当前参考项目的 `useCurrencyUsdPrice` 不覆盖 Solana `chainId=-1`，所以 v1 不应承诺独立的 Solana token spot price oracle；若后续需要 token 列表里的常驻 USD 价格，应另立计划接入稳定 Solana price API。
-- 测税：不能按 EVM buy/sell/transfer tax 的语义照搬。Solana v1 可实现 Token2022 transfer fee 检测与展示，数据来自 RugCheck / muskcloud fallback 的 `token_extensions.transferFeeConfig`；普通 SPL token 没有 EVM 式买卖税模拟。UI 文案必须叫 `Transfer fee` / `Token2022 fee`，不要叫 `buy tax` / `sell tax`。
-- 风险检测：可实现。参考项目已经有 RugCheck 优先、`tokenSolanaSecurity2` fallback 的 Solana 风险路径；v1 应跳过原生 SOL，按 mint 读取 `risks`、`totalHolders` 和 Token2022 transfer fee，并把 `danger` 映射高风险、`warn` 映射中风险、无风险项映射低风险。
+- 代币价格：按 quote-derived 方案实现。`solQuote` 返回 `inAmount`、`outAmount`、`priceImpactPct`、`swapUsdValue`、`routePlan`，v1 用这些数据展示 1 token 兑换价格、价格影响、最小接收、路线和当前输入金额对应 USD。当前参考项目的 `useCurrencyUsdPrice` 不覆盖 Solana `chainId=-1`，所以 v1 不接入独立 Solana token spot price oracle，也不在 token 列表里承诺常驻 USD 单价；若后续需要常驻行情，再另立计划接入稳定 Solana price API。
+- 测税：v1 暂不实现。不要调用 EVM `getTax`、Handler tax simulation，也不要展示 Solana 买税/卖税/转账税模块。Token2022 transfer fee 只作为风险/费用信息展示，不进入测税、自动滑点或 EVM tax UI。
+- 风险检测：可实现，并按当前 EVM 风险检测组件的信息层级接入。Solana v1 同时请求 RugCheck 与 `tokenSolanaSecurity2` 两个来源，不再把 `tokenSolanaSecurity2` 仅作为 RugCheck fallback；两个来源都要归一化为可比较的 source report，在风险弹层中并排展示来源、状态、风险项、holders 和 Token2022 transfer fee。总风险徽标取两个来源中的更高风险级别；单个来源失败时显示该来源不可用，另一个来源仍可展示。
 - 自动滑点：Solana 自动滑点来自 quote 请求的 `dynamicSlippage=true` 与返回的 `slippageBps`，不是 EVM Handler 测税推导。Token2022 transfer fee 只用于风险/费用提示和 feeAccount 分支处理，不参与 EVM 式税率自动滑点计算。
-- 验收口径：Solana v1 必须展示 quote-derived price / price impact / swapUsdValue；必须展示风险和 Token2022 transfer fee；不得新增或复用 EVM `getTax`、Handler 测税、GoPlus EVM 风险、EVM buy/sell tax UI。
+- 验收口径：Solana v1 必须展示 quote-derived price / price impact / swapUsdValue；必须展示 RugCheck 与 `tokenSolanaSecurity2` 的风险对比；必须展示 Token2022 transfer fee；不得新增或复用 EVM `getTax`、Handler 测税、GoPlus EVM 风险、EVM buy/sell tax UI。
 
 ## External Reference
 
@@ -433,7 +450,7 @@ POST `https://node.muskcloud.club/solSwap`:
 - Unwrap creates close account instruction.
 - Wrap/unwrap transactions include fee payer and recent blockhash.
 
-## Task 8: Add Solana Risk Runtime
+## Task 8: Add Solana Risk Comparison Runtime
 
 **Files:**
 
@@ -442,31 +459,43 @@ POST `https://node.muskcloud.club/solSwap`:
 
 **Implementation:**
 
-- Export `fetchSolanaTokenRisk(mint, fetcher = fetch)`.
-- First call `https://api.rugcheck.xyz/v1/tokens/${mint}/report`.
-- If response contains `error` or fetch fails, fallback to `https://app.muskcloud.club/swap/tokenSolanaSecurity2?contractAddresses=${mint}`.
-- Normalize:
+- Export:
+  - `fetchSolanaRiskSourceReports(mint, fetcher = fetch)`
+  - `fetchSolanaTokenRiskComparison(mint, fetcher = fetch)`
+  - `summarizeSolanaRiskSource(report)`
+  - `summarizeSolanaRiskComparison(comparison)`
+- Request both sources independently with `Promise.allSettled`:
+  - RugCheck: `https://api.rugcheck.xyz/v1/tokens/${mint}/report`
+  - muskcloud: `https://app.muskcloud.club/swap/tokenSolanaSecurity2?contractAddresses=${mint}`
+- Do not treat muskcloud as only a fallback; the UI needs both source reports for comparison.
+- Normalize each source report:
+  - `source: 'rugcheck' | 'tokenSolanaSecurity2'`
+  - `status: 'success' | 'error'`
   - `risks: { level: 'danger' | 'warn'; name: string; value: string }[]`
   - `totalHolders`
   - `transferFee.current`
   - `transferFee.next`
   - `transferFee.nextBlock`
   - `transferFee.showNext`
-- Derive a UI risk summary:
+- Derive each source risk summary:
   - any `danger` risk => high risk
   - any `warn` risk => medium risk
   - no risks => low risk
   - failed/unknown response => unknown risk
+- Derive the combined risk badge from the highest severity across successful sources; if both fail, use unknown.
 - Skip `SOL_NATIVE_TOKEN_ID` and native SOL; do not call risk APIs with the native UI sentinel.
-- Do not implement EVM-style buy/sell/transfer tax simulation for Solana. Token2022 transfer fee is the only v1 “fee/tax-like” Solana signal and must be displayed separately from EVM tax wording.
+- Do not implement EVM-style buy/sell/transfer tax simulation for Solana. Token2022 transfer fee is the only v1 fee-like Solana signal and must be displayed separately from EVM tax wording.
 
 **Tests:**
 
-- RugCheck success maps risk payload.
-- RugCheck failure falls back to muskcloud.
+- RugCheck success maps into a RugCheck source report.
+- muskcloud success maps into a `tokenSolanaSecurity2` source report.
+- RugCheck failure still returns the muskcloud source report if muskcloud succeeds.
+- muskcloud failure still returns the RugCheck source report if RugCheck succeeds.
+- Both failures produce an unknown combined summary and per-source errors.
 - Transfer fee config is normalized.
 - Native SOL is skipped.
-- Risk level mapping handles danger/warn/empty/failed payloads.
+- Source and combined risk level mapping handles danger/warn/empty/failed payloads.
 
 ## Task 9: Add SolanaShell And Swap UI
 
@@ -477,6 +506,7 @@ POST `https://node.muskcloud.club/solSwap`:
 - Create: `src/shared/components/swap/TokenSelectorDialogView.tsx`
 - Create: `src/shared/components/swap/SwapTradeDetailsView.tsx`
 - Create: `src/shared/components/swap/SwapSettingsDialogView.tsx`
+- Create: `src/shared/components/swap/TokenRiskComparisonDialogView.tsx`
 - Create: `src/shared/components/swap/types.ts`
 - Modify: `src/ecosystems/evm/features/swap/components/SwapPanel.tsx`
 - Modify: `src/ecosystems/evm/components/AmountBox.tsx`
@@ -500,6 +530,7 @@ POST `https://node.muskcloud.club/solSwap`:
   - Shared components must not import `src/ecosystems/evm/**`, `src/ecosystems/solana/**`, EVM ABI, RouteFi/Handler runtime, Solana SDK or Solana endpoints.
   - EVM components become thin adapters over shared views where practical; keep EVM behavior unchanged.
   - Solana components become thin adapters over shared views and Solana domain state.
+  - Risk UI follows the existing EVM pattern: amount field shows a compact risk badge, clicking it opens a detailed risk dialog. Solana dialog uses the shared `TokenRiskComparisonDialogView` to show RugCheck and `tokenSolanaSecurity2` side by side.
 - `SolanaShell`:
   - Creates connection.
   - Detects provider.
@@ -514,7 +545,8 @@ POST `https://node.muskcloud.club/solSwap`:
   - Uses muskcloud quote/swap for all other pairs.
   - Maps Solana token/risk/quote state to shared UI view models without converting Solana mints into EVM addresses.
   - Shows quote-derived price, `swapUsdValue`, `priceImpactPct`, minimum received and route summary when available.
-  - Shows Token2022 transfer fee and RugCheck/muskcloud risk as risk/fee hints, not as EVM buy/sell tax.
+  - Shows RugCheck and `tokenSolanaSecurity2` risk comparison in the risk dialog.
+  - Shows Token2022 transfer fee as a source-specific fee hint, not as EVM buy/sell tax.
 - UI:
   - Follow current app primitives and CSS tokens.
   - Reuse shared Swap UI components instead of cloning EVM markup into Solana-only components.
@@ -531,6 +563,7 @@ POST `https://node.muskcloud.club/solSwap`:
 - Insufficient balance disables submit.
 - Shared Swap UI renders the same amount-field, submit-state and detail slots for EVM adapter and Solana adapter fixtures.
 - Solana UI does not import EVM `Token`, EVM `QuoteSource`, EVM `resolveSubmitState`, or EVM token selector domain helpers.
+- Solana risk dialog displays both RugCheck and `tokenSolanaSecurity2` source cards when both mocks succeed, and displays a per-source error when only one source fails.
 
 ## Task 10: Wire AppShell To SolanaShell
 
@@ -594,6 +627,8 @@ POST `https://node.muskcloud.club/solSwap`:
 - Mock:
   - `GET https://node.muskcloud.club/solQuote*`
   - `POST https://node.muskcloud.club/solSwap`
+  - `GET https://api.rugcheck.xyz/v1/tokens/*/report`
+  - `GET https://app.muskcloud.club/swap/tokenSolanaSecurity2*`
   - RPC calls needed for balances and Token2022 detection.
 - Happy path:
   - Solana wallet detected.
@@ -605,6 +640,7 @@ POST `https://node.muskcloud.club/solSwap`:
   - Verify swap POST contains expected `feeAccount`.
   - Verify serialized transaction validation rejects a mismatched signer or unknown fee account before invoking wallet signing.
   - Verify Token2022 mock omits `platformFeeBps` and triggers a re-quote if Token2022 is detected after an earlier fee quote.
+  - Verify Solana risk dialog shows both RugCheck and `tokenSolanaSecurity2` source results.
 
 **Acceptance:**
 
@@ -671,7 +707,7 @@ Expected:
 - Submitted signatures are normalized across wallet providers and confirmed before showing success.
 - SOL/wSOL direct wrap and 100% unwrap work without muskcloud quote.
 - Unknown Solana token metadata is fetched from `getSolanaToken`.
-- Solana risk uses RugCheck first and muskcloud fallback.
+- Solana risk requests RugCheck and `tokenSolanaSecurity2` independently and shows both sources in the risk dialog.
 - Solana shows quote-derived price, price impact and swap USD value when `solQuote` returns them.
 - Solana shows Token2022 transfer fee as transfer fee / Token2022 fee, not as EVM buy/sell tax.
 - Solana does not call EVM `getTax`, Handler tax simulation, GoPlus EVM risk APIs, or EVM buy/sell tax UI.
