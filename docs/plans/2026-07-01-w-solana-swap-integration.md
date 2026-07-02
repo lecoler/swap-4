@@ -12,7 +12,13 @@
 
 ## Status
 
-待执行。
+执行中。已在 `feat/solana-swap-integration` 完成首批任务：
+
+- Task 1：已添加 `@solana/web3.js`、`@solana/spl-token`，并更新 lockfile。
+- Task 2：已添加 Solana 配置、地址、金额、fee account、基础类型等领域工具。
+- Task 3：已添加 Solana 注入钱包探测、连接/断开、签名发送和 signature status 确认运行时。
+
+下一批从 Task 4（Solana client、token、metadata、balance）开始。
 
 ## Plan Review Fixes
 
