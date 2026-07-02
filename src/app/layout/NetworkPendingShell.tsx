@@ -7,6 +7,7 @@ import { LOCALE_OPTIONS } from '../../shared/i18n/locale-options';
 
 interface NetworkPendingShellProps {
   locale: Locale;
+  status?: string;
   onLocaleChange: (locale: Locale) => void;
   onSelectNetwork: (network: SelectableNetwork) => void;
 }
@@ -109,6 +110,7 @@ export function NetworkPendingShell(props: NetworkPendingShellProps) {
       <NetworkSelectionDialog
         open={networkDialogOpen}
         networks={getSelectableNetworks()}
+        status={props.status}
         onClose={() => setNetworkDialogOpen(false)}
         onSelect={selectNetwork}
       />

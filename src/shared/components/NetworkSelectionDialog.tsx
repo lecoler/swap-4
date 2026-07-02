@@ -8,6 +8,7 @@ interface NetworkSelectionDialogProps {
   networks?: SelectableNetwork[];
   selectedKey?: string;
   selectedLabel?: string;
+  status?: string;
   closeLabel?: string;
   onClose: () => void;
   onSelect: (network: SelectableNetwork) => void;
@@ -27,6 +28,7 @@ export function NetworkSelectionDialog(props: NetworkSelectionDialogProps) {
       bodyClassName="network-selection-body"
       onClose={props.onClose}
     >
+      {props.status ? <p class="network-selection-status">{props.status}</p> : null}
       <div class="network-kind-list network-selection-list" role="list">
         {networks.map((network) => {
           const selected = network.key === props.selectedKey;

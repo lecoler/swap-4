@@ -3984,127 +3984,10 @@ button:focus-visible:not(:disabled) {
   padding: 32px 20px 48px;
 }
 
-.swap-probe-card,
 .app-network-state {
   margin: 0 auto;
   max-width: 480px;
   width: 100%;
-}
-
-.swap-probe-card {
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  border: 1px solid var(--line);
-  border-radius: 24px;
-  box-shadow: var(--shadow-lg);
-  overflow: hidden;
-  padding: 18px;
-  position: relative;
-}
-
-.swap-probe-card.has-overlay {
-  min-height: 444px;
-}
-
-.swap-probe-blur {
-  display: grid;
-  filter: blur(8px);
-  gap: 12px;
-  opacity: 0.78;
-  pointer-events: none;
-  user-select: none;
-}
-
-.swap-probe-card.has-overlay .swap-probe-blur {
-  opacity: 0.62;
-}
-
-.swap-probe-overlay {
-  align-items: center;
-  display: grid;
-  inset: 0;
-  padding: 18px;
-  position: absolute;
-}
-
-.swap-probe-row,
-.swap-probe-input,
-.swap-probe-meta,
-.swap-probe-button {
-  background: var(--surface-muted);
-  border: 1px solid var(--line);
-  border-radius: 18px;
-}
-
-.swap-probe-row {
-  align-items: center;
-  display: flex;
-  height: 42px;
-  justify-content: space-between;
-  padding: 0 14px;
-}
-
-.swap-probe-row span,
-.swap-probe-row strong,
-.swap-probe-input span,
-.swap-probe-input strong {
-  background: color-mix(in srgb, var(--muted) 24%, transparent);
-  border-radius: 999px;
-  display: block;
-  height: 12px;
-}
-
-.swap-probe-row span {
-  width: 72px;
-}
-
-.swap-probe-row strong {
-  width: 112px;
-}
-
-.swap-probe-input {
-  display: grid;
-  gap: 26px;
-  height: 112px;
-  padding: 18px;
-}
-
-.swap-probe-input span {
-  width: 96px;
-}
-
-.swap-probe-input strong {
-  height: 20px;
-  width: 68%;
-}
-
-.swap-probe-switch {
-  background: var(--accent);
-  border: 6px solid var(--surface);
-  border-radius: 999px;
-  box-shadow: var(--shadow-sm);
-  height: 44px;
-  justify-self: center;
-  margin: -18px 0;
-  width: 44px;
-  z-index: 1;
-}
-
-.swap-probe-meta {
-  height: 36px;
-}
-
-.swap-probe-button {
-  background: var(--accent);
-  height: 52px;
-}
-
-.swap-probe-status {
-  color: var(--muted);
-  font-size: 14px;
-  inset: auto 0 24px;
-  margin: 0;
-  position: absolute;
-  text-align: center;
 }
 
 .app-network-state {
@@ -4192,6 +4075,13 @@ button:focus-visible:not(:disabled) {
   gap: 8px;
 }
 
+.network-selection-status {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 0;
+}
+
 .network-kind-list {
   display: grid;
   gap: 8px;
@@ -4265,10 +4155,6 @@ button:focus-visible:not(:disabled) {
 }
 
 @media (max-width: 480px) {
-  .swap-probe-overlay {
-    padding: 14px;
-  }
-
   .network-kind-dialog {
     border-radius: 16px;
     padding: 14px;

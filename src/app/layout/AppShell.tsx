@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { getStoredLocale, initLocale, setLocale, t, type Locale } from '../../shared/i18n';
 import { loadLocaleMessages, requestLocaleLoadIdleCallback } from '../../shared/i18n/locale-loader';
 import { applyTheme, getStoredTheme } from '../../shared/theme/theme';
@@ -7,9 +7,9 @@ import { probeInjectedNetworks, type InjectedNetworkProbeResult } from '../netwo
 import { storeNetworkKind } from '../network/network-kind-persistence';
 import { DappBrowserRequiredState } from './DappBrowserRequiredState';
 import { NetworkPendingShell } from './NetworkPendingShell';
-import { SwapLoadingPreview } from './SwapLoadingPreview';
+import { UnsupportedEvmNetworkState } from './UnsupportedEvmNetworkState';
 
-type AppMode = 'probing' | 'choose' | 'evm' | 'solana' | 'none';
+type AppMode = 'probing' | 'choose' | 'evm' | 'evm-unsupported' | 'solana' | 'none';
 type EvmShellComponent = typeof import('../../ecosystems/evm/EvmShell').EvmShell;
 type SolanaShellComponent = typeof import('../../ecosystems/solana/SolanaShell').SolanaShell;
 
@@ -35,7 +35,7 @@ function resolveMode(result: InjectedNetworkProbeResult): AppMode {
   const hasReadableEvm = Boolean(result.evm?.chainId);
   const hasEvm = Boolean(hasReadableEvm || result.hasStoredEvmWallet);
   const hasSolana = Boolean(result.solana?.detected);
-  const evmMode = result.evm?.chainId && !isSelectableEvmChainId(result.evm.chainId) ? 'choose' : 'evm';
+  const evmMode = result.evm?.chainId && !isSelectableEvmChainId(result.evm.chainId) ? 'evm-unsupported' : 'evm';
   if (hasEvm && hasSolana) {
     if (result.storedKind === 'evm') return evmMode;
     if (result.storedKind === 'solana') return 'solana';
@@ -55,6 +55,7 @@ export function AppShell() {
   const [SolanaShell, setSolanaShell] = useState<SolanaShellComponent>();
   const [solanaLoadFailed, setSolanaLoadFailed] = useState(false);
   const [solanaLoadRetryKey, setSolanaLoadRetryKey] = useState(0);
+  const manualNetworkSelectedRef = useRef(false);
 
   useEffect(() => {
     applyTheme(getStoredTheme());
@@ -81,6 +82,7 @@ export function AppShell() {
     void probeInjectedNetworks()
       .then((result) => {
         if (!active) return;
+        if (manualNetworkSelectedRef.current) return;
         const nextMode = resolveMode(result);
         if (nextMode === 'evm' && result.evm?.chainId && isSelectableEvmChainId(result.evm.chainId)) {
           setInitialEvmChainId(result.evm.chainId);
@@ -88,7 +90,7 @@ export function AppShell() {
         setMode(nextMode);
       })
       .catch(() => {
-        if (active) setMode('none');
+        if (active && !manualNetworkSelectedRef.current) setMode('none');
       });
     return () => {
       active = false;
@@ -124,10 +126,11 @@ export function AppShell() {
   }, [mode, solanaLoadRetryKey]);
 
   const chooseNetwork = (network: SelectableNetwork) => {
+    manualNetworkSelectedRef.current = true;
     storeNetworkKind(network.networkKind);
     if (network.networkKind === 'evm') {
       setInitialEvmChainId(network.chainId);
-      setMode(isSelectableEvmChainId(network.chainId) ? 'evm' : 'choose');
+      setMode(isSelectableEvmChainId(network.chainId) ? 'evm' : 'evm-unsupported');
       return;
     }
     setSolanaLoadFailed(false);
@@ -150,11 +153,12 @@ export function AppShell() {
   };
 
   if (mode === 'evm') {
-    return EvmShell ? <EvmShell initialChainId={initialEvmChainId} onSelectNetwork={chooseNetwork} /> : <SwapLoadingPreview />;
+    return EvmShell ? <EvmShell initialChainId={initialEvmChainId} onSelectNetwork={chooseNetwork} /> : <RuntimeLoadingState />;
   }
+  if (mode === 'evm-unsupported') return <UnsupportedEvmNetworkState />;
   if (mode === 'solana') {
     if (SolanaShell) return <SolanaShell onSelectNetwork={chooseNetwork} />;
-    return solanaLoadFailed ? <SolanaLoadFailedState onRetry={retrySolanaLoad} /> : <SwapLoadingPreview />;
+    return solanaLoadFailed ? <SolanaLoadFailedState onRetry={retrySolanaLoad} /> : <RuntimeLoadingState />;
   }
   if (mode === 'choose') {
     return <NetworkPendingShell locale={locale} onLocaleChange={changeLocale} onSelectNetwork={chooseNetwork} />;
@@ -162,26 +166,22 @@ export function AppShell() {
   if (mode === 'none') return <DappBrowserRequiredState />;
 
   return (
-    <main class="app-shell">
-      <div class="app-light-topbar">
-        <a class="brand" href="/" aria-label="MuskSwap">
-          <img class="brand-mark" src="/assets/brand/musk-logo.png" alt="" />
-          <span class="brand-title" aria-hidden="true">
-            <img class="brand-title-image brand-title-image-light" src="/assets/brand/nav-title-light.png" alt="" />
-            <img class="brand-title-image brand-title-image-dark" src="/assets/brand/nav-title-dark.png" alt="" />
-          </span>
-        </a>
-        <label class="app-light-locale">
-          <span class="sr-only">{t('Language')}</span>
-          <select value={locale} onChange={(event) => changeLocale(event.currentTarget.value as Locale)}>
-            <option value="en-US">English</option>
-            <option value="zh-CN">简体中文</option>
-            <option value="zh-TW">繁體中文</option>
-          </select>
-        </label>
+    <NetworkPendingShell
+      locale={locale}
+      status={t('Detecting wallet environment')}
+      onLocaleChange={changeLocale}
+      onSelectNetwork={chooseNetwork}
+    />
+  );
+}
+
+function RuntimeLoadingState() {
+  return (
+    <section class="app-probe-shell" aria-busy="true" aria-label={t('Loading trading interface')}>
+      <div class="app-network-state">
+        <h1>{t('Loading trading interface')}</h1>
       </div>
-      <SwapLoadingPreview />
-    </main>
+    </section>
   );
 }
 

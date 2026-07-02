@@ -103,8 +103,7 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    expect(await screen.findByRole('dialog', { name: /Select network|选择网络/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /请选择|Please select/ })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: /Unsupported EVM network|暂不支持该 EVM 网络/ })).toBeTruthy();
     expect(localStorage.getItem('w.selectedChain.v1')).toBeNull();
     expect(screen.queryByText('BASE')).toBeNull();
     expect(request).not.toHaveBeenCalledWith({ method: 'eth_accounts' });
@@ -124,8 +123,7 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    expect(await screen.findByRole('dialog', { name: /Select network|选择网络/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /请选择|Please select/ })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: /Unsupported EVM network|暂不支持该 EVM 网络/ })).toBeTruthy();
     expect(localStorage.getItem('w.selectedChain.v1')).toBe('56');
     expect(screen.queryByText('ETH')).toBeNull();
   });
@@ -180,7 +178,7 @@ describe('AppShell network selection', () => {
     expect(startAppRpcSelection).not.toHaveBeenCalled();
   });
 
-  it('returns to network selection instead of loading EVM runtime on an unsupported EVM chain', async () => {
+  it('shows an unsupported EVM network before loading the EVM runtime', async () => {
     const request = vi.fn(async ({ method }) => {
       if (method === 'eth_chainId') return '0x1';
       return null;
@@ -191,10 +189,19 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    expect(await screen.findByRole('dialog', { name: /Select network|选择网络/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /请选择|Please select/ })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: /Unsupported EVM network|暂不支持该 EVM 网络/ })).toBeNull();
+    expect(await screen.findByRole('heading', { name: /Unsupported EVM network|暂不支持该 EVM 网络/ })).toBeTruthy();
     expect(startAppRpcSelection).not.toHaveBeenCalled();
+  });
+
+  it('shows wallet detection status in the network selector instead of the gaussian probe loading card', () => {
+    const request = vi.fn(() => new Promise(() => undefined)) as Eip1193Provider['request'];
+    installEthereumProvider(request);
+
+    render(<AppShell />);
+
+    expect(screen.getByRole('dialog', { name: /Select network|选择网络/ })).toBeTruthy();
+    expect(screen.getByText(/Detecting wallet environment|正在检测钱包环境/)).toBeTruthy();
+    expect(document.querySelector('.swap-probe-card')).toBeNull();
   });
 
   it('shows a minimal header, blurred swap card, and reopenable network selector', async () => {
