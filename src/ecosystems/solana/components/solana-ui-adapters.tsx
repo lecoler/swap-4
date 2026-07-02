@@ -36,7 +36,7 @@ export function toSolanaSwapTokenView(token: SolanaToken | undefined): SwapToken
     symbol: token.symbol,
     name: token.name,
     logoUrl: token.logoUrl,
-    avatar: <SolanaTokenAvatar token={token} size="md" />,
+    avatar: <SolanaTokenAvatar token={token} size="sm" />,
     addressLabel: token.isNative ? 'Native SOL' : token.mint,
     chainBadge: 'SOL',
     imported: token.imported,
