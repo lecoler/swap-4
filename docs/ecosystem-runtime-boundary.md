@@ -6,14 +6,14 @@
 2. 能力检测通过后动态加载 `src/app/App.tsx`。
 3. `src/app/layout/AppShell.tsx` 只负责语言、主题、轻量注入网络探测、首屏 loading/提示态和生态分发。
 4. 只有确认可进入 EVM 时，才动态 `import('../../ecosystems/evm/EvmShell')`。
-5. 只有确认可进入 Solana 时，才动态 `import('../../ecosystems/solana/SolanaShell')`；动态导入失败时显示可重试的 Solana 界面加载失败状态，不把 chunk 加载失败误判为钱包或网络不支持。
+5. 只有确认可进入 Solana 时，才动态 `import('../../ecosystems/solana/SolanaShellEntry')`；该入口只安装 Solana SDK 运行所需的浏览器端 `Buffer` shim，然后再加载真实 `SolanaShell`。动态导入失败时显示可重试的 Solana 界面加载失败状态，不把 chunk 加载失败误判为钱包或网络不支持。
 
 ## 目录归属
 
 - `src/app/**`：品牌壳、主题/语言、网络探测、生态选择、首屏提示态；不得静态 import `src/ecosystems/evm/**` 或 `src/ecosystems/solana/**`。
 - `src/config/networks.ts`：全局网络选择配置，包含网络类型、展示名、图标和 EVM `chainId`；首屏网络选择弹层与 EVM 内部网络弹层都直接使用这一份配置。
 - `src/ecosystems/evm/**`：当前已实现的 EVM 业务，包括 Swap、Liquidity、钱包、RPC、token、quote、RouteFi、Handler、risk、tx、history 和 EVM-only 组件。
-- `src/ecosystems/solana/**`：Solana 生态运行时，包括 SolanaShell、Solana Swap UI adapter、钱包、RPC connection、token/mint、余额、muskcloud quote/swap、SOL/wSOL wrap、风险、GeckoTerminal Solana K 线和 history；不得 import EVM 生态 runtime。
+- `src/ecosystems/solana/**`：Solana 生态运行时，包括 SolanaShell、SolanaShellEntry、Solana Swap UI adapter、钱包、RPC connection、token/mint、余额、muskcloud quote/swap、SOL/wSOL wrap、风险、GeckoTerminal Solana K 线和 history；不得 import EVM 生态 runtime。
 - `src/shared/**`：真正链无关的基础设施，例如 i18n、theme、format、scheduler、browser compat，以及 shared `BaseDialog` / `NetworkSelectionDialog` / wallet / tx / swap views；不得 import EVM/Solana 生态 runtime、SDK、ABI 或 endpoint。
 
 ## 首屏保护
@@ -23,7 +23,7 @@
 - 无已保存 EVM 钱包且无可读注入网络时，渲染“请用 DApp 浏览器访问”。
 - Solana 注入只检测 `window.solana`、`window.phantom?.solana`、`window.backpack`、`window.solflare` 等对象，不连接、不请求账户。
 - EVM 注入只读取公开 `chainId` 或无授权 `eth_chainId`，不请求账户。
-- 当前全局网络选择配置只开放 BSC EVM 和 Solana 类型入口；EVM 内部网络弹层可切到 Solana，Solana Header 可切回 BSC/EVM。App 层只能动态加载 `SolanaShell`，不得静态导入 `@solana/web3.js`、`@solana/spl-token`、muskcloud Solana endpoint 或 Buffer/polyfill。探测到未在全局配置开放的 EVM 链时，App 层直接显示不支持提示，不加载 EVM runtime，也不启动 BSC RPC。
+- 当前全局网络选择配置只开放 BSC EVM 和 Solana 类型入口；EVM 内部网络弹层可切到 Solana，Solana Header 可切回 BSC/EVM。App 层只能动态加载 `SolanaShellEntry`，不得静态导入 `@solana/web3.js`、`@solana/spl-token`、muskcloud Solana endpoint 或 Buffer/polyfill。`Buffer` shim 只能留在 Solana runtime chunk，避免 Vite dev 把 Node builtin externalize 后导致 Solana UI 加载失败。探测到未在全局配置开放的 EVM 链时，App 层直接显示不支持提示，不加载 EVM runtime，也不启动 BSC RPC。
 
 ## 防回流检查
 

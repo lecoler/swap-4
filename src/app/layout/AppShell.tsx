@@ -23,8 +23,8 @@ function loadEvmShell() {
 }
 
 function loadSolanaShell() {
-  solanaShellPromise ??= import('../../ecosystems/solana/SolanaShell')
-    .then((module) => module.SolanaShell)
+  solanaShellPromise ??= import('../../ecosystems/solana/SolanaShellEntry')
+    .then((module) => module.loadSolanaShellComponent())
     .catch((error) => {
       solanaShellPromise = undefined;
       throw error;
@@ -115,7 +115,8 @@ export function AppShell() {
       .then((component) => {
         if (active) setSolanaShell(() => component);
       })
-      .catch(() => {
+      .catch((error) => {
+        if (import.meta.env.DEV) console.error('Failed to load Solana shell', error);
         if (active) setSolanaLoadFailed(true);
       });
     return () => {

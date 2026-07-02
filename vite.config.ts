@@ -9,6 +9,14 @@ export default defineConfig(({ command, mode }) => {
     define: {
       __DEV_EVENT_LOG__: JSON.stringify(devEventLogEnabled),
     },
+    resolve: {
+      alias: {
+        buffer: 'buffer/',
+      },
+    },
+    optimizeDeps: {
+      include: ['buffer'],
+    },
     server: {
       host: '0.0.0.0',
       port: 3000,
