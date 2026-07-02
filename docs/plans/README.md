@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | `2026-06-30-w-homepage-seo-baseline.md` | 待域名确认后执行 | MuskSwap 首页 SEO 基础接入；只做英文单版本、官网根路径 canonical、首页-only sitemap、robots 和品牌级结构化数据，不做页面级 SEO 或 i18n SEO。 |
 | `2026-06-30-w-json-token-list.md` | 待执行 | 项目自有 JSON token list 接入；只接受当前 `Token` 模型字段，使用 manifest + hash payload + `w.tokenList.*` 缓存，打开代币选择器或流动性路由后按需刷新，不影响首屏。 |
-| `2026-07-01-w-solana-swap-integration.md` | 待执行 | Solana Swap v1 接入；在 `src/ecosystems/solana/**` 独立实现 Solana 钱包、代币、余额、muskcloud quote/swap、SOL/wSOL 包装、手续费 feeAccount 和风险读取，同时保持 Solana SDK 与接口不进入首屏 App chunk。 |
+| `2026-07-01-w-solana-swap-integration.md` | 待执行 | Solana Swap v1 接入；在 `src/ecosystems/solana/**` 独立实现 Solana 钱包、代币、余额、muskcloud quote/swap、SOL/wSOL 包装、手续费 feeAccount 和风险读取，同时保持 Solana SDK 与接口不进入首屏 App chunk；执行前需落实计划内 review fixes。 |
 
 ## 已完成 / 废弃归档计划
 
@@ -76,7 +76,7 @@
 
 | 模块 | 待做内容 |
 | --- | --- |
-| 多链网络选择恢复 | 当前网络选择暂只保留 BSC；恢复 Ethereum/Base/XLayer 等入口前，需要先确认对应链普通兑换 source、native-wrap、余额读取和交易提交流程可用。 |
+| 多链网络选择恢复 | 当前全局网络选择只开放 BSC EVM 与 Solana 类型入口，Solana 仍是待执行计划；恢复 Ethereum/Base/XLayer 等 EVM 入口前，需要先确认对应链普通兑换 source、native-wrap、余额读取和交易提交流程可用。 |
 | V3 高级仓位索引 | 已支持在当前交易对范围内追加已有 V3 仓位；更高级的全局 NFT 资产页、跨池索引器或批量聚合能力后续再单独规划。 |
 | 默认交易速度链级配置 | 当前计划先落统一 fallback 档位，后续补不同链的最低/标准/快速/即时建议值。 |
 

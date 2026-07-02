@@ -12,7 +12,7 @@
 
 ## Current Context
 
-当前项目里的 `Token` 类型定义在 `src/domains/routefi/types.ts`：
+当前项目里的 `Token` 类型定义在 `src/ecosystems/evm/domains/routefi/types.ts`：
 
 ```ts
 export interface Token {
@@ -53,11 +53,11 @@ export interface Token {
 
 当前入口：
 
-- `src/domains/tokens/load-token-list.ts`：当前只返回 `commonTokens + customTokens`。
-- `src/features/swap/page/swap-token-list-runtime.ts`：Swap 页面按 runtime 懒加载 token list。
-- `src/features/swap/page/SwapPage.tsx`：首屏先用 `initialTokenList(chainId)`，随后 dynamic import `swap-token-list-runtime`。
-- `src/features/liquidity/use-liquidity-token-registry.ts`：Liquidity 页面读取 token list。
-- `src/domains/tokens/token-sort.ts`：排序当前分为余额、自定义、基础列表顺序。
+- `src/ecosystems/evm/domains/tokens/load-token-list.ts`：当前只返回 `commonTokens + customTokens`。
+- `src/ecosystems/evm/features/swap/page/swap-token-list-runtime.ts`：Swap 页面按 runtime 懒加载 token list。
+- `src/ecosystems/evm/features/swap/page/SwapPage.tsx`：首屏先用 `initialTokenList(chainId)`，随后 dynamic import `swap-token-list-runtime`。
+- `src/ecosystems/evm/features/liquidity/use-liquidity-token-registry.ts`：Liquidity 页面读取 token list。
+- `src/ecosystems/evm/domains/tokens/token-sort.ts`：排序当前分为余额、自定义、基础列表顺序。
 
 ## Data Contract
 
@@ -190,7 +190,7 @@ import {
   normalizeJsonTokenListPayload,
   refreshJsonTokenList,
   writeCachedJsonTokenList,
-} from '../../src/domains/tokens/json-token-list';
+} from '../../src/ecosystems/evm/domains/tokens/json-token-list';
 
 const validAddress = '0x1111111111111111111111111111111111111111';
 const duplicateAddress = '0x2222222222222222222222222222222222222222';
@@ -332,7 +332,7 @@ describe('json token list', () => {
 
 Run: `pnpm run test:unit -- tests/unit/json-token-list.test.ts`
 
-Expected: FAIL because `src/domains/tokens/json-token-list.ts` does not exist.
+Expected: FAIL because `src/ecosystems/evm/domains/tokens/json-token-list.ts` does not exist.
 
 **Step 3: Commit the failing test only if working in strict TDD mode**
 
@@ -341,13 +341,13 @@ Expected: FAIL because `src/domains/tokens/json-token-list.ts` does not exist.
 ### Task 2: Implement JSON Token List Parser, Cache, And Refresh
 
 **Files:**
-- Create: `src/domains/tokens/json-token-list.ts`
-- Modify: `src/domains/tokens/token-sort.ts`
+- Create: `src/ecosystems/evm/domains/tokens/json-token-list.ts`
+- Modify: `src/ecosystems/evm/domains/tokens/token-sort.ts`
 - Test: `tests/unit/json-token-list.test.ts`
 
 **Step 1: Write minimal implementation**
 
-Create `src/domains/tokens/json-token-list.ts`:
+Create `src/ecosystems/evm/domains/tokens/json-token-list.ts`:
 
 ```ts
 import { ZERO_ADDRESS } from '../../config/chains';
@@ -535,7 +535,7 @@ export async function refreshJsonTokenList(
 }
 ```
 
-Modify `src/domains/tokens/token-sort.ts` comment only, avoiding old backend wording:
+Modify `src/ecosystems/evm/domains/tokens/token-sort.ts` comment only, avoiding old backend wording:
 
 ```ts
 // 选择器排序分三段：先余额、再自定义、最后基础列表原顺序，避免余额请求改变 token list 的稳定顺序。
@@ -550,14 +550,14 @@ Expected: PASS.
 **Step 3: Commit**
 
 ```bash
-git add src/domains/tokens/json-token-list.ts src/domains/tokens/token-sort.ts tests/unit/json-token-list.test.ts
+git add src/ecosystems/evm/domains/tokens/json-token-list.ts src/ecosystems/evm/domains/tokens/token-sort.ts tests/unit/json-token-list.test.ts
 git commit -m "feat: add json token list cache"
 ```
 
 ### Task 3: Integrate Cached JSON Tokens Into Token Registry
 
 **Files:**
-- Modify: `src/domains/tokens/load-token-list.ts`
+- Modify: `src/ecosystems/evm/domains/tokens/load-token-list.ts`
 - Modify: `tests/unit/load-token-list.test.ts`
 
 **Step 1: Write failing integration tests**
@@ -566,7 +566,7 @@ Extend `tests/unit/load-token-list.test.ts` by adding `vi` to the existing Vites
 
 ```ts
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { writeCachedJsonTokenList } from '../../src/domains/tokens/json-token-list';
+import { writeCachedJsonTokenList } from '../../src/ecosystems/evm/domains/tokens/json-token-list';
 ```
 
 Add:
@@ -641,7 +641,7 @@ Expected: FAIL because `refreshTokenList` and cached JSON merging are not implem
 
 **Step 3: Implement minimal registry integration**
 
-Modify `src/domains/tokens/load-token-list.ts`:
+Modify `src/ecosystems/evm/domains/tokens/load-token-list.ts`:
 
 ```ts
 import type { Token } from '../routefi/types';
@@ -691,16 +691,16 @@ Expected: PASS.
 **Step 5: Commit**
 
 ```bash
-git add src/domains/tokens/load-token-list.ts tests/unit/load-token-list.test.ts
+git add src/ecosystems/evm/domains/tokens/load-token-list.ts tests/unit/load-token-list.test.ts
 git commit -m "feat: merge cached json token list"
 ```
 
 ### Task 4: Wire Lazy Refresh Into Swap And Liquidity
 
 **Files:**
-- Modify: `src/features/swap/page/swap-token-list-runtime.ts`
-- Modify: `src/features/swap/page/SwapPage.tsx`
-- Modify: `src/features/liquidity/use-liquidity-token-registry.ts`
+- Modify: `src/ecosystems/evm/features/swap/page/swap-token-list-runtime.ts`
+- Modify: `src/ecosystems/evm/features/swap/page/SwapPage.tsx`
+- Modify: `src/ecosystems/evm/features/liquidity/use-liquidity-token-registry.ts`
 - Test: `tests/unit/swap-token-list-runtime.test.ts`
 - Test: `tests/unit/swap-page.test.tsx` if needed
 
@@ -710,7 +710,7 @@ Create `tests/unit/swap-token-list-runtime.test.ts`:
 
 ```ts
 import { describe, expect, it } from 'vitest';
-import { loadSwapTokenList, refreshSwapTokenList } from '../../src/features/swap/page/swap-token-list-runtime';
+import { loadSwapTokenList, refreshSwapTokenList } from '../../src/ecosystems/evm/features/swap/page/swap-token-list-runtime';
 
 describe('swap token list runtime', () => {
   it('keeps both cached load and network refresh behind the lazy runtime boundary', () => {
@@ -728,7 +728,7 @@ Expected: FAIL because `refreshSwapTokenList` does not exist.
 
 **Step 3: Update runtime exports**
 
-Modify `src/features/swap/page/swap-token-list-runtime.ts`:
+Modify `src/ecosystems/evm/features/swap/page/swap-token-list-runtime.ts`:
 
 ```ts
 import { loadTokenList, refreshTokenList } from '../../../domains/tokens/load-token-list';
@@ -745,7 +745,7 @@ export function refreshSwapTokenList(chainId: number): Promise<Token[]> {
 
 **Step 4: Keep Swap first screen network-free**
 
-In `src/features/swap/page/SwapPage.tsx`:
+In `src/ecosystems/evm/features/swap/page/SwapPage.tsx`:
 
 - Keep the existing chain-change effect that loads cached tokens through `loadSwapTokenList(chainId)`.
 - Do not call `refreshSwapTokenList` inside the first render path.
@@ -779,7 +779,7 @@ and only refresh once per `chainId` per page session unless the chain changes.
 
 **Step 5: Refresh inside Liquidity page**
 
-In `src/features/liquidity/use-liquidity-token-registry.ts`:
+In `src/ecosystems/evm/features/liquidity/use-liquidity-token-registry.ts`:
 
 - Keep initial state as `common + custom`.
 - `loadTokenList(chainId)` should apply cached JSON quickly.
@@ -817,7 +817,7 @@ Expected: PASS.
 **Step 7: Commit**
 
 ```bash
-git add src/features/swap/page/swap-token-list-runtime.ts src/features/swap/page/SwapPage.tsx src/features/liquidity/use-liquidity-token-registry.ts tests/unit/swap-token-list-runtime.test.ts
+git add src/ecosystems/evm/features/swap/page/swap-token-list-runtime.ts src/ecosystems/evm/features/swap/page/SwapPage.tsx src/ecosystems/evm/features/liquidity/use-liquidity-token-registry.ts tests/unit/swap-token-list-runtime.test.ts
 git commit -m "feat: refresh token list on demand"
 ```
 
@@ -868,7 +868,7 @@ Create `tests/unit/token-list-static-assets.test.ts`:
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { normalizeJsonTokenListPayload } from '../../src/domains/tokens/json-token-list';
+import { normalizeJsonTokenListPayload } from '../../src/ecosystems/evm/domains/tokens/json-token-list';
 
 describe('static token list assets', () => {
   it('points manifest entries at valid project token list payloads', () => {

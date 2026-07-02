@@ -22,6 +22,13 @@
 - Token2022 代币不支持当前 fee account 分支；若 input/output mint 任一 owner 是 Token2022 program，必须移除 `feeAccount` 且设置 `quoteResponse.platformFee = null`。
 - 当前项目 `package.json` 尚无 Solana SDK；执行实现前需要新增依赖并更新 lockfile。
 - 首屏 runtime 检查脚本需要补 Solana forbidden markers，确保 `@solana/web3.js`、`node.muskcloud.club/sol`、`solQuote`、`solSwap` 不进入 App 首屏 chunk。
+- 浏览器端不要假设 Node `Buffer` 全局存在；`VersionedTransaction.deserialize` 的 base64 解码应使用显式依赖或浏览器 `atob` 转 `Uint8Array`，并用 Vite build 验证不引入首屏 polyfill。
+- `solSwap` 返回的是待用户签名的外部序列化交易；提交前必须做轻量交易体校验，至少确认用户 public key 是签名者/fee payer、quote input/output mint 与当前表单一致、`feeAccount` 只命中静态白名单、没有额外用户签名者，再交给钱包签名，避免盲签。
+- `signAndSendTransaction` 不同钱包返回值可能是 string 或 `{ signature }`；`sendSolanaTransaction` 必须统一归一化 signature，并在成功后用 `connection.confirmTransaction` 或当前 blockhash strategy 做确认/失败提示。
+- Token2022 fee 处理需要在 quote 前优先识别 owner；若只能在 swap 前识别出 Token2022，必须重新获取不带 `platformFeeBps` 的 quote 或用测试证明 `quoteResponse.platformFee = null` 与当前 muskcloud swap API 兼容，避免 quote 与 swap body 金额不一致。
+- `SOL_MINT` 若作为原生 SOL UI sentinel，应明确它不是可发送给 SPL Token / metadata / ATA API 的真实 mint；所有 RPC、quote、swap、balance 和风险入口必须先转换为 `WSOL_MINT` 或走 native SOL 分支。
+- SPL 余额和 ATA 读取不能默认只用 Token Program；实现需先读取 mint owner 或同时覆盖 Token Program / Token2022 Program，否则 Token2022 余额、ATA 和 feeAccount 判断会分叉。
+- SOL/wSOL wrap 交易必须补齐 `feePayer`、recent blockhash 和确认流程；unwrap 当前计划是关闭 WSOL ATA，因此 UI 只能做“全部 unwrap”，不能让用户误以为支持部分 unwrap。
 
 ## External Reference
 
@@ -88,8 +95,8 @@ export interface SolanaToken {
 
 规则：
 
-- `mint` 必须是 Solana public key 字符串，不使用 EVM `Address` 类型。
-- 原生 SOL 使用 `SOL_MINT` 表示 UI 选择和余额，报价/交易 API 需要时再替换为 `WSOL_MINT`。
+- `mint` 默认必须是 Solana public key 字符串，不使用 EVM `Address` 类型；唯一例外是原生 SOL 的 UI sentinel。
+- 原生 SOL 使用 `SOL_MINT` 作为 UI sentinel；除 native balance 分支外，报价、交易、metadata、risk、ATA 和 SPL token balance API 必须先替换为 `WSOL_MINT` 或直接跳过。
 - 常用代币内置 `SOL / USDT / USDC`。
 
 ### Quote Request
@@ -109,6 +116,8 @@ slippageBps=<manual bps>
 ```txt
 dynamicSlippage=true
 ```
+
+Token2022 输入或输出时不传 `platformFeeBps`，除非已用测试证明当前 muskcloud swap API 支持先带 platform fee quote、再在 swap body 中清空 `quoteResponse.platformFee`。
 
 ### Swap Request
 
@@ -216,6 +225,8 @@ POST `https://node.muskcloud.club/solSwap`:
 - `sendSolanaTransaction` priority:
   - If provider has `signAndSendTransaction`, use it.
   - Else if provider has `signTransaction`, send via `connection.sendRawTransaction`.
+  - Normalize wallet results from either `string` or `{ signature: string }` to a signature string.
+  - Confirm submitted signatures with the latest blockhash strategy when available, and surface confirmation failure separately from user rejection.
   - Throw user-facing error if neither exists.
 
 **Tests:**
@@ -224,6 +235,8 @@ POST `https://node.muskcloud.club/solSwap`:
 - Phantom/Backpack/Solflare labels resolve correctly.
 - connect returns base58 address.
 - send path chooses `signAndSendTransaction` before `signTransaction`.
+- send path normalizes string and object signature return values.
+- confirmation failure produces a normalized error without marking the swap as successful.
 
 ## Task 4: Add Solana Client, Tokens, Metadata, And Balances
 
@@ -243,11 +256,14 @@ POST `https://node.muskcloud.club/solSwap`:
   - `findSolanaCommonToken(mint)`
   - `fetchSolanaTokenMetadata(mint, fetcher = fetch)`
   - `mergeSolanaTokens(base, imported)`
+  - `readSolanaMintProgramOwner(connection, mint)`
+  - `isSolanaToken2022Mint(connection, mint)`
 - Metadata endpoint: `GET ${SOLANA_METADATA_BASE_URL}/api/getSolanaToken?address=${mint}`.
 - `balances.ts` exports:
   - `readSolanaNativeBalance(connection, publicKey)`
   - `readSolanaTokenBalances(connection, publicKey, tokens)`
   - `formatSolanaUnits(raw, decimals)`
+  - Balance reads must skip `SOL_MINT` sentinel for SPL calls and cover both Token Program and Token2022 accounts.
 
 **Tests:**
 
@@ -256,6 +272,7 @@ POST `https://node.muskcloud.club/solSwap`:
 - Native balance returns raw lamports as string.
 - SPL balance handles existing ATA.
 - SPL balance returns `0` when ATA missing and fallback scan finds nothing.
+- Token2022 mint owner selects Token2022 token account reads instead of the default Token Program only.
 
 ## Task 5: Add Solana Quote Runtime
 
@@ -277,7 +294,9 @@ POST `https://node.muskcloud.club/solSwap`:
   - `dynamicSlippage`
   - `inputToken`
   - `outputToken`
+  - `hasToken2022`
 - `SOL_MINT` must be replaced by `WSOL_MINT` in the URL.
+- `platformFeeBps=100` is included only when `hasToken2022 !== true`.
 - Quote response maps to:
   - `inputAmount`
   - `outputAmount`
@@ -290,6 +309,7 @@ POST `https://node.muskcloud.club/solSwap`:
 **Tests:**
 
 - URL includes `platformFeeBps=100`.
+- Token2022 quote URL omits `platformFeeBps`.
 - Manual slippage includes `slippageBps`.
 - Dynamic slippage includes `dynamicSlippage=true` and omits `slippageBps`.
 - Quote error throws a normalized error.
@@ -307,6 +327,8 @@ POST `https://node.muskcloud.club/solSwap`:
 - Export:
   - `isSolanaToken2022(connection, inputMint, outputMint): Promise<boolean>`
   - `buildSolanaSwapBody(params): Record<string, unknown>`
+  - `decodeSolanaSwapTransaction(base64): VersionedTransaction`
+  - `verifySolanaSwapTransaction(transaction, expected): void`
   - `executeSolanaSwap(params): Promise<string>`
 - `buildSolanaSwapBody` must:
   - Include `dynamicComputeUnitLimit: true`.
@@ -317,7 +339,8 @@ POST `https://node.muskcloud.club/solSwap`:
 - `executeSolanaSwap`:
   - POSTs to `SOLANA_SWAP_URL`.
   - Throws on `simulationError`.
-  - Deserializes `swapTransaction` with `VersionedTransaction.deserialize(Buffer.from(value, 'base64'))`.
+  - Deserializes `swapTransaction` with a browser-safe base64 decoder that returns `Uint8Array`; do not rely on a global Node `Buffer`.
+  - Verifies the transaction before wallet signing: current wallet must be a required signer, the expected fee payer / account keys must match the quote context as far as the serialized message allows, and any platform fee account must be in `SOLANA_FEE_ACCOUNTS_BY_MINT`.
   - Sends through `sendSolanaTransaction`.
 
 **Tests:**
@@ -326,6 +349,8 @@ POST `https://node.muskcloud.club/solSwap`:
 - Token2022 branch removes platform fee.
 - Priority fee body matches reference project.
 - Simulation error becomes user-facing error.
+- Browser-safe base64 decoder works when `globalThis.Buffer` is undefined.
+- Transaction verification rejects wrong signer or unknown fee account.
 - Versioned transaction is passed to wallet send function.
 
 ## Task 7: Add SOL/wSOL Wrap Runtime
@@ -339,16 +364,18 @@ POST `https://node.muskcloud.club/solSwap`:
 
 - Export:
   - `createWrapSolTransaction(connection, owner, lamports)`
-  - `createUnwrapSolTransaction(owner)`
+  - `createUnwrapSolTransaction(connection, owner)`
   - `isSolanaWrapPair(inputMint, outputMint)`
 - Wrap:
   - Compute WSOL ATA with `getAssociatedTokenAddress`.
   - If ATA missing, add `createAssociatedTokenAccountInstruction`.
   - Add `SystemProgram.transfer`.
   - Add `createSyncNativeInstruction`.
+  - Set fee payer and recent blockhash before handing the transaction to the wallet.
 - Unwrap:
   - Only supports closing the full WSOL ATA.
   - Add `createCloseAccountInstruction`.
+  - Set fee payer and recent blockhash before handing the transaction to the wallet.
 
 **Tests:**
 
@@ -356,6 +383,7 @@ POST `https://node.muskcloud.club/solSwap`:
 - WSOL -> SOL pair is detected.
 - Wrap with missing ATA includes create ATA before transfer and sync.
 - Unwrap creates close account instruction.
+- Wrap/unwrap transactions include fee payer and recent blockhash.
 
 ## Task 8: Add Solana Risk Runtime
 
@@ -429,7 +457,7 @@ POST `https://node.muskcloud.club/solSwap`:
 **Files:**
 
 - Modify: `src/app/layout/AppShell.tsx`
-- Modify: `src/app/layout/NetworkKindDialog.tsx` if needed for copy only
+- Modify: `src/app/layout/NetworkPendingShell.tsx` only if the shared network chooser copy needs to change
 - Test: `tests/unit/app-shell.test.tsx`
 
 **Implementation:**
@@ -457,11 +485,13 @@ POST `https://node.muskcloud.club/solSwap`:
 
 - Add forbidden App chunk markers:
   - `@solana/web3.js`
+  - `@solana/spl-token`
   - `node.muskcloud.club/sol`
   - `solQuote`
   - `solSwap`
   - `getSolanaToken`
   - `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`
+- Keep Node compatibility shims such as `buffer` out of the App chunk; if a polyfill is required, it must live only in Solana runtime chunks.
 - Allow these markers only in Solana chunks.
 - Add source scan guard so `src/app/**` cannot statically import `src/ecosystems/solana/**`, except dynamic import in `AppShell`.
 
@@ -493,6 +523,8 @@ POST `https://node.muskcloud.club/solSwap`:
   - Submit swap.
   - Verify `platformFeeBps=100` in quote URL.
   - Verify swap POST contains expected `feeAccount`.
+  - Verify serialized transaction validation rejects a mismatched signer or unknown fee account before invoking wallet signing.
+  - Verify Token2022 mock omits `platformFeeBps` or covers the documented compatibility branch.
 
 **Acceptance:**
 
@@ -552,8 +584,11 @@ Expected:
 - EVM path behavior is unchanged.
 - Solana SDK is loaded only through Solana runtime chunk.
 - Quote request includes `platformFeeBps=100`.
+- Token2022 quote request omits platform fee, or the plan includes a committed compatibility test proving the quote-with-fee / swap-without-fee path is accepted by muskcloud.
 - Swap request includes correct static `feeAccount` for WSOL/USDT/USDC when applicable.
 - Token2022 branch clears platform fee and omits fee account.
+- Serialized swap transactions are decoded without relying on global `Buffer` and are checked for expected signer / fee account before wallet signing.
+- Submitted signatures are normalized across wallet providers and confirmed before showing success.
 - SOL/wSOL direct wrap and 100% unwrap work without muskcloud quote.
 - Unknown Solana token metadata is fetched from `getSolanaToken`.
 - Solana risk uses RugCheck first and muskcloud fallback.
