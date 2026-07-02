@@ -10,7 +10,7 @@
 
 | 产物 | gzip 体积 | 说明 |
 | --- | ---: | --- |
-| `dist/index.html` | 0.35KB | 静态入口 HTML |
+| `dist/index.html` | 0.34KB | 静态入口 HTML |
 | `assets/index-*.css` | 12.23KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk；轻量 Swap loading preview、网络未选择真实 Shell 和 shared 网络选择弹层样式进入全局样式 |
 | `assets/index-*.js` | 5.99KB | 运行时能力检测与应用入口；不支持 `BigInt` 时只渲染 `UnsupportedBrowser` |
 | `assets/App-*.js` | 5.31KB | 轻量 App 壳、主题/语言、注入网络探测、全局网络选择配置、NetworkPendingShell、shared 语言选择、shared 网络选择弹层和生态分发；不静态导入 EVM/Solana 业务 runtime |
