@@ -1,12 +1,19 @@
 import { t } from '../../shared/i18n';
+import type { Locale } from '../../shared/i18n';
+import { AppStateShell } from './AppStateShell';
 
-export function UnsupportedEvmNetworkState() {
+interface UnsupportedEvmNetworkStateProps {
+  locale: Locale;
+  onLocaleChange: (locale: Locale) => void;
+}
+
+export function UnsupportedEvmNetworkState(props: UnsupportedEvmNetworkStateProps) {
   return (
-    <section class="app-probe-shell">
-      <div class="app-network-state">
-        <h1>{t('Unsupported EVM network')}</h1>
-        <p>{t('Please switch your wallet to BSC and refresh this page.')}</p>
-      </div>
-    </section>
+    <AppStateShell
+      title={t('Unsupported EVM network')}
+      description={t('Please switch your wallet to BSC and refresh this page.')}
+      locale={props.locale}
+      onLocaleChange={props.onLocaleChange}
+    />
   );
 }

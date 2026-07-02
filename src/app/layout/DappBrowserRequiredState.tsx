@@ -1,13 +1,19 @@
 import { t } from '../../shared/i18n';
+import type { Locale } from '../../shared/i18n';
+import { AppStateShell } from './AppStateShell';
 
-export function DappBrowserRequiredState() {
-  return (
-    <section class="app-probe-shell">
-      <div class="app-network-state">
-        <h1>{t('Please open with a DApp browser')}</h1>
-        <p>{t('No injected wallet network was detected. Open this page inside a wallet DApp browser to continue.')}</p>
-      </div>
-    </section>
-  );
+interface DappBrowserRequiredStateProps {
+  locale: Locale;
+  onLocaleChange: (locale: Locale) => void;
 }
 
+export function DappBrowserRequiredState(props: DappBrowserRequiredStateProps) {
+  return (
+    <AppStateShell
+      title={t('Please open with a DApp browser')}
+      description={t('No injected wallet network was detected. Open this page inside a wallet DApp browser to continue.')}
+      locale={props.locale}
+      onLocaleChange={props.onLocaleChange}
+    />
+  );
+}

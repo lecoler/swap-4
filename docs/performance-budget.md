@@ -1,6 +1,6 @@
 # W 性能预算
 
-更新时间：2026-07-02
+更新时间：2026-07-03
 
 本文件是长期保留的性能约束文档，用于约束静态构建体积和首屏启动速度。
 
@@ -10,13 +10,13 @@
 
 | 产物 | gzip 体积 | 说明 |
 | --- | ---: | --- |
-| `dist/index.html` | 0.34KB | 静态入口 HTML |
+| `dist/index.html` | 0.35KB | 静态入口 HTML |
 | `assets/index-*.css` | 11.98KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk；网络未选择真实 Shell、探测状态和 shared 网络选择弹层样式进入全局样式 |
-| `assets/index-*.js` | 5.99KB | 运行时能力检测与应用入口；不支持 `BigInt` 时只渲染 `UnsupportedBrowser` |
-| `assets/App-*.js` | 5.51KB | 轻量 App 壳、主题/语言、注入网络探测、全局网络选择配置、NetworkPendingShell、Solana Shell 加载失败重试态、shared 语言选择、shared 网络选择弹层和生态分发；不静态导入 EVM/Solana 业务 runtime、Solana SDK 或 muskcloud Solana endpoint |
-| `assets/EvmShell-*.js` | 29.40KB | EVM 业务壳；确认进入开放 EVM 网络后动态加载，语言选择组件已上移 shared |
-| `assets/SolanaShellEntry-*.js` | 9.02KB | Solana runtime 前置入口；只在进入 Solana 网络后加载浏览器端 `Buffer` shim，再继续动态加载真实 SolanaShell，避免 Vite dev externalize Node builtin 导致 UI 打不开 |
-| `assets/SolanaShell-*.js` | 73.84KB | Solana 业务壳；确认进入 Solana 网络后经 SolanaShellEntry 动态加载，包含 Solana SDK/runtime、muskcloud quote/swap、Solana token/risk/wrap/history、GoPlus Solana risk 和 Solana adapter，不进入 App 首屏 chunk |
+| `assets/index-*.js` | 7.75KB | 运行时能力检测与应用入口；不支持 `BigInt` 时渲染带品牌 Header 和语言选择的 `UnsupportedBrowser` |
+| `assets/App-*.js` | 4.04KB | 轻量 App 壳、主题/语言、注入网络探测、全局网络选择配置、NetworkPendingShell、App 状态页 Header、Solana Shell 加载失败重试态、shared 语言选择、shared 网络选择弹层和生态分发；不静态导入 EVM/Solana 业务 runtime、Solana SDK 或 muskcloud Solana endpoint |
+| `assets/EvmShell-*.js` | 29.24KB | EVM 业务壳；确认进入开放 EVM 网络后动态加载，语言选择组件已上移 shared |
+| `assets/SolanaShellEntry-*.js` | 9.03KB | Solana runtime 前置入口；只在进入 Solana 网络后加载浏览器端 `Buffer` shim，再继续动态加载真实 SolanaShell，避免 Vite dev externalize Node builtin 导致 UI 打不开 |
+| `assets/SolanaShell-*.js` | 73.88KB | Solana 业务壳；确认进入 Solana 网络后经 SolanaShellEntry 动态加载，包含 Solana SDK/runtime、muskcloud quote/swap、Solana token/risk/wrap/history、GoPlus Solana risk 和 Solana adapter，不进入 App 首屏 chunk |
 | `assets/NetworkDialog-*.js` | 0.34KB | EVM 内部切网 wrapper，复用 shared `NetworkSelectionDialog`，展示开放 EVM 项和 Solana 入口 |
 | `assets/evm-viem-*.js` | 88.01KB | viem 运行时 chunk；不进入首屏 App chunk |
 | `assets/evm-runtime-*.js` | 4.65KB | EVM 钱包恢复、RPC selection、交易历史等 runtime 入口；进入 EVM 后按需加载 |
@@ -123,7 +123,7 @@ RPC 明细：
 - Swap 展示层按 shared view + ecosystem adapter 复用：shared app/core/dialog/tx/chart view 由 EVM 和 Solana adapter 共用，切换网络时复用已缓存的 shared view chunk，只增量加载目标生态 adapter/runtime。
 - Handler ABI 必须按调用路径维护：`handler-detect-abi.ts`、`handler-price-abi.ts`、`handler-tax-expected-out.ts`、`handler-tax-abi.ts`。RouteFi init 只能导入 expected-out 与 tax rules，不能静态导入 `simulateTokenTaxes` runtime。
 - 全局 CSS 入口已拆成 `tokens.css`、`base.css`、`primitives.css`、`components.css`、`utilities.css`；布局、间距、面板、卡片、字段、辅助文本等重复样式优先复用 `src/styles/primitives.css`，route-only 业务样式继续留在对应路由 CSS chunk。
-- 入口先做浏览器能力检测，不支持 `BigInt` 等 Web3 必需能力时不加载主应用；通过后先运行轻量注入网络探测，探测中直接显示极简 Header（品牌、“请选择”、shared 语言选择）和 shared 网络选择弹层，弹层列表底部显示“正在检测钱包环境”与 loading 组件，探测完成前禁止关闭弹层和点击网络项，不再显示高斯模糊 Swap loading preview；同时检测到 EVM 与 Solana 且没有缓存网络偏好时，继续停留在该网络选择态，并在上方默认打开 shared 网络选择弹层。
+- 入口先做浏览器能力检测，不支持 `BigInt` 等 Web3 必需能力时不加载主应用，显示带品牌 Header 和语言选择的升级提示；通过后先运行轻量注入网络探测，探测中直接显示极简 Header（品牌、“请选择”、shared 语言选择）和 shared 网络选择弹层，弹层列表底部显示“正在检测钱包环境”与 loading 组件，探测完成前禁止关闭弹层和点击网络项，不再显示高斯模糊 Swap loading preview；同时检测到 EVM 与 Solana 且没有缓存网络偏好时，继续停留在该网络选择态，并在上方默认打开 shared 网络选择弹层。
 - 无已保存钱包且无可读注入网络时，首屏显示“请用 DApp 浏览器访问”；探测到未在 `src/config/networks.ts` 开放的 EVM 链时显示“暂不支持该 EVM 网络”，不加载 EVM runtime、不启动 BSC RPC。
 - Token selector、设置、钱包详情、交易历史、K 线、风险详情等弹层按需加载；K 线数据层不进入 `App` chunk。
 - 国际化使用英文展示文案即 key；`en-US` 不维护语言包，`zh-CN` / `zh-TW` 语言包通过 dynamic import 在首屏稳定/空闲后加载，不进入 App 主 chunk。

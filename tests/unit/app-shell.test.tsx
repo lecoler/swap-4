@@ -104,6 +104,9 @@ describe('AppShell network selection', () => {
     render(<AppShell />);
 
     expect(await screen.findByRole('heading', { name: /Unsupported EVM network|暂不支持该 EVM 网络/ })).toBeTruthy();
+    expect(screen.getByRole('banner')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'MuskSwap' })).toBeTruthy();
+    expect(screen.getByLabelText(/Language|语言/)).toBeTruthy();
     expect(localStorage.getItem('w.selectedChain.v1')).toBeNull();
     expect(screen.queryByText('BASE')).toBeNull();
     expect(request).not.toHaveBeenCalledWith({ method: 'eth_accounts' });
@@ -164,6 +167,9 @@ describe('AppShell network selection', () => {
     render(<AppShell />);
 
     expect(await screen.findByRole('heading', { name: /Please open with a DApp browser|请用 DApp 浏览器访问/ })).toBeTruthy();
+    expect(screen.getByRole('banner')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'MuskSwap' })).toBeTruthy();
+    expect(screen.getByLabelText(/Language|语言/)).toBeTruthy();
     expect(startAppRpcSelection).not.toHaveBeenCalled();
   });
 

@@ -5,6 +5,7 @@ import { applyTheme, getStoredTheme } from '../../shared/theme/theme';
 import { isSelectableEvmChainId, type SelectableNetwork } from '../../config/networks';
 import { probeInjectedNetworks, type InjectedNetworkProbeResult } from '../network/injected-network-probe';
 import { storeNetworkKind } from '../network/network-kind-persistence';
+import { AppStateShell } from './AppStateShell';
 import { DappBrowserRequiredState } from './DappBrowserRequiredState';
 import { NetworkPendingShell } from './NetworkPendingShell';
 import { UnsupportedEvmNetworkState } from './UnsupportedEvmNetworkState';
@@ -153,17 +154,21 @@ export function AppShell() {
   };
 
   if (mode === 'evm') {
-    return EvmShell ? <EvmShell initialChainId={initialEvmChainId} onSelectNetwork={chooseNetwork} /> : <RuntimeLoadingState />;
+    return EvmShell
+      ? <EvmShell initialChainId={initialEvmChainId} onSelectNetwork={chooseNetwork} />
+      : <RuntimeLoadingState locale={locale} onLocaleChange={changeLocale} />;
   }
-  if (mode === 'evm-unsupported') return <UnsupportedEvmNetworkState />;
+  if (mode === 'evm-unsupported') return <UnsupportedEvmNetworkState locale={locale} onLocaleChange={changeLocale} />;
   if (mode === 'solana') {
     if (SolanaShell) return <SolanaShell onSelectNetwork={chooseNetwork} />;
-    return solanaLoadFailed ? <SolanaLoadFailedState onRetry={retrySolanaLoad} /> : <RuntimeLoadingState />;
+    return solanaLoadFailed
+      ? <SolanaLoadFailedState locale={locale} onLocaleChange={changeLocale} onRetry={retrySolanaLoad} />
+      : <RuntimeLoadingState locale={locale} onLocaleChange={changeLocale} />;
   }
   if (mode === 'choose') {
     return <NetworkPendingShell locale={locale} onLocaleChange={changeLocale} onSelectNetwork={chooseNetwork} />;
   }
-  if (mode === 'none') return <DappBrowserRequiredState />;
+  if (mode === 'none') return <DappBrowserRequiredState locale={locale} onLocaleChange={changeLocale} />;
 
   return (
     <NetworkPendingShell
@@ -176,30 +181,35 @@ export function AppShell() {
   );
 }
 
-function RuntimeLoadingState() {
+function RuntimeLoadingState(props: { locale: Locale; onLocaleChange: (locale: Locale) => void }) {
   return (
-    <section class="app-probe-shell" aria-busy="true" aria-label={t('Loading trading interface')}>
-      <div class="app-network-state">
-        <h1>{t('Loading trading interface')}</h1>
-      </div>
-    </section>
+    <AppStateShell
+      title={t('Loading trading interface')}
+      locale={props.locale}
+      onLocaleChange={props.onLocaleChange}
+      busy
+      ariaLabel={t('Loading trading interface')}
+    />
   );
 }
 
-function SolanaLoadFailedState(props: { onRetry: () => void }) {
+function SolanaLoadFailedState(props: {
+  locale: Locale;
+  onLocaleChange: (locale: Locale) => void;
+  onRetry: () => void;
+}) {
   return (
-    <section class="app-probe-shell">
-      <div class="app-network-state">
-        <h1>{t('Solana interface failed to load')}</h1>
-        <p>
-          {t(
-            'This does not mean your wallet is unsupported. Retry loading the Solana interface, then connect a Solana wallet from the wallet button.',
-          )}
-        </p>
-        <button class="button primary" type="button" onClick={props.onRetry}>
-          {t('Retry')}
-        </button>
-      </div>
-    </section>
+    <AppStateShell
+      title={t('Solana interface failed to load')}
+      description={t(
+        'This does not mean your wallet is unsupported. Retry loading the Solana interface, then connect a Solana wallet from the wallet button.',
+      )}
+      locale={props.locale}
+      onLocaleChange={props.onLocaleChange}
+    >
+      <button class="button primary" type="button" onClick={props.onRetry}>
+        {t('Retry')}
+      </button>
+    </AppStateShell>
   );
 }
