@@ -99,13 +99,15 @@ export interface SwapRiskSourceView {
 - **链差异适配**：钱包、签名、gas/priority fee、风险来源、地址格式、原生币处理按 Solana 语义实现，但交互位置和信息层级保持一致。
 - **明确不纳入 v1**：Liquidity、EVM 测税、EVM approve/allowance、EVM gas saving / fast swap 原样能力不复制到 Solana。
 
+本计划中提到的 EVM Swap 对齐基准，默认指当前项目已实现且可选的 BSC Swap（`chainId=56`）用户体验；代码层仍保持通用 EVM adapter，不把 Solana runtime 绑定到 BSC 业务类型。
+
 | EVM Swap 能力 | Solana v1 对齐方式 | 范围 |
 | --- | --- | --- |
-| 应用 Header、网络选择、钱包入口、语言/主题 | 复用 shared header/view pattern 或实现 Solana adapter，视觉与 EVM 一致 | 必须同等可见；不直接 import EVM `AppHeader` 类型 |
-| 钱包连接与详情 | Solana wallet dialog / wallet details dialog 对齐 EVM 的入口、断开、地址复制、浏览器跳转位置 | 链差异适配；使用 base58 地址与 Solscan |
+| 应用 Header、网络选择、钱包入口、语言/主题 | 复用 shared header/view pattern 或实现 Solana adapter，视觉与 BSC Swap 一致；Solana Header 允许切回 EVM/BSC，EVM/BSC Header 也允许切到 Solana | 必须同等可见；不直接 import EVM `AppHeader` 类型 |
+| 钱包连接与详情 | Solana wallet dialog / wallet details dialog 对齐当前 BSC 钱包详情：已连接钱包类型、钱包地址可复制、当前网络、断开钱包 | 链差异适配；不额外添加最近交易入口或地址浏览器跳转 |
 | Swap 主面板、上下金额框、切换按钮、快捷比例、主按钮状态 | 抽到 shared Swap UI，由 EVM/Solana adapter 接入 | 必须同等可见；主按钮状态映射到 Solana connect/sign/send/confirm |
 | 常用代币 | 内置 `SOL / USDT / USDC`，以 common token chips 展示 | 必须同等可见；SOL 使用 UI sentinel，API 前转 WSOL |
-| 代币列表 | 支持 common tokens + custom imported tokens + metadata resolved token；若无完整远端 Solana token list，v1 不伪造列表来源 | 必须同等可见；后续若接入远端列表，另补 list loader |
+| 代币列表 | 对齐当前 BSC token selector：常用代币 + 用户自定义代币 + 默认代币列表占位；当前默认代币列表暂未接入时保持空数据源，不伪造来源；选中代币置顶，排序方式跟 BSC 一致 | 必须同等可见；后续若接入远端列表，另补 list loader |
 | 导入代币、管理代币 | 复用 TokenSelector/ManageTokens 的 shared 视图，Solana 自己实现 base58 mint 校验、metadata、风险确认、localStorage | 必须同等可见；不复用 EVM `isHexAddress` |
 | 余额展示与排序 | 读取 native SOL、SPL Token、Token2022 余额，并在 selector 中显示/排序 | 必须同等可见；使用 cache/in-flight 避免重复 RPC |
 | 询价、价格、滑点、路线详情 | 使用 `solQuote` 返回数据展示 quote-derived price、priceImpact、minimum received、routePlan | 必须同等可见；不接入独立 spot price oracle |
@@ -117,14 +119,15 @@ export interface SwapRiskSourceView {
 | 提交后刷新 | 成功/失败后刷新余额、quote 状态、history、toast | 必须同等可见；与 EVM post-tx refresh 体感一致 |
 | 流动性 | 不实现 | 明确不在 v1 范围 |
 
-### Scope Questions To Confirm
+### Confirmed Scope Decisions
 
-这些不阻塞 Solana v1 计划落地，但实现前建议确认：
+用户已确认以下对齐口径：
 
-- Solana Header 的网络切换是否允许从 Solana 直接切回 EVM 默认链，还是只打开全局网络选择弹层。
-- Solana 钱包详情是否只展示当前钱包和断开连接，还是也需要展示最近交易入口、复制地址、Solscan 地址跳转三项全部对齐 EVM。
-- Solana 代币列表 v1 是否接受“common + imported + 搜索命中的 metadata token”，还是必须补一个完整远端 Solana token list 数据源。
-- Solana K 线是否只展示当前选中 pair 的最优 GeckoTerminal pool，还是需要在弹层里暴露 pool 切换。
+- EVM 对齐基准指当前项目已实现的 BSC Swap。
+- Solana 与 EVM/BSC 网络选择必须双向可切换。
+- Solana 钱包详情只对齐当前 BSC 钱包详情已有项：钱包类型、可复制地址、当前网络、断开钱包。
+- Solana 代币列表对齐 BSC：常用代币 + 用户自定义 + 默认代币列表占位；默认列表暂未接入；选中代币置顶，排序规则一致。
+- Solana K 线保持和当前 BSC K 线一致，不额外暴露 pool 切换。
 
 ## Solana Price, Tax, And Risk Capability
 
@@ -238,6 +241,7 @@ Rules:
 - Pool discovery should query both selected mints, merge the first two pages at most, dedupe pool addresses, then pick the first pool whose base/quote token ids match the selected pair. GeckoTerminal token relationship ids are not EVM-only; parsing must support Solana base58 token addresses after the final `_`.
 - Reuse EVM K-line windows: `5m / 15m / 1h / 4h / 1D`.
 - Preserve EVM chart states: loading, not-found, rate-limited, failed, empty and ready.
+- Match current BSC behavior: do not expose pool switching in the K-line dialog.
 - GeckoTerminal 429 must trigger a short cooldown, matching the existing EVM K-line behavior.
 - K-line data is display-only and must not feed quote, minimum received, slippage, risk, or transaction construction.
 
@@ -405,16 +409,18 @@ POST `https://node.muskcloud.club/solSwap`:
   - `fetchSolanaTokenMetadata(mint, fetcher = fetch)`
   - `mergeSolanaTokens(base, imported)`
   - `getSolanaTokenList(imported, resolvedMetadata)`
+  - `loadSolanaDefaultTokenList()`
   - `validateSolanaTokenImport(mint)`
   - `readSolanaCustomTokens(storage, account)`
   - `writeSolanaCustomTokens(storage, account, tokens)`
+  - `sortSolanaTokenSelectorRows(tokens, selectedToken, balances, query)`
   - `resolveSolanaTokenSelection(query, state)`
   - `readSolanaMintProgramOwner(connection, mint)`
   - `isSolanaToken2022Mint(connection, mint)`
 - Metadata endpoint: `GET ${SOLANA_METADATA_BASE_URL}/api/getSolanaToken?address=${mint}`.
-- Token list v1 is intentionally local-first: common tokens + imported tokens + search-resolved metadata tokens. Do not invent a remote Solana token-list source unless a stable API is explicitly added.
+- Token list v1 follows current BSC selector structure: common tokens + user custom tokens + default token list source. Because the Solana default token list is not connected yet, `loadSolanaDefaultTokenList()` returns an empty list with an explicit TODO and must not fabricate remote-list data.
 - Custom/imported tokens persist in localStorage by wallet account and `SOLANA_CHAIN_ID`, isolated from EVM token storage.
-- Token selection state should support EVM-parity UX: common token chips, search by symbol/name/mint, import preview, import confirmation, manage imported tokens, and stable selected pay/receive pair.
+- Token selection state should support BSC-parity UX: common token chips, selected token pinned first, same row sorting behavior as BSC, search by symbol/name/mint, import preview, import confirmation, manage imported tokens, and stable selected pay/receive pair.
 - `balances.ts` exports:
   - `readSolanaNativeBalance(connection, publicKey)`
   - `readSolanaTokenBalances(connection, publicKey, tokens)`
@@ -425,7 +431,8 @@ POST `https://node.muskcloud.club/solSwap`:
 
 - Common tokens include SOL/USDT/USDC.
 - Metadata response maps `address/logoURI` to `mint/logoUrl`.
-- Token list merges common, imported and metadata-resolved tokens without duplicates.
+- Token list merges common, imported, default-list placeholder and metadata-resolved tokens without duplicates.
+- Token selector pins the selected token first and keeps Solana sorting equivalent to the current BSC selector.
 - Custom tokens persist by wallet and do not leak into EVM localStorage keys.
 - Token import rejects invalid base58 mints and `SOL_NATIVE_TOKEN_ID` as a custom SPL mint.
 - Token selection can restore a stored SOL/USDT pair and can swap pay/receive selections.
@@ -670,6 +677,8 @@ POST `https://node.muskcloud.club/solSwap`:
   - Detects provider.
   - Holds wallet/account state.
   - Holds theme, locale, wallet dialog, wallet details, tx toast and trade history dialog state using the same visible shell behavior as EVM where practical.
+  - Network selector must support switching from Solana back to the selectable EVM/BSC network, and the EVM/BSC selector must continue to support switching into Solana.
+  - Wallet details dialog shows only the current BSC-parity fields: connected wallet type, copyable wallet address, current network and disconnect wallet.
   - Uses shared transaction notification/history primitives only after they are generalized to non-`0x` transaction ids; otherwise keeps Solana-specific notification/history inside `src/ecosystems/solana/**`.
   - Renders app brand shell, network/wallet/header actions and Solana swap page with EVM-parity spacing, density and modal behavior.
   - Imports `solana.css` inside Solana runtime only.
@@ -678,14 +687,15 @@ POST `https://node.muskcloud.club/solSwap`:
   - Exposes handlers for token selector, manage tokens, settings, risk dialog, route details, transaction history, wallet connection and wallet details.
   - Maintains pay/receive amount, selected tokens, balances, quote, quote loading/error, swap status.
   - Debounces quote after positive input.
-  - Loads common tokens first, then merges imported tokens and metadata-resolved search results.
-  - Shows `SOL / USDT / USDC` as common token chips and keeps token selector/list/import/manage interactions visually aligned with EVM.
+  - Loads common tokens first, then merges imported tokens, default-token-list placeholder results and metadata-resolved search results.
+  - Shows `SOL / USDT / USDC` as common token chips and keeps token selector/list/import/manage interactions visually aligned with BSC.
+  - Pins the currently selected token at the top of the selector and follows the current BSC selector sorting rules for the remaining rows.
   - Uses direct wrap runtime for SOL/wSOL pair.
   - Uses muskcloud quote/swap for all other pairs.
   - Maps Solana token/risk/quote state to shared UI view models without converting Solana mints into EVM addresses.
   - Shows quote-derived price, `swapUsdValue`, `priceImpactPct`, minimum received and route summary when available.
   - Shows route detail dialog from `routePlan` when available.
-  - Shows K-line chart dialog from GeckoTerminal for the current selected token pair; chart requests are triggered only after the chart dialog opens.
+  - Shows K-line chart dialog from GeckoTerminal for the current selected token pair; chart requests are triggered only after the chart dialog opens, and behavior matches current BSC K-line without adding pool switching.
   - Shows RugCheck and `tokenSolanaSecurity2` risk comparison in the risk dialog.
   - Shows Token2022 transfer fee as a source-specific fee hint, not as EVM buy/sell tax.
   - Shows signing/submitted/success/failed toast states and writes a trade history record after swap/wrap/unwrap status changes.
@@ -701,16 +711,18 @@ POST `https://node.muskcloud.club/solSwap`:
 
 - Disconnected wallet shows connect action.
 - Connected wallet shows shortened address and disconnect action.
+- Wallet details dialog shows connected wallet type, copyable address, current network and disconnect action only.
+- Solana network selector can switch back to the selectable EVM/BSC network, and the EVM/BSC network selector can switch into Solana.
 - Input amount triggers quote loading state.
 - Quote error appears on primary button or error banner.
 - Insufficient balance disables submit.
 - Shared Swap UI renders the same amount-field, submit-state and detail slots for EVM adapter and Solana adapter fixtures.
 - Solana UI does not import EVM `Token`, EVM `QuoteSource`, EVM `resolveSubmitState`, or EVM token selector domain helpers.
 - Solana risk dialog displays both RugCheck and `tokenSolanaSecurity2` source cards when both mocks succeed, and displays a per-source error when only one source fails.
-- Token selector shows common token chips, supports base58 mint import preview, persists imported tokens, and manage-token removal updates the list.
+- Token selector shows common token chips, selected token pinned first, default-list placeholder behavior, base58 mint import preview, persisted imported tokens, and manage-token removal updates the list.
 - Settings dialog shows Solana slippage and priority fee controls, and does not render EVM gas saving / fast swap options.
 - Route details dialog renders mocked `routePlan` and is hidden/disabled when no route data exists.
-- Chart dialog opens lazily, requests GeckoTerminal Solana pools/OHLCV only after open, maps `SOL_NATIVE_TOKEN_ID` to `WSOL_MINT`, and preserves the EVM chart state UX.
+- Chart dialog opens lazily, requests GeckoTerminal Solana pools/OHLCV only after open, maps `SOL_NATIVE_TOKEN_ID` to `WSOL_MINT`, and preserves the current BSC chart state UX without adding pool switching.
 - Tx toast renders Solana signature/Solscan link and does not require a `0x` hash.
 - Trade history records mocked swap/wrap/unwrap actions and opens Solscan links.
 - Post-transaction refresh calls balance reload and quote invalidation/update hooks.
@@ -800,12 +812,14 @@ POST `https://node.muskcloud.club/solSwap`:
   - Verify external swap confirmation does not use a newly fetched unrelated blockhash.
   - Verify Token2022 mock omits `platformFeeBps` and triggers a re-quote if Token2022 is detected after an earlier fee quote.
   - Verify Solana risk dialog shows both RugCheck and `tokenSolanaSecurity2` source results.
-  - Verify token selector shows SOL/USDT/USDC common tokens and supports custom mint import/manage flow.
+  - Verify token selector shows SOL/USDT/USDC common tokens, pins selected token first, preserves BSC-equivalent sorting for remaining rows, keeps default-list placeholder empty, and supports custom mint import/manage flow.
   - Verify settings modal shows priority fee controls and not EVM gas saving / fast swap controls.
   - Verify route details opens from the quote route summary.
   - Verify chart dialog opens from the panel chart action, then requests `networks/solana/.../pools` and `/ohlcv/...` from GeckoTerminal.
   - Verify chart dialog does not request GeckoTerminal before open.
-  - Verify chart dialog maps native SOL to WSOL and handles not-found / 429 / empty OHLCV states.
+  - Verify chart dialog maps native SOL to WSOL, handles not-found / 429 / empty OHLCV states, and does not expose pool switching.
+  - Verify Solana Header can switch back to EVM/BSC and EVM/BSC Header can switch into Solana.
+  - Verify Solana wallet details dialog contains the same field set as current BSC wallet details: wallet type, copyable address, current network and disconnect.
   - Verify submitted swap shows signing/submitted/success toast states with a Solscan link.
   - Verify successful swap writes a Solana trade history row scoped to the connected wallet.
   - Verify swap completion refreshes balances and quote-visible state.
@@ -866,9 +880,11 @@ Expected:
 
 - Solana-only wallet environment no longer shows “Solana is not supported yet”; it opens Solana swap.
 - EVM path behavior is unchanged.
-- Solana app header, network/wallet entry, theme/locale actions, wallet dialogs and swap panel visually match the existing EVM swap shell where chain differences allow.
+- Solana app header, network/wallet entry, theme/locale actions, wallet dialogs and swap panel visually match the existing BSC swap shell where chain differences allow.
+- Solana and EVM/BSC network selectors support switching between each other.
+- Solana wallet details only shows connected wallet type, copyable wallet address, current network and disconnect wallet.
 - Solana SDK is loaded only through Solana runtime chunk.
-- Solana token selector supports common tokens, base58 mint search/import, manage imported tokens, selected pair restore and balance-aware rows.
+- Solana token selector supports common tokens, default-token-list placeholder, base58 mint search/import, manage imported tokens, selected token pinning, BSC-equivalent sorting, selected pair restore and balance-aware rows.
 - Non-Token2022 quote request includes `platformFeeBps=100`.
 - Token2022 quote request omits platform fee; late Token2022 detection triggers a re-quote without `platformFeeBps`.
 - Swap request includes correct static `feeAccount` for WSOL/USDT/USDC when applicable.
@@ -886,8 +902,8 @@ Expected:
 - Solana risk uses TTL cache and in-flight dedupe for same-mint requests.
 - Solana shows quote-derived price, price impact and swap USD value when `solQuote` returns them.
 - Solana route details render from `routePlan`.
-- Solana K-line button, lazy chart dialog, token-side switch, window controls and state copy match EVM Swap.
-- Solana K-line uses GeckoTerminal `networks/solana` pool discovery and OHLCV after the chart dialog opens, maps native SOL to WSOL, and does not affect quote/swap logic.
+- Solana K-line button, lazy chart dialog, token-side switch, window controls and state copy match current BSC Swap.
+- Solana K-line uses GeckoTerminal `networks/solana` pool discovery and OHLCV after the chart dialog opens, maps native SOL to WSOL, does not expose pool switching, and does not affect quote/swap logic.
 - Solana shows Token2022 transfer fee as transfer fee / Token2022 fee, not as EVM buy/sell tax.
 - Solana does not call EVM `getTax`, Handler tax simulation, GoPlus EVM risk APIs, or EVM buy/sell tax UI.
 - Shared Swap UI contains no EVM domain imports, Solana SDK imports, Solana endpoint literals, or EVM ABI/runtime imports.
