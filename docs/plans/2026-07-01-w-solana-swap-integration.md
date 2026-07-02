@@ -18,7 +18,7 @@
 
 - 计划中的“复用当前项目轻量 UI”不能直接复用 EVM `Token`、`QuoteSource`、`AmountBox` 里假定 EVM 地址的类型；实现时必须新增 Solana 自有类型，再在 UI props 层做最小适配。
 - Solana Swap 的交互流程应与 EVM Swap 保持一致：选币、输入金额、debounced quote、展示价格/滑点/路线/风险、连接钱包、确认交易、提交并确认、刷新余额与状态提示。
-- 不允许 `src/ecosystems/solana/**` 直接 import `src/ecosystems/evm/**` 业务组件或类型。若需要复用 EVM 现有 `SwapPanel` / `AmountBox` / `TokenSelector` 的视觉和交互，必须先把链无关展示层抽到 `src/shared/components/swap/**`，再由 EVM 和 Solana 各自通过 adapter 接入。
+- 不允许 `src/ecosystems/solana/**` 直接 import `src/ecosystems/evm/**` 业务组件或类型。Solana v1 的 UI 不允许复制 EVM markup；必须先把当前 EVM/BSC 已有界面的链无关展示层抽到 `src/shared/**`，再由 EVM 和 Solana 各自通过 adapter 接入。
 - 共享 UI 只能接收链无关 view model，例如 `SwapTokenView`、`SwapRiskView`、`SwapQuoteDetailsView`；EVM `0x` 地址、EVM `Token`、RouteFi `QuoteSource`、allowance/approve 状态、Solana mint、Solana wallet/provider、VersionedTransaction 都必须留在各自生态 runtime 内。
 - 参考项目中的 `REFERRAL_KEY` 是公开 referral/fee 派生地址，不是私钥；v1 仅记录在配置中，不默认启用 PDA 派生。实际执行优先复刻静态 `feeAccount` 映射。
 - 非 Token2022 quote 阶段传 `platformFeeBps=100`，swap 阶段再传静态白名单 `feeAccount`；这两步必须同时实现，否则手续费无法进入指定账户。
@@ -37,17 +37,33 @@
 - Solana 风险双来源请求必须加 TTL cache 和同 mint in-flight 去重；不要在两个金额框、TokenSelector 导入预览和风险弹层之间重复打 RugCheck / muskcloud 请求。
 - Solana 交易通知和历史不能直接复用 EVM `txHash: 0x...` 类型；若复用现有通知/历史 UI，必须先抽到 shared tx 模块并把交易标识泛化为 `txId/signature`，再由 EVM/Solana adapter 填充浏览器链接。
 
-## UI Reuse Contract
+## Shared UI Extraction Contract
 
-Solana v1 需要复用当前 EVM Swap 的交互骨架和视觉语言，但不能复用 EVM 领域类型。执行 Task 9 时按以下边界处理：
+Solana v1 需要复用当前 EVM/BSC Swap 的交互骨架和视觉语言，但不能复用 EVM 领域类型。执行 Task 9 时，必须先抽离当前 EVM UI 的链无关展示层，然后让 EVM 与 Solana 同时使用这些 shared view；Solana 不能通过复制 EVM JSX/CSS 来达成视觉一致。
 
-- 抽出链无关展示组件到 `src/shared/components/swap/**`，优先覆盖：
+- 抽出链无关基础展示组件到 `src/shared/components/**`，优先覆盖：
+  - `AppHeaderView`：品牌、网络按钮、钱包按钮、语言/主题入口。
+  - `Button` / `ErrorBanner` / `CopyIconButton` / `TokenAddressLineView`：当前 EVM 组件若不含链领域类型，应迁移或 re-export 到 shared。
+  - `WalletDialogView` / `WalletDetailsDialogView`：钱包列表、已连接钱包类型、地址复制、当前网络、断开钱包。
+  - `TxToastView` / `TradeHistoryDialogView`：交易状态、复制交易标识、浏览器链接和历史记录行。
+- 抽出链无关 Swap 展示组件到 `src/shared/components/swap/**`，覆盖：
   - `SwapPanelView`：面板标题、工具按钮、上下金额框、切换按钮、详情折叠区、主按钮和错误位。
   - `TokenAmountField`：金额输入、余额、USD 文案、风险入口、快捷百分比和 token 选择按钮。
   - `TokenSelectorDialogView`：弹层壳、搜索框、常用 token chips、token row、导入预览、空状态。
+  - `ManageTokensDialogView`：自定义代币列表、地址复制、删除入口、空状态。
   - `SwapTradeDetailsView`：价格、滑点、最小接收、价格影响、路线摘要、Token2022 transfer fee/risk 提示。
   - `SwapSettingsDialogView`：手动滑点、自动滑点和优先费/交易速度等设置槽位。
   - `TokenRiskComparisonDialogView`：复用当前 EVM 风险弹层的信息层级，支持多来源风险检查结果并排展示。
+  - `SwapChartDialogView`：K 线弹层布局、窗口切换、token 方向切换、chart state 和 SVG 蜡烛图。
+- EVM 现有组件必须改成 adapter 或 thin wrapper：
+  - `AppHeader` -> `AppHeaderView`
+  - `WalletDialog` -> `WalletDialogView`
+  - `WalletDetailsDialog` -> `WalletDetailsDialogView`
+  - `TxToast` -> `TxToastView`
+  - `TradeHistoryDialog` -> `TradeHistoryDialogView`
+  - `SwapPanel` / `AmountBox` / `TokenSelector` / `ManageTokensDialog` / `QuoteDetails` / `SwapSettingsDialog` / `TokenRiskDialog` / `SwapChartDialog` -> shared swap views
+- Solana 新组件只能做 adapter：把 Solana wallet/token/quote/risk/tx/history/kline 状态映射成 shared view model，再交给 shared view 渲染。
+- 若某个 EVM UI 片段暂时无法安全抽离，必须在计划执行时记录原因、风险和替代方案；不能在 Solana 下创建一份长期分叉的同款 UI。
 - 共享展示组件 props 使用最小 view model：
 
 ```ts
@@ -85,8 +101,8 @@ export interface SwapRiskSourceView {
 }
 ```
 
-- EVM 保留自己的 `Token`、`QuoteSource`、allowance、approve、RouteFi/Handler submit runtime，只新增 EVM adapter 把现有状态转成 shared view model。
-- Solana 保留自己的 `SolanaToken`、mint、quote/swap、wallet/provider、Token2022、VersionedTransaction runtime，只新增 Solana adapter 把 Solana 状态转成 shared view model。
+- EVM 保留自己的 `Token`、`QuoteSource`、allowance、approve、RouteFi/Handler submit runtime；EVM adapter 把现有状态转成 shared view model，不能把 EVM 领域类型塞进 shared props。
+- Solana 保留自己的 `SolanaToken`、mint、quote/swap、wallet/provider、Token2022、VersionedTransaction runtime；Solana adapter 把 Solana 状态转成 shared view model，不能 import EVM component/type 来复用 UI。
 - `TokenSelectorDialogView` 只负责渲染；EVM/Solana 各自实现搜索校验、metadata 拉取、余额读取、导入 token 和排序逻辑。Solana 搜索必须支持 base58 mint 与 `SOL_NATIVE_TOKEN_ID` sentinel，不能复用 EVM `isHexAddress`。
 - `resolveSubmitState` 可以抽成链无关 `resolveSwapSubmitState`，但状态输入必须是通用 UI 状态；EVM 的 approve/batch 状态和 Solana 的 sign/send/confirm 状态通过 adapter 映射，避免把某条链的交易状态泄漏给另一条链。
 - Solana 首屏仍只能动态加载 `SolanaShell`；shared UI 可以被 EVM/Solana runtime 复用，但 shared 层不得 import `@solana/*`、EVM ABI、RouteFi/Handler runtime 或 muskcloud Solana endpoint。
@@ -612,6 +628,15 @@ POST `https://node.muskcloud.club/solSwap`:
 
 **Files:**
 
+- Create or move: `src/shared/components/Button.tsx`
+- Create or move: `src/shared/components/ErrorBanner.tsx`
+- Create or move: `src/shared/components/CopyIconButton.tsx`
+- Create: `src/shared/components/TokenAddressLineView.tsx`
+- Create: `src/shared/components/AppHeaderView.tsx`
+- Create: `src/shared/components/WalletDialogView.tsx`
+- Create: `src/shared/components/WalletDetailsDialogView.tsx`
+- Create: `src/shared/components/TxToastView.tsx`
+- Create: `src/shared/components/TradeHistoryDialogView.tsx`
 - Create: `src/shared/components/swap/SwapPanelView.tsx`
 - Create: `src/shared/components/swap/TokenAmountField.tsx`
 - Create: `src/shared/components/swap/TokenSelectorDialogView.tsx`
@@ -621,13 +646,26 @@ POST `https://node.muskcloud.club/solSwap`:
 - Create: `src/shared/components/swap/ManageTokensDialogView.tsx`
 - Create: `src/shared/components/swap/SwapChartDialogView.tsx`
 - Create: `src/shared/components/swap/types.ts`
-- Create or modify: `src/shared/components/AppHeaderView.tsx`
 - Create or modify: `src/shared/tx/tx-notifications.ts`
 - Create or modify: `src/shared/tx/trade-history.ts`
 - Create or modify: `src/shared/market/kline.ts`
+- Modify: `src/ecosystems/evm/layout/AppHeader.tsx`
+- Modify: `src/ecosystems/evm/components/Button.tsx`
+- Modify: `src/ecosystems/evm/components/ErrorBanner.tsx`
+- Modify: `src/ecosystems/evm/components/CopyIconButton.tsx`
+- Modify: `src/ecosystems/evm/components/TokenAddressLine.tsx`
+- Modify: `src/ecosystems/evm/components/WalletDialog.tsx`
+- Modify: `src/ecosystems/evm/components/WalletDetailsDialog.tsx`
+- Modify: `src/ecosystems/evm/components/TxToast.tsx`
+- Modify: `src/ecosystems/evm/components/TradeHistoryDialog.tsx`
 - Modify: `src/ecosystems/evm/features/swap/components/SwapPanel.tsx`
 - Modify: `src/ecosystems/evm/components/AmountBox.tsx`
 - Modify: `src/ecosystems/evm/components/TokenSelector.tsx`
+- Modify: `src/ecosystems/evm/components/ManageTokensDialog.tsx`
+- Modify: `src/ecosystems/evm/components/QuoteDetails.tsx`
+- Modify: `src/ecosystems/evm/components/RouteFiAdvancedRouteDialog.tsx`
+- Modify: `src/ecosystems/evm/components/TokenRiskDialog.tsx`
+- Modify: `src/ecosystems/evm/components/SwapSettingsDialog.tsx`
 - Modify: `src/ecosystems/evm/components/SwapChartDialog.tsx`
 - Modify: `src/ecosystems/evm/domains/market/kline.ts`
 - Modify: `src/ecosystems/evm/domains/market/use-kline-data.ts`
@@ -652,21 +690,26 @@ POST `https://node.muskcloud.club/solSwap`:
 - Test: `tests/unit/solana-swap-panel.test.tsx`
 - Test: `tests/unit/solana-kline.test.ts`
 - Test: `tests/unit/solana-swap-chart-dialog.test.tsx`
+- Test: `tests/unit/shared-shell-ui.test.tsx`
+- Test: `tests/unit/shared-tx-ui.test.tsx`
 - Test: `tests/unit/shared-swap-ui.test.tsx`
 
 **Implementation:**
 
 - Shared UI extraction:
+  - Extraction is mandatory before Solana UI implementation. Do not build Solana-only copies of EVM JSX/CSS for swap, wallet, tx toast/history, settings, risk, chart or token selector UI.
   - Extract only presentational layout and interactions that are chain-neutral.
-  - Shared components accept `SwapTokenView`, `SwapRiskView`, plain strings/numbers, callbacks and render slots.
+  - Shared components accept `SwapTokenView`, `SwapRiskView`, transaction view models, wallet view models, plain strings/numbers, callbacks and render slots.
   - Shared components must not import `src/ecosystems/evm/**`, `src/ecosystems/solana/**`, EVM ABI, RouteFi/Handler runtime, Solana SDK or Solana endpoints.
-  - EVM components become thin adapters over shared views where practical; keep EVM behavior unchanged.
-  - Solana components become thin adapters over shared views and Solana domain state.
+  - EVM components must become thin adapters over shared views and preserve current BSC behavior.
+  - Solana components must become thin adapters over shared views and Solana domain state.
+  - EVM and Solana adapters should be the only places that know about EVM `0x` addresses, Solana base58 mints, EVM tx hash shape, Solana signature shape, chain-specific wallet providers, explorer URL construction and chain-specific settings.
+  - Shared CSS classes should preserve the current BSC visual result; Solana-specific CSS may only cover runtime-only differences, not duplicate whole component styles.
   - Risk UI follows the existing EVM pattern: amount field shows a compact risk badge, clicking it opens a detailed risk dialog. Solana dialog uses the shared `TokenRiskComparisonDialogView` to show RugCheck and `tokenSolanaSecurity2` side by side.
   - K-line UI follows the existing EVM pattern: panel chart icon opens a lazy dialog, supports token-side switch and `5m / 15m / 1h / 4h / 1D` windows, and shows the same loading/not-found/rate-limited/error/empty states.
-  - If extracting chart UI, put only chart rendering/window controls/state layout in shared components; keep GeckoTerminal network, token address normalization and fetch logic in EVM/Solana domain adapters.
+  - Chart UI extraction is required: put chart rendering/window controls/state layout in shared components; keep GeckoTerminal network, token address normalization and fetch logic in EVM/Solana domain adapters.
 - Shared tx notification/history extraction:
-  - If Solana v1 shows tx toast/history, move the chain-neutral notification/history store to `src/shared/tx/**` or create equivalent Solana-owned modules.
+  - Move the chain-neutral notification/history store and UI view to `src/shared/tx/**` / `src/shared/components/**`; do not create a Solana-only duplicate notification/history UI.
   - Shared tx records must use `txId: string` / `explorerUrl?: string` instead of EVM-only ``txHash: `0x${string}```.
   - EVM adapter keeps current EVM behavior and maps `0x` hash to `txId`.
   - Solana adapter maps Solana signature to `txId` and builds Solscan URL with `SOLANA_EXPLORER_URL`.
@@ -716,7 +759,11 @@ POST `https://node.muskcloud.club/solSwap`:
 - Input amount triggers quote loading state.
 - Quote error appears on primary button or error banner.
 - Insufficient balance disables submit.
-- Shared Swap UI renders the same amount-field, submit-state and detail slots for EVM adapter and Solana adapter fixtures.
+- Shared shell UI renders header, wallet dialog and wallet details from both EVM/BSC and Solana adapter fixtures.
+- Shared tx UI renders toast and history from both EVM/BSC tx-hash and Solana signature adapter fixtures.
+- Shared Swap UI renders the same amount-field, submit-state, settings, token selector, risk, chart and detail slots for EVM/BSC adapter and Solana adapter fixtures.
+- EVM/BSC components import shared views and remain thin adapters; snapshot/behavior tests confirm current EVM UI behavior is unchanged.
+- Solana components import shared views and do not contain copied EVM markup for shared UI surfaces.
 - Solana UI does not import EVM `Token`, EVM `QuoteSource`, EVM `resolveSubmitState`, or EVM token selector domain helpers.
 - Solana risk dialog displays both RugCheck and `tokenSolanaSecurity2` source cards when both mocks succeed, and displays a per-source error when only one source fails.
 - Token selector shows common token chips, selected token pinned first, default-list placeholder behavior, base58 mint import preview, persisted imported tokens, and manage-token removal updates the list.
@@ -774,13 +821,15 @@ POST `https://node.muskcloud.club/solSwap`:
 - Allow Solana SDK/muskcloud markers only in Solana chunks. Allow GeckoTerminal K-line markers only in lazy chart chunks, matching current EVM K-line behavior.
 - Add source scan guard so `src/app/**` cannot statically import `src/ecosystems/solana/**`, except dynamic import in `AppShell`.
 - Add source scan guard so `src/ecosystems/solana/**` cannot import `src/ecosystems/evm/**`.
-- Add source scan guard so `src/shared/components/swap/**` and `src/shared/tx/**` cannot import any ecosystem runtime.
+- Add source scan guard so `src/shared/components/**`, `src/shared/tx/**` and `src/shared/market/**` cannot import any ecosystem runtime.
+- Add source scan guard or focused tests so Solana UI components use shared view modules for shared surfaces instead of maintaining copied EVM JSX/CSS.
 
 **Acceptance:**
 
 - `pnpm run check:first-screen-runtime` passes.
 - If a future static Solana import leaks into App chunk, the check fails.
-- If Solana imports EVM runtime, or shared Swap/tx imports an ecosystem runtime, the check fails.
+- If Solana imports EVM runtime, or shared UI/tx/market imports an ecosystem runtime, the check fails.
+- If a shared UI surface is implemented as a Solana-only copy instead of shared view + adapter, the focused test/source guard fails.
 
 ## Task 12: Add E2E Coverage
 
@@ -880,6 +929,9 @@ Expected:
 
 - Solana-only wallet environment no longer shows “Solana is not supported yet”; it opens Solana swap.
 - EVM path behavior is unchanged.
+- Current BSC/EVM UI surfaces have been extracted into shared view components and are reused by both EVM and Solana adapters.
+- EVM/BSC components are thin adapters over shared views where they overlap with Solana; no EVM domain type leaks into shared props.
+- Solana UI does not copy EVM JSX/CSS for shared surfaces and does not import `src/ecosystems/evm/**`.
 - Solana app header, network/wallet entry, theme/locale actions, wallet dialogs and swap panel visually match the existing BSC swap shell where chain differences allow.
 - Solana and EVM/BSC network selectors support switching between each other.
 - Solana wallet details only shows connected wallet type, copyable wallet address, current network and disconnect wallet.
@@ -906,7 +958,7 @@ Expected:
 - Solana K-line uses GeckoTerminal `networks/solana` pool discovery and OHLCV after the chart dialog opens, maps native SOL to WSOL, does not expose pool switching, and does not affect quote/swap logic.
 - Solana shows Token2022 transfer fee as transfer fee / Token2022 fee, not as EVM buy/sell tax.
 - Solana does not call EVM `getTax`, Handler tax simulation, GoPlus EVM risk APIs, or EVM buy/sell tax UI.
-- Shared Swap UI contains no EVM domain imports, Solana SDK imports, Solana endpoint literals, or EVM ABI/runtime imports.
-- Shared tx notification/history, if reused, accepts Solana signatures and does not require EVM `0x` hashes.
+- Shared UI contains no EVM domain imports, Solana SDK imports, Solana endpoint literals, or EVM ABI/runtime imports.
+- Shared tx notification/history accepts Solana signatures and does not require EVM `0x` hashes.
 - `REFERRAL_KEY` is recorded as public referral config, not treated as a secret.
 - No Solana liquidity UI or adapter is added in v1.
