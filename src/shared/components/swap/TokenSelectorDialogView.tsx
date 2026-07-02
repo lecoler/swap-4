@@ -1,0 +1,152 @@
+import type { ComponentChildren, RefObject } from 'preact';
+import { t } from '../../i18n';
+import { BaseDialog } from '../BaseDialog';
+import { LoadingInline } from '../LoadingInline';
+import { SettingsIcon } from '../SettingsIcon';
+
+export interface TokenSelectorTokenRowView {
+  id: string;
+  symbol: string;
+  avatar?: ComponentChildren;
+  addressLine?: ComponentChildren;
+  imported?: boolean;
+  selected?: boolean;
+  balance?: string;
+  balanceLoading?: boolean;
+  onSelect: () => void;
+}
+
+export type TokenImportPreviewView =
+  | { status: 'hidden' | 'idle' }
+  | { status: 'loading' }
+  | { status: 'error' }
+  | { status: 'resolved'; token: TokenSelectorTokenRowView; onImport: () => void };
+
+interface TokenSelectorDialogViewProps {
+  open: boolean;
+  title: string;
+  query: string;
+  searchRef?: RefObject<HTMLInputElement>;
+  commonTokens: TokenSelectorTokenRowView[];
+  tokens: TokenSelectorTokenRowView[];
+  importPreview: TokenImportPreviewView;
+  noResults?: boolean;
+  onQuery: (value: string) => void;
+  onClose: () => void;
+  onManage: () => void;
+}
+
+function TokenSymbolLine(props: { token: TokenSelectorTokenRowView }) {
+  return (
+    <span class="token-symbol-line">
+      <strong>{props.token.symbol}</strong>
+      {props.token.imported ? <span class="token-badge">{t('Custom')}</span> : null}
+    </span>
+  );
+}
+
+function renderTokenRow(token: TokenSelectorTokenRowView) {
+  return (
+    <button class={`token-row${token.selected ? ' selected' : ''}`} key={token.id} type="button" onClick={token.onSelect}>
+      {token.avatar}
+      <span class="token-meta">
+        <TokenSymbolLine token={token} />
+        {token.addressLine}
+      </span>
+      <span class="token-row-side">
+        {token.selected ? <span class="token-selected">{t('Selected')}</span> : null}
+        {token.balance !== undefined || token.balanceLoading ? (
+          <span class="token-balance">
+            {token.balanceLoading ? <LoadingInline label={t('Loading balance')} /> : token.balance}
+          </span>
+        ) : null}
+      </span>
+    </button>
+  );
+}
+
+function renderImportPreview(importPreview: TokenImportPreviewView) {
+  if (importPreview.status === 'hidden' || importPreview.status === 'idle') return null;
+  if (importPreview.status === 'loading') {
+    return (
+      <div class="token-import-row import-loading">
+        <LoadingInline label={t('Loading token')} />
+        <span>{t('Loading token')}</span>
+      </div>
+    );
+  }
+  if (importPreview.status === 'error') return <div class="empty-state import-empty">{t('No importable token found')}</div>;
+  if (importPreview.status !== 'resolved') return null;
+  return (
+    <div class="token-import-row">
+      {importPreview.token.avatar}
+      <span class="token-meta">
+        <strong>{importPreview.token.symbol}</strong>
+        {importPreview.token.addressLine}
+      </span>
+      <button class="button primary token-row-action" type="button" onClick={importPreview.onImport}>
+        {t('Import')}
+      </button>
+    </div>
+  );
+}
+
+export function TokenSelectorDialogView(props: TokenSelectorDialogViewProps) {
+  const normalizedQuery = props.query.trim();
+
+  return (
+    <BaseDialog
+      open={props.open}
+      title={props.title}
+      closeLabel={t('Close token selector')}
+      panelClassName="token-dialog"
+      initialFocusRef={props.searchRef}
+      onClose={props.onClose}
+      headerActions={
+        <button class="icon-button" type="button" aria-label={t('Manage Tokens')} onClick={props.onManage}>
+          <SettingsIcon />
+        </button>
+      }
+    >
+      <label class="token-search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <circle cx="10.5" cy="10.5" r="6.5" />
+          <path d="M15.4 15.4 21 21" />
+        </svg>
+        <input
+          ref={props.searchRef}
+          value={props.query}
+          placeholder={t('Search name or contract address')}
+          aria-label={t('Search name or contract address')}
+          onInput={(event) => props.onQuery(event.currentTarget.value)}
+        />
+        {props.query ? (
+          <button class="token-search-clear" type="button" aria-label={t('Clear search')} onClick={() => props.onQuery('')}>
+            <span class="close-icon" aria-hidden="true" />
+          </button>
+        ) : null}
+      </label>
+      {!normalizedQuery && props.commonTokens.length ? (
+        <section class="token-section">
+          <h3>{t('Common Tokens')}</h3>
+          <div class="common-token-row">
+            {props.commonTokens.map((token) => (
+              <button class="common-token-chip" key={token.id} type="button" onClick={token.onSelect}>
+                {token.avatar}
+                <strong>{token.symbol}</strong>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+      <section class="token-section">
+        <h3>{normalizedQuery ? t('Search Results') : t('All Tokens')}</h3>
+        <div class="token-list">
+          {props.tokens.map(renderTokenRow)}
+          {props.noResults ? <div class="empty-state">{t('No tokens found')}</div> : null}
+          {renderImportPreview(props.importPreview)}
+        </div>
+      </section>
+    </BaseDialog>
+  );
+}

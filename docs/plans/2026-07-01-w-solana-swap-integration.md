@@ -24,8 +24,9 @@
 - Task 8：已添加 Solana 风险双来源 runtime 和 TTL/in-flight cache，RugCheck 与 tokenSolanaSecurity2 独立请求并归一化对比。
 - Task 9（第一批）：已抽出 shared shell/basic view foundation（`Button`、`ErrorBanner`、`CopyIconButton`、`TokenAddressLineView`、`WalletDialogView`、`WalletDetailsDialogView`、`AppHeaderView`）和 shared swap core foundation（`SwapPanelView`、`TokenAmountField`），EVM 对应基础组件已改成 re-export/thin adapter；已新增 `SolanaShell` 与 `SolanaSwapPage` 基础壳，覆盖 Solana 连接钱包、钱包详情、网络入口和基础 Swap 面板。
 - Task 9（第二批）：已抽出 shared tx view foundation（`TxToastView`、`TradeHistoryDialogView`、`ExplorerIcon`、`src/shared/tx/**`），shared tx view 使用 `txId/signature` 通用交易标识，不再要求 EVM `0x` hash；EVM `TxToast` 与 `TradeHistoryDialog` 已改成 adapter，负责把 `txHash`、BscScan 链接、链图标和 DEX 图标映射为 shared view model。
+- Task 9（第三批）：已抽出 shared token dialog foundation（`TokenSelectorDialogView`、`ManageTokensDialogView`、`SettingsIcon`），展示层只接收 token row view、地址行/头像 slot、余额文案、导入预览和回调；EVM `TokenSelector` 与 `ManageTokensDialog` 保留筛选、排序、余额读取、EVM 地址校验和 metadata 解析职责，并改成 shared view adapter。
 
-下一批继续 Task 9：补齐 shared TokenSelector/ManageTokens、QuoteDetails/Settings/Risk/Chart 的抽离与 Solana adapter 接入，再把 Solana quote、风险、K 线、交易通知和历史串到 shared view。Task 9 涉及当前 EVM/BSC UI 大范围抽离，应继续按子批次执行，避免一次性迁移导致 EVM 回归风险。
+下一批继续 Task 9：补齐 shared QuoteDetails/Settings/Risk/Chart 的抽离与 Solana adapter 接入，再把 Solana quote、风险、K 线、交易通知和历史串到 shared view。Task 9 涉及当前 EVM/BSC UI 大范围抽离，应继续按子批次执行，避免一次性迁移导致 EVM 回归风险。
 
 ## Plan Review Fixes
 
