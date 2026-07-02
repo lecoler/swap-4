@@ -1,9 +1,14 @@
 import type { ComponentChildren } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
 import { t } from '../../i18n';
 import { Button } from '../Button';
 import { ErrorBanner } from '../ErrorBanner';
+import { SettingsIcon } from '../SettingsIcon';
+import { ChartIcon, HistoryIcon } from './SwapActionIcons';
 import { TokenAmountField } from './TokenAmountField';
 import type { SwapPanelViewProps } from './types';
+
+const DETAILS_ANIMATION_MS = 220;
 
 function ToolButton(props: { label: string; onClick?: () => void; children: ComponentChildren }) {
   if (!props.onClick) return null;
@@ -15,6 +20,18 @@ function ToolButton(props: { label: string; onClick?: () => void; children: Comp
 }
 
 export function SwapPanelView(props: SwapPanelViewProps) {
+  const showDetails = props.showDetails ?? Boolean(props.details);
+  const [detailsMounted, setDetailsMounted] = useState(showDetails);
+
+  useEffect(() => {
+    if (showDetails) {
+      setDetailsMounted(true);
+      return;
+    }
+    const timer = window.setTimeout(() => setDetailsMounted(false), DETAILS_ANIMATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [showDetails]);
+
   return (
     <section class="swap-panel">
       <div class="panel-header">
@@ -22,9 +39,9 @@ export function SwapPanelView(props: SwapPanelViewProps) {
           <h1>{props.title}</h1>
         </div>
         <div class="panel-actions" aria-label={t('Trade tools')}>
-          <ToolButton label={t('Open K-line chart')} onClick={props.onOpenChart}>⌁</ToolButton>
-          <ToolButton label={t('History')} onClick={props.onOpenHistory}>↺</ToolButton>
-          <ToolButton label={t('Settings')} onClick={props.onSettings}>⚙</ToolButton>
+          <ToolButton label={t('Open K-line chart')} onClick={props.onOpenChart}><ChartIcon /></ToolButton>
+          <ToolButton label={t('History')} onClick={props.onOpenHistory}><HistoryIcon /></ToolButton>
+          <ToolButton label={t('Settings')} onClick={props.onSettings}><SettingsIcon /></ToolButton>
         </div>
       </div>
       <TokenAmountField {...props.pay} />
@@ -34,10 +51,18 @@ export function SwapPanelView(props: SwapPanelViewProps) {
             <path d="M12 4v14" />
             <path d="M7 13l5 5 5-5" />
           </svg>
+          <svg class="switch-icon switch-icon-swap" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 4v14" />
+            <path d="M4 14l4 4 4-4" />
+            <path d="M16 20V6" />
+            <path d="M12 10l4-4 4 4" />
+          </svg>
         </button>
       </div>
       <TokenAmountField {...props.receive} />
-      {props.details ? <div class="swap-details-shell expanded"><div class="swap-details-shell-inner">{props.details}</div></div> : null}
+      <div class={`swap-details-shell${showDetails ? ' expanded' : ''}`} aria-hidden={!showDetails}>
+        <div class="swap-details-shell-inner">{detailsMounted ? props.details : null}</div>
+      </div>
       <Button
         className="swap-cta"
         variant="primary"

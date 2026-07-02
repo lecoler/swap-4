@@ -37,7 +37,12 @@ export async function readSolanaTokenBalances(
   const balances: Record<string, SolanaTokenBalanceInfo> = {};
 
   for (const programId of [TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID]) {
-    const response = await connection.getParsedTokenAccountsByOwner(owner, { programId });
+    let response: Awaited<ReturnType<SolanaParsedTokenAccountsConnection['getParsedTokenAccountsByOwner']>>;
+    try {
+      response = await connection.getParsedTokenAccountsByOwner(owner, { programId });
+    } catch {
+      continue;
+    }
     for (const account of response.value) {
       const mint = (account.account.data.parsed.info as { mint?: string }).mint;
       if (!mint || !mints.has(mint)) continue;

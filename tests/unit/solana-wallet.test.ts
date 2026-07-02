@@ -8,10 +8,12 @@ import {
   getInjectedSolanaProvider,
   getSolanaProviderLabel,
   normalizeSolanaSignature,
+  restoreSolanaWallet,
   selectPreferredSolanaProvider,
   sendSolanaTransaction,
   type SolanaWalletProvider,
 } from '../../src/ecosystems/solana/domains/wallet';
+import { clearStoredSolanaWalletId, getStoredSolanaWalletId, storeSolanaWalletId } from '../../src/ecosystems/solana/domains/wallet-persistence';
 
 const WALLET_ADDRESS = '11111111111111111111111111111111';
 
@@ -48,6 +50,32 @@ describe('solana wallet runtime', () => {
     expect(connected.publicKey.toBase58()).toBe(WALLET_ADDRESS);
     expect(connected.provider).toBe(providerInfo.provider);
     expect(connected.providerLabel).toBe('Phantom');
+  });
+
+  it('stores the selected Solana wallet id', () => {
+    localStorage.clear();
+    storeSolanaWalletId('phantom');
+    expect(getStoredSolanaWalletId()).toBe('phantom');
+    clearStoredSolanaWalletId();
+    expect(getStoredSolanaWalletId()).toBeUndefined();
+  });
+
+  it('restores a trusted Phantom wallet without an interactive prompt', async () => {
+    const provider = {
+      isPhantom: true,
+      connect: vi.fn(async (_options?: { onlyIfTrusted?: boolean }) => ({ publicKey: { toBase58: () => WALLET_ADDRESS } })),
+    };
+
+    const restored = await restoreSolanaWallet({
+      id: 'phantom',
+      label: 'Phantom',
+      source: 'phantom.solana',
+      priority: 10,
+      provider,
+    });
+
+    expect(provider.connect).toHaveBeenCalledWith({ onlyIfTrusted: true });
+    expect(restored?.address).toBe(WALLET_ADDRESS);
   });
 
   it('disconnects through the injected provider when available', async () => {

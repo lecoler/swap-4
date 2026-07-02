@@ -16,9 +16,11 @@ import {
   connectSolanaWallet,
   detectSolanaProviders,
   disconnectSolanaWallet,
+  restoreSolanaWallet,
   type ConnectedSolanaWallet,
   type SolanaWalletProviderInfo,
 } from './domains/wallet';
+import { clearStoredSolanaWalletId, getStoredSolanaWalletId, storeSolanaWalletId } from './domains/wallet-persistence';
 import type { SolanaTrade } from './domains/types';
 import {
   clearSolanaTradeHistory,
@@ -85,11 +87,14 @@ export function SolanaShell(props: SolanaShellProps) {
   const selectWallet = async (option: WalletOptionView) => {
     const provider = providers.find((item) => item.id === option.id);
     if (!provider) return;
-    setWallet(await connectSolanaWallet(provider));
+    const nextWallet = await connectSolanaWallet(provider);
+    storeSolanaWalletId(provider.id);
+    setWallet(nextWallet);
     setWalletOpen(false);
   };
 
   const disconnect = () => {
+    clearStoredSolanaWalletId();
     if (wallet) void disconnectSolanaWallet(wallet.provider);
     setWallet(undefined);
     setWalletDetailsOpen(false);
@@ -174,6 +179,76 @@ export function SolanaShell(props: SolanaShellProps) {
   useEffect(() => {
     setTradeRecords(wallet ? readSolanaTradeHistory(wallet.address) : []);
   }, [wallet]);
+
+  useEffect(() => {
+    let active = true;
+    const detected = detectSolanaProviders();
+    setProviders(detected);
+    const storedWalletId = getStoredSolanaWalletId();
+    const provider = storedWalletId ? detected.find((item) => item.id === storedWalletId) : undefined;
+    if (!provider) {
+      if (storedWalletId) clearStoredSolanaWalletId();
+      return () => {
+        active = false;
+      };
+    }
+    void restoreSolanaWallet(provider)
+      .then((restored) => {
+        if (!active) return;
+        if (restored) {
+          setWallet(restored);
+        } else {
+          clearStoredSolanaWalletId();
+        }
+      })
+      .catch(() => {
+        if (active) clearStoredSolanaWalletId();
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!wallet?.provider.on) return;
+    const onConnect = (publicKey?: unknown) => {
+      const address = publicKey && typeof publicKey === 'object' && 'toBase58' in publicKey ? publicKey : wallet.provider.publicKey;
+      if (!address) return;
+      void restoreSolanaWallet({
+        id: providers.find((provider) => provider.provider === wallet.provider)?.id ?? 'injected',
+        label: wallet.providerLabel,
+        source: 'event',
+        provider: wallet.provider,
+        priority: 100,
+      }).then((restored) => {
+        if (restored) setWallet(restored);
+      });
+    };
+    const onDisconnect = () => {
+      clearStoredSolanaWalletId();
+      setWallet(undefined);
+      setTradeRecords([]);
+    };
+    const onAccountChanged = () => {
+      void restoreSolanaWallet({
+        id: providers.find((provider) => provider.provider === wallet.provider)?.id ?? 'injected',
+        label: wallet.providerLabel,
+        source: 'event',
+        provider: wallet.provider,
+        priority: 100,
+      }).then((restored) => {
+        if (restored) setWallet(restored);
+      });
+    };
+    wallet.provider.on('connect', onConnect);
+    wallet.provider.on('disconnect', onDisconnect);
+    wallet.provider.on('accountChanged', onAccountChanged);
+    return () => {
+      wallet.provider.removeListener?.('connect', onConnect);
+      wallet.provider.removeListener?.('disconnect', onDisconnect);
+      wallet.provider.removeListener?.('accountChanged', onAccountChanged);
+    };
+  }, [providers, wallet]);
 
   const walletLabel = wallet ? compactSolanaAddress(wallet.address) : t('Connect Wallet');
 

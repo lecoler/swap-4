@@ -1,7 +1,7 @@
 import { isNativeSolanaToken, normalizeSolanaMintForApi } from './address';
 import { SOLANA_METADATA_BASE_URL, SOL_NATIVE_TOKEN_ID } from './config';
 
-export type SolanaRiskSource = 'rugcheck' | 'tokenSolanaSecurity2';
+export type SolanaRiskSource = 'rugcheck' | 'goplus' | 'tokenSolanaSecurity2';
 export type SolanaRiskItemLevel = 'danger' | 'warn';
 export type SolanaRiskLevel = 'unknown' | 'low' | 'medium' | 'high';
 
@@ -127,6 +127,50 @@ function normalizeMuskcloudReport(value: unknown): SolanaRiskSourceReport {
   };
 }
 
+function riskFromGoPlusStatus(record: Record<string, unknown>, key: string, label: string): SolanaRiskItem | undefined {
+  const value = record[key];
+  if (value === undefined || value === null) return undefined;
+  if (typeof value === 'object') {
+    const status = (value as Record<string, unknown>).status;
+    if (status === '1' || status === 1 || status === true) {
+      return { level: 'warn', name: label, value: String(status) };
+    }
+    return undefined;
+  }
+  if (value === '1' || value === 1 || value === true || String(value).toLowerCase() === 'yes') {
+    return { level: 'warn', name: label, value: String(value) };
+  }
+  return undefined;
+}
+
+function normalizeGoPlusReport(value: unknown, mint: string): SolanaRiskSourceReport {
+  const record = unwrapMuskcloudPayload(value);
+  const result = record.result && typeof record.result === 'object' ? record.result as Record<string, unknown> : record;
+  const token = (
+    result[mint] && typeof result[mint] === 'object'
+      ? result[mint]
+      : result[normalizeSolanaMintForApi(mint)] && typeof result[normalizeSolanaMintForApi(mint)] === 'object'
+        ? result[normalizeSolanaMintForApi(mint)]
+        : result
+  ) as Record<string, unknown>;
+  const risks = [
+    riskFromGoPlusStatus(token, 'mintable', 'Mintable'),
+    riskFromGoPlusStatus(token, 'freezable', 'Freezable'),
+    riskFromGoPlusStatus(token, 'metadata_mutable', 'Metadata mutable'),
+    riskFromGoPlusStatus(token, 'balance_mutable_authority', 'Balance mutable authority'),
+    riskFromGoPlusStatus(token, 'closable', 'Closable token account'),
+    riskFromGoPlusStatus(token, 'default_account_state_upgradable', 'Default account state upgradable'),
+    riskFromGoPlusStatus(token, 'non_transferable', 'Non-transferable'),
+  ].filter((risk): risk is SolanaRiskItem => Boolean(risk));
+  return {
+    source: 'goplus',
+    status: 'success',
+    risks,
+    totalHolders: asNumber(token.holder_count ?? token.holders ?? token.totalHolders),
+    transferFee: normalizeTransferFee(token.transfer_fee ?? token.transferFee),
+  };
+}
+
 async function fetchJson(fetcher: typeof fetch, url: string): Promise<unknown> {
   const response = await fetcher(url);
   const body = await response.json().catch(() => undefined);
@@ -143,15 +187,18 @@ export async function fetchSolanaRiskSourceReports(
   if (mint === SOL_NATIVE_TOKEN_ID || isNativeSolanaToken(mint)) return [];
   const normalizedMint = normalizeSolanaMintForApi(mint);
   const rugcheckUrl = `https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(normalizedMint)}/report`;
+  const goPlusUrl = `https://api.gopluslabs.io/api/v1/solana/token_security?contract_addresses=${encodeURIComponent(normalizedMint)}`;
   const muskcloudUrl = `${SOLANA_METADATA_BASE_URL}/swap/tokenSolanaSecurity2?contractAddresses=${encodeURIComponent(normalizedMint)}`;
 
-  const [rugcheck, muskcloud] = await Promise.allSettled([
+  const [rugcheck, goplus, muskcloud] = await Promise.allSettled([
     fetchJson(fetcher, rugcheckUrl),
+    fetchJson(fetcher, goPlusUrl),
     fetchJson(fetcher, muskcloudUrl),
   ]);
 
   return [
     rugcheck.status === 'fulfilled' ? normalizeRugCheckReport(rugcheck.value) : sourceError('rugcheck', rugcheck.reason),
+    goplus.status === 'fulfilled' ? normalizeGoPlusReport(goplus.value, normalizedMint) : sourceError('goplus', goplus.reason),
     muskcloud.status === 'fulfilled' ? normalizeMuskcloudReport(muskcloud.value) : sourceError('tokenSolanaSecurity2', muskcloud.reason),
   ];
 }

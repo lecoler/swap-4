@@ -4,6 +4,7 @@ import {
   type TokenImportPreviewView,
   type TokenSelectorTokenRowView,
 } from '../../../shared/components/swap';
+import { formatBalanceAmount } from '../../../shared/format/number';
 import { isSolanaPublicKey, normalizeSolanaMintForApi } from '../domains/address';
 import {
   fetchSolanaTokenMetadata,
@@ -96,7 +97,7 @@ export function SolanaTokenSelector(props: SolanaTokenSelectorProps) {
       selected,
       avatar: <SolanaTokenAvatar token={token} size={options.common ? 'sm' : 'md'} />,
       addressLine: solanaAddressLine(token),
-      balance: balance?.formatted,
+      balance: balance ? (formatBalanceAmount(balance.formatted) ?? balance.formatted) : undefined,
       onSelect: () => props.onSelect(token),
     };
   };

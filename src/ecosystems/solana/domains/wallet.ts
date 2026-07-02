@@ -5,11 +5,14 @@ export interface SolanaWalletProvider {
   isPhantom?: boolean;
   isBackpack?: boolean;
   isSolflare?: boolean;
+  isConnected?: boolean;
   publicKey?: unknown;
-  connect?: () => Promise<{ publicKey?: unknown } | void>;
+  connect?: (options?: { onlyIfTrusted?: boolean }) => Promise<{ publicKey?: unknown } | void>;
   disconnect?: () => Promise<void> | void;
   signAndSendTransaction?: (transaction: VersionedTransaction) => Promise<string | { signature?: unknown }>;
   signTransaction?: (transaction: VersionedTransaction) => Promise<VersionedTransaction>;
+  on?: (event: 'connect' | 'disconnect' | 'accountChanged', listener: (...args: unknown[]) => void) => void;
+  removeListener?: (event: 'connect' | 'disconnect' | 'accountChanged', listener: (...args: unknown[]) => void) => void;
 }
 
 export interface SolanaWalletProviderInfo {
@@ -143,24 +146,43 @@ export function getInjectedSolanaProvider(win: Partial<SolanaProviderWindow> = w
   return selectPreferredSolanaProvider(detectSolanaProviders(win))?.provider;
 }
 
-export async function connectSolanaWallet(
-  providerInfoOrProvider: SolanaWalletProviderInfo | SolanaWalletProvider,
-): Promise<ConnectedSolanaWallet> {
-  const provider = 'provider' in providerInfoOrProvider ? providerInfoOrProvider.provider : providerInfoOrProvider;
-  const providerLabelText = 'label' in providerInfoOrProvider ? providerInfoOrProvider.label : providerLabel(providerId(provider, 'injected'));
-  const response = await provider.connect?.();
-  const address = publicKeyToString(response?.publicKey) ?? publicKeyToString(provider.publicKey);
-
-  if (!address || !isSolanaPublicKey(address)) {
-    throw new Error('Solana wallet did not return a valid public key');
-  }
-
+function connectedWalletFromPublicKey(
+  provider: SolanaWalletProvider,
+  providerLabelText: string,
+  publicKey: unknown,
+): ConnectedSolanaWallet | undefined {
+  const address = publicKeyToString(publicKey);
+  if (!address || !isSolanaPublicKey(address)) return undefined;
   return {
     address,
     publicKey: new PublicKey(address),
     provider,
     providerLabel: providerLabelText,
   };
+}
+
+export async function connectSolanaWallet(
+  providerInfoOrProvider: SolanaWalletProviderInfo | SolanaWalletProvider,
+): Promise<ConnectedSolanaWallet> {
+  const provider = 'provider' in providerInfoOrProvider ? providerInfoOrProvider.provider : providerInfoOrProvider;
+  const providerLabelText = 'label' in providerInfoOrProvider ? providerInfoOrProvider.label : providerLabel(providerId(provider, 'injected'));
+  const response = await provider.connect?.();
+  const connected = connectedWalletFromPublicKey(provider, providerLabelText, response?.publicKey ?? provider.publicKey);
+  if (!connected) {
+    throw new Error('Solana wallet did not return a valid public key');
+  }
+  return connected;
+}
+
+export async function restoreSolanaWallet(providerInfo: SolanaWalletProviderInfo): Promise<ConnectedSolanaWallet | undefined> {
+  const current = connectedWalletFromPublicKey(providerInfo.provider, providerInfo.label, providerInfo.provider.publicKey);
+  if (current && providerInfo.provider.isConnected !== false) return current;
+  try {
+    const response = await providerInfo.provider.connect?.({ onlyIfTrusted: true });
+    return connectedWalletFromPublicKey(providerInfo.provider, providerInfo.label, response?.publicKey ?? providerInfo.provider.publicKey);
+  } catch {
+    return undefined;
+  }
 }
 
 export async function disconnectSolanaWallet(provider: SolanaWalletProvider): Promise<void> {

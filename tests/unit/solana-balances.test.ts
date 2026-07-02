@@ -56,4 +56,18 @@ describe('solana balances', () => {
       [USDT_MINT]: { raw: 0n, formatted: '0' },
     });
   });
+
+  it('keeps available token balances when one token program scan fails', async () => {
+    const connection = {
+      getParsedTokenAccountsByOwner: vi.fn(async (_owner, filter) => {
+        if (filter.programId.toBase58().startsWith('Tokenz')) throw new Error('Token2022 unavailable');
+        return { value: [parsedTokenAccount(USDT_MINT, '1000000', 6)] };
+      }),
+    };
+
+    await expect(readSolanaTokenBalances(connection, owner, [usdt, usdc])).resolves.toEqual({
+      [USDT_MINT]: { raw: 1_000_000n, formatted: '1' },
+      [USDC_MINT]: { raw: 0n, formatted: '0' },
+    });
+  });
 });

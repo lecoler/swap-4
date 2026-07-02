@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { formatDisplayNumber } from '../../../shared/format/number';
 import { t } from '../../../shared/i18n';
 import { TokenAddressLineView } from '../../../shared/components/TokenAddressLineView';
+import { TokenAvatarView } from '../../../shared/components/TokenAvatarView';
 import type { SwapRiskView, SwapTokenView, TokenRiskSourceView } from '../../../shared/components/swap';
 import { SOL_NATIVE_TOKEN_ID } from '../domains/config';
 import type { SolanaRiskComparison, SolanaRiskSourceReport, SolanaRiskSummary } from '../domains/risk';
@@ -14,17 +15,7 @@ export function compactSolanaValue(value: string, head = 4, tail = 4): string {
 }
 
 export function SolanaTokenAvatar(props: { token?: SolanaToken; size?: 'sm' | 'md' }) {
-  const size = props.size ?? 'md';
-  return (
-    <span class={`token-avatar ${size}`}>
-      {props.token?.logoUrl ? (
-        <img class="token-avatar-image" src={props.token.logoUrl} alt={props.token.symbol} />
-      ) : (
-        <span class="token-placeholder-icon" aria-hidden="true" />
-      )}
-      <img class="token-avatar-chain" src="/assets/chains/sol.png" alt="" />
-    </span>
-  );
+  return <TokenAvatarView symbol={props.token?.symbol ?? ''} logoUrl={props.token?.logoUrl} chainSrc="/assets/chains/sol.png" size={props.size} />;
 }
 
 export function solanaAddressLine(token: SolanaToken): ComponentChildren {
@@ -66,7 +57,9 @@ export function solanaRiskLevelLabel(level: SolanaRiskSummary['level']): string 
 }
 
 function sourceLabel(source: SolanaRiskSourceReport['source']): string {
-  return source === 'rugcheck' ? 'RugCheck' : 'tokenSolanaSecurity2';
+  if (source === 'rugcheck') return 'RugCheck';
+  if (source === 'goplus') return 'GoPlus';
+  return 'tokenSolanaSecurity2';
 }
 
 function formatPercent(value: number | undefined): string {

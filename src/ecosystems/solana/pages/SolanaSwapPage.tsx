@@ -133,13 +133,19 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     }
     let ignore = false;
     async function loadBalances() {
-      const [nativeRaw, tokenBalances] = await Promise.all([
+      const [nativeResult, tokenBalancesResult] = await Promise.allSettled([
         readSolanaNativeBalance(props.connection, props.walletAddress!),
         readSolanaTokenBalances(props.connection, props.walletAddress!, tokens),
       ]);
       if (ignore) return;
+      const nextBalances = tokenBalancesResult.status === 'fulfilled' ? tokenBalancesResult.value : {};
+      if (nativeResult.status !== 'fulfilled') {
+        setBalances(nextBalances);
+        return;
+      }
+      const nativeRaw = nativeResult.value;
       setBalances({
-        ...tokenBalances,
+        ...nextBalances,
         [SOL_NATIVE_TOKEN_ID]: {
           raw: BigInt(nativeRaw),
           formatted: formatSolanaUnits(BigInt(nativeRaw), 9),
@@ -367,6 +373,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
         submitDisabled={!props.walletAddress ? false : submitDisabled}
         submitLoading={submitting}
         error={quoteError}
+        showDetails={Boolean(payAmount.trim() || quote)}
         details={
           <SolanaTradeDetails
             trade={quote}

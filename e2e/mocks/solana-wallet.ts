@@ -197,6 +197,25 @@ export async function mockSolanaSwapApis(page: Page) {
     });
   });
 
+  await page.route('https://api.gopluslabs.io/api/v1/solana/token_security**', async (route) => {
+    await route.fulfill({
+      json: {
+        code: 1,
+        message: 'ok',
+        result: {
+          [USDT_MINT]: {
+            holder_count: 123456,
+            mintable: { status: '0' },
+            freezable: { status: '0' },
+            metadata_mutable: { status: '0' },
+            balance_mutable_authority: { status: '0' },
+            closable: { status: '0' },
+          },
+        },
+      },
+    });
+  });
+
   await page.route('https://app.muskcloud.club/swap/tokenSolanaSecurity2**', async (route) => {
     await route.fulfill({
       json: {

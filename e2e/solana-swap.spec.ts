@@ -49,6 +49,7 @@ test('solana swap reuses the shared swap UI and completes a mocked transaction',
   await riskButton.click();
   const riskDialog = page.getByRole('dialog', { name: 'Risk Check' });
   await expect(riskDialog).toContainText('RugCheck');
+  await expect(riskDialog).toContainText('GoPlus');
   await expect(riskDialog).toContainText('tokenSolanaSecurity2');
   await page.keyboard.press('Escape');
 

@@ -26,7 +26,7 @@
 - `ecosystems/solana/*` 放 Solana 独立 runtime，包括 SolanaShellEntry、SolanaShell、Swap 页面 adapter、wallet、token、balance、quote、swap、risk、wrap、K 线和 history domain；不得复用 EVM address/token/quote/wallet 类型，也不得把 Solana SDK、浏览器端 `Buffer` shim 或 muskcloud Solana endpoint 静态导入 App 首屏。
 - `app/layout/*` 放轻量 AppShell、首屏 loading preview、DApp 浏览器提示、网络未选择真实 Shell 等应用壳层；未选择网络时只显示品牌、“请选择”网络按钮、语言入口和整卡 blur 的 Swap 预览。
 - App 壳层的对外品牌展示使用 `public/favicon.ico`、`public/logo.png` 和 `public/assets/brand/*` 中的 MuskSwap 静态资源；内部命名空间和缓存 key 继续遵循 `W` / `w`。
-- `shared/*` 放无具体业务页面归属的基础设施，例如 debug/errors/scheduler/compat/i18n/theme/settings，以及跨生态可复用的基础弹层、下拉选择、网络选择、App Header、钱包弹层、tx/history 和 Swap 展示组件。shared view 只接收链无关 view model，不 import EVM/Solana runtime、ABI、SDK 或 endpoint。
+- `shared/*` 放无具体业务页面归属的基础设施，例如 debug/errors/scheduler/compat/i18n/theme/settings，以及跨生态可复用的基础弹层、下拉选择、网络选择、App Header、钱包弹层、代币头像、tx/history 和 Swap 展示组件。shared view 只接收链无关 view model，不 import EVM/Solana runtime、ABI、SDK 或 endpoint。
 - `utils/*` 只放无业务含义的纯函数；不得把合约、报价、钱包逻辑塞入 utils。
 - `ecosystems/evm/pages/*` 只做 EVM 路由入口 wrapper，复杂业务应下沉到 `ecosystems/evm/features/*/page`。
 - EVM `features/*` 之间禁止互相 import；跨 feature 复用逻辑必须上移到 `ecosystems/evm/domains/*`、`shared/*` 或链无关工具。
@@ -166,6 +166,7 @@
 | Shared Swap views | `src/shared/components/swap/**` | 链无关 Swap 面板、金额框、代币选择、管理代币、设置、交易详情、风险对比和 K 线展示；只接收 view model | EVM/BSC `SwapPage` adapter、Solana `SolanaSwapPage` adapter |
 | Shared tx views | `src/shared/components/TxToastView.tsx`、`src/shared/components/TradeHistoryDialogView.tsx`、`src/shared/tx/**` | 链无关交易通知和历史记录，支持 EVM hash 与 Solana signature | EVM `TxToast` / `TradeHistoryDialog` adapter、Solana `SolanaShell` |
 | Shared wallet/header views | `src/shared/components/AppHeaderView.tsx`、`WalletDialogView.tsx`、`WalletDetailsDialogView.tsx` | 链无关 Header、钱包选择、钱包详情字段集 | `EvmShell`、`SolanaShell` |
+| Shared token avatar | `src/shared/components/TokenAvatarView.tsx` | 链无关头像壳、fallback 和链徽标叠加 | EVM `TokenAvatar`、Solana `SolanaTokenAvatar` adapter |
 | `NetworkSelectionDialog` | `src/shared/components/NetworkSelectionDialog.tsx` | 链无关的全局网络选择展示组件，列表来自 `src/config/networks.ts`，移动端按底部全宽 sheet 展示，列表项不显示右侧箭头，由调用方适配选择后的生态/链行为 | `NetworkPendingShell`、EVM `NetworkDialog`；后续 Solana 内部切网继续复用 |
 | `Tooltip` | `src/ecosystems/evm/components/Tooltip.tsx` | 问号说明、字段解释等轻弹层；使用 body portal 避免被弹层裁剪，PC 悬浮/聚焦显示，移动端按住显示松开隐藏；字符串内容会按中文句号自动分行 | `SwapSettingsDialog`、`TokenRiskDialog` |
 | `HelpCircleIcon` | `src/ecosystems/evm/components/HelpCircleIcon.tsx` | MuskSwap 风格圆形问号说明图标，使用 `currentColor` 适配主题 | `SwapSettingsDialog`、`TokenRiskDialog` |
