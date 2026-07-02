@@ -1,0 +1,49 @@
+import { SwapSettingsDialogView } from '../../../shared/components/swap';
+import { t } from '../../../shared/i18n';
+import type { ThemeMode } from '../../../shared/theme/theme';
+import type { SolanaPriorityLevel } from '../domains/types';
+
+interface SolanaSettingsDialogProps {
+  open: boolean;
+  themeMode: ThemeMode;
+  slippageBps: number;
+  autoSlippageEnabled?: boolean;
+  priorityLevel: SolanaPriorityLevel;
+  onClose: () => void;
+  onThemeChange: (mode: ThemeMode) => void;
+  onSlippage: (bps: number) => void;
+  onAutoSlippageChange: (enabled: boolean) => void;
+  onPriorityLevel: (level: SolanaPriorityLevel) => void;
+}
+
+const priorityOptions: Array<{ key: SolanaPriorityLevel; label: string }> = [
+  { key: 'auto', label: 'auto' },
+  { key: 'low', label: 'low' },
+  { key: 'medium', label: 'medium' },
+  { key: 'high', label: 'high' },
+];
+
+export function SolanaSettingsDialog(props: SolanaSettingsDialogProps) {
+  return (
+    <SwapSettingsDialogView
+      open={props.open}
+      themeMode={props.themeMode}
+      slippageBps={props.slippageBps}
+      autoSlippageEnabled={props.autoSlippageEnabled}
+      speedSetting={{
+        title: t('Priority fee'),
+        ariaLabel: t('Priority fee'),
+        options: priorityOptions.map((option) => ({
+          key: option.key,
+          label: option.key === 'auto' ? t('Auto') : option.key === 'low' ? t('Low') : option.key === 'medium' ? t('Medium') : t('High'),
+        })),
+        selectedKey: props.priorityLevel,
+        onChange: (key) => props.onPriorityLevel(key as SolanaPriorityLevel),
+      }}
+      onClose={props.onClose}
+      onThemeChange={props.onThemeChange}
+      onSlippage={props.onSlippage}
+      onAutoSlippageChange={props.onAutoSlippageChange}
+    />
+  );
+}

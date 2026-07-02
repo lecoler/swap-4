@@ -70,7 +70,7 @@ describe('AppShell network selection', () => {
     expect(screen.queryByRole('button', { name: /BASE/ })).toBeNull();
   });
 
-  it('can switch from the EVM network selector to the Solana placeholder route', async () => {
+  it('can switch from the EVM network selector to the Solana swap route', async () => {
     const request = vi.fn(async ({ method }) => {
       if (method === 'eth_chainId') return '0x38';
       return null;
@@ -86,7 +86,8 @@ describe('AppShell network selection', () => {
     const dialog = await screen.findByRole('dialog', { name: /Select network|选择网络/ });
     fireEvent.click(within(dialog).getByRole('button', { name: /Solana/ }));
 
-    expect(await screen.findByRole('heading', { name: /Solana is not supported yet|暂不支持 Solana/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: '连接钱包' }, { timeout: 5000 })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '选择网络' }).textContent).toContain('Solana');
   });
 
   it('does not restore a disabled wallet chain on first launch', async () => {
@@ -257,11 +258,12 @@ describe('AppShell network selection', () => {
     const dialog = await screen.findByRole('dialog', { name: /Select network|选择网络/ });
     fireEvent.click(within(dialog).getByRole('button', { name: /Solana/ }));
 
-    expect(await screen.findByRole('heading', { name: /Solana is not supported yet|暂不支持 Solana/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: '连接钱包' }, { timeout: 5000 })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '选择网络' }).textContent).toContain('Solana');
     expect(startAppRpcSelection).not.toHaveBeenCalled();
   });
 
-  it('shows the Solana unsupported state without loading the EVM runtime', async () => {
+  it('shows the Solana swap state without loading the EVM runtime', async () => {
     Object.defineProperty(window, 'solana', {
       configurable: true,
       value: { isPhantom: true },
@@ -269,7 +271,8 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    expect(await screen.findByRole('heading', { name: /Solana is not supported yet|暂不支持 Solana/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: '连接钱包' }, { timeout: 5000 })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '选择网络' }).textContent).toContain('Solana');
     expect(startAppRpcSelection).not.toHaveBeenCalled();
   });
 

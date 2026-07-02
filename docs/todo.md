@@ -9,7 +9,7 @@
 | 事项 | 当前状态 | 重新启动条件 | 建议落点 |
 | --- | --- | --- | --- |
 | MuskSwap 首页 SEO 基础接入 | 已写入计划 `docs/plans/2026-06-30-w-homepage-seo-baseline.md`，暂缓执行 | 网站正式 HTTPS 域名确定后 | `index.html`、`public/robots.txt`、`public/sitemap.xml` |
-| 恢复多链网络选择入口 | 全局网络选择配置当前只开放 BSC EVM 与 Solana 类型入口；Ethereum/Base/XLayer 等 EVM 链配置保留在 EVM 生态运行时内但不进入全局选择配置；非开放 EVM 注入网络在 App 层直接提示不支持；App pending 和 EVM 内部切网已复用 shared `NetworkSelectionDialog` | 对应链的普通兑换 source、native-wrap、余额读取和交易提交流程重新确认可用后 | `src/config/networks.ts`、`src/ecosystems/evm/config/chains.ts`、`src/ecosystems/evm/EvmShell.tsx`、`src/shared/components/NetworkSelectionDialog.tsx` |
+| 恢复多链网络选择入口 | 全局网络选择配置当前只开放 BSC EVM 与 Solana 入口；Ethereum/Base/XLayer 等 EVM 链配置保留在 EVM 生态运行时内但不进入全局选择配置；非开放 EVM 注入网络在 App 层直接提示不支持；App pending、EVM 内部切网和 Solana 内部切网已复用 shared `NetworkSelectionDialog` | 对应链的普通兑换 source、native-wrap、余额读取和交易提交流程重新确认可用后 | `src/config/networks.ts`、`src/ecosystems/evm/config/chains.ts`、`src/ecosystems/evm/EvmShell.tsx`、`src/shared/components/NetworkSelectionDialog.tsx` |
 
 ## 暂缓事项
 
@@ -20,7 +20,7 @@
 ## 处理备注
 
 - V4 / Pancake Infinity 流动性管理已废弃并从代码移除；不要再把相关 adapter、配置、Bin 输入、仓位自动发现或恢复入口作为 TODO，除非有新的明确计划推翻当前决策。
-- 网络选择当前通过 `src/config/networks.ts` 暂时只暴露 BSC EVM 和 Solana 类型入口；恢复其他 EVM 链时先扩展该全局配置，再验收 Header 的“请选择”入口、shared `NetworkSelectionDialog`、EVM `NetworkDialog` wrapper、钱包链同步、token list、余额读取和交易提交流程。
+- 网络选择当前通过 `src/config/networks.ts` 暂时只暴露 BSC EVM 和 Solana 入口；恢复其他 EVM 链时先扩展该全局配置，再验收 Header 的“请选择”入口、shared `NetworkSelectionDialog`、EVM `NetworkDialog` wrapper、Solana 切回 BSC/EVM、钱包链同步、token list、余额读取和交易提交流程。
 - RouteFi Onchain CA 已完成迁移；普通兑换询价使用 `QuoteEngine` static call，交易提交使用 `SwapExecutor`。本项目只负责前端和 Handler 合约，不规划生产后端部署。
 - RouteFi 合约当前不支持原生主币与 wrapped native 直接互转；当前已按 `docs/plans/archive/completed/2026-06-20-w-native-wrap-unwrap.md` 用 `native-wrap` QuoteSource 走标准 WETH9 `deposit()` / `withdraw(uint256)`。
 - V3 添加流动性价格区间编辑器已完成轻量区间、市价初始化、初始价格汇率分母显示切换、初始价格缺失时禁用全部范围入口，以及价格可靠时的总金额自动拆分；无可靠价格时隐藏总投入金额模块，主流程不展示 K 线图，后续如做高级图表模式，再复用 `useKlineData`。

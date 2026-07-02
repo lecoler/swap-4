@@ -12,21 +12,28 @@ import { UnsupportedEvmNetworkState } from './UnsupportedEvmNetworkState';
 
 type AppMode = 'probing' | 'choose' | 'evm' | 'evm-unsupported' | 'solana' | 'none';
 type EvmShellComponent = typeof import('../../ecosystems/evm/EvmShell').EvmShell;
+type SolanaShellComponent = typeof import('../../ecosystems/solana/SolanaShell').SolanaShell;
 type SolanaUnsupportedComponent = typeof import('../../ecosystems/solana/SolanaUnsupportedState').SolanaUnsupportedState;
 
 let evmShellPromise: Promise<EvmShellComponent> | undefined;
-let solanaStatePromise: Promise<SolanaUnsupportedComponent> | undefined;
+let solanaShellPromise: Promise<SolanaShellComponent> | undefined;
+let solanaFallbackPromise: Promise<SolanaUnsupportedComponent> | undefined;
 
 function loadEvmShell() {
   evmShellPromise ??= import('../../ecosystems/evm/EvmShell').then((module) => module.EvmShell);
   return evmShellPromise;
 }
 
+function loadSolanaShell() {
+  solanaShellPromise ??= import('../../ecosystems/solana/SolanaShell').then((module) => module.SolanaShell);
+  return solanaShellPromise;
+}
+
 function loadSolanaUnsupportedState() {
-  solanaStatePromise ??= import('../../ecosystems/solana/SolanaUnsupportedState').then(
+  solanaFallbackPromise ??= import('../../ecosystems/solana/SolanaUnsupportedState').then(
     (module) => module.SolanaUnsupportedState,
   );
-  return solanaStatePromise;
+  return solanaFallbackPromise;
 }
 
 function resolveMode(result: InjectedNetworkProbeResult): AppMode {
@@ -50,6 +57,7 @@ export function AppShell() {
   const [, setLocaleRevision] = useState(0);
   const [initialEvmChainId, setInitialEvmChainId] = useState<number>();
   const [EvmShell, setEvmShell] = useState<EvmShellComponent>();
+  const [SolanaShell, setSolanaShell] = useState<SolanaShellComponent>();
   const [SolanaUnsupportedState, setSolanaUnsupportedState] = useState<SolanaUnsupportedComponent>();
 
   useEffect(() => {
@@ -105,9 +113,15 @@ export function AppShell() {
   useEffect(() => {
     if (mode !== 'solana') return;
     let active = true;
-    void loadSolanaUnsupportedState().then((component) => {
-      if (active) setSolanaUnsupportedState(() => component);
-    });
+    void loadSolanaShell()
+      .then((component) => {
+        if (active) setSolanaShell(() => component);
+      })
+      .catch(() => {
+        void loadSolanaUnsupportedState().then((component) => {
+          if (active) setSolanaUnsupportedState(() => component);
+        });
+      });
     return () => {
       active = false;
     };
@@ -137,7 +151,10 @@ export function AppShell() {
     return EvmShell ? <EvmShell initialChainId={initialEvmChainId} onSelectNetwork={chooseNetwork} /> : <SwapLoadingPreview />;
   }
   if (mode === 'evm-unsupported') return <UnsupportedEvmNetworkState />;
-  if (mode === 'solana') return SolanaUnsupportedState ? <SolanaUnsupportedState /> : <SwapLoadingPreview />;
+  if (mode === 'solana') {
+    if (SolanaShell) return <SolanaShell onSelectNetwork={chooseNetwork} />;
+    return SolanaUnsupportedState ? <SolanaUnsupportedState /> : <SwapLoadingPreview />;
+  }
   if (mode === 'choose') {
     return <NetworkPendingShell locale={locale} onLocaleChange={changeLocale} onSelectNetwork={chooseNetwork} />;
   }

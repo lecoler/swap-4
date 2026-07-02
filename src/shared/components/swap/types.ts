@@ -1,13 +1,21 @@
 import type { ComponentChildren } from 'preact';
+import type { SwapRiskLevel } from './RiskIndicatorView';
 
 export interface SwapTokenView {
   id: string;
   symbol: string;
   name?: string;
   logoUrl?: string;
+  avatar?: ComponentChildren;
   addressLabel?: string;
   chainBadge?: string;
   imported?: boolean;
+}
+
+export interface SwapRiskView {
+  level: SwapRiskLevel;
+  label: string;
+  loading?: boolean;
 }
 
 export interface TokenAmountFieldViewProps {
@@ -16,10 +24,15 @@ export interface TokenAmountFieldViewProps {
   amount: string;
   token?: SwapTokenView;
   balance?: string;
+  usdText?: string;
+  priceImpactText?: string;
+  priceImpactLevel?: 'low' | 'medium' | 'high';
+  risk?: SwapRiskView;
   readonly?: boolean;
   loading?: boolean;
   onAmount: (value: string) => void;
   onToken: () => void;
+  onOpenRisk?: () => void;
   onQuick?: (percent: number) => void;
 }
 

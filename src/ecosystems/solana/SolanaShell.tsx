@@ -7,7 +7,11 @@ import { AppHeaderView } from '../../shared/components/AppHeaderView';
 import { NetworkSelectionDialog } from '../../shared/components/NetworkSelectionDialog';
 import { WalletDialogView, type WalletOptionView } from '../../shared/components/WalletDialogView';
 import { WalletDetailsDialogView } from '../../shared/components/WalletDetailsDialogView';
+import { TxToastView } from '../../shared/components/TxToastView';
+import { TradeHistoryDialogView } from '../../shared/components/TradeHistoryDialogView';
+import type { TxNotificationView, TradeHistoryRecordView } from '../../shared/tx/types';
 import { createSolanaConnection } from './domains/client';
+import { formatSolanaUnits } from './domains/amount';
 import {
   connectSolanaWallet,
   detectSolanaProviders,
@@ -15,6 +19,15 @@ import {
   type ConnectedSolanaWallet,
   type SolanaWalletProviderInfo,
 } from './domains/wallet';
+import type { SolanaTrade } from './domains/types';
+import {
+  clearSolanaTradeHistory,
+  readSolanaTradeHistory,
+  solanaExplorerTxUrl,
+  writeSolanaTradeRecord,
+  type SolanaHistoryType,
+  type SolanaTradeRecord,
+} from './domains/trade-history';
 import { SolanaSwapPage } from './pages/SolanaSwapPage';
 import './solana.css';
 
@@ -39,12 +52,15 @@ function providerToWalletOption(provider: SolanaWalletProviderInfo): WalletOptio
 export function SolanaShell(props: SolanaShellProps) {
   const [activeRoute, setActiveRoute] = useState<AppRoute>(NAV_ROUTES[0]);
   const [locale, setLocaleState] = useState<Locale>(() => getStoredLocale());
-  const [themeMode] = useState<ThemeMode>(() => getStoredTheme());
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredTheme());
   const [networkOpen, setNetworkOpen] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
   const [walletDetailsOpen, setWalletDetailsOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [wallet, setWallet] = useState<ConnectedSolanaWallet>();
   const [providers, setProviders] = useState<SolanaWalletProviderInfo[]>(() => detectSolanaProviders());
+  const [txNotifications, setTxNotifications] = useState<TxNotificationView[]>([]);
+  const [tradeRecords, setTradeRecords] = useState<SolanaTradeRecord[]>([]);
   const connection = useMemo(() => createSolanaConnection(), []);
 
   useEffect(() => {
@@ -77,6 +93,7 @@ export function SolanaShell(props: SolanaShellProps) {
     if (wallet) void disconnectSolanaWallet(wallet.provider);
     setWallet(undefined);
     setWalletDetailsOpen(false);
+    setTradeRecords([]);
   };
 
   const changeLocale = (nextLocale: Locale) => {
@@ -88,6 +105,75 @@ export function SolanaShell(props: SolanaShellProps) {
     setNetworkOpen(false);
     props.onSelectNetwork?.(network);
   };
+
+  const changeTheme = (mode: ThemeMode) => {
+    setThemeMode(mode);
+    applyTheme(mode);
+  };
+
+  const dismissNotification = (id: string) => {
+    setTxNotifications((items) => items.filter((item) => item.id !== id));
+  };
+
+  const toRecordView = (record: SolanaTradeRecord): TradeHistoryRecordView => ({
+    id: record.id,
+    status: record.status,
+    createdAt: record.createdAt,
+    title: record.type === 'wrap' ? 'Wrap SOL' : record.type === 'unwrap' ? 'Unwrap SOL' : t('Swap'),
+    tokenInSymbol: record.tokenInSymbol,
+    tokenOutSymbol: record.tokenOutSymbol,
+    amountIn: record.amountIn,
+    amountOut: record.amountOut,
+    routeLabel: record.routeLabel,
+    chainLabel: 'Solana',
+    chainIconSrc: '/assets/chains/sol.png',
+    txId: record.signature,
+    explorerUrl: record.signature ? solanaExplorerTxUrl(record.signature) : undefined,
+  });
+
+  const recordTransaction = (input: {
+    status: 'submitting' | 'submitted' | 'success' | 'failed';
+    title: string;
+    description?: string;
+    signature?: string;
+    trade?: SolanaTrade;
+    type: SolanaHistoryType;
+  }) => {
+    const notificationId = `${Date.now()}-${input.status}`;
+    setTxNotifications((items) => [
+      {
+        id: notificationId,
+        status: input.status,
+        title: input.title,
+        description: input.description,
+        txId: input.signature,
+        explorerUrl: input.signature ? solanaExplorerTxUrl(input.signature) : undefined,
+      },
+      ...items,
+    ].slice(0, 4));
+
+    if (!wallet || !input.signature || (input.status !== 'success' && input.status !== 'failed')) return;
+    const now = Date.now();
+    const record = writeSolanaTradeRecord({
+      id: input.signature,
+      wallet: wallet.address,
+      type: input.type,
+      status: input.status,
+      createdAt: now,
+      updatedAt: now,
+      tokenInSymbol: input.trade?.inputToken.symbol,
+      tokenOutSymbol: input.trade?.outputToken.symbol,
+      amountIn: input.trade ? formatSolanaUnits(BigInt(input.trade.inputAmount), input.trade.inputToken.decimals) : undefined,
+      amountOut: input.trade ? formatSolanaUnits(BigInt(input.trade.outputAmount), input.trade.outputToken.decimals) : undefined,
+      routeLabel: input.trade?.routePlan?.map((step) => step.swapInfo?.label).filter(Boolean).join(' -> '),
+      signature: input.signature,
+    });
+    setTradeRecords(record);
+  };
+
+  useEffect(() => {
+    setTradeRecords(wallet ? readSolanaTradeHistory(wallet.address) : []);
+  }, [wallet]);
 
   const walletLabel = wallet ? compactSolanaAddress(wallet.address) : t('Connect Wallet');
 
@@ -103,7 +189,16 @@ export function SolanaShell(props: SolanaShellProps) {
         onConnect={openWallet}
         onLocaleChange={changeLocale}
       />
-      <SolanaSwapPage walletAddress={wallet?.address} onConnectWallet={openWallet} />
+      <SolanaSwapPage
+        walletAddress={wallet?.address}
+        provider={wallet?.provider}
+        connection={connection}
+        themeMode={themeMode}
+        onThemeChange={changeTheme}
+        onConnectWallet={openWallet}
+        onOpenHistory={() => setHistoryOpen(true)}
+        onTransaction={recordTransaction}
+      />
       <NetworkSelectionDialog
         open={networkOpen}
         networks={getSelectableNetworks()}
@@ -134,6 +229,17 @@ export function SolanaShell(props: SolanaShellProps) {
           onDisconnect={disconnect}
         />
       ) : null}
+      <TradeHistoryDialogView
+        open={historyOpen}
+        records={tradeRecords.map(toRecordView)}
+        onClose={() => setHistoryOpen(false)}
+        onClear={() => {
+          if (!wallet) return;
+          clearSolanaTradeHistory(wallet.address);
+          setTradeRecords([]);
+        }}
+      />
+      <TxToastView notifications={txNotifications} onDismiss={dismissNotification} />
     </main>
   );
 }

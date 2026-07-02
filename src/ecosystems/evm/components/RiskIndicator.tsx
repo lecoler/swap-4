@@ -1,5 +1,6 @@
 import { t } from '../../../shared/i18n';
 import { RISK_INDICATOR_LABELS, type TokenRiskSummary } from '../domains/risk/token-risk';
+import { RiskIndicatorView, type SwapRiskLevel } from '../../../shared/components/swap';
 
 interface RiskIndicatorProps {
   risk?: TokenRiskSummary;
@@ -16,16 +17,5 @@ export function RiskIndicator(props: RiskIndicatorProps) {
   const severity = props.loading ? 'loading' : (props.risk?.severity ?? 'unknown');
   const label = severityLabel(props.risk, props.loading);
 
-  return (
-    <button
-      class={`risk-indicator risk-indicator-${severity}`}
-      type="button"
-      aria-label={label}
-      disabled={!props.onClick}
-      onClick={props.onClick}
-    >
-      <span class="risk-indicator-icon" aria-hidden="true" />
-      <span>{label}</span>
-    </button>
-  );
+  return <RiskIndicatorView level={(severity === 'critical' ? 'high' : severity) as SwapRiskLevel} label={label} onClick={props.onClick} />;
 }

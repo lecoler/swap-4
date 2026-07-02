@@ -8,12 +8,12 @@
 | --- | --- | --- |
 | `2026-06-30-w-homepage-seo-baseline.md` | 待域名确认后执行 | MuskSwap 首页 SEO 基础接入；只做英文单版本、官网根路径 canonical、首页-only sitemap、robots 和品牌级结构化数据，不做页面级 SEO 或 i18n SEO。 |
 | `2026-06-30-w-json-token-list.md` | 待执行 | 项目自有 JSON token list 接入；只接受当前 `Token` 模型字段，使用 manifest + hash payload + `w.tokenList.*` 缓存，打开代币选择器或流动性路由后按需刷新，不影响首屏。 |
-| `2026-07-01-w-solana-swap-integration.md` | 待执行 | Solana Swap v1 接入；在 `src/ecosystems/solana/**` 独立实现 Solana 钱包、代币、余额、muskcloud quote/swap、SOL/wSOL 包装、手续费 feeAccount 和风险读取，同时保持 Solana SDK 与接口不进入首屏 App chunk；执行前需落实计划内 review fixes。 |
 
 ## 已完成 / 废弃归档计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `archive/completed/2026-07-01-w-solana-swap-integration.md` | 已执行完成 | Solana Swap v1 已接入真实 SolanaShell；Solana 钱包、代币选择、余额、muskcloud quote/swap、SOL/wSOL wrap/unwrap、RugCheck + tokenSolanaSecurity2 风险对比、GeckoTerminal K 线、交易通知和历史记录已落地；EVM/BSC Swap 相关 UI 抽到 shared view 并由 EVM/Solana adapter 复用，首屏 App chunk 仍不包含 Solana SDK 与 Solana endpoint。 |
 | `archive/completed/2026-07-02-w-network-selection-real-shell.md` | 已执行完成 | 网络选择首屏已改为极简 Header（品牌、“请选择”、语言）+ Swap 整卡高斯模糊；shared `NetworkSelectionDialog` 已供 App pending 与 EVM 内部切网复用，弹层默认显示、可关闭并可通过 Header 网络按钮重新打开。 |
 | `archive/completed/2026-06-30-w-geckoterminal-kline-rework.md` | 已执行完成 | Swap K 线保持弹层按需加载，数据源改为 GeckoTerminal-only；池子仅由当前选择的两个 token 地址发现，OHLCV 使用 GeckoTerminal，未找到池子时显示“暂未找到该交易对池子”，并移除旧 K 线代理与后端配置。 |
 | `archive/completed/2026-06-30-w-first-screen-final-trim.md` | 已执行完成 | 已将交易历史读写、交易后余额/价格刷新和 gas-speed GWEI/WEI 转换从首屏静态依赖中移出；新增 runtime 边界扫描项，`App` chunk 降至 114.17KB gzip，首屏 500ms 内 BSC RPC 继续为 0。 |
@@ -76,7 +76,7 @@
 
 | 模块 | 待做内容 |
 | --- | --- |
-| 多链网络选择恢复 | 当前全局网络选择只开放 BSC EVM 与 Solana 类型入口，Solana 仍是待执行计划；恢复 Ethereum/Base/XLayer 等 EVM 入口前，需要先确认对应链普通兑换 source、native-wrap、余额读取和交易提交流程可用。 |
+| 多链网络选择恢复 | 当前全局网络选择只开放 BSC EVM 与 Solana 入口；恢复 Ethereum/Base/XLayer 等 EVM 入口前，需要先确认对应链普通兑换 source、native-wrap、余额读取和交易提交流程可用。 |
 | V3 高级仓位索引 | 已支持在当前交易对范围内追加已有 V3 仓位；更高级的全局 NFT 资产页、跨池索引器或批量聚合能力后续再单独规划。 |
 | 默认交易速度链级配置 | 当前计划先落统一 fallback 档位，后续补不同链的最低/标准/快速/即时建议值。 |
 

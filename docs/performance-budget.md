@@ -13,15 +13,17 @@
 | `dist/index.html` | 0.34KB | 静态入口 HTML |
 | `assets/index-*.css` | 12.23KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk；轻量 Swap loading preview、网络未选择真实 Shell 和 shared 网络选择弹层样式进入全局样式 |
 | `assets/index-*.js` | 5.99KB | 运行时能力检测与应用入口；不支持 `BigInt` 时只渲染 `UnsupportedBrowser` |
-| `assets/App-*.js` | 5.31KB | 轻量 App 壳、主题/语言、注入网络探测、全局网络选择配置、NetworkPendingShell、shared 语言选择、shared 网络选择弹层和生态分发；不静态导入 EVM/Solana 业务 runtime |
-| `assets/EvmShell-*.js` | 30.61KB | EVM 业务壳；确认进入开放 EVM 网络后动态加载，语言选择组件已上移 shared |
-| `assets/NetworkDialog-*.js` | 0.33KB | EVM 内部切网 wrapper，复用 shared `NetworkSelectionDialog`，展示开放 EVM 项和 Solana 占位入口 |
-| `assets/evm-viem-*.js` | 85.73KB | viem 运行时 chunk；不进入首屏 App chunk |
+| `assets/App-*.js` | 5.70KB | 轻量 App 壳、主题/语言、注入网络探测、全局网络选择配置、NetworkPendingShell、shared 语言选择、shared 网络选择弹层和生态分发；不静态导入 EVM/Solana 业务 runtime、Solana SDK 或 muskcloud Solana endpoint |
+| `assets/EvmShell-*.js` | 29.69KB | EVM 业务壳；确认进入开放 EVM 网络后动态加载，语言选择组件已上移 shared |
+| `assets/SolanaShell-*.js` | 81.11KB | Solana 业务壳；确认进入 Solana 网络后动态加载，包含 Solana SDK/runtime、muskcloud quote/swap、Solana token/risk/wrap/history 和 Solana adapter，不进入 App 首屏 chunk |
+| `assets/NetworkDialog-*.js` | 0.34KB | EVM 内部切网 wrapper，复用 shared `NetworkSelectionDialog`，展示开放 EVM 项和 Solana 入口 |
+| `assets/evm-viem-*.js` | 88.01KB | viem 运行时 chunk；不进入首屏 App chunk |
 | `assets/evm-runtime-*.js` | 4.65KB | EVM 钱包恢复、RPC selection、交易历史等 runtime 入口；进入 EVM 后按需加载 |
 | `assets/wallet-client-*.js` | 5.49KB | 钱包 client 与 viem client 构造逻辑，提交交易时按需加载 |
 | `assets/internal-public-client-*.js` | 0.10KB | 内盘 public client 轻量包装，内盘 resolver/source 需要时按需加载 |
 | `assets/transactions-*.js` | 0.69KB | swap 交易提交入口 |
-| `assets/TxToast-*.js` | 0.68KB | 全局链上交易提示，出现交易通知后按需加载 |
+| `assets/TxToast-*.js` | 0.41KB | EVM tx toast adapter，出现交易通知后按需加载并复用 shared tx view |
+| `assets/TxToastView-*.js` | 0.63KB | shared tx toast view，EVM 和 Solana 通过 txId/explorerUrl view model 复用 |
 | `assets/trade-history-runtime-*.js` | 0.34KB | 交易历史读写 runtime，打开历史弹层、清空历史或写入交易记录时按需加载 |
 | `assets/final-quote-*.js` | 0.92KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前或非批量授权预检时动态加载 |
 | `assets/native-wrap-final-quote-*.js` | 0.54KB | Native/Wrapped Native `deposit()` / `withdraw(uint256)` 交易构造，提交时按需加载 |
@@ -34,13 +36,17 @@
 | `assets/token-balances-*.js` | 0.52KB | 钱包余额缓存与批量读取调度，按需加载 |
 | `assets/balances-*.js` | 0.84KB | 钱包余额链上读取，按需加载 |
 | `assets/liquidity-transactions-*.js` | 0.72KB | 流动性交易提交入口，按需加载 |
-| `assets/SwapChartDialog-*.js` | 3.53KB | K 线弹层，按需加载；打开后才请求 GeckoTerminal pools/OHLCV |
-| `assets/TradeHistoryDialog-*.js` | 1.05KB | 历史记录弹层，按需加载 |
-| `assets/TokenSelector-*.js` | 1.98KB | 选择代币弹层，按需加载 |
+| `assets/SwapChartDialog-*.js` | 2.16KB | EVM K 线 adapter，按需加载；打开后才请求 GeckoTerminal pools/OHLCV |
+| `assets/SwapChartDialogView-*.js` | 1.61KB | shared K 线弹层 view，EVM/Solana adapter 复用窗口切换、token 方向切换和图表状态 |
+| `assets/TradeHistoryDialog-*.js` | 0.54KB | EVM 历史弹层 adapter，按需加载并复用 shared history view |
+| `assets/TradeHistoryDialogView-*.js` | 0.91KB | shared history view，EVM hash 与 Solana signature 均通过 txId/explorerUrl 展示 |
+| `assets/TokenSelector-*.js` | 1.52KB | EVM 选择代币 adapter，按需加载 |
+| `assets/TokenSelectorDialogView-*.js` | 1.11KB | shared token selector view，EVM/Solana adapter 复用 |
 | `assets/token-metadata-*.js` | 1.16KB | 路径未知地址的 token metadata 解析，RoutePath 需要时再加载 |
 | `assets/RouteFiAdvancedRouteDialog-*.js` | 1.63KB | RouteFi 高级路线详情弹层，按需加载 |
 | `assets/SwapSettingsDialog-*.js` | 3.43KB | 设置弹层，按需加载 |
-| `assets/TokenRiskDialog-*.js` | 1.13KB | 风险详情弹层，按需加载 |
+| `assets/TokenRiskDialog-*.js` | 0.83KB | EVM 风险弹层 adapter，按需加载 |
+| `assets/TokenRiskComparisonDialogView-*.js` | 1.25KB | shared 多来源风险对比 view，EVM GoPlus 与 Solana RugCheck / tokenSolanaSecurity2 复用 |
 | `assets/goplus-*.js` | 0.39KB | GoPlus 风险客户端，只有非常用 ERC20 且风险 cache miss 时按需加载 |
 | `assets/Tooltip-*.js` | 4.05KB | 统一轻弹层与问号图标，按需加载 |
 | `assets/QuoteDetails-*.js` | 3.59KB | Swap 交易详情，用户输入金额或出现详情数据后按需加载 |
@@ -58,7 +64,7 @@
 | `assets/uniswap-v3-adapter-*.js` | 0.39KB | Uniswap V3 adapter 入口，按需加载 |
 | `assets/v2-adapter-base-*.js` | 2.10KB | 流动性 V2 adapter 基础逻辑，按需加载；池信息和用户仓位读取已通过 direct aggregate3 合批 |
 | `assets/v3-adapter-base-*.js` | 3.59KB | 流动性 V3 adapter 基础逻辑，按需加载；池信息、显式 position 和 owner scan 已通过 direct aggregate3 合批 |
-| `assets/LiquidityPage-*.js` | 14.18KB | 流动性页面编排，按路由加载；表单状态、V3 range state、动作 handler 和管理面板已拆出，仍低于 15KB 预算线 |
+| `assets/LiquidityPage-*.js` | 14.28KB | 流动性页面编排，按路由加载；表单状态、V3 range state、动作 handler 和管理面板已拆出，仍低于 15KB 预算线 |
 | `assets/LiquidityPage-*.css` | 3.19KB | 流动性页面专属样式，进入 `/liquidity` 路由后再加载 |
 | `assets/AddLiquidityPanel-*.js` | 3.22KB | 添加流动性表单与 V3 简化区间 UI，进入添加 tab 后加载 |
 | `assets/RemoveLiquidityCard-*.js` | 1.18KB | 撤出流动性、领取收益和移除比例 UI，查到可管理仓位后加载 |
@@ -97,10 +103,10 @@ RPC 明细：
 
 | 项目 | 目标 | 当前状态 |
 | --- | ---: | --- |
-| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 5.31KB gzip，EVM/viem 已移出首屏 |
+| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 5.70KB gzip，EVM/viem/Solana SDK 已移出首屏 |
 | 初始 CSS | `<= 30KB gzip` | 通过 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
-| 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 14.10KB |
+| 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 14.28KB；SolanaShell 属于独立生态 runtime，按 Solana 网络动态加载 |
 | 图表库 | 不引入重型图表库 | 通过 |
 | UI 框架 | 不引入完整 UI 框架 | 通过 |
 | 钱包 UI Kit | 不进入首屏包 | 通过 |
@@ -111,6 +117,8 @@ RPC 明细：
 
 - 使用静态 HTML 构建，`vite.config.ts` 的 `base` 保持 `./`，方便静态部署。
 - 2026-07-02 已将 EVM 业务迁入 `src/ecosystems/evm/**`，`src/app/**` 只保留轻量探测、网络未选择真实 Shell 和生态分发；`pnpm run check:first-screen-runtime` 会同时扫描 `App` chunk 和 `src/app/**` 静态 ecosystem import 边界。
+- 2026-07-02 已将 Solana Swap 业务接入 `src/ecosystems/solana/**`，`AppShell` 仅通过动态 import 加载 `SolanaShell`；Solana SDK、muskcloud `solQuote/solSwap/getSolanaToken`、Solana RPC URL 和 GeckoTerminal Solana K 线请求不得进入 App chunk。
+- Swap 展示层按 shared view + ecosystem adapter 复用：shared app/core/dialog/tx/chart view 由 EVM 和 Solana adapter 共用，切换网络时复用已缓存的 shared view chunk，只增量加载目标生态 adapter/runtime。
 - Handler ABI 必须按调用路径维护：`handler-detect-abi.ts`、`handler-price-abi.ts`、`handler-tax-expected-out.ts`、`handler-tax-abi.ts`。RouteFi init 只能导入 expected-out 与 tax rules，不能静态导入 `simulateTokenTaxes` runtime。
 - 全局 CSS 入口已拆成 `tokens.css`、`base.css`、`primitives.css`、`components.css`、`utilities.css`；布局、间距、面板、卡片、字段、辅助文本等重复样式优先复用 `src/styles/primitives.css`，route-only 业务样式继续留在对应路由 CSS chunk。
 - 入口先做浏览器能力检测，不支持 `BigInt` 等 Web3 必需能力时不加载主应用；通过后先运行轻量注入网络探测，探测中只显示高斯模糊 Swap loading preview；同时检测到 EVM 与 Solana 且没有缓存网络偏好时，显示极简 Header（品牌、“请选择”、shared 语言选择）和低强度整卡 blur 的 Swap 预览，并在上方默认打开 shared 网络选择弹层。

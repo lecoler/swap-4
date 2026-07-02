@@ -1,21 +1,7 @@
 import { getChain, ZERO_ADDRESS } from '../../config/chains';
 import { isHexAddress } from '../tokens/address-format';
-
-export interface KlinePoint {
-  timestamp: number;
-  open: number;
-  close: number;
-  low: number;
-  high: number;
-  volume?: number;
-}
-
-export interface KlineWindow {
-  label: string;
-  apiValue: number;
-  geckoTimeframe: 'minute' | 'hour' | 'day';
-  geckoAggregate: number;
-}
+export { KLINE_WINDOWS, type KlinePoint, type KlineWindow } from '../../../../shared/market/kline';
+import type { KlinePoint, KlineWindow } from '../../../../shared/market/kline';
 
 export interface KlineTokenRef {
   chainId?: number;
@@ -30,14 +16,6 @@ export interface KlinePool {
   baseTokenAddress?: `0x${string}`;
   quoteTokenAddress?: `0x${string}`;
 }
-
-export const KLINE_WINDOWS: KlineWindow[] = [
-  { label: '5m', apiValue: 5, geckoTimeframe: 'minute', geckoAggregate: 5 },
-  { label: '15m', apiValue: 15, geckoTimeframe: 'minute', geckoAggregate: 15 },
-  { label: '1h', apiValue: 60, geckoTimeframe: 'hour', geckoAggregate: 1 },
-  { label: '4h', apiValue: 240, geckoTimeframe: 'hour', geckoAggregate: 4 },
-  { label: '1D', apiValue: 1440, geckoTimeframe: 'day', geckoAggregate: 1 },
-];
 
 const GECKO_POOL_DISCOVERY_PAGES = 2;
 const RATE_LIMIT_COOLDOWN_MS = 60_000;

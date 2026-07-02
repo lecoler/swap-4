@@ -5,6 +5,12 @@ import process from 'node:process';
 const STRICT = process.argv.includes('--strict');
 const ASSETS_DIR = path.resolve(process.cwd(), 'dist', 'assets');
 const APP_SOURCE_DIR = path.resolve(process.cwd(), 'src', 'app');
+const SOLANA_SOURCE_DIR = path.resolve(process.cwd(), 'src', 'ecosystems', 'solana');
+const SHARED_RUNTIME_DIRS = [
+  path.resolve(process.cwd(), 'src', 'shared', 'components'),
+  path.resolve(process.cwd(), 'src', 'shared', 'tx'),
+  path.resolve(process.cwd(), 'src', 'shared', 'market'),
+];
 
 const FORBIDDEN_SYMBOLS = [
   'https://bsc-dataseed.binance.org',
@@ -26,6 +32,14 @@ const FORBIDDEN_SYMBOLS = [
   'tradeHistoryKey',
   'MAX_HISTORY_RECORDS',
   'runPostTxAggregateRefresh',
+  '@solana/web3.js',
+  '@solana/spl-token',
+  'node.muskcloud.club/sol',
+  'solQuote',
+  'solSwap',
+  'getSolanaToken',
+  'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb',
+  'networks/solana',
 ];
 
 const DIAGNOSTIC_SYMBOLS = [
@@ -42,7 +56,12 @@ function newestAppChunk(files) {
 }
 
 async function walkSourceFiles(dir, out = []) {
-  const entries = await readdir(dir, { withFileTypes: true });
+  let entries;
+  try {
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch {
+    return out;
+  }
   for (const entry of entries) {
     const fullPath = path.join(dir, entry.name);
     if (entry.isDirectory()) {
@@ -62,6 +81,20 @@ async function findStaticEcosystemSourceImports() {
     const source = await readFile(file, 'utf8');
     for (const match of source.matchAll(staticImportPattern)) {
       violations.push(`${path.relative(process.cwd(), file)}: ${match[0].replace(/\s+/g, ' ')}`);
+    }
+  }
+  return violations;
+}
+
+async function findForbiddenSourceImports(rootDir, forbiddenPattern, label) {
+  const violations = [];
+  const importPattern = /\b(?:import|export)\s+(?!\()(?:(?:type\s+)?[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]/g;
+  for (const file of await walkSourceFiles(rootDir)) {
+    const source = await readFile(file, 'utf8');
+    for (const match of source.matchAll(importPattern)) {
+      const specifier = match[1];
+      if (!forbiddenPattern.test(specifier.replace(/\\/g, '/'))) continue;
+      violations.push(`${label}:${path.relative(process.cwd(), file)}: ${match[0].replace(/\s+/g, ' ')}`);
     }
   }
   return violations;
@@ -87,6 +120,10 @@ async function main() {
   const foundForbidden = FORBIDDEN_SYMBOLS.filter((symbol) => source.includes(symbol));
   const foundDiagnostic = DIAGNOSTIC_SYMBOLS.filter((symbol) => source.includes(symbol));
   const staticEcosystemImports = await findStaticEcosystemSourceImports();
+  const solanaImportsEvm = await findForbiddenSourceImports(SOLANA_SOURCE_DIR, /ecosystems\/evm/, 'solana-imports-evm');
+  const sharedImportsEcosystem = (
+    await Promise.all(SHARED_RUNTIME_DIRS.map((dir) => findForbiddenSourceImports(dir, /ecosystems\/(?:evm|solana)/, 'shared-imports-ecosystem')))
+  ).flat();
 
   console.log(`[first-screen-runtime] Scanned ${path.relative(process.cwd(), chunkPath)}`);
   console.log(`[first-screen-runtime] Forbidden symbols: ${foundForbidden.length ? foundForbidden.join(', ') : 'none'}`);
@@ -96,6 +133,10 @@ async function main() {
       staticEcosystemImports.length ? staticEcosystemImports.join(' | ') : 'none'
     }`,
   );
+  console.log(`[first-screen-runtime] Solana imports EVM: ${solanaImportsEvm.length ? solanaImportsEvm.join(' | ') : 'none'}`);
+  console.log(
+    `[first-screen-runtime] Shared imports ecosystem: ${sharedImportsEcosystem.length ? sharedImportsEcosystem.join(' | ') : 'none'}`,
+  );
 
   if (STRICT && foundForbidden.length) {
     console.error('[first-screen-runtime] Runtime-only symbols leaked into App chunk.');
@@ -103,6 +144,14 @@ async function main() {
   }
   if (STRICT && staticEcosystemImports.length) {
     console.error('[first-screen-runtime] src/app contains static imports from an ecosystem runtime.');
+    process.exit(1);
+  }
+  if (STRICT && solanaImportsEvm.length) {
+    console.error('[first-screen-runtime] src/ecosystems/solana imports EVM runtime.');
+    process.exit(1);
+  }
+  if (STRICT && sharedImportsEcosystem.length) {
+    console.error('[first-screen-runtime] shared UI/tx/market imports an ecosystem runtime.');
     process.exit(1);
   }
 }

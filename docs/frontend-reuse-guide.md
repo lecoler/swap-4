@@ -6,9 +6,9 @@
 
 ## 复用原则
 
-- 新功能优先查阅 `src/ecosystems/evm/components`、`src/ecosystems/evm/features/*`、`src/ecosystems/evm/domains/*`、`src/shared/*`。
+- 新功能优先查阅 `src/shared/*`、`src/ecosystems/evm/components`、`src/ecosystems/evm/features/*`、`src/ecosystems/evm/domains/*`、`src/ecosystems/solana/components` 和 `src/ecosystems/solana/domains/*`。
 - 同一类 UI 或逻辑第二次出现时，优先抽为共享组件、hook 或纯函数。
-- 当前链上业务默认归属 EVM，通用展示组件放在 `src/ecosystems/evm/components`，页面级业务闭环放在 `src/ecosystems/evm/features/*`，跨 feature 领域能力放在 `src/ecosystems/evm/domains/*`；只有真正链无关的能力进入 `src/shared/*`。
+- 当前链上业务按生态拆分：EVM 业务闭环放在 `src/ecosystems/evm/**`，Solana 业务闭环放在 `src/ecosystems/solana/**`；跨生态复用的展示层放在 `src/shared/components/**` 和 `src/shared/components/swap/**`，EVM/Solana 只保留 adapter 与 runtime state。
 - 页面文件只保留页面编排、少量状态衔接和业务入口，不再堆叠可复用的计算或交易细节。
 - 通用布局、间距、卡片、字段、辅助文本和截断行为优先复用 `src/styles/primitives.css` 的 `w-*` primitives；业务类只保留业务含义和差异化视觉。
 - 全局样式按 `tokens.css`、`base.css`、`primitives.css`、`components.css`、`utilities.css` 分层；新增样式前先确认应属于全局层还是 feature 私有 CSS。
@@ -23,10 +23,10 @@
 - `ecosystems/evm/features/*` 放 EVM 页面级业务闭环，例如 swap/liquidity。
 - `ecosystems/evm/domains/*` 放 EVM 业务领域能力，例如 wallet/tokens/routefi/handler/rpc。
 - `ecosystems/evm/components/*` 放依赖 EVM token/address/wallet/chain 的展示组件。
-- `ecosystems/solana/*` 当前只放 Solana 注入识别后的不支持提示；执行 `docs/plans/2026-07-01-w-solana-swap-integration.md` 后，Solana 业务仍必须独立实现，不复用 EVM address/token/quote/wallet 类型，也不得把 Solana SDK 或 muskcloud Solana endpoint 静态导入 App 首屏。
+- `ecosystems/solana/*` 放 Solana 独立 runtime，包括 SolanaShell、Swap 页面 adapter、wallet、token、balance、quote、swap、risk、wrap、K 线和 history domain；不得复用 EVM address/token/quote/wallet 类型，也不得把 Solana SDK 或 muskcloud Solana endpoint 静态导入 App 首屏。
 - `app/layout/*` 放轻量 AppShell、首屏 loading preview、DApp 浏览器提示、网络未选择真实 Shell 等应用壳层；未选择网络时只显示品牌、“请选择”网络按钮、语言入口和整卡 blur 的 Swap 预览。
 - App 壳层的对外品牌展示使用 `public/favicon.ico`、`public/logo.png` 和 `public/assets/brand/*` 中的 MuskSwap 静态资源；内部命名空间和缓存 key 继续遵循 `W` / `w`。
-- `shared/*` 放无具体业务页面归属的基础设施，例如 debug/errors/scheduler/compat/i18n/theme/settings，以及跨生态可复用的基础弹层、下拉选择和网络选择展示组件。
+- `shared/*` 放无具体业务页面归属的基础设施，例如 debug/errors/scheduler/compat/i18n/theme/settings，以及跨生态可复用的基础弹层、下拉选择、网络选择、App Header、钱包弹层、tx/history 和 Swap 展示组件。shared view 只接收链无关 view model，不 import EVM/Solana runtime、ABI、SDK 或 endpoint。
 - `utils/*` 只放无业务含义的纯函数；不得把合约、报价、钱包逻辑塞入 utils。
 - `ecosystems/evm/pages/*` 只做 EVM 路由入口 wrapper，复杂业务应下沉到 `ecosystems/evm/features/*/page`。
 - EVM `features/*` 之间禁止互相 import；跨 feature 复用逻辑必须上移到 `ecosystems/evm/domains/*`、`shared/*` 或链无关工具。
@@ -52,6 +52,23 @@
 | 全局 CSS primitives | `src/styles/primitives.css` 的 `w-stack`、`w-section`、`w-row`、`w-row-between`、`w-cluster`、`w-toolbar`、`w-icon-button-row`、`w-meta-row`、`w-panel`、`w-card`、`w-card-muted`、`w-field`、`w-label`、`w-muted`、`w-hint`、`w-truncate`、`w-break` | 不要在 feature CSS 里重复写通用 `display: flex/grid`、`gap`、基础面板/卡片、字段标签、辅助文本和截断规则；确需尺寸差异时优先用 `--w-gap`、`--w-pad`、`--w-radius`、`--w-shadow` 局部覆盖 |
 | 金额与单位转换 | `src/shared/amount.ts`、`safeDecimalToUnits()` | 不要手写 decimal/BigInt 转换，避免精度和小数位处理分叉 |
 | 代币选择与注册表 | `TokenSelector`、`applyTokenPairSelection()`、`buildTokenRegistry()` | 不要在页面内复制导入代币、常用代币、上下币去重和反选逻辑 |
+
+## 跨生态 Shared UI 模型
+
+当前 Swap UI 采用“shared view + ecosystem adapter”模型：
+
+- `src/shared/components/AppHeaderView.tsx`、`WalletDialogView.tsx`、`WalletDetailsDialogView.tsx`、`TxToastView.tsx`、`TradeHistoryDialogView.tsx` 提供链无关壳层、钱包和交易展示。
+- `src/shared/components/swap/**` 提供链无关 Swap 展示层：`SwapPanelView`、`TokenAmountField`、`TokenSelectorDialogView`、`ManageTokensDialogView`、`SwapSettingsDialogView`、`SwapTradeDetailsView`、`RiskIndicatorView`、`TokenRiskComparisonDialogView`、`SwapChartDialogView`。
+- `src/shared/tx/**` 使用 `txId` / `explorerUrl` 表达交易标识，不要求 EVM `0x` hash。
+- `src/shared/market/**` 只放 K 线窗口、点位、价格格式化和 chart state 等链无关模型。
+- EVM adapter 把 BSC/EVM `Token`、quote、GoPlus/Handler tax、BscScan hash、RouteFi route 等映射为 shared view model。
+- Solana adapter 把 Solana mint、signature、muskcloud quote/swap、RugCheck / `tokenSolanaSecurity2`、Solscan、GeckoTerminal Solana pool/OHLCV 等映射为 shared view model。
+
+禁止事项：
+
+- shared view 不得 import `src/ecosystems/evm/**`、`src/ecosystems/solana/**`、EVM ABI、`@solana/*`、muskcloud endpoint 或 GeckoTerminal 生态请求实现。
+- Solana UI 不复制 EVM JSX/CSS 来做同款界面；已有 shared surface 必须通过 Solana adapter 接入。
+- EVM/Solana 切网应复用已缓存的 shared view chunk，只增量加载目标生态 adapter/runtime；如构建发现 shared view 被重复打包，再用精确 manualChunks 拆分，禁止一个粗粒度 `src/shared/**` 大 chunk 进入首屏。
 
 ## 全局事件与调度入口
 
@@ -146,6 +163,9 @@
 | `TokenAvatar` | `src/ecosystems/evm/components/TokenAvatar.tsx` | 代币头像、默认头像、链徽展示 | `TokenSelector`、`ManageTokensDialog`、`TokenRiskDialog`、`LiquidityPage` |
 | `TokenSelector` | `src/ecosystems/evm/components/TokenSelector.tsx` | 代币搜索、常用代币、导入代币、余额排序 | `SwapPage`、`LiquidityPage` |
 | `BaseDialog` | `src/shared/components/BaseDialog.tsx` | 跨生态弹层基础壳，包括标题、关闭、遮罩、Escape 和焦点恢复 | `TokenSelector`、`WalletDialog`、`NetworkSelectionDialog`、`TradeHistoryDialog` |
+| Shared Swap views | `src/shared/components/swap/**` | 链无关 Swap 面板、金额框、代币选择、管理代币、设置、交易详情、风险对比和 K 线展示；只接收 view model | EVM/BSC `SwapPage` adapter、Solana `SolanaSwapPage` adapter |
+| Shared tx views | `src/shared/components/TxToastView.tsx`、`src/shared/components/TradeHistoryDialogView.tsx`、`src/shared/tx/**` | 链无关交易通知和历史记录，支持 EVM hash 与 Solana signature | EVM `TxToast` / `TradeHistoryDialog` adapter、Solana `SolanaShell` |
+| Shared wallet/header views | `src/shared/components/AppHeaderView.tsx`、`WalletDialogView.tsx`、`WalletDetailsDialogView.tsx` | 链无关 Header、钱包选择、钱包详情字段集 | `EvmShell`、`SolanaShell` |
 | `NetworkSelectionDialog` | `src/shared/components/NetworkSelectionDialog.tsx` | 链无关的全局网络选择展示组件，列表来自 `src/config/networks.ts`，移动端按底部全宽 sheet 展示，列表项不显示右侧箭头，由调用方适配选择后的生态/链行为 | `NetworkPendingShell`、EVM `NetworkDialog`；后续 Solana 内部切网继续复用 |
 | `Tooltip` | `src/ecosystems/evm/components/Tooltip.tsx` | 问号说明、字段解释等轻弹层；使用 body portal 避免被弹层裁剪，PC 悬浮/聚焦显示，移动端按住显示松开隐藏；字符串内容会按中文句号自动分行 | `SwapSettingsDialog`、`TokenRiskDialog` |
 | `HelpCircleIcon` | `src/ecosystems/evm/components/HelpCircleIcon.tsx` | MuskSwap 风格圆形问号说明图标，使用 `currentColor` 适配主题 | `SwapSettingsDialog`、`TokenRiskDialog` |
@@ -153,7 +173,7 @@
 | `LoadingInline` | `src/ecosystems/evm/components/LoadingInline.tsx` | 行内加载状态 | `Button`、`TokenSelector`、`LiquidityPage` |
 | `CopyIconButton` | `src/ecosystems/evm/components/CopyIconButton.tsx` | 复制地址、hash 或文本；复制成功后在图标上方显示“已复制”轻弹层 | `TokenAddressLine`、`WalletDetailsDialog`、`TradeHistoryDialog`、`TokenRiskDialog`、`TxToast` |
 | `TokenAddressLine` | `src/ecosystems/evm/components/TokenAddressLine.tsx` | 代币地址展示和复制 | `TokenSelector`、`ManageTokensDialog` |
-| `NetworkDialog` | `src/ecosystems/evm/components/NetworkDialog.tsx` | EVM 内部网络选择 wrapper；复用 shared `NetworkSelectionDialog`，展示开放 EVM 项和 Solana 入口，EVM 项切链，Solana 项交回 App 层切到 Solana 占位状态 | `EvmShell` |
+| `NetworkDialog` | `src/ecosystems/evm/components/NetworkDialog.tsx` | EVM 内部网络选择 wrapper；复用 shared `NetworkSelectionDialog`，展示开放 EVM 项和 Solana 入口，EVM 项切链，Solana 项交回 App 层切到 Solana Swap runtime | `EvmShell` |
 | `WalletDialog` | `src/ecosystems/evm/components/WalletDialog.tsx` | 钱包连接入口 | `AppShell` |
 | `WalletDetailsDialog` | `src/ecosystems/evm/components/WalletDetailsDialog.tsx` | 当前钱包地址、网络和断开连接 | `AppShell` |
 | `ManageTokensDialog` | `src/ecosystems/evm/components/ManageTokensDialog.tsx` | 自定义代币管理 | `SwapPage` |

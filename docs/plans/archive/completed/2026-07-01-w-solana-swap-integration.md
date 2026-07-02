@@ -12,7 +12,7 @@
 
 ## Status
 
-执行中。已在 `feat/solana-swap-integration` 完成任务：
+已完成。已在 `feat/solana-swap-integration` 完成任务：
 
 - Task 1：已添加 `@solana/web3.js`、`@solana/spl-token`，并更新 lockfile。
 - Task 2：已添加 Solana 配置、地址、金额、fee account、基础类型等领域工具。
@@ -27,8 +27,13 @@
 - Task 9（第三批）：已抽出 shared token dialog foundation（`TokenSelectorDialogView`、`ManageTokensDialogView`、`SettingsIcon`），展示层只接收 token row view、地址行/头像 slot、余额文案、导入预览和回调；EVM `TokenSelector` 与 `ManageTokensDialog` 保留筛选、排序、余额读取、EVM 地址校验和 metadata 解析职责，并改成 shared view adapter。
 - Task 9（第四批）：已抽出 shared settings foundation（`SwapSettingsDialogView`、`Tooltip`、`HelpCircleIcon`、`ThemeModeIcons`），设置弹层展示层支持通用交易速度/优先费组选项、滑点、自动滑点、主题切换和可选高级开关；EVM `SwapSettingsDialog` 已改成 adapter，继续把 gas speed、Save Gas、Fast mode 等 EVM 语义作为可选 view model 传入，Solana 后续可只传 slippage/priority fee，不渲染 EVM 专属项。
 - Task 9（第五批）：已抽出 shared trade details foundation（`SwapTradeDetailsView`），价格/滑点/展开详情区/进度/详情行/路线详情按钮进入 shared 展示层；EVM `QuoteDetails` 已改成 adapter，继续保留 QuoteResult、RouteFi route、内部池、Handler tax、价格与 token 单位换算等 EVM 领域职责。
+- Task 9（第六批）：已抽出 shared risk/chart foundation（`RiskIndicatorView`、`TokenRiskComparisonDialogView`、`SwapChartDialogView`、`src/shared/market/**`），EVM 风险与 K 线改成 adapter，Solana 风险、K 线、交易详情、设置、代币选择、管理代币、路线详情、交易通知和历史记录已接入 shared view。
+- Task 10：`AppShell` 已动态加载 `SolanaShell`，动态导入失败时保留 Solana unsupported fallback；BSC/EVM 与 Solana 网络选择可互相切换。
+- Task 11：首屏 runtime 边界脚本已加入 Solana SDK、muskcloud Solana endpoint、GeckoTerminal Solana marker 和 source import guard。
+- Task 12：已新增 `e2e/solana-swap.spec.ts` 与 `e2e/mocks/solana-wallet.ts`，覆盖 Solana provider、quote、risk、settings、token selector、K 线 lazy 请求、交易提交、toast 和历史记录。
+- Task 13：相关状态、复用、runtime boundary、性能预算和计划索引文档已更新。
 
-下一批继续 Task 9：补齐 shared Risk/Chart 的抽离与 Solana adapter 接入，再把 Solana quote、风险、K 线、交易通知和历史串到 shared view。Task 9 涉及当前 EVM/BSC UI 大范围抽离，应继续按子批次执行，避免一次性迁移导致 EVM 回归风险。
+最终实现说明：Solana Swap v1 已接入真实 `SolanaShell`，默认 `SOL -> USDT`，支持 Solana 钱包连接/详情、common/custom/default-list placeholder 代币选择、base58 mint 导入、余额读取、muskcloud quote/swap、SOL/wSOL wrap/unwrap、RugCheck + `tokenSolanaSecurity2` 风险对比、GeckoTerminal Solana K 线、交易通知和按钱包隔离的历史记录。Liquidity、EVM 测税、EVM approve/allowance、Save Gas/Fast mode 不纳入 Solana v1。
 
 ## Plan Review Fixes
 
