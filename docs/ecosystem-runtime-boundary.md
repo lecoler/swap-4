@@ -18,7 +18,7 @@
 
 ## 首屏保护
 
-- 探测期间渲染 `NetworkPendingShell`，在选择网络弹层内显示“正在检测钱包环境”，不再使用 `SwapLoadingPreview` 的高斯模糊 loading 卡片。
+- 探测期间渲染 `NetworkPendingShell`，在选择网络弹层列表底部显示“正在检测钱包环境”与 loading 组件；探测完成前弹层不可关闭、网络项不可点击，不再使用 `SwapLoadingPreview` 的高斯模糊 loading 卡片。
 - 同时检测到 EVM 与 Solana 且没有缓存网络偏好时，渲染 `NetworkPendingShell`：Header 只保留品牌、“请选择”网络按钮和复用 shared `SelectControl` 的语言入口，Swap 卡片整卡低强度高斯模糊且禁用，“选择网络”弹层默认打开并可从 Header 重新打开。
 - 无已保存 EVM 钱包且无可读注入网络时，渲染“请用 DApp 浏览器访问”。
 - Solana 注入只检测 `window.solana`、`window.phantom?.solana`、`window.backpack`、`window.solflare` 等对象，不连接、不请求账户。

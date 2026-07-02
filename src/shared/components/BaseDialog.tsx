@@ -10,6 +10,7 @@ interface BaseDialogProps {
   bodyClassName?: string;
   closeLabel?: string;
   closeOnBackdrop?: boolean;
+  closeDisabled?: boolean;
   leadingAction?: ComponentChildren;
   headerActions?: ComponentChildren;
   initialFocusRef?: RefObject<HTMLElement>;
@@ -27,7 +28,7 @@ export function BaseDialog(props: BaseDialogProps) {
     previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const timeout = window.setTimeout(() => props.initialFocusRef?.current?.focus(), 0);
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') props.onClose();
+      if (event.key === 'Escape' && !props.closeDisabled) props.onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
@@ -36,12 +37,12 @@ export function BaseDialog(props: BaseDialogProps) {
       // 弹层关闭后把焦点还给触发按钮，键盘用户不会迷失位置。
       previousFocusRef.current?.focus();
     };
-  }, [props.open, props.initialFocusRef, props.onClose]);
+  }, [props.open, props.initialFocusRef, props.onClose, props.closeDisabled]);
 
   if (!props.open) return null;
 
   const closeFromBackdrop = () => {
-    if (closeOnBackdrop) props.onClose();
+    if (closeOnBackdrop && !props.closeDisabled) props.onClose();
   };
 
   return (
@@ -60,9 +61,11 @@ export function BaseDialog(props: BaseDialogProps) {
           </div>
           <div class="dialog-header-actions w-row">
             {props.headerActions}
-            <button class="icon-button" type="button" aria-label={props.closeLabel ?? t('Close')} onClick={props.onClose}>
-              <span class="close-icon" aria-hidden="true" />
-            </button>
+            {props.closeDisabled ? null : (
+              <button class="icon-button" type="button" aria-label={props.closeLabel ?? t('Close')} onClick={props.onClose}>
+                <span class="close-icon" aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
         <div class={`dialog-body ${props.bodyClassName ?? ''}`}>{props.children}</div>

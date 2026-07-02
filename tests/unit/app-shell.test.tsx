@@ -199,8 +199,15 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    expect(screen.getByRole('dialog', { name: /Select network|选择网络/ })).toBeTruthy();
+    const dialog = screen.getByRole('dialog', { name: /Select network|选择网络/ });
+    expect(dialog).toBeTruthy();
     expect(screen.getByText(/Detecting wallet environment|正在检测钱包环境/)).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: /Close|关闭/ })).toBeNull();
+    const bscButton = within(dialog).getByRole('button', { name: /BSC/ });
+    const solanaButton = within(dialog).getByRole('button', { name: /Solana/ });
+    expect(bscButton.hasAttribute('disabled')).toBe(true);
+    expect(solanaButton.hasAttribute('disabled')).toBe(true);
+    expect(dialog.querySelector('.network-selection-status-row .loading-inline')).toBeTruthy();
     expect(document.querySelector('.swap-probe-card')).toBeNull();
   });
 

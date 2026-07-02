@@ -1,6 +1,7 @@
 import { getSelectableNetworks, type SelectableNetwork } from '../../config/networks';
 import { t } from '../i18n';
 import { BaseDialog } from './BaseDialog';
+import { LoadingInline } from './LoadingInline';
 
 interface NetworkSelectionDialogProps {
   open: boolean;
@@ -9,6 +10,7 @@ interface NetworkSelectionDialogProps {
   selectedKey?: string;
   selectedLabel?: string;
   status?: string;
+  disabled?: boolean;
   closeLabel?: string;
   onClose: () => void;
   onSelect: (network: SelectableNetwork) => void;
@@ -26,18 +28,22 @@ export function NetworkSelectionDialog(props: NetworkSelectionDialogProps) {
       closeLabel={closeLabel}
       panelClassName="network-kind-dialog network-selection-dialog"
       bodyClassName="network-selection-body"
+      closeOnBackdrop={!props.disabled}
+      closeDisabled={props.disabled}
       onClose={props.onClose}
     >
-      {props.status ? <p class="network-selection-status">{props.status}</p> : null}
       <div class="network-kind-list network-selection-list" role="list">
         {networks.map((network) => {
           const selected = network.key === props.selectedKey;
           return (
             <button
               class={`network-kind-item network-selection-item${selected ? ' selected' : ''}`}
+              disabled={props.disabled}
               key={network.key}
               type="button"
-              onClick={() => props.onSelect(network)}
+              onClick={() => {
+                if (!props.disabled) props.onSelect(network);
+              }}
             >
               <img class="network-kind-icon" src={network.iconSrc} alt="" />
               <span class="network-kind-copy">
@@ -57,6 +63,12 @@ export function NetworkSelectionDialog(props: NetworkSelectionDialogProps) {
           );
         })}
       </div>
+      {props.status ? (
+        <div class="network-selection-status-row">
+          <span>{props.status}</span>
+          <LoadingInline label={props.status} />
+        </div>
+      ) : null}
     </BaseDialog>
   );
 }

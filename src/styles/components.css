@@ -4075,13 +4075,6 @@ button:focus-visible:not(:disabled) {
   gap: 8px;
 }
 
-.network-selection-status {
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.45;
-  margin: 0;
-}
-
 .network-kind-list {
   display: grid;
   gap: 8px;
@@ -4119,6 +4112,20 @@ button:focus-visible:not(:disabled) {
   border-color: color-mix(in srgb, var(--accent) 58%, var(--line));
 }
 
+.network-kind-item:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+  transform: none;
+}
+
+.network-kind-item:disabled:hover,
+.network-kind-item:disabled:focus-visible {
+  background: var(--control-bg);
+  border-color: var(--line);
+  box-shadow: none;
+  transform: none;
+}
+
 .network-kind-icon {
   border-radius: 999px;
   display: block;
@@ -4152,6 +4159,18 @@ button:focus-visible:not(:disabled) {
   gap: 8px;
   justify-self: end;
   min-width: 0;
+}
+
+.network-selection-status-row {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  font-size: 13px;
+  gap: 8px;
+  justify-content: center;
+  line-height: 1.45;
+  min-height: 28px;
+  padding: 2px 4px 0;
 }
 
 @media (max-width: 480px) {

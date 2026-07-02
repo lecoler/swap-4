@@ -169,6 +169,7 @@ export function AppShell() {
     <NetworkPendingShell
       locale={locale}
       status={t('Detecting wallet environment')}
+      detecting
       onLocaleChange={changeLocale}
       onSelectNetwork={chooseNetwork}
     />
