@@ -208,6 +208,19 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function createUserRejectedSigningError(): Error & { code: number } {
+  const error = new Error('User rejected the request.') as Error & { code: number };
+  error.code = 4001;
+  return error;
+}
+
+function assertSignedTransaction(value: unknown): SolanaTransactionForSigning {
+  if (value && typeof value === 'object' && typeof (value as { serialize?: unknown }).serialize === 'function') {
+    return value as SolanaTransactionForSigning;
+  }
+  throw createUserRejectedSigningError();
+}
+
 export async function confirmSolanaSignature(
   connection: SolanaSignatureStatusConnection,
   signature: string,
@@ -243,12 +256,14 @@ export async function sendSolanaTransaction(
   let signature: string;
 
   if (transaction instanceof VersionedTransaction && provider.signTransaction) {
-    const signed = await provider.signTransaction(transaction);
+    const signed = assertSignedTransaction(await provider.signTransaction(transaction));
     signature = await connection.sendRawTransaction(signed.serialize());
   } else if (provider.signAndSendTransaction) {
-    signature = normalizeSolanaSignature(await provider.signAndSendTransaction(transaction));
+    const result = await provider.signAndSendTransaction(transaction);
+    if (!result) throw createUserRejectedSigningError();
+    signature = normalizeSolanaSignature(result);
   } else if (provider.signTransaction) {
-    const signed = await provider.signTransaction(transaction);
+    const signed = assertSignedTransaction(await provider.signTransaction(transaction));
     signature = await connection.sendRawTransaction(signed.serialize());
   } else {
     throw new Error('Solana wallet does not support transaction signing');

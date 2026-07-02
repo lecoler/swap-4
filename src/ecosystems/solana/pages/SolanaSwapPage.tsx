@@ -1,6 +1,7 @@
 import type { Connection } from '@solana/web3.js';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { SwapPanelView } from '../../../shared/components/swap';
+import { formatOnChainError } from '../../../shared/errors/onchain-error';
 import { formatBalanceAmount, formatUsdAmount } from '../../../shared/format/number';
 import { t } from '../../../shared/i18n';
 import { parseSolanaUnits, formatSolanaUnits } from '../domains/amount';
@@ -318,7 +319,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
       props.onTransaction({
         status: 'failed',
         title: t('Failed'),
-        description: error instanceof Error ? error.message : t('Unknown error'),
+        description: formatOnChainError(error),
         trade: quote,
         type: 'swap',
       });

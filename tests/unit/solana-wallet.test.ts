@@ -172,6 +172,24 @@ describe('solana wallet runtime', () => {
     expect(connection.sendRawTransaction).toHaveBeenCalledWith(new Uint8Array([9, 8, 7]));
   });
 
+  it('treats an empty wallet signing result as user cancellation', async () => {
+    const provider: SolanaWalletProvider = {
+      signTransaction: vi.fn(async () => undefined as unknown as VersionedTransaction),
+    };
+    const connection = {
+      sendRawTransaction: vi.fn(async () => 'raw-signature'),
+      getSignatureStatuses: vi.fn(),
+    };
+
+    await expect(sendSolanaTransaction(
+      provider,
+      createVersionedTransaction(),
+      connection,
+      { pollIntervalMs: 0 },
+    )).rejects.toMatchObject({ code: 4001, message: 'User rejected the request.' });
+    expect(connection.sendRawTransaction).not.toHaveBeenCalled();
+  });
+
   it('falls back to signTransaction and raw send when signAndSendTransaction is unavailable', async () => {
     const signedTransaction = {
       serialize: () => new Uint8Array([1, 2, 3]),
