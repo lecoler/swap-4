@@ -17,6 +17,9 @@
 ## Plan Review Fixes
 
 - 计划中的“复用当前项目轻量 UI”不能直接复用 EVM `Token`、`QuoteSource`、`AmountBox` 里假定 EVM 地址的类型；实现时必须新增 Solana 自有类型，再在 UI props 层做最小适配。
+- Solana Swap 的交互流程应与 EVM Swap 保持一致：选币、输入金额、debounced quote、展示价格/滑点/路线/风险、连接钱包、确认交易、提交并确认、刷新余额与状态提示。
+- 不允许 `src/ecosystems/solana/**` 直接 import `src/ecosystems/evm/**` 业务组件或类型。若需要复用 EVM 现有 `SwapPanel` / `AmountBox` / `TokenSelector` 的视觉和交互，必须先把链无关展示层抽到 `src/shared/components/swap/**`，再由 EVM 和 Solana 各自通过 adapter 接入。
+- 共享 UI 只能接收链无关 view model，例如 `SwapTokenView`、`SwapRiskView`、`SwapQuoteDetailsView`；EVM `0x` 地址、EVM `Token`、RouteFi `QuoteSource`、allowance/approve 状态、Solana mint、Solana wallet/provider、VersionedTransaction 都必须留在各自生态 runtime 内。
 - 参考项目中的 `REFERRAL_KEY` 是公开 referral/fee 派生地址，不是私钥；v1 仅记录在配置中，不默认启用 PDA 派生。实际执行优先复刻静态 `feeAccount` 映射。
 - 非 Token2022 quote 阶段传 `platformFeeBps=100`，swap 阶段再传静态白名单 `feeAccount`；这两步必须同时实现，否则手续费无法进入指定账户。
 - Token2022 代币不支持当前 fee account 分支；若 input/output mint 任一 owner 是 Token2022 program，必须在 quote 阶段省略 `platformFeeBps`，swap 阶段移除 `feeAccount` 并清理可能存在的 `quoteResponse.platformFee`。
@@ -29,6 +32,51 @@
 - `SOL_NATIVE_TOKEN_ID` 是原生 SOL UI sentinel，不是可发送给 SPL Token / metadata / ATA API 的真实 mint；所有 RPC、quote、swap、balance 和风险入口必须先转换为 `WSOL_MINT` 或走 native SOL 分支。
 - SPL 余额和 ATA 读取不能默认只用 Token Program；实现需先读取 mint owner 或同时覆盖 Token Program / Token2022 Program，否则 Token2022 余额、ATA 和 feeAccount 判断会分叉。
 - SOL/wSOL wrap 交易必须补齐 `feePayer`、recent blockhash 和确认流程；unwrap 当前计划是关闭 WSOL ATA，因此 UI 只能做“全部 unwrap”，不能让用户误以为支持部分 unwrap。
+
+## UI Reuse Contract
+
+Solana v1 需要复用当前 EVM Swap 的交互骨架和视觉语言，但不能复用 EVM 领域类型。执行 Task 9 时按以下边界处理：
+
+- 抽出链无关展示组件到 `src/shared/components/swap/**`，优先覆盖：
+  - `SwapPanelView`：面板标题、工具按钮、上下金额框、切换按钮、详情折叠区、主按钮和错误位。
+  - `TokenAmountField`：金额输入、余额、USD 文案、风险入口、快捷百分比和 token 选择按钮。
+  - `TokenSelectorDialogView`：弹层壳、搜索框、常用 token chips、token row、导入预览、空状态。
+  - `SwapTradeDetailsView`：价格、滑点、最小接收、价格影响、路线摘要、Token2022 transfer fee/risk 提示。
+  - `SwapSettingsDialogView`：手动滑点、自动滑点和优先费/交易速度等设置槽位。
+- 共享展示组件 props 使用最小 view model：
+
+```ts
+export interface SwapTokenView {
+  id: string;
+  symbol: string;
+  name?: string;
+  logoUrl?: string;
+  addressLabel?: string;
+  chainBadge?: string;
+  imported?: boolean;
+}
+
+export interface SwapRiskView {
+  level: 'unknown' | 'low' | 'medium' | 'high';
+  label: string;
+  details?: string[];
+  loading?: boolean;
+}
+```
+
+- EVM 保留自己的 `Token`、`QuoteSource`、allowance、approve、RouteFi/Handler submit runtime，只新增 EVM adapter 把现有状态转成 shared view model。
+- Solana 保留自己的 `SolanaToken`、mint、quote/swap、wallet/provider、Token2022、VersionedTransaction runtime，只新增 Solana adapter 把 Solana 状态转成 shared view model。
+- `TokenSelectorDialogView` 只负责渲染；EVM/Solana 各自实现搜索校验、metadata 拉取、余额读取、导入 token 和排序逻辑。Solana 搜索必须支持 base58 mint 与 `SOL_NATIVE_TOKEN_ID` sentinel，不能复用 EVM `isHexAddress`。
+- `resolveSubmitState` 可以抽成链无关 `resolveSwapSubmitState`，但状态输入必须是通用 UI 状态；EVM 的 approve/batch 状态和 Solana 的 sign/send/confirm 状态通过 adapter 映射，避免把某条链的交易状态泄漏给另一条链。
+- Solana 首屏仍只能动态加载 `SolanaShell`；shared UI 可以被 EVM/Solana runtime 复用，但 shared 层不得 import `@solana/*`、EVM ABI、RouteFi/Handler runtime 或 muskcloud Solana endpoint。
+
+## Solana Price, Tax, And Risk Capability
+
+- 代币价格：可实现“交易内价格”和“报价 USD 价值”。`solQuote` 返回 `inAmount`、`outAmount`、`priceImpactPct`、`swapUsdValue`、`routePlan`，可以用于展示 1 token 兑换价格、价格影响、最小接收和当前输入金额对应 USD。当前参考项目的 `useCurrencyUsdPrice` 不覆盖 Solana `chainId=-1`，所以 v1 不应承诺独立的 Solana token spot price oracle；若后续需要 token 列表里的常驻 USD 价格，应另立计划接入稳定 Solana price API。
+- 测税：不能按 EVM buy/sell/transfer tax 的语义照搬。Solana v1 可实现 Token2022 transfer fee 检测与展示，数据来自 RugCheck / muskcloud fallback 的 `token_extensions.transferFeeConfig`；普通 SPL token 没有 EVM 式买卖税模拟。UI 文案必须叫 `Transfer fee` / `Token2022 fee`，不要叫 `buy tax` / `sell tax`。
+- 风险检测：可实现。参考项目已经有 RugCheck 优先、`tokenSolanaSecurity2` fallback 的 Solana 风险路径；v1 应跳过原生 SOL，按 mint 读取 `risks`、`totalHolders` 和 Token2022 transfer fee，并把 `danger` 映射高风险、`warn` 映射中风险、无风险项映射低风险。
+- 自动滑点：Solana 自动滑点来自 quote 请求的 `dynamicSlippage=true` 与返回的 `slippageBps`，不是 EVM Handler 测税推导。Token2022 transfer fee 只用于风险/费用提示和 feeAccount 分支处理，不参与 EVM 式税率自动滑点计算。
+- 验收口径：Solana v1 必须展示 quote-derived price / price impact / swapUsdValue；必须展示风险和 Token2022 transfer fee；不得新增或复用 EVM `getTax`、Handler 测税、GoPlus EVM 风险、EVM buy/sell tax UI。
 
 ## External Reference
 
@@ -404,17 +452,35 @@ POST `https://node.muskcloud.club/solSwap`:
   - `transferFee.next`
   - `transferFee.nextBlock`
   - `transferFee.showNext`
+- Derive a UI risk summary:
+  - any `danger` risk => high risk
+  - any `warn` risk => medium risk
+  - no risks => low risk
+  - failed/unknown response => unknown risk
+- Skip `SOL_NATIVE_TOKEN_ID` and native SOL; do not call risk APIs with the native UI sentinel.
+- Do not implement EVM-style buy/sell/transfer tax simulation for Solana. Token2022 transfer fee is the only v1 “fee/tax-like” Solana signal and must be displayed separately from EVM tax wording.
 
 **Tests:**
 
 - RugCheck success maps risk payload.
 - RugCheck failure falls back to muskcloud.
 - Transfer fee config is normalized.
+- Native SOL is skipped.
+- Risk level mapping handles danger/warn/empty/failed payloads.
 
 ## Task 9: Add SolanaShell And Swap UI
 
 **Files:**
 
+- Create: `src/shared/components/swap/SwapPanelView.tsx`
+- Create: `src/shared/components/swap/TokenAmountField.tsx`
+- Create: `src/shared/components/swap/TokenSelectorDialogView.tsx`
+- Create: `src/shared/components/swap/SwapTradeDetailsView.tsx`
+- Create: `src/shared/components/swap/SwapSettingsDialogView.tsx`
+- Create: `src/shared/components/swap/types.ts`
+- Modify: `src/ecosystems/evm/features/swap/components/SwapPanel.tsx`
+- Modify: `src/ecosystems/evm/components/AmountBox.tsx`
+- Modify: `src/ecosystems/evm/components/TokenSelector.tsx`
 - Create: `src/ecosystems/solana/SolanaShell.tsx`
 - Create: `src/ecosystems/solana/pages/SolanaSwapPage.tsx`
 - Create: `src/ecosystems/solana/components/SolanaSwapPanel.tsx`
@@ -424,9 +490,16 @@ POST `https://node.muskcloud.club/solSwap`:
 - Create: `src/ecosystems/solana/solana.css`
 - Test: `tests/unit/solana-shell.test.tsx`
 - Test: `tests/unit/solana-swap-panel.test.tsx`
+- Test: `tests/unit/shared-swap-ui.test.tsx`
 
 **Implementation:**
 
+- Shared UI extraction:
+  - Extract only presentational layout and interactions that are chain-neutral.
+  - Shared components accept `SwapTokenView`, `SwapRiskView`, plain strings/numbers, callbacks and render slots.
+  - Shared components must not import `src/ecosystems/evm/**`, `src/ecosystems/solana/**`, EVM ABI, RouteFi/Handler runtime, Solana SDK or Solana endpoints.
+  - EVM components become thin adapters over shared views where practical; keep EVM behavior unchanged.
+  - Solana components become thin adapters over shared views and Solana domain state.
 - `SolanaShell`:
   - Creates connection.
   - Detects provider.
@@ -439,10 +512,15 @@ POST `https://node.muskcloud.club/solSwap`:
   - Debounces quote after positive input.
   - Uses direct wrap runtime for SOL/wSOL pair.
   - Uses muskcloud quote/swap for all other pairs.
+  - Maps Solana token/risk/quote state to shared UI view models without converting Solana mints into EVM addresses.
+  - Shows quote-derived price, `swapUsdValue`, `priceImpactPct`, minimum received and route summary when available.
+  - Shows Token2022 transfer fee and RugCheck/muskcloud risk as risk/fee hints, not as EVM buy/sell tax.
 - UI:
   - Follow current app primitives and CSS tokens.
+  - Reuse shared Swap UI components instead of cloning EVM markup into Solana-only components.
   - Do not copy Pancake styled-components.
   - Avoid route-level marketing page; first screen is usable swap.
+  - Keep Solana-specific CSS in `solana.css` only for runtime-only differences; shared layout uses existing CSS tokens/primitives.
 
 **Tests:**
 
@@ -451,6 +529,8 @@ POST `https://node.muskcloud.club/solSwap`:
 - Input amount triggers quote loading state.
 - Quote error appears on primary button or error banner.
 - Insufficient balance disables submit.
+- Shared Swap UI renders the same amount-field, submit-state and detail slots for EVM adapter and Solana adapter fixtures.
+- Solana UI does not import EVM `Token`, EVM `QuoteSource`, EVM `resolveSubmitState`, or EVM token selector domain helpers.
 
 ## Task 10: Wire AppShell To SolanaShell
 
@@ -592,5 +672,9 @@ Expected:
 - SOL/wSOL direct wrap and 100% unwrap work without muskcloud quote.
 - Unknown Solana token metadata is fetched from `getSolanaToken`.
 - Solana risk uses RugCheck first and muskcloud fallback.
+- Solana shows quote-derived price, price impact and swap USD value when `solQuote` returns them.
+- Solana shows Token2022 transfer fee as transfer fee / Token2022 fee, not as EVM buy/sell tax.
+- Solana does not call EVM `getTax`, Handler tax simulation, GoPlus EVM risk APIs, or EVM buy/sell tax UI.
+- Shared Swap UI contains no EVM domain imports, Solana SDK imports, Solana endpoint literals, or EVM ABI/runtime imports.
 - `REFERRAL_KEY` is recorded as public referral config, not treated as a secret.
 - No Solana liquidity UI or adapter is added in v1.
