@@ -1,7 +1,7 @@
 import { t } from '../../../shared/i18n';
 import { ZERO_ADDRESS } from '../config/chains';
 import { compactAddress } from '../domains/tokens/address-format';
-import { CopyIconButton } from './CopyIconButton';
+import { TokenAddressLineView } from '../../../shared/components/TokenAddressLineView';
 
 interface TokenAddressLineProps {
   address: string;
@@ -9,14 +9,13 @@ interface TokenAddressLineProps {
 }
 
 export function TokenAddressLine(props: TokenAddressLineProps) {
-  if (props.address.toLowerCase() === ZERO_ADDRESS) {
-    return <span class="token-address-line">{props.nativeLabel}</span>;
-  }
-
   return (
-    <span class="token-address-line">
-      <span>{compactAddress(props.address)}</span>
-      <CopyIconButton value={props.address} ariaLabel={t('Copy contract address')} />
-    </span>
+    <TokenAddressLineView
+      address={props.address}
+      compactAddress={compactAddress(props.address)}
+      nativeLabel={props.nativeLabel}
+      isNative={props.address.toLowerCase() === ZERO_ADDRESS}
+      copyLabel={t('Copy contract address')}
+    />
   );
 }

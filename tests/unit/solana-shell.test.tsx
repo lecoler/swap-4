@@ -1,0 +1,52 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SolanaShell } from '../../src/ecosystems/solana/SolanaShell';
+
+const publicKey = { toBase58: () => '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgZGH' };
+
+describe('SolanaShell', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    Object.defineProperty(window, 'solana', {
+      configurable: true,
+      value: {
+        isPhantom: true,
+        publicKey,
+        connect: vi.fn(async () => ({ publicKey })),
+        disconnect: vi.fn(),
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Object.defineProperty(window, 'solana', {
+      configurable: true,
+      value: undefined,
+    });
+  });
+
+  it('renders the Solana swap shell disconnected', () => {
+    render(<SolanaShell />);
+
+    expect(screen.getByRole('button', { name: '连接钱包' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Swap tokens|兑换/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '选择网络' })).toBeTruthy();
+  });
+
+  it('connects an injected Solana wallet and opens parity wallet details', async () => {
+    render(<SolanaShell />);
+
+    fireEvent.click(screen.getByRole('button', { name: '连接钱包' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Phantom/ }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '7xKX...gZGH' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: '7xKX...gZGH' }));
+
+    const detailsDialog = await screen.findByRole('dialog', { name: /Wallet details|钱包详情/ });
+    expect(within(detailsDialog).getByText('Phantom')).toBeTruthy();
+    expect(within(detailsDialog).getByText('7xKX...gZGH')).toBeTruthy();
+    expect(within(detailsDialog).getByText('Solana')).toBeTruthy();
+    expect(within(detailsDialog).getByRole('button', { name: /Disconnect wallet|断开钱包/ })).toBeTruthy();
+  });
+});

@@ -3,8 +3,7 @@ import { getChain } from '../config/chains';
 import { t } from '../../../shared/i18n';
 import { compactWalletAddress } from '../domains/tokens/address-format';
 import type { WalletState } from '../domains/wallet/wallet-types';
-import { BaseDialog } from './BaseDialog';
-import { CopyIconButton } from './CopyIconButton';
+import { WalletDetailsDialogView } from '../../../shared/components/WalletDetailsDialogView';
 
 interface WalletDetailsDialogProps {
   open: boolean;
@@ -21,37 +20,21 @@ export function WalletDetailsDialog(props: WalletDetailsDialogProps) {
   const chainAsset = getChainAsset(chain.id);
 
   return (
-    <BaseDialog
+    <WalletDetailsDialogView
       open={props.open}
       title={t('Wallet Details')}
       closeLabel={t('Close')}
-      panelClassName="wallet-details-dialog"
+      wallet={{
+        walletLabel: walletAsset.label,
+        walletIconSrc: walletAsset.src,
+        address: props.wallet.account,
+        compactAddress: compactWalletAddress(props.wallet.account),
+        networkLabel: chain.name,
+        networkIconSrc: chainAsset.src,
+      }}
+      copyAddressLabel={t('Copy contract address')}
       onClose={props.onClose}
-    >
-      <div class="wallet-details-card">
-        <img class="wallet-details-icon" src={walletAsset.src} alt="" />
-        <div class="wallet-details-main">
-          <span class="muted">{t('Connected wallet')}</span>
-          <strong>{walletAsset.label}</strong>
-        </div>
-      </div>
-      <div class="wallet-detail-row">
-        <span>{t('Wallet address')}</span>
-        <strong class="detail-value">
-          {compactWalletAddress(props.wallet.account)}
-          <CopyIconButton value={props.wallet.account} ariaLabel={t('Copy contract address')} />
-        </strong>
-      </div>
-      <div class="wallet-detail-row">
-        <span>{t('Current network')}</span>
-        <strong class="detail-value">
-          <img class="asset-icon" src={chainAsset.src} alt="" />
-          {chain.name}
-        </strong>
-      </div>
-      <button class="button wallet-disconnect" type="button" onClick={props.onDisconnect}>
-        {t('Disconnect wallet')}
-      </button>
-    </BaseDialog>
+      onDisconnect={props.onDisconnect}
+    />
   );
 }

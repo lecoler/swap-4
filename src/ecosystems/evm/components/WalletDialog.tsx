@@ -2,7 +2,7 @@ import { getWalletAsset } from '../assets/asset-manifest';
 import { t } from '../../../shared/i18n';
 import type { WalletId, WalletTarget } from '../domains/wallet/wallet-types';
 import { WALLET_LAUNCH_GUIDANCE } from '../domains/wallet/wallet-launch';
-import { BaseDialog } from './BaseDialog';
+import { WalletDialogView, type WalletOptionView } from '../../../shared/components/WalletDialogView';
 
 const SUPPORTED_WALLET_IDS: WalletId[] = ['metamask', 'tokenpocket', 'okx', 'binance', 'gate', 'injected'];
 
@@ -15,58 +15,36 @@ interface WalletDialogProps {
 
 export function WalletDialog(props: WalletDialogProps) {
   const detectedById = new Map(props.wallets.map((wallet) => [wallet.id, wallet]));
-  const options = SUPPORTED_WALLET_IDS.map((id) => {
+  const walletByOptionId = new Map<string, WalletTarget>();
+  const options: WalletOptionView[] = SUPPORTED_WALLET_IDS.map((id) => {
     const wallet = detectedById.get(id);
     const asset = getWalletAsset(id);
+    if (wallet) walletByOptionId.set(id, wallet);
     return {
       id,
-      asset,
+      label: wallet?.label ?? asset.label,
+      iconSrc: asset.src,
       detected: Boolean(wallet),
-      wallet,
+      description: wallet
+        ? wallet.mobileExchangeApp
+          ? t('Exchange or mobile Web3 wallet')
+          : t('Browser injected wallet')
+        : t(WALLET_LAUNCH_GUIDANCE[id]),
     };
   });
 
   return (
-    <BaseDialog
+    <WalletDialogView
       open={props.open}
       title={t('Connect Wallet')}
       closeLabel={t('Close')}
-      panelClassName="wallet-dialog"
+      options={options}
+      note={t('Make sure you are using a trusted wallet environment.')}
       onClose={props.onClose}
-    >
-      <div class="wallet-grid">
-        {options.map((option) => {
-          const wallet = option.wallet;
-          const description = wallet
-            ? wallet.mobileExchangeApp
-              ? t('Exchange or mobile Web3 wallet')
-              : t('Browser injected wallet')
-            : t(WALLET_LAUNCH_GUIDANCE[option.id]);
-          return (
-            <button
-              class={`wallet-card${option.detected ? '' : ' unavailable'}`}
-              disabled={!wallet}
-              key={option.id}
-              type="button"
-              onClick={() => {
-                if (wallet) props.onSelect(wallet);
-              }}
-            >
-              <img class="wallet-icon" src={option.asset.src} alt="" />
-              <span class="wallet-copy">
-                <span class="wallet-title-line">
-                  <strong>{wallet?.label ?? option.asset.label}</strong>
-                  <span class={`wallet-tag${option.detected ? '' : ' muted-tag'}`}>
-                    {option.detected ? t('Connect') : t('Not detected')}
-                  </span>
-                </span>
-                <span class="muted">{description}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      <p class="dialog-note wallet-note">{t('Make sure you are using a trusted wallet environment.')}</p>
-    </BaseDialog>
+      onSelect={(option) => {
+        const wallet = walletByOptionId.get(option.id);
+        if (wallet) props.onSelect(wallet);
+      }}
+    />
   );
 }

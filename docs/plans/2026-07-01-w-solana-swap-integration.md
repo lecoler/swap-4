@@ -22,8 +22,9 @@
 - Task 6：已添加 Solana swap body 构造、浏览器安全 base64 解码、ALT 加载、交易体签名前校验和 swap 执行入口。
 - Task 7：已添加 SOL/wSOL wrap/unwrap runtime，包含 WSOL ATA、transfer、sync native、close account、fee payer 和 recent blockhash。
 - Task 8：已添加 Solana 风险双来源 runtime 和 TTL/in-flight cache，RugCheck 与 tokenSolanaSecurity2 独立请求并归一化对比。
+- Task 9（第一批）：已抽出 shared shell/basic view foundation（`Button`、`ErrorBanner`、`CopyIconButton`、`TokenAddressLineView`、`WalletDialogView`、`WalletDetailsDialogView`、`AppHeaderView`）和 shared swap core foundation（`SwapPanelView`、`TokenAmountField`），EVM 对应基础组件已改成 re-export/thin adapter；已新增 `SolanaShell` 与 `SolanaSwapPage` 基础壳，覆盖 Solana 连接钱包、钱包详情、网络入口和基础 Swap 面板。
 
-下一批从 Task 9（shared UI 抽离 + SolanaShell / Swap UI）开始。Task 9 涉及当前 EVM/BSC UI 大范围抽离，应作为单独批次执行，避免在同一批里做半截 shared UI 迁移。
+下一批继续 Task 9：补齐 shared TokenSelector/ManageTokens、QuoteDetails/Settings/Risk/Chart、TxToast/TradeHistory 的抽离与 Solana adapter 接入，再把 Solana quote、风险、K 线、交易通知和历史串到 shared view。Task 9 涉及当前 EVM/BSC UI 大范围抽离，应继续按子批次执行，避免一次性迁移导致 EVM 回归风险。
 
 ## Plan Review Fixes
 

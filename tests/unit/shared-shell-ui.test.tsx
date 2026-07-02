@@ -1,0 +1,73 @@
+import { fireEvent, render, screen } from '@testing-library/preact';
+import { describe, expect, it, vi } from 'vitest';
+import { WalletDialogView } from '../../src/shared/components/WalletDialogView';
+import { WalletDetailsDialogView } from '../../src/shared/components/WalletDetailsDialogView';
+import { SwapPanelView } from '../../src/shared/components/swap';
+
+describe('shared shell and swap UI views', () => {
+  it('renders wallet options through a chain-neutral view model', () => {
+    const onSelect = vi.fn();
+    render(
+      <WalletDialogView
+        open
+        options={[{ id: 'solana', label: 'Phantom', iconSrc: '/assets/chains/sol.png', detected: true, description: 'Browser wallet' }]}
+        onClose={vi.fn()}
+        onSelect={onSelect}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Phantom/ }));
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 'solana' }));
+  });
+
+  it('renders wallet details without EVM-only hash assumptions', () => {
+    render(
+      <WalletDetailsDialogView
+        open
+        wallet={{
+          walletLabel: 'Phantom',
+          address: '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgZGH',
+          compactAddress: '7xKX...gZGH',
+          networkLabel: 'Solana',
+        }}
+        onClose={vi.fn()}
+        onDisconnect={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Phantom')).toBeTruthy();
+    expect(screen.getByText('7xKX...gZGH')).toBeTruthy();
+    expect(screen.getByText('Solana')).toBeTruthy();
+  });
+
+  it('renders a shared swap panel from neutral token view models', () => {
+    render(
+      <SwapPanelView
+        title="Swap tokens"
+        pay={{
+          label: 'Pay',
+          name: 'pay',
+          amount: '1',
+          token: { id: 'sol', symbol: 'SOL' },
+          onAmount: vi.fn(),
+          onToken: vi.fn(),
+        }}
+        receive={{
+          label: 'Receive',
+          name: 'receive',
+          amount: '100',
+          token: { id: 'usdt', symbol: 'USDT' },
+          onAmount: vi.fn(),
+          onToken: vi.fn(),
+        }}
+        submitText="Swap"
+        onSwitchTokens={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Swap tokens' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /SOL/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /USDT/ })).toBeTruthy();
+  });
+});
