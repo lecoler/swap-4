@@ -11,6 +11,7 @@ import { LoadingInline } from './LoadingInline';
 import { Tooltip } from './Tooltip';
 import { HelpCircleIcon } from './HelpCircleIcon';
 import { t } from '../../../shared/i18n';
+import { SwapTradeDetailsView, type SwapTradeDetailsRowView } from '../../../shared/components/swap';
 
 interface QuoteDetailsProps {
   chainId?: number;
@@ -153,15 +154,6 @@ function hasRouteFiRouteDetails(quoteResult: QuoteResult | undefined, preview: P
   return quoteResult?.sourceId === 'routefi' && Array.isArray(preview?.route?.legs) && preview.route.legs.length > 0;
 }
 
-function RouteDetailsIcon() {
-  return (
-    <svg class="route-details-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <circle cx="11" cy="11" r="6" />
-      <path d="m16 16 4 4" />
-    </svg>
-  );
-}
-
 export function QuoteDetails(props: QuoteDetailsProps) {
   const { preview, tokenIn, tokenOut } = props;
   const [priceSide, setPriceSide] = useState<'in' | 'out'>('out');
@@ -206,124 +198,85 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     props.internalDetails?.raisedSymbol,
   );
   const showRouteDetails = Boolean(props.onOpenRouteDetails && hasRouteFiRouteDetails(props.quoteResult, preview));
+  const detailRows: SwapTradeDetailsRowView[] = [];
+  if (availableText) {
+    detailRows.push({ id: 'available-for-sale', label: t('Available for sale'), value: availableText });
+  }
+  if (raisedText) {
+    detailRows.push({
+      id: 'raised-amount',
+      label: t('Raised amount'),
+      value: saleRaisedText ? `${raisedText} / ${saleRaisedText}` : raisedText,
+    });
+  }
+  if (limitRow) {
+    detailRows.push({ id: 'quote-limit', label: limitRow.label, value: limitRow.value });
+  }
+  const taxRows =
+    internalTaxResult || showHandlerTax ? (
+      <>
+        {internalTaxResult ? (
+          <div class="detail-row">
+            <span>{t('Tax')}</span>
+            <strong class="detail-value handler-tax-value">
+              <TaxPills result={internalTaxResult} />
+            </strong>
+          </div>
+        ) : null}
+        {showHandlerTax ? (
+          <div class="detail-row">
+            <HandlerTaxRateLabel />
+            <strong class={`detail-value handler-tax-value${props.taxDetails?.status === 'failed' ? ' handler-tax-failed' : ''}`}>
+              <TaxPills result={props.taxDetails} loading={props.taxLoading} />
+            </strong>
+          </div>
+        ) : null}
+      </>
+    ) : undefined;
 
   useEffect(() => {
     setPriceSide('out');
   }, [tokenIn?.address, tokenOut?.address]);
 
   return (
-    <section class="quote-details">
-      <div class="detail-list">
-        <div class="detail-row">
-          <span>{t('Price')}</span>
-          <strong class="detail-price-value">
-            <button
-              class="detail-price-button"
-              type="button"
-              aria-label={t('Switch price token')}
-              onClick={() => setPriceSide((side) => (side === 'out' ? 'in' : 'out'))}
-            >
-              <span>{priceToken ? `1 ${priceToken.symbol} = ${priceText}` : '--'}</span>
-            </button>
-            {props.priceRefreshIntervalMs && priceToken ? (
-              <PriceRefreshProgress key={props.priceRefreshKey ?? 0} intervalMs={props.priceRefreshIntervalMs} />
-            ) : null}
-          </strong>
-        </div>
-        <div class="detail-row">
-          <span>{t('Slippage')}</span>
-          <strong class="detail-value">
-            {formatPercentFromBps(props.slippageBps)}
-            {props.slippageAuto ? <span class="detail-auto-mode">{t('(Auto)')}</span> : null}
-            {props.onEditSlippage ? (
-              <button class="detail-edit-button" type="button" aria-label={t('Edit max slippage')} onClick={props.onEditSlippage}>
-                <svg class="detail-edit-icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z" />
-                  <path d="M14 7l3 3" />
-                </svg>
-              </button>
-            ) : null}
-          </strong>
-        </div>
-        <div class={`quote-details-extra${hasExpandedDetails ? ' expanded' : ''}`} aria-hidden={!hasExpandedDetails}>
-          <div class="quote-details-extra-inner">
-            {showProtocolSummary ? (
-              <ProtocolSummary preview={preview} quoteResult={props.quoteResult} />
-            ) : null}
-            {internalTaxResult ? (
-              <div class="detail-row">
-                <span>{t('Tax')}</span>
-                <strong class="detail-value handler-tax-value">
-                  <TaxPills result={internalTaxResult} />
-                </strong>
-              </div>
-            ) : null}
-            {showHandlerTax ? (
-              <div class="detail-row">
-                <HandlerTaxRateLabel />
-                <strong class={`detail-value handler-tax-value${props.taxDetails?.status === 'failed' ? ' handler-tax-failed' : ''}`}>
-                  <TaxPills result={props.taxDetails} loading={props.taxLoading} />
-                </strong>
-              </div>
-            ) : null}
-            {progressPercent !== undefined ? (
-              <div class="internal-progress-row">
-                <div class="detail-row">
-                  <span>{t('Progress')}</span>
-                  <strong>{formatDisplayNumber(progressPercent, 2)}%</strong>
-                </div>
-                <div class="internal-progress-track" aria-hidden="true">
-                  <span style={{ width: `${progressPercent}%` }} />
-                </div>
-              </div>
-            ) : null}
-            {availableText ? (
-              <div class="detail-row">
-                <span>{t('Available for sale')}</span>
-                <strong>{availableText}</strong>
-              </div>
-            ) : null}
-            {raisedText ? (
-              <div class="detail-row">
-                <span>{t('Raised amount')}</span>
-                <strong>{saleRaisedText ? `${raisedText} / ${saleRaisedText}` : raisedText}</strong>
-              </div>
-            ) : null}
-            {limitRow ? (
-              <div class="detail-row">
-                <span>{limitRow.label}</span>
-                <strong>{limitRow.value}</strong>
-              </div>
-            ) : null}
-            {hasTradeDetails ? (
-              <div class="detail-row">
-                <span>{t('Swap path')}</span>
-                <strong class="detail-route-value">
-                  <RoutePath
-                    chainId={props.chainId}
-                    path={preview?.route?.path}
-                    protocols={routePathProtocols}
-                    tokenIn={tokenIn}
-                    tokenOut={tokenOut}
-                    tokens={props.tokens}
-                  />
-                  {showRouteDetails ? (
-                    <button
-                      class="route-details-button"
-                      type="button"
-                      aria-label={t('Details')}
-                      title={t('Details')}
-                      onClick={props.onOpenRouteDetails}
-                    >
-                      <RouteDetailsIcon />
-                    </button>
-                  ) : null}
-                </strong>
-              </div>
-            ) : null}
-          </div>
-        </div>
-      </div>
-    </section>
+    <SwapTradeDetailsView
+      priceText={priceToken ? `1 ${priceToken.symbol} = ${priceText}` : '--'}
+      priceRefresh={
+        props.priceRefreshIntervalMs && priceToken ? (
+          <PriceRefreshProgress key={props.priceRefreshKey ?? 0} intervalMs={props.priceRefreshIntervalMs} />
+        ) : undefined
+      }
+      slippageText={formatPercentFromBps(props.slippageBps)}
+      slippageAuto={props.slippageAuto}
+      expanded={hasExpandedDetails}
+      protocolSummary={showProtocolSummary ? <ProtocolSummary preview={preview} quoteResult={props.quoteResult} /> : undefined}
+      taxRows={taxRows}
+      progress={
+        progressPercent !== undefined
+          ? { label: t('Progress'), text: `${formatDisplayNumber(progressPercent, 2)}%`, percent: progressPercent }
+          : undefined
+      }
+      rows={detailRows}
+      route={
+        hasTradeDetails
+          ? {
+              label: t('Swap path'),
+              content: (
+                <RoutePath
+                  chainId={props.chainId}
+                  path={preview?.route?.path}
+                  protocols={routePathProtocols}
+                  tokenIn={tokenIn}
+                  tokenOut={tokenOut}
+                  tokens={props.tokens}
+                />
+              ),
+              onOpenDetails: showRouteDetails ? props.onOpenRouteDetails : undefined,
+            }
+          : undefined
+      }
+      onSwitchPrice={() => setPriceSide((side) => (side === 'out' ? 'in' : 'out'))}
+      onEditSlippage={props.onEditSlippage}
+    />
   );
 }

@@ -26,8 +26,9 @@
 - Task 9（第二批）：已抽出 shared tx view foundation（`TxToastView`、`TradeHistoryDialogView`、`ExplorerIcon`、`src/shared/tx/**`），shared tx view 使用 `txId/signature` 通用交易标识，不再要求 EVM `0x` hash；EVM `TxToast` 与 `TradeHistoryDialog` 已改成 adapter，负责把 `txHash`、BscScan 链接、链图标和 DEX 图标映射为 shared view model。
 - Task 9（第三批）：已抽出 shared token dialog foundation（`TokenSelectorDialogView`、`ManageTokensDialogView`、`SettingsIcon`），展示层只接收 token row view、地址行/头像 slot、余额文案、导入预览和回调；EVM `TokenSelector` 与 `ManageTokensDialog` 保留筛选、排序、余额读取、EVM 地址校验和 metadata 解析职责，并改成 shared view adapter。
 - Task 9（第四批）：已抽出 shared settings foundation（`SwapSettingsDialogView`、`Tooltip`、`HelpCircleIcon`、`ThemeModeIcons`），设置弹层展示层支持通用交易速度/优先费组选项、滑点、自动滑点、主题切换和可选高级开关；EVM `SwapSettingsDialog` 已改成 adapter，继续把 gas speed、Save Gas、Fast mode 等 EVM 语义作为可选 view model 传入，Solana 后续可只传 slippage/priority fee，不渲染 EVM 专属项。
+- Task 9（第五批）：已抽出 shared trade details foundation（`SwapTradeDetailsView`），价格/滑点/展开详情区/进度/详情行/路线详情按钮进入 shared 展示层；EVM `QuoteDetails` 已改成 adapter，继续保留 QuoteResult、RouteFi route、内部池、Handler tax、价格与 token 单位换算等 EVM 领域职责。
 
-下一批继续 Task 9：补齐 shared QuoteDetails/Risk/Chart 的抽离与 Solana adapter 接入，再把 Solana quote、风险、K 线、交易通知和历史串到 shared view。Task 9 涉及当前 EVM/BSC UI 大范围抽离，应继续按子批次执行，避免一次性迁移导致 EVM 回归风险。
+下一批继续 Task 9：补齐 shared Risk/Chart 的抽离与 Solana adapter 接入，再把 Solana quote、风险、K 线、交易通知和历史串到 shared view。Task 9 涉及当前 EVM/BSC UI 大范围抽离，应继续按子批次执行，避免一次性迁移导致 EVM 回归风险。
 
 ## Plan Review Fixes
 
