@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { VersionedTransaction } from '@solana/web3.js';
+import { PublicKey, SystemProgram, Transaction, TransactionInstruction, TransactionMessage, VersionedTransaction } from '@solana/web3.js';
 import {
   connectSolanaWallet,
   confirmSolanaSignature,
@@ -16,6 +16,22 @@ import {
 import { clearStoredSolanaWalletId, getStoredSolanaWalletId, storeSolanaWalletId } from '../../src/ecosystems/solana/domains/wallet-persistence';
 
 const WALLET_ADDRESS = '11111111111111111111111111111111';
+
+function createVersionedTransaction(): VersionedTransaction {
+  const payer = new PublicKey(WALLET_ADDRESS);
+  const message = new TransactionMessage({
+    payerKey: payer,
+    recentBlockhash: '11111111111111111111111111111111',
+    instructions: [
+      new TransactionInstruction({
+        programId: SystemProgram.programId,
+        keys: [{ pubkey: payer, isSigner: true, isWritable: true }],
+        data: new Uint8Array() as Buffer,
+      }),
+    ],
+  }).compileToV0Message();
+  return new VersionedTransaction(message);
+}
 
 describe('solana wallet runtime', () => {
   it('detects injected Solana providers and keeps a stable preference order', () => {
@@ -107,7 +123,7 @@ describe('solana wallet runtime', () => {
     expect(connection.getSignatureStatuses).toHaveBeenCalledWith(['sig'], { searchTransactionHistory: true });
   });
 
-  it('sends with signAndSendTransaction and confirms the returned signature', async () => {
+  it('uses signAndSendTransaction when raw signing is unavailable', async () => {
     const provider: SolanaWalletProvider = {
       signAndSendTransaction: vi.fn(async () => ({ signature: 'wallet-signature' })),
     };
@@ -120,17 +136,46 @@ describe('solana wallet runtime', () => {
 
     await expect(sendSolanaTransaction(
       provider,
-      {} as VersionedTransaction,
+      new Transaction(),
       connection,
       { commitment: 'confirmed', pollIntervalMs: 0 },
     )).resolves.toBe('wallet-signature');
     expect(connection.sendRawTransaction).not.toHaveBeenCalled();
   });
 
+  it('prefers signTransaction and raw send for versioned transactions', async () => {
+    const transaction = createVersionedTransaction();
+    const signedTransaction = {
+      serialize: () => new Uint8Array([9, 8, 7]),
+    } as unknown as VersionedTransaction;
+    const provider: SolanaWalletProvider = {
+      signAndSendTransaction: vi.fn(async () => {
+        throw new Error('Transaction recentBlockhash required');
+      }),
+      signTransaction: vi.fn(async () => signedTransaction),
+    };
+    const connection = {
+      sendRawTransaction: vi.fn(async () => 'raw-signature'),
+      getSignatureStatuses: vi.fn(async () => ({
+        value: [{ err: null, confirmationStatus: 'confirmed' }],
+      })),
+    };
+
+    await expect(sendSolanaTransaction(
+      provider,
+      transaction,
+      connection,
+      { pollIntervalMs: 0 },
+    )).resolves.toBe('raw-signature');
+    expect(provider.signTransaction).toHaveBeenCalledWith(transaction);
+    expect(provider.signAndSendTransaction).not.toHaveBeenCalled();
+    expect(connection.sendRawTransaction).toHaveBeenCalledWith(new Uint8Array([9, 8, 7]));
+  });
+
   it('falls back to signTransaction and raw send when signAndSendTransaction is unavailable', async () => {
     const signedTransaction = {
       serialize: () => new Uint8Array([1, 2, 3]),
-    } as VersionedTransaction;
+    } as unknown as VersionedTransaction;
     const provider: SolanaWalletProvider = {
       signTransaction: vi.fn(async () => signedTransaction),
     };

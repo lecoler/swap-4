@@ -21,8 +21,7 @@ import {
 import type { SolanaRiskComparison } from '../domains/risk';
 import type { SolanaPriorityLevel, SolanaToken, SolanaTrade } from '../domains/types';
 import {
-  confirmSolanaSignature,
-  normalizeSolanaSignature,
+  sendSolanaTransaction,
   type SolanaWalletProvider,
 } from '../domains/wallet';
 import { createUnwrapSolTransaction, createWrapSolTransaction, isSolanaWrapPair } from '../domains/wrap';
@@ -289,11 +288,11 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
         const transaction = type === 'wrap'
           ? await createWrapSolTransaction(props.connection, props.walletAddress, rawPayAmount)
           : await createUnwrapSolTransaction(props.connection, props.walletAddress);
-        if (!props.provider.signAndSendTransaction) throw new Error('Solana wallet does not support transaction signing');
-        const result = await props.provider.signAndSendTransaction(transaction as never);
-        signature = normalizeSolanaSignature(result);
-        props.onTransaction({ status: 'submitted', title: t('Submitted'), signature, trade: submittedTrade, type });
-        await confirmSolanaSignature(props.connection as never, signature);
+        signature = await sendSolanaTransaction(props.provider, transaction, props.connection as never, {
+          onSubmitted: (submittedSignature) => {
+            props.onTransaction({ status: 'submitted', title: t('Submitted'), signature: submittedSignature, trade: submittedTrade, type });
+          },
+        });
       } else {
         if (!quote?.quoteResponse) throw new Error(t('No quote'));
         signature = await executeSolanaSwap({
@@ -306,13 +305,11 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           hasToken2022: Boolean(payToken.isToken2022 || receiveToken.isToken2022),
           connection: props.connection as never,
           provider: props.provider,
-          sendTransaction: async (provider, transaction, connection) => {
-            if (!provider.signAndSendTransaction) throw new Error('Solana wallet does not support transaction signing');
-            const submittedSignature = normalizeSolanaSignature(await provider.signAndSendTransaction(transaction));
-            props.onTransaction({ status: 'submitted', title: t('Submitted'), signature: submittedSignature, trade: submittedTrade, type });
-            await confirmSolanaSignature(connection, submittedSignature);
-            return submittedSignature;
-          },
+          sendTransaction: (provider, transaction, connection) => sendSolanaTransaction(provider, transaction, connection, {
+            onSubmitted: (submittedSignature) => {
+              props.onTransaction({ status: 'submitted', title: t('Submitted'), signature: submittedSignature, trade: submittedTrade, type });
+            },
+          }),
         });
       }
       props.onTransaction({ status: 'success', title: t('Success'), signature, trade: submittedTrade, type });

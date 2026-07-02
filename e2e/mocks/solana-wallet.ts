@@ -43,8 +43,11 @@ export async function installMockSolanaWallet(page: Page) {
         connect: async () => ({ publicKey }),
         disconnect: async () => undefined,
         signAndSendTransaction: async () => {
+          throw new Error('Transaction recentBlockhash required');
+        },
+        signTransaction: async (transaction: unknown) => {
           sentTransactions.push(signature);
-          return { signature };
+          return transaction;
         },
       };
       Object.defineProperty(window, 'solana', {

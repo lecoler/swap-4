@@ -1,5 +1,7 @@
-import { PublicKey, type Commitment, type VersionedTransaction } from '@solana/web3.js';
+import { PublicKey, VersionedTransaction, type Commitment, type Transaction } from '@solana/web3.js';
 import { isSolanaPublicKey } from './address';
+
+export type SolanaTransactionForSigning = Transaction | VersionedTransaction;
 
 export interface SolanaWalletProvider {
   isPhantom?: boolean;
@@ -9,8 +11,8 @@ export interface SolanaWalletProvider {
   publicKey?: unknown;
   connect?: (options?: { onlyIfTrusted?: boolean }) => Promise<{ publicKey?: unknown } | void>;
   disconnect?: () => Promise<void> | void;
-  signAndSendTransaction?: (transaction: VersionedTransaction) => Promise<string | { signature?: unknown }>;
-  signTransaction?: (transaction: VersionedTransaction) => Promise<VersionedTransaction>;
+  signAndSendTransaction?: (transaction: SolanaTransactionForSigning) => Promise<string | { signature?: unknown }>;
+  signTransaction?: (transaction: SolanaTransactionForSigning) => Promise<SolanaTransactionForSigning>;
   on?: (event: 'connect' | 'disconnect' | 'accountChanged', listener: (...args: unknown[]) => void) => void;
   removeListener?: (event: 'connect' | 'disconnect' | 'accountChanged', listener: (...args: unknown[]) => void) => void;
 }
@@ -234,13 +236,16 @@ export async function confirmSolanaSignature(
 
 export async function sendSolanaTransaction(
   provider: SolanaWalletProvider,
-  transaction: VersionedTransaction,
+  transaction: SolanaTransactionForSigning,
   connection: SolanaSendTransactionConnection,
-  options: ConfirmSolanaSignatureOptions = {},
+  options: ConfirmSolanaSignatureOptions & { onSubmitted?: (signature: string) => void } = {},
 ): Promise<string> {
   let signature: string;
 
-  if (provider.signAndSendTransaction) {
+  if (transaction instanceof VersionedTransaction && provider.signTransaction) {
+    const signed = await provider.signTransaction(transaction);
+    signature = await connection.sendRawTransaction(signed.serialize());
+  } else if (provider.signAndSendTransaction) {
     signature = normalizeSolanaSignature(await provider.signAndSendTransaction(transaction));
   } else if (provider.signTransaction) {
     const signed = await provider.signTransaction(transaction);
@@ -249,6 +254,7 @@ export async function sendSolanaTransaction(
     throw new Error('Solana wallet does not support transaction signing');
   }
 
+  options.onSubmitted?.(signature);
   await confirmSolanaSignature(connection, signature, options);
   return signature;
 }
