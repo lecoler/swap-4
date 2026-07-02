@@ -13,8 +13,8 @@
 | `dist/index.html` | 0.34KB | 静态入口 HTML |
 | `assets/index-*.css` | 12.23KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk；轻量 Swap loading preview、网络未选择真实 Shell 和 shared 网络选择弹层样式进入全局样式 |
 | `assets/index-*.js` | 5.99KB | 运行时能力检测与应用入口；不支持 `BigInt` 时只渲染 `UnsupportedBrowser` |
-| `assets/App-*.js` | 5.72KB | 轻量 App 壳、主题/语言、注入网络探测、全局网络选择配置、NetworkPendingShell、shared 语言选择、shared 网络选择弹层和生态分发；不静态导入 EVM/Solana 业务 runtime、Solana SDK 或 muskcloud Solana endpoint |
-| `assets/EvmShell-*.js` | 29.70KB | EVM 业务壳；确认进入开放 EVM 网络后动态加载，语言选择组件已上移 shared |
+| `assets/App-*.js` | 5.80KB | 轻量 App 壳、主题/语言、注入网络探测、全局网络选择配置、NetworkPendingShell、Solana Shell 加载失败重试态、shared 语言选择、shared 网络选择弹层和生态分发；不静态导入 EVM/Solana 业务 runtime、Solana SDK 或 muskcloud Solana endpoint |
+| `assets/EvmShell-*.js` | 29.69KB | EVM 业务壳；确认进入开放 EVM 网络后动态加载，语言选择组件已上移 shared |
 | `assets/SolanaShell-*.js` | 81.11KB | Solana 业务壳；确认进入 Solana 网络后动态加载，包含 Solana SDK/runtime、muskcloud quote/swap、Solana token/risk/wrap/history 和 Solana adapter，不进入 App 首屏 chunk |
 | `assets/NetworkDialog-*.js` | 0.34KB | EVM 内部切网 wrapper，复用 shared `NetworkSelectionDialog`，展示开放 EVM 项和 Solana 入口 |
 | `assets/evm-viem-*.js` | 88.01KB | viem 运行时 chunk；不进入首屏 App chunk |
@@ -32,7 +32,7 @@
 | `assets/selection-orchestrator-runtime-*.js` | 2.23KB | 选币总事件 runtime，首屏 idle 或选币后按需加载 |
 | `assets/swap-refresh-runtime-*.js` | 2.84KB | `swap-refresh` 高频刷新 runtime，输入金额或 dirty 子任务触发后按需加载；quote registry 仅在 fallback quote refresh 时通过 runtime getter 创建 |
 | `assets/post-tx-refresh-runtime-*.js` | 0.82KB | 交易 hash / receipt 后的余额和可选当前价刷新 runtime，交易后通过 1500ms debounce 按需加载并合并执行 |
-| `assets/zh-CN-*.js` / `assets/zh-TW-*.js` | 8.28KB / 8.27KB | 非英文语言包；英文文案即 key，无 `en-US` 语言包，目标语言在首屏稳定/空闲后按需加载 |
+| `assets/zh-CN-*.js` / `assets/zh-TW-*.js` | 8.48KB / 8.47KB | 非英文语言包；英文文案即 key，无 `en-US` 语言包，目标语言在首屏稳定/空闲后按需加载 |
 | `assets/token-balances-*.js` | 0.52KB | 钱包余额缓存与批量读取调度，按需加载 |
 | `assets/balances-*.js` | 0.84KB | 钱包余额链上读取，按需加载 |
 | `assets/liquidity-transactions-*.js` | 0.72KB | 流动性交易提交入口，按需加载 |
@@ -103,7 +103,7 @@ RPC 明细：
 
 | 项目 | 目标 | 当前状态 |
 | --- | ---: | --- |
-| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 5.72KB gzip，EVM/viem/Solana SDK 已移出首屏 |
+| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 5.80KB gzip，EVM/viem/Solana SDK 已移出首屏 |
 | 初始 CSS | `<= 30KB gzip` | 通过 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
 | 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 14.28KB；SolanaShell 属于独立生态 runtime，按 Solana 网络动态加载 |

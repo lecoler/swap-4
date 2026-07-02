@@ -6,7 +6,7 @@
 2. 能力检测通过后动态加载 `src/app/App.tsx`。
 3. `src/app/layout/AppShell.tsx` 只负责语言、主题、轻量注入网络探测、首屏 loading/提示态和生态分发。
 4. 只有确认可进入 EVM 时，才动态 `import('../../ecosystems/evm/EvmShell')`。
-5. 只有确认可进入 Solana 时，才动态 `import('../../ecosystems/solana/SolanaShell')`；动态导入失败时才回退到 `SolanaUnsupportedState`。
+5. 只有确认可进入 Solana 时，才动态 `import('../../ecosystems/solana/SolanaShell')`；动态导入失败时显示可重试的 Solana 界面加载失败状态，不把 chunk 加载失败误判为钱包或网络不支持。
 
 ## 目录归属
 
@@ -31,4 +31,4 @@
 - 同一脚本还会扫描 `src/app/**`，禁止静态导入 `src/ecosystems/evm/**` 或 `src/ecosystems/solana/**`；仅允许动态加载生态入口。
 - 同一脚本禁止 `@solana/web3.js`、`@solana/spl-token`、`node.muskcloud.club/sol`、`solQuote`、`solSwap`、`getSolanaToken`、Token2022 program id 和 `networks/solana` 进入 `App-*.js`。
 - 同一脚本会扫描源码，禁止 `src/ecosystems/solana/**` import `src/ecosystems/evm/**`，并禁止 `src/shared/components/**`、`src/shared/tx/**`、`src/shared/market/**` import 任一 ecosystem runtime。
-- `scripts/measure-first-screen.mjs` 在无钱包环境下接受 loading preview、DApp 浏览器提示、Solana 不支持或真实 Swap 作为首屏可见状态。
+- `scripts/measure-first-screen.mjs` 在无钱包环境下接受 loading preview、DApp 浏览器提示、Solana 界面加载失败或真实 Swap 作为首屏可见状态。

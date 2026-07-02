@@ -79,7 +79,7 @@ async function runProfile(name, contextOptions) {
     () => {
       const bodyText = document.body.textContent ?? '';
       return (
-        /兑换|兌換|Swap|请用 DApp 浏览器访问|請用 DApp 瀏覽器訪問|Please open with a DApp browser|暂不支持 Solana|暫不支援 Solana|Solana is not supported yet|暂不支持该 EVM 网络|暫不支援該 EVM 網路|Unsupported EVM network/i.test(
+        /兑换|兌換|Swap|请用 DApp 浏览器访问|請用 DApp 瀏覽器訪問|Please open with a DApp browser|Solana 交易界面加载失败|Solana 交易介面載入失敗|Solana interface failed to load|暂不支持该 EVM 网络|暫不支援該 EVM 網路|Unsupported EVM network/i.test(
           bodyText,
         ) || Boolean(document.querySelector('[aria-label="Detecting wallet environment"]'))
       );

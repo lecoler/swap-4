@@ -13,11 +13,9 @@ import { UnsupportedEvmNetworkState } from './UnsupportedEvmNetworkState';
 type AppMode = 'probing' | 'choose' | 'evm' | 'evm-unsupported' | 'solana' | 'none';
 type EvmShellComponent = typeof import('../../ecosystems/evm/EvmShell').EvmShell;
 type SolanaShellComponent = typeof import('../../ecosystems/solana/SolanaShell').SolanaShell;
-type SolanaUnsupportedComponent = typeof import('../../ecosystems/solana/SolanaUnsupportedState').SolanaUnsupportedState;
 
 let evmShellPromise: Promise<EvmShellComponent> | undefined;
 let solanaShellPromise: Promise<SolanaShellComponent> | undefined;
-let solanaFallbackPromise: Promise<SolanaUnsupportedComponent> | undefined;
 
 function loadEvmShell() {
   evmShellPromise ??= import('../../ecosystems/evm/EvmShell').then((module) => module.EvmShell);
@@ -32,13 +30,6 @@ function loadSolanaShell() {
       throw error;
     });
   return solanaShellPromise;
-}
-
-function loadSolanaUnsupportedState() {
-  solanaFallbackPromise ??= import('../../ecosystems/solana/SolanaUnsupportedState').then(
-    (module) => module.SolanaUnsupportedState,
-  );
-  return solanaFallbackPromise;
 }
 
 function resolveMode(result: InjectedNetworkProbeResult): AppMode {
@@ -63,7 +54,8 @@ export function AppShell() {
   const [initialEvmChainId, setInitialEvmChainId] = useState<number>();
   const [EvmShell, setEvmShell] = useState<EvmShellComponent>();
   const [SolanaShell, setSolanaShell] = useState<SolanaShellComponent>();
-  const [SolanaUnsupportedState, setSolanaUnsupportedState] = useState<SolanaUnsupportedComponent>();
+  const [solanaLoadFailed, setSolanaLoadFailed] = useState(false);
+  const [solanaLoadRetryKey, setSolanaLoadRetryKey] = useState(0);
 
   useEffect(() => {
     applyTheme(getStoredTheme());
@@ -118,20 +110,18 @@ export function AppShell() {
   useEffect(() => {
     if (mode !== 'solana') return;
     let active = true;
-    setSolanaUnsupportedState(undefined);
+    setSolanaLoadFailed(false);
     void loadSolanaShell()
       .then((component) => {
         if (active) setSolanaShell(() => component);
       })
       .catch(() => {
-        void loadSolanaUnsupportedState().then((component) => {
-          if (active) setSolanaUnsupportedState(() => component);
-        });
+        if (active) setSolanaLoadFailed(true);
       });
     return () => {
       active = false;
     };
-  }, [mode]);
+  }, [mode, solanaLoadRetryKey]);
 
   const chooseNetwork = (network: SelectableNetwork) => {
     storeNetworkKind(network.networkKind);
@@ -140,8 +130,13 @@ export function AppShell() {
       setMode(isSelectableEvmChainId(network.chainId) ? 'evm' : 'evm-unsupported');
       return;
     }
-    setSolanaUnsupportedState(undefined);
+    setSolanaLoadFailed(false);
     setMode('solana');
+  };
+
+  const retrySolanaLoad = () => {
+    setSolanaLoadFailed(false);
+    setSolanaLoadRetryKey((value) => value + 1);
   };
 
   const changeLocale = (nextLocale: Locale) => {
@@ -160,7 +155,7 @@ export function AppShell() {
   if (mode === 'evm-unsupported') return <UnsupportedEvmNetworkState />;
   if (mode === 'solana') {
     if (SolanaShell) return <SolanaShell onSelectNetwork={chooseNetwork} />;
-    return SolanaUnsupportedState ? <SolanaUnsupportedState /> : <SwapLoadingPreview />;
+    return solanaLoadFailed ? <SolanaLoadFailedState onRetry={retrySolanaLoad} /> : <SwapLoadingPreview />;
   }
   if (mode === 'choose') {
     return <NetworkPendingShell locale={locale} onLocaleChange={changeLocale} onSelectNetwork={chooseNetwork} />;
@@ -188,5 +183,23 @@ export function AppShell() {
       </div>
       <SwapLoadingPreview />
     </main>
+  );
+}
+
+function SolanaLoadFailedState(props: { onRetry: () => void }) {
+  return (
+    <section class="app-probe-shell">
+      <div class="app-network-state">
+        <h1>{t('Solana interface failed to load')}</h1>
+        <p>
+          {t(
+            'This does not mean your wallet is unsupported. Retry loading the Solana interface, then connect a Solana wallet from the wallet button.',
+          )}
+        </p>
+        <button class="button primary" type="button" onClick={props.onRetry}>
+          {t('Retry')}
+        </button>
+      </div>
+    </section>
   );
 }
