@@ -43,11 +43,16 @@ function compactSolanaAddress(address: string): string {
   return `${address.slice(0, 4)}...${address.slice(-4)}`;
 }
 
+function solanaWalletIconSrc(id: SolanaWalletProviderInfo['id']): string {
+  if (id === 'tokenpocket') return '/assets/wallets/tokenpocket.png';
+  return '/assets/fallback/wallet.svg';
+}
+
 function providerToWalletOption(provider: SolanaWalletProviderInfo): WalletOptionView {
   return {
     id: provider.id,
     label: provider.label,
-    iconSrc: '/assets/chains/sol.png',
+    iconSrc: solanaWalletIconSrc(provider.id),
     detected: true,
     description: t('Browser injected wallet'),
   };
@@ -251,9 +256,10 @@ export function SolanaShell(props: SolanaShellProps) {
     wallet.provider.on('disconnect', onDisconnect);
     wallet.provider.on('accountChanged', onAccountChanged);
     return () => {
-      wallet.provider.removeListener?.('connect', onConnect);
-      wallet.provider.removeListener?.('disconnect', onDisconnect);
-      wallet.provider.removeListener?.('accountChanged', onAccountChanged);
+      const removeProviderListener = wallet.provider.removeListener ?? wallet.provider.off;
+      removeProviderListener?.('connect', onConnect);
+      removeProviderListener?.('disconnect', onDisconnect);
+      removeProviderListener?.('accountChanged', onAccountChanged);
     };
   }, [providers, wallet]);
 
