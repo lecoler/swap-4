@@ -6,6 +6,7 @@ import { isSelectableEvmChainId, type SelectableNetwork } from '../../config/net
 import { probeInjectedNetworks, type InjectedNetworkProbeResult } from '../network/injected-network-probe';
 import { storeNetworkKind } from '../network/network-kind-persistence';
 import { AppStateShell } from './AppStateShell';
+import { AppRuntimeLoader } from './AppRuntimeLoader';
 import { DappBrowserRequiredState } from './DappBrowserRequiredState';
 import { NetworkPendingShell } from './NetworkPendingShell';
 import { UnsupportedEvmNetworkState } from './UnsupportedEvmNetworkState';
@@ -189,7 +190,11 @@ function RuntimeLoadingState(props: { locale: Locale; onLocaleChange: (locale: L
       onLocaleChange={props.onLocaleChange}
       busy
       ariaLabel={t('Loading trading interface')}
-    />
+      stateClass="app-runtime-loader-state"
+      showTitle={false}
+    >
+      <AppRuntimeLoader />
+    </AppStateShell>
   );
 }
 

@@ -9,11 +9,16 @@ interface AppStateShellProps {
   locale: Locale;
   busy?: boolean;
   ariaLabel?: string;
+  stateClass?: string;
+  showTitle?: boolean;
   onLocaleChange: (locale: Locale) => void;
   children?: ComponentChildren;
 }
 
 export function AppStateShell(props: AppStateShellProps) {
+  const stateClass = ['app-network-state', props.stateClass].filter(Boolean).join(' ');
+  const showTitle = props.showTitle ?? true;
+
   return (
     <main class="app-shell app-state-shell">
       <header class="topbar" role="banner">
@@ -34,8 +39,8 @@ export function AppStateShell(props: AppStateShellProps) {
         </div>
       </header>
       <section class="app-probe-shell" aria-busy={props.busy ? 'true' : undefined} aria-label={props.ariaLabel}>
-        <div class="app-network-state">
-          <h1>{props.title}</h1>
+        <div class={stateClass}>
+          {showTitle ? <h1>{props.title}</h1> : <span class="sr-only">{props.title}</span>}
           {props.description ? <p>{props.description}</p> : null}
           {props.children}
         </div>

@@ -10,29 +10,29 @@
 
 | 产物 | gzip 体积 | 说明 |
 | --- | ---: | --- |
-| `dist/index.html` | 0.35KB | 静态入口 HTML |
-| `assets/index-*.css` | 11.98KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk；网络未选择真实 Shell、探测状态和 shared 网络选择弹层样式进入全局样式 |
+| `dist/index.html` | 0.34KB | 静态入口 HTML |
+| `assets/index-*.css` | 12.61KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk；网络未选择真实 Shell、探测状态、runtime M loading 动画和 shared 网络选择弹层样式进入全局样式 |
 | `assets/index-*.js` | 7.75KB | 运行时能力检测与应用入口；不支持 `BigInt` 时渲染带品牌 Header 和语言选择的 `UnsupportedBrowser` |
-| `assets/App-*.js` | 4.04KB | 轻量 App 壳、主题/语言、注入网络探测、全局网络选择配置、NetworkPendingShell、App 状态页 Header、Solana Shell 加载失败重试态、shared 语言选择、shared 网络选择弹层和生态分发；不静态导入 EVM/Solana 业务 runtime、Solana SDK 或 muskcloud Solana endpoint |
-| `assets/EvmShell-*.js` | 29.24KB | EVM 业务壳；确认进入开放 EVM 网络后动态加载，语言选择组件已上移 shared |
-| `assets/SolanaShellEntry-*.js` | 9.03KB | Solana runtime 前置入口；只在进入 Solana 网络后加载浏览器端 `Buffer` shim，再继续动态加载真实 SolanaShell，避免 Vite dev externalize Node builtin 导致 UI 打不开 |
+| `assets/App-*.js` | 4.48KB | 轻量 App 壳、主题/语言、注入网络探测、全局网络选择配置、NetworkPendingShell、App 状态页 Header、runtime M loading、Solana Shell 加载失败重试态、shared 语言选择、shared 网络选择弹层和生态分发；不静态导入 EVM/Solana 业务 runtime、Solana SDK 或 muskcloud Solana endpoint |
+| `assets/EvmShell-*.js` | 29.23KB | EVM 业务壳；确认进入开放 EVM 网络后动态加载，语言选择组件已上移 shared |
+| `assets/SolanaShellEntry-*.js` | 9.02KB | Solana runtime 前置入口；只在进入 Solana 网络后加载浏览器端 `Buffer` shim，再继续动态加载真实 SolanaShell，避免 Vite dev externalize Node builtin 导致 UI 打不开 |
 | `assets/SolanaShell-*.js` | 73.88KB | Solana 业务壳；确认进入 Solana 网络后经 SolanaShellEntry 动态加载，包含 Solana SDK/runtime、muskcloud quote/swap、Solana token/risk/wrap/history、GoPlus Solana risk 和 Solana adapter，不进入 App 首屏 chunk |
 | `assets/NetworkDialog-*.js` | 0.34KB | EVM 内部切网 wrapper，复用 shared `NetworkSelectionDialog`，展示开放 EVM 项和 Solana 入口 |
 | `assets/evm-viem-*.js` | 88.01KB | viem 运行时 chunk；不进入首屏 App chunk |
-| `assets/evm-runtime-*.js` | 4.65KB | EVM 钱包恢复、RPC selection、交易历史等 runtime 入口；进入 EVM 后按需加载 |
-| `assets/wallet-client-*.js` | 5.49KB | 钱包 client 与 viem client 构造逻辑，提交交易时按需加载 |
+| `assets/evm-runtime-*.js` | 4.79KB | EVM 钱包恢复、RPC selection、交易历史等 runtime 入口；进入 EVM 后按需加载 |
+| `assets/wallet-client-*.js` | 0.18KB | 钱包 client 与 viem client 构造逻辑，提交交易时按需加载 |
 | `assets/internal-public-client-*.js` | 0.10KB | 内盘 public client 轻量包装，内盘 resolver/source 需要时按需加载 |
 | `assets/transactions-*.js` | 0.69KB | swap 交易提交入口 |
 | `assets/TxToast-*.js` | 0.41KB | EVM tx toast adapter，出现交易通知后按需加载并复用 shared tx view |
-| `assets/TxToastView-*.js` | 0.63KB | shared tx toast view，EVM 和 Solana 通过 txId/explorerUrl view model 复用 |
+| `assets/TxToastView-*.js` | 0.65KB | shared tx toast view，EVM 和 Solana 通过 txId/explorerUrl view model 复用 |
 | `assets/trade-history-runtime-*.js` | 0.34KB | 交易历史读写 runtime，打开历史弹层、清空历史或写入交易记录时按需加载 |
-| `assets/final-quote-*.js` | 0.92KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前或非批量授权预检时动态加载 |
-| `assets/native-wrap-final-quote-*.js` | 0.54KB | Native/Wrapped Native `deposit()` / `withdraw(uint256)` 交易构造，提交时按需加载 |
-| `assets/swap-submit-runtime-*.js` | 2.33KB | Swap 提交编排 runtime，点击/预检提交时按需加载；final quote builder 和 quote registry 已从 SwapPage 静态依赖图移出 |
-| `assets/handler-tax-runtime-*.js` | 2.04KB | Handler tax effect 与 `simulateTokenTaxes` runtime，进入税费检测条件后按需加载；Handler ABI 已按 detect / price / tax / expected-out 拆分 |
-| `assets/selection-orchestrator-runtime-*.js` | 2.23KB | 选币总事件 runtime，首屏 idle 或选币后按需加载 |
-| `assets/swap-refresh-runtime-*.js` | 2.84KB | `swap-refresh` 高频刷新 runtime，输入金额或 dirty 子任务触发后按需加载；quote registry 仅在 fallback quote refresh 时通过 runtime getter 创建 |
-| `assets/post-tx-refresh-runtime-*.js` | 0.82KB | 交易 hash / receipt 后的余额和可选当前价刷新 runtime，交易后通过 1500ms debounce 按需加载并合并执行 |
+| `assets/final-quote-*.js` | 1.01KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前或非批量授权预检时动态加载 |
+| `assets/native-wrap-final-quote-*.js` | 0.61KB | Native/Wrapped Native `deposit()` / `withdraw(uint256)` 交易构造，提交时按需加载 |
+| `assets/swap-submit-runtime-*.js` | 2.40KB | Swap 提交编排 runtime，点击/预检提交时按需加载；final quote builder 和 quote registry 已从 SwapPage 静态依赖图移出 |
+| `assets/handler-tax-runtime-*.js` | 2.11KB | Handler tax effect 与 `simulateTokenTaxes` runtime，进入税费检测条件后按需加载；Handler ABI 已按 detect / price / tax / expected-out 拆分 |
+| `assets/selection-orchestrator-runtime-*.js` | 2.29KB | 选币总事件 runtime，首屏 idle 或选币后按需加载 |
+| `assets/swap-refresh-runtime-*.js` | 2.92KB | `swap-refresh` 高频刷新 runtime，输入金额或 dirty 子任务触发后按需加载；quote registry 仅在 fallback quote refresh 时通过 runtime getter 创建 |
+| `assets/post-tx-refresh-runtime-*.js` | 0.88KB | 交易 hash / receipt 后的余额和可选当前价刷新 runtime，交易后通过 1500ms debounce 按需加载并合并执行 |
 | `assets/zh-CN-*.js` / `assets/zh-TW-*.js` | 8.49KB / 8.48KB | 非英文语言包；英文文案即 key，无 `en-US` 语言包，目标语言在首屏稳定/空闲后按需加载 |
 | `assets/token-balances-*.js` | 0.52KB | 钱包余额缓存与批量读取调度，按需加载 |
 | `assets/balances-*.js` | 0.84KB | 钱包余额链上读取，按需加载 |
@@ -105,7 +105,7 @@ RPC 明细：
 
 | 项目 | 目标 | 当前状态 |
 | --- | ---: | --- |
-| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 5.51KB gzip，EVM/viem/Solana SDK 已移出首屏 |
+| 首屏核心 JS | `<= 150KB gzip` | 通过，当前 App chunk 为 4.48KB gzip，EVM/viem/Solana SDK 已移出首屏 |
 | 初始 CSS | `<= 30KB gzip` | 通过 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
 | 完整异步业务页 | `<= 15KB gzip` | 通过，当前 `LiquidityPage` 为 14.29KB；SolanaShell 属于独立生态 runtime，按 Solana 网络动态加载 |
@@ -123,7 +123,7 @@ RPC 明细：
 - Swap 展示层按 shared view + ecosystem adapter 复用：shared app/core/dialog/tx/chart view 由 EVM 和 Solana adapter 共用，切换网络时复用已缓存的 shared view chunk，只增量加载目标生态 adapter/runtime。
 - Handler ABI 必须按调用路径维护：`handler-detect-abi.ts`、`handler-price-abi.ts`、`handler-tax-expected-out.ts`、`handler-tax-abi.ts`。RouteFi init 只能导入 expected-out 与 tax rules，不能静态导入 `simulateTokenTaxes` runtime。
 - 全局 CSS 入口已拆成 `tokens.css`、`base.css`、`primitives.css`、`components.css`、`utilities.css`；布局、间距、面板、卡片、字段、辅助文本等重复样式优先复用 `src/styles/primitives.css`，route-only 业务样式继续留在对应路由 CSS chunk。
-- 入口先做浏览器能力检测，不支持 `BigInt` 等 Web3 必需能力时不加载主应用，显示带品牌 Header 和语言选择的升级提示；通过后先运行轻量注入网络探测，探测中直接显示极简 Header（品牌、“请选择”、shared 语言选择）和 shared 网络选择弹层，弹层列表底部显示“正在检测钱包环境”与 loading 组件，探测完成前禁止关闭弹层和点击网络项，不再显示高斯模糊 Swap loading preview；同时检测到 EVM 与 Solana 且没有缓存网络偏好时，继续停留在该网络选择态，并在上方默认打开 shared 网络选择弹层。
+- 入口先做浏览器能力检测，不支持 `BigInt` 等 Web3 必需能力时不加载主应用，显示带品牌 Header 和语言选择的升级提示；通过后先运行轻量注入网络探测，探测中直接显示极简 Header（品牌、“请选择”、shared 语言选择）和 shared 网络选择弹层，弹层列表底部显示“正在检测钱包环境”与 loading 组件，探测完成前禁止关闭弹层和点击网络项，不再显示高斯模糊 Swap loading preview；进入 EVM/Solana runtime chunk 的等待态使用主题化 M 字母 SVG loading，并保留 reduced-motion 静态兜底；同时检测到 EVM 与 Solana 且没有缓存网络偏好时，继续停留在该网络选择态，并在上方默认打开 shared 网络选择弹层。
 - 无已保存钱包且无可读注入网络时，首屏显示“请用 DApp 浏览器访问”；探测到未在 `src/config/networks.ts` 开放的 EVM 链时显示“暂不支持该 EVM 网络”，不加载 EVM runtime、不启动 BSC RPC。
 - Token selector、设置、钱包详情、交易历史、K 线、风险详情等弹层按需加载；K 线数据层不进入 `App` chunk。
 - 国际化使用英文展示文案即 key；`en-US` 不维护语言包，`zh-CN` / `zh-TW` 语言包通过 dynamic import 在首屏稳定/空闲后加载，不进入 App 主 chunk。

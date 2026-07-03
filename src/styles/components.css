@@ -4013,6 +4013,152 @@ button:focus-visible:not(:disabled) {
   margin: 0;
 }
 
+.app-runtime-loader-state {
+  max-width: 380px;
+  padding: clamp(24px, 5vw, 36px);
+}
+
+.app-runtime-loader {
+  --m-loader-start: var(--accent);
+  --m-loader-mid: var(--tech-blue);
+  --m-loader-end: var(--accent-2);
+  align-items: center;
+  display: grid;
+  gap: 18px;
+  justify-items: center;
+}
+
+.app-runtime-loader-art {
+  aspect-ratio: 1;
+  display: grid;
+  isolation: isolate;
+  place-items: center;
+  position: relative;
+  width: min(62vw, 236px);
+}
+
+.app-runtime-loader-art::before,
+.app-runtime-loader-art::after {
+  border: 1px solid color-mix(in srgb, var(--accent) 14%, transparent);
+  content: '';
+  inset: 10%;
+  pointer-events: none;
+  position: absolute;
+}
+
+.app-runtime-loader-art::after {
+  border-color: color-mix(in srgb, var(--accent-2) 18%, transparent);
+  inset: 18%;
+}
+
+.app-runtime-loader-svg {
+  display: block;
+  height: 100%;
+  overflow: visible;
+  width: 100%;
+}
+
+.m-loader-shadow,
+.m-loader-base,
+.m-loader-pulse,
+.m-loader-echo {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.m-loader-shadow {
+  opacity: 0.42;
+  stroke: color-mix(in srgb, var(--line) 82%, var(--text));
+  stroke-width: 9;
+}
+
+.m-loader-base {
+  opacity: 0.56;
+  stroke: color-mix(in srgb, var(--accent) 26%, var(--line));
+  stroke-width: 4.4;
+}
+
+.m-loader-pulse {
+  animation: mLoaderRace 1.7s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  filter: drop-shadow(0 0 9px color-mix(in srgb, var(--accent) 46%, transparent));
+  stroke: url('#runtime-m-loader-runner');
+  stroke-dasharray: 118 882;
+  stroke-dashoffset: 0;
+  stroke-width: 5.2;
+}
+
+.m-loader-echo {
+  animation: mLoaderRace 1.7s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  opacity: 0.72;
+  stroke: var(--accent-2);
+  stroke-dasharray: 20 980;
+  stroke-dashoffset: -180;
+  stroke-width: 1.4;
+}
+
+.m-loader-dot {
+  animation: mLoaderDot 1.7s ease-in-out infinite;
+  fill: var(--m-loader-mid);
+  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--tech-blue) 48%, transparent));
+}
+
+.m-loader-dot-2 {
+  animation-delay: 0.18s;
+  fill: var(--m-loader-start);
+}
+
+.m-loader-dot-3 {
+  animation-delay: 0.36s;
+  fill: var(--m-loader-end);
+}
+
+.app-runtime-loader-meter {
+  background: color-mix(in srgb, var(--line) 76%, transparent);
+  height: 2px;
+  overflow: hidden;
+  width: min(48vw, 180px);
+}
+
+.app-runtime-loader-meter span {
+  animation: mLoaderMeter 1.7s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  background: linear-gradient(90deg, var(--m-loader-start), var(--m-loader-mid), var(--m-loader-end));
+  display: block;
+  height: 100%;
+  transform-origin: left center;
+  width: 42%;
+}
+
+@keyframes mLoaderRace {
+  to {
+    stroke-dashoffset: -1000;
+  }
+}
+
+@keyframes mLoaderDot {
+  0%,
+  100% {
+    opacity: 0.44;
+    transform: scale(0.86);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+}
+
+@keyframes mLoaderMeter {
+  0% {
+    transform: translateX(-110%) scaleX(0.72);
+  }
+  55% {
+    transform: translateX(88%) scaleX(1.18);
+  }
+  100% {
+    transform: translateX(250%) scaleX(0.72);
+  }
+}
+
 .network-pending-shell {
   position: relative;
 }
@@ -4218,5 +4364,20 @@ button:focus-visible:not(:disabled) {
     animation: none !important;
     opacity: 0.35;
     transform: none;
+  }
+
+  .m-loader-pulse,
+  .m-loader-echo,
+  .m-loader-dot,
+  .app-runtime-loader-meter span {
+    animation: none !important;
+  }
+
+  .m-loader-pulse {
+    stroke-dasharray: 360 640;
+  }
+
+  .m-loader-echo {
+    opacity: 0.44;
   }
 }
