@@ -11,7 +11,7 @@
 | 产物 | gzip 体积 | 说明 |
 | --- | ---: | --- |
 | `dist/index.html` | 0.35KB | 静态入口 HTML |
-| `assets/index-*.css` | 12.85KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk；网络未选择真实 Shell、探测状态、无外框 runtime M loading 动画、shared 网络选择弹层和 shared 风险对比表样式进入全局样式 |
+| `assets/index-*.css` | 12.90KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk；网络未选择真实 Shell、探测状态、无外框 runtime M loading 动画、shared 网络选择弹层和 shared 风险对比表样式进入全局样式 |
 | `assets/index-*.js` | 7.75KB | 运行时能力检测与应用入口；不支持 `BigInt` 时渲染带品牌 Header 和语言选择的 `UnsupportedBrowser` |
 | `assets/App-*.js` | 4.48KB | 轻量 App 壳、主题/语言、注入网络探测、全局网络选择配置、NetworkPendingShell、App 状态页 Header、runtime M loading、Solana Shell 加载失败重试态、shared 语言选择、shared 网络选择弹层和生态分发；不静态导入 EVM/Solana 业务 runtime、Solana SDK 或 muskcloud Solana endpoint |
 | `assets/EvmShell-*.js` | 29.23KB | EVM 业务壳；确认进入开放 EVM 网络后动态加载，语言选择组件已上移 shared |
@@ -48,7 +48,7 @@
 | `assets/RouteFiAdvancedRouteDialog-*.js` | 1.63KB | RouteFi 高级路线详情弹层，按需加载 |
 | `assets/SwapSettingsDialog-*.js` | 3.43KB | 设置弹层，按需加载 |
 | `assets/TokenRiskDialog-*.js` | 0.84KB | EVM 风险弹层 adapter，按需加载 |
-| `assets/TokenRiskComparisonDialogView-*.js` | 1.83KB | shared 多来源风险对比 view，采用固定检测项 + 右侧来源结果列，EVM GoPlus 与 Solana RugCheck / GoPlus 复用；Solana `tokenSolanaSecurity2` 仅作为 RugCheck fallback，不作为独立来源列；GoPlus / RugCheck 来源图标使用 `public/assets/risk/` 本地静态文件，只随风险弹层引用 |
+| `assets/TokenRiskComparisonDialogView-*.js` | 2.07KB | shared 多来源风险对比 view，采用税率独立表 + 固定检测项 + 右侧来源结果列，EVM GoPlus 与 Solana RugCheck / GoPlus 复用；有买入税/卖出税时先按检测方展示税率，再展示检测项矩阵；Solana `tokenSolanaSecurity2` 仅作为 RugCheck fallback，不作为独立来源列；GoPlus / RugCheck 来源图标使用 `public/assets/risk/` 本地静态文件，只随风险弹层引用 |
 | `assets/goplus-*.js` | 0.39KB | GoPlus 风险客户端，只有非常用 ERC20 且风险 cache miss 时按需加载 |
 | `assets/Tooltip-*.js` | 4.05KB | 统一轻弹层与问号图标，按需加载 |
 | `assets/QuoteDetails-*.js` | 3.59KB | Swap 交易详情，用户输入金额或出现详情数据后按需加载 |

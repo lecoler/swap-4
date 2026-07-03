@@ -21,6 +21,7 @@ export const zhCN: LocaleMessages = {
   "Close risk check": "关闭风险检测",
   "Some contract parameters may change, so these results are for reference only.": "由于部分合约参数可能变化，检测结果仅供参考。",
   "Tax": "税率",
+  "Risk source": "检测方",
   "Checks": "检测项",
   "Refresh": "重新检测",
   "Native token, no ERC20 contract risk.": "原生币，无 ERC20 合约风险。",

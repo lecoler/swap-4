@@ -3,6 +3,53 @@ import { describe, expect, it, vi } from 'vitest';
 import { TokenRiskComparisonDialogView } from '../../src/shared/components/swap';
 
 describe('TokenRiskComparisonDialogView', () => {
+  it('renders source tax rates in a separate tax section', () => {
+    render(
+      <TokenRiskComparisonDialogView
+        open
+        level="medium"
+        label="Attention"
+        sources={[
+          {
+            id: 'goplus',
+            sourceLabel: 'GoPlus',
+            level: 'medium',
+            label: 'Attention',
+            status: 'success',
+            buyTax: '3%',
+            sellTax: '3%',
+            risks: [{ id: 'proxy', level: 'warn', label: '代理合约', value: 'Yes' }],
+          },
+          {
+            id: 'rugcheck',
+            sourceLabel: 'RugCheck',
+            level: 'low',
+            label: 'Low risk',
+            status: 'success',
+            buyTax: '0%',
+            sellTax: '0%',
+            risks: [{ id: 'proxy', level: 'safe', label: '代理合约', value: 'No' }],
+          },
+        ]}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const taxSection = screen.getByText('税率').closest('.risk-tax-section');
+    expect(taxSection).toBeTruthy();
+    expect(within(taxSection as HTMLElement).getByText('检测方')).toBeTruthy();
+    expect(within(taxSection as HTMLElement).getByText('买入税')).toBeTruthy();
+    expect(within(taxSection as HTMLElement).getByText('卖出税')).toBeTruthy();
+    expect(within(taxSection as HTMLElement).getByText('GoPlus')).toBeTruthy();
+    expect(within(taxSection as HTMLElement).getByText('RugCheck')).toBeTruthy();
+    expect(within(taxSection as HTMLElement).getAllByText('3%')).toHaveLength(2);
+    expect(within(taxSection as HTMLElement).getAllByText('0%')).toHaveLength(2);
+
+    const checkSection = screen.getByText('检测项').closest('.risk-check-section');
+    expect(within(checkSection as HTMLElement).queryByText('买入税')).toBeNull();
+    expect(within(checkSection as HTMLElement).queryByText('卖出税')).toBeNull();
+  });
+
   it('renders fixed risk rows with each source result in columns', () => {
     render(
       <TokenRiskComparisonDialogView

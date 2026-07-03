@@ -3023,30 +3023,63 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .risk-tax-table {
-  align-items: center;
-  background: var(--panel-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
   display: grid;
-  font-size: 12px;
-  gap: 0;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  overflow: hidden;
+  gap: 8px;
+  min-width: 0;
 }
 
-.risk-tax-table span,
-.risk-tax-table strong {
+.risk-tax-row {
+  align-items: center;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) minmax(56px, 72px) minmax(56px, 72px);
   min-width: 0;
-  padding: 10px;
+}
+
+.risk-tax-row > span,
+.risk-tax-row > strong {
+  min-width: 0;
+}
+
+.risk-tax-head {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 0 10px 2px;
+}
+
+.risk-tax-body-row {
+  background: var(--panel-2);
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+}
+
+.risk-tax-header-label,
+.risk-tax-value {
   text-align: right;
 }
 
-.risk-tax-table span:first-child,
-.risk-tax-table strong:first-of-type {
-  text-align: left;
+.risk-tax-header-label {
+  align-items: center;
+  display: inline-flex;
+  gap: 4px;
+  justify-content: flex-end;
 }
 
-.risk-tax-table span {
+.risk-tax-source {
+  align-items: center;
+  color: var(--text);
+  display: flex;
+  gap: 8px;
+}
+
+.risk-tax-source > strong,
+.risk-tax-value {
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.risk-tax-help {
   color: var(--muted);
 }
 

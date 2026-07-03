@@ -125,6 +125,57 @@ function addMetricRow(
   });
 }
 
+function hasTaxValue(source: TokenRiskSourceView): boolean {
+  return Boolean(source.buyTax || source.sellTax);
+}
+
+function RiskTaxHeaderLabel(props: { label: string }) {
+  return (
+    <span class="risk-tax-header-label">
+      {props.label}
+      <Tooltip
+        className="risk-tax-help"
+        label={t('Tax rate info')}
+        content={
+          <>
+            <span class="tooltip-line">{t('Calculated by simulated trades')}</span>
+            <span class="tooltip-line">{t('For reference only')}</span>
+          </>
+        }
+      >
+        <HelpCircleIcon />
+      </Tooltip>
+    </span>
+  );
+}
+
+function RiskTaxSection(props: { sources: TokenRiskSourceView[] }) {
+  const taxSources = props.sources.filter(hasTaxValue);
+  if (!taxSources.length) return null;
+  return (
+    <section class="risk-tax-section">
+      <h3>{t('Tax')}</h3>
+      <div class="risk-tax-table" role="table">
+        <div class="risk-tax-row risk-tax-head" role="row">
+          <span role="columnheader">{t('Risk source')}</span>
+          <RiskTaxHeaderLabel label={t('Buy tax')} />
+          <RiskTaxHeaderLabel label={t('Sell tax')} />
+        </div>
+        {taxSources.map((source) => (
+          <div key={source.id} class="risk-tax-row risk-tax-body-row" role="row">
+            <span class="risk-tax-source" role="cell">
+              <RiskSourceBadge source={source} />
+              <strong>{source.sourceLabel}</strong>
+            </span>
+            <strong class="risk-tax-value" role="cell">{source.buyTax ?? t('-')}</strong>
+            <strong class="risk-tax-value" role="cell">{source.sellTax ?? t('-')}</strong>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function buildRiskMatrixRows(sources: TokenRiskSourceView[], fixedRows?: TokenRiskFixedRowView[]): RiskMatrixRow[] {
   if (fixedRows?.length) {
     const sourceItems = new Map<string, Map<string, TokenRiskItemView>>();
@@ -154,8 +205,6 @@ function buildRiskMatrixRows(sources: TokenRiskSourceView[], fixedRows?: TokenRi
   const rows: RiskMatrixRow[] = [];
   const riskRows = new Map<string, RiskMatrixRow>();
 
-  addMetricRow(rows, sources, 'buyTax', t('Buy tax'), (source) => source.buyTax);
-  addMetricRow(rows, sources, 'sellTax', t('Sell tax'), (source) => source.sellTax);
   addMetricRow(rows, sources, 'holders', t('Holders'), (source) => source.totalHolders);
   addMetricRow(rows, sources, 'transferFee', t('Transfer fee'), (source) => source.transferFee?.current);
   addMetricRow(rows, sources, 'nextFee', t('Next fee'), (source) =>
@@ -285,9 +334,12 @@ export function TokenRiskComparisonDialogView(props: TokenRiskComparisonDialogVi
       {props.nativeMessage ? (
         <div class="empty-state">{props.nativeMessage}</div>
       ) : (
-        <section class="risk-check-section">
-          <RiskComparisonMatrix sources={props.sources} fixedRows={props.fixedRows} loading={props.loading} />
-        </section>
+        <>
+          <RiskTaxSection sources={props.sources} />
+          <section class="risk-check-section">
+            <RiskComparisonMatrix sources={props.sources} fixedRows={props.fixedRows} loading={props.loading} />
+          </section>
+        </>
       )}
     </BaseDialog>
   );
