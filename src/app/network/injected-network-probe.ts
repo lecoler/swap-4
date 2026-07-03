@@ -136,8 +136,24 @@ function isSolanaProvider(value: unknown): value is SolanaLiteProvider {
   );
 }
 
+function normalizedSolanaProviderName(provider: SolanaLiteProvider): string {
+  return provider.name?.trim().toLowerCase() ?? '';
+}
+
+function solanaProviderIdFromName(provider: SolanaLiteProvider): string | undefined {
+  const name = normalizedSolanaProviderName(provider);
+  if (name === 'phantom') return 'phantom';
+  if (name === 'backpack') return 'backpack';
+  if (name === 'solflare') return 'solflare';
+  if (name === 'tokenpocket' || name === 'tp wallet') return 'tokenpocket';
+  if (name === 'trust wallet' || name === 'trust') return 'trust';
+  if (name === 'coinbase wallet' || name === 'coinbase') return 'coinbase';
+  if (name === 'bitget wallet' || name === 'bitkeep') return 'bitget';
+  return undefined;
+}
+
 function isTokenPocketProvider(provider: SolanaLiteProvider): boolean {
-  return provider.isTokenPocket || provider.name?.trim().toLowerCase() === 'tokenpocket';
+  return provider.isTokenPocket || solanaProviderIdFromName(provider) === 'tokenpocket';
 }
 
 function isTokenPocketSolanaProvider(value: unknown): value is SolanaLiteProvider {
@@ -145,7 +161,15 @@ function isTokenPocketSolanaProvider(value: unknown): value is SolanaLiteProvide
 }
 
 function solanaProviderLabel(provider: SolanaLiteProvider, fallbackLabel: string): string {
-  if (isTokenPocketProvider(provider)) return 'TokenPocket';
+  const nameId = solanaProviderIdFromName(provider);
+  if (nameId === 'phantom') return 'Phantom';
+  if (nameId === 'backpack') return 'Backpack';
+  if (nameId === 'solflare') return 'Solflare';
+  if (nameId === 'tokenpocket') return 'TokenPocket';
+  if (nameId === 'trust') return 'Trust Wallet';
+  if (nameId === 'coinbase') return 'Coinbase Wallet';
+  if (nameId === 'bitget') return 'Bitget';
+  if (provider.isTokenPocket) return 'TokenPocket';
   if (provider.isPhantom) return 'Phantom';
   if (provider.isBackpack) return 'Backpack';
   if (provider.isSolflare) return 'Solflare';
@@ -155,7 +179,9 @@ function solanaProviderLabel(provider: SolanaLiteProvider, fallbackLabel: string
 }
 
 function firstSolanaProvider(win: Partial<ProbeWindow>): InjectedSolanaNetwork | undefined {
+  const windowSolanaId = win.solana && isSolanaProvider(win.solana) ? solanaProviderIdFromName(win.solana) : undefined;
   const candidates: Array<[string, unknown, string]> = [
+    [windowSolanaId ? `${windowSolanaId}.solana` : 'wallet-standard.solana', windowSolanaId ? win.solana : undefined, solanaProviderLabel(win.solana ?? {}, 'Solana Wallet')],
     ['tokenpocket.solana', isTokenPocketSolanaProvider(win.solana) ? win.solana : undefined, 'TokenPocket'],
     ['phantom.solana', win.phantom?.solana, 'Phantom'],
     ['backpack', win.backpack, 'Backpack'],

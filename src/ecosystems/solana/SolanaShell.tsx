@@ -39,36 +39,71 @@ interface SolanaShellProps {
 
 const SOLANA_NAV_ROUTES = [NAV_ROUTES[0]];
 
-const SOLANA_WALLET_CATALOG: Array<Pick<SolanaWalletProviderInfo, 'id' | 'label'>> = [
-  { id: 'phantom', label: 'Phantom' },
-  { id: 'backpack', label: 'Backpack' },
-  { id: 'solflare', label: 'Solflare' },
-  { id: 'tokenpocket', label: 'TokenPocket' },
-  { id: 'trust', label: 'Trust Wallet' },
-  { id: 'coinbase', label: 'Coinbase Wallet' },
-  { id: 'bitget', label: 'Bitget' },
-  { id: 'injected', label: 'Solana Wallet' },
+const SOLANA_WALLET_CATALOG: Array<Pick<SolanaWalletProviderInfo, 'id' | 'label'> & { descriptionKey: string; iconSrc: string }> = [
+  {
+    id: 'phantom',
+    label: 'Phantom',
+    iconSrc: '/assets/wallets/solana/phantom.svg',
+    descriptionKey: 'Phantom Solana wallet provider',
+  },
+  {
+    id: 'backpack',
+    label: 'Backpack',
+    iconSrc: '/assets/wallets/solana/backpack.png',
+    descriptionKey: 'Backpack multichain wallet',
+  },
+  {
+    id: 'solflare',
+    label: 'Solflare',
+    iconSrc: '/assets/wallets/solana/solflare.svg',
+    descriptionKey: 'Solflare Solana wallet',
+  },
+  {
+    id: 'tokenpocket',
+    label: 'TokenPocket',
+    iconSrc: '/assets/wallets/solana/tokenpocket.svg',
+    descriptionKey: 'TokenPocket Solana wallet',
+  },
+  {
+    id: 'trust',
+    label: 'Trust Wallet',
+    iconSrc: '/assets/wallets/solana/trust.svg',
+    descriptionKey: 'Trust Wallet Solana connection',
+  },
+  {
+    id: 'coinbase',
+    label: 'Coinbase Wallet',
+    iconSrc: '/assets/wallets/solana/coinbase.svg',
+    descriptionKey: 'Coinbase Wallet Standard provider',
+  },
+  {
+    id: 'bitget',
+    label: 'Bitget',
+    iconSrc: '/assets/wallets/solana/bitget.svg',
+    descriptionKey: 'Bitget Wallet Solana provider',
+  },
+  {
+    id: 'injected',
+    label: 'Solana Wallet',
+    iconSrc: '/assets/wallets/injected.svg',
+    descriptionKey: 'Generic Solana injected provider',
+  },
 ];
 
 function compactSolanaAddress(address: string): string {
   return `${address.slice(0, 4)}...${address.slice(-4)}`;
 }
 
-function solanaWalletIconSrc(id: SolanaWalletProviderInfo['id']): string {
-  if (id === 'tokenpocket') return '/assets/wallets/tokenpocket.png';
-  return '/assets/fallback/wallet.svg';
-}
-
 function solanaWalletCatalogOption(
-  wallet: Pick<SolanaWalletProviderInfo, 'id' | 'label'>,
+  item: Pick<SolanaWalletProviderInfo, 'id' | 'label'> & { descriptionKey: string; iconSrc: string },
   provider?: SolanaWalletProviderInfo,
 ): WalletOptionView {
   return {
-    id: wallet.id,
-    label: provider?.label ?? wallet.label,
-    iconSrc: solanaWalletIconSrc(wallet.id),
+    id: item.id,
+    label: provider?.label ?? item.label,
+    iconSrc: item.iconSrc,
     detected: Boolean(provider),
-    description: t('Browser injected wallet'),
+    description: t(item.descriptionKey),
   };
 }
 

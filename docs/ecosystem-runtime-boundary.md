@@ -21,7 +21,7 @@
 - 探测期间渲染 `NetworkPendingShell`，在选择网络弹层列表底部显示“正在检测钱包环境”与 loading 组件；探测完成前弹层不可关闭、网络项不可点击，不再使用 `SwapLoadingPreview` 的高斯模糊 loading 卡片。
 - 同时检测到 EVM 与 Solana 且没有缓存网络偏好时，渲染 `NetworkPendingShell`：Header 只保留品牌、“请选择”网络按钮和复用 shared `SelectControl` 的语言入口，Swap 卡片整卡低强度高斯模糊且禁用，“选择网络”弹层默认打开并可从 Header 重新打开。
 - 无已保存 EVM 钱包且无可读注入网络时，渲染“请用 DApp 浏览器访问”。
-- Solana 注入只检测 `window.solana?.name === 'TokenPocket'` / `window.solana?.isTokenPocket`、`window.phantom?.solana`、`window.backpack`、`window.solflare`、`window.trustwallet?.solana`、`window.coinbaseSolana`、`window.bitkeep?.solana`、`window.solana` 等对象，不连接、不请求账户；TokenPocket 的 Solana 注入按官方 wallet-standard `name` 或旧 `isTokenPocket` 标记优先识别，再处理 Phantom 兼容标记，避免 TokenPocket 的 Phantom-compatible provider 被展示成 Phantom。
+- Solana 注入只读取 provider 公开属性，不连接、不请求账户；识别顺序先看 `window.solana.name` / Wallet Standard 名称，再看官方或既有兼容 namespace：`window.phantom?.solana`、`window.backpack`、`window.solflare`、`window.trustwallet?.solana`、`window.coinbaseSolana`、`window.bitkeep?.solana`、`window.solana`。TokenPocket 按官方 Wallet Standard `name: "TokenPocket"` / `"TP Wallet"` 或旧 `isTokenPocket` 标记优先识别，再处理 Phantom 兼容标记，避免 TokenPocket 的 Phantom-compatible provider 被展示成 Phantom。最新钱包依据见 `docs/solana-wallet-provider-compatibility.md`。
 - EVM 注入只读取公开 `chainId` 或无授权 `eth_chainId`，不请求账户。
 - 当前全局网络选择配置只开放 BSC EVM 和 Solana 类型入口；EVM 内部网络弹层可切到 Solana，Solana Header 可切回 BSC/EVM。App 层只能动态加载 `SolanaShellEntry`，不得静态导入 `@solana/web3.js`、`@solana/spl-token`、muskcloud Solana endpoint 或 Buffer/polyfill。`Buffer` shim 只能留在 Solana runtime chunk，避免 Vite dev 把 Node builtin externalize 后导致 Solana UI 加载失败。探测到未在全局配置开放的 EVM 链时，App 层显示“暂不支持该 EVM 网络”，不加载 EVM runtime，也不启动 BSC RPC。
 

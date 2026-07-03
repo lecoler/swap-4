@@ -122,6 +122,26 @@ describe('solana wallet runtime', () => {
     expect(getSolanaProviderLabel(tokenPocket, 'window.solana')).toBe('TokenPocket');
   });
 
+  it('detects supported wallets from wallet-standard names on window.solana', () => {
+    const wallets = [
+      ['Phantom', 'phantom', 'Phantom', 'phantom.solana'],
+      ['Backpack', 'backpack', 'Backpack', 'backpack.solana'],
+      ['Solflare', 'solflare', 'Solflare', 'solflare.solana'],
+      ['Trust Wallet', 'trust', 'Trust Wallet', 'trust.solana'],
+      ['Coinbase Wallet', 'coinbase', 'Coinbase Wallet', 'coinbase.solana'],
+      ['Bitget Wallet', 'bitget', 'Bitget', 'bitget.solana'],
+    ] as const;
+
+    for (const [name, id, label, source] of wallets) {
+      const provider = { name, connect: vi.fn() } as SolanaWalletProvider;
+      const providers = detectSolanaProviders({ solana: provider });
+      expect(providers).toHaveLength(1);
+      expect(providers[0]).toMatchObject({ id, label, source });
+      expect(getInjectedSolanaProvider({ solana: provider })).toBe(provider);
+      expect(getSolanaProviderLabel(provider, 'window.solana')).toBe(label);
+    }
+  });
+
   it('connects and normalizes the wallet public key', async () => {
     const providerInfo = {
       id: 'phantom' as const,
@@ -156,6 +176,25 @@ describe('solana wallet runtime', () => {
 
     expect(connected.address).toBe(WALLET_ADDRESS);
     expect(connected.providerLabel).toBe('TokenPocket');
+  });
+
+  it('connects wallet-standard accounts from connect results', async () => {
+    const providerInfo = {
+      id: 'bitget' as const,
+      label: 'Bitget',
+      source: 'bitget.solana',
+      priority: 70,
+      provider: {
+        connect: vi.fn(async () => ({
+          accounts: [{ address: WALLET_ADDRESS }],
+        })),
+      } as SolanaWalletProvider,
+    };
+
+    const connected = await connectSolanaWallet(providerInfo);
+
+    expect(connected.address).toBe(WALLET_ADDRESS);
+    expect(connected.providerLabel).toBe('Bitget');
   });
 
   it('supports wallet providers that expose off for listener cleanup', () => {
@@ -198,6 +237,26 @@ describe('solana wallet runtime', () => {
     expect(restored?.address).toBe(WALLET_ADDRESS);
   });
 
+  it('restores trusted wallet-standard accounts without an interactive prompt', async () => {
+    const provider = {
+      name: 'Bitget Wallet',
+      connect: vi.fn(async (_options?: { onlyIfTrusted?: boolean }) => ({
+        accounts: [{ address: WALLET_ADDRESS }],
+      })),
+    } as SolanaWalletProvider;
+
+    const restored = await restoreSolanaWallet({
+      id: 'bitget',
+      label: 'Bitget',
+      source: 'bitget.solana',
+      priority: 70,
+      provider,
+    });
+
+    expect(provider.connect).toHaveBeenCalledWith({ onlyIfTrusted: true });
+    expect(restored?.address).toBe(WALLET_ADDRESS);
+  });
+
   it('disconnects through the injected provider when available', async () => {
     const provider: SolanaWalletProvider = { disconnect: vi.fn(async () => undefined) };
     await expect(disconnectSolanaWallet(provider)).resolves.toBeUndefined();
@@ -213,7 +272,9 @@ describe('solana wallet runtime', () => {
   it('normalizes wallet signatures from common return shapes', () => {
     expect(normalizeSolanaSignature('abc')).toBe('abc');
     expect(normalizeSolanaSignature({ signature: 'def' })).toBe('def');
-    expect(() => normalizeSolanaSignature({ signature: new Uint8Array([1]) })).toThrow(/valid transaction signature/);
+    expect(normalizeSolanaSignature(new Uint8Array([1]))).toBe('2');
+    expect(normalizeSolanaSignature({ signature: new Uint8Array([0, 1]) })).toBe('12');
+    expect(normalizeSolanaSignature([{ signature: new Uint8Array([2]) }])).toBe('3');
   });
 
   it('confirms signatures through status polling without pairing a fresh blockhash', async () => {
@@ -247,6 +308,26 @@ describe('solana wallet runtime', () => {
     expect(connection.sendRawTransaction).not.toHaveBeenCalled();
   });
 
+  it('normalizes wallet-standard signAndSendTransaction signatures', async () => {
+    const provider: SolanaWalletProvider = {
+      signAndSendTransaction: vi.fn(async () => [{ signature: new Uint8Array([1]) }]),
+    };
+    const connection = {
+      sendRawTransaction: vi.fn(),
+      getSignatureStatuses: vi.fn(async () => ({
+        value: [{ err: null, confirmationStatus: 'confirmed' }],
+      })),
+    };
+
+    await expect(sendSolanaTransaction(
+      provider,
+      new Transaction(),
+      connection,
+      { pollIntervalMs: 0 },
+    )).resolves.toBe('2');
+    expect(connection.sendRawTransaction).not.toHaveBeenCalled();
+  });
+
   it('prefers signTransaction and raw send for versioned transactions', async () => {
     const transaction = createVersionedTransaction();
     const signedTransaction = {
@@ -273,6 +354,26 @@ describe('solana wallet runtime', () => {
     )).resolves.toBe('raw-signature');
     expect(provider.signTransaction).toHaveBeenCalledWith(transaction);
     expect(provider.signAndSendTransaction).not.toHaveBeenCalled();
+    expect(connection.sendRawTransaction).toHaveBeenCalledWith(new Uint8Array([9, 8, 7]));
+  });
+
+  it('sends wallet-standard signed transaction bytes', async () => {
+    const provider: SolanaWalletProvider = {
+      signTransaction: vi.fn(async () => [{ signedTransaction: new Uint8Array([9, 8, 7]) }]),
+    };
+    const connection = {
+      sendRawTransaction: vi.fn(async () => 'wallet-standard-signature'),
+      getSignatureStatuses: vi.fn(async () => ({
+        value: [{ err: null, confirmationStatus: 'confirmed' }],
+      })),
+    };
+
+    await expect(sendSolanaTransaction(
+      provider,
+      createVersionedTransaction(),
+      connection,
+      { pollIntervalMs: 0 },
+    )).resolves.toBe('wallet-standard-signature');
     expect(connection.sendRawTransaction).toHaveBeenCalledWith(new Uint8Array([9, 8, 7]));
   });
 

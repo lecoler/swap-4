@@ -13,7 +13,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `archive/completed/2026-07-03-w-solana-wallet-compatibility.md` | 已执行完成 | Solana 钱包兼容扩展已覆盖 3.0 支持的 Solflare、Phantom、TokenPocket、Trust Wallet、Coinbase Wallet、Bitget，并保留 4.0 的 Backpack 和 generic injected；连接弹窗固定展示支持清单，未检测的钱包不可点击。 |
+| `archive/completed/2026-07-03-w-solana-wallet-compatibility.md` | 已执行完成 | Solana 钱包兼容扩展已覆盖 3.0 支持的 Solflare、Phantom、TokenPocket、Trust Wallet、Coinbase Wallet、Bitget，并保留 4.0 的 Backpack 和 generic injected；最新官方 provider 依据、logo 来源和 Wallet Standard 兼容口径见 `docs/solana-wallet-provider-compatibility.md`。 |
 | `archive/completed/2026-07-01-w-solana-swap-integration.md` | 已执行完成 | Solana Swap v1 已接入真实 SolanaShell；Solana 钱包、代币选择、余额、muskcloud quote/swap、SOL/wSOL wrap/unwrap、RugCheck 风险检测（`tokenSolanaSecurity2` 仅作为 RugCheck fallback）、GeckoTerminal K 线、交易通知和历史记录已落地；EVM/BSC Swap 相关 UI 抽到 shared view 并由 EVM/Solana adapter 复用，首屏 App chunk 仍不包含 Solana SDK 与 Solana endpoint。 |
 | `archive/completed/2026-07-02-w-network-selection-real-shell.md` | 已执行完成 | 网络选择首屏已改为极简 Header（品牌、“请选择”、语言）+ Swap 整卡高斯模糊；shared `NetworkSelectionDialog` 已供 App pending 与 EVM 内部切网复用，弹层默认显示、可关闭并可通过 Header 网络按钮重新打开。 |
 | `archive/completed/2026-06-30-w-geckoterminal-kline-rework.md` | 已执行完成 | Swap K 线保持弹层按需加载，数据源改为 GeckoTerminal-only；池子仅由当前选择的两个 token 地址发现，OHLCV 使用 GeckoTerminal，未找到池子时显示“暂未找到该交易对池子”，并移除旧 K 线代理与后端配置。 |

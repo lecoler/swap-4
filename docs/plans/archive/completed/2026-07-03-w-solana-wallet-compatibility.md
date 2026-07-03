@@ -4,6 +4,8 @@
 
 **Goal:** 让 4.0 的 Solana Swap 在不引入新钱包 UI/adapter 依赖的前提下，覆盖 3.0 已配置的 Solflare、Phantom、TokenPocket、Trust Wallet、Coinbase Wallet、Bitget，并保留 4.0 现有 Backpack 与 generic injected 支持。
 
+**2026-07-03 补充：** 后续已按各钱包最新官方文档复核 provider 识别，当前实现以 Wallet Standard/provider `name` 优先，TokenPocket 使用 `name: "TokenPocket"` / `"TP Wallet"` 优先于 Phantom-compatible flag；最新依据和 logo 来源见 `docs/solana-wallet-provider-compatibility.md`。
+
 **Architecture:** 继续使用 4.0 当前 `src/ecosystems/solana/domains/wallet.ts` 的轻量注入 provider 抽象，而不是迁移 3.0 的 `@jup-ag/wallet-adapter` / `@solana/wallet-adapter-wallets`。新增一个显式 Solana wallet provider registry，集中描述 namespace、flag、label、priority、icon 和 public key 兼容逻辑；App 层网络探测只做只读注入检测，不连接、不请求账户，继续遵守首屏 runtime 边界。
 
 **Tech Stack:** Preact、TypeScript、Vite、Vitest、Playwright、`@solana/web3.js`、现有 shared wallet dialog / Solana runtime。

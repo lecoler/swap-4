@@ -90,4 +90,30 @@ describe('injected network probe', () => {
       source: 'tokenpocket.solana',
     });
   });
+
+  it('detects supported Solana wallets from wallet-standard names', async () => {
+    const wallets = [
+      ['Phantom', 'Phantom', 'phantom.solana'],
+      ['Backpack', 'Backpack', 'backpack.solana'],
+      ['Solflare', 'Solflare', 'solflare.solana'],
+      ['Trust Wallet', 'Trust Wallet', 'trust.solana'],
+      ['Coinbase Wallet', 'Coinbase Wallet', 'coinbase.solana'],
+      ['Bitget Wallet', 'Bitget', 'bitget.solana'],
+    ] as const;
+
+    for (const [name, providerLabel, source] of wallets) {
+      const result = await probeInjectedNetworks({
+        setTimeout,
+        clearTimeout,
+        solana: { name, connect: () => undefined },
+      } as unknown as Window, storage());
+
+      expect(result.solana).toMatchObject({
+        kind: 'solana',
+        detected: true,
+        providerLabel,
+        source,
+      });
+    }
+  });
 });
