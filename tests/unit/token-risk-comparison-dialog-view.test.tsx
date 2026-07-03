@@ -37,6 +37,7 @@ describe('TokenRiskComparisonDialogView', () => {
     expect(within(table).getByLabelText('GoPlus')).toBeTruthy();
     expect(within(table).getByLabelText('RugCheck')).toBeTruthy();
     expect(within(table).getByLabelText('GoPlus').querySelector('img')?.getAttribute('src')).toContain('data:image/png;base64');
+    expect(within(table).getByLabelText('RugCheck').querySelector('img')?.getAttribute('src')).toBe('https://rugcheck.xyz/favicon.jpg');
 
     const row = screen.getByText('代理合约').closest('.risk-check-matrix-row');
     expect(row).toBeTruthy();

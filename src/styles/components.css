@@ -3102,7 +3102,8 @@ html[data-theme='dark'] .explorer-link-icon {
   padding: 0 4px;
 }
 
-.risk-check-source-badge-goplus {
+.risk-check-source-badge-goplus,
+.risk-check-source-badge-rugcheck {
   background: transparent;
   border-color: transparent;
   padding: 0;
@@ -3114,12 +3115,6 @@ html[data-theme='dark'] .explorer-link-icon {
   height: 20px;
   object-fit: cover;
   width: 20px;
-}
-
-.risk-check-source-badge-rugcheck {
-  background: #111827;
-  border-color: #111827;
-  color: #ffffff;
 }
 
 .risk-check-source-badge-tokenSolanaSecurity2 {

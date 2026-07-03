@@ -8,6 +8,8 @@ import { RiskIndicatorView, type SwapRiskLevel } from './RiskIndicatorView';
 
 const GOPLUS_ICON_SRC = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAABQCAMAAAC5zwKfAAAAt1BMVEUA5nj///8A5nUA5XIQ6IH3/vsL534F5noB5nkh6Yme9sv7//3P+ubB+d8I53yS9MWU9cZQ7qMu6pDt/fU87Jg165Tx/vjX++ps8LEZ6YUA6npi76xg76ta76go6o0A6HhD7JoU6IP0/vng/O/K+uNW7qYA7nzq/fTn/PLk/PHH+uG4+Nmy99av99Sn9tCN9MJx8bTT++i7+NuE87518bVI7Z4A5G29+dya9cp/8rtK7aAA8X548bjMdOtiAAACsklEQVRYw+2Y2XKqQBCGpxsQRgUji4IaxC0a9ySa7eT9n+vMDJAg5alimVOVCz+rFC/8/Hu6basgCQaRh5CNiVQeJDgG48y1pFhGUvBA1tENcvXKqVp+L2RaDfa4cePGfwZRrm9CaWBI9CmHft9UJQpfNwAwkXd+yusWQGsoCpY9eCWHUFj2OZoDtLpRREvFIN7oo/PevODujBhuWloLWESt91E8ohL4u/ZKgxzaSEF7DSkHLKqzfNOBK8wmiHTfW/JvcpzVEQv6vN1VHbS4waKebbKwkW0XbDTeP8FVtJMVN0t0WUUs6HMf00Dz/d0PnaNtZeawVXQO0W6D4MmnaiOL9XMmL/P2Ri3oozvg9HxVJ//EYn5SDOsUx/Mk/fbRE/1t28mBG3qWCkL1AIxHN/ZNws/RcDhiDDndCgHDFR8P3+DXjfMWLphjaaE+AsYzReZTXyDHsbxQ3QPDF+4D5JhX2IBBn0+Mq7CA3dxm0EyPlIfyvdQXFZvCsjZj3rYfFCsIPWCYKrLxWfGsi0lD5bAxVpBUwBU9sVjAhcPHEVO4TYKwz2LVw/4u2eYlT7+M7N9JvaasxYp4aies389Iao3NYprb1stdUF6oNn8Gu9OCnLJd3mjci0MMeXXWi5Y3bkoLkYr1f9KF3d32plqCiNsblT7HhtgIzmfyQTVa3McclsB4U0pHtEXEvpu+T1GGvEmzBimL5WvC+GlhLvuSC0MsHTHYA2d6CnXMQh0upFhhaa9BMD+6YaCm0HeNB9cr/U/NIMZ5a3ZSnsXcNBVSxbhow3UcF0klI/16hCu0hlWXD1puZwl5pr5OKoOq5+9mkKG3j7ivhlIPQi/qpkR2gKQmF5ufX9+4caM+Y/LLGSTPsjDG8T1xQ5bwT/L6IMs3/i59IC9fGtKo3Q/j8m7x752/v2PrMO27n9vnAAAAAElFTkSuQmCC';
 
+const RUGCHECK_ICON_SRC = 'https://rugcheck.xyz/favicon.jpg';
+
 export interface TokenRiskItemView {
   id: string;
   rowKey?: string;
@@ -71,13 +73,13 @@ interface RiskMatrixRow {
 }
 
 function sourceShortLabel(label: string): string {
-  if (/rugcheck/i.test(label)) return 'R';
   if (/tokenSolanaSecurity2/i.test(label)) return 'T2';
   return label.slice(0, 2).toUpperCase();
 }
 
 function sourceIconSrc(label: string): string | undefined {
   if (/goplus/i.test(label)) return GOPLUS_ICON_SRC;
+  if (/rugcheck/i.test(label)) return RUGCHECK_ICON_SRC;
   return undefined;
 }
 
