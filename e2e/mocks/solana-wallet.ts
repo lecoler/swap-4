@@ -63,6 +63,29 @@ export async function installMockSolanaWallet(page: Page) {
   );
 }
 
+export async function installMockSolanaWallets(page: Page) {
+  await installMockSolanaWallet(page);
+  await page.addInitScript(({ address }) => {
+    const publicKey = {
+      toBase58: () => address,
+      toString: () => address,
+      toBytes: () => new Uint8Array(32),
+    };
+    Object.defineProperty(window, 'trustwallet', {
+      value: { solana: { isTrust: true, publicKey, connect: async () => ({ publicKey }) } },
+      configurable: true,
+    });
+    Object.defineProperty(window, 'coinbaseSolana', {
+      value: { publicKey, connect: async () => ({ publicKey }) },
+      configurable: true,
+    });
+    Object.defineProperty(window, 'bitkeep', {
+      value: { solana: { isBitKeep: true, publicKey, connect: async () => ({ publicKey }) } },
+      configurable: true,
+    });
+  }, { address: MOCK_SOLANA_ADDRESS });
+}
+
 function rpcResponse(id: number | string | undefined, result: unknown) {
   return {
     jsonrpc: '2.0',

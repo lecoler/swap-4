@@ -4,7 +4,7 @@ import {
   MOCK_SOLANA_SIGNATURE,
   USDT_MINT,
   getMockSolanaTransactions,
-  installMockSolanaWallet,
+  installMockSolanaWallets,
   mockSolanaSwapApis,
 } from './mocks/solana-wallet';
 
@@ -14,7 +14,7 @@ test('solana swap reuses the shared swap UI and completes a mocked transaction',
   const quoteUrls: string[] = [];
   const geckoUrls: string[] = [];
 
-  await installMockSolanaWallet(page);
+  await installMockSolanaWallets(page);
   await mockSolanaSwapApis(page);
   page.on('request', (request) => {
     const url = request.url();
@@ -27,7 +27,12 @@ test('solana swap reuses the shared swap UI and completes a mocked transaction',
   await expect(page.getByRole('heading', { name: 'Swap tokens' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Select network' })).toContainText('Solana');
   await page.getByRole('button', { name: 'Connect Wallet', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Connect Wallet' }).getByRole('button', { name: /Phantom/ }).click();
+  const connectDialog = page.getByRole('dialog', { name: 'Connect Wallet' });
+  await expect(connectDialog.getByRole('button', { name: /Phantom/ })).toBeVisible();
+  await expect(connectDialog.getByRole('button', { name: /Trust Wallet/ })).toBeVisible();
+  await expect(connectDialog.getByRole('button', { name: /Coinbase Wallet/ })).toBeVisible();
+  await expect(connectDialog.getByRole('button', { name: /Bitget/ })).toBeVisible();
+  await connectDialog.getByRole('button', { name: /Phantom/ }).click();
   await expect(page.getByRole('button', { name: /7xKX/ })).toBeVisible();
 
   await page.getByRole('button', { name: /7xKX/ }).click();
@@ -50,9 +55,8 @@ test('solana swap reuses the shared swap UI and completes a mocked transaction',
   await expect(riskButton).toBeVisible();
   await riskButton.click();
   const riskDialog = page.getByRole('dialog', { name: 'Risk Check' });
-  await expect(riskDialog).toContainText('RugCheck');
-  await expect(riskDialog).toContainText('GoPlus');
-  await expect(riskDialog).toContainText('tokenSolanaSecurity2');
+  await expect(riskDialog.getByRole('columnheader', { name: 'RugCheck' })).toBeVisible();
+  await expect(riskDialog.getByRole('columnheader', { name: 'GoPlus' })).toBeVisible();
   await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Settings' }).click();
