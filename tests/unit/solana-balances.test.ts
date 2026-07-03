@@ -9,6 +9,14 @@ const usdt: SolanaToken = { id: USDT_MINT, mint: USDT_MINT, symbol: 'USDT', name
 const usdc: SolanaToken = { id: USDC_MINT, mint: USDC_MINT, symbol: 'USDC', name: 'USD Coin', decimals: 6 };
 const sol: SolanaToken = { id: SOL_NATIVE_TOKEN_ID, mint: SOL_NATIVE_TOKEN_ID, symbol: 'SOL', name: 'Solana', decimals: 9, isNative: true };
 const wsol: SolanaToken = { id: WSOL_MINT, mint: WSOL_MINT, symbol: 'WSOL', name: 'Wrapped SOL', decimals: 9 };
+const token2022: SolanaToken = {
+  id: 'TokenzQdBNbLqP5VEhdkAS6EPF6ot6S48x7Y9F6o2022',
+  mint: 'TokenzQdBNbLqP5VEhdkAS6EPF6ot6S48x7Y9F6o2022',
+  symbol: 'T22',
+  name: 'Token 2022',
+  decimals: 6,
+  isToken2022: true,
+};
 
 function parsedTokenAccount(mint: string, amount: string, decimals: number) {
   return {
@@ -38,12 +46,14 @@ describe('solana balances', () => {
     expect(balances[WSOL_MINT]).toBeUndefined();
   });
 
-  it('reads SPL balances and skips native SOL for token account scans', async () => {
+  it('reads SPL balances and skips native SOL and Token2022 scans when not needed', async () => {
     const connection = {
       getParsedTokenAccountsByOwner: vi.fn(async (_owner, filter) => ({
-        value: filter.programId.toBase58().startsWith('Tokenz')
-          ? [parsedTokenAccount(USDC_MINT, '2500000', 6)]
-          : [parsedTokenAccount(USDT_MINT, '1000000', 6), parsedTokenAccount(WSOL_MINT, '3000000000', 9)],
+        value: [
+          parsedTokenAccount(USDT_MINT, '1000000', 6),
+          parsedTokenAccount(USDC_MINT, '2500000', 6),
+          parsedTokenAccount(WSOL_MINT, '3000000000', 9),
+        ],
       })),
     };
 
@@ -53,6 +63,22 @@ describe('solana balances', () => {
     expect(balances[USDT_MINT]).toEqual({ raw: 1_000_000n, formatted: '1' });
     expect(balances[USDC_MINT]).toEqual({ raw: 2_500_000n, formatted: '2.5' });
     expect(balances[SOL_NATIVE_TOKEN_ID]).toBeUndefined();
+    expect(connection.getParsedTokenAccountsByOwner).toHaveBeenCalledTimes(1);
+  });
+
+  it('scans the Token2022 program only when a Token2022 token is present', async () => {
+    const connection = {
+      getParsedTokenAccountsByOwner: vi.fn(async (_owner, filter) => ({
+        value: filter.programId.toBase58().startsWith('Tokenz')
+          ? [parsedTokenAccount(token2022.mint, '42000000', 6)]
+          : [parsedTokenAccount(USDT_MINT, '1000000', 6)],
+      })),
+    };
+
+    const balances = await readSolanaTokenBalances(connection, owner, [usdt, token2022]);
+
+    expect(balances[USDT_MINT]).toEqual({ raw: 1_000_000n, formatted: '1' });
+    expect(balances[token2022.mint]).toEqual({ raw: 42_000_000n, formatted: '42' });
     expect(connection.getParsedTokenAccountsByOwner).toHaveBeenCalledTimes(2);
   });
 
@@ -74,9 +100,9 @@ describe('solana balances', () => {
       }),
     };
 
-    await expect(readSolanaTokenBalances(connection, owner, [usdt, usdc])).resolves.toEqual({
+    await expect(readSolanaTokenBalances(connection, owner, [usdt, token2022])).resolves.toEqual({
       [USDT_MINT]: { raw: 1_000_000n, formatted: '1' },
-      [USDC_MINT]: { raw: 0n, formatted: '0' },
+      [token2022.mint]: { raw: 0n, formatted: '0' },
     });
   });
 });

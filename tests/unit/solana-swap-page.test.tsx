@@ -26,6 +26,19 @@ function renderSolanaSwapPage(connection = createConnection()) {
   );
 }
 
+function solanaSwapPage(connection = createConnection()) {
+  return (
+    <SolanaSwapPage
+      walletAddress={walletAddress}
+      connection={connection as never}
+      themeMode="light"
+      onThemeChange={vi.fn()}
+      onConnectWallet={vi.fn()}
+      onTransaction={vi.fn()}
+    />
+  );
+}
+
 function quoteResponse(outputAmount = '150000000') {
   return {
     inputMint: 'So11111111111111111111111111111111111111112',
@@ -56,14 +69,27 @@ describe('SolanaSwapPage', () => {
     renderSolanaSwapPage(connection);
 
     await waitFor(() => expect(connection.getBalance).toHaveBeenCalledTimes(1));
-    expect(connection.getParsedTokenAccountsByOwner).toHaveBeenCalledTimes(2);
+    expect(connection.getParsedTokenAccountsByOwner).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       await Promise.resolve();
     });
 
     expect(connection.getBalance).toHaveBeenCalledTimes(1);
-    expect(connection.getParsedTokenAccountsByOwner).toHaveBeenCalledTimes(2);
+    expect(connection.getParsedTokenAccountsByOwner).toHaveBeenCalledTimes(1);
+  });
+
+  it('dedupes concurrent first-screen balance RPC reads for the same wallet and token set', async () => {
+    const connection = createConnection();
+    render(
+      <>
+        {solanaSwapPage(connection)}
+        {solanaSwapPage(connection)}
+      </>,
+    );
+
+    await waitFor(() => expect(connection.getBalance).toHaveBeenCalledTimes(1));
+    expect(connection.getParsedTokenAccountsByOwner).toHaveBeenCalledTimes(1);
   });
 
   it('refreshes Solana quotes every 1.5s after the debounced first quote', async () => {

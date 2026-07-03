@@ -4,6 +4,7 @@ import { formatDisplayNumber, formatUsdAmount } from '../../../shared/format/num
 import { t } from '../../../shared/i18n';
 import { formatSolanaUnits } from '../domains/amount';
 import type { SolanaQuoteRoutePlanStep, SolanaToken, SolanaTrade } from '../domains/types';
+import { SolanaRouteArrowIcon } from './SolanaRouteArrowIcon';
 import { formatSolanaPriceImpactPercent, solanaTokenSymbol } from './solana-trade-display';
 
 interface SolanaTradeDetailsProps {
@@ -39,7 +40,7 @@ function formatTokenAmount(value: string | undefined, token: SolanaToken | undef
 function RouteStepArrow() {
   return (
     <span class="solana-route-hop" aria-hidden="true">
-      <span class="solana-route-hop-line" />
+      <SolanaRouteArrowIcon />
     </span>
   );
 }

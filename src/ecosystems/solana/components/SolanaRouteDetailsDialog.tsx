@@ -2,6 +2,7 @@ import { BaseDialog } from '../../../shared/components/BaseDialog';
 import { CopyIconButton } from '../../../shared/components/CopyIconButton';
 import { t } from '../../../shared/i18n';
 import type { SolanaQuoteRoutePlanStep, SolanaToken } from '../domains/types';
+import { SolanaRouteArrowIcon } from './SolanaRouteArrowIcon';
 import {
   formatSolanaRouteAmount,
   routePlanLabel,
@@ -56,9 +57,11 @@ function RouteLeg({ step, index, tokens }: { step: SolanaQuoteRoutePlanStep; ind
       </div>
       {inputSymbol && outputSymbol ? (
         <div class="solana-route-flow">
-          <span class="solana-route-token" title={inputSymbol}>{inputSymbol}</span>
-          <span aria-hidden="true">-&gt;</span>
-          <span class="solana-route-token" title={outputSymbol}>{outputSymbol}</span>
+          <span class="solana-route-token solana-route-flow-token" title={inputSymbol}>{inputSymbol}</span>
+          <span class="solana-route-hop" aria-hidden="true">
+            <SolanaRouteArrowIcon />
+          </span>
+          <span class="solana-route-token solana-route-flow-token" title={outputSymbol}>{outputSymbol}</span>
         </div>
       ) : null}
       <div class="routefi-route-field-grid">

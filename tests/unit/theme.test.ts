@@ -88,13 +88,15 @@ describe('theme', () => {
     const solanaRouteTokenBlock = css.match(/\.solana-route-token\s*{[^}]*}/)?.[0] ?? '';
     const solanaRoutePathBlock = css.match(/\.solana-route-path\s*{[^}]*}/)?.[0] ?? '';
     const solanaDetailRouteBlock = css.match(/\.solana-detail-route-value\s*{[^}]*}/)?.[0] ?? '';
+    const solanaArrowBlock = css.match(/\.solana-route-arrow-icon\s*{[^}]*}/)?.[0] ?? '';
 
     expect(solanaRouteTokenBlock).toContain('display: inline;');
     expect(solanaRouteTokenBlock).not.toMatch(/background(?:-color)?:/);
     expect(solanaRouteTokenBlock).not.toContain('border:');
     expect(solanaRouteTokenBlock).not.toContain('padding:');
     expect(solanaRoutePathBlock).toContain('gap: 4px;');
-    expect(solanaRoutePathBlock).toContain('justify-content: center;');
-    expect(solanaDetailRouteBlock).toContain('justify-content: center;');
+    expect(solanaRoutePathBlock).toContain('justify-content: flex-end;');
+    expect(solanaDetailRouteBlock).toContain('justify-content: flex-end;');
+    expect(solanaArrowBlock).toContain('stroke-linecap: round;');
   });
 });

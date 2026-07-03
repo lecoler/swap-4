@@ -65,6 +65,7 @@ describe('Solana trade details UI', () => {
     expect(screen.getByText('USDT')).toBeTruthy();
     expect(screen.queryByAltText('USDC')).toBeNull();
     expect(screen.queryByText('Raydium')).toBeNull();
+    expect(document.querySelectorAll('.solana-route-arrow-icon')).toHaveLength(2);
   });
 
   it('shows Solana route amounts, fees, share, and copyable AMM keys when available', () => {
@@ -82,6 +83,7 @@ describe('Solana trade details UI', () => {
     expect(screen.getByText('SOL')).toBeTruthy();
     expect(screen.getAllByText('USDC')).toHaveLength(2);
     expect(screen.getByText('USDT')).toBeTruthy();
+    expect(document.querySelectorAll('.solana-route-flow .solana-route-arrow-icon')).toHaveLength(2);
     expect(screen.getByText('1 SOL')).toBeTruthy();
     expect(screen.getAllByText('150 USDC')).toHaveLength(2);
     expect(screen.getByText('0.0025 USDC')).toBeTruthy();

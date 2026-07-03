@@ -46,10 +46,17 @@ export async function readSolanaTokenBalances(
   tokens: SolanaToken[],
 ): Promise<Record<string, SolanaTokenBalanceInfo>> {
   const owner = typeof publicKey === 'string' ? toSolanaPublicKey(publicKey) : publicKey;
-  const mints = new Map(tokens.filter((token) => !isNativeSolanaToken(token.mint)).map((token) => [normalizeSolanaMintForApi(token.mint), token]));
+  const splTokens = tokens.filter((token) => !isNativeSolanaToken(token.mint));
+  const mints = new Map(splTokens.map((token) => [normalizeSolanaMintForApi(token.mint), token]));
   const balances: Record<string, SolanaTokenBalanceInfo> = {};
+  if (!mints.size) return balances;
 
-  for (const programId of [TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID]) {
+  const programIds = [
+    splTokens.some((token) => !token.isToken2022) ? TOKEN_PROGRAM_ID : undefined,
+    splTokens.some((token) => token.isToken2022) ? TOKEN_2022_PROGRAM_ID : undefined,
+  ].filter((programId): programId is PublicKey => Boolean(programId));
+
+  for (const programId of programIds) {
     let response: Awaited<ReturnType<SolanaParsedTokenAccountsConnection['getParsedTokenAccountsByOwner']>>;
     try {
       response = await connection.getParsedTokenAccountsByOwner(owner, { programId });

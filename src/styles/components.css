@@ -2398,8 +2398,8 @@ html[data-theme='dark'] .explorer-link-icon {
 
 .solana-detail-route-value {
   flex: 1 1 auto;
-  justify-content: center;
-  text-align: center;
+  justify-content: flex-end;
+  text-align: right;
 }
 
 .route-details-button {
@@ -2439,7 +2439,7 @@ html[data-theme='dark'] .explorer-link-icon {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 4px;
-  justify-content: center;
+  justify-content: flex-end;
 }
 
 .solana-route-path-segment {
@@ -2453,6 +2453,7 @@ html[data-theme='dark'] .explorer-link-icon {
   align-items: center;
   color: var(--muted);
   display: inline-flex;
+  justify-content: center;
 }
 
 .solana-route-token {
@@ -2467,24 +2468,15 @@ html[data-theme='dark'] .explorer-link-icon {
   white-space: nowrap;
 }
 
-.solana-route-hop-line {
-  background: currentColor;
-  display: inline-block;
-  height: 1px;
-  position: relative;
-  width: 18px;
-}
-
-.solana-route-hop-line::after {
-  border-right: 1px solid currentColor;
-  border-top: 1px solid currentColor;
-  content: '';
-  height: 5px;
-  position: absolute;
-  right: 0;
-  top: -2px;
-  transform: rotate(45deg);
-  width: 5px;
+.solana-route-arrow-icon {
+  display: block;
+  fill: none;
+  height: 14px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.6;
+  width: 28px;
 }
 
 .solana-route-details-dialog .routefi-route-summary {
@@ -2505,19 +2497,25 @@ html[data-theme='dark'] .explorer-link-icon {
   border: 1px solid var(--line);
   border-radius: 12px;
   color: var(--text);
-  display: inline-flex;
+  display: inline-grid;
   font-size: 13px;
   font-weight: 820;
   gap: 8px;
-  justify-content: center;
+  grid-template-columns: minmax(56px, max-content) 28px minmax(56px, max-content);
+  justify-items: center;
   min-height: 36px;
   padding: 0 10px;
 }
 
 .solana-route-flow .solana-route-token {
+  align-items: center;
   background: var(--panel-elevated);
+  display: inline-flex;
+  justify-content: center;
   min-height: 30px;
   max-width: 72px;
+  min-width: 56px;
+  text-align: center;
 }
 
 .swap-settings-dialog .dialog-header {
