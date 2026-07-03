@@ -7,6 +7,9 @@ export interface SolanaWalletProvider {
   isPhantom?: boolean;
   isBackpack?: boolean;
   isSolflare?: boolean;
+  isTokenPocket?: boolean;
+  isTrust?: boolean;
+  isBitKeep?: boolean;
   isConnected?: boolean;
   publicKey?: unknown;
   connect?: (options?: { onlyIfTrusted?: boolean }) => Promise<{ publicKey?: unknown } | void>;
@@ -15,10 +18,11 @@ export interface SolanaWalletProvider {
   signTransaction?: (transaction: SolanaTransactionForSigning) => Promise<SolanaTransactionForSigning>;
   on?: (event: 'connect' | 'disconnect' | 'accountChanged', listener: (...args: unknown[]) => void) => void;
   removeListener?: (event: 'connect' | 'disconnect' | 'accountChanged', listener: (...args: unknown[]) => void) => void;
+  off?: (event: 'connect' | 'disconnect' | 'accountChanged', listener: (...args: unknown[]) => void) => void;
 }
 
 export interface SolanaWalletProviderInfo {
-  id: 'phantom' | 'backpack' | 'solflare' | 'injected';
+  id: 'phantom' | 'backpack' | 'solflare' | 'tokenpocket' | 'trust' | 'coinbase' | 'bitget' | 'injected';
   label: string;
   source: string;
   provider: SolanaWalletProvider;
@@ -59,6 +63,9 @@ interface SolanaProviderWindow extends Window {
   phantom?: { solana?: SolanaWalletProvider };
   backpack?: SolanaWalletProvider;
   solflare?: SolanaWalletProvider;
+  trustwallet?: { solana?: SolanaWalletProvider };
+  coinbaseSolana?: SolanaWalletProvider;
+  bitkeep?: { solana?: SolanaWalletProvider };
 }
 
 const DEFAULT_CONFIRM_TIMEOUT_MS = 30_000;
@@ -73,6 +80,9 @@ function isSolanaWalletProvider(value: unknown): value is SolanaWalletProvider {
     value.isPhantom ||
       value.isBackpack ||
       value.isSolflare ||
+      value.isTokenPocket ||
+      value.isTrust ||
+      value.isBitKeep ||
       value.publicKey ||
       typeof value.connect === 'function' ||
       typeof value.signTransaction === 'function' ||
@@ -84,6 +94,9 @@ function providerId(provider: SolanaWalletProvider, fallback: SolanaWalletProvid
   if (provider.isPhantom) return 'phantom';
   if (provider.isBackpack) return 'backpack';
   if (provider.isSolflare) return 'solflare';
+  if (provider.isTokenPocket) return 'tokenpocket';
+  if (provider.isTrust) return 'trust';
+  if (provider.isBitKeep) return 'bitget';
   return fallback;
 }
 
@@ -91,17 +104,35 @@ function providerLabel(id: SolanaWalletProviderInfo['id']): string {
   if (id === 'phantom') return 'Phantom';
   if (id === 'backpack') return 'Backpack';
   if (id === 'solflare') return 'Solflare';
+  if (id === 'tokenpocket') return 'TokenPocket';
+  if (id === 'trust') return 'Trust Wallet';
+  if (id === 'coinbase') return 'Coinbase Wallet';
+  if (id === 'bitget') return 'Bitget';
   return 'Solana Wallet';
 }
 
+function fallbackIdFromSource(source: string): SolanaWalletProviderInfo['id'] {
+  if (source === 'phantom.solana') return 'phantom';
+  if (source === 'backpack') return 'backpack';
+  if (source === 'solflare') return 'solflare';
+  if (source === 'trustwallet.solana') return 'trust';
+  if (source === 'coinbaseSolana') return 'coinbase';
+  if (source === 'bitkeep.solana') return 'bitget';
+  return 'injected';
+}
+
 export function getSolanaProviderLabel(provider: SolanaWalletProvider, source = ''): string {
-  return providerLabel(providerId(provider, source === 'backpack' ? 'backpack' : source === 'solflare' ? 'solflare' : 'injected'));
+  return providerLabel(providerId(provider, fallbackIdFromSource(source)));
 }
 
 function providerPriority(id: SolanaWalletProviderInfo['id']): number {
   if (id === 'phantom') return 10;
   if (id === 'backpack') return 20;
   if (id === 'solflare') return 30;
+  if (id === 'tokenpocket') return 40;
+  if (id === 'trust') return 50;
+  if (id === 'coinbase') return 60;
+  if (id === 'bitget') return 70;
   return 100;
 }
 
@@ -111,15 +142,22 @@ function publicKeyToString(publicKey: unknown): string | undefined {
     const value = publicKey.toBase58();
     return typeof value === 'string' ? value : undefined;
   }
+  if (isRecord(publicKey) && typeof publicKey.toBytes === 'function') {
+    const value = publicKey.toBytes();
+    if (value instanceof Uint8Array) return new PublicKey(value).toBase58();
+  }
   return undefined;
 }
 
 export function detectSolanaProviders(win: Partial<SolanaProviderWindow> = window as SolanaProviderWindow): SolanaWalletProviderInfo[] {
   const candidates: Array<[string, unknown, SolanaWalletProviderInfo['id']]> = [
     ['phantom.solana', win.phantom?.solana, 'phantom'],
-    ['window.solana', win.solana, 'injected'],
     ['backpack', win.backpack, 'backpack'],
     ['solflare', win.solflare, 'solflare'],
+    ['trustwallet.solana', win.trustwallet?.solana, 'trust'],
+    ['coinbaseSolana', win.coinbaseSolana, 'coinbase'],
+    ['bitkeep.solana', win.bitkeep?.solana, 'bitget'],
+    ['window.solana', win.solana, 'injected'],
   ];
   const seen = new Set<SolanaWalletProvider>();
   const providers: SolanaWalletProviderInfo[] = [];

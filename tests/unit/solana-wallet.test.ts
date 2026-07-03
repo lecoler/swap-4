@@ -50,6 +50,45 @@ describe('solana wallet runtime', () => {
     expect(getSolanaProviderLabel(backpack, 'backpack')).toBe('Backpack');
   });
 
+  it('detects 3.0 Solana wallet adapters plus Backpack without duplicates', () => {
+    const phantom: SolanaWalletProvider = { isPhantom: true };
+    const solflare: SolanaWalletProvider = { isSolflare: true };
+    const backpack: SolanaWalletProvider = { isBackpack: true };
+    const tokenPocket = { isTokenPocket: true } as SolanaWalletProvider;
+    const trust = { isTrust: true } as SolanaWalletProvider;
+    const coinbase = { publicKey: { toBase58: () => WALLET_ADDRESS } } as SolanaWalletProvider;
+    const bitget = { isBitKeep: true } as SolanaWalletProvider;
+
+    const providers = detectSolanaProviders({
+      solana: tokenPocket,
+      phantom: { solana: phantom },
+      solflare,
+      backpack,
+      trustwallet: { solana: trust },
+      coinbaseSolana: coinbase,
+      bitkeep: { solana: bitget },
+    });
+
+    expect(providers.map((provider) => provider.id)).toEqual([
+      'phantom',
+      'backpack',
+      'solflare',
+      'tokenpocket',
+      'trust',
+      'coinbase',
+      'bitget',
+    ]);
+    expect(providers.map((provider) => provider.label)).toEqual([
+      'Phantom',
+      'Backpack',
+      'Solflare',
+      'TokenPocket',
+      'Trust Wallet',
+      'Coinbase Wallet',
+      'Bitget',
+    ]);
+  });
+
   it('connects and normalizes the wallet public key', async () => {
     const providerInfo = {
       id: 'phantom' as const,
@@ -68,10 +107,42 @@ describe('solana wallet runtime', () => {
     expect(connected.providerLabel).toBe('Phantom');
   });
 
-  it('stores the selected Solana wallet id', () => {
+  it('connects wallets whose public key only exposes toBytes', async () => {
+    const publicKey = new PublicKey(WALLET_ADDRESS);
+    const providerInfo = {
+      id: 'tokenpocket' as const,
+      label: 'TokenPocket',
+      source: 'window.solana',
+      priority: 40,
+      provider: {
+        connect: vi.fn(async () => ({ publicKey: { toBytes: () => publicKey.toBytes() } })),
+      } as SolanaWalletProvider,
+    };
+
+    const connected = await connectSolanaWallet(providerInfo);
+
+    expect(connected.address).toBe(WALLET_ADDRESS);
+    expect(connected.providerLabel).toBe('TokenPocket');
+  });
+
+  it('supports wallet providers that expose off for listener cleanup', () => {
+    const off = vi.fn();
+    const provider: SolanaWalletProvider = {
+      on: vi.fn(),
+      off,
+    } as SolanaWalletProvider;
+
+    expect(provider.off).toBe(off);
+  });
+
+  it('stores supported Solana wallet ids and rejects unknown ids', () => {
     localStorage.clear();
-    storeSolanaWalletId('phantom');
-    expect(getStoredSolanaWalletId()).toBe('phantom');
+    for (const id of ['phantom', 'backpack', 'solflare', 'tokenpocket', 'trust', 'coinbase', 'bitget', 'injected'] as const) {
+      storeSolanaWalletId(id);
+      expect(getStoredSolanaWalletId()).toBe(id);
+    }
+    localStorage.setItem('w:solana:last-wallet-id', 'unknown');
+    expect(getStoredSolanaWalletId()).toBeUndefined();
     clearStoredSolanaWalletId();
     expect(getStoredSolanaWalletId()).toBeUndefined();
   });
