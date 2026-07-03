@@ -39,6 +39,17 @@ interface SolanaShellProps {
 
 const SOLANA_NAV_ROUTES = [NAV_ROUTES[0]];
 
+const SOLANA_WALLET_CATALOG: Array<Pick<SolanaWalletProviderInfo, 'id' | 'label'>> = [
+  { id: 'phantom', label: 'Phantom' },
+  { id: 'backpack', label: 'Backpack' },
+  { id: 'solflare', label: 'Solflare' },
+  { id: 'tokenpocket', label: 'TokenPocket' },
+  { id: 'trust', label: 'Trust Wallet' },
+  { id: 'coinbase', label: 'Coinbase Wallet' },
+  { id: 'bitget', label: 'Bitget' },
+  { id: 'injected', label: 'Solana Wallet' },
+];
+
 function compactSolanaAddress(address: string): string {
   return `${address.slice(0, 4)}...${address.slice(-4)}`;
 }
@@ -48,14 +59,22 @@ function solanaWalletIconSrc(id: SolanaWalletProviderInfo['id']): string {
   return '/assets/fallback/wallet.svg';
 }
 
-function providerToWalletOption(provider: SolanaWalletProviderInfo): WalletOptionView {
+function solanaWalletCatalogOption(
+  wallet: Pick<SolanaWalletProviderInfo, 'id' | 'label'>,
+  provider?: SolanaWalletProviderInfo,
+): WalletOptionView {
   return {
-    id: provider.id,
-    label: provider.label,
-    iconSrc: solanaWalletIconSrc(provider.id),
-    detected: true,
+    id: wallet.id,
+    label: provider?.label ?? wallet.label,
+    iconSrc: solanaWalletIconSrc(wallet.id),
+    detected: Boolean(provider),
     description: t('Browser injected wallet'),
   };
+}
+
+function buildSolanaWalletOptions(providers: SolanaWalletProviderInfo[]): WalletOptionView[] {
+  const providerById = new Map(providers.map((provider) => [provider.id, provider]));
+  return SOLANA_WALLET_CATALOG.map((wallet) => solanaWalletCatalogOption(wallet, providerById.get(wallet.id)));
 }
 
 export function SolanaShell(props: SolanaShellProps) {
@@ -298,7 +317,7 @@ export function SolanaShell(props: SolanaShellProps) {
       />
       <WalletDialogView
         open={walletOpen}
-        options={providers.map(providerToWalletOption)}
+        options={buildSolanaWalletOptions(providers)}
         note={t('Make sure you are using a trusted wallet environment.')}
         onClose={() => setWalletOpen(false)}
         onSelect={(option) => void selectWallet(option)}

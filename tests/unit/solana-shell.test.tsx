@@ -39,7 +39,17 @@ describe('SolanaShell', () => {
     render(<SolanaShell />);
 
     fireEvent.click(screen.getByRole('button', { name: '连接钱包' }));
-    fireEvent.click(await screen.findByRole('button', { name: /Phantom/ }));
+    const walletDialog = await screen.findByRole('dialog', { name: /Connect Wallet|连接钱包/ });
+    const phantomOption = within(walletDialog).getByRole('button', { name: /Phantom/ }) as HTMLButtonElement;
+    expect(phantomOption.disabled).toBe(false);
+    expect((within(walletDialog).getByRole('button', { name: /Backpack/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(walletDialog).getByRole('button', { name: /Solflare/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(walletDialog).getByRole('button', { name: /TokenPocket/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(walletDialog).getByRole('button', { name: /Trust Wallet/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(walletDialog).getByRole('button', { name: /Coinbase Wallet/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(walletDialog).getByRole('button', { name: /Bitget/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(walletDialog).getByRole('button', { name: /Solana Wallet/ }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(phantomOption);
 
     await waitFor(() => expect(screen.getByRole('button', { name: '7xKX...gZGH' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: '7xKX...gZGH' }));
