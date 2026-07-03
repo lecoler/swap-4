@@ -4,6 +4,7 @@ import { formatDisplayNumber, formatUsdAmount } from '../../../shared/format/num
 import { t } from '../../../shared/i18n';
 import { formatSolanaUnits } from '../domains/amount';
 import type { SolanaQuoteRoutePlanStep, SolanaToken, SolanaTrade } from '../domains/types';
+import { formatSolanaPriceImpactPercent, routePlanLabel, solanaTokenSymbol } from './solana-trade-display';
 
 interface SolanaTradeDetailsProps {
   trade?: SolanaTrade;
@@ -34,9 +35,48 @@ function formatTokenAmount(value: string | undefined, token: SolanaToken | undef
   return `${formatDisplayNumber(formatSolanaUnits(BigInt(value), token.decimals), 6) ?? formatSolanaUnits(BigInt(value), token.decimals)} ${token.symbol}`;
 }
 
-function routeLabel(routePlan: SolanaQuoteRoutePlanStep[] | undefined): string {
-  const labels = routePlan?.map((step) => step.swapInfo?.label).filter(Boolean) as string[] | undefined;
-  return labels?.length ? Array.from(new Set(labels)).join(' -> ') : t('Best route');
+function RouteStepArrow(props: { label?: string }) {
+  return (
+    <span class="solana-route-hop" aria-hidden="true">
+      {props.label ? <span class="solana-route-hop-label">{props.label}</span> : null}
+      <span class="solana-route-hop-line" />
+    </span>
+  );
+}
+
+function buildLinearRouteNodes(
+  routePlan: SolanaQuoteRoutePlanStep[] | undefined,
+  tokenIn: SolanaToken | undefined,
+  tokenOut: SolanaToken | undefined,
+): string[] {
+  if (!routePlan?.length) return [tokenIn?.symbol, tokenOut?.symbol].filter(Boolean) as string[];
+  const firstInput = routePlan[0]?.swapInfo?.inputMint;
+  const outputMints = routePlan.map((step) => step.swapInfo?.outputMint).filter(Boolean) as string[];
+  const mints = [firstInput, ...outputMints].filter(Boolean) as string[];
+  if (!mints.length) return [tokenIn?.symbol, tokenOut?.symbol].filter(Boolean) as string[];
+  const tokens = [tokenIn, tokenOut].filter(Boolean) as SolanaToken[];
+  return mints.map((mint) => solanaTokenSymbol(tokens, mint) ?? mint);
+}
+
+function SolanaRoutePath(props: {
+  routePlan: SolanaQuoteRoutePlanStep[] | undefined;
+  tokenIn?: SolanaToken;
+  tokenOut?: SolanaToken;
+}) {
+  const nodes = buildLinearRouteNodes(props.routePlan, props.tokenIn, props.tokenOut);
+  const labels = props.routePlan?.map((step) => step.swapInfo?.label).filter(Boolean) as string[] | undefined;
+  if (nodes.length < 2) return <>{routePlanLabel(props.routePlan) || t('Best route')}</>;
+
+  return (
+    <span class="solana-route-path">
+      {nodes.map((node, index) => (
+        <span class="solana-route-path-segment" key={`${node}-${index}`}>
+          {index > 0 ? <RouteStepArrow label={labels?.[index - 1]} /> : null}
+          <span class="solana-route-token">{node}</span>
+        </span>
+      ))}
+    </span>
+  );
 }
 
 export function SolanaTradeDetails(props: SolanaTradeDetailsProps) {
@@ -56,7 +96,8 @@ export function SolanaTradeDetails(props: SolanaTradeDetailsProps) {
   const minimumReceived = formatTokenAmount(trade?.minimumAmount, tokenOut);
 
   if (minimumReceived) rows.push({ id: 'minimum-received', label: t('Minimum received'), value: minimumReceived });
-  if (trade?.priceImpactPct) rows.push({ id: 'price-impact', label: t('Price impact'), value: `${trade.priceImpactPct}%` });
+  const priceImpactText = formatSolanaPriceImpactPercent(trade?.priceImpactPct);
+  if (priceImpactText) rows.push({ id: 'price-impact', label: t('Price impact'), value: priceImpactText });
   if (trade?.swapUsdValue) rows.push({ id: 'swap-usd-value', label: t('Swap value'), value: formatUsdAmount(Number(trade.swapUsdValue)) });
   if (props.token2022FeeHint) rows.push({ id: 'token2022-fee', label: t('Transfer fee'), value: props.token2022FeeHint });
 
@@ -75,7 +116,7 @@ export function SolanaTradeDetails(props: SolanaTradeDetailsProps) {
         trade
           ? {
               label: t('Swap path'),
-              content: routeLabel(trade.routePlan),
+              content: <SolanaRoutePath routePlan={trade.routePlan} tokenIn={tokenIn} tokenOut={tokenOut} />,
               onOpenDetails: trade.routePlan?.length ? props.onOpenRouteDetails : undefined,
             }
           : undefined

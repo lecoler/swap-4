@@ -33,6 +33,7 @@ import { SolanaSettingsDialog } from '../components/SolanaSettingsDialog';
 import { SolanaSwapChartDialog } from '../components/SolanaSwapChartDialog';
 import { SolanaTokenSelector } from '../components/SolanaTokenSelector';
 import { SolanaTradeDetails } from '../components/SolanaTradeDetails';
+import { formatSolanaPriceImpactPercent } from '../components/solana-trade-display';
 import { toSolanaRiskView, toSolanaSwapTokenView } from '../components/solana-ui-adapters';
 
 interface SolanaSwapPageProps {
@@ -225,6 +226,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const riskToken = riskSide === 'pay' ? payToken : riskSide === 'receive' ? receiveToken : undefined;
   const selectedRisk = riskSide === 'pay' ? payRisk : riskSide === 'receive' ? receiveRisk : undefined;
   const selectedRiskLoading = riskToken ? riskLoadingByMint[riskToken.mint] : false;
+  const priceImpactText = formatSolanaPriceImpactPercent(quote?.priceImpactPct);
   const submitDisabled = submitting || !payToken || !receiveToken || !rawPayAmount || rawPayAmount <= 0n || insufficientBalance || Boolean(quoteError && !quote);
   const submitText = !props.walletAddress
     ? t('Connect wallet first')
@@ -357,7 +359,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           readonly: true,
           loading: quoteLoading,
           usdText: quote?.swapUsdValue ? formatUsdAmount(Number(quote.swapUsdValue)) : undefined,
-          priceImpactText: quote?.priceImpactPct ? `-${quote.priceImpactPct}%` : undefined,
+          priceImpactText: priceImpactText ? `-${priceImpactText}` : undefined,
           priceImpactLevel: priceImpactLevel(quote?.priceImpactPct),
           risk: toSolanaRiskView(receiveRisk, receiveToken ? riskLoadingByMint[receiveToken.mint] : false),
           onAmount: setReceiveAmount,

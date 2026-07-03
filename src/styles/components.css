@@ -2422,6 +2422,97 @@ html[data-theme='dark'] .explorer-link-icon {
   width: 15px;
 }
 
+.solana-route-path {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.solana-route-path-segment {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.solana-route-token {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 820;
+  white-space: nowrap;
+}
+
+.solana-route-hop {
+  align-items: center;
+  color: var(--muted);
+  display: inline-flex;
+  gap: 4px;
+}
+
+.solana-route-hop-label {
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel-elevated));
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line));
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 820;
+  line-height: 1;
+  max-width: 96px;
+  overflow: hidden;
+  padding: 3px 5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.solana-route-hop-line {
+  background: currentColor;
+  display: inline-block;
+  height: 1px;
+  position: relative;
+  width: 18px;
+}
+
+.solana-route-hop-line::after {
+  border-right: 1px solid currentColor;
+  border-top: 1px solid currentColor;
+  content: '';
+  height: 5px;
+  position: absolute;
+  right: 0;
+  top: -2px;
+  transform: rotate(45deg);
+  width: 5px;
+}
+
+.solana-route-details-dialog .routefi-route-summary {
+  grid-template-columns: 1fr;
+}
+
+.solana-route-leg {
+  gap: 12px;
+}
+
+.solana-route-leg-header {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.solana-route-flow {
+  align-items: center;
+  background: var(--control-bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 820;
+  gap: 8px;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 10px;
+}
+
 .swap-settings-dialog .dialog-header {
   border-bottom: 1px solid var(--line);
   margin-bottom: 18px;

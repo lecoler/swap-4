@@ -62,7 +62,7 @@
 - `src/shared/tx/**` 使用 `txId` / `explorerUrl` 表达交易标识，不要求 EVM `0x` hash。
 - `src/shared/market/**` 只放 K 线窗口、点位、价格格式化和 chart state 等链无关模型。
 - EVM adapter 把 BSC/EVM `Token`、quote、GoPlus/Handler tax、BscScan hash、RouteFi route 等映射为 shared view model。
-- Solana adapter 把 Solana mint、signature、muskcloud quote/swap、RugCheck（`tokenSolanaSecurity2` 仅作为 RugCheck 请求失败时的同源 fallback）、Solscan、GeckoTerminal Solana pool/OHLCV 等映射为 shared view model。
+- Solana adapter 把 Solana mint、signature、muskcloud quote/swap、RugCheck（`tokenSolanaSecurity2` 仅作为 RugCheck 请求失败时的同源 fallback）、Solscan、GeckoTerminal Solana pool/OHLCV 等映射为 shared view model；自动滑点只透传 muskcloud/Jupiter 风格 `dynamicSlippage=true`，不复用 EVM Handler 测税推导。
 
 禁止事项：
 
@@ -184,6 +184,7 @@
 | `DexProtocolIcon`、`DexProtocolIconGroup` | `src/ecosystems/evm/components/DexProtocolIcon.tsx` | DEX 类型图标展示，复用 `getPoolAsset`，支持多跳 label 拆分、FSTSwap/OpenFour 特定图标和非 DEX 文案回退 | `RoutePath`、`TradeHistoryDialog`、`TxToast` |
 | `SwapPanel` | `src/ecosystems/evm/features/swap/components/SwapPanel.tsx` | 兑换主面板组合；支持 `quoteBlockingMessage`，询价失败时把阻断文案显示到禁用主按钮并隐藏重复 `ErrorBanner`；属于 Swap feature 私有组合组件，不放入全局 `components/` | `SwapPage` |
 | `SwapSettingsDialog` | `src/ecosystems/evm/components/SwapSettingsDialog.tsx` | 主题、节省 Gas、默认交易速度、滑点等完整交易设置；手动滑点预设统一为 `0.5% / 1% / 5% / 自定义`；只有宿主页传入 `onAutoSlippageChange` 时才显示 `Auto`，用于 Swap 自动滑点，Liquidity 不传该回调所以不显示；“极速模式”只在 `SwapPage` 传入 `onFastSwapChange` 时渲染，避免出现在流动性设置里 | `SwapPage`、`LiquidityPage` |
+| `SolanaSettingsDialog`、`SolanaTradeDetails`、`SolanaRouteDetailsDialog` | `src/ecosystems/solana/components/**` | Solana Swap 对 shared settings/details view 的生态 adapter；价格影响先压缩为短百分比，优先费说明通过 shared tooltip 展示，routePlan 只展示服务端返回的 AMM、金额、手续费、占比等可用字段 | `SolanaSwapPage` |
 | `QuoteDetails` | `src/ecosystems/evm/components/QuoteDetails.tsx` | 价格、滑点、手续费、路径等交易明细；`slippageAuto` 为 true 时在滑点值后显示 `(Auto)`；当 route path 已带每跳协议时隐藏独立 DEX 类型行；RouteFi route 有 `legs[]` 时显示放大镜高级详情入口；可展示买/卖/转三段 Handler 测税参考标签，内盘税率也复用同款标签样式 | `SwapPage` 通过 `useLazyComponent(showSwapDetails, loadQuoteDetails)` 按需加载，首屏无金额时不进入主包 |
 | `RoutePath` | `src/ecosystems/evm/components/RoutePath.tsx` | 兑换路径展示，支持每跳协议图标 badge 和内联 SVG 箭头；16px DEX 图标无底色浮在箭头左上方，箭头与币符同线对齐，完整协议名保留在 `title` / `aria-label` 中；FSTSwap、本地 OpenFour 特定 token 图标、FourMeme、OpenFour 默认图标和 Flap 均复用 `DexProtocolIcon` | `QuoteDetails` |
 | `RouteFiAdvancedRouteDialog` | `src/ecosystems/evm/components/RouteFiAdvancedRouteDialog.tsx` | RouteFi 高级路线详情弹层，按需加载；按 `route.legs[]` 展示 venue、tokenIn/tokenOut、pool/poolId、fee、adapter、hooks、tickSpacing、quoteEnabled/swapEnabled 和 route hash，并复用 `CopyIconButton` | `SwapPage` |

@@ -33,6 +33,8 @@ export function SolanaSettingsDialog(props: SolanaSettingsDialogProps) {
       speedSetting={{
         title: t('Priority fee'),
         ariaLabel: t('Priority fee'),
+        helpLabel: t('Priority fee info'),
+        helpContent: t('Priority fees add a small tip to Solana validators to improve transaction landing speed during network congestion. Auto lets the swap service choose a suitable level for the current route.'),
         options: priorityOptions.map((option) => ({
           key: option.key,
           label: option.key === 'auto' ? t('Auto') : option.key === 'low' ? t('Low') : option.key === 'medium' ? t('Medium') : t('High'),
