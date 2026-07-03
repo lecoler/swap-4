@@ -176,6 +176,14 @@ async function main() {
     console.error('[first-screen-runtime] Runtime-only symbols leaked into App chunk.');
     process.exit(1);
   }
+  if (STRICT && foundForbiddenHtmlResources.length) {
+    console.error('[first-screen-runtime] Runtime chunks leaked into index.html preload.');
+    process.exit(1);
+  }
+  if (STRICT && foundForbiddenEntryResources.length) {
+    console.error('[first-screen-runtime] Runtime chunks leaked into entry chunk preload graph.');
+    process.exit(1);
+  }
   if (STRICT && staticEcosystemImports.length) {
     console.error('[first-screen-runtime] src/app contains static imports from an ecosystem runtime.');
     process.exit(1);
