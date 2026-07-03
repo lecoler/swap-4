@@ -4,12 +4,14 @@ import { formatDisplayNumber, formatUsdAmount } from '../../../shared/format/num
 import { t } from '../../../shared/i18n';
 import { formatSolanaUnits } from '../domains/amount';
 import type { SolanaQuoteRoutePlanStep, SolanaToken, SolanaTrade } from '../domains/types';
-import { formatSolanaPriceImpactPercent, routePlanLabel, solanaTokenSymbol } from './solana-trade-display';
+import { formatSolanaPriceImpactPercent, routePlanLabel, solanaTokenByMint } from './solana-trade-display';
+import { SolanaTokenAvatar } from './solana-ui-adapters';
 
 interface SolanaTradeDetailsProps {
   trade?: SolanaTrade;
   tokenIn?: SolanaToken;
   tokenOut?: SolanaToken;
+  tokens?: SolanaToken[];
   slippageBps: number;
   slippageAuto?: boolean;
   token2022FeeHint?: string;
@@ -35,44 +37,54 @@ function formatTokenAmount(value: string | undefined, token: SolanaToken | undef
   return `${formatDisplayNumber(formatSolanaUnits(BigInt(value), token.decimals), 6) ?? formatSolanaUnits(BigInt(value), token.decimals)} ${token.symbol}`;
 }
 
-function RouteStepArrow(props: { label?: string }) {
+function RouteStepArrow() {
   return (
     <span class="solana-route-hop" aria-hidden="true">
-      {props.label ? <span class="solana-route-hop-label">{props.label}</span> : null}
       <span class="solana-route-hop-line" />
     </span>
   );
 }
 
-function buildLinearRouteNodes(
+function buildLinearRouteMints(
   routePlan: SolanaQuoteRoutePlanStep[] | undefined,
   tokenIn: SolanaToken | undefined,
   tokenOut: SolanaToken | undefined,
 ): string[] {
-  if (!routePlan?.length) return [tokenIn?.symbol, tokenOut?.symbol].filter(Boolean) as string[];
+  if (!routePlan?.length) return [tokenIn?.mint, tokenOut?.mint].filter(Boolean) as string[];
   const firstInput = routePlan[0]?.swapInfo?.inputMint;
   const outputMints = routePlan.map((step) => step.swapInfo?.outputMint).filter(Boolean) as string[];
   const mints = [firstInput, ...outputMints].filter(Boolean) as string[];
-  if (!mints.length) return [tokenIn?.symbol, tokenOut?.symbol].filter(Boolean) as string[];
-  const tokens = [tokenIn, tokenOut].filter(Boolean) as SolanaToken[];
-  return mints.map((mint) => solanaTokenSymbol(tokens, mint) ?? mint);
+  if (!mints.length) return [tokenIn?.mint, tokenOut?.mint].filter(Boolean) as string[];
+  return mints;
+}
+
+function SolanaRouteTokenNode(props: { mint: string; tokens: SolanaToken[] }) {
+  const token = solanaTokenByMint(props.tokens, props.mint);
+  const label = token?.symbol ?? t('Unknown token');
+  return (
+    <span class="solana-route-token-node" title={label} aria-label={label}>
+      <SolanaTokenAvatar token={token} size="sm" />
+      {token?.symbol ? <span class="solana-route-token-symbol">{token.symbol}</span> : null}
+    </span>
+  );
 }
 
 function SolanaRoutePath(props: {
   routePlan: SolanaQuoteRoutePlanStep[] | undefined;
   tokenIn?: SolanaToken;
   tokenOut?: SolanaToken;
+  tokens?: SolanaToken[];
 }) {
-  const nodes = buildLinearRouteNodes(props.routePlan, props.tokenIn, props.tokenOut);
-  const labels = props.routePlan?.map((step) => step.swapInfo?.label).filter(Boolean) as string[] | undefined;
-  if (nodes.length < 2) return <>{routePlanLabel(props.routePlan) || t('Best route')}</>;
+  const mints = buildLinearRouteMints(props.routePlan, props.tokenIn, props.tokenOut);
+  const routeTokens = [props.tokenIn, props.tokenOut, ...(props.tokens ?? [])].filter(Boolean) as SolanaToken[];
+  if (mints.length < 2) return <>{routePlanLabel(props.routePlan) || t('Best route')}</>;
 
   return (
     <span class="solana-route-path">
-      {nodes.map((node, index) => (
-        <span class="solana-route-path-segment" key={`${node}-${index}`}>
-          {index > 0 ? <RouteStepArrow label={labels?.[index - 1]} /> : null}
-          <span class="solana-route-token">{node}</span>
+      {mints.map((mint, index) => (
+        <span class="solana-route-path-segment" key={`${mint}-${index}`}>
+          {index > 0 ? <RouteStepArrow /> : null}
+          <SolanaRouteTokenNode mint={mint} tokens={routeTokens} />
         </span>
       ))}
     </span>
@@ -116,7 +128,7 @@ export function SolanaTradeDetails(props: SolanaTradeDetailsProps) {
         trade
           ? {
               label: t('Swap path'),
-              content: <SolanaRoutePath routePlan={trade.routePlan} tokenIn={tokenIn} tokenOut={tokenOut} />,
+              content: <SolanaRoutePath routePlan={trade.routePlan} tokenIn={tokenIn} tokenOut={tokenOut} tokens={props.tokens} />,
               onOpenDetails: trade.routePlan?.length ? props.onOpenRouteDetails : undefined,
             }
           : undefined

@@ -53,6 +53,7 @@ describe('Solana trade details UI', () => {
         trade={trade}
         tokenIn={sol}
         tokenOut={usdt}
+        tokens={[sol, usdc, usdt]}
         slippageBps={500}
         onOpenRouteDetails={vi.fn()}
       />,
@@ -60,7 +61,8 @@ describe('Solana trade details UI', () => {
 
     expect(screen.getByText('0.0012%')).toBeTruthy();
     expect(screen.getByText('SOL')).toBeTruthy();
-    expect(screen.getByText('Raydium')).toBeTruthy();
+    expect(screen.getByAltText('USDC')).toBeTruthy();
+    expect(screen.queryByText('Raydium')).toBeNull();
   });
 
   it('shows Solana route amounts, fees, share, and copyable AMM keys when available', () => {
@@ -74,6 +76,9 @@ describe('Solana trade details UI', () => {
     );
 
     expect(screen.getByText('Orca -> Raydium')).toBeTruthy();
+    expect(screen.getAllByAltText('SOL')).toHaveLength(1);
+    expect(screen.getAllByAltText('USDC')).toHaveLength(2);
+    expect(screen.getAllByAltText('USDT')).toHaveLength(1);
     expect(screen.getByText('1 SOL')).toBeTruthy();
     expect(screen.getAllByText('150 USDC')).toHaveLength(2);
     expect(screen.getByText('0.0025 USDC')).toBeTruthy();

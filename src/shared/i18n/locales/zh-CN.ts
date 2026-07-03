@@ -50,6 +50,7 @@ export const zhCN: LocaleMessages = {
   "Attention": "注意",
   "High risk": "高风险",
   "Unknown": "未知",
+  "Unknown token": "未知代币",
   "Unchecked": "未检测",
   "Checking": "检测中",
   "Honeypot token": "貔貅代币",

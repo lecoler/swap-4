@@ -6,8 +6,8 @@ import {
   formatSolanaRouteAmount,
   routePlanLabel,
   solanaTokenByMint,
-  solanaTokenSymbol,
 } from './solana-trade-display';
+import { SolanaTokenAvatar } from './solana-ui-adapters';
 
 interface SolanaRouteDetailsDialogProps {
   open: boolean;
@@ -39,12 +39,20 @@ function Field({ label, value, copy }: { label: string; value?: string | number;
   );
 }
 
+function RouteTokenNode({ token }: { token?: SolanaToken }) {
+  const label = token?.symbol ?? t('Unknown token');
+  return (
+    <span class="solana-route-token-node solana-route-token-node-lg" title={label} aria-label={label}>
+      <SolanaTokenAvatar token={token} size="sm" />
+      {token?.symbol ? <span class="solana-route-token-symbol">{token.symbol}</span> : null}
+    </span>
+  );
+}
+
 function RouteLeg({ step, index, tokens }: { step: SolanaQuoteRoutePlanStep; index: number; tokens?: SolanaToken[] }) {
   const inputToken = solanaTokenByMint(tokens ?? [], step.swapInfo?.inputMint);
   const outputToken = solanaTokenByMint(tokens ?? [], step.swapInfo?.outputMint);
   const feeToken = solanaTokenByMint(tokens ?? [], step.swapInfo?.feeMint);
-  const inputSymbol = solanaTokenSymbol(tokens, step.swapInfo?.inputMint);
-  const outputSymbol = solanaTokenSymbol(tokens, step.swapInfo?.outputMint);
   const feeAmount = formatSolanaRouteAmount(step.swapInfo?.feeAmount, feeToken);
 
   return (
@@ -54,18 +62,18 @@ function RouteLeg({ step, index, tokens }: { step: SolanaQuoteRoutePlanStep; ind
         <strong>{step.swapInfo?.label ?? t('Best route')}</strong>
         {typeof step.percent === 'number' ? <em>{step.percent}%</em> : null}
       </div>
-      {inputSymbol && outputSymbol ? (
+      {step.swapInfo?.inputMint && step.swapInfo?.outputMint ? (
         <div class="solana-route-flow">
-          <span>{inputSymbol}</span>
+          <RouteTokenNode token={inputToken} />
           <span aria-hidden="true">-&gt;</span>
-          <span>{outputSymbol}</span>
+          <RouteTokenNode token={outputToken} />
         </div>
       ) : null}
       <div class="routefi-route-field-grid">
         <Field label={t('Pay')} value={formatSolanaRouteAmount(step.swapInfo?.inAmount, inputToken)} />
         <Field label={t('Receive')} value={formatSolanaRouteAmount(step.swapInfo?.outAmount, outputToken)} />
         <Field label={t('Fee')} value={feeAmount} />
-        <Field label={t('Fee token')} value={feeAmount ? undefined : solanaTokenSymbol(tokens, step.swapInfo?.feeMint)} />
+        <Field label={t('Fee token')} value={feeAmount ? undefined : feeToken?.symbol} />
         <Field label={t('Route share')} value={typeof step.percent === 'number' ? `${step.percent}%` : undefined} />
         <Field label={t('AMM')} value={step.swapInfo?.ammKey} copy />
       </div>

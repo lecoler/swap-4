@@ -1,7 +1,6 @@
 import { formatDisplayNumber } from '../../../shared/format/number';
 import { formatSolanaUnits } from '../domains/amount';
 import type { SolanaQuoteRoutePlanStep, SolanaToken } from '../domains/types';
-import { compactSolanaValue } from './solana-ui-adapters';
 
 export function formatSolanaPriceImpactPercent(value: string | undefined): string | undefined {
   if (!value) return undefined;
@@ -14,7 +13,7 @@ export function formatSolanaPriceImpactPercent(value: string | undefined): strin
 
 export function solanaTokenSymbol(tokens: SolanaToken[] | undefined, mint: string | undefined): string | undefined {
   if (!mint) return undefined;
-  return tokens?.find((token) => token.mint === mint)?.symbol ?? compactSolanaValue(mint);
+  return tokens?.find((token) => token.mint === mint)?.symbol;
 }
 
 export function solanaTokenByMint(tokens: Array<SolanaToken | undefined>, mint: string | undefined): SolanaToken | undefined {

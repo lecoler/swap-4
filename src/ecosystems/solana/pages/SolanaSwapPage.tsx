@@ -376,6 +376,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
             trade={quote}
             tokenIn={payToken}
             tokenOut={receiveToken}
+            tokens={tokens}
             slippageBps={slippageBps}
             slippageAuto={autoSlippage}
             token2022FeeHint={payToken?.isToken2022 || receiveToken?.isToken2022 ? t('Token2022 transfer fee may apply') : undefined}
