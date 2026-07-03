@@ -44,7 +44,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 询价架构 | 已实现 `QuoteSource`、registry、`native-wrap` source、RouteFi Onchain source、Four/OpenFour/Flap lazy source；RouteFi source 使用 `QuoteEngine` static call，按 `protocolType` 输出每跳 DEX 标签，交易明细通过兑换路径箭头仅显示 DEX 图标，final quote 使用本地 `SwapExecutor` 交易构造；极速模式不会跳过询价，只改变 RouteFi exact input 的最终执行函数；FourMeme 支持 exactIn/exactOut，Flap 明确只支持 exactIn，Flap 报价和提交在 UI 选择原生 BNB 时会使用 `getTokenV7.quoteTokenAddress` 作为合约参数，避免把 `ZERO_ADDRESS` 传入 Flap 合约；内盘池子类型判断统一使用 Handler `detectTokenPoolTypes`，前端不再读取或缓存 token `owner()`，内盘 resolver 不保留池子判断 TTL 结果缓存，Handler 命中后才读取 FourMeme `_tokenInfos`、OpenFour `tokens()` / `tokenPhase()` 或 Flap `getTokenV7` 做募集币校正 |
 | 轮询 | 已实现全局刷新调度器；EVM SwapPage 高频 quote 与 Handler USD 现价已收敛为一个 `swap-refresh` scheduler 任务，询价/现价间隔均为 1500ms，默认跳过 in-flight；Solana Swap 输入有效金额后使用同一全局 scheduler 注册 `solana-swap-quote-refresh`，按 1500ms 可见页周期刷新 muskcloud quote，且同请求 key 不叠加 in-flight；dev/build 高频路径由 `selection-orchestrator` + mode init/amount-refresh direct aggregate3 编排：RouteFi amount-refresh 将 Handler 当前价与 RouteFi quote 合并为一次普通 `aggregate3`，FourMeme/Flap/OpenFour amount-refresh 也各自使用一次 mode aggregate3；Swap 当前 USD 现价无金额输入时只读缓存，不做 Handler 当前价轮询；selection 阶段使用一次 aggregate3 读取必要 Handler pool kind、余额和缺失 metadata，常用代币不进 detect；关闭“节省 Gas”时的主动授权预检使用 allowance readiness cache，缺失/failed/stale 才按 key 去重补读；默认 gas price 只在 active wallet provider 上下文中读取，无已连接钱包冷启动不做 gas 预热；交易 hash 返回和 receipt 确认后通过 1500ms debounce 合并为一次 `post-tx-refresh` aggregate3 刷新余额和可选当前价；成功提交 swap 后清空输入和过期 quote，不再补过期 quote 的 allowance / 内盘税率；K 线不参与 `swap-refresh`，只在弹层打开后请求 GeckoTerminal |
 | 开发调试日志 | 已实现开发环境事件日志系统；通过 Vite `define` 注入 `__DEV_EVENT_LOG__`，业务日志调用点使用编译期分支包裹，开发环境默认输出全部 dev event，不支持运行时按 scope 过滤；当前覆盖 `timer`、`swap-refresh`、`multicall`、`value-multicall`、`rpc-selection`、`handler-tax`、`handler-price`、`quote` 等 scope；生产构建新增 `check:prod-logs` 扫描，确认 `[w-debug:`、`logDevEvent`、`console.debug` 等调试标记不进入包 |
-| 首屏性能 | 当前 `App-*.js` 为 14.77KB min / 4.57KB gzip，入口 `index-*.js` 为 18.79KB min / 7.75KB gzip，`index-*.css` 为 69.95KB min / 12.89KB gzip，流动性专属 CSS 已拆成 `/liquidity` 路由 chunk；EVM/Solana runtime、Solana SDK、muskcloud Solana endpoint、交易历史读写、交易后刷新、Handler / 内盘 ABI、默认 QuoteSource registry 已 runtime 化，`check:first-screen-runtime --strict` 已接入 `pnpm run check` 且 runtime-only / diagnostic symbol 均不在 App chunk；Solana runtime 的浏览器端 `Buffer` shim 只随 `SolanaShellEntry` 在进入 Solana 后加载；最新首屏测量 desktop FCP 64ms、mobile FCP 72ms，500ms 内 BSC RPC 为 0 |
+| 首屏性能 | 当前 `App-*.js` 为 15.69KB min / 4.82KB gzip，入口 `index-*.js` 为 18.79KB min / 7.75KB gzip，`index-*.css` 为 71.42KB min / 13.13KB gzip，流动性专属 CSS 已拆成 `/liquidity` 路由 chunk；EVM/Solana runtime、Solana SDK、muskcloud Solana endpoint、交易历史读写、交易后刷新、Handler / 内盘 ABI、默认 QuoteSource registry 已 runtime 化，`check:first-screen-runtime --strict` 已接入 `pnpm run check` 且 runtime-only / diagnostic symbol 均不在 App chunk；2026-07-03 资源级审计发现 `dist/index.html` 仍通过 `modulepreload` 下载 `evm-viem` 88.01KB，`evm-runtime` 4.79KB 也随 App 资源图进入无钱包首屏，属于待修复的 Vite/Rollup 手动分块边界问题；最新首屏测量 desktop FCP 108ms、mobile FCP 64ms，500ms 内 BSC RPC 为 0；EVM/Solana 资源级预算和待执行计划见 `docs/performance-budget.md` 与 `docs/plans/2026-07-03-w-first-screen-resource-boundary-and-ecosystem-loading.md` |
 | 兼容性 | 已实现 BigInt 等运行时能力检测，不支持 Web3 必需能力的浏览器显示带品牌 Header 和语言入口的升级提示 |
 | 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择，以及 V2/V3 添加与管理基础流程；V2/V3 池信息、V2 用户仓位、V3 显式 position 和 V3 owner scan 已改为 direct aggregate3 read plan，减少进入流动性页后的独立 `eth_call` 次数；页面编排已拆出表单状态、V3 range state、链上动作 handlers 和 `ManageLiquidityPanel`；V4 / Pancake Infinity 流动性管理已废弃并移除，不再保留配置、adapter、Bin 自动发现或 V4 仓位扫描代码；添加 tab 的表单和 V3 自动金额/TickMath 计算继续二级按需加载，撤出/领取操作卡在查到可管理仓位后再加载，避免拖慢流动性页首个 chunk；V3 添加流动性已改为简化流程，提供 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口；右侧为 `输入金额` 区，价格可靠时显示带 `$` 前缀的总投入金额自动拆分，无可靠价格时隐藏总投入金额模块并保留双币数量输入；已有 V3 仓位支持在管理 tab 点击“继续添加流动性”，进入添加 tab 的 `新建仓位 / 追加已有仓位` 模式，追加模式锁定 NFT 的 token pair、fee 与 tick 区间并调用 `increaseLiquidity`；新池顶部展示“该 V3 池还未创建。”短提示，初始价格支持无边框“汇率分母”图标切换显示方向，“使用市价”按钮与 `初始价格` 子标题两端对齐，未输入初始价格时全部范围入口不可点；链上操作成功后会刷新池子、仓位和余额 |
 | 流动性 DEX | 当前 UI 仅展示 Pancake/Uniswap V2、V3；V4 / Pancake Infinity 流动性管理已明确放弃，后续不新增相关 adapter/config/UI/test，除非有新的独立计划推翻该决策 |
@@ -53,6 +53,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 | 文件 | 状态 |
 | --- | --- |
+| `docs/plans/2026-07-03-w-first-screen-resource-boundary-and-ecosystem-loading.md` | 待执行 |
 | `docs/plans/2026-06-30-w-homepage-seo-baseline.md` | 待网站正式域名确认后执行 |
 | `docs/plans/2026-06-30-w-json-token-list.md` | 待执行 |
 
@@ -68,6 +69,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 | 模块 | 待做内容 |
 | --- | --- |
+| 首屏资源级边界 | 待执行；修复 `manualChunks` 导致的 `evm-viem` / `evm-runtime` 首屏预加载问题，补充资源级断言，并记录 EVM / Solana 生态包加载预算，详见 `docs/plans/2026-07-03-w-first-screen-resource-boundary-and-ecosystem-loading.md` |
 | JSON token list 接入 | 待执行；使用项目自有静态 `/token-list/manifest.json` 和链级 hash payload，只接收当前 `Token` 模型字段，按需刷新并使用 `w.tokenList.*` 缓存，详见 `docs/plans/2026-06-30-w-json-token-list.md` |
 | 首页 SEO 基础接入 | 待正式 HTTPS 域名确定后执行；只做 MuskSwap 英文单版本、官网根路径 canonical、首页-only sitemap、robots 和品牌级结构化数据，详见 `docs/plans/2026-06-30-w-homepage-seo-baseline.md` 与 `docs/todo.md` |
 | 多链网络选择恢复 | 当前全局网络选择配置只开放 BSC EVM 与 Solana 入口，后续恢复 Ethereum/Base/XLayer 等入口前需确认 RouteFi 或对应 source 可用性，并统一扩展 `src/config/networks.ts` |
@@ -91,6 +93,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/plans/archive/completed/2026-06-29-w-performance-rpc-structure-follow-up.md` | 已执行：Swap 首屏依赖收敛、Liquidity aggregate3 read plan、LiquidityPage 编排拆分、CSS 分层和旧兼容误导性注释清理 |
 | `docs/plans/archive/completed/2026-06-29-w-first-screen-abi-runtime-trim.md` | 已执行：首屏 runtime 边界扫描 strict 化，Handler / FourMeme / OpenFour / Flap ABI 按调用路径拆分，默认 QuoteSource registry runtime 化，Swap helper 宽入口拆分并移除 |
 | `docs/plans/archive/completed/2026-06-30-w-first-screen-final-trim.md` | 已执行：交易历史读写、交易后刷新和 gas-speed 格式化从首屏静态依赖中移出，App chunk 达到 114.17KB gzip，首屏 500ms BSC RPC 保持 0 |
+| `docs/plans/2026-07-03-w-first-screen-resource-boundary-and-ecosystem-loading.md` | 待执行：修复资源级首屏下载 `evm-viem` / `evm-runtime` 的问题，补齐 Vite/Rollup chunk 边界断言，并规划 Solana 生态包二级懒加载预算 |
 | `docs/plans/archive/completed/2026-06-30-w-geckoterminal-kline-rework.md` | 已执行：K 线弹层保持按需加载，数据源改为 GeckoTerminal-only，基于当前选择 token 地址发现池子和读取 OHLCV，移除 RouteFi/MuskSwap K 线依赖 |
 | `docs/plans/archive/completed/2026-06-23-w-routefi-price-handler-contract.md` | RouteFi Handler 合约执行计划和验收记录 |
 | `docs/plans/archive/completed/2026-06-25-w-swap-refresh-performance.md` | Swap 刷新性能、Multicall3 与 tax UI 方案 |
