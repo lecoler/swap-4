@@ -106,6 +106,22 @@ describe('solana wallet runtime', () => {
     expect(getSolanaProviderLabel(tokenPocket, 'window.solana')).toBe('TokenPocket');
   });
 
+  it('detects TokenPocket from the official wallet-standard name', () => {
+    const tokenPocket = { name: 'TokenPocket', isPhantom: true, connect: vi.fn() } as SolanaWalletProvider;
+    const providers = detectSolanaProviders({
+      solana: tokenPocket,
+      phantom: { solana: tokenPocket },
+    });
+
+    expect(providers).toHaveLength(1);
+    expect(providers[0]).toMatchObject({
+      id: 'tokenpocket',
+      label: 'TokenPocket',
+      source: 'tokenpocket.solana',
+    });
+    expect(getSolanaProviderLabel(tokenPocket, 'window.solana')).toBe('TokenPocket');
+  });
+
   it('connects and normalizes the wallet public key', async () => {
     const providerInfo = {
       id: 'phantom' as const,

@@ -73,4 +73,21 @@ describe('injected network probe', () => {
       source: 'tokenpocket.solana',
     });
   });
+
+  it('detects TokenPocket from the official wallet-standard name', async () => {
+    const provider = { name: 'TokenPocket', isPhantom: true, connect: () => undefined };
+    const result = await probeInjectedNetworks({
+      setTimeout,
+      clearTimeout,
+      solana: provider,
+      phantom: { solana: provider },
+    } as unknown as Window, storage());
+
+    expect(result.solana).toMatchObject({
+      kind: 'solana',
+      detected: true,
+      providerLabel: 'TokenPocket',
+      source: 'tokenpocket.solana',
+    });
+  });
 });
