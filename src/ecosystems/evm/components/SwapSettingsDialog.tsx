@@ -1,4 +1,5 @@
 import { t } from '../../../shared/i18n';
+import '../../../styles/dialog-extras.css';
 import type { ThemeMode } from '../../../shared/theme/theme';
 import { SwapSettingsDialogView } from '../../../shared/components/swap';
 import { formatGasSpeedOptionLabel, type GasSpeedKey, type GasSpeedOption } from '../domains/wallet/gas-speed';

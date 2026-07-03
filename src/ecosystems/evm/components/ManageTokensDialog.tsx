@@ -1,4 +1,5 @@
 import type { Token } from '../domains/routefi/types';
+import '../../../styles/dialog-extras.css';
 import { ManageTokensDialogView } from '../../../shared/components/swap';
 import { tokenKey } from '../domains/tokens/token-selector-model';
 import { TokenAvatar } from './TokenAvatar';

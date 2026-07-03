@@ -31,8 +31,6 @@ export interface AppHeaderViewProps {
 }
 
 const brandLogo = '/assets/brand/musk-logo.svg';
-const brandTitleDark = '/assets/brand/nav-title-dark.png';
-const brandTitleLight = '/assets/brand/nav-title-light.png';
 
 export function AppHeaderView(props: AppHeaderViewProps) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -56,10 +54,7 @@ export function AppHeaderView(props: AppHeaderViewProps) {
           }}
         >
           <img class="brand-mark" src={brandLogo} alt="" />
-          <span class="brand-title" aria-hidden="true">
-            <img class="brand-title-image brand-title-image-light" src={brandTitleLight} alt="" />
-            <img class="brand-title-image brand-title-image-dark" src={brandTitleDark} alt="" />
-          </span>
+          <span class="brand-title" aria-hidden="true">MuskSwap</span>
         </a>
       </div>
       <nav class="main-nav desktop-nav" aria-label={t('Main navigation')}>

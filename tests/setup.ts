@@ -1,5 +1,8 @@
 import { setLocale, setLocaleMessagesForTests } from '../src/shared/i18n';
-import { zhCN } from '../src/shared/i18n/locales/zh-CN';
+import { zhCNApp } from '../src/shared/i18n/locales/zh-CN-app';
+import { zhCNEvm } from '../src/shared/i18n/locales/zh-CN-evm';
+import { zhCNLiquidity } from '../src/shared/i18n/locales/zh-CN-liquidity';
+import { zhCNSolana } from '../src/shared/i18n/locales/zh-CN-solana';
 
 if (typeof navigator !== 'undefined') {
   Object.defineProperty(navigator, 'language', {
@@ -8,5 +11,10 @@ if (typeof navigator !== 'undefined') {
   });
 }
 
-setLocaleMessagesForTests('zh-CN', zhCN);
+setLocaleMessagesForTests('zh-CN', {
+  ...zhCNApp,
+  ...zhCNEvm,
+  ...zhCNLiquidity,
+  ...zhCNSolana,
+});
 setLocale('zh-CN', { setItem: () => undefined });

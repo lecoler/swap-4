@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import '../../../styles/dialog-extras.css';
 import { formatBalanceAmount } from '../../../shared/format/number';
 import { TokenSelectorDialogView, type TokenImportPreviewView, type TokenSelectorTokenRowView } from '../../../shared/components/swap';
 import type { Token } from '../domains/routefi/types';

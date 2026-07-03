@@ -1,9 +1,10 @@
 import type { Connection } from '@solana/web3.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { SwapPanelView } from '../../../shared/components/swap';
+import { SwapPanelView } from '../../../shared/components/swap/SwapPanelView';
 import { logDevEvent } from '../../../shared/debug/dev-event-log';
 import { formatOnChainError } from '../../../shared/errors/onchain-error';
 import { formatBalanceAmount, formatUsdAmount } from '../../../shared/format/number';
+import { useLazyComponent } from '../../../shared/hooks/useLazyComponent';
 import { t } from '../../../shared/i18n';
 import { globalRefreshScheduler } from '../../../shared/scheduler/global-refresh-scheduler';
 import { parseSolanaUnits, formatSolanaUnits } from '../domains/amount';
@@ -29,13 +30,6 @@ import {
   type SolanaWalletProvider,
 } from '../domains/wallet';
 import { createUnwrapSolTransaction, createWrapSolTransaction, isSolanaWrapPair } from '../domains/wrap';
-import { SolanaManageTokensDialog } from '../components/SolanaManageTokensDialog';
-import { SolanaRiskDialog } from '../components/SolanaRiskDialog';
-import { SolanaRouteDetailsDialog } from '../components/SolanaRouteDetailsDialog';
-import { SolanaSettingsDialog } from '../components/SolanaSettingsDialog';
-import { SolanaSwapChartDialog } from '../components/SolanaSwapChartDialog';
-import { SolanaTokenSelector } from '../components/SolanaTokenSelector';
-import { SolanaTradeDetails } from '../components/SolanaTradeDetails';
 import { formatSolanaPriceImpactPercent } from '../components/solana-trade-display';
 import { toSolanaRiskView, toSolanaSwapTokenView } from '../components/solana-ui-adapters';
 
@@ -63,6 +57,16 @@ const DEFAULT_SLIPPAGE_BPS = 500;
 const SOLANA_QUOTE_DEBOUNCE_MS = 350;
 const SOLANA_QUOTE_REFRESH_INTERVAL_MS = 1500;
 const SOLANA_BALANCE_READ_DEDUPE_MS = 1500;
+const loadSolanaTokenSelector = () => import('../components/SolanaTokenSelector').then((module) => module.SolanaTokenSelector);
+const loadSolanaManageTokensDialog = () =>
+  import('../components/SolanaManageTokensDialog').then((module) => module.SolanaManageTokensDialog);
+const loadSolanaSettingsDialog = () => import('../components/SolanaSettingsDialog').then((module) => module.SolanaSettingsDialog);
+const loadSolanaRiskDialog = () => import('../components/SolanaRiskDialog').then((module) => module.SolanaRiskDialog);
+const loadSolanaSwapChartDialog = () =>
+  import('../components/SolanaSwapChartDialog').then((module) => module.SolanaSwapChartDialog);
+const loadSolanaRouteDetailsDialog = () =>
+  import('../components/SolanaRouteDetailsDialog').then((module) => module.SolanaRouteDetailsDialog);
+const loadSolanaTradeDetails = () => import('../components/SolanaTradeDetails').then((module) => module.SolanaTradeDetails);
 
 interface ActiveSolanaQuoteRequest {
   key: string;
@@ -239,6 +243,12 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const [routeDetailsOpen, setRouteDetailsOpen] = useState(false);
   const [riskByMint, setRiskByMint] = useState<Record<string, SolanaRiskComparison>>({});
   const [riskLoadingByMint, setRiskLoadingByMint] = useState<Record<string, boolean>>({});
+  const SolanaTokenSelector = useLazyComponent(Boolean(selectorSide), loadSolanaTokenSelector);
+  const SolanaManageTokensDialog = useLazyComponent(manageOpen, loadSolanaManageTokensDialog);
+  const SolanaSettingsDialog = useLazyComponent(settingsOpen, loadSolanaSettingsDialog);
+  const SolanaRiskDialog = useLazyComponent(Boolean(riskSide), loadSolanaRiskDialog);
+  const SolanaSwapChartDialog = useLazyComponent(chartOpen, loadSolanaSwapChartDialog);
+  const SolanaRouteDetailsDialog = useLazyComponent(routeDetailsOpen, loadSolanaRouteDetailsDialog);
   const quoteRequestRef = useRef<ActiveSolanaQuoteRequest>();
   const quoteRef = useRef<SolanaTrade>();
   const quoteKeyRef = useRef('');
@@ -441,6 +451,8 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const selectedRisk = riskSide === 'pay' ? payRisk : riskSide === 'receive' ? receiveRisk : undefined;
   const selectedRiskLoading = riskToken ? riskLoadingByMint[riskToken.mint] : false;
   const priceImpactText = formatSolanaPriceImpactPercent(quote?.priceImpactPct);
+  const showSwapDetails = Boolean(payAmount.trim() || quote);
+  const SolanaTradeDetails = useLazyComponent(showSwapDetails, loadSolanaTradeDetails);
   const submitDisabled = submitting || !payToken || !receiveToken || !rawPayAmount || rawPayAmount <= 0n || insufficientBalance || Boolean(quoteError && !quote);
   const submitText = !props.walletAddress
     ? t('Connect wallet first')
@@ -585,19 +597,21 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
         submitDisabled={!props.walletAddress ? false : submitDisabled}
         submitLoading={submitting}
         error={quoteError}
-        showDetails={Boolean(payAmount.trim() || quote)}
+        showDetails={showSwapDetails}
         details={
-          <SolanaTradeDetails
-            trade={quote}
-            tokenIn={payToken}
-            tokenOut={receiveToken}
-            tokens={tokens}
-            slippageBps={slippageBps}
-            slippageAuto={autoSlippage}
-            token2022FeeHint={payToken?.isToken2022 || receiveToken?.isToken2022 ? t('Token2022 transfer fee may apply') : undefined}
-            onEditSlippage={() => setSettingsOpen(true)}
-            onOpenRouteDetails={() => setRouteDetailsOpen(true)}
-          />
+          SolanaTradeDetails ? (
+            <SolanaTradeDetails
+              trade={quote}
+              tokenIn={payToken}
+              tokenOut={receiveToken}
+              tokens={tokens}
+              slippageBps={slippageBps}
+              slippageAuto={autoSlippage}
+              token2022FeeHint={payToken?.isToken2022 || receiveToken?.isToken2022 ? t('Token2022 transfer fee may apply') : undefined}
+              onEditSlippage={() => setSettingsOpen(true)}
+              onOpenRouteDetails={() => setRouteDetailsOpen(true)}
+            />
+          ) : null
         }
         onSwitchTokens={() => {
           setPayToken(receiveToken);
@@ -611,58 +625,70 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
         onOpenHistory={props.onOpenHistory}
         onOpenChart={() => setChartOpen(true)}
       />
-      <SolanaTokenSelector
-        open={Boolean(selectorSide)}
-        title={selectorSide === 'pay' ? t('Select pay token') : t('Select receive token')}
-        selectedToken={selectorSide === 'pay' ? payToken : receiveToken}
-        importedTokens={importedTokens}
-        balances={balances}
-        onClose={() => setSelectorSide(undefined)}
-        onSelect={(token) => selectorSide && selectToken(selectorSide, token)}
-        onImportToken={importToken}
-        onManage={() => {
-          setSelectorSide(undefined);
-          setManageOpen(true);
-        }}
-      />
-      <SolanaManageTokensDialog
-        open={manageOpen}
-        tokens={importedTokens}
-        onClose={() => setManageOpen(false)}
-        onClear={() => {
-          if (!props.walletAddress) return;
-          setImportedTokens(writeSolanaCustomTokens(localStorage, props.walletAddress, []));
-        }}
-        onRemove={removeImportedToken}
-      />
-      <SolanaSettingsDialog
-        open={settingsOpen}
-        themeMode={props.themeMode}
-        slippageBps={slippageBps}
-        autoSlippageEnabled={autoSlippage}
-        priorityLevel={priorityLevel}
-        onClose={() => setSettingsOpen(false)}
-        onThemeChange={props.onThemeChange}
-        onSlippage={setSlippageBps}
-        onAutoSlippageChange={setAutoSlippage}
-        onPriorityLevel={setPriorityLevel}
-      />
-      <SolanaRiskDialog
-        open={Boolean(riskSide)}
-        token={riskToken}
-        comparison={selectedRisk}
-        loading={selectedRiskLoading}
-        onClose={() => setRiskSide(undefined)}
-        onRefresh={() => {
-          if (!riskToken) return;
-          setRiskLoadingByMint((state) => ({ ...state, [riskToken.mint]: true }));
-          void fetchSolanaTokenRiskComparisonCached(riskToken.mint, fetch, Number.MAX_SAFE_INTEGER)
-            .then((risk) => setRiskByMint((state) => ({ ...state, [riskToken.mint]: risk })))
-            .finally(() => setRiskLoadingByMint((state) => ({ ...state, [riskToken.mint]: false })));
-        }}
-      />
-      <SolanaSwapChartDialog open={chartOpen} tokenIn={payToken} tokenOut={receiveToken} onClose={() => setChartOpen(false)} />
-      <SolanaRouteDetailsDialog open={routeDetailsOpen} routePlan={quote?.routePlan} tokens={tokens} onClose={() => setRouteDetailsOpen(false)} />
+      {SolanaTokenSelector ? (
+        <SolanaTokenSelector
+          open={Boolean(selectorSide)}
+          title={selectorSide === 'pay' ? t('Select pay token') : t('Select receive token')}
+          selectedToken={selectorSide === 'pay' ? payToken : receiveToken}
+          importedTokens={importedTokens}
+          balances={balances}
+          onClose={() => setSelectorSide(undefined)}
+          onSelect={(token) => selectorSide && selectToken(selectorSide, token)}
+          onImportToken={importToken}
+          onManage={() => {
+            setSelectorSide(undefined);
+            setManageOpen(true);
+          }}
+        />
+      ) : null}
+      {SolanaManageTokensDialog ? (
+        <SolanaManageTokensDialog
+          open={manageOpen}
+          tokens={importedTokens}
+          onClose={() => setManageOpen(false)}
+          onClear={() => {
+            if (!props.walletAddress) return;
+            setImportedTokens(writeSolanaCustomTokens(localStorage, props.walletAddress, []));
+          }}
+          onRemove={removeImportedToken}
+        />
+      ) : null}
+      {SolanaSettingsDialog ? (
+        <SolanaSettingsDialog
+          open={settingsOpen}
+          themeMode={props.themeMode}
+          slippageBps={slippageBps}
+          autoSlippageEnabled={autoSlippage}
+          priorityLevel={priorityLevel}
+          onClose={() => setSettingsOpen(false)}
+          onThemeChange={props.onThemeChange}
+          onSlippage={setSlippageBps}
+          onAutoSlippageChange={setAutoSlippage}
+          onPriorityLevel={setPriorityLevel}
+        />
+      ) : null}
+      {SolanaRiskDialog ? (
+        <SolanaRiskDialog
+          open={Boolean(riskSide)}
+          token={riskToken}
+          comparison={selectedRisk}
+          loading={selectedRiskLoading}
+          onClose={() => setRiskSide(undefined)}
+          onRefresh={() => {
+            if (!riskToken) return;
+            setRiskLoadingByMint((state) => ({ ...state, [riskToken.mint]: true }));
+            void fetchSolanaTokenRiskComparisonCached(riskToken.mint, fetch, Number.MAX_SAFE_INTEGER)
+              .then((risk) => setRiskByMint((state) => ({ ...state, [riskToken.mint]: risk })))
+              .finally(() => setRiskLoadingByMint((state) => ({ ...state, [riskToken.mint]: false })));
+          }}
+        />
+      ) : null}
+      {SolanaSwapChartDialog ? (
+        <SolanaSwapChartDialog open={chartOpen} tokenIn={payToken} tokenOut={receiveToken} onClose={() => setChartOpen(false)} />
+      ) : null}
+      {SolanaRouteDetailsDialog ? (
+        <SolanaRouteDetailsDialog open={routeDetailsOpen} routePlan={quote?.routePlan} tokens={tokens} onClose={() => setRouteDetailsOpen(false)} />
+      ) : null}
     </section>
   );
 }

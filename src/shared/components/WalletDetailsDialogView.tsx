@@ -1,6 +1,7 @@
 import { t } from '../i18n';
 import { BaseDialog } from './BaseDialog';
 import { CopyIconButton } from './CopyIconButton';
+import '../../styles/dialog-extras.css';
 
 export interface WalletDetailsViewModel {
   walletLabel: string;

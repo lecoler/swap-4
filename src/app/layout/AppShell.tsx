@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { getStoredLocale, initLocale, setLocale, t, type Locale } from '../../shared/i18n';
-import { loadLocaleMessages, requestLocaleLoadIdleCallback } from '../../shared/i18n/locale-loader';
+import { loadAppLocaleMessages, requestLocaleLoadIdleCallback } from '../../shared/i18n/app-locale-loader';
 import { applyTheme, getStoredTheme } from '../../shared/theme/theme';
 import { isSelectableEvmChainId, type SelectableNetwork } from '../../config/networks';
 import { probeInjectedNetworks, type InjectedNetworkProbeResult } from '../network/injected-network-probe';
@@ -69,7 +69,7 @@ export function AppShell() {
     if (locale === 'en-US') return undefined;
     let cancelled = false;
     const cancelIdleLoad = requestLocaleLoadIdleCallback(() => {
-      void loadLocaleMessages(locale).then(() => {
+      void loadAppLocaleMessages(locale).then(() => {
         if (!cancelled) setLocaleRevision((value) => value + 1);
       });
     });
@@ -151,7 +151,7 @@ export function AppShell() {
       setLocaleRevision((value) => value + 1);
       return;
     }
-    void loadLocaleMessages(nextLocale).then(() => setLocaleRevision((value) => value + 1));
+    void loadAppLocaleMessages(nextLocale).then(() => setLocaleRevision((value) => value + 1));
   };
 
   if (mode === 'evm') {

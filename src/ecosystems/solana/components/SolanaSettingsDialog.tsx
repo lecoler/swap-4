@@ -1,3 +1,4 @@
+import '../../../styles/dialog-extras.css';
 import { SwapSettingsDialogView } from '../../../shared/components/swap';
 import { t } from '../../../shared/i18n';
 import type { ThemeMode } from '../../../shared/theme/theme';

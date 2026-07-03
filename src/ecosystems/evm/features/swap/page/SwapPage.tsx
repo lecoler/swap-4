@@ -36,7 +36,7 @@ import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
 import { useFastSwapSettings } from '../../../domains/wallet/use-fast-swap-settings';
 import { SwapBannerPlaceholder } from '../components/SwapBannerPlaceholder';
 import { SwapPanel } from '../components/SwapPanel';
-import { useLazyComponent } from '../../../hooks/useLazyComponent';
+import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
 import { buildTokenPricePollingCacheKey, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS } from '../../../hooks/useTokenPricePolling';
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';

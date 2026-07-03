@@ -4,6 +4,7 @@ import { CopyIconButton } from './CopyIconButton';
 import { ExplorerIcon } from './ExplorerIcon';
 import { compactTxId, formatTradeTime } from '../tx/format';
 import type { TradeHistoryRecordView, TradeHistoryViewStatus } from '../tx/types';
+import '../../styles/dialog-extras.css';
 
 interface TradeHistoryDialogViewProps {
   open: boolean;

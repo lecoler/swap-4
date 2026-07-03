@@ -67,7 +67,7 @@ describe('AppHeader', () => {
     expect(screen.queryByText('⌄')).toBeNull();
   });
 
-  it('renders the image brand logo', () => {
+  it('renders the svg brand logo and text wordmark', () => {
     render(
       <AppHeader
         activeRoute={APP_ROUTES[0]}
@@ -84,8 +84,8 @@ describe('AppHeader', () => {
 
     const brand = screen.getByLabelText('MuskSwap');
     expect(brand.querySelector('img.brand-mark')?.getAttribute('src')).toBe('/assets/brand/musk-logo.svg');
-    expect(brand.querySelector('img.brand-title-image-light')?.getAttribute('src')).toBe('/assets/brand/nav-title-light.png');
-    expect(brand.querySelector('img.brand-title-image-dark')?.getAttribute('src')).toBe('/assets/brand/nav-title-dark.png');
+    expect(brand.querySelector('.brand-title')?.textContent).toBe('MuskSwap');
+    expect(brand.querySelector('.brand-title-image')).toBeNull();
   });
 
   it('shows wallet logo and address when connected', () => {

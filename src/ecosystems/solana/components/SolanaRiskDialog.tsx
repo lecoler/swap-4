@@ -1,3 +1,4 @@
+import '../../../styles/dialog-extras.css';
 import { TokenRiskComparisonDialogView } from '../../../shared/components/swap';
 import { t } from '../../../shared/i18n';
 import { isNativeSolanaToken } from '../domains/address';

@@ -7,7 +7,10 @@ export function getLocaleMessage(locale: Locale, key: string): string | undefine
 }
 
 export function setLocaleMessages(locale: Locale, messages: LocaleMessages): void {
-  loadedMessages[locale] = messages;
+  loadedMessages[locale] = {
+    ...loadedMessages[locale],
+    ...messages,
+  };
 }
 
 export function clearLocaleMessages(): void {

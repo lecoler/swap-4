@@ -1,3 +1,4 @@
+import '../../../styles/dialog-extras.css';
 import { BaseDialog } from '../../../shared/components/BaseDialog';
 import { CopyIconButton } from '../../../shared/components/CopyIconButton';
 import { t } from '../../../shared/i18n';

@@ -49,7 +49,7 @@ import type { Token } from '../../../domains/routefi/types';
 import { percentDecimalAmount, trimDecimal, unitsToDecimal } from '../../../../../shared/amount';
 import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../../../../shared/settings/slippage';
 import type { ThemeMode } from '../../../../../shared/theme/theme';
-import { useLazyComponent } from '../../../hooks/useLazyComponent';
+import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
 import type { LiquidityDexType } from '../types';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';

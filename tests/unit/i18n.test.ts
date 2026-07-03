@@ -70,6 +70,18 @@ describe('i18n', () => {
     expect(t('Copied', undefined, 'zh-CN')).toBe('已复制');
   });
 
+  it('loads locale messages by module', async () => {
+    await loadLocaleMessages('zh-CN', 'app');
+
+    expect(isLocaleMessagesLoaded('zh-CN', 'app')).toBe(true);
+    expect(isLocaleMessagesLoaded('zh-CN', 'evm')).toBe(false);
+    expect(t('Please select', undefined, 'zh-CN')).toBe('请选择');
+    expect(t('Approve and Swap', undefined, 'zh-CN')).toBe('Approve and Swap');
+
+    await loadLocaleMessages('zh-CN', 'evm');
+    expect(t('Approve and Swap', undefined, 'zh-CN')).toBe('授权并交易');
+  });
+
   it('stores locale', () => {
     const storage = { setItem: vi.fn() };
     setLocale('en-US', storage);

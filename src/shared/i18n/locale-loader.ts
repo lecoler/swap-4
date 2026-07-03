@@ -1,37 +1,71 @@
 import { setLocaleMessages } from './message-store';
 import type { Locale, LocaleMessages } from './types';
 
-const loaders: Partial<Record<Locale, () => Promise<LocaleMessages>>> = {
-  'zh-CN': () => import('./locales/zh-CN').then((module) => module.zhCN),
-  'zh-TW': () => import('./locales/zh-TW').then((module) => module.zhTW),
+export type LocaleMessageModule = 'app' | 'evm' | 'solana' | 'liquidity';
+
+const allLocaleMessageModules: LocaleMessageModule[] = ['app', 'evm', 'solana', 'liquidity'];
+
+const appLoaders: Partial<Record<Locale, () => Promise<LocaleMessages>>> = {
+  'zh-CN': () => import('./locales/zh-CN-app').then((module) => module.zhCNApp),
+  'zh-TW': () => import('./locales/zh-TW-app').then((module) => module.zhTWApp),
 };
 
-const loaded = new Set<Locale>();
-const inFlight = new Map<Locale, Promise<void>>();
+const loaded = new Set<string>();
+const inFlight = new Map<string, Promise<void>>();
 
-export function isLocaleMessagesLoaded(locale: Locale): boolean {
-  return locale === 'en-US' || loaded.has(locale);
+function normalizeLocaleMessageModules(modules?: LocaleMessageModule | readonly LocaleMessageModule[]): LocaleMessageModule[] {
+  if (!modules) return allLocaleMessageModules;
+  if (typeof modules === 'string') return [modules];
+  return [...modules];
 }
 
-export function loadLocaleMessages(locale: Locale): Promise<void> {
-  if (locale === 'en-US' || loaded.has(locale)) return Promise.resolve();
+function localeModuleKey(locale: Locale, moduleName: LocaleMessageModule): string {
+  return `${locale}:${moduleName}`;
+}
 
-  const existing = inFlight.get(locale);
+function loadLocaleModule(locale: Locale, moduleName: LocaleMessageModule): Promise<LocaleMessages> {
+  if (moduleName === 'app') {
+    const loader = appLoaders[locale];
+    return loader ? loader() : Promise.resolve({});
+  }
+  return import('./locale-module-loaders').then((loader) => loader.loadLocaleModuleMessages(locale, moduleName));
+}
+
+export function isLocaleMessagesLoaded(
+  locale: Locale,
+  modules?: LocaleMessageModule | readonly LocaleMessageModule[],
+): boolean {
+  if (locale === 'en-US') return true;
+  return normalizeLocaleMessageModules(modules).every((moduleName) => loaded.has(localeModuleKey(locale, moduleName)));
+}
+
+export function loadLocaleMessages(
+  locale: Locale,
+  modules?: LocaleMessageModule | readonly LocaleMessageModule[],
+): Promise<void> {
+  if (locale === 'en-US') return Promise.resolve();
+
+  const moduleNames = normalizeLocaleMessageModules(modules).filter(
+    (moduleName) => !loaded.has(localeModuleKey(locale, moduleName)),
+  );
+  if (!moduleNames.length) return Promise.resolve();
+
+  const inFlightKey = `${locale}:${moduleNames.slice().sort().join(',')}`;
+  const existing = inFlight.get(inFlightKey);
   if (existing) return existing;
 
-  const loader = loaders[locale];
-  if (!loader) return Promise.resolve();
-
-  const promise = loader()
-    .then((messages) => {
+  const promise = Promise.all(moduleNames.map((moduleName) => {
+    return loadLocaleModule(locale, moduleName).then((messages) => {
       setLocaleMessages(locale, messages);
-      loaded.add(locale);
-    })
+      loaded.add(localeModuleKey(locale, moduleName));
+    });
+  }))
+    .then(() => undefined)
     .finally(() => {
-      inFlight.delete(locale);
+      inFlight.delete(inFlightKey);
     });
 
-  inFlight.set(locale, promise);
+  inFlight.set(inFlightKey, promise);
   return promise;
 }
 
@@ -50,8 +84,14 @@ export function requestLocaleLoadIdleCallback(task: () => void): () => void {
   return () => window.clearTimeout(id);
 }
 
-export function markLocaleMessagesLoadedForTests(locale: Locale): void {
-  if (locale !== 'en-US') loaded.add(locale);
+export function markLocaleMessagesLoadedForTests(
+  locale: Locale,
+  modules?: LocaleMessageModule | readonly LocaleMessageModule[],
+): void {
+  if (locale === 'en-US') return;
+  for (const moduleName of normalizeLocaleMessageModules(modules)) {
+    loaded.add(localeModuleKey(locale, moduleName));
+  }
 }
 
 export function clearLocaleLoaderStateForTests(): void {

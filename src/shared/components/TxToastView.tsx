@@ -3,6 +3,7 @@ import { CopyIconButton } from './CopyIconButton';
 import { ExplorerIcon } from './ExplorerIcon';
 import { compactTxId } from '../tx/format';
 import type { TxNotificationView, TxViewStatus } from '../tx/types';
+import '../../styles/dialog-extras.css';
 
 interface TxToastViewProps {
   notifications: TxNotificationView[];

@@ -10,6 +10,7 @@ function readGlobalCss() {
     'base.css',
     'primitives.css',
     'components.css',
+    'dialog-extras.css',
     'utilities.css',
   ]
     .map((file) => readFileSync(resolve(process.cwd(), 'src/styles', file), 'utf8'))

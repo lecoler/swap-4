@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import '../../../styles/dialog-extras.css';
 import { KLINE_WINDOWS } from '../domains/market/kline';
 import { useKlineData } from '../domains/market/use-kline-data';
 import type { Token } from '../domains/routefi/types';

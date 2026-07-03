@@ -1,5 +1,6 @@
 import { t } from '../i18n';
 import { BaseDialog } from './BaseDialog';
+import '../../styles/dialog-extras.css';
 
 export interface WalletOptionView {
   id: string;

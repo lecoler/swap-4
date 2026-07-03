@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import '../../../styles/dialog-extras.css';
 import { SwapChartDialogView } from '../../../shared/components/swap';
 import { DEFAULT_KLINE_WINDOW_INDEX } from '../../../shared/market/kline';
 import { KLINE_WINDOWS } from '../domains/market/kline';

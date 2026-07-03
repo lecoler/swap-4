@@ -5,13 +5,13 @@ import { routeFromLocation } from '../../app/router';
 import type { AppRoute } from '../../app/routes';
 import type { TradeRecord } from './domains/history/trade-history';
 import { getStoredLocale, initLocale, setLocale, t, type Locale } from '../../shared/i18n';
-import { loadLocaleMessages, requestLocaleLoadIdleCallback } from '../../shared/i18n/locale-loader';
+import { loadLocaleMessages, requestLocaleLoadIdleCallback, type LocaleMessageModule } from '../../shared/i18n/locale-loader';
 import { applyTheme, getStoredTheme, storeTheme, type ThemeMode } from '../../shared/theme/theme';
 import { clearStoredWalletId, getStoredWalletId, storeWalletId } from './domains/wallet/wallet-persistence';
 import type { WalletState, WalletTarget } from './domains/wallet/wallet-types';
 import { requestDelayedRefreshIdleCallback } from '../../shared/scheduler/global-refresh-scheduler';
 import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../../shared/scheduler/idle-timing';
-import { useLazyComponent } from './hooks/useLazyComponent';
+import { useLazyComponent } from '../../shared/hooks/useLazyComponent';
 import { useTxNotifications } from './domains/tx/use-tx-notifications';
 import { AppHeader } from './layout/AppHeader';
 import type { SelectableNetwork } from '../../config/networks';
@@ -29,6 +29,8 @@ const loadWalletSessionRuntime = () => import('./runtime/wallet-session-runtime'
 const loadRpcSelectionRuntime = () => import('./runtime/rpc-selection-runtime');
 const loadTradeHistoryRuntime = () => import('./runtime/trade-history-runtime');
 const SELECTABLE_CHAINS = getSelectableChains(SUPPORTED_CHAINS);
+const EVM_LOCALE_MODULES: LocaleMessageModule[] = ['app', 'evm'];
+const EVM_LIQUIDITY_LOCALE_MODULES: LocaleMessageModule[] = ['app', 'evm', 'liquidity'];
 
 interface EvmShellProps {
   initialChainId?: number;
@@ -40,6 +42,10 @@ function resolveInitialChainId(initialChainId: number | undefined): number {
     return initialChainId;
   }
   return readStoredChainId(SELECTABLE_CHAINS);
+}
+
+function localeModulesForRoute(route: AppRoute): LocaleMessageModule[] {
+  return route.id === 'liquidity' ? EVM_LIQUIDITY_LOCALE_MODULES : EVM_LOCALE_MODULES;
 }
 
 export function EvmShell(props: EvmShellProps) {
@@ -151,7 +157,7 @@ export function EvmShell(props: EvmShellProps) {
     if (locale === 'en-US') return undefined;
     let cancelled = false;
     const cancelIdleLoad = requestLocaleLoadIdleCallback(() => {
-      void loadLocaleMessages(locale).then(() => {
+      void loadLocaleMessages(locale, localeModulesForRoute(activeRoute)).then(() => {
         if (!cancelled) setLocaleRevision((value) => value + 1);
       });
     });
@@ -159,7 +165,7 @@ export function EvmShell(props: EvmShellProps) {
       cancelled = true;
       cancelIdleLoad();
     };
-  }, [locale]);
+  }, [activeRoute, locale]);
 
   useEffect(() => {
     if (!wallet?.provider.on) return;
@@ -210,7 +216,7 @@ export function EvmShell(props: EvmShellProps) {
       setLocaleRevision((value) => value + 1);
       return;
     }
-    void loadLocaleMessages(nextLocale).then(() => {
+    void loadLocaleMessages(nextLocale, localeModulesForRoute(activeRoute)).then(() => {
       setLocaleRevision((value) => value + 1);
     });
   };

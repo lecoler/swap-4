@@ -6,8 +6,18 @@ import vm from 'node:vm';
 const ROOT = process.cwd();
 const SRC_DIR = path.join(ROOT, 'src');
 const LOCALE_FILES = {
-  'zh-CN': path.join(SRC_DIR, 'shared/i18n/locales/zh-CN.ts'),
-  'zh-TW': path.join(SRC_DIR, 'shared/i18n/locales/zh-TW.ts'),
+  'zh-CN': [
+    ['app', path.join(SRC_DIR, 'shared/i18n/locales/zh-CN-app.ts'), 'zhCNApp'],
+    ['evm', path.join(SRC_DIR, 'shared/i18n/locales/zh-CN-evm.ts'), 'zhCNEvm'],
+    ['solana', path.join(SRC_DIR, 'shared/i18n/locales/zh-CN-solana.ts'), 'zhCNSolana'],
+    ['liquidity', path.join(SRC_DIR, 'shared/i18n/locales/zh-CN-liquidity.ts'), 'zhCNLiquidity'],
+  ],
+  'zh-TW': [
+    ['app', path.join(SRC_DIR, 'shared/i18n/locales/zh-TW-app.ts'), 'zhTWApp'],
+    ['evm', path.join(SRC_DIR, 'shared/i18n/locales/zh-TW-evm.ts'), 'zhTWEvm'],
+    ['solana', path.join(SRC_DIR, 'shared/i18n/locales/zh-TW-solana.ts'), 'zhTWSolana'],
+    ['liquidity', path.join(SRC_DIR, 'shared/i18n/locales/zh-TW-liquidity.ts'), 'zhTWLiquidity'],
+  ],
 };
 
 const ALLOWED_DYNAMIC_CALLS = [
@@ -62,6 +72,19 @@ function loadLocale(file, exportName) {
   const context = { exports: {}, require: () => ({}) };
   vm.runInNewContext(output, context, { filename: file });
   return context.exports[exportName];
+}
+
+function loadLocaleModules(modules) {
+  const messages = {};
+  const duplicateConflicts = [];
+  for (const [moduleName, file, exportName] of modules) {
+    const moduleMessages = loadLocale(file, exportName);
+    for (const [key, value] of Object.entries(moduleMessages)) {
+      if (key in messages && messages[key] !== value) duplicateConflicts.push(`${moduleName}:${key}`);
+      messages[key] = value;
+    }
+  }
+  return { messages, duplicateConflicts };
 }
 
 function sourceText(node, sourceFile, source) {
@@ -134,10 +157,13 @@ for (const { file, call } of dynamicCalls) {
   }
 }
 
-for (const [locale, file] of Object.entries(LOCALE_FILES)) {
-  const exportName = locale === 'zh-CN' ? 'zhCN' : 'zhTW';
-  const messages = loadLocale(file, exportName);
+for (const [locale, files] of Object.entries(LOCALE_FILES)) {
+  const { messages, duplicateConflicts } = loadLocaleModules(files);
   const messageKeys = new Set(Object.keys(messages));
+
+  for (const duplicateKey of duplicateConflicts) {
+    failures.push(`${locale} has conflicting duplicate module translation key: ${duplicateKey}`);
+  }
 
   for (const key of literalKeys) {
     if (!messageKeys.has(key)) failures.push(`${locale} missing translation for: ${key}`);

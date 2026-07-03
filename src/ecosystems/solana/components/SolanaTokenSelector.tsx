@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import '../../../styles/dialog-extras.css';
 import {
   TokenSelectorDialogView,
   type TokenImportPreviewView,

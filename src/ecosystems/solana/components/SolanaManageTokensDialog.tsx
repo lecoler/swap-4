@@ -1,3 +1,4 @@
+import '../../../styles/dialog-extras.css';
 import { ManageTokensDialogView } from '../../../shared/components/swap';
 import { getSolanaTokenIdentityKey } from '../domains/address';
 import type { SolanaToken } from '../domains/types';

@@ -1,4 +1,5 @@
 import type { PreviewQuote, Token } from '../domains/routefi/types';
+import '../../../styles/dialog-extras.css';
 import type { InternalQuoteDetails, QuoteResult } from '../domains/quotes/quote-source';
 import type { HandlerTaxResult } from '../domains/handler/handler-tax';
 import { formatDisplayNumber, formatUsdAmount } from '../../../shared/format/number';
