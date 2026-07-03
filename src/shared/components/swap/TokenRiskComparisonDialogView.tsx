@@ -154,7 +154,6 @@ function RiskTaxSection(props: { sources: TokenRiskSourceView[] }) {
   if (!taxSources.length) return null;
   return (
     <section class="risk-tax-section">
-      <h3>{t('Tax')}</h3>
       <div class="risk-tax-table" role="table">
         <div class="risk-tax-row risk-tax-head" role="row">
           <span role="columnheader">{t('Risk source')}</span>

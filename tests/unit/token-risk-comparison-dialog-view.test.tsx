@@ -35,7 +35,8 @@ describe('TokenRiskComparisonDialogView', () => {
       />,
     );
 
-    const taxSection = screen.getByText('税率').closest('.risk-tax-section');
+    expect(screen.queryByText('税率')).toBeNull();
+    const taxSection = screen.getByText('检测方').closest('.risk-tax-section');
     expect(taxSection).toBeTruthy();
     expect(within(taxSection as HTMLElement).getByText('检测方')).toBeTruthy();
     expect(within(taxSection as HTMLElement).getByText('买入税')).toBeTruthy();
