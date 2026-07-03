@@ -6,7 +6,6 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-07-03-w-first-screen-resource-boundary-and-ecosystem-loading.md` | 待执行 | 首屏资源级边界修复；处理 `manualChunks` 导致 `evm-viem` / `evm-runtime` 被无钱包首屏预加载的问题，补充 `dist/index.html` / 资源请求断言，并记录 EVM 与 Solana 生态包加载预算。 |
 | `2026-06-30-w-homepage-seo-baseline.md` | 待域名确认后执行 | MuskSwap 首页 SEO 基础接入；只做英文单版本、官网根路径 canonical、首页-only sitemap、robots 和品牌级结构化数据，不做页面级 SEO 或 i18n SEO。 |
 | `2026-06-30-w-json-token-list.md` | 待执行 | 项目自有 JSON token list 接入；只接受当前 `Token` 模型字段，使用 manifest + hash payload + `w.tokenList.*` 缓存，打开代币选择器或流动性路由后按需刷新，不影响首屏。 |
 
@@ -14,6 +13,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `archive/completed/2026-07-03-w-first-screen-resource-boundary-and-ecosystem-loading.md` | 已执行完成 | 首屏资源级边界已覆盖 `dist/index.html`、入口 chunk、App chunk 和 Playwright 本地资源请求；`onlyExplicitManualChunks` 与 EVM vendor 拆分已移除无钱包首屏 `evm-viem` / `evm-runtime` preload，`forbiddenLocal=0`；EVM/Solana 入口体积预算已记录到 `docs/performance-budget.md`。 |
 | `archive/completed/2026-07-03-w-solana-wallet-compatibility.md` | 已执行完成 | Solana 钱包兼容扩展已覆盖 3.0 支持的 Solflare、Phantom、TokenPocket、Trust Wallet、Coinbase Wallet、Bitget，并保留 4.0 的 Backpack 和 generic injected；最新官方 provider 依据、logo 来源和 Wallet Standard 兼容口径见 `docs/solana-wallet-provider-compatibility.md`。 |
 | `archive/completed/2026-07-01-w-solana-swap-integration.md` | 已执行完成 | Solana Swap v1 已接入真实 SolanaShell；Solana 钱包、代币选择、余额、muskcloud quote/swap、SOL/wSOL wrap/unwrap、RugCheck 风险检测（`tokenSolanaSecurity2` 仅作为 RugCheck fallback）、GeckoTerminal K 线、交易通知和历史记录已落地；EVM/BSC Swap 相关 UI 抽到 shared view 并由 EVM/Solana adapter 复用，首屏 App chunk 仍不包含 Solana SDK 与 Solana endpoint。 |
 | `archive/completed/2026-07-02-w-network-selection-real-shell.md` | 已执行完成 | 网络选择首屏已改为极简 Header（品牌、“请选择”、语言）+ Swap 整卡高斯模糊；shared `NetworkSelectionDialog` 已供 App pending 与 EVM 内部切网复用，弹层默认显示、可关闭并可通过 Header 网络按钮重新打开。 |

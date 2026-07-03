@@ -8,6 +8,8 @@
 
 **Tech Stack:** Preact、TypeScript、Vite 7、Rollup `manualChunks` / `onlyExplicitManualChunks`、Playwright、Vitest、pnpm。
 
+**Result:** 已执行完成。资源级边界扫描已覆盖 `dist/index.html`、入口 chunk、`App` chunk 和 Playwright 首屏本地请求；无钱包首屏 `forbiddenLocal=0`，EVM/Solana 业务 JS 下载量为 `0KB`。最终关键体积：`EvmShell` 6.72KB gzip、`SwapPage` 16.84KB gzip、`evm-viem` 70.55KB gzip、`evm-crypto` 19.15KB gzip、`SolanaShellEntry` 9.11KB gzip、`SolanaShell` 76.53KB gzip；首屏关键图片 40.20KB encoded。
+
 ---
 
 ## 当前基线

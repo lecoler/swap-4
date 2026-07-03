@@ -6,7 +6,14 @@ const targetUrl = process.env.FIRST_SCREEN_URL ?? 'http://127.0.0.1:4173/';
 const targetOrigin = new URL(targetUrl).origin;
 const outputPath = resolve('.tmp/first-screen-load-latest.json');
 const MULTICALL3_AGGREGATE3_SELECTOR = '0x82ad56cb';
-const forbiddenLocalResourcePatterns = [/EvmShell/i, /evm-viem/i, /evm-runtime/i, /SolanaShellEntry/i, /SolanaShell/i];
+const forbiddenLocalResourcePatterns = [
+  /EvmShell/i,
+  /SwapPage/i,
+  /evm-viem/i,
+  /evm-runtime/i,
+  /SolanaShellEntry/i,
+  /SolanaShell/i,
+];
 
 function parseJsonRpc(postData) {
   if (!postData) return [];

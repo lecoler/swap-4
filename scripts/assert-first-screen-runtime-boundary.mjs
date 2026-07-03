@@ -51,6 +51,7 @@ const DIAGNOSTIC_SYMBOLS = [
 
 const FORBIDDEN_FIRST_SCREEN_RESOURCES = [
   'EvmShell',
+  'SwapPage',
   'evm-viem',
   'evm-runtime',
   'SolanaShellEntry',
