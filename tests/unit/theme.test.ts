@@ -82,4 +82,16 @@ describe('theme', () => {
     expect(routeDetailsButtonBlock).toContain('width: 20px;');
     expect(routeDetailsButtonBlock).not.toContain('color-mix');
   });
+
+  it('renders Solana route token symbols as plain text', () => {
+    const css = readGlobalCss();
+    const solanaRouteTokenBlock = css.match(/\.solana-route-token\s*{[^}]*}/)?.[0] ?? '';
+    const solanaRoutePathBlock = css.match(/\.solana-route-path\s*{[^}]*}/)?.[0] ?? '';
+
+    expect(solanaRouteTokenBlock).toContain('display: inline;');
+    expect(solanaRouteTokenBlock).not.toMatch(/background(?:-color)?:/);
+    expect(solanaRouteTokenBlock).not.toContain('border:');
+    expect(solanaRouteTokenBlock).not.toContain('padding:');
+    expect(solanaRoutePathBlock).toContain('gap: 0;');
+  });
 });

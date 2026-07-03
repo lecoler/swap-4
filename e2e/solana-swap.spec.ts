@@ -49,15 +49,15 @@ test('solana swap reuses the shared swap UI and completes a mocked transaction',
   await expect(page.getByLabel('Receive')).toHaveValue('140');
   await expect.poll(() => quoteUrls.some((url) => new URL(url).searchParams.get('platformFeeBps') === '100')).toBe(true);
   await expect(page.locator('.amount-usd').filter({ hasText: '$140' })).toBeVisible();
-  await expect(page.getByText('Jupiter')).toBeVisible();
-
-  const riskButton = page.getByRole('button', { name: /Low risk|Medium risk|High risk|Unknown/ }).last();
-  await expect(riskButton).toBeVisible();
-  await riskButton.click();
-  const riskDialog = page.getByRole('dialog', { name: 'Risk Check' });
-  await expect(riskDialog.getByRole('columnheader', { name: 'RugCheck' })).toBeVisible();
-  await expect(riskDialog.getByRole('columnheader', { name: 'GoPlus' })).toBeVisible();
+  await expect(page.locator('.detail-route-value')).toContainText('SOL');
+  await expect(page.locator('.detail-route-value')).toContainText('USDT');
+  await expect(page.locator('.detail-route-value')).not.toContainText('Jupiter');
+  await page.getByRole('button', { name: 'Details' }).click();
+  const routeDialog = page.getByRole('dialog', { name: 'Advanced Route Details' });
+  await expect(routeDialog).toContainText('Jupiter');
   await page.keyboard.press('Escape');
+
+  await expect(page.getByRole('button', { name: /Low risk|Medium risk|High risk|Unknown/ })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Settings' }).click();
   const settingsDialog = page.getByRole('dialog', { name: 'Settings' });

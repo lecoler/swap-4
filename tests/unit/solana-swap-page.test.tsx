@@ -1,0 +1,99 @@
+import { fireEvent, render, waitFor } from '@testing-library/preact';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SolanaSwapPage } from '../../src/ecosystems/solana/pages/SolanaSwapPage';
+import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
+
+const walletAddress = '11111111111111111111111111111111';
+
+function createConnection() {
+  return {
+    getBalance: vi.fn(async () => 1_000_000_000),
+    getParsedTokenAccountsByOwner: vi.fn(async () => ({ value: [] })),
+  };
+}
+
+function renderSolanaSwapPage(connection = createConnection()) {
+  return render(
+    <SolanaSwapPage
+      walletAddress={walletAddress}
+      connection={connection as never}
+      themeMode="light"
+      onThemeChange={vi.fn()}
+      onConnectWallet={vi.fn()}
+      onTransaction={vi.fn()}
+    />,
+  );
+}
+
+function quoteResponse(outputAmount = '150000000') {
+  return {
+    inputMint: 'So11111111111111111111111111111111111111112',
+    outputMint: 'Es9vMFrzaCERmJfrF4H2FYD4KCoBFn8n1exd2zRLpD4Q',
+    inAmount: '1000000000',
+    outAmount: outputAmount,
+    otherAmountThreshold: '149000000',
+    priceImpactPct: '0.1',
+    swapUsdValue: '150',
+    routePlan: [{ percent: 100 }],
+  };
+}
+
+describe('SolanaSwapPage', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    globalRefreshScheduler.clearTasks();
+  });
+
+  afterEach(() => {
+    globalRefreshScheduler.clearTasks();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('does not repeat first-screen balance RPC reads when custom token restore is unchanged', async () => {
+    const connection = createConnection();
+    renderSolanaSwapPage(connection);
+
+    await waitFor(() => expect(connection.getBalance).toHaveBeenCalledTimes(1));
+    expect(connection.getParsedTokenAccountsByOwner).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(connection.getBalance).toHaveBeenCalledTimes(1);
+    expect(connection.getParsedTokenAccountsByOwner).toHaveBeenCalledTimes(2);
+  });
+
+  it('refreshes Solana quotes every 1.5s after the debounced first quote', async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn(async () => new Response(JSON.stringify(quoteResponse())));
+    vi.stubGlobal('fetch', fetcher);
+    renderSolanaSwapPage();
+
+    const amountInput = document.querySelector<HTMLInputElement>('input[name="solana-swap-pay-amount"]');
+    expect(amountInput).toBeTruthy();
+    fireEvent.input(amountInput!, { target: { value: '1' } });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(349);
+    });
+    expect(fetcher).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1149);
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+});

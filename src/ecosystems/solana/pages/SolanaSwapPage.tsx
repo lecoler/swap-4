@@ -1,14 +1,15 @@
 import type { Connection } from '@solana/web3.js';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { SwapPanelView } from '../../../shared/components/swap';
 import { formatOnChainError } from '../../../shared/errors/onchain-error';
 import { formatBalanceAmount, formatUsdAmount } from '../../../shared/format/number';
 import { t } from '../../../shared/i18n';
+import { globalRefreshScheduler } from '../../../shared/scheduler/global-refresh-scheduler';
 import { parseSolanaUnits, formatSolanaUnits } from '../domains/amount';
 import { getSolanaTokenIdentityKey } from '../domains/address';
 import { buildSolanaNativeBalanceMap, readSolanaNativeBalance, readSolanaTokenBalances } from '../domains/balances';
 import { SOL_NATIVE_TOKEN_ID } from '../domains/config';
-import { fetchSolanaQuote } from '../domains/quote';
+import { fetchSolanaQuote, type SolanaQuoteRequest } from '../domains/quote';
 import { fetchSolanaTokenRiskComparisonCached } from '../domains/risk-cache';
 import { executeSolanaSwap } from '../domains/swap';
 import {
@@ -58,9 +59,31 @@ interface SolanaSwapPageProps {
 type TokenSide = 'pay' | 'receive';
 
 const DEFAULT_SLIPPAGE_BPS = 500;
+const SOLANA_QUOTE_DEBOUNCE_MS = 350;
+const SOLANA_QUOTE_REFRESH_INTERVAL_MS = 1500;
+
+interface ActiveSolanaQuoteRequest {
+  key: string;
+  request: SolanaQuoteRequest;
+  outputToken: SolanaToken;
+}
 
 function tokenKey(token: SolanaToken): string {
   return getSolanaTokenIdentityKey(token.mint);
+}
+
+function tokenListSignature(tokens: SolanaToken[]): string {
+  return tokens
+    .map((token) => [
+      tokenKey(token),
+      token.symbol,
+      token.name,
+      token.decimals,
+      token.logoUrl ?? '',
+      token.importedAt ?? '',
+      token.isToken2022 ? 'token2022' : '',
+    ].join(':'))
+    .join('|');
 }
 
 function parseAmount(value: string, token: SolanaToken | undefined): bigint | undefined {
@@ -114,13 +137,49 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const [routeDetailsOpen, setRouteDetailsOpen] = useState(false);
   const [riskByMint, setRiskByMint] = useState<Record<string, SolanaRiskComparison>>({});
   const [riskLoadingByMint, setRiskLoadingByMint] = useState<Record<string, boolean>>({});
+  const quoteRequestRef = useRef<ActiveSolanaQuoteRequest>();
+  const quoteRef = useRef<SolanaTrade>();
+  const quoteKeyRef = useRef('');
+  const quoteInFlightKeyRef = useRef('');
+  const tokensBalanceKey = useMemo(() => tokens.map((token) => `${tokenKey(token)}:${token.decimals}:${token.isToken2022 ? '1' : '0'}`).join('|'), [tokens]);
+  const balanceTokens = useMemo(() => tokens, [tokensBalanceKey]);
+  const rawPayAmount = parseAmount(payAmount, payToken);
+  const activeQuoteRequest = useMemo<ActiveSolanaQuoteRequest | undefined>(() => {
+    if (!rawPayAmount || rawPayAmount <= 0n || !payToken || !receiveToken) return undefined;
+    if (isSolanaWrapPair(payToken.mint, receiveToken.mint)) return undefined;
+    const rawAmount = rawPayAmount.toString();
+    return {
+      key: [
+        payToken.mint,
+        receiveToken.mint,
+        rawAmount,
+        slippageBps,
+        autoSlippage ? 'auto' : 'manual',
+        payToken.isToken2022 ? 'in-token2022' : '',
+        receiveToken.isToken2022 ? 'out-token2022' : '',
+      ].join('|'),
+      outputToken: receiveToken,
+      request: {
+        inputMint: payToken.mint,
+        outputMint: receiveToken.mint,
+        rawAmount,
+        slippageBps,
+        dynamicSlippage: autoSlippage,
+        inputToken: payToken,
+        outputToken: receiveToken,
+        hasToken2022: Boolean(payToken.isToken2022 || receiveToken.isToken2022),
+      },
+    };
+  }, [autoSlippage, payToken, rawPayAmount, receiveToken, slippageBps]);
+  quoteRequestRef.current = activeQuoteRequest;
 
   useEffect(() => {
-    if (props.walletAddress) {
-      setImportedTokens(readSolanaCustomTokens(localStorage, props.walletAddress));
-    } else {
-      setImportedTokens([]);
-    }
+    const nextImportedTokens = props.walletAddress
+      ? readSolanaCustomTokens(localStorage, props.walletAddress)
+      : [];
+    setImportedTokens((current) => (
+      tokenListSignature(current) === tokenListSignature(nextImportedTokens) ? current : nextImportedTokens
+    ));
   }, [props.walletAddress]);
 
   useEffect(() => {
@@ -129,15 +188,15 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   }, [payToken, receiveToken, restoredPair.payToken, restoredPair.receiveToken]);
 
   useEffect(() => {
+    let ignore = false;
     if (!props.walletAddress) {
       setBalances({});
       return;
     }
-    let ignore = false;
-    async function loadBalances() {
+    async function run() {
       const [nativeResult, tokenBalancesResult] = await Promise.allSettled([
         readSolanaNativeBalance(props.connection, props.walletAddress!),
-        readSolanaTokenBalances(props.connection, props.walletAddress!, tokens),
+        readSolanaTokenBalances(props.connection, props.walletAddress!, balanceTokens),
       ]);
       if (ignore) return;
       const nextBalances = tokenBalancesResult.status === 'fulfilled' ? tokenBalancesResult.value : {};
@@ -151,13 +210,13 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
         ...buildSolanaNativeBalanceMap(nativeRaw),
       });
     }
-    void loadBalances().catch(() => {
+    void run().catch(() => {
       if (!ignore) setBalances({});
     });
     return () => {
       ignore = true;
     };
-  }, [props.connection, props.walletAddress, tokens]);
+  }, [balanceTokens, props.connection, props.walletAddress]);
 
   useEffect(() => {
     const watched = [payToken, receiveToken].filter(Boolean) as SolanaToken[];
@@ -172,9 +231,44 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     }
   }, [payToken, receiveToken, riskByMint, riskLoadingByMint]);
 
+  const runQuoteRequest = useCallback(async (mode: 'initial' | 'refresh') => {
+    const active = quoteRequestRef.current;
+    if (!active) return;
+    const requestKey = active.key;
+    if (quoteInFlightKeyRef.current === requestKey) return;
+    quoteInFlightKeyRef.current = requestKey;
+    if (mode === 'initial' || !quoteRef.current) setQuoteLoading(true);
+    if (mode === 'initial') setQuoteError('');
+
+    try {
+      const trade = await fetchSolanaQuote(active.request);
+      if (quoteRequestRef.current?.key !== requestKey) return;
+      quoteRef.current = trade;
+      quoteKeyRef.current = requestKey;
+      setQuote(trade);
+      setReceiveAmount(formatTokenAmount(trade.outputAmount, active.outputToken));
+      setQuoteError('');
+    } catch (error) {
+      if (quoteRequestRef.current?.key !== requestKey) return;
+      const hadCurrentQuote = Boolean(quoteRef.current && quoteKeyRef.current === requestKey);
+      if (!hadCurrentQuote || mode === 'initial') {
+        quoteRef.current = undefined;
+        quoteKeyRef.current = '';
+        setQuote(undefined);
+        setReceiveAmount('');
+      }
+      setQuoteError(error instanceof Error ? error.message : t('No quote'));
+    } finally {
+      if (quoteInFlightKeyRef.current === requestKey) quoteInFlightKeyRef.current = '';
+      if (quoteRequestRef.current?.key === requestKey) setQuoteLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    const rawAmount = parseAmount(payAmount, payToken);
-    if (!rawAmount || rawAmount <= 0n || !payToken || !receiveToken) {
+    if (!rawPayAmount || rawPayAmount <= 0n || !payToken || !receiveToken) {
+      quoteRef.current = undefined;
+      quoteKeyRef.current = '';
+      quoteInFlightKeyRef.current = '';
       setQuote(undefined);
       setReceiveAmount('');
       setQuoteError('');
@@ -182,52 +276,52 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
       return;
     }
     if (isSolanaWrapPair(payToken.mint, receiveToken.mint)) {
+      quoteRef.current = undefined;
+      quoteKeyRef.current = '';
+      quoteInFlightKeyRef.current = '';
       setQuote(undefined);
-      setReceiveAmount(formatSolanaUnits(rawAmount, receiveToken.decimals));
+      setReceiveAmount(formatSolanaUnits(rawPayAmount, receiveToken.decimals));
       setQuoteError('');
       setQuoteLoading(false);
       return;
     }
+    if (!activeQuoteRequest) return;
 
     let ignore = false;
+    quoteRef.current = undefined;
+    quoteKeyRef.current = '';
+    quoteInFlightKeyRef.current = '';
+    setQuote(undefined);
+    setReceiveAmount('');
     setQuoteLoading(true);
     setQuoteError('');
     const timeout = window.setTimeout(() => {
-      void fetchSolanaQuote({
-        inputMint: payToken.mint,
-        outputMint: receiveToken.mint,
-        rawAmount: rawAmount.toString(),
-        slippageBps,
-        dynamicSlippage: autoSlippage,
-        inputToken: payToken,
-        outputToken: receiveToken,
-        hasToken2022: Boolean(payToken.isToken2022 || receiveToken.isToken2022),
-      })
-        .then((trade) => {
-          if (ignore) return;
-          setQuote(trade);
-          setReceiveAmount(formatTokenAmount(trade.outputAmount, receiveToken));
-        })
-        .catch((error) => {
-          if (ignore) return;
-          setQuote(undefined);
-          setReceiveAmount('');
-          setQuoteError(error instanceof Error ? error.message : t('No quote'));
-        })
-        .finally(() => {
-          if (!ignore) setQuoteLoading(false);
-        });
-    }, 350);
+      if (!ignore) void runQuoteRequest('initial');
+    }, SOLANA_QUOTE_DEBOUNCE_MS);
 
     return () => {
       ignore = true;
       window.clearTimeout(timeout);
     };
-  }, [payAmount, payToken, receiveToken, slippageBps, autoSlippage]);
+  }, [activeQuoteRequest, payToken, rawPayAmount, receiveToken, runQuoteRequest]);
+
+  useEffect(() => {
+    if (!activeQuoteRequest) return;
+    const handle = globalRefreshScheduler.register({
+      id: 'solana-swap-quote-refresh',
+      intervalMs: SOLANA_QUOTE_REFRESH_INTERVAL_MS,
+      run: () => runQuoteRequest('refresh'),
+      enabled: () => Boolean(quoteRequestRef.current),
+      dependencyKey: () => quoteRequestRef.current?.key ?? '',
+      visibleOnly: true,
+      runImmediately: false,
+      skipIfInFlight: true,
+    });
+    return () => handle.unregister();
+  }, [activeQuoteRequest, runQuoteRequest]);
 
   const payBalance = payToken ? balances[tokenKey(payToken)] : undefined;
   const receiveBalance = receiveToken ? balances[tokenKey(receiveToken)] : undefined;
-  const rawPayAmount = parseAmount(payAmount, payToken);
   const insufficientBalance = Boolean(rawPayAmount && payBalance && rawPayAmount > payBalance.raw);
   const payRisk = payToken ? riskByMint[payToken.mint] : undefined;
   const receiveRisk = receiveToken ? riskByMint[receiveToken.mint] : undefined;
