@@ -30,7 +30,7 @@ export const SELECTABLE_NETWORKS: SelectableNetwork[] = [
     networkKind: 'solana',
     key: 'solana',
     name: 'Solana',
-    iconSrc: '/assets/chains/sol.png',
+    iconSrc: '/assets/chains/sol.svg',
   },
 ];
 

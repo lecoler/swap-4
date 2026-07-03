@@ -18,6 +18,6 @@ describe('solana ui adapters', () => {
     const avatar = container.querySelector('.token-avatar');
 
     expect(avatar?.classList.contains('sm')).toBe(true);
-    expect(container.querySelector('.token-avatar-chain')?.getAttribute('src')).toBe('/assets/chains/sol.png');
+    expect(container.querySelector('.token-avatar-chain')?.getAttribute('src')).toBe('/assets/chains/sol.svg');
   });
 });

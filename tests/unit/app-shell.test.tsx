@@ -256,7 +256,7 @@ describe('AppShell network selection', () => {
     const bscButton = within(reopenedDialog).getByRole('button', { name: /BSC/ });
     const solanaButton = within(reopenedDialog).getByRole('button', { name: /Solana/ });
     expect(bscButton.querySelector('img')?.getAttribute('src')).toBe('/assets/chains/bnb.png');
-    expect(solanaButton.querySelector('img')?.getAttribute('src')).toBe('/assets/chains/sol.png');
+    expect(solanaButton.querySelector('img')?.getAttribute('src')).toBe('/assets/chains/sol.svg');
 
     fireEvent.click(bscButton);
 

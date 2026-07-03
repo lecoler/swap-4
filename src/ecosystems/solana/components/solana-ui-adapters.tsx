@@ -16,7 +16,7 @@ export function compactSolanaValue(value: string, head = 4, tail = 4): string {
 }
 
 export function SolanaTokenAvatar(props: { token?: SolanaToken; size?: 'sm' | 'md' }) {
-  return <TokenAvatarView symbol={props.token?.symbol ?? ''} logoUrl={props.token?.logoUrl} chainSrc="/assets/chains/sol.png" size={props.size} />;
+  return <TokenAvatarView symbol={props.token?.symbol ?? ''} logoUrl={props.token?.logoUrl} chainSrc="/assets/chains/sol.svg" size={props.size} />;
 }
 
 export function solanaAddressLine(token: SolanaToken): ComponentChildren {

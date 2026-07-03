@@ -199,7 +199,7 @@ export function SolanaShell(props: SolanaShellProps) {
     amountOut: record.amountOut,
     routeLabel: record.routeLabel,
     chainLabel: 'Solana',
-    chainIconSrc: '/assets/chains/sol.png',
+    chainIconSrc: '/assets/chains/sol.svg',
     txId: record.signature,
     explorerUrl: record.signature ? solanaExplorerTxUrl(record.signature) : undefined,
   });
@@ -329,7 +329,7 @@ export function SolanaShell(props: SolanaShellProps) {
       <AppHeaderView
         activeRoute={activeRoute}
         navRoutes={SOLANA_NAV_ROUTES}
-        network={{ label: 'Solana', iconSrc: '/assets/chains/sol.png' }}
+        network={{ label: 'Solana', iconSrc: '/assets/chains/sol.svg' }}
         wallet={{
           label: walletLabel,
           mobileLabel: wallet ? `...${wallet.address.slice(-4)}` : undefined,
@@ -376,7 +376,7 @@ export function SolanaShell(props: SolanaShellProps) {
             address: wallet.address,
             compactAddress: compactSolanaAddress(wallet.address),
             networkLabel: 'Solana',
-            networkIconSrc: '/assets/chains/sol.png',
+            networkIconSrc: '/assets/chains/sol.svg',
           }}
           onClose={() => setWalletDetailsOpen(false)}
           onDisconnect={disconnect}

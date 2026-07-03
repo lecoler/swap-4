@@ -20,7 +20,7 @@ describe('selectable networks', () => {
         networkKind: 'solana',
         key: 'solana',
         name: 'Solana',
-        iconSrc: '/assets/chains/sol.png',
+        iconSrc: '/assets/chains/sol.svg',
       }),
     ]);
   });
