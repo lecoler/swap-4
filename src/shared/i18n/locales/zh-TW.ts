@@ -21,7 +21,6 @@ export const zhTW: LocaleMessages = {
   "Close risk check": "關閉風險檢測",
   "Some contract parameters may change, so these results are for reference only.": "由於部分合約參數可能變化，檢測結果僅供參考。",
   "Tax": "稅率",
-  "Provider": "檢測方",
   "Checks": "檢測項",
   "Refresh": "重新檢測",
   "Native token, no ERC20 contract risk.": "原生幣，無 ERC20 合約風險。",

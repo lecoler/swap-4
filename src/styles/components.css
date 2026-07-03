@@ -2929,7 +2929,7 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .token-risk-dialog {
-  max-width: 460px;
+  max-width: 560px;
 }
 
 .risk-reference-note {
@@ -3055,6 +3055,94 @@ html[data-theme='dark'] .explorer-link-icon {
   gap: 6px;
 }
 
+.risk-check-matrix {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+}
+
+.risk-check-matrix-row {
+  align-items: center;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) repeat(var(--risk-source-count), minmax(42px, 52px));
+  min-width: 0;
+  padding: 6px 0;
+}
+
+.risk-check-matrix-head {
+  color: var(--muted);
+  font-size: 12px;
+  padding-bottom: 8px;
+}
+
+.risk-check-matrix-label {
+  text-align: left;
+}
+
+.risk-check-source-head,
+.risk-check-matrix-value {
+  justify-self: center;
+  min-width: 0;
+  text-align: center;
+}
+
+.risk-check-source-badge {
+  align-items: center;
+  background: var(--control-bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  display: inline-flex;
+  font-size: 10px;
+  font-weight: 820;
+  height: 20px;
+  justify-content: center;
+  min-width: 20px;
+  padding: 0 4px;
+}
+
+.risk-check-source-badge-goplus {
+  background: #18d67d;
+  border-color: #18d67d;
+  color: #ffffff;
+}
+
+.risk-check-source-badge-rugcheck {
+  background: #111827;
+  border-color: #111827;
+  color: #ffffff;
+}
+
+.risk-check-source-badge-tokenSolanaSecurity2 {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent-strong);
+}
+
+.risk-check-matrix-check {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.risk-check-matrix-value {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 720;
+  line-height: 1.35;
+}
+
+.risk-source-errors {
+  color: var(--muted);
+  display: grid;
+  font-size: 12px;
+  gap: 4px;
+  line-height: 1.45;
+  padding-top: 6px;
+}
+
 .risk-check-row {
   align-items: start;
   display: grid;
@@ -3086,17 +3174,27 @@ html[data-theme='dark'] .explorer-link-icon {
   color: var(--accent);
 }
 
-.risk-check-row-warning .risk-check-icon {
+.risk-check-row-warning .risk-check-icon,
+.risk-check-row-warn .risk-check-icon,
+.risk-check-matrix-row-warn .risk-check-icon {
   --risk-check-icon: url('/assets/icons/risk-warning.svg');
   color: var(--warn);
 }
 
-.risk-check-row-danger .risk-check-icon {
+.risk-check-row-danger .risk-check-icon,
+.risk-check-matrix-row-danger .risk-check-icon {
   --risk-check-icon: url('/assets/icons/risk-danger.svg');
   color: var(--danger);
 }
 
-.risk-check-row-unknown .risk-check-icon {
+.risk-check-row-safe .risk-check-icon,
+.risk-check-matrix-row-safe .risk-check-icon {
+  --risk-check-icon: url('/assets/icons/risk-safe.svg');
+  color: var(--accent);
+}
+
+.risk-check-row-unknown .risk-check-icon,
+.risk-check-matrix-row-unknown .risk-check-icon {
   --risk-check-icon: url('/assets/icons/risk-unknown.svg');
   color: var(--muted);
 }

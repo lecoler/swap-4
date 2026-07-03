@@ -52,69 +52,148 @@ export interface TokenRiskComparisonDialogViewProps {
   onRefresh?: () => void;
 }
 
-function RiskItemRow({ item }: { item: TokenRiskItemView }) {
+interface RiskMatrixRow {
+  id: string;
+  label: string;
+  description?: string;
+  level: TokenRiskItemView['level'];
+  values: Record<string, string>;
+}
+
+function sourceShortLabel(label: string): string {
+  if (/goplus/i.test(label)) return 'G+';
+  if (/rugcheck/i.test(label)) return 'R';
+  if (/tokenSolanaSecurity2/i.test(label)) return 'T2';
+  return label.slice(0, 2).toUpperCase();
+}
+
+function rankRiskLevel(level: TokenRiskItemView['level']): number {
+  if (level === 'danger') return 3;
+  if (level === 'warn') return 2;
+  return 1;
+}
+
+function mergeRiskLevel(left: TokenRiskItemView['level'], right: TokenRiskItemView['level']): TokenRiskItemView['level'] {
+  return rankRiskLevel(left) >= rankRiskLevel(right) ? left : right;
+}
+
+function riskItemKey(item: TokenRiskItemView): string {
+  return item.label.trim().toLowerCase();
+}
+
+function addMetricRow(
+  rows: RiskMatrixRow[],
+  sources: TokenRiskSourceView[],
+  id: string,
+  label: string,
+  valueForSource: (source: TokenRiskSourceView) => string | undefined,
+) {
+  if (!sources.some((source) => valueForSource(source))) return;
+  rows.push({
+    id,
+    label,
+    level: 'safe',
+    values: Object.fromEntries(sources.map((source) => [source.id, valueForSource(source) ?? t('-')])),
+  });
+}
+
+function buildRiskMatrixRows(sources: TokenRiskSourceView[]): RiskMatrixRow[] {
+  const rows: RiskMatrixRow[] = [];
+  const riskRows = new Map<string, RiskMatrixRow>();
+
+  addMetricRow(rows, sources, 'buyTax', t('Buy tax'), (source) => source.buyTax);
+  addMetricRow(rows, sources, 'sellTax', t('Sell tax'), (source) => source.sellTax);
+  addMetricRow(rows, sources, 'holders', t('Holders'), (source) => source.totalHolders);
+  addMetricRow(rows, sources, 'transferFee', t('Transfer fee'), (source) => source.transferFee?.current);
+  addMetricRow(rows, sources, 'nextFee', t('Next fee'), (source) =>
+    source.transferFee?.showNext ? `${source.transferFee.next} @ ${source.transferFee.nextBlock}` : undefined,
+  );
+
+  for (const source of sources) {
+    for (const item of source.risks) {
+      const key = riskItemKey(item);
+      const existing = riskRows.get(key);
+      if (existing) {
+        existing.level = mergeRiskLevel(existing.level, item.level);
+        existing.values[source.id] = item.value || t('-');
+        continue;
+      }
+      riskRows.set(key, {
+        id: key,
+        label: item.label,
+        description: item.description,
+        level: item.level,
+        values: { [source.id]: item.value || t('-') },
+      });
+    }
+  }
+
+  rows.push(...riskRows.values());
+  return rows.map((row) => ({
+    ...row,
+    values: Object.fromEntries(sources.map((source) => [source.id, row.values[source.id] ?? t('-')])),
+  }));
+}
+
+function RiskComparisonMatrix(props: { sources: TokenRiskSourceView[]; loading?: boolean }) {
+  const rows = buildRiskMatrixRows(props.sources);
+  const sourceErrors = props.sources.filter((source) => source.error);
+  if (!props.sources.length || !rows.length) {
+    return (
+      <>
+        <div class="empty-state">{props.loading ? t('Checking') : t('No third-party risk data')}</div>
+        {sourceErrors.length ? <RiskSourceErrors sources={sourceErrors} /> : null}
+      </>
+    );
+  }
   return (
-    <div class={`risk-check-row risk-check-row-${item.level === 'danger' ? 'danger' : item.level === 'warn' ? 'warn' : 'safe'}`}>
-      <span class="risk-check-icon" aria-hidden="true" />
-      <div class="risk-check-copy">
-        <div class="risk-check-title">
-          <span class="risk-check-label">{item.label}</span>
-          {item.description ? (
-            <Tooltip className="risk-check-help" label={t('{{label}} help', { label: item.label })} content={item.description}>
-              <HelpCircleIcon />
-            </Tooltip>
-          ) : null}
+    <>
+      <div class="risk-check-matrix" style={`--risk-source-count: ${props.sources.length}`} role="table">
+        <div class="risk-check-matrix-row risk-check-matrix-head" role="row">
+          <span class="risk-check-matrix-label" role="columnheader">{t('Checks')}</span>
+          {props.sources.map((source) => (
+            <span key={source.id} class="risk-check-source-head" role="columnheader" title={source.sourceLabel} aria-label={source.sourceLabel}>
+              {source.status === 'loading' ? (
+                <RiskIndicatorView level="loading" label={source.label} loading />
+              ) : (
+                <span class={`risk-check-source-badge risk-check-source-badge-${source.id}`}>
+                  {sourceShortLabel(source.sourceLabel)}
+                </span>
+              )}
+            </span>
+          ))}
         </div>
+        {rows.map((row) => (
+          <div key={row.id} class={`risk-check-matrix-row risk-check-matrix-row-${row.level}`} role="row">
+            <div class="risk-check-matrix-check" role="cell">
+              <span class="risk-check-icon" aria-hidden="true" />
+              <span class="risk-check-label">{row.label}</span>
+              {row.description ? (
+                <Tooltip className="risk-check-help" label={t('{{label}} help', { label: row.label })} content={row.description}>
+                  <HelpCircleIcon />
+                </Tooltip>
+              ) : null}
+            </div>
+            {props.sources.map((source) => (
+              <strong key={source.id} class="risk-check-matrix-value" role="cell">{row.values[source.id]}</strong>
+            ))}
+          </div>
+        ))}
       </div>
-      <strong>{item.value}</strong>
-    </div>
+      {sourceErrors.length ? (
+        <RiskSourceErrors sources={sourceErrors} />
+      ) : null}
+    </>
   );
 }
 
-function RiskSourceCard({ source }: { source: TokenRiskSourceView }) {
+function RiskSourceErrors(props: { sources: TokenRiskSourceView[] }) {
   return (
-    <section class="risk-check-section risk-source-card">
-      <div class="risk-source-card-head">
-        <h3>{source.sourceLabel}</h3>
-        <RiskIndicatorView level={source.level} label={source.label} loading={source.status === 'loading'} />
-      </div>
-      {source.error ? <div class="empty-state">{source.error}</div> : null}
-      {source.buyTax || source.sellTax ? (
-        <div class="risk-tax-table">
-          <span>{t('Provider')}</span>
-          <span>{t('Buy tax')}</span>
-          <span>{t('Sell tax')}</span>
-          <strong>{source.sourceLabel}</strong>
-          <strong>{source.buyTax ?? '--'}</strong>
-          <strong>{source.sellTax ?? '--'}</strong>
-        </div>
-      ) : null}
-      {source.totalHolders ? (
-        <div class="detail-row">
-          <span>{t('Holders')}</span>
-          <strong>{source.totalHolders}</strong>
-        </div>
-      ) : null}
-      {source.transferFee ? (
-        <div class="risk-tax-table risk-transfer-fee-table">
-          <span>{t('Provider')}</span>
-          <span>{t('Transfer fee')}</span>
-          <span>{t('Next fee')}</span>
-          <strong>{source.sourceLabel}</strong>
-          <strong>{source.transferFee.current}</strong>
-          <strong>{source.transferFee.showNext ? `${source.transferFee.next} @ ${source.transferFee.nextBlock}` : '--'}</strong>
-        </div>
-      ) : null}
-      {source.risks.length ? (
-        <div class="risk-check-list">
-          {source.risks.map((item) => (
-            <RiskItemRow key={item.id} item={item} />
-          ))}
-        </div>
-      ) : source.status === 'success' && !source.buyTax && !source.sellTax && !source.transferFee ? (
-        <div class="empty-state">{t('No third-party risk data')}</div>
-      ) : null}
-    </section>
+    <div class="risk-source-errors">
+      {props.sources.map((source) => (
+        <div key={source.id}>{source.sourceLabel}: {source.error}</div>
+      ))}
+    </div>
   );
 }
 
@@ -155,42 +234,9 @@ export function TokenRiskComparisonDialogView(props: TokenRiskComparisonDialogVi
       {props.nativeMessage ? (
         <div class="empty-state">{props.nativeMessage}</div>
       ) : (
-        <>
-          <section class="risk-tax-section">
-            <h3>{t('Tax')}</h3>
-            {props.sources.some((source) => source.buyTax || source.sellTax) ? (
-              <div class="risk-tax-table">
-                <span>{t('Provider')}</span>
-                <span>{t('Buy tax')}</span>
-                <span>{t('Sell tax')}</span>
-                {props.sources
-                  .filter((source) => source.buyTax || source.sellTax)
-                  .map((source) => (
-                    <>
-                      <strong>{source.sourceLabel}</strong>
-                      <strong>{source.buyTax ?? '--'}</strong>
-                      <strong>{source.sellTax ?? '--'}</strong>
-                    </>
-                  ))}
-              </div>
-            ) : (
-              <div class="empty-state">{t('No third-party risk data')}</div>
-            )}
-          </section>
-
-          <section class="risk-check-section">
-            <h3>{t('Checks')}</h3>
-            {props.sources.length ? (
-              <div class="risk-source-grid">
-                {props.sources.map((source) => (
-                  <RiskSourceCard key={source.id} source={{ ...source, buyTax: undefined, sellTax: undefined }} />
-                ))}
-              </div>
-            ) : (
-              <div class="empty-state">{props.loading ? t('Checking') : t('No third-party risk data')}</div>
-            )}
-          </section>
-        </>
+        <section class="risk-check-section">
+          <RiskComparisonMatrix sources={props.sources} loading={props.loading} />
+        </section>
       )}
     </BaseDialog>
   );
