@@ -10,8 +10,8 @@
 
 | 产物 | gzip 体积 | 说明 |
 | --- | ---: | --- |
-| `dist/index.html` | 0.34KB | 静态入口 HTML |
-| `assets/index-*.css` | 12.61KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk；网络未选择真实 Shell、探测状态、runtime M loading 动画和 shared 网络选择弹层样式进入全局样式 |
+| `dist/index.html` | 0.35KB | 静态入口 HTML |
+| `assets/index-*.css` | 12.57KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk；网络未选择真实 Shell、探测状态、无外框 runtime M loading 动画和 shared 网络选择弹层样式进入全局样式 |
 | `assets/index-*.js` | 7.75KB | 运行时能力检测与应用入口；不支持 `BigInt` 时渲染带品牌 Header 和语言选择的 `UnsupportedBrowser` |
 | `assets/App-*.js` | 4.48KB | 轻量 App 壳、主题/语言、注入网络探测、全局网络选择配置、NetworkPendingShell、App 状态页 Header、runtime M loading、Solana Shell 加载失败重试态、shared 语言选择、shared 网络选择弹层和生态分发；不静态导入 EVM/Solana 业务 runtime、Solana SDK 或 muskcloud Solana endpoint |
 | `assets/EvmShell-*.js` | 29.23KB | EVM 业务壳；确认进入开放 EVM 网络后动态加载，语言选择组件已上移 shared |

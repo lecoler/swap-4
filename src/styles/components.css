@@ -4014,6 +4014,9 @@ button:focus-visible:not(:disabled) {
 }
 
 .app-runtime-loader-state {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
   max-width: 380px;
   padding: clamp(24px, 5vw, 36px);
 }
@@ -4035,20 +4038,6 @@ button:focus-visible:not(:disabled) {
   place-items: center;
   position: relative;
   width: min(62vw, 236px);
-}
-
-.app-runtime-loader-art::before,
-.app-runtime-loader-art::after {
-  border: 1px solid color-mix(in srgb, var(--accent) 14%, transparent);
-  content: '';
-  inset: 10%;
-  pointer-events: none;
-  position: absolute;
-}
-
-.app-runtime-loader-art::after {
-  border-color: color-mix(in srgb, var(--accent-2) 18%, transparent);
-  inset: 18%;
 }
 
 .app-runtime-loader-svg {
