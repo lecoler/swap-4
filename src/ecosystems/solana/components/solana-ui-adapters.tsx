@@ -140,6 +140,7 @@ export function toSolanaRiskSourceView(report: SolanaRiskSourceReport): TokenRis
       level: risk.level,
       label: risk.key ? solanaRiskCheckLabel(risk.key) : risk.name,
       value: formatRiskValue(risk.value),
+      description: risk.description,
     })),
     totalHolders: report.totalHolders === undefined ? undefined : formatDisplayNumber(report.totalHolders, 0),
     transferFee: report.transferFee

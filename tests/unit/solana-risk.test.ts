@@ -110,6 +110,65 @@ describe('solana risk runtime', () => {
     expect(summarizeSolanaRiskComparison({ mint: USDT_MINT, reports }).level).toBe('medium');
   });
 
+  it('maps RugCheck full report fields from the public API shape into fixed checks', async () => {
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.includes('rugcheck')) {
+        return new Response(JSON.stringify({
+          token: {
+            mintAuthority: 'MintAuthority1111111111111111111111111111',
+            isInitialized: true,
+            freezeAuthority: 'FreezeAuthority11111111111111111111111111',
+          },
+          token_extensions: {
+            nonTransferable: true,
+            transferFeeConfig: { authority: 'FeeAuthority111111111111111111111111111111', pct: 1.25 },
+            permanentDelegate: { authority: 'Delegate111111111111111111111111111111111' },
+          },
+          tokenMeta: { mutable: true },
+          risks: [
+            {
+              name: 'Creator history of rugged tokens',
+              value: '',
+              description: 'Creator has a history of rugging tokens.',
+              score: 120000,
+              level: 'danger',
+            },
+          ],
+          score_normalised: 81,
+          totalHolders: 123,
+          transferFee: { pct: 1.25, authority: 'FeeAuthority111111111111111111111111111111' },
+          rugged: false,
+          detectedAt: new Date().toISOString(),
+        }));
+      }
+      if (url.includes('gopluslabs')) return new Response(JSON.stringify({ result: { [USDT_MINT]: {} } }));
+      return new Response(JSON.stringify({ data: { risks: [] } }));
+    });
+
+    const reports = await fetchSolanaRiskSourceReports(USDT_MINT, fetcher as unknown as typeof fetch);
+    const rugcheck = reports[0];
+
+    expect(rugcheck).toMatchObject({
+      source: 'rugcheck',
+      status: 'success',
+      totalHolders: 123,
+      transferFee: { current: 1.25, next: 1.25, nextBlock: 0, showNext: false },
+      scoreNormalised: 81,
+      rugged: false,
+    });
+    expect(rugcheck.risks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ key: 'creationNormal', level: 'safe', name: 'Token creation status is normal', value: 'yes' }),
+      expect.objectContaining({ key: 'tokenCanTransfer', level: 'warn', name: 'Token can transfer', value: 'no' }),
+      expect.objectContaining({ key: 'tradingFrozen', level: 'warn', name: 'Trading frozen', value: 'yes' }),
+      expect.objectContaining({ key: 'metadataMutable', level: 'warn', name: 'Token metadata can be changed', value: 'yes' }),
+      expect.objectContaining({ key: 'mintFunction', level: 'warn', name: 'Mint function exists', value: 'yes' }),
+      expect.objectContaining({ key: 'transferFeeExtension', level: 'warn', name: 'Transfer fee extension exists', value: 'yes' }),
+      expect.objectContaining({ key: 'delegateExtension', level: 'warn', name: 'Delegate extension exists', value: 'yes' }),
+      expect.objectContaining({ key: 'maliciousCreator', level: 'danger', name: 'Creator is malicious address', value: 'yes', description: 'Creator has a history of rugging tokens.' }),
+    ]));
+    expect(summarizeSolanaRiskSource(rugcheck).level).toBe('high');
+  });
+
   it('returns unknown RugCheck source when RugCheck and its fallback both fail', async () => {
     const fetcher = vi.fn(async () => new Response('nope', { status: 500 })) as unknown as typeof fetch;
     const comparison = await fetchSolanaTokenRiskComparison(USDT_MINT, fetcher);

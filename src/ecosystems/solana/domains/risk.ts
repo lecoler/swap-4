@@ -31,6 +31,7 @@ export interface SolanaRiskItem {
   level: SolanaRiskItemLevel;
   name: string;
   value: string;
+  description?: string;
 }
 
 export const SOLANA_RISK_CHECK_DEFINITIONS: Array<{ key: SolanaRiskCheckKey; labelKey: string }> = [
@@ -69,6 +70,8 @@ export interface SolanaRiskSourceReport {
   risks: SolanaRiskItem[];
   totalHolders?: number;
   transferFee?: SolanaTransferFeeInfo;
+  scoreNormalised?: number;
+  rugged?: boolean;
   error?: string;
 }
 
@@ -84,6 +87,7 @@ export interface SolanaRiskSummary {
 
 function riskLevelFromValue(value: unknown): SolanaRiskItemLevel {
   const text = String(value ?? '').toLowerCase();
+  if (['safe', 'low', 'none', 'ok'].includes(text)) return 'safe';
   return text.includes('danger') || text.includes('high') || text === 'critical' ? 'danger' : 'warn';
 }
 
@@ -133,6 +137,30 @@ function booleanFromUnknown(value: unknown): boolean | undefined {
   return undefined;
 }
 
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? value as Record<string, unknown> : {};
+}
+
+function nestedRecord(record: Record<string, unknown>, key: string): Record<string, unknown> {
+  return asRecord(record[key]);
+}
+
+function isSetAddress(value: unknown): boolean | undefined {
+  if (value === null) return false;
+  if (typeof value !== 'string') return undefined;
+  const text = value.trim();
+  if (!text || text === '11111111111111111111111111111111') return false;
+  return true;
+}
+
+function readAddressPresence(record: Record<string, unknown>, keys: string[]): boolean | undefined {
+  for (const key of keys) {
+    const present = isSetAddress(record[key]);
+    if (present !== undefined) return present;
+  }
+  return undefined;
+}
+
 function readBoolean(record: Record<string, unknown>, keys: string[]): boolean | undefined {
   for (const key of keys) {
     const value = booleanFromUnknown(record[key]);
@@ -165,6 +193,37 @@ function asNumber(value: unknown): number | undefined {
   return undefined;
 }
 
+function isRecentIsoDate(value: unknown, maxAgeDays: number): boolean | undefined {
+  if (typeof value !== 'string' || !value) return undefined;
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp)) return undefined;
+  const ageMs = Date.now() - timestamp;
+  return ageMs >= 0 && ageMs <= maxAgeDays * 24 * 60 * 60 * 1000;
+}
+
+function normalizeRugCheckTransferFee(value: unknown): SolanaTransferFeeInfo | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const record = value as Record<string, unknown>;
+  const pct = asNumber(record.pct ?? record.transferFee ?? record.current ?? record.currentFee);
+  if (pct === undefined) return undefined;
+  return {
+    current: pct,
+    next: pct,
+    nextBlock: 0,
+    showNext: false,
+  };
+}
+
+function hasRugCheckTransferFeeExtension(value: unknown): boolean | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const record = value as Record<string, unknown>;
+  const pct = asNumber(record.pct);
+  const authority = isSetAddress(record.authority);
+  if (pct !== undefined && pct > 0) return true;
+  if (authority !== undefined) return authority;
+  return pct === 0 ? false : undefined;
+}
+
 function normalizeRisks(value: unknown): SolanaRiskItem[] {
   if (!Array.isArray(value)) return [];
   return value
@@ -174,11 +233,13 @@ function normalizeRisks(value: unknown): SolanaRiskItem[] {
       const name = String(record.name ?? record.title ?? record.risk ?? 'Risk');
       const rawValue = String(record.value ?? record.description ?? record.message ?? record.level ?? '');
       const key = inferSolanaRiskCheckKey(name);
+      const level = riskLevelFromValue(record.level ?? record.severity ?? rawValue);
       return {
         key,
-        level: riskLevelFromValue(record.level ?? record.severity ?? rawValue),
+        level,
         name: key ? riskLabelKey(key) : name,
-        value: rawValue,
+        value: rawValue || (level === 'safe' ? 'no' : 'yes'),
+        description: typeof record.description === 'string' ? record.description : undefined,
       };
     })
     .filter((item): item is SolanaRiskItem => Boolean(item));
@@ -210,16 +271,31 @@ function sourceError(source: SolanaRiskSource, error: unknown): SolanaRiskSource
 
 function normalizeRugCheckReport(value: unknown): SolanaRiskSourceReport {
   const record = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  const token = nestedRecord(record, 'token');
+  const tokenMeta = nestedRecord(record, 'tokenMeta');
+  const tokenExtensions = nestedRecord(record, 'token_extensions');
+  const transferFee = record.transferFee ?? tokenExtensions.transferFeeConfig;
   return {
     source: 'rugcheck',
     status: 'success',
     risks: [
+      fixedRiskItem('creationNormal', readBoolean(token, ['isInitialized', 'is_initialized']), { riskWhen: false }),
+      fixedRiskItem('tokenCanTransfer', booleanFromUnknown(tokenExtensions.nonTransferable) === undefined ? undefined : !booleanFromUnknown(tokenExtensions.nonTransferable), { riskWhen: false }),
+      fixedRiskItem('tradingFrozen', readAddressPresence(token, ['freezeAuthority', 'freeze_authority'])),
+      fixedRiskItem('metadataMutable', readBoolean(tokenMeta, ['mutable'])),
+      fixedRiskItem('mintFunction', readAddressPresence(token, ['mintAuthority', 'mint_authority'])),
+      fixedRiskItem('transferFeeExtension', hasRugCheckTransferFeeExtension(transferFee)),
+      fixedRiskItem('newToken', readBoolean(record, ['isNew', 'is_new', 'newToken', 'new_token']) ?? isRecentIsoDate(record.detectedAt ?? record.createAt, 7)),
+      fixedRiskItem('delegateExtension', readAddressPresence(asRecord(tokenExtensions.permanentDelegate), ['delegate', 'authority'])),
       fixedRiskItem('maliciousCreator', readBoolean(record, ['creatorMalicious', 'creator_malicious', 'is_malicious_creator']), { danger: true }),
-      fixedRiskItem('newToken', readBoolean(record, ['isNew', 'is_new', 'newToken', 'new_token'])),
+      fixedRiskItem('closeFunction', readAddressPresence(nestedRecord(tokenExtensions, 'closeAuthority'), ['authority'])),
+      fixedRiskItem('accountStateUpgradeable', readAddressPresence(nestedRecord(tokenExtensions, 'defaultAccountState'), ['authority'])),
       ...normalizeRisks(record.risks),
     ].filter((risk): risk is SolanaRiskItem => Boolean(risk)),
     totalHolders: asNumber(record.totalHolders ?? record.holder_count ?? record.total_holders),
-    transferFee: normalizeTransferFee(record.transferFee),
+    transferFee: normalizeRugCheckTransferFee(transferFee) ?? normalizeTransferFee(transferFee),
+    scoreNormalised: asNumber(record.score_normalised ?? record.scoreNormalised),
+    rugged: booleanFromUnknown(record.rugged),
   };
 }
 
@@ -347,8 +423,13 @@ export async function fetchSolanaTokenRiskComparison(
 
 export function summarizeSolanaRiskSource(report: SolanaRiskSourceReport): SolanaRiskSummary {
   if (report.status === 'error') return { level: 'unknown', label: 'Unknown' };
+  if (report.rugged) return { level: 'high', label: 'High risk' };
   if (report.risks.some((risk) => risk.level === 'danger')) return { level: 'high', label: 'High risk' };
   if (report.risks.some((risk) => risk.level === 'warn')) return { level: 'medium', label: 'Medium risk' };
+  if (report.scoreNormalised !== undefined) {
+    if (report.scoreNormalised >= 70) return { level: 'high', label: 'High risk' };
+    if (report.scoreNormalised >= 40) return { level: 'medium', label: 'Medium risk' };
+  }
   return { level: 'low', label: 'Low risk' };
 }
 

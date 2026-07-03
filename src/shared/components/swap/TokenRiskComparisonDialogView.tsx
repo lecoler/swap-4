@@ -136,17 +136,19 @@ function buildRiskMatrixRows(sources: TokenRiskSourceView[], fixedRows?: TokenRi
     }
     return fixedRows.map((row) => {
       let level: TokenRiskItemView['level'] = 'safe';
+      let description = row.description;
       const values: Record<string, string> = {};
       for (const source of sources) {
         const item = sourceItems.get(source.id)?.get(row.id.toLowerCase());
         if (item) {
           level = mergeRiskLevel(level, item.level);
+          description ??= item.description;
           values[source.id] = item.value || t('-');
         } else {
           values[source.id] = t('-');
         }
       }
-      return { id: row.id, label: row.label, description: row.description, level, values };
+      return { id: row.id, label: row.label, description, level, values };
     });
   }
 
