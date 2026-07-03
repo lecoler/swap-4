@@ -78,6 +78,7 @@ export function solanaRiskFixedRows() {
   return SOLANA_RISK_CHECK_DEFINITIONS.map((definition) => ({
     id: definition.key,
     label: solanaRiskCheckLabel(definition.key),
+    description: solanaRiskCheckDescription(definition.key),
   }));
 }
 
@@ -123,6 +124,51 @@ function solanaRiskCheckLabel(key: SolanaRiskCheckKey): string {
       return t('Revoke authority exists');
     case 'delegateExtension':
       return t('Delegate extension exists');
+  }
+}
+
+function solanaRiskCheckDescription(key: SolanaRiskCheckKey): string {
+  switch (key) {
+    case 'creationNormal':
+      return t('Checks whether the token mint is fully initialized. An abnormal state may indicate incomplete deployment, replacement, or freeze risk.');
+    case 'tokenCanTransfer':
+      return t('Non-transferable tokens may restrict wallet-to-wallet transfers or only allow internal contract movement, so assets may not be freely tradable.');
+    case 'maliciousCreator':
+      return t('If the creator address is linked to malicious activity, the token may carry scam, lockup, tax manipulation, or other operational risks.');
+    case 'externalProgram':
+      return t('External programs can participate in or control token transfers. A malicious or abnormal program may block trades.');
+    case 'tradingFrozen':
+      return t('Freeze capability can prevent transfers or trading under certain conditions, which may stop users from moving or selling the token.');
+    case 'taxRateChangeable':
+      return t('If the transfer fee rate can be changed, the project may raise fees later and reduce the amount received when buying or selling.');
+    case 'taxAdjustable':
+      return t('Adjustable trading tax lets the project change fee settings over time, potentially causing sudden buy or sell losses.');
+    case 'interestMechanism':
+      return t('Interest-bearing tokens have more complex value and contract logic, which can make valuation harder and increase contract risk.');
+    case 'interestRateChangeable':
+      return t('If an address can change the interest rate, token accounting may change unexpectedly and create asset loss risk.');
+    case 'feeAuthority':
+      return t('Fee authority can modify transfer fees, increasing trading costs or indirectly locking assets through excessive fees.');
+    case 'transferFeeExtension':
+      return t('Transfer fee extensions deduct fees during token transfers. Risk is higher when a fee authority can also change those fees.');
+    case 'metadataMutable':
+      return t('Mutable metadata means token name, symbol, logo, or other metadata can be changed after you inspect it.');
+    case 'mintFunction':
+      return t('Mint authority can increase token supply at any time, which may dilute holders and pressure token value.');
+    case 'closeFunction':
+      return t('Close authority can close token-related accounts or features, which may interrupt token operation and cause asset risk.');
+    case 'accountStateUpgradeable':
+      return t('Upgradeable account state allows control logic to change later, adding flexibility but also potential backdoor or rule-change risk.');
+    case 'balanceMutable':
+      return t('Balance mutable authority may allow an operator to directly change account balances, creating arbitrary increase, decrease, or wipe risk.');
+    case 'externalProgramUpgradeable':
+      return t('Upgradeable external programs can be replaced or modified later, potentially introducing malicious logic or changing trading rules.');
+    case 'newToken':
+      return t('Newly created tokens have limited history and should be treated carefully until ownership, liquidity, and trading behavior are better proven.');
+    case 'revokeAuthority':
+      return t('Withdraw-withheld or revoke authority may collect withheld tokens such as transfer fees from accounts and can be abused to extract user funds.');
+    case 'delegateExtension':
+      return t('Permanent delegate authority may allow an address to transfer or burn tokens from any account, which is equivalent to broad asset control.');
   }
 }
 
