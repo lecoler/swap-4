@@ -32,7 +32,7 @@ describe('solana kline helpers', () => {
   it('finds Solana GeckoTerminal pools and maps native SOL to WSOL', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes(`/tokens/${WSOL_MINT.toLowerCase()}/pools`)) {
+      if (url.includes(`/tokens/${WSOL_MINT}/pools`)) {
         return poolResponse('sol-pool-1', WSOL_MINT, USDT_MINT);
       }
       return new Response(JSON.stringify({ data: [] }));
@@ -46,7 +46,9 @@ describe('solana kline helpers', () => {
     );
 
     expect(pool).toMatchObject({ address: 'sol-pool-1', chartToken: 'base' });
-    expect(String(fetcher.mock.calls[0]?.[0])).toContain('/networks/solana/tokens/');
+    const firstUrl = String(fetcher.mock.calls[0]?.[0]);
+    expect(firstUrl).toContain(`/networks/solana/tokens/${WSOL_MINT}/pools`);
+    expect(firstUrl).not.toContain(`/tokens/${WSOL_MINT.toLowerCase()}/pools`);
   });
 
   it('loads Solana OHLCV from GeckoTerminal with selected chart direction', async () => {

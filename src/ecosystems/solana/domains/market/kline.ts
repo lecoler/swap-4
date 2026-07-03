@@ -60,6 +60,18 @@ function shouldFetchNextPoolsPage(payload: Record<string, unknown>, currentPage:
   return Number.isFinite(totalPages) && currentPage < Math.min(totalPages, GECKO_POOL_DISCOVERY_PAGES);
 }
 
+function uniqueMintsPreservingCase(mints: string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const mint of mints) {
+    const key = mint.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(mint);
+  }
+  return result;
+}
+
 async function fetchGeckoTokenPools(
   tokenMint: string,
   options?: { signal?: AbortSignal; baseUrl?: string },
@@ -126,7 +138,7 @@ export async function findSolanaGeckoPoolForPair(
   const counterpartMint = normalizeGeckoMint(counterpartToken);
   if (!chartMint || !counterpartMint) return undefined;
 
-  const queryMints = Array.from(new Set([chartMint, counterpartMint].map((mint) => mint.toLowerCase())));
+  const queryMints = uniqueMintsPreservingCase([chartMint, counterpartMint]);
   const pools: unknown[] = [];
   const seenPools = new Set<string>();
   for (const queryMint of queryMints) {
