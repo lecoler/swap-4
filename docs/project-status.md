@@ -27,7 +27,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 钱包连接 | 已实现注入钱包连接、刷新恢复、断开钱包、网络切换；当前仅 BSC 会同步为项目链，钱包在其他已配置链时显示网络不一致；钱包发现按 EIP-6963 / EIP-1193 和官方 namespace 接入，Binance App DApp Browser 使用 `window.binancew3w.ethereum`，不保留官方文档无法证明的旧 namespace |
 | 网络选择 | 已将首屏网络选择改为极简真实 Header（品牌、“请选择”网络按钮、shared `SelectControl` 语言入口）+ 低强度整卡高斯模糊的 Swap 预览；“选择网络”弹层默认打开、可关闭，并可通过 Header 网络按钮重新打开；探测中不再显示 `SwapLoadingPreview` 高斯模糊 loading 卡片，改为先进入选择网络弹层，在列表底部显示“正在检测钱包环境”与 loading 组件，探测完成前弹层不可关闭、网络项不可点；shared `NetworkSelectionDialog` 同时服务 App pending、EVM 内部切网和 Solana 内部切网，移动端为底部全宽 sheet，列表项不显示右侧箭头；全局网络选择配置位于 `src/config/networks.ts`，当前展示 BSC EVM 与 Solana 类型入口，EVM 内部弹层可切到 Solana Swap，Solana Header 也可切回 BSC/EVM；“请用 DApp 浏览器访问”、“暂不支持该 EVM 网络”和 Solana 加载失败等 App 状态页统一显示品牌 Header 与语言入口，runtime 交易界面加载态改为无外框的主题化 M 字母 SVG loading，不再显示正文标题；其他已配置 EVM 网络保留在运行时链详情中但不进入全局选择配置，后续恢复见 `docs/todo.md` |
 | 选择代币 | 已实现 Pancake 风格弹层、常用代币、搜索、导入、管理代币 |
-| 代币头像 | 已实现统一 `TokenAvatar`，支持默认头像和链徽 |
+| 代币头像 | 已实现统一 `TokenAvatar`，支持默认头像和链徽；EVM 与 Solana 常用代币头像已通过 TokenPocket token info `icon_url` 缓存到 `public/assets/tokens/` 本地静态资源，并由资产 manifest / Solana token list 固定引用 |
 | 余额读取 | 已实现 native/ERC20 余额读取、Multicall3 批量读取、余额排序 |
 | 代币元数据 | 已实现统一 resolver，优先内置/自定义缓存，缺失时上链查询；兑换路径只有遇到未知地址时才懒加载 metadata 解析逻辑 |
 | RouteFi 询价 | 已切换为 RouteFi Onchain V1，BSC 普通兑换通过 `QuoteEngine` static call 获取真实 quote；seed 预询价保留用户输入前预热能力，但通过浏览器 idle 调度避免抢首屏；询价预估未返回且另一侧预估为空或 0 时，主交易按钮禁用并显示“正在寻找最优交易路径”，已有非 0 本地估算时保持正常提交流程；询价失败会清空可执行 quote/finalQuote，并把短错误文案显示到禁用的主交易按钮上，下方错误区不再重复展示；详见 `docs/routefi-onchain-integration.md`；route leg 的具体 venue、池地址和 V4 `poolId` 展示规则见 `docs/routefi-protocol-pool-display.md` |

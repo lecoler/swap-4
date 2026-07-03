@@ -9,7 +9,7 @@ const SOLANA_COMMON_TOKENS: SolanaToken[] = [
     symbol: 'SOL',
     name: 'Solana',
     decimals: 9,
-    logoUrl: '/assets/chains/sol.png',
+    logoUrl: '/assets/tokens/solana/sol.png',
     isNative: true,
   },
   {
@@ -18,7 +18,7 @@ const SOLANA_COMMON_TOKENS: SolanaToken[] = [
     symbol: 'WSOL',
     name: 'Wrapped SOL',
     decimals: 9,
-    logoUrl: '/assets/chains/sol.png',
+    logoUrl: '/assets/tokens/solana/wsol.png',
   },
   {
     id: USDT_MINT,
@@ -26,6 +26,7 @@ const SOLANA_COMMON_TOKENS: SolanaToken[] = [
     symbol: 'USDT',
     name: 'Tether USD',
     decimals: 6,
+    logoUrl: '/assets/tokens/solana/usdt.png',
   },
   {
     id: USDC_MINT,
@@ -33,6 +34,7 @@ const SOLANA_COMMON_TOKENS: SolanaToken[] = [
     symbol: 'USDC',
     name: 'USD Coin',
     decimals: 6,
+    logoUrl: '/assets/tokens/solana/usdc.png',
   },
 ];
 
