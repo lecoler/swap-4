@@ -8,6 +8,7 @@ const owner = new PublicKey('11111111111111111111111111111111');
 const usdt: SolanaToken = { id: USDT_MINT, mint: USDT_MINT, symbol: 'USDT', name: 'Tether USD', decimals: 6 };
 const usdc: SolanaToken = { id: USDC_MINT, mint: USDC_MINT, symbol: 'USDC', name: 'USD Coin', decimals: 6 };
 const sol: SolanaToken = { id: SOL_NATIVE_TOKEN_ID, mint: SOL_NATIVE_TOKEN_ID, symbol: 'SOL', name: 'Solana', decimals: 9, isNative: true };
+const wsol: SolanaToken = { id: WSOL_MINT, mint: WSOL_MINT, symbol: 'WSOL', name: 'Wrapped SOL', decimals: 9 };
 
 function parsedTokenAccount(mint: string, amount: string, decimals: number) {
   return {
@@ -30,11 +31,11 @@ describe('solana balances', () => {
     await expect(readSolanaNativeBalance(connection, owner)).resolves.toBe('123');
   });
 
-  it('indexes native SOL balance by both UI id and normalized mint key', () => {
+  it('indexes native SOL balance by its UI id without shadowing WSOL', () => {
     const balances = buildSolanaNativeBalanceMap('1230000000');
 
     expect(balances[SOL_NATIVE_TOKEN_ID]).toEqual({ raw: 1_230_000_000n, formatted: '1.23' });
-    expect(balances[WSOL_MINT]).toBe(balances[SOL_NATIVE_TOKEN_ID]);
+    expect(balances[WSOL_MINT]).toBeUndefined();
   });
 
   it('reads SPL balances and skips native SOL for token account scans', async () => {
@@ -42,12 +43,13 @@ describe('solana balances', () => {
       getParsedTokenAccountsByOwner: vi.fn(async (_owner, filter) => ({
         value: filter.programId.toBase58().startsWith('Tokenz')
           ? [parsedTokenAccount(USDC_MINT, '2500000', 6)]
-          : [parsedTokenAccount(USDT_MINT, '1000000', 6)],
+          : [parsedTokenAccount(USDT_MINT, '1000000', 6), parsedTokenAccount(WSOL_MINT, '3000000000', 9)],
       })),
     };
 
-    const balances = await readSolanaTokenBalances(connection, owner, [sol, usdt, usdc]);
+    const balances = await readSolanaTokenBalances(connection, owner, [sol, wsol, usdt, usdc]);
 
+    expect(balances[WSOL_MINT]).toEqual({ raw: 3_000_000_000n, formatted: '3' });
     expect(balances[USDT_MINT]).toEqual({ raw: 1_000_000n, formatted: '1' });
     expect(balances[USDC_MINT]).toEqual({ raw: 2_500_000n, formatted: '2.5' });
     expect(balances[SOL_NATIVE_TOKEN_ID]).toBeUndefined();

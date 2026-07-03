@@ -1,5 +1,6 @@
 import { isNativeSolanaToken, normalizeSolanaMintForApi } from './address';
 import { SOLANA_METADATA_BASE_URL, SOL_NATIVE_TOKEN_ID } from './config';
+import { isSolanaCommonToken } from './token-list';
 
 export type SolanaRiskSource = 'rugcheck' | 'goplus';
 export type SolanaRiskCheckKey =
@@ -388,7 +389,7 @@ export async function fetchSolanaRiskSourceReports(
   mint: string,
   fetcher: typeof fetch = fetch,
 ): Promise<SolanaRiskSourceReport[]> {
-  if (mint === SOL_NATIVE_TOKEN_ID || isNativeSolanaToken(mint)) return [];
+  if (mint === SOL_NATIVE_TOKEN_ID || isNativeSolanaToken(mint) || isSolanaCommonToken(mint)) return [];
   const normalizedMint = normalizeSolanaMintForApi(mint);
   const rugcheckUrl = `https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(normalizedMint)}/report`;
   const goPlusUrl = `https://api.gopluslabs.io/api/v1/solana/token_security?contract_addresses=${encodeURIComponent(normalizedMint)}`;

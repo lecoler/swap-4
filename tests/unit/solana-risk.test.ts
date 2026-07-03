@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SOL_NATIVE_TOKEN_ID, USDT_MINT } from '../../src/ecosystems/solana/domains/config';
+import { SOL_NATIVE_TOKEN_ID, USDC_MINT, USDT_MINT, WSOL_MINT } from '../../src/ecosystems/solana/domains/config';
 import {
   fetchSolanaRiskSourceReports,
   fetchSolanaTokenRiskComparison,
@@ -13,6 +13,8 @@ import {
   setCachedSolanaRiskComparison,
   SOLANA_RISK_CACHE_TTL_MS,
 } from '../../src/ecosystems/solana/domains/risk-cache';
+
+const RISK_MINT = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';
 
 describe('solana risk runtime', () => {
   beforeEach(() => {
@@ -30,7 +32,7 @@ describe('solana risk runtime', () => {
       if (url.includes('gopluslabs')) {
         return new Response(JSON.stringify({
           result: {
-            [USDT_MINT]: {
+            [RISK_MINT]: {
               holder_count: 15,
               mintable: { status: '1' },
               freezable: { status: '0' },
@@ -40,7 +42,7 @@ describe('solana risk runtime', () => {
       }
       return new Response(JSON.stringify({
         data: {
-          [USDT_MINT]: {
+          [RISK_MINT]: {
             risks: [{ name: 'Freeze authority', level: 'warn', value: 'enabled' }],
             holders: 20,
             transferFee: { current: 1, next: 2, nextBlock: 3, showNext: true },
@@ -49,7 +51,7 @@ describe('solana risk runtime', () => {
       }));
     });
 
-    const reports = await fetchSolanaRiskSourceReports(USDT_MINT, fetcher as unknown as typeof fetch);
+    const reports = await fetchSolanaRiskSourceReports(RISK_MINT, fetcher as unknown as typeof fetch);
 
     expect(reports[0]).toMatchObject({ source: 'rugcheck', status: 'success', totalHolders: 10 });
     expect(reports[1]).toMatchObject({
@@ -79,10 +81,10 @@ describe('solana risk runtime', () => {
   it('uses tokenSolanaSecurity2 as the RugCheck fallback when RugCheck fails', async () => {
     const fetcher = vi.fn(async (url: string) => {
       if (url.includes('rugcheck')) return new Response('nope', { status: 500 });
-      if (url.includes('gopluslabs')) return new Response(JSON.stringify({ result: { [USDT_MINT]: {} } }));
+      if (url.includes('gopluslabs')) return new Response(JSON.stringify({ result: { [RISK_MINT]: {} } }));
       return new Response(JSON.stringify({
         data: {
-          [USDT_MINT]: {
+          [RISK_MINT]: {
             risks: [{ name: 'Freeze authority', level: 'warn', value: 'enabled' }],
             holders: 20,
             transferFee: { current: 1, next: 2, nextBlock: 3, showNext: true },
@@ -91,7 +93,7 @@ describe('solana risk runtime', () => {
       }));
     }) as unknown as typeof fetch;
 
-    const reports = await fetchSolanaRiskSourceReports(USDT_MINT, fetcher);
+    const reports = await fetchSolanaRiskSourceReports(RISK_MINT, fetcher);
 
     expect(reports).toHaveLength(2);
     expect(reports[0]).toMatchObject({
@@ -107,7 +109,7 @@ describe('solana risk runtime', () => {
       value: 'enabled',
     });
     expect(reports[1]).toMatchObject({ source: 'goplus', status: 'success' });
-    expect(summarizeSolanaRiskComparison({ mint: USDT_MINT, reports }).level).toBe('medium');
+    expect(summarizeSolanaRiskComparison({ mint: RISK_MINT, reports }).level).toBe('medium');
   });
 
   it('maps RugCheck full report fields from the public API shape into fixed checks', async () => {
@@ -141,11 +143,11 @@ describe('solana risk runtime', () => {
           detectedAt: new Date().toISOString(),
         }));
       }
-      if (url.includes('gopluslabs')) return new Response(JSON.stringify({ result: { [USDT_MINT]: {} } }));
+      if (url.includes('gopluslabs')) return new Response(JSON.stringify({ result: { [RISK_MINT]: {} } }));
       return new Response(JSON.stringify({ data: { risks: [] } }));
     });
 
-    const reports = await fetchSolanaRiskSourceReports(USDT_MINT, fetcher as unknown as typeof fetch);
+    const reports = await fetchSolanaRiskSourceReports(RISK_MINT, fetcher as unknown as typeof fetch);
     const rugcheck = reports[0];
 
     expect(rugcheck).toMatchObject({
@@ -171,7 +173,7 @@ describe('solana risk runtime', () => {
 
   it('returns unknown RugCheck source when RugCheck and its fallback both fail', async () => {
     const fetcher = vi.fn(async () => new Response('nope', { status: 500 })) as unknown as typeof fetch;
-    const comparison = await fetchSolanaTokenRiskComparison(USDT_MINT, fetcher);
+    const comparison = await fetchSolanaTokenRiskComparison(RISK_MINT, fetcher);
 
     expect(comparison.reports.map((report) => report.status)).toEqual(['error', 'error']);
     expect(summarizeSolanaRiskComparison(comparison)).toEqual({ level: 'unknown', label: 'Unknown' });
@@ -183,23 +185,32 @@ describe('solana risk runtime', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it('skips common Solana tokens without calling external risk APIs', async () => {
+    const fetcher = vi.fn() as unknown as typeof fetch;
+
+    await expect(fetchSolanaRiskSourceReports(WSOL_MINT, fetcher)).resolves.toEqual([]);
+    await expect(fetchSolanaRiskSourceReports(USDT_MINT, fetcher)).resolves.toEqual([]);
+    await expect(fetchSolanaRiskSourceReports(USDC_MINT, fetcher)).resolves.toEqual([]);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it('dedupes concurrent same-mint requests and expires cached values by TTL', async () => {
     const fetcher = vi.fn(async (url: string) => {
       if (url.includes('rugcheck')) return new Response(JSON.stringify({ risks: [] }));
-      if (url.includes('gopluslabs')) return new Response(JSON.stringify({ result: { [USDT_MINT]: {} } }));
+      if (url.includes('gopluslabs')) return new Response(JSON.stringify({ result: { [RISK_MINT]: {} } }));
       return new Response(JSON.stringify({ data: { risks: [] } }));
     }) as unknown as typeof fetch;
 
     const [left, right] = await Promise.all([
-      fetchSolanaTokenRiskComparisonCached(USDT_MINT, fetcher, 100),
-      fetchSolanaTokenRiskComparisonCached(USDT_MINT, fetcher, 100),
+      fetchSolanaTokenRiskComparisonCached(RISK_MINT, fetcher, 100),
+      fetchSolanaTokenRiskComparisonCached(RISK_MINT, fetcher, 100),
     ]);
     expect(left).toBe(right);
     expect(fetcher).toHaveBeenCalledTimes(2);
 
-    setCachedSolanaRiskComparison(USDT_MINT, left, 1_000);
-    expect(getCachedSolanaRiskComparison(USDT_MINT, 1_000 + SOLANA_RISK_CACHE_TTL_MS - 1)).toBe(left);
-    expect(getCachedSolanaRiskComparison(USDT_MINT, 1_000 + SOLANA_RISK_CACHE_TTL_MS + 1)).toBeUndefined();
+    setCachedSolanaRiskComparison(RISK_MINT, left, 1_000);
+    expect(getCachedSolanaRiskComparison(RISK_MINT, 1_000 + SOLANA_RISK_CACHE_TTL_MS - 1)).toBe(left);
+    expect(getCachedSolanaRiskComparison(RISK_MINT, 1_000 + SOLANA_RISK_CACHE_TTL_MS + 1)).toBeUndefined();
   });
 
   it('maps empty, warn, danger and failed payloads to expected levels', () => {

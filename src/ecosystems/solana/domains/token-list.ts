@@ -1,4 +1,4 @@
-import { isNativeSolanaToken, isSolanaPublicKey, normalizeSolanaMintForApi } from './address';
+import { getSolanaTokenIdentityKey, isNativeSolanaToken, isSolanaPublicKey, normalizeSolanaMintForApi } from './address';
 import { SOL_NATIVE_TOKEN_ID, SOLANA_METADATA_BASE_URL, USDC_MINT, USDT_MINT, WSOL_MINT } from './config';
 import type { SolanaToken } from './types';
 
@@ -11,6 +11,14 @@ const SOLANA_COMMON_TOKENS: SolanaToken[] = [
     decimals: 9,
     logoUrl: '/assets/chains/sol.png',
     isNative: true,
+  },
+  {
+    id: WSOL_MINT,
+    mint: WSOL_MINT,
+    symbol: 'WSOL',
+    name: 'Wrapped SOL',
+    decimals: 9,
+    logoUrl: '/assets/chains/sol.png',
   },
   {
     id: USDT_MINT,
@@ -29,7 +37,7 @@ const SOLANA_COMMON_TOKENS: SolanaToken[] = [
 ];
 
 function tokenKey(token: Pick<SolanaToken, 'mint'>): string {
-  return normalizeSolanaMintForApi(token.mint);
+  return getSolanaTokenIdentityKey(token.mint);
 }
 
 function normalizeMetadataResponse(value: unknown, fallbackMint: string): SolanaToken | undefined {
@@ -66,8 +74,13 @@ export function getSolanaCommonTokens(): SolanaToken[] {
 }
 
 export function findSolanaCommonToken(mint: string): SolanaToken | undefined {
-  const normalized = normalizeSolanaMintForApi(mint);
-  return getSolanaCommonTokens().find((token) => normalizeSolanaMintForApi(token.mint) === normalized);
+  const key = getSolanaTokenIdentityKey(mint);
+  return getSolanaCommonTokens().find((token) => tokenKey(token) === key);
+}
+
+export function isSolanaCommonToken(mint: string | undefined): boolean {
+  if (!mint) return false;
+  return Boolean(findSolanaCommonToken(mint));
 }
 
 export async function fetchSolanaTokenMetadata(

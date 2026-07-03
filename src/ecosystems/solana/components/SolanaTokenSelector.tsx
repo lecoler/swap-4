@@ -5,7 +5,7 @@ import {
   type TokenSelectorTokenRowView,
 } from '../../../shared/components/swap';
 import { formatBalanceAmount } from '../../../shared/format/number';
-import { isSolanaPublicKey, normalizeSolanaMintForApi } from '../domains/address';
+import { getSolanaTokenIdentityKey, isSolanaPublicKey } from '../domains/address';
 import {
   fetchSolanaTokenMetadata,
   getSolanaCommonTokens,
@@ -37,7 +37,7 @@ type ImportPreview =
   | { status: 'error' };
 
 function tokenKey(token: SolanaToken): string {
-  return normalizeSolanaMintForApi(token.mint);
+  return getSolanaTokenIdentityKey(token.mint);
 }
 
 export function SolanaTokenSelector(props: SolanaTokenSelectorProps) {
@@ -58,7 +58,7 @@ export function SolanaTokenSelector(props: SolanaTokenSelectorProps) {
     }),
     [query, selectorTokens, props.selectedToken, props.balances],
   );
-  const exactMintExists = selectorTokens.some((token) => tokenKey(token).toLowerCase() === normalizedQuery.toLowerCase());
+  const exactMintExists = selectorTokens.some((token) => tokenKey(token) === normalizedQuery);
   const canPreviewImport = isSolanaPublicKey(normalizedQuery) && !exactMintExists;
 
   useEffect(() => {

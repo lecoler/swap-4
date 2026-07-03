@@ -3,6 +3,7 @@ export {
   findSolanaCommonToken,
   getSolanaCommonTokens,
   getSolanaTokenList,
+  isSolanaCommonToken,
   loadSolanaDefaultTokenList,
   mergeSolanaTokens,
   validateSolanaTokenImport,

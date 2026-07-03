@@ -28,9 +28,9 @@ const imported: SolanaToken = {
 };
 
 describe('solana tokens', () => {
-  it('provides common SOL/USDT/USDC tokens and an explicit empty default list placeholder', () => {
-    expect(getSolanaCommonTokens().map((token) => token.symbol)).toEqual(['SOL', 'USDT', 'USDC']);
-    expect(getSolanaCommonTokens().map((token) => token.mint)).toEqual([SOL_NATIVE_TOKEN_ID, USDT_MINT, USDC_MINT]);
+  it('provides common SOL/WSOL/USDT/USDC tokens and an explicit empty default list placeholder', () => {
+    expect(getSolanaCommonTokens().map((token) => token.symbol)).toEqual(['SOL', 'WSOL', 'USDT', 'USDC']);
+    expect(getSolanaCommonTokens().map((token) => token.mint)).toEqual([SOL_NATIVE_TOKEN_ID, WSOL_MINT, USDT_MINT, USDC_MINT]);
     expect(loadSolanaDefaultTokenList()).toEqual([]);
   });
 
@@ -56,19 +56,19 @@ describe('solana tokens', () => {
     expect(list.find((token) => token.symbol === 'SOL')).toBeTruthy();
     expect(list.filter((token) => token.mint === imported.mint)).toHaveLength(1);
     expect(list.filter((token) => token.mint === USDC_MINT)).toHaveLength(1);
-    expect(mergeSolanaTokens(getSolanaCommonTokens(), [{ ...getSolanaCommonTokens()[1], imported: true }])).toHaveLength(3);
+    expect(mergeSolanaTokens(getSolanaCommonTokens(), [{ ...getSolanaCommonTokens()[2], imported: true }])).toHaveLength(4);
   });
 
   it('sorts selector rows like BSC and pins the selected token first', () => {
-    const [sol, usdt, usdc] = getSolanaCommonTokens();
+    const [sol, wsol, usdt, usdc] = getSolanaCommonTokens();
     const customOld = { ...imported, importedAt: 1 };
     const customNew = { ...imported, mint: 'New111111111111111111111111111111111111111', id: 'New111111111111111111111111111111111111111', symbol: 'NEW', importedAt: 20 };
-    const sorted = sortSolanaTokenSelectorRows([sol, customOld, usdc, customNew, usdt], customOld, {
+    const sorted = sortSolanaTokenSelectorRows([sol, customOld, usdc, customNew, usdt, wsol], customOld, {
       [usdc.mint]: { raw: 10n, formatted: '10' },
       [usdt.mint]: { raw: 20n, formatted: '20' },
     });
 
-    expect(sorted.map((token) => token.symbol)).toEqual(['IMP', 'USDT', 'USDC', 'NEW', 'SOL']);
+    expect(sorted.map((token) => token.symbol)).toEqual(['IMP', 'USDT', 'USDC', 'NEW', 'SOL', 'WSOL']);
   });
 
   it('persists custom tokens by Solana wallet and chain id without touching EVM keys', () => {
@@ -97,6 +97,14 @@ describe('solana tokens', () => {
     const swapped = applySolanaTokenPairSelection(restored, 'pay', restored.receiveToken!);
     expect(swapped.payToken?.symbol).toBe('USDT');
     expect(swapped.receiveToken?.symbol).toBe('SOL');
+  });
+
+  it('keeps native SOL and WSOL as distinct selectable tokens', () => {
+    const [sol, wsol, usdt] = getSolanaCommonTokens();
+    const selected = applySolanaTokenPairSelection({ payToken: sol, receiveToken: usdt }, 'receive', wsol);
+
+    expect(selected.payToken?.symbol).toBe('SOL');
+    expect(selected.receiveToken?.symbol).toBe('WSOL');
   });
 
   it('reads mint program owner and detects Token2022 mints', async () => {

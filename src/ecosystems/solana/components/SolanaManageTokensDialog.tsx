@@ -1,5 +1,5 @@
 import { ManageTokensDialogView } from '../../../shared/components/swap';
-import { normalizeSolanaMintForApi } from '../domains/address';
+import { getSolanaTokenIdentityKey } from '../domains/address';
 import type { SolanaToken } from '../domains/types';
 import { solanaAddressLine, SolanaTokenAvatar } from './solana-ui-adapters';
 
@@ -20,7 +20,7 @@ export function SolanaManageTokensDialog(props: SolanaManageTokensDialogProps) {
       onBack={props.onBack}
       onClear={props.onClear}
       tokens={props.tokens.map((token) => ({
-        id: normalizeSolanaMintForApi(token.mint),
+        id: getSolanaTokenIdentityKey(token.mint),
         symbol: token.symbol,
         avatar: <SolanaTokenAvatar token={token} size="md" />,
         addressLine: solanaAddressLine(token),

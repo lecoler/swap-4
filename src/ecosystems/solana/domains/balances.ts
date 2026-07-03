@@ -37,7 +37,6 @@ export function buildSolanaNativeBalanceMap(rawLamports: string | number | bigin
 
   return {
     [SOL_NATIVE_TOKEN_ID]: balance,
-    [normalizeSolanaMintForApi(SOL_NATIVE_TOKEN_ID)]: balance,
   };
 }
 

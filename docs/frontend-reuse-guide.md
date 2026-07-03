@@ -62,7 +62,7 @@
 - `src/shared/tx/**` 使用 `txId` / `explorerUrl` 表达交易标识，不要求 EVM `0x` hash。
 - `src/shared/market/**` 只放 K 线窗口、点位、价格格式化和 chart state 等链无关模型。
 - EVM adapter 把 BSC/EVM `Token`、quote、GoPlus/Handler tax、BscScan hash、RouteFi route 等映射为 shared view model。
-- Solana adapter 把 Solana mint、signature、muskcloud quote/swap、RugCheck（`tokenSolanaSecurity2` 仅作为 RugCheck 请求失败时的同源 fallback）、Solscan、GeckoTerminal Solana pool/OHLCV 等映射为 shared view model；自动滑点只透传 muskcloud/Jupiter 风格 `dynamicSlippage=true`，不复用 EVM Handler 测税推导。
+- Solana adapter 把 Solana mint、signature、muskcloud quote/swap、RugCheck（`tokenSolanaSecurity2` 仅作为 RugCheck 请求失败时的同源 fallback）、Solscan、GeckoTerminal Solana pool/OHLCV 等映射为 shared view model；自动滑点只透传 muskcloud/Jupiter 风格 `dynamicSlippage=true`，不复用 EVM Handler 测税推导；Solana 常用代币固定为 `SOL / WSOL / USDT / USDC`，常用代币必须跳过 RugCheck / GoPlus 外部风险检测。
 
 禁止事项：
 

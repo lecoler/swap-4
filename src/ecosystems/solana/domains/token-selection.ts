@@ -1,4 +1,4 @@
-import { normalizeSolanaMintForApi } from './address';
+import { getSolanaTokenIdentityKey } from './address';
 import { SOL_NATIVE_TOKEN_ID, USDT_MINT } from './config';
 import type { SolanaToken } from './types';
 
@@ -15,7 +15,7 @@ export interface SolanaTokenPairSelection {
 export type SolanaTokenPairSide = 'pay' | 'receive';
 
 function key(value: string): string {
-  return normalizeSolanaMintForApi(value);
+  return getSolanaTokenIdentityKey(value);
 }
 
 function tokenKey(token: SolanaToken): string {

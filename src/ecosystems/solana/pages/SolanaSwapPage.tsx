@@ -5,7 +5,7 @@ import { formatOnChainError } from '../../../shared/errors/onchain-error';
 import { formatBalanceAmount, formatUsdAmount } from '../../../shared/format/number';
 import { t } from '../../../shared/i18n';
 import { parseSolanaUnits, formatSolanaUnits } from '../domains/amount';
-import { normalizeSolanaMintForApi } from '../domains/address';
+import { getSolanaTokenIdentityKey } from '../domains/address';
 import { buildSolanaNativeBalanceMap, readSolanaNativeBalance, readSolanaTokenBalances } from '../domains/balances';
 import { SOL_NATIVE_TOKEN_ID } from '../domains/config';
 import { fetchSolanaQuote } from '../domains/quote';
@@ -14,6 +14,7 @@ import { executeSolanaSwap } from '../domains/swap';
 import {
   applySolanaTokenPairSelection,
   getSolanaTokenList,
+  isSolanaCommonToken,
   readSolanaCustomTokens,
   restoreSolanaTokenPair,
   type SolanaTokenBalanceInfo,
@@ -59,7 +60,7 @@ type TokenSide = 'pay' | 'receive';
 const DEFAULT_SLIPPAGE_BPS = 500;
 
 function tokenKey(token: SolanaToken): string {
-  return normalizeSolanaMintForApi(token.mint);
+  return getSolanaTokenIdentityKey(token.mint);
 }
 
 function parseAmount(value: string, token: SolanaToken | undefined): bigint | undefined {
@@ -161,7 +162,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   useEffect(() => {
     const watched = [payToken, receiveToken].filter(Boolean) as SolanaToken[];
     for (const token of watched) {
-      if (token.isNative || token.mint === SOL_NATIVE_TOKEN_ID) continue;
+      if (token.isNative || token.mint === SOL_NATIVE_TOKEN_ID || isSolanaCommonToken(token.mint)) continue;
       const mint = token.mint;
       if (riskByMint[mint] || riskLoadingByMint[mint]) continue;
       setRiskLoadingByMint((state) => ({ ...state, [mint]: true }));
@@ -176,6 +177,13 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     if (!rawAmount || rawAmount <= 0n || !payToken || !receiveToken) {
       setQuote(undefined);
       setReceiveAmount('');
+      setQuoteError('');
+      setQuoteLoading(false);
+      return;
+    }
+    if (isSolanaWrapPair(payToken.mint, receiveToken.mint)) {
+      setQuote(undefined);
+      setReceiveAmount(formatSolanaUnits(rawAmount, receiveToken.decimals));
       setQuoteError('');
       setQuoteLoading(false);
       return;

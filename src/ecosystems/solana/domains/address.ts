@@ -18,6 +18,10 @@ export function normalizeSolanaMintForApi(tokenIdOrMint: string): string {
   return tokenIdOrMint === SOL_NATIVE_TOKEN_ID ? WSOL_MINT : tokenIdOrMint;
 }
 
+export function getSolanaTokenIdentityKey(tokenIdOrMint: string): string {
+  return tokenIdOrMint;
+}
+
 export function isValidSolanaAddress(address: string): boolean {
   return isSolanaPublicKey(address);
 }
