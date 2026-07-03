@@ -3103,9 +3103,17 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .risk-check-source-badge-goplus {
-  background: #18d67d;
-  border-color: #18d67d;
-  color: #ffffff;
+  background: transparent;
+  border-color: transparent;
+  padding: 0;
+}
+
+.risk-check-source-icon {
+  border-radius: 6px;
+  display: block;
+  height: 20px;
+  object-fit: cover;
+  width: 20px;
 }
 
 .risk-check-source-badge-rugcheck {
