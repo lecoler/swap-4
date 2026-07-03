@@ -6,6 +6,7 @@ const targetUrl = process.env.FIRST_SCREEN_URL ?? 'http://127.0.0.1:4173/';
 const targetOrigin = new URL(targetUrl).origin;
 const outputPath = resolve('.tmp/first-screen-load-latest.json');
 const MULTICALL3_AGGREGATE3_SELECTOR = '0x82ad56cb';
+const forbiddenLocalResourcePatterns = [/EvmShell/i, /evm-viem/i, /evm-runtime/i, /SolanaShellEntry/i, /SolanaShell/i];
 
 function parseJsonRpc(postData) {
   if (!postData) return [];
@@ -128,6 +129,26 @@ async function runProfile(name, contextOptions) {
   const rpcRequests = requests.filter((request) => request.isRpc);
   const localRequests = requests.filter((request) => request.isLocal);
   const httpApiRequests = requests.filter((request) => request.isHttpApi);
+  const localResourceByUrl = new Map(
+    performanceData.resources
+      .filter((item) => item.name.startsWith(`${targetOrigin}/`) || item.name === targetOrigin)
+      .map((item) => [item.name, item]),
+  );
+  const localDetails = localRequests.map((request) => {
+    const resource = localResourceByUrl.get(request.url);
+    return {
+      atMs: request.atMs,
+      url: request.url,
+      method: request.method,
+      resourceType: request.resourceType,
+      transferSize: resource?.transferSize ?? null,
+      encodedBodySize: resource?.encodedBodySize ?? null,
+      decodedBodySize: resource?.decodedBodySize ?? null,
+    };
+  });
+  const forbiddenLocalResources = localDetails.filter((request) =>
+    forbiddenLocalResourcePatterns.some((pattern) => pattern.test(request.url)),
+  );
   const topAssets = performanceData.resources
     .filter((item) => item.name.startsWith(`${targetOrigin}/`) || item.name === targetOrigin)
     .sort((a, b) => (b.encodedBodySize ?? 0) - (a.encodedBodySize ?? 0))
@@ -150,6 +171,8 @@ async function runProfile(name, contextOptions) {
       failed: failed.length,
       failedDetails: failed,
       rpcDetails: rpcRequests,
+      localDetails,
+      forbiddenLocalResources,
       topAssets,
     },
     layout: {
@@ -180,6 +203,7 @@ for (const result of results) {
       `load=${result.loadWallMs}ms`,
       `rpc=${result.requests.rpc}`,
       `httpApi=${result.requests.httpApi}`,
+      `forbiddenLocal=${result.requests.forbiddenLocalResources.length}`,
       `overflow=${result.layout.hasHorizontalOverflow}`,
     ].join(' '),
   );
