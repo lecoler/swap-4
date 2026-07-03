@@ -1,6 +1,7 @@
 import type { Connection } from '@solana/web3.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { SwapPanelView } from '../../../shared/components/swap';
+import { logDevEvent } from '../../../shared/debug/dev-event-log';
 import { formatOnChainError } from '../../../shared/errors/onchain-error';
 import { formatBalanceAmount, formatUsdAmount } from '../../../shared/format/number';
 import { t } from '../../../shared/i18n';
@@ -151,18 +152,44 @@ function readSolanaBalancesDeduped(
   const cacheKey = solanaBalanceReadCacheKey(connection, walletAddress, tokensBalanceKey);
   const now = Date.now();
   const cached = solanaBalanceCache.get(cacheKey);
-  if (cached && cached.expiresAt > now) return cached.promise;
+  if (cached && cached.expiresAt > now) {
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('balance', 'solana:read:deduped', {
+        walletAddress,
+        tokens: balanceTokens.length,
+        tokensBalanceKey,
+      });
+    }
+    return cached.promise;
+  }
+
+  if (__DEV_EVENT_LOG__) {
+    logDevEvent('balance', 'solana:read:start', {
+      endpoint: solanaConnectionCacheKey(connection),
+      walletAddress,
+      tokens: balanceTokens.length,
+      tokensBalanceKey,
+    });
+  }
 
   const promise = Promise.allSettled([
     readSolanaNativeBalance(connection, walletAddress),
     readSolanaTokenBalances(connection, walletAddress, balanceTokens),
   ]).then(([nativeResult, tokenBalancesResult]) => {
     const nextBalances = tokenBalancesResult.status === 'fulfilled' ? tokenBalancesResult.value : {};
-    if (nativeResult.status !== 'fulfilled') return nextBalances;
-    return {
+    const balances = nativeResult.status !== 'fulfilled' ? nextBalances : {
       ...nextBalances,
       ...buildSolanaNativeBalanceMap(nativeResult.value),
     };
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('balance', 'solana:read:end', {
+        walletAddress,
+        balances: Object.keys(balances).length,
+        nativeStatus: nativeResult.status,
+        tokenStatus: tokenBalancesResult.status,
+      });
+    }
+    return balances;
   });
 
   solanaBalanceCache.set(cacheKey, {
@@ -188,6 +215,7 @@ function priceImpactLevel(priceImpactPct: string | undefined): 'low' | 'medium' 
 
 export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const [importedTokens, setImportedTokens] = useState<SolanaToken[]>([]);
+  const [importedTokensWalletAddress, setImportedTokensWalletAddress] = useState<string | undefined>();
   const tokens = useMemo(() => getSolanaTokenList(importedTokens), [importedTokens]);
   const restoredPair = useMemo(() => restoreSolanaTokenPair(tokens), [tokens]);
   const [payToken, setPayToken] = useState<SolanaToken | undefined>(() => restoredPair.payToken);
@@ -255,6 +283,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     setImportedTokens((current) => (
       tokenListSignature(current) === tokenListSignature(nextImportedTokens) ? current : nextImportedTokens
     ));
+    setImportedTokensWalletAddress(props.walletAddress);
   }, [props.walletAddress]);
 
   useEffect(() => {
@@ -268,6 +297,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
       setBalances({});
       return;
     }
+    if (importedTokensWalletAddress !== props.walletAddress) return;
     async function run() {
       const nextBalances = await readSolanaBalancesDeduped(
         props.connection,
@@ -284,7 +314,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     return () => {
       ignore = true;
     };
-  }, [balanceTokens, props.connection, props.walletAddress, tokensBalanceKey]);
+  }, [balanceTokens, importedTokensWalletAddress, props.connection, props.walletAddress, tokensBalanceKey]);
 
   useEffect(() => {
     const watched = [payToken, receiveToken].filter(Boolean) as SolanaToken[];

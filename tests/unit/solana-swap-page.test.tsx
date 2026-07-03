@@ -2,6 +2,7 @@ import { fireEvent, render, waitFor } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SolanaSwapPage } from '../../src/ecosystems/solana/pages/SolanaSwapPage';
+import { writeSolanaCustomTokens } from '../../src/ecosystems/solana/domains/tokens';
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
 
 const walletAddress = '11111111111111111111111111111111';
@@ -89,6 +90,27 @@ describe('SolanaSwapPage', () => {
     );
 
     await waitFor(() => expect(connection.getBalance).toHaveBeenCalledTimes(1));
+    expect(connection.getParsedTokenAccountsByOwner).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for stored custom token restore before the first balance RPC read', async () => {
+    writeSolanaCustomTokens(localStorage, walletAddress, [{
+      id: 'Custom1111111111111111111111111111111111111',
+      mint: 'Custom1111111111111111111111111111111111111',
+      symbol: 'CST',
+      name: 'Custom Token',
+      decimals: 6,
+    }]);
+    const connection = createConnection();
+    renderSolanaSwapPage(connection);
+
+    await waitFor(() => expect(connection.getBalance).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(connection.getBalance).toHaveBeenCalledTimes(1);
     expect(connection.getParsedTokenAccountsByOwner).toHaveBeenCalledTimes(1);
   });
 
