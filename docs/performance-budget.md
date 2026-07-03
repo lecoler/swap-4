@@ -15,7 +15,7 @@
 | `assets/index-*.js` | 7.75KB | 运行时能力检测与应用入口；不支持 `BigInt` 时渲染带品牌 Header 和语言选择的 `UnsupportedBrowser` |
 | `assets/App-*.js` | 4.48KB | 轻量 App 壳、主题/语言、注入网络探测、全局网络选择配置、NetworkPendingShell、App 状态页 Header、runtime M loading、Solana Shell 加载失败重试态、shared 语言选择、shared 网络选择弹层和生态分发；不静态导入 EVM/Solana 业务 runtime、Solana SDK 或 muskcloud Solana endpoint |
 | `assets/EvmShell-*.js` | 29.23KB | EVM 业务壳；确认进入开放 EVM 网络后动态加载，语言选择组件已上移 shared |
-| `assets/SolanaShellEntry-*.js` | 9.03KB | Solana runtime 前置入口；只在进入 Solana 网络后加载浏览器端 `Buffer` shim，再继续动态加载真实 SolanaShell，避免 Vite dev externalize Node builtin 导致 UI 打不开 |
+| `assets/SolanaShellEntry-*.js` | 9.02KB | Solana runtime 前置入口；只在进入 Solana 网络后加载浏览器端 `Buffer` shim，再继续动态加载真实 SolanaShell，避免 Vite dev externalize Node builtin 导致 UI 打不开 |
 | `assets/SolanaShell-*.js` | 75.87KB | Solana 业务壳；确认进入 Solana 网络后经 SolanaShellEntry 动态加载，包含 Solana SDK/runtime、muskcloud quote/swap、Solana token/risk/wrap/history、GoPlus Solana risk、RugCheck full report/fallback、固定 Solana 风险检测项归一化和 Solana adapter，不进入 App 首屏 chunk |
 | `assets/NetworkDialog-*.js` | 0.34KB | EVM 内部切网 wrapper，复用 shared `NetworkSelectionDialog`，展示开放 EVM 项和 Solana 入口 |
 | `assets/evm-viem-*.js` | 88.01KB | viem 运行时 chunk；不进入首屏 App chunk |
@@ -48,7 +48,7 @@
 | `assets/RouteFiAdvancedRouteDialog-*.js` | 1.63KB | RouteFi 高级路线详情弹层，按需加载 |
 | `assets/SwapSettingsDialog-*.js` | 3.43KB | 设置弹层，按需加载 |
 | `assets/TokenRiskDialog-*.js` | 0.84KB | EVM 风险弹层 adapter，按需加载 |
-| `assets/TokenRiskComparisonDialogView-*.js` | 2.96KB | shared 多来源风险对比 view，采用固定检测项 + 右侧来源结果列，EVM GoPlus 与 Solana RugCheck / GoPlus 复用；Solana `tokenSolanaSecurity2` 仅作为 RugCheck fallback，不作为独立来源列；内置 GoPlus 风险来源图标 data URI，并使用 RugCheck favicon URL，只随风险弹层 chunk 加载 |
+| `assets/TokenRiskComparisonDialogView-*.js` | 1.83KB | shared 多来源风险对比 view，采用固定检测项 + 右侧来源结果列，EVM GoPlus 与 Solana RugCheck / GoPlus 复用；Solana `tokenSolanaSecurity2` 仅作为 RugCheck fallback，不作为独立来源列；GoPlus / RugCheck 来源图标使用 `public/assets/risk/` 本地静态文件，只随风险弹层引用 |
 | `assets/goplus-*.js` | 0.39KB | GoPlus 风险客户端，只有非常用 ERC20 且风险 cache miss 时按需加载 |
 | `assets/Tooltip-*.js` | 4.05KB | 统一轻弹层与问号图标，按需加载 |
 | `assets/QuoteDetails-*.js` | 3.59KB | Swap 交易详情，用户输入金额或出现详情数据后按需加载 |
