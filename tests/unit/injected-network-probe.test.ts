@@ -56,4 +56,21 @@ describe('injected network probe', () => {
     expect(bitget.solana?.providerLabel).toBe('Bitget');
     expect(bitget.solana?.source).toBe('bitkeep.solana');
   });
+
+  it('detects TokenPocket before its Phantom-compatible Solana provider', async () => {
+    const provider = { isTokenPocket: true, isPhantom: true };
+    const result = await probeInjectedNetworks({
+      setTimeout,
+      clearTimeout,
+      solana: provider,
+      phantom: { solana: provider },
+    } as unknown as Window, storage());
+
+    expect(result.solana).toMatchObject({
+      kind: 'solana',
+      detected: true,
+      providerLabel: 'TokenPocket',
+      source: 'tokenpocket.solana',
+    });
+  });
 });

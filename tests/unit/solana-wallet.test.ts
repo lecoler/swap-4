@@ -89,6 +89,23 @@ describe('solana wallet runtime', () => {
     ]);
   });
 
+  it('prefers TokenPocket identity over Phantom compatibility flags', () => {
+    const tokenPocket = { isTokenPocket: true, isPhantom: true } as SolanaWalletProvider;
+    const providers = detectSolanaProviders({
+      solana: tokenPocket,
+      phantom: { solana: tokenPocket },
+    });
+
+    expect(providers).toHaveLength(1);
+    expect(providers[0]).toMatchObject({
+      id: 'tokenpocket',
+      label: 'TokenPocket',
+      source: 'tokenpocket.solana',
+    });
+    expect(getInjectedSolanaProvider({ solana: tokenPocket, phantom: { solana: tokenPocket } })).toBe(tokenPocket);
+    expect(getSolanaProviderLabel(tokenPocket, 'window.solana')).toBe('TokenPocket');
+  });
+
   it('connects and normalizes the wallet public key', async () => {
     const providerInfo = {
       id: 'phantom' as const,

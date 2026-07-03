@@ -135,8 +135,19 @@ function isSolanaProvider(value: unknown): value is SolanaLiteProvider {
   );
 }
 
+function solanaProviderLabel(provider: SolanaLiteProvider, fallbackLabel: string): string {
+  if (provider.isTokenPocket) return 'TokenPocket';
+  if (provider.isPhantom) return 'Phantom';
+  if (provider.isBackpack) return 'Backpack';
+  if (provider.isSolflare) return 'Solflare';
+  if (provider.isTrust) return 'Trust Wallet';
+  if (provider.isBitKeep) return 'Bitget';
+  return fallbackLabel;
+}
+
 function firstSolanaProvider(win: Partial<ProbeWindow>): InjectedSolanaNetwork | undefined {
   const candidates: Array<[string, unknown, string]> = [
+    ['tokenpocket.solana', win.solana?.isTokenPocket ? win.solana : undefined, 'TokenPocket'],
     ['phantom.solana', win.phantom?.solana, 'Phantom'],
     ['backpack', win.backpack, 'Backpack'],
     ['solflare', win.solflare, 'Solflare'],
@@ -147,20 +158,7 @@ function firstSolanaProvider(win: Partial<ProbeWindow>): InjectedSolanaNetwork |
   ];
   for (const [source, provider, fallbackLabel] of candidates) {
     if (!isSolanaProvider(provider)) continue;
-    const providerLabel = provider.isPhantom
-      ? 'Phantom'
-      : provider.isBackpack
-        ? 'Backpack'
-        : provider.isSolflare
-          ? 'Solflare'
-          : provider.isTokenPocket
-            ? 'TokenPocket'
-            : provider.isTrust
-              ? 'Trust Wallet'
-              : provider.isBitKeep
-                ? 'Bitget'
-                : fallbackLabel;
-    return { kind: 'solana', detected: true, providerLabel, source };
+    return { kind: 'solana', detected: true, providerLabel: solanaProviderLabel(provider, fallbackLabel), source };
   }
   return undefined;
 }

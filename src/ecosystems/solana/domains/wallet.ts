@@ -91,10 +91,10 @@ function isSolanaWalletProvider(value: unknown): value is SolanaWalletProvider {
 }
 
 function providerId(provider: SolanaWalletProvider, fallback: SolanaWalletProviderInfo['id']): SolanaWalletProviderInfo['id'] {
+  if (provider.isTokenPocket) return 'tokenpocket';
   if (provider.isPhantom) return 'phantom';
   if (provider.isBackpack) return 'backpack';
   if (provider.isSolflare) return 'solflare';
-  if (provider.isTokenPocket) return 'tokenpocket';
   if (provider.isTrust) return 'trust';
   if (provider.isBitKeep) return 'bitget';
   return fallback;
@@ -112,6 +112,7 @@ function providerLabel(id: SolanaWalletProviderInfo['id']): string {
 }
 
 function fallbackIdFromSource(source: string): SolanaWalletProviderInfo['id'] {
+  if (source === 'tokenpocket.solana') return 'tokenpocket';
   if (source === 'phantom.solana') return 'phantom';
   if (source === 'backpack') return 'backpack';
   if (source === 'solflare') return 'solflare';
@@ -151,6 +152,7 @@ function publicKeyToString(publicKey: unknown): string | undefined {
 
 export function detectSolanaProviders(win: Partial<SolanaProviderWindow> = window as SolanaProviderWindow): SolanaWalletProviderInfo[] {
   const candidates: Array<[string, unknown, SolanaWalletProviderInfo['id']]> = [
+    ['tokenpocket.solana', win.solana?.isTokenPocket ? win.solana : undefined, 'tokenpocket'],
     ['phantom.solana', win.phantom?.solana, 'phantom'],
     ['backpack', win.backpack, 'backpack'],
     ['solflare', win.solflare, 'solflare'],
