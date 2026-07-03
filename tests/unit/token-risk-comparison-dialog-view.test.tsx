@@ -42,4 +42,43 @@ describe('TokenRiskComparisonDialogView', () => {
     expect(within(row as HTMLElement).getByText('Yes')).toBeTruthy();
     expect(within(row as HTMLElement).getByText('-')).toBeTruthy();
   });
+
+  it('keeps explicitly configured rows visible when a source has no value', () => {
+    render(
+      <TokenRiskComparisonDialogView
+        open
+        level="low"
+        label="Low risk"
+        sources={[
+          {
+            id: 'goplus',
+            sourceLabel: 'GoPlus',
+            level: 'low',
+            label: 'Low risk',
+            status: 'success',
+            risks: [{ id: 'transferable', rowKey: 'tokenCanTransfer', level: 'safe', label: '代币是否能转账', value: 'Yes' }],
+          },
+          {
+            id: 'tokenSolanaSecurity2',
+            sourceLabel: 'tokenSolanaSecurity2',
+            level: 'low',
+            label: 'Low risk',
+            status: 'success',
+            risks: [],
+          },
+        ]}
+        fixedRows={[
+          { id: 'tokenCanTransfer', label: '代币是否能转账' },
+          { id: 'mintFunction', label: '是否存在增发功能' },
+        ]}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const transferRow = screen.getByText('代币是否能转账').closest('.risk-check-matrix-row');
+    expect(transferRow).toBeTruthy();
+    expect(within(transferRow as HTMLElement).getByText('Yes')).toBeTruthy();
+    expect(within(transferRow as HTMLElement).getByText('-')).toBeTruthy();
+    expect(screen.getByText('是否存在增发功能')).toBeTruthy();
+  });
 });

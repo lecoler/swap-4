@@ -16,7 +16,7 @@
 | `assets/App-*.js` | 4.48KB | 轻量 App 壳、主题/语言、注入网络探测、全局网络选择配置、NetworkPendingShell、App 状态页 Header、runtime M loading、Solana Shell 加载失败重试态、shared 语言选择、shared 网络选择弹层和生态分发；不静态导入 EVM/Solana 业务 runtime、Solana SDK 或 muskcloud Solana endpoint |
 | `assets/EvmShell-*.js` | 29.23KB | EVM 业务壳；确认进入开放 EVM 网络后动态加载，语言选择组件已上移 shared |
 | `assets/SolanaShellEntry-*.js` | 9.02KB | Solana runtime 前置入口；只在进入 Solana 网络后加载浏览器端 `Buffer` shim，再继续动态加载真实 SolanaShell，避免 Vite dev externalize Node builtin 导致 UI 打不开 |
-| `assets/SolanaShell-*.js` | 73.88KB | Solana 业务壳；确认进入 Solana 网络后经 SolanaShellEntry 动态加载，包含 Solana SDK/runtime、muskcloud quote/swap、Solana token/risk/wrap/history、GoPlus Solana risk 和 Solana adapter，不进入 App 首屏 chunk |
+| `assets/SolanaShell-*.js` | 75.41KB | Solana 业务壳；确认进入 Solana 网络后经 SolanaShellEntry 动态加载，包含 Solana SDK/runtime、muskcloud quote/swap、Solana token/risk/wrap/history、GoPlus Solana risk、固定 Solana 风险检测项归一化和 Solana adapter，不进入 App 首屏 chunk |
 | `assets/NetworkDialog-*.js` | 0.34KB | EVM 内部切网 wrapper，复用 shared `NetworkSelectionDialog`，展示开放 EVM 项和 Solana 入口 |
 | `assets/evm-viem-*.js` | 88.01KB | viem 运行时 chunk；不进入首屏 App chunk |
 | `assets/evm-runtime-*.js` | 4.79KB | EVM 钱包恢复、RPC selection、交易历史等 runtime 入口；进入 EVM 后按需加载 |
@@ -33,7 +33,7 @@
 | `assets/selection-orchestrator-runtime-*.js` | 2.29KB | 选币总事件 runtime，首屏 idle 或选币后按需加载 |
 | `assets/swap-refresh-runtime-*.js` | 2.92KB | `swap-refresh` 高频刷新 runtime，输入金额或 dirty 子任务触发后按需加载；quote registry 仅在 fallback quote refresh 时通过 runtime getter 创建 |
 | `assets/post-tx-refresh-runtime-*.js` | 0.88KB | 交易 hash / receipt 后的余额和可选当前价刷新 runtime，交易后通过 1500ms debounce 按需加载并合并执行 |
-| `assets/zh-CN-*.js` / `assets/zh-TW-*.js` | 8.48KB / 8.46KB | 非英文语言包；英文文案即 key，无 `en-US` 语言包，目标语言在首屏稳定/空闲后按需加载 |
+| `assets/zh-CN-*.js` / `assets/zh-TW-*.js` | 8.83KB / 8.82KB | 非英文语言包；英文文案即 key，无 `en-US` 语言包，目标语言在首屏稳定/空闲后按需加载 |
 | `assets/token-balances-*.js` | 0.52KB | 钱包余额缓存与批量读取调度，按需加载 |
 | `assets/balances-*.js` | 0.84KB | 钱包余额链上读取，按需加载 |
 | `assets/liquidity-transactions-*.js` | 0.72KB | 流动性交易提交入口，按需加载 |
@@ -48,7 +48,7 @@
 | `assets/RouteFiAdvancedRouteDialog-*.js` | 1.63KB | RouteFi 高级路线详情弹层，按需加载 |
 | `assets/SwapSettingsDialog-*.js` | 3.43KB | 设置弹层，按需加载 |
 | `assets/TokenRiskDialog-*.js` | 0.84KB | EVM 风险弹层 adapter，按需加载 |
-| `assets/TokenRiskComparisonDialogView-*.js` | 1.57KB | shared 多来源风险对比 view，采用固定检测项 + 右侧来源结果列，EVM GoPlus 与 Solana RugCheck / GoPlus / tokenSolanaSecurity2 复用 |
+| `assets/TokenRiskComparisonDialogView-*.js` | 1.72KB | shared 多来源风险对比 view，采用固定检测项 + 右侧来源结果列，EVM GoPlus 与 Solana RugCheck / GoPlus / tokenSolanaSecurity2 复用 |
 | `assets/goplus-*.js` | 0.39KB | GoPlus 风险客户端，只有非常用 ERC20 且风险 cache miss 时按需加载 |
 | `assets/Tooltip-*.js` | 4.05KB | 统一轻弹层与问号图标，按需加载 |
 | `assets/QuoteDetails-*.js` | 3.59KB | Swap 交易详情，用户输入金额或出现详情数据后按需加载 |

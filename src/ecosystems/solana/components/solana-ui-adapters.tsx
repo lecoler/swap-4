@@ -5,7 +5,8 @@ import { TokenAddressLineView } from '../../../shared/components/TokenAddressLin
 import { TokenAvatarView } from '../../../shared/components/TokenAvatarView';
 import type { SwapRiskView, SwapTokenView, TokenRiskSourceView } from '../../../shared/components/swap';
 import { SOL_NATIVE_TOKEN_ID } from '../domains/config';
-import type { SolanaRiskComparison, SolanaRiskSourceReport, SolanaRiskSummary } from '../domains/risk';
+import type { SolanaRiskCheckKey, SolanaRiskComparison, SolanaRiskSourceReport, SolanaRiskSummary } from '../domains/risk';
+import { SOLANA_RISK_CHECK_DEFINITIONS } from '../domains/risk';
 import { summarizeSolanaRiskComparison, summarizeSolanaRiskSource } from '../domains/risk';
 import type { SolanaToken } from '../domains/types';
 
@@ -67,6 +68,65 @@ function formatPercent(value: number | undefined): string {
   return `${formatDisplayNumber(value, 4) ?? value}%`;
 }
 
+function formatRiskValue(value: string): string {
+  if (value === 'yes') return t('Yes');
+  if (value === 'no') return t('No');
+  if (!value || value === '-') return t('-');
+  return value;
+}
+
+export function solanaRiskFixedRows() {
+  return SOLANA_RISK_CHECK_DEFINITIONS.map((definition) => ({
+    id: definition.key,
+    label: solanaRiskCheckLabel(definition.key),
+  }));
+}
+
+function solanaRiskCheckLabel(key: SolanaRiskCheckKey): string {
+  switch (key) {
+    case 'creationNormal':
+      return t('Token creation status is normal');
+    case 'tokenCanTransfer':
+      return t('Token can transfer');
+    case 'maliciousCreator':
+      return t('Creator is malicious address');
+    case 'externalProgram':
+      return t('External program exists');
+    case 'tradingFrozen':
+      return t('Trading frozen');
+    case 'taxRateChangeable':
+      return t('Trading tax rate can be changed');
+    case 'taxAdjustable':
+      return t('Trading tax can be adjusted');
+    case 'interestMechanism':
+      return t('Interest mechanism exists');
+    case 'interestRateChangeable':
+      return t('Interest rate can be changed');
+    case 'feeAuthority':
+      return t('Fee authority exists');
+    case 'transferFeeExtension':
+      return t('Transfer fee extension exists');
+    case 'metadataMutable':
+      return t('Token metadata can be changed');
+    case 'mintFunction':
+      return t('Mint function exists');
+    case 'closeFunction':
+      return t('Close function exists');
+    case 'accountStateUpgradeable':
+      return t('Account state can be upgraded');
+    case 'balanceMutable':
+      return t('Balance can be changed');
+    case 'externalProgramUpgradeable':
+      return t('External program can be upgraded');
+    case 'newToken':
+      return t('New token');
+    case 'revokeAuthority':
+      return t('Revoke authority exists');
+    case 'delegateExtension':
+      return t('Delegate extension exists');
+  }
+}
+
 export function toSolanaRiskSourceView(report: SolanaRiskSourceReport): TokenRiskSourceView {
   const summary = summarizeSolanaRiskSource(report);
   return {
@@ -76,10 +136,11 @@ export function toSolanaRiskSourceView(report: SolanaRiskSourceReport): TokenRis
     label: report.status === 'error' ? t('Unknown') : solanaRiskLevelLabel(summary.level),
     status: report.status,
     risks: report.risks.map((risk, index) => ({
-      id: `${report.source}-${risk.name}-${index}`,
+      id: `${report.source}-${risk.key ?? risk.name}-${index}`,
+      rowKey: risk.key,
       level: risk.level,
-      label: risk.name,
-      value: risk.value || '--',
+      label: risk.key ? solanaRiskCheckLabel(risk.key) : risk.name,
+      value: formatRiskValue(risk.value),
     })),
     totalHolders: report.totalHolders === undefined ? undefined : formatDisplayNumber(report.totalHolders, 0),
     transferFee: report.transferFee

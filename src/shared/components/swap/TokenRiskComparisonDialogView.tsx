@@ -8,6 +8,7 @@ import { RiskIndicatorView, type SwapRiskLevel } from './RiskIndicatorView';
 
 export interface TokenRiskItemView {
   id: string;
+  rowKey?: string;
   level: 'danger' | 'warn' | 'safe';
   label: string;
   value: string;
@@ -40,6 +41,12 @@ export interface TokenRiskDialogTokenView {
   avatar?: ComponentChildren;
 }
 
+export interface TokenRiskFixedRowView {
+  id: string;
+  label: string;
+  description?: string;
+}
+
 export interface TokenRiskComparisonDialogViewProps {
   open: boolean;
   token?: TokenRiskDialogTokenView;
@@ -48,6 +55,7 @@ export interface TokenRiskComparisonDialogViewProps {
   loading?: boolean;
   nativeMessage?: string;
   sources: TokenRiskSourceView[];
+  fixedRows?: TokenRiskFixedRowView[];
   onClose: () => void;
   onRefresh?: () => void;
 }
@@ -78,7 +86,7 @@ function mergeRiskLevel(left: TokenRiskItemView['level'], right: TokenRiskItemVi
 }
 
 function riskItemKey(item: TokenRiskItemView): string {
-  return item.label.trim().toLowerCase();
+  return (item.rowKey ?? item.label).trim().toLowerCase();
 }
 
 function addMetricRow(
@@ -97,7 +105,30 @@ function addMetricRow(
   });
 }
 
-function buildRiskMatrixRows(sources: TokenRiskSourceView[]): RiskMatrixRow[] {
+function buildRiskMatrixRows(sources: TokenRiskSourceView[], fixedRows?: TokenRiskFixedRowView[]): RiskMatrixRow[] {
+  if (fixedRows?.length) {
+    const sourceItems = new Map<string, Map<string, TokenRiskItemView>>();
+    for (const source of sources) {
+      const items = new Map<string, TokenRiskItemView>();
+      for (const item of source.risks) items.set(riskItemKey(item), item);
+      sourceItems.set(source.id, items);
+    }
+    return fixedRows.map((row) => {
+      let level: TokenRiskItemView['level'] = 'safe';
+      const values: Record<string, string> = {};
+      for (const source of sources) {
+        const item = sourceItems.get(source.id)?.get(row.id.toLowerCase());
+        if (item) {
+          level = mergeRiskLevel(level, item.level);
+          values[source.id] = item.value || t('-');
+        } else {
+          values[source.id] = t('-');
+        }
+      }
+      return { id: row.id, label: row.label, description: row.description, level, values };
+    });
+  }
+
   const rows: RiskMatrixRow[] = [];
   const riskRows = new Map<string, RiskMatrixRow>();
 
@@ -135,8 +166,8 @@ function buildRiskMatrixRows(sources: TokenRiskSourceView[]): RiskMatrixRow[] {
   }));
 }
 
-function RiskComparisonMatrix(props: { sources: TokenRiskSourceView[]; loading?: boolean }) {
-  const rows = buildRiskMatrixRows(props.sources);
+function RiskComparisonMatrix(props: { sources: TokenRiskSourceView[]; fixedRows?: TokenRiskFixedRowView[]; loading?: boolean }) {
+  const rows = buildRiskMatrixRows(props.sources, props.fixedRows);
   const sourceErrors = props.sources.filter((source) => source.error);
   if (!props.sources.length || !rows.length) {
     return (
@@ -235,7 +266,7 @@ export function TokenRiskComparisonDialogView(props: TokenRiskComparisonDialogVi
         <div class="empty-state">{props.nativeMessage}</div>
       ) : (
         <section class="risk-check-section">
-          <RiskComparisonMatrix sources={props.sources} loading={props.loading} />
+          <RiskComparisonMatrix sources={props.sources} fixedRows={props.fixedRows} loading={props.loading} />
         </section>
       )}
     </BaseDialog>

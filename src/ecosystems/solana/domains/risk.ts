@@ -2,14 +2,59 @@ import { isNativeSolanaToken, normalizeSolanaMintForApi } from './address';
 import { SOLANA_METADATA_BASE_URL, SOL_NATIVE_TOKEN_ID } from './config';
 
 export type SolanaRiskSource = 'rugcheck' | 'goplus' | 'tokenSolanaSecurity2';
-export type SolanaRiskItemLevel = 'danger' | 'warn';
+export type SolanaRiskCheckKey =
+  | 'creationNormal'
+  | 'tokenCanTransfer'
+  | 'maliciousCreator'
+  | 'externalProgram'
+  | 'tradingFrozen'
+  | 'taxRateChangeable'
+  | 'taxAdjustable'
+  | 'interestMechanism'
+  | 'interestRateChangeable'
+  | 'feeAuthority'
+  | 'transferFeeExtension'
+  | 'metadataMutable'
+  | 'mintFunction'
+  | 'closeFunction'
+  | 'accountStateUpgradeable'
+  | 'balanceMutable'
+  | 'externalProgramUpgradeable'
+  | 'newToken'
+  | 'revokeAuthority'
+  | 'delegateExtension';
+export type SolanaRiskItemLevel = 'safe' | 'danger' | 'warn';
 export type SolanaRiskLevel = 'unknown' | 'low' | 'medium' | 'high';
 
 export interface SolanaRiskItem {
+  key?: SolanaRiskCheckKey;
   level: SolanaRiskItemLevel;
   name: string;
   value: string;
 }
+
+export const SOLANA_RISK_CHECK_DEFINITIONS: Array<{ key: SolanaRiskCheckKey; labelKey: string }> = [
+  { key: 'creationNormal', labelKey: 'Token creation status is normal' },
+  { key: 'tokenCanTransfer', labelKey: 'Token can transfer' },
+  { key: 'maliciousCreator', labelKey: 'Creator is malicious address' },
+  { key: 'externalProgram', labelKey: 'External program exists' },
+  { key: 'tradingFrozen', labelKey: 'Trading frozen' },
+  { key: 'taxRateChangeable', labelKey: 'Trading tax rate can be changed' },
+  { key: 'taxAdjustable', labelKey: 'Trading tax can be adjusted' },
+  { key: 'interestMechanism', labelKey: 'Interest mechanism exists' },
+  { key: 'interestRateChangeable', labelKey: 'Interest rate can be changed' },
+  { key: 'feeAuthority', labelKey: 'Fee authority exists' },
+  { key: 'transferFeeExtension', labelKey: 'Transfer fee extension exists' },
+  { key: 'metadataMutable', labelKey: 'Token metadata can be changed' },
+  { key: 'mintFunction', labelKey: 'Mint function exists' },
+  { key: 'closeFunction', labelKey: 'Close function exists' },
+  { key: 'accountStateUpgradeable', labelKey: 'Account state can be upgraded' },
+  { key: 'balanceMutable', labelKey: 'Balance can be changed' },
+  { key: 'externalProgramUpgradeable', labelKey: 'External program can be upgraded' },
+  { key: 'newToken', labelKey: 'New token' },
+  { key: 'revokeAuthority', labelKey: 'Revoke authority exists' },
+  { key: 'delegateExtension', labelKey: 'Delegate extension exists' },
+];
 
 export interface SolanaTransferFeeInfo {
   current: number;
@@ -42,6 +87,75 @@ function riskLevelFromValue(value: unknown): SolanaRiskItemLevel {
   return text.includes('danger') || text.includes('high') || text === 'critical' ? 'danger' : 'warn';
 }
 
+function riskLabelKey(key: SolanaRiskCheckKey): string {
+  return SOLANA_RISK_CHECK_DEFINITIONS.find((definition) => definition.key === key)?.labelKey ?? key;
+}
+
+function inferSolanaRiskCheckKey(name: string): SolanaRiskCheckKey | undefined {
+  const text = name.toLowerCase();
+  if (text.includes('mint')) return 'mintFunction';
+  if (text.includes('freeze') || text.includes('frozen')) return 'tradingFrozen';
+  if (text.includes('metadata')) return 'metadataMutable';
+  if (text.includes('balance')) return 'balanceMutable';
+  if (text.includes('close')) return 'closeFunction';
+  if (text.includes('default account') || text.includes('account state')) return 'accountStateUpgradeable';
+  if (text.includes('non-transfer') || text.includes('transferable')) return 'tokenCanTransfer';
+  if (text.includes('creator') || text.includes('malicious')) return 'maliciousCreator';
+  if (text.includes('external') && text.includes('upgrade')) return 'externalProgramUpgradeable';
+  if (text.includes('external')) return 'externalProgram';
+  if (text.includes('delegate')) return 'delegateExtension';
+  if (text.includes('revoke')) return 'revokeAuthority';
+  if (text.includes('fee authority')) return 'feeAuthority';
+  if (text.includes('transfer fee') || text.includes('fee extension')) return 'transferFeeExtension';
+  if (text.includes('new token') || text.includes('newly')) return 'newToken';
+  if (text.includes('tax') && text.includes('rate')) return 'taxRateChangeable';
+  if (text.includes('tax')) return 'taxAdjustable';
+  if (text.includes('interest') && text.includes('rate')) return 'interestRateChangeable';
+  if (text.includes('interest')) return 'interestMechanism';
+  return undefined;
+}
+
+function booleanFromUnknown(value: unknown): boolean | undefined {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') {
+    if (value === 1) return true;
+    if (value === 0) return false;
+  }
+  if (typeof value === 'string') {
+    const text = value.trim().toLowerCase();
+    if (['1', 'true', 'yes', 'y', 'enabled', 'enable', 'normal', 'ok'].includes(text)) return true;
+    if (['0', 'false', 'no', 'n', 'disabled', 'disable', 'none'].includes(text)) return false;
+  }
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    return booleanFromUnknown(record.status ?? record.value ?? record.enabled ?? record.result);
+  }
+  return undefined;
+}
+
+function readBoolean(record: Record<string, unknown>, keys: string[]): boolean | undefined {
+  for (const key of keys) {
+    const value = booleanFromUnknown(record[key]);
+    if (value !== undefined) return value;
+  }
+  return undefined;
+}
+
+function fixedRiskItem(
+  key: SolanaRiskCheckKey,
+  value: boolean | undefined,
+  options: { riskWhen?: boolean; danger?: boolean } = {},
+): SolanaRiskItem | undefined {
+  if (value === undefined) return undefined;
+  const risky = value === (options.riskWhen ?? true);
+  return {
+    key,
+    level: risky ? (options.danger ? 'danger' : 'warn') : 'safe',
+    name: riskLabelKey(key),
+    value: value ? 'yes' : 'no',
+  };
+}
+
 function asNumber(value: unknown): number | undefined {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string' && value.trim()) {
@@ -59,9 +173,11 @@ function normalizeRisks(value: unknown): SolanaRiskItem[] {
       const record = item as Record<string, unknown>;
       const name = String(record.name ?? record.title ?? record.risk ?? 'Risk');
       const rawValue = String(record.value ?? record.description ?? record.message ?? record.level ?? '');
+      const key = inferSolanaRiskCheckKey(name);
       return {
+        key,
         level: riskLevelFromValue(record.level ?? record.severity ?? rawValue),
-        name,
+        name: key ? riskLabelKey(key) : name,
         value: rawValue,
       };
     })
@@ -97,7 +213,11 @@ function normalizeRugCheckReport(value: unknown): SolanaRiskSourceReport {
   return {
     source: 'rugcheck',
     status: 'success',
-    risks: normalizeRisks(record.risks),
+    risks: [
+      fixedRiskItem('maliciousCreator', readBoolean(record, ['creatorMalicious', 'creator_malicious', 'is_malicious_creator']), { danger: true }),
+      fixedRiskItem('newToken', readBoolean(record, ['isNew', 'is_new', 'newToken', 'new_token'])),
+      ...normalizeRisks(record.risks),
+    ].filter((risk): risk is SolanaRiskItem => Boolean(risk)),
     totalHolders: asNumber(record.totalHolders ?? record.holder_count ?? record.total_holders),
     transferFee: normalizeTransferFee(record.transferFee),
   };
@@ -121,26 +241,32 @@ function normalizeMuskcloudReport(value: unknown): SolanaRiskSourceReport {
   return {
     source: 'tokenSolanaSecurity2',
     status: 'success',
-    risks: normalizeRisks(record.risks ?? record.risk_items ?? record.securityRisks),
+    risks: [
+      fixedRiskItem('creationNormal', readBoolean(record, ['creationNormal', 'token_creation_status_normal', 'tokenCreateNormal', 'is_token_create_normal']), { riskWhen: false }),
+      fixedRiskItem('tokenCanTransfer', readBoolean(record, ['tokenCanTransfer', 'can_transfer', 'transferable', 'is_transferable']), { riskWhen: false }),
+      fixedRiskItem('maliciousCreator', readBoolean(record, ['maliciousCreator', 'creator_malicious', 'is_malicious_creator']), { danger: true }),
+      fixedRiskItem('externalProgram', readBoolean(record, ['externalProgram', 'external_program', 'has_external_program'])),
+      fixedRiskItem('tradingFrozen', readBoolean(record, ['tradingFrozen', 'is_frozen', 'freezable', 'freeze_authority'])),
+      fixedRiskItem('taxRateChangeable', readBoolean(record, ['taxRateChangeable', 'tax_rate_changeable', 'can_change_tax_rate'])),
+      fixedRiskItem('taxAdjustable', readBoolean(record, ['taxAdjustable', 'tax_adjustable', 'can_adjust_tax'])),
+      fixedRiskItem('interestMechanism', readBoolean(record, ['interestMechanism', 'interest_mechanism', 'has_interest'])),
+      fixedRiskItem('interestRateChangeable', readBoolean(record, ['interestRateChangeable', 'interest_rate_changeable', 'can_change_interest_rate'])),
+      fixedRiskItem('feeAuthority', readBoolean(record, ['feeAuthority', 'fee_authority', 'has_fee_authority'])),
+      fixedRiskItem('transferFeeExtension', readBoolean(record, ['transferFeeExtension', 'transfer_fee_extension', 'has_transfer_fee_extension'])),
+      fixedRiskItem('metadataMutable', readBoolean(record, ['metadataMutable', 'metadata_mutable', 'is_metadata_mutable'])),
+      fixedRiskItem('mintFunction', readBoolean(record, ['mintable', 'mintFunction', 'mint_function', 'has_mint_authority'])),
+      fixedRiskItem('closeFunction', readBoolean(record, ['closable', 'closeFunction', 'close_function', 'has_close_authority'])),
+      fixedRiskItem('accountStateUpgradeable', readBoolean(record, ['accountStateUpgradeable', 'account_state_upgradable', 'default_account_state_upgradable'])),
+      fixedRiskItem('balanceMutable', readBoolean(record, ['balanceMutable', 'balance_mutable_authority', 'can_change_balance'])),
+      fixedRiskItem('externalProgramUpgradeable', readBoolean(record, ['externalProgramUpgradeable', 'external_program_upgradeable', 'is_external_program_upgradeable'])),
+      fixedRiskItem('newToken', readBoolean(record, ['newToken', 'new_token', 'is_new'])),
+      fixedRiskItem('revokeAuthority', readBoolean(record, ['revokeAuthority', 'revoke_authority', 'has_revoke_authority'])),
+      fixedRiskItem('delegateExtension', readBoolean(record, ['delegateExtension', 'delegate_extension', 'has_delegate_extension'])),
+      ...normalizeRisks(record.risks ?? record.risk_items ?? record.securityRisks),
+    ].filter((risk): risk is SolanaRiskItem => Boolean(risk)),
     totalHolders: asNumber(record.totalHolders ?? record.holder_count ?? record.holders),
     transferFee: normalizeTransferFee(record.transferFee ?? record.transfer_fee),
   };
-}
-
-function riskFromGoPlusStatus(record: Record<string, unknown>, key: string, label: string): SolanaRiskItem | undefined {
-  const value = record[key];
-  if (value === undefined || value === null) return undefined;
-  if (typeof value === 'object') {
-    const status = (value as Record<string, unknown>).status;
-    if (status === '1' || status === 1 || status === true) {
-      return { level: 'warn', name: label, value: String(status) };
-    }
-    return undefined;
-  }
-  if (value === '1' || value === 1 || value === true || String(value).toLowerCase() === 'yes') {
-    return { level: 'warn', name: label, value: String(value) };
-  }
-  return undefined;
 }
 
 function normalizeGoPlusReport(value: unknown, mint: string): SolanaRiskSourceReport {
@@ -153,14 +279,16 @@ function normalizeGoPlusReport(value: unknown, mint: string): SolanaRiskSourceRe
         ? result[normalizeSolanaMintForApi(mint)]
         : result
   ) as Record<string, unknown>;
+  const nonTransferable = readBoolean(token, ['non_transferable', 'nonTransferable']);
   const risks = [
-    riskFromGoPlusStatus(token, 'mintable', 'Mintable'),
-    riskFromGoPlusStatus(token, 'freezable', 'Freezable'),
-    riskFromGoPlusStatus(token, 'metadata_mutable', 'Metadata mutable'),
-    riskFromGoPlusStatus(token, 'balance_mutable_authority', 'Balance mutable authority'),
-    riskFromGoPlusStatus(token, 'closable', 'Closable token account'),
-    riskFromGoPlusStatus(token, 'default_account_state_upgradable', 'Default account state upgradable'),
-    riskFromGoPlusStatus(token, 'non_transferable', 'Non-transferable'),
+    fixedRiskItem('creationNormal', Object.keys(token).length > 0 ? true : undefined, { riskWhen: false }),
+    fixedRiskItem('tokenCanTransfer', nonTransferable === undefined ? undefined : !nonTransferable, { riskWhen: false }),
+    fixedRiskItem('tradingFrozen', readBoolean(token, ['freezable', 'freeze_authority', 'freezeAuthority'])),
+    fixedRiskItem('metadataMutable', readBoolean(token, ['metadata_mutable', 'metadataMutable'])),
+    fixedRiskItem('mintFunction', readBoolean(token, ['mintable', 'mint_authority', 'mintAuthority'])),
+    fixedRiskItem('closeFunction', readBoolean(token, ['closable', 'close_authority', 'closeAuthority'])),
+    fixedRiskItem('accountStateUpgradeable', readBoolean(token, ['default_account_state_upgradable', 'defaultAccountStateUpgradable'])),
+    fixedRiskItem('balanceMutable', readBoolean(token, ['balance_mutable_authority', 'balanceMutableAuthority'])),
   ].filter((risk): risk is SolanaRiskItem => Boolean(risk));
   return {
     source: 'goplus',

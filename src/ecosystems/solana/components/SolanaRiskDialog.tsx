@@ -4,7 +4,7 @@ import { isNativeSolanaToken } from '../domains/address';
 import type { SolanaRiskComparison } from '../domains/risk';
 import { summarizeSolanaRiskComparison } from '../domains/risk';
 import type { SolanaToken } from '../domains/types';
-import { compactSolanaValue, SolanaTokenAvatar, solanaRiskLevelLabel, toSolanaRiskSourceView } from './solana-ui-adapters';
+import { compactSolanaValue, SolanaTokenAvatar, solanaRiskFixedRows, solanaRiskLevelLabel, toSolanaRiskSourceView } from './solana-ui-adapters';
 
 interface SolanaRiskDialogProps {
   open: boolean;
@@ -36,6 +36,7 @@ export function SolanaRiskDialog(props: SolanaRiskDialogProps) {
       loading={props.loading}
       nativeMessage={props.token && isNativeSolanaToken(props.token.mint) ? t('Native token, no contract risk.') : undefined}
       sources={props.comparison?.reports.map(toSolanaRiskSourceView) ?? []}
+      fixedRows={solanaRiskFixedRows()}
       onClose={props.onClose}
       onRefresh={props.onRefresh}
     />

@@ -56,7 +56,18 @@ describe('solana risk runtime', () => {
       source: 'goplus',
       status: 'success',
       totalHolders: 15,
-      risks: [{ level: 'warn', name: 'Mintable', value: '1' }],
+    });
+    expect(reports[1].risks).toContainEqual({
+      key: 'mintFunction',
+      level: 'warn',
+      name: 'Mint function exists',
+      value: 'yes',
+    });
+    expect(reports[1].risks).toContainEqual({
+      key: 'tradingFrozen',
+      level: 'safe',
+      name: 'Trading frozen',
+      value: 'no',
     });
     expect(reports[2]).toMatchObject({
       source: 'tokenSolanaSecurity2',
