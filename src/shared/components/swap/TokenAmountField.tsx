@@ -1,4 +1,5 @@
 import { t } from '../../i18n';
+import { LoadingInline } from '../LoadingInline';
 import { TokenAvatarView } from '../TokenAvatarView';
 import { TokenSelectButtonView } from '../TokenSelectButtonView';
 import type { TokenAmountFieldViewProps } from './types';
@@ -23,6 +24,11 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
         <span class="amount-label-line">
           <span class="amount-label">{props.label}</span>
           {props.loading ? <span class="input-spinner" aria-label={t('Confirming quote')} /> : null}
+          {props.refreshing ? (
+            <span class="amount-refresh-loading">
+              <LoadingInline label={t('Confirming quote')} />
+            </span>
+          ) : null}
         </span>
         <span class="muted amount-balance" aria-label={t('Balance {{balance}}', { balance: props.balance ?? '--' })}>
           <span class="balance-icon" aria-hidden="true" />

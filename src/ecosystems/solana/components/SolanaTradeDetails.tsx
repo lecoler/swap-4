@@ -120,6 +120,7 @@ export function SolanaTradeDetails(props: SolanaTradeDetailsProps) {
           ? {
               label: t('Swap path'),
               content: <SolanaRoutePath routePlan={trade.routePlan} tokenIn={tokenIn} tokenOut={tokenOut} tokens={props.tokens} />,
+              valueClassName: 'solana-detail-route-value',
               onOpenDetails: trade.routePlan?.length ? props.onOpenRouteDetails : undefined,
             }
           : undefined

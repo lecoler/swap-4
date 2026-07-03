@@ -17,6 +17,7 @@ export interface SwapTradeDetailsProgressView {
 export interface SwapTradeDetailsRouteView {
   label: string;
   content: ComponentChildren;
+  valueClassName?: string;
   onOpenDetails?: () => void;
 }
 
@@ -102,7 +103,7 @@ export function SwapTradeDetailsView(props: SwapTradeDetailsViewProps) {
             {props.route ? (
               <div class="detail-row">
                 <span>{props.route.label}</span>
-                <strong class="detail-route-value">
+                <strong class={`detail-route-value${props.route.valueClassName ? ` ${props.route.valueClassName}` : ''}`}>
                   {props.route.content}
                   {props.route.onOpenDetails ? (
                     <button

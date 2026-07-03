@@ -124,6 +124,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const [balances, setBalances] = useState<Record<string, SolanaTokenBalanceInfo>>({});
   const [quote, setQuote] = useState<SolanaTrade>();
   const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteRefreshing, setQuoteRefreshing] = useState(false);
   const [quoteError, setQuoteError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [slippageBps, setSlippageBps] = useState(DEFAULT_SLIPPAGE_BPS);
@@ -141,6 +142,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const quoteRef = useRef<SolanaTrade>();
   const quoteKeyRef = useRef('');
   const quoteInFlightKeyRef = useRef('');
+  const quoteRefreshingKeyRef = useRef('');
   const tokensBalanceKey = useMemo(() => tokens.map((token) => `${tokenKey(token)}:${token.decimals}:${token.isToken2022 ? '1' : '0'}`).join('|'), [tokens]);
   const balanceTokens = useMemo(() => tokens, [tokensBalanceKey]);
   const rawPayAmount = parseAmount(payAmount, payToken);
@@ -237,6 +239,10 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     const requestKey = active.key;
     if (quoteInFlightKeyRef.current === requestKey) return;
     quoteInFlightKeyRef.current = requestKey;
+    if (mode === 'refresh') {
+      quoteRefreshingKeyRef.current = requestKey;
+      setQuoteRefreshing(true);
+    }
     if (mode === 'initial' || !quoteRef.current) setQuoteLoading(true);
     if (mode === 'initial') setQuoteError('');
 
@@ -260,6 +266,10 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
       setQuoteError(error instanceof Error ? error.message : t('No quote'));
     } finally {
       if (quoteInFlightKeyRef.current === requestKey) quoteInFlightKeyRef.current = '';
+      if (mode === 'refresh' && quoteRefreshingKeyRef.current === requestKey) {
+        quoteRefreshingKeyRef.current = '';
+        setQuoteRefreshing(false);
+      }
       if (quoteRequestRef.current?.key === requestKey) setQuoteLoading(false);
     }
   }, []);
@@ -269,20 +279,24 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
       quoteRef.current = undefined;
       quoteKeyRef.current = '';
       quoteInFlightKeyRef.current = '';
+      quoteRefreshingKeyRef.current = '';
       setQuote(undefined);
       setReceiveAmount('');
       setQuoteError('');
       setQuoteLoading(false);
+      setQuoteRefreshing(false);
       return;
     }
     if (isSolanaWrapPair(payToken.mint, receiveToken.mint)) {
       quoteRef.current = undefined;
       quoteKeyRef.current = '';
       quoteInFlightKeyRef.current = '';
+      quoteRefreshingKeyRef.current = '';
       setQuote(undefined);
       setReceiveAmount(formatSolanaUnits(rawPayAmount, receiveToken.decimals));
       setQuoteError('');
       setQuoteLoading(false);
+      setQuoteRefreshing(false);
       return;
     }
     if (!activeQuoteRequest) return;
@@ -291,9 +305,11 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     quoteRef.current = undefined;
     quoteKeyRef.current = '';
     quoteInFlightKeyRef.current = '';
+    quoteRefreshingKeyRef.current = '';
     setQuote(undefined);
     setReceiveAmount('');
     setQuoteLoading(true);
+    setQuoteRefreshing(false);
     setQuoteError('');
     const timeout = window.setTimeout(() => {
       if (!ignore) void runQuoteRequest('initial');
@@ -460,6 +476,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           balance: formatTokenBalance(receiveBalance),
           readonly: true,
           loading: quoteLoading,
+          refreshing: quoteRefreshing,
           usdText: quote?.swapUsdValue ? formatUsdAmount(Number(quote.swapUsdValue)) : undefined,
           priceImpactText: priceImpactText ? `-${priceImpactText}` : undefined,
           priceImpactLevel: priceImpactLevel(quote?.priceImpactPct),

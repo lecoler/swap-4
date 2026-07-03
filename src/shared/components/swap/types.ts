@@ -30,6 +30,7 @@ export interface TokenAmountFieldViewProps {
   risk?: SwapRiskView;
   readonly?: boolean;
   loading?: boolean;
+  refreshing?: boolean;
   onAmount: (value: string) => void;
   onToken: () => void;
   onOpenRisk?: () => void;

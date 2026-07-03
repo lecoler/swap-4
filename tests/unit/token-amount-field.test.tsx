@@ -28,4 +28,21 @@ describe('TokenAmountField', () => {
     fireEvent.click(button);
     expect(onToken).toHaveBeenCalled();
   });
+
+  it('uses the global inline loading component for quote refresh state', () => {
+    const { container } = render(
+      <TokenAmountField
+        label="Receive"
+        name="receive"
+        amount="1"
+        balance="1"
+        refreshing
+        onAmount={vi.fn()}
+        onToken={vi.fn()}
+      />,
+    );
+
+    expect(container.querySelector('.amount-refresh-loading .loading-inline')?.getAttribute('aria-label')).toBe('报价确认中');
+    expect(container.querySelector('.amount-label-line .input-spinner')).toBeNull();
+  });
 });

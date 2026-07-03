@@ -68,7 +68,15 @@ describe('SolanaSwapPage', () => {
 
   it('refreshes Solana quotes every 1.5s after the debounced first quote', async () => {
     vi.useFakeTimers();
-    const fetcher = vi.fn(async () => new Response(JSON.stringify(quoteResponse())));
+    let callCount = 0;
+    let resolveRefresh: (() => void) | undefined;
+    const fetcher = vi.fn(async () => {
+      callCount += 1;
+      if (callCount === 1) return new Response(JSON.stringify(quoteResponse()));
+      return new Promise<Response>((resolve) => {
+        resolveRefresh = () => resolve(new Response(JSON.stringify(quoteResponse('151000000'))));
+      });
+    });
     vi.stubGlobal('fetch', fetcher);
     renderSolanaSwapPage();
 
@@ -95,5 +103,8 @@ describe('SolanaSwapPage', () => {
       await vi.advanceTimersByTimeAsync(1);
     });
     expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('.amount-refresh-loading .loading-inline')).toBeTruthy();
+
+    expect(resolveRefresh).toBeTypeOf('function');
   });
 });
