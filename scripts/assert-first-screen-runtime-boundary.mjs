@@ -3,6 +3,7 @@ import path from 'node:path';
 import process from 'node:process';
 
 const STRICT = process.argv.includes('--strict');
+const HTML_ENTRY = path.resolve(process.cwd(), 'dist', 'index.html');
 const ASSETS_DIR = path.resolve(process.cwd(), 'dist', 'assets');
 const APP_SOURCE_DIR = path.resolve(process.cwd(), 'src', 'app');
 const SOLANA_SOURCE_DIR = path.resolve(process.cwd(), 'src', 'ecosystems', 'solana');
@@ -48,11 +49,29 @@ const DIAGNOSTIC_SYMBOLS = [
   'swapExactInputWithRoute',
 ];
 
+const FORBIDDEN_FIRST_SCREEN_RESOURCES = [
+  'EvmShell',
+  'evm-viem',
+  'evm-runtime',
+  'SolanaShellEntry',
+  'SolanaShell',
+  '@solana/web3.js',
+  '@solana/spl-token',
+  'node.muskcloud.club/sol',
+];
+
 function newestAppChunk(files) {
   const appChunks = files
     .filter((file) => /^App-.*\.js$/.test(file.name))
     .sort((left, right) => right.mtimeMs - left.mtimeMs);
   return appChunks[0];
+}
+
+function newestEntryChunk(files) {
+  const entryChunks = files
+    .filter((file) => /^index-.*\.js$/.test(file.name))
+    .sort((left, right) => right.mtimeMs - left.mtimeMs);
+  return entryChunks[0];
 }
 
 async function walkSourceFiles(dir, out = []) {
@@ -119,6 +138,11 @@ async function main() {
   const source = await readFile(chunkPath, 'utf8');
   const foundForbidden = FORBIDDEN_SYMBOLS.filter((symbol) => source.includes(symbol));
   const foundDiagnostic = DIAGNOSTIC_SYMBOLS.filter((symbol) => source.includes(symbol));
+  const html = await readFile(HTML_ENTRY, 'utf8').catch(() => '');
+  const foundForbiddenHtmlResources = FORBIDDEN_FIRST_SCREEN_RESOURCES.filter((symbol) => html.includes(symbol));
+  const entryChunk = newestEntryChunk(files.filter((file) => file.isFile()));
+  const entrySource = entryChunk ? await readFile(path.join(ASSETS_DIR, entryChunk.name), 'utf8') : '';
+  const foundForbiddenEntryResources = FORBIDDEN_FIRST_SCREEN_RESOURCES.filter((symbol) => entrySource.includes(symbol));
   const staticEcosystemImports = await findStaticEcosystemSourceImports();
   const solanaImportsEvm = await findForbiddenSourceImports(SOLANA_SOURCE_DIR, /ecosystems\/evm/, 'solana-imports-evm');
   const sharedImportsEcosystem = (
@@ -128,6 +152,16 @@ async function main() {
   console.log(`[first-screen-runtime] Scanned ${path.relative(process.cwd(), chunkPath)}`);
   console.log(`[first-screen-runtime] Forbidden symbols: ${foundForbidden.length ? foundForbidden.join(', ') : 'none'}`);
   console.log(`[first-screen-runtime] Diagnostic symbols: ${foundDiagnostic.length ? foundDiagnostic.join(', ') : 'none'}`);
+  console.log(
+    `[first-screen-runtime] HTML forbidden resources: ${
+      foundForbiddenHtmlResources.length ? foundForbiddenHtmlResources.join(', ') : 'none'
+    }`,
+  );
+  console.log(
+    `[first-screen-runtime] Entry forbidden resources: ${
+      foundForbiddenEntryResources.length ? foundForbiddenEntryResources.join(', ') : 'none'
+    }`,
+  );
   console.log(
     `[first-screen-runtime] App static ecosystem imports: ${
       staticEcosystemImports.length ? staticEcosystemImports.join(' | ') : 'none'
