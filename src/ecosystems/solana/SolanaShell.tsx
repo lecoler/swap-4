@@ -112,6 +112,10 @@ function buildSolanaWalletOptions(providers: SolanaWalletProviderInfo[]): Wallet
   return SOLANA_WALLET_CATALOG.map((wallet) => solanaWalletCatalogOption(wallet, providerById.get(wallet.id)));
 }
 
+function solanaWalletIconSrc(id: SolanaWalletProviderInfo['id']): string {
+  return SOLANA_WALLET_CATALOG.find((wallet) => wallet.id === id)?.iconSrc ?? '/assets/wallets/injected.svg';
+}
+
 export function SolanaShell(props: SolanaShellProps) {
   const [activeRoute, setActiveRoute] = useState<AppRoute>(NAV_ROUTES[0]);
   const [locale, setLocaleState] = useState<Locale>(() => getStoredLocale());
@@ -280,7 +284,7 @@ export function SolanaShell(props: SolanaShellProps) {
       const address = publicKey && typeof publicKey === 'object' && 'toBase58' in publicKey ? publicKey : wallet.provider.publicKey;
       if (!address) return;
       void restoreSolanaWallet({
-        id: providers.find((provider) => provider.provider === wallet.provider)?.id ?? 'injected',
+        id: wallet.walletId,
         label: wallet.providerLabel,
         source: 'event',
         provider: wallet.provider,
@@ -297,7 +301,7 @@ export function SolanaShell(props: SolanaShellProps) {
     const onAccountChanged = () => {
       if (manualDisconnectRef.current) return;
       void restoreSolanaWallet({
-        id: providers.find((provider) => provider.provider === wallet.provider)?.id ?? 'injected',
+        id: wallet.walletId,
         label: wallet.providerLabel,
         source: 'event',
         provider: wallet.provider,
@@ -315,9 +319,10 @@ export function SolanaShell(props: SolanaShellProps) {
       removeProviderListener?.('disconnect', onDisconnect);
       removeProviderListener?.('accountChanged', onAccountChanged);
     };
-  }, [providers, wallet]);
+  }, [wallet]);
 
   const walletLabel = wallet ? compactSolanaAddress(wallet.address) : t('Connect Wallet');
+  const walletIconSrc = wallet ? solanaWalletIconSrc(wallet.walletId) : undefined;
 
   return (
     <main class="app-shell solana-shell" data-connection-endpoint={connection.rpcEndpoint}>
@@ -325,7 +330,12 @@ export function SolanaShell(props: SolanaShellProps) {
         activeRoute={activeRoute}
         navRoutes={SOLANA_NAV_ROUTES}
         network={{ label: 'Solana', iconSrc: '/assets/chains/sol.png' }}
-        wallet={{ label: walletLabel, mobileLabel: wallet ? `...${wallet.address.slice(-4)}` : undefined, connected: Boolean(wallet) }}
+        wallet={{
+          label: walletLabel,
+          mobileLabel: wallet ? `...${wallet.address.slice(-4)}` : undefined,
+          iconSrc: walletIconSrc,
+          connected: Boolean(wallet),
+        }}
         locale={locale}
         onNavigate={setActiveRoute}
         onOpenNetwork={() => setNetworkOpen(true)}
@@ -362,7 +372,7 @@ export function SolanaShell(props: SolanaShellProps) {
           open={walletDetailsOpen}
           wallet={{
             walletLabel: wallet.providerLabel,
-            walletIconSrc: '/assets/chains/sol.png',
+            walletIconSrc,
             address: wallet.address,
             compactAddress: compactSolanaAddress(wallet.address),
             networkLabel: 'Solana',

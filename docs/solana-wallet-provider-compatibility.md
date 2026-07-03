@@ -10,7 +10,7 @@
 | Backpack | Wallet Standard `name: "Backpack"`；`window.backpack?.isBackpack` | `window.backpack`、`window.solana` fallback | 同 Solana wallet adapter / injected provider 形态 | `@solana/wallet-adapter-backpack@0.1.14` |
 | Solflare | Wallet Standard `name: "Solflare"`；`window.solflare?.isSolflare` | `window.solflare`、`window.solana` fallback | 同 Solana wallet adapter / injected provider 形态 | `@solana/wallet-adapter-solflare@0.6.33` |
 | TokenPocket | Wallet Standard `name: "TokenPocket"` 或 `"TP Wallet"` 优先；旧标记 `isTokenPocket` | `window.solana` | `connect().publicKey`、`signTransaction()` 返回交易对象 | `@solana/wallet-adapter-tokenpocket@0.4.23` |
-| Trust Wallet | Wallet Standard `name: "Trust Wallet"` 或 `"Trust"`；旧标记 `isTrust` | `window.trustwallet?.solana`、`window.solana` fallback | `Uint8Array` signature 会转 base58 | `@solana/wallet-adapter-trust@0.1.17` |
+| Trust Wallet | Wallet Standard `name: "Trust Wallet"` 或 `"Trust"`；旧标记 `isTrust` | `window.trustwallet?.solana`、`window.solana` fallback | `Uint8Array` signature 会转 base58 | Trust Wallet 官方 `https://trustwallet.com/icon.svg?d57da504207bc776` |
 | Coinbase Wallet | Wallet Standard `name: "Coinbase Wallet"` 或 `"Coinbase"` | `window.coinbaseSolana`、`window.solana` fallback | 支持 Wallet Standard accounts / signature 数组 | `@solana/wallet-adapter-coinbase@0.1.23` |
 | Bitget Wallet | Wallet Standard `name: "Bitget Wallet"` 或旧 `"BitKeep"`；旧标记 `isBitKeep` | `window.bitkeep?.solana`、`window.solana` fallback | `connect().accounts[]`、`signTransaction()[].signedTransaction`、`signAndSendTransaction()[].signature` | `@solana/wallet-adapter-bitkeep@0.3.24` |
 
@@ -30,4 +30,4 @@
 1. `window.solana.name` / Wallet Standard 名称优先于兼容标记。TokenPocket 的 provider 可能同时带 Phantom-compatible 行为，必须先按 `name: "TokenPocket"` 识别，避免误展示为 Phantom。
 2. 官方 namespace 优先于 generic fallback。Phantom 使用 `window.phantom.solana`，Bitget 使用 `window.bitkeep.solana`，其余保留既有 3.0/adapter 兼容入口。
 3. 连接结果同时支持传统 `publicKey` 和 Wallet Standard `accounts[]`。交易签名同时支持交易对象、`Uint8Array`、`{ signature: Uint8Array }`、`[{ signedTransaction }]`、`[{ signature }]`。
-4. Logo 作为静态资源放在 `public/assets/wallets/solana/`，连接弹窗只读取本地文件，不依赖远端图片。
+4. Logo 作为静态资源放在 `public/assets/wallets/solana/`，连接弹窗、已连接钱包按钮和钱包详情只读取本地文件，不依赖远端图片。

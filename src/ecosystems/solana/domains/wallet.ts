@@ -45,6 +45,7 @@ export interface ConnectedSolanaWallet {
   address: string;
   publicKey: PublicKey;
   provider: SolanaWalletProvider;
+  walletId: SolanaWalletProviderInfo['id'];
   providerLabel: string;
 }
 
@@ -246,6 +247,7 @@ export function getInjectedSolanaProvider(win: Partial<SolanaProviderWindow> = w
 
 function connectedWalletFromPublicKey(
   provider: SolanaWalletProvider,
+  walletId: SolanaWalletProviderInfo['id'],
   providerLabelText: string,
   publicKey: unknown,
 ): ConnectedSolanaWallet | undefined {
@@ -255,6 +257,7 @@ function connectedWalletFromPublicKey(
     address,
     publicKey: new PublicKey(address),
     provider,
+    walletId,
     providerLabel: providerLabelText,
   };
 }
@@ -263,9 +266,10 @@ export async function connectSolanaWallet(
   providerInfoOrProvider: SolanaWalletProviderInfo | SolanaWalletProvider,
 ): Promise<ConnectedSolanaWallet> {
   const provider = 'provider' in providerInfoOrProvider ? providerInfoOrProvider.provider : providerInfoOrProvider;
+  const walletId = 'id' in providerInfoOrProvider ? providerInfoOrProvider.id : providerId(provider, 'injected');
   const providerLabelText = 'label' in providerInfoOrProvider ? providerInfoOrProvider.label : providerLabel(providerId(provider, 'injected'));
   const response = await provider.connect?.();
-  const connected = connectedWalletFromPublicKey(provider, providerLabelText, publicKeyFromConnectResult(response, provider));
+  const connected = connectedWalletFromPublicKey(provider, walletId, providerLabelText, publicKeyFromConnectResult(response, provider));
   if (!connected) {
     throw new Error('Solana wallet did not return a valid public key');
   }
@@ -273,12 +277,13 @@ export async function connectSolanaWallet(
 }
 
 export async function restoreSolanaWallet(providerInfo: SolanaWalletProviderInfo): Promise<ConnectedSolanaWallet | undefined> {
-  const current = connectedWalletFromPublicKey(providerInfo.provider, providerInfo.label, providerInfo.provider.publicKey);
+  const current = connectedWalletFromPublicKey(providerInfo.provider, providerInfo.id, providerInfo.label, providerInfo.provider.publicKey);
   if (current && providerInfo.provider.isConnected !== false) return current;
   try {
     const response = await providerInfo.provider.connect?.({ onlyIfTrusted: true });
     return connectedWalletFromPublicKey(
       providerInfo.provider,
+      providerInfo.id,
       providerInfo.label,
       publicKeyFromConnectResult(response, providerInfo.provider),
     );

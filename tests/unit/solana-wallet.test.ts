@@ -157,6 +157,7 @@ describe('solana wallet runtime', () => {
     expect(connected.address).toBe(WALLET_ADDRESS);
     expect(connected.publicKey.toBase58()).toBe(WALLET_ADDRESS);
     expect(connected.provider).toBe(providerInfo.provider);
+    expect(connected.walletId).toBe('phantom');
     expect(connected.providerLabel).toBe('Phantom');
   });
 
@@ -175,6 +176,7 @@ describe('solana wallet runtime', () => {
     const connected = await connectSolanaWallet(providerInfo);
 
     expect(connected.address).toBe(WALLET_ADDRESS);
+    expect(connected.walletId).toBe('tokenpocket');
     expect(connected.providerLabel).toBe('TokenPocket');
   });
 
@@ -194,6 +196,7 @@ describe('solana wallet runtime', () => {
     const connected = await connectSolanaWallet(providerInfo);
 
     expect(connected.address).toBe(WALLET_ADDRESS);
+    expect(connected.walletId).toBe('bitget');
     expect(connected.providerLabel).toBe('Bitget');
   });
 
@@ -235,6 +238,7 @@ describe('solana wallet runtime', () => {
 
     expect(provider.connect).toHaveBeenCalledWith({ onlyIfTrusted: true });
     expect(restored?.address).toBe(WALLET_ADDRESS);
+    expect(restored?.walletId).toBe('phantom');
   });
 
   it('restores trusted wallet-standard accounts without an interactive prompt', async () => {
@@ -255,6 +259,7 @@ describe('solana wallet runtime', () => {
 
     expect(provider.connect).toHaveBeenCalledWith({ onlyIfTrusted: true });
     expect(restored?.address).toBe(WALLET_ADDRESS);
+    expect(restored?.walletId).toBe('bitget');
   });
 
   it('disconnects through the injected provider when available', async () => {

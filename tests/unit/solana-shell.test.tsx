@@ -52,9 +52,12 @@ describe('SolanaShell', () => {
     fireEvent.click(phantomOption);
 
     await waitFor(() => expect(screen.getByRole('button', { name: '7xKX...gZGH' })).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: '7xKX...gZGH' }));
+    const walletButton = screen.getByRole('button', { name: '7xKX...gZGH' });
+    expect(walletButton.querySelector('.wallet-action-icon')?.getAttribute('src')).toBe('/assets/wallets/solana/phantom.svg');
+    fireEvent.click(walletButton);
 
     const detailsDialog = await screen.findByRole('dialog', { name: /Wallet details|钱包详情/ });
+    expect(detailsDialog.querySelector('.wallet-details-icon')?.getAttribute('src')).toBe('/assets/wallets/solana/phantom.svg');
     expect(within(detailsDialog).getByText('Phantom')).toBeTruthy();
     expect(within(detailsDialog).getByText('7xKX...gZGH')).toBeTruthy();
     expect(within(detailsDialog).getByText('Solana')).toBeTruthy();
