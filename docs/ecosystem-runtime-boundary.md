@@ -23,7 +23,7 @@
 - 无已保存 EVM 钱包且无可读注入网络时，渲染“请用 DApp 浏览器访问”。
 - Solana 注入只读取 provider 公开属性，不连接、不请求账户；识别顺序先看 `window.solana.name` / Wallet Standard 名称，再看官方或既有兼容 namespace：`window.phantom?.solana`、`window.backpack`、`window.solflare`、`window.trustwallet?.solana`、`window.coinbaseSolana`、`window.bitkeep?.solana`、`window.solana`。TokenPocket 按官方 Wallet Standard `name: "TokenPocket"` / `"TP Wallet"` 或旧 `isTokenPocket` 标记优先识别，再处理 Phantom 兼容标记，避免 TokenPocket 的 Phantom-compatible provider 被展示成 Phantom。最新钱包依据见 `docs/solana-wallet-provider-compatibility.md`。
 - EVM 注入只读取公开 `chainId` 或无授权 `eth_chainId`，不请求账户。
-- 当前全局网络选择配置只开放 BSC EVM 和 Solana 类型入口；EVM 内部网络弹层可切到 Solana，Solana Header 可切回 BSC/EVM。App 层只能动态加载 `SolanaShellEntry`，不得静态导入 `@solana/web3.js`、`@solana/spl-token`、muskcloud Solana endpoint 或 Buffer/polyfill。`Buffer` shim 只能留在 Solana runtime chunk，避免 Vite dev 把 Node builtin externalize 后导致 Solana UI 加载失败。探测到未在全局配置开放的 EVM 链时，App 层显示“暂不支持该 EVM 网络”，不加载 EVM runtime，也不启动 BSC RPC。
+- 当前全局网络选择配置只开放 BSC EVM 和 Solana 类型入口；EVM 内部网络弹层可切到 Solana，Solana Header 可切回 BSC/EVM。App 层只能动态加载 `SolanaShellEntry`，不得静态导入 `@solana/web3.js`、muskcloud Solana endpoint 或 Buffer/polyfill；项目不再直接依赖 `@solana/spl-token`，只允许 Solana runtime 使用本地最小 SPL token helper。`Buffer` shim 只能留在 Solana runtime chunk，避免 Vite dev 把 Node builtin externalize 后导致 Solana UI 加载失败。探测到未在全局配置开放的 EVM 链时，App 层显示“暂不支持该 EVM 网络”，不加载 EVM runtime，也不启动 BSC RPC。
 
 ## 防回流检查
 
@@ -32,3 +32,4 @@
 - 同一脚本禁止 `@solana/web3.js`、`@solana/spl-token`、`node.muskcloud.club/sol`、`solQuote`、`solSwap`、`getSolanaToken`、Token2022 program id 和 `networks/solana` 进入 `App-*.js`。
 - 同一脚本会扫描源码，禁止 `src/ecosystems/solana/**` import `src/ecosystems/evm/**`，并禁止 `src/shared/components/**`、`src/shared/tx/**`、`src/shared/market/**` import 任一 ecosystem runtime。
 - `scripts/measure-first-screen.mjs` 在无钱包环境下接受网络选择/探测状态、DApp 浏览器提示、Solana 界面加载失败、不支持 EVM 网络提示或真实 Swap 作为首屏可见状态，并输出 `localDetails` 与 `forbiddenLocalResources`，用于确认首屏实际请求中没有 EVM / Solana runtime chunk。
+- `pnpm run check` 必须同时执行 unit、i18n、build、`check:prod-logs` 和 `check:first-screen-runtime`；发布或合并前执行 `pnpm run check:full`，在完整 check 后追加 Playwright E2E。

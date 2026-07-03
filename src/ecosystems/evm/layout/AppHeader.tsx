@@ -10,7 +10,7 @@ import { compactWalletAddress } from '../domains/tokens/address-format';
 import type { WalletState, WalletTarget } from '../domains/wallet/wallet-types';
 
 // 品牌 Logo 使用 public 静态路径，避免进入首屏 JS 模块图。
-const brandLogo = '/assets/brand/musk-logo.png';
+const brandLogo = '/assets/brand/musk-logo.svg';
 const brandTitleDark = '/assets/brand/nav-title-dark.png';
 const brandTitleLight = '/assets/brand/nav-title-light.png';
 

@@ -12,13 +12,13 @@
 | --- | ---: | --- |
 | `dist/index.html` | 0.32KB | 静态入口 HTML |
 | `assets/index-*.css` | 13.13KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，流动性页面样式仍拆到路由 CSS chunk；网络未选择真实 Shell、探测状态、无外框 runtime M loading 动画、shared 网络选择弹层和 shared 风险对比表样式进入全局样式 |
-| `assets/index-*.js` | 8.18KB | 运行时能力检测与应用入口；不支持 `BigInt` 时渲染带品牌 Header 和语言选择的 `UnsupportedBrowser`；略高于建议目标但低于硬上限 |
-| `assets/App-*.js` | 5.40KB | 轻量 App 壳、主题/语言、注入网络探测、全局网络选择配置、NetworkPendingShell、App 状态页 Header、runtime M loading、Solana Shell 加载失败重试态、shared 语言选择、shared 网络选择弹层和生态分发；不静态导入 EVM/Solana 业务 runtime、Solana SDK 或 muskcloud Solana endpoint |
-| `assets/EvmShell-*.js` | 6.72KB | EVM 业务壳；确认进入开放 EVM 网络后动态加载，SwapPage 已二级懒加载，语言选择组件已上移 shared |
+| `assets/index-*.js` | 7.78KB | 运行时能力检测与应用入口；不支持 `BigInt` 时渲染带品牌 Header 和轻量原生语言选择；已回到建议目标内 |
+| `assets/App-*.js` | 5.87KB | 轻量 App 壳、主题/语言、注入网络探测、全局网络选择配置、NetworkPendingShell、App 状态页 Header、runtime M loading、Solana Shell 加载失败重试态、shared 语言选择、shared 网络选择弹层和生态分发；不静态导入 EVM/Solana 业务 runtime、Solana SDK 或 muskcloud Solana endpoint |
+| `assets/EvmShell-*.js` | 6.73KB | EVM 业务壳；确认进入开放 EVM 网络后动态加载，SwapPage 已二级懒加载，语言选择组件已上移 shared |
 | `assets/SwapPage-*.js` | 16.84KB | EVM Swap 页面；进入 EVM swap 路由后由 EvmShell 二级加载，不进入无钱包首屏 |
 | `assets/SolanaShellEntry-*.js` | 9.11KB | Solana runtime 前置入口；只在进入 Solana 网络后加载浏览器端 `Buffer` shim，再继续动态加载真实 SolanaShell，避免 Vite dev externalize Node builtin 导致 UI 打不开 |
-| `assets/SolanaShell-*.js` | 76.53KB | Solana 业务壳；确认进入 Solana 网络后经 SolanaShellEntry 动态加载，包含 Solana SDK/runtime、muskcloud quote/swap、Solana token/risk/wrap/history、GoPlus Solana risk、RugCheck full report/fallback、固定 Solana 风险检测项归一化、Solana 风险检测项说明和 Solana adapter，不进入 App chunk；低于硬上限但仍高于建议目标 |
-| `assets/NetworkDialog-*.js` | 0.34KB | EVM 内部切网 wrapper，复用 shared `NetworkSelectionDialog`，展示开放 EVM 项和 Solana 入口 |
+| `assets/SolanaShell-*.js` | 77.22KB | Solana 业务壳；确认进入 Solana 网络后经 SolanaShellEntry 动态加载，包含 Solana SDK/runtime、muskcloud quote/swap、Solana token/risk/wrap/history、本地 SPL token helper、GoPlus Solana risk、RugCheck full report/fallback、固定 Solana 风险检测项归一化、Solana 风险检测项说明和 Solana adapter，不进入 App chunk；低于硬上限但仍高于建议目标 |
+| `assets/NetworkDialog-*.js` | 0.30KB | EVM 内部切网 wrapper，复用 shared `NetworkSelectionDialog`，展示开放 EVM 项和 Solana 入口 |
 | `assets/evm-viem-*.js` | 70.55KB | viem / abitype / ox / isows / ws 运行时 chunk；进入 EVM 后按需加载，不进入无钱包首屏 preload 图 |
 | `assets/evm-crypto-*.js` | 19.15KB | EVM 相关 `@noble` / `@scure` crypto vendor chunk；进入 EVM 后按需加载，不进入无钱包首屏 preload 图 |
 | `assets/evm-runtime-*.js` | 0.46KB | EVM 钱包恢复、RPC selection、交易历史等 runtime 入口；进入 EVM 后按需加载 |
@@ -83,24 +83,26 @@
 | --- | ---: | ---: | ---: | --- |
 | 无钱包首屏下载的 EVM 业务 JS | `0KB` | `0KB` | 0KB，`forbiddenLocal=0` | `.tmp/first-screen-load-latest.json` 不应出现 `EvmShell` / `evm-viem` / `evm-runtime` / `SwapPage` |
 | 无钱包首屏下载的 Solana 业务 JS | `0KB` | `0KB` | 0KB，`forbiddenLocal=0` | `.tmp/first-screen-load-latest.json` 不应出现 `SolanaShellEntry` / `SolanaShell` / `@solana` runtime chunk |
-| `assets/index-*.js` | `<= 8KB gzip` | `<= 10KB gzip` | 8.18KB，略高于建议目标 | `pnpm run build` |
-| `assets/App-*.js` | `<= 6KB gzip` | `<= 8KB gzip` | 5.40KB | `pnpm run build` + `check:first-screen-runtime` |
+| `assets/index-*.js` | `<= 8KB gzip` | `<= 10KB gzip` | 7.78KB | `pnpm run build` |
+| `assets/App-*.js` | `<= 6KB gzip` | `<= 8KB gzip` | 5.87KB | `pnpm run build` + `check:first-screen-runtime` |
 | 初始全局 CSS | `<= 15KB gzip` | `<= 30KB gzip` | 13.13KB | `pnpm run build` |
-| EVM 入口 `EvmShell-*.js` | `<= 25KB gzip` | `<= 30KB gzip` | 6.72KB | 只允许进入 EVM 后加载 |
+| EVM 入口 `EvmShell-*.js` | `<= 25KB gzip` | `<= 30KB gzip` | 6.73KB | 只允许进入 EVM 后加载 |
 | EVM Swap 页面 `SwapPage-*.js` | `<= 18KB gzip` | `<= 25KB gzip` | 16.84KB | 只允许进入 EVM swap 后加载 |
 | EVM vendor `evm-viem-*.js` | 只在进入 EVM 后加载 | `<= 90KB gzip` | 70.55KB | 首屏禁载，进入 EVM 后允许 |
 | EVM crypto vendor `evm-crypto-*.js` | 只在进入 EVM 后加载 | `<= 25KB gzip` | 19.15KB | 首屏禁载，进入 EVM 后允许 |
 | EVM runtime helper chunk | 只在进入 EVM 后加载 | `<= 6KB gzip` | 0.46KB | 首屏禁载，进入 EVM 后允许 |
 | Solana 前置入口 `SolanaShellEntry-*.js` | `<= 10KB gzip` | `<= 12KB gzip` | 9.11KB | 只允许进入 Solana 后加载 |
-| Solana 业务壳 `SolanaShell-*.js` | `<= 75KB gzip` | `<= 85KB gzip` | 76.53KB，略高于建议目标 | 只允许进入 Solana 后加载；超过硬上限时优先做二级懒加载 |
-| 首屏关键本地图片 | `<= 35KB encoded` | `<= 50KB encoded` | 40.20KB；`sol.svg` 0.53KB、`musk-logo.png` 25.83KB、两张 title 合计 12.47KB | `.tmp/first-screen-load-latest.json` top assets |
+| Solana 业务壳 `SolanaShell-*.js` | `<= 75KB gzip` | `<= 85KB gzip` | 77.22KB，略高于建议目标 | 只允许进入 Solana 后加载；超过硬上限时优先做二级懒加载 |
+| 首屏关键本地图片 | `<= 35KB encoded` | `<= 50KB encoded` | 14.78KB；`musk-logo.svg` 0.41KB、两张 title 合计 12.47KB、`bnb.png` 1.16KB、`sol.svg` 0.53KB、`balance.png` 0.21KB | `.tmp/first-screen-load-latest.json` top assets |
 
 ### 2026-07-03 资源级审计结果
 
 - `pnpm run check:first-screen-runtime` 现在同时扫描 `dist/index.html`、入口 `index-*.js`、`App-*.js` 和源码静态 import 边界；strict 模式禁止 `EvmShell`、`SwapPage`、`evm-viem`、`evm-runtime`、`SolanaShellEntry`、`SolanaShell`、Solana SDK 和 muskcloud Solana endpoint 进入首屏 preload / entry 图。
 - `vite.config.ts` 已启用 Rollup `onlyExplicitManualChunks`，并把 `viem/abitype/ox/isows/ws`、`@noble/@scure` 与 EVM runtime 分开，避免手动 chunk 反向吸收 shared app 依赖。
-- `EvmShell` 已将 `SwapPage` 二级懒加载，EVM 入口从 28.44KB gzip 降到 6.72KB gzip；无钱包首屏不请求 EVM / Solana 业务 JS。
-- `sol.png` 的首屏引用已替换为 `sol.svg`，Solana 链图标从 28.42KB encoded 降到 0.53KB encoded。品牌 logo 与 title 图当前没有本地可靠压缩工具，继续保留原图；首屏关键图片合计 40.20KB，低于 50KB 硬上限但高于 35KB 建议目标。
+- `EvmShell` 已将 `SwapPage` 二级懒加载，EVM 入口从 28.44KB gzip 降到 6.73KB gzip；无钱包首屏不请求 EVM / Solana 业务 JS。
+- `sol.png` 的首屏引用已替换为 `sol.svg`，Solana 链图标从 28.42KB encoded 降到 0.53KB encoded；Header 移动端品牌图从 `musk-logo.png` 替换为 `musk-logo.svg`，从 25.83KB encoded 降到 0.41KB encoded。首屏关键图片合计 14.78KB，低于 35KB 建议目标。
+- Solana runtime 已移除直接依赖 `@solana/spl-token`，只在 `src/ecosystems/solana/domains/spl-token-lite.ts` 保留 Token Program / Token2022 / ATA 常量、ATA PDA、SyncNative 和 CloseAccount 指令构造；`pnpm audit --audit-level moderate` 当前无漏洞。`jayson>uuid` 通过 workspace `overrides` 固定到 `^11.1.1`，避免 `@solana/web3.js` 传递依赖回退到有审计告警的 `uuid@8.x`。
+- `pnpm run check` 已串入 `check:prod-logs`；发布或合并前使用 `pnpm run check:full`，在完整 check 后追加 Playwright E2E。
 
 ## 首屏测量方法
 
@@ -120,8 +122,8 @@ pnpm run measure:first-screen
 
 | Profile | Shell visible | FCP | Load | 3 秒内 BSC RPC | 500ms 内 BSC RPC | Forbidden local | 横向溢出 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| desktop | 102ms | 116ms | 103ms | 0 | 0 | 0 | 否 |
-| mobile | 66ms | 72ms | 66ms | 0 | 0 | 0 | 否 |
+| desktop | 69ms | 80ms | 70ms | 0 | 0 | 0 | 否 |
+| mobile | 120ms | 112ms | 121ms | 0 | 0 | 0 | 否 |
 
 RPC 明细：
 
@@ -132,15 +134,16 @@ RPC 明细：
 
 | 资源 | encoded/gzip 体积 | 说明 |
 | --- | ---: | --- |
-| `assets/brand/musk-logo.png` | 25.83KB | 品牌 Header 首屏关键图 |
 | `assets/index-*.css` | 13.13KB | 全局 CSS |
 | `assets/zh-CN-*.js` | 11.18KB | idle 后语言包请求，不阻塞 FCP，但进入 3 秒内资源统计 |
-| `assets/index-*.js` | 8.18KB | 入口 JS，略高于建议目标但低于硬上限 |
+| `assets/index-*.js` | 7.78KB | 入口 JS，已回到建议目标内 |
 | `assets/brand/nav-title-dark.png` | 6.29KB | 暗色主题标题图 |
 | `assets/brand/nav-title-light.png` | 6.18KB | 亮色主题标题图 |
-| `assets/App-*.js` | 5.40KB | 轻量 App 壳，不包含生态 runtime |
+| `assets/App-*.js` | 5.87KB | 轻量 App 壳，不包含生态 runtime |
 | `assets/chains/bnb.png` | 1.16KB | BSC 链图标 |
 | `assets/chains/sol.svg` | 0.53KB | Solana 链图标，替代原 `sol.png` |
+| `assets/brand/musk-logo.svg` | 0.41KB | 移动端品牌 Header 图，替代原 `musk-logo.png` |
+| `assets/icons/balance.png` | 0.21KB | CSS 余额图标 |
 
 结论：无已保存钱包且无可读注入网络时，首屏停在轻量探测/DApp 浏览器提示，500ms 内 BSC RPC 为 0，`forbiddenLocal=0`。当前源码边界和资源级首屏均不下载 `EvmShell`、`evm-viem`、`evm-runtime`、`SolanaShellEntry` 或 `SolanaShell`。
 
@@ -148,7 +151,7 @@ RPC 明细：
 
 | 项目 | 目标 | 当前状态 |
 | --- | ---: | --- |
-| 首屏核心 JS | `<= 150KB gzip` | 通过；`index-*.js` 8.18KB gzip、`App-*.js` 5.40KB gzip，资源级首屏 EVM/Solana 业务 JS 为 0KB |
+| 首屏核心 JS | `<= 150KB gzip` | 通过；`index-*.js` 7.78KB gzip、`App-*.js` 5.87KB gzip，资源级首屏 EVM/Solana 业务 JS 为 0KB |
 | 初始 CSS | `<= 30KB gzip` | 通过 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
 | 完整异步业务页 | `<= 15KB gzip` | `LiquidityPage` 当前 14.46KB gzip，仍通过；`SwapPage` 16.84KB gzip 属于 EVM 进入后的二级业务页，单独按 EVM 预算跟踪；SolanaShell 属于独立生态 runtime，按 Solana 网络动态加载 |
@@ -163,7 +166,7 @@ RPC 明细：
 - 使用静态 HTML 构建，`vite.config.ts` 的 `base` 保持 `./`，方便静态部署。
 - 2026-07-03 资源级边界已修复：`vite.config.ts` 使用 `onlyExplicitManualChunks`，EVM vendor 拆为 `evm-viem` 与 `evm-crypto`，EVM runtime 保持独立异步 chunk；`dist/index.html`、入口 `index-*.js` 和无钱包首屏请求均不再下载 EVM/Solana 业务 JS。
 - 2026-07-02 已将 EVM 业务迁入 `src/ecosystems/evm/**`，`src/app/**` 只保留轻量探测、网络未选择真实 Shell 和生态分发；`pnpm run check:first-screen-runtime` 会同时扫描 `App` chunk、`dist/index.html`、入口 `index-*.js` 和 `src/app/**` 静态 ecosystem import 边界。
-- 2026-07-02 已将 Solana Swap 业务接入 `src/ecosystems/solana/**`，`AppShell` 仅通过动态 import 加载 `SolanaShellEntry`，由该入口安装浏览器端 `Buffer` shim 后再加载 `SolanaShell`；Solana SDK、muskcloud `solQuote/solSwap/getSolanaToken`、Solana RPC URL 和 GeckoTerminal Solana K 线请求不得进入 App chunk。
+- 2026-07-02 已将 Solana Swap 业务接入 `src/ecosystems/solana/**`，`AppShell` 仅通过动态 import 加载 `SolanaShellEntry`，由该入口安装浏览器端 `Buffer` shim 后再加载 `SolanaShell`；Solana SDK、muskcloud `solQuote/solSwap/getSolanaToken`、Solana RPC URL 和 GeckoTerminal Solana K 线请求不得进入 App chunk。2026-07-03 起不再直接依赖 `@solana/spl-token`，Solana runtime 只保留本地最小 SPL token helper。
 - 2026-07-03 Solana 钱包兼容扩展继续使用自研 injected provider registry，不引入 `@jup-ag/wallet-adapter` 或 `@solana/wallet-adapter-wallets`，因此不增加 App 首屏依赖；新增检测只在 App 层读取公开注入对象，真实连接仍在 Solana runtime 内执行。
 - Swap 展示层按 shared view + ecosystem adapter 复用：shared app/core/dialog/tx/chart view 由 EVM 和 Solana adapter 共用，切换网络时复用已缓存的 shared view chunk，只增量加载目标生态 adapter/runtime。
 - Handler ABI 必须按调用路径维护：`handler-detect-abi.ts`、`handler-price-abi.ts`、`handler-tax-expected-out.ts`、`handler-tax-abi.ts`。RouteFi init 只能导入 expected-out 与 tax rules，不能静态导入 `simulateTokenTaxes` runtime。
@@ -183,7 +186,7 @@ RPC 明细：
 - `/liquidity` 页面、页面专属 CSS 和 Pancake/Uniswap V2/V3 adapter 使用动态 import，流动性页面不进入 `/swap` 首屏。
 - 流动性添加 tab 的 `AddLiquidityPanel` 使用动态 import，管理 tab 首次打开不加载 V3 添加表单和简化区间 UI。
 - V3 总预算/双币数量自动拆分与 TickMath 拆成 `v3-auto-amounts`、`ticks` 按需 chunk，只有用户输入 V3 金额或协议 adapter 需要时加载。
-- Logo、钱包图标、余额图标、历史图标等资源使用本地小文件，不把大图或 Base64 直接打入首屏 JS。
+- Logo、钱包图标、余额图标、历史图标等资源使用本地小文件，不把大图或 Base64 直接打入首屏 JS；Header 移动端品牌图使用 `musk-logo.svg`，不得回退到 25KB+ 的 `musk-logo.png` 作为首屏资源。
 - Swap 当前 USD 价使用 Handler `getTokenPrices(PriceRequest[])` 批量 `eth_call`；K 线仅在弹层打开后使用 GeckoTerminal pools/OHLCV，不参与首屏和 swap-refresh；GoPlus 风险使用内存缓存，均不阻塞首屏。
 - Swap 无金额输入时的现价只读取内存缓存，不请求 Handler，也不做 1500ms 现价轮询；输入金额后当前价跟随 `swap-refresh` 批次按 1500ms 间隔刷新，不单独抢跑 Handler 现价请求。
 - Handler tax 检测不做后台固定轮询，也不做 TTL cache；RouteFi mode init 通过 `routefi:init` 合并 seed quote 与上下币非常用 token 的 `0.001 BNB -> token` 测税前置 quote，前置 quote ready 后立即通过 `aggregate3Value` 调 `simulateTokenTaxes`，不等待用户输入金额；转账税探针必须显式使用非 dead 的普通地址，避免销毁地址免税导致低估；常用代币买/卖/转账默认 `0%`，失败只影响交易详情参考展示。
@@ -208,6 +211,7 @@ RPC 明细：
 ## 维护规则
 
 - 每次新增依赖、图表、钱包 SDK、图片资源或大 ABI 后，都要重新执行 `pnpm run build`。
+- 每次新增或调整依赖、workspace `overrides`、Solana/EVM SDK 后，都要执行 `pnpm audit --audit-level moderate`；发布前执行 `pnpm run check:full`。
 - 每次调整 `vite.config.ts` 的 `manualChunks`、dynamic import 入口或 shared runtime 依赖后，都要检查 `dist/index.html` 和 `.tmp/first-screen-load-latest.json`，确认无钱包首屏没有下载 `EvmShell`、`evm-viem`、`evm-runtime`、`SolanaShellEntry`、`SolanaShell` 或 Solana SDK runtime chunk。
 - 每次新增流动性协议 adapter 或交易 planner 后，都要重新执行 `pnpm run build` 并更新本表。
 - 如果首屏核心 JS 接近 `150KB gzip`，优先做动态 import，而不是继续堆到 `App` 主 chunk。

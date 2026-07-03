@@ -26,7 +26,7 @@ export function NetworkPendingShell(props: NetworkPendingShellProps) {
     <main class="app-shell network-pending-shell">
       <header class="topbar" role="banner">
         <a class="brand" href="/" aria-label="MuskSwap">
-          <img class="brand-mark" src="/assets/brand/musk-logo.png" alt="" />
+          <img class="brand-mark" src="/assets/brand/musk-logo.svg" alt="" />
           <span class="brand-title" aria-hidden="true">
             <img class="brand-title-image brand-title-image-light" src="/assets/brand/nav-title-light.png" alt="" />
             <img class="brand-title-image brand-title-image-dark" src="/assets/brand/nav-title-dark.png" alt="" />

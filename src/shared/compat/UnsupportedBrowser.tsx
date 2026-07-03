@@ -1,6 +1,4 @@
 import { useState } from 'preact/hooks';
-import { SelectControl } from '../components/SelectControl';
-import { LOCALE_OPTIONS } from '../i18n/locale-options';
 import type { BrowserSupportReport } from './browser-support';
 
 interface UnsupportedBrowserProps {
@@ -31,6 +29,12 @@ const messages = {
   },
 } as const;
 
+const localeOptions: Array<{ value: UnsupportedBrowserLocale; label: string }> = [
+  { value: 'zh-CN', label: '简体中文' },
+  { value: 'zh-TW', label: '繁體中文' },
+  { value: 'en-US', label: 'English' },
+];
+
 function resolveLocale(language?: string): UnsupportedBrowserLocale {
   if (language?.toLowerCase().startsWith('zh-tw') || language?.toLowerCase().startsWith('zh-hk')) return 'zh-TW';
   if (language?.toLowerCase().startsWith('en')) return 'en-US';
@@ -44,19 +48,25 @@ export function UnsupportedBrowser(props: UnsupportedBrowserProps) {
     <main class="app-shell unsupported-browser-shell" role="alert">
       <header class="topbar" role="banner">
         <a class="brand" href="/" aria-label="MuskSwap">
-          <img class="brand-mark" src="/assets/brand/musk-logo.png" alt="" />
+          <img class="brand-mark" src="/assets/brand/musk-logo.svg" alt="" />
           <span class="brand-title" aria-hidden="true">
             <img class="brand-title-image brand-title-image-light" src="/assets/brand/nav-title-light.png" alt="" />
             <img class="brand-title-image brand-title-image-dark" src="/assets/brand/nav-title-dark.png" alt="" />
           </span>
         </a>
         <div class="top-actions">
-          <SelectControl
-            ariaLabel={copy.language}
+          <select
+            class="select-control-trigger unsupported-language-select"
+            aria-label={copy.language}
             value={locale}
-            onChange={setLocale}
-            options={LOCALE_OPTIONS}
-          />
+            onChange={(event) => setLocale(event.currentTarget.value as UnsupportedBrowserLocale)}
+          >
+            {localeOptions.map((option) => (
+              <option value={option.value} key={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
         </div>
       </header>
       <section class="app-probe-shell">

@@ -4,7 +4,7 @@ import {
   createCloseAccountInstruction,
   createSyncNativeInstruction,
   getAssociatedTokenAddress,
-} from '@solana/spl-token';
+} from './spl-token-lite';
 import { normalizeSolanaMintForApi, toSolanaPublicKey } from './address';
 import { SOL_NATIVE_TOKEN_ID, WSOL_MINT } from './config';
 

@@ -1,8 +1,8 @@
 import { PublicKey, type Connection } from '@solana/web3.js';
-import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from '@solana/spl-token';
 import { isNativeSolanaToken, normalizeSolanaMintForApi, toSolanaPublicKey } from './address';
 import { formatSolanaUnits } from './amount';
 import { SOL_NATIVE_TOKEN_ID } from './config';
+import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from './spl-token-lite';
 import type { SolanaTokenBalanceInfo } from './token-selection';
 import type { SolanaToken } from './types';
 

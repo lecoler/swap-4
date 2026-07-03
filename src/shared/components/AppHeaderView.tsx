@@ -30,7 +30,7 @@ export interface AppHeaderViewProps {
   onLocaleChange: (locale: Locale) => void;
 }
 
-const brandLogo = '/assets/brand/musk-logo.png';
+const brandLogo = '/assets/brand/musk-logo.svg';
 const brandTitleDark = '/assets/brand/nav-title-dark.png';
 const brandTitleLight = '/assets/brand/nav-title-light.png';
 
