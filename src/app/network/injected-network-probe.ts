@@ -14,6 +14,9 @@ type SolanaLiteProvider = {
   isPhantom?: boolean;
   isSolflare?: boolean;
   isBackpack?: boolean;
+  isTokenPocket?: boolean;
+  isTrust?: boolean;
+  isBitKeep?: boolean;
   publicKey?: unknown;
   connect?: unknown;
 };
@@ -27,6 +30,9 @@ interface ProbeWindow extends Window {
   phantom?: { solana?: SolanaLiteProvider };
   backpack?: SolanaLiteProvider;
   solflare?: SolanaLiteProvider;
+  trustwallet?: { solana?: SolanaLiteProvider };
+  coinbaseSolana?: SolanaLiteProvider;
+  bitkeep?: { solana?: SolanaLiteProvider };
 }
 
 export interface InjectedEvmNetwork {
@@ -117,15 +123,27 @@ async function readEvmChainId(provider: Eip1193LiteProvider, win: Window): Promi
 
 function isSolanaProvider(value: unknown): value is SolanaLiteProvider {
   if (!isRecord(value)) return false;
-  return Boolean(value.isPhantom || value.isSolflare || value.isBackpack || value.publicKey || value.connect);
+  return Boolean(
+    value.isPhantom ||
+      value.isSolflare ||
+      value.isBackpack ||
+      value.isTokenPocket ||
+      value.isTrust ||
+      value.isBitKeep ||
+      value.publicKey ||
+      value.connect,
+  );
 }
 
 function firstSolanaProvider(win: Partial<ProbeWindow>): InjectedSolanaNetwork | undefined {
   const candidates: Array<[string, unknown, string]> = [
     ['phantom.solana', win.phantom?.solana, 'Phantom'],
-    ['window.solana', win.solana, 'Solana Wallet'],
     ['backpack', win.backpack, 'Backpack'],
     ['solflare', win.solflare, 'Solflare'],
+    ['trustwallet.solana', win.trustwallet?.solana, 'Trust Wallet'],
+    ['coinbaseSolana', win.coinbaseSolana, 'Coinbase Wallet'],
+    ['bitkeep.solana', win.bitkeep?.solana, 'Bitget'],
+    ['window.solana', win.solana, 'Solana Wallet'],
   ];
   for (const [source, provider, fallbackLabel] of candidates) {
     if (!isSolanaProvider(provider)) continue;
@@ -135,7 +153,13 @@ function firstSolanaProvider(win: Partial<ProbeWindow>): InjectedSolanaNetwork |
         ? 'Backpack'
         : provider.isSolflare
           ? 'Solflare'
-          : fallbackLabel;
+          : provider.isTokenPocket
+            ? 'TokenPocket'
+            : provider.isTrust
+              ? 'Trust Wallet'
+              : provider.isBitKeep
+                ? 'Bitget'
+                : fallbackLabel;
     return { kind: 'solana', detected: true, providerLabel, source };
   }
   return undefined;

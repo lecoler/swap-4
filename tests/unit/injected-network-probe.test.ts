@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { probeInjectedNetworks } from '../../src/app/network/injected-network-probe';
+
+function storage(): Storage {
+  const values = new Map<string, string>();
+  return {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => void values.set(key, value),
+    removeItem: (key: string) => void values.delete(key),
+    clear: () => values.clear(),
+    key: (index: number) => Array.from(values.keys())[index] ?? null,
+    get length() {
+      return values.size;
+    },
+  } as Storage;
+}
+
+describe('injected network probe', () => {
+  it('detects Solana wallets from 3.0 provider namespaces without connecting', async () => {
+    const connectCalls: string[] = [];
+    const win = {
+      setTimeout,
+      clearTimeout,
+      trustwallet: { solana: { isTrust: true, connect: () => connectCalls.push('trust') } },
+      coinbaseSolana: { publicKey: { toBase58: () => '11111111111111111111111111111111' } },
+      bitkeep: { solana: { isBitKeep: true } },
+    } as unknown as Window;
+
+    const result = await probeInjectedNetworks(win, storage());
+
+    expect(result.solana).toMatchObject({
+      kind: 'solana',
+      detected: true,
+      providerLabel: 'Trust Wallet',
+      source: 'trustwallet.solana',
+    });
+    expect(connectCalls).toEqual([]);
+  });
+
+  it('detects Coinbase and Bitget when they are the first Solana providers', async () => {
+    const coinbase = await probeInjectedNetworks({
+      setTimeout,
+      clearTimeout,
+      coinbaseSolana: { publicKey: { toBase58: () => '11111111111111111111111111111111' } },
+    } as unknown as Window, storage());
+
+    expect(coinbase.solana?.providerLabel).toBe('Coinbase Wallet');
+    expect(coinbase.solana?.source).toBe('coinbaseSolana');
+
+    const bitget = await probeInjectedNetworks({
+      setTimeout,
+      clearTimeout,
+      bitkeep: { solana: { isBitKeep: true } },
+    } as unknown as Window, storage());
+
+    expect(bitget.solana?.providerLabel).toBe('Bitget');
+    expect(bitget.solana?.source).toBe('bitkeep.solana');
+  });
+});
