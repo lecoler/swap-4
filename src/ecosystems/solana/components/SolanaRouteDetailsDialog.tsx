@@ -6,8 +6,8 @@ import {
   formatSolanaRouteAmount,
   routePlanLabel,
   solanaTokenByMint,
+  solanaTokenSymbol,
 } from './solana-trade-display';
-import { SolanaTokenAvatar } from './solana-ui-adapters';
 
 interface SolanaRouteDetailsDialogProps {
   open: boolean;
@@ -39,20 +39,12 @@ function Field({ label, value, copy }: { label: string; value?: string | number;
   );
 }
 
-function RouteTokenNode({ token }: { token?: SolanaToken }) {
-  const label = token?.symbol ?? t('Unknown token');
-  return (
-    <span class="solana-route-token-node solana-route-token-node-lg" title={label} aria-label={label}>
-      <SolanaTokenAvatar token={token} size="sm" />
-      {token?.symbol ? <span class="solana-route-token-symbol">{token.symbol}</span> : null}
-    </span>
-  );
-}
-
 function RouteLeg({ step, index, tokens }: { step: SolanaQuoteRoutePlanStep; index: number; tokens?: SolanaToken[] }) {
   const inputToken = solanaTokenByMint(tokens ?? [], step.swapInfo?.inputMint);
   const outputToken = solanaTokenByMint(tokens ?? [], step.swapInfo?.outputMint);
   const feeToken = solanaTokenByMint(tokens ?? [], step.swapInfo?.feeMint);
+  const inputSymbol = solanaTokenSymbol(tokens, step.swapInfo?.inputMint);
+  const outputSymbol = solanaTokenSymbol(tokens, step.swapInfo?.outputMint);
   const feeAmount = formatSolanaRouteAmount(step.swapInfo?.feeAmount, feeToken);
 
   return (
@@ -62,11 +54,11 @@ function RouteLeg({ step, index, tokens }: { step: SolanaQuoteRoutePlanStep; ind
         <strong>{step.swapInfo?.label ?? t('Best route')}</strong>
         {typeof step.percent === 'number' ? <em>{step.percent}%</em> : null}
       </div>
-      {step.swapInfo?.inputMint && step.swapInfo?.outputMint ? (
+      {inputSymbol && outputSymbol ? (
         <div class="solana-route-flow">
-          <RouteTokenNode token={inputToken} />
+          <span class="solana-route-token" title={inputSymbol}>{inputSymbol}</span>
           <span aria-hidden="true">-&gt;</span>
-          <RouteTokenNode token={outputToken} />
+          <span class="solana-route-token" title={outputSymbol}>{outputSymbol}</span>
         </div>
       ) : null}
       <div class="routefi-route-field-grid">

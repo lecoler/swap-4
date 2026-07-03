@@ -61,7 +61,9 @@ describe('Solana trade details UI', () => {
 
     expect(screen.getByText('0.0012%')).toBeTruthy();
     expect(screen.getByText('SOL')).toBeTruthy();
-    expect(screen.getByAltText('USDC')).toBeTruthy();
+    expect(screen.getByText('USDC')).toBeTruthy();
+    expect(screen.getByText('USDT')).toBeTruthy();
+    expect(screen.queryByAltText('USDC')).toBeNull();
     expect(screen.queryByText('Raydium')).toBeNull();
   });
 
@@ -76,9 +78,10 @@ describe('Solana trade details UI', () => {
     );
 
     expect(screen.getByText('Orca -> Raydium')).toBeTruthy();
-    expect(screen.getAllByAltText('SOL')).toHaveLength(1);
-    expect(screen.getAllByAltText('USDC')).toHaveLength(2);
-    expect(screen.getAllByAltText('USDT')).toHaveLength(1);
+    expect(screen.queryByAltText('SOL')).toBeNull();
+    expect(screen.getByText('SOL')).toBeTruthy();
+    expect(screen.getAllByText('USDC')).toHaveLength(2);
+    expect(screen.getByText('USDT')).toBeTruthy();
     expect(screen.getByText('1 SOL')).toBeTruthy();
     expect(screen.getAllByText('150 USDC')).toHaveLength(2);
     expect(screen.getByText('0.0025 USDC')).toBeTruthy();

@@ -4,8 +4,7 @@ import { formatDisplayNumber, formatUsdAmount } from '../../../shared/format/num
 import { t } from '../../../shared/i18n';
 import { formatSolanaUnits } from '../domains/amount';
 import type { SolanaQuoteRoutePlanStep, SolanaToken, SolanaTrade } from '../domains/types';
-import { formatSolanaPriceImpactPercent, routePlanLabel, solanaTokenByMint } from './solana-trade-display';
-import { SolanaTokenAvatar } from './solana-ui-adapters';
+import { formatSolanaPriceImpactPercent, solanaTokenSymbol } from './solana-trade-display';
 
 interface SolanaTradeDetailsProps {
   trade?: SolanaTrade;
@@ -45,28 +44,20 @@ function RouteStepArrow() {
   );
 }
 
-function buildLinearRouteMints(
+function buildLinearRouteSymbols(
   routePlan: SolanaQuoteRoutePlanStep[] | undefined,
   tokenIn: SolanaToken | undefined,
   tokenOut: SolanaToken | undefined,
+  tokens: SolanaToken[],
 ): string[] {
-  if (!routePlan?.length) return [tokenIn?.mint, tokenOut?.mint].filter(Boolean) as string[];
+  const fallbackSymbols = [tokenIn?.symbol, tokenOut?.symbol].filter(Boolean) as string[];
+  if (!routePlan?.length) return fallbackSymbols;
   const firstInput = routePlan[0]?.swapInfo?.inputMint;
   const outputMints = routePlan.map((step) => step.swapInfo?.outputMint).filter(Boolean) as string[];
   const mints = [firstInput, ...outputMints].filter(Boolean) as string[];
-  if (!mints.length) return [tokenIn?.mint, tokenOut?.mint].filter(Boolean) as string[];
-  return mints;
-}
-
-function SolanaRouteTokenNode(props: { mint: string; tokens: SolanaToken[] }) {
-  const token = solanaTokenByMint(props.tokens, props.mint);
-  const label = token?.symbol ?? t('Unknown token');
-  return (
-    <span class="solana-route-token-node" title={label} aria-label={label}>
-      <SolanaTokenAvatar token={token} size="sm" />
-      {token?.symbol ? <span class="solana-route-token-symbol">{token.symbol}</span> : null}
-    </span>
-  );
+  if (!mints.length) return fallbackSymbols;
+  const symbols = mints.map((mint) => solanaTokenSymbol(tokens, mint)).filter(Boolean) as string[];
+  return symbols.length ? symbols : fallbackSymbols;
 }
 
 function SolanaRoutePath(props: {
@@ -75,16 +66,16 @@ function SolanaRoutePath(props: {
   tokenOut?: SolanaToken;
   tokens?: SolanaToken[];
 }) {
-  const mints = buildLinearRouteMints(props.routePlan, props.tokenIn, props.tokenOut);
   const routeTokens = [props.tokenIn, props.tokenOut, ...(props.tokens ?? [])].filter(Boolean) as SolanaToken[];
-  if (mints.length < 2) return <>{routePlanLabel(props.routePlan) || t('Best route')}</>;
+  const symbols = buildLinearRouteSymbols(props.routePlan, props.tokenIn, props.tokenOut, routeTokens);
+  if (symbols.length < 2) return <>{symbols[0] ?? t('Best route')}</>;
 
   return (
     <span class="solana-route-path">
-      {mints.map((mint, index) => (
-        <span class="solana-route-path-segment" key={`${mint}-${index}`}>
+      {symbols.map((symbol, index) => (
+        <span class="solana-route-path-segment" key={`${symbol}-${index}`}>
           {index > 0 ? <RouteStepArrow /> : null}
-          <SolanaRouteTokenNode mint={mint} tokens={routeTokens} />
+          <span class="solana-route-token" title={symbol}>{symbol}</span>
         </span>
       ))}
     </span>

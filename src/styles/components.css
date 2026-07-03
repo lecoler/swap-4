@@ -2443,36 +2443,21 @@ html[data-theme='dark'] .explorer-link-icon {
   display: inline-flex;
 }
 
-.solana-route-token-node {
+.solana-route-token {
   align-items: center;
   background: color-mix(in srgb, var(--panel-elevated) 74%, var(--control-bg));
   border: 1px solid color-mix(in srgb, var(--line) 78%, transparent);
   border-radius: 999px;
   color: var(--text);
   display: inline-flex;
-  gap: 5px;
-  min-height: 26px;
-  min-width: 26px;
-  padding: 2px 7px 2px 2px;
-}
-
-.solana-route-token-node .token-avatar.sm {
-  height: 22px;
-  width: 22px;
-}
-
-.solana-route-token-node .token-avatar-chain {
-  border-width: 1px;
-  height: 9px;
-  width: 9px;
-}
-
-.solana-route-token-symbol {
   font-size: 11px;
   font-weight: 820;
   line-height: 1;
+  min-height: 26px;
+  justify-content: center;
   max-width: 58px;
   overflow: hidden;
+  padding: 0 8px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2524,15 +2509,10 @@ html[data-theme='dark'] .explorer-link-icon {
   padding: 0 10px;
 }
 
-.solana-route-flow .solana-route-token-node {
+.solana-route-flow .solana-route-token {
   background: var(--panel-elevated);
   min-height: 30px;
-  padding-right: 8px;
-}
-
-.solana-route-flow .solana-route-token-node .token-avatar.sm {
-  height: 24px;
-  width: 24px;
+  max-width: 72px;
 }
 
 .swap-settings-dialog .dialog-header {
