@@ -9,7 +9,6 @@ import { loadLocaleMessages, requestLocaleLoadIdleCallback } from '../../shared/
 import { applyTheme, getStoredTheme, storeTheme, type ThemeMode } from '../../shared/theme/theme';
 import { clearStoredWalletId, getStoredWalletId, storeWalletId } from './domains/wallet/wallet-persistence';
 import type { WalletState, WalletTarget } from './domains/wallet/wallet-types';
-import { SwapPage } from './pages/swap/SwapPage';
 import { requestDelayedRefreshIdleCallback } from '../../shared/scheduler/global-refresh-scheduler';
 import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../../shared/scheduler/idle-timing';
 import { useLazyComponent } from './hooks/useLazyComponent';
@@ -17,6 +16,7 @@ import { useTxNotifications } from './domains/tx/use-tx-notifications';
 import { AppHeader } from './layout/AppHeader';
 import type { SelectableNetwork } from '../../config/networks';
 
+const loadSwapPage = () => import('./pages/swap/SwapPage').then((module) => module.SwapPage);
 const loadLiquidityPage = () => import('./pages/liquidity/LiquidityPage').then((module) => module.LiquidityPage);
 const loadNetworkDialog = () => import('./components/NetworkDialog').then((module) => module.NetworkDialog);
 const loadWalletDialog = () => import('./components/WalletDialog').then((module) => module.WalletDialog);
@@ -60,6 +60,7 @@ export function EvmShell(props: EvmShellProps) {
   const WalletDialog = useLazyComponent(walletOpen, loadWalletDialog);
   const WalletDetailsDialog = useLazyComponent(walletDetailsOpen, loadWalletDetailsDialog);
   const TradeHistoryDialog = useLazyComponent(historyOpen, loadTradeHistoryDialog);
+  const SwapPage = useLazyComponent(activeRoute.id === 'swap', loadSwapPage);
   const LiquidityPage = useLazyComponent(activeRoute.id === 'liquidity', loadLiquidityPage);
   const TxToast = useLazyComponent(txNotifications.length > 0, loadTxToast);
 
@@ -301,7 +302,7 @@ export function EvmShell(props: EvmShellProps) {
 
   const renderRoute = () => {
     if (activeRoute.id === 'swap') {
-      return (
+      return SwapPage ? (
         <SwapPage
           chainId={chainId}
           wallet={wallet}
@@ -312,6 +313,8 @@ export function EvmShell(props: EvmShellProps) {
           onTradeRecorded={recordTrade}
           onOpenHistory={openHistory}
         />
+      ) : (
+        <section class="route-loading">{t('Loading')}</section>
       );
     }
     if (activeRoute.id === 'liquidity') {
