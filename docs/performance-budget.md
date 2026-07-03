@@ -79,7 +79,7 @@
 
 | 场景 / 产物 | 建议目标 | 硬上限 | 当前观察 | 验证口径 |
 | --- | ---: | ---: | ---: | --- |
-| 无钱包首屏下载的 EVM 业务 JS | `0KB` | `0KB` | `evm-viem` 88.01KB、`evm-runtime` 4.79KB 被首屏请求 | `.tmp/first-screen-load-latest.json` 不应出现 `evm-viem` / `evm-runtime` |
+| 无钱包首屏下载的 EVM 业务 JS | `0KB` | `0KB` | `evm-viem` 88.01KB、`evm-runtime` 4.79KB 被首屏请求 | `.tmp/first-screen-load-latest.json` 不应出现 `EvmShell` / `evm-viem` / `evm-runtime` |
 | 无钱包首屏下载的 Solana 业务 JS | `0KB` | `0KB` | 未请求 `SolanaShellEntry` / `SolanaShell` | `.tmp/first-screen-load-latest.json` 不应出现 `SolanaShell` / `@solana` runtime chunk |
 | `assets/index-*.js` | `<= 8KB gzip` | `<= 10KB gzip` | 7.75KB | `pnpm run build` |
 | `assets/App-*.js` | `<= 6KB gzip` | `<= 8KB gzip` | 4.82KB | `pnpm run build` + `check:first-screen-runtime` |
@@ -199,7 +199,7 @@ RPC 明细：
 ## 维护规则
 
 - 每次新增依赖、图表、钱包 SDK、图片资源或大 ABI 后，都要重新执行 `pnpm run build`。
-- 每次调整 `vite.config.ts` 的 `manualChunks`、dynamic import 入口或 shared runtime 依赖后，都要检查 `dist/index.html` 和 `.tmp/first-screen-load-latest.json`，确认无钱包首屏没有下载 `evm-viem`、`evm-runtime`、`SolanaShellEntry`、`SolanaShell` 或 Solana SDK runtime chunk。
+- 每次调整 `vite.config.ts` 的 `manualChunks`、dynamic import 入口或 shared runtime 依赖后，都要检查 `dist/index.html` 和 `.tmp/first-screen-load-latest.json`，确认无钱包首屏没有下载 `EvmShell`、`evm-viem`、`evm-runtime`、`SolanaShellEntry`、`SolanaShell` 或 Solana SDK runtime chunk。
 - 每次新增流动性协议 adapter 或交易 planner 后，都要重新执行 `pnpm run build` 并更新本表。
 - 如果首屏核心 JS 接近 `150KB gzip`，优先做动态 import，而不是继续堆到 `App` 主 chunk。
 - 如果 `LiquidityPage` 接近或超过 `15KB gzip`，优先继续拆分管理子流程或协议专属面板，并保持 V3 添加表单、自动金额计算和 adapter 逻辑按需加载。

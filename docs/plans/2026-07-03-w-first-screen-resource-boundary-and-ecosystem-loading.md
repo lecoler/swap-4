@@ -25,7 +25,7 @@
 | `assets/EvmShell-*.js` | 28.44KB | 进入 EVM 后加载，体积接近建议目标 |
 | `assets/SolanaShellEntry-*.js` | 9.02KB | 进入 Solana 后加载，体积达标 |
 | `assets/SolanaShell-*.js` | 79.82KB | 进入 Solana 后加载，低于硬上限但高于建议目标 |
-| 首屏品牌/链图图片 | 约 67.9KB encoded | `sol.png` 与品牌图偏大 |
+| 首屏品牌/链图图片 | 约 66.7KB encoded | `sol.png` 与品牌图偏大 |
 
 首屏测量：
 
@@ -45,7 +45,7 @@
 
 | 场景 / 产物 | 建议目标 | 硬上限 | 验收 |
 | --- | ---: | ---: | --- |
-| 无钱包首屏下载的 EVM 业务 JS | `0KB` | `0KB` | `.tmp/first-screen-load-latest.json` 无 `evm-viem` / `evm-runtime` |
+| 无钱包首屏下载的 EVM 业务 JS | `0KB` | `0KB` | `.tmp/first-screen-load-latest.json` 无 `EvmShell` / `evm-viem` / `evm-runtime` |
 | 无钱包首屏下载的 Solana 业务 JS | `0KB` | `0KB` | `.tmp/first-screen-load-latest.json` 无 `SolanaShellEntry` / `SolanaShell` |
 | `assets/index-*.js` | `<= 8KB gzip` | `<= 10KB gzip` | `pnpm run build` |
 | `assets/App-*.js` | `<= 6KB gzip` | `<= 8KB gzip` | `pnpm run build` |
@@ -191,14 +191,15 @@ Run:
 
 ```powershell
 pnpm run build
-Get-ChildItem dist/assets -Filter "index-*.js" | ForEach-Object { rg -n "evm-viem|evm-runtime|SolanaShell" $_.FullName }
-Get-ChildItem dist/assets -Filter "App-*.js" | ForEach-Object { rg -n "evm-viem|evm-runtime|SolanaShell" $_.FullName }
-rg -n "evm-viem|evm-runtime|SolanaShell" dist/index.html
+Get-ChildItem dist/assets -Filter "index-*.js" | ForEach-Object { rg -n "EvmShell|evm-viem|evm-runtime|SolanaShell" $_.FullName }
+Get-ChildItem dist/assets -Filter "App-*.js" | ForEach-Object { rg -n "EvmShell|evm-viem|evm-runtime|SolanaShell" $_.FullName }
+rg -n "EvmShell|evm-viem|evm-runtime|SolanaShell" dist/index.html
 ```
 
 Expected:
 
 - `dist/index.html` 不再包含 `evm-viem`。
+- `dist/index.html` 不再包含 `EvmShell` / `evm-runtime`。
 - `dist/assets/index-*.js` 不再静态 import `evm-viem`。
 - `dist/assets/App-*.js` 不再静态 import `evm-runtime`。
 
@@ -256,7 +257,7 @@ git commit -m "perf: keep evm chunks out of first screen preload"
 
 **Files:**
 - Modify: `scripts/assert-first-screen-runtime-boundary.mjs`
-- Modify: `package.json`
+- Inspect: `package.json`
 - Test: `pnpm run check:first-screen-runtime`
 - Test: `pnpm run check`
 
@@ -305,7 +306,7 @@ Expected:
 **Step 4: Commit**
 
 ```bash
-git add scripts/assert-first-screen-runtime-boundary.mjs package.json
+git add scripts/assert-first-screen-runtime-boundary.mjs
 git commit -m "test: enforce first screen resource boundary"
 ```
 
@@ -322,12 +323,24 @@ git commit -m "test: enforce first screen resource boundary"
 在 `runProfile()` 返回值里增加 `localDetails`，记录本地请求的 `atMs`、`url`、`resourceType` 和资源大小。当前脚本只保存 top assets，不方便做回归对比。
 
 ```js
-const localDetails = localRequests.map((request) => ({
-  atMs: request.atMs,
-  url: request.url,
-  method: request.method,
-  resourceType: request.resourceType,
-}));
+const localResourceByUrl = new Map(
+  performanceData.resources
+    .filter((item) => item.name.startsWith(`${targetOrigin}/`) || item.name === targetOrigin)
+    .map((item) => [item.name, item]),
+);
+
+const localDetails = localRequests.map((request) => {
+  const resource = localResourceByUrl.get(request.url);
+  return {
+    atMs: request.atMs,
+    url: request.url,
+    method: request.method,
+    resourceType: request.resourceType,
+    transferSize: resource?.transferSize ?? null,
+    encodedBodySize: resource?.encodedBodySize ?? null,
+    decodedBodySize: resource?.decodedBodySize ?? null,
+  };
+});
 ```
 
 **Step 2: 增加 forbidden resource 统计**
@@ -336,15 +349,16 @@ const localDetails = localRequests.map((request) => ({
 
 ```js
 const forbiddenResourcePatterns = [
+  /EvmShell/i,
   /evm-viem/i,
   /evm-runtime/i,
   /SolanaShellEntry/i,
   /SolanaShell/i,
 ];
 
-const forbiddenLocalResources = localRequests
-  .filter((request) => forbiddenResourcePatterns.some((pattern) => pattern.test(request.url)))
-  .map((request) => ({ atMs: request.atMs, url: request.url, resourceType: request.resourceType }));
+const forbiddenLocalResources = localDetails.filter((request) =>
+  forbiddenResourcePatterns.some((pattern) => pattern.test(request.url)),
+);
 ```
 
 返回：
@@ -404,7 +418,7 @@ git commit -m "test: report first screen local resources"
 
 Run:
 
-```bash
+```powershell
 Get-ChildItem public/assets/brand,public/assets/chains -File | Select-Object Name,Length
 ```
 
@@ -438,9 +452,15 @@ Expected current notable sizes:
 
 Run:
 
-```bash
+```powershell
 pnpm run build
-pnpm run measure:first-screen
+$preview = Start-Process -FilePath "pnpm.cmd" -ArgumentList @("exec", "vite", "preview", "--host", "127.0.0.1", "--port", "4173") -WindowStyle Hidden -PassThru
+try {
+  Start-Sleep -Seconds 2
+  pnpm run measure:first-screen
+} finally {
+  Stop-Process -Id $preview.Id -ErrorAction SilentlyContinue
+}
 ```
 
 Expected:
@@ -660,8 +680,9 @@ git commit -m "perf: split solana runtime loading path"
 
 **Step 5: Commit**
 
-```bash
-git add docs/performance-budget.md docs/project-status.md docs/plans/README.md docs/plans/2026-07-03-w-first-screen-resource-boundary-and-ecosystem-loading.md docs/plans/archive/completed/2026-07-03-w-first-screen-resource-boundary-and-ecosystem-loading.md
+```powershell
+git add docs/performance-budget.md docs/project-status.md docs/plans/README.md
+git add -A docs/plans
 git commit -m "docs: record first screen resource boundary results"
 ```
 
@@ -701,24 +722,19 @@ Expected:
 
 - 无钱包首屏显示 DApp 浏览器提示或网络选择探测态。
 - 控制台无 error。
-- Network 面板首屏无 `evm-viem` / `evm-runtime` / `SolanaShell` 请求。
+- Network 面板首屏无 `EvmShell` / `evm-viem` / `evm-runtime` / `SolanaShell` 请求。
 - 手动进入 BSC/EVM 后 EVM 页面正常加载。
 - 手动进入 Solana 后 Solana 页面正常加载。
 
-**Step 3: Commit 修复项**
+**Step 3: 处理验收问题**
 
-如果验收发现小问题：
-
-```bash
-git add <changed-files>
-git commit -m "fix: verify first screen resource boundary"
-```
+如果验收发现问题，回到对应 Task 修复，并使用该 Task 的具体 commit 命令提交；本 Task 不保留泛化占位命令，避免误提交无关文件。
 
 ## 成功标准
 
 - `pnpm run check` 通过。
 - `pnpm run measure:first-screen` 输出 desktop/mobile `rpc=0`、`forbiddenLocal=0`。
-- `dist/index.html` 不包含 `evm-viem`、`evm-runtime`、`SolanaShellEntry`、`SolanaShell`。
+- `dist/index.html` 不包含 `EvmShell`、`evm-viem`、`evm-runtime`、`SolanaShellEntry`、`SolanaShell`。
 - `dist/assets/index-*.js` 不静态 import `evm-viem`。
 - 无钱包首屏 EVM / Solana 业务 JS 下载量为 `0KB`。
 - `EvmShell-*.js <= 30KB gzip`，`SolanaShellEntry-*.js <= 12KB gzip`，`SolanaShell-*.js <= 85KB gzip`。
