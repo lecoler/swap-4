@@ -1,7 +1,7 @@
 import { isNativeSolanaToken, normalizeSolanaMintForApi } from './address';
 import { SOLANA_METADATA_BASE_URL, SOL_NATIVE_TOKEN_ID } from './config';
 
-export type SolanaRiskSource = 'rugcheck' | 'goplus' | 'tokenSolanaSecurity2';
+export type SolanaRiskSource = 'rugcheck' | 'goplus';
 export type SolanaRiskCheckKey =
   | 'creationNormal'
   | 'tokenCanTransfer'
@@ -239,7 +239,7 @@ function unwrapMuskcloudPayload(value: unknown): Record<string, unknown> {
 function normalizeMuskcloudReport(value: unknown): SolanaRiskSourceReport {
   const record = unwrapMuskcloudPayload(value);
   return {
-    source: 'tokenSolanaSecurity2',
+    source: 'rugcheck',
     status: 'success',
     risks: [
       fixedRiskItem('creationNormal', readBoolean(record, ['creationNormal', 'token_creation_status_normal', 'tokenCreateNormal', 'is_token_create_normal']), { riskWhen: false }),
@@ -318,16 +318,20 @@ export async function fetchSolanaRiskSourceReports(
   const goPlusUrl = `https://api.gopluslabs.io/api/v1/solana/token_security?contract_addresses=${encodeURIComponent(normalizedMint)}`;
   const muskcloudUrl = `${SOLANA_METADATA_BASE_URL}/swap/tokenSolanaSecurity2?contractAddresses=${encodeURIComponent(normalizedMint)}`;
 
-  const [rugcheck, goplus, muskcloud] = await Promise.allSettled([
+  const [rugcheck, goplus] = await Promise.allSettled([
     fetchJson(fetcher, rugcheckUrl),
     fetchJson(fetcher, goPlusUrl),
-    fetchJson(fetcher, muskcloudUrl),
   ]);
 
+  const rugcheckReport = rugcheck.status === 'fulfilled'
+    ? normalizeRugCheckReport(rugcheck.value)
+    : await fetchJson(fetcher, muskcloudUrl)
+      .then(normalizeMuskcloudReport)
+      .catch((error) => sourceError('rugcheck', error));
+
   return [
-    rugcheck.status === 'fulfilled' ? normalizeRugCheckReport(rugcheck.value) : sourceError('rugcheck', rugcheck.reason),
+    rugcheckReport,
     goplus.status === 'fulfilled' ? normalizeGoPlusReport(goplus.value, normalizedMint) : sourceError('goplus', goplus.reason),
-    muskcloud.status === 'fulfilled' ? normalizeMuskcloudReport(muskcloud.value) : sourceError('tokenSolanaSecurity2', muskcloud.reason),
   ];
 }
 

@@ -21,7 +21,7 @@
 - Task 5：已添加 Solana quote URL 构造、Token2022 fee 分支、quote 响应到 trade view data 的映射。
 - Task 6：已添加 Solana swap body 构造、浏览器安全 base64 解码、ALT 加载、交易体签名前校验和 swap 执行入口。
 - Task 7：已添加 SOL/wSOL wrap/unwrap runtime，包含 WSOL ATA、transfer、sync native、close account、fee payer 和 recent blockhash。
-- Task 8：已添加 Solana 风险双来源 runtime 和 TTL/in-flight cache，RugCheck 与 tokenSolanaSecurity2 独立请求并归一化对比。
+- Task 8：已添加 Solana 风险 runtime 和 TTL/in-flight cache，RugCheck 与 GoPlus 作为对比来源，`tokenSolanaSecurity2` 仅在 RugCheck 请求失败时作为同源 fallback。
 - Task 9（第一批）：已抽出 shared shell/basic view foundation（`Button`、`ErrorBanner`、`CopyIconButton`、`TokenAddressLineView`、`WalletDialogView`、`WalletDetailsDialogView`、`AppHeaderView`）和 shared swap core foundation（`SwapPanelView`、`TokenAmountField`），EVM 对应基础组件已改成 re-export/thin adapter；已新增 `SolanaShell` 与 `SolanaSwapPage` 基础壳，覆盖 Solana 连接钱包、钱包详情、网络入口和基础 Swap 面板。
 - Task 9（第二批）：已抽出 shared tx view foundation（`TxToastView`、`TradeHistoryDialogView`、`ExplorerIcon`、`src/shared/tx/**`），shared tx view 使用 `txId/signature` 通用交易标识，不再要求 EVM `0x` hash；EVM `TxToast` 与 `TradeHistoryDialog` 已改成 adapter，负责把 `txHash`、BscScan 链接、链图标和 DEX 图标映射为 shared view model。
 - Task 9（第三批）：已抽出 shared token dialog foundation（`TokenSelectorDialogView`、`ManageTokensDialogView`、`SettingsIcon`），展示层只接收 token row view、地址行/头像 slot、余额文案、导入预览和回调；EVM `TokenSelector` 与 `ManageTokensDialog` 保留筛选、排序、余额读取、EVM 地址校验和 metadata 解析职责，并改成 shared view adapter。
@@ -33,7 +33,7 @@
 - Task 12：已新增 `e2e/solana-swap.spec.ts` 与 `e2e/mocks/solana-wallet.ts`，覆盖 Solana provider、quote、risk、settings、token selector、K 线 lazy 请求、交易提交、toast 和历史记录。
 - Task 13：相关状态、复用、runtime boundary、性能预算和计划索引文档已更新。
 
-最终实现说明：Solana Swap v1 已接入真实 `SolanaShell`，默认 `SOL -> USDT`，支持 Solana 钱包连接/详情、common/custom/default-list placeholder 代币选择、base58 mint 导入、余额读取、muskcloud quote/swap、SOL/wSOL wrap/unwrap、RugCheck + `tokenSolanaSecurity2` 风险对比、GeckoTerminal Solana K 线、交易通知和按钱包隔离的历史记录。Liquidity、EVM 测税、EVM approve/allowance、Save Gas/Fast mode 不纳入 Solana v1。
+最终实现说明：Solana Swap v1 已接入真实 `SolanaShell`，默认 `SOL -> USDT`，支持 Solana 钱包连接/详情、common/custom/default-list placeholder 代币选择、base58 mint 导入、余额读取、muskcloud quote/swap、SOL/wSOL wrap/unwrap、RugCheck 风险检测（`tokenSolanaSecurity2` 仅作为 RugCheck fallback）、GoPlus Solana 风险对比、GeckoTerminal Solana K 线、交易通知和按钱包隔离的历史记录。Liquidity、EVM 测税、EVM approve/allowance、Save Gas/Fast mode 不纳入 Solana v1。
 
 ## Plan Review Fixes
 
@@ -55,7 +55,7 @@
 - `SOL_NATIVE_TOKEN_ID` 是原生 SOL UI sentinel，不是可发送给 SPL Token / metadata / ATA API 的真实 mint；所有 RPC、quote、swap、balance 和风险入口必须先转换为 `WSOL_MINT` 或走 native SOL 分支。
 - SPL 余额和 ATA 读取不能默认只用 Token Program；实现需先读取 mint owner 或同时覆盖 Token Program / Token2022 Program，否则 Token2022 余额、ATA 和 feeAccount 判断会分叉。
 - SOL/wSOL wrap 交易必须补齐 `feePayer`、recent blockhash 和确认流程；unwrap 当前计划是关闭 WSOL ATA，因此 UI 只能做“全部 unwrap”，不能让用户误以为支持部分 unwrap。
-- Solana 风险双来源请求必须加 TTL cache 和同 mint in-flight 去重；不要在两个金额框、TokenSelector 导入预览和风险弹层之间重复打 RugCheck / muskcloud 请求。
+- Solana 风险请求必须加 TTL cache 和同 mint in-flight 去重；不要在两个金额框、TokenSelector 导入预览和风险弹层之间重复打 RugCheck / GoPlus / muskcloud fallback 请求。
 - Solana 交易通知和历史不能直接复用 EVM `txHash: 0x...` 类型；若复用现有通知/历史 UI，必须先抽到 shared tx 模块并把交易标识泛化为 `txId/signature`，再由 EVM/Solana adapter 填充浏览器链接。
 - Shared UI 不能做成一个被 App 壳静态依赖的超大单包。`BaseDialog`、`NetworkSelectionDialog` 这类 App 壳已使用的轻量 shared 组件可以进入首屏；Swap 主面板、TokenSelector、设置、风险、K 线、tx/history 等业务 shared UI 必须通过 EVM/Solana shell 或弹层 lazy path 才加载。
 - 不要对整个 `src/shared/**` 做粗粒度 `manualChunks`；这会把 App 壳需要的轻量 shared 组件和 Swap/Chart/Tx 重 UI 绑成同一个首屏依赖。需要手动拆包时，应按 `shared-app-ui`、`shared-swap-core-ui`、`shared-swap-dialog-ui`、`shared-tx-ui`、`shared-chart-ui` 等粒度拆。
@@ -111,7 +111,7 @@ export interface SwapRiskView {
 }
 
 export interface SwapRiskSourceView {
-  source: 'RugCheck' | 'tokenSolanaSecurity2' | 'GoPlus';
+  source: 'RugCheck' | 'GoPlus';
   level: 'unknown' | 'low' | 'medium' | 'high';
   status: 'success' | 'error' | 'loading';
   risks: { level: 'danger' | 'warn'; name: string; value: string }[];
@@ -171,7 +171,7 @@ export interface SwapRiskSourceView {
 | 余额展示与排序 | 读取 native SOL、SPL Token、Token2022 余额，并在 selector 中显示/排序 | 必须同等可见；使用 cache/in-flight 避免重复 RPC |
 | 询价、价格、滑点、路线详情 | 使用 `solQuote` 返回数据展示 quote-derived price、priceImpact、minimum received、routePlan | 必须同等可见；不接入独立 spot price oracle |
 | 设置弹层 | 复用设置弹层视觉；Solana 显示手动滑点、自动滑点、priority fee 档位 | 链差异适配；不显示 EVM gas saving / fast swap |
-| 风险入口和风险弹层 | 复用 EVM 风险入口/弹层的信息层级，展示 RugCheck 与 `tokenSolanaSecurity2` 双来源对比 | 链差异适配；不显示 EVM buy/sell tax |
+| 风险入口和风险弹层 | 复用 EVM 风险入口/弹层的信息层级，展示 RugCheck 与 GoPlus 对比，`tokenSolanaSecurity2` 仅作为 RugCheck fallback | 链差异适配；不显示 EVM buy/sell tax |
 | K 线/图表按钮 | 对齐 EVM 的 K 线按钮、弹层、窗口切换和状态文案，Solana 数据源同样使用 GeckoTerminal Public API | 必须同等可见；打开弹层后才请求 pools/OHLCV |
 | 上链 toast | 抽到 shared tx toast 或做 Solana adapter，显示 signing/submitted/success/failed、signature、Solscan 链接 | 必须同等可见；tx id 是 Solana signature，不是 `0x` hash |
 | 交易历史 | 抽到 shared history 或做 Solana adapter，保存 swap/wrap/unwrap 状态、金额、token、route、signature、Solscan 链接 | 必须同等可见；localStorage key 按 `chainId=-1 + wallet` 隔离 |
@@ -192,9 +192,9 @@ export interface SwapRiskSourceView {
 
 - 代币价格：按 quote-derived 方案实现。`solQuote` 返回 `inAmount`、`outAmount`、`priceImpactPct`、`swapUsdValue`、`routePlan`，v1 用这些数据展示 1 token 兑换价格、价格影响、最小接收、路线和当前输入金额对应 USD。当前参考项目的 `useCurrencyUsdPrice` 不覆盖 Solana `chainId=-1`，所以 v1 不接入独立 Solana token spot price oracle，也不在 token 列表里承诺常驻 USD 单价；若后续需要常驻行情，再另立计划接入稳定 Solana price API。
 - 测税：v1 暂不实现。不要调用 EVM `getTax`、Handler tax simulation，也不要展示 Solana 买税/卖税/转账税模块。Token2022 transfer fee 只作为风险/费用信息展示，不进入测税、自动滑点或 EVM tax UI。
-- 风险检测：可实现，并按当前 EVM 风险检测组件的信息层级接入。Solana v1 同时请求 RugCheck 与 `tokenSolanaSecurity2` 两个来源，不再把 `tokenSolanaSecurity2` 仅作为 RugCheck fallback；两个来源都要归一化为可比较的 source report，在风险弹层中并排展示来源、状态、风险项、holders 和 Token2022 transfer fee。总风险徽标取两个来源中的更高风险级别；单个来源失败时显示该来源不可用，另一个来源仍可展示。
+- 风险检测：可实现，并按当前 EVM 风险检测组件的信息层级接入。Solana v1 展示 RugCheck 与 GoPlus 两个风险来源；`tokenSolanaSecurity2` 与 RugCheck 视为同源，仅在 RugCheck 请求失败时作为 fallback 请求并归一化到 RugCheck source report。总风险徽标取可用来源中的更高风险级别；单个来源失败时显示该来源不可用，另一个来源仍可展示。
 - 自动滑点：Solana 自动滑点来自 quote 请求的 `dynamicSlippage=true` 与返回的 `slippageBps`，不是 EVM Handler 测税推导。Token2022 transfer fee 只用于风险/费用提示和 feeAccount 分支处理，不参与 EVM 式税率自动滑点计算。
-- 验收口径：Solana v1 必须展示 quote-derived price / price impact / swapUsdValue；必须展示 RugCheck 与 `tokenSolanaSecurity2` 的风险对比；必须展示 Token2022 transfer fee；不得新增或复用 EVM `getTax`、Handler 测税、GoPlus EVM 风险、EVM buy/sell tax UI。
+- 验收口径：Solana v1 必须展示 quote-derived price / price impact / swapUsdValue；必须展示 RugCheck 与 GoPlus 的风险对比，`tokenSolanaSecurity2` 仅作为 RugCheck fallback；必须展示 Token2022 transfer fee；不得新增或复用 EVM `getTax`、Handler 测税、GoPlus EVM 风险、EVM buy/sell tax UI。
 
 ## External Reference
 
@@ -637,7 +637,7 @@ POST `https://node.muskcloud.club/solSwap`:
   - muskcloud: `https://app.muskcloud.club/swap/tokenSolanaSecurity2?contractAddresses=${mint}`
 - Do not treat muskcloud as only a fallback; the UI needs both source reports for comparison.
 - Normalize each source report:
-  - `source: 'rugcheck' | 'tokenSolanaSecurity2'`
+  - `source: 'rugcheck' | 'goplus'`；`tokenSolanaSecurity2` fallback 成功时也归一化为 `rugcheck`
   - `status: 'success' | 'error'`
   - `risks: { level: 'danger' | 'warn'; name: string; value: string }[]`
   - `totalHolders`
@@ -658,7 +658,7 @@ POST `https://node.muskcloud.club/solSwap`:
 **Tests:**
 
 - RugCheck success maps into a RugCheck source report.
-- muskcloud success maps into a `tokenSolanaSecurity2` source report.
+- muskcloud fallback success maps into the RugCheck source report when the RugCheck primary request fails.
 - RugCheck failure still returns the muskcloud source report if muskcloud succeeds.
 - muskcloud failure still returns the RugCheck source report if RugCheck succeeds.
 - Both failures produce an unknown combined summary and per-source errors.
@@ -751,7 +751,7 @@ POST `https://node.muskcloud.club/solSwap`:
   - Shared CSS classes should preserve the current BSC visual result, but heavy dialog/chart styles must remain lazy or be measured before moving to global CSS; Solana-specific CSS may only cover runtime-only differences, not duplicate whole component styles.
   - Organize imports so shared UI behaves like an internal UI package: EVM/BSC and Solana import shared views from stable shared entrypoints, while shared views never import either adapter.
   - Keep ecosystem adapters small enough that switching networks mostly loads the target adapter/runtime; shared UI chunks should be cache-reused across EVM and Solana sessions without pulling every dialog into the initial swap shell.
-  - Risk UI follows the existing EVM pattern: amount field shows a compact risk badge, clicking it opens a detailed risk dialog. Solana dialog uses the shared `TokenRiskComparisonDialogView` to show RugCheck and `tokenSolanaSecurity2` side by side.
+  - Risk UI follows the existing EVM pattern: amount field shows a compact risk badge, clicking it opens a detailed risk dialog. Solana dialog uses the shared `TokenRiskComparisonDialogView` to show RugCheck and GoPlus side by side; `tokenSolanaSecurity2` is only a RugCheck fallback.
   - K-line UI follows the existing EVM pattern: panel chart icon opens a lazy dialog, supports token-side switch and `5m / 15m / 1h / 4h / 1D` windows, and shows the same loading/not-found/rate-limited/error/empty states.
   - Chart UI extraction is required: put chart rendering/window controls/state layout in shared components; keep GeckoTerminal network, token address normalization and fetch logic in EVM/Solana domain adapters.
 - Shared tx notification/history extraction:
@@ -785,7 +785,7 @@ POST `https://node.muskcloud.club/solSwap`:
   - Shows quote-derived price, `swapUsdValue`, `priceImpactPct`, minimum received and route summary when available.
   - Shows route detail dialog from `routePlan` when available.
   - Shows K-line chart dialog from GeckoTerminal for the current selected token pair; chart requests are triggered only after the chart dialog opens, and behavior matches current BSC K-line without adding pool switching.
-  - Shows RugCheck and `tokenSolanaSecurity2` risk comparison in the risk dialog.
+  - Shows RugCheck and GoPlus risk comparison in the risk dialog, with `tokenSolanaSecurity2` only used as RugCheck fallback.
   - Shows Token2022 transfer fee as a source-specific fee hint, not as EVM buy/sell tax.
   - Shows signing/submitted/success/failed toast states and writes a trade history record after swap/wrap/unwrap status changes.
   - On success or terminal failure, refresh balances, invalidate or refresh quote state, and update tx toast/history so post-transaction behavior feels consistent with EVM.
@@ -811,7 +811,7 @@ POST `https://node.muskcloud.club/solSwap`:
 - EVM/BSC components import shared views and remain thin adapters; snapshot/behavior tests confirm current EVM UI behavior is unchanged.
 - Solana components import shared views and do not contain copied EVM markup for shared UI surfaces.
 - Solana UI does not import EVM `Token`, EVM `QuoteSource`, EVM `resolveSubmitState`, or EVM token selector domain helpers.
-- Solana risk dialog displays both RugCheck and `tokenSolanaSecurity2` source cards when both mocks succeed, and displays a per-source error when only one source fails.
+- Solana risk dialog displays RugCheck and GoPlus source columns; when RugCheck fails and `tokenSolanaSecurity2` succeeds, fallback data is shown under RugCheck.
 - Token selector shows common token chips, selected token pinned first, default-list placeholder behavior, base58 mint import preview, persisted imported tokens, and manage-token removal updates the list.
 - Settings dialog shows Solana slippage and priority fee controls, and does not render EVM gas saving / fast swap options.
 - Route details dialog renders mocked `routePlan` and is hidden/disabled when no route data exists.
@@ -914,7 +914,7 @@ POST `https://node.muskcloud.club/solSwap`:
   - Verify serialized transaction validation resolves Address Lookup Tables for account checks, and fails closed when a required lookup table mock is missing.
   - Verify external swap confirmation does not use a newly fetched unrelated blockhash.
   - Verify Token2022 mock omits `platformFeeBps` and triggers a re-quote if Token2022 is detected after an earlier fee quote.
-  - Verify Solana risk dialog shows both RugCheck and `tokenSolanaSecurity2` source results.
+  - Verify Solana risk dialog shows RugCheck and GoPlus source results, and does not show `tokenSolanaSecurity2` as a separate column.
   - Verify token selector shows SOL/USDT/USDC common tokens, pins selected token first, preserves BSC-equivalent sorting for remaining rows, keeps default-list placeholder empty, and supports custom mint import/manage flow.
   - Verify settings modal shows priority fee controls and not EVM gas saving / fast swap controls.
   - Verify route details opens from the quote route summary.
@@ -1012,7 +1012,7 @@ Expected:
 - Solana post-transaction flow refreshes balances, quote state, toast and history.
 - SOL/wSOL direct wrap and 100% unwrap work without muskcloud quote.
 - Unknown Solana token metadata is fetched from `getSolanaToken`.
-- Solana risk requests RugCheck and `tokenSolanaSecurity2` independently and shows both sources in the risk dialog.
+- Solana risk requests RugCheck first and only requests `tokenSolanaSecurity2` as RugCheck fallback; the dialog shows RugCheck and GoPlus, not a separate `tokenSolanaSecurity2` column.
 - Solana risk uses TTL cache and in-flight dedupe for same-mint requests.
 - Solana shows quote-derived price, price impact and swap USD value when `solQuote` returns them.
 - Solana route details render from `routePlan`.

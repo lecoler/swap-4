@@ -19,7 +19,7 @@ describe('solana risk runtime', () => {
     clearSolanaRiskCache();
   });
 
-  it('maps RugCheck, GoPlus and tokenSolanaSecurity2 successes into source reports', async () => {
+  it('maps RugCheck and GoPlus successes into source reports without requesting the RugCheck fallback', async () => {
     const fetcher = vi.fn(async (url: string) => {
       if (url.includes('rugcheck')) {
         return new Response(JSON.stringify({
@@ -47,9 +47,9 @@ describe('solana risk runtime', () => {
           },
         },
       }));
-    }) as unknown as typeof fetch;
+    });
 
-    const reports = await fetchSolanaRiskSourceReports(USDT_MINT, fetcher);
+    const reports = await fetchSolanaRiskSourceReports(USDT_MINT, fetcher as unknown as typeof fetch);
 
     expect(reports[0]).toMatchObject({ source: 'rugcheck', status: 'success', totalHolders: 10 });
     expect(reports[1]).toMatchObject({
@@ -69,35 +69,52 @@ describe('solana risk runtime', () => {
       name: 'Trading frozen',
       value: 'no',
     });
-    expect(reports[2]).toMatchObject({
-      source: 'tokenSolanaSecurity2',
-      status: 'success',
-      totalHolders: 20,
-      transferFee: { current: 1, next: 2, nextBlock: 3, showNext: true },
-    });
+    expect(reports).toHaveLength(2);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes('tokenSolanaSecurity2'))).toBe(false);
     expect(summarizeSolanaRiskSource(reports[0]).level).toBe('high');
     expect(summarizeSolanaRiskSource(reports[1]).level).toBe('medium');
-    expect(summarizeSolanaRiskSource(reports[2]).level).toBe('medium');
   });
 
-  it('keeps the successful source when the other source fails', async () => {
+  it('uses tokenSolanaSecurity2 as the RugCheck fallback when RugCheck fails', async () => {
     const fetcher = vi.fn(async (url: string) => {
       if (url.includes('rugcheck')) return new Response('nope', { status: 500 });
       if (url.includes('gopluslabs')) return new Response(JSON.stringify({ result: { [USDT_MINT]: {} } }));
-      return new Response(JSON.stringify({ data: { risks: [] } }));
+      return new Response(JSON.stringify({
+        data: {
+          [USDT_MINT]: {
+            risks: [{ name: 'Freeze authority', level: 'warn', value: 'enabled' }],
+            holders: 20,
+            transferFee: { current: 1, next: 2, nextBlock: 3, showNext: true },
+          },
+        },
+      }));
     }) as unknown as typeof fetch;
 
     const reports = await fetchSolanaRiskSourceReports(USDT_MINT, fetcher);
 
-    expect(reports.map((report) => report.status)).toEqual(['error', 'success', 'success']);
-    expect(summarizeSolanaRiskComparison({ mint: USDT_MINT, reports }).level).toBe('low');
+    expect(reports).toHaveLength(2);
+    expect(reports[0]).toMatchObject({
+      source: 'rugcheck',
+      status: 'success',
+      totalHolders: 20,
+      transferFee: { current: 1, next: 2, nextBlock: 3, showNext: true },
+    });
+    expect(reports[0].risks).toContainEqual({
+      key: 'tradingFrozen',
+      level: 'warn',
+      name: 'Trading frozen',
+      value: 'enabled',
+    });
+    expect(reports[1]).toMatchObject({ source: 'goplus', status: 'success' });
+    expect(summarizeSolanaRiskComparison({ mint: USDT_MINT, reports }).level).toBe('medium');
   });
 
-  it('returns unknown combined summary when both sources fail', async () => {
+  it('returns unknown RugCheck source when RugCheck and its fallback both fail', async () => {
     const fetcher = vi.fn(async () => new Response('nope', { status: 500 })) as unknown as typeof fetch;
     const comparison = await fetchSolanaTokenRiskComparison(USDT_MINT, fetcher);
 
-    expect(comparison.reports.map((report) => report.status)).toEqual(['error', 'error', 'error']);
+    expect(comparison.reports.map((report) => report.status)).toEqual(['error', 'error']);
     expect(summarizeSolanaRiskComparison(comparison)).toEqual({ level: 'unknown', label: 'Unknown' });
   });
 
@@ -119,7 +136,7 @@ describe('solana risk runtime', () => {
       fetchSolanaTokenRiskComparisonCached(USDT_MINT, fetcher, 100),
     ]);
     expect(left).toBe(right);
-    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(fetcher).toHaveBeenCalledTimes(2);
 
     setCachedSolanaRiskComparison(USDT_MINT, left, 1_000);
     expect(getCachedSolanaRiskComparison(USDT_MINT, 1_000 + SOLANA_RISK_CACHE_TTL_MS - 1)).toBe(left);

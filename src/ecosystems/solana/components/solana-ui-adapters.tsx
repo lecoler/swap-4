@@ -59,8 +59,7 @@ export function solanaRiskLevelLabel(level: SolanaRiskSummary['level']): string 
 
 function sourceLabel(source: SolanaRiskSourceReport['source']): string {
   if (source === 'rugcheck') return 'RugCheck';
-  if (source === 'goplus') return 'GoPlus';
-  return 'tokenSolanaSecurity2';
+  return 'GoPlus';
 }
 
 function formatPercent(value: number | undefined): string {

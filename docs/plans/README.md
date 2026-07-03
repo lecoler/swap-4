@@ -13,7 +13,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `archive/completed/2026-07-01-w-solana-swap-integration.md` | 已执行完成 | Solana Swap v1 已接入真实 SolanaShell；Solana 钱包、代币选择、余额、muskcloud quote/swap、SOL/wSOL wrap/unwrap、RugCheck + tokenSolanaSecurity2 风险对比、GeckoTerminal K 线、交易通知和历史记录已落地；EVM/BSC Swap 相关 UI 抽到 shared view 并由 EVM/Solana adapter 复用，首屏 App chunk 仍不包含 Solana SDK 与 Solana endpoint。 |
+| `archive/completed/2026-07-01-w-solana-swap-integration.md` | 已执行完成 | Solana Swap v1 已接入真实 SolanaShell；Solana 钱包、代币选择、余额、muskcloud quote/swap、SOL/wSOL wrap/unwrap、RugCheck 风险检测（`tokenSolanaSecurity2` 仅作为 RugCheck fallback）、GeckoTerminal K 线、交易通知和历史记录已落地；EVM/BSC Swap 相关 UI 抽到 shared view 并由 EVM/Solana adapter 复用，首屏 App chunk 仍不包含 Solana SDK 与 Solana endpoint。 |
 | `archive/completed/2026-07-02-w-network-selection-real-shell.md` | 已执行完成 | 网络选择首屏已改为极简 Header（品牌、“请选择”、语言）+ Swap 整卡高斯模糊；shared `NetworkSelectionDialog` 已供 App pending 与 EVM 内部切网复用，弹层默认显示、可关闭并可通过 Header 网络按钮重新打开。 |
 | `archive/completed/2026-06-30-w-geckoterminal-kline-rework.md` | 已执行完成 | Swap K 线保持弹层按需加载，数据源改为 GeckoTerminal-only；池子仅由当前选择的两个 token 地址发现，OHLCV 使用 GeckoTerminal，未找到池子时显示“暂未找到该交易对池子”，并移除旧 K 线代理与后端配置。 |
 | `archive/completed/2026-06-30-w-first-screen-final-trim.md` | 已执行完成 | 已将交易历史读写、交易后余额/价格刷新和 gas-speed GWEI/WEI 转换从首屏静态依赖中移出；新增 runtime 边界扫描项，`App` chunk 降至 114.17KB gzip，首屏 500ms 内 BSC RPC 继续为 0。 |
