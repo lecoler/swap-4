@@ -8,6 +8,8 @@ import {
   storeSolanaTokenSelection,
   writeSolanaCustomTokens,
 } from '../../src/ecosystems/solana/domains/tokens';
+import { clearSolanaPriceCache } from '../../src/ecosystems/solana/domains/price';
+import { USDT_MINT, WSOL_MINT } from '../../src/ecosystems/solana/domains/config';
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
 import type { SolanaToken } from '../../src/ecosystems/solana/domains/types';
 
@@ -96,6 +98,7 @@ function quoteResponse(outputAmount = '150000000') {
 describe('SolanaSwapPage', () => {
   beforeEach(() => {
     localStorage.clear();
+    clearSolanaPriceCache();
     globalRefreshScheduler.clearTasks();
   });
 
@@ -182,15 +185,22 @@ describe('SolanaSwapPage', () => {
 
   it('refreshes Solana quotes every 1.5s after the debounced first quote', async () => {
     vi.useFakeTimers();
-    let callCount = 0;
+    let quoteCallCount = 0;
     let resolveRefresh: (() => void) | undefined;
-    const fetcher = vi.fn(async () => {
-      callCount += 1;
-      if (callCount === 1) return new Response(JSON.stringify(quoteResponse()));
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes('/price/v3')) {
+        return new Response(JSON.stringify({
+          [WSOL_MINT]: { usdPrice: 150 },
+          [USDT_MINT]: { usdPrice: 1 },
+        }));
+      }
+      quoteCallCount += 1;
+      if (quoteCallCount === 1) return new Response(JSON.stringify(quoteResponse()));
       return new Promise<Response>((resolve) => {
         resolveRefresh = () => resolve(new Response(JSON.stringify(quoteResponse('151000000'))));
       });
     });
+    const quoteCalls = () => fetcher.mock.calls.filter(([input]) => !String(input).includes('/price/v3'));
     vi.stubGlobal('fetch', fetcher);
     renderSolanaSwapPage();
 
@@ -201,25 +211,48 @@ describe('SolanaSwapPage', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(349);
     });
-    expect(fetcher).not.toHaveBeenCalled();
+    expect(quoteCalls()).toHaveLength(0);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1);
     });
-    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(quoteCalls()).toHaveLength(1);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1149);
     });
-    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(quoteCalls()).toHaveLength(1);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1);
     });
-    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(quoteCalls()).toHaveLength(2);
     expect(document.querySelector('.amount-refresh-loading .loading-inline')).toBeTruthy();
 
     expect(resolveRefresh).toBeTypeOf('function');
+  });
+
+  it('loads Jupiter Price v3 values for positive Solana swap amounts', async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes('/price/v3')) {
+        return new Response(JSON.stringify({
+          [WSOL_MINT]: { usdPrice: 150 },
+          [USDT_MINT]: { usdPrice: 1 },
+        }));
+      }
+      return new Response(JSON.stringify(quoteResponse()));
+    });
+    vi.stubGlobal('fetch', fetcher);
+    renderSolanaSwapPage();
+
+    const amountInput = document.querySelector<HTMLInputElement>('input[name="solana-swap-pay-amount"]');
+    expect(amountInput).toBeTruthy();
+    fireEvent.input(amountInput!, { target: { value: '1' } });
+
+    await waitFor(() => {
+      expect(Array.from(document.querySelectorAll('.amount-usd')).some((node) => node.textContent === '$150')).toBe(true);
+    });
+    expect(fetcher.mock.calls.some(([input]) => String(input).includes('/price/v3'))).toBe(true);
   });
 
   it('forces a balance refresh after Solana transactions bypassing the first-screen dedupe cache', async () => {

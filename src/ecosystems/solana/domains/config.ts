@@ -12,6 +12,7 @@ export const SOLANA_ASSOCIATED_TOKEN_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25
 export const SOLANA_RPC_URL = 'https://node.muskcloud.club/sol';
 export const SOLANA_QUOTE_URL = 'https://node.muskcloud.club/solQuote';
 export const SOLANA_SWAP_URL = 'https://node.muskcloud.club/solSwap';
+export const SOLANA_PRICE_URL = 'https://lite-api.jup.ag/price/v3';
 export const SOLANA_METADATA_BASE_URL = 'https://app.muskcloud.club';
 export const SOLANA_EXPLORER_URL = 'https://solscan.io';
 export const SOLANA_EXPLORER_ICON_SRC = '/assets/chains/solscan-logo.png';

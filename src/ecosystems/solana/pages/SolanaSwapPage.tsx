@@ -11,6 +11,7 @@ import { parseSolanaUnits, formatSolanaUnits } from '../domains/amount';
 import { getSolanaTokenIdentityKey } from '../domains/address';
 import { buildSolanaNativeBalanceMap, readSolanaNativeBalance, readSolanaTokenBalances } from '../domains/balances';
 import { SOL_NATIVE_TOKEN_ID } from '../domains/config';
+import { fetchSolanaPricesCached, getSolanaPriceMints, normalizeSolanaPriceMint } from '../domains/price';
 import { fetchSolanaQuote, type SolanaQuoteRequest } from '../domains/quote';
 import { executeSolanaSwap } from '../domains/swap';
 import {
@@ -56,6 +57,7 @@ type TokenSide = 'pay' | 'receive';
 const DEFAULT_SLIPPAGE_BPS = 500;
 const SOLANA_QUOTE_DEBOUNCE_MS = 350;
 const SOLANA_QUOTE_REFRESH_INTERVAL_MS = 1500;
+const SOLANA_PRICE_REFRESH_INTERVAL_MS = 15_000;
 const SOLANA_BALANCE_READ_DEDUPE_MS = 1500;
 const loadSolanaTokenSelector = () => import('../components/SolanaTokenSelector').then((module) => module.SolanaTokenSelector);
 const loadSolanaManageTokensDialog = () =>
@@ -132,6 +134,28 @@ function formatTokenBalance(balance: SolanaTokenBalanceInfo | undefined): string
 function formatTokenAmount(raw: string | undefined, token: SolanaToken | undefined): string {
   if (!raw || !token) return '';
   return formatSolanaUnits(BigInt(raw), token.decimals);
+}
+
+function parsePositiveDisplayAmount(value: string): number | undefined {
+  if (!value.trim()) return undefined;
+  const numeric = Number(value);
+  return Number.isFinite(numeric) && numeric > 0 ? numeric : undefined;
+}
+
+function formatSolanaUsdValue(
+  amount: string,
+  token: SolanaToken | undefined,
+  pricesByMint: Record<string, number>,
+): string | undefined {
+  const numericAmount = parsePositiveDisplayAmount(amount);
+  if (numericAmount === undefined || !token) return undefined;
+  const price = pricesByMint[normalizeSolanaPriceMint(token.mint)];
+  if (!Number.isFinite(price) || price <= 0) return undefined;
+  return formatUsdAmount(numericAmount * price);
+}
+
+function toSolanaUsdPriceMap(prices: Record<string, { usdPrice: number }>): Record<string, number> {
+  return Object.fromEntries(Object.entries(prices).map(([mint, price]) => [mint, price.usdPrice]));
 }
 
 function solanaConnectionCacheKey(connection: Connection): string {
@@ -245,6 +269,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteRefreshing, setQuoteRefreshing] = useState(false);
   const [quoteError, setQuoteError] = useState('');
+  const [pricesByMint, setPricesByMint] = useState<Record<string, number>>({});
   const [submitting, setSubmitting] = useState(false);
   const [slippageBps, setSlippageBps] = useState(DEFAULT_SLIPPAGE_BPS);
   const [autoSlippage, setAutoSlippage] = useState(false);
@@ -275,6 +300,12 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const tokensBalanceKey = useMemo(() => tokens.map((token) => `${tokenKey(token)}:${token.decimals}:${token.isToken2022 ? '1' : '0'}`).join('|'), [tokens]);
   const balanceTokens = useMemo(() => tokens, [tokensBalanceKey]);
   const rawPayAmount = parseAmount(payAmount, payToken);
+  const hasSolanaPriceAmount = Boolean(parsePositiveDisplayAmount(payAmount) ?? parsePositiveDisplayAmount(receiveAmount));
+  const solanaPriceMints = useMemo(
+    () => (hasSolanaPriceAmount && payToken && receiveToken ? getSolanaPriceMints([payToken.mint, receiveToken.mint]) : []),
+    [hasSolanaPriceAmount, payToken, receiveToken],
+  );
+  const solanaPriceKey = useMemo(() => solanaPriceMints.join('|'), [solanaPriceMints]);
   const activeQuoteRequest = useMemo<ActiveSolanaQuoteRequest | undefined>(() => {
     if (!rawPayAmount || rawPayAmount <= 0n || !payToken || !receiveToken) return undefined;
     if (isSolanaWrapPair(payToken.mint, receiveToken.mint)) return undefined;
@@ -483,6 +514,40 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     return () => handle.unregister();
   }, [activeQuoteRequest, runQuoteRequest]);
 
+  useEffect(() => {
+    if (!solanaPriceKey) {
+      setPricesByMint({});
+      return;
+    }
+
+    let ignore = false;
+    const priceMints = solanaPriceKey.split('|').filter(Boolean);
+    const loadPrices = async () => {
+      try {
+        const prices = await fetchSolanaPricesCached(priceMints);
+        if (!ignore) setPricesByMint(toSolanaUsdPriceMap(prices));
+      } catch {
+        if (!ignore) setPricesByMint({});
+      }
+    };
+
+    void loadPrices();
+    const handle = globalRefreshScheduler.register({
+      id: 'solana-swap-price-refresh',
+      intervalMs: SOLANA_PRICE_REFRESH_INTERVAL_MS,
+      run: loadPrices,
+      dependencyKey: () => solanaPriceKey,
+      visibleOnly: true,
+      runImmediately: false,
+      skipIfInFlight: true,
+    });
+
+    return () => {
+      ignore = true;
+      handle.unregister();
+    };
+  }, [solanaPriceKey]);
+
   const payBalance = payToken ? balances[tokenKey(payToken)] : undefined;
   const receiveBalance = receiveToken ? balances[tokenKey(receiveToken)] : undefined;
   const insufficientBalance = Boolean(rawPayAmount && payBalance && rawPayAmount > payBalance.raw);
@@ -492,6 +557,9 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const selectedRisk = riskSide === 'pay' ? payRisk : riskSide === 'receive' ? receiveRisk : undefined;
   const selectedRiskLoading = riskToken ? riskLoadingByMint[riskToken.mint] : false;
   const priceImpactText = formatSolanaPriceImpactPercent(quote?.priceImpactPct);
+  const payUsdText = formatSolanaUsdValue(payAmount, payToken, pricesByMint);
+  const receiveUsdText = formatSolanaUsdValue(receiveAmount, receiveToken, pricesByMint)
+    ?? (quote?.swapUsdValue ? formatUsdAmount(Number(quote.swapUsdValue)) : undefined);
   const showSwapDetails = Boolean(payAmount.trim() || quote);
   const SolanaTradeDetails = useLazyComponent(showSwapDetails, loadSolanaTradeDetails);
   const submitDisabled = submitting || !payToken || !receiveToken || !rawPayAmount || rawPayAmount <= 0n || insufficientBalance || Boolean(quoteError && !quote);
@@ -613,6 +681,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           amount: payAmount,
           token: toSolanaSwapTokenView(payToken),
           balance: formatTokenBalance(payBalance),
+          usdText: payUsdText,
           risk: toSolanaRiskView(payRisk, payToken ? riskLoadingByMint[payToken.mint] : false),
           onAmount: setPayAmount,
           onToken: () => setSelectorSide('pay'),
@@ -632,7 +701,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           readonly: true,
           loading: quoteLoading,
           refreshing: quoteRefreshing,
-          usdText: quote?.swapUsdValue ? formatUsdAmount(Number(quote.swapUsdValue)) : undefined,
+          usdText: receiveUsdText,
           priceImpactText: priceImpactText ? `-${priceImpactText}` : undefined,
           priceImpactLevel: priceImpactLevel(quote?.priceImpactPct),
           risk: toSolanaRiskView(receiveRisk, receiveToken ? riskLoadingByMint[receiveToken.mint] : false),

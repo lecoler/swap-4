@@ -4,6 +4,7 @@ import {
   SOLANA_CHAIN_ID,
   SOLANA_FEE_ACCOUNTS_BY_MINT,
   SOLANA_PLATFORM_FEE_BPS,
+  SOLANA_PRICE_URL,
   SOLANA_QUOTE_URL,
   SOLANA_RPC_URL,
   SOLANA_SWAP_URL,
@@ -27,6 +28,7 @@ describe('solana domain config and helpers', () => {
     expect(SOLANA_RPC_URL).toBe('https://node.muskcloud.club/sol');
     expect(SOLANA_QUOTE_URL).toBe('https://node.muskcloud.club/solQuote');
     expect(SOLANA_SWAP_URL).toBe('https://node.muskcloud.club/solSwap');
+    expect(SOLANA_PRICE_URL).toBe('https://lite-api.jup.ag/price/v3');
     expect(SOLANA_PLATFORM_FEE_BPS).toBe(100);
     expect(SOLANA_TOKEN_2022_PROGRAM).toBe('TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb');
   });
