@@ -8,6 +8,7 @@ import { RiskIndicatorView, type SwapRiskLevel } from './RiskIndicatorView';
 
 const GOPLUS_ICON_SRC = '/assets/risk/goplus.png';
 const RUGCHECK_ICON_SRC = '/assets/risk/rugcheck.jpg';
+const JUPSHIELD_ICON_SRC = '/assets/risk/jupshield.png';
 
 export interface TokenRiskItemView {
   id: string;
@@ -79,6 +80,7 @@ function sourceShortLabel(label: string): string {
 function sourceIconSrc(label: string): string | undefined {
   if (/goplus/i.test(label)) return GOPLUS_ICON_SRC;
   if (/rugcheck/i.test(label)) return RUGCHECK_ICON_SRC;
+  if (/jupshield|jup shield|jupiter/i.test(label)) return JUPSHIELD_ICON_SRC;
   return undefined;
 }
 

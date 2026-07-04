@@ -75,6 +75,14 @@ describe('TokenRiskComparisonDialogView', () => {
             status: 'success',
             risks: [],
           },
+          {
+            id: 'jupshield',
+            sourceLabel: 'JupShield',
+            level: 'low',
+            label: 'Low risk',
+            status: 'success',
+            risks: [],
+          },
         ]}
         onClose={vi.fn()}
       />,
@@ -84,13 +92,15 @@ describe('TokenRiskComparisonDialogView', () => {
     expect(within(table).getByText('检测项')).toBeTruthy();
     expect(within(table).getByLabelText('GoPlus')).toBeTruthy();
     expect(within(table).getByLabelText('RugCheck')).toBeTruthy();
+    expect(within(table).getByLabelText('JupShield')).toBeTruthy();
     expect(within(table).getByLabelText('GoPlus').querySelector('img')?.getAttribute('src')).toBe('/assets/risk/goplus.png');
     expect(within(table).getByLabelText('RugCheck').querySelector('img')?.getAttribute('src')).toBe('/assets/risk/rugcheck.jpg');
+    expect(within(table).getByLabelText('JupShield').querySelector('img')?.getAttribute('src')).toBe('/assets/risk/jupshield.png');
 
     const row = screen.getByText('代理合约').closest('.risk-check-matrix-row');
     expect(row).toBeTruthy();
     expect(within(row as HTMLElement).getByText('Yes')).toBeTruthy();
-    expect(within(row as HTMLElement).getByText('-')).toBeTruthy();
+    expect(within(row as HTMLElement).getAllByText('-')).toHaveLength(2);
   });
 
   it('keeps explicitly configured rows visible when a source has no value', () => {

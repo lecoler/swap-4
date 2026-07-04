@@ -3,6 +3,7 @@ import { SOL_NATIVE_TOKEN_ID, USDC_MINT, USDT_MINT, WSOL_MINT } from '../../src/
 import {
   fetchSolanaRiskSourceReports,
   fetchSolanaTokenRiskComparison,
+  SOLANA_RISK_CHECK_DEFINITIONS,
   summarizeSolanaRiskComparison,
   summarizeSolanaRiskSource,
 } from '../../src/ecosystems/solana/domains/risk';
@@ -21,7 +22,7 @@ describe('solana risk runtime', () => {
     clearSolanaRiskCache();
   });
 
-  it('maps RugCheck and GoPlus successes into source reports without requesting the RugCheck fallback', async () => {
+  it('maps RugCheck, GoPlus and JupShield successes into source reports without requesting the RugCheck fallback', async () => {
     const fetcher = vi.fn(async (url: string) => {
       if (url.includes('rugcheck')) {
         return new Response(JSON.stringify({
@@ -37,6 +38,18 @@ describe('solana risk runtime', () => {
               mintable: { status: '1' },
               freezable: { status: '0' },
             },
+          },
+        }));
+      }
+      if (url.includes('jup.ag')) {
+        return new Response(JSON.stringify({
+          warnings: {
+            [RISK_MINT]: [
+              { type: 'HAS_FREEZE_AUTHORITY', message: 'The token can be frozen.', severity: 'warning' },
+              { type: 'NOT_SELLABLE', message: 'This token may not have a sell route.', severity: 'critical' },
+              { type: 'LOW_LIQUIDITY', message: 'Liquidity is low.', severity: 'info' },
+              { type: '12.5%_TRANSFER_FEES', message: 'Transfer fees apply.', severity: 'warning' },
+            ],
           },
         }));
       }
@@ -71,17 +84,26 @@ describe('solana risk runtime', () => {
       name: 'Trading frozen',
       value: 'no',
     });
-    expect(reports).toHaveLength(2);
-    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(reports[2]).toMatchObject({ source: 'jupshield', status: 'success' });
+    expect(reports[2].risks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ key: 'tradingFrozen', level: 'warn', value: 'yes', description: 'The token can be frozen.' }),
+      expect.objectContaining({ key: 'notSellable', level: 'danger', value: 'yes', description: 'This token may not have a sell route.' }),
+      expect.objectContaining({ key: 'lowLiquidity', level: 'warn', value: 'yes', description: 'Liquidity is low.' }),
+      expect.objectContaining({ key: 'transferFeeExtension', level: 'warn', value: '12.5%', description: 'Transfer fees apply.' }),
+    ]));
+    expect(reports).toHaveLength(3);
+    expect(fetcher).toHaveBeenCalledTimes(3);
     expect(fetcher.mock.calls.some(([url]) => String(url).includes('tokenSolanaSecurity2'))).toBe(false);
     expect(summarizeSolanaRiskSource(reports[0]).level).toBe('high');
     expect(summarizeSolanaRiskSource(reports[1]).level).toBe('medium');
+    expect(summarizeSolanaRiskSource(reports[2]).level).toBe('high');
   });
 
   it('uses tokenSolanaSecurity2 as the RugCheck fallback when RugCheck fails', async () => {
     const fetcher = vi.fn(async (url: string) => {
       if (url.includes('rugcheck')) return new Response('nope', { status: 500 });
       if (url.includes('gopluslabs')) return new Response(JSON.stringify({ result: { [RISK_MINT]: {} } }));
+      if (url.includes('jup.ag')) return new Response(JSON.stringify({ warnings: { [RISK_MINT]: [] } }));
       return new Response(JSON.stringify({
         data: {
           [RISK_MINT]: {
@@ -95,7 +117,7 @@ describe('solana risk runtime', () => {
 
     const reports = await fetchSolanaRiskSourceReports(RISK_MINT, fetcher);
 
-    expect(reports).toHaveLength(2);
+    expect(reports).toHaveLength(3);
     expect(reports[0]).toMatchObject({
       source: 'rugcheck',
       status: 'success',
@@ -109,6 +131,7 @@ describe('solana risk runtime', () => {
       value: 'enabled',
     });
     expect(reports[1]).toMatchObject({ source: 'goplus', status: 'success' });
+    expect(reports[2]).toMatchObject({ source: 'jupshield', status: 'success', risks: [] });
     expect(summarizeSolanaRiskComparison({ mint: RISK_MINT, reports }).level).toBe('medium');
   });
 
@@ -171,11 +194,43 @@ describe('solana risk runtime', () => {
     expect(summarizeSolanaRiskSource(rugcheck).level).toBe('high');
   });
 
+  it('keeps Solana fixed risk rows limited to RugCheck, GoPlus and JupShield backed checks', () => {
+    const keys = SOLANA_RISK_CHECK_DEFINITIONS.map((definition) => definition.key);
+
+    expect(keys).toEqual(expect.arrayContaining([
+      'creationNormal',
+      'tokenCanTransfer',
+      'tradingFrozen',
+      'mintFunction',
+      'metadataMutable',
+      'transferFeeExtension',
+      'delegateExtension',
+      'notVerified',
+      'lowLiquidity',
+      'notSellable',
+      'lowOrganicActivity',
+      'veryLowTradingActivity',
+      'highSupplyConcentration',
+      'highSingleOwnership',
+      'suspiciousDevActivity',
+      'suspiciousTopHolderActivity',
+    ]));
+    expect(keys).not.toContain('externalProgram');
+    expect(keys).not.toContain('taxRateChangeable');
+    expect(keys).not.toContain('taxAdjustable');
+    expect(keys).not.toContain('interestMechanism');
+    expect(keys).not.toContain('interestRateChangeable');
+    expect(keys).not.toContain('feeAuthority');
+    expect(keys).not.toContain('balanceMutable');
+    expect(keys).not.toContain('externalProgramUpgradeable');
+    expect(keys).not.toContain('revokeAuthority');
+  });
+
   it('returns unknown RugCheck source when RugCheck and its fallback both fail', async () => {
     const fetcher = vi.fn(async () => new Response('nope', { status: 500 })) as unknown as typeof fetch;
     const comparison = await fetchSolanaTokenRiskComparison(RISK_MINT, fetcher);
 
-    expect(comparison.reports.map((report) => report.status)).toEqual(['error', 'error']);
+    expect(comparison.reports.map((report) => report.status)).toEqual(['error', 'error', 'error']);
     expect(summarizeSolanaRiskComparison(comparison)).toEqual({ level: 'unknown', label: 'Unknown' });
   });
 
@@ -198,6 +253,7 @@ describe('solana risk runtime', () => {
     const fetcher = vi.fn(async (url: string) => {
       if (url.includes('rugcheck')) return new Response(JSON.stringify({ risks: [] }));
       if (url.includes('gopluslabs')) return new Response(JSON.stringify({ result: { [RISK_MINT]: {} } }));
+      if (url.includes('jup.ag')) return new Response(JSON.stringify({ warnings: { [RISK_MINT]: [] } }));
       return new Response(JSON.stringify({ data: { risks: [] } }));
     }) as unknown as typeof fetch;
 
@@ -206,7 +262,7 @@ describe('solana risk runtime', () => {
       fetchSolanaTokenRiskComparisonCached(RISK_MINT, fetcher, 100),
     ]);
     expect(left).toBe(right);
-    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher).toHaveBeenCalledTimes(3);
 
     setCachedSolanaRiskComparison(RISK_MINT, left, 1_000);
     expect(getCachedSolanaRiskComparison(RISK_MINT, 1_000 + SOLANA_RISK_CACHE_TTL_MS - 1)).toBe(left);

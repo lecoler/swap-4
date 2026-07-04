@@ -12,7 +12,6 @@ import { getSolanaTokenIdentityKey } from '../domains/address';
 import { buildSolanaNativeBalanceMap, readSolanaNativeBalance, readSolanaTokenBalances } from '../domains/balances';
 import { SOL_NATIVE_TOKEN_ID } from '../domains/config';
 import { fetchSolanaQuote, type SolanaQuoteRequest } from '../domains/quote';
-import { fetchSolanaTokenRiskComparisonCached } from '../domains/risk-cache';
 import { executeSolanaSwap } from '../domains/swap';
 import {
   applySolanaTokenPairSelection,
@@ -32,7 +31,7 @@ import {
 } from '../domains/wallet';
 import { createUnwrapSolTransaction, createWrapSolTransaction, isSolanaWrapPair } from '../domains/wrap';
 import { formatSolanaPriceImpactPercent } from '../components/solana-trade-display';
-import { toSolanaRiskView, toSolanaSwapTokenView } from '../components/solana-ui-adapters';
+import { toSolanaRiskView, toSolanaSwapTokenView } from '../components/solana-swap-page-adapters';
 
 interface SolanaSwapPageProps {
   walletAddress?: string;
@@ -68,6 +67,10 @@ const loadSolanaSwapChartDialog = () =>
 const loadSolanaRouteDetailsDialog = () =>
   import('../components/SolanaRouteDetailsDialog').then((module) => module.SolanaRouteDetailsDialog);
 const loadSolanaTradeDetails = () => import('../components/SolanaTradeDetails').then((module) => module.SolanaTradeDetails);
+
+function fetchSolanaTokenRiskComparisonCached(mint: string, fetcher?: typeof fetch, now?: number): Promise<SolanaRiskComparison> {
+  return import('../domains/risk-cache').then((module) => module.fetchSolanaTokenRiskComparisonCached(mint, fetcher, now));
+}
 
 interface ActiveSolanaQuoteRequest {
   key: string;

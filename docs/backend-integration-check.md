@@ -57,6 +57,7 @@
 | 服务 | Base URL | 用途 |
 | --- | --- | --- |
 | GoPlus | `https://api.gopluslabs.io/api/v1` | 代币风险检测 |
+| Jupiter Ultra Shield | `https://lite-api.jup.ag/ultra/v1` | Solana JupShield 风险警告检测；仅用于 Solana 非常用代币风险弹层 |
 | GeckoTerminal | `https://api.geckoterminal.com/api/v2` | K 线池子发现和 OHLCV；仅在 K 线弹层打开后按当前选择的两个 token 地址请求 |
 
 ## 前端处理规则
@@ -70,7 +71,7 @@
 - FourMeme / OpenFour / Flap 池子类型判断统一使用 Handler `detectTokenPoolTypes`；前端不再读取或缓存 token `owner()`，Handler 确认后才读取 `_tokenInfos`、OpenFour `tokens()` / `tokenPhase()` 或 Flap `getTokenV7` 做募集币校正。
 - Swap 当前 USD 现价统一使用 Handler `getTokenPrices` 的 `eth_call` 批量结果；该方法不是 `view`，但已通过 BSC 样本验证可作为普通 Multicall3 `aggregate3` item 由 `queueReadMulticall` 包装，调用方仍不得发送真实交易。
 - Handler `simulateTokenTaxes` 只允许前端用 `eth_call/staticCall` 调用；当前前端显式传入 `0.001 BNB` value，暂不走合约预充值路径；结果只作为交易详情参考，不参与滑点保护、按钮阻断或交易 calldata。
-- GoPlus、Handler 当前价、Handler 测税、GeckoTerminal K 线接口与 RouteFi Onchain 询价解耦，失败时不阻塞普通询价；K 线不使用 RouteFi route/pool 或 MuskSwap 后端数据。
+- GoPlus、Jupiter Ultra Shield、Handler 当前价、Handler 测税、GeckoTerminal K 线接口与 RouteFi Onchain 询价解耦，失败时不阻塞普通询价；K 线不使用 RouteFi route/pool 或 MuskSwap 后端数据。
 - 普通 Swap 最优报价完全交由 RouteFi / Handler 合约能力处理，前端不做多源最优报价竞价。
 
 ## 已知边界

@@ -11,7 +11,7 @@ describe('solana risk ui adapters', () => {
       expect(row.description).toBeTruthy();
       expect(row.description).not.toBe(row.label);
     }
-    expect(rows.find((row) => row.id === 'externalProgram')?.description).toContain('外部程序');
+    expect(rows.find((row) => row.id === 'notVerified')?.description).toContain('仿冒');
     expect(rows.find((row) => row.id === 'delegateExtension')?.description).toContain('转移或销毁');
   });
 });

@@ -60,6 +60,7 @@ export function solanaRiskLevelLabel(level: SolanaRiskSummary['level']): string 
 
 function sourceLabel(source: SolanaRiskSourceReport['source']): string {
   if (source === 'rugcheck') return 'RugCheck';
+  if (source === 'jupshield') return 'JupShield';
   return 'GoPlus';
 }
 
@@ -91,20 +92,26 @@ function solanaRiskCheckLabel(key: SolanaRiskCheckKey): string {
       return t('Token can transfer');
     case 'maliciousCreator':
       return t('Creator is malicious address');
-    case 'externalProgram':
-      return t('External program exists');
+    case 'notVerified':
+      return t('Token is not verified');
+    case 'lowLiquidity':
+      return t('Low liquidity');
+    case 'notSellable':
+      return t('Token is not sellable');
+    case 'lowOrganicActivity':
+      return t('Low organic activity');
+    case 'veryLowTradingActivity':
+      return t('Very low trading activity');
+    case 'highSupplyConcentration':
+      return t('High supply concentration');
+    case 'highSingleOwnership':
+      return t('High single ownership');
+    case 'suspiciousDevActivity':
+      return t('Suspicious developer activity');
+    case 'suspiciousTopHolderActivity':
+      return t('Suspicious top holder activity');
     case 'tradingFrozen':
       return t('Trading frozen');
-    case 'taxRateChangeable':
-      return t('Trading tax rate can be changed');
-    case 'taxAdjustable':
-      return t('Trading tax can be adjusted');
-    case 'interestMechanism':
-      return t('Interest mechanism exists');
-    case 'interestRateChangeable':
-      return t('Interest rate can be changed');
-    case 'feeAuthority':
-      return t('Fee authority exists');
     case 'transferFeeExtension':
       return t('Transfer fee extension exists');
     case 'metadataMutable':
@@ -115,14 +122,8 @@ function solanaRiskCheckLabel(key: SolanaRiskCheckKey): string {
       return t('Close function exists');
     case 'accountStateUpgradeable':
       return t('Account state can be upgraded');
-    case 'balanceMutable':
-      return t('Balance can be changed');
-    case 'externalProgramUpgradeable':
-      return t('External program can be upgraded');
     case 'newToken':
       return t('New token');
-    case 'revokeAuthority':
-      return t('Revoke authority exists');
     case 'delegateExtension':
       return t('Delegate extension exists');
   }
@@ -136,20 +137,26 @@ function solanaRiskCheckDescription(key: SolanaRiskCheckKey): string {
       return t('Non-transferable tokens may restrict wallet-to-wallet transfers or only allow internal contract movement, so assets may not be freely tradable.');
     case 'maliciousCreator':
       return t('If the creator address is linked to malicious activity, the token may carry scam, lockup, tax manipulation, or other operational risks.');
-    case 'externalProgram':
-      return t('External programs can participate in or control token transfers. A malicious or abnormal program may block trades.');
+    case 'notVerified':
+      return t('JupShield did not find this mint in a verified token list, so symbol, logo, and name may be easier to spoof.');
+    case 'lowLiquidity':
+      return t('Low liquidity can make trades fail or execute with high slippage.');
+    case 'notSellable':
+      return t('A not-sellable warning means the token may not have a viable sell route or may be blocked by market conditions.');
+    case 'lowOrganicActivity':
+      return t('Low organic user activity can indicate weak real demand or markets dominated by non-organic flow.');
+    case 'veryLowTradingActivity':
+      return t('Very low recent trading activity means price discovery is thin and exits may be unreliable.');
+    case 'highSupplyConcentration':
+      return t('High supply concentration means a small group controls much of the token supply.');
+    case 'highSingleOwnership':
+      return t('High single ownership means one holder controls an unusually large share of supply.');
+    case 'suspiciousDevActivity':
+      return t('Suspicious developer activity may indicate risky launch behavior, abusive mint operations, or other project-side manipulation.');
+    case 'suspiciousTopHolderActivity':
+      return t('Suspicious top-holder activity may indicate coordinated dumping, wash behavior, or concentrated control risk.');
     case 'tradingFrozen':
       return t('Freeze capability can prevent transfers or trading under certain conditions, which may stop users from moving or selling the token.');
-    case 'taxRateChangeable':
-      return t('If the transfer fee rate can be changed, the project may raise fees later and reduce the amount received when buying or selling.');
-    case 'taxAdjustable':
-      return t('Adjustable trading tax lets the project change fee settings over time, potentially causing sudden buy or sell losses.');
-    case 'interestMechanism':
-      return t('Interest-bearing tokens have more complex value and contract logic, which can make valuation harder and increase contract risk.');
-    case 'interestRateChangeable':
-      return t('If an address can change the interest rate, token accounting may change unexpectedly and create asset loss risk.');
-    case 'feeAuthority':
-      return t('Fee authority can modify transfer fees, increasing trading costs or indirectly locking assets through excessive fees.');
     case 'transferFeeExtension':
       return t('Transfer fee extensions deduct fees during token transfers. Risk is higher when a fee authority can also change those fees.');
     case 'metadataMutable':
@@ -160,14 +167,8 @@ function solanaRiskCheckDescription(key: SolanaRiskCheckKey): string {
       return t('Close authority can close token-related accounts or features, which may interrupt token operation and cause asset risk.');
     case 'accountStateUpgradeable':
       return t('Upgradeable account state allows control logic to change later, adding flexibility but also potential backdoor or rule-change risk.');
-    case 'balanceMutable':
-      return t('Balance mutable authority may allow an operator to directly change account balances, creating arbitrary increase, decrease, or wipe risk.');
-    case 'externalProgramUpgradeable':
-      return t('Upgradeable external programs can be replaced or modified later, potentially introducing malicious logic or changing trading rules.');
     case 'newToken':
       return t('Newly created tokens have limited history and should be treated carefully until ownership, liquidity, and trading behavior are better proven.');
-    case 'revokeAuthority':
-      return t('Withdraw-withheld or revoke authority may collect withheld tokens such as transfer fees from accounts and can be abused to extract user funds.');
     case 'delegateExtension':
       return t('Permanent delegate authority may allow an address to transfer or burn tokens from any account, which is equivalent to broad asset control.');
   }
