@@ -83,6 +83,10 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
               value={props.initialPriceInput}
               inputMode="decimal"
               aria-label={props.initialPriceLabel}
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellcheck={false}
               onInput={(event) => props.onInitialPriceInput?.(event.currentTarget.value)}
             />
             <span>{initialPriceQuoteSymbol}</span>
@@ -122,6 +126,10 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
             inputMode="decimal"
             aria-label={t('Custom percentage')}
             disabled={recommendedEntryDisabled}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellcheck={false}
             onInput={(event) => props.onCustomRangePercentInput?.(event.currentTarget.value)}
           />
           <span>%</span>
@@ -152,6 +160,10 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
                 value={props.priceLowerInput}
                 inputMode="decimal"
                 aria-label={t('Min Price')}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellcheck={false}
                 onInput={(event) => props.onPriceLowerInput(event.currentTarget.value)}
               />
             </label>
@@ -161,6 +173,10 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
                 value={props.priceUpperInput}
                 inputMode="decimal"
                 aria-label={t('Max Price')}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellcheck={false}
                 onInput={(event) => props.onPriceUpperInput(event.currentTarget.value)}
               />
             </label>
@@ -174,6 +190,10 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
                 <input
                   value={props.tickLowerInput}
                   inputMode="numeric"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellcheck={false}
                   onInput={(event) => props.onTickLowerInput(event.currentTarget.value)}
                 />
               </label>
@@ -182,6 +202,10 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
                 <input
                   value={props.tickUpperInput}
                   inputMode="numeric"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellcheck={false}
                   onInput={(event) => props.onTickUpperInput(event.currentTarget.value)}
                 />
               </label>

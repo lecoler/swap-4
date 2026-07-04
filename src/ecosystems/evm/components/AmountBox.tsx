@@ -73,6 +73,10 @@ export function AmountBox(props: AmountBoxProps) {
           inputMode="decimal"
           name={inputName}
           placeholder="0"
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellcheck={false}
           readOnly={props.readonly}
           value={props.amount}
           onInput={(event) => props.onAmount(event.currentTarget.value)}

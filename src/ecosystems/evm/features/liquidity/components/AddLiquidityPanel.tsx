@@ -161,6 +161,10 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                       value={props.initialPriceInput}
                       aria-label={initialPriceLabel}
                       inputMode="decimal"
+                      autoComplete="off"
+                      autoCorrect="off"
+                      autoCapitalize="off"
+                      spellcheck={false}
                       onInput={(event) => props.onInitialPriceInput(event.currentTarget.value)}
                     />
                   </label>
@@ -274,6 +278,10 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                                   disabled={autoBudgetDisabled}
                                   placeholder="0"
                                   aria-label={t('Total deposit')}
+                                  autoComplete="off"
+                                  autoCorrect="off"
+                                  autoCapitalize="off"
+                                  spellcheck={false}
                                   onInput={(event) => props.onAutoBudgetInput?.(event.currentTarget.value)}
                                 />
                               </div>
@@ -292,6 +300,10 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                           <input
                             value={props.tickLowerInput}
                             inputMode="numeric"
+                            autoComplete="off"
+                            autoCorrect="off"
+                            autoCapitalize="off"
+                            spellcheck={false}
                             onInput={(event) => props.onTickLowerInput(event.currentTarget.value)}
                           />
                         </label>
@@ -300,6 +312,10 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
                           <input
                             value={props.tickUpperInput}
                             inputMode="numeric"
+                            autoComplete="off"
+                            autoCorrect="off"
+                            autoCapitalize="off"
+                            spellcheck={false}
                             onInput={(event) => props.onTickUpperInput(event.currentTarget.value)}
                           />
                         </label>

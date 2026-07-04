@@ -1,5 +1,6 @@
 import { render } from 'preact';
 import { getBrowserSupportReport } from './shared/compat/browser-support';
+import { installBrowserZoomGuard } from './shared/compat/browser-zoom';
 import { UnsupportedBrowser } from './shared/compat/UnsupportedBrowser';
 import './styles/index.css';
 
@@ -8,6 +9,8 @@ const root = document.getElementById('app');
 if (!root) {
   throw new Error('Missing #app mount node');
 }
+
+installBrowserZoomGuard(window);
 
 const supportReport = getBrowserSupportReport(window);
 

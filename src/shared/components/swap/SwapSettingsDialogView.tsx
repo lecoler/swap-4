@@ -162,6 +162,10 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
               value={customValue}
               aria-label={t('Custom slippage')}
               placeholder={t('Custom')}
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellcheck={false}
               onFocus={() => {
                 props.onAutoSlippageChange?.(false);
                 setCustomEditing(true);

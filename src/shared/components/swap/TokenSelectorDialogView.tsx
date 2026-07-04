@@ -118,6 +118,10 @@ export function TokenSelectorDialogView(props: TokenSelectorDialogViewProps) {
           value={props.query}
           placeholder={t('Search name or contract address')}
           aria-label={t('Search name or contract address')}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellcheck={false}
           onInput={(event) => props.onQuery(event.currentTarget.value)}
         />
         {props.query ? (

@@ -122,6 +122,10 @@ export function RemoveLiquidityCard(props: RemoveLiquidityCardProps) {
             step="1"
             value={props.removePercentValue}
             style={`--liquidity-remove-percent: ${props.removePercentValue}%`}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellcheck={false}
             onInput={(event) => props.onRemovePercent(event.currentTarget.value)}
           />
           <div class="liquidity-remove-shortcuts">

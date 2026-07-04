@@ -12,6 +12,7 @@
 - 页面文件只保留页面编排、少量状态衔接和业务入口，不再堆叠可复用的计算或交易细节。
 - 通用布局、间距、卡片、字段、辅助文本和截断行为优先复用 `src/styles/primitives.css` 的 `w-*` primitives；业务类只保留业务含义和差异化视觉。
 - 全局样式按 `tokens.css`、`base.css`、`primitives.css`、`components.css`、`utilities.css` 分层；新增样式前先确认应属于全局层还是 feature 私有 CSS。
+- 所有 JSX `<input>` 必须显式设置 `autoComplete="off"`，避免浏览器缓存金额、地址搜索、滑点、价格区间等历史输入值；金额/搜索类输入同时保持 `autoCorrect="off"`、`autoCapitalize="off"` 和 `spellcheck={false}`。
 - 新增或调整共享组件、hook、工具方法后，同步更新本文档。
 - 修改前先搜 `docs/project-rules.md`、本文档和 `docs/project-status.md`，确认是否已有项目边界或全局入口；没有明确理由时不要在页面内重写调度、日志、Multicall、RPC、Handler、交易通知、历史记录或弹层基础设施。
 - 首屏相关 runtime 边界必须通过 `pnpm run check:first-screen-runtime`；不要把测税、内盘 quote/trade ABI、RouteFi QuoteSource registry 静态导回 `SwapPage` 或首屏 hook。
@@ -45,6 +46,7 @@
 | QuoteSource registry | `src/ecosystems/evm/features/swap/page/quote-registry-runtime.ts` 的 `getSwapQuoteRegistry()` | 不要在 `SwapPage` 顶层创建 `createDefaultQuoteSourceRegistry()`；fallback quote refresh 或 stale preview submit 才能按需加载 registry |
 | RPC 节点选择 | `getRpcNodeConfig()` / `startRpcSelection()` / `createPublicReadClient()` | 不要在业务模块内临时 new public client、自行测速，或通过 env / `chains.ts` 分散维护链级 RPC 节点；普通 HTTP/WSS URL 节点和 NodeReal key 统一放在 `src/config/node.ts`，每个 NodeReal key 单独声明支持的 transport，`http` 表示 HTTPS JSON-RPC，钱包交易仍走钱包 provider；无已保存钱包的冷启动测速由 `AppShell` delayed idle 调度，已保存钱包恢复仍立即执行 |
 | 国际化默认语言 | `src/shared/i18n` 的 `getStoredLocale()` / `initLocale()` / `loadLocaleMessages()` / `loadAppLocaleMessages()` | 不要在业务组件内自行读取 `navigator.language` 或硬编码默认中文；英文展示文案即 key，`en-US` 不维护语言包；首次启动无 `w.locale` 缓存时按 `navigator.language` 匹配 `zh-CN` / `zh-TW` / `en-US`，不支持时进入 key-only 英文显示并不加载额外语言包；非英文语言包只能通过 dynamic import 加载，首屏稳定/空闲后只加载 `app` 模块，进入 EVM/Solana/流动性模块后再加载对应模块语言包 |
+| 页面缩放与输入历史 | `index.html` viewport、`src/shared/compat/browser-zoom.ts`、每个 JSX `<input>` 的 `autoComplete="off"` | 不要移除 viewport scale lock、wheel/keyboard/gesture zoom guard 或输入框 autocomplete 关闭；新增输入框后必须通过 `tests/unit/browser-ux-settings.test.ts` 的静态检查 |
 | Handler 池子/价格/税 | `detectHandlerPoolTypes()`、`getHandlerTokenPrices()`、`simulateHandlerTokenTaxes()` | 不要恢复前端 owner/token0/token1/getReserves/slot0/liquidity 作为池子类型判断；普通 Swap 当前价和测税都走 Handler；Swap 自动滑点只复用当前方向测税结果，不新增独立测税轮询 |
 | Swap 按钮和提交状态 | `resolveSubmitState()`、`SwapPanel` | 不要在页面内复制主按钮禁用文案、阻断原因和 preview loading 规则 |
 | 交易通知和历史 | `notifyTxSubmitted()` / `notifyTx()`、`saveTradeRecord()` | 不要每个页面单独实现 toast、hash 复制、区块浏览器跳转或本地历史存储 |

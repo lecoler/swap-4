@@ -42,6 +42,10 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
           inputMode="decimal"
           name={props.name}
           placeholder="0"
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellcheck={false}
           readOnly={props.readonly}
           value={props.amount}
           onInput={(event) => {

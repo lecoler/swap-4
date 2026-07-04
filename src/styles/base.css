@@ -10,6 +10,11 @@ body,
   overflow-x: hidden;
 }
 
+html {
+  touch-action: pan-x pan-y;
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
   background: var(--bg);
   background: linear-gradient(180deg, color-mix(in srgb, var(--panel-2) 36%, var(--bg)), var(--bg) 320px);
