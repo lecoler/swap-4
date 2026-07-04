@@ -5,7 +5,7 @@ import { AppHeaderView } from '../../src/shared/components/AppHeaderView';
 
 const baseProps = {
   activeRoute: NAV_ROUTES[0],
-  network: { label: 'Solana', iconSrc: '/assets/chains/solscan-logo.png' },
+  network: { label: 'Solana', iconSrc: '/assets/chains/sol.svg' },
   wallet: { label: 'Connect Wallet' },
   locale: 'en-US' as const,
   onNavigate: vi.fn(),

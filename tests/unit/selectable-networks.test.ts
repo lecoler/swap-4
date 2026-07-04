@@ -22,7 +22,7 @@ describe('selectable networks', () => {
         networkKind: 'solana',
         key: 'solana',
         name: 'Solana',
-        iconSrc: '/assets/chains/solscan-logo.png',
+        iconSrc: '/assets/chains/sol.svg',
       }),
     ]);
   });
@@ -31,7 +31,7 @@ describe('selectable networks', () => {
     const networks: SelectableNetwork[] = [
       { networkKind: 'evm', key: 'ethereum', name: 'ETH', chainId: 1, iconSrc: '/assets/chains/ethereum.png' },
       { networkKind: 'evm', key: 'bsc', name: 'BSC', chainId: 56, iconSrc: '/assets/chains/bnb.png' },
-      { networkKind: 'solana', key: 'solana', name: 'Solana', iconSrc: '/assets/chains/solscan-logo.png' },
+      { networkKind: 'solana', key: 'solana', name: 'Solana', iconSrc: '/assets/chains/sol.svg' },
     ];
 
     expect(getSelectableEvmChainIds(networks)).toEqual([1, 56]);
@@ -40,7 +40,7 @@ describe('selectable networks', () => {
 
   it('keeps the Solana chain icon as a small local asset', () => {
     const solana = getSelectableNetworks().find((network) => network.networkKind === 'solana');
-    expect(solana?.iconSrc).toBe('/assets/chains/solscan-logo.png');
+    expect(solana?.iconSrc).toBe('/assets/chains/sol.svg');
 
     const iconPath = resolve(process.cwd(), `public${solana?.iconSrc}`);
     expect(statSync(iconPath).size).toBeLessThanOrEqual(8_000);

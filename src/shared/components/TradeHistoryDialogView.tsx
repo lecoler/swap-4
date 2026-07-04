@@ -86,7 +86,11 @@ export function TradeHistoryDialogView(props: TradeHistoryDialogViewProps) {
                         aria-label={t('View transaction on block explorer')}
                       >
                         <span>{txIdLabel}</span>
-                        <ExplorerIcon />
+                        {record.explorerIconSrc ? (
+                          <img class="explorer-link-icon" src={record.explorerIconSrc} alt="" />
+                        ) : (
+                          <ExplorerIcon />
+                        )}
                       </a>
                     ) : (
                       <span>{txIdLabel}</span>

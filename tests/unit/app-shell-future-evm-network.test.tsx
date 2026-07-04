@@ -54,7 +54,7 @@ describe('AppShell future EVM network selection', () => {
       const networks: import('../../src/config/networks').SelectableNetwork[] = [
         { networkKind: 'evm', key: 'ethereum', name: 'ETH', chainId: 1, iconSrc: '/assets/chains/ethereum.png' },
         { networkKind: 'evm', key: 'bsc', name: 'BSC', chainId: 56, iconSrc: '/assets/chains/bnb.png' },
-        { networkKind: 'solana', key: 'solana', name: 'Solana', iconSrc: '/assets/chains/solscan-logo.png' },
+        { networkKind: 'solana', key: 'solana', name: 'Solana', iconSrc: '/assets/chains/sol.svg' },
       ];
       return {
         ...actual,

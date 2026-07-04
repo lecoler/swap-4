@@ -18,9 +18,10 @@ describe('shared tx UI', () => {
             title: 'Solana swap submitted',
             description: <span>Jupiter</span>,
             chainLabel: 'Solana',
-            chainIconSrc: '/assets/chains/solscan-logo.png',
+            chainIconSrc: '/assets/chains/sol.svg',
             txId: solanaSignature,
             explorerUrl: `https://solscan.io/tx/${solanaSignature}`,
+            explorerIconSrc: '/assets/chains/solscan-logo.png',
           },
         ]}
         onDismiss={onDismiss}
@@ -29,10 +30,13 @@ describe('shared tx UI', () => {
 
     expect(screen.getByRole('region', { name: '链上交易提示' })).toBeTruthy();
     expect(screen.getByText('Solana swap submitted')).toBeTruthy();
-    expect(document.querySelector('.tx-toast-chain .asset-icon')?.getAttribute('src')).toBe('/assets/chains/solscan-logo.png');
+    expect(document.querySelector('.tx-toast-chain .asset-icon')?.getAttribute('src')).toBe('/assets/chains/sol.svg');
     expect(screen.getByText(`${solanaSignature.slice(0, 6)}...${solanaSignature.slice(-8)}`)).toBeTruthy();
     expect(screen.getByRole('link', { name: '在区块浏览器查看交易' }).getAttribute('href')).toBe(
       `https://solscan.io/tx/${solanaSignature}`,
+    );
+    expect(document.querySelector('.tx-hash-link .explorer-link-icon')?.getAttribute('src')).toBe(
+      '/assets/chains/solscan-logo.png',
     );
 
     fireEvent.click(screen.getByRole('button', { name: '关闭交易提示' }));
@@ -91,9 +95,10 @@ describe('shared tx UI', () => {
             amountOut: '140',
             routeLabel: 'Jupiter',
             chainLabel: 'Solana',
-            chainIconSrc: '/assets/chains/solscan-logo.png',
+            chainIconSrc: '/assets/chains/sol.svg',
             txId: solanaSignature,
             explorerUrl: `https://solscan.io/tx/${solanaSignature}`,
+            explorerIconSrc: '/assets/chains/solscan-logo.png',
           },
         ]}
         onClose={vi.fn()}
@@ -105,8 +110,12 @@ describe('shared tx UI', () => {
     expect(screen.getByText('140 USDT')).toBeTruthy();
     expect(screen.getByText('Solana')).toBeTruthy();
     expect(screen.getByText('Jupiter')).toBeTruthy();
+    expect(document.querySelector('.trade-history-meta .asset-icon')?.getAttribute('src')).toBe('/assets/chains/sol.svg');
     expect(screen.getByRole('link', { name: '在区块浏览器查看交易' }).getAttribute('href')).toBe(
       `https://solscan.io/tx/${solanaSignature}`,
+    );
+    expect(document.querySelector('.trade-history-hash .explorer-link-icon')?.getAttribute('src')).toBe(
+      '/assets/chains/solscan-logo.png',
     );
 
     fireEvent.click(screen.getByRole('button', { name: '清空记录' }));

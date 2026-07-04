@@ -61,7 +61,11 @@ export function TxToastView(props: TxToastViewProps) {
                     aria-label={t('View transaction on block explorer')}
                   >
                     <span>{txIdLabel}</span>
-                    <ExplorerIcon />
+                    {notification.explorerIconSrc ? (
+                      <img class="explorer-link-icon" src={notification.explorerIconSrc} alt="" />
+                    ) : (
+                      <ExplorerIcon />
+                    )}
                   </a>
                 ) : (
                   <span>{txIdLabel}</span>

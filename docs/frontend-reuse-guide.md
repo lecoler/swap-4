@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-07-02
+更新时间：2026-07-04
 
 本文档用于记录当前项目已经沉淀的统一组件、hooks 和工具方法。新增页面、弹层或业务流程前，应先检查本文档，优先复用既有能力，避免在页面内重复实现相同交互、状态和交易流程。
 
@@ -59,7 +59,7 @@
 
 - `src/shared/components/AppHeaderView.tsx`、`WalletDialogView.tsx`、`WalletDetailsDialogView.tsx`、`TxToastView.tsx`、`TradeHistoryDialogView.tsx` 提供链无关壳层、钱包和交易展示。
 - `src/shared/components/swap/**` 提供链无关 Swap 展示层：`SwapPanelView`、`TokenAmountField`、`TokenSelectorDialogView`、`ManageTokensDialogView`、`SwapSettingsDialogView`、`SwapTradeDetailsView`、`RiskIndicatorView`、`TokenRiskComparisonDialogView`、`SwapChartDialogView`。
-- `src/shared/tx/**` 使用 `txId` / `explorerUrl` 表达交易标识，不要求 EVM `0x` hash。
+- `src/shared/tx/**` 使用 `txId` / `explorerUrl` 表达交易标识，不要求 EVM `0x` hash；区块浏览器图标通过可选 `explorerIconSrc` 传入，链图标继续使用 `chainIconSrc`，不要把浏览器 logo 当作链徽使用。
 - `src/shared/market/**` 只放 K 线窗口、点位、价格格式化和 chart state 等链无关模型。
 - EVM adapter 把 BSC/EVM `Token`、quote、GoPlus/Handler tax、BscScan hash、RouteFi route 等映射为 shared view model。
 - Solana adapter 把 Solana mint、signature、muskcloud quote/swap、RugCheck（`tokenSolanaSecurity2` 仅作为 RugCheck 请求失败时的同源 fallback）、Solscan、GeckoTerminal Solana pool/OHLCV 等映射为 shared view model；自动滑点只透传 muskcloud/Jupiter 风格 `dynamicSlippage=true`，不复用 EVM Handler 测税推导；Solana 常用代币固定为 `SOL / WSOL / USDT / USDC`，常用代币必须跳过 RugCheck / GoPlus 外部风险检测。

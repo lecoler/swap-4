@@ -28,6 +28,7 @@ import {
   type SolanaHistoryType,
   type SolanaTradeRecord,
 } from './domains/trade-history';
+import { SOLANA_EXPLORER_ICON_SRC } from './domains/config';
 import { SolanaSwapPage } from './pages/SolanaSwapPage';
 import './solana.css';
 
@@ -236,6 +237,7 @@ export function SolanaShell(props: SolanaShellProps) {
     chainIconSrc: SOLANA_CHAIN_ICON_SRC,
     txId: record.signature,
     explorerUrl: record.signature ? solanaExplorerTxUrl(record.signature) : undefined,
+    explorerIconSrc: SOLANA_EXPLORER_ICON_SRC,
   });
 
   const recordTransaction = (input: {
@@ -257,6 +259,7 @@ export function SolanaShell(props: SolanaShellProps) {
         chainIconSrc: SOLANA_CHAIN_ICON_SRC,
         txId: input.signature,
         explorerUrl: input.signature ? solanaExplorerTxUrl(input.signature) : undefined,
+        explorerIconSrc: SOLANA_EXPLORER_ICON_SRC,
       },
       ...items,
     ].slice(0, 4));
