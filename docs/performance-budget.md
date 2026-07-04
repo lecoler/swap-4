@@ -98,7 +98,7 @@
 | EVM runtime helper chunk | 只在进入 EVM 后加载 | `<= 6KB gzip` | 0.46KB | 首屏禁载，进入 EVM 后允许 |
 | Solana 前置入口 `SolanaShellEntry-*.js` | `<= 10KB gzip` | `<= 12KB gzip` | 8.87KB | 只允许进入 Solana 后加载 |
 | Solana 业务壳 `SolanaShell-*.js` | `<= 75KB gzip` | `<= 85KB gzip` | 74.28KB，已回到建议目标内 | 只允许进入 Solana 后加载；超过硬上限时优先做二级懒加载 |
-| 首屏关键本地图片 | `<= 35KB encoded` | `<= 50KB encoded` | 2.31KB；`musk-logo.svg` 0.41KB、`bnb.png` 1.16KB、`sol.svg` 0.53KB、`balance.png` 0.21KB | `.tmp/first-screen-load-latest.json` top assets |
+| 首屏关键本地图片 | `<= 35KB encoded` | `<= 50KB encoded` | 2.92KB；`musk-logo.svg` 0.41KB、`bnb.png` 1.16KB、`sol.svg` 1.14KB、`balance.png` 0.21KB | `.tmp/first-screen-load-latest.json` top assets |
 
 ### 2026-07-03 资源级审计结果
 
@@ -108,7 +108,7 @@
 - `SolanaShell` 已将风险详情、RugCheck/GoPlus 展示、K 线、路线详情、代币选择、设置、管理代币、钱包详情、历史和 Toast 二级懒加载，业务壳降到 74.28KB gzip，低于 75KB 建议目标。
 - `index-*.css` 已将弹层/Toast/K 线/风险/选择器细节样式拆到 async `dialog-extras-*.css`，全局 CSS 降到 8.64KB gzip；`dialog-extras` 当前 5.40KB gzip，只随异步 UI chunk 加载。
 - `zh-CN` / `zh-TW` 语言包已按 `app`、`evm`、`solana`、`liquidity` 模块拆分；无钱包首屏只在 idle 后加载约 3.12KB gzip 的 app 语言包，进入对应生态或流动性模块后再加载增量语言包。
-- `sol.png` 的首屏引用已替换为 `sol.svg`，Solana 链图标从 28.42KB encoded 降到 0.53KB encoded；Header 品牌图使用 `musk-logo.svg` + 文本 wordmark，不再请求两张 `nav-title-*.png`。首屏关键图片合计 2.31KB，低于 35KB 建议目标。
+- `sol.png` 的首屏引用已替换为 `sol.svg`，Solana 链图标从 28.42KB encoded 降到 1.14KB encoded；Header 品牌图使用 `musk-logo.svg` + 文本 wordmark，不再请求两张 `nav-title-*.png`。首屏关键图片合计 2.92KB，低于 35KB 建议目标。
 - Solana runtime 已移除直接依赖 `@solana/spl-token`，只在 `src/ecosystems/solana/domains/spl-token-lite.ts` 保留 Token Program / Token2022 / ATA 常量、ATA PDA、SyncNative 和 CloseAccount 指令构造；`pnpm audit --audit-level moderate` 当前无漏洞。`jayson>uuid` 通过 workspace `overrides` 固定到 `^11.1.1`，避免 `@solana/web3.js` 传递依赖回退到有审计告警的 `uuid@8.x`。
 - `pnpm run check` 已串入 `check:prod-logs`；发布或合并前使用 `pnpm run check:full`，在完整 check 后追加 Playwright E2E。
 
@@ -147,7 +147,7 @@ RPC 明细：
 | `assets/App-*.js` | 5.86KB | 轻量 App 壳，不包含生态 runtime |
 | `assets/zh-CN-app-*.js` | 3.12KB | idle 后 App/shared 基础语言包请求，不阻塞 FCP |
 | `assets/chains/bnb.png` | 1.16KB | BSC 链图标 |
-| `assets/chains/sol.svg` | 0.53KB | Solana 链图标，替代原 `sol.png` |
+| `assets/chains/sol.svg` | 1.14KB | Solana 链图标，替代原 `sol.png` |
 | `assets/brand/musk-logo.svg` | 0.41KB | Header 品牌图标；标题使用文本 wordmark |
 | `assets/icons/balance.png` | 0.21KB | CSS 余额图标 |
 
