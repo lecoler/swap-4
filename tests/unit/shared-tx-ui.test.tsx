@@ -17,6 +17,8 @@ describe('shared tx UI', () => {
             status: 'submitted',
             title: 'Solana swap submitted',
             description: <span>Jupiter</span>,
+            chainLabel: 'Solana',
+            chainIconSrc: '/assets/chains/solscan-logo.png',
             txId: solanaSignature,
             explorerUrl: `https://solscan.io/tx/${solanaSignature}`,
           },
@@ -27,6 +29,7 @@ describe('shared tx UI', () => {
 
     expect(screen.getByRole('region', { name: '链上交易提示' })).toBeTruthy();
     expect(screen.getByText('Solana swap submitted')).toBeTruthy();
+    expect(document.querySelector('.tx-toast-chain .asset-icon')?.getAttribute('src')).toBe('/assets/chains/solscan-logo.png');
     expect(screen.getByText(`${solanaSignature.slice(0, 6)}...${solanaSignature.slice(-8)}`)).toBeTruthy();
     expect(screen.getByRole('link', { name: '在区块浏览器查看交易' }).getAttribute('href')).toBe(
       `https://solscan.io/tx/${solanaSignature}`,
@@ -88,7 +91,7 @@ describe('shared tx UI', () => {
             amountOut: '140',
             routeLabel: 'Jupiter',
             chainLabel: 'Solana',
-            chainIconSrc: '/assets/chains/sol.png',
+            chainIconSrc: '/assets/chains/solscan-logo.png',
             txId: solanaSignature,
             explorerUrl: `https://solscan.io/tx/${solanaSignature}`,
           },

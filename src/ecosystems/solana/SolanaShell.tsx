@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { NAV_ROUTES, type AppRoute } from '../../app/routes';
-import { getSelectableNetworks, type SelectableNetwork } from '../../config/networks';
+import { getSelectableNetworks, SOLANA_CHAIN_ICON_SRC, type SelectableNetwork } from '../../config/networks';
 import { t, type Locale, getStoredLocale, setLocale } from '../../shared/i18n';
 import { loadLocaleMessages, requestLocaleLoadIdleCallback } from '../../shared/i18n/locale-loader';
 import { applyTheme, getStoredTheme, type ThemeMode } from '../../shared/theme/theme';
@@ -233,7 +233,7 @@ export function SolanaShell(props: SolanaShellProps) {
     amountOut: record.amountOut,
     routeLabel: record.routeLabel,
     chainLabel: 'Solana',
-    chainIconSrc: '/assets/chains/sol.svg',
+    chainIconSrc: SOLANA_CHAIN_ICON_SRC,
     txId: record.signature,
     explorerUrl: record.signature ? solanaExplorerTxUrl(record.signature) : undefined,
   });
@@ -253,6 +253,8 @@ export function SolanaShell(props: SolanaShellProps) {
         status: input.status,
         title: input.title,
         description: input.description,
+        chainLabel: 'Solana',
+        chainIconSrc: SOLANA_CHAIN_ICON_SRC,
         txId: input.signature,
         explorerUrl: input.signature ? solanaExplorerTxUrl(input.signature) : undefined,
       },
@@ -363,7 +365,7 @@ export function SolanaShell(props: SolanaShellProps) {
       <AppHeaderView
         activeRoute={activeRoute}
         navRoutes={SOLANA_NAV_ROUTES}
-        network={{ label: 'Solana', iconSrc: '/assets/chains/sol.svg' }}
+        network={{ label: 'Solana', iconSrc: SOLANA_CHAIN_ICON_SRC }}
         wallet={{
           label: walletLabel,
           mobileLabel: wallet ? `...${wallet.address.slice(-4)}` : undefined,
@@ -414,7 +416,7 @@ export function SolanaShell(props: SolanaShellProps) {
             address: wallet.address,
             compactAddress: compactSolanaAddress(wallet.address),
             networkLabel: 'Solana',
-            networkIconSrc: '/assets/chains/sol.svg',
+            networkIconSrc: SOLANA_CHAIN_ICON_SRC,
           }}
           onClose={() => setWalletDetailsOpen(false)}
           onDisconnect={disconnect}

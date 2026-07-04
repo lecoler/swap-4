@@ -46,6 +46,29 @@
   min-width: 0;
 }
 
+.tx-toast-head-meta,
+.tx-toast-chain {
+  align-items: center;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.tx-toast-head-meta {
+  gap: 6px;
+}
+
+.tx-toast-chain {
+  color: var(--muted);
+  font-size: 12px;
+  gap: 4px;
+  line-height: 1;
+}
+
+.tx-toast-chain .asset-icon {
+  height: 18px;
+  width: 18px;
+}
+
 .tx-toast-title {
   font-size: 14px;
   line-height: 1.35;

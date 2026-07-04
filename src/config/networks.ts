@@ -18,6 +18,8 @@ export interface SelectableSolanaNetwork extends SelectableNetworkBase {
 
 export type SelectableNetwork = SelectableEvmNetwork | SelectableSolanaNetwork;
 
+export const SOLANA_CHAIN_ICON_SRC = '/assets/chains/solscan-logo.png';
+
 export const SELECTABLE_NETWORKS: SelectableNetwork[] = [
   {
     networkKind: 'evm',
@@ -30,7 +32,7 @@ export const SELECTABLE_NETWORKS: SelectableNetwork[] = [
     networkKind: 'solana',
     key: 'solana',
     name: 'Solana',
-    iconSrc: '/assets/chains/sol.svg',
+    iconSrc: SOLANA_CHAIN_ICON_SRC,
   },
 ];
 

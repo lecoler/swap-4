@@ -26,10 +26,19 @@ export function TxToastView(props: TxToastViewProps) {
         const txIdLabel = notification.txIdLabel ?? (notification.txId ? compactTxId(notification.txId) : undefined);
         const statusLabel = t(statusKey[notification.status]);
         const showTitle = notification.title.trim() && notification.title.trim() !== statusLabel;
+        const showChain = Boolean(notification.chainLabel || notification.chainIconSrc);
         return (
           <article class={`tx-toast tx-toast-${notification.status}`} key={notification.id}>
             <div class="tx-toast-head">
-              <span class={`status-pill tx-toast-status-${notification.status}`}>{statusLabel}</span>
+              <div class="tx-toast-head-meta">
+                <span class={`status-pill tx-toast-status-${notification.status}`}>{statusLabel}</span>
+                {showChain ? (
+                  <span class="tx-toast-chain">
+                    {notification.chainIconSrc ? <img class="asset-icon" src={notification.chainIconSrc} alt="" /> : null}
+                    {notification.chainLabel ? <span>{notification.chainLabel}</span> : null}
+                  </span>
+                ) : null}
+              </div>
               <button
                 class="tx-toast-close"
                 type="button"

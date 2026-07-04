@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { formatDisplayNumber } from '../../../shared/format/number';
 import { t } from '../../../shared/i18n';
+import { SOLANA_CHAIN_ICON_SRC } from '../../../config/networks';
 import { TokenAddressLineView } from '../../../shared/components/TokenAddressLineView';
 import { TokenAvatarView } from '../../../shared/components/TokenAvatarView';
 import type { SwapRiskView, SwapTokenView, TokenRiskSourceView } from '../../../shared/components/swap';
@@ -16,7 +17,7 @@ export function compactSolanaValue(value: string, head = 4, tail = 4): string {
 }
 
 export function SolanaTokenAvatar(props: { token?: SolanaToken; size?: 'sm' | 'md' }) {
-  return <TokenAvatarView symbol={props.token?.symbol ?? ''} logoUrl={props.token?.logoUrl} chainSrc="/assets/chains/sol.svg" size={props.size} />;
+  return <TokenAvatarView symbol={props.token?.symbol ?? ''} logoUrl={props.token?.logoUrl} chainSrc={SOLANA_CHAIN_ICON_SRC} size={props.size} />;
 }
 
 export function solanaAddressLine(token: SolanaToken): ComponentChildren {

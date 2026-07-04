@@ -10,7 +10,7 @@ describe('shared shell and swap UI views', () => {
     render(
       <WalletDialogView
         open
-        options={[{ id: 'solana', label: 'Phantom', iconSrc: '/assets/chains/sol.png', detected: true, description: 'Browser wallet' }]}
+        options={[{ id: 'solana', label: 'Phantom', iconSrc: '/assets/chains/solscan-logo.png', detected: true, description: 'Browser wallet' }]}
         onClose={vi.fn()}
         onSelect={onSelect}
       />,
