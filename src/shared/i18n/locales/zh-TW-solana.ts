@@ -36,6 +36,7 @@ export const zhTWSolana: LocaleMessages = {
   "Connect wallet first": "請先連接錢包",
   "Finding the best route": "正在尋找最優交易路徑",
   "No quote": "暫無報價",
+  "WSOL to SOL unwraps the full WSOL balance.": "WSOL 兌換 SOL 會全額兌換目前 WSOL 餘額。",
   "Pay": "支付",
   "Receive": "接收",
   "Price impact": "價格影響",

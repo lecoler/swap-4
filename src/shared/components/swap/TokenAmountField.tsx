@@ -44,7 +44,10 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
           placeholder="0"
           readOnly={props.readonly}
           value={props.amount}
-          onInput={(event) => props.onAmount(event.currentTarget.value)}
+          onInput={(event) => {
+            if (props.readonly) return;
+            props.onAmount(event.currentTarget.value);
+          }}
           aria-label={props.label}
         />
         <TokenSelectButtonView
@@ -57,6 +60,7 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
           onClick={props.onToken}
         />
       </div>
+      {props.hint ? <p class="amount-field-hint">{props.hint}</p> : null}
       {showFooter ? (
         <div class="amount-footer w-row-between">
           {props.usdText || props.priceImpactText ? (

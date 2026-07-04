@@ -205,6 +205,40 @@ describe('SolanaSwapPage', () => {
     expect(restored.receiveToken?.symbol).toBe('SOL');
   });
 
+  it('auto-fills and locks the full WSOL balance when unwrapping to SOL', async () => {
+    const [sol, wsol] = getSolanaCommonTokens();
+    storeSolanaTokenSelection(wsol, sol, localStorage, walletAddress);
+    const connection = {
+      ...createConnection(),
+      getParsedTokenAccountsByOwner: vi.fn(async () => ({
+        value: [{
+          account: {
+            data: {
+              parsed: {
+                info: {
+                  mint: WSOL_MINT,
+                  tokenAmount: { amount: '123456789', decimals: 9 },
+                },
+              },
+            },
+          },
+        }],
+      })),
+    };
+    renderSolanaSwapPage(connection as never);
+
+    const payInput = document.querySelector<HTMLInputElement>('input[name="solana-swap-pay-amount"]');
+    const receiveInput = document.querySelector<HTMLInputElement>('input[name="solana-swap-receive-amount"]');
+    expect(payInput).toBeTruthy();
+    expect(receiveInput).toBeTruthy();
+
+    await waitFor(() => expect(payInput!.value).toBe('0.123456789'));
+    expect(receiveInput!.value).toBe('0.123456789');
+    expect(payInput!.readOnly).toBe(true);
+    expect(screen.getByText(/full WSOL balance|全额兑换当前 WSOL 余额/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'MAX' })).toBeNull();
+  });
+
   it('refreshes Solana quotes every 1.5s after the debounced first quote', async () => {
     vi.useFakeTimers();
     let quoteCallCount = 0;

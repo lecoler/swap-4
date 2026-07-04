@@ -45,4 +45,25 @@ describe('TokenAmountField', () => {
     expect(container.querySelector('.amount-refresh-loading .loading-inline')?.getAttribute('aria-label')).toBe('报价确认中');
     expect(container.querySelector('.amount-label-line .input-spinner')).toBeNull();
   });
+
+  it('renders a field hint and ignores readonly amount input events', () => {
+    const onAmount = vi.fn();
+    const { container, getByText } = render(
+      <TokenAmountField
+        label="Pay"
+        name="pay"
+        amount="1"
+        balance="1"
+        hint="Full balance action"
+        readonly
+        onAmount={onAmount}
+        onToken={vi.fn()}
+      />,
+    );
+
+    fireEvent.input(container.querySelector('input[name="pay"]')!, { target: { value: '2' } });
+
+    expect(getByText('Full balance action')).toBeTruthy();
+    expect(onAmount).not.toHaveBeenCalled();
+  });
 });

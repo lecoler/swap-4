@@ -24,6 +24,7 @@ export interface TokenAmountFieldViewProps {
   amount: string;
   token?: SwapTokenView;
   balance?: string;
+  hint?: string;
   usdText?: string;
   priceImpactText?: string;
   priceImpactLevel?: 'low' | 'medium' | 'high';

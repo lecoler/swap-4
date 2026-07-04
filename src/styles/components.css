@@ -1098,6 +1098,13 @@ html[data-theme='dark'] .brand-title {
   outline: 0;
 }
 
+.amount-field-hint {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 8px 0 0;
+}
+
 .switch-row {
   display: flex;
   height: 12px;

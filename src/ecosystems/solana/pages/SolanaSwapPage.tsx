@@ -10,7 +10,7 @@ import { globalRefreshScheduler } from '../../../shared/scheduler/global-refresh
 import { parseSolanaUnits, formatSolanaUnits } from '../domains/amount';
 import { getSolanaTokenIdentityKey } from '../domains/address';
 import { buildSolanaNativeBalanceMap, readSolanaNativeBalance, readSolanaTokenBalances } from '../domains/balances';
-import { SOL_NATIVE_TOKEN_ID } from '../domains/config';
+import { SOL_NATIVE_TOKEN_ID, WSOL_MINT } from '../domains/config';
 import { fetchSolanaPricesCached, getSolanaPriceMints, normalizeSolanaPriceMint } from '../domains/price';
 import { fetchSolanaQuote, type SolanaQuoteRequest } from '../domains/quote';
 import { executeSolanaSwap } from '../domains/swap';
@@ -152,6 +152,10 @@ function formatSolanaUsdValue(
   const price = pricesByMint[normalizeSolanaPriceMint(token.mint)];
   if (!Number.isFinite(price) || price <= 0) return undefined;
   return formatUsdAmount(numericAmount * price);
+}
+
+function isSolanaFullBalanceUnwrap(payToken: SolanaToken | undefined, receiveToken: SolanaToken | undefined): boolean {
+  return payToken?.mint === WSOL_MINT && receiveToken?.mint === SOL_NATIVE_TOKEN_ID;
 }
 
 function toSolanaUsdPriceMap(prices: Record<string, { usdPrice: number }>): Record<string, number> {
@@ -550,6 +554,17 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
 
   const payBalance = payToken ? balances[tokenKey(payToken)] : undefined;
   const receiveBalance = receiveToken ? balances[tokenKey(receiveToken)] : undefined;
+  const unwrapsFullWsolBalance = isSolanaFullBalanceUnwrap(payToken, receiveToken);
+  const fullUnwrapAmount = unwrapsFullWsolBalance && payToken && payBalance && payBalance.raw > 0n
+    ? formatSolanaUnits(payBalance.raw, payToken.decimals)
+    : '';
+
+  useEffect(() => {
+    if (!unwrapsFullWsolBalance) return;
+    setPayAmount((current) => current === fullUnwrapAmount ? current : fullUnwrapAmount);
+    setReceiveAmount((current) => current === fullUnwrapAmount ? current : fullUnwrapAmount);
+  }, [fullUnwrapAmount, unwrapsFullWsolBalance]);
+
   const insufficientBalance = Boolean(rawPayAmount && payBalance && rawPayAmount > payBalance.raw);
   const payRisk = payToken ? riskByMint[payToken.mint] : undefined;
   const receiveRisk = receiveToken ? riskByMint[receiveToken.mint] : undefined;
@@ -687,12 +702,14 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           amount: payAmount,
           token: toSolanaSwapTokenView(payToken),
           balance: formatTokenBalance(payBalance),
+          hint: unwrapsFullWsolBalance ? t('WSOL to SOL unwraps the full WSOL balance.') : undefined,
           usdText: payUsdText,
           risk: toSolanaRiskView(payRisk, payToken ? riskLoadingByMint[payToken.mint] : false),
+          readonly: unwrapsFullWsolBalance,
           onAmount: setPayAmount,
           onToken: () => setSelectorSide('pay'),
           onOpenRisk: () => setRiskSide('pay'),
-          onQuick: (percent) => {
+          onQuick: unwrapsFullWsolBalance ? undefined : (percent) => {
             if (!payBalance || !payToken) return;
             const raw = (payBalance.raw * BigInt(percent)) / 100n;
             setPayAmount(formatSolanaUnits(raw, payToken.decimals));
