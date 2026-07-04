@@ -55,6 +55,34 @@ describe('solana tokens', () => {
     });
   });
 
+  it('maps muskcloud token array metadata to the displayed token symbol', async () => {
+    const fetcher = async () => new Response(JSON.stringify({
+      tokens: [
+        {
+          address: USDT_MINT,
+          symbol: 'USDT',
+          name: 'USDT',
+          decimals: 6,
+          logoURI: 'https://static.musk-cdn.com/static/-1/usdt.png',
+        },
+      ],
+    }));
+
+    await expect(fetchSolanaTokenMetadata(USDT_MINT, fetcher)).resolves.toMatchObject({
+      mint: USDT_MINT,
+      symbol: 'USDT',
+      name: 'USDT',
+      decimals: 6,
+      logoUrl: 'https://static.musk-cdn.com/static/-1/usdt.png',
+    });
+  });
+
+  it('rejects empty token metadata responses instead of falling back to a mint prefix symbol', async () => {
+    const fetcher = async () => new Response(JSON.stringify({ tokens: [] }));
+
+    await expect(fetchSolanaTokenMetadata(USDT_MINT, fetcher)).rejects.toThrow(/Invalid Solana token metadata response/);
+  });
+
   it('merges common, imported, placeholder, and metadata tokens without duplicates', () => {
     const metadataToken = { ...imported, symbol: 'META' };
     const list = getSolanaTokenList([imported], [metadataToken, { ...metadataToken, mint: USDC_MINT }]);
