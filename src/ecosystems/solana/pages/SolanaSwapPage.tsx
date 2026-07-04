@@ -529,7 +529,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           userPublicKey: props.walletAddress,
           inputMint: payToken.mint,
           outputMint: receiveToken.mint,
-          priorityLevel: priorityLevel === 'auto' ? undefined : priorityLevel,
+          priorityLevel,
           dynamicSlippage: autoSlippage,
           hasToken2022: Boolean(payToken.isToken2022 || receiveToken.isToken2022),
           connection: props.connection as never,

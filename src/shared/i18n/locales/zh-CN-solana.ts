@@ -22,6 +22,7 @@ export const zhCNSolana: LocaleMessages = {
   "Low": "最低",
   "Medium": "中等",
   "High": "最高",
+  "Very high": "极高",
   "Priority fee": "优先费",
   "Priority fee info": "优先费说明",
   "Priority fees add a small tip to Solana validators to improve transaction landing speed during network congestion. Auto lets the swap service choose a suitable level for the current route.": "优先费会给 Solana 验证节点增加一小笔小费，用于在网络拥堵时提高交易上链速度。选择自动时，由兑换服务按当前路线选择合适档位。",

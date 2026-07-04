@@ -53,4 +53,4 @@ export interface SolanaTrade {
   signature?: string;
 }
 
-export type SolanaPriorityLevel = 'auto' | 'low' | 'medium' | 'high';
+export type SolanaPriorityLevel = 'auto' | 'medium' | 'high' | 'veryHigh';

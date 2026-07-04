@@ -86,6 +86,52 @@ describe('solana swap runtime', () => {
     });
   });
 
+  it('serializes auto priority fee as the Jupiter auto variant', () => {
+    const body = buildSolanaSwapBody({
+      quoteResponse: quote,
+      userPublicKey: user.toBase58(),
+      inputMint: WSOL_MINT,
+      outputMint: USDT_MINT,
+      priorityLevel: 'auto',
+    });
+
+    expect(body.prioritizationFeeLamports).toBe('auto');
+  });
+
+  it('builds very high priority fee with a max lamports cap', () => {
+    const body = buildSolanaSwapBody({
+      quoteResponse: quote,
+      userPublicKey: user.toBase58(),
+      inputMint: WSOL_MINT,
+      outputMint: USDT_MINT,
+      priorityLevel: 'veryHigh',
+    });
+
+    expect(body.prioritizationFeeLamports).toEqual({
+      priorityLevelWithMaxLamports: {
+        maxLamports: 10_000_000,
+        priorityLevel: 'veryHigh',
+      },
+    });
+  });
+
+  it('does not serialize the unsupported legacy low priority fee level', () => {
+    const body = buildSolanaSwapBody({
+      quoteResponse: quote,
+      userPublicKey: user.toBase58(),
+      inputMint: WSOL_MINT,
+      outputMint: USDT_MINT,
+      priorityLevel: 'low' as never,
+    });
+
+    expect(body.prioritizationFeeLamports).toEqual({
+      priorityLevelWithMaxLamports: {
+        maxLamports: 10_000_000,
+        priorityLevel: 'medium',
+      },
+    });
+  });
+
   it('removes platform fees for Token2022 swap bodies without mutating the source quote', () => {
     const body = buildSolanaSwapBody({
       quoteResponse: quote,

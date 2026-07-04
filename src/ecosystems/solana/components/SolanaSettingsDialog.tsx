@@ -19,9 +19,9 @@ interface SolanaSettingsDialogProps {
 
 const priorityOptions: Array<{ key: SolanaPriorityLevel; label: string }> = [
   { key: 'auto', label: 'auto' },
-  { key: 'low', label: 'low' },
   { key: 'medium', label: 'medium' },
   { key: 'high', label: 'high' },
+  { key: 'veryHigh', label: 'veryHigh' },
 ];
 
 export function SolanaSettingsDialog(props: SolanaSettingsDialogProps) {
@@ -38,7 +38,13 @@ export function SolanaSettingsDialog(props: SolanaSettingsDialogProps) {
         helpContent: t('Priority fees add a small tip to Solana validators to improve transaction landing speed during network congestion. Auto lets the swap service choose a suitable level for the current route.'),
         options: priorityOptions.map((option) => ({
           key: option.key,
-          label: option.key === 'auto' ? t('Auto') : option.key === 'low' ? t('Low') : option.key === 'medium' ? t('Medium') : t('High'),
+          label: option.key === 'auto'
+            ? t('Auto')
+            : option.key === 'medium'
+              ? t('Medium')
+              : option.key === 'high'
+                ? t('High')
+                : t('Very high'),
         })),
         selectedKey: props.priorityLevel,
         onChange: (key) => props.onPriorityLevel(key as SolanaPriorityLevel),

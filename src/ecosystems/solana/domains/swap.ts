@@ -11,7 +11,7 @@ export interface BuildSolanaSwapBodyParams {
   userPublicKey: string;
   inputMint: string;
   outputMint: string;
-  priorityLevel?: Exclude<SolanaPriorityLevel, 'auto'>;
+  priorityLevel?: SolanaPriorityLevel;
   dynamicSlippage?: boolean;
   hasToken2022?: boolean;
 }
@@ -61,6 +61,20 @@ export async function loadSolanaAddressLookupTables(
   return accounts;
 }
 
+function buildSolanaPrioritizationFeeLamports(priorityLevel: SolanaPriorityLevel | undefined): unknown {
+  const level =
+    priorityLevel === 'auto' || priorityLevel === 'medium' || priorityLevel === 'high' || priorityLevel === 'veryHigh'
+      ? priorityLevel
+      : 'medium';
+  if (level === 'auto') return 'auto';
+  return {
+    priorityLevelWithMaxLamports: {
+      maxLamports: 10_000_000,
+      priorityLevel: level,
+    },
+  };
+}
+
 export function buildSolanaSwapBody(params: BuildSolanaSwapBodyParams): Record<string, unknown> {
   const quoteResponse = params.hasToken2022
     ? cloneQuoteWithoutPlatformFeeForToken2022(params.quoteResponse)
@@ -77,12 +91,7 @@ export function buildSolanaSwapBody(params: BuildSolanaSwapBodyParams): Record<s
     quoteResponse,
     userPublicKey: params.userPublicKey,
     dynamicComputeUnitLimit: true,
-    prioritizationFeeLamports: {
-      priorityLevelWithMaxLamports: {
-        maxLamports: 10_000_000,
-        priorityLevel: params.priorityLevel ?? 'medium',
-      },
-    },
+    prioritizationFeeLamports: buildSolanaPrioritizationFeeLamports(params.priorityLevel),
   };
 
   if (params.dynamicSlippage) body.dynamicSlippage = true;

@@ -112,5 +112,7 @@ describe('Solana trade details UI', () => {
 
     expect(screen.getByRole('tooltip').textContent).toContain('Solana 验证节点');
     expect(screen.getByRole('tooltip').textContent).toContain('网络拥堵');
+    expect(screen.queryByRole('button', { name: '最低' })).toBeNull();
+    expect(screen.getByRole('button', { name: '极高' })).toBeTruthy();
   });
 });
