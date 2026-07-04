@@ -15,10 +15,10 @@
 | `assets/dialog-extras-*.css` | 5.55KB | 弹层、Toast、K 线、风险详情、代币选择器、交易详情和钱包详情样式；只随对应异步 UI chunk 加载，不进入无钱包首屏 |
 | `assets/index-*.js` | 7.74KB | 运行时能力检测与应用入口；不支持 `BigInt` 时渲染带品牌 Header 和轻量原生语言选择；已回到建议目标内 |
 | `assets/App-*.js` | 5.87KB | 轻量 App 壳、主题/语言、注入网络探测、全局网络选择配置、NetworkPendingShell、App 状态页 Header、runtime M loading、Solana Shell 加载失败重试态、shared 语言选择、shared 网络选择弹层和生态分发；不静态导入 EVM/Solana 业务 runtime、Solana SDK 或 muskcloud Solana endpoint |
-| `assets/EvmShell-*.js` | 6.70KB | EVM 业务壳；确认进入开放 EVM 网络后动态加载，SwapPage 已二级懒加载，语言选择组件已上移 shared |
+| `assets/EvmShell-*.js` | 6.71KB | EVM 业务壳；确认进入开放 EVM 网络后动态加载，SwapPage 已二级懒加载，语言选择组件已上移 shared |
 | `assets/SwapPage-*.js` | 16.89KB | EVM Swap 页面；进入 EVM swap 路由后由 EvmShell 二级加载，不进入无钱包首屏 |
 | `assets/SolanaShellEntry-*.js` | 8.82KB | Solana runtime 前置入口；只在进入 Solana 网络后加载浏览器端 `Buffer` shim，再继续动态加载真实 SolanaShell，避免 Vite dev externalize Node builtin 导致 UI 打不开 |
-| `assets/SolanaShell-*.js` | 71.08KB | Solana 业务壳；确认进入 Solana 网络后经 SolanaShellEntry 动态加载，内含 Jupiter Price v3 轻量价格域逻辑，风险 runtime、风险详情、K 线、路线详情、设置、代币选择、管理代币、钱包/历史/Toast 和交易详情已二级懒加载；低于 75KB 建议目标 |
+| `assets/SolanaShell-*.js` | 71.16KB | Solana 业务壳；确认进入 Solana 网络后经 SolanaShellEntry 动态加载，内含 Jupiter Price v3 轻量价格域逻辑，风险 runtime、风险详情、K 线、路线详情、设置、代币选择、管理代币、钱包/历史/Toast 和交易详情已二级懒加载；低于 75KB 建议目标 |
 | `assets/SolanaShell-*.css` | 0.08KB | Solana 入口极小 CSS chunk；只随 SolanaShell 加载，不进入无钱包首屏 |
 | `assets/NetworkDialog-*.js` | 0.30KB | EVM 内部切网 wrapper，复用 shared `NetworkSelectionDialog`，展示开放 EVM 项和 Solana 入口 |
 | `assets/evm-viem-*.js` | 70.55KB | viem / abitype / ox / isows / ws 运行时 chunk；进入 EVM 后按需加载，不进入无钱包首屏 preload 图 |
@@ -100,7 +100,7 @@
 | EVM crypto vendor `evm-crypto-*.js` | 只在进入 EVM 后加载 | `<= 25KB gzip` | 19.15KB | 首屏禁载，进入 EVM 后允许 |
 | EVM runtime helper chunk | 只在进入 EVM 后加载 | `<= 6KB gzip` | 0.46KB | 首屏禁载，进入 EVM 后允许 |
 | Solana 前置入口 `SolanaShellEntry-*.js` | `<= 10KB gzip` | `<= 12KB gzip` | 8.82KB | 只允许进入 Solana 后加载 |
-| Solana 业务壳 `SolanaShell-*.js` | `<= 75KB gzip` | `<= 85KB gzip` | 71.08KB，仍在建议目标内 | 只允许进入 Solana 后加载；超过硬上限时优先做二级懒加载 |
+| Solana 业务壳 `SolanaShell-*.js` | `<= 75KB gzip` | `<= 85KB gzip` | 71.16KB，仍在建议目标内 | 只允许进入 Solana 后加载；超过硬上限时优先做二级懒加载 |
 | 首屏关键本地图片 | `<= 35KB encoded` | `<= 50KB encoded` | 2.92KB；`musk-logo.svg` 0.41KB、`bnb.png` 1.16KB、`sol.svg` 1.14KB、`balance.png` 0.21KB | `.tmp/first-screen-load-latest.json` top assets |
 
 ### 2026-07-03 资源级审计结果
@@ -108,7 +108,7 @@
 - `pnpm run check:first-screen-runtime` 现在同时扫描 `dist/index.html`、入口 `index-*.js`、`App-*.js` 和源码静态 import 边界；strict 模式禁止 `EvmShell`、`SwapPage`、`evm-viem`、`evm-runtime`、`SolanaShellEntry`、`SolanaShell`、Solana SDK 和 muskcloud Solana endpoint 进入首屏 preload / entry 图。
 - `vite.config.ts` 已启用 Rollup `onlyExplicitManualChunks`，并把 `viem/abitype/ox/isows/ws`、`@noble/@scure` 与 EVM runtime 分开，避免手动 chunk 反向吸收 shared app 依赖。
 - `EvmShell` 已将 `SwapPage` 二级懒加载，EVM 入口从 28.44KB gzip 降到 6.70KB gzip；无钱包首屏不请求 EVM / Solana 业务 JS。
-- `SolanaShell` 已将风险 runtime、风险详情、RugCheck/GoPlus/JupShield 展示、K 线、路线详情、代币选择、设置、管理代币、钱包详情、历史和 Toast 二级懒加载；Jupiter Price v3 价格域为轻量逻辑并留在 Solana 业务壳内，业务壳当前 71.08KB gzip，低于 75KB 建议目标。
+- `SolanaShell` 已将风险 runtime、风险详情、RugCheck/GoPlus/JupShield 展示、K 线、路线详情、代币选择、设置、管理代币、钱包详情、历史和 Toast 二级懒加载；Jupiter Price v3 价格域为轻量逻辑并留在 Solana 业务壳内，业务壳当前 71.16KB gzip，低于 75KB 建议目标。
 - `index-*.css` 已将弹层/Toast/K 线/风险/选择器细节样式拆到 async `dialog-extras-*.css`，全局 CSS 当前 8.61KB gzip；`dialog-extras` 当前 5.55KB gzip，只随异步 UI chunk 加载；移动端链上交易提示的定位规则必须保留在 `dialog-extras.css` 内，避免异步 CSS 加载顺序覆盖全局移动端兜底。
 - `zh-CN` / `zh-TW` 语言包已按 `app`、`evm`、`solana`、`liquidity` 模块拆分；无钱包首屏只在 idle 后加载约 3.12KB gzip 的 app 语言包，进入对应生态或流动性模块后再加载增量语言包。
 - Solana 链图标当前使用本地 `sol.svg`，体积 1.14KB encoded；Solscan logo 仅作为 Solana 区块浏览器图标保留在本地 `solscan-logo.png`，体积 3.13KB encoded，随交易历史/链上提示中的 explorer 链接按需展示，不作为链图标进入首屏。Header 品牌图使用 `musk-logo.svg` + 文本 wordmark，不再请求两张 `nav-title-*.png`。首屏关键图片合计 2.92KB，低于 35KB 建议目标。

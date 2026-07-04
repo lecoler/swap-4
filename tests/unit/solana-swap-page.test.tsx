@@ -171,16 +171,38 @@ describe('SolanaSwapPage', () => {
     expect(screen.getByRole('button', { name: 'USDT' })).toBeTruthy();
   });
 
-  it('persists Solana token pair changes from the swap panel', async () => {
+  it('does not overwrite the wallet-scoped token pair while a trusted Solana wallet restores', async () => {
+    const [, wsol, , usdc] = getSolanaCommonTokens();
+    storeSolanaTokenSelection(usdc, wsol, localStorage, walletAddress);
+    const connection = createConnection();
+    const commonProps = {
+      connection: connection as never,
+      themeMode: 'light' as const,
+      onThemeChange: vi.fn(),
+      onConnectWallet: vi.fn(),
+      onTransaction: vi.fn(),
+    };
+    const rendered = render(<SolanaSwapPage walletAddress={undefined} {...commonProps} />);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'SOL' })).toBeTruthy());
+
+    rendered.rerender(<SolanaSwapPage walletAddress={walletAddress} {...commonProps} />);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'USDC' })).toBeTruthy());
+    expect(screen.getByRole('button', { name: 'WSOL' })).toBeTruthy();
+    const restored = resolveStoredSolanaTokenSelection(getSolanaCommonTokens(), localStorage, walletAddress);
+    expect(restored.payToken?.symbol).toBe('USDC');
+    expect(restored.receiveToken?.symbol).toBe('WSOL');
+  });
+
+  it('persists Solana token pair changes from the swap panel', () => {
     renderSolanaSwapPage();
 
     fireEvent.click(screen.getByRole('button', { name: /Switch tokens|切换代币/ }));
 
-    await waitFor(() => {
-      const restored = resolveStoredSolanaTokenSelection(getSolanaCommonTokens(), localStorage, walletAddress);
-      expect(restored.payToken?.symbol).toBe('USDT');
-      expect(restored.receiveToken?.symbol).toBe('SOL');
-    });
+    const restored = resolveStoredSolanaTokenSelection(getSolanaCommonTokens(), localStorage, walletAddress);
+    expect(restored.payToken?.symbol).toBe('USDT');
+    expect(restored.receiveToken?.symbol).toBe('SOL');
   });
 
   it('refreshes Solana quotes every 1.5s after the debounced first quote', async () => {

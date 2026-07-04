@@ -390,9 +390,9 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   }, [importedTokensWalletAddress, props.walletAddress, restoredPair.payToken, restoredPair.receiveToken, tokens]);
 
   useEffect(() => {
-    if (!tokenSelectionReady || !payToken || !receiveToken) return;
+    if (!tokenSelectionReady || importedTokensWalletAddress !== props.walletAddress || !payToken || !receiveToken) return;
     storeSolanaTokenSelection(payToken, receiveToken, undefined, props.walletAddress);
-  }, [payToken, props.walletAddress, receiveToken, tokenSelectionReady]);
+  }, [importedTokensWalletAddress, payToken, props.walletAddress, receiveToken, tokenSelectionReady]);
 
   useEffect(() => {
     void refreshBalances();
@@ -579,11 +579,17 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
                 ? t('Submitting swap')
                 : t('Confirm Swap');
 
+  const persistTokenSelection = useCallback((nextPayToken: SolanaToken | undefined, nextReceiveToken: SolanaToken | undefined) => {
+    if (!tokenSelectionReady || importedTokensWalletAddress !== props.walletAddress || !nextPayToken || !nextReceiveToken) return;
+    storeSolanaTokenSelection(nextPayToken, nextReceiveToken, undefined, props.walletAddress);
+  }, [importedTokensWalletAddress, props.walletAddress, tokenSelectionReady]);
+
   const selectToken = (side: TokenSide, token: SolanaToken) => {
     tokenSelectionTouchedRef.current = true;
     const next = applySolanaTokenPairSelection({ payToken, receiveToken }, side, token);
     setPayToken(next.payToken);
     setReceiveToken(next.receiveToken);
+    persistTokenSelection(next.payToken, next.receiveToken);
     setSelectorSide(undefined);
     setQuote(undefined);
     setReceiveAmount('');
@@ -731,8 +737,11 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
         }
         onSwitchTokens={() => {
           tokenSelectionTouchedRef.current = true;
-          setPayToken(receiveToken);
-          setReceiveToken(payToken);
+          const nextPayToken = receiveToken;
+          const nextReceiveToken = payToken;
+          setPayToken(nextPayToken);
+          setReceiveToken(nextReceiveToken);
+          persistTokenSelection(nextPayToken, nextReceiveToken);
           setPayAmount(receiveAmount);
           setReceiveAmount(payAmount);
           setQuote(undefined);
