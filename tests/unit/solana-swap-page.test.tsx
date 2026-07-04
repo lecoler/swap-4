@@ -1,9 +1,19 @@
-import { fireEvent, render, waitFor } from '@testing-library/preact';
+import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SolanaSwapPage } from '../../src/ecosystems/solana/pages/SolanaSwapPage';
 import { writeSolanaCustomTokens } from '../../src/ecosystems/solana/domains/tokens';
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
+
+vi.mock('../../src/ecosystems/solana/domains/wrap', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/ecosystems/solana/domains/wrap')>();
+  const { Transaction } = await import('@solana/web3.js');
+  return {
+    ...actual,
+    createWrapSolTransaction: vi.fn(async () => new Transaction()),
+    createUnwrapSolTransaction: vi.fn(async () => new Transaction()),
+  };
+});
 
 const walletAddress = '11111111111111111111111111111111';
 
@@ -14,28 +24,38 @@ function createConnection() {
   };
 }
 
-function renderSolanaSwapPage(connection = createConnection()) {
+type SolanaSwapPageProps = Parameters<typeof SolanaSwapPage>[0];
+
+function renderSolanaSwapPage(
+  connection = createConnection(),
+  props: Partial<SolanaSwapPageProps> = {},
+) {
   return render(
     <SolanaSwapPage
       walletAddress={walletAddress}
-      connection={connection as never}
+      connection={(props.connection ?? connection) as never}
       themeMode="light"
       onThemeChange={vi.fn()}
       onConnectWallet={vi.fn()}
       onTransaction={vi.fn()}
+      {...props}
     />,
   );
 }
 
-function solanaSwapPage(connection = createConnection()) {
+function solanaSwapPage(
+  connection = createConnection(),
+  props: Partial<SolanaSwapPageProps> = {},
+) {
   return (
     <SolanaSwapPage
       walletAddress={walletAddress}
-      connection={connection as never}
+      connection={(props.connection ?? connection) as never}
       themeMode="light"
       onThemeChange={vi.fn()}
       onConnectWallet={vi.fn()}
       onTransaction={vi.fn()}
+      {...props}
     />
   );
 }
@@ -154,5 +174,43 @@ describe('SolanaSwapPage', () => {
     expect(document.querySelector('.amount-refresh-loading .loading-inline')).toBeTruthy();
 
     expect(resolveRefresh).toBeTypeOf('function');
+  });
+
+  it('forces a balance refresh after Solana transactions bypassing the first-screen dedupe cache', async () => {
+    const connection = {
+      getBalance: vi.fn()
+        .mockResolvedValueOnce(1_000_000_000)
+        .mockResolvedValue(900_000_000),
+      getParsedTokenAccountsByOwner: vi.fn(async () => ({ value: [] })),
+      getAccountInfo: vi.fn(async () => null),
+      getLatestBlockhash: vi.fn(async () => ({
+        blockhash: '11111111111111111111111111111111',
+        lastValidBlockHeight: 1,
+      })),
+      getSignatureStatuses: vi.fn(async () => ({
+        value: [{ err: null, confirmationStatus: 'confirmed' }],
+      })),
+    };
+    const provider = {
+      signAndSendTransaction: vi.fn(async () => ({ signature: 'wrap-signature' })),
+    };
+    const onTransaction = vi.fn();
+
+    renderSolanaSwapPage(connection, { provider, onTransaction });
+
+    await waitFor(() => expect(screen.getByLabelText(/^(余额|Balance) 1$/)).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'USDT' }));
+    const wrappedSolButtons = await screen.findAllByRole('button', { name: /WSOL/ });
+    fireEvent.click(wrappedSolButtons[0]);
+
+    const amountInput = document.querySelector<HTMLInputElement>('input[name="solana-swap-pay-amount"]');
+    expect(amountInput).toBeTruthy();
+    fireEvent.input(amountInput!, { target: { value: '0.1' } });
+    await waitFor(() => expect((document.querySelector('.swap-cta') as HTMLButtonElement | null)?.disabled).toBe(false));
+    fireEvent.click(document.querySelector('.swap-cta') as HTMLButtonElement);
+
+    await waitFor(() => expect(provider.signAndSendTransaction).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(connection.getBalance).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(screen.getByLabelText(/^(余额|Balance) 0\.9$/)).toBeTruthy());
   });
 });

@@ -81,6 +81,10 @@ interface SolanaBalanceCacheEntry {
   promise: Promise<SolanaBalanceMap>;
 }
 
+interface SolanaBalanceReadOptions {
+  force?: boolean;
+}
+
 const solanaBalanceCache = new Map<string, SolanaBalanceCacheEntry>();
 const solanaConnectionIds = new WeakMap<object, number>();
 let nextSolanaConnectionId = 1;
@@ -152,11 +156,12 @@ function readSolanaBalancesDeduped(
   walletAddress: string,
   balanceTokens: SolanaToken[],
   tokensBalanceKey: string,
+  options: SolanaBalanceReadOptions = {},
 ): Promise<SolanaBalanceMap> {
   const cacheKey = solanaBalanceReadCacheKey(connection, walletAddress, tokensBalanceKey);
   const now = Date.now();
   const cached = solanaBalanceCache.get(cacheKey);
-  if (cached && cached.expiresAt > now) {
+  if (!options.force && cached && cached.expiresAt > now) {
     if (__DEV_EVENT_LOG__) {
       logDevEvent('balance', 'solana:read:deduped', {
         walletAddress,
@@ -168,7 +173,7 @@ function readSolanaBalancesDeduped(
   }
 
   if (__DEV_EVENT_LOG__) {
-    logDevEvent('balance', 'solana:read:start', {
+    logDevEvent('balance', options.force ? 'solana:read:force-start' : 'solana:read:start', {
       endpoint: solanaConnectionCacheKey(connection),
       walletAddress,
       tokens: balanceTokens.length,
@@ -254,6 +259,8 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const quoteKeyRef = useRef('');
   const quoteInFlightKeyRef = useRef('');
   const quoteRefreshingKeyRef = useRef('');
+  const balanceRequestIdRef = useRef(0);
+  const balanceMountedRef = useRef(true);
   const tokensBalanceKey = useMemo(() => tokens.map((token) => `${tokenKey(token)}:${token.decimals}:${token.isToken2022 ? '1' : '0'}`).join('|'), [tokens]);
   const balanceTokens = useMemo(() => tokens, [tokensBalanceKey]);
   const rawPayAmount = parseAmount(payAmount, payToken);
@@ -286,6 +293,36 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   }, [autoSlippage, payToken, rawPayAmount, receiveToken, slippageBps]);
   quoteRequestRef.current = activeQuoteRequest;
 
+  const refreshBalances = useCallback(async (options: SolanaBalanceReadOptions = {}) => {
+    const requestId = balanceRequestIdRef.current + 1;
+    balanceRequestIdRef.current = requestId;
+    if (!props.walletAddress) {
+      setBalances({});
+      return;
+    }
+    if (importedTokensWalletAddress !== props.walletAddress) return;
+
+    try {
+      const nextBalances = await readSolanaBalancesDeduped(
+        props.connection,
+        props.walletAddress,
+        balanceTokens,
+        tokensBalanceKey,
+        options,
+      );
+      if (!balanceMountedRef.current || balanceRequestIdRef.current !== requestId) return;
+      setBalances(nextBalances);
+    } catch {
+      if (!balanceMountedRef.current || balanceRequestIdRef.current !== requestId || options.force) return;
+      setBalances({});
+    }
+  }, [balanceTokens, importedTokensWalletAddress, props.connection, props.walletAddress, tokensBalanceKey]);
+
+  useEffect(() => () => {
+    balanceMountedRef.current = false;
+    balanceRequestIdRef.current += 1;
+  }, []);
+
   useEffect(() => {
     const nextImportedTokens = props.walletAddress
       ? readSolanaCustomTokens(localStorage, props.walletAddress)
@@ -302,29 +339,8 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   }, [payToken, receiveToken, restoredPair.payToken, restoredPair.receiveToken]);
 
   useEffect(() => {
-    let ignore = false;
-    if (!props.walletAddress) {
-      setBalances({});
-      return;
-    }
-    if (importedTokensWalletAddress !== props.walletAddress) return;
-    async function run() {
-      const nextBalances = await readSolanaBalancesDeduped(
-        props.connection,
-        props.walletAddress!,
-        balanceTokens,
-        tokensBalanceKey,
-      );
-      if (ignore) return;
-      setBalances(nextBalances);
-    }
-    void run().catch(() => {
-      if (!ignore) setBalances({});
-    });
-    return () => {
-      ignore = true;
-    };
-  }, [balanceTokens, importedTokensWalletAddress, props.connection, props.walletAddress, tokensBalanceKey]);
+    void refreshBalances();
+  }, [refreshBalances]);
 
   useEffect(() => {
     const watched = [payToken, receiveToken].filter(Boolean) as SolanaToken[];
@@ -520,6 +536,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
         signature = await sendSolanaTransaction(props.provider, transaction, props.connection as never, {
           onSubmitted: (submittedSignature) => {
             props.onTransaction({ status: 'submitted', title: t('Submitted'), signature: submittedSignature, trade: submittedTrade, type });
+            void refreshBalances({ force: true });
           },
         });
       } else {
@@ -537,11 +554,13 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           sendTransaction: (provider, transaction, connection) => sendSolanaTransaction(provider, transaction, connection, {
             onSubmitted: (submittedSignature) => {
               props.onTransaction({ status: 'submitted', title: t('Submitted'), signature: submittedSignature, trade: submittedTrade, type });
+              void refreshBalances({ force: true });
             },
           }),
         });
       }
       props.onTransaction({ status: 'success', title: t('Success'), signature, trade: submittedTrade, type });
+      void refreshBalances({ force: true });
       setQuote(undefined);
     } catch (error) {
       props.onTransaction({
