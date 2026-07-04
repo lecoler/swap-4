@@ -23,6 +23,20 @@
   padding: 12px;
 }
 
+@media (max-width: 640px) {
+  .tx-toast-region {
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    left: auto;
+    max-height: calc(100vh - 28px - env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 28px - env(safe-area-inset-bottom));
+    max-width: calc(100vw - 24px);
+    overflow-y: auto;
+    right: 12px;
+    top: auto;
+    width: min(340px, calc(100vw - 24px));
+  }
+}
+
 .tx-toast-head,
 .tx-toast-hash {
   align-items: center;
@@ -1951,4 +1965,3 @@ html[data-theme='dark'] .explorer-link-icon {
 .import-empty {
   border-style: dashed;
 }
-

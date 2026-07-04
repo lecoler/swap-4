@@ -2157,15 +2157,6 @@ html[data-theme='dark'] .brand-title {
     min-width: 0;
   }
 
-  .tx-toast-region {
-    bottom: calc(14px + env(safe-area-inset-bottom));
-    left: 12px;
-    max-width: none;
-    right: 12px;
-    top: auto;
-    width: auto;
-  }
-
   .trade-history-row-head,
   .trade-history-meta,
   .trade-history-amounts {

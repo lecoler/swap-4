@@ -17,6 +17,10 @@ function readGlobalCss() {
     .join('\n');
 }
 
+function readStyle(file: string) {
+  return readFileSync(resolve(process.cwd(), 'src/styles', file), 'utf8');
+}
+
 describe('theme', () => {
   it('normalizes stored theme mode', () => {
     const storage = { getItem: vi.fn(() => 'unexpected') };
@@ -99,5 +103,17 @@ describe('theme', () => {
     expect(solanaRoutePathBlock).toContain('justify-content: flex-end;');
     expect(solanaDetailRouteBlock).toContain('justify-content: flex-end;');
     expect(solanaArrowBlock).toContain('stroke-linecap: round;');
+  });
+
+  it('keeps mobile transaction toasts anchored without viewport-height stretching', () => {
+    const dialogExtrasCss = readStyle('dialog-extras.css');
+    const componentsCss = readStyle('components.css');
+    const mobileToastCss = dialogExtrasCss.slice(dialogExtrasCss.indexOf('@media (max-width: 640px)'));
+
+    expect(componentsCss).not.toContain('.tx-toast-region');
+    expect(mobileToastCss).toContain('.tx-toast-region');
+    expect(mobileToastCss).toContain('bottom: calc(14px + env(safe-area-inset-bottom));');
+    expect(mobileToastCss).toContain('top: auto;');
+    expect(mobileToastCss).toContain('width: min(340px, calc(100vw - 24px));');
   });
 });
