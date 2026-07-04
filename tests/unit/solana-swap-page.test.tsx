@@ -191,8 +191,12 @@ describe('SolanaSwapPage', () => {
         value: [{ err: null, confirmationStatus: 'confirmed' }],
       })),
     };
+    let resolveSignature: (value: { signature: string }) => void;
+    const signaturePromise = new Promise<{ signature: string }>((resolve) => {
+      resolveSignature = resolve;
+    });
     const provider = {
-      signAndSendTransaction: vi.fn(async () => ({ signature: 'wrap-signature' })),
+      signAndSendTransaction: vi.fn(() => signaturePromise),
     };
     const onTransaction = vi.fn();
 
@@ -207,10 +211,18 @@ describe('SolanaSwapPage', () => {
     expect(amountInput).toBeTruthy();
     fireEvent.input(amountInput!, { target: { value: '0.1' } });
     await waitFor(() => expect((document.querySelector('.swap-cta') as HTMLButtonElement | null)?.disabled).toBe(false));
-    fireEvent.click(document.querySelector('.swap-cta') as HTMLButtonElement);
+    const submitButton = document.querySelector('.swap-cta') as HTMLButtonElement;
+    fireEvent.click(submitButton);
+    fireEvent.click(submitButton);
 
     await waitFor(() => expect(provider.signAndSendTransaction).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect((document.querySelector('.swap-cta') as HTMLButtonElement | null)?.disabled).toBe(true));
+    expect(document.querySelector('.swap-cta')?.getAttribute('aria-busy')).toBe('true');
+    expect(onTransaction).not.toHaveBeenCalled();
+
+    resolveSignature!({ signature: 'wrap-signature' });
     await waitFor(() => expect(connection.getBalance).toHaveBeenCalledTimes(3));
     await waitFor(() => expect(screen.getByLabelText(/^(余额|Balance) 0\.9$/)).toBeTruthy());
+    expect(onTransaction.mock.calls.map(([input]) => input.status)).toEqual(['submitted', 'success']);
   });
 });

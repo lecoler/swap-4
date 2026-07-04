@@ -261,6 +261,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const quoteRefreshingKeyRef = useRef('');
   const balanceRequestIdRef = useRef(0);
   const balanceMountedRef = useRef(true);
+  const submittingRef = useRef(false);
   const tokensBalanceKey = useMemo(() => tokens.map((token) => `${tokenKey(token)}:${token.decimals}:${token.isToken2022 ? '1' : '0'}`).join('|'), [tokens]);
   const balanceTokens = useMemo(() => tokens, [tokensBalanceKey]);
   const rawPayAmount = parseAmount(payAmount, payToken);
@@ -511,14 +512,15 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   };
 
   const submit = async () => {
+    if (submittingRef.current) return;
     if (!props.walletAddress || !props.provider) {
       props.onConnectWallet();
       return;
     }
     if (!payToken || !receiveToken || !rawPayAmount || submitDisabled) return;
 
+    submittingRef.current = true;
     setSubmitting(true);
-    props.onTransaction({ status: 'submitting', title: t('Submitting swap'), trade: quote, type: 'swap' });
     try {
       let signature: string;
       let type: 'swap' | 'wrap' | 'unwrap' = 'swap';
@@ -571,6 +573,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
         type: 'swap',
       });
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
