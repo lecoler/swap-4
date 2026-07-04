@@ -1472,9 +1472,14 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .risk-tax-table {
+  background: var(--panel-2);
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  border-radius: var(--radius);
   display: grid;
-  gap: 8px;
+  gap: 0;
   min-width: 0;
+  overflow: hidden;
+  padding: 8px 12px;
 }
 
 .risk-tax-row {
@@ -1483,6 +1488,7 @@ html[data-theme='dark'] .explorer-link-icon {
   gap: 8px;
   grid-template-columns: minmax(0, 1fr) minmax(56px, 72px) minmax(56px, 72px);
   min-width: 0;
+  padding: 9px 0;
 }
 
 .risk-tax-row > span,
@@ -1491,16 +1497,18 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .risk-tax-head {
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
   color: var(--muted);
   font-size: 12px;
-  padding: 0 10px 2px;
+  padding-top: 0;
 }
 
 .risk-tax-body-row {
-  background: var(--panel-2);
-  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
-  border-radius: var(--radius);
-  padding: 10px 12px;
+  background: transparent;
+}
+
+.risk-tax-body-row + .risk-tax-body-row {
+  border-top: 1px solid color-mix(in srgb, var(--line) 40%, transparent);
 }
 
 .risk-tax-header-label,

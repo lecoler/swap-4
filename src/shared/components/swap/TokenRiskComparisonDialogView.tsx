@@ -113,6 +113,11 @@ function riskItemKey(item: TokenRiskItemView): string {
   return (item.rowKey ?? item.label).trim().toLowerCase();
 }
 
+function hasRiskDataValue(value: string | undefined): boolean {
+  const normalized = (value ?? '').trim();
+  return normalized !== '' && normalized !== '-' && normalized !== '--';
+}
+
 function addMetricRow(
   rows: RiskMatrixRow[],
   sources: TokenRiskSourceView[],
@@ -120,7 +125,7 @@ function addMetricRow(
   label: string,
   valueForSource: (source: TokenRiskSourceView) => string | undefined,
 ) {
-  if (!sources.some((source) => valueForSource(source))) return;
+  if (!sources.some((source) => hasRiskDataValue(valueForSource(source)))) return;
   rows.push({
     id,
     label,
@@ -187,22 +192,26 @@ function buildRiskMatrixRows(sources: TokenRiskSourceView[], fixedRows?: TokenRi
       for (const item of source.risks) items.set(riskItemKey(item), item);
       sourceItems.set(source.id, items);
     }
-    return fixedRows.map((row) => {
+    const rows: RiskMatrixRow[] = [];
+    for (const row of fixedRows) {
       let level: TokenRiskItemView['level'] = 'safe';
       let description = row.description;
       const values: Record<string, string> = {};
+      let hasData = false;
       for (const source of sources) {
         const item = sourceItems.get(source.id)?.get(row.id.toLowerCase());
-        if (item) {
+        if (item && hasRiskDataValue(item.value)) {
           level = mergeRiskLevel(level, item.level);
           description ??= item.description;
           values[source.id] = item.value || t('-');
+          hasData = true;
         } else {
           values[source.id] = t('-');
         }
       }
-      return { id: row.id, label: row.label, description, level, values };
-    });
+      if (hasData) rows.push({ id: row.id, label: row.label, description, level, values });
+    }
+    return rows;
   }
 
   const rows: RiskMatrixRow[] = [];
@@ -216,6 +225,7 @@ function buildRiskMatrixRows(sources: TokenRiskSourceView[], fixedRows?: TokenRi
 
   for (const source of sources) {
     for (const item of source.risks) {
+      if (!hasRiskDataValue(item.value)) continue;
       const key = riskItemKey(item);
       const existing = riskRows.get(key);
       if (existing) {

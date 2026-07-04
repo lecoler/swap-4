@@ -103,7 +103,7 @@ describe('TokenRiskComparisonDialogView', () => {
     expect(within(row as HTMLElement).getAllByText('-')).toHaveLength(2);
   });
 
-  it('keeps explicitly configured rows visible when a source has no value', () => {
+  it('hides explicitly configured rows when every source has no value', () => {
     render(
       <TokenRiskComparisonDialogView
         open
@@ -139,6 +139,6 @@ describe('TokenRiskComparisonDialogView', () => {
     expect(transferRow).toBeTruthy();
     expect(within(transferRow as HTMLElement).getByText('Yes')).toBeTruthy();
     expect(within(transferRow as HTMLElement).getByText('-')).toBeTruthy();
-    expect(screen.getByText('是否存在增发功能')).toBeTruthy();
+    expect(screen.queryByText('是否存在增发功能')).toBeNull();
   });
 });
