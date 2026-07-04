@@ -19,7 +19,8 @@ import {
   getSolanaTokenList,
   isSolanaCommonToken,
   readSolanaCustomTokens,
-  restoreSolanaTokenPair,
+  resolveStoredSolanaTokenSelection,
+  storeSolanaTokenSelection,
   type SolanaTokenBalanceInfo,
   writeSolanaCustomTokens,
 } from '../domains/tokens';
@@ -105,6 +106,10 @@ function tokenListSignature(tokens: SolanaToken[]): string {
       token.isToken2022 ? 'token2022' : '',
     ].join(':'))
     .join('|');
+}
+
+function readInitialImportedTokens(walletAddress: string | undefined): SolanaToken[] {
+  return walletAddress && typeof window !== 'undefined' ? readSolanaCustomTokens(window.localStorage, walletAddress) : [];
 }
 
 function parseAmount(value: string, token: SolanaToken | undefined): bigint | undefined {
@@ -223,12 +228,13 @@ function priceImpactLevel(priceImpactPct: string | undefined): 'low' | 'medium' 
 }
 
 export function SolanaSwapPage(props: SolanaSwapPageProps) {
-  const [importedTokens, setImportedTokens] = useState<SolanaToken[]>([]);
-  const [importedTokensWalletAddress, setImportedTokensWalletAddress] = useState<string | undefined>();
+  const [importedTokens, setImportedTokens] = useState<SolanaToken[]>(() => readInitialImportedTokens(props.walletAddress));
+  const [importedTokensWalletAddress, setImportedTokensWalletAddress] = useState<string | undefined>(() => props.walletAddress);
   const tokens = useMemo(() => getSolanaTokenList(importedTokens), [importedTokens]);
-  const restoredPair = useMemo(() => restoreSolanaTokenPair(tokens), [tokens]);
+  const restoredPair = useMemo(() => resolveStoredSolanaTokenSelection(tokens, undefined, props.walletAddress), [tokens, props.walletAddress]);
   const [payToken, setPayToken] = useState<SolanaToken | undefined>(() => restoredPair.payToken);
   const [receiveToken, setReceiveToken] = useState<SolanaToken | undefined>(() => restoredPair.receiveToken);
+  const [tokenSelectionReady, setTokenSelectionReady] = useState(false);
   const [payAmount, setPayAmount] = useState('');
   const [receiveAmount, setReceiveAmount] = useState('');
   const [balances, setBalances] = useState<Record<string, SolanaTokenBalanceInfo>>({});
@@ -262,6 +268,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const balanceRequestIdRef = useRef(0);
   const balanceMountedRef = useRef(true);
   const submittingRef = useRef(false);
+  const tokenSelectionTouchedRef = useRef(false);
   const tokensBalanceKey = useMemo(() => tokens.map((token) => `${tokenKey(token)}:${token.decimals}:${token.isToken2022 ? '1' : '0'}`).join('|'), [tokens]);
   const balanceTokens = useMemo(() => tokens, [tokensBalanceKey]);
   const rawPayAmount = parseAmount(payAmount, payToken);
@@ -325,6 +332,8 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   }, []);
 
   useEffect(() => {
+    tokenSelectionTouchedRef.current = false;
+    setTokenSelectionReady(false);
     const nextImportedTokens = props.walletAddress
       ? readSolanaCustomTokens(localStorage, props.walletAddress)
       : [];
@@ -335,9 +344,21 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   }, [props.walletAddress]);
 
   useEffect(() => {
-    if (!payToken && restoredPair.payToken) setPayToken(restoredPair.payToken);
-    if (!receiveToken && restoredPair.receiveToken) setReceiveToken(restoredPair.receiveToken);
-  }, [payToken, receiveToken, restoredPair.payToken, restoredPair.receiveToken]);
+    if (importedTokensWalletAddress !== props.walletAddress) return;
+    if (!tokenSelectionTouchedRef.current) {
+      setPayToken(restoredPair.payToken);
+      setReceiveToken(restoredPair.receiveToken);
+    } else {
+      setPayToken((current) => current ? tokens.find((token) => tokenKey(token) === tokenKey(current)) ?? current : restoredPair.payToken);
+      setReceiveToken((current) => current ? tokens.find((token) => tokenKey(token) === tokenKey(current)) ?? current : restoredPair.receiveToken);
+    }
+    setTokenSelectionReady(true);
+  }, [importedTokensWalletAddress, props.walletAddress, restoredPair.payToken, restoredPair.receiveToken, tokens]);
+
+  useEffect(() => {
+    if (!tokenSelectionReady || !payToken || !receiveToken) return;
+    storeSolanaTokenSelection(payToken, receiveToken, undefined, props.walletAddress);
+  }, [payToken, props.walletAddress, receiveToken, tokenSelectionReady]);
 
   useEffect(() => {
     void refreshBalances();
@@ -488,6 +509,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
                 : t('Confirm Swap');
 
   const selectToken = (side: TokenSide, token: SolanaToken) => {
+    tokenSelectionTouchedRef.current = true;
     const next = applySolanaTokenPairSelection({ payToken, receiveToken }, side, token);
     setPayToken(next.payToken);
     setReceiveToken(next.receiveToken);
@@ -636,6 +658,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           ) : null
         }
         onSwitchTokens={() => {
+          tokenSelectionTouchedRef.current = true;
           setPayToken(receiveToken);
           setReceiveToken(payToken);
           setPayAmount(receiveAmount);

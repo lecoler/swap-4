@@ -2,8 +2,14 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SolanaSwapPage } from '../../src/ecosystems/solana/pages/SolanaSwapPage';
-import { writeSolanaCustomTokens } from '../../src/ecosystems/solana/domains/tokens';
+import {
+  getSolanaCommonTokens,
+  resolveStoredSolanaTokenSelection,
+  storeSolanaTokenSelection,
+  writeSolanaCustomTokens,
+} from '../../src/ecosystems/solana/domains/tokens';
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
+import type { SolanaToken } from '../../src/ecosystems/solana/domains/types';
 
 vi.mock('../../src/ecosystems/solana/domains/wrap', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/ecosystems/solana/domains/wrap')>();
@@ -16,6 +22,20 @@ vi.mock('../../src/ecosystems/solana/domains/wrap', async (importOriginal) => {
 });
 
 const walletAddress = '11111111111111111111111111111111';
+const customToken: SolanaToken = {
+  id: 'Custom1111111111111111111111111111111111111',
+  mint: 'Custom1111111111111111111111111111111111111',
+  symbol: 'CST',
+  name: 'Custom Token',
+  decimals: 6,
+};
+const customReceiveToken: SolanaToken = {
+  id: 'ReceiveCustom1111111111111111111111111111111',
+  mint: 'ReceiveCustom1111111111111111111111111111111',
+  symbol: 'RCT',
+  name: 'Receive Custom Token',
+  decimals: 6,
+};
 
 function createConnection() {
   return {
@@ -114,13 +134,7 @@ describe('SolanaSwapPage', () => {
   });
 
   it('waits for stored custom token restore before the first balance RPC read', async () => {
-    writeSolanaCustomTokens(localStorage, walletAddress, [{
-      id: 'Custom1111111111111111111111111111111111111',
-      mint: 'Custom1111111111111111111111111111111111111',
-      symbol: 'CST',
-      name: 'Custom Token',
-      decimals: 6,
-    }]);
+    writeSolanaCustomTokens(localStorage, walletAddress, [customToken]);
     const connection = createConnection();
     renderSolanaSwapPage(connection);
 
@@ -132,6 +146,38 @@ describe('SolanaSwapPage', () => {
 
     expect(connection.getBalance).toHaveBeenCalledTimes(1);
     expect(connection.getParsedTokenAccountsByOwner).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores the last Solana swap token pair before falling back to defaults', async () => {
+    const [, wsol] = getSolanaCommonTokens();
+    writeSolanaCustomTokens(localStorage, walletAddress, [customToken]);
+    storeSolanaTokenSelection(customToken, wsol, localStorage, walletAddress);
+    const connection = createConnection();
+    const rendered = renderSolanaSwapPage(connection);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'CST' })).toBeTruthy());
+    expect(screen.getByRole('button', { name: 'WSOL' })).toBeTruthy();
+    rendered.unmount();
+
+    localStorage.clear();
+    storeSolanaTokenSelection(customToken, customReceiveToken, localStorage, walletAddress);
+    const fallbackConnection = createConnection();
+    renderSolanaSwapPage(fallbackConnection);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'SOL' })).toBeTruthy());
+    expect(screen.getByRole('button', { name: 'USDT' })).toBeTruthy();
+  });
+
+  it('persists Solana token pair changes from the swap panel', async () => {
+    renderSolanaSwapPage();
+
+    fireEvent.click(screen.getByRole('button', { name: /Switch tokens|切换代币/ }));
+
+    await waitFor(() => {
+      const restored = resolveStoredSolanaTokenSelection(getSolanaCommonTokens(), localStorage, walletAddress);
+      expect(restored.payToken?.symbol).toBe('USDT');
+      expect(restored.receiveToken?.symbol).toBe('SOL');
+    });
   });
 
   it('refreshes Solana quotes every 1.5s after the debounced first quote', async () => {

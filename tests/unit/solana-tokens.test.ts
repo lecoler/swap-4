@@ -9,8 +9,10 @@ import {
   loadSolanaDefaultTokenList,
   mergeSolanaTokens,
   readSolanaCustomTokens,
+  resolveStoredSolanaTokenSelection,
   restoreSolanaTokenPair,
   sortSolanaTokenSelectorRows,
+  storeSolanaTokenSelection,
   validateSolanaTokenImport,
 } from '../../src/ecosystems/solana/domains/tokens';
 import { isSolanaToken2022Mint, readSolanaMintProgramOwner } from '../../src/ecosystems/solana/domains/token-program';
@@ -131,6 +133,32 @@ describe('solana tokens', () => {
     const swapped = applySolanaTokenPairSelection(restored, 'pay', restored.receiveToken!);
     expect(swapped.payToken?.symbol).toBe('USDT');
     expect(swapped.receiveToken?.symbol).toBe('SOL');
+  });
+
+  it('restores the stored Solana token pair and falls back when stored tokens are missing', () => {
+    localStorage.clear();
+    const [sol, wsol, usdt, usdc] = getSolanaCommonTokens();
+
+    storeSolanaTokenSelection(usdc, wsol, localStorage, 'wallet-a');
+
+    const restored = resolveStoredSolanaTokenSelection([sol, wsol, usdt, usdc], localStorage, 'wallet-a');
+    expect(restored.payToken?.symbol).toBe('USDC');
+    expect(restored.receiveToken?.symbol).toBe('WSOL');
+
+    const fallback = resolveStoredSolanaTokenSelection([sol, usdt], localStorage, 'wallet-a');
+    expect(fallback.payToken?.symbol).toBe('SOL');
+    expect(fallback.receiveToken?.symbol).toBe('USDT');
+  });
+
+  it('keeps Solana token selection scoped by wallet with a global fallback', () => {
+    localStorage.clear();
+    const [sol, wsol, usdt, usdc] = getSolanaCommonTokens();
+
+    storeSolanaTokenSelection(usdt, usdc, localStorage);
+    storeSolanaTokenSelection(usdc, wsol, localStorage, 'wallet-a');
+
+    expect(resolveStoredSolanaTokenSelection([sol, wsol, usdt, usdc], localStorage, 'wallet-a').payToken?.symbol).toBe('USDC');
+    expect(resolveStoredSolanaTokenSelection([sol, wsol, usdt, usdc], localStorage, 'wallet-b').payToken?.symbol).toBe('USDT');
   });
 
   it('keeps native SOL and WSOL as distinct selectable tokens', () => {
