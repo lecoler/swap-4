@@ -1,8 +1,18 @@
 import { useEffect, useState } from 'preact/hooks';
 import { ZERO_ADDRESS } from '../../../config/chains';
 import type { GoPlusClient } from '../../../domains/risk/goplus';
+import type { HoneypotClient } from '../../../domains/risk/honeypot';
+import { buildHoneypotRiskCacheKey, getCachedHoneypotRisk, loadCachedHoneypotRisk } from '../../../domains/risk/honeypot-cache';
 import { buildRiskCacheKey, getCachedRisk, loadCachedRisk } from '../../../domains/risk/risk-cache';
-import { summarizeTokenRisk, type TokenRiskSummary } from '../../../domains/risk/token-risk';
+import {
+  summarizeGoPlusRiskError,
+  summarizeGoPlusRiskSource,
+  summarizeHoneypotRiskError,
+  summarizeHoneypotRiskSource,
+  summarizeTokenRiskSources,
+  type TokenRiskSourceSummary,
+  type TokenRiskSummary,
+} from '../../../domains/risk/token-risk';
 import type { Token } from '../../../domains/routefi/types';
 import { isCommonToken } from '../../../domains/tokens/common-tokens';
 import { nativeTokenRisk } from './swap-token-risk-helpers';
@@ -10,7 +20,8 @@ import { nativeTokenRisk } from './swap-token-risk-helpers';
 export function useTokenRisk(input: {
   chainId: number;
   token?: Token;
-  getClient: () => Promise<GoPlusClient>;
+  getGoPlusClient: () => Promise<GoPlusClient>;
+  getHoneypotClient: () => Promise<HoneypotClient>;
 }): {
   risk: TokenRiskSummary | undefined;
   loading: boolean;
@@ -32,21 +43,46 @@ export function useTokenRisk(input: {
       return;
     }
     const riskKey = buildRiskCacheKey(input.chainId, tokenAddress);
+    const honeypotRiskKey = buildHoneypotRiskCacheKey(input.chainId, tokenAddress);
     const cachedRisk = getCachedRisk(riskKey);
-    if (cachedRisk !== undefined) {
-      setRisk(summarizeTokenRisk(cachedRisk));
+    const cachedHoneypotRisk = getCachedHoneypotRisk(honeypotRiskKey);
+    if (cachedRisk !== undefined && cachedHoneypotRisk !== undefined) {
+      setRisk(summarizeTokenRiskSources([
+        summarizeGoPlusRiskSource(cachedRisk),
+        summarizeHoneypotRiskSource(cachedHoneypotRisk),
+      ]));
       return;
     }
     setLoading(true);
-    loadCachedRisk(riskKey, async () => {
-      const client = await input.getClient();
-      return client.getTokenSecurity(input.chainId, tokenAddress);
-    })
-      .then((payload) => {
-        if (!ignore) setRisk(summarizeTokenRisk(payload));
-      })
-      .catch(() => {
-        if (!ignore) setRisk(summarizeTokenRisk(null));
+    const loadGoPlus = async (): Promise<TokenRiskSourceSummary> => {
+      try {
+        const payload = cachedRisk !== undefined
+          ? cachedRisk
+          : await loadCachedRisk(riskKey, async () => {
+              const client = await input.getGoPlusClient();
+              return client.getTokenSecurity(input.chainId, tokenAddress);
+            });
+        return summarizeGoPlusRiskSource(payload);
+      } catch (error) {
+        return summarizeGoPlusRiskError(error);
+      }
+    };
+    const loadHoneypot = async (): Promise<TokenRiskSourceSummary> => {
+      try {
+        const payload = cachedHoneypotRisk !== undefined
+          ? cachedHoneypotRisk
+          : await loadCachedHoneypotRisk(honeypotRiskKey, async () => {
+              const client = await input.getHoneypotClient();
+              return client.getTokenSecurity(input.chainId, tokenAddress);
+            });
+        return summarizeHoneypotRiskSource(payload);
+      } catch (error) {
+        return summarizeHoneypotRiskError(error);
+      }
+    };
+    Promise.all([loadGoPlus(), loadHoneypot()])
+      .then((sources) => {
+        if (!ignore) setRisk(summarizeTokenRiskSources(sources));
       })
       .finally(() => {
         if (!ignore) setLoading(false);
@@ -54,7 +90,7 @@ export function useTokenRisk(input: {
     return () => {
       ignore = true;
     };
-  }, [input.chainId, tokenAddress, tokenChainId, input.getClient]);
+  }, [input.chainId, tokenAddress, tokenChainId, input.getGoPlusClient, input.getHoneypotClient]);
 
   return { risk, loading };
 }

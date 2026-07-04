@@ -1,6 +1,6 @@
 import { t } from '../../../shared/i18n';
 import '../../../styles/dialog-extras.css';
-import { RISK_INDICATOR_LABELS, type TokenRiskItem, type TokenRiskSummary } from '../domains/risk/token-risk';
+import { RISK_INDICATOR_LABELS, type TokenRiskItem, type TokenRiskSourceSummary, type TokenRiskSummary } from '../domains/risk/token-risk';
 import type { Token } from '../domains/routefi/types';
 import { compactAddress } from '../domains/tokens/address-format';
 import { ZERO_ADDRESS } from '../config/chains';
@@ -16,11 +16,11 @@ interface TokenRiskDialogProps {
   onRefresh?: () => void;
 }
 
-function formatTax(value: string | undefined): string {
+function formatTax(value: string | undefined, format: TokenRiskSourceSummary['taxFormat'] = 'fraction'): string {
   if (!value || value === '-') return '--';
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return value;
-  const percent = numeric <= 1 ? numeric * 100 : numeric;
+  const percent = format === 'percent' ? numeric : numeric <= 1 ? numeric * 100 : numeric;
   return `${percent.toLocaleString(undefined, { maximumFractionDigits: 2 })}%`;
 }
 
@@ -49,9 +49,35 @@ function toRiskItemView(item: TokenRiskItem): TokenRiskItemView {
   };
 }
 
+function sourceLabel(source: TokenRiskSourceSummary): string {
+  if (source.id === 'honeypot') return t('Honeypot');
+  return t('GoPlus');
+}
+
+function sourceRiskLevel(source: TokenRiskSourceSummary, loading?: boolean): SwapRiskLevel {
+  if (loading) return 'loading';
+  if (source.status === 'error') return 'unknown';
+  if (source.severity === 'critical') return 'high';
+  if (source.severity === 'medium') return 'medium';
+  return source.severity;
+}
+
+function sourceRiskLabel(source: TokenRiskSourceSummary, loading?: boolean): string {
+  if (loading) return t('Checking');
+  return t(RISK_INDICATOR_LABELS[source.status === 'error' ? 'unknown' : source.severity]);
+}
+
+function defaultLoadingSources(): TokenRiskSourceSummary[] {
+  return [
+    { id: 'goplus', status: 'success', severity: 'unknown', flags: [], items: [] },
+    { id: 'honeypot', status: 'success', severity: 'unknown', flags: [], items: [] },
+  ];
+}
+
 export function TokenRiskDialog(props: TokenRiskDialogProps) {
   const isNative = props.token?.address.toLowerCase() === ZERO_ADDRESS;
   const level = riskLevel(props.risk, props.loading);
+  const sources = props.risk?.sources ?? (props.loading ? defaultLoadingSources() : []);
   return (
     <TokenRiskComparisonDialogView
       open={props.open}
@@ -70,16 +96,18 @@ export function TokenRiskDialog(props: TokenRiskDialogProps) {
       loading={props.loading}
       nativeMessage={isNative ? t('Native token, no ERC20 contract risk.') : undefined}
       sources={[
-        {
-          id: 'goplus',
-          sourceLabel: t('GoPlus'),
-          level,
-          label: t(RISK_INDICATOR_LABELS[props.loading ? 'loading' : (props.risk?.severity ?? 'unknown')]),
-          status: props.loading ? 'loading' : 'success',
-          buyTax: formatTax(props.risk?.buyTax),
-          sellTax: formatTax(props.risk?.sellTax),
-          risks: props.risk?.items.map(toRiskItemView) ?? [],
-        },
+        ...sources.map((source) => ({
+          id: source.id,
+          sourceLabel: sourceLabel(source),
+          level: sourceRiskLevel(source, props.loading && !props.risk),
+          label: sourceRiskLabel(source, props.loading && !props.risk),
+          status: props.loading && !props.risk ? 'loading' as const : source.status,
+          buyTax: formatTax(source.buyTax, source.taxFormat),
+          sellTax: formatTax(source.sellTax, source.taxFormat),
+          totalHolders: source.totalHolders,
+          risks: source.items.map(toRiskItemView),
+          error: source.error,
+        })),
       ]}
       onClose={props.onClose}
       onRefresh={props.onRefresh}

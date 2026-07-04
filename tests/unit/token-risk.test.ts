@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GoPlusClient } from '../../src/ecosystems/evm/domains/risk/goplus';
+import { HoneypotClient } from '../../src/ecosystems/evm/domains/risk/honeypot';
+import {
+  buildHoneypotRiskCacheKey,
+  clearHoneypotRiskCache,
+  getCachedHoneypotRisk,
+  HONEYPOT_RISK_CACHE_TTL_MS,
+  loadCachedHoneypotRisk,
+  setCachedHoneypotRisk,
+} from '../../src/ecosystems/evm/domains/risk/honeypot-cache';
 import {
   buildRiskCacheKey,
   clearRiskCache,
@@ -8,11 +17,16 @@ import {
   RISK_CACHE_TTL_MS,
   setCachedRisk,
 } from '../../src/ecosystems/evm/domains/risk/risk-cache';
-import { summarizeTokenRisk } from '../../src/ecosystems/evm/domains/risk/token-risk';
+import {
+  summarizeHoneypotRiskSource,
+  summarizeTokenRisk,
+  summarizeTokenRiskSources,
+} from '../../src/ecosystems/evm/domains/risk/token-risk';
 
 describe('token risk summary', () => {
   afterEach(() => {
     clearRiskCache();
+    clearHoneypotRiskCache();
   });
 
   it('calls the GoPlus token security endpoint shape', async () => {
@@ -25,6 +39,19 @@ describe('token risk summary', () => {
 
     expect(fetcher).toHaveBeenCalledWith(
       'https://api.gopluslabs.io/api/v1/token_security/56?contract_addresses=0x55d398326f99059ff775485246999027b3197955',
+    );
+  });
+
+  it('calls the Honeypot IsHoneypot endpoint shape', async () => {
+    const fetcher = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ summary: { risk: 'low', riskLevel: 1 } }), { status: 200 }),
+    );
+    const client = new HoneypotClient('https://api.honeypot.is/v2', fetcher);
+
+    await client.getTokenSecurity(56, '0xb28abf9dc21d07aa5896525e7e01be55eca37dd3');
+
+    expect(fetcher).toHaveBeenCalledWith(
+      'https://api.honeypot.is/v2/IsHoneypot?address=0xb28abf9dc21d07aa5896525e7e01be55eca37dd3&forceSimulateLiquidity=true&chainID=56',
     );
   });
 
@@ -68,6 +95,34 @@ describe('token risk summary', () => {
     });
   });
 
+  it('normalizes Honeypot source risk details', () => {
+    const summary = summarizeTokenRiskSources([
+      summarizeHoneypotRiskSource({
+        token: { totalHolders: 123 },
+        summary: { risk: 'honeypot', riskLevel: 100 },
+        simulationSuccess: true,
+        honeypotResult: { isHoneypot: true, honeypotReason: 'TRANSFER_FROM_FAILED' },
+        simulationResult: { buyTax: 5, sellTax: 80, transferTax: 1 },
+        holderAnalysis: { failed: '2', highTaxWallets: '1', siphoned: '0' },
+        contractCode: { openSource: false, rootOpenSource: true, isProxy: true, hasProxyCalls: true },
+      }),
+    ]);
+
+    expect(summary.severity).toBe('critical');
+    expect(summary.flags[0]).toContain('TRANSFER_FROM_FAILED');
+    expect(summary.sources?.[0]).toMatchObject({
+      id: 'honeypot',
+      buyTax: '5',
+      sellTax: '80',
+      totalHolders: '123',
+      taxFormat: 'percent',
+    });
+    expect(summary.sources?.[0].items.find((item) => item.key === 'transferTax')).toMatchObject({
+      value: '1%',
+      status: 'warning',
+    });
+  });
+
   it('reuses cached token risk within the ttl', () => {
     const key = buildRiskCacheKey(56, '0x55d398326f99059ff775485246999027b3197955');
     const payload = { is_honeypot: '0', trust_list: '1' };
@@ -91,5 +146,25 @@ describe('token risk summary', () => {
     expect(first).toEqual({ is_honeypot: '0', trust_list: '1' });
     expect(second).toEqual(first);
     expect(getCachedRisk(key)).toEqual(first);
+  });
+
+  it('reuses cached Honeypot risk within the ttl and shares in-flight requests', async () => {
+    const key = buildHoneypotRiskCacheKey(56, '0x02bcc4c181b83a8c0a342bc003389cbecb4bc54d');
+    const payload = { summary: { risk: 'low', riskLevel: 1 }, honeypotResult: { isHoneypot: false } };
+    const loader = vi.fn(async () => payload);
+
+    setCachedHoneypotRisk(key, payload, 1000);
+
+    expect(getCachedHoneypotRisk(key, 1000 + HONEYPOT_RISK_CACHE_TTL_MS - 1)).toEqual(payload);
+    expect(getCachedHoneypotRisk(key, 1000 + HONEYPOT_RISK_CACHE_TTL_MS + 1)).toBeUndefined();
+
+    const [first, second] = await Promise.all([
+      loadCachedHoneypotRisk(key, loader),
+      loadCachedHoneypotRisk(key, loader),
+    ]);
+
+    expect(loader).toHaveBeenCalledOnce();
+    expect(first).toEqual(payload);
+    expect(second).toEqual(first);
   });
 });

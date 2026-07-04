@@ -1,7 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
-import { summarizeTokenRisk } from '../../src/ecosystems/evm/domains/risk/token-risk';
+import {
+  summarizeHoneypotRiskSource,
+  summarizeTokenRisk,
+  summarizeTokenRiskSources,
+} from '../../src/ecosystems/evm/domains/risk/token-risk';
 import { TokenRiskDialog } from '../../src/ecosystems/evm/components/TokenRiskDialog';
 
 const token: Token = {
@@ -49,5 +53,27 @@ describe('TokenRiskDialog', () => {
 
     expect(screen.getByText('原生币，无 ERC20 合约风险。')).toBeTruthy();
     expect(screen.queryByText('税率')).toBeNull();
+  });
+
+  it('renders Honeypot as a second EVM risk source', () => {
+    const risk = summarizeTokenRiskSources([
+      summarizeTokenRisk({ is_honeypot: '0', is_open_source: '1', buy_tax: '0.03', sell_tax: '0.04' }).sources![0],
+      summarizeHoneypotRiskSource({
+        token: { totalHolders: 123 },
+        summary: { risk: 'high', riskLevel: 70 },
+        simulationSuccess: true,
+        honeypotResult: { isHoneypot: false },
+        simulationResult: { buyTax: 5, sellTax: 8, transferTax: 1 },
+        holderAnalysis: { highTaxWallets: '1' },
+        contractCode: { openSource: true, rootOpenSource: true, isProxy: true, hasProxyCalls: true },
+      }),
+    ]);
+
+    render(<TokenRiskDialog open token={token} risk={risk} onClose={vi.fn()} />);
+
+    expect(screen.getByLabelText('GoPlus').querySelector('img')?.getAttribute('src')).toBe('/assets/risk/goplus.png');
+    expect(screen.getByLabelText('Honeypot').querySelector('img')?.getAttribute('src')).toBe('/assets/risk/honeypot.png');
+    expect(screen.getByText('转账税')).toBeTruthy();
+    expect(screen.getByText('高税钱包')).toBeTruthy();
   });
 });

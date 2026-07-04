@@ -3,6 +3,7 @@ import { getChain } from '../../../config/chains';
 import { getEnv } from '../../../config/env';
 import { calculateUsdValuation, type ValuationResult } from '../../../domains/market/usd-valuation';
 import type { GoPlusClient } from '../../../domains/risk/goplus';
+import type { HoneypotClient } from '../../../domains/risk/honeypot';
 import { t } from '../../../../../shared/i18n';
 import type { FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
@@ -131,6 +132,7 @@ export function SwapPage(props: SwapPageProps) {
   const [autoSlippageTaxDetails, setAutoSlippageTaxDetails] = useState<HandlerTaxResult | null>(null);
   const [handlerTaxLoading, setHandlerTaxLoading] = useState(false);
   const goPlusPromiseRef = useRef<Promise<GoPlusClient>>();
+  const honeypotPromiseRef = useRef<Promise<HoneypotClient>>();
   const getGoPlusClient = useMemo(
     () => async () => {
       goPlusPromiseRef.current ??= import('../../../domains/risk/goplus').then(({ GoPlusClient }) => {
@@ -140,8 +142,27 @@ export function SwapPage(props: SwapPageProps) {
     },
     [],
   );
-  const { risk: tokenInRisk, loading: tokenInRiskLoading } = useTokenRisk({ chainId, token: tokenIn, getClient: getGoPlusClient });
-  const { risk: tokenOutRisk, loading: tokenOutRiskLoading } = useTokenRisk({ chainId, token: tokenOut, getClient: getGoPlusClient });
+  const getHoneypotClient = useMemo(
+    () => async () => {
+      honeypotPromiseRef.current ??= import('../../../domains/risk/honeypot').then(({ HoneypotClient }) => {
+        return new HoneypotClient();
+      });
+      return honeypotPromiseRef.current;
+    },
+    [],
+  );
+  const { risk: tokenInRisk, loading: tokenInRiskLoading } = useTokenRisk({
+    chainId,
+    token: tokenIn,
+    getGoPlusClient,
+    getHoneypotClient,
+  });
+  const { risk: tokenOutRisk, loading: tokenOutRiskLoading } = useTokenRisk({
+    chainId,
+    token: tokenOut,
+    getGoPlusClient,
+    getHoneypotClient,
+  });
   const [error, setError] = useState('');
   const [quoteBlockingMessage, setQuoteBlockingMessage] = useState('');
   const [payBalance, setPayBalance] = useState<string>();

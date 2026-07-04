@@ -2,6 +2,8 @@ import { render, screen, waitFor } from '@testing-library/preact';
 import { useEffect, useState } from 'preact/hooks';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import { buildHoneypotRiskCacheKey, clearHoneypotRiskCache, setCachedHoneypotRisk } from '../../src/ecosystems/evm/domains/risk/honeypot-cache';
+import type { HoneypotClient } from '../../src/ecosystems/evm/domains/risk/honeypot';
 import { buildRiskCacheKey, clearRiskCache, setCachedRisk } from '../../src/ecosystems/evm/domains/risk/risk-cache';
 import type { GoPlusClient } from '../../src/ecosystems/evm/domains/risk/goplus';
 import { useTokenRisk } from '../../src/ecosystems/evm/features/swap/page/use-token-risk';
@@ -32,9 +34,15 @@ const taxedToken: Token = {
 
 function RiskProbe(props: {
   token?: Token;
-  getClient: () => Promise<GoPlusClient>;
+  getGoPlusClient: () => Promise<GoPlusClient>;
+  getHoneypotClient: () => Promise<HoneypotClient>;
 }) {
-  const result = useTokenRisk({ chainId: 56, token: props.token, getClient: props.getClient });
+  const result = useTokenRisk({
+    chainId: 56,
+    token: props.token,
+    getGoPlusClient: props.getGoPlusClient,
+    getHoneypotClient: props.getHoneypotClient,
+  });
   return (
     <div>
       <span data-testid="loading">{String(result.loading)}</span>
@@ -44,10 +52,16 @@ function RiskProbe(props: {
 }
 
 function ReplacedTokenRiskProbe(props: {
-  getClient: () => Promise<GoPlusClient>;
+  getGoPlusClient: () => Promise<GoPlusClient>;
+  getHoneypotClient: () => Promise<HoneypotClient>;
 }) {
   const [token, setToken] = useState<Token>(taxedToken);
-  useTokenRisk({ chainId: 56, token, getClient: props.getClient });
+  useTokenRisk({
+    chainId: 56,
+    token,
+    getGoPlusClient: props.getGoPlusClient,
+    getHoneypotClient: props.getHoneypotClient,
+  });
 
   useEffect(() => {
     setToken({ ...taxedToken });
@@ -59,44 +73,62 @@ function ReplacedTokenRiskProbe(props: {
 describe('useTokenRisk', () => {
   afterEach(() => {
     clearRiskCache();
+    clearHoneypotRiskCache();
   });
 
   it('does not load GoPlus client for common tokens', () => {
-    const getClient = vi.fn<() => Promise<GoPlusClient>>();
+    const getGoPlusClient = vi.fn<() => Promise<GoPlusClient>>();
+    const getHoneypotClient = vi.fn<() => Promise<HoneypotClient>>();
 
-    render(<RiskProbe token={usdt} getClient={getClient} />);
+    render(<RiskProbe token={usdt} getGoPlusClient={getGoPlusClient} getHoneypotClient={getHoneypotClient} />);
 
-    expect(getClient).not.toHaveBeenCalled();
+    expect(getGoPlusClient).not.toHaveBeenCalled();
+    expect(getHoneypotClient).not.toHaveBeenCalled();
     expect(screen.getByTestId('severity').textContent).toBe('none');
   });
 
-  it('does not load GoPlus client for native token', () => {
-    const getClient = vi.fn<() => Promise<GoPlusClient>>();
+  it('does not load risk clients for native token', () => {
+    const getGoPlusClient = vi.fn<() => Promise<GoPlusClient>>();
+    const getHoneypotClient = vi.fn<() => Promise<HoneypotClient>>();
 
-    render(<RiskProbe token={bnb} getClient={getClient} />);
+    render(<RiskProbe token={bnb} getGoPlusClient={getGoPlusClient} getHoneypotClient={getHoneypotClient} />);
 
-    expect(getClient).not.toHaveBeenCalled();
+    expect(getGoPlusClient).not.toHaveBeenCalled();
+    expect(getHoneypotClient).not.toHaveBeenCalled();
   });
 
-  it('does not load GoPlus client when risk cache is hit', async () => {
-    const getClient = vi.fn<() => Promise<GoPlusClient>>();
+  it('does not load risk clients when both risk caches are hit', async () => {
+    const getGoPlusClient = vi.fn<() => Promise<GoPlusClient>>();
+    const getHoneypotClient = vi.fn<() => Promise<HoneypotClient>>();
     setCachedRisk(buildRiskCacheKey(56, taxedToken.address), { is_honeypot: '0', trust_list: '1' });
+    setCachedHoneypotRisk(buildHoneypotRiskCacheKey(56, taxedToken.address), {
+      summary: { risk: 'low', riskLevel: 1 },
+      honeypotResult: { isHoneypot: false },
+    });
 
-    render(<RiskProbe token={taxedToken} getClient={getClient} />);
+    render(<RiskProbe token={taxedToken} getGoPlusClient={getGoPlusClient} getHoneypotClient={getHoneypotClient} />);
 
     await waitFor(() => expect(screen.getByTestId('severity').textContent).toBe('low'));
-    expect(getClient).not.toHaveBeenCalled();
+    expect(getGoPlusClient).not.toHaveBeenCalled();
+    expect(getHoneypotClient).not.toHaveBeenCalled();
   });
 
-  it('loads GoPlus client only for non-common token cache misses', async () => {
+  it('loads both risk clients for non-common token cache misses', async () => {
     const getTokenSecurity = vi.fn(async () => ({ is_honeypot: '1' }));
-    const getClient = vi.fn(async () => ({ getTokenSecurity }) as unknown as GoPlusClient);
+    const getHoneypotTokenSecurity = vi.fn(async () => ({
+      summary: { risk: 'low', riskLevel: 1 },
+      honeypotResult: { isHoneypot: false },
+    }));
+    const getGoPlusClient = vi.fn(async () => ({ getTokenSecurity }) as unknown as GoPlusClient);
+    const getHoneypotClient = vi.fn(async () => ({ getTokenSecurity: getHoneypotTokenSecurity }) as unknown as HoneypotClient);
 
-    render(<RiskProbe token={taxedToken} getClient={getClient} />);
+    render(<RiskProbe token={taxedToken} getGoPlusClient={getGoPlusClient} getHoneypotClient={getHoneypotClient} />);
 
     await waitFor(() => expect(screen.getByTestId('severity').textContent).toBe('critical'));
-    expect(getClient).toHaveBeenCalledOnce();
+    expect(getGoPlusClient).toHaveBeenCalledOnce();
+    expect(getHoneypotClient).toHaveBeenCalledOnce();
     expect(getTokenSecurity).toHaveBeenCalledWith(56, taxedToken.address);
+    expect(getHoneypotTokenSecurity).toHaveBeenCalledWith(56, taxedToken.address);
   });
 
   it('does not duplicate requests when the same token address is replaced before the first request settles', async () => {
@@ -107,11 +139,17 @@ describe('useTokenRisk', () => {
           pending.push(resolve);
         }),
     );
-    const getClient = vi.fn(async () => ({ getTokenSecurity }) as unknown as GoPlusClient);
+    const getHoneypotTokenSecurity = vi.fn(async () => ({
+      summary: { risk: 'low', riskLevel: 1 },
+      honeypotResult: { isHoneypot: false },
+    }));
+    const getGoPlusClient = vi.fn(async () => ({ getTokenSecurity }) as unknown as GoPlusClient);
+    const getHoneypotClient = vi.fn(async () => ({ getTokenSecurity: getHoneypotTokenSecurity }) as unknown as HoneypotClient);
 
-    render(<ReplacedTokenRiskProbe getClient={getClient} />);
+    render(<ReplacedTokenRiskProbe getGoPlusClient={getGoPlusClient} getHoneypotClient={getHoneypotClient} />);
 
     await waitFor(() => expect(getTokenSecurity).toHaveBeenCalledOnce());
+    expect(getHoneypotTokenSecurity).toHaveBeenCalledOnce();
     pending.forEach((resolve) => resolve({ is_honeypot: '0' }));
   });
 });

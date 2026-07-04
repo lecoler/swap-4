@@ -1585,6 +1585,7 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .risk-check-source-badge-goplus,
+.risk-check-source-badge-honeypot,
 .risk-check-source-badge-rugcheck,
 .risk-check-source-badge-jupshield {
   background: transparent;

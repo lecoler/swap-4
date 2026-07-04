@@ -7,6 +7,7 @@ import { Tooltip } from '../Tooltip';
 import { RiskIndicatorView, type SwapRiskLevel } from './RiskIndicatorView';
 
 const GOPLUS_ICON_SRC = '/assets/risk/goplus.png';
+const HONEYPOT_ICON_SRC = '/assets/risk/honeypot.png';
 const RUGCHECK_ICON_SRC = '/assets/risk/rugcheck.jpg';
 const JUPSHIELD_ICON_SRC = '/assets/risk/jupshield.png';
 
@@ -79,6 +80,7 @@ function sourceShortLabel(label: string): string {
 
 function sourceIconSrc(label: string): string | undefined {
   if (/goplus/i.test(label)) return GOPLUS_ICON_SRC;
+  if (/honeypot/i.test(label)) return HONEYPOT_ICON_SRC;
   if (/rugcheck/i.test(label)) return RUGCHECK_ICON_SRC;
   if (/jupshield|jup shield|jupiter/i.test(label)) return JUPSHIELD_ICON_SRC;
   return undefined;
