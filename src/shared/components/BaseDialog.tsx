@@ -21,14 +21,20 @@ interface BaseDialogProps {
 
 export function BaseDialog(props: BaseDialogProps) {
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const initialFocusRef = useRef(props.initialFocusRef);
+  const onCloseRef = useRef(props.onClose);
+  const closeDisabledRef = useRef(props.closeDisabled);
   const closeOnBackdrop = props.closeOnBackdrop ?? true;
+  initialFocusRef.current = props.initialFocusRef;
+  onCloseRef.current = props.onClose;
+  closeDisabledRef.current = props.closeDisabled;
 
   useEffect(() => {
     if (!props.open) return;
     previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const timeout = window.setTimeout(() => props.initialFocusRef?.current?.focus(), 0);
+    const timeout = window.setTimeout(() => initialFocusRef.current?.current?.focus(), 0);
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !props.closeDisabled) props.onClose();
+      if (event.key === 'Escape' && !closeDisabledRef.current) onCloseRef.current();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
@@ -37,7 +43,7 @@ export function BaseDialog(props: BaseDialogProps) {
       // 弹层关闭后把焦点还给触发按钮，键盘用户不会迷失位置。
       previousFocusRef.current?.focus();
     };
-  }, [props.open, props.initialFocusRef, props.onClose, props.closeDisabled]);
+  }, [props.open]);
 
   if (!props.open) return null;
 

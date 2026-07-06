@@ -1,4 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
+import { createRef } from 'preact';
+import { act } from 'preact/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { BaseDialog } from '../../src/shared/components/BaseDialog';
 
@@ -96,5 +98,41 @@ describe('BaseDialog', () => {
     );
 
     expect(screen.getByRole('button', { name: '关闭' })).toBeTruthy();
+  });
+
+  it('does not refocus the initial field on open-dialog rerenders', async () => {
+    vi.useFakeTimers();
+    const focusSpy = vi.spyOn(HTMLInputElement.prototype, 'focus');
+    const searchRef = createRef<HTMLInputElement>();
+    const firstClose = vi.fn();
+    const secondClose = vi.fn();
+
+    const { rerender } = render(
+      <BaseDialog open title="测试弹层" initialFocusRef={searchRef} onClose={firstClose}>
+        <input ref={searchRef} aria-label="搜索" />
+      </BaseDialog>,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(focusSpy).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <BaseDialog open title="测试弹层" initialFocusRef={searchRef} onClose={secondClose}>
+        <input ref={searchRef} aria-label="搜索" />
+      </BaseDialog>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(focusSpy).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(firstClose).not.toHaveBeenCalled();
+    expect(secondClose).toHaveBeenCalledOnce();
+
+    focusSpy.mockRestore();
+    vi.useRealTimers();
   });
 });
