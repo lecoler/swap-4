@@ -14,7 +14,7 @@
 | `assets/index-*.css` | 8.65KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，弹层/Toast/K 线/风险/选择器细节样式拆到 async `dialog-extras` CSS，流动性页面样式仍拆到路由 CSS chunk |
 | `assets/dialog-extras-*.css` | 5.59KB | 弹层、Toast、K 线、风险详情、代币选择器、交易详情和钱包详情样式；只随对应异步 UI chunk 加载，不进入无钱包首屏 |
 | `assets/index-*.js` | 7.93KB | 运行时能力检测、浏览器缩放拦截与应用入口；不支持 `BigInt` 时渲染带品牌 Header 和轻量原生语言选择；仍在建议目标内 |
-| `assets/App-*.js` | 5.90KB | 轻量 App 壳、主题/语言、注入网络探测、全局网络选择配置、NetworkPendingShell、App 状态页 Header、runtime M loading、Solana Shell 加载失败重试态、shared 语言选择、shared 网络选择弹层和生态分发；不静态导入 EVM/Solana 业务 runtime、Solana SDK 或 muskcloud Solana endpoint |
+| `assets/App-*.js` | 5.91KB | 轻量 App 壳、主题/语言、注入网络探测、全局网络选择配置、NetworkPendingShell、App 状态页 Header、runtime M loading、Solana Shell 加载失败重试态、shared 语言选择、shared 网络选择弹层和生态分发；不静态导入 EVM/Solana 业务 runtime、Solana SDK 或 muskcloud Solana endpoint |
 | `assets/EvmShell-*.js` | 6.70KB | EVM 业务壳；确认进入开放 EVM 网络后动态加载，SwapPage 已二级懒加载，语言选择组件已上移 shared |
 | `assets/SwapPage-*.js` | 17.14KB | EVM Swap 页面；进入 EVM swap 路由后由 EvmShell 二级加载，不进入无钱包首屏 |
 | `assets/SolanaShellEntry-*.js` | 8.82KB | Solana runtime 前置入口；只在进入 Solana 网络后加载浏览器端 `Buffer` shim，再继续动态加载真实 SolanaShell，避免 Vite dev externalize Node builtin 导致 UI 打不开 |
@@ -68,7 +68,7 @@
 | `assets/openfour-quote-source-*.js` | 1.73KB | OpenFour 内盘询价，按需加载；只依赖 init / quote ABI |
 | `assets/flap-quote-source-*.js` | 1.57KB | Flap 内盘询价，按需加载；只依赖 init / quote ABI |
 | `assets/quote-registry-runtime-*.js` | 2.12KB | 默认 QuoteSource registry，只有 fallback quote refresh 或提交前 stale preview 刷新需要时按需加载 |
-| `assets/routefi-onchain-quote-source-*.js` | 1.83KB | RouteFi `QuoteEngine` QuoteSource，随 quote registry runtime 按需加载 |
+| `assets/routefi-onchain-quote-source-*.js` | 1.84KB | RouteFi `QuoteEngine` QuoteSource，随 quote registry runtime 按需加载 |
 | `assets/ccip-*.js` | 1.36KB | viem 链上读取辅助 chunk，动态加载 |
 | `assets/pancake-v2-adapter-*.js` | 0.33KB | PancakeSwap V2 adapter 入口，按需加载 |
 | `assets/pancake-v3-adapter-*.js` | 0.34KB | PancakeSwap V3 adapter 入口，按需加载 |
@@ -92,7 +92,7 @@
 | 无钱包首屏下载的 EVM 业务 JS | `0KB` | `0KB` | 0KB，`forbiddenLocal=0` | `.tmp/first-screen-load-latest.json` 不应出现 `EvmShell` / `evm-viem` / `evm-runtime` / `SwapPage` |
 | 无钱包首屏下载的 Solana 业务 JS | `0KB` | `0KB` | 0KB，`forbiddenLocal=0` | `.tmp/first-screen-load-latest.json` 不应出现 `SolanaShellEntry` / `SolanaShell` / `@solana` runtime chunk |
 | `assets/index-*.js` | `<= 8KB gzip` | `<= 10KB gzip` | 7.93KB | `pnpm run build` |
-| `assets/App-*.js` | `<= 6KB gzip` | `<= 8KB gzip` | 5.90KB | `pnpm run build` + `check:first-screen-runtime` |
+| `assets/App-*.js` | `<= 6KB gzip` | `<= 8KB gzip` | 5.91KB | `pnpm run build` + `check:first-screen-runtime` |
 | 初始全局 CSS | `<= 12KB gzip` | `<= 30KB gzip` | 8.65KB | `pnpm run build` |
 | 异步弹层 CSS `dialog-extras-*.css` | 只随异步 UI 加载 | `<= 8KB gzip` | 5.59KB | 不应出现在无钱包首屏资源 Top |
 | EVM 入口 `EvmShell-*.js` | `<= 25KB gzip` | `<= 30KB gzip` | 6.70KB | 只允许进入 EVM 后加载 |
@@ -148,7 +148,7 @@ RPC 明细：
 | --- | ---: | --- |
 | `assets/index-*.css` | 8.65KB | 全局 CSS；弹层细节样式已移入 async `dialog-extras` |
 | `assets/index-*.js` | 7.93KB | 入口 JS，仍在建议目标内 |
-| `assets/App-*.js` | 5.90KB | 轻量 App 壳，不包含生态 runtime |
+| `assets/App-*.js` | 5.91KB | 轻量 App 壳，不包含生态 runtime |
 | `assets/zh-CN-app-*.js` | 3.12KB | idle 后 App/shared 基础语言包请求，不阻塞 FCP |
 | `assets/chains/bnb.png` | 1.16KB | BSC 链图标 |
 | `assets/chains/sol.svg` | 0.42KB | Solana 链图标 |
@@ -161,7 +161,7 @@ RPC 明细：
 
 | 项目 | 目标 | 当前状态 |
 | --- | ---: | --- |
-| 首屏核心 JS | `<= 150KB gzip` | 通过；`index-*.js` 7.93KB gzip、`App-*.js` 5.90KB gzip，资源级首屏 EVM/Solana 业务 JS 为 0KB |
+| 首屏核心 JS | `<= 150KB gzip` | 通过；`index-*.js` 7.93KB gzip、`App-*.js` 5.91KB gzip，资源级首屏 EVM/Solana 业务 JS 为 0KB |
 | 初始 CSS | `<= 30KB gzip` | 通过；`index-*.css` 8.65KB gzip，`dialog-extras` 5.59KB gzip 只随异步 UI 加载 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
 | 完整异步业务页 | `<= 15KB gzip` | `LiquidityPage` 当前 14.51KB gzip，仍通过；`SwapPage` 17.14KB gzip 属于 EVM 进入后的二级业务页，单独按 EVM 预算跟踪；SolanaShell 属于独立生态 runtime，按 Solana 网络动态加载 |

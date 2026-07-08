@@ -1,6 +1,6 @@
 # W RouteFi V1 Pure Onchain Upgrade Plan
 
-**状态：执行中**
+**状态：已执行完成**
 
 **目标：** 按 `docs/archive/reference/routefi-v1-pure-onchain-frontend-handoff-static.html` 将当前 BSC 普通兑换从旧 RouteFi Onchain 合约地址升级到 RouteFi V1 Pure Onchain 新合约，同时同步升级 `contracts/Handler.sol` 中依赖的 RouteFi 地址与协议枚举支持。改动只覆盖 EVM 普通 Swap、RouteFi route 展示、Handler 展示辅助合约和对应文档/测试，不触碰 Solana、流动性 V2/V3、内盘 FourMeme/OpenFour/Flap 交易逻辑。
 
@@ -9,7 +9,18 @@
 ## 当前分支
 
 - 已从 `master` 新建分支：`feat/routefi-v1-upgrade-plan`
-- 当前阶段已开始执行接入方案；前端 RouteFi 地址、Native Bridge 兼容和 Handler 源码已升级，新 Handler 地址待部署后同步到前端配置。
+- 已完成接入方案；前端 RouteFi 地址、Native Bridge 兼容、Handler 源码升级、新 Handler 部署地址同步、文档和自动验证均已完成。
+
+## 执行完成记录
+
+- 新 `QuoteEngine`：`0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0`
+- 新 `SwapExecutor` / approval spender：`0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564`
+- 新 Handler：`0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042`
+- `protocolType=5=NATIVE_BRIDGE` 已在 route label、路径详情、Handler spot 和验证脚本中兼容。
+- `BNB <-> WBNB` direct pair 继续走 `native-wrap`，不切到 RouteFi `SwapExecutor`。
+- 新 Handler BSC runtime 非空，`getTokenPrices([{ kind: RouteFi, token: 默认样本 }])` 返回非 0。
+- 自动验证通过：`validate:handler-price`、Handler 单测、全量单测、生产构建、生产日志扫描、首屏 runtime 边界扫描和 i18n key 检查。
+- Chrome + `pnpm dev --host 127.0.0.1` 验证过 BSC Swap 页面可加载；`BNB -> USDT` 能返回 RouteFi quote / Handler 税率展示，`BNB -> WBNB` 继续显示 native-wrap 直连路径并保持 `Swap` 按钮。
 
 ## 参考依据
 
@@ -57,7 +68,7 @@
 - 普通 Swap 继续由 RouteFi / Handler 负责报价和展示辅助；前端不做多源最优报价竞价。
 - FourMeme / OpenFour / Flap 内盘 source、交易构造和授权 spender 不变。
 - 首屏边界不变：RouteFi ABI、Handler ABI、quote registry、final quote builder 仍保持 runtime / 按需加载，必须继续通过 `pnpm run check:first-screen-runtime`。
-- `Handler.sol` 改动需要重新部署新 Handler 地址；前端不能只改 `QuoteEngine/SwapExecutor` 而继续用旧 Handler。
+- `Handler.sol` 改动需要重新部署新 Handler 地址；本次已同步部署并更新前端 Handler 地址，避免前端新 `QuoteEngine/SwapExecutor` 与旧 Handler 混用。
 
 ## 已确认策略
 

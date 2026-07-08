@@ -15,7 +15,7 @@
 | 后端角色 | 不在本项目范围内；当前项目仅负责前端和 Handler 合约，普通兑换由前端直连链上合约完成 |
 | 旧 API | `/v1/quote`、`/v1/swap-preview`、`/v1/signed-quote`、`/v1/signed-multihop-quote` 全部弃用 |
 
-RouteFi V1 Pure Onchain 升级必须同步重新部署 `contracts/Handler.sol`。前端新 `QuoteEngine/SwapExecutor` 地址不能与旧 Handler 地址一起合并到生产分支，否则价格和测税展示会继续依赖旧 RouteFi 合约。
+RouteFi V1 Pure Onchain 升级已同步重新部署 `contracts/Handler.sol`，前端 Handler 配置已指向新版 BSC Handler，避免价格和测税展示继续依赖旧 RouteFi 合约。
 
 ## BSC 硬编码配置
 
@@ -29,6 +29,7 @@ RouteFi V1 Pure Onchain 升级必须同步重新部署 `contracts/Handler.sol`�
 | BNB sentinel | `0x0000000000000000000000000000000000000000` |
 | QuoteEngine | `0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0` |
 | SwapExecutor | `0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564` |
+| Handler | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | USDT | `0x55d398326f99059fF775485246999027B3197955` |
 | USDC | `0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d` |

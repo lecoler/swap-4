@@ -18,9 +18,9 @@
 
 | 项目 | 值 |
 | --- | --- |
-| Handler 地址 | `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1`（旧 RouteFi 合约依赖；RouteFi V1 Pure Onchain 新 Handler 待部署） |
-| 验证时间 | `2026-06-24` |
-| 验证结果 | 地址 EIP-55 checksum 匹配，BSC runtime 非空，本地 `0.8.34 + viaIR + optimizer runs=200` 编译产物剥离 solc metadata 后与链上 runtime 一致 |
+| Handler 地址 | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` |
+| 验证时间 | `2026-07-08` |
+| 验证结果 | 地址 EIP-55 checksum 匹配，BSC runtime 非空且为 `14464` bytes；`validate-routefi-price-handler.mjs` 使用该地址可读到非 0 RouteFi USD X18 参考价 |
 | 验证时余额 | `0 BNB` |
 
 ## 当前源码部署常量
@@ -38,7 +38,7 @@
 | Flap | `0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0` |
 | 预充值测税样本额 | `0.001 BNB` |
 
-RouteFi V1 Pure Onchain 升级后必须重新部署 Handler，并用新部署地址更新 `src/ecosystems/evm/domains/handler/handler-config.ts`。在新 Handler 地址确认前，不应把前端新 `QuoteEngine/SwapExecutor` 地址合并到生产分支。
+RouteFi V1 Pure Onchain 升级已同步部署新版 Handler，并已用新部署地址更新 `src/ecosystems/evm/domains/handler/handler-config.ts`。
 
 ## 编译和验证
 
@@ -77,14 +77,15 @@ BNB 样本资金来源：
 
 ## 方法实测记录
 
-2026-07-08 使用 RouteFi V1 Pure Onchain 新地址对当前源码做过本地编译和 BSC `eth_call` / state override 验证，尚未部署新 Handler：
+2026-07-08 使用 RouteFi V1 Pure Onchain 新地址对当前源码和 BSC 主网 Handler `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` 做过本地编译、BSC `eth_call` / state override 和已部署地址验证：
 
 - `0.8.34 + viaIR + optimizer runs=200` 编译通过，runtime 非空。
 - 验证脚本 native bridge 向量通过：`ZERO_ADDRESS <-> WBNB` 返回 `1e18`，非 native bridge token 对返回 0。
 - 默认样本 route 返回两段 `protocolType=1`，未出现 `protocolType=3 CUSTOM_ROUTER`。
 - state override 执行 `getTokenPrices([{ RouteFi, WBNB }, { RouteFi, 默认样本 }])` 均返回非 0。
+- 已部署 Handler 执行 `getTokenPrices([{ RouteFi, 默认样本 }])` 返回非 0 USD X18 参考价。
 
-2026-06-24 对 BSC 主网 Handler `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1` 做过一次方法级 `eth_call` 验证：
+2026-06-24 对旧 BSC 主网 Handler `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1` 做过一次方法级 `eth_call` 验证：
 
 - `detectTokenPoolTypes` 对 FourMeme、OpenFour、Flap、普通 RouteFi 和测税样本 token 的返回分别为 `1 / 2 / 3 / 0 / 0`，符合当前枚举约定。
 - `getTokenPrices` 对上述 5 个样本均返回非 0 USD X18 参考价。

@@ -6,7 +6,6 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-07-08-w-routefi-v1-pure-onchain-upgrade.md` | 执行中 | RouteFi V1 Pure Onchain 新合约前端接入与 `contracts/Handler.sol` 同步升级方案；BSC `QuoteEngine` / `SwapExecutor` / approval spender 和 `protocolType=5` Native Bridge 已接入，新 Handler 地址待部署后同步。 |
 | `2026-06-30-w-homepage-seo-baseline.md` | 待域名确认后执行 | MuskSwap 首页 SEO 基础接入；只做英文单版本、官网根路径 canonical、首页-only sitemap、robots 和品牌级结构化数据，不做页面级 SEO 或 i18n SEO。 |
 | `2026-06-30-w-json-token-list.md` | 待执行 | 项目自有 JSON token list 接入；只接受当前 `Token` 模型字段，使用 manifest + hash payload + `w.tokenList.*` 缓存，打开代币选择器或流动性路由后按需刷新，不影响首屏。 |
 
@@ -14,6 +13,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `archive/completed/2026-07-08-w-routefi-v1-pure-onchain-upgrade.md` | 已执行完成 | RouteFi V1 Pure Onchain 新合约前端接入与 `contracts/Handler.sol` 同步升级已完成；BSC `QuoteEngine` / `SwapExecutor` / approval spender、`protocolType=5` Native Bridge 和新版 Handler `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` 已接入并验证。 |
 | `archive/completed/2026-07-03-w-first-screen-resource-boundary-and-ecosystem-loading.md` | 已执行完成 | 首屏资源级边界已覆盖 `dist/index.html`、入口 chunk、App chunk 和 Playwright 本地资源请求；`onlyExplicitManualChunks` 与 EVM vendor 拆分已移除无钱包首屏 `evm-viem` / `evm-runtime` preload，`forbiddenLocal=0`；EVM/Solana 入口体积预算已记录到 `docs/performance-budget.md`。 |
 | `archive/completed/2026-07-03-w-solana-wallet-compatibility.md` | 已执行完成 | Solana 钱包兼容扩展已覆盖 3.0 支持的 Solflare、Phantom、TokenPocket、Trust Wallet、Coinbase Wallet、Bitget，并保留 4.0 的 Backpack 和 generic injected；最新官方 provider 依据、logo 来源和 Wallet Standard 兼容口径见 `docs/solana-wallet-provider-compatibility.md`。 |
 | `archive/completed/2026-07-01-w-solana-swap-integration.md` | 已执行完成 | Solana Swap v1 已接入真实 SolanaShell；Solana 钱包、代币选择、余额、muskcloud quote/swap、SOL/wSOL wrap/unwrap、RugCheck 风险检测（`tokenSolanaSecurity2` 仅作为 RugCheck fallback）、GeckoTerminal K 线、交易通知和历史记录已落地；EVM/BSC Swap 相关 UI 抽到 shared view 并由 EVM/Solana adapter 复用，首屏 App chunk 仍不包含 Solana SDK 与 Solana endpoint。 |

@@ -33,11 +33,11 @@
 | --- | --- | --- |
 | `QuoteEngine` | `0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0` | 询价，只能用 static call |
 | `SwapExecutor` | `0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564` | 用户钱包提交 swap |
-| `Handler` | `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1` | 旧 RouteFi 依赖地址；RouteFi V1 Pure Onchain 新 Handler 待部署后必须替换 |
+| `Handler` | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` | RouteFi V1 Pure Onchain 同步部署的 BSC Handler |
 
 前端不要硬编码或暴露 Registry、Adapter、QuoteModule、owner、keeper 或私钥。读取型 RPC 的普通 HTTP/WSS URL 节点和 NodeReal key 统一在 `src/config/node.ts` 按 `chainId` 管理；每个 NodeReal key 单独声明支持的 `http` / `wss` transport，其中 `http` 表示 HTTPS JSON-RPC endpoint，钱包交易仍走用户钱包 provider。
 
-RouteFi V1 Pure Onchain 升级必须同步重新部署 `contracts/Handler.sol`。新 Handler 地址未更新到 `src/ecosystems/evm/domains/handler/handler-config.ts` 前，不应把新 `QuoteEngine/SwapExecutor` 前端配置合并到生产分支。
+RouteFi V1 Pure Onchain 升级已同步重新部署 `contracts/Handler.sol`，并已将新 Handler 地址更新到 `src/ecosystems/evm/domains/handler/handler-config.ts`。
 
 ## 已弃用：RouteFi Java API 询价方案
 
