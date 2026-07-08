@@ -4,6 +4,7 @@ import type { WalletState } from './wallet-types';
 import { submitAtomicBatchIfAvailable } from './tx-batch';
 import { applyGasOverridesToTx, type GasSpeedOverrides } from './gas-overrides';
 import { createPublicReadClient } from '../rpc/public-read-client';
+import { normalizeEvmTxHash } from './tx-hash';
 
 interface SubmitTxOptions {
   gasOverrides?: GasSpeedOverrides;
@@ -39,7 +40,7 @@ async function sendTxPayload(state: WalletState, tx: TxPayload, options: SubmitT
   } else if (gasPrice) {
     request.gasPrice = gasPrice;
   }
-  return client.sendTransaction(request as Parameters<typeof client.sendTransaction>[0]);
+  return normalizeEvmTxHash(await client.sendTransaction(request as Parameters<typeof client.sendTransaction>[0]));
 }
 
 export async function submitApproveTx(

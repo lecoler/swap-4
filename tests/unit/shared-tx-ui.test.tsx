@@ -79,6 +79,47 @@ describe('shared tx UI', () => {
     expect(screen.getByText('用户已取消')).toBeTruthy();
   });
 
+  it('normalizes wrapped transaction ids before compacting and copying', () => {
+    const txHash = `0x${'b'.repeat(64)}`;
+
+    render(
+      <TxToastView
+        notifications={[
+          {
+            id: 'wrapped_tx',
+            status: 'submitted',
+            title: 'Submitted',
+            txId: { hash: txHash } as unknown as string,
+            explorerUrl: `https://bscscan.com/tx/${txHash}`,
+          },
+        ]}
+        onDismiss={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(`${txHash.slice(0, 6)}...${txHash.slice(-8)}`)).toBeTruthy();
+    expect(screen.getByRole('button', { name: '复制交易哈希' }).getAttribute('data-copied')).toBe('false');
+  });
+
+  it('does not crash when a transaction toast receives an invalid tx id value', () => {
+    render(
+      <TxToastView
+        notifications={[
+          {
+            id: 'invalid_tx',
+            status: 'submitted',
+            title: 'Submitted',
+            txId: { value: 'not-a-runtime-tx-id' } as unknown as string,
+          },
+        ]}
+        onDismiss={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('region', { name: '链上交易提示' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '复制交易哈希' })).toBeNull();
+  });
+
   it('renders Solana history records with generic tx ids and explorer links', () => {
     const onClear = vi.fn();
     render(

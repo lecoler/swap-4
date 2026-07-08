@@ -48,6 +48,23 @@ describe('liquidity transactions', () => {
     expect(sent[0]).not.toHaveProperty('maxPriorityFeePerGas');
   });
 
+  it('normalizes liquidity wallet transaction results that wrap the hash in an object', async () => {
+    const provider: Eip1193Provider = {
+      request: async <T = unknown>({ method }: { method: string }) => {
+        if (method === 'eth_chainId') return '0x38' as T;
+        if (method === 'eth_sendTransaction') return { transactionHash: `0x${'c'.repeat(64)}` } as T;
+        return null as T;
+      },
+    };
+    const tx: LiquidityTxPlan = {
+      to: '0x3333333333333333333333333333333333333333',
+      data: '0xabcd',
+      description: 'add liquidity',
+    };
+
+    await expect(submitLiquidityTx(walletWithProvider(provider), tx)).resolves.toBe(`0x${'c'.repeat(64)}`);
+  });
+
   it('passes gas overrides through the approval wrapper when no approvals are needed', async () => {
     const sent: unknown[] = [];
     const provider: Eip1193Provider = {

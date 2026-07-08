@@ -1,7 +1,7 @@
 import { t } from '../i18n';
 import { CopyIconButton } from './CopyIconButton';
 import { ExplorerIcon } from './ExplorerIcon';
-import { compactTxId } from '../tx/format';
+import { compactTxId, normalizeTxId } from '../tx/format';
 import type { TxNotificationView, TxViewStatus } from '../tx/types';
 import '../../styles/dialog-extras.css';
 
@@ -23,7 +23,8 @@ export function TxToastView(props: TxToastViewProps) {
   return (
     <section class="tx-toast-region" aria-label={t('On-chain transaction notifications')} aria-live="polite">
       {props.notifications.map((notification) => {
-        const txIdLabel = notification.txIdLabel ?? (notification.txId ? compactTxId(notification.txId) : undefined);
+        const txId = normalizeTxId(notification.txId);
+        const txIdLabel = notification.txIdLabel ?? (txId ? compactTxId(txId) : undefined);
         const statusLabel = t(statusKey[notification.status]);
         const showTitle = notification.title.trim() && notification.title.trim() !== statusLabel;
         const showChain = Boolean(notification.chainLabel || notification.chainIconSrc);
@@ -50,7 +51,7 @@ export function TxToastView(props: TxToastViewProps) {
             </div>
             {showTitle ? <strong class="tx-toast-title">{notification.title}</strong> : null}
             {notification.description ? <p class="tx-toast-description">{notification.description}</p> : null}
-            {notification.txId ? (
+            {txId ? (
               <div class="tx-toast-hash">
                 {notification.explorerUrl ? (
                   <a
@@ -70,7 +71,7 @@ export function TxToastView(props: TxToastViewProps) {
                 ) : (
                   <span>{txIdLabel}</span>
                 )}
-                <CopyIconButton value={notification.txId} ariaLabel={t('Copy transaction hash')} />
+                <CopyIconButton value={txId} ariaLabel={t('Copy transaction hash')} />
               </div>
             ) : null}
           </article>

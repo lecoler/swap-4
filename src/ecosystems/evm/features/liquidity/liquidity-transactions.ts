@@ -3,6 +3,7 @@ import { createSelectedWalletClient } from '../../domains/wallet/wallet-client';
 import { applyGasOverridesToTx, type GasSpeedOverrides } from '../../domains/wallet/gas-overrides';
 import type { WalletState } from '../../domains/wallet/wallet-types';
 import { createPublicReadClient } from '../../domains/rpc/public-read-client';
+import { normalizeEvmTxHash } from '../../domains/wallet/tx-hash';
 import type { LiquidityTxPlan } from './types';
 
 export type LiquidityApprovalRequest = LiquidityErc20ApprovalRequest;
@@ -47,7 +48,7 @@ export async function submitLiquidityTx(
   } else if (gasPrice) {
     request.gasPrice = gasPrice;
   }
-  return client.sendTransaction(request as Parameters<typeof client.sendTransaction>[0]);
+  return normalizeEvmTxHash(await client.sendTransaction(request as Parameters<typeof client.sendTransaction>[0]));
 }
 
 async function submitLiquidityTxAndWait(

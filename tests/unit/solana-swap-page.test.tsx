@@ -9,7 +9,7 @@ import {
   writeSolanaCustomTokens,
 } from '../../src/ecosystems/solana/domains/tokens';
 import { clearSolanaPriceCache } from '../../src/ecosystems/solana/domains/price';
-import { USDT_MINT, WSOL_MINT } from '../../src/ecosystems/solana/domains/config';
+import { SOLANA_QUOTE_URL, USDT_MINT, WSOL_MINT } from '../../src/ecosystems/solana/domains/config';
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
 import type { SolanaToken } from '../../src/ecosystems/solana/domains/types';
 
@@ -256,7 +256,7 @@ describe('SolanaSwapPage', () => {
         resolveRefresh = () => resolve(new Response(JSON.stringify(quoteResponse('151000000'))));
       });
     });
-    const quoteCalls = () => fetcher.mock.calls.filter(([input]) => !String(input).includes('/price/v3'));
+    const quoteCalls = () => fetcher.mock.calls.filter(([input]) => String(input).startsWith(SOLANA_QUOTE_URL));
     vi.stubGlobal('fetch', fetcher);
     renderSolanaSwapPage();
 

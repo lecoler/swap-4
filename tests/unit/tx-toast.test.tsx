@@ -34,4 +34,23 @@ describe('TxToast', () => {
     fireEvent.click(screen.getByRole('button', { name: '关闭交易提示' }));
     await waitFor(() => expect(screen.queryByRole('region', { name: '链上交易提示' })).toBeNull());
   });
+
+  it('normalizes wrapped transaction hashes before building explorer links', async () => {
+    const txHash = `0x${'c'.repeat(64)}` as const;
+    render(<TxToast />);
+
+    await act(async () => {
+      notifyTxSubmitted({
+        id: 'tx_wrapped',
+        chainId: 56,
+        title: 'Swap Transaction',
+        txHash: { hash: txHash } as unknown as `0x${string}`,
+      });
+    });
+
+    expect(await screen.findByText(`${txHash.slice(0, 6)}...${txHash.slice(-8)}`)).toBeTruthy();
+    expect(screen.getByRole('link', { name: '在区块浏览器查看交易' }).getAttribute('href')).toBe(
+      `https://bscscan.com/tx/${txHash}`,
+    );
+  });
 });

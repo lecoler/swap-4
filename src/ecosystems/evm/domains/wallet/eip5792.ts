@@ -1,6 +1,7 @@
 import { chainIdToHex } from '../../config/chains';
 import type { TxPayload } from '../routefi/types';
 import type { WalletState } from './wallet-types';
+import { extractEvmTxHash } from './tx-hash';
 
 interface SendCallsResult {
   id: string;
@@ -73,7 +74,7 @@ function sleep(ms: number): Promise<void> {
 function latestTransactionHash(receipts: CallsStatusResult['receipts']): `0x${string}` | undefined {
   if (!receipts) return undefined;
   for (let index = receipts.length - 1; index >= 0; index -= 1) {
-    const txHash = receipts[index]?.transactionHash;
+    const txHash = extractEvmTxHash(receipts[index]?.transactionHash);
     if (txHash) return txHash;
   }
   return undefined;

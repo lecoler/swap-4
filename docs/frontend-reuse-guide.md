@@ -61,7 +61,7 @@
 
 - `src/shared/components/AppHeaderView.tsx`、`WalletDialogView.tsx`、`WalletDetailsDialogView.tsx`、`TxToastView.tsx`、`TradeHistoryDialogView.tsx` 提供链无关壳层、钱包和交易展示。
 - `src/shared/components/swap/**` 提供链无关 Swap 展示层：`SwapPanelView`、`TokenAmountField`、`TokenSelectorDialogView`、`ManageTokensDialogView`、`SwapSettingsDialogView`、`SwapTradeDetailsView`、`RiskIndicatorView`、`TokenRiskComparisonDialogView`、`SwapChartDialogView`。
-- `src/shared/tx/**` 使用 `txId` / `explorerUrl` 表达交易标识，不要求 EVM `0x` hash；区块浏览器图标通过可选 `explorerIconSrc` 传入，链图标继续使用 `chainIconSrc`，不要把浏览器 logo 当作链徽使用。
+- `src/shared/tx/**` 使用 `txId` / `explorerUrl` 表达交易标识，不要求 EVM `0x` hash；shared 交易展示在 compact/copy 前统一通过 `normalizeTxId()` 兼容 `{ hash }`、`{ transactionHash }`、`{ txHash }`、`{ signature }` 等钱包返回形态，无法归一的值不展示为可复制交易 ID；区块浏览器图标通过可选 `explorerIconSrc` 传入，链图标继续使用 `chainIconSrc`，不要把浏览器 logo 当作链徽使用。
 - `src/shared/market/**` 只放 K 线窗口、点位、价格格式化和 chart state 等链无关模型。
 - EVM adapter 把 BSC/EVM `Token`、quote、GoPlus / Honeypot 风险、Handler tax、BscScan hash、RouteFi route 等映射为 shared view model。
 - Solana adapter 把 Solana mint、signature、muskcloud quote/swap、Jupiter Price v3 USD 估值、RugCheck（`tokenSolanaSecurity2` 仅作为 RugCheck 请求失败时的同源 fallback）、GoPlus、JupShield、Solscan、GeckoTerminal Solana pool/OHLCV 等映射为 shared view model；自动滑点只透传 muskcloud/Jupiter 风格 `dynamicSlippage=true`，不复用 EVM Handler 测税推导；Solana 常用代币固定为 `SOL / WSOL / USDT / USDC`，常用代币必须跳过 RugCheck / GoPlus / JupShield 外部风险检测。
@@ -271,7 +271,7 @@
 | `getStoredGasSavingBatchEnabled`、`storeGasSavingBatchEnabled` | `src/ecosystems/evm/domains/wallet/batch-settings.ts` | 全局“节省 Gas”批量交易偏好，默认关闭并持久化 | `SwapPage`、`LiquidityPage` |
 | `useBatchSettings` | `src/ecosystems/evm/domains/wallet/use-batch-settings.ts` | 检测当前钱包 atomic batch 能力，并维护“节省 Gas”开关可用态和有效值 | `SwapPage`、`LiquidityPage` |
 | `resolveGasSpeedOverrides`、`applyGasOverridesToTx` | `src/ecosystems/evm/domains/wallet/gas-overrides.ts` | 将交易速度选择转换为交易 gas 参数，并清理冲突 fee 字段 | `SwapPage`、`LiquidityPage`、交易工具 |
-| `submitApproveTx`、`submitSwapTx`、`submitBatchedFinalQuote` | `src/ecosystems/evm/domains/wallet/transactions.ts` | 普通兑换授权、提交和 EIP-5792 批量交易，支持 gas overrides；批量路径由“节省 Gas”开关控制 | `SwapPage` |
+| `submitApproveTx`、`submitSwapTx`、`submitBatchedFinalQuote` | `src/ecosystems/evm/domains/wallet/transactions.ts`、`src/ecosystems/evm/domains/wallet/tx-hash.ts` | 普通兑换授权、提交和 EIP-5792 批量交易，支持 gas overrides；钱包返回的交易结果必须先通过 `normalizeEvmTxHash()` 收敛为标准 `0x` hash，兼容少数钱包返回 `{ hash }` / `{ transactionHash }` 的形态；批量路径由“节省 Gas”开关控制 | `SwapPage` |
 | `getWrappedNative`、`getNativeWrapPair` | `src/ecosystems/evm/domains/tokens/wrapped-native.ts` | 按链级 `wrappedNative` 配置识别 `native <-> wrappedNative`，不按 symbol 猜测 BNB/WBNB 或 ETH/WETH | `NativeWrapQuoteSource`、`SwapPage` |
 | `NativeWrapQuoteSource` | `src/ecosystems/evm/domains/quotes/native-wrap/native-wrap-quote-source.ts` | 原生主币与 wrapped native 直接互转的 1:1 本地报价源，优先级高于 RouteFi / 内盘，不展示 DEX 协议路径 | `SwapPage` 的默认 `QuoteSource` registry |
 | `buildNativeWrapFinalQuote` | `src/ecosystems/evm/domains/quotes/native-wrap/native-wrap-final-quote.ts` | 构造标准 WETH9 `deposit()` / `withdraw(uint256)` 单笔交易，不需要 approve，不进入 `SwapExecutor`；提交时按需动态加载 | `SwapPage` |

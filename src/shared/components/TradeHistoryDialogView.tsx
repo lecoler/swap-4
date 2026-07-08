@@ -2,7 +2,7 @@ import { t } from '../i18n';
 import { BaseDialog } from './BaseDialog';
 import { CopyIconButton } from './CopyIconButton';
 import { ExplorerIcon } from './ExplorerIcon';
-import { compactTxId, formatTradeTime } from '../tx/format';
+import { compactTxId, formatTradeTime, normalizeTxId } from '../tx/format';
 import type { TradeHistoryRecordView, TradeHistoryViewStatus } from '../tx/types';
 import '../../styles/dialog-extras.css';
 
@@ -47,7 +47,8 @@ export function TradeHistoryDialogView(props: TradeHistoryDialogViewProps) {
       {props.records.length ? (
         <div class="trade-history-list">
           {props.records.map((record) => {
-            const txIdLabel = record.txIdLabel ?? (record.txId ? compactTxId(record.txId) : undefined);
+            const txId = normalizeTxId(record.txId);
+            const txIdLabel = record.txIdLabel ?? (txId ? compactTxId(txId) : undefined);
             return (
               <article class="trade-history-row" key={record.id}>
                 <div class="trade-history-row-head">
@@ -75,7 +76,7 @@ export function TradeHistoryDialogView(props: TradeHistoryDialogViewProps) {
                     {record.routeContent ?? record.routeLabel ?? record.title ?? t('RouteFi')}
                   </span>
                 </div>
-                {record.txId ? (
+                {txId ? (
                   <div class="trade-history-hash">
                     {record.explorerUrl ? (
                       <a
@@ -95,7 +96,7 @@ export function TradeHistoryDialogView(props: TradeHistoryDialogViewProps) {
                     ) : (
                       <span>{txIdLabel}</span>
                     )}
-                    <CopyIconButton value={record.txId} ariaLabel={t('Copy transaction hash')} />
+                    <CopyIconButton value={txId} ariaLabel={t('Copy transaction hash')} />
                   </div>
                 ) : null}
               </article>

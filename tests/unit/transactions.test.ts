@@ -78,6 +78,34 @@ describe('wallet transactions', () => {
     expect(sent).toHaveLength(2);
   });
 
+  it('normalizes wallet transaction results that wrap the hash in an object', async () => {
+    const provider: Eip1193Provider = {
+      request: async <T = unknown>({ method }: { method: string }) => {
+        if (method === 'eth_chainId') return '0x38' as T;
+        if (method === 'eth_sendTransaction') {
+          return { hash: `0x${'c'.repeat(64)}` } as T;
+        }
+        return null as T;
+      },
+    };
+    const wallet: WalletState = {
+      provider,
+      walletId: 'metamask',
+      account: '0x1111111111111111111111111111111111111111',
+      chainId: 56,
+    };
+    const quote: FinalQuote = {
+      finalQuoteId: 'fq',
+      needApprove: false,
+      swapTx: {
+        to: '0x3333333333333333333333333333333333333333',
+        data: '0x5678',
+      },
+    };
+
+    await expect(submitSwapTx(wallet, quote)).resolves.toBe(`0x${'c'.repeat(64)}`);
+  });
+
   it('applies gas overrides to approve and swap transactions', async () => {
     const sent: unknown[] = [];
     const provider: Eip1193Provider = {

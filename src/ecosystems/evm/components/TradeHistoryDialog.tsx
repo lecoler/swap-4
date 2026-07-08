@@ -1,6 +1,7 @@
 import { getChainAsset } from '../assets/asset-manifest';
 import { getBlockExplorerTxUrl, getChain } from '../config/chains';
 import type { TradeRecord } from '../domains/history/trade-history';
+import { extractEvmTxHash } from '../domains/wallet/tx-hash';
 import { TradeHistoryDialogView } from '../../../shared/components/TradeHistoryDialogView';
 import { DexProtocolIconGroup } from './DexProtocolIcon';
 
@@ -19,6 +20,7 @@ export function TradeHistoryDialog(props: TradeHistoryDialogProps) {
         const chain = getChain(record.chainId);
         const chainAsset = getChainAsset(record.chainId);
         const routeLabel = record.routeLabel ?? record.title;
+        const txHash = extractEvmTxHash(record.txHash);
         return {
           id: record.id,
           status: record.status,
@@ -33,8 +35,8 @@ export function TradeHistoryDialog(props: TradeHistoryDialogProps) {
           routeContent: routeLabel ? <DexProtocolIconGroup label={routeLabel} /> : undefined,
           chainLabel: chain.name,
           chainIconSrc: chainAsset.src,
-          txId: record.txHash,
-          explorerUrl: record.txHash ? getBlockExplorerTxUrl(record.chainId, record.txHash) : undefined,
+          txId: txHash,
+          explorerUrl: txHash ? getBlockExplorerTxUrl(record.chainId, txHash) : undefined,
         };
       })}
       onClose={props.onClose}
