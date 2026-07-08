@@ -47,6 +47,10 @@ describe('liquidity adapter registry', () => {
     await expect(loadLiquidityAdapter('uniswap-v3', 56)).resolves.toMatchObject({ dexType: 'uniswap-v3' });
   });
 
+  it('loads default FSTSwap V2 adapter', async () => {
+    await expect(loadLiquidityAdapter('fstswap-v2', 56)).resolves.toMatchObject({ dexType: 'fstswap-v2' });
+  });
+
   it('throws when an adapter is not registered', async () => {
     unregisterLiquidityAdapter('pancake-v3');
 

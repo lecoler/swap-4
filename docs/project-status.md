@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-07-04
+更新时间：2026-07-08
 
 ## 当前定位
 
@@ -46,8 +46,8 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 开发调试日志 | 已实现开发环境事件日志系统；通过 Vite `define` 注入 `__DEV_EVENT_LOG__`，业务日志调用点使用编译期分支包裹，开发环境默认输出全部 dev event，不支持运行时按 scope 过滤；当前覆盖 `timer`、`swap-refresh`、`multicall`、`value-multicall`、`rpc-selection`、`handler-tax`、`handler-price`、`quote` 等 scope；`check:prod-logs` 已串入 `pnpm run check`，确认 `[w-debug:`、`logDevEvent`、`console.debug` 等调试标记不进入包 |
 | 首屏性能 | 当前 `App-*.js` 为 18.60KB min / 5.87KB gzip，入口 `index-*.js` 为 18.96KB min / 7.93KB gzip，`index-*.css` 为 41.94KB min / 8.65KB gzip，弹层/Toast/K 线/风险/选择器等细节样式拆到 async `dialog-extras-*.css` 5.59KB gzip，流动性专属 CSS 已拆成 `/liquidity` 路由 chunk；EVM/Solana runtime、Solana SDK、muskcloud Solana endpoint、Jupiter Price v3、Solana 风险 runtime、交易历史读写、交易后刷新、Handler / 内盘 ABI、GoPlus / Honeypot 风险客户端、默认 QuoteSource registry 已 runtime 化，`check:first-screen-runtime --strict` 与 `check:prod-logs` 已接入 `pnpm run check`，发布/合并前使用 `pnpm run check:full` 追加 Playwright E2E；Vite/Rollup 手动分块已通过 `onlyExplicitManualChunks` 和 EVM vendor 拆分修复，EVM/Solana 业务 JS 在无钱包首屏实际下载量为 0KB，`forbiddenLocal=0`；`EvmShell` 6.70KB gzip、`SwapPage` 17.14KB gzip、`evm-viem` 70.55KB gzip、`evm-crypto` 19.15KB gzip、`SolanaShellEntry` 8.82KB gzip、`SolanaShell` 71.32KB gzip；语言包已按 `app/evm/solana/liquidity` 模块拆分，首屏 idle 后只加载约 3.12KB gzip 的 app 语言包；首屏关键图片为 2.20KB encoded，Solana 链图标使用 `assets/chains/sol.svg`；最新首屏测量 desktop FCP 132ms、mobile FCP 76ms，500ms 内 BSC RPC 为 0；SolanaShell 已低于 75KB 建议目标，EVM vendor 当前低于 90KB 硬上限且不建议硬拆；预算见 `docs/performance-budget.md` |
 | 兼容性 | 已实现 BigInt 等运行时能力检测，不支持 Web3 必需能力的浏览器显示带品牌 Header 和语言入口的升级提示；入口 HTML 和 `browser-zoom` guard 锁定页面缩放，所有 JSX `<input>` 显式关闭浏览器输入历史/自动补全 |
-| 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择，以及 V2/V3 添加与管理基础流程；V2/V3 池信息、V2 用户仓位、V3 显式 position 和 V3 owner scan 已改为 direct aggregate3 read plan，减少进入流动性页后的独立 `eth_call` 次数；页面编排已拆出表单状态、V3 range state、链上动作 handlers 和 `ManageLiquidityPanel`；V4 / Pancake Infinity 流动性管理已废弃并移除，不再保留配置、adapter、Bin 自动发现或 V4 仓位扫描代码；添加 tab 的表单和 V3 自动金额/TickMath 计算继续二级按需加载，撤出/领取操作卡在查到可管理仓位后再加载，避免拖慢流动性页首个 chunk；V3 添加流动性已改为简化流程，提供 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口；右侧为 `输入金额` 区，价格可靠时显示带 `$` 前缀的总投入金额自动拆分，无可靠价格时隐藏总投入金额模块并保留双币数量输入；已有 V3 仓位支持在管理 tab 点击“继续添加流动性”，进入添加 tab 的 `新建仓位 / 追加已有仓位` 模式，追加模式锁定 NFT 的 token pair、fee 与 tick 区间并调用 `increaseLiquidity`；新池顶部展示“该 V3 池还未创建。”短提示，初始价格支持无边框“汇率分母”图标切换显示方向，“使用市价”按钮与 `初始价格` 子标题两端对齐，未输入初始价格时全部范围入口不可点；链上操作成功后会刷新池子、仓位和余额 |
-| 流动性 DEX | 当前 UI 仅展示 Pancake/Uniswap V2、V3；V4 / Pancake Infinity 流动性管理已明确放弃，后续不新增相关 adapter/config/UI/test，除非有新的独立计划推翻该决策 |
+| 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择，以及 V2/V3 添加与管理基础流程；当前 BSC 流动性配置包含 Pancake V2/V3、FST V2、Uniswap V2/V3；V2/V3 池信息、V2 用户仓位、V3 显式 position 和 V3 owner scan 已改为 direct aggregate3 read plan，减少进入流动性页后的独立 `eth_call` 次数；页面编排已拆出表单状态、V3 range state、链上动作 handlers 和 `ManageLiquidityPanel`；V4 / Pancake Infinity 流动性管理已废弃并移除，不再保留配置、adapter、Bin 自动发现或 V4 仓位扫描代码；添加 tab 的表单和 V3 自动金额/TickMath 计算继续二级按需加载，撤出/领取操作卡在查到可管理仓位后再加载，避免拖慢流动性页首个 chunk；V3 添加流动性已改为简化流程，提供 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口；右侧为 `输入金额` 区，价格可靠时显示带 `$` 前缀的总投入金额自动拆分，无可靠价格时隐藏总投入金额模块并保留双币数量输入；已有 V3 仓位支持在管理 tab 点击“继续添加流动性”，进入添加 tab 的 `新建仓位 / 追加已有仓位` 模式，追加模式锁定 NFT 的 token pair、fee 与 tick 区间并调用 `increaseLiquidity`；新池顶部展示“该 V3 池还未创建。”短提示，初始价格支持无边框“汇率分母”图标切换显示方向，“使用市价”按钮与 `初始价格` 子标题两端对齐，未输入初始价格时全部范围入口不可点；链上操作成功后会刷新池子、仓位和余额 |
+| 流动性 DEX | 当前 UI 展示 Pancake V2/V3、FST V2、Uniswap V2/V3；FST V2 复用 V2 adapter，原生 BNB 按 FST Router `WETH()` 映射到 `0x0efb5FD2402A0967B92551d6AF54De148504A115`；V4 / Pancake Infinity 流动性管理已明确放弃，后续不新增相关 adapter/config/UI/test，除非有新的独立计划推翻该决策 |
 
 ## 当前待执行计划
 

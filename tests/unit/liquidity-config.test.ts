@@ -21,6 +21,7 @@ describe('liquidity dex config', () => {
     expect(bscConfigs.map((config) => config.dexType)).toEqual([
       'pancake-v2',
       'pancake-v3',
+      'fstswap-v2',
       'uniswap-v2',
       'uniswap-v3',
     ]);
@@ -31,6 +32,7 @@ describe('liquidity dex config', () => {
     expect(getEnabledLiquidityDexConfigs(56).map((config) => config.dexType)).toEqual([
       'pancake-v2',
       'pancake-v3',
+      'fstswap-v2',
       'uniswap-v2',
       'uniswap-v3',
     ]);
@@ -54,6 +56,18 @@ describe('liquidity dex config', () => {
       wrappedNative: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
     });
     expect(bscUniswapV3?.feeTiers?.some((tier) => tier.fee === 3000 && tier.tickSpacing === 60)).toBe(true);
+  });
+
+  it('exposes FSTSwap V2 deployment on BNB Chain', () => {
+    const fstswapV2 = getLiquidityDexConfigs(56).find((config) => config.dexType === 'fstswap-v2');
+
+    expect(fstswapV2).toMatchObject({
+      enabled: true,
+      label: 'FST',
+      factory: '0x9A272d734c5a0d7d84E0a892e891a553e8066dce',
+      router: '0x1B6C9c20693afDE803B27F8782156c0f892ABC2d',
+      wrappedNative: '0x0efb5FD2402A0967B92551d6AF54De148504A115',
+    });
   });
 
   it('does not retain V4 or Pancake Infinity liquidity configs', () => {

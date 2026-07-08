@@ -3,6 +3,7 @@ import type { Token } from '../../domains/routefi/types';
 export type LiquidityDexType =
   | 'pancake-v2'
   | 'pancake-v3'
+  | 'fstswap-v2'
   | 'uniswap-v2'
   | 'uniswap-v3';
 
