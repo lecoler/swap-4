@@ -10,6 +10,13 @@ const usdt: Token = {
   decimals: 18,
 };
 
+const bnb: Token = {
+  chainId: 56,
+  address: '0x0000000000000000000000000000000000000000',
+  symbol: 'BNB',
+  decimals: 18,
+};
+
 const wbnb: Token = {
   chainId: 56,
   address: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c',
@@ -89,6 +96,23 @@ describe('RoutePath', () => {
     expect(container.textContent).not.toContain('FourMeme');
     expect(container.querySelector('.route-hop-badge img')?.getAttribute('src')).toBe('/assets/pools/fourmemev2.jpeg');
     expect(container.querySelector('.route-hop-badge')?.getAttribute('title')).toBe('FourMeme');
+  });
+
+  it('renders native bridge as a route arrow without a DEX icon', () => {
+    const { container } = render(
+      <RoutePath
+        path={[bnb.address, wbnb.address]}
+        protocols={['Native Bridge']}
+        tokenIn={bnb}
+        tokenOut={wbnb}
+      />,
+    );
+
+    expect(container.textContent).toContain('BNB');
+    expect(container.textContent).toContain('WBNB');
+    expect(container.textContent).not.toContain('Native Bridge');
+    expect(container.querySelectorAll('.route-hop-arrow-svg')).toHaveLength(1);
+    expect(container.querySelector('.route-hop-badge')).toBeNull();
   });
 
   it('uses OpenFour token-specific icons when the protocol label only says OpenFour', () => {

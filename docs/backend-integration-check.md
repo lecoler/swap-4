@@ -1,10 +1,10 @@
 # W 前端直连链上与旧后端弃用边界
 
-更新时间：2026-07-04
+更新时间：2026-07-08
 
 ## 当前状态
 
-普通兑换的当前最新接入标准是 RouteFi Onchain V1，详见 `docs/routefi-onchain-integration.md` 和原始参考 `docs/archive/reference/ca.html`。
+普通兑换的当前最新接入标准是 RouteFi Onchain V1 Pure Onchain，详见 `docs/routefi-onchain-integration.md` 和原始参考 `docs/archive/reference/routefi-v1-pure-onchain-frontend-handoff-static.html`。
 
 旧 RouteFi Java 后端 API 询价/签名方案已经弃用，相关前端 client、quote source、token list 调用、旧 token list 缓存兼容和开发代理已移除。普通兑换不再通过 Java 后端获取 preview quote、签名路由、远程代币列表或可提交 calldata，而是由前端直接调用链上 `QuoteEngine` 和 `SwapExecutor`。
 
@@ -31,11 +31,13 @@
 
 | 合约 | BSC 地址 | 前端用途 |
 | --- | --- | --- |
-| `QuoteEngine` | `0x37c056B6AE981294607A275340e5e14ecc3dB319` | 询价，只能用 static call |
-| `SwapExecutor` | `0xF1a6Ed9199BeD4332ABCe3dF59Bef0e0979B6f12` | 用户钱包提交 swap |
-| `Handler` | `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1` | 前端辅助检测：批量池子类型、当前 USD X18 参考价、`eth_call/staticCall` 测税 |
+| `QuoteEngine` | `0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0` | 询价，只能用 static call |
+| `SwapExecutor` | `0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564` | 用户钱包提交 swap |
+| `Handler` | `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1` | 旧 RouteFi 依赖地址；RouteFi V1 Pure Onchain 新 Handler 待部署后必须替换 |
 
 前端不要硬编码或暴露 Registry、Adapter、QuoteModule、owner、keeper 或私钥。读取型 RPC 的普通 HTTP/WSS URL 节点和 NodeReal key 统一在 `src/config/node.ts` 按 `chainId` 管理；每个 NodeReal key 单独声明支持的 `http` / `wss` transport，其中 `http` 表示 HTTPS JSON-RPC endpoint，钱包交易仍走用户钱包 provider。
+
+RouteFi V1 Pure Onchain 升级必须同步重新部署 `contracts/Handler.sol`。新 Handler 地址未更新到 `src/ecosystems/evm/domains/handler/handler-config.ts` 前，不应把新 `QuoteEngine/SwapExecutor` 前端配置合并到生产分支。
 
 ## 已弃用：RouteFi Java API 询价方案
 
@@ -67,6 +69,7 @@
 - 普通兑换默认使用 `QuoteEngine.quoteBestExactInput.staticCall`，再用 `SwapExecutor.swapExactInputWithRoute` 提交。
 - `QuoteEngine` 的 quote 函数不是 `view`，前端必须用 static call，不要发送 quote 交易。
 - BNB 使用 `ZERO_ADDRESS`；ERC20 输入先检查 `allowance` 是否覆盖本次所需输入，不足时 approve `SwapExecutor` 到 `uint256.max`。
+- `BNB <-> WBNB` direct pair 继续由前端 `native-wrap` 流程调用 WBNB `deposit()` / `withdraw(uint256)`，不走 `SwapExecutor`，不需要 ERC20 approve；RouteFi 返回的 `protocolType=5=NATIVE_BRIDGE` 仅作为兼容展示和调试能力处理。
 - `BNB / WBNB / USDT / USDC` 是当前 base token；两个 token 都不是 base token 时提示 `TOKEN_TO_TOKEN_NOT_ALLOWED`。
 - 新开盘池子只做 quote 轮询，不由前端注册池；后台注册逻辑不属于本项目前端+Handler 范围。
 - FourMeme / Flap 内盘报价和交易仍由前端直连各自合约，不回退旧 RouteFi Java API。

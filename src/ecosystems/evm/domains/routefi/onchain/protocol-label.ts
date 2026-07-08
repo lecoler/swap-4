@@ -7,6 +7,7 @@ export const ProtocolType = {
   INFINITY: 2,
   CUSTOM_ROUTER: 3,
   UNISWAP_V4: 4,
+  NATIVE_BRIDGE: 5,
 } as const;
 
 const PROTOCOL_LABELS: Record<number, string> = {
@@ -15,6 +16,7 @@ const PROTOCOL_LABELS: Record<number, string> = {
   [ProtocolType.INFINITY]: 'Pancake Infinity CL',
   [ProtocolType.CUSTOM_ROUTER]: 'Custom Router',
   [ProtocolType.UNISWAP_V4]: 'Uniswap V4',
+  [ProtocolType.NATIVE_BRIDGE]: 'Native Bridge',
 };
 
 const VENUE_LABELS: Record<string, string> = {
@@ -24,6 +26,7 @@ const VENUE_LABELS: Record<string, string> = {
   UNISWAP_V4: 'Uniswap V4',
   FST_SWAP: 'FSTSwap',
   CUSTOM_ROUTER: 'Custom Router',
+  NATIVE_BRIDGE: 'Native Bridge',
 };
 
 const VENUE_KEY_LABELS = Object.fromEntries(
@@ -38,6 +41,7 @@ export function routeFiVenueKey(name: RouteFiVenueName | string): `0x${string}` 
 }
 
 export function routeFiProtocolLabel(legOrProtocolType: RouteFiProtocolLike): string {
+  if (legOrProtocolType.protocolType === ProtocolType.NATIVE_BRIDGE) return PROTOCOL_LABELS[ProtocolType.NATIVE_BRIDGE];
   // protocolType=0 只是 V2-like，必须优先按 venueKey 细分真实 DEX。
   const venueLabel = legOrProtocolType.venueKey ? VENUE_KEY_LABELS[legOrProtocolType.venueKey.toLowerCase()] : undefined;
   if (venueLabel) return venueLabel;

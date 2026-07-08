@@ -1,6 +1,6 @@
 # W 性能预算
 
-更新时间：2026-07-04
+更新时间：2026-07-08
 
 本文件是长期保留的性能约束文档，用于约束静态构建体积和首屏启动速度。
 
@@ -14,7 +14,7 @@
 | `assets/index-*.css` | 8.65KB | 全局样式；入口已拆为 tokens/base/primitives/components/utilities 层，弹层/Toast/K 线/风险/选择器细节样式拆到 async `dialog-extras` CSS，流动性页面样式仍拆到路由 CSS chunk |
 | `assets/dialog-extras-*.css` | 5.59KB | 弹层、Toast、K 线、风险详情、代币选择器、交易详情和钱包详情样式；只随对应异步 UI chunk 加载，不进入无钱包首屏 |
 | `assets/index-*.js` | 7.93KB | 运行时能力检测、浏览器缩放拦截与应用入口；不支持 `BigInt` 时渲染带品牌 Header 和轻量原生语言选择；仍在建议目标内 |
-| `assets/App-*.js` | 5.87KB | 轻量 App 壳、主题/语言、注入网络探测、全局网络选择配置、NetworkPendingShell、App 状态页 Header、runtime M loading、Solana Shell 加载失败重试态、shared 语言选择、shared 网络选择弹层和生态分发；不静态导入 EVM/Solana 业务 runtime、Solana SDK 或 muskcloud Solana endpoint |
+| `assets/App-*.js` | 5.90KB | 轻量 App 壳、主题/语言、注入网络探测、全局网络选择配置、NetworkPendingShell、App 状态页 Header、runtime M loading、Solana Shell 加载失败重试态、shared 语言选择、shared 网络选择弹层和生态分发；不静态导入 EVM/Solana 业务 runtime、Solana SDK 或 muskcloud Solana endpoint |
 | `assets/EvmShell-*.js` | 6.70KB | EVM 业务壳；确认进入开放 EVM 网络后动态加载，SwapPage 已二级懒加载，语言选择组件已上移 shared |
 | `assets/SwapPage-*.js` | 17.14KB | EVM Swap 页面；进入 EVM swap 路由后由 EvmShell 二级加载，不进入无钱包首屏 |
 | `assets/SolanaShellEntry-*.js` | 8.82KB | Solana runtime 前置入口；只在进入 Solana 网络后加载浏览器端 `Buffer` shim，再继续动态加载真实 SolanaShell，避免 Vite dev externalize Node builtin 导致 UI 打不开 |
@@ -30,12 +30,12 @@
 | `assets/TxToast-*.js` | 0.44KB | EVM tx toast adapter，出现交易通知后按需加载并复用 shared tx view |
 | `assets/TxToastView-*.js` | 0.75KB | shared tx toast view，EVM 和 Solana 通过 txId/explorerUrl view model 复用 |
 | `assets/trade-history-runtime-*.js` | 0.34KB | 交易历史读写 runtime，打开历史弹层、清空历史或写入交易记录时按需加载 |
-| `assets/final-quote-*.js` | 1.01KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前或非批量授权预检时动态加载 |
-| `assets/native-wrap-final-quote-*.js` | 0.61KB | Native/Wrapped Native `deposit()` / `withdraw(uint256)` 交易构造，提交时按需加载 |
+| `assets/final-quote-*.js` | 1.21KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前或非批量授权预检时动态加载 |
+| `assets/native-wrap-final-quote-*.js` | 0.80KB | Native/Wrapped Native `deposit()` / `withdraw(uint256)` 交易构造，提交时按需加载 |
 | `assets/swap-submit-runtime-*.js` | 2.40KB | Swap 提交编排 runtime，点击/预检提交时按需加载；final quote builder 和 quote registry 已从 SwapPage 静态依赖图移出 |
-| `assets/handler-tax-runtime-*.js` | 2.11KB | Handler tax effect 与 `simulateTokenTaxes` runtime，进入税费检测条件后按需加载；Handler ABI 已按 detect / price / tax / expected-out 拆分 |
-| `assets/selection-orchestrator-runtime-*.js` | 2.29KB | 选币总事件 runtime，首屏 idle 或选币后按需加载 |
-| `assets/swap-refresh-runtime-*.js` | 2.92KB | `swap-refresh` 高频刷新 runtime，输入金额或 dirty 子任务触发后按需加载；quote registry 仅在 fallback quote refresh 时通过 runtime getter 创建 |
+| `assets/handler-tax-runtime-*.js` | 2.17KB | Handler tax effect 与 `simulateTokenTaxes` runtime，进入税费检测条件后按需加载；Handler ABI 已按 detect / price / tax / expected-out 拆分 |
+| `assets/selection-orchestrator-runtime-*.js` | 2.49KB | 选币总事件 runtime，首屏 idle 或选币后按需加载 |
+| `assets/swap-refresh-runtime-*.js` | 3.12KB | `swap-refresh` 高频刷新 runtime，输入金额或 dirty 子任务触发后按需加载；quote registry 仅在 fallback quote refresh 时通过 runtime getter 创建 |
 | `assets/post-tx-refresh-runtime-*.js` | 0.88KB | 交易 hash / receipt 后的余额和可选当前价刷新 runtime，交易后通过 1500ms debounce 按需加载并合并执行 |
 | `assets/zh-CN-app-*.js` / `assets/zh-TW-app-*.js` | 3.12KB / 3.13KB | App/shared 基础语言包；首屏稳定/空闲后加载 |
 | `assets/zh-CN-evm-*.js` / `assets/zh-TW-evm-*.js` | 5.48KB / 5.48KB | EVM swap/runtime 语言包；进入 EVM 后加载 |
@@ -52,7 +52,7 @@
 | `assets/TokenSelectorDialogView-*.js` | 1.11KB | shared token selector view，EVM/Solana adapter 复用 |
 | `assets/compat.module-*.js` | 4.89KB | shared 代币头像、全局默认代币头像资产、代币选择按钮、工具图标和轻量 icon view chunk；EVM/Solana token selector、Swap 卡片工具按钮复用，仍按生态 runtime 加载 |
 | `assets/token-metadata-*.js` | 1.16KB | 路径未知地址的 token metadata 解析，RoutePath 需要时再加载 |
-| `assets/RouteFiAdvancedRouteDialog-*.js` | 1.63KB | RouteFi 高级路线详情弹层，按需加载 |
+| `assets/RouteFiAdvancedRouteDialog-*.js` | 1.74KB | RouteFi 高级路线详情弹层，按需加载 |
 | `assets/SwapSettingsDialog-*.js` | 3.43KB | 设置弹层，按需加载 |
 | `assets/TokenRiskDialog-*.js` | 1.15KB | EVM 风险弹层 adapter，按需加载；把 GoPlus / Honeypot 来源归一为 shared 风险对比 view model |
 | `assets/TokenRiskComparisonDialogView-*.js` | 2.15KB | shared 多来源风险对比 view，采用单框税率表 + 固定检测项 + 右侧来源结果列，EVM GoPlus / Honeypot 与 Solana RugCheck / GoPlus / JupShield 复用；有买入税/卖出税时先按检测方展示税率，再展示检测项矩阵；全部检测源都无数据的检测项隐藏；Solana `tokenSolanaSecurity2` 仅作为 RugCheck fallback，不作为独立来源列；GoPlus / Honeypot / RugCheck / JupShield 来源图标使用 `public/assets/risk/` 本地静态文件，只随风险弹层引用 |
@@ -67,8 +67,8 @@
 | `assets/fourmeme-quote-source-*.js` | 1.58KB | FourMeme 内盘询价，按需加载；只依赖 init / quote ABI |
 | `assets/openfour-quote-source-*.js` | 1.73KB | OpenFour 内盘询价，按需加载；只依赖 init / quote ABI |
 | `assets/flap-quote-source-*.js` | 1.57KB | Flap 内盘询价，按需加载；只依赖 init / quote ABI |
-| `assets/quote-registry-runtime-*.js` | 1.77KB | 默认 QuoteSource registry，只有 fallback quote refresh 或提交前 stale preview 刷新需要时按需加载 |
-| `assets/routefi-onchain-quote-source-*.js` | 1.78KB | RouteFi `QuoteEngine` QuoteSource，随 quote registry runtime 按需加载 |
+| `assets/quote-registry-runtime-*.js` | 2.12KB | 默认 QuoteSource registry，只有 fallback quote refresh 或提交前 stale preview 刷新需要时按需加载 |
+| `assets/routefi-onchain-quote-source-*.js` | 1.83KB | RouteFi `QuoteEngine` QuoteSource，随 quote registry runtime 按需加载 |
 | `assets/ccip-*.js` | 1.36KB | viem 链上读取辅助 chunk，动态加载 |
 | `assets/pancake-v2-adapter-*.js` | 0.33KB | PancakeSwap V2 adapter 入口，按需加载 |
 | `assets/pancake-v3-adapter-*.js` | 0.34KB | PancakeSwap V3 adapter 入口，按需加载 |
@@ -76,7 +76,7 @@
 | `assets/uniswap-v3-adapter-*.js` | 0.39KB | Uniswap V3 adapter 入口，按需加载 |
 | `assets/v2-adapter-base-*.js` | 2.10KB | 流动性 V2 adapter 基础逻辑，按需加载；池信息和用户仓位读取已通过 direct aggregate3 合批 |
 | `assets/v3-adapter-base-*.js` | 3.59KB | 流动性 V3 adapter 基础逻辑，按需加载；池信息、显式 position 和 owner scan 已通过 direct aggregate3 合批 |
-| `assets/LiquidityPage-*.js` | 14.51KB | 流动性页面编排，按路由加载；表单状态、V3 range state、动作 handler 和管理面板已拆出，仍低于 15KB 预算线 |
+| `assets/LiquidityPage-*.js` | 14.72KB | 流动性页面编排，按路由加载；表单状态、V3 range state、动作 handler 和管理面板已拆出，仍低于 15KB 预算线 |
 | `assets/LiquidityPage-*.css` | 3.19KB | 流动性页面专属样式，进入 `/liquidity` 路由后再加载 |
 | `assets/AddLiquidityPanel-*.js` | 3.39KB | 添加流动性表单与 V3 简化区间 UI，进入添加 tab 后加载 |
 | `assets/RemoveLiquidityCard-*.js` | 1.33KB | 撤出流动性、领取收益和移除比例 UI，查到可管理仓位后加载 |
@@ -92,7 +92,7 @@
 | 无钱包首屏下载的 EVM 业务 JS | `0KB` | `0KB` | 0KB，`forbiddenLocal=0` | `.tmp/first-screen-load-latest.json` 不应出现 `EvmShell` / `evm-viem` / `evm-runtime` / `SwapPage` |
 | 无钱包首屏下载的 Solana 业务 JS | `0KB` | `0KB` | 0KB，`forbiddenLocal=0` | `.tmp/first-screen-load-latest.json` 不应出现 `SolanaShellEntry` / `SolanaShell` / `@solana` runtime chunk |
 | `assets/index-*.js` | `<= 8KB gzip` | `<= 10KB gzip` | 7.93KB | `pnpm run build` |
-| `assets/App-*.js` | `<= 6KB gzip` | `<= 8KB gzip` | 5.87KB | `pnpm run build` + `check:first-screen-runtime` |
+| `assets/App-*.js` | `<= 6KB gzip` | `<= 8KB gzip` | 5.90KB | `pnpm run build` + `check:first-screen-runtime` |
 | 初始全局 CSS | `<= 12KB gzip` | `<= 30KB gzip` | 8.65KB | `pnpm run build` |
 | 异步弹层 CSS `dialog-extras-*.css` | 只随异步 UI 加载 | `<= 8KB gzip` | 5.59KB | 不应出现在无钱包首屏资源 Top |
 | EVM 入口 `EvmShell-*.js` | `<= 25KB gzip` | `<= 30KB gzip` | 6.70KB | 只允许进入 EVM 后加载 |
@@ -148,7 +148,7 @@ RPC 明细：
 | --- | ---: | --- |
 | `assets/index-*.css` | 8.65KB | 全局 CSS；弹层细节样式已移入 async `dialog-extras` |
 | `assets/index-*.js` | 7.93KB | 入口 JS，仍在建议目标内 |
-| `assets/App-*.js` | 5.87KB | 轻量 App 壳，不包含生态 runtime |
+| `assets/App-*.js` | 5.90KB | 轻量 App 壳，不包含生态 runtime |
 | `assets/zh-CN-app-*.js` | 3.12KB | idle 后 App/shared 基础语言包请求，不阻塞 FCP |
 | `assets/chains/bnb.png` | 1.16KB | BSC 链图标 |
 | `assets/chains/sol.svg` | 0.42KB | Solana 链图标 |
@@ -161,7 +161,7 @@ RPC 明细：
 
 | 项目 | 目标 | 当前状态 |
 | --- | ---: | --- |
-| 首屏核心 JS | `<= 150KB gzip` | 通过；`index-*.js` 7.93KB gzip、`App-*.js` 5.87KB gzip，资源级首屏 EVM/Solana 业务 JS 为 0KB |
+| 首屏核心 JS | `<= 150KB gzip` | 通过；`index-*.js` 7.93KB gzip、`App-*.js` 5.90KB gzip，资源级首屏 EVM/Solana 业务 JS 为 0KB |
 | 初始 CSS | `<= 30KB gzip` | 通过；`index-*.css` 8.65KB gzip，`dialog-extras` 5.59KB gzip 只随异步 UI 加载 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
 | 完整异步业务页 | `<= 15KB gzip` | `LiquidityPage` 当前 14.51KB gzip，仍通过；`SwapPage` 17.14KB gzip 属于 EVM 进入后的二级业务页，单独按 EVM 预算跟踪；SolanaShell 属于独立生态 runtime，按 Solana 网络动态加载 |
@@ -217,7 +217,7 @@ RPC 明细：
 - 普通 Multicall3 读队列保留 16ms 合批窗口；这是 RPC 合并窗口，不是业务刷新周期，用来把同一 `swap-refresh` 周期内的 RouteFi quote、Handler 当前价、allowance / balance dirty item 合并为尽量少的 `aggregate3`。
 - `SwapPage` 大文件已按职责拆出 `useSelectionOrchestratorEffect()`、`useSwapRefreshEffect()`、`useInternalModeInitEffect()` 和 `useSwapSubmit()`；本项是可维护性拆分，不作为首屏体积硬收益，后续继续压缩 App chunk 时仍优先动态 import 或移出非首屏依赖。
 - 旧版 `useQuotePolling` hook 已移除；询价刷新统一走 `swap-refresh` / mode direct aggregate3 runtime，不再保留历史轮询兼容入口。
-- RouteFi `protocolType = 2` 统一展示为 `Pancake Infinity CL`；旧 `PancakeSwap V4` / `pancakev4` 资源命名不再作为活跃代码路径保留。
+- RouteFi `protocolType = 2` 统一展示为 `Pancake Infinity CL`，`protocolType = 5` 统一展示为 `Native Bridge` 且不加载额外 DEX 图标；旧 `PancakeSwap V4` / `pancakev4` 资源命名不再作为活跃代码路径保留。
 
 ## 维护规则
 

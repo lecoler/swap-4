@@ -12,6 +12,11 @@ describe('routeFiProtocolLabel', () => {
     expect(routeFiProtocolLabel({ protocolType: 4, venueKey: routeFiVenueKey('UNISWAP_V4') })).toBe('Uniswap V4');
   });
 
+  it('labels native bridge by protocol type without using DEX venue fallbacks', () => {
+    expect(routeFiProtocolLabel({ protocolType: 5 })).toBe('Native Bridge');
+    expect(routeFiProtocolLabel({ protocolType: 5, venueKey: routeFiVenueKey('PANCAKE_V2') })).toBe('Native Bridge');
+  });
+
   it('keeps per-hop protocol labels aligned with route legs', () => {
     const legs = [
       { protocolType: 0, venueKey: routeFiVenueKey('FST_SWAP') },

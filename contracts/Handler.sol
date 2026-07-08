@@ -129,8 +129,8 @@ contract Handler {
     );
 
     address private constant ZERO_ADDRESS = address(0);
-    address private constant QUOTE_ENGINE = 0x37c056B6AE981294607A275340e5e14ecc3dB319;
-    address private constant SWAP_EXECUTOR = 0xF1a6Ed9199BeD4332ABCe3dF59Bef0e0979B6f12;
+    address private constant QUOTE_ENGINE = 0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0;
+    address private constant SWAP_EXECUTOR = 0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564;
     address private constant WBNB = 0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c;
     address private constant BNB_USD_ORACLE = 0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE;
     address private constant UNISWAP_V4_STATE_VIEW = 0xd13Dd3D6E93f276FAfc9Db9E6BB47C1180aeE0c4;
@@ -144,6 +144,7 @@ contract Handler {
     uint8 private constant PROTOCOL_V3_LIKE = 1;
     uint8 private constant PROTOCOL_INFINITY = 2;
     uint8 private constant PROTOCOL_UNISWAP_V4 = 4;
+    uint8 private constant PROTOCOL_NATIVE_BRIDGE = 5;
     uint256 private constant ONE_X18 = 1e18;
     uint256 private constant Q96 = 0x1000000000000000000000000;
     uint256 private constant DEFAULT_PROBE_USD_X18 = 10e18;
@@ -347,7 +348,14 @@ contract Handler {
         if (leg.protocolType == PROTOCOL_V3_LIKE) return _clSpotOutPerIn(leg, leg.pool, leg.tokenIn, leg.tokenOut);
         if (leg.protocolType == PROTOCOL_INFINITY) return _infinitySpotOutPerIn(leg);
         if (leg.protocolType == PROTOCOL_UNISWAP_V4) return _uniV4SpotOutPerIn(leg);
+        if (leg.protocolType == PROTOCOL_NATIVE_BRIDGE) return _nativeBridgeSpotOutPerIn(leg);
         return 0;
+    }
+
+    function _nativeBridgeSpotOutPerIn(Leg memory leg) private pure returns (uint256) {
+        bool wrap = leg.tokenIn == ZERO_ADDRESS && leg.tokenOut == WBNB;
+        bool unwrap = leg.tokenIn == WBNB && leg.tokenOut == ZERO_ADDRESS;
+        return wrap || unwrap ? ONE_X18 : 0;
     }
 
     function _v2SpotOutPerIn(Leg memory leg) private view returns (uint256) {

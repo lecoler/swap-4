@@ -1,6 +1,6 @@
 # RouteFi 路线协议与池子展示补充
 
-更新时间：2026-06-22
+更新时间：2026-07-08
 
 本文整理自用户提供的 RouteFi 前端路线展示补充 HTML，用于补齐 `QuoteEngine.quoteBest...` 返回的 `quoteResult.route.legs[]` 在前端展示时的字段语义。普通兑换的询价和交易主流程仍以 `docs/routefi-onchain-integration.md` 为准。
 
@@ -11,6 +11,7 @@
 - V2/V3 的真实池地址在 `leg.pool`。
 - Pancake Infinity / Uniswap V4 的 `leg.pool` 是 `address(0)`，不要当真实池地址展示；真实 `poolId` 需要从 `leg.adapterData` decode。
 - `protocolType=0` 只是 V2-like，不一定是 Pancake V2；如果要显示具体 venue，必须优先使用 `venueKey`。
+- `protocolType=5` 是 `NATIVE_BRIDGE`，仅表示 `BNB <-> WBNB` 内置桥接，不是 DEX 池子；W 前端 direct pair 仍优先走本地 `native-wrap`。
 
 ## Route Leg 字段
 
@@ -20,7 +21,7 @@
 | `venueKey` | bytes32 venue 标识 | 优先映射展示名，例如 Pancake V2、Pancake V3、Pancake Infinity CL、Uniswap V4、FSTSwap |
 | `adapter` | adapter 合约地址 | 通常只用于 debug，不作为用户主界面信息 |
 | `tokenIn` / `tokenOut` | 当前 leg 的输入/输出 token | 用前端 token map 转 symbol；缺失时显示短地址 |
-| `pool` | 池地址字段 | V2/V3 为真实池地址；Infinity/UniV4 为 `address(0)` |
+| `pool` | 池地址字段 | V2/V3 为真实池地址；Infinity/UniV4 为 `address(0)`；Native Bridge 不展示池地址 |
 | `fee` | fee 值 | V2-like 按 bps 显示；V3/Infinity/UniV4 按 fee tier 显示 |
 | `adapterData` | adapter 编码数据 | V2/V3 通常不展示；Infinity/UniV4 需要 decode 出 `poolId` 等池配置 |
 | `poolHops` | 当前 leg 内部池跳数 | 高级详情可展示；路径主界面仍按 `legs[]` 分段 |
@@ -36,6 +37,7 @@
 | `2` | `INFINITY` | Pancake Infinity CL | `adapterData.pool.poolId` | `leg.pool` 为 `address(0)`，必须 decode `adapterData` |
 | `3` | `CUSTOM_ROUTER` | Custom Router Disabled | 无 | 当前禁用，不应出现在正常可执行 route；出现时应上报 |
 | `4` | `UNISWAP_V4` | Uniswap V4 | `adapterData.pool.poolId` | `leg.pool` 为 `address(0)`，必须 decode `adapterData` |
+| `5` | `NATIVE_BRIDGE` | Native Bridge | 无 | 仅用于 `BNB <-> WBNB`；不展示 DEX 图标，不 decode `adapterData`，不把 `leg.pool` 当真实池 |
 
 ## venueKey 映射
 
@@ -49,8 +51,11 @@
 | `id("UNISWAP_V4")` | `Uniswap V4` |
 | `id("FST_SWAP")` | `FSTSwap` |
 | `id("CUSTOM_ROUTER")` | `Custom Router` |
+| `id("NATIVE_BRIDGE")` | `Native Bridge` |
 
 当前 W 兑换路径只显示 DEX 图标，并把完整协议名保留在 `title` / `aria-label` 中；FSTSwap 已接入本地 `fstswap.jpeg` 图标。OpenFour 内盘如果相邻 token 名称能命中 `Cubepeg`、`Goplus Creator Incentives`、`Goplus SkillRoyalty`、`Likwid Dex`，则显示对应图标；未命中时回退默认 `fourmemev2.jpeg`。
+
+Native Bridge 没有 DEX 图标；路径中只显示 token 箭头，高级详情保留 `Native Bridge` 标签。
 
 ## Infinity / UniV4 adapterData
 

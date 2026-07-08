@@ -1,8 +1,8 @@
 # RouteFi Onchain CA 接入说明
 
-更新时间：2026-06-26
+更新时间：2026-07-08
 
-本文档整理自 `docs/archive/reference/ca.html`，作为 W 当前最新的普通兑换询价与交易接入规范。旧 RouteFi Java 后端 API 询价方案已经弃用；后续普通兑换应改为前端直连 RouteFi Onchain V1 的 `QuoteEngine` 和 `SwapExecutor`。路线协议、池地址、`venueKey` 和 `adapterData` 展示细节见 `docs/routefi-protocol-pool-display.md`。
+本文档整理自 `docs/archive/reference/routefi-v1-pure-onchain-frontend-handoff-static.html`，作为 W 当前最新的普通兑换询价与交易接入规范。旧 RouteFi Java 后端 API 询价方案已经弃用；后续普通兑换应改为前端直连 RouteFi Onchain V1 Pure Onchain 的 `QuoteEngine` 和 `SwapExecutor`。路线协议、池地址、`venueKey` 和 `adapterData` 展示细节见 `docs/routefi-protocol-pool-display.md`。
 
 ## 当前结论
 
@@ -15,6 +15,8 @@
 | 后端角色 | 不在本项目范围内；当前项目仅负责前端和 Handler 合约，普通兑换由前端直连链上合约完成 |
 | 旧 API | `/v1/quote`、`/v1/swap-preview`、`/v1/signed-quote`、`/v1/signed-multihop-quote` 全部弃用 |
 
+RouteFi V1 Pure Onchain 升级必须同步重新部署 `contracts/Handler.sol`。前端新 `QuoteEngine/SwapExecutor` 地址不能与旧 Handler 地址一起合并到生产分支，否则价格和测税展示会继续依赖旧 RouteFi 合约。
+
 ## BSC 硬编码配置
 
 当前生产可用链只有 BSC Mainnet。其他链可以保留 disabled 配置，但不能展示为可交易入口。
@@ -25,8 +27,8 @@
 | Chain Name | `BNB Smart Chain` |
 | Native Token | `BNB` |
 | BNB sentinel | `0x0000000000000000000000000000000000000000` |
-| QuoteEngine | `0x37c056B6AE981294607A275340e5e14ecc3dB319` |
-| SwapExecutor | `0xF1a6Ed9199BeD4332ABCe3dF59Bef0e0979B6f12` |
+| QuoteEngine | `0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0` |
+| SwapExecutor | `0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564` |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | USDT | `0x55d398326f99059fF775485246999027B3197955` |
 | USDC | `0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d` |
@@ -48,6 +50,7 @@
 | `2` | `Pancake Infinity CL` |
 | `3` | `Custom Router` |
 | `4` | `Uniswap V4` |
+| `5` | `Native Bridge`，仅用于 `BNB <-> WBNB` 的 RouteFi 兼容展示 |
 
 多跳路线按出现顺序保留每跳协议，例如底层 route label 为 `PancakeSwap V2 -> Uniswap V4`，UI 展示为 `BNB --[Pancake 图标]--> USDT --[Uniswap 图标]--> Token`。可见路径中不展示 `PancakeSwap`、`Uniswap`、`V2/V3/V4` 或 FourMeme / Flap 文本；FourMeme / Flap 内盘也在同一个路径箭头段只显示图标。未知枚举保留为 `Protocol #n` 数据标签，避免误标具体 DEX。
 
@@ -55,7 +58,7 @@
 
 ### Native / Wrapped Native 直连限制
 
-RouteFi Onchain 当前不支持原生主币与 wrapped native 的直接互转，例如 `BNB <-> WBNB`。该场景已由前端按链级 `wrappedNative` 配置短路，直接调用标准 WETH9 `deposit()` / `withdraw(uint256)`，不进入 `QuoteEngine` / `SwapExecutor`，实现计划见 `docs/plans/archive/completed/2026-06-20-w-native-wrap-unwrap.md`。
+RouteFi V1 Pure Onchain 合约支持原生主币与 wrapped native 的直接互转，并会以 `protocolType=5=NATIVE_BRIDGE` 返回 `BNB <-> WBNB` route。W 前端仍按链级 `wrappedNative` 配置优先短路该 direct pair，直接调用标准 WETH9 `deposit()` / `withdraw(uint256)`，不进入 `QuoteEngine` / `SwapExecutor`，实现计划见 `docs/plans/archive/completed/2026-06-20-w-native-wrap-unwrap.md`。RouteFi 模块仍需识别 `NATIVE_BRIDGE`，用于只读报价展示、调试和未来兼容。
 
 ## Native / Wrapped Native 直连交易
 

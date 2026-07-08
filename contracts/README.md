@@ -18,17 +18,17 @@
 
 | 项目 | 值 |
 | --- | --- |
-| Handler 地址 | `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1` |
+| Handler 地址 | `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1`（旧 RouteFi 合约依赖；RouteFi V1 Pure Onchain 新 Handler 待部署） |
 | 验证时间 | `2026-06-24` |
 | 验证结果 | 地址 EIP-55 checksum 匹配，BSC runtime 非空，本地 `0.8.34 + viaIR + optimizer runs=200` 编译产物剥离 solc metadata 后与链上 runtime 一致 |
 | 验证时余额 | `0 BNB` |
 
-## 部署常量
+## 当前源码部署常量
 
 | 名称 | BSC 地址 / 数值 |
 | --- | --- |
-| QuoteEngine | `0x37c056b6ae981294607a275340e5e14ecc3db319` |
-| SwapExecutor | `0xf1a6ed9199bed4332abce3df59bef0e0979b6f12` |
+| QuoteEngine | `0x8db0b1525c301e9b2d5766f8d29d62aadfceece0` |
+| SwapExecutor | `0x0890ee5c3b1b3a3ba5f60f849acd9ace6e5ec564` |
 | WBNB | `0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c` |
 | BNB/USD Chainlink | `0x0567f2323251f0aab15c8dfb1967e4e8a7d42aee` |
 | Uniswap V4 StateView | `0xd13dd3d6e93f276fafc9db9e6bb47c1180aee0c4` |
@@ -37,6 +37,8 @@
 | OpenFour Helper | `0x97da82f56fef1a0b974587a48135fa9da2a4e905` |
 | Flap | `0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0` |
 | 预充值测税样本额 | `0.001 BNB` |
+
+RouteFi V1 Pure Onchain 升级后必须重新部署 Handler，并用新部署地址更新 `src/ecosystems/evm/domains/handler/handler-config.ts`。在新 Handler 地址确认前，不应把前端新 `QuoteEngine/SwapExecutor` 地址合并到生产分支。
 
 ## 编译和验证
 
@@ -52,6 +54,7 @@
 - `price > 0` 表示 `1 token = price / 1e18 USD`。
 - `price == 0` 表示暂无可用现价、查询失败、协议不支持、oracle 异常或内盘现价字段不可用。
 - RouteFi 分支使用 Chainlink BNB/USD 生成约 `$10` 的 WBNB 探针，在 `eth_call` 临时执行中调用 `QuoteEngine.quoteBestExactInput(WBNB -> token)` 获取 route，再读取 route 每段 V2/V3/V4/Infinity 池子状态计算 spot USD X18 参考价。
+- `protocolType=5=NATIVE_BRIDGE` 只在 `ZERO_ADDRESS <-> WBNB` 时按 `1e18` 处理；其他 token 对返回 0，避免异常 route 被误当作任意 token 1:1 价格。
 - V3-like 池读取 `slot0()` 时按 Pancake V3 兼容口径把 `feeProtocol` 解码为 `uint32`，避免 BSC Pancake V3 池在该字段高位非零时解码失败。
 - FourMeme / OpenFour / Flap 第一版按各自合约已经给出的 X18 现价口径返回，不额外接入 USDT/USD 或 USDC/USD oracle。
 
@@ -73,6 +76,13 @@ BNB 样本资金来源：
 测税结果是 Handler 合约视角，不等于用户 EOA 真实交易视角。遇到合约地址限制、白名单、黑名单、冷却期、反机器人、最大钱包或最大交易额规则时，结果只适合作为前端参考展示。
 
 ## 方法实测记录
+
+2026-07-08 使用 RouteFi V1 Pure Onchain 新地址对当前源码做过本地编译和 BSC `eth_call` / state override 验证，尚未部署新 Handler：
+
+- `0.8.34 + viaIR + optimizer runs=200` 编译通过，runtime 非空。
+- 验证脚本 native bridge 向量通过：`ZERO_ADDRESS <-> WBNB` 返回 `1e18`，非 native bridge token 对返回 0。
+- 默认样本 route 返回两段 `protocolType=1`，未出现 `protocolType=3 CUSTOM_ROUTER`。
+- state override 执行 `getTokenPrices([{ RouteFi, WBNB }, { RouteFi, 默认样本 }])` 均返回非 0。
 
 2026-06-24 对 BSC 主网 Handler `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1` 做过一次方法级 `eth_call` 验证：
 

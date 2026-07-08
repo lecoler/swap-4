@@ -1,7 +1,7 @@
 import { ZERO_ADDRESS } from '../../../config/chains';
 import type { Address } from '../types';
 import { decodeRouteFiAdapterData, type RouteFiDecodedV4Pool } from './adapter-data';
-import { routeFiProtocolLabel } from './protocol-label';
+import { ProtocolType, routeFiProtocolLabel } from './protocol-label';
 import type { RouteFiOnchainRoute } from './types';
 
 export interface RouteFiAdvancedRouteDetails {
@@ -31,6 +31,10 @@ function isZeroAddress(address: Address): boolean {
   return address.toLowerCase() === ZERO_ADDRESS;
 }
 
+function shouldShowPoolAddress(protocolType: number, pool: Address): boolean {
+  return protocolType !== ProtocolType.NATIVE_BRIDGE && !isZeroAddress(pool);
+}
+
 export function buildRouteFiAdvancedRouteDetails(route: RouteFiOnchainRoute): RouteFiAdvancedRouteDetails {
   return {
     routeHash: route.routeHash,
@@ -47,8 +51,8 @@ export function buildRouteFiAdvancedRouteDetails(route: RouteFiOnchainRoute): Ro
         adapter: leg.adapter,
         tokenIn: leg.tokenIn,
         tokenOut: leg.tokenOut,
-        // V4 / Infinity 的 leg.pool 可能是 address(0)，不能当作真实池地址展示。
-        poolAddress: isZeroAddress(leg.pool) ? undefined : leg.pool,
+        // V4/Infinity 的 leg.pool 可能是 address(0)；native bridge 不是池子，不能展示 pool。
+        poolAddress: shouldShowPoolAddress(leg.protocolType, leg.pool) ? leg.pool : undefined,
         poolId: decodedPool?.poolId,
         fee: leg.fee,
         poolHops: leg.poolHops,

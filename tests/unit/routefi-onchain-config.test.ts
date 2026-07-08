@@ -16,8 +16,8 @@ describe('RouteFi Onchain config', () => {
       enabled: true,
       chainId: 56,
       contracts: {
-        quoteEngine: '0x37c056B6AE981294607A275340e5e14ecc3dB319',
-        swapExecutor: '0xF1a6Ed9199BeD4332ABCe3dF59Bef0e0979B6f12',
+        quoteEngine: '0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0',
+        swapExecutor: '0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564',
       },
       defaultSlippageBps: 100,
       defaultDeadlineSeconds: 300,

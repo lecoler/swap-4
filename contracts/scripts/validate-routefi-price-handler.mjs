@@ -18,7 +18,8 @@ const DEFAULT_TOKEN = '0xd5f6ef5deabe61e6d5cdb49bfb6f156f2c1ca715';
 const BSC_RPC_URL = process.env.BSC_RPC_URL || 'https://bsc-dataseed.binance.org';
 const HANDLER_ADDRESS = process.env.PRICE_HANDLER_ADDRESS;
 
-const QUOTE_ENGINE = '0x37c056B6AE981294607A275340e5e14ecc3dB319';
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+const QUOTE_ENGINE = '0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0';
 const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
 const BNB_USD_ORACLE = '0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE';
 const UNISWAP_V4_STATE_VIEW = '0xd13Dd3D6E93f276FAfc9Db9E6BB47C1180aeE0c4';
@@ -27,6 +28,8 @@ const ONE_X18 = 10n ** 18n;
 const Q96 = 2n ** 96n;
 const DEFAULT_PROBE_USD_X18 = 10n * ONE_X18;
 const DEFAULT_SLIPPAGE_BPS = 100;
+const PROTOCOL_CUSTOM_ROUTER = 3;
+const PROTOCOL_NATIVE_BRIDGE = 5;
 
 const quoteParamsComponents = [
   { name: 'tokenIn', type: 'address' },
@@ -143,6 +146,16 @@ function sqrtPriceOutPerIn(sqrtPriceX96, decimals0, decimals1, tokenInIsToken0) 
   return tokenInIsToken0 ? forward : mulDiv(ONE_X18, ONE_X18, forward);
 }
 
+function sameAddress(left, right) {
+  return left.toLowerCase() === right.toLowerCase();
+}
+
+function nativeBridgeSpotForLeg(leg) {
+  const wrap = sameAddress(leg.tokenIn, ZERO_ADDRESS) && sameAddress(leg.tokenOut, WBNB);
+  const unwrap = sameAddress(leg.tokenIn, WBNB) && sameAddress(leg.tokenOut, ZERO_ADDRESS);
+  return wrap || unwrap ? ONE_X18 : 0n;
+}
+
 function runMathVectors() {
   // 数学向量先在本地跑，避免只靠线上池子样本掩盖精度或方向错误。
   const one = Q96;
@@ -152,6 +165,18 @@ function runMathVectors() {
   assert(sqrtPriceOutPerIn(one, 6, 18, true) === 10n ** 6n, 'token0 decimals < token1 decimals scaling failed');
   assert(sqrtPriceOutPerIn(one * 2n, 18, 18, true) === 4n * ONE_X18, 'sqrt 2x should produce price 4x');
   assert(sqrtPriceOutPerIn(one * 2n, 18, 18, false) === ONE_X18 / 4n, 'reverse price should be reciprocal');
+  assert(
+    nativeBridgeSpotForLeg({ tokenIn: ZERO_ADDRESS, tokenOut: WBNB }) === ONE_X18,
+    'native bridge wrap should be 1e18',
+  );
+  assert(
+    nativeBridgeSpotForLeg({ tokenIn: WBNB, tokenOut: ZERO_ADDRESS }) === ONE_X18,
+    'native bridge unwrap should be 1e18',
+  );
+  assert(
+    nativeBridgeSpotForLeg({ tokenIn: WBNB, tokenOut: '0x1111111111111111111111111111111111111111' }) === 0n,
+    'native bridge must reject non WBNB/native pairs',
+  );
   assert(mulDiv(1n, 1n, 0n) === 0n, 'denominator zero should return 0');
   console.log('math vectors: ok');
 }
@@ -230,6 +255,12 @@ async function quoteRoute(client, token) {
 }
 
 async function spotForLeg(client, leg) {
+  if (leg.protocolType === PROTOCOL_NATIVE_BRIDGE) return nativeBridgeSpotForLeg(leg);
+
+  if (leg.protocolType === PROTOCOL_CUSTOM_ROUTER) {
+    throw new Error('script spot validation does not support protocolType 3 CUSTOM_ROUTER');
+  }
+
   if (leg.protocolType === 0) {
     const [token0, token1, reserves] = await Promise.all([
       call(client, leg.pool, v2Abi, 'token0'),
@@ -284,7 +315,8 @@ async function validateRouteSpot(token, compiled) {
   const client = createPublicClient({ chain: bsc, transport: http(BSC_RPC_URL) });
   const { quote, bnbUsdX18 } = await quoteRoute(client, token);
   let anchorToTokenX18 = ONE_X18;
-  for (const leg of quote.route.legs) {
+  for (const [index, leg] of quote.route.legs.entries()) {
+    console.log(`route leg ${index}: protocolType=${leg.protocolType} venueKey=${leg.venueKey}`);
     const outPerIn = await spotForLeg(client, leg);
     anchorToTokenX18 = mulDiv(anchorToTokenX18, outPerIn, ONE_X18);
   }

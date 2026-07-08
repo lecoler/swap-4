@@ -1,6 +1,6 @@
 # W RouteFi V1 Pure Onchain Upgrade Plan
 
-**状态：待执行**
+**状态：执行中**
 
 **目标：** 按 `docs/archive/reference/routefi-v1-pure-onchain-frontend-handoff-static.html` 将当前 BSC 普通兑换从旧 RouteFi Onchain 合约地址升级到 RouteFi V1 Pure Onchain 新合约，同时同步升级 `contracts/Handler.sol` 中依赖的 RouteFi 地址与协议枚举支持。改动只覆盖 EVM 普通 Swap、RouteFi route 展示、Handler 展示辅助合约和对应文档/测试，不触碰 Solana、流动性 V2/V3、内盘 FourMeme/OpenFour/Flap 交易逻辑。
 
@@ -9,7 +9,7 @@
 ## 当前分支
 
 - 已从 `master` 新建分支：`feat/routefi-v1-upgrade-plan`
-- 当前阶段只提交接入方案和文档索引，不直接替换生产前端地址。
+- 当前阶段已开始执行接入方案；前端 RouteFi 地址、Native Bridge 兼容和 Handler 源码已升级，新 Handler 地址待部署后同步到前端配置。
 
 ## 参考依据
 

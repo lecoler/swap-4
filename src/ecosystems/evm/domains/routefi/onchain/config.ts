@@ -10,8 +10,8 @@ const ROUTEFI_ONCHAIN_CONFIG: Record<number, RouteFiOnchainConfig> = {
     chainName: 'BNB Smart Chain',
     nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
     contracts: {
-      quoteEngine: '0x37c056B6AE981294607A275340e5e14ecc3dB319',
-      swapExecutor: '0xF1a6Ed9199BeD4332ABCe3dF59Bef0e0979B6f12',
+      quoteEngine: '0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0',
+      swapExecutor: '0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564',
     },
     tokens: {
       // 用户选择 BNB 时，CA 合约参数使用 ZERO_ADDRESS；base 判断时再映射为 WBNB。

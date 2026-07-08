@@ -124,4 +124,32 @@ describe('buildRouteFiAdvancedRouteDetails', () => {
     expect(details.legs[0].decodeStatus).toBe('error');
     expect(details.legs[0].decodeError).toBeTruthy();
   });
+
+  it('treats native bridge as a route leg without a pool address', () => {
+    const details = buildRouteFiAdvancedRouteDetails(
+      baseRoute({
+        legs: [
+          {
+            protocolType: 5,
+            venueKey: routeFiVenueKey('NATIVE_BRIDGE'),
+            adapter: '0x0000000000000000000000000000000000000010',
+            tokenIn: ZERO_ADDRESS,
+            tokenOut: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c',
+            pool: '0x0000000000000000000000000000000000000004',
+            fee: 0,
+            adapterData: '0x',
+            poolHops: 0,
+          },
+        ],
+        poolHopCount: 0,
+      }),
+    );
+
+    expect(details.legs[0]).toMatchObject({
+      protocolType: 5,
+      protocolLabel: 'Native Bridge',
+      poolAddress: undefined,
+      decodeStatus: 'none',
+    });
+  });
 });
