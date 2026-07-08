@@ -54,10 +54,13 @@ interface SwapPanelProps {
 export function SwapPanel(props: SwapPanelProps) {
   const [detailsMounted, setDetailsMounted] = useState(Boolean(props.showDetails));
   const submitLoading =
-    props.status === 'finalLoading' ||
-    props.status === 'batchSubmitting' ||
-    props.status === 'approving' ||
-    props.status === 'swapSubmitting';
+    props.walletConnected !== false &&
+    (
+      props.status === 'finalLoading' ||
+      props.status === 'batchSubmitting' ||
+      props.status === 'approving' ||
+      props.status === 'swapSubmitting'
+    );
   const submitState = resolveSubmitState({
     status: props.status,
     tokenIn: props.tokenIn,
@@ -80,7 +83,7 @@ export function SwapPanel(props: SwapPanelProps) {
       inputAmount: t('Enter amount'),
       invalidAmount: t('Enter a valid amount'),
       insufficientBalance: t('Insufficient balance'),
-      connectWallet: t('Connect wallet first'),
+      connectWallet: t('Please connect wallet first'),
       routeSearching: t('Finding the best route'),
       quoteUnavailable: t('No quote'),
       launched: t('Launched'),

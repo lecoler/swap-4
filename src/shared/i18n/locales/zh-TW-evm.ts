@@ -107,6 +107,7 @@ export const zhTWEvm: LocaleMessages = {
   "Enter a valid amount": "請輸入有效金額",
   "Insufficient balance": "餘額不足",
   "Connect wallet first": "請先連接錢包",
+  "Please connect wallet first": "請先連接錢包",
   "Finding the best route": "正在尋找最優交易路徑",
   "No quote": "暫無報價",
   "Launched": "已發射",

@@ -75,6 +75,10 @@ function hasInsufficientBalance(amount: { whole: string; fraction: string }, bal
 }
 
 export function resolveSubmitState(input: SubmitStateInput): SubmitState {
+  if (input.walletConnected === false) {
+    return { text: input.text.connectWallet, disabled: false, reason: 'connectWallet' };
+  }
+
   if (input.status === 'finalLoading') return { text: input.text.finalLoading, disabled: true };
   if (input.status === 'batchSubmitting') return { text: input.text.batchSubmitting, disabled: true };
   if (input.status === 'approving') return { text: input.text.approving, disabled: true };
@@ -94,10 +98,6 @@ export function resolveSubmitState(input: SubmitStateInput): SubmitState {
 
   if (hasInsufficientBalance(amount, input.payBalance)) {
     return { text: input.text.insufficientBalance, disabled: true, reason: 'insufficientBalance' };
-  }
-
-  if (input.walletConnected === false) {
-    return { text: input.text.connectWallet, disabled: false, reason: 'connectWallet' };
   }
 
   if (input.status === 'previewLoading' && !input.hasPendingQuoteEstimate) {

@@ -1010,7 +1010,7 @@ describe('SwapPage quote timing', () => {
     expect((await screen.findByRole('button', { name: '快速 (6)' })).className).toContain('active');
   });
 
-  it('keeps malformed amounts and asks for a valid amount', async () => {
+  it('keeps malformed amounts without quoting and still prompts wallet connection', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
@@ -1020,7 +1020,7 @@ describe('SwapPage quote timing', () => {
     await advanceTimersAndFlush(250);
 
     expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('0.0.1212');
-    expect(screen.getByRole('button', { name: '请输入有效金额' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy();
     expect(previewCalls()).toHaveLength(0);
   });
 

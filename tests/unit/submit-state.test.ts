@@ -129,6 +129,43 @@ describe('resolveSubmitState', () => {
     });
   });
 
+  it('prompts wallet connection before basic form blockers', () => {
+    const disconnectedCases = [
+      { status: 'idle' as const, tokenIn: undefined, tokenOut: token, payAmount: '1', payBalance: '1.5' },
+      { status: 'idle' as const, tokenIn: token, tokenOut: token, payAmount: '', payBalance: '1.5' },
+      { status: 'idle' as const, tokenIn: token, tokenOut: token, payAmount: '0.0.1', payBalance: '1.5' },
+      { status: 'idle' as const, tokenIn: token, tokenOut: token, payAmount: '2', payBalance: '1.5' },
+    ];
+
+    for (const input of disconnectedCases) {
+      expect(resolveSubmitState({ ...input, walletConnected: false, text })).toEqual({
+        text: '请先连接钱包',
+        disabled: false,
+        reason: 'connectWallet',
+      });
+    }
+  });
+
+  it('prompts wallet connection before stale loading states', () => {
+    for (const status of ['finalLoading', 'batchSubmitting', 'approving', 'swapSubmitting'] as const) {
+      expect(
+        resolveSubmitState({
+          status,
+          tokenIn: token,
+          tokenOut: token,
+          payAmount: '1',
+          payBalance: '1.5',
+          walletConnected: false,
+          text,
+        }),
+      ).toEqual({
+        text: '请先连接钱包',
+        disabled: false,
+        reason: 'connectWallet',
+      });
+    }
+  });
+
   it('blocks submission while the first quote preview is still loading', () => {
     expect(
       resolveSubmitState({

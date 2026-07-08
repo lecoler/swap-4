@@ -71,4 +71,31 @@ describe('SwapPanel', () => {
     expect(screen.queryByText('交易已提交')).toBeNull();
     expect(screen.queryByRole('link', { name: '在区块浏览器查看交易' })).toBeNull();
   });
+
+  it('shows wallet connection instead of stale loading states when disconnected', () => {
+    render(
+      <SwapPanel
+        chainId={56}
+        tokenIn={token}
+        tokenOut={token}
+        payAmount="1"
+        receiveAmount=""
+        walletConnected={false}
+        status="finalLoading"
+        onOpenChart={vi.fn()}
+        onPayAmount={vi.fn()}
+        onReceiveAmount={vi.fn()}
+        onSelectPayToken={vi.fn()}
+        onSelectReceiveToken={vi.fn()}
+        onSwitchTokens={vi.fn()}
+        onSettings={vi.fn()}
+        onQuickAmount={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    const button = screen.getByRole('button', { name: '请先连接钱包' });
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    expect(button.getAttribute('aria-busy')).toBeNull();
+  });
 });
