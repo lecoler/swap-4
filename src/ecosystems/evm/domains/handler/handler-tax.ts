@@ -36,6 +36,7 @@ interface HandlerTaxClient extends HandlerTaxExpectedOutClient {
 
 const TAX_TRANSFER_BPS = 1000n;
 const TAX_FLAGS = 1 | 2 | 4;
+const HANDLER_TAX_CALL_VALUE_WEI = 0n;
 const inFlightTaxes = new Map<string, Promise<HandlerTaxResult>>();
 
 function now(): number {
@@ -184,7 +185,7 @@ export async function simulateHandlerTokenTaxes(input: {
     calls: requests.map(({ request }) => ({
       target: handlerAddress,
       allowFailure: true,
-      value: HANDLER_TAX_SAMPLE_WEI,
+      value: HANDLER_TAX_CALL_VALUE_WEI,
       callData: encodeFunctionData({
         abi: handlerTaxAbi,
         functionName: 'simulateTokenTaxes',
@@ -246,8 +247,8 @@ async function loadHandlerTokenTax(input: {
     }));
   }
   try {
-    // simulateTokenTaxes 是 non-view/payable，但这里只能走 eth_call；显式传 0.001 BNB，暂不走合约预充值分支。
-    await client.call({ to: handlerAddress, data, value: HANDLER_TAX_SAMPLE_WEI, account: input.account });
+    // simulateTokenTaxes 是 non-view/payable，但这里只能走 eth_call；msg.value=0 时使用 Handler 预充值余额。
+    await client.call({ to: handlerAddress, data, value: HANDLER_TAX_CALL_VALUE_WEI, account: input.account });
     if (__DEV_EVENT_LOG__) {
       logDevEvent('handler-tax', 'simulate:end', () => ({
         chainId: input.chainId,

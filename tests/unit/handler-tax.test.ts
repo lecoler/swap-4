@@ -116,7 +116,7 @@ describe('handler tax simulation', () => {
     expect(request.deadline).toBe(123n);
   });
 
-  it('decodes TaxSimulationResult custom errors into tax bps', async () => {
+  it('uses the Handler prefunded balance path and decodes TaxSimulationResult custom errors into tax bps', async () => {
     const call = vi.fn().mockRejectedValue(taxError([7, 0, 1000n, 950n, 2000n, 1900n, 100n, 95n]));
     const simulateContract = vi.fn().mockResolvedValue({ result: { ok: true, amountOut: 1000n } });
 
@@ -131,7 +131,7 @@ describe('handler tax simulation', () => {
     expect(call).toHaveBeenCalledOnce();
     expect(call.mock.calls[0][0]).toMatchObject({
       to: '0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042',
-      value: HANDLER_TAX_SAMPLE_WEI,
+      value: 0n,
     });
     expect(result).toMatchObject({
       status: 'success',
@@ -186,7 +186,7 @@ describe('handler tax simulation', () => {
 
     expect(call).toHaveBeenCalledWith(expect.objectContaining({
       to: '0xcA11bde05977b3631167028862bE2a173976CA11',
-      value: HANDLER_TAX_SAMPLE_WEI,
+      value: 0n,
       account: '0xad9ed10fac1926001fec9f84bf39625f671bd4d1',
     }));
     expect(result[taxedToken.address.toLowerCase()]).toMatchObject({
@@ -260,11 +260,11 @@ describe('handler tax simulation', () => {
       expect.objectContaining({
         chainId: 56,
         itemCount: 1,
-        totalValueWei: HANDLER_TAX_SAMPLE_WEI.toString(),
+        totalValueWei: '0',
         items: expect.arrayContaining([
           expect.objectContaining({
             target: expect.any(String),
-            valueWei: HANDLER_TAX_SAMPLE_WEI.toString(),
+            valueWei: '0',
           }),
         ]),
       }),

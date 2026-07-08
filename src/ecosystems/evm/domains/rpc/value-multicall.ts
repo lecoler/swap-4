@@ -99,7 +99,7 @@ export async function valueMulticall(input: {
       to: multicall3,
       data,
       value: totalValue,
-      // 带 value 的 eth_call 可能被 RPC 按 from 做余额校验，显式传当前钱包地址更稳定。
+      // 带 value 的 eth_call 可能被 RPC 按 from 做余额校验；当前 Handler 预充值测税会传 0 value。
       account: input.account,
     });
     if (!response.data || response.data === '0x') {

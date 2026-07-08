@@ -21,7 +21,7 @@
 | Handler 地址 | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` |
 | 验证时间 | `2026-07-08` |
 | 验证结果 | 地址 EIP-55 checksum 匹配，BSC runtime 非空且为 `14464` bytes；`validate-routefi-price-handler.mjs` 使用该地址可读到非 0 RouteFi USD X18 参考价 |
-| 验证时余额 | `0 BNB` |
+| 验证时余额 | `0.002 BNB` |
 
 ## 当前源码部署常量
 
@@ -36,7 +36,7 @@
 | OpenFour | `0xebe7b6c1089d9f72ad07f34e36d898e44e5e27f3` |
 | OpenFour Helper | `0x97da82f56fef1a0b974587a48135fa9da2a4e905` |
 | Flap | `0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0` |
-| 预充值测税样本额 | `0.001 BNB` |
+| 预充值测税样本额 | `0.001 BNB`（当前前端使用合约预充值余额路径） |
 
 RouteFi V1 Pure Onchain 升级已同步部署新版 Handler，并已用新部署地址更新 `src/ecosystems/evm/domains/handler/handler-config.ts`。
 
@@ -64,14 +64,14 @@ RouteFi V1 Pure Onchain 升级已同步部署新版 Handler，并已用新部署
 
 BNB 样本资金来源：
 
-- 前端传 `msg.value` 时，要求 `msg.value == buyParams.amountIn`，并使用该值。
-- `msg.value == 0` 时，使用合约预充值余额里的固定 `0.001 BNB` 样本额。
+- 前端当前传 `msg.value == 0`，使用合约预充值余额里的固定 `0.001 BNB` 样本额。
+- 如果外部调用方传 `msg.value > 0`，合约要求 `msg.value == buyParams.amountIn`，并使用该值。
 
 `buyMinOut` 和 `sellMinOut` 不要传 `0`。RouteFi `swapBestExactInput` 要求保护值为正数；如果只是做宽松测税，可以传最小正数 `1`，避免最小接收限制本身导致买入或卖出阶段失败。
 
-部署后可以手动向合约转入 `0.001 BNB`。`eth_call` 不会消耗该余额；余额不足时，买入阶段会失败并通过 `TaxSimulationResult` 返回“模拟失败”。
+当前已向合约转入 `0.002 BNB`，覆盖固定 `0.001 BNB` 测税样本额。`eth_call` 不会消耗该余额；余额不足时，买入阶段会失败并通过 `TaxSimulationResult` 返回“模拟失败”。
 
-当前合约不包含 owner 或 withdraw 入口。预充值的 `0.001 BNB` 应视为长期锁定的小额样本资金；如果后续需要可回收资金，应先新增带权限控制的提取计划再重新部署。
+当前合约不包含 owner 或 withdraw 入口。预充值的 `0.002 BNB` 应视为长期锁定的小额样本资金；如果后续需要可回收资金，应先新增带权限控制的提取计划再重新部署。
 
 测税结果是 Handler 合约视角，不等于用户 EOA 真实交易视角。遇到合约地址限制、白名单、黑名单、冷却期、反机器人、最大钱包或最大交易额规则时，结果只适合作为前端参考展示。
 
@@ -89,7 +89,7 @@ BNB 样本资金来源：
 
 - `detectTokenPoolTypes` 对 FourMeme、OpenFour、Flap、普通 RouteFi 和测税样本 token 的返回分别为 `1 / 2 / 3 / 0 / 0`，符合当前枚举约定。
 - `getTokenPrices` 对上述 5 个样本均返回非 0 USD X18 参考价。
-- `simulateTokenTaxes` 使用 `0.001 BNB`、`buyMinOut=1`、`sellMinOut=1`、`flags=7` 可返回 `statusBits=7`、`failedStage=0`，说明买入、转账和卖出三段流程都能在 `eth_call` 临时状态中执行完成。
+- `simulateTokenTaxes` 使用合约预充值余额里的 `0.001 BNB` 样本、`buyMinOut=1`、`sellMinOut=1`、`flags=7` 可返回 `statusBits=7`、`failedStage=0`，说明买入、转账和卖出三段流程都能在 `eth_call` 临时状态中执行完成。
 - 同一测税样本在本次 Handler + RouteFi `eth_call` 路径下没有测出额外买税、卖税或转账税；这只代表该样本路径的实测结果，不等于断言 token 永久无税。
 
 ## 限制

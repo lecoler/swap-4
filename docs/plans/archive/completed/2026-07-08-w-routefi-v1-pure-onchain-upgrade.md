@@ -21,6 +21,7 @@
 - 新 Handler BSC runtime 非空，`getTokenPrices([{ kind: RouteFi, token: 默认样本 }])` 返回非 0。
 - 自动验证通过：`validate:handler-price`、Handler 单测、全量单测、生产构建、生产日志扫描、首屏 runtime 边界扫描和 i18n key 检查。
 - Chrome + `pnpm dev --host 127.0.0.1` 验证过 BSC Swap 页面可加载；`BNB -> USDT` 能返回 RouteFi quote / Handler 税率展示，`BNB -> WBNB` 继续显示 native-wrap 直连路径并保持 `Swap` 按钮。
+- 2026-07-08 后续调整：Handler 已预充值 `0.002 BNB`，前端测税改为 `msg.value=0`，使用合约预充值余额中的固定 `0.001 BNB` 样本，避免低余额用户因 RPC `eth_call` value 校验导致测税失败。
 
 ## 参考依据
 
@@ -229,7 +230,7 @@ pnpm run test:unit -- tests/unit/quote-source-registry.test.ts tests/unit/swap-m
 - 更新验证脚本里的新 `QUOTE_ENGINE`，并支持 `protocolType=5` 的 spot 计算；脚本需覆盖 `ZERO_ADDRESS <-> WBNB` 返回 `ONE_X18`、非 native bridge token 对返回 0 的本地向量。
 - 验证脚本对线上 quote route 打印每个 leg 的 `protocolType` 和 `venueKey`；如果新 `QuoteEngine` 返回 `protocolType=3 CUSTOM_ROUTER`，本次不能按未知协议静默合并，必须先补 Handler spot 策略或明确该 pair 不走 Handler 价格展示。
 - 重新编译、部署新 Handler，获得新 Handler 地址后再更新 `handler-config.ts` 和 `contracts/README.md`。
-- 新 Handler 如继续依赖预充值 fallback，可选择向合约转入 `0.001 BNB`；当前前端显式传 `value`，不依赖预充值。
+- 新 Handler 当前依赖预充值 fallback，合约已转入 `0.002 BNB`；前端传 `msg.value=0`，不依赖用户钱包余额提供测税样本。
 
 **验证**
 

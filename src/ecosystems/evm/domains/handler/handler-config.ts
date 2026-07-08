@@ -5,7 +5,7 @@ export const BSC_HANDLER_CHAIN_ID = 56;
 // BSC 主网 Handler 部署地址；来源：contracts/README.md 与 BscScan 部署记录。
 export const BSC_HANDLER_ADDRESS = getAddress('0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042');
 
-// Handler 测税路径固定用 0.001 BNB 做 eth_call 显式 value 模拟，不走合约预充值分支。
+// Handler 测税路径固定用合约预充值余额中的 0.001 BNB 样本做 eth_call 模拟。
 export const HANDLER_TAX_SAMPLE_WEI = 1_000_000_000_000_000n;
 
 // 宽松测税的最小输出值，避免 minOut=0 触发合约侧保护。
