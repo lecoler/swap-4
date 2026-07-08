@@ -1,0 +1,313 @@
+# W RouteFi V1 Pure Onchain Upgrade Plan
+
+**状态：待执行**
+
+**目标：** 按 `docs/archive/reference/routefi-v1-pure-onchain-frontend-handoff-static.html` 将当前 BSC 普通兑换从旧 RouteFi Onchain 合约地址升级到 RouteFi V1 Pure Onchain 新合约，同时同步升级 `contracts/Handler.sol` 中依赖的 RouteFi 地址与协议枚举支持。改动只覆盖 EVM 普通 Swap、RouteFi route 展示、Handler 展示辅助合约和对应文档/测试，不触碰 Solana、流动性 V2/V3、内盘 FourMeme/OpenFour/Flap 交易逻辑。
+
+---
+
+## 当前分支
+
+- 已从 `master` 新建分支：`feat/routefi-v1-upgrade-plan`
+- 当前阶段只提交接入方案和文档索引，不直接替换生产前端地址。
+
+## 参考依据
+
+- 新合约 handoff：`docs/archive/reference/routefi-v1-pure-onchain-frontend-handoff-static.html`
+- 当前有效 RouteFi 文档：`docs/routefi-onchain-integration.md`
+- 当前 RouteFi 路线展示文档：`docs/routefi-protocol-pool-display.md`
+- 当前 Handler 文档：`contracts/README.md`
+- 项目边界：`docs/project-rules.md`
+- 复用与性能边界：`docs/frontend-reuse-guide.md`、`docs/performance-budget.md`
+
+## 关键差异
+
+| 项目 | 当前代码/文档 | 新 handoff | 升级影响 |
+| --- | --- | --- | --- |
+| `QuoteEngine` | `0x37c056B6AE981294607A275340e5e14ecc3dB319` | `0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0` | 前端配置、Handler 常量、验证脚本都要替换 |
+| `SwapExecutor` / approval spender | `0xF1a6Ed9199BeD4332ABCe3dF59Bef0e0979B6f12` | `0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564` | final quote、allowance readiness、approve spender、Handler 测税都要替换 |
+| `ProtocolType` | `0..4` | 新增 `5=NATIVE_BRIDGE` | route label、路径图标/详情、Handler spot 计算脚本需识别 |
+| BNB/WBNB | 当前前端 `native-wrap` 本地直连，不进 RouteFi | 新合约内置 `NATIVE_BRIDGE`，支持 exact input/output | 需要决定是否严格切到 RouteFi；第一阶段至少支持新 route 展示 |
+| Exact output | 当前依赖旧文档，V4/Infinity 报错再提示 | handoff 明确 `PANCAKE_INFINITY_CL` / `UNISWAP_V4` 不支持 exact output | 前端可保留 exact-output 入口，但遇到对应错误必须阻断并提示 |
+| FeeMode | 当前 token->base 用 `FROM_OUTPUT`，非 base token->token 前端提前阻断 | handoff 示例默认 `feeMode=0`，但实测仍会对非 base token->token revert `TOKEN_TO_TOKEN_NOT_ALLOWED` | 保留非 base token->token 阻断；feeMode 是否统一 0 需用回归测试确认 |
+
+## 只读实测记录
+
+2026-07-08 使用 BSC public RPC 对新 `QuoteEngine` 做了 `eth_call` 验证，未发交易：
+
+| 用例 | 结果 |
+| --- | --- |
+| `BNB -> USDT` exact input，`feeMode=0` | `ok=true`，route `[1]` |
+| `USDT -> BNB` exact input，`feeMode=0/1` | 均 `ok=true`，route `[1]` |
+| `BNB -> WBNB` exact input/output | `ok=true`，route `[5]`，`poolHopCount=0` |
+| `WBNB -> BNB` exact input/output | `ok=true`，route `[5]`，`poolHopCount=0` |
+| `USDT -> USDC` exact input | `ok=true`，route `[0]` |
+| `CAKE -> USDT` exact input/output，`feeMode=0/1` | 均 `ok=true`，route `[1,1]` |
+| `CAKE -> FIST`、`USD1 -> CAKE` | revert `TOKEN_TO_TOKEN_NOT_ALLOWED` |
+| 新 `QuoteEngine` 通过 Multicall3 `aggregate3` 包装 quote | `success=true`，`ok=true` |
+
+结论：新地址可用，`NATIVE_BRIDGE` 已返回；旧的“两个非 base token 不允许”规则仍存在，前端不应贸然放开 token->token。
+
+---
+
+## 接入原则
+
+- 不恢复旧 RouteFi Java API，不新增后端配置接口。
+- 前端地址和 ABI 仍走静态配置，不暴露 Registry、Adapter、keeper 或私钥。
+- 普通 Swap 继续由 RouteFi / Handler 负责报价和展示辅助；前端不做多源最优报价竞价。
+- FourMeme / OpenFour / Flap 内盘 source、交易构造和授权 spender 不变。
+- 首屏边界不变：RouteFi ABI、Handler ABI、quote registry、final quote builder 仍保持 runtime / 按需加载，必须继续通过 `pnpm run check:first-screen-runtime`。
+- `Handler.sol` 改动需要重新部署新 Handler 地址；前端不能只改 `QuoteEngine/SwapExecutor` 而继续用旧 Handler。
+
+## 决策点
+
+### BNB/WBNB direct pair
+
+当前前端对 `BNB <-> WBNB` 使用本地 `native-wrap` source 调 WETH9 `deposit()` / `withdraw(uint256)`，不会经过 RouteFi。新 handoff 明确 `NATIVE_BRIDGE` 支持该路径。
+
+推荐分两步：
+
+1. 本次主升级先保证 RouteFi route 中的 `protocolType=5` 可正确 quote、展示和提交；`BNB <-> WBNB` 直连是否切到 RouteFi 作为独立小开关处理。
+2. 若产品要求严格遵守“所有报价/交易走 QuoteEngine + SwapExecutor”，再将 BSC `native-wrap` source 优先级降到 RouteFi 之后，并更新 WBNB->BNB approve 体验说明。这个切换会让 WBNB->BNB 从无需 approve 变成需要 approve `SwapExecutor`，属于用户可感知变化。
+
+### FeeMode
+
+新 handoff 示例默认 `feeMode=0`，但实测 token->base 使用 `0/1` 均可报价，两个非 base token 仍 revert。为了最小化风险：
+
+- 第一版保留 `TOKEN_TO_TOKEN_NOT_ALLOWED` 前端阻断。
+- `inferOnchainFeeMode()` 先不贸然删除旧 token->base `FROM_OUTPUT` 逻辑；实现时用单测覆盖新地址下 `feeMode=0/1` 的本地构造，并在只读 smoke 中对关键方向复验。
+- 如果后续 RouteFi 明确要求所有路径 `feeMode=0`，再单独改 `fee-mode.ts` 和相关测试。
+
+---
+
+## Phase 1 - 前端 RouteFi 配置升级
+
+**修改文件**
+
+- `src/ecosystems/evm/domains/routefi/onchain/config.ts`
+- `tests/unit/routefi-onchain-config.test.ts`
+- `docs/routefi-onchain-integration.md`
+- `docs/backend-integration-check.md`
+
+**任务**
+
+- 将 BSC `quoteEngine` 改为 `0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0`。
+- 将 BSC `swapExecutor` 和 approval spender 改为 `0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564`。
+- 保持 BNB sentinel、WBNB、USDT、USDC 不变。
+- 更新配置测试中的地址断言。
+- 文档中明确旧地址已替换，旧 handoff archive 已升级为当前本次实现依据。
+
+**验证**
+
+```powershell
+pnpm run test:unit -- tests/unit/routefi-onchain-config.test.ts
+```
+
+## Phase 2 - RouteFi ABI / 类型 / route 展示适配
+
+**修改文件**
+
+- `src/ecosystems/evm/domains/routefi/onchain/abi.ts`
+- `src/ecosystems/evm/domains/routefi/onchain/types.ts`
+- `src/ecosystems/evm/domains/routefi/onchain/protocol-label.ts`
+- `src/ecosystems/evm/domains/routefi/onchain/route-details.ts`
+- `src/ecosystems/evm/components/DexProtocolIcon.tsx`
+- `src/ecosystems/evm/components/RoutePath.tsx`
+- `tests/unit/routefi-protocol-label.test.ts`
+- `tests/unit/routefi-route-details.test.ts`
+- `tests/unit/route-path.test.tsx`
+
+**任务**
+
+- 确认现有 `QuoteParams`、`Leg`、`Route`、`QuoteResult` ABI 字段与 handoff 一致；当前字段结构已经匹配，原则上不做宽 ABI 引入。
+- 可选补充 `hashRoute` / `quoteDiagnosticsExactInput` 到独立 diagnostics ABI，不能进入普通 quote 首屏路径。
+- 增加 `ProtocolType.NATIVE_BRIDGE = 5`。
+- `routeFiProtocolLabel()` 对 `5` 返回 `Native Bridge` 或项目最终确认的短标签。
+- `buildRouteFiAdvancedRouteDetails()` 对 native bridge 不显示池地址，不尝试 decode `adapterData`。
+- `RoutePath` 对 native bridge 可以显示箭头但不显示 DEX 图标；完整 label 保留在 title/高级详情中。
+
+**验证**
+
+```powershell
+pnpm run test:unit -- tests/unit/routefi-protocol-label.test.ts tests/unit/routefi-route-details.test.ts tests/unit/route-path.test.tsx
+```
+
+## Phase 3 - QuoteSource 与 final quote 回归
+
+**修改文件**
+
+- `src/ecosystems/evm/domains/quotes/routefi-onchain-quote-source.ts`
+- `src/ecosystems/evm/domains/routefi/onchain/final-quote.ts`
+- `src/ecosystems/evm/domains/routefi/onchain/errors.ts`
+- `src/ecosystems/evm/features/swap/modes/routefi/routefi-mode-init.ts`
+- `src/ecosystems/evm/features/swap/modes/routefi/routefi-amount-refresh.ts`
+- `tests/unit/routefi-onchain-quote-source.test.ts`
+- `tests/unit/routefi-onchain-final-quote.test.ts`
+- `tests/unit/routefi-errors.test.ts`
+- `tests/unit/routefi-mode-init.test.ts`
+- `tests/unit/routefi-amount-refresh.test.ts`
+
+**任务**
+
+- 确保 `queueReadMulticall` / direct aggregate3 继续能对新 `QuoteEngine` quote。
+- `quote.ok=false` 仍不伪造报价，继续解码 bytes32 reason。
+- 新增或确认错误：`TOKEN_TO_TOKEN_NOT_ALLOWED`、`UNSUPPORTED_EXACT_OUTPUT_PROTOCOL`、`REQUOTE_BELOW_MIN_OUT`。
+- final quote spender 使用新 `SwapExecutor`。
+- Mode A exact input/output calldata 不变，只替换地址。
+- Mode B exact input `swapBestExactInput` 不变，仍不能跳过前置 quote。
+- exact output 继续固定 route；遇到 Infinity / UniV4 不支持时提示用户切回按支付金额输入。
+
+**验证**
+
+```powershell
+pnpm run test:unit -- tests/unit/routefi-onchain-quote-source.test.ts tests/unit/routefi-onchain-final-quote.test.ts tests/unit/routefi-errors.test.ts tests/unit/routefi-mode-init.test.ts tests/unit/routefi-amount-refresh.test.ts
+```
+
+## Phase 4 - BNB/WBNB 策略实施
+
+**修改文件，按最终策略选择**
+
+- `src/ecosystems/evm/domains/quotes/default-quote-source-registry.ts`
+- `src/ecosystems/evm/features/swap/orchestration/swap-mode-orchestrator.ts`
+- `src/ecosystems/evm/features/swap/page/swap-final-quote-runtime.ts`
+- `src/ecosystems/evm/features/swap/page/swap-native-wrap-helpers.ts`
+- `tests/unit/quote-source-registry.test.ts`
+- `tests/unit/swap-mode-orchestrator.test.ts`
+- `tests/unit/native-wrap-quote-source.test.ts`
+- `tests/unit/native-wrap-final-quote.test.ts`
+
+**主方案：最小改动**
+
+- 保留现有 `native-wrap` source 优先级，避免影响用户已有 BNB/WBNB 包装/解包体验。
+- 只在 RouteFi 返回 `protocolType=5` 时正确展示和处理。
+
+**严格 handoff 方案**
+
+- BSC 下将 `native-wrap` source 放到 RouteFi 之后，或在 `getNativeWrapPair()` 命中时让 selection orchestrator 返回 `routefi`。
+- WBNB->BNB 按 RouteFi 规则检查 allowance 并 approve 新 `SwapExecutor`。
+- 更新按钮、历史记录和 route label，避免继续显示本地 wrap/unwrap 文案。
+
+**验证**
+
+```powershell
+pnpm run test:unit -- tests/unit/quote-source-registry.test.ts tests/unit/swap-mode-orchestrator.test.ts tests/unit/native-wrap-quote-source.test.ts tests/unit/native-wrap-final-quote.test.ts
+```
+
+## Phase 5 - Handler.sol 升级与重新部署
+
+**修改文件**
+
+- `contracts/Handler.sol`
+- `contracts/README.md`
+- `contracts/scripts/validate-routefi-price-handler.mjs`
+- `src/ecosystems/evm/domains/handler/handler-config.ts`
+- `tests/unit/handler-config.test.ts`
+- `tests/unit/handler-prices.test.ts`
+- `tests/unit/handler-tax.test.ts`
+
+**任务**
+
+- 将 `QUOTE_ENGINE` 常量替换为 `0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0`。
+- 将 `SWAP_EXECUTOR` 常量替换为 `0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564`。
+- 增加 `PROTOCOL_NATIVE_BRIDGE = 5`。
+- `_spotOutPerIn()` 增加 native bridge 分支，按 token decimals 返回 1:1 spot；否则新 `BNB/WBNB` route 会在 Handler price 路径中被当成未知协议。
+- 确认 Pancake Infinity / UniV4 adapterData 结构与 handoff 一致；当前结构一致，不额外改 decode。
+- 更新验证脚本里的新 `QUOTE_ENGINE`，并支持 `protocolType=5` 的 spot 计算。
+- 重新编译、部署新 Handler，获得新 Handler 地址后再更新 `handler-config.ts` 和 `contracts/README.md`。
+- 新 Handler 如继续依赖预充值 fallback，可选择向合约转入 `0.001 BNB`；当前前端显式传 `value`，不依赖预充值。
+
+**验证**
+
+```powershell
+pnpm run validate:handler-price
+pnpm run test:unit -- tests/unit/handler-config.test.ts tests/unit/handler-prices.test.ts tests/unit/handler-tax.test.ts
+```
+
+**部署验收**
+
+- Solidity `0.8.34`
+- optimizer `enabled=true`
+- optimizer runs `200`
+- `viaIR=true`
+- BSC runtime 非空
+- `getTokenPrices([{ kind: RouteFi, token: WBNB }])` 返回非 0
+- `getTokenPrices([{ kind: RouteFi, token: 普通 token }])` 返回非 0
+- `simulateTokenTaxes` 使用新 `SwapExecutor` 可通过 `eth_call` 解码 `TaxSimulationResult`
+
+## Phase 6 - 前端集成回归
+
+**重点路径**
+
+- `BNB -> USDT` exact input
+- `USDT -> BNB` exact input
+- `BNB -> WBNB` exact input/output
+- `WBNB -> BNB` exact input/output
+- `USDT -> USDC` exact input
+- `CAKE -> USDT` exact input/output
+- `CAKE -> FIST` 或其他两个非 base token：应继续被阻断或显示 `TOKEN_TO_TOKEN_NOT_ALLOWED`
+- FourMeme / OpenFour / Flap：仍走内盘 source，不受 RouteFi 地址替换影响
+
+**自动验证**
+
+```powershell
+pnpm run test:unit
+pnpm run build
+pnpm run check:prod-logs
+pnpm run check:first-screen-runtime
+```
+
+**浏览器验证**
+
+优先使用 Control Chrome + pnpm dev：
+
+```powershell
+pnpm dev --host 127.0.0.1
+```
+
+检查项：
+
+- 输入金额后 `routefi:amount-refresh` 仍是一批 aggregate3，包含 RouteFi quote + Handler price。
+- RouteFi quote target 是新 `QuoteEngine`。
+- final swap tx target 是新 `SwapExecutor`。
+- ERC20 approve spender 是新 `SwapExecutor`。
+- `protocolType=5` 不显示错误 DEX 图标，不打开 V4 adapterData decode。
+- 无钱包首屏不下载 EVM runtime / viem / Handler ABI。
+
+## Phase 7 - 文档同步与提交拆分
+
+**修改文件**
+
+- `docs/routefi-onchain-integration.md`
+- `docs/routefi-protocol-pool-display.md`
+- `contracts/README.md`
+- `docs/backend-integration-check.md`
+- `docs/frontend-reuse-guide.md`
+- `docs/performance-budget.md`
+- `docs/project-status.md`
+- `docs/plans/README.md`
+
+**提交建议**
+
+1. `docs: plan routefi v1 pure onchain upgrade`
+2. `feat(routefi): update pure onchain contract config`
+3. `feat(routefi): support native bridge route legs`
+4. `feat(handler): upgrade routefi dependencies`
+5. `docs: sync routefi v1 pure onchain status`
+
+## 回滚策略
+
+- 前端 RouteFi 地址回滚只需恢复 `config.ts` 和 tests，但必须同步恢复 Handler 地址。
+- 如果新 Handler 未部署完成，不能合并前端新 RouteFi 地址，否则价格和测税会继续调用旧 RouteFi 合约，展示数据与真实 swap 路径不一致。
+- 如果 `NATIVE_BRIDGE` 展示出问题，可先保留本地 `native-wrap` direct path，并只隐藏 native bridge 图标，不影响普通 token swap。
+- 如果新 `QuoteEngine` 对某些 pair 报价不稳定，保留当前 `quote.ok=false` 阻断逻辑，不做本地估算伪报价。
+
+## 最终验收清单
+
+- BSC `QuoteEngine`、`SwapExecutor`、approval spender 均为新 handoff 地址。
+- 前端 quote、amount-refresh、final quote、approve 和 swap tx 全部指向新地址。
+- `Handler.sol` 已升级并重新部署，前端 Handler 地址同步到新部署地址。
+- `protocolType=5` 可正确显示和进入高级详情。
+- 两个非 base token 仍不会进入可提交状态。
+- FourMeme / OpenFour / Flap 内盘路径不回归。
+- Solana、流动性 V2/V3、K 线、风险检测不受影响。
+- `pnpm run test:unit`、`pnpm run build`、`pnpm run check:prod-logs`、`pnpm run check:first-screen-runtime` 通过。
