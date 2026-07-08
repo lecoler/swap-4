@@ -49,7 +49,7 @@
 | 页面缩放与输入历史 | `index.html` viewport、`src/shared/compat/browser-zoom.ts`、每个 JSX `<input>` 的 `autoComplete="off"` | 不要移除 viewport scale lock、wheel/keyboard/gesture zoom guard 或输入框 autocomplete 关闭；新增输入框后必须通过 `tests/unit/browser-ux-settings.test.ts` 的静态检查 |
 | Handler 池子/价格/税 | `detectHandlerPoolTypes()`、`getHandlerTokenPrices()`、`simulateHandlerTokenTaxes()` | 不要恢复前端 owner/token0/token1/getReserves/slot0/liquidity 作为池子类型判断；普通 Swap 当前价和测税都走 Handler；Swap 自动滑点只复用当前方向测税结果，不新增独立测税轮询 |
 | Swap 按钮和提交状态 | `resolveSubmitState()`、`SwapPanel` | 不要在页面内复制主按钮禁用文案、阻断原因和 preview loading 规则 |
-| 交易通知和历史 | `notifyTxSubmitted()` / `notifyTx()`、`saveTradeRecord()` | 不要每个页面单独实现 toast、hash 复制、区块浏览器跳转或本地历史存储 |
+| 交易通知和历史 | `notifyTxSubmitted()` / `notifyTx()`、`saveTradeRecord()` | 不要每个页面单独实现 toast、hash 复制、区块浏览器跳转或本地历史存储；同一交易 receipt 确认后必须用同一 history record id 回写 `success` / `failed` |
 | 弹层壳和懒加载 | `src/shared/components/BaseDialog.tsx`、`useLazyComponent()` | 不要新增不同风格的基础弹层或手写重复 lazy state 管理 |
 | 全局 CSS primitives | `src/styles/primitives.css` 的 `w-stack`、`w-section`、`w-row`、`w-row-between`、`w-cluster`、`w-toolbar`、`w-icon-button-row`、`w-meta-row`、`w-panel`、`w-card`、`w-card-muted`、`w-field`、`w-label`、`w-muted`、`w-hint`、`w-truncate`、`w-break` | 不要在 feature CSS 里重复写通用 `display: flex/grid`、`gap`、基础面板/卡片、字段标签、辅助文本和截断规则；确需尺寸差异时优先用 `--w-gap`、`--w-pad`、`--w-radius`、`--w-shadow` 局部覆盖 |
 | 金额与单位转换 | `src/shared/amount.ts`、`safeDecimalToUnits()` | 不要手写 decimal/BigInt 转换，避免精度和小数位处理分叉 |
@@ -287,7 +287,7 @@
 | `MAX_UINT256_APPROVAL` | `src/ecosystems/evm/domains/wallet/approval.ts` | Swap 授权统一使用的 `uint256.max` 常量；RouteFi 和内盘 final quote builder 共用，避免按实际交易数量重复授权 | `buildRouteFiOnchainFinalQuote`、`buildInternalFinalQuote` |
 | `submitAtomicBatchIfAvailable` | `src/ecosystems/evm/domains/wallet/tx-batch.ts` | 钱包支持且“节省 Gas”开启时提交原子批量交易，支持 gas overrides | `SwapPage`、流动性交易流程 |
 | `notifyTxSubmitted`、`notifyTx`、`useTxNotifications` | `src/ecosystems/evm/domains/tx/tx-notifications.ts`、`src/ecosystems/evm/domains/tx/use-tx-notifications.ts` | 全局链上交易提示 store 和订阅 hook | `SwapPage`、`LiquidityPage`、`TxToast` |
-| `readTradeHistory`、`saveTradeRecord`、`clearTradeHistory` | `src/ecosystems/evm/domains/history/trade-history.ts` | 本地链上历史记录存储，按 `w:tx-history:{chainId}:{wallet}` 保存当前交易、授权、批量和流动性动作 | `AppShell`、`SwapPage`、`LiquidityPage` |
+| `readTradeHistory`、`saveTradeRecord`、`clearTradeHistory` | `src/ecosystems/evm/domains/history/trade-history.ts` | 本地链上历史记录存储，按 `w:tx-history:{chainId}:{wallet}` 保存当前交易、授权、批量和流动性动作；`saveTradeRecord()` 以 `id` 去重覆盖，Swap receipt 成功/失败时用提交时的同一 `id` 回写状态 | `AppShell`、`SwapPage`、`LiquidityPage` |
 | `submitLiquidityTx`、`submitLiquidityTxAndWait` | `src/ecosystems/evm/features/liquidity/liquidity-transactions.ts` | 单笔流动性交易提交和等待确认，支持 gas overrides | `LiquidityPage` |
 | `resolveLiquidityApprovalTxs`、`submitLiquidityApprovalTxs` | `src/ecosystems/evm/features/liquidity/liquidity-transactions.ts` | 流动性授权交易解析和提交，提交阶段支持 gas overrides | `LiquidityPage` |
 | `submitLiquidityTxWithApprovals`、`submitLiquidityTxWithApprovalsAndWait` | `src/ecosystems/evm/features/liquidity/liquidity-transactions.ts` | 授权加主交易的完整流动性提交流程，支持 gas overrides | `LiquidityPage` |

@@ -59,6 +59,17 @@ describe('trade history storage', () => {
     });
   });
 
+  it('updates an existing record status by id', () => {
+    saveTradeRecord(record);
+    saveTradeRecord({ ...record, status: 'success' });
+
+    const history = readTradeHistory(56, record.wallet);
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({
+      id: record.id,
+      status: 'success',
+    });
+  });
 
   it('limits records to 50 items', () => {
     for (let index = 0; index < 55; index += 1) {

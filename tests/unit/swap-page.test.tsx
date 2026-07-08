@@ -1455,6 +1455,17 @@ describe('SwapPage quote timing', () => {
       txHash: '0x3333333333333333333333333333333333333333333333333333333333333333',
       status: 'success',
     }));
+    const submittedRecord = onTradeRecorded.mock.calls.find(([record]) => record.status === 'submitted')?.[0];
+    if (!submittedRecord) throw new Error('submitted history record missing');
+    await waitFor(() =>
+      expect(onTradeRecorded).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: submittedRecord.id,
+          txHash: submittedRecord.txHash,
+          status: 'success',
+        }),
+      ),
+    );
   });
 
   it('passes fast swap mode to RouteFi final quote after enabling it in settings', async () => {

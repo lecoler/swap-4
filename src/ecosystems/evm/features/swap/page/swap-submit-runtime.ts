@@ -68,7 +68,12 @@ export interface UseSwapSubmitInput {
   connectWallet: () => Promise<WalletState>;
   onTradeRecorded?: (record: TradeRecord) => void;
   onWalletChange: (wallet: WalletState) => void;
-  triggerPostTxRefresh: (wallet: WalletState, swapHash?: `0x${string}`, notificationId?: string) => void;
+  triggerPostTxRefresh: (
+    wallet: WalletState,
+    swapHash?: `0x${string}`,
+    notificationId?: string,
+    onReceiptStatus?: (status: 'success' | 'failed') => void,
+  ) => void;
   setCurrentQuoteKey: Dispatch<StateUpdater<string>>;
   setEditedSide: Dispatch<StateUpdater<EditedSide>>;
   setError: Dispatch<StateUpdater<string>>;
@@ -94,7 +99,12 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
       defaultGasPriceWei: input.defaultGasPriceWei,
     });
 
-  function markSwapSubmittedSuccess(activeWallet: WalletState, swapHash?: `0x${string}`, notificationId?: string) {
+  function markSwapSubmittedSuccess(
+    activeWallet: WalletState,
+    swapHash?: `0x${string}`,
+    notificationId?: string,
+    onReceiptStatus?: (status: 'success' | 'failed') => void,
+  ) {
     // 交易已提交后清掉本次输入和过期报价，避免用户误以为还能按过期结果再次提交。
     input.clearQuoteBlockingMessage();
     input.setPayAmount('');
@@ -110,7 +120,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
     input.setEstimatedQuoteActive(false);
     input.setFinalQuote(undefined);
     input.setStatus('idle');
-    input.triggerPostTxRefresh(activeWallet, swapHash, notificationId);
+    input.triggerPostTxRefresh(activeWallet, swapHash, notificationId, onReceiptStatus);
   }
 
   const buildCurrentPreviewRequest = (user?: `0x${string}`) => {
@@ -208,8 +218,9 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
           description: routeLabel,
           txHash: swapHash,
         });
-        input.onTradeRecorded?.({
-          id: `${Date.now()}-${swapHash}`,
+        const createdAt = Date.now();
+        const submittedRecord: TradeRecord = {
+          id: `${createdAt}-${swapHash}`,
           chainId: input.chainId,
           wallet: activeWallet.account,
           type: submittedNativeWrapPair?.direction ?? 'swap',
@@ -222,9 +233,12 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
           routeLabel,
           txHash: swapHash,
           riskSeverity: input.tokenOutRiskSeverity,
-          createdAt: Date.now(),
+          createdAt,
+        };
+        input.onTradeRecorded?.(submittedRecord);
+        markSwapSubmittedSuccess(activeWallet, swapHash, notification.id, (status) => {
+          input.onTradeRecorded?.({ ...submittedRecord, status });
         });
-        markSwapSubmittedSuccess(activeWallet, swapHash, notification.id);
       };
 
       if (input.status === 'approveReady' && input.finalQuote) {
@@ -250,7 +264,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
             chainId: input.chainId,
             wallet: activeWallet.account,
             type: 'approve',
-            status: 'submitted',
+            status: 'success',
             title,
             txHash: approveHash,
             createdAt: Date.now(),

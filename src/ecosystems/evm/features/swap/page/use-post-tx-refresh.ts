@@ -22,7 +22,12 @@ export function usePostTxRefresh(input: {
   onPrices: (prices: Record<string, number>) => void;
   onFallbackBalanceRefresh: () => void;
 }): {
-  triggerPostTxRefresh: (activeWallet: WalletState, swapHash?: `0x${string}`, notificationId?: string) => void;
+  triggerPostTxRefresh: (
+    activeWallet: WalletState,
+    swapHash?: `0x${string}`,
+    notificationId?: string,
+    onReceiptStatus?: (status: 'success' | 'failed') => void,
+  ) => void;
 } {
   const inputRef = useRef(input);
   inputRef.current = input;
@@ -75,7 +80,12 @@ export function usePostTxRefresh(input: {
     };
   }, [input.chainId, input.tokenIn?.address, input.tokenOut?.address, input.walletAccount]);
 
-  const triggerPostTxRefresh = (activeWallet: WalletState, swapHash?: `0x${string}`, notificationId?: string) => {
+  const triggerPostTxRefresh = (
+    activeWallet: WalletState,
+    swapHash?: `0x${string}`,
+    notificationId?: string,
+    onReceiptStatus?: (status: 'success' | 'failed') => void,
+  ) => {
     const latest = inputRef.current;
     const runRefresh = () => {
       void loadPostTxRefreshRuntime()
@@ -108,9 +118,12 @@ export function usePostTxRefresh(input: {
       void import('../../../domains/wallet/transactions')
         .then((module) => module.waitForSubmittedTxReceipt(activeWallet, swapHash))
         .then((receipt) => {
-          if (notificationId) {
-            if (receipt.status === 'reverted') notifyTxFailed(notificationId);
-            else if (receipt.status === 'success') notifyTxSuccess(notificationId);
+          if (receipt.status === 'reverted') {
+            if (notificationId) notifyTxFailed(notificationId);
+            onReceiptStatus?.('failed');
+          } else if (receipt.status === 'success') {
+            if (notificationId) notifyTxSuccess(notificationId);
+            onReceiptStatus?.('success');
           }
           // hash 返回时可能还没出块，receipt 确认后再触发一次 source-aware 刷新才能拿到真实成交后的余额和价格。
           runRefresh();
