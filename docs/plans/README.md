@@ -1,6 +1,6 @@
 # W Plans Index
 
-更新时间：2026-07-03
+更新时间：2026-07-08
 
 ## 当前待执行计划
 
@@ -71,8 +71,8 @@
 | 询价架构 | dev/build 的 Swap 高频路径已由 `selection-orchestrator` + mode init/amount-refresh direct aggregate3 编排；`QuoteSource` registry 保留给测试模式、native-wrap 本地 quote 和提交前 stale preview 兜底。RouteFi source 已按最新 CA 文档迁移为链上 `QuoteEngine` static call，并从 route leg 为每跳输出 DEX 标签。 |
 | 现价轮询 | Swap 当前 USD 现价由 Handler 批量 `eth_call` 提供，当前随 swap-refresh 按 1500ms 间隔刷新且失败静默；K 线不参与 swap-refresh，仅在弹层打开后请求 GeckoTerminal。 |
 | Four/OpenFour/Flap 内盘 | 池子类型统一由 selection orchestrator 中的 Handler `detectTokenPoolTypes` 判断；Handler 命中后，各 mode init aggregate3 读取 FourMeme `_tokenInfos`、OpenFour `tokens()` / `tokenPhase()` / snapshot 或 Flap `getTokenV7` 做募集币校正和 allowance cache 写入；FourMeme/OpenFour sell exactOut 均按 `lastPrice` 反推并支持提交，Flap exactOut 仍只读禁用。 |
-| 流动性页面 | `/liquidity` 懒加载、管理/添加双 tab、共享 DEX/费率/代币选择、添加 tab 后台查池、V3 简化添加流动性流程、市价初始化、汇率分母显示切换、价格可靠时总金额/tokenA/tokenB 三方联动、无可靠价格时隐藏总投入金额入口、管理 tab 查询仓位；已有 V3 仓位可点击“继续添加流动性”进入添加 tab 的追加模式，锁定该 NFT 的 token pair、fee 与 tick 区间并继续复用金额输入。V4 / Pancake Infinity 流动性管理已废弃并移除，V3 新池未输入初始价格前会禁用全部价格范围入口。 |
-| 流动性 adapter | 仅保留 Pancake/Uniswap V2、V3 adapter；V3 adapter 支持 `mint` 新仓位、`increaseLiquidity` 追加已有 NFT、撤出、领取收益和空仓位销毁；V4 / Pancake Infinity 流动性 adapter、配置、Bin 自动发现和 V4 NFT 扫描器已移除。 |
+| 流动性页面 | `/liquidity` 懒加载、管理/添加双 tab、共享 DEX/费率/代币选择、添加 tab 后台查池、V3 简化添加流动性流程、市价初始化、汇率分母显示切换、价格可靠时总金额/tokenA/tokenB 三方联动、无可靠价格时隐藏总投入金额入口、管理 tab 查询仓位；BSC 池子类型选择显示 Pancake V2/V3、FST、Uniswap V2/V3；已有 V3 仓位可点击“继续添加流动性”进入添加 tab 的追加模式，锁定该 NFT 的 token pair、fee 与 tick 区间并继续复用金额输入。V4 / Pancake Infinity 流动性管理已废弃并移除，V3 新池未输入初始价格前会禁用全部范围入口。 |
+| 流动性 adapter | 当前保留 Pancake/Uniswap V2、V3 adapter，并新增 FSTSwap V2 adapter 复用标准 V2 流程；FST 在池子类型选择里显示 `FST`，实际 dexType 为 `fstswap-v2`；V3 adapter 支持 `mint` 新仓位、`increaseLiquidity` 追加已有 NFT、撤出、领取收益和空仓位销毁；V4 / Pancake Infinity 流动性 adapter、配置、Bin 自动发现和 V4 NFT 扫描器已移除。 |
 
 ## 尚未完成或后续单独计划
 

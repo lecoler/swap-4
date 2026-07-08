@@ -202,7 +202,7 @@
 
 | Hook | 路径 | 复用场景 | 当前主要使用位置 |
 | --- | --- | --- | --- |
-| `useLiquidityDexSelection` | `src/ecosystems/evm/features/liquidity/use-liquidity-dex-selection.ts` | 根据链和配置维护 DEX、版本和费率选择；当前只保留并暴露 V2/V3 配置，BSC 包含 Pancake V2/V3、FST V2、Uniswap V2/V3 | `LiquidityPage` |
+| `useLiquidityDexSelection` | `src/ecosystems/evm/features/liquidity/use-liquidity-dex-selection.ts` | 根据链和配置维护 DEX、版本和费率选择；当前只保留并暴露 V2/V3 配置，BSC 包含 Pancake V2/V3、FST、Uniswap V2/V3；FST 实际 dexType 为 `fstswap-v2`，选择项可见标签显示 `FST` | `LiquidityPage` |
 | `useLiquidityTokenRegistry` | `src/ecosystems/evm/features/liquidity/use-liquidity-token-registry.ts` | 合并内置、自定义和当前池代币，并提供代币解析 | `LiquidityPage` |
 | `useLiquidityPoolLookup` | `src/ecosystems/evm/features/liquidity/use-liquidity-pool-lookup.ts` | 按 DEX、版本、代币和费率查询池地址与池状态，并支持交易成功后手动刷新 | `LiquidityPage` |
 | `useLiquidityPositionLookup` | `src/ecosystems/evm/features/liquidity/use-liquidity-position-lookup.ts` | 查询钱包在 V2/V3 下的仓位、余额和可管理状态；V3 添加页可显式 `enabled` 读取 positionId 供追加模式使用；支持交易成功后手动刷新 | `LiquidityPage` |
@@ -231,7 +231,7 @@
 | `formatRawTokenAmount`、`formatTokenAmount`、`formatPercentTokenAmount` | `src/ecosystems/evm/features/liquidity/liquidity-page-helpers.ts` | 链上原始数量格式化 | `LiquidityPage` |
 | `getPoolReserveForToken`、`calculateV2CounterAmount`、`calculateInitialPrice` | `src/ecosystems/evm/features/liquidity/liquidity-page-helpers.ts` | V2 反向数量估算、初始价格计算 | `LiquidityPage` |
 | `trySortV3Tokens` | `src/ecosystems/evm/features/liquidity/liquidity-page-helpers.ts` | 按 V3 协议规则排序代币 | `LiquidityPage`、流动性交易流程 |
-| `getFeeTierValue`、`getDexVersionLabel` | `src/ecosystems/evm/features/liquidity/liquidity-page-helpers.ts` | 协议配置解析和展示 | `LiquidityPage` |
+| `getFeeTierValue`、`getDexVersionLabel` | `src/ecosystems/evm/features/liquidity/liquidity-page-helpers.ts` | 协议配置解析和展示；FSTSwap V2 在池子类型选择里显示 `FST`，其他 V2/V3 继续显示版本号 | `LiquidityPage` |
 | `uniqueApprovalSymbols` | `src/ecosystems/evm/features/liquidity/liquidity-page-helpers.ts` | 授权代币文案去重 | `LiquidityPage` |
 | `getLiquidityActionFlags`、`getAddLiquidityButtonState`、`getRemoveLiquidityState` | `src/ecosystems/evm/features/liquidity/liquidity-page-helpers.ts` | 流动性操作状态、添加/移除按钮禁用原因、V3 increase 模式 positionId 校验、管理卡片和添加快捷入口显示状态 | `LiquidityPage` |
 
@@ -299,7 +299,7 @@
 | --- | --- | --- |
 | `ManageLiquidityPanel` | `src/ecosystems/evm/features/liquidity/components/ManageLiquidityPanel.tsx` | 管理 tab 面板包含查询结果、移除、V3 领取收益和空仓位销毁，后续应从页面编排中拆出 |
 
-V3 添加流动性简化流程已落地；FST V2 复用标准 V2 流动性 adapter，配置里的 `wrappedNative` 必须使用该 Router `WETH()` 返回的 FST WBNB 地址而不是 BSC 标准 WBNB；V4 / Pancake Infinity 流动性管理已废弃并从代码移除，后续不要把废弃 V4 adapter 或 Bin 输入重新作为复用候选。
+V3 添加流动性简化流程已落地；FST 池子类型实际 dexType 为 `fstswap-v2`，复用标准 V2 流动性 adapter，配置里的 `wrappedNative` 必须使用该 Router `WETH()` 返回的 FST WBNB 地址而不是 BSC 标准 WBNB；V4 / Pancake Infinity 流动性管理已废弃并从代码移除，后续不要把废弃 V4 adapter 或 Bin 输入重新作为复用候选。
 
 ## 文档维护规则
 

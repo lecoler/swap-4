@@ -1,0 +1,2053 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RouteFi V1 Pure Onchain 前端静态对接文档</title>
+<style>
+:root {
+  --bg:#f6f8fb; --card:#fff; --text:#172033; --muted:#5d6b82; --line:#d9e1ec;
+  --blue:#1d4ed8; --green:#166534; --red:#b91c1c; --amber:#a16207; --code:#0b1220; --codeText:#e8f1ff;
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",Arial,sans-serif; line-height:1.58; }
+header { padding:34px 28px; color:white; background:linear-gradient(135deg,#0f172a,#1d4ed8); }
+header h1 { margin:0 0 8px; font-size:28px; }
+header p { margin:4px 0; color:#dbeafe; }
+main { max-width:1180px; margin:0 auto; padding:24px; }
+section { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:22px; margin:18px 0; box-shadow:0 1px 2px rgba(15,23,42,.04); }
+h2 { margin-top:0; font-size:22px; }
+h3 { margin:18px 0 8px; }
+nav { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 18px; }
+nav a { display:inline-block; color:var(--blue); margin:4px 12px 4px 0; text-decoration:none; }
+table { width:100%; border-collapse:collapse; margin:12px 0; }
+th,td { border-bottom:1px solid var(--line); padding:9px 8px; vertical-align:top; text-align:left; }
+th { background:#f1f5f9; }
+pre { background:var(--code); color:var(--codeText); padding:14px; border-radius:12px; overflow:auto; font-size:12.5px; line-height:1.45; }
+code,.mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; word-break:break-all; }
+.callout { border-left:4px solid var(--blue); background:#eff6ff; padding:12px 14px; border-radius:8px; margin:12px 0; }
+.warn { border-left-color:var(--amber); background:#fffbeb; }
+.danger { border-left-color:var(--red); background:#fef2f2; }
+.tag { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:700; }
+.good { background:#dcfce7; color:var(--green); }
+.bad { background:#fee2e2; color:var(--red); }
+details { border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin:10px 0; }
+summary { cursor:pointer; font-weight:700; color:var(--blue); }
+.small { color:var(--muted); font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>RouteFi V1 Pure Onchain 前端静态对接文档</h1>
+  <p>前端不需要请求 RouteFi 后端接口。地址、ABI、协议能力矩阵直接写死在前端项目里。</p>
+  <p>所有报价、模拟、交易都走链上合约：QuoteEngine + SwapExecutor。</p>
+</header>
+<main>
+<nav>
+  <a href="#rules">接入原则</a>
+  <a href="#addresses">地址常量</a>
+  <a href="#capabilities">能力矩阵</a>
+  <a href="#types">结构体字段</a>
+  <a href="#quote">报价方法</a>
+  <a href="#modea">Mode A</a>
+  <a href="#modeb">Mode B</a>
+  <a href="#native">BNB/WBNB</a>
+  <a href="#approval">Approval</a>
+  <a href="#abi">ABI</a>
+  <a href="#examples">示例</a>
+</nav>
+
+<section id="rules">
+  <h2>1. 接入原则</h2>
+  <div class="callout danger">
+    <strong>不要请求后端配置接口。</strong> 前端项目直接写死本文档里的地址和 ABI。Java 后端不参与 quote、route、sign、preview、submit swap。
+  </div>
+  <table>
+    <tr><th>事项</th><th>前端做法</th></tr>
+    <tr><td>报价</td><td>直接对 <code>QuoteEngine</code> 合约做 <code>eth_call</code> / <code>staticCall</code>。</td></tr>
+    <tr><td>无交易模拟</td><td>直接对 <code>SwapExecutor</code> swap 方法做 <code>eth_call</code> / <code>callStatic</code>。</td></tr>
+    <tr><td>真实交易</td><td>用户钱包向 <code>SwapExecutor</code> 发交易。</td></tr>
+    <tr><td>地址来源</td><td>前端项目内静态常量，不请求后端。</td></tr>
+    <tr><td>Route</td><td>Mode A 下，必须原样传回 QuoteEngine 返回的 <code>route</code>；不要改 <code>adapterData</code>。</td></tr>
+    <tr><td>PoolKey</td><td>前端不传 PoolKey，不构造 PoolKey，不注册 PoolKey。</td></tr>
+  </table>
+</section>
+
+<section id="addresses">
+  <h2>2. 前端静态地址常量</h2>
+  <table>
+    <tr><th>名称</th><th>地址</th><th>用途</th></tr>
+    <tr><td>QuoteEngine</td><td class="mono">0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0</td><td>报价、找最优路线、按指定 route 重新报价。</td></tr>
+    <tr><td>SwapExecutor</td><td class="mono">0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564</td><td>用户钱包最终调用的 swap 合约。</td></tr>
+    <tr><td>ApprovalSpender</td><td class="mono">0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564</td><td>ERC20 输入时 approve 的 spender。等于 SwapExecutor。</td></tr>
+    <tr><td>Native BNB</td><td class="mono">0x0000000000000000000000000000000000000000</td><td>前端表示原生 BNB 的 token 地址。</td></tr>
+    <tr><td>WBNB</td><td class="mono">0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c</td><td>Wrapped BNB ERC20。</td></tr>
+    <tr><td>Base USDT</td><td class="mono">0x55d398326f99059fF775485246999027B3197955</td><td>base token。</td></tr>
+    <tr><td>Base USDC</td><td class="mono">0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d</td><td>base token。</td></tr>
+  </table>
+  <details open><summary>TypeScript 常量</summary><pre><code class="language-ts">export const ROUTEFI = {
+  chainId: 56,
+  stackName: &quot;ROUTEFI_V1_PURE_ONCHAIN&quot;,
+
+  quoteEngine: &quot;0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0&quot;,
+  swapExecutor: &quot;0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564&quot;,
+  approvalSpender: &quot;0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564&quot;,
+
+  nativeZero: &quot;0x0000000000000000000000000000000000000000&quot;,
+  wbnb: &quot;0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c&quot;,
+
+  baseTokens: {
+    WBNB: &quot;0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c&quot;,
+    USDT: &quot;0x55d398326f99059fF775485246999027B3197955&quot;,
+    USDC: &quot;0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d&quot;
+  },
+
+  exactOutput: {
+    PANCAKE_V2: true,
+    PANCAKE_V3: true,
+    FST_SWAP: true,
+    PANCAKE_INFINITY_CL: false,
+    UNISWAP_V4: false,
+    NATIVE_BRIDGE: true
+  }
+} as const;</code></pre></details>
+</section>
+
+<section id="capabilities">
+  <h2>3. 协议能力矩阵</h2>
+  <table>
+    <tr><th>协议</th><th>Exact Input</th><th>Exact Output</th><th>前端说明</th></tr>
+    <tr><td>PANCAKE_V2</td><td><span class="tag good">支持</span></td><td><span class="tag good">支持</span></td><td>动态取流动性，不需要 PoolKey。</td></tr>
+    <tr><td>PANCAKE_V3</td><td><span class="tag good">支持</span></td><td><span class="tag good">支持</span></td><td>动态取流动性，不需要 PoolKey。</td></tr>
+    <tr><td>FST_SWAP</td><td><span class="tag good">支持</span></td><td><span class="tag good">支持</span></td><td>V2-like pair direct venue。</td></tr>
+    <tr><td>PANCAKE_INFINITY_CL</td><td><span class="tag good">支持</span></td><td><span class="tag bad">不支持</span></td><td>PoolKey 已在合约 registry 中。UI 禁用 exact-output。</td></tr>
+    <tr><td>UNISWAP_V4</td><td><span class="tag good">支持</span></td><td><span class="tag bad">不支持</span></td><td>支持 BNB/token native-zero exact-input。UI 禁用 exact-output。</td></tr>
+    <tr><td>NATIVE_BRIDGE</td><td><span class="tag good">支持</span></td><td><span class="tag good">支持</span></td><td>BNB ↔ WBNB，内置 wrap/unwrap，不走 DEX。</td></tr>
+  </table>
+</section>
+
+<section id="types">
+  <h2>4. 合约结构体字段说明</h2>
+  <h3>QuoteParams</h3>
+  <table>
+    <tr><th>字段</th><th>类型</th><th>传入规则</th></tr>
+    <tr><td>tokenIn</td><td>address</td><td>输入资产。BNB 用 <code>0x000...000</code>。</td></tr>
+    <tr><td>tokenOut</td><td>address</td><td>输出资产。BNB 用 <code>0x000...000</code>。</td></tr>
+    <tr><td>amountIn</td><td>uint256</td><td>Exact Input 填输入数量；Exact Output 填 0。</td></tr>
+    <tr><td>amountOut</td><td>uint256</td><td>Exact Output 填目标输出；Exact Input 填 0。</td></tr>
+    <tr><td>feeMode</td><td>uint8</td><td><code>0=FROM_INPUT</code>，<code>1=FROM_OUTPUT</code>，<code>2=FROM_OUTPUT_CONVERT</code>。默认建议 0。</td></tr>
+  </table>
+
+  <h3>QuoteResult</h3>
+  <table>
+    <tr><th>字段</th><th>类型</th><th>含义</th></tr>
+    <tr><td>ok</td><td>bool</td><td>是否报价成功。false 时不要让用户 swap。</td></tr>
+    <tr><td>route</td><td>Route</td><td>Mode A 要原样传入 SwapExecutor。</td></tr>
+    <tr><td>amountIn</td><td>uint256</td><td>本次报价使用的输入数量。</td></tr>
+    <tr><td>amountOut</td><td>uint256</td><td>预估输出数量。</td></tr>
+    <tr><td>amountOutMin</td><td>uint256</td><td>按 <code>slippageBps</code> 计算的最小输出，Exact Input 可作为 <code>userMinOut</code>。</td></tr>
+    <tr><td>requiredAmountIn</td><td>uint256</td><td>Exact Output 所需输入。</td></tr>
+    <tr><td>maxAmountIn</td><td>uint256</td><td>按 <code>slippageBps</code> 计算的最大输入，Exact Output 可作为 <code>maxAmountIn</code>。</td></tr>
+    <tr><td>feeAmount</td><td>uint256</td><td>RouteFi 手续费数量。</td></tr>
+    <tr><td>feeToken</td><td>address</td><td>手续费资产。</td></tr>
+    <tr><td>candidateCount</td><td>uint256</td><td>参与比较的候选路线数量。</td></tr>
+    <tr><td>failedCandidateCount</td><td>uint256</td><td>失败候选数量。</td></tr>
+    <tr><td>reason</td><td>bytes32</td><td>失败原因；<code>ok=false</code> 时用于 UI 错误提示。</td></tr>
+  </table>
+
+  <h3>Route / Leg</h3>
+  <table>
+    <tr><th>字段</th><th>类型</th><th>含义</th></tr>
+    <tr><td>route.legs</td><td>Leg[]</td><td>路线分段。前端不修改。</td></tr>
+    <tr><td>route.poolHopCount</td><td>uint8</td><td>真实池子 hop 数。native bridge 是 0，最多 2。</td></tr>
+    <tr><td>route.routeHash</td><td>bytes32</td><td>路线哈希。前端不需要自己算。</td></tr>
+    <tr><td>leg.protocolType</td><td>uint8</td><td><code>0=V2_LIKE</code>，<code>1=V3_LIKE</code>，<code>2=INFINITY</code>，<code>3=CUSTOM_ROUTER</code>，<code>4=UNISWAP_V4</code>，<code>5=NATIVE_BRIDGE</code>。</td></tr>
+    <tr><td>leg.venueKey</td><td>bytes32</td><td>venue 标识，可用于 UI debug。</td></tr>
+    <tr><td>leg.adapter</td><td>address</td><td>该段执行 adapter。Native bridge 是 zero address。</td></tr>
+    <tr><td>leg.tokenIn/tokenOut</td><td>address</td><td>该段内部 token。BNB continuity 内部可能使用 WBNB。</td></tr>
+    <tr><td>leg.pool</td><td>address</td><td>pair/pool 地址或 zero。</td></tr>
+    <tr><td>leg.fee</td><td>uint24</td><td>fee tier 或协议 fee 参数。</td></tr>
+    <tr><td>leg.adapterData</td><td>bytes</td><td>协议执行数据。前端不要解析、不要修改。</td></tr>
+    <tr><td>leg.poolHops</td><td>uint8</td><td>该 leg 的池子 hop 数。</td></tr>
+  </table>
+</section>
+
+<section id="quote">
+  <h2>5. QuoteEngine 报价方法</h2>
+  <div class="callout warn">这些 quote 方法在 ABI 中是 <code>nonpayable</code>，前端必须用 <code>eth_call/staticCall</code> 调用，不发送交易。</div>
+  <table>
+    <tr><th>方法</th><th>用途</th><th>入参</th><th>返回</th></tr>
+    <tr><td>quoteBestExactInput</td><td>Exact input 自动找最佳 route</td><td><code>QuoteParams params</code>, <code>uint16 slippageBps</code></td><td><code>QuoteResult result</code></td></tr>
+    <tr><td>quoteBestExactOutput</td><td>Exact output 自动找最佳 route</td><td><code>QuoteParams params</code>, <code>uint16 slippageBps</code></td><td><code>QuoteResult result</code></td></tr>
+    <tr><td>quoteRouteExactInput</td><td>按指定 route 重新 exact-input 报价</td><td><code>params</code>, <code>route</code>, <code>slippageBps</code></td><td><code>QuoteResult</code></td></tr>
+    <tr><td>quoteRouteExactOutput</td><td>按指定 route 重新 exact-output 报价</td><td><code>params</code>, <code>route</code>, <code>slippageBps</code></td><td><code>QuoteResult</code></td></tr>
+    <tr><td>quoteDiagnosticsExactInput</td><td>debug/诊断候选路线</td><td><code>params</code></td><td><code>QuoteDiagnostics</code></td></tr>
+    <tr><td>hashRoute</td><td>计算 route hash</td><td><code>route</code></td><td><code>bytes32</code></td></tr>
+  </table>
+</section>
+
+<section id="modea">
+  <h2>6. Mode A：Route Locked</h2>
+  <p>前端先报价，用户确认后把 QuoteEngine 返回的 route 原样传给 SwapExecutor。适合默认 Swap 流程。</p>
+  <h3>Exact Input</h3>
+  <ol>
+    <li>调用 <code>quoteBestExactInput(params, slippageBps)</code>。</li>
+    <li>如果 <code>result.ok=false</code>，显示 <code>reason</code>，不允许交易。</li>
+    <li>显示 <code>result.amountOut</code> 和 <code>result.amountOutMin</code>。</li>
+    <li>ERC20 输入先 approve；BNB 输入不 approve。</li>
+    <li>可选：<code>eth_call</code> 模拟 <code>swapExactInputWithRoute</code>。</li>
+    <li>真实交易：<code>swapExactInputWithRoute(params, result.route, result.amountOutMin, recipient, deadline)</code>。</li>
+  </ol>
+  <h3>Exact Output</h3>
+  <ol>
+    <li>设置 <code>params.amountOut=用户想收到的数量</code>，<code>params.amountIn=0</code>。</li>
+    <li>调用 <code>quoteBestExactOutput(params, slippageBps)</code>。</li>
+    <li>显示 <code>requiredAmountIn</code>；交易预算使用 <code>maxAmountIn</code>。</li>
+    <li>真实交易：<code>swapExactOutputWithRoute(params, result.route, params.amountOut, result.maxAmountIn, recipient, deadline)</code>。</li>
+  </ol>
+</section>
+
+<section id="modeb">
+  <h2>7. Mode B：Best at Execution</h2>
+  <p>前端不传 route。SwapExecutor 在交易执行时自己调用 QuoteEngine 找最佳 route。</p>
+  <h3>Exact Input</h3>
+  <ol>
+    <li>前端可先调用 <code>quoteBestExactInput</code> 作为 UI 预估。</li>
+    <li>用户保护值用 <code>result.amountOutMin</code> 或前端自定义 slippage 后的 minOut。</li>
+    <li>真实交易：<code>swapBestExactInput(params, userMinOut, recipient, deadline)</code>。</li>
+  </ol>
+  <h3>Exact Output</h3>
+  <ol>
+    <li>前端可先调用 <code>quoteBestExactOutput</code> 得到 <code>maxAmountIn</code>。</li>
+    <li>真实交易：<code>swapBestExactOutput(params, requestedAmountOut, maxAmountIn, recipient, deadline)</code>。</li>
+  </ol>
+</section>
+
+<section id="native">
+  <h2>8. BNB / WBNB</h2>
+  <table>
+    <tr><th>方向</th><th>tokenIn</th><th>tokenOut</th><th>approve</th><th>tx value</th></tr>
+    <tr><td>BNB → WBNB</td><td>nativeZero</td><td>WBNB</td><td>不需要</td><td>Exact Input 用 <code>amountIn</code>；Exact Output 用 <code>maxAmountIn</code></td></tr>
+    <tr><td>WBNB → BNB</td><td>WBNB</td><td>nativeZero</td><td>需要 approve WBNB 给 SwapExecutor</td><td>0</td></tr>
+    <tr><td>BNB → Token</td><td>nativeZero</td><td>token address</td><td>不需要</td><td>Exact Input 用 <code>amountIn</code>；Exact Output 用 <code>maxAmountIn</code></td></tr>
+    <tr><td>Token → BNB</td><td>token address</td><td>nativeZero</td><td>需要 approve token 给 SwapExecutor</td><td>0</td></tr>
+  </table>
+</section>
+
+<section id="approval">
+  <h2>9. Approval 规则</h2>
+  <table>
+    <tr><th>输入资产</th><th>是否 approve</th><th>spender</th><th>建议 approve 数量</th></tr>
+    <tr><td>BNB nativeZero</td><td>不需要</td><td>无</td><td>无</td></tr>
+    <tr><td>ERC20 exact input</td><td>需要</td><td class="mono">0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564</td><td><code>amountIn</code></td></tr>
+    <tr><td>ERC20 exact output</td><td>需要</td><td class="mono">0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564</td><td><code>maxAmountIn</code></td></tr>
+  </table>
+</section>
+
+<section id="abi">
+  <h2>10. ABI</h2>
+  <details open><summary>RouteFiOnchainQuoteEngine ABI</summary><pre><code class="language-json">[
+  {
+    &quot;type&quot;: &quot;function&quot;,
+    &quot;name&quot;: &quot;hashRoute&quot;,
+    &quot;inputs&quot;: [
+      {
+        &quot;name&quot;: &quot;route&quot;,
+        &quot;type&quot;: &quot;tuple&quot;,
+        &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.Route&quot;,
+        &quot;components&quot;: [
+          {
+            &quot;name&quot;: &quot;legs&quot;,
+            &quot;type&quot;: &quot;tuple[]&quot;,
+            &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.Leg[]&quot;,
+            &quot;components&quot;: [
+              {
+                &quot;name&quot;: &quot;protocolType&quot;,
+                &quot;type&quot;: &quot;uint8&quot;,
+                &quot;internalType&quot;: &quot;uint8&quot;
+              },
+              {
+                &quot;name&quot;: &quot;venueKey&quot;,
+                &quot;type&quot;: &quot;bytes32&quot;,
+                &quot;internalType&quot;: &quot;bytes32&quot;
+              },
+              {
+                &quot;name&quot;: &quot;adapter&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;tokenIn&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;tokenOut&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;pool&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;fee&quot;,
+                &quot;type&quot;: &quot;uint24&quot;,
+                &quot;internalType&quot;: &quot;uint24&quot;
+              },
+              {
+                &quot;name&quot;: &quot;adapterData&quot;,
+                &quot;type&quot;: &quot;bytes&quot;,
+                &quot;internalType&quot;: &quot;bytes&quot;
+              },
+              {
+                &quot;name&quot;: &quot;poolHops&quot;,
+                &quot;type&quot;: &quot;uint8&quot;,
+                &quot;internalType&quot;: &quot;uint8&quot;
+              }
+            ]
+          },
+          {
+            &quot;name&quot;: &quot;poolHopCount&quot;,
+            &quot;type&quot;: &quot;uint8&quot;,
+            &quot;internalType&quot;: &quot;uint8&quot;
+          },
+          {
+            &quot;name&quot;: &quot;routeHash&quot;,
+            &quot;type&quot;: &quot;bytes32&quot;,
+            &quot;internalType&quot;: &quot;bytes32&quot;
+          }
+        ]
+      }
+    ],
+    &quot;outputs&quot;: [
+      {
+        &quot;name&quot;: &quot;&quot;,
+        &quot;type&quot;: &quot;bytes32&quot;,
+        &quot;internalType&quot;: &quot;bytes32&quot;
+      }
+    ],
+    &quot;stateMutability&quot;: &quot;pure&quot;
+  },
+  {
+    &quot;type&quot;: &quot;function&quot;,
+    &quot;name&quot;: &quot;quoteBestExactInput&quot;,
+    &quot;inputs&quot;: [
+      {
+        &quot;name&quot;: &quot;params&quot;,
+        &quot;type&quot;: &quot;tuple&quot;,
+        &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.QuoteParams&quot;,
+        &quot;components&quot;: [
+          {
+            &quot;name&quot;: &quot;tokenIn&quot;,
+            &quot;type&quot;: &quot;address&quot;,
+            &quot;internalType&quot;: &quot;address&quot;
+          },
+          {
+            &quot;name&quot;: &quot;tokenOut&quot;,
+            &quot;type&quot;: &quot;address&quot;,
+            &quot;internalType&quot;: &quot;address&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountIn&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountOut&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;feeMode&quot;,
+            &quot;type&quot;: &quot;uint8&quot;,
+            &quot;internalType&quot;: &quot;enum RouteFiOnchainTypes.FeeMode&quot;
+          }
+        ]
+      },
+      {
+        &quot;name&quot;: &quot;slippageBps&quot;,
+        &quot;type&quot;: &quot;uint16&quot;,
+        &quot;internalType&quot;: &quot;uint16&quot;
+      }
+    ],
+    &quot;outputs&quot;: [
+      {
+        &quot;name&quot;: &quot;result&quot;,
+        &quot;type&quot;: &quot;tuple&quot;,
+        &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.QuoteResult&quot;,
+        &quot;components&quot;: [
+          {
+            &quot;name&quot;: &quot;ok&quot;,
+            &quot;type&quot;: &quot;bool&quot;,
+            &quot;internalType&quot;: &quot;bool&quot;
+          },
+          {
+            &quot;name&quot;: &quot;route&quot;,
+            &quot;type&quot;: &quot;tuple&quot;,
+            &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.Route&quot;,
+            &quot;components&quot;: [
+              {
+                &quot;name&quot;: &quot;legs&quot;,
+                &quot;type&quot;: &quot;tuple[]&quot;,
+                &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.Leg[]&quot;,
+                &quot;components&quot;: [
+                  {
+                    &quot;name&quot;: &quot;protocolType&quot;,
+                    &quot;type&quot;: &quot;uint8&quot;,
+                    &quot;internalType&quot;: &quot;uint8&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;venueKey&quot;,
+                    &quot;type&quot;: &quot;bytes32&quot;,
+                    &quot;internalType&quot;: &quot;bytes32&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;adapter&quot;,
+                    &quot;type&quot;: &quot;address&quot;,
+                    &quot;internalType&quot;: &quot;address&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;tokenIn&quot;,
+                    &quot;type&quot;: &quot;address&quot;,
+                    &quot;internalType&quot;: &quot;address&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;tokenOut&quot;,
+                    &quot;type&quot;: &quot;address&quot;,
+                    &quot;internalType&quot;: &quot;address&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;pool&quot;,
+                    &quot;type&quot;: &quot;address&quot;,
+                    &quot;internalType&quot;: &quot;address&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;fee&quot;,
+                    &quot;type&quot;: &quot;uint24&quot;,
+                    &quot;internalType&quot;: &quot;uint24&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;adapterData&quot;,
+                    &quot;type&quot;: &quot;bytes&quot;,
+                    &quot;internalType&quot;: &quot;bytes&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;poolHops&quot;,
+                    &quot;type&quot;: &quot;uint8&quot;,
+                    &quot;internalType&quot;: &quot;uint8&quot;
+                  }
+                ]
+              },
+              {
+                &quot;name&quot;: &quot;poolHopCount&quot;,
+                &quot;type&quot;: &quot;uint8&quot;,
+                &quot;internalType&quot;: &quot;uint8&quot;
+              },
+              {
+                &quot;name&quot;: &quot;routeHash&quot;,
+                &quot;type&quot;: &quot;bytes32&quot;,
+                &quot;internalType&quot;: &quot;bytes32&quot;
+              }
+            ]
+          },
+          {
+            &quot;name&quot;: &quot;amountIn&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountOut&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountOutMin&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;requiredAmountIn&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;maxAmountIn&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;feeAmount&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;feeToken&quot;,
+            &quot;type&quot;: &quot;address&quot;,
+            &quot;internalType&quot;: &quot;address&quot;
+          },
+          {
+            &quot;name&quot;: &quot;candidateCount&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;failedCandidateCount&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;reason&quot;,
+            &quot;type&quot;: &quot;bytes32&quot;,
+            &quot;internalType&quot;: &quot;bytes32&quot;
+          }
+        ]
+      }
+    ],
+    &quot;stateMutability&quot;: &quot;nonpayable&quot;
+  },
+  {
+    &quot;type&quot;: &quot;function&quot;,
+    &quot;name&quot;: &quot;quoteBestExactOutput&quot;,
+    &quot;inputs&quot;: [
+      {
+        &quot;name&quot;: &quot;params&quot;,
+        &quot;type&quot;: &quot;tuple&quot;,
+        &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.QuoteParams&quot;,
+        &quot;components&quot;: [
+          {
+            &quot;name&quot;: &quot;tokenIn&quot;,
+            &quot;type&quot;: &quot;address&quot;,
+            &quot;internalType&quot;: &quot;address&quot;
+          },
+          {
+            &quot;name&quot;: &quot;tokenOut&quot;,
+            &quot;type&quot;: &quot;address&quot;,
+            &quot;internalType&quot;: &quot;address&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountIn&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountOut&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;feeMode&quot;,
+            &quot;type&quot;: &quot;uint8&quot;,
+            &quot;internalType&quot;: &quot;enum RouteFiOnchainTypes.FeeMode&quot;
+          }
+        ]
+      },
+      {
+        &quot;name&quot;: &quot;slippageBps&quot;,
+        &quot;type&quot;: &quot;uint16&quot;,
+        &quot;internalType&quot;: &quot;uint16&quot;
+      }
+    ],
+    &quot;outputs&quot;: [
+      {
+        &quot;name&quot;: &quot;result&quot;,
+        &quot;type&quot;: &quot;tuple&quot;,
+        &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.QuoteResult&quot;,
+        &quot;components&quot;: [
+          {
+            &quot;name&quot;: &quot;ok&quot;,
+            &quot;type&quot;: &quot;bool&quot;,
+            &quot;internalType&quot;: &quot;bool&quot;
+          },
+          {
+            &quot;name&quot;: &quot;route&quot;,
+            &quot;type&quot;: &quot;tuple&quot;,
+            &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.Route&quot;,
+            &quot;components&quot;: [
+              {
+                &quot;name&quot;: &quot;legs&quot;,
+                &quot;type&quot;: &quot;tuple[]&quot;,
+                &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.Leg[]&quot;,
+                &quot;components&quot;: [
+                  {
+                    &quot;name&quot;: &quot;protocolType&quot;,
+                    &quot;type&quot;: &quot;uint8&quot;,
+                    &quot;internalType&quot;: &quot;uint8&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;venueKey&quot;,
+                    &quot;type&quot;: &quot;bytes32&quot;,
+                    &quot;internalType&quot;: &quot;bytes32&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;adapter&quot;,
+                    &quot;type&quot;: &quot;address&quot;,
+                    &quot;internalType&quot;: &quot;address&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;tokenIn&quot;,
+                    &quot;type&quot;: &quot;address&quot;,
+                    &quot;internalType&quot;: &quot;address&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;tokenOut&quot;,
+                    &quot;type&quot;: &quot;address&quot;,
+                    &quot;internalType&quot;: &quot;address&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;pool&quot;,
+                    &quot;type&quot;: &quot;address&quot;,
+                    &quot;internalType&quot;: &quot;address&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;fee&quot;,
+                    &quot;type&quot;: &quot;uint24&quot;,
+                    &quot;internalType&quot;: &quot;uint24&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;adapterData&quot;,
+                    &quot;type&quot;: &quot;bytes&quot;,
+                    &quot;internalType&quot;: &quot;bytes&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;poolHops&quot;,
+                    &quot;type&quot;: &quot;uint8&quot;,
+                    &quot;internalType&quot;: &quot;uint8&quot;
+                  }
+                ]
+              },
+              {
+                &quot;name&quot;: &quot;poolHopCount&quot;,
+                &quot;type&quot;: &quot;uint8&quot;,
+                &quot;internalType&quot;: &quot;uint8&quot;
+              },
+              {
+                &quot;name&quot;: &quot;routeHash&quot;,
+                &quot;type&quot;: &quot;bytes32&quot;,
+                &quot;internalType&quot;: &quot;bytes32&quot;
+              }
+            ]
+          },
+          {
+            &quot;name&quot;: &quot;amountIn&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountOut&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountOutMin&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;requiredAmountIn&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;maxAmountIn&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;feeAmount&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;feeToken&quot;,
+            &quot;type&quot;: &quot;address&quot;,
+            &quot;internalType&quot;: &quot;address&quot;
+          },
+          {
+            &quot;name&quot;: &quot;candidateCount&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;failedCandidateCount&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;reason&quot;,
+            &quot;type&quot;: &quot;bytes32&quot;,
+            &quot;internalType&quot;: &quot;bytes32&quot;
+          }
+        ]
+      }
+    ],
+    &quot;stateMutability&quot;: &quot;nonpayable&quot;
+  },
+  {
+    &quot;type&quot;: &quot;function&quot;,
+    &quot;name&quot;: &quot;quoteRouteExactInput&quot;,
+    &quot;inputs&quot;: [
+      {
+        &quot;name&quot;: &quot;params&quot;,
+        &quot;type&quot;: &quot;tuple&quot;,
+        &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.QuoteParams&quot;,
+        &quot;components&quot;: [
+          {
+            &quot;name&quot;: &quot;tokenIn&quot;,
+            &quot;type&quot;: &quot;address&quot;,
+            &quot;internalType&quot;: &quot;address&quot;
+          },
+          {
+            &quot;name&quot;: &quot;tokenOut&quot;,
+            &quot;type&quot;: &quot;address&quot;,
+            &quot;internalType&quot;: &quot;address&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountIn&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountOut&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;feeMode&quot;,
+            &quot;type&quot;: &quot;uint8&quot;,
+            &quot;internalType&quot;: &quot;enum RouteFiOnchainTypes.FeeMode&quot;
+          }
+        ]
+      },
+      {
+        &quot;name&quot;: &quot;route&quot;,
+        &quot;type&quot;: &quot;tuple&quot;,
+        &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.Route&quot;,
+        &quot;components&quot;: [
+          {
+            &quot;name&quot;: &quot;legs&quot;,
+            &quot;type&quot;: &quot;tuple[]&quot;,
+            &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.Leg[]&quot;,
+            &quot;components&quot;: [
+              {
+                &quot;name&quot;: &quot;protocolType&quot;,
+                &quot;type&quot;: &quot;uint8&quot;,
+                &quot;internalType&quot;: &quot;uint8&quot;
+              },
+              {
+                &quot;name&quot;: &quot;venueKey&quot;,
+                &quot;type&quot;: &quot;bytes32&quot;,
+                &quot;internalType&quot;: &quot;bytes32&quot;
+              },
+              {
+                &quot;name&quot;: &quot;adapter&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;tokenIn&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;tokenOut&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;pool&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;fee&quot;,
+                &quot;type&quot;: &quot;uint24&quot;,
+                &quot;internalType&quot;: &quot;uint24&quot;
+              },
+              {
+                &quot;name&quot;: &quot;adapterData&quot;,
+                &quot;type&quot;: &quot;bytes&quot;,
+                &quot;internalType&quot;: &quot;bytes&quot;
+              },
+              {
+                &quot;name&quot;: &quot;poolHops&quot;,
+                &quot;type&quot;: &quot;uint8&quot;,
+                &quot;internalType&quot;: &quot;uint8&quot;
+              }
+            ]
+          },
+          {
+            &quot;name&quot;: &quot;poolHopCount&quot;,
+            &quot;type&quot;: &quot;uint8&quot;,
+            &quot;internalType&quot;: &quot;uint8&quot;
+          },
+          {
+            &quot;name&quot;: &quot;routeHash&quot;,
+            &quot;type&quot;: &quot;bytes32&quot;,
+            &quot;internalType&quot;: &quot;bytes32&quot;
+          }
+        ]
+      },
+      {
+        &quot;name&quot;: &quot;slippageBps&quot;,
+        &quot;type&quot;: &quot;uint16&quot;,
+        &quot;internalType&quot;: &quot;uint16&quot;
+      }
+    ],
+    &quot;outputs&quot;: [
+      {
+        &quot;name&quot;: &quot;result&quot;,
+        &quot;type&quot;: &quot;tuple&quot;,
+        &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.QuoteResult&quot;,
+        &quot;components&quot;: [
+          {
+            &quot;name&quot;: &quot;ok&quot;,
+            &quot;type&quot;: &quot;bool&quot;,
+            &quot;internalType&quot;: &quot;bool&quot;
+          },
+          {
+            &quot;name&quot;: &quot;route&quot;,
+            &quot;type&quot;: &quot;tuple&quot;,
+            &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.Route&quot;,
+            &quot;components&quot;: [
+              {
+                &quot;name&quot;: &quot;legs&quot;,
+                &quot;type&quot;: &quot;tuple[]&quot;,
+                &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.Leg[]&quot;,
+                &quot;components&quot;: [
+                  {
+                    &quot;name&quot;: &quot;protocolType&quot;,
+                    &quot;type&quot;: &quot;uint8&quot;,
+                    &quot;internalType&quot;: &quot;uint8&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;venueKey&quot;,
+                    &quot;type&quot;: &quot;bytes32&quot;,
+                    &quot;internalType&quot;: &quot;bytes32&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;adapter&quot;,
+                    &quot;type&quot;: &quot;address&quot;,
+                    &quot;internalType&quot;: &quot;address&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;tokenIn&quot;,
+                    &quot;type&quot;: &quot;address&quot;,
+                    &quot;internalType&quot;: &quot;address&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;tokenOut&quot;,
+                    &quot;type&quot;: &quot;address&quot;,
+                    &quot;internalType&quot;: &quot;address&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;pool&quot;,
+                    &quot;type&quot;: &quot;address&quot;,
+                    &quot;internalType&quot;: &quot;address&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;fee&quot;,
+                    &quot;type&quot;: &quot;uint24&quot;,
+                    &quot;internalType&quot;: &quot;uint24&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;adapterData&quot;,
+                    &quot;type&quot;: &quot;bytes&quot;,
+                    &quot;internalType&quot;: &quot;bytes&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;poolHops&quot;,
+                    &quot;type&quot;: &quot;uint8&quot;,
+                    &quot;internalType&quot;: &quot;uint8&quot;
+                  }
+                ]
+              },
+              {
+                &quot;name&quot;: &quot;poolHopCount&quot;,
+                &quot;type&quot;: &quot;uint8&quot;,
+                &quot;internalType&quot;: &quot;uint8&quot;
+              },
+              {
+                &quot;name&quot;: &quot;routeHash&quot;,
+                &quot;type&quot;: &quot;bytes32&quot;,
+                &quot;internalType&quot;: &quot;bytes32&quot;
+              }
+            ]
+          },
+          {
+            &quot;name&quot;: &quot;amountIn&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountOut&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountOutMin&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;requiredAmountIn&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;maxAmountIn&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;feeAmount&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;feeToken&quot;,
+            &quot;type&quot;: &quot;address&quot;,
+            &quot;internalType&quot;: &quot;address&quot;
+          },
+          {
+            &quot;name&quot;: &quot;candidateCount&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;failedCandidateCount&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;reason&quot;,
+            &quot;type&quot;: &quot;bytes32&quot;,
+            &quot;internalType&quot;: &quot;bytes32&quot;
+          }
+        ]
+      }
+    ],
+    &quot;stateMutability&quot;: &quot;nonpayable&quot;
+  },
+  {
+    &quot;type&quot;: &quot;function&quot;,
+    &quot;name&quot;: &quot;quoteRouteExactOutput&quot;,
+    &quot;inputs&quot;: [
+      {
+        &quot;name&quot;: &quot;params&quot;,
+        &quot;type&quot;: &quot;tuple&quot;,
+        &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.QuoteParams&quot;,
+        &quot;components&quot;: [
+          {
+            &quot;name&quot;: &quot;tokenIn&quot;,
+            &quot;type&quot;: &quot;address&quot;,
+            &quot;internalType&quot;: &quot;address&quot;
+          },
+          {
+            &quot;name&quot;: &quot;tokenOut&quot;,
+            &quot;type&quot;: &quot;address&quot;,
+            &quot;internalType&quot;: &quot;address&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountIn&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountOut&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;feeMode&quot;,
+            &quot;type&quot;: &quot;uint8&quot;,
+            &quot;internalType&quot;: &quot;enum RouteFiOnchainTypes.FeeMode&quot;
+          }
+        ]
+      },
+      {
+        &quot;name&quot;: &quot;route&quot;,
+        &quot;type&quot;: &quot;tuple&quot;,
+        &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.Route&quot;,
+        &quot;components&quot;: [
+          {
+            &quot;name&quot;: &quot;legs&quot;,
+            &quot;type&quot;: &quot;tuple[]&quot;,
+            &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.Leg[]&quot;,
+            &quot;components&quot;: [
+              {
+                &quot;name&quot;: &quot;protocolType&quot;,
+                &quot;type&quot;: &quot;uint8&quot;,
+                &quot;internalType&quot;: &quot;uint8&quot;
+              },
+              {
+                &quot;name&quot;: &quot;venueKey&quot;,
+                &quot;type&quot;: &quot;bytes32&quot;,
+                &quot;internalType&quot;: &quot;bytes32&quot;
+              },
+              {
+                &quot;name&quot;: &quot;adapter&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;tokenIn&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;tokenOut&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;pool&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;fee&quot;,
+                &quot;type&quot;: &quot;uint24&quot;,
+                &quot;internalType&quot;: &quot;uint24&quot;
+              },
+              {
+                &quot;name&quot;: &quot;adapterData&quot;,
+                &quot;type&quot;: &quot;bytes&quot;,
+                &quot;internalType&quot;: &quot;bytes&quot;
+              },
+              {
+                &quot;name&quot;: &quot;poolHops&quot;,
+                &quot;type&quot;: &quot;uint8&quot;,
+                &quot;internalType&quot;: &quot;uint8&quot;
+              }
+            ]
+          },
+          {
+            &quot;name&quot;: &quot;poolHopCount&quot;,
+            &quot;type&quot;: &quot;uint8&quot;,
+            &quot;internalType&quot;: &quot;uint8&quot;
+          },
+          {
+            &quot;name&quot;: &quot;routeHash&quot;,
+            &quot;type&quot;: &quot;bytes32&quot;,
+            &quot;internalType&quot;: &quot;bytes32&quot;
+          }
+        ]
+      },
+      {
+        &quot;name&quot;: &quot;slippageBps&quot;,
+        &quot;type&quot;: &quot;uint16&quot;,
+        &quot;internalType&quot;: &quot;uint16&quot;
+      }
+    ],
+    &quot;outputs&quot;: [
+      {
+        &quot;name&quot;: &quot;result&quot;,
+        &quot;type&quot;: &quot;tuple&quot;,
+        &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.QuoteResult&quot;,
+        &quot;components&quot;: [
+          {
+            &quot;name&quot;: &quot;ok&quot;,
+            &quot;type&quot;: &quot;bool&quot;,
+            &quot;internalType&quot;: &quot;bool&quot;
+          },
+          {
+            &quot;name&quot;: &quot;route&quot;,
+            &quot;type&quot;: &quot;tuple&quot;,
+            &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.Route&quot;,
+            &quot;components&quot;: [
+              {
+                &quot;name&quot;: &quot;legs&quot;,
+                &quot;type&quot;: &quot;tuple[]&quot;,
+                &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.Leg[]&quot;,
+                &quot;components&quot;: [
+                  {
+                    &quot;name&quot;: &quot;protocolType&quot;,
+                    &quot;type&quot;: &quot;uint8&quot;,
+                    &quot;internalType&quot;: &quot;uint8&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;venueKey&quot;,
+                    &quot;type&quot;: &quot;bytes32&quot;,
+                    &quot;internalType&quot;: &quot;bytes32&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;adapter&quot;,
+                    &quot;type&quot;: &quot;address&quot;,
+                    &quot;internalType&quot;: &quot;address&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;tokenIn&quot;,
+                    &quot;type&quot;: &quot;address&quot;,
+                    &quot;internalType&quot;: &quot;address&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;tokenOut&quot;,
+                    &quot;type&quot;: &quot;address&quot;,
+                    &quot;internalType&quot;: &quot;address&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;pool&quot;,
+                    &quot;type&quot;: &quot;address&quot;,
+                    &quot;internalType&quot;: &quot;address&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;fee&quot;,
+                    &quot;type&quot;: &quot;uint24&quot;,
+                    &quot;internalType&quot;: &quot;uint24&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;adapterData&quot;,
+                    &quot;type&quot;: &quot;bytes&quot;,
+                    &quot;internalType&quot;: &quot;bytes&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;poolHops&quot;,
+                    &quot;type&quot;: &quot;uint8&quot;,
+                    &quot;internalType&quot;: &quot;uint8&quot;
+                  }
+                ]
+              },
+              {
+                &quot;name&quot;: &quot;poolHopCount&quot;,
+                &quot;type&quot;: &quot;uint8&quot;,
+                &quot;internalType&quot;: &quot;uint8&quot;
+              },
+              {
+                &quot;name&quot;: &quot;routeHash&quot;,
+                &quot;type&quot;: &quot;bytes32&quot;,
+                &quot;internalType&quot;: &quot;bytes32&quot;
+              }
+            ]
+          },
+          {
+            &quot;name&quot;: &quot;amountIn&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountOut&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountOutMin&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;requiredAmountIn&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;maxAmountIn&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;feeAmount&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;feeToken&quot;,
+            &quot;type&quot;: &quot;address&quot;,
+            &quot;internalType&quot;: &quot;address&quot;
+          },
+          {
+            &quot;name&quot;: &quot;candidateCount&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;failedCandidateCount&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;reason&quot;,
+            &quot;type&quot;: &quot;bytes32&quot;,
+            &quot;internalType&quot;: &quot;bytes32&quot;
+          }
+        ]
+      }
+    ],
+    &quot;stateMutability&quot;: &quot;nonpayable&quot;
+  },
+  {
+    &quot;type&quot;: &quot;function&quot;,
+    &quot;name&quot;: &quot;quoteDiagnosticsExactInput&quot;,
+    &quot;inputs&quot;: [
+      {
+        &quot;name&quot;: &quot;params&quot;,
+        &quot;type&quot;: &quot;tuple&quot;,
+        &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.QuoteParams&quot;,
+        &quot;components&quot;: [
+          {
+            &quot;name&quot;: &quot;tokenIn&quot;,
+            &quot;type&quot;: &quot;address&quot;,
+            &quot;internalType&quot;: &quot;address&quot;
+          },
+          {
+            &quot;name&quot;: &quot;tokenOut&quot;,
+            &quot;type&quot;: &quot;address&quot;,
+            &quot;internalType&quot;: &quot;address&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountIn&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountOut&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;feeMode&quot;,
+            &quot;type&quot;: &quot;uint8&quot;,
+            &quot;internalType&quot;: &quot;enum RouteFiOnchainTypes.FeeMode&quot;
+          }
+        ]
+      }
+    ],
+    &quot;outputs&quot;: [
+      {
+        &quot;name&quot;: &quot;diagnostics&quot;,
+        &quot;type&quot;: &quot;tuple&quot;,
+        &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.QuoteDiagnostics&quot;,
+        &quot;components&quot;: [
+          {
+            &quot;name&quot;: &quot;candidateCount&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;failedCandidateCount&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;skippedQuoteOnlyPoolCount&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;skippedSwapDisabledPoolCount&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;v2CandidateCount&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;v3CandidateCount&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;infinityCandidateCount&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;uniV4CandidateCount&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;failures&quot;,
+            &quot;type&quot;: &quot;tuple[]&quot;,
+            &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.CandidateFailure[]&quot;,
+            &quot;components&quot;: [
+              {
+                &quot;name&quot;: &quot;venueKey&quot;,
+                &quot;type&quot;: &quot;bytes32&quot;,
+                &quot;internalType&quot;: &quot;bytes32&quot;
+              },
+              {
+                &quot;name&quot;: &quot;protocolType&quot;,
+                &quot;type&quot;: &quot;uint8&quot;,
+                &quot;internalType&quot;: &quot;uint8&quot;
+              },
+              {
+                &quot;name&quot;: &quot;tokenIn&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;tokenOut&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;reason&quot;,
+                &quot;type&quot;: &quot;bytes32&quot;,
+                &quot;internalType&quot;: &quot;bytes32&quot;
+              }
+            ]
+          },
+          {
+            &quot;name&quot;: &quot;bestExecutable&quot;,
+            &quot;type&quot;: &quot;tuple&quot;,
+            &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.QuoteResult&quot;,
+            &quot;components&quot;: [
+              {
+                &quot;name&quot;: &quot;ok&quot;,
+                &quot;type&quot;: &quot;bool&quot;,
+                &quot;internalType&quot;: &quot;bool&quot;
+              },
+              {
+                &quot;name&quot;: &quot;route&quot;,
+                &quot;type&quot;: &quot;tuple&quot;,
+                &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.Route&quot;,
+                &quot;components&quot;: [
+                  {
+                    &quot;name&quot;: &quot;legs&quot;,
+                    &quot;type&quot;: &quot;tuple[]&quot;,
+                    &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.Leg[]&quot;,
+                    &quot;components&quot;: [
+                      {
+                        &quot;name&quot;: &quot;protocolType&quot;,
+                        &quot;type&quot;: &quot;uint8&quot;,
+                        &quot;internalType&quot;: &quot;uint8&quot;
+                      },
+                      {
+                        &quot;name&quot;: &quot;venueKey&quot;,
+                        &quot;type&quot;: &quot;bytes32&quot;,
+                        &quot;internalType&quot;: &quot;bytes32&quot;
+                      },
+                      {
+                        &quot;name&quot;: &quot;adapter&quot;,
+                        &quot;type&quot;: &quot;address&quot;,
+                        &quot;internalType&quot;: &quot;address&quot;
+                      },
+                      {
+                        &quot;name&quot;: &quot;tokenIn&quot;,
+                        &quot;type&quot;: &quot;address&quot;,
+                        &quot;internalType&quot;: &quot;address&quot;
+                      },
+                      {
+                        &quot;name&quot;: &quot;tokenOut&quot;,
+                        &quot;type&quot;: &quot;address&quot;,
+                        &quot;internalType&quot;: &quot;address&quot;
+                      },
+                      {
+                        &quot;name&quot;: &quot;pool&quot;,
+                        &quot;type&quot;: &quot;address&quot;,
+                        &quot;internalType&quot;: &quot;address&quot;
+                      },
+                      {
+                        &quot;name&quot;: &quot;fee&quot;,
+                        &quot;type&quot;: &quot;uint24&quot;,
+                        &quot;internalType&quot;: &quot;uint24&quot;
+                      },
+                      {
+                        &quot;name&quot;: &quot;adapterData&quot;,
+                        &quot;type&quot;: &quot;bytes&quot;,
+                        &quot;internalType&quot;: &quot;bytes&quot;
+                      },
+                      {
+                        &quot;name&quot;: &quot;poolHops&quot;,
+                        &quot;type&quot;: &quot;uint8&quot;,
+                        &quot;internalType&quot;: &quot;uint8&quot;
+                      }
+                    ]
+                  },
+                  {
+                    &quot;name&quot;: &quot;poolHopCount&quot;,
+                    &quot;type&quot;: &quot;uint8&quot;,
+                    &quot;internalType&quot;: &quot;uint8&quot;
+                  },
+                  {
+                    &quot;name&quot;: &quot;routeHash&quot;,
+                    &quot;type&quot;: &quot;bytes32&quot;,
+                    &quot;internalType&quot;: &quot;bytes32&quot;
+                  }
+                ]
+              },
+              {
+                &quot;name&quot;: &quot;amountIn&quot;,
+                &quot;type&quot;: &quot;uint256&quot;,
+                &quot;internalType&quot;: &quot;uint256&quot;
+              },
+              {
+                &quot;name&quot;: &quot;amountOut&quot;,
+                &quot;type&quot;: &quot;uint256&quot;,
+                &quot;internalType&quot;: &quot;uint256&quot;
+              },
+              {
+                &quot;name&quot;: &quot;amountOutMin&quot;,
+                &quot;type&quot;: &quot;uint256&quot;,
+                &quot;internalType&quot;: &quot;uint256&quot;
+              },
+              {
+                &quot;name&quot;: &quot;requiredAmountIn&quot;,
+                &quot;type&quot;: &quot;uint256&quot;,
+                &quot;internalType&quot;: &quot;uint256&quot;
+              },
+              {
+                &quot;name&quot;: &quot;maxAmountIn&quot;,
+                &quot;type&quot;: &quot;uint256&quot;,
+                &quot;internalType&quot;: &quot;uint256&quot;
+              },
+              {
+                &quot;name&quot;: &quot;feeAmount&quot;,
+                &quot;type&quot;: &quot;uint256&quot;,
+                &quot;internalType&quot;: &quot;uint256&quot;
+              },
+              {
+                &quot;name&quot;: &quot;feeToken&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;candidateCount&quot;,
+                &quot;type&quot;: &quot;uint256&quot;,
+                &quot;internalType&quot;: &quot;uint256&quot;
+              },
+              {
+                &quot;name&quot;: &quot;failedCandidateCount&quot;,
+                &quot;type&quot;: &quot;uint256&quot;,
+                &quot;internalType&quot;: &quot;uint256&quot;
+              },
+              {
+                &quot;name&quot;: &quot;reason&quot;,
+                &quot;type&quot;: &quot;bytes32&quot;,
+                &quot;internalType&quot;: &quot;bytes32&quot;
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    &quot;stateMutability&quot;: &quot;nonpayable&quot;
+  }
+]</code></pre></details>
+  <details><summary>RouteFiOnchainSwapExecutor ABI</summary><pre><code class="language-json">[
+  {
+    &quot;type&quot;: &quot;function&quot;,
+    &quot;name&quot;: &quot;swapExactInputWithRoute&quot;,
+    &quot;inputs&quot;: [
+      {
+        &quot;name&quot;: &quot;params&quot;,
+        &quot;type&quot;: &quot;tuple&quot;,
+        &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.QuoteParams&quot;,
+        &quot;components&quot;: [
+          {
+            &quot;name&quot;: &quot;tokenIn&quot;,
+            &quot;type&quot;: &quot;address&quot;,
+            &quot;internalType&quot;: &quot;address&quot;
+          },
+          {
+            &quot;name&quot;: &quot;tokenOut&quot;,
+            &quot;type&quot;: &quot;address&quot;,
+            &quot;internalType&quot;: &quot;address&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountIn&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountOut&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;feeMode&quot;,
+            &quot;type&quot;: &quot;uint8&quot;,
+            &quot;internalType&quot;: &quot;enum RouteFiOnchainTypes.FeeMode&quot;
+          }
+        ]
+      },
+      {
+        &quot;name&quot;: &quot;route&quot;,
+        &quot;type&quot;: &quot;tuple&quot;,
+        &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.Route&quot;,
+        &quot;components&quot;: [
+          {
+            &quot;name&quot;: &quot;legs&quot;,
+            &quot;type&quot;: &quot;tuple[]&quot;,
+            &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.Leg[]&quot;,
+            &quot;components&quot;: [
+              {
+                &quot;name&quot;: &quot;protocolType&quot;,
+                &quot;type&quot;: &quot;uint8&quot;,
+                &quot;internalType&quot;: &quot;uint8&quot;
+              },
+              {
+                &quot;name&quot;: &quot;venueKey&quot;,
+                &quot;type&quot;: &quot;bytes32&quot;,
+                &quot;internalType&quot;: &quot;bytes32&quot;
+              },
+              {
+                &quot;name&quot;: &quot;adapter&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;tokenIn&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;tokenOut&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;pool&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;fee&quot;,
+                &quot;type&quot;: &quot;uint24&quot;,
+                &quot;internalType&quot;: &quot;uint24&quot;
+              },
+              {
+                &quot;name&quot;: &quot;adapterData&quot;,
+                &quot;type&quot;: &quot;bytes&quot;,
+                &quot;internalType&quot;: &quot;bytes&quot;
+              },
+              {
+                &quot;name&quot;: &quot;poolHops&quot;,
+                &quot;type&quot;: &quot;uint8&quot;,
+                &quot;internalType&quot;: &quot;uint8&quot;
+              }
+            ]
+          },
+          {
+            &quot;name&quot;: &quot;poolHopCount&quot;,
+            &quot;type&quot;: &quot;uint8&quot;,
+            &quot;internalType&quot;: &quot;uint8&quot;
+          },
+          {
+            &quot;name&quot;: &quot;routeHash&quot;,
+            &quot;type&quot;: &quot;bytes32&quot;,
+            &quot;internalType&quot;: &quot;bytes32&quot;
+          }
+        ]
+      },
+      {
+        &quot;name&quot;: &quot;userMinOut&quot;,
+        &quot;type&quot;: &quot;uint256&quot;,
+        &quot;internalType&quot;: &quot;uint256&quot;
+      },
+      {
+        &quot;name&quot;: &quot;recipient&quot;,
+        &quot;type&quot;: &quot;address&quot;,
+        &quot;internalType&quot;: &quot;address&quot;
+      },
+      {
+        &quot;name&quot;: &quot;deadline&quot;,
+        &quot;type&quot;: &quot;uint256&quot;,
+        &quot;internalType&quot;: &quot;uint256&quot;
+      }
+    ],
+    &quot;outputs&quot;: [
+      {
+        &quot;name&quot;: &quot;amountOut&quot;,
+        &quot;type&quot;: &quot;uint256&quot;,
+        &quot;internalType&quot;: &quot;uint256&quot;
+      }
+    ],
+    &quot;stateMutability&quot;: &quot;payable&quot;
+  },
+  {
+    &quot;type&quot;: &quot;function&quot;,
+    &quot;name&quot;: &quot;swapExactOutputWithRoute&quot;,
+    &quot;inputs&quot;: [
+      {
+        &quot;name&quot;: &quot;params&quot;,
+        &quot;type&quot;: &quot;tuple&quot;,
+        &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.QuoteParams&quot;,
+        &quot;components&quot;: [
+          {
+            &quot;name&quot;: &quot;tokenIn&quot;,
+            &quot;type&quot;: &quot;address&quot;,
+            &quot;internalType&quot;: &quot;address&quot;
+          },
+          {
+            &quot;name&quot;: &quot;tokenOut&quot;,
+            &quot;type&quot;: &quot;address&quot;,
+            &quot;internalType&quot;: &quot;address&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountIn&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountOut&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;feeMode&quot;,
+            &quot;type&quot;: &quot;uint8&quot;,
+            &quot;internalType&quot;: &quot;enum RouteFiOnchainTypes.FeeMode&quot;
+          }
+        ]
+      },
+      {
+        &quot;name&quot;: &quot;route&quot;,
+        &quot;type&quot;: &quot;tuple&quot;,
+        &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.Route&quot;,
+        &quot;components&quot;: [
+          {
+            &quot;name&quot;: &quot;legs&quot;,
+            &quot;type&quot;: &quot;tuple[]&quot;,
+            &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.Leg[]&quot;,
+            &quot;components&quot;: [
+              {
+                &quot;name&quot;: &quot;protocolType&quot;,
+                &quot;type&quot;: &quot;uint8&quot;,
+                &quot;internalType&quot;: &quot;uint8&quot;
+              },
+              {
+                &quot;name&quot;: &quot;venueKey&quot;,
+                &quot;type&quot;: &quot;bytes32&quot;,
+                &quot;internalType&quot;: &quot;bytes32&quot;
+              },
+              {
+                &quot;name&quot;: &quot;adapter&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;tokenIn&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;tokenOut&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;pool&quot;,
+                &quot;type&quot;: &quot;address&quot;,
+                &quot;internalType&quot;: &quot;address&quot;
+              },
+              {
+                &quot;name&quot;: &quot;fee&quot;,
+                &quot;type&quot;: &quot;uint24&quot;,
+                &quot;internalType&quot;: &quot;uint24&quot;
+              },
+              {
+                &quot;name&quot;: &quot;adapterData&quot;,
+                &quot;type&quot;: &quot;bytes&quot;,
+                &quot;internalType&quot;: &quot;bytes&quot;
+              },
+              {
+                &quot;name&quot;: &quot;poolHops&quot;,
+                &quot;type&quot;: &quot;uint8&quot;,
+                &quot;internalType&quot;: &quot;uint8&quot;
+              }
+            ]
+          },
+          {
+            &quot;name&quot;: &quot;poolHopCount&quot;,
+            &quot;type&quot;: &quot;uint8&quot;,
+            &quot;internalType&quot;: &quot;uint8&quot;
+          },
+          {
+            &quot;name&quot;: &quot;routeHash&quot;,
+            &quot;type&quot;: &quot;bytes32&quot;,
+            &quot;internalType&quot;: &quot;bytes32&quot;
+          }
+        ]
+      },
+      {
+        &quot;name&quot;: &quot;requestedAmountOut&quot;,
+        &quot;type&quot;: &quot;uint256&quot;,
+        &quot;internalType&quot;: &quot;uint256&quot;
+      },
+      {
+        &quot;name&quot;: &quot;maxAmountIn&quot;,
+        &quot;type&quot;: &quot;uint256&quot;,
+        &quot;internalType&quot;: &quot;uint256&quot;
+      },
+      {
+        &quot;name&quot;: &quot;recipient&quot;,
+        &quot;type&quot;: &quot;address&quot;,
+        &quot;internalType&quot;: &quot;address&quot;
+      },
+      {
+        &quot;name&quot;: &quot;deadline&quot;,
+        &quot;type&quot;: &quot;uint256&quot;,
+        &quot;internalType&quot;: &quot;uint256&quot;
+      }
+    ],
+    &quot;outputs&quot;: [
+      {
+        &quot;name&quot;: &quot;amountInUsed&quot;,
+        &quot;type&quot;: &quot;uint256&quot;,
+        &quot;internalType&quot;: &quot;uint256&quot;
+      },
+      {
+        &quot;name&quot;: &quot;amountOut&quot;,
+        &quot;type&quot;: &quot;uint256&quot;,
+        &quot;internalType&quot;: &quot;uint256&quot;
+      }
+    ],
+    &quot;stateMutability&quot;: &quot;payable&quot;
+  },
+  {
+    &quot;type&quot;: &quot;function&quot;,
+    &quot;name&quot;: &quot;swapBestExactInput&quot;,
+    &quot;inputs&quot;: [
+      {
+        &quot;name&quot;: &quot;params&quot;,
+        &quot;type&quot;: &quot;tuple&quot;,
+        &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.QuoteParams&quot;,
+        &quot;components&quot;: [
+          {
+            &quot;name&quot;: &quot;tokenIn&quot;,
+            &quot;type&quot;: &quot;address&quot;,
+            &quot;internalType&quot;: &quot;address&quot;
+          },
+          {
+            &quot;name&quot;: &quot;tokenOut&quot;,
+            &quot;type&quot;: &quot;address&quot;,
+            &quot;internalType&quot;: &quot;address&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountIn&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountOut&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;feeMode&quot;,
+            &quot;type&quot;: &quot;uint8&quot;,
+            &quot;internalType&quot;: &quot;enum RouteFiOnchainTypes.FeeMode&quot;
+          }
+        ]
+      },
+      {
+        &quot;name&quot;: &quot;userMinOut&quot;,
+        &quot;type&quot;: &quot;uint256&quot;,
+        &quot;internalType&quot;: &quot;uint256&quot;
+      },
+      {
+        &quot;name&quot;: &quot;recipient&quot;,
+        &quot;type&quot;: &quot;address&quot;,
+        &quot;internalType&quot;: &quot;address&quot;
+      },
+      {
+        &quot;name&quot;: &quot;deadline&quot;,
+        &quot;type&quot;: &quot;uint256&quot;,
+        &quot;internalType&quot;: &quot;uint256&quot;
+      }
+    ],
+    &quot;outputs&quot;: [
+      {
+        &quot;name&quot;: &quot;amountOut&quot;,
+        &quot;type&quot;: &quot;uint256&quot;,
+        &quot;internalType&quot;: &quot;uint256&quot;
+      }
+    ],
+    &quot;stateMutability&quot;: &quot;payable&quot;
+  },
+  {
+    &quot;type&quot;: &quot;function&quot;,
+    &quot;name&quot;: &quot;swapBestExactOutput&quot;,
+    &quot;inputs&quot;: [
+      {
+        &quot;name&quot;: &quot;params&quot;,
+        &quot;type&quot;: &quot;tuple&quot;,
+        &quot;internalType&quot;: &quot;struct RouteFiOnchainTypes.QuoteParams&quot;,
+        &quot;components&quot;: [
+          {
+            &quot;name&quot;: &quot;tokenIn&quot;,
+            &quot;type&quot;: &quot;address&quot;,
+            &quot;internalType&quot;: &quot;address&quot;
+          },
+          {
+            &quot;name&quot;: &quot;tokenOut&quot;,
+            &quot;type&quot;: &quot;address&quot;,
+            &quot;internalType&quot;: &quot;address&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountIn&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;amountOut&quot;,
+            &quot;type&quot;: &quot;uint256&quot;,
+            &quot;internalType&quot;: &quot;uint256&quot;
+          },
+          {
+            &quot;name&quot;: &quot;feeMode&quot;,
+            &quot;type&quot;: &quot;uint8&quot;,
+            &quot;internalType&quot;: &quot;enum RouteFiOnchainTypes.FeeMode&quot;
+          }
+        ]
+      },
+      {
+        &quot;name&quot;: &quot;requestedAmountOut&quot;,
+        &quot;type&quot;: &quot;uint256&quot;,
+        &quot;internalType&quot;: &quot;uint256&quot;
+      },
+      {
+        &quot;name&quot;: &quot;maxAmountIn&quot;,
+        &quot;type&quot;: &quot;uint256&quot;,
+        &quot;internalType&quot;: &quot;uint256&quot;
+      },
+      {
+        &quot;name&quot;: &quot;recipient&quot;,
+        &quot;type&quot;: &quot;address&quot;,
+        &quot;internalType&quot;: &quot;address&quot;
+      },
+      {
+        &quot;name&quot;: &quot;deadline&quot;,
+        &quot;type&quot;: &quot;uint256&quot;,
+        &quot;internalType&quot;: &quot;uint256&quot;
+      }
+    ],
+    &quot;outputs&quot;: [
+      {
+        &quot;name&quot;: &quot;amountInUsed&quot;,
+        &quot;type&quot;: &quot;uint256&quot;,
+        &quot;internalType&quot;: &quot;uint256&quot;
+      },
+      {
+        &quot;name&quot;: &quot;amountOut&quot;,
+        &quot;type&quot;: &quot;uint256&quot;,
+        &quot;internalType&quot;: &quot;uint256&quot;
+      }
+    ],
+    &quot;stateMutability&quot;: &quot;payable&quot;
+  },
+  {
+    &quot;type&quot;: &quot;function&quot;,
+    &quot;name&quot;: &quot;feeBps&quot;,
+    &quot;inputs&quot;: [],
+    &quot;outputs&quot;: [
+      {
+        &quot;name&quot;: &quot;&quot;,
+        &quot;type&quot;: &quot;uint16&quot;
+      }
+    ],
+    &quot;stateMutability&quot;: &quot;view&quot;
+  },
+  {
+    &quot;type&quot;: &quot;function&quot;,
+    &quot;name&quot;: &quot;feeRecipient&quot;,
+    &quot;inputs&quot;: [],
+    &quot;outputs&quot;: [
+      {
+        &quot;name&quot;: &quot;&quot;,
+        &quot;type&quot;: &quot;address&quot;
+      }
+    ],
+    &quot;stateMutability&quot;: &quot;view&quot;
+  }
+]</code></pre></details>
+  <details><summary>ERC20 ABI</summary><pre><code class="language-json">[
+  {
+    &quot;type&quot;: &quot;function&quot;,
+    &quot;name&quot;: &quot;approve&quot;,
+    &quot;inputs&quot;: [
+      {
+        &quot;name&quot;: &quot;spender&quot;,
+        &quot;type&quot;: &quot;address&quot;
+      },
+      {
+        &quot;name&quot;: &quot;amount&quot;,
+        &quot;type&quot;: &quot;uint256&quot;
+      }
+    ],
+    &quot;outputs&quot;: [
+      {
+        &quot;name&quot;: &quot;&quot;,
+        &quot;type&quot;: &quot;bool&quot;
+      }
+    ],
+    &quot;stateMutability&quot;: &quot;nonpayable&quot;
+  },
+  {
+    &quot;type&quot;: &quot;function&quot;,
+    &quot;name&quot;: &quot;allowance&quot;,
+    &quot;inputs&quot;: [
+      {
+        &quot;name&quot;: &quot;owner&quot;,
+        &quot;type&quot;: &quot;address&quot;
+      },
+      {
+        &quot;name&quot;: &quot;spender&quot;,
+        &quot;type&quot;: &quot;address&quot;
+      }
+    ],
+    &quot;outputs&quot;: [
+      {
+        &quot;name&quot;: &quot;&quot;,
+        &quot;type&quot;: &quot;uint256&quot;
+      }
+    ],
+    &quot;stateMutability&quot;: &quot;view&quot;
+  },
+  {
+    &quot;type&quot;: &quot;function&quot;,
+    &quot;name&quot;: &quot;balanceOf&quot;,
+    &quot;inputs&quot;: [
+      {
+        &quot;name&quot;: &quot;account&quot;,
+        &quot;type&quot;: &quot;address&quot;
+      }
+    ],
+    &quot;outputs&quot;: [
+      {
+        &quot;name&quot;: &quot;&quot;,
+        &quot;type&quot;: &quot;uint256&quot;
+      }
+    ],
+    &quot;stateMutability&quot;: &quot;view&quot;
+  },
+  {
+    &quot;type&quot;: &quot;function&quot;,
+    &quot;name&quot;: &quot;decimals&quot;,
+    &quot;inputs&quot;: [],
+    &quot;outputs&quot;: [
+      {
+        &quot;name&quot;: &quot;&quot;,
+        &quot;type&quot;: &quot;uint8&quot;
+      }
+    ],
+    &quot;stateMutability&quot;: &quot;view&quot;
+  },
+  {
+    &quot;type&quot;: &quot;function&quot;,
+    &quot;name&quot;: &quot;symbol&quot;,
+    &quot;inputs&quot;: [],
+    &quot;outputs&quot;: [
+      {
+        &quot;name&quot;: &quot;&quot;,
+        &quot;type&quot;: &quot;string&quot;
+      }
+    ],
+    &quot;stateMutability&quot;: &quot;view&quot;
+  }
+]</code></pre></details>
+</section>
+
+<section id="examples">
+  <h2>11. ethers v6 示例</h2>
+  <h3>初始化合约</h3>
+  <pre><code class="language-ts">import { Contract } from &quot;ethers&quot;;
+
+const quoteEngine = new Contract(ROUTEFI.quoteEngine, QUOTE_ENGINE_ABI, provider);
+const swapExecutor = new Contract(ROUTEFI.swapExecutor, SWAP_EXECUTOR_ABI, signer);</code></pre>
+
+  <h3>Mode A exact input</h3>
+  <pre><code class="language-ts">const params = {
+  tokenIn,
+  tokenOut,
+  amountIn,
+  amountOut: 0n,
+  feeMode: 0 // FROM_INPUT
+};
+
+const slippageBps = 50; // 0.5%
+const quote = await quoteEngine.quoteBestExactInput.staticCall(params, slippageBps);
+if (!quote.ok) throw new Error(`NO_ROUTE: ${quote.reason}`);
+
+const txValue = tokenIn.toLowerCase() === ROUTEFI.nativeZero ? amountIn : 0n;
+
+// 可选：无交易模拟
+await swapExecutor.swapExactInputWithRoute.staticCall(
+  params,
+  quote.route,
+  quote.amountOutMin,
+  recipient,
+  deadline,
+  { value: txValue }
+);
+
+// 真实交易
+await swapExecutor.swapExactInputWithRoute(
+  params,
+  quote.route,
+  quote.amountOutMin,
+  recipient,
+  deadline,
+  { value: txValue }
+);</code></pre>
+
+  <h3>Mode A exact output</h3>
+  <pre><code class="language-ts">const params = {
+  tokenIn,
+  tokenOut,
+  amountIn: 0n,
+  amountOut: desiredAmountOut,
+  feeMode: 0
+};
+
+const quote = await quoteEngine.quoteBestExactOutput.staticCall(params, slippageBps);
+if (!quote.ok) throw new Error(`NO_EXACT_OUTPUT_ROUTE: ${quote.reason}`);
+
+const txValue = tokenIn.toLowerCase() === ROUTEFI.nativeZero ? quote.maxAmountIn : 0n;
+
+await swapExecutor.swapExactOutputWithRoute(
+  params,
+  quote.route,
+  desiredAmountOut,
+  quote.maxAmountIn,
+  recipient,
+  deadline,
+  { value: txValue }
+);</code></pre>
+
+  <h3>Mode B exact input</h3>
+  <pre><code class="language-ts">// 可先 quote 做 UI 展示，并取 amountOutMin
+const quote = await quoteEngine.quoteBestExactInput.staticCall(params, slippageBps);
+if (!quote.ok) throw new Error(`NO_ROUTE: ${quote.reason}`);
+
+await swapExecutor.swapBestExactInput(
+  params,
+  quote.amountOutMin,
+  recipient,
+  deadline,
+  { value: tokenIn.toLowerCase() === ROUTEFI.nativeZero ? params.amountIn : 0n }
+);</code></pre>
+
+  <h3>ERC20 approve</h3>
+  <pre><code class="language-ts">async function ensureApproval(tokenIn, owner, amount) {
+  if (tokenIn.toLowerCase() === ROUTEFI.nativeZero) return;
+
+  const token = new Contract(tokenIn, ERC20_ABI, signer);
+  const allowance = await token.allowance(owner, ROUTEFI.approvalSpender);
+  if (allowance &lt; amount) {
+    await token.approve(ROUTEFI.approvalSpender, amount);
+  }
+}</code></pre>
+</section>
+
+<section>
+  <h2>12. 前端注意事项</h2>
+  <ul>
+    <li>不要请求后端接口拿地址；地址和 ABI 写死前端项目。</li>
+    <li>不要调用任何 V2.2 方法，例如 <code>previewExactInputV2</code>、<code>quoteBestExactInputV2</code>、<code>swapExactInputV2</code>。</li>
+    <li>不要前端构造 PoolKey、adapterData 或底层 registry 调用。</li>
+    <li>Mode A 必须把 <code>quote.route</code> 原样传回。</li>
+    <li>UniV4 / Pancake Infinity exact-output 在 UI 禁用。</li>
+    <li>BNB input 不 approve；ERC20 input approve 给 SwapExecutor。</li>
+    <li>无交易模拟用 <code>eth_call/staticCall</code> 调 V1 swap 方法。</li>
+  </ul>
+</section>
+
+</main>
+</body>
+</html>
