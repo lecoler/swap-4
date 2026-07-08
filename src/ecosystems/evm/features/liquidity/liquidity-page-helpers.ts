@@ -218,6 +218,7 @@ export function getFeeTierValue(tier: LiquidityFeeTier): string {
 }
 
 export function getDexVersionLabel(dexType: LiquidityDexType): string {
+  if (dexType === 'fstswap-v2') return 'FST';
   return dexType.endsWith('-v3') ? 'V3' : 'V2';
 }
 

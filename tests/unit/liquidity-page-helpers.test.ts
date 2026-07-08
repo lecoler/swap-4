@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getLiquidityDexConfig } from '../../src/ecosystems/evm/features/liquidity/config/dex-config';
-import { getAddLiquidityButtonState, getLiquidityActionFlags, getRemoveLiquidityState } from '../../src/ecosystems/evm/features/liquidity/liquidity-page-helpers';
+import { getAddLiquidityButtonState, getDexVersionLabel, getLiquidityActionFlags, getRemoveLiquidityState } from '../../src/ecosystems/evm/features/liquidity/liquidity-page-helpers';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
 const tokenA: Token = {
@@ -45,6 +45,12 @@ const removeLabels = {
 };
 
 describe('liquidity page helpers', () => {
+  it('uses FST as the visible label for FSTSwap V2 pool type', () => {
+    expect(getDexVersionLabel('fstswap-v2')).toBe('FST');
+    expect(getDexVersionLabel('pancake-v2')).toBe('V2');
+    expect(getDexVersionLabel('pancake-v3')).toBe('V3');
+  });
+
   it('builds action flags for missing V2 and V3 pools', () => {
     const v2Config = getLiquidityDexConfig(56, 'pancake-v2');
     const v2Flags = getLiquidityActionFlags({
