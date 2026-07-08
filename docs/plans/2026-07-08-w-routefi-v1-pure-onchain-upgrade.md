@@ -27,7 +27,7 @@
 | `QuoteEngine` | `0x37c056B6AE981294607A275340e5e14ecc3dB319` | `0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0` | 前端配置、Handler 常量、验证脚本都要替换 |
 | `SwapExecutor` / approval spender | `0xF1a6Ed9199BeD4332ABCe3dF59Bef0e0979B6f12` | `0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564` | final quote、allowance readiness、approve spender、Handler 测税都要替换 |
 | `ProtocolType` | `0..4` | 新增 `5=NATIVE_BRIDGE` | route label、路径图标/详情、Handler spot 计算脚本需识别 |
-| BNB/WBNB | 当前前端 `native-wrap` 本地直连，不进 RouteFi | 新合约内置 `NATIVE_BRIDGE`，支持 exact input/output | 需要决定是否严格切到 RouteFi；第一阶段至少支持新 route 展示 |
+| BNB/WBNB | 当前前端 `native-wrap` 本地直连，不进 RouteFi | 新合约内置 `NATIVE_BRIDGE`，支持 exact input/output | 已确认继续沿用 `native-wrap`；RouteFi/Handler 只补 `protocolType=5` 兼容 |
 | Exact output | 当前依赖旧文档，V4/Infinity 报错再提示 | handoff 明确 `PANCAKE_INFINITY_CL` / `UNISWAP_V4` 不支持 exact output | 前端可保留 exact-output 入口，但遇到对应错误必须阻断并提示 |
 | FeeMode | 当前 token->base 用 `FROM_OUTPUT`，非 base token->token 前端提前阻断 | handoff 示例默认 `feeMode=0`，但实测仍会对非 base token->token revert `TOKEN_TO_TOKEN_NOT_ALLOWED` | 保留非 base token->token 阻断；feeMode 是否统一 0 需用回归测试确认 |
 
@@ -59,16 +59,21 @@
 - 首屏边界不变：RouteFi ABI、Handler ABI、quote registry、final quote builder 仍保持 runtime / 按需加载，必须继续通过 `pnpm run check:first-screen-runtime`。
 - `Handler.sol` 改动需要重新部署新 Handler 地址；前端不能只改 `QuoteEngine/SwapExecutor` 而继续用旧 Handler。
 
-## 决策点
+## 已确认策略
 
 ### BNB/WBNB direct pair
 
 当前前端对 `BNB <-> WBNB` 使用本地 `native-wrap` source 调 WETH9 `deposit()` / `withdraw(uint256)`，不会经过 RouteFi。新 handoff 明确 `NATIVE_BRIDGE` 支持该路径。
 
-推荐分两步：
+本次升级已确认采用以下策略：
 
-1. 本次主升级先保证 RouteFi route 中的 `protocolType=5` 可正确 quote、展示和提交；`BNB <-> WBNB` 直连是否切到 RouteFi 作为独立小开关处理。
-2. 若产品要求严格遵守“所有报价/交易走 QuoteEngine + SwapExecutor”，再将 BSC `native-wrap` source 优先级降到 RouteFi 之后，并更新 WBNB->BNB approve 体验说明。这个切换会让 WBNB->BNB 从无需 approve 变成需要 approve `SwapExecutor`，属于用户可感知变化。
+- `BNB <-> WBNB` 直接兑换继续走现有 `native-wrap` 流程，不切到 RouteFi `SwapExecutor`。
+- 保留 `native-wrap` source 当前优先级和 `swap-mode-orchestrator` 中的 native-wrap 短路逻辑。
+- BNB -> WBNB 继续调用 WBNB `deposit()`，WBNB -> BNB 继续调用 WBNB `withdraw(uint256)`，不新增对 `SwapExecutor` 的授权要求。
+- RouteFi 前端模块仍需识别 `protocolType=5=NATIVE_BRIDGE`，用于只读报价展示、未来兼容和异常兜底。
+- `Handler.sol` 和验证脚本仍需支持 `protocolType=5` 的 1:1 spot 计算，避免新 RouteFi 路由或调试用例返回 native bridge 时被当作未知协议。
+
+不采用的方案：本次不把 direct pair 强制迁移到 RouteFi。该方案会让 WBNB -> BNB 从无需 approve 变成需要 approve 新 `SwapExecutor`，对用户体验有可见影响，且不符合“尽量不要动其他功能”的升级目标。
 
 ### FeeMode
 
@@ -163,9 +168,9 @@ pnpm run test:unit -- tests/unit/routefi-protocol-label.test.ts tests/unit/route
 pnpm run test:unit -- tests/unit/routefi-onchain-quote-source.test.ts tests/unit/routefi-onchain-final-quote.test.ts tests/unit/routefi-errors.test.ts tests/unit/routefi-mode-init.test.ts tests/unit/routefi-amount-refresh.test.ts
 ```
 
-## Phase 4 - BNB/WBNB 策略实施
+## Phase 4 - BNB/WBNB native-wrap 保持与回归
 
-**修改文件，按最终策略选择**
+**修改文件**
 
 - `src/ecosystems/evm/domains/quotes/default-quote-source-registry.ts`
 - `src/ecosystems/evm/features/swap/orchestration/swap-mode-orchestrator.ts`
@@ -176,16 +181,13 @@ pnpm run test:unit -- tests/unit/routefi-onchain-quote-source.test.ts tests/unit
 - `tests/unit/native-wrap-quote-source.test.ts`
 - `tests/unit/native-wrap-final-quote.test.ts`
 
-**主方案：最小改动**
+**任务**
 
 - 保留现有 `native-wrap` source 优先级，避免影响用户已有 BNB/WBNB 包装/解包体验。
-- 只在 RouteFi 返回 `protocolType=5` 时正确展示和处理。
-
-**严格 handoff 方案**
-
-- BSC 下将 `native-wrap` source 放到 RouteFi 之后，或在 `getNativeWrapPair()` 命中时让 selection orchestrator 返回 `routefi`。
-- WBNB->BNB 按 RouteFi 规则检查 allowance 并 approve 新 `SwapExecutor`。
-- 更新按钮、历史记录和 route label，避免继续显示本地 wrap/unwrap 文案。
+- 保留 `swap-mode-orchestrator` 中 `getNativeWrapPair()` 命中后返回 `native-wrap` 的逻辑。
+- 保留 BNB -> WBNB 使用 WBNB `deposit()`、WBNB -> BNB 使用 WBNB `withdraw(uint256)` 的 final quote 构造。
+- 确认 direct pair 不读取 RouteFi quote，不检查 `SwapExecutor` allowance，不生成对新 `SwapExecutor` 的 approve。
+- 当 RouteFi 只读 quote 或调试用例返回 `protocolType=5` 时，仍由 Phase 2/5 的兼容逻辑展示和计算，不影响 direct pair 的执行路径。
 
 **验证**
 
@@ -240,8 +242,8 @@ pnpm run test:unit -- tests/unit/handler-config.test.ts tests/unit/handler-price
 
 - `BNB -> USDT` exact input
 - `USDT -> BNB` exact input
-- `BNB -> WBNB` exact input/output
-- `WBNB -> BNB` exact input/output
+- `BNB -> WBNB`：继续命中 `native-wrap`，tx target 为 WBNB，calldata 为 `deposit()`，不走 RouteFi
+- `WBNB -> BNB`：继续命中 `native-wrap`，tx target 为 WBNB，calldata 为 `withdraw(uint256)`，不 approve `SwapExecutor`
 - `USDT -> USDC` exact input
 - `CAKE -> USDT` exact input/output
 - `CAKE -> FIST` 或其他两个非 base token：应继续被阻断或显示 `TOKEN_TO_TOKEN_NOT_ALLOWED`
@@ -271,6 +273,7 @@ pnpm dev --host 127.0.0.1
 - final swap tx target 是新 `SwapExecutor`。
 - ERC20 approve spender 是新 `SwapExecutor`。
 - `protocolType=5` 不显示错误 DEX 图标，不打开 V4 adapterData decode。
+- `BNB <-> WBNB` direct pair 仍显示/执行 native-wrap，不显示 RouteFi 路径，不请求 `SwapExecutor` 授权。
 - 无钱包首屏不下载 EVM runtime / viem / Handler ABI。
 
 ## Phase 7 - 文档同步与提交拆分
@@ -298,7 +301,7 @@ pnpm dev --host 127.0.0.1
 
 - 前端 RouteFi 地址回滚只需恢复 `config.ts` 和 tests，但必须同步恢复 Handler 地址。
 - 如果新 Handler 未部署完成，不能合并前端新 RouteFi 地址，否则价格和测税会继续调用旧 RouteFi 合约，展示数据与真实 swap 路径不一致。
-- 如果 `NATIVE_BRIDGE` 展示出问题，可先保留本地 `native-wrap` direct path，并只隐藏 native bridge 图标，不影响普通 token swap。
+- 如果 `NATIVE_BRIDGE` 展示出问题，可先隐藏 native bridge 图标；`BNB <-> WBNB` direct path 已固定保留本地 `native-wrap`，不影响用户包装/解包。
 - 如果新 `QuoteEngine` 对某些 pair 报价不稳定，保留当前 `quote.ok=false` 阻断逻辑，不做本地估算伪报价。
 
 ## 最终验收清单
@@ -307,6 +310,7 @@ pnpm dev --host 127.0.0.1
 - 前端 quote、amount-refresh、final quote、approve 和 swap tx 全部指向新地址。
 - `Handler.sol` 已升级并重新部署，前端 Handler 地址同步到新部署地址。
 - `protocolType=5` 可正确显示和进入高级详情。
+- `BNB <-> WBNB` direct pair 继续走 `native-wrap`，不走 RouteFi，不需要 `SwapExecutor` approve。
 - 两个非 base token 仍不会进入可提交状态。
 - FourMeme / OpenFour / Flap 内盘路径不回归。
 - Solana、流动性 V2/V3、K 线、风险检测不受影响。
