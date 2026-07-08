@@ -78,7 +78,8 @@ export async function submitBatchedFinalQuote(
   return { batchId: result.batchId, swapHash: result.txHash };
 }
 
-export async function waitForSubmittedTxReceipt(state: WalletState, hash: `0x${string}`): Promise<SubmittedTxReceipt> {
+export async function waitForSubmittedTxReceipt(state: WalletState, hash: unknown): Promise<SubmittedTxReceipt> {
+  const txHash = normalizeEvmTxHash(hash);
   const client = createPublicReadClient(state.chainId);
-  return client.waitForTransactionReceipt({ hash });
+  return client.waitForTransactionReceipt({ hash: txHash });
 }

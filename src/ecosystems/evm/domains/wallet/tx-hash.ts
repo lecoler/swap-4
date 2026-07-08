@@ -5,6 +5,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object');
 }
 
+function extractErrorMessage(value: unknown, depth = 0): string | undefined {
+  if (depth > 3 || !isRecord(value)) return undefined;
+  const message = value.message;
+  if (typeof message === 'string' && message.trim()) return message.trim();
+  return extractErrorMessage(value.error, depth + 1) ?? extractErrorMessage(value.cause, depth + 1);
+}
+
 export function extractEvmTxHash(value: unknown): `0x${string}` | undefined {
   if (typeof value === 'string') {
     return EVM_TX_HASH_PATTERN.test(value) ? value as `0x${string}` : undefined;
@@ -22,6 +29,6 @@ export function extractEvmTxHash(value: unknown): `0x${string}` | undefined {
 
 export function normalizeEvmTxHash(value: unknown): `0x${string}` {
   const hash = extractEvmTxHash(value);
-  if (!hash) throw new Error('Wallet did not return a valid transaction hash');
+  if (!hash) throw new Error(extractErrorMessage(value) ?? 'Wallet did not return a valid transaction hash');
   return hash;
 }

@@ -26,8 +26,8 @@
 | `assets/evm-runtime-*.js` | 0.46KB | EVM 钱包恢复、RPC selection、交易历史等 runtime 入口；进入 EVM 后按需加载 |
 | `assets/wallet-client-*.js` | 0.18KB | 钱包 client 与 viem client 构造逻辑，提交交易时按需加载 |
 | `assets/internal-public-client-*.js` | 0.10KB | 内盘 public client 轻量包装，内盘 resolver/source 需要时按需加载 |
-| `assets/tx-hash-*.js` | 0.29KB | EVM 钱包交易 hash 归一化 helper，交易提交、批量状态、Toast 和历史链接按需复用 |
-| `assets/transactions-*.js` | 0.84KB | swap 交易提交入口；会把少数钱包返回的 `{ hash }` / `{ transactionHash }` 归一为标准 EVM tx hash |
+| `assets/tx-hash-*.js` | 0.36KB | EVM 钱包交易 hash 归一化 helper，交易提交、receipt 轮询、批量状态、Toast 和历史链接按需复用，并在收到 RPC 错误对象时保留原始错误文案 |
+| `assets/transactions-*.js` | 0.84KB | swap 交易提交入口；会把少数钱包返回的 `{ hash }` / `{ transactionHash }` 归一为标准 EVM tx hash，receipt 轮询前也会校验入参不是错误对象 |
 | `assets/TxToast-*.js` | 0.46KB | EVM tx toast adapter，出现交易通知后按需加载并复用 shared tx view |
 | `assets/TxToastView-*.js` | 0.76KB | shared tx toast view，EVM 和 Solana 通过 txId/explorerUrl view model 复用，并在展示前归一化钱包返回的包裹式交易 ID |
 | `assets/trade-history-runtime-*.js` | 0.34KB | 交易历史读写 runtime，打开历史弹层、清空历史或写入交易记录时按需加载 |

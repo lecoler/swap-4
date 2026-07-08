@@ -1,7 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { FinalQuote } from '../../src/ecosystems/evm/domains/routefi/types';
-import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx } from '../../src/ecosystems/evm/domains/wallet/transactions';
+import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx, waitForSubmittedTxReceipt } from '../../src/ecosystems/evm/domains/wallet/transactions';
 import type { Eip1193Provider, WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
+
+const publicReadClientMock = vi.hoisted(() => ({
+  waitForTransactionReceipt: vi.fn(),
+}));
+
+vi.mock('../../src/ecosystems/evm/domains/rpc/public-read-client', () => ({
+  createPublicReadClient: vi.fn(() => publicReadClientMock),
+}));
 
 describe('wallet transactions', () => {
   it('waits for approval confirmation before returning the approve hash', async () => {
@@ -104,6 +112,28 @@ describe('wallet transactions', () => {
     };
 
     await expect(submitSwapTx(wallet, quote)).resolves.toBe(`0x${'c'.repeat(64)}`);
+  });
+
+  it('normalizes receipt polling input and rejects rpc error objects before polling', async () => {
+    const txHash = `0x${'d'.repeat(64)}` as const;
+    const wallet: WalletState = {
+      provider: { request: async <T = unknown>() => null as T },
+      walletId: 'metamask',
+      account: '0x1111111111111111111111111111111111111111',
+      chainId: 56,
+    };
+    publicReadClientMock.waitForTransactionReceipt.mockReset();
+    publicReadClientMock.waitForTransactionReceipt.mockResolvedValue({ status: 'success' });
+
+    await expect(waitForSubmittedTxReceipt(wallet, { hash: txHash } as unknown as `0x${string}`)).resolves.toEqual({ status: 'success' });
+    expect(publicReadClientMock.waitForTransactionReceipt).toHaveBeenCalledWith({ hash: txHash });
+
+    publicReadClientMock.waitForTransactionReceipt.mockClear();
+    await expect(waitForSubmittedTxReceipt(
+      wallet,
+      { code: -32000, message: 'intrinsic gas too low: gas 21000, minimum needed 22808' } as unknown as `0x${string}`,
+    )).rejects.toThrow('intrinsic gas too low');
+    expect(publicReadClientMock.waitForTransactionReceipt).not.toHaveBeenCalled();
   });
 
   it('applies gas overrides to approve and swap transactions', async () => {
