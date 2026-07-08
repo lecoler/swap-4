@@ -33,7 +33,7 @@
 | `assets/trade-history-runtime-*.js` | 0.34KB | 交易历史读写 runtime，打开历史弹层、清空历史或写入交易记录时按需加载 |
 | `assets/final-quote-*.js` | 1.21KB | RouteFi Onchain `SwapExecutor` calldata 与 approve 构造，提交前或非批量授权预检时动态加载 |
 | `assets/native-wrap-final-quote-*.js` | 0.82KB | Native/Wrapped Native `deposit()` / `withdraw(uint256)` 交易构造，提交时按需加载 |
-| `assets/swap-submit-runtime-*.js` | 2.69KB | Swap 提交编排 runtime，点击/预检提交时按需加载；final quote builder 和 quote registry 已从 SwapPage 静态依赖图移出 |
+| `assets/swap-submit-runtime-*.js` | 2.74KB | Swap 提交编排 runtime，点击/预检提交时按需加载；提交前刷新可执行报价时会用刷新后的 preview/route/amount 写入历史记录；final quote builder 和 quote registry 已从 SwapPage 静态依赖图移出 |
 | `assets/handler-tax-runtime-*.js` | 2.19KB | Handler tax effect 与 `simulateTokenTaxes` runtime，进入税费检测条件后按需加载；Handler ABI 已按 detect / price / tax / expected-out 拆分 |
 | `assets/selection-orchestrator-runtime-*.js` | 2.50KB | 选币总事件 runtime，首屏 idle 或选币后按需加载 |
 | `assets/swap-refresh-runtime-*.js` | 3.15KB | `swap-refresh` 高频刷新 runtime，输入金额或 dirty 子任务触发后按需加载；quote registry 仅在 fallback quote refresh 时通过 runtime getter 创建 |

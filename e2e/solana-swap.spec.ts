@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 import {
-  MOCK_SOLANA_ADDRESS,
   MOCK_SOLANA_SIGNATURE,
   USDT_MINT,
   getMockSolanaTransactions,

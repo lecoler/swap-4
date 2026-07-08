@@ -91,6 +91,13 @@ export interface UseSwapSubmitInput {
   setStatus: Dispatch<StateUpdater<SwapStatus>>;
 }
 
+interface SubmittedTradeSnapshot {
+  preview?: PreviewQuote;
+  quoteResult?: QuoteResult;
+  payAmount: string;
+  receiveAmount: string;
+}
+
 export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
   const currentGasOverrides = (): GasSpeedOverrides =>
     resolveGasSpeedOverrides({
@@ -179,212 +186,227 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
   };
 
   input.setError('');
-    if (!input.wallet) {
-      try {
-        await input.connectWallet();
-      } catch (connectError) {
-        input.setError(formatOnChainError(connectError, t('Failed to connect wallet')));
-      }
+  if (!input.wallet) {
+    try {
+      await input.connectWallet();
+    } catch (connectError) {
+      input.setError(formatOnChainError(connectError, t('Failed to connect wallet')));
+    }
+    return;
+  }
+  try {
+    let activeWallet = input.wallet;
+    if (input.wallet.chainId !== input.chainId) {
+      await switchWalletChain(input.wallet.provider, input.chainId);
+      activeWallet = { ...input.wallet, chainId: input.chainId };
+      input.onWalletChange(activeWallet);
+    }
+    if (!input.hasActiveAmount) {
+      input.setError(t('Enter an amount first.'));
       return;
     }
-    try {
-      let activeWallet = input.wallet;
-      if (input.wallet.chainId !== input.chainId) {
-        await switchWalletChain(input.wallet.provider, input.chainId);
-        activeWallet = { ...input.wallet, chainId: input.chainId };
-        input.onWalletChange(activeWallet);
-      }
-      if (!input.hasActiveAmount) {
-        input.setError(t('Enter an amount first.'));
-        return;
-      }
-      if (input.quoteBlockingMessage) {
-        return;
-      }
+    if (input.quoteBlockingMessage) {
+      return;
+    }
 
-      const recordSubmittedTrade = (swapHash: `0x${string}`) => {
-        const submittedNativeWrapPair =
-          input.quoteResult?.sourceId === 'native-wrap' && input.tokenIn && input.tokenOut
-            ? getNativeWrapPair(input.chainId, input.tokenIn, input.tokenOut)
-            : undefined;
-        const title = submittedNativeWrapPair ? nativeWrapTxTitle(submittedNativeWrapPair) : t('Swap Transaction');
-        const routeLabel = submittedNativeWrapPair
-          ? nativeWrapRouteFallback(submittedNativeWrapPair)
-          : input.preview?.route?.label ?? input.preview?.route?.protocols?.join(', ');
-        input.setStatus('previewReady');
-        const notification = notifyTxSubmitted({
+    const currentTradeSnapshot = (): SubmittedTradeSnapshot => ({
+      preview: input.preview,
+      quoteResult: input.quoteResult,
+      payAmount: input.payAmount,
+      receiveAmount: input.receiveAmount,
+    });
+
+    const recordSubmittedTrade = (swapHash: `0x${string}`, snapshot = currentTradeSnapshot()) => {
+      const submittedNativeWrapPair =
+        snapshot.quoteResult?.sourceId === 'native-wrap' && input.tokenIn && input.tokenOut
+          ? getNativeWrapPair(input.chainId, input.tokenIn, input.tokenOut)
+          : undefined;
+      const title = submittedNativeWrapPair ? nativeWrapTxTitle(submittedNativeWrapPair) : t('Swap Transaction');
+      const routeLabel = submittedNativeWrapPair
+        ? nativeWrapRouteFallback(submittedNativeWrapPair)
+        : snapshot.preview?.route?.label ?? snapshot.quoteResult?.routeLabel ?? snapshot.preview?.route?.protocols?.join(', ');
+      const amountIn = previewInput(snapshot.preview, input.tokenIn) || snapshot.payAmount;
+      const amountOut = previewOutput(snapshot.preview, input.tokenOut) || snapshot.receiveAmount;
+      input.setStatus('previewReady');
+      const notification = notifyTxSubmitted({
+        chainId: input.chainId,
+        title,
+        description: routeLabel,
+        txHash: swapHash,
+      });
+      const createdAt = Date.now();
+      const submittedRecord: TradeRecord = {
+        id: `${createdAt}-${swapHash}`,
+        chainId: input.chainId,
+        wallet: activeWallet.account,
+        type: submittedNativeWrapPair?.direction ?? 'swap',
+        status: 'submitted',
+        title,
+        tokenInSymbol: input.tokenIn?.symbol ?? '',
+        tokenOutSymbol: input.tokenOut?.symbol ?? '',
+        amountIn,
+        amountOut,
+        routeLabel,
+        txHash: swapHash,
+        riskSeverity: input.tokenOutRiskSeverity,
+        createdAt,
+      };
+      input.onTradeRecorded?.(submittedRecord);
+      markSwapSubmittedSuccess(activeWallet, swapHash, notification.id, (status) => {
+        input.onTradeRecorded?.({ ...submittedRecord, status });
+      });
+    };
+
+    if (input.status === 'approveReady' && input.finalQuote) {
+      const approveContext = buildSwapAsyncContext({
+        quoteKey: input.currentQuoteKey,
+        tokenIn: input.tokenIn,
+        tokenOut: input.tokenOut,
+        account: activeWallet.account,
+      });
+      input.setStatus('approving');
+      const { submitApproveTx } = await import('../../../domains/wallet/transactions');
+      const approveHash = await submitApproveTx(activeWallet, input.finalQuote, undefined, { gasOverrides: currentGasOverrides() });
+      if (approveHash) {
+        const title = t('Approval Transaction');
+        notifyTx({
           chainId: input.chainId,
           title,
-          description: routeLabel,
-          txHash: swapHash,
+          txHash: approveHash,
+          status: 'success',
         });
-        const createdAt = Date.now();
-        const submittedRecord: TradeRecord = {
-          id: `${createdAt}-${swapHash}`,
+        input.onTradeRecorded?.({
+          id: `${Date.now()}-${approveHash}`,
           chainId: input.chainId,
           wallet: activeWallet.account,
-          type: submittedNativeWrapPair?.direction ?? 'swap',
-          status: 'submitted',
+          type: 'approve',
+          status: 'success',
           title,
-          tokenInSymbol: input.tokenIn?.symbol ?? '',
-          tokenOutSymbol: input.tokenOut?.symbol ?? '',
-          amountIn: input.payAmount,
-          amountOut: input.receiveAmount,
-          routeLabel,
-          txHash: swapHash,
-          riskSeverity: input.tokenOutRiskSeverity,
-          createdAt,
-        };
-        input.onTradeRecorded?.(submittedRecord);
-        markSwapSubmittedSuccess(activeWallet, swapHash, notification.id, (status) => {
-          input.onTradeRecorded?.({ ...submittedRecord, status });
+          txHash: approveHash,
+          createdAt: Date.now(),
         });
-      };
-
-      if (input.status === 'approveReady' && input.finalQuote) {
-        const approveContext = buildSwapAsyncContext({
-          quoteKey: input.currentQuoteKey,
-          tokenIn: input.tokenIn,
-          tokenOut: input.tokenOut,
-          account: activeWallet.account,
-        });
-        input.setStatus('approving');
-        const { submitApproveTx } = await import('../../../domains/wallet/transactions');
-        const approveHash = await submitApproveTx(activeWallet, input.finalQuote, undefined, { gasOverrides: currentGasOverrides() });
-        if (approveHash) {
-          const title = t('Approval Transaction');
-          notifyTx({
+      }
+      if (!sameSwapAsyncContext(approveContext, input.latestSwapAsyncContextRef.current)) {
+        // 用户在 approve 等待期间切换了金额/代币/钱包，过期授权结果不能覆盖新的报价状态。
+        return;
+      }
+      writeApprovedAllowanceFromTx({
+        chainId: input.chainId,
+        owner: activeWallet.account,
+        approveTx: input.finalQuote.approveTx,
+      });
+      const { approveTx: _approvedTx, ...approvedFinalQuote } = input.finalQuote;
+      let nextFinalQuote: FinalQuote = { ...approvedFinalQuote, needApprove: false };
+      if (input.quoteResult && input.tokenIn && input.tokenOut) {
+        try {
+          const { buildFinalQuoteForSource } = await loadFinalQuoteRuntime();
+          const recheckedFinalQuote = await buildFinalQuoteForSource({
             chainId: input.chainId,
-            title,
-            txHash: approveHash,
-            status: 'success',
+            quote: input.quoteResult,
+            inputToken: input.tokenIn,
+            outputToken: input.tokenOut,
+            account: activeWallet.account,
+            routeFiExecutionMode: input.routeFiExecutionMode,
           });
-          input.onTradeRecorded?.({
-            id: `${Date.now()}-${approveHash}`,
-            chainId: input.chainId,
-            wallet: activeWallet.account,
-            type: 'approve',
-            status: 'success',
-            title,
-            txHash: approveHash,
-            createdAt: Date.now(),
-          });
-        }
-        if (!sameSwapAsyncContext(approveContext, input.latestSwapAsyncContextRef.current)) {
-          // 用户在 approve 等待期间切换了金额/代币/钱包，过期授权结果不能覆盖新的报价状态。
-          return;
-        }
-        writeApprovedAllowanceFromTx({
-          chainId: input.chainId,
-          owner: activeWallet.account,
-          approveTx: input.finalQuote.approveTx,
-        });
-        const { approveTx: _approvedTx, ...approvedFinalQuote } = input.finalQuote;
-        let nextFinalQuote: FinalQuote = { ...approvedFinalQuote, needApprove: false };
-        if (input.quoteResult && input.tokenIn && input.tokenOut) {
-          try {
-            const { buildFinalQuoteForSource } = await loadFinalQuoteRuntime();
-            const recheckedFinalQuote = await buildFinalQuoteForSource({
-              chainId: input.chainId,
-              quote: input.quoteResult,
-              inputToken: input.tokenIn,
-              outputToken: input.tokenOut,
-              account: activeWallet.account,
-              routeFiExecutionMode: input.routeFiExecutionMode,
-            });
-            if (recheckedFinalQuote && !recheckedFinalQuote.needApprove) {
-              nextFinalQuote = recheckedFinalQuote;
-            }
-          } catch {
-            // approve receipt 已确认；allowance 复查失败时沿用去掉 approve 的 swapTx，避免要求用户重复授权。
+          if (recheckedFinalQuote && !recheckedFinalQuote.needApprove) {
+            nextFinalQuote = recheckedFinalQuote;
           }
+        } catch {
+          // approve receipt 已确认；allowance 复查失败时沿用去掉 approve 的 swapTx，避免要求用户重复授权。
         }
-        if (!sameSwapAsyncContext(approveContext, input.latestSwapAsyncContextRef.current)) {
-          // allowance 复查期间也可能发生输入变化，写回前必须再校验一次上下文。
-          return;
-        }
-        input.setFinalQuote(nextFinalQuote);
-        input.setStatus('readyToSwap');
+      }
+      if (!sameSwapAsyncContext(approveContext, input.latestSwapAsyncContextRef.current)) {
+        // allowance 复查期间也可能发生输入变化，写回前必须再校验一次上下文。
         return;
       }
+      input.setFinalQuote(nextFinalQuote);
+      input.setStatus('readyToSwap');
+      return;
+    }
 
-      if (input.status === 'readyToSwap' && input.finalQuote) {
-        input.setStatus('swapSubmitting');
-        const { submitSwapTx } = await import('../../../domains/wallet/transactions');
-        const swapHash = await submitSwapTx(activeWallet, input.finalQuote, { gasOverrides: currentGasOverrides() });
-        recordSubmittedTrade(swapHash);
-        return;
-      }
-
-      input.setStatus('finalLoading');
-      const refreshed = input.isPreviewFresh
-        ? { request: buildCurrentPreviewRequest(activeWallet.account), preview: input.preview as PreviewQuote, quoteResult: input.quoteResult }
-        : await refreshExecutablePreview(activeWallet.account);
-      if (!refreshed.quoteResult) throw new Error(t('RouteFi did not return a preview quote.'));
-      let nextFinal = input.finalQuote;
-      if (!nextFinal) {
-        if (!input.tokenIn || !input.tokenOut) throw new Error(t('Select trade tokens first.'));
-        const { buildFinalQuoteForSource } = await loadFinalQuoteRuntime();
-        nextFinal = await buildFinalQuoteForSource({
-          chainId: input.chainId,
-          quote: refreshed.quoteResult as QuoteResult,
-          inputToken: input.tokenIn,
-          outputToken: input.tokenOut,
-          account: activeWallet.account,
-          routeFiExecutionMode: input.routeFiExecutionMode,
-        });
-      }
-      if (!nextFinal) throw new Error(t('RouteFi did not return a preview quote.'));
-      const resolvedFinalQuote = nextFinal;
-      input.setFinalQuote(resolvedFinalQuote);
-
-      if (resolvedFinalQuote.needApprove) {
-        if (input.batchGasSavingEnabled) {
-          const batchSupported = await loadAtomicBatchSupport(activeWallet);
-          if (batchSupported) {
-            input.setStatus('batchSubmitting');
-            const { submitBatchedFinalQuote } = await import('../../../domains/wallet/transactions');
-            const result = await submitBatchedFinalQuote(activeWallet, resolvedFinalQuote, { gasOverrides: currentGasOverrides() });
-            if (result.swapHash) recordSubmittedTrade(result.swapHash);
-            else {
-              const title = t('Batch Transaction');
-              notifyTxSubmitted({
-                chainId: input.chainId,
-                title,
-                description: result.batchId,
-              });
-              input.onTradeRecorded?.({
-                id: `${Date.now()}-${result.batchId}`,
-                chainId: input.chainId,
-                wallet: activeWallet.account,
-                type: 'batch',
-                status: 'submitted',
-                title,
-                description: result.batchId,
-                createdAt: Date.now(),
-              });
-              markSwapSubmittedSuccess(activeWallet, result.swapHash);
-            }
-            return;
-          }
-        }
-        input.setStatus('approveReady');
-        return;
-      }
-
+    if (input.status === 'readyToSwap' && input.finalQuote) {
       input.setStatus('swapSubmitting');
       const { submitSwapTx } = await import('../../../domains/wallet/transactions');
-      const swapHash = await submitSwapTx(activeWallet, resolvedFinalQuote, { gasOverrides: currentGasOverrides() });
+      const swapHash = await submitSwapTx(activeWallet, input.finalQuote, { gasOverrides: currentGasOverrides() });
       recordSubmittedTrade(swapHash);
-    } catch (submitError) {
-      const message = friendlyError(submitError);
-      input.setStatus('error');
-      input.setError(message);
-      notifyTx({
+      return;
+    }
+
+    input.setStatus('finalLoading');
+    const refreshed = input.isPreviewFresh
+      ? { request: buildCurrentPreviewRequest(activeWallet.account), preview: input.preview as PreviewQuote, quoteResult: input.quoteResult }
+      : await refreshExecutablePreview(activeWallet.account);
+    if (!refreshed.quoteResult) throw new Error(t('RouteFi did not return a preview quote.'));
+    let nextFinal = input.finalQuote;
+    if (!nextFinal) {
+      if (!input.tokenIn || !input.tokenOut) throw new Error(t('Select trade tokens first.'));
+      const { buildFinalQuoteForSource } = await loadFinalQuoteRuntime();
+      nextFinal = await buildFinalQuoteForSource({
         chainId: input.chainId,
-        title: t('On-chain Request Failed'),
-        description: message,
-        status: 'failed',
+        quote: refreshed.quoteResult as QuoteResult,
+        inputToken: input.tokenIn,
+        outputToken: input.tokenOut,
+        account: activeWallet.account,
+        routeFiExecutionMode: input.routeFiExecutionMode,
       });
     }
+    if (!nextFinal) throw new Error(t('RouteFi did not return a preview quote.'));
+    const resolvedFinalQuote = nextFinal;
+    const submissionSnapshot: SubmittedTradeSnapshot = {
+      preview: refreshed.preview,
+      quoteResult: refreshed.quoteResult,
+      payAmount: input.payAmount,
+      receiveAmount: input.receiveAmount,
+    };
+    input.setFinalQuote(resolvedFinalQuote);
+
+    if (resolvedFinalQuote.needApprove) {
+      if (input.batchGasSavingEnabled) {
+        const batchSupported = await loadAtomicBatchSupport(activeWallet);
+        if (batchSupported) {
+          input.setStatus('batchSubmitting');
+          const { submitBatchedFinalQuote } = await import('../../../domains/wallet/transactions');
+          const result = await submitBatchedFinalQuote(activeWallet, resolvedFinalQuote, { gasOverrides: currentGasOverrides() });
+          if (result.swapHash) recordSubmittedTrade(result.swapHash, submissionSnapshot);
+          else {
+            const title = t('Batch Transaction');
+            notifyTxSubmitted({
+              chainId: input.chainId,
+              title,
+              description: result.batchId,
+            });
+            input.onTradeRecorded?.({
+              id: `${Date.now()}-${result.batchId}`,
+              chainId: input.chainId,
+              wallet: activeWallet.account,
+              type: 'batch',
+              status: 'submitted',
+              title,
+              description: result.batchId,
+              createdAt: Date.now(),
+            });
+            markSwapSubmittedSuccess(activeWallet, result.swapHash);
+          }
+          return;
+        }
+      }
+      input.setStatus('approveReady');
+      return;
+    }
+
+    input.setStatus('swapSubmitting');
+    const { submitSwapTx } = await import('../../../domains/wallet/transactions');
+    const swapHash = await submitSwapTx(activeWallet, resolvedFinalQuote, { gasOverrides: currentGasOverrides() });
+    recordSubmittedTrade(swapHash, submissionSnapshot);
+  } catch (submitError) {
+    const message = friendlyError(submitError);
+    input.setStatus('error');
+    input.setError(message);
+    notifyTx({
+      chainId: input.chainId,
+      title: t('On-chain Request Failed'),
+      description: message,
+      status: 'failed',
+    });
+  }
 }

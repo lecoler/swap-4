@@ -48,7 +48,7 @@ describe('solana balances', () => {
 
   it('reads SPL balances and skips native SOL and Token2022 scans when not needed', async () => {
     const connection = {
-      getParsedTokenAccountsByOwner: vi.fn(async (_owner, filter) => ({
+      getParsedTokenAccountsByOwner: vi.fn(async () => ({
         value: [
           parsedTokenAccount(USDT_MINT, '1000000', 6),
           parsedTokenAccount(USDC_MINT, '2500000', 6),
