@@ -1,11 +1,12 @@
 # W Plans Index
 
-更新时间：2026-07-08
+更新时间：2026-07-09
 
 ## 当前待执行计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `2026-07-09-w-tooltip-logo-v3-position-route-checks.md` | 待执行 | 修复全局 tooltip 底部遮挡、Header logo 裁切、V3 同 pair + fee 多仓位选择列表收缩，并用只读脚本核对指定 BSC token 在当前 RouteFi 路径下的买卖 quote 可用性。 |
 | `2026-06-30-w-homepage-seo-baseline.md` | 待域名确认后执行 | MuskSwap 首页 SEO 基础接入；只做英文单版本、官网根路径 canonical、首页-only sitemap、robots 和品牌级结构化数据，不做页面级 SEO 或 i18n SEO。 |
 | `2026-06-30-w-json-token-list.md` | 待执行 | 项目自有 JSON token list 接入；只接受当前 `Token` 模型字段，使用 manifest + hash payload + `w.tokenList.*` 缓存，打开代币选择器或流动性路由后按需刷新，不影响首屏。 |
 
