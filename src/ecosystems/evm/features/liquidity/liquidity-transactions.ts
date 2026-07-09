@@ -4,6 +4,7 @@ import { applyGasOverridesToTx, type GasSpeedOverrides } from '../../domains/wal
 import type { WalletState } from '../../domains/wallet/wallet-types';
 import { createPublicReadClient } from '../../domains/rpc/public-read-client';
 import { normalizeEvmTxHash } from '../../domains/wallet/tx-hash';
+import { resolveSubmittedGasLimit, toOptionalBigInt } from '../../domains/wallet/tx-gas';
 import type { LiquidityTxPlan } from './types';
 
 export type LiquidityApprovalRequest = LiquidityErc20ApprovalRequest;
@@ -19,11 +20,6 @@ interface SubmitLiquidityTxOptions {
   gasOverrides?: GasSpeedOverrides;
 }
 
-function toBigIntValue(value?: string): bigint | undefined {
-  if (!value || value === '0') return undefined;
-  return BigInt(value);
-}
-
 export async function submitLiquidityTx(
   state: WalletState,
   tx: LiquidityTxPlan,
@@ -37,10 +33,10 @@ export async function submitLiquidityTx(
     data: resolvedTx.data,
     value: resolvedTx.value,
   };
-  const gas = toBigIntValue(resolvedTx.gas ?? resolvedTx.gasLimit);
-  const gasPrice = toBigIntValue(resolvedTx.gasPrice);
-  const maxFeePerGas = toBigIntValue(resolvedTx.maxFeePerGas);
-  const maxPriorityFeePerGas = toBigIntValue(resolvedTx.maxPriorityFeePerGas);
+  const gas = resolveSubmittedGasLimit(resolvedTx);
+  const gasPrice = toOptionalBigInt(resolvedTx.gasPrice);
+  const maxFeePerGas = toOptionalBigInt(resolvedTx.maxFeePerGas);
+  const maxPriorityFeePerGas = toOptionalBigInt(resolvedTx.maxPriorityFeePerGas);
   if (gas) request.gas = gas;
   if (maxFeePerGas || maxPriorityFeePerGas) {
     if (maxFeePerGas) request.maxFeePerGas = maxFeePerGas;

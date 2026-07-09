@@ -102,7 +102,6 @@ describe('EIP-5792 wallet calls', () => {
             {
               to: '0x2222222222222222222222222222222222222222',
               data: '0x1234',
-              gas: '0x5208',
               maxFeePerGas: '0xb2d05e00',
               maxPriorityFeePerGas: '0x3b9aca00',
             },

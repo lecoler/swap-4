@@ -5,6 +5,7 @@ import { submitAtomicBatchIfAvailable } from './tx-batch';
 import { applyGasOverridesToTx, type GasSpeedOverrides } from './gas-overrides';
 import { createPublicReadClient } from '../rpc/public-read-client';
 import { normalizeEvmTxHash } from './tx-hash';
+import { resolveSubmittedGasLimit, toOptionalBigInt } from './tx-gas';
 
 interface SubmitTxOptions {
   gasOverrides?: GasSpeedOverrides;
@@ -14,23 +15,18 @@ export interface SubmittedTxReceipt {
   status: 'success' | 'reverted';
 }
 
-function toBigIntValue(value?: string): bigint | undefined {
-  if (!value || value === '0') return undefined;
-  return BigInt(value);
-}
-
 async function sendTxPayload(state: WalletState, tx: TxPayload, options: SubmitTxOptions = {}): Promise<`0x${string}`> {
   const client = createSelectedWalletClient(state);
   const resolvedTx = applyGasOverridesToTx(tx, options.gasOverrides ?? {});
-  const gas = toBigIntValue(resolvedTx.gas ?? resolvedTx.gasLimit);
-  const gasPrice = toBigIntValue(resolvedTx.gasPrice);
-  const maxFeePerGas = toBigIntValue(resolvedTx.maxFeePerGas);
-  const maxPriorityFeePerGas = toBigIntValue(resolvedTx.maxPriorityFeePerGas);
+  const gas = resolveSubmittedGasLimit(resolvedTx);
+  const gasPrice = toOptionalBigInt(resolvedTx.gasPrice);
+  const maxFeePerGas = toOptionalBigInt(resolvedTx.maxFeePerGas);
+  const maxPriorityFeePerGas = toOptionalBigInt(resolvedTx.maxPriorityFeePerGas);
   const request: Record<string, unknown> = {
     account: state.account,
     to: resolvedTx.to,
     data: resolvedTx.data,
-    value: toBigIntValue(resolvedTx.value),
+    value: toOptionalBigInt(resolvedTx.value),
   };
   if (gas) request.gas = gas;
   if (resolvedTx.nonce) request.nonce = Number(resolvedTx.nonce);

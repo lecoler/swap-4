@@ -2,6 +2,7 @@ import { chainIdToHex } from '../../config/chains';
 import type { TxPayload } from '../routefi/types';
 import type { WalletState } from './wallet-types';
 import { extractEvmTxHash } from './tx-hash';
+import { resolveSubmittedGasLimit, toOptionalHexQuantity } from './tx-gas';
 
 interface SendCallsResult {
   id: string;
@@ -36,11 +37,6 @@ function readAtomicStatus(capabilities: unknown, chainHex: `0x${string}`): strin
   return typeof atomic.status === 'string' ? atomic.status : undefined;
 }
 
-function decimalToHex(value?: string): `0x${string}` | undefined {
-  if (!value || value === '0') return undefined;
-  return `0x${BigInt(value).toString(16)}`;
-}
-
 function toCall(tx: TxPayload): {
   to: `0x${string}`;
   data?: `0x${string}`;
@@ -50,11 +46,11 @@ function toCall(tx: TxPayload): {
   maxFeePerGas?: `0x${string}`;
   maxPriorityFeePerGas?: `0x${string}`;
 } {
-  const value = decimalToHex(tx.value);
-  const gas = decimalToHex(tx.gas ?? tx.gasLimit);
-  const gasPrice = decimalToHex(tx.gasPrice);
-  const maxFeePerGas = decimalToHex(tx.maxFeePerGas);
-  const maxPriorityFeePerGas = decimalToHex(tx.maxPriorityFeePerGas);
+  const value = toOptionalHexQuantity(tx.value);
+  const gas = toOptionalHexQuantity(resolveSubmittedGasLimit(tx));
+  const gasPrice = toOptionalHexQuantity(tx.gasPrice);
+  const maxFeePerGas = toOptionalHexQuantity(tx.maxFeePerGas);
+  const maxPriorityFeePerGas = toOptionalHexQuantity(tx.maxPriorityFeePerGas);
   const usesEip1559Fees = Boolean(maxFeePerGas || maxPriorityFeePerGas);
   return {
     to: tx.to,

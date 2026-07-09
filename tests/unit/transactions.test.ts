@@ -86,6 +86,43 @@ describe('wallet transactions', () => {
     expect(sent).toHaveLength(2);
   });
 
+  it('does not force an unsafe 21000 gas limit for contract swap calls', async () => {
+    const sent: unknown[] = [];
+    const provider: Eip1193Provider = {
+      request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
+        if (method === 'eth_chainId') return '0x38' as T;
+        if (method === 'eth_sendTransaction') {
+          sent.push(Array.isArray(params) ? params[0] : params);
+          return `0x${'3'.repeat(64)}` as T;
+        }
+        return null as T;
+      },
+    };
+    const wallet: WalletState = {
+      provider,
+      walletId: 'metamask',
+      account: '0x1111111111111111111111111111111111111111',
+      chainId: 56,
+    };
+    const quote: FinalQuote = {
+      finalQuoteId: 'fq',
+      needApprove: false,
+      swapTx: {
+        to: '0x3333333333333333333333333333333333333333',
+        data: '0x5678',
+        gas: '21000',
+      },
+    };
+
+    await expect(submitSwapTx(wallet, quote)).resolves.toBe(`0x${'3'.repeat(64)}`);
+
+    expect(sent[0]).toMatchObject({
+      to: '0x3333333333333333333333333333333333333333',
+      data: '0x5678',
+    });
+    expect(sent[0]).not.toHaveProperty('gas');
+  });
+
   it('normalizes wallet transaction results that wrap the hash in an object', async () => {
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method }: { method: string }) => {
