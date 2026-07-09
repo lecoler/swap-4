@@ -414,4 +414,44 @@ describe('V3LiquidityAdapter', () => {
     expect(BigInt(position.withdrawable0 ?? '0')).toBeGreaterThan(0n);
     expect(BigInt(position.withdrawable1 ?? '0')).toBeGreaterThan(0n);
   });
+
+  it('discovers all matching V3 positions for the same pair and fee tier', async () => {
+    const readContract = vi.fn(async ({ functionName, args }: { functionName: string; args?: unknown[] }) => {
+      if (functionName === 'balanceOf') return 3n;
+      if (functionName === 'tokenOfOwnerByIndex') {
+        if (args?.[1] === 0n) return 123n;
+        if (args?.[1] === 1n) return 456n;
+        return 789n;
+      }
+      if (functionName === 'getPool') return pool;
+      if (functionName === 'token0') return usdt.address;
+      if (functionName === 'token1') return '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c';
+      if (functionName === 'liquidity') return 1000000n;
+      if (functionName === 'slot0') return [Q96, 0, 0, 0, 0, 0, true];
+      if (functionName === 'positions' && args?.[0] === 123n) {
+        return [0n, ZERO_ADDRESS, usdt.address, '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c', 2500, -887250, 887250, 10n, 0n, 0n, 1n, 2n];
+      }
+      if (functionName === 'positions' && args?.[0] === 456n) {
+        return [0n, ZERO_ADDRESS, usdt.address, '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c', 2500, -887220, 887220, 15n, 0n, 0n, 3n, 4n];
+      }
+      if (functionName === 'positions' && args?.[0] === 789n) {
+        return [0n, ZERO_ADDRESS, usdt.address, '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c', 10000, -887200, 887200, 99n, 0n, 0n, 5n, 6n];
+      }
+      throw new Error(`unexpected read ${functionName}`);
+    });
+    const adapter = createAdapter(readContract);
+
+    const position = await adapter.getUserPosition({
+      chainId: 56,
+      dexType: 'pancake-v3',
+      tokenA: bnb,
+      tokenB: usdt,
+      fee: 2500,
+      account,
+    });
+
+    expect(position.positionIds).toEqual(['123', '456']);
+    expect(position.selectedPosition).toBeUndefined();
+    expect(position.lpBalance).toBe('25');
+  });
 });

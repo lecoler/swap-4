@@ -773,6 +773,75 @@ describe('LiquidityPage', () => {
     expect(screen.getAllByRole('button', { name: 'USDT' }).every((element) => (element as HTMLButtonElement).disabled)).toBe(true);
   });
 
+  it('keeps all discovered V3 position ids after loading the selected position details', async () => {
+    const getUserPosition = vi.fn(async (input: { positionId?: string }) => {
+      if (!input.positionId) {
+        return {
+          hasPosition: true,
+          positionIds: ['123', '456'],
+          lpBalance: '30',
+          token0: USDT_ADDRESS as `0x${string}`,
+          token1: WBNB_ADDRESS as `0x${string}`,
+          reserve0: '0',
+          reserve1: '0',
+          withdrawable0: '0',
+          withdrawable1: '0',
+        };
+      }
+      return {
+        hasPosition: true,
+        positionIds: [input.positionId],
+        selectedPosition: {
+          positionId: input.positionId,
+          token0: USDT_ADDRESS as `0x${string}`,
+          token1: WBNB_ADDRESS as `0x${string}`,
+          fee: 100,
+          tickLower: -600,
+          tickUpper: 600,
+          liquidityRaw: input.positionId === '123' ? '10' : '20',
+        },
+        lpBalance: input.positionId === '123' ? '10' : '20',
+        token0: USDT_ADDRESS as `0x${string}`,
+        token1: WBNB_ADDRESS as `0x${string}`,
+        reserve0: '0',
+        reserve1: '0',
+        withdrawable0: '0',
+        withdrawable1: '0',
+      };
+    });
+    registerLiquidityAdapter('pancake-v3', async () => ({
+      dexType: 'pancake-v3',
+      getPool: vi.fn(async () => ({
+        status: 'exists' as const,
+        poolAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const,
+        token0: USDT_ADDRESS as `0x${string}`,
+        token1: WBNB_ADDRESS as `0x${string}`,
+        currentTick: 0,
+      })),
+      getUserPosition,
+      buildAddLiquidityTx: vi.fn(),
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+
+    render(
+      <LiquidityPage
+        chainId={56}
+        wallet={{ account: '0x1111111111111111111111111111111111111111', chainId: 56 } as never}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
+    await selectBnbUsdtPair();
+    queryPair();
+
+    await waitFor(() => expect(getUserPosition).toHaveBeenCalledWith(expect.objectContaining({ positionId: '123' })));
+    await waitFor(() => expect(document.body.textContent).toContain('#123'));
+    fireEvent.click(screen.getByRole('button', { name: '仓位' }));
+
+    expect(screen.getByRole('option', { name: '#123' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: '#456' })).toBeTruthy();
+  });
+
   it('defaults V3 add liquidity to system recommended range when current price exists', async () => {
     registerLiquidityAdapter('pancake-v3', async () => ({
       dexType: 'pancake-v3',

@@ -28,6 +28,19 @@ interface UseLiquidityPositionLookupOptions {
   wallet?: WalletState;
 }
 
+function preserveKnownV3PositionIds(
+  result: LiquidityUserPositionResult,
+  knownPositionIds: readonly string[] | undefined,
+  selectedPositionId: string,
+): LiquidityUserPositionResult {
+  if (!selectedPositionId || !knownPositionIds?.includes(selectedPositionId)) return result;
+  const mergedPositionIds = [...knownPositionIds];
+  for (const id of result.positionIds ?? []) {
+    if (!mergedPositionIds.includes(id)) mergedPositionIds.push(id);
+  }
+  return { ...result, positionIds: mergedPositionIds };
+}
+
 export function useLiquidityPositionLookup(options: UseLiquidityPositionLookupOptions) {
   const [positionLookup, setPositionLookup] = useState<LiquidityPositionLookupState>({ loading: false });
   // 手动刷新 nonce 用于交易成功后按当前钱包、池子和仓位条件重新读取仓位。
@@ -75,7 +88,14 @@ export function useLiquidityPositionLookup(options: UseLiquidityPositionLookupOp
         }),
       )
       .then((result) => {
-        if (!ignore) setPositionLookup({ loading: false, result });
+        if (ignore) return;
+        const selectedPositionId = options.selectedPositionId.trim();
+        setPositionLookup((current) => ({
+          loading: false,
+          result: selectedPositionId
+            ? preserveKnownV3PositionIds(result, current.result?.positionIds, selectedPositionId)
+            : result,
+        }));
       })
       .catch(() => {
         if (!ignore) setPositionLookup({ loading: false, error: t('Unable to read position right now.') });
