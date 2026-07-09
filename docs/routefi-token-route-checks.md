@@ -16,7 +16,7 @@ node scripts/verify-routefi-token-routes.mjs
 | --- | --- |
 | Chain | BSC Mainnet |
 | Chain ID | `56` |
-| Block Number | `108911070` |
+| Block Number | `108911867` |
 | QuoteEngine | `0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0` |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | Buy sample | `0.001 BNB` |
@@ -31,8 +31,8 @@ node scripts/verify-routefi-token-routes.mjs
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 薄饼V4 | `0x30117e4bc17d7b044194b76a38365c53b72f7d49` | `0x30117E4bC17d7B044194b76A38365C53b72F7D49` | `GWEI`, 18 decimals | 有 | `ok=false`, `NO_ROUTE`, candidates `38`, failed `26` | `ok=false`, `NO_ROUTE`, candidates `4`, failed `4` | 当前 RouteFi 无可用报价 |
 | UNIV2 | `0xbe95e30fdcf5229241cf6e1edf1420fd066170cb` | `0xbE95e30fDcf5229241CF6e1EdF1420fd066170cB` | `DWA`, 18 decimals | 有 | `ok=false`, `NO_ROUTE`, candidates `13`, failed `1` | `ok=false`, `NO_ROUTE`, candidates `1`, failed `1` | 当前 RouteFi 无可用报价 |
-| UNIV3 | `0x39b58c3930d4352b2e4d8697ea6188c864455555` | `0x39B58C3930d4352B2E4d8697EA6188C864455555` | `DAGOU`, 18 decimals | 有 | `ok=true`, `0.015358278666116776`, `Pancake V3 -> Pancake V3` | `ok=true`, `0.000061520234433262 BNB`, `Pancake V3 -> Pancake V3` | 可报价 |
-| UNIV4 | `0x50cf67a0f0a53a792de1db62cff337e43e3ee5f5` | `0x50Cf67A0F0a53A792de1DB62cFF337E43E3EE5f5` | `PTC`, 18 decimals | 有 | `ok=true`, `156.395136444786718706`, `Pancake V3 -> Pancake V2` | `ok=true`, `0.0000000004723278 BNB`, `Pancake V2 -> Pancake V3` | 可报价；样本路径不是 UniV4-only |
+| UNIV3 | `0x39b58c3930d4352b2e4d8697ea6188c864455555` | `0x39B58C3930d4352B2E4d8697EA6188C864455555` | `DAGOU`, 18 decimals | 有 | `ok=true`, `0.015363335423501933`, `Pancake V3 -> Pancake V3` | `ok=true`, `0.000061499594723947 BNB`, `Pancake V3 -> Pancake V3` | 可报价 |
+| UNIV4 | `0x50cf67a0f0a53a792de1db62cff337e43e3ee5f5` | `0x50Cf67A0F0a53A792de1DB62cFF337E43E3EE5f5` | `PTC`, 18 decimals | 有 | `ok=true`, `156.399095818460899939`, `Pancake V3 -> Pancake V2` | `ok=true`, `0.000000000472169337 BNB`, `Pancake V2 -> Pancake V3` | 可报价；样本路径不是 UniV4-only |
 | FST | `0xba7cf4abce45bdb2893a23c6d1906f87026303c5` | `0xBA7cF4ABce45bDB2893A23c6d1906f87026303C5` | `CFIST`, 9 decimals | 有 | `ok=true`, `0.036480506`, `Pancake V2` | `ok=true`, `0.00002683080175961 BNB`, `Pancake V2` | 可报价 |
 
 ## 详细 route 数据
@@ -43,10 +43,10 @@ node scripts/verify-routefi-token-routes.mjs
 | 薄饼V4 | Sell | `0x0000000000000000000000000000000000000000000000000000000000000000` | `1000000000000000` | `0` | `0` | `[]` | `NO_ROUTE` |
 | UNIV2 | Buy | `0x0000000000000000000000000000000000000000000000000000000000000000` | `1000000000000000` | `0` | `0` | `[]` | `NO_ROUTE` |
 | UNIV2 | Sell | `0x0000000000000000000000000000000000000000000000000000000000000000` | `1000000000000000` | `0` | `0` | `[]` | `NO_ROUTE` |
-| UNIV3 | Buy | `0x9d9fde9c0e0511b25f1365e5dc8964f54ec09dba78eaab4613414052d33b9dd9` | `1000000000000000` | `15358278666116776` | `15204695879455608` | `Pancake V3 -> Pancake V3` | `ok` |
-| UNIV3 | Sell | `0x000fe377648160aac70179d17dc0b4dce770efc756981d6d8786f13aa34a2b7f` | `1000000000000000` | `61520234433262` | `60905032088929` | `Pancake V3 -> Pancake V3` | `ok` |
-| UNIV4 | Buy | `0xcd90b78d5ee7db450e18bec46417c208e2849589c7d6b553eb4749ae29efab77` | `1000000000000000` | `156395136444786718706` | `154831185080338851518` | `Pancake V3 -> Pancake V2` | `ok` |
-| UNIV4 | Sell | `0xa23a2c170927c89753a9f0745fb6d9a449e75e01e7a1ba8704a7ca3cf2335dff` | `1000000000000000` | `472327800` | `467604522` | `Pancake V2 -> Pancake V3` | `ok` |
+| UNIV3 | Buy | `0x9d9fde9c0e0511b25f1365e5dc8964f54ec09dba78eaab4613414052d33b9dd9` | `1000000000000000` | `15363335423501933` | `15209702069266913` | `Pancake V3 -> Pancake V3` | `ok` |
+| UNIV3 | Sell | `0x000fe377648160aac70179d17dc0b4dce770efc756981d6d8786f13aa34a2b7f` | `1000000000000000` | `61499594723947` | `60884598776707` | `Pancake V3 -> Pancake V3` | `ok` |
+| UNIV4 | Buy | `0xcd90b78d5ee7db450e18bec46417c208e2849589c7d6b553eb4749ae29efab77` | `1000000000000000` | `156399095818460899939` | `154835104860276290939` | `Pancake V3 -> Pancake V2` | `ok` |
+| UNIV4 | Sell | `0xa23a2c170927c89753a9f0745fb6d9a449e75e01e7a1ba8704a7ca3cf2335dff` | `1000000000000000` | `472169337` | `467447643` | `Pancake V2 -> Pancake V3` | `ok` |
 | FST | Buy | `0x15ee9a9401714aad9cfe46fe085fbd54fadb07939decaad09ce2de737de1a82a` | `1000000000000000` | `36480506` | `36115700` | `Pancake V2` | `ok` |
 | FST | Sell | `0x847b46aaaeb3380e34ebed4f5f465001400e4a9a83b82d5d493bd4c0806b7f57` | `1000000` | `26830801759610` | `26562493742013` | `Pancake V2` | `ok` |
 
