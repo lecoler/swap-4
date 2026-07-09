@@ -40,8 +40,11 @@
   box-shadow: 0 0 18px rgba(47, 128, 255, 0.18);
   box-shadow: 0 0 18px color-mix(in srgb, var(--tech-blue) 18%, transparent);
   display: block;
+  flex: 0 0 auto;
   height: 36px;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
+  overflow: visible;
   width: 36px;
 }
 

@@ -60,6 +60,14 @@ describe('theme', () => {
     expect(dexTypeIconBlock).toContain('width: 16px;');
   });
 
+  it('shows the full brand mark without cropping the logo image', () => {
+    const css = readStyle('components.css');
+    const brandMarkRule = css.match(/\.brand-mark\s*{[^}]+}/)?.[0] ?? '';
+
+    expect(brandMarkRule).toContain('object-fit: contain');
+    expect(brandMarkRule).not.toContain('object-fit: cover');
+  });
+
   it('defines route hop arrow and badge styles', () => {
     const css = readGlobalCss();
     expect(css).toContain('.route-hop-arrow-svg');
