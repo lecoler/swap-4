@@ -26,7 +26,7 @@
 - `ecosystems/evm/components/*` 放依赖 EVM token/address/wallet/chain 的展示组件。
 - `ecosystems/solana/*` 放 Solana 独立 runtime，包括 SolanaShellEntry、SolanaShell、Swap 页面 adapter、wallet、token、balance、quote、swap、risk、wrap、K 线和 history domain；不得复用 EVM address/token/quote/wallet 类型，也不得把 Solana SDK、浏览器端 `Buffer` shim 或 muskcloud Solana endpoint 静态导入 App 首屏。
 - `app/layout/*` 放轻量 AppShell、首屏探测/提示态、DApp 浏览器提示、网络未选择真实 Shell 等应用壳层；探测中先显示网络选择弹层，列表底部显示检测状态；未选择网络时只显示品牌、“请选择”网络按钮、语言入口和整卡 blur 的 Swap 预览。
-- App 壳层的对外品牌展示使用 `public/favicon.ico`、`public/logo.png` 和 `public/assets/brand/*` 中的 MuskSwap 静态资源；Header 的 `.brand-mark` 必须用 `object-fit: contain` 完整展示 logo，不要用 `cover` 裁切；内部命名空间和缓存 key 继续遵循 `W` / `w`。
+- App 壳层的对外品牌展示使用 `public/favicon.ico` 和 `public/logo.png` 中的 MuskSwap 静态资源；Header 的 `.brand-mark` 必须通过共享 `BRAND_LOGO_SRC` 指向 `/logo.png`，并用 `object-fit: contain` 完整展示 logo，不要用 `cover` 裁切；内部命名空间和缓存 key 继续遵循 `W` / `w`。
 - `shared/*` 放无具体业务页面归属的基础设施，例如 debug/errors/scheduler/compat/i18n/theme/settings，以及跨生态可复用的基础弹层、下拉选择、网络选择、App Header、钱包弹层、代币头像、tx/history 和 Swap 展示组件。shared view 只接收链无关 view model，不 import EVM/Solana runtime、ABI、SDK 或 endpoint。
 - `utils/*` 只放无业务含义的纯函数；不得把合约、报价、钱包逻辑塞入 utils。
 - `ecosystems/evm/pages/*` 只做 EVM 路由入口 wrapper，复杂业务应下沉到 `ecosystems/evm/features/*/page`。

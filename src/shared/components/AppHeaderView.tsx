@@ -3,6 +3,7 @@ import { routeHref } from '../../app/router';
 import { NAV_ROUTES, type AppRoute } from '../../app/routes';
 import { t, type Locale } from '../i18n';
 import { LOCALE_OPTIONS } from '../i18n/locale-options';
+import { BRAND_LOGO_SRC, BRAND_NAME } from '../brand';
 import { SelectControl } from './SelectControl';
 
 export interface AppHeaderWalletView {
@@ -30,8 +31,6 @@ export interface AppHeaderViewProps {
   onLocaleChange: (locale: Locale) => void;
 }
 
-const brandLogo = '/assets/brand/musk-logo.svg';
-
 export function AppHeaderView(props: AppHeaderViewProps) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const navRoutes = props.navRoutes ?? NAV_ROUTES;
@@ -53,8 +52,8 @@ export function AppHeaderView(props: AppHeaderViewProps) {
             props.onNavigate(homeRoute);
           }}
         >
-          <img class="brand-mark" src={brandLogo} alt="" />
-          <span class="brand-title" aria-hidden="true">MuskSwap</span>
+          <img class="brand-mark" src={BRAND_LOGO_SRC} alt="" />
+          <span class="brand-title" aria-hidden="true">{BRAND_NAME}</span>
         </a>
       </div>
       <nav class="main-nav desktop-nav" aria-label={t('Main navigation')}>

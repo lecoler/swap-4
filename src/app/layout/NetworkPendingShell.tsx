@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { getSelectableNetworks, type SelectableNetwork } from '../../config/networks';
+import { BRAND_LOGO_SRC, BRAND_NAME } from '../../shared/brand';
 import { NetworkSelectionDialog } from '../../shared/components/NetworkSelectionDialog';
 import { SelectControl } from '../../shared/components/SelectControl';
 import { t, type Locale } from '../../shared/i18n';
@@ -25,9 +26,9 @@ export function NetworkPendingShell(props: NetworkPendingShellProps) {
   return (
     <main class="app-shell network-pending-shell">
       <header class="topbar" role="banner">
-        <a class="brand" href="/" aria-label="MuskSwap">
-          <img class="brand-mark" src="/assets/brand/musk-logo.svg" alt="" />
-          <span class="brand-title" aria-hidden="true">MuskSwap</span>
+        <a class="brand" href="/" aria-label={BRAND_NAME}>
+          <img class="brand-mark" src={BRAND_LOGO_SRC} alt="" />
+          <span class="brand-title" aria-hidden="true">{BRAND_NAME}</span>
         </a>
         <div class="top-actions">
           <button

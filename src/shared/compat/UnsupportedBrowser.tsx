@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { BRAND_LOGO_SRC, BRAND_NAME } from '../brand';
 import type { BrowserSupportReport } from './browser-support';
 
 interface UnsupportedBrowserProps {
@@ -47,9 +48,9 @@ export function UnsupportedBrowser(props: UnsupportedBrowserProps) {
   return (
     <main class="app-shell unsupported-browser-shell" role="alert">
       <header class="topbar" role="banner">
-        <a class="brand" href="/" aria-label="MuskSwap">
-          <img class="brand-mark" src="/assets/brand/musk-logo.svg" alt="" />
-          <span class="brand-title" aria-hidden="true">MuskSwap</span>
+        <a class="brand" href="/" aria-label={BRAND_NAME}>
+          <img class="brand-mark" src={BRAND_LOGO_SRC} alt="" />
+          <span class="brand-title" aria-hidden="true">{BRAND_NAME}</span>
         </a>
         <div class="top-actions">
           <select

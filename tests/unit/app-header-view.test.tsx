@@ -37,4 +37,10 @@ describe('AppHeaderView', () => {
 
     expect(onNavigate).toHaveBeenCalledWith(NAV_ROUTES[0]);
   });
+
+  it('uses the canonical brand logo asset', () => {
+    const { container } = render(<AppHeaderView {...baseProps} />);
+
+    expect(container.querySelector('img.brand-mark')?.getAttribute('src')).toBe('/logo.png');
+  });
 });

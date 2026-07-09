@@ -20,6 +20,7 @@ describe('AppRuntimeLoader', () => {
     );
 
     expect(screen.getByRole('status', { name: /Loading trading interface|正在加载交易界面/ })).toBeTruthy();
+    expect(container.querySelector('img.brand-mark')?.getAttribute('src')).toBe('/logo.png');
     expect(screen.queryByRole('heading', { name: /Loading trading interface|正在加载交易界面/ })).toBeNull();
     expect(container.querySelector('.app-runtime-loader-svg .m-loader-pulse')).toBeTruthy();
     expect(container.querySelector('.app-runtime-loader-meter')).toBeTruthy();

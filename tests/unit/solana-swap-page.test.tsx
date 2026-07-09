@@ -271,8 +271,11 @@ describe('SolanaSwapPage', () => {
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1);
+      await Promise.resolve();
+      await Promise.resolve();
     });
     expect(quoteCalls()).toHaveLength(1);
+    expect(document.querySelector<HTMLInputElement>('input[name="solana-swap-receive-amount"]')?.value).toBe('150');
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1149);

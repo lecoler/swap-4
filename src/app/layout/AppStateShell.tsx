@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { SelectControl } from '../../shared/components/SelectControl';
+import { BRAND_LOGO_SRC, BRAND_NAME } from '../../shared/brand';
 import { t, type Locale } from '../../shared/i18n';
 import { LOCALE_OPTIONS } from '../../shared/i18n/locale-options';
 
@@ -22,9 +23,9 @@ export function AppStateShell(props: AppStateShellProps) {
   return (
     <main class="app-shell app-state-shell">
       <header class="topbar" role="banner">
-        <a class="brand" href="/" aria-label="MuskSwap">
-          <img class="brand-mark" src="/assets/brand/musk-logo.svg" alt="" />
-          <span class="brand-title" aria-hidden="true">MuskSwap</span>
+        <a class="brand" href="/" aria-label={BRAND_NAME}>
+          <img class="brand-mark" src={BRAND_LOGO_SRC} alt="" />
+          <span class="brand-title" aria-hidden="true">{BRAND_NAME}</span>
         </a>
         <div class="top-actions">
           <SelectControl

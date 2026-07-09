@@ -67,7 +67,7 @@ describe('AppHeader', () => {
     expect(screen.queryByText('⌄')).toBeNull();
   });
 
-  it('renders the svg brand logo and text wordmark', () => {
+  it('renders the canonical png brand logo and text wordmark', () => {
     render(
       <AppHeader
         activeRoute={APP_ROUTES[0]}
@@ -83,7 +83,7 @@ describe('AppHeader', () => {
     );
 
     const brand = screen.getByLabelText('MuskSwap');
-    expect(brand.querySelector('img.brand-mark')?.getAttribute('src')).toBe('/assets/brand/musk-logo.svg');
+    expect(brand.querySelector('img.brand-mark')?.getAttribute('src')).toBe('/logo.png');
     expect(brand.querySelector('.brand-title')?.textContent).toBe('MuskSwap');
     expect(brand.querySelector('.brand-title-image')).toBeNull();
   });

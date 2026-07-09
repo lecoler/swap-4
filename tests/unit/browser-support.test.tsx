@@ -27,10 +27,11 @@ describe('browser support guard', () => {
   });
 
   it('renders a localized unsupported browser message', () => {
-    render(<UnsupportedBrowser report={{ supported: false, missing: ['BigInt'] }} language="en-US" />);
+    const { container } = render(<UnsupportedBrowser report={{ supported: false, missing: ['BigInt'] }} language="en-US" />);
 
     expect(screen.getByRole('banner')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'MuskSwap' })).toBeTruthy();
+    expect(container.querySelector('img.brand-mark')?.getAttribute('src')).toBe('/logo.png');
     expect(screen.getByLabelText('Language')).toBeTruthy();
     expect(screen.getByText('Browser missing required features')).toBeTruthy();
     expect(screen.getByText('BigInt')).toBeTruthy();

@@ -6,11 +6,9 @@ import { routeHref } from '../../../app/router';
 import { t, type Locale } from '../../../shared/i18n';
 import { LOCALE_OPTIONS } from '../../../shared/i18n/locale-options';
 import { SelectControl } from '../../../shared/components/SelectControl';
+import { BRAND_LOGO_SRC, BRAND_NAME } from '../../../shared/brand';
 import { compactWalletAddress } from '../domains/tokens/address-format';
 import type { WalletState, WalletTarget } from '../domains/wallet/wallet-types';
-
-// 品牌 Logo 使用 public 静态路径，避免进入首屏 JS 模块图。
-const brandLogo = '/assets/brand/musk-logo.svg';
 
 interface AppHeaderProps {
   activeRoute: AppRoute;
@@ -49,8 +47,8 @@ export function AppHeader(props: AppHeaderProps) {
             props.onNavigate(NAV_ROUTES[0]);
           }}
         >
-          <img class="brand-mark" src={brandLogo} alt="" />
-          <span class="brand-title" aria-hidden="true">MuskSwap</span>
+          <img class="brand-mark" src={BRAND_LOGO_SRC} alt="" />
+          <span class="brand-title" aria-hidden="true">{BRAND_NAME}</span>
         </a>
       </div>
       <nav class="main-nav desktop-nav" aria-label={t('Main navigation')}>
