@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it } from 'vitest';
 import { Tooltip } from '../../src/ecosystems/evm/components/Tooltip';
+import { computeTooltipPosition } from '../../src/shared/components/Tooltip';
 
 describe('Tooltip', () => {
   it('shows on desktop hover and hides when the pointer leaves', () => {
@@ -93,5 +94,29 @@ describe('Tooltip', () => {
     fireEvent.focus(trigger);
 
     expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('places the tooltip above the trigger when bottom placement would overflow', () => {
+    const position = computeTooltipPosition({
+      triggerRect: { left: 100, top: 740, right: 116, bottom: 756, width: 16, height: 16 },
+      viewport: { width: 390, height: 800 },
+      popover: { width: 240, height: 120 },
+    });
+
+    expect(position.placement).toBe('top');
+    expect(position.top).toBe(612);
+    expect(position.left).toBe(100);
+  });
+
+  it('keeps an oversized tooltip inside the viewport', () => {
+    const position = computeTooltipPosition({
+      triggerRect: { left: 8, top: 40, right: 24, bottom: 56, width: 16, height: 16 },
+      viewport: { width: 320, height: 220 },
+      popover: { width: 360, height: 260 },
+    });
+
+    expect(position.left).toBe(24);
+    expect(position.top).toBe(24);
+    expect(position.maxHeight).toBe(172);
   });
 });

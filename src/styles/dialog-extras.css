@@ -1094,6 +1094,8 @@ html[data-theme='dark'] .explorer-link-icon {
   margin: 0;
   max-width: min(310px, calc(100vw - 48px));
   padding: 10px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   pointer-events: none;
   position: fixed;
   width: max-content;
