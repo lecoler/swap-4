@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-07-08
+更新时间：2026-07-09
 
 ## 当前定位
 
@@ -20,8 +20,8 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 | 模块 | 当前状态 |
 | --- | --- |
-| App Shell | 已实现 Header、移动端导航、语言切换、设置弹层、钱包详情弹层；Header 使用 `musk-logo.svg` + 文本 `MuskSwap` wordmark，不再请求明暗主题标题图 |
-| 前端样式复用 | 全局 CSS 已拆为 `tokens/base/primitives/components/utilities` 层；`src/styles/primitives.css` 沉淀 `w-stack`、`w-section`、`w-row`、`w-row-between`、`w-cluster`、`w-toolbar`、`w-icon-button-row`、`w-meta-row`、`w-panel`、`w-card`、`w-card-muted`、`w-field`、`w-label`、`w-muted`、`w-hint`、`w-truncate`、`w-break` 等全局 primitives；后续布局、间距、面板、卡片、字段和辅助文本应优先复用 primitives，不再在 feature CSS 里重复写通用声明 |
+| App Shell | 已实现 Header、移动端导航、语言切换、设置弹层、钱包详情弹层；Header 使用 `musk-logo.svg` + 文本 `MuskSwap` wordmark，不再请求明暗主题标题图；`.brand-mark` 使用 `object-fit: contain`，保证左上角 logo 完整显示 |
+| 前端样式复用 | 全局 CSS 已拆为 `tokens/base/primitives/components/utilities` 层；`src/styles/primitives.css` 沉淀 `w-stack`、`w-section`、`w-row`、`w-row-between`、`w-cluster`、`w-toolbar`、`w-icon-button-row`、`w-meta-row`、`w-panel`、`w-card`、`w-card-muted`、`w-field`、`w-label`、`w-muted`、`w-hint`、`w-truncate`、`w-break` 等全局 primitives；全局 `Tooltip` 使用 body portal 和 `computeTooltipPosition()`，底部空间不足时会向上显示；后续布局、间距、面板、卡片、字段和辅助文本应优先复用 primitives，不再在 feature CSS 里重复写通用声明 |
 | 国际化 | 已改为英文展示文案即 key；`en-US` 不维护语言包，`zh-CN` / `zh-TW` 按 `app`、`evm`、`solana`、`liquidity` 模块拆分并通过 dynamic import 加载；首屏稳定/空闲后只加载 App/shared 基础语言包，进入对应生态或流动性模块后再加载增量语言包；首次启动无 `w.locale` 缓存时读取 `navigator.language`，不支持的语言进入 key-only 英文显示并不加载额外语言包 |
 | 主题 | 已实现白天/暗夜切换，默认白天，不跟随系统 |
 | 钱包连接 | 已实现注入钱包连接、刷新恢复、断开钱包、网络切换；当前仅 BSC 会同步为项目链，钱包在其他已配置链时显示网络不一致；钱包发现按 EIP-6963 / EIP-1193 和官方 namespace 接入，Binance App DApp Browser 使用 `window.binancew3w.ethereum`，不保留官方文档无法证明的旧 namespace |
@@ -30,7 +30,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 代币头像 | 已实现统一 `TokenAvatar`，支持默认头像和链徽；EVM 与 Solana 常用代币头像已通过 TokenPocket token info `icon_url` 缓存到 `public/assets/tokens/` 本地静态资源，并由资产 manifest / Solana token list 固定引用 |
 | 余额读取 | 已实现 native/ERC20 余额读取、Multicall3 批量读取、余额排序 |
 | 代币元数据 | 已实现统一 resolver，优先内置/自定义缓存，缺失时上链查询；兑换路径只有遇到未知地址时才懒加载 metadata 解析逻辑 |
-| RouteFi 询价 | 已切换为 RouteFi Onchain V1，BSC 普通兑换通过 `QuoteEngine` static call 获取真实 quote；seed 预询价保留用户输入前预热能力，但通过浏览器 idle 调度避免抢首屏；询价预估未返回且另一侧预估为空或 0 时，主交易按钮禁用并显示“正在寻找最优交易路径”，已有非 0 本地估算时保持正常提交流程；询价失败会清空可执行 quote/finalQuote，并把短错误文案显示到禁用的主交易按钮上，下方错误区不再重复展示；详见 `docs/routefi-onchain-integration.md`；route leg 的具体 venue、池地址和 V4 `poolId` 展示规则见 `docs/routefi-protocol-pool-display.md` |
+| RouteFi 询价 | 已切换为 RouteFi Onchain V1，BSC 普通兑换通过 `QuoteEngine` static call 获取真实 quote；seed 预询价保留用户输入前预热能力，但通过浏览器 idle 调度避免抢首屏；询价预估未返回且另一侧预估为空或 0 时，主交易按钮禁用并显示“正在寻找最优交易路径”，已有非 0 本地估算时保持正常提交流程；询价失败会清空可执行 quote/finalQuote，并把短错误文案显示到禁用的主交易按钮上，下方错误区不再重复展示；指定 token 可用 `scripts/verify-routefi-token-routes.mjs` 只读核对当前 RouteFi 买卖 quote，结果记录见 `docs/routefi-token-route-checks.md`；详见 `docs/routefi-onchain-integration.md`；route leg 的具体 venue、池地址和 V4 `poolId` 展示规则见 `docs/routefi-protocol-pool-display.md` |
 | RouteFi Handler 合约 | 已新增并接入 `contracts/Handler.sol`、`contracts/README.md` 和 `contracts/scripts/validate-routefi-price-handler.mjs`；BSC 主网当前前端地址为 RouteFi V1 Pure Onchain 新部署 `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042`，当前已预充值 `0.002 BNB`。前端通过 `src/ecosystems/evm/domains/handler/` 统一调用 `detectTokenPoolTypes`、`getTokenPrices` 和 `simulateTokenTaxes`。Swap 当前 USD 价已改为 Handler 批量 `eth_call`，FourMeme / OpenFour / Flap 池子类型已改为 Handler 唯一判断来源；默认 Handler 当前价读取通过 `queueReadMulticall` 进入普通 Multicall3 `aggregate3` 队列；RouteFi 测税在 `routefi:init` 的 `0.001 BNB -> token` 前置 quote ready 后通过 `aggregate3Value` 批量执行，不依赖用户输入金额，前端传 `msg.value=0` 并使用 Handler 合约预充值余额中的固定 `0.001 BNB` 样本额，转账税探针显式传入非 dead 的普通地址，失败 item 的 `returnData` 会解码 `TaxSimulationResult`；常用代币买/卖/转账默认 `0%`，内盘 source 不调用 Handler 测税。 |
 | 本地估算 | 已实现输入时使用已确认报价做 UI-only 估算；RouteFi 界面预估展示值按方向做 0.8% 偏移，下方接收预估上浮、上方支付预估下调，不影响 quote、滑点保护和交易 calldata |
 | 交易明细 | 已实现价格、滑点、手续费、最小接收/最大支付、兑换路径；Swap 自动滑点开启时，滑点值后显示“（自动）”；RouteFi 多跳和 FourMeme / OpenFour / Flap 内盘协议已嵌入路径箭头，仅显示 DEX 图标；FSTSwap 和 OpenFour 已接入本地池图标，OpenFour 可按相邻 token 名称命中特定图标，未命中时回退 `fourmemev2.jpeg`；历史记录和链上交易 toast 中的 DEX 类型也复用同一图标展示；RouteFi route 有 `legs[]` 时可通过放大镜入口打开高级路线详情弹层查看 venue、pool/poolId、fee、hooks、adapter 和 route hash；BSC 非 base token 会显示 Handler `eth_call` 测税参考，不参与交易阻断 |
@@ -46,7 +46,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 开发调试日志 | 已实现开发环境事件日志系统；通过 Vite `define` 注入 `__DEV_EVENT_LOG__`，业务日志调用点使用编译期分支包裹，开发环境默认输出全部 dev event，不支持运行时按 scope 过滤；当前覆盖 `timer`、`swap-refresh`、`multicall`、`value-multicall`、`rpc-selection`、`handler-tax`、`handler-price`、`quote` 等 scope；`check:prod-logs` 已串入 `pnpm run check`，确认 `[w-debug:`、`logDevEvent`、`console.debug` 等调试标记不进入包 |
 | 首屏性能 | 当前 `App-*.js` 为 18.68KB min / 5.91KB gzip，入口 `index-*.js` 为 18.96KB min / 7.93KB gzip，`index-*.css` 为 41.94KB min / 8.65KB gzip，弹层/Toast/K 线/风险/选择器等细节样式拆到 async `dialog-extras-*.css` 5.59KB gzip，流动性专属 CSS 已拆成 `/liquidity` 路由 chunk；EVM/Solana runtime、Solana SDK、muskcloud Solana endpoint、Jupiter Price v3、Solana 风险 runtime、交易历史读写、交易后刷新、Handler / 内盘 ABI、GoPlus / Honeypot 风险客户端、默认 QuoteSource registry 已 runtime 化，`check:first-screen-runtime --strict` 与 `check:prod-logs` 已接入 `pnpm run check`，发布/合并前使用 `pnpm run check:full` 追加 Playwright E2E；Vite/Rollup 手动分块已通过 `onlyExplicitManualChunks` 和 EVM vendor 拆分修复，EVM/Solana 业务 JS 在无钱包首屏实际下载量为 0KB，`forbiddenLocal=0`；`EvmShell` 6.72KB gzip、`SwapPage` 17.20KB gzip、`evm-viem` 70.55KB gzip、`evm-crypto` 19.15KB gzip、`SolanaShellEntry` 8.82KB gzip、`SolanaShell` 71.32KB gzip；语言包已按 `app/evm/solana/liquidity` 模块拆分，首屏 idle 后只加载约 3.12KB gzip 的 app 语言包；首屏关键图片为 2.20KB encoded，Solana 链图标使用 `assets/chains/sol.svg`；最新首屏测量 desktop FCP 132ms、mobile FCP 76ms，500ms 内 BSC RPC 为 0；SolanaShell 已低于 75KB 建议目标，EVM vendor 当前低于 90KB 硬上限且不建议硬拆；预算见 `docs/performance-budget.md` |
 | 兼容性 | 已实现 BigInt 等运行时能力检测，不支持 Web3 必需能力的浏览器显示带品牌 Header 和语言入口的升级提示；入口 HTML 和 `browser-zoom` guard 锁定页面缩放，所有 JSX `<input>` 显式关闭浏览器输入历史/自动补全 |
-| 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择，以及 V2/V3 添加与管理基础流程；当前 BSC 流动性配置包含 Pancake V2/V3、FST、Uniswap V2/V3；V2/V3 池信息、V2 用户仓位、V3 显式 position 和 V3 owner scan 已改为 direct aggregate3 read plan，减少进入流动性页后的独立 `eth_call` 次数；页面编排已拆出表单状态、V3 range state、链上动作 handlers 和 `ManageLiquidityPanel`；V4 / Pancake Infinity 流动性管理已废弃并移除，不再保留配置、adapter、Bin 自动发现或 V4 仓位扫描代码；添加 tab 的表单和 V3 自动金额/TickMath 计算继续二级按需加载，撤出/领取操作卡在查到可管理仓位后再加载，避免拖慢流动性页首个 chunk；V3 添加流动性已改为简化流程，提供 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口；右侧为 `输入金额` 区，价格可靠时显示带 `$` 前缀的总投入金额自动拆分，无可靠价格时隐藏总投入金额模块并保留双币数量输入；已有 V3 仓位支持在管理 tab 点击“继续添加流动性”，进入添加 tab 的 `新建仓位 / 追加已有仓位` 模式，追加模式锁定 NFT 的 token pair、fee 与 tick 区间并调用 `increaseLiquidity`；新池顶部展示“该 V3 池还未创建。”短提示，初始价格支持无边框“汇率分母”图标切换显示方向，“使用市价”按钮与 `初始价格` 子标题两端对齐，未输入初始价格时全部范围入口不可点；链上操作成功后会刷新池子、仓位和余额 |
+| 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择，以及 V2/V3 添加与管理基础流程；当前 BSC 流动性配置包含 Pancake V2/V3、FST、Uniswap V2/V3；V2/V3 池信息、V2 用户仓位、V3 显式 position 和 V3 owner scan 已改为 direct aggregate3 read plan，减少进入流动性页后的独立 `eth_call` 次数；V3 同一 pair + fee 下的多个 NFT 仓位会全部保留在 position 下拉中，选中单仓位刷新详情不会让列表收缩；页面编排已拆出表单状态、V3 range state、链上动作 handlers 和 `ManageLiquidityPanel`；V4 / Pancake Infinity 流动性管理已废弃并移除，不再保留配置、adapter、Bin 自动发现或 V4 仓位扫描代码；添加 tab 的表单和 V3 自动金额/TickMath 计算继续二级按需加载，撤出/领取操作卡在查到可管理仓位后再加载，避免拖慢流动性页首个 chunk；V3 添加流动性已改为简化流程，提供 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口；右侧为 `输入金额` 区，价格可靠时显示带 `$` 前缀的总投入金额自动拆分，无可靠价格时隐藏总投入金额模块并保留双币数量输入；已有 V3 仓位支持在管理 tab 点击“继续添加流动性”，进入添加 tab 的 `新建仓位 / 追加已有仓位` 模式，追加模式锁定 NFT 的 token pair、fee 与 tick 区间并调用 `increaseLiquidity`；新池顶部展示“该 V3 池还未创建。”短提示，初始价格支持无边框“汇率分母”图标切换显示方向，“使用市价”按钮与 `初始价格` 子标题两端对齐，未输入初始价格时全部范围入口不可点；链上操作成功后会刷新池子、仓位和余额 |
 | 流动性 DEX | 当前池子类型选择项显示 Pancake V2/V3、FST、Uniswap V2/V3；FST 的实际配置为 `fstswap-v2` 并复用 V2 adapter，原生 BNB 按 FST Router `WETH()` 映射到 `0x0efb5FD2402A0967B92551d6AF54De148504A115`；V4 / Pancake Infinity 流动性管理已明确放弃，后续不新增相关 adapter/config/UI/test，除非有新的独立计划推翻该决策 |
 
 ## 当前待执行计划
@@ -83,6 +83,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/backend-integration-check.md` | 当前前端直连链上和旧后端接口弃用边界说明 |
 | `docs/routefi-onchain-integration.md` | 当前最新 RouteFi Onchain V1 Pure Onchain 询价与交易接入规范，整理自 `docs/archive/reference/routefi-v1-pure-onchain-frontend-handoff-static.html` |
 | `docs/routefi-protocol-pool-display.md` | RouteFi `route.legs[]` 协议、venue、池地址、V4 `poolId` 与高级展示规则 |
+| `docs/routefi-token-route-checks.md` | 指定 BSC token 的 RouteFi 只读报价核对报告；用于排查当前 QuoteEngine 买卖方向是否有可用 route |
 | `docs/performance-budget.md` | 当前构建体积和首屏性能预算 |
 | `docs/frontend-reuse-guide.md` | 前端共享组件、hooks、工具方法复用索引，新页面/新功能开发前优先查阅 |
 | `docs/todo.md` | 暂不适合立即执行但需要保留上下文的 TODO 备忘 |

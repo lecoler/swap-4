@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-07-08
+更新时间：2026-07-09
 
 本文档用于记录当前项目已经沉淀的统一组件、hooks 和工具方法。新增页面、弹层或业务流程前，应先检查本文档，优先复用既有能力，避免在页面内重复实现相同交互、状态和交易流程。
 
@@ -26,7 +26,7 @@
 - `ecosystems/evm/components/*` 放依赖 EVM token/address/wallet/chain 的展示组件。
 - `ecosystems/solana/*` 放 Solana 独立 runtime，包括 SolanaShellEntry、SolanaShell、Swap 页面 adapter、wallet、token、balance、quote、swap、risk、wrap、K 线和 history domain；不得复用 EVM address/token/quote/wallet 类型，也不得把 Solana SDK、浏览器端 `Buffer` shim 或 muskcloud Solana endpoint 静态导入 App 首屏。
 - `app/layout/*` 放轻量 AppShell、首屏探测/提示态、DApp 浏览器提示、网络未选择真实 Shell 等应用壳层；探测中先显示网络选择弹层，列表底部显示检测状态；未选择网络时只显示品牌、“请选择”网络按钮、语言入口和整卡 blur 的 Swap 预览。
-- App 壳层的对外品牌展示使用 `public/favicon.ico`、`public/logo.png` 和 `public/assets/brand/*` 中的 MuskSwap 静态资源；内部命名空间和缓存 key 继续遵循 `W` / `w`。
+- App 壳层的对外品牌展示使用 `public/favicon.ico`、`public/logo.png` 和 `public/assets/brand/*` 中的 MuskSwap 静态资源；Header 的 `.brand-mark` 必须用 `object-fit: contain` 完整展示 logo，不要用 `cover` 裁切；内部命名空间和缓存 key 继续遵循 `W` / `w`。
 - `shared/*` 放无具体业务页面归属的基础设施，例如 debug/errors/scheduler/compat/i18n/theme/settings，以及跨生态可复用的基础弹层、下拉选择、网络选择、App Header、钱包弹层、代币头像、tx/history 和 Swap 展示组件。shared view 只接收链无关 view model，不 import EVM/Solana runtime、ABI、SDK 或 endpoint。
 - `utils/*` 只放无业务含义的纯函数；不得把合约、报价、钱包逻辑塞入 utils。
 - `ecosystems/evm/pages/*` 只做 EVM 路由入口 wrapper，复杂业务应下沉到 `ecosystems/evm/features/*/page`。
@@ -171,7 +171,7 @@
 | Shared token avatar | `src/shared/components/TokenAvatarView.tsx`、`src/shared/assets/asset-manifest.ts` | 链无关头像壳、全局默认代币头像 fallback 和链徽标叠加；Solana 常用代币头像同样引用 `public/assets/tokens/solana/` 本地静态资源 | EVM `TokenAvatar`、Solana `SolanaTokenAvatar` adapter、shared `TokenAmountField` |
 | Shared token select button | `src/shared/components/TokenSelectButtonView.tsx` | 链无关代币选择按钮外观，Swap 按钮头像统一使用 `sm` 尺寸，保持圆角、头像、链徽、箭头一致 | EVM `TokenSelectButton`、shared `TokenAmountField` |
 | `NetworkSelectionDialog` | `src/shared/components/NetworkSelectionDialog.tsx` | 链无关的全局网络选择展示组件，列表来自 `src/config/networks.ts`，移动端按底部全宽 sheet 展示，列表项不显示右侧箭头，由调用方适配选择后的生态/链行为 | `NetworkPendingShell`、EVM `NetworkDialog`；后续 Solana 内部切网继续复用 |
-| `Tooltip` | `src/ecosystems/evm/components/Tooltip.tsx` | 问号说明、字段解释等轻弹层；使用 body portal 避免被弹层裁剪，PC 悬浮/聚焦显示，移动端按住显示松开隐藏；字符串内容会按中文句号自动分行 | `SwapSettingsDialog`、`TokenRiskDialog` |
+| `Tooltip` | `src/ecosystems/evm/components/Tooltip.tsx` / `src/shared/components/Tooltip.tsx` | 问号说明、字段解释等轻弹层；使用 body portal 避免被弹层裁剪，定位必须复用 `computeTooltipPosition()`，底部空间不足时向上显示，超高内容用 `max-height` 滚动；PC 悬浮/聚焦显示，移动端按住显示松开隐藏；字符串内容会按中文句号自动分行 | `SwapSettingsDialog`、`TokenRiskDialog` |
 | `HelpCircleIcon` | `src/ecosystems/evm/components/HelpCircleIcon.tsx` | MuskSwap 风格圆形问号说明图标，使用 `currentColor` 适配主题 | `SwapSettingsDialog`、`TokenRiskDialog` |
 | `ErrorBanner` | `src/ecosystems/evm/components/ErrorBanner.tsx` | 页面或面板内错误提示；普通兑换询价阻断错误由 `SwapPanel` 主按钮承载，避免重复展示 | `SwapPanel`、`LiquidityPage` |
 | `LoadingInline` | `src/ecosystems/evm/components/LoadingInline.tsx` | 行内加载状态 | `Button`、`TokenSelector`、`LiquidityPage` |
@@ -205,7 +205,7 @@
 | `useLiquidityDexSelection` | `src/ecosystems/evm/features/liquidity/use-liquidity-dex-selection.ts` | 根据链和配置维护 DEX、版本和费率选择；当前只保留并暴露 V2/V3 配置，BSC 包含 Pancake V2/V3、FST、Uniswap V2/V3；FST 实际 dexType 为 `fstswap-v2`，选择项可见标签显示 `FST` | `LiquidityPage` |
 | `useLiquidityTokenRegistry` | `src/ecosystems/evm/features/liquidity/use-liquidity-token-registry.ts` | 合并内置、自定义和当前池代币，并提供代币解析 | `LiquidityPage` |
 | `useLiquidityPoolLookup` | `src/ecosystems/evm/features/liquidity/use-liquidity-pool-lookup.ts` | 按 DEX、版本、代币和费率查询池地址与池状态，并支持交易成功后手动刷新 | `LiquidityPage` |
-| `useLiquidityPositionLookup` | `src/ecosystems/evm/features/liquidity/use-liquidity-position-lookup.ts` | 查询钱包在 V2/V3 下的仓位、余额和可管理状态；V3 添加页可显式 `enabled` 读取 positionId 供追加模式使用；支持交易成功后手动刷新 | `LiquidityPage` |
+| `useLiquidityPositionLookup` | `src/ecosystems/evm/features/liquidity/use-liquidity-position-lookup.ts` | 查询钱包在 V2/V3 下的仓位、余额和可管理状态；V3 添加页可显式 `enabled` 读取 positionId 供追加模式使用；V3 先 owner scan 获取当前 pair + fee 的全部 `positionIds`，选中单仓位刷新详情时必须继续保留已发现的全部 ID，避免下拉列表收缩；支持交易成功后手动刷新 | `LiquidityPage` |
 | `useLiquidityTokenBalances` | `src/ecosystems/evm/features/liquidity/use-liquidity-token-balances.ts` | 读取流动性代币 A/B 的钱包余额，并复用钱包层缓存、Multicall、回退逻辑和手动刷新 | `LiquidityPage` |
 | `useLiquiditySubmit` | `src/ecosystems/evm/features/liquidity/use-liquidity-submit.ts` | 统一维护流动性提交状态、hash、错误格式化和提交中状态 | `LiquidityPage` |
 
@@ -281,6 +281,7 @@
 | `resolveInternalPool` | `src/ecosystems/evm/domains/quotes/internal/internal-pool-resolver.ts` | 内盘池子类型只信任 Handler `detectTokenPoolTypes`；页面选币判断由 `selection-orchestrator` 负责，募集币校正由内盘 init aggregate3 结果负责；该 resolver 仅服务内盘 QuoteSource 的独立报价实现 | 内盘 QuoteSource |
 | `buildInternalFinalQuote` | `src/ecosystems/evm/domains/quotes/internal/internal-trade-plan.ts` | FourMeme / OpenFour / Flap 内盘交易构造和 ERC20 approve 检查；allowance 先查 readiness cache，缺失/failed/stale 时再按 key 去重补读，按本次所需输入判断，不足时对内盘合约授权 `uint256.max`；OpenFour sell exactOut 已支持 `sell(mainToken, maxInputAmount, minOutputAmount, ...)` | `SwapPage` 提交前动态加载 |
 | `RouteFiOnchainQuoteSource` | `src/ecosystems/evm/domains/quotes/routefi-onchain-quote-source.ts` | BSC 普通兑换 RouteFi CA 询价源，使用 `QuoteEngine` static call，并把 `{ params, quote, config }` raw 数据交给 final quote builder；按 route leg 的 `protocolType` 输出具体 DEX 标签 | `SwapPage` 的默认 `QuoteSource` registry |
+| RouteFi token route check | `scripts/verify-routefi-token-routes.mjs`、`docs/routefi-token-route-checks.md` | 只读核对指定 BSC token 的 bytecode、symbol/decimals 和 RouteFi exact input 买卖 quote；仅做 `eth_call`，不连接钱包、不签名、不提交交易；用于排查“当前 RouteFi 无可用报价”与 token/route 状态 | 人工排查 |
 | `ProtocolType`、`routeFiVenueKey`、`buildRouteFiRouteLabel`、`buildRouteFiProtocolLabels` | `src/ecosystems/evm/domains/routefi/onchain/protocol-label.ts` | RouteFi Onchain route leg 协议和 venue 映射；`protocolType=0` 优先按 `venueKey` 细分 Pancake V2 / FSTSwap，`protocolType=5` 固定标记 Native Bridge，交易详情通过 `RoutePath` 在每跳箭头段只显示 DEX 图标，Native Bridge 只保留箭头不显示 DEX 图标 | `RouteFiOnchainQuoteSource`、`RoutePath`、`RouteFiAdvancedRouteDialog` |
 | `decodeRouteFiAdapterData`、`buildRouteFiAdvancedRouteDetails` | `src/ecosystems/evm/domains/routefi/onchain/adapter-data.ts`、`src/ecosystems/evm/domains/routefi/onchain/route-details.ts` | RouteFi 高级路线详情解析工具；对 Infinity / UniV4 decode `adapterData` 读取 `poolId`、hooks、tickSpacing 等，V2/V3 保留 `leg.pool`，Native Bridge 不展示池地址且不 decode `adapterData` | `RouteFiAdvancedRouteDialog` |
 | `buildRouteFiOnchainFinalQuote` | `src/ecosystems/evm/domains/routefi/onchain/final-quote.ts` | 将 RouteFi Onchain quote 转成 `SwapExecutor` swap calldata，并按 allowance readiness cache 生成可选 approve tx；支持 `executionMode: fixed-route / fast-swap`，默认 Mode A 走 `swapExactInputWithRoute`，极速模式下 exact input 走 `swapBestExactInput`，exact output 仍固定路线；关闭“节省 Gas”时，`SwapPage` 会在报价确认后预检授权并主动展示授权按钮 | `SwapPage` 提交前或非批量授权预检时动态加载 |

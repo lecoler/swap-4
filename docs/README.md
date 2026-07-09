@@ -1,6 +1,6 @@
 # W 文档入口
 
-更新时间：2026-07-08
+更新时间：2026-07-09
 
 本目录保留当前开发规范、状态说明、执行计划和历史参考。新增或修改功能前，优先阅读“当前有效文档”，不要从归档材料直接恢复旧方案。
 
@@ -15,6 +15,7 @@
 | `todo.md` | 暂缓但需要保留上下文的 TODO |
 | `routefi-onchain-integration.md` | 当前 RouteFi Onchain 普通兑换接入规范 |
 | `routefi-protocol-pool-display.md` | RouteFi route leg、venue、pool/poolId 和路径展示规则 |
+| `routefi-token-route-checks.md` | 指定 BSC token 的 RouteFi 只读报价核对报告和当前可交易性快照 |
 | `backend-integration-check.md` | 旧后端接口弃用与前端直连链上边界 |
 | `solana-wallet-provider-compatibility.md` | Solana 钱包 provider 兼容依据 |
 | `binance-dapp-browser-checklist.md` | Binance DApp Browser 钱包/RPC 验收要点 |
