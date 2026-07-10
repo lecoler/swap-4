@@ -23,6 +23,8 @@ const VENUE_LABELS: Record<string, string> = {
   PANCAKE_V2: 'Pancake V2',
   PANCAKE_V3: 'Pancake V3',
   PANCAKE_INFINITY: 'Pancake Infinity CL',
+  UNISWAP_V2: 'Uniswap V2',
+  UNISWAP_V3: 'Uniswap V3',
   UNISWAP_V4: 'Uniswap V4',
   FST_SWAP: 'FSTSwap',
   CUSTOM_ROUTER: 'Custom Router',

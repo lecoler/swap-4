@@ -12,6 +12,16 @@ describe('routeFiProtocolLabel', () => {
     expect(routeFiProtocolLabel({ protocolType: 4, venueKey: routeFiVenueKey('UNISWAP_V4') })).toBe('Uniswap V4');
   });
 
+  it('labels configured Uniswap V2 and V3 venues by their formal venue keys', () => {
+    expect(routeFiProtocolLabel({ protocolType: 0, venueKey: routeFiVenueKey('UNISWAP_V2') })).toBe('Uniswap V2');
+    expect(routeFiProtocolLabel({ protocolType: 1, venueKey: routeFiVenueKey('UNISWAP_V3') })).toBe('Uniswap V3');
+  });
+
+  it('does not treat UNIV2 or UNIV3 aliases as registered venue labels', () => {
+    expect(routeFiProtocolLabel({ protocolType: 0, venueKey: routeFiVenueKey('UNIV2') })).toBe('PancakeSwap V2');
+    expect(routeFiProtocolLabel({ protocolType: 1, venueKey: routeFiVenueKey('UNIV3') })).toBe('PancakeSwap V3');
+  });
+
   it('labels native bridge by protocol type without using DEX venue fallbacks', () => {
     expect(routeFiProtocolLabel({ protocolType: 5 })).toBe('Native Bridge');
     expect(routeFiProtocolLabel({ protocolType: 5, venueKey: routeFiVenueKey('PANCAKE_V2') })).toBe('Native Bridge');
