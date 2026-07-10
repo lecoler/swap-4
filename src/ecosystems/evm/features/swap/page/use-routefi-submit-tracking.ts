@@ -12,7 +12,6 @@ import {
   notifyTxSuccess,
 } from '../../../domains/tx/tx-notifications';
 import { writeApprovedAllowanceFromTx } from '../../../domains/wallet/allowance-readiness';
-import { waitForSubmittedTxReceipt } from '../../../domains/wallet/transactions';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { globalRefreshScheduler } from '../../../../../shared/scheduler/global-refresh-scheduler';
 
@@ -42,6 +41,7 @@ async function trackApproval(
   onTradeRecorded?: (record: TradeRecord) => void,
 ): Promise<void> {
   try {
+    const { waitForSubmittedTxReceipt } = await import('../../../domains/wallet/transactions');
     const receipt = await waitForSubmittedTxReceipt(wallet, entry.txHash);
     if (receipt.status === 'reverted') {
       notifyTxFailed(entry.id);

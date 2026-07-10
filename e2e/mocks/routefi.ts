@@ -291,6 +291,10 @@ async function handleRpcRequest(request: JsonRpcRequest, options: MockRouteFiOpt
     result = await handleEthCall((request.params?.[0] as Record<string, unknown> | undefined) ?? {}, options);
   } else if (request.method === 'eth_getBalance') {
     result = `0x${MOCK_BALANCE.toString(16)}`;
+  } else if (request.method === 'eth_estimateGas') {
+    result = '0x30d40';
+  } else if (request.method === 'eth_gasPrice') {
+    result = '0x3b9aca00';
   } else if (request.method === 'eth_chainId') {
     result = '0x38';
   } else if (request.method === 'eth_blockNumber') {

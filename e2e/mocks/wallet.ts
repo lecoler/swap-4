@@ -55,6 +55,7 @@ export async function installMockWallet(page: Page, options: InstallMockWalletOp
         if (method === 'eth_chainId') return '0x38';
         if (
           method === 'eth_call' ||
+          method === 'eth_estimateGas' ||
           method === 'eth_getBalance' ||
           method === 'eth_blockNumber' ||
           method === 'eth_gasPrice'

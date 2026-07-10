@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { mockGeckoTerminal } from './mocks/geckoterminal';
 import { mockGoPlus } from './mocks/goplus';
 import { mockRouteFi } from './mocks/routefi';
-import { connectMockWallet, installMockWallet } from './mocks/wallet';
+import { connectMockWallet, getMockWalletTransactions, installMockWallet } from './mocks/wallet';
 
 test('user can quote and submit an exact-input swap', async ({ page }) => {
   await installMockWallet(page, { mockRpc: false });
@@ -39,4 +39,9 @@ test('user can quote and submit an exact-input swap', async ({ page }) => {
     'href',
     'https://bscscan.com/tx/0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
   );
+  await expect.poll(async () => (await getMockWalletTransactions(page)).length).toBe(1);
+  expect((await getMockWalletTransactions(page))[0]).toMatchObject({
+    gas: '0x3a980',
+    gasPrice: '0x3b9aca00',
+  });
 });

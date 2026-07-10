@@ -268,6 +268,18 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
       receiveAmount: input.receiveAmount,
     });
 
+    const submittedDisplayAmounts = (snapshot: SubmittedTradeSnapshot) => {
+      const exactOutput = snapshot.preview?.quoteSide === 'EXACT_OUTPUT';
+      return {
+        amountIn: exactOutput
+          ? previewInput(snapshot.preview, input.tokenIn) || snapshot.payAmount
+          : snapshot.payAmount,
+        amountOut: exactOutput
+          ? snapshot.receiveAmount
+          : previewOutput(snapshot.preview, input.tokenOut) || snapshot.receiveAmount,
+      };
+    };
+
     const recordSubmittedTrade = (swapHash: `0x${string}`, snapshot = currentTradeSnapshot()) => {
       const submittedNativeWrapPair =
         snapshot.quoteResult?.sourceId === 'native-wrap' && input.tokenIn && input.tokenOut
@@ -277,8 +289,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
       const routeLabel = submittedNativeWrapPair
         ? nativeWrapRouteFallback(submittedNativeWrapPair)
         : snapshot.preview?.route?.label ?? snapshot.quoteResult?.routeLabel ?? snapshot.preview?.route?.protocols?.join(', ');
-      const amountIn = previewInput(snapshot.preview, input.tokenIn) || snapshot.payAmount;
-      const amountOut = previewOutput(snapshot.preview, input.tokenOut) || snapshot.receiveAmount;
+      const { amountIn, amountOut } = submittedDisplayAmounts(snapshot);
       input.setStatus('previewReady');
       const notification = notifyTxSubmitted({
         chainId: input.chainId,
@@ -392,6 +403,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
           const routeLabel = submissionSnapshot.preview?.route?.label
             ?? submissionSnapshot.quoteResult?.routeLabel
             ?? submissionSnapshot.preview?.route?.protocols?.join(', ');
+          const { amountIn, amountOut } = submittedDisplayAmounts(submissionSnapshot);
           const record: TradeRecord = {
             id,
             chainId: input.chainId,
@@ -403,8 +415,8 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
             batchId,
             tokenInSymbol: input.tokenIn.symbol,
             tokenOutSymbol: input.tokenOut.symbol,
-            amountIn: previewInput(submissionSnapshot.preview, input.tokenIn) || submissionSnapshot.payAmount,
-            amountOut: previewOutput(submissionSnapshot.preview, input.tokenOut) || submissionSnapshot.receiveAmount,
+            amountIn,
+            amountOut,
             routeLabel,
             riskSeverity: input.tokenOutRiskSeverity,
             createdAt,
