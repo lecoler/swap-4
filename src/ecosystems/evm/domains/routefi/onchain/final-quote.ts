@@ -8,6 +8,7 @@ import type { QuoteParams, RouteFiOnchainRawQuote, RouteFiOnchainRoute } from '.
 import { MAX_UINT256_APPROVAL } from '../../wallet/approval';
 import { readErc20Allowance, type AllowanceReadClient } from '../../wallet/allowance';
 import { ensureAllowanceReady } from '../../wallet/allowance-readiness';
+import { resolveRouteFiSubmissionBounds } from './submit-policy';
 
 interface BuildRouteFiOnchainFinalQuoteOptions {
   chainId: number;
@@ -18,6 +19,7 @@ interface BuildRouteFiOnchainFinalQuoteOptions {
   publicClient?: AllowanceReadClient;
   now?: () => number;
   executionMode?: RouteFiExecutionMode;
+  baseSlippageBps?: number;
 }
 
 export type RouteFiExecutionMode = 'fixed-route' | 'fast-swap';
@@ -34,10 +36,6 @@ function isRouteFiOnchainRawQuote(value: unknown): value is RouteFiOnchainRawQuo
 
 function isExactOutput(params: QuoteParams): boolean {
   return params.amountIn === 0n && params.amountOut > 0n;
-}
-
-function getRequiredInput(raw: RouteFiOnchainRawQuote): bigint {
-  return isExactOutput(raw.params) ? raw.quote.maxAmountIn : raw.params.amountIn;
 }
 
 function getDeadline(raw: RouteFiOnchainRawQuote, now: () => number): bigint {
@@ -61,15 +59,16 @@ function buildSwapTx(
   recipient: `0x${string}`,
   deadline: bigint,
   executionMode: RouteFiExecutionMode,
+  bounds: { amountOutMin: bigint; maxAmountIn: bigint; requiredInput: bigint },
 ): TxPayload {
-  const nativeValue = isNativeToken(inputToken) ? getRequiredInput(raw).toString() : undefined;
+  const nativeValue = isNativeToken(inputToken) ? bounds.requiredInput.toString() : undefined;
   if (isExactOutput(raw.params)) {
     return {
       to: raw.config.contracts.swapExecutor,
       data: encodeFunctionData({
         abi: SWAP_EXECUTOR_ABI,
         functionName: 'swapExactOutputWithRoute',
-        args: [raw.params, raw.quote.route, raw.params.amountOut, raw.quote.maxAmountIn, recipient, deadline],
+        args: [raw.params, raw.quote.route, raw.params.amountOut, bounds.maxAmountIn, recipient, deadline],
       }),
       value: nativeValue,
     };
@@ -82,7 +81,7 @@ function buildSwapTx(
       data: encodeFunctionData({
         abi: SWAP_EXECUTOR_ABI,
         functionName: 'swapBestExactInput',
-        args: [raw.params, raw.quote.amountOutMin, recipient, deadline],
+        args: [raw.params, bounds.amountOutMin, recipient, deadline],
       }),
       value: nativeValue,
     };
@@ -93,7 +92,7 @@ function buildSwapTx(
     data: encodeFunctionData({
       abi: SWAP_EXECUTOR_ABI,
       functionName: 'swapExactInputWithRoute',
-      args: [raw.params, raw.quote.route, raw.quote.amountOutMin, recipient, deadline],
+      args: [raw.params, raw.quote.route, bounds.amountOutMin, recipient, deadline],
     }),
     value: nativeValue,
   };
@@ -135,10 +134,14 @@ export async function buildRouteFiOnchainFinalQuote(options: BuildRouteFiOnchain
 
   const recipient = options.recipient ?? options.account;
   const spender = raw.config.contracts.swapExecutor;
-  const requiredInput = getRequiredInput(raw);
+  const bounds = resolveRouteFiSubmissionBounds({
+    params: raw.params,
+    quote: raw.quote,
+    baseSlippageBps: options.baseSlippageBps,
+  });
   const allowance = await readAllowance(options.chainId, options.inputToken, options.account, spender, options.publicClient);
   // BNB 不走 ERC20 allowance；ERC20 只在当前授权不足时触发 approve，实际授权给 uint256.max。
-  const needApprove = !isNativeToken(options.inputToken) && allowance < requiredInput;
+  const needApprove = !isNativeToken(options.inputToken) && allowance < bounds.requiredInput;
   const deadline = getDeadline(raw, options.now ?? Date.now);
   const executionMode = options.executionMode ?? 'fixed-route';
 
@@ -146,7 +149,7 @@ export async function buildRouteFiOnchainFinalQuote(options: BuildRouteFiOnchain
     finalQuoteId: `onchain-${executionMode}-${options.quote.requestKey}`,
     needApprove,
     approveTx: needApprove ? buildApproveTx(options.inputToken, spender, MAX_UINT256_APPROVAL) : undefined,
-    swapTx: buildSwapTx(raw, options.inputToken, recipient, deadline, executionMode),
+    swapTx: buildSwapTx(raw, options.inputToken, recipient, deadline, executionMode, bounds),
     expiresAt: new Date(Number(deadline) * 1000).toISOString(),
   };
 }

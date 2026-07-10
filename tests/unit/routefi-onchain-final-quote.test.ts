@@ -4,6 +4,7 @@ import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { ERC20_ABI, SWAP_EXECUTOR_ABI } from '../../src/ecosystems/evm/domains/routefi/onchain/abi';
 import { FeeMode } from '../../src/ecosystems/evm/domains/routefi/onchain/fee-mode';
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
+import { routeFiVenueKey } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
 import type {
   QuoteParams,
   RouteFiOnchainQuoteResult,
@@ -117,6 +118,19 @@ function quoteResult(raw: RouteFiOnchainRawQuote): QuoteResult {
     routeLabel: 'RouteFi Onchain',
     routeTokens: [raw.params.tokenIn, raw.params.tokenOut],
     raw,
+  };
+}
+
+function withFstRoute(raw: RouteFiOnchainRawQuote): RouteFiOnchainRawQuote {
+  return {
+    ...raw,
+    quote: {
+      ...raw.quote,
+      route: {
+        ...raw.quote.route,
+        legs: raw.quote.route.legs.map((leg) => ({ ...leg, protocolType: 0, venueKey: routeFiVenueKey('FST_SWAP') })),
+      },
+    },
   };
 }
 
@@ -293,6 +307,72 @@ describe('buildRouteFiOnchainFinalQuote', () => {
     const decoded = decodeFunctionData({ abi: SWAP_EXECUTOR_ABI, data: finalQuote.swapTx.data });
     expect(finalQuote.finalQuoteId).toBe('onchain-fast-swap-request-1');
     expect(decoded.functionName).toBe('swapExactOutputWithRoute');
+  });
+
+  it('applies additive FST slippage only to exact-input calldata', async () => {
+    const raw = withFstRoute(rawQuote({ quote: { amountOut: 1_000n, amountOutMin: 990n } }));
+    const finalQuote = await buildRouteFiOnchainFinalQuote({
+      chainId: 56,
+      quote: quoteResult(raw),
+      inputToken: bnb,
+      account,
+      publicClient: publicClient(0n),
+      now: () => nowMs,
+      baseSlippageBps: 100,
+    });
+
+    const decoded = decodeFunctionData({ abi: SWAP_EXECUTOR_ABI, data: finalQuote.swapTx.data });
+    expect(decoded.functionName).toBe('swapExactInputWithRoute');
+    expect(normalizeDecodedAddresses(decoded.args)).toEqual([raw.params, raw.quote.route, 890n, account, 1_700_000_300n]);
+  });
+
+  it('keeps fresh QuoteEngine maxAmountIn for FST exact-output native value and calldata', async () => {
+    const raw = withFstRoute(rawQuote({
+      params: { tokenIn: ZERO_ADDRESS, tokenOut: usdt.address, amountIn: 0n, amountOut: 300n, feeMode: FeeMode.FROM_INPUT },
+      quote: { amountIn: 100n, amountOut: 300n, amountOutMin: 0n, requiredAmountIn: 100n, maxAmountIn: 120n },
+    }));
+    const finalQuote = await buildRouteFiOnchainFinalQuote({
+      chainId: 56,
+      quote: quoteResult(raw),
+      inputToken: bnb,
+      account,
+      publicClient: publicClient(0n),
+      now: () => nowMs,
+      baseSlippageBps: 100,
+    });
+
+    expect(finalQuote.swapTx.value).toBe('120');
+    const decoded = decodeFunctionData({ abi: SWAP_EXECUTOR_ABI, data: finalQuote.swapTx.data });
+    expect(normalizeDecodedAddresses(decoded.args)).toEqual([raw.params, raw.quote.route, 300n, 120n, account, 1_700_000_300n]);
+  });
+
+  it('uses raw FST exact-output maxAmountIn for the allowance threshold', async () => {
+    const raw = withFstRoute(rawQuote({
+      params: { tokenIn: meme.address, tokenOut: usdt.address, amountIn: 0n, amountOut: 300n, feeMode: FeeMode.FROM_OUTPUT },
+      quote: { amountIn: 100n, amountOut: 300n, amountOutMin: 0n, requiredAmountIn: 100n, maxAmountIn: 120n },
+    }));
+    const finalQuote = await buildRouteFiOnchainFinalQuote({
+      chainId: 56,
+      quote: quoteResult(raw),
+      inputToken: meme,
+      account,
+      publicClient: publicClient(120n),
+      now: () => nowMs,
+      baseSlippageBps: 100,
+    });
+    expect(finalQuote.needApprove).toBe(false);
+  });
+
+  it('requires explicit base slippage for FST exact-input final quotes', async () => {
+    const raw = withFstRoute(rawQuote());
+    await expect(buildRouteFiOnchainFinalQuote({
+      chainId: 56,
+      quote: quoteResult(raw),
+      inputToken: bnb,
+      account,
+      publicClient: publicClient(0n),
+      now: () => nowMs,
+    })).rejects.toThrow('ROUTEFI_SUBMIT_SLIPPAGE_REQUIRED');
   });
 
   it('does not build a transaction when the quote has no route legs', async () => {
