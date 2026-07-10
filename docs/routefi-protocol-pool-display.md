@@ -48,10 +48,21 @@
 | `id("PANCAKE_V2")` | `Pancake V2` |
 | `id("PANCAKE_V3")` | `Pancake V3` |
 | `id("PANCAKE_INFINITY")` | `Pancake Infinity CL` |
+| `id("UNISWAP_V2")` | `Uniswap V2` |
+| `id("UNISWAP_V3")` | `Uniswap V3` |
 | `id("UNISWAP_V4")` | `Uniswap V4` |
 | `id("FST_SWAP")` | `FSTSwap` |
 | `id("CUSTOM_ROUTER")` | `Custom Router` |
 | `id("NATIVE_BRIDGE")` | `Native Bridge` |
+
+Uniswap V2/V3 仍分别使用通用 `protocolType=0/1`，具体 DEX 名称由正式 `venueKey` 区分：
+
+| protocolType | venueKey label | UI label |
+| --- | --- | --- |
+| `0` | `UNISWAP_V2` | `Uniswap V2` |
+| `1` | `UNISWAP_V3` | `Uniswap V3` |
+
+`UNIV2` / `UNIV3` 不是 RouteFi venue alias，只可能出现在历史测试 token 标签中；不得加入 venue 映射或用于触发交易策略。
 
 当前 W 兑换路径只显示 DEX 图标，并把完整协议名保留在 `title` / `aria-label` 中；FSTSwap 已接入本地 `fstswap.jpeg` 图标。OpenFour 内盘如果相邻 token 名称能命中 `Cubepeg`、`Goplus Creator Incentives`、`Goplus SkillRoyalty`、`Likwid Dex`，则显示对应图标；未命中时回退默认 `fourmemev2.jpeg`。
 

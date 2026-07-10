@@ -11,6 +11,9 @@
 | 询价 | 前端调用 `QuoteEngine.quoteBestExactInput.staticCall` / `quoteBestExactOutput.staticCall` |
 | 交易 | 用户钱包直接调用 `SwapExecutor` |
 | 授权 | 前端检查 ERC20 `allowance` 是否覆盖本次所需输入；不足时向 `SwapExecutor` 授权 `uint256.max` |
+| 提交门禁 | 每次实际 RouteFi 提交都强制 fresh quote；非批量 approve/swap 使用当前钱包 provider 做 fresh balance/allowance、`eth_call`、`eth_estimateGas`，任一失败均不发送 |
+| 非批量 Gas | `gasLimit = ceil(estimateGas * 120 / 100)`；`gasPrice` 只来自设置弹层当前档位，estimate、资金检查和 send 使用同一个冻结值 |
+| EIP-5792 | 仅 allowance 不足且 fresh atomic capability 可用时提交 `[approve, swap]`；calls 只含 `to/data/value`，整批 gas 由钱包管理 |
 | 界面预估 | RouteFi 输入上方/下方的预估展示值按方向做 0.8% 偏移：接收侧上浮、支付侧下调；该偏移只影响输入框显示，不影响 quote、`amountOutMin`、`maxAmountIn`、授权数量或交易 calldata |
 | 后端角色 | 不在本项目范围内；当前项目仅负责前端和 Handler 合约，普通兑换由前端直连链上合约完成 |
 | 旧 API | `/v1/quote`、`/v1/swap-preview`、`/v1/signed-quote`、`/v1/signed-multihop-quote` 全部弃用 |
@@ -102,7 +105,7 @@ Mode A 是默认方案：先 quote 拿 route，再把 route 传给 `SwapExecutor
 7. BNB exact input 时，交易 `value = amountIn`；ERC20 exact input 时，`value = 0`。
 8. hash 返回后记录交易历史、清空输入并立即刷新一次余额；随后异步等待 receipt，确认后再刷新一次余额。
 
-界面显示说明：`QuoteEngine` 返回值必须原样用于 `amountOutMin`、授权判断和 `SwapExecutor` 参数；输入框里的 RouteFi 预估值可以按产品要求做 UI-only 0.8% 偏移，但不得把偏移后的数值传回交易流程。
+界面显示说明：输入框里的 RouteFi 预估值可以按产品要求做 UI-only 0.8% 偏移，但不得把偏移后的数值传回交易流程。通常提交边界沿用 fresh `QuoteEngine` 结果；唯一例外是正式 `FST_SWAP` venue 的 Exact Input，最终 `userMinOut` 按“用户当前滑点 + 1000 bps”从 fresh `quote.amountOut` 重算，该额外保护不展示到 UI，也不写回滑点设置。
 
 ## Exact Output
 
@@ -115,6 +118,7 @@ Exact output 用于用户必须收到固定数量 token 的场景，但不是默
 - 使用 `QuoteEngine.quoteBestExactOutput.staticCall(...)`
 - ERC20 exact output 检查 `allowance` 是否覆盖 `quote.maxAmountIn`；不足时调用 `approve(SwapExecutor, uint256.max)`
 - BNB exact output 时，交易 `value = quote.maxAmountIn`，多余 BNB 由合约退款
+- 即使 route 包含 `FST_SWAP`，Exact Output 也不追加 1000 bps；输入框、最大支付详情、allowance、BNB `value` 和 calldata 全部使用 fresh `quote.maxAmountIn`
 - 不支持时提示用户切回 exact input
 
 ## Mode B：Fast Swap
@@ -130,7 +134,24 @@ Mode B 不传 route，交易里由 `SwapExecutor` 调 `QuoteEngine.quoteBest...`
 
 当前前端通过设置弹层“极速模式”控制 Mode B。开启后仅 RouteFi exact input 使用 `swapBestExactInput`；exact output 仍使用 `swapExactOutputWithRoute`，避免不同协议 exact output 支持不一致。
 
-极速模式不会跳过询价。前端仍必须先调用 `QuoteEngine.quoteBestExactInput.staticCall` 获取预估数量、预估路径和 `amountOutMin`，并把原始 `quote.amountOutMin` 作为 `userMinOut` 传入交易，不能使用界面 0.8% 偏移后的展示值。
+极速模式不会跳过询价。前端仍必须先调用 `QuoteEngine.quoteBestExactInput.staticCall` 获取预估数量和预估路径；最终 `userMinOut` 不使用界面 0.8% 偏移值，普通 venue 沿用 fresh quote 边界，正式 `FST_SWAP` venue 则应用仅提交时可见的额外 1000 bps。
+
+## 提交前门禁与状态跟踪
+
+RouteFi 普通交易使用以下专用门禁，不改变 native-wrap、FourMeme、OpenFour、Flap、Liquidity 或 Solana：
+
+1. 每次点击 RouteFi 主按钮（包括“确认交易”）都重新询价，旧 preview/final payload 不能直接发送。
+2. final builder 使用当前钱包 provider fresh 读取 allowance；FST Exact Input 的额外 1000 bps 只在这里生成提交边界。
+3. 非批量 approve/swap 依次执行 fresh 输入余额/allowance、无 gas/fee 字段的 `eth_call`、携带冻结 `gasPrice` 但不预传 gasLimit 的 `eth_estimateGas`、原生币资金检查。
+4. 最终 `gasLimit` 对真实 estimate 做 120% 向上取整。设置弹层的 `Default / 低 / 标准 / 快速 / 即时` 只决定 `gasPrice`；本笔 estimate、资金检查和发送不得重新读取或换档。
+5. allowance 不足的非批量路径先提交 approve。receipt success 后废弃旧 quote/payload 并 fresh quote；receipt reverted 时不写 allowance cache、不进入确认交易。
+6. 开启“节省 Gas”且 fresh capability 为 `supported/ready` 时，RouteFi 使用 EIP-5792 原子 `[approve, swap]`。批量 calls 不注入设置弹层 gas 档位或 120% gasLimit，由钱包管理整批 gas。
+7. approve hash 或 batch id 返回后立即用同一 tracking id 写入全局通知和交易历史。RPC/transport 错误保持 `submitted/pending`；只有明确 receipt/status 终态才更新为 success/failed。
+8. pending approve/batch 按 `chainId + wallet` 持久化，页面恢复后独立于当前 quote/token/mode 继续轮询；24 小时后停止轮询并删除 tracking entry，但未知终态历史仍保持 submitted。
+9. `wallet_getCallsStatus` 只有 `status=200 + atomic=true + 非空 receipts 全部 status=0x1` 才算成功；`400/500/600`、非原子或任一 reverted receipt 都算失败。
+10. RouteFi 使用同步 in-flight 锁，异步上下文包含极速模式；币对、账户、报价 key 或执行模式变化后，旧 calldata 不得发送。
+
+`contracts/Handler.sol` 不参与上述提交门禁、gas 或 EIP-5792 编排。本次升级无需修改或重新部署 Handler；新增 Uniswap V2/V3 venue 继续复用现有 `protocolType=0/1` 读取能力。
 
 ## 新开盘池子
 

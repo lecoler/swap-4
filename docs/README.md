@@ -1,6 +1,6 @@
 # W 文档入口
 
-更新时间：2026-07-09
+更新时间：2026-07-10
 
 本目录保留当前开发规范、状态说明、执行计划和历史参考。新增或修改功能前，优先阅读“当前有效文档”，不要从归档材料直接恢复旧方案。
 
@@ -28,6 +28,8 @@
 | `plans/archive/completed/` | 已完成计划，仅作实现追溯 |
 | `plans/archive/deprecated/` | 已废弃计划，不作为当前开发依据 |
 | `archive/reference/` | 外部原始参考资料；其中 RouteFi 静态 handoff HTML 只作归档，不覆盖当前代码配置 |
+
+本次 RouteFi Uniswap venue 与提交门禁原始 handoff 已归档为 `archive/reference/routefi-v1-frontend-univ2-univ3-and-submit-fix.html`；当前有效行为以 `routefi-onchain-integration.md` 和 `routefi-protocol-pool-display.md` 为准。
 | `archive/temporary/` | 一次性排查数据或临时验收记录 |
 
 ## 维护规则
