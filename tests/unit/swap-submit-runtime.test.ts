@@ -213,6 +213,54 @@ describe('swap submit runtime', () => {
     }));
   });
 
+  it('delegates the gas limit to the wallet only for fast exact-input RouteFi swaps', async () => {
+    const freshPreview: PreviewQuote = {
+      previewQuoteId: 'fresh-fast-preview',
+      quoteSide: 'EXACT_INPUT',
+      expectedAmountOut: '150',
+      amountOutMin: '100',
+      requiredAmountIn: '1',
+    };
+    const freshQuote: QuoteResult = {
+      sourceId: 'routefi',
+      requestKey: 'fresh-fast-key',
+      inputAmount: '1',
+      outputAmount: '150',
+      routeLabel: 'Fast RouteFi',
+      routeTokens: [bnb.address, usdt.address],
+      preview: freshPreview,
+      raw: {
+        params: { tokenIn: bnb.address, tokenOut: usdt.address, amountIn: 1n, amountOut: 0n },
+        quote: { maxAmountIn: 1n },
+        config: { enabled: true, contracts: { swapExecutor: finalQuote.swapTx.to } },
+      },
+    };
+    const submittedHash = `0x${'4'.repeat(64)}` as const;
+    requestQuoteFromRegistryMock.mockResolvedValueOnce(freshQuote);
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
+    prepareRouteFiTransactionMock.mockResolvedValueOnce({ ...finalQuote.swapTx, gasPrice: '5000000000' });
+    submitSwapTxMock.mockResolvedValueOnce(submittedHash);
+
+    await runSwapSubmit(buildInput({
+      currentQuoteKey: 'fresh-fast-key',
+      routeFiExecutionMode: 'fast-swap',
+      latestSwapAsyncContextRef: {
+        current: {
+          quoteKey: 'fresh-fast-key',
+          tokenInAddress: bnb.address,
+          tokenOutAddress: usdt.address,
+          account: wallet.account,
+          routeFiExecutionMode: 'fast-swap',
+        },
+      },
+    }));
+
+    expect(prepareRouteFiTransactionMock).toHaveBeenCalledWith(expect.objectContaining({
+      gasLimitPolicy: 'wallet-managed',
+    }));
+    expect(submitSwapTxMock).toHaveBeenCalledOnce();
+  });
+
   it('fresh-quotes a readyToSwap RouteFi trade and does not send when precheck fails', async () => {
     const freshQuote: QuoteResult = {
       sourceId: 'routefi',

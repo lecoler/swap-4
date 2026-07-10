@@ -45,3 +45,26 @@ test('user can quote and submit an exact-input swap', async ({ page }) => {
     gasPrice: '0x3b9aca00',
   });
 });
+
+test('fast exact-input leaves the gas limit to the wallet', async ({ page }) => {
+  await installMockWallet(page, { mockRpc: false });
+  await mockRouteFi(page);
+  await mockGeckoTerminal(page);
+  await mockGoPlus(page);
+
+  await page.goto('/');
+  await connectMockWallet(page);
+  await page.getByRole('button', { name: '设置' }).click();
+  await page.getByRole('switch', { name: '极速模式' }).click();
+  await page.getByRole('button', { name: '关闭设置' }).click();
+  await page.getByLabel('支付').fill('100');
+
+  await expect(page.getByLabel('接收')).toHaveValue('99.792');
+  await page.locator('.swap-cta').click();
+  await expect.poll(async () => (await getMockWalletTransactions(page)).length).toBe(1);
+
+  const submitted = (await getMockWalletTransactions(page))[0];
+  expect(submitted).toMatchObject({ gasPrice: '0x3b9aca00' });
+  expect(submitted).not.toHaveProperty('gas');
+  expect(submitted).not.toHaveProperty('gasLimit');
+});

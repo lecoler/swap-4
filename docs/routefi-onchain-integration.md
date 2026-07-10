@@ -1,6 +1,6 @@
 # RouteFi Onchain CA 接入说明
 
-更新时间：2026-07-08
+更新时间：2026-07-10
 
 本文档整理自 `docs/archive/reference/routefi-v1-pure-onchain-frontend-handoff-static.html`，作为 W 当前最新的普通兑换询价与交易接入规范。旧 RouteFi Java 后端 API 询价方案已经弃用；后续普通兑换应改为前端直连 RouteFi Onchain V1 Pure Onchain 的 `QuoteEngine` 和 `SwapExecutor`。路线协议、池地址、`venueKey` 和 `adapterData` 展示细节见 `docs/routefi-protocol-pool-display.md`。
 
@@ -11,8 +11,8 @@
 | 询价 | 前端调用 `QuoteEngine.quoteBestExactInput.staticCall` / `quoteBestExactOutput.staticCall` |
 | 交易 | 用户钱包直接调用 `SwapExecutor` |
 | 授权 | 前端检查 ERC20 `allowance` 是否覆盖本次所需输入；不足时向 `SwapExecutor` 授权 `uint256.max` |
-| 提交门禁 | 每次实际 RouteFi 提交都强制 fresh quote；非批量 approve/swap 使用当前钱包 provider 做 fresh balance/allowance、`eth_call`、`eth_estimateGas`，任一失败均不发送 |
-| 非批量 Gas | `gasLimit = ceil(estimateGas * 120 / 100)`；`gasPrice` 只来自设置弹层当前档位，estimate、资金检查和 send 使用同一个冻结值 |
+| 提交门禁 | 每次实际 RouteFi 提交都强制 fresh quote；非批量路径使用当前钱包 provider 做 fresh balance/allowance 和 `eth_call`，固定路线 swap 与 approve 继续执行 `eth_estimateGas`，任一适用门禁失败均不发送 |
+| 非批量 Gas | 固定路线 swap 与 approve 使用 `gasLimit = ceil(estimateGas * 120 / 100)`；极速模式 exact input 不在前端预估或注入 gasLimit，由钱包管理 gasLimit。两类单笔路径的 `gasPrice` 均只来自设置弹层当前档位并在预检和发送期间冻结 |
 | EIP-5792 | 仅 allowance 不足且 fresh atomic capability 可用时提交 `[approve, swap]`；calls 只含 `to/data/value`，整批 gas 由钱包管理 |
 | 界面预估 | RouteFi 输入上方/下方的预估展示值按方向做 0.8% 偏移：接收侧上浮、支付侧下调；该偏移只影响输入框显示，不影响 quote、`amountOutMin`、`maxAmountIn`、授权数量或交易 calldata |
 | 后端角色 | 不在本项目范围内；当前项目仅负责前端和 Handler 合约，普通兑换由前端直连链上合约完成 |
@@ -134,7 +134,7 @@ Mode B 不传 route，交易里由 `SwapExecutor` 调 `QuoteEngine.quoteBest...`
 
 当前前端通过设置弹层“极速模式”控制 Mode B。开启后仅 RouteFi exact input 使用 `swapBestExactInput`；exact output 仍使用 `swapExactOutputWithRoute`，避免不同协议 exact output 支持不一致。
 
-极速模式不会跳过询价。前端仍必须先调用 `QuoteEngine.quoteBestExactInput.staticCall` 获取预估数量和预估路径；最终 `userMinOut` 不使用界面 0.8% 偏移值，普通 venue 沿用 fresh quote 边界，正式 `FST_SWAP` venue 则应用仅提交时可见的额外 1000 bps。
+极速模式不会跳过询价。前端仍必须先调用 `QuoteEngine.quoteBestExactInput.staticCall` 获取预估数量和预估路径；最终 `userMinOut` 不使用界面 0.8% 偏移值，普通 venue 沿用 fresh quote 边界，正式 `FST_SWAP` venue 则应用仅提交时可见的额外 1000 bps。极速模式 exact input 提交前仍做无 gas/fee 字段的 `eth_call`，但不执行 `eth_estimateGas`，并从最终 payload 移除 `gas`/`gasLimit`，由钱包环境决定 gasLimit；设置弹层选中的 `gasPrice` 仍会冻结并随交易发送。
 
 ## 提交前门禁与状态跟踪
 
@@ -142,8 +142,8 @@ RouteFi 普通交易使用以下专用门禁，不改变 native-wrap、FourMeme�
 
 1. 每次点击 RouteFi 主按钮（包括“确认交易”）都重新询价，旧 preview/final payload 不能直接发送。
 2. final builder 使用当前钱包 provider fresh 读取 allowance；FST Exact Input 的额外 1000 bps 只在这里生成提交边界。
-3. 非批量 approve/swap 依次执行 fresh 输入余额/allowance、无 gas/fee 字段的 `eth_call`、携带冻结 `gasPrice` 但不预传 gasLimit 的 `eth_estimateGas`、原生币资金检查。
-4. 最终 `gasLimit` 对真实 estimate 做 120% 向上取整。设置弹层的 `Default / 低 / 标准 / 快速 / 即时` 只决定 `gasPrice`；本笔 estimate、资金检查和发送不得重新读取或换档。
+3. 非批量路径先执行 fresh 输入余额/allowance 和无 gas/fee 字段的 `eth_call`。固定路线 swap 与 approve 再执行携带冻结 `gasPrice`、不预传 gasLimit 的 `eth_estimateGas` 和包含 gas 成本的原生币资金检查；最终 `gasLimit` 对真实 estimate 做 120% 向上取整。
+4. 极速模式 exact input 是 gasLimit 特例：`eth_call` 成功后跳过前端 `eth_estimateGas` 和 gas 成本资金检查，移除 payload 中的 gasLimit，由钱包环境管理；极速设置下的 exact output 实际仍走固定路线，因此继续使用真实 estimate 的 120%。设置弹层的 `Default / 低 / 标准 / 快速 / 即时` 只决定单笔交易 `gasPrice`，本笔预检和发送不得重新读取或换档。
 5. allowance 不足的非批量路径先提交 approve。receipt success 后废弃旧 quote/payload 并 fresh quote；receipt reverted 时不写 allowance cache、不进入确认交易。
 6. 开启“节省 Gas”且 fresh capability 为 `supported/ready` 时，RouteFi 使用 EIP-5792 原子 `[approve, swap]`。批量 calls 不注入设置弹层 gas 档位或 120% gasLimit，由钱包管理整批 gas。
 7. approve hash 或 batch id 返回后立即用同一 tracking id 写入全局通知和交易历史。RPC/transport 错误保持 `submitted/pending`；只有明确 receipt/status 终态才更新为 success/failed。
@@ -152,6 +152,8 @@ RouteFi 普通交易使用以下专用门禁，不改变 native-wrap、FourMeme�
 10. RouteFi 使用同步 in-flight 锁，异步上下文包含极速模式；币对、账户、报价 key 或执行模式变化后，旧 calldata 不得发送。
 
 `contracts/Handler.sol` 不参与上述提交门禁、gas 或 EIP-5792 编排。本次升级无需修改或重新部署 Handler；新增 Uniswap V2/V3 venue 继续复用现有 `protocolType=0/1` 读取能力。
+
+Handler 测税与 UI 的极速模式开关相互独立：Handler 内部固定通过 `swapBestExactInput` 模拟买卖。复杂 token 路径可能因节点 `eth_call` gas 上限只完成部分阶段；前端只在 `TaxSimulationResult.statusBits` 含对应买/卖/转账成功位时计算该阶段税率，失败阶段显示 `--` 且不参与自动滑点，不能把失败阶段的 `actualOut=0` 误算成 `100%` 税。该修正只涉及前端结果归一化，不需要修改或重新部署 Handler。
 
 ## 新开盘池子
 

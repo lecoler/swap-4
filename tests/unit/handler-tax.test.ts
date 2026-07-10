@@ -340,6 +340,27 @@ describe('handler tax simulation', () => {
     expect(result.transferTaxBps).toBe(0);
   });
 
+  it('does not report a failed Handler buy simulation as 100 percent tax', async () => {
+    const call = vi.fn().mockRejectedValue(taxError([0, 1, 1000n, 0n, 0n, 0n, 0n, 0n]));
+    const simulateContract = vi.fn().mockResolvedValue({ result: { ok: true, amountOut: 1000n } });
+
+    const result = await simulateHandlerTokenTax({
+      chainId: 56,
+      tokenIn: bnb,
+      tokenOut: taxedToken,
+      client: { call, simulateContract },
+    });
+
+    expect(result).toMatchObject({
+      status: 'failed',
+      buyTaxBps: null,
+      sellTaxBps: null,
+      transferTaxBps: null,
+      failedStage: 1,
+      statusBits: 0,
+    });
+  });
+
   it('returns unavailable for unsupported or excluded tokens without calling Handler', async () => {
     const call = vi.fn();
 

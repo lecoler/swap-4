@@ -112,6 +112,25 @@ describe('RouteFi submit precheck', () => {
     expect(prepared.gasPrice).toBe('60000000');
   });
 
+  it('keeps the gas limit wallet-managed for fast swaps after funding and static call checks', async () => {
+    const { client, order } = fakeClient({ estimateError: new Error('wallet RPC cannot estimate fast swap') });
+    const prepared = await prepareRouteFiTransaction({
+      client,
+      account,
+      tx: { ...tx, gas: '21000', gasLimit: '22000', gasPrice: '1' },
+      gasOverrides: { gasPrice: '50000000' },
+      gasLimitPolicy: 'wallet-managed',
+      funding: { token, requiredInput: 100n, spender, requireAllowance: true },
+    });
+
+    expect(order).toEqual(['balance', 'allowance', 'call']);
+    expect(client.estimateGas).not.toHaveBeenCalled();
+    expect(client.getBalance).not.toHaveBeenCalled();
+    expect(prepared).toMatchObject({ to: tx.to, data: tx.data, value: tx.value, gasPrice: '50000000' });
+    expect(prepared).not.toHaveProperty('gas');
+    expect(prepared).not.toHaveProperty('gasLimit');
+  });
+
   it('checks native value plus buffered gas cost using the selected gas price', async () => {
     const required = 10n + 120_002n * 50_000_000n;
     const { client } = fakeClient({ nativeBalance: required - 1n });

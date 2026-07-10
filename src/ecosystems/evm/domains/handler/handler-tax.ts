@@ -35,7 +35,10 @@ interface HandlerTaxClient extends HandlerTaxExpectedOutClient {
 }
 
 const TAX_TRANSFER_BPS = 1000n;
-const TAX_FLAGS = 1 | 2 | 4;
+const TAX_BUY = 1;
+const TAX_SELL = 2;
+const TAX_TRANSFER = 4;
+const TAX_FLAGS = TAX_BUY | TAX_SELL | TAX_TRANSFER;
 const HANDLER_TAX_CALL_VALUE_WEI = 0n;
 const inFlightTaxes = new Map<string, Promise<HandlerTaxResult>>();
 
@@ -321,9 +324,9 @@ function extractHexData(error: unknown): Hex | undefined {
 function normalizeTaxResult(raw: HandlerTaxSimulationResult): HandlerTaxResult {
   return {
     status: raw.statusBits > 0 && raw.failedStage === 0 ? 'success' : 'failed',
-    buyTaxBps: calculateTaxBps(raw.expectedBuyOut, raw.actualBuyOut),
-    sellTaxBps: calculateTaxBps(raw.expectedSellOut, raw.actualSellOut),
-    transferTaxBps: calculateTaxBps(raw.transferSent, raw.transferReceived),
+    buyTaxBps: raw.statusBits & TAX_BUY ? calculateTaxBps(raw.expectedBuyOut, raw.actualBuyOut) : null,
+    sellTaxBps: raw.statusBits & TAX_SELL ? calculateTaxBps(raw.expectedSellOut, raw.actualSellOut) : null,
+    transferTaxBps: raw.statusBits & TAX_TRANSFER ? calculateTaxBps(raw.transferSent, raw.transferReceived) : null,
     failedStage: raw.failedStage,
     statusBits: raw.statusBits,
   };

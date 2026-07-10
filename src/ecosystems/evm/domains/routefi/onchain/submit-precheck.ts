@@ -61,6 +61,7 @@ export interface PrepareRouteFiTransactionInput {
   account: `0x${string}`;
   tx: TxPayload;
   gasOverrides?: GasSpeedOverrides;
+  gasLimitPolicy?: 'estimated-120' | 'wallet-managed';
   funding?: Omit<AssertRouteFiInputFundingInput, 'client' | 'account'>;
 }
 
@@ -70,6 +71,23 @@ function isNativeToken(token: Token): boolean {
 
 function txValue(tx: TxPayload): bigint {
   return tx.value ? BigInt(tx.value) : 0n;
+}
+
+function stripGasFields(tx: TxPayload): TxPayload {
+  const {
+    gas: _gas,
+    gasLimit: _gasLimit,
+    gasPrice: _gasPrice,
+    maxFeePerGas: _maxFeePerGas,
+    maxPriorityFeePerGas: _maxPriorityFeePerGas,
+    ...base
+  } = tx;
+  void _gas;
+  void _gasLimit;
+  void _gasPrice;
+  void _maxFeePerGas;
+  void _maxPriorityFeePerGas;
+  return base;
 }
 
 export async function assertRouteFiInputFunding(input: AssertRouteFiInputFundingInput): Promise<void> {
@@ -150,6 +168,14 @@ export async function prepareRouteFiTransaction(input: PrepareRouteFiTransaction
     throw new RouteFiSubmitPrecheckError('static-call', 'ROUTEFI_STATIC_CALL_FAILED', error);
   }
 
+  const base = stripGasFields(input.tx);
+  if (input.gasLimitPolicy === 'wallet-managed') {
+    return {
+      ...base,
+      gasPrice: gasPrice.toString(),
+    };
+  }
+
   let estimatedGas: bigint;
   try {
     estimatedGas = await input.client.estimateGas({ ...executionPayload, gasPrice });
@@ -168,19 +194,6 @@ export async function prepareRouteFiTransaction(input: PrepareRouteFiTransaction
     throw new RouteFiSubmitPrecheckError('gas-funding', 'ROUTEFI_INSUFFICIENT_GAS_BALANCE');
   }
 
-  const {
-    gas: _gas,
-    gasLimit: _gasLimit,
-    gasPrice: _gasPrice,
-    maxFeePerGas: _maxFeePerGas,
-    maxPriorityFeePerGas: _maxPriorityFeePerGas,
-    ...base
-  } = input.tx;
-  void _gas;
-  void _gasLimit;
-  void _gasPrice;
-  void _maxFeePerGas;
-  void _maxPriorityFeePerGas;
   return {
     ...base,
     gas: gas.toString(),
