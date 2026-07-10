@@ -146,6 +146,27 @@ describe('RouteFiOnchainQuoteSource', () => {
     });
   });
 
+  it('uses output fee mode when a fast exact-input quote requests it explicitly', async () => {
+    const { publicClient, source } = sourceWithQuote();
+
+    const result = await source.quote(context({ feeMode: 'FROM_OUTPUT' }), { requestKey: 'k-fast' });
+
+    expect(publicClient.simulateContract).toHaveBeenCalledWith(
+      expect.objectContaining({
+        functionName: 'quoteBestExactInput',
+        args: [
+          expect.objectContaining({
+            tokenIn: bnb.address,
+            tokenOut: usdt.address,
+            feeMode: FeeMode.FROM_OUTPUT,
+          }),
+          75,
+        ],
+      }),
+    );
+    expect(result.previewRequest?.feeMode).toBe('FROM_OUTPUT');
+  });
+
   it('logs RouteFi quote lifecycle when quote scope is enabled', async () => {
     localStorage.setItem('w.debugScopes', 'quote');
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);

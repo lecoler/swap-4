@@ -1,5 +1,8 @@
+import { decodeFunctionData } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { QUOTE_ENGINE_ABI } from '../../src/ecosystems/evm/domains/routefi/onchain/abi';
+import { FeeMode } from '../../src/ecosystems/evm/domains/routefi/onchain/fee-mode';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import { buildRouteFiModeInitPlan } from '../../src/ecosystems/evm/features/swap/modes/routefi/routefi-mode-init';
 
@@ -25,6 +28,7 @@ describe('routefi mode init', () => {
       tokenOut: meme,
       seedAmount: '0.01',
       slippageBps: 100,
+      feeMode: 'FROM_OUTPUT',
       feeConfigVersion: 'test',
     });
 
@@ -32,6 +36,10 @@ describe('routefi mode init', () => {
       'routefi.seedQuote',
       `handler.taxExpectedOut.${meme.address.toLowerCase()}`,
     ]);
+    for (const item of plan.items) {
+      const decoded = decodeFunctionData({ abi: QUOTE_ENGINE_ABI, data: item.callData });
+      expect(decoded.args?.[0]).toMatchObject({ feeMode: FeeMode.FROM_OUTPUT });
+    }
   });
 
   it('omits tax expectedOut for common or native tokens', () => {
@@ -41,6 +49,7 @@ describe('routefi mode init', () => {
       tokenOut: usdt,
       seedAmount: '0.01',
       slippageBps: 100,
+      feeMode: 'FROM_OUTPUT',
       feeConfigVersion: 'test',
     });
 

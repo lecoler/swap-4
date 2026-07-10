@@ -1579,7 +1579,8 @@ describe('SwapPage quote timing', () => {
     fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
 
     await advanceSwapRefreshTick();
-    await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledTimes(2));
+    await advanceSwapRefreshTick();
+    expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledTimes(2);
     expect(buildRouteFiOnchainFinalQuote).toHaveBeenLastCalledWith(expect.objectContaining({ executionMode: 'fast-swap' }));
     expect(submitApproveTx).not.toHaveBeenCalled();
     expect(submitSwapTx).not.toHaveBeenCalled();

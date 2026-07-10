@@ -67,7 +67,7 @@ export function buildHandlerTaxSimulationRequest(input: {
       tokenOut: target,
       amountIn: HANDLER_TAX_SAMPLE_WEI,
       amountOut: 0n,
-      feeMode: FeeMode.FROM_INPUT,
+      feeMode: FeeMode.FROM_OUTPUT,
     },
     sellParams: {
       tokenIn: target,

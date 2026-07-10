@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { decodeFunctionData } from 'viem';
+import { SWAP_EXECUTOR_ABI } from '../src/ecosystems/evm/domains/routefi/onchain/abi';
+import { FeeMode } from '../src/ecosystems/evm/domains/routefi/onchain/fee-mode';
 import { mockGeckoTerminal } from './mocks/geckoterminal';
 import { mockGoPlus } from './mocks/goplus';
 import { mockRouteFi } from './mocks/routefi';
@@ -64,6 +67,9 @@ test('fast exact-input leaves all gas fields to the wallet', async ({ page }) =>
   await expect.poll(async () => (await getMockWalletTransactions(page)).length).toBe(1);
 
   const submitted = (await getMockWalletTransactions(page))[0];
+  const decoded = decodeFunctionData({ abi: SWAP_EXECUTOR_ABI, data: submitted.data as `0x${string}` });
+  expect(decoded.functionName).toBe('swapBestExactInput');
+  expect(decoded.args?.[0]).toMatchObject({ feeMode: FeeMode.FROM_OUTPUT });
   expect(submitted).not.toHaveProperty('gas');
   expect(submitted).not.toHaveProperty('gasLimit');
   expect(submitted).not.toHaveProperty('gasPrice');

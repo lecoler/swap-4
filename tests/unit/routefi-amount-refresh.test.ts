@@ -1,6 +1,9 @@
+import { decodeFunctionData } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import type { HandlerPoolKind } from '../../src/ecosystems/evm/domains/handler/handler-types';
+import { QUOTE_ENGINE_ABI } from '../../src/ecosystems/evm/domains/routefi/onchain/abi';
+import { FeeMode } from '../../src/ecosystems/evm/domains/routefi/onchain/fee-mode';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import { buildRouteFiAmountRefreshPlan } from '../../src/ecosystems/evm/features/swap/modes/routefi/routefi-amount-refresh';
 
@@ -31,6 +34,7 @@ describe('routefi amount refresh', () => {
       receiveAmount: '',
       quoteSide: 'exactIn',
       slippageBps: 100,
+      feeMode: 'FROM_OUTPUT',
       feeConfigVersion: 'test',
       poolKinds,
     });
@@ -38,5 +42,9 @@ describe('routefi amount refresh', () => {
     expect(plan.items.map((item) => item.id)).toEqual(['handler.price', 'routefi.quote']);
     expect(plan.items.some((item) => item.id.toLowerCase().includes('allowance'))).toBe(false);
     expect(plan.items.some((item) => item.id.startsWith('balance.'))).toBe(false);
+    const quoteItem = plan.items.find((item) => item.id === 'routefi.quote');
+    expect(quoteItem).toBeDefined();
+    const decoded = decodeFunctionData({ abi: QUOTE_ENGINE_ABI, data: quoteItem!.callData });
+    expect(decoded.args?.[0]).toMatchObject({ feeMode: FeeMode.FROM_OUTPUT });
   });
 });

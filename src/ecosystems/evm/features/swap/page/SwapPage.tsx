@@ -18,7 +18,7 @@ import {
   type QuoteRate,
 } from '../quote/quote-estimate';
 import { buildPreviewRequest } from '../quote/quote-mapping';
-import { quoteSideFromEditedSide, type EditedSide } from '../core/quote-mode';
+import { quoteSideFromEditedSide, resolveRouteFiQuoteFeeMode, type EditedSide } from '../core/quote-mode';
 import { resolveStoredTokenSelection, storeTokenSelection } from '../core/token-selection';
 import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../../../../shared/settings/slippage';
 import type { SwapStatus } from '../tx/swap-machine';
@@ -264,11 +264,11 @@ export function SwapPage(props: SwapPageProps) {
       receiveAmount,
       quoteSide: toSourceQuoteSide(quoteSide),
       slippageBps: effectiveSlippageBps,
-      feeMode: 'FROM_INPUT' as const,
+      feeMode: resolveRouteFiQuoteFeeMode(routeFiExecutionMode, quoteSide),
       feeConfigVersion: getChain(chainId).feeConfigVersion,
       account: wallet?.account,
     };
-  }, [chainId, editedSide, effectiveSlippageBps, hasActiveAmount, payAmount, receiveAmount, tokenIn, tokenOut, wallet?.account]);
+  }, [chainId, editedSide, effectiveSlippageBps, hasActiveAmount, payAmount, receiveAmount, routeFiExecutionMode, tokenIn, tokenOut, wallet?.account]);
   const quotePollingSubmitting =
     status === 'finalLoading' ||
     status === 'approveReady' ||
@@ -582,6 +582,7 @@ export function SwapPage(props: SwapPageProps) {
     tokenIn,
     tokenOut,
     owner: wallet?.account,
+    routeFiExecutionMode,
     tokenSelectionReady,
     selectionPoolTypeKey,
     selectionTaxExpectedOutKey,
@@ -669,7 +670,7 @@ export function SwapPage(props: SwapPageProps) {
         receiveAmount,
         quoteSide,
         slippageBps: effectiveSlippageBps,
-        feeMode: 'FROM_INPUT',
+        feeMode: resolveRouteFiQuoteFeeMode(routeFiExecutionMode, quoteSide),
         feeConfigVersion: getChain(chainId).feeConfigVersion,
       });
     } catch {
@@ -710,7 +711,7 @@ export function SwapPage(props: SwapPageProps) {
       window.clearTimeout(timeout);
       if (pendingSwapRefreshRunKeyRef.current === quoteKey) pendingSwapRefreshRunKeyRef.current = '';
     };
-  }, [chainId, tokenIn, tokenOut, activeAmount, editedSide, effectiveSlippageBps, internalModeKind, activeSwapMode]);
+  }, [chainId, tokenIn, tokenOut, activeAmount, editedSide, effectiveSlippageBps, internalModeKind, activeSwapMode, routeFiExecutionMode]);
 
   const { submit } = useSwapSubmit({
     batchGasSavingEnabled: batchSettings.gasSavingEnabled,

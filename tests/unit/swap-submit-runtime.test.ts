@@ -258,6 +258,11 @@ describe('swap submit runtime', () => {
     expect(prepareRouteFiTransactionMock).toHaveBeenCalledWith(expect.objectContaining({
       gasLimitPolicy: 'wallet-managed',
     }));
+    expect(requestQuoteFromRegistryMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ feeMode: 'FROM_OUTPUT' }),
+      expect.anything(),
+    );
     expect(submitSwapTxMock).toHaveBeenCalledOnce();
   });
 

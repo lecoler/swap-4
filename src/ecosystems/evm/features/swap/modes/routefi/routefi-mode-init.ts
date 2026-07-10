@@ -3,7 +3,7 @@ import { isHandlerTaxExcludedToken } from '../../../../domains/handler/handler-t
 import { buildRouteFiQuoteReadItem } from '../../../../domains/quotes/routefi-onchain-quote-source';
 import type { QuoteRequestContext } from '../../../../domains/quotes/quote-source';
 import type { AggregateReadItem, AggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
-import type { Token } from '../../../../domains/routefi/types';
+import type { FeeMode, Token } from '../../../../domains/routefi/types';
 import { isCommonToken } from '../../../../domains/tokens/common-tokens';
 
 export interface RouteFiModeInitInput {
@@ -12,6 +12,7 @@ export interface RouteFiModeInitInput {
   tokenOut: Token;
   seedAmount: string;
   slippageBps: number;
+  feeMode: FeeMode;
   feeConfigVersion?: string;
   account?: `0x${string}`;
 }
@@ -25,7 +26,7 @@ export function buildRouteFiSeedContext(input: RouteFiModeInitInput): QuoteReque
     receiveAmount: '',
     quoteSide: 'exactIn',
     slippageBps: input.slippageBps,
-    feeMode: 'FROM_INPUT',
+    feeMode: input.feeMode,
     feeConfigVersion: input.feeConfigVersion,
     account: input.account,
   };

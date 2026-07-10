@@ -3,7 +3,7 @@ import type { HandlerPoolKind } from '../../../../domains/handler/handler-types'
 import { buildRouteFiQuoteReadItem } from '../../../../domains/quotes/routefi-onchain-quote-source';
 import type { QuoteRequestContext, QuoteSide } from '../../../../domains/quotes/quote-source';
 import type { AggregateReadItem, AggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
-import type { Token } from '../../../../domains/routefi/types';
+import type { FeeMode, Token } from '../../../../domains/routefi/types';
 
 export interface RouteFiAmountRefreshInput {
   chainId: number;
@@ -13,6 +13,7 @@ export interface RouteFiAmountRefreshInput {
   receiveAmount: string;
   quoteSide: QuoteSide;
   slippageBps: number;
+  feeMode: FeeMode;
   feeConfigVersion?: string;
   account?: `0x${string}`;
   poolKinds: Record<string, HandlerPoolKind>;
@@ -27,7 +28,7 @@ function buildContext(input: RouteFiAmountRefreshInput): QuoteRequestContext {
     receiveAmount: input.receiveAmount,
     quoteSide: input.quoteSide,
     slippageBps: input.slippageBps,
-    feeMode: 'FROM_INPUT',
+    feeMode: input.feeMode,
     feeConfigVersion: input.feeConfigVersion,
     account: input.account,
   };

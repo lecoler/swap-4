@@ -179,8 +179,14 @@ function buildQuoteParams(context: QuoteRequestContext): QuoteParams {
     tokenOut: context.outputToken.address,
     amountIn: exactInput ? BigInt(decimalToUnits(context.payAmount, context.inputToken.decimals)) : 0n,
     amountOut: exactInput ? 0n : BigInt(decimalToUnits(context.receiveAmount, context.outputToken.decimals)),
-    feeMode: inferOnchainFeeMode(context.chainId, context.inputToken.address, context.outputToken.address),
+    feeMode: resolveOnchainFeeMode(context),
   };
+}
+
+function resolveOnchainFeeMode(context: QuoteRequestContext): FeeMode {
+  const inferred = inferOnchainFeeMode(context.chainId, context.inputToken.address, context.outputToken.address);
+  if (context.feeMode === 'FROM_OUTPUT') return FeeMode.FROM_OUTPUT;
+  return inferred;
 }
 
 export function buildRouteFiQuoteParams(context: QuoteRequestContext): QuoteParams {

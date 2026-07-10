@@ -37,6 +37,6 @@ export function inferOnchainFeeMode(chainId: number, tokenIn: string, tokenOut: 
     throw new Error('TOKEN_TO_TOKEN_NOT_ALLOWED');
   }
 
+  // 固定路线按币对方向推导；极速 Exact Input 的 feeMode=1 由 quote context 显式覆盖。
   return inputIsBase ? FeeMode.FROM_INPUT : FeeMode.FROM_OUTPUT;
 }
-

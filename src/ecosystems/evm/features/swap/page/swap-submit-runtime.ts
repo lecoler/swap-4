@@ -37,7 +37,7 @@ import { writeApprovedAllowanceFromTx } from '../../../domains/wallet/allowance-
 import type { AllowanceReadClient } from '../../../domains/wallet/allowance';
 import type { SwapStatus } from '../tx/swap-machine';
 import type { EditedSide } from '../core/quote-mode';
-import { quoteSideFromEditedSide } from '../core/quote-mode';
+import { quoteSideFromEditedSide, resolveRouteFiQuoteFeeMode } from '../core/quote-mode';
 import { buildQuoteCacheKey, setCachedPreview } from '../quote/quote-cache';
 import { buildQuoteRate, type QuoteRate } from '../quote/quote-estimate';
 import { buildPreviewRequest } from '../quote/quote-mapping';
@@ -181,15 +181,16 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
 
   const buildCurrentPreviewRequest = (user?: `0x${string}`) => {
     if (!input.tokenIn || !input.tokenOut) throw new Error(t('Select trade tokens first.'));
+    const quoteSide = quoteSideFromEditedSide(input.editedSide);
     return buildPreviewRequest({
       chainId: input.chainId,
       tokenIn: input.tokenIn,
       tokenOut: input.tokenOut,
       payAmount: input.payAmount,
       receiveAmount: input.receiveAmount,
-      quoteSide: quoteSideFromEditedSide(input.editedSide),
+      quoteSide,
       slippageBps: input.slippageBps,
-      feeMode: 'FROM_INPUT',
+      feeMode: resolveRouteFiQuoteFeeMode(input.routeFiExecutionMode, quoteSide),
       feeConfigVersion: getChain(input.chainId).feeConfigVersion,
       user,
     });
@@ -210,7 +211,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
         receiveAmount: input.receiveAmount,
         quoteSide: toSourceQuoteSide(request.quoteSide),
         slippageBps: input.slippageBps,
-        feeMode: 'FROM_INPUT',
+        feeMode: request.feeMode,
         feeConfigVersion: getChain(input.chainId).feeConfigVersion,
       },
       { requestKey: quoteKey },

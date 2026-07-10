@@ -98,7 +98,7 @@ describe('handler tax simulation', () => {
       tokenOut: taxedToken.address,
       amountIn: HANDLER_TAX_SAMPLE_WEI,
       amountOut: 0n,
-      feeMode: 0,
+      feeMode: 1,
     });
     expect(request.sellParams).toMatchObject({
       tokenIn: taxedToken.address,
@@ -128,6 +128,11 @@ describe('handler tax simulation', () => {
     });
 
     expect(simulateContract).toHaveBeenCalledOnce();
+    expect(simulateContract.mock.calls[0][0].args[0]).toMatchObject({
+      tokenIn: ZERO_ADDRESS,
+      tokenOut: taxedToken.address,
+      feeMode: 1,
+    });
     expect(call).toHaveBeenCalledOnce();
     expect(call.mock.calls[0][0]).toMatchObject({
       to: '0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042',

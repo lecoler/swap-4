@@ -6,9 +6,11 @@ import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import { buildRouteFiQuoteResultFromRaw } from '../../../domains/quotes/routefi-onchain-quote-source';
 import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
 import type { RouteFiOnchainQuoteResult } from '../../../domains/routefi/onchain/types';
+import type { RouteFiExecutionMode } from '../../../domains/routefi/onchain/final-quote';
 import type { Address, Token } from '../../../domains/routefi/types';
 import { tokenKey } from '../../../domains/tokens/token-selector-model';
 import { resolveSeedAmount } from '../core/seed-amount';
+import { resolveRouteFiQuoteFeeMode } from '../core/quote-mode';
 import { buildRouteFiModeInitPlan, buildRouteFiSeedContext } from '../modes/routefi/routefi-mode-init';
 import { runSelectionOrchestrator, type SwapMode } from '../orchestration/swap-mode-orchestrator';
 import { buildQuoteCacheKey, setCachedPreview } from '../quote/quote-cache';
@@ -23,6 +25,7 @@ export interface SelectionOrchestratorRuntimeInput {
   chainId: number;
   isCancelled: () => boolean;
   owner?: Address;
+  routeFiExecutionMode: RouteFiExecutionMode;
   selectionPoolTypeKey: string;
   selectionTaxExpectedOutKey: string;
   slippageBps: number;
@@ -95,6 +98,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
 
     const seedAmount = resolveSeedAmount(tokenIn);
     const feeConfigVersion = getChain(input.chainId).feeConfigVersion;
+    const feeMode = resolveRouteFiQuoteFeeMode(input.routeFiExecutionMode, quoteSide);
     const request = buildPreviewRequest({
       chainId: input.chainId,
       tokenIn,
@@ -103,7 +107,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
       receiveAmount: '',
       quoteSide,
       slippageBps: input.slippageBps,
-      feeMode: 'FROM_INPUT',
+      feeMode,
       feeConfigVersion,
     });
     const quoteKey = buildQuoteCacheKey(request);
@@ -113,6 +117,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
       tokenOut,
       seedAmount,
       slippageBps: input.slippageBps,
+      feeMode,
       feeConfigVersion,
       account: input.owner,
     });
@@ -142,6 +147,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
         tokenOut,
         seedAmount,
         slippageBps: input.slippageBps,
+        feeMode,
         feeConfigVersion,
         account: input.owner,
       });

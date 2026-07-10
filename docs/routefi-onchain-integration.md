@@ -81,11 +81,13 @@ RouteFi V1 Pure Onchain 合约支持原生主币与 wrapped native 的直接互�
 
 | 值 | 名称 | 使用规则 |
 | --- | --- | --- |
-| `0` | `FROM_INPUT` | base -> token、base -> base |
-| `1` | `FROM_OUTPUT` | token -> base |
+| `0` | `FROM_INPUT` | 固定路线下的 base -> token、base -> base |
+| `1` | `FROM_OUTPUT` | 固定路线下的 token -> base；极速模式 Exact Input 不分方向统一使用；Handler 测税的买入预询价和买卖参数统一使用 |
 | `2` | `FROM_OUTPUT_CONVERT` | 不使用，合约会返回 `FEE_MODE_UNSUPPORTED` |
 
 两个 token 都不是 base token 时，前端应直接阻止交易并提示 `TOKEN_TO_TOKEN_NOT_ALLOWED`。
+
+设置弹层开启“极速模式”时，RouteFi Exact Input 的 seed quote、金额刷新、点击提交 fresh quote 和最终 `swapBestExactInput` calldata 必须使用同一个 `feeMode=1`。极速设置下的 Exact Output 仍属于固定路线，继续按币对方向推导，不受该覆盖规则影响。`feeMode` 已进入 quote cache key，切换极速模式后不得复用旧模式报价。
 
 ## Mode A：默认 Exact Input 流程
 
@@ -127,14 +129,14 @@ Mode B 不传 route，交易里由 `SwapExecutor` 调 `QuoteEngine.quoteBest...`
 
 规则：
 
-- 先调用 Mode A quote 获取 `amountOutMin`
+- 使用 `feeMode=1` 调用 `quoteBestExactInput` 获取 `amountOutMin`，不得复用 `feeMode=0` 的旧报价
 - `userMinOut` 不能传 `0`
-- 调用 `swapBestExactInput(params, quote.amountOutMin, recipient, deadline)`
+- 使用同一份 `feeMode=1` params 调用 `swapBestExactInput(params, quote.amountOutMin, recipient, deadline)`
 - BNB / ERC20 的 `value` 和授权规则同 Mode A
 
 当前前端通过设置弹层“极速模式”控制 Mode B。开启后仅 RouteFi exact input 使用 `swapBestExactInput`；exact output 仍使用 `swapExactOutputWithRoute`，避免不同协议 exact output 支持不一致。
 
-极速模式不会跳过询价。前端仍必须先调用 `QuoteEngine.quoteBestExactInput.staticCall` 获取预估数量和预估路径；最终 `userMinOut` 不使用界面 0.8% 偏移值，普通 venue 沿用 fresh quote 边界，正式 `FST_SWAP` venue 则应用仅提交时可见的额外 1000 bps。极速模式 exact input 提交前仍做无 gas/fee 字段的 `eth_call`，但不执行 `eth_estimateGas` 或 `eth_gasPrice`，并从最终 payload 移除 `gas`、`gasLimit`、`gasPrice`、`maxFeePerGas`、`maxPriorityFeePerGas`，由钱包环境完整补充 gas 参数。
+极速模式不会跳过询价。前端仍必须以 `feeMode=1` 调用 `QuoteEngine.quoteBestExactInput.staticCall` 获取预估数量和预估路径，并把同一 feeMode 传入最终交易；最终 `userMinOut` 不使用界面 0.8% 偏移值，普通 venue 沿用 fresh quote 边界，正式 `FST_SWAP` venue 则应用仅提交时可见的额外 1000 bps。极速模式 exact input 提交前仍做无 gas/fee 字段的 `eth_call`，但不执行 `eth_estimateGas` 或 `eth_gasPrice`，并从最终 payload 移除 `gas`、`gasLimit`、`gasPrice`、`maxFeePerGas`、`maxPriorityFeePerGas`，由钱包环境完整补充 gas 参数。
 
 ## 提交前门禁与状态跟踪
 
@@ -153,7 +155,7 @@ RouteFi 普通交易使用以下专用门禁，不改变 native-wrap、FourMeme�
 
 `contracts/Handler.sol` 不参与上述提交门禁、gas 或 EIP-5792 编排。本次升级无需修改或重新部署 Handler；新增 Uniswap V2/V3 venue 继续复用现有 `protocolType=0/1` 读取能力。
 
-Handler 测税与 UI 的极速模式开关相互独立：Handler 内部固定通过 `swapBestExactInput` 模拟买卖。复杂 token 路径可能因节点 `eth_call` gas 上限只完成部分阶段；前端只在 `TaxSimulationResult.statusBits` 含对应买/卖/转账成功位时计算该阶段税率，失败阶段显示 `--` 且不参与自动滑点，不能把失败阶段的 `actualOut=0` 误算成 `100%` 税。该修正只涉及前端结果归一化，不需要修改或重新部署 Handler。
+Handler 测税与 UI 的极速模式开关相互独立：Handler 内部固定通过 `swapBestExactInput` 模拟买卖，因此前端的 `0.001 BNB -> token` 测税预询价、`buyParams` 和 `sellParams` 均固定使用 `feeMode=1`，保证预期输出与 Handler 实际执行口径一致。复杂 token 路径可能因节点 `eth_call` gas 上限只完成部分阶段；前端只在 `TaxSimulationResult.statusBits` 含对应买/卖/转账成功位时计算该阶段税率，失败阶段显示 `--` 且不参与自动滑点，不能把失败阶段的 `actualOut=0` 误算成 `100%` 税。该修正只涉及前端参数和结果归一化，不需要修改或重新部署 Handler。
 
 ## 新开盘池子
 

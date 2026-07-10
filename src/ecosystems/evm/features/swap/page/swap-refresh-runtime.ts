@@ -220,6 +220,7 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
           receiveAmount: input.pollingQuoteContext.receiveAmount,
           quoteSide: input.pollingQuoteContext.quoteSide,
           slippageBps: input.pollingQuoteContext.slippageBps,
+          feeMode: input.pollingQuoteContext.feeMode,
           feeConfigVersion: input.pollingQuoteContext.feeConfigVersion,
           account: input.pollingQuoteContext.account,
           poolKinds: buildKnownHandlerPoolKinds(
