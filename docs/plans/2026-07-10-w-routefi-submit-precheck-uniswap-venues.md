@@ -1213,6 +1213,38 @@ Expected: 无 whitespace error，文件范围符合 Task 0 红线。
 
 ---
 
+## 执行完成记录（2026-07-10）
+
+### 实施与自动验证
+
+- 执行分支：`feat/routefi-submit-precheck`。
+- RouteFi 专项测试：22 个文件、191 项测试通过。
+- 全量 Vitest：171 个文件、934 项测试通过。
+- TypeScript、i18n（441 个 required keys）、Vite production build、production log 扫描、首屏 runtime strict boundary 均通过。
+- RouteFi 相关 Playwright 用例通过；mock wallet 对 `eth_estimateGas=0x30d40`（200,000）、`gasPrice=0x3b9aca00`（1 GWEI）的交易请求断言最终 `gas=0x3a980`（240,000），即真实估算结果的 120%。
+- `pnpm run check:full` 的上述项目均通过；完整 Playwright 中另有一个不在本分支范围内的 Solana 既有易波动断言失败：quote 的 `swapUsdValue` 为 `$140`，但未 mock 的 Jupiter Price v3 实时 USDT 价格先返回，使接收金额框显示 `$139.895554`。单独重跑时仍为同一差异。本次按 RouteFi-only 边界未修改 Solana 生产代码或测试。
+- 另一次排除 Solana 用例的全量 E2E 重跑中，18/19 通过；剩余 `wallet-compatibility.spec.ts` 使用非精确“连接钱包”名称，偶发同时命中 Header“连接钱包”和 CTA“请先连接钱包”。该用例在前一次完整运行中通过，属于非 RouteFi 选择器易波动；本次未越界修改。
+- 作用域检查确认没有修改 `src/ecosystems/solana/**`、Liquidity、内盘、native-wrap 或 `contracts/Handler.sol`。
+
+### Control Chrome / BSC no-tx 验收
+
+| 项目 | 实际结果 |
+| --- | --- |
+| 钱包与网络 | BSC 注入式钱包已连接，地址 `0x489988D19a52A5a2f450F057F4ADEc9028a70edA`；页面显示余额且地址与用户提供值一致 |
+| 测试方向 | `0.0001 BNB -> USDT` |
+| fresh quote | 输入后接收值从 `0.058152643` 刷新为 `0.058136570`；点击提交后再次刷新为 `0.058137183`，证明实际提交未复用旧 UI quote |
+| venue | 实时刷新过程中先观察到 `Uniswap V3`，最终提交快照为 `Pancake V3`；`UNISWAP_V2` 与稳定的 V2/V3 映射由专项 mock/unit 覆盖 |
+| 设置 | `Default (0.05 GWEI)` 为 active；“节省 Gas”和“极速模式”均关闭 |
+| 钱包确认 | 只出现一个“确认交易”扩展确认页，页面同步防重入期间主按钮为“交易提交中”且 disabled |
+| 是否发送 | **否**。未签名、未返回交易 hash、未产生 success/failed 终态；确认页保留给用户手动取消 |
+| live gas 明细 | Chrome 安全策略禁止自动化读取或操作 `chrome-extension://` 确认页，因此没有把钱包 UI 中的 live `gasPrice/estimateGas/gasLimit` 记为已验证；其精确传参与 120% 关系由 wallet mock E2E 和 precheck 单测验证 |
+| EIP-5792 live capability | 本次真实钱包处于“节省 Gas”关闭状态，且前一笔 no-tx 确认尚未由用户取消，未发起真实 `wallet_sendCalls`；fresh capability、calls 顺序、无 gas/fee 字段和严格终态由 mock provider 专项测试验收 |
+| FST | 未在真实路线强行寻找 `FST_SWAP`；Exact Input submit-only `+1000 bps`、Exact Output 原始 `maxAmountIn`、UI 不变由 final quote/policy 专项测试验收 |
+
+本记录严格区分了真实 BSC no-tx 观察与 mock 终态验证：没有把未签名的钱包确认写成链上成功，也没有发送任何真实交易。
+
+---
+
 ## 三、明确不实施的方案
 
 1. 不给 EIP-5792 calls 传非标准 per-call gas 或 gasPrice 来伪装“120% bundle gas”。
