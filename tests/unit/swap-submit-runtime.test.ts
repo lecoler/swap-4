@@ -213,7 +213,7 @@ describe('swap submit runtime', () => {
     }));
   });
 
-  it('delegates all gas fields to the wallet only for fast exact-input RouteFi swaps', async () => {
+  it('submits fast exact-input RouteFi with 120% buffered gas and the selected gas price', async () => {
     const freshPreview: PreviewQuote = {
       previewQuoteId: 'fresh-fast-preview',
       quoteSide: 'EXACT_INPUT',
@@ -238,7 +238,11 @@ describe('swap submit runtime', () => {
     const submittedHash = `0x${'4'.repeat(64)}` as const;
     requestQuoteFromRegistryMock.mockResolvedValueOnce(freshQuote);
     buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
-    prepareRouteFiTransactionMock.mockResolvedValueOnce({ ...finalQuote.swapTx, gasPrice: '5000000000' });
+    prepareRouteFiTransactionMock.mockResolvedValueOnce({
+      ...finalQuote.swapTx,
+      gas: '240000',
+      gasPrice: '5000000000',
+    });
     submitSwapTxMock.mockResolvedValueOnce(submittedHash);
 
     await runSwapSubmit(buildInput({
@@ -255,15 +259,20 @@ describe('swap submit runtime', () => {
       },
     }));
 
-    expect(prepareRouteFiTransactionMock).toHaveBeenCalledWith(expect.objectContaining({
-      gasLimitPolicy: 'wallet-managed',
+    const prepareInput = prepareRouteFiTransactionMock.mock.calls[0][0];
+    expect(prepareInput).toEqual(expect.objectContaining({
+      gasOverrides: { gasPrice: '5000000000' },
     }));
+    expect(prepareInput).not.toHaveProperty('gasLimitPolicy');
     expect(requestQuoteFromRegistryMock).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ feeMode: 'FROM_OUTPUT' }),
       expect.anything(),
     );
-    expect(submitSwapTxMock).toHaveBeenCalledOnce();
+    expect(submitSwapTxMock).toHaveBeenCalledWith(wallet, {
+      ...finalQuote,
+      swapTx: { ...finalQuote.swapTx, gas: '240000', gasPrice: '5000000000' },
+    });
   });
 
   it('fresh-quotes a readyToSwap RouteFi trade and does not send when precheck fails', async () => {

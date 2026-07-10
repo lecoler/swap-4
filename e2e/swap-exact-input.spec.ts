@@ -49,7 +49,7 @@ test('user can quote and submit an exact-input swap', async ({ page }) => {
   });
 });
 
-test('fast exact-input leaves all gas fields to the wallet', async ({ page }) => {
+test('fast exact-input estimates gas with a 120% buffer', async ({ page }) => {
   await installMockWallet(page, { mockRpc: false });
   await mockRouteFi(page);
   await mockGeckoTerminal(page);
@@ -70,9 +70,10 @@ test('fast exact-input leaves all gas fields to the wallet', async ({ page }) =>
   const decoded = decodeFunctionData({ abi: SWAP_EXECUTOR_ABI, data: submitted.data as `0x${string}` });
   expect(decoded.functionName).toBe('swapBestExactInput');
   expect(decoded.args?.[0]).toMatchObject({ feeMode: FeeMode.FROM_OUTPUT });
-  expect(submitted).not.toHaveProperty('gas');
-  expect(submitted).not.toHaveProperty('gasLimit');
-  expect(submitted).not.toHaveProperty('gasPrice');
+  expect(submitted).toMatchObject({
+    gas: '0x3a980',
+    gasPrice: '0x3b9aca00',
+  });
   expect(submitted).not.toHaveProperty('maxFeePerGas');
   expect(submitted).not.toHaveProperty('maxPriorityFeePerGas');
 });

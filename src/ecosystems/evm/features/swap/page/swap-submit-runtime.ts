@@ -574,14 +574,11 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
       }
 
       input.setStatus('swapSubmitting');
-      const walletManagedFastSwapGas =
-        input.routeFiExecutionMode === 'fast-swap' && refreshed.preview.quoteSide === 'EXACT_INPUT';
       const preparedSwapTx = await prepareRouteFiTransaction({
         client: routeFiPublicClient(activeWallet),
         account: activeWallet.account,
         tx: resolvedFinalQuote.swapTx,
         gasOverrides: currentGasOverrides(),
-        gasLimitPolicy: walletManagedFastSwapGas ? 'wallet-managed' : 'estimated-120',
         funding: {
           token: input.tokenIn,
           requiredInput: funding.requiredInput,

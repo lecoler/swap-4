@@ -112,27 +112,20 @@ describe('RouteFi submit precheck', () => {
     expect(prepared.gasPrice).toBe('60000000');
   });
 
-  it('leaves every gas field wallet-managed for fast swaps after funding and static call checks', async () => {
-    const { client, order } = fakeClient({ estimateError: new Error('wallet RPC cannot estimate fast swap') });
-    const prepared = await prepareRouteFiTransaction({
+  it('does not bypass gas estimation after funding and static call checks', async () => {
+    const { client, order } = fakeClient({ estimateError: new Error('wallet RPC cannot estimate swap') });
+    await expect(prepareRouteFiTransaction({
       client,
       account,
       tx: { ...tx, gas: '21000', gasLimit: '22000', gasPrice: '1' },
       gasOverrides: { gasPrice: '50000000' },
-      gasLimitPolicy: 'wallet-managed',
       funding: { token, requiredInput: 100n, spender, requireAllowance: true },
-    });
+    })).rejects.toMatchObject({ stage: 'estimate-gas' });
 
-    expect(order).toEqual(['balance', 'allowance', 'call']);
-    expect(client.estimateGas).not.toHaveBeenCalled();
+    expect(order).toEqual(['balance', 'allowance', 'call', 'estimateGas']);
+    expect(client.estimateGas).toHaveBeenCalledOnce();
     expect(client.getBalance).not.toHaveBeenCalled();
     expect(client.getGasPrice).not.toHaveBeenCalled();
-    expect(prepared).toMatchObject({ to: tx.to, data: tx.data, value: tx.value });
-    expect(prepared).not.toHaveProperty('gas');
-    expect(prepared).not.toHaveProperty('gasLimit');
-    expect(prepared).not.toHaveProperty('gasPrice');
-    expect(prepared).not.toHaveProperty('maxFeePerGas');
-    expect(prepared).not.toHaveProperty('maxPriorityFeePerGas');
   });
 
   it('checks native value plus buffered gas cost using the selected gas price', async () => {

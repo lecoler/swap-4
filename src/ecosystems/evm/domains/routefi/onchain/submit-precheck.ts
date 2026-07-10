@@ -61,7 +61,6 @@ export interface PrepareRouteFiTransactionInput {
   account: `0x${string}`;
   tx: TxPayload;
   gasOverrides?: GasSpeedOverrides;
-  gasLimitPolicy?: 'estimated-120' | 'wallet-managed';
   funding?: Omit<AssertRouteFiInputFundingInput, 'client' | 'account'>;
 }
 
@@ -159,10 +158,6 @@ export async function prepareRouteFiTransaction(input: PrepareRouteFiTransaction
   }
 
   const base = stripGasFields(input.tx);
-  if (input.gasLimitPolicy === 'wallet-managed') {
-    return base;
-  }
-
   let gasPrice: bigint;
   try {
     gasPrice = input.gasOverrides?.gasPrice
