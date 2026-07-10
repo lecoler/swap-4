@@ -6,7 +6,6 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-07-10-w-routefi-submit-precheck-uniswap-venues.md` | 待用户确认执行 | RouteFi-only 提交升级：正式 `UNISWAP_V2/UNISWAP_V3` venue 展示、非批量 fresh quote + static call + 真实 gas 预估 120%（gasPrice 复用设置弹层当前档位）、提交防重入与极速模式上下文保护、钱包管理 gas 的 EIP-5792 原子 approve+swap、fresh capability 和可恢复的 approve/batch 持久状态跟踪，以及仅 FST Exact Input submit-only 额外 1000 bps。 |
 | `2026-06-30-w-homepage-seo-baseline.md` | 待域名确认后执行 | MuskSwap 首页 SEO 基础接入；只做英文单版本、官网根路径 canonical、首页-only sitemap、robots 和品牌级结构化数据，不做页面级 SEO 或 i18n SEO。 |
 | `2026-06-30-w-json-token-list.md` | 待执行 | 项目自有 JSON token list 接入；只接受当前 `Token` 模型字段，使用 manifest + hash payload + `w.tokenList.*` 缓存，打开代币选择器或流动性路由后按需刷新，不影响首屏。 |
 
@@ -14,6 +13,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `archive/completed/2026-07-10-w-routefi-submit-precheck-uniswap-venues.md` | 已执行完成 | RouteFi-only 提交升级已完成：正式 Uniswap V2/V3 venue、每次提交 fresh quote、钱包 provider static call/真实 gas 预估与 120% gasLimit、设置档位 gasPrice 冻结、wallet-managed EIP-5792 原子批量、FST Exact Input submit-only 额外 1000 bps，以及 approve/batch 同 id 持久跟踪均已落地；171 个单测文件/934 项测试及类型/i18n/build/runtime strict 通过，BSC 地址完成 no-tx fresh quote/单次钱包确认观察，未签名或发交易。完整 E2E 另记录了非 RouteFi 的 Solana 实时 USD 估值和钱包按钮非精确选择器易波动，未越界修改。 |
 | `archive/completed/2026-07-09-w-tooltip-logo-v3-position-route-checks.md` | 已执行完成 | 已修复全局 tooltip 底部遮挡、Header logo 裁切和 V3 同 pair + fee 多仓位选择列表收缩；新增 `scripts/verify-routefi-token-routes.mjs` 与 `docs/routefi-token-route-checks.md`，只读核对指定 BSC token 当前 RouteFi 买卖 quote。 |
 | `archive/completed/2026-07-08-w-routefi-v1-pure-onchain-upgrade.md` | 已执行完成 | RouteFi V1 Pure Onchain 新合约前端接入与 `contracts/Handler.sol` 同步升级已完成；BSC `QuoteEngine` / `SwapExecutor` / approval spender、`protocolType=5` Native Bridge 和新版 Handler `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` 已接入并验证。 |
 | `archive/completed/2026-07-03-w-first-screen-resource-boundary-and-ecosystem-loading.md` | 已执行完成 | 首屏资源级边界已覆盖 `dist/index.html`、入口 chunk、App chunk 和 Playwright 本地资源请求；`onlyExplicitManualChunks` 与 EVM vendor 拆分已移除无钱包首屏 `evm-viem` / `evm-runtime` preload，`forbiddenLocal=0`；EVM/Solana 入口体积预算已记录到 `docs/performance-budget.md`。 |
