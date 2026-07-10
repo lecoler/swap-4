@@ -5,7 +5,22 @@ export type RouteFiOnchainErrorCode =
   | 'QUOTE_FAILED'
   | 'TOKEN_TO_TOKEN_NOT_ALLOWED'
   | 'UNSUPPORTED_EXACT_OUTPUT_PROTOCOL'
-  | 'REQUOTE_BELOW_MIN_OUT';
+  | 'REQUOTE_BELOW_MIN_OUT'
+  | 'ROUTEFI_INSUFFICIENT_TOKEN_BALANCE'
+  | 'ROUTEFI_INSUFFICIENT_GAS_BALANCE'
+  | 'ROUTEFI_ALLOWANCE_CHANGED'
+  | 'ROUTEFI_STATIC_CALL_FAILED'
+  | 'ROUTEFI_ESTIMATE_GAS_FAILED'
+  | 'ROUTEFI_GAS_PRICE_UNAVAILABLE'
+  | 'ROUTEFI_APPROVE_REVERTED'
+  | 'ROUTEFI_APPROVE_STATUS_UNKNOWN'
+  | 'ROUTEFI_ATOMIC_BATCH_FAILED'
+  | 'ROUTEFI_ATOMIC_BATCH_UNAVAILABLE'
+  | 'ROUTEFI_SUBMIT_SLIPPAGE_TOO_HIGH'
+  | 'ROUTEFI_SUBMIT_SLIPPAGE_REQUIRED'
+  | 'ROUTEFI_SUBMIT_CONTEXT_CHANGED'
+  | 'ROUTEFI_SOURCE_CHANGED'
+  | 'ROUTEFI_FINAL_QUOTE_INVALID';
 
 const ERROR_CODES: RouteFiOnchainErrorCode[] = [
   'NO_ROUTE',
@@ -13,6 +28,21 @@ const ERROR_CODES: RouteFiOnchainErrorCode[] = [
   'TOKEN_TO_TOKEN_NOT_ALLOWED',
   'UNSUPPORTED_EXACT_OUTPUT_PROTOCOL',
   'REQUOTE_BELOW_MIN_OUT',
+  'ROUTEFI_INSUFFICIENT_TOKEN_BALANCE',
+  'ROUTEFI_INSUFFICIENT_GAS_BALANCE',
+  'ROUTEFI_ALLOWANCE_CHANGED',
+  'ROUTEFI_STATIC_CALL_FAILED',
+  'ROUTEFI_ESTIMATE_GAS_FAILED',
+  'ROUTEFI_GAS_PRICE_UNAVAILABLE',
+  'ROUTEFI_APPROVE_REVERTED',
+  'ROUTEFI_APPROVE_STATUS_UNKNOWN',
+  'ROUTEFI_ATOMIC_BATCH_FAILED',
+  'ROUTEFI_ATOMIC_BATCH_UNAVAILABLE',
+  'ROUTEFI_SUBMIT_SLIPPAGE_TOO_HIGH',
+  'ROUTEFI_SUBMIT_SLIPPAGE_REQUIRED',
+  'ROUTEFI_SUBMIT_CONTEXT_CHANGED',
+  'ROUTEFI_SOURCE_CHANGED',
+  'ROUTEFI_FINAL_QUOTE_INVALID',
 ];
 
 function isRouteFiOnchainErrorCode(value: string): value is RouteFiOnchainErrorCode {
@@ -73,6 +103,33 @@ export function formatRouteFiOnchainError(error: unknown): string | undefined {
       return t('This route does not support exact-output swaps. Switch back to entering the pay amount.');
     case 'REQUOTE_BELOW_MIN_OUT':
       return t('Price changed. Request a fresh quote.');
+    case 'ROUTEFI_INSUFFICIENT_TOKEN_BALANCE':
+      return t('Insufficient token balance. No transaction was sent.');
+    case 'ROUTEFI_INSUFFICIENT_GAS_BALANCE':
+      return t('Insufficient BNB balance for the value and gas. No transaction was sent.');
+    case 'ROUTEFI_ALLOWANCE_CHANGED':
+      return t('Allowance changed. Approve the token again.');
+    case 'ROUTEFI_STATIC_CALL_FAILED':
+      return t('Transaction simulation failed. No transaction was sent.');
+    case 'ROUTEFI_ESTIMATE_GAS_FAILED':
+      return t('Gas estimation failed. No transaction was sent.');
+    case 'ROUTEFI_GAS_PRICE_UNAVAILABLE':
+      return t('Gas price is unavailable. Try again.');
+    case 'ROUTEFI_APPROVE_REVERTED':
+      return t('The approval transaction reverted.');
+    case 'ROUTEFI_APPROVE_STATUS_UNKNOWN':
+      return t('The approval was submitted and is still pending.');
+    case 'ROUTEFI_ATOMIC_BATCH_FAILED':
+    case 'ROUTEFI_ATOMIC_BATCH_UNAVAILABLE':
+      return t('The wallet could not complete the atomic batch.');
+    case 'ROUTEFI_SUBMIT_SLIPPAGE_TOO_HIGH':
+    case 'ROUTEFI_SUBMIT_SLIPPAGE_REQUIRED':
+      return t('Slippage is too high to submit this trade.');
+    case 'ROUTEFI_SUBMIT_CONTEXT_CHANGED':
+    case 'ROUTEFI_SOURCE_CHANGED':
+      return t('Trade settings changed. Review the quote and try again.');
+    case 'ROUTEFI_FINAL_QUOTE_INVALID':
+      return t('The final quote is invalid. Request a fresh quote.');
   }
 }
 

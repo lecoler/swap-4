@@ -31,6 +31,25 @@ describe('friendlyError', () => {
     expect(friendlyError(new Error('REQUOTE_BELOW_MIN_OUT'))).toBe('价格已变化，请重新报价。');
   });
 
+  it.each([
+    ['ROUTEFI_INSUFFICIENT_TOKEN_BALANCE', '代币余额不足，交易未发送。'],
+    ['ROUTEFI_INSUFFICIENT_GAS_BALANCE', 'BNB 余额不足以支付交易金额和 Gas，交易未发送。'],
+    ['ROUTEFI_ALLOWANCE_CHANGED', '授权额度已变化，请重新授权代币。'],
+    ['ROUTEFI_STATIC_CALL_FAILED', '交易模拟失败，交易未发送。'],
+    ['ROUTEFI_ESTIMATE_GAS_FAILED', 'Gas 预估失败，交易未发送。'],
+    ['ROUTEFI_GAS_PRICE_UNAVAILABLE', '暂时无法获取 Gas 价格，请重试。'],
+    ['ROUTEFI_APPROVE_REVERTED', '授权交易执行失败。'],
+    ['ROUTEFI_APPROVE_STATUS_UNKNOWN', '授权已提交，当前仍在等待确认。'],
+    ['ROUTEFI_ATOMIC_BATCH_FAILED', '钱包未能完成原子批量交易。'],
+    ['ROUTEFI_SUBMIT_SLIPPAGE_TOO_HIGH', '当前滑点过高，无法提交交易。'],
+  ])('maps RouteFi submit gate error %s', (code, expected) => {
+    expect(friendlyError(new Error(code))).toBe(expected);
+  });
+
+  it('keeps wallet rejection ahead of submit gate wrapping', () => {
+    expect(friendlyError({ code: 4001, message: 'ROUTEFI_ESTIMATE_GAS_FAILED: user rejected' })).toBe('用户已取消');
+  });
+
   it('decodes bytes32 text reasons returned by QuoteEngine', () => {
     expect(decodeQuoteReason(bytes32Text('NO_ROUTE'))).toBe('NO_ROUTE');
     expect(decodeQuoteReason(bytes32Text('UNSUPPORTED_EXACT_OUTPUT_PROTOCOL'))).toBe('UNSUPPORTED_EXACT_OUTPUT_PROTOCOL');
