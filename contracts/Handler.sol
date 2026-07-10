@@ -68,6 +68,7 @@ contract Handler {
         address transferProbe;
         uint8 flags;
         uint256 deadline;
+        bool useFastSwap;
     }
 
     struct PancakeInfinityPool {
@@ -117,6 +118,9 @@ contract Handler {
 
     error TooManyBatchItems();
     error OnlySelf();
+    error Unauthorized();
+    error NoBNBToWithdraw();
+    error BNBTransferFailed();
     error TaxSimulationResult(
         uint8 statusBits,
         uint8 failedStage,
@@ -127,6 +131,8 @@ contract Handler {
         uint256 transferSent,
         uint256 transferReceived
     );
+
+    event BNBWithdrawn(address indexed recipient, uint256 amount);
 
     address private constant ZERO_ADDRESS = address(0);
     address private constant QUOTE_ENGINE = 0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0;
@@ -171,6 +177,11 @@ contract Handler {
         bytes4(keccak256("quoteBestExactInput((address,address,uint256,uint256,uint8),uint16)"));
     bytes4 private constant SWAP_BEST_EXACT_INPUT_SELECTOR =
         bytes4(keccak256("swapBestExactInput((address,address,uint256,uint256,uint8),uint256,address,uint256)"));
+    bytes4 private constant SWAP_EXACT_INPUT_WITH_ROUTE_SELECTOR = bytes4(
+        keccak256(
+            "swapExactInputWithRoute((address,address,uint256,uint256,uint8),((uint8,bytes32,address,address,address,address,uint24,bytes,uint8)[],uint8,bytes32),uint256,address,uint256)"
+        )
+    );
     bytes4 private constant OWNER_SELECTOR = bytes4(keccak256("owner()"));
     bytes4 private constant OPENFOUR_TOKENS_SELECTOR = bytes4(keccak256("tokens(address)"));
     bytes4 private constant TOKEN_PHASE_SELECTOR = bytes4(keccak256("tokenPhase()"));
@@ -178,7 +189,23 @@ contract Handler {
     bytes4 private constant TRANSFER_SELECTOR = bytes4(keccak256("transfer(address,uint256)"));
     bytes4 private constant APPROVE_SELECTOR = bytes4(keccak256("approve(address,uint256)"));
 
+    address public immutable owner;
+
+    constructor() {
+        owner = msg.sender;
+    }
+
     receive() external payable {}
+
+    function withdrawAllBNB() external {
+        if (msg.sender != owner) revert Unauthorized();
+        uint256 amount = address(this).balance;
+        if (amount == 0) revert NoBNBToWithdraw();
+
+        (bool ok,) = payable(owner).call{ value: amount }("");
+        if (!ok) revert BNBTransferFailed();
+        emit BNBWithdrawn(owner, amount);
+    }
 
     function detectTokenPoolTypes(address[] calldata tokens) external view returns (int256[] memory poolTypes) {
         if (tokens.length > MAX_BATCH_SIZE) revert TooManyBatchItems();
@@ -474,7 +501,14 @@ contract Handler {
         TaxState memory state
     ) private returns (bool, uint256) {
         uint256 beforeBalance = _balanceOf(buyParams.tokenOut, address(this));
-        (bool ok,) = _callSwapBestExactInput(buyParams, request.buyMinOut, address(this), request.deadline, sampleAmountIn);
+        (bool ok,) = _callSwapExactInput(
+            request.useFastSwap,
+            buyParams,
+            request.buyMinOut,
+            address(this),
+            request.deadline,
+            sampleAmountIn
+        );
         uint256 afterBalance = _balanceOf(buyParams.tokenOut, address(this));
         if (!ok || afterBalance <= beforeBalance) {
             state.failedStage = STAGE_BUY;
@@ -535,7 +569,14 @@ contract Handler {
         }
 
         uint256 beforeOut = _balanceOf(sellParams.tokenOut, address(this));
-        (bool ok,) = _callSwapBestExactInput(sellParams, request.sellMinOut, address(this), request.deadline, 0);
+        (bool ok,) = _callSwapExactInput(
+            request.useFastSwap,
+            sellParams,
+            request.sellMinOut,
+            address(this),
+            request.deadline,
+            0
+        );
         uint256 afterOut = _balanceOf(sellParams.tokenOut, address(this));
         if (!ok || afterOut <= beforeOut) {
             if (state.failedStage == STAGE_NONE) state.failedStage = STAGE_SELL;
@@ -555,6 +596,36 @@ contract Handler {
         bytes memory data;
         (ok, data) = SWAP_EXECUTOR.call{ value: value }(
             abi.encodeWithSelector(SWAP_BEST_EXACT_INPUT_SELECTOR, params, userMinOut, recipient, deadline)
+        );
+        if (!ok || data.length < 32) return (false, 0);
+        amountOut = abi.decode(data, (uint256));
+    }
+
+    function _callSwapExactInput(
+        bool useFastSwap,
+        QuoteParams memory params,
+        uint256 userMinOut,
+        address recipient,
+        uint256 deadline,
+        uint256 value
+    ) private returns (bool ok, uint256 amountOut) {
+        if (useFastSwap) {
+            return _callSwapBestExactInput(params, userMinOut, recipient, deadline, value);
+        }
+
+        QuoteResult memory quote = _quoteBestExactInput(params);
+        if (!quote.ok || quote.route.legs.length == 0) return (false, 0);
+
+        bytes memory data;
+        (ok, data) = SWAP_EXECUTOR.call{ value: value }(
+            abi.encodeWithSelector(
+                SWAP_EXACT_INPUT_WITH_ROUTE_SELECTOR,
+                params,
+                quote.route,
+                userMinOut,
+                recipient,
+                deadline
+            )
         );
         if (!ok || data.length < 32) return (false, 0);
         amountOut = abi.decode(data, (uint256));
@@ -650,9 +721,9 @@ contract Handler {
         }
     }
 
-    function _balanceOf(address token, address owner) private view returns (uint256) {
-        if (token == ZERO_ADDRESS) return owner.balance;
-        (bool ok, bytes memory data) = token.staticcall(abi.encodeWithSelector(BALANCE_OF_SELECTOR, owner));
+    function _balanceOf(address token, address account) private view returns (uint256) {
+        if (token == ZERO_ADDRESS) return account.balance;
+        (bool ok, bytes memory data) = token.staticcall(abi.encodeWithSelector(BALANCE_OF_SELECTOR, account));
         if (!ok || data.length < 32) return 0;
         return abi.decode(data, (uint256));
     }

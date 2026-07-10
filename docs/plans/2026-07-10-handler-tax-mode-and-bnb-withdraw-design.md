@@ -1,7 +1,7 @@
 # Handler 测税模式与 BNB 提取设计
 
 日期：2026-07-10  
-状态：已确认，待实现
+状态：已实现，待部署与前端接入
 
 ## 目标
 
@@ -41,6 +41,5 @@
 
 - Solidity `0.8.34`、optimizer `runs=200`、`viaIR=true` 编译。
 - 编译 ABI 校验：`useFastSwap`、`owner()`、`withdrawAllBNB()` 及提款事件/错误存在。
-- RouteFi 调用选择器校验：普通路径和极速路径均存在。
-- BSC `eth_call` / state override 尽可能验证两种测税路径与 owner 权限；外部 RPC 不可用时必须明确报告，不能以源码检查代替链上执行结论。
+- BSC `eth_call` / state override 注入互斥的 fast-only / fixed-only SwapExecutor 边界，验证普通固定 route 与极速路径分别调用正确入口且均能完成买卖测税；同时验证 owner 权限、全额提款和零余额回滚。真实 QuoteEngine 与池状态兼容性继续由 `validate-routefi-price-handler.mjs` 验证；外部 RPC 不可用时必须明确报告，不能以源码检查代替 EVM 执行结论。
 - 检查本轮没有前端源码改动。

@@ -153,9 +153,9 @@ RouteFi 普通交易使用以下专用门禁，不改变 native-wrap、FourMeme�
 9. `wallet_getCallsStatus` 只有 `status=200 + atomic=true + 非空 receipts 全部 status=0x1` 才算成功；`400/500/600`、非原子或任一 reverted receipt 都算失败。
 10. RouteFi 使用同步 in-flight 锁，异步上下文包含极速模式；币对、账户、报价 key 或执行模式变化后，旧 calldata 不得发送。
 
-`contracts/Handler.sol` 不参与上述提交门禁、gas 或 EIP-5792 编排。本次升级无需修改或重新部署 Handler；新增 Uniswap V2/V3 venue 继续复用现有 `protocolType=0/1` 读取能力。
+`contracts/Handler.sol` 不参与上述提交门禁、gas 或 EIP-5792 编排；新增 Uniswap V2/V3 venue 继续复用现有 `protocolType=0/1` 读取能力。2026-07-10 的后续 Handler 源码升级只调整测税执行模式和 BNB 提取能力，不改变 RouteFi 真实交易提交门禁。
 
-Handler 测税与 UI 的极速模式开关相互独立：Handler 内部固定通过 `swapBestExactInput` 模拟买卖，因此前端的 `0.001 BNB -> token` 测税预询价、`buyParams` 和 `sellParams` 均固定使用 `feeMode=1`，保证预期输出与 Handler 实际执行口径一致。复杂 token 路径可能因节点 `eth_call` gas 上限只完成部分阶段；前端只在 `TaxSimulationResult.statusBits` 含对应买/卖/转账成功位时计算该阶段税率，失败阶段显示 `--` 且不参与自动滑点，不能把失败阶段的 `actualOut=0` 误算成 `100%` 税。该修正只涉及前端参数和结果归一化，不需要修改或重新部署 Handler。
+当前已部署的旧 Handler 仍固定通过 `swapBestExactInput` 模拟买卖；前端在新合约部署前继续按旧 ABI 工作。待 2026-07-10 新版 Handler 部署并提供地址后，前端再把设置页极速模式映射到 `TaxSimulationRequest.useFastSwap`：`true` 使用 `swapBestExactInput`，`false` 由 Handler 即时 quote 后使用 `swapExactInputWithRoute`。两种模式的测税预询价、`buyParams.feeMode` 和 `sellParams.feeMode` 必须分别与实际执行口径一致，Handler 不替调用方改写 fee mode。复杂 token 路径可能因节点 `eth_call` gas 上限只完成部分阶段；前端只在 `TaxSimulationResult.statusBits` 含对应买/卖/转账成功位时计算该阶段税率，失败阶段显示 `--` 且不参与自动滑点，不能把失败阶段的 `actualOut=0` 误算成 `100%` 税。
 
 ## 新开盘池子
 

@@ -9,12 +9,15 @@
 | Solidity 文件 | `contracts/Handler.sol` |
 | 合约名 | `Handler` |
 | 构造参数 | 无 |
+| Owner | 部署交易的 `msg.sender`，写入 immutable `owner` |
 | 部署 value | `0` |
 | Solidity 编译器 | `0.8.34` |
 | Optimizer | `enabled=true`, `runs=200` |
 | viaIR | `true` |
 
 ## BSC 主网部署记录
+
+下表地址是当前前端仍在使用的旧 ABI Handler。当前 `contracts/Handler.sol` 已新增测税模式参数和 BNB 提取入口，尚未部署；部署完成前不要把下表地址误认为新源码地址。
 
 | 项目 | 值 |
 | --- | --- |
@@ -38,12 +41,14 @@
 | Flap | `0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0` |
 | 预充值测税样本额 | `0.001 BNB`（当前前端使用合约预充值余额路径） |
 
-RouteFi V1 Pure Onchain 升级已同步部署新版 Handler，并已用新部署地址更新 `src/ecosystems/evm/domains/handler/handler-config.ts`。
+当前前端仍使用上表 Handler。新源码部署后，需要在后续独立任务中更新前端 Handler 地址、ABI 和普通/极速模式参数；本次合约改动不修改前端源码。
 
 ## 编译和验证
 
 - 推荐在 Remix 选择 Solidity `0.8.34`，开启 optimizer，`runs=200`，并开启 `viaIR`。
 - 本目录验证脚本通过 solc standard-json 编译，配置同样是 `optimizer.enabled=true`、`runs=200`、`viaIR=true`。
+- `node contracts/scripts/validate-handler-tax-modes-and-withdraw.mjs` 会编译当前源码，并通过 BSC `eth_call` + state override 注入隔离的 QuoteEngine、SwapExecutor 和 ERC20 边界合约，验证 owner 提款权限以及普通/极速模式分别调用正确的 swap 入口。两种 SwapExecutor mock 会主动拒绝另一种模式，避免只验证“有返回值”却漏掉分流错误。
+- `node contracts/scripts/validate-routefi-price-handler.mjs` 继续连接 BSC 主网真实 QuoteEngine、oracle 和池状态，验证 Handler 的 RouteFi 价格读取兼容性。
 - 普通 solc-js `--bin --abi` 路径可能遇到 stack-too-deep，不作为部署验收方式。
 - `contracts/remix.config.json` 只保存 Remix 编译设置，不锁定具体 solc 版本；Remix 里仍要手动确认 compiler 版本是 `0.8.34`。
 
@@ -60,22 +65,42 @@ RouteFi V1 Pure Onchain 升级已同步部署新版 Handler，并已用新部署
 
 ## 模拟测税
 
-`simulateTokenTaxes` 只能通过 `staticCall/eth_call` 使用。它是 `payable` 非 `view` 方法，因为内部需要在临时状态中调用 `SwapExecutor.swapBestExactInput`、ERC20 `approve` 和 ERC20 `transfer`。
+`simulateTokenTaxes` 只能通过 `staticCall/eth_call` 使用。它是 `payable` 非 `view` 方法，因为内部需要在临时状态中调用 RouteFi swap、ERC20 `approve` 和 ERC20 `transfer`。
+
+`TaxSimulationRequest.useFastSwap` 由调用方决定执行模式：
+
+- `true`：买入和卖出都调用 `SwapExecutor.swapBestExactInput`，对应极速模式。
+- `false`：买卖各自在执行前调用 `QuoteEngine.quoteBestExactInput` 获取实时 route，再调用 `SwapExecutor.swapExactInputWithRoute`，对应普通固定路线模式。
+
+Handler 不改写 `buyParams.feeMode` 或 `sellParams.feeMode`。调用方必须按所选模式和交易方向传入正确 fee mode；新前端接入前，普通/极速模式的 expected out、params 与 Handler 执行口径必须保持一致。
 
 BNB 样本资金来源：
 
 - 前端当前传 `msg.value == 0`，使用合约预充值余额里的固定 `0.001 BNB` 样本额。
 - 如果外部调用方传 `msg.value > 0`，合约要求 `msg.value == buyParams.amountIn`，并使用该值。
 
-`buyMinOut` 和 `sellMinOut` 不要传 `0`。RouteFi `swapBestExactInput` 要求保护值为正数；如果只是做宽松测税，可以传最小正数 `1`，避免最小接收限制本身导致买入或卖出阶段失败。
+`buyMinOut` 和 `sellMinOut` 不要传 `0`。RouteFi 普通和极速 swap 都需要有效保护边界；如果只是做宽松测税，可以传最小正数 `1`，避免最小接收限制本身导致买入或卖出阶段失败。
 
-当前已向合约转入 `0.002 BNB`，覆盖固定 `0.001 BNB` 测税样本额。`eth_call` 不会消耗该余额；余额不足时，买入阶段会失败并通过 `TaxSimulationResult` 返回“模拟失败”。
+当前旧版主网 Handler 已转入 `0.002 BNB`，覆盖固定 `0.001 BNB` 测税样本额。新 Handler 部署后需要单独充值；`eth_call` 不会消耗该余额，余额不足时买入阶段会失败并通过 `TaxSimulationResult` 返回“模拟失败”。
 
-当前合约不包含 owner 或 withdraw 入口。预充值的 `0.002 BNB` 应视为长期锁定的小额样本资金；如果后续需要可回收资金，应先新增带权限控制的提取计划再重新部署。
+## BNB 提取
+
+- `owner` 是部署新 Handler 的地址，部署后不可修改。
+- `withdrawAllBNB()` 只能由 `owner` 发送真实交易调用，并把 `address(this).balance` 全部转回 `owner`。
+- 接口不接受自定义接收地址；余额为零、调用者不是 owner 或转账失败都会回滚。
+- 成功提款触发 `BNBWithdrawn(owner, amount)`。
+- 如果通过部署工厂发布，owner 会是部署工厂而不是操作部署的钱包；部署前必须确认该工厂能够调用提款并接收 BNB。推荐直接由项目受控 EOA 或可接收 BNB 的多签部署。
 
 测税结果是 Handler 合约视角，不等于用户 EOA 真实交易视角。遇到合约地址限制、白名单、黑名单、冷却期、反机器人、最大钱包或最大交易额规则时，结果只适合作为前端参考展示。
 
 ## 方法实测记录
+
+2026-07-10 对当前待部署源码执行：
+
+- `0.8.34 + viaIR + optimizer runs=200` 编译通过，creation bytecode `15348` bytes、runtime `15302` bytes。
+- `validate-handler-tax-modes-and-withdraw.mjs` 的 ABI、owner 权限、全额提款、零余额、接收方拒收、fast-only 和 fixed-only EVM 向量全部通过。
+- `validate-routefi-price-handler.mjs` 使用 BSC 主网真实 QuoteEngine、oracle 和池状态通过，RouteFi spot 与 GeckoTerminal 样本偏差 `13 bps`；该偏差是运行时市场快照，不作为固定断言。
+- 新 Handler 地址和前端 ABI 接入仍待部署完成后处理。
 
 2026-07-08 使用 RouteFi V1 Pure Onchain 新地址对当前源码和 BSC 主网 Handler `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` 做过本地编译、BSC `eth_call` / state override 和已部署地址验证：
 
