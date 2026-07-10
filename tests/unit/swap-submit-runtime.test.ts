@@ -213,7 +213,7 @@ describe('swap submit runtime', () => {
     }));
   });
 
-  it('delegates the gas limit to the wallet only for fast exact-input RouteFi swaps', async () => {
+  it('delegates all gas fields to the wallet only for fast exact-input RouteFi swaps', async () => {
     const freshPreview: PreviewQuote = {
       previewQuoteId: 'fresh-fast-preview',
       quoteSide: 'EXACT_INPUT',

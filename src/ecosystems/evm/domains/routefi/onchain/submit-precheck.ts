@@ -145,16 +145,6 @@ export async function prepareRouteFiTransaction(input: PrepareRouteFiTransaction
     });
   }
 
-  let gasPrice: bigint;
-  try {
-    gasPrice = input.gasOverrides?.gasPrice
-      ? BigInt(input.gasOverrides.gasPrice)
-      : await input.client.getGasPrice();
-    if (gasPrice <= 0n) throw new Error('invalid gas price');
-  } catch (error) {
-    throw new RouteFiSubmitPrecheckError('gas-price', 'ROUTEFI_GAS_PRICE_UNAVAILABLE', error);
-  }
-
   const value = txValue(input.tx);
   const executionPayload = {
     account: input.account,
@@ -170,10 +160,17 @@ export async function prepareRouteFiTransaction(input: PrepareRouteFiTransaction
 
   const base = stripGasFields(input.tx);
   if (input.gasLimitPolicy === 'wallet-managed') {
-    return {
-      ...base,
-      gasPrice: gasPrice.toString(),
-    };
+    return base;
+  }
+
+  let gasPrice: bigint;
+  try {
+    gasPrice = input.gasOverrides?.gasPrice
+      ? BigInt(input.gasOverrides.gasPrice)
+      : await input.client.getGasPrice();
+    if (gasPrice <= 0n) throw new Error('invalid gas price');
+  } catch (error) {
+    throw new RouteFiSubmitPrecheckError('gas-price', 'ROUTEFI_GAS_PRICE_UNAVAILABLE', error);
   }
 
   let estimatedGas: bigint;
