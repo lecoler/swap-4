@@ -1,11 +1,12 @@
 # W Plans Index
 
-更新时间：2026-07-09
+更新时间：2026-07-10
 
 ## 当前待执行计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `2026-07-10-w-routefi-submit-precheck-uniswap-venues.md` | 待用户确认执行 | RouteFi-only 提交升级：正式 `UNISWAP_V2/UNISWAP_V3` venue 展示、非批量 fresh quote + static call + 真实 gas 预估 120%（gasPrice 复用设置弹层当前档位）、提交防重入与极速模式上下文保护、钱包管理 gas 的 EIP-5792 原子 approve+swap、fresh capability 和可恢复的 approve/batch 持久状态跟踪，以及仅 FST Exact Input submit-only 额外 1000 bps。 |
 | `2026-06-30-w-homepage-seo-baseline.md` | 待域名确认后执行 | MuskSwap 首页 SEO 基础接入；只做英文单版本、官网根路径 canonical、首页-only sitemap、robots 和品牌级结构化数据，不做页面级 SEO 或 i18n SEO。 |
 | `2026-06-30-w-json-token-list.md` | 待执行 | 项目自有 JSON token list 接入；只接受当前 `Token` 模型字段，使用 manifest + hash payload + `w.tokenList.*` 缓存，打开代币选择器或流动性路由后按需刷新，不影响首屏。 |
 
