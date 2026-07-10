@@ -13,6 +13,7 @@ import { requestQuoteFromRegistry, canPollQuote } from '../../../domains/quotes/
 import { buildRouteFiQuoteResultFromRaw } from '../../../domains/quotes/routefi-onchain-quote-source';
 import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
+import { createSelectedWalletPublicClient } from '../../../domains/wallet/wallet-client';
 import { decimalToUnits } from '../../../../../shared/amount';
 import { logDevEvent } from '../../../../../shared/debug/dev-event-log';
 import type { RefreshTaskHandle } from '../../../../../shared/scheduler/global-refresh-scheduler';
@@ -96,6 +97,7 @@ export interface SwapRefreshEffectInput {
   quoteResult?: QuoteResult;
   readinessPrecheckKey: string;
   routeFiExecutionMode: RouteFiExecutionMode;
+  baseSlippageBps: number;
   selectionPoolKinds: Record<string, HandlerPoolKind>;
   status: SwapStatus;
   tokenIn?: Token;
@@ -172,7 +174,7 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
       input.setInternalModeKind(result.internalDetails?.kind);
       input.setPreviewKey(requestKey);
       input.setExecutablePreviewKey(requestKey);
-      if (input.latestSwapStatusRef.current !== 'approveReady') {
+      if (input.latestSwapStatusRef.current !== 'approveReady' && input.latestSwapStatusRef.current !== 'approvalPending') {
         input.setStatus(resolveQuoteReadyStatus(result));
       }
       input.setEstimatedQuoteActive(false);
@@ -355,6 +357,7 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
         tokenIn: input.tokenIn,
         tokenOut: input.tokenOut,
         account: input.wallet.account,
+        routeFiExecutionMode: input.routeFiExecutionMode,
       });
       try {
         const { buildFinalQuoteForSource } = await loadFinalQuoteRuntime();
@@ -365,6 +368,10 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
           outputToken: input.tokenOut,
           account: input.wallet.account,
           routeFiExecutionMode: input.routeFiExecutionMode,
+          baseSlippageBps: input.baseSlippageBps,
+          routeFiPublicClient: input.quoteResult.sourceId === 'routefi'
+            ? createSelectedWalletPublicClient(input.wallet)
+            : undefined,
         });
         if (control.isStopped() || input.readinessPrecheckKeyRef.current !== input.readinessPrecheckKey) return;
         if (!sameSwapAsyncContext(readinessContext, input.latestSwapAsyncContextRef.current)) {
@@ -372,7 +379,9 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
           if (input.readinessPrecheckKeyRef.current === input.readinessPrecheckKey) input.readinessPrecheckKeyRef.current = '';
           return;
         }
-        if (input.latestSwapStatusRef.current !== 'previewReady') {
+        const routeFiRefreshInFlight = input.quoteResult.sourceId === 'routefi'
+          && input.latestSwapStatusRef.current === 'previewLoading';
+        if (input.latestSwapStatusRef.current !== 'previewReady' && !routeFiRefreshInFlight) {
           // 内盘 source 首次确认时可能触发一次模式切换重报价；等 previewReady 恢复后再执行同一个预检 key。
           if (input.readinessPrecheckKeyRef.current === input.readinessPrecheckKey) input.readinessPrecheckKeyRef.current = '';
           return;

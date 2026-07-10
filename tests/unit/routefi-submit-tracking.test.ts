@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   pendingRouteFiSubmissionKey,
+  findPendingRouteFiApproval,
   readPendingRouteFiSubmissions,
   removePendingRouteFiSubmission,
   savePendingRouteFiSubmission,
@@ -41,12 +42,13 @@ describe('RouteFi pending submission tracking', () => {
   beforeEach(() => localStorage.clear());
 
   it('persists pending entries by chain and normalized wallet', () => {
-    savePendingRouteFiSubmission(batchEntry());
+    const entry = batchEntry();
+    savePendingRouteFiSubmission(entry);
 
     expect(pendingRouteFiSubmissionKey(56, wallet.toUpperCase())).toBe(
       'w.routefiSubmission.v1:56:0x1111111111111111111111111111111111111111',
     );
-    expect(readPendingRouteFiSubmissions(56, wallet)).toEqual([batchEntry()]);
+    expect(readPendingRouteFiSubmissions(56, wallet)).toEqual([entry]);
     expect(readPendingRouteFiSubmissions(1, wallet)).toEqual([]);
     expect(readPendingRouteFiSubmissions(56, '0x2222222222222222222222222222222222222222')).toEqual([]);
   });
@@ -79,6 +81,8 @@ describe('RouteFi pending submission tracking', () => {
 
     savePendingRouteFiSubmission(entry);
     expect(readPendingRouteFiSubmissions(56, wallet)).toEqual([entry]);
+    expect(findPendingRouteFiApproval(56, wallet, entry.approveTx)).toEqual(entry);
+    expect(findPendingRouteFiApproval(56, wallet, { ...entry.approveTx, data: '0xabcd' })).toBeUndefined();
   });
 
   it('upserts, removes, and limits pending entries to 20', () => {

@@ -27,6 +27,7 @@ export interface SubmitStateInput {
     batchSubmitting: string;
     approve: string;
     approving: string;
+    approvalPending: string;
     ready: string;
     swapSubmitting: string;
     selectToken: string;
@@ -82,6 +83,7 @@ export function resolveSubmitState(input: SubmitStateInput): SubmitState {
   if (input.status === 'finalLoading') return { text: input.text.finalLoading, disabled: true };
   if (input.status === 'batchSubmitting') return { text: input.text.batchSubmitting, disabled: true };
   if (input.status === 'approving') return { text: input.text.approving, disabled: true };
+  if (input.status === 'approvalPending') return { text: input.text.approvalPending, disabled: true };
   if (input.status === 'swapSubmitting') return { text: input.text.swapSubmitting, disabled: true };
 
   if (!input.tokenIn || !input.tokenOut) {

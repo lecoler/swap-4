@@ -82,6 +82,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
   }, [
     input.activePriceTokens,
     input.activeSwapMode,
+    input.baseSlippageBps,
     input.balanceDirtyKey,
     input.balanceDirtyKeyRef,
     input.chainId,

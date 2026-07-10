@@ -14,14 +14,20 @@ function loadSwapSubmitRuntime() {
 
 export function useSwapSubmit(input: UseSwapSubmitInput) {
   const inputRef = useRef(input);
+  const routeFiSubmitInFlightRef = useRef(false);
   inputRef.current = input;
 
   const submit = async () => {
+    const routeFiSubmit = inputRef.current.quoteResult?.sourceId === 'routefi';
+    if (routeFiSubmit && routeFiSubmitInFlightRef.current) return;
+    if (routeFiSubmit) routeFiSubmitInFlightRef.current = true;
     try {
       const runtime = await loadSwapSubmitRuntime();
       await runtime.runSwapSubmit(inputRef.current);
     } catch {
       inputRef.current.setError(t('Transaction module failed to load. Please retry.'));
+    } finally {
+      if (routeFiSubmit) routeFiSubmitInFlightRef.current = false;
     }
   };
 

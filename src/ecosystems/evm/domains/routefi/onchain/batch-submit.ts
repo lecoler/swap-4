@@ -60,11 +60,12 @@ function resolveTerminalStatus(batchId: string, result: CallsStatusResult): Rout
 export async function submitRouteFiAtomicBatch(
   wallet: WalletState,
   finalQuote: FinalQuote,
+  options: { capabilityAlreadyRefreshed?: boolean } = {},
 ): Promise<{ batchId: string }> {
   if (!finalQuote.needApprove || !finalQuote.approveTx) {
     throw new Error('ROUTEFI_ATOMIC_APPROVAL_REQUIRED');
   }
-  if (!await refreshAtomicBatchSupport(wallet)) {
+  if (!options.capabilityAlreadyRefreshed && !await refreshAtomicBatchSupport(wallet)) {
     throw new Error('ROUTEFI_ATOMIC_BATCH_UNAVAILABLE');
   }
   const batchId = await requestAtomicBatch(wallet, [

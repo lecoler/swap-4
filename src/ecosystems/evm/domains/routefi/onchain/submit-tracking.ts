@@ -120,3 +120,18 @@ export function removePendingRouteFiSubmission(chainId: number, wallet: string, 
   const next = readPendingRouteFiSubmissions(chainId, wallet).filter((entry) => entry.id !== id);
   store.setItem(pendingRouteFiSubmissionKey(chainId, wallet), JSON.stringify(next));
 }
+
+export function findPendingRouteFiApproval(
+  chainId: number,
+  wallet: string,
+  approveTx: TxPayload,
+): Extract<PendingRouteFiSubmission, { kind: 'approval' }> | undefined {
+  const to = approveTx.to.toLowerCase();
+  const data = approveTx.data.toLowerCase();
+  return readPendingRouteFiSubmissions(chainId, wallet).find(
+    (entry): entry is Extract<PendingRouteFiSubmission, { kind: 'approval' }> =>
+      entry.kind === 'approval'
+      && entry.approveTx.to.toLowerCase() === to
+      && entry.approveTx.data.toLowerCase() === data,
+  );
+}

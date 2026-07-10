@@ -59,6 +59,7 @@ export function SwapPanel(props: SwapPanelProps) {
       props.status === 'finalLoading' ||
       props.status === 'batchSubmitting' ||
       props.status === 'approving' ||
+      props.status === 'approvalPending' ||
       props.status === 'swapSubmitting'
     );
   const submitState = resolveSubmitState({
@@ -77,6 +78,7 @@ export function SwapPanel(props: SwapPanelProps) {
       batchSubmitting: t('Submitting batch'),
       approve: t('Approve {{symbol}}', { symbol: props.tokenIn?.symbol ?? '' }),
       approving: t('Approving'),
+      approvalPending: t('Approval submitted, waiting for confirmation'),
       ready: t('Confirm Swap'),
       swapSubmitting: t('Submitting swap'),
       selectToken: t('Select token'),

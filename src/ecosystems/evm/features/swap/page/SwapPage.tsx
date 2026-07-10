@@ -70,6 +70,7 @@ import {
 } from './swap-selection-helpers';
 import { useTokenRisk } from './use-token-risk';
 import { usePostTxRefresh } from './use-post-tx-refresh';
+import { useRouteFiSubmitTracking } from './use-routefi-submit-tracking';
 import { useSelectionOrchestratorEffect } from './use-selection-orchestrator-effect';
 import { useSwapRefreshEffect } from './use-swap-refresh-effect';
 import { useInternalModeInitEffect } from './use-internal-mode-init-effect';
@@ -202,6 +203,7 @@ export function SwapPage(props: SwapPageProps) {
     tokenIn,
     tokenOut,
     account: wallet?.account,
+    routeFiExecutionMode,
   });
   latestSwapStatusRef.current = status;
 
@@ -271,6 +273,7 @@ export function SwapPage(props: SwapPageProps) {
     status === 'finalLoading' ||
     status === 'approveReady' ||
     status === 'approving' ||
+    status === 'approvalPending' ||
     status === 'readyToSwap' ||
     status === 'batchSubmitting' ||
     status === 'swapSubmitting';
@@ -353,6 +356,11 @@ export function SwapPage(props: SwapPageProps) {
     },
     onFallbackBalanceRefresh: () => setBalanceRefreshKey((key) => key + 1),
   });
+  useRouteFiSubmitTracking({
+    wallet,
+    onTradeRecorded: props.onTradeRecorded,
+    triggerPostTxRefresh,
+  });
   const displayPreview = hasActiveAmount ? preview : undefined;
   const showSwapDetails = hasActiveAmount || Boolean(seedQuoteResult?.internalDetails);
   const QuoteDetails = useLazyComponent(showSwapDetails, loadQuoteDetails);
@@ -413,6 +421,7 @@ export function SwapPage(props: SwapPageProps) {
     activePriceTokens,
     activeSwapMode,
     balanceDirtyKey,
+    baseSlippageBps: effectiveSlippageBps,
     chainId,
     currentQuoteKey,
     displayQuoteResult,

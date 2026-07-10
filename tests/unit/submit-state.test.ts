@@ -16,6 +16,7 @@ const text = {
   batchSubmitting: '批量交易中',
   approve: '授权 W',
   approving: '授权中',
+  approvalPending: '授权已提交，等待确认',
   ready: '确认交易',
   swapSubmitting: '交易提交中',
   selectToken: '选择代币',
@@ -30,6 +31,19 @@ const text = {
 };
 
 describe('resolveSubmitState', () => {
+  it('keeps a submitted RouteFi approval disabled while its receipt is pending', () => {
+    expect(resolveSubmitState({
+      status: 'approvalPending',
+      tokenIn: token,
+      tokenOut: token,
+      payAmount: '1',
+      payBalance: '1.5',
+      text,
+    })).toEqual({
+      text: '授权已提交，等待确认',
+      disabled: true,
+    });
+  });
   it('blocks submission when token selection is incomplete', () => {
     expect(resolveSubmitState({ status: 'idle', tokenIn: token, payAmount: '1', text })).toMatchObject({
       text: '选择代币',

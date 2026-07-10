@@ -1,4 +1,5 @@
 import type { Token } from '../../../domains/routefi/types';
+import type { RouteFiExecutionMode } from '../../../domains/routefi/onchain/final-quote';
 import type { SwapAsyncContext } from './swap-page-types';
 
 export function isAbortError(error: unknown): boolean {
@@ -10,12 +11,14 @@ export function buildSwapAsyncContext(input: {
   tokenIn?: Token;
   tokenOut?: Token;
   account?: string;
+  routeFiExecutionMode?: RouteFiExecutionMode;
 }): SwapAsyncContext {
   return {
     quoteKey: input.quoteKey,
     tokenInAddress: input.tokenIn?.address.toLowerCase() ?? '',
     tokenOutAddress: input.tokenOut?.address.toLowerCase() ?? '',
     account: input.account?.toLowerCase() ?? '',
+    routeFiExecutionMode: input.routeFiExecutionMode,
   };
 }
 
@@ -24,7 +27,8 @@ export function sameSwapAsyncContext(left: SwapAsyncContext, right: SwapAsyncCon
     left.quoteKey === right.quoteKey &&
     left.tokenInAddress === right.tokenInAddress &&
     left.tokenOutAddress === right.tokenOutAddress &&
-    left.account === right.account
+    left.account === right.account &&
+    left.routeFiExecutionMode === right.routeFiExecutionMode
   );
 }
 

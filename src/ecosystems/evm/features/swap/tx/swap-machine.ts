@@ -9,6 +9,7 @@ export type SwapStatus =
   | 'batchSubmitting'
   | 'approveReady'
   | 'approving'
+  | 'approvalPending'
   | 'readyToSwap'
   | 'swapSubmitting'
   | 'needApprove'
