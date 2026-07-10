@@ -25,6 +25,7 @@ export interface TradeRecord {
   amountIn?: string;
   amountOut?: string;
   routeLabel?: string;
+  batchId?: string;
   txHash?: `0x${string}`;
   riskSeverity?: RiskSeverity;
   createdAt: number;

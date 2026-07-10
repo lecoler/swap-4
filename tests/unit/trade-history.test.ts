@@ -59,6 +59,21 @@ describe('trade history storage', () => {
     });
   });
 
+  it('stores a RouteFi batch id as a structured optional field', () => {
+    saveTradeRecord({ ...record, type: 'batch', batchId: 'batch_1' });
+
+    expect(readTradeHistory(56, record.wallet)[0]).toMatchObject({
+      id: record.id,
+      type: 'batch',
+      batchId: 'batch_1',
+      tokenInSymbol: 'BNB',
+      tokenOutSymbol: 'USDT',
+      amountIn: '1',
+      amountOut: '300',
+      routeLabel: 'PancakeSwap V3',
+    });
+  });
+
   it('updates an existing record status by id', () => {
     saveTradeRecord(record);
     saveTradeRecord({ ...record, status: 'success' });

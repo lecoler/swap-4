@@ -8,17 +8,23 @@ interface SendCallsResult {
   id: string;
 }
 
-interface CallsStatusResult {
-  status?: number;
-  receipts?: Array<{ transactionHash?: `0x${string}` }>;
+export interface CallsStatusReceipt {
+  transactionHash?: `0x${string}`;
+  status?: string;
 }
 
-interface AtomicBatchResult {
+export interface CallsStatusResult {
+  status?: number;
+  atomic?: boolean;
+  receipts?: CallsStatusReceipt[];
+}
+
+export interface AtomicBatchResult {
   batchId: string;
   txHash?: `0x${string}`;
 }
 
-interface BatchStatusOptions {
+export interface BatchStatusOptions {
   attempts?: number;
   intervalMs?: number;
 }
@@ -90,6 +96,29 @@ export async function supportsAtomicBatch(state: WalletState): Promise<boolean> 
   }
 }
 
+export async function requestAtomicBatch(state: WalletState, txs: TxPayload[]): Promise<string> {
+  const result = await state.provider.request<SendCallsResult>({
+    method: 'wallet_sendCalls',
+    params: [
+      {
+        version: '2.0.0',
+        from: state.account,
+        chainId: chainIdToHex(state.chainId),
+        atomicRequired: true,
+        calls: txs.map(toCall),
+      },
+    ],
+  });
+  return result.id;
+}
+
+export function getAtomicBatchStatus(state: WalletState, batchId: string): Promise<CallsStatusResult> {
+  return state.provider.request<CallsStatusResult>({
+    method: 'wallet_getCallsStatus',
+    params: [batchId],
+  });
+}
+
 async function waitForBatchTxHash(
   state: WalletState,
   batchId: string,
@@ -99,10 +128,7 @@ async function waitForBatchTxHash(
   const intervalMs = options.intervalMs ?? 1500;
 
   for (let index = 0; index < attempts; index += 1) {
-    const status = await state.provider.request<CallsStatusResult>({
-      method: 'wallet_getCallsStatus',
-      params: [batchId],
-    });
+    const status = await getAtomicBatchStatus(state, batchId);
     const txHash = latestTransactionHash(status.receipts);
     if (txHash) return txHash;
     if (typeof status.status === 'number' && status.status >= 400) {
@@ -119,18 +145,7 @@ export async function sendAtomicBatch(
   txs: TxPayload[],
   options?: BatchStatusOptions,
 ): Promise<AtomicBatchResult> {
-  const result = await state.provider.request<SendCallsResult>({
-    method: 'wallet_sendCalls',
-    params: [
-      {
-        version: '2.0.0',
-        from: state.account,
-        chainId: chainIdToHex(state.chainId),
-        atomicRequired: true,
-        calls: txs.map(toCall),
-      },
-    ],
-  });
-  const txHash = await waitForBatchTxHash(state, result.id, options);
-  return { batchId: result.id, txHash };
+  const batchId = await requestAtomicBatch(state, txs);
+  const txHash = await waitForBatchTxHash(state, batchId, options);
+  return { batchId, txHash };
 }

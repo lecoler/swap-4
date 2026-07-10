@@ -36,6 +36,12 @@ export function loadAtomicBatchSupport(wallet: WalletState): Promise<boolean> {
   return promise;
 }
 
+export function refreshAtomicBatchSupport(wallet: WalletState): Promise<boolean> {
+  const key = cacheKey(wallet);
+  atomicBatchCache.delete(key);
+  return loadAtomicBatchSupport(wallet);
+}
+
 export function clearWalletCapabilitiesCacheForTests(): void {
   atomicBatchCache.clear();
   atomicBatchInFlight.clear();
