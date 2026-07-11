@@ -1,5 +1,7 @@
 # RouteFi 极速模式完整移除与 Handler 普通路线测税升级 Implementation Plan
 
+**执行状态（2026-07-11）：** Task 1–7 已完成并提交；Task 10 的部署前文档、残留扫描和本地全量回归已完成。Task 8–9 等待用户提供新 Handler 地址、部署交易、expected owner 和充值/余额信息，当前分支不可发布，且未修改 `BSC_HANDLER_ADDRESS`。
+
 > **For Claude:** REQUIRED SUB-SKILL: Use `executing-plans` to implement this plan task-by-task.
 
 **Goal:** 完整移除 RouteFi“极速模式”及其冗余代码，把 Handler 测税收敛为普通固定路线，并支持“前端提供 Route 优先、Handler 内部询价兜底”两种调用方式，同时保留 owner 全额提取 BNB 的能力。
@@ -794,15 +796,16 @@ git commit -m "docs(routefi): record fixed-route Handler upgrade"
 
 ## 4. 最终验收清单
 
-- [ ] 设置弹层、localStorage、i18n、CSS、源码和生产 bundle 中没有极速模式实现。
-- [ ] RouteFi Exact Input/Output 均使用固定 Route 提交。
-- [ ] 非批量 RouteFi gas 仍为真实估算 120%，EIP-5792 仍由钱包管理整批 gas。
-- [ ] Handler 源码不存在 `useFastSwap` 或 `swapBestExactInput`。
-- [ ] Handler internal 与 supplied Route 两个入口均通过 EVM state override。
-- [ ] supplied sell Route 的 expected out 基于实际买入余额重新计算。
-- [ ] 前端可在同一 batch 中对不同 token 自动选择 routed/internal。
-- [ ] 买入 feeMode=0，卖出 feeMode=1。
-- [ ] 失败阶段不会被算成 100% 税，也不会自动换路线掩盖。
-- [ ] `withdrawAllBNB` owner-only、全额、固定 recipient、零余额和拒收错误均验证。
+- [x] 设置弹层、localStorage、i18n、CSS、源码和 production bundle 中没有极速模式实现。
+- [x] RouteFi Exact Input/Output 均使用固定 Route 提交。
+- [x] 非批量 RouteFi gas 仍为真实估算 120%，EIP-5792 仍由钱包管理整批 gas。
+- [x] Handler 源码不存在 `useFastSwap` 或 `swapBestExactInput`。
+- [x] Handler internal 与 supplied Route 两个入口均通过 EVM state override。
+- [x] supplied sell Route 的 expected out 基于实际买入余额重新计算。
+- [x] 前端可在同一 batch 中对不同 token 自动选择 routed/internal。
+- [x] 买入 feeMode=0，卖出 feeMode=1。
+- [x] 失败阶段不会被算成 100% 税，也不会自动换路线掩盖。
+- [x] `withdrawAllBNB` owner-only、全额、固定 recipient、零余额和拒收错误均验证。
 - [ ] 新地址、owner、code、余额和部署交易已记录并验证。
-- [ ] `pnpm run check`、合约验证、专项 Playwright、残留扫描与 `git diff --check` 全部通过。
+- [x] 部署前 `pnpm run check`、本地/state override 合约验证、专项 Playwright、残留扫描与 `git diff --check` 全部通过。
+- [ ] 新地址激活后的 deployed contract 验证和 Control Chrome 钱包 no-tx 验收通过。

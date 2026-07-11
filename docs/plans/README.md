@@ -6,7 +6,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-07-11-w-remove-fast-mode-handler-routed-tax.md` | 待执行，含新 Handler 部署门禁 | 完整删除 RouteFi 极速模式的 UI、状态、ABI、提交分支与冗余代码；Handler 测税改为普通固定路线，支持前端提供买卖 Route 与内部询价两种入口，前端自动选择，并保留 owner 全额提取 BNB。 |
+| `2026-07-11-w-remove-fast-mode-handler-routed-tax.md` | 代码与本地验证已完成，等待新 Handler 部署门禁 | RouteFi 用户交易已收敛为固定路线；Handler 测税支持前端提供买卖 Route 与内部询价两种入口并自动选择，同时保留 owner 全额提取 BNB。新地址验证与生产激活尚未执行。 |
 | `2026-06-30-w-homepage-seo-baseline.md` | 待域名确认后执行 | MuskSwap 首页 SEO 基础接入；只做英文单版本、官网根路径 canonical、首页-only sitemap、robots 和品牌级结构化数据，不做页面级 SEO 或 i18n SEO。 |
 | `2026-06-30-w-json-token-list.md` | 待执行 | 项目自有 JSON token list 接入；只接受当前 `Token` 模型字段，使用 manifest + hash payload + `w.tokenList.*` 缓存，打开代币选择器或流动性路由后按需刷新，不影响首屏。 |
 
@@ -39,7 +39,7 @@
 | `archive/completed/2026-06-24-w-handler-frontend-integration.md` | 已执行 | 已将 BSC `Handler` 合约接入 Swap 前端：Swap 当前 USD 现价改为 Handler `getTokenPrices`，FourMeme / OpenFour / Flap 池子类型改为 Handler `detectTokenPoolTypes` 唯一判断来源，交易详情新增 Handler `simulateTokenTaxes` 的 `eth_call/staticCall` tax 参考检测；K 线历史数据源本阶段未替换。 |
 | `archive/completed/2026-06-23-w-routefi-price-handler-contract.md` | 已执行 | 已在根目录新增 `contracts/Handler.sol`、`contracts/README.md` 和验证脚本；BSC 主网已部署并验证地址 `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1`；合约提供 `detectTokenPoolTypes` 池子类型批量检测、`getTokenPrices` USD X18 参考价批量查询，以及仅供 `staticCall/eth_call` 使用的 `simulateTokenTaxes` 测税入口；`getTokenPrices` 因 RouteFi QuoteEngine 不兼容 EVM `STATICCALL`，是供 `eth_call` 使用的 nonpayable 入口；当前部署口径为 Solidity `0.8.34`、optimizer runs `200`、`viaIR=true`，RouteFi 参考价由 QuoteEngine route + 池子状态 + Chainlink BNB/USD 计算 spot；预充值测税样本额固定为 `0.001 BNB`。 |
 | `archive/completed/2026-06-22-w-quote-error-submit-block.md` | 已执行 | 已在询价失败时把阻断错误显示到禁用的主交易按钮上，例如“暂无可用流动性。”，同时清空可执行 quote/finalQuote，并隐藏按钮下方重复错误；提交后错误仍保留下方错误或 toast。 |
-| `archive/completed/2026-06-22-w-routefi-fast-swap-mode.md` | 已执行 | 已在设置弹层新增“极速模式”开关；开启后 RouteFi Exact Input 的 seed/轮询/fresh quote 与最终 `swapBestExactInput` 全链路统一使用 `feeMode=1`，Exact Output 继续保持 Mode A。 |
+| `archive/completed/2026-06-22-w-routefi-fast-swap-mode.md` | 历史功能，已由 2026-07-11 主计划完整移除 | 仅保留当时的实现记录，不再描述当前能力，也不得作为恢复该提交模型的依据。 |
 | `archive/completed/2026-06-19-w-routefi-onchain-ca-migration.md` | 已执行 | 已移除旧 Java API 询价/签名/代币列表依赖，普通兑换改为 `QuoteEngine` static call 和 `SwapExecutor` 钱包交易；ERC20 allowance 仍按本次所需输入判断，不足时授权 `uint256.max`，并保留现有 `QuoteSource`、交易历史、gas 档位和 EIP-5792 复用路径。 |
 | `archive/completed/2026-06-19-w-route-path-protocol-arrows.md` | 已执行 | 已将 RouteFi / FourMeme / OpenFour / Flap 的 DEX 协议信息从独立“DEX 类型”行整合进“兑换路径”的 SVG 箭头段，每跳只显示浮在箭头左上方的 16px 无底色 DEX 图标；FSTSwap 和 OpenFour 特定 token 图标已接入。 |
 | `archive/completed/2026-06-20-w-native-wrap-unwrap.md` | 已执行 | 已将原生主币与 wrapped native 的直接互转从 RouteFi 中抽离，按链级 `wrappedNative` 配置走 `native-wrap` QuoteSource 和标准 WETH9 `deposit()` / `withdraw(uint256)` 单笔交易；BSC 支持 BNB/WBNB，Ethereum/Base 按配置支持 ETH/WETH，提交按钮固定显示 `Swap`。 |
@@ -60,7 +60,7 @@
 
 | 模块 | 已实现内容 |
 | --- | --- |
-| RouteFi Onchain Swap | 基础 swap 表单、`QuoteEngine` static call 询价、预估未返回且另一侧预估为空或 0 时禁用主交易按钮并显示“正在寻找最优交易路径”、已有非 0 本地估算时保持正常提交流程、询价错误禁用主交易按钮并清空可执行报价、`protocolType` 每跳 DEX 标签解析、兑换路径 SVG 箭头内嵌 DEX 图标展示、`SwapExecutor` calldata 构造、可选“极速模式”下 RouteFi Exact Input 全链路使用 `feeMode=1` 并通过 `swapBestExactInput` 提交、授权/交易、EIP-5792 批量提交、提交后输入复位和余额刷新已实现；旧 RouteFi Java API 代码已移除，最新普通兑换接入标准见 `docs/routefi-onchain-integration.md`，route leg 的 venue 和池详情展示规则见 `docs/routefi-protocol-pool-display.md`。 |
+| RouteFi Onchain Swap | 基础 swap 表单、`QuoteEngine` static call 询价、询价 loading/错误门禁、`protocolType` 每跳 DEX 标签解析、兑换路径图标展示、固定 Route `SwapExecutor` calldata 构造、授权/交易、EIP-5792 批量提交、提交后输入复位和余额刷新已实现；旧 RouteFi Java API 代码已移除，最新普通兑换接入标准见 `docs/routefi-onchain-integration.md`，route leg 的 venue 和池详情展示规则见 `docs/routefi-protocol-pool-display.md`。 |
 | LVSwap/Transit 体验 | 本地估算、输入后不清空旧值、交易明细、价格影响、滑点设置、默认交易速度设置、移动端适配。 |
 | App Shell | Header、移动端导航、语言切换、主题切换、钱包详情弹层。 |
 | 选择代币 | Pancake 风格弹层、常用代币、导入代币、管理代币、自定义代币、复制地址、移动端底部弹层。 |
