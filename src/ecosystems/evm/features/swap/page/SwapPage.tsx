@@ -521,15 +521,6 @@ export function SwapPage(props: SwapPageProps) {
     storeAutoSlippageEnabled(enabled);
   }
 
-  function updateFastSwapEnabled(enabled: boolean): void {
-    fastSwapSettings.onFastSwapChange(enabled);
-    // 切换执行模式后现有 calldata 已不可信，必须重新构造 final quote。
-    setFinalQuote(undefined);
-    if (quoteResult?.sourceId === 'routefi' && (status === 'approveReady' || status === 'readyToSwap')) {
-      setStatus('previewReady');
-    }
-  }
-
   function clearQuoteBlockingMessage(): void {
     setQuoteBlockingMessage('');
   }
@@ -1037,14 +1028,12 @@ export function SwapPage(props: SwapPageProps) {
           gasSavingEnabled={batchSettings.gasSavingEnabled}
           gasSavingDisabled={batchSettings.gasSavingDisabled}
           gasSavingUnsupported={batchSettings.gasSavingDisabled && !batchSettings.gasSavingChecking}
-          fastSwapEnabled={fastSwapSettings.fastSwapEnabled}
           onClose={() => setSettingsOpen(false)}
           onThemeChange={props.onThemeChange ?? (() => undefined)}
           onSlippage={updateManualSlippageBps}
           onAutoSlippageChange={updateAutoSlippageEnabled}
           onGasSpeedChange={gasSettings.onGasSpeedChange}
           onGasSavingChange={batchSettings.onGasSavingChange}
-          onFastSwapChange={updateFastSwapEnabled}
         />
       ) : null}
       {SwapChartDialog ? (

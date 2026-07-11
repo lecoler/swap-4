@@ -879,8 +879,7 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .theme-setting,
-.gas-saving-setting,
-.fast-swap-setting {
+.gas-saving-setting {
   align-items: center;
   display: flex;
   gap: 16px;
@@ -1108,8 +1107,7 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .gas-speed-title,
-.gas-saving-title,
-.fast-swap-title {
+.gas-saving-title {
   align-items: center;
   display: inline-flex;
   flex-wrap: wrap;

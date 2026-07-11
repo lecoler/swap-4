@@ -1525,67 +1525,6 @@ describe('SwapPage quote timing', () => {
     );
   });
 
-  it('passes fast swap mode to RouteFi final quote after enabling it in settings', async () => {
-    const fetcher = createFetchMock();
-    vi.stubGlobal('fetch', fetcher);
-    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
-    await flushEffects();
-
-    fireEvent.click(screen.getByRole('button', { name: '设置' }));
-    const fastSwapSwitch = await screen.findByRole('switch', { name: '极速模式' });
-    fireEvent.click(fastSwapSwitch);
-    fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
-
-    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await advanceTimersAndFlush(200);
-    await advanceTimersAndFlush(200);
-
-    fireEvent.click(screen.getByRole('button', { name: '交易' }));
-    await flushEffects();
-
-    await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledWith(
-      expect.objectContaining({
-        executionMode: 'fast-swap',
-      }),
-    ));
-  });
-
-  it('rebuilds the proactive RouteFi final quote after fast swap mode changes', async () => {
-    const approvalFinalQuote: FinalQuote = {
-      finalQuoteId: 'fq_approval_1',
-      needApprove: true,
-      approveTx: {
-        to: '0x2222222222222222222222222222222222222222',
-        data: '0x1234',
-      },
-      swapTx: {
-        to: '0x3333333333333333333333333333333333333333',
-        data: '0x5678',
-      },
-    };
-    mockRouteFiFinalQuote(approvalFinalQuote);
-    const fetcher = createFetchMock();
-    vi.stubGlobal('fetch', fetcher);
-    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
-    await flushEffects();
-
-    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await advanceTimersAndFlush(200);
-    await advanceSwapRefreshTick();
-    await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledOnce());
-    expect(buildRouteFiOnchainFinalQuote).toHaveBeenLastCalledWith(expect.objectContaining({ executionMode: 'fixed-route' }));
-    fireEvent.click(screen.getByRole('button', { name: '设置' }));
-    fireEvent.click(await screen.findByRole('switch', { name: '极速模式' }));
-    fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
-
-    await advanceSwapRefreshTick();
-    await advanceSwapRefreshTick();
-    expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledTimes(2);
-    expect(buildRouteFiOnchainFinalQuote).toHaveBeenLastCalledWith(expect.objectContaining({ executionMode: 'fast-swap' }));
-    expect(submitApproveTx).not.toHaveBeenCalled();
-    expect(submitSwapTx).not.toHaveBeenCalled();
-  });
-
   it('refreshes balances and clears inputs after a submitted swap transaction', async () => {
     let resolveReceipt: (() => void) | undefined;
     vi.mocked(waitForSubmittedTxReceipt).mockImplementation(

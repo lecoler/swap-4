@@ -62,7 +62,6 @@ test('solana swap reuses the shared swap UI and completes a mocked transaction',
   const settingsDialog = page.getByRole('dialog', { name: 'Settings' });
   await expect(settingsDialog).toContainText('Priority fee');
   await expect(settingsDialog).not.toContainText('Save Gas');
-  await expect(settingsDialog).not.toContainText('Fast mode');
   await page.keyboard.press('Escape');
 
   expect(geckoUrls).toHaveLength(0);

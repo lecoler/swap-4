@@ -14,14 +14,12 @@ interface SwapSettingsDialogProps {
   gasSavingEnabled?: boolean;
   gasSavingDisabled?: boolean;
   gasSavingUnsupported?: boolean;
-  fastSwapEnabled?: boolean;
   autoSlippageEnabled?: boolean;
   onClose: () => void;
   onThemeChange: (mode: ThemeMode) => void;
   onSlippage: (bps: number) => void;
   onGasSpeedChange: (key: GasSpeedKey) => void;
   onGasSavingChange?: (enabled: boolean) => void;
-  onFastSwapChange?: (enabled: boolean) => void;
   onAutoSlippageChange?: (enabled: boolean) => void;
 }
 
@@ -53,14 +51,6 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
               disabled: props.gasSavingDisabled,
               unsupported: props.gasSavingUnsupported,
               onChange: props.onGasSavingChange,
-            }
-          : undefined
-      }
-      fastModeSetting={
-        props.onFastSwapChange
-          ? {
-              enabled: props.fastSwapEnabled,
-              onChange: props.onFastSwapChange,
             }
           : undefined
       }

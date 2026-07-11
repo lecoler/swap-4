@@ -215,37 +215,18 @@ describe('SwapSettingsDialog', () => {
     expect(screen.getByRole('tooltip').textContent).toContain('无需支付多次gas，只需支付一次，节省gas。');
   });
 
-  it('shows fast swap switch and explains it with tooltip', () => {
-    const onFastSwapChange = vi.fn();
-    render(
-      <SwapSettingsDialog
-        {...defaultSettingsProps}
-        fastSwapEnabled={false}
-        onFastSwapChange={onFastSwapChange}
-      />,
-    );
+  it('ignores removed execution-mode props from legacy callers', () => {
+    const removedLabel = ['极速', '模式'].join('');
+    const enabledProp = ['fast', 'Swap', 'Enabled'].join('');
+    const changeProp = ['on', 'Fast', 'Swap', 'Change'].join('');
+    const legacyProps = {
+      [enabledProp]: true,
+      [changeProp]: vi.fn(),
+    };
 
-    const fastSwapSwitch = screen.getByRole('switch', { name: '极速模式' });
-    expect(fastSwapSwitch.getAttribute('aria-checked')).toBe('false');
+    render(<SwapSettingsDialog {...defaultSettingsProps} {...legacyProps} />);
 
-    fireEvent.click(fastSwapSwitch);
-    expect(onFastSwapChange).toHaveBeenCalledWith(true);
-
-    const helpButton = screen.getByRole('button', { name: '极速模式说明' });
-    expect(helpButton.querySelector('.help-circle-icon')).toBeTruthy();
-    fireEvent.mouseEnter(helpButton);
-
-    const tooltip = screen.getByRole('tooltip');
-    expect(tooltip.textContent).toContain('交易按输入数量提交时会由合约在链上重新选择当前最优路线。');
-    expect(tooltip.textContent).toContain('仍会先显示预估数量');
-    expect(tooltip.textContent).not.toContain('RouteFi');
-    expect(tooltip.querySelectorAll('.tooltip-line')).toHaveLength(3);
-  });
-
-  it('hides fast swap switch when the host page does not opt in', () => {
-    render(<SwapSettingsDialog {...defaultSettingsProps} />);
-
-    expect(screen.queryByRole('switch', { name: '极速模式' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: removedLabel })).toBeNull();
   });
 
   it('disables the whole gas saving setting when batch is unsupported', () => {

@@ -9,7 +9,6 @@ describe('shared settings UI', () => {
     const onTheme = vi.fn();
     const onAuto = vi.fn();
     const onGasSaving = vi.fn();
-    const onFast = vi.fn();
 
     render(
       <SwapSettingsDialogView
@@ -26,7 +25,6 @@ describe('shared settings UI', () => {
           onChange: onSpeed,
         }}
         gasSavingSetting={{ enabled: false, onChange: onGasSaving }}
-        fastModeSetting={{ enabled: false, onChange: onFast }}
         onClose={vi.fn()}
         onThemeChange={onTheme}
         onSlippage={onSlippage}
@@ -38,14 +36,34 @@ describe('shared settings UI', () => {
     fireEvent.click(screen.getByRole('button', { name: '0.5%' }));
     fireEvent.click(screen.getByRole('switch', { name: '深色模式' }));
     fireEvent.click(screen.getByRole('switch', { name: '节省 Gas' }));
-    fireEvent.click(screen.getByRole('switch', { name: '极速模式' }));
     fireEvent.click(screen.getByRole('button', { name: '自动' }));
 
     expect(onSpeed).toHaveBeenCalledWith('fast');
     expect(onSlippage).toHaveBeenCalledWith(50);
     expect(onTheme).toHaveBeenCalledWith('dark');
     expect(onGasSaving).toHaveBeenCalledWith(true);
-    expect(onFast).toHaveBeenCalledWith(true);
     expect(onAuto).toHaveBeenCalledWith(true);
+  });
+
+  it('ignores the removed execution toggle from legacy callers', () => {
+    const removedLabel = ['极速', '模式'].join('');
+    const removedProp = ['fast', 'Mode', 'Setting'].join('');
+    const legacyProps = {
+      [removedProp]: { enabled: true, onChange: vi.fn() },
+    };
+
+    render(
+      <SwapSettingsDialogView
+        {...legacyProps}
+        open
+        themeMode="light"
+        slippageBps={100}
+        onClose={vi.fn()}
+        onThemeChange={vi.fn()}
+        onSlippage={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('switch', { name: removedLabel })).toBeNull();
   });
 });

@@ -37,7 +37,6 @@ interface SwapSettingsDialogViewProps {
   autoSlippageEnabled?: boolean;
   speedSetting?: SwapSettingsSpeedView;
   gasSavingSetting?: SwapSettingsToggleView;
-  fastModeSetting?: SwapSettingsToggleView;
   onClose: () => void;
   onThemeChange: (mode: ThemeMode) => void;
   onSlippage: (bps: number) => void;
@@ -79,7 +78,6 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
   const maxExceeded = customPercent !== undefined && customPercent > maxSlippagePercent;
   const highRisk = !maxExceeded && props.slippageBps > HIGH_RISK_SLIPPAGE_BPS;
   const gasSavingChecked = Boolean(props.gasSavingSetting?.enabled && !props.gasSavingSetting.disabled);
-  const fastModeChecked = Boolean(props.fastModeSetting?.enabled);
 
   useEffect(() => {
     if (autoSlippageChecked) {
@@ -250,34 +248,6 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
               if (props.gasSavingSetting?.disabled) return;
               props.gasSavingSetting?.onChange?.(!gasSavingChecked);
             }}
-          >
-            <span class="setting-switch-thumb" aria-hidden="true" />
-          </button>
-        </div>
-      ) : null}
-      {props.fastModeSetting ? (
-        <div class="fast-swap-setting">
-          <div class="setting-copy">
-            <h3 class="fast-swap-title">
-              <span>{t('Fast mode')}</span>
-              <Tooltip
-                className="fast-swap-help"
-                label={t('Fast mode info')}
-                content={t(
-                  'When enabled, swaps by input amount let the contract reselect the current best route on-chain. The page still shows an estimated amount and route first, but the executed route may differ and gas may be slightly higher. Swaps by output amount do not use fast mode yet.',
-                )}
-              >
-                <HelpCircleIcon />
-              </Tooltip>
-            </h3>
-          </div>
-          <button
-            class={`setting-switch${fastModeChecked ? ' active' : ''}`}
-            type="button"
-            role="switch"
-            aria-checked={fastModeChecked}
-            aria-label={t('Fast mode')}
-            onClick={() => props.fastModeSetting?.onChange?.(!fastModeChecked)}
           >
             <span class="setting-switch-thumb" aria-hidden="true" />
           </button>
