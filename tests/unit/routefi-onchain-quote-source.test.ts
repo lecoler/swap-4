@@ -146,10 +146,10 @@ describe('RouteFiOnchainQuoteSource', () => {
     });
   });
 
-  it('uses output fee mode when a fast exact-input quote requests it explicitly', async () => {
+  it('uses output fee mode when an exact-input quote requests it explicitly', async () => {
     const { publicClient, source } = sourceWithQuote();
 
-    const result = await source.quote(context({ feeMode: 'FROM_OUTPUT' }), { requestKey: 'k-fast' });
+    const result = await source.quote(context({ feeMode: 'FROM_OUTPUT' }), { requestKey: 'k-output-fee' });
 
     expect(publicClient.simulateContract).toHaveBeenCalledWith(
       expect.objectContaining({

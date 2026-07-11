@@ -19,6 +19,5 @@ test('slow preview keeps loading feedback and only applies the latest input', as
 
   await expect(page.getByLabel('接收')).toHaveValue('9.9792');
   await expect(page.getByText('Preview quote is not signed')).toHaveCount(0);
-  await expect(page.getByText('Fast route mode returned early')).toHaveCount(0);
   await expect(page.getByText('Desired-output preview uses exact-input execution')).toHaveCount(0);
 });
