@@ -13,7 +13,7 @@ import { createHandlerPublicClient } from '../../src/ecosystems/evm/domains/hand
 describe('handler config', () => {
   it('keeps the deployed BSC Handler address checksummed and complete', () => {
     expect(BSC_HANDLER_CHAIN_ID).toBe(56);
-    expect(BSC_HANDLER_ADDRESS).toBe('0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042');
+    expect(BSC_HANDLER_ADDRESS).toBe('0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3');
     expect(BSC_HANDLER_ADDRESS).toHaveLength(42);
     expect(getAddress(BSC_HANDLER_ADDRESS)).toBe(BSC_HANDLER_ADDRESS);
   });

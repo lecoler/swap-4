@@ -33,7 +33,7 @@
 | --- | --- | --- |
 | `QuoteEngine` | `0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0` | 询价，只能用 static call |
 | `SwapExecutor` | `0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564` | 用户钱包提交 swap |
-| `Handler` | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` | RouteFi V1 Pure Onchain 同步部署的 BSC Handler |
+| `Handler` | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` | 已通过部署门禁的 BSC 修复版双入口 Handler |
 
 前端不要硬编码或暴露 Registry、Adapter、QuoteModule、owner、keeper 或私钥。读取型 RPC 的普通 HTTP/WSS URL 节点和 NodeReal key 统一在 `src/config/node.ts` 按 `chainId` 管理；每个 NodeReal key 单独声明支持的 `http` / `wss` transport，其中 `http` 表示 HTTPS JSON-RPC endpoint，钱包交易仍走用户钱包 provider。
 

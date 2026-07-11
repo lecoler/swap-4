@@ -17,14 +17,26 @@
 
 ## BSC 主网部署记录
 
-下表地址是当前前端仍在使用的旧 ABI Handler。2026-07-11 部署的新 ABI 候选地址在部署后验证中发现原生 BNB 报价 Route 使用 WBNB 边界，而候选合约按 `ZERO_ADDRESS` 严格比较边界，导致双测税入口无法通过；该候选地址已拒绝激活，前端继续保留旧地址。当前源码已修复 BNB/WBNB Route 边界归一化，必须重新部署并通过同一门禁后才能切换前端。
+当前前端使用下列修复版 Handler。地址、部署交易、owner、预充值余额、可执行 runtime、internal/routed 测税、owner-only 提款 `eth_call` 和 RouteFi 价格读取均已通过 BSC 主网只读门禁。
+
+| 项目 | 值 |
+| --- | --- |
+| Handler 地址 | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` |
+| Owner | `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1` |
+| 部署交易 | `0x12a28829c4238d2b7bb6c176aa99ba7d65d39e70461021ee2541d3bea8a8ae7a`，BSC block `109387009`，receipt success |
+| 充值交易 | `0x0502a788899b7549d04d1b5ea55992a4f7c6bef97da2106e8abaeaa6e7031654`，BSC block `109388541`，成功转入 `0.002 BNB` |
+| Runtime | `17031` bytes；链上 hash `0xd7c4d80c5472f657b08f7f0efb5e513833fe6029e197492f7cbdb4b950830da9`；去除 Solidity metadata 后与当前源码 `0.8.34 + viaIR + runs=200` 编译并填入 owner immutable 的可执行 runtime 完全一致 |
+| 验证时间 | `2026-07-11` |
+| 验证结果 | internal/routed 买卖阶段均成功；非 owner 提款返回 `Unauthorized`；owner 提款 `eth_call` 成功且链上余额保持 `0.002 BNB`；RouteFi USD X18 价格读取非 0 |
+| 前端状态 | 已激活，`BSC_HANDLER_ADDRESS` 与双入口 ABI 原子切换 |
+
+### 历史旧 ABI 部署
 
 | 项目 | 值 |
 | --- | --- |
 | Handler 地址 | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` |
 | 验证时间 | `2026-07-08` |
-| 验证结果 | 地址 EIP-55 checksum 匹配，BSC runtime 非空且为 `14464` bytes；`validate-routefi-price-handler.mjs` 使用该地址可读到非 0 RouteFi USD X18 参考价 |
-| 验证时余额 | `0.002 BNB` |
+| 历史状态 | 旧 ABI，已由修复版 Handler 替换 |
 
 ### 2026-07-11 未激活候选部署
 
@@ -52,7 +64,7 @@
 | Flap | `0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0` |
 | 预充值测税样本额 | `0.001 BNB`（当前前端使用合约预充值余额路径） |
 
-当前前端仍使用旧 Handler。修复源码重新部署并完成只读验证后，必须在同一次前端发布中原子更新 Handler 地址和双入口 ABI；旧地址与新 tuple ABI 不得混用。
+当前前端地址与双入口 tuple ABI 已原子切换到修复版 Handler；旧地址与新 ABI 不得混用。
 
 ## 编译和验证
 
@@ -123,7 +135,7 @@ BNB 样本资金来源：
 - `validate-handler-tax-routes-and-withdraw.mjs` 的 ABI、BNB/WBNB Route 边界、内部询价、调用方 Route、transfer 后实际卖出余额、无效 Route、owner 权限、全额提款、零余额和接收方拒收 EVM 向量全部通过。
 - 验证脚本额外通过 BSC state override 直接执行当前编译 runtime，并连接真实 QuoteEngine / SwapExecutor 验证 internal 与 routed 买卖阶段；deployed 验证不再人为设置 `30,000,000` gas 上限，避免复杂 QuoteEngine 路线被验证脚本误判失败。
 - `validate-routefi-price-handler.mjs` 使用 BSC 主网真实 QuoteEngine、oracle 和池状态通过，本轮 RouteFi spot 与 GeckoTerminal 样本偏差 `20 bps`；该偏差是运行时市场快照，不作为固定断言。
-- 修复后的新 Handler 地址和前端 ABI 接入仍待重新部署完成后处理。
+- 修复版 Handler `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` 已完成 deployed internal/routed 测税、owner/提款 `eth_call`、价格读取与前端 ABI 原子切换；验证期间未广播提款或测税交易。
 
 2026-07-08 使用 RouteFi V1 Pure Onchain 新地址对当前源码和 BSC 主网 Handler `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` 做过本地编译、BSC `eth_call` / state override 和已部署地址验证：
 
