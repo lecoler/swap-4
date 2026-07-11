@@ -8,6 +8,7 @@ export type DevEventScope =
   | 'handler-tax'
   | 'handler-price'
   | 'quote'
+  | 'routefi-submit'
   | 'allowance'
   | 'balance'
   | 'wallet';

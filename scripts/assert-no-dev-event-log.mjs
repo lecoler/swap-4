@@ -18,6 +18,7 @@ const forbidden = [
   'aggregate3Value:start',
   'aggregate3Value:end',
   'aggregate3Value:error',
+  'estimate-gas:error',
   'task:register',
   'task:run:start',
   'task:run:end',

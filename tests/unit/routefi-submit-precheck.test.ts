@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import {
   assertRouteFiInputFunding,
@@ -49,6 +49,10 @@ function fakeClient(input: {
 }
 
 describe('RouteFi submit precheck', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('reads fresh ERC20 balance and allowance before swap simulation', async () => {
     const { client, order } = fakeClient();
     await prepareRouteFiTransaction({
@@ -160,5 +164,57 @@ describe('RouteFi submit precheck', () => {
   it('does not return a sendable payload after estimateGas failure', async () => {
     const { client } = fakeClient({ estimateError: new Error('cannot estimate') });
     await expect(prepareRouteFiTransaction({ client, account, tx })).rejects.toMatchObject({ stage: 'estimate-gas' });
+  });
+
+  it('logs structured estimateGas failure details without raw RPC data', async () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    const rpcCause = Object.assign(new Error('intrinsic gas too low: gas 21000, minimum needed 22772'), {
+      name: 'RpcRequestError',
+      code: -32000,
+      details: 'execution reverted: intrinsic gas too low',
+      data: '0xdeadbeef',
+    });
+    const estimateError = Object.assign(new Error('Gas estimation failed'), {
+      name: 'EstimateGasExecutionError',
+      shortMessage: 'Gas estimation failed.',
+      details: 'intrinsic gas too low: gas 21000, minimum needed 22772',
+      cause: rpcCause,
+      data: '0xfeedface',
+    });
+    const { client } = fakeClient({ estimateError });
+
+    await expect(prepareRouteFiTransaction({
+      client,
+      account,
+      tx,
+      gasOverrides: { gasPrice: '50000000' },
+    })).rejects.toMatchObject({ stage: 'estimate-gas' });
+
+    expect(debug).toHaveBeenCalledWith(
+      '[w-debug:routefi-submit]',
+      'estimate-gas:error',
+      {
+        method: 'eth_estimateGas',
+        account,
+        to: tx.to,
+        selector: tx.data,
+        valueWei: '10',
+        gasPriceWei: '50000000',
+        error: {
+          name: 'EstimateGasExecutionError',
+          message: 'Gas estimation failed',
+          shortMessage: 'Gas estimation failed.',
+          details: 'intrinsic gas too low: gas 21000, minimum needed 22772',
+          cause: {
+            name: 'RpcRequestError',
+            message: 'intrinsic gas too low: gas 21000, minimum needed 22772',
+            details: 'execution reverted: intrinsic gas too low',
+            code: -32000,
+          },
+        },
+      },
+    );
+    expect(JSON.stringify(debug.mock.calls)).not.toContain('0xdeadbeef');
+    expect(JSON.stringify(debug.mock.calls)).not.toContain('0xfeedface');
   });
 });

@@ -136,7 +136,7 @@ Mode B 不传 route，交易里由 `SwapExecutor` 调 `QuoteEngine.quoteBest...`
 
 当前前端通过设置弹层“极速模式”控制 Mode B。开启后仅 RouteFi exact input 使用 `swapBestExactInput`；exact output 仍使用 `swapExactOutputWithRoute`，避免不同协议 exact output 支持不一致。
 
-极速模式不会跳过询价。前端仍必须以 `feeMode=1` 调用 `QuoteEngine.quoteBestExactInput.staticCall` 获取预估数量和预估路径，并把同一 feeMode 传入最终交易；最终 `userMinOut` 不使用界面 0.8% 偏移值，普通 venue 沿用 fresh quote 边界，正式 `FST_SWAP` venue 则应用仅提交时可见的额外 1000 bps。极速模式 Exact Input 提交前先执行不带 gas/fee 字段的 `eth_call`，再使用设置弹层当前 Gas 档位的冻结 `gasPrice` 对同一 payload 执行 `eth_estimateGas`，最终发送真实 estimate 的 120% gasLimit；估算失败不得发送。
+极速模式不会跳过询价。前端仍必须以 `feeMode=1` 调用 `QuoteEngine.quoteBestExactInput.staticCall` 获取预估数量和预估路径，并把同一 feeMode 传入最终交易；最终 `userMinOut` 不使用界面 0.8% 偏移值，普通 venue 沿用 fresh quote 边界，正式 `FST_SWAP` venue 则应用仅提交时可见的额外 1000 bps。极速模式 Exact Input 提交前先执行不带 gas/fee 字段的 `eth_call`，再使用设置弹层当前 Gas 档位的冻结 `gasPrice` 对同一 payload 执行 `eth_estimateGas`，最终发送真实 estimate 的 120% gasLimit；估算失败不得发送。开发环境会通过全局 `routefi-submit` dev event 输出 method、目标、selector、value、gasPrice 以及筛选后的 Error/cause 链，明确排除 raw calldata、RPC request body、signed tx 和 error `data`；该调用点由 `__DEV_EVENT_LOG__` 编译期分支保护，生产构建必须通过 `check:prod-logs` 确认剔除。
 
 ## 提交前门禁与状态跟踪
 

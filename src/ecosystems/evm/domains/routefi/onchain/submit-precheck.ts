@@ -2,6 +2,7 @@ import { erc20Abi } from 'viem';
 import { ZERO_ADDRESS } from '../../../config/chains';
 import type { GasSpeedOverrides } from '../../wallet/gas-overrides';
 import type { Token, TxPayload } from '../types';
+import { logDevEvent } from '../../../../../shared/debug/dev-event-log';
 import { bufferRouteFiGasLimit } from './submit-policy';
 
 export type RouteFiSubmitPrecheckStage =
@@ -89,6 +90,20 @@ function stripGasFields(tx: TxPayload): TxPayload {
   return base;
 }
 
+function summarizeDevError(error: unknown, depth = 0): Record<string, unknown> {
+  const value = error && typeof error === 'object' ? error as Record<string, unknown> : undefined;
+  const summary: Record<string, unknown> = {
+    name: typeof value?.name === 'string' ? value.name : error instanceof Error ? error.name : typeof error,
+    message: error instanceof Error ? error.message : typeof error === 'string' ? error : String(error),
+  };
+  for (const field of ['shortMessage', 'details', 'reason'] as const) {
+    if (typeof value?.[field] === 'string') summary[field] = value[field];
+  }
+  if (typeof value?.code === 'string' || typeof value?.code === 'number') summary.code = value.code;
+  if (depth < 2 && value?.cause !== undefined) summary.cause = summarizeDevError(value.cause, depth + 1);
+  return summary;
+}
+
 export async function assertRouteFiInputFunding(input: AssertRouteFiInputFundingInput): Promise<void> {
   if (isNativeToken(input.token)) {
     try {
@@ -172,6 +187,17 @@ export async function prepareRouteFiTransaction(input: PrepareRouteFiTransaction
   try {
     estimatedGas = await input.client.estimateGas({ ...executionPayload, gasPrice });
   } catch (error) {
+    if (__DEV_EVENT_LOG__) {
+      logDevEvent('routefi-submit', 'estimate-gas:error', () => ({
+        method: 'eth_estimateGas',
+        account: input.account,
+        to: input.tx.to,
+        selector: input.tx.data.slice(0, 10),
+        valueWei: value.toString(),
+        gasPriceWei: gasPrice.toString(),
+        error: summarizeDevError(error),
+      }));
+    }
     throw new RouteFiSubmitPrecheckError('estimate-gas', 'ROUTEFI_ESTIMATE_GAS_FAILED', error);
   }
   const gas = bufferRouteFiGasLimit(estimatedGas);
