@@ -18,7 +18,7 @@
 | 后端角色 | 不在本项目范围内；当前项目仅负责前端和 Handler 合约，普通兑换由前端直连链上合约完成 |
 | 旧 API | `/v1/quote`、`/v1/swap-preview`、`/v1/signed-quote`、`/v1/signed-multihop-quote` 全部弃用 |
 
-当前 `contracts/Handler.sol` 已完成普通固定路线双测税入口升级；前端源码已接入新 ABI，但生产地址仍需通过部署门禁后原子切换，不能把下表旧地址与新 ABI 混用。
+当前 `contracts/Handler.sol` 已完成普通固定路线双测税入口升级，并修复 QuoteEngine 原生 BNB Route 使用 WBNB 首尾边界时的校验兼容；前端源码已接入新 ABI，但修复版生产地址仍需通过重新部署门禁后原子切换，不能把下表旧地址或已拒绝候选与新 ABI 混用。
 
 ## BSC 硬编码配置
 
@@ -32,7 +32,7 @@
 | BNB sentinel | `0x0000000000000000000000000000000000000000` |
 | QuoteEngine | `0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0` |
 | SwapExecutor | `0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564` |
-| Handler | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042`（旧 ABI；新版本待部署门禁） |
+| Handler | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042`（旧 ABI；首个新 ABI 候选 `0x1D3c328689298bdbFF6EA8DC6c9759b3906f6e10` 因 BNB/WBNB Route 边界问题未激活，修复版待重新部署） |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | USDT | `0x55d398326f99059fF775485246999027B3197955` |
 | USDC | `0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d` |
@@ -138,7 +138,7 @@ RouteFi 普通交易使用以下专用门禁，不改变 native-wrap、FourMeme�
 
 `contracts/Handler.sol` 不参与上述提交门禁、gas 或 EIP-5792 编排；Uniswap V2/V3 venue 继续复用现有 `protocolType=0/1` 读取能力。新版 Handler 只调整测税路径和 BNB 提取能力，不改变 RouteFi 用户交易。
 
-Handler 测税固定使用普通路线：买入参数 `feeMode=0`，卖出参数 `feeMode=1`。前端在 selection init 中批量准备买入 Route，再以买入报价的 `amountOut` 批量准备卖出 Route；两条 Route 均完整时调用 `simulateTokenTaxesWithRoutes`，否则调用 `simulateTokenTaxes` 由 Handler 内部询价。调用方 Route 模式开始执行后若某阶段失败，不改走内部询价重试。Handler 卖出前始终读取实际 token 余额，并对调用方指定卖出 Route 重新询价。前端只在 `TaxSimulationResult.statusBits` 含对应成功位时计算该阶段税率，失败阶段显示 `--` 且不参与自动滑点。
+Handler 测税固定使用普通路线：买入参数 `feeMode=0`，卖出参数 `feeMode=1`。前端在 selection init 中批量准备买入 Route，再以买入报价的 `amountOut` 批量准备卖出 Route；两条 Route 均完整时调用 `simulateTokenTaxesWithRoutes`，否则调用 `simulateTokenTaxes` 由 Handler 内部询价。QuoteEngine 对原生 BNB 报价可能返回以 WBNB 开始或结束的 Route，Handler 只在 Route 首尾与 params 比较时把 `ZERO_ADDRESS` 和 WBNB 视作同一资产，相邻 legs 连续性仍严格校验。调用方 Route 模式开始执行后若某阶段失败，不改走内部询价重试。Handler 卖出前始终读取实际 token 余额，并对调用方指定卖出 Route 重新询价。前端只在 `TaxSimulationResult.statusBits` 含对应成功位时计算该阶段税率，失败阶段显示 `--` 且不参与自动滑点。
 
 ## 新开盘池子
 

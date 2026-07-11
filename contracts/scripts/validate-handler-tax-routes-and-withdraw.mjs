@@ -21,6 +21,7 @@ const EXPECTED_HANDLER_OWNER = process.env.EXPECTED_HANDLER_OWNER;
 const DEPLOYED_TEST_TOKEN = process.env.TAX_HANDLER_TOKEN || '0xd5f6ef5deabe61e6d5cdb49bfb6f156f2c1ca715';
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
 const QUOTE_ENGINE = '0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0';
 const SWAP_EXECUTOR = '0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564';
 const TEST_HANDLER = '0xfedcba98765432100123456789abcdef01234567';
@@ -169,6 +170,8 @@ contract MockToken {
 abstract contract MockQuoteBase {
     error WrongQuotePath();
 
+    address private constant WBNB = 0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c;
+
     function _quote(QuoteParams calldata params, bytes32 routeHash)
         internal
         pure
@@ -179,8 +182,8 @@ abstract contract MockQuoteBase {
             protocolType: 0,
             venueKey: keccak256("HANDLER_TEST"),
             adapter: address(1),
-            tokenIn: params.tokenIn,
-            tokenOut: params.tokenOut,
+            tokenIn: params.tokenIn == address(0) ? WBNB : params.tokenIn,
+            tokenOut: params.tokenOut == address(0) ? WBNB : params.tokenOut,
             pool: address(2),
             fee: 0,
             adapterData: "",
@@ -439,7 +442,7 @@ function createBaseTaxRequest(token = MOCK_TOKEN) {
   };
 }
 
-function createRoutedTaxRequest(token = MOCK_TOKEN, buyRoute = createRoute(ZERO_ADDRESS, token), sellRoute = createRoute(token, ZERO_ADDRESS)) {
+function createRoutedTaxRequest(token = MOCK_TOKEN, buyRoute = createRoute(WBNB, token), sellRoute = createRoute(token, WBNB)) {
   return {
     base: createBaseTaxRequest(token),
     buyRoute,
@@ -632,6 +635,62 @@ async function readLiveQuote(client, params) {
   return decodeFunctionResult({ abi: QUOTE_ENGINE_ABI, functionName: 'quoteBestExactInput', data: result.data });
 }
 
+async function validateCompiledRuntimeWithLiveRouteFi(client, compiled, runtimeCode) {
+  const buyParams = {
+    tokenIn: ZERO_ADDRESS,
+    tokenOut: DEPLOYED_TEST_TOKEN,
+    amountIn: SAMPLE_AMOUNT,
+    amountOut: 0n,
+    feeMode: 0,
+  };
+  const buyQuote = await readLiveQuote(client, buyParams);
+  assert(buyQuote.ok && buyQuote.amountOut > 0n && buyQuote.route.legs.length > 0, 'live buy quote unavailable');
+  const sellParams = {
+    tokenIn: DEPLOYED_TEST_TOKEN,
+    tokenOut: ZERO_ADDRESS,
+    amountIn: buyQuote.amountOut,
+    amountOut: 0n,
+    feeMode: 1,
+  };
+  const sellQuote = await readLiveQuote(client, sellParams);
+  assert(sellQuote.ok && sellQuote.route.legs.length > 0, 'live sell quote unavailable');
+
+  const base = {
+    ...createBaseTaxRequest(DEPLOYED_TEST_TOKEN),
+    transferBps: 0n,
+    flags: TAX_SELL,
+  };
+  const stateOverride = [{ address: TEST_HANDLER, code: runtimeCode, balance: parseEther('0.01') }];
+  const internalData = encodeFunctionData({
+    abi: compiled.abi,
+    functionName: 'simulateTokenTaxes',
+    args: [base],
+  });
+  const internalResult = await expectCustomError(
+    client.call({ account: TEST_OWNER, to: TEST_HANDLER, data: internalData, stateOverride }),
+    compiled.abi,
+    'TaxSimulationResult',
+  );
+  const internalBits = Number(internalResult.args[0]);
+  console.log(`live compiled internal tax result: ${internalResult.args.map(String).join(',')}`);
+  assert((internalBits & TAX_BUY) !== 0 && (internalBits & TAX_SELL) !== 0, 'live internal tax stages failed');
+
+  const routedData = encodeFunctionData({
+    abi: compiled.abi,
+    functionName: 'simulateTokenTaxesWithRoutes',
+    args: [{ base, buyRoute: buyQuote.route, sellRoute: sellQuote.route, buyExpectedOut: buyQuote.amountOut }],
+  });
+  const routedResult = await expectCustomError(
+    client.call({ account: TEST_OWNER, to: TEST_HANDLER, data: routedData, stateOverride }),
+    compiled.abi,
+    'TaxSimulationResult',
+  );
+  const routedBits = Number(routedResult.args[0]);
+  console.log(`live compiled routed tax result: ${routedResult.args.map(String).join(',')}`);
+  assert((routedBits & TAX_BUY) !== 0 && (routedBits & TAX_SELL) !== 0, 'live routed tax stages failed');
+  console.log('compiled Handler internal/routed tax against live RouteFi: ok');
+}
+
 async function validateDeployedHandler(client, compiled) {
   assert(EXPECTED_HANDLER_OWNER, 'EXPECTED_HANDLER_OWNER is required with TAX_HANDLER_ADDRESS');
   const code = await client.getBytecode({ address: DEPLOYED_HANDLER });
@@ -661,6 +720,11 @@ async function validateDeployedHandler(client, compiled) {
   };
   const buyQuote = await readLiveQuote(client, buyParams);
   assert(buyQuote.ok && buyQuote.amountOut > 0n && buyQuote.route.legs.length > 0, 'deployed buy quote unavailable');
+  console.log(
+    `deployed buy route: poolHops=${buyQuote.route.poolHopCount}, hash=${buyQuote.route.routeHash}, legs=${buyQuote.route.legs
+      .map((leg) => `${leg.tokenIn}->${leg.tokenOut}:${leg.poolHops}`)
+      .join('|')}`,
+  );
   const sellParams = {
     tokenIn: DEPLOYED_TEST_TOKEN,
     tokenOut: ZERO_ADDRESS,
@@ -670,6 +734,11 @@ async function validateDeployedHandler(client, compiled) {
   };
   const sellQuote = await readLiveQuote(client, sellParams);
   assert(sellQuote.ok && sellQuote.route.legs.length > 0, 'deployed sell quote unavailable');
+  console.log(
+    `deployed sell route: poolHops=${sellQuote.route.poolHopCount}, hash=${sellQuote.route.routeHash}, legs=${sellQuote.route.legs
+      .map((leg) => `${leg.tokenIn}->${leg.tokenOut}:${leg.poolHops}`)
+      .join('|')}`,
+  );
 
   const base = {
     ...createBaseTaxRequest(DEPLOYED_TEST_TOKEN),
@@ -682,11 +751,12 @@ async function validateDeployedHandler(client, compiled) {
     args: [base],
   });
   const internalResult = await expectCustomError(
-    client.call({ account: owner, to: DEPLOYED_HANDLER, data: internalData, gas: 30_000_000n }),
+    client.call({ account: owner, to: DEPLOYED_HANDLER, data: internalData }),
     compiled.abi,
     'TaxSimulationResult',
   );
   const internalBits = Number(internalResult.args[0]);
+  console.log(`deployed internal tax result: ${internalResult.args.map(String).join(',')}`);
   assert((internalBits & TAX_BUY) !== 0 && (internalBits & TAX_SELL) !== 0, 'deployed internal tax stages failed');
 
   const routedData = encodeFunctionData({
@@ -695,11 +765,12 @@ async function validateDeployedHandler(client, compiled) {
     args: [{ base, buyRoute: buyQuote.route, sellRoute: sellQuote.route, buyExpectedOut: buyQuote.amountOut }],
   });
   const routedResult = await expectCustomError(
-    client.call({ account: owner, to: DEPLOYED_HANDLER, data: routedData, gas: 30_000_000n }),
+    client.call({ account: owner, to: DEPLOYED_HANDLER, data: routedData }),
     compiled.abi,
     'TaxSimulationResult',
   );
   const routedBits = Number(routedResult.args[0]);
+  console.log(`deployed routed tax result: ${routedResult.args.map(String).join(',')}`);
   assert((routedBits & TAX_BUY) !== 0 && (routedBits & TAX_SELL) !== 0, 'deployed routed tax stages failed');
   console.log(`deployed Handler tax, owner and withdrawal eth_call: ok (${DEPLOYED_HANDLER})`);
 }
@@ -718,6 +789,7 @@ async function main() {
   await validateInternalTaxRuntime(client, compiled.handler, runtimeCode, compiled.mocks);
   await validateProvidedTaxRuntime(client, compiled.handler, runtimeCode, compiled.mocks);
   await validateInvalidRoutes(client, compiled.handler, runtimeCode);
+  await validateCompiledRuntimeWithLiveRouteFi(client, compiled.handler, runtimeCode);
 }
 
 main().catch((error) => {

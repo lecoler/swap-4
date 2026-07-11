@@ -1,6 +1,6 @@
 # RouteFi 极速模式完整移除与 Handler 普通路线测税升级 Implementation Plan
 
-**执行状态（2026-07-11）：** Task 1–7 已完成并提交；Task 10 的部署前文档、残留扫描和本地全量回归已完成。Task 8–9 等待用户提供新 Handler 地址、部署交易、expected owner 和充值/余额信息，当前分支不可发布，且未修改 `BSC_HANDLER_ADDRESS`。
+**执行状态（2026-07-11）：** Task 1–7 已完成并提交；Task 10 的部署前文档、残留扫描和本地全量回归已完成。首个新 ABI 候选 `0x1D3c328689298bdbFF6EA8DC6c9759b3906f6e10` 已完成 owner、runtime、充值和价格验证，但 deployed 测税暴露 BNB/WBNB Route 边界严格比较问题，因此候选已拒绝激活。当前源码和验证脚本已补充边界归一化及真实 RouteFi state-override 门禁，Task 8–9 等待修复版重新部署；当前分支不可发布，且未修改 `BSC_HANDLER_ADDRESS`。
 
 > **For Claude:** REQUIRED SUB-SKILL: Use `executing-plans` to implement this plan task-by-task.
 
@@ -784,6 +784,7 @@ git commit -m "docs(routefi): record fixed-route Handler upgrade"
 | “隐藏入口”但代码残留 | UI 消失，storage、mode threading、ABI 仍存在 | 删除文件、类型、CSS、翻译、ABI、Handler selector并做 rg 零匹配扫描 |
 | feeMode 延续极速口径 | 当前测税买卖均使用 `feeMode=1` | base→token 固定 0，token→base 固定 1，并复用 `inferOnchainFeeMode` |
 | Route 与 params 不一致 | supplied Route 可指向其他 token 或断裂 legs | 前端预校验 + Handler 强校验；失败前不得外调 swap |
+| 原生 Route 边界误判 | QuoteEngine 的 BNB Route 使用 WBNB 作为首尾边界，而 params 使用 `ZERO_ADDRESS` | Route 首尾校验将 `ZERO_ADDRESS` 与 WBNB 归一化后比较；相邻 leg 连续性仍保持严格比较 |
 | sell quote 偷换路线 | `quoteRouteExactInput` 返回内容被误用于替换 supplied route | 只使用其 expected amount；swap 固定使用原 supplied sell Route |
 | 额外 RPC 进入高频轮询 | sell route 预取可能每 1.5 秒执行 | 只在 selection idle/init 后执行一次 follow-up aggregate3 |
 | 缺 sell Route 永久 loading | ready key 等待所有 route 成功 | follow-up 完成即 ready；单 token 缺失时选择 internal |
@@ -791,6 +792,7 @@ git commit -m "docs(routefi): record fixed-route Handler upgrade"
 | 旧 pending context | 删除 mode 字段后旧记录无法恢复 | parser 容忍额外 JSON 字段，新写入不再带 mode，不留兼容分支 |
 | 提款 owner 错误 | 工厂部署导致 owner 是工厂且无法收款 | 部署门禁验证 owner 与接收能力；提款 recipient 不可由调用者指定 |
 | 合约体积超限 | 双入口和 Route 校验增加 runtime | 验证脚本强制报告并检查 EIP-170 24,576 bytes 上限 |
+| 验证脚本 gas 假阴性 | 给复杂 QuoteEngine 调用人为限制 `30,000,000` gas 会在完成 Route 返回前失败 | deployed/live state-override 验证不传固定 gas，交由 RPC 按调用执行；结果仍只通过 `eth_call` 获取 |
 | 测税真实发送 | payable 方法可能被误当交易调用 | 前端只使用 `eth_call/aggregate3Value`，合约最终统一 revert result |
 | 历史文档误导 | 已完成的极速计划仍显示为当前能力 | 活跃文档清理，plans index 明确标注历史功能已移除 |
 
@@ -802,10 +804,11 @@ git commit -m "docs(routefi): record fixed-route Handler upgrade"
 - [x] Handler 源码不存在 `useFastSwap` 或 `swapBestExactInput`。
 - [x] Handler internal 与 supplied Route 两个入口均通过 EVM state override。
 - [x] supplied sell Route 的 expected out 基于实际买入余额重新计算。
+- [x] Handler 将 Route 边界的原生 `ZERO_ADDRESS` 与 WBNB 视为同一资产，并使用真实 RouteFi state override 回归买卖路径。
 - [x] 前端可在同一 batch 中对不同 token 自动选择 routed/internal。
 - [x] 买入 feeMode=0，卖出 feeMode=1。
 - [x] 失败阶段不会被算成 100% 税，也不会自动换路线掩盖。
 - [x] `withdrawAllBNB` owner-only、全额、固定 recipient、零余额和拒收错误均验证。
-- [ ] 新地址、owner、code、余额和部署交易已记录并验证。
+- [ ] 修复版新地址、owner、code、余额和部署交易已记录并验证（首个候选已验证但因 BNB/WBNB Route 边界问题拒绝激活）。
 - [x] 部署前 `pnpm run check`、本地/state override 合约验证、专项 Playwright、残留扫描与 `git diff --check` 全部通过。
 - [ ] 新地址激活后的 deployed contract 验证和 Control Chrome 钱包 no-tx 验收通过。

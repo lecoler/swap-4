@@ -684,7 +684,10 @@ contract Handler {
         if (legCount == 0 || legCount > MAX_ROUTE_LEGS || route.poolHopCount == 0 || route.routeHash == bytes32(0)) {
             return false;
         }
-        if (route.legs[0].tokenIn != params.tokenIn || route.legs[legCount - 1].tokenOut != params.tokenOut) {
+        if (
+            !_matchesTaxRouteToken(route.legs[0].tokenIn, params.tokenIn)
+                || !_matchesTaxRouteToken(route.legs[legCount - 1].tokenOut, params.tokenOut)
+        ) {
             return false;
         }
 
@@ -694,6 +697,11 @@ contract Handler {
             if (i + 1 < legCount && route.legs[i].tokenOut != route.legs[i + 1].tokenIn) return false;
         }
         return poolHopCount == route.poolHopCount;
+    }
+
+    function _matchesTaxRouteToken(address routeToken, address paramsToken) private pure returns (bool) {
+        if (paramsToken == ZERO_ADDRESS) return routeToken == ZERO_ADDRESS || routeToken == WBNB;
+        return routeToken == paramsToken;
     }
 
     function _detectTokenPoolType(address token) private view returns (int256) {
