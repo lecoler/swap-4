@@ -1,56 +1,75 @@
-# MuskSwap Homepage SEO Baseline Implementation Plan
+# MuskSwap Domain-Neutral Homepage SEO Baseline Implementation Plan
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-**Goal:** 在官网域名确定后，为 MuskSwap 添加简易、稳定、只面向首页的英文 SEO 基础信息。
+**Goal:** 为 MuskSwap 增加不绑定任何域名、可随同一份静态构建产物部署到多个域名的首页英文 SEO 基础信息。
 
-**Architecture:** 只在静态入口和静态公开文件层实现 SEO，不接入 i18n，不为 `/liquidity` 或其他 SPA 子路径单独做 SEO。所有 canonical、Open Graph、Twitter Card、robots 和 sitemap 都指向最终官网根路径，sitemap 只收录 `/`。
+**Architecture:** 只在静态 `index.html` 和 `public/robots.txt` 中加入域名无关信息，不接入 i18n、运行时 SEO 库或 host 检测。保留品牌 title、英文 description 和允许抓取的 robots；不生成 canonical、sitemap、URL 型 Open Graph/Twitter Card 或带 URL 的 JSON-LD，避免同一构建产物在镜像域名上声明错误或互相冲突的绝对 URL。
 
-**Tech Stack:** Vite、Preact、静态 `index.html`、`public/robots.txt`、`public/sitemap.xml`、Vitest。
+**Tech Stack:** Vite、Preact、静态 `index.html`、`public/robots.txt`、Vitest。
 
 ---
 
-## 执行前置条件
+## 0. 2026-07-12 决策与依据
 
-本计划暂缓执行，直到网站正式域名确定。
+### 0.1 已确认部署模型
 
-执行前需要用户提供：
+- 同一份 `dist` 会部署到多个 HTTPS 域名。
+- 不设固定主域名，不要求每个域名单独重新构建。
+- 接受搜索引擎可能把内容相同的多个域名归并，并自行选择其中一个作为 canonical。
+- 当前目标是提供安全、不会写错域名的基础 metadata，而不是保证所有镜像域名分别收录或聚合到指定域名。
 
-- `SITE_URL`：正式 HTTPS 根域名，例如 `https://example.com`，末尾是否带 `/` 由实现统一规范为带 `/`。
-- `og:image`：默认使用 `SITE_URL/logo.png`；如果后续有专门社交分享图，再替换为对应绝对 URL。
+### 0.2 为什么不使用“当前域名 canonical”
 
-固定 SEO 文案：
+- Google 支持相对 canonical，但明确建议使用绝对 URL；`href="/"` 不是本计划采用的长期方案。
+- JavaScript 可以根据 `window.location.origin` 注入 canonical，但 Google 更推荐直接在原始 HTML 中提供清晰 canonical；本项目不为此增加运行时注入逻辑。
+- sitemap 中的 URL 必须是完整绝对 URL，同一份静态 `sitemap.xml` 无法同时代表多个未知 host。
+- Open Graph 的 `og:url` 是对象永久 URL，`og:image` 也要求有效 HTTP(S) URL；未知部署域名时不生成不完整或错误的社交卡片。
+
+参考：
+
+- Google canonical：<https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls>
+- Google sitemap：<https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap>
+- Google JavaScript SEO：<https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics>
+- Open Graph：<https://ogp.me/>
+
+### 0.3 固定文案
 
 - Title：`MuskSwap`
 - Description：`MuskSwap is a multi-chain aggregated swap platform for fast, efficient, and secure crypto token swaps.`
 
-明确不做：
+### 0.4 明确不做
 
-- 不做 SEO 文案国际化。
-- 不做 `/liquidity`、token 详情页或其他子路径 sitemap 收录。
-- 不生成动态 token SEO 页面。
-- 不引入新依赖或运行时 SEO 库。
+- 不等待、读取或硬编码 `SITE_URL`。
+- 不添加 `<link rel="canonical">`，包括相对 canonical。
+- 不创建 `public/sitemap.xml`，也不在 robots 中声明 Sitemap。
+- 不通过 `window.location`、`document.head` 或运行时 hook 注入 SEO URL。
+- 不添加依赖绝对 URL 的 `og:url`、`og:image`、Twitter image 或 JSON-LD `url/logo`。
+- 不做 SEO 文案国际化、token SEO、交易对 SEO或 `/liquidity` 等 SPA 子路由 SEO。
+- 不引入新依赖、SSR、预渲染、后端或边缘函数。
 
-### Task 1: Add Homepage SEO Metadata
+---
+
+### Task 1: Add Domain-Neutral Homepage Metadata
 
 **Files:**
+
 - Modify: `index.html`
-- Test: `tests/unit/seo-metadata.test.ts`
+- Create: `tests/unit/seo-metadata.test.ts`
 
 **Step 1: Write the failing test**
 
-新增 `tests/unit/seo-metadata.test.ts`，读取根目录 `index.html`，断言首页 SEO 标签完整。
+新增 `tests/unit/seo-metadata.test.ts`，读取根目录 `index.html`，固定品牌 metadata，并把“不写域名”作为回归边界。
 
 ```ts
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const siteUrl = 'https://<confirmed-domain>/';
 const description =
   'MuskSwap is a multi-chain aggregated swap platform for fast, efficient, and secure crypto token swaps.';
 
-describe('homepage SEO metadata', () => {
+describe('domain-neutral homepage SEO metadata', () => {
   const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
 
   it('uses the MuskSwap brand title and English description', () => {
@@ -58,247 +77,217 @@ describe('homepage SEO metadata', () => {
     expect(html).toContain(`<meta name="description" content="${description}" />`);
   });
 
-  it('canonicalizes every SPA route to the homepage', () => {
-    expect(html).toContain(`<link rel="canonical" href="${siteUrl}" />`);
-  });
-
-  it('defines homepage social preview metadata', () => {
-    expect(html).toContain('<meta property="og:title" content="MuskSwap" />');
-    expect(html).toContain(`<meta property="og:description" content="${description}" />`);
-    expect(html).toContain('<meta property="og:type" content="website" />');
-    expect(html).toContain(`<meta property="og:url" content="${siteUrl}" />`);
-    expect(html).toContain(`<meta property="og:image" content="${siteUrl}logo.png" />`);
-    expect(html).toContain('<meta name="twitter:card" content="summary_large_image" />');
+  it('does not bind the shared build to a deployment host', () => {
+    expect(html).not.toMatch(/<link[^>]+rel=["']canonical["']/i);
+    expect(html).not.toContain('property="og:url"');
+    expect(html).not.toContain('property="og:image"');
+    expect(html).not.toContain('name="twitter:image"');
+    expect(html).not.toContain('type="application/ld+json"');
   });
 });
 ```
 
-**Step 2: Run test to verify it fails**
+**Step 2: Run the test and verify the expected failure**
 
-Run: `pnpm run test:unit -- tests/unit/seo-metadata.test.ts`
+Run:
 
-Expected: FAIL because `description`、`canonical`、Open Graph 和 Twitter Card 尚未写入 `index.html`。
+```powershell
+pnpm exec vitest run tests/unit/seo-metadata.test.ts
+```
 
-**Step 3: Write minimal implementation**
+Expected: FAIL because `meta[name="description"]` is missing; the domain-neutral absence assertions already pass.
 
-在 `index.html` 的 `<head>` 中保留现有 favicon 和 title，补充以下标签。把 `<confirmed-domain>` 替换为用户确认后的正式域名。
+**Step 3: Add the minimal metadata**
+
+在 `index.html` 的 `<head>` 中保留现有 viewport、theme color、favicon 和 title，只新增 description：
 
 ```html
 <meta
   name="description"
   content="MuskSwap is a multi-chain aggregated swap platform for fast, efficient, and secure crypto token swaps."
 />
-<link rel="canonical" href="https://<confirmed-domain>/" />
-<meta property="og:title" content="MuskSwap" />
-<meta
-  property="og:description"
-  content="MuskSwap is a multi-chain aggregated swap platform for fast, efficient, and secure crypto token swaps."
-/>
-<meta property="og:type" content="website" />
-<meta property="og:url" content="https://<confirmed-domain>/" />
-<meta property="og:image" content="https://<confirmed-domain>/logo.png" />
-<meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="MuskSwap" />
-<meta
-  name="twitter:description"
-  content="MuskSwap is a multi-chain aggregated swap platform for fast, efficient, and secure crypto token swaps."
-/>
-<meta name="twitter:image" content="https://<confirmed-domain>/logo.png" />
 ```
 
-**Step 4: Run test to verify it passes**
+不要顺便添加 canonical、Open Graph、Twitter Card、JSON-LD、域名常量或运行时脚本。
 
-Run: `pnpm run test:unit -- tests/unit/seo-metadata.test.ts`
+**Step 4: Run the focused test**
+
+Run:
+
+```powershell
+pnpm exec vitest run tests/unit/seo-metadata.test.ts
+```
 
 Expected: PASS。
 
 **Step 5: Commit**
 
-```bash
+```powershell
 git add index.html tests/unit/seo-metadata.test.ts
-git commit -m "feat: add homepage seo metadata"
+git commit -m "feat(seo): add domain-neutral homepage metadata"
 ```
 
-### Task 2: Add Homepage-Only Robots And Sitemap
+### Task 2: Add Domain-Neutral Robots Policy
 
 **Files:**
+
 - Create: `public/robots.txt`
-- Create: `public/sitemap.xml`
-- Test: `tests/unit/seo-static-assets.test.ts`
+- Create: `tests/unit/seo-static-assets.test.ts`
+- Must not create: `public/sitemap.xml`
 
 **Step 1: Write the failing test**
 
-新增 `tests/unit/seo-static-assets.test.ts`，断言 sitemap 只收录首页，robots 指向 sitemap。
-
 ```ts
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const siteUrl = 'https://<confirmed-domain>/';
-
-describe('homepage SEO static assets', () => {
-  it('allows the app and points crawlers at the sitemap', () => {
-    const robots = readFileSync(resolve(process.cwd(), 'public/robots.txt'), 'utf8');
+describe('domain-neutral SEO static assets', () => {
+  it('allows crawling without declaring a host-bound sitemap', () => {
+    const robotsPath = resolve(process.cwd(), 'public/robots.txt');
+    const robots = readFileSync(robotsPath, 'utf8');
 
     expect(robots).toContain('User-agent: *');
     expect(robots).toContain('Allow: /');
-    expect(robots).toContain(`Sitemap: ${siteUrl}sitemap.xml`);
+    expect(robots).not.toMatch(/^\s*Sitemap:/im);
   });
 
-  it('only lists the homepage in sitemap.xml', () => {
-    const sitemap = readFileSync(resolve(process.cwd(), 'public/sitemap.xml'), 'utf8');
-
-    expect(sitemap).toContain(`<loc>${siteUrl}</loc>`);
-    expect(sitemap).not.toContain('/liquidity');
-    expect(sitemap.match(/<url>/g)).toHaveLength(1);
+  it('does not ship a sitemap with an unknown canonical host', () => {
+    expect(existsSync(resolve(process.cwd(), 'public/sitemap.xml'))).toBe(false);
   });
 });
 ```
 
-**Step 2: Run test to verify it fails**
+**Step 2: Run the test and verify the expected failure**
 
-Run: `pnpm run test:unit -- tests/unit/seo-static-assets.test.ts`
+Run:
 
-Expected: FAIL because `public/robots.txt` 和 `public/sitemap.xml` 尚未创建。
+```powershell
+pnpm exec vitest run tests/unit/seo-static-assets.test.ts
+```
 
-**Step 3: Write minimal implementation**
+Expected: FAIL because `public/robots.txt` does not exist。
+
+**Step 3: Create the minimal robots file**
 
 创建 `public/robots.txt`：
 
 ```txt
 User-agent: *
 Allow: /
-
-Sitemap: https://<confirmed-domain>/sitemap.xml
 ```
 
-创建 `public/sitemap.xml`：
+不要添加 `Sitemap:` 行，不要创建空 sitemap、相对 URL sitemap 或示例域名 sitemap。
 
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://<confirmed-domain>/</loc>
-  </url>
-</urlset>
+**Step 4: Run the focused test**
+
+Run:
+
+```powershell
+pnpm exec vitest run tests/unit/seo-static-assets.test.ts
 ```
-
-**Step 4: Run test to verify it passes**
-
-Run: `pnpm run test:unit -- tests/unit/seo-static-assets.test.ts`
 
 Expected: PASS。
 
 **Step 5: Commit**
 
-```bash
-git add public/robots.txt public/sitemap.xml tests/unit/seo-static-assets.test.ts
-git commit -m "feat: add homepage seo crawl files"
+```powershell
+git add public/robots.txt tests/unit/seo-static-assets.test.ts
+git commit -m "feat(seo): add domain-neutral robots policy"
 ```
 
-### Task 3: Add Structured Data And Final Verification
+### Task 3: Verify the Shared-Build Boundary and Close Documentation
 
 **Files:**
-- Modify: `index.html`
+
 - Modify: `docs/project-status.md`
 - Modify: `docs/plans/README.md`
 - Modify: `docs/todo.md`
+- Move after verification: `docs/plans/2026-06-30-w-homepage-seo-baseline.md` → `docs/plans/archive/completed/2026-06-30-w-homepage-seo-baseline.md`
 - Test: `tests/unit/seo-metadata.test.ts`
+- Test: `tests/unit/seo-static-assets.test.ts`
 
-**Step 1: Extend the metadata test**
+**Step 1: Run focused SEO tests together**
 
-在 `tests/unit/seo-metadata.test.ts` 增加 JSON-LD 校验，解析 `<script type="application/ld+json">` 内容，确认只描述 MuskSwap 官网本身。
+Run:
 
-```ts
-it('defines brand-level JSON-LD for the website and organization', () => {
-  const match = html.match(
-    /<script type="application\/ld\+json">([\s\S]*?)<\/script>/
-  );
-
-  expect(match?.[1]).toBeTruthy();
-
-  const data = JSON.parse(match![1].trim());
-
-  expect(data['@context']).toBe('https://schema.org');
-  expect(data['@graph']).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({
-        '@type': 'WebSite',
-        name: 'MuskSwap',
-        url: siteUrl,
-      }),
-      expect.objectContaining({
-        '@type': 'Organization',
-        name: 'MuskSwap',
-        url: siteUrl,
-        logo: `${siteUrl}logo.png`,
-      }),
-    ])
-  );
-});
+```powershell
+pnpm exec vitest run tests/unit/seo-metadata.test.ts tests/unit/seo-static-assets.test.ts
 ```
 
-**Step 2: Run test to verify it fails**
+Expected: PASS。
 
-Run: `pnpm run test:unit -- tests/unit/seo-metadata.test.ts`
+**Step 2: Build and inspect production output**
 
-Expected: FAIL because JSON-LD 尚未写入。
+Run:
 
-**Step 3: Write minimal implementation**
-
-在 `index.html` 的 `<head>` 中加入静态 JSON-LD。不要加入 token、交易对或路由级结构化数据。
-
-```html
-<script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "WebSite",
-        "name": "MuskSwap",
-        "url": "https://<confirmed-domain>/",
-        "description": "MuskSwap is a multi-chain aggregated swap platform for fast, efficient, and secure crypto token swaps.",
-        "inLanguage": "en"
-      },
-      {
-        "@type": "Organization",
-        "name": "MuskSwap",
-        "url": "https://<confirmed-domain>/",
-        "logo": "https://<confirmed-domain>/logo.png"
-      }
-    ]
-  }
-</script>
+```powershell
+pnpm run build
+Test-Path dist/robots.txt
+Test-Path dist/sitemap.xml
+$seoUrlMatches = rg -n "canonical|og:url|og:image|twitter:image|application/ld\+json|https?://" dist/index.html dist/robots.txt
+if ($LASTEXITCODE -eq 0) { $seoUrlMatches; throw 'production SEO output contains a host-bound marker' }
+if ($LASTEXITCODE -gt 1) { exit $LASTEXITCODE }
 ```
 
-**Step 4: Run full verification**
+Expected:
 
-Run: `pnpm run check`
+- Build exit 0。
+- `dist/robots.txt` exists。
+- `dist/sitemap.xml` does not exist。
+- 扫描不出现 canonical、URL 型社交标签、JSON-LD 或硬编码 HTTP(S) 域名。
 
-Expected: PASS。构建产物中应包含 `robots.txt` 和 `sitemap.xml`，首屏 runtime 边界检查仍通过。
+**Step 3: Run the full project gate**
 
-**Step 5: Update docs and archive plan after implementation**
+Run:
 
-实现完成后：
+```powershell
+pnpm run check
+```
 
-- 将 `docs/plans/README.md` 中本计划状态改为已执行完成，并移动到 `docs/plans/archive/completed/`。
-- 从 `docs/todo.md` 删除“首页 SEO 基础接入”提醒。
-- 在 `docs/project-status.md` 记录首页 SEO 已完成，说明 SEO 只覆盖官网根路径。
+Expected: 单元测试、i18n、TypeScript、Vite build、production log 和 first-screen runtime 全部通过。
+
+**Step 4: Update active documentation**
+
+- `docs/project-status.md`：记录首页已具备域名无关 title、description 和 robots；明确没有 canonical/sitemap/URL 型社交卡片或 JSON-LD。
+- `docs/plans/README.md`：将本计划移入已完成区，并说明同一静态产物可部署多个域名。
+- `docs/todo.md`：删除“等待正式域名”的旧 TODO；如果未来决定统一主域名或每域名单独构建，再新建独立 SEO 增强计划。
+- 将本计划移动到 `docs/plans/archive/completed/`。
+
+**Step 5: Check scope and documentation links**
+
+Run:
+
+```powershell
+git diff --check
+$legacyDomainMatches = rg -n "待域名确认后|待网站正式域名|待正式 HTTPS 域名|confirmed-domain" docs/plans/README.md docs/project-status.md docs/todo.md
+if ($LASTEXITCODE -eq 0) { $legacyDomainMatches; throw 'active docs still contain the old domain prerequisite' }
+if ($LASTEXITCODE -gt 1) { exit $LASTEXITCODE }
+```
+
+Expected: 活跃文档不再把域名确认当作执行前置；归档历史若出现相关内容，必须明确是历史方案。
 
 **Step 6: Commit**
 
-```bash
-git add index.html public/robots.txt public/sitemap.xml tests/unit/seo-metadata.test.ts tests/unit/seo-static-assets.test.ts docs/project-status.md docs/plans/README.md docs/todo.md
-git commit -m "feat: add homepage seo baseline"
+```powershell
+git add index.html public/robots.txt tests/unit/seo-metadata.test.ts tests/unit/seo-static-assets.test.ts docs/project-status.md docs/plans/README.md docs/plans/2026-06-30-w-homepage-seo-baseline.md docs/plans/archive/completed/2026-06-30-w-homepage-seo-baseline.md docs/todo.md
+git commit -m "docs(seo): record domain-neutral homepage baseline"
 ```
+
+---
 
 ## Final Acceptance Checklist
 
-- `index.html` 中 `<title>` 固定为 `MuskSwap`。
-- `description` 使用英文单版本，不接入 i18n。
-- `canonical`、`og:url`、`robots.txt`、`sitemap.xml` 都使用正式 HTTPS 根域名。
-- `sitemap.xml` 只包含 `/`，不包含 `/liquidity` 或其他 SPA 路由。
-- JSON-LD 只包含 `WebSite` 和 `Organization`。
-- 未新增运行时依赖，未影响首屏懒加载边界。
-- `pnpm run check` 通过。
+- [ ] `index.html` 中 `<title>` 固定为 `MuskSwap`。
+- [ ] description 使用英文单版本，不接入 i18n。
+- [ ] 同一份构建产物不包含任何部署域名或 `SITE_URL`。
+- [ ] 不包含 canonical，包括相对 canonical 和 JavaScript 注入 canonical。
+- [ ] `robots.txt` 允许抓取，但不声明 Sitemap。
+- [ ] 不存在 `public/sitemap.xml` 或 `dist/sitemap.xml`。
+- [ ] 不包含需要绝对 URL 的 `og:url`、`og:image`、Twitter image 或 URL 型 JSON-LD。
+- [ ] 不新增 SSR、边缘函数、运行时 SEO 库或其他依赖。
+- [ ] `pnpm run check` 通过，首屏懒加载边界不变。
+
+## Known Limitation
+
+多个域名提供完全相同内容时，搜索引擎仍可能自行选择一个 canonical，并降低其他镜像的抓取或展示频率。本计划不承诺所有域名分别收录，也不聚合权重到指定域名。未来若确定主域名，优先使用服务端 301 和绝对 canonical；若每个域名需要独立完整 SEO，则应由部署流程为每个 host 生成绝对 canonical、sitemap、Open Graph 和 JSON-LD。
