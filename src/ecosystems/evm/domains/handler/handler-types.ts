@@ -1,3 +1,5 @@
+import type { RouteFiOnchainQuoteResult, RouteFiOnchainRoute } from '../routefi/onchain/types';
+
 export type HandlerPriceKind = 0 | 1 | 2 | 3;
 
 export const HandlerPriceKind = {
@@ -25,9 +27,7 @@ export interface HandlerQuoteParams {
 export interface HandlerTaxSimulationRequest {
   buyParams: HandlerQuoteParams;
   sellParams: HandlerQuoteParams;
-  buyExpectedOut: bigint;
   buyMinOut: bigint;
-  sellExpectedOut: bigint;
   sellMinOut: bigint;
   transferBps: bigint;
   transferProbe: `0x${string}`;
@@ -46,8 +46,14 @@ export interface HandlerTaxSimulationResult {
   transferReceived: bigint;
 }
 
+export interface HandlerRoutedTaxSimulationRequest {
+  base: HandlerTaxSimulationRequest;
+  buyRoute: RouteFiOnchainRoute;
+  sellRoute: RouteFiOnchainRoute;
+  buyExpectedOut: bigint;
+}
+
 export interface HandlerPreparedTaxRoutes {
   buyQuote: RouteFiOnchainQuoteResult;
   sellQuote?: RouteFiOnchainQuoteResult;
 }
-import type { RouteFiOnchainQuoteResult } from '../routefi/onchain/types';

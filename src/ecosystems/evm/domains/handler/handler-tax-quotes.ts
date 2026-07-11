@@ -8,16 +8,7 @@ import type { RouteFiOnchainQuoteResult, RouteFiOnchainRoute } from '../routefi/
 import type { Address, Token } from '../routefi/types';
 import { HANDLER_TAX_SAMPLE_WEI } from './handler-config';
 import { isHandlerTaxExcludedToken } from './handler-tax-rules';
-import type { HandlerPreparedTaxRoutes, HandlerQuoteParams } from './handler-types';
-
-export interface HandlerTaxQuoteClient {
-  simulateContract?(input: {
-    address: Address;
-    abi: typeof QUOTE_ENGINE_ABI;
-    functionName: 'quoteBestExactInput';
-    args: readonly [HandlerQuoteParams, number];
-  }): Promise<{ result: { ok: boolean; amountOut: bigint } }>;
-}
+import type { HandlerPreparedTaxRoutes } from './handler-types';
 
 export interface HandlerTaxQuoteEntry {
   token: Token;
@@ -130,33 +121,4 @@ export function hasCompleteHandlerTaxRoutes(
   if (!prepared?.buyQuote.ok || prepared.buyQuote.amountOut <= 0n || !prepared.sellQuote?.ok) return false;
   return hasValidRoute(prepared.buyQuote.route, ZERO_ADDRESS as Address, targetToken)
     && hasValidRoute(prepared.sellQuote.route, targetToken, ZERO_ADDRESS as Address);
-}
-
-export async function quoteHandlerTaxBuyExpectedOut(
-  chainId: number,
-  targetToken: Token,
-  client: HandlerTaxQuoteClient,
-): Promise<bigint> {
-  const config = getRouteFiOnchainConfig(chainId);
-  if (!config.enabled || !client.simulateContract) return 0n;
-  try {
-    const { result } = await client.simulateContract({
-      address: config.contracts.quoteEngine,
-      abi: QUOTE_ENGINE_ABI,
-      functionName: 'quoteBestExactInput',
-      args: [
-        {
-          tokenIn: ZERO_ADDRESS as Address,
-          tokenOut: normalizeAddress(targetToken.address),
-          amountIn: HANDLER_TAX_SAMPLE_WEI,
-          amountOut: 0n,
-          feeMode: FeeMode.FROM_INPUT,
-        },
-        config.defaultSlippageBps,
-      ],
-    });
-    return result.ok ? result.amountOut : 0n;
-  } catch {
-    return 0n;
-  }
 }

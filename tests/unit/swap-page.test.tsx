@@ -29,7 +29,6 @@ import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routef
 const handlerTaxMock = vi.hoisted(() => ({
   simulate: vi.fn(),
   simulateBatch: vi.fn(),
-  quoteExpectedOut: vi.fn(),
 }));
 
 const handlerPoolTypesMock = vi.hoisted(() => ({
@@ -138,7 +137,6 @@ vi.mock('../../src/ecosystems/evm/domains/handler/handler-tax', async (importOri
     ...actual,
     simulateHandlerTokenTax: handlerTaxMock.simulate,
     simulateHandlerTokenTaxes: handlerTaxMock.simulateBatch,
-    quoteHandlerTaxBuyExpectedOut: handlerTaxMock.quoteExpectedOut,
   };
 });
 
@@ -691,8 +689,6 @@ describe('SwapPage quote timing', () => {
         statusBits: 7,
       },
     });
-    handlerTaxMock.quoteExpectedOut.mockReset();
-    handlerTaxMock.quoteExpectedOut.mockResolvedValue(1000n);
     handlerPoolTypesMock.detect.mockReset();
     handlerPoolTypesMock.detect.mockResolvedValue({});
     handlerPricesMock.mockReset();
