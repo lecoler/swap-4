@@ -85,7 +85,7 @@
 | `handler-tax` dev event | `simulateHandlerTokenTaxes()` | `routefi:init` 前置 quote ready 后触发一次，内盘与常用代币按规则过滤 | 不要把 Handler 测税绑到用户输入金额；不要给内盘 token 调 Handler 测税；内盘税率走各自 source/合约读取结果 |
 | `handler-price` dev event | `getHandlerTokenPrices()` | Swap 当前 USD 价由 Handler 批量获取并进入普通 Multicall3 | 不要恢复第三方价格 API 作为当前 Swap 价格来源 |
 | `quote` dev event | `RouteFiOnchainQuoteSource` | RouteFi quote start/end/error 只做开发观测 | 不要为 quote timing 新增独立 logger 或额外 `quote-timing` 工具 |
-| `routefi-submit` dev event | `prepareRouteFiTransaction()` | RouteFi `eth_estimateGas` 失败时输出 method、account、to、函数 selector、value、gasPrice 和经过筛选的 Error/cause 链 | 不记录 raw calldata、RPC request body、signed tx 或 error `data`；调用点必须保留在 `if (__DEV_EVENT_LOG__)` 编译期分支内 |
+| `routefi-submit` dev event | `prepareRouteFiTransaction()` | RouteFi `eth_estimateGas` 失败时使用全局 `logDevEvent(..., 'error')` 走 `console.error`，输出 method、account、to、函数 selector、value、gasPrice 和经过筛选的 Error/cause 链 | 不记录 raw calldata、RPC request body、signed tx 或 error `data`；调用点必须保留在 `if (__DEV_EVENT_LOG__)` 编译期分支内 |
 
 开发环境 dev event 默认全部输出，不支持运行时按 scope 过滤；需要排查特定事件时直接按控制台文本或 scope 前缀筛选。生产构建必须继续通过 `__DEV_EVENT_LOG__` 静态剔除，并通过 `pnpm run check:prod-logs` 扫描。
 

@@ -188,15 +188,20 @@ export async function prepareRouteFiTransaction(input: PrepareRouteFiTransaction
     estimatedGas = await input.client.estimateGas({ ...executionPayload, gasPrice });
   } catch (error) {
     if (__DEV_EVENT_LOG__) {
-      logDevEvent('routefi-submit', 'estimate-gas:error', () => ({
-        method: 'eth_estimateGas',
-        account: input.account,
-        to: input.tx.to,
-        selector: input.tx.data.slice(0, 10),
-        valueWei: value.toString(),
-        gasPriceWei: gasPrice.toString(),
-        error: summarizeDevError(error),
-      }));
+      logDevEvent(
+        'routefi-submit',
+        'estimate-gas:error',
+        () => ({
+          method: 'eth_estimateGas',
+          account: input.account,
+          to: input.tx.to,
+          selector: input.tx.data.slice(0, 10),
+          valueWei: value.toString(),
+          gasPriceWei: gasPrice.toString(),
+          error: summarizeDevError(error),
+        }),
+        'error',
+      );
     }
     throw new RouteFiSubmitPrecheckError('estimate-gas', 'ROUTEFI_ESTIMATE_GAS_FAILED', error);
   }

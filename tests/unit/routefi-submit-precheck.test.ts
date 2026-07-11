@@ -167,7 +167,7 @@ describe('RouteFi submit precheck', () => {
   });
 
   it('logs structured estimateGas failure details without raw RPC data', async () => {
-    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const rpcCause = Object.assign(new Error('intrinsic gas too low: gas 21000, minimum needed 22772'), {
       name: 'RpcRequestError',
       code: -32000,
@@ -190,7 +190,7 @@ describe('RouteFi submit precheck', () => {
       gasOverrides: { gasPrice: '50000000' },
     })).rejects.toMatchObject({ stage: 'estimate-gas' });
 
-    expect(debug).toHaveBeenCalledWith(
+    expect(errorLog).toHaveBeenCalledWith(
       '[w-debug:routefi-submit]',
       'estimate-gas:error',
       {
@@ -214,7 +214,7 @@ describe('RouteFi submit precheck', () => {
         },
       },
     );
-    expect(JSON.stringify(debug.mock.calls)).not.toContain('0xdeadbeef');
-    expect(JSON.stringify(debug.mock.calls)).not.toContain('0xfeedface');
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain('0xdeadbeef');
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain('0xfeedface');
   });
 });

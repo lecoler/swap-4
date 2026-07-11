@@ -84,4 +84,18 @@ describe('dev event log', () => {
       expect.objectContaining({ count: 1 }),
     );
   });
+
+  it('prints error-level events with console.error', () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    logDevEvent('routefi-submit', 'estimate-gas:error', { message: 'intrinsic gas too low' }, 'error');
+
+    expect(error).toHaveBeenCalledWith(
+      '[w-debug:routefi-submit]',
+      'estimate-gas:error',
+      expect.objectContaining({ message: 'intrinsic gas too low' }),
+    );
+    expect(debug).not.toHaveBeenCalled();
+  });
 });
