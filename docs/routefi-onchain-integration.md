@@ -18,7 +18,7 @@
 | 后端角色 | 不在本项目范围内；当前项目仅负责前端和 Handler 合约，普通兑换由前端直连链上合约完成 |
 | 旧 API | `/v1/quote`、`/v1/swap-preview`、`/v1/signed-quote`、`/v1/signed-multihop-quote` 全部弃用 |
 
-当前 `contracts/Handler.sol` 已完成普通固定路线双测税入口升级，并修复 QuoteEngine 原生 BNB Route 使用 WBNB 首尾边界时的校验兼容；前端源码已接入新 ABI，但修复版生产地址仍需通过重新部署门禁后原子切换，不能把下表旧地址或已拒绝候选与新 ABI 混用。
+当前 `contracts/Handler.sol` 已完成普通固定路线双测税入口升级，并修复 QuoteEngine 原生 BNB Route 使用 WBNB 首尾边界时的校验兼容；修复版生产地址已通过部署门禁并与前端新 ABI 原子切换，旧地址或已拒绝候选不得与新 ABI 混用。
 
 ## BSC 硬编码配置
 
@@ -32,7 +32,7 @@
 | BNB sentinel | `0x0000000000000000000000000000000000000000` |
 | QuoteEngine | `0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0` |
 | SwapExecutor | `0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564` |
-| Handler | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042`（旧 ABI；首个新 ABI 候选 `0x1D3c328689298bdbFF6EA8DC6c9759b3906f6e10` 因 BNB/WBNB Route 边界问题未激活，修复版待重新部署） |
+| Handler | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3`（修复版双入口 ABI；BSC 部署、owner、runtime、充值、测税、只读提款与价格门禁已通过） |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | USDT | `0x55d398326f99059fF775485246999027B3197955` |
 | USDC | `0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d` |

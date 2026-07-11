@@ -6,7 +6,6 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-07-11-w-remove-fast-mode-handler-routed-tax.md` | 代码与本地验证已完成，等待新 Handler 部署门禁 | RouteFi 用户交易已收敛为固定路线；Handler 测税支持前端提供买卖 Route 与内部询价两种入口并自动选择，同时保留 owner 全额提取 BNB。新地址验证与生产激活尚未执行。 |
 | `2026-06-30-w-homepage-seo-baseline.md` | 待域名确认后执行 | MuskSwap 首页 SEO 基础接入；只做英文单版本、官网根路径 canonical、首页-only sitemap、robots 和品牌级结构化数据，不做页面级 SEO 或 i18n SEO。 |
 | `2026-06-30-w-json-token-list.md` | 待执行 | 项目自有 JSON token list 接入；只接受当前 `Token` 模型字段，使用 manifest + hash payload + `w.tokenList.*` 缓存，打开代币选择器或流动性路由后按需刷新，不影响首屏。 |
 
@@ -15,6 +14,7 @@
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
 | `archive/completed/2026-07-10-w-routefi-submit-precheck-uniswap-venues.md` | 已执行完成 | RouteFi-only 提交升级已完成：正式 Uniswap V2/V3 venue、每次提交 fresh quote、所有非批量 RouteFi swap/approve 使用钱包 provider static call、真实 gas 预估与 120% gasLimit，并冻结设置档位 gasPrice；只有 EIP-5792 原子批量由钱包管理整批 gas。FST Exact Input submit-only 额外 1000 bps，以及 approve/batch 同 id 持久跟踪均已落地；BSC 地址完成 no-tx fresh quote/单次钱包确认观察，未签名或发交易。 |
+| `archive/completed/2026-07-11-w-remove-fast-mode-handler-routed-tax.md` | 已执行完成 | RouteFi 极速模式已从 UI、状态、持久化、ABI 和执行分支完整移除，用户交易只保留固定 Route；Handler 支持调用方 Route 与内部询价自动选择及 owner 全额提款。修复版 `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` 已通过 deployed 门禁并完成前端激活、全量检查与 Chrome no-tx 验收。 |
 | `archive/completed/2026-07-09-w-tooltip-logo-v3-position-route-checks.md` | 已执行完成 | 已修复全局 tooltip 底部遮挡、Header logo 裁切和 V3 同 pair + fee 多仓位选择列表收缩；新增 `scripts/verify-routefi-token-routes.mjs` 与 `docs/routefi-token-route-checks.md`，只读核对指定 BSC token 当前 RouteFi 买卖 quote。 |
 | `archive/completed/2026-07-08-w-routefi-v1-pure-onchain-upgrade.md` | 已执行完成 | RouteFi V1 Pure Onchain 新合约前端接入与 `contracts/Handler.sol` 同步升级已完成；BSC `QuoteEngine` / `SwapExecutor` / approval spender、`protocolType=5` Native Bridge 和新版 Handler `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` 已接入并验证。 |
 | `archive/completed/2026-07-03-w-first-screen-resource-boundary-and-ecosystem-loading.md` | 已执行完成 | 首屏资源级边界已覆盖 `dist/index.html`、入口 chunk、App chunk 和 Playwright 本地资源请求；`onlyExplicitManualChunks` 与 EVM vendor 拆分已移除无钱包首屏 `evm-viem` / `evm-runtime` preload，`forbiddenLocal=0`；EVM/Solana 入口体积预算已记录到 `docs/performance-budget.md`。 |

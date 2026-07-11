@@ -1,6 +1,6 @@
 # RouteFi 极速模式完整移除与 Handler 普通路线测税升级 Implementation Plan
 
-**执行状态（2026-07-11）：** Task 1–7 已完成并提交；Task 10 的部署前文档、残留扫描和本地全量回归已完成。首个新 ABI 候选 `0x1D3c328689298bdbFF6EA8DC6c9759b3906f6e10` 已完成 owner、runtime、充值和价格验证，但 deployed 测税暴露 BNB/WBNB Route 边界严格比较问题，因此候选已拒绝激活。当前源码和验证脚本已补充边界归一化及真实 RouteFi state-override 门禁，Task 8–9 等待修复版重新部署；当前分支不可发布，且未修改 `BSC_HANDLER_ADDRESS`。
+**执行状态（2026-07-11）：已执行完成。** Task 1–10 全部完成。首个新 ABI 候选 `0x1D3c328689298bdbFF6EA8DC6c9759b3906f6e10` 因 BNB/WBNB Route 边界严格比较问题拒绝激活；修复版 `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` 已通过 EIP-55、owner、runtime、`0.002 BNB`、internal/routed 测税、owner-only 提款 `eth_call` 和价格读取门禁，并已与前端双入口 ABI 原子切换。`pnpm run check`、专项 Playwright、残留扫描和 Control Chrome 钱包 no-tx 验收通过；浏览器验收停在 TokenPocket 钱包确认阶段，未签名、未广播、未产生交易 hash。
 
 > **For Claude:** REQUIRED SUB-SKILL: Use `executing-plans` to implement this plan task-by-task.
 
@@ -809,6 +809,6 @@ git commit -m "docs(routefi): record fixed-route Handler upgrade"
 - [x] 买入 feeMode=0，卖出 feeMode=1。
 - [x] 失败阶段不会被算成 100% 税，也不会自动换路线掩盖。
 - [x] `withdrawAllBNB` owner-only、全额、固定 recipient、零余额和拒收错误均验证。
-- [ ] 修复版新地址、owner、code、余额和部署交易已记录并验证（首个候选已验证但因 BNB/WBNB Route 边界问题拒绝激活）。
+- [x] 修复版新地址、owner、code、余额、部署交易与充值交易已记录并验证；链上可执行 runtime 与当前源码编译结果一致。
 - [x] 部署前 `pnpm run check`、本地/state override 合约验证、专项 Playwright、残留扫描与 `git diff --check` 全部通过。
-- [ ] 新地址激活后的 deployed contract 验证和 Control Chrome 钱包 no-tx 验收通过。
+- [x] 新地址激活后的 deployed contract 验证和 Control Chrome 钱包 no-tx 验收通过；钱包确认未签名或广播。
