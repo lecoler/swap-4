@@ -37,7 +37,7 @@ import { SwapBannerPlaceholder } from '../components/SwapBannerPlaceholder';
 import { SwapPanel } from '../components/SwapPanel';
 import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
 import { buildTokenPricePollingCacheKey, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS } from '../../../hooks/useTokenPricePolling';
-import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
+import type { HandlerPoolKind, HandlerPreparedTaxRoutes } from '../../../domains/handler/handler-types';
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import type { RefreshTaskHandle } from '../../../../../shared/scheduler/global-refresh-scheduler';
 import { getCachedPrices } from '../../../domains/market/price-cache';
@@ -120,8 +120,8 @@ export function SwapPage(props: SwapPageProps) {
   const [finalQuote, setFinalQuote] = useState<FinalQuote>();
   const [selectionPoolKinds, setSelectionPoolKinds] = useState<Record<string, HandlerPoolKind>>({});
   const [selectionPoolKindReadyKey, setSelectionPoolKindReadyKey] = useState('');
-  const [selectionTaxExpectedOutByToken, setSelectionTaxExpectedOutByToken] = useState<Record<string, bigint>>({});
-  const [selectionTaxExpectedOutReadyKey, setSelectionTaxExpectedOutReadyKey] = useState('');
+  const [selectionTaxRoutesByToken, setSelectionTaxRoutesByToken] = useState<Record<string, HandlerPreparedTaxRoutes>>({});
+  const [selectionTaxRoutesReadyKey, setSelectionTaxRoutesReadyKey] = useState('');
   const [activeSwapMode, setActiveSwapMode] = useState<SwapMode>('routefi');
   const [activeInternalMatch, setActiveInternalMatch] = useState<InternalPoolMatch>();
   const [internalModeInitState, setInternalModeInitState] = useState<InternalModeInitState>();
@@ -378,7 +378,7 @@ export function SwapPage(props: SwapPageProps) {
     () => uniqueHandlerTaxTokens([tokenIn, tokenOut]),
     [tokenIn, tokenOut],
   );
-  const selectionTaxExpectedOutKey = useMemo(
+  const selectionTaxRoutesKey = useMemo(
     () =>
       selectionTaxTokens.length
         ? `${chainId}:${selectionTaxTokens.map((token) => token.address.toLowerCase()).sort().join(',')}`
@@ -471,9 +471,9 @@ export function SwapPage(props: SwapPageProps) {
     hasActiveAmount,
     isPreviewFresh,
     quoteResult,
-    selectionTaxExpectedOutByToken,
-    selectionTaxExpectedOutKey,
-    selectionTaxExpectedOutReadyKey,
+    selectionTaxRoutesByToken,
+    selectionTaxRoutesKey,
+    selectionTaxRoutesReadyKey,
     tokenIn,
     tokenOut,
     wallet,
@@ -567,7 +567,7 @@ export function SwapPage(props: SwapPageProps) {
     owner: wallet?.account,
     tokenSelectionReady,
     selectionPoolTypeKey,
-    selectionTaxExpectedOutKey,
+    selectionTaxRoutesKey,
     balanceDirtyKey,
     slippageBps: manualSlippageBps,
     activeAmountRef,
@@ -578,8 +578,8 @@ export function SwapPage(props: SwapPageProps) {
     setInternalModeKind,
     setSelectionPoolKinds,
     setSelectionPoolKindReadyKey,
-    setSelectionTaxExpectedOutByToken,
-    setSelectionTaxExpectedOutReadyKey,
+    setSelectionTaxRoutesByToken,
+    setSelectionTaxRoutesReadyKey,
     setError,
     setPayBalance,
     setReceiveBalance,

@@ -45,3 +45,9 @@ export interface HandlerTaxSimulationResult {
   transferSent: bigint;
   transferReceived: bigint;
 }
+
+export interface HandlerPreparedTaxRoutes {
+  buyQuote: RouteFiOnchainQuoteResult;
+  sellQuote?: RouteFiOnchainQuoteResult;
+}
+import type { RouteFiOnchainQuoteResult } from '../routefi/onchain/types';

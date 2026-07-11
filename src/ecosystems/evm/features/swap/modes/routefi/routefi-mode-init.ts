@@ -1,4 +1,4 @@
-import { buildHandlerTaxExpectedOutItem } from '../../../../domains/handler/handler-tax-expected-out';
+import { buildHandlerTaxBuyQuoteItem } from '../../../../domains/handler/handler-tax-quotes';
 import { isHandlerTaxExcludedToken } from '../../../../domains/handler/handler-tax-rules';
 import { buildRouteFiQuoteReadItem } from '../../../../domains/quotes/routefi-onchain-quote-source';
 import type { QuoteRequestContext } from '../../../../domains/quotes/quote-source';
@@ -51,7 +51,7 @@ export function buildRouteFiModeInitPlan(input: RouteFiModeInitInput): Aggregate
     }),
   ];
   for (const token of uniqueTaxTargets([input.tokenIn, input.tokenOut])) {
-    const item = buildHandlerTaxExpectedOutItem({
+    const item = buildHandlerTaxBuyQuoteItem({
       chainId: input.chainId,
       targetToken: token,
       allowFailure: true,

@@ -3,6 +3,7 @@ import type { Dispatch, StateUpdater } from 'preact/hooks';
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { Token } from '../../../domains/routefi/types';
+import type { HandlerPreparedTaxRoutes } from '../../../domains/handler/handler-types';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 
@@ -41,9 +42,9 @@ export interface UseHandlerTaxEffectInput {
   hasActiveAmount: boolean;
   isPreviewFresh: boolean;
   quoteResult?: QuoteResult;
-  selectionTaxExpectedOutByToken: Record<string, bigint>;
-  selectionTaxExpectedOutKey: string;
-  selectionTaxExpectedOutReadyKey: string;
+  selectionTaxRoutesByToken: Record<string, HandlerPreparedTaxRoutes>;
+  selectionTaxRoutesKey: string;
+  selectionTaxRoutesReadyKey: string;
   tokenIn?: Token;
   tokenOut?: Token;
   wallet?: WalletState;
@@ -58,11 +59,11 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
       return undefined;
     }
 
-    const taxExpectedOutReady = Boolean(
-      input.selectionTaxExpectedOutKey && input.selectionTaxExpectedOutReadyKey === input.selectionTaxExpectedOutKey,
+    const taxRoutesReady = Boolean(
+      input.selectionTaxRoutesKey && input.selectionTaxRoutesReadyKey === input.selectionTaxRoutesKey,
     );
-    if (!input.selectionTaxExpectedOutKey) return undefined;
-    if (!taxExpectedOutReady) {
+    if (!input.selectionTaxRoutesKey) return undefined;
+    if (!taxRoutesReady) {
       clearHandlerTaxState(input);
       return undefined;
     }
@@ -72,7 +73,7 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
       input.wallet?.account?.toLowerCase() ?? '',
       input.tokenIn.address.toLowerCase(),
       input.tokenOut.address.toLowerCase(),
-      `routefi-init:${input.selectionTaxExpectedOutKey}`,
+      `routefi-init:${input.selectionTaxRoutesKey}`,
     ].join(':');
     if (input.handlerTaxRunKeyRef.current === taxRunKey) return undefined;
 
@@ -89,9 +90,9 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
             tokenIn: input.tokenIn as Token,
             tokenOut: input.tokenOut as Token,
             account: input.wallet?.account,
-            selectionTaxExpectedOutKey: input.selectionTaxExpectedOutKey,
-            selectionTaxExpectedOutReadyKey: input.selectionTaxExpectedOutReadyKey,
-            buyExpectedOutByToken: input.selectionTaxExpectedOutByToken,
+            selectionTaxRoutesKey: input.selectionTaxRoutesKey,
+            selectionTaxRoutesReadyKey: input.selectionTaxRoutesReadyKey,
+            preparedRoutesByToken: input.selectionTaxRoutesByToken,
           }),
         )
         .then((taxDetails) => {
@@ -120,16 +121,16 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
   }, [
     input.chainId,
     input.activeSwapMode,
-    input.selectionTaxExpectedOutByToken,
-    input.selectionTaxExpectedOutKey,
-    input.selectionTaxExpectedOutReadyKey,
+    input.selectionTaxRoutesByToken,
+    input.selectionTaxRoutesKey,
+    input.selectionTaxRoutesReadyKey,
     input.tokenIn,
     input.tokenOut,
     input.wallet?.account,
   ]);
 
   useEffect(() => {
-    if (input.activeSwapMode !== 'routefi' || input.selectionTaxExpectedOutKey || !input.tokenIn || !input.tokenOut) {
+    if (input.activeSwapMode !== 'routefi' || input.selectionTaxRoutesKey || !input.tokenIn || !input.tokenOut) {
       return undefined;
     }
     const routeFiQuoteReady =
@@ -164,8 +165,8 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
             tokenIn: input.tokenIn as Token,
             tokenOut: input.tokenOut as Token,
             account: input.wallet?.account,
-            selectionTaxExpectedOutKey: input.selectionTaxExpectedOutKey,
-            selectionTaxExpectedOutReadyKey: input.selectionTaxExpectedOutReadyKey,
+            selectionTaxRoutesKey: input.selectionTaxRoutesKey,
+            selectionTaxRoutesReadyKey: input.selectionTaxRoutesReadyKey,
           }),
         )
         .then((taxDetails) => {
@@ -196,7 +197,7 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
     input.hasActiveAmount,
     input.isPreviewFresh,
     input.quoteResult,
-    input.selectionTaxExpectedOutKey,
+    input.selectionTaxRoutesKey,
     input.tokenIn,
     input.tokenOut,
     input.wallet?.account,

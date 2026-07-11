@@ -25,8 +25,8 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     let cancelled = false;
     input.setSelectionPoolKinds({});
     input.setSelectionPoolKindReadyKey('');
-    input.setSelectionTaxExpectedOutByToken({});
-    input.setSelectionTaxExpectedOutReadyKey('');
+    input.setSelectionTaxRoutesByToken({});
+    input.setSelectionTaxRoutesReadyKey('');
     const cancelWarmup = scheduleSelectionOrchestratorIdle(async () => {
       if (document.visibilityState === 'hidden') return;
       try {
@@ -62,7 +62,7 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     input.owner,
     input.tokenSelectionReady,
     input.selectionPoolTypeKey,
-    input.selectionTaxExpectedOutKey,
+    input.selectionTaxRoutesKey,
     input.balanceDirtyKey,
     input.slippageBps,
   ]);

@@ -18,6 +18,7 @@ import {
   HANDLER_TAX_TRANSFER_PROBE_ADDRESS,
 } from '../../src/ecosystems/evm/domains/handler/handler-config';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { HandlerPreparedTaxRoutes } from '../../src/ecosystems/evm/domains/handler/handler-types';
 
 const bnb: Token = {
   chainId: 56,
@@ -39,6 +40,25 @@ const taxedToken: Token = {
   symbol: 'TAX',
   decimals: 18,
 };
+
+function preparedTaxRoutes(amountOut = 1000n): HandlerPreparedTaxRoutes {
+  return {
+    buyQuote: {
+      ok: true,
+      route: { legs: [], poolHopCount: 0, routeHash: `0x${'0'.repeat(64)}` },
+      amountIn: HANDLER_TAX_SAMPLE_WEI,
+      amountOut,
+      amountOutMin: amountOut,
+      requiredAmountIn: HANDLER_TAX_SAMPLE_WEI,
+      maxAmountIn: HANDLER_TAX_SAMPLE_WEI,
+      feeAmount: 0n,
+      feeToken: ZERO_ADDRESS,
+      candidateCount: 1n,
+      failedCandidateCount: 0n,
+      reason: '0x',
+    },
+  };
+}
 
 function taxError(args: readonly [number, number, bigint, bigint, bigint, bigint, bigint, bigint]) {
   return {
@@ -98,7 +118,7 @@ describe('handler tax simulation', () => {
       tokenOut: taxedToken.address,
       amountIn: HANDLER_TAX_SAMPLE_WEI,
       amountOut: 0n,
-      feeMode: 1,
+      feeMode: 0,
     });
     expect(request.sellParams).toMatchObject({
       tokenIn: taxedToken.address,
@@ -131,7 +151,7 @@ describe('handler tax simulation', () => {
     expect(simulateContract.mock.calls[0][0].args[0]).toMatchObject({
       tokenIn: ZERO_ADDRESS,
       tokenOut: taxedToken.address,
-      feeMode: 1,
+      feeMode: 0,
     });
     expect(call).toHaveBeenCalledOnce();
     expect(call.mock.calls[0][0]).toMatchObject({
@@ -219,8 +239,8 @@ describe('handler tax simulation', () => {
       tokenOut: taxedToken,
       targetTokens: [taxedToken],
       client: { call },
-      buyExpectedOutByToken: {
-        [taxedToken.address.toLowerCase()]: 1000n,
+      preparedRoutesByToken: {
+        [taxedToken.address.toLowerCase()]: preparedTaxRoutes(),
       },
     });
 
@@ -254,8 +274,8 @@ describe('handler tax simulation', () => {
       tokenOut: taxedToken,
       targetTokens: [taxedToken],
       client: { call },
-      buyExpectedOutByToken: {
-        [taxedToken.address.toLowerCase()]: 1000n,
+      preparedRoutesByToken: {
+        [taxedToken.address.toLowerCase()]: preparedTaxRoutes(),
       },
     });
 
@@ -299,8 +319,8 @@ describe('handler tax simulation', () => {
       tokenOut: taxedToken,
       targetTokens: [taxedToken],
       client: { call, simulateContract },
-      buyExpectedOutByToken: {
-        [taxedToken.address.toLowerCase()]: 1000n,
+      preparedRoutesByToken: {
+        [taxedToken.address.toLowerCase()]: preparedTaxRoutes(),
       },
     });
 

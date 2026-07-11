@@ -281,7 +281,7 @@ function mockRouteFiRawQuote(context: QuoteRequestContext): RouteFiOnchainQuoteR
         poolHops: 1,
       }],
       poolHopCount: 1,
-      routeHash: `0x${'0'.repeat(64)}`,
+      routeHash: `0x${'1'.repeat(64)}`,
     },
     amountIn,
     amountOut,
@@ -539,11 +539,12 @@ async function mockAggregateReadPlan(input: {
         continue;
       }
 
-      if (item.id.startsWith('handler.taxExpectedOut.')) {
-        const address = item.id.slice('handler.taxExpectedOut.'.length);
+      if (item.id.startsWith('handler.taxBuyQuote.') || item.id.startsWith('handler.taxSellQuote.')) {
+        const prefix = item.id.startsWith('handler.taxBuyQuote.') ? 'handler.taxBuyQuote.' : 'handler.taxSellQuote.';
+        const address = item.id.slice(prefix.length);
         const token = findMockToken(address);
-        const expectedOut = await handlerTaxMock.quoteExpectedOut(input.chainId, token);
-        const value = { token, expectedOut };
+        const context = routeFiContextFromReadItem(item, input.chainId);
+        const value = { token, quote: mockRouteFiRawQuote(context) };
         items[item.id] = { success: true, returnData: '0x', value };
         values[item.id] = value;
         continue;
@@ -1364,7 +1365,7 @@ describe('SwapPage quote timing', () => {
     expect(decodedAddresses.map((address) => address.toLowerCase())).toEqual([taxedToken.address.toLowerCase()]);
   });
 
-  it('passes prewarmed tax expected out into Handler tax simulation', async () => {
+  it('passes prewarmed buy and sell routes into Handler tax simulation', async () => {
     saveCustomToken(taxedToken);
     storeTokenSelection(56, bnb, taxedToken, localStorage);
     const fetcher = createFetchMock([bnb, taxedToken]);
@@ -1383,16 +1384,17 @@ describe('SwapPage quote timing', () => {
 
     await drainIdleCallbacks(idleCallbacks);
 
-    expect(handlerTaxMock.quoteExpectedOut).toHaveBeenCalledWith(56, expect.objectContaining({ address: taxedToken.address }));
-
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await advanceTimersAndFlush(250);
     await advanceTimersAndFlush(350);
 
     expect(handlerTaxMock.simulateBatch).toHaveBeenCalledWith(
       expect.objectContaining({
-        buyExpectedOutByToken: {
-          [taxedToken.address.toLowerCase()]: 1000n,
+        preparedRoutesByToken: {
+          [taxedToken.address.toLowerCase()]: {
+            buyQuote: expect.objectContaining({ ok: true }),
+            sellQuote: expect.objectContaining({ ok: true }),
+          },
         },
       }),
     );
@@ -1422,8 +1424,11 @@ describe('SwapPage quote timing', () => {
     expect(handlerTaxMock.simulateBatch).toHaveBeenCalledOnce();
     expect(handlerTaxMock.simulateBatch).toHaveBeenCalledWith(
       expect.objectContaining({
-        buyExpectedOutByToken: {
-          [taxedToken.address.toLowerCase()]: 1000n,
+        preparedRoutesByToken: {
+          [taxedToken.address.toLowerCase()]: {
+            buyQuote: expect.objectContaining({ ok: true }),
+            sellQuote: expect.objectContaining({ ok: true }),
+          },
         },
       }),
     );

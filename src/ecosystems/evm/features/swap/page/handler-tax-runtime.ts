@@ -7,6 +7,7 @@ import {
 } from '../../../domains/handler/handler-tax-rules';
 import { simulateHandlerTokenTaxes } from '../../../domains/handler/handler-tax';
 import type { Address, Token } from '../../../domains/routefi/types';
+import type { HandlerPreparedTaxRoutes } from '../../../domains/handler/handler-types';
 
 export function unavailableHandlerTaxResult(): HandlerTaxResult {
   return {
@@ -44,30 +45,27 @@ function resolveTokenTaxResult(
 
 export interface RouteFiPairHandlerTaxInput {
   account?: Address;
-  buyExpectedOutByToken?: Record<string, bigint>;
+  preparedRoutesByToken?: Record<string, HandlerPreparedTaxRoutes>;
   chainId: number;
-  selectionTaxExpectedOutKey: string;
-  selectionTaxExpectedOutReadyKey: string;
+  selectionTaxRoutesKey: string;
+  selectionTaxRoutesReadyKey: string;
   tokenIn: Token;
   tokenOut: Token;
 }
 
 export async function loadRouteFiPairHandlerTax(input: RouteFiPairHandlerTaxInput): Promise<HandlerTaxResult | undefined> {
   const targetTokens = uniqueRouteFiHandlerTaxTokens([input.tokenIn, input.tokenOut]);
-  const taxExpectedOutReady = input.selectionTaxExpectedOutReadyKey === input.selectionTaxExpectedOutKey;
-  if (targetTokens.length && !taxExpectedOutReady) return undefined;
-  const targetTokensWithExpectedOut = taxExpectedOutReady
-    ? targetTokens.filter((token) => (input.buyExpectedOutByToken?.[token.address.toLowerCase()] ?? 0n) > 0n)
-    : targetTokens;
+  const taxRoutesReady = input.selectionTaxRoutesReadyKey === input.selectionTaxRoutesKey;
+  if (targetTokens.length && !taxRoutesReady) return undefined;
 
-  const batchTaxPromise = targetTokensWithExpectedOut.length
+  const batchTaxPromise = targetTokens.length
     ? simulateHandlerTokenTaxes({
         chainId: input.chainId,
         tokenIn: input.tokenIn,
         tokenOut: input.tokenOut,
-        targetTokens: targetTokensWithExpectedOut,
+        targetTokens,
         account: input.account,
-        buyExpectedOutByToken: taxExpectedOutReady ? input.buyExpectedOutByToken : undefined,
+        preparedRoutesByToken: taxRoutesReady ? input.preparedRoutesByToken : undefined,
       })
     : Promise.resolve<Record<string, HandlerTaxResult>>({});
 

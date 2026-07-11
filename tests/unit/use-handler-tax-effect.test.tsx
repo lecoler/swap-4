@@ -48,9 +48,9 @@ function HandlerTaxHarness(props: { quoteNonce: number }) {
     hasActiveAmount: true,
     isPreviewFresh: true,
     quoteResult,
-    selectionTaxExpectedOutByToken: {},
-    selectionTaxExpectedOutKey: '',
-    selectionTaxExpectedOutReadyKey: '',
+    selectionTaxRoutesByToken: {},
+    selectionTaxRoutesKey: '',
+    selectionTaxRoutesReadyKey: '',
     tokenIn: bnb,
     tokenOut: usdt,
     wallet: {
