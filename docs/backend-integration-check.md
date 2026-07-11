@@ -1,12 +1,14 @@
 # W 前端直连链上与旧后端弃用边界
 
-更新时间：2026-07-08
+更新时间：2026-07-12
 
 ## 当前状态
 
 普通兑换的当前最新接入标准是 RouteFi Onchain V1 Pure Onchain，详见 `docs/routefi-onchain-integration.md` 和原始参考 `docs/archive/reference/routefi-v1-pure-onchain-frontend-handoff-static.html`。
 
 旧 RouteFi Java 后端 API 询价/签名方案已经弃用，相关前端 client、quote source、token list 调用、旧 token list 缓存兼容和开发代理已移除。普通兑换不再通过 Java 后端获取 preview quote、签名路由、远程代币列表或可提交 calldata，而是由前端直接调用链上 `QuoteEngine` 和 `SwapExecutor`。
+
+待执行的项目自有 JSON token list 是一套新的只读内容发布契约，不复用旧 `GET /v1/tokens`：后端/CDN 只负责在每个站点域名下同源暴露 `/token-list/manifest.json` 和 SHA-256 内容寻址 payload，不参与询价、签名、session 或交易提交。当前代码尚未接入，字段、缓存响应头、发布顺序和验收规范见 `docs/token-list-backend-integration.md` 与 `docs/plans/2026-06-30-w-json-token-list.md`。
 
 本项目当前范围仅包含静态前端和 `contracts/Handler.sol` 合约；不规划生产后端部署，也不把 `docs/archive/reference/ca.html` 中提到的后台扫块、池子测试或自动注册服务作为本项目交付内容。
 

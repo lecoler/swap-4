@@ -1,18 +1,43 @@
-# W JSON Token List Implementation Plan
+# W Same-Origin JSON Token List Implementation Plan
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-**Goal:** 为当前代币选择器接入项目自有 JSON token list，同时保持首屏轻、缓存可控、更新稳定，并继续避免旧 RouteFi 后端 token list 兼容逻辑。
+**Goal:** 为当前 EVM 代币选择器接入由后端/内容发布服务维护、通过每个站点域名同源提供的 JSON token list，同时保持首屏无新增网络请求、缓存更新可回滚，并继续禁止旧 RouteFi 报价/签名/token API 回流。
 
-**Architecture:** 使用 `/token-list/manifest.json` 作为小体积版本索引，单链 token 数据使用带 hash 的静态 JSON 文件。前端只认可当前 `Token` 模型字段，先读本地缓存，再在打开代币选择器或流动性页面后按需刷新 manifest 和链级 payload；刷新失败时继续使用旧缓存。
+**Architecture:** 前端按需读取 `/token-list/manifest.json`，再读取 manifest 指向的 SHA-256 内容寻址链级 payload；通过浏览器 Web Crypto 校验 payload 原始字节 hash，严格解析为当前 `Token` 模型后写入 `w.tokenList.*` 缓存。Swap 只在打开代币选择器时刷新，Liquidity 只在懒加载路由进入后刷新；生产 token list 由后端/CDN 发布并在所有部署域名下同源暴露，前端仓库不内置会被误当成生产数据的 `public/token-list/*.json`。
 
-**Tech Stack:** Vite 静态资源、Preact、TypeScript、localStorage、Vitest、现有 `Token` 类型、现有 `load-token-list` / `buildTokenRegistry` / `swap-token-list-runtime`。
+**Tech Stack:** Vite、Preact、TypeScript、同源 HTTP 静态 JSON、Web Crypto SHA-256、localStorage、Vitest、现有 `Token` / `buildTokenRegistry` / `swap-token-list-runtime`。
 
 ---
 
-## Current Context
+## 0. 2026-07-12 Review Decision
 
-当前项目里的 `Token` 类型定义在 `src/ecosystems/evm/domains/routefi/types.ts`：
+### 0.1 Confirmed Scope
+
+- v1 只接入 EVM token list；当前生产链只要求 BNB Smart Chain `chainId=56`。
+- Solana token list、token 搜索接口、分页接口、管理后台 UI 和上币审核流程不在本计划内。
+- 后端职责仅是生成和发布 token list 内容；不会恢复旧 RouteFi Java API 的询价、签名、session 或 calldata 服务。
+- 所有部署域名都通过同源 `/token-list/*` 访问同一份发布契约，不在前端硬编码 API 域名，不增加 `TOKEN_LIST_BASE_URL`。
+- 后端正式对接规范见 `docs/token-list-backend-integration.md`；接口字段、缓存响应头和发布顺序必须以该文档为准。
+
+### 0.2 Risks Fixed By This Revision
+
+旧计划存在以下隐患，本版本已修正：
+
+- 旧计划把生产数据写成前端 `public/token-list/` 文件，与“交由后端维护并在多域名发布”的实际职责不一致。
+- `normalizeJsonTokenListPayload()` 对错误 schema、错误 chain 和合法空列表都返回 `[]`，刷新逻辑可能把无效 payload 当成空列表并覆盖旧缓存。
+- 只把 hash 当文件名版本，没有校验响应字节的 SHA-256，无法识别 CDN 错配或发布顺序错误。
+- 未限制 manifest/payload 响应大小，异常文件可能造成内存和 localStorage 压力。
+- 更新后不删除旧 hash payload，长期刷新会持续累积 localStorage 数据。
+- Swap 与 Liquidity 并发刷新没有同 chain in-flight 去重。
+- cache strategy 声明了 `w.tokenList.manifest.v1`，但实现没有消费它；v1 不缓存 manifest，删除该无效 key。
+- hash、payload URL、HTTP header 和“先 payload、后 manifest”的原子发布规则不够严格，后端难以稳定实现。
+
+---
+
+## 1. Current Project Context
+
+当前 `Token` 类型位于 `src/ecosystems/evm/domains/routefi/types.ts`：
 
 ```ts
 export interface Token {
@@ -27,16 +52,25 @@ export interface Token {
 }
 ```
 
-因此 JSON token list 第一版只允许写入这些实际被项目消费的字段：
+当前相关入口：
+
+- `src/ecosystems/evm/domains/tokens/load-token-list.ts`：只返回 common + custom。
+- `src/ecosystems/evm/features/swap/page/swap-token-list-runtime.ts`：Swap token list 懒加载边界。
+- `src/ecosystems/evm/features/swap/page/SwapPage.tsx`：首屏使用 `initialTokenList(chainId)`，随后动态加载本地 token list。
+- `src/ecosystems/evm/features/liquidity/use-liquidity-token-registry.ts`：Liquidity 路由加载 token registry。
+- `src/ecosystems/evm/domains/tokens/token-sort.ts`：余额、自定义、基础列表三段排序。
+
+JSON v1 只消费以下 token 字段：
 
 - `address`
 - `symbol`
-- `name`
+- `name`（可选）
 - `decimals`
-- `logoUrl`
+- `logoUrl`（可选）
 
-明确不要加入以下字段：
+禁止把以下字段写入生产 payload：
 
+- `chainId`（由 payload 顶层统一提供）
 - `tags`
 - `extensions`
 - `risk`
@@ -44,921 +78,507 @@ export interface Token {
 - `imported`
 - `importedAt`
 
-原因：
+风险、价格和用户导入状态继续由各自现有模块负责，token list 不得成为这些数据的新来源。
 
-- `tags`、`extensions` 当前没有任何 UI、排序、筛选或交易路径使用。
-- `risk` 已由 GoPlus 风险检测负责，不应由 token list 提供。
-- `price` 已由 Handler / quote / GeckoTerminal 等独立数据源负责。
-- `imported` 和 `importedAt` 只属于用户手动导入 token。
+---
 
-当前入口：
+## 2. Backend Contract Summary
 
-- `src/ecosystems/evm/domains/tokens/load-token-list.ts`：当前只返回 `commonTokens + customTokens`。
-- `src/ecosystems/evm/features/swap/page/swap-token-list-runtime.ts`：Swap 页面按 runtime 懒加载 token list。
-- `src/ecosystems/evm/features/swap/page/SwapPage.tsx`：首屏先用 `initialTokenList(chainId)`，随后 dynamic import `swap-token-list-runtime`。
-- `src/ecosystems/evm/features/liquidity/use-liquidity-token-registry.ts`：Liquidity 页面读取 token list。
-- `src/ecosystems/evm/domains/tokens/token-sort.ts`：排序当前分为余额、自定义、基础列表顺序。
+### 2.1 Manifest
 
-## Data Contract
-
-### Manifest
-
-Path: `public/token-list/manifest.json`
+Same-origin path: `GET /token-list/manifest.json`
 
 ```json
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-06-30T00:00:00Z",
+  "updatedAt": "2026-07-12T00:00:00Z",
   "chains": {
     "56": {
-      "version": "2026-06-30",
-      "hash": "abc123",
-      "url": "/token-list/56.abc123.json"
+      "version": "2026-07-12.1",
+      "hash": "<64 lowercase hexadecimal SHA-256 characters>",
+      "url": "/token-list/56.<same-hash>.json"
     }
   }
 }
 ```
 
-Rules:
+Manifest rules:
 
-- `schemaVersion` 固定为 `1`。
-- `chains` key 使用十进制 chain id 字符串。
-- `hash` 是缓存版本号和文件名的一部分，第一版不做运行时 digest 校验。
-- `url` 必须是同源绝对路径，且以 `/token-list/` 开头。
+- `schemaVersion` 必须是数字 `1`。
+- `updatedAt` 必须是 UTC ISO-8601 字符串。
+- `chains` key 必须是十进制正整数 chain id 字符串。
+- `hash` 必须是 payload 原始响应字节的 SHA-256 小写十六进制值，共 64 字符。
+- `url` 必须严格匹配 `/token-list/<chainId>.<hash>.json`，不得包含 query、fragment、`..` 或跨域 URL。
 
-### Chain Payload
+### 2.2 Chain Payload
 
-Path example: `public/token-list/56.abc123.json`
+Same-origin path: `GET /token-list/<chainId>.<sha256>.json`
 
 ```json
 {
   "schemaVersion": 1,
   "chainId": 56,
-  "version": "2026-06-30",
-  "tokens": [
-    {
-      "address": "0x55d398326f99059ff775485246999027b3197955",
-      "symbol": "USDT",
-      "name": "Tether USD",
-      "decimals": 18,
-      "logoUrl": "/assets/tokens/56/usdt.svg"
-    }
-  ]
+  "version": "2026-07-12.1",
+  "tokens": []
 }
 ```
 
-Rules:
+Token record template（仅表示字段，不是可直接发布的数据）：
 
-- `tokens[]` 不带 `chainId`，因为 payload 本身已经限定链；进入项目后再补 `chainId`。
-- `logoUrl` 使用当前项目字段名，不使用 `logoURI`。
-- 原生币 `ZERO_ADDRESS` 不进入 JSON，继续由 `commonTokens` 管理。
-- 每条链的 JSON 顺序就是基础列表顺序，常用 token 仍由 `commonTokens` 固定优先。
+```jsonc
+{
+  "address": "<42-character EVM token contract address>",
+  "symbol": "<1-24 characters>",
+  "name": "<optional, 1-80 characters>",
+  "decimals": 18,
+  "logoUrl": "<optional HTTPS URL or same-origin /assets/... or /token-list/... path>"
+}
+```
 
-## Merge Order
+Payload rules:
 
-最终 registry 的来源和顺序：
+- 原生币地址不进入 payload，原生币继续由 `commonTokens` 管理。
+- `tokens` 是该 chain 的完整、有序快照，不是增量、分页或删除补丁；数组顺序就是 common token 之后的基础列表顺序。
+- 单链最多 5000 条，未压缩 JSON 原始字节不超过 2 MiB。
+- EVM 地址必须是完整 42 字符十六进制合约地址；同链按地址大小写不敏感去重。
+- `decimals` 必须是 `0..36` 的整数。
+- payload 中任一已知字段无效、地址重复或顶层 envelope 无效时，前端拒绝整份新 payload并继续使用旧缓存。
+- 未知字段不进入 `Token`，但后端不得依赖前端忽略未知字段来扩展 v1；新增字段必须先升级 schema。
 
-```txt
+### 2.3 HTTP And Publication Rules
+
+- Manifest: `Content-Type: application/json; charset=utf-8`，`Cache-Control: public, max-age=60, must-revalidate`。
+- Hashed payload: `Content-Type: application/json; charset=utf-8`，`Cache-Control: public, max-age=31536000, immutable`。
+- 必须先上传并验证 hashed payload，再原子替换 manifest；不得先发布 manifest。
+- 同一 hash URL 的字节永远不可修改；内容变化必须生成新 hash 和新 URL。
+- 回滚只需把 manifest 指回上一条已存在的 hash entry。
+- 详细上线检查、PowerShell 验证命令和失败语义见 `docs/token-list-backend-integration.md`。
+
+---
+
+## 3. Frontend Runtime Invariants
+
+### 3.1 Merge Order
+
+```text
 commonTokens
-+ cached/refreshed JSON token list
++ cached/refreshed JSON tokens
 + customTokens
 ```
 
-去重规则：
-
 - 同链同地址只保留第一条。
-- `commonTokens` 优先级最高，JSON 不覆盖 BNB / WBNB / USDT 等项目内固定基础 token。
-- `customTokens` 继续保持当前行为：只补充不存在的地址，不覆盖已有基础 token。
-- `imported/importedAt` 只保留在用户自定义 token 上。
+- `commonTokens` 优先级最高，后端 JSON 不覆盖固定基础 token。
+- `customTokens` 继续只补充不存在的地址，不覆盖 common 或 JSON token。
+- `imported/importedAt` 只存在于用户自定义 token。
 
-## Cache Strategy
+### 3.2 Cache Keys
 
-localStorage key 使用新的 `w.*` 命名空间：
+v1 只使用：
 
-```txt
-w.tokenList.manifest.v1
+```text
 w.tokenList.active.<chainId>.v1
 w.tokenList.payload.<chainId>.<hash>.v1
 ```
 
-读取策略：
+不创建 `w.tokenList.manifest.v1`。Manifest 使用 HTTP revalidation，不在 localStorage 复制一份容易过期的索引。
 
-1. 首屏仍只用 `commonTokens + customTokens` 或已存在的本地 JSON 缓存。
-2. 不在首屏阻塞等待网络 token list。
-3. 打开代币选择器时刷新 manifest 和链级 payload。
-4. Liquidity 页面本身是路由懒加载，可以进入页面后刷新。
-5. manifest hash 未变化时不下载链级 payload。
-6. 新 payload 校验通过后，先写 `payload`，最后写 `active`，保证更新接近原子。
-7. payload 校验失败、网络失败、localStorage quota 失败时，继续使用旧缓存。
+更新顺序：
 
-部署建议：
+1. 校验 manifest entry、payload 大小、payload SHA-256 和完整 JSON schema。
+2. 写入新 payload key。
+3. 写入 active hash。
+4. active 切换成功后删除该 chain 的旧 payload key；删除失败不影响当前数据。
+5. 任一步失败均不改变旧 active hash。
 
-```txt
-/token-list/manifest.json        Cache-Control: max-age=60
-/token-list/*.json               Cache-Control: max-age=31536000, immutable
-```
+### 3.3 Fetch Timing
 
-## Validation Rules
+- 首屏继续只使用 common + custom + 已存在的本地 JSON 缓存，不等待网络。
+- Swap 只有 `selectorSide !== null` 时才调用刷新；domain runtime 对同 chain 的 manifest revalidation 做 60 秒节流，长时间打开页面仍能获得后续更新。
+- Liquidity 路由已经懒加载，进入路由后先应用缓存，再主动刷新一次。
+- `refreshJsonTokenList(chainId)` 使用 module-level in-flight map；同 chain 并发调用共享同一个 Promise。
+- 同 chain 成功或未变化的刷新 60 秒内直接返回当前缓存；失败尝试只节流 10 秒，避免故障时每次开弹层都打满服务，同时允许较快恢复。
+- 网络错误、超时、非 2xx、错误 JSON、hash 不匹配或 schema 无效都返回旧缓存，不清空列表。
 
-进入项目前必须清洗：
+---
 
-- payload `schemaVersion === 1`
-- payload `chainId === 当前 chainId`
-- `address` 通过 `isHexAddress`
-- `address !== ZERO_ADDRESS`
-- `symbol.trim()` 长度 `1..24`
-- `name.trim()` 长度 `1..80`，可选
-- `decimals` 是整数，范围 `0..36`
-- `logoUrl` 可选；只允许：
-  - `/assets/...`
-  - `/token-list/...`
-  - `https://...`
-- 同地址去重，保留第一条有效记录。
-- 单链最大 token 数第一版建议限制为 `5000`，避免意外大文件撑爆 localStorage 和选择器渲染。
-
-### Task 1: Add JSON Token List Parser And Cache Tests
+### Task 1: Add Strict Parser, Digest, Cache And Refresh Tests
 
 **Files:**
-- Create: `tests/unit/json-token-list.test.ts`
 
-**Step 1: Write the failing test**
+- Create: `tests/unit/json-token-list.test.ts`
+- Create later in Task 2: `src/ecosystems/evm/domains/tokens/json-token-list.ts`
+
+**Step 1: Write the failing tests**
+
+覆盖以下行为：
 
 ```ts
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  getCachedJsonTokenList,
-  normalizeJsonTokenListPayload,
-  refreshJsonTokenList,
-  writeCachedJsonTokenList,
-} from '../../src/ecosystems/evm/domains/tokens/json-token-list';
+const validAddress = `0x${'1'.repeat(40)}` as `0x${string}`;
 
-const validAddress = '0x1111111111111111111111111111111111111111';
-const duplicateAddress = '0x2222222222222222222222222222222222222222';
+it('distinguishes a valid empty payload from an invalid envelope', () => {
+  expect(parseJsonTokenListPayload(56, {
+    schemaVersion: 1,
+    chainId: 56,
+    version: '2026-07-12.1',
+    tokens: [],
+  })).toEqual([]);
 
-describe('json token list', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    vi.restoreAllMocks();
-  });
+  expect(parseJsonTokenListPayload(56, {
+    schemaVersion: 1,
+    chainId: 1,
+    version: '2026-07-12.1',
+    tokens: [],
+  })).toBeUndefined();
+});
 
-  it('normalizes only fields used by the current Token model', () => {
-    const tokens = normalizeJsonTokenListPayload(56, {
-      schemaVersion: 1,
-      chainId: 56,
-      version: '2026-06-30',
-      tokens: [
-        {
-          address: validAddress,
-          symbol: ' ABC ',
-          name: ' ABC Token ',
-          decimals: 18,
-          logoUrl: '/assets/tokens/56/abc.svg',
-          tags: ['stablecoin'],
-          imported: true,
-        },
-      ],
-    });
+it('rejects the whole payload when a known token field or duplicate address is invalid', () => {
+  expect(parseJsonTokenListPayload(56, {
+    schemaVersion: 1,
+    chainId: 56,
+    version: '2026-07-12.1',
+    tokens: [
+      { address: validAddress, symbol: 'ABC', decimals: 18 },
+      { address: validAddress.toUpperCase(), symbol: 'DUP', decimals: 18 },
+    ],
+  })).toBeUndefined();
+});
 
-    expect(tokens).toEqual([
-      {
-        chainId: 56,
-        address: validAddress,
-        symbol: 'ABC',
-        name: 'ABC Token',
-        decimals: 18,
-        logoUrl: '/assets/tokens/56/abc.svg',
-      },
-    ]);
-  });
+it('does not switch active cache when payload digest or schema validation fails', async () => {
+  writeCachedJsonTokenList(56, previousHash, previousTokens);
+  await refreshJsonTokenList(56, { fetcher });
+  expect(localStorage.getItem('w.tokenList.active.56.v1')).toBe(previousHash);
+  expect(getCachedJsonTokenList(56)).toEqual(previousTokens);
+});
 
-  it('drops invalid, native, duplicate, and wrong-chain entries', () => {
-    const tokens = normalizeJsonTokenListPayload(56, {
-      schemaVersion: 1,
-      chainId: 56,
-      version: '2026-06-30',
-      tokens: [
-        { address: duplicateAddress, symbol: 'ONE', decimals: 18 },
-        { address: duplicateAddress.toUpperCase(), symbol: 'TWO', decimals: 18 },
-        { address: '0x0000000000000000000000000000000000000000', symbol: 'BNB', decimals: 18 },
-        { address: '0x1234', symbol: 'BAD', decimals: 18 },
-        { address: validAddress, symbol: '', decimals: 18 },
-        { address: validAddress, symbol: 'BAD_DECIMALS', decimals: 99 },
-      ],
-    });
+it('writes the new payload before active and removes the old chain payload after success', () => {
+  writeCachedJsonTokenList(56, previousHash, previousTokens);
+  writeCachedJsonTokenList(56, nextHash, nextTokens);
+  expect(localStorage.getItem(`w.tokenList.payload.56.${nextHash}.v1`)).not.toBeNull();
+  expect(localStorage.getItem('w.tokenList.active.56.v1')).toBe(nextHash);
+  expect(localStorage.getItem(`w.tokenList.payload.56.${previousHash}.v1`)).toBeNull();
+});
 
-    expect(tokens).toEqual([
-      {
-        chainId: 56,
-        address: duplicateAddress,
-        symbol: 'ONE',
-        decimals: 18,
-      },
-    ]);
-  });
+it('deduplicates concurrent refreshes for the same chain', async () => {
+  const first = refreshJsonTokenList(56, { fetcher });
+  const second = refreshJsonTokenList(56, { fetcher });
+  await Promise.all([first, second]);
+  expect(fetcher).toHaveBeenCalledTimes(2); // one manifest + one payload
+});
 
-  it('returns an empty list for mismatched payloads instead of throwing', () => {
-    expect(
-      normalizeJsonTokenListPayload(56, {
-        schemaVersion: 1,
-        chainId: 1,
-        version: '2026-06-30',
-        tokens: [{ address: validAddress, symbol: 'ETH', decimals: 18 }],
-      }),
-    ).toEqual([]);
-  });
-
-  it('writes payload before switching the active hash', () => {
-    const tokens = [{ chainId: 56, address: validAddress as `0x${string}`, symbol: 'ABC', decimals: 18 }];
-
-    writeCachedJsonTokenList(56, 'abc123', tokens);
-
-    expect(localStorage.getItem('w.tokenList.payload.56.abc123.v1')).toContain('"ABC"');
-    expect(localStorage.getItem('w.tokenList.active.56.v1')).toBe('abc123');
-    expect(getCachedJsonTokenList(56)).toEqual(tokens);
-  });
-
-  it('treats an empty cached payload as a valid active payload', async () => {
-    writeCachedJsonTokenList(56, 'empty', []);
-    const fetcher = vi.fn().mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          schemaVersion: 1,
-          updatedAt: '2026-06-30T00:00:00Z',
-          chains: { '56': { version: '2026-06-30', hash: 'empty', url: '/token-list/56.empty.json' } },
-        }),
-      ),
-    );
-
-    await expect(refreshJsonTokenList(56, { fetcher })).resolves.toEqual([]);
-
-    expect(fetcher).toHaveBeenCalledTimes(1);
-  });
-
-  it('refreshes from manifest only when the chain hash changes', async () => {
-    const fetcher = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            schemaVersion: 1,
-            updatedAt: '2026-06-30T00:00:00Z',
-            chains: { '56': { version: '2026-06-30', hash: 'abc123', url: '/token-list/56.abc123.json' } },
-          }),
-        ),
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            schemaVersion: 1,
-            chainId: 56,
-            version: '2026-06-30',
-            tokens: [{ address: validAddress, symbol: 'ABC', decimals: 18 }],
-          }),
-        ),
-      );
-
-    await expect(refreshJsonTokenList(56, { fetcher })).resolves.toEqual([
-      { chainId: 56, address: validAddress, symbol: 'ABC', decimals: 18 },
-    ]);
-
-    expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(fetcher).toHaveBeenNthCalledWith(1, '/token-list/manifest.json', { cache: 'no-cache' });
-    expect(fetcher).toHaveBeenNthCalledWith(2, '/token-list/56.abc123.json');
-  });
+it('throttles unchanged/success refreshes for 60 seconds and failures for 10 seconds', async () => {
+  // Inject a clock so the test advances time without real timers.
+  // Reopening the selector inside the window must return cache without another fetch.
 });
 ```
 
-**Step 2: Run test to verify it fails**
+同时测试：
 
-Run: `pnpm run test:unit -- tests/unit/json-token-list.test.ts`
+- manifest 超过 128 KiB 时拒绝。
+- payload 超过 2 MiB 或超过 5000 token 时拒绝。
+- hash 不是 64 位小写 hex 时拒绝。
+- URL 与 chain/hash 不一致、包含 query/fragment/`..` 或非同源路径时拒绝。
+- payload 合法时只保留当前 `Token` 字段，剥离未知字段。
+- 合法空列表可以成为 active payload。
+- localStorage 缺失、损坏、quota error 时不抛出到 UI。
 
-Expected: FAIL because `src/ecosystems/evm/domains/tokens/json-token-list.ts` does not exist.
+**Step 2: Run the focused test and verify RED**
 
-**Step 3: Commit the failing test only if working in strict TDD mode**
+```powershell
+pnpm exec vitest run tests/unit/json-token-list.test.ts
+```
 
-通常不提交红测；继续 Task 2 实现后再提交。
+Expected: FAIL because `json-token-list.ts` does not exist.
 
-### Task 2: Implement JSON Token List Parser, Cache, And Refresh
+### Task 2: Implement Strict JSON Token List Runtime
 
 **Files:**
+
 - Create: `src/ecosystems/evm/domains/tokens/json-token-list.ts`
 - Modify: `src/ecosystems/evm/domains/tokens/token-sort.ts`
 - Test: `tests/unit/json-token-list.test.ts`
 
-**Step 1: Write minimal implementation**
-
-Create `src/ecosystems/evm/domains/tokens/json-token-list.ts`:
+**Step 1: Implement the exported contract**
 
 ```ts
-import { ZERO_ADDRESS } from '../../config/chains';
-import type { Token } from '../routefi/types';
-import { isHexAddress } from './address-format';
-
-const MANIFEST_URL = '/token-list/manifest.json';
-const STORAGE_PREFIX = 'w.tokenList';
-const SCHEMA_VERSION = 1;
-const MAX_TOKENS_PER_CHAIN = 5000;
-
-export interface JsonTokenListManifest {
-  schemaVersion: 1;
-  updatedAt: string;
-  chains: Record<string, JsonTokenListChainEntry>;
-}
-
 export interface JsonTokenListChainEntry {
   version: string;
   hash: string;
   url: string;
 }
 
-export interface JsonTokenListPayload {
-  schemaVersion: 1;
-  chainId: number;
-  version: string;
-  tokens: unknown[];
-}
-
-interface RefreshOptions {
+export interface RefreshTokenListOptions {
   fetcher?: typeof fetch;
   storage?: Storage;
+  cryptoSubtle?: SubtleCrypto;
+  now?: () => number;
 }
 
-function defaultStorage(): Storage | undefined {
-  return typeof localStorage === 'undefined' ? undefined : localStorage;
-}
-
-function activeKey(chainId: number): string {
-  return `${STORAGE_PREFIX}.active.${chainId}.v1`;
-}
-
-function payloadKey(chainId: number, hash: string): string {
-  return `${STORAGE_PREFIX}.payload.${chainId}.${hash}.v1`;
-}
-
-function normalizeText(value: unknown, maxLength: number): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const text = value.trim();
-  if (!text || text.length > maxLength) return undefined;
-  return text;
-}
-
-function normalizeLogoUrl(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const url = value.trim();
-  if (!url) return undefined;
-  if (url.startsWith('/assets/') || url.startsWith('/token-list/') || url.startsWith('https://')) return url;
-  return undefined;
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
-function normalizeChainEntry(value: unknown): JsonTokenListChainEntry | undefined {
-  if (!isObject(value)) return undefined;
-  const version = normalizeText(value.version, 40);
-  const hash = normalizeText(value.hash, 80);
-  const url = normalizeText(value.url, 240);
-  if (!version || !hash || !url) return undefined;
-  if (!url.startsWith('/token-list/')) return undefined;
-  return { version, hash, url };
-}
-
-function parseManifest(value: unknown): JsonTokenListManifest | undefined {
-  if (!isObject(value) || value.schemaVersion !== SCHEMA_VERSION || !isObject(value.chains)) return undefined;
-  const chains: Record<string, JsonTokenListChainEntry> = {};
-  for (const [chainId, entry] of Object.entries(value.chains)) {
-    const normalized = normalizeChainEntry(entry);
-    if (normalized) chains[chainId] = normalized;
-  }
-  return {
-    schemaVersion: SCHEMA_VERSION,
-    updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : '',
-    chains,
-  };
-}
-
-export function normalizeJsonTokenListPayload(chainId: number, value: unknown): Token[] {
-  if (!isObject(value) || value.schemaVersion !== SCHEMA_VERSION || value.chainId !== chainId) return [];
-  const rawTokens = Array.isArray(value.tokens) ? value.tokens.slice(0, MAX_TOKENS_PER_CHAIN) : [];
-  const output: Token[] = [];
-  const seen = new Set<string>();
-
-  for (const rawToken of rawTokens) {
-    if (!isObject(rawToken)) continue;
-    const address = typeof rawToken.address === 'string' ? rawToken.address.toLowerCase() : '';
-    if (!isHexAddress(address) || address === ZERO_ADDRESS || seen.has(address)) continue;
-    const symbol = normalizeText(rawToken.symbol, 24);
-    if (!symbol) continue;
-    const decimals = rawToken.decimals;
-    if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36) continue;
-    const name = normalizeText(rawToken.name, 80);
-    const logoUrl = normalizeLogoUrl(rawToken.logoUrl);
-
-    seen.add(address);
-    output.push({
-      chainId,
-      address,
-      symbol,
-      ...(name ? { name } : {}),
-      decimals,
-      ...(logoUrl ? { logoUrl } : {}),
-    });
-  }
-
-  return output;
-}
-
-export function getCachedJsonTokenList(
+export function parseJsonTokenListPayload(chainId: number, value: unknown): Token[] | undefined;
+export function getCachedJsonTokenList(chainId: number, storage?: Storage): Token[];
+export function writeCachedJsonTokenList(chainId: number, hash: string, tokens: Token[], storage?: Storage): void;
+export function refreshJsonTokenList(
   chainId: number,
-  storage: Storage | undefined = defaultStorage(),
-): Token[] {
-  return readCachedJsonTokenList(chainId, storage) ?? [];
-}
-
-function readCachedJsonTokenList(
-  chainId: number,
-  storage: Storage | undefined = defaultStorage(),
-): Token[] | undefined {
-  const hash = storage?.getItem(activeKey(chainId));
-  if (!hash) return undefined;
-  const raw = storage?.getItem(payloadKey(chainId, hash));
-  if (!raw) return undefined;
-  try {
-    const parsed = JSON.parse(raw) as Token[];
-    return parsed.filter((token) => token.chainId === chainId && isHexAddress(token.address));
-  } catch {
-    return undefined;
-  }
-}
-
-export function writeCachedJsonTokenList(
-  chainId: number,
-  hash: string,
-  tokens: Token[],
-  storage: Storage | undefined = defaultStorage(),
-): void {
-  if (!storage) return;
-  try {
-    storage.setItem(payloadKey(chainId, hash), JSON.stringify(tokens));
-    storage.setItem(activeKey(chainId), hash);
-  } catch {
-    // Quota or private-mode failures must not break token selection.
-  }
-}
-
-export async function refreshJsonTokenList(
-  chainId: number,
-  options: RefreshOptions = {},
-): Promise<Token[] | undefined> {
-  const fetcher = options.fetcher ?? fetch;
-  const storage = options.storage ?? defaultStorage();
-  try {
-    const manifestResponse = await fetcher(MANIFEST_URL, { cache: 'no-cache' });
-    if (!manifestResponse.ok) return undefined;
-    const manifest = parseManifest(await manifestResponse.json());
-    const entry = manifest?.chains[String(chainId)];
-    if (!entry) return undefined;
-
-    const activeHash = storage?.getItem(activeKey(chainId));
-    const cached = activeHash === entry.hash ? readCachedJsonTokenList(chainId, storage) : undefined;
-    if (cached) return cached;
-
-    const payloadResponse = await fetcher(entry.url);
-    if (!payloadResponse.ok) return undefined;
-    const tokens = normalizeJsonTokenListPayload(chainId, await payloadResponse.json());
-    writeCachedJsonTokenList(chainId, entry.hash, tokens, storage);
-    return tokens;
-  } catch {
-    return undefined;
-  }
-}
+  options?: RefreshTokenListOptions,
+): Promise<Token[] | undefined>;
 ```
 
-Modify `src/ecosystems/evm/domains/tokens/token-sort.ts` comment only, avoiding old backend wording:
+Implementation requirements:
 
-```ts
-// 选择器排序分三段：先余额、再自定义、最后基础列表原顺序，避免余额请求改变 token list 的稳定顺序。
+- `parseJsonTokenListPayload()` 对合法空列表返回 `[]`，对任一 envelope/known-field/duplicate error 返回 `undefined`。
+- 用 `Response.arrayBuffer()` 读取 payload，先检查 byte length，再用 `crypto.subtle.digest('SHA-256', bytes)` 校验 manifest hash，最后用 `TextDecoder` + `JSON.parse`。
+- Manifest body 先限制为 128 KiB；payload 限制为 2 MiB。
+- Manifest 也用 `arrayBuffer()` 读取并按原始 byte length 限制，再用 `TextDecoder` 解析；不要用 JavaScript string length 代替字节上限。
+- Manifest request 使用 `{ cache: 'no-cache', signal }` 触发 HTTP revalidation；hashed payload 使用默认缓存语义和 abort signal。
+- URL validator 只接受 `/token-list/<chainId>.<hash>.json` 精确格式。
+- 通过 `AbortController` 给 manifest 和 payload 各设置 8 秒 timeout，并在 `finally` 清理 timer。
+- 同 chain refresh Promise 存入 module-level `Map<number, Promise<Token[] | undefined>>`，完成后删除。
+- 用可注入 clock 记录同 chain 最近完成状态：成功/未变化 60 秒内、失败 10 秒内直接回退缓存。
+- active hash 相同且缓存可读时只请求 manifest，不重复下载 payload。
+- 写缓存遵循 payload → active → cleanup old payload 的顺序。
+- 如果 payload 写入后 active 写入失败，立即删除刚写入的新 payload；active 成功后扫描并删除该 chain 除新 hash 外的旧/orphan payload key。
+- 缓存读取也重新验证 chain、地址、字段范围，不直接信任 `JSON.parse(raw) as Token[]`。
+- Payload 顶层 `version` 必须与 manifest entry `version` 一致。
+- `token-sort.ts` 把“后端原顺序”改成“基础列表原顺序”，不恢复旧 RouteFi backend 语义。
+
+**Step 2: Run focused tests and verify GREEN**
+
+```powershell
+pnpm exec vitest run tests/unit/json-token-list.test.ts
 ```
-
-**Step 2: Run test to verify it passes**
-
-Run: `pnpm run test:unit -- tests/unit/json-token-list.test.ts`
 
 Expected: PASS.
 
 **Step 3: Commit**
 
-```bash
+```powershell
 git add src/ecosystems/evm/domains/tokens/json-token-list.ts src/ecosystems/evm/domains/tokens/token-sort.ts tests/unit/json-token-list.test.ts
-git commit -m "feat: add json token list cache"
+git commit -m "feat(tokens): add verified json token list cache"
 ```
 
-### Task 3: Integrate Cached JSON Tokens Into Token Registry
+### Task 3: Merge Cached And Refreshed Tokens Into The Registry
 
 **Files:**
+
 - Modify: `src/ecosystems/evm/domains/tokens/load-token-list.ts`
 - Modify: `tests/unit/load-token-list.test.ts`
 
-**Step 1: Write failing integration tests**
+**Step 1: Add failing registry tests**
 
-Extend `tests/unit/load-token-list.test.ts` by adding `vi` to the existing Vitest import and importing the cache helper:
+Test these exact boundaries:
 
-```ts
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { writeCachedJsonTokenList } from '../../src/ecosystems/evm/domains/tokens/json-token-list';
+- `loadTokenList(chainId)` returns common + cached JSON + custom.
+- JSON cannot override a common token at the same address.
+- Custom token cannot override common or JSON at the same address.
+- `refreshTokenList(chainId)` returns the refreshed merged registry on success.
+- Refresh failure returns merged registry from the previous cache.
+- A valid empty remote list removes the old remote additions but keeps common + custom.
+
+**Step 2: Run and verify RED**
+
+```powershell
+pnpm exec vitest run tests/unit/load-token-list.test.ts
 ```
 
-Add:
+Expected: FAIL because cached JSON merge and `refreshTokenList` do not exist.
+
+**Step 3: Implement the loader boundary**
 
 ```ts
-it('loads common, cached JSON, and custom tokens without letting JSON override common tokens', async () => {
-  writeCachedJsonTokenList(56, 'abc123', [
-    {
-      chainId: 56,
-      address: '0x55d398326f99059ff775485246999027b3197955',
-      symbol: 'REMOTE_USDT',
-      name: 'Wrong USDT',
-      decimals: 18,
-    },
-    {
-      chainId: 56,
-      address: '0x3333333333333333333333333333333333333333',
-      symbol: 'LST',
-      name: 'Listed Token',
-      decimals: 18,
-      logoUrl: '/assets/tokens/56/lst.svg',
-    },
-  ]);
-  saveCustomToken(customToken);
-
-  const tokens = await loadTokenList(56);
-
-  expect(tokens.find((token) => token.address === '0x55d398326f99059ff775485246999027b3197955')?.symbol).toBe('USDT');
-  expect(tokens.some((token) => token.symbol === 'LST')).toBe(true);
-  expect(tokens.some((token) => token.symbol === 'CUS')).toBe(true);
-});
+export function loadTokenList(chainId: number): Promise<Token[]>;
+export function refreshTokenList(
+  chainId: number,
+  options?: RefreshTokenListOptions,
+): Promise<Token[]>;
 ```
 
-Add a refresh test:
+Use one private `buildLoadedTokenList(chainId, listedTokens)` helper so cached and refreshed paths share the same merge order. Do not duplicate common/custom merge rules in page components.
 
-```ts
-it('refreshes JSON tokens and returns a merged registry when the payload is valid', async () => {
-  const fetcher = vi
-    .fn()
-    .mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          schemaVersion: 1,
-          updatedAt: '2026-06-30T00:00:00Z',
-          chains: { '56': { version: '2026-06-30', hash: 'abc123', url: '/token-list/56.abc123.json' } },
-        }),
-      ),
-    )
-    .mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          schemaVersion: 1,
-          chainId: 56,
-          version: '2026-06-30',
-          tokens: [{ address: '0x3333333333333333333333333333333333333333', symbol: 'LST', decimals: 18 }],
-        }),
-      ),
-    );
+**Step 4: Run and verify GREEN**
 
-  const tokens = await refreshTokenList(56, { fetcher });
-
-  expect(tokens.some((token) => token.symbol === 'BNB')).toBe(true);
-  expect(tokens.some((token) => token.symbol === 'LST')).toBe(true);
-});
+```powershell
+pnpm exec vitest run tests/unit/json-token-list.test.ts tests/unit/load-token-list.test.ts
 ```
-
-**Step 2: Run test to verify it fails**
-
-Run: `pnpm run test:unit -- tests/unit/load-token-list.test.ts`
-
-Expected: FAIL because `refreshTokenList` and cached JSON merging are not implemented.
-
-**Step 3: Implement minimal registry integration**
-
-Modify `src/ecosystems/evm/domains/tokens/load-token-list.ts`:
-
-```ts
-import type { Token } from '../routefi/types';
-import { getCustomTokens } from './custom-tokens';
-import { getCommonTokens } from './common-tokens';
-import { getCachedJsonTokenList, refreshJsonTokenList } from './json-token-list';
-import { buildTokenRegistry } from './token-registry';
-
-interface RefreshTokenListOptions {
-  fetcher?: typeof fetch;
-  storage?: Storage;
-}
-
-function mergeBaseTokens(chainId: number, listedTokens: Token[]): Token[] {
-  const output: Token[] = [...getCommonTokens(chainId)];
-  const known = new Set(output.map((token) => token.address.toLowerCase()));
-  for (const token of listedTokens) {
-    if (token.chainId !== chainId) continue;
-    const key = token.address.toLowerCase();
-    if (known.has(key)) continue;
-    output.push(token);
-    known.add(key);
-  }
-  return output;
-}
-
-function buildLoadedTokenList(chainId: number, listedTokens: Token[]): Token[] {
-  return buildTokenRegistry(chainId, mergeBaseTokens(chainId, listedTokens), getCustomTokens(chainId)).tokens;
-}
-
-export function loadTokenList(chainId: number): Promise<Token[]> {
-  return Promise.resolve(buildLoadedTokenList(chainId, getCachedJsonTokenList(chainId)));
-}
-
-export async function refreshTokenList(chainId: number, options: RefreshTokenListOptions = {}): Promise<Token[]> {
-  const refreshed = await refreshJsonTokenList(chainId, options);
-  return buildLoadedTokenList(chainId, refreshed ?? getCachedJsonTokenList(chainId));
-}
-```
-
-**Step 4: Run test to verify it passes**
-
-Run: `pnpm run test:unit -- tests/unit/load-token-list.test.ts`
 
 Expected: PASS.
 
 **Step 5: Commit**
 
-```bash
+```powershell
 git add src/ecosystems/evm/domains/tokens/load-token-list.ts tests/unit/load-token-list.test.ts
-git commit -m "feat: merge cached json token list"
+git commit -m "feat(tokens): merge project json token list"
 ```
 
-### Task 4: Wire Lazy Refresh Into Swap And Liquidity
+### Task 4: Keep Network Refresh Behind Lazy UI Boundaries
 
 **Files:**
+
 - Modify: `src/ecosystems/evm/features/swap/page/swap-token-list-runtime.ts`
 - Modify: `src/ecosystems/evm/features/swap/page/SwapPage.tsx`
 - Modify: `src/ecosystems/evm/features/liquidity/use-liquidity-token-registry.ts`
-- Test: `tests/unit/swap-token-list-runtime.test.ts`
-- Test: `tests/unit/swap-page.test.tsx` if needed
+- Create: `tests/unit/swap-token-list-runtime.test.ts`
+- Modify: `tests/unit/swap-page.test.tsx`
+- Create or modify: `tests/unit/use-liquidity-token-registry.test.tsx`
 
-**Step 1: Write runtime export test**
+**Step 1: Add failing lazy-boundary tests**
 
-Create `tests/unit/swap-token-list-runtime.test.ts`:
+Verify:
 
-```ts
-import { describe, expect, it } from 'vitest';
-import { loadSwapTokenList, refreshSwapTokenList } from '../../src/ecosystems/evm/features/swap/page/swap-token-list-runtime';
+- `swap-token-list-runtime` exports cached load and network refresh functions.
+- Swap mount/chain change applies cached tokens but does not fetch `/token-list/manifest.json`。
+- Opening either token selector triggers one refresh for the current chain。
+- Closing/reopening or switching pay/receive selector inside the 60-second domain throttle window does not duplicate fetch。
+- Advancing beyond the throttle window and reopening the selector performs manifest revalidation。
+- Liquidity mount applies cache then refreshes once because the whole route is already lazy。
 
-describe('swap token list runtime', () => {
-  it('keeps both cached load and network refresh behind the lazy runtime boundary', () => {
-    expect(loadSwapTokenList).toHaveLength(1);
-    expect(refreshSwapTokenList).toHaveLength(1);
-  });
-});
+**Step 2: Run and verify RED**
+
+```powershell
+pnpm exec vitest run tests/unit/swap-token-list-runtime.test.ts tests/unit/swap-page.test.tsx tests/unit/use-liquidity-token-registry.test.tsx
 ```
 
-**Step 2: Run test to verify it fails**
+Expected: FAIL on missing refresh export/behavior.
 
-Run: `pnpm run test:unit -- tests/unit/swap-token-list-runtime.test.ts`
+**Step 3: Implement the lazy flow**
 
-Expected: FAIL because `refreshSwapTokenList` does not exist.
+- `swap-token-list-runtime.ts` delegates to `loadTokenList` and `refreshTokenList`。
+- Preserve the existing Swap chain-change effect for cached loading。
+- Call refresh only after `selectorSide !== null`; do not add a page-lifetime one-shot ref because the domain runtime owns 60-second success and 10-second failure throttling。
+- After merge, use `refreshTokenFromList()` for selected token objects without changing user selection。
+- Liquidity performs cached load and remote refresh in the existing effect with the same `ignore` cleanup guard。
+- Rejections must be caught inside domain loader; page effects must not create unhandled promises。
 
-**Step 3: Update runtime exports**
+**Step 4: Run and verify GREEN**
 
-Modify `src/ecosystems/evm/features/swap/page/swap-token-list-runtime.ts`:
-
-```ts
-import { loadTokenList, refreshTokenList } from '../../../domains/tokens/load-token-list';
-import type { Token } from '../../../domains/routefi/types';
-
-export function loadSwapTokenList(chainId: number): Promise<Token[]> {
-  return loadTokenList(chainId);
-}
-
-export function refreshSwapTokenList(chainId: number): Promise<Token[]> {
-  return refreshTokenList(chainId);
-}
-```
-
-**Step 4: Keep Swap first screen network-free**
-
-In `src/ecosystems/evm/features/swap/page/SwapPage.tsx`:
-
-- Keep the existing chain-change effect that loads cached tokens through `loadSwapTokenList(chainId)`.
-- Do not call `refreshSwapTokenList` inside the first render path.
-- Add a separate effect that only refreshes when the token selector opens:
-
-```ts
-useEffect(() => {
-  if (selectorSide === null) return;
-  let ignore = false;
-  void import('./swap-token-list-runtime')
-    .then((runtime) => runtime.refreshSwapTokenList(chainId))
-    .then((merged) => {
-      if (ignore) return;
-      setTokens(merged);
-      setTokenIn((current) => refreshTokenFromList(current, merged));
-      setTokenOut((current) => refreshTokenFromList(current, merged));
-    });
-  return () => {
-    ignore = true;
-  };
-}, [chainId, selectorSide]);
-```
-
-If this creates repeated fetches while switching pay/receive selectors, add a ref guard:
-
-```ts
-const tokenListRefreshKeyRef = useRef('');
-```
-
-and only refresh once per `chainId` per page session unless the chain changes.
-
-**Step 5: Refresh inside Liquidity page**
-
-In `src/ecosystems/evm/features/liquidity/use-liquidity-token-registry.ts`:
-
-- Keep initial state as `common + custom`.
-- `loadTokenList(chainId)` should apply cached JSON quickly.
-- Then call `refreshTokenList(chainId)` because `/liquidity` is already a lazy route.
-
-Expected flow:
-
-```ts
-loadTokenList(chainId).then((nextTokens) => {
-  if (!ignore) setTokens(nextTokens);
-});
-refreshTokenList(chainId).then((nextTokens) => {
-  if (!ignore) setTokens(nextTokens);
-});
-```
-
-**Step 6: Run relevant tests**
-
-Run:
-
-```bash
-pnpm run test:unit -- tests/unit/swap-token-list-runtime.test.ts tests/unit/load-token-list.test.ts
+```powershell
+pnpm exec vitest run tests/unit/swap-token-list-runtime.test.ts tests/unit/swap-page.test.tsx tests/unit/use-liquidity-token-registry.test.tsx tests/unit/load-token-list.test.ts
 ```
 
 Expected: PASS.
 
-If `SwapPage` behavior is covered, also run:
+**Step 5: Commit**
 
-```bash
-pnpm run test:unit -- tests/unit/swap-page.test.tsx
+```powershell
+git add src/ecosystems/evm/features/swap/page/swap-token-list-runtime.ts src/ecosystems/evm/features/swap/page/SwapPage.tsx src/ecosystems/evm/features/liquidity/use-liquidity-token-registry.ts tests/unit/swap-token-list-runtime.test.ts tests/unit/swap-page.test.tsx tests/unit/use-liquidity-token-registry.test.tsx
+git commit -m "feat(tokens): refresh token list on demand"
 ```
 
-Expected: PASS.
-
-**Step 7: Commit**
-
-```bash
-git add src/ecosystems/evm/features/swap/page/swap-token-list-runtime.ts src/ecosystems/evm/features/swap/page/SwapPage.tsx src/ecosystems/evm/features/liquidity/use-liquidity-token-registry.ts tests/unit/swap-token-list-runtime.test.ts
-git commit -m "feat: refresh token list on demand"
-```
-
-### Task 5: Add Static Token List Files
+### Task 5: Validate The Backend Handoff Without Shipping Production Fixtures
 
 **Files:**
-- Create: `public/token-list/manifest.json`
-- Create: `public/token-list/56.initial.json`
-- Optional later create: `public/token-list/1.<hash>.json`
-- Optional later create: `public/token-list/8453.<hash>.json`
 
-**Step 1: Create initial manifest**
+- Use and maintain: `docs/token-list-backend-integration.md`
+- Create: `tests/fixtures/token-list/manifest.json`
+- Create: `tests/fixtures/token-list/56.payload.json`
+- Create: `tests/unit/token-list-contract.test.ts`
+- Must not create: `public/token-list/manifest.json`
+- Must not create: `public/token-list/56.*.json`
 
-First implementation can ship with an empty or small curated BSC list. If real data is not ready, use an empty list so the feature path is live without changing product tokens.
+**Step 1: Add contract fixtures**
 
-`public/token-list/manifest.json`:
+Fixtures are test-only：链级 JSON fixture 使用合法空列表，token record 测试在 TypeScript 中动态生成格式正确的 dummy address，不写入任何生产 token 地址。测试在运行时对 fixture 原始字节计算 hash 并构造匹配的 manifest entry，因此陈旧的硬编码 hash 无法通过。
 
-```json
-{
-  "schemaVersion": 1,
-  "updatedAt": "2026-06-30T00:00:00Z",
-  "chains": {
-    "56": {
-      "version": "2026-06-30",
-      "hash": "initial",
-      "url": "/token-list/56.initial.json"
-    }
-  }
-}
+**Step 2: Add the contract test**
+
+Verify:
+
+- Fixture 与 frontend parser 在 schema、limits 和 URL/hash pattern 上一致；帮助文档的 header/publish rules 由本任务的人工 contract checklist 复核，不让单元测试解析 Markdown 文案。
+- Exact fixture bytes produce the manifest hash accepted by the runtime。
+- Payload parser returns the expected normalized `Token[]`。
+- No production `/public/token-list/` fixture exists in the frontend build。
+
+**Step 3: Run the contract test**
+
+```powershell
+pnpm exec vitest run tests/unit/token-list-contract.test.ts
 ```
-
-`public/token-list/56.initial.json`:
-
-```json
-{
-  "schemaVersion": 1,
-  "chainId": 56,
-  "version": "2026-06-30",
-  "tokens": []
-}
-```
-
-**Step 2: Add static asset test**
-
-Create `tests/unit/token-list-static-assets.test.ts`:
-
-```ts
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { normalizeJsonTokenListPayload } from '../../src/ecosystems/evm/domains/tokens/json-token-list';
-
-describe('static token list assets', () => {
-  it('points manifest entries at valid project token list payloads', () => {
-    const manifest = JSON.parse(readFileSync(resolve(process.cwd(), 'public/token-list/manifest.json'), 'utf8'));
-    const bsc = manifest.chains['56'];
-
-    expect(bsc.url).toBe('/token-list/56.initial.json');
-
-    const payload = JSON.parse(readFileSync(resolve(process.cwd(), `public${bsc.url}`), 'utf8'));
-    expect(payload.chainId).toBe(56);
-    expect(normalizeJsonTokenListPayload(56, payload)).toEqual([]);
-  });
-});
-```
-
-**Step 3: Run test**
-
-Run: `pnpm run test:unit -- tests/unit/token-list-static-assets.test.ts`
 
 Expected: PASS.
 
-**Step 4: Commit**
+**Step 4: Backend integration gate**
 
-```bash
-git add public/token-list/manifest.json public/token-list/56.initial.json tests/unit/token-list-static-assets.test.ts
-git commit -m "feat: add static token list files"
+After the backend exposes a staging site origin, run the PowerShell validation procedure in `docs/token-list-backend-integration.md` against that origin. This is a read-only GET/HEAD check and must not depend on a connected wallet.
+
+**Step 5: Commit**
+
+```powershell
+git add docs/token-list-backend-integration.md tests/fixtures/token-list tests/unit/token-list-contract.test.ts
+git commit -m "test(tokens): lock backend token list contract"
 ```
 
-### Task 6: Update Docs And Verification
+### Task 6: Update Active Docs, Verify And Archive
 
 **Files:**
+
+- Modify: `docs/backend-integration-check.md`
 - Modify: `docs/project-status.md`
 - Modify: `docs/frontend-reuse-guide.md`
-- Modify: `docs/performance-budget.md`
+- Modify if measured values change: `docs/performance-budget.md`
 - Modify: `docs/plans/README.md`
-- Move after completion: `docs/plans/2026-06-30-w-json-token-list.md` to `docs/plans/archive/completed/2026-06-30-w-json-token-list.md`
+- Move after completion: `docs/plans/2026-06-30-w-json-token-list.md` → `docs/plans/archive/completed/2026-06-30-w-json-token-list.md`
 
-**Step 1: Update project docs**
+**Step 1: Run focused tests**
 
-Record:
+```powershell
+pnpm exec vitest run tests/unit/json-token-list.test.ts tests/unit/load-token-list.test.ts tests/unit/swap-token-list-runtime.test.ts tests/unit/swap-page.test.tsx tests/unit/use-liquidity-token-registry.test.tsx tests/unit/token-list-contract.test.ts
+```
 
-- Token list uses project-owned static JSON under `/token-list/`.
-- Runtime only accepts current `Token` model fields and strips unknown fields.
-- No `tags` / `extensions` / risk / price fields.
-- Swap does not network-refresh token list on first screen; refresh happens when opening token selector.
-- Liquidity route may refresh after route load.
-- Cache keys are under `w.tokenList.*`.
+Expected: PASS.
 
-**Step 2: Update performance docs**
+**Step 2: Build and inspect the boundary**
 
-After `pnpm run build`, update `docs/performance-budget.md` only if asset names or gzip numbers change.
-
-Expected outcome:
-
-- App chunk should not gain token list fetch/parse code because refresh stays behind `swap-token-list-runtime`.
-- Static JSON files should not affect App chunk size.
-
-**Step 3: Run full verification**
-
-Run:
-
-```bash
-pnpm run check
+```powershell
+pnpm run build
+if (Test-Path public/token-list) { throw 'production token-list fixtures must not be bundled by the frontend' }
+rg -n 'token-list/manifest|w\.tokenList' dist/assets --glob 'App-*.js'
+if ($LASTEXITCODE -eq 0) { throw 'token list runtime leaked into the first-screen App chunk' }
+if ($LASTEXITCODE -gt 1) { exit $LASTEXITCODE }
 ```
 
 Expected:
 
-- Unit tests pass.
-- i18n key check passes.
-- TypeScript passes.
-- Vite build passes.
-- `check:first-screen-runtime --strict` still reports forbidden symbols: none.
+- Build succeeds。
+- Frontend production assets do not contain built-in production token list data。
+- Token list fetch/cache runtime stays outside `App-*.js` first-screen chunk。
 
-**Step 4: Commit docs and archive**
+**Step 3: Run the full gate**
 
-```bash
-git add docs/project-status.md docs/frontend-reuse-guide.md docs/performance-budget.md docs/plans/README.md docs/plans/archive/completed/2026-06-30-w-json-token-list.md
-git commit -m "docs: document json token list integration"
+```powershell
+pnpm run check
 ```
+
+Expected: unit tests, i18n, TypeScript, Vite build, production log and strict first-screen runtime checks pass.
+
+**Step 4: Update docs and archive**
+
+- Record the same-origin backend/CDN token list contract and frontend fallback behavior。
+- Add the new loader/cache exports to `docs/frontend-reuse-guide.md`。
+- Only update performance numbers if the fresh build changed them。
+- Move this plan into `docs/plans/archive/completed/` only after code and backend contract tests pass。
+
+**Step 5: Commit**
+
+```powershell
+git add docs/backend-integration-check.md docs/project-status.md docs/frontend-reuse-guide.md docs/performance-budget.md docs/plans/README.md docs/plans/2026-06-30-w-json-token-list.md docs/plans/archive/completed/2026-06-30-w-json-token-list.md
+git commit -m "docs(tokens): record json token list integration"
+```
+
+---
 
 ## Final Acceptance Checklist
 
-- JSON token list format only contains fields currently used by the project: `address`、`symbol`、`name`、`decimals`、`logoUrl`。
-- No `tags`、`extensions`、`risk`、`price`、`imported`、`importedAt` in public token list files.
-- `commonTokens` keep priority and fixed order.
-- JSON token list appends additional known tokens without overriding common tokens.
-- User custom tokens still use `w.customTokens.v1` and keep current behavior.
-- Cache keys use `w.tokenList.*` only, with no old RouteFi storage namespace.
-- Manifest refresh does not block first screen.
-- Swap network refresh only starts after token selector opens.
-- Liquidity refresh only happens after `/liquidity` route is loaded.
-- Payload validation failure keeps old cache.
-- `pnpm run check` passes.
+- [ ] Production token list is owned by the backend/content publishing pipeline, not committed under frontend `public/token-list/`。
+- [ ] Every site domain exposes the same-origin `/token-list/manifest.json` and hashed payload path。
+- [ ] Manifest hash is the SHA-256 of exact payload response bytes and is verified by the frontend。
+- [ ] Hashed payload is published before manifest and is immutable。
+- [ ] Payload contains only `address`、`symbol`、`name`、`decimals`、`logoUrl`。
+- [ ] Native currency, risk, price, tags, extensions and imported state are absent from payload。
+- [ ] Invalid envelope, token record, duplicate, oversize response or hash mismatch preserves the old active cache。
+- [ ] Valid empty payload is distinguishable from invalid payload and may intentionally clear remote additions。
+- [ ] Cache update follows payload → active → old-payload cleanup and does not accumulate stale hashes。
+- [ ] Common tokens keep highest priority; custom token behavior and `w.customTokens.v1` remain unchanged。
+- [ ] Manifest refresh does not block first screen or enter the App chunk。
+- [ ] Swap refresh only begins after token selector opens; Liquidity refresh begins only after route load。
+- [ ] Same-chain concurrent refreshes share one in-flight Promise。
+- [ ] Same-chain refresh uses 60-second success/unchanged and 10-second failure throttling without becoming stale for the whole page session。
+- [ ] Old RouteFi Java token API and cache namespace are not restored。
+- [ ] Backend staging contract validation and `pnpm run check` pass before archive。

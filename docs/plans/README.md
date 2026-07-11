@@ -6,7 +6,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-06-30-w-json-token-list.md` | 待执行 | 项目自有 JSON token list 接入；只接受当前 `Token` 模型字段，使用 manifest + hash payload + `w.tokenList.*` 缓存，打开代币选择器或流动性路由后按需刷新，不影响首屏。 |
+| `2026-06-30-w-json-token-list.md` | 待执行，后端契约已明确 | 多域名同源 JSON token list 接入；生产数据由后端/CDN 先发布 SHA-256 内容寻址 payload、再发布 manifest，前端校验原始字节 hash 后使用 `w.tokenList.*` 原子缓存，Swap 仅打开选择器后刷新，Liquidity 仅路由加载后刷新。 |
 
 ## 已完成 / 废弃归档计划
 
