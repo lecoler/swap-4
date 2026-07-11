@@ -21,6 +21,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 模块 | 当前状态 |
 | --- | --- |
 | App Shell | 已实现 Header、移动端导航、语言切换、设置弹层、钱包详情弹层；Header 使用 `public/logo.png` + 文本 `MuskSwap` wordmark，不再请求明暗主题标题图；`.brand-mark` 使用 `object-fit: contain`，保证左上角 logo 完整显示 |
+| 首页 SEO | `index.html` 已使用 `MuskSwap` title 和固定英文 description，`public/robots.txt` 允许全站抓取；同一份静态构建不绑定 `SITE_URL`，不生成 canonical、sitemap、URL 型社交卡片或 JSON-LD，并由 `tests/unit/seo-metadata.test.ts`、`tests/unit/seo-static-assets.test.ts` 和生产产物扫描守住域名无关边界；完成记录见 `docs/plans/archive/completed/2026-06-30-w-homepage-seo-baseline.md` |
 | 前端样式复用 | 全局 CSS 已拆为 `tokens/base/primitives/components/utilities` 层；`src/styles/primitives.css` 沉淀 `w-stack`、`w-section`、`w-row`、`w-row-between`、`w-cluster`、`w-toolbar`、`w-icon-button-row`、`w-meta-row`、`w-panel`、`w-card`、`w-card-muted`、`w-field`、`w-label`、`w-muted`、`w-hint`、`w-truncate`、`w-break` 等全局 primitives；全局 `Tooltip` 使用 body portal 和 `computeTooltipPosition()`，底部空间不足时会向上显示；后续布局、间距、面板、卡片、字段和辅助文本应优先复用 primitives，不再在 feature CSS 里重复写通用声明 |
 | 国际化 | 已改为英文展示文案即 key；`en-US` 不维护语言包，`zh-CN` / `zh-TW` 按 `app`、`evm`、`solana`、`liquidity` 模块拆分并通过 dynamic import 加载；首屏稳定/空闲后只加载 App/shared 基础语言包，进入对应生态或流动性模块后再加载增量语言包；首次启动无 `w.locale` 缓存时读取 `navigator.language`，不支持的语言进入 key-only 英文显示并不加载额外语言包 |
 | 主题 | 已实现白天/暗夜切换，默认白天，不跟随系统 |
@@ -56,7 +57,6 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 | 文件 | 状态 |
 | --- | --- |
-| `docs/plans/2026-06-30-w-homepage-seo-baseline.md` | 待执行；已改为域名无关方案，无需等待正式域名 |
 | `docs/plans/2026-06-30-w-json-token-list.md` | 待执行 |
 
 ## 归档计划入口
@@ -72,7 +72,6 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 模块 | 待做内容 |
 | --- | --- |
 | JSON token list 接入 | 待执行；使用项目自有静态 `/token-list/manifest.json` 和链级 hash payload，只接收当前 `Token` 模型字段，按需刷新并使用 `w.tokenList.*` 缓存，详见 `docs/plans/2026-06-30-w-json-token-list.md` |
-| 首页 SEO 基础接入 | 待执行；同一份静态构建产物将只加入 MuskSwap 英文 title、description 和允许抓取的 robots，不绑定 `SITE_URL`，不生成 canonical、sitemap、URL 型社交卡片或 JSON-LD，详见 `docs/plans/2026-06-30-w-homepage-seo-baseline.md` 与 `docs/todo.md` |
 | 多链网络选择恢复 | 当前全局网络选择配置只开放 BSC EVM 与 Solana 入口，后续恢复 Ethereum/Base/XLayer 等入口前需确认 RouteFi 或对应 source 可用性，并统一扩展 `src/config/networks.ts` |
 | 默认交易速度链级配置 | 当前已落统一 fallback 档位，后续补不同链最低/标准/快速/即时建议值，详见 `docs/todo.md` |
 

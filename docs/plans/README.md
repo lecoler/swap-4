@@ -6,13 +6,13 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-06-30-w-homepage-seo-baseline.md` | 待执行，无域名前置 | MuskSwap 域名无关首页 SEO 基线；同一静态产物只加入英文 title、description 和允许抓取的 robots，不生成 canonical、sitemap、URL 型社交卡片或 JSON-LD。 |
 | `2026-06-30-w-json-token-list.md` | 待执行 | 项目自有 JSON token list 接入；只接受当前 `Token` 模型字段，使用 manifest + hash payload + `w.tokenList.*` 缓存，打开代币选择器或流动性路由后按需刷新，不影响首屏。 |
 
 ## 已完成 / 废弃归档计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `archive/completed/2026-06-30-w-homepage-seo-baseline.md` | 已执行完成 | MuskSwap 首页已加入域名无关的英文 title、description 和允许抓取的 robots；同一静态产物不绑定 `SITE_URL`，不生成 canonical、sitemap、URL 型社交卡片或 JSON-LD，并由单元测试和生产产物扫描守住边界。 |
 | `archive/completed/2026-07-10-w-routefi-submit-precheck-uniswap-venues.md` | 已执行完成 | RouteFi-only 提交升级已完成：正式 Uniswap V2/V3 venue、每次提交 fresh quote、所有非批量 RouteFi swap/approve 使用钱包 provider static call、真实 gas 预估与 120% gasLimit，并冻结设置档位 gasPrice；只有 EIP-5792 原子批量由钱包管理整批 gas。FST Exact Input submit-only 额外 1000 bps，以及 approve/batch 同 id 持久跟踪均已落地；BSC 地址完成 no-tx fresh quote/单次钱包确认观察，未签名或发交易。 |
 | `archive/completed/2026-07-11-w-remove-fast-mode-handler-routed-tax.md` | 已执行完成 | RouteFi 极速模式已从 UI、状态、持久化、ABI 和执行分支完整移除，用户交易只保留固定 Route；Handler 支持调用方 Route 与内部询价自动选择及 owner 全额提款。修复版 `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` 已通过 deployed 门禁并完成前端激活、全量检查与 Chrome no-tx 验收。 |
 | `archive/completed/2026-07-09-w-tooltip-logo-v3-position-route-checks.md` | 已执行完成 | 已修复全局 tooltip 底部遮挡、Header logo 裁切和 V3 同 pair + fee 多仓位选择列表收缩；新增 `scripts/verify-routefi-token-routes.mjs` 与 `docs/routefi-token-route-checks.md`，只读核对指定 BSC token 当前 RouteFi 买卖 quote。 |

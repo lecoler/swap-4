@@ -2,6 +2,8 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
+**Status:** 已于 2026-07-12 完成并验证。
+
 **Goal:** 为 MuskSwap 增加不绑定任何域名、可随同一份静态构建产物部署到多个域名的首页英文 SEO 基础信息。
 
 **Architecture:** 只在静态 `index.html` 和 `public/robots.txt` 中加入域名无关信息，不接入 i18n、运行时 SEO 库或 host 检测。保留品牌 title、英文 description 和允许抓取的 robots；不生成 canonical、sitemap、URL 型 Open Graph/Twitter Card 或带 URL 的 JSON-LD，避免同一构建产物在镜像域名上声明错误或互相冲突的绝对 URL。
@@ -71,18 +73,19 @@ const description =
 
 describe('domain-neutral homepage SEO metadata', () => {
   const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
+  const parsed = new DOMParser().parseFromString(html, 'text/html');
 
   it('uses the MuskSwap brand title and English description', () => {
-    expect(html).toContain('<title>MuskSwap</title>');
-    expect(html).toContain(`<meta name="description" content="${description}" />`);
+    expect(parsed.title).toBe('MuskSwap');
+    expect(parsed.querySelector('meta[name="description"]')?.getAttribute('content')).toBe(description);
   });
 
   it('does not bind the shared build to a deployment host', () => {
-    expect(html).not.toMatch(/<link[^>]+rel=["']canonical["']/i);
-    expect(html).not.toContain('property="og:url"');
-    expect(html).not.toContain('property="og:image"');
-    expect(html).not.toContain('name="twitter:image"');
-    expect(html).not.toContain('type="application/ld+json"');
+    expect(parsed.querySelector('link[rel="canonical"]')).toBeNull();
+    expect(parsed.querySelector('meta[property="og:url"]')).toBeNull();
+    expect(parsed.querySelector('meta[property="og:image"]')).toBeNull();
+    expect(parsed.querySelector('meta[name="twitter:image"]')).toBeNull();
+    expect(parsed.querySelector('script[type="application/ld+json"]')).toBeNull();
   });
 });
 ```
@@ -145,6 +148,8 @@ import { describe, expect, it } from 'vitest';
 describe('domain-neutral SEO static assets', () => {
   it('allows crawling without declaring a host-bound sitemap', () => {
     const robotsPath = resolve(process.cwd(), 'public/robots.txt');
+    expect(existsSync(robotsPath)).toBe(true);
+
     const robots = readFileSync(robotsPath, 'utf8');
 
     expect(robots).toContain('User-agent: *');
@@ -223,8 +228,8 @@ Run:
 
 ```powershell
 pnpm run build
-Test-Path dist/robots.txt
-Test-Path dist/sitemap.xml
+if (-not (Test-Path dist/robots.txt)) { throw 'dist/robots.txt is missing' }
+if (Test-Path dist/sitemap.xml) { throw 'dist/sitemap.xml must not exist' }
 $seoUrlMatches = rg -n "canonical|og:url|og:image|twitter:image|application/ld\+json|https?://" dist/index.html dist/robots.txt
 if ($LASTEXITCODE -eq 0) { $seoUrlMatches; throw 'production SEO output contains a host-bound marker' }
 if ($LASTEXITCODE -gt 1) { exit $LASTEXITCODE }
@@ -278,16 +283,24 @@ git commit -m "docs(seo): record domain-neutral homepage baseline"
 
 ## Final Acceptance Checklist
 
-- [ ] `index.html` 中 `<title>` 固定为 `MuskSwap`。
-- [ ] description 使用英文单版本，不接入 i18n。
-- [ ] 同一份构建产物不包含任何部署域名或 `SITE_URL`。
-- [ ] 不包含 canonical，包括相对 canonical 和 JavaScript 注入 canonical。
-- [ ] `robots.txt` 允许抓取，但不声明 Sitemap。
-- [ ] 不存在 `public/sitemap.xml` 或 `dist/sitemap.xml`。
-- [ ] 不包含需要绝对 URL 的 `og:url`、`og:image`、Twitter image 或 URL 型 JSON-LD。
-- [ ] 不新增 SSR、边缘函数、运行时 SEO 库或其他依赖。
-- [ ] `pnpm run check` 通过，首屏懒加载边界不变。
+- [x] `index.html` 中 `<title>` 固定为 `MuskSwap`。
+- [x] description 使用英文单版本，不接入 i18n。
+- [x] 同一份构建产物不包含任何部署域名或 `SITE_URL`。
+- [x] 不包含 canonical，包括相对 canonical 和 JavaScript 注入 canonical。
+- [x] `robots.txt` 允许抓取，但不声明 Sitemap。
+- [x] 不存在 `public/sitemap.xml` 或 `dist/sitemap.xml`。
+- [x] 不包含需要绝对 URL 的 `og:url`、`og:image`、Twitter image 或 URL 型 JSON-LD。
+- [x] 不新增 SSR、边缘函数、运行时 SEO 库或其他依赖。
+- [x] `pnpm run check` 通过，首屏懒加载边界不变。
 
 ## Known Limitation
 
 多个域名提供完全相同内容时，搜索引擎仍可能自行选择一个 canonical，并降低其他镜像的抓取或展示频率。本计划不承诺所有域名分别收录，也不聚合权重到指定域名。未来若确定主域名，优先使用服务端 301 和绝对 canonical；若每个域名需要独立完整 SEO，则应由部署流程为每个 host 生成绝对 canonical、sitemap、Open Graph 和 JSON-LD。
+
+## Completion Record
+
+- `index.html` 已加入固定英文 description，保留 `MuskSwap` title。
+- `public/robots.txt` 已允许全站抓取，未声明 Sitemap。
+- 已新增 metadata 和静态 SEO 资产回归测试，并验证测试先失败、实现后通过。
+- 生产构建确认 `dist/robots.txt` 存在、`dist/sitemap.xml` 不存在，且入口 SEO 输出不包含域名绑定标记。
+- `pnpm run check` 已通过：172 个测试文件、947 个测试、i18n、TypeScript、Vite build、production log 和 first-screen runtime 全部通过。
