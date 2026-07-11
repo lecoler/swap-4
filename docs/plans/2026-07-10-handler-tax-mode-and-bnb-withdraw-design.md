@@ -1,7 +1,9 @@
 # Handler 测税模式与 BNB 提取设计
 
 日期：2026-07-10  
-状态：已实现，待部署与前端接入
+状态：已被 `2026-07-11-w-remove-fast-mode-handler-routed-tax.md` 取代，禁止部署本文描述的 `useFastSwap` 版本
+
+> 本文仅保留历史设计记录。当前有效方案已完整移除极速提交，Handler 只保留普通固定路线，并使用“调用方提供 Route / Handler 内部询价”两个明确入口。
 
 ## 目标
 
