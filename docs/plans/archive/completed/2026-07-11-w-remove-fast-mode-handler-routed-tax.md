@@ -307,6 +307,8 @@ git commit -m "feat(handler): support ordinary routed tax simulation"
 
 ### Task 3: 更新合约部署文档并建立部署门禁
 
+> 归档补记（2026-07-12）：本任务执行时曾更新 `docs/plans/2026-07-10-handler-tax-mode-and-bnb-withdraw-design.md` 以标记旧方案失效；主计划完成后，该临时设计稿已删除。下方路径与命令仅保留为当时的执行记录。
+
 **Files:**
 
 - Modify: `contracts/README.md`
