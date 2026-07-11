@@ -100,39 +100,11 @@ export const SWAP_EXECUTOR_ABI = [
   },
   {
     type: 'function',
-    name: 'swapBestExactInput',
-    stateMutability: 'payable',
-    inputs: [
-      { name: 'params', type: 'tuple', components: QUOTE_PARAMS_COMPONENTS },
-      { name: 'userMinOut', type: 'uint256' },
-      { name: 'recipient', type: 'address' },
-      { name: 'deadline', type: 'uint256' },
-    ],
-    outputs: [{ name: 'amountOut', type: 'uint256' }],
-  },
-  {
-    type: 'function',
     name: 'swapExactOutputWithRoute',
     stateMutability: 'payable',
     inputs: [
       { name: 'params', type: 'tuple', components: QUOTE_PARAMS_COMPONENTS },
       { name: 'route', type: 'tuple', components: ROUTE_COMPONENTS },
-      { name: 'requestedAmountOut', type: 'uint256' },
-      { name: 'maxAmountIn', type: 'uint256' },
-      { name: 'recipient', type: 'address' },
-      { name: 'deadline', type: 'uint256' },
-    ],
-    outputs: [
-      { name: 'amountInUsed', type: 'uint256' },
-      { name: 'amountOut', type: 'uint256' },
-    ],
-  },
-  {
-    type: 'function',
-    name: 'swapBestExactOutput',
-    stateMutability: 'payable',
-    inputs: [
-      { name: 'params', type: 'tuple', components: QUOTE_PARAMS_COMPONENTS },
       { name: 'requestedAmountOut', type: 'uint256' },
       { name: 'maxAmountIn', type: 'uint256' },
       { name: 'recipient', type: 'address' },

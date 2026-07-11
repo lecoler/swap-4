@@ -27,7 +27,6 @@ test('user can quote and submit an exact-input swap', async ({ page }) => {
   await page.getByRole('dialog', { name: '高级路线详情' }).getByRole('button', { name: '关闭' }).click();
   await expect(page.getByText('Preview quote is not signed')).toHaveCount(0);
   await expect(page.getByText('Preview quote is bucketed')).toHaveCount(0);
-  await expect(page.getByText('Fast route mode returned early')).toHaveCount(0);
   await expect(page.getByText('Desired-output preview uses exact-input execution')).toHaveCount(0);
   await expect(page.getByText('antiAbuseRiskLevel=LOW')).toHaveCount(0);
   await expect(page.getByText('报价来源')).toHaveCount(0);
@@ -49,7 +48,7 @@ test('user can quote and submit an exact-input swap', async ({ page }) => {
   });
 });
 
-test('fast exact-input estimates gas with a 120% buffer', async ({ page }) => {
+test('fixed-route exact-input estimates gas with a 120% buffer', async ({ page }) => {
   await installMockWallet(page, { mockRpc: false });
   await mockRouteFi(page);
   await mockGeckoTerminal(page);
@@ -57,9 +56,6 @@ test('fast exact-input estimates gas with a 120% buffer', async ({ page }) => {
 
   await page.goto('/');
   await connectMockWallet(page);
-  await page.getByRole('button', { name: '设置' }).click();
-  await page.getByRole('switch', { name: '极速模式' }).click();
-  await page.getByRole('button', { name: '关闭设置' }).click();
   await page.getByLabel('支付').fill('100');
 
   await expect(page.getByLabel('接收')).toHaveValue('99.792');
@@ -68,8 +64,9 @@ test('fast exact-input estimates gas with a 120% buffer', async ({ page }) => {
 
   const submitted = (await getMockWalletTransactions(page))[0];
   const decoded = decodeFunctionData({ abi: SWAP_EXECUTOR_ABI, data: submitted.data as `0x${string}` });
-  expect(decoded.functionName).toBe('swapBestExactInput');
-  expect(decoded.args?.[0]).toMatchObject({ feeMode: FeeMode.FROM_OUTPUT });
+  expect(decoded.functionName).toBe('swapExactInputWithRoute');
+  expect(decoded.args?.[0]).toMatchObject({ feeMode: FeeMode.FROM_INPUT });
+  expect(decoded.args?.[1]).toMatchObject({ legs: expect.any(Array) });
   expect(submitted).toMatchObject({
     gas: '0x3a980',
     gasPrice: '0x3b9aca00',

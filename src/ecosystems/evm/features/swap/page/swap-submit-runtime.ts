@@ -10,7 +10,6 @@ import { createSelectedWalletPublicClient } from '../../../domains/wallet/wallet
 import { formatOnChainError } from '../../../../../shared/errors/onchain-error';
 import { t } from '../../../../../shared/i18n';
 import { friendlyError } from '../../../domains/routefi/errors';
-import type { RouteFiExecutionMode } from '../../../domains/routefi/onchain/final-quote';
 import type { FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
 import type { RouteFiOnchainRawQuote } from '../../../domains/routefi/onchain/types';
 import {
@@ -37,7 +36,7 @@ import { writeApprovedAllowanceFromTx } from '../../../domains/wallet/allowance-
 import type { AllowanceReadClient } from '../../../domains/wallet/allowance';
 import type { SwapStatus } from '../tx/swap-machine';
 import type { EditedSide } from '../core/quote-mode';
-import { quoteSideFromEditedSide, resolveRouteFiQuoteFeeMode } from '../core/quote-mode';
+import { inferRouteFiQuoteFeeMode, quoteSideFromEditedSide } from '../core/quote-mode';
 import { buildQuoteCacheKey, setCachedPreview } from '../quote/quote-cache';
 import { buildQuoteRate, type QuoteRate } from '../quote/quote-estimate';
 import { buildPreviewRequest } from '../quote/quote-mapping';
@@ -74,7 +73,6 @@ export interface UseSwapSubmitInput {
   quoteBlockingMessage: string;
   quoteResult?: QuoteResult;
   receiveAmount: string;
-  routeFiExecutionMode: RouteFiExecutionMode;
   selectedGasSpeed: Parameters<typeof resolveGasSpeedOverrides>[0]['selectedGasSpeed'];
   slippageBps: number;
   status: SwapStatus;
@@ -190,7 +188,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
       receiveAmount: input.receiveAmount,
       quoteSide,
       slippageBps: input.slippageBps,
-      feeMode: resolveRouteFiQuoteFeeMode(input.routeFiExecutionMode, quoteSide),
+      feeMode: inferRouteFiQuoteFeeMode(input.chainId, input.tokenIn.address, input.tokenOut.address),
       feeConfigVersion: getChain(input.chainId).feeConfigVersion,
       user,
     });
@@ -336,7 +334,6 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
         inputToken: input.tokenIn,
         outputToken: input.tokenOut,
         account: activeWallet.account,
-        routeFiExecutionMode: input.routeFiExecutionMode,
         baseSlippageBps: input.slippageBps,
         routeFiPublicClient: routeFiPublicClient(activeWallet),
       });
@@ -353,7 +350,6 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
         tokenIn: input.tokenIn,
         tokenOut: input.tokenOut,
         account: activeWallet.account,
-        routeFiExecutionMode: input.routeFiExecutionMode,
       });
       input.setStatus('finalLoading');
       const refreshed = initialRefreshed ?? await refreshExecutablePreview(activeWallet.account, submitContext);
@@ -543,7 +539,6 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
               quoteKey: submitContext.quoteKey,
               tokenInAddress: input.tokenIn!.address,
               tokenOutAddress: input.tokenOut!.address,
-              routeFiExecutionMode: input.routeFiExecutionMode,
             },
             record,
             createdAt,
@@ -649,7 +644,6 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
             inputToken: input.tokenIn,
             outputToken: input.tokenOut,
             account: activeWallet.account,
-            routeFiExecutionMode: input.routeFiExecutionMode,
           });
           if (recheckedFinalQuote && !recheckedFinalQuote.needApprove) {
             nextFinalQuote = recheckedFinalQuote;
@@ -694,7 +688,6 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
         inputToken: input.tokenIn,
         outputToken: input.tokenOut,
         account: activeWallet.account,
-        routeFiExecutionMode: input.routeFiExecutionMode,
       });
     }
     if (!nextFinal) throw new Error(t('RouteFi did not return a preview quote.'));

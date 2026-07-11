@@ -1,5 +1,4 @@
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
-import type { RouteFiExecutionMode } from '../../../domains/routefi/onchain/final-quote';
 import type { FinalQuote, Token } from '../../../domains/routefi/types';
 import type { AllowanceReadClient } from '../../../domains/wallet/allowance';
 
@@ -9,7 +8,6 @@ export interface BuildFinalQuoteForSourceInput {
   inputToken: Token;
   outputToken: Token;
   account: `0x${string}`;
-  routeFiExecutionMode?: RouteFiExecutionMode;
   baseSlippageBps?: number;
   routeFiPublicClient?: AllowanceReadClient;
 }
@@ -32,7 +30,6 @@ export async function buildFinalQuoteForSource(input: BuildFinalQuoteForSourceIn
       quote: input.quote,
       inputToken: input.inputToken,
       account: input.account,
-      executionMode: input.routeFiExecutionMode ?? 'fixed-route',
       baseSlippageBps: input.baseSlippageBps,
       publicClient: input.routeFiPublicClient,
     });

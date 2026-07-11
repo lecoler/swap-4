@@ -65,7 +65,6 @@ describe('RouteFi pending submission tracking', () => {
         quoteKey: 'quote_1',
         tokenInAddress: wallet,
         tokenOutAddress: '0x2222222222222222222222222222222222222222',
-        routeFiExecutionMode: 'fast-swap',
       },
       record: {
         id: 'routefi_approve_1',

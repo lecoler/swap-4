@@ -60,7 +60,6 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     input.tokenIn,
     input.tokenOut,
     input.owner,
-    input.routeFiExecutionMode,
     input.tokenSelectionReady,
     input.selectionPoolTypeKey,
     input.selectionTaxExpectedOutKey,

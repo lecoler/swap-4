@@ -18,7 +18,7 @@ import {
   type QuoteRate,
 } from '../quote/quote-estimate';
 import { buildPreviewRequest } from '../quote/quote-mapping';
-import { quoteSideFromEditedSide, resolveRouteFiQuoteFeeMode, type EditedSide } from '../core/quote-mode';
+import { inferRouteFiQuoteFeeMode, quoteSideFromEditedSide, type EditedSide } from '../core/quote-mode';
 import { resolveStoredTokenSelection, storeTokenSelection } from '../core/token-selection';
 import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../../../../shared/settings/slippage';
 import type { SwapStatus } from '../tx/swap-machine';
@@ -31,10 +31,8 @@ import {
 import { applyTokenPairSelection } from '../../../domains/tokens/token-pair-selection';
 import { buildTokenRegistry } from '../../../domains/tokens/token-registry';
 import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
-import type { RouteFiExecutionMode } from '../../../domains/routefi/onchain/final-quote';
 import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
 import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
-import { useFastSwapSettings } from '../../../domains/wallet/use-fast-swap-settings';
 import { SwapBannerPlaceholder } from '../components/SwapBannerPlaceholder';
 import { SwapPanel } from '../components/SwapPanel';
 import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
@@ -196,14 +194,11 @@ export function SwapPage(props: SwapPageProps) {
   const RouteFiAdvancedRouteDialog = useLazyComponent(routeDetailsOpen, loadRouteFiAdvancedRouteDialog);
   const gasSettings = useGasSpeedSettings({ chainId, wallet });
   const batchSettings = useBatchSettings({ wallet });
-  const fastSwapSettings = useFastSwapSettings();
-  const routeFiExecutionMode: RouteFiExecutionMode = fastSwapSettings.fastSwapEnabled ? 'fast-swap' : 'fixed-route';
   latestSwapAsyncContextRef.current = buildSwapAsyncContext({
     quoteKey: currentQuoteKey,
     tokenIn,
     tokenOut,
     account: wallet?.account,
-    routeFiExecutionMode,
   });
   latestSwapStatusRef.current = status;
 
@@ -264,11 +259,11 @@ export function SwapPage(props: SwapPageProps) {
       receiveAmount,
       quoteSide: toSourceQuoteSide(quoteSide),
       slippageBps: effectiveSlippageBps,
-      feeMode: resolveRouteFiQuoteFeeMode(routeFiExecutionMode, quoteSide),
+      feeMode: inferRouteFiQuoteFeeMode(chainId, tokenIn.address, tokenOut.address),
       feeConfigVersion: getChain(chainId).feeConfigVersion,
       account: wallet?.account,
     };
-  }, [chainId, editedSide, effectiveSlippageBps, hasActiveAmount, payAmount, receiveAmount, routeFiExecutionMode, tokenIn, tokenOut, wallet?.account]);
+  }, [chainId, editedSide, effectiveSlippageBps, hasActiveAmount, payAmount, receiveAmount, tokenIn, tokenOut, wallet?.account]);
   const quotePollingSubmitting =
     status === 'finalLoading' ||
     status === 'approveReady' ||
@@ -293,7 +288,6 @@ export function SwapPage(props: SwapPageProps) {
       tokenOut.address.toLowerCase(),
       quoteResult.sourceId,
       wallet.account.toLowerCase(),
-      routeFiExecutionMode,
       approvalAmount,
     ].join(':');
   }, [
@@ -302,7 +296,6 @@ export function SwapPage(props: SwapPageProps) {
     currentQuoteKey,
     isPreviewFresh,
     quoteResult,
-    routeFiExecutionMode,
     status,
     tokenIn,
     tokenOut,
@@ -436,7 +429,6 @@ export function SwapPage(props: SwapPageProps) {
     quotePollingSubmitting,
     quoteResult,
     readinessPrecheckKey,
-    routeFiExecutionMode,
     selectionPoolKinds,
     status,
     tokenIn,
@@ -573,7 +565,6 @@ export function SwapPage(props: SwapPageProps) {
     tokenIn,
     tokenOut,
     owner: wallet?.account,
-    routeFiExecutionMode,
     tokenSelectionReady,
     selectionPoolTypeKey,
     selectionTaxExpectedOutKey,
@@ -661,7 +652,7 @@ export function SwapPage(props: SwapPageProps) {
         receiveAmount,
         quoteSide,
         slippageBps: effectiveSlippageBps,
-        feeMode: resolveRouteFiQuoteFeeMode(routeFiExecutionMode, quoteSide),
+        feeMode: inferRouteFiQuoteFeeMode(chainId, tokenIn.address, tokenOut.address),
         feeConfigVersion: getChain(chainId).feeConfigVersion,
       });
     } catch {
@@ -702,7 +693,7 @@ export function SwapPage(props: SwapPageProps) {
       window.clearTimeout(timeout);
       if (pendingSwapRefreshRunKeyRef.current === quoteKey) pendingSwapRefreshRunKeyRef.current = '';
     };
-  }, [chainId, tokenIn, tokenOut, activeAmount, editedSide, effectiveSlippageBps, internalModeKind, activeSwapMode, routeFiExecutionMode]);
+  }, [chainId, tokenIn, tokenOut, activeAmount, editedSide, effectiveSlippageBps, internalModeKind, activeSwapMode]);
 
   const { submit } = useSwapSubmit({
     batchGasSavingEnabled: batchSettings.gasSavingEnabled,
@@ -718,7 +709,6 @@ export function SwapPage(props: SwapPageProps) {
     quoteBlockingMessage,
     quoteResult,
     receiveAmount,
-    routeFiExecutionMode,
     selectedGasSpeed: gasSettings.selectedGasSpeed,
     slippageBps: effectiveSlippageBps,
     status,

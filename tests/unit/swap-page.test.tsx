@@ -1489,7 +1489,6 @@ describe('SwapPage quote timing', () => {
         chainId: 56,
         inputToken: expect.objectContaining({ symbol: 'BNB' }),
         account: wallet.account,
-        executionMode: 'fixed-route',
       }),
     ));
     expect(hasDeprecatedRouteFiApiCall(fetcher)).toBe(false);

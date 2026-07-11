@@ -103,7 +103,6 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     input.quoteResult,
     input.readinessPrecheckKey,
     input.readinessPrecheckKeyRef,
-    input.routeFiExecutionMode,
     input.selectionPoolKinds,
     input.status,
     input.swapRefreshHandleRef,

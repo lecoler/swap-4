@@ -56,7 +56,6 @@ describe('useRouteFiSubmitTracking', () => {
         quoteKey: 'quote',
         tokenInAddress: wallet.account,
         tokenOutAddress: '0x2222222222222222222222222222222222222222',
-        routeFiExecutionMode: 'fixed-route',
       },
       record: {
         id: 'routefi_approval_1',

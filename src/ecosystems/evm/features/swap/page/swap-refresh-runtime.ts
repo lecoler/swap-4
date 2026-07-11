@@ -1,6 +1,5 @@
 import type { Dispatch, StateUpdater } from 'preact/hooks';
 import { friendlyError } from '../../../domains/routefi/errors';
-import type { RouteFiExecutionMode } from '../../../domains/routefi/onchain/final-quote';
 import type { RouteFiOnchainQuoteResult } from '../../../domains/routefi/onchain/types';
 import type { FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
 import { HandlerTokenPriceClient } from '../../../domains/handler/handler-token-price-client';
@@ -96,7 +95,6 @@ export interface SwapRefreshEffectInput {
   quotePollingSubmitting: boolean;
   quoteResult?: QuoteResult;
   readinessPrecheckKey: string;
-  routeFiExecutionMode: RouteFiExecutionMode;
   baseSlippageBps: number;
   selectionPoolKinds: Record<string, HandlerPoolKind>;
   status: SwapStatus;
@@ -358,7 +356,6 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
         tokenIn: input.tokenIn,
         tokenOut: input.tokenOut,
         account: input.wallet.account,
-        routeFiExecutionMode: input.routeFiExecutionMode,
       });
       try {
         const { buildFinalQuoteForSource } = await loadFinalQuoteRuntime();
@@ -368,7 +365,6 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
           inputToken: input.tokenIn,
           outputToken: input.tokenOut,
           account: input.wallet.account,
-          routeFiExecutionMode: input.routeFiExecutionMode,
           baseSlippageBps: input.baseSlippageBps,
           routeFiPublicClient: input.quoteResult.sourceId === 'routefi'
             ? createSelectedWalletPublicClient(input.wallet)

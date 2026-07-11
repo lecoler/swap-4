@@ -5,14 +5,12 @@ import type { Address, Token } from '../../../domains/routefi/types';
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import type { ThemeMode } from '../../../../../shared/theme/theme';
-import type { RouteFiExecutionMode } from '../../../domains/routefi/onchain/final-quote';
 
 export interface SwapAsyncContext {
   quoteKey: string;
   tokenInAddress: string;
   tokenOutAddress: string;
   account: string;
-  routeFiExecutionMode?: RouteFiExecutionMode;
 }
 
 export interface SwapPageProps {

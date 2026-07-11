@@ -99,7 +99,6 @@ function buildInput(overrides: Partial<UseSwapSubmitInput>): UseSwapSubmitInput 
     quoteBlockingMessage: '',
     quoteResult: undefined,
     receiveAmount: '100',
-    routeFiExecutionMode: 'fixed-route',
     selectedGasSpeed: 'standard',
     slippageBps: 100,
     status: 'previewReady',
@@ -112,7 +111,6 @@ function buildInput(overrides: Partial<UseSwapSubmitInput>): UseSwapSubmitInput 
         tokenInAddress: bnb.address,
         tokenOutAddress: usdt.address,
         account: wallet.account,
-        routeFiExecutionMode: 'fixed-route',
       },
     },
     clearQuoteBlockingMessage: vi.fn(),
@@ -208,14 +206,13 @@ describe('swap submit runtime', () => {
     });
     expect(buildFinalQuoteForSourceMock).toHaveBeenCalledWith(expect.objectContaining({
       baseSlippageBps: 100,
-      routeFiExecutionMode: 'fixed-route',
       routeFiPublicClient: { id: 'wallet-public-client' },
     }));
   });
 
-  it('submits fast exact-input RouteFi with 120% buffered gas and the selected gas price', async () => {
+  it('submits fixed-route exact-input with 120% buffered gas and the selected gas price', async () => {
     const freshPreview: PreviewQuote = {
-      previewQuoteId: 'fresh-fast-preview',
+      previewQuoteId: 'fresh-route-preview',
       quoteSide: 'EXACT_INPUT',
       expectedAmountOut: '150',
       amountOutMin: '100',
@@ -223,10 +220,10 @@ describe('swap submit runtime', () => {
     };
     const freshQuote: QuoteResult = {
       sourceId: 'routefi',
-      requestKey: 'fresh-fast-key',
+      requestKey: 'fresh-route-key',
       inputAmount: '1',
       outputAmount: '150',
-      routeLabel: 'Fast RouteFi',
+      routeLabel: 'RouteFi',
       routeTokens: [bnb.address, usdt.address],
       preview: freshPreview,
       raw: {
@@ -246,15 +243,13 @@ describe('swap submit runtime', () => {
     submitSwapTxMock.mockResolvedValueOnce(submittedHash);
 
     await runSwapSubmit(buildInput({
-      currentQuoteKey: 'fresh-fast-key',
-      routeFiExecutionMode: 'fast-swap',
+      currentQuoteKey: 'fresh-route-key',
       latestSwapAsyncContextRef: {
         current: {
-          quoteKey: 'fresh-fast-key',
+          quoteKey: 'fresh-route-key',
           tokenInAddress: bnb.address,
           tokenOutAddress: usdt.address,
           account: wallet.account,
-          routeFiExecutionMode: 'fast-swap',
         },
       },
     }));
@@ -266,7 +261,7 @@ describe('swap submit runtime', () => {
     expect(prepareInput).not.toHaveProperty('gasLimitPolicy');
     expect(requestQuoteFromRegistryMock).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ feeMode: 'FROM_OUTPUT' }),
+      expect.objectContaining({ feeMode: 'FROM_INPUT' }),
       expect.anything(),
     );
     expect(submitSwapTxMock).toHaveBeenCalledWith(wallet, {
@@ -345,7 +340,6 @@ describe('swap submit runtime', () => {
           tokenInAddress: usdt.address,
           tokenOutAddress: bnb.address,
           account: wallet.account,
-          routeFiExecutionMode: 'fixed-route',
         },
       },
     }));

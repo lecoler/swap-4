@@ -1,6 +1,5 @@
 import type { TradeRecord } from '../../history/trade-history';
 import type { TxPayload } from '../types';
-import type { RouteFiExecutionMode } from './final-quote';
 
 const MAX_PENDING_SUBMISSIONS = 20;
 const PENDING_SUBMISSION_TTL_MS = 24 * 60 * 60 * 1000;
@@ -17,7 +16,6 @@ export type PendingRouteFiSubmission =
         quoteKey: string;
         tokenInAddress: `0x${string}`;
         tokenOutAddress: `0x${string}`;
-        routeFiExecutionMode: RouteFiExecutionMode;
       };
       record: TradeRecord;
       createdAt: number;
@@ -71,8 +69,7 @@ function isPendingEntry(value: unknown, chainId: number, wallet: string): value 
     && isRecord(value.context)
     && typeof value.context.quoteKey === 'string'
     && typeof value.context.tokenInAddress === 'string'
-    && typeof value.context.tokenOutAddress === 'string'
-    && (value.context.routeFiExecutionMode === 'fixed-route' || value.context.routeFiExecutionMode === 'fast-swap');
+    && typeof value.context.tokenOutAddress === 'string';
 }
 
 export function pendingRouteFiSubmissionKey(chainId: number, wallet: string): string {
