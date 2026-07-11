@@ -11,6 +11,8 @@
     "measure:first-screen": "node scripts/measure-first-screen.mjs",
     "validate:handler-price": "node contracts/scripts/validate-routefi-price-handler.mjs",
     "validate:handler-tax": "node contracts/scripts/validate-handler-tax-routes-and-withdraw.mjs",
+    "test:handler-withdraw": "node --test contracts/scripts/withdraw-handler-bnb.test.mjs",
+    "withdraw:handler-bnb": "node --env-file=contracts/.env contracts/scripts/withdraw-handler-bnb.mjs",
     "test": "pnpm run test:unit",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",

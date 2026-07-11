@@ -102,6 +102,17 @@ BNB 样本资金来源：
 - 成功提款触发 `BNBWithdrawn(owner, amount)`。
 - 如果通过部署工厂发布，owner 会是部署工厂而不是操作部署的钱包；部署前必须确认该工厂能够调用提款并接收 BNB。推荐直接由项目受控 EOA 或可接收 BNB 的多签部署。
 
+### Owner 提款脚本
+
+仓库提供 `contracts/scripts/withdraw-handler-bnb.mjs`，复用项目已有的 `viem`，不需要安装 `dotenv` 或其他依赖。脚本只适用于 BSC 主网，并会在广播交易前依次检查 chain ID、目标合约 bytecode、链上 `owner`、合约 BNB 余额及 `withdrawAllBNB()` 模拟结果。
+
+1. 复制环境变量模板：`Copy-Item contracts/.env.example contracts/.env`。
+2. 在 `contracts/.env` 填入 owner 钱包的 `PRIVATE_KEY`。
+3. 独立核对 `HANDLER_ADDRESS`，再把同一校验和地址完整粘贴到 `CONFIRM_WITHDRAW`。
+4. 在项目根目录执行：`pnpm run withdraw:handler-bnb`。
+
+`contracts/.env` 已由根目录 `.gitignore` 排除。不要提交、截图或发送私钥；脚本不会打印私钥。提款会把 Handler 的全部 BNB 发送给合约链上 `owner`，不可指定其他接收地址。
+
 测税结果是 Handler 合约视角，不等于用户 EOA 真实交易视角。遇到合约地址限制、白名单、黑名单、冷却期、反机器人、最大钱包或最大交易额规则时，结果只适合作为前端参考展示。
 
 ## 方法实测记录
