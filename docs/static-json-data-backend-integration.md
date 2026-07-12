@@ -26,11 +26,13 @@
 /data/token-list/<chainId>.<sha256>.json
 /data/token-ranking/<chainId>.<sha256>.json
 /data/banners/<sha256>.json
+/data/token-icons/<chainId>/<sha256>.<ext>
+/data/banner-images/<sha256>.<ext>
 ```
 
 - `/manifest.json`：唯一稳定地址，统一索引所有资源。
-- `/data/**`：内容寻址 JSON；文件名包含最终文件字节的 SHA-256。
-- 内容寻址对象一经发布不得原地修改；数据变化时生成新 hash 和新 key。
+- `/data/**`：内容寻址 JSON 和图片；文件名包含最终文件字节的 SHA-256。
+- 内容寻址对象一经发布不得原地修改；JSON 或图片内容变化时都必须生成新 hash 和新 key。
 
 增加新链只需在 `resources.tokenLists` 中增加 chain entry。增加新资源类型时，在 `resources` 中增加独立 namespace 和内容寻址 JSON，不需要再增加一层 Manifest。
 
@@ -130,6 +132,7 @@ Cache-Control: public, max-age=60, must-revalidate
 - 未压缩文件不得超过 128 KiB。
 - 建议提供 `ETag`，并支持通过 `If-None-Match` 返回 `304 Not Modified`。
 - `/manifest.json` 是唯一需要原地更新的对象，必须使用条件写入避免并发覆盖。
+- 任何已发布代币列表、榜单、banner 数据或其引用图片发生变化，都必须在同一次发布流程中更新 `/manifest.json` 的目标 entry、根级 `revision` 和 `updatedAt`。禁止只上传新文件而不维护主 Manifest。
 
 ## 4. 多链代币列表 JSON
 
@@ -147,7 +150,7 @@ Cache-Control: public, max-age=60, must-revalidate
       "symbol": "ABC",
       "name": "Example Token",
       "decimals": 18,
-      "logoUrl": "https://static.example/token-icons/56/0x1111111111111111111111111111111111111111.png",
+      "logoUrl": "/data/token-icons/56/ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff.png",
       "visible": true
     }
   ]
@@ -168,7 +171,7 @@ Cache-Control: public, max-age=60, must-revalidate
       "symbol": "WSOL",
       "name": "Wrapped SOL",
       "decimals": 9,
-      "logoUrl": "https://static.example/token-icons/solana/So11111111111111111111111111111111111111112.png",
+      "logoUrl": "/data/token-icons/-1/9999999999999999999999999999999999999999999999999999999999999999.png",
       "visible": true
     }
   ]
@@ -197,7 +200,7 @@ Solana 的 `address` 保存 SPL Token mint。示例地址和图片地址只用�
 | `symbol` | 是 | string | trim 后长度 `1..24` |
 | `name` | 否 | string | 提供时 trim 后长度 `1..80` |
 | `decimals` | 是 | number | 整数；EVM 范围 `0..36`，Solana 范围 `0..255` |
-| `logoUrl` | 否 | string | HTTPS URL，或以 `/assets/`、`/data/` 开头的资源路径 |
+| `logoUrl` | 否 | string | 代币头像路径；提供时最终文件名必须是实际图片字节的 `<sha256>.<ext>` |
 | `visible` | 是 | boolean | 是否显示；`true` 表示显示，`false` 表示保留记录但不显示 |
 
 EVM 地址必须匹配 `^0x[0-9a-fA-F]{40}$`，并按大小写不敏感规则去重。不得发布零地址或原生币占位地址。
@@ -229,7 +232,7 @@ Solana mint 必须是 Base58 字符串，解码后恰好为 32 bytes，并按原
   "items": [
     {
       "address": "0x1111111111111111111111111111111111111111",
-      "logoUrl": "/data/token-icons/56/0x1111111111111111111111111111111111111111.png",
+      "logoUrl": "/data/token-icons/56/ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff.png",
       "symbol": "ABC",
       "status": "presale",
       "description": "示例代币介绍 🚀\n支持多行内容和 Emoji 表情。",
@@ -266,7 +269,7 @@ Solana mint 必须是 Base58 字符串，解码后恰好为 32 bytes，并按原
 | `updatedAt` | 是 | string | UTC ISO-8601 时间 |
 | `items` | 是 | array | 按榜单顺序排列，最多 1000 条 |
 | `items[].address` | 是 | string | 按当前链的地址规则校验，并存在于该链当前代币列表 |
-| `items[].logoUrl` | 是 | string | 代币头像路径；允许 HTTPS URL 或以 `/assets/`、`/data/` 开头的资源路径 |
+| `items[].logoUrl` | 是 | string | 代币头像路径；最终文件名必须是实际图片字节的 `<sha256>.<ext>` |
 | `items[].symbol` | 是 | string | 币符；trim 后长度 `1..24` |
 | `items[].status` | 是 | string | 状态枚举：`pending_launch`、`launched`、`presale` |
 | `items[].description` | 是 | string | 代币详情；trim 后长度 `1..4000` 个 Unicode 字符，支持换行和 Emoji |
@@ -323,13 +326,13 @@ Solana mint 必须是 Base58 字符串，解码后恰好为 32 bytes，并按原
   "updatedAt": "2026-07-12T00:00:00Z",
   "banners": [
     {
-      "imageUrl": "/data/banner-images/campaign-a.png",
+      "imageUrl": "/data/banner-images/1111111111111111111111111111111111111111111111111111111111111111.png",
       "visible": true,
       "linkUrl": "https://example.com/campaign-a",
       "expiresAt": "2026-08-01T00:00:00Z"
     },
     {
-      "imageUrl": "/data/banner-images/campaign-b.png",
+      "imageUrl": "/data/banner-images/2222222222222222222222222222222222222222222222222222222222222222.webp",
       "visible": false
     }
   ]
@@ -346,7 +349,7 @@ Banner 列表由所有链共用，数组顺序就是展示顺序。合法的 `ba
 | `version` | 是 | string | 必须与 `resources.banners.version` 一致 |
 | `updatedAt` | 是 | string | UTC ISO-8601 时间 |
 | `banners` | 是 | array | 所有链共用的完整、有序快照，最多 100 条 |
-| `banners[].imageUrl` | 是 | string | Banner 图片路径；允许 HTTPS URL 或以 `/assets/`、`/data/` 开头的资源路径；图片尺寸须符合 6.3 节 |
+| `banners[].imageUrl` | 是 | string | Banner 图片路径；最终文件名必须是实际图片字节的 `<sha256>.<ext>`，尺寸须符合 6.3 节 |
 | `banners[].visible` | 是 | boolean | `true` 表示显示，`false` 表示保留数据但不显示 |
 | `banners[].linkUrl` | 否 | string | 点击跳转地址；允许 HTTPS URL 或以 `/` 开头的站内路径 |
 | `banners[].expiresAt` | 否 | string | UTC ISO-8601 过期时间，例如 `2026-08-01T00:00:00Z` |
@@ -392,6 +395,8 @@ Banner 列表由所有链共用，数组顺序就是展示顺序。合法的 `ba
 
 ## 7. 内容寻址与响应要求
 
+### 7.1 JSON 内容寻址
+
 所有 `/data/**` JSON 使用相同生成流程：
 
 1. 完成数据排序、清洗和 schema 校验。
@@ -416,12 +421,43 @@ X-Content-Type-Options: nosniff
 - 可以启用 gzip 或 Brotli 传输压缩，hash 仍针对上传前原始 JSON 文件字节计算。
 - S3 `ETag` 不等同于本规范的 SHA-256，不能用 `ETag` 替代 `hash`。
 
+### 7.2 图片内容寻址
+
+所有代币头像和 Banner 图片必须使用图片最终原始字节的 SHA-256 命名：
+
+```text
+/data/token-icons/<chainId>/<64位小写sha256>.<ext>
+/data/banner-images/<64位小写sha256>.<ext>
+```
+
+图片规则：
+
+- 文件名主体必须是 64 字符小写十六进制 SHA-256，并与实际图片完整字节重新计算的结果一致。
+- 允许的扩展名为 `.png`、`.jpg`、`.jpeg`、`.webp`、`.avif`；扩展名只表示媒体格式，不参与 hash 计算。
+- `logoUrl` 或 `imageUrl` 可以使用 HTTPS URL 或以 `/` 开头的资源路径，但 URL 最后一段文件名必须符合 `<sha256>.<ext>`。
+- 禁止继续使用 `logo.png`、`campaign-a.png`、合约地址文件名、时间戳文件名或 query 参数作为缓存更新方案。
+- 图片任何一个字节发生变化，都必须生成新文件名；禁止覆盖旧 hash 文件。
+- 相同图片字节应复用相同 hash 文件，不要重复上传不同文件名。
+- 图片响应必须设置正确的图片 `Content-Type`，并使用 `Cache-Control: public, max-age=31536000, immutable`。
+
+图片变化会触发完整引用链更新：
+
+```text
+上传新 hash 图片
+  -> 更新引用它的 token list / token ranking / banners JSON
+  -> 上传新的 hash JSON
+  -> 条件更新 /manifest.json 的目标 entry、revision 和 updatedAt
+```
+
+只有 `/manifest.json` 成功指向新 JSON 后，本次图片更新才算发布完成。禁止上传新图片后继续让 Manifest 指向引用旧图片路径的 JSON。
+
 ## 8. 发布前校验
 
 任一检查失败都必须终止本次发布：
 
 - 主 Manifest schema、revision、时间和所有 entry 合法；
 - 所有资源的 version、hash、url 与实际文件一致；
+- 所有代币头像和 Banner 图片使用真实字节 SHA-256 文件名，引用路径、扩展名、Content-Type 和实际图片一致；
 - 更新目标之外的资源 entry 保持不变；
 - EVM 地址与 Solana mint 按链级规则校验和去重；
 - 每个榜单的 chain id 与文件名、Manifest key 一致，地址存在于该链代币列表且无重复；头像、币符、状态、详情、显示开关和所有可选字段符合 schema；
@@ -446,7 +482,8 @@ X-Content-Type-Options: nosniff
 | 对象 | `Content-Type` | `Cache-Control` |
 | --- | --- | --- |
 | `/manifest.json` | `application/json; charset=utf-8` | `public, max-age=60, must-revalidate` |
-| `/data/**` | `application/json; charset=utf-8` | `public, max-age=31536000, immutable` |
+| `/data/**/*.json` | `application/json; charset=utf-8` | `public, max-age=31536000, immutable` |
+| 内容寻址图片 | 与扩展名和实际格式一致的 `image/*` | `public, max-age=31536000, immutable` |
 
 上传时通过 Bucket API 显式设置 `ContentType` 和 `CacheControl`，不要依赖扩展名自动推断。`X-Content-Type-Options: nosniff` 可由 CDN 或网关统一添加。
 
@@ -463,7 +500,7 @@ X-Content-Type-Options: nosniff
 
 Node.js/TypeScript 可以使用 AWS SDK for JavaScript v3 的 `@aws-sdk/client-s3`：
 
-- `PutObjectCommand`：上传 JSON 并设置 `Body`、`ContentType`、`CacheControl`；
+- `PutObjectCommand`：上传 JSON 或图片并设置 `Body`、`ContentType`、`CacheControl`；
 - `HeadObjectCommand`：检查 `ContentLength`、`ContentType`、`CacheControl`、`ETag` 和 `VersionId`；
 - `GetObjectCommand`：完整消费 `Body`，重新计算 SHA-256 并解析 JSON；
 - `IfNoneMatch: "*"`：禁止覆盖已存在的内容寻址对象；
@@ -483,6 +520,11 @@ registry/
     56.json
     -1.json
   banners.json
+  images/
+    token-icons/
+      56/
+      -1/
+    banner-images/
 scripts/
   publish-json-data.*
 ```
@@ -492,19 +534,22 @@ scripts/
 ### 10.2 发布步骤
 
 1. 获取发布锁，或确保同一环境只有一个发布任务运行。
-2. 读取并校验目标源数据；发布 banners 时先校验图片实际尺寸与 `43:12` 比例，并删除所有已过期条目，再生成最终 UTF-8 JSON。
-3. 计算 SHA-256 和内容寻址 key。
-4. 使用 `IfNoneMatch: "*"` 上传内容对象。
-5. 使用 `HeadObject` 校验 metadata，再使用 `GetObject` 读取实际字节并复算 SHA-256。
-6. 读取当前 `/manifest.json`、`ETag` 和 `VersionId`。
-7. 只修改目标 entry，保留其他链和其他资源。
-8. 更新根级 `revision`、`updatedAt`，并使用当前 `ETag` 作为 `IfMatch` 条件写入主 Manifest；首次创建时使用 `IfNoneMatch: "*"`。
-9. 记录资源版本、SHA-256、主 Manifest ETag、VersionId、操作者和时间。
-10. 通过实际访问链路重新读取主 Manifest 和目标资源，确认引用与 hash 一致。
+2. 读取并校验目标源数据；发布 banners 时先校验图片实际尺寸与 `43:12` 比例，并删除所有已过期条目。
+3. 对所有新增或修改的代币头像、Banner 图片计算最终字节 SHA-256，生成 `<hash>.<ext>` key。
+4. 使用 `IfNoneMatch: "*"` 先上传图片，设置正确 `ContentType` 和 immutable `CacheControl`，再通过 `HeadObject`、`GetObject` 验证实际字节与文件名 hash。
+5. 把新图片路径写入目标 token list、token ranking 或 banners 数据，生成最终 UTF-8 JSON。
+6. 计算 JSON 的 SHA-256 和内容寻址 key，使用 `IfNoneMatch: "*"` 上传，并重新读取验证。
+7. 读取当前 `/manifest.json`、`ETag` 和 `VersionId`。
+8. 只修改目标 entry，保留其他链和其他资源。
+9. 每次数据或图片变更都必须更新根级 `revision`、`updatedAt`，并使用当前 `ETag` 作为 `IfMatch` 条件写入主 Manifest；首次创建时使用 `IfNoneMatch: "*"`。
+10. 记录资源版本、图片及 JSON 的 SHA-256、主 Manifest ETag、VersionId、操作者和时间。
+11. 通过实际访问链路重新读取主 Manifest、目标 JSON 和引用图片，确认完整引用链与 hash 一致。
 
 内容对象因 `IfNoneMatch: "*"` 返回 `412` 时，只有现有字节、SHA-256 和 metadata 均符合预期，才能视为幂等成功。
 
 主 Manifest 条件写入返回 `412` 时，必须重新读取、重新合并目标 entry 后再提交，禁止无条件覆盖。
+
+任何修改如果没有成功更新 `/manifest.json`，都必须视为未发布。脚本不得在“图片或 JSON 已上传、Manifest 未更新”的中间状态报告成功。
 
 ### 10.3 建议命令
 
@@ -527,7 +572,7 @@ target content-addressed JSON
   -> conditional merge into /manifest.json
 ```
 
-必须先上传并验证内容对象，再更新主 Manifest。一次发布可以原子更新多条链，但不得重写未包含在本次发布范围内的 entry。
+必须先上传并验证图片和 JSON 内容对象，再更新主 Manifest。一次发布可以原子更新多条链，但不得重写未包含在本次发布范围内的 entry。每次已发布内容发生变化都必须及时维护 `/manifest.json`，不得依赖旧 Manifest 自动发现新文件。
 
 ### 11.2 局部回滚
 
@@ -599,6 +644,26 @@ function Assert-LinkArray([object]$item, [string]$propertyName, [string[]]$allow
   }
 }
 
+function Assert-HashedImageUrl([string]$value, [string]$label) {
+  $imageUrl = $value.Trim()
+  if (-not $imageUrl) { throw "$label is required" }
+
+  if ($imageUrl.StartsWith('/')) {
+    if ($imageUrl.StartsWith('//')) { throw "invalid $label" }
+    $imagePath = $imageUrl
+  } else {
+    $uri = $null
+    if (-not [Uri]::TryCreate($imageUrl, [UriKind]::Absolute, [ref]$uri)) { throw "invalid $label" }
+    if ($uri.Scheme -ne 'https' -or $uri.UserInfo -or $uri.Query -or $uri.Fragment) { throw "unsafe $label" }
+    $imagePath = $uri.AbsolutePath
+  }
+
+  if ($imagePath.Contains('..')) { throw "invalid $label path" }
+  if ($imagePath -notmatch '/[0-9a-f]{64}\.(png|jpg|jpeg|webp|avif)$') {
+    throw "$label must use a lowercase SHA-256 filename"
+  }
+}
+
 $mainBytes = Get-JsonBytes '/manifest.json' 128KB
 $main = [System.Text.Encoding]::UTF8.GetString($mainBytes) | ConvertFrom-Json
 if ($main.schemaVersion -ne 1) { throw 'invalid main manifest schemaVersion' }
@@ -626,6 +691,8 @@ foreach ($property in $main.resources.tokenLists.PSObject.Properties) {
   foreach ($token in $payload.tokens) {
     $tokenAddress = ([string]$token.address).Trim()
     if (-not $tokenAddress) { throw "token address is required: $chainId" }
+    $logoProperty = $token.PSObject.Properties['logoUrl']
+    if ($logoProperty) { Assert-HashedImageUrl ([string]$logoProperty.Value) 'token logoUrl' }
     if ($token.visible -isnot [bool]) { throw "token visible must be boolean: $chainId" }
     if ($visibilityByAddress.ContainsKey($tokenAddress)) { throw "duplicate token address: $chainId" }
     $visibilityByAddress[$tokenAddress] = $token.visible
@@ -655,8 +722,7 @@ foreach ($property in $main.resources.tokenRankings.PSObject.Properties) {
     $itemAddress = ([string]$item.address).Trim()
     if (-not $itemAddress) { throw 'ranking address is required' }
     $logoUrl = ([string]$item.logoUrl).Trim()
-    if (-not $logoUrl) { throw 'ranking logoUrl is required' }
-    if ($logoUrl -notmatch '^(https://|/(assets|data)/)' -or $logoUrl.Contains('..')) { throw 'invalid ranking logoUrl' }
+    Assert-HashedImageUrl $logoUrl 'ranking logoUrl'
     $symbol = ([string]$item.symbol).Trim()
     if ($symbol.Length -lt 1 -or $symbol.Length -gt 24) { throw 'invalid ranking symbol' }
     if (@('pending_launch', 'launched', 'presale') -notcontains [string]$item.status) { throw 'invalid ranking status' }
@@ -703,8 +769,7 @@ if ($bannerPayload.banners.Count -gt 100) { throw 'too many banners' }
 
 foreach ($banner in $bannerPayload.banners) {
   $imageUrl = [string]$banner.imageUrl
-  if ([string]::IsNullOrWhiteSpace($imageUrl)) { throw 'banner imageUrl is required' }
-  if ($imageUrl -notmatch '^(https://|/(assets|data)/)' -or $imageUrl.Contains('..')) { throw 'invalid banner imageUrl' }
+  Assert-HashedImageUrl $imageUrl 'banner imageUrl'
   if ($banner.visible -isnot [bool]) { throw 'banner visible must be boolean' }
   if ($banner.linkUrl) {
     $linkUrl = [string]$banner.linkUrl
@@ -728,6 +793,8 @@ Write-Output "static JSON contract passed: revision=$($main.revision)"
 - [ ] `resources.tokenLists` 至少包含 BSC `56` 和 Solana `-1`，并支持后续新增 5 条链。
 - [ ] `resources.tokenRankings` 按 chain id 分别引用 `<chainId>.<hash>.json`。
 - [ ] `resources.banners` 引用所有链共用的一个 banner 列表 JSON。
+- [ ] 所有代币头像和 Banner 图片均以实际字节的 64 位小写 SHA-256 命名，扩展名和 Content-Type 正确。
+- [ ] 图片内容变化时已上传新 hash 文件，旧 hash 图片没有被覆盖。
 - [ ] BSC/EVM 地址与 Solana mint 已按链级规则校验和去重。
 - [ ] 每条代币列表记录都包含 boolean `visible`；暂时隐藏使用 `false`，彻底下架才从完整快照移除。
 - [ ] 每条链的榜单条目都存在于对应代币列表，并按数组顺序排序、地址无重复。
@@ -741,6 +808,7 @@ Write-Output "static JSON contract passed: revision=$($main.revision)"
 - [ ] 所有内容对象的 SHA-256、文件名和主 Manifest entry 完全一致。
 - [ ] 内容对象使用 `IfNoneMatch: "*"` 上传，且永不原地修改。
 - [ ] 主 Manifest 使用 `IfMatch` 条件写入，只修改目标 entry。
+- [ ] 每次代币数据、榜单数据、banner 数据或引用图片变化后，都已同步更新主 Manifest 的目标 entry、revision 和 updatedAt。
 - [ ] 发布脚本支持 validate、dry-run、publish、verify 和局部 rollback。
 - [ ] 上传后通过 `HeadObject` 与 `GetObject` 校验 metadata、字节和 hash。
 - [ ] S3 Bucket 权限、加密、版本控制和 Object Metadata 已配置。
