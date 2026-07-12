@@ -1,8 +1,16 @@
-import { decodeFunctionData, encodeFunctionData } from 'viem';
+import {
+  decodeFunctionData,
+  encodeAbiParameters,
+  encodeFunctionData,
+  encodeFunctionResult,
+  parseAbiParameters,
+} from 'viem';
 import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import {
   buildHandlerTaxBuyQuoteItem,
+  buildHandlerTaxReverseHashItem,
+  buildHandlerTaxReverseQuoteItem,
   buildHandlerTaxSellQuoteItem,
   hasCompleteHandlerTaxRoutes,
 } from '../../src/ecosystems/evm/domains/handler/handler-tax-quotes';
@@ -17,6 +25,8 @@ const token: Token = {
   symbol: 'MEME',
   decimals: 18,
 };
+const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
+const V2_PATH = parseAbiParameters('address[] path');
 
 function quote(tokenIn: `0x${string}`, tokenOut: `0x${string}`, amountOut = 1_000n): RouteFiOnchainQuoteResult {
   return {
@@ -83,6 +93,60 @@ describe('Handler tax quote preparation', () => {
       feeMode: FeeMode.FROM_OUTPUT,
     });
     expect(sell.args?.[0].tokenIn.toLowerCase()).toBe(token.address.toLowerCase());
+  });
+
+  it('hashes a reversed V2 route before building a route-specific sell quote', () => {
+    const buyQuote = quote(WBNB, token.address);
+    buyQuote.route.legs[0].adapterData = encodeAbiParameters(V2_PATH, [[WBNB, token.address]]);
+    const hashItem = buildHandlerTaxReverseHashItem({ chainId: 56, targetToken: token, buyQuote });
+
+    expect(hashItem?.id).toBe(`handler.taxReverseHash.${token.address.toLowerCase()}`);
+    const hashCall = decodeFunctionData({ abi: QUOTE_ENGINE_ABI, data: hashItem!.callData });
+    expect(hashCall.functionName).toBe('hashRoute');
+    if (hashCall.functionName !== 'hashRoute') return;
+    expect(hashCall.args[0]).toMatchObject({
+      routeHash: `0x${'0'.repeat(64)}`,
+    });
+    expect(hashCall.args[0].legs[0].tokenIn.toLowerCase()).toBe(token.address.toLowerCase());
+    expect(hashCall.args[0].legs[0].tokenOut.toLowerCase()).toBe(WBNB.toLowerCase());
+
+    const reverseHash = `0x${'a'.repeat(64)}` as const;
+    const hashEntry = hashItem!.decode(encodeFunctionResult({
+      abi: QUOTE_ENGINE_ABI,
+      functionName: 'hashRoute',
+      result: reverseHash,
+    }));
+    expect(hashEntry).toMatchObject({ token, buyQuote, routeHash: reverseHash });
+    expect(hashEntry.reverseRoute.routeHash).toBe(reverseHash);
+
+    const quoteItem = buildHandlerTaxReverseQuoteItem({ chainId: 56, hashedRoute: hashEntry });
+    expect(quoteItem?.id).toBe(`handler.taxReverseQuote.${token.address.toLowerCase()}`);
+    const reverseQuoteCall = decodeFunctionData({ abi: QUOTE_ENGINE_ABI, data: quoteItem!.callData });
+    expect(reverseQuoteCall.functionName).toBe('quoteRouteExactInput');
+    if (reverseQuoteCall.functionName !== 'quoteRouteExactInput') return;
+    expect(reverseQuoteCall.args[0]).toMatchObject({
+      tokenOut: ZERO_ADDRESS,
+      amountIn: buyQuote.amountOut,
+      feeMode: FeeMode.FROM_OUTPUT,
+    });
+    expect(reverseQuoteCall.args[0].tokenIn.toLowerCase()).toBe(token.address.toLowerCase());
+    expect(reverseQuoteCall.args[1].routeHash).toBe(reverseHash);
+  });
+
+  it('does not build reverse-route calls from invalid inputs', () => {
+    const buyQuote = quote(WBNB, token.address);
+    buyQuote.route.legs[0].adapterData = '0x1234';
+    expect(buildHandlerTaxReverseHashItem({ chainId: 56, targetToken: token, buyQuote })).toBeUndefined();
+
+    const validBuyQuote = quote(WBNB, token.address, 0n);
+    validBuyQuote.route.legs[0].adapterData = encodeAbiParameters(V2_PATH, [[WBNB, token.address]]);
+    expect(buildHandlerTaxReverseHashItem({ chainId: 56, targetToken: token, buyQuote: validBuyQuote })).toBeUndefined();
+
+    const reverseRoute = quote(token.address, WBNB).route;
+    expect(buildHandlerTaxReverseQuoteItem({
+      chainId: 56,
+      hashedRoute: { token, buyQuote: quote(WBNB, token.address), reverseRoute, routeHash: `0x${'0'.repeat(64)}` },
+    })).toBeUndefined();
   });
 
   it('requires two continuous non-empty routes before using provided-route tax simulation', () => {
