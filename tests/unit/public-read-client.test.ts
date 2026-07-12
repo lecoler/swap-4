@@ -10,6 +10,7 @@ describe('public read client', () => {
   beforeEach(() => {
     clearRpcSelectionForTests();
     clearPublicReadClientCacheForTests();
+    vi.stubGlobal('WebSocket', undefined);
   });
 
   it('reuses public read client for the same chain and endpoint signature', () => {

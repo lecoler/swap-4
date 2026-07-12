@@ -163,40 +163,79 @@ async function probeWss(endpoint: RuntimeRpcEndpoint, expectedChainId: number): 
     return { endpoint, ok: false, latencyMs: 0, error: 'WebSocket unavailable' };
   }
   try {
-    const result = await Promise.race([
-      new Promise<RpcProbeResult>((resolve, reject) => {
-        const socket = new WebSocket(endpoint.url as string);
-        const cleanup = () => {
-          socket.onopen = null;
-          socket.onmessage = null;
-          socket.onerror = null;
-        };
-        socket.onopen = () => {
+    return await new Promise<RpcProbeResult>((resolve, reject) => {
+      const socket = new WebSocket(endpoint.url as string);
+      let completed = false;
+      let closeRequested = false;
+      let responseLatencyMs: number | undefined;
+      let timeout: ReturnType<typeof globalThis.setTimeout> | undefined;
+
+      const cleanup = () => {
+        if (timeout !== undefined) globalThis.clearTimeout(timeout);
+        socket.onopen = null;
+        socket.onmessage = null;
+        socket.onerror = null;
+        socket.onclose = null;
+      };
+      const resolveOnce = () => {
+        if (completed || responseLatencyMs === undefined) return;
+        completed = true;
+        cleanup();
+        resolve({
+          endpoint: { ...endpoint, batchSupported: false },
+          ok: true,
+          latencyMs: responseLatencyMs,
+        });
+      };
+      const rejectOnce = (error: unknown) => {
+        if (completed) return;
+        completed = true;
+        cleanup();
+        reject(error);
+      };
+      const requestClose = (reason: string) => {
+        if (closeRequested || socket.readyState > WebSocket.OPEN) return;
+        closeRequested = true;
+        socket.close(1000, reason);
+      };
+
+      socket.onopen = () => {
+        try {
           socket.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }));
-        };
-        socket.onerror = () => {
-          cleanup();
-          reject(new Error('WebSocket probe failed'));
-        };
-        socket.onmessage = (event) => {
-          try {
-            const payload = JSON.parse(String(event.data)) as { id: number; result?: unknown };
-            const chainId = parseChainId(payload.result);
-            if (chainId !== expectedChainId) throw new Error(`chain mismatch ${chainId ?? 'unknown'}`);
-            const latencyMs = now() - startedAt;
-            cleanup();
-            socket.close();
-            resolve({ endpoint: { ...endpoint, batchSupported: false }, ok: true, latencyMs });
-          } catch (error) {
-            cleanup();
-            socket.close();
-            reject(error);
-          }
-        };
-      }),
-      timeoutPromise<RpcProbeResult>(PROBE_TIMEOUT_MS, 'WebSocket probe timeout'),
-    ]);
-    return result;
+        } catch (error) {
+          requestClose('probe failed');
+          rejectOnce(error);
+        }
+      };
+      socket.onerror = () => {
+        requestClose('probe failed');
+        rejectOnce(new Error('WebSocket probe failed'));
+      };
+      socket.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(String(event.data)) as { id: number; result?: unknown };
+          const chainId = parseChainId(payload.result);
+          if (chainId !== expectedChainId) throw new Error(`chain mismatch ${chainId ?? 'unknown'}`);
+          responseLatencyMs = now() - startedAt;
+          requestClose('probe complete');
+        } catch (error) {
+          requestClose('probe failed');
+          rejectOnce(error);
+        }
+      };
+      socket.onclose = (event) => {
+        if (responseLatencyMs !== undefined && event.wasClean && event.code === 1000) {
+          resolveOnce();
+          return;
+        }
+        const reason = event.reason ? `: ${event.reason}` : '';
+        rejectOnce(new Error(`WebSocket probe closed (code ${event.code})${reason}`));
+      };
+      timeout = globalThis.setTimeout(() => {
+        requestClose('probe timeout');
+        rejectOnce(new Error('WebSocket probe timeout'));
+      }, PROBE_TIMEOUT_MS);
+    });
   } catch (error) {
     return { endpoint, ok: false, latencyMs: now() - startedAt, error: error instanceof Error ? error.message : String(error) };
   }

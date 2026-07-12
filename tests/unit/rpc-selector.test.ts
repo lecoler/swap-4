@@ -1,9 +1,14 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearRpcSelectionForTests, getSelectedRpcEndpoints, startRpcSelection } from '../../src/ecosystems/evm/domains/rpc/rpc-selector';
 
 describe('rpc selector', () => {
   beforeEach(() => {
     clearRpcSelectionForTests();
+    vi.stubGlobal('WebSocket', undefined);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('does not include injected wallet endpoints in selected RPC endpoints', async () => {

@@ -5,6 +5,7 @@ import { clearRpcSelectionForTests, probeRpcEndpoint } from '../../src/ecosystem
 describe('rpc configuration', () => {
   afterEach(() => {
     clearRpcSelectionForTests();
+    vi.useRealTimers();
     vi.doUnmock('../../src/ecosystems/evm/config/node');
     vi.resetModules();
     vi.unstubAllEnvs();
@@ -105,6 +106,127 @@ describe('rpc configuration', () => {
     expect(result.ok).toBe(true);
     expect(result.endpoint.batchSupported).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for a clean WSS close handshake before accepting the probe', async () => {
+    vi.useFakeTimers();
+    const sockets: FakeWebSocket[] = [];
+    class FakeWebSocket {
+      static readonly CONNECTING = 0;
+      static readonly OPEN = 1;
+      static readonly CLOSING = 2;
+      static readonly CLOSED = 3;
+
+      readonly send = vi.fn();
+      readonly close = vi.fn((code?: number, reason?: string) => {
+        void code;
+        void reason;
+        this.readyState = FakeWebSocket.CLOSING;
+      });
+      readyState = FakeWebSocket.CONNECTING;
+      onopen: (() => void) | null = null;
+      onmessage: ((event: { data: string }) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onclose: ((event: { code: number; reason: string; wasClean: boolean }) => void) | null = null;
+
+      constructor(readonly url: string) {
+        sockets.push(this);
+      }
+
+      emitOpen(): void {
+        this.readyState = FakeWebSocket.OPEN;
+        this.onopen?.();
+      }
+
+      emitMessage(data: string): void {
+        this.onmessage?.({ data });
+      }
+
+      emitClose(code = 1000, reason = ''): void {
+        this.readyState = FakeWebSocket.CLOSED;
+        this.onclose?.({ code, reason, wasClean: code === 1000 });
+      }
+    }
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+
+    let settled = false;
+    const resultPromise = probeRpcEndpoint({
+      id: 'wss:test',
+      chainId: 56,
+      kind: 'wss',
+      source: 'configured',
+      label: 'Test WSS',
+      url: 'wss://example-rpc.test',
+    }, 56).then((result) => {
+      settled = true;
+      return result;
+    });
+    const [socket] = sockets;
+
+    socket.emitOpen();
+    socket.emitMessage(JSON.stringify({ id: 1, result: '0x38' }));
+    await Promise.resolve();
+
+    expect(socket.close).toHaveBeenCalledOnce();
+    expect(socket.close).toHaveBeenCalledWith(1000, 'probe complete');
+    expect(settled).toBe(false);
+
+    socket.emitClose();
+    await expect(resultPromise).resolves.toMatchObject({ ok: true });
+    expect(socket.close).toHaveBeenCalledOnce();
+  });
+
+  it('actively closes a WSS socket when the probe times out', async () => {
+    vi.useFakeTimers();
+    const sockets: FakeWebSocket[] = [];
+    class FakeWebSocket {
+      static readonly CONNECTING = 0;
+      static readonly OPEN = 1;
+      static readonly CLOSING = 2;
+      static readonly CLOSED = 3;
+
+      readonly send = vi.fn();
+      readonly close = vi.fn((code?: number, reason?: string) => {
+        void code;
+        void reason;
+        this.readyState = FakeWebSocket.CLOSING;
+      });
+      readyState = FakeWebSocket.CONNECTING;
+      onopen: (() => void) | null = null;
+      onmessage: ((event: { data: string }) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onclose: ((event: { code: number; reason: string; wasClean: boolean }) => void) | null = null;
+
+      constructor(readonly url: string) {
+        sockets.push(this);
+      }
+
+      emitOpen(): void {
+        this.readyState = FakeWebSocket.OPEN;
+        this.onopen?.();
+      }
+    }
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+
+    const resultPromise = probeRpcEndpoint({
+      id: 'wss:timeout',
+      chainId: 56,
+      kind: 'wss',
+      source: 'configured',
+      label: 'Timeout WSS',
+      url: 'wss://example-rpc.test',
+    }, 56);
+    const [socket] = sockets;
+    socket.emitOpen();
+
+    await vi.advanceTimersByTimeAsync(1_200);
+
+    await expect(resultPromise).resolves.toMatchObject({
+      ok: false,
+      error: 'WebSocket probe timeout',
+    });
+    expect(socket.close).toHaveBeenCalledOnce();
+    expect(socket.close).toHaveBeenCalledWith(1000, 'probe timeout');
   });
 
 });
