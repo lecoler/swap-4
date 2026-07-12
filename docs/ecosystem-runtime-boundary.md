@@ -15,6 +15,7 @@
 - `src/ecosystems/evm/**`：当前已实现的 EVM 业务，包括 Swap、Liquidity、钱包、RPC、token、quote、RouteFi、Handler、risk、tx、history 和 EVM-only 组件。
 - `src/ecosystems/solana/**`：Solana 生态运行时，包括 SolanaShell、SolanaShellEntry、Solana Swap UI adapter、钱包、RPC connection、token/mint、余额、muskcloud quote/swap、SOL/wSOL wrap、风险、GeckoTerminal Solana K 线和 history；不得 import EVM 生态 runtime。
 - `src/shared/**`：真正链无关的基础设施，例如 i18n、theme、format、scheduler、browser compat，以及 shared `BaseDialog` / `NetworkSelectionDialog` / wallet / tx / swap views；不得 import EVM/Solana 生态 runtime、SDK、ABI 或 endpoint。
+- `src/shared/static-data/**`：链无关的静态 JSON 校验与缓存基础设施；只能由生态动态 runtime 或明确的异步入口调用。Banner 当前由 EVM `swap-banner-runtime` 动态加载，配置、Manifest URL、缓存 key、parser 和测试资源路径不得进入 App 首屏 chunk。
 
 ## 首屏保护
 
@@ -27,7 +28,7 @@
 
 ## 防回流检查
 
-- `pnpm run check:first-screen-runtime` 会扫描生产构建中的 `dist/index.html`、入口 `index-*.js` 和 `App-*.js`，禁止 `EvmShell`、`SwapPage`、`evm-viem`、`evm-runtime`、`SolanaShellEntry`、`SolanaShell`、Solana SDK / endpoint、BSC RPC、RouteFi/Handler、常用 EVM token 地址、viem client 创建和交易历史等运行时标记进入首屏 preload / entry 图。
+- `pnpm run check:first-screen-runtime` 会扫描生产构建中的 `dist/index.html`、入口 `index-*.js` 和 `App-*.js`，禁止 `EvmShell`、`SwapPage`、`evm-viem`、`evm-runtime`、`SolanaShellEntry`、`SolanaShell`、Solana SDK / endpoint、BSC RPC、RouteFi/Handler、静态数据配置/Manifest/cache/banner 路径、常用 EVM token 地址、viem client 创建和交易历史等运行时标记进入首屏 preload / entry 图。
 - 同一脚本还会扫描 `src/app/**`，禁止静态导入 `src/ecosystems/evm/**` 或 `src/ecosystems/solana/**`；仅允许动态加载生态入口。
 - 同一脚本禁止 `@solana/web3.js`、`@solana/spl-token`、`node.muskcloud.club/sol`、`solQuote`、`solSwap`、`getSolanaToken`、Token2022 program id 和 `networks/solana` 进入 `App-*.js`。
 - 同一脚本会扫描源码，禁止 `src/ecosystems/solana/**` import `src/ecosystems/evm/**`，并禁止 `src/shared/components/**`、`src/shared/tx/**`、`src/shared/market/**` import 任一 ecosystem runtime。

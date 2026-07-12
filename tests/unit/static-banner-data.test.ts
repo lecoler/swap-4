@@ -1,0 +1,153 @@
+import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  createStaticBannerClient,
+  normalizeStaticDataBaseUrl,
+  parseBannersPayload,
+  parseStaticDataManifest,
+  resolveStaticDataUrl,
+  selectActiveBanners,
+  sha256Hex,
+} from '../../src/shared/static-data';
+
+const VERSION = '2026-07-12.banner-test.1';
+
+function makeManifest(hash: string) {
+  return {
+    schemaVersion: 1 as const,
+    revision: VERSION,
+    updatedAt: '2026-07-12T11:00:00Z',
+    resources: {
+      tokenLists: {},
+      tokenRankings: {},
+      banners: {
+        version: VERSION,
+        hash,
+        url: `/data/banners/${hash}.json`,
+      },
+    },
+  };
+}
+
+function makeBanners() {
+  return {
+    schemaVersion: 1 as const,
+    version: VERSION,
+    updatedAt: '2026-07-12T11:00:00Z',
+    banners: [{
+      imageUrl: `/data/banner-images/${'a'.repeat(64)}.png`,
+      visible: true,
+      linkUrl: 'https://t.me/MuskSwapFinance',
+    }],
+  };
+}
+
+describe('static banner data', () => {
+  it('supports safe same-origin root-relative base URLs', () => {
+    expect(normalizeStaticDataBaseUrl('/testResources/')).toBe('/testResources');
+    expect(normalizeStaticDataBaseUrl('/')).toBe('/');
+    expect(resolveStaticDataUrl('/', '/manifest.json', 'https://app.example'))
+      .toBe('https://app.example/manifest.json');
+    expect(resolveStaticDataUrl('/testResources', '/manifest.json', 'https://app.example'))
+      .toBe('https://app.example/testResources/manifest.json');
+    expect(() => normalizeStaticDataBaseUrl('//evil.example')).toThrow();
+    expect(() => normalizeStaticDataBaseUrl('/testResources?x=1')).toThrow();
+    expect(() => normalizeStaticDataBaseUrl('/testResources/../data')).toThrow();
+  });
+
+  it('strictly validates manifest and banner payload fields', () => {
+    const hash = 'b'.repeat(64);
+    const manifest = parseStaticDataManifest(makeManifest(hash));
+    const payload = parseBannersPayload(makeBanners(), { entry: manifest.resources.banners });
+
+    expect(payload.banners[0]?.linkUrl).toBe('https://t.me/MuskSwapFinance');
+    expect(() => parseBannersPayload({ ...makeBanners(), banners: [{
+      imageUrl: `/data/banner-images/${'a'.repeat(64)}.png`,
+      visible: true,
+      linkUrl: 'javascript:alert(1)',
+    }] }, { entry: manifest.resources.banners })).toThrow();
+  });
+
+  it('filters hidden and expired banners and resolves only image URLs to the data base', () => {
+    const payload = {
+      ...makeBanners(),
+      banners: [
+        ...makeBanners().banners,
+        {
+          imageUrl: `/data/banner-images/${'c'.repeat(64)}.png`,
+          visible: true,
+          expiresAt: '2026-07-12T10:59:59Z',
+        },
+      ],
+    };
+
+    const selected = selectActiveBanners(payload, {
+      now: new Date('2026-07-12T11:00:00Z'),
+      baseUrl: '/testResources',
+      origin: 'https://app.example',
+    });
+
+    expect(selected).toEqual([expect.objectContaining({
+      imageUrl: `https://app.example/testResources/data/banner-images/${'a'.repeat(64)}.png`,
+      linkUrl: 'https://t.me/MuskSwapFinance',
+    })]);
+  });
+
+  it('loads verified banner bytes and falls back to last-known-good cache', async () => {
+    const bannerBytes = new TextEncoder().encode(JSON.stringify(makeBanners()));
+    const hash = await sha256Hex(bannerBytes);
+    const manifestBytes = new TextEncoder().encode(JSON.stringify(makeManifest(hash)));
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(manifestBytes, { status: 200 }))
+      .mockResolvedValueOnce(new Response(bannerBytes, { status: 200 }));
+    const storage = new Map<string, string>();
+    const storageAdapter: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = {
+      getItem: (key) => storage.get(key) ?? null,
+      setItem: (key, value) => storage.set(key, value),
+      removeItem: (key) => storage.delete(key),
+    };
+    const client = createStaticBannerClient({
+      baseUrl: '/testResources',
+      fetcher,
+      storage: storageAdapter,
+      origin: 'https://app.example',
+    });
+
+    await expect(client.getBanners()).resolves.toMatchObject({ source: 'fresh', data: makeBanners() });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+
+    const offlineClient = createStaticBannerClient({
+      baseUrl: '/testResources',
+      fetcher: vi.fn().mockRejectedValue(new Error('offline')),
+      storage: storageAdapter,
+      origin: 'https://app.example',
+    });
+    await expect(offlineClient.getBanners()).resolves.toMatchObject({ source: 'stale', data: makeBanners() });
+  });
+
+  it('ships a complete content-addressed test manifest and 43:12 banner image', async () => {
+    const root = resolve(process.cwd(), 'public/testResources');
+    const manifest = parseStaticDataManifest(JSON.parse(readFileSync(resolve(root, 'manifest.json'), 'utf8')) as unknown);
+    const entries = [
+      ...Object.values(manifest.resources.tokenLists),
+      ...Object.values(manifest.resources.tokenRankings),
+      manifest.resources.banners,
+    ];
+    for (const entry of entries) {
+      const bytes = readFileSync(resolve(root, entry.url.slice(1)));
+      expect(await sha256Hex(bytes)).toBe(entry.hash);
+    }
+
+    const bannerEntry = manifest.resources.banners;
+    const banners = parseBannersPayload(
+      JSON.parse(readFileSync(resolve(root, bannerEntry.url.slice(1)), 'utf8')) as unknown,
+      { entry: bannerEntry },
+    );
+    const imagePath = resolve(root, banners.banners[0]!.imageUrl.slice(1));
+    const image = readFileSync(imagePath);
+    expect(await sha256Hex(image)).toBe(banners.banners[0]!.imageUrl.match(/[0-9a-f]{64}/)?.[0]);
+    expect(image.readUInt32BE(16)).toBe(1290);
+    expect(image.readUInt32BE(20)).toBe(360);
+  });
+});

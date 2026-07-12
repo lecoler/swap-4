@@ -10,6 +10,16 @@
 
 ---
 
+## 2026-07-12 执行补充（优先于原计划冲突项）
+
+- 用户确认采用同源根相对方案：`VITE_STATIC_DATA_BASE_URL` 允许配置为 `/` 或 `/testResources`，按当前页面 `location.origin` 解析，不固定部署域名；仍禁止协议相对 URL、路径穿越、反斜杠、query 和 fragment。
+- 为验证已存在的 Swap Banner 能力，先交付 banners 垂直切片：严格 Manifest/payload/hash/UTF-8/大小校验、独立 last-known-good 缓存、active selector、Banner UI 和图片失败折叠。
+- 开发测试数据放在 `public/testResources/**`，开发环境使用 `VITE_STATIC_DATA_BASE_URL=/testResources`；生产环境保持空值关闭，部署方以后显式设置同源目录或 HTTPS 数据源。
+- Banner 数据层由 `SwapPage` 内的动态 `swap-banner-runtime` 加载，禁止静态数据 endpoint、缓存 key、parser 和测试路径进入 `App-*.js` 或首屏入口资源。
+- 原计划中“本期不实现 Banner UI”和“rankings/banners 只有数据 API”的约束仅对本次 Banner 垂直切片失效；token list、token ranking 运行时接入仍按后续任务继续实施，本计划暂不归档。
+
+---
+
 ## 0. 执行边界
 
 - 规范来源：`docs/backend/static-json-data-backend-integration.md`。
@@ -17,7 +27,7 @@
 - 执行时使用 `@test-driven-development`，每个任务严格先看到目标测试失败，再写最小实现。
 - 完成前使用 `@verification-before-completion`，以新运行的命令输出为准。
 - 只新增 `VITE_STATIC_DATA_BASE_URL`，不写默认域名；空值表示功能关闭且零网络请求。
-- Token rankings 和 banners 只交付数据查询接口，不创建或修改展示 UI、路由、样式和 i18n 文案。
+- Token rankings 仍只交付数据查询接口；banners 按上述补充接入现有 Swap Banner 展示位，不新增页面或路由。
 - 不添加 schema、请求、缓存或状态管理依赖。
 - 不修改 `src/app/**` 的静态 import，不允许静态数据模块进入 `App-*.js` 首屏 chunk。
 - 保留当前 `W`/`w` 内部命名空间，不恢复 RouteFi `/v1/tokens` 或旧 `/token-list/manifest.json`。
@@ -712,7 +722,7 @@ git commit -m "docs: complete static data frontend integration"
 - [ ] 错误响应永不覆盖合法缓存；无缓存时安全回退。
 - [ ] EVM 与 Solana 只展示 `visible=true` 的远程 token，并保留 common/custom token 优先级。
 - [ ] EVM 与 Solana 只在 Token Selector 打开后 revalidate。
-- [ ] rankings 和 banners 只有数据 API/selector，没有新 UI、样式、路由或 i18n。
+- [ ] rankings 只有数据 API/selector；banners 使用现有 Swap Banner 展示位，不新增页面或路由。
 - [ ] 资源图片路径基于 baseUrl，Banner 站内 linkUrl 不错误解析到数据域名。
 - [ ] shared 模块不 import EVM/Solana runtime，两个生态不互相 import。
 - [ ] 静态数据配置、endpoint、cache key 和 parser 不进入 App 首屏 chunk。

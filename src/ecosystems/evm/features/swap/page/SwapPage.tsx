@@ -37,7 +37,8 @@ import { buildTokenRegistry } from '../../../domains/tokens/token-registry';
 import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
 import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
-import { SwapBannerPlaceholder } from '../components/SwapBannerPlaceholder';
+import { SwapBanner } from '../components/SwapBanner';
+import type { ActiveStaticBanner } from '../../../../../shared/static-data';
 import { SwapPanel } from '../components/SwapPanel';
 import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
 import { buildTokenPricePollingCacheKey, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS } from '../../../hooks/useTokenPricePolling';
@@ -110,6 +111,8 @@ const loadQuoteDetails = () => import('../../../components/QuoteDetails').then((
 
 export function SwapPage(props: SwapPageProps) {
   const { chainId, wallet } = props;
+  const [activeBanner, setActiveBanner] = useState<ActiveStaticBanner>();
+  const [bannerLoading, setBannerLoading] = useState(true);
   const [tokens, setTokens] = useState<Token[]>(() => initialTokenList(chainId));
   const [tokenIn, setTokenIn] = useState<Token | undefined>(tokens[0]);
   const [tokenOut, setTokenOut] = useState<Token | undefined>(tokens[1]);
@@ -214,6 +217,24 @@ export function SwapPage(props: SwapPageProps) {
     account: wallet?.account,
   });
   latestSwapStatusRef.current = status;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    void import('./swap-banner-runtime')
+      .then((runtime) => runtime.loadActiveSwapBanner(controller.signal))
+      .then((banner) => {
+        if (active) setActiveBanner(banner);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setBannerLoading(false);
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, []);
 
   const customTokens = useMemo(() => getCustomTokens(chainId), [chainId, tokens.length]);
   const activeAmount = editedSide === 'pay' ? payAmount : receiveAmount;
@@ -945,7 +966,7 @@ export function SwapPage(props: SwapPageProps) {
   return (
     <>
       <section class="swap-layout">
-        <SwapBannerPlaceholder />
+        <SwapBanner loading={bannerLoading} banner={activeBanner} />
         <SwapPanel
           chainId={chainId}
           tokenIn={tokenIn}

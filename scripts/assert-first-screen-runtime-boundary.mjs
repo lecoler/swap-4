@@ -41,6 +41,10 @@ const FORBIDDEN_SYMBOLS = [
   'getSolanaToken',
   'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb',
   'networks/solana',
+  'VITE_STATIC_DATA_BASE_URL',
+  '/manifest.json',
+  'w.staticData.',
+  'banner-images',
 ];
 
 const DIAGNOSTIC_SYMBOLS = [
@@ -59,6 +63,8 @@ const FORBIDDEN_FIRST_SCREEN_RESOURCES = [
   '@solana/web3.js',
   '@solana/spl-token',
   'node.muskcloud.club/sol',
+  'swap-banner-runtime',
+  '/testResources/manifest.json',
 ];
 
 function newestAppChunk(files) {
