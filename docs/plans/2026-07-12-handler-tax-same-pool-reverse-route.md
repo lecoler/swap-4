@@ -4,7 +4,7 @@
 
 **Goal:** 让 RouteFi 模拟测税的买入和卖出严格使用同一组流动池的正反方向，避免独立选优落到不同池后产生不可比较的买卖税结果。
 
-**Architecture:** 保留现有 `Handler.simulateTokenTaxesWithRoutes`，不修改、不重新部署 Handler。前端先取得买入最优路由，再对受支持的 V2/V3 单池路由反转方向和协议专属 `adapterData`，调用 QuoteEngine `hashRoute` 生成方向正确的哈希，最后用 `quoteRouteExactInput` 验证反向路由并将正反路由一起交给 Handler。由于后一步依赖前一步结果，测税路由准备明确拆成“买入 quote → hashRoute → 反向 quote”三个批次；每批继续复用现有 RPC batch/Multicall 和 `Promise.allSettled` 降级能力。
+**Architecture:** 保留现有 `Handler.simulateTokenTaxesWithRoutes`，不修改、不重新部署 Handler。前端先取得买入最优路由，再对受支持的 V2/V3 单池路由反转方向和协议专属 `adapterData`，调用 QuoteEngine `hashRoute` 生成方向正确的哈希，最后用 `quoteRouteExactInput` 验证反向路由并将正反路由一起交给 Handler。由于后一步依赖前一步结果，首次测税路由准备明确拆成“买入 quote → hashRoute → 反向 quote”三个批次；反向 hash 按买入 `routeHash` 做内存缓存，路由未变化的周期刷新跳过 `hashRoute` 批次。每批继续复用现有 RPC batch/Multicall 和 `Promise.allSettled` 降级能力，整个测税管线不得阻塞主交易 quote、Handler 当前价和页面主体渲染。
 
 **Tech Stack:** TypeScript 5、Preact、viem、Vitest、Solidity Handler ABI、RouteFi QuoteEngine、pnpm。
 
@@ -66,6 +66,13 @@
 - 修改或重新部署 `contracts/Handler.sol`
 
 不支持或验证失败时将该 token 的本轮 Handler 税率标记为 `unavailable`，不得混用不同池结果，也不得把失败解释为 0 税。
+
+性能边界：
+
+- 主交易 quote、Handler 当前价和页面主体不得等待测税路由准备完成。
+- 反向 routeHash 仅由路由结构决定，按 `chainId + buyRoute.routeHash` 缓存在当前页面生命周期内。
+- 缓存命中时跳过 `hashRoute` RPC；买入 routeHash 改变、切链或页面重建时自然失效。
+- 缓存只保存经过 `hashRoute` 返回且非零的反向路由，不缓存失败结果。
 
 ### Task 1: 补齐 QuoteEngine `hashRoute` ABI
 
@@ -265,6 +272,9 @@ Batch C: quoteRouteExactInput(Token → WBNB, hashed reverse route)
 - B/C 中单 token 失败只让该 token 的路由不完整。
 - 不再发送独立卖出 `quoteBestExactInput`。
 - 过期 selection run 的结果不能覆盖新状态。
+- 主交易 quote 与 Handler 当前价的刷新状态不等待 Batch B/C。
+- 同一个 `chainId + buyRoute.routeHash` 第二次出现时复用反向 hash，不再生成 Batch B item。
+- routeHash 改变或 chainId 改变时缓存不命中并重新执行 Batch B。
 
 **Step 2: 运行测试确认失败**
 
@@ -281,9 +291,11 @@ Expected: FAIL，当前仍是独立买卖 quoteBest。
 复用 `executeAggregateReadPlan`：
 
 1. 消费已有 buy quote 结果。
-2. 为可反转 route 创建 hash items，执行 Batch B。
+2. 先查找页面生命周期内的反向 hash 缓存；仅为未命中的可反转 route 创建 hash items，执行 Batch B。
 3. 为成功 hash 创建 reverse quote items，执行 Batch C。
 4. 只有 buy quote 与 reverse quote 均成功时才写入 `selectionTaxRoutesByToken`。
+
+缓存 key 使用 `chainId + buyRoute.routeHash`，value 至少包含协议校验后的 reverse route 与非零 reverse hash。不要使用 token 地址单独做 key，避免同一 token 切换流动池后复用旧 hash。
 
 不要把三个批次强行放入同一 Aggregate3，因为后续 calldata 依赖前一批返回值。
 
@@ -514,4 +526,6 @@ git commit -m "fix: simulate token taxes with paired pool routes"
 - 普通交易的 RouteFi 最优路由选择不受影响。
 - 不支持的协议或反向路由失败时显示 unavailable，不显示 0 税，不回退不同池。
 - 周期刷新仍持续运行，单 token 失败不阻断其他 token。
+- 主交易 quote、Handler 当前价和页面主体不等待测税的 hash/反向 quote 批次。
+- 同一路由的周期刷新命中内存缓存，不重复调用 `hashRoute`；路由或链变化后重新计算。
 - 所有定向测试、链上只读验证和 `pnpm run check` 通过。
