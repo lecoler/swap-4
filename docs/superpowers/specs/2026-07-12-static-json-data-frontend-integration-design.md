@@ -2,7 +2,7 @@
 
 更新时间：2026-07-12
 
-状态：待确认后生成实施计划。
+状态：已确认；实施计划见 `docs/plans/2026-07-12-w-static-json-data-frontend-integration.md`。
 
 ## 1. 目标与范围
 

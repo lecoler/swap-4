@@ -6,12 +6,13 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-06-30-w-json-token-list.md` | 待修订，暂不可执行 | 原计划仍是 EVM-only 同源结构；需按统一主 Manifest、多链 tokenLists、分链 tokenRankings 和全局 banners 新契约重写后再实施。 |
+| `2026-07-12-w-static-json-data-frontend-integration.md` | 待执行 | 按统一主 Manifest 接入多链 tokenLists、分链 tokenRankings 和全局 banners；本期仅实现严格数据层及 EVM/Solana token list 懒刷新，不实现榜单或 Banner UI。 |
 
 ## 已完成 / 废弃归档计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `archive/deprecated/2026-06-30-w-json-token-list.md` | 已废弃归档 | 旧 EVM-only、同源和 token-list 子 Manifest 方案，已由 `2026-07-12-w-static-json-data-frontend-integration.md` 取代，不得执行。 |
 | `archive/completed/2026-07-12-w-routefi-common-token-anchor-selection.md` | 已执行完成 | RouteFi base/feeMode 已统一跟随 `common-tokens.ts`；BSC Swap 双非常用选币会保留新选币并把另一侧设为 BNB，非法缓存回退 BNB/USDT，render 不再抛 feeMode 业务异常；单元、构建、E2E 和 Chrome no-tx 验收通过。 |
 | `archive/completed/2026-06-30-w-homepage-seo-baseline.md` | 已执行完成 | MuskSwap 首页已加入域名无关的英文 title、description 和允许抓取的 robots；同一静态产物不绑定 `SITE_URL`，不生成 canonical、sitemap、URL 型社交卡片或 JSON-LD，并由单元测试和生产产物扫描守住边界。 |
 | `archive/completed/2026-07-10-w-routefi-submit-precheck-uniswap-venues.md` | 已执行完成 | RouteFi-only 提交升级已完成：正式 Uniswap V2/V3 venue、每次提交 fresh quote、所有非批量 RouteFi swap/approve 使用钱包 provider static call、真实 gas 预估与 120% gasLimit，并冻结设置档位 gasPrice；只有 EIP-5792 原子批量由钱包管理整批 gas。FST Exact Input submit-only 额外 1000 bps，以及 approve/batch 同 id 持久跟踪均已落地；BSC 地址完成 no-tx fresh quote/单次钱包确认观察，未签名或发交易。 |

@@ -58,7 +58,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 | 文件 | 状态 |
 | --- | --- |
-| `docs/plans/2026-06-30-w-json-token-list.md` | 待修订；原计划仍是 EVM-only 同源结构，执行前必须同步统一主 Manifest、多链 tokenLists、分链 tokenRankings 和全局 banners 新契约 |
+| `docs/plans/2026-07-12-w-static-json-data-frontend-integration.md` | 待执行；按统一主 Manifest 接入 tokenLists、tokenRankings 和 banners，本期仅实现数据层及 EVM/Solana token list 懒刷新，不实现榜单或 Banner UI |
 
 ## 归档计划入口
 
