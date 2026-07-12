@@ -1,6 +1,17 @@
-import { encodeFunctionResult } from 'viem';
+import { encodeErrorResult, encodeFunctionResult } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
-import { executeAggregateReadPlan } from '../../src/ecosystems/evm/domains/rpc/aggregate-read-plan';
+import {
+  AggregateReadItemError,
+  executeAggregateReadPlan,
+} from '../../src/ecosystems/evm/domains/rpc/aggregate-read-plan';
+
+const standardErrorAbi = [
+  {
+    type: 'error',
+    name: 'Error',
+    inputs: [{ name: 'message', type: 'string' }],
+  },
+] as const;
 
 const aggregate3Abi = [
   {
@@ -90,6 +101,41 @@ describe('executeAggregateReadPlan', () => {
 
     expect(result.items.detect.success).toBe(false);
     expect(result.values.detect).toBeUndefined();
+  });
+
+  it('preserves the required item id and revert data when the application rejects a failed item', async () => {
+    const returnData = encodeErrorResult({
+      abi: standardErrorAbi,
+      errorName: 'Error',
+      args: ['QUOTE_REVERTED'],
+    });
+    const read = vi.fn().mockResolvedValue([{ success: false, returnData }]);
+
+    const promise = executeAggregateReadPlan({
+      chainId: 56,
+      source: 'routefi:amount-refresh',
+      read,
+      plan: {
+        items: [
+          {
+            id: 'routefi.quote',
+            target: '0x1111111111111111111111111111111111111111',
+            allowFailure: false,
+            callData: '0xabcd',
+            decode: () => 'unused',
+          },
+        ],
+      },
+    });
+
+    await expect(promise).rejects.toMatchObject({
+      name: 'AggregateReadItemError',
+      itemId: 'routefi.quote',
+      target: '0x1111111111111111111111111111111111111111',
+      returnData,
+      message: expect.stringContaining('QUOTE_REVERTED'),
+    });
+    await expect(promise).rejects.toBeInstanceOf(AggregateReadItemError);
   });
 
   it('can use the real readMulticall path', async () => {

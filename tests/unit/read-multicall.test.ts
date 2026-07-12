@@ -1,4 +1,4 @@
-import { encodeFunctionResult } from 'viem';
+import { decodeFunctionData, encodeFunctionResult } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearReadMulticallQueueForTests, queueReadMulticall, readMulticall } from '../../src/ecosystems/evm/domains/rpc/read-multicall';
 
@@ -7,7 +7,17 @@ const aggregate3Abi = [
     type: 'function',
     name: 'aggregate3',
     stateMutability: 'payable',
-    inputs: [],
+    inputs: [
+      {
+        name: 'calls',
+        type: 'tuple[]',
+        components: [
+          { name: 'target', type: 'address' },
+          { name: 'allowFailure', type: 'bool' },
+          { name: 'callData', type: 'bytes' },
+        ],
+      },
+    ],
     outputs: [
       {
         name: 'returnData',
@@ -51,6 +61,27 @@ describe('readMulticall', () => {
       to: '0xcA11bde05977b3631167028862bE2a173976CA11',
     }));
     expect(result).toEqual([{ success: true, returnData: '0x1234' }]);
+  });
+
+  it('always allows contract-level item failures so revert data is returned to the caller', async () => {
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: aggregate3Abi,
+        functionName: 'aggregate3',
+        result: [{ success: false, returnData: '0x08c379a0' }],
+      }),
+    });
+
+    const result = await readMulticall({
+      chainId: 56,
+      calls: [{ target: '0x1111111111111111111111111111111111111111', allowFailure: false, callData: '0xabcd' }],
+      client: { call },
+    });
+
+    const request = call.mock.calls[0]?.[0];
+    const decoded = decodeFunctionData({ abi: aggregate3Abi, data: request.data });
+    expect(decoded.args?.[0]?.[0]?.allowFailure).toBe(true);
+    expect(result).toEqual([{ success: false, returnData: '0x08c379a0' }]);
   });
 
   it('logs direct aggregate3 reads with source context', async () => {

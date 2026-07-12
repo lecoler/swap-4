@@ -104,7 +104,9 @@ export async function readMulticall(input: {
     functionName: 'aggregate3',
     args: [input.calls.map((call) => ({
       target: call.target,
-      allowFailure: call.allowFailure,
+      // 始终让 aggregate3 返回每个只读子调用的 success/returnData；
+      // 调用方仍按原始 allowFailure 在应用层决定是否拒绝，避免合约层抹掉真实 revert data。
+      allowFailure: true,
       callData: call.callData,
     }))],
   });
