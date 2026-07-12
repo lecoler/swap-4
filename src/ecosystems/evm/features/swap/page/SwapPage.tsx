@@ -88,7 +88,7 @@ import { useSwapSubmit } from './use-swap-submit';
 import { useHandlerTaxEffect } from './use-handler-tax-effect';
 import {
   getStoredAutoSlippageEnabled,
-  resolveAutoSlippageBps,
+  resolveAutoSlippageState,
   storeAutoSlippageEnabled,
 } from './auto-slippage';
 import type {
@@ -241,13 +241,14 @@ export function SwapPage(props: SwapPageProps) {
   });
   const autoInternalTaxRateText =
     quoteResult?.internalDetails?.taxRateText ?? lastInternalQuoteResult?.internalDetails?.taxRateText;
-  const handlerTaxForAutoSlippage = autoSlippageTaxDetails ?? handlerTaxDetails;
-  const autoSlippageBps = resolveAutoSlippageBps({
+  const autoSlippageState = resolveAutoSlippageState({
     fallbackBps: manualSlippageBps,
-    handlerTaxDetails: handlerTaxForAutoSlippage,
+    currentHandlerTaxDetails: handlerTaxDetails,
+    cachedHandlerTaxDetails: autoSlippageTaxDetails,
     internalTaxRateText: autoInternalTaxRateText,
   });
-  const effectiveSlippageBps = autoSlippageEnabled ? autoSlippageBps : manualSlippageBps;
+  const autoSlippageActive = autoSlippageEnabled && autoSlippageState.available;
+  const effectiveSlippageBps = autoSlippageActive ? autoSlippageState.slippageBps : manualSlippageBps;
   const valuation: ValuationResult | undefined = useMemo(() => {
     if (!tokenIn || !tokenOut) return undefined;
     return calculateUsdValuation({
@@ -1007,7 +1008,7 @@ export function SwapPage(props: SwapPageProps) {
                 priceRefreshIntervalMs={pricePollIntervalMs}
                 priceRefreshKey={priceRefreshKey}
                 slippageBps={effectiveSlippageBps}
-                slippageAuto={autoSlippageEnabled}
+                slippageAuto={autoSlippageActive}
                 internalDetails={displayQuoteResult?.internalDetails}
                 taxDetails={handlerTaxDetails ?? autoSlippageTaxDetails}
                 taxLoading={handlerTaxLoading}
@@ -1063,6 +1064,7 @@ export function SwapPage(props: SwapPageProps) {
           themeMode={props.themeMode ?? 'light'}
           slippageBps={effectiveSlippageBps}
           autoSlippageEnabled={autoSlippageEnabled}
+          autoSlippageActive={autoSlippageActive}
           gasOptions={gasSettings.gasOptions}
           selectedGasSpeed={gasSettings.selectedGasSpeed}
           gasLoading={gasSettings.gasLoading}

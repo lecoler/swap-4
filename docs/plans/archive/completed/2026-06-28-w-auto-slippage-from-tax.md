@@ -8,6 +8,8 @@
 
 **Tech Stack:** Preact、TypeScript、Vite、Vitest、现有 `SwapSettingsDialog` / `QuoteDetails` / Handler tax runtime / i18n。
 
+**Follow-up Scope (2026-07-12):** “无税率时使用手动滑点兜底”已由后续暂停态方案细化：当前方向明确为 `unavailable` 时保留自动偏好但临时退出自动运行态，交易明细不显示“（自动）”，设置弹窗显示暂停说明；税率恢复后自动恢复。最新口径见 `2026-07-12-auto-slippage-unavailable-suspension.md`，本历史计划中“仍显示自动标识”的描述不再代表当前行为。
+
 **Superseded Note (2026-06-29):** 本计划中“当前 Handler 测税通常依赖有效 quote / 如果没有 quote 就没有测税”的边界已被后续修正。最新规则是：RouteFi 非常用 token 的 Handler 测税在 `routefi:init` 的 `tax expectedOut` ready 后触发，不依赖用户输入金额；自动滑点优先消费该预热结果。无可用测税结果时仍继续使用手动滑点兜底。
 
 ---

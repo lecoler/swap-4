@@ -15,6 +15,7 @@ interface SwapSettingsDialogProps {
   gasSavingDisabled?: boolean;
   gasSavingUnsupported?: boolean;
   autoSlippageEnabled?: boolean;
+  autoSlippageActive?: boolean;
   onClose: () => void;
   onThemeChange: (mode: ThemeMode) => void;
   onSlippage: (bps: number) => void;
@@ -30,6 +31,7 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
       themeMode={props.themeMode}
       slippageBps={props.slippageBps}
       autoSlippageEnabled={props.autoSlippageEnabled}
+      autoSlippageActive={props.autoSlippageActive}
       speedSetting={{
         title: t('Default transaction speed (GWEI)'),
         ariaLabel: t('Default transaction speed (GWEI)'),

@@ -35,6 +35,7 @@ interface SwapSettingsDialogViewProps {
   themeMode: ThemeMode;
   slippageBps: number;
   autoSlippageEnabled?: boolean;
+  autoSlippageActive?: boolean;
   speedSetting?: SwapSettingsSpeedView;
   gasSavingSetting?: SwapSettingsToggleView;
   onClose: () => void;
@@ -70,6 +71,7 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
   const [customValue, setCustomValue] = useState(() => (isPreset ? '' : formatSlippagePercent(props.slippageBps)));
   const [customEditing, setCustomEditing] = useState(false);
   const autoSlippageChecked = Boolean(props.autoSlippageEnabled && props.onAutoSlippageChange);
+  const autoSlippageSuspended = autoSlippageChecked && props.autoSlippageActive === false;
   const activePreset = !autoSlippageChecked && isPreset && !customEditing ? props.slippageBps : null;
   const customActive = !autoSlippageChecked && (customEditing || !isPreset);
   const customPercent = parseSlippagePercent(customValue);
@@ -182,7 +184,11 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
             {customValue ? <span aria-hidden="true">%</span> : null}
           </label>
         </div>
-        {maxExceeded ? (
+        {autoSlippageSuspended ? (
+          <p class="slippage-hint warning" role="status">
+            {t('Tax unavailable. Using manual slippage temporarily.')}
+          </p>
+        ) : maxExceeded ? (
           <p class="slippage-hint danger" role="alert">
             {t('Maximum slippage is {{max}}%.', { max: maxSlippagePercent })}
           </p>

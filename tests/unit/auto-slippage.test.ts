@@ -3,6 +3,7 @@ import {
   AUTO_SLIPPAGE_EXTRA_BPS,
   getStoredAutoSlippageEnabled,
   resolveAutoSlippageBps,
+  resolveAutoSlippageState,
   storeAutoSlippageEnabled,
 } from '../../src/ecosystems/evm/features/swap/page/auto-slippage';
 
@@ -91,5 +92,94 @@ describe('auto slippage', () => {
     expect(getStoredAutoSlippageEnabled(storage)).toBe(true);
     storeAutoSlippageEnabled(false, storage);
     expect(getStoredAutoSlippageEnabled(storage)).toBe(false);
+  });
+
+  it('suspends auto slippage when the current tax is explicitly unavailable', () => {
+    expect(
+      resolveAutoSlippageState({
+        fallbackBps: 500,
+        currentHandlerTaxDetails: {
+          status: 'unavailable',
+          buyTaxBps: null,
+          sellTaxBps: null,
+          transferTaxBps: null,
+          failedStage: 0,
+          statusBits: 0,
+        },
+        cachedHandlerTaxDetails: {
+          status: 'success',
+          buyTaxBps: 250,
+          sellTaxBps: 250,
+          transferTaxBps: 0,
+          failedStage: 0,
+          statusBits: 7,
+        },
+      }),
+    ).toEqual({ slippageBps: 500, available: false });
+  });
+
+  it('keeps auto slippage active when failed tax still contains a buy tax', () => {
+    expect(
+      resolveAutoSlippageState({
+        fallbackBps: 500,
+        currentHandlerTaxDetails: {
+          status: 'failed',
+          buyTaxBps: 250,
+          sellTaxBps: null,
+          transferTaxBps: null,
+          failedStage: 2,
+          statusBits: 1,
+        },
+      }),
+    ).toEqual({ slippageBps: 350, available: true });
+  });
+
+  it('uses a cached tax while the current tax has not resolved', () => {
+    expect(
+      resolveAutoSlippageState({
+        fallbackBps: 500,
+        currentHandlerTaxDetails: null,
+        cachedHandlerTaxDetails: {
+          status: 'success',
+          buyTaxBps: 250,
+          sellTaxBps: 250,
+          transferTaxBps: 0,
+          failedStage: 0,
+          statusBits: 7,
+        },
+      }),
+    ).toEqual({ slippageBps: 350, available: true });
+  });
+
+  it('reactivates auto slippage after unavailable tax recovers', () => {
+    const unavailable = resolveAutoSlippageState({
+      fallbackBps: 500,
+      currentHandlerTaxDetails: {
+        status: 'unavailable',
+        buyTaxBps: null,
+        sellTaxBps: null,
+        transferTaxBps: null,
+        failedStage: 0,
+        statusBits: 0,
+      },
+    });
+    const recovered = resolveAutoSlippageState({
+      fallbackBps: 500,
+      currentHandlerTaxDetails: {
+        status: 'success',
+        buyTaxBps: 250,
+        sellTaxBps: 250,
+        transferTaxBps: 0,
+        failedStage: 0,
+        statusBits: 7,
+      },
+    });
+
+    expect(unavailable).toEqual({ slippageBps: 500, available: false });
+    expect(recovered).toEqual({ slippageBps: 350, available: true });
+  });
+
+  it('reports auto slippage unavailable when no tax source exists', () => {
+    expect(resolveAutoSlippageState({ fallbackBps: 500 })).toEqual({ slippageBps: 500, available: false });
   });
 });

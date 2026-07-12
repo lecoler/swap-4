@@ -155,6 +155,8 @@ Handler 测税固定使用普通路线：买入参数 `feeMode=0`，卖出参数
 
 只有正反 Route 完整且逐腿严格互配时，前端才调用 `simulateTokenTaxesWithRoutes`。准备 Route 缺失、协议不支持、hash/quote 失败或池序列校验失败时，本轮结果为 `unavailable`；不得调用 `simulateTokenTaxes` 让 Handler 重新独立选优，也不得显示为 0 税。调用方 Route 模式开始执行后若某阶段失败同样不重试其他路线。Handler 卖出前始终读取实际 token 余额，并对调用方指定卖出 Route 重新询价。前端只在 `TaxSimulationResult.statusBits` 含对应成功位时计算该阶段税率，失败阶段显示 `--` 且不参与自动滑点。
 
+自动滑点把用户偏好与当前可用状态分开处理：当前方向测税明确返回 `unavailable` 时，自动偏好继续保留，但本轮报价、提交和交易明细临时使用已保存的手动滑点，且不显示“（自动）”；设置弹窗保持“自动”选中并说明当前临时使用手动滑点。后续测税恢复有效 `buyTaxBps` 后自动恢复 `buyTaxBps + 1%`，整个暂停/恢复过程不写入 `w:swap-auto-slippage:v1` 或 `w:slippage-bps:v1`。`status='failed'` 但已有 `buyTaxBps` 的部分成功结果仍可用于自动滑点。
+
 QuoteEngine 对原生 BNB 报价可能返回以 WBNB 开始或结束的 Route；Handler 在 Route 首尾与 params 比较时把 `ZERO_ADDRESS` 和 WBNB 视作同一资产，相邻 legs 连续性仍严格校验。2026-07-12 使用 `0xE054017a2F0ECFa294b08a74AF319bce0b985A39` 完成单腿部署 Handler 只读回归：正反方向均使用 pool `0x8562FAEA3faa2fB9fd5a9281d3CB4f27749a73Aa`，buy `449 bps`、sell `450 bps`；另以 `0xBABA357E8629362c22d5dEAeb37e1d9789251C24` 完成 V3+V2 两腿逆序反向回归，`statusBits=3`、`failedStage=0`；均未发送交易。
 
 ## 新开盘池子

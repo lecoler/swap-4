@@ -8,6 +8,8 @@
 
 **Tech Stack:** TypeScript 5、Preact、Vitest、Testing Library、项目 key-only i18n、pnpm。
 
+**执行状态（2026-07-12）：** 已完成。纯函数运行态、设置弹窗暂停提示、SwapPage 有效滑点接入、回归测试和文档同步均已落地；最终验证结果记录在本文末尾，本文已归档到 completed。
+
 ---
 
 ## 计划审查结论
@@ -82,8 +84,8 @@ Expected: PASS。
 - Modify: `tests/unit/swap-settings-dialog.test.tsx`
 - Modify: `src/shared/components/swap/SwapSettingsDialogView.tsx`
 - Modify: `src/ecosystems/evm/components/SwapSettingsDialog.tsx`
-- Modify: `src/shared/i18n/locales/zh-CN-evm.ts`
-- Modify: `src/shared/i18n/locales/zh-TW-evm.ts`
+- Modify: `src/shared/i18n/locales/zh-CN-app.ts`
+- Modify: `src/shared/i18n/locales/zh-TW-app.ts`
 
 **Step 1: 写失败测试**
 
@@ -184,6 +186,7 @@ Expected: PASS。
 - Modify: `docs/routefi-onchain-integration.md`
 - Modify: `docs/plans/README.md`
 - Modify: `docs/plans/archive/completed/2026-06-28-w-auto-slippage-from-tax.md`
+- Modify: `docs/frontend-reuse-guide.md`
 - Move after completion: `docs/plans/2026-07-12-auto-slippage-unavailable-suspension.md` → `docs/plans/archive/completed/2026-07-12-auto-slippage-unavailable-suspension.md`
 
 **Step 1: 修正文档口径**
@@ -217,6 +220,14 @@ Expected: 只包含本计划文件，无静态 Banner 或其他外部改动。
 **Step 3: 提交**
 
 ```bash
-git add src/ecosystems/evm/features/swap/page/auto-slippage.ts src/ecosystems/evm/features/swap/page/SwapPage.tsx src/shared/components/swap/SwapSettingsDialogView.tsx src/ecosystems/evm/components/SwapSettingsDialog.tsx src/shared/i18n/locales/zh-CN-evm.ts src/shared/i18n/locales/zh-TW-evm.ts tests/unit/auto-slippage.test.ts tests/unit/swap-settings-dialog.test.tsx tests/unit/swap-page.test.tsx docs
+git add src/ecosystems/evm/features/swap/page/auto-slippage.ts src/ecosystems/evm/features/swap/page/SwapPage.tsx src/shared/components/swap/SwapSettingsDialogView.tsx src/ecosystems/evm/components/SwapSettingsDialog.tsx src/shared/i18n/locales/zh-CN-app.ts src/shared/i18n/locales/zh-TW-app.ts tests/unit/auto-slippage.test.ts tests/unit/swap-settings-dialog.test.tsx tests/unit/swap-page.test.tsx docs
 git commit -m "fix: suspend auto slippage when tax is unavailable"
 ```
+
+## 执行结果
+
+- 新增 `resolveAutoSlippageState()`，明确区分持久化自动偏好与当前测税可用状态；显式 `unavailable` 会压过同币对旧缓存。
+- `SwapPage` 的 preview、final quote、提交和交易明细统一使用 `autoSlippageActive` 派生的有效滑点。
+- 设置弹窗在暂停期间保持 Auto 选中，并显示“测税暂不可用，当前临时使用手动滑点。”；用户仍可主动切换到手动预设。
+- 单元测试覆盖 unavailable、部分成功、缓存复用、恢复、设置 UI 和页面集成。
+- `pnpm run check` 通过：177 个测试文件、1003 个测试全部通过；i18n key、TypeScript、Vite production build、生产日志扫描和首屏 runtime 边界检查均通过。
