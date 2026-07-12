@@ -98,7 +98,7 @@ export function formatRouteFiOnchainError(error: unknown): string | undefined {
     case 'QUOTE_FAILED':
       return t('Quote failed. Try again later.');
     case 'TOKEN_TO_TOKEN_NOT_ALLOWED':
-      return t('RouteFi Onchain requires at least one side to be BNB/WBNB/USDT/USDC.');
+      return t('RouteFi requires at least one side to be a common token.');
     case 'UNSUPPORTED_EXACT_OUTPUT_PROTOCOL':
       return t('This route does not support exact-output swaps. Switch back to entering the pay amount.');
     case 'REQUOTE_BELOW_MIN_OUT':

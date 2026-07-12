@@ -26,7 +26,7 @@ describe('friendlyError', () => {
   it('maps RouteFi Onchain CA quote errors to localized messages', () => {
     expect(friendlyError(new Error('NO_ROUTE'))).toBe('暂无可用流动性。');
     expect(friendlyError(new Error('QUOTE_FAILED'))).toBe('报价失败，请稍后重试。');
-    expect(friendlyError(new Error('TOKEN_TO_TOKEN_NOT_ALLOWED'))).toBe('RouteFi Onchain 需要交易对至少一边是 BNB/WBNB/USDT/USDC。');
+    expect(friendlyError(new Error('TOKEN_TO_TOKEN_NOT_ALLOWED'))).toBe('RouteFi 交易对至少需要一侧为常用代币。');
     expect(friendlyError(new Error('UNSUPPORTED_EXACT_OUTPUT_PROTOCOL'))).toBe('当前路线暂不支持按接收数量兑换，请切回按输入金额兑换。');
     expect(friendlyError(new Error('REQUOTE_BELOW_MIN_OUT'))).toBe('价格已变化，请重新报价。');
   });

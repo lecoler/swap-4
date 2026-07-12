@@ -18,7 +18,11 @@ import {
   type QuoteRate,
 } from '../quote/quote-estimate';
 import { buildPreviewRequest } from '../quote/quote-mapping';
-import { inferRouteFiQuoteFeeMode, quoteSideFromEditedSide, type EditedSide } from '../core/quote-mode';
+import {
+  quoteSideFromEditedSide,
+  resolveRouteFiQuoteFeeModePolicy,
+  type EditedSide,
+} from '../core/quote-mode';
 import { applySwapTokenPairSelection } from '../core/swap-token-pair-policy';
 import { resolveStoredTokenSelection, storeTokenSelection } from '../core/token-selection';
 import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../../../../shared/settings/slippage';
@@ -248,8 +252,19 @@ export function SwapPage(props: SwapPageProps) {
       prices,
     });
   }, [tokenIn, tokenOut, payAmount, receiveAmount, preview, prices]);
+  const routeFiFeeModePolicy = useMemo(() => {
+    if (!tokenIn || !tokenOut) return undefined;
+    return resolveRouteFiQuoteFeeModePolicy(chainId, tokenIn.address, tokenOut.address);
+  }, [chainId, tokenIn, tokenOut]);
   const pollingQuoteContext = useMemo(() => {
-    if (!tokenIn || !tokenOut || !hasActiveAmount) return undefined;
+    if (!tokenIn || !tokenOut || !hasActiveAmount || !routeFiFeeModePolicy) return undefined;
+    const feeMode =
+      activeSwapMode === 'routefi'
+        ? routeFiFeeModePolicy.allowed
+          ? routeFiFeeModePolicy.feeMode
+          : undefined
+        : 'FROM_INPUT';
+    if (!feeMode) return undefined;
     const quoteSide = quoteSideFromEditedSide(editedSide);
     return {
       chainId,
@@ -259,11 +274,23 @@ export function SwapPage(props: SwapPageProps) {
       receiveAmount,
       quoteSide: toSourceQuoteSide(quoteSide),
       slippageBps: effectiveSlippageBps,
-      feeMode: inferRouteFiQuoteFeeMode(chainId, tokenIn.address, tokenOut.address),
+      feeMode,
       feeConfigVersion: getChain(chainId).feeConfigVersion,
       account: wallet?.account,
     };
-  }, [chainId, editedSide, effectiveSlippageBps, hasActiveAmount, payAmount, receiveAmount, tokenIn, tokenOut, wallet?.account]);
+  }, [
+    activeSwapMode,
+    chainId,
+    editedSide,
+    effectiveSlippageBps,
+    hasActiveAmount,
+    payAmount,
+    receiveAmount,
+    routeFiFeeModePolicy,
+    tokenIn,
+    tokenOut,
+    wallet?.account,
+  ]);
   const quotePollingSubmitting =
     status === 'finalLoading' ||
     status === 'approveReady' ||
@@ -641,6 +668,24 @@ export function SwapPage(props: SwapPageProps) {
       return;
     }
 
+    const feeMode =
+      activeSwapMode === 'routefi'
+        ? routeFiFeeModePolicy?.allowed
+          ? routeFiFeeModePolicy.feeMode
+          : undefined
+        : 'FROM_INPUT';
+    if (!feeMode) {
+      setStatus('quoteUnavailable');
+      setPreview(undefined);
+      setPreviewKey('');
+      setCurrentQuoteKey('');
+      setExecutablePreviewKey('');
+      setEstimatedQuoteActive(false);
+      setQuoteBlockingMessage(t('RouteFi requires at least one side to be a common token.'));
+      pendingSwapRefreshRunKeyRef.current = '';
+      return;
+    }
+
     const quoteSide = quoteSideFromEditedSide(editedSide);
     let request;
     try {
@@ -652,7 +697,7 @@ export function SwapPage(props: SwapPageProps) {
         receiveAmount,
         quoteSide,
         slippageBps: effectiveSlippageBps,
-        feeMode: inferRouteFiQuoteFeeMode(chainId, tokenIn.address, tokenOut.address),
+        feeMode,
         feeConfigVersion: getChain(chainId).feeConfigVersion,
       });
     } catch {
@@ -693,7 +738,17 @@ export function SwapPage(props: SwapPageProps) {
       window.clearTimeout(timeout);
       if (pendingSwapRefreshRunKeyRef.current === quoteKey) pendingSwapRefreshRunKeyRef.current = '';
     };
-  }, [chainId, tokenIn, tokenOut, activeAmount, editedSide, effectiveSlippageBps, internalModeKind, activeSwapMode]);
+  }, [
+    activeAmount,
+    activeSwapMode,
+    chainId,
+    editedSide,
+    effectiveSlippageBps,
+    internalModeKind,
+    routeFiFeeModePolicy,
+    tokenIn,
+    tokenOut,
+  ]);
 
   const { submit } = useSwapSubmit({
     batchGasSavingEnabled: batchSettings.gasSavingEnabled,

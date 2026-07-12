@@ -169,7 +169,7 @@ export const zhCNEvm: LocaleMessages = {
   "Too many requests. Try again later.": "请求过快，请稍后再试。",
   "No usable liquidity is available.": "暂无可用流动性。",
   "Quote failed. Try again later.": "报价失败，请稍后重试。",
-  "RouteFi Onchain requires at least one side to be BNB/WBNB/USDT/USDC.": "RouteFi Onchain 需要交易对至少一边是 BNB/WBNB/USDT/USDC。",
+  "RouteFi requires at least one side to be a common token.": "RouteFi 交易对至少需要一侧为常用代币。",
   "This route does not support exact-output swaps. Switch back to entering the pay amount.": "当前路线暂不支持按接收数量兑换，请切回按输入金额兑换。",
   "Price changed. Request a fresh quote.": "价格已变化，请重新报价。",
   "User cancelled": "用户已取消",

@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
 import { FeeMode, inferOnchainFeeMode, isBaseToken } from '../../src/ecosystems/evm/domains/routefi/onchain/fee-mode';
-import { inferRouteFiQuoteFeeMode } from '../../src/ecosystems/evm/features/swap/core/quote-mode';
+import {
+  inferRouteFiQuoteFeeMode,
+  resolveRouteFiQuoteFeeModePolicy,
+} from '../../src/ecosystems/evm/features/swap/core/quote-mode';
 
 const usdt = '0x55d398326f99059ff775485246999027b3197955';
 const usd1 = '0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d';
@@ -54,5 +57,16 @@ describe('RouteFi Onchain config', () => {
   it('maps fixed-route fee modes into quote request values', () => {
     expect(inferRouteFiQuoteFeeMode(56, ZERO_ADDRESS, memeToken)).toBe('FROM_INPUT');
     expect(inferRouteFiQuoteFeeMode(56, memeToken, usdt)).toBe('FROM_OUTPUT');
+  });
+
+  it('returns a non-throwing fee-mode policy for UI rendering', () => {
+    expect(resolveRouteFiQuoteFeeModePolicy(56, memeToken, otherMemeToken)).toEqual({
+      allowed: false,
+      reason: 'TOKEN_TO_TOKEN_NOT_ALLOWED',
+    });
+    expect(resolveRouteFiQuoteFeeModePolicy(56, memeToken, fist)).toEqual({
+      allowed: true,
+      feeMode: 'FROM_OUTPUT',
+    });
   });
 });
