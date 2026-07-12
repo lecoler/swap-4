@@ -41,6 +41,7 @@ describe('shared shell and swap UI views', () => {
   });
 
   it('renders a shared swap panel from neutral token view models', () => {
+    const onToggleRanking = vi.fn();
     render(
       <SwapPanelView
         title="Swap tokens"
@@ -61,6 +62,8 @@ describe('shared shell and swap UI views', () => {
           onToken: vi.fn(),
         }}
         submitText="Swap"
+        rankingVisible
+        onToggleRanking={onToggleRanking}
         onSwitchTokens={vi.fn()}
         onSubmit={vi.fn()}
       />,
@@ -69,5 +72,10 @@ describe('shared shell and swap UI views', () => {
     expect(screen.getByRole('heading', { name: 'Swap tokens' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /SOL/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /USDT/ })).toBeTruthy();
+    const rankingButton = screen.getByRole('button', { name: /Hide token rankings/ });
+    expect(rankingButton.getAttribute('aria-pressed')).toBe('true');
+    expect(rankingButton.querySelector('.swap-tool-icon-ranking')).toBeTruthy();
+    fireEvent.click(rankingButton);
+    expect(onToggleRanking).toHaveBeenCalledOnce();
   });
 });

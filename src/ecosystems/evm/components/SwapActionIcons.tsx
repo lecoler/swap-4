@@ -1,1 +1,1 @@
-export { ChartIcon, HistoryIcon } from '../../../shared/components/swap/SwapActionIcons';
+export { ChartIcon, HistoryIcon, RankingIcon } from '../../../shared/components/swap/SwapActionIcons';

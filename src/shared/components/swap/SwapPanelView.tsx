@@ -4,16 +4,22 @@ import { t } from '../../i18n';
 import { Button } from '../Button';
 import { ErrorBanner } from '../ErrorBanner';
 import { SettingsIcon } from '../SettingsIcon';
-import { ChartIcon, HistoryIcon } from './SwapActionIcons';
+import { ChartIcon, HistoryIcon, RankingIcon } from './SwapActionIcons';
 import { TokenAmountField } from './TokenAmountField';
 import type { SwapPanelViewProps } from './types';
 
 const DETAILS_ANIMATION_MS = 220;
 
-function ToolButton(props: { label: string; onClick?: () => void; children: ComponentChildren }) {
+function ToolButton(props: { label: string; onClick?: () => void; pressed?: boolean; children: ComponentChildren }) {
   if (!props.onClick) return null;
   return (
-    <button class="icon-button panel-action-button" type="button" aria-label={props.label} onClick={props.onClick}>
+    <button
+      class="icon-button panel-action-button"
+      type="button"
+      aria-label={props.label}
+      aria-pressed={props.pressed}
+      onClick={props.onClick}
+    >
       {props.children}
     </button>
   );
@@ -40,6 +46,11 @@ export function SwapPanelView(props: SwapPanelViewProps) {
         </div>
         <div class="panel-actions" aria-label={t('Trade tools')}>
           <ToolButton label={t('Open K-line chart')} onClick={props.onOpenChart}><ChartIcon /></ToolButton>
+          <ToolButton
+            label={t(props.rankingVisible ? 'Hide token rankings' : 'Show token rankings')}
+            onClick={props.onToggleRanking}
+            pressed={props.rankingVisible}
+          ><RankingIcon /></ToolButton>
           <ToolButton label={t('History')} onClick={props.onOpenHistory}><HistoryIcon /></ToolButton>
           <ToolButton label={t('Settings')} onClick={props.onSettings}><SettingsIcon /></ToolButton>
         </div>

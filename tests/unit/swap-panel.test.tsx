@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/preact';
+import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import { SwapPanel } from '../../src/ecosystems/evm/features/swap/components/SwapPanel';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
@@ -11,6 +11,41 @@ const token: Token = {
 };
 
 describe('SwapPanel', () => {
+  it('renders themed chart and token ranking tools independently', () => {
+    const onOpenChart = vi.fn();
+    const onToggleRanking = vi.fn();
+    const { container } = render(
+      <SwapPanel
+        chainId={56}
+        tokenIn={token}
+        tokenOut={token}
+        payAmount=""
+        receiveAmount=""
+        status="idle"
+        rankingVisible={false}
+        onToggleRanking={onToggleRanking}
+        onOpenChart={onOpenChart}
+        onPayAmount={vi.fn()}
+        onReceiveAmount={vi.fn()}
+        onSelectPayToken={vi.fn()}
+        onSelectReceiveToken={vi.fn()}
+        onSwitchTokens={vi.fn()}
+        onSettings={vi.fn()}
+        onQuickAmount={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    const chartButton = screen.getByRole('button', { name: /Open K-line chart|打开K线图/ });
+    expect(chartButton.querySelector('.swap-tool-icon-chart')).toBeTruthy();
+    const rankingButton = screen.getByRole('button', { name: /Show token rankings/ });
+    expect(rankingButton.getAttribute('aria-pressed')).toBe('false');
+    expect(container.querySelector('.swap-tool-icon-ranking')).toBeTruthy();
+    fireEvent.click(rankingButton);
+    expect(onToggleRanking).toHaveBeenCalledOnce();
+    expect(onOpenChart).not.toHaveBeenCalled();
+  });
+
   it('shows quote blocking message on the submit button without duplicating the error banner', () => {
     const { container } = render(
       <SwapPanel

@@ -53,4 +53,6 @@ export interface SwapPanelViewProps {
   onSettings?: () => void;
   onOpenHistory?: () => void;
   onOpenChart?: () => void;
+  onToggleRanking?: () => void;
+  rankingVisible?: boolean;
 }

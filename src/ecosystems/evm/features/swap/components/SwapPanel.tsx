@@ -10,7 +10,7 @@ import { AmountBox } from '../../../components/AmountBox';
 import { Button } from '../../../components/Button';
 import { ErrorBanner } from '../../../components/ErrorBanner';
 import { SettingsIcon } from '../../../components/SettingsIcon';
-import { ChartIcon, HistoryIcon } from '../../../components/SwapActionIcons';
+import { ChartIcon, HistoryIcon, RankingIcon } from '../../../components/SwapActionIcons';
 
 const DETAILS_ANIMATION_MS = 220;
 
@@ -40,6 +40,8 @@ interface SwapPanelProps {
   submitText?: string;
   onOpenChart: () => void;
   onOpenHistory?: () => void;
+  onToggleRanking?: () => void;
+  rankingVisible?: boolean;
   onOpenRisk?: (side: 'in' | 'out') => void;
   onPayAmount: (value: string) => void;
   onReceiveAmount: (value: string) => void;
@@ -112,6 +114,17 @@ export function SwapPanel(props: SwapPanelProps) {
           <button class="icon-button panel-action-button" type="button" aria-label={t('Open K-line chart')} onClick={props.onOpenChart}>
             <ChartIcon />
           </button>
+          {props.onToggleRanking ? (
+            <button
+              class="icon-button panel-action-button"
+              type="button"
+              aria-label={t(props.rankingVisible ? 'Hide token rankings' : 'Show token rankings')}
+              aria-pressed={props.rankingVisible}
+              onClick={props.onToggleRanking}
+            >
+              <RankingIcon />
+            </button>
+          ) : null}
           <button class="icon-button panel-action-button" type="button" aria-label={t('History')} onClick={props.onOpenHistory}>
             <HistoryIcon />
           </button>
