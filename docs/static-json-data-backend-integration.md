@@ -147,7 +147,8 @@ Cache-Control: public, max-age=60, must-revalidate
       "symbol": "ABC",
       "name": "Example Token",
       "decimals": 18,
-      "logoUrl": "https://static.example/token-icons/56/0x1111111111111111111111111111111111111111.png"
+      "logoUrl": "https://static.example/token-icons/56/0x1111111111111111111111111111111111111111.png",
+      "visible": true
     }
   ]
 }
@@ -167,7 +168,8 @@ Cache-Control: public, max-age=60, must-revalidate
       "symbol": "WSOL",
       "name": "Wrapped SOL",
       "decimals": 9,
-      "logoUrl": "https://static.example/token-icons/solana/So11111111111111111111111111111111111111112.png"
+      "logoUrl": "https://static.example/token-icons/solana/So11111111111111111111111111111111111111112.png",
+      "visible": true
     }
   ]
 }
@@ -196,10 +198,13 @@ Solana 的 `address` 保存 SPL Token mint。示例地址和图片地址只用�
 | `name` | 否 | string | 提供时 trim 后长度 `1..80` |
 | `decimals` | 是 | number | 整数；EVM 范围 `0..36`，Solana 范围 `0..255` |
 | `logoUrl` | 否 | string | HTTPS URL，或以 `/assets/`、`/data/` 开头的资源路径 |
+| `visible` | 是 | boolean | 是否显示；`true` 表示显示，`false` 表示保留记录但不显示 |
 
 EVM 地址必须匹配 `^0x[0-9a-fA-F]{40}$`，并按大小写不敏感规则去重。不得发布零地址或原生币占位地址。
 
 Solana mint 必须是 Base58 字符串，解码后恰好为 32 bytes，并按原始字符串大小写敏感去重。不得发布原生 SOL 的内部占位值；WSOL 等具有真实 mint 的 SPL Token 可以发布。
+
+`visible=false` 不等同于删除。需要暂时隐藏但保留数据的代币应继续存在于完整快照中并设置为 `false`；需要彻底下架时才从下一版完整快照中移除。`visible` 缺失、为 `null` 或非 boolean 时整份 payload 校验失败。
 
 ### 4.5 禁止字段
 
@@ -228,6 +233,7 @@ Solana mint 必须是 Base58 字符串，解码后恰好为 32 bytes，并按原
       "symbol": "ABC",
       "status": "presale",
       "description": "示例代币介绍 🚀\n支持多行内容和 Emoji 表情。",
+      "visible": true,
       "isInternal": true,
       "twitterUrls": [
         "https://x.com/example",
@@ -264,6 +270,7 @@ Solana mint 必须是 Base58 字符串，解码后恰好为 32 bytes，并按原
 | `items[].symbol` | 是 | string | 币符；trim 后长度 `1..24` |
 | `items[].status` | 是 | string | 状态枚举：`pending_launch`、`launched`、`presale` |
 | `items[].description` | 是 | string | 代币详情；trim 后长度 `1..4000` 个 Unicode 字符，支持换行和 Emoji |
+| `items[].visible` | 是 | boolean | 是否显示；`true` 表示显示，`false` 表示保留榜单记录但不显示 |
 | `items[].isInternal` | 否 | boolean | 是否为内盘；已知时传 `true` 或 `false`，未知时省略 |
 | `items[].twitterUrls` | 否 | string[] | Twitter/X 链接数组，支持多个；每项必须是允许域名下的 HTTPS URL |
 | `items[].telegramUrls` | 否 | string[] | Telegram 链接数组，支持多个；每项必须是允许域名下的 HTTPS URL |
@@ -279,6 +286,8 @@ Solana mint 必须是 Base58 字符串，解码后恰好为 32 bytes，并按原
 | `presale` | 预售中 |
 
 数组顺序就是榜单顺序，不额外维护可能不一致的 `rank` 字段。同一榜单内地址不得重复；EVM 地址按大小写不敏感规则比较，Solana mint 按原始字符串比较。
+
+榜单 `visible=true` 时，对应代币列表中的同地址记录也必须为 `visible=true`。如果代币列表记录已隐藏，榜单记录必须同步设置为 `visible=false` 或从下一版榜单中移除。`visible` 缺失、为 `null` 或非 boolean 时整份榜单校验失败。
 
 合法的 `items: []` 表示该链当前没有榜单项。
 
@@ -415,7 +424,8 @@ X-Content-Type-Options: nosniff
 - 所有资源的 version、hash、url 与实际文件一致；
 - 更新目标之外的资源 entry 保持不变；
 - EVM 地址与 Solana mint 按链级规则校验和去重；
-- 每个榜单的 chain id 与文件名、Manifest key 一致，地址存在于该链代币列表且无重复；头像、币符、状态、详情和所有可选字段符合 schema；
+- 每个榜单的 chain id 与文件名、Manifest key 一致，地址存在于该链代币列表且无重复；头像、币符、状态、详情、显示开关和所有可选字段符合 schema；
+- 代币列表和榜单中的 `visible` 均为 boolean，且可见榜单项不会引用已隐藏的代币列表记录；
 - banner 的图片路径、`43:12` 宽高比、最小像素尺寸、显示开关、可选跳转链接和可选过期时间合法，且不存在已过期条目；
 - token 合约或 mint 确实存在，symbol、name、decimals 来自可信来源；
 - 文件数量、记录数量和原始字节大小未超过限制；
@@ -598,6 +608,7 @@ $chainIds = @($main.resources.tokenLists.PSObject.Properties.Name)
 if ($chainIds -notcontains '56') { throw 'missing BSC token list: 56' }
 if ($chainIds -notcontains '-1') { throw 'missing Solana token list: -1' }
 
+$tokenVisibilityByChain = @{}
 foreach ($property in $main.resources.tokenLists.PSObject.Properties) {
   $chainId = $property.Name
   $entry = $property.Value
@@ -609,6 +620,17 @@ foreach ($property in $main.resources.tokenLists.PSObject.Properties) {
   if ([string]$payload.chainId -ne $chainId) { throw "payload chainId mismatch: $chainId" }
   if ($payload.version -ne $entry.version) { throw "payload version mismatch: $chainId" }
   if ($payload.tokens.Count -gt 5000) { throw "too many tokens: $chainId" }
+
+  $addressComparer = if ($chainId -eq '-1') { [StringComparer]::Ordinal } else { [StringComparer]::OrdinalIgnoreCase }
+  $visibilityByAddress = [System.Collections.Generic.Dictionary[string, bool]]::new($addressComparer)
+  foreach ($token in $payload.tokens) {
+    $tokenAddress = ([string]$token.address).Trim()
+    if (-not $tokenAddress) { throw "token address is required: $chainId" }
+    if ($token.visible -isnot [bool]) { throw "token visible must be boolean: $chainId" }
+    if ($visibilityByAddress.ContainsKey($tokenAddress)) { throw "duplicate token address: $chainId" }
+    $visibilityByAddress[$tokenAddress] = $token.visible
+  }
+  $tokenVisibilityByChain[$chainId] = $visibilityByAddress
 }
 
 if (-not $main.resources.tokenRankings) { throw 'missing resources.tokenRankings' }
@@ -630,7 +652,8 @@ foreach ($property in $main.resources.tokenRankings.PSObject.Properties) {
   if ($ranking.items.Count -gt 1000) { throw "too many token ranking items: $chainId" }
 
   foreach ($item in $ranking.items) {
-    if ([string]::IsNullOrWhiteSpace([string]$item.address)) { throw 'ranking address is required' }
+    $itemAddress = ([string]$item.address).Trim()
+    if (-not $itemAddress) { throw 'ranking address is required' }
     $logoUrl = ([string]$item.logoUrl).Trim()
     if (-not $logoUrl) { throw 'ranking logoUrl is required' }
     if ($logoUrl -notmatch '^(https://|/(assets|data)/)' -or $logoUrl.Contains('..')) { throw 'invalid ranking logoUrl' }
@@ -640,6 +663,11 @@ foreach ($property in $main.resources.tokenRankings.PSObject.Properties) {
     $description = ([string]$item.description).Trim()
     $descriptionLength = [System.Globalization.StringInfo]::ParseCombiningCharacters($description).Count
     if ($descriptionLength -lt 1 -or $descriptionLength -gt 4000) { throw 'invalid ranking description' }
+    if ($item.visible -isnot [bool]) { throw 'ranking visible must be boolean' }
+
+    $tokenVisibility = $tokenVisibilityByChain[$chainId]
+    if (-not $tokenVisibility.ContainsKey($itemAddress)) { throw 'ranking token is missing from token list' }
+    if ($item.visible -and -not $tokenVisibility[$itemAddress]) { throw 'visible ranking token is hidden in token list' }
 
     $hasIsInternal = $item.PSObject.Properties.Name -contains 'isInternal'
     if ($hasIsInternal -and $item.isInternal -isnot [bool]) { throw 'ranking isInternal must be boolean' }
@@ -701,8 +729,10 @@ Write-Output "static JSON contract passed: revision=$($main.revision)"
 - [ ] `resources.tokenRankings` 按 chain id 分别引用 `<chainId>.<hash>.json`。
 - [ ] `resources.banners` 引用所有链共用的一个 banner 列表 JSON。
 - [ ] BSC/EVM 地址与 Solana mint 已按链级规则校验和去重。
+- [ ] 每条代币列表记录都包含 boolean `visible`；暂时隐藏使用 `false`，彻底下架才从完整快照移除。
 - [ ] 每条链的榜单条目都存在于对应代币列表，并按数组顺序排序、地址无重复。
-- [ ] 榜单条目的 address、logoUrl、symbol、status、description 均已提供并通过校验。
+- [ ] 榜单条目的 address、logoUrl、symbol、status、description、visible 均已提供并通过校验。
+- [ ] `visible=true` 的榜单项只引用同链代币列表中 `visible=true` 的记录。
 - [ ] 榜单 description 使用 UTF-8 纯文本，换行与 Emoji 已通过生成、上传和重新读取验证。
 - [ ] 可选 isInternal 为 boolean；Twitter、Telegram、QQ群和其他链接均为合法、无重复的数组。
 - [ ] 每个 banner 都包含合法 `imageUrl` 和 boolean `visible`，可选 `linkUrl`、`expiresAt` 合法。
