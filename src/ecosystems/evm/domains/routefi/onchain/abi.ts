@@ -42,6 +42,13 @@ const QUOTE_RESULT_COMPONENTS = [
 export const QUOTE_ENGINE_ABI = [
   {
     type: 'function',
+    name: 'hashRoute',
+    stateMutability: 'pure',
+    inputs: [{ name: 'route', type: 'tuple', components: ROUTE_COMPONENTS }],
+    outputs: [{ name: 'hash', type: 'bytes32' }],
+  },
+  {
+    type: 'function',
     name: 'quoteBestExactInput',
     stateMutability: 'nonpayable',
     inputs: [

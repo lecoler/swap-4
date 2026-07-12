@@ -3,8 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   createPublicClient,
+  decodeAbiParameters,
   decodeErrorResult,
   decodeFunctionResult,
+  encodeAbiParameters,
   encodeFunctionData,
   http,
   keccak256,
@@ -19,6 +21,8 @@ const BSC_RPC_URL = process.env.BSC_RPC_URL || 'https://bsc-dataseed.binance.org
 const DEPLOYED_HANDLER = process.env.TAX_HANDLER_ADDRESS;
 const EXPECTED_HANDLER_OWNER = process.env.EXPECTED_HANDLER_OWNER;
 const DEPLOYED_TEST_TOKEN = process.env.TAX_HANDLER_TOKEN || '0xd5f6ef5deabe61e6d5cdb49bfb6f156f2c1ca715';
+const LUCIC_TOKEN = '0xE054017a2F0ECFa294b08a74AF319bce0b985A39';
+const BSC_USDT = '0x55d398326f99059fF775485246999027B3197955';
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
@@ -87,10 +91,28 @@ const QUOTE_RESULT_COMPONENTS = [
 const QUOTE_ENGINE_ABI = [
   {
     type: 'function',
+    name: 'hashRoute',
+    stateMutability: 'pure',
+    inputs: [{ name: 'route', type: 'tuple', components: ROUTE_COMPONENTS }],
+    outputs: [{ name: 'hash', type: 'bytes32' }],
+  },
+  {
+    type: 'function',
     name: 'quoteBestExactInput',
     stateMutability: 'nonpayable',
     inputs: [
       { name: 'params', type: 'tuple', components: QUOTE_PARAMS_COMPONENTS },
+      { name: 'slippageBps', type: 'uint16' },
+    ],
+    outputs: [{ name: 'result', type: 'tuple', components: QUOTE_RESULT_COMPONENTS }],
+  },
+  {
+    type: 'function',
+    name: 'quoteRouteExactInput',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'params', type: 'tuple', components: QUOTE_PARAMS_COMPONENTS },
+      { name: 'route', type: 'tuple', components: ROUTE_COMPONENTS },
       { name: 'slippageBps', type: 'uint16' },
     ],
     outputs: [{ name: 'result', type: 'tuple', components: QUOTE_RESULT_COMPONENTS }],
@@ -635,28 +657,121 @@ async function readLiveQuote(client, params) {
   return decodeFunctionResult({ abi: QUOTE_ENGINE_ABI, functionName: 'quoteBestExactInput', data: result.data });
 }
 
-async function validateCompiledRuntimeWithLiveRouteFi(client, compiled, runtimeCode) {
-  const buyParams = {
-    tokenIn: ZERO_ADDRESS,
-    tokenOut: DEPLOYED_TEST_TOKEN,
-    amountIn: SAMPLE_AMOUNT,
-    amountOut: 0n,
-    feeMode: 0,
+function calculateTaxBps(expected, actual) {
+  if (expected <= 0n || actual >= expected) return 0;
+  return Number(((expected - actual) * 10_000n) / expected);
+}
+
+function logPairedTaxResult(label, buyQuote, sellQuote, decoded) {
+  const buyTaxBps = calculateTaxBps(decoded.args[2], decoded.args[3]);
+  const sellTaxBps = calculateTaxBps(decoded.args[4], decoded.args[5]);
+  console.log(
+    `${label} paired route: pool=${buyQuote.route.legs[0].pool}, buyHash=${buyQuote.route.routeHash}, sellHash=${sellQuote.route.routeHash}, buyTaxBps=${buyTaxBps}, sellTaxBps=${sellTaxBps}`,
+  );
+  const pairedToken = buyQuote.route.legs[0]?.tokenOut;
+  if (pairedToken?.toLowerCase() === LUCIC_TOKEN.toLowerCase()) {
+    assert(buyTaxBps >= 449 && buyTaxBps <= 450, `LUCiC buy tax mismatch: ${buyTaxBps}`);
+    assert(sellTaxBps >= 449 && sellTaxBps <= 450, `LUCiC sell tax mismatch: ${sellTaxBps}`);
+  }
+}
+
+function reverseLiveAdapterData(leg) {
+  if (Number(leg.protocolType) === 0) {
+    const [path] = decodeAbiParameters([{ name: 'path', type: 'address[]' }], leg.adapterData);
+    assert(path.length === 2, `unsupported V2 tax path length: ${path.length}`);
+    assert(path[0].toLowerCase() === leg.tokenIn.toLowerCase(), 'V2 tax path input mismatch');
+    assert(path[1].toLowerCase() === leg.tokenOut.toLowerCase(), 'V2 tax path output mismatch');
+    return encodeAbiParameters([{ name: 'path', type: 'address[]' }], [[path[1], path[0]]]);
+  }
+  if (Number(leg.protocolType) === 1) {
+    const [path] = decodeAbiParameters([{ name: 'path', type: 'bytes' }], leg.adapterData);
+    const raw = path.slice(2);
+    assert(raw.length === 86, `unsupported V3 tax path bytes: ${raw.length / 2}`);
+    assert(`0x${raw.slice(0, 40)}`.toLowerCase() === leg.tokenIn.toLowerCase(), 'V3 tax path input mismatch');
+    assert(`0x${raw.slice(46)}`.toLowerCase() === leg.tokenOut.toLowerCase(), 'V3 tax path output mismatch');
+    assert(Number.parseInt(raw.slice(40, 46), 16) === Number(leg.fee), 'V3 tax path fee mismatch');
+    return encodeAbiParameters(
+      [{ name: 'path', type: 'bytes' }],
+      [`0x${raw.slice(46)}${raw.slice(40, 46)}${raw.slice(0, 40)}`],
+    );
+  }
+  throw new Error(`unsupported paired tax protocol: ${leg.protocolType}`);
+}
+
+function reverseLiveRoute(route) {
+  assert(route.legs.length === 1 && Number(route.poolHopCount) === 1, 'paired tax validation requires one pool hop');
+  const leg = route.legs[0];
+  assert(Number(leg.poolHops) === 1, 'paired tax validation requires a one-hop leg');
+  return {
+    legs: [{
+      ...leg,
+      tokenIn: leg.tokenOut,
+      tokenOut: leg.tokenIn,
+      adapterData: reverseLiveAdapterData(leg),
+    }],
+    poolHopCount: 1,
+    routeHash: `0x${'0'.repeat(64)}`,
   };
+}
+
+async function readLiveRouteHash(client, route) {
+  const result = await client.call({
+    account: TEST_OWNER,
+    to: QUOTE_ENGINE,
+    data: encodeFunctionData({ abi: QUOTE_ENGINE_ABI, functionName: 'hashRoute', args: [route] }),
+  });
+  return decodeFunctionResult({ abi: QUOTE_ENGINE_ABI, functionName: 'hashRoute', data: result.data });
+}
+
+async function readLiveRouteQuote(client, params, route) {
+  const result = await client.call({
+    account: TEST_OWNER,
+    to: QUOTE_ENGINE,
+    data: encodeFunctionData({
+      abi: QUOTE_ENGINE_ABI,
+      functionName: 'quoteRouteExactInput',
+      args: [params, route, 100],
+    }),
+  });
+  return decodeFunctionResult({ abi: QUOTE_ENGINE_ABI, functionName: 'quoteRouteExactInput', data: result.data });
+}
+
+async function readPairedLiveTaxQuotes(client, buyParams) {
   const buyQuote = await readLiveQuote(client, buyParams);
   assert(buyQuote.ok && buyQuote.amountOut > 0n && buyQuote.route.legs.length > 0, 'live buy quote unavailable');
+  const reverseTemplate = reverseLiveRoute(buyQuote.route);
+  const reverseHash = await readLiveRouteHash(client, reverseTemplate);
+  assert(!/^0x0{64}$/i.test(reverseHash), 'live reverse route hash is zero');
+  const sellRoute = { ...reverseTemplate, routeHash: reverseHash };
   const sellParams = {
-    tokenIn: DEPLOYED_TEST_TOKEN,
-    tokenOut: ZERO_ADDRESS,
+    tokenIn: buyParams.tokenOut,
+    tokenOut: buyParams.tokenIn,
     amountIn: buyQuote.amountOut,
     amountOut: 0n,
     feeMode: 1,
   };
-  const sellQuote = await readLiveQuote(client, sellParams);
-  assert(sellQuote.ok && sellQuote.route.legs.length > 0, 'live sell quote unavailable');
+  const sellQuote = await readLiveRouteQuote(client, sellParams, sellRoute);
+  assert(sellQuote.ok && sellQuote.amountOut > 0n, 'live paired sell quote unavailable');
+  const buyLeg = buyQuote.route.legs[0];
+  const sellLeg = sellQuote.route.legs[0];
+  assert(buyLeg.pool.toLowerCase() === sellLeg.pool.toLowerCase(), 'paired tax pool mismatch');
+  assert(buyLeg.adapter.toLowerCase() === sellLeg.adapter.toLowerCase(), 'paired tax adapter mismatch');
+  assert(Number(buyLeg.protocolType) === Number(sellLeg.protocolType), 'paired tax protocol mismatch');
+  return { buyQuote, sellQuote, sellParams };
+}
+
+async function validateCompiledRuntimeWithLiveRouteFi(client, compiled, runtimeCode) {
+  const buyParams = {
+    tokenIn: ZERO_ADDRESS,
+    tokenOut: LUCIC_TOKEN,
+    amountIn: SAMPLE_AMOUNT,
+    amountOut: 0n,
+    feeMode: 0,
+  };
+  const { buyQuote, sellQuote } = await readPairedLiveTaxQuotes(client, buyParams);
 
   const base = {
-    ...createBaseTaxRequest(DEPLOYED_TEST_TOKEN),
+    ...createBaseTaxRequest(LUCIC_TOKEN),
     transferBps: 0n,
     flags: TAX_SELL,
   };
@@ -687,7 +802,31 @@ async function validateCompiledRuntimeWithLiveRouteFi(client, compiled, runtimeC
   );
   const routedBits = Number(routedResult.args[0]);
   console.log(`live compiled routed tax result: ${routedResult.args.map(String).join(',')}`);
+  logPairedTaxResult('live compiled', buyQuote, sellQuote, routedResult);
   assert((routedBits & TAX_BUY) !== 0 && (routedBits & TAX_SELL) !== 0, 'live routed tax stages failed');
+
+  const noTaxBuyParams = { ...buyParams, tokenOut: BSC_USDT };
+  const { buyQuote: noTaxBuyQuote, sellQuote: noTaxSellQuote } = await readPairedLiveTaxQuotes(client, noTaxBuyParams);
+  const noTaxBase = { ...createBaseTaxRequest(BSC_USDT), transferBps: 0n, flags: TAX_SELL };
+  const noTaxData = encodeFunctionData({
+    abi: compiled.abi,
+    functionName: 'simulateTokenTaxesWithRoutes',
+    args: [{
+      base: noTaxBase,
+      buyRoute: noTaxBuyQuote.route,
+      sellRoute: noTaxSellQuote.route,
+      buyExpectedOut: noTaxBuyQuote.amountOut,
+    }],
+  });
+  const noTaxResult = await expectCustomError(
+    client.call({ account: TEST_OWNER, to: TEST_HANDLER, data: noTaxData, stateOverride }),
+    compiled.abi,
+    'TaxSimulationResult',
+  );
+  const noTaxBuyBps = calculateTaxBps(noTaxResult.args[2], noTaxResult.args[3]);
+  const noTaxSellBps = calculateTaxBps(noTaxResult.args[4], noTaxResult.args[5]);
+  assert(noTaxBuyBps === 0 && noTaxSellBps === 0, `USDT paired tax mismatch: ${noTaxBuyBps}/${noTaxSellBps}`);
+  console.log(`live compiled USDT paired tax result: buyTaxBps=${noTaxBuyBps}, sellTaxBps=${noTaxSellBps}`);
   console.log('compiled Handler internal/routed tax against live RouteFi: ok');
 }
 
@@ -718,22 +857,12 @@ async function validateDeployedHandler(client, compiled) {
     amountOut: 0n,
     feeMode: 0,
   };
-  const buyQuote = await readLiveQuote(client, buyParams);
-  assert(buyQuote.ok && buyQuote.amountOut > 0n && buyQuote.route.legs.length > 0, 'deployed buy quote unavailable');
+  const { buyQuote, sellQuote } = await readPairedLiveTaxQuotes(client, buyParams);
   console.log(
     `deployed buy route: poolHops=${buyQuote.route.poolHopCount}, hash=${buyQuote.route.routeHash}, legs=${buyQuote.route.legs
       .map((leg) => `${leg.tokenIn}->${leg.tokenOut}:${leg.poolHops}`)
       .join('|')}`,
   );
-  const sellParams = {
-    tokenIn: DEPLOYED_TEST_TOKEN,
-    tokenOut: ZERO_ADDRESS,
-    amountIn: buyQuote.amountOut,
-    amountOut: 0n,
-    feeMode: 1,
-  };
-  const sellQuote = await readLiveQuote(client, sellParams);
-  assert(sellQuote.ok && sellQuote.route.legs.length > 0, 'deployed sell quote unavailable');
   console.log(
     `deployed sell route: poolHops=${sellQuote.route.poolHopCount}, hash=${sellQuote.route.routeHash}, legs=${sellQuote.route.legs
       .map((leg) => `${leg.tokenIn}->${leg.tokenOut}:${leg.poolHops}`)
@@ -771,6 +900,7 @@ async function validateDeployedHandler(client, compiled) {
   );
   const routedBits = Number(routedResult.args[0]);
   console.log(`deployed routed tax result: ${routedResult.args.map(String).join(',')}`);
+  logPairedTaxResult('deployed', buyQuote, sellQuote, routedResult);
   assert((routedBits & TAX_BUY) !== 0 && (routedBits & TAX_SELL) !== 0, 'deployed routed tax stages failed');
   console.log(`deployed Handler tax, owner and withdrawal eth_call: ok (${DEPLOYED_HANDLER})`);
 }

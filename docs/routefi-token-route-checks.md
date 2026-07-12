@@ -1,6 +1,6 @@
 # RouteFi Token Route Checks
 
-更新时间：2026-07-09
+更新时间：2026-07-12
 
 本文记录对用户指定 BSC token 的 RouteFi 只读报价核对。检查命令：
 
@@ -9,6 +9,21 @@ node scripts/verify-routefi-token-routes.mjs
 ```
 
 本检查只执行 `eth_call` / metadata 读取，不连接钱包、不签名、不授权、不提交交易。
+
+## 模拟测税路由规则
+
+本页下方的买卖 Route 表仍是普通交易的两个方向独立报价快照，不能直接解释为代币固有买税/卖税。当前前端的 Handler 模拟测税使用更严格的同池规则：
+
+1. selection init 先调用 `quoteBestExactInput(BNB -> token)` 发现买入 Route。
+2. 仅接受单 leg、单 pool hop 的 V2-like / V3-like Route。
+3. V2 反转 `abi.encode(address[] path)`；V3 反转 `abi.encode(bytes packedPath)`，同时保持原 pool、adapter、venue 和 fee。
+4. 反向 Route 不复用买入 `routeHash`；必须调用 QuoteEngine `hashRoute` 取得方向正确的新 hash。
+5. 使用 `quoteRouteExactInput(token -> BNB, reverseRoute)` 验证同池反向卖出 Route，再把正反 Route 一起传给 Handler。
+6. 任一步失败时该 token 本轮税率为 `unavailable`，不得回退独立卖出 `quoteBest`，也不得把失败显示为 0 税。
+
+三个依赖阶段不能放进同一个 Multicall3，因为后续 calldata 依赖前一阶段的返回值。多个 token 在每个阶段内仍统一批量读取；反向 hash 按 `chainId + buyRoute.routeHash` 做页面生命周期内存缓存，路由未变化的周期刷新不重复调用 `hashRoute`。测税管线不得阻塞普通交易 quote、Handler 当前价或页面主体。
+
+2026-07-12 BSC 只读回归：`0xE054017a2F0ECFa294b08a74AF319bce0b985A39` 的买卖测税均使用 V2 pool `0x8562FAEA3faa2fB9fd5a9281d3CB4f27749a73Aa`，Handler 返回 buy `449 bps`、sell `450 bps`（整数向下取整后均约为 4.5%）；USDT 同池回归为 `0/0 bps`。验证仅使用 `eth_call`，未发送交易。
 
 ## 检查环境
 

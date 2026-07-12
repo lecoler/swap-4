@@ -1,4 +1,5 @@
 import type { RouteFiOnchainQuoteResult, RouteFiOnchainRoute } from '../routefi/onchain/types';
+import type { Token } from '../routefi/types';
 
 export type HandlerPriceKind = 0 | 1 | 2 | 3;
 
@@ -57,3 +58,17 @@ export interface HandlerPreparedTaxRoutes {
   buyQuote: RouteFiOnchainQuoteResult;
   sellQuote?: RouteFiOnchainQuoteResult;
 }
+
+export interface HandlerTaxReverseRouteHashEntry {
+  token: Token;
+  buyQuote: RouteFiOnchainQuoteResult;
+  reverseRoute: RouteFiOnchainRoute;
+  routeHash: `0x${string}`;
+}
+
+export interface HandlerTaxReverseRouteCacheValue {
+  reverseRoute: RouteFiOnchainRoute;
+  routeHash: `0x${string}`;
+}
+
+export type HandlerTaxReverseRouteCache = Map<string, HandlerTaxReverseRouteCacheValue>;

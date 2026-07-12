@@ -7,8 +7,9 @@ import { FeeMode } from '../routefi/onchain/types';
 import type { RouteFiOnchainQuoteResult, RouteFiOnchainRoute } from '../routefi/onchain/types';
 import type { Address, Token } from '../routefi/types';
 import { HANDLER_TAX_SAMPLE_WEI } from './handler-config';
+import { areHandlerTaxRoutesPaired, reverseHandlerTaxRoute } from './handler-tax-route-pair';
 import { isHandlerTaxExcludedToken } from './handler-tax-rules';
-import type { HandlerPreparedTaxRoutes } from './handler-types';
+import type { HandlerPreparedTaxRoutes, HandlerTaxReverseRouteHashEntry } from './handler-types';
 
 export interface HandlerTaxQuoteEntry {
   token: Token;
@@ -78,22 +79,89 @@ export function buildHandlerTaxBuyQuoteItem(input: {
   });
 }
 
-export function buildHandlerTaxSellQuoteItem(input: {
+export function buildHandlerTaxReverseHashItem(input: {
   chainId: number;
   targetToken: Token;
-  amountIn: bigint;
+  buyQuote: RouteFiOnchainQuoteResult;
+  id?: string;
+  allowFailure?: boolean;
+}): AggregateReadItem<HandlerTaxReverseRouteHashEntry> | undefined {
+  if (isHandlerTaxExcludedToken(input.targetToken) || !input.buyQuote.ok || input.buyQuote.amountOut <= 0n) {
+    return undefined;
+  }
+  const config = getRouteFiOnchainConfig(input.chainId);
+  if (!config.enabled) return undefined;
+  const reversed = reverseHandlerTaxRoute(input.buyQuote.route);
+  if (!reversed.ok) return undefined;
+  const target = normalizeAddress(input.targetToken.address);
+
+  return {
+    id: input.id ?? `handler.taxReverseHash.${target}`,
+    target: config.contracts.quoteEngine,
+    allowFailure: input.allowFailure ?? true,
+    callData: encodeFunctionData({
+      abi: QUOTE_ENGINE_ABI,
+      functionName: 'hashRoute',
+      args: [reversed.route],
+    }),
+    decode: (returnData) => {
+      const routeHash = decodeFunctionResult({
+        abi: QUOTE_ENGINE_ABI,
+        functionName: 'hashRoute',
+        data: returnData,
+      });
+      return {
+        token: input.targetToken,
+        buyQuote: input.buyQuote,
+        reverseRoute: { ...reversed.route, routeHash },
+        routeHash,
+      };
+    },
+  };
+}
+
+export function buildHandlerTaxReverseQuoteItem(input: {
+  chainId: number;
+  hashedRoute: HandlerTaxReverseRouteHashEntry;
   id?: string;
   allowFailure?: boolean;
 }): AggregateReadItem<HandlerTaxQuoteEntry> | undefined {
-  const target = normalizeAddress(input.targetToken.address);
-  if (input.amountIn <= 0n) return undefined;
-  return buildQuoteItem({
-    ...input,
-    id: input.id ?? `handler.taxSellQuote.${target}`,
-    feeMode: FeeMode.FROM_OUTPUT,
-    tokenIn: target,
-    tokenOut: ZERO_ADDRESS as Address,
-  });
+  const { buyQuote, reverseRoute, routeHash, token } = input.hashedRoute;
+  if (isHandlerTaxExcludedToken(token) || !buyQuote.ok || buyQuote.amountOut <= 0n || /^0x0{64}$/i.test(routeHash)) {
+    return undefined;
+  }
+  const config = getRouteFiOnchainConfig(input.chainId);
+  if (!config.enabled) return undefined;
+  const target = normalizeAddress(token.address);
+
+  return {
+    id: input.id ?? `handler.taxReverseQuote.${target}`,
+    target: config.contracts.quoteEngine,
+    allowFailure: input.allowFailure ?? true,
+    callData: encodeFunctionData({
+      abi: QUOTE_ENGINE_ABI,
+      functionName: 'quoteRouteExactInput',
+      args: [
+        {
+          tokenIn: target,
+          tokenOut: ZERO_ADDRESS,
+          amountIn: buyQuote.amountOut,
+          amountOut: 0n,
+          feeMode: FeeMode.FROM_OUTPUT,
+        },
+        reverseRoute,
+        config.defaultSlippageBps,
+      ],
+    }),
+    decode: (returnData) => ({
+      token,
+      quote: decodeFunctionResult({
+        abi: QUOTE_ENGINE_ABI,
+        functionName: 'quoteRouteExactInput',
+        data: returnData,
+      }) as RouteFiOnchainQuoteResult,
+    }),
+  };
 }
 
 function hasValidRoute(route: RouteFiOnchainRoute, tokenIn: Address, tokenOut: Address): boolean {
@@ -117,8 +185,10 @@ function hasValidRoute(route: RouteFiOnchainRoute, tokenIn: Address, tokenOut: A
 export function hasCompleteHandlerTaxRoutes(
   prepared: HandlerPreparedTaxRoutes | undefined,
   targetToken: Address,
+  baseToken: Address = ZERO_ADDRESS as Address,
 ): prepared is Required<HandlerPreparedTaxRoutes> {
   if (!prepared?.buyQuote.ok || prepared.buyQuote.amountOut <= 0n || !prepared.sellQuote?.ok) return false;
-  return hasValidRoute(prepared.buyQuote.route, ZERO_ADDRESS as Address, targetToken)
-    && hasValidRoute(prepared.sellQuote.route, targetToken, ZERO_ADDRESS as Address);
+  return hasValidRoute(prepared.buyQuote.route, baseToken, targetToken)
+    && hasValidRoute(prepared.sellQuote.route, targetToken, baseToken)
+    && areHandlerTaxRoutesPaired(prepared.buyQuote.route, prepared.sellQuote.route);
 }
