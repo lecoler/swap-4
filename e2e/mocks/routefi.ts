@@ -7,6 +7,7 @@ import { getHandlerAddress } from '../../src/ecosystems/evm/domains/handler/hand
 import { ERC20_ABI, QUOTE_ENGINE_ABI } from '../../src/ecosystems/evm/domains/routefi/onchain/abi';
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
 import { routeFiVenueKey } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
+import { getCommonTokens } from '../../src/ecosystems/evm/domains/tokens/common-tokens';
 import type {
   QuoteParams,
   RouteFiOnchainQuoteResult,
@@ -27,9 +28,12 @@ interface JsonRpcRequest {
 const routeFiBscConfig = getRouteFiOnchainConfig(56);
 if (!routeFiBscConfig.enabled) throw new Error('BSC RouteFi Onchain mock requires enabled config');
 const bscConfig = routeFiBscConfig;
+const usdtToken = getCommonTokens(56).find((token) => token.symbol === 'USDT');
+if (!usdtToken) throw new Error('BSC RouteFi Onchain mock requires USDT common token');
+const USDT_ADDRESS = usdtToken.address;
 
 const BSC_RPC_URL = 'https://bsc-dataseed.binance.org/**';
-const USDT = bscConfig.tokens.USDT.address.toLowerCase();
+const USDT = USDT_ADDRESS.toLowerCase();
 const QUOTE_ENGINE = bscConfig.contracts.quoteEngine.toLowerCase();
 const HANDLER = getHandlerAddress(56)?.toLowerCase();
 const EMPTY_BYTES32 = `0x${'0'.repeat(64)}` as const;
@@ -95,7 +99,7 @@ function encodePancakeInfinityAdapterData(): `0x${string}` {
         venueKey: routeFiVenueKey('PANCAKE_INFINITY'),
         poolManager: '0x6666666666666666666666666666666666666666',
         currency0: '0x0000000000000000000000000000000000000000',
-        currency1: bscConfig.tokens.USDT.address,
+        currency1: USDT_ADDRESS,
         hooks: MOCK_HOOKS,
         fee: 2500,
         tickSpacing: 50,
