@@ -4,7 +4,9 @@ import type {
   StaticDataManifest,
   StaticResourceEntry,
   StaticToken,
+  StaticTokenRankingItem,
   TokenListPayload,
+  TokenRankingPayload,
 } from './types';
 
 const HASH_PATTERN = /^[0-9a-f]{64}$/;
@@ -162,6 +164,92 @@ function parseStaticToken(value: unknown, chainId: number): StaticToken {
   };
 }
 
+function parseRankingLinks(
+  value: unknown,
+  label: string,
+  validate: (value: string) => boolean,
+): string[] {
+  if (!Array.isArray(value) || value.length > 10) throw new Error(`${label} is invalid`);
+  const links = value.map((item) => string(item, label, 1, 2048).trim());
+  if (links.some((item) => !item || !validate(item)) || new Set(links).size !== links.length) {
+    throw new Error(`${label} is invalid`);
+  }
+  return links;
+}
+
+function isSafeHttpsUrl(value: string, allowedHosts?: ReadonlySet<string>): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password && (!allowedHosts || allowedHosts.has(url.hostname));
+  } catch {
+    return false;
+  }
+}
+
+function parseRankingItem(value: unknown, chainId: number): StaticTokenRankingItem {
+  const input = record(value, 'rankingItem');
+  exactKeys(input, [
+    'address',
+    'logoUrl',
+    'symbol',
+    'status',
+    'description',
+    'visible',
+    'isInternal',
+    'twitterUrls',
+    'telegramUrls',
+    'qqGroups',
+    'otherUrls',
+  ], 'rankingItem');
+  const address = string(input.address, 'rankingItem.address', 1, 64).trim();
+  if (chainId > 0 && (!EVM_ADDRESS_PATTERN.test(address) || /^0x0{40}$/i.test(address))) {
+    throw new Error('rankingItem.address is invalid');
+  }
+  if (chainId === -1 && !isBase58PublicKey(address)) throw new Error('rankingItem.address is invalid');
+  const logoUrl = string(input.logoUrl, 'rankingItem.logoUrl', 1, 300);
+  if (!TOKEN_IMAGE_PATTERN.test(logoUrl) || !logoUrl.startsWith(`/data/token-icons/${chainId}/`)) {
+    throw new Error('rankingItem.logoUrl is invalid');
+  }
+  const symbol = string(input.symbol, 'rankingItem.symbol', 1, 24).trim();
+  if (!symbol) throw new Error('rankingItem.symbol is invalid');
+  if (!['pending_launch', 'launched', 'presale'].includes(String(input.status))) {
+    throw new Error('rankingItem.status is invalid');
+  }
+  const description = string(input.description, 'rankingItem.description', 1, 4000).trim();
+  if (!description) throw new Error('rankingItem.description is invalid');
+  if (typeof input.visible !== 'boolean') throw new Error('rankingItem.visible must be boolean');
+  if (input.isInternal !== undefined && typeof input.isInternal !== 'boolean') {
+    throw new Error('rankingItem.isInternal must be boolean');
+  }
+  const twitterHosts = new Set(['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com']);
+  const telegramHosts = new Set(['t.me', 'www.t.me', 'telegram.me', 'www.telegram.me']);
+  const twitterUrls = input.twitterUrls === undefined
+    ? undefined
+    : parseRankingLinks(input.twitterUrls, 'rankingItem.twitterUrls', (link) => isSafeHttpsUrl(link, twitterHosts));
+  const telegramUrls = input.telegramUrls === undefined
+    ? undefined
+    : parseRankingLinks(input.telegramUrls, 'rankingItem.telegramUrls', (link) => isSafeHttpsUrl(link, telegramHosts));
+  const qqGroups = input.qqGroups === undefined
+    ? undefined
+    : parseRankingLinks(input.qqGroups, 'rankingItem.qqGroups', (group) => /^\d+$/.test(group));
+  const otherUrls = input.otherUrls === undefined
+    ? undefined
+    : parseRankingLinks(input.otherUrls, 'rankingItem.otherUrls', (link) => isSafeHttpsUrl(link));
+  return {
+    address,
+    logoUrl,
+    symbol,
+    status: input.status as StaticTokenRankingItem['status'],
+    description,
+    visible: input.visible,
+    ...(input.isInternal === undefined ? {} : { isInternal: input.isInternal }),
+    ...(twitterUrls === undefined ? {} : { twitterUrls }),
+    ...(telegramUrls === undefined ? {} : { telegramUrls }),
+    ...(qqGroups === undefined ? {} : { qqGroups }),
+    ...(otherUrls === undefined ? {} : { otherUrls }),
+  };
+}
+
 export function parseTokenListPayload(
   value: unknown,
   expected: { chainId: number; entry: StaticResourceEntry },
@@ -186,5 +274,32 @@ export function parseTokenListPayload(
     version,
     updatedAt: timestamp(input.updatedAt, 'tokenList.updatedAt'),
     tokens,
+  };
+}
+
+export function parseTokenRankingPayload(
+  value: unknown,
+  expected: { chainId: number; entry: StaticResourceEntry },
+): TokenRankingPayload {
+  const input = record(value, 'tokenRanking');
+  exactKeys(input, ['schemaVersion', 'chainId', 'version', 'updatedAt', 'items'], 'tokenRanking');
+  if (input.schemaVersion !== 1) throw new Error('tokenRanking.schemaVersion must be 1');
+  if (input.chainId !== expected.chainId) throw new Error('tokenRanking.chainId mismatch');
+  const version = string(input.version, 'tokenRanking.version', 1, 40);
+  if (version !== expected.entry.version) throw new Error('tokenRanking.version mismatch');
+  if (!Array.isArray(input.items) || input.items.length > 1_000) throw new Error('tokenRanking.items is invalid');
+  const items = input.items.map((item) => parseRankingItem(item, expected.chainId));
+  const seen = new Set<string>();
+  for (const item of items) {
+    const key = expected.chainId > 0 ? item.address.toLowerCase() : item.address;
+    if (seen.has(key)) throw new Error('tokenRanking contains duplicate addresses');
+    seen.add(key);
+  }
+  return {
+    schemaVersion: 1,
+    chainId: expected.chainId,
+    version,
+    updatedAt: timestamp(input.updatedAt, 'tokenRanking.updatedAt'),
+    items,
   };
 }

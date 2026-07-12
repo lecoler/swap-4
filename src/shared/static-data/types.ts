@@ -49,6 +49,34 @@ export interface TokenListPayload {
   tokens: StaticToken[];
 }
 
+export type StaticTokenRankingStatus = 'pending_launch' | 'launched' | 'presale';
+
+export interface StaticTokenRankingItem {
+  address: string;
+  logoUrl: string;
+  symbol: string;
+  status: StaticTokenRankingStatus;
+  description: string;
+  visible: boolean;
+  isInternal?: boolean;
+  twitterUrls?: string[];
+  telegramUrls?: string[];
+  qqGroups?: string[];
+  otherUrls?: string[];
+}
+
+export interface TokenRankingPayload {
+  schemaVersion: 1;
+  chainId: number;
+  version: string;
+  updatedAt: string;
+  items: StaticTokenRankingItem[];
+}
+
+export interface ActiveStaticTokenRankingItem extends Omit<StaticTokenRankingItem, 'logoUrl'> {
+  logoUrl: string;
+}
+
 export interface BannersPayload {
   schemaVersion: 1;
   version: string;
