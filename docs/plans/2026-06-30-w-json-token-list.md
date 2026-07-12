@@ -1,5 +1,7 @@
 # W Same-Origin JSON Token List Implementation Plan
 
+> **2026-07-12 状态更新：本计划需要修订，暂不可执行。** 后端契约已升级为稳定 `/manifest.json` → 内容寻址 token-list Manifest → BSC `chainId=56` / Solana `chainId=-1` payload 的三层结构，并允许未来加入 banner 等独立 JSON 资源。以下 EVM-only、`/token-list/manifest.json` 和强制同源设计均为旧方案；实施前必须以 `docs/token-list-backend-integration.md` 为准重写任务、类型、缓存键和测试。
+
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
 **Goal:** 为当前 EVM 代币选择器接入由后端/内容发布服务维护、通过每个站点域名同源提供的 JSON token list，同时保持首屏无新增网络请求、缓存更新可回滚，并继续禁止旧 RouteFi 报价/签名/token API 回流。
