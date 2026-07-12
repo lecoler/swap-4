@@ -41,6 +41,8 @@
 
 前端配置里不要放 Registry、Adapter、QuoteModule、owner、keeper 或私钥。读取型 RPC 的普通 HTTP/WSS URL 节点和 NodeReal key 统一在 `src/config/node.ts` 按 `chainId` 管理；每个 NodeReal key 单独声明支持的 `http` / `wss` transport，其中 `http` 表示 HTTPS JSON-RPC endpoint，钱包交易仍走用户钱包 provider。
 
+金额刷新时，`routefi.quote` 与 `handler.price` 不得放进同一个 Multicall3。Handler 的 RouteFi 现价读取会内部再次调用 QuoteEngine，两项共享一个顶层 `eth_call` 时会竞争 RPC Gas 上限。当前前端为两项分别构造单 item `aggregate3`：HTTP 节点支持 JSON-RPC Batch 时以一个 HTTP 请求发送两个独立 `eth_call`；节点不支持 Batch、使用 WSS，或运行时整批传输失败时改用 `Promise.allSettled` 独立读取。Handler 价格失败只影响 USD 展示，不得阻断正式 RouteFi quote；钱包 provider、allowance、余额和提交预检不进入该读取 Batch。
+
 ## Route ProtocolType 路径展示
 
 `QuoteEngine` 返回的 `quote.route.legs[]` 用于普通兑换详情里的“兑换路径”箭头协议 badge。当前主界面只显示 DEX 图标，完整协议名保留在 `title` / `aria-label` 中，不作为可见文本展示。

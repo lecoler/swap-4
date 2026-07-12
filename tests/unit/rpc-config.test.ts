@@ -81,6 +81,30 @@ describe('rpc configuration', () => {
 
     expect(result.ok).toBe(true);
     expect(result.blockNumber).toBe(16n);
+    expect(result.endpoint.batchSupported).toBe(true);
+  });
+
+  it('keeps an HTTP endpoint usable when JSON-RPC batch is unsupported', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        id: null,
+        error: { code: -32600, message: 'batch requests are not supported' },
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 1, result: '0x38' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await probeRpcEndpoint({
+      id: 'http:no-batch',
+      chainId: 56,
+      kind: 'http',
+      source: 'configured',
+      label: 'No Batch HTTP',
+      url: 'https://example-rpc.test',
+    }, 56);
+
+    expect(result.ok).toBe(true);
+    expect(result.endpoint.batchSupported).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
 });

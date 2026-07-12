@@ -10,6 +10,7 @@ import type { OpenFourRuntime } from '../../../domains/quotes/internal/openfour-
 import type { QuoteRequestContext, QuoteResult } from '../../../domains/quotes/quote-source';
 import { requestQuoteFromRegistry, canPollQuote } from '../../../domains/quotes/quote-polling';
 import { buildRouteFiQuoteResultFromRaw } from '../../../domains/quotes/routefi-onchain-quote-source';
+import { executeAggregateReadPlansSettled } from '../../../domains/rpc/aggregate-read-batch';
 import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { createSelectedWalletPublicClient } from '../../../domains/wallet/wallet-client';
@@ -17,7 +18,7 @@ import { decimalToUnits } from '../../../../../shared/amount';
 import { logDevEvent } from '../../../../../shared/debug/dev-event-log';
 import type { RefreshTaskHandle } from '../../../../../shared/scheduler/global-refresh-scheduler';
 import { tokenKey } from '../../../domains/tokens/token-selector-model';
-import { buildRouteFiAmountRefreshPlan } from '../modes/routefi/routefi-amount-refresh';
+import { buildRouteFiAmountRefreshPlans } from '../modes/routefi/routefi-amount-refresh';
 import type { QuoteRate } from '../quote/quote-estimate';
 import { buildQuoteRate } from '../quote/quote-estimate';
 import { setCachedPreview } from '../quote/quote-cache';
@@ -210,7 +211,7 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
       const requestKey = input.currentQuoteKey;
       input.setQuotePollingActive(true);
       try {
-        const plan = buildRouteFiAmountRefreshPlan({
+        const plans = buildRouteFiAmountRefreshPlans({
           chainId: input.chainId,
           tokenIn: input.pollingQuoteContext.inputToken,
           tokenOut: input.pollingQuoteContext.outputToken,
@@ -228,18 +229,23 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
             true,
           ) ?? {},
         });
-        const aggregate = await executeAggregateReadPlan({
+        const [quoteRead, priceRead] = await executeAggregateReadPlansSettled({
           chainId: input.chainId,
-          source: 'routefi:amount-refresh',
-          plan,
+          tasks: [
+            { source: 'routefi:amount-refresh:quote', plan: plans.quote },
+            { source: 'routefi:amount-refresh:price', plan: plans.price },
+          ],
         });
-        const nextPrices = aggregate.values['handler.price'] as Record<string, number> | undefined;
+        const nextPrices = priceRead.status === 'fulfilled'
+          ? priceRead.value.values['handler.price'] as Record<string, number> | undefined
+          : undefined;
         if (nextPrices && input.tokenPriceKey) {
           input.setPriceRefreshKey((key) => key + 1);
           setCachedPrices(input.tokenPriceKey, nextPrices);
           input.setPrices(nextPrices);
         }
-        const rawQuote = aggregate.values['routefi.quote'] as RouteFiOnchainQuoteResult | undefined;
+        if (quoteRead.status === 'rejected') throw quoteRead.reason;
+        const rawQuote = quoteRead.value.values['routefi.quote'] as RouteFiOnchainQuoteResult | undefined;
         if (!rawQuote) return;
         const result = buildRouteFiQuoteResultFromRaw({
           context: input.pollingQuoteContext,

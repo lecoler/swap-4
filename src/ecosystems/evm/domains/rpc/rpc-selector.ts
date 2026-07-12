@@ -4,6 +4,7 @@ import { getConfiguredRpcEndpoints } from './rpc-config';
 
 export interface RuntimeRpcEndpoint extends RpcEndpointConfig {
   disabled?: boolean;
+  batchSupported?: boolean;
 }
 
 export interface RpcProbeResult {
@@ -104,26 +105,53 @@ async function probeHttp(endpoint: RuntimeRpcEndpoint, expectedChainId: number):
   const controller = new AbortController();
   const timeout = globalThis.setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
   try {
-    const response = await fetch(endpoint.url as string, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify([
-        { jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] },
-        { jsonrpc: '2.0', id: 2, method: 'eth_blockNumber', params: [] },
-      ]),
-      signal: controller.signal,
-    });
-    const payload = await response.json() as Array<{ id: number; result?: unknown; error?: unknown }>;
-    const chainId = parseChainId(payload.find((item) => item.id === 1)?.result);
-    if (chainId !== expectedChainId) throw new Error(`chain mismatch ${chainId ?? 'unknown'}`);
-    return {
-      endpoint,
-      ok: true,
-      latencyMs: now() - startedAt,
-      blockNumber: parseBlockNumber(payload.find((item) => item.id === 2)?.result),
-    };
+    try {
+      const response = await fetch(endpoint.url as string, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify([
+          { jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] },
+          { jsonrpc: '2.0', id: 2, method: 'eth_blockNumber', params: [] },
+        ]),
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const payload = await response.json() as unknown;
+      if (!Array.isArray(payload)) throw new Error('JSON-RPC batch response is not an array');
+      const entries = payload as Array<{ id: number; result?: unknown; error?: unknown }>;
+      const chainId = parseChainId(entries.find((item) => item.id === 1)?.result);
+      if (chainId !== expectedChainId) throw new Error(`chain mismatch ${chainId ?? 'unknown'}`);
+      return {
+        endpoint: { ...endpoint, batchSupported: true },
+        ok: true,
+        latencyMs: now() - startedAt,
+        blockNumber: parseBlockNumber(entries.find((item) => item.id === 2)?.result),
+      };
+    } catch (batchError) {
+      const response = await fetch(endpoint.url as string, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }),
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const payload = await response.json() as { result?: unknown };
+      const chainId = parseChainId(payload.result);
+      if (chainId !== expectedChainId) throw new Error(`chain mismatch ${chainId ?? 'unknown'}`);
+      return {
+        endpoint: { ...endpoint, batchSupported: false },
+        ok: true,
+        latencyMs: now() - startedAt,
+        error: batchError instanceof Error ? batchError.message : String(batchError),
+      };
+    }
   } catch (error) {
-    return { endpoint, ok: false, latencyMs: now() - startedAt, error: error instanceof Error ? error.message : String(error) };
+    return {
+      endpoint: { ...endpoint, batchSupported: false },
+      ok: false,
+      latencyMs: now() - startedAt,
+      error: error instanceof Error ? error.message : String(error),
+    };
   } finally {
     globalThis.clearTimeout(timeout);
   }
@@ -158,7 +186,7 @@ async function probeWss(endpoint: RuntimeRpcEndpoint, expectedChainId: number): 
             const latencyMs = now() - startedAt;
             cleanup();
             socket.close();
-            resolve({ endpoint, ok: true, latencyMs });
+            resolve({ endpoint: { ...endpoint, batchSupported: false }, ok: true, latencyMs });
           } catch (error) {
             cleanup();
             socket.close();
@@ -234,6 +262,18 @@ export function startRpcSelection(input: {
 
 export function getSelectedRpcEndpoints(chainId: number): RuntimeRpcEndpoint[] {
   return selectedEndpoints.get(chainId) ?? getConfiguredRpcEndpoints(chainId);
+}
+
+export function getSelectedRpcBatchEndpoint(chainId: number): RuntimeRpcEndpoint | undefined {
+  const [primary] = getSelectedRpcEndpoints(chainId).filter((endpoint) => !endpoint.disabled);
+  return primary?.kind === 'http' && primary.batchSupported === true && primary.url ? primary : undefined;
+}
+
+export function markSelectedRpcBatchUnsupported(chainId: number): void {
+  const endpoints = selectedEndpoints.get(chainId);
+  if (!endpoints?.length) return;
+  const [primary, ...rest] = endpoints;
+  selectedEndpoints.set(chainId, [{ ...primary, batchSupported: false }, ...rest]);
 }
 
 export function clearRpcSelectionForTests(): void {
