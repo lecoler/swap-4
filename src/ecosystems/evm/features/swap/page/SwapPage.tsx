@@ -24,6 +24,7 @@ import {
   type EditedSide,
 } from '../core/quote-mode';
 import { applySwapTokenPairSelection } from '../core/swap-token-pair-policy';
+import { resolveEvmRankingPurchasePair } from '../core/ranking-purchase';
 import { resolveStoredTokenSelection, storeTokenSelection } from '../core/token-selection';
 import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../../../../shared/settings/slippage';
 import type { SwapStatus } from '../tx/swap-machine';
@@ -38,7 +39,9 @@ import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
 import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
 import { SwapBanner } from '../../../../../shared/components/swap/SwapBanner';
-import type { ActiveStaticBanner } from '../../../../../shared/static-data';
+import type { ActiveStaticBanner, ActiveStaticTokenRankingItem } from '../../../../../shared/static-data';
+import { TokenRankingPanel } from '../../../../../shared/token-ranking/TokenRankingPanel';
+import { readTokenRankingVisibility, writeTokenRankingVisibility } from '../../../../../shared/token-ranking/visibility';
 import { SwapPanel } from '../components/SwapPanel';
 import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
 import { buildTokenPricePollingCacheKey, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS } from '../../../hooks/useTokenPricePolling';
@@ -113,6 +116,12 @@ export function SwapPage(props: SwapPageProps) {
   const { chainId, wallet } = props;
   const [activeBanner, setActiveBanner] = useState<ActiveStaticBanner>();
   const [bannerLoading, setBannerLoading] = useState(true);
+  const [rankingItems, setRankingItems] = useState<ActiveStaticTokenRankingItem[]>([]);
+  const [rankingLoading, setRankingLoading] = useState(true);
+  const [rankingError, setRankingError] = useState('');
+  const [rankingRetry, setRankingRetry] = useState(0);
+  const [rankingVisible, setRankingVisible] = useState(() => readTokenRankingVisibility());
+  const swapAnchorRef = useRef<HTMLDivElement>(null);
   const [tokens, setTokens] = useState<Token[]>(() => initialTokenList(chainId));
   const tokensRef = useRef(tokens);
   tokensRef.current = tokens;
@@ -237,6 +246,42 @@ export function SwapPage(props: SwapPageProps) {
       controller.abort();
     };
   }, []);
+
+  const rankingTokenKey = useMemo(
+    () => tokens
+      .filter((token) => token.chainId === chainId)
+      .map((token) => token.address.toLowerCase())
+      .sort()
+      .join('|'),
+    [chainId, tokens],
+  );
+
+  useEffect(() => {
+    if (!rankingVisible) {
+      setRankingLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    let active = true;
+    setRankingLoading(true);
+    setRankingError('');
+    const visibleTokenAddresses = new Set(rankingTokenKey ? rankingTokenKey.split('|') : []);
+    void import('../../../../../shared/static-data/token-ranking-runtime')
+      .then((runtime) => runtime.loadActiveTokenRankings({ chainId, visibleTokenAddresses, signal: controller.signal }))
+      .then((items) => {
+        if (active) setRankingItems(items);
+      })
+      .catch(() => {
+        if (active && !controller.signal.aborted) setRankingError(t('Failed to load token rankings'));
+      })
+      .finally(() => {
+        if (active) setRankingLoading(false);
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [chainId, rankingRetry, rankingTokenKey, rankingVisible]);
 
   const customTokens = useMemo(() => getCustomTokens(chainId), [chainId, tokens.length]);
   const activeAmount = editedSide === 'pay' ? payAmount : receiveAmount;
@@ -860,6 +905,32 @@ export function SwapPage(props: SwapPageProps) {
     else setPayAmount('');
   }
 
+  const toggleRanking = () => {
+    setRankingVisible((current) => {
+      const next = !current;
+      writeTokenRankingVisibility(next);
+      return next;
+    });
+  };
+
+  const buyRankingToken = (item: ActiveStaticTokenRankingItem) => {
+    const pair = resolveEvmRankingPurchasePair({ chainId, address: item.address, tokens });
+    if (!pair) {
+      setError(t('This ranked token is unavailable on the current network.'));
+      return;
+    }
+    tokenSelectionTouchedRef.current = true;
+    resetQuoteAfterTokenChange();
+    setTokenIn(pair.tokenIn);
+    setTokenOut(pair.tokenOut);
+    setPayAmount('');
+    setReceiveAmount('');
+    setEditedSide('pay');
+    const scrollToSwap = () => swapAnchorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(scrollToSwap);
+    else window.setTimeout(scrollToSwap, 0);
+  };
+
   const selectToken = (token: Token) => {
     const side = selectorSide;
     tokenSelectionTouchedRef.current = true;
@@ -990,9 +1061,10 @@ export function SwapPage(props: SwapPageProps) {
 
   return (
     <>
-      <section class="swap-layout">
+      <section class={`swap-layout${rankingVisible ? ' has-token-ranking' : ''}`}>
         <SwapBanner loading={bannerLoading} banner={activeBanner} />
-        <SwapPanel
+        <div class="swap-card-slot" ref={swapAnchorRef}>
+          <SwapPanel
           chainId={chainId}
           tokenIn={tokenIn}
           tokenOut={tokenOut}
@@ -1016,6 +1088,8 @@ export function SwapPage(props: SwapPageProps) {
           tokenInRiskLoading={tokenInRiskLoading}
           tokenOutRiskLoading={tokenOutRiskLoading}
           onOpenChart={() => setChartOpen(true)}
+          rankingVisible={rankingVisible}
+          onToggleRanking={toggleRanking}
           onOpenHistory={props.onOpenHistory}
           onOpenRisk={(side) => setRiskDialogSide(side)}
           onPayAmount={(value) => {
@@ -1062,7 +1136,17 @@ export function SwapPage(props: SwapPageProps) {
               />
             ) : null
           }
-        />
+          />
+        </div>
+        {rankingVisible ? (
+          <TokenRankingPanel
+            items={rankingItems}
+            loading={rankingLoading}
+            error={rankingError}
+            onRetry={() => setRankingRetry((current) => current + 1)}
+            onBuy={buyRankingToken}
+          />
+        ) : null}
       </section>
       {TokenSelector ? (
         <TokenSelector

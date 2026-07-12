@@ -31,6 +31,15 @@ import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refres
 import { clearTxNotifications, getTxNotifications } from '../../src/ecosystems/evm/domains/tx/tx-notifications';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
+import type { ActiveStaticTokenRankingItem } from '../../src/shared/static-data';
+
+const tokenRankingRuntimeMock = vi.hoisted(() => ({
+  load: vi.fn(async () => [] as ActiveStaticTokenRankingItem[]),
+}));
+
+vi.mock('../../src/shared/static-data/token-ranking-runtime', () => ({
+  loadActiveTokenRankings: tokenRankingRuntimeMock.load,
+}));
 
 const handlerTaxMock = vi.hoisted(() => ({
   simulate: vi.fn(),
@@ -680,6 +689,7 @@ describe('SwapPage quote timing', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     window.localStorage.clear();
+    tokenRankingRuntimeMock.load.mockReset().mockResolvedValue([]);
     clearTxNotifications();
     clearQuoteCache();
     vi.mocked(loadAtomicBatchSupport).mockClear();
@@ -912,11 +922,11 @@ describe('SwapPage quote timing', () => {
     const panel = container.querySelector('.swap-panel');
 
     expect(layout?.children[0]).toBe(banner);
-    expect(layout?.children[1]).toBe(panel);
+    expect(layout?.children[1]?.firstElementChild).toBe(panel);
     expect(banner?.getAttribute('aria-hidden')).toBe('true');
 
     await waitFor(() => expect(container.querySelector('.swap-banner-placeholder')).toBeNull());
-    expect(container.querySelector('.swap-layout')?.children[0]).toBe(panel);
+    expect(container.querySelector('.swap-layout')?.children[0]?.firstElementChild).toBe(panel);
   });
 
   it('shows quote details only after the user enters an amount', async () => {
@@ -2251,6 +2261,31 @@ describe('SwapPage quote timing', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '历史记录' }));
     expect(onOpenHistory).toHaveBeenCalledOnce();
+  });
+
+  it('loads BSC rankings and resets quick purchase to BNB without submitting', async () => {
+    const rankedUsd1: ActiveStaticTokenRankingItem = {
+      address: '0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d',
+      logoUrl: '/usd1.png',
+      symbol: 'USD1',
+      status: 'launched',
+      description: 'USD1 ranking entry',
+      visible: true,
+    };
+    tokenRankingRuntimeMock.load.mockResolvedValue([rankedUsd1]);
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    await waitFor(() => expect(tokenRankingRuntimeMock.load).toHaveBeenCalledWith(expect.objectContaining({ chainId: 56 })));
+    fireEvent.click(await screen.findByRole('button', { name: 'Buy USD1 now' }));
+
+    expect(screen.getByRole('button', { name: /BNB/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'USD1' })).toBeTruthy();
+    expect((screen.getByLabelText(/支付|Pay/) as HTMLInputElement).value).toBe('');
+    expect(submitSwapTx).not.toHaveBeenCalled();
+    await flushDynamicImports();
+    await flushEffects();
   });
 
   it('restores the last selected tokens after token list loading', async () => {
