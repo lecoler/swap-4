@@ -1,4 +1,4 @@
-import { decodeFunctionData } from 'viem';
+import { decodeFunctionData, encodeFunctionData } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import {
@@ -50,6 +50,16 @@ function quote(tokenIn: `0x${string}`, tokenOut: `0x${string}`, amountOut = 1_00
 }
 
 describe('Handler tax quote preparation', () => {
+  it('exposes the RouteFi route hashing call used by reverse tax routes', () => {
+    const route = quote(ZERO_ADDRESS, token.address).route;
+
+    expect(() => encodeFunctionData({
+      abi: QUOTE_ENGINE_ABI,
+      functionName: 'hashRoute',
+      args: [route],
+    })).not.toThrow();
+  });
+
   it('builds direction-correct buy and sell quote calls', () => {
     const buyItem = buildHandlerTaxBuyQuoteItem({ chainId: 56, targetToken: token });
     const sellItem = buildHandlerTaxSellQuoteItem({ chainId: 56, targetToken: token, amountIn: 1_000n });
