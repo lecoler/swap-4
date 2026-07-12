@@ -287,14 +287,31 @@ Banner 列表由所有链共用，数组顺序就是展示顺序。合法的 `ba
 | `version` | 是 | string | 必须与 `resources.banners.version` 一致 |
 | `updatedAt` | 是 | string | UTC ISO-8601 时间 |
 | `banners` | 是 | array | 所有链共用的完整、有序快照，最多 100 条 |
-| `banners[].imageUrl` | 是 | string | Banner 图片路径；允许 HTTPS URL 或以 `/assets/`、`/data/` 开头的资源路径 |
+| `banners[].imageUrl` | 是 | string | Banner 图片路径；允许 HTTPS URL 或以 `/assets/`、`/data/` 开头的资源路径；图片尺寸须符合 6.3 节 |
 | `banners[].visible` | 是 | boolean | `true` 表示显示，`false` 表示保留数据但不显示 |
 | `banners[].linkUrl` | 否 | string | 点击跳转地址；允许 HTTPS URL 或以 `/` 开头的站内路径 |
 | `banners[].expiresAt` | 否 | string | UTC ISO-8601 过期时间，例如 `2026-08-01T00:00:00Z` |
 
 `imageUrl` 和 `linkUrl` 不得使用 `http://`、`javascript:`、`data:`、协议相对地址或路径穿越内容。没有跳转行为时应省略 `linkUrl`，不要传空字符串。
 
-### 6.3 过期数据清理
+### 6.3 图片尺寸与比例
+
+当前 Banner 展示位的最大尺寸为 `430 × 120 CSS px`，基础宽高比为：
+
+```text
+430:120 = 43:12 ≈ 3.583:1
+```
+
+图片发布要求：
+
+- 图片宽高比必须为 `43:12`，允许因整数像素取整产生不超过 `1%` 的误差。
+- 推荐提供 `1290 × 360 px` 的 3x 图片；最低建议尺寸为 `860 × 240 px`，不得低于 `430 × 120 px`。
+- 同一 banner 列表中的图片应使用一致的宽高比，避免切换时出现高度跳动。
+- 展示位在窄屏下宽度会随可用空间缩小，但高度仍为 `120 CSS px`；重要文字、Logo 和操作信息应放在图片中央区域，避免贴近左右边缘。
+- 发布脚本应读取图片的实际像素宽高，校验最小尺寸和宽高比后再生成 banner JSON；不能只根据文件名判断尺寸。
+- 尺寸或比例不合格的图片不得进入新的 banner 列表。
+
+### 6.4 过期数据清理
 
 - 后端每次新增、修改或重新发布 banner 列表时，必须先删除所有 `expiresAt` 小于或等于本次发布时间的条目。
 - 已过期条目无论 `visible` 是 `true` 还是 `false`，都不得写入新的 banner JSON。
@@ -302,7 +319,7 @@ Banner 列表由所有链共用，数组顺序就是展示顺序。合法的 `ba
 - 发布脚本必须把过期清理作为生成 banner JSON 前的固定步骤，并在校验阶段拒绝仍包含过期项的文件。
 - 不得仅依赖数据使用方隐藏过期项；后端发布数据本身必须保持无过期记录。
 
-### 6.4 后续资源
+### 6.5 后续资源
 
 新增任意资源时必须定义：
 
@@ -349,7 +366,7 @@ X-Content-Type-Options: nosniff
 - 更新目标之外的资源 entry 保持不变；
 - EVM 地址与 Solana mint 按链级规则校验和去重；
 - 每个榜单的 chain id 与文件名、Manifest key 一致，地址存在于该链代币列表且无重复；
-- banner 的图片路径、显示开关、可选跳转链接和可选过期时间合法，且不存在已过期条目；
+- banner 的图片路径、`43:12` 宽高比、最小像素尺寸、显示开关、可选跳转链接和可选过期时间合法，且不存在已过期条目；
 - token 合约或 mint 确实存在，symbol、name、decimals 来自可信来源；
 - 文件数量、记录数量和原始字节大小未超过限制；
 - 内容文件的最终 SHA-256 与文件名和主 Manifest 完全一致。
@@ -415,7 +432,7 @@ scripts/
 ### 10.2 发布步骤
 
 1. 获取发布锁，或确保同一环境只有一个发布任务运行。
-2. 读取并校验目标源数据；发布 banners 时先删除所有已过期条目，再生成最终 UTF-8 JSON。
+2. 读取并校验目标源数据；发布 banners 时先校验图片实际尺寸与 `43:12` 比例，并删除所有已过期条目，再生成最终 UTF-8 JSON。
 3. 计算 SHA-256 和内容寻址 key。
 4. 使用 `IfNoneMatch: "*"` 上传内容对象。
 5. 使用 `HeadObject` 校验 metadata，再使用 `GetObject` 读取实际字节并复算 SHA-256。
@@ -581,6 +598,7 @@ Write-Output "static JSON contract passed: revision=$($main.revision)"
 - [ ] BSC/EVM 地址与 Solana mint 已按链级规则校验和去重。
 - [ ] 每条链的榜单条目都存在于对应代币列表，并按数组顺序排序、地址无重复。
 - [ ] 每个 banner 都包含合法 `imageUrl` 和 boolean `visible`，可选 `linkUrl`、`expiresAt` 合法。
+- [ ] Banner 图片实际尺寸不低于 `430 × 120 px`，宽高比符合 `43:12`，推荐使用 `1290 × 360 px`。
 - [ ] 每次更新 banner 列表时均已清除过期项，发布脚本会拒绝包含过期项的数据。
 - [ ] 所有内容对象的 SHA-256、文件名和主 Manifest entry 完全一致。
 - [ ] 内容对象使用 `IfNoneMatch: "*"` 上传，且永不原地修改。
