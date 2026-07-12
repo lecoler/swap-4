@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  createStaticDataClient,
   parseTokenRankingPayload,
   selectVisibleTokenRankings,
+  sha256Hex,
 } from '../../src/shared/static-data';
 
 const VERSION = '2026-07-12.ranking-test.1';
@@ -102,5 +104,83 @@ describe('static token ranking data', () => {
       symbol: 'USDT',
       logoUrl: `https://app.example/testResources/data/token-icons/56/${'b'.repeat(64)}.png`,
     })]);
+  });
+
+  it('loads verified ranking bytes and reuses the chain-scoped cache', async () => {
+    const payload = rankingPayload();
+    const payloadBytes = new TextEncoder().encode(JSON.stringify(payload));
+    const hash = await sha256Hex(payloadBytes);
+    const manifest = {
+      schemaVersion: 1 as const,
+      revision: VERSION,
+      updatedAt: '2026-07-12T12:00:00Z',
+      resources: {
+        tokenLists: {},
+        tokenRankings: {
+          '56': { version: VERSION, hash, url: `/data/token-ranking/56.${hash}.json` },
+        },
+        banners: { version: VERSION, hash: 'd'.repeat(64), url: `/data/banners/${'d'.repeat(64)}.json` },
+      },
+    };
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(manifest)))
+      .mockResolvedValueOnce(new Response(payloadBytes));
+    const values = new Map<string, string>();
+    const storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => values.set(key, value),
+      removeItem: (key) => values.delete(key),
+    };
+    const client = createStaticDataClient({
+      baseUrl: '/testResources',
+      origin: 'https://app.example',
+      fetcher,
+      storage,
+    });
+
+    await expect(client.getTokenRanking(56)).resolves.toMatchObject({ source: 'fresh', data: payload, hash });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+
+    const cachedClient = createStaticDataClient({
+      baseUrl: '/testResources',
+      origin: 'https://app.example',
+      fetcher: vi.fn(),
+      storage,
+    });
+    await expect(cachedClient.getTokenRanking(56, { revalidate: false })).resolves.toMatchObject({
+      source: 'cached',
+      data: payload,
+      hash,
+    });
+  });
+
+  it('falls back to stale ranking data without crossing chain ids', async () => {
+    const payload = rankingPayload();
+    const payloadBytes = new TextEncoder().encode(JSON.stringify(payload));
+    const hash = await sha256Hex(payloadBytes);
+    const storageValue = JSON.stringify({
+      schemaVersion: 1,
+      entry: { version: VERSION, hash, url: `/data/token-ranking/56.${hash}.json` },
+      payload,
+    });
+    const values = new Map<string, string>([
+      ['w.staticData.tokenRanking.v1:%2FtestResources:56', storageValue],
+    ]);
+    const client = createStaticDataClient({
+      baseUrl: '/testResources',
+      origin: 'https://app.example',
+      fetcher: vi.fn().mockRejectedValue(new Error('offline')),
+      storage: {
+        getItem: (key) => values.get(key) ?? null,
+        setItem: (key, value) => values.set(key, value),
+        removeItem: (key) => values.delete(key),
+      },
+    });
+
+    await expect(client.getTokenRanking(56)).resolves.toMatchObject({ source: 'stale', data: payload });
+    await expect(client.getTokenRanking(-1, { revalidate: false })).resolves.toMatchObject({
+      source: 'cached',
+      data: { chainId: -1, items: [] },
+    });
   });
 });
