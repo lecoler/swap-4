@@ -13,6 +13,8 @@
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
 | `archive/deprecated/2026-06-30-w-json-token-list.md` | 已废弃归档 | 旧 EVM-only、同源和 token-list 子 Manifest 方案，已由 `2026-07-12-w-static-json-data-frontend-integration.md` 取代，不得执行。 |
+| `archive/completed/2026-07-12-handler-tax-multileg-reverse-route.md` | 已执行完成 | Handler 测税已从单 leg 扩展为 1–4 条连续 V2/V3 单池 legs：卖出路线按买入完整池序列逆序逐腿反转，不回退独立卖出选优；KELL V3+V2 两腿、LUCiC 单腿与 USDT 零税均通过 BSC `eth_call` 回归，无需修改或部署 Handler。 |
+| `archive/completed/2026-07-12-handler-tax-same-pool-reverse-route.md` | 已执行完成，范围已扩展 | 首期建立买入 quote → 反向 hashRoute → 指定反向 quote 的同池测税链路；其中单 leg 限制已由多腿反向计划取代，不得作为当前能力边界。 |
 | `archive/completed/2026-07-12-w-routefi-common-token-anchor-selection.md` | 已执行完成 | RouteFi base/feeMode 已统一跟随 `common-tokens.ts`；BSC Swap 双非常用选币会保留新选币并把另一侧设为 BNB，非法缓存回退 BNB/USDT，render 不再抛 feeMode 业务异常；单元、构建、E2E 和 Chrome no-tx 验收通过。 |
 | `archive/completed/2026-06-30-w-homepage-seo-baseline.md` | 已执行完成 | MuskSwap 首页已加入域名无关的英文 title、description 和允许抓取的 robots；同一静态产物不绑定 `SITE_URL`，不生成 canonical、sitemap、URL 型社交卡片或 JSON-LD，并由单元测试和生产产物扫描守住边界。 |
 | `archive/completed/2026-07-10-w-routefi-submit-precheck-uniswap-venues.md` | 已执行完成 | RouteFi-only 提交升级已完成：正式 Uniswap V2/V3 venue、每次提交 fresh quote、所有非批量 RouteFi swap/approve 使用钱包 provider static call、真实 gas 预估与 120% gasLimit，并冻结设置档位 gasPrice；只有 EIP-5792 原子批量由钱包管理整批 gas。FST Exact Input submit-only 额外 1000 bps，以及 approve/batch 同 id 持久跟踪均已落地；BSC 地址完成 no-tx fresh quote/单次钱包确认观察，未签名或发交易。 |

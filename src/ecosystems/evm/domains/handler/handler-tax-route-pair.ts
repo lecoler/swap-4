@@ -6,6 +6,7 @@ const ZERO_ROUTE_HASH = `0x${'0'.repeat(64)}` as const;
 const V2_PATH_PARAMETERS = parseAbiParameters('address[] path');
 const V3_PATH_PARAMETERS = parseAbiParameters('bytes path');
 const V3_SINGLE_HOP_HEX_LENGTH = 86;
+const MAX_ROUTE_LEGS = 4;
 
 export type HandlerTaxReverseRouteFailure =
   | 'unsupported-route-shape'
@@ -65,28 +66,43 @@ function isFailure(
 }
 
 export function reverseHandlerTaxRoute(buyRoute: RouteFiOnchainRoute): HandlerTaxReverseRouteResult {
-  if (buyRoute.legs.length !== 1 || buyRoute.poolHopCount !== 1 || buyRoute.legs[0]?.poolHops !== 1) {
+  const legCount = buyRoute.legs.length;
+  if (
+    legCount === 0
+    || legCount > MAX_ROUTE_LEGS
+    || buyRoute.poolHopCount !== legCount
+    || buyRoute.legs.some((leg) => leg.poolHops !== 1)
+  ) {
     return { ok: false, reason: 'unsupported-route-shape' };
   }
 
-  const leg = buyRoute.legs[0];
-  const adapterData = leg.protocolType === ProtocolType.PANCAKE_V2
-    ? reverseV2AdapterData(leg)
-    : leg.protocolType === ProtocolType.PANCAKE_V3
-      ? reverseV3AdapterData(leg)
-      : { ok: false, reason: 'unsupported-protocol' } as const;
-  if (isFailure(adapterData)) return adapterData;
+  for (let index = 0; index + 1 < legCount; index += 1) {
+    if (!sameAddress(buyRoute.legs[index].tokenOut, buyRoute.legs[index + 1].tokenIn)) {
+      return { ok: false, reason: 'route-token-mismatch' };
+    }
+  }
+
+  const reversedLegs: RouteFiOnchainRouteLeg[] = [];
+  for (const leg of [...buyRoute.legs].reverse()) {
+    const adapterData = leg.protocolType === ProtocolType.PANCAKE_V2
+      ? reverseV2AdapterData(leg)
+      : leg.protocolType === ProtocolType.PANCAKE_V3
+        ? reverseV3AdapterData(leg)
+        : { ok: false, reason: 'unsupported-protocol' } as const;
+    if (isFailure(adapterData)) return adapterData;
+    reversedLegs.push({
+      ...leg,
+      tokenIn: leg.tokenOut,
+      tokenOut: leg.tokenIn,
+      adapterData,
+    });
+  }
 
   return {
     ok: true,
     route: {
-      legs: [{
-        ...leg,
-        tokenIn: leg.tokenOut,
-        tokenOut: leg.tokenIn,
-        adapterData,
-      }],
-      poolHopCount: 1,
+      legs: reversedLegs,
+      poolHopCount: buyRoute.poolHopCount,
       routeHash: ZERO_ROUTE_HASH,
     },
   };
@@ -98,17 +114,22 @@ export function areHandlerTaxRoutesPaired(
 ): boolean {
   if (/^0x0{64}$/i.test(buyRoute.routeHash) || /^0x0{64}$/i.test(sellRoute.routeHash)) return false;
   const reversed = reverseHandlerTaxRoute(buyRoute);
-  if (!reversed.ok || sellRoute.legs.length !== 1 || sellRoute.poolHopCount !== reversed.route.poolHopCount) return false;
+  if (
+    !reversed.ok
+    || sellRoute.legs.length !== reversed.route.legs.length
+    || sellRoute.poolHopCount !== reversed.route.poolHopCount
+  ) return false;
 
-  const expected = reversed.route.legs[0];
-  const actual = sellRoute.legs[0];
-  return actual.protocolType === expected.protocolType
-    && actual.fee === expected.fee
-    && actual.poolHops === expected.poolHops
-    && sameAddress(actual.venueKey, expected.venueKey)
-    && sameAddress(actual.adapter, expected.adapter)
-    && sameAddress(actual.tokenIn, expected.tokenIn)
-    && sameAddress(actual.tokenOut, expected.tokenOut)
-    && sameAddress(actual.pool, expected.pool)
-    && actual.adapterData.toLowerCase() === expected.adapterData.toLowerCase();
+  return sellRoute.legs.every((actual, index) => {
+    const expected = reversed.route.legs[index];
+    return actual.protocolType === expected.protocolType
+      && actual.fee === expected.fee
+      && actual.poolHops === expected.poolHops
+      && sameAddress(actual.venueKey, expected.venueKey)
+      && sameAddress(actual.adapter, expected.adapter)
+      && sameAddress(actual.tokenIn, expected.tokenIn)
+      && sameAddress(actual.tokenOut, expected.tokenOut)
+      && sameAddress(actual.pool, expected.pool)
+      && actual.adapterData.toLowerCase() === expected.adapterData.toLowerCase();
+  });
 }

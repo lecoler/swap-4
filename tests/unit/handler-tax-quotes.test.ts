@@ -13,6 +13,7 @@ import {
   buildHandlerTaxReverseQuoteItem,
   hasCompleteHandlerTaxRoutes,
 } from '../../src/ecosystems/evm/domains/handler/handler-tax-quotes';
+import { reverseHandlerTaxRoute } from '../../src/ecosystems/evm/domains/handler/handler-tax-route-pair';
 import { QUOTE_ENGINE_ABI } from '../../src/ecosystems/evm/domains/routefi/onchain/abi';
 import { FeeMode } from '../../src/ecosystems/evm/domains/routefi/onchain/types';
 import type { RouteFiOnchainQuoteResult } from '../../src/ecosystems/evm/domains/routefi/onchain/types';
@@ -25,6 +26,7 @@ const token: Token = {
   decimals: 18,
 };
 const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
+const USDT = '0x55d398326f99059fF775485246999027B3197955';
 const V2_PATH = parseAbiParameters('address[] path');
 
 function quote(tokenIn: `0x${string}`, tokenOut: `0x${string}`, amountOut = 1_000n): RouteFiOnchainQuoteResult {
@@ -156,5 +158,38 @@ describe('Handler tax quote preparation', () => {
         },
       },
     }, token.address)).toBe(false);
+  });
+
+  it('accepts complete reverse routes that contain multiple continuous pool legs', () => {
+    const buyQuote = quote(WBNB, token.address);
+    buyQuote.route = {
+      legs: [
+        {
+          ...buyQuote.route.legs[0],
+          tokenIn: WBNB,
+          tokenOut: USDT,
+          pool: '0x3333333333333333333333333333333333333333',
+          adapterData: encodeAbiParameters(V2_PATH, [[WBNB, USDT]]),
+        },
+        {
+          ...buyQuote.route.legs[0],
+          tokenIn: USDT,
+          tokenOut: token.address,
+          pool: '0x4444444444444444444444444444444444444444',
+          adapterData: encodeAbiParameters(V2_PATH, [[USDT, token.address]]),
+        },
+      ],
+      poolHopCount: 2,
+      routeHash: `0x${'7'.repeat(64)}`,
+    };
+    const reversed = reverseHandlerTaxRoute(buyQuote.route);
+    expect(reversed.ok).toBe(true);
+    if (!reversed.ok) return;
+    const sellQuote = {
+      ...quote(token.address, WBNB),
+      route: { ...reversed.route, routeHash: `0x${'8'.repeat(64)}` as `0x${string}` },
+    };
+
+    expect(hasCompleteHandlerTaxRoutes({ buyQuote, sellQuote }, token.address, WBNB)).toBe(true);
   });
 });
