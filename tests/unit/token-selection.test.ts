@@ -37,6 +37,34 @@ const usdc: Token = {
   decimals: 18,
 };
 
+const usd1: Token = {
+  chainId: 56,
+  address: '0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d',
+  symbol: 'USD1',
+  decimals: 18,
+};
+
+const fist: Token = {
+  chainId: 56,
+  address: '0xc9882def23bc42d53895b8361d0b1edc7570bc6a',
+  symbol: 'FIST',
+  decimals: 6,
+};
+
+const tokenA: Token = {
+  chainId: 56,
+  address: '0x1111111111111111111111111111111111111111',
+  symbol: 'A',
+  decimals: 18,
+};
+
+const tokenB: Token = {
+  chainId: 56,
+  address: '0x2222222222222222222222222222222222222222',
+  symbol: 'B',
+  decimals: 18,
+};
+
 describe('token selection persistence', () => {
   it('defaults to the first two tokens when nothing is stored', () => {
     const selected = resolveStoredTokenSelection(56, [bnb, usdt], memoryStorage());
@@ -68,5 +96,46 @@ describe('token selection persistence', () => {
 
     expect(selected.tokenIn?.symbol).toBe('BNB');
     expect(selected.tokenOut?.symbol).toBe('USDT');
+  });
+
+  it('resets a stored BSC pair with two non-common tokens to BNB and USDT', () => {
+    const storage = memoryStorage();
+    storeTokenSelection(56, tokenA, tokenB, storage);
+
+    const selected = resolveStoredTokenSelection(56, [bnb, usdt, tokenA, tokenB], storage);
+
+    expect(selected).toEqual({ tokenIn: bnb, tokenOut: usdt });
+  });
+
+  it('restores pairs anchored by FIST or USD1', () => {
+    const fistStorage = memoryStorage();
+    storeTokenSelection(56, tokenA, fist, fistStorage);
+    expect(resolveStoredTokenSelection(56, [bnb, usdt, fist, tokenA], fistStorage)).toEqual({
+      tokenIn: tokenA,
+      tokenOut: fist,
+    });
+
+    const usd1Storage = memoryStorage();
+    storeTokenSelection(56, usd1, tokenA, usd1Storage);
+    expect(resolveStoredTokenSelection(56, [bnb, usdt, usd1, tokenA], usd1Storage)).toEqual({
+      tokenIn: usd1,
+      tokenOut: tokenA,
+    });
+  });
+
+  it('keeps non-common pairs on chains where RouteFi is disabled', () => {
+    const storage = memoryStorage();
+    const ethA = { ...tokenA, chainId: 1 };
+    const ethB = { ...tokenB, chainId: 1 };
+    storeTokenSelection(1, ethA, ethB, storage);
+
+    expect(resolveStoredTokenSelection(1, [ethA, ethB], storage)).toEqual({ tokenIn: ethA, tokenOut: ethB });
+  });
+
+  it('falls back to the default pair when stored JSON is malformed', () => {
+    const storage = memoryStorage();
+    storage.setItem('w.swapTokens.v1:56', '{bad json');
+
+    expect(resolveStoredTokenSelection(56, [bnb, usdt], storage)).toEqual({ tokenIn: bnb, tokenOut: usdt });
   });
 });

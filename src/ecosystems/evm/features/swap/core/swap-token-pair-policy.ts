@@ -15,6 +15,11 @@ function hasCommonAnchor(pair: TokenPairSelection): boolean {
   return isCommonToken(pair.first) || isCommonToken(pair.second);
 }
 
+export function isAllowedStoredSwapPair(chainId: number, pair: TokenPairSelection): boolean {
+  if (!getRouteFiOnchainConfig(chainId).enabled) return true;
+  return Boolean(pair.first && pair.second && hasCommonAnchor(pair));
+}
+
 export function applySwapTokenPairSelection(input: {
   chainId: number;
   current: TokenPairSelection;

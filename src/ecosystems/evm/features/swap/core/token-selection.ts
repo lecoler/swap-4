@@ -1,5 +1,6 @@
 import type { Token } from '../../../domains/routefi/types';
 import { resolveDefaultTokenPair } from '../../../domains/tokens/common-tokens';
+import { isAllowedStoredSwapPair } from './swap-token-pair-policy';
 
 const selectionKey = (chainId: number) => `w.swapTokens.v1:${chainId}`;
 
@@ -58,5 +59,9 @@ export function resolveStoredTokenSelection(
         normalizeAddress(token.address) === stored.tokenOut &&
         normalizeAddress(token.address) !== normalizeAddress(tokenIn?.address ?? ''),
     ) ?? tokens.find((token) => normalizeAddress(token.address) !== normalizeAddress(tokenIn?.address ?? ''));
-  return { tokenIn, tokenOut };
+  const restored = { tokenIn, tokenOut };
+  if (!isAllowedStoredSwapPair(chainId, { first: restored.tokenIn, second: restored.tokenOut })) {
+    return { tokenIn: fallbackIn, tokenOut: fallbackOut };
+  }
+  return restored;
 }

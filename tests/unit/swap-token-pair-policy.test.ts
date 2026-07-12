@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
-import { applySwapTokenPairSelection } from '../../src/ecosystems/evm/features/swap/core/swap-token-pair-policy';
+import {
+  applySwapTokenPairSelection,
+  isAllowedStoredSwapPair,
+} from '../../src/ecosystems/evm/features/swap/core/swap-token-pair-policy';
 
 function token(symbol: string, address: `0x${string}`, chainId = 56): Token {
   return { chainId, address, symbol, name: symbol, decimals: 18 };
@@ -76,5 +79,15 @@ describe('swap token pair policy', () => {
       selectedToken: ethC,
       availableTokens: [ethA, ethB, ethC],
     })).toEqual({ first: ethC, second: ethB, autoReplacedOpposite: false });
+  });
+
+  it('validates stored pairs only on RouteFi-enabled chains', () => {
+    expect(isAllowedStoredSwapPair(56, { first: tokenA, second: tokenB })).toBe(false);
+    expect(isAllowedStoredSwapPair(56, { first: tokenA, second: usdt })).toBe(true);
+    expect(isAllowedStoredSwapPair(56, { first: undefined, second: usdt })).toBe(false);
+    expect(isAllowedStoredSwapPair(1, {
+      first: token('ETH-A', '0x3333333333333333333333333333333333333333', 1),
+      second: token('ETH-B', '0x4444444444444444444444444444444444444444', 1),
+    })).toBe(true);
   });
 });
