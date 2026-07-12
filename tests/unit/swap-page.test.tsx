@@ -1835,6 +1835,37 @@ describe('SwapPage quote timing', () => {
     expect(submitSwapTx).not.toHaveBeenCalled();
   });
 
+  it('keeps RouteFi quote and Handler price polling active while waiting for approval', async () => {
+    const approvalFinalQuote: FinalQuote = {
+      finalQuoteId: 'fq_polling_approval',
+      needApprove: true,
+      approveTx: {
+        to: '0x2222222222222222222222222222222222222222',
+        data: '0x1234',
+      },
+      swapTx: {
+        to: '0x3333333333333333333333333333333333333333',
+        data: '0x5678',
+      },
+    };
+    mockRouteFiFinalQuote(approvalFinalQuote);
+    vi.stubGlobal('fetch', createFetchMock([bnb, usdt]));
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+    await advanceSwapRefreshTick();
+    await waitFor(() => expect(screen.getByText('授权 BNB')).toBeTruthy());
+    const quoteCallsBeforePolling = previewCalls().length;
+    const priceCallsBeforePolling = handlerPricesMock.mock.calls.length;
+
+    await advanceSwapRefreshTick();
+
+    expect(previewCalls().length).toBeGreaterThan(quoteCallsBeforePolling);
+    expect(handlerPricesMock.mock.calls.length).toBeGreaterThan(priceCallsBeforePolling);
+  });
+
   it('does not repeat the proactive allowance precheck on swap refresh ticks for the same quote key', async () => {
     const fetcher = createFetchMock([bnb, usdt]);
     vi.stubGlobal('fetch', fetcher);

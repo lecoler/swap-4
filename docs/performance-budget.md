@@ -36,7 +36,7 @@
 | `assets/swap-submit-runtime-*.js` | 2.74KB | Swap 提交编排 runtime，点击/预检提交时按需加载；提交前刷新可执行报价时会用刷新后的 preview/route/amount 写入历史记录；final quote builder 和 quote registry 已从 SwapPage 静态依赖图移出 |
 | `assets/handler-tax-runtime-*.js` | 2.19KB | Handler tax effect 与 `simulateTokenTaxes` runtime，进入税费检测条件后按需加载；Handler ABI 已按 detect / price / tax / expected-out 拆分 |
 | `assets/selection-orchestrator-runtime-*.js` | 2.50KB | 选币总事件 runtime，首屏 idle 或选币后按需加载 |
-| `assets/swap-refresh-runtime-*.js` | 3.15KB | `swap-refresh` 高频刷新 runtime，输入金额或 dirty 子任务触发后按需加载；quote registry 仅在 fallback quote refresh 时通过 runtime getter 创建 |
+| `assets/swap-refresh-runtime-*.js` | 3.46KB | `swap-refresh` 高频刷新 runtime，输入金额或 dirty 子任务触发后按需加载；quote registry 仅在 fallback quote refresh 时通过 runtime getter 创建 |
 | `assets/post-tx-refresh-runtime-*.js` | 1.08KB | 交易 hash / receipt 后的余额和可选当前价刷新 runtime，交易后通过 1500ms debounce 按需加载并合并执行 |
 | `assets/zh-CN-app-*.js` / `assets/zh-TW-app-*.js` | 3.12KB / 3.13KB | App/shared 基础语言包；首屏稳定/空闲后加载 |
 | `assets/zh-CN-evm-*.js` / `assets/zh-TW-evm-*.js` | 5.48KB / 5.48KB | EVM swap/runtime 语言包；进入 EVM 后加载 |
@@ -200,7 +200,7 @@ RPC 明细：
 - V3 总预算/双币数量自动拆分与 TickMath 拆成 `v3-auto-amounts`、`ticks` 按需 chunk，只有用户输入 V3 金额或协议 adapter 需要时加载。
 - Logo、钱包图标、余额图标、历史图标等资源使用本地小文件，不把大图或 Base64 直接打入首屏 JS；Header 品牌使用 `/logo.png` + 文本 wordmark，不得回退到 `nav-title-*.png` 作为首屏资源。
 - EVM Swap 当前 USD 价使用 Handler `getTokenPrices(PriceRequest[])` 批量 `eth_call`；Solana Swap 输入有效金额后使用 Jupiter Price v3 批量读取上下币 USD 估值，15s TTL cache 和同 key in-flight 去重，失败只隐藏 USD 文案；K 线仅在弹层打开后使用 GeckoTerminal pools/OHLCV，不参与首屏和 swap-refresh；GoPlus / Honeypot 风险使用内存缓存，均不阻塞首屏。
-- Swap 无金额输入时的现价只读取内存缓存，不请求 Handler，也不做 1500ms 现价轮询；输入金额后当前价跟随 `swap-refresh` 批次按 1500ms 间隔刷新，不单独抢跑 Handler 现价请求。
+- Swap 无金额输入时的现价只读取内存缓存，不请求 Handler，也不做 1500ms 现价轮询；输入金额后当前价跟随 `swap-refresh` 批次按 1500ms 间隔刷新，不单独抢跑 Handler 现价请求；`approveReady`、`approvalPending`、`readyToSwap` 期间继续刷新 quote 与当前价，避免等待用户或链上授权时展示过期数据。
 - Handler tax 检测不做后台固定轮询，也不做 TTL cache；RouteFi mode init 通过 `routefi:init` 合并 seed quote 与上下币非常用 token 的 `0.001 BNB -> token` 测税前置 quote，前置 quote ready 后立即通过 `aggregate3Value` 调 `simulateTokenTaxes`，前端传 `msg.value=0` 并使用 Handler 预充值余额，不等待用户输入金额或依赖用户钱包 BNB 余额；转账税探针必须显式使用非 dead 的普通地址，避免销毁地址免税导致低估；常用代币买/卖/转账默认 `0%`，失败只影响交易详情参考展示。
 - Handler 池子类型不做 TTL cache；首屏 idle、选币或导入自定义代币后，只对上下币非常用 token 条件触发一次，常用代币不参与内盘判断，但不破坏私募币自动校正和退出内盘模式。
 - Swap 的选币总事件已统一为 `selection-orchestrator`，在 `requestIdleCallback` / timeout fallback 中一次性读取 Handler pool kind、余额和缺失 metadata；RouteFi 模式确认后再由 `routefi:init` 合并 seed quote 与测税前置 quote，测税模拟优先消费该前置结果，不随金额输入或自动滑点变化反复重跑。
@@ -213,9 +213,9 @@ RPC 明细：
 - RouteFi 高级路线详情弹层按需加载，`adapterData` decode 和详情 UI 不进入常规交易明细首屏路径。
 - 流动性 V2/V3 池信息、用户仓位和 V3 owner scan 读取已改为 direct aggregate3 read plan，减少进入流动性页后的独立 `eth_call` 次数；撤出/领取操作卡按可管理仓位结果懒加载，避免进入 `/liquidity` 编排 chunk。
 - `LiquidityPage` 已拆出表单状态、V3 range state、链上 action handlers 和 `ManageLiquidityPanel`，页面文件只保留主要编排；下一步若继续压缩可优先抽离 V3 价格/区间派生 view-model。
-- 询价轮询按 1500ms 间隔运行，且只在页面可见、输入有效、状态满足时启用，避免后台浪费请求；当前 dev/build 高频路径由 mode direct aggregate3 编排，RouteFi amount-refresh 将 Handler 当前价与 RouteFi quote 合并为一次普通 `aggregate3`；授权读取使用 allowance readiness cache，approve receipt 确认后乐观写入 max allowance；交易后 hash/receipt 通过 1500ms debounce 合并为一次 `post-tx-refresh` aggregate3。
+- 询价轮询按 1500ms 间隔运行，且只在页面可见、输入有效、状态满足时启用，避免后台浪费请求；等待授权、授权 pending 和等待兑换不是正在提交，不暂停轮询，只有 final quote 构造、授权发送、批量发送或 swap 发送阶段暂停 quote。当前 dev/build 高频路径由 mode direct aggregate3 编排，RouteFi amount-refresh 将 Handler 当前价与 RouteFi quote 拆成两个独立单 item `aggregate3`，HTTP RPC 支持时通过一次 JSON-RPC Batch 发送，否则使用 `Promise.allSettled`；授权读取使用 allowance readiness cache，approve receipt 确认后乐观写入 max allowance；交易后 hash/receipt 通过 1500ms debounce 合并为一次 `post-tx-refresh` aggregate3。
 - Swap 当前选择余额和关闭“节省 Gas”时的主动授权预检只作为 `swap-refresh` dirty 子任务执行；effect 只标记 key，不在 0ms 立即发链上请求，同一 key 在 1500ms tick 执行一次后不重复轮询。
-- 普通 Multicall3 读队列保留 16ms 合批窗口；这是 RPC 合并窗口，不是业务刷新周期，用来把同一 `swap-refresh` 周期内的 RouteFi quote、Handler 当前价、allowance / balance dirty item 合并为尽量少的 `aggregate3`。
+- 普通 Multicall3 读队列保留 16ms 合批窗口；这是 RPC 合并窗口，不是业务刷新周期。RouteFi 高频 quote 与 Handler 当前价使用各自独立的 single-item `aggregate3`，只在 RPC 传输层尝试 JSON-RPC Batch；allowance / balance dirty item 继续按各自计划执行。
 - `SwapPage` 大文件已按职责拆出 `useSelectionOrchestratorEffect()`、`useSwapRefreshEffect()`、`useInternalModeInitEffect()` 和 `useSwapSubmit()`；本项是可维护性拆分，不作为首屏体积硬收益，后续继续压缩 App chunk 时仍优先动态 import 或移出非首屏依赖。
 - 旧版 `useQuotePolling` hook 已移除；询价刷新统一走 `swap-refresh` / mode direct aggregate3 runtime，不再保留历史轮询兼容入口。
 - RouteFi `protocolType = 2` 统一展示为 `Pancake Infinity CL`，`protocolType = 5` 统一展示为 `Native Bridge` 且不加载额外 DEX 图标；旧 `PancakeSwap V4` / `pancakev4` 资源命名不再作为活跃代码路径保留。

@@ -63,7 +63,7 @@
 | `selection-orchestrator` | direct `executeAggregateReadPlan()` | 首屏稳定后的 delayed idle、token/account/chain 变化 | 可选 Handler `detectTokenPoolTypes(address[])`、余额 `balanceOf/getEthBalance`、缺失 metadata `name/symbol/decimals`；`native-wrap` 跳过 detect；selection 永不包含 allowance |
 | `selection-orchestrator:detect-retry` | direct `executeAggregateReadPlan()` | selection 中 Handler detect item 失败后 | 只重试 Handler `detectTokenPoolTypes(address[])`，最多 3 次；不重复余额/metadata |
 | `routefi:init` | direct `executeAggregateReadPlan()` | selection 确认为 RouteFi 后 | `routefi.seedQuote` + 非常用/非排除 token 的 `handler.taxExpectedOut.*`；不读 allowance |
-| `routefi:amount-refresh` | direct `executeAggregateReadPlan()` | 有金额、debounce 到期、RouteFi mode、swap-refresh tick | `handler.price` + `routefi.quote`；该路径不再并发单独 `refreshPrices()` |
+| `routefi:amount-refresh:quote` / `routefi:amount-refresh:price` | 两个独立 direct aggregate read plan | 有金额、debounce 到期、RouteFi mode、swap-refresh tick；等待授权、授权 pending、等待兑换期间继续 | `routefi.quote` 与 `handler.price` 各自 single-item `aggregate3`；HTTP RPC 支持时通过 JSON-RPC Batch 并发发送，否则 `Promise.allSettled` |
 | `fourmeme:init` | direct `executeAggregateReadPlan()` | selection 确认为 FourMeme 后 | `_tokenInfos(mainToken)` + 可选 ERC20 `allowance(owner, fourMemeContract)`；init 结果用于募集币校正和 allowance cache 写入 |
 | `fourmeme:amount-refresh` | direct `executeAggregateReadPlan()` | FourMeme init 完成且有金额，swap-refresh tick | `_tokenInfos(mainToken)` + `tryBuy` / `trySell`；sell exactOut 只读 `_tokenInfos`，本地按 `lastPrice` 反推，`lastPrice <= 0` 按 0 |
 | `flap:init` | direct `executeAggregateReadPlan()` | selection 确认为 Flap 后 | `getTokenV7(mainToken)` + 可选 ERC20 `allowance(owner, flapContract)`；缓存 `quoteTokenAddress` |

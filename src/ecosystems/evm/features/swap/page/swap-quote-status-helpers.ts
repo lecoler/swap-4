@@ -12,6 +12,15 @@ export function toSourceQuoteSide(side: 'EXACT_INPUT' | 'EXACT_OUTPUT'): SourceQ
   return side === 'EXACT_INPUT' ? 'exactIn' : 'exactOut';
 }
 
+export function shouldPauseQuotePolling(status: SwapStatus): boolean {
+  return (
+    status === 'finalLoading' ||
+    status === 'approving' ||
+    status === 'batchSubmitting' ||
+    status === 'swapSubmitting'
+  );
+}
+
 function normalizeInternalProgressPercent(value: number | undefined): number | undefined {
   if (value === undefined || !Number.isFinite(value)) return undefined;
   // 内盘来源可能返回 0-1 比例或 0-100 百分比；业务判断先统一成百分比。

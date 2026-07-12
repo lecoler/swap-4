@@ -135,6 +135,7 @@ RouteFi 普通交易使用以下专用门禁，不改变 native-wrap、FourMeme�
 6. 开启“节省 Gas”且 fresh capability 为 `supported/ready` 时，RouteFi 使用 EIP-5792 原子 `[approve, swap]`。批量 calls 不注入设置弹层 gas 档位或 120% gasLimit，由钱包管理整批 gas。
 7. approve hash 或 batch id 返回后立即用同一 tracking id 写入全局通知和交易历史。RPC/transport 错误保持 `submitted/pending`；只有明确 receipt/status 终态才更新为 success/failed。
 8. pending approve/batch 按 `chainId + wallet` 持久化，页面恢复后独立于当前 quote/token 继续轮询；24 小时后停止轮询并删除 tracking entry，但未知终态历史仍保持 submitted。
+9. `approveReady`、`approvalPending`、`readyToSwap` 只表示等待用户或等待授权终态，不属于 quote 提交锁；有效金额仍按 1500ms 刷新 RouteFi quote 与 Handler 当前价。只有 final quote 构造、授权发送、batch 发送和 swap 发送期间暂停 quote，且授权 tracking 不受 quote 更新干扰。
 9. `wallet_getCallsStatus` 只有 `status=200 + atomic=true + 非空 receipts 全部 status=0x1` 才算成功；`400/500/600`、非原子或任一 reverted receipt 都算失败。
 10. RouteFi 使用同步 in-flight 锁；币对、账户或报价 key 变化后，旧 calldata 不得发送。
 

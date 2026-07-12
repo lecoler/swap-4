@@ -51,7 +51,11 @@ import { buildSwapAsyncContext } from './swap-async-context';
 import { sameTokenAddress } from './swap-address-helpers';
 import { buildInternalModeInitKey } from './swap-internal-mode-helpers';
 import { nativeWrapSubmitText } from './swap-native-wrap-helpers';
-import { getRouteFiRouteFromQuoteResult, toSourceQuoteSide } from './swap-quote-status-helpers';
+import {
+  getRouteFiRouteFromQuoteResult,
+  shouldPauseQuotePolling,
+  toSourceQuoteSide,
+} from './swap-quote-status-helpers';
 import {
   buildKnownHandlerPoolKinds,
   isPricePoolKindsReadyForSwap,
@@ -291,14 +295,7 @@ export function SwapPage(props: SwapPageProps) {
     tokenOut,
     wallet?.account,
   ]);
-  const quotePollingSubmitting =
-    status === 'finalLoading' ||
-    status === 'approveReady' ||
-    status === 'approving' ||
-    status === 'approvalPending' ||
-    status === 'readyToSwap' ||
-    status === 'batchSubmitting' ||
-    status === 'swapSubmitting';
+  const quotePollingSubmitting = shouldPauseQuotePolling(status);
   const readinessPrecheckKey = useMemo(() => {
     if (!wallet || !tokenIn || !tokenOut || !quoteResult || quoteResult.sourceId === 'native-wrap') return '';
     if (!isPreviewFresh || batchSettings.gasSavingEnabled || status !== 'previewReady') return '';
