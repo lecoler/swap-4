@@ -194,6 +194,22 @@ const taxedToken: Token = {
   decimals: 18,
 };
 
+const tokenA: Token = {
+  chainId: 56,
+  address: '0x1111111111111111111111111111111111111112',
+  symbol: 'AAA',
+  name: 'Token AAA',
+  decimals: 18,
+};
+
+const tokenB: Token = {
+  chainId: 56,
+  address: '0x2222222222222222222222222222222222222223',
+  symbol: 'BBB',
+  name: 'Token BBB',
+  decimals: 18,
+};
+
 const wallet = {
   walletId: 'metamask' as const,
   account: '0x1111111111111111111111111111111111111111' as const,
@@ -229,7 +245,7 @@ function unitsToMockDecimal(value: bigint, decimals: number): string {
 
 function findMockToken(address: string): Token {
   const lower = address.toLowerCase();
-  return [bnb, usdt, wbnb, usdc, taxedToken].find((token) => token.address.toLowerCase() === lower) ?? {
+  return [bnb, usdt, wbnb, usdc, taxedToken, tokenA, tokenB].find((token) => token.address.toLowerCase() === lower) ?? {
     chainId: 56,
     address: lower as `0x${string}`,
     symbol: 'MOCK',
@@ -1174,6 +1190,48 @@ describe('SwapPage quote timing', () => {
     const tokenButtons = document.querySelectorAll('.amount-box .token-button');
     expect(tokenButtons[0].getAttribute('aria-label')).toBe('USDT');
     expect(tokenButtons[1].getAttribute('aria-label')).toBe('BNB');
+  });
+
+  it('keeps a newly selected pay token and replaces a non-common receive token with BNB', async () => {
+    saveCustomToken(tokenA);
+    saveCustomToken(tokenB);
+    storeTokenSelection(56, bnb, tokenA);
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).not.toBe('');
+
+    fireEvent.click(screen.getByRole('button', { name: 'BNB' }));
+    const dialog = await screen.findByRole('dialog', { name: '选择支付代币' });
+    fireEvent.click(within(dialog).getAllByRole('button', { name: /BBB/ })[0]);
+    await flushEffects();
+
+    const tokenButtons = document.querySelectorAll('.amount-box .token-button');
+    expect(tokenButtons[0].getAttribute('aria-label')).toBe('BBB');
+    expect(tokenButtons[1].getAttribute('aria-label')).toBe('BNB');
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('');
+  });
+
+  it('keeps a newly selected receive token and replaces a non-common pay token with BNB', async () => {
+    saveCustomToken(tokenA);
+    saveCustomToken(tokenB);
+    storeTokenSelection(56, tokenA, usdt);
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.click(screen.getByRole('button', { name: 'USDT' }));
+    const dialog = await screen.findByRole('dialog', { name: '选择接收代币' });
+    fireEvent.click(within(dialog).getAllByRole('button', { name: /BBB/ })[0]);
+    await flushEffects();
+
+    const tokenButtons = document.querySelectorAll('.amount-box .token-button');
+    expect(tokenButtons[0].getAttribute('aria-label')).toBe('BNB');
+    expect(tokenButtons[1].getAttribute('aria-label')).toBe('BBB');
   });
 
   it('does not overwrite a manual token choice after the token list settles', async () => {

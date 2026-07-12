@@ -3,7 +3,6 @@ import type { Token } from '../../../domains/routefi/types';
 import { getCommonTokens, resolveDefaultTokenPair } from '../../../domains/tokens/common-tokens';
 import { getCustomTokens } from '../../../domains/tokens/custom-tokens';
 import { buildTokenRegistry } from '../../../domains/tokens/token-registry';
-import type { EditedSide } from '../core/quote-mode';
 import { sameTokenAddress } from './swap-address-helpers';
 
 export function fallbackTokens(chainId: number): Token[] {
@@ -45,13 +44,4 @@ export function initialTokenList(chainId: number): Token[] {
 export function refreshTokenFromList(token: Token | undefined, tokens: Token[]): Token | undefined {
   if (!token) return undefined;
   return tokens.find((item) => sameTokenAddress(item.address, token.address)) ?? token;
-}
-
-export function resolveDefaultOppositeToken(chainId: number, side: EditedSide, selectedToken: Token, tokens: Token[]): Token | undefined {
-  const defaults = resolveDefaultTokenPair(chainId, tokens.length ? tokens : fallbackTokens(chainId));
-  const preferred = side === 'pay' ? defaults.tokenOut : defaults.tokenIn;
-  const fallback = side === 'pay' ? defaults.tokenIn : defaults.tokenOut;
-  if (preferred && !sameTokenAddress(preferred.address, selectedToken.address)) return preferred;
-  if (fallback && !sameTokenAddress(fallback.address, selectedToken.address)) return fallback;
-  return undefined;
 }

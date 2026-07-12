@@ -19,6 +19,7 @@ import {
 } from '../quote/quote-estimate';
 import { buildPreviewRequest } from '../quote/quote-mapping';
 import { inferRouteFiQuoteFeeMode, quoteSideFromEditedSide, type EditedSide } from '../core/quote-mode';
+import { applySwapTokenPairSelection } from '../core/swap-token-pair-policy';
 import { resolveStoredTokenSelection, storeTokenSelection } from '../core/token-selection';
 import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../../../../shared/settings/slippage';
 import type { SwapStatus } from '../tx/swap-machine';
@@ -28,7 +29,6 @@ import {
   removeCustomToken,
   saveCustomToken,
 } from '../../../domains/tokens/custom-tokens';
-import { applyTokenPairSelection } from '../../../domains/tokens/token-pair-selection';
 import { buildTokenRegistry } from '../../../domains/tokens/token-registry';
 import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
@@ -44,6 +44,7 @@ import { getCachedPrices } from '../../../domains/market/price-cache';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import { QUOTE_DEBOUNCE_MS } from './swap-page-constants';
 import { buildSwapAsyncContext } from './swap-async-context';
+import { sameTokenAddress } from './swap-address-helpers';
 import { buildInternalModeInitKey } from './swap-internal-mode-helpers';
 import { nativeWrapSubmitText } from './swap-native-wrap-helpers';
 import { getRouteFiRouteFromQuoteResult, toSourceQuoteSide } from './swap-quote-status-helpers';
@@ -64,7 +65,6 @@ import {
   fallbackTokens,
   initialTokenList,
   refreshTokenFromList,
-  resolveDefaultOppositeToken,
 } from './swap-selection-helpers';
 import { useTokenRisk } from './use-token-risk';
 import { usePostTxRefresh } from './use-post-tx-refresh';
@@ -759,31 +759,24 @@ export function SwapPage(props: SwapPageProps) {
   const selectToken = (token: Token) => {
     const side = selectorSide;
     tokenSelectionTouchedRef.current = true;
-    const wasInternalMode = Boolean(internalModeKind || quoteResult?.internalDetails);
     resetQuoteAfterTokenChange();
-    if (wasInternalMode) {
-      const oppositeToken = resolveDefaultOppositeToken(chainId, side ?? 'pay', token, tokens);
-      setPayAmount('');
-      setReceiveAmount('');
-      setEditedSide('pay');
-      if (side === 'pay') {
-        setTokenIn(token);
-        if (oppositeToken) setTokenOut(oppositeToken);
-      }
-      if (side === 'receive') {
-        if (oppositeToken) setTokenIn(oppositeToken);
-        setTokenOut(token);
-      }
-    } else {
-      if (side === 'pay') {
-        const nextPair = applyTokenPairSelection({ first: tokenIn, second: tokenOut }, 'first', token);
-        setTokenIn(nextPair.first);
-        setTokenOut(nextPair.second);
-      }
-      if (side === 'receive') {
-        const nextPair = applyTokenPairSelection({ first: tokenIn, second: tokenOut }, 'second', token);
-        setTokenIn(nextPair.first);
-        setTokenOut(nextPair.second);
+    if (side) {
+      const nextPair = applySwapTokenPairSelection({
+        chainId,
+        current: { first: tokenIn, second: tokenOut },
+        side: side === 'pay' ? 'first' : 'second',
+        selectedToken: token,
+        availableTokens: tokens,
+      });
+      const bothSidesChanged =
+        !sameTokenAddress(tokenIn?.address, nextPair.first?.address) &&
+        !sameTokenAddress(tokenOut?.address, nextPair.second?.address);
+      setTokenIn(nextPair.first);
+      setTokenOut(nextPair.second);
+      if (nextPair.autoReplacedOpposite || bothSidesChanged) {
+        setPayAmount('');
+        setReceiveAmount('');
+        setEditedSide('pay');
       }
     }
     setSelectorSide(null);
