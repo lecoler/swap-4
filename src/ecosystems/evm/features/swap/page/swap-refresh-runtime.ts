@@ -1,5 +1,6 @@
 import type { Dispatch, StateUpdater } from 'preact/hooks';
 import { friendlyError } from '../../../domains/routefi/errors';
+import { getRouteFiOnchainErrorCode } from '../../../domains/routefi/onchain/errors';
 import type { RouteFiOnchainQuoteResult } from '../../../domains/routefi/onchain/types';
 import type { FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
 import { HandlerTokenPriceClient } from '../../../domains/handler/handler-token-price-client';
@@ -188,6 +189,23 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
 
     const resetUnavailableQuote = (quoteError: unknown, requestKey: string) => {
       if (input.latestSwapStatusRef.current !== 'previewLoading' && input.previewKey === requestKey) return;
+      if (__DEV_EVENT_LOG__ && getRouteFiOnchainErrorCode(quoteError) === 'TOKEN_TO_TOKEN_NOT_ALLOWED') {
+        logDevEvent(
+          'quote',
+          'routefi:TOKEN_TO_TOKEN_NOT_ALLOWED',
+          () => ({
+            code: 'TOKEN_TO_TOKEN_NOT_ALLOWED',
+            chainId: input.chainId,
+            quoteSide: input.pollingQuoteContext?.quoteSide,
+            tokenIn: input.pollingQuoteContext?.inputToken.address ?? input.tokenIn?.address,
+            tokenOut: input.pollingQuoteContext?.outputToken.address ?? input.tokenOut?.address,
+            requestKey,
+            message: quoteError instanceof Error ? quoteError.message : String(quoteError),
+            error: quoteError,
+          }),
+          'error',
+        );
+      }
       const message = friendlyError(quoteError);
       input.setStatus('quoteUnavailable');
       input.setQuoteBlockingMessage(message);

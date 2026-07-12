@@ -761,6 +761,32 @@ describe('SwapPage quote timing', () => {
     expect(submitSwapTx).not.toHaveBeenCalled();
   });
 
+  it('prints TOKEN_TO_TOKEN_NOT_ALLOWED contract quote failures through the error logger', async () => {
+    const contractError = new Error(
+      'Execution reverted with reason: TOKEN_TO_TOKEN_NOT_ALLOWED',
+    );
+    vi.mocked(requestQuoteFromRegistry).mockRejectedValue(contractError);
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+
+    expect(errorLog).toHaveBeenCalledWith(
+      '[w-debug:quote]',
+      'routefi:TOKEN_TO_TOKEN_NOT_ALLOWED',
+      expect.objectContaining({
+        code: 'TOKEN_TO_TOKEN_NOT_ALLOWED',
+        chainId: 56,
+        tokenIn: ZERO_ADDRESS,
+        tokenOut: usdt.address,
+        error: contractError,
+      }),
+    );
+  });
+
   it('disables the main swap button while waiting for the first quote preview', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);

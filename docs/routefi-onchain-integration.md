@@ -173,6 +173,8 @@ Handler 测税固定使用普通路线：买入参数 `feeMode=0`，卖出参数
 | `EXPIRED` | deadline 已过 | 重新发起交易 |
 | `UNSUPPORTED_EXACT_OUTPUT_PROTOCOL` | 某些 V4/Infinity 路由不支持 exact output | 建议用户切回 exact input |
 
+开发环境捕获到合约返回 `TOKEN_TO_TOKEN_NOT_ALLOWED` 时，统一通过 `logDevEvent('quote', 'routefi:TOKEN_TO_TOKEN_NOT_ALLOWED', payload, 'error')` 输出红色 error 日志。payload 保留 chainId、quoteSide、tokenIn、tokenOut、requestKey、完整 message 和原始 Error 对象，方便展开查看 viem/Multicall 回滚细节；该调用受编译期 `__DEV_EVENT_LOG__` 保护，生产构建必须由 `check:prod-logs` 确认已剔除。
+
 普通兑换的询价预估未返回前，若另一侧预估值为空或 0，主交易按钮应禁用并显示“正在寻找最优交易路径”；若已有非 0 本地估算值，则保留正常提交流程，等待链上 quote 刷新后再更新最终可执行报价。询价错误会阻断交易时，前端应把短错误文案展示到禁用的主交易按钮上，例如“暂无可用流动性。”；按钮下方 `ErrorBanner` 不再重复展示同一条询价错误。提交阶段错误、钱包拒签、授权失败和链上 revert 仍保留在按钮下方错误区域或全局交易提示中。
 
 ## 最短接入顺序
