@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { NAV_ROUTES, type AppRoute } from '../../app/routes';
+import { routeFromLocation } from '../../app/router';
 import { getSelectableNetworks, SOLANA_CHAIN_ICON_SRC, type SelectableNetwork } from '../../config/networks';
 import { t, type Locale, getStoredLocale, setLocale } from '../../shared/i18n';
 import { loadLocaleMessages, requestLocaleLoadIdleCallback } from '../../shared/i18n/locale-loader';
@@ -28,7 +29,7 @@ import {
   type SolanaHistoryType,
   type SolanaTradeRecord,
 } from './domains/trade-history';
-import { SOLANA_EXPLORER_ICON_SRC } from './domains/config';
+import { SOLANA_CHAIN_ID, SOLANA_EXPLORER_ICON_SRC } from './domains/config';
 import { SolanaSwapPage } from './pages/SolanaSwapPage';
 import './solana.css';
 
@@ -36,7 +37,7 @@ interface SolanaShellProps {
   onSelectNetwork?: (network: SelectableNetwork) => void;
 }
 
-const SOLANA_NAV_ROUTES = [NAV_ROUTES[0]];
+const SOLANA_NAV_ROUTES = NAV_ROUTES.filter((route) => route.id === 'swap' || route.id === 'transactions');
 const SOLANA_LOCALE_MODULES = ['app', 'solana'] as const;
 const loadNetworkSelectionDialog = () =>
   import('../../shared/components/NetworkSelectionDialog').then((module) => module.NetworkSelectionDialog);
@@ -46,6 +47,13 @@ const loadWalletDetailsDialogView = () =>
 const loadTradeHistoryDialogView = () =>
   import('../../shared/components/TradeHistoryDialogView').then((module) => module.TradeHistoryDialogView);
 const loadTxToastView = () => import('../../shared/components/TxToastView').then((module) => module.TxToastView);
+const loadTransactionRecordsPage = () =>
+  import('../../shared/pages/TransactionRecordsPage').then((module) => module.TransactionRecordsPage);
+
+function solanaRouteFromLocation(pathname: string): AppRoute {
+  const route = routeFromLocation(pathname);
+  return SOLANA_NAV_ROUTES.find((item) => item.id === route.id) ?? SOLANA_NAV_ROUTES[0]!;
+}
 
 const SOLANA_WALLET_CATALOG: Array<Pick<SolanaWalletProviderInfo, 'id' | 'label'> & { descriptionKey: string; iconSrc: string }> = [
   {
@@ -125,7 +133,7 @@ function solanaWalletIconSrc(id: SolanaWalletProviderInfo['id']): string {
 }
 
 export function SolanaShell(props: SolanaShellProps) {
-  const [activeRoute, setActiveRoute] = useState<AppRoute>(NAV_ROUTES[0]);
+  const [activeRoute, setActiveRoute] = useState<AppRoute>(() => solanaRouteFromLocation(window.location.pathname));
   const [locale, setLocaleState] = useState<Locale>(() => getStoredLocale());
   const [, setLocaleRevision] = useState(0);
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredTheme());
@@ -144,10 +152,23 @@ export function SolanaShell(props: SolanaShellProps) {
   const WalletDetailsDialogView = useLazyComponent(walletDetailsOpen, loadWalletDetailsDialogView);
   const TradeHistoryDialogView = useLazyComponent(historyOpen, loadTradeHistoryDialogView);
   const TxToastView = useLazyComponent(txNotifications.length > 0, loadTxToastView);
+  const TransactionRecordsPage = useLazyComponent(activeRoute.id === 'transactions', loadTransactionRecordsPage);
 
   useEffect(() => {
     applyTheme(themeMode);
   }, [themeMode]);
+
+  useEffect(() => {
+    const syncRoute = () => setActiveRoute(solanaRouteFromLocation(window.location.pathname));
+    window.addEventListener('popstate', syncRoute);
+    syncRoute();
+    return () => window.removeEventListener('popstate', syncRoute);
+  }, []);
+
+  const navigateRoute = (route: AppRoute) => {
+    window.history.pushState(null, '', route.path);
+    setActiveRoute(route);
+  };
 
   useEffect(() => {
     if (locale === 'en-US') return undefined;
@@ -376,21 +397,25 @@ export function SolanaShell(props: SolanaShellProps) {
           connected: Boolean(wallet),
         }}
         locale={locale}
-        onNavigate={setActiveRoute}
+        onNavigate={navigateRoute}
         onOpenNetwork={() => setNetworkOpen(true)}
         onConnect={openWallet}
         onLocaleChange={changeLocale}
       />
-      <SolanaSwapPage
-        walletAddress={wallet?.address}
-        provider={wallet?.provider}
-        connection={connection}
-        themeMode={themeMode}
-        onThemeChange={changeTheme}
-        onConnectWallet={openWallet}
-        onOpenHistory={() => setHistoryOpen(true)}
-        onTransaction={recordTransaction}
-      />
+      {activeRoute.id === 'transactions' ? (
+        TransactionRecordsPage ? <TransactionRecordsPage chainId={SOLANA_CHAIN_ID} /> : <section class="route-loading">{t('Loading')}</section>
+      ) : (
+        <SolanaSwapPage
+          walletAddress={wallet?.address}
+          provider={wallet?.provider}
+          connection={connection}
+          themeMode={themeMode}
+          onThemeChange={changeTheme}
+          onConnectWallet={openWallet}
+          onOpenHistory={() => setHistoryOpen(true)}
+          onTransaction={recordTransaction}
+        />
+      )}
       {NetworkSelectionDialog ? (
         <NetworkSelectionDialog
           open={networkOpen}

@@ -5,6 +5,7 @@ import { t, type Locale } from '../i18n';
 import { LOCALE_OPTIONS } from '../i18n/locale-options';
 import { BRAND_LOGO_SRC, BRAND_NAME } from '../brand';
 import { SelectControl } from './SelectControl';
+import { RouteNavContent } from './RouteNavContent';
 
 export interface AppHeaderWalletView {
   label: string;
@@ -67,7 +68,7 @@ export function AppHeaderView(props: AppHeaderViewProps) {
               props.onNavigate(route);
             }}
           >
-            {t(route.labelKey)}
+            <RouteNavContent route={route} />
           </a>
         ))}
       </nav>
@@ -139,7 +140,7 @@ export function AppHeaderView(props: AppHeaderViewProps) {
                 navigateMobileRoute(route);
               }}
             >
-              {t(route.labelKey)}
+              <RouteNavContent route={route} />
             </a>
           ))}
         </nav>

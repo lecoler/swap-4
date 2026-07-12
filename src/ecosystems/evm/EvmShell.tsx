@@ -18,6 +18,8 @@ import type { SelectableNetwork } from '../../config/networks';
 
 const loadSwapPage = () => import('./pages/swap/SwapPage').then((module) => module.SwapPage);
 const loadLiquidityPage = () => import('./pages/liquidity/LiquidityPage').then((module) => module.LiquidityPage);
+const loadTransactionRecordsPage = () =>
+  import('../../shared/pages/TransactionRecordsPage').then((module) => module.TransactionRecordsPage);
 const loadNetworkDialog = () => import('./components/NetworkDialog').then((module) => module.NetworkDialog);
 const loadWalletDialog = () => import('./components/WalletDialog').then((module) => module.WalletDialog);
 const loadWalletDetailsDialog = () =>
@@ -68,6 +70,7 @@ export function EvmShell(props: EvmShellProps) {
   const TradeHistoryDialog = useLazyComponent(historyOpen, loadTradeHistoryDialog);
   const SwapPage = useLazyComponent(activeRoute.id === 'swap', loadSwapPage);
   const LiquidityPage = useLazyComponent(activeRoute.id === 'liquidity', loadLiquidityPage);
+  const TransactionRecordsPage = useLazyComponent(activeRoute.id === 'transactions', loadTransactionRecordsPage);
   const TxToast = useLazyComponent(txNotifications.length > 0, loadTxToast);
 
   useEffect(() => {
@@ -332,6 +335,13 @@ export function EvmShell(props: EvmShellProps) {
           onThemeChange={changeTheme}
           onChainActionRecorded={recordTrade}
         />
+      ) : (
+        <section class="route-loading">{t('Loading')}</section>
+      );
+    }
+    if (activeRoute.id === 'transactions') {
+      return TransactionRecordsPage ? (
+        <TransactionRecordsPage chainId={chainId} />
       ) : (
         <section class="route-loading">{t('Loading')}</section>
       );

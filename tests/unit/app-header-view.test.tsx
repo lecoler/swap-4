@@ -27,6 +27,9 @@ describe('AppHeaderView', () => {
     const { container } = render(<AppHeaderView {...baseProps} />);
 
     expect(container.querySelector('a[href="/liquidity"]')).toBeTruthy();
+    expect(container.querySelector('a[href="/transactions"]')).toBeTruthy();
+    expect(container.querySelector('a[href="/swap"] .route-nav-icon-swap')).toBeTruthy();
+    expect(container.querySelector('a[href="/transactions"] .route-nav-icon-transactions')).toBeTruthy();
   });
 
   it('uses the provided first route as the brand target', () => {

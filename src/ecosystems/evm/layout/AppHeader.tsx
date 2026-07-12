@@ -6,6 +6,7 @@ import { routeHref } from '../../../app/router';
 import { t, type Locale } from '../../../shared/i18n';
 import { LOCALE_OPTIONS } from '../../../shared/i18n/locale-options';
 import { SelectControl } from '../../../shared/components/SelectControl';
+import { RouteNavContent } from '../../../shared/components/RouteNavContent';
 import { BRAND_LOGO_SRC, BRAND_NAME } from '../../../shared/brand';
 import { compactWalletAddress } from '../domains/tokens/address-format';
 import type { WalletState, WalletTarget } from '../domains/wallet/wallet-types';
@@ -62,7 +63,7 @@ export function AppHeader(props: AppHeaderProps) {
               props.onNavigate(route);
             }}
           >
-            {t(route.labelKey)}
+            <RouteNavContent route={route} />
           </a>
         ))}
       </nav>
@@ -134,7 +135,7 @@ export function AppHeader(props: AppHeaderProps) {
                 navigateMobileRoute(route);
               }}
             >
-              {t(route.labelKey)}
+              <RouteNavContent route={route} />
             </a>
           ))}
         </nav>

@@ -70,6 +70,18 @@ describe('AppShell network selection', () => {
     expect(screen.queryByRole('button', { name: /BASE/ })).toBeNull();
   });
 
+  it('renders the shared transaction records placeholder with the EVM chain id', async () => {
+    window.history.replaceState(null, '', '/transactions');
+    const request = vi.fn(async ({ method }) => method === 'eth_chainId' ? '0x38' : null) as Eip1193Provider['request'];
+    installEthereumProvider(request, { chainId: '0x38' });
+
+    render(<AppShell />);
+
+    const page = await screen.findByRole('region', { name: /Transaction records/ });
+    expect(page.getAttribute('data-chain-id')).toBe('56');
+    expect(screen.getByText('Transaction records are coming soon.')).toBeTruthy();
+  });
+
   it('can switch from the EVM network selector to the Solana swap route', async () => {
     const request = vi.fn(async ({ method }) => {
       if (method === 'eth_chainId') return '0x38';

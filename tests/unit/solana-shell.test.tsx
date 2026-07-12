@@ -8,6 +8,7 @@ const publicKey = { toBase58: () => '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgZG
 describe('SolanaShell', () => {
   beforeEach(() => {
     localStorage.clear();
+    window.history.replaceState(null, '', '/swap');
     Object.defineProperty(window, 'solana', {
       configurable: true,
       value: {
@@ -33,6 +34,18 @@ describe('SolanaShell', () => {
     expect(screen.getByRole('button', { name: '连接钱包' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: /Swap tokens|兑换/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: '选择网络' })).toBeTruthy();
+  });
+
+  it('navigates to the shared transaction records placeholder with Solana chain id', async () => {
+    render(<SolanaShell />);
+
+    const link = screen.getByRole('link', { name: 'Transaction records' });
+    fireEvent.click(link);
+
+    const page = await screen.findByRole('region', { name: 'Transaction records' });
+    expect(window.location.pathname).toBe('/transactions');
+    expect(page.getAttribute('data-chain-id')).toBe('-1');
+    expect(screen.queryByRole('link', { name: /Liquidity|流动性/ })).toBeNull();
   });
 
   it('connects an injected Solana wallet and opens parity wallet details', async () => {
