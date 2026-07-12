@@ -31,7 +31,7 @@
 ```
 
 - `/manifest.json`：唯一稳定地址，统一索引所有资源。
-- `/data/**`：内容寻址 JSON 和图片；文件名包含最终文件字节的 SHA-256。
+- `/data/**`：本项目受控 Bucket/CDN 中的内容寻址 JSON 和图片；文件名包含最终文件字节的 SHA-256。
 - 内容寻址对象一经发布不得原地修改；JSON 或图片内容变化时都必须生成新 hash 和新 key。
 
 增加新链只需在 `resources.tokenLists` 中增加 chain entry。增加新资源类型时，在 `resources` 中增加独立 namespace 和内容寻址 JSON，不需要再增加一层 Manifest。
@@ -88,8 +88,8 @@
 | 字段 | 必填 | 类型 | 规则 |
 | --- | --- | --- | --- |
 | `schemaVersion` | 是 | number | 主 Manifest v1 固定为整数 `1` |
-| `revision` | 是 | string | 长度 `1..40`，标识主 Manifest 本次发布版本 |
-| `updatedAt` | 是 | string | UTC ISO-8601 时间，例如 `2026-07-12T00:00:00Z` |
+| `revision` | 是 | string | 长度 `1..40`，每次成功发布必须生成与当前值不同的唯一发布标识；推荐 UTC 时间加序号或发布流水号 |
+| `updatedAt` | 是 | string | UTC RFC 3339 时间，v1 固定使用秒精度 `YYYY-MM-DDTHH:mm:ssZ`，例如 `2026-07-12T00:00:00Z` |
 | `resources` | 是 | object | 所有静态 JSON 资源的索引 |
 | `resources.tokenLists` | 是 | object | chain id 到代币列表 entry 的映射 |
 | `resources.tokenRankings` | 是 | object | chain id 到分链代币榜单 entry 的映射 |
@@ -117,7 +117,7 @@ resources.banners.url                 = /data/banners/<hash>.json
 
 - BNB Smart Chain 固定使用 manifest key `"56"`，payload 中使用数字 `56`。
 - Solana 固定使用 manifest key `"-1"`，payload 中使用数字 `-1`。
-- 后续 EVM 链使用对应十进制正整数 chain id 字符串作为 key。
+- 后续 EVM 链使用对应十进制正整数 chain id 字符串作为 key；payload 中的 number 必须是 `1..9007199254740991` 范围内的安全整数。
 - 新链增加 `resources.tokenLists.<chainId>`；需要榜单时再增加同 chain id 的 `resources.tokenRankings.<chainId>`。
 - 当前两个链加后续 5 个链最多产生 7 个 token list entry 和 7 个 token ranking entry，主 Manifest 仍应保持在很小的体积内。
 - `resources.banners` 始终只有一个全局 entry，不按链拆分。
@@ -187,7 +187,7 @@ Solana 的 `address` 保存 SPL Token mint。示例地址和图片地址只用�
 | `schemaVersion` | 是 | number | token list v1 固定为整数 `1` |
 | `chainId` | 是 | number | 必须与主 Manifest key 及文件名一致 |
 | `version` | 是 | string | 必须与主 Manifest 对应 entry 的 `version` 一致 |
-| `updatedAt` | 是 | string | UTC ISO-8601 时间 |
+| `updatedAt` | 是 | string | UTC RFC 3339 时间，v1 固定使用秒精度 `YYYY-MM-DDTHH:mm:ssZ` |
 | `tokens` | 是 | array | 当前链的完整、有序快照，最多 5000 条 |
 
 `tokens` 不是分页、增量或删除补丁。新增、修改或下架代币时，应重新生成该链完整快照。合法的 `tokens: []` 表示清空该链当前发布列表。
@@ -266,7 +266,7 @@ Solana mint 必须是 Base58 字符串，解码后恰好为 32 bytes，并按原
 | `schemaVersion` | 是 | number | token ranking v1 固定为整数 `1` |
 | `chainId` | 是 | number | 必须与主 Manifest key 及文件名中的 chain id 一致 |
 | `version` | 是 | string | 必须与 `resources.tokenRankings.<chainId>.version` 一致 |
-| `updatedAt` | 是 | string | UTC ISO-8601 时间 |
+| `updatedAt` | 是 | string | UTC RFC 3339 时间，v1 固定使用秒精度 `YYYY-MM-DDTHH:mm:ssZ` |
 | `items` | 是 | array | 按榜单顺序排列，最多 1000 条 |
 | `items[].address` | 是 | string | 按当前链的地址规则校验，并存在于该链当前代币列表 |
 | `items[].logoUrl` | 是 | string | 代币头像路径；最终文件名必须是实际图片字节的 `<sha256>.<ext>` |
@@ -347,14 +347,14 @@ Banner 列表由所有链共用，数组顺序就是展示顺序。合法的 `ba
 | --- | --- | --- | --- |
 | `schemaVersion` | 是 | number | banners v1 固定为整数 `1` |
 | `version` | 是 | string | 必须与 `resources.banners.version` 一致 |
-| `updatedAt` | 是 | string | UTC ISO-8601 时间 |
+| `updatedAt` | 是 | string | UTC RFC 3339 时间，v1 固定使用秒精度 `YYYY-MM-DDTHH:mm:ssZ` |
 | `banners` | 是 | array | 所有链共用的完整、有序快照，最多 100 条 |
 | `banners[].imageUrl` | 是 | string | Banner 图片路径；最终文件名必须是实际图片字节的 `<sha256>.<ext>`，尺寸须符合 6.3 节 |
 | `banners[].visible` | 是 | boolean | `true` 表示显示，`false` 表示保留数据但不显示 |
 | `banners[].linkUrl` | 否 | string | 点击跳转地址；允许 HTTPS URL 或以 `/` 开头的站内路径 |
-| `banners[].expiresAt` | 否 | string | UTC ISO-8601 过期时间，例如 `2026-08-01T00:00:00Z` |
+| `banners[].expiresAt` | 否 | string | UTC RFC 3339 过期时间，v1 固定使用秒精度 `YYYY-MM-DDTHH:mm:ssZ`，例如 `2026-08-01T00:00:00Z` |
 
-`imageUrl` 和 `linkUrl` 不得使用 `http://`、`javascript:`、`data:`、协议相对地址或路径穿越内容。没有跳转行为时应省略 `linkUrl`，不要传空字符串。
+`imageUrl` 必须是第 7.2 节定义的受控根路径。`linkUrl` 不得使用 `http://`、`javascript:`、`data:`、协议相对地址、userinfo 或路径穿越内容。没有跳转行为时应省略 `linkUrl`，不要传空字符串或 `null`。
 
 ### 6.3 图片尺寸与比例
 
@@ -434,7 +434,8 @@ X-Content-Type-Options: nosniff
 
 - 文件名主体必须是 64 字符小写十六进制 SHA-256，并与实际图片完整字节重新计算的结果一致。
 - 允许的扩展名为 `.png`、`.jpg`、`.jpeg`、`.webp`、`.avif`；扩展名只表示媒体格式，不参与 hash 计算。
-- `logoUrl` 或 `imageUrl` 可以使用 HTTPS URL 或以 `/` 开头的资源路径，但 URL 最后一段文件名必须符合 `<sha256>.<ext>`。
+- `logoUrl` 和 `imageUrl` 必须使用本项目受控 Bucket/CDN 中以 `/` 开头的资源路径，不接受第三方绝对 URL。调用方按环境访问入口解析该路径。
+- 外部来源图片必须先由发布脚本下载到受控环境，校验文件格式、大小和安全性，再按最终字节 hash 重命名并上传到本项目 Bucket；JSON 只能引用重新发布后的受控路径。
 - 禁止继续使用 `logo.png`、`campaign-a.png`、合约地址文件名、时间戳文件名或 query 参数作为缓存更新方案。
 - 图片任何一个字节发生变化，都必须生成新文件名；禁止覆盖旧 hash 文件。
 - 相同图片字节应复用相同 hash 文件，不要重复上传不同文件名。
@@ -466,6 +467,8 @@ X-Content-Type-Options: nosniff
 - token 合约或 mint 确实存在，symbol、name、decimals 来自可信来源；
 - 文件数量、记录数量和原始字节大小未超过限制；
 - 内容文件的最终 SHA-256 与文件名和主 Manifest 完全一致。
+
+以上校验必须针对“当前 Manifest + 本次目标 entry”合并形成的完整候选 Manifest 执行，不能只校验本次修改的单个源文件。重点检查 token list 与 token ranking 的地址、`visible` 和图片引用关系，以及被多个资源共同引用的图片。条件写入发生冲突并重新合并后，必须重新执行完整候选快照校验。
 
 ## 9. S3 Bucket 配置建议
 
@@ -540,14 +543,15 @@ scripts/
 5. 把新图片路径写入目标 token list、token ranking 或 banners 数据，生成最终 UTF-8 JSON。
 6. 计算 JSON 的 SHA-256 和内容寻址 key，使用 `IfNoneMatch: "*"` 上传，并重新读取验证。
 7. 读取当前 `/manifest.json`、`ETag` 和 `VersionId`。
-8. 只修改目标 entry，保留其他链和其他资源。
-9. 每次数据或图片变更都必须更新根级 `revision`、`updatedAt`，并使用当前 `ETag` 作为 `IfMatch` 条件写入主 Manifest；首次创建时使用 `IfNoneMatch: "*"`。
-10. 记录资源版本、图片及 JSON 的 SHA-256、主 Manifest ETag、VersionId、操作者和时间。
-11. 通过实际访问链路重新读取主 Manifest、目标 JSON 和引用图片，确认完整引用链与 hash 一致。
+8. 只替换目标 entry，保留其他链和其他资源，构造完整候选 Manifest；生成与当前值不同的唯一 `revision` 和新的 `updatedAt`。
+9. 对完整候选 Manifest 执行第 8 节全部校验。任何跨资源引用、可见性、过期数据或图片校验失败都不得写入。
+10. 使用当前 `ETag` 作为 `IfMatch` 条件写入主 Manifest；首次创建时使用 `IfNoneMatch: "*"`。
+11. 记录资源版本、图片及 JSON 的 SHA-256、主 Manifest ETag、VersionId、操作者和时间。
+12. 通过实际访问链路重新读取主 Manifest、全部受影响 JSON 和引用图片，确认完整引用链、响应 metadata 与 hash 一致。
 
 内容对象因 `IfNoneMatch: "*"` 返回 `412` 时，只有现有字节、SHA-256 和 metadata 均符合预期，才能视为幂等成功。
 
-主 Manifest 条件写入返回 `412` 时，必须重新读取、重新合并目标 entry 后再提交，禁止无条件覆盖。
+主 Manifest 条件写入返回 `412 Precondition Failed` 或 `409 ConditionalRequestConflict` 时，必须重新读取最新 Manifest、重新合并目标 entry、重新执行完整候选快照校验后再提交，禁止无条件覆盖。若当前 Manifest 在读取与写入之间被删除或变为不可访问状态，应立即终止并告警，不得自动按首次创建流程覆盖现场。
 
 任何修改如果没有成功更新 `/manifest.json`，都必须视为未发布。脚本不得在“图片或 JSON 已上传、Manifest 未更新”的中间状态报告成功。
 
@@ -580,16 +584,19 @@ target content-addressed JSON
 
 正确流程：
 
-1. 确认目标历史内容对象仍可访问且 hash 正确。
+1. 确认历史 JSON 及其全部引用图片仍可访问，实际字节、hash、格式和 metadata 正确。
 2. 读取当前主 Manifest 和 ETag。
-3. 只把目标 entry 替换为历史 `version/hash/url`，保留其他 entry。
-4. 更新主 Manifest 的 `revision` 和 `updatedAt`。
-5. 使用 `IfMatch` 条件写入，产生新的 S3 VersionId。
-6. 重新验证目标资源及完整主 Manifest。
+3. 只把目标 entry 替换为历史 `version/hash/url`，保留其他 entry，构造完整候选 Manifest。
+4. 按当前时间重新执行第 8 节全部校验，包括跨资源引用、`visible` 关系以及 banner 过期清理；历史内容不再符合当前契约时禁止回滚。
+5. 生成新的唯一 `revision` 和 `updatedAt`。
+6. 使用 `IfMatch` 条件写入，产生新的 S3 VersionId；发生并发冲突时重新读取、合并并再次全量校验。
+7. 重新验证目标资源、引用图片、响应 metadata 及完整主 Manifest。
 
-## 12. 只读验证脚本
+## 12. 只读基础验证脚本
 
-将 `$baseUrl` 设置为测试环境访问入口。脚本只读取数据，不修改远端对象。
+将 `$baseUrl` 设置为测试环境访问入口。脚本只读取数据，不修改远端对象，用于快速检查 Manifest 引用链、JSON hash、受控图片路径和部分字段规则。
+
+该脚本是 smoke test，不是完整数据契约实现。生产发布脚本仍必须按第 8 节完成地址真实性、Solana Base58 解码、禁止字段、图片真实格式、Banner 像素尺寸与比例、所有响应 metadata 及完整候选 Manifest 校验；不能仅凭本节脚本通过就批准发布。
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -613,11 +620,25 @@ function Get-HashedJson([string]$path, [string]$expectedHash, [int64]$maxBytes) 
   try { $hashBytes = $sha256.ComputeHash($bytes) } finally { $sha256.Dispose() }
   $actualHash = ([BitConverter]::ToString($hashBytes)).Replace('-', '').ToLowerInvariant()
   if ($actualHash -ne $expectedHash) { throw "$path hash mismatch: $actualHash" }
-  return [System.Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
+  $strictUtf8 = [System.Text.UTF8Encoding]::new($false, $true)
+  return $strictUtf8.GetString($bytes) | ConvertFrom-Json
+}
+
+function Assert-Rfc3339Seconds([object]$value, [string]$label) {
+  if ($value -isnot [string] -or $value -notmatch '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$') {
+    throw "$label must use YYYY-MM-DDTHH:mm:ssZ"
+  }
+  $parsed = [DateTimeOffset]::MinValue
+  if (-not [DateTimeOffset]::TryParseExact($value, 'yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$parsed)) {
+    throw "invalid $label"
+  }
 }
 
 function Assert-Entry([object]$entry, [string]$expectedPath) {
   if (-not $entry) { throw "missing entry: $expectedPath" }
+  if ($entry.version -isnot [string] -or $entry.version.Trim().Length -lt 1 -or $entry.version.Length -gt 40) {
+    throw "invalid version: $expectedPath"
+  }
   if ($entry.hash -notmatch '^[0-9a-f]{64}$') { throw "invalid hash: $expectedPath" }
   if ($entry.url -ne $expectedPath) { throw "invalid URL: $expectedPath" }
 }
@@ -644,29 +665,22 @@ function Assert-LinkArray([object]$item, [string]$propertyName, [string[]]$allow
   }
 }
 
-function Assert-HashedImageUrl([string]$value, [string]$label) {
+function Assert-HashedImagePath([string]$value, [string]$label) {
   $imageUrl = $value.Trim()
   if (-not $imageUrl) { throw "$label is required" }
-
-  if ($imageUrl.StartsWith('/')) {
-    if ($imageUrl.StartsWith('//')) { throw "invalid $label" }
-    $imagePath = $imageUrl
-  } else {
-    $uri = $null
-    if (-not [Uri]::TryCreate($imageUrl, [UriKind]::Absolute, [ref]$uri)) { throw "invalid $label" }
-    if ($uri.Scheme -ne 'https' -or $uri.UserInfo -or $uri.Query -or $uri.Fragment) { throw "unsafe $label" }
-    $imagePath = $uri.AbsolutePath
-  }
-
-  if ($imagePath.Contains('..')) { throw "invalid $label path" }
-  if ($imagePath -notmatch '/[0-9a-f]{64}\.(png|jpg|jpeg|webp|avif)$') {
+  if (-not $imageUrl.StartsWith('/') -or $imageUrl.StartsWith('//')) { throw "$label must be a controlled root-relative path" }
+  if ($imageUrl -match '[\\?#%]' -or $imageUrl.Contains('..')) { throw "invalid $label path" }
+  if ($imageUrl -notmatch '^/data/(token-icons/(-1|[1-9][0-9]*)|banner-images)/[0-9a-f]{64}\.(png|jpg|jpeg|webp|avif)$') {
     throw "$label must use a lowercase SHA-256 filename"
   }
 }
 
 $mainBytes = Get-JsonBytes '/manifest.json' 128KB
-$main = [System.Text.Encoding]::UTF8.GetString($mainBytes) | ConvertFrom-Json
-if ($main.schemaVersion -ne 1) { throw 'invalid main manifest schemaVersion' }
+$strictUtf8 = [System.Text.UTF8Encoding]::new($false, $true)
+$main = $strictUtf8.GetString($mainBytes) | ConvertFrom-Json
+if (($main.schemaVersion -isnot [int] -and $main.schemaVersion -isnot [long]) -or $main.schemaVersion -ne 1) { throw 'invalid main manifest schemaVersion' }
+if ($main.revision -isnot [string] -or $main.revision.Trim().Length -lt 1 -or $main.revision.Length -gt 40) { throw 'invalid main manifest revision' }
+Assert-Rfc3339Seconds $main.updatedAt 'main manifest updatedAt'
 if (-not $main.resources.tokenLists) { throw 'missing resources.tokenLists' }
 
 $chainIds = @($main.resources.tokenLists.PSObject.Properties.Name)
@@ -681,9 +695,11 @@ foreach ($property in $main.resources.tokenLists.PSObject.Properties) {
   $expectedPath = "/data/token-list/$chainId.$($entry.hash).json"
   Assert-Entry $entry $expectedPath
   $payload = Get-HashedJson $entry.url $entry.hash 2MB
-  if ($payload.schemaVersion -ne 1) { throw "invalid token list schemaVersion: $chainId" }
-  if ([string]$payload.chainId -ne $chainId) { throw "payload chainId mismatch: $chainId" }
+  if (($payload.schemaVersion -isnot [int] -and $payload.schemaVersion -isnot [long]) -or $payload.schemaVersion -ne 1) { throw "invalid token list schemaVersion: $chainId" }
+  if (($payload.chainId -isnot [int] -and $payload.chainId -isnot [long]) -or [string]$payload.chainId -ne $chainId) { throw "payload chainId mismatch: $chainId" }
   if ($payload.version -ne $entry.version) { throw "payload version mismatch: $chainId" }
+  Assert-Rfc3339Seconds $payload.updatedAt "token list updatedAt: $chainId"
+  if ($payload.tokens -isnot [System.Array]) { throw "tokens must be an array: $chainId" }
   if ($payload.tokens.Count -gt 5000) { throw "too many tokens: $chainId" }
 
   $addressComparer = if ($chainId -eq '-1') { [StringComparer]::Ordinal } else { [StringComparer]::OrdinalIgnoreCase }
@@ -692,7 +708,7 @@ foreach ($property in $main.resources.tokenLists.PSObject.Properties) {
     $tokenAddress = ([string]$token.address).Trim()
     if (-not $tokenAddress) { throw "token address is required: $chainId" }
     $logoProperty = $token.PSObject.Properties['logoUrl']
-    if ($logoProperty) { Assert-HashedImageUrl ([string]$logoProperty.Value) 'token logoUrl' }
+    if ($logoProperty) { Assert-HashedImagePath ([string]$logoProperty.Value) 'token logoUrl' }
     if ($token.visible -isnot [bool]) { throw "token visible must be boolean: $chainId" }
     if ($visibilityByAddress.ContainsKey($tokenAddress)) { throw "duplicate token address: $chainId" }
     $visibilityByAddress[$tokenAddress] = $token.visible
@@ -713,16 +729,19 @@ foreach ($property in $main.resources.tokenRankings.PSObject.Properties) {
   $expectedPath = "/data/token-ranking/$chainId.$($entry.hash).json"
   Assert-Entry $entry $expectedPath
   $ranking = Get-HashedJson $entry.url $entry.hash 4MB
-  if ($ranking.schemaVersion -ne 1) { throw "invalid token ranking schemaVersion: $chainId" }
-  if ([string]$ranking.chainId -ne $chainId) { throw "ranking chainId mismatch: $chainId" }
+  if (($ranking.schemaVersion -isnot [int] -and $ranking.schemaVersion -isnot [long]) -or $ranking.schemaVersion -ne 1) { throw "invalid token ranking schemaVersion: $chainId" }
+  if (($ranking.chainId -isnot [int] -and $ranking.chainId -isnot [long]) -or [string]$ranking.chainId -ne $chainId) { throw "ranking chainId mismatch: $chainId" }
   if ($ranking.version -ne $entry.version) { throw "token ranking version mismatch: $chainId" }
+  Assert-Rfc3339Seconds $ranking.updatedAt "token ranking updatedAt: $chainId"
+  if ($ranking.items -isnot [System.Array]) { throw "ranking items must be an array: $chainId" }
   if ($ranking.items.Count -gt 1000) { throw "too many token ranking items: $chainId" }
 
+  $rankingAddresses = [System.Collections.Generic.HashSet[string]]::new($(if ($chainId -eq '-1') { [StringComparer]::Ordinal } else { [StringComparer]::OrdinalIgnoreCase }))
   foreach ($item in $ranking.items) {
     $itemAddress = ([string]$item.address).Trim()
     if (-not $itemAddress) { throw 'ranking address is required' }
     $logoUrl = ([string]$item.logoUrl).Trim()
-    Assert-HashedImageUrl $logoUrl 'ranking logoUrl'
+    Assert-HashedImagePath $logoUrl 'ranking logoUrl'
     $symbol = ([string]$item.symbol).Trim()
     if ($symbol.Length -lt 1 -or $symbol.Length -gt 24) { throw 'invalid ranking symbol' }
     if (@('pending_launch', 'launched', 'presale') -notcontains [string]$item.status) { throw 'invalid ranking status' }
@@ -730,6 +749,7 @@ foreach ($property in $main.resources.tokenRankings.PSObject.Properties) {
     $descriptionLength = [System.Globalization.StringInfo]::ParseCombiningCharacters($description).Count
     if ($descriptionLength -lt 1 -or $descriptionLength -gt 4000) { throw 'invalid ranking description' }
     if ($item.visible -isnot [bool]) { throw 'ranking visible must be boolean' }
+    if (-not $rankingAddresses.Add($itemAddress)) { throw 'duplicate ranking address' }
 
     $tokenVisibility = $tokenVisibilityByChain[$chainId]
     if (-not $tokenVisibility.ContainsKey($itemAddress)) { throw 'ranking token is missing from token list' }
@@ -748,6 +768,7 @@ foreach ($property in $main.resources.tokenRankings.PSObject.Properties) {
       if ($qqProperty.Value.Count -gt 10) { throw 'qqGroups has too many items' }
       $seenQqGroups = @{}
       foreach ($qqGroup in $qqProperty.Value) {
+        if ($qqGroup -isnot [string]) { throw 'QQ group number must be a JSON string' }
         $qqGroupValue = ([string]$qqGroup).Trim()
         if ($qqGroupValue -notmatch '^[0-9]+$') { throw 'invalid QQ group number' }
         if ($seenQqGroups.ContainsKey($qqGroupValue)) { throw 'duplicate QQ group number' }
@@ -763,29 +784,41 @@ $entry = $main.resources.banners
 $expectedPath = "/data/banners/$($entry.hash).json"
 Assert-Entry $entry $expectedPath
 $bannerPayload = Get-HashedJson $entry.url $entry.hash 512KB
-if ($bannerPayload.schemaVersion -ne 1) { throw 'invalid banners schemaVersion' }
+if (($bannerPayload.schemaVersion -isnot [int] -and $bannerPayload.schemaVersion -isnot [long]) -or $bannerPayload.schemaVersion -ne 1) { throw 'invalid banners schemaVersion' }
 if ($bannerPayload.version -ne $entry.version) { throw 'banners version mismatch' }
+Assert-Rfc3339Seconds $bannerPayload.updatedAt 'banners updatedAt'
+if ($bannerPayload.banners -isnot [System.Array]) { throw 'banners must be an array' }
 if ($bannerPayload.banners.Count -gt 100) { throw 'too many banners' }
 
 foreach ($banner in $bannerPayload.banners) {
   $imageUrl = [string]$banner.imageUrl
-  Assert-HashedImageUrl $imageUrl 'banner imageUrl'
+  Assert-HashedImagePath $imageUrl 'banner imageUrl'
   if ($banner.visible -isnot [bool]) { throw 'banner visible must be boolean' }
-  if ($banner.linkUrl) {
-    $linkUrl = [string]$banner.linkUrl
-    if ($linkUrl -notmatch '^(https://|/(?!/))' -or $linkUrl.Contains('..')) { throw 'invalid banner linkUrl' }
+  $linkProperty = $banner.PSObject.Properties['linkUrl']
+  if ($linkProperty) {
+    if ($linkProperty.Value -isnot [string] -or -not $linkProperty.Value.Trim()) { throw 'invalid banner linkUrl' }
+    $linkUrl = $linkProperty.Value.Trim()
+    if ($linkUrl.StartsWith('/')) {
+      if ($linkUrl.StartsWith('//') -or $linkUrl -match '[\\%]' -or $linkUrl.Contains('..')) { throw 'unsafe banner linkUrl' }
+    } else {
+      $linkUri = $null
+      if (-not [Uri]::TryCreate($linkUrl, [UriKind]::Absolute, [ref]$linkUri) -or $linkUri.Scheme -ne 'https' -or $linkUri.UserInfo) { throw 'unsafe banner linkUrl' }
+    }
   }
-  if ($banner.expiresAt) {
-    if ([string]$banner.expiresAt -notmatch 'Z$') { throw 'banner expiresAt must be UTC' }
-    $expiresAt = [DateTimeOffset]::Parse([string]$banner.expiresAt)
+  $expiresProperty = $banner.PSObject.Properties['expiresAt']
+  if ($expiresProperty) {
+    Assert-Rfc3339Seconds $expiresProperty.Value 'banner expiresAt'
+    $expiresAt = [DateTimeOffset]::ParseExact($expiresProperty.Value, 'yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal)
     if ($expiresAt -le [DateTimeOffset]::UtcNow) { throw 'expired banner must be removed' }
   }
 }
 
-Write-Output "static JSON contract passed: revision=$($main.revision)"
+Write-Output "basic static JSON smoke test passed: revision=$($main.revision); run the complete publisher verifier before release"
 ```
 
-验证脚本要求 `tokenLists`、`tokenRankings` 和 `banners` 都存在；当前测试环境的前两者必须包含 `56` 和 `-1`，banner 列表允许为空。新增链和资源后，应同步扩展 schema 校验，而不是只验证文件可下载。
+基础脚本要求 `tokenLists`、`tokenRankings` 和 `banners` 都存在；当前测试环境的前两者必须包含 `56` 和 `-1`，banner 列表允许为空。新增链和资源后，应同步扩展 schema 校验，而不是只验证文件可下载。
+
+完整的 `publish-json-data verify` 还必须：下载每张受控图片并对实际字节重新计算 SHA-256；检查扩展名、真实媒体格式、`Content-Type`、`Cache-Control` 和大小；读取 Banner 实际像素宽高并校验 `43:12`；检查 JSON 与 Manifest 的响应头、ETag 和条件请求；按第 8 节验证完整候选 Manifest。只有完整 verifier 通过后才能输出“数据契约通过”。
 
 ## 13. 后端交付清单
 
@@ -794,6 +827,7 @@ Write-Output "static JSON contract passed: revision=$($main.revision)"
 - [ ] `resources.tokenRankings` 按 chain id 分别引用 `<chainId>.<hash>.json`。
 - [ ] `resources.banners` 引用所有链共用的一个 banner 列表 JSON。
 - [ ] 所有代币头像和 Banner 图片均以实际字节的 64 位小写 SHA-256 命名，扩展名和 Content-Type 正确。
+- [ ] JSON 中的图片地址均为本项目受控 Bucket/CDN 根路径；外部图片已校验并重新发布到受控存储。
 - [ ] 图片内容变化时已上传新 hash 文件，旧 hash 图片没有被覆盖。
 - [ ] BSC/EVM 地址与 Solana mint 已按链级规则校验和去重。
 - [ ] 每条代币列表记录都包含 boolean `visible`；暂时隐藏使用 `false`，彻底下架才从完整快照移除。
@@ -808,6 +842,7 @@ Write-Output "static JSON contract passed: revision=$($main.revision)"
 - [ ] 所有内容对象的 SHA-256、文件名和主 Manifest entry 完全一致。
 - [ ] 内容对象使用 `IfNoneMatch: "*"` 上传，且永不原地修改。
 - [ ] 主 Manifest 使用 `IfMatch` 条件写入，只修改目标 entry。
+- [ ] 写入或回滚前已对合并后的完整候选 Manifest 执行跨资源校验；发生并发冲突并重新合并后已再次校验。
 - [ ] 每次代币数据、榜单数据、banner 数据或引用图片变化后，都已同步更新主 Manifest 的目标 entry、revision 和 updatedAt。
 - [ ] 发布脚本支持 validate、dry-run、publish、verify 和局部 rollback。
 - [ ] 上传后通过 `HeadObject` 与 `GetObject` 校验 metadata、字节和 hash。
