@@ -1,5 +1,7 @@
 # RouteFi 极速模式完整移除与 Handler 普通路线测税升级 Implementation Plan
 
+> **部分规则已于 2026-07-12 被替代：** 本历史计划中的“买卖分别预取最优 Route，缺失时回退 Handler internal”不再是当前前端规则。当前测税仅接受单池 V2/V3 正反 Route，使用 `hashRoute + quoteRouteExactInput` 验证；准备失败返回 `unavailable`，不再内部独立选优。当前规则与执行计划见 `docs/plans/2026-07-12-handler-tax-same-pool-reverse-route.md`，历史任务与当时验证记录保留不改写。
+
 **执行状态（2026-07-11）：已执行完成。** Task 1–10 全部完成。首个新 ABI 候选 `0x1D3c328689298bdbFF6EA8DC6c9759b3906f6e10` 因 BNB/WBNB Route 边界严格比较问题拒绝激活；修复版 `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` 已通过 EIP-55、owner、runtime、`0.002 BNB`、internal/routed 测税、owner-only 提款 `eth_call` 和价格读取门禁，并已与前端双入口 ABI 原子切换。`pnpm run check`、专项 Playwright、残留扫描和 Control Chrome 钱包 no-tx 验收通过；浏览器验收停在 TokenPocket 钱包确认阶段，未签名、未广播、未产生交易 hash。
 
 > **For Claude:** REQUIRED SUB-SKILL: Use `executing-plans` to implement this plan task-by-task.
