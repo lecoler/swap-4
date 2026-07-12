@@ -1,0 +1,491 @@
+# MuskSwap 静态 JSON 数据发布与 Manifest 管理规范
+
+更新时间：2026-07-12
+
+状态：数据契约 v1，等待后端提供测试环境。
+
+## 1. 文档目标
+
+本文档定义 MuskSwap 静态 JSON 数据的统一主 Manifest、资源 JSON 结构、S3 配置及脚本化发布流程，供负责数据维护与对象存储发布的后端团队实施。
+
+当前及规划资源包括：
+
+- 多链代币列表 `tokenLists`：当前 BNB Smart Chain 使用 `chainId=56`，Solana 使用项目保留值 `chainId=-1`，结构支持后续新增 5 条链；
+- 一个跨链代币榜单 `tokenRanking`；
+- 后续 banner JSON `banners`；
+- 其他未来静态 JSON 资源。
+
+所有资源共用一个稳定地址的 `/manifest.json`。主 Manifest 直接保存各资源当前生效文件的 `version/hash/url`，不再增加 token-list 子 Manifest。
+
+## 2. 文件结构
+
+建议使用以下对象 key：
+
+```text
+/manifest.json
+/data/token-list/<chainId>.<sha256>.json
+/data/token-ranking/<sha256>.json
+/data/banners/<sha256>.json
+```
+
+- `/manifest.json`：唯一稳定地址，统一索引所有资源。
+- `/data/**`：内容寻址 JSON；文件名包含最终文件字节的 SHA-256。
+- 内容寻址对象一经发布不得原地修改；数据变化时生成新 hash 和新 key。
+
+增加新链只需在 `resources.tokenLists` 中增加 chain entry。增加新资源类型时，在 `resources` 中增加独立 namespace 和内容寻址 JSON，不需要再增加一层 Manifest。
+
+访问入口由部署环境统一配置，不在本规范中限定域名。所有 `url` 使用以 `/` 开头的资源路径，由调用方基于配置的访问入口解析。
+
+## 3. 统一主 Manifest
+
+### 3.1 JSON 示例
+
+```json
+{
+  "schemaVersion": 1,
+  "revision": "2026-07-12.1",
+  "updatedAt": "2026-07-12T00:00:00Z",
+  "resources": {
+    "tokenLists": {
+      "56": {
+        "version": "2026-07-12.1",
+        "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "url": "/data/token-list/56.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json"
+      },
+      "-1": {
+        "version": "2026-07-12.1",
+        "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "url": "/data/token-list/-1.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.json"
+      }
+    },
+    "tokenRanking": {
+      "version": "2026-07-12.1",
+      "hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "url": "/data/token-ranking/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.json"
+    },
+    "banners": {
+      "version": "2026-07-12.1",
+      "hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "url": "/data/banners/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.json"
+    }
+  }
+}
+```
+
+示例 hash 只展示格式，实际值必须由对应资源文件的最终字节计算。尚未发布的资源应省略对应 entry，不得用空 URL 或虚假 hash 占位。
+
+### 3.2 顶层字段
+
+| 字段 | 必填 | 类型 | 规则 |
+| --- | --- | --- | --- |
+| `schemaVersion` | 是 | number | 主 Manifest v1 固定为整数 `1` |
+| `revision` | 是 | string | 长度 `1..40`，标识主 Manifest 本次发布版本 |
+| `updatedAt` | 是 | string | UTC ISO-8601 时间，例如 `2026-07-12T00:00:00Z` |
+| `resources` | 是 | object | 所有静态 JSON 资源的索引；没有资源时允许 `{}` |
+| `resources.tokenLists` | 否 | object | chain id 到代币列表 entry 的映射 |
+| `resources.tokenRanking` | 否 | object | 当前生效的代币榜单 entry |
+| `resources.banners` | 否 | object | 当前生效的 banner entry；banner schema 确认后再发布 |
+
+### 3.3 通用资源 Entry
+
+| 字段 | 必填 | 类型 | 规则 |
+| --- | --- | --- | --- |
+| `version` | 是 | string | 长度 `1..40`，必须与资源 JSON 内的 `version` 一致 |
+| `hash` | 是 | string | 资源 JSON 最终字节的 SHA-256，小写十六进制，固定 64 个字符 |
+| `url` | 是 | string | 内容寻址资源路径，路径中的 hash 必须与 entry 一致 |
+
+路径规则：
+
+```text
+resources.tokenLists.<chainId>.url = /data/token-list/<chainId>.<hash>.json
+resources.tokenRanking.url         = /data/token-ranking/<hash>.json
+resources.banners.url              = /data/banners/<hash>.json
+```
+
+所有 `url` 不得包含协议、域名、query、fragment、反斜杠、`..` 或 URL 编码的路径穿越内容。
+
+### 3.4 多链扩展规则
+
+- BNB Smart Chain 固定使用 manifest key `"56"`，payload 中使用数字 `56`。
+- Solana 固定使用 manifest key `"-1"`，payload 中使用数字 `-1`。
+- 后续 EVM 链使用对应十进制正整数 chain id 字符串作为 key。
+- 新链只增加一个 `resources.tokenLists.<chainId>` entry，不改变其他链、榜单或 banner entry。
+- 当前两个链加后续 5 个链仅产生 7 个 entry，主 Manifest 仍应保持在很小的体积内。
+
+### 3.5 响应要求
+
+```http
+Content-Type: application/json; charset=utf-8
+Cache-Control: public, max-age=60, must-revalidate
+```
+
+- 未压缩文件不得超过 128 KiB。
+- 建议提供 `ETag`，并支持通过 `If-None-Match` 返回 `304 Not Modified`。
+- `/manifest.json` 是唯一需要原地更新的对象，必须使用条件写入避免并发覆盖。
+
+## 4. 多链代币列表 JSON
+
+### 4.1 BNB Smart Chain 示例
+
+```json
+{
+  "schemaVersion": 1,
+  "chainId": 56,
+  "version": "2026-07-12.1",
+  "updatedAt": "2026-07-12T00:00:00Z",
+  "tokens": [
+    {
+      "address": "0x1111111111111111111111111111111111111111",
+      "symbol": "ABC",
+      "name": "Example Token",
+      "decimals": 18,
+      "logoUrl": "https://static.example/token-icons/56/0x1111111111111111111111111111111111111111.png"
+    }
+  ]
+}
+```
+
+### 4.2 Solana 示例
+
+```json
+{
+  "schemaVersion": 1,
+  "chainId": -1,
+  "version": "2026-07-12.1",
+  "updatedAt": "2026-07-12T00:00:00Z",
+  "tokens": [
+    {
+      "address": "So11111111111111111111111111111111111111112",
+      "symbol": "WSOL",
+      "name": "Wrapped SOL",
+      "decimals": 9,
+      "logoUrl": "https://static.example/token-icons/solana/So11111111111111111111111111111111111111112.png"
+    }
+  ]
+}
+```
+
+Solana 的 `address` 保存 SPL Token mint。示例地址和图片地址只用于说明格式，不代表完整或已审核的生产列表。
+
+### 4.3 顶层字段
+
+| 字段 | 必填 | 类型 | 规则 |
+| --- | --- | --- | --- |
+| `schemaVersion` | 是 | number | token list v1 固定为整数 `1` |
+| `chainId` | 是 | number | 必须与主 Manifest key 及文件名一致 |
+| `version` | 是 | string | 必须与主 Manifest 对应 entry 的 `version` 一致 |
+| `updatedAt` | 是 | string | UTC ISO-8601 时间 |
+| `tokens` | 是 | array | 当前链的完整、有序快照，最多 5000 条 |
+
+`tokens` 不是分页、增量或删除补丁。新增、修改或下架代币时，应重新生成该链完整快照。合法的 `tokens: []` 表示清空该链当前发布列表。
+
+### 4.4 Token 字段
+
+| 字段 | 必填 | 类型 | 规则 |
+| --- | --- | --- | --- |
+| `address` | 是 | string | EVM 链使用合约地址；Solana 使用 SPL Token mint |
+| `symbol` | 是 | string | trim 后长度 `1..24` |
+| `name` | 否 | string | 提供时 trim 后长度 `1..80` |
+| `decimals` | 是 | number | 整数；EVM 范围 `0..36`，Solana 范围 `0..255` |
+| `logoUrl` | 否 | string | HTTPS URL，或以 `/assets/`、`/data/` 开头的资源路径 |
+
+EVM 地址必须匹配 `^0x[0-9a-fA-F]{40}$`，并按大小写不敏感规则去重。不得发布零地址或原生币占位地址。
+
+Solana mint 必须是 Base58 字符串，解码后恰好为 32 bytes，并按原始字符串大小写敏感去重。不得发布原生 SOL 的内部占位值；WSOL 等具有真实 mint 的 SPL Token 可以发布。
+
+### 4.5 禁止字段
+
+代币列表不得包含：
+
+- token 级别重复的 `chainId`；
+- `tags`、`extensions`、`risk`、`price`、`tax`、`marketCap`；
+- `imported`、`importedAt` 或其他用户状态；
+- 私钥、签名、钱包地址或任何用户数据；
+- spender、交易路径或合约调用参数。
+
+## 5. 代币榜单 JSON
+
+### 5.1 JSON 示例
+
+```json
+{
+  "schemaVersion": 1,
+  "version": "2026-07-12.1",
+  "updatedAt": "2026-07-12T00:00:00Z",
+  "items": [
+    {
+      "chainId": 56,
+      "address": "0x1111111111111111111111111111111111111111"
+    },
+    {
+      "chainId": -1,
+      "address": "So11111111111111111111111111111111111111112"
+    }
+  ]
+}
+```
+
+### 5.2 字段规则
+
+| 字段 | 必填 | 类型 | 规则 |
+| --- | --- | --- | --- |
+| `schemaVersion` | 是 | number | token ranking v1 固定为整数 `1` |
+| `version` | 是 | string | 必须与 `resources.tokenRanking.version` 一致 |
+| `updatedAt` | 是 | string | UTC ISO-8601 时间 |
+| `items` | 是 | array | 按榜单顺序排列，最多 1000 条 |
+| `items[].chainId` | 是 | number | 必须存在于 `resources.tokenLists` |
+| `items[].address` | 是 | string | 按对应链的地址规则校验，并存在于该链当前代币列表 |
+
+数组顺序就是榜单顺序，不额外维护可能不一致的 `rank` 字段。同一 `chainId + address` 组合不得重复。
+
+榜单 v1 只负责排序引用，不重复保存 symbol、name、decimals、logoUrl 等代币基础信息。后续需要增加榜单指标时，应先明确字段含义、单位和排序规则，再升级榜单 `schemaVersion`。
+
+## 6. Banner 与后续资源
+
+Banner 的业务字段尚未确认，本规范只预留 `resources.banners` entry 和 `/data/banners/<hash>.json` 路径。字段契约确认前不得发布占位文件。
+
+新增任意资源时必须定义：
+
+- 稳定的 `resources.<resourceName>` 名称；
+- 内容寻址路径规则；
+- 独立 `schemaVersion`；
+- JSON 字段、大小、数量和校验限制；
+- 发布频率、缓存和回滚要求。
+
+新增资源不得改变 `tokenLists`、`tokenRanking` 或其他既有 namespace 的结构。
+
+## 7. 内容寻址与响应要求
+
+所有 `/data/**` JSON 使用相同生成流程：
+
+1. 完成数据排序、清洗和 schema 校验。
+2. 使用 UTF-8 生成最终 JSON 文件。
+3. 固定序列化、字段顺序、缩进和换行风格。
+4. 对最终文件完整字节计算 SHA-256。
+5. 将结果编码为 64 字符小写十六进制字符串。
+6. 将 hash 写入文件名及主 Manifest entry。
+7. 计算 hash 后不得再次格式化、追加换行或修改任何字节。
+
+内容寻址 JSON 响应要求：
+
+```http
+Content-Type: application/json; charset=utf-8
+Cache-Control: public, max-age=31536000, immutable
+X-Content-Type-Options: nosniff
+```
+
+- 单链 token list 未压缩文件不得超过 2 MiB。
+- token ranking 未压缩文件不得超过 512 KiB。
+- 可以启用 gzip 或 Brotli 传输压缩，hash 仍针对上传前原始 JSON 文件字节计算。
+- S3 `ETag` 不等同于本规范的 SHA-256，不能用 `ETag` 替代 `hash`。
+
+## 8. 发布前校验
+
+任一检查失败都必须终止本次发布：
+
+- 主 Manifest schema、revision、时间和所有 entry 合法；
+- 所有资源的 version、hash、url 与实际文件一致；
+- 更新目标之外的资源 entry 保持不变；
+- EVM 地址与 Solana mint 按链级规则校验和去重；
+- 榜单引用的 chain id 存在，地址格式正确且组合不重复；
+- token 合约或 mint 确实存在，symbol、name、decimals 来自可信来源；
+- 文件数量、记录数量和原始字节大小未超过限制；
+- 内容文件的最终 SHA-256 与文件名和主 Manifest 完全一致。
+
+## 9. S3 Bucket 配置建议
+
+### 9.1 Bucket 与权限
+
+- 建议 Bucket 保持私有，通过 CDN、网关或受控读取策略提供对象。
+- 启用 S3 Block Public Access；仅在既有部署方案明确要求直接公开读取时例外。
+- 发布账号仅授予目标前缀所需的 `s3:PutObject`、`s3:GetObject` 和 `s3:ListBucket`；`HeadObject` API 使用 `s3:GetObject` 权限。
+- 开启默认服务端加密，优先使用 SSE-S3；有统一密钥管理要求时使用 SSE-KMS。
+- 启用 Bucket Versioning，记录 `/manifest.json` 的每次更新并支持审计。
+
+### 9.2 Object Metadata
+
+| 对象 | `Content-Type` | `Cache-Control` |
+| --- | --- | --- |
+| `/manifest.json` | `application/json; charset=utf-8` | `public, max-age=60, must-revalidate` |
+| `/data/**` | `application/json; charset=utf-8` | `public, max-age=31536000, immutable` |
+
+上传时通过 Bucket API 显式设置 `ContentType` 和 `CacheControl`，不要依赖扩展名自动推断。`X-Content-Type-Options: nosniff` 可由 CDN 或网关统一添加。
+
+### 9.3 CORS 与生命周期
+
+- 跨域访问时按实际调用来源配置 S3 或 CDN CORS，只开放所需来源及 `GET`、`HEAD`。
+- 不要对仍被任何环境 Manifest 引用的内容寻址对象设置自动过期。
+- 至少保留当前版本和上一版本；清理前检查所有环境的引用和回滚保留期。
+- 只对稳定路径 `/manifest.json` 等待短缓存刷新或执行精确路径失效；内容寻址对象不需要失效。
+
+## 10. Bucket API 发布脚本
+
+后端不应依赖人工上传。建议维护统一发布脚本，通过 S3 Bucket API 管理代币列表、榜单、banner 和后续资源。
+
+Node.js/TypeScript 可以使用 AWS SDK for JavaScript v3 的 `@aws-sdk/client-s3`：
+
+- `PutObjectCommand`：上传 JSON 并设置 `Body`、`ContentType`、`CacheControl`；
+- `HeadObjectCommand`：检查 `ContentLength`、`ContentType`、`CacheControl`、`ETag` 和 `VersionId`；
+- `GetObjectCommand`：完整消费 `Body`，重新计算 SHA-256 并解析 JSON；
+- `IfNoneMatch: "*"`：禁止覆盖已存在的内容寻址对象；
+- `IfMatch: <current-etag>`：并发安全地更新 `/manifest.json`；
+- `VersionId`：记录主 Manifest 更新历史，辅助审计。
+
+其他语言应使用对应 AWS SDK 实现同等语义。
+
+### 10.1 建议输入目录
+
+```text
+registry/
+  token-lists/
+    56.json
+    -1.json
+  token-ranking.json
+  banners.json
+scripts/
+  publish-json-data.*
+```
+
+后续链直接增加 `<chainId>.json`。源文件只保存审核后的业务数据，envelope、version、hash、目标 key 和主 Manifest 由脚本统一生成。
+
+### 10.2 发布步骤
+
+1. 获取发布锁，或确保同一环境只有一个发布任务运行。
+2. 读取并校验目标源数据，生成最终 UTF-8 JSON。
+3. 计算 SHA-256 和内容寻址 key。
+4. 使用 `IfNoneMatch: "*"` 上传内容对象。
+5. 使用 `HeadObject` 校验 metadata，再使用 `GetObject` 读取实际字节并复算 SHA-256。
+6. 读取当前 `/manifest.json`、`ETag` 和 `VersionId`。
+7. 只修改目标 entry，保留其他链和其他资源。
+8. 更新根级 `revision`、`updatedAt`，并使用当前 `ETag` 作为 `IfMatch` 条件写入主 Manifest；首次创建时使用 `IfNoneMatch: "*"`。
+9. 记录资源版本、SHA-256、主 Manifest ETag、VersionId、操作者和时间。
+10. 通过实际访问链路重新读取主 Manifest 和目标资源，确认引用与 hash 一致。
+
+内容对象因 `IfNoneMatch: "*"` 返回 `412` 时，只有现有字节、SHA-256 和 metadata 均符合预期，才能视为幂等成功。
+
+主 Manifest 条件写入返回 `412` 时，必须重新读取、重新合并目标 entry 后再提交，禁止无条件覆盖。
+
+### 10.3 建议命令
+
+```text
+publish-json-data validate <resource>
+publish-json-data publish <resource> --environment <env> --dry-run
+publish-json-data publish <resource> --environment <env>
+publish-json-data verify --environment <env>
+publish-json-data rollback <resource> --environment <env> --version <version>
+```
+
+`<resource>` 至少支持 `token-list:<chainId>`、`token-ranking` 和后续的 `banners`。
+
+## 11. 发布与回滚
+
+### 11.1 发布顺序
+
+```text
+target content-addressed JSON
+  -> conditional merge into /manifest.json
+```
+
+必须先上传并验证内容对象，再更新主 Manifest。一次发布可以原子更新多条链，但不得重写未包含在本次发布范围内的 entry。
+
+### 11.2 局部回滚
+
+不能直接把整个 `/manifest.json` 恢复为旧 S3 VersionId，否则可能同时回退其他链、榜单和 banner。
+
+正确流程：
+
+1. 确认目标历史内容对象仍可访问且 hash 正确。
+2. 读取当前主 Manifest 和 ETag。
+3. 只把目标 entry 替换为历史 `version/hash/url`，保留其他 entry。
+4. 更新主 Manifest 的 `revision` 和 `updatedAt`。
+5. 使用 `IfMatch` 条件写入，产生新的 S3 VersionId。
+6. 重新验证目标资源及完整主 Manifest。
+
+## 12. 只读验证脚本
+
+将 `$baseUrl` 设置为测试环境访问入口。脚本只读取数据，不修改远端对象。
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$baseUrl = 'https://<json-data-base-url>'
+
+function Get-JsonBytes([string]$path, [int64]$maxBytes) {
+  $tempFile = [System.IO.Path]::GetTempFileName()
+  try {
+    Invoke-WebRequest -Uri ($baseUrl.TrimEnd('/') + $path) -OutFile $tempFile
+    $bytes = [System.IO.File]::ReadAllBytes($tempFile)
+    if ($bytes.Length -gt $maxBytes) { throw "$path exceeds byte limit" }
+    return ,$bytes
+  } finally {
+    Remove-Item -LiteralPath $tempFile -Force -ErrorAction SilentlyContinue
+  }
+}
+
+function Get-HashedJson([string]$path, [string]$expectedHash, [int64]$maxBytes) {
+  $bytes = Get-JsonBytes $path $maxBytes
+  $sha256 = [System.Security.Cryptography.SHA256]::Create()
+  try { $hashBytes = $sha256.ComputeHash($bytes) } finally { $sha256.Dispose() }
+  $actualHash = ([BitConverter]::ToString($hashBytes)).Replace('-', '').ToLowerInvariant()
+  if ($actualHash -ne $expectedHash) { throw "$path hash mismatch: $actualHash" }
+  return [System.Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
+}
+
+function Assert-Entry([object]$entry, [string]$expectedPath) {
+  if (-not $entry) { throw "missing entry: $expectedPath" }
+  if ($entry.hash -notmatch '^[0-9a-f]{64}$') { throw "invalid hash: $expectedPath" }
+  if ($entry.url -ne $expectedPath) { throw "invalid URL: $expectedPath" }
+}
+
+$mainBytes = Get-JsonBytes '/manifest.json' 128KB
+$main = [System.Text.Encoding]::UTF8.GetString($mainBytes) | ConvertFrom-Json
+if ($main.schemaVersion -ne 1) { throw 'invalid main manifest schemaVersion' }
+if (-not $main.resources.tokenLists) { throw 'missing resources.tokenLists' }
+
+$chainIds = @($main.resources.tokenLists.PSObject.Properties.Name)
+if ($chainIds -notcontains '56') { throw 'missing BSC token list: 56' }
+if ($chainIds -notcontains '-1') { throw 'missing Solana token list: -1' }
+
+foreach ($property in $main.resources.tokenLists.PSObject.Properties) {
+  $chainId = $property.Name
+  $entry = $property.Value
+  if ($chainId -ne '-1' -and $chainId -notmatch '^[1-9][0-9]*$') { throw "invalid chain id: $chainId" }
+  $expectedPath = "/data/token-list/$chainId.$($entry.hash).json"
+  Assert-Entry $entry $expectedPath
+  $payload = Get-HashedJson $entry.url $entry.hash 2MB
+  if ($payload.schemaVersion -ne 1) { throw "invalid token list schemaVersion: $chainId" }
+  if ([string]$payload.chainId -ne $chainId) { throw "payload chainId mismatch: $chainId" }
+  if ($payload.version -ne $entry.version) { throw "payload version mismatch: $chainId" }
+  if ($payload.tokens.Count -gt 5000) { throw "too many tokens: $chainId" }
+}
+
+if ($main.resources.tokenRanking) {
+  $entry = $main.resources.tokenRanking
+  $expectedPath = "/data/token-ranking/$($entry.hash).json"
+  Assert-Entry $entry $expectedPath
+  $ranking = Get-HashedJson $entry.url $entry.hash 512KB
+  if ($ranking.schemaVersion -ne 1) { throw 'invalid token ranking schemaVersion' }
+  if ($ranking.version -ne $entry.version) { throw 'token ranking version mismatch' }
+  if ($ranking.items.Count -gt 1000) { throw 'too many token ranking items' }
+}
+
+Write-Output "static JSON contract passed: revision=$($main.revision)"
+```
+
+验证脚本至少要求 `tokenLists` 存在；当前测试环境还必须包含 `56` 和 `-1`。新增链和资源后，应同步扩展 schema 校验，而不是只验证文件可下载。
+
+## 13. 后端交付清单
+
+- [ ] 所有资源共用一个 `/manifest.json`，不存在 token-list 子 Manifest。
+- [ ] `resources.tokenLists` 至少包含 BSC `56` 和 Solana `-1`，并支持后续新增 5 条链。
+- [ ] `resources.tokenRanking` 引用一个内容寻址榜单 JSON。
+- [ ] banner 字段契约确认前不发布虚假 `resources.banners` entry。
+- [ ] BSC/EVM 地址与 Solana mint 已按链级规则校验和去重。
+- [ ] 榜单条目引用有效链并按数组顺序排序，组合无重复。
+- [ ] 所有内容对象的 SHA-256、文件名和主 Manifest entry 完全一致。
+- [ ] 内容对象使用 `IfNoneMatch: "*"` 上传，且永不原地修改。
+- [ ] 主 Manifest 使用 `IfMatch` 条件写入，只修改目标 entry。
+- [ ] 发布脚本支持 validate、dry-run、publish、verify 和局部 rollback。
+- [ ] 上传后通过 `HeadObject` 与 `GetObject` 校验 metadata、字节和 hash。
+- [ ] S3 Bucket 权限、加密、版本控制和 Object Metadata 已配置。
+- [ ] 发布日志记录资源版本、hash、ETag、VersionId、时间和操作者。
+- [ ] 测试环境只读验证和各资源局部回滚均已通过。
