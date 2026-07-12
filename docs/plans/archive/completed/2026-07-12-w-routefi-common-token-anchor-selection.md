@@ -8,7 +8,9 @@
 
 **Tech Stack:** Preact、TypeScript、Vite、Vitest、viem、现有 `TokenSelector` / `selection-orchestrator` / RouteFi Onchain quote 架构、pnpm、Control Chrome。
 
-**Status:** 待执行。设计已确认，合约能力和文档基线已于 2026-07-12 修正为当前六个 common/base token：`BNB / WBNB / USDT / USDC / USD1 / FIST`。
+**Status:** 已于 2026-07-12 执行完成。合约能力和文档基线使用当前六个 common/base token：`BNB / WBNB / USDT / USDC / USD1 / FIST`。
+
+**执行结果：** RouteFi base/feeMode 已直接复用 `common-tokens.ts`；BSC Swap 用户选币、缓存恢复和非法状态防御均已统一；旧四币配置、重复内盘选币分支和 render 阶段业务异常已移除。定向测试 `8 files / 136 tests`、全量 `174 files / 969 tests`、生产构建及资源边界门禁、Playwright `21 tests` 全部通过。Control Chrome 在用户已连接钱包的 BSC 标签页完成双非常用两方向自动校正、USD1/FIST 常用代币组合和控制台零错误 no-tx 验收，结束后恢复 `BNB -> USDT`，未签名或发送交易。
 
 ---
 
