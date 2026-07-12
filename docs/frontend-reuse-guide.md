@@ -162,7 +162,7 @@
 | --- | --- | --- | --- |
 | `Button` | `src/ecosystems/evm/components/Button.tsx` | 统一按钮、加载中状态、禁用态、块级按钮 | `SwapPanel`、`LiquidityPage` |
 | `AmountBox` | `src/ecosystems/evm/components/AmountBox.tsx` | 金额输入、余额展示、快捷百分比、USD 与风险提示；`tokenSelectionDisabled` 可锁定代币按钮但保留金额输入 | `SwapPanel`、`LiquidityPage` |
-| `SelectControl` | `src/shared/components/SelectControl.tsx` | 小型下拉选择器、DEX/协议/语言类选项；EVM 旧路径仅 re-export，新增通用入口直接从 shared 引入 | `AppHeader`、`NetworkPendingShell`、`LiquidityPage` |
+| `SelectControl` | `src/shared/components/SelectControl.tsx` | 小型下拉选择器、DEX/协议/语言类选项；移动端 trigger 可通过 `shortLabel` 保持精简，但展开菜单必须按完整 option 文案自适应宽度；EVM 旧路径仅 re-export，新增通用入口直接从 shared 引入 | `AppHeader`、`NetworkPendingShell`、`LiquidityPage` |
 | `TokenSelectButton` | `src/ecosystems/evm/components/TokenSelectButton.tsx` | 已选代币入口按钮，支持禁用态 | `AmountBox`、`LiquidityPage` |
 | `TokenAvatar` | `src/ecosystems/evm/components/TokenAvatar.tsx` | 代币头像、默认头像、链徽展示；常用代币头像优先走 `public/assets/tokens/{chainId}/` 本地静态资源，来源为 TokenPocket token info 的 `icon_url` 落地缓存 | `TokenSelector`、`ManageTokensDialog`、`TokenRiskDialog`、`LiquidityPage` |
 | `TokenSelector` | `src/ecosystems/evm/components/TokenSelector.tsx` | 代币搜索、常用代币、导入代币、余额排序 | `SwapPage`、`LiquidityPage` |

@@ -432,6 +432,7 @@ html[data-theme='dark'] .brand-title {
   padding: 4px;
   position: absolute;
   top: 100%;
+  width: max-content;
 }
 
 .select-control-option {

@@ -68,6 +68,14 @@ describe('theme', () => {
     expect(brandMarkRule).not.toContain('object-fit: cover');
   });
 
+  it('lets compact mobile select menus expand to the full option width', () => {
+    const css = readStyle('components.css');
+    const menuRule = css.match(/\.select-control-menu\s*{[^}]+}/)?.[0] ?? '';
+
+    expect(menuRule).toContain('min-width: 100%;');
+    expect(menuRule).toContain('width: max-content;');
+  });
+
   it('defines route hop arrow and badge styles', () => {
     const css = readGlobalCss();
     expect(css).toContain('.route-hop-arrow-svg');
