@@ -193,7 +193,15 @@ EVM 地址必须匹配 `^0x[0-9a-fA-F]{40}$`，并按大小写不敏感规则去
 
 Solana mint 必须是 Base58 字符串，解码后恰好为 32 bytes，并按原始字符串大小写敏感去重。不得发布原生 SOL 的内部占位值；WSOL 等具有真实 mint 的 SPL Token 可以发布。
 
-### 4.5 禁止字段
+### 4.5 前端合并与常用代币边界
+
+- 后端 `tokens` 只提供常规基础列表，不负责定义 EVM/Solana 的内置常用代币。
+- 前端内置常用代币优先级高于后端列表；后端若发布相同地址，前端不得用远端 symbol、decimals、名称或 logo 覆盖本地权威记录，可直接忽略该重复项。
+- BSC RouteFi 的 common/base token、feeMode 和选币约束只取自前端 `src/ecosystems/evm/domains/tokens/common-tokens.ts`。后端 token list 增删不能扩大或缩小 RouteFi base token 集合。
+- BSC 当前常用集合为 `BNB / WBNB / USDT / USDC / USD1 / FIST`，后续更新由前端版本维护；后端无需复制其地址清单。
+- 用户本地导入代币仍是独立数据层，不得写入或回传主 Manifest。
+
+### 4.6 禁止字段
 
 代币列表不得包含：
 

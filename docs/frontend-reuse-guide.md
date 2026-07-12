@@ -53,7 +53,7 @@
 | 弹层壳和懒加载 | `src/shared/components/BaseDialog.tsx`、`useLazyComponent()` | 不要新增不同风格的基础弹层或手写重复 lazy state 管理 |
 | 全局 CSS primitives | `src/styles/primitives.css` 的 `w-stack`、`w-section`、`w-row`、`w-row-between`、`w-cluster`、`w-toolbar`、`w-icon-button-row`、`w-meta-row`、`w-panel`、`w-card`、`w-card-muted`、`w-field`、`w-label`、`w-muted`、`w-hint`、`w-truncate`、`w-break` | 不要在 feature CSS 里重复写通用 `display: flex/grid`、`gap`、基础面板/卡片、字段标签、辅助文本和截断规则；确需尺寸差异时优先用 `--w-gap`、`--w-pad`、`--w-radius`、`--w-shadow` 局部覆盖 |
 | 金额与单位转换 | `src/shared/amount.ts`、`safeDecimalToUnits()` | 不要手写 decimal/BigInt 转换，避免精度和小数位处理分叉 |
-| 代币选择与注册表 | `TokenSelector`、`applyTokenPairSelection()`、`buildTokenRegistry()` | 不要在页面内复制导入代币、常用代币、上下币去重和反选逻辑 |
+| 代币选择与注册表 | `TokenSelector`、`applyTokenPairSelection()`、`applySwapTokenPairSelection()`、`buildTokenRegistry()` | 通用上下币去重/反选复用 `applyTokenPairSelection()`；BSC Swap 的 RouteFi common anchor 约束只通过 `applySwapTokenPairSelection()` 叠加，不要写回通用 helper 或复制到页面分支 |
 
 ## 跨生态 Shared UI 模型
 
@@ -259,7 +259,9 @@
 | 方法或分组 | 路径 | 复用场景 | 当前主要使用位置 |
 | --- | --- | --- | --- |
 | `normalizeDecimalInput`、`decimalToUnits`、`unitsToDecimal`、`limitDecimalPlaces`、`percentDecimalAmount`、`trimDecimal` | `src/shared/amount.ts` | 兑换和流动性中的金额输入、单位转换、百分比金额 | `SwapPage`、`LiquidityPage` |
-| `isSameToken`、`applyTokenPairSelection` | `src/ecosystems/evm/domains/tokens/token-pair-selection.ts` | 双代币选择去重、反选和替换逻辑 | `SwapPage`、`LiquidityPage` |
+| `isSameToken`、`applyTokenPairSelection` | `src/ecosystems/evm/domains/tokens/token-pair-selection.ts` | 链无关的双代币选择去重、反选和替换逻辑 | `swap-token-pair-policy`、`LiquidityPage` |
+| `applySwapTokenPairSelection`、`isAllowedStoredSwapPair` | `src/ecosystems/evm/features/swap/core/swap-token-pair-policy.ts` | 在通用选币结果上叠加 BSC RouteFi common anchor：双非常用时保留新选币并将另一侧设为 BNB；非法持久化币对回退 `BNB -> USDT`；RouteFi disabled 链不受限 | `SwapPage`、`token-selection` |
+| `getCommonTokens`、`isCommonTokenAddress` | `src/ecosystems/evm/domains/tokens/common-tokens.ts` | EVM 常用代币与 RouteFi common/base token 的唯一来源；当前 BSC 集合为 `BNB / WBNB / USDT / USDC / USD1 / FIST`，feeMode、选币策略、风险和测税过滤不得另建名单 | `TokenSelector`、`fee-mode`、`swap-token-pair-policy`、风险/测税过滤 |
 | `buildTokenRegistry`、`findTokenInRegistry` | `src/ecosystems/evm/domains/tokens/token-registry.ts` | 构建代币索引、按地址查找代币 | `SwapPage`、`LiquidityPage` |
 | `readTokenBalance`、`readTokenBalanceInfo`、`readTokenBalancesInfoMulticall`、`buildTokenBalanceReadItems` | `src/ecosystems/evm/domains/wallet/balances.ts`、`src/ecosystems/evm/domains/wallet/balance-read-items.ts` | 原生币/ERC20 余额读取和批量读取；direct aggregate3 / queued multicall 的余额 item 共用同一套 `balanceOf/getEthBalance` 编解码 | `SwapPage`、`LiquidityPage`、`selection-orchestrator`、`post-tx-refresh` |
 | `getGasSpeedOptions`、`getStoredGasSpeedKey`、`storeGasSpeedKey` | `src/ecosystems/evm/domains/wallet/gas-speed.ts` | 默认交易速度档位、按链持久化、GWEI/wei 转换；也是非批量 RouteFi gasPrice 的唯一档位定义 | `SwapPage`、`LiquidityPage`；RouteFi precheck 不得重复定义档位 |
