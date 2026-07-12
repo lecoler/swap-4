@@ -24,7 +24,7 @@ describe('TokenRankingPanel', () => {
     expect(container.querySelector('.token-ranking-skeleton')).toBeTruthy();
 
     rerender(<TokenRankingPanel items={[]} loading={false} onRetry={onRetry} onBuy={vi.fn()} />);
-    expect(screen.getByText('No ranked tokens yet')).toBeTruthy();
+    expect(screen.getByText(/No ranked tokens yet|暂无上榜代币/)).toBeTruthy();
 
     rerender(<TokenRankingPanel items={[]} loading={false} error="Ranking unavailable" onRetry={onRetry} onBuy={vi.fn()} />);
     expect(screen.getByText('Ranking unavailable')).toBeTruthy();
@@ -42,10 +42,10 @@ describe('TokenRankingPanel', () => {
     fireEvent.click(card);
     expect(screen.queryByRole('dialog')).toBeNull();
 
-    const summary = screen.getByRole('button', { name: 'View USDT details' });
+    const summary = screen.getByRole('button', { name: /View USDT details|查看 USDT 详情/ });
     summary.focus();
     fireEvent.click(summary);
-    const dialog = screen.getByRole('dialog', { name: 'USDT details' });
+    const dialog = screen.getByRole('dialog', { name: /USDT details|USDT 详情/ });
     expect(within(dialog).getByText(item.description)).toBeTruthy();
     expect(within(dialog).getByRole('link', { name: 'Twitter / X' }).getAttribute('rel')).toBe('noopener noreferrer');
     expect(within(dialog).getByRole('link', { name: 'Telegram' }).getAttribute('target')).toBe('_blank');
@@ -55,7 +55,7 @@ describe('TokenRankingPanel', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(summary);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Buy USDT now' }));
+    fireEvent.click(screen.getByRole('button', { name: /Buy USDT now|立即购买 USDT/ }));
     expect(onBuy).toHaveBeenCalledWith(item);
   });
 
@@ -71,6 +71,6 @@ describe('TokenRankingPanel', () => {
     const image = screen.getByRole('img', { name: 'USDT' }) as HTMLImageElement;
     fireEvent.error(image);
     expect(image.src).toContain('/assets/fallback/token.svg');
-    expect(screen.getByText('View token details')).toBeTruthy();
+    expect(screen.getByText(/View token details|查看代币详情/)).toBeTruthy();
   });
 });

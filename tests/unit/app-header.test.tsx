@@ -145,10 +145,10 @@ describe('AppHeader', () => {
 
     expect(screen.queryAllByRole('link', { name: '交易' })).toHaveLength(1);
     expect(screen.queryAllByRole('link', { name: '流动性' })).toHaveLength(1);
-    expect(screen.queryAllByRole('link', { name: 'Transaction records' })).toHaveLength(1);
+    expect(screen.queryAllByRole('link', { name: /Transaction records|交易记录/ })).toHaveLength(1);
     expect(screen.getByRole('link', { name: '交易' }).querySelector('.route-nav-icon-swap')).toBeTruthy();
     expect(screen.getByRole('link', { name: '流动性' }).querySelector('.route-nav-icon-liquidity')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Transaction records' }).querySelector('.route-nav-icon-transactions')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Transaction records|交易记录/ }).querySelector('.route-nav-icon-transactions')).toBeTruthy();
     expect(document.querySelector('.mobile-bottom-nav')).toBeNull();
     expect(screen.getByRole('button', { name: '打开导航菜单' })).toBeTruthy();
     expect(document.querySelector('.mobile-route-select')).toBeNull();

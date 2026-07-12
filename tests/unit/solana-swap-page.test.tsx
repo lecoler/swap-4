@@ -152,7 +152,7 @@ describe('SolanaSwapPage', () => {
     renderSolanaSwapPage();
 
     await waitFor(() => expect(tokenRankingRuntimeMock.load).toHaveBeenCalledWith(expect.objectContaining({ chainId: -1 })));
-    fireEvent.click(await screen.findByRole('button', { name: 'Buy USDT now' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Buy USDT now|立即购买 USDT/ }));
 
     expect(screen.getByRole('button', { name: 'SOL' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'USDT' })).toBeTruthy();

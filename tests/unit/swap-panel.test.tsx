@@ -38,7 +38,7 @@ describe('SwapPanel', () => {
 
     const chartButton = screen.getByRole('button', { name: /Open K-line chart|打开K线图/ });
     expect(chartButton.querySelector('.swap-tool-icon-chart')).toBeTruthy();
-    const rankingButton = screen.getByRole('button', { name: /Show token rankings/ });
+    const rankingButton = screen.getByRole('button', { name: /Show token rankings|显示代币榜单/ });
     expect(rankingButton.getAttribute('aria-pressed')).toBe('false');
     expect(container.querySelector('.swap-tool-icon-ranking')).toBeTruthy();
     fireEvent.click(rankingButton);

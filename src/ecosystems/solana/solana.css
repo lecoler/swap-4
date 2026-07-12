@@ -1,4 +1,8 @@
-.solana-shell .swap-layout {
+.solana-shell .swap-layout:not(.has-token-ranking) {
   width: min(100%, 520px);
   margin: 0 auto;
+}
+
+.solana-shell .swap-layout.has-token-ranking {
+  width: min(100%, 1086px);
 }

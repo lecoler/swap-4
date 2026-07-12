@@ -2278,7 +2278,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     await waitFor(() => expect(tokenRankingRuntimeMock.load).toHaveBeenCalledWith(expect.objectContaining({ chainId: 56 })));
-    fireEvent.click(await screen.findByRole('button', { name: 'Buy USD1 now' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Buy USD1 now|立即购买 USD1/ }));
 
     expect(screen.getByRole('button', { name: /BNB/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'USD1' })).toBeTruthy();

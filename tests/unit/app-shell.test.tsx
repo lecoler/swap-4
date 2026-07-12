@@ -77,9 +77,9 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    const page = await screen.findByRole('region', { name: /Transaction records/ });
+    const page = await screen.findByRole('region', { name: /Transaction records|交易记录/ });
     expect(page.getAttribute('data-chain-id')).toBe('56');
-    expect(screen.getByText('Transaction records are coming soon.')).toBeTruthy();
+    expect(screen.getByText(/Transaction records are coming soon.|交易记录功能即将上线。/)).toBeTruthy();
   });
 
   it('can switch from the EVM network selector to the Solana swap route', async () => {

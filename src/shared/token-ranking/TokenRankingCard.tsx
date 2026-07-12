@@ -5,11 +5,11 @@ import type { ActiveStaticTokenRankingItem } from '../static-data';
 
 const TOKEN_FALLBACK_SRC = '/assets/fallback/token.svg';
 
-const statusLabels = {
-  pending_launch: 'Pending launch',
-  launched: 'Launched',
-  presale: 'Presale',
-} as const;
+function translateStatus(status: ActiveStaticTokenRankingItem['status']): string {
+  if (status === 'pending_launch') return t('Pending launch');
+  if (status === 'presale') return t('Presale');
+  return t('Token launched');
+}
 
 function compactAddress(address: string): string {
   return address.length <= 16 ? address : `${address.slice(0, 8)}...${address.slice(-6)}`;
@@ -43,7 +43,7 @@ export function TokenRankingCard(props: TokenRankingCardProps) {
           </span>
         </div>
         <span class={`token-ranking-status token-ranking-status-${props.item.status}`}>
-          {t(statusLabels[props.item.status])}
+          {translateStatus(props.item.status)}
         </span>
       </div>
       <button

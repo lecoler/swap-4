@@ -44,7 +44,7 @@ export function TokenRankingDetailDialog(props: TokenRankingDetailDialogProps) {
             <img src={item.logoUrl} alt="" class="token-ranking-detail-logo" />
             <strong>{item.symbol}</strong>
             <span class={`token-ranking-status token-ranking-status-${item.status}`}>
-              {t(statusLabels[item.status])}
+              {translateStatus(item.status)}
             </span>
           </div>
           <div class="token-ranking-detail-address">
@@ -71,8 +71,8 @@ export function TokenRankingDetailDialog(props: TokenRankingDetailDialogProps) {
   );
 }
 
-const statusLabels = {
-  pending_launch: 'Pending launch',
-  launched: 'Launched',
-  presale: 'Presale',
-} as const;
+function translateStatus(status: ActiveStaticTokenRankingItem['status']): string {
+  if (status === 'pending_launch') return t('Pending launch');
+  if (status === 'presale') return t('Presale');
+  return t('Token launched');
+}

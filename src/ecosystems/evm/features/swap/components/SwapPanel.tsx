@@ -118,7 +118,7 @@ export function SwapPanel(props: SwapPanelProps) {
             <button
               class="icon-button panel-action-button"
               type="button"
-              aria-label={t(props.rankingVisible ? 'Hide token rankings' : 'Show token rankings')}
+              aria-label={props.rankingVisible ? t('Hide token rankings') : t('Show token rankings')}
               aria-pressed={props.rankingVisible}
               onClick={props.onToggleRanking}
             >

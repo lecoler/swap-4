@@ -39,10 +39,10 @@ describe('SolanaShell', () => {
   it('navigates to the shared transaction records placeholder with Solana chain id', async () => {
     render(<SolanaShell />);
 
-    const link = screen.getByRole('link', { name: 'Transaction records' });
+    const link = screen.getByRole('link', { name: /Transaction records|交易记录/ });
     fireEvent.click(link);
 
-    const page = await screen.findByRole('region', { name: 'Transaction records' });
+    const page = await screen.findByRole('region', { name: /Transaction records|交易记录/ });
     expect(window.location.pathname).toBe('/transactions');
     expect(page.getAttribute('data-chain-id')).toBe('-1');
     expect(screen.queryByRole('link', { name: /Liquidity|流动性/ })).toBeNull();

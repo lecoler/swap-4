@@ -47,7 +47,7 @@ export function SwapPanelView(props: SwapPanelViewProps) {
         <div class="panel-actions" aria-label={t('Trade tools')}>
           <ToolButton label={t('Open K-line chart')} onClick={props.onOpenChart}><ChartIcon /></ToolButton>
           <ToolButton
-            label={t(props.rankingVisible ? 'Hide token rankings' : 'Show token rankings')}
+            label={props.rankingVisible ? t('Hide token rankings') : t('Show token rankings')}
             onClick={props.onToggleRanking}
             pressed={props.rankingVisible}
           ><RankingIcon /></ToolButton>

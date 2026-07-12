@@ -17,4 +17,27 @@ describe('domain-neutral SEO static assets', () => {
   it('does not ship a sitemap with an unknown canonical host', () => {
     expect(existsSync(resolve(process.cwd(), 'public/sitemap.xml'))).toBe(false);
   });
+
+  it('ships renamed production navigation and swap tool icons', () => {
+    for (const icon of [
+      'chart.svg',
+      'token-ranking.svg',
+      'nav-swap.svg',
+      'nav-liquidity.svg',
+      'nav-transactions.svg',
+    ]) {
+      expect(existsSync(resolve(process.cwd(), 'public/assets/icons', icon))).toBe(true);
+    }
+  });
+
+  it('defines the desktop and mobile token ranking layout contracts', () => {
+    const styles = readFileSync(resolve(process.cwd(), 'src/styles/components.css'), 'utf8');
+
+    expect(styles).toContain('"ranking banner"');
+    expect(styles).toContain('"banner" "swap" "ranking"');
+    expect(styles).toContain('.token-ranking-panel');
+    expect(styles).toContain('.transaction-records-placeholder');
+    expect(styles).toContain('.route-nav-icon-swap');
+    expect(styles).toContain('.swap-tool-icon-ranking');
+  });
 });
