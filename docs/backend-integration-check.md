@@ -8,7 +8,7 @@
 
 旧 RouteFi Java 后端 API 询价/签名方案已经弃用，相关前端 client、quote source、token list 调用、旧 token list 缓存兼容和开发代理已移除。普通兑换不再通过 Java 后端获取 preview quote、签名路由、远程代币列表或可提交 calldata，而是由前端直接调用链上 `QuoteEngine` 和 `SwapExecutor`。
 
-待执行的项目自有静态 JSON 数据使用一个稳定的 `/manifest.json`，直接索引 BSC `chainId=56`、Solana `chainId=-1` 及后续链的代币列表、按链拆分的代币榜单和所有链共用的 banner 列表等内容寻址 JSON；不设置 token-list 子 Manifest，也不复用旧 `GET /v1/tokens`。后端通过 Bucket API 脚本管理上传、条件更新和局部回滚，不参与询价、签名、session 或交易提交。最新后端数据契约以 `docs/static-json-data-backend-integration.md` 为准；原前端计划需要按新契约修订后才能执行。
+待执行的项目自有静态 JSON 数据使用一个稳定的 `/manifest.json`，直接索引 BSC `chainId=56`、Solana `chainId=-1` 及后续链的代币列表、按链拆分的代币榜单和所有链共用的 banner 列表等内容寻址 JSON；不设置 token-list 子 Manifest，也不复用旧 `GET /v1/tokens`。后端通过 Bucket API 脚本管理上传、条件更新和局部回滚，不参与询价、签名、session 或交易提交。最新后端数据契约以 `docs/backend/static-json-data-backend-integration.md` 为准；原前端计划需要按新契约修订后才能执行。
 
 本项目当前范围仅包含静态前端和 `contracts/Handler.sol` 合约；不规划生产后端部署，也不把 `docs/archive/reference/ca.html` 中提到的后台扫块、池子测试或自动注册服务作为本项目交付内容。
 

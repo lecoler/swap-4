@@ -502,7 +502,7 @@ git commit -m "fix(routefi): handle invalid fee mode pairs without render errors
 - Modify: `docs/routefi-onchain-integration.md`
 - Modify: `docs/backend-integration-check.md`
 - Modify: `docs/routefi-token-route-checks.md`
-- Modify: `docs/static-json-data-backend-integration.md`
+- Modify: `docs/backend/static-json-data-backend-integration.md`
 - Modify: `docs/plans/README.md`
 - Review: `docs/project-rules.md`
 - Review marked history: `docs/plans/archive/completed/2026-06-19-w-routefi-onchain-ca-migration.md`
@@ -560,7 +560,7 @@ Expected: i18n PASS；第二条不再命中限制性旧口径。若历史/引用
 **Step 6: 提交文档和清理**
 
 ```bash
-git add docs/project-status.md docs/frontend-reuse-guide.md docs/routefi-onchain-integration.md docs/backend-integration-check.md docs/routefi-token-route-checks.md docs/static-json-data-backend-integration.md docs/project-rules.md docs/plans/README.md docs/plans/archive/completed/2026-06-19-w-routefi-onchain-ca-migration.md docs/plans/archive/completed/2026-07-08-w-routefi-v1-pure-onchain-upgrade.md
+git add docs/project-status.md docs/frontend-reuse-guide.md docs/routefi-onchain-integration.md docs/backend-integration-check.md docs/routefi-token-route-checks.md docs/backend/static-json-data-backend-integration.md docs/project-rules.md docs/plans/README.md docs/plans/archive/completed/2026-06-19-w-routefi-onchain-ca-migration.md docs/plans/archive/completed/2026-07-08-w-routefi-v1-pure-onchain-upgrade.md
 git commit -m "docs(routefi): record common token anchor rules"
 ```
 

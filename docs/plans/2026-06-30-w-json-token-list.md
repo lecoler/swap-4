@@ -1,6 +1,6 @@
 # W Same-Origin JSON Token List Implementation Plan
 
-> **2026-07-12 状态更新：本计划需要修订，暂不可执行。** 后端契约已升级为一个稳定 `/manifest.json` 直接索引多链 tokenLists、按 chain id 拆分的 tokenRankings、所有链共用的 banners 等内容寻址 JSON；当前链包含 BSC `56` 与 Solana `-1`，且不设置 token-list 子 Manifest。以下 EVM-only、`/token-list/manifest.json` 和强制同源设计均为旧方案；实施前必须以 `docs/static-json-data-backend-integration.md` 为准重写任务、类型、缓存键和测试。
+> **2026-07-12 状态更新：本计划需要修订，暂不可执行。** 后端契约已升级为一个稳定 `/manifest.json` 直接索引多链 tokenLists、按 chain id 拆分的 tokenRankings、所有链共用的 banners 等内容寻址 JSON；当前链包含 BSC `56` 与 Solana `-1`，且不设置 token-list 子 Manifest。以下 EVM-only、`/token-list/manifest.json` 和强制同源设计均为旧方案；实施前必须以 `docs/backend/static-json-data-backend-integration.md` 为准重写任务、类型、缓存键和测试。
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
@@ -20,7 +20,7 @@
 - Solana token list、token 搜索接口、分页接口、管理后台 UI 和上币审核流程不在本计划内。
 - 后端职责仅是生成和发布 token list 内容；不会恢复旧 RouteFi Java API 的询价、签名、session 或 calldata 服务。
 - 所有部署域名都通过同源 `/token-list/*` 访问同一份发布契约，不在前端硬编码 API 域名，不增加 `TOKEN_LIST_BASE_URL`。
-- 后端正式对接规范见 `docs/static-json-data-backend-integration.md`；接口字段、缓存响应头和发布顺序必须以该文档为准。
+- 后端正式对接规范见 `docs/backend/static-json-data-backend-integration.md`；接口字段、缓存响应头和发布顺序必须以该文档为准。
 
 ### 0.2 Risks Fixed By This Revision
 
@@ -154,7 +154,7 @@ Payload rules:
 - 必须先上传并验证 hashed payload，再原子替换 manifest；不得先发布 manifest。
 - 同一 hash URL 的字节永远不可修改；内容变化必须生成新 hash 和新 URL。
 - 回滚只需把 manifest 指回上一条已存在的 hash entry。
-- 详细上线检查、PowerShell 验证命令和失败语义见 `docs/static-json-data-backend-integration.md`。
+- 详细上线检查、PowerShell 验证命令和失败语义见 `docs/backend/static-json-data-backend-integration.md`。
 
 ---
 
@@ -468,7 +468,7 @@ git commit -m "feat(tokens): refresh token list on demand"
 
 **Files:**
 
-- Use and maintain: `docs/static-json-data-backend-integration.md`
+- Use and maintain: `docs/backend/static-json-data-backend-integration.md`
 - Create: `tests/fixtures/token-list/manifest.json`
 - Create: `tests/fixtures/token-list/56.payload.json`
 - Create: `tests/unit/token-list-contract.test.ts`
@@ -498,12 +498,12 @@ Expected: PASS.
 
 **Step 4: Backend integration gate**
 
-After the backend exposes a staging data origin, run the PowerShell validation procedure in `docs/static-json-data-backend-integration.md` against that origin. This is a read-only GET/HEAD check and must not depend on a connected wallet.
+After the backend exposes a staging data origin, run the PowerShell validation procedure in `docs/backend/static-json-data-backend-integration.md` against that origin. This is a read-only GET/HEAD check and must not depend on a connected wallet.
 
 **Step 5: Commit**
 
 ```powershell
-git add docs/static-json-data-backend-integration.md tests/fixtures/token-list tests/unit/token-list-contract.test.ts
+git add docs/backend/static-json-data-backend-integration.md tests/fixtures/token-list tests/unit/token-list-contract.test.ts
 git commit -m "test(tokens): lock backend token list contract"
 ```
 

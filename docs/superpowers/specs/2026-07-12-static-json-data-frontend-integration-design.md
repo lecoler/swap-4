@@ -6,7 +6,7 @@
 
 ## 1. 目标与范围
 
-前端按照 `docs/static-json-data-backend-integration.md` 接入统一 `/manifest.json` 及其索引的三类资源：
+前端按照 `docs/backend/static-json-data-backend-integration.md` 接入统一 `/manifest.json` 及其索引的三类资源：
 
 - 分链代币列表 `tokenLists`；
 - 分链代币榜单 `tokenRankings`；
