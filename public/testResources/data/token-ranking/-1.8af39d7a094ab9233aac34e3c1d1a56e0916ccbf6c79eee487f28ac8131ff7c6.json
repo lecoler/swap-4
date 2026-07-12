@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "chainId": -1,
+  "version": "2026-07-12.ranking-test.2",
+  "updatedAt": "2026-07-12T13:00:00Z",
+  "items": [
+    {
+      "address": "So11111111111111111111111111111111111111112",
+      "logoUrl": "/data/token-icons/-1/023d4fba346594c590813e7d01f4b8b3ea1f20c4ba2d4fc501c478a99b131382.png",
+      "symbol": "WSOL",
+      "status": "launched",
+      "description": "Wrapped SOL test entry for validating the Solana token ranking experience.",
+      "visible": true,
+      "twitterUrls": ["https://x.com/solana"]
+    },
+    {
+      "address": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "logoUrl": "/data/token-icons/-1/065ef170081acc4a68dc451b8d21a0d7f389043475b7cc1b0b9acc3baab98e1c.png",
+      "symbol": "USDT",
+      "status": "launched",
+      "description": "Tether USD test entry used to verify chain-specific ranking requests and quick purchase behavior.",
+      "visible": true,
+      "telegramUrls": ["https://t.me/MuskSwapFinance"]
+    },
+    {
+      "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "logoUrl": "/data/token-icons/-1/b73e01976cec284437106a975def73c1531ced768592021fd21b6f93678cefc0.png",
+      "symbol": "USDC",
+      "status": "launched",
+      "description": "USD Coin test entry used only for local static-data and responsive component verification.",
+      "visible": true,
+      "otherUrls": ["https://example.com/usdc-test"]
+    }
+  ]
+}

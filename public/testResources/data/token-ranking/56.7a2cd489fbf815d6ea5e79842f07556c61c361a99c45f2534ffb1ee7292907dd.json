@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "chainId": 56,
+  "version": "2026-07-12.ranking-test.2",
+  "updatedAt": "2026-07-12T13:00:00Z",
+  "items": [
+    {
+      "address": "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c",
+      "logoUrl": "/data/token-icons/56/5224c0c9a19e85007ea69218a770b82b6e0ad46869f84391f4c5b43a931ef0a6.png",
+      "symbol": "WBNB",
+      "status": "launched",
+      "description": "Wrapped BNB test entry for validating the token ranking card and details dialog.",
+      "visible": true,
+      "twitterUrls": ["https://x.com/BNBCHAIN"]
+    },
+    {
+      "address": "0x55d398326f99059ff775485246999027b3197955",
+      "logoUrl": "/data/token-icons/56/065ef170081acc4a68dc451b8d21a0d7f389043475b7cc1b0b9acc3baab98e1c.png",
+      "symbol": "USDT",
+      "status": "launched",
+      "description": "Tether USD test entry used to verify ranking order, address copy, and quick purchase behavior.",
+      "visible": true,
+      "telegramUrls": ["https://t.me/MuskSwapFinance"]
+    },
+    {
+      "address": "0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d",
+      "logoUrl": "/data/token-icons/56/71ce97dcadae5bf9d32e4024e9821b08b2cbfc1e38881892c4347b71e342e5b9.jpg",
+      "symbol": "USD1",
+      "status": "launched",
+      "description": "USD1 test entry used only for local static-data integration and responsive layout verification.",
+      "visible": true,
+      "qqGroups": ["1041887629"],
+      "otherUrls": ["https://example.com/usd1-test"]
+    }
+  ]
+}

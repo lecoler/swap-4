@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
   createStaticDataClient,
+  parseStaticDataManifest,
+  parseTokenListPayload,
   parseTokenRankingPayload,
   selectVisibleTokenRankings,
   sha256Hex,
@@ -182,5 +186,30 @@ describe('static token ranking data', () => {
       source: 'cached',
       data: { chainId: -1, items: [] },
     });
+  });
+
+  it('ships non-empty content-addressed BSC and Solana ranking fixtures linked to token lists', async () => {
+    const root = resolve(process.cwd(), 'public/testResources');
+    const manifest = parseStaticDataManifest(JSON.parse(readFileSync(resolve(root, 'manifest.json'), 'utf8')));
+
+    for (const chainId of [56, -1]) {
+      const rankingEntry = manifest.resources.tokenRankings[String(chainId)]!;
+      const tokenListEntry = manifest.resources.tokenLists[String(chainId)]!;
+      const rankingBytes = readFileSync(resolve(root, rankingEntry.url.slice(1)));
+      const ranking = parseTokenRankingPayload(JSON.parse(rankingBytes.toString('utf8')), { chainId, entry: rankingEntry });
+      const tokenList = parseTokenListPayload(
+        JSON.parse(readFileSync(resolve(root, tokenListEntry.url.slice(1)), 'utf8')),
+        { chainId, entry: tokenListEntry },
+      );
+      const tokenAddresses = new Set(tokenList.tokens.map((token) => chainId > 0 ? token.address.toLowerCase() : token.address));
+
+      expect(await sha256Hex(rankingBytes)).toBe(rankingEntry.hash);
+      expect(ranking.items.length).toBeGreaterThanOrEqual(3);
+      for (const item of ranking.items) {
+        expect(tokenAddresses.has(chainId > 0 ? item.address.toLowerCase() : item.address)).toBe(true);
+        const logoBytes = readFileSync(resolve(root, item.logoUrl.slice(1)));
+        expect(await sha256Hex(logoBytes)).toBe(item.logoUrl.match(/[0-9a-f]{64}/)?.[0]);
+      }
+    }
   });
 });
