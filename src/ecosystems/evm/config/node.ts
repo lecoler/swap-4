@@ -30,6 +30,18 @@ const RPC_NODE_CONFIG_BY_CHAIN_ID: Record<number, RpcNodeConfig> = {
       // { key: 'node-real-http-key', transports: ['http'] },
       // { key: 'node-real-wss-key', transports: ['wss'] },
       // { key: 'node-real-both-key', transports: ['http', 'wss'] },
+        {
+            key: '323a335467af4abe9cd5a3da5e438f18',
+            transports: ['http', 'wss']
+        },
+        {
+            key: 'a4f7953bdc944455b5c1146cdd6607f5',
+            transports: ['http', 'wss']
+        },
+        {
+            key: 'c109aa04f7f445a8a0018f1666d33eec',
+            transports: ['http', 'wss']
+        },
     ],
     httpUrls: ['https://bsc-dataseed.binance.org'],
     wssUrls: [],
