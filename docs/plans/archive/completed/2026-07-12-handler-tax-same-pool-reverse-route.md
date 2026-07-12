@@ -2,6 +2,8 @@
 
 **执行状态（2026-07-12）：已执行完成。** Task 1–8 全部完成。`pnpm run check` 通过（177 个测试文件、990 个测试）；LUCiC 部署 Handler 同池只读回归为 buy `449 bps`、sell `450 bps`，USDT 为 `0/0 bps`。Control Chrome 隔离端口页面加载和 BSC 首屏检查无 console error；该隔离 origin 的静态代币列表未包含 LUCiC，因此 UI 税率最终值由单元测试与部署 Handler `eth_call` 回归覆盖。未签名、未广播交易。
 
+> **后续范围扩展：** 本计划中的“单 leg、单 pool hop”是当时首期边界，不再代表当前能力。`2026-07-12-handler-tax-multileg-reverse-route.md` 已将当前规则扩展为 1–4 条连续 V2/V3 单池 legs，并按完整池序列逆序反转；后续不得依据本计划恢复单 leg 限制。
+
 > **For Claude:** REQUIRED SUB-SKILL: Use executing-plans to implement this plan task-by-task.
 
 **Goal:** 让 RouteFi 模拟测税的买入和卖出严格使用同一组流动池的正反方向，避免独立选优落到不同池后产生不可比较的买卖税结果。

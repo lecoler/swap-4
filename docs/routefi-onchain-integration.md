@@ -141,21 +141,21 @@ RouteFi 普通交易使用以下专用门禁，不改变 native-wrap、FourMeme�
 
 `contracts/Handler.sol` 不参与上述提交门禁、gas 或 EIP-5792 编排；Uniswap V2/V3 venue 继续复用现有 `protocolType=0/1` 读取能力。新版 Handler 只调整测税路径和 BNB 提取能力，不改变 RouteFi 用户交易。
 
-Handler 测税固定使用普通路线：买入参数 `feeMode=0`，卖出参数 `feeMode=1`。普通交易两个方向仍可分别 `quoteBest`，但模拟测税必须使用同一流动池的正反方向，避免买入和卖出分别落到 V2/V3 后得到不可比较的税率。
+Handler 测税固定使用普通路线：买入参数 `feeMode=0`，卖出参数 `feeMode=1`。普通交易两个方向仍可分别 `quoteBest`，但模拟测税必须使用买入完整池序列的逆序反向路线，避免买入和卖出独立选优后得到不可比较的税率。
 
 当前 selection 测税准备顺序为三个依赖批次：
 
 1. `quoteBestExactInput(BNB -> token)` 发现买入 Route。
 2. 对受支持的反向 Route 调 QuoteEngine `hashRoute`。
-3. 调 `quoteRouteExactInput(token -> BNB, reverseRoute)` 验证指定同池卖出 Route。
+3. 调 `quoteRouteExactInput(token -> BNB, reverseRoute)` 验证指定池序列逆序反向的卖出 Route。
 
 每个批次内部仍对多个 token 批量读取，但三个批次不能合并到同一个 Aggregate3，因为后续 calldata 依赖前一批返回值。反向 hash 按 `chainId + buyRoute.routeHash` 缓存在 SwapPage 生命周期内；路由未变化时跳过第二批。seed quote 在 hash/反向 quote 前立即消费，测税不得阻塞普通交易 quote、Handler 当前价或页面主体。
 
-当前只自动反转单 leg、单 pool hop 的 V2-like / V3-like Route。V2 的 `adapterData` 是 `abi.encode(address[] path)`，V3 是 `abi.encode(bytes packedPath)`，两者都有方向性；反转时必须同时校验 token、fee、pool、adapter 和 venue。买入 `routeHash` 也有方向性，必须调用链上 `hashRoute`，不能复用、猜测或在前端复制算法。Infinity、UniV4、Custom Router、Native Bridge、多 leg 或多 pool hop 暂不支持自动反转。
+当前自动反转 1–4 条连续 legs，要求每条 leg 只有一个 pool hop，且协议为 V2-like / V3-like。若买入 legs 为 `[L1, L2, ... Ln]`，卖出必须为 `[reverse(Ln), ... reverse(L2), reverse(L1)]`；V2 的 `adapterData` 是 `abi.encode(address[] path)`，V3 是 `abi.encode(bytes packedPath)`，逐腿反转时必须同时校验 token、fee、pool、adapter 和 venue。买入 `routeHash` 也有方向性，必须调用链上 `hashRoute`，不能复用、猜测或在前端复制算法。Infinity、UniV4、Custom Router、Native Bridge、单 leg 内多 pool hop 或超过 4 legs 暂不支持自动反转。
 
-只有正反 Route 完整且严格互配时，前端才调用 `simulateTokenTaxesWithRoutes`。准备 Route 缺失、协议不支持、hash/quote 失败或同池校验失败时，本轮结果为 `unavailable`；不得调用 `simulateTokenTaxes` 让 Handler 重新独立选优，也不得显示为 0 税。调用方 Route 模式开始执行后若某阶段失败同样不重试其他路线。Handler 卖出前始终读取实际 token 余额，并对调用方指定卖出 Route 重新询价。前端只在 `TaxSimulationResult.statusBits` 含对应成功位时计算该阶段税率，失败阶段显示 `--` 且不参与自动滑点。
+只有正反 Route 完整且逐腿严格互配时，前端才调用 `simulateTokenTaxesWithRoutes`。准备 Route 缺失、协议不支持、hash/quote 失败或池序列校验失败时，本轮结果为 `unavailable`；不得调用 `simulateTokenTaxes` 让 Handler 重新独立选优，也不得显示为 0 税。调用方 Route 模式开始执行后若某阶段失败同样不重试其他路线。Handler 卖出前始终读取实际 token 余额，并对调用方指定卖出 Route 重新询价。前端只在 `TaxSimulationResult.statusBits` 含对应成功位时计算该阶段税率，失败阶段显示 `--` 且不参与自动滑点。
 
-QuoteEngine 对原生 BNB 报价可能返回以 WBNB 开始或结束的 Route；Handler 在 Route 首尾与 params 比较时把 `ZERO_ADDRESS` 和 WBNB 视作同一资产，相邻 legs 连续性仍严格校验。2026-07-12 使用 `0xE054017a2F0ECFa294b08a74AF319bce0b985A39` 完成部署 Handler 只读回归：正反方向均使用 pool `0x8562FAEA3faa2fB9fd5a9281d3CB4f27749a73Aa`，buy `449 bps`、sell `450 bps`；未发送交易。
+QuoteEngine 对原生 BNB 报价可能返回以 WBNB 开始或结束的 Route；Handler 在 Route 首尾与 params 比较时把 `ZERO_ADDRESS` 和 WBNB 视作同一资产，相邻 legs 连续性仍严格校验。2026-07-12 使用 `0xE054017a2F0ECFa294b08a74AF319bce0b985A39` 完成单腿部署 Handler 只读回归：正反方向均使用 pool `0x8562FAEA3faa2fB9fd5a9281d3CB4f27749a73Aa`，buy `449 bps`、sell `450 bps`；另以 `0xBABA357E8629362c22d5dEAeb37e1d9789251C24` 完成 V3+V2 两腿逆序反向回归，`statusBits=3`、`failedStage=0`；均未发送交易。
 
 ## 新开盘池子
 

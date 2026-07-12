@@ -22,6 +22,7 @@ const DEPLOYED_HANDLER = process.env.TAX_HANDLER_ADDRESS;
 const EXPECTED_HANDLER_OWNER = process.env.EXPECTED_HANDLER_OWNER;
 const DEPLOYED_TEST_TOKEN = process.env.TAX_HANDLER_TOKEN || '0xd5f6ef5deabe61e6d5cdb49bfb6f156f2c1ca715';
 const LUCIC_TOKEN = '0xE054017a2F0ECFa294b08a74AF319bce0b985A39';
+const KELL_TOKEN = '0xBABA357E8629362c22d5dEAeb37e1d9789251C24';
 const BSC_USDT = '0x55d398326f99059fF775485246999027B3197955';
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
@@ -666,9 +667,9 @@ function logPairedTaxResult(label, buyQuote, sellQuote, decoded) {
   const buyTaxBps = calculateTaxBps(decoded.args[2], decoded.args[3]);
   const sellTaxBps = calculateTaxBps(decoded.args[4], decoded.args[5]);
   console.log(
-    `${label} paired route: pool=${buyQuote.route.legs[0].pool}, buyHash=${buyQuote.route.routeHash}, sellHash=${sellQuote.route.routeHash}, buyTaxBps=${buyTaxBps}, sellTaxBps=${sellTaxBps}`,
+    `${label} paired route: pools=${buyQuote.route.legs.map((leg) => leg.pool).join('>')}, legs=${buyQuote.route.legs.length}, buyHash=${buyQuote.route.routeHash}, sellHash=${sellQuote.route.routeHash}, buyTaxBps=${buyTaxBps}, sellTaxBps=${sellTaxBps}`,
   );
-  const pairedToken = buyQuote.route.legs[0]?.tokenOut;
+  const pairedToken = buyQuote.route.legs.at(-1)?.tokenOut;
   if (pairedToken?.toLowerCase() === LUCIC_TOKEN.toLowerCase()) {
     assert(buyTaxBps >= 449 && buyTaxBps <= 450, `LUCiC buy tax mismatch: ${buyTaxBps}`);
     assert(sellTaxBps >= 449 && sellTaxBps <= 450, `LUCiC sell tax mismatch: ${sellTaxBps}`);
@@ -699,17 +700,23 @@ function reverseLiveAdapterData(leg) {
 }
 
 function reverseLiveRoute(route) {
-  assert(route.legs.length === 1 && Number(route.poolHopCount) === 1, 'paired tax validation requires one pool hop');
-  const leg = route.legs[0];
-  assert(Number(leg.poolHops) === 1, 'paired tax validation requires a one-hop leg');
+  assert(route.legs.length > 0 && route.legs.length <= 4, 'paired tax validation requires 1-4 legs');
+  const poolHopCount = route.legs.reduce((total, leg) => total + Number(leg.poolHops), 0);
+  assert(poolHopCount === Number(route.poolHopCount), 'paired tax pool hop count mismatch');
+  route.legs.forEach((leg, index) => {
+    assert(Number(leg.poolHops) === 1, 'paired tax validation requires one pool per leg');
+    if (index + 1 < route.legs.length) {
+      assert(leg.tokenOut.toLowerCase() === route.legs[index + 1].tokenIn.toLowerCase(), 'paired tax route is discontinuous');
+    }
+  });
   return {
-    legs: [{
+    legs: [...route.legs].reverse().map((leg) => ({
       ...leg,
       tokenIn: leg.tokenOut,
       tokenOut: leg.tokenIn,
       adapterData: reverseLiveAdapterData(leg),
-    }],
-    poolHopCount: 1,
+    })),
+    poolHopCount: route.poolHopCount,
     routeHash: `0x${'0'.repeat(64)}`,
   };
 }
@@ -752,11 +759,13 @@ async function readPairedLiveTaxQuotes(client, buyParams) {
   };
   const sellQuote = await readLiveRouteQuote(client, sellParams, sellRoute);
   assert(sellQuote.ok && sellQuote.amountOut > 0n, 'live paired sell quote unavailable');
-  const buyLeg = buyQuote.route.legs[0];
-  const sellLeg = sellQuote.route.legs[0];
-  assert(buyLeg.pool.toLowerCase() === sellLeg.pool.toLowerCase(), 'paired tax pool mismatch');
-  assert(buyLeg.adapter.toLowerCase() === sellLeg.adapter.toLowerCase(), 'paired tax adapter mismatch');
-  assert(Number(buyLeg.protocolType) === Number(sellLeg.protocolType), 'paired tax protocol mismatch');
+  assert(buyQuote.route.legs.length === sellQuote.route.legs.length, 'paired tax leg count mismatch');
+  buyQuote.route.legs.forEach((buyLeg, index) => {
+    const sellLeg = sellQuote.route.legs[sellQuote.route.legs.length - 1 - index];
+    assert(buyLeg.pool.toLowerCase() === sellLeg.pool.toLowerCase(), 'paired tax pool mismatch');
+    assert(buyLeg.adapter.toLowerCase() === sellLeg.adapter.toLowerCase(), 'paired tax adapter mismatch');
+    assert(Number(buyLeg.protocolType) === Number(sellLeg.protocolType), 'paired tax protocol mismatch');
+  });
   return { buyQuote, sellQuote, sellParams };
 }
 
@@ -804,6 +813,30 @@ async function validateCompiledRuntimeWithLiveRouteFi(client, compiled, runtimeC
   console.log(`live compiled routed tax result: ${routedResult.args.map(String).join(',')}`);
   logPairedTaxResult('live compiled', buyQuote, sellQuote, routedResult);
   assert((routedBits & TAX_BUY) !== 0 && (routedBits & TAX_SELL) !== 0, 'live routed tax stages failed');
+
+  const multiLegBuyParams = { ...buyParams, tokenOut: KELL_TOKEN };
+  const { buyQuote: multiLegBuyQuote, sellQuote: multiLegSellQuote } = await readPairedLiveTaxQuotes(client, multiLegBuyParams);
+  assert(multiLegBuyQuote.route.legs.length > 1, 'KELL regression no longer covers a multi-leg route');
+  const multiLegBase = { ...createBaseTaxRequest(KELL_TOKEN), transferBps: 0n, flags: TAX_SELL };
+  const multiLegData = encodeFunctionData({
+    abi: compiled.abi,
+    functionName: 'simulateTokenTaxesWithRoutes',
+    args: [{
+      base: multiLegBase,
+      buyRoute: multiLegBuyQuote.route,
+      sellRoute: multiLegSellQuote.route,
+      buyExpectedOut: multiLegBuyQuote.amountOut,
+    }],
+  });
+  const multiLegResult = await expectCustomError(
+    client.call({ account: TEST_OWNER, to: TEST_HANDLER, data: multiLegData, stateOverride }),
+    compiled.abi,
+    'TaxSimulationResult',
+  );
+  const multiLegBits = Number(multiLegResult.args[0]);
+  assert((multiLegBits & TAX_BUY) !== 0 && (multiLegBits & TAX_SELL) !== 0, 'KELL multi-leg tax stages failed');
+  assert(Number(multiLegResult.args[1]) === 0, 'KELL multi-leg tax returned a failed stage');
+  logPairedTaxResult('live compiled KELL multi-leg', multiLegBuyQuote, multiLegSellQuote, multiLegResult);
 
   const noTaxBuyParams = { ...buyParams, tokenOut: BSC_USDT };
   const { buyQuote: noTaxBuyQuote, sellQuote: noTaxSellQuote } = await readPairedLiveTaxQuotes(client, noTaxBuyParams);
