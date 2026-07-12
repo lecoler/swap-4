@@ -23,6 +23,7 @@ interface SolanaTokenSelectorProps {
   title: string;
   selectedToken?: SolanaToken;
   importedTokens: SolanaToken[];
+  listedTokens?: SolanaToken[];
   resolvedTokens?: SolanaToken[];
   balances?: Record<string, SolanaTokenBalanceInfo>;
   onClose: () => void;
@@ -47,8 +48,8 @@ export function SolanaTokenSelector(props: SolanaTokenSelectorProps) {
   const searchRef = useRef<HTMLInputElement>(null);
   const normalizedQuery = query.trim();
   const selectorTokens = useMemo(
-    () => getSolanaTokenList(props.importedTokens, props.resolvedTokens ?? []),
-    [props.importedTokens, props.resolvedTokens],
+    () => getSolanaTokenList(props.importedTokens, props.resolvedTokens ?? [], props.listedTokens ?? []),
+    [props.importedTokens, props.listedTokens, props.resolvedTokens],
   );
   const commonTokens = useMemo(() => getSolanaCommonTokens(), []);
   const visibleTokens = useMemo(

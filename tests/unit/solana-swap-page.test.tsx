@@ -13,6 +13,16 @@ import { SOLANA_QUOTE_URL, USDT_MINT, WSOL_MINT } from '../../src/ecosystems/sol
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
 import type { SolanaToken } from '../../src/ecosystems/solana/domains/types';
 
+const solanaStaticDataMock = vi.hoisted(() => ({
+  loadCached: vi.fn(async () => [] as SolanaToken[]),
+  refresh: vi.fn(async () => [] as SolanaToken[]),
+}));
+
+vi.mock('../../src/ecosystems/solana/domains/static-data', () => ({
+  loadCachedSolanaStaticTokens: solanaStaticDataMock.loadCached,
+  refreshSolanaStaticTokens: solanaStaticDataMock.refresh,
+}));
+
 vi.mock('../../src/ecosystems/solana/domains/wrap', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/ecosystems/solana/domains/wrap')>();
   const { Transaction } = await import('@solana/web3.js');
@@ -100,12 +110,42 @@ describe('SolanaSwapPage', () => {
     localStorage.clear();
     clearSolanaPriceCache();
     globalRefreshScheduler.clearTasks();
+    solanaStaticDataMock.loadCached.mockReset().mockResolvedValue([]);
+    solanaStaticDataMock.refresh.mockReset().mockResolvedValue([]);
   });
 
   afterEach(() => {
     globalRefreshScheduler.clearTasks();
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it('renders the shared banner loading slot above the Solana swap card', async () => {
+    const { container } = renderSolanaSwapPage();
+
+    const layout = container.querySelector('.swap-layout');
+    const banner = container.querySelector('.swap-banner-placeholder');
+    expect(banner).toBeTruthy();
+    expect(layout?.children[0]).toBe(banner);
+    await waitFor(() => expect(container.querySelector('.swap-banner-placeholder')).toBeNull());
+  });
+
+  it('refreshes the verified static token list only after opening the Solana selector', async () => {
+    solanaStaticDataMock.refresh.mockResolvedValue([{
+      id: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
+      mint: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
+      symbol: 'JUP',
+      name: 'Jupiter',
+      decimals: 6,
+    }]);
+    renderSolanaSwapPage();
+
+    await waitFor(() => expect(solanaStaticDataMock.loadCached).toHaveBeenCalledTimes(1));
+    expect(solanaStaticDataMock.refresh).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'SOL' }));
+
+    await waitFor(() => expect(solanaStaticDataMock.refresh).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByText('JUP')).toBeTruthy());
   });
 
   it('does not repeat first-screen balance RPC reads when custom token restore is unchanged', async () => {

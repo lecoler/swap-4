@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "chainId": -1,
+  "version": "2026-07-12.token-test.2",
+  "updatedAt": "2026-07-12T12:00:00Z",
+  "tokens": [
+    {
+      "address": "So11111111111111111111111111111111111111112",
+      "symbol": "WSOL",
+      "name": "Wrapped SOL",
+      "decimals": 9,
+      "visible": true
+    },
+    {
+      "address": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "symbol": "USDT",
+      "name": "Tether USD",
+      "decimals": 6,
+      "visible": true
+    },
+    {
+      "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "symbol": "USDC",
+      "name": "USD Coin",
+      "decimals": 6,
+      "visible": true
+    }
+  ]
+}

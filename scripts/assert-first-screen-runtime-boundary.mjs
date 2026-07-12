@@ -45,6 +45,7 @@ const FORBIDDEN_SYMBOLS = [
   '/manifest.json',
   'w.staticData.',
   'banner-images',
+  '/data/token-list/',
 ];
 
 const DIAGNOSTIC_SYMBOLS = [
@@ -63,7 +64,7 @@ const FORBIDDEN_FIRST_SCREEN_RESOURCES = [
   '@solana/web3.js',
   '@solana/spl-token',
   'node.muskcloud.club/sol',
-  'swap-banner-runtime',
+  'banner-runtime',
   '/testResources/manifest.json',
 ];
 

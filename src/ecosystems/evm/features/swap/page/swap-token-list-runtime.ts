@@ -1,6 +1,10 @@
-import { loadTokenList } from '../../../domains/tokens/load-token-list';
+import { loadCachedTokenList, refreshTokenList } from '../../../domains/tokens/load-token-list';
 import type { Token } from '../../../domains/routefi/types';
 
 export function loadSwapTokenList(chainId: number): Promise<Token[]> {
-  return loadTokenList(chainId);
+  return loadCachedTokenList(chainId);
+}
+
+export function refreshSwapTokenList(chainId: number, signal?: AbortSignal): Promise<Token[]> {
+  return refreshTokenList(chainId, { signal });
 }

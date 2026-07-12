@@ -1,6 +1,8 @@
 import type { Connection } from '@solana/web3.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { SwapPanelView } from '../../../shared/components/swap/SwapPanelView';
+import { SwapBanner } from '../../../shared/components/swap/SwapBanner';
+import type { ActiveStaticBanner } from '../../../shared/static-data';
 import { logDevEvent } from '../../../shared/debug/dev-event-log';
 import { formatOnChainError } from '../../../shared/errors/onchain-error';
 import { formatBalanceAmount, formatUsdAmount } from '../../../shared/format/number';
@@ -259,9 +261,12 @@ function priceImpactLevel(priceImpactPct: string | undefined): 'low' | 'medium' 
 }
 
 export function SolanaSwapPage(props: SolanaSwapPageProps) {
+  const [activeBanner, setActiveBanner] = useState<ActiveStaticBanner>();
+  const [bannerLoading, setBannerLoading] = useState(true);
   const [importedTokens, setImportedTokens] = useState<SolanaToken[]>(() => readInitialImportedTokens(props.walletAddress));
+  const [listedTokens, setListedTokens] = useState<SolanaToken[]>([]);
   const [importedTokensWalletAddress, setImportedTokensWalletAddress] = useState<string | undefined>(() => props.walletAddress);
-  const tokens = useMemo(() => getSolanaTokenList(importedTokens), [importedTokens]);
+  const tokens = useMemo(() => getSolanaTokenList(importedTokens, [], listedTokens), [importedTokens, listedTokens]);
   const restoredPair = useMemo(() => resolveStoredSolanaTokenSelection(tokens, undefined, props.walletAddress), [tokens, props.walletAddress]);
   const [payToken, setPayToken] = useState<SolanaToken | undefined>(() => restoredPair.payToken);
   const [receiveToken, setReceiveToken] = useState<SolanaToken | undefined>(() => restoredPair.receiveToken);
@@ -338,6 +343,57 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     };
   }, [autoSlippage, payToken, rawPayAmount, receiveToken, slippageBps]);
   quoteRequestRef.current = activeQuoteRequest;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    void import('../../../shared/static-data/banner-runtime')
+      .then((runtime) => runtime.loadActiveStaticBanner(controller.signal))
+      .then((banner) => {
+        if (active) setActiveBanner(banner);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setBannerLoading(false);
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void import('../domains/static-data')
+      .then((runtime) => runtime.loadCachedSolanaStaticTokens())
+      .then((nextTokens) => {
+        if (active) setListedTokens((current) => (
+          tokenListSignature(current) === tokenListSignature(nextTokens) ? current : nextTokens
+        ));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!selectorSide) return;
+    const controller = new AbortController();
+    let active = true;
+    void import('../domains/static-data')
+      .then((runtime) => runtime.refreshSolanaStaticTokens({ signal: controller.signal }))
+      .then((nextTokens) => {
+        if (active) setListedTokens((current) => (
+          tokenListSignature(current) === tokenListSignature(nextTokens) ? current : nextTokens
+        ));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [Boolean(selectorSide)]);
 
   const refreshBalances = useCallback(async (options: SolanaBalanceReadOptions = {}) => {
     const requestId = balanceRequestIdRef.current + 1;
@@ -694,6 +750,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
 
   return (
     <section class="swap-layout">
+      <SwapBanner loading={bannerLoading} banner={activeBanner} />
       <SwapPanelView
         title={t('Swap tokens')}
         pay={{
@@ -774,6 +831,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           title={selectorSide === 'pay' ? t('Select pay token') : t('Select receive token')}
           selectedToken={selectorSide === 'pay' ? payToken : receiveToken}
           importedTokens={importedTokens}
+          listedTokens={listedTokens}
           balances={balances}
           onClose={() => setSelectorSide(undefined)}
           onSelect={(token) => selectorSide && selectToken(selectorSide, token)}

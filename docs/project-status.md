@@ -58,7 +58,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 | 文件 | 状态 |
 | --- | --- |
-| `docs/plans/2026-07-12-w-static-json-data-frontend-integration.md` | 部分实施；已完成同源根相对 baseUrl 与 Banner 垂直切片（严格校验、缓存、selector、现有 Swap Banner 展示位），tokenLists、tokenRankings 和 EVM/Solana token list 懒刷新仍待执行 |
+| `docs/plans/2026-07-12-w-static-json-data-frontend-integration.md` | 部分实施；已完成同源根相对 baseUrl、EVM/Solana 共用 Banner 展示、BSC/Solana tokenLists 严格校验、缓存和 Token Selector 懒刷新；tokenRankings 仍待执行 |
 
 ## 归档计划入口
 
@@ -72,7 +72,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 | 模块 | 待做内容 |
 | --- | --- |
-| 静态 JSON 数据接入 | Banner 垂直切片已接入统一 `/manifest.json`，开发测试源为同源 `/testResources`；BSC `56`、Solana `-1` 的 tokenLists/tokenRankings fixture 已具备，但代币列表业务适配、Selector 懒刷新和榜单数据 API 仍待后续计划任务完成 |
+| 静态 JSON 数据接入 | 开发测试源为同源 `/testResources`；全局 Banner 已同时接入 EVM/Solana，BSC `56` 与 Solana `-1` tokenLists 已接入生态 adapter 和 Selector 懒刷新，测试列表分别包含 WBNB/USDT/USDC/USD1 与 WSOL/USDT/USDC；tokenRankings 数据 API 仍待后续任务完成 |
 | 多链网络选择恢复 | 当前全局网络选择配置只开放 BSC EVM 与 Solana 入口，后续恢复 Ethereum/Base/XLayer 等入口前需确认 RouteFi 或对应 source 可用性，并统一扩展 `src/config/networks.ts` |
 | 默认交易速度链级配置 | 当前已落统一 fallback 档位，后续补不同链最低/标准/快速/即时建议值，详见 `docs/todo.md` |
 

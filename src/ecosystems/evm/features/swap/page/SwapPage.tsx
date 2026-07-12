@@ -37,7 +37,7 @@ import { buildTokenRegistry } from '../../../domains/tokens/token-registry';
 import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
 import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
-import { SwapBanner } from '../components/SwapBanner';
+import { SwapBanner } from '../../../../../shared/components/swap/SwapBanner';
 import type { ActiveStaticBanner } from '../../../../../shared/static-data';
 import { SwapPanel } from '../components/SwapPanel';
 import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
@@ -114,6 +114,8 @@ export function SwapPage(props: SwapPageProps) {
   const [activeBanner, setActiveBanner] = useState<ActiveStaticBanner>();
   const [bannerLoading, setBannerLoading] = useState(true);
   const [tokens, setTokens] = useState<Token[]>(() => initialTokenList(chainId));
+  const tokensRef = useRef(tokens);
+  tokensRef.current = tokens;
   const [tokenIn, setTokenIn] = useState<Token | undefined>(tokens[0]);
   const [tokenOut, setTokenOut] = useState<Token | undefined>(tokens[1]);
   const [payAmount, setPayAmount] = useState('');
@@ -221,8 +223,8 @@ export function SwapPage(props: SwapPageProps) {
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
-    void import('./swap-banner-runtime')
-      .then((runtime) => runtime.loadActiveSwapBanner(controller.signal))
+    void import('../../../../../shared/static-data/banner-runtime')
+      .then((runtime) => runtime.loadActiveStaticBanner(controller.signal))
       .then((banner) => {
         if (active) setActiveBanner(banner);
       })
@@ -595,6 +597,28 @@ export function SwapPage(props: SwapPageProps) {
       ignore = true;
     };
   }, [chainId]);
+
+  useEffect(() => {
+    if (selectorSide === null) return;
+    const controller = new AbortController();
+    let active = true;
+    void import('./swap-token-list-runtime')
+      .then((runtime) => runtime.refreshSwapTokenList(chainId, controller.signal))
+      .then((merged) => {
+        if (!active) return;
+        const currentSignature = tokensRef.current.map((token) => `${token.address}:${token.symbol}:${token.decimals}:${token.logoUrl ?? ''}`).join('|');
+        const mergedSignature = merged.map((token) => `${token.address}:${token.symbol}:${token.decimals}:${token.logoUrl ?? ''}`).join('|');
+        if (currentSignature === mergedSignature) return;
+        setTokens(merged);
+        setTokenIn((current) => refreshTokenFromList(current, merged));
+        setTokenOut((current) => refreshTokenFromList(current, merged));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [chainId, selectorSide !== null]);
 
   useEffect(() => {
     if (!tokenSelectionReady) return;

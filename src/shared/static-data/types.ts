@@ -32,6 +32,23 @@ export interface StaticBanner {
   expiresAt?: string;
 }
 
+export interface StaticToken {
+  address: string;
+  symbol: string;
+  name?: string;
+  decimals: number;
+  logoUrl?: string;
+  visible: boolean;
+}
+
+export interface TokenListPayload {
+  schemaVersion: 1;
+  chainId: number;
+  version: string;
+  updatedAt: string;
+  tokens: StaticToken[];
+}
+
 export interface BannersPayload {
   schemaVersion: 1;
   version: string;

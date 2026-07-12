@@ -1,0 +1,115 @@
+import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  createStaticDataClient,
+  parseStaticDataManifest,
+  parseTokenListPayload,
+  sha256Hex,
+} from '../../src/shared/static-data';
+
+const VERSION = '2026-07-12.token-test.1';
+const EVM_ADDRESS = '0x55d398326f99059ff775485246999027b3197955';
+
+function makeTokenList(chainId: number) {
+  return {
+    schemaVersion: 1 as const,
+    chainId,
+    version: VERSION,
+    updatedAt: '2026-07-12T12:00:00Z',
+    tokens: [{
+      address: EVM_ADDRESS,
+      symbol: 'USDT',
+      name: 'Tether USD',
+      decimals: 18,
+      visible: true,
+    }],
+  };
+}
+
+function makeManifest(hash: string) {
+  return {
+    schemaVersion: 1,
+    revision: VERSION,
+    updatedAt: '2026-07-12T12:00:00Z',
+    resources: {
+      tokenLists: {
+        '56': { version: VERSION, hash, url: `/data/token-list/56.${hash}.json` },
+      },
+      tokenRankings: {},
+      banners: {
+        version: VERSION,
+        hash: 'a'.repeat(64),
+        url: `/data/banners/${'a'.repeat(64)}.json`,
+      },
+    },
+  };
+}
+
+describe('static token data', () => {
+  it('strictly validates token list chain, address, fields, and visibility', () => {
+    const entry = { version: VERSION, hash: 'b'.repeat(64), url: `/data/token-list/56.${'b'.repeat(64)}.json` };
+    expect(parseTokenListPayload(makeTokenList(56), { chainId: 56, entry }).tokens).toHaveLength(1);
+    expect(() => parseTokenListPayload({ ...makeTokenList(56), chainId: -1 }, { chainId: 56, entry })).toThrow();
+    expect(() => parseTokenListPayload({
+      ...makeTokenList(56),
+      tokens: [{ ...makeTokenList(56).tokens[0], visible: undefined }],
+    }, { chainId: 56, entry })).toThrow();
+  });
+
+  it('loads verified token list bytes and reads the cached list without a network request', async () => {
+    const payloadBytes = new TextEncoder().encode(JSON.stringify(makeTokenList(56)));
+    const hash = await sha256Hex(payloadBytes);
+    const manifestBytes = new TextEncoder().encode(JSON.stringify(makeManifest(hash)));
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(manifestBytes))
+      .mockResolvedValueOnce(new Response(payloadBytes));
+    const values = new Map<string, string>();
+    const storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => values.set(key, value),
+      removeItem: (key) => values.delete(key),
+    };
+    const client = createStaticDataClient({
+      baseUrl: '/testResources',
+      origin: 'https://app.example',
+      fetcher,
+      storage,
+    });
+
+    await expect(client.getTokenList(56)).resolves.toMatchObject({ source: 'fresh', data: makeTokenList(56) });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+
+    const cachedClient = createStaticDataClient({
+      baseUrl: '/testResources',
+      origin: 'https://app.example',
+      fetcher: vi.fn(),
+      storage,
+    });
+    await expect(cachedClient.getTokenList(56, { revalidate: false })).resolves.toMatchObject({
+      source: 'cached',
+      data: makeTokenList(56),
+    });
+  });
+
+  it('ships non-empty BSC and Solana test token lists referenced by the manifest', async () => {
+    const root = resolve(process.cwd(), 'public/testResources');
+    const manifest = parseStaticDataManifest(JSON.parse(readFileSync(resolve(root, 'manifest.json'), 'utf8')));
+    const bscEntry = manifest.resources.tokenLists['56'];
+    const solanaEntry = manifest.resources.tokenLists['-1'];
+    expect(bscEntry).toBeTruthy();
+    expect(solanaEntry).toBeTruthy();
+    const bsc = parseTokenListPayload(
+      JSON.parse(readFileSync(resolve(root, bscEntry.url.slice(1)), 'utf8')),
+      { chainId: 56, entry: bscEntry },
+    );
+    const solana = parseTokenListPayload(
+      JSON.parse(readFileSync(resolve(root, solanaEntry.url.slice(1)), 'utf8')),
+      { chainId: -1, entry: solanaEntry },
+    );
+    expect(bsc.tokens.map((token) => token.symbol)).toEqual(['WBNB', 'USDT', 'USDC', 'USD1']);
+    expect(solana.tokens.map((token) => token.symbol)).toEqual(['WSOL', 'USDT', 'USDC']);
+    expect(await sha256Hex(readFileSync(resolve(root, bscEntry.url.slice(1))))).toBe(bscEntry.hash);
+    expect(await sha256Hex(readFileSync(resolve(root, solanaEntry.url.slice(1))))).toBe(solanaEntry.hash);
+  });
+});

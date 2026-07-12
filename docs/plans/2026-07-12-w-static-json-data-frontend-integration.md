@@ -14,9 +14,11 @@
 
 - 用户确认采用同源根相对方案：`VITE_STATIC_DATA_BASE_URL` 允许配置为 `/` 或 `/testResources`，按当前页面 `location.origin` 解析，不固定部署域名；仍禁止协议相对 URL、路径穿越、反斜杠、query 和 fragment。
 - 为验证已存在的 Swap Banner 能力，先交付 banners 垂直切片：严格 Manifest/payload/hash/UTF-8/大小校验、独立 last-known-good 缓存、active selector、Banner UI 和图片失败折叠。
+- Banner 展示位为 EVM 与 Solana 共用的 shared Swap 组件，两种生态均从同一个全局 banners entry 动态加载，不复制生态私有 Banner 实现。
+- tokenLists 已按计划接入 BSC `56` 与 Solana `-1`：mount 只读取 last-known-good 缓存，首次打开各自 Token Selector 才 revalidate Manifest；common metadata 优先，远端只补充可见合法 token，用户导入 token 最后补充且不覆盖已有记录。
 - 开发测试数据放在 `public/testResources/**`，开发环境使用 `VITE_STATIC_DATA_BASE_URL=/testResources`；生产环境保持空值关闭，部署方以后显式设置同源目录或 HTTPS 数据源。
 - Banner 数据层由 `SwapPage` 内的动态 `swap-banner-runtime` 加载，禁止静态数据 endpoint、缓存 key、parser 和测试路径进入 `App-*.js` 或首屏入口资源。
-- 原计划中“本期不实现 Banner UI”和“rankings/banners 只有数据 API”的约束仅对本次 Banner 垂直切片失效；token list、token ranking 运行时接入仍按后续任务继续实施，本计划暂不归档。
+- 原计划中“本期不实现 Banner UI”和“rankings/banners 只有数据 API”的约束仅对 Banner 垂直切片失效；token list 运行时接入已经实施，token ranking 仍按后续任务继续实施，本计划暂不归档。
 
 ---
 

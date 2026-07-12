@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/preact';
 import { describe, expect, it } from 'vitest';
-import { SwapBanner } from '../../src/ecosystems/evm/features/swap/components/SwapBanner';
+import { SwapBanner } from '../../src/shared/components/swap/SwapBanner';
 
 describe('SwapBanner', () => {
   it('keeps the existing placeholder while banner data is loading', () => {

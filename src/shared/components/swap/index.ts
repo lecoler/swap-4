@@ -1,4 +1,5 @@
 export * from './SwapPanelView';
+export * from './SwapBanner';
 export * from './SwapActionIcons';
 export * from './TokenAmountField';
 export * from './ManageTokensDialogView';

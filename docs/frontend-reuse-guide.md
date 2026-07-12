@@ -54,7 +54,7 @@
 | 全局 CSS primitives | `src/styles/primitives.css` 的 `w-stack`、`w-section`、`w-row`、`w-row-between`、`w-cluster`、`w-toolbar`、`w-icon-button-row`、`w-meta-row`、`w-panel`、`w-card`、`w-card-muted`、`w-field`、`w-label`、`w-muted`、`w-hint`、`w-truncate`、`w-break` | 不要在 feature CSS 里重复写通用 `display: flex/grid`、`gap`、基础面板/卡片、字段标签、辅助文本和截断规则；确需尺寸差异时优先用 `--w-gap`、`--w-pad`、`--w-radius`、`--w-shadow` 局部覆盖 |
 | 金额与单位转换 | `src/shared/amount.ts`、`safeDecimalToUnits()` | 不要手写 decimal/BigInt 转换，避免精度和小数位处理分叉 |
 | 代币选择与注册表 | `TokenSelector`、`applyTokenPairSelection()`、`applySwapTokenPairSelection()`、`buildTokenRegistry()` | 通用上下币去重/反选复用 `applyTokenPairSelection()`；BSC Swap 的 RouteFi common anchor 约束只通过 `applySwapTokenPairSelection()` 叠加，不要写回通用 helper 或复制到页面分支 |
-| 静态 Banner 数据 | `src/shared/static-data/**`、`selectActiveBanners()`、`getDefaultStaticBannerClient()`、`SwapBanner` | baseUrl、受控 URL、字节大小、fatal UTF-8、SHA-256、严格 schema 和 last-known-good 缓存必须复用统一客户端；Swap 页面只通过动态 `swap-banner-runtime` 获取结果，不在组件内直接 fetch/parse，也不把数据 endpoint 或缓存 key 导入 App 首屏 |
+| 静态 Banner/代币数据 | `src/shared/static-data/**`、`selectActiveBanners()`、`getDefaultStaticDataClient()`、shared `SwapBanner` | baseUrl、受控 URL、字节大小、fatal UTF-8、SHA-256、严格 schema 和相互隔离的 last-known-good 缓存必须复用统一客户端；EVM/Solana Banner 通过动态 `banner-runtime` 共用展示组件，代币列表通过各生态 adapter 在 Token Selector 打开后刷新，不在组件内直接 fetch/parse，也不把 endpoint 或缓存 key 导入 App 首屏 |
 
 ## 跨生态 Shared UI 模型
 

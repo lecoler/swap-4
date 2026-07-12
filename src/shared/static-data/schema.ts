@@ -1,8 +1,39 @@
-import type { BannersPayload, StaticBanner, StaticDataManifest, StaticResourceEntry } from './types';
+import type {
+  BannersPayload,
+  StaticBanner,
+  StaticDataManifest,
+  StaticResourceEntry,
+  StaticToken,
+  TokenListPayload,
+} from './types';
 
 const HASH_PATTERN = /^[0-9a-f]{64}$/;
 const RFC3339_SECONDS_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const BANNER_IMAGE_PATTERN = /^\/data\/banner-images\/[0-9a-f]{64}\.(?:png|jpg|jpeg|webp|avif)$/;
+const TOKEN_IMAGE_PATTERN = /^\/data\/token-icons\/-?\d+\/[0-9a-f]{64}\.(?:png|jpg|jpeg|webp|avif|svg)$/;
+const EVM_ADDRESS_PATTERN = /^0x[0-9a-fA-F]{40}$/;
+const BASE58_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+
+function isBase58PublicKey(value: string): boolean {
+  if (!BASE58_PATTERN.test(value)) return false;
+  const bytes = [0];
+  for (const character of value) {
+    let carry = BASE58_ALPHABET.indexOf(character);
+    if (carry < 0) return false;
+    for (let index = 0; index < bytes.length; index += 1) {
+      carry += bytes[index]! * 58;
+      bytes[index] = carry & 0xff;
+      carry >>= 8;
+    }
+    while (carry > 0) {
+      bytes.push(carry & 0xff);
+      carry >>= 8;
+    }
+  }
+  for (let index = 0; index < value.length - 1 && value[index] === '1'; index += 1) bytes.push(0);
+  return bytes.length === 32;
+}
 
 function record(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${label} must be an object`);
@@ -98,5 +129,62 @@ export function parseBannersPayload(value: unknown, expected: { entry: StaticRes
     version,
     updatedAt: timestamp(input.updatedAt, 'banners.updatedAt'),
     banners: input.banners.map(parseBanner),
+  };
+}
+
+function parseStaticToken(value: unknown, chainId: number): StaticToken {
+  const input = record(value, 'token');
+  exactKeys(input, ['address', 'symbol', 'name', 'decimals', 'logoUrl', 'visible'], 'token');
+  const address = string(input.address, 'token.address', 1, 64);
+  const symbol = string(input.symbol, 'token.symbol', 1, 24).trim();
+  if (!symbol) throw new Error('token.symbol is invalid');
+  if (chainId > 0 && (!EVM_ADDRESS_PATTERN.test(address) || /^0x0{40}$/i.test(address))) {
+    throw new Error('token.address is invalid');
+  }
+  if (chainId === -1 && !isBase58PublicKey(address)) throw new Error('token.address is invalid');
+  const maxDecimals = chainId === -1 ? 255 : 36;
+  if (!Number.isInteger(input.decimals) || (input.decimals as number) < 0 || (input.decimals as number) > maxDecimals) {
+    throw new Error('token.decimals is invalid');
+  }
+  if (typeof input.visible !== 'boolean') throw new Error('token.visible must be boolean');
+  const name = input.name === undefined ? undefined : string(input.name, 'token.name', 1, 80).trim();
+  const logoUrl = input.logoUrl === undefined ? undefined : string(input.logoUrl, 'token.logoUrl', 1, 300);
+  if (logoUrl && (!TOKEN_IMAGE_PATTERN.test(logoUrl) || !logoUrl.startsWith(`/data/token-icons/${chainId}/`))) {
+    throw new Error('token.logoUrl is invalid');
+  }
+  return {
+    address,
+    symbol,
+    ...(name ? { name } : {}),
+    decimals: input.decimals as number,
+    ...(logoUrl ? { logoUrl } : {}),
+    visible: input.visible,
+  };
+}
+
+export function parseTokenListPayload(
+  value: unknown,
+  expected: { chainId: number; entry: StaticResourceEntry },
+): TokenListPayload {
+  const input = record(value, 'tokenList');
+  exactKeys(input, ['schemaVersion', 'chainId', 'version', 'updatedAt', 'tokens'], 'tokenList');
+  if (input.schemaVersion !== 1) throw new Error('tokenList.schemaVersion must be 1');
+  if (input.chainId !== expected.chainId) throw new Error('tokenList.chainId mismatch');
+  const version = string(input.version, 'tokenList.version', 1, 40);
+  if (version !== expected.entry.version) throw new Error('tokenList.version mismatch');
+  if (!Array.isArray(input.tokens) || input.tokens.length > 5_000) throw new Error('tokenList.tokens is invalid');
+  const seen = new Set<string>();
+  const tokens = input.tokens.map((token) => parseStaticToken(token, expected.chainId));
+  for (const token of tokens) {
+    const key = expected.chainId > 0 ? token.address.toLowerCase() : token.address;
+    if (seen.has(key)) throw new Error('tokenList contains duplicate addresses');
+    seen.add(key);
+  }
+  return {
+    schemaVersion: 1,
+    chainId: expected.chainId,
+    version,
+    updatedAt: timestamp(input.updatedAt, 'tokenList.updatedAt'),
+    tokens,
   };
 }

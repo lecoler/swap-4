@@ -1,11 +1,12 @@
 import { normalizeStaticDataBaseUrl } from './config';
 import { decodeUtf8, sha256Hex } from './digest';
-import { parseBannersPayload, parseStaticDataManifest } from './schema';
-import type { BannersPayload, StaticDataResult, StaticResourceEntry } from './types';
+import { parseBannersPayload, parseStaticDataManifest, parseTokenListPayload } from './schema';
+import type { BannersPayload, StaticDataResult, StaticResourceEntry, TokenListPayload } from './types';
 import { resolveStaticDataUrl } from './url';
 
 const MANIFEST_MAX_BYTES = 128 * 1024;
 const BANNERS_MAX_BYTES = 512 * 1024;
+const TOKEN_LIST_MAX_BYTES = 2 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 8_000;
 const EMPTY_BANNERS: BannersPayload = { schemaVersion: 1, version: '', updatedAt: '1970-01-01T00:00:00Z', banners: [] };
 
@@ -15,8 +16,23 @@ interface CachedBanners {
   payload: BannersPayload;
 }
 
+interface CachedTokenList {
+  schemaVersion: 1;
+  entry: StaticResourceEntry;
+  payload: TokenListPayload;
+}
+
+interface StaticDataRequestOptions {
+  signal?: AbortSignal;
+  revalidate?: boolean;
+}
+
 export interface StaticBannerClient {
-  getBanners(options?: { signal?: AbortSignal }): Promise<StaticDataResult<BannersPayload>>;
+  getBanners(options?: StaticDataRequestOptions): Promise<StaticDataResult<BannersPayload>>;
+}
+
+export interface StaticDataClient extends StaticBannerClient {
+  getTokenList(chainId: number, options?: StaticDataRequestOptions): Promise<StaticDataResult<TokenListPayload>>;
 }
 
 export interface StaticBannerClientOptions {
@@ -28,6 +44,10 @@ export interface StaticBannerClientOptions {
 
 function cacheKey(baseUrl: string): string {
   return `w.staticData.banners.v1:${encodeURIComponent(baseUrl)}`;
+}
+
+function tokenListCacheKey(baseUrl: string, chainId: number): string {
+  return `w.staticData.tokenList.v1:${encodeURIComponent(baseUrl)}:${chainId}`;
 }
 
 async function readBytes(response: Response, maxBytes: number): Promise<Uint8Array> {
@@ -51,7 +71,7 @@ function combineSignal(signal?: AbortSignal): { signal: AbortSignal; cleanup: ()
   };
 }
 
-export function createStaticBannerClient(options: StaticBannerClientOptions): StaticBannerClient {
+export function createStaticDataClient(options: StaticBannerClientOptions): StaticDataClient {
   const baseUrl = normalizeStaticDataBaseUrl(options.baseUrl);
   const fetcher = options.fetcher ?? fetch;
   const storage = options.storage;
@@ -81,7 +101,78 @@ export function createStaticBannerClient(options: StaticBannerClientOptions): St
     }
   };
 
+  const readTokenListCache = (chainId: number): CachedTokenList | undefined => {
+    if (baseUrl === undefined || !storage) return undefined;
+    const key = tokenListCacheKey(baseUrl, chainId);
+    try {
+      const raw = storage.getItem(key);
+      if (!raw) return undefined;
+      const cached = JSON.parse(raw) as CachedTokenList;
+      if (cached.schemaVersion !== 1) throw new Error('Invalid token list cache');
+      cached.payload = parseTokenListPayload(cached.payload, { chainId, entry: cached.entry });
+      return cached;
+    } catch {
+      storage.removeItem(key);
+      return undefined;
+    }
+  };
+
+  const writeTokenListCache = (chainId: number, value: CachedTokenList): void => {
+    if (baseUrl === undefined || !storage) return;
+    try {
+      storage.setItem(tokenListCacheKey(baseUrl, chainId), JSON.stringify(value));
+    } catch {
+      // A valid network result remains usable when persistence is unavailable.
+    }
+  };
+
   return {
+    async getTokenList(chainId, requestOptions = {}) {
+      const empty: TokenListPayload = {
+        schemaVersion: 1,
+        chainId,
+        version: '',
+        updatedAt: '1970-01-01T00:00:00Z',
+        tokens: [],
+      };
+      if (baseUrl === undefined) return { data: empty, source: 'disabled' };
+      const cached = readTokenListCache(chainId);
+      if (requestOptions.revalidate === false) {
+        return cached
+          ? { data: cached.payload, source: 'cached', version: cached.entry.version, hash: cached.entry.hash }
+          : { data: empty, source: 'cached' };
+      }
+      const request = combineSignal(requestOptions.signal);
+      try {
+        const manifestResponse = await fetcher(resolveStaticDataUrl(baseUrl, '/manifest.json', origin), {
+          cache: 'no-cache',
+          signal: request.signal,
+        });
+        const manifestBytes = await readBytes(manifestResponse, MANIFEST_MAX_BYTES);
+        const manifest = parseStaticDataManifest(JSON.parse(decodeUtf8(manifestBytes)) as unknown);
+        const entry = manifest.resources.tokenLists[String(chainId)];
+        if (!entry) throw new Error(`Token list is unavailable for chain ${chainId}`);
+        if (cached?.entry.hash === entry.hash) {
+          return { data: cached.payload, source: 'cached', revision: manifest.revision, version: entry.version, hash: entry.hash };
+        }
+        const payloadResponse = await fetcher(resolveStaticDataUrl(baseUrl, entry.url, origin), {
+          cache: 'force-cache',
+          signal: request.signal,
+        });
+        const payloadBytes = await readBytes(payloadResponse, TOKEN_LIST_MAX_BYTES);
+        if (await sha256Hex(payloadBytes) !== entry.hash) throw new Error('Token list payload hash mismatch');
+        const payload = parseTokenListPayload(JSON.parse(decodeUtf8(payloadBytes)) as unknown, { chainId, entry });
+        writeTokenListCache(chainId, { schemaVersion: 1, entry, payload });
+        return { data: payload, source: 'fresh', revision: manifest.revision, version: entry.version, hash: entry.hash };
+      } catch (error) {
+        if (requestOptions.signal?.aborted) throw error;
+        return cached
+          ? { data: cached.payload, source: 'stale', version: cached.entry.version, hash: cached.entry.hash }
+          : { data: empty, source: 'stale' };
+      } finally {
+        request.cleanup();
+      }
+    },
     async getBanners(requestOptions = {}) {
       if (baseUrl === undefined) return { data: EMPTY_BANNERS, source: 'disabled' };
       const cached = readCache();
@@ -118,14 +209,22 @@ export function createStaticBannerClient(options: StaticBannerClientOptions): St
   };
 }
 
-let defaultClient: StaticBannerClient | undefined;
+export function createStaticBannerClient(options: StaticBannerClientOptions): StaticBannerClient {
+  return createStaticDataClient(options);
+}
 
-export function getDefaultStaticBannerClient(): StaticBannerClient {
-  defaultClient ??= createStaticBannerClient({
+let defaultClient: StaticDataClient | undefined;
+
+export function getDefaultStaticDataClient(): StaticDataClient {
+  defaultClient ??= createStaticDataClient({
     baseUrl: import.meta.env.VITE_STATIC_DATA_BASE_URL,
     storage: typeof localStorage === 'undefined' ? undefined : localStorage,
   });
   return defaultClient;
+}
+
+export function getDefaultStaticBannerClient(): StaticBannerClient {
+  return getDefaultStaticDataClient();
 }
 
 export function clearDefaultStaticBannerClientForTests(): void {

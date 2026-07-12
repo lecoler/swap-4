@@ -137,9 +137,13 @@ export function loadSolanaDefaultTokenList(): SolanaToken[] {
   return [];
 }
 
-export function getSolanaTokenList(imported: SolanaToken[] = [], resolvedMetadata: SolanaToken[] = []): SolanaToken[] {
+export function getSolanaTokenList(
+  imported: SolanaToken[] = [],
+  resolvedMetadata: SolanaToken[] = [],
+  listedTokens: SolanaToken[] = [],
+): SolanaToken[] {
   return mergeSolanaTokens(
-    mergeSolanaTokens(getSolanaCommonTokens(), loadSolanaDefaultTokenList()),
+    mergeSolanaTokens(mergeSolanaTokens(getSolanaCommonTokens(), loadSolanaDefaultTokenList()), listedTokens),
     [...imported, ...resolvedMetadata],
   );
 }

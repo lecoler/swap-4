@@ -1,11 +1,24 @@
 import { useEffect, useState } from 'preact/hooks';
-import { t } from '../../../../../shared/i18n';
-import type { ActiveStaticBanner } from '../../../../../shared/static-data';
-import { SwapBannerPlaceholder } from './SwapBannerPlaceholder';
+import { t } from '../../i18n';
+import type { ActiveStaticBanner } from '../../static-data';
 
 interface SwapBannerProps {
   loading: boolean;
   banner?: ActiveStaticBanner;
+}
+
+export function SwapBannerPlaceholder() {
+  return (
+    <section class="swap-banner-placeholder" aria-hidden="true">
+      <div class="swap-banner-blur" />
+      <div class="swap-banner-sheen" />
+      <div class="swap-banner-skeleton-copy">
+        <span class="swap-banner-skeleton-line swap-banner-skeleton-line-primary" />
+        <span class="swap-banner-skeleton-line swap-banner-skeleton-line-secondary" />
+      </div>
+      <span class="swap-banner-skeleton-chip" />
+    </section>
+  );
 }
 
 export function SwapBanner({ loading, banner }: SwapBannerProps) {

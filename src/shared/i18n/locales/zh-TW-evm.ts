@@ -1,8 +1,6 @@
 import type { LocaleMessages } from '../types';
 
 export const zhTWEvm: LocaleMessages = {
-  "Open promotion": "開啟推廣活動",
-  "Promotion banner": "推廣橫幅",
   "Swap": "交易",
   "Close": "關閉",
   "Loading": "載入中",

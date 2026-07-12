@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-07-12.banner-test.1",
-  "updatedAt": "2026-07-12T11:00:00Z",
+  "revision": "2026-07-12.token-test.2",
+  "updatedAt": "2026-07-12T12:00:00Z",
   "resources": {
     "tokenLists": {
       "56": {
-        "version": "2026-07-12.banner-test.1",
-        "hash": "18777c0921a6d46f833ccf168b3d112473d7e77838c4b251d28d88e15aa1515e",
-        "url": "/data/token-list/56.18777c0921a6d46f833ccf168b3d112473d7e77838c4b251d28d88e15aa1515e.json"
+        "version": "2026-07-12.token-test.2",
+        "hash": "220d6303c41c8feef9f50062b3da9ddb62b123d6273ce5d721590ee8b4c06d37",
+        "url": "/data/token-list/56.220d6303c41c8feef9f50062b3da9ddb62b123d6273ce5d721590ee8b4c06d37.json"
       },
       "-1": {
-        "version": "2026-07-12.banner-test.1",
-        "hash": "7c1af33cb7c19a14b7a1a98813a6168227e40589ccdd1b14da013a928964c83d",
-        "url": "/data/token-list/-1.7c1af33cb7c19a14b7a1a98813a6168227e40589ccdd1b14da013a928964c83d.json"
+        "version": "2026-07-12.token-test.2",
+        "hash": "ff5ac065f8213a975bf50b615b4eadd4ea30b93981818c002fc0176ffda35445",
+        "url": "/data/token-list/-1.ff5ac065f8213a975bf50b615b4eadd4ea30b93981818c002fc0176ffda35445.json"
       }
     },
     "tokenRankings": {
