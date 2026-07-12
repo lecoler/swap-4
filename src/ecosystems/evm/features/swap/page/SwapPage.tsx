@@ -644,7 +644,7 @@ export function SwapPage(props: SwapPageProps) {
   }, [chainId]);
 
   useEffect(() => {
-    if (selectorSide === null) return;
+    if (selectorSide === null && !rankingVisible) return;
     const controller = new AbortController();
     let active = true;
     void import('./swap-token-list-runtime')
@@ -663,7 +663,7 @@ export function SwapPage(props: SwapPageProps) {
       active = false;
       controller.abort();
     };
-  }, [chainId, selectorSide !== null]);
+  }, [chainId, rankingRetry, rankingVisible, selectorSide !== null]);
 
   useEffect(() => {
     if (!tokenSelectionReady) return;

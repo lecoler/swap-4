@@ -28,6 +28,10 @@ describe('domain-neutral SEO static assets', () => {
     ]) {
       expect(existsSync(resolve(process.cwd(), 'public/assets/icons', icon))).toBe(true);
     }
+
+    const rankingIcon = readFileSync(resolve(process.cwd(), 'public/assets/icons/token-ranking.svg'), 'utf8');
+    expect(rankingIcon.match(/<path\b/g)).toHaveLength(1);
+    expect(rankingIcon).not.toContain('M515.2256 508.8768m-460.8 0');
   });
 
   it('defines the desktop and mobile token ranking layout contracts', () => {

@@ -903,3 +903,10 @@ git commit -m "docs: record token ranking verification"
 
 - 未修改 RouteFi、Handler、报价、gas、钱包签名或交易提交逻辑。
 - `.superpowers/` 和用户提供的五个中文 SVG 源文件保持未跟踪，未纳入任何提交；生产代码只引用英文稳定路径副本。
+
+## 2026-07-13 后续更新
+
+- 修正榜单工具入口图标：原素材同时包含不透明圆形底和奖杯，作为 CSS mask 时两层都会转成当前文字色，最终只剩实心圆。生产图标移除圆形底，仅保留奖杯轮廓并继续使用主题色。
+- 新增 `scripts/generate-tudog-test-ranking.mjs`，从 `GET https://app.muskcloud.club/swap/getTuDog?chainId=56&lang=zh-cn` 获取 BSC 榜单参考数据。
+- 生成 14 条 BSC 榜单测试记录、14 个内容寻址头像，并将榜单代币追加到 BSC 测试 token list；原有 WBNB、USDT、USDC、USD1 保留。
+- Manifest、token-ranking、token-list 和头像继续执行 SHA-256 内容寻址；Solana 与 Banner 测试资源不变。

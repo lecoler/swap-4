@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "chainId": 56,
+  "version": "2026-07-13.tudog-test.1",
+  "updatedAt": "2026-07-13T00:00:00Z",
+  "tokens": [
+    {
+      "address": "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c",
+      "symbol": "WBNB",
+      "name": "Wrapped BNB",
+      "decimals": 18,
+      "visible": true
+    },
+    {
+      "address": "0x55d398326f99059ff775485246999027b3197955",
+      "symbol": "USDT",
+      "name": "Tether USD",
+      "decimals": 18,
+      "visible": true
+    },
+    {
+      "address": "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d",
+      "symbol": "USDC",
+      "name": "USD Coin",
+      "decimals": 18,
+      "visible": true
+    },
+    {
+      "address": "0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d",
+      "symbol": "USD1",
+      "name": "World Liberty Financial USD",
+      "decimals": 18,
+      "visible": true
+    },
+    {
+      "address": "0x1Df197D03967eD707E5AABc2c6Cf0c0d62cb7777",
+      "symbol": "QLM",
+      "name": "千里马",
+      "decimals": 18,
+      "logoUrl": "/data/token-icons/56/446bd19b5eb7c317e6b857e385aa2f831dd0b5863090e2e7a10975d8074fff57.png",
+      "visible": true
+    },
+    {
+      "address": "0x10e8a1f3baebc2e0485a05ec29e1eb3f97287777",
+      "symbol": "我是未来",
+      "name": "我是未来",
+      "decimals": 18,
+      "logoUrl": "/data/token-icons/56/b8a050ba531913efd50840d5c5c45e16baa7e9285bd2a91e2fc8f6b513bc10c2.png",
+      "visible": true
+    },
+    {
+      "address": "0x8e0471a6cbbfd0b9b5f2fd3a65aed321bac37777",
+      "symbol": "币安牧场",
+      "name": "-疯狂牛市驱动的双池分红社区GameFi",
+      "decimals": 18,
+      "logoUrl": "/data/token-icons/56/38b41ea6f99a016127877735ae951c7946e7f482a8196d7b7a7d240537093e34.png",
+      "visible": true
+    },
+    {
+      "address": "0x861b643222AbF7909dF5987151549F3e6038F4fC",
+      "symbol": "Verra",
+      "name": "Verra",
+      "decimals": 18,
+      "logoUrl": "/data/token-icons/56/d71e75b733b09c6c13393429ccaec3de1acbafd36f7139fb685445340df82c39.png",
+      "visible": true
+    },
+    {
+      "address": "0x898864d54b54ed56c5a023484ee7d83361b7ec5b",
+      "symbol": "BHB",
+      "name": "Bit Helix Bank",
+      "decimals": 18,
+      "logoUrl": "/data/token-icons/56/6b7fde82a7bcd9ba42e8eef85d150eb8a026e88d897873b433c52ecfaa6b02ab.png",
+      "visible": true
+    },
+    {
+      "address": "0x296cfec7b3808283f0ba1521be1441bf2c051333",
+      "symbol": "FIST",
+      "name": "FIST",
+      "decimals": 18,
+      "logoUrl": "/data/token-icons/56/990b012d216a277c7ebd229b32ee00856816c4ae59338edec789de892aa5e642.png",
+      "visible": true
+    },
+    {
+      "address": "0xaf0a6034fb3d29d6d66253133e47734e8f997777",
+      "symbol": "笑看风云",
+      "name": "笑看风云",
+      "decimals": 18,
+      "logoUrl": "/data/token-icons/56/5b9d542d1da6a001063aa26964740f844c722ba6311bb4f5532482fd8debfc74.png",
+      "visible": true
+    },
+    {
+      "address": "0x79a11e727d00ef6333845b660c94c3e1478e6a41",
+      "symbol": "世界杯",
+      "name": "世界杯",
+      "decimals": 18,
+      "logoUrl": "/data/token-icons/56/740f9ceae46665ff59d2ed7d805c208c18b7afa0931eb8a2701f3830d8014f6b.png",
+      "visible": true
+    },
+    {
+      "address": "0x38ac96b76bc05680ee621d29cde9f2baaba94dd1",
+      "symbol": "小狗人生",
+      "name": "小狗人生",
+      "decimals": 18,
+      "logoUrl": "/data/token-icons/56/beb9c3439b06dd464aaa93a8b8175ff3219b4de5b793dc81c259bc3e4aff0cb9.png",
+      "visible": true
+    },
+    {
+      "address": "0x9e5d49849ec09f6a88990ecf09ab85b4a6767777",
+      "symbol": "霸王龙",
+      "name": "霸王龙",
+      "decimals": 18,
+      "logoUrl": "/data/token-icons/56/69e7cd843ef293c34fb98911f3423fd511bcd6b339bade153e81b00ec01ac5e2.png",
+      "visible": true
+    },
+    {
+      "address": "0x6fea00cabafcc53cf213241653539fb592e58888",
+      "symbol": "王者归来",
+      "name": "王者归来",
+      "decimals": 18,
+      "logoUrl": "/data/token-icons/56/b480589bb516699f6cf3c30ad8ad75839f08901c58258d12246c6e9253added4.png",
+      "visible": true
+    },
+    {
+      "address": "0x90ac160A9597475E31C970ae71Ff4863060F7777",
+      "symbol": "FLNT",
+      "name": "FLNT",
+      "decimals": 18,
+      "logoUrl": "/data/token-icons/56/a566f6eb76aed20c4a00087a84038c8fdc9c12064d03ad7b3b2dad5752dbd858.png",
+      "visible": true
+    },
+    {
+      "address": "0xf8497Cf3Ef889b83dE3edA39B5cfEfC4D8aB8901",
+      "symbol": "劳斯莱斯",
+      "name": "Rolls-Royce",
+      "decimals": 18,
+      "logoUrl": "/data/token-icons/56/ea1b47ac4e14bf97b65823a0f1f414e25c856554140a3c346cd26acd47016571.png",
+      "visible": true
+    },
+    {
+      "address": "0xbe9142312e965c87e617de48aaf1c0475c809747",
+      "symbol": "UPEPE",
+      "name": "UPEPE",
+      "decimals": 18,
+      "logoUrl": "/data/token-icons/56/d92b50dc2df6e196a96e448ab3e84a51e528e6de290e3cedbcb79dc0e79f1649.png",
+      "visible": true
+    }
+  ]
+}

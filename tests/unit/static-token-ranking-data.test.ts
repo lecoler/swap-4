@@ -205,6 +205,16 @@ describe('static token ranking data', () => {
 
       expect(await sha256Hex(rankingBytes)).toBe(rankingEntry.hash);
       expect(ranking.items.length).toBeGreaterThanOrEqual(3);
+      if (chainId === 56) {
+        expect(ranking.items).toHaveLength(14);
+        expect(ranking.items[0]).toMatchObject({
+          address: '0x1Df197D03967eD707E5AABc2c6Cf0c0d62cb7777',
+          symbol: 'QLM',
+          status: 'launched',
+        });
+        expect(ranking.items[0]?.description).toContain('代币名称:QLM');
+        expect(ranking.items.some((item) => item.symbol === 'FIST')).toBe(true);
+      }
       for (const item of ranking.items) {
         expect(tokenAddresses.has(chainId > 0 ? item.address.toLowerCase() : item.address)).toBe(true);
         const logoBytes = readFileSync(resolve(root, item.logoUrl.slice(1)));

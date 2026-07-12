@@ -107,7 +107,10 @@ describe('static token data', () => {
       JSON.parse(readFileSync(resolve(root, solanaEntry.url.slice(1)), 'utf8')),
       { chainId: -1, entry: solanaEntry },
     );
-    expect(bsc.tokens.map((token) => token.symbol)).toEqual(['WBNB', 'USDT', 'USDC', 'USD1']);
+    expect(bsc.tokens.slice(0, 4).map((token) => token.symbol)).toEqual(['WBNB', 'USDT', 'USDC', 'USD1']);
+    expect(bsc.tokens).toHaveLength(18);
+    expect(bsc.tokens.some((token) => token.symbol === 'QLM')).toBe(true);
+    expect(bsc.tokens.some((token) => token.symbol === 'FIST')).toBe(true);
     expect(solana.tokens.map((token) => token.symbol)).toEqual(['WSOL', 'USDT', 'USDC']);
     expect(await sha256Hex(readFileSync(resolve(root, bscEntry.url.slice(1))))).toBe(bscEntry.hash);
     expect(await sha256Hex(readFileSync(resolve(root, solanaEntry.url.slice(1))))).toBe(solanaEntry.hash);

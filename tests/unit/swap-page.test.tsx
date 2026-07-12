@@ -10,6 +10,7 @@ import {
 } from 'viem';
 import { clearQuoteCache } from '../../src/ecosystems/evm/features/swap/quote/quote-cache';
 import { storeTokenSelection } from '../../src/ecosystems/evm/features/swap/core/token-selection';
+import { initialTokenList } from '../../src/ecosystems/evm/features/swap/page/swap-selection-helpers';
 import { saveCustomToken } from '../../src/ecosystems/evm/domains/tokens/custom-tokens';
 import { isPricePoolKindsReadyForSwap, SwapPage } from '../../src/ecosystems/evm/pages/swap/SwapPage';
 import { loadAtomicBatchSupport } from '../../src/ecosystems/evm/domains/wallet/wallet-capabilities-cache';
@@ -2264,6 +2265,8 @@ describe('SwapPage quote timing', () => {
   });
 
   it('loads BSC rankings and resets quick purchase to BNB without submitting', async () => {
+    const tokenListRuntime = await import('../../src/ecosystems/evm/features/swap/page/swap-token-list-runtime');
+    const refreshTokenList = vi.spyOn(tokenListRuntime, 'refreshSwapTokenList').mockResolvedValue(initialTokenList(56));
     const rankedUsd1: ActiveStaticTokenRankingItem = {
       address: '0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d',
       logoUrl: '/usd1.png',
@@ -2278,6 +2281,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     await waitFor(() => expect(tokenRankingRuntimeMock.load).toHaveBeenCalledWith(expect.objectContaining({ chainId: 56 })));
+    expect(refreshTokenList).toHaveBeenCalledWith(56, expect.any(AbortSignal));
     fireEvent.click(await screen.findByRole('button', { name: /Buy USD1 now|立即购买 USD1/ }));
 
     expect(screen.getByRole('button', { name: /BNB/ })).toBeTruthy();
