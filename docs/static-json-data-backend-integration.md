@@ -223,7 +223,28 @@ Solana mint 必须是 Base58 字符串，解码后恰好为 32 bytes，并按原
   "updatedAt": "2026-07-12T00:00:00Z",
   "items": [
     {
-      "address": "0x1111111111111111111111111111111111111111"
+      "address": "0x1111111111111111111111111111111111111111",
+      "logoUrl": "/data/token-icons/56/0x1111111111111111111111111111111111111111.png",
+      "symbol": "ABC",
+      "status": "presale",
+      "description": "示例代币介绍 🚀\n支持多行内容和 Emoji 表情。",
+      "isInternal": true,
+      "twitterUrls": [
+        "https://x.com/example",
+        "https://twitter.com/example_cn"
+      ],
+      "telegramUrls": [
+        "https://t.me/example",
+        "https://t.me/example_cn"
+      ],
+      "qqGroups": [
+        "123456789",
+        "987654321"
+      ],
+      "otherUrls": [
+        "https://example.com",
+        "https://docs.example.com"
+      ]
     }
   ]
 }
@@ -239,12 +260,41 @@ Solana mint 必须是 Base58 字符串，解码后恰好为 32 bytes，并按原
 | `updatedAt` | 是 | string | UTC ISO-8601 时间 |
 | `items` | 是 | array | 按榜单顺序排列，最多 1000 条 |
 | `items[].address` | 是 | string | 按当前链的地址规则校验，并存在于该链当前代币列表 |
+| `items[].logoUrl` | 是 | string | 代币头像路径；允许 HTTPS URL 或以 `/assets/`、`/data/` 开头的资源路径 |
+| `items[].symbol` | 是 | string | 币符；trim 后长度 `1..24` |
+| `items[].status` | 是 | string | 状态枚举：`pending_launch`、`launched`、`presale` |
+| `items[].description` | 是 | string | 代币详情；trim 后长度 `1..4000` 个 Unicode 字符，支持换行和 Emoji |
+| `items[].isInternal` | 否 | boolean | 是否为内盘；已知时传 `true` 或 `false`，未知时省略 |
+| `items[].twitterUrls` | 否 | string[] | Twitter/X 链接数组，支持多个；每项必须是允许域名下的 HTTPS URL |
+| `items[].telegramUrls` | 否 | string[] | Telegram 链接数组，支持多个；每项必须是允许域名下的 HTTPS URL |
+| `items[].qqGroups` | 否 | string[] | QQ 群号数组，支持多个；每项必须使用只含十进制数字的 JSON string |
+| `items[].otherUrls` | 否 | string[] | 其他链接数组，支持多个；每项只允许 HTTPS URL |
+
+状态枚举映射：
+
+| JSON 值 | 含义 |
+| --- | --- |
+| `pending_launch` | 待开盘 |
+| `launched` | 已开盘 |
+| `presale` | 预售中 |
 
 数组顺序就是榜单顺序，不额外维护可能不一致的 `rank` 字段。同一榜单内地址不得重复；EVM 地址按大小写不敏感规则比较，Solana mint 按原始字符串比较。
 
 合法的 `items: []` 表示该链当前没有榜单项。
 
-榜单 v1 只负责排序引用，不重复保存 symbol、name、decimals、logoUrl 等代币基础信息。后续需要增加榜单指标时，应先明确字段含义、单位和排序规则，再升级榜单 `schemaVersion`。
+`description` 是纯文本，不解析 HTML。JSON 序列化时换行应由标准序列化器编码为 `\n`，读取后恢复为真实换行；文件必须使用 UTF-8，不能删除、替换或错误截断 Emoji 等 Unicode 字符。
+
+链接与数组规则：
+
+- `twitterUrls` 只允许 `https://x.com/`、`https://twitter.com/` 及其 `www` 子域形式。
+- `telegramUrls` 只允许 `https://t.me/`、`https://telegram.me/` 及其 `www` 子域形式。
+- `otherUrls` 只校验 HTTPS，不限制具体域名，但禁止用户名密码、`javascript:`、`data:` 和协议相对地址。
+- 每个可选数组最多 10 项；数组内 trim 后不得有空字符串或重复值。
+- QQ 群号必须使用 JSON string，不能使用 JSON number，避免长群号在不同语言中发生精度或格式变化。
+- 没有对应内容时建议省略可选字段，不要传 `null`。
+- `isInternal` 省略表示未提供该属性，不等同于明确的 `false`。
+
+榜单是包含展示信息的完整快照。`address` 必须存在于同链代币列表；榜单中的 `symbol`、头像和详情应在发布前单独审核。后续需要增加榜单指标时，应先明确字段含义、单位和排序规则，再升级榜单 `schemaVersion`。
 
 每个榜单使用与代币列表相同的 chain id 文件命名方式：
 
@@ -352,7 +402,7 @@ X-Content-Type-Options: nosniff
 ```
 
 - 单链 token list 未压缩文件不得超过 2 MiB。
-- 单链 token ranking 未压缩文件不得超过 512 KiB。
+- 单链 token ranking 未压缩文件不得超过 4 MiB。
 - banners 未压缩文件不得超过 512 KiB。
 - 可以启用 gzip 或 Brotli 传输压缩，hash 仍针对上传前原始 JSON 文件字节计算。
 - S3 `ETag` 不等同于本规范的 SHA-256，不能用 `ETag` 替代 `hash`。
@@ -365,7 +415,7 @@ X-Content-Type-Options: nosniff
 - 所有资源的 version、hash、url 与实际文件一致；
 - 更新目标之外的资源 entry 保持不变；
 - EVM 地址与 Solana mint 按链级规则校验和去重；
-- 每个榜单的 chain id 与文件名、Manifest key 一致，地址存在于该链代币列表且无重复；
+- 每个榜单的 chain id 与文件名、Manifest key 一致，地址存在于该链代币列表且无重复；头像、币符、状态、详情和所有可选字段符合 schema；
 - banner 的图片路径、`43:12` 宽高比、最小像素尺寸、显示开关、可选跳转链接和可选过期时间合法，且不存在已过期条目；
 - token 合约或 mint 确实存在，symbol、name、decimals 来自可信来源；
 - 文件数量、记录数量和原始字节大小未超过限制；
@@ -517,6 +567,28 @@ function Assert-Entry([object]$entry, [string]$expectedPath) {
   if ($entry.url -ne $expectedPath) { throw "invalid URL: $expectedPath" }
 }
 
+function Assert-LinkArray([object]$item, [string]$propertyName, [string[]]$allowedHosts = @()) {
+  $property = $item.PSObject.Properties[$propertyName]
+  if (-not $property) { return }
+  if ($property.Value -isnot [System.Array]) { throw "$propertyName must be an array" }
+  if ($property.Value.Count -gt 10) { throw "$propertyName has too many items" }
+
+  $seen = @{}
+  foreach ($rawValue in $property.Value) {
+    $value = ([string]$rawValue).Trim()
+    if (-not $value) { throw "$propertyName contains an empty value" }
+    if ($seen.ContainsKey($value)) { throw "$propertyName contains a duplicate value" }
+    $seen[$value] = $true
+
+    $uri = $null
+    if (-not [Uri]::TryCreate($value, [UriKind]::Absolute, [ref]$uri)) { throw "invalid URL in $propertyName" }
+    if ($uri.Scheme -ne 'https' -or $uri.UserInfo) { throw "unsafe URL in $propertyName" }
+    if ($allowedHosts.Count -gt 0 -and $allowedHosts -notcontains $uri.Host.ToLowerInvariant()) {
+      throw "invalid host in $propertyName"
+    }
+  }
+}
+
 $mainBytes = Get-JsonBytes '/manifest.json' 128KB
 $main = [System.Text.Encoding]::UTF8.GetString($mainBytes) | ConvertFrom-Json
 if ($main.schemaVersion -ne 1) { throw 'invalid main manifest schemaVersion' }
@@ -551,11 +623,44 @@ foreach ($property in $main.resources.tokenRankings.PSObject.Properties) {
   if ($chainIds -notcontains $chainId) { throw "ranking has no token list: $chainId" }
   $expectedPath = "/data/token-ranking/$chainId.$($entry.hash).json"
   Assert-Entry $entry $expectedPath
-  $ranking = Get-HashedJson $entry.url $entry.hash 512KB
+  $ranking = Get-HashedJson $entry.url $entry.hash 4MB
   if ($ranking.schemaVersion -ne 1) { throw "invalid token ranking schemaVersion: $chainId" }
   if ([string]$ranking.chainId -ne $chainId) { throw "ranking chainId mismatch: $chainId" }
   if ($ranking.version -ne $entry.version) { throw "token ranking version mismatch: $chainId" }
   if ($ranking.items.Count -gt 1000) { throw "too many token ranking items: $chainId" }
+
+  foreach ($item in $ranking.items) {
+    if ([string]::IsNullOrWhiteSpace([string]$item.address)) { throw 'ranking address is required' }
+    $logoUrl = ([string]$item.logoUrl).Trim()
+    if (-not $logoUrl) { throw 'ranking logoUrl is required' }
+    if ($logoUrl -notmatch '^(https://|/(assets|data)/)' -or $logoUrl.Contains('..')) { throw 'invalid ranking logoUrl' }
+    $symbol = ([string]$item.symbol).Trim()
+    if ($symbol.Length -lt 1 -or $symbol.Length -gt 24) { throw 'invalid ranking symbol' }
+    if (@('pending_launch', 'launched', 'presale') -notcontains [string]$item.status) { throw 'invalid ranking status' }
+    $description = ([string]$item.description).Trim()
+    $descriptionLength = [System.Globalization.StringInfo]::ParseCombiningCharacters($description).Count
+    if ($descriptionLength -lt 1 -or $descriptionLength -gt 4000) { throw 'invalid ranking description' }
+
+    $hasIsInternal = $item.PSObject.Properties.Name -contains 'isInternal'
+    if ($hasIsInternal -and $item.isInternal -isnot [bool]) { throw 'ranking isInternal must be boolean' }
+
+    Assert-LinkArray $item 'twitterUrls' @('x.com', 'www.x.com', 'twitter.com', 'www.twitter.com')
+    Assert-LinkArray $item 'telegramUrls' @('t.me', 'www.t.me', 'telegram.me', 'www.telegram.me')
+    Assert-LinkArray $item 'otherUrls'
+
+    $qqProperty = $item.PSObject.Properties['qqGroups']
+    if ($qqProperty) {
+      if ($qqProperty.Value -isnot [System.Array]) { throw 'qqGroups must be an array' }
+      if ($qqProperty.Value.Count -gt 10) { throw 'qqGroups has too many items' }
+      $seenQqGroups = @{}
+      foreach ($qqGroup in $qqProperty.Value) {
+        $qqGroupValue = ([string]$qqGroup).Trim()
+        if ($qqGroupValue -notmatch '^[0-9]+$') { throw 'invalid QQ group number' }
+        if ($seenQqGroups.ContainsKey($qqGroupValue)) { throw 'duplicate QQ group number' }
+        $seenQqGroups[$qqGroupValue] = $true
+      }
+    }
+  }
 }
 
 if (-not $main.resources.banners) { throw 'missing resources.banners' }
@@ -597,6 +702,9 @@ Write-Output "static JSON contract passed: revision=$($main.revision)"
 - [ ] `resources.banners` 引用所有链共用的一个 banner 列表 JSON。
 - [ ] BSC/EVM 地址与 Solana mint 已按链级规则校验和去重。
 - [ ] 每条链的榜单条目都存在于对应代币列表，并按数组顺序排序、地址无重复。
+- [ ] 榜单条目的 address、logoUrl、symbol、status、description 均已提供并通过校验。
+- [ ] 榜单 description 使用 UTF-8 纯文本，换行与 Emoji 已通过生成、上传和重新读取验证。
+- [ ] 可选 isInternal 为 boolean；Twitter、Telegram、QQ群和其他链接均为合法、无重复的数组。
 - [ ] 每个 banner 都包含合法 `imageUrl` 和 boolean `visible`，可选 `linkUrl`、`expiresAt` 合法。
 - [ ] Banner 图片实际尺寸不低于 `430 × 120 px`，宽高比符合 `43:12`，推荐使用 `1290 × 360 px`。
 - [ ] 每次更新 banner 列表时均已清除过期项，发布脚本会拒绝包含过期项的数据。
