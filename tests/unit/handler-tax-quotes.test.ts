@@ -39,7 +39,7 @@ function quote(tokenIn: `0x${string}`, tokenOut: `0x${string}`, amountOut = 1_00
         tokenOut,
         pool: '0x2222222222222222222222222222222222222222',
         fee: 0,
-        adapterData: '0x',
+        adapterData: encodeAbiParameters(V2_PATH, [[tokenIn, tokenOut]]),
         poolHops: 1,
       }],
       poolHopCount: 1,
@@ -146,5 +146,15 @@ describe('Handler tax quote preparation', () => {
     expect(hasCompleteHandlerTaxRoutes({ buyQuote }, token.address)).toBe(false);
     expect(hasCompleteHandlerTaxRoutes({ buyQuote: { ...buyQuote, amountOut: 0n }, sellQuote }, token.address)).toBe(false);
     expect(hasCompleteHandlerTaxRoutes({ buyQuote, sellQuote: quote(token.address, token.address) }, token.address)).toBe(false);
+    expect(hasCompleteHandlerTaxRoutes({
+      buyQuote,
+      sellQuote: {
+        ...sellQuote,
+        route: {
+          ...sellQuote.route,
+          legs: [{ ...sellQuote.route.legs[0], pool: '0x9999999999999999999999999999999999999999' }],
+        },
+      },
+    }, token.address)).toBe(false);
   });
 });

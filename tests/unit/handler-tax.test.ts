@@ -1,4 +1,10 @@
-import { decodeFunctionData, encodeErrorResult, encodeFunctionResult } from 'viem';
+import {
+  decodeFunctionData,
+  encodeAbiParameters,
+  encodeErrorResult,
+  encodeFunctionResult,
+  parseAbiParameters,
+} from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { handlerTaxAbi } from '../../src/ecosystems/evm/domains/handler/handler-tax-abi';
@@ -47,6 +53,8 @@ const secondTaxedToken: Token = {
   symbol: 'TAX2',
   decimals: 18,
 };
+const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
+const V2_PATH = parseAbiParameters('address[] path');
 
 function preparedTaxRoutes(amountOut = 1000n, targetToken = taxedToken): HandlerPreparedTaxRoutes {
   const route = (tokenIn: `0x${string}`, tokenOut: `0x${string}`) => ({
@@ -58,7 +66,7 @@ function preparedTaxRoutes(amountOut = 1000n, targetToken = taxedToken): Handler
       tokenOut,
       pool: '0x2222222222222222222222222222222222222222' as const,
       fee: 0,
-      adapterData: '0x' as const,
+      adapterData: encodeAbiParameters(V2_PATH, [[tokenIn, tokenOut]]),
       poolHops: 1,
     }],
     poolHopCount: 1,
@@ -67,7 +75,7 @@ function preparedTaxRoutes(amountOut = 1000n, targetToken = taxedToken): Handler
   return {
     buyQuote: {
       ok: true,
-      route: route(ZERO_ADDRESS, targetToken.address),
+      route: route(WBNB, targetToken.address),
       amountIn: HANDLER_TAX_SAMPLE_WEI,
       amountOut,
       amountOutMin: amountOut,
@@ -81,7 +89,7 @@ function preparedTaxRoutes(amountOut = 1000n, targetToken = taxedToken): Handler
     },
     sellQuote: {
       ok: true,
-      route: route(targetToken.address, ZERO_ADDRESS),
+      route: route(targetToken.address, WBNB),
       amountIn: amountOut,
       amountOut: HANDLER_TAX_SAMPLE_WEI,
       amountOutMin: HANDLER_TAX_SAMPLE_WEI,
@@ -425,41 +433,31 @@ describe('handler tax simulation', () => {
         route: { ...preparedTaxRoutes().sellQuote!.route, routeHash: `0x${'0'.repeat(64)}` as `0x${string}` },
       },
     }],
-  ])('uses internal simulation for %s', async (_label, prepared) => {
-    const returnData = taxError([0, 1, 0n, 0n, 0n, 0n, 0n, 0n]).data;
-    const call = vi.fn().mockResolvedValue({
-      data: encodeFunctionResult({
-        abi: aggregate3ValueAbi,
-        functionName: 'aggregate3Value',
-        result: [{ success: false, returnData }],
-      }),
-    });
+  ])('marks %s unavailable without internal fallback', async (_label, prepared) => {
+    const call = vi.fn();
 
-    await simulateHandlerTokenTaxes({
+    const result = await simulateHandlerTokenTaxes({
       chainId: 56,
       targetTokens: [taxedToken],
       client: { call },
       preparedRoutesByToken: { [taxedToken.address.toLowerCase()]: prepared },
     });
 
-    const [handlerCall] = handlerCallsFromClient(call);
-    expect(decodeFunctionData({ abi: handlerTaxAbi, data: handlerCall.callData }).functionName).toBe('simulateTokenTaxes');
+    expect(call).not.toHaveBeenCalled();
+    expect(result[taxedToken.address.toLowerCase()]).toMatchObject({ status: 'unavailable' });
   });
 
-  it('encodes routed and internal tax simulations in the same batch', async () => {
+  it('batches valid routed simulations while leaving missing prepared routes unavailable', async () => {
     const resultData = taxError([7, 0, 1000n, 950n, 2000n, 1900n, 100n, 100n]).data;
     const call = vi.fn().mockResolvedValue({
       data: encodeFunctionResult({
         abi: aggregate3ValueAbi,
         functionName: 'aggregate3Value',
-        result: [
-          { success: false, returnData: resultData },
-          { success: false, returnData: resultData },
-        ],
+        result: [{ success: false, returnData: resultData }],
       }),
     });
 
-    await simulateHandlerTokenTaxes({
+    const result = await simulateHandlerTokenTaxes({
       chainId: 56,
       targetTokens: [taxedToken, secondTaxedToken],
       client: { call },
@@ -471,7 +469,8 @@ describe('handler tax simulation', () => {
     const functionNames = handlerCallsFromClient(call).map((item) =>
       decodeFunctionData({ abi: handlerTaxAbi, data: item.callData }).functionName,
     );
-    expect(functionNames).toEqual(['simulateTokenTaxesWithRoutes', 'simulateTokenTaxes']);
+    expect(functionNames).toEqual(['simulateTokenTaxesWithRoutes']);
+    expect(result[secondTaxedToken.address.toLowerCase()]).toMatchObject({ status: 'unavailable' });
   });
 
   it('does not retry a routed stage failure through the internal entry', async () => {

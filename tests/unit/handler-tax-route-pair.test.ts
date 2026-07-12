@@ -1,6 +1,9 @@
 import { decodeAbiParameters, encodeAbiParameters, parseAbiParameters } from 'viem';
 import { describe, expect, it } from 'vitest';
-import { reverseHandlerTaxRoute } from '../../src/ecosystems/evm/domains/handler/handler-tax-route-pair';
+import {
+  areHandlerTaxRoutesPaired,
+  reverseHandlerTaxRoute,
+} from '../../src/ecosystems/evm/domains/handler/handler-tax-route-pair';
 import { ProtocolType } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
 import type { RouteFiOnchainRoute } from '../../src/ecosystems/evm/domains/routefi/onchain/types';
 import type { Address } from '../../src/ecosystems/evm/domains/routefi/types';
@@ -89,5 +92,26 @@ describe('reverseHandlerTaxRoute', () => {
     ['V3 fee mismatch', route(ProtocolType.PANCAKE_V3, encodeV3Path(TOKEN_A, TOKEN_B, 500))],
   ])('rejects %s', (_label, source) => {
     expect(reverseHandlerTaxRoute(source)).toMatchObject({ ok: false });
+  });
+});
+
+describe('areHandlerTaxRoutesPaired', () => {
+  it('accepts only the hashed reverse of the same V2 pool route', () => {
+    const buyRoute = route(ProtocolType.PANCAKE_V2, encodeV2Path());
+    const reversed = reverseHandlerTaxRoute(buyRoute);
+    expect(reversed.ok).toBe(true);
+    if (!reversed.ok) return;
+    const sellRoute = { ...reversed.route, routeHash: `0x${'9'.repeat(64)}` as `0x${string}` };
+
+    expect(areHandlerTaxRoutesPaired(buyRoute, sellRoute)).toBe(true);
+    expect(areHandlerTaxRoutesPaired(buyRoute, {
+      ...sellRoute,
+      legs: [{ ...sellRoute.legs[0], pool: '0x7777777777777777777777777777777777777777' }],
+    })).toBe(false);
+    expect(areHandlerTaxRoutesPaired(buyRoute, {
+      ...sellRoute,
+      legs: [{ ...sellRoute.legs[0], adapterData: encodeV2Path() }],
+    })).toBe(false);
+    expect(areHandlerTaxRoutesPaired(buyRoute, { ...sellRoute, routeHash: ZERO_HASH })).toBe(false);
   });
 });

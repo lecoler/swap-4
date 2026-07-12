@@ -7,7 +7,7 @@ import { FeeMode } from '../routefi/onchain/types';
 import type { RouteFiOnchainQuoteResult, RouteFiOnchainRoute } from '../routefi/onchain/types';
 import type { Address, Token } from '../routefi/types';
 import { HANDLER_TAX_SAMPLE_WEI } from './handler-config';
-import { reverseHandlerTaxRoute } from './handler-tax-route-pair';
+import { areHandlerTaxRoutesPaired, reverseHandlerTaxRoute } from './handler-tax-route-pair';
 import { isHandlerTaxExcludedToken } from './handler-tax-rules';
 import type { HandlerPreparedTaxRoutes, HandlerTaxReverseRouteHashEntry } from './handler-types';
 
@@ -185,8 +185,10 @@ function hasValidRoute(route: RouteFiOnchainRoute, tokenIn: Address, tokenOut: A
 export function hasCompleteHandlerTaxRoutes(
   prepared: HandlerPreparedTaxRoutes | undefined,
   targetToken: Address,
+  baseToken: Address = ZERO_ADDRESS as Address,
 ): prepared is Required<HandlerPreparedTaxRoutes> {
   if (!prepared?.buyQuote.ok || prepared.buyQuote.amountOut <= 0n || !prepared.sellQuote?.ok) return false;
-  return hasValidRoute(prepared.buyQuote.route, ZERO_ADDRESS as Address, targetToken)
-    && hasValidRoute(prepared.sellQuote.route, targetToken, ZERO_ADDRESS as Address);
+  return hasValidRoute(prepared.buyQuote.route, baseToken, targetToken)
+    && hasValidRoute(prepared.sellQuote.route, targetToken, baseToken)
+    && areHandlerTaxRoutesPaired(prepared.buyQuote.route, prepared.sellQuote.route);
 }

@@ -91,3 +91,24 @@ export function reverseHandlerTaxRoute(buyRoute: RouteFiOnchainRoute): HandlerTa
     },
   };
 }
+
+export function areHandlerTaxRoutesPaired(
+  buyRoute: RouteFiOnchainRoute,
+  sellRoute: RouteFiOnchainRoute,
+): boolean {
+  if (/^0x0{64}$/i.test(buyRoute.routeHash) || /^0x0{64}$/i.test(sellRoute.routeHash)) return false;
+  const reversed = reverseHandlerTaxRoute(buyRoute);
+  if (!reversed.ok || sellRoute.legs.length !== 1 || sellRoute.poolHopCount !== reversed.route.poolHopCount) return false;
+
+  const expected = reversed.route.legs[0];
+  const actual = sellRoute.legs[0];
+  return actual.protocolType === expected.protocolType
+    && actual.fee === expected.fee
+    && actual.poolHops === expected.poolHops
+    && sameAddress(actual.venueKey, expected.venueKey)
+    && sameAddress(actual.adapter, expected.adapter)
+    && sameAddress(actual.tokenIn, expected.tokenIn)
+    && sameAddress(actual.tokenOut, expected.tokenOut)
+    && sameAddress(actual.pool, expected.pool)
+    && actual.adapterData.toLowerCase() === expected.adapterData.toLowerCase();
+}
