@@ -36,6 +36,13 @@ function buildContext(input: RouteFiAmountRefreshInput): QuoteRequestContext {
 
 export function buildRouteFiAmountRefreshPlan(input: RouteFiAmountRefreshInput): AggregateReadPlan {
   const items: AggregateReadItem<unknown>[] = [];
+  // Handler 的 RouteFi 价格读取会在同一笔 aggregate3 内调用 QuoteEngine。
+  // 先执行正式 quote，避免后续再次调用 QuoteEngine 时出现空 revert data。
+  items.push(buildRouteFiQuoteReadItem({
+    context: buildContext(input),
+    id: 'routefi.quote',
+    allowFailure: false,
+  }));
   const priceItem = buildHandlerPriceReadItem({
     chainId: input.chainId,
     tokens: [input.tokenIn, input.tokenOut],
@@ -44,10 +51,5 @@ export function buildRouteFiAmountRefreshPlan(input: RouteFiAmountRefreshInput):
     allowFailure: true,
   });
   if (priceItem) items.push(priceItem);
-  items.push(buildRouteFiQuoteReadItem({
-    context: buildContext(input),
-    id: 'routefi.quote',
-    allowFailure: false,
-  }));
   return { items };
 }

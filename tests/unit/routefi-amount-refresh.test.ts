@@ -21,7 +21,7 @@ const bnb = token('BNB', ZERO_ADDRESS);
 const usdt = token('USDT', '0x55d398326f99059ff775485246999027b3197955');
 
 describe('routefi amount refresh', () => {
-  it('builds one aggregate plan with Handler price and RouteFi quote only', () => {
+  it('runs the RouteFi quote before the Handler price read in one aggregate plan', () => {
     const poolKinds: Record<string, HandlerPoolKind> = {
       [bnb.address.toLowerCase()]: 'routefi',
       [usdt.address.toLowerCase()]: 'routefi',
@@ -39,7 +39,7 @@ describe('routefi amount refresh', () => {
       poolKinds,
     });
 
-    expect(plan.items.map((item) => item.id)).toEqual(['handler.price', 'routefi.quote']);
+    expect(plan.items.map((item) => item.id)).toEqual(['routefi.quote', 'handler.price']);
     expect(plan.items.some((item) => item.id.toLowerCase().includes('allowance'))).toBe(false);
     expect(plan.items.some((item) => item.id.startsWith('balance.'))).toBe(false);
     const quoteItem = plan.items.find((item) => item.id === 'routefi.quote');
