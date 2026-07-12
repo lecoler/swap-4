@@ -75,7 +75,7 @@ RouteFi V1 Pure Onchain 合约支持原生主币与 wrapped native 的直接互�
 
 ### Base Token
 
-`BNB / WBNB / USDT / USDC` 是当前 base token。用户选择 BNB 时，quote 和 swap 参数使用 `ZERO_ADDRESS`；判断 base token 时应把 `ZERO_ADDRESS` 规范化成 WBNB。
+`BNB / WBNB / USDT / USDC / USD1 / FIST` 是当前合约全面支持的 base token。该集合必须直接复用 `src/ecosystems/evm/domains/tokens/common-tokens.ts`，后续更新常用代币时不得再单独修改 RouteFi 地址列表。用户选择 BNB 时，quote 和 swap 参数仍使用 `ZERO_ADDRESS`。
 
 ### FeeMode
 
@@ -85,7 +85,7 @@ RouteFi V1 Pure Onchain 合约支持原生主币与 wrapped native 的直接互�
 | `1` | `FROM_OUTPUT` | 固定路线下的 token -> base；Handler 测税卖出 |
 | `2` | `FROM_OUTPUT_CONVERT` | 不使用，合约会返回 `FEE_MODE_UNSUPPORTED` |
 
-两个 token 都不是 base token 时，前端应直接阻止交易并提示 `TOKEN_TO_TOKEN_NOT_ALLOWED`。
+两个 token 都不是当前 common/base token 时，前端应在选币阶段保留用户刚选择的代币，并把另一侧重置为默认主币 BNB；防御性校验仍使用 `TOKEN_TO_TOKEN_NOT_ALLOWED`，但不得在组件渲染过程中抛出未捕获异常。历史非法缓存统一回退 `BNB -> USDT`。
 
 ## 固定路线 Exact Input 流程
 
@@ -162,7 +162,7 @@ Handler 测税固定使用普通路线：买入参数 `feeMode=0`，卖出参数
 | --- | --- | --- |
 | `NO_ROUTE` | 没有可执行路由 | 新盘可轮询；普通交易提示暂无可用流动性 |
 | `QUOTE_FAILED` | 候选池报价失败或 route 重报价失败 | 提示报价失败，允许重试 |
-| `TOKEN_TO_TOKEN_NOT_ALLOWED` | 两个 token 都不是 base token | 禁止 token -> token，要求一边是 base token |
+| `TOKEN_TO_TOKEN_NOT_ALLOWED` | 两个 token 都不是当前 common/base token | 正常 UI 应在选币阶段自动补齐 BNB；外部或异常状态进入时受控阻止询价，不得抛出渲染异常 |
 | `REQUOTE_BELOW_MIN_OUT` | 交易内重报价低于用户保护值 | 提示价格变化，重新报价 |
 | `MAX_AMOUNT_IN_EXCEEDED` | exact output 所需输入超过用户上限 | 重新 quote 或提高 maxAmountIn |
 | `REQUESTED_AMOUNT_OUT_NOT_MET` | exact output 实际收到不足 | 重新 quote |

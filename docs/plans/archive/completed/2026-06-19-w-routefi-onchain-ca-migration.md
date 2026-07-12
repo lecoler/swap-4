@@ -6,6 +6,8 @@
 
 **Status:** 已执行。当前实现已移除旧 RouteFi Java API client/source/token list 依赖，普通兑换使用 `QuoteEngine` static call 询价、本地构造 `SwapExecutor` 交易；ERC20 allowance 仍按本次所需输入判断，不足时授权 `uint256.max`，并通过全量单元测试与生产构建验证。
 
+> 2026-07-12 口径更新：本文的四币 base token 规则属于旧合约阶段历史。当前 RouteFi common/base token 必须直接复用 `common-tokens.ts`，现为 `BNB / WBNB / USDT / USDC / USD1 / FIST`；历史断言不得作为恢复四币硬编码的依据。
+
 **Architecture:** 保留现有 `QuoteSource` registry、报价缓存、交易明细、EIP-5792 批量交易和交易历史模型；把 `routefi` source 的实现从 `/v1/swap-preview` 改成 `QuoteEngine` static call，把 final quote 从 `/v1/signed-multihop-quote` 改成本地构造 `SwapExecutor` 交易。旧 Java API token list 同步移除，普通兑换只使用内置 token、自定义 token、链上 metadata 和后续独立 token registry。
 
 **Tech Stack:** Preact、TypeScript、Vite、viem v2、Vitest、现有 `QuoteSource` registry、现有钱包交易与 EIP-5792 批量交易工具。

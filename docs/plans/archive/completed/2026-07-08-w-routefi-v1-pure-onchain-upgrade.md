@@ -2,6 +2,8 @@
 
 **状态：已执行完成**
 
+> 2026-07-12 口径更新：本文记录的 `BNB / WBNB / USDT / USDC` 四币 base 限制和 `CAKE -> FIST`、`USD1 -> CAKE` 历史样本已被新合约能力取代。当前 RouteFi common/base token 以 `common-tokens.ts` 为唯一来源，现为 `BNB / WBNB / USDT / USDC / USD1 / FIST`；不要依据本文旧样本恢复四币硬编码。
+
 **目标：** 按 `docs/archive/reference/routefi-v1-pure-onchain-frontend-handoff-static.html` 将当前 BSC 普通兑换从旧 RouteFi Onchain 合约地址升级到 RouteFi V1 Pure Onchain 新合约，同时同步升级 `contracts/Handler.sol` 中依赖的 RouteFi 地址与协议枚举支持。改动只覆盖 EVM 普通 Swap、RouteFi route 展示、Handler 展示辅助合约和对应文档/测试，不触碰 Solana、流动性 V2/V3、内盘 FourMeme/OpenFour/Flap 交易逻辑。
 
 ---

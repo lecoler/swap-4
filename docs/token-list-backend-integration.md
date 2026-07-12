@@ -163,7 +163,7 @@ GET /token-list/<chainId>.<sha256>.json
 - 私钥、签名、钱包地址或任何用户数据；
 - 交易路由、spender、合约调用参数。
 
-当前 BSC common token 由前端源码 `src/ecosystems/evm/domains/tokens/common-tokens.ts` 维护。后端可以省略这些固定 token；即使重复提供，前端也会以 common token 为准。原生 BNB 必须省略。
+当前 BSC common token 由前端源码 `src/ecosystems/evm/domains/tokens/common-tokens.ts` 维护，当前集合为 `BNB / WBNB / USDT / USDC / USD1 / FIST`。该集合同时是 RouteFi base token 的唯一来源，后续前端更新 common token 时 RouteFi 选币约束和 feeMode 必须自动同步。后端可以省略这些固定 token；即使重复提供，前端也会以 common token 为准。原生 BNB 必须省略。
 
 ### Required Headers
 

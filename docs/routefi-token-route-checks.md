@@ -54,4 +54,4 @@ node scripts/verify-routefi-token-routes.mjs
 
 - 这份报告是指定 block 附近的只读报价快照。RouteFi registry、池状态或样本金额变化后，结果可能变化。
 - `UNIV4` 标签对应 token 当前可报价，但样本最佳路径走 `Pancake V3 -> Pancake V2` / `Pancake V2 -> Pancake V3`，不是 UniV4-only 路径。
-- 若用户界面仍显示无法交易，需要继续检查前端 token pair 是否一边是 BNB/WBNB/USDT/USDC base token、quoteSide 是否为 exact input、以及前端是否把 `NO_ROUTE` 正确映射到禁用主按钮文案。
+- 若用户界面仍显示无法交易，需要继续检查前端 token pair 是否至少一边属于当前 `common-tokens.ts` 集合（当前为 BNB/WBNB/USDT/USDC/USD1/FIST）、quoteSide 是否为 exact input、以及前端是否把 `NO_ROUTE` 正确映射到禁用主按钮文案。

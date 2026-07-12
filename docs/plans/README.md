@@ -6,6 +6,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `2026-07-12-w-routefi-common-token-anchor-selection.md` | 待执行，设计已确认 | 以 `common-tokens.ts` 为 RouteFi base/feeMode 唯一来源；BSC 用户选币动态保留一侧 common token，双非常用时保留新选币并将另一侧改为 BNB，非法缓存回退 BNB/USDT，同时删除四币硬编码、旧内盘选币分支和 render 阶段 feeMode 异常。 |
 | `2026-06-30-w-json-token-list.md` | 待执行，后端契约已明确 | 多域名同源 JSON token list 接入；生产数据由后端/CDN 先发布 SHA-256 内容寻址 payload、再发布 manifest，前端校验原始字节 hash 后使用 `w.tokenList.*` 原子缓存，Swap 仅打开选择器后刷新，Liquidity 仅路由加载后刷新。 |
 
 ## 已完成 / 废弃归档计划
