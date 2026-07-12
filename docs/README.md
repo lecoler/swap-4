@@ -17,7 +17,7 @@
 | `routefi-protocol-pool-display.md` | RouteFi route leg、venue、pool/poolId 和路径展示规则 |
 | `routefi-token-route-checks.md` | 指定 BSC token 的 RouteFi 只读报价核对报告和当前可交易性快照 |
 | `backend-integration-check.md` | 旧后端接口弃用与前端直连链上边界 |
-| `static-json-data-backend-integration.md` | 统一主 Manifest、多链代币列表、代币榜单、banner 扩展及 S3 API 发布规范 |
+| `static-json-data-backend-integration.md` | 统一主 Manifest、多链代币列表、分链代币榜单、全局 banner 及 S3 API 发布规范 |
 | `solana-wallet-provider-compatibility.md` | Solana 钱包 provider 兼容依据 |
 | `binance-dapp-browser-checklist.md` | Binance DApp Browser 钱包/RPC 验收要点 |
 

@@ -11,8 +11,8 @@
 当前及规划资源包括：
 
 - 多链代币列表 `tokenLists`：当前 BNB Smart Chain 使用 `chainId=56`，Solana 使用项目保留值 `chainId=-1`，结构支持后续新增 5 条链；
-- 一个跨链代币榜单 `tokenRanking`；
-- 后续 banner JSON `banners`；
+- 分链代币榜单 `tokenRankings`：与代币列表一样按 chain id 分别发布；
+- 所有链共用的 banner 列表 `banners`；
 - 其他未来静态 JSON 资源。
 
 所有资源共用一个稳定地址的 `/manifest.json`。主 Manifest 直接保存各资源当前生效文件的 `version/hash/url`，不再增加 token-list 子 Manifest。
@@ -24,7 +24,7 @@
 ```text
 /manifest.json
 /data/token-list/<chainId>.<sha256>.json
-/data/token-ranking/<sha256>.json
+/data/token-ranking/<chainId>.<sha256>.json
 /data/banners/<sha256>.json
 ```
 
@@ -58,21 +58,28 @@
         "url": "/data/token-list/-1.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.json"
       }
     },
-    "tokenRanking": {
-      "version": "2026-07-12.1",
-      "hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-      "url": "/data/token-ranking/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.json"
+    "tokenRankings": {
+      "56": {
+        "version": "2026-07-12.1",
+        "hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "url": "/data/token-ranking/56.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.json"
+      },
+      "-1": {
+        "version": "2026-07-12.1",
+        "hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "url": "/data/token-ranking/-1.dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.json"
+      }
     },
     "banners": {
       "version": "2026-07-12.1",
-      "hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-      "url": "/data/banners/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.json"
+      "hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "url": "/data/banners/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.json"
     }
   }
 }
 ```
 
-示例 hash 只展示格式，实际值必须由对应资源文件的最终字节计算。尚未发布的资源应省略对应 entry，不得用空 URL 或虚假 hash 占位。
+示例 hash 只展示格式，实际值必须由对应资源文件的最终字节计算。没有代币、榜单项或 banner 时，应发布对应的合法空数组 JSON，不得使用空 URL 或虚假 hash 占位。
 
 ### 3.2 顶层字段
 
@@ -81,10 +88,10 @@
 | `schemaVersion` | 是 | number | 主 Manifest v1 固定为整数 `1` |
 | `revision` | 是 | string | 长度 `1..40`，标识主 Manifest 本次发布版本 |
 | `updatedAt` | 是 | string | UTC ISO-8601 时间，例如 `2026-07-12T00:00:00Z` |
-| `resources` | 是 | object | 所有静态 JSON 资源的索引；没有资源时允许 `{}` |
-| `resources.tokenLists` | 否 | object | chain id 到代币列表 entry 的映射 |
-| `resources.tokenRanking` | 否 | object | 当前生效的代币榜单 entry |
-| `resources.banners` | 否 | object | 当前生效的 banner entry；banner schema 确认后再发布 |
+| `resources` | 是 | object | 所有静态 JSON 资源的索引 |
+| `resources.tokenLists` | 是 | object | chain id 到代币列表 entry 的映射 |
+| `resources.tokenRankings` | 是 | object | chain id 到分链代币榜单 entry 的映射 |
+| `resources.banners` | 是 | object | 所有链共用的 banner 列表 entry |
 
 ### 3.3 通用资源 Entry
 
@@ -98,8 +105,8 @@
 
 ```text
 resources.tokenLists.<chainId>.url = /data/token-list/<chainId>.<hash>.json
-resources.tokenRanking.url         = /data/token-ranking/<hash>.json
-resources.banners.url              = /data/banners/<hash>.json
+resources.tokenRankings.<chainId>.url = /data/token-ranking/<chainId>.<hash>.json
+resources.banners.url                 = /data/banners/<hash>.json
 ```
 
 所有 `url` 不得包含协议、域名、query、fragment、反斜杠、`..` 或 URL 编码的路径穿越内容。
@@ -109,8 +116,9 @@ resources.banners.url              = /data/banners/<hash>.json
 - BNB Smart Chain 固定使用 manifest key `"56"`，payload 中使用数字 `56`。
 - Solana 固定使用 manifest key `"-1"`，payload 中使用数字 `-1`。
 - 后续 EVM 链使用对应十进制正整数 chain id 字符串作为 key。
-- 新链只增加一个 `resources.tokenLists.<chainId>` entry，不改变其他链、榜单或 banner entry。
-- 当前两个链加后续 5 个链仅产生 7 个 entry，主 Manifest 仍应保持在很小的体积内。
+- 新链增加 `resources.tokenLists.<chainId>`；需要榜单时再增加同 chain id 的 `resources.tokenRankings.<chainId>`。
+- 当前两个链加后续 5 个链最多产生 7 个 token list entry 和 7 个 token ranking entry，主 Manifest 仍应保持在很小的体积内。
+- `resources.banners` 始终只有一个全局 entry，不按链拆分。
 
 ### 3.5 响应要求
 
@@ -193,15 +201,7 @@ EVM 地址必须匹配 `^0x[0-9a-fA-F]{40}$`，并按大小写不敏感规则去
 
 Solana mint 必须是 Base58 字符串，解码后恰好为 32 bytes，并按原始字符串大小写敏感去重。不得发布原生 SOL 的内部占位值；WSOL 等具有真实 mint 的 SPL Token 可以发布。
 
-### 4.5 前端合并与常用代币边界
-
-- 后端 `tokens` 只提供常规基础列表，不负责定义 EVM/Solana 的内置常用代币。
-- 前端内置常用代币优先级高于后端列表；后端若发布相同地址，前端不得用远端 symbol、decimals、名称或 logo 覆盖本地权威记录，可直接忽略该重复项。
-- BSC RouteFi 的 common/base token、feeMode 和选币约束只取自前端 `src/ecosystems/evm/domains/tokens/common-tokens.ts`。后端 token list 增删不能扩大或缩小 RouteFi base token 集合。
-- BSC 当前常用集合为 `BNB / WBNB / USDT / USDC / USD1 / FIST`，后续更新由前端版本维护；后端无需复制其地址清单。
-- 用户本地导入代币仍是独立数据层，不得写入或回传主 Manifest。
-
-### 4.6 禁止字段
+### 4.5 禁止字段
 
 代币列表不得包含：
 
@@ -211,23 +211,19 @@ Solana mint 必须是 Base58 字符串，解码后恰好为 32 bytes，并按原
 - 私钥、签名、钱包地址或任何用户数据；
 - spender、交易路径或合约调用参数。
 
-## 5. 代币榜单 JSON
+## 5. 分链代币榜单 JSON
 
 ### 5.1 JSON 示例
 
 ```json
 {
   "schemaVersion": 1,
+  "chainId": 56,
   "version": "2026-07-12.1",
   "updatedAt": "2026-07-12T00:00:00Z",
   "items": [
     {
-      "chainId": 56,
       "address": "0x1111111111111111111111111111111111111111"
-    },
-    {
-      "chainId": -1,
-      "address": "So11111111111111111111111111111111111111112"
     }
   ]
 }
@@ -238,19 +234,75 @@ Solana mint 必须是 Base58 字符串，解码后恰好为 32 bytes，并按原
 | 字段 | 必填 | 类型 | 规则 |
 | --- | --- | --- | --- |
 | `schemaVersion` | 是 | number | token ranking v1 固定为整数 `1` |
-| `version` | 是 | string | 必须与 `resources.tokenRanking.version` 一致 |
+| `chainId` | 是 | number | 必须与主 Manifest key 及文件名中的 chain id 一致 |
+| `version` | 是 | string | 必须与 `resources.tokenRankings.<chainId>.version` 一致 |
 | `updatedAt` | 是 | string | UTC ISO-8601 时间 |
 | `items` | 是 | array | 按榜单顺序排列，最多 1000 条 |
-| `items[].chainId` | 是 | number | 必须存在于 `resources.tokenLists` |
-| `items[].address` | 是 | string | 按对应链的地址规则校验，并存在于该链当前代币列表 |
+| `items[].address` | 是 | string | 按当前链的地址规则校验，并存在于该链当前代币列表 |
 
-数组顺序就是榜单顺序，不额外维护可能不一致的 `rank` 字段。同一 `chainId + address` 组合不得重复。
+数组顺序就是榜单顺序，不额外维护可能不一致的 `rank` 字段。同一榜单内地址不得重复；EVM 地址按大小写不敏感规则比较，Solana mint 按原始字符串比较。
+
+合法的 `items: []` 表示该链当前没有榜单项。
 
 榜单 v1 只负责排序引用，不重复保存 symbol、name、decimals、logoUrl 等代币基础信息。后续需要增加榜单指标时，应先明确字段含义、单位和排序规则，再升级榜单 `schemaVersion`。
 
-## 6. Banner 与后续资源
+每个榜单使用与代币列表相同的 chain id 文件命名方式：
 
-Banner 的业务字段尚未确认，本规范只预留 `resources.banners` entry 和 `/data/banners/<hash>.json` 路径。字段契约确认前不得发布占位文件。
+```text
+/data/token-ranking/56.<hash>.json
+/data/token-ranking/-1.<hash>.json
+```
+
+## 6. 全局 Banner JSON
+
+### 6.1 JSON 示例
+
+```json
+{
+  "schemaVersion": 1,
+  "version": "2026-07-12.1",
+  "updatedAt": "2026-07-12T00:00:00Z",
+  "banners": [
+    {
+      "imageUrl": "/data/banner-images/campaign-a.png",
+      "visible": true,
+      "linkUrl": "https://example.com/campaign-a",
+      "expiresAt": "2026-08-01T00:00:00Z"
+    },
+    {
+      "imageUrl": "/data/banner-images/campaign-b.png",
+      "visible": false
+    }
+  ]
+}
+```
+
+Banner 列表由所有链共用，数组顺序就是展示顺序。合法的 `banners: []` 表示当前没有 banner。
+
+### 6.2 字段规则
+
+| 字段 | 必填 | 类型 | 规则 |
+| --- | --- | --- | --- |
+| `schemaVersion` | 是 | number | banners v1 固定为整数 `1` |
+| `version` | 是 | string | 必须与 `resources.banners.version` 一致 |
+| `updatedAt` | 是 | string | UTC ISO-8601 时间 |
+| `banners` | 是 | array | 所有链共用的完整、有序快照，最多 100 条 |
+| `banners[].imageUrl` | 是 | string | Banner 图片路径；允许 HTTPS URL 或以 `/assets/`、`/data/` 开头的资源路径 |
+| `banners[].visible` | 是 | boolean | `true` 表示显示，`false` 表示保留数据但不显示 |
+| `banners[].linkUrl` | 否 | string | 点击跳转地址；允许 HTTPS URL 或以 `/` 开头的站内路径 |
+| `banners[].expiresAt` | 否 | string | UTC ISO-8601 过期时间，例如 `2026-08-01T00:00:00Z` |
+
+`imageUrl` 和 `linkUrl` 不得使用 `http://`、`javascript:`、`data:`、协议相对地址或路径穿越内容。没有跳转行为时应省略 `linkUrl`，不要传空字符串。
+
+### 6.3 过期数据清理
+
+- 后端每次新增、修改或重新发布 banner 列表时，必须先删除所有 `expiresAt` 小于或等于本次发布时间的条目。
+- 已过期条目无论 `visible` 是 `true` 还是 `false`，都不得写入新的 banner JSON。
+- 未过期且 `visible=false` 的条目可以保留，用于临时下线或后续重新启用。
+- 发布脚本必须把过期清理作为生成 banner JSON 前的固定步骤，并在校验阶段拒绝仍包含过期项的文件。
+- 不得仅依赖数据使用方隐藏过期项；后端发布数据本身必须保持无过期记录。
+
+### 6.4 后续资源
 
 新增任意资源时必须定义：
 
@@ -260,7 +312,7 @@ Banner 的业务字段尚未确认，本规范只预留 `resources.banners` entr
 - JSON 字段、大小、数量和校验限制；
 - 发布频率、缓存和回滚要求。
 
-新增资源不得改变 `tokenLists`、`tokenRanking` 或其他既有 namespace 的结构。
+新增资源不得改变 `tokenLists`、`tokenRankings`、`banners` 或其他既有 namespace 的结构。
 
 ## 7. 内容寻址与响应要求
 
@@ -283,7 +335,8 @@ X-Content-Type-Options: nosniff
 ```
 
 - 单链 token list 未压缩文件不得超过 2 MiB。
-- token ranking 未压缩文件不得超过 512 KiB。
+- 单链 token ranking 未压缩文件不得超过 512 KiB。
+- banners 未压缩文件不得超过 512 KiB。
 - 可以启用 gzip 或 Brotli 传输压缩，hash 仍针对上传前原始 JSON 文件字节计算。
 - S3 `ETag` 不等同于本规范的 SHA-256，不能用 `ETag` 替代 `hash`。
 
@@ -295,7 +348,8 @@ X-Content-Type-Options: nosniff
 - 所有资源的 version、hash、url 与实际文件一致；
 - 更新目标之外的资源 entry 保持不变；
 - EVM 地址与 Solana mint 按链级规则校验和去重；
-- 榜单引用的 chain id 存在，地址格式正确且组合不重复；
+- 每个榜单的 chain id 与文件名、Manifest key 一致，地址存在于该链代币列表且无重复；
+- banner 的图片路径、显示开关、可选跳转链接和可选过期时间合法，且不存在已过期条目；
 - token 合约或 mint 确实存在，symbol、name、decimals 来自可信来源；
 - 文件数量、记录数量和原始字节大小未超过限制；
 - 内容文件的最终 SHA-256 与文件名和主 Manifest 完全一致。
@@ -348,7 +402,9 @@ registry/
   token-lists/
     56.json
     -1.json
-  token-ranking.json
+  token-rankings/
+    56.json
+    -1.json
   banners.json
 scripts/
   publish-json-data.*
@@ -359,7 +415,7 @@ scripts/
 ### 10.2 发布步骤
 
 1. 获取发布锁，或确保同一环境只有一个发布任务运行。
-2. 读取并校验目标源数据，生成最终 UTF-8 JSON。
+2. 读取并校验目标源数据；发布 banners 时先删除所有已过期条目，再生成最终 UTF-8 JSON。
 3. 计算 SHA-256 和内容寻址 key。
 4. 使用 `IfNoneMatch: "*"` 上传内容对象。
 5. 使用 `HeadObject` 校验 metadata，再使用 `GetObject` 读取实际字节并复算 SHA-256。
@@ -383,7 +439,7 @@ publish-json-data verify --environment <env>
 publish-json-data rollback <resource> --environment <env> --version <version>
 ```
 
-`<resource>` 至少支持 `token-list:<chainId>`、`token-ranking` 和后续的 `banners`。
+`<resource>` 至少支持 `token-list:<chainId>`、`token-ranking:<chainId>` 和 `banners`。
 
 ## 11. 发布与回滚
 
@@ -466,29 +522,66 @@ foreach ($property in $main.resources.tokenLists.PSObject.Properties) {
   if ($payload.tokens.Count -gt 5000) { throw "too many tokens: $chainId" }
 }
 
-if ($main.resources.tokenRanking) {
-  $entry = $main.resources.tokenRanking
-  $expectedPath = "/data/token-ranking/$($entry.hash).json"
+if (-not $main.resources.tokenRankings) { throw 'missing resources.tokenRankings' }
+
+$rankingChainIds = @($main.resources.tokenRankings.PSObject.Properties.Name)
+if ($rankingChainIds -notcontains '56') { throw 'missing BSC token ranking: 56' }
+if ($rankingChainIds -notcontains '-1') { throw 'missing Solana token ranking: -1' }
+
+foreach ($property in $main.resources.tokenRankings.PSObject.Properties) {
+  $chainId = $property.Name
+  $entry = $property.Value
+  if ($chainIds -notcontains $chainId) { throw "ranking has no token list: $chainId" }
+  $expectedPath = "/data/token-ranking/$chainId.$($entry.hash).json"
   Assert-Entry $entry $expectedPath
   $ranking = Get-HashedJson $entry.url $entry.hash 512KB
-  if ($ranking.schemaVersion -ne 1) { throw 'invalid token ranking schemaVersion' }
-  if ($ranking.version -ne $entry.version) { throw 'token ranking version mismatch' }
-  if ($ranking.items.Count -gt 1000) { throw 'too many token ranking items' }
+  if ($ranking.schemaVersion -ne 1) { throw "invalid token ranking schemaVersion: $chainId" }
+  if ([string]$ranking.chainId -ne $chainId) { throw "ranking chainId mismatch: $chainId" }
+  if ($ranking.version -ne $entry.version) { throw "token ranking version mismatch: $chainId" }
+  if ($ranking.items.Count -gt 1000) { throw "too many token ranking items: $chainId" }
+}
+
+if (-not $main.resources.banners) { throw 'missing resources.banners' }
+
+$entry = $main.resources.banners
+$expectedPath = "/data/banners/$($entry.hash).json"
+Assert-Entry $entry $expectedPath
+$bannerPayload = Get-HashedJson $entry.url $entry.hash 512KB
+if ($bannerPayload.schemaVersion -ne 1) { throw 'invalid banners schemaVersion' }
+if ($bannerPayload.version -ne $entry.version) { throw 'banners version mismatch' }
+if ($bannerPayload.banners.Count -gt 100) { throw 'too many banners' }
+
+foreach ($banner in $bannerPayload.banners) {
+  $imageUrl = [string]$banner.imageUrl
+  if ([string]::IsNullOrWhiteSpace($imageUrl)) { throw 'banner imageUrl is required' }
+  if ($imageUrl -notmatch '^(https://|/(assets|data)/)' -or $imageUrl.Contains('..')) { throw 'invalid banner imageUrl' }
+  if ($banner.visible -isnot [bool]) { throw 'banner visible must be boolean' }
+  if ($banner.linkUrl) {
+    $linkUrl = [string]$banner.linkUrl
+    if ($linkUrl -notmatch '^(https://|/(?!/))' -or $linkUrl.Contains('..')) { throw 'invalid banner linkUrl' }
+  }
+  if ($banner.expiresAt) {
+    if ([string]$banner.expiresAt -notmatch 'Z$') { throw 'banner expiresAt must be UTC' }
+    $expiresAt = [DateTimeOffset]::Parse([string]$banner.expiresAt)
+    if ($expiresAt -le [DateTimeOffset]::UtcNow) { throw 'expired banner must be removed' }
+  }
 }
 
 Write-Output "static JSON contract passed: revision=$($main.revision)"
 ```
 
-验证脚本至少要求 `tokenLists` 存在；当前测试环境还必须包含 `56` 和 `-1`。新增链和资源后，应同步扩展 schema 校验，而不是只验证文件可下载。
+验证脚本要求 `tokenLists`、`tokenRankings` 和 `banners` 都存在；当前测试环境的前两者必须包含 `56` 和 `-1`，banner 列表允许为空。新增链和资源后，应同步扩展 schema 校验，而不是只验证文件可下载。
 
 ## 13. 后端交付清单
 
 - [ ] 所有资源共用一个 `/manifest.json`，不存在 token-list 子 Manifest。
 - [ ] `resources.tokenLists` 至少包含 BSC `56` 和 Solana `-1`，并支持后续新增 5 条链。
-- [ ] `resources.tokenRanking` 引用一个内容寻址榜单 JSON。
-- [ ] banner 字段契约确认前不发布虚假 `resources.banners` entry。
+- [ ] `resources.tokenRankings` 按 chain id 分别引用 `<chainId>.<hash>.json`。
+- [ ] `resources.banners` 引用所有链共用的一个 banner 列表 JSON。
 - [ ] BSC/EVM 地址与 Solana mint 已按链级规则校验和去重。
-- [ ] 榜单条目引用有效链并按数组顺序排序，组合无重复。
+- [ ] 每条链的榜单条目都存在于对应代币列表，并按数组顺序排序、地址无重复。
+- [ ] 每个 banner 都包含合法 `imageUrl` 和 boolean `visible`，可选 `linkUrl`、`expiresAt` 合法。
+- [ ] 每次更新 banner 列表时均已清除过期项，发布脚本会拒绝包含过期项的数据。
 - [ ] 所有内容对象的 SHA-256、文件名和主 Manifest entry 完全一致。
 - [ ] 内容对象使用 `IfNoneMatch: "*"` 上传，且永不原地修改。
 - [ ] 主 Manifest 使用 `IfMatch` 条件写入，只修改目标 entry。

@@ -57,7 +57,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 | 文件 | 状态 |
 | --- | --- |
-| `docs/plans/2026-06-30-w-json-token-list.md` | 待修订；原计划仍是 EVM-only 同源结构，执行前必须同步统一主 Manifest、多链 tokenLists、tokenRanking 和内容寻址资源新契约 |
+| `docs/plans/2026-06-30-w-json-token-list.md` | 待修订；原计划仍是 EVM-only 同源结构，执行前必须同步统一主 Manifest、多链 tokenLists、分链 tokenRankings 和全局 banners 新契约 |
 
 ## 归档计划入口
 
@@ -71,7 +71,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 | 模块 | 待做内容 |
 | --- | --- |
-| 静态 JSON 数据接入 | 待修订后执行；新契约由统一 `/manifest.json` 直接索引多链代币列表、代币榜单和后续 banner 等内容寻址 JSON，当前包含 BSC `56` 与 Solana `-1`；原前端 EVM-only 计划尚未同步，实施前以 `docs/static-json-data-backend-integration.md` 重写计划与测试 |
+| 静态 JSON 数据接入 | 待修订后执行；新契约由统一 `/manifest.json` 直接索引多链代币列表、按链拆分的代币榜单和所有链共用的 banner 列表，当前包含 BSC `56` 与 Solana `-1`；原前端 EVM-only 计划尚未同步，实施前以 `docs/static-json-data-backend-integration.md` 重写计划与测试 |
 | 多链网络选择恢复 | 当前全局网络选择配置只开放 BSC EVM 与 Solana 入口，后续恢复 Ethereum/Base/XLayer 等入口前需确认 RouteFi 或对应 source 可用性，并统一扩展 `src/config/networks.ts` |
 | 默认交易速度链级配置 | 当前已落统一 fallback 档位，后续补不同链最低/标准/快速/即时建议值，详见 `docs/todo.md` |
 
@@ -83,7 +83,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/project-status.md` | 当前项目状态总览 |
 | `docs/project-rules.md` | 项目级规则，记录 `W` 内部命名空间、MuskSwap 对外展示、前端+Handler 范围、流动性 V4 废弃和报价边界 |
 | `docs/backend-integration-check.md` | 当前前端直连链上和旧后端接口弃用边界说明 |
-| `docs/static-json-data-backend-integration.md` | 统一主 Manifest、多链 tokenLists、tokenRanking、banner 扩展、SHA-256、S3 API 条件发布和局部回滚契约 |
+| `docs/static-json-data-backend-integration.md` | 统一主 Manifest、多链 tokenLists、分链 tokenRankings、全局 banners、SHA-256、S3 API 条件发布和局部回滚契约 |
 | `docs/routefi-onchain-integration.md` | 当前最新 RouteFi Onchain V1 Pure Onchain 询价与交易接入规范，整理自 `docs/archive/reference/routefi-v1-pure-onchain-frontend-handoff-static.html` |
 | `docs/routefi-protocol-pool-display.md` | RouteFi `route.legs[]` 协议、venue、池地址、V4 `poolId` 与高级展示规则 |
 | `docs/routefi-token-route-checks.md` | 指定 BSC token 的 RouteFi 只读报价核对报告；用于排查当前 QuoteEngine 买卖方向是否有可用 route |

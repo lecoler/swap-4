@@ -7,7 +7,7 @@
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
 | `2026-07-12-w-routefi-common-token-anchor-selection.md` | 待执行，设计已确认 | 以 `common-tokens.ts` 为 RouteFi base/feeMode 唯一来源；BSC 用户选币动态保留一侧 common token，双非常用时保留新选币并将另一侧改为 BNB，非法缓存回退 BNB/USDT，同时删除四币硬编码、旧内盘选币分支和 render 阶段 feeMode 异常。 |
-| `2026-06-30-w-json-token-list.md` | 待修订，暂不可执行 | 原计划仍是 EVM-only 同源结构；需按统一主 Manifest、多链 tokenLists、tokenRanking 和内容寻址资源新契约重写后再实施。 |
+| `2026-06-30-w-json-token-list.md` | 待修订，暂不可执行 | 原计划仍是 EVM-only 同源结构；需按统一主 Manifest、多链 tokenLists、分链 tokenRankings 和全局 banners 新契约重写后再实施。 |
 
 ## 已完成 / 废弃归档计划
 
