@@ -2,7 +2,7 @@
 
 更新时间：2026-07-12
 
-状态：用户已确认设计；待生成实施计划。
+状态：已完成实施与验收；实施记录见 `docs/plans/2026-07-12-w-token-ranking-navigation-and-records.md`。
 
 ## 1. 目标与范围
 

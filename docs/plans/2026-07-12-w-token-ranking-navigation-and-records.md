@@ -1,5 +1,7 @@
 # Token Ranking, Navigation Icons, and Transaction Records Implementation Plan
 
+状态：已完成（2026-07-12）
+
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
 实施过程中同时应用 @test-driven-development；宣称完成前应用 @verification-before-completion。
@@ -867,4 +869,37 @@ git commit -m "docs: record token ranking verification"
 
 ## 执行结果
 
-待实施后填写。
+### 功能提交
+
+- `67fe12f`：补齐榜单资源类型、schema 与选择器。
+- `d257c2f`：实现按链加载、内容哈希校验和 last-known-good 缓存。
+- `bfaa7cf`：加入 BSC、Solana 非空测试榜单及内容寻址资源。
+- `09f3421`：实现共享榜单卡片、简介详情入口和详情弹层。
+- `771b830`：接入主题着色的 K 线与榜单工具图标。
+- `ab74ae1`：接入 EVM 榜单和当前链主币快捷购买。
+- `c79b130`：接入 Solana 榜单和 SOL 快捷购买。
+- `cdb656e`：接入导航图标、交易记录路由和共享占位页。
+- `c58a6a5`：完成桌面/移动响应式布局、主题样式、简繁国际化与相关测试。
+
+### 自动化验证
+
+- `pnpm run check`：通过；186 个测试文件、1040 个测试全部通过。
+- i18n key check：通过，共检查 464 个必需 key。
+- TypeScript `tsc --noEmit`、Vite production build、生产日志扫描和首屏运行时边界检查：全部通过。
+- `git diff --check`：通过。
+
+### Chrome no-tx 验收
+
+- BSC 桌面端：榜单宽 640px 位于 Swap 左侧，Banner 位于 Swap 上方；页面无横向溢出和 console error。
+- 榜单开关：隐藏后布局恢复为 430px 居中单列，刷新后隐藏状态保留；重新打开后榜单恢复。
+- 详情交互：只有简介摘要打开详情；弹层展示完整说明、合约地址与可用外链；未触发钱包签名或交易。
+- BSC 快捷购买：实测设置为 `BNB -> USDT`，输入/输出金额均为空，未打开签名弹层。
+- 390×844 移动端：DOM 顺序和视觉顺序均为 Banner、Swap、榜单；榜单单列，无横向溢出，详情使用可滚动底部弹层。
+- Solana：榜单从 `chainId=-1` 测试资源加载；快捷购买实测设置为 `SOL -> USDC`，金额为空且未打开签名弹层。
+- 交易记录：EVM `/transactions` 的 `data-chain-id=56`，Solana 为 `-1`；两者使用同一占位内容，页面无 console error。
+- 验收结束后已恢复 Chrome 为默认桌面视口、BSC `/swap` 页面。
+
+### 范围检查
+
+- 未修改 RouteFi、Handler、报价、gas、钱包签名或交易提交逻辑。
+- `.superpowers/` 和用户提供的五个中文 SVG 源文件保持未跟踪，未纳入任何提交；生产代码只引用英文稳定路径副本。
