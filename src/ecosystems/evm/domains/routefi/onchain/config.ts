@@ -1,4 +1,3 @@
-import { ZERO_ADDRESS } from '../../../config/chains';
 import type { RouteFiOnchainConfig, RouteFiOnchainDisabledConfig } from './types';
 
 const DEFAULT_DISABLED_REASON = 'RouteFi Onchain CA is not enabled on this chain';
@@ -13,14 +12,6 @@ const ROUTEFI_ONCHAIN_CONFIG: Record<number, RouteFiOnchainConfig> = {
       quoteEngine: '0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0',
       swapExecutor: '0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564',
     },
-    tokens: {
-      // 用户选择 BNB 时，CA 合约参数使用 ZERO_ADDRESS；base 判断时再映射为 WBNB。
-      BNB: { symbol: 'BNB', address: ZERO_ADDRESS, decimals: 18, native: true },
-      WBNB: { symbol: 'WBNB', address: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c', decimals: 18 },
-      USDT: { symbol: 'USDT', address: '0x55d398326f99059ff775485246999027b3197955', decimals: 18 },
-      USDC: { symbol: 'USDC', address: '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d', decimals: 18 },
-    },
-    baseTokenSymbols: ['BNB', 'WBNB', 'USDT', 'USDC'],
     defaultSlippageBps: 100,
     defaultDeadlineSeconds: 300,
   },

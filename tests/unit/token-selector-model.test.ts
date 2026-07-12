@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import { filterTokens, getPopularTokens } from '../../src/ecosystems/evm/domains/tokens/token-selector-model';
-import { getCommonTokens, isCommonToken, mergeCommonTokens } from '../../src/ecosystems/evm/domains/tokens/common-tokens';
+import {
+  getCommonTokens,
+  isCommonToken,
+  isCommonTokenAddress,
+  mergeCommonTokens,
+} from '../../src/ecosystems/evm/domains/tokens/common-tokens';
 
 const bnb: Token = {
   chainId: 56,
@@ -56,6 +61,10 @@ describe('token selector model', () => {
   it('detects common tokens by chain and address', () => {
     expect(isCommonToken(bnb)).toBe(true);
     expect(isCommonToken({ ...bnb, address: '0x1111111111111111111111111111111111111111', symbol: 'W' })).toBe(false);
+    expect(isCommonTokenAddress(56, bnb.address)).toBe(true);
+    expect(isCommonTokenAddress(56, '0x8D0D000EE44948FC98C9B98A4FA4921476F08B0D')).toBe(true);
+    expect(isCommonTokenAddress(56, '0xc9882def23bc42d53895b8361d0b1edc7570bc6a')).toBe(true);
+    expect(isCommonTokenAddress(56, '0x1111111111111111111111111111111111111111')).toBe(false);
   });
 
   it('adds missing common tokens to base token lists', () => {

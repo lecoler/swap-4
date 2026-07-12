@@ -1,32 +1,11 @@
-import { ZERO_ADDRESS } from '../../../config/chains';
-import type { Address } from '../types';
+import { isCommonTokenAddress } from '../../tokens/common-tokens';
 import { getRouteFiOnchainConfig } from './config';
 import { FeeMode } from './types';
 
 export { FeeMode };
 
-function normalizeAddress(address: string): Address {
-  return address.toLowerCase() as Address;
-}
-
-function isNativeToken(address: string): boolean {
-  return normalizeAddress(address) === ZERO_ADDRESS;
-}
-
-export function normalizeForBaseCheck(chainId: number, token: string): Address {
-  const config = getRouteFiOnchainConfig(chainId);
-  if (!config.enabled) return normalizeAddress(token);
-  // CA 规则：BNB 用 ZERO_ADDRESS 传参，但判断 base token 时要视为 WBNB。
-  return isNativeToken(token) ? config.tokens.WBNB.address : normalizeAddress(token);
-}
-
 export function isBaseToken(chainId: number, token: string): boolean {
-  const config = getRouteFiOnchainConfig(chainId);
-  if (!config.enabled) return false;
-  const normalized = normalizeForBaseCheck(chainId, token);
-  return [config.tokens.WBNB.address, config.tokens.USDT.address, config.tokens.USDC.address].some(
-    (address) => normalizeAddress(address) === normalized,
-  );
+  return getRouteFiOnchainConfig(chainId).enabled && isCommonTokenAddress(chainId, token);
 }
 
 export function inferOnchainFeeMode(chainId: number, tokenIn: string, tokenOut: string): FeeMode {

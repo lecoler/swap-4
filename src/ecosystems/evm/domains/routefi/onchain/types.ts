@@ -6,13 +6,6 @@ export enum FeeMode {
   FROM_OUTPUT_CONVERT = 2,
 }
 
-export interface RouteFiOnchainTokenConfig {
-  symbol: string;
-  address: Address;
-  decimals: number;
-  native?: boolean;
-}
-
 export interface RouteFiOnchainEnabledConfig {
   enabled: true;
   chainId: number;
@@ -26,13 +19,6 @@ export interface RouteFiOnchainEnabledConfig {
     quoteEngine: Address;
     swapExecutor: Address;
   };
-  tokens: {
-    BNB: RouteFiOnchainTokenConfig;
-    WBNB: RouteFiOnchainTokenConfig;
-    USDT: RouteFiOnchainTokenConfig;
-    USDC: RouteFiOnchainTokenConfig;
-  };
-  baseTokenSymbols: readonly string[];
   defaultSlippageBps: number;
   defaultDeadlineSeconds: number;
 }

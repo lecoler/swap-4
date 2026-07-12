@@ -48,9 +48,13 @@ export function getCommonTokens(chainId: number): Token[] {
   return COMMON_TOKENS[chainId] ?? [];
 }
 
+export function isCommonTokenAddress(chainId: number, address: string): boolean {
+  const normalized = normalizeAddress(address);
+  return getCommonTokens(chainId).some((token) => normalizeAddress(token.address) === normalized);
+}
+
 export function isCommonToken(token: Token | undefined): boolean {
-  if (!token) return false;
-  return getCommonTokens(token.chainId).some((item) => normalizeAddress(item.address) === normalizeAddress(token.address));
+  return Boolean(token && isCommonTokenAddress(token.chainId, token.address));
 }
 
 export function mergeCommonTokens(chainId: number, tokens: Token[]): Token[] {

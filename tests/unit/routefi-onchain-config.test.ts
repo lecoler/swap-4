@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
-import { FeeMode, inferOnchainFeeMode, isBaseToken, normalizeForBaseCheck } from '../../src/ecosystems/evm/domains/routefi/onchain/fee-mode';
+import { FeeMode, inferOnchainFeeMode, isBaseToken } from '../../src/ecosystems/evm/domains/routefi/onchain/fee-mode';
 import { inferRouteFiQuoteFeeMode } from '../../src/ecosystems/evm/features/swap/core/quote-mode';
 
-const wbnb = '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c';
 const usdt = '0x55d398326f99059ff775485246999027b3197955';
+const usd1 = '0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d';
+const fist = '0xc9882def23bc42d53895b8361d0b1edc7570bc6a';
 const memeToken = '0x1111111111111111111111111111111111111111';
 const otherMemeToken = '0x2222222222222222222222222222222222222222';
 
@@ -32,16 +33,20 @@ describe('RouteFi Onchain config', () => {
     });
   });
 
-  it('normalizes native BNB into WBNB for base-token checks', () => {
-    expect(normalizeForBaseCheck(56, ZERO_ADDRESS)).toBe(wbnb);
+  it('uses the current common-token addresses for base-token checks', () => {
     expect(isBaseToken(56, ZERO_ADDRESS)).toBe(true);
     expect(isBaseToken(56, usdt)).toBe(true);
+    expect(isBaseToken(56, usd1)).toBe(true);
+    expect(isBaseToken(56, fist)).toBe(true);
     expect(isBaseToken(56, memeToken)).toBe(false);
   });
 
   it('infers fee mode from the CA base-token rules', () => {
     expect(inferOnchainFeeMode(56, ZERO_ADDRESS, memeToken)).toBe(FeeMode.FROM_INPUT);
     expect(inferOnchainFeeMode(56, memeToken, usdt)).toBe(FeeMode.FROM_OUTPUT);
+    expect(inferOnchainFeeMode(56, usd1, memeToken)).toBe(FeeMode.FROM_INPUT);
+    expect(inferOnchainFeeMode(56, memeToken, fist)).toBe(FeeMode.FROM_OUTPUT);
+    expect(inferOnchainFeeMode(56, usd1, fist)).toBe(FeeMode.FROM_INPUT);
     expect(inferOnchainFeeMode(56, ZERO_ADDRESS, usdt)).toBe(FeeMode.FROM_INPUT);
     expect(() => inferOnchainFeeMode(56, memeToken, otherMemeToken)).toThrow('TOKEN_TO_TOKEN_NOT_ALLOWED');
   });
