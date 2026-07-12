@@ -739,6 +739,12 @@ html[data-theme='dark'] .brand-title {
   display: block;
 }
 
+.swap-tool-icon-chart,
+.swap-tool-icon-ranking {
+  mask-size: 28px;
+  -webkit-mask-size: 28px;
+}
+
 .swap-tool-icon-chart {
   mask-image: url('/assets/icons/chart.svg');
   -webkit-mask-image: url('/assets/icons/chart.svg');

@@ -43,5 +43,6 @@ describe('domain-neutral SEO static assets', () => {
     expect(styles).toContain('.transaction-records-placeholder');
     expect(styles).toContain('.route-nav-icon-swap');
     expect(styles).toContain('.swap-tool-icon-ranking');
+    expect(styles).toMatch(/\.swap-tool-icon-chart,\s*\.swap-tool-icon-ranking\s*\{[^}]*mask-size:\s*28px;/s);
   });
 });
