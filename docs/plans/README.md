@@ -12,6 +12,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `archive/completed/2026-07-12-auto-slippage-unavailable-suspension.md` | 已执行完成 | EVM 自动滑点已拆分持久化偏好与当前运行态；测税 `unavailable` 时保留 Auto 偏好、临时使用手动滑点并显示说明，税率恢复后自动恢复，暂停过程不污染两个滑点缓存。 |
 | `archive/deprecated/2026-06-30-w-json-token-list.md` | 已废弃归档 | 旧 EVM-only、同源和 token-list 子 Manifest 方案，已由 `2026-07-12-w-static-json-data-frontend-integration.md` 取代，不得执行。 |
 | `archive/completed/2026-07-12-handler-tax-multileg-reverse-route.md` | 已执行完成 | Handler 测税已从单 leg 扩展为 1–4 条连续 V2/V3 单池 legs：卖出路线按买入完整池序列逆序逐腿反转，不回退独立卖出选优；KELL V3+V2 两腿、LUCiC 单腿与 USDT 零税均通过 BSC `eth_call` 回归，无需修改或部署 Handler。 |
 | `archive/completed/2026-07-12-handler-tax-same-pool-reverse-route.md` | 已执行完成，范围已扩展 | 首期建立买入 quote → 反向 hashRoute → 指定反向 quote 的同池测税链路；其中单 leg 限制已由多腿反向计划取代，不得作为当前能力边界。 |

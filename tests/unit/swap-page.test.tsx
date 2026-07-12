@@ -1015,6 +1015,59 @@ describe('SwapPage quote timing', () => {
     expect(window.localStorage.getItem('w:slippage-bps:v1')).not.toBe('600');
   });
 
+  it('temporarily uses manual slippage when auto tax is unavailable without disabling the preference', async () => {
+    saveCustomToken(taxedToken);
+    storeTokenSelection(56, bnb, taxedToken, localStorage);
+    window.localStorage.setItem('w:slippage-bps:v1', '100');
+    handlerTaxMock.simulateBatch.mockResolvedValue({
+      [taxedToken.address.toLowerCase()]: {
+        status: 'unavailable',
+        buyTaxBps: null,
+        sellTaxBps: null,
+        transferTaxBps: null,
+        failedStage: 0,
+        statusBits: 0,
+      },
+    });
+    const fetcher = createFetchMock([bnb, taxedToken]);
+    const idleCallbacks: IdleRequestCallback[] = [];
+    vi.stubGlobal('requestIdleCallback', vi.fn((callback: IdleRequestCallback) => {
+      idleCallbacks.push(callback);
+      return idleCallbacks.length;
+    }));
+    vi.stubGlobal('cancelIdleCallback', vi.fn());
+    vi.stubGlobal('fetch', fetcher);
+
+    const { container } = render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    await drainIdleCallbacks(idleCallbacks);
+
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    fireEvent.click(await screen.findByRole('button', { name: '自动' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(250);
+    await advanceTimersAndFlush(350);
+    await advanceTimersAndFlush(0);
+    await flushDynamicImports();
+    await advanceTimersAndFlush(350);
+    await flushDynamicImports();
+    await advanceTimersAndFlush(250);
+    await flushDynamicImports();
+    await flushEffects();
+
+    expect(handlerTaxMock.simulateBatch).toHaveBeenCalled();
+    expect(previewCalls().some(([, context]) => context.slippageBps === 100)).toBe(true);
+    expect(container.textContent).not.toContain('1%（自动）');
+    expect(window.localStorage.getItem('w:swap-auto-slippage:v1')).toBe('1');
+    expect(window.localStorage.getItem('w:slippage-bps:v1')).not.toBe('600');
+
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    expect((await screen.findByRole('button', { name: '自动' })).className).toContain('active');
+    expect(screen.getByText('测税暂不可用，当前临时使用手动滑点。')).toBeTruthy();
+  });
+
   it('turns off swap auto slippage when a manual preset is selected', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);

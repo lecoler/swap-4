@@ -103,6 +103,7 @@ export const zhTWApp: LocaleMessages = {
   "Max slippage": "滑點上限",
   "Auto": "自動",
   "(Auto)": "（自動）",
+  "Tax unavailable. Using manual slippage temporarily.": "測稅暫不可用，目前暫時使用手動滑點。",
   "Custom slippage": "自訂滑點",
   "Custom": "自訂",
   "Edit max slippage": "編輯滑點上限",

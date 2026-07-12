@@ -27,16 +27,44 @@ export function storeAutoSlippageEnabled(enabled: boolean, storage?: AutoSlippag
   resolveStorage(storage)?.setItem(AUTO_SLIPPAGE_STORAGE_KEY, enabled ? '1' : '0');
 }
 
+export interface AutoSlippageState {
+  slippageBps: number;
+  available: boolean;
+}
+
+export function resolveAutoSlippageState(input: {
+  fallbackBps: number;
+  currentHandlerTaxDetails?: HandlerTaxResult | null;
+  cachedHandlerTaxDetails?: HandlerTaxResult | null;
+  internalTaxRateText?: string;
+}): AutoSlippageState {
+  if (input.currentHandlerTaxDetails?.status === 'unavailable') {
+    return { slippageBps: input.fallbackBps, available: false };
+  }
+
+  const handlerTaxDetails = input.currentHandlerTaxDetails ?? input.cachedHandlerTaxDetails;
+  const handlerTaxBps = handlerTaxDetails?.buyTaxBps ?? undefined;
+  const internalTaxBps = handlerTaxBps === undefined ? parseTaxRateTextBps(input.internalTaxRateText) : undefined;
+  const taxBps = handlerTaxBps ?? internalTaxBps;
+
+  if (taxBps === undefined) {
+    return { slippageBps: input.fallbackBps, available: false };
+  }
+
+  return {
+    slippageBps: clampSlippageBps(taxBps + AUTO_SLIPPAGE_EXTRA_BPS),
+    available: true,
+  };
+}
+
 export function resolveAutoSlippageBps(input: {
   fallbackBps: number;
   handlerTaxDetails?: HandlerTaxResult | null;
   internalTaxRateText?: string;
 }): number {
-  const handlerTaxBps =
-    input.handlerTaxDetails && input.handlerTaxDetails.buyTaxBps !== null
-      ? input.handlerTaxDetails.buyTaxBps
-      : undefined;
-  const internalTaxBps = handlerTaxBps === undefined ? parseTaxRateTextBps(input.internalTaxRateText) : undefined;
-  const taxBps = handlerTaxBps ?? internalTaxBps;
-  return taxBps === undefined ? input.fallbackBps : clampSlippageBps(taxBps + AUTO_SLIPPAGE_EXTRA_BPS);
+  return resolveAutoSlippageState({
+    fallbackBps: input.fallbackBps,
+    currentHandlerTaxDetails: input.handlerTaxDetails,
+    internalTaxRateText: input.internalTaxRateText,
+  }).slippageBps;
 }

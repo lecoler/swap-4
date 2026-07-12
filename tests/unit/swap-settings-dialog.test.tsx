@@ -85,6 +85,51 @@ describe('SwapSettingsDialog', () => {
     expect(onSlippage).toHaveBeenLastCalledWith(300);
   });
 
+  it('keeps auto selected and explains temporary manual slippage while tax is unavailable', () => {
+    const onAutoSlippageChange = vi.fn();
+    const onSlippage = vi.fn();
+
+    render(
+      <SwapSettingsDialog
+        {...defaultSettingsProps}
+        autoSlippageEnabled
+        autoSlippageActive={false}
+        slippageBps={100}
+        onAutoSlippageChange={onAutoSlippageChange}
+        onSlippage={onSlippage}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: '自动' }).className).toContain('active');
+    expect(screen.getByText('测税暂不可用，当前临时使用手动滑点。')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '0.5%' }));
+    expect(onAutoSlippageChange).toHaveBeenLastCalledWith(false);
+    expect(onSlippage).toHaveBeenLastCalledWith(50);
+  });
+
+  it('does not show the suspension hint when auto slippage is active or unspecified', () => {
+    const { rerender } = render(
+      <SwapSettingsDialog
+        {...defaultSettingsProps}
+        autoSlippageEnabled
+        autoSlippageActive
+        onAutoSlippageChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByText('测税暂不可用，当前临时使用手动滑点。')).toBeNull();
+
+    rerender(
+      <SwapSettingsDialog
+        {...defaultSettingsProps}
+        autoSlippageEnabled
+        onAutoSlippageChange={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText('测税暂不可用，当前临时使用手动滑点。')).toBeNull();
+  });
+
   it('updates slippage from preset and keeps custom percent editing stable', () => {
     const onSlippage = vi.fn();
     function Host() {

@@ -14,6 +14,7 @@
 - BSC Swap 用户主动选币后必须至少保留一侧常用代币；若新选择导致两侧均为非常用代币，保留用户刚选中的代币，并把另一侧重置为默认主币 BNB。历史非法缓存回退默认 `BNB -> USDT`；内盘识别后的实际募集币校正不受该 RouteFi 选币约束覆盖。
 - EVM Swap 有有效金额时，`approveReady`、`approvalPending`、`readyToSwap` 都必须继续周期刷新 quote 与 Handler 当前价；只有 `finalLoading`、`approving`、`batchSubmitting`、`swapSubmitting` 等正在构造或发送交易的状态可以暂停 quote。Handler 当前价不得因 quote 门禁被连带永久暂停。
 - RouteFi Handler 模拟测税必须把买入 Route 的完整池序列按逆序逐腿反转后作为卖出 Route；当前支持 1–4 条连续、每 leg 单池的 V2-like / V3-like 路由，不得恢复单 leg 限制，也不得回退独立卖出 `quoteBest`。无法安全反转时显示 `unavailable`，不能解释为 0 税。
+- EVM Swap 自动滑点必须区分持久化偏好与当前运行态：当前方向测税明确为 `unavailable` 时，保留自动偏好但临时使用已保存的手动滑点，交易明细不得显示“（自动）”；税率恢复后自动恢复 `当前方向税率 + 1%`。暂停和恢复都不得改写自动偏好或手动滑点缓存；`status='failed'` 但 `buyTaxBps !== null` 仍视为可用。
 - 流动性管理只保留 V2 / V3。V4 / Pancake Infinity 流动性管理已废弃，后续不要新增或恢复相关 adapter、配置、UI、测试和 TODO，除非有新的明确计划推翻该决策。
 
 ## 维护要求
