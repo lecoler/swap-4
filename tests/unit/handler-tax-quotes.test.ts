@@ -69,6 +69,9 @@ describe('Handler tax quote preparation', () => {
 
     const buy = decodeFunctionData({ abi: QUOTE_ENGINE_ABI, data: buyItem!.callData });
     const sell = decodeFunctionData({ abi: QUOTE_ENGINE_ABI, data: sellItem!.callData });
+    expect(buy.functionName).toBe('quoteBestExactInput');
+    expect(sell.functionName).toBe('quoteBestExactInput');
+    if (buy.functionName !== 'quoteBestExactInput' || sell.functionName !== 'quoteBestExactInput') return;
     expect(buy.args?.[0]).toMatchObject({
       tokenIn: ZERO_ADDRESS,
       feeMode: FeeMode.FROM_INPUT,
