@@ -65,3 +65,10 @@ export interface HandlerTaxReverseRouteHashEntry {
   reverseRoute: RouteFiOnchainRoute;
   routeHash: `0x${string}`;
 }
+
+export interface HandlerTaxReverseRouteCacheValue {
+  reverseRoute: RouteFiOnchainRoute;
+  routeHash: `0x${string}`;
+}
+
+export type HandlerTaxReverseRouteCache = Map<string, HandlerTaxReverseRouteCacheValue>;

@@ -1,7 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'preact/test-utils';
-import { decodeFunctionData } from 'viem';
+import {
+  decodeFunctionData,
+  encodeAbiParameters,
+  keccak256,
+  parseAbiParameters,
+  toBytes,
+} from 'viem';
 import { clearQuoteCache } from '../../src/ecosystems/evm/features/swap/quote/quote-cache';
 import { storeTokenSelection } from '../../src/ecosystems/evm/features/swap/core/token-selection';
 import { saveCustomToken } from '../../src/ecosystems/evm/domains/tokens/custom-tokens';
@@ -259,7 +265,8 @@ function routeFiContextFromReadItem(item: { callData: `0x${string}` }, chainId: 
     abi: QUOTE_ENGINE_ABI,
     data: item.callData,
   });
-  const [params, slippageBps] = decoded.args as readonly [QuoteParams, number];
+  const params = decoded.args[0] as QuoteParams;
+  const slippageBps = Number(decoded.functionName === 'quoteRouteExactInput' ? decoded.args[2] : decoded.args[1]);
   const inputToken = findMockToken(params.tokenIn);
   const outputToken = findMockToken(params.tokenOut);
   const exactIn = params.amountIn > 0n;
@@ -291,11 +298,14 @@ function mockRouteFiRawQuote(context: QuoteRequestContext): RouteFiOnchainQuoteR
         tokenOut: context.outputToken.address,
         pool: `0x${'0'.repeat(40)}`,
         fee: 0,
-        adapterData: '0x',
+        adapterData: encodeAbiParameters(
+          parseAbiParameters('address[] path'),
+          [[context.inputToken.address, context.outputToken.address]],
+        ),
         poolHops: 1,
       }],
       poolHopCount: 1,
-      routeHash: `0x${'1'.repeat(64)}`,
+      routeHash: keccak256(toBytes(`${context.chainId}:${context.inputToken.address.toLowerCase()}:${context.outputToken.address.toLowerCase()}`)),
     },
     amountIn,
     amountOut,
@@ -559,6 +569,44 @@ async function mockAggregateReadPlan(input: {
         const token = findMockToken(address);
         const context = routeFiContextFromReadItem(item, input.chainId);
         const value = { token, quote: mockRouteFiRawQuote(context) };
+        items[item.id] = { success: true, returnData: '0x', value };
+        values[item.id] = value;
+        continue;
+      }
+
+      if (item.id.startsWith('handler.taxReverseHash.')) {
+        const address = item.id.slice('handler.taxReverseHash.'.length);
+        const token = findMockToken(address);
+        const decoded = decodeFunctionData({ abi: QUOTE_ENGINE_ABI, data: item.callData });
+        if (decoded.functionName !== 'hashRoute') throw new Error('expected hashRoute');
+        const reverseHash = keccak256(toBytes(`reverse:${decoded.args[0].routeHash}:${address}`));
+        const reverseRoute = { ...decoded.args[0], routeHash: reverseHash };
+        const reverseLeg = reverseRoute.legs[0];
+        const buyQuote = mockRouteFiRawQuote({
+          chainId: input.chainId,
+          inputToken: findMockToken(reverseLeg.tokenOut),
+          outputToken: token,
+          payAmount: '0.001',
+          receiveAmount: '',
+          quoteSide: 'exactIn',
+          slippageBps: 100,
+          feeMode: 'FROM_INPUT',
+          feeConfigVersion: '7',
+        });
+        const value = { token, buyQuote, reverseRoute, routeHash: reverseHash };
+        items[item.id] = { success: true, returnData: '0x', value };
+        values[item.id] = value;
+        continue;
+      }
+
+      if (item.id.startsWith('handler.taxReverseQuote.')) {
+        const address = item.id.slice('handler.taxReverseQuote.'.length);
+        const token = findMockToken(address);
+        const context = routeFiContextFromReadItem(item, input.chainId);
+        const decoded = decodeFunctionData({ abi: QUOTE_ENGINE_ABI, data: item.callData });
+        if (decoded.functionName !== 'quoteRouteExactInput') throw new Error('expected quoteRouteExactInput');
+        const quote = { ...mockRouteFiRawQuote(context), route: decoded.args[1] };
+        const value = { token, quote };
         items[item.id] = { success: true, returnData: '0x', value };
         values[item.id] = value;
         continue;
@@ -1463,6 +1511,11 @@ describe('SwapPage quote timing', () => {
     expect(requestIdleCallback).toHaveBeenCalled();
 
     await drainIdleCallbacks(idleCallbacks);
+
+    const aggregateSources = vi.mocked(executeAggregateReadPlan).mock.calls.map(([input]) => input.source);
+    expect(aggregateSources).toContain('routefi:tax-reverse-hashes');
+    expect(aggregateSources).toContain('routefi:tax-reverse-routes');
+    expect(aggregateSources).not.toContain('routefi:tax-sell-routes');
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await advanceTimersAndFlush(250);

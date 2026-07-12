@@ -41,7 +41,11 @@ import { SwapBannerPlaceholder } from '../components/SwapBannerPlaceholder';
 import { SwapPanel } from '../components/SwapPanel';
 import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
 import { buildTokenPricePollingCacheKey, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS } from '../../../hooks/useTokenPricePolling';
-import type { HandlerPoolKind, HandlerPreparedTaxRoutes } from '../../../domains/handler/handler-types';
+import type {
+  HandlerPoolKind,
+  HandlerPreparedTaxRoutes,
+  HandlerTaxReverseRouteCache,
+} from '../../../domains/handler/handler-types';
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import type { RefreshTaskHandle } from '../../../../../shared/scheduler/global-refresh-scheduler';
 import { getCachedPrices } from '../../../domains/market/price-cache';
@@ -130,6 +134,7 @@ export function SwapPage(props: SwapPageProps) {
   const [selectionPoolKindReadyKey, setSelectionPoolKindReadyKey] = useState('');
   const [selectionTaxRoutesByToken, setSelectionTaxRoutesByToken] = useState<Record<string, HandlerPreparedTaxRoutes>>({});
   const [selectionTaxRoutesReadyKey, setSelectionTaxRoutesReadyKey] = useState('');
+  const selectionTaxReverseRouteCacheRef = useRef<HandlerTaxReverseRouteCache>(new Map());
   const [activeSwapMode, setActiveSwapMode] = useState<SwapMode>('routefi');
   const [activeInternalMatch, setActiveInternalMatch] = useState<InternalPoolMatch>();
   const [internalModeInitState, setInternalModeInitState] = useState<InternalModeInitState>();
@@ -592,6 +597,7 @@ export function SwapPage(props: SwapPageProps) {
     tokenSelectionReady,
     selectionPoolTypeKey,
     selectionTaxRoutesKey,
+    selectionTaxReverseRouteCacheRef,
     balanceDirtyKey,
     slippageBps: manualSlippageBps,
     activeAmountRef,

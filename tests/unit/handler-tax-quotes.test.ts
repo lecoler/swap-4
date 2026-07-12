@@ -11,7 +11,6 @@ import {
   buildHandlerTaxBuyQuoteItem,
   buildHandlerTaxReverseHashItem,
   buildHandlerTaxReverseQuoteItem,
-  buildHandlerTaxSellQuoteItem,
   hasCompleteHandlerTaxRoutes,
 } from '../../src/ecosystems/evm/domains/handler/handler-tax-quotes';
 import { QUOTE_ENGINE_ABI } from '../../src/ecosystems/evm/domains/routefi/onchain/abi';
@@ -70,29 +69,19 @@ describe('Handler tax quote preparation', () => {
     })).not.toThrow();
   });
 
-  it('builds direction-correct buy and sell quote calls', () => {
+  it('builds a direction-correct buy quote call', () => {
     const buyItem = buildHandlerTaxBuyQuoteItem({ chainId: 56, targetToken: token });
-    const sellItem = buildHandlerTaxSellQuoteItem({ chainId: 56, targetToken: token, amountIn: 1_000n });
 
     expect(buyItem?.id).toBe(`handler.taxBuyQuote.${token.address.toLowerCase()}`);
-    expect(sellItem?.id).toBe(`handler.taxSellQuote.${token.address.toLowerCase()}`);
 
     const buy = decodeFunctionData({ abi: QUOTE_ENGINE_ABI, data: buyItem!.callData });
-    const sell = decodeFunctionData({ abi: QUOTE_ENGINE_ABI, data: sellItem!.callData });
     expect(buy.functionName).toBe('quoteBestExactInput');
-    expect(sell.functionName).toBe('quoteBestExactInput');
-    if (buy.functionName !== 'quoteBestExactInput' || sell.functionName !== 'quoteBestExactInput') return;
+    if (buy.functionName !== 'quoteBestExactInput') return;
     expect(buy.args?.[0]).toMatchObject({
       tokenIn: ZERO_ADDRESS,
       feeMode: FeeMode.FROM_INPUT,
     });
     expect(buy.args?.[0].tokenOut.toLowerCase()).toBe(token.address.toLowerCase());
-    expect(sell.args?.[0]).toMatchObject({
-      tokenOut: ZERO_ADDRESS,
-      amountIn: 1_000n,
-      feeMode: FeeMode.FROM_OUTPUT,
-    });
-    expect(sell.args?.[0].tokenIn.toLowerCase()).toBe(token.address.toLowerCase());
   });
 
   it('hashes a reversed V2 route before building a route-specific sell quote', () => {

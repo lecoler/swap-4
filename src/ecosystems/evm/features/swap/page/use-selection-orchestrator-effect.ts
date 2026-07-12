@@ -63,6 +63,7 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     input.tokenSelectionReady,
     input.selectionPoolTypeKey,
     input.selectionTaxRoutesKey,
+    input.selectionTaxReverseRouteCacheRef,
     input.balanceDirtyKey,
     input.slippageBps,
   ]);

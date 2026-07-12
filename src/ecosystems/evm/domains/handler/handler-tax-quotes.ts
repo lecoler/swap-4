@@ -79,24 +79,6 @@ export function buildHandlerTaxBuyQuoteItem(input: {
   });
 }
 
-export function buildHandlerTaxSellQuoteItem(input: {
-  chainId: number;
-  targetToken: Token;
-  amountIn: bigint;
-  id?: string;
-  allowFailure?: boolean;
-}): AggregateReadItem<HandlerTaxQuoteEntry> | undefined {
-  const target = normalizeAddress(input.targetToken.address);
-  if (input.amountIn <= 0n) return undefined;
-  return buildQuoteItem({
-    ...input,
-    id: input.id ?? `handler.taxSellQuote.${target}`,
-    feeMode: FeeMode.FROM_OUTPUT,
-    tokenIn: target,
-    tokenOut: ZERO_ADDRESS as Address,
-  });
-}
-
 export function buildHandlerTaxReverseHashItem(input: {
   chainId: number;
   targetToken: Token;
