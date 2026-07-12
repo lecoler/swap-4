@@ -2,7 +2,9 @@ import type { Connection } from '@solana/web3.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { SwapPanelView } from '../../../shared/components/swap/SwapPanelView';
 import { SwapBanner } from '../../../shared/components/swap/SwapBanner';
-import type { ActiveStaticBanner } from '../../../shared/static-data';
+import type { ActiveStaticBanner, ActiveStaticTokenRankingItem } from '../../../shared/static-data';
+import { TokenRankingPanel } from '../../../shared/token-ranking/TokenRankingPanel';
+import { readTokenRankingVisibility, writeTokenRankingVisibility } from '../../../shared/token-ranking/visibility';
 import { logDevEvent } from '../../../shared/debug/dev-event-log';
 import { formatOnChainError } from '../../../shared/errors/onchain-error';
 import { formatBalanceAmount, formatUsdAmount } from '../../../shared/format/number';
@@ -12,7 +14,8 @@ import { globalRefreshScheduler } from '../../../shared/scheduler/global-refresh
 import { parseSolanaUnits, formatSolanaUnits } from '../domains/amount';
 import { getSolanaTokenIdentityKey } from '../domains/address';
 import { buildSolanaNativeBalanceMap, readSolanaNativeBalance, readSolanaTokenBalances } from '../domains/balances';
-import { SOL_NATIVE_TOKEN_ID, WSOL_MINT } from '../domains/config';
+import { SOLANA_CHAIN_ID, SOL_NATIVE_TOKEN_ID, WSOL_MINT } from '../domains/config';
+import { resolveSolanaRankingPurchasePair } from '../domains/ranking-purchase';
 import { fetchSolanaPricesCached, getSolanaPriceMints, normalizeSolanaPriceMint } from '../domains/price';
 import { fetchSolanaQuote, type SolanaQuoteRequest } from '../domains/quote';
 import { executeSolanaSwap } from '../domains/swap';
@@ -263,6 +266,12 @@ function priceImpactLevel(priceImpactPct: string | undefined): 'low' | 'medium' 
 export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const [activeBanner, setActiveBanner] = useState<ActiveStaticBanner>();
   const [bannerLoading, setBannerLoading] = useState(true);
+  const [rankingItems, setRankingItems] = useState<ActiveStaticTokenRankingItem[]>([]);
+  const [rankingLoading, setRankingLoading] = useState(true);
+  const [rankingError, setRankingError] = useState('');
+  const [rankingRetry, setRankingRetry] = useState(0);
+  const [rankingVisible, setRankingVisible] = useState(() => readTokenRankingVisibility());
+  const swapAnchorRef = useRef<HTMLDivElement>(null);
   const [importedTokens, setImportedTokens] = useState<SolanaToken[]>(() => readInitialImportedTokens(props.walletAddress));
   const [listedTokens, setListedTokens] = useState<SolanaToken[]>([]);
   const [importedTokensWalletAddress, setImportedTokensWalletAddress] = useState<string | undefined>(() => props.walletAddress);
@@ -361,6 +370,42 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
       controller.abort();
     };
   }, []);
+
+  const rankingTokenKey = useMemo(
+    () => tokens.map((token) => token.mint).sort().join('|'),
+    [tokens],
+  );
+
+  useEffect(() => {
+    if (!rankingVisible) {
+      setRankingLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    let active = true;
+    setRankingLoading(true);
+    setRankingError('');
+    const visibleTokenAddresses = new Set(rankingTokenKey ? rankingTokenKey.split('|') : []);
+    void import('../../../shared/static-data/token-ranking-runtime')
+      .then((runtime) => runtime.loadActiveTokenRankings({
+        chainId: SOLANA_CHAIN_ID,
+        visibleTokenAddresses,
+        signal: controller.signal,
+      }))
+      .then((items) => {
+        if (active) setRankingItems(items);
+      })
+      .catch(() => {
+        if (active && !controller.signal.aborted) setRankingError(t('Failed to load token rankings'));
+      })
+      .finally(() => {
+        if (active) setRankingLoading(false);
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [rankingRetry, rankingTokenKey, rankingVisible]);
 
   useEffect(() => {
     let active = true;
@@ -655,6 +700,33 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     storeSolanaTokenSelection(nextPayToken, nextReceiveToken, undefined, props.walletAddress);
   }, [importedTokensWalletAddress, props.walletAddress, tokenSelectionReady]);
 
+  const toggleRanking = () => {
+    setRankingVisible((current) => {
+      const next = !current;
+      writeTokenRankingVisibility(next);
+      return next;
+    });
+  };
+
+  const buyRankingToken = (item: ActiveStaticTokenRankingItem) => {
+    const pair = resolveSolanaRankingPurchasePair({ address: item.address, tokens });
+    if (!pair) {
+      setQuoteError(t('This ranked token is unavailable on the current network.'));
+      return;
+    }
+    tokenSelectionTouchedRef.current = true;
+    setPayToken(pair.payToken);
+    setReceiveToken(pair.receiveToken);
+    persistTokenSelection(pair.payToken, pair.receiveToken);
+    setPayAmount('');
+    setReceiveAmount('');
+    setQuote(undefined);
+    setQuoteError('');
+    const scrollToSwap = () => swapAnchorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(scrollToSwap);
+    else window.setTimeout(scrollToSwap, 0);
+  };
+
   const selectToken = (side: TokenSide, token: SolanaToken) => {
     tokenSelectionTouchedRef.current = true;
     const next = applySolanaTokenPairSelection({ payToken, receiveToken }, side, token);
@@ -749,9 +821,10 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   };
 
   return (
-    <section class="swap-layout">
+    <section class={`swap-layout${rankingVisible ? ' has-token-ranking' : ''}`}>
       <SwapBanner loading={bannerLoading} banner={activeBanner} />
-      <SwapPanelView
+      <div class="swap-card-slot" ref={swapAnchorRef}>
+        <SwapPanelView
         title={t('Swap tokens')}
         pay={{
           label: t('Pay'),
@@ -790,6 +863,8 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           onOpenRisk: () => setRiskSide('receive'),
         }}
         submitText={submitText}
+        rankingVisible={rankingVisible}
+        onToggleRanking={toggleRanking}
         submitDisabled={!props.walletAddress ? false : submitDisabled}
         submitLoading={submitting}
         error={quoteError}
@@ -824,7 +899,17 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
         onSettings={() => setSettingsOpen(true)}
         onOpenHistory={props.onOpenHistory}
         onOpenChart={() => setChartOpen(true)}
-      />
+        />
+      </div>
+      {rankingVisible ? (
+        <TokenRankingPanel
+          items={rankingItems}
+          loading={rankingLoading}
+          error={rankingError}
+          onRetry={() => setRankingRetry((current) => current + 1)}
+          onBuy={buyRankingToken}
+        />
+      ) : null}
       {SolanaTokenSelector ? (
         <SolanaTokenSelector
           open={Boolean(selectorSide)}

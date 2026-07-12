@@ -12,6 +12,7 @@ import { clearSolanaPriceCache } from '../../src/ecosystems/solana/domains/price
 import { SOLANA_QUOTE_URL, USDT_MINT, WSOL_MINT } from '../../src/ecosystems/solana/domains/config';
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
 import type { SolanaToken } from '../../src/ecosystems/solana/domains/types';
+import type { ActiveStaticTokenRankingItem } from '../../src/shared/static-data';
 
 const solanaStaticDataMock = vi.hoisted(() => ({
   loadCached: vi.fn(async () => [] as SolanaToken[]),
@@ -21,6 +22,14 @@ const solanaStaticDataMock = vi.hoisted(() => ({
 vi.mock('../../src/ecosystems/solana/domains/static-data', () => ({
   loadCachedSolanaStaticTokens: solanaStaticDataMock.loadCached,
   refreshSolanaStaticTokens: solanaStaticDataMock.refresh,
+}));
+
+const tokenRankingRuntimeMock = vi.hoisted(() => ({
+  load: vi.fn(async () => [] as ActiveStaticTokenRankingItem[]),
+}));
+
+vi.mock('../../src/shared/static-data/token-ranking-runtime', () => ({
+  loadActiveTokenRankings: tokenRankingRuntimeMock.load,
 }));
 
 vi.mock('../../src/ecosystems/solana/domains/wrap', async (importOriginal) => {
@@ -112,6 +121,7 @@ describe('SolanaSwapPage', () => {
     globalRefreshScheduler.clearTasks();
     solanaStaticDataMock.loadCached.mockReset().mockResolvedValue([]);
     solanaStaticDataMock.refresh.mockReset().mockResolvedValue([]);
+    tokenRankingRuntimeMock.load.mockReset().mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -128,6 +138,25 @@ describe('SolanaSwapPage', () => {
     expect(banner).toBeTruthy();
     expect(layout?.children[0]).toBe(banner);
     await waitFor(() => expect(container.querySelector('.swap-banner-placeholder')).toBeNull());
+  });
+
+  it('loads Solana rankings and resets quick purchase to native SOL', async () => {
+    tokenRankingRuntimeMock.load.mockResolvedValue([{
+      address: USDT_MINT,
+      logoUrl: '/usdt.png',
+      symbol: 'USDT',
+      status: 'launched',
+      description: 'USDT ranking entry',
+      visible: true,
+    }]);
+    renderSolanaSwapPage();
+
+    await waitFor(() => expect(tokenRankingRuntimeMock.load).toHaveBeenCalledWith(expect.objectContaining({ chainId: -1 })));
+    fireEvent.click(await screen.findByRole('button', { name: 'Buy USDT now' }));
+
+    expect(screen.getByRole('button', { name: 'SOL' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'USDT' })).toBeTruthy();
+    expect((screen.getByLabelText(/支付|Pay/) as HTMLInputElement).value).toBe('');
   });
 
   it('refreshes the verified static token list only after opening the Solana selector', async () => {
