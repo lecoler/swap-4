@@ -40,7 +40,7 @@
 
 ---
 
-### Task 0: 建立隔离分支并保护现有工作树改动
+### Task 0: 在当前仓库建立 Git 开发分支
 
 **Files:**
 - Verify only
@@ -50,30 +50,29 @@
 ```bash
 git status --short --branch
 git log -3 --oneline
-git diff -- contracts/.env.example
 ```
 
-Expected: `master` 已包含 `cc56d2c fix(routefi): quote before handler price in aggregate`；工作树只保留用户已有的 `contracts/.env.example` 删除状态，本计划不得覆盖、恢复或私自纳入该删除。
+Expected: 当前分支为 `master`，工作树没有未提交文件。若存在改动，必须先识别归属并向用户报告；不得自行 stash、reset、恢复或提交。
 
-**Step 2: 从已包含本计划文档的 master 创建隔离 worktree/分支**
+**Step 2: 在当前仓库创建开发分支**
 
-当前工作树存在用户未提交改动，不得在同一目录混合实施。计划文档提交后，从干净 `master` HEAD 建立兄弟 worktree：
+确认工作树干净后直接创建新分支，不使用 worktree：
 
 ```bash
-git worktree add ..\swap-4-routefi-common-anchor -b feat/routefi-common-token-anchor master
+git switch -c feat/routefi-common-token-anchor
 ```
 
-Expected: 新目录位于 `D:\items\swap-4-routefi-common-anchor`，分支为 `feat/routefi-common-token-anchor`；原工作树未提交改动保持原样且不会出现在新 worktree。
+Expected: 仍在 `D:\items\swap-4` 目录，当前分支变为 `feat/routefi-common-token-anchor`。
 
 **Step 3: 建立任务文件白名单**
 
-后续命令均在新 worktree 执行。每次 `git add` 前都使用显式路径，并用以下命令复核：
+后续命令均在该分支执行。每次 `git add` 前都使用显式路径，并用以下命令复核：
 
 ```bash
 git diff --cached --name-only
 ```
 
-Expected: 只出现当前 Task 明确列出的文件；发现用户原有改动时先取消暂存对应路径，不修改文件内容。
+Expected: 只出现当前 Task 明确列出的文件；发现不属于本任务的改动时先取消暂存对应路径，不修改文件内容。
 
 ---
 
@@ -628,7 +627,7 @@ git diff --check
 git diff --stat master...HEAD
 ```
 
-保留并排除用户原有 `contracts/.env.example` 删除状态；不得恢复、暂存或提交。
+确认没有暂存或提交任何不属于本计划的文件。
 
 **Step 6: 归档计划并记录结果**
 
