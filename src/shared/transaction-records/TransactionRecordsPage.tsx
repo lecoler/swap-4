@@ -118,14 +118,6 @@ function RecordsPanel(props: {
             {t('Retry')}
           </Button>
         </div>
-      ) : rows.length === 0 ? (
-        <div
-          class="transaction-records-state"
-          role="status"
-          aria-label={t('Empty transaction records')}
-        >
-          {t('No transaction records')}
-        </div>
       ) : (
         <table class="transaction-records-table" aria-label={t('Transaction records')}>
           <thead>
@@ -135,13 +127,25 @@ function RecordsPanel(props: {
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => {
+            {rows.length === 0 ? (
+              <tr class="transaction-records-empty-row">
+                <td colSpan={2}>
+                  <div
+                    class="transaction-records-state"
+                    role="status"
+                    aria-label={t('Empty transaction records')}
+                  >
+                    {t('No transaction records')}
+                  </div>
+                </td>
+              </tr>
+            ) : rows.map((row) => {
               const sign = row.direction === 'in' ? '+' : '−';
               return (
                 <tr key={row.id}>
                   <td>{row.dateTime}</td>
                   <td>
-                    <span class={`transaction-record-amount transaction-record-amount-${row.direction}`}>
+                    <span class={`transaction-records-amount transaction-records-amount-${row.direction}`}>
                       {sign} {formatRecordAmount(row.amount)} {row.symbol}
                     </span>
                   </td>
@@ -276,7 +280,7 @@ function ConnectedTransactionRecordsPage(props: ConnectedTransactionRecordsPageP
         onNextPage={() => changePage(page + 1)}
       />
       <p class="transaction-records-hint">
-        {t('Records include both received (+) and sent (−) token amounts.')}
+        {t("The system updates the previous day's points data at 1:30 AM Beijing Time.")}
       </p>
     </>
   );

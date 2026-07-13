@@ -129,9 +129,9 @@ describe('TransactionRecordsPage', () => {
     expect(within(table).getAllByRole('row')).toHaveLength(3);
     const received = within(table).getByText('+ 154K DOG');
     const sent = within(table).getByText('− 0.01 WBNB');
-    expect(received.classList.contains('transaction-record-amount-in')).toBe(true);
-    expect(sent.classList.contains('transaction-record-amount-out')).toBe(true);
-    expect(screen.getByText('Records include both received (+) and sent (−) token amounts.')).toBeTruthy();
+    expect(received.classList.contains('transaction-records-amount-in')).toBe(true);
+    expect(sent.classList.contains('transaction-records-amount-out')).toBe(true);
+    expect(screen.getByText("The system updates the previous day's points data at 1:30 AM Beijing Time.")).toBeTruthy();
   });
 
   it('keeps the records when statistics fail and retries only statistics without exposing the service error', async () => {
@@ -202,7 +202,15 @@ describe('TransactionRecordsPage', () => {
       <TransactionRecordsPage chainId={56} walletAddress="0xabc" onConnectWallet={vi.fn()} client={client} />,
     );
 
-    expect(await screen.findByRole('status', { name: 'Empty transaction records' })).toHaveProperty('textContent', 'No transaction records');
+    const emptyState = await screen.findByRole('status', { name: 'Empty transaction records' });
+    expect(emptyState).toHaveProperty('textContent', 'No transaction records');
+    const table = screen.getByRole('table', { name: 'Transaction records' });
+    expect(within(table).getByRole('columnheader', { name: 'Date Time' })).toBeTruthy();
+    expect(within(table).getByRole('columnheader', { name: 'Amount' })).toBeTruthy();
+    expect(within(table).getAllByRole('row')).toHaveLength(2);
+    const emptyCell = within(table).getByRole('cell') as HTMLTableCellElement;
+    expect(emptyCell.colSpan).toBe(2);
+    expect(emptyCell.contains(emptyState)).toBe(true);
     expect(screen.getByText('Page 1 of 1')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Previous page' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'Next page' }) as HTMLButtonElement).disabled).toBe(true);
