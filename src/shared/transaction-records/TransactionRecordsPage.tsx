@@ -18,7 +18,7 @@ import type {
 export interface TransactionRecordsPageProps {
   chainId: number;
   walletAddress?: string;
-  onConnectWallet?: () => void;
+  onConnectWallet: () => void;
   client?: TransactionRecordsClient;
 }
 

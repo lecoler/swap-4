@@ -9,6 +9,19 @@ vi.mock('../../src/ecosystems/evm/pages/swap/SwapPage', () => ({
   SwapPage: () => <section aria-label="swap-page" />,
 }));
 
+vi.mock('../../src/shared/pages/TransactionRecordsPage', () => ({
+  TransactionRecordsPage: (props: { chainId: number; walletAddress?: string; onConnectWallet: () => void }) => (
+    <section
+      role="region"
+      aria-label="records-props"
+      data-chain-id={props.chainId}
+      data-wallet-address={props.walletAddress ?? ''}
+    >
+      <button type="button" onClick={props.onConnectWallet}>open-record-wallet</button>
+    </section>
+  ),
+}));
+
 vi.mock('../../src/ecosystems/evm/runtime/rpc-selection-runtime', () => ({
   startAppRpcSelection: vi.fn(async () => undefined),
 }));
@@ -70,16 +83,26 @@ describe('AppShell network selection', () => {
     expect(screen.queryByRole('button', { name: /BASE/ })).toBeNull();
   });
 
-  it('renders the shared transaction records placeholder with the EVM chain id', async () => {
+  it('passes the connected EVM wallet context to transaction records', async () => {
     window.history.replaceState(null, '', '/transactions');
-    const request = vi.fn(async ({ method }) => method === 'eth_chainId' ? '0x38' : null) as Eip1193Provider['request'];
-    installEthereumProvider(request, { chainId: '0x38' });
+    storeWalletId('metamask');
+    const request = vi.fn(async ({ method }) => {
+      if (method === 'eth_chainId') return '0x38';
+      return null;
+    }) as Eip1193Provider['request'];
+    installEthereumProvider(request, {
+      selectedAddress: '0x1111111111111111111111111111111111111111',
+      chainId: '0x38',
+    });
 
     render(<AppShell />);
 
-    const page = await screen.findByRole('region', { name: /Transaction records|交易记录/ });
+    const page = await screen.findByRole('region', { name: 'records-props' });
     expect(page.getAttribute('data-chain-id')).toBe('56');
-    expect(screen.getByText(/Transaction records are coming soon.|交易记录功能即将上线。/)).toBeTruthy();
+    expect(page.getAttribute('data-wallet-address')).toBe('0x1111111111111111111111111111111111111111');
+
+    fireEvent.click(within(page).getByRole('button', { name: 'open-record-wallet' }));
+    expect(await screen.findByRole('dialog', { name: /Wallet details|钱包详情/ })).toBeTruthy();
   });
 
   it('can switch from the EVM network selector to the Solana swap route', async () => {

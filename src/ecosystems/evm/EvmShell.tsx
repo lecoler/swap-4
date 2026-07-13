@@ -341,7 +341,11 @@ export function EvmShell(props: EvmShellProps) {
     }
     if (activeRoute.id === 'transactions') {
       return TransactionRecordsPage ? (
-        <TransactionRecordsPage chainId={chainId} />
+        <TransactionRecordsPage
+          chainId={chainId}
+          walletAddress={wallet?.account}
+          onConnectWallet={openWalletDialog}
+        />
       ) : (
         <section class="route-loading">{t('Loading')}</section>
       );
