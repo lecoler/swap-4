@@ -37,8 +37,10 @@ describe('domain-neutral SEO static assets', () => {
   it('defines the desktop and mobile token ranking layout contracts', () => {
     const styles = readFileSync(resolve(process.cwd(), 'src/styles/components.css'), 'utf8');
 
-    expect(styles).toContain('"ranking banner"');
-    expect(styles).toContain('"banner" "swap" "ranking"');
+    expect(styles).toContain('"ranking main"');
+    expect(styles).toContain('"main" "ranking"');
+    expect(styles).toContain('.swap-main-column');
+    expect(styles).toContain('repeat(3, minmax(0, 1fr))');
     expect(styles).toContain('.token-ranking-panel');
     expect(styles).toContain('.transaction-records-placeholder');
     expect(styles).toContain('.route-nav-icon-swap');
