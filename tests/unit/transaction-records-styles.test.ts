@@ -3,12 +3,22 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const css = readFileSync(resolve(process.cwd(), 'src/styles/components.css'), 'utf8');
+const tokens = readFileSync(resolve(process.cwd(), 'src/styles/tokens.css'), 'utf8');
 
-function parseScopedColor(name: string): string {
-  const pageRule = css.match(/\.transaction-records-page\s*\{([^}]*)\}/)?.[1] ?? '';
-  const value = pageRule.match(new RegExp(`${name}:\\s*(#[0-9a-f]{6})`, 'i'))?.[1];
-  if (!value) throw new Error(`Missing scoped color ${name}`);
+function parseLightToken(name: string): string {
+  const rootRule = tokens.match(/:root\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+  const value = rootRule.match(new RegExp(`${name}:\\s*(#[0-9a-f]{6})`, 'i'))?.[1];
+  if (!value) throw new Error(`Missing light theme token ${name}`);
   return value;
+}
+
+function mixHex(first: string, firstPercentage: number, second: string): string {
+  const firstChannels = first.slice(1).match(/.{2}/g)?.map((value) => Number.parseInt(value, 16)) ?? [];
+  const secondChannels = second.slice(1).match(/.{2}/g)?.map((value) => Number.parseInt(value, 16)) ?? [];
+  const ratio = firstPercentage / 100;
+  return `#${firstChannels.map((value, index) => (
+    Math.round(value * ratio + (secondChannels[index] ?? 0) * (1 - ratio)).toString(16).padStart(2, '0')
+  )).join('')}`;
 }
 
 function relativeLuminance(hex: string): number {
@@ -52,19 +62,24 @@ describe('transaction records responsive styles', () => {
     expect(css).toMatch(/\.app-button:hover:not\(:disabled\),\s*\.app-button:focus-visible:not\(:disabled\)/);
   });
 
-  it('uses scoped light-theme record colors with WCAG text contrast', () => {
-    for (const color of [
-      '--records-accent-strong',
-      '--records-gold',
-      '--records-success',
-      '--records-danger',
-    ]) {
-      expect(contrastRatio(parseScopedColor(color), '#ffffff')).toBeGreaterThanOrEqual(4.5);
+  it('derives accessible record colors directly from the shared theme tokens', () => {
+    const text = parseLightToken('--text');
+    const mixes = [
+      ['--accent-strong', 55],
+      ['--gold', 55],
+      ['--success', 55],
+      ['--danger', 65],
+    ] as const;
+
+    for (const [token, percentage] of mixes) {
+      const mixed = mixHex(parseLightToken(token), percentage, text);
+      expect(contrastRatio(mixed, parseLightToken('--panel'))).toBeGreaterThanOrEqual(4.5);
     }
 
-    expect(css).toMatch(/\.transaction-records-table th\s*\{[^}]*color:\s*var\(--records-gold\)/s);
-    expect(css).toMatch(/\.transaction-records-amount-in\s*\{[^}]*color:\s*var\(--records-success\)/s);
-    expect(css).toMatch(/\.transaction-records-amount-out\s*\{[^}]*color:\s*var\(--records-danger\)/s);
-    expect(css).toMatch(/html\[data-theme='dark'\] \.transaction-records-page\s*\{/);
+    expect(css).not.toContain('--records-');
+    expect(css).toMatch(/\.transaction-records-metric dd\s*\{[^}]*color:\s*color-mix\(in srgb, var\(--accent-strong\) 55%, var\(--text\)\)/s);
+    expect(css).toMatch(/\.transaction-records-table th\s*\{[^}]*color:\s*color-mix\(in srgb, var\(--gold\) 55%, var\(--text\)\)/s);
+    expect(css).toMatch(/\.transaction-records-amount-in\s*\{[^}]*color:\s*color-mix\(in srgb, var\(--success\) 55%, var\(--text\)\)/s);
+    expect(css).toMatch(/\.transaction-records-amount-out\s*\{[^}]*color:\s*color-mix\(in srgb, var\(--danger\) 65%, var\(--text\)\)/s);
   });
 });

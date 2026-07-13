@@ -1957,22 +1957,11 @@ html[data-theme='dark'] .brand-title {
 }
 
 .transaction-records-page {
-  --records-accent-strong: #087b69;
-  --records-danger: #b4232c;
-  --records-gold: #8a5a00;
-  --records-success: #087a55;
   color: var(--text);
   margin: 0 auto;
   max-width: 1120px;
   padding: 0 0 32px;
   width: 100%;
-}
-
-html[data-theme='dark'] .transaction-records-page {
-  --records-accent-strong: var(--accent-strong);
-  --records-danger: var(--danger);
-  --records-gold: var(--gold);
-  --records-success: var(--success);
 }
 
 .transaction-records-overview,
@@ -2007,7 +1996,7 @@ html[data-theme='dark'] .transaction-records-page {
 }
 
 .transaction-records-metric dd {
-  color: var(--records-accent-strong);
+  color: color-mix(in srgb, var(--accent-strong) 55%, var(--text));
   font-size: clamp(22px, 3vw, 30px);
   font-variant-numeric: tabular-nums;
   font-weight: 780;
@@ -2017,7 +2006,7 @@ html[data-theme='dark'] .transaction-records-page {
 }
 
 .transaction-records-tip {
-  color: var(--records-danger);
+  color: color-mix(in srgb, var(--danger) 65%, var(--text));
   font-size: 11px;
   line-height: 1.5;
   margin: 10px 8px 14px;
@@ -2046,7 +2035,7 @@ html[data-theme='dark'] .transaction-records-page {
 }
 
 .transaction-records-table th {
-  color: var(--records-gold);
+  color: color-mix(in srgb, var(--gold) 55%, var(--text));
   font-size: 12px;
   font-weight: 800;
 }
@@ -2071,12 +2060,12 @@ html[data-theme='dark'] .transaction-records-page {
 }
 
 .transaction-records-amount-in {
-  color: var(--records-success);
+  color: color-mix(in srgb, var(--success) 55%, var(--text));
   font-weight: 720;
 }
 
 .transaction-records-amount-out {
-  color: var(--records-danger);
+  color: color-mix(in srgb, var(--danger) 65%, var(--text));
   font-weight: 720;
 }
 
@@ -2118,7 +2107,7 @@ html[data-theme='dark'] .transaction-records-page {
 }
 
 .transaction-records-error {
-  color: var(--records-danger);
+  color: color-mix(in srgb, var(--danger) 65%, var(--text));
 }
 
 .transaction-records-overview.transaction-records-state {
