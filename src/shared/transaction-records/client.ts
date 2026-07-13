@@ -20,7 +20,14 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function readRemoteScalar(value: unknown, field: string): string {
+function readNonEmptyString(value: unknown, field: string): string {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new Error(`Invalid transaction records ${field}`);
+  }
+  return value;
+}
+
+function readNumericText(value: unknown, field: string): string {
   if (typeof value === 'string' && value.trim().length > 0) return value;
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   throw new Error(`Invalid transaction records ${field}`);
@@ -32,25 +39,25 @@ function parseStatistics(body: Record<string, unknown>): TransactionRecordStatis
     throw new Error('Invalid transaction records ranking');
   }
   return {
-    quantity: readRemoteScalar(data.ranking.quantity, 'quantity'),
-    rank: readRemoteScalar(data.ranking.rank, 'rank'),
+    quantity: readNumericText(data.ranking.quantity, 'quantity'),
+    rank: readNumericText(data.ranking.rank, 'rank'),
   };
 }
 
 function parseRow(value: unknown): RemoteTransactionRecord {
   if (!isObject(value)) throw new Error('Invalid transaction records row');
   return {
-    hash: readRemoteScalar(value.hash, 'hash'),
-    time: readRemoteScalar(value.time, 'time'),
-    outSymbol: readRemoteScalar(value.outSymbol, 'outSymbol'),
-    outQuantity: readRemoteScalar(value.outQuantity, 'outQuantity'),
-    inSymbol: readRemoteScalar(value.inSymbol, 'inSymbol'),
-    inQuantity: readRemoteScalar(value.inQuantity, 'inQuantity'),
+    hash: readNonEmptyString(value.hash, 'hash'),
+    time: readNonEmptyString(value.time, 'time'),
+    outSymbol: readNonEmptyString(value.outSymbol, 'outSymbol'),
+    outQuantity: readNumericText(value.outQuantity, 'outQuantity'),
+    inSymbol: readNonEmptyString(value.inSymbol, 'inSymbol'),
+    inQuantity: readNumericText(value.inQuantity, 'inQuantity'),
   };
 }
 
 function parsePage(body: Record<string, unknown>): TransactionRecordPageResult {
-  if (typeof body.total !== 'number' || !Number.isFinite(body.total) || body.total < 0) {
+  if (typeof body.total !== 'number' || !Number.isSafeInteger(body.total) || body.total < 0) {
     throw new Error('Invalid transaction records total');
   }
   if (!Array.isArray(body.rows)) throw new Error('Invalid transaction records rows');
@@ -64,7 +71,15 @@ async function readResponse(response: Response): Promise<Record<string, unknown>
   if (!response.ok) throw new Error(`Transaction records request failed with HTTP ${response.status}`);
   const body = await response.json() as unknown;
   if (!isObject(body)) throw new Error('Invalid transaction records response');
-  if (body.code !== 200) throw new Error('Transaction records request failed');
+  if (body.code !== 200) {
+    const detail = typeof body.msg === 'string'
+      ? body.msg
+      : typeof body.error === 'string'
+        ? body.error
+        : undefined;
+    const suffix = detail?.trim() ? `: ${detail}` : '';
+    throw new Error(`Transaction records request failed${suffix}`);
+  }
   return body;
 }
 

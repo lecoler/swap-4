@@ -107,33 +107,23 @@ describe('transaction records client', () => {
     })).resolves.toEqual({ quantity: '123.5', rank: '8' });
   });
 
-  it('normalizes finite numeric record scalar fields to strings', async () => {
+  it.each([
+    ['numeric hash', { hash: 123 }],
+    ['numeric time', { time: 456.5 }],
+    ['numeric output symbol', { outSymbol: 789 }],
+    ['numeric input symbol', { inSymbol: 0 }],
+  ])('rejects a record row with %s', async (_label, patch) => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       code: 200,
       total: 1,
-      rows: [{
-        ...validRow(),
-        hash: 123,
-        time: 456.5,
-        outSymbol: 789,
-        inSymbol: 0,
-      }],
+      rows: [{ ...validRow(), ...patch }],
     }));
 
     await expect(createTransactionRecordsClient({ fetcher }).getPage({
       chainId: 56,
       address: '0xabc',
       page: 1,
-    })).resolves.toEqual({
-      total: 1,
-      rows: [{
-        ...validRow(),
-        hash: '123',
-        time: '456.5',
-        outSymbol: '789',
-        inSymbol: '0',
-      }],
-    });
+    })).rejects.toThrow();
   });
 
   it.each([
@@ -149,6 +139,19 @@ describe('transaction records client', () => {
     });
 
     await expect(client.getStatistics({ chainId: 56, address: '0xabc' })).rejects.toThrow();
+  });
+
+  it.each([
+    ['msg', { msg: 'legacy quota exceeded' }, 'legacy quota exceeded'],
+    ['error', { error: 'legacy service unavailable' }, 'legacy service unavailable'],
+    ['string error when msg is not a string', { msg: 123, error: 'fallback error' }, 'fallback error'],
+  ])('includes a safe string %s in business error diagnostics', async (_label, detail, expected) => {
+    const client = createTransactionRecordsClient({
+      fetcher: vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ code: 500, ...detail })),
+    });
+
+    await expect(client.getStatistics({ chainId: 56, address: '0xabc' }))
+      .rejects.toThrow(`Transaction records request failed: ${expected}`);
   });
 
   it.each([
@@ -173,6 +176,8 @@ describe('transaction records client', () => {
     ['an infinite total', Number.POSITIVE_INFINITY],
     ['a NaN total', Number.NaN],
     ['a string total', '1'],
+    ['a fractional total', 1.5],
+    ['an unsafe integer total', Number.MAX_SAFE_INTEGER + 1],
   ])('rejects a list response with %s', async (_label, total) => {
     const client = createTransactionRecordsClient({
       fetcher: vi.fn<typeof fetch>().mockResolvedValue({
