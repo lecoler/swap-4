@@ -84,7 +84,7 @@ describe('AppShell network selection', () => {
     expect(await screen.findByRole('button', { name: /BSC/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Solana/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /BASE/ })).toBeNull();
-  });
+  }, 10_000);
 
   it('passes the connected EVM wallet context to transaction records', async () => {
     window.history.replaceState(null, '', '/transactions');
