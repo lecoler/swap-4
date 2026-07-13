@@ -149,6 +149,7 @@ export const zhCNApp: LocaleMessages = {
   "View {{symbol}} details": "查看 {{symbol}} 详情",
   "Buy {{symbol}} now": "立即购买 {{symbol}}",
   "Buy now": "立即购买",
+  "Purchase": "购买",
   "Pending launch": "待开盘",
   "Token launched": "已开盘",
   "Presale": "预售中",

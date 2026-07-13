@@ -149,6 +149,7 @@ export const zhTWApp: LocaleMessages = {
   "View {{symbol}} details": "查看 {{symbol}} 詳情",
   "Buy {{symbol}} now": "立即購買 {{symbol}}",
   "Buy now": "立即購買",
+  "Purchase": "購買",
   "Pending launch": "待開盤",
   "Token launched": "已開盤",
   "Presale": "預售中",

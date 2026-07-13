@@ -1661,8 +1661,8 @@ html[data-theme='dark'] .brand-title {
 
 .token-ranking-grid {
   display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .token-ranking-card {
@@ -1670,9 +1670,10 @@ html[data-theme='dark'] .brand-title {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   display: grid;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  padding: 12px;
+  padding: 10px;
+  position: relative;
   transition: border-color var(--motion-fast), transform var(--motion-fast);
 }
 
@@ -1683,8 +1684,9 @@ html[data-theme='dark'] .brand-title {
 .token-ranking-card-head {
   align-items: center;
   display: grid;
-  gap: 10px;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 8px;
+  grid-template-columns: 38px minmax(0, 1fr);
+  padding-right: 50px;
 }
 
 .token-ranking-logo,
@@ -1692,8 +1694,16 @@ html[data-theme='dark'] .brand-title {
   background: var(--control-bg);
   border: 1px solid var(--line);
   border-radius: 999px;
-  height: 44px;
   object-fit: cover;
+}
+
+.token-ranking-logo {
+  height: 38px;
+  width: 38px;
+}
+
+.token-ranking-detail-logo {
+  height: 44px;
   width: 44px;
 }
 
@@ -1704,8 +1714,11 @@ html[data-theme='dark'] .brand-title {
 }
 
 .token-ranking-token-copy strong {
-  font-size: 18px;
+  font-size: 16px;
   line-height: 1.1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .token-ranking-address {
@@ -1731,6 +1744,21 @@ html[data-theme='dark'] .brand-title {
   white-space: nowrap;
 }
 
+.token-ranking-card .token-ranking-status {
+  border-radius: 0 var(--radius) 0 8px;
+  font-size: 9px;
+  padding: 5px 6px;
+  position: absolute;
+  right: -1px;
+  top: -1px;
+}
+
+.token-ranking-address-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .token-ranking-status::before {
   background: currentColor;
   border-radius: 999px;
@@ -1750,39 +1778,49 @@ html[data-theme='dark'] .brand-title {
 .token-ranking-summary {
   align-items: center;
   background: transparent;
-  border: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
   color: var(--muted);
   display: grid;
   font: inherit;
   font-size: 12px;
   gap: 8px;
   grid-template-columns: minmax(0, 1fr) auto;
-  line-height: 1.5;
-  padding: 0;
+  line-height: 1.25;
+  min-height: 32px;
+  padding: 4px 6px;
   text-align: left;
   width: 100%;
 }
 
-.token-ranking-summary > span:first-child {
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  display: -webkit-box;
+.token-ranking-summary-copy {
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.token-ranking-summary-compact,
+.token-ranking-buy-compact {
+  display: none;
 }
 
 .token-ranking-summary:hover,
 .token-ranking-summary:focus-visible {
+  border-color: var(--accent);
   color: var(--accent);
   outline: 0;
 }
 
 .token-ranking-card-actions {
-  display: flex;
-  justify-content: flex-end;
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .token-ranking-buy {
   min-height: 32px;
+  padding-left: 10px;
+  padding-right: 10px;
 }
 
 .token-ranking-state {
@@ -1802,8 +1840,8 @@ html[data-theme='dark'] .brand-title {
 
 .token-ranking-skeleton {
   display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .token-ranking-skeleton span {
@@ -1811,7 +1849,7 @@ html[data-theme='dark'] .brand-title {
   background: linear-gradient(100deg, var(--control-bg), var(--panel-hover), var(--control-bg));
   background-size: 220% 100%;
   border-radius: var(--radius);
-  min-height: 142px;
+  min-height: 96px;
 }
 
 @keyframes tokenRankingPulse {
@@ -2126,6 +2164,102 @@ html[data-theme='dark'] .brand-title {
   .token-ranking-panel {
     max-height: none;
     overflow: visible;
+    padding: 12px;
+  }
+
+  .token-ranking-header {
+    margin-bottom: 10px;
+  }
+
+  .token-ranking-header h2 {
+    font-size: 18px;
+  }
+
+  .token-ranking-grid,
+  .token-ranking-skeleton {
+    gap: 8px;
+  }
+
+  .token-ranking-card {
+    border-radius: 10px;
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .token-ranking-card-head {
+    gap: 6px;
+    grid-template-columns: 32px minmax(0, 1fr);
+    padding-right: 0;
+    padding-top: 6px;
+  }
+
+  .token-ranking-logo {
+    height: 32px;
+    width: 32px;
+  }
+
+  .token-ranking-token-copy strong {
+    font-size: 14px;
+  }
+
+  .token-ranking-address {
+    font-size: 10px;
+  }
+
+  .token-ranking-address .copy-icon-root,
+  .token-ranking-address .copy-icon-button {
+    flex-basis: 20px;
+    height: 20px;
+    width: 20px;
+  }
+
+  .token-ranking-address .copy-icon {
+    height: 14px;
+    width: 14px;
+  }
+
+  .token-ranking-card .token-ranking-status {
+    font-size: 8px;
+    padding: 4px 5px;
+  }
+
+  .token-ranking-card-actions {
+    gap: 5px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .token-ranking-summary {
+    background: color-mix(in srgb, var(--control-bg) 72%, transparent);
+    border-color: var(--line);
+    font-size: 11px;
+    min-height: 30px;
+    padding: 3px 5px;
+    text-align: center;
+  }
+
+  .token-ranking-summary .chevron-icon {
+    display: none;
+  }
+
+  .token-ranking-summary-copy,
+  .token-ranking-buy-full {
+    display: none;
+  }
+
+  .token-ranking-summary-compact,
+  .token-ranking-buy-compact {
+    display: inline;
+  }
+
+  .token-ranking-buy {
+    font-size: 11px;
+    min-height: 30px;
+    padding: 3px 5px;
+    width: 100%;
+  }
+
+  .token-ranking-skeleton span {
+    min-height: 78px;
   }
 }
 
@@ -2409,6 +2543,82 @@ html[data-theme='dark'] .brand-title {
     height: 24px;
     right: 14px;
     width: 78px;
+  }
+
+  .token-ranking-panel {
+    padding: 10px;
+  }
+
+  .token-ranking-grid,
+  .token-ranking-skeleton {
+    gap: 6px;
+  }
+
+  .token-ranking-card {
+    border-radius: 8px;
+    padding: 6px;
+  }
+
+  .token-ranking-card-head {
+    gap: 4px;
+    grid-template-columns: 28px minmax(0, 1fr);
+    padding-top: 7px;
+  }
+
+  .token-ranking-logo {
+    height: 28px;
+    width: 28px;
+  }
+
+  .token-ranking-token-copy {
+    gap: 1px;
+  }
+
+  .token-ranking-token-copy strong {
+    font-size: 12px;
+  }
+
+  .token-ranking-address {
+    font-size: 8px;
+  }
+
+  .token-ranking-address .copy-icon-root,
+  .token-ranking-address .copy-icon-button {
+    flex-basis: 18px;
+    height: 18px;
+    width: 18px;
+  }
+
+  .token-ranking-address .copy-icon {
+    height: 12px;
+    width: 12px;
+  }
+
+  .token-ranking-card .token-ranking-status {
+    font-size: 7px;
+    padding: 3px 4px;
+  }
+
+  .token-ranking-card .token-ranking-status::before {
+    height: 3px;
+    margin-right: 3px;
+    width: 3px;
+  }
+
+  .token-ranking-card-actions {
+    gap: 4px;
+  }
+
+  .token-ranking-summary,
+  .token-ranking-buy {
+    border-radius: 6px;
+    font-size: 9px;
+    min-height: 26px;
+    padding: 2px 3px;
+  }
+
+  .token-ranking-skeleton span {
+    min-height: 70px;
   }
 
   .amount-row {

@@ -50,7 +50,7 @@ describe('TokenRankingPanel', () => {
     expect(within(summary).getByText(item.description)).toBeTruthy();
     expect(summary.querySelector('.token-ranking-summary-compact')?.textContent).toMatch(/Details|详情/);
     expect(buy.querySelector('.token-ranking-buy-full')?.textContent).toMatch(/Buy now|立即购买/);
-    expect(buy.querySelector('.token-ranking-buy-compact')?.textContent).toMatch(/^Buy$|^购买$/);
+    expect(buy.querySelector('.token-ranking-buy-compact')?.textContent).toMatch(/^Purchase$|^购买$/);
     expect(card.querySelector('.token-ranking-status')).toBeTruthy();
     summary.focus();
     fireEvent.click(summary);

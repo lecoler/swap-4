@@ -38,7 +38,7 @@ export function TokenRankingCard(props: TokenRankingCardProps) {
         <div class="token-ranking-token-copy">
           <strong>{props.item.symbol}</strong>
           <span class="token-ranking-address" title={props.item.address}>
-            {compactAddress(props.item.address)}
+            <span class="token-ranking-address-text">{compactAddress(props.item.address)}</span>
             <CopyIconButton value={props.item.address} ariaLabel={t('Copy contract address')} />
           </span>
         </div>
@@ -46,23 +46,25 @@ export function TokenRankingCard(props: TokenRankingCardProps) {
           {translateStatus(props.item.status)}
         </span>
       </div>
-      <button
-        class="token-ranking-summary"
-        type="button"
-        aria-label={t('View {{symbol}} details', { symbol: props.item.symbol })}
-        onClick={props.onOpenDetails}
-      >
-        <span>{summary}</span>
-        <span class="chevron-icon" aria-hidden="true" />
-      </button>
       <div class="token-ranking-card-actions">
+        <button
+          class="token-ranking-summary"
+          type="button"
+          aria-label={t('View {{symbol}} details', { symbol: props.item.symbol })}
+          onClick={props.onOpenDetails}
+        >
+          <span class="token-ranking-summary-copy">{summary}</span>
+          <span class="token-ranking-summary-compact">{t('Details')}</span>
+          <span class="chevron-icon" aria-hidden="true" />
+        </button>
         <button
           class="button primary token-ranking-buy"
           type="button"
           aria-label={t('Buy {{symbol}} now', { symbol: props.item.symbol })}
           onClick={props.onBuy}
         >
-          {t('Buy now')}
+          <span class="token-ranking-buy-full">{t('Buy now')}</span>
+          <span class="token-ranking-buy-compact">{t('Purchase')}</span>
         </button>
       </div>
     </article>
