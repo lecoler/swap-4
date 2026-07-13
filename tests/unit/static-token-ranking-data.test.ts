@@ -214,6 +214,9 @@ describe('static token ranking data', () => {
         });
         expect(ranking.items[0]?.description).toContain('代币名称:QLM');
         expect(ranking.items.some((item) => item.symbol === 'FIST')).toBe(true);
+        const internalItems = ranking.items.filter((item) => item.isInternal === true);
+        expect(internalItems.length).toBeGreaterThanOrEqual(3);
+        expect(new Set(internalItems.map((item) => item.status)).size).toBeGreaterThanOrEqual(2);
       }
       for (const item of ranking.items) {
         expect(tokenAddresses.has(chainId > 0 ? item.address.toLowerCase() : item.address)).toBe(true);

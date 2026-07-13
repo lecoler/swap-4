@@ -46,5 +46,10 @@ describe('domain-neutral SEO static assets', () => {
     expect(styles).toContain('.route-nav-icon-swap');
     expect(styles).toContain('.swap-tool-icon-ranking');
     expect(styles).toMatch(/\.swap-tool-icon-chart,\s*\.swap-tool-icon-ranking\s*\{[^}]*mask-size:\s*28px;/s);
+    expect(styles).toMatch(/\.token-ranking-summary\s*\{[^}]*height:\s*32px;[^}]*max-height:\s*32px;/s);
+    expect(styles).toMatch(
+      /\.token-ranking-summary-copy\s*\{[^}]*display:\s*-webkit-box;[^}]*-webkit-line-clamp:\s*2;[^}]*-webkit-box-orient:\s*vertical;[^}]*white-space:\s*normal;/s,
+    );
+    expect(styles).toContain('.token-ranking-internal-badge');
   });
 });

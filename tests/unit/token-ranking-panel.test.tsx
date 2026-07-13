@@ -16,6 +16,35 @@ const item: ActiveStaticTokenRankingItem = {
 };
 
 describe('TokenRankingPanel', () => {
+  it('shows the internal badge only for explicitly internal tokens', () => {
+    const { container, rerender } = render(
+      <TokenRankingPanel
+        items={[{ ...item, isInternal: true }]}
+        loading={false}
+        onRetry={vi.fn()}
+        onBuy={vi.fn()}
+      />,
+    );
+
+    const badge = container.querySelector('.token-ranking-internal-badge');
+    expect(badge?.textContent).toMatch(/Internal listing|内盘/);
+
+    rerender(
+      <TokenRankingPanel
+        items={[{ ...item, isInternal: false }]}
+        loading={false}
+        onRetry={vi.fn()}
+        onBuy={vi.fn()}
+      />,
+    );
+    expect(container.querySelector('.token-ranking-internal-badge')).toBeNull();
+
+    rerender(
+      <TokenRankingPanel items={[item]} loading={false} onRetry={vi.fn()} onBuy={vi.fn()} />,
+    );
+    expect(container.querySelector('.token-ranking-internal-badge')).toBeNull();
+  });
+
   it('renders loading, empty, and retryable error states', () => {
     const onRetry = vi.fn();
     const { rerender, container } = render(
