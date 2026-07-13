@@ -107,6 +107,35 @@ describe('transaction records client', () => {
     })).resolves.toEqual({ quantity: '123.5', rank: '8' });
   });
 
+  it('normalizes finite numeric record scalar fields to strings', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
+      code: 200,
+      total: 1,
+      rows: [{
+        ...validRow(),
+        hash: 123,
+        time: 456.5,
+        outSymbol: 789,
+        inSymbol: 0,
+      }],
+    }));
+
+    await expect(createTransactionRecordsClient({ fetcher }).getPage({
+      chainId: 56,
+      address: '0xabc',
+      page: 1,
+    })).resolves.toEqual({
+      total: 1,
+      rows: [{
+        ...validRow(),
+        hash: '123',
+        time: '456.5',
+        outSymbol: '789',
+        inSymbol: '0',
+      }],
+    });
+  });
+
   it.each([
     ['an HTTP error', new Response('unavailable', { status: 503 })],
     ['invalid JSON', new Response('{', { status: 200 })],
@@ -185,6 +214,10 @@ describe('transaction records client', () => {
     ['empty output quantity', { outQuantity: '' }],
     ['NaN input quantity', { inQuantity: Number.NaN }],
     ['infinite output quantity', { outQuantity: Number.NEGATIVE_INFINITY }],
+    ['NaN hash', { hash: Number.NaN }],
+    ['infinite time', { time: Number.POSITIVE_INFINITY }],
+    ['NaN output symbol', { outSymbol: Number.NaN }],
+    ['infinite input symbol', { inSymbol: Number.NEGATIVE_INFINITY }],
   ])('rejects a list row with %s', async (_label, patch) => {
     const client = createTransactionRecordsClient({
       fetcher: vi.fn<typeof fetch>().mockResolvedValue({

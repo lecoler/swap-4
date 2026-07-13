@@ -20,14 +20,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function readNonEmptyString(value: unknown, field: string): string {
-  if (typeof value !== 'string' || value.trim().length === 0) {
-    throw new Error(`Invalid transaction records ${field}`);
-  }
-  return value;
-}
-
-function readRemoteNumber(value: unknown, field: string): string {
+function readRemoteScalar(value: unknown, field: string): string {
   if (typeof value === 'string' && value.trim().length > 0) return value;
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   throw new Error(`Invalid transaction records ${field}`);
@@ -39,20 +32,20 @@ function parseStatistics(body: Record<string, unknown>): TransactionRecordStatis
     throw new Error('Invalid transaction records ranking');
   }
   return {
-    quantity: readRemoteNumber(data.ranking.quantity, 'quantity'),
-    rank: readRemoteNumber(data.ranking.rank, 'rank'),
+    quantity: readRemoteScalar(data.ranking.quantity, 'quantity'),
+    rank: readRemoteScalar(data.ranking.rank, 'rank'),
   };
 }
 
 function parseRow(value: unknown): RemoteTransactionRecord {
   if (!isObject(value)) throw new Error('Invalid transaction records row');
   return {
-    hash: readNonEmptyString(value.hash, 'hash'),
-    time: readNonEmptyString(value.time, 'time'),
-    outSymbol: readNonEmptyString(value.outSymbol, 'outSymbol'),
-    outQuantity: readRemoteNumber(value.outQuantity, 'outQuantity'),
-    inSymbol: readNonEmptyString(value.inSymbol, 'inSymbol'),
-    inQuantity: readRemoteNumber(value.inQuantity, 'inQuantity'),
+    hash: readRemoteScalar(value.hash, 'hash'),
+    time: readRemoteScalar(value.time, 'time'),
+    outSymbol: readRemoteScalar(value.outSymbol, 'outSymbol'),
+    outQuantity: readRemoteScalar(value.outQuantity, 'outQuantity'),
+    inSymbol: readRemoteScalar(value.inSymbol, 'inSymbol'),
+    inQuantity: readRemoteScalar(value.inQuantity, 'inQuantity'),
   };
 }
 
