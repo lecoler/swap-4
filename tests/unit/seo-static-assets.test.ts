@@ -2,6 +2,15 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+function readPngHeader(path: string) {
+  const png = readFileSync(path);
+  return {
+    width: png.readUInt32BE(16),
+    height: png.readUInt32BE(20),
+    colorType: png[25],
+  };
+}
+
 describe('domain-neutral SEO static assets', () => {
   it('allows crawling without declaring a host-bound sitemap', () => {
     const robotsPath = resolve(process.cwd(), 'public/robots.txt');
@@ -32,6 +41,14 @@ describe('domain-neutral SEO static assets', () => {
     const rankingIcon = readFileSync(resolve(process.cwd(), 'public/assets/icons/token-ranking.svg'), 'utf8');
     expect(rankingIcon.match(/<path\b/g)).toHaveLength(1);
     expect(rankingIcon).not.toContain('M515.2256 508.8768m-460.8 0');
+  });
+
+  it('ships normalized alpha PNG icons for token ranking details', () => {
+    for (const icon of ['x.png', 'telegram.png', 'other-link.png', 'qq.png', 'contract.png']) {
+      const path = resolve(process.cwd(), 'public/assets/icons/token-ranking-detail', icon);
+      expect(existsSync(path), `${icon} should exist`).toBe(true);
+      expect(readPngHeader(path)).toEqual({ width: 48, height: 48, colorType: 6 });
+    }
   });
 
   it('defines the desktop and mobile token ranking layout contracts', () => {
