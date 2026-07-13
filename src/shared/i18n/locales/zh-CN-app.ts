@@ -87,6 +87,7 @@ export const zhCNApp: LocaleMessages = {
   "Switch price token": "切换价格代币",
   "Slippage": "滑点",
   "Details": "详情",
+  "Expand": "展开",
   "Tax rate info": "税率说明",
   "Calculated by simulated trades": "由模拟交易计算获得",
   "For reference only": "仅作参考",

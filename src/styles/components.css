@@ -1792,21 +1792,19 @@ html[data-theme='dark'] .brand-title {
 }
 
 .token-ranking-summary {
-  align-items: center;
   background: transparent;
   border: 1px solid transparent;
   border-radius: 8px;
   color: var(--muted);
-  display: grid;
+  display: block;
   font: inherit;
   font-size: 12px;
-  gap: 8px;
-  grid-template-columns: minmax(0, 1fr) auto;
   height: 32px;
   line-height: 1.25;
   max-height: 32px;
   min-height: 32px;
   padding: 0 6px;
+  position: relative;
   text-align: left;
   width: 100%;
 }
@@ -1819,6 +1817,24 @@ html[data-theme='dark'] .brand-title {
   max-height: 28px;
   overflow: hidden;
   white-space: normal;
+}
+
+.token-ranking-summary-expand {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--panel-2) 96%, transparent) 18px
+  );
+  bottom: 1px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 720;
+  line-height: 14px;
+  padding-left: 18px;
+  pointer-events: none;
+  position: absolute;
+  right: 6px;
+  white-space: nowrap;
 }
 
 .token-ranking-summary-compact,
@@ -2266,11 +2282,8 @@ html[data-theme='dark'] .brand-title {
     text-align: center;
   }
 
-  .token-ranking-summary .chevron-icon {
-    display: none;
-  }
-
   .token-ranking-summary-copy,
+  .token-ranking-summary-expand,
   .token-ranking-buy-full {
     display: none;
   }

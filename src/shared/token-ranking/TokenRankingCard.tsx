@@ -15,6 +15,10 @@ function compactAddress(address: string): string {
   return address.length <= 16 ? address : `${address.slice(0, 8)}...${address.slice(-6)}`;
 }
 
+function buildSummary(description: string): string {
+  return description.trim().replace(/\s+/gu, ' ') || t('View token details');
+}
+
 interface TokenRankingCardProps {
   item: ActiveStaticTokenRankingItem;
   onOpenDetails: () => void;
@@ -24,7 +28,7 @@ interface TokenRankingCardProps {
 export function TokenRankingCard(props: TokenRankingCardProps) {
   const [logoSrc, setLogoSrc] = useState(props.item.logoUrl);
   useEffect(() => setLogoSrc(props.item.logoUrl), [props.item.logoUrl]);
-  const summary = props.item.description.trim() || t('View token details');
+  const summary = buildSummary(props.item.description);
 
   return (
     <article class="token-ranking-card">
@@ -58,7 +62,7 @@ export function TokenRankingCard(props: TokenRankingCardProps) {
         >
           <span class="token-ranking-summary-copy">{summary}</span>
           <span class="token-ranking-summary-compact">{t('Details')}</span>
-          <span class="chevron-icon" aria-hidden="true" />
+          <span class="token-ranking-summary-expand" aria-hidden="true">...{t('Expand')}</span>
         </button>
         <button
           class="button primary token-ranking-buy"

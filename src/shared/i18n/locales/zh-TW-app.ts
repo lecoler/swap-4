@@ -87,6 +87,7 @@ export const zhTWApp: LocaleMessages = {
   "Switch price token": "切換價格代幣",
   "Slippage": "滑點",
   "Details": "詳情",
+  "Expand": "展開",
   "Tax rate info": "稅率說明",
   "Calculated by simulated trades": "由模擬交易計算獲得",
   "For reference only": "僅作參考",
