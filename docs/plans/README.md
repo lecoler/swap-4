@@ -6,6 +6,7 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
+| `2026-07-13-w-transaction-records-page.md` | 待执行 | 使用旧项目不变的积分/交易记录接口替换 `/transactions` 占位页；EVM/Solana 共用当前钱包数据层、响应式积分/排名概览、双行记录和分页。 |
 | `2026-07-12-w-static-json-data-frontend-integration.md` | 核心实施完成，待归档 | 统一 Manifest、严格数据层、EVM/Solana tokenLists、分链 tokenRankings、全局 Banner 和运行时接入均已落地；生产发布仍由部署方与后端完成。 |
 | `2026-07-12-w-token-ranking-navigation-and-records.md` | 已执行完成，待归档 | 榜单、导航图标、交易记录占位、详情弹窗、快捷购买和响应式体验均已实现；2026-07-13 的布局修订见计划末尾。 |
 | `2026-07-13-w-token-ranking-compact-three-column-layout.md` | 已执行完成 | PC 榜单约 780px 三列、Banner/Swap 组合右栏、移动端紧凑三列和同行双操作已实现并通过全量检查与 Chrome 验收。 |
