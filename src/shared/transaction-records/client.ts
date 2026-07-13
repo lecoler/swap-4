@@ -72,12 +72,10 @@ async function readResponse(response: Response): Promise<Record<string, unknown>
   const body = await response.json() as unknown;
   if (!isObject(body)) throw new Error('Invalid transaction records response');
   if (body.code !== 200) {
-    const detail = typeof body.msg === 'string'
-      ? body.msg
-      : typeof body.error === 'string'
-        ? body.error
-        : undefined;
-    const suffix = detail?.trim() ? `: ${detail}` : '';
+    const msg = typeof body.msg === 'string' && body.msg.trim() ? body.msg : undefined;
+    const fallbackError = typeof body.error === 'string' && body.error.trim() ? body.error : undefined;
+    const detail = msg ?? fallbackError;
+    const suffix = detail ? `: ${detail}` : '';
     throw new Error(`Transaction records request failed${suffix}`);
   }
   return body;

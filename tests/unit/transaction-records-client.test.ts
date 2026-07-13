@@ -145,6 +145,7 @@ describe('transaction records client', () => {
     ['msg', { msg: 'legacy quota exceeded' }, 'legacy quota exceeded'],
     ['error', { error: 'legacy service unavailable' }, 'legacy service unavailable'],
     ['string error when msg is not a string', { msg: 123, error: 'fallback error' }, 'fallback error'],
+    ['non-empty error when msg is blank', { msg: '   ', error: 'fallback error' }, 'fallback error'],
   ])('includes a safe string %s in business error diagnostics', async (_label, detail, expected) => {
     const client = createTransactionRecordsClient({
       fetcher: vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ code: 500, ...detail })),
