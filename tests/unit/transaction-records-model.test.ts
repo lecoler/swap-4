@@ -130,6 +130,20 @@ describe('transaction records model', () => {
     expect(formatted).not.toMatch(/[eE][+-]?\d+/);
   });
 
+  it.each([
+    ['9007199254740993', '9007199254740993'],
+    ['9007199254740993.125', '9007199254740993.125'],
+  ])('preserves record points precision for large decimal text: %s', (value, expected) => {
+    expect(formatRecordPoints(value)).toBe(expected);
+  });
+
+  it.each([
+    ['9007199254740993.1234567', '9007199254740993.123457'],
+    ['9007199254740993.9999999', '9007199254740994'],
+  ])('rounds large record points text to six decimal places: %s', (value, expected) => {
+    expect(formatRecordPoints(value)).toBe(expected);
+  });
+
   it('truncates a finite record rank to an integer', () => {
     expect(formatRecordRank(149723.9)).toBe('149723');
     expect(formatRecordRank('42.9')).toBe('42');
@@ -148,6 +162,13 @@ describe('transaction records model', () => {
     ['1.e2', '100'],
     ['10.e-1', '1'],
   ])('expands scientific record rank text with a trailing decimal point: %s', (value, expected) => {
+    expect(formatRecordRank(value)).toBe(expected);
+  });
+
+  it.each([
+    ['1e-1000000000', '0'],
+    ['1e1000000000', '--'],
+  ])('bounds scientific record rank expansion for %s', (value, expected) => {
     expect(formatRecordRank(value)).toBe(expected);
   });
 
