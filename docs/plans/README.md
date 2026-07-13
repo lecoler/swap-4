@@ -1,14 +1,14 @@
 # W Plans Index
 
-更新时间：2026-07-13
+更新时间：2026-07-14
 
 ## 当前计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-07-13-w-transaction-records-page.md` | 待执行 | 使用旧项目不变的积分/交易记录接口替换 `/transactions` 占位页；EVM/Solana 共用当前钱包数据层、响应式积分/排名概览、双行记录和分页。 |
+| `2026-07-13-w-transaction-records-page.md` | 已执行完成 | `/transactions` 已接入旧项目不变的积分/交易记录接口；EVM/Solana 共用当前钱包数据层、响应式积分/排名概览、双行记录和分页。`pnpm run check` 通过（190 个测试文件、1159 个测试，i18n 483 个 key）；Control Chrome 已验证 BSC 真实接口、14 页分页、未连接 Solana、PC/移动端、浅色/深色和简繁语言。 |
 | `2026-07-12-w-static-json-data-frontend-integration.md` | 核心实施完成，待归档 | 统一 Manifest、严格数据层、EVM/Solana tokenLists、分链 tokenRankings、全局 Banner 和运行时接入均已落地；生产发布仍由部署方与后端完成。 |
-| `2026-07-12-w-token-ranking-navigation-and-records.md` | 已执行完成，待归档 | 榜单、导航图标、交易记录占位、详情弹窗、快捷购买和响应式体验均已实现；2026-07-13 的布局修订见计划末尾。 |
+| `2026-07-12-w-token-ranking-navigation-and-records.md` | 已执行完成，待归档 | 榜单、导航图标、交易记录入口、详情弹窗、快捷购买和响应式体验均已实现；原交易记录占位页已由 2026-07-13 真实接口页计划替代，榜单布局修订见计划末尾。 |
 | `2026-07-13-w-token-ranking-compact-three-column-layout.md` | 已执行完成 | PC 榜单约 780px 三列、Banner/Swap 组合右栏、移动端紧凑三列和同行双操作已实现并通过全量检查与 Chrome 验收。 |
 | `2026-07-13-w-token-ranking-summary-and-internal-badge.md` | 已执行完成 | PC 固定 32px 双行摘要、左上角内盘角标和多个内容寻址测试样本已实现，并通过全量检查与 PC/移动端 Chrome 验收。 |
 | `2026-07-13-w-token-ranking-expand-hint.md` | 已执行完成 | PC 摘要空白归一化和超链接色“...展开”已实现，移动端短详情按钮保持不变，并通过全量检查与 Chrome 验收。 |

@@ -1,8 +1,10 @@
 # MuskSwap 代币榜单、导航图标与交易记录入口设计
 
-更新时间：2026-07-12
+更新时间：2026-07-14
 
 状态：已完成实施与验收；实施记录见 `docs/plans/2026-07-12-w-token-ranking-navigation-and-records.md`。
+
+后续状态：本文档在 2026-07-12 确认的交易记录占位页范围，已由 `docs/superpowers/specs/2026-07-13-transaction-records-page-design.md` 及其实施计划替代；下文保留当时的历史范围与结论，其余榜单和导航设计继续有效。
 
 ## 1. 目标与范围
 
