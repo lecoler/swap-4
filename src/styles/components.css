@@ -514,14 +514,23 @@ html[data-theme='dark'] .brand-title {
 .swap-layout {
   display: grid;
   gap: 16px;
+  grid-template-areas: "main";
   grid-template-columns: minmax(0, 430px);
   justify-content: center;
   margin: 0 auto;
   max-width: 430px;
 }
 
+.swap-main-column {
+  display: grid;
+  gap: 16px;
+  grid-area: main;
+  justify-self: stretch;
+  max-width: 430px;
+  width: 100%;
+}
+
 .swap-card-slot {
-  grid-area: swap;
   justify-self: stretch;
   max-width: 430px;
   width: 100%;
@@ -529,15 +538,10 @@ html[data-theme='dark'] .brand-title {
 
 .swap-layout.has-token-ranking {
   align-items: start;
-  grid-template-areas: "ranking banner" "ranking swap";
-  grid-template-columns: minmax(420px, 640px) minmax(0, 430px);
-  max-width: 1086px;
+  grid-template-areas: "ranking main";
+  grid-template-columns: minmax(0, 780px) minmax(0, 430px);
+  max-width: 1226px;
   width: 100%;
-}
-
-.swap-layout.has-token-ranking > .swap-banner,
-.swap-layout.has-token-ranking > .swap-banner-placeholder {
-  grid-area: banner;
 }
 
 .swap-layout.has-token-ranking > .token-ranking-panel {
@@ -2112,6 +2116,19 @@ html[data-theme='dark'] .brand-title {
   padding: 0 10px;
 }
 
+@media (max-width: 1280px) {
+  .swap-layout.has-token-ranking {
+    grid-template-areas: "main" "ranking";
+    grid-template-columns: minmax(0, 430px);
+    max-width: 430px;
+  }
+
+  .token-ranking-panel {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
 @media (max-width: 860px) {
   .app-shell {
     padding: 12px 12px calc(20px + env(safe-area-inset-bottom));
@@ -2332,22 +2349,6 @@ html[data-theme='dark'] .brand-title {
   }
 
   .swap-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .swap-layout.has-token-ranking {
-    grid-template-areas: "banner" "swap" "ranking";
-    grid-template-columns: minmax(0, 430px);
-    max-width: 430px;
-  }
-
-  .token-ranking-panel {
-    max-height: none;
-    overflow: visible;
-  }
-
-  .token-ranking-grid,
-  .token-ranking-skeleton {
     grid-template-columns: 1fr;
   }
 

@@ -1062,9 +1062,10 @@ export function SwapPage(props: SwapPageProps) {
   return (
     <>
       <section class={`swap-layout${rankingVisible ? ' has-token-ranking' : ''}`}>
-        <SwapBanner loading={bannerLoading} banner={activeBanner} />
-        <div class="swap-card-slot" ref={swapAnchorRef}>
-          <SwapPanel
+        <div class="swap-main-column">
+          <SwapBanner loading={bannerLoading} banner={activeBanner} />
+          <div class="swap-card-slot" ref={swapAnchorRef}>
+            <SwapPanel
           chainId={chainId}
           tokenIn={tokenIn}
           tokenOut={tokenOut}
@@ -1136,7 +1137,8 @@ export function SwapPage(props: SwapPageProps) {
               />
             ) : null
           }
-          />
+            />
+          </div>
         </div>
         {rankingVisible ? (
           <TokenRankingPanel

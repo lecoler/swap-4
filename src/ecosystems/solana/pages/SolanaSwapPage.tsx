@@ -822,9 +822,10 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
 
   return (
     <section class={`swap-layout${rankingVisible ? ' has-token-ranking' : ''}`}>
-      <SwapBanner loading={bannerLoading} banner={activeBanner} />
-      <div class="swap-card-slot" ref={swapAnchorRef}>
-        <SwapPanelView
+      <div class="swap-main-column">
+        <SwapBanner loading={bannerLoading} banner={activeBanner} />
+        <div class="swap-card-slot" ref={swapAnchorRef}>
+          <SwapPanelView
         title={t('Swap tokens')}
         pay={{
           label: t('Pay'),
@@ -899,7 +900,8 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
         onSettings={() => setSettingsOpen(true)}
         onOpenHistory={props.onOpenHistory}
         onOpenChart={() => setChartOpen(true)}
-        />
+          />
+        </div>
       </div>
       {rankingVisible ? (
         <TokenRankingPanel
