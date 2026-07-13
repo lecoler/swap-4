@@ -28,6 +28,9 @@ export function TokenRankingCard(props: TokenRankingCardProps) {
 
   return (
     <article class="token-ranking-card">
+      {props.item.isInternal === true ? (
+        <span class="token-ranking-internal-badge">{t('Internal listing')}</span>
+      ) : null}
       <div class="token-ranking-card-head">
         <img
           class="token-ranking-logo"
