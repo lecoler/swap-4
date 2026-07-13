@@ -40,6 +40,14 @@ function ruleBody(selector: string): string {
   return body;
 }
 
+function lastRuleBody(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const matches = [...css.matchAll(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`, 'g'))];
+  const body = matches[matches.length - 1]?.[1];
+  if (!body) throw new Error(`Missing CSS rule ${selector}`);
+  return body;
+}
+
 describe('transaction records responsive styles', () => {
   it('replaces the placeholder with the selected desktop data-panel layout', () => {
     expect(css).not.toContain('.transaction-records-placeholder');
@@ -84,6 +92,16 @@ describe('transaction records responsive styles', () => {
     expect(amount).toMatch(/display:\s*inline-block/);
     expect(amount).toMatch(/white-space:\s*nowrap/);
     expect(amount).not.toMatch(/overflow:\s*hidden|text-overflow:\s*ellipsis/);
+  });
+
+  it('keeps date truncation while allowing the amount cell to grow vertically without clipping', () => {
+    const dateCell = lastRuleBody('.transaction-records-table td:first-child');
+    const amountCell = ruleBody('.transaction-records-table td:last-child');
+
+    expect(dateCell).toMatch(/overflow:\s*hidden/);
+    expect(dateCell).toMatch(/text-overflow:\s*ellipsis/);
+    expect(amountCell).toMatch(/overflow:\s*visible/);
+    expect(amountCell).toMatch(/text-overflow:\s*clip/);
   });
 
   it('derives accessible record colors directly from the shared theme tokens', () => {

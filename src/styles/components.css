@@ -2052,6 +2052,16 @@ html[data-theme='dark'] .brand-title {
   text-overflow: ellipsis;
 }
 
+.transaction-records-table td:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.transaction-records-table td:last-child {
+  overflow: visible;
+  text-overflow: clip;
+}
+
 .transaction-records-amount-list {
   display: flex;
   flex-wrap: wrap;
