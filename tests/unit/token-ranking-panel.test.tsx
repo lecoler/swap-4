@@ -97,6 +97,28 @@ describe('TokenRankingPanel', () => {
     expect(onBuy).toHaveBeenCalledWith(item);
   });
 
+  it('normalizes preview whitespace and renders an inline expand hint without an arrow', () => {
+    const description = 'First line\r\nSecond   line\tThird line';
+    const { container } = render(
+      <TokenRankingPanel
+        items={[{ ...item, description }]}
+        loading={false}
+        onRetry={vi.fn()}
+        onBuy={vi.fn()}
+      />,
+    );
+
+    const summary = screen.getByRole('button', { name: /View USDT details|查看 USDT 详情/ });
+    expect(summary.querySelector('.token-ranking-summary-copy')?.textContent)
+      .toBe('First line Second line Third line');
+    expect(summary.querySelector('.token-ranking-summary-expand')?.textContent)
+      .toMatch(/^\.\.\.(Expand|展开)$/);
+    expect(summary.querySelector('.chevron-icon')).toBeNull();
+
+    fireEvent.click(summary);
+    expect(container.querySelector('.token-ranking-description p')?.textContent).toBe(description);
+  });
+
   it('falls back to a token avatar and a defensive details label', () => {
     render(
       <TokenRankingPanel

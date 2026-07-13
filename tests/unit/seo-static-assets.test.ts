@@ -50,6 +50,12 @@ describe('domain-neutral SEO static assets', () => {
     expect(styles).toMatch(
       /\.token-ranking-summary-copy\s*\{[^}]*display:\s*-webkit-box;[^}]*-webkit-line-clamp:\s*2;[^}]*-webkit-box-orient:\s*vertical;[^}]*white-space:\s*normal;/s,
     );
+    expect(styles).toMatch(
+      /\.token-ranking-summary-expand\s*\{[^}]*color:\s*var\(--accent\);[^}]*position:\s*absolute;/s,
+    );
+    expect(styles).toMatch(
+      /\.token-ranking-summary-copy,\s*\.token-ranking-summary-expand,\s*\.token-ranking-buy-full\s*\{[^}]*display:\s*none;/s,
+    );
     expect(styles).toContain('.token-ranking-internal-badge');
   });
 });
