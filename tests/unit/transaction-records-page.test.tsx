@@ -211,6 +211,7 @@ describe('TransactionRecordsPage', () => {
     const emptyCell = within(table).getByRole('cell') as HTMLTableCellElement;
     expect(emptyCell.colSpan).toBe(2);
     expect(emptyCell.contains(emptyState)).toBe(true);
+    expect(screen.getByRole('navigation', { name: 'Transaction records pagination' })).toBeTruthy();
     expect(screen.getByText('Page 1 of 1')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Previous page' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'Next page' }) as HTMLButtonElement).disabled).toBe(true);
@@ -252,6 +253,9 @@ describe('TransactionRecordsPage', () => {
     await act(async () => {
       shrinkingPage.resolve({ total: 1, rows: [] });
       await shrinkingPage.promise;
+      await Promise.resolve();
+      expect(screen.getByRole('status', { name: 'Loading transaction records' })).toBeTruthy();
+      expect(screen.queryByRole('table', { name: 'Transaction records' })).toBeNull();
     });
 
     await waitFor(() => expect(getPage).toHaveBeenCalledTimes(3));

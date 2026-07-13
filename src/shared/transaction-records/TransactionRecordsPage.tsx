@@ -156,7 +156,7 @@ function RecordsPanel(props: {
         </table>
       )}
 
-      <div class="transaction-records-pagination" aria-label={t('Transaction records pagination')}>
+      <nav class="transaction-records-pagination" aria-label={t('Transaction records pagination')}>
         <Button
           ariaLabel={t('Previous page')}
           disabled={props.loading || props.page <= 1}
@@ -172,7 +172,7 @@ function RecordsPanel(props: {
         >
           {t('Next')}
         </Button>
-      </div>
+      </nav>
     </div>
   );
 }
@@ -218,6 +218,7 @@ function ConnectedTransactionRecordsPage(props: ConnectedTransactionRecordsPageP
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
+    let handingOffToClampedPage = false;
     setPageLoading(true);
     setPageError(false);
 
@@ -230,6 +231,7 @@ function ConnectedTransactionRecordsPage(props: ConnectedTransactionRecordsPageP
       if (!active) return;
       const maxPage = maxTransactionRecordPage(result.total);
       if (page > maxPage) {
+        handingOffToClampedPage = true;
         setPage(maxPage);
         return;
       }
@@ -239,7 +241,7 @@ function ConnectedTransactionRecordsPage(props: ConnectedTransactionRecordsPageP
         setPageError(true);
       }
     }).finally(() => {
-      if (active) setPageLoading(false);
+      if (active && !handingOffToClampedPage) setPageLoading(false);
     });
 
     return () => {
