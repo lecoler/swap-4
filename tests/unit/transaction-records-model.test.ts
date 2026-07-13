@@ -75,6 +75,30 @@ describe('transaction records model', () => {
     expect(formatRecordAmount(value)).not.toMatch(/[eE][+-]?\d+/);
   });
 
+  it.each([
+    [999.999999, '999.999999'],
+    [999.9999999, '1K'],
+    [1000, '1K'],
+    [999999, '999.999K'],
+    [999999.9999999, '1M'],
+    [1000000, '1M'],
+    [999999999, '999.999999M'],
+    [999999999.9999999, '1B'],
+    [1000000000, '1B'],
+  ])('promotes rounded record amount %s across magnitude boundaries', (value, expected) => {
+    const formatted = formatRecordAmount(value);
+
+    expect(formatted).toBe(expected);
+    expect(formatted).not.toMatch(/^1000[KM]$/);
+  });
+
+  it('expands scientific notation when formatting a large record amount', () => {
+    const formatted = formatRecordAmount('1e30');
+
+    expect(formatted).toBe('1000000000000000000000B');
+    expect(formatted).not.toMatch(/[eE][+-]?\d+/);
+  });
+
   it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 'invalid'])(
     'formats invalid record amount %s as a placeholder',
     (value) => {
@@ -99,9 +123,30 @@ describe('transaction records model', () => {
     },
   );
 
+  it('expands scientific notation when formatting record points', () => {
+    const formatted = formatRecordPoints('1.25e21');
+
+    expect(formatted).toBe('1250000000000000000000');
+    expect(formatted).not.toMatch(/[eE][+-]?\d+/);
+  });
+
   it('truncates a finite record rank to an integer', () => {
     expect(formatRecordRank(149723.9)).toBe('149723');
     expect(formatRecordRank('42.9')).toBe('42');
+  });
+
+  it('preserves integer precision when formatting decimal record rank text', () => {
+    expect(formatRecordRank('9007199254740993')).toBe('9007199254740993');
+    expect(formatRecordRank('9007199254740993.987')).toBe('9007199254740993');
+  });
+
+  it('expands scientific record rank text before truncating it', () => {
+    expect(formatRecordRank('9.007199254740993e15')).toBe('9007199254740993');
+  });
+
+  it('formats negative record ranks as absolute integers', () => {
+    expect(formatRecordRank(-42.9)).toBe('42');
+    expect(formatRecordRank('-9007199254740993.987')).toBe('9007199254740993');
   });
 
   it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 'invalid'])(
@@ -119,4 +164,11 @@ describe('transaction records model', () => {
   ])('calculates %s records as %s page(s)', (total, expected) => {
     expect(maxTransactionRecordPage(total)).toBe(expected);
   });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+    'returns one page for non-finite total %s',
+    (total) => {
+      expect(maxTransactionRecordPage(total)).toBe(1);
+    },
+  );
 });

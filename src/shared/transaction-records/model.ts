@@ -63,9 +63,16 @@ export function formatRecordAmount(value: NumericText): string {
 
   const amount = Math.abs(parsed);
   if (amount >= 1_000_000_000) return `${formatDecimal(amount / 1_000_000_000)}B`;
-  if (amount >= 1_000_000) return `${formatDecimal(amount / 1_000_000)}M`;
-  if (amount >= 1_000) return `${formatDecimal(amount / 1_000)}K`;
-  return formatDecimal(amount);
+  if (amount >= 1_000_000) {
+    const millions = formatDecimal(amount / 1_000_000);
+    return millions === '1000' ? '1B' : `${millions}M`;
+  }
+  if (amount >= 1_000) {
+    const thousands = formatDecimal(amount / 1_000);
+    return thousands === '1000' ? '1M' : `${thousands}K`;
+  }
+  const plainAmount = formatDecimal(amount);
+  return plainAmount === '1000' ? '1K' : plainAmount;
 }
 
 export function formatRecordPoints(value: NumericText): string {
@@ -74,12 +81,27 @@ export function formatRecordPoints(value: NumericText): string {
 }
 
 export function formatRecordRank(value: NumericText): string {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) return '--';
+
+    const unsigned = trimmed.replace(/^[+-]/, '');
+    if (/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(unsigned)) {
+      const normalized = unsigned.startsWith('.') ? `0${unsigned}` : unsigned;
+      const expanded = expandScientificNotation(normalized);
+      const integer = expanded.split('.')[0] ?? '0';
+      return integer.replace(/^0+(?=\d)/, '') || '0';
+    }
+  }
+
   const parsed = readFiniteNumber(value);
   if (parsed === undefined) return '--';
-  return expandScientificNotation(String(Math.trunc(parsed)));
+  return expandScientificNotation(String(Math.trunc(Math.abs(parsed))));
 }
 
 export function maxTransactionRecordPage(total: number): number {
+  if (!Number.isFinite(total)) return 1;
   return Math.max(
     1,
     Math.ceil(Math.max(0, total) / TRANSACTION_RECORDS_PAGE_SIZE),
