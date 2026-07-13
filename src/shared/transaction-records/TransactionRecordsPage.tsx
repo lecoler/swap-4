@@ -1,0 +1,311 @@
+import { useEffect, useState } from 'preact/hooks';
+import { Button } from '../components/Button';
+import { t } from '../i18n';
+import { getDefaultTransactionRecordsClient } from './client';
+import {
+  formatRecordAmount,
+  formatRecordPoints,
+  formatRecordRank,
+  maxTransactionRecordPage,
+  toTransactionRecordRows,
+} from './model';
+import type {
+  TransactionRecordPageResult,
+  TransactionRecordStatistics,
+  TransactionRecordsClient,
+} from './types';
+
+export interface TransactionRecordsPageProps {
+  chainId: number;
+  walletAddress?: string;
+  onConnectWallet?: () => void;
+  client?: TransactionRecordsClient;
+}
+
+interface ConnectedTransactionRecordsPageProps {
+  chainId: number;
+  walletAddress: string;
+  client: TransactionRecordsClient;
+}
+
+function isAbortError(error: unknown): boolean {
+  return typeof error === 'object'
+    && error !== null
+    && 'name' in error
+    && error.name === 'AbortError';
+}
+
+function StatisticsPanel(props: {
+  statistics?: TransactionRecordStatistics;
+  loading: boolean;
+  error: boolean;
+  onRetry: () => void;
+}) {
+  if (props.loading) {
+    return (
+      <div
+        class="transaction-records-statistics-skeleton"
+        role="status"
+        aria-label={t('Loading transaction statistics')}
+      >
+        <span />
+        <span />
+      </div>
+    );
+  }
+
+  if (props.error) {
+    return (
+      <div
+        class="transaction-records-state transaction-records-error"
+        role="status"
+        aria-label={t('Transaction statistics error')}
+      >
+        <p>{t('Unable to load points and rank.')}</p>
+        <Button ariaLabel={t('Retry transaction statistics')} onClick={props.onRetry}>
+          {t('Retry')}
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <dl class="transaction-records-statistics" aria-label={t('Transaction statistics')}>
+      <div>
+        <dt>{t('Points')}</dt>
+        <dd>{formatRecordPoints(props.statistics?.quantity ?? '')}</dd>
+      </div>
+      <div>
+        <dt>{t('Rank')}</dt>
+        <dd>{formatRecordRank(props.statistics?.rank ?? '')}</dd>
+      </div>
+    </dl>
+  );
+}
+
+function RecordsPanel(props: {
+  result?: TransactionRecordPageResult;
+  page: number;
+  loading: boolean;
+  error: boolean;
+  onRetry: () => void;
+  onPreviousPage: () => void;
+  onNextPage: () => void;
+}) {
+  const maxPage = maxTransactionRecordPage(props.result?.total ?? 0);
+  const rows = toTransactionRecordRows(props.result?.rows ?? []);
+
+  return (
+    <div class="transaction-records-list">
+      {props.loading ? (
+        <div
+          class="transaction-records-table-skeleton"
+          role="status"
+          aria-label={t('Loading transaction records')}
+        >
+          <span />
+          <span />
+          <span />
+        </div>
+      ) : props.error ? (
+        <div
+          class="transaction-records-state transaction-records-error"
+          role="status"
+          aria-label={t('Transaction records error')}
+        >
+          <p>{t('Unable to load transaction records.')}</p>
+          <Button ariaLabel={t('Retry transaction records')} onClick={props.onRetry}>
+            {t('Retry')}
+          </Button>
+        </div>
+      ) : rows.length === 0 ? (
+        <div
+          class="transaction-records-state"
+          role="status"
+          aria-label={t('Empty transaction records')}
+        >
+          {t('No transaction records')}
+        </div>
+      ) : (
+        <table class="transaction-records-table" aria-label={t('Transaction records')}>
+          <thead>
+            <tr>
+              <th scope="col">{t('Date Time')}</th>
+              <th scope="col">{t('Amount')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              const sign = row.direction === 'in' ? '+' : '−';
+              return (
+                <tr key={row.id}>
+                  <td>{row.dateTime}</td>
+                  <td>
+                    <span class={`transaction-record-amount transaction-record-amount-${row.direction}`}>
+                      {sign} {formatRecordAmount(row.amount)} {row.symbol}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+
+      <div class="transaction-records-pagination" aria-label={t('Transaction records pagination')}>
+        <Button
+          ariaLabel={t('Previous page')}
+          disabled={props.loading || props.page <= 1}
+          onClick={props.onPreviousPage}
+        >
+          {t('Previous')}
+        </Button>
+        <span>{t('Page {{page}} of {{total}}', { page: props.page, total: maxPage })}</span>
+        <Button
+          ariaLabel={t('Next page')}
+          disabled={props.loading || props.page >= maxPage}
+          onClick={props.onNextPage}
+        >
+          {t('Next')}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function ConnectedTransactionRecordsPage(props: ConnectedTransactionRecordsPageProps) {
+  const [statistics, setStatistics] = useState<TransactionRecordStatistics>();
+  const [statisticsLoading, setStatisticsLoading] = useState(true);
+  const [statisticsError, setStatisticsError] = useState(false);
+  const [statisticsRetry, setStatisticsRetry] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageResult, setPageResult] = useState<TransactionRecordPageResult>();
+  const [pageLoading, setPageLoading] = useState(true);
+  const [pageError, setPageError] = useState(false);
+  const [pageRetry, setPageRetry] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    setStatistics(undefined);
+    setStatisticsLoading(true);
+    setStatisticsError(false);
+
+    void props.client.getStatistics({
+      chainId: props.chainId,
+      address: props.walletAddress,
+      signal: controller.signal,
+    }).then((result) => {
+      if (active) setStatistics(result);
+    }).catch((error: unknown) => {
+      if (active && !controller.signal.aborted && !isAbortError(error)) {
+        setStatisticsError(true);
+      }
+    }).finally(() => {
+      if (active) setStatisticsLoading(false);
+    });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [props.chainId, props.client, props.walletAddress, statisticsRetry]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    setPageLoading(true);
+    setPageError(false);
+
+    void props.client.getPage({
+      chainId: props.chainId,
+      address: props.walletAddress,
+      page,
+      signal: controller.signal,
+    }).then((result) => {
+      if (!active) return;
+      const maxPage = maxTransactionRecordPage(result.total);
+      if (page > maxPage) {
+        setPage(maxPage);
+        return;
+      }
+      setPageResult(result);
+    }).catch((error: unknown) => {
+      if (active && !controller.signal.aborted && !isAbortError(error)) {
+        setPageError(true);
+      }
+    }).finally(() => {
+      if (active) setPageLoading(false);
+    });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [page, pageRetry, props.chainId, props.client, props.walletAddress]);
+
+  const changePage = (nextPage: number) => {
+    if (pageLoading || nextPage < 1) return;
+    const maxPage = maxTransactionRecordPage(pageResult?.total ?? 0);
+    if (nextPage > maxPage) return;
+    setPageLoading(true);
+    setPage(nextPage);
+  };
+
+  return (
+    <>
+      <StatisticsPanel
+        statistics={statistics}
+        loading={statisticsLoading}
+        error={statisticsError}
+        onRetry={() => {
+          setStatisticsLoading(true);
+          setStatisticsRetry((current) => current + 1);
+        }}
+      />
+      <RecordsPanel
+        result={pageResult}
+        page={page}
+        loading={pageLoading}
+        error={pageError}
+        onRetry={() => {
+          setPageLoading(true);
+          setPageRetry((current) => current + 1);
+        }}
+        onPreviousPage={() => changePage(page - 1)}
+        onNextPage={() => changePage(page + 1)}
+      />
+      <p class="transaction-records-hint">
+        {t('Records include both received (+) and sent (−) token amounts.')}
+      </p>
+    </>
+  );
+}
+
+export function TransactionRecordsPage(props: TransactionRecordsPageProps) {
+  return (
+    <section
+      class="transaction-records-page"
+      role="region"
+      aria-label={t('Transaction records')}
+      data-chain-id={props.chainId}
+    >
+      <h1 class="sr-only">{t('Transaction records')}</h1>
+      {!props.walletAddress ? (
+        <div class="transaction-records-connect">
+          <p>{t('Connect your wallet to view points and transaction records.')}</p>
+          <Button variant="primary" ariaLabel={t('Connect Wallet')} onClick={props.onConnectWallet}>
+            {t('Connect Wallet')}
+          </Button>
+        </div>
+      ) : (
+        <ConnectedTransactionRecordsPage
+          key={`${props.chainId}:${props.walletAddress}`}
+          chainId={props.chainId}
+          walletAddress={props.walletAddress}
+          client={props.client ?? getDefaultTransactionRecordsClient()}
+        />
+      )}
+    </section>
+  );
+}
