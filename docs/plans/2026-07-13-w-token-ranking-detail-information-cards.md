@@ -166,3 +166,26 @@ Expected: 单元测试、i18n、TypeScript、Vite build、生产日志和首屏�
 **Step 5: Commit**
 
 Run: `git add docs && git commit -m "docs: record ranking detail dialog delivery"`
+
+## 执行结果
+
+### 提交
+
+- `56c75e9`：`BaseDialog` 新增默认关闭的 `hideTitle`，隐藏可见标题时继续保留弹层无障碍名称和关闭行为。
+- `e1e8a80`：加入 X、Telegram、其他链接、QQ 与合约五张 `48 × 48` 带真实 alpha 的 PNG 图标。
+- `9cf748c`：详情弹层状态移至币符下方，合约/社群统一为信息卡行，外链支持安全跳转且每行均复用复制按钮，介绍使用独立容器。
+- `c1462dc`：完成紧凑信息框、24px 图标、约 49px 行高、介绍背景框与窄屏样式。
+- `529a633`：补齐详情信息卡测试节点的 TypeScript 类型约束。
+
+### 自动化验证
+
+- TDD 定向测试：`base-dialog.test.tsx`、`token-ranking-panel.test.tsx`、`seo-static-assets.test.ts` 共 3 个文件、18 个测试通过。
+- `pnpm run check`：186 个测试文件、1044 个测试通过；469 个 i18n required keys 通过。
+- TypeScript、Vite production build、生产日志扫描和首屏运行时边界检查全部通过。
+
+### Control Chrome 验收
+
+- 默认 PC 视口 `1623 × 1270`：弹层宽 `520px`，没有可见 `h2`，状态位于币符下方；信息框宽 `486px`，四行测试样本总高约 `199.94px`，单行约 `48.73–49.73px`，图标均为 `24 × 24px`，页面与弹层横向溢出均为 `0`。
+- 合约复制按钮点击后 `data-copied=true` 且出现“已复制”反馈；X 与 Telegram 行均为 `target="_blank"`、`rel="noopener noreferrer"`，合约与 QQ 没有错误包装为链接。
+- 移动端 `390 × 844`：底部弹层宽 `375px`、信息框宽 `341px`，正文区域可纵向滚动，页面与弹层横向溢出均为 `0`；关闭后页面 `dialog` 数量恢复为 `0`。
+- 验收后已恢复默认视口并关闭详情弹层；最近 100 条控制台日志 error 为 `0`，保留用户原有 MuskSwap 标签页。
