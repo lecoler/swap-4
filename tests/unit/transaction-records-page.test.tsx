@@ -46,6 +46,28 @@ const swapPage: TransactionRecordPageResult = {
   }],
 };
 
+const groupedSwapPage: TransactionRecordPageResult = {
+  total: 2,
+  rows: [
+    {
+      hash: '0xaaa',
+      time: '2026-07-13 12:00:00',
+      outSymbol: 'AAA',
+      outQuantity: '0.1',
+      inSymbol: 'USDT',
+      inQuantity: '0.001',
+    },
+    {
+      hash: '0xbbb',
+      time: '2026-07-13 12:00:00',
+      outSymbol: 'BBB',
+      outQuantity: '0.2',
+      inSymbol: 'USDT',
+      inQuantity: '0.002',
+    },
+  ],
+};
+
 beforeEach(() => {
   setLocale('en-US', { setItem: () => undefined });
 });
@@ -114,11 +136,11 @@ describe('TransactionRecordsPage', () => {
     });
     expect(screen.getByRole('status', { name: 'Loading statistics' })).toBeTruthy();
     const recordsLoading = screen.getByRole('status', { name: 'Loading transaction records' });
-    expect(recordsLoading.querySelectorAll('.transaction-records-skeleton-row')).toHaveLength(20);
+    expect(recordsLoading.querySelectorAll('.transaction-records-skeleton-row')).toHaveLength(10);
 
     await act(async () => {
       pendingStatistics.resolve(statistics);
-      pendingPage.resolve(swapPage);
+      pendingPage.resolve(groupedSwapPage);
       await Promise.all([pendingStatistics.promise, pendingPage.promise]);
     });
 
@@ -131,14 +153,39 @@ describe('TransactionRecordsPage', () => {
     const table = screen.getByRole('table', { name: 'Transaction records' });
     expect(within(table).getByRole('columnheader', { name: 'Date Time' })).toBeTruthy();
     expect(within(table).getByRole('columnheader', { name: 'Amount' })).toBeTruthy();
-    expect(within(table).getAllByRole('row')).toHaveLength(3);
-    const received = within(table).getByText('+ 154K DOG');
-    const sent = within(table).getByText('− 0.01 WBNB');
-    expect(received.classList.contains('transaction-records-amount-in')).toBe(true);
-    expect(sent.classList.contains('transaction-records-amount-out')).toBe(true);
+    expect(within(table).getAllByRole('row')).toHaveLength(2);
+    const amountList = within(table).getByRole('list', { name: 'Amount' });
+    const amountItems = within(amountList).getAllByRole('listitem');
+    expect(amountItems.map((item) => item.textContent)).toEqual([
+      '−0.002 USDT',
+      '+0.2 BBB',
+      '−0.001 USDT',
+      '+0.1 AAA',
+    ]);
+    expect(amountItems[0]?.querySelector('.transaction-records-amount-out')).toBeTruthy();
+    expect(amountItems[1]?.querySelector('.transaction-records-amount-in')).toBeTruthy();
     const tip = screen.getByText("The system updates the previous day's points data at 1:30 AM Beijing Time.");
     expect(tip.classList.contains('transaction-records-tip')).toBe(true);
     expect(tip.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('renders a single swap as a sent amount followed by a received amount without sign spacing', async () => {
+    const client = clientWith(
+      vi.fn<TransactionRecordsClient['getStatistics']>().mockResolvedValue(statistics),
+      vi.fn<TransactionRecordsClient['getPage']>().mockResolvedValue(swapPage),
+    );
+
+    render(
+      <TransactionRecordsPage chainId={56} walletAddress="0xabc" onConnectWallet={vi.fn()} client={client} />,
+    );
+
+    const table = await screen.findByRole('table', { name: 'Transaction records' });
+    const amountList = within(table).getByRole('list', { name: 'Amount' });
+    expect(within(amountList).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      '−0.01 WBNB',
+      '+154K DOG',
+    ]);
+    expect(within(table).queryByText(/^[+−]\s/)).toBeNull();
   });
 
   it('keeps the records when statistics fail and retries only statistics without exposing the service error', async () => {
@@ -346,7 +393,7 @@ describe('TransactionRecordsPage', () => {
     expect(screen.getByText('2')).toBeTruthy();
     expect(screen.getByText('3')).toBeTruthy();
     expect(screen.queryByText('999')).toBeNull();
-    expect(screen.queryByText('+ 154K DOG')).toBeNull();
+    expect(screen.queryByText('+154K DOG')).toBeNull();
   });
 
   it('returns from page two to page one when only the wallet identity changes', async () => {
@@ -381,7 +428,7 @@ describe('TransactionRecordsPage', () => {
       oldPageTwo.resolve({ ...swapPage, total: 11 });
       await oldPageTwo.promise;
     });
-    expect(screen.queryByText('+ 154K DOG')).toBeNull();
+    expect(screen.queryByText('+154K DOG')).toBeNull();
   });
 
   it('treats AbortError rejections as cleanup instead of a user-visible failure', async () => {

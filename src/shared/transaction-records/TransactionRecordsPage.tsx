@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Button } from '../components/Button';
 import { t } from '../i18n';
-import { getDefaultTransactionRecordsClient } from './client';
+import { getDefaultTransactionRecordsClient, TRANSACTION_RECORDS_PAGE_SIZE } from './client';
 import {
   formatRecordAmount,
   formatRecordPoints,
@@ -101,7 +101,7 @@ function RecordsPanel(props: {
           role="status"
           aria-label={t('Loading transaction records')}
         >
-          {Array.from({ length: 20 }, (_, index) => (
+          {Array.from({ length: TRANSACTION_RECORDS_PAGE_SIZE }, (_, index) => (
             <div class="transaction-records-skeleton-row" aria-hidden="true" key={index}>
               <span />
               <span />
@@ -135,19 +135,25 @@ function RecordsPanel(props: {
                   </div>
                 </td>
               </tr>
-            ) : rows.map((row) => {
-              const sign = row.direction === 'in' ? '+' : '−';
-              return (
-                <tr key={row.id}>
-                  <td>{row.dateTime}</td>
-                  <td>
-                    <span class={`transaction-records-amount transaction-records-amount-${row.direction}`}>
-                      {sign} {formatRecordAmount(row.amount)} {row.symbol}
-                    </span>
-                  </td>
-                </tr>
-              );
-            })}
+            ) : rows.map((row) => (
+              <tr key={row.id}>
+                <td>{row.dateTime}</td>
+                <td>
+                  <ul class="transaction-records-amount-list" aria-label={t('Amount')}>
+                    {row.amounts.map((amount) => {
+                      const sign = amount.direction === 'in' ? '+' : '−';
+                      return (
+                        <li class="transaction-records-amount-item" key={amount.id}>
+                          <span class={`transaction-records-amount transaction-records-amount-${amount.direction}`}>
+                            {sign}{formatRecordAmount(amount.amount)} {amount.symbol}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       )}

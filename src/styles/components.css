@@ -2052,10 +2052,21 @@ html[data-theme='dark'] .brand-title {
   text-overflow: ellipsis;
 }
 
+.transaction-records-amount-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.transaction-records-amount-item {
+  min-width: 0;
+}
+
 .transaction-records-amount {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: inline-block;
   white-space: nowrap;
 }
 
@@ -2803,6 +2814,10 @@ html[data-theme='dark'] .brand-title {
   .transaction-records-table td {
     font-size: 11px;
     padding: 11px 12px;
+  }
+
+  .transaction-records-amount-list {
+    gap: 6px 12px;
   }
 
   .transaction-records-pagination {

@@ -9,56 +9,58 @@ import {
 import type { RemoteTransactionRecord } from '../../src/shared/transaction-records/types';
 
 describe('transaction records model', () => {
-  it('expands each remote record into ordered output and input rows', () => {
+  it('groups non-contiguous timestamps in first-seen order and reverses every expanded amount', () => {
     const records = [
       {
         hash: '0xrepeat',
         time: '2026-07-13 12:00:00',
-        outSymbol: 'BNB',
-        outQuantity: '1.25',
+        outSymbol: 'AAA',
+        outQuantity: '0.1',
         inSymbol: 'USDT',
-        inQuantity: '750.50',
+        inQuantity: '0.001',
       },
       {
         hash: '0xrepeat',
         time: '2026-07-13 12:01:00',
-        outSymbol: 'ETH',
-        outQuantity: '0.5',
-        inSymbol: 'BNB',
-        inQuantity: '2',
+        outSymbol: 'CCC',
+        outQuantity: '0.3',
+        inSymbol: 'WBNB',
+        inQuantity: '0.03',
+      },
+      {
+        hash: '0xrepeat',
+        time: '2026-07-13 12:00:00',
+        outSymbol: 'BBB',
+        outQuantity: '0.2',
+        inSymbol: 'USDT',
+        inQuantity: '0.002',
       },
     ] satisfies RemoteTransactionRecord[];
 
     expect(toTransactionRecordRows(records)).toEqual([
       {
-        id: '0xrepeat:in:0',
+        id: '0:2026-07-13 12:00:00',
         dateTime: '2026-07-13 12:00:00',
-        symbol: 'BNB',
-        amount: '1.25',
-        direction: 'in',
+        amounts: [
+          { id: '0xrepeat:2:out', symbol: 'USDT', amount: '0.002', direction: 'out' },
+          { id: '0xrepeat:2:in', symbol: 'BBB', amount: '0.2', direction: 'in' },
+          { id: '0xrepeat:0:out', symbol: 'USDT', amount: '0.001', direction: 'out' },
+          { id: '0xrepeat:0:in', symbol: 'AAA', amount: '0.1', direction: 'in' },
+        ],
       },
       {
-        id: '0xrepeat:out:0',
-        dateTime: '2026-07-13 12:00:00',
-        symbol: 'USDT',
-        amount: '750.50',
-        direction: 'out',
-      },
-      {
-        id: '0xrepeat:in:1',
+        id: '1:2026-07-13 12:01:00',
         dateTime: '2026-07-13 12:01:00',
-        symbol: 'ETH',
-        amount: '0.5',
-        direction: 'in',
-      },
-      {
-        id: '0xrepeat:out:1',
-        dateTime: '2026-07-13 12:01:00',
-        symbol: 'BNB',
-        amount: '2',
-        direction: 'out',
+        amounts: [
+          { id: '0xrepeat:1:out', symbol: 'WBNB', amount: '0.03', direction: 'out' },
+          { id: '0xrepeat:1:in', symbol: 'CCC', amount: '0.3', direction: 'in' },
+        ],
       },
     ]);
+
+    const amountIds = toTransactionRecordRows(records).flatMap((row) => row.amounts.map((amount) => amount.id));
+    expect(amountIds).toHaveLength(records.length * 2);
+    expect(new Set(amountIds).size).toBe(amountIds.length);
   });
 
   it.each([

@@ -1,6 +1,7 @@
 import { TRANSACTION_RECORDS_PAGE_SIZE } from './client';
 import type {
   RemoteTransactionRecord,
+  TransactionRecordAmountView,
   TransactionRecordRowView,
 } from './types';
 
@@ -97,22 +98,35 @@ function formatDecimal(value: number): string {
 export function toTransactionRecordRows(
   records: readonly RemoteTransactionRecord[],
 ): TransactionRecordRowView[] {
-  return records.flatMap<TransactionRecordRowView>((record, index) => [
-    {
-      id: `${record.hash}:in:${index}`,
-      dateTime: record.time,
-      symbol: record.outSymbol,
-      amount: record.outQuantity,
-      direction: 'in',
-    },
-    {
-      id: `${record.hash}:out:${index}`,
-      dateTime: record.time,
+  const rowsByTimestamp = new Map<string, TransactionRecordRowView>();
+
+  records.forEach((record, index) => {
+    let row = rowsByTimestamp.get(record.time);
+    if (!row) {
+      row = {
+        id: `${index}:${record.time}`,
+        dateTime: record.time,
+        amounts: [],
+      };
+      rowsByTimestamp.set(record.time, row);
+    }
+
+    const sent: TransactionRecordAmountView = {
+      id: `${record.hash}:${index}:out`,
       symbol: record.inSymbol,
       amount: record.inQuantity,
       direction: 'out',
-    },
-  ]);
+    };
+    const received: TransactionRecordAmountView = {
+      id: `${record.hash}:${index}:in`,
+      symbol: record.outSymbol,
+      amount: record.outQuantity,
+      direction: 'in',
+    };
+    row.amounts.unshift(sent, received);
+  });
+
+  return [...rowsByTimestamp.values()];
 }
 
 export function formatRecordAmount(value: NumericText): string {

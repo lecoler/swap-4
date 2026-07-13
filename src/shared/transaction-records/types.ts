@@ -34,10 +34,15 @@ export interface TransactionRecordsClient {
 
 export type TransactionRecordDirection = 'in' | 'out';
 
-export interface TransactionRecordRowView {
+export interface TransactionRecordAmountView {
   id: string;
-  dateTime: string;
   symbol: string;
   amount: string;
   direction: TransactionRecordDirection;
+}
+
+export interface TransactionRecordRowView {
+  id: string;
+  dateTime: string;
+  amounts: TransactionRecordAmountView[];
 }

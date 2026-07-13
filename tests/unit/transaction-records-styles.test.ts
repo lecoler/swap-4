@@ -33,6 +33,13 @@ function contrastRatio(foreground: string, background: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
+function ruleBody(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const body = css.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`))?.[1];
+  if (!body) throw new Error(`Missing CSS rule ${selector}`);
+  return body;
+}
+
 describe('transaction records responsive styles', () => {
   it('replaces the placeholder with the selected desktop data-panel layout', () => {
     expect(css).not.toContain('.transaction-records-placeholder');
@@ -60,6 +67,23 @@ describe('transaction records responsive styles', () => {
     expect(css).toMatch(/\.transaction-records-pagination \.app-button\s*\{[\s\S]*?min-height:\s*44px/);
     expect(css).toMatch(/\.transaction-records-pagination \.app-button\s*\{[\s\S]*?min-width:\s*44px/);
     expect(css).toMatch(/\.app-button:hover:not\(:disabled\),\s*\.app-button:focus-visible:not\(:disabled\)/);
+  });
+
+  it('wraps between amount items without truncating or splitting an item', () => {
+    const list = ruleBody('.transaction-records-amount-list');
+    const item = ruleBody('.transaction-records-amount-item');
+    const amount = ruleBody('.transaction-records-amount');
+
+    expect(list).toMatch(/display:\s*flex/);
+    expect(list).toMatch(/flex-wrap:\s*wrap/);
+    expect(list).toMatch(/gap:/);
+    expect(list).toMatch(/list-style:\s*none/);
+    expect(list).toMatch(/margin:\s*0/);
+    expect(list).toMatch(/padding:\s*0/);
+    expect(item).not.toMatch(/overflow:\s*hidden|text-overflow:\s*ellipsis/);
+    expect(amount).toMatch(/display:\s*inline-block/);
+    expect(amount).toMatch(/white-space:\s*nowrap/);
+    expect(amount).not.toMatch(/overflow:\s*hidden|text-overflow:\s*ellipsis/);
   });
 
   it('derives accessible record colors directly from the shared theme tokens', () => {
