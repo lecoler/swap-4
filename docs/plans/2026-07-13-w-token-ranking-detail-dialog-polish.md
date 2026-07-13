@@ -46,3 +46,19 @@
 2. 使用已打开的 Chrome 页面验证桌面端和 `390×844`：状态角标、外跳/复制操作、合约文本、标题、分隔线、背景层级、无横向溢出且 console error 为 0。
 3. 更新项目状态、复用规则、设计修订和计划索引。
 4. 只暂存本次相关文件并提交。
+
+## 执行结果
+
+### TDD 与自动化校验
+
+- 先修改 `token-ranking-panel.test.tsx` 与 `seo-static-assets.test.ts`，定向测试按预期因缺少新 SVG、旧状态位置及旧三列结构失败；实现后两个文件共 `11` 个测试全部通过。
+- `pnpm run check` 全量通过：`187` 个测试文件、`1048` 个测试通过，`469` 个 i18n required keys 通过；TypeScript、Vite production build、生产日志扫描和首屏运行时边界检查全部通过。
+- `git diff --check` 通过。
+
+### Control Chrome 验收
+
+- 默认 PC 视口 `1623 × 1214`：弹层宽 `520px`，状态角标相对弹层偏移为 `0,0`；合约字号 `11px`，文本 `scrollWidth` 与 `clientWidth` 均为 `388px`；介绍标题 `13px`。
+- X/Telegram/QQ 行右侧 actions 均按 `外跳 <a> + 复制` 排列，间距 `2px`；HTTPS 外链保留 `_blank` 与 `noopener noreferrer`，图标 mask 正确加载 `open-external.svg`。
+- 移动端 `390 × 844`：底部弹层宽 `375px`，合约字号 `10px`，文本 `scrollWidth` 与 `clientWidth` 均为 `255px`，完整地址未被截断；页面与弹层均无横向溢出。
+- QQ 继续使用 `tencent://` 客户端协议且不设置 `_blank`；介绍框与信息框计算背景色不同，分隔线为加深后的实色。
+- 验收完成后恢复默认视口，并保留已打开的 MuskSwap 页面和详情弹层供复查。

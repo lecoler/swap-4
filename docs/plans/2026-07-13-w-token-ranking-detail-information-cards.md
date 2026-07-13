@@ -195,3 +195,10 @@ Run: `git add docs && git commit -m "docs: record ranking detail dialog delivery
 - X、Telegram、其他链接图标已统一透明内边距；静态测试除 48×48 RGBA 外，继续约束高不透明有效内容宽高不小于 45px。
 - QQ 行不再是“仅复制”：前端依据 user agent 选择移动 `mqqapi://` 或桌面 `tencent://`，桌面 payload 使用包含群号的 JSON 文本完整大写 Hex 编码；自定义协议不使用 `_blank`，右侧复制按钮保持不变。
 - 具体实现、TDD 红绿证据和 Chrome 验收见 `docs/plans/2026-07-13-token-ranking-detail-icon-and-qq-link.md`。
+
+### 2026-07-13 弹层视觉精修后续修订
+
+- 状态从币符下方移至弹层左上角，继续复用原有状态语义色；币符身份区不再保留第二份状态节点。
+- 合约与社群正文统一为不可点击的内容列；可跳转行在右侧 actions 中依次提供外跳和复制操作。外跳图标使用用户 SVG 的 `currentColor` mask，HTTPS 链接保留 `_blank`/`noopener noreferrer`，QQ 协议不设置 `_blank`。
+- PC/移动端合约字号分别为 `11px`/`10px`；信息框分隔线加深；介绍标题缩为 `13px`，介绍框改用 accent/panel 混色以区别信息框。
+- 具体 TDD、Chrome 测量和完整校验结果见 `docs/plans/2026-07-13-w-token-ranking-detail-dialog-polish.md`。

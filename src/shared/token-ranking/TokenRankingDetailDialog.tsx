@@ -1,4 +1,3 @@
-import type { ComponentChildren } from 'preact';
 import { BaseDialog } from '../components/BaseDialog';
 import { CopyIconButton } from '../components/CopyIconButton';
 import { t } from '../i18n';
@@ -29,45 +28,40 @@ interface DetailInfoRowProps {
   openInNewTab?: boolean;
 }
 
-function DetailInfoContent(props: { label: string; value: string; external?: boolean }) {
+function DetailInfoContent(props: { label: string; value: string }) {
   return (
     <>
       <span class="token-ranking-detail-info-label">{props.label}</span>
       <span class="token-ranking-detail-info-value" title={props.value}>
         {props.value}
-        {props.external ? <span class="token-ranking-detail-external" aria-hidden="true">↗</span> : null}
       </span>
     </>
   );
 }
 
 function DetailInfoRow(props: DetailInfoRowProps) {
-  let content: ComponentChildren;
-  if (props.href) {
-    content = (
+  const openLink = props.href ? (
       <a
-        class="token-ranking-detail-info-content"
+        class="token-ranking-detail-open-link"
         href={props.href}
         target={props.openInNewTab === false ? undefined : '_blank'}
         rel={props.openInNewTab === false ? undefined : 'noopener noreferrer'}
         aria-label={t('Open {{label}}', { label: props.label })}
       >
-        <DetailInfoContent label={props.label} value={props.value} external />
+        <span class="token-ranking-detail-open-icon" aria-hidden="true" />
       </a>
-    );
-  } else {
-    content = (
-      <div class="token-ranking-detail-info-content">
-        <DetailInfoContent label={props.label} value={props.value} />
-      </div>
-    );
-  }
+  ) : null;
 
   return (
     <div class="token-ranking-detail-info-row" data-kind={props.kind}>
       <img class="token-ranking-detail-info-icon" src={DETAIL_ICON_SRC[props.kind]} alt="" />
-      {content}
-      <CopyIconButton value={props.value} ariaLabel={props.copyLabel} />
+      <div class="token-ranking-detail-info-content">
+        <DetailInfoContent label={props.label} value={props.value} />
+      </div>
+      <div class="token-ranking-detail-info-actions">
+        {openLink}
+        <CopyIconButton value={props.value} ariaLabel={props.copyLabel} />
+      </div>
     </div>
   );
 }
@@ -101,13 +95,13 @@ export function TokenRankingDetailDialog(props: TokenRankingDetailDialogProps) {
     >
       {item ? (
         <>
+          <span class={`token-ranking-detail-status-badge token-ranking-status token-ranking-status-${item.status}`}>
+            {translateStatus(item.status)}
+          </span>
           <div class="token-ranking-detail-token">
             <img src={item.logoUrl} alt="" class="token-ranking-detail-logo" />
             <div class="token-ranking-detail-token-copy">
               <strong>{item.symbol}</strong>
-              <span class={`token-ranking-status token-ranking-status-${item.status}`}>
-                {translateStatus(item.status)}
-              </span>
             </div>
           </div>
           <div class="token-ranking-detail-info-card">

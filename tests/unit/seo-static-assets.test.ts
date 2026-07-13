@@ -115,6 +115,19 @@ describe('domain-neutral SEO static assets', () => {
     }
   });
 
+  it('ships the sanitized external action icon supplied for ranking details', () => {
+    const path = resolve(
+      process.cwd(),
+      'public/assets/icons/token-ranking-detail/open-external.svg',
+    );
+    expect(existsSync(path)).toBe(true);
+    const svg = readFileSync(path, 'utf8');
+    expect(svg).toContain('viewBox="0 0 24 24"');
+    expect(svg).toContain('M 5 3 C 3.9069372 3 3 3.9069372');
+    expect(svg).toContain('fill="currentColor"');
+    expect(svg).not.toMatch(/<script|<foreignObject|javascript:/i);
+  });
+
   it('defines the desktop and mobile token ranking layout contracts', () => {
     const styles = readFileSync(resolve(process.cwd(), 'src/styles/components.css'), 'utf8');
 
@@ -142,7 +155,7 @@ describe('domain-neutral SEO static assets', () => {
       /\.token-ranking-detail-info-card\s*\{[^}]*background:[^}]*border:[^}]*border-radius:[^}]*overflow:\s*hidden;/s,
     );
     expect(styles).toMatch(
-      /\.token-ranking-detail-info-row\s*\{[^}]*grid-template-columns:\s*32px minmax\(0, 1fr\) 24px;[^}]*min-height:\s*48px;/s,
+      /\.token-ranking-detail-info-row\s*\{[^}]*grid-template-columns:\s*32px minmax\(0, 1fr\) auto;[^}]*min-height:\s*48px;/s,
     );
     expect(styles).toMatch(
       /\.token-ranking-detail-info-icon\s*\{[^}]*height:\s*24px;[^}]*width:\s*24px;/s,
@@ -151,7 +164,31 @@ describe('domain-neutral SEO static assets', () => {
       /\.token-ranking-detail-token-copy\s*\{[^}]*display:\s*grid;[^}]*justify-items:\s*start;/s,
     );
     expect(styles).toMatch(
+      /\.token-ranking-detail-status-badge\s*\{[^}]*left:\s*-1px;[^}]*position:\s*absolute;[^}]*top:\s*-1px;/s,
+    );
+    expect(styles).toMatch(
+      /\.token-ranking-detail-info-actions\s*\{[^}]*display:\s*inline-flex;[^}]*gap:\s*2px;/s,
+    );
+    expect(styles).toMatch(
+      /\.token-ranking-detail-open-icon\s*\{[^}]*mask:\s*url\('\/assets\/icons\/token-ranking-detail\/open-external\.svg'\) center \/ contain no-repeat;/s,
+    );
+    expect(styles).toMatch(
+      /\.token-ranking-detail-info-row\[data-kind='contract'\] \.token-ranking-detail-info-value\s*\{[^}]*font-size:\s*11px;/s,
+    );
+    expect(styles).toMatch(
+      /\.token-ranking-detail-info-row \+ \.token-ranking-detail-info-row\s*\{[^}]*var\(--text\)/s,
+    );
+    expect(styles).toMatch(
       /\.token-ranking-description-panel\s*\{[^}]*background:[^}]*border:[^}]*border-radius:[^}]*padding:\s*12px;/s,
+    );
+    expect(styles).toMatch(
+      /\.token-ranking-description-panel\s*\{[^}]*background:[^}]*var\(--accent\)[^}]*var\(--panel\)/s,
+    );
+    expect(styles).toMatch(
+      /\.token-ranking-description h3\s*\{[^}]*font-size:\s*13px;/s,
+    );
+    expect(styles).toMatch(
+      /@media \(max-width:\s*640px\)[\s\S]*\.token-ranking-detail-info-row\[data-kind='contract'\] \.token-ranking-detail-info-value\s*\{[^}]*font-size:\s*10px;/s,
     );
   });
 });

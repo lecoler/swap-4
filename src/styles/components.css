@@ -1896,6 +1896,7 @@ html[data-theme='dark'] .brand-title {
 
 .token-ranking-detail-dialog {
   max-width: min(520px, calc(100vw - 32px));
+  position: relative;
 }
 
 .token-ranking-detail-body {
@@ -1928,8 +1929,13 @@ html[data-theme='dark'] .brand-title {
   white-space: nowrap;
 }
 
-.token-ranking-detail-token-copy .token-ranking-status {
-  padding: 4px 7px;
+.token-ranking-detail-status-badge {
+  border-radius: var(--radius) 0 8px 0;
+  left: -1px;
+  padding: 5px 8px;
+  position: absolute;
+  top: -1px;
+  z-index: 1;
 }
 
 .token-ranking-detail-info-card {
@@ -1943,13 +1949,13 @@ html[data-theme='dark'] .brand-title {
   align-items: center;
   display: grid;
   gap: 10px;
-  grid-template-columns: 32px minmax(0, 1fr) 24px;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
   min-height: 48px;
   padding: 6px 10px;
 }
 
 .token-ranking-detail-info-row + .token-ranking-detail-info-row {
-  border-top: 1px solid color-mix(in srgb, var(--line) 78%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--line) 72%, var(--text));
 }
 
 .token-ranking-detail-info-icon {
@@ -1966,16 +1972,6 @@ html[data-theme='dark'] .brand-title {
   gap: 2px;
   min-width: 0;
   padding: 2px 0;
-  text-decoration: none;
-}
-
-a.token-ranking-detail-info-content:hover .token-ranking-detail-info-value,
-a.token-ranking-detail-info-content:focus-visible .token-ranking-detail-info-value {
-  color: var(--accent);
-}
-
-a.token-ranking-detail-info-content:focus-visible {
-  outline: 0;
 }
 
 .token-ranking-detail-info-label {
@@ -1995,10 +1991,40 @@ a.token-ranking-detail-info-content:focus-visible {
   white-space: nowrap;
 }
 
-.token-ranking-detail-external {
-  color: var(--accent);
+.token-ranking-detail-info-row[data-kind='contract'] .token-ranking-detail-info-value {
   font-size: 11px;
-  margin-left: 4px;
+}
+
+.token-ranking-detail-info-actions {
+  align-items: center;
+  display: inline-flex;
+  gap: 2px;
+  justify-self: end;
+}
+
+.token-ranking-detail-open-link {
+  align-items: center;
+  color: var(--muted);
+  display: inline-flex;
+  flex: 0 0 24px;
+  height: 24px;
+  justify-content: center;
+  width: 24px;
+}
+
+.token-ranking-detail-open-link:hover,
+.token-ranking-detail-open-link:focus-visible {
+  color: var(--accent);
+  outline: 0;
+}
+
+.token-ranking-detail-open-icon {
+  background: currentColor;
+  display: block;
+  height: 15px;
+  mask: url('/assets/icons/token-ranking-detail/open-external.svg') center / contain no-repeat;
+  -webkit-mask: url('/assets/icons/token-ranking-detail/open-external.svg') center / contain no-repeat;
+  width: 15px;
 }
 
 .token-ranking-description {
@@ -2006,15 +2032,15 @@ a.token-ranking-detail-info-content:focus-visible {
 }
 
 .token-ranking-description-panel {
-  background: color-mix(in srgb, var(--panel-2) 58%, transparent);
-  border: 1px solid color-mix(in srgb, var(--line) 86%, transparent);
+  background: color-mix(in srgb, var(--accent) 5%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--line));
   border-radius: var(--radius);
   padding: 12px;
 }
 
 .token-ranking-description h3 {
-  font-size: 16px;
-  margin: 0 0 8px;
+  font-size: 13px;
+  margin: 0 0 6px;
 }
 
 .token-ranking-description p {
@@ -2844,8 +2870,13 @@ a.token-ranking-detail-info-content:focus-visible {
 
   .token-ranking-detail-info-row {
     gap: 8px;
-    grid-template-columns: 28px minmax(0, 1fr) 24px;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
     padding: 6px 8px;
+  }
+
+  .token-ranking-detail-info-row[data-kind='contract'] .token-ranking-detail-info-value {
+    font-size: 10px;
+    letter-spacing: -0.2px;
   }
 
   .token-ranking-description-panel {

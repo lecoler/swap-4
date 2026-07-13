@@ -90,7 +90,11 @@ describe('TokenRankingPanel', () => {
 
     const tokenCopy = dialog.querySelector('.token-ranking-detail-token-copy')!;
     expect(tokenCopy.children[0].textContent).toBe('USDT');
-    expect(tokenCopy.children[1].classList.contains('token-ranking-status')).toBe(true);
+    expect(tokenCopy.children).toHaveLength(1);
+    expect(tokenCopy.querySelector('.token-ranking-status')).toBeNull();
+    const cornerStatus = dialog.querySelector('.token-ranking-detail-status-badge');
+    expect(cornerStatus?.textContent).toMatch(/Token launched|已开盘/);
+    expect(cornerStatus?.classList.contains('token-ranking-status')).toBe(true);
 
     const infoCard = dialog.querySelector<HTMLElement>('.token-ranking-detail-info-card')!;
     expect(infoCard).toBeTruthy();
@@ -107,6 +111,13 @@ describe('TokenRankingPanel', () => {
     expect(qqLink.getAttribute('href')).toMatch(/^tencent:\/\/groupwpa\/\?subcmd=all&param=/);
     expect(qqLink.getAttribute('target')).toBeNull();
     expect(otherLink.getAttribute('href')).toBe(item.otherUrls?.[0]);
+    const xRow = infoCard.querySelector<HTMLElement>('[data-kind="x"]')!;
+    const xActions = xRow.querySelector<HTMLElement>('.token-ranking-detail-info-actions')!;
+    expect(xRow.querySelector('.token-ranking-detail-info-content')?.tagName).toBe('DIV');
+    expect(xRow.querySelector('.token-ranking-detail-external')).toBeNull();
+    expect(xActions.children[0]).toBe(xLink);
+    expect(xLink.querySelector('.token-ranking-detail-open-icon')).toBeTruthy();
+    expect(xActions.querySelector('.copy-icon-button')).toBeTruthy();
     expect(within(dialog).getByText('1041887629')).toBeTruthy();
     expect(
       dialog.querySelector('.token-ranking-description-panel')?.contains(within(dialog).getByText(item.description)),

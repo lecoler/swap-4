@@ -14,6 +14,7 @@
 | `2026-07-13-w-token-ranking-expand-hint.md` | 已执行完成 | PC 摘要空白归一化和超链接色“...展开”已实现，移动端短详情按钮保持不变，并通过全量检查与 Chrome 验收。 |
 | `2026-07-13-w-token-ranking-detail-information-cards.md` | 已执行完成 | 详情弹层无可见标题、状态下移、统一信息框、五类 48px 图标、跳转/复制及介绍背景框均已实现，并通过全量检查与 PC/移动端 Chrome 验收。 |
 | `2026-07-13-token-ranking-detail-icon-and-qq-link.md` | 已执行完成 | X、Telegram、其他链接图标的透明内边距已归一；QQ 群按桌面/移动端协议支持跳转并继续支持复制。 |
+| `2026-07-13-w-token-ranking-detail-dialog-polish.md` | 已执行完成 | 状态改为弹层左上角角标；用户外跳 SVG 适配为主题色 mask 并与复制按钮并列；移动地址、分隔线和介绍框层级完成精修。 |
 
 ## 已完成 / 废弃归档计划
 
