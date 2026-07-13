@@ -42,7 +42,16 @@ describe('TokenRankingPanel', () => {
     fireEvent.click(card);
     expect(screen.queryByRole('dialog')).toBeNull();
 
+    const actions = card.querySelector('.token-ranking-card-actions');
     const summary = screen.getByRole('button', { name: /View USDT details|查看 USDT 详情/ });
+    const buy = screen.getByRole('button', { name: /Buy USDT now|立即购买 USDT/ });
+    expect(actions?.children[0]).toBe(summary);
+    expect(actions?.children[1]).toBe(buy);
+    expect(within(summary).getByText(item.description)).toBeTruthy();
+    expect(summary.querySelector('.token-ranking-summary-compact')?.textContent).toMatch(/Details|详情/);
+    expect(buy.querySelector('.token-ranking-buy-full')?.textContent).toMatch(/Buy now|立即购买/);
+    expect(buy.querySelector('.token-ranking-buy-compact')?.textContent).toMatch(/^Buy$|^购买$/);
+    expect(card.querySelector('.token-ranking-status')).toBeTruthy();
     summary.focus();
     fireEvent.click(summary);
     const dialog = screen.getByRole('dialog', { name: /USDT details|USDT 详情/ });
@@ -55,7 +64,7 @@ describe('TokenRankingPanel', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(summary);
 
-    fireEvent.click(screen.getByRole('button', { name: /Buy USDT now|立即购买 USDT/ }));
+    fireEvent.click(buy);
     expect(onBuy).toHaveBeenCalledWith(item);
   });
 
