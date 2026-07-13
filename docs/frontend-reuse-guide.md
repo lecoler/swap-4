@@ -55,7 +55,7 @@
 | 金额与单位转换 | `src/shared/amount.ts`、`safeDecimalToUnits()` | 不要手写 decimal/BigInt 转换，避免精度和小数位处理分叉 |
 | 代币选择与注册表 | `TokenSelector`、`applyTokenPairSelection()`、`applySwapTokenPairSelection()`、`buildTokenRegistry()` | 通用上下币去重/反选复用 `applyTokenPairSelection()`；BSC Swap 的 RouteFi common anchor 约束只通过 `applySwapTokenPairSelection()` 叠加，不要写回通用 helper 或复制到页面分支 |
 | 静态 Banner/代币数据 | `src/shared/static-data/**`、`selectActiveBanners()`、`getDefaultStaticDataClient()`、shared `SwapBanner` | baseUrl、受控 URL、字节大小、fatal UTF-8、SHA-256、严格 schema 和相互隔离的 last-known-good 缓存必须复用统一客户端；EVM/Solana Banner 通过动态 `banner-runtime` 共用展示组件，代币列表通过各生态 adapter 在 Token Selector 打开后刷新，不在组件内直接 fetch/parse，也不把 endpoint 或缓存 key 导入 App 首屏 |
-| 代币榜单与 Swap 主栏 | `src/shared/token-ranking/**`、EVM/Solana `SwapPage` 的 `.swap-main-column`、`src/styles/components.css` | EVM 与 Solana 必须复用同一 `TokenRankingPanel` / `TokenRankingCard` 结构和 `.swap-main-column` 类名；Banner 与 Swap 只能在主栏内部纵向排列，外层 Grid 只管理“榜单 / 主栏”关系，不得恢复由榜单高度参与分配的独立 Banner/Swap 网格行；PC 与移动端榜单均保持三列，窄屏通过短文案和紧凑尺寸适配，不复制第二套榜单实例 |
+| 代币榜单与 Swap 主栏 | `src/shared/token-ranking/**`、EVM/Solana `SwapPage` 的 `.swap-main-column`、`src/styles/components.css` | EVM 与 Solana 必须复用同一 `TokenRankingPanel` / `TokenRankingCard` 结构和 `.swap-main-column` 类名；Banner 与 Swap 只能在主栏内部纵向排列，外层 Grid 只管理“榜单 / 主栏”关系，不得恢复由榜单高度参与分配的独立 Banner/Swap 网格行；PC 与移动端榜单均保持三列，PC 摘要按钮固定 `32px` 并最多显示两行，窄屏继续使用短“详情”文案；只有 `isInternal === true` 才渲染左上角“内盘”角标，`false` 或缺失不得推断为外盘；状态角标继续位于右上角，不复制第二套榜单实例 |
 
 ## 跨生态 Shared UI 模型
 

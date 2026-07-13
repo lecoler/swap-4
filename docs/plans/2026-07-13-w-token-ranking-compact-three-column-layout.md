@@ -419,3 +419,9 @@ Expected: 本任务的代码、测试和文档均已提交；只保留任务开�
 - `390×844`：榜单首行 3 张，列宽约 `110.66px`；前 6 张卡片高度均为 `85px`；操作行两列等宽约 `46.33px`；DOM 顺序为 `.swap-main-column`、`.token-ranking-panel`，主栏内部为 Banner、Swap；页面无横向溢出。
 - 移动端“查看 QLM 详情”可以打开详情弹窗，关闭后返回榜单；未点击购买、未触发钱包确认、未签名或广播交易。
 - 验收后已恢复默认桌面视口，控制台无 error。
+
+## 2026-07-13 摘要与内盘角标修订
+
+- PC 端原单行详情摘要由 `docs/superpowers/specs/2026-07-13-token-ranking-summary-and-internal-badge-design.md` 修订为固定 `32px`、最多两行截断；移动端短“详情”按钮规则不变。
+- 卡片新增左上角“内盘”角标，仅在 `isInternal === true` 时展示；`false` 和字段缺失均不展示。
+- 右上角状态角标、三列布局、同行详情/购买和 `.swap-main-column` 布局规则继续有效。

@@ -216,3 +216,25 @@ git status --short
 ```
 
 Expected: 本任务改动均已提交；只保留任务开始前已有的 `.superpowers/` 和 `public` 未跟踪 SVG 文件。
+
+## 执行结果
+
+### 提交
+
+- `fb559de`：新增内盘角标显示、双行摘要样式和内盘测试数据契约。
+- `31be66e`：实现仅 true 显示的左上角内盘角标、PC 固定 32px 双行摘要和中繁文案。
+- `49e1838`：将 QLM、FIST、UPEPE 设为内盘测试样本，覆盖已开盘、待开盘和预售状态，并同步内容寻址文件、Manifest 与生成脚本。
+
+### 自动化验证
+
+- 定向测试：`token-ranking-panel.test.tsx`、`seo-static-assets.test.ts`、`static-token-ranking-data.test.ts` 共 3 个文件、14 个测试通过。
+- `pnpm run check`：186 个测试文件、1041 个测试通过。
+- i18n key check：466 个必需 key 通过。
+- TypeScript `tsc --noEmit`、Vite production build、生产日志扫描和首屏运行时边界检查全部通过。
+
+### Control Chrome 验收
+
+- `1440 × 1000`：14 张榜单卡片中 3 张显示“内盘”；首张摘要为 `136 × 32px`，正文可视高度 `28px`、行高 `14px`、line clamp 为 2；购买按钮保持 `78 × 32px`；内盘角标不与头像或右上状态角标重叠；页面无横向溢出。
+- `390 × 844`：榜单首行 3 张；卡片约 `105.66 × 87.19px`；摘要正文隐藏并显示“详情”，详情和购买按钮均约 `43.83 × 26px`；两个角标无重叠，页面无横向溢出。
+- 移动端详情入口可以打开并关闭详情弹窗；未点击购买、未连接钱包、未签名或广播交易。
+- 读取最近 100 条控制台日志，error 为 0；验收后已恢复默认浏览器视口并保留当前 MuskSwap 标签页。
