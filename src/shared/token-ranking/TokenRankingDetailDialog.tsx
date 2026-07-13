@@ -87,8 +87,9 @@ export function TokenRankingDetailDialog(props: TokenRankingDetailDialogProps) {
   return (
     <BaseDialog
       open={Boolean(item)}
-      title={item ? t('{{symbol}} details', { symbol: item.symbol }) : t('Token details')}
-      hideTitle
+      title={item?.symbol ?? t('Token details')}
+      ariaLabel={item ? t('{{symbol}} details', { symbol: item.symbol }) : t('Token details')}
+      leadingAction={item ? <img src={item.logoUrl} alt="" class="token-ranking-detail-logo" /> : null}
       panelClassName="token-ranking-detail-dialog"
       bodyClassName="token-ranking-detail-body"
       onClose={props.onClose}
@@ -98,12 +99,6 @@ export function TokenRankingDetailDialog(props: TokenRankingDetailDialogProps) {
           <span class={`token-ranking-detail-status-badge token-ranking-status token-ranking-status-${item.status}`}>
             {translateStatus(item.status)}
           </span>
-          <div class="token-ranking-detail-token">
-            <img src={item.logoUrl} alt="" class="token-ranking-detail-logo" />
-            <div class="token-ranking-detail-token-copy">
-              <strong>{item.symbol}</strong>
-            </div>
-          </div>
           <div class="token-ranking-detail-info-card">
             <DetailInfoRow
               kind="contract"
@@ -130,7 +125,6 @@ export function TokenRankingDetailDialog(props: TokenRankingDetailDialogProps) {
             <ExternalInfoRows kind="other" label={t('Other link')} urls={item.otherUrls} />
           </div>
           <div class="token-ranking-description token-ranking-description-panel">
-            <h3>{t('Token introduction')}</h3>
             <p>{item.description.trim() || t('No token introduction')}</p>
           </div>
         </>

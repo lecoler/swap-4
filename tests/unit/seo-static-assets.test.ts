@@ -161,10 +161,19 @@ describe('domain-neutral SEO static assets', () => {
       /\.token-ranking-detail-info-icon\s*\{[^}]*height:\s*24px;[^}]*width:\s*24px;/s,
     );
     expect(styles).toMatch(
-      /\.token-ranking-detail-token-copy\s*\{[^}]*display:\s*grid;[^}]*justify-items:\s*start;/s,
+      /\.token-ranking-detail-status-badge\s*\{[^}]*left:\s*-1px;[^}]*position:\s*absolute;[^}]*top:\s*-1px;/s,
     );
     expect(styles).toMatch(
-      /\.token-ranking-detail-status-badge\s*\{[^}]*left:\s*-1px;[^}]*position:\s*absolute;[^}]*top:\s*-1px;/s,
+      /\.token-ranking-status-pending_launch\s*\{[^}]*var\(--tech-blue\)/s,
+    );
+    expect(styles).toMatch(
+      /\.token-ranking-status-presale\s*\{[^}]*var\(--warn\)/s,
+    );
+    expect(styles).toMatch(
+      /\.token-ranking-detail-dialog \.dialog-header\s*\{[^}]*padding-top:\s*8px;/s,
+    );
+    expect(styles).toMatch(
+      /\.token-ranking-detail-dialog \.dialog-header h2\s*\{[^}]*font-size:\s*16px;[^}]*line-height:\s*20px;[^}]*-webkit-line-clamp:\s*2;/s,
     );
     expect(styles).toMatch(
       /\.token-ranking-detail-info-actions\s*\{[^}]*display:\s*inline-flex;[^}]*gap:\s*2px;/s,
@@ -176,16 +185,13 @@ describe('domain-neutral SEO static assets', () => {
       /\.token-ranking-detail-info-row\[data-kind='contract'\] \.token-ranking-detail-info-value\s*\{[^}]*font-size:\s*11px;/s,
     );
     expect(styles).toMatch(
-      /\.token-ranking-detail-info-row \+ \.token-ranking-detail-info-row\s*\{[^}]*var\(--text\)/s,
+      /\.token-ranking-detail-info-row \+ \.token-ranking-detail-info-row\s*\{[^}]*border-top:[^;]*50%[^;]*transparent/s,
     );
     expect(styles).toMatch(
       /\.token-ranking-description-panel\s*\{[^}]*background:[^}]*border:[^}]*border-radius:[^}]*padding:\s*12px;/s,
     );
     expect(styles).toMatch(
       /\.token-ranking-description-panel\s*\{[^}]*background:[^}]*var\(--accent\)[^}]*var\(--panel\)/s,
-    );
-    expect(styles).toMatch(
-      /\.token-ranking-description h3\s*\{[^}]*font-size:\s*13px;/s,
     );
     expect(styles).toMatch(
       /@media \(max-width:\s*640px\)[\s\S]*\.token-ranking-detail-info-row\[data-kind='contract'\] \.token-ranking-detail-info-value\s*\{[^}]*font-size:\s*10px;/s,

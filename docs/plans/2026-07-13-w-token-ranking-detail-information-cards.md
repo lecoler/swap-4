@@ -202,3 +202,10 @@ Run: `git add docs && git commit -m "docs: record ranking detail dialog delivery
 - 合约与社群正文统一为不可点击的内容列；可跳转行在右侧 actions 中依次提供外跳和复制操作。外跳图标使用用户 SVG 的 `currentColor` mask，HTTPS 链接保留 `_blank`/`noopener noreferrer`，QQ 协议不设置 `_blank`。
 - PC/移动端合约字号分别为 `11px`/`10px`；信息框分隔线加深；介绍标题缩为 `13px`，介绍框改用 accent/panel 混色以区别信息框。
 - 具体 TDD、Chrome 测量和完整校验结果见 `docs/plans/2026-07-13-w-token-ranking-detail-dialog-polish.md`。
+
+### 2026-07-14 标题栏布局后续修订
+
+- 详情弹层不再使用 `hideTitle`：头像通过 `BaseDialog.leadingAction` 与可见币符标题、关闭按钮同排，`ariaLabel` 继续保留“币符 + 详情”。
+- 币符为 `16px/20px`、最多两行并限制在头像高度内；状态仍固定左上角，“待开盘”改用 `--tech-blue`，“预售中”继续使用 `--warn`。
+- 信息框分割线在既有混色上增加 `50%` 透明度，介绍框删除可见标题。
+- 具体实现与验收见 `docs/plans/2026-07-14-w-token-ranking-detail-header-layout.md`。

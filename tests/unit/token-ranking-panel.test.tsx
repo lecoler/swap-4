@@ -86,12 +86,11 @@ describe('TokenRankingPanel', () => {
     fireEvent.click(summary);
     const dialog = screen.getByRole('dialog', { name: /USDT details|USDT 详情/ });
     expect(within(dialog).getByText(item.description)).toBeTruthy();
-    expect(dialog.querySelector('h2')).toBeNull();
-
-    const tokenCopy = dialog.querySelector('.token-ranking-detail-token-copy')!;
-    expect(tokenCopy.children[0].textContent).toBe('USDT');
-    expect(tokenCopy.children).toHaveLength(1);
-    expect(tokenCopy.querySelector('.token-ranking-status')).toBeNull();
+    const titleGroup = dialog.querySelector<HTMLElement>('.dialog-title-group')!;
+    expect(within(titleGroup).getByRole('heading', { level: 2 }).textContent).toBe('USDT');
+    expect(titleGroup.querySelector('.token-ranking-detail-logo')).toBeTruthy();
+    expect(dialog.querySelector('.token-ranking-detail-token')).toBeNull();
+    expect(dialog.querySelector('.token-ranking-detail-token-copy')).toBeNull();
     const cornerStatus = dialog.querySelector('.token-ranking-detail-status-badge');
     expect(cornerStatus?.textContent).toMatch(/Token launched|已开盘/);
     expect(cornerStatus?.classList.contains('token-ranking-status')).toBe(true);
@@ -122,6 +121,7 @@ describe('TokenRankingPanel', () => {
     expect(
       dialog.querySelector('.token-ranking-description-panel')?.contains(within(dialog).getByText(item.description)),
     ).toBe(true);
+    expect(dialog.querySelector('.token-ranking-description-panel h3')).toBeNull();
 
     fireEvent.click(within(dialog).getByRole('button', { name: /Close|关闭/ }));
     expect(screen.queryByRole('dialog')).toBeNull();

@@ -162,7 +162,6 @@ export const zhCNApp: LocaleMessages = {
   "QQ group": "QQ群",
   "Copy QQ group {{group}}": "复制QQ群 {{group}}",
   "Other link": "其他链接",
-  "Token introduction": "代币介绍",
   "No token introduction": "暂无代币介绍",
   "This ranked token is unavailable on the current network.": "当前网络暂不支持该上榜代币。",
 };
