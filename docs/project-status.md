@@ -23,7 +23,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | App Shell | 已实现 Header、移动端导航、语言切换、设置弹层、钱包详情弹层；Header 使用 `public/logo.png` + 文本 `MuskSwap` wordmark，不再请求明暗主题标题图；`.brand-mark` 使用 `object-fit: contain`，保证左上角 logo 完整显示 |
 | 首页 SEO | `index.html` 已使用 `MuskSwap` title 和固定英文 description，`public/robots.txt` 允许全站抓取；同一份静态构建不绑定 `SITE_URL`，不生成 canonical、sitemap、URL 型社交卡片或 JSON-LD，并由 `tests/unit/seo-metadata.test.ts`、`tests/unit/seo-static-assets.test.ts` 和生产产物扫描守住域名无关边界；完成记录见 `docs/plans/archive/completed/2026-06-30-w-homepage-seo-baseline.md` |
 | 前端样式复用 | 全局 CSS 已拆为 `tokens/base/primitives/components/utilities` 层；`src/styles/primitives.css` 沉淀 `w-stack`、`w-section`、`w-row`、`w-row-between`、`w-cluster`、`w-toolbar`、`w-icon-button-row`、`w-meta-row`、`w-panel`、`w-card`、`w-card-muted`、`w-field`、`w-label`、`w-muted`、`w-hint`、`w-truncate`、`w-break` 等全局 primitives；全局 `Tooltip` 使用 body portal 和 `computeTooltipPosition()`，底部空间不足时会向上显示；后续布局、间距、面板、卡片、字段和辅助文本应优先复用 primitives，不再在 feature CSS 里重复写通用声明 |
-| 代币榜单 | EVM 与 Solana Swap 共用静态榜单数据、`TokenRankingPanel`、紧凑 `TokenRankingCard` 和详情弹窗；PC 端榜单约 `780px` 并保持三列，Banner 与 Swap 通过 `.swap-main-column` 组成 `430px` 右栏并与榜单顶端对齐；PC 详情摘要固定 `32px` 并最多显示两行，不改变同行购买按钮；窄屏顺序为 Banner、Swap、榜单，榜单仍保持三列并使用“详情 / 购买”短按钮；状态显示在右上角，只有 `isInternal === true` 时左上角显示“内盘”，`false` 或缺失不显示；榜单显示偏好、按链加载、失败隔离和快捷购买行为保持不变 |
+| 代币榜单 | EVM 与 Solana Swap 共用静态榜单数据、`TokenRankingPanel`、紧凑 `TokenRankingCard` 和详情弹窗；PC 端榜单约 `780px` 并保持三列，Banner 与 Swap 通过 `.swap-main-column` 组成 `430px` 右栏并与榜单顶端对齐；PC 详情摘要会把显式换行和连续空白归一为单空格，固定 `32px`、最多显示两行，并以超链接色“...展开”替代箭头，不改变同行购买按钮；窄屏顺序为 Banner、Swap、榜单，榜单仍保持三列并使用“详情 / 购买”短按钮；状态显示在右上角，只有 `isInternal === true` 时左上角显示“内盘”，`false` 或缺失不显示；榜单显示偏好、按链加载、失败隔离和快捷购买行为保持不变 |
 | 国际化 | 已改为英文展示文案即 key；`en-US` 不维护语言包，`zh-CN` / `zh-TW` 按 `app`、`evm`、`solana`、`liquidity` 模块拆分并通过 dynamic import 加载；首屏稳定/空闲后只加载 App/shared 基础语言包，进入对应生态或流动性模块后再加载增量语言包；首次启动无 `w.locale` 缓存时读取 `navigator.language`，不支持的语言进入 key-only 英文显示并不加载额外语言包 |
 | 主题 | 已实现白天/暗夜切换，默认白天，不跟随系统 |
 | 钱包连接 | 已实现注入钱包连接、刷新恢复、断开钱包、网络切换；当前仅 BSC 会同步为项目链，钱包在其他已配置链时显示网络不一致；钱包发现按 EIP-6963 / EIP-1193 和官方 namespace 接入，Binance App DApp Browser 使用 `window.binancew3w.ethereum`，不保留官方文档无法证明的旧 namespace |
@@ -63,6 +63,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/plans/2026-07-12-w-token-ranking-navigation-and-records.md` | 已执行完成，待归档；榜单、导航图标、交易记录占位、详情和快捷购买均已落地 |
 | `docs/plans/2026-07-13-w-token-ranking-compact-three-column-layout.md` | 已执行完成；榜单紧凑三列、右侧主栏组合及 PC/移动端响应式验收已完成 |
 | `docs/plans/2026-07-13-w-token-ranking-summary-and-internal-badge.md` | 已执行完成；双行摘要、内盘角标、内容寻址测试样本、全量检查与 PC/移动端 Chrome 验收均已完成 |
+| `docs/plans/2026-07-13-w-token-ranking-expand-hint.md` | 已执行完成；摘要空白归一化、PC“...展开”提示、全量检查与 PC/移动端 Chrome 验收均已完成 |
 
 ## 归档计划入口
 

@@ -10,6 +10,7 @@
 | `2026-07-12-w-token-ranking-navigation-and-records.md` | 已执行完成，待归档 | 榜单、导航图标、交易记录占位、详情弹窗、快捷购买和响应式体验均已实现；2026-07-13 的布局修订见计划末尾。 |
 | `2026-07-13-w-token-ranking-compact-three-column-layout.md` | 已执行完成 | PC 榜单约 780px 三列、Banner/Swap 组合右栏、移动端紧凑三列和同行双操作已实现并通过全量检查与 Chrome 验收。 |
 | `2026-07-13-w-token-ranking-summary-and-internal-badge.md` | 已执行完成 | PC 固定 32px 双行摘要、左上角内盘角标和多个内容寻址测试样本已实现，并通过全量检查与 PC/移动端 Chrome 验收。 |
+| `2026-07-13-w-token-ranking-expand-hint.md` | 已执行完成 | PC 摘要空白归一化和超链接色“...展开”已实现，移动端短详情按钮保持不变，并通过全量检查与 Chrome 验收。 |
 
 ## 已完成 / 废弃归档计划
 
