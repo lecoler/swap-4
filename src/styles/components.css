@@ -1900,55 +1900,121 @@ html[data-theme='dark'] .brand-title {
 
 .token-ranking-detail-body {
   display: grid;
-  gap: 12px;
+  gap: 10px;
 }
 
 .token-ranking-detail-token {
   align-items: center;
   display: grid;
   gap: 10px;
-  grid-template-columns: 48px minmax(0, 1fr) auto;
+  grid-template-columns: 48px minmax(0, 1fr);
+  min-height: 48px;
+  padding: 0 2px;
 }
 
-.token-ranking-detail-token strong {
-  font-size: 22px;
-}
-
-.token-ranking-detail-address,
-.token-ranking-qq,
-.token-ranking-detail-links a {
-  align-items: center;
-  border-bottom: 1px solid var(--line);
-  color: var(--muted);
+.token-ranking-detail-token-copy {
   display: grid;
-  gap: 8px;
-  grid-template-columns: minmax(0, 1fr) auto;
-  min-height: 40px;
+  gap: 5px;
+  justify-items: start;
+  min-width: 0;
+}
+
+.token-ranking-detail-token-copy strong {
+  font-size: 21px;
+  line-height: 1.05;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.token-ranking-detail-token-copy .token-ranking-status {
+  padding: 4px 7px;
+}
+
+.token-ranking-detail-info-card {
+  background: color-mix(in srgb, var(--panel-2) 70%, transparent);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.token-ranking-detail-info-row {
+  align-items: center;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 32px minmax(0, 1fr) 24px;
+  min-height: 48px;
+  padding: 6px 10px;
+}
+
+.token-ranking-detail-info-row + .token-ranking-detail-info-row {
+  border-top: 1px solid color-mix(in srgb, var(--line) 78%, transparent);
+}
+
+.token-ranking-detail-info-icon {
+  display: block;
+  height: 24px;
+  justify-self: center;
+  object-fit: contain;
+  width: 24px;
+}
+
+.token-ranking-detail-info-content {
+  color: var(--text);
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px 0;
   text-decoration: none;
 }
 
-.token-ranking-detail-address span,
-.token-ranking-qq span:nth-child(2) {
-  overflow-wrap: anywhere;
-}
-
-.token-ranking-qq {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-}
-
-.token-ranking-detail-links a:hover,
-.token-ranking-detail-links a:focus-visible {
+a.token-ranking-detail-info-content:hover .token-ranking-detail-info-value,
+a.token-ranking-detail-info-content:focus-visible .token-ranking-detail-info-value {
   color: var(--accent);
+}
+
+a.token-ranking-detail-info-content:focus-visible {
   outline: 0;
+}
+
+.token-ranking-detail-info-label {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.token-ranking-detail-info-value {
+  display: block;
+  font-size: 13px;
+  line-height: 1.35;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color var(--motion-fast);
+  white-space: nowrap;
+}
+
+.token-ranking-detail-external {
+  color: var(--accent);
+  font-size: 11px;
+  margin-left: 4px;
 }
 
 .token-ranking-description {
   white-space: pre-wrap;
 }
 
+.token-ranking-description-panel {
+  background: color-mix(in srgb, var(--panel-2) 58%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 86%, transparent);
+  border-radius: var(--radius);
+  padding: 12px;
+}
+
 .token-ranking-description h3 {
   font-size: 16px;
-  margin: 6px 0 8px;
+  margin: 0 0 8px;
 }
 
 .token-ranking-description p {
@@ -2774,6 +2840,16 @@ html[data-theme='dark'] .brand-title {
 
   .dialog-header h2 {
     font-size: 17px;
+  }
+
+  .token-ranking-detail-info-row {
+    gap: 8px;
+    grid-template-columns: 28px minmax(0, 1fr) 24px;
+    padding: 6px 8px;
+  }
+
+  .token-ranking-description-panel {
+    padding: 10px;
   }
 
   .token-row,

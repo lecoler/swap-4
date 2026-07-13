@@ -74,5 +74,20 @@ describe('domain-neutral SEO static assets', () => {
       /\.token-ranking-summary-copy,\s*\.token-ranking-summary-expand,\s*\.token-ranking-buy-full\s*\{[^}]*display:\s*none;/s,
     );
     expect(styles).toContain('.token-ranking-internal-badge');
+    expect(styles).toMatch(
+      /\.token-ranking-detail-info-card\s*\{[^}]*background:[^}]*border:[^}]*border-radius:[^}]*overflow:\s*hidden;/s,
+    );
+    expect(styles).toMatch(
+      /\.token-ranking-detail-info-row\s*\{[^}]*grid-template-columns:\s*32px minmax\(0, 1fr\) 24px;[^}]*min-height:\s*48px;/s,
+    );
+    expect(styles).toMatch(
+      /\.token-ranking-detail-info-icon\s*\{[^}]*height:\s*24px;[^}]*width:\s*24px;/s,
+    );
+    expect(styles).toMatch(
+      /\.token-ranking-detail-token-copy\s*\{[^}]*display:\s*grid;[^}]*justify-items:\s*start;/s,
+    );
+    expect(styles).toMatch(
+      /\.token-ranking-description-panel\s*\{[^}]*background:[^}]*border:[^}]*border-radius:[^}]*padding:\s*12px;/s,
+    );
   });
 });
