@@ -157,6 +157,8 @@ export const zhTWApp: LocaleMessages = {
   "Presale": "預售中",
   "{{symbol}} details": "{{symbol}} 詳情",
   "Token details": "代幣詳情",
+  "Contract address": "合約地址",
+  "Open {{label}}": "開啟 {{label}}",
   "QQ group": "QQ群",
   "Copy QQ group {{group}}": "複製QQ群 {{group}}",
   "Other link": "其他連結",

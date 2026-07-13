@@ -13,6 +13,7 @@ const item: ActiveStaticTokenRankingItem = {
   twitterUrls: ['https://x.com/tether_to'],
   telegramUrls: ['https://t.me/MuskSwapFinance'],
   qqGroups: ['1041887629'],
+  otherUrls: ['https://example.com/usdt'],
 };
 
 describe('TokenRankingPanel', () => {
@@ -85,9 +86,29 @@ describe('TokenRankingPanel', () => {
     fireEvent.click(summary);
     const dialog = screen.getByRole('dialog', { name: /USDT details|USDT 详情/ });
     expect(within(dialog).getByText(item.description)).toBeTruthy();
-    expect(within(dialog).getByRole('link', { name: 'Twitter / X' }).getAttribute('rel')).toBe('noopener noreferrer');
-    expect(within(dialog).getByRole('link', { name: 'Telegram' }).getAttribute('target')).toBe('_blank');
+    expect(dialog.querySelector('h2')).toBeNull();
+
+    const tokenCopy = dialog.querySelector('.token-ranking-detail-token-copy')!;
+    expect(tokenCopy.children[0].textContent).toBe('USDT');
+    expect(tokenCopy.children[1].classList.contains('token-ranking-status')).toBe(true);
+
+    const infoCard = dialog.querySelector('.token-ranking-detail-info-card')!;
+    expect(infoCard).toBeTruthy();
+    expect(infoCard.querySelectorAll('.token-ranking-detail-info-row')).toHaveLength(5);
+    expect(infoCard.querySelector('[data-kind="contract"] a')).toBeNull();
+    expect(infoCard.querySelector('[data-kind="qq"] a')).toBeNull();
+    expect(within(infoCard).getAllByRole('button')).toHaveLength(5);
+
+    const xLink = within(infoCard).getByRole('link', { name: /Open Twitter \/ X|打开 Twitter \/ X/ });
+    const telegramLink = within(infoCard).getByRole('link', { name: /Open Telegram|打开 Telegram/ });
+    const otherLink = within(infoCard).getByRole('link', { name: /Open Other link|打开 其他链接/ });
+    expect(xLink.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(telegramLink.getAttribute('target')).toBe('_blank');
+    expect(otherLink.getAttribute('href')).toBe(item.otherUrls?.[0]);
     expect(within(dialog).getByText('1041887629')).toBeTruthy();
+    expect(
+      dialog.querySelector('.token-ranking-description-panel')?.contains(within(dialog).getByText(item.description)),
+    ).toBe(true);
 
     fireEvent.click(within(dialog).getByRole('button', { name: /Close|关闭/ }));
     expect(screen.queryByRole('dialog')).toBeNull();

@@ -157,6 +157,8 @@ export const zhCNApp: LocaleMessages = {
   "Presale": "预售中",
   "{{symbol}} details": "{{symbol}} 详情",
   "Token details": "代币详情",
+  "Contract address": "合约地址",
+  "Open {{label}}": "打开 {{label}}",
   "QQ group": "QQ群",
   "Copy QQ group {{group}}": "复制QQ群 {{group}}",
   "Other link": "其他链接",
