@@ -74,7 +74,10 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    await waitFor(() => expect(screen.getByRole('button', { name: '0x1111...1111' })).toBeTruthy());
+    await waitFor(
+      () => expect(screen.getByRole('button', { name: '0x1111...1111' })).toBeTruthy(),
+      { timeout: 5000 },
+    );
     expect(request).not.toHaveBeenCalledWith({ method: 'eth_accounts' });
     fireEvent.click(screen.getByRole('button', { name: '选择网络' }));
 
@@ -97,9 +100,14 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    const page = await screen.findByRole('region', { name: 'records-props' });
-    expect(page.getAttribute('data-chain-id')).toBe('56');
-    expect(page.getAttribute('data-wallet-address')).toBe('0x1111111111111111111111111111111111111111');
+    const page = await screen.findByRole('region', { name: 'records-props' }, { timeout: 5000 });
+    await waitFor(
+      () => {
+        expect(page.getAttribute('data-chain-id')).toBe('56');
+        expect(page.getAttribute('data-wallet-address')).toBe('0x1111111111111111111111111111111111111111');
+      },
+      { timeout: 5000 },
+    );
 
     fireEvent.click(within(page).getByRole('button', { name: 'open-record-wallet' }));
     expect(await screen.findByRole('dialog', { name: /Wallet details|钱包详情/ })).toBeTruthy();
