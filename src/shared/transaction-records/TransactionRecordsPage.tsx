@@ -59,8 +59,8 @@ function StatisticsPanel(props: {
   if (props.error) {
     return (
       <div class="transaction-records-overview transaction-records-state transaction-records-error w-panel" role="status">
-        <p>{t('Failed to load transaction records.')}</p>
-        <Button size="sm" onClick={props.onRetry}>
+        <p>{t('Failed to load points and ranking.')}</p>
+        <Button size="sm" ariaLabel={t('Retry statistics')} onClick={props.onRetry}>
           {t('Retry')}
         </Button>
       </div>
@@ -101,7 +101,7 @@ function RecordsPanel(props: {
           role="status"
           aria-label={t('Loading transaction records')}
         >
-          {Array.from({ length: 3 }, (_, index) => (
+          {Array.from({ length: 20 }, (_, index) => (
             <div class="transaction-records-skeleton-row" aria-hidden="true" key={index}>
               <span />
               <span />
@@ -111,7 +111,7 @@ function RecordsPanel(props: {
       ) : props.error ? (
         <div class="transaction-records-state transaction-records-error" role="status">
           <p>{t('Failed to load transaction records.')}</p>
-          <Button size="sm" onClick={props.onRetry}>
+          <Button size="sm" ariaLabel={t('Retry transaction records')} onClick={props.onRetry}>
             {t('Retry')}
           </Button>
         </div>

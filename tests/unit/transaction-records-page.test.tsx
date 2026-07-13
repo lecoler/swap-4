@@ -113,7 +113,8 @@ describe('TransactionRecordsPage', () => {
       signal: expect.any(AbortSignal),
     });
     expect(screen.getByRole('status', { name: 'Loading statistics' })).toBeTruthy();
-    expect(screen.getByRole('status', { name: 'Loading transaction records' })).toBeTruthy();
+    const recordsLoading = screen.getByRole('status', { name: 'Loading transaction records' });
+    expect(recordsLoading.querySelectorAll('.transaction-records-skeleton-row')).toHaveLength(20);
 
     await act(async () => {
       pendingStatistics.resolve(statistics);
@@ -156,13 +157,13 @@ describe('TransactionRecordsPage', () => {
       />,
     );
 
-    const statisticsError = await screen.findByText('Failed to load transaction records.');
+    const statisticsError = await screen.findByText('Failed to load points and ranking.');
     expect(statisticsError.closest('[role="status"]')?.classList.contains('transaction-records-overview')).toBe(true);
     expect(screen.getByRole('table', { name: 'Transaction records' })).toBeTruthy();
     expect(document.body.textContent).not.toContain('secret upstream statistics error');
     const failedSignal = getStatistics.mock.calls[0]![0].signal!;
 
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry statistics' }));
 
     await waitFor(() => expect(screen.getByText('16435.3161')).toBeTruthy());
     expect(failedSignal.aborted).toBe(true);
@@ -192,12 +193,28 @@ describe('TransactionRecordsPage', () => {
     expect(document.body.textContent).not.toContain('secret upstream rows error');
     const failedSignal = getPage.mock.calls[0]![0].signal!;
 
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry transaction records' }));
 
     expect(await screen.findByRole('table', { name: 'Transaction records' })).toBeTruthy();
     expect(failedSignal.aborted).toBe(true);
     expect(getPage).toHaveBeenCalledTimes(2);
     expect(getStatistics).toHaveBeenCalledOnce();
+  });
+
+  it('announces independent failures with distinguishable retry controls', async () => {
+    const client = clientWith(
+      vi.fn<TransactionRecordsClient['getStatistics']>().mockRejectedValue(new Error('statistics failed')),
+      vi.fn<TransactionRecordsClient['getPage']>().mockRejectedValue(new Error('records failed')),
+    );
+
+    render(
+      <TransactionRecordsPage chainId={56} walletAddress="0xabc" onConnectWallet={vi.fn()} client={client} />,
+    );
+
+    expect(await screen.findByText('Failed to load points and ranking.')).toBeTruthy();
+    expect(await screen.findByText('Failed to load transaction records.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Retry statistics' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Retry transaction records' })).toBeTruthy();
   });
 
   it('renders the empty page at the safe one-page boundary', async () => {

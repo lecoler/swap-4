@@ -131,6 +131,10 @@ describe('i18n', () => {
       expect(t('No transaction records', undefined, locale)).not.toBe('No transaction records');
       expect(t('Failed to load transaction records.', undefined, locale))
         .not.toBe('Failed to load transaction records.');
+      expect(t('Failed to load points and ranking.', undefined, locale))
+        .not.toBe('Failed to load points and ranking.');
+      expect(t('Retry statistics', undefined, locale)).not.toBe('Retry statistics');
+      expect(t('Retry transaction records', undefined, locale)).not.toBe('Retry transaction records');
       expect(t('Retry', undefined, locale)).not.toBe('Retry');
       expect(t('Transaction record pagination', undefined, locale)).not.toBe('Transaction record pagination');
       expect(t('Previous page', undefined, locale)).not.toBe('Previous page');
