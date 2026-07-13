@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-07-13.tudog-test.1",
+  "revision": "2026-07-13.internal-test.1",
   "updatedAt": "2026-07-13T00:00:00Z",
   "resources": {
     "tokenLists": {
@@ -17,9 +17,9 @@
     },
     "tokenRankings": {
       "56": {
-        "version": "2026-07-13.tudog-test.1",
-        "hash": "467d5edf3aa632d8353c1b7f0ae682f721e37e980fb7ec7f43c3bf84c2611572",
-        "url": "/data/token-ranking/56.467d5edf3aa632d8353c1b7f0ae682f721e37e980fb7ec7f43c3bf84c2611572.json"
+        "version": "2026-07-13.internal-test.1",
+        "hash": "6b80c63a8c45ea09bcb0a2f1466635b98038d1c2a98c184b4aeedfa11de020f7",
+        "url": "/data/token-ranking/56.6b80c63a8c45ea09bcb0a2f1466635b98038d1c2a98c184b4aeedfa11de020f7.json"
       },
       "-1": {
         "version": "2026-07-12.ranking-test.2",

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "chainId": 56,
-  "version": "2026-07-13.tudog-test.1",
+  "version": "2026-07-13.internal-test.1",
   "updatedAt": "2026-07-13T00:00:00Z",
   "items": [
     {
@@ -11,7 +11,7 @@
       "status": "launched",
       "description": "✅代币名称:QLM\r\n✅平台：Flap\r\n✅全网首个募集的50%资金注入拉盘池\r\n✅税点：3/3全部进入拉盘池\r\n✅公平公正公开透明\r\n✅募集资金分配比例\r\n50%进拉盘池\r\n30%进底池\r\n20%市场营销社区建设\r\n禁言备用群:1041887629\r\n项目交流群:1041572555",
       "visible": true,
-      "isInternal": false,
+      "isInternal": true,
       "telegramUrls": [
         "https://t.me/QLiM_Flap"
       ],
@@ -77,10 +77,10 @@
       "address": "0x296cfec7b3808283f0ba1521be1441bf2c051333",
       "logoUrl": "/data/token-icons/56/990b012d216a277c7ebd229b32ee00856816c4ae59338edec789de892aa5e642.png",
       "symbol": "FIST",
-      "status": "launched",
+      "status": "pending_launch",
       "description": "✊5400倍大拳头新标FIST机制✊\r\n✅机制模式✅：总量：10000枚\r\n🌟买、卖滑点各3%\r\n1%LP分红小拳头，1%进燃烧分红池\r\n1%进浮亏分红池\r\n🔥燃烧FIST分配：直推6%  间推3%\r\n16%黑洞销毁\r\n20%实时分红给已燃烧股东\r\n49%沉淀到燃烧池 每天给已燃烧股东分红\r\n6%进入浮亏分红池\r\n🏆燃烧分红2倍后（可复投）分红权重下降到10%永久分红\r\nQQ群:1103097472；1092486090\r\n上线时间：2025年6月25日20:19",
       "visible": true,
-      "isInternal": false,
+      "isInternal": true,
       "telegramUrls": [
         "https://t.me/PG_FIST_BSC"
       ],
@@ -199,10 +199,10 @@
       "address": "0xbe9142312e965c87e617de48aaf1c0475c809747",
       "logoUrl": "/data/token-icons/56/d92b50dc2df6e196a96e448ab3e84a51e528e6de290e3cedbcb79dc0e79f1649.png",
       "symbol": "UPEPE",
-      "status": "launched",
+      "status": "presale",
       "description": "UPEPE 真正躺赚体系｜持LP即庄家\r\n🐸 交易买卖1% 实时分红\r\n🐸 加减池子1% 实时分红\r\n🐸 链上转账1% 实时分红\r\n🐸 JPEPE协议入金5% 实时分红\r\n所有流水、所有收益、所有生态利润\r\n全部平分给共建LP，人人是项目股东\r\nUPEPE 不止是一个代币，\r\n更是一套去中心化联合坐庄财富系统！\r\n以通缩筑底、以分红锁人、以社区控盘，全员共建、全员躺赚，打造传承世袭再创全球生态金标\r\nQQ群：282435358",
       "visible": true,
-      "isInternal": false,
+      "isInternal": true,
       "twitterUrls": [
         "https://x.com/kurumifage?s=21"
       ],

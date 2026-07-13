@@ -5,8 +5,13 @@ import { extname, resolve } from 'node:path';
 const ENDPOINT = 'https://app.muskcloud.club/swap/getTuDog?chainId=56&lang=zh-cn';
 const ROOT = resolve(process.cwd(), 'public/testResources');
 const CHAIN_ID = 56;
-const VERSION = '2026-07-13.tudog-test.1';
+const VERSION = '2026-07-13.internal-test.1';
 const UPDATED_AT = '2026-07-13T00:00:00Z';
+const INTERNAL_SAMPLE_ADDRESSES = new Set([
+  '0x1df197d03967ed707e5aabc2c6cf0c0d62cb7777',
+  '0x296cfec7b3808283f0ba1521be1441bf2c051333',
+  '0xbe9142312e965c87e617de48aaf1c0475c809747',
+]);
 
 function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
@@ -91,7 +96,7 @@ async function main() {
       status: statusFromDogStatus(row.dogStatus),
       description,
       visible: true,
-      isInternal: false,
+      isInternal: INTERNAL_SAMPLE_ADDRESSES.has(row.tokenAddress.toLowerCase()),
       ...(twitterUrls.length ? { twitterUrls } : {}),
       ...(telegramUrls.length ? { telegramUrls } : {}),
       ...(qqGroups.length ? { qqGroups } : {}),
