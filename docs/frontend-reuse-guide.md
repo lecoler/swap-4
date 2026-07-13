@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-07-13
+更新时间：2026-07-14
 
 本文档用于记录当前项目已经沉淀的统一组件、hooks 和工具方法。新增页面、弹层或业务流程前，应先检查本文档，优先复用既有能力，避免在页面内重复实现相同交互、状态和交易流程。
 
@@ -56,6 +56,7 @@
 | 代币选择与注册表 | `TokenSelector`、`applyTokenPairSelection()`、`applySwapTokenPairSelection()`、`buildTokenRegistry()` | 通用上下币去重/反选复用 `applyTokenPairSelection()`；BSC Swap 的 RouteFi common anchor 约束只通过 `applySwapTokenPairSelection()` 叠加，不要写回通用 helper 或复制到页面分支 |
 | 静态 Banner/代币数据 | `src/shared/static-data/**`、`selectActiveBanners()`、`getDefaultStaticDataClient()`、shared `SwapBanner` | baseUrl、受控 URL、字节大小、fatal UTF-8、SHA-256、严格 schema 和相互隔离的 last-known-good 缓存必须复用统一客户端；EVM/Solana Banner 通过动态 `banner-runtime` 共用展示组件，代币列表通过各生态 adapter 在 Token Selector 打开后刷新，不在组件内直接 fetch/parse，也不把 endpoint 或缓存 key 导入 App 首屏 |
 | 代币榜单与 Swap 主栏 | `src/shared/token-ranking/**`、EVM/Solana `SwapPage` 的 `.swap-main-column`、`src/styles/components.css` | EVM 与 Solana 必须复用同一 `TokenRankingPanel` / `TokenRankingCard` 结构和 `.swap-main-column` 类名；Banner 与 Swap 只能在主栏内部纵向排列，外层 Grid 只管理“榜单 / 主栏”关系，不得恢复由榜单高度参与分配的独立 Banner/Swap 网格行；PC 与移动端榜单均保持三列，PC 摘要预览必须先把空白归一为单空格，再在固定 `32px` 内显示最多两行和右下角“...展开”，完整原文仍由详情弹窗展示；窄屏继续隐藏摘要与展开提示并使用短“详情”文案；只有 `isInternal === true` 才渲染左上角“内盘”角标，`false` 或缺失不得推断为外盘；状态角标继续位于榜单卡右上角，不复制第二套榜单实例；详情弹层统一复用 `TokenRankingDetailDialog` 的信息卡行，状态固定为弹层左上角角标，“待开盘”使用 `--tech-blue`、“预售中”使用 `--warn`；头像通过 `BaseDialog.leadingAction` 与可见币符标题、关闭按钮同排，可见标题固定 `16px/20px` 且最多两行、最大 `40px` 高度，对话框 `aria-label` 继续使用“币符 + 详情”；静态图标放在 `public/assets/icons/token-ranking-detail/` 且 48px 画布内的高不透明有效内容宽高不得小于 45px；合约仅复制，QQ 通过 `buildQQGroupLink()` 按设备生成客户端协议，X/Telegram/其他链接使用安全新窗口跳转，所有可跳转行都把外跳图标与复制按钮并列放在右侧 actions 区，正文不可包裹为链接；信息行分割线使用当前 line/text 混色的 `20%` 可见版本（计算 alpha 为 `0.2`），介绍框不显示标题；外跳图标统一使用 `open-external.svg` 的 `currentColor` mask，任何复制按钮都不得嵌套进链接 |
+| 积分与交易记录 | `src/shared/transaction-records/**`、`src/shared/pages/TransactionRecordsPage.tsx` | EVM 与 Solana 共用同一套旧接口 client、严格响应解析、格式化模型和页面状态机；`toTransactionRecordRows()` 返回按完整时间戳分组的行及已排序 `amounts`，同组按接口完整展开序列倒序，页面不得再次分组或改序。Shell 只传 `chainId`、当前钱包 `address` 与 `onConnectWallet`，不得在生态层复制 fetch、分页或展示逻辑。接口参数仍固定为 `type=all`、`pageSize=10`，分组不跨远端分页；账户、链和页码变化继续使用请求取消与 stale response guard，不新增持久缓存或页面轮询。 |
 
 ## 跨生态 Shared UI 模型
 
@@ -172,6 +173,7 @@
 | Shared Swap views | `src/shared/components/swap/**` | 链无关 Swap 面板、金额框、代币选择、管理代币、设置、交易详情、风险对比和 K 线展示；风险对比统一使用固定检测项行 + 多检测源结果列，EVM adapter 传入 GoPlus / Honeypot 来源，Solana adapter 传入固定 20 项检测清单；只接收 view model | EVM/BSC `SwapPage` adapter、Solana `SolanaSwapPage` adapter |
 | Shared tx views | `src/shared/components/TxToastView.tsx`、`src/shared/components/TradeHistoryDialogView.tsx`、`src/shared/tx/**` | 链无关交易通知和历史记录，支持 EVM hash 与 Solana signature | EVM `TxToast` / `TradeHistoryDialog` adapter、Solana `SolanaShell` |
 | Shared wallet/header views | `src/shared/components/AppHeaderView.tsx`、`WalletDialogView.tsx`、`WalletDetailsDialogView.tsx` | 链无关 Header、钱包选择、钱包详情字段集；`AppHeaderView.navRoutes` 可按生态隐藏 EVM-only 入口，例如 Solana 不展示流动性 | `EvmShell`、`SolanaShell` |
+| `TransactionRecordsPage` | `src/shared/transaction-records/TransactionRecordsPage.tsx`；稳定懒加载出口为 `src/shared/pages/TransactionRecordsPage.tsx` | 当前钱包累计积分、排名、按时间戳分组的交易记录、分页及未连接/加载/空/失败状态；直接消费 `toTransactionRecordRows()` 的有序 `amounts`，金额仅在项间换行且单项不可拆分；通过 props 注入生态上下文，不依赖 EVM/Solana SDK | `EvmShell`、`SolanaShell` 的 `/transactions` 路由 |
 | Shared token avatar | `src/shared/components/TokenAvatarView.tsx`、`src/shared/assets/asset-manifest.ts` | 链无关头像壳、全局默认代币头像 fallback 和链徽标叠加；Solana 常用代币头像同样引用 `public/assets/tokens/solana/` 本地静态资源 | EVM `TokenAvatar`、Solana `SolanaTokenAvatar` adapter、shared `TokenAmountField` |
 | Shared token select button | `src/shared/components/TokenSelectButtonView.tsx` | 链无关代币选择按钮外观，Swap 按钮头像统一使用 `sm` 尺寸，保持圆角、头像、链徽、箭头一致 | EVM `TokenSelectButton`、shared `TokenAmountField` |
 | `NetworkSelectionDialog` | `src/shared/components/NetworkSelectionDialog.tsx` | 链无关的全局网络选择展示组件，列表来自 `src/config/networks.ts`，移动端按底部全宽 sheet 展示，列表项不显示右侧箭头，由调用方适配选择后的生态/链行为 | `NetworkPendingShell`、EVM `NetworkDialog`；后续 Solana 内部切网继续复用 |

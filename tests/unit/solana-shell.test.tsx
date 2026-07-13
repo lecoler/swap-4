@@ -3,6 +3,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SolanaShell } from '../../src/ecosystems/solana/SolanaShell';
 import { getStoredSolanaWalletId } from '../../src/ecosystems/solana/domains/wallet-persistence';
 
+vi.mock('../../src/shared/pages/TransactionRecordsPage', () => ({
+  TransactionRecordsPage: (props: { chainId: number; walletAddress?: string; onConnectWallet: () => void }) => (
+    <section
+      role="region"
+      aria-label="records-props"
+      data-chain-id={props.chainId}
+      data-wallet-address={props.walletAddress ?? ''}
+    >
+      <button type="button" onClick={props.onConnectWallet}>open-record-wallet</button>
+    </section>
+  ),
+}));
+
 const publicKey = { toBase58: () => '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgZGH' };
 
 describe('SolanaShell', () => {
@@ -36,16 +49,28 @@ describe('SolanaShell', () => {
     expect(screen.getByRole('button', { name: '选择网络' })).toBeTruthy();
   });
 
-  it('navigates to the shared transaction records placeholder with Solana chain id', async () => {
+  it('passes disconnected and connected Solana wallet context to transaction records', async () => {
     render(<SolanaShell />);
 
     const link = screen.getByRole('link', { name: /Transaction records|交易记录/ });
     fireEvent.click(link);
 
-    const page = await screen.findByRole('region', { name: /Transaction records|交易记录/ });
+    const page = await screen.findByRole('region', { name: 'records-props' });
     expect(window.location.pathname).toBe('/transactions');
     expect(page.getAttribute('data-chain-id')).toBe('-1');
+    expect(page.getAttribute('data-wallet-address')).toBe('');
     expect(screen.queryByRole('link', { name: /Liquidity|流动性/ })).toBeNull();
+
+    fireEvent.click(within(page).getByRole('button', { name: 'open-record-wallet' }));
+    const walletDialog = await screen.findByRole('dialog', { name: /Connect Wallet|连接钱包/ });
+    fireEvent.click(within(walletDialog).getByRole('button', { name: /Phantom/ }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('region', { name: 'records-props' }).getAttribute('data-wallet-address'))
+        .toBe('7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgZGH');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'open-record-wallet' }));
+    expect(await screen.findByRole('dialog', { name: /Wallet details|钱包详情/ })).toBeTruthy();
   });
 
   it('connects an injected Solana wallet and opens parity wallet details', async () => {

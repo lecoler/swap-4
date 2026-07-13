@@ -403,7 +403,15 @@ export function SolanaShell(props: SolanaShellProps) {
         onLocaleChange={changeLocale}
       />
       {activeRoute.id === 'transactions' ? (
-        TransactionRecordsPage ? <TransactionRecordsPage chainId={SOLANA_CHAIN_ID} /> : <section class="route-loading">{t('Loading')}</section>
+        TransactionRecordsPage ? (
+          <TransactionRecordsPage
+            chainId={SOLANA_CHAIN_ID}
+            walletAddress={wallet?.address}
+            onConnectWallet={openWallet}
+          />
+        ) : (
+          <section class="route-loading">{t('Loading')}</section>
+        )
       ) : (
         <SolanaSwapPage
           walletAddress={wallet?.address}

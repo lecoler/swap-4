@@ -1,14 +1,15 @@
 # W Plans Index
 
-更新时间：2026-07-13
+更新时间：2026-07-14
 
 ## 当前计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-07-13-w-transaction-records-page.md` | 待执行 | 使用旧项目不变的积分/交易记录接口替换 `/transactions` 占位页；EVM/Solana 共用当前钱包数据层、响应式积分/排名概览、双行记录和分页。 |
+| `2026-07-14-transaction-record-timestamp-grouping.md` | 已执行完成 | 当前分页内相同完整时间戳已合并为单行，金额按接口完整展开序列倒序为 `−B、+B、−A、+A`，严格使用 `符号数量 币符` 并只在金额项之间换行；接口、`type=all` 和 `pageSize=10` 保持不变。`pnpm run check` 通过（190 个测试文件、1163 个测试，i18n 483 个 key），fresh records chunk 为 9.72KB min / 3.28KB gzip。Control Chrome + 临时 provider/API fixture 验收确认 PC `1440×900` 为单行 4 项、移动 `390×844` 在项间换成两行，均无页面横向溢出或控制台 warning/error；fixture 已清理，不记为真实接口数据。 |
+| `2026-07-13-w-transaction-records-page.md` | 已执行完成 | `/transactions` 已接入旧项目不变的积分/交易记录接口；EVM/Solana 共用当前钱包数据层、响应式积分/排名概览和分页，原始双行金额展示已由 2026-07-14 同时间戳分组计划替代。`pnpm run check` 通过（190 个测试文件、1159 个测试，i18n 483 个 key）；Control Chrome 实测 BSC 真实已连接、BSC/Solana 未连接 CTA、14 页分页、PC/移动端、浅色/深色和简繁语言。Solana 已连接、英文及加载/空/错误重试/stale 场景由专项自动化覆盖；当前 Chrome 控制面不支持 route interception。 |
 | `2026-07-12-w-static-json-data-frontend-integration.md` | 核心实施完成，待归档 | 统一 Manifest、严格数据层、EVM/Solana tokenLists、分链 tokenRankings、全局 Banner 和运行时接入均已落地；生产发布仍由部署方与后端完成。 |
-| `2026-07-12-w-token-ranking-navigation-and-records.md` | 已执行完成，待归档 | 榜单、导航图标、交易记录占位、详情弹窗、快捷购买和响应式体验均已实现；2026-07-13 的布局修订见计划末尾。 |
+| `2026-07-12-w-token-ranking-navigation-and-records.md` | 已执行完成，待归档 | 榜单、导航图标、交易记录入口、详情弹窗、快捷购买和响应式体验均已实现；原交易记录占位页已由 2026-07-13 真实接口页计划替代，榜单布局修订见计划末尾。 |
 | `2026-07-13-w-token-ranking-compact-three-column-layout.md` | 已执行完成 | PC 榜单约 780px 三列、Banner/Swap 组合右栏、移动端紧凑三列和同行双操作已实现并通过全量检查与 Chrome 验收。 |
 | `2026-07-13-w-token-ranking-summary-and-internal-badge.md` | 已执行完成 | PC 固定 32px 双行摘要、左上角内盘角标和多个内容寻址测试样本已实现，并通过全量检查与 PC/移动端 Chrome 验收。 |
 | `2026-07-13-w-token-ranking-expand-hint.md` | 已执行完成 | PC 摘要空白归一化和超链接色“...展开”已实现，移动端短详情按钮保持不变，并通过全量检查与 Chrome 验收。 |

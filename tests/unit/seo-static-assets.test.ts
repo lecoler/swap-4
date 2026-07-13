@@ -141,7 +141,9 @@ describe('domain-neutral SEO static assets', () => {
     expect(styles).toContain('.swap-main-column');
     expect(styles).toContain('repeat(3, minmax(0, 1fr))');
     expect(styles).toContain('.token-ranking-panel');
-    expect(styles).toContain('.transaction-records-placeholder');
+    expect(styles).toContain('.transaction-records-page');
+    expect(styles).toMatch(/\.transaction-records-overview\s*\{[^}]*grid-template-columns:\s*repeat\(2,/s);
+    expect(styles).toContain('.transaction-records-table-panel');
     expect(styles).toContain('.route-nav-icon-swap');
     expect(styles).toContain('.swap-tool-icon-ranking');
     expect(styles).toMatch(/\.swap-tool-icon-chart,\s*\.swap-tool-icon-ranking\s*\{[^}]*mask-size:\s*28px;/s);
