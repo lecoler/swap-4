@@ -100,6 +100,19 @@ describe('BaseDialog', () => {
     expect(screen.getByRole('button', { name: '关闭' })).toBeTruthy();
   });
 
+  it('can hide the visual title without removing the accessible dialog name', () => {
+    render(
+      <BaseDialog open title="代币详情" hideTitle onClose={vi.fn()}>
+        <button type="button">内容按钮</button>
+      </BaseDialog>,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: '代币详情' });
+    expect(dialog.querySelector('h2')).toBeNull();
+    expect(dialog.querySelector('.dialog-header-title-hidden')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '关闭' })).toBeTruthy();
+  });
+
   it('does not refocus the initial field on open-dialog rerenders', async () => {
     vi.useFakeTimers();
     const focusSpy = vi.spyOn(HTMLInputElement.prototype, 'focus');

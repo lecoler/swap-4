@@ -2004,6 +2004,11 @@ html[data-theme='dark'] .brand-title {
   margin-bottom: 12px;
 }
 
+.dialog-header-title-hidden {
+  justify-content: flex-end;
+  margin-bottom: 4px;
+}
+
 .dialog-header h2 {
   margin: 0;
   min-width: 0;

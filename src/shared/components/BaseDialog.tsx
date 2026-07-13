@@ -6,6 +6,7 @@ interface BaseDialogProps {
   open: boolean;
   title: string;
   ariaLabel?: string;
+  hideTitle?: boolean;
   panelClassName?: string;
   bodyClassName?: string;
   closeLabel?: string;
@@ -60,11 +61,13 @@ export function BaseDialog(props: BaseDialogProps) {
       onClick={closeFromBackdrop}
     >
       <div class={`dialog dialog-panel ${props.panelClassName ?? ''}`} onClick={(event) => event.stopPropagation()}>
-        <div class="dialog-header w-row-between">
-          <div class="dialog-title-group w-row">
-            {props.leadingAction}
-            <h2>{props.title}</h2>
-          </div>
+        <div class={`dialog-header w-row-between ${props.hideTitle ? 'dialog-header-title-hidden' : ''}`}>
+          {props.hideTitle ? null : (
+            <div class="dialog-title-group w-row">
+              {props.leadingAction}
+              <h2>{props.title}</h2>
+            </div>
+          )}
           <div class="dialog-header-actions w-row">
             {props.headerActions}
             {props.closeDisabled ? null : (
