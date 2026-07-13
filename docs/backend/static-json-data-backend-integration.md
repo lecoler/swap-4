@@ -305,6 +305,7 @@ Solana mint 必须是 Base58 字符串，解码后恰好为 32 bytes，并按原
 - `otherUrls` 只校验 HTTPS，不限制具体域名，但禁止用户名密码、`javascript:`、`data:` 和协议相对地址。
 - 每个可选数组最多 10 项；数组内 trim 后不得有空字符串或重复值。
 - QQ 群号必须使用 JSON string，不能使用 JSON number，避免长群号在不同语言中发生精度或格式变化。
+- 前端会基于 `qqGroups` 的十进制字符串生成桌面 `tencent://` 或移动 `mqqapi://` 客户端协议；后端不得预编码 Hex，也不需要新增 QQ 跳转 URL 字段。
 - 没有对应内容时建议省略可选字段，不要传 `null`。
 - `isInternal` 省略表示未提供该属性，不等同于明确的 `false`。
 

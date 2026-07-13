@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 
 function readPngHeader(path: string) {
@@ -9,6 +10,67 @@ function readPngHeader(path: string) {
     height: png.readUInt32BE(20),
     colorType: png[25],
   };
+}
+
+function paethPredictor(left: number, above: number, upperLeft: number): number {
+  const prediction = left + above - upperLeft;
+  const leftDistance = Math.abs(prediction - left);
+  const aboveDistance = Math.abs(prediction - above);
+  const upperLeftDistance = Math.abs(prediction - upperLeft);
+  if (leftDistance <= aboveDistance && leftDistance <= upperLeftDistance) return left;
+  if (aboveDistance <= upperLeftDistance) return above;
+  return upperLeft;
+}
+
+function readPngAlphaBounds(path: string, threshold = 240) {
+  const png = readFileSync(path);
+  const width = png.readUInt32BE(16);
+  const height = png.readUInt32BE(20);
+  const idatChunks: Buffer[] = [];
+  let offset = 8;
+  while (offset < png.length) {
+    const length = png.readUInt32BE(offset);
+    const type = png.toString('ascii', offset + 4, offset + 8);
+    if (type === 'IDAT') idatChunks.push(png.subarray(offset + 8, offset + 8 + length));
+    offset += length + 12;
+    if (type === 'IEND') break;
+  }
+
+  const source = inflateSync(Buffer.concat(idatChunks));
+  const stride = width * 4;
+  const pixels = Buffer.alloc(stride * height);
+  let sourceOffset = 0;
+  for (let y = 0; y < height; y += 1) {
+    const filter = source[sourceOffset];
+    sourceOffset += 1;
+    for (let x = 0; x < stride; x += 1) {
+      const left = x >= 4 ? pixels[y * stride + x - 4] : 0;
+      const above = y > 0 ? pixels[(y - 1) * stride + x] : 0;
+      const upperLeft = x >= 4 && y > 0 ? pixels[(y - 1) * stride + x - 4] : 0;
+      let predictor = 0;
+      if (filter === 1) predictor = left;
+      if (filter === 2) predictor = above;
+      if (filter === 3) predictor = Math.floor((left + above) / 2);
+      if (filter === 4) predictor = paethPredictor(left, above, upperLeft);
+      pixels[y * stride + x] = (source[sourceOffset] + predictor) & 0xff;
+      sourceOffset += 1;
+    }
+  }
+
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (pixels[y * stride + x * 4 + 3] < threshold) continue;
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
+  }
+  return { width: maxX - minX + 1, height: maxY - minY + 1 };
 }
 
 describe('domain-neutral SEO static assets', () => {
@@ -48,6 +110,8 @@ describe('domain-neutral SEO static assets', () => {
       const path = resolve(process.cwd(), 'public/assets/icons/token-ranking-detail', icon);
       expect(existsSync(path), `${icon} should exist`).toBe(true);
       expect(readPngHeader(path)).toEqual({ width: 48, height: 48, colorType: 6 });
+      expect(readPngAlphaBounds(path).width, `${icon} visible width`).toBeGreaterThanOrEqual(45);
+      expect(readPngAlphaBounds(path).height, `${icon} visible height`).toBeGreaterThanOrEqual(45);
     }
   });
 

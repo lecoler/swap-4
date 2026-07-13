@@ -3,6 +3,7 @@ import { BaseDialog } from '../components/BaseDialog';
 import { CopyIconButton } from '../components/CopyIconButton';
 import { t } from '../i18n';
 import type { ActiveStaticTokenRankingItem } from '../static-data';
+import { buildQQGroupLink } from './qq-group-link';
 
 interface TokenRankingDetailDialogProps {
   item?: ActiveStaticTokenRankingItem;
@@ -25,6 +26,7 @@ interface DetailInfoRowProps {
   value: string;
   copyLabel: string;
   href?: string;
+  openInNewTab?: boolean;
 }
 
 function DetailInfoContent(props: { label: string; value: string; external?: boolean }) {
@@ -46,8 +48,8 @@ function DetailInfoRow(props: DetailInfoRowProps) {
       <a
         class="token-ranking-detail-info-content"
         href={props.href}
-        target="_blank"
-        rel="noopener noreferrer"
+        target={props.openInNewTab === false ? undefined : '_blank'}
+        rel={props.openInNewTab === false ? undefined : 'noopener noreferrer'}
         aria-label={t('Open {{label}}', { label: props.label })}
       >
         <DetailInfoContent label={props.label} value={props.value} external />
@@ -124,6 +126,8 @@ export function TokenRankingDetailDialog(props: TokenRankingDetailDialogProps) {
                   kind="qq"
                   label={label}
                   value={group}
+                  href={buildQQGroupLink(group)}
+                  openInNewTab={false}
                   copyLabel={t('Copy QQ group {{group}}', { group })}
                   key={`qq-${group}`}
                 />

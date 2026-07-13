@@ -50,3 +50,24 @@
 2. 在已打开的 Chrome 页面验证五类图标视觉大小、桌面 QQ 协议 href、复制按钮和 HTTPS 外链行为。
 3. 更新现有详情弹层设计、复用约束、项目状态和已完成计划，移除“QQ 只能复制”的过期描述。
 4. 检查 `git diff`，只暂存本次相关文件并提交。
+
+## 执行结果
+
+### 实现
+
+- 新增 `qq-group-link.ts`，移动端生成 `mqqapi://card/show_pslcard`，桌面端生成带完整大写双位 Hex payload 的 `tencent://groupwpa/`。
+- QQ 信息行复用原有中间链接区和右侧复制按钮；自定义协议不设置 `_blank` / `rel`，X、Telegram、其他 HTTPS 链接继续安全新窗口打开。
+- X、Telegram、其他链接 PNG 只做透明边界裁切和高质量重采样，品牌图形与色彩不变；五张图片保持 48×48 RGBA，高不透明有效内容宽高均不小于 45px。
+
+### TDD 与自动化验证
+
+- `qq-group-link.test.ts` 先因模块不存在失败，随后 3 个协议构造/端侧分流测试通过。
+- `token-ranking-panel.test.tsx` 先因 QQ 行没有可访问链接失败，随后断言桌面协议 href 且无 `_blank` 通过。
+- `seo-static-assets.test.ts` 先准确报告 `x.png visible width: 35`，资源归一后五类图标尺寸测试通过。
+- 首次 `pnpm run check` 在两个无关 AppShell 异步加载用例上超时；两文件独立复跑 17/17 通过，随后完整复跑通过：187 个测试文件、1047 个测试、469 个 i18n required keys、TypeScript、Vite build、生产日志与首屏运行时边界均成功。
+
+### Control Chrome 验收
+
+- 用户已打开的 `http://127.0.0.1:3000/` 页面中，X、Telegram、QQ 与合约图标自然尺寸均为 48×48，当前缩放下渲染尺寸均约 23.55×23.55，视觉直径一致。
+- 小狗人生详情中的 X/Telegram 仍为 `_blank` + `noopener noreferrer`；QQ href 为桌面 `tencent://groupwpa/`，没有 `target` / `rel`，不会产生空白标签页。
+- 页面控制台 error 为 0；未点击 QQ 协议，避免实际唤起用户本机客户端。

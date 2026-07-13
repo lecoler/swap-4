@@ -96,14 +96,16 @@ describe('TokenRankingPanel', () => {
     expect(infoCard).toBeTruthy();
     expect(infoCard.querySelectorAll('.token-ranking-detail-info-row')).toHaveLength(5);
     expect(infoCard.querySelector('[data-kind="contract"] a')).toBeNull();
-    expect(infoCard.querySelector('[data-kind="qq"] a')).toBeNull();
     expect(within(infoCard).getAllByRole('button')).toHaveLength(5);
 
     const xLink = within(infoCard).getByRole('link', { name: /Open Twitter \/ X|打开 Twitter \/ X/ });
     const telegramLink = within(infoCard).getByRole('link', { name: /Open Telegram|打开 Telegram/ });
+    const qqLink = within(infoCard).getByRole('link', { name: /Open QQ group|打开 QQ群/ });
     const otherLink = within(infoCard).getByRole('link', { name: /Open Other link|打开 其他链接/ });
     expect(xLink.getAttribute('rel')).toBe('noopener noreferrer');
     expect(telegramLink.getAttribute('target')).toBe('_blank');
+    expect(qqLink.getAttribute('href')).toMatch(/^tencent:\/\/groupwpa\/\?subcmd=all&param=/);
+    expect(qqLink.getAttribute('target')).toBeNull();
     expect(otherLink.getAttribute('href')).toBe(item.otherUrls?.[0]);
     expect(within(dialog).getByText('1041887629')).toBeTruthy();
     expect(

@@ -189,3 +189,9 @@ Run: `git add docs && git commit -m "docs: record ranking detail dialog delivery
 - 合约复制按钮点击后 `data-copied=true` 且出现“已复制”反馈；X 与 Telegram 行均为 `target="_blank"`、`rel="noopener noreferrer"`，合约与 QQ 没有错误包装为链接。
 - 移动端 `390 × 844`：底部弹层宽 `375px`、信息框宽 `341px`，正文区域可纵向滚动，页面与弹层横向溢出均为 `0`；关闭后页面 `dialog` 数量恢复为 `0`。
 - 验收后已恢复默认视口并关闭详情弹层；最近 100 条控制台日志 error 为 `0`，保留用户原有 MuskSwap 标签页。
+
+### 2026-07-13 图标与 QQ 跳转后续修订
+
+- X、Telegram、其他链接图标已统一透明内边距；静态测试除 48×48 RGBA 外，继续约束高不透明有效内容宽高不小于 45px。
+- QQ 行不再是“仅复制”：前端依据 user agent 选择移动 `mqqapi://` 或桌面 `tencent://`，桌面 payload 使用包含群号的 JSON 文本完整大写 Hex 编码；自定义协议不使用 `_blank`，右侧复制按钮保持不变。
+- 具体实现、TDD 红绿证据和 Chrome 验收见 `docs/plans/2026-07-13-token-ranking-detail-icon-and-qq-link.md`。
