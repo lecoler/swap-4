@@ -87,7 +87,11 @@ describe('transaction records responsive styles', () => {
     expect(list).toMatch(/gap:/);
     expect(list).toMatch(/list-style:\s*none/);
     expect(list).toMatch(/margin:\s*0/);
+    expect(list).toMatch(/max-width:\s*100%/);
+    expect(list).toMatch(/overflow-x:\s*auto/);
+    expect(list).toMatch(/overscroll-behavior-inline:\s*contain/);
     expect(list).toMatch(/padding:\s*0/);
+    expect(item).toMatch(/flex:\s*0 0 auto/);
     expect(item).not.toMatch(/overflow:\s*hidden|text-overflow:\s*ellipsis/);
     expect(amount).toMatch(/display:\s*inline-block/);
     expect(amount).toMatch(/white-space:\s*nowrap/);

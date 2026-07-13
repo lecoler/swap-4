@@ -2068,10 +2068,15 @@ html[data-theme='dark'] .brand-title {
   gap: 8px 18px;
   list-style: none;
   margin: 0;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
   padding: 0;
 }
 
 .transaction-records-amount-item {
+  flex: 0 0 auto;
   min-width: 0;
 }
 

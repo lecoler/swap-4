@@ -123,9 +123,10 @@ export function toTransactionRecordRows(
       amount: record.outQuantity,
       direction: 'in',
     };
-    row.amounts.unshift(sent, received);
+    row.amounts.push(received, sent);
   });
 
+  rowsByTimestamp.forEach((row) => row.amounts.reverse());
   return [...rowsByTimestamp.values()];
 }
 

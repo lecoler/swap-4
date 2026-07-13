@@ -63,6 +63,33 @@ describe('transaction records model', () => {
     expect(new Set(amountIds).size).toBe(amountIds.length);
   });
 
+  it('preserves reverse expansion order and unique ids for thousands of amounts in one timestamp', () => {
+    const recordCount = 3_000;
+    const records = Array.from({ length: recordCount }, (_, index) => ({
+      hash: '0xshared',
+      time: '2026-07-13 12:00:00',
+      outSymbol: `OUT${index}`,
+      outQuantity: String(index),
+      inSymbol: `IN${index}`,
+      inQuantity: String(index),
+    })) satisfies RemoteTransactionRecord[];
+
+    const [row] = toTransactionRecordRows(records);
+    const amounts = row?.amounts ?? [];
+    expect(amounts).toHaveLength(recordCount * 2);
+    expect(amounts[0]).toMatchObject({ id: '0xshared:2999:out', symbol: 'IN2999', direction: 'out' });
+    expect(amounts[1]).toMatchObject({ id: '0xshared:2999:in', symbol: 'OUT2999', direction: 'in' });
+    expect(amounts[3_000]).toMatchObject({ id: '0xshared:1499:out', symbol: 'IN1499', direction: 'out' });
+    expect(amounts[amounts.length - 1]).toMatchObject({
+      id: '0xshared:0:in',
+      symbol: 'OUT0',
+      direction: 'in',
+    });
+
+    const amountIds = amounts.map((amount) => amount.id);
+    expect(new Set(amountIds).size).toBe(recordCount * 2);
+  });
+
   it.each([
     [154000, '154K'],
     [1500000, '1.5M'],
