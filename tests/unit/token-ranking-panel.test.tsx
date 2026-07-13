@@ -92,7 +92,7 @@ describe('TokenRankingPanel', () => {
     expect(tokenCopy.children[0].textContent).toBe('USDT');
     expect(tokenCopy.children[1].classList.contains('token-ranking-status')).toBe(true);
 
-    const infoCard = dialog.querySelector('.token-ranking-detail-info-card')!;
+    const infoCard = dialog.querySelector<HTMLElement>('.token-ranking-detail-info-card')!;
     expect(infoCard).toBeTruthy();
     expect(infoCard.querySelectorAll('.token-ranking-detail-info-row')).toHaveLength(5);
     expect(infoCard.querySelector('[data-kind="contract"] a')).toBeNull();
