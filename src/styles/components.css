@@ -1630,8 +1630,7 @@ html[data-theme='dark'] .brand-title {
   outline: 0;
 }
 
-.token-ranking-panel,
-.transaction-records-placeholder {
+.token-ranking-panel {
   background: color-mix(in srgb, var(--panel) 94%, transparent);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -1653,8 +1652,7 @@ html[data-theme='dark'] .brand-title {
   margin-bottom: 14px;
 }
 
-.token-ranking-header h2,
-.transaction-records-placeholder h1 {
+.token-ranking-header h2 {
   font-size: 22px;
   margin: 0;
 }
@@ -1958,15 +1956,214 @@ html[data-theme='dark'] .brand-title {
   overflow-wrap: anywhere;
 }
 
-.transaction-records-placeholder {
+.transaction-records-page {
+  color: var(--text);
   margin: 0 auto;
-  max-width: 720px;
-  min-height: 320px;
-  padding: 24px;
+  max-width: 1120px;
+  padding: 0 0 32px;
+  width: 100%;
 }
 
-.transaction-records-placeholder p {
+.transaction-records-overview,
+.transaction-records-table-panel,
+.transaction-records-connect-state {
+  --w-radius: 14px;
+  --w-shadow: var(--shadow);
+}
+
+.transaction-records-overview {
+  --w-pad: 22px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.transaction-records-metric {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.transaction-records-metric + .transaction-records-metric {
+  border-left: 1px solid var(--line);
+  padding-left: 28px;
+}
+
+.transaction-records-metric dt,
+.transaction-records-metric > span:first-child {
   color: var(--muted);
+  font-size: 13px;
+  font-weight: 720;
+}
+
+.transaction-records-metric dd {
+  color: var(--accent-strong);
+  font-size: clamp(22px, 3vw, 30px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 780;
+  line-height: 1.15;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.transaction-records-tip {
+  color: var(--danger);
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 10px 8px 14px;
+}
+
+.transaction-records-table-panel {
+  --w-pad: 0;
+  overflow: hidden;
+}
+
+.transaction-records-table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+}
+
+.transaction-records-table th:first-child,
+.transaction-records-table td:first-child {
+  width: 44%;
+}
+
+.transaction-records-table th,
+.transaction-records-table td {
+  padding: 14px 22px;
+  text-align: left;
+}
+
+.transaction-records-table th {
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.transaction-records-table tbody tr {
+  border-top: 1px solid var(--line);
+}
+
+.transaction-records-table td {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.transaction-records-amount {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.transaction-records-amount-in {
+  color: var(--success);
+  font-weight: 720;
+}
+
+.transaction-records-amount-out {
+  color: var(--danger);
+  font-weight: 720;
+}
+
+.transaction-records-pagination,
+.transaction-records-state,
+.transaction-records-connect-state {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+}
+
+.transaction-records-pagination {
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  gap: 12px;
+  padding: 12px;
+}
+
+.transaction-records-pagination .app-button {
+  font-size: 20px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0;
+}
+
+.transaction-records-state {
+  color: var(--muted);
+  flex-direction: column;
+  gap: 10px;
+  min-height: 120px;
+  padding: 18px;
+  text-align: center;
+}
+
+.transaction-records-state p,
+.transaction-records-connect-state p {
+  margin: 0;
+}
+
+.transaction-records-error {
+  color: var(--danger);
+}
+
+.transaction-records-overview.transaction-records-state {
+  min-height: 116px;
+}
+
+.transaction-records-empty-row td {
+  padding: 0;
+}
+
+.transaction-records-connect-state {
+  flex-direction: column;
+  gap: 16px;
+  min-height: 320px;
+  padding: 24px;
+  text-align: center;
+}
+
+.transaction-records-connect-state .app-button,
+.transaction-records-state .app-button {
+  min-height: 44px;
+}
+
+.transaction-records-table-skeleton {
+  display: grid;
+}
+
+.transaction-records-skeleton-row {
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 22px;
+  grid-template-columns: 44% minmax(0, 1fr);
+  padding: 18px 22px;
+}
+
+.transaction-records-skeleton-row:first-child {
+  border-top: 0;
+}
+
+.transaction-records-metric-skeleton,
+.transaction-records-skeleton-row span {
+  animation: tokenRankingPulse 1.4s ease-in-out infinite;
+  background: linear-gradient(100deg, var(--control-bg), var(--panel-hover), var(--control-bg));
+  background-size: 220% 100%;
+  border-radius: 6px;
+  display: block;
+}
+
+.transaction-records-metric-skeleton {
+  height: 30px;
+  max-width: 180px;
+}
+
+.transaction-records-skeleton-row span {
+  height: 14px;
+  width: 72%;
 }
 
 .dialog-backdrop {
@@ -2524,6 +2721,29 @@ html[data-theme='dark'] .brand-title {
     display: inline;
   }
 
+  .transaction-records-overview {
+    --w-pad: 16px;
+    grid-template-columns: 1fr;
+  }
+
+  .transaction-records-metric + .transaction-records-metric {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    margin-top: 16px;
+    padding-left: 0;
+    padding-top: 16px;
+  }
+
+  .transaction-records-table th,
+  .transaction-records-table td {
+    padding: 12px 14px;
+  }
+
+  .transaction-records-skeleton-row {
+    gap: 14px;
+    padding: 16px 14px;
+  }
+
   .swap-layout {
     grid-template-columns: 1fr;
   }
@@ -2573,6 +2793,26 @@ html[data-theme='dark'] .brand-title {
     flex-basis: 96px;
     max-width: 96px;
     width: 96px;
+  }
+
+  .transaction-records-page {
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+  }
+
+  .transaction-records-table th,
+  .transaction-records-table td {
+    font-size: 11px;
+    padding: 11px 12px;
+  }
+
+  .transaction-records-pagination {
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .transaction-records-skeleton-row {
+    gap: 12px;
+    padding: 15px 12px;
   }
 
   .swap-banner-skeleton-copy {

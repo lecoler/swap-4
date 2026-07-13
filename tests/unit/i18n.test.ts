@@ -113,4 +113,29 @@ describe('i18n', () => {
       expect(t('This V3 pool has not been created yet.', undefined, locale)).not.toBe('This V3 pool has not been created yet.');
     }
   });
+
+  it('translates the transaction records experience in both chinese locales', async () => {
+    await loadLocaleMessages('zh-CN', 'app');
+    await loadLocaleMessages('zh-TW', 'app');
+
+    for (const locale of ['zh-CN', 'zh-TW'] as const) {
+      expect(t('Accumulated points', undefined, locale)).not.toBe('Accumulated points');
+      expect(t('Current ranking', undefined, locale)).not.toBe('Current ranking');
+      expect(t('Loading statistics', undefined, locale)).not.toBe('Loading statistics');
+      expect(t("The system updates the previous day's points data at 1:30 AM Beijing Time.", undefined, locale))
+        .not.toBe("The system updates the previous day's points data at 1:30 AM Beijing Time.");
+      expect(t('Date Time', undefined, locale)).not.toBe('Date Time');
+      expect(t('Amount', undefined, locale)).not.toBe('Amount');
+      expect(t('Connect your wallet to view points and transaction records.', undefined, locale))
+        .not.toBe('Connect your wallet to view points and transaction records.');
+      expect(t('No transaction records', undefined, locale)).not.toBe('No transaction records');
+      expect(t('Failed to load transaction records.', undefined, locale))
+        .not.toBe('Failed to load transaction records.');
+      expect(t('Retry', undefined, locale)).not.toBe('Retry');
+      expect(t('Transaction record pagination', undefined, locale)).not.toBe('Transaction record pagination');
+      expect(t('Previous page', undefined, locale)).not.toBe('Previous page');
+      expect(t('Next page', undefined, locale)).not.toBe('Next page');
+      expect(t('Page {{page}} of {{maxPage}}', { page: 1, maxPage: 2 }, locale)).toMatch(/1.*2/);
+    }
+  });
 });

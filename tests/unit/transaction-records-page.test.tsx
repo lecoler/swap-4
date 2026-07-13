@@ -112,7 +112,7 @@ describe('TransactionRecordsPage', () => {
       page: 1,
       signal: expect.any(AbortSignal),
     });
-    expect(screen.getByRole('status', { name: 'Loading transaction statistics' })).toBeTruthy();
+    expect(screen.getByRole('status', { name: 'Loading statistics' })).toBeTruthy();
     expect(screen.getByRole('status', { name: 'Loading transaction records' })).toBeTruthy();
 
     await act(async () => {
@@ -123,6 +123,10 @@ describe('TransactionRecordsPage', () => {
 
     expect(screen.getByText('16435.3161')).toBeTruthy();
     expect(screen.getByText('149723')).toBeTruthy();
+    const overview = document.querySelector('.transaction-records-overview');
+    expect(overview?.tagName).toBe('DL');
+    expect(within(overview as HTMLElement).getByText('Accumulated points')).toBeTruthy();
+    expect(within(overview as HTMLElement).getByText('Current ranking')).toBeTruthy();
     const table = screen.getByRole('table', { name: 'Transaction records' });
     expect(within(table).getByRole('columnheader', { name: 'Date Time' })).toBeTruthy();
     expect(within(table).getByRole('columnheader', { name: 'Amount' })).toBeTruthy();
@@ -131,7 +135,9 @@ describe('TransactionRecordsPage', () => {
     const sent = within(table).getByText('− 0.01 WBNB');
     expect(received.classList.contains('transaction-records-amount-in')).toBe(true);
     expect(sent.classList.contains('transaction-records-amount-out')).toBe(true);
-    expect(screen.getByText("The system updates the previous day's points data at 1:30 AM Beijing Time.")).toBeTruthy();
+    const tip = screen.getByText("The system updates the previous day's points data at 1:30 AM Beijing Time.");
+    expect(tip.classList.contains('transaction-records-tip')).toBe(true);
+    expect(tip.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('keeps the records when statistics fail and retries only statistics without exposing the service error', async () => {
@@ -150,12 +156,13 @@ describe('TransactionRecordsPage', () => {
       />,
     );
 
-    expect(await screen.findByRole('status', { name: 'Transaction statistics error' })).toBeTruthy();
+    const statisticsError = await screen.findByText('Failed to load transaction records.');
+    expect(statisticsError.closest('[role="status"]')?.classList.contains('transaction-records-overview')).toBe(true);
     expect(screen.getByRole('table', { name: 'Transaction records' })).toBeTruthy();
     expect(document.body.textContent).not.toContain('secret upstream statistics error');
     const failedSignal = getStatistics.mock.calls[0]![0].signal!;
 
-    fireEvent.click(screen.getByRole('button', { name: 'Retry transaction statistics' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
     await waitFor(() => expect(screen.getByText('16435.3161')).toBeTruthy());
     expect(failedSignal.aborted).toBe(true);
@@ -179,12 +186,13 @@ describe('TransactionRecordsPage', () => {
       />,
     );
 
-    expect(await screen.findByRole('status', { name: 'Transaction records error' })).toBeTruthy();
+    const recordsError = await screen.findByText('Failed to load transaction records.');
+    expect(recordsError.closest('[role="status"]')?.classList.contains('transaction-records-error')).toBe(true);
     expect(screen.getByText('16435.3161')).toBeTruthy();
     expect(document.body.textContent).not.toContain('secret upstream rows error');
     const failedSignal = getPage.mock.calls[0]![0].signal!;
 
-    fireEvent.click(screen.getByRole('button', { name: 'Retry transaction records' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
     expect(await screen.findByRole('table', { name: 'Transaction records' })).toBeTruthy();
     expect(failedSignal.aborted).toBe(true);
@@ -202,7 +210,8 @@ describe('TransactionRecordsPage', () => {
       <TransactionRecordsPage chainId={56} walletAddress="0xabc" onConnectWallet={vi.fn()} client={client} />,
     );
 
-    const emptyState = await screen.findByRole('status', { name: 'Empty transaction records' });
+    const emptyCopy = await screen.findByText('No transaction records');
+    const emptyState = emptyCopy.closest('[role="status"]') as HTMLElement;
     expect(emptyState).toHaveProperty('textContent', 'No transaction records');
     const table = screen.getByRole('table', { name: 'Transaction records' });
     expect(within(table).getByRole('columnheader', { name: 'Date Time' })).toBeTruthy();
@@ -211,7 +220,7 @@ describe('TransactionRecordsPage', () => {
     const emptyCell = within(table).getByRole('cell') as HTMLTableCellElement;
     expect(emptyCell.colSpan).toBe(2);
     expect(emptyCell.contains(emptyState)).toBe(true);
-    expect(screen.getByRole('navigation', { name: 'Transaction records pagination' })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Transaction record pagination' })).toBeTruthy();
     expect(screen.getByText('Page 1 of 1')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Previous page' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'Next page' }) as HTMLButtonElement).disabled).toBe(true);
@@ -301,7 +310,7 @@ describe('TransactionRecordsPage', () => {
     expect(oldPageSignal.aborted).toBe(true);
     expect(getStatistics.mock.calls[1]![0]).toMatchObject({ chainId: 1, address: '0xnew' });
     expect(getPage.mock.calls[1]![0]).toMatchObject({ chainId: 1, address: '0xnew', page: 1 });
-    expect(screen.getByRole('status', { name: 'Loading transaction statistics' })).toBeTruthy();
+    expect(screen.getByRole('status', { name: 'Loading statistics' })).toBeTruthy();
     expect(screen.getByRole('status', { name: 'Loading transaction records' })).toBeTruthy();
 
     await act(async () => {

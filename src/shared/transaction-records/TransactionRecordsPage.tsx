@@ -43,26 +43,24 @@ function StatisticsPanel(props: {
 }) {
   if (props.loading) {
     return (
-      <div
-        class="transaction-records-statistics-skeleton"
-        role="status"
-        aria-label={t('Loading transaction statistics')}
-      >
-        <span />
-        <span />
+      <div class="transaction-records-overview w-panel" role="status" aria-label={t('Loading statistics')}>
+        <div class="transaction-records-metric">
+          <span>{t('Accumulated points')}</span>
+          <span class="transaction-records-metric-skeleton" aria-hidden="true" />
+        </div>
+        <div class="transaction-records-metric">
+          <span>{t('Current ranking')}</span>
+          <span class="transaction-records-metric-skeleton" aria-hidden="true" />
+        </div>
       </div>
     );
   }
 
   if (props.error) {
     return (
-      <div
-        class="transaction-records-state transaction-records-error"
-        role="status"
-        aria-label={t('Transaction statistics error')}
-      >
-        <p>{t('Unable to load points and rank.')}</p>
-        <Button ariaLabel={t('Retry transaction statistics')} onClick={props.onRetry}>
+      <div class="transaction-records-overview transaction-records-state transaction-records-error w-panel" role="status">
+        <p>{t('Failed to load transaction records.')}</p>
+        <Button size="sm" onClick={props.onRetry}>
           {t('Retry')}
         </Button>
       </div>
@@ -70,13 +68,13 @@ function StatisticsPanel(props: {
   }
 
   return (
-    <dl class="transaction-records-statistics" aria-label={t('Transaction statistics')}>
-      <div>
-        <dt>{t('Points')}</dt>
+    <dl class="transaction-records-overview w-panel">
+      <div class="transaction-records-metric">
+        <dt>{t('Accumulated points')}</dt>
         <dd>{formatRecordPoints(props.statistics?.quantity ?? '')}</dd>
       </div>
-      <div>
-        <dt>{t('Rank')}</dt>
+      <div class="transaction-records-metric">
+        <dt>{t('Current ranking')}</dt>
         <dd>{formatRecordRank(props.statistics?.rank ?? '')}</dd>
       </div>
     </dl>
@@ -96,25 +94,24 @@ function RecordsPanel(props: {
   const rows = toTransactionRecordRows(props.result?.rows ?? []);
 
   return (
-    <div class="transaction-records-list">
+    <div class="transaction-records-table-panel w-panel">
       {props.loading ? (
         <div
           class="transaction-records-table-skeleton"
           role="status"
           aria-label={t('Loading transaction records')}
         >
-          <span />
-          <span />
-          <span />
+          {Array.from({ length: 3 }, (_, index) => (
+            <div class="transaction-records-skeleton-row" aria-hidden="true" key={index}>
+              <span />
+              <span />
+            </div>
+          ))}
         </div>
       ) : props.error ? (
-        <div
-          class="transaction-records-state transaction-records-error"
-          role="status"
-          aria-label={t('Transaction records error')}
-        >
-          <p>{t('Unable to load transaction records.')}</p>
-          <Button ariaLabel={t('Retry transaction records')} onClick={props.onRetry}>
+        <div class="transaction-records-state transaction-records-error" role="status">
+          <p>{t('Failed to load transaction records.')}</p>
+          <Button size="sm" onClick={props.onRetry}>
             {t('Retry')}
           </Button>
         </div>
@@ -133,7 +130,6 @@ function RecordsPanel(props: {
                   <div
                     class="transaction-records-state"
                     role="status"
-                    aria-label={t('Empty transaction records')}
                   >
                     {t('No transaction records')}
                   </div>
@@ -156,21 +152,25 @@ function RecordsPanel(props: {
         </table>
       )}
 
-      <nav class="transaction-records-pagination" aria-label={t('Transaction records pagination')}>
+      <nav class="transaction-records-pagination" aria-label={t('Transaction record pagination')}>
         <Button
+          size="sm"
+          variant="ghost"
           ariaLabel={t('Previous page')}
           disabled={props.loading || props.page <= 1}
           onClick={props.onPreviousPage}
         >
-          {t('Previous')}
+          ‹
         </Button>
-        <span>{t('Page {{page}} of {{total}}', { page: props.page, total: maxPage })}</span>
+        <span>{t('Page {{page}} of {{maxPage}}', { page: props.page, maxPage })}</span>
         <Button
+          size="sm"
+          variant="ghost"
           ariaLabel={t('Next page')}
           disabled={props.loading || props.page >= maxPage}
           onClick={props.onNextPage}
         >
-          {t('Next')}
+          ›
         </Button>
       </nav>
     </div>
@@ -269,6 +269,9 @@ function ConnectedTransactionRecordsPage(props: ConnectedTransactionRecordsPageP
           setStatisticsRetry((current) => current + 1);
         }}
       />
+      <p class="transaction-records-tip">
+        {t("The system updates the previous day's points data at 1:30 AM Beijing Time.")}
+      </p>
       <RecordsPanel
         result={pageResult}
         page={page}
@@ -281,9 +284,6 @@ function ConnectedTransactionRecordsPage(props: ConnectedTransactionRecordsPageP
         onPreviousPage={() => changePage(page - 1)}
         onNextPage={() => changePage(page + 1)}
       />
-      <p class="transaction-records-hint">
-        {t("The system updates the previous day's points data at 1:30 AM Beijing Time.")}
-      </p>
     </>
   );
 }
@@ -298,7 +298,7 @@ export function TransactionRecordsPage(props: TransactionRecordsPageProps) {
     >
       <h1 class="sr-only">{t('Transaction records')}</h1>
       {!props.walletAddress ? (
-        <div class="transaction-records-connect">
+        <div class="transaction-records-connect-state w-panel">
           <p>{t('Connect your wallet to view points and transaction records.')}</p>
           <Button variant="primary" ariaLabel={t('Connect Wallet')} onClick={props.onConnectWallet}>
             {t('Connect Wallet')}
