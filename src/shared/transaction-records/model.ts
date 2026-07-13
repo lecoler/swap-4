@@ -12,7 +12,7 @@ function readFiniteNumber(value: NumericText): number | undefined {
 }
 
 function expandScientificNotation(value: string): string {
-  const match = /^(-?)(\d+)(?:\.(\d+))?e([+-]?\d+)$/i.exec(value);
+  const match = /^(-?)(\d+)(?:\.(\d*))?e([+-]?\d+)$/i.exec(value);
   if (!match) return value;
 
   const [, sign, whole, fraction = '', exponentText] = match;

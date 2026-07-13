@@ -144,6 +144,13 @@ describe('transaction records model', () => {
     expect(formatRecordRank('9.007199254740993e15')).toBe('9007199254740993');
   });
 
+  it.each([
+    ['1.e2', '100'],
+    ['10.e-1', '1'],
+  ])('expands scientific record rank text with a trailing decimal point: %s', (value, expected) => {
+    expect(formatRecordRank(value)).toBe(expected);
+  });
+
   it('formats negative record ranks as absolute integers', () => {
     expect(formatRecordRank(-42.9)).toBe('42');
     expect(formatRecordRank('-9007199254740993.987')).toBe('9007199254740993');
