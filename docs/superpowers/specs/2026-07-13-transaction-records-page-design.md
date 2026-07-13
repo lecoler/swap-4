@@ -2,7 +2,7 @@
 
 更新时间：2026-07-14
 
-状态：已完成实施与验收；实施与验证记录见 `docs/plans/2026-07-13-w-transaction-records-page.md`。
+状态：已完成实施，并通过浏览器与自动化联合验收；实施与验证记录见 `docs/plans/2026-07-13-w-transaction-records-page.md`。
 
 ## 1. 背景与目标
 
