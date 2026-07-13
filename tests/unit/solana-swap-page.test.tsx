@@ -134,10 +134,15 @@ describe('SolanaSwapPage', () => {
     const { container } = renderSolanaSwapPage();
 
     const layout = container.querySelector('.swap-layout');
+    const mainColumn = container.querySelector('.swap-main-column');
     const banner = container.querySelector('.swap-banner-placeholder');
+    const slot = container.querySelector('.swap-card-slot');
     expect(banner).toBeTruthy();
-    expect(layout?.children[0]).toBe(banner);
+    expect(layout?.children[0]).toBe(mainColumn);
+    expect(mainColumn?.children[0]).toBe(banner);
+    expect(mainColumn?.children[1]).toBe(slot);
     await waitFor(() => expect(container.querySelector('.swap-banner-placeholder')).toBeNull());
+    expect(mainColumn?.children[0]).toBe(slot);
   });
 
   it('loads Solana rankings and resets quick purchase to native SOL', async () => {

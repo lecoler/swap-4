@@ -919,15 +919,19 @@ describe('SwapPage quote timing', () => {
 
     const { container } = render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     const layout = container.querySelector('.swap-layout');
+    const mainColumn = container.querySelector('.swap-main-column');
     const banner = container.querySelector('.swap-banner-placeholder');
+    const slot = container.querySelector('.swap-card-slot');
     const panel = container.querySelector('.swap-panel');
 
-    expect(layout?.children[0]).toBe(banner);
-    expect(layout?.children[1]?.firstElementChild).toBe(panel);
+    expect(layout?.children[0]).toBe(mainColumn);
+    expect(mainColumn?.children[0]).toBe(banner);
+    expect(mainColumn?.children[1]).toBe(slot);
+    expect(slot?.firstElementChild).toBe(panel);
     expect(banner?.getAttribute('aria-hidden')).toBe('true');
 
     await waitFor(() => expect(container.querySelector('.swap-banner-placeholder')).toBeNull());
-    expect(container.querySelector('.swap-layout')?.children[0]?.firstElementChild).toBe(panel);
+    expect(mainColumn?.children[0]).toBe(slot);
   });
 
   it('shows quote details only after the user enters an amount', async () => {
