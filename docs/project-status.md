@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-07-12
+更新时间：2026-07-13
 
 ## 当前定位
 
@@ -23,6 +23,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | App Shell | 已实现 Header、移动端导航、语言切换、设置弹层、钱包详情弹层；Header 使用 `public/logo.png` + 文本 `MuskSwap` wordmark，不再请求明暗主题标题图；`.brand-mark` 使用 `object-fit: contain`，保证左上角 logo 完整显示 |
 | 首页 SEO | `index.html` 已使用 `MuskSwap` title 和固定英文 description，`public/robots.txt` 允许全站抓取；同一份静态构建不绑定 `SITE_URL`，不生成 canonical、sitemap、URL 型社交卡片或 JSON-LD，并由 `tests/unit/seo-metadata.test.ts`、`tests/unit/seo-static-assets.test.ts` 和生产产物扫描守住域名无关边界；完成记录见 `docs/plans/archive/completed/2026-06-30-w-homepage-seo-baseline.md` |
 | 前端样式复用 | 全局 CSS 已拆为 `tokens/base/primitives/components/utilities` 层；`src/styles/primitives.css` 沉淀 `w-stack`、`w-section`、`w-row`、`w-row-between`、`w-cluster`、`w-toolbar`、`w-icon-button-row`、`w-meta-row`、`w-panel`、`w-card`、`w-card-muted`、`w-field`、`w-label`、`w-muted`、`w-hint`、`w-truncate`、`w-break` 等全局 primitives；全局 `Tooltip` 使用 body portal 和 `computeTooltipPosition()`，底部空间不足时会向上显示；后续布局、间距、面板、卡片、字段和辅助文本应优先复用 primitives，不再在 feature CSS 里重复写通用声明 |
+| 代币榜单 | EVM 与 Solana Swap 共用静态榜单数据、`TokenRankingPanel`、紧凑 `TokenRankingCard` 和详情弹窗；PC 端榜单约 `780px` 并保持三列，Banner 与 Swap 通过 `.swap-main-column` 组成 `430px` 右栏并与榜单顶端对齐；窄屏顺序为 Banner、Swap、榜单，榜单仍保持三列，卡片使用右上角状态角标及同行“详情 / 购买”操作；榜单显示偏好、按链加载、失败隔离和快捷购买行为保持不变 |
 | 国际化 | 已改为英文展示文案即 key；`en-US` 不维护语言包，`zh-CN` / `zh-TW` 按 `app`、`evm`、`solana`、`liquidity` 模块拆分并通过 dynamic import 加载；首屏稳定/空闲后只加载 App/shared 基础语言包，进入对应生态或流动性模块后再加载增量语言包；首次启动无 `w.locale` 缓存时读取 `navigator.language`，不支持的语言进入 key-only 英文显示并不加载额外语言包 |
 | 主题 | 已实现白天/暗夜切换，默认白天，不跟随系统 |
 | 钱包连接 | 已实现注入钱包连接、刷新恢复、断开钱包、网络切换；当前仅 BSC 会同步为项目链，钱包在其他已配置链时显示网络不一致；钱包发现按 EIP-6963 / EIP-1193 和官方 namespace 接入，Binance App DApp Browser 使用 `window.binancew3w.ethereum`，不保留官方文档无法证明的旧 namespace |
@@ -54,11 +55,13 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 流动性页面 | 已实现 `/liquidity` 懒加载、管理/添加双 tab、设置弹层入口、共享 DEX/费率/代币选择，以及 V2/V3 添加与管理基础流程；当前 BSC 流动性配置包含 Pancake V2/V3、FST、Uniswap V2/V3；V2/V3 池信息、V2 用户仓位、V3 显式 position 和 V3 owner scan 已改为 direct aggregate3 read plan，减少进入流动性页后的独立 `eth_call` 次数；V3 同一 pair + fee 下的多个 NFT 仓位会全部保留在 position 下拉中，选中单仓位刷新详情不会让列表收缩；页面编排已拆出表单状态、V3 range state、链上动作 handlers 和 `ManageLiquidityPanel`；V4 / Pancake Infinity 流动性管理已废弃并移除，不再保留配置、adapter、Bin 自动发现或 V4 仓位扫描代码；添加 tab 的表单和 V3 自动金额/TickMath 计算继续二级按需加载，撤出/领取操作卡在查到可管理仓位后再加载，避免拖慢流动性页首个 chunk；V3 添加流动性已改为简化流程，提供 `10% / 20% / 50% / 全区间 / 自定义(0,100]百分比输入 / 手动设置` 价格范围入口；右侧为 `输入金额` 区，价格可靠时显示带 `$` 前缀的总投入金额自动拆分，无可靠价格时隐藏总投入金额模块并保留双币数量输入；已有 V3 仓位支持在管理 tab 点击“继续添加流动性”，进入添加 tab 的 `新建仓位 / 追加已有仓位` 模式，追加模式锁定 NFT 的 token pair、fee 与 tick 区间并调用 `increaseLiquidity`；新池顶部展示“该 V3 池还未创建。”短提示，初始价格支持无边框“汇率分母”图标切换显示方向，“使用市价”按钮与 `初始价格` 子标题两端对齐，未输入初始价格时全部范围入口不可点；链上操作成功后会刷新池子、仓位和余额 |
 | 流动性 DEX | 当前池子类型选择项显示 Pancake V2/V3、FST、Uniswap V2/V3；FST 的实际配置为 `fstswap-v2` 并复用 V2 adapter，原生 BNB 按 FST Router `WETH()` 映射到 `0x0efb5FD2402A0967B92551d6AF54De148504A115`；V4 / Pancake Infinity 流动性管理已明确放弃，后续不新增相关 adapter/config/UI/test，除非有新的独立计划推翻该决策 |
 
-## 当前待执行计划
+## 当前计划
 
 | 文件 | 状态 |
 | --- | --- |
-| `docs/plans/2026-07-12-w-static-json-data-frontend-integration.md` | 部分实施；已完成同源根相对 baseUrl、EVM/Solana 共用 Banner 展示、BSC/Solana tokenLists 严格校验、缓存和 Token Selector 懒刷新；tokenRankings 仍待执行 |
+| `docs/plans/2026-07-12-w-static-json-data-frontend-integration.md` | 核心实施完成，待归档；同源根相对 baseUrl、EVM/Solana 共用 Banner、BSC/Solana tokenLists、tokenRankings、严格校验、缓存和运行时接入均已落地 |
+| `docs/plans/2026-07-12-w-token-ranking-navigation-and-records.md` | 已执行完成，待归档；榜单、导航图标、交易记录占位、详情和快捷购买均已落地 |
+| `docs/plans/2026-07-13-w-token-ranking-compact-three-column-layout.md` | 已执行完成；榜单紧凑三列、右侧主栏组合及 PC/移动端响应式验收已完成 |
 
 ## 归档计划入口
 
@@ -72,7 +75,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 | 模块 | 待做内容 |
 | --- | --- |
-| 静态 JSON 数据接入 | 开发测试源为同源 `/testResources`；全局 Banner 已同时接入 EVM/Solana，BSC `56` 与 Solana `-1` tokenLists 已接入生态 adapter 和 Selector 懒刷新，测试列表分别包含 WBNB/USDT/USDC/USD1 与 WSOL/USDT/USDC；tokenRankings 数据 API 仍待后续任务完成 |
+| 静态 JSON 生产发布 | 开发测试源为同源 `/testResources`；全局 Banner、BSC `56` 与 Solana `-1` tokenLists/tokenRankings 的前端接入均已完成。生产环境仍由部署方配置 `VITE_STATIC_DATA_BASE_URL`，并等待后端按正式交付文档发布数据资源 |
 | 多链网络选择恢复 | 当前全局网络选择配置只开放 BSC EVM 与 Solana 入口，后续恢复 Ethereum/Base/XLayer 等入口前需确认 RouteFi 或对应 source 可用性，并统一扩展 `src/config/networks.ts` |
 | 默认交易速度链级配置 | 当前已落统一 fallback 档位，后续补不同链最低/标准/快速/即时建议值，详见 `docs/todo.md` |
 

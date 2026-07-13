@@ -395,3 +395,27 @@ git status --short
 ```
 
 Expected: 本任务的代码、测试和文档均已提交；只保留任务开始前已存在的无关未跟踪文件与 `.superpowers/` 可视化会话文件。
+
+## 执行结果
+
+### 提交
+
+- `f04bc75`：新增 EVM/Solana `.swap-main-column` 结构测试。
+- `1f17cac`：在两个生态页面中组合 Banner 与 Swap，并将桌面外层布局改为“榜单 / 主栏”两列。
+- `104f8f9`：新增紧凑卡片操作结构测试。
+- `8c17e8e`：实现三列卡片、状态角标、同行详情/购买和窄屏短文案。
+- `7a32e1b`：将旧静态布局契约更新为新的主栏和三列规则。
+
+### 自动化验证
+
+- 定向测试：`tests/unit/token-ranking-panel.test.tsx`、`swap-page.test.tsx`、`solana-swap-page.test.tsx` 共 3 个文件、71 个测试通过。
+- `pnpm run check`：186 个测试文件、1040 个测试通过。
+- i18n key check：465 个必需 key 通过。
+- TypeScript `tsc --noEmit`、Vite production build、生产日志扫描、首屏运行时边界检查全部通过。
+
+### Control Chrome 验收
+
+- 默认桌面视口 `1623px`：榜单首行 3 张，列宽均为 `242px`；榜单与 `.swap-main-column` top 均为 `94px`；Banner 与 Swap 间距为 `16px`；卡片高度 `107px`；页面无横向溢出。
+- `390×844`：榜单首行 3 张，列宽约 `110.66px`；前 6 张卡片高度均为 `85px`；操作行两列等宽约 `46.33px`；DOM 顺序为 `.swap-main-column`、`.token-ranking-panel`，主栏内部为 Banner、Swap；页面无横向溢出。
+- 移动端“查看 QLM 详情”可以打开详情弹窗，关闭后返回榜单；未点击购买、未触发钱包确认、未签名或广播交易。
+- 验收后已恢复默认桌面视口，控制台无 error。

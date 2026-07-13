@@ -911,3 +911,12 @@ git commit -m "docs: record token ranking verification"
 - 新增 `scripts/generate-tudog-test-ranking.mjs`，从 `GET https://app.muskcloud.club/swap/getTuDog?chainId=56&lang=zh-cn` 获取 BSC 榜单参考数据。
 - 生成 14 条 BSC 榜单测试记录、14 个内容寻址头像，并将榜单代币追加到 BSC 测试 token list；原有 WBNB、USDT、USDC、USD1 保留。
 - Manifest、token-ranking、token-list 和头像继续执行 SHA-256 内容寻址；Solana 与 Banner 测试资源不变。
+
+## 2026-07-13 紧凑三列布局修订
+
+- 新设计 `docs/superpowers/specs/2026-07-13-token-ranking-compact-three-column-layout-design.md` 替代本计划中“PC 640px 两列 / 移动端单列”的旧布局规则，其余数据、详情、快捷购买和交易边界不变。
+- EVM 与 Solana 使用相同 `.swap-main-column` 包装 Banner 和 Swap；外层 Grid 只管理左侧榜单和右侧主栏，Banner 与 Swap 的实际间距固定为 `16px`，不再受榜单高度影响。
+- PC 榜单目标宽度改为 `780px`，PC 与移动端都保持三列；卡片状态改为右上角角标，详情与购买位于同行，移动端使用“详情 / 购买”短文案。
+- 实现提交：`1f17cac` 组合右侧主栏，`8c17e8e` 实现紧凑三列卡片，`7a32e1b` 更新静态布局契约测试；结构测试提交为 `f04bc75` 与 `104f8f9`。
+- `pnpm run check` 通过：186 个测试文件、1040 个测试，i18n 检查 465 个必需 key，TypeScript、Vite production build、生产日志扫描和首屏运行时边界检查全部通过。
+- Control Chrome 桌面端测得榜单列宽为 `242px × 3`，榜单与主栏 top 均为 `94px`，Banner bottom `214px`、Swap top `230px`，间距 `16px`；390×844 移动端首行 3 张、卡片高度 `85px`、无横向溢出，详情弹窗可正常打开和关闭。验收后已恢复默认桌面视口，全程未触发购买、签名或交易。

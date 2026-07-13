@@ -1,12 +1,14 @@
 # W Plans Index
 
-更新时间：2026-07-12
+更新时间：2026-07-13
 
-## 当前待执行计划
+## 当前计划
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `2026-07-12-w-static-json-data-frontend-integration.md` | 待执行 | 按统一主 Manifest 接入多链 tokenLists、分链 tokenRankings 和全局 banners；本期仅实现严格数据层及 EVM/Solana token list 懒刷新，不实现榜单或 Banner UI。 |
+| `2026-07-12-w-static-json-data-frontend-integration.md` | 核心实施完成，待归档 | 统一 Manifest、严格数据层、EVM/Solana tokenLists、分链 tokenRankings、全局 Banner 和运行时接入均已落地；生产发布仍由部署方与后端完成。 |
+| `2026-07-12-w-token-ranking-navigation-and-records.md` | 已执行完成，待归档 | 榜单、导航图标、交易记录占位、详情弹窗、快捷购买和响应式体验均已实现；2026-07-13 的布局修订见计划末尾。 |
+| `2026-07-13-w-token-ranking-compact-three-column-layout.md` | 已执行完成 | PC 榜单约 780px 三列、Banner/Swap 组合右栏、移动端紧凑三列和同行双操作已实现并通过全量检查与 Chrome 验收。 |
 
 ## 已完成 / 废弃归档计划
 
