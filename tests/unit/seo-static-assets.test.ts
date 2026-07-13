@@ -130,7 +130,12 @@ describe('domain-neutral SEO static assets', () => {
 
   it('defines the desktop and mobile token ranking layout contracts', () => {
     const styles = readFileSync(resolve(process.cwd(), 'src/styles/components.css'), 'utf8');
+    const baseTopbar = styles.slice(styles.indexOf('.topbar'), styles.indexOf('.brand'));
 
+    expect(baseTopbar).not.toContain('max-width: 1120px');
+    expect(styles).toMatch(
+      /@media \(min-width:\s*861px\)[\s\S]*?\.topbar\s*\{[^}]*max-width:\s*none;[^}]*width:\s*calc\(100% - 16px\);/s,
+    );
     expect(styles).toContain('"ranking main"');
     expect(styles).toContain('"main" "ranking"');
     expect(styles).toContain('.swap-main-column');
@@ -185,7 +190,7 @@ describe('domain-neutral SEO static assets', () => {
       /\.token-ranking-detail-info-row\[data-kind='contract'\] \.token-ranking-detail-info-value\s*\{[^}]*font-size:\s*11px;/s,
     );
     expect(styles).toMatch(
-      /\.token-ranking-detail-info-row \+ \.token-ranking-detail-info-row\s*\{[^}]*border-top:[^;]*50%[^;]*transparent/s,
+      /\.token-ranking-detail-info-row \+ \.token-ranking-detail-info-row\s*\{[^}]*border-top:[^;]*20%[^;]*transparent/s,
     );
     expect(styles).toMatch(
       /\.token-ranking-description-panel\s*\{[^}]*background:[^}]*border:[^}]*border-radius:[^}]*padding:\s*12px;/s,

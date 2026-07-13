@@ -16,6 +16,7 @@
 | `2026-07-13-token-ranking-detail-icon-and-qq-link.md` | 已执行完成 | X、Telegram、其他链接图标的透明内边距已归一；QQ 群按桌面/移动端协议支持跳转并继续支持复制。 |
 | `2026-07-13-w-token-ranking-detail-dialog-polish.md` | 已执行完成 | 状态改为弹层左上角角标；用户外跳 SVG 适配为主题色 mask 并与复制按钮并列；移动地址、分隔线和介绍框层级完成精修。 |
 | `2026-07-14-w-token-ranking-detail-header-layout.md` | 已执行完成 | 头像、最多两行币符与关闭按钮进入同一标题栏；待开盘改为蓝色，分割线使用 50% 透明度，介绍标题移除。 |
+| `2026-07-14-w-header-fluid-width-and-divider-opacity.md` | 已执行完成 | PC Header 移除固定 `1120px` 上限并保持左右各 `24px` 屏幕边距；榜单详情信息框分割线调整为 20% 可见度。 |
 
 ## 已完成 / 废弃归档计划
 
