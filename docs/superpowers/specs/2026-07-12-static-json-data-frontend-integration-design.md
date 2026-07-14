@@ -1,6 +1,6 @@
 # MuskSwap 静态 JSON 数据前端接入设计
 
-更新时间：2026-07-12
+更新时间：2026-07-14
 
 状态：已确认；实施计划见 `docs/plans/2026-07-12-w-static-json-data-frontend-integration.md`。其中“代币榜单不创建 UI”的阶段性限制已被后续设计 `docs/superpowers/specs/2026-07-12-token-ranking-navigation-and-records-design.md` 解除，静态数据基础设施结论保持有效。
 
@@ -34,7 +34,7 @@ VITE_STATIC_DATA_BASE_URL=
 
 - `types.ts`：Manifest、资源 entry、token list、token ranking、banners 及缓存 envelope 类型；
 - `schema.ts`：对 `unknown` 执行严格运行时校验，拒绝错误类型、未知 schemaVersion、非法路径、重复地址、越界数量和不安全链接；
-- `digest.ts`：使用浏览器 Web Crypto 对资源原始字节计算 SHA-256；
+- `digest.ts`：优先使用浏览器 Web Crypto 对资源原始字节计算 SHA-256；HTTP 局域网等非安全上下文没有 `SubtleCrypto` 时，使用同结果的本地 SHA-256 fallback，不能因此跳过内容 hash 校验；
 - `url.ts`：规范化 `baseUrl`，安全拼接受控根路径并拒绝跨 origin、query、fragment、编码穿越和反斜杠；
 - `cache.ts`：按资源、chain id 和 hash 保存 last-known-good 数据；解析失败时删除损坏缓存，不缓存 Manifest；
 - `client.ts`：负责 Manifest revalidation、请求合并、超时、大小限制、资源 hash/version/path 校验及失败回退；
@@ -99,6 +99,7 @@ EVM 保持 Swap 的懒加载边界：页面加载当前本地/缓存列表，只
 
 - 所有远端 JSON 先作为 `unknown` 处理，禁止直接类型断言为业务模型。
 - 资源 entry 的 hash 必须与 URL 文件名及实际响应字节一致。
+- SHA-256 校验在安全上下文优先使用 `SubtleCrypto`；非安全 HTTP 局域网开发地址缺少该 API 时使用本地 fallback。fallback 只保证既有内容寻址校验可执行，不会把 HTTP 变为安全传输，生产部署仍必须使用 HTTPS。
 - 只接受后端契约定义的根路径和图片扩展名，不允许资源 URL 改写 origin。
 - EVM token list 拒绝零地址；原生币继续由内置常用代币提供。
 - Solana mint 使用现有 `isSolanaPublicKey` 能力验证，拒绝内部原生 SOL 占位值。

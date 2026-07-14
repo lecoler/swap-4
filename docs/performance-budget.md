@@ -6,7 +6,7 @@
 
 ## 2026-07-14 当前构建结果
 
-以下数据来自交易记录同时间戳合并交付后的 fresh `pnpm run build`。它们是当前入口、生态壳和页面级产物的精确构建观察；后续“历史逐项构建基线”保留此前更大范围的分块审计，未在本次重新列出的条目不得覆盖本表当前值。
+以下数据来自 HTTP 局域网静态数据 SHA-256 fallback 修复后的 fresh `pnpm run build`。它们是当前入口、生态壳、页面级产物及本次变更 chunk 的精确构建观察；后续“历史逐项构建基线”保留此前更大范围的分块审计，未在本次重新列出的条目不得覆盖本表当前值。
 
 | 产物 | min 体积 | gzip 体积 | 说明 |
 | --- | ---: | ---: | --- |
@@ -18,6 +18,7 @@
 | `assets/SolanaShellEntry-*.js` | 28.41KB | 8.86KB | Solana runtime 前置入口，仍低于 10KB gzip 建议目标 |
 | `assets/SolanaShell-*.js` | 255.50KB | 72.61KB | Solana 业务壳，仍低于 75KB gzip 建议目标 |
 | `assets/TransactionRecordsPage-*.js` | 9.72KB | 3.28KB | EVM/Solana 共用的 `/transactions` 页面、旧接口 client、解析、时间戳分组和格式化模型；仅进入交易记录路由后加载 |
+| `assets/client-*.js` | 15.89KB | 5.16KB | 静态数据客户端与 SHA-256；新增无 `SubtleCrypto` 时的本地 fallback，继续保持按需加载、不进入 App 首屏 |
 
 ## 历史逐项构建基线
 
