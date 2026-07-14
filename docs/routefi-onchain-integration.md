@@ -141,6 +141,8 @@ RouteFi 普通交易使用以下专用门禁，不改变 native-wrap、FourMeme�
 
 `contracts/Handler.sol` 不参与上述提交门禁、gas 或 EIP-5792 编排；Uniswap V2/V3 venue 继续复用现有 `protocolType=0/1` 读取能力。新版 Handler 只调整测税路径和 BNB 提取能力，不改变 RouteFi 用户交易。
 
+状态说明：下述严格反向路线描述是当前运行代码。已经确认、尚未实现的 Infinity/V4 independent-route 回退、路径级结果缓存、第三方税率候补和询价复用以 `docs/plans/2026-07-15-swap-routefi-next-phase.md` 为准；计划完成前不得把目标行为当作当前能力。
+
 Handler 测税固定使用普通路线：买入参数 `feeMode=0`，卖出参数 `feeMode=1`。普通交易两个方向仍可分别 `quoteBest`，但模拟测税必须使用买入完整池序列的逆序反向路线，避免买入和卖出独立选优后得到不可比较的税率。
 
 当前 selection 测税准备顺序为三个依赖批次：
@@ -166,7 +168,7 @@ QuoteEngine 对原生 BNB 报价可能返回以 WBNB 开始或结束的 Route；
 - 前端没有结果的原因不是 Handler 预充值余额。该 token 当前买入最佳路线包含 `protocolType=2`（Pancake Infinity），超出前端固定反向路线仅支持 V2-like/V3-like 的安全边界，因此 route preparation 阶段按规则返回 `unavailable`，不会进入 Handler 调用。
 - 直接调用 Handler internal 入口时，`msg.value=0`（使用 Handler 预充值）和 `msg.value=0.001 BNB`（模拟调用者 value）均返回 `statusBits=7`、`failedStage=0`，本次快照三项税率均为 0。`eth_call` 不消耗调用者或 Handler 资金。
 - 因两种资金模式都成功，当前不增加“用户钱包 value 重试”；它不能解决 Infinity Route 无法安全反转的问题，还会掩盖真实的 route capability 状态。
-- 若后续要覆盖此类 token，应优先扩展 Infinity route 的严格反转、链上 `hashRoute` 和正反池一致性测试；不得回退独立卖出 `quoteBest`。在支持前，UI 可补充按 `protocolType` 区分的 unavailable 原因，但仍不得显示为 0 税。
+- 已确认的下一阶段方案会在检测到 Infinity/Uniswap V4 时跳过前端反向构造，调用 Handler 原始 `simulateTokenTaxes` 做 independent-route 实测；该 fallback 只用于 `eth_call` 测税，不改变用户交易的固定 Route 提交。实现前当前 UI 仍保持 unavailable。
 
 ## 新开盘池子
 
