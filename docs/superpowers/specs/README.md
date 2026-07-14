@@ -12,7 +12,7 @@
 | RouteFi 与滑点 | `2026-07-12-auto-slippage-unavailable-suspension-design.md`、`2026-07-12-routefi-common-token-anchor-selection-design.md` | 已实施 |
 | 代币榜单 | `2026-07-12-token-ranking-navigation-and-records-design.md`、全部 `2026-07-13-token-ranking-*`、`2026-07-14-token-ranking-*` | 已实施 |
 | 交易记录 | `2026-07-13-transaction-records-page-design.md`、`2026-07-14-transaction-record-timestamp-grouping-design.md` | 已实施 |
-| App Shell | `2026-07-14-header-fluid-width-and-divider-opacity-design.md` | 已实施；包含贴底全宽移动导航的最终补充 |
+| App Shell | `2026-07-14-header-fluid-width-and-divider-opacity-design.md`、`2026-07-14-header-theme-toggle-design.md` | 已实施；包含贴底全宽移动导航与 Header 明暗主题快捷切换 |
 
 ## 使用规则
 

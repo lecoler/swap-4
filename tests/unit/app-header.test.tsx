@@ -25,11 +25,17 @@ const wallet: WalletState = {
   },
 };
 
+const themeProps = {
+  themeMode: 'light' as const,
+  onThemeChange: vi.fn(),
+};
+
 describe('AppHeader', () => {
   it('renders a language dropdown and changes locale', () => {
     const onLocaleChange = vi.fn();
     render(
       <AppHeader
+        {...themeProps}
         activeRoute={APP_ROUTES[0]}
         chains={chains}
         chainId={56}
@@ -51,6 +57,7 @@ describe('AppHeader', () => {
   it('uses icon chevrons instead of text chevrons', () => {
     render(
       <AppHeader
+        {...themeProps}
         activeRoute={APP_ROUTES[0]}
         chains={chains}
         chainId={56}
@@ -70,6 +77,7 @@ describe('AppHeader', () => {
   it('renders the canonical png brand logo and text wordmark', () => {
     render(
       <AppHeader
+        {...themeProps}
         activeRoute={APP_ROUTES[0]}
         chains={chains}
         chainId={56}
@@ -91,6 +99,7 @@ describe('AppHeader', () => {
   it('shows wallet logo and address when connected', () => {
     render(
       <AppHeader
+        {...themeProps}
         activeRoute={APP_ROUTES[0]}
         chains={chains}
         chainId={56}
@@ -111,6 +120,7 @@ describe('AppHeader', () => {
   it('shows a network mismatch label when wallet chain differs from the app chain', () => {
     render(
       <AppHeader
+        {...themeProps}
         activeRoute={APP_ROUTES[0]}
         chains={chains}
         chainId={56}
@@ -131,6 +141,7 @@ describe('AppHeader', () => {
   it('renders desktop routes and a compact mobile bottom navigation', () => {
     render(
       <AppHeader
+        {...themeProps}
         activeRoute={APP_ROUTES[0]}
         chains={chains}
         chainId={56}
@@ -165,6 +176,7 @@ describe('AppHeader', () => {
     const onNavigate = vi.fn();
     render(
       <AppHeader
+        {...themeProps}
         activeRoute={APP_ROUTES[0]}
         chains={chains}
         chainId={56}
@@ -188,6 +200,7 @@ describe('AppHeader', () => {
     const onNavigate = vi.fn();
     render(
       <AppHeader
+        {...themeProps}
         activeRoute={APP_ROUTES[0]}
         chains={chains}
         chainId={56}

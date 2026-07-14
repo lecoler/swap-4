@@ -5,7 +5,7 @@ import { clampSlippageBps, HIGH_RISK_SLIPPAGE_BPS, MAX_SLIPPAGE_BPS } from '../.
 import type { ThemeMode } from '../../theme/theme';
 import { BaseDialog } from '../BaseDialog';
 import { HelpCircleIcon } from '../HelpCircleIcon';
-import { MoonModeIcon, SunModeIcon } from '../ThemeModeIcons';
+import { ThemeModeControl } from '../ThemeModeControl';
 import { Tooltip } from '../Tooltip';
 
 export interface SwapSettingsOptionView {
@@ -66,7 +66,6 @@ function parseSlippageBps(value: string): number | undefined {
 
 export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
   const isPreset = presetSlippageBps.includes(props.slippageBps);
-  const isDarkMode = props.themeMode === 'dark';
   const customInputRef = useRef<HTMLInputElement>(null);
   const [customValue, setCustomValue] = useState(() => (isPreset ? '' : formatSlippagePercent(props.slippageBps)));
   const [customEditing, setCustomEditing] = useState(false);
@@ -204,22 +203,7 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
         <div class="setting-copy">
           <h3>{t('Dark mode')}</h3>
         </div>
-        <button
-          class={`theme-switch${isDarkMode ? ' dark' : ''}`}
-          type="button"
-          role="switch"
-          aria-checked={isDarkMode}
-          aria-label={t('Dark mode')}
-          onClick={() => props.onThemeChange(isDarkMode ? 'light' : 'dark')}
-        >
-          <span class="theme-switch-thumb" aria-hidden="true" />
-          <span class="theme-switch-sun" aria-hidden="true">
-            <SunModeIcon className="theme-switch-icon" />
-          </span>
-          <span class="theme-switch-moon" aria-hidden="true">
-            <MoonModeIcon className="theme-switch-icon" />
-          </span>
-        </button>
+        <ThemeModeControl mode={props.themeMode} variant="settings" onChange={props.onThemeChange} />
       </div>
       {props.gasSavingSetting ? (
         <div

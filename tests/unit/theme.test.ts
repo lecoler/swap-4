@@ -76,6 +76,18 @@ describe('theme', () => {
     expect(menuRule).toContain('width: max-content;');
   });
 
+  it('defines a compact themed header action without depending on dialog styles', () => {
+    const componentsCss = readStyle('components.css');
+    const dialogExtrasCss = readStyle('dialog-extras.css');
+    const headerThemeRule = componentsCss.match(/\.theme-mode-control-header\s*{[^}]+}/)?.[0] ?? '';
+
+    expect(headerThemeRule).toContain('height: 38px;');
+    expect(headerThemeRule).toContain('width: 38px;');
+    expect(headerThemeRule).toContain('color: var(--accent-strong);');
+    expect(componentsCss).toContain('.theme-mode-control-header:focus-visible');
+    expect(dialogExtrasCss).not.toContain('.theme-mode-control-header');
+  });
+
   it('defines route hop arrow and badge styles', () => {
     const css = readGlobalCss();
     expect(css).toContain('.route-hop-arrow-svg');

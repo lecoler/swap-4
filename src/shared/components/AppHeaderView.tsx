@@ -3,9 +3,11 @@ import { NAV_ROUTES, type AppRoute } from '../../app/routes';
 import { t, type Locale } from '../i18n';
 import { LOCALE_OPTIONS } from '../i18n/locale-options';
 import { BRAND_LOGO_SRC, BRAND_NAME } from '../brand';
+import type { ThemeMode } from '../theme/theme';
 import { SelectControl } from './SelectControl';
 import { RouteNavContent } from './RouteNavContent';
 import { MobileBottomNav } from './MobileBottomNav';
+import { ThemeModeControl } from './ThemeModeControl';
 
 export interface AppHeaderWalletView {
   label: string;
@@ -26,10 +28,12 @@ export interface AppHeaderViewProps {
   network: AppHeaderNetworkView;
   wallet: AppHeaderWalletView;
   locale: Locale;
+  themeMode: ThemeMode;
   onNavigate: (route: AppRoute) => void;
   onOpenNetwork: () => void;
   onConnect: () => void;
   onLocaleChange: (locale: Locale) => void;
+  onThemeChange: (mode: ThemeMode) => void;
 }
 
 export function AppHeaderView(props: AppHeaderViewProps) {
@@ -86,6 +90,7 @@ export function AppHeaderView(props: AppHeaderViewProps) {
             onChange={props.onLocaleChange}
             options={LOCALE_OPTIONS}
           />
+          <ThemeModeControl mode={props.themeMode} variant="header" onChange={props.onThemeChange} />
           <button
             class={`button primary wallet-action${props.wallet.connected ? ' connected' : ''}`}
             type="button"

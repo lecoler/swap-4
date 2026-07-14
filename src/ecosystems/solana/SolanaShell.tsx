@@ -4,7 +4,7 @@ import { routeFromLocation } from '../../app/router';
 import { getSelectableNetworks, SOLANA_CHAIN_ICON_SRC, type SelectableNetwork } from '../../config/networks';
 import { t, type Locale, getStoredLocale, setLocale } from '../../shared/i18n';
 import { loadLocaleMessages, requestLocaleLoadIdleCallback } from '../../shared/i18n/locale-loader';
-import { applyTheme, getStoredTheme, type ThemeMode } from '../../shared/theme/theme';
+import { applyTheme, getStoredTheme, storeTheme, type ThemeMode } from '../../shared/theme/theme';
 import { AppHeaderView } from '../../shared/components/AppHeaderView';
 import type { WalletOptionView } from '../../shared/components/WalletDialogView';
 import { useLazyComponent } from '../../shared/hooks/useLazyComponent';
@@ -236,6 +236,7 @@ export function SolanaShell(props: SolanaShellProps) {
   };
 
   const changeTheme = (mode: ThemeMode) => {
+    storeTheme(mode);
     setThemeMode(mode);
     applyTheme(mode);
   };
@@ -397,10 +398,12 @@ export function SolanaShell(props: SolanaShellProps) {
           connected: Boolean(wallet),
         }}
         locale={locale}
+        themeMode={themeMode}
         onNavigate={navigateRoute}
         onOpenNetwork={() => setNetworkOpen(true)}
         onConnect={openWallet}
         onLocaleChange={changeLocale}
+        onThemeChange={changeTheme}
       />
       {activeRoute.id === 'transactions' ? (
         TransactionRecordsPage ? (

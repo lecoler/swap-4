@@ -95,6 +95,8 @@ export const zhCNApp: LocaleMessages = {
   "Up to {{decimals}} decimal places are supported": "最多支持 {{decimals}} 位小数",
   "Close settings": "关闭设置",
   "Dark mode": "深色模式",
+  "Switch to dark mode": "切换到深色模式",
+  "Switch to light mode": "切换到浅色模式",
   "Save Gas": "节省 Gas",
   "Save Gas info": "节省 Gas说明",
   "Based on the EIP-7702 standard, approvals and trades are merged into one transaction request.\n\nYou only pay gas once instead of multiple times, saving gas.": "基于EIP-7702标准，将授权和交易合并成一个交易请求。\n\n无需支付多次gas，只需支付一次，节省gas。",

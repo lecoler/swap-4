@@ -78,6 +78,64 @@ html[data-theme='dark'] .brand-title {
   gap: 8px;
 }
 
+.theme-mode-control-header {
+  align-items: center;
+  background: var(--control-bg);
+  border-color: var(--line);
+  border-radius: 12px;
+  color: var(--accent-strong);
+  display: inline-flex;
+  flex: 0 0 38px;
+  height: 38px;
+  justify-content: center;
+  min-height: 38px;
+  padding: 0;
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    box-shadow var(--motion-fast),
+    color var(--motion-fast),
+    transform var(--motion-fast);
+  width: 38px;
+}
+
+.theme-mode-control-header:hover {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 58%, var(--line));
+  color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.theme-mode-control-header:focus-visible {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+  color: var(--accent);
+  outline: 0;
+}
+
+.theme-mode-control-header:active {
+  transform: translateY(0) scale(0.96);
+}
+
+.theme-mode-control-icon {
+  display: block;
+  fill: currentColor;
+  height: 19px;
+  transition:
+    opacity var(--motion-fast),
+    transform var(--motion-normal);
+  width: 19px;
+}
+
+.theme-mode-control-moon {
+  transform: rotate(-8deg);
+}
+
+.theme-mode-control-sun {
+  transform: rotate(8deg);
+}
+
 .main-nav {
   align-items: center;
   display: flex;
@@ -2940,6 +2998,10 @@ html:not([data-theme='dark']) .transaction-records-page {
     flex-basis: 96px;
     max-width: 96px;
     width: 96px;
+  }
+
+  .chain-pill.mismatch span:not(.chevron-icon) {
+    display: none;
   }
 
   .transaction-records-page {

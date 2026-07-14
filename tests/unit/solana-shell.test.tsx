@@ -49,6 +49,16 @@ describe('SolanaShell', () => {
     expect(screen.getByRole('button', { name: '选择网络' })).toBeTruthy();
   });
 
+  it('persists theme changes from the Solana header action', () => {
+    render(<SolanaShell />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Switch to dark mode|切换到深色模式/ }));
+
+    expect(localStorage.getItem('w.theme')).toBe('dark');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(screen.getByRole('button', { name: /Switch to light mode|切换到浅色模式/ })).toBeTruthy();
+  });
+
   it('passes disconnected and connected Solana wallet context to transaction records', async () => {
     render(<SolanaShell />);
 

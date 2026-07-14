@@ -17,7 +17,7 @@
 | [`archive/completed/`](archive/completed/) | 已实施计划、验收过程和历史决策 | 否，仅供追溯 |
 | [`archive/deprecated/`](archive/deprecated/) | 已废弃或被替代的方案 | 否，不得恢复 |
 
-2026-07-12 至 2026-07-14 的静态数据、代币榜单、交易记录、Header 与移动导航相关计划均已完成，并于 2026-07-14 统一移入 `archive/completed/`。
+2026-07-12 至 2026-07-14 的静态数据、代币榜单、交易记录、Header、主题切换与移动导航相关计划均已完成，并于 2026-07-14 移入 `archive/completed/`。
 
 当前功能结论以 [`../project-status.md`](../project-status.md) 为准，长期边界以 [`../project-rules.md`](../project-rules.md) 为准，组件和流程复用入口以 [`../frontend-reuse-guide.md`](../frontend-reuse-guide.md) 为准。
 

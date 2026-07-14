@@ -8,6 +8,8 @@ import { SelectControl } from '../../../shared/components/SelectControl';
 import { RouteNavContent } from '../../../shared/components/RouteNavContent';
 import { MobileBottomNav } from '../../../shared/components/MobileBottomNav';
 import { BRAND_LOGO_SRC, BRAND_NAME } from '../../../shared/brand';
+import type { ThemeMode } from '../../../shared/theme/theme';
+import { ThemeModeControl } from '../../../shared/components/ThemeModeControl';
 import { compactWalletAddress } from '../domains/tokens/address-format';
 import type { WalletState, WalletTarget } from '../domains/wallet/wallet-types';
 
@@ -18,10 +20,12 @@ interface AppHeaderProps {
   wallet?: WalletState;
   wallets: WalletTarget[];
   locale: Locale;
+  themeMode: ThemeMode;
   onNavigate: (route: AppRoute) => void;
   onOpenNetwork: () => void;
   onConnect: () => void;
   onLocaleChange: (locale: Locale) => void;
+  onThemeChange: (mode: ThemeMode) => void;
 }
 
 export function AppHeader(props: AppHeaderProps) {
@@ -81,6 +85,7 @@ export function AppHeader(props: AppHeaderProps) {
             onChange={props.onLocaleChange}
             options={LOCALE_OPTIONS}
           />
+          <ThemeModeControl mode={props.themeMode} variant="header" onChange={props.onThemeChange} />
           <button
             class={`button primary wallet-action${props.wallet ? ' connected' : ''}`}
             type="button"

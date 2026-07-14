@@ -62,7 +62,7 @@
 
 当前 Swap UI 采用“shared view + ecosystem adapter”模型：
 
-- `src/shared/components/AppHeaderView.tsx`、`WalletDialogView.tsx`、`WalletDetailsDialogView.tsx`、`TxToastView.tsx`、`TradeHistoryDialogView.tsx` 提供链无关壳层、钱包和交易展示。
+- `src/shared/components/AppHeaderView.tsx`、`ThemeModeControl.tsx`、`WalletDialogView.tsx`、`WalletDetailsDialogView.tsx`、`TxToastView.tsx`、`TradeHistoryDialogView.tsx` 提供链无关壳层、主题、钱包和交易展示。
 - `src/shared/components/swap/**` 提供链无关 Swap 展示层：`SwapPanelView`、`TokenAmountField`、`TokenSelectorDialogView`、`ManageTokensDialogView`、`SwapSettingsDialogView`、`SwapTradeDetailsView`、`RiskIndicatorView`、`TokenRiskComparisonDialogView`、`SwapChartDialogView`。
 - `src/shared/tx/**` 使用 `txId` / `explorerUrl` 表达交易标识，不要求 EVM `0x` hash；shared 交易展示在 compact/copy 前统一通过 `normalizeTxId()` 兼容 `{ hash }`、`{ transactionHash }`、`{ txHash }`、`{ signature }` 等钱包返回形态，无法归一的值不展示为可复制交易 ID；区块浏览器图标通过可选 `explorerIconSrc` 传入，链图标继续使用 `chainIconSrc`，不要把浏览器 logo 当作链徽使用。
 - `src/shared/market/**` 只放 K 线窗口、点位、价格格式化和 chart state 等链无关模型。
@@ -166,13 +166,14 @@
 | `Button` | `src/ecosystems/evm/components/Button.tsx` | 统一按钮、加载中状态、禁用态、块级按钮 | `SwapPanel`、`LiquidityPage` |
 | `AmountBox` | `src/ecosystems/evm/components/AmountBox.tsx` | 金额输入、余额展示、快捷百分比、USD 与风险提示；`tokenSelectionDisabled` 可锁定代币按钮但保留金额输入 | `SwapPanel`、`LiquidityPage` |
 | `SelectControl` | `src/shared/components/SelectControl.tsx` | 小型下拉选择器、DEX/协议/语言类选项；移动端 trigger 可通过 `shortLabel` 保持精简，但展开菜单必须按完整 option 文案自适应宽度；EVM 旧路径仅 re-export，新增通用入口直接从 shared 引入 | `AppHeader`、`NetworkPendingShell`、`LiquidityPage` |
+| `ThemeModeControl` | `src/shared/components/ThemeModeControl.tsx` | 明暗主题共享控制；`header` 变体是紧凑目标主题图标按钮，样式必须留在同步 `components.css`；`settings` 变体保留滑动 switch。组件不得自行持久化，必须由 Shell 传入同一 `themeMode/onChange`，EVM/Solana handler 统一写入 `w.theme` | EVM `AppHeader`、shared `AppHeaderView`、`SwapSettingsDialogView` |
 | `TokenSelectButton` | `src/ecosystems/evm/components/TokenSelectButton.tsx` | 已选代币入口按钮，支持禁用态 | `AmountBox`、`LiquidityPage` |
 | `TokenAvatar` | `src/ecosystems/evm/components/TokenAvatar.tsx` | 代币头像、默认头像、链徽展示；常用代币头像优先走 `public/assets/tokens/{chainId}/` 本地静态资源，来源为 TokenPocket token info 的 `icon_url` 落地缓存 | `TokenSelector`、`ManageTokensDialog`、`TokenRiskDialog`、`LiquidityPage` |
 | `TokenSelector` | `src/ecosystems/evm/components/TokenSelector.tsx` | 代币搜索、常用代币、导入代币、余额排序 | `SwapPage`、`LiquidityPage` |
 | `BaseDialog` | `src/shared/components/BaseDialog.tsx` | 跨生态弹层基础壳，包括标题、关闭、遮罩、Escape 和焦点恢复 | `TokenSelector`、`WalletDialog`、`NetworkSelectionDialog`、`TradeHistoryDialog` |
 | Shared Swap views | `src/shared/components/swap/**` | 链无关 Swap 面板、金额框、代币选择、管理代币、设置、交易详情、风险对比和 K 线展示；风险对比统一使用固定检测项行 + 多检测源结果列，EVM adapter 传入 GoPlus / Honeypot 来源，Solana adapter 传入固定 20 项检测清单；只接收 view model | EVM/BSC `SwapPage` adapter、Solana `SolanaSwapPage` adapter |
 | Shared tx views | `src/shared/components/TxToastView.tsx`、`src/shared/components/TradeHistoryDialogView.tsx`、`src/shared/tx/**` | 链无关交易通知和历史记录，支持 EVM hash 与 Solana signature | EVM `TxToast` / `TradeHistoryDialog` adapter、Solana `SolanaShell` |
-| Shared wallet/header views | `src/shared/components/AppHeaderView.tsx`、`src/shared/components/MobileBottomNav.tsx`、`WalletDialogView.tsx`、`WalletDetailsDialogView.tsx` | 链无关 Header、移动端底部主导航、钱包选择、钱包详情字段集；`AppHeaderView.navRoutes` 与 `MobileBottomNav.routes` 可按生态隐藏 EVM-only 入口，例如 Solana 不展示流动性；底部导航负责移动端当前路由状态和单击跳转，桌面 `.main-nav` 仍由 Header 自身渲染 | `EvmShell`、`SolanaShell` |
+| Shared wallet/header views | `src/shared/components/AppHeaderView.tsx`、`src/shared/components/ThemeModeControl.tsx`、`src/shared/components/MobileBottomNav.tsx`、`WalletDialogView.tsx`、`WalletDetailsDialogView.tsx` | 链无关 Header、主题快捷切换、移动端底部主导航、钱包选择、钱包详情字段集；Header 操作顺序固定为网络、语言、主题、钱包，主题按钮和设置弹层必须消费同一 Shell 状态；`AppHeaderView.navRoutes` 与 `MobileBottomNav.routes` 可按生态隐藏 EVM-only 入口，例如 Solana 不展示流动性；底部导航负责移动端当前路由状态和单击跳转，桌面 `.main-nav` 仍由 Header 自身渲染 | `EvmShell`、`SolanaShell` |
 | `TransactionRecordsPage` | `src/shared/transaction-records/TransactionRecordsPage.tsx`；稳定懒加载出口为 `src/shared/pages/TransactionRecordsPage.tsx` | 当前钱包累计积分、排名、按时间戳分组的交易记录、分页及未连接/加载/空/失败状态；直接消费 `toTransactionRecordRows()` 的有序 `amounts`，金额仅在项间换行且单项不可拆分；通过 props 注入生态上下文，不依赖 EVM/Solana SDK | `EvmShell`、`SolanaShell` 的 `/transactions` 路由 |
 | Shared token avatar | `src/shared/components/TokenAvatarView.tsx`、`src/shared/assets/asset-manifest.ts` | 链无关头像壳、全局默认代币头像 fallback 和链徽标叠加；Solana 常用代币头像同样引用 `public/assets/tokens/solana/` 本地静态资源 | EVM `TokenAvatar`、Solana `SolanaTokenAvatar` adapter、shared `TokenAmountField` |
 | Shared token select button | `src/shared/components/TokenSelectButtonView.tsx` | 链无关代币选择按钮外观，Swap 按钮头像统一使用 `sm` 尺寸，保持圆角、头像、链徽、箭头一致 | EVM `TokenSelectButton`、shared `TokenAmountField` |

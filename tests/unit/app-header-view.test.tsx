@@ -8,10 +8,12 @@ const baseProps = {
   network: { label: 'Solana', iconSrc: '/assets/chains/sol.svg' },
   wallet: { label: 'Connect Wallet' },
   locale: 'en-US' as const,
+  themeMode: 'light' as const,
   onNavigate: vi.fn(),
   onOpenNetwork: vi.fn(),
   onConnect: vi.fn(),
   onLocaleChange: vi.fn(),
+  onThemeChange: vi.fn(),
 };
 
 describe('AppHeaderView', () => {
@@ -50,5 +52,17 @@ describe('AppHeaderView', () => {
     const { container } = render(<AppHeaderView {...baseProps} />);
 
     expect(container.querySelector('img.brand-mark')?.getAttribute('src')).toBe('/logo.png');
+  });
+
+  it('renders the shared theme action between language and wallet controls', () => {
+    const onThemeChange = vi.fn();
+    const { container } = render(<AppHeaderView {...baseProps} onThemeChange={onThemeChange} />);
+
+    const actions = container.querySelector('.top-actions');
+    const themeButton = screen.getByRole('button', { name: /Switch to dark mode|切换到深色模式/ });
+    expect(actions?.children[2]).toBe(themeButton);
+
+    fireEvent.click(themeButton);
+    expect(onThemeChange).toHaveBeenCalledWith('dark');
   });
 });

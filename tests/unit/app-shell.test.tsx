@@ -154,6 +154,23 @@ describe('AppShell network selection', () => {
     expect(request).not.toHaveBeenCalledWith({ method: 'wallet_switchEthereumChain' });
   });
 
+  it('persists theme changes from the EVM header action', async () => {
+    const request = vi.fn(async ({ method }) => {
+      if (method === 'eth_chainId') return '0x38';
+      return null;
+    }) as Eip1193Provider['request'];
+    installEthereumProvider(request, { chainId: '0x38' });
+
+    render(<AppShell />);
+
+    expect(await screen.findByLabelText('swap-page')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Switch to dark mode|切换到深色模式/ }));
+
+    expect(localStorage.getItem('w.theme')).toBe('dark');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(screen.getByRole('button', { name: /Switch to light mode|切换到浅色模式/ })).toBeTruthy();
+  });
+
   it('keeps stored BSC when the restored wallet chain is disabled', async () => {
     localStorage.setItem('w.selectedChain.v1', '56');
     storeWalletId('metamask');

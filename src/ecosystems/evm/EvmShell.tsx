@@ -362,10 +362,12 @@ export function EvmShell(props: EvmShellProps) {
         wallet={wallet}
         wallets={wallets}
         locale={locale}
+        themeMode={themeMode}
         onNavigate={navigateRoute}
         onOpenNetwork={() => setNetworkOpen(true)}
         onConnect={openWalletDialog}
         onLocaleChange={changeLocale}
+        onThemeChange={changeTheme}
       />
       {renderRoute()}
       {NetworkDialog ? (
