@@ -9,9 +9,8 @@ import { AppStateShell } from './AppStateShell';
 import { AppRuntimeLoader } from './AppRuntimeLoader';
 import { DappBrowserRequiredState } from './DappBrowserRequiredState';
 import { NetworkPendingShell } from './NetworkPendingShell';
-import { UnsupportedEvmNetworkState } from './UnsupportedEvmNetworkState';
 
-type AppMode = 'probing' | 'choose' | 'evm' | 'evm-unsupported' | 'solana' | 'none';
+type AppMode = 'probing' | 'choose' | 'evm' | 'solana' | 'none';
 type EvmShellComponent = typeof import('../../ecosystems/evm/EvmShell').EvmShell;
 type SolanaShellComponent = typeof import('../../ecosystems/solana/SolanaShell').SolanaShell;
 
@@ -37,13 +36,12 @@ function resolveMode(result: InjectedNetworkProbeResult): AppMode {
   const hasReadableEvm = Boolean(result.evm?.chainId);
   const hasEvm = Boolean(hasReadableEvm || result.hasStoredEvmWallet);
   const hasSolana = Boolean(result.solana?.detected);
-  const evmMode = result.evm?.chainId && !isSelectableEvmChainId(result.evm.chainId) ? 'evm-unsupported' : 'evm';
   if (hasEvm && hasSolana) {
-    if (result.storedKind === 'evm') return evmMode;
     if (result.storedKind === 'solana') return 'solana';
+    if (result.storedKind === 'evm' || result.hasStoredEvmWallet) return 'evm';
     return 'choose';
   }
-  if (hasEvm) return evmMode;
+  if (hasEvm) return 'evm';
   if (hasSolana) return 'solana';
   return 'none';
 }
@@ -57,7 +55,6 @@ export function AppShell() {
   const [SolanaShell, setSolanaShell] = useState<SolanaShellComponent>();
   const [solanaLoadFailed, setSolanaLoadFailed] = useState(false);
   const [solanaLoadRetryKey, setSolanaLoadRetryKey] = useState(0);
-  const [networkProbeRetryKey, setNetworkProbeRetryKey] = useState(0);
   const manualNetworkSelectedRef = useRef(false);
 
   useEffect(() => {
@@ -98,7 +95,7 @@ export function AppShell() {
     return () => {
       active = false;
     };
-  }, [networkProbeRetryKey]);
+  }, []);
 
   useEffect(() => {
     if (mode !== 'evm') return;
@@ -133,7 +130,7 @@ export function AppShell() {
     storeNetworkKind(network.networkKind);
     if (network.networkKind === 'evm') {
       setInitialEvmChainId(network.chainId);
-      setMode(isSelectableEvmChainId(network.chainId) ? 'evm' : 'evm-unsupported');
+      setMode('evm');
       return;
     }
     setSolanaLoadFailed(false);
@@ -143,12 +140,6 @@ export function AppShell() {
   const retrySolanaLoad = () => {
     setSolanaLoadFailed(false);
     setSolanaLoadRetryKey((value) => value + 1);
-  };
-
-  const retryNetworkProbe = () => {
-    manualNetworkSelectedRef.current = false;
-    setMode('probing');
-    setNetworkProbeRetryKey((value) => value + 1);
   };
 
   const changeLocale = (nextLocale: Locale) => {
@@ -165,16 +156,6 @@ export function AppShell() {
     return EvmShell
       ? <EvmShell initialChainId={initialEvmChainId} onSelectNetwork={chooseNetwork} />
       : <RuntimeLoadingState locale={locale} onLocaleChange={changeLocale} />;
-  }
-  if (mode === 'evm-unsupported') {
-    return (
-      <UnsupportedEvmNetworkState
-        locale={locale}
-        onLocaleChange={changeLocale}
-        onSelectNetwork={chooseNetwork}
-        onRetry={retryNetworkProbe}
-      />
-    );
   }
   if (mode === 'solana') {
     if (SolanaShell) return <SolanaShell onSelectNetwork={chooseNetwork} />;

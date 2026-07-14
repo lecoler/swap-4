@@ -3332,17 +3332,6 @@ button:focus-visible:not(:disabled) {
   margin: 0;
 }
 
-.app-network-state-actions {
-  display: grid;
-  gap: 10px;
-  margin-top: 8px;
-}
-
-.app-network-state-actions .button {
-  min-height: 44px;
-  width: 100%;
-}
-
 .app-runtime-loader-state {
   background: transparent;
   border: 0;

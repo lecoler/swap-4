@@ -24,7 +24,7 @@
 - 无已保存 EVM 钱包且无可读注入网络时，渲染“请用 DApp 浏览器访问”。
 - Solana 注入只读取 provider 公开属性，不连接、不请求账户；识别顺序先看 `window.solana.name` / Wallet Standard 名称，再看官方或既有兼容 namespace：`window.phantom?.solana`、`window.backpack`、`window.solflare`、`window.trustwallet?.solana`、`window.coinbaseSolana`、`window.bitkeep?.solana`、`window.solana`。TokenPocket 按官方 Wallet Standard `name: "TokenPocket"` / `"TP Wallet"` 或旧 `isTokenPocket` 标记优先识别，再处理 Phantom 兼容标记，避免 TokenPocket 的 Phantom-compatible provider 被展示成 Phantom。最新钱包依据见 `docs/solana-wallet-provider-compatibility.md`。
 - EVM 注入只读取公开 `chainId` 或无授权 `eth_chainId`，不请求账户。
-- 当前全局网络选择配置只开放 BSC EVM 和 Solana 类型入口；EVM 内部网络弹层可切到 Solana，Solana Header 可切回 BSC/EVM。App 层只能动态加载 `SolanaShellEntry`，不得静态导入 `@solana/web3.js`、muskcloud Solana endpoint 或 Buffer/polyfill；项目不再直接依赖 `@solana/spl-token`，只允许 Solana runtime 使用本地最小 SPL token helper。`Buffer` shim 只能留在 Solana runtime chunk，避免 Vite dev 把 Node builtin externalize 后导致 Solana UI 加载失败。探测到未在全局配置开放的 EVM 链时，App 层显示可恢复的“暂不支持该 EVM 网络”状态；初始提示仍不加载 EVM runtime、不启动 BSC RPC，只有用户明确选择“进入 BSC”后才加载 EVM runtime。用户也可以打开 shared 网络选择弹层切到 Solana，或在钱包切链后重新执行轻量注入探测。钱包插件撤销站点授权留下的 EVM 钱包缓存由进入 EVM 后的既有权限恢复流程清理，App 层不为此静态引入钱包 runtime，也不主动请求账户或切换钱包网络。
+- 当前全局网络选择配置只开放 BSC EVM 和 Solana 类型入口；EVM 内部网络弹层可切到 Solana，Solana Header 可切回 BSC/EVM。App 层只能动态加载 `SolanaShellEntry`，不得静态导入 `@solana/web3.js`、muskcloud Solana endpoint 或 Buffer/polyfill；项目不再直接依赖 `@solana/spl-token`，只允许 Solana runtime 使用本地最小 SPL token helper。`Buffer` shim 只能留在 Solana runtime chunk，避免 Vite dev 把 Node builtin externalize 后导致 Solana UI 加载失败。检测到 EVM 历史偏好、EVM 钱包缓存或仅有 EVM 注入环境时，App 直接以 BSC 作为应用网络并加载 EVM runtime，不自动请求账户或切换钱包网络；进入后由既有权限恢复流程清理钱包插件撤销授权留下的 `w:last-wallet-id`，授权钱包位于其他 EVM 链时由 Header 的“网络不一致”状态提示。只有同时检测到 EVM 与 Solana、且没有历史偏好和 EVM 钱包缓存时才停留在网络选择态。
 
 ## 防回流检查
 
@@ -32,5 +32,5 @@
 - 同一脚本还会扫描 `src/app/**`，禁止静态导入 `src/ecosystems/evm/**` 或 `src/ecosystems/solana/**`；仅允许动态加载生态入口。
 - 同一脚本禁止 `@solana/web3.js`、`@solana/spl-token`、`node.muskcloud.club/sol`、`solQuote`、`solSwap`、`getSolanaToken`、Token2022 program id 和 `networks/solana` 进入 `App-*.js`。
 - 同一脚本会扫描源码，禁止 `src/ecosystems/solana/**` import `src/ecosystems/evm/**`，并禁止 `src/shared/components/**`、`src/shared/tx/**`、`src/shared/market/**` import 任一 ecosystem runtime。
-- `scripts/measure-first-screen.mjs` 在无钱包环境下接受网络选择/探测状态、DApp 浏览器提示、Solana 界面加载失败、不支持 EVM 网络提示或真实 Swap 作为首屏可见状态，并输出 `localDetails` 与 `forbiddenLocalResources`，用于确认首屏实际请求中没有 EVM / Solana runtime chunk。
+- `scripts/measure-first-screen.mjs` 在无钱包环境下接受网络选择/探测状态、DApp 浏览器提示、Solana 界面加载失败或真实 Swap 作为首屏可见状态，并输出 `localDetails` 与 `forbiddenLocalResources`，用于确认首屏实际请求中没有意外提前加载的 EVM / Solana runtime chunk。
 - `pnpm run check` 必须同时执行 unit、i18n、build、`check:prod-logs` 和 `check:first-screen-runtime`；发布或合并前执行 `pnpm run check:full`，在完整 check 后追加 Playwright E2E。

@@ -133,7 +133,7 @@ describe('AppShell network selection', () => {
     expect(screen.getByRole('button', { name: '选择网络' }).textContent).toContain('Solana');
   });
 
-  it('does not restore a disabled wallet chain on first launch', async () => {
+  it('defaults the app to BSC when the restored wallet is on a disabled chain', async () => {
     storeWalletId('metamask');
     const request = vi.fn(async ({ method }) => {
       if (method === 'eth_chainId') return '0x2105';
@@ -146,16 +146,12 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    expect(await screen.findByRole('heading', { name: /Unsupported EVM network|暂不支持该 EVM 网络/ })).toBeTruthy();
-    expect(screen.getByRole('banner')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'MuskSwap' })).toBeTruthy();
-    expect(screen.getByLabelText(/Language|语言/)).toBeTruthy();
+    expect(await screen.findByLabelText('swap-page')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /Network mismatch|网络不一致/ })).toBeTruthy();
     expect(localStorage.getItem('w.selectedChain.v1')).toBeNull();
     expect(screen.queryByText('BASE')).toBeNull();
-    expect(screen.getByRole('button', { name: /Enter BSC|进入 BSC/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Choose another network|选择其他网络/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Retry wallet detection|重新检测钱包/ })).toBeTruthy();
     expect(request).not.toHaveBeenCalledWith({ method: 'eth_accounts' });
+    expect(request).not.toHaveBeenCalledWith({ method: 'wallet_switchEthereumChain' });
   });
 
   it('keeps stored BSC when the restored wallet chain is disabled', async () => {
@@ -172,13 +168,13 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    expect(await screen.findByRole('heading', { name: /Unsupported EVM network|暂不支持该 EVM 网络/ })).toBeTruthy();
+    expect(await screen.findByLabelText('swap-page')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /Network mismatch|网络不一致/ })).toBeTruthy();
     expect(localStorage.getItem('w.selectedChain.v1')).toBe('56');
     expect(screen.queryByText('ETH')).toBeNull();
   });
 
-  it('recovers stale EVM wallet storage by entering BSC without requesting a connection or wallet switch', async () => {
-    localStorage.setItem('w.selectedNetworkKind.v1', 'evm');
+  it('defaults to BSC and clears stale EVM wallet storage without requesting a connection or wallet switch', async () => {
     localStorage.setItem('w.selectedChain.v1', '56');
     storeWalletId('metamask');
     const request = vi.fn(async ({ method }) => {
@@ -194,55 +190,12 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    expect(await screen.findByRole('heading', { name: /Unsupported EVM network|暂不支持该 EVM 网络/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Enter BSC|进入 BSC/ }));
-
     expect(await screen.findByLabelText('swap-page')).toBeTruthy();
     await waitFor(() => expect(localStorage.getItem('w:last-wallet-id')).toBeNull());
-    expect(localStorage.getItem('w.selectedNetworkKind.v1')).toBe('evm');
     expect(localStorage.getItem('w.selectedChain.v1')).toBe('56');
     expect(request).toHaveBeenCalledWith({ method: 'wallet_getPermissions' });
     expect(request).not.toHaveBeenCalledWith({ method: 'eth_requestAccounts' });
     expect(request).not.toHaveBeenCalledWith({ method: 'wallet_switchEthereumChain' });
-  });
-
-  it('opens the shared network selector from the unsupported state and can enter Solana', async () => {
-    localStorage.setItem('w.selectedNetworkKind.v1', 'evm');
-    const request = vi.fn(async ({ method }) => {
-      if (method === 'eth_chainId') return '0x1';
-      return null;
-    }) as Eip1193Provider['request'];
-    installEthereumProvider(request);
-
-    render(<AppShell />);
-
-    expect(await screen.findByRole('heading', { name: /Unsupported EVM network|暂不支持该 EVM 网络/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Choose another network|选择其他网络/ }));
-    const dialog = await screen.findByRole('dialog', { name: /Select network|选择网络/ });
-    expect(within(dialog).getByRole('button', { name: /BSC/ })).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole('button', { name: /Solana/ }));
-
-    expect(await screen.findByRole('button', { name: '连接钱包' }, { timeout: 5000 })).toBeTruthy();
-    expect(localStorage.getItem('w.selectedNetworkKind.v1')).toBe('solana');
-  });
-
-  it('re-probes the wallet network and recovers after the injected chain changes to BSC', async () => {
-    let chainId = '0x1';
-    const request = vi.fn(async ({ method }: { method: string }) => {
-      if (method === 'eth_chainId') return chainId;
-      return null;
-    });
-    installEthereumProvider(request as Eip1193Provider['request']);
-
-    render(<AppShell />);
-
-    expect(await screen.findByRole('heading', { name: /Unsupported EVM network|暂不支持该 EVM 网络/ })).toBeTruthy();
-    chainId = '0x38';
-    fireEvent.click(screen.getByRole('button', { name: /Retry wallet detection|重新检测钱包/ }));
-
-    expect(await screen.findByLabelText('swap-page')).toBeTruthy();
-    expect(request.mock.calls.filter(([requestArgs]) => requestArgs.method === 'eth_chainId')).toHaveLength(2);
-    expect(request).not.toHaveBeenCalledWith({ method: 'eth_requestAccounts' });
   });
 
   it('restores an authorized wallet through permissions when no exposed account exists', async () => {
@@ -298,7 +251,7 @@ describe('AppShell network selection', () => {
     expect(startAppRpcSelection).not.toHaveBeenCalled();
   });
 
-  it('shows an unsupported EVM network before loading the EVM runtime', async () => {
+  it('defaults to the BSC app network when the injected wallet is on another EVM chain', async () => {
     const request = vi.fn(async ({ method }) => {
       if (method === 'eth_chainId') return '0x1';
       return null;
@@ -309,8 +262,11 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    expect(await screen.findByRole('heading', { name: /Unsupported EVM network|暂不支持该 EVM 网络/ })).toBeTruthy();
-    expect(startAppRpcSelection).not.toHaveBeenCalled();
+    expect(await screen.findByLabelText('swap-page')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Select network|选择网络/ }).textContent).toContain('BSC');
+    expect(screen.getByRole('button', { name: /Connect Wallet|连接钱包/ })).toBeTruthy();
+    expect(request).not.toHaveBeenCalledWith({ method: 'eth_accounts' });
+    expect(request).not.toHaveBeenCalledWith({ method: 'wallet_switchEthereumChain' });
   });
 
   it('shows wallet detection status in the network selector instead of the gaussian probe loading card', () => {
