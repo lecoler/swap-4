@@ -128,7 +128,7 @@ describe('AppHeader', () => {
     expect(screen.getByText('网络不一致')).toBeTruthy();
   });
 
-  it('renders desktop routes and a mobile drawer entry without the old mobile bottom nav', () => {
+  it('renders desktop routes and a compact mobile bottom navigation', () => {
     render(
       <AppHeader
         activeRoute={APP_ROUTES[0]}
@@ -143,20 +143,23 @@ describe('AppHeader', () => {
       />,
     );
 
-    expect(screen.queryAllByRole('link', { name: '交易' })).toHaveLength(1);
-    expect(screen.queryAllByRole('link', { name: '流动性' })).toHaveLength(1);
-    expect(screen.queryAllByRole('link', { name: /Transaction records|交易记录/ })).toHaveLength(1);
-    expect(screen.getByRole('link', { name: '交易' }).querySelector('.route-nav-icon-swap')).toBeTruthy();
-    expect(screen.getByRole('link', { name: '流动性' }).querySelector('.route-nav-icon-liquidity')).toBeTruthy();
-    expect(screen.getByRole('link', { name: /Transaction records|交易记录/ }).querySelector('.route-nav-icon-transactions')).toBeTruthy();
-    expect(document.querySelector('.mobile-bottom-nav')).toBeNull();
-    expect(screen.getByRole('button', { name: '打开导航菜单' })).toBeTruthy();
+    expect(screen.queryAllByRole('link', { name: '交易' })).toHaveLength(2);
+    expect(screen.queryAllByRole('link', { name: '流动性' })).toHaveLength(2);
+    expect(screen.queryAllByRole('link', { name: /Transaction records|交易记录/ })).toHaveLength(2);
+    const bottomNav = document.querySelector<HTMLElement>('.mobile-bottom-nav');
+    expect(bottomNav).toBeTruthy();
+    expect(within(bottomNav!).getByRole('link', { name: '交易' }).getAttribute('aria-current')).toBe('page');
+    expect(within(bottomNav!).getByRole('link', { name: '交易' }).querySelector('.route-nav-icon-swap')).toBeTruthy();
+    expect(within(bottomNav!).getByRole('link', { name: '流动性' }).querySelector('.route-nav-icon-liquidity')).toBeTruthy();
+    expect(within(bottomNav!).getByRole('link', { name: /Transaction records|交易记录/ }).querySelector('.route-nav-icon-transactions')).toBeTruthy();
+    expect(document.querySelector('.mobile-menu-button')).toBeNull();
+    expect(document.querySelector('.mobile-nav-drawer')).toBeNull();
     expect(document.querySelector('.mobile-route-select')).toBeNull();
     expect(screen.queryByRole('link', { name: '资产' })).toBeNull();
     expect(screen.queryByRole('link', { name: '记录' })).toBeNull();
   });
 
-  it('navigates from the mobile route drawer', () => {
+  it('navigates from the mobile bottom navigation', () => {
     const onNavigate = vi.fn();
     render(
       <AppHeader
@@ -172,10 +175,9 @@ describe('AppHeader', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
-    const drawer = document.querySelector('.mobile-nav-drawer.open');
-    if (!drawer) throw new Error('mobile drawer should be open');
-    fireEvent.click(within(drawer as HTMLElement).getByRole('link', { name: '流动性' }));
+    const bottomNav = document.querySelector<HTMLElement>('.mobile-bottom-nav');
+    if (!bottomNav) throw new Error('mobile bottom navigation should exist');
+    fireEvent.click(within(bottomNav).getByRole('link', { name: '流动性' }));
 
     expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({ id: 'liquidity' }));
   });

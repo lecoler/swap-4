@@ -65,7 +65,7 @@ export function TokenRankingCard(props: TokenRankingCardProps) {
           <span class="token-ranking-summary-expand" aria-hidden="true">...{t('Expand')}</span>
         </button>
         <button
-          class="button primary token-ranking-buy"
+          class="button token-ranking-buy"
           type="button"
           aria-label={t('Buy {{symbol}} now', { symbol: props.item.symbol })}
           onClick={props.onBuy}

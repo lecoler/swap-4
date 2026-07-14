@@ -69,8 +69,6 @@ export const zhCNApp: LocaleMessages = {
   "Network mismatch": "网络不一致",
   "Language": "语言",
   "Main navigation": "主导航",
-  "Open navigation menu": "打开导航菜单",
-  "Close navigation menu": "关闭导航菜单",
   "EN": "简",
   "English": "English",
   "Swap tokens": "兑换",

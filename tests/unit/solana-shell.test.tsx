@@ -52,7 +52,9 @@ describe('SolanaShell', () => {
   it('passes disconnected and connected Solana wallet context to transaction records', async () => {
     render(<SolanaShell />);
 
-    const link = screen.getByRole('link', { name: /Transaction records|交易记录/ });
+    const recordsLinks = screen.getAllByRole('link', { name: /Transaction records|交易记录/ });
+    expect(recordsLinks).toHaveLength(2);
+    const link = recordsLinks[0];
     fireEvent.click(link);
 
     const page = await screen.findByRole('region', { name: 'records-props' });

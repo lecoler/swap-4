@@ -6,17 +6,18 @@
 
 ## 2026-07-14 当前构建结果
 
-以下数据来自 HTTP 局域网静态数据 SHA-256 fallback 修复后的 fresh `pnpm run build`。它们是当前入口、生态壳、页面级产物及本次变更 chunk 的精确构建观察；后续“历史逐项构建基线”保留此前更大范围的分块审计，未在本次重新列出的条目不得覆盖本表当前值。
+以下数据来自移动端榜单、吸顶 Header 与底部主导航调整后的 fresh `pnpm run build`。它们是当前入口、生态壳、页面级产物及本次变更 chunk 的精确构建观察；后续“历史逐项构建基线”保留此前更大范围的分块审计，未在本次重新列出的条目不得覆盖本表当前值。
 
 | 产物 | min 体积 | gzip 体积 | 说明 |
 | --- | ---: | ---: | --- |
-| `assets/index-*.css` | 56.52KB | 11.11KB | 当前全局样式，包含交易记录金额项间换行、病理超长单项滚动兜底、响应式、主题和状态样式；仍低于 30KB 初始 CSS 硬上限 |
+| `assets/index-*.css` | 59.55KB | 11.51KB | 当前全局样式，包含移动端整卡详情点击层、底部主导航、吸顶 Header、交易记录响应式、主题和状态样式；仍低于 30KB 初始 CSS 硬上限 |
 | `assets/index-*.js` | 18.96KB | 7.94KB | 应用入口，仍在 8KB 建议目标内 |
-| `assets/App-*.js` | 18.61KB | 5.89KB | 轻量 App 壳，不静态包含交易记录页面实现 |
-| `assets/EvmShell-*.js` | 18.81KB | 6.90KB | EVM 业务壳；交易记录页面继续通过路由级懒加载进入独立 chunk |
-| `assets/SwapPage-*.js` | 64.76KB | 20.74KB | EVM Swap 二级业务页，仍低于 25KB gzip 硬上限 |
-| `assets/SolanaShellEntry-*.js` | 28.41KB | 8.86KB | Solana runtime 前置入口，仍低于 10KB gzip 建议目标 |
-| `assets/SolanaShell-*.js` | 255.50KB | 72.61KB | Solana 业务壳，仍低于 75KB gzip 建议目标 |
+| `assets/App-*.js` | 18.67KB | 5.91KB | 轻量 App 壳，不静态包含交易记录页面实现 |
+| `assets/EvmShell-*.js` | 17.81KB | 6.67KB | EVM 业务壳；交易记录页面继续通过路由级懒加载进入独立 chunk |
+| `assets/SwapPage-*.js` | 64.76KB | 20.76KB | EVM Swap 二级业务页，仍低于 25KB gzip 硬上限 |
+| `assets/SolanaShellEntry-*.js` | 28.41KB | 8.85KB | Solana runtime 前置入口，仍低于 10KB gzip 建议目标 |
+| `assets/SolanaShell-*.js` | 254.50KB | 72.43KB | Solana 业务壳，仍低于 75KB gzip 建议目标 |
+| `assets/MobileBottomNav-*.js` | 5.76KB | 2.35KB | EVM/Solana 共用的移动端主导航与路由图标展示 chunk，只随生态壳加载 |
 | `assets/TransactionRecordsPage-*.js` | 9.72KB | 3.28KB | EVM/Solana 共用的 `/transactions` 页面、旧接口 client、解析、时间戳分组和格式化模型；仅进入交易记录路由后加载 |
 | `assets/client-*.js` | 15.89KB | 5.16KB | 静态数据客户端与 SHA-256；新增无 `SubtleCrypto` 时的本地 fallback，继续保持按需加载、不进入 App 首屏 |
 
@@ -114,16 +115,16 @@
 | 无钱包首屏下载的 EVM 业务 JS | `0KB` | `0KB` | 0KB，`forbiddenLocal=0` | `.tmp/first-screen-load-latest.json` 不应出现 `EvmShell` / `evm-viem` / `evm-runtime` / `SwapPage` |
 | 无钱包首屏下载的 Solana 业务 JS | `0KB` | `0KB` | 0KB，`forbiddenLocal=0` | `.tmp/first-screen-load-latest.json` 不应出现 `SolanaShellEntry` / `SolanaShell` / `@solana` runtime chunk |
 | `assets/index-*.js` | `<= 8KB gzip` | `<= 10KB gzip` | 7.94KB | `pnpm run build` |
-| `assets/App-*.js` | `<= 6KB gzip` | `<= 8KB gzip` | 5.89KB | `pnpm run build` + `check:first-screen-runtime` |
-| 初始全局 CSS | `<= 12KB gzip` | `<= 30KB gzip` | 11.11KB | `pnpm run build` |
+| `assets/App-*.js` | `<= 6KB gzip` | `<= 8KB gzip` | 5.91KB | `pnpm run build` + `check:first-screen-runtime` |
+| 初始全局 CSS | `<= 12KB gzip` | `<= 30KB gzip` | 11.51KB | `pnpm run build` |
 | 异步弹层 CSS `dialog-extras-*.css` | 只随异步 UI 加载 | `<= 8KB gzip` | 5.60KB | 不应出现在无钱包首屏资源 Top |
-| EVM 入口 `EvmShell-*.js` | `<= 25KB gzip` | `<= 30KB gzip` | 6.90KB | 只允许进入 EVM 后加载 |
-| EVM Swap 页面 `SwapPage-*.js` | `<= 18KB gzip` | `<= 25KB gzip` | 20.74KB；超过建议目标但仍低于硬上限 | 只允许进入 EVM swap 后加载 |
+| EVM 入口 `EvmShell-*.js` | `<= 25KB gzip` | `<= 30KB gzip` | 6.67KB | 只允许进入 EVM 后加载 |
+| EVM Swap 页面 `SwapPage-*.js` | `<= 18KB gzip` | `<= 25KB gzip` | 20.76KB；超过建议目标但仍低于硬上限 | 只允许进入 EVM swap 后加载 |
 | EVM vendor `evm-viem-*.js` | 只在进入 EVM 后加载；不建议硬拆 | `<= 90KB gzip` | 70.56KB | 首屏禁载，进入 EVM 后允许 |
 | EVM crypto vendor `evm-crypto-*.js` | 只在进入 EVM 后加载 | `<= 25KB gzip` | 19.15KB | 首屏禁载，进入 EVM 后允许 |
 | EVM runtime helper chunk | 只在进入 EVM 后加载 | `<= 6KB gzip` | 0.46KB | 首屏禁载，进入 EVM 后允许 |
-| Solana 前置入口 `SolanaShellEntry-*.js` | `<= 10KB gzip` | `<= 12KB gzip` | 8.86KB | 只允许进入 Solana 后加载 |
-| Solana 业务壳 `SolanaShell-*.js` | `<= 75KB gzip` | `<= 85KB gzip` | 72.61KB，仍在建议目标内 | 只允许进入 Solana 后加载；超过硬上限时优先做二级懒加载 |
+| Solana 前置入口 `SolanaShellEntry-*.js` | `<= 10KB gzip` | `<= 12KB gzip` | 8.85KB | 只允许进入 Solana 后加载 |
+| Solana 业务壳 `SolanaShell-*.js` | `<= 75KB gzip` | `<= 85KB gzip` | 72.43KB，仍在建议目标内 | 只允许进入 Solana 后加载；超过硬上限时优先做二级懒加载 |
 | 交易记录页 `TransactionRecordsPage-*.js` | `<= 5KB gzip` | `<= 10KB gzip` | 3.28KB（min 9.72KB） | 只允许进入 `/transactions` 后加载，EVM/Solana 共用同一 chunk |
 | 首屏关键本地图片 | `<= 35KB encoded` | `<= 50KB encoded` | 27.62KB；`logo.png` 25.83KB、`bnb.png` 1.16KB、`sol.svg` 0.42KB、`balance.png` 0.21KB | `.tmp/first-screen-load-latest.json` top assets |
 
@@ -184,10 +185,10 @@ RPC 明细：
 
 | 项目 | 目标 | 当前状态 |
 | --- | ---: | --- |
-| 首屏核心 JS | `<= 150KB gzip` | 通过；`index-*.js` 7.94KB gzip、`App-*.js` 5.89KB gzip，资源级首屏 EVM/Solana 业务 JS 为 0KB |
-| 初始 CSS | `<= 30KB gzip` | 通过；当前 `index-*.css` 11.11KB gzip；历史 `dialog-extras` 5.61KB gzip 只随异步 UI 加载 |
+| 首屏核心 JS | `<= 150KB gzip` | 通过；`index-*.js` 7.94KB gzip、`App-*.js` 5.91KB gzip，资源级首屏 EVM/Solana 业务 JS 为 0KB |
+| 初始 CSS | `<= 30KB gzip` | 通过；当前 `index-*.css` 11.51KB gzip；`dialog-extras` 5.60KB gzip 只随异步 UI 加载 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
-| 完整异步业务页 | `<= 15KB gzip` | `TransactionRecordsPage` 当前 3.28KB gzip、`LiquidityPage` 历史基线 14.82KB gzip；`SwapPage` 当前 20.74KB gzip 属于 EVM 进入后的二级业务页，单独按 EVM 预算跟踪；SolanaShell 属于独立生态 runtime，按 Solana 网络动态加载 |
+| 完整异步业务页 | `<= 15KB gzip` | `TransactionRecordsPage` 当前 3.28KB gzip、`LiquidityPage` 当前 14.88KB gzip；`SwapPage` 当前 20.76KB gzip 属于 EVM 进入后的二级业务页，单独按 EVM 预算跟踪；SolanaShell 属于独立生态 runtime，按 Solana 网络动态加载 |
 | 图表库 | 不引入重型图表库 | 通过 |
 | UI 框架 | 不引入完整 UI 框架 | 通过 |
 | 钱包 UI Kit | 不进入首屏包 | 通过 |

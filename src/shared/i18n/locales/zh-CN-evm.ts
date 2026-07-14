@@ -89,8 +89,6 @@ export const zhCNEvm: LocaleMessages = {
   "Wallet network does not match the selected app network": "钱包网络与当前项目网络不一致",
   "Language": "语言",
   "Main navigation": "主导航",
-  "Open navigation menu": "打开导航菜单",
-  "Close navigation menu": "关闭导航菜单",
   "Swap tokens": "兑换",
   "Trade tools": "交易工具",
   "Settings": "设置",

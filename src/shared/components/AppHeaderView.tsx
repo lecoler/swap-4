@@ -1,4 +1,3 @@
-import { useState } from 'preact/hooks';
 import { routeHref } from '../../app/router';
 import { NAV_ROUTES, type AppRoute } from '../../app/routes';
 import { t, type Locale } from '../i18n';
@@ -6,6 +5,7 @@ import { LOCALE_OPTIONS } from '../i18n/locale-options';
 import { BRAND_LOGO_SRC, BRAND_NAME } from '../brand';
 import { SelectControl } from './SelectControl';
 import { RouteNavContent } from './RouteNavContent';
+import { MobileBottomNav } from './MobileBottomNav';
 
 export interface AppHeaderWalletView {
   label: string;
@@ -33,13 +33,8 @@ export interface AppHeaderViewProps {
 }
 
 export function AppHeaderView(props: AppHeaderViewProps) {
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const navRoutes = props.navRoutes ?? NAV_ROUTES;
   const homeRoute = navRoutes[0] ?? NAV_ROUTES[0];
-  const navigateMobileRoute = (route: AppRoute) => {
-    props.onNavigate(route);
-    setMobileNavOpen(false);
-  };
 
   return (
     <header class="topbar">
@@ -100,51 +95,8 @@ export function AppHeaderView(props: AppHeaderViewProps) {
           <span class="wallet-action-label wallet-action-label-full">{props.wallet.label}</span>
           {props.wallet.mobileLabel ? <span class="wallet-action-label wallet-action-label-mobile">{props.wallet.mobileLabel}</span> : null}
         </button>
-        <button
-          class="mobile-menu-button"
-          type="button"
-          aria-label={t('Open navigation menu')}
-          aria-expanded={mobileNavOpen}
-          onClick={() => setMobileNavOpen(true)}
-        >
-          <svg class="mobile-menu-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M4 7h16" />
-            <path d="M4 12h16" />
-            <path d="M4 17h16" />
-          </svg>
-        </button>
       </div>
-      {mobileNavOpen ? (
-        <button
-          class="mobile-nav-backdrop"
-          type="button"
-          aria-label={t('Close navigation menu')}
-          onClick={() => setMobileNavOpen(false)}
-        />
-      ) : null}
-      <aside class={`mobile-nav-drawer${mobileNavOpen ? ' open' : ''}`} aria-hidden={!mobileNavOpen}>
-        <div class="mobile-nav-panel-header">
-          <strong>{t('Main navigation')}</strong>
-          <button class="icon-button" type="button" aria-label={t('Close navigation menu')} onClick={() => setMobileNavOpen(false)}>
-            <span class="close-icon" aria-hidden="true" />
-          </button>
-        </div>
-        <nav class="mobile-nav-links" aria-label={t('Main navigation')}>
-          {navRoutes.map((route) => (
-            <a
-              class={`mobile-nav-item${props.activeRoute.id === route.id ? ' active' : ''}`}
-              href={routeHref(route.path)}
-              key={route.id}
-              onClick={(event) => {
-                event.preventDefault();
-                navigateMobileRoute(route);
-              }}
-            >
-              <RouteNavContent route={route} />
-            </a>
-          ))}
-        </nav>
-      </aside>
+      <MobileBottomNav activeRoute={props.activeRoute} routes={navRoutes} onNavigate={props.onNavigate} />
     </header>
   );
 }

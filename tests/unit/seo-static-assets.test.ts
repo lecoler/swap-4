@@ -130,8 +130,10 @@ describe('domain-neutral SEO static assets', () => {
 
   it('defines the desktop and mobile token ranking layout contracts', () => {
     const styles = readFileSync(resolve(process.cwd(), 'src/styles/components.css'), 'utf8');
+    const baseStyles = readFileSync(resolve(process.cwd(), 'src/styles/base.css'), 'utf8');
     const baseTopbar = styles.slice(styles.indexOf('.topbar'), styles.indexOf('.brand'));
 
+    expect(baseStyles).toMatch(/html,\s*body,\s*#app\s*\{[^}]*overflow-x:\s*clip;/s);
     expect(baseTopbar).not.toContain('max-width: 1120px');
     expect(styles).toMatch(
       /@media \(min-width:\s*861px\)[\s\S]*?\.topbar\s*\{[^}]*max-width:\s*none;[^}]*width:\s*calc\(100% - 16px\);/s,
@@ -146,6 +148,14 @@ describe('domain-neutral SEO static assets', () => {
     expect(styles).toContain('.transaction-records-table-panel');
     expect(styles).toContain('.route-nav-icon-swap');
     expect(styles).toContain('.swap-tool-icon-ranking');
+    expect(styles).toContain('.mobile-bottom-nav');
+    expect(styles).not.toContain('.mobile-nav-drawer');
+    expect(styles).toMatch(
+      /@media \(max-width:\s*860px\)[\s\S]*?\.topbar\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;[^}]*z-index:\s*30;/s,
+    );
+    expect(styles).toMatch(
+      /\.mobile-bottom-nav\s*\{[^}]*display:\s*grid;[^}]*position:\s*fixed;[^}]*z-index:\s*35;/s,
+    );
     expect(styles).toMatch(/\.swap-tool-icon-chart,\s*\.swap-tool-icon-ranking\s*\{[^}]*mask-size:\s*28px;/s);
     expect(styles).toMatch(/\.token-ranking-summary\s*\{[^}]*height:\s*32px;[^}]*max-height:\s*32px;/s);
     expect(styles).toMatch(
@@ -153,6 +163,12 @@ describe('domain-neutral SEO static assets', () => {
     );
     expect(styles).toMatch(
       /\.token-ranking-summary-expand\s*\{[^}]*color:\s*var\(--accent\);[^}]*position:\s*absolute;/s,
+    );
+    expect(styles).toMatch(
+      /\.token-ranking-buy\s*\{[^}]*background:\s*var\(--panel\);[^}]*color:\s*var\(--accent-strong\);/s,
+    );
+    expect(styles).toMatch(
+      /@media \(max-width:\s*860px\)[\s\S]*?\.token-ranking-summary\s*\{[^}]*inset:\s*0;[^}]*position:\s*absolute;[^}]*z-index:\s*1;/s,
     );
     expect(styles).toMatch(
       /\.token-ranking-summary-copy,\s*\.token-ranking-summary-expand,\s*\.token-ranking-buy-full\s*\{[^}]*display:\s*none;/s,

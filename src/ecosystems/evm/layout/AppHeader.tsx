@@ -1,4 +1,3 @@
-import { useState } from 'preact/hooks';
 import { getChainAsset, getWalletAsset } from '../assets/asset-manifest';
 import type { AppChain } from '../config/chains';
 import { NAV_ROUTES, type AppRoute } from '../../../app/routes';
@@ -7,6 +6,7 @@ import { t, type Locale } from '../../../shared/i18n';
 import { LOCALE_OPTIONS } from '../../../shared/i18n/locale-options';
 import { SelectControl } from '../../../shared/components/SelectControl';
 import { RouteNavContent } from '../../../shared/components/RouteNavContent';
+import { MobileBottomNav } from '../../../shared/components/MobileBottomNav';
 import { BRAND_LOGO_SRC, BRAND_NAME } from '../../../shared/brand';
 import { compactWalletAddress } from '../domains/tokens/address-format';
 import type { WalletState, WalletTarget } from '../domains/wallet/wallet-types';
@@ -25,17 +25,12 @@ interface AppHeaderProps {
 }
 
 export function AppHeader(props: AppHeaderProps) {
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const currentChain = props.chains.find((chain) => chain.id === props.chainId) ?? props.chains[0];
   const chainAsset = getChainAsset(currentChain.id);
   const walletNetworkMismatch = Boolean(props.wallet && props.wallet.chainId !== props.chainId);
   const walletAsset = props.wallet ? getWalletAsset(props.wallet.walletId) : undefined;
   const walletLabel = props.wallet ? compactWalletAddress(props.wallet.account) : t('Connect Wallet');
   const mobileWalletLabel = props.wallet ? `...${props.wallet.account.slice(-4)}` : walletLabel;
-  const navigateMobileRoute = (route: AppRoute) => {
-    props.onNavigate(route);
-    setMobileNavOpen(false);
-  };
   return (
     <header class="topbar">
       <div class="brand-route-group">
@@ -95,51 +90,8 @@ export function AppHeader(props: AppHeaderProps) {
           <span class="wallet-action-label wallet-action-label-full">{walletLabel}</span>
           {props.wallet ? <span class="wallet-action-label wallet-action-label-mobile">{mobileWalletLabel}</span> : null}
         </button>
-        <button
-          class="mobile-menu-button"
-          type="button"
-          aria-label={t('Open navigation menu')}
-          aria-expanded={mobileNavOpen}
-          onClick={() => setMobileNavOpen(true)}
-        >
-          <svg class="mobile-menu-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M4 7h16" />
-            <path d="M4 12h16" />
-            <path d="M4 17h16" />
-          </svg>
-        </button>
       </div>
-      {mobileNavOpen ? (
-        <button
-          class="mobile-nav-backdrop"
-          type="button"
-          aria-label={t('Close navigation menu')}
-          onClick={() => setMobileNavOpen(false)}
-        />
-      ) : null}
-      <aside class={`mobile-nav-drawer${mobileNavOpen ? ' open' : ''}`} aria-hidden={!mobileNavOpen}>
-        <div class="mobile-nav-panel-header">
-          <strong>{t('Main navigation')}</strong>
-          <button class="icon-button" type="button" aria-label={t('Close navigation menu')} onClick={() => setMobileNavOpen(false)}>
-            <span class="close-icon" aria-hidden="true" />
-          </button>
-        </div>
-        <nav class="mobile-nav-links" aria-label={t('Main navigation')}>
-          {NAV_ROUTES.map((route) => (
-            <a
-              class={`mobile-nav-item${props.activeRoute.id === route.id ? ' active' : ''}`}
-              href={routeHref(route.path)}
-              key={route.id}
-              onClick={(event) => {
-                event.preventDefault();
-                navigateMobileRoute(route);
-              }}
-            >
-              <RouteNavContent route={route} />
-            </a>
-          ))}
-        </nav>
-      </aside>
+      <MobileBottomNav activeRoute={props.activeRoute} routes={NAV_ROUTES} onNavigate={props.onNavigate} />
     </header>
   );
 }

@@ -30,6 +30,8 @@ describe('AppHeaderView', () => {
     expect(container.querySelector('a[href="/transactions"]')).toBeTruthy();
     expect(container.querySelector('a[href="/swap"] .route-nav-icon-swap')).toBeTruthy();
     expect(container.querySelector('a[href="/transactions"] .route-nav-icon-transactions')).toBeTruthy();
+    expect(container.querySelector('.mobile-bottom-nav')).toBeTruthy();
+    expect(container.querySelector('.mobile-nav-drawer')).toBeNull();
   });
 
   it('uses the provided first route as the brand target', () => {

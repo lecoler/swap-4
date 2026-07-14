@@ -111,10 +111,11 @@ describe('transaction records responsive styles', () => {
   it('derives accessible record colors directly from the shared theme tokens', () => {
     const text = parseLightToken('--text');
     const mixes = [
-      ['--accent-strong', 55],
-      ['--gold', 55],
-      ['--success', 55],
-      ['--danger', 65],
+      ['--muted', 80],
+      ['--accent-strong', 70],
+      ['--gold', 65],
+      ['--success', 65],
+      ['--danger', 80],
     ] as const;
 
     for (const [token, percentage] of mixes) {
@@ -123,9 +124,10 @@ describe('transaction records responsive styles', () => {
     }
 
     expect(css).not.toContain('--records-');
-    expect(css).toMatch(/\.transaction-records-metric dd\s*\{[^}]*color:\s*color-mix\(in srgb, var\(--accent-strong\) 55%, var\(--text\)\)/s);
-    expect(css).toMatch(/\.transaction-records-table th\s*\{[^}]*color:\s*color-mix\(in srgb, var\(--gold\) 55%, var\(--text\)\)/s);
-    expect(css).toMatch(/\.transaction-records-amount-in\s*\{[^}]*color:\s*color-mix\(in srgb, var\(--success\) 55%, var\(--text\)\)/s);
-    expect(css).toMatch(/\.transaction-records-amount-out\s*\{[^}]*color:\s*color-mix\(in srgb, var\(--danger\) 65%, var\(--text\)\)/s);
+    expect(css).toMatch(/html:not\(\[data-theme='dark'\]\) \.transaction-records-page\s*\{[^}]*color:\s*color-mix\(in srgb, var\(--muted\) 80%, var\(--text\)\)/s);
+    expect(css).toMatch(/\.transaction-records-metric dd\s*\{[^}]*color:\s*color-mix\(in srgb, var\(--accent-strong\) 70%, var\(--text\)\)/s);
+    expect(css).toMatch(/\.transaction-records-table th\s*\{[^}]*color:\s*color-mix\(in srgb, var\(--gold\) 65%, var\(--text\)\)/s);
+    expect(css).toMatch(/\.transaction-records-amount-in\s*\{[^}]*color:\s*color-mix\(in srgb, var\(--success\) 65%, var\(--text\)\)/s);
+    expect(css).toMatch(/\.transaction-records-amount-out\s*\{[^}]*color:\s*color-mix\(in srgb, var\(--danger\) 80%, var\(--text\)\)/s);
   });
 });

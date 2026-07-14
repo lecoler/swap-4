@@ -69,8 +69,6 @@ export const zhTWApp: LocaleMessages = {
   "Network mismatch": "網路不一致",
   "Language": "語言",
   "Main navigation": "主導航",
-  "Open navigation menu": "打開導航選單",
-  "Close navigation menu": "關閉導航選單",
   "EN": "繁",
   "English": "English",
   "Swap tokens": "兌換",
