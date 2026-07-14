@@ -6,20 +6,21 @@
 
 ## 2026-07-14 当前构建结果
 
-以下数据来自移动端榜单、吸顶 Header 与底部主导航调整后的 fresh `pnpm run build`。它们是当前入口、生态壳、页面级产物及本次变更 chunk 的精确构建观察；后续“历史逐项构建基线”保留此前更大范围的分块审计，未在本次重新列出的条目不得覆盖本表当前值。
+以下数据来自不支持 EVM 网络恢复入口完成后的 fresh `pnpm run build`。它们是当前入口、生态壳、页面级产物及本次变更 chunk 的精确构建观察；后续“历史逐项构建基线”保留此前更大范围的分块审计，未在本次重新列出的条目不得覆盖本表当前值。
 
 | 产物 | min 体积 | gzip 体积 | 说明 |
 | --- | ---: | ---: | --- |
-| `assets/index-*.css` | 59.55KB | 11.51KB | 当前全局样式，包含移动端整卡详情点击层、底部主导航、吸顶 Header、交易记录响应式、主题和状态样式；仍低于 30KB 初始 CSS 硬上限 |
+| `assets/index-*.css` | 59.68KB | 11.53KB | 当前全局样式，包含移动端整卡详情点击层、底部主导航、吸顶 Header、交易记录响应式、主题和可恢复网络状态操作区；仍低于 30KB 初始 CSS 硬上限 |
 | `assets/index-*.js` | 18.96KB | 7.94KB | 应用入口，仍在 8KB 建议目标内 |
-| `assets/App-*.js` | 18.67KB | 5.92KB | 轻量 App 壳，不静态包含交易记录页面实现 |
+| `assets/App-*.js` | 19.38KB | 6.10KB | 轻量 App 壳，包含不支持 EVM 网络的 BSC/其他网络/重新探测恢复入口；略高于 6KB 建议目标但低于 8KB 硬上限，不静态包含生态 runtime 或交易记录页面实现 |
 | `assets/EvmShell-*.js` | 17.84KB | 6.68KB | EVM 业务壳；交易记录页面继续通过路由级懒加载进入独立 chunk |
-| `assets/SwapPage-*.js` | 64.76KB | 20.75KB | EVM Swap 二级业务页，仍低于 25KB gzip 硬上限 |
-| `assets/SolanaShellEntry-*.js` | 28.41KB | 8.85KB | Solana runtime 前置入口，仍低于 10KB gzip 建议目标 |
+| `assets/SwapPage-*.js` | 64.76KB | 20.76KB | EVM Swap 二级业务页，仍低于 25KB gzip 硬上限 |
+| `assets/SolanaShellEntry-*.js` | 28.41KB | 8.86KB | Solana runtime 前置入口，仍低于 10KB gzip 建议目标 |
 | `assets/SolanaShell-*.js` | 254.52KB | 72.44KB | Solana 业务壳，仍低于 75KB gzip 建议目标 |
-| `assets/MobileBottomNav-*.js` | 5.76KB | 2.35KB | EVM/Solana 共用的移动端主导航与路由图标展示 chunk，只随生态壳加载 |
+| `assets/MobileBottomNav-*.js` | 5.76KB | 2.34KB | EVM/Solana 共用的移动端主导航与路由图标展示 chunk，只随生态壳加载 |
 | `assets/TransactionRecordsPage-*.js` | 9.72KB | 3.28KB | EVM/Solana 共用的 `/transactions` 页面、旧接口 client、解析、时间戳分组和格式化模型；仅进入交易记录路由后加载 |
 | `assets/client-*.js` | 15.89KB | 5.16KB | 静态数据客户端与 SHA-256；新增无 `SubtleCrypto` 时的本地 fallback，继续保持按需加载、不进入 App 首屏 |
+| `assets/zh-CN-app-*.js` / `assets/zh-TW-app-*.js` | 7.74KB / 7.73KB | 3.70KB / 3.72KB | App/shared 基础语言包，新增网络恢复说明与操作文案；仍只在首屏稳定/空闲后加载 |
 
 ## 历史逐项构建基线
 
@@ -115,15 +116,15 @@
 | 无钱包首屏下载的 EVM 业务 JS | `0KB` | `0KB` | 0KB，`forbiddenLocal=0` | `.tmp/first-screen-load-latest.json` 不应出现 `EvmShell` / `evm-viem` / `evm-runtime` / `SwapPage` |
 | 无钱包首屏下载的 Solana 业务 JS | `0KB` | `0KB` | 0KB，`forbiddenLocal=0` | `.tmp/first-screen-load-latest.json` 不应出现 `SolanaShellEntry` / `SolanaShell` / `@solana` runtime chunk |
 | `assets/index-*.js` | `<= 8KB gzip` | `<= 10KB gzip` | 7.94KB | `pnpm run build` |
-| `assets/App-*.js` | `<= 6KB gzip` | `<= 8KB gzip` | 5.92KB | `pnpm run build` + `check:first-screen-runtime` |
-| 初始全局 CSS | `<= 12KB gzip` | `<= 30KB gzip` | 11.51KB | `pnpm run build` |
+| `assets/App-*.js` | `<= 6KB gzip` | `<= 8KB gzip` | 6.10KB；恢复操作使其略高于建议目标，仍低于硬上限且无生态 runtime 泄漏 | `pnpm run build` + `check:first-screen-runtime` |
+| 初始全局 CSS | `<= 12KB gzip` | `<= 30KB gzip` | 11.53KB | `pnpm run build` |
 | 异步弹层 CSS `dialog-extras-*.css` | 只随异步 UI 加载 | `<= 8KB gzip` | 5.60KB | 不应出现在无钱包首屏资源 Top |
 | EVM 入口 `EvmShell-*.js` | `<= 25KB gzip` | `<= 30KB gzip` | 6.68KB | 只允许进入 EVM 后加载 |
-| EVM Swap 页面 `SwapPage-*.js` | `<= 18KB gzip` | `<= 25KB gzip` | 20.75KB；超过建议目标但仍低于硬上限 | 只允许进入 EVM swap 后加载 |
+| EVM Swap 页面 `SwapPage-*.js` | `<= 18KB gzip` | `<= 25KB gzip` | 20.76KB；超过建议目标但仍低于硬上限 | 只允许进入 EVM swap 后加载 |
 | EVM vendor `evm-viem-*.js` | 只在进入 EVM 后加载；不建议硬拆 | `<= 90KB gzip` | 70.56KB | 首屏禁载，进入 EVM 后允许 |
 | EVM crypto vendor `evm-crypto-*.js` | 只在进入 EVM 后加载 | `<= 25KB gzip` | 19.15KB | 首屏禁载，进入 EVM 后允许 |
 | EVM runtime helper chunk | 只在进入 EVM 后加载 | `<= 6KB gzip` | 0.46KB | 首屏禁载，进入 EVM 后允许 |
-| Solana 前置入口 `SolanaShellEntry-*.js` | `<= 10KB gzip` | `<= 12KB gzip` | 8.85KB | 只允许进入 Solana 后加载 |
+| Solana 前置入口 `SolanaShellEntry-*.js` | `<= 10KB gzip` | `<= 12KB gzip` | 8.86KB | 只允许进入 Solana 后加载 |
 | Solana 业务壳 `SolanaShell-*.js` | `<= 75KB gzip` | `<= 85KB gzip` | 72.44KB，仍在建议目标内 | 只允许进入 Solana 后加载；超过硬上限时优先做二级懒加载 |
 | 交易记录页 `TransactionRecordsPage-*.js` | `<= 5KB gzip` | `<= 10KB gzip` | 3.28KB（min 9.72KB） | 只允许进入 `/transactions` 后加载，EVM/Solana 共用同一 chunk |
 | 首屏关键本地图片 | `<= 35KB encoded` | `<= 50KB encoded` | 27.62KB；`logo.png` 25.83KB、`bnb.png` 1.16KB、`sol.svg` 0.42KB、`balance.png` 0.21KB | `.tmp/first-screen-load-latest.json` top assets |
@@ -185,10 +186,10 @@ RPC 明细：
 
 | 项目 | 目标 | 当前状态 |
 | --- | ---: | --- |
-| 首屏核心 JS | `<= 150KB gzip` | 通过；`index-*.js` 7.94KB gzip、`App-*.js` 5.92KB gzip，资源级首屏 EVM/Solana 业务 JS 为 0KB |
-| 初始 CSS | `<= 30KB gzip` | 通过；当前 `index-*.css` 11.51KB gzip；`dialog-extras` 5.60KB gzip 只随异步 UI 加载 |
+| 首屏核心 JS | `<= 150KB gzip` | 通过；`index-*.js` 7.94KB gzip、`App-*.js` 6.10KB gzip，资源级首屏 EVM/Solana 业务 JS 为 0KB |
+| 初始 CSS | `<= 30KB gzip` | 通过；当前 `index-*.css` 11.53KB gzip；`dialog-extras` 5.60KB gzip 只随异步 UI 加载 |
 | 单个异步业务弹层 | `<= 10KB gzip` | 通过 |
-| 完整异步业务页 | `<= 15KB gzip` | `TransactionRecordsPage` 当前 3.28KB gzip、`LiquidityPage` 当前 14.88KB gzip；`SwapPage` 当前 20.75KB gzip 属于 EVM 进入后的二级业务页，单独按 EVM 预算跟踪；SolanaShell 属于独立生态 runtime，按 Solana 网络动态加载 |
+| 完整异步业务页 | `<= 15KB gzip` | `TransactionRecordsPage` 当前 3.28KB gzip、`LiquidityPage` 当前 14.88KB gzip；`SwapPage` 当前 20.76KB gzip 属于 EVM 进入后的二级业务页，单独按 EVM 预算跟踪；SolanaShell 属于独立生态 runtime，按 Solana 网络动态加载 |
 | 图表库 | 不引入重型图表库 | 通过 |
 | UI 框架 | 不引入完整 UI 框架 | 通过 |
 | 钱包 UI Kit | 不进入首屏包 | 通过 |
@@ -207,7 +208,7 @@ RPC 明细：
 - 全局 CSS 入口已拆成 `tokens.css`、`base.css`、`primitives.css`、`components.css`、`utilities.css`；布局、间距、面板、卡片、字段、辅助文本等重复样式优先复用 `src/styles/primitives.css`，route-only 业务样式继续留在对应路由 CSS chunk。
 - 弹层、Toast、K 线、风险详情、代币选择器、交易详情和钱包详情样式保留在 `src/styles/dialog-extras.css`，只能由对应异步 UI chunk import，不得重新并回全局 `index.css`。
 - 入口先做浏览器能力检测，不支持 `BigInt` 等 Web3 必需能力时不加载主应用，显示带品牌 Header 和语言选择的升级提示；通过后先运行轻量注入网络探测，探测中直接显示极简 Header（品牌、“请选择”、shared 语言选择）和 shared 网络选择弹层，弹层列表底部显示“正在检测钱包环境”与 loading 组件，探测完成前禁止关闭弹层和点击网络项，不再显示高斯模糊 Swap loading preview；进入 EVM/Solana runtime chunk 的等待态使用主题化 M 字母 SVG loading，并保留 reduced-motion 静态兜底；同时检测到 EVM 与 Solana 且没有缓存网络偏好时，继续停留在该网络选择态，并在上方默认打开 shared 网络选择弹层。
-- 无已保存钱包且无可读注入网络时，首屏显示“请用 DApp 浏览器访问”；探测到未在 `src/config/networks.ts` 开放的 EVM 链时显示“暂不支持该 EVM 网络”，不加载 EVM runtime、不启动 BSC RPC。
+- 无已保存钱包且无可读注入网络时，首屏显示“请用 DApp 浏览器访问”；探测到未在 `src/config/networks.ts` 开放的 EVM 链时显示可恢复的“暂不支持该 EVM 网络”，初始状态不加载 EVM runtime、不启动 BSC RPC。该状态仅复用 App 层网络配置与 shared `NetworkSelectionDialog`：用户明确进入 BSC 后才加载 EVM runtime，也可切到 Solana，或在钱包切链后重新执行轻量注入探测；恢复过程不主动请求账户或钱包切链。
 - Token selector、设置、钱包详情、交易历史、K 线、风险详情、交易详情等弹层按需加载；K 线数据层不进入 `App` chunk。
 - 国际化使用英文展示文案即 key；`en-US` 不维护语言包，`zh-CN` / `zh-TW` 语言包按 `app`、`evm`、`solana`、`liquidity` 模块 dynamic import：首屏稳定/空闲后只加载 App/shared 基础语言包，进入对应生态或流动性模块后再加载增量语言包。
 - FourMeme / OpenFour / Flap 内盘 resolver、source、mode builder 和交易构造使用动态 import，ABI 按 init / quote / trade 拆分；地址配置文件不得再导出宽 ABI，避免被首屏地址读取误带入 quote/trade ABI。

@@ -57,6 +57,7 @@ export function AppShell() {
   const [SolanaShell, setSolanaShell] = useState<SolanaShellComponent>();
   const [solanaLoadFailed, setSolanaLoadFailed] = useState(false);
   const [solanaLoadRetryKey, setSolanaLoadRetryKey] = useState(0);
+  const [networkProbeRetryKey, setNetworkProbeRetryKey] = useState(0);
   const manualNetworkSelectedRef = useRef(false);
 
   useEffect(() => {
@@ -97,7 +98,7 @@ export function AppShell() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [networkProbeRetryKey]);
 
   useEffect(() => {
     if (mode !== 'evm') return;
@@ -144,6 +145,12 @@ export function AppShell() {
     setSolanaLoadRetryKey((value) => value + 1);
   };
 
+  const retryNetworkProbe = () => {
+    manualNetworkSelectedRef.current = false;
+    setMode('probing');
+    setNetworkProbeRetryKey((value) => value + 1);
+  };
+
   const changeLocale = (nextLocale: Locale) => {
     setLocale(nextLocale);
     setLocaleState(nextLocale);
@@ -159,7 +166,16 @@ export function AppShell() {
       ? <EvmShell initialChainId={initialEvmChainId} onSelectNetwork={chooseNetwork} />
       : <RuntimeLoadingState locale={locale} onLocaleChange={changeLocale} />;
   }
-  if (mode === 'evm-unsupported') return <UnsupportedEvmNetworkState locale={locale} onLocaleChange={changeLocale} />;
+  if (mode === 'evm-unsupported') {
+    return (
+      <UnsupportedEvmNetworkState
+        locale={locale}
+        onLocaleChange={changeLocale}
+        onSelectNetwork={chooseNetwork}
+        onRetry={retryNetworkProbe}
+      />
+    );
+  }
   if (mode === 'solana') {
     if (SolanaShell) return <SolanaShell onSelectNetwork={chooseNetwork} />;
     return solanaLoadFailed
