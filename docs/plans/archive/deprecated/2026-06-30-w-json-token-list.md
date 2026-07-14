@@ -1,6 +1,6 @@
 # W Same-Origin JSON Token List Implementation Plan
 
-> **2026-07-12 状态更新：本计划已废弃，不得执行。** 后端契约已升级为一个稳定 `/manifest.json` 直接索引多链 tokenLists、按 chain id 拆分的 tokenRankings、所有链共用的 banners 等内容寻址 JSON；当前链包含 BSC `56` 与 Solana `-1`，且不设置 token-list 子 Manifest。以下 EVM-only、`/token-list/manifest.json` 和强制同源设计均为历史方案；当前可执行计划为 `docs/plans/2026-07-12-w-static-json-data-frontend-integration.md`。
+> **2026-07-12 状态更新：本计划已废弃，不得执行。** 后端契约已升级为一个稳定 `/manifest.json` 直接索引多链 tokenLists、按 chain id 拆分的 tokenRankings、所有链共用的 banners 等内容寻址 JSON；当前链包含 BSC `56` 与 Solana `-1`，且不设置 token-list 子 Manifest。以下 EVM-only、`/token-list/manifest.json` 和强制同源设计均为历史方案；替代计划已完成并归档至 `docs/plans/archive/completed/2026-07-12-w-static-json-data-frontend-integration.md`。
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 

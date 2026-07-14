@@ -2,7 +2,7 @@
 
 更新时间：2026-07-14
 
-状态：已确认；实施计划见 `docs/plans/2026-07-12-w-static-json-data-frontend-integration.md`。其中“代币榜单不创建 UI”的阶段性限制已被后续设计 `docs/superpowers/specs/2026-07-12-token-ranking-navigation-and-records-design.md` 解除，静态数据基础设施结论保持有效。
+状态：已完成前端实施；实施计划已归档至 `docs/plans/archive/completed/2026-07-12-w-static-json-data-frontend-integration.md`。其中“代币榜单不创建 UI”的阶段性限制已被后续设计 `docs/superpowers/specs/2026-07-12-token-ranking-navigation-and-records-design.md` 解除，静态数据基础设施结论保持有效。
 
 ## 1. 目标与范围
 

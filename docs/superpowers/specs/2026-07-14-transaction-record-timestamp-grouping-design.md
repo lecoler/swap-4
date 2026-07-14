@@ -4,7 +4,7 @@
 
 **关联设计：** [交易记录页面设计](./2026-07-13-transaction-records-page-design.md)
 
-**实施计划：** [交易记录同时间戳合并实施计划](../../plans/2026-07-14-transaction-record-timestamp-grouping.md)
+**实施计划：** [交易记录同时间戳合并实施计划](../../plans/archive/completed/2026-07-14-transaction-record-timestamp-grouping.md)
 
 ## 背景
 

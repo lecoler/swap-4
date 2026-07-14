@@ -58,19 +58,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 
 ## 当前计划
 
-| 文件 | 状态 |
-| --- | --- |
-| `docs/plans/2026-07-12-w-static-json-data-frontend-integration.md` | 核心实施完成，待归档；同源根相对 baseUrl、EVM/Solana 共用 Banner、BSC/Solana tokenLists、tokenRankings、严格校验、缓存和运行时接入均已落地 |
-| `docs/plans/2026-07-12-w-token-ranking-navigation-and-records.md` | 已执行完成，待归档；榜单、导航图标、交易记录入口、详情和快捷购买均已落地，其中交易记录占位能力已由 2026-07-13 真实接口页计划替代 |
-| `docs/plans/2026-07-13-w-transaction-records-page.md` | 已执行完成；当前钱包积分/排名、分页、跨生态连接入口、响应式样式和完整状态机均已落地，原始双行金额展示已由 2026-07-14 同时间戳分组计划替代 |
-| `docs/plans/2026-07-14-transaction-record-timestamp-grouping.md` | 已执行完成；同时间戳单行分组、金额完整倒序、严格符号格式和项间换行已落地，接口与远端分页保持不变；全量自动化和 PC/移动端 Control Chrome 临时 fixture 验收通过 |
-| `docs/plans/2026-07-13-w-token-ranking-compact-three-column-layout.md` | 已执行完成；榜单紧凑三列、右侧主栏组合及 PC/移动端响应式验收已完成 |
-| `docs/plans/2026-07-13-w-token-ranking-summary-and-internal-badge.md` | 已执行完成；双行摘要、内盘角标、内容寻址测试样本、全量检查与 PC/移动端 Chrome 验收均已完成 |
-| `docs/plans/2026-07-13-w-token-ranking-expand-hint.md` | 已执行完成；摘要空白归一化、PC“...展开”提示、全量检查与 PC/移动端 Chrome 验收均已完成 |
-| `docs/plans/2026-07-13-w-token-ranking-detail-information-cards.md` | 已执行完成；无标题详情弹层、统一信息框、五类 48px 图标、跳转/复制交互和介绍背景框均已完成，并通过全量检查与 PC/移动端 Chrome 验收 |
-| `docs/plans/2026-07-13-token-ranking-detail-icon-and-qq-link.md` | 已执行完成；详情图标有效内容尺寸已归一，QQ 群桌面/移动协议跳转已接入，并通过 TDD、全量检查与 Chrome 验收 |
-| `docs/plans/2026-07-13-w-token-ranking-detail-dialog-polish.md` | 已执行完成；详情状态改为左上角角标，外跳图标移入右侧操作区，移动地址字号、分隔线和介绍层级完成精修并通过 PC/移动端验收 |
-| `docs/plans/2026-07-14-w-token-ranking-detail-header-layout.md` | 已执行完成；头像、两行币符和关闭按钮合并到标题栏，待开盘/预售颜色分离，分割线透明化并移除介绍标题 |
+当前没有进行中的前端执行计划。2026-07-12 至 2026-07-14 的静态数据、代币榜单、交易记录、Header 与移动导航计划均已完成并移入 `docs/plans/archive/completed/`。后续候选事项见 `docs/todo.md`，新任务开始后再创建独立计划。
 
 ## 归档计划入口
 
@@ -88,7 +76,7 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | 多链网络选择恢复 | 当前全局网络选择配置只开放 BSC EVM 与 Solana 入口，后续恢复 Ethereum/Base/XLayer 等入口前需确认 RouteFi 或对应 source 可用性，并统一扩展 `src/config/networks.ts` |
 | 默认交易速度链级配置 | 当前已落统一 fallback 档位，后续补不同链最低/标准/快速/即时建议值，详见 `docs/todo.md` |
 
-## 文档保留规则
+## 当前有效文档与归档入口
 
 | 文档 | 用途 |
 | --- | --- |
@@ -103,11 +91,14 @@ W 当前是静态构建的 Web3 Swap 前端，核心目标是：
 | `docs/performance-budget.md` | 当前构建体积和首屏性能预算 |
 | `docs/frontend-reuse-guide.md` | 前端共享组件、hooks、工具方法复用索引，新页面/新功能开发前优先查阅 |
 | `docs/todo.md` | 暂不适合立即执行但需要保留上下文的 TODO 备忘 |
-| `docs/plans/README.md` | 计划文件索引 |
+| `docs/plans/README.md` | 当前执行计划与归档入口；计划根目录目前无进行中计划 |
 | `docs/archive/reference/ca.html` | RouteFi Onchain CA 原始参考文档；其中后台扫块/注册等描述属于外部 RouteFi 参考，不是本项目生产后端部署范围 |
 | `docs/archive/reference/routefi-v1-pure-onchain-frontend-handoff-static.html` | RouteFi V1 Pure Onchain 静态 handoff 原始参考；仅归档保留，当前有效实现和地址配置以代码、`docs/routefi-onchain-integration.md`、`contracts/README.md` 为准 |
 | `docs/archive/reference/routefi-v1-frontend-univ2-univ3-and-submit-fix.html` | RouteFi Uniswap V2/V3 venue、提交预检、FST 与 EIP-5792 补充 handoff；仅归档保留，当前规范以两份 RouteFi 有效文档为准 |
 | `docs/archive/temporary/temp-dev-event-timer-aggregate3.md` | 已归档临时数据：timer / aggregate3 / aggregate3Value dev event 排查表，不作为当前规则 |
+
+下列条目只保留关键历史里程碑，不是完整归档清单；完整计划以 `docs/plans/archive/completed/` 和 `docs/plans/archive/deprecated/` 的实际文件为准。
+
 | `docs/plans/archive/completed/2026-06-29-w-performance-rpc-structure-follow-up.md` | 已执行：Swap 首屏依赖收敛、Liquidity aggregate3 read plan、LiquidityPage 编排拆分、CSS 分层和旧兼容误导性注释清理 |
 | `docs/plans/archive/completed/2026-07-08-w-routefi-v1-pure-onchain-upgrade.md` | 已执行：RouteFi V1 Pure Onchain 新 `QuoteEngine` / `SwapExecutor` / approval spender、`protocolType=5` Native Bridge 兼容和新版 Handler `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` 已接入并验证 |
 | `docs/plans/archive/completed/2026-06-29-w-first-screen-abi-runtime-trim.md` | 已执行：首屏 runtime 边界扫描 strict 化，Handler / FourMeme / OpenFour / Flap ABI 按调用路径拆分，默认 QuoteSource registry runtime 化，Swap helper 宽入口拆分并移除 |

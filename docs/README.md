@@ -1,8 +1,16 @@
 # W 文档入口
 
-更新时间：2026-07-12
+更新时间：2026-07-14
 
 本目录按交付对象和用途区分后端交付、项目治理、架构规范、前端开发、专项接入、执行计划和历史参考。新增或修改功能前优先阅读当前有效文档，不要从归档材料直接恢复旧方案。
+
+## 推荐阅读顺序
+
+1. 先读 `project-rules.md`，确认不可突破的产品与架构边界。
+2. 再读 `project-status.md`，了解当前功能、最新验证结果和剩余事项。
+3. 前端实现前查 `frontend-reuse-guide.md` 与 `ecosystem-runtime-boundary.md`。
+4. 仅在对应业务范围内读取 RouteFi、钱包、后端交付等专项文档。
+5. 最后查 `plans/README.md`；归档计划和历史设计只用于追溯，不作为当前需求。
 
 ## 后端交付
 
@@ -46,10 +54,10 @@
 
 | 目录 | 用途 |
 | --- | --- |
-| `plans/README.md` | 当前待执行计划和已完成计划索引 |
+| `plans/README.md` | 当前执行计划与计划归档入口；目前没有进行中的前端计划 |
 | `plans/archive/completed/` | 已完成计划，仅作实现追溯 |
 | `plans/archive/deprecated/` | 已废弃计划，不作为当前开发依据 |
-| `superpowers/specs/` | 已确认或待确认的功能设计，不等同于可执行计划 |
+| `superpowers/specs/README.md` | 功能设计索引；当前文件均为已实施设计或历史决策，不等同于可执行计划 |
 | `archive/reference/` | 外部原始参考资料；其中 RouteFi 静态 handoff HTML 只作归档，不覆盖当前代码配置 |
 | `archive/temporary/` | 一次性排查数据或临时验收记录 |
 
