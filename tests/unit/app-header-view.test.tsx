@@ -30,7 +30,10 @@ describe('AppHeaderView', () => {
     expect(container.querySelector('a[href="/transactions"]')).toBeTruthy();
     expect(container.querySelector('a[href="/swap"] .route-nav-icon-swap')).toBeTruthy();
     expect(container.querySelector('a[href="/transactions"] .route-nav-icon-transactions')).toBeTruthy();
-    expect(container.querySelector('.mobile-bottom-nav')).toBeTruthy();
+    const header = container.querySelector('.topbar');
+    const bottomNav = container.querySelector('.mobile-bottom-nav');
+    expect(bottomNav).toBeTruthy();
+    expect(header?.contains(bottomNav!)).toBe(false);
     expect(container.querySelector('.mobile-nav-drawer')).toBeNull();
   });
 

@@ -44,6 +44,7 @@
 - `max-width: 860px` 下 `.topbar` 使用 `position: sticky; top: 0`，层级高于页面内容、低于固定底部导航；
 - `html/body/#app` 的横向裁切使用 `overflow-x: clip`，避免 `overflow-x: hidden` 创建滚动容器并使 sticky 失效；
 - EVM 与 Solana Header 统一复用 `MobileBottomNav`，由路由数组自然形成三项或两项布局；
+- `MobileBottomNav` 作为 `.topbar` 的同级元素渲染，不嵌套进带 `backdrop-filter` 的 Header，确保 `position: fixed` 始终相对视口定位；
 - 底部导航使用固定定位、安全区内边距、主题面板与当前路由高亮；正文底部预留空间，避免最后一行内容被覆盖；
 - 删除汉堡按钮、遮罩与侧栏抽屉，不保留两套移动端主导航状态。
 

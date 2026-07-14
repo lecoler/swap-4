@@ -32,66 +32,68 @@ export function AppHeader(props: AppHeaderProps) {
   const walletLabel = props.wallet ? compactWalletAddress(props.wallet.account) : t('Connect Wallet');
   const mobileWalletLabel = props.wallet ? `...${props.wallet.account.slice(-4)}` : walletLabel;
   return (
-    <header class="topbar">
-      <div class="brand-route-group">
-        <a
-          class="brand"
-          href={routeHref('/swap')}
-          aria-label="MuskSwap"
-          onClick={(event) => {
-            event.preventDefault();
-            props.onNavigate(NAV_ROUTES[0]);
-          }}
-        >
-          <img class="brand-mark" src={BRAND_LOGO_SRC} alt="" />
-          <span class="brand-title" aria-hidden="true">{BRAND_NAME}</span>
-        </a>
-      </div>
-      <nav class="main-nav desktop-nav" aria-label={t('Main navigation')}>
-        {NAV_ROUTES.map((route) => (
+    <>
+      <header class="topbar">
+        <div class="brand-route-group">
           <a
-            class={`nav-link${props.activeRoute.id === route.id ? ' active' : ''}`}
-            href={routeHref(route.path)}
-            key={route.id}
+            class="brand"
+            href={routeHref('/swap')}
+            aria-label="MuskSwap"
             onClick={(event) => {
               event.preventDefault();
-              props.onNavigate(route);
+              props.onNavigate(NAV_ROUTES[0]);
             }}
           >
-            <RouteNavContent route={route} />
+            <img class="brand-mark" src={BRAND_LOGO_SRC} alt="" />
+            <span class="brand-title" aria-hidden="true">{BRAND_NAME}</span>
           </a>
-        ))}
-      </nav>
-      <div class="top-actions">
-        <button
-          class={`button chain-pill${walletNetworkMismatch ? ' mismatch' : ''}`}
-          title={walletNetworkMismatch ? t('Wallet network does not match the selected app network') : currentChain.name}
-          type="button"
-          onClick={props.onOpenNetwork}
-          aria-label={walletNetworkMismatch ? t('Network mismatch') : t('Select network')}
-        >
-          <img class="asset-icon" src={chainAsset.src} alt="" />
-          <span>{walletNetworkMismatch ? t('Network mismatch') : currentChain.name}</span>
-          <span class="chevron-icon" aria-hidden="true" />
-        </button>
-        <SelectControl
-          ariaLabel={t('Language')}
-          value={props.locale}
-          onChange={props.onLocaleChange}
-          options={LOCALE_OPTIONS}
-        />
-        <button
-          class={`button primary wallet-action${props.wallet ? ' connected' : ''}`}
-          type="button"
-          aria-label={walletLabel}
-          onClick={props.onConnect}
-        >
-          {walletAsset ? <img class="wallet-action-icon" src={walletAsset.src} alt="" /> : null}
-          <span class="wallet-action-label wallet-action-label-full">{walletLabel}</span>
-          {props.wallet ? <span class="wallet-action-label wallet-action-label-mobile">{mobileWalletLabel}</span> : null}
-        </button>
-      </div>
+        </div>
+        <nav class="main-nav desktop-nav" aria-label={t('Main navigation')}>
+          {NAV_ROUTES.map((route) => (
+            <a
+              class={`nav-link${props.activeRoute.id === route.id ? ' active' : ''}`}
+              href={routeHref(route.path)}
+              key={route.id}
+              onClick={(event) => {
+                event.preventDefault();
+                props.onNavigate(route);
+              }}
+            >
+              <RouteNavContent route={route} />
+            </a>
+          ))}
+        </nav>
+        <div class="top-actions">
+          <button
+            class={`button chain-pill${walletNetworkMismatch ? ' mismatch' : ''}`}
+            title={walletNetworkMismatch ? t('Wallet network does not match the selected app network') : currentChain.name}
+            type="button"
+            onClick={props.onOpenNetwork}
+            aria-label={walletNetworkMismatch ? t('Network mismatch') : t('Select network')}
+          >
+            <img class="asset-icon" src={chainAsset.src} alt="" />
+            <span>{walletNetworkMismatch ? t('Network mismatch') : currentChain.name}</span>
+            <span class="chevron-icon" aria-hidden="true" />
+          </button>
+          <SelectControl
+            ariaLabel={t('Language')}
+            value={props.locale}
+            onChange={props.onLocaleChange}
+            options={LOCALE_OPTIONS}
+          />
+          <button
+            class={`button primary wallet-action${props.wallet ? ' connected' : ''}`}
+            type="button"
+            aria-label={walletLabel}
+            onClick={props.onConnect}
+          >
+            {walletAsset ? <img class="wallet-action-icon" src={walletAsset.src} alt="" /> : null}
+            <span class="wallet-action-label wallet-action-label-full">{walletLabel}</span>
+            {props.wallet ? <span class="wallet-action-label wallet-action-label-mobile">{mobileWalletLabel}</span> : null}
+          </button>
+        </div>
+      </header>
       <MobileBottomNav activeRoute={props.activeRoute} routes={NAV_ROUTES} onNavigate={props.onNavigate} />
-    </header>
+    </>
   );
 }

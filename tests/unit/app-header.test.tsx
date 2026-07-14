@@ -147,7 +147,9 @@ describe('AppHeader', () => {
     expect(screen.queryAllByRole('link', { name: '流动性' })).toHaveLength(2);
     expect(screen.queryAllByRole('link', { name: /Transaction records|交易记录/ })).toHaveLength(2);
     const bottomNav = document.querySelector<HTMLElement>('.mobile-bottom-nav');
+    const header = document.querySelector<HTMLElement>('.topbar');
     expect(bottomNav).toBeTruthy();
+    expect(header?.contains(bottomNav!)).toBe(false);
     expect(within(bottomNav!).getByRole('link', { name: '交易' }).getAttribute('aria-current')).toBe('page');
     expect(within(bottomNav!).getByRole('link', { name: '交易' }).querySelector('.route-nav-icon-swap')).toBeTruthy();
     expect(within(bottomNav!).getByRole('link', { name: '流动性' }).querySelector('.route-nav-icon-liquidity')).toBeTruthy();
