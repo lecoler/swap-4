@@ -230,8 +230,8 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
     input.setEstimatedQuoteActive(false);
     const nextRate = buildQuoteRate(request, nextPreview, 'confirmed');
     if (nextRate) input.setQuoteRate(nextRate);
-    if (request.quoteSide === 'EXACT_INPUT') input.setReceiveAmount(previewOutput(nextPreview, input.tokenOut));
-    else input.setPayAmount(previewInput(nextPreview, input.tokenIn));
+    if (request.quoteSide === 'EXACT_INPUT') input.setReceiveAmount(previewOutput(nextPreview, input.tokenIn, input.tokenOut));
+    else input.setPayAmount(previewInput(nextPreview, input.tokenIn, input.tokenOut));
     input.setStatus(resolveQuoteReadyStatus(quoteResult));
     return { request, preview: nextPreview, quoteResult };
   };
@@ -271,11 +271,11 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
       const exactOutput = snapshot.preview?.quoteSide === 'EXACT_OUTPUT';
       return {
         amountIn: exactOutput
-          ? previewInput(snapshot.preview, input.tokenIn) || snapshot.payAmount
+          ? previewInput(snapshot.preview, input.tokenIn, input.tokenOut) || snapshot.payAmount
           : snapshot.payAmount,
         amountOut: exactOutput
           ? snapshot.receiveAmount
-          : previewOutput(snapshot.preview, input.tokenOut) || snapshot.receiveAmount,
+          : previewOutput(snapshot.preview, input.tokenIn, input.tokenOut) || snapshot.receiveAmount,
       };
     };
 

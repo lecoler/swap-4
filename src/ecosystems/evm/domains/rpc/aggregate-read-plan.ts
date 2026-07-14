@@ -1,5 +1,5 @@
 import { decodeErrorResult, type Hex } from 'viem';
-import { readMulticall, type ReadMulticallClient } from './read-multicall';
+import { readDirectCall, readMulticall, type ReadMulticallClient } from './read-multicall';
 
 const STANDARD_REVERT_ABI = [
   {
@@ -89,16 +89,26 @@ export async function executeAggregateReadPlan(input: {
   if (!input.plan.items.length) return { items: {}, values: {} };
 
   const read = input.read ?? readMulticall;
-  const rawResults = await read({
-    chainId: input.chainId,
-    client: input.client,
-    logContext: { source: input.source },
-    calls: input.plan.items.map((item) => ({
-      target: item.target,
-      callData: item.callData,
-      allowFailure: item.allowFailure,
-    })),
-  });
+  const calls = input.plan.items.map((item) => ({
+    target: item.target,
+    callData: item.callData,
+    allowFailure: item.allowFailure,
+  }));
+  // 单 item 直接 eth_call，避免无收益的 aggregate3 编解码与额外 EVM 调用层；
+  // 两个独立 plan 仍可由 HTTP transport 合成 JSON-RPC Batch。
+  const rawResults = !input.read && calls.length === 1
+    ? [await readDirectCall({
+        chainId: input.chainId,
+        client: input.client,
+        logContext: { source: input.source },
+        call: calls[0],
+      })]
+    : await read({
+        chainId: input.chainId,
+        client: input.client,
+        logContext: { source: input.source },
+        calls,
+      });
 
   const items: Record<string, AggregateReadItemResult> = {};
   const values: Record<string, unknown> = {};

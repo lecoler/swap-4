@@ -138,13 +138,9 @@ describe('executeAggregateReadPlan', () => {
     await expect(promise).rejects.toBeInstanceOf(AggregateReadItemError);
   });
 
-  it('can use the real readMulticall path', async () => {
+  it('uses a direct eth_call for a single-item production plan', async () => {
     const call = vi.fn().mockResolvedValue({
-      data: encodeFunctionResult({
-        abi: aggregate3Abi,
-        functionName: 'aggregate3',
-        result: [{ success: true, returnData: '0xbeef' }],
-      }),
+      data: encodeFunctionResult({ abi: aggregate3Abi, functionName: 'aggregate3', result: [] }),
     });
 
     const result = await executeAggregateReadPlan({
@@ -164,7 +160,10 @@ describe('executeAggregateReadPlan', () => {
       },
     });
 
-    expect(call).toHaveBeenCalledOnce();
-    expect(result.values.raw).toBe('0xbeef');
+    expect(call).toHaveBeenCalledWith({
+      to: '0x1111111111111111111111111111111111111111',
+      data: '0xabcd',
+    });
+    expect(result.values.raw).toBe(encodeFunctionResult({ abi: aggregate3Abi, functionName: 'aggregate3', result: [] }));
   });
 });

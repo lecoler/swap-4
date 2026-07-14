@@ -31,8 +31,8 @@
 | BSC 普通兑换 | RouteFi `QuoteEngine` static call 询价，按返回的固定 Route 通过 `SwapExecutor` 提交；支持 Exact Input/Output、提交前 static/estimate/balance/allowance/gas 门禁和 EIP-5792 原子批量 |
 | 内盘兑换 | FourMeme、OpenFour、Flap 独立模式，支持池类型识别、募集币校正、报价和交易构造 |
 | Native wrap | 按链级 `wrappedNative` 配置识别，使用标准 `deposit()` / `withdraw(uint256)`，不进入 RouteFi |
-| 选币 | 常用代币、搜索、导入、管理、自定义缓存和余额排序；BSC RouteFi 强制至少一侧为 common token，当前唯一集合为 BNB/WBNB/USDT/USDC/USD1/FIST |
-| 询价与刷新 | `selection-orchestrator`、1500ms `swap-refresh`、Multicall3/direct aggregate3、RPC Batch 与 post-tx refresh 已统一；询价失败清理可执行 quote 并阻断提交 |
+| 选币 | 常用代币、搜索、导入、管理、自定义缓存和余额排序；BSC RouteFi 强制至少一侧为 common token，当前唯一集合为 BNB/WBNB/ETH/USDT/USDC/USD1/FIST |
+| 询价与刷新 | `selection-orchestrator`、1500ms `swap-refresh`、单项 direct `eth_call`、多项 Multicall3、RPC Batch 与 post-tx refresh 已统一；询价失败清理可执行 quote 并阻断提交 |
 | Handler | 支持池类型、USD X18 价格和测税；买入 Route 可按 1–4 legs 逆序逐腿反转生成卖出 Route，无法安全配对时显示 unavailable |
 | 自动滑点 | 可用时使用当前方向税率 + 1%；测税 unavailable 时保留自动偏好、临时使用手动滑点，恢复后自动恢复 |
 | 风险/K 线 | EVM 使用 GoPlus + Honeypot，Solana 使用 RugCheck/GoPlus/JupShield；K 线按需通过 GeckoTerminal 加载 |
@@ -54,7 +54,7 @@
 - 技术栈：Preact 10、TypeScript 5、Vite 7、viem 2、`@solana/web3.js` 1、Vitest 4、Playwright 1，包管理器为 pnpm。
 - App、EVM、Solana 和 shared runtime 已按生态拆分；无钱包首屏不静态加载 EVM/Solana 业务 runtime。
 - 全局 CSS 按 tokens/base/primitives/components/utilities 分层，弹层扩展样式异步加载。
-- 2026-07-15 已执行 `pnpm run build`：TypeScript 与 Vite 构建通过，880 modules transformed。当前关键 gzip：index 7.94KB、App 5.85KB、EvmShell 6.71KB、SolanaShellEntry 8.86KB、SolanaShell 72.49KB、LiquidityPage 14.87KB、TransactionRecordsPage 3.28KB。
+- 2026-07-15 已执行 `pnpm run build`：TypeScript 与 Vite 构建通过，880 modules transformed。当前关键 gzip：index 7.94KB、App 5.85KB、EvmShell 6.75KB、SolanaShellEntry 8.86KB、SolanaShell 72.48KB、LiquidityPage 14.87KB、TransactionRecordsPage 3.28KB。最新提交构建数据以 `docs/performance-budget.md` 为准。
 - 完整质量门禁为 `pnpm run check`；发布前使用 `pnpm run check:full`。
 
 ## 当前未完成事项

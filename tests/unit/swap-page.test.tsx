@@ -1139,10 +1139,12 @@ describe('SwapPage quote timing', () => {
     expect(request.quoteSide).toBe('exactOut');
     expect(request.receiveAmount).toBe('300');
     expect(request.payAmount).toBe('');
-    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('0.992');
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('1');
   });
 
   it('raises RouteFi exact-input receive estimates by 0.8% for display only', async () => {
+    saveCustomToken(tokenA);
+    storeTokenSelection(56, bnb, tokenA);
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
@@ -1267,12 +1269,12 @@ describe('SwapPage quote timing', () => {
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await advanceTimersAndFlush(200);
-    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('302.4');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('300');
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
     await flushEffects();
 
-    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('604.8');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('600');
     expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy();
   });
 
@@ -1284,14 +1286,14 @@ describe('SwapPage quote timing', () => {
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await advanceTimersAndFlush(200);
-    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('302.4');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('300');
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
     await flushEffects();
 
     const button = screen.getByRole('button', { name: '交易' });
     expect((button as HTMLButtonElement).disabled).toBe(false);
-    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('604.8');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('600');
     expect(previewCalls()).toHaveLength(1);
   });
 
@@ -1303,11 +1305,11 @@ describe('SwapPage quote timing', () => {
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await advanceTimersAndFlush(200);
-    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('302.4');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('300');
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
     await flushEffects();
-    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('604.8');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('600');
 
     fireEvent.click(screen.getByRole('button', { name: /USDT/ }));
     expect(await screen.findByRole('dialog', { name: '选择接收代币' })).toBeTruthy();
@@ -1423,7 +1425,7 @@ describe('SwapPage quote timing', () => {
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
     await flushEffects();
 
-    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('604.8');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('600');
   });
 
   it('does not poll Handler prices before the user enters an amount', async () => {

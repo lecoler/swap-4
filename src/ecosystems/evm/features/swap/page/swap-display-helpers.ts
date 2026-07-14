@@ -1,4 +1,5 @@
 import type { PreviewQuote, Token } from '../../../domains/routefi/types';
+import { isCommonTokenPair } from '../../../domains/tokens/common-tokens';
 import { decimalToUnits, limitDecimalPlaces, unitsToDecimal } from '../../../../../shared/amount';
 import { BPS_DENOMINATOR, ROUTEFI_DISPLAY_OFFSET_BPS } from './swap-page-constants';
 
@@ -6,8 +7,14 @@ function roundUpDiv(numerator: bigint, denominator: bigint): bigint {
   return (numerator + denominator - 1n) / denominator;
 }
 
-export function routeFiDisplayAmount(value: string | undefined, quoteSource: string | undefined, side: 'pay' | 'receive'): string | undefined {
-  if (!value || quoteSource !== 'routefi-onchain') return value;
+export function routeFiDisplayAmount(
+  value: string | undefined,
+  quoteSource: string | undefined,
+  side: 'pay' | 'receive',
+  tokenIn?: Token,
+  tokenOut?: Token,
+): string | undefined {
+  if (!value || quoteSource !== 'routefi-onchain' || isCommonTokenPair(tokenIn, tokenOut)) return value;
   try {
     const raw = BigInt(value);
     if (raw <= 0n) return value;
@@ -20,15 +27,15 @@ export function routeFiDisplayAmount(value: string | undefined, quoteSource: str
   }
 }
 
-export function previewOutput(preview: PreviewQuote | undefined, tokenOut: Token | undefined): string {
+export function previewOutput(preview: PreviewQuote | undefined, tokenIn: Token | undefined, tokenOut: Token | undefined): string {
   const value = preview?.expectedAmountOut ?? preview?.requestedAmountOut;
-  const displayValue = routeFiDisplayAmount(value, preview?.source, 'receive');
+  const displayValue = routeFiDisplayAmount(value, preview?.source, 'receive', tokenIn, tokenOut);
   return displayValue && tokenOut ? limitDecimalPlaces(unitsToDecimal(displayValue, tokenOut.decimals), tokenOut.decimals) : '';
 }
 
-export function previewInput(preview: PreviewQuote | undefined, tokenIn: Token | undefined): string {
+export function previewInput(preview: PreviewQuote | undefined, tokenIn: Token | undefined, tokenOut: Token | undefined): string {
   const value = preview?.requiredAmountIn ?? preview?.maxAmountIn;
-  const displayValue = routeFiDisplayAmount(value, preview?.source, 'pay');
+  const displayValue = routeFiDisplayAmount(value, preview?.source, 'pay', tokenIn, tokenOut);
   return displayValue && tokenIn ? limitDecimalPlaces(unitsToDecimal(displayValue, tokenIn.decimals), tokenIn.decimals) : '';
 }
 

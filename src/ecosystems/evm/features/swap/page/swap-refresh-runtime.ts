@@ -183,8 +183,8 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
         if (nextRate) input.setQuoteRate(nextRate);
       }
       const previewQuoteSide = result.previewRequest?.quoteSide ?? result.preview.quoteSide;
-      if (previewQuoteSide === 'EXACT_INPUT') input.setReceiveAmount(previewOutput(result.preview, input.tokenOut));
-      else input.setPayAmount(previewInput(result.preview, input.tokenIn));
+      if (previewQuoteSide === 'EXACT_INPUT') input.setReceiveAmount(previewOutput(result.preview, input.tokenIn, input.tokenOut));
+      else input.setPayAmount(previewInput(result.preview, input.tokenIn, input.tokenOut));
     };
 
     const resetUnavailableQuote = (quoteError: unknown, requestKey: string) => {

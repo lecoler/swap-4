@@ -14,7 +14,7 @@
 | 提交门禁 | 每次实际 RouteFi 提交都强制 fresh quote；非批量路径使用当前钱包 provider 做 fresh balance/allowance、`eth_call` 和 `eth_estimateGas`，任一适用门禁失败均不发送 |
 | 非批量 Gas | RouteFi swap 和 approve 均使用 `gasLimit = ceil(estimateGas * 120 / 100)`；`gasPrice` 来自设置弹层当前档位并在预检、估算和发送期间冻结 |
 | EIP-5792 | 仅 allowance 不足且 fresh atomic capability 可用时提交 `[approve, swap]`；calls 只含 `to/data/value`，整批 gas 由钱包管理 |
-| 界面预估 | RouteFi 输入上方/下方的预估展示值按方向做 0.8% 偏移：接收侧上浮、支付侧下调；该偏移只影响输入框显示，不影响 quote、`amountOutMin`、`maxAmountIn`、授权数量或交易 calldata |
+| 界面预估 | 至少一侧为非常用代币时，RouteFi 输入上方/下方的预估展示值按方向做 0.8% 偏移：接收侧上浮、支付侧下调；两侧均为 common token 时不偏移。该规则只影响输入框显示，不影响 quote、`amountOutMin`、`maxAmountIn`、授权数量或交易 calldata |
 | 后端角色 | 不在本项目范围内；当前项目仅负责前端和 Handler 合约，普通兑换由前端直连链上合约完成 |
 | 旧 API | `/v1/quote`、`/v1/swap-preview`、`/v1/signed-quote`、`/v1/signed-multihop-quote` 全部弃用 |
 
@@ -41,7 +41,7 @@
 
 前端配置里不要放 Registry、Adapter、QuoteModule、owner、keeper 或私钥。读取型 RPC 的普通 HTTP/WSS URL 节点和 NodeReal key 统一在 `src/ecosystems/evm/config/node.ts` 按 `chainId` 管理；每个 NodeReal key 单独声明支持的 `http` / `wss` transport，其中 `http` 表示 HTTPS JSON-RPC endpoint，钱包交易仍走用户钱包 provider。
 
-金额刷新时，`routefi.quote` 与 `handler.price` 不得放进同一个 Multicall3。Handler 的 RouteFi 现价读取会内部再次调用 QuoteEngine，两项共享一个顶层 `eth_call` 时会竞争 RPC Gas 上限。当前前端为两项分别构造单 item `aggregate3`：HTTP 节点支持 JSON-RPC Batch 时以一个 HTTP 请求发送两个独立 `eth_call`；节点不支持 Batch、使用 WSS，或运行时整批传输失败时改用 `Promise.allSettled` 独立读取。Handler 价格失败只影响 USD 展示，不得阻断正式 RouteFi quote；钱包 provider、allowance、余额和提交预检不进入该读取 Batch。
+金额刷新时，`routefi.quote` 与 `handler.price` 不得放进同一个 Multicall3。Handler 的 RouteFi 现价读取会内部再次调用 QuoteEngine，两项共享一个顶层 `eth_call` 时会竞争 RPC Gas 上限。当前前端对两个 single-item plan 直接调用目标合约，避免额外 `aggregate3` 层；HTTP 节点支持 JSON-RPC Batch 时以一个 HTTP 请求发送两个独立 `eth_call`，节点不支持 Batch、使用 WSS，或运行时整批传输失败时改用 `Promise.allSettled` 独立读取。Handler 价格失败只影响 USD 展示，不得阻断正式 RouteFi quote；多 item 读取仍使用 Multicall3，钱包 provider、allowance、余额和提交预检不进入该读取 Batch。
 
 ## Route ProtocolType 路径展示
 
@@ -77,7 +77,7 @@ RouteFi V1 Pure Onchain 合约支持原生主币与 wrapped native 的直接互�
 
 ### Base Token
 
-`BNB / WBNB / USDT / USDC / USD1 / FIST` 是当前合约全面支持的 base token。该集合必须直接复用 `src/ecosystems/evm/domains/tokens/common-tokens.ts`，后续更新常用代币时不得再单独修改 RouteFi 地址列表。用户选择 BNB 时，quote 和 swap 参数仍使用 `ZERO_ADDRESS`。
+`BNB / WBNB / ETH / USDT / USDC / USD1 / FIST` 是当前 common/base token。BSC ETH 使用 Binance-Peg Ethereum Token `0x2170Ed0880ac9A755fd29B2688956BD959F933F8`（18 decimals，BscScan verified）。该集合必须直接复用 `src/ecosystems/evm/domains/tokens/common-tokens.ts`，后续更新常用代币时不得再单独修改 RouteFi 地址列表。用户选择 BNB 时，quote 和 swap 参数仍使用 `ZERO_ADDRESS`。
 
 ### FeeMode
 
@@ -107,7 +107,7 @@ RouteFi V1 Pure Onchain 合约支持原生主币与 wrapped native 的直接互�
 7. BNB exact input 时，交易 `value = amountIn`；ERC20 exact input 时，`value = 0`。
 8. hash 返回后记录交易历史、清空输入并立即刷新一次余额；随后异步等待 receipt，确认后再刷新一次余额。
 
-界面显示说明：输入框里的 RouteFi 预估值可以按产品要求做 UI-only 0.8% 偏移，但不得把偏移后的数值传回交易流程。通常提交边界沿用 fresh `QuoteEngine` 结果；唯一例外是正式 `FST_SWAP` venue 的 Exact Input，最终 `userMinOut` 按“用户当前滑点 + 1000 bps”从 fresh `quote.amountOut` 重算，该额外保护不展示到 UI，也不写回滑点设置。
+界面显示说明：输入框里的 RouteFi 预估值在至少一侧为非常用代币时做 UI-only 0.8% 偏移，两侧均为 common token 时展示原始值；不得把偏移后的数值传回交易流程。通常提交边界沿用 fresh `QuoteEngine` 结果；唯一例外是正式 `FST_SWAP` venue 的 Exact Input，最终 `userMinOut` 按“用户当前滑点 + 1000 bps”从 fresh `quote.amountOut` 重算，该额外保护不展示到 UI，也不写回滑点设置。
 
 ## Exact Output
 
@@ -158,6 +158,15 @@ Handler 测税固定使用普通路线：买入参数 `feeMode=0`，卖出参数
 自动滑点把用户偏好与当前可用状态分开处理：当前方向测税明确返回 `unavailable` 时，自动偏好继续保留，但本轮报价、提交和交易明细临时使用已保存的手动滑点，且不显示“（自动）”；设置弹窗保持“自动”选中并说明当前临时使用手动滑点。后续测税恢复有效 `buyTaxBps` 后自动恢复 `buyTaxBps + 1%`，整个暂停/恢复过程不写入 `w:swap-auto-slippage:v1` 或 `w:slippage-bps:v1`。`status='failed'` 但已有 `buyTaxBps` 的部分成功结果仍可用于自动滑点。
 
 QuoteEngine 对原生 BNB 报价可能返回以 WBNB 开始或结束的 Route；Handler 在 Route 首尾与 params 比较时把 `ZERO_ADDRESS` 和 WBNB 视作同一资产，相邻 legs 连续性仍严格校验。2026-07-12 使用 `0xE054017a2F0ECFa294b08a74AF319bce0b985A39` 完成单腿部署 Handler 只读回归：正反方向均使用 pool `0x8562FAEA3faa2fB9fd5a9281d3CB4f27749a73Aa`，buy `449 bps`、sell `450 bps`；另以 `0xBABA357E8629362c22d5dEAeb37e1d9789251C24` 完成 V3+V2 两腿逆序反向回归，`statusBits=3`、`failedStage=0`；均未发送交易。
+
+### POWER 测税排查结论
+
+2026-07-15 对用户提供的 BSC 地址 `0x9dc44ae5be187eca9e2a67e33f27a4c91cea1223` 完成只读校验；其 EIP-55 地址为 `0x9dC44ae5BE187ECA9e2A67e33f27A4c91cEA1223`，链上 metadata 为 `Power / POWER / 18`，runtime bytecode 非空且 BscScan 源码为 Exact Match。
+
+- 前端没有结果的原因不是 Handler 预充值余额。该 token 当前买入最佳路线包含 `protocolType=2`（Pancake Infinity），超出前端固定反向路线仅支持 V2-like/V3-like 的安全边界，因此 route preparation 阶段按规则返回 `unavailable`，不会进入 Handler 调用。
+- 直接调用 Handler internal 入口时，`msg.value=0`（使用 Handler 预充值）和 `msg.value=0.001 BNB`（模拟调用者 value）均返回 `statusBits=7`、`failedStage=0`，本次快照三项税率均为 0。`eth_call` 不消耗调用者或 Handler 资金。
+- 因两种资金模式都成功，当前不增加“用户钱包 value 重试”；它不能解决 Infinity Route 无法安全反转的问题，还会掩盖真实的 route capability 状态。
+- 若后续要覆盖此类 token，应优先扩展 Infinity route 的严格反转、链上 `hashRoute` 和正反池一致性测试；不得回退独立卖出 `quoteBest`。在支持前，UI 可补充按 `protocolType` 区分的 unavailable 原因，但仍不得显示为 0 税。
 
 ## 新开盘池子
 

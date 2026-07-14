@@ -1,6 +1,11 @@
 import { decodeFunctionData, encodeFunctionResult } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearReadMulticallQueueForTests, queueReadMulticall, readMulticall } from '../../src/ecosystems/evm/domains/rpc/read-multicall';
+import {
+  clearReadMulticallQueueForTests,
+  queueReadMulticall,
+  readDirectCall,
+  readMulticall,
+} from '../../src/ecosystems/evm/domains/rpc/read-multicall';
 
 const aggregate3Abi = [
   {
@@ -84,7 +89,7 @@ describe('readMulticall', () => {
     expect(result).toEqual([{ success: false, returnData: '0x08c379a0' }]);
   });
 
-  it('logs direct aggregate3 reads with source context', async () => {
+  it('logs explicit aggregate3 reads with source context', async () => {
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
     const call = vi.fn().mockResolvedValue({
       data: encodeFunctionResult({
@@ -111,6 +116,27 @@ describe('readMulticall', () => {
       'aggregate3:end',
       expect.objectContaining({ chainId: 56, source: 'routefi:amount-refresh', itemCount: 1, successCount: 1 }),
     );
+  });
+
+  it('calls the target directly for a single read and keeps revert data', async () => {
+    const successCall = vi.fn().mockResolvedValue({ data: '0x1234' });
+
+    await expect(readDirectCall({
+      chainId: 56,
+      call: { target: '0x1111111111111111111111111111111111111111', allowFailure: false, callData: '0xabcd' },
+      client: { call: successCall },
+    })).resolves.toEqual({ success: true, returnData: '0x1234' });
+    expect(successCall).toHaveBeenCalledWith({
+      to: '0x1111111111111111111111111111111111111111',
+      data: '0xabcd',
+    });
+
+    const revertedCall = vi.fn().mockRejectedValue({ cause: { data: '0x08c379a0' } });
+    await expect(readDirectCall({
+      chainId: 56,
+      call: { target: '0x1111111111111111111111111111111111111111', allowFailure: true, callData: '0xabcd' },
+      client: { call: revertedCall },
+    })).resolves.toEqual({ success: false, returnData: '0x08c379a0' });
   });
 
   it('batches queued calls into one aggregate3 flush', async () => {

@@ -62,7 +62,7 @@
 | 开发日志 | `src/shared/debug/dev-event-log.ts` | 不在业务代码散落 console logger |
 | 周期调度 | `src/shared/scheduler/global-refresh-scheduler.ts` | 不新增页面级 setInterval/循环 timeout |
 | 空闲调度 | `src/shared/scheduler/idle-timing.ts` | 不散落 requestIdleCallback fallback |
-| 普通链上读取 | `read-multicall.ts`、`aggregate-read-plan.ts` | 不为同类读取自建 Multicall 队列 |
+| 普通链上读取 | `read-multicall.ts`、`aggregate-read-plan.ts` | 单 item 直接 `eth_call`，多 item 才使用 Multicall3；不为同类读取自建队列 |
 | 带 value 测税 | `value-multicall.ts` | 普通读取不要进入 aggregate3Value |
 | Public RPC | `src/ecosystems/evm/config/node.ts`、`startRpcSelection()`、`createPublicReadClient()` | 钱包 provider 不参与公共读取测速；业务模块不自建节点配置 |
 | 国际化 | `src/shared/i18n/**` | 不硬编码默认中文；非英文语言包只能动态加载 |
@@ -70,7 +70,7 @@
 | 金额 | `src/shared/amount.ts` | 不手写 decimal/BigInt 转换 |
 | 懒加载组件 | `useLazyComponent()` | 不复制 lazy loading state 逻辑 |
 
-RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 使用两个独立 single-item aggregate3；HTTP 节点支持时仅在 JSON-RPC 传输层合成 Batch，失败隔离保持独立。
+RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 使用两个独立 direct `eth_call`；HTTP 节点支持时仅在 JSON-RPC 传输层合成 Batch，失败隔离保持独立。多 item 读取仍进入 Multicall3。
 
 ## EVM Swap 核心入口
 
@@ -78,7 +78,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | --- | --- |
 | 页面编排 | `features/swap/page/SwapPage.tsx`、`components/SwapPanel.tsx` |
 | 选币规则 | `domains/tokens/token-pair-selection.ts`、`features/swap/core/swap-token-pair-policy.ts` |
-| Common token | `domains/tokens/common-tokens.ts`；BNB/WBNB/USDT/USDC/USD1/FIST 的唯一来源 |
+| Common token | `domains/tokens/common-tokens.ts`；BNB/WBNB/ETH/USDT/USDC/USD1/FIST 的唯一来源 |
 | 选币总事件 | `use-selection-orchestrator-effect.ts`、`selection-orchestrator-runtime.ts`、`orchestration/swap-mode-orchestrator.ts` |
 | 周期刷新 | `use-swap-refresh-effect.ts`、`swap-refresh-runtime.ts` |
 | 提交状态 | `tx/submit-state.ts`；主按钮文案和阻断逻辑不得在页面复制 |

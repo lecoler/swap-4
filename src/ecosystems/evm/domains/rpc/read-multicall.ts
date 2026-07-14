@@ -51,6 +51,17 @@ export interface ReadMulticallLogContext {
   source?: string;
 }
 
+function extractRevertData(error: unknown): Hex | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const maybe = error as { data?: unknown; cause?: unknown };
+  if (typeof maybe.data === 'string' && maybe.data.startsWith('0x')) return maybe.data as Hex;
+  if (maybe.data && typeof maybe.data === 'object') {
+    const nested = maybe.data as { data?: unknown };
+    if (typeof nested.data === 'string' && nested.data.startsWith('0x')) return nested.data as Hex;
+  }
+  return extractRevertData(maybe.cause);
+}
+
 interface PendingReadCall {
   item: ReadMulticallItem;
   enqueuedAt: number;
@@ -143,6 +154,46 @@ export async function readMulticall(input: {
         error: error instanceof Error ? error.message : String(error),
       }));
     }
+    throw error;
+  }
+}
+
+export async function readDirectCall(input: {
+  chainId: number;
+  call: ReadMulticallItem;
+  client?: ReadMulticallClient;
+  logContext?: ReadMulticallLogContext;
+}): Promise<ReadMulticallResult> {
+  const startedAt = now();
+  try {
+    const response = await (input.client ?? createPublicReadClient(input.chainId)).call({
+      to: input.call.target,
+      data: input.call.callData,
+    });
+    const result = { success: true, returnData: response.data ?? '0x' } as const;
+    if (__DEV_EVENT_LOG__ && input.logContext) {
+      logDevEvent('multicall', 'direct:end', () => ({
+        chainId: input.chainId,
+        source: input.logContext?.source,
+        target: input.call.target,
+        callDataBytes: byteLength(input.call.callData),
+        durationMs: Math.round(now() - startedAt),
+      }));
+    }
+    return result;
+  } catch (error) {
+    const returnData = extractRevertData(error);
+    if (__DEV_EVENT_LOG__ && input.logContext) {
+      logDevEvent('multicall', 'direct:error', () => ({
+        chainId: input.chainId,
+        source: input.logContext?.source,
+        target: input.call.target,
+        callDataBytes: byteLength(input.call.callData),
+        durationMs: Math.round(now() - startedAt),
+        error: error instanceof Error ? error.message : String(error),
+      }));
+    }
+    if (returnData) return { success: false, returnData };
     throw error;
   }
 }

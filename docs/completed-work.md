@@ -30,6 +30,9 @@
 - 完成 `/transactions` 真实交易记录页、跨生态钱包接入、分页状态、可访问颜色、时间戳分组和长金额防溢出。
 - 完成流式桌面 Header、sticky Header、Header 主题按钮、移动端底部导航、安全区占位及 dialog/sheet 层级修复。
 - 修复钱包插件清空站点授权后的陈旧 `w:last-wallet-id` 状态；EVM 历史会话默认进入 BSC，用户可重新点击连接钱包恢复。
+- BSC 常用代币新增已验证的 Binance-Peg ETH；RouteFi common/common 互兑取消 0.8% UI-only 偏移，其他币对保持原展示规则。
+- RouteFi 周期刷新移除 single-item aggregate3 包装，改为 direct `eth_call` + 可选 JSON-RPC Batch；多 item 读取继续使用 Multicall3。
+- 完成 POWER `0x9dC44ae5BE187ECA9e2A67e33f27A4c91cEA1223` 测税排查：无结果源于 Infinity route 不支持安全反转，不是 Handler 预充值或用户 value。
 
 ## 已废弃或被替代的方向
 

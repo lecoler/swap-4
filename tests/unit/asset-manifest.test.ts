@@ -11,6 +11,7 @@ describe('asset manifest', () => {
     expect(getTokenAsset(56, '0x0000000000000000000000000000000000000000').label).toBe('BNB');
     expect(getTokenAsset(56, '0x55D398326F99059FF775485246999027B3197955').label).toBe('USDT');
     expect(getTokenAsset(56, '0x55D398326F99059FF775485246999027B3197955').src).toBe('/assets/tokens/56/usdt.png');
+    expect(getTokenAsset(56, '0x2170Ed0880ac9A755fd29B2688956BD959F933F8').src).toBe('/assets/native/ethereum.png');
     expect(getTokenAsset(56, '0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d').src).toBe('/assets/tokens/56/usd1.jpg');
     expect(getTokenAsset(56, '0xc9882def23bc42d53895b8361d0b1edc7570bc6a').src).toBe('/assets/tokens/56/fist.png');
     expect(getTokenAsset(1, '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48').label).toBe('USDC');

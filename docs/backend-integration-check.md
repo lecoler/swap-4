@@ -72,7 +72,7 @@ RouteFi V1 Pure Onchain 升级已同步重新部署 `contracts/Handler.sol`，�
 - `QuoteEngine` 的 quote 函数不是 `view`，前端必须用 static call，不要发送 quote 交易。
 - BNB 使用 `ZERO_ADDRESS`；ERC20 输入先检查 `allowance` 是否覆盖本次所需输入，不足时 approve `SwapExecutor` 到 `uint256.max`。
 - `BNB <-> WBNB` direct pair 继续由前端 `native-wrap` 流程调用 WBNB `deposit()` / `withdraw(uint256)`，不走 `SwapExecutor`，不需要 ERC20 approve；RouteFi 返回的 `protocolType=5=NATIVE_BRIDGE` 仅作为兼容展示和调试能力处理。
-- `BNB / WBNB / USDT / USDC / USD1 / FIST` 是当前 RouteFi 合约全面支持的 common/base token；前端必须直接复用 `common-tokens.ts` 作为唯一来源。用户选币导致两侧均为非常用代币时，保留新选代币并把另一侧改为 BNB；`TOKEN_TO_TOKEN_NOT_ALLOWED` 只保留为异常状态的防御性校验。
+- `BNB / WBNB / ETH / USDT / USDC / USD1 / FIST` 是当前 RouteFi common/base token；BSC ETH 为已验证的 Binance-Peg Ethereum Token `0x2170Ed0880ac9A755fd29B2688956BD959F933F8`。前端必须直接复用 `common-tokens.ts` 作为唯一来源。用户选币导致两侧均为非常用代币时，保留新选代币并把另一侧改为 BNB；`TOKEN_TO_TOKEN_NOT_ALLOWED` 只保留为异常状态的防御性校验。
 - 新开盘池子只做 quote 轮询，不由前端注册池；后台注册逻辑不属于本项目前端+Handler 范围。
 - FourMeme / Flap 内盘报价和交易仍由前端直连各自合约，不回退旧 RouteFi Java API。
 - FourMeme / OpenFour / Flap 池子类型判断统一使用 Handler `detectTokenPoolTypes`；前端不再读取或缓存 token `owner()`，Handler 确认后才读取 `_tokenInfos`、OpenFour `tokens()` / `tokenPhase()` 或 Flap `getTokenV7` 做募集币校正。

@@ -813,8 +813,8 @@ export function SwapPage(props: SwapPageProps) {
     if (cachedPreview) {
       setPreview(cachedPreview);
       setPreviewKey(quoteKey);
-      if (quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(cachedPreview, tokenOut));
-      else setPayAmount(previewInput(cachedPreview, tokenIn));
+      if (quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(cachedPreview, tokenIn, tokenOut));
+      else setPayAmount(previewInput(cachedPreview, tokenIn, tokenOut));
     }
     const timeout = window.setTimeout(() => {
       if (cancelled) return;
@@ -1037,14 +1037,14 @@ export function SwapPage(props: SwapPageProps) {
       if (side === 'pay') {
         const amountInUnits = decimalToUnits(value, tokenIn.decimals);
         const estimatedOut = estimateAmountOut(amountInUnits, quoteRate);
-        const displayOut = routeFiDisplayAmount(estimatedOut, quoteRate.quoteSource, 'receive');
+        const displayOut = routeFiDisplayAmount(estimatedOut, quoteRate.quoteSource, 'receive', tokenIn, tokenOut);
         setReceiveAmount(
           displayOut ? limitDecimalPlaces(unitsToDecimal(displayOut, tokenOut.decimals), tokenOut.decimals) : '',
         );
       } else {
         const amountOutUnits = decimalToUnits(value, tokenOut.decimals);
         const estimatedIn = estimateAmountIn(amountOutUnits, quoteRate);
-        const displayIn = routeFiDisplayAmount(estimatedIn, quoteRate.quoteSource, 'pay');
+        const displayIn = routeFiDisplayAmount(estimatedIn, quoteRate.quoteSource, 'pay', tokenIn, tokenOut);
         setPayAmount(
           displayIn ? limitDecimalPlaces(unitsToDecimal(displayIn, tokenIn.decimals), tokenIn.decimals) : '',
         );

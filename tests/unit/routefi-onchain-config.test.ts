@@ -8,6 +8,7 @@ import {
 } from '../../src/ecosystems/evm/features/swap/core/quote-mode';
 
 const usdt = '0x55d398326f99059ff775485246999027b3197955';
+const eth = '0x2170Ed0880ac9A755fd29B2688956BD959F933F8';
 const usd1 = '0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d';
 const fist = '0xc9882def23bc42d53895b8361d0b1edc7570bc6a';
 const memeToken = '0x1111111111111111111111111111111111111111';
@@ -39,6 +40,7 @@ describe('RouteFi Onchain config', () => {
   it('uses the current common-token addresses for base-token checks', () => {
     expect(isBaseToken(56, ZERO_ADDRESS)).toBe(true);
     expect(isBaseToken(56, usdt)).toBe(true);
+    expect(isBaseToken(56, eth)).toBe(true);
     expect(isBaseToken(56, usd1)).toBe(true);
     expect(isBaseToken(56, fist)).toBe(true);
     expect(isBaseToken(56, memeToken)).toBe(false);
@@ -51,6 +53,7 @@ describe('RouteFi Onchain config', () => {
     expect(inferOnchainFeeMode(56, memeToken, fist)).toBe(FeeMode.FROM_OUTPUT);
     expect(inferOnchainFeeMode(56, usd1, fist)).toBe(FeeMode.FROM_INPUT);
     expect(inferOnchainFeeMode(56, ZERO_ADDRESS, usdt)).toBe(FeeMode.FROM_INPUT);
+    expect(inferOnchainFeeMode(56, eth, usdt)).toBe(FeeMode.FROM_INPUT);
     expect(() => inferOnchainFeeMode(56, memeToken, otherMemeToken)).toThrow('TOKEN_TO_TOKEN_NOT_ALLOWED');
   });
 

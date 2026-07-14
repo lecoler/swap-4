@@ -37,6 +37,10 @@ const tokenAssets: Record<string, AssetInfo> = {
     label: 'USDT',
     src: '/assets/tokens/56/usdt.png',
   },
+  '56:0x2170ed0880ac9a755fd29b2688956bd959f933f8': {
+    label: 'ETH',
+    src: '/assets/native/ethereum.png',
+  },
   '56:0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d': {
     label: 'USDC',
     src: '/assets/tokens/56/usdc.png',

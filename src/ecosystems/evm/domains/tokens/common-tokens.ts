@@ -1,10 +1,21 @@
 import type { Token } from '../routefi/types';
 import { ZERO_ADDRESS } from '../../config/chains';
 
+// BSC Binance-Peg Ethereum Token；BscScan 已验证源码与 18 位精度：
+// https://bscscan.com/token/0x2170Ed0880ac9A755fd29B2688956BD959F933F8
+export const BSC_BINANCE_PEG_ETH_ADDRESS = '0x2170Ed0880ac9A755fd29B2688956BD959F933F8';
+
 const COMMON_TOKENS: Record<number, Token[]> = {
   56: [
     { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', name: 'BNB', decimals: 18 },
     { chainId: 56, address: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c', symbol: 'WBNB', name: 'Wrapped BNB', decimals: 18 },
+    {
+      chainId: 56,
+      address: BSC_BINANCE_PEG_ETH_ADDRESS,
+      symbol: 'ETH',
+      name: 'Binance-Peg Ethereum Token',
+      decimals: 18,
+    },
     { chainId: 56, address: '0x55d398326f99059ff775485246999027b3197955', symbol: 'USDT', name: 'Tether USD', decimals: 18 },
     { chainId: 56, address: '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d', symbol: 'USDC', name: 'USD Coin', decimals: 18 },
     {
@@ -55,6 +66,10 @@ export function isCommonTokenAddress(chainId: number, address: string): boolean 
 
 export function isCommonToken(token: Token | undefined): boolean {
   return Boolean(token && isCommonTokenAddress(token.chainId, token.address));
+}
+
+export function isCommonTokenPair(tokenIn: Token | undefined, tokenOut: Token | undefined): boolean {
+  return Boolean(tokenIn && tokenOut && tokenIn.chainId === tokenOut.chainId && isCommonToken(tokenIn) && isCommonToken(tokenOut));
 }
 
 export function mergeCommonTokens(chainId: number, tokens: Token[]): Token[] {
