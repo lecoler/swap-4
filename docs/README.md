@@ -29,7 +29,7 @@
 | 集成边界 | [`backend-integration-check.md`](backend-integration-check.md) | 前端直连链上、第三方接口和旧后端弃用边界 |
 | 后端交付 | [`backend/README.md`](backend/README.md) | 后端交付入口 |
 | 后端交付 | [`backend/static-json-data-backend-integration.md`](backend/static-json-data-backend-integration.md) | 当前静态 JSON 数据发布契约 |
-| 执行计划 | [`plans/README.md`](plans/README.md) | 当前计划入口；目前无进行中计划 |
+| 执行计划 | [`plans/README.md`](plans/README.md) | 当前计划入口；包含 Swap / RouteFi 下一阶段计划 |
 
 ## 已清理内容
 

@@ -9,8 +9,6 @@
 | 事项 | 当前状态 | 重新启动条件 | 建议落点 |
 | --- | --- | --- | --- |
 | 恢复多链网络选择入口 | 全局网络选择配置当前只开放 BSC EVM 与 Solana 入口；Ethereum/Base/XLayer 等 EVM 链配置保留在 EVM 生态运行时内但不进入全局选择配置；检测到这些 EVM 注入网络时应用仍默认进入 BSC，钱包已连接时由 Header 显示“网络不一致”；App pending、EVM 内部切网和 Solana 内部切网已复用 shared `NetworkSelectionDialog` | 对应链的普通兑换 source、native-wrap、余额读取和交易提交流程重新确认可用后 | `src/config/networks.ts`、`src/ecosystems/evm/config/chains.ts`、`src/ecosystems/evm/EvmShell.tsx`、`src/shared/components/NetworkSelectionDialog.tsx` |
-| EVM 到 Swap 二段加载优化 | App 首屏生态隔离已完成，但确认进入 EVM 后仍存在 EvmShell → SwapPage 的页面 chunk 启动瀑布 | 采集 mode=evm 到 Swap 可见的 p75 基线后 | `src/ecosystems/evm/EvmShell.tsx`、`useLazyComponent()`、`scripts/measure-first-screen.mjs` |
-| Swap 核心 chunk 与重渲染优化 | SwapPage 约 20KB gzip；榜单/静态区域与高频 quote 状态仍处于同一页面组件 | 增加 render/long-task 基线并确认榜单延迟加载产品体验 | `features/swap/page/SwapPage.tsx`、`shared/token-ranking/**`、`performance-budget.md` |
 
 ## 暂缓事项
 
