@@ -8,7 +8,7 @@
 1. 将代币榜单详情弹层信息框分割线的可见度从 50% 调整为 20%。
 2. 移除 PC 顶部 Header 固定 `1120px` 最大宽度，使其随视口伸缩，同时与屏幕左右各保持 `24px` 边距。
 3. 移动端 Header 保持满宽并吸附在屏幕顶部，正文区域宽度不变。
-4. 用适合 2～3 个主入口的底部悬浮导航替换移动端侧栏抽屉。
+4. 用适合 2～3 个主入口的贴底全宽导航替换移动端侧栏抽屉。
 
 ## 现状
 
@@ -43,7 +43,8 @@
 
 - `max-width: 860px` 下 `.topbar` 使用 `position: sticky; top: 0`，层级高于页面内容、低于固定底部导航；
 - `html/body/#app` 的横向裁切使用 `overflow-x: clip`，避免 `overflow-x: hidden` 创建滚动容器并使 sticky 失效；
-- EVM 与 Solana Header 统一复用 `MobileBottomNav`，由路由数组自然形成三项或两项布局；
+- EVM 与 Solana Header 统一复用 `MobileBottomNav`，由路由数组自然形成三项或两项布局；导航固定贴合屏幕底部并铺满宽度，图标在上、文字在下，当前项使用大面积圆角浅色背景；
+- `.app-shell` 为固定导航预留内容底部空间和安全区；共享 `.dialog-backdrop` 的层级高于导航，移动端底部 sheet 打开时完整覆盖导航；
 - `MobileBottomNav` 作为 `.topbar` 的同级元素渲染，不嵌套进带 `backdrop-filter` 的 Header，确保 `position: fixed` 始终相对视口定位；
 - 底部导航使用固定定位、安全区内边距、主题面板与当前路由高亮；正文底部预留空间，避免最后一行内容被覆盖；
 - 删除汉堡按钮、遮罩与侧栏抽屉，不保留两套移动端主导航状态。

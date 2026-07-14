@@ -154,8 +154,15 @@ describe('domain-neutral SEO static assets', () => {
       /@media \(max-width:\s*860px\)[\s\S]*?\.topbar\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;[^}]*z-index:\s*30;/s,
     );
     expect(styles).toMatch(
-      /\.mobile-bottom-nav\s*\{[^}]*display:\s*grid;[^}]*position:\s*fixed;[^}]*z-index:\s*35;/s,
+      /\.mobile-bottom-nav\s*\{[^}]*bottom:\s*0;[^}]*display:\s*grid;[^}]*grid-auto-columns:\s*minmax\(0,\s*1fr\);[^}]*grid-auto-flow:\s*column;[^}]*left:\s*0;[^}]*max-width:\s*none;[^}]*position:\s*fixed;[^}]*right:\s*0;[^}]*width:\s*100%;[^}]*z-index:\s*35;/s,
     );
+    expect(styles).toMatch(
+      /\.app-shell\s*\{[^}]*padding:\s*12px 12px calc\(84px \+ env\(safe-area-inset-bottom\)\);/s,
+    );
+    expect(styles).toContain(
+      'padding: 8px max(12px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));',
+    );
+    expect(styles).toMatch(/\.dialog-backdrop\s*\{[^}]*position:\s*fixed;[^}]*z-index:\s*100;/s);
     expect(styles).toMatch(/\.swap-tool-icon-chart,\s*\.swap-tool-icon-ranking\s*\{[^}]*mask-size:\s*28px;/s);
     expect(styles).toMatch(/\.token-ranking-summary\s*\{[^}]*height:\s*32px;[^}]*max-height:\s*32px;/s);
     expect(styles).toMatch(

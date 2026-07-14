@@ -6,17 +6,17 @@
 
 ## 2026-07-14 当前构建结果
 
-以下数据来自 EVM 环境默认进入 BSC 调整后的 fresh `pnpm run build`。它们是当前入口、生态壳、页面级产物及本次变更 chunk 的精确构建观察；后续“历史逐项构建基线”保留此前更大范围的分块审计，未在本次重新列出的条目不得覆盖本表当前值。
+以下数据来自移动端贴底全宽导航与弹层层级调整后的 fresh `pnpm run build`。它们是当前入口、生态壳、页面级产物及本次变更 chunk 的精确构建观察；后续“历史逐项构建基线”保留此前更大范围的分块审计，未在本次重新列出的条目不得覆盖本表当前值。
 
 | 产物 | min 体积 | gzip 体积 | 说明 |
 | --- | ---: | ---: | --- |
-| `assets/index-*.css` | 59.55KB | 11.51KB | 当前全局样式，包含移动端整卡详情点击层、底部主导航、吸顶 Header、交易记录响应式、主题和状态样式；仍低于 30KB 初始 CSS 硬上限 |
+| `assets/index-*.css` | 59.62KB | 11.55KB | 当前全局样式，包含移动端整卡详情点击层、贴底全宽主导航、安全区预留、弹层层级、吸顶 Header、交易记录响应式、主题和状态样式；仍低于 30KB 初始 CSS 硬上限 |
 | `assets/index-*.js` | 18.96KB | 7.94KB | 应用入口，仍在 8KB 建议目标内 |
 | `assets/App-*.js` | 18.37KB | 5.85KB | 轻量 App 壳，EVM 历史偏好、钱包缓存或仅 EVM 注入环境默认分发到 BSC；低于 6KB 建议目标，不静态包含生态 runtime 或交易记录页面实现 |
-| `assets/EvmShell-*.js` | 17.84KB | 6.67KB | EVM 业务壳；交易记录页面继续通过路由级懒加载进入独立 chunk |
+| `assets/EvmShell-*.js` | 17.84KB | 6.68KB | EVM 业务壳；交易记录页面继续通过路由级懒加载进入独立 chunk |
 | `assets/SwapPage-*.js` | 64.76KB | 20.75KB | EVM Swap 二级业务页，仍低于 25KB gzip 硬上限 |
-| `assets/SolanaShellEntry-*.js` | 28.41KB | 8.85KB | Solana runtime 前置入口，仍低于 10KB gzip 建议目标 |
-| `assets/SolanaShell-*.js` | 254.52KB | 72.44KB | Solana 业务壳，仍低于 75KB gzip 建议目标 |
+| `assets/SolanaShellEntry-*.js` | 28.41KB | 8.86KB | Solana runtime 前置入口，仍低于 10KB gzip 建议目标 |
+| `assets/SolanaShell-*.js` | 254.52KB | 72.45KB | Solana 业务壳，仍低于 75KB gzip 建议目标 |
 | `assets/MobileBottomNav-*.js` | 5.76KB | 2.35KB | EVM/Solana 共用的移动端主导航与路由图标展示 chunk，只随生态壳加载 |
 | `assets/TransactionRecordsPage-*.js` | 9.72KB | 3.28KB | EVM/Solana 共用的 `/transactions` 页面、旧接口 client、解析、时间戳分组和格式化模型；仅进入交易记录路由后加载 |
 | `assets/client-*.js` | 15.89KB | 5.16KB | 静态数据客户端与 SHA-256；新增无 `SubtleCrypto` 时的本地 fallback，继续保持按需加载、不进入 App 首屏 |
