@@ -1,8 +1,8 @@
 # RouteFi 路线协议与池子展示补充
 
-更新时间：2026-07-08
+更新时间：2026-07-15
 
-本文整理自用户提供的 RouteFi 前端路线展示补充 HTML，用于补齐 `QuoteEngine.quoteBest...` 返回的 `quoteResult.route.legs[]` 在前端展示时的字段语义。普通兑换的询价和交易主流程仍以 `docs/routefi-onchain-integration.md` 为准。
+本文定义 `QuoteEngine.quoteBest...` 返回的 `quoteResult.route.legs[]` 在前端展示时的字段语义。普通兑换的询价和交易主流程仍以 `docs/routefi-onchain-integration.md` 为准。
 
 ## 核心结论
 

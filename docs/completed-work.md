@@ -1,0 +1,51 @@
+# 已完成工作汇总
+
+更新时间：2026-07-15
+
+本文档合并原逐任务计划与设计草案，只保留已经进入当前代码的结果。具体实现以代码、测试、`project-status.md` 和专项文档为准。
+
+## 2026-06：交易与流动性基础
+
+- 完成 FourMeme、Flap、OpenFour 内盘识别、报价、买卖与异常边界。
+- 完成 EVM 流动性添加/管理双 tab，接入 Pancake/Uniswap/FSTSwap V2 与 V3 adapter。
+- 完成 V3 简化添加：价格区间、初始价格、总金额双币联动、已有 NFT position increase、收益领取和空仓位销毁。
+- 完成交易速度、节省 Gas、EIP-5792 批量、交易 toast、本地交易历史和 receipt 状态回写。
+- 将普通兑换从 RouteFi Java API 迁移到 Onchain QuoteEngine/SwapExecutor，并补齐固定路线、Exact Input/Output、路线箭头和高级路线详情。
+- 完成 native/wrapped native 的 WETH9 直连，绕过 RouteFi。
+- 接入并升级 BSC Handler：池类型、USD 价格、预充值测税、失败状态解析和前端交易详情。
+- 完成 quote 错误阻断、自动滑点、选币/刷新性能治理、Multicall3、RPC 节点选择和开发事件日志。
+- 完成 src 分层、CSS primitives、国际化按模块加载、首屏 ABI/runtime 拆分、生态分包和资源预算门禁。
+- 完成 GeckoTerminal K 线改造与域名无关的首页 SEO 基线。
+
+## 2026-07：多生态、数据与移动体验
+
+- 接入 Solana 独立 Swap runtime：注入钱包、token/balance、quote/swap、USD 估值、风险、wrap、K 线和交易历史。
+- 将网络选择改为真实轻量 Shell，并统一 App/EVM/Solana 的网络选择弹层；完善 Solana 钱包 provider 兼容。
+- 升级 RouteFi V1 Pure Onchain 合约配置、Uniswap V2/V3 venue 映射、提交门禁、gas 策略和状态跟踪。
+- 移除 RouteFi Fast Swap；Handler 改为固定 Route 测税，随后支持同池和 1–4 legs 反向 Route 配对。
+- 将 common token 收敛为唯一数据源，完成 BSC RouteFi common-anchor 选币规则；修复非法缓存和 render 阶段错误。
+- 完成测税 unavailable 时自动滑点暂停/恢复逻辑。
+- 完成统一静态资源 Manifest、Banner、多链 token list、分链代币榜单、严格 schema/hash 校验、last-known-good 缓存和局域网 HTTP hash fallback。
+- 完成代币榜单三列布局、内盘/状态角标、摘要展开、详情信息卡、外链/QQ/复制、移动端整卡点击和朴素购买按钮。
+- 完成 `/transactions` 真实交易记录页、跨生态钱包接入、分页状态、可访问颜色、时间戳分组和长金额防溢出。
+- 完成流式桌面 Header、sticky Header、Header 主题按钮、移动端底部导航、安全区占位及 dialog/sheet 层级修复。
+- 修复钱包插件清空站点授权后的陈旧 `w:last-wallet-id` 状态；EVM 历史会话默认进入 BSC，用户可重新点击连接钱包恢复。
+
+## 已废弃或被替代的方向
+
+| 旧方向 | 当前结论 |
+| --- | --- |
+| RouteFi Java API 询价、签名和 token list | 已删除；普通兑换使用 RouteFi Onchain V1 |
+| RouteFi Fast Swap / 链上重新选路提交 | 已删除；只允许询价后按固定 Route 提交 |
+| 前端多源最优报价竞价 | 不属于项目范围 |
+| V4 / Pancake Infinity 流动性管理与仓位发现 | 已删除；只保留 V2/V3 |
+| 旧 same-origin JSON token list | 已由统一静态 Manifest + hash 资源契约替代 |
+| 移动端侧栏主导航 | 已由固定底部导航替代 |
+| 自动恢复失败时的“不支持 EVM 网络”阻断页 | 已由 BSC 默认应用网络、链不一致提示和手动连接恢复替代 |
+| 已完成计划、设计草案、临时验收 fixture | 不再长期保存；结果归入当前文档，细节可从 Git 历史追溯 |
+
+## 维护方式
+
+- 新计划完成后，把一条稳定结论追加到对应月份；不要复制测试步骤、临时截图或逐 commit 过程。
+- 被推翻的方向移入“已废弃或被替代”，同时更新 `project-rules.md`。
+- 若需要历史实施细节，使用 Git 历史，不重新建立完成计划归档目录。

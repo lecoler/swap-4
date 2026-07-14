@@ -1,6 +1,6 @@
 # W TODO 备忘
 
-更新时间：2026-07-12
+更新时间：2026-07-15
 
 本文档记录暂不适合立即执行、但后续容易遗忘的待办事项。执行具体开发前，应先检查 `docs/project-rules.md`、`docs/project-status.md`、`docs/frontend-reuse-guide.md` 和本文件，确认当前优先级是否仍然成立。
 
@@ -21,7 +21,7 @@
 - V4 / Pancake Infinity 流动性管理已废弃并从代码移除；不要再把相关 adapter、配置、Bin 输入、仓位自动发现或恢复入口作为 TODO，除非有新的明确计划推翻当前决策。
 - 网络选择当前通过 `src/config/networks.ts` 暂时只暴露 BSC EVM 和 Solana 入口；恢复其他 EVM 链时先扩展该全局配置，再验收 Header 的“请选择”入口、shared `NetworkSelectionDialog`、EVM `NetworkDialog` wrapper、Solana 切回 BSC/EVM、钱包链同步、token list、余额读取和交易提交流程。
 - RouteFi Onchain CA 已完成迁移；普通兑换询价使用 `QuoteEngine` static call，交易提交使用 `SwapExecutor`。本项目只负责前端和 Handler 合约，不规划生产后端部署。
-- RouteFi 合约当前不支持原生主币与 wrapped native 直接互转；当前已按 `docs/plans/archive/completed/2026-06-20-w-native-wrap-unwrap.md` 用 `native-wrap` QuoteSource 走标准 WETH9 `deposit()` / `withdraw(uint256)`。
+- 原生主币与 wrapped native 已由 `native-wrap` QuoteSource 走标准 WETH9 `deposit()` / `withdraw(uint256)`，不进入 RouteFi；后续保持按链级 `wrappedNative` 配置识别。
 - V3 添加流动性价格区间编辑器已完成轻量区间、市价初始化、初始价格汇率分母显示切换、初始价格缺失时禁用全部范围入口，以及价格可靠时的总金额自动拆分；无可靠价格时隐藏总投入金额模块，主流程不展示 K 线图，后续如做高级图表模式，再复用 `useKlineData`。
 - 如果 V3 UI 继续拆成分面板或分步骤表单，应先确定组件边界，再决定 hook 是按协议拆分还是统一管理。
 - 默认交易速度固定档位应保持按链配置表结构，不要把链级差异散落在设置弹层或页面组件内。
@@ -30,6 +30,6 @@
 
 ## 维护规则
 
-- 已恢复执行的事项，应从“暂缓事项”移动到对应计划文档或 `docs/frontend-reuse-guide.md` 的候选项。
+- 已恢复执行的事项，应从本文档移入 `docs/plans/` 的进行中计划；完成后更新 `project-status.md` 与 `completed-work.md`。
 - 已完成的事项，应从本文档移除，并在相关 docs 中记录最终复用入口。
 - 如果某项 TODO 已不再适用，应直接删除，避免误导后续开发。

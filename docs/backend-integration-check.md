@@ -1,16 +1,16 @@
 # W 前端直连链上与旧后端弃用边界
 
-更新时间：2026-07-12
+更新时间：2026-07-15
 
 ## 当前状态
 
-普通兑换的当前最新接入标准是 RouteFi Onchain V1 Pure Onchain，详见 `docs/routefi-onchain-integration.md` 和原始参考 `docs/archive/reference/routefi-v1-pure-onchain-frontend-handoff-static.html`。
+普通兑换的当前接入标准是 RouteFi Onchain V1 Pure Onchain，详见 `docs/routefi-onchain-integration.md`；原始 handoff 已被当前规范吸收，不再作为独立事实源保留。
 
 旧 RouteFi Java 后端 API 询价/签名方案已经弃用，相关前端 client、quote source、token list 调用、旧 token list 缓存兼容和开发代理已移除。普通兑换不再通过 Java 后端获取 preview quote、签名路由、远程代币列表或可提交 calldata，而是由前端直接调用链上 `QuoteEngine` 和 `SwapExecutor`。
 
-待执行的项目自有静态 JSON 数据使用一个稳定的 `/manifest.json`，直接索引 BSC `chainId=56`、Solana `chainId=-1` 及后续链的代币列表、按链拆分的代币榜单和所有链共用的 banner 列表等内容寻址 JSON；不设置 token-list 子 Manifest，也不复用旧 `GET /v1/tokens`。后端通过 Bucket API 脚本管理上传、条件更新和局部回滚，不参与询价、签名、session 或交易提交。最新后端数据契约以 `docs/backend/static-json-data-backend-integration.md` 为准；原前端计划需要按新契约修订后才能执行。
+项目自有静态 JSON 前端已按稳定 `/manifest.json` 接入：Manifest 直接索引 BSC `chainId=56`、Solana `chainId=-1` 及后续链的代币列表、分链榜单和全局 Banner 等内容寻址 JSON；不设置 token-list 子 Manifest，也不复用旧 `GET /v1/tokens`。资源发布方通过 Bucket API 脚本管理上传、条件更新和局部回滚，不参与询价、签名、session 或交易提交。当前发布契约以 `docs/backend/static-json-data-backend-integration.md` 为准。
 
-本项目当前范围仅包含静态前端和 `contracts/Handler.sol` 合约；不规划生产后端部署，也不把 `docs/archive/reference/ca.html` 中提到的后台扫块、池子测试或自动注册服务作为本项目交付内容。
+本项目当前范围仅包含静态前端和 `contracts/Handler.sol` 合约；不规划生产后端部署，RouteFi 外部体系中的后台扫块、池子测试或自动注册服务也不属于本项目交付内容。
 
 ## 当前使用方案：RouteFi Onchain V1
 
@@ -37,7 +37,7 @@
 | `SwapExecutor` | `0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564` | 用户钱包提交 swap |
 | `Handler` | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` | 已通过部署门禁的 BSC 修复版双入口 Handler |
 
-前端不要硬编码或暴露 Registry、Adapter、QuoteModule、owner、keeper 或私钥。读取型 RPC 的普通 HTTP/WSS URL 节点和 NodeReal key 统一在 `src/config/node.ts` 按 `chainId` 管理；每个 NodeReal key 单独声明支持的 `http` / `wss` transport，其中 `http` 表示 HTTPS JSON-RPC endpoint，钱包交易仍走用户钱包 provider。
+前端不要硬编码或暴露 Registry、Adapter、QuoteModule、owner、keeper 或私钥。读取型 RPC 的普通 HTTP/WSS URL 节点和 NodeReal key 统一在 `src/ecosystems/evm/config/node.ts` 按 `chainId` 管理；每个 NodeReal key 单独声明支持的 `http` / `wss` transport，其中 `http` 表示 HTTPS JSON-RPC endpoint，钱包交易仍走用户钱包 provider。
 
 RouteFi V1 Pure Onchain 升级已同步重新部署 `contracts/Handler.sol`，并已将新 Handler 地址更新到 `src/ecosystems/evm/domains/handler/handler-config.ts`。
 

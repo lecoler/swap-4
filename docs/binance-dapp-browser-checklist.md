@@ -1,6 +1,8 @@
 # Binance DApp Browser Checklist
 
-> 临时上架自测清单；提交 Binance 审核前需要用真实 Binance App DApp Browser 验证。
+更新时间：2026-07-15
+
+提交 Binance 审核或调整钱包/RPC 边界后，需要用真实 Binance App DApp Browser 验证本清单。
 
 ## Environment
 

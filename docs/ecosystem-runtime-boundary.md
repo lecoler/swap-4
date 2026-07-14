@@ -1,5 +1,7 @@
 # 生态运行时边界
 
+更新时间：2026-07-15
+
 ## 启动顺序
 
 1. `src/main.tsx` 只做浏览器能力检测和样式加载。`getBrowserSupportReport()` 不通过时仅渲染 `UnsupportedBrowser`，不会加载 App、探测模块或生态运行时。

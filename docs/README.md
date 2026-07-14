@@ -1,72 +1,47 @@
 # W 文档入口
 
-更新时间：2026-07-14
+更新时间：2026-07-15
 
-本目录按交付对象和用途区分后端交付、项目治理、架构规范、前端开发、专项接入、执行计划和历史参考。新增或修改功能前优先阅读当前有效文档，不要从归档材料直接恢复旧方案。
+本目录只保留当前有效的规则、实现状态、开发索引、专项接入说明和待办。已完成计划已汇总，不再保留逐任务计划、设计草案、临时排查记录和已被当前规范吸收的原始 handoff。
 
 ## 推荐阅读顺序
 
-1. 先读 `project-rules.md`，确认不可突破的产品与架构边界。
-2. 再读 `project-status.md`，了解当前功能、最新验证结果和剩余事项。
-3. 前端实现前查 `frontend-reuse-guide.md` 与 `ecosystem-runtime-boundary.md`。
-4. 仅在对应业务范围内读取 RouteFi、钱包、后端交付等专项文档。
-5. 最后查 `plans/README.md`；归档计划和历史设计只用于追溯，不作为当前需求。
+1. [`project-rules.md`](project-rules.md)：不可突破的产品与架构边界。
+2. [`project-status.md`](project-status.md)：当前功能、技术栈和验证状态。
+3. [`frontend-reuse-guide.md`](frontend-reuse-guide.md) 与 [`ecosystem-runtime-boundary.md`](ecosystem-runtime-boundary.md)：前端目录、共享能力和运行时边界。
+4. 对应业务的专项文档；只有开始执行新任务时才查看 [`plans/README.md`](plans/README.md)。
 
-## 后端交付
+## 当前文档
 
-| 文档 | 用途 | 是否直接提供给后端 |
+| 分类 | 文档 | 用途 |
 | --- | --- | --- |
-| `backend/static-json-data-backend-integration.md` | 统一主 Manifest、多链代币列表、分链代币榜单、全局 Banner、S3 API 发布与回滚规范 | 是，当前唯一正式后端交付文档 |
-| `backend/README.md` | 后端交付目录说明和文档清单 | 否，仅作入口 |
+| 项目治理 | [`project-rules.md`](project-rules.md) | 长期边界与禁止恢复的方向 |
+| 项目治理 | [`project-status.md`](project-status.md) | 当前已实现功能与验证结论 |
+| 项目治理 | [`completed-work.md`](completed-work.md) | 已完成计划的合并摘要与被替代方案 |
+| 项目治理 | [`todo.md`](todo.md) | 尚未执行或明确暂缓的事项 |
+| 前端开发 | [`frontend-reuse-guide.md`](frontend-reuse-guide.md) | 目录边界、共享组件、hooks、工具与交易流程索引 |
+| 前端开发 | [`ecosystem-runtime-boundary.md`](ecosystem-runtime-boundary.md) | App、EVM、Solana、shared 的加载边界 |
+| 前端开发 | [`performance-budget.md`](performance-budget.md) | 当前构建基线、性能预算和测量方法 |
+| RouteFi | [`routefi-onchain-integration.md`](routefi-onchain-integration.md) | Onchain V1 询价、固定路线提交与 Handler 规则 |
+| RouteFi | [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md) | route leg、venue、pool/poolId 展示规则 |
+| 钱包 | [`solana-wallet-provider-compatibility.md`](solana-wallet-provider-compatibility.md) | Solana 注入钱包兼容边界 |
+| 钱包 | [`binance-dapp-browser-checklist.md`](binance-dapp-browser-checklist.md) | Binance DApp Browser 验收清单 |
+| 集成边界 | [`backend-integration-check.md`](backend-integration-check.md) | 前端直连链上、第三方接口和旧后端弃用边界 |
+| 后端交付 | [`backend/README.md`](backend/README.md) | 后端交付入口 |
+| 后端交付 | [`backend/static-json-data-backend-integration.md`](backend/static-json-data-backend-integration.md) | 当前静态 JSON 数据发布契约 |
+| 执行计划 | [`plans/README.md`](plans/README.md) | 当前计划入口；目前无进行中计划 |
 
-`backend-integration-check.md` 虽然名称中包含 backend，但它记录的是前端内部的旧接口弃用和职责边界，不应作为后端实施文档发送。
+## 已清理内容
 
-## 项目治理
-
-| 文档 | 用途 |
-| --- | --- |
-| `project-rules.md` | 项目长期边界：内部命名空间、前端+Handler 范围、报价职责、流动性 V4 废弃规则 |
-| `project-status.md` | 当前功能状态、待执行计划和文档保留清单 |
-| `todo.md` | 暂缓但需要保留上下文的 TODO |
-
-## 架构与前端开发
-
-| 文档 | 用途 |
-| --- | --- |
-| `ecosystem-runtime-boundary.md` | App、EVM、Solana 与 shared 的运行时、目录和首屏分包边界 |
-| `frontend-reuse-guide.md` | 前端组件、hooks、工具方法和交易流程复用索引 |
-| `performance-budget.md` | 首屏资源、chunk 边界和性能预算 |
-
-## 专项接入与验收
-
-| 文档 | 用途 | 主要读者 |
-| --- | --- | --- |
-| `routefi-onchain-integration.md` | 当前 RouteFi Onchain 普通兑换接入规范 | 前端与合约联调人员 |
-| `routefi-protocol-pool-display.md` | RouteFi route leg、venue、pool/poolId 和路径展示规则 | 前端开发 |
-| `routefi-token-route-checks.md` | 指定 BSC token 的 RouteFi 只读报价核对报告和当前可交易性快照 | 前端与测试 |
-| `solana-wallet-provider-compatibility.md` | Solana 钱包 provider 兼容依据 | 前端与测试 |
-| `binance-dapp-browser-checklist.md` | Binance DApp Browser 钱包/RPC 验收要点 | 前端与测试 |
-| `backend-integration-check.md` | 旧后端接口弃用与前端直连链上边界 | 前端、架构与联调人员 |
-
-以上专项文档默认面向前端和测试；只有 `backend/` 目录明确标记的文档属于后端正式交付物。
-
-## 计划与归档
-
-| 目录 | 用途 |
-| --- | --- |
-| `plans/README.md` | 当前执行计划与计划归档入口；目前没有进行中的前端计划 |
-| `plans/archive/completed/` | 已完成计划，仅作实现追溯 |
-| `plans/archive/deprecated/` | 已废弃计划，不作为当前开发依据 |
-| `superpowers/specs/README.md` | 功能设计索引；当前文件均为已实施设计或历史决策，不等同于可执行计划 |
-| `archive/reference/` | 外部原始参考资料；其中 RouteFi 静态 handoff HTML 只作归档，不覆盖当前代码配置 |
-| `archive/temporary/` | 一次性排查数据或临时验收记录 |
-
-本次 RouteFi Uniswap venue 与提交门禁原始 handoff 已归档为 `archive/reference/routefi-v1-frontend-univ2-univ3-and-submit-fix.html`；当前有效行为以 `routefi-onchain-integration.md` 和 `routefi-protocol-pool-display.md` 为准。
+- 逐任务的已完成/已废弃计划：结论已并入 `completed-work.md`、`project-status.md` 和专项文档。
+- 已实施的设计草案：最终行为以当前代码、测试和有效文档为准。
+- 临时 timer/aggregate3 排查记录、过期 RouteFi token 可交易性快照：这类结果具有时效性，应通过现有脚本重新生成。
+- RouteFi 原始 HTML handoff：有效规则已归纳进两份 RouteFi 当前文档，避免原始材料与实现产生双重事实源。
 
 ## 维护规则
 
-- 当前功能状态变更时，同步更新 `project-status.md` 和相关专项文档。
-- 新增可复用组件、hooks、交易流程或工具方法时，同步更新 `frontend-reuse-guide.md`。
-- 需要直接交付给后端的新规范放入 `backend/`，并同步更新 `backend/README.md`；内部边界检查不要放入该目录。
-- 旧计划完成、废弃或被替代后，更新 `plans/README.md`，必要时移动到对应 archive。
-- 原始外部材料放入 `archive/reference/`，不要放在 docs 根目录混作当前规范。
+- 功能状态变化时更新 `project-status.md`；完成一个独立计划时同步更新 `completed-work.md`。
+- 新增共享组件、hook、工具或流程入口时更新 `frontend-reuse-guide.md`。
+- 性能数据只保留最近一次可复现构建结果；历史逐次数据从 `performance-budget.md` 删除。
+- 新计划只记录未完成工作。完成后删除计划文件并将结论汇总，不再建立长期 archive。
+- 直接交付后端的规范只放在 `backend/`；内部边界检查不要混入后端交付目录。

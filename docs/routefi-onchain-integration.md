@@ -1,8 +1,8 @@
 # RouteFi Onchain CA 接入说明
 
-更新时间：2026-07-12
+更新时间：2026-07-15
 
-本文档整理自 `docs/archive/reference/routefi-v1-pure-onchain-frontend-handoff-static.html`，作为 W 当前最新的普通兑换询价与交易接入规范。旧 RouteFi Java 后端 API 询价方案已经弃用；后续普通兑换应改为前端直连 RouteFi Onchain V1 Pure Onchain 的 `QuoteEngine` 和 `SwapExecutor`。路线协议、池地址、`venueKey` 和 `adapterData` 展示细节见 `docs/routefi-protocol-pool-display.md`。
+本文档是 W 当前普通兑换询价与交易接入规范。旧 RouteFi Java 后端 API 询价方案已经弃用；普通兑换由前端直连 RouteFi Onchain V1 Pure Onchain 的 `QuoteEngine` 和 `SwapExecutor`。路线协议、池地址、`venueKey` 和 `adapterData` 展示细节见 `docs/routefi-protocol-pool-display.md`。
 
 ## 当前结论
 
@@ -39,7 +39,7 @@
 | 默认滑点 | `100` bps |
 | 默认 deadline | `300` 秒 |
 
-前端配置里不要放 Registry、Adapter、QuoteModule、owner、keeper 或私钥。读取型 RPC 的普通 HTTP/WSS URL 节点和 NodeReal key 统一在 `src/config/node.ts` 按 `chainId` 管理；每个 NodeReal key 单独声明支持的 `http` / `wss` transport，其中 `http` 表示 HTTPS JSON-RPC endpoint，钱包交易仍走用户钱包 provider。
+前端配置里不要放 Registry、Adapter、QuoteModule、owner、keeper 或私钥。读取型 RPC 的普通 HTTP/WSS URL 节点和 NodeReal key 统一在 `src/ecosystems/evm/config/node.ts` 按 `chainId` 管理；每个 NodeReal key 单独声明支持的 `http` / `wss` transport，其中 `http` 表示 HTTPS JSON-RPC endpoint，钱包交易仍走用户钱包 provider。
 
 金额刷新时，`routefi.quote` 与 `handler.price` 不得放进同一个 Multicall3。Handler 的 RouteFi 现价读取会内部再次调用 QuoteEngine，两项共享一个顶层 `eth_call` 时会竞争 RPC Gas 上限。当前前端为两项分别构造单 item `aggregate3`：HTTP 节点支持 JSON-RPC Batch 时以一个 HTTP 请求发送两个独立 `eth_call`；节点不支持 Batch、使用 WSS，或运行时整批传输失败时改用 `Promise.allSettled` 独立读取。Handler 价格失败只影响 USD 展示，不得阻断正式 RouteFi quote；钱包 provider、allowance、余额和提交预检不进入该读取 Batch。
 
@@ -64,7 +64,7 @@
 
 ### Native / Wrapped Native 直连限制
 
-RouteFi V1 Pure Onchain 合约支持原生主币与 wrapped native 的直接互转，并会以 `protocolType=5=NATIVE_BRIDGE` 返回 `BNB <-> WBNB` route。W 前端仍按链级 `wrappedNative` 配置优先短路该 direct pair，直接调用标准 WETH9 `deposit()` / `withdraw(uint256)`，不进入 `QuoteEngine` / `SwapExecutor`，实现计划见 `docs/plans/archive/completed/2026-06-20-w-native-wrap-unwrap.md`。RouteFi 模块仍需识别 `NATIVE_BRIDGE`，用于只读报价展示、调试和未来兼容。
+RouteFi V1 Pure Onchain 合约支持原生主币与 wrapped native 的直接互转，并会以 `protocolType=5=NATIVE_BRIDGE` 返回 `BNB <-> WBNB` route。W 前端仍按链级 `wrappedNative` 配置优先短路该 direct pair，直接调用标准 WETH9 `deposit()` / `withdraw(uint256)`，不进入 `QuoteEngine` / `SwapExecutor`。RouteFi 模块仍需识别 `NATIVE_BRIDGE`，用于只读报价展示、调试和未来兼容。
 
 ## Native / Wrapped Native 直连交易
 
@@ -72,7 +72,7 @@ RouteFi V1 Pure Onchain 合约支持原生主币与 wrapped native 的直接互�
 
 - `native -> wrappedNative`：调用 `wrappedNative.deposit()`，交易 `value = amountIn`。
 - `wrappedNative -> native`：调用 `wrappedNative.withdraw(amountIn)`，交易 `value = 0`。
-- 是否支持由 `src/config/chains.ts` 的 `wrappedNative` 配置决定；当前 BSC 支持 WBNB，Ethereum/Base 支持 WETH，未配置 wrapper 的链不启用该直连路径。
+- 是否支持由 `src/ecosystems/evm/config/chains.ts` 的 `wrappedNative` 配置决定；当前 BSC 支持 WBNB，Ethereum/Base 支持 WETH，未配置 wrapper 的链不启用该直连路径。
 - 该路径主按钮固定显示 `Swap`，不再按方向展示“包装/解包”文案。
 
 ### Base Token
