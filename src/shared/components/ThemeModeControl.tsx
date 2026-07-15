@@ -47,9 +47,9 @@ export function ThemeModeControl(props: ThemeModeControlProps) {
       onClick={() => props.onChange(nextMode)}
     >
       {isDarkMode ? (
-        <SunModeIcon className="theme-mode-control-icon theme-mode-control-sun" />
-      ) : (
         <MoonModeIcon className="theme-mode-control-icon theme-mode-control-moon" />
+      ) : (
+        <SunModeIcon className="theme-mode-control-icon theme-mode-control-sun" />
       )}
     </button>
   );
