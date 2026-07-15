@@ -1,6 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetGeckoTerminalClientState } from '../../src/ecosystems/evm/domains/market/geckoterminal';
 import { clearPriceCache } from '../../src/ecosystems/evm/domains/market/price-cache';
 import { clearLiquidityAdapterRegistry, registerLiquidityAdapter } from '../../src/ecosystems/evm/features/liquidity/adapters/liquidity-adapter-registry';
 import { LiquidityPage } from '../../src/ecosystems/evm/features/liquidity/page/LiquidityPage';
@@ -71,7 +70,6 @@ describe('LiquidityPage', () => {
     localStorage.clear();
     clearTxNotifications();
     clearPriceCache();
-    resetGeckoTerminalClientState();
     handlerPricesMock.mockReset();
     loadTokenBalancesMock.mockReset();
     publicReadClientMock.readContract.mockReset();

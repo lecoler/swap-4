@@ -4,7 +4,6 @@ export {
   getSolanaCommonTokens,
   getSolanaTokenList,
   isSolanaCommonToken,
-  loadSolanaDefaultTokenList,
   mergeSolanaTokens,
   validateSolanaTokenImport,
 } from './token-list';

@@ -3,8 +3,8 @@ import '../../../styles/dialog-extras.css';
 import type { RouteFiOnchainRoute } from '../domains/routefi/onchain/types';
 import { buildRouteFiAdvancedRouteDetails, type RouteFiAdvancedRouteLegDetail } from '../domains/routefi/onchain/route-details';
 import { t } from '../../../shared/i18n';
-import { BaseDialog } from './BaseDialog';
-import { CopyIconButton } from './CopyIconButton';
+import { BaseDialog } from '../../../shared/components/BaseDialog';
+import { CopyIconButton } from '../../../shared/components/CopyIconButton';
 
 interface RouteFiAdvancedRouteDialogProps {
   open: boolean;

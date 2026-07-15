@@ -8,9 +8,9 @@ import { unitsToDecimal, trimDecimal } from '../../../shared/amount';
 import { ProtocolSummary } from './ProtocolSummary';
 import { RoutePath } from './RoutePath';
 import { PriceRefreshProgress } from './PriceRefreshProgress';
-import { LoadingInline } from './LoadingInline';
-import { Tooltip } from './Tooltip';
-import { HelpCircleIcon } from './HelpCircleIcon';
+import { LoadingInline } from '../../../shared/components/LoadingInline';
+import { Tooltip } from '../../../shared/components/Tooltip';
+import { HelpCircleIcon } from '../../../shared/components/HelpCircleIcon';
 import { t } from '../../../shared/i18n';
 import { SwapTradeDetailsView, type SwapTradeDetailsRowView } from '../../../shared/components/swap';
 

@@ -132,18 +132,13 @@ export function mergeSolanaTokens(base: SolanaToken[], imported: SolanaToken[]):
   return [...map.values()];
 }
 
-export function loadSolanaDefaultTokenList(): SolanaToken[] {
-  // TODO: Wire a trusted Solana default token list source. v1 keeps this source explicit and empty.
-  return [];
-}
-
 export function getSolanaTokenList(
   imported: SolanaToken[] = [],
   resolvedMetadata: SolanaToken[] = [],
   listedTokens: SolanaToken[] = [],
 ): SolanaToken[] {
   return mergeSolanaTokens(
-    mergeSolanaTokens(mergeSolanaTokens(getSolanaCommonTokens(), loadSolanaDefaultTokenList()), listedTokens),
+    mergeSolanaTokens(getSolanaCommonTokens(), listedTokens),
     [...imported, ...resolvedMetadata],
   );
 }

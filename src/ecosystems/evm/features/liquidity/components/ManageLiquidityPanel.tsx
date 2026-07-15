@@ -1,6 +1,6 @@
 import type { ComponentType } from 'preact';
-import { Button } from '../../../components/Button';
-import { LoadingInline } from '../../../components/LoadingInline';
+import { Button } from '../../../../../shared/components/Button';
+import { LoadingInline } from '../../../../../shared/components/LoadingInline';
 import type { Token } from '../../../domains/routefi/types';
 import { t } from '../../../../../shared/i18n';
 import type { LiquidityDexConfig } from '../types';

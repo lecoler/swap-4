@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { installBrowserZoomGuard } from '../../src/shared/compat/browser-zoom';
 
 function listSourceFiles(directory: string): string[] {
   return readdirSync(directory).flatMap((entry) => {
@@ -11,32 +10,12 @@ function listSourceFiles(directory: string): string[] {
 }
 
 describe('browser UX settings', () => {
-  it('locks the viewport scale from the static entry HTML', () => {
+  it('keeps browser zoom available from the static entry HTML', () => {
     const html = readFileSync(join(process.cwd(), 'index.html'), 'utf8');
 
-    expect(html).toContain('maximum-scale=1.0');
-    expect(html).toContain('minimum-scale=1.0');
-    expect(html).toContain('user-scalable=no');
-  });
-
-  it('prevents wheel, keyboard, and gesture zoom shortcuts', () => {
-    const cleanup = installBrowserZoomGuard(window);
-
-    try {
-      const wheelEvent = new WheelEvent('wheel', { cancelable: true, ctrlKey: true });
-      window.dispatchEvent(wheelEvent);
-      expect(wheelEvent.defaultPrevented).toBe(true);
-
-      const keyEvent = new KeyboardEvent('keydown', { cancelable: true, ctrlKey: true, key: '+' });
-      window.dispatchEvent(keyEvent);
-      expect(keyEvent.defaultPrevented).toBe(true);
-
-      const gestureEvent = new Event('gesturestart', { cancelable: true });
-      document.dispatchEvent(gestureEvent);
-      expect(gestureEvent.defaultPrevented).toBe(true);
-    } finally {
-      cleanup();
-    }
+    expect(html).toContain('width=device-width');
+    expect(html).not.toContain('maximum-scale');
+    expect(html).not.toContain('user-scalable=no');
   });
 
   it('opts every JSX input out of browser autocomplete history', () => {

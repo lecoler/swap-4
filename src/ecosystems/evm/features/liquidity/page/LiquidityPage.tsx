@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { formatOnChainError } from '../../../../../shared/errors/onchain-error';
 import type { TradeRecord } from '../../../domains/history/trade-history';
-import { SelectControl } from '../../../components/SelectControl';
+import { SelectControl } from '../../../../../shared/components/SelectControl';
 import { formatDisplayNumber } from '../../../../../shared/format/number';
 import { useTokenPricePolling, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS } from '../../../hooks/useTokenPricePolling';
 import { t } from '../../../../../shared/i18n';
@@ -23,7 +23,7 @@ import { useLiquidityTokenBalances } from '../use-liquidity-token-balances';
 import { useLiquiditySubmit } from '../use-liquidity-submit';
 import { LiquidityPairSelector } from '../components/LiquidityPairSelector';
 import { ManageLiquidityPanel } from '../components/ManageLiquidityPanel';
-import { SettingsIcon } from '../../../components/SettingsIcon';
+import { SettingsIcon } from '../../../../../shared/components/SettingsIcon';
 import {
   calculateInitialPrice,
   calculateV2CounterAmount,

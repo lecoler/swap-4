@@ -16,7 +16,7 @@
 
 | 能力 | 当前状态 |
 | --- | --- |
-| Header | 品牌、网络、语言、主题和钱包入口已完成；桌面宽度随视口伸缩，PC/移动端滚动时吸附顶部；主题入口图标复用设置弹层的彩色圆形底座视觉并表示当前主题 |
+| Header | 品牌、网络、语言、主题和钱包入口已完成；桌面宽度随视口伸缩，PC/移动端滚动时吸附顶部；主题入口图标复用设置弹层的彩色圆形底座视觉并表示当前主题；保留浏览器原生缩放能力 |
 | 主题 | 白天/暗夜两态，默认白天；Header 紧凑按钮与设置弹层复用同一状态，持久化为 `w.theme` |
 | 移动导航 | EVM 为交易/流动性/交易记录，Solana 为交易/交易记录；固定底部、等分布局、包含安全区和内容占位；所有 dialog/sheet 位于导航之上 |
 | 网络选择 | App pending、EVM、Solana 共用 `NetworkSelectionDialog`；有 EVM 历史偏好或缓存时默认进入 BSC，不再因自动恢复失败展示不可恢复的“不支持 EVM 网络”阻断页 |
@@ -53,9 +53,10 @@
 ## 技术与质量状态
 
 - 技术栈：Preact 10、TypeScript 5、Vite 7、viem 2、`@solana/web3.js` 1、Vitest 4、Playwright 1，包管理器为 pnpm。
-- App、EVM、Solana 和 shared runtime 已按生态拆分；无钱包首屏不静态加载 EVM/Solana 业务 runtime。进入 EVM 后由 `EvmShell` 立即预取当前 Swap 路由，榜单组件和数据在 Swap 主卡后按 visible + idle 加载。
+- App、EVM、Solana 和 shared runtime 已按生态拆分；无钱包首屏不静态加载 EVM/Solana 业务 runtime。进入 EVM 后由 `EvmShell` 立即预取当前 Swap 路由，榜单组件和数据在 Swap 主卡后按 visible + idle 加载；EVM/Solana 的 Swap 主面板共用 `SwapPanelView`。
 - 全局 CSS 按 tokens/base/primitives/components/utilities 分层，弹层扩展样式异步加载。
-- 2026-07-15 已执行 `pnpm run build`：TypeScript 与 Vite 构建通过，884 modules transformed。当前关键 gzip：index 7.94KB、App 5.85KB、EvmShell 7.02KB、rpc-selector 3.49KB、SwapPage 21.30KB、TokenRankingPanel 2.04KB、SolanaShellEntry 8.90KB、SolanaShell 72.54KB、LiquidityPage 14.88KB、TransactionRecordsPage 3.28KB。最新提交构建数据以 `docs/performance-budget.md` 为准。
+- 2026-07-15 已执行 `pnpm run build`：TypeScript 与 Vite 构建通过，873 modules transformed。当前关键 gzip：index 7.75KB、App 5.85KB、EvmShell 7.00KB、rpc-selector 3.49KB、SwapPage 20.99KB、SwapPanelView 1.81KB、TokenRankingPanel 2.04KB、SolanaShellEntry 8.89KB、SolanaShell 71.17KB、LiquidityPage 14.85KB、TransactionRecordsPage 3.28KB。最新提交构建数据以 `docs/performance-budget.md` 为准。
+- 2026-07-15 已执行 `pnpm run check:full`：198 个 Vitest 文件、1201 个单元测试和 22 个 Playwright E2E 全部通过；`pnpm audit --prod` 无已知漏洞，Handler 提款脚本 4 个安全门禁测试通过。
 - 完整质量门禁为 `pnpm run check`；发布前使用 `pnpm run check:full`。
 
 ## 当前未完成事项

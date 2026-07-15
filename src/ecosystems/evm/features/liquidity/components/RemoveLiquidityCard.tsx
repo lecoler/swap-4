@@ -1,6 +1,6 @@
-import { Button } from '../../../components/Button';
-import { ErrorBanner } from '../../../components/ErrorBanner';
-import { SelectControl } from '../../../components/SelectControl';
+import { Button } from '../../../../../shared/components/Button';
+import { ErrorBanner } from '../../../../../shared/components/ErrorBanner';
+import { SelectControl } from '../../../../../shared/components/SelectControl';
 import { TokenAvatar } from '../../../components/TokenAvatar';
 import { t } from '../../../../../shared/i18n';
 import { formatPercentValue } from '../liquidity-page-helpers';

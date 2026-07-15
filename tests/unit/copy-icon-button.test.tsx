@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import { CopyIconButton } from '../../src/ecosystems/evm/components/CopyIconButton';
+import { CopyIconButton } from '../../src/shared/components/CopyIconButton';
 
 describe('CopyIconButton', () => {
   it('copies the provided value and stops row click propagation', async () => {

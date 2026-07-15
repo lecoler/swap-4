@@ -6,29 +6,30 @@
 
 ## 当前构建基线
 
-2026-07-15 执行 `pnpm run build`，TypeScript 与 Vite 构建通过，Vite 7.3.6 共转换 884 个模块。
+2026-07-15 执行 `pnpm run build`，TypeScript 与 Vite 构建通过，Vite 7.3.6 共转换 873 个模块。
 
 ### 首屏与生态入口
 
 | 资源 | gzip | 预算/结论 |
 | --- | ---: | --- |
-| `index-*.js` | 7.94KB | 入口，保持轻量 |
+| `index-*.js` | 7.75KB | 入口，保持轻量 |
 | `App-*.js` | 5.85KB | App 壳，不包含生态业务 runtime |
 | `index-*.css` | 11.79KB | 低于 30KB 初始 CSS 预算 |
 | `dialog-extras-*.css` | 5.60KB | 异步加载，低于 8KB 建议值 |
-| `EvmShell-*.js` | 7.02KB | 进入 EVM 后加载并立即预取当前 Swap 路由 |
+| `EvmShell-*.js` | 7.00KB | 进入 EVM 后加载并立即预取当前 Swap 路由 |
 | `rpc-selector-*.js` | 3.49KB | 进入 EVM 后按 idle 条件加载，不进入 App 首屏 |
-| `SolanaShellEntry-*.js` | 8.90KB | 进入 Solana 后加载 |
+| `SolanaShellEntry-*.js` | 8.89KB | 进入 Solana 后加载 |
 | `evm-viem-*.js` | 70.56KB | 不进入无钱包首屏，低于 90KB 建议值 |
-| `SolanaShell-*.js` | 72.54KB | 低于 75KB 建议值、85KB 硬门禁 |
+| `SolanaShell-*.js` | 71.17KB | 低于 75KB 建议值、85KB 硬门禁 |
 
 ### 主要异步业务页
 
 | 资源 | gzip | 预算/结论 |
 | --- | ---: | --- |
 | `TransactionRecordsPage-*.js` | 3.28KB | 通过 15KB 页面预算 |
-| `LiquidityPage-*.js` | 14.88KB | 接近但仍通过 15KB 页面预算 |
-| `SwapPage-*.js` | 21.30KB | EVM 二级核心业务页，独立跟踪，不计入 App 首屏；超过普通页面建议值，继续独立跟踪 |
+| `LiquidityPage-*.js` | 14.85KB | 接近但仍通过 15KB 页面预算 |
+| `SwapPage-*.js` | 20.99KB | EVM 二级核心业务页，独立跟踪，不计入 App 首屏；超过普通页面建议值，继续独立跟踪 |
+| `SwapPanelView-*.js` | 1.81KB | EVM/Solana 共用主面板展示，不重复维护两套结构 |
 | `TokenRankingPanel-*.js` | 2.04KB | 已从 Swap 核心交互 chunk 拆出，visible + idle 后加载 |
 | `ThemeModeControl-*.js` | 4.07KB | Header/设置共享主题 view chunk |
 

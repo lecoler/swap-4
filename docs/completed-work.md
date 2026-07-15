@@ -40,6 +40,7 @@
 - 完成 RouteFi 测税 route-family 分级：纯 V2/V3 继续严格反向同池测税，Pancake Infinity/Uniswap V4 恢复 Handler 原始 independent-route 执行；POWER 不再因前端不支持反转而直接 unavailable。
 - 完成按 chain、token、effective account、paired/independent 模式、route/context hash、Handler/config 和样本参数隔离的内存 LRU 测税缓存；paired fresh/stale 为 60 秒/5 分钟，independent 为 30 秒/2 分钟，失败负缓存 15 秒，stale 后台刷新不参与自动滑点。
 - 完成 GoPlus fraction 与 Honeypot percent 的 bps 归一化和方向平均候补，优先级固定为 Handler fresh 实测 > 第三方平均 > 手动滑点；同步复用 selection seed route、拆分 seed/tax 依赖，进入 EVM 后立即预取 Swap，并把榜单组件/数据移到可见 idle 加载。
+- 完成全项目冗余审查：EVM/Solana Swap 主面板统一复用 shared `SwapPanelView`，基础 UI 直接引用 shared 唯一入口；移除未进入生产依赖图的旧 GeckoTerminal 价格 client、RPC batch orchestration、空 barrel、占位 token list 与未引用品牌/代币资源；恢复浏览器原生缩放，并补齐 Handler 提款环境变量模板。
 
 ## 已废弃或被替代的方向
 

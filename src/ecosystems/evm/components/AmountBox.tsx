@@ -31,7 +31,7 @@ function amountInputClass(value: string): string {
   return 'amount-input';
 }
 
-function formatPriceImpactBps(bps: number | undefined): string {
+export function formatPriceImpactBps(bps: number | undefined): string {
   if (bps === undefined) return '';
   const value = -(bps / 100);
   const absValue = Math.abs(value);
@@ -40,11 +40,16 @@ function formatPriceImpactBps(bps: number | undefined): string {
   return `${value > 0 ? '+' : '-'}${text}%`;
 }
 
+export function getPriceImpactLevel(bps: number | undefined): 'low' | 'medium' | 'high' | undefined {
+  if (bps === undefined) return undefined;
+  if (bps >= 500) return 'high';
+  if (bps >= 100) return 'medium';
+  return 'low';
+}
+
 function priceImpactClass(bps: number | undefined): string {
-  if (bps === undefined) return 'amount-impact';
-  if (bps >= 500) return 'amount-impact amount-impact-high';
-  if (bps >= 100) return 'amount-impact amount-impact-medium';
-  return 'amount-impact amount-impact-low';
+  const level = getPriceImpactLevel(bps);
+  return level ? `amount-impact amount-impact-${level}` : 'amount-impact';
 }
 
 export function AmountBox(props: AmountBoxProps) {

@@ -1,8 +1,8 @@
 import { AmountBox } from '../../../components/AmountBox';
-import { Button } from '../../../components/Button';
-import { ErrorBanner } from '../../../components/ErrorBanner';
-import { LoadingInline } from '../../../components/LoadingInline';
-import { SelectControl } from '../../../components/SelectControl';
+import { Button } from '../../../../../shared/components/Button';
+import { ErrorBanner } from '../../../../../shared/components/ErrorBanner';
+import { LoadingInline } from '../../../../../shared/components/LoadingInline';
+import { SelectControl } from '../../../../../shared/components/SelectControl';
 import { formatDisplayNumber } from '../../../../../shared/format/number';
 import { t } from '../../../../../shared/i18n';
 import type { Token } from '../../../domains/routefi/types';

@@ -11,6 +11,7 @@
 - 页面只做编排；钱包、RPC、报价、交易、风险、静态数据、调度和弹层基础设施不得在页面内重写。
 - 新增布局优先复用 `src/styles/primitives.css` 的 `w-*` 类；业务 CSS 只表达业务差异。
 - 所有 JSX `<input>` 显式设置 `autoComplete="off"`；金额/搜索输入同时关闭自动纠错、自动大写和拼写检查。
+- 不得通过 viewport 参数或全局事件监听禁用浏览器缩放；页面必须允许用户使用浏览器原生缩放能力。
 - 首屏边界必须通过 `pnpm run check:first-screen-runtime`。
 
 ## 目录边界
@@ -39,9 +40,9 @@
 | 移动导航 | `MobileBottomNav.tsx`、`RouteNavContent.tsx` | 导航必须与 `.topbar` 同级，固定底部；Shell 预留高度和 safe area，dialog backdrop 层级更高 |
 | 基础弹层 | `BaseDialog.tsx` | 统一标题、关闭、焦点和 mobile sheet；隐藏视觉标题时仍提供可访问名称 |
 | 网络选择 | `NetworkSelectionDialog.tsx` | App pending、EVM、Solana 共享；可选项来自 `src/config/networks.ts` |
-| 基础控件 | `Button.tsx`、`SelectControl.tsx`、`Tooltip.tsx`、`CopyIconButton.tsx` | 不建立第二套按钮、下拉、tooltip 或复制交互 |
+| 基础控件 | `Button.tsx`、`LoadingInline.tsx`、`SelectControl.tsx`、`Tooltip.tsx`、`CopyIconButton.tsx` | 不建立第二套按钮、loading、下拉、tooltip 或复制交互；生态层直接引用 shared 入口，不增加透传 re-export 文件 |
 | 钱包与交易 view | `WalletDialogView.tsx`、`WalletDetailsDialogView.tsx`、`TxToastView.tsx`、`TradeHistoryDialogView.tsx` | 只接收链无关 txId/explorerUrl/chainIcon view model |
-| Swap 展示 | `src/shared/components/swap/**` | 复用金额框、选币、设置、风险、交易详情、K 线和 Banner view；生态层负责 adapter |
+| Swap 展示 | `src/shared/components/swap/**` | EVM 与 Solana 都复用 `SwapPanelView`、金额框、选币、设置、风险、交易详情、K 线和 Banner view；生态层只负责 view model adapter |
 | 代币榜单 | `src/shared/token-ranking/**` | EVM/Solana 共用同一榜单；移动端整卡详情层不得覆盖购买和复制按钮 |
 | 交易记录 | `src/shared/pages/TransactionRecordsPage.tsx`、`src/shared/transaction-records/**` | Shell 只传 chainId、address 和连接回调；请求、分页、分组、格式化不在生态层复制 |
 

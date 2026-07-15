@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/preact';
 import { describe, expect, it } from 'vitest';
-import { LoadingInline } from '../../src/ecosystems/evm/components/LoadingInline';
+import { LoadingInline } from '../../src/shared/components/LoadingInline';
 
 describe('LoadingInline', () => {
   it('renders an accessible inline loading indicator', () => {

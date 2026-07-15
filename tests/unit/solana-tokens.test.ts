@@ -6,7 +6,6 @@ import {
   fetchSolanaTokenMetadata,
   getSolanaCommonTokens,
   getSolanaTokenList,
-  loadSolanaDefaultTokenList,
   mergeSolanaTokens,
   readSolanaCustomTokens,
   resolveStoredSolanaTokenSelection,
@@ -30,7 +29,7 @@ const imported: SolanaToken = {
 };
 
 describe('solana tokens', () => {
-  it('provides common SOL/WSOL/USDT/USDC tokens and an explicit empty default list placeholder', () => {
+  it('provides common SOL/WSOL/USDT/USDC tokens', () => {
     expect(getSolanaCommonTokens().map((token) => token.symbol)).toEqual(['SOL', 'WSOL', 'USDT', 'USDC']);
     expect(getSolanaCommonTokens().map((token) => token.mint)).toEqual([SOL_NATIVE_TOKEN_ID, WSOL_MINT, USDT_MINT, USDC_MINT]);
     expect(getSolanaCommonTokens().map((token) => token.logoUrl)).toEqual([
@@ -39,7 +38,6 @@ describe('solana tokens', () => {
       '/assets/tokens/solana/usdt.png',
       '/assets/tokens/solana/usdc.png',
     ]);
-    expect(loadSolanaDefaultTokenList()).toEqual([]);
   });
 
   it('maps metadata address/logoURI fields to mint/logoUrl', async () => {
