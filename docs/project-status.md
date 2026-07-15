@@ -19,7 +19,7 @@
 | Header | 品牌、网络、语言、主题和钱包入口已完成；桌面宽度随视口伸缩，PC/移动端滚动时吸附顶部；主题入口图标复用设置弹层的彩色圆形底座视觉并表示当前主题；移动端页面缩放已按产品要求关闭，桌面端未增加全局缩放拦截 |
 | 主题 | 白天/暗夜两态，默认白天；Header 紧凑按钮与设置弹层复用同一状态，持久化为 `w.theme` |
 | 移动导航 | EVM 为交易/流动性/交易记录，Solana 为交易/交易记录；固定底部、等分布局、包含安全区和内容占位；所有 dialog/sheet 位于导航之上 |
-| 网络选择 | App pending、EVM、Solana 共用 `NetworkSelectionDialog`；有 EVM 历史偏好或缓存时默认进入 BSC，不再因自动恢复失败展示不可恢复的“不支持 EVM 网络”阻断页 |
+| 网络选择 | App pending、EVM、Solana 共用 `NetworkSelectionDialog`；有 EVM 历史偏好或缓存时默认进入 BSC，不再因自动恢复失败展示不可恢复的“不支持 EVM 网络”阻断页；同步注入提示与用户 hover/focus 可提前下载目标生态入口，但不提前请求 provider 或切换状态 |
 | 钱包 | EIP-6963/EIP-1193 注入钱包发现、连接、断开、刷新恢复和链不一致提示；失效的 `w:last-wallet-id` 会被恢复流程清理；Binance DApp Browser 使用官方 namespace |
 | 国际化 | 英文文案即 key；简中、繁中按 app/evm/solana/liquidity 模块动态加载 |
 | SEO | 静态、域名无关的 MuskSwap title/description 与 robots；不生成绑定部署域名的 canonical、sitemap 或 JSON-LD |
@@ -53,10 +53,11 @@
 ## 技术与质量状态
 
 - 技术栈：Preact 10、TypeScript 5、Vite 7、viem 2、`@solana/web3.js` 1、Vitest 4、Playwright 1，包管理器为 pnpm。
-- App、EVM、Solana 和 shared runtime 已按生态拆分；无钱包首屏不静态加载 EVM/Solana 业务 runtime。进入 EVM 后由 `EvmShell` 立即预取当前 Swap 路由，榜单组件和数据在 Swap 主卡后按 visible + idle 加载；EVM/Solana 的 Swap 主面板共用 `SwapPanelView`。
+- App、EVM、Solana 和 shared runtime 已按生态拆分；无钱包首屏不静态加载 EVM/Solana 业务 runtime。进入 EVM 后由 `EvmShell` 立即预取当前 Swap 路由；Banner、榜单、静态 token list 和提交恢复在 Swap core 后 delayed idle，选币与网络选择支持用户意图预加载；EVM/Solana 的 Swap 主面板共用 `SwapPanelView`。
 - 全局 CSS 按 tokens/base/primitives/components/utilities 分层，弹层扩展样式异步加载。
-- 2026-07-15 已执行 `pnpm run build`：TypeScript 与 Vite 构建通过，873 modules transformed。当前关键 gzip：index 7.75KB、App 5.85KB、EvmShell 7.00KB、rpc-selector 3.49KB、SwapPage 20.99KB、SwapPanelView 1.81KB、TokenRankingPanel 2.04KB、SolanaShellEntry 8.89KB、SolanaShell 71.17KB、LiquidityPage 14.85KB、TransactionRecordsPage 3.28KB。最新提交构建数据以 `docs/performance-budget.md` 为准。
-- 2026-07-15 已执行 `pnpm run check:full`：198 个 Vitest 文件、1201 个单元测试和 22 个 Playwright E2E 全部通过；`pnpm audit --prod` 无已知漏洞，Handler 提款脚本 4 个安全门禁测试通过。
+- 2026-07-15 已执行 `pnpm run build`：TypeScript 与 Vite 构建通过，875 modules transformed。当前关键 gzip：index 7.79KB、App 6.07KB、EvmShell 7.07KB、SwapPage 19.90KB、TokenRankingPanel 2.04KB、SolanaShellEntry 8.86KB、SolanaShell 71.40KB、LiquidityPage 14.85KB、TransactionRecordsPage 3.28KB。logo 从 25.2KB 降至 6.5KB。最新提交构建数据以 `docs/performance-budget.md` 为准。
+- 本地首屏测量已扩展为五类固定 profile；Fast 4G + 4× CPU 下，无钱包 FCP 876ms，EVM core ready 2.17–2.20s，Solana core ready 1.90s，五类 profile 均无禁止 chunk、console error 和横向溢出。时序明细只保存在 `.tmp/first-screen-load-latest.json`。
+- 2026-07-15 已执行 `pnpm run check:full`：198 个 Vitest 文件、1203 个单元测试和 22 个 Playwright E2E 全部通过；`pnpm audit --prod` 无已知漏洞，Handler 提款脚本 4 个安全门禁测试通过。
 - ESLint 10 flat config 已接入 JavaScript、TypeScript、TSX 和 Preact Hooks 检查；格式规则与当前 WebStorm 代码格式保持兼容。
 - 完整质量门禁为 `pnpm run check`（包含 lint）；发布前使用 `pnpm run check:full`。
 

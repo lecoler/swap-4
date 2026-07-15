@@ -45,7 +45,7 @@
 | App Header | `AppHeaderView.tsx`、`ThemeModeControl.tsx` | EVM/Solana 只传 view model；主题按钮与设置弹层共用 Shell 状态 |
 | 移动导航 | `MobileBottomNav.tsx`、`RouteNavContent.tsx` | 导航必须与 `.topbar` 同级，固定底部；Shell 预留高度和 safe area，dialog backdrop 层级更高 |
 | 基础弹层 | `BaseDialog.tsx` | 统一标题、关闭、焦点和 mobile sheet；隐藏视觉标题时仍提供可访问名称 |
-| 网络选择 | `NetworkSelectionDialog.tsx` | App pending、EVM、Solana 共享；可选项来自 `src/config/networks.ts` |
+| 网络选择 | `NetworkSelectionDialog.tsx` | App pending、EVM、Solana 共享；可选项来自 `src/config/networks.ts`；生态层通过 `onPreload` 复用 hover/focus/pointer down 意图预加载 |
 | 基础控件 | `Button.tsx`、`LoadingInline.tsx`、`SelectControl.tsx`、`Tooltip.tsx`、`CopyIconButton.tsx` | 不建立第二套按钮、loading、下拉、tooltip 或复制交互；生态层直接引用 shared 入口，不增加透传 re-export 文件 |
 | 钱包与交易 view | `WalletDialogView.tsx`、`WalletDetailsDialogView.tsx`、`TxToastView.tsx`、`TradeHistoryDialogView.tsx` | 只接收链无关 txId/explorerUrl/chainIcon view model |
 | Swap 展示 | `src/shared/components/swap/**` | EVM 与 Solana 都复用 `SwapPanelView`、金额框、选币、设置、风险、交易详情、K 线和 Banner view；生态层只负责 view model adapter |
@@ -69,6 +69,7 @@
 | 开发日志 | `src/shared/debug/dev-event-log.ts` | 不在业务代码散落 console logger |
 | 周期调度 | `src/shared/scheduler/global-refresh-scheduler.ts` | 不新增页面级 setInterval/循环 timeout |
 | 空闲调度 | `src/shared/scheduler/idle-timing.ts` | 不散落 requestIdleCallback fallback |
+| 首屏次要 runtime 门禁 | `src/shared/hooks/use-first-screen-idle-ready.ts` | Banner、榜单、静态列表和恢复跟踪在 Swap core 后统一 delayed idle；明确用户意图可提前加载 |
 | 普通链上读取 | `read-multicall.ts`、`aggregate-read-plan.ts` | 单 item 直接 `eth_call` 并设置 viem `batch: false`，多 item 才使用 Multicall3；不为同类读取自建队列 |
 | 带 value 测税 | `value-multicall.ts` | 普通读取不要进入 aggregate3Value |
 | Public RPC | `src/ecosystems/evm/config/rpc-nodes.json`、`src/ecosystems/evm/config/rpc-nodes.internal.local.json`、`pnpm rpc:add`、`startRpcSelection()`、`rpc-health-store.ts`、`createPublicReadClient()` | 内部节点只由 Vite dev 注入且不得进入生产产物；Chain ID/Batch 只在开发期验证；用户端只做4次 blockNumber 测速；钱包 provider 不参与公共读取，业务模块不自建节点配置/测速/会话缓存 |
@@ -143,6 +144,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | 单元、i18n、构建与首屏边界 | `pnpm run check` |
 | 包含浏览器 E2E 的发布门禁 | `pnpm run check:full` |
 | 首屏测量 | `pnpm run build` + preview + `pnpm run measure:first-screen` |
+| Bundle 模块与 gzip 报告 | `pnpm run report:bundle`；本地产物为 `.tmp/bundle-report-latest.json` |
 
 ## 维护规则
 

@@ -49,7 +49,7 @@ export function UnsupportedBrowser(props: UnsupportedBrowserProps) {
     <main class="app-shell unsupported-browser-shell" role="alert">
       <header class="topbar" role="banner">
         <a class="brand" href="/" aria-label={BRAND_NAME}>
-          <img class="brand-mark" src={BRAND_LOGO_SRC} alt="" />
+          <img class="brand-mark" src={BRAND_LOGO_SRC} alt="" width="36" height="36" decoding="async" fetchPriority="high" />
           <span class="brand-title" aria-hidden="true">{BRAND_NAME}</span>
         </a>
         <div class="top-actions">

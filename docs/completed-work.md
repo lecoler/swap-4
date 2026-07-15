@@ -42,6 +42,7 @@
 - 完成 GoPlus fraction 与 Honeypot percent 的 bps 归一化和方向平均候补，优先级固定为 Handler fresh 实测 > 第三方平均 > 手动滑点；同步复用 selection seed route、拆分 seed/tax 依赖，进入 EVM 后立即预取 Swap，并把榜单组件/数据移到可见 idle 加载。
 - 完成全项目冗余审查：EVM/Solana Swap 主面板统一复用 shared `SwapPanelView`，基础 UI 直接引用 shared 唯一入口；移除未进入生产依赖图的旧 GeckoTerminal 价格 client、RPC batch orchestration、空 barrel、占位 token list、未引用品牌/代币资源与全局缩放事件拦截，并补齐 Handler 提款环境变量模板。
 - 按产品要求改为仅通过 viewport 禁用移动端页面缩放，同时保留桌面端浏览器缩放；新增与现有 WebStorm 格式兼容的 ESLint 10 flat config，并将 lint 纳入完整质量门禁。
+- 完成首屏加载专项优化：注入环境与交互意图预加载生态/选币 chunk，统一延后 Banner、榜单、静态 token list 和提交恢复 runtime，拆出 RouteFi 提交跟踪异步边界，压缩品牌 logo，并增加五场景 Fast 4G/CPU 首屏指标与 bundle 模块报告。
 
 ## 已废弃或被替代的方向
 
