@@ -1,6 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
+import { gzipSync } from 'node:zlib';
 
 const STRICT = process.argv.includes('--strict');
 const HTML_ENTRY = path.resolve(process.cwd(), 'dist', 'index.html');
@@ -67,6 +68,13 @@ const FORBIDDEN_FIRST_SCREEN_RESOURCES = [
   'banner-runtime',
   '/testResources/manifest.json',
 ];
+const EVM_SWAP_CORE_MAX_GZIP_BYTES = 20 * 1024;
+const FORBIDDEN_EVM_SWAP_STATIC_RESOURCES = [
+  'evm-viem',
+  'read-multicall',
+  'public-read-client',
+  'aggregate-read-plan',
+];
 
 function newestAppChunk(files) {
   const appChunks = files
@@ -80,6 +88,37 @@ function newestEntryChunk(files) {
     .filter((file) => /^index-.*\.js$/.test(file.name))
     .sort((left, right) => right.mtimeMs - left.mtimeMs);
   return entryChunks[0];
+}
+
+function newestSwapPageChunk(files) {
+  return files
+    .filter((file) => /^SwapPage-.*\.js$/.test(file.name))
+    .sort((left, right) => right.mtimeMs - left.mtimeMs)[0];
+}
+
+function staticModuleImports(source) {
+  const importPattern = /\bimport\s*(?!\()(?:(?:[\w$*{},\s]+?from\s*)?)(['"])([^'"]+)\1/g;
+  return [...source.matchAll(importPattern)].map((match) => match[2]);
+}
+
+async function collectStaticChunkClosure(rootChunk, files) {
+  if (!rootChunk) return [];
+  const availableChunks = new Set(files.map((file) => file.name));
+  const queue = [rootChunk.name];
+  const closure = [];
+  const seen = new Set();
+  while (queue.length) {
+    const chunkName = queue.shift();
+    if (!chunkName || seen.has(chunkName)) continue;
+    seen.add(chunkName);
+    closure.push(chunkName);
+    const source = await readFile(path.join(ASSETS_DIR, chunkName), 'utf8');
+    for (const specifier of staticModuleImports(source)) {
+      const importedChunk = path.basename(specifier);
+      if (availableChunks.has(importedChunk)) queue.push(importedChunk);
+    }
+  }
+  return closure;
 }
 
 async function walkSourceFiles(dir, out = []) {
@@ -151,6 +190,13 @@ async function main() {
   const entryChunk = newestEntryChunk(files.filter((file) => file.isFile()));
   const entrySource = entryChunk ? await readFile(path.join(ASSETS_DIR, entryChunk.name), 'utf8') : '';
   const foundForbiddenEntryResources = FORBIDDEN_FIRST_SCREEN_RESOURCES.filter((symbol) => entrySource.includes(symbol));
+  const swapPageChunk = newestSwapPageChunk(files.filter((file) => file.isFile()));
+  const swapPageSource = swapPageChunk ? await readFile(path.join(ASSETS_DIR, swapPageChunk.name), 'utf8') : '';
+  const swapPageGzipBytes = swapPageSource ? gzipSync(swapPageSource).byteLength : 0;
+  const swapPageStaticImports = await collectStaticChunkClosure(swapPageChunk, files.filter((file) => file.isFile()));
+  const foundForbiddenSwapStaticResources = FORBIDDEN_EVM_SWAP_STATIC_RESOURCES.filter((symbol) =>
+    swapPageStaticImports.some((specifier) => specifier.includes(symbol)),
+  );
   const staticEcosystemImports = await findStaticEcosystemSourceImports();
   const solanaImportsEvm = await findForbiddenSourceImports(SOLANA_SOURCE_DIR, /ecosystems\/evm/, 'solana-imports-evm');
   const sharedImportsEcosystem = (
@@ -168,6 +214,13 @@ async function main() {
   console.log(
     `[first-screen-runtime] Entry forbidden resources: ${
       foundForbiddenEntryResources.length ? foundForbiddenEntryResources.join(', ') : 'none'
+    }`,
+  );
+  console.log(
+    `[first-screen-runtime] EVM Swap core: ${swapPageChunk?.name ?? 'missing'}, gzip=${(
+      swapPageGzipBytes / 1024
+    ).toFixed(2)}KB, forbidden static resources=${
+      foundForbiddenSwapStaticResources.length ? foundForbiddenSwapStaticResources.join(', ') : 'none'
     }`,
   );
   console.log(
@@ -190,6 +243,18 @@ async function main() {
   }
   if (STRICT && foundForbiddenEntryResources.length) {
     console.error('[first-screen-runtime] Runtime chunks leaked into entry chunk preload graph.');
+    process.exit(1);
+  }
+  if (STRICT && !swapPageChunk) {
+    console.error('[first-screen-runtime] Missing SwapPage-*.js chunk.');
+    process.exit(1);
+  }
+  if (STRICT && swapPageGzipBytes > EVM_SWAP_CORE_MAX_GZIP_BYTES) {
+    console.error('[first-screen-runtime] EVM Swap core exceeded the 20KB gzip budget.');
+    process.exit(1);
+  }
+  if (STRICT && foundForbiddenSwapStaticResources.length) {
+    console.error('[first-screen-runtime] Heavy EVM read runtime leaked into SwapPage static imports.');
     process.exit(1);
   }
   if (STRICT && staticEcosystemImports.length) {

@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-07-15
+更新时间：2026-07-16
 
 本文档是当前共享组件、领域能力和业务流程的入口索引。它只记录稳定边界和推荐入口；具体参数与行为以 TypeScript 类型、单元测试和同目录实现为准。
 
@@ -70,6 +70,7 @@
 | 周期调度 | `src/shared/scheduler/global-refresh-scheduler.ts` | 不新增页面级 setInterval/循环 timeout |
 | 空闲调度 | `src/shared/scheduler/idle-timing.ts` | 不散落 requestIdleCallback fallback |
 | 首屏次要 runtime 门禁 | `src/shared/hooks/use-first-screen-idle-ready.ts` | Banner、榜单、静态列表和恢复跟踪在 Swap core 后统一 delayed idle；明确用户意图可提前加载 |
+| Banner 占位 | `src/shared/components/swap/SwapBannerPlaceholder.tsx` | EVM/Solana 首屏直接复用；真实 `SwapBanner` 仅在次要 runtime 就绪后动态加载 |
 | 普通链上读取 | `read-multicall.ts`、`aggregate-read-plan.ts` | 单 item 直接 `eth_call` 并设置 viem `batch: false`，多 item 才使用 Multicall3；不为同类读取自建队列 |
 | 带 value 测税 | `value-multicall.ts` | 普通读取不要进入 aggregate3Value |
 | Public RPC | `src/ecosystems/evm/config/rpc-nodes.json`、`src/ecosystems/evm/config/rpc-nodes.internal.local.json`、`pnpm rpc:add`、`startRpcSelection()`、`rpc-health-store.ts`、`createPublicReadClient()` | 内部节点只由 Vite dev 注入且不得进入生产产物；Chain ID/Batch 只在开发期验证；用户端只做4次 blockNumber 测速；钱包 provider 不参与公共读取，业务模块不自建节点配置/测速/会话缓存 |
@@ -99,7 +100,8 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | Native wrap | `domains/quotes/native-wrap/**` |
 | 内盘模式 | `modes/fourmeme`、`modes/openfour`、`modes/flap` 与 `domains/quotes/internal/**` |
 | Handler | `domains/handler/**`；ABI 按 detect/price/tax 调用路径拆分 |
-| 风险 | `domains/risk/**`、`use-token-risk.ts` |
+| 风险 | `domains/risk/token-risk-model.ts`、`domains/risk/token-risk.ts`、`use-token-risk.ts`；类型/标签引用轻量 model，第三方结果归纳按需加载 |
+| 价格影响 | `domains/market/price-impact.ts` | 金额框与 Swap 编排共享纯计算，不得为复用 helper 静态导入完整 UI 组件 |
 | 钱包交易 | `domains/wallet/transactions.ts`、`tx-batch.ts`、`tx-gas.ts`、`tx-hash.ts` |
 | Allowance | `domains/wallet/allowance-readiness.ts`、`allowance.ts` |
 | 通知与历史 | `domains/tx/**`、`domains/history/trade-history.ts` |
@@ -144,11 +146,12 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | 单元、i18n、构建与首屏边界 | `pnpm run check` |
 | 包含浏览器 E2E 的发布门禁 | `pnpm run check:full` |
 | 首屏测量 | `pnpm run build` + preview + `pnpm run measure:first-screen` |
-| Bundle 模块与 gzip 报告 | `pnpm run report:bundle`；本地产物为 `.tmp/bundle-report-latest.json` |
+| Bundle 模块与 gzip 报告 | `pnpm run report:bundle`；本地产物为 `.tmp/bundle-report-latest.json`，同时包含 App/EvmShell/SwapPage/SolanaShell 的传递静态依赖图 |
 
 ## 维护规则
 
 - 新共享入口只记录“能力、唯一入口、关键边界”，不要复制实现细节和阶段性验收过程。
 - 文件移动或能力移除时同步修正本索引；候选工作放入 `todo.md`，不要写在复用指南里。
 - 新增依赖、SDK、大 ABI、图片或 manualChunks 变更后执行 build 和首屏边界检查。
+- 核心路径优先直接 import 具体模块；新增或修改 barrel export 后必须用静态依赖图确认没有把 Banner、K 线、风险或 SDK 带回首屏。
 - 新增交易入口优先接入 gas override、hash 归一、全局通知、历史记录和 post-tx refresh。

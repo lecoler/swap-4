@@ -1,6 +1,6 @@
 # 生态运行时边界
 
-更新时间：2026-07-15
+更新时间：2026-07-16
 
 ## 启动顺序
 
@@ -33,6 +33,7 @@
 ## 防回流检查
 
 - `pnpm run check:first-screen-runtime` 会扫描生产构建中的 `dist/index.html`、入口 `index-*.js` 和 `App-*.js`，禁止 `EvmShell`、`SwapPage`、`evm-viem`、`evm-runtime`、`SolanaShellEntry`、`SolanaShell`、Solana SDK / endpoint、BSC RPC、RouteFi/Handler、静态数据配置/Manifest/cache/banner 路径、常用 EVM token 地址、viem client 创建和交易历史等运行时标记进入首屏 preload / entry 图。
+- 同一脚本会把 `SwapPage-*.js` 限制在 20KB gzip，并沿其静态 import 图禁止 `evm-viem`、`read-multicall`、`public-read-client` 和 `aggregate-read-plan`；这些读取能力只能在识别出真实内盘模式后动态加载。
 - 同一脚本还会扫描 `src/app/**`，禁止静态导入 `src/ecosystems/evm/**` 或 `src/ecosystems/solana/**`；仅允许动态加载生态入口。
 - 同一脚本禁止 `@solana/web3.js`、`@solana/spl-token`、`node.muskcloud.club/sol`、`solQuote`、`solSwap`、`getSolanaToken`、Token2022 program id 和 `networks/solana` 进入 `App-*.js`。
 - 同一脚本会扫描源码，禁止 `src/ecosystems/solana/**` import `src/ecosystems/evm/**`，并禁止 `src/shared/components/**`、`src/shared/tx/**`、`src/shared/market/**` import 任一 ecosystem runtime。

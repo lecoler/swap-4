@@ -1,6 +1,6 @@
 # 已完成工作汇总
 
-更新时间：2026-07-15
+更新时间：2026-07-16
 
 本文档合并原逐任务计划与设计草案，只保留已经进入当前代码的结果。具体实现以代码、测试、`project-status.md` 和专项文档为准。
 
@@ -43,6 +43,7 @@
 - 完成全项目冗余审查：EVM/Solana Swap 主面板统一复用 shared `SwapPanelView`，基础 UI 直接引用 shared 唯一入口；移除未进入生产依赖图的旧 GeckoTerminal 价格 client、RPC batch orchestration、空 barrel、占位 token list、未引用品牌/代币资源与全局缩放事件拦截，并补齐 Handler 提款环境变量模板。
 - 按产品要求改为仅通过 viewport 禁用移动端页面缩放，同时保留桌面端浏览器缩放；新增与现有 WebStorm 格式兼容的 ESLint 10 flat config，并将 lint 纳入完整质量门禁。
 - 完成首屏加载专项优化：注入环境与交互意图预加载生态/选币 chunk，统一延后 Banner、榜单、静态 token list 和提交恢复 runtime，拆出 RouteFi 提交跟踪异步边界，压缩品牌 logo，并增加五场景 Fast 4G/CPU 首屏指标与 bundle 模块报告。
+- 完成 EVM 首屏第二阶段收敛：内盘 viem/Multicall 改为模式命中后加载，Banner 与非常用代币风险归纳延后，拆分轻量风险模型和价格影响纯函数，移除核心路径 shared barrel 回流，并新增 SwapPage 20KB gzip/静态依赖硬门禁与传递依赖报告。
 
 ## 已废弃或被替代的方向
 
