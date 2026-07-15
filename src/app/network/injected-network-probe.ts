@@ -220,4 +220,3 @@ export async function probeInjectedNetworks(
     hasStoredEvmWallet: Boolean(storage?.getItem(STORED_EVM_WALLET_KEY)),
   };
 }
-

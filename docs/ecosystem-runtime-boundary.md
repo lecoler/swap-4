@@ -35,4 +35,4 @@
 - 同一脚本禁止 `@solana/web3.js`、`@solana/spl-token`、`node.muskcloud.club/sol`、`solQuote`、`solSwap`、`getSolanaToken`、Token2022 program id 和 `networks/solana` 进入 `App-*.js`。
 - 同一脚本会扫描源码，禁止 `src/ecosystems/solana/**` import `src/ecosystems/evm/**`，并禁止 `src/shared/components/**`、`src/shared/tx/**`、`src/shared/market/**` import 任一 ecosystem runtime。
 - `scripts/measure-first-screen.mjs` 在无钱包环境下接受网络选择/探测状态、DApp 浏览器提示、Solana 界面加载失败或真实 Swap 作为首屏可见状态，并输出 `localDetails` 与 `forbiddenLocalResources`，用于确认首屏实际请求中没有意外提前加载的 EVM / Solana runtime chunk。
-- `pnpm run check` 必须同时执行 unit、i18n、build、`check:prod-logs` 和 `check:first-screen-runtime`；发布或合并前执行 `pnpm run check:full`，在完整 check 后追加 Playwright E2E。
+- `pnpm run check` 必须同时执行 lint、unit、i18n、build、`check:prod-logs` 和 `check:first-screen-runtime`；发布或合并前执行 `pnpm run check:full`，在完整 check 后追加 Playwright E2E。

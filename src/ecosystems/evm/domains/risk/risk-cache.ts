@@ -39,8 +39,7 @@ export function loadCachedRisk(
   const pending = riskInFlight.get(key);
   if (pending) return pending;
 
-  let request: Promise<GoPlusSecurityPayload | null>;
-  request = load()
+  const request = load()
     .then((payload) => {
       setCachedRisk(key, payload);
       return payload;

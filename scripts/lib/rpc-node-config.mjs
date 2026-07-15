@@ -237,7 +237,7 @@ export async function probeHttpNode(url, expectedChainId) {
   const chainId = Number(parseHexInteger(chainResponse?.result, 'eth_chainId'));
   if (chainId !== expectedChainId) throw new Error(`Chain ID 不匹配，期望 ${expectedChainId}，实际 ${chainId}`);
 
-  let batchSupported = false;
+  let batchSupported;
   try {
     const batchResponse = await fetchJsonRpc(url, [
       { jsonrpc: '2.0', id: 11, method: 'eth_blockNumber', params: [] },

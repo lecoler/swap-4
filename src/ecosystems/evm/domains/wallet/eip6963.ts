@@ -37,8 +37,6 @@ export function requestEip6963Providers(win: Window = window, timeoutMs = 100): 
   return new Promise((resolve) => {
     const providers: Eip6963ProviderDetail[] = [];
     const seen = new Set<Eip1193Provider>();
-    let timeoutId: number | undefined;
-
     const onAnnounce = (event: Event) => {
       const detail = (event as Eip6963AnnounceEvent).detail;
       if (!isProviderDetail(detail) || seen.has(detail.provider)) return;
@@ -53,7 +51,7 @@ export function requestEip6963Providers(win: Window = window, timeoutMs = 100): 
 
     win.addEventListener('eip6963:announceProvider', onAnnounce);
     win.dispatchEvent(new Event('eip6963:requestProvider'));
-    timeoutId = win.setTimeout(finish, timeoutMs);
+    const timeoutId = win.setTimeout(finish, timeoutMs);
     if (timeoutId === undefined) finish();
   });
 }

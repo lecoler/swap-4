@@ -16,7 +16,7 @@
 
 | 能力 | 当前状态 |
 | --- | --- |
-| Header | 品牌、网络、语言、主题和钱包入口已完成；桌面宽度随视口伸缩，PC/移动端滚动时吸附顶部；主题入口图标复用设置弹层的彩色圆形底座视觉并表示当前主题；保留浏览器原生缩放能力 |
+| Header | 品牌、网络、语言、主题和钱包入口已完成；桌面宽度随视口伸缩，PC/移动端滚动时吸附顶部；主题入口图标复用设置弹层的彩色圆形底座视觉并表示当前主题；移动端页面缩放已按产品要求关闭，桌面端未增加全局缩放拦截 |
 | 主题 | 白天/暗夜两态，默认白天；Header 紧凑按钮与设置弹层复用同一状态，持久化为 `w.theme` |
 | 移动导航 | EVM 为交易/流动性/交易记录，Solana 为交易/交易记录；固定底部、等分布局、包含安全区和内容占位；所有 dialog/sheet 位于导航之上 |
 | 网络选择 | App pending、EVM、Solana 共用 `NetworkSelectionDialog`；有 EVM 历史偏好或缓存时默认进入 BSC，不再因自动恢复失败展示不可恢复的“不支持 EVM 网络”阻断页 |
@@ -57,7 +57,8 @@
 - 全局 CSS 按 tokens/base/primitives/components/utilities 分层，弹层扩展样式异步加载。
 - 2026-07-15 已执行 `pnpm run build`：TypeScript 与 Vite 构建通过，873 modules transformed。当前关键 gzip：index 7.75KB、App 5.85KB、EvmShell 7.00KB、rpc-selector 3.49KB、SwapPage 20.99KB、SwapPanelView 1.81KB、TokenRankingPanel 2.04KB、SolanaShellEntry 8.89KB、SolanaShell 71.17KB、LiquidityPage 14.85KB、TransactionRecordsPage 3.28KB。最新提交构建数据以 `docs/performance-budget.md` 为准。
 - 2026-07-15 已执行 `pnpm run check:full`：198 个 Vitest 文件、1201 个单元测试和 22 个 Playwright E2E 全部通过；`pnpm audit --prod` 无已知漏洞，Handler 提款脚本 4 个安全门禁测试通过。
-- 完整质量门禁为 `pnpm run check`；发布前使用 `pnpm run check:full`。
+- ESLint 10 flat config 已接入 JavaScript、TypeScript、TSX 和 Preact Hooks 检查；格式规则与当前 WebStorm 代码格式保持兼容。
+- 完整质量门禁为 `pnpm run check`（包含 lint）；发布前使用 `pnpm run check:full`。
 
 ## 当前未完成事项
 

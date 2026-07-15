@@ -10,12 +10,12 @@ function listSourceFiles(directory: string): string[] {
 }
 
 describe('browser UX settings', () => {
-  it('keeps browser zoom available from the static entry HTML', () => {
+  it('disables browser zoom on mobile through the static viewport policy', () => {
     const html = readFileSync(join(process.cwd(), 'index.html'), 'utf8');
 
     expect(html).toContain('width=device-width');
-    expect(html).not.toContain('maximum-scale');
-    expect(html).not.toContain('user-scalable=no');
+    expect(html).toContain('maximum-scale=1.0');
+    expect(html).toContain('user-scalable=no');
   });
 
   it('opts every JSX input out of browser autocomplete history', () => {

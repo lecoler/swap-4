@@ -55,4 +55,3 @@ export function resolveThirdPartyPairTaxBps(input: {
     sellTaxBps: inputBuy === undefined || outputSell === undefined ? undefined : inputBuy + outputSell,
   };
 }
-

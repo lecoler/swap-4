@@ -115,4 +115,3 @@ export function clearHandlerTaxResultCache(chainId?: number): void {
   if (chainId === undefined) cacheByChain.clear();
   else cacheByChain.delete(chainId);
 }
-

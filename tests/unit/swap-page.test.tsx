@@ -685,7 +685,6 @@ async function advanceTimersAndFlush(ms: number) {
   await flushEffects();
 }
 
-
 describe('SwapPage quote timing', () => {
   beforeEach(() => {
     vi.useFakeTimers();

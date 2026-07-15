@@ -46,4 +46,3 @@ function createDisabledConfig(chainId: number): RouteFiOnchainDisabledConfig {
     reason: DEFAULT_DISABLED_REASON,
   };
 }
-

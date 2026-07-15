@@ -286,7 +286,6 @@ describe('V3LiquidityAdapter', () => {
     expect(mintDecoded.functionName).toBe('mint');
   });
 
-
   it('rejects V3 custom ticks that are not aligned with tick spacing', async () => {
     const adapter = createAdapter(vi.fn());
 

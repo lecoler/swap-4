@@ -44,7 +44,6 @@ const TAX_TRANSFER = 4;
 const TAX_FLAGS = TAX_SELL | TAX_TRANSFER;
 const STAGE_BUY = 1;
 const STAGE_SELL = 2;
-const INTERNAL_ROUTE_HASH = keccak256(toHex('INTERNAL_ROUTE'));
 const PROVIDED_ROUTE_HASH = keccak256(toHex('PROVIDED_ROUTE'));
 const VENUE_KEY = keccak256(toHex('HANDLER_TEST'));
 

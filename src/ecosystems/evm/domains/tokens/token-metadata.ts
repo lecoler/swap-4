@@ -126,7 +126,7 @@ export async function resolveTokenMetadataBatch(
 
   const batchReader = options.batchReader ?? defaultReadTokenMetadataInfoMulticall;
   const reader = options.reader ?? defaultReadTokenMetadataInfo;
-  let batchResult: Record<string, TokenMetadataInfo> = {};
+  let batchResult: Record<string, TokenMetadataInfo>;
   try {
     batchResult = await batchReader(chainId, pending);
   } catch {

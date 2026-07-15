@@ -142,7 +142,6 @@ async function probeWss(endpoint: RuntimeRpcEndpoint, options: Required<ProbeOpt
   return await new Promise((resolve) => {
     const socket = new WebSocket(endpoint.url as string);
     let completed = false;
-    let connectionTimeout: ReturnType<typeof globalThis.setTimeout> | undefined;
     let pending: { id: number; startedAt: number; resolve: (sample: RpcProbeSample) => void } | undefined;
 
     const cleanup = (): void => {
@@ -213,7 +212,7 @@ async function probeWss(endpoint: RuntimeRpcEndpoint, options: Required<ProbeOpt
     socket.onclose = (event) => {
       if (!completed) finish([{ ok: false, latencyMs: 0, error: `WebSocket probe closed (code ${event.code})` }]);
     };
-    connectionTimeout = globalThis.setTimeout(() => finish([{ ok: false, latencyMs: 0, error: 'WebSocket connect timeout' }]), options.timeoutMs);
+    const connectionTimeout = globalThis.setTimeout(() => finish([{ ok: false, latencyMs: 0, error: 'WebSocket connect timeout' }]), options.timeoutMs);
   });
 }
 

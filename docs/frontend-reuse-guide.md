@@ -11,8 +11,14 @@
 - 页面只做编排；钱包、RPC、报价、交易、风险、静态数据、调度和弹层基础设施不得在页面内重写。
 - 新增布局优先复用 `src/styles/primitives.css` 的 `w-*` 类；业务 CSS 只表达业务差异。
 - 所有 JSX `<input>` 显式设置 `autoComplete="off"`；金额/搜索输入同时关闭自动纠错、自动大写和拼写检查。
-- 不得通过 viewport 参数或全局事件监听禁用浏览器缩放；页面必须允许用户使用浏览器原生缩放能力。
+- 移动端通过入口 HTML 的 viewport 策略禁用页面缩放；不得增加全局键盘、滚轮或手势事件拦截，以免影响桌面端浏览器缩放与组件交互。
 - 首屏边界必须通过 `pnpm run check:first-screen-runtime`。
+
+## 代码质量
+
+- WebStorm 当前代码格式是项目格式事实源；`eslint.config.js` 只固化与现有格式一致且不会冲突的空格、分号、尾逗号、JSX 引号等规则，不使用 ESLint 重排 WebStorm 的续行缩进或统一业务文案引号。
+- `pnpm run lint` 检查全项目 JavaScript、TypeScript 与 TSX；`pnpm run lint:fix` 仅修复 ESLint 可安全处理的格式问题。
+- `pnpm run check` 已包含 lint，新增代码不得通过禁用整类规则绕过检查。
 
 ## 目录边界
 

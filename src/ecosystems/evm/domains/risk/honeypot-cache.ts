@@ -42,8 +42,7 @@ export function loadCachedHoneypotRisk(
   const pending = honeypotRiskInFlight.get(key);
   if (pending) return pending;
 
-  let request: Promise<HoneypotIsHoneypotPayload | null>;
-  request = load()
+  const request = load()
     .then((payload) => {
       setCachedHoneypotRisk(key, payload);
       return payload;
