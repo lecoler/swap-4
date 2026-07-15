@@ -30,6 +30,7 @@
 - 完成代币榜单三列布局、内盘/状态角标、摘要展开、详情信息卡、外链/QQ/复制、移动端整卡点击和朴素购买按钮。
 - 完成 `/transactions` 真实交易记录页、跨生态钱包接入、分页状态、可访问颜色、时间戳分组和长金额防溢出。
 - 完成流式桌面 Header、sticky Header、Header 主题按钮、移动端底部导航、安全区占位及 dialog/sheet 层级修复。
+- Header 主题按钮补齐与设置弹层一致的彩色圆形图标底座；代币榜单入口使用中性色/主色区分收起与展开状态。
 - 修复钱包插件清空站点授权后的陈旧 `w:last-wallet-id` 状态；EVM 历史会话默认进入 BSC，用户可重新点击连接钱包恢复。
 - BSC 常用代币新增已验证的 Binance-Peg ETH；RouteFi common/common 互兑取消 0.8% UI-only 偏移，其他币对保持原展示规则。
 - RouteFi 周期刷新移除 single-item aggregate3 包装，并把 quote/Handler 当前价拆为两个 1500ms 独立调度和独立 direct `eth_call`；两条调用显式设置 viem `batch: false`，确保最终 JSON-RPC 目标分别为 QuoteEngine/Handler；金额编辑只触发 quote，不重启现价周期，任一慢请求或失败不再阻塞另一项；多 item 读取继续使用 Multicall3。

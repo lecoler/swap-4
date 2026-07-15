@@ -79,13 +79,27 @@ describe('theme', () => {
   it('defines a compact themed header action without depending on dialog styles', () => {
     const componentsCss = readStyle('components.css');
     const dialogExtrasCss = readStyle('dialog-extras.css');
-    const headerThemeRule = componentsCss.match(/\.theme-mode-control-header\s*{[^}]+}/)?.[0] ?? '';
+    const headerThemeRule = componentsCss.match(/\.button\.theme-mode-control-header\s*{[^}]+}/)?.[0] ?? '';
+    const headerThemeIconRule = componentsCss.match(/\.theme-mode-control-icon\s*{[^}]+}/)?.[0] ?? '';
 
     expect(headerThemeRule).toContain('height: 38px;');
     expect(headerThemeRule).toContain('width: 38px;');
     expect(headerThemeRule).toContain('color: var(--accent-strong);');
+    expect(headerThemeIconRule).toContain('border-radius: 999px;');
+    expect(headerThemeIconRule).toContain('color-mix(in srgb, var(--panel) 96%, white)');
+    expect(componentsCss).toMatch(/\.theme-mode-control-moon\s*{[^}]*color:\s*#ffd132;/s);
+    expect(componentsCss).toMatch(/\.theme-mode-control-sun\s*{[^}]*color:\s*var\(--warn\);/s);
     expect(componentsCss).toContain('.theme-mode-control-header:focus-visible');
     expect(dialogExtrasCss).not.toContain('.theme-mode-control-header');
+  });
+
+  it('colors the token ranking icon according to its expanded state', () => {
+    const componentsCss = readStyle('components.css');
+
+    expect(componentsCss).toMatch(/\.swap-tool-icon-ranking\s*{[^}]*color:[^}]*var\(--muted\)/s);
+    expect(componentsCss).toMatch(
+      /\.panel-action-button\[aria-pressed='true'\] \.swap-tool-icon-ranking\s*{[^}]*color:\s*var\(--accent-strong\);/s,
+    );
   });
 
   it('defines route hop arrow and badge styles', () => {
