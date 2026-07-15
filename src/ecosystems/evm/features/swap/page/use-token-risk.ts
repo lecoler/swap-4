@@ -4,18 +4,20 @@ import type { GoPlusClient } from '../../../domains/risk/goplus';
 import type { HoneypotClient } from '../../../domains/risk/honeypot';
 import { buildHoneypotRiskCacheKey, getCachedHoneypotRisk, loadCachedHoneypotRisk } from '../../../domains/risk/honeypot-cache';
 import { buildRiskCacheKey, getCachedRisk, loadCachedRisk } from '../../../domains/risk/risk-cache';
-import {
-  summarizeGoPlusRiskError,
-  summarizeGoPlusRiskSource,
-  summarizeHoneypotRiskError,
-  summarizeHoneypotRiskSource,
-  summarizeTokenRiskSources,
-  type TokenRiskSourceSummary,
-  type TokenRiskSummary,
-} from '../../../domains/risk/token-risk';
+import type { TokenRiskSourceSummary, TokenRiskSummary } from '../../../domains/risk/token-risk-model';
 import type { Token } from '../../../domains/routefi/types';
 import { isCommonToken } from '../../../domains/tokens/common-tokens';
 import { nativeTokenRisk } from './swap-token-risk-helpers';
+
+let tokenRiskRuntimePromise: Promise<typeof import('../../../domains/risk/token-risk')> | undefined;
+
+function loadTokenRiskRuntime() {
+  tokenRiskRuntimePromise ??= import('../../../domains/risk/token-risk').catch((error) => {
+    tokenRiskRuntimePromise = undefined;
+    throw error;
+  });
+  return tokenRiskRuntimePromise;
+}
 
 export function useTokenRisk(input: {
   chainId: number;
@@ -47,14 +49,21 @@ export function useTokenRisk(input: {
     const cachedRisk = getCachedRisk(riskKey);
     const cachedHoneypotRisk = getCachedHoneypotRisk(honeypotRiskKey);
     if (cachedRisk !== undefined && cachedHoneypotRisk !== undefined) {
-      setRisk(summarizeTokenRiskSources([
-        summarizeGoPlusRiskSource(cachedRisk),
-        summarizeHoneypotRiskSource(cachedHoneypotRisk),
-      ]));
-      return;
+      void loadTokenRiskRuntime().then((runtime) => {
+        if (ignore) return;
+        setRisk(runtime.summarizeTokenRiskSources([
+          runtime.summarizeGoPlusRiskSource(cachedRisk),
+          runtime.summarizeHoneypotRiskSource(cachedHoneypotRisk),
+        ]));
+      }).catch(() => undefined);
+      return () => {
+        ignore = true;
+      };
     }
     setLoading(true);
-    const loadGoPlus = async (): Promise<TokenRiskSourceSummary> => {
+    const loadGoPlus = async (
+      runtime: typeof import('../../../domains/risk/token-risk'),
+    ): Promise<TokenRiskSourceSummary> => {
       try {
         const payload = cachedRisk !== undefined
           ? cachedRisk
@@ -62,12 +71,14 @@ export function useTokenRisk(input: {
               const client = await input.getGoPlusClient();
               return client.getTokenSecurity(input.chainId, tokenAddress);
             });
-        return summarizeGoPlusRiskSource(payload);
+        return runtime.summarizeGoPlusRiskSource(payload);
       } catch (error) {
-        return summarizeGoPlusRiskError(error);
+        return runtime.summarizeGoPlusRiskError(error);
       }
     };
-    const loadHoneypot = async (): Promise<TokenRiskSourceSummary> => {
+    const loadHoneypot = async (
+      runtime: typeof import('../../../domains/risk/token-risk'),
+    ): Promise<TokenRiskSourceSummary> => {
       try {
         const payload = cachedHoneypotRisk !== undefined
           ? cachedHoneypotRisk
@@ -75,15 +86,17 @@ export function useTokenRisk(input: {
               const client = await input.getHoneypotClient();
               return client.getTokenSecurity(input.chainId, tokenAddress);
             });
-        return summarizeHoneypotRiskSource(payload);
+        return runtime.summarizeHoneypotRiskSource(payload);
       } catch (error) {
-        return summarizeHoneypotRiskError(error);
+        return runtime.summarizeHoneypotRiskError(error);
       }
     };
-    Promise.all([loadGoPlus(), loadHoneypot()])
-      .then((sources) => {
-        if (!ignore) setRisk(summarizeTokenRiskSources(sources));
+    loadTokenRiskRuntime()
+      .then(async (runtime) => ({ runtime, sources: await Promise.all([loadGoPlus(runtime), loadHoneypot(runtime)]) }))
+      .then(({ runtime, sources }) => {
+        if (!ignore) setRisk(runtime.summarizeTokenRiskSources(sources));
       })
+      .catch(() => undefined)
       .finally(() => {
         if (!ignore) setLoading(false);
       });

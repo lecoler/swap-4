@@ -1,6 +1,11 @@
 import { t } from '../../../shared/i18n';
 import '../../../styles/dialog-extras.css';
-import { RISK_INDICATOR_LABELS, type TokenRiskItem, type TokenRiskSourceSummary, type TokenRiskSummary } from '../domains/risk/token-risk';
+import {
+  RISK_INDICATOR_LABELS,
+  type TokenRiskItem,
+  type TokenRiskSourceSummary,
+  type TokenRiskSummary,
+} from '../domains/risk/token-risk-model';
 import type { Token } from '../domains/routefi/types';
 import { compactAddress } from '../domains/tokens/address-format';
 import { ZERO_ADDRESS } from '../config/chains';

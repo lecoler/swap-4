@@ -6,7 +6,6 @@ import type { Address, Token } from '../../../domains/routefi/types';
 import { findInternalRaisedToken } from '../../../domains/quotes/internal/internal-raised-tokens';
 import type { InternalPoolKind, InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
 import type { OpenFourRuntime } from '../../../domains/quotes/internal/openfour-mapper';
-import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
 import type { RefreshTaskHandle } from '../../../../../shared/scheduler/global-refresh-scheduler';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import type { SwapStatus } from '../tx/swap-machine';
@@ -17,7 +16,6 @@ import {
   isInternalSwapMode,
   resolveDisplayedInternalRaisedAddress,
 } from './swap-internal-mode-helpers';
-import { writeInternalInitAllowance } from './swap-internal-allowance';
 import type { InternalModeInitState } from './swap-page-types';
 
 async function resolveRaisedToken(
@@ -85,7 +83,11 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput) {
 
     const runInternalInit = async () => {
       try {
-        const loadedMode = await loadInternalMode(mode);
+        const [loadedMode, aggregateRuntime, allowanceRuntime] = await Promise.all([
+          loadInternalMode(mode),
+          import('../../../domains/rpc/aggregate-read-plan'),
+          import('./swap-internal-allowance'),
+        ]);
         if (cancelled) return;
         const plan = loadedMode.kind === 'fourmeme'
           ? loadedMode.module.buildFourMemeInitPlan({
@@ -107,7 +109,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput) {
                 owner: input.owner,
                 inputTokenAddress: tokenIn.address,
               });
-        const init = await executeAggregateReadPlan({
+        const init = await aggregateRuntime.executeAggregateReadPlan({
           chainId: input.chainId,
           source: `${mode}:init`,
           plan,
@@ -155,7 +157,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput) {
           ...match,
           raisedTokenAddress: resolveDisplayedInternalRaisedAddress(input.chainId, actualRaisedAddress, selectedRaisedToken) ?? match.raisedTokenAddress,
         };
-        writeInternalInitAllowance({
+        allowanceRuntime.writeInternalInitAllowance({
           chainId: input.chainId,
           mode,
           token: tokenIn,

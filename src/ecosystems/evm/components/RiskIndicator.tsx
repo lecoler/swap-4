@@ -1,6 +1,6 @@
 import { t } from '../../../shared/i18n';
-import { RISK_INDICATOR_LABELS, type TokenRiskSummary } from '../domains/risk/token-risk';
-import { RiskIndicatorView, type SwapRiskLevel } from '../../../shared/components/swap';
+import { RISK_INDICATOR_LABELS, type TokenRiskSummary } from '../domains/risk/token-risk-model';
+import { RiskIndicatorView, type SwapRiskLevel } from '../../../shared/components/swap/RiskIndicatorView';
 
 interface RiskIndicatorProps {
   risk?: TokenRiskSummary;

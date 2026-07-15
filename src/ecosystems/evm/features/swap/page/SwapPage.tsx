@@ -43,7 +43,7 @@ import { buildTokenRegistry } from '../../../domains/tokens/token-registry';
 import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
 import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
-import { SwapBanner } from '../../../../../shared/components/swap/SwapBanner';
+import { SwapBannerPlaceholder } from '../../../../../shared/components/swap/SwapBannerPlaceholder';
 import type { ActiveStaticBanner, ActiveStaticTokenRankingItem } from '../../../../../shared/static-data';
 import { readTokenRankingVisibility, writeTokenRankingVisibility } from '../../../../../shared/token-ranking/visibility';
 import { SwapPanel } from '../components/SwapPanel';
@@ -119,6 +119,8 @@ const loadTokenRiskDialog = () => import('../../../components/TokenRiskDialog').
 const loadRouteFiAdvancedRouteDialog = () =>
   import('../../../components/RouteFiAdvancedRouteDialog').then((module) => module.RouteFiAdvancedRouteDialog);
 const loadQuoteDetails = () => import('../../../components/QuoteDetails').then((module) => module.QuoteDetails);
+const loadSwapBanner = () =>
+  import('../../../../../shared/components/swap/SwapBanner').then((module) => module.SwapBanner);
 const loadTokenRankingPanel = () =>
   import('../../../../../shared/token-ranking/TokenRankingPanel').then((module) => module.TokenRankingPanel);
 let swapTokenListRuntimePromise: Promise<typeof import('./swap-token-list-runtime')> | undefined;
@@ -232,6 +234,7 @@ export function SwapPage(props: SwapPageProps) {
   const [riskDialogSide, setRiskDialogSide] = useState<'in' | 'out'>();
   const [routeDetailsOpen, setRouteDetailsOpen] = useState(false);
   const secondaryRuntimeReady = useFirstScreenIdleReady();
+  const SwapBanner = useLazyComponent(secondaryRuntimeReady, loadSwapBanner);
   const TokenSelector = useLazyComponent(selectorSide !== null, loadTokenSelector);
   const ManageTokensDialog = useLazyComponent(manageOpen, loadManageTokensDialog);
   const SwapSettingsDialog = useLazyComponent(settingsOpen, loadSwapSettingsDialog);
@@ -1100,7 +1103,9 @@ export function SwapPage(props: SwapPageProps) {
         data-first-screen-state="swap-core-ready"
       >
         <div class="swap-main-column">
-          <SwapBanner loading={bannerLoading} banner={activeBanner} />
+          {SwapBanner
+            ? <SwapBanner loading={bannerLoading} banner={activeBanner} />
+            : <SwapBannerPlaceholder />}
           <div class="swap-card-slot" ref={swapAnchorRef}>
             <SwapPanel
           chainId={chainId}

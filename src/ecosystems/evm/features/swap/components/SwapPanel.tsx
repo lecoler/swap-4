@@ -1,13 +1,14 @@
 import type { ComponentChildren } from 'preact';
 import type { Token } from '../../../domains/routefi/types';
 import type { ValuationResult } from '../../../domains/market/usd-valuation';
-import { RISK_INDICATOR_LABELS, type TokenRiskSummary } from '../../../domains/risk/token-risk';
+import { RISK_INDICATOR_LABELS, type TokenRiskSummary } from '../../../domains/risk/token-risk-model';
 import type { SwapStatus } from '../tx/swap-machine';
 import { resolveSubmitState } from '../tx/submit-state';
 import { t } from '../../../../../shared/i18n';
 import { formatBalanceAmount, formatUsdAmount } from '../../../../../shared/format/number';
-import { SwapPanelView, type SwapRiskView, type SwapTokenView } from '../../../../../shared/components/swap';
-import { formatPriceImpactBps, getPriceImpactLevel } from '../../../components/AmountBox';
+import { SwapPanelView } from '../../../../../shared/components/swap/SwapPanelView';
+import type { SwapRiskView, SwapTokenView } from '../../../../../shared/components/swap/types';
+import { formatPriceImpactBps, getPriceImpactLevel } from '../../../domains/market/price-impact';
 import { TokenAvatar } from '../../../components/TokenAvatar';
 
 interface SwapPanelProps {

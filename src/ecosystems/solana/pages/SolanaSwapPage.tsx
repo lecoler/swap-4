@@ -1,7 +1,7 @@
 import type { Connection } from '@solana/web3.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { SwapPanelView } from '../../../shared/components/swap/SwapPanelView';
-import { SwapBanner } from '../../../shared/components/swap/SwapBanner';
+import { SwapBannerPlaceholder } from '../../../shared/components/swap/SwapBannerPlaceholder';
 import type { ActiveStaticBanner, ActiveStaticTokenRankingItem } from '../../../shared/static-data';
 import { readTokenRankingVisibility, writeTokenRankingVisibility } from '../../../shared/token-ranking/visibility';
 import { logDevEvent } from '../../../shared/debug/dev-event-log';
@@ -74,6 +74,7 @@ const loadSolanaSwapChartDialog = () =>
 const loadSolanaRouteDetailsDialog = () =>
   import('../components/SolanaRouteDetailsDialog').then((module) => module.SolanaRouteDetailsDialog);
 const loadSolanaTradeDetails = () => import('../components/SolanaTradeDetails').then((module) => module.SolanaTradeDetails);
+const loadSwapBanner = () => import('../../../shared/components/swap/SwapBanner').then((module) => module.SwapBanner);
 const loadTokenRankingPanel = () =>
   import('../../../shared/token-ranking/TokenRankingPanel').then((module) => module.TokenRankingPanel);
 let solanaStaticDataRuntimePromise: Promise<typeof import('../domains/static-data')> | undefined;
@@ -310,6 +311,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const [chartOpen, setChartOpen] = useState(false);
   const [routeDetailsOpen, setRouteDetailsOpen] = useState(false);
   const secondaryRuntimeReady = useFirstScreenIdleReady();
+  const SwapBanner = useLazyComponent(secondaryRuntimeReady, loadSwapBanner);
   const [riskByMint, setRiskByMint] = useState<Record<string, SolanaRiskComparison>>({});
   const [riskLoadingByMint, setRiskLoadingByMint] = useState<Record<string, boolean>>({});
   const SolanaTokenSelector = useLazyComponent(Boolean(selectorSide), loadSolanaTokenSelector);
@@ -845,7 +847,9 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
       data-first-screen-state="swap-core-ready"
     >
       <div class="swap-main-column">
-        <SwapBanner loading={bannerLoading} banner={activeBanner} />
+        {SwapBanner
+          ? <SwapBanner loading={bannerLoading} banner={activeBanner} />
+          : <SwapBannerPlaceholder />}
         <div class="swap-card-slot" ref={swapAnchorRef}>
           <SwapPanelView
         title={t('Swap tokens')}
