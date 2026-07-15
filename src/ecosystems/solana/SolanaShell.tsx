@@ -34,6 +34,7 @@ import { SolanaSwapPage } from './pages/SolanaSwapPage';
 import './solana.css';
 
 interface SolanaShellProps {
+  onPreloadNetwork?: (network: SelectableNetwork) => void;
   onSelectNetwork?: (network: SelectableNetwork) => void;
 }
 
@@ -433,6 +434,7 @@ export function SolanaShell(props: SolanaShellProps) {
           networks={getSelectableNetworks()}
           selectedKey="solana"
           selectedLabel={t('Current')}
+          onPreload={props.onPreloadNetwork}
           onClose={() => setNetworkOpen(false)}
           onSelect={selectNetwork}
         />

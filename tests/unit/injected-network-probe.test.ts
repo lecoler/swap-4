@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { probeInjectedNetworks } from '../../src/app/network/injected-network-probe';
+import { probeInjectedNetworks, readInjectedNetworkHints } from '../../src/app/network/injected-network-probe';
 
 function storage(): Storage {
   const values = new Map<string, string>();
@@ -16,6 +16,27 @@ function storage(): Storage {
 }
 
 describe('injected network probe', () => {
+  it('reads synchronous preload hints without requesting accounts or chain data', () => {
+    const request = () => {
+      throw new Error('Provider request must not run while reading hints.');
+    };
+    const targetStorage = storage();
+    targetStorage.setItem('w.selectedNetworkKind.v1', 'evm');
+    targetStorage.setItem('w:last-wallet-id', 'metamask');
+
+    const hints = readInjectedNetworkHints({
+      ethereum: { request },
+      solana: { name: 'Phantom', connect: () => undefined },
+    } as unknown as Window, targetStorage);
+
+    expect(hints).toEqual({
+      hasEvmProvider: true,
+      hasSolanaProvider: true,
+      storedKind: 'evm',
+      hasStoredEvmWallet: true,
+    });
+  });
+
   it('detects Solana wallets from 3.0 provider namespaces without connecting', async () => {
     const connectCalls: string[] = [];
     const win = {
