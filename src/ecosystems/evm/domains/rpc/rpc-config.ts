@@ -12,6 +12,7 @@ export interface RpcEndpointConfig {
   source: RpcEndpointSource;
   label: string;
   url?: string;
+  batchSupported?: boolean;
 }
 
 function uniqueEndpoints(endpoints: RpcEndpointConfig[]): RpcEndpointConfig[] {
@@ -27,7 +28,7 @@ function uniqueEndpoints(endpoints: RpcEndpointConfig[]): RpcEndpointConfig[] {
 }
 
 function buildNodeRealEndpoints(chainId: number, nodes: readonly NodeRealNodeConfig[]): RpcEndpointConfig[] {
-  return nodes.flatMap(({ key, transports }) => {
+  return nodes.flatMap(({ id, key, transports, httpBatchSupported }) => {
     const validTransports = transports.filter(
       (transport): transport is NodeRealTransport => transport === 'http' || transport === 'wss',
     );
@@ -36,12 +37,13 @@ function buildNodeRealEndpoints(chainId: number, nodes: readonly NodeRealNodeCon
       const url = getNodeRealRpcUrl({ chainId, key, transport });
       if (!url) return [];
       return [{
-        id: `nodereal:${chainId}:${transport}:${key.slice(0, 6)}`,
+        id: `${id}:${transport}`,
         chainId,
         kind: transport,
         source: 'nodereal' as const,
         label: `NodeReal ${transport.toUpperCase()}`,
         url,
+        batchSupported: transport === 'http' ? httpBatchSupported === true : false,
       }];
     });
   });
@@ -53,21 +55,14 @@ export function getConfiguredRpcEndpoints(chainId: number): RpcEndpointConfig[] 
 
   const endpoints: RpcEndpointConfig[] = [
     ...buildNodeRealEndpoints(chainId, nodeConfig.nodeReal),
-    ...nodeConfig.httpUrls.map((url, index) => ({
-      id: `configured:${chainId}:http:${index}`,
+    ...nodeConfig.httpNodes.map((node) => ({
+      id: node.id,
       chainId,
       kind: 'http' as const,
       source: 'configured' as const,
       label: 'Configured HTTP',
-      url,
-    })),
-    ...nodeConfig.wssUrls.map((url, index) => ({
-      id: `configured:${chainId}:wss:${index}`,
-      chainId,
-      kind: 'wss' as const,
-      source: 'configured' as const,
-      label: 'Configured WSS',
-      url,
+      url: node.url,
+      batchSupported: node.batchSupported,
     })),
   ];
 

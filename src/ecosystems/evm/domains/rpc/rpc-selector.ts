@@ -1,24 +1,52 @@
 import { logDevEvent } from '../../../../shared/debug/dev-event-log';
+import { getRpcProbeIntervalMs } from '../../config/node';
+import {
+  applyRpcProbeSummaries,
+  clearRpcHealthForTests,
+  isRpcEndpointCoolingDown,
+  markRpcEndpointFailure,
+  markRpcEndpointSuccess,
+  orderRpcEndpoints,
+  type RpcFailureType,
+} from './rpc-health-store';
 import type { RpcEndpointConfig } from './rpc-config';
 import { getConfiguredRpcEndpoints } from './rpc-config';
 
 export interface RuntimeRpcEndpoint extends RpcEndpointConfig {
   disabled?: boolean;
-  batchSupported?: boolean;
 }
 
-export interface RpcProbeResult {
-  endpoint: RuntimeRpcEndpoint;
+export interface RpcProbeSample {
   ok: boolean;
   latencyMs: number;
   blockNumber?: bigint;
   error?: string;
 }
 
+export interface RpcProbeResult {
+  endpoint: RuntimeRpcEndpoint;
+  ok: boolean;
+  successCount: number;
+  samples: RpcProbeSample[];
+  medianRttMs?: number;
+  jitterMs?: number;
+  latestBlockNumber?: bigint;
+  headLag?: number;
+  error?: string;
+}
+
+interface ProbeOptions {
+  sampleCount?: number;
+  intervalMs?: number;
+  timeoutMs?: number;
+}
+
+const PROBE_SAMPLE_COUNT = 4;
 const PROBE_TIMEOUT_MS = 1_200;
-const GLOBAL_SELECTION_TIMEOUT_MS = 1_500;
 const selectionPromises = new Map<number, Promise<RuntimeRpcEndpoint[]>>();
 const selectedEndpoints = new Map<number, RuntimeRpcEndpoint[]>();
+const batchUnsupportedEndpointIds = new Set<string>();
+const recoveryTimers = new Map<string, ReturnType<typeof globalThis.setTimeout>>();
 
 function serializeEndpoint(endpoint: RuntimeRpcEndpoint) {
   return {
@@ -27,66 +55,22 @@ function serializeEndpoint(endpoint: RuntimeRpcEndpoint) {
     kind: endpoint.kind,
     source: endpoint.source,
     label: endpoint.label,
-    url: endpoint.url,
     disabled: endpoint.disabled,
+    batchSupported: endpoint.batchSupported,
   };
-}
-
-function logRpcSelection(input: {
-  chainId: number;
-  candidates: RuntimeRpcEndpoint[];
-  results: RpcProbeResult[];
-  selected: RuntimeRpcEndpoint[];
-  durationMs: number;
-}): void {
-  if (__DEV_EVENT_LOG__) {
-    logDevEvent('rpc-selection', 'probe:completed', () => ({
-      chainId: input.chainId,
-      durationMs: Math.round(input.durationMs),
-      candidateCount: input.candidates.length,
-      candidates: input.candidates.map(serializeEndpoint),
-      results: input.results.map((result) => ({
-        endpoint: serializeEndpoint(result.endpoint),
-        ok: result.ok,
-        latencyMs: Math.round(result.latencyMs),
-        blockNumber: result.blockNumber?.toString(),
-        error: result.error,
-      })),
-      selected: input.selected.map(serializeEndpoint),
-    }));
-  }
-}
-
-function logRpcSelectionFallback(input: {
-  chainId: number;
-  candidates: RuntimeRpcEndpoint[];
-  selected: RuntimeRpcEndpoint[];
-  durationMs: number;
-  error: unknown;
-}): void {
-  if (__DEV_EVENT_LOG__) {
-    logDevEvent('rpc-selection', 'probe:fallback', () => ({
-      chainId: input.chainId,
-      durationMs: Math.round(input.durationMs),
-      candidateCount: input.candidates.length,
-      candidates: input.candidates.map(serializeEndpoint),
-      error: input.error instanceof Error ? input.error.message : String(input.error),
-      selected: input.selected.map(serializeEndpoint),
-    }));
-  }
 }
 
 function now(): number {
   return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
 }
 
-function parseChainId(value: unknown): number | undefined {
-  if (typeof value !== 'string') return undefined;
-  return Number.parseInt(value, 16);
+function wait(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => globalThis.setTimeout(resolve, ms));
 }
 
 function parseBlockNumber(value: unknown): bigint | undefined {
-  if (typeof value !== 'string') return undefined;
+  if (typeof value !== 'string' || !/^0x[0-9a-f]+$/i.test(value)) return undefined;
   try {
     return BigInt(value);
   } catch {
@@ -94,228 +78,323 @@ function parseBlockNumber(value: unknown): bigint | undefined {
   }
 }
 
-function timeoutPromise<T>(ms: number, message: string): Promise<T> {
-  return new Promise((_, reject) => {
-    globalThis.setTimeout(() => reject(new Error(message)), ms);
-  });
+function median(values: readonly number[]): number | undefined {
+  if (!values.length) return undefined;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0 ? ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2 : sorted[middle];
 }
 
-async function probeHttp(endpoint: RuntimeRpcEndpoint, expectedChainId: number): Promise<RpcProbeResult> {
+function summarizeProbe(endpoint: RuntimeRpcEndpoint, samples: RpcProbeSample[]): RpcProbeResult {
+  const successful = samples.filter((sample) => sample.ok);
+  const latencies = successful.map((sample) => sample.latencyMs);
+  const blocks = successful.flatMap((sample) => sample.blockNumber === undefined ? [] : [sample.blockNumber]);
+  return {
+    endpoint,
+    ok: successful.length > 0,
+    successCount: successful.length,
+    samples,
+    medianRttMs: median(latencies),
+    jitterMs: latencies.length ? Math.max(...latencies) - Math.min(...latencies) : undefined,
+    latestBlockNumber: blocks.length ? blocks.reduce((highest, block) => block > highest ? block : highest) : undefined,
+    error: successful.length ? undefined : samples[samples.length - 1]?.error,
+  };
+}
+
+async function probeHttpSample(endpoint: RuntimeRpcEndpoint, timeoutMs: number, requestId: number): Promise<RpcProbeSample> {
   const startedAt = now();
   const controller = new AbortController();
-  const timeout = globalThis.setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
+  const timeout = globalThis.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    try {
-      const response = await fetch(endpoint.url as string, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify([
-          { jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] },
-          { jsonrpc: '2.0', id: 2, method: 'eth_blockNumber', params: [] },
-        ]),
-        signal: controller.signal,
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const payload = await response.json() as unknown;
-      if (!Array.isArray(payload)) throw new Error('JSON-RPC batch response is not an array');
-      const entries = payload as Array<{ id: number; result?: unknown; error?: unknown }>;
-      const chainId = parseChainId(entries.find((item) => item.id === 1)?.result);
-      if (chainId !== expectedChainId) throw new Error(`chain mismatch ${chainId ?? 'unknown'}`);
-      return {
-        endpoint: { ...endpoint, batchSupported: true },
-        ok: true,
-        latencyMs: now() - startedAt,
-        blockNumber: parseBlockNumber(entries.find((item) => item.id === 2)?.result),
-      };
-    } catch (batchError) {
-      const response = await fetch(endpoint.url as string, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }),
-        signal: controller.signal,
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const payload = await response.json() as { result?: unknown };
-      const chainId = parseChainId(payload.result);
-      if (chainId !== expectedChainId) throw new Error(`chain mismatch ${chainId ?? 'unknown'}`);
-      return {
-        endpoint: { ...endpoint, batchSupported: false },
-        ok: true,
-        latencyMs: now() - startedAt,
-        error: batchError instanceof Error ? batchError.message : String(batchError),
-      };
-    }
+    const response = await fetch(endpoint.url as string, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: requestId, method: 'eth_blockNumber', params: [] }),
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const payload = await response.json() as { id?: unknown; result?: unknown; error?: unknown };
+    if (payload.id !== requestId || payload.error !== undefined) throw new Error('Invalid eth_blockNumber response');
+    const blockNumber = parseBlockNumber(payload.result);
+    if (blockNumber === undefined) throw new Error('Invalid eth_blockNumber result');
+    return { ok: true, latencyMs: now() - startedAt, blockNumber };
   } catch (error) {
-    return {
-      endpoint: { ...endpoint, batchSupported: false },
-      ok: false,
-      latencyMs: now() - startedAt,
-      error: error instanceof Error ? error.message : String(error),
-    };
+    return { ok: false, latencyMs: now() - startedAt, error: error instanceof Error ? error.message : String(error) };
   } finally {
     globalThis.clearTimeout(timeout);
   }
 }
 
-async function probeWss(endpoint: RuntimeRpcEndpoint, expectedChainId: number): Promise<RpcProbeResult> {
-  const startedAt = now();
+async function probeHttp(endpoint: RuntimeRpcEndpoint, options: Required<ProbeOptions>): Promise<RpcProbeResult> {
+  const samples: RpcProbeSample[] = [];
+  for (let index = 0; index < options.sampleCount; index += 1) {
+    const startedAt = now();
+    samples.push(await probeHttpSample(endpoint, options.timeoutMs, index + 1));
+    if (index < options.sampleCount - 1) await wait(Math.max(0, options.intervalMs - (now() - startedAt)));
+  }
+  return summarizeProbe(endpoint, samples);
+}
+
+async function probeWss(endpoint: RuntimeRpcEndpoint, options: Required<ProbeOptions>): Promise<RpcProbeResult> {
   if (typeof WebSocket === 'undefined') {
-    return { endpoint, ok: false, latencyMs: 0, error: 'WebSocket unavailable' };
+    return summarizeProbe(endpoint, [{ ok: false, latencyMs: 0, error: 'WebSocket unavailable' }]);
   }
-  try {
-    return await new Promise<RpcProbeResult>((resolve, reject) => {
-      const socket = new WebSocket(endpoint.url as string);
-      let completed = false;
-      let closeRequested = false;
-      let responseLatencyMs: number | undefined;
-      let timeout: ReturnType<typeof globalThis.setTimeout> | undefined;
+  return await new Promise((resolve) => {
+    const socket = new WebSocket(endpoint.url as string);
+    let completed = false;
+    let connectionTimeout: ReturnType<typeof globalThis.setTimeout> | undefined;
+    let pending: { id: number; startedAt: number; resolve: (sample: RpcProbeSample) => void } | undefined;
 
-      const cleanup = () => {
-        if (timeout !== undefined) globalThis.clearTimeout(timeout);
-        socket.onopen = null;
-        socket.onmessage = null;
-        socket.onerror = null;
-        socket.onclose = null;
+    const cleanup = (): void => {
+      if (connectionTimeout !== undefined) globalThis.clearTimeout(connectionTimeout);
+      socket.onopen = null;
+      socket.onmessage = null;
+      socket.onerror = null;
+      socket.onclose = null;
+    };
+    const finish = (samples: RpcProbeSample[]): void => {
+      if (completed) return;
+      completed = true;
+      cleanup();
+      if (socket.readyState === WebSocket.OPEN) socket.close(1000, 'probe complete');
+      resolve(summarizeProbe(endpoint, samples));
+    };
+    const requestSample = (id: number): Promise<RpcProbeSample> => new Promise((sampleResolve) => {
+      const startedAt = now();
+      pending = { id, startedAt, resolve: sampleResolve };
+      const timeout = globalThis.setTimeout(() => {
+        if (pending?.id !== id) return;
+        pending = undefined;
+        sampleResolve({ ok: false, latencyMs: now() - startedAt, error: 'WebSocket request timeout' });
+      }, options.timeoutMs);
+      pending.resolve = (sample) => {
+        globalThis.clearTimeout(timeout);
+        sampleResolve(sample);
       };
-      const resolveOnce = () => {
-        if (completed || responseLatencyMs === undefined) return;
-        completed = true;
-        cleanup();
-        resolve({
-          endpoint: { ...endpoint, batchSupported: false },
-          ok: true,
-          latencyMs: responseLatencyMs,
-        });
-      };
-      const rejectOnce = (error: unknown) => {
-        if (completed) return;
-        completed = true;
-        cleanup();
-        reject(error);
-      };
-      const requestClose = (reason: string) => {
-        if (closeRequested || socket.readyState > WebSocket.OPEN) return;
-        closeRequested = true;
-        socket.close(1000, reason);
-      };
-
-      socket.onopen = () => {
-        try {
-          socket.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }));
-        } catch (error) {
-          requestClose('probe failed');
-          rejectOnce(error);
-        }
-      };
-      socket.onerror = () => {
-        requestClose('probe failed');
-        rejectOnce(new Error('WebSocket probe failed'));
-      };
-      socket.onmessage = (event) => {
-        try {
-          const payload = JSON.parse(String(event.data)) as { id: number; result?: unknown };
-          const chainId = parseChainId(payload.result);
-          if (chainId !== expectedChainId) throw new Error(`chain mismatch ${chainId ?? 'unknown'}`);
-          responseLatencyMs = now() - startedAt;
-          requestClose('probe complete');
-        } catch (error) {
-          requestClose('probe failed');
-          rejectOnce(error);
-        }
-      };
-      socket.onclose = (event) => {
-        if (responseLatencyMs !== undefined && event.wasClean && event.code === 1000) {
-          resolveOnce();
-          return;
-        }
-        const reason = event.reason ? `: ${event.reason}` : '';
-        rejectOnce(new Error(`WebSocket probe closed (code ${event.code})${reason}`));
-      };
-      timeout = globalThis.setTimeout(() => {
-        requestClose('probe timeout');
-        rejectOnce(new Error('WebSocket probe timeout'));
-      }, PROBE_TIMEOUT_MS);
+      try {
+        socket.send(JSON.stringify({ jsonrpc: '2.0', id, method: 'eth_blockNumber', params: [] }));
+      } catch (error) {
+        globalThis.clearTimeout(timeout);
+        pending = undefined;
+        sampleResolve({ ok: false, latencyMs: now() - startedAt, error: error instanceof Error ? error.message : String(error) });
+      }
     });
-  } catch (error) {
-    return { endpoint, ok: false, latencyMs: now() - startedAt, error: error instanceof Error ? error.message : String(error) };
-  }
+
+    socket.onmessage = (event) => {
+      try {
+        const payload = JSON.parse(String(event.data)) as { id?: unknown; result?: unknown; error?: unknown };
+        if (!pending || payload.id !== pending.id) return;
+        const current = pending;
+        pending = undefined;
+        const blockNumber = payload.error === undefined ? parseBlockNumber(payload.result) : undefined;
+        current.resolve(blockNumber === undefined
+          ? { ok: false, latencyMs: now() - current.startedAt, error: 'Invalid eth_blockNumber response' }
+          : { ok: true, latencyMs: now() - current.startedAt, blockNumber });
+      } catch (error) {
+        if (!pending) return;
+        const current = pending;
+        pending = undefined;
+        current.resolve({ ok: false, latencyMs: now() - current.startedAt, error: error instanceof Error ? error.message : String(error) });
+      }
+    };
+    socket.onopen = () => {
+      if (connectionTimeout !== undefined) globalThis.clearTimeout(connectionTimeout);
+      void (async () => {
+        const samples: RpcProbeSample[] = [];
+        for (let index = 0; index < options.sampleCount; index += 1) {
+          const startedAt = now();
+          samples.push(await requestSample(index + 1));
+          if (index < options.sampleCount - 1) await wait(Math.max(0, options.intervalMs - (now() - startedAt)));
+        }
+        finish(samples);
+      })();
+    };
+    socket.onerror = () => finish([{ ok: false, latencyMs: 0, error: 'WebSocket probe failed' }]);
+    socket.onclose = (event) => {
+      if (!completed) finish([{ ok: false, latencyMs: 0, error: `WebSocket probe closed (code ${event.code})` }]);
+    };
+    connectionTimeout = globalThis.setTimeout(() => finish([{ ok: false, latencyMs: 0, error: 'WebSocket connect timeout' }]), options.timeoutMs);
+  });
 }
 
-export async function probeRpcEndpoint(endpoint: RuntimeRpcEndpoint, expectedChainId: number): Promise<RpcProbeResult> {
-  if (endpoint.kind === 'wss') return probeWss(endpoint, expectedChainId);
-  return probeHttp(endpoint, expectedChainId);
+export async function probeRpcEndpoint(endpoint: RuntimeRpcEndpoint, options: ProbeOptions = {}): Promise<RpcProbeResult> {
+  const resolvedOptions: Required<ProbeOptions> = {
+    sampleCount: options.sampleCount ?? PROBE_SAMPLE_COUNT,
+    intervalMs: options.intervalMs ?? getRpcProbeIntervalMs(endpoint.chainId),
+    timeoutMs: options.timeoutMs ?? PROBE_TIMEOUT_MS,
+  };
+  return endpoint.kind === 'wss' ? probeWss(endpoint, resolvedOptions) : probeHttp(endpoint, resolvedOptions);
 }
 
-function buildCandidates(chainId: number): RuntimeRpcEndpoint[] {
-  return getConfiguredRpcEndpoints(chainId);
+function applyHeadLag(results: RpcProbeResult[]): RpcProbeResult[] {
+  const blocks = results.flatMap((result) => result.latestBlockNumber === undefined ? [] : [result.latestBlockNumber]);
+  const highest = blocks.length ? blocks.reduce((current, block) => block > current ? block : current) : undefined;
+  return results.map((result) => ({
+    ...result,
+    headLag: highest === undefined || result.latestBlockNumber === undefined
+      ? undefined
+      : Number(highest - result.latestBlockNumber),
+  }));
 }
 
-export function startRpcSelection(input: {
-  chainId: number;
-}): Promise<RuntimeRpcEndpoint[]> {
+function syncHealth(chainId: number, results: RpcProbeResult[]): RuntimeRpcEndpoint[] {
+  const withHeadLag = applyHeadLag(results);
+  applyRpcProbeSummaries(chainId, withHeadLag.map((result) => ({
+    endpointId: result.endpoint.id,
+    successCount: result.successCount,
+    medianRttMs: result.medianRttMs,
+    jitterMs: result.jitterMs,
+    latestBlockNumber: result.latestBlockNumber,
+    headLag: result.headLag,
+  })));
+  return orderRpcEndpoints(withHeadLag.map((result) => result.endpoint));
+}
+
+function logRpcSelection(chainId: number, results: RpcProbeResult[], selected: RuntimeRpcEndpoint[], durationMs: number): void {
+  if (!__DEV_EVENT_LOG__) return;
+  logDevEvent('rpc-selection', 'probe:completed', () => ({
+    chainId,
+    durationMs: Math.round(durationMs),
+    results: results.map((result) => ({
+      endpoint: serializeEndpoint(result.endpoint),
+      successCount: result.successCount,
+      medianRttMs: result.medianRttMs === undefined ? undefined : Math.round(result.medianRttMs),
+      jitterMs: result.jitterMs === undefined ? undefined : Math.round(result.jitterMs),
+      latestBlockNumber: result.latestBlockNumber?.toString(),
+      headLag: result.headLag,
+      samples: result.samples.map((sample) => ({
+        ok: sample.ok,
+        latencyMs: Math.round(sample.latencyMs),
+        blockNumber: sample.blockNumber?.toString(),
+        error: sample.error,
+      })),
+    })),
+    selected: selected.map(serializeEndpoint),
+  }));
+}
+
+export function startRpcSelection(input: { chainId: number }): Promise<RuntimeRpcEndpoint[]> {
   const existing = selectionPromises.get(input.chainId);
   if (existing) return existing;
-
   const startedAt = now();
-  const candidates = buildCandidates(input.chainId);
-  const promise = Promise.race([
-    Promise.all(candidates.map((endpoint) => probeRpcEndpoint(endpoint, input.chainId))),
-    timeoutPromise<RpcProbeResult[]>(GLOBAL_SELECTION_TIMEOUT_MS, 'RPC selection timeout'),
-  ])
-    .then((results) => {
-      const successful = results
-        .filter((result) => result.ok)
-        .sort((a, b) => a.latencyMs - b.latencyMs)
-        .map((result) => result.endpoint);
-      const fallbackEndpoints = candidates;
-      const nextEndpoints = successful.length ? successful : fallbackEndpoints;
-      logRpcSelection({
-        chainId: input.chainId,
-        candidates,
-        results,
-        selected: nextEndpoints,
-        durationMs: now() - startedAt,
-      });
-      return nextEndpoints;
-    })
-    .catch((error) => {
-      const fallbackEndpoints = candidates;
-      logRpcSelectionFallback({
-        chainId: input.chainId,
-        candidates,
-        selected: fallbackEndpoints,
-        durationMs: now() - startedAt,
-        error,
-      });
-      return fallbackEndpoints;
-    })
-    .then((nextEndpoints) => {
-      selectedEndpoints.set(input.chainId, nextEndpoints);
-      // 只在启动阶段测速一次；后续 viem fallback 负责故障切换，不做持续 ranking。
-      return nextEndpoints;
-    });
-
+  const candidates = orderRpcEndpoints(getConfiguredRpcEndpoints(input.chainId));
+  selectedEndpoints.set(input.chainId, candidates);
+  const partialResults: RpcProbeResult[] = [];
+  const tasks = candidates.map(async (endpoint) => {
+    const result = await probeRpcEndpoint(endpoint);
+    partialResults.push(result);
+    selectedEndpoints.set(input.chainId, syncHealth(input.chainId, partialResults));
+    return result;
+  });
+  const promise = Promise.all(tasks).then((results) => {
+    const withHeadLag = applyHeadLag(results);
+    const selected = syncHealth(input.chainId, withHeadLag);
+    selectedEndpoints.set(input.chainId, selected);
+    logRpcSelection(input.chainId, withHeadLag, selected, now() - startedAt);
+    return selected;
+  });
   selectionPromises.set(input.chainId, promise);
   return promise;
 }
 
+function endpointWithBatchOverride(endpoint: RuntimeRpcEndpoint): RuntimeRpcEndpoint {
+  return batchUnsupportedEndpointIds.has(endpoint.id) ? { ...endpoint, batchSupported: false } : endpoint;
+}
+
 export function getSelectedRpcEndpoints(chainId: number): RuntimeRpcEndpoint[] {
-  return selectedEndpoints.get(chainId) ?? getConfiguredRpcEndpoints(chainId);
+  const base = selectedEndpoints.get(chainId) ?? getConfiguredRpcEndpoints(chainId);
+  return orderRpcEndpoints(base.map(endpointWithBatchOverride));
 }
 
 export function getSelectedRpcBatchEndpoint(chainId: number): RuntimeRpcEndpoint | undefined {
-  const [primary] = getSelectedRpcEndpoints(chainId).filter((endpoint) => !endpoint.disabled);
-  return primary?.kind === 'http' && primary.batchSupported === true && primary.url ? primary : undefined;
+  return getSelectedRpcEndpoints(chainId).find((endpoint) => (
+    !endpoint.disabled
+    && !isRpcEndpointCoolingDown(chainId, endpoint.id)
+    && endpoint.kind === 'http'
+    && endpoint.batchSupported === true
+    && endpoint.url
+  ));
 }
 
 export function markSelectedRpcBatchUnsupported(chainId: number): void {
-  const endpoints = selectedEndpoints.get(chainId);
-  if (!endpoints?.length) return;
-  const [primary, ...rest] = endpoints;
-  selectedEndpoints.set(chainId, [{ ...primary, batchSupported: false }, ...rest]);
+  const endpoint = getSelectedRpcBatchEndpoint(chainId);
+  if (endpoint) batchUnsupportedEndpointIds.add(endpoint.id);
+}
+
+function classifyFailure(error: unknown): RpcFailureType | undefined {
+  if (!error || typeof error !== 'object') return 'network';
+  const value = error as { name?: unknown; message?: unknown; status?: unknown; cause?: unknown };
+  if (value.status === 429 || (typeof value.message === 'string' && value.message.includes('429'))) return 'rate-limit';
+  if (value.name === 'RpcRequestError') return undefined;
+  if (value.name === 'TimeoutError' || (typeof value.message === 'string' && /timeout|aborted/i.test(value.message))) return 'timeout';
+  if (value.cause) return classifyFailure(value.cause) ?? 'network';
+  return 'network';
+}
+
+function recoveryKey(chainId: number, endpointId: string): string {
+  return `${chainId}:${endpointId}`;
+}
+
+function scheduleRecovery(endpoint: RuntimeRpcEndpoint, cooldownUntil: number | undefined): void {
+  if (cooldownUntil === undefined) return;
+  const key = recoveryKey(endpoint.chainId, endpoint.id);
+  const existing = recoveryTimers.get(key);
+  if (existing !== undefined) globalThis.clearTimeout(existing);
+  const timer = globalThis.setTimeout(() => {
+    recoveryTimers.delete(key);
+    void probeRpcEndpoint(endpoint, { sampleCount: 1, intervalMs: 0 }).then((result) => {
+      if (result.successCount > 0) {
+        markRpcEndpointSuccess(endpoint.chainId, endpoint.id);
+      } else {
+        reportRpcEndpointError(endpoint, new Error(result.error ?? 'RPC recovery probe failed'));
+      }
+    });
+  }, Math.max(0, cooldownUntil - Date.now()));
+  recoveryTimers.set(key, timer);
+}
+
+export function reportRpcEndpointResponse(endpoint: RuntimeRpcEndpoint, response: Response): void {
+  if (response.status === 429) {
+    const retryAfter = response.headers.get('retry-after');
+    const seconds = retryAfter === null ? undefined : Number(retryAfter);
+    const retryAfterDate = retryAfter === null || Number.isFinite(seconds) ? undefined : Date.parse(retryAfter);
+    const retryAfterMs = seconds !== undefined && Number.isFinite(seconds)
+      ? seconds * 1_000
+      : retryAfterDate !== undefined && Number.isFinite(retryAfterDate)
+        ? Math.max(1_000, retryAfterDate - Date.now())
+        : undefined;
+    const cooldownUntil = markRpcEndpointFailure({
+      chainId: endpoint.chainId,
+      endpointId: endpoint.id,
+      type: 'rate-limit',
+      retryAfterMs,
+    });
+    scheduleRecovery(endpoint, cooldownUntil);
+  } else if (response.ok) {
+    markRpcEndpointSuccess(endpoint.chainId, endpoint.id);
+  }
+}
+
+export function reportRpcEndpointError(endpoint: RuntimeRpcEndpoint, error: unknown): void {
+  const type = classifyFailure(error);
+  if (!type) return;
+  const cooldownUntil = markRpcEndpointFailure({ chainId: endpoint.chainId, endpointId: endpoint.id, type });
+  scheduleRecovery(endpoint, cooldownUntil);
+}
+
+export function reportRpcEndpointSuccess(endpoint: RuntimeRpcEndpoint): void {
+  markRpcEndpointSuccess(endpoint.chainId, endpoint.id);
 }
 
 export function clearRpcSelectionForTests(): void {
   selectionPromises.clear();
   selectedEndpoints.clear();
+  batchUnsupportedEndpointIds.clear();
+  for (const timer of recoveryTimers.values()) globalThis.clearTimeout(timer);
+  recoveryTimers.clear();
+  clearRpcHealthForTests();
+}
+
+export function setSelectedRpcEndpointsForTests(chainId: number, endpoints: RuntimeRpcEndpoint[]): void {
+  selectedEndpoints.set(chainId, endpoints);
 }

@@ -78,35 +78,44 @@ function encodeMulticallResults(data: string): `0x${string}` {
 }
 
 export async function mockBscRpc(page: Page) {
+  const rpcResponse = (request: Record<string, unknown>) => {
+    const params = Array.isArray(request.params) ? request.params : [];
+    const call = params[0] as Record<string, unknown> | undefined;
+    const data = String(call?.data ?? '').toLowerCase();
+    const to = String(call?.to ?? '').toLowerCase();
+    let result: string = '0x';
+
+    if (request.method === 'eth_call' && to === MULTICALL3_ADDRESS) {
+      result = encodeMulticallResults(data);
+    } else if (request.method === 'eth_getBalance') result = uint256(2_000_000_000_000_000_000n);
+    else if (request.method === 'eth_chainId') result = '0x38';
+    else if (request.method === 'eth_blockNumber') result = '0x1';
+    else if (request.method === 'eth_gasPrice') result = '0x3b9aca00';
+    if (request.method === 'eth_call' && data.startsWith('0x70a08231')) {
+      result = to === USDT_ADDRESS || to === WBNB_ADDRESS ? uint256(10_000_000_000_000_000_000n) : uint256(0n);
+    }
+    if (request.method === 'eth_call' && data.startsWith('0x06fdde03')) {
+      result = encodeAbiParameters([{ type: 'string' }], ['Cysic Token']);
+    }
+    if (request.method === 'eth_call' && data.startsWith('0x95d89b41')) {
+      result = encodeAbiParameters([{ type: 'string' }], ['CYS']);
+    }
+    if (request.method === 'eth_call' && data.startsWith('0x313ce567')) result = uint256(18n);
+    return { jsonrpc: '2.0', id: request.id, result };
+  };
+
+  await page.routeWebSocket('wss://bsc-mainnet.nodereal.io/**', (socket) => {
+    socket.onMessage((message) => {
+      const payload = JSON.parse(String(message)) as Record<string, unknown> | Record<string, unknown>[];
+      const requests = Array.isArray(payload) ? payload : [payload];
+      const responses = requests.map(rpcResponse);
+      socket.send(JSON.stringify(Array.isArray(payload) ? responses : responses[0]));
+    });
+  });
   const handleRoute: Parameters<Page['route']>[1] = async (route) => {
     const payload = route.request().postDataJSON();
     const requests = Array.isArray(payload) ? payload : [payload];
-    const responses = requests.map((request) => {
-      const call = request.params?.[0];
-      const data = String(call?.data ?? '').toLowerCase();
-      const to = String(call?.to ?? '').toLowerCase();
-      let result: string = '0x';
-
-      if (request.method === 'eth_call' && to === MULTICALL3_ADDRESS) {
-        result = encodeMulticallResults(data);
-      } else if (request.method === 'eth_getBalance') result = uint256(2_000_000_000_000_000_000n);
-      else if (request.method === 'eth_chainId') result = '0x38';
-      else if (request.method === 'eth_blockNumber') result = '0x1';
-      else if (request.method === 'eth_gasPrice') result = '0x3b9aca00';
-      if (request.method === 'eth_call' && data.startsWith('0x70a08231')) {
-        result =
-          to === USDT_ADDRESS || to === WBNB_ADDRESS ? uint256(10_000_000_000_000_000_000n) : uint256(0n);
-      }
-      if (request.method === 'eth_call' && data.startsWith('0x06fdde03')) {
-        result = encodeAbiParameters([{ type: 'string' }], ['Cysic Token']);
-      }
-      if (request.method === 'eth_call' && data.startsWith('0x95d89b41')) {
-        result = encodeAbiParameters([{ type: 'string' }], ['CYS']);
-      }
-      if (request.method === 'eth_call' && data.startsWith('0x313ce567')) result = uint256(18n);
-
-      return { jsonrpc: '2.0', id: request.id, result };
-    });
+    const responses = requests.map(rpcResponse);
 
     await route.fulfill({ json: Array.isArray(payload) ? responses : responses[0] });
   };

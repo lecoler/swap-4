@@ -1,11 +1,51 @@
-import { createPublicClient, fallback, http, webSocket } from 'viem';
+import { createPublicClient, fallback, http, webSocket, type Transport } from 'viem';
 import { getChain, toViemChain } from '../../config/chains';
 import { getPrimaryRpcHttpUrl } from '../../config/node';
-import { getSelectedRpcBatchEndpoint, getSelectedRpcEndpoints, type RuntimeRpcEndpoint } from './rpc-selector';
+import {
+  getSelectedRpcBatchEndpoint,
+  getSelectedRpcEndpoints,
+  reportRpcEndpointError,
+  reportRpcEndpointResponse,
+  reportRpcEndpointSuccess,
+  type RuntimeRpcEndpoint,
+} from './rpc-selector';
 
-function endpointTransport(endpoint: RuntimeRpcEndpoint) {
-  if (endpoint.kind === 'wss' && endpoint.url) return webSocket(endpoint.url);
-  return http(endpoint.url);
+function monitoredFetch(endpoint: RuntimeRpcEndpoint): typeof fetch {
+  return async (input, init) => {
+    try {
+      const response = await fetch(input, init);
+      reportRpcEndpointResponse(endpoint, response);
+      return response;
+    } catch (error) {
+      reportRpcEndpointError(endpoint, error);
+      throw error;
+    }
+  };
+}
+
+function monitorTransport(base: Transport, endpoint: RuntimeRpcEndpoint): Transport {
+  return (config) => {
+    const transport = base(config);
+    const baseRequest = transport.request;
+    const request = (async (args, options) => {
+      try {
+        const result = await baseRequest(args, options);
+        reportRpcEndpointSuccess(endpoint);
+        return result;
+      } catch (error) {
+        reportRpcEndpointError(endpoint, error);
+        throw error;
+      }
+    }) as typeof baseRequest;
+    return { ...transport, request };
+  };
+}
+
+function endpointTransport(endpoint: RuntimeRpcEndpoint): Transport {
+  if (endpoint.kind === 'wss' && endpoint.url) {
+    return monitorTransport(webSocket(endpoint.url, { retryCount: 0 }), endpoint);
+  }
+  return monitorTransport(http(endpoint.url, { fetchFn: monitoredFetch(endpoint), retryCount: 0 }), endpoint);
 }
 
 const clientCache = new Map<string, ReturnType<typeof createPublicClient>>();
@@ -28,12 +68,14 @@ export function createPublicReadBatchClient(chainId: number) {
   const chain = getChain(chainId);
   const client = createPublicClient({
     chain: toViemChain(chain),
-    transport: http(endpoint.url, {
+    transport: monitorTransport(http(endpoint.url, {
       batch: {
         batchSize: 2,
         wait: 0,
       },
-    }),
+      fetchFn: monitoredFetch(endpoint),
+      retryCount: 0,
+    }), endpoint),
   });
   batchClientCache.set(cacheKey, client);
   return client;
@@ -48,7 +90,9 @@ export function createPublicReadClient(chainId: number) {
   if (cached) return cached;
 
   const transports = endpoints.map(endpointTransport);
-  const transport = transports.length > 1 ? fallback(transports, { rank: false }) : transports[0] ?? http(getPrimaryRpcHttpUrl(chainId));
+  const transport = transports.length > 1
+    ? fallback(transports, { rank: false, retryCount: 0 })
+    : transports[0] ?? http(getPrimaryRpcHttpUrl(chainId));
 
   const client = createPublicClient({
     batch: { multicall: true },

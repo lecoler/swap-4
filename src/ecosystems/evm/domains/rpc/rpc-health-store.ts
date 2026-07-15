@@ -1,0 +1,218 @@
+import { RPC_NODE_CONFIG_REVISION, RPC_NODE_CONFIG_SCHEMA_VERSION } from '../../config/node';
+import type { RpcEndpointConfig } from './rpc-config';
+
+export type RpcFailureType = 'rate-limit' | 'timeout' | 'network' | 'unavailable';
+
+export interface RpcHealthProbeSummary {
+  endpointId: string;
+  successCount: number;
+  medianRttMs?: number;
+  jitterMs?: number;
+  latestBlockNumber?: bigint;
+  headLag?: number;
+}
+
+interface RpcEndpointHealth {
+  endpointId: string;
+  rank?: number;
+  successCount?: number;
+  medianRttMs?: number;
+  jitterMs?: number;
+  latestBlockNumber?: bigint;
+  headLag?: number;
+  consecutiveFailures: number;
+  cooldownUntil?: number;
+  lastSuccessAt?: number;
+  lastFailureAt?: number;
+  lastFailureType?: RpcFailureType;
+}
+
+interface StoredRpcEndpointHealth extends Omit<RpcEndpointHealth, 'latestBlockNumber'> {
+  latestBlockNumber?: string;
+}
+
+interface StoredRpcHealthSnapshot {
+  schemaVersion: number;
+  configRevision: number;
+  endpoints: StoredRpcEndpointHealth[];
+}
+
+const STORAGE_PREFIX = 'w.rpc-health.v1';
+const states = new Map<number, Map<string, RpcEndpointHealth>>();
+let healthRevision = 0;
+
+function storageKey(chainId: number): string {
+  return `${STORAGE_PREFIX}.${chainId}`;
+}
+
+function getSessionStorage(): Storage | undefined {
+  try {
+    return typeof sessionStorage === 'undefined' ? undefined : sessionStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+function parseStoredEndpoint(value: StoredRpcEndpointHealth): RpcEndpointHealth | undefined {
+  if (!value || typeof value.endpointId !== 'string') return undefined;
+  let latestBlockNumber: bigint | undefined;
+  if (value.latestBlockNumber !== undefined) {
+    try {
+      latestBlockNumber = BigInt(value.latestBlockNumber);
+    } catch {
+      return undefined;
+    }
+  }
+  return { ...value, latestBlockNumber };
+}
+
+function loadChainState(chainId: number): Map<string, RpcEndpointHealth> {
+  const existing = states.get(chainId);
+  if (existing) return existing;
+  const next = new Map<string, RpcEndpointHealth>();
+  const storage = getSessionStorage();
+  if (storage) {
+    try {
+      const raw = storage.getItem(storageKey(chainId));
+      const snapshot = raw ? JSON.parse(raw) as StoredRpcHealthSnapshot : undefined;
+      if (
+        snapshot?.schemaVersion === RPC_NODE_CONFIG_SCHEMA_VERSION
+        && snapshot.configRevision === RPC_NODE_CONFIG_REVISION
+        && Array.isArray(snapshot.endpoints)
+      ) {
+        for (const stored of snapshot.endpoints) {
+          const parsed = parseStoredEndpoint(stored);
+          if (parsed) next.set(parsed.endpointId, parsed);
+        }
+      } else if (raw) {
+        storage.removeItem(storageKey(chainId));
+      }
+    } catch {
+      storage.removeItem(storageKey(chainId));
+    }
+  }
+  states.set(chainId, next);
+  return next;
+}
+
+function persist(chainId: number): void {
+  const storage = getSessionStorage();
+  if (!storage) return;
+  const endpoints = [...loadChainState(chainId).values()].map((state): StoredRpcEndpointHealth => ({
+    ...state,
+    latestBlockNumber: state.latestBlockNumber?.toString(),
+  }));
+  const snapshot: StoredRpcHealthSnapshot = {
+    schemaVersion: RPC_NODE_CONFIG_SCHEMA_VERSION,
+    configRevision: RPC_NODE_CONFIG_REVISION,
+    endpoints,
+  };
+  try {
+    storage.setItem(storageKey(chainId), JSON.stringify(snapshot));
+  } catch {
+    // sessionStorage 不可写时仅保留内存状态，不影响公共 RPC 读取。
+  }
+}
+
+function mutate(chainId: number, endpointId: string, update: (state: RpcEndpointHealth) => void): RpcEndpointHealth {
+  const chainState = loadChainState(chainId);
+  const state = chainState.get(endpointId) ?? { endpointId, consecutiveFailures: 0 };
+  update(state);
+  chainState.set(endpointId, state);
+  healthRevision += 1;
+  persist(chainId);
+  return state;
+}
+
+export function applyRpcProbeSummaries(chainId: number, summaries: readonly RpcHealthProbeSummary[]): void {
+  const ranked = [...summaries].sort((a, b) => {
+    if (a.successCount !== b.successCount) return b.successCount - a.successCount;
+    if ((a.headLag ?? Number.MAX_SAFE_INTEGER) !== (b.headLag ?? Number.MAX_SAFE_INTEGER)) {
+      return (a.headLag ?? Number.MAX_SAFE_INTEGER) - (b.headLag ?? Number.MAX_SAFE_INTEGER);
+    }
+    if ((a.medianRttMs ?? Number.POSITIVE_INFINITY) !== (b.medianRttMs ?? Number.POSITIVE_INFINITY)) {
+      return (a.medianRttMs ?? Number.POSITIVE_INFINITY) - (b.medianRttMs ?? Number.POSITIVE_INFINITY);
+    }
+    return (a.jitterMs ?? Number.POSITIVE_INFINITY) - (b.jitterMs ?? Number.POSITIVE_INFINITY);
+  });
+  const rankById = new Map(ranked.map((summary, index) => [summary.endpointId, index]));
+  for (const summary of summaries) {
+    mutate(chainId, summary.endpointId, (state) => {
+      state.rank = rankById.get(summary.endpointId);
+      state.successCount = summary.successCount;
+      state.medianRttMs = summary.medianRttMs;
+      state.jitterMs = summary.jitterMs;
+      state.latestBlockNumber = summary.latestBlockNumber;
+      state.headLag = summary.headLag;
+      if (summary.successCount > 0) {
+        state.lastSuccessAt = Date.now();
+        state.consecutiveFailures = 0;
+        state.cooldownUntil = undefined;
+        state.lastFailureType = undefined;
+      }
+    });
+  }
+}
+
+export function markRpcEndpointSuccess(chainId: number, endpointId: string): void {
+  mutate(chainId, endpointId, (state) => {
+    state.lastSuccessAt = Date.now();
+    state.consecutiveFailures = 0;
+    state.cooldownUntil = undefined;
+    state.lastFailureType = undefined;
+  });
+}
+
+export function markRpcEndpointFailure(input: {
+  chainId: number;
+  endpointId: string;
+  type: RpcFailureType;
+  retryAfterMs?: number;
+}): number | undefined {
+  const timestamp = Date.now();
+  const state = mutate(input.chainId, input.endpointId, (current) => {
+    current.consecutiveFailures += 1;
+    current.lastFailureAt = timestamp;
+    current.lastFailureType = input.type;
+    if (input.type === 'rate-limit') {
+      const fallbackCooldown = Math.min(60_000, 15_000 * (2 ** Math.min(2, current.consecutiveFailures - 1)));
+      current.cooldownUntil = timestamp + Math.max(1_000, input.retryAfterMs ?? fallbackCooldown);
+    } else if (input.type === 'unavailable' || current.consecutiveFailures >= 2) {
+      current.cooldownUntil = timestamp + 15_000;
+    }
+  });
+  return state.cooldownUntil;
+}
+
+export function orderRpcEndpoints<T extends RpcEndpointConfig>(endpoints: readonly T[]): T[] {
+  if (!endpoints.length) return [];
+  const chainId = endpoints[0]?.chainId;
+  if (chainId === undefined) return [...endpoints];
+  const chainState = loadChainState(chainId);
+  const now = Date.now();
+  return endpoints
+    .map((endpoint, configuredIndex) => ({ endpoint, configuredIndex, state: chainState.get(endpoint.id) }))
+    .sort((a, b) => {
+      const aCooling = (a.state?.cooldownUntil ?? 0) > now;
+      const bCooling = (b.state?.cooldownUntil ?? 0) > now;
+      if (aCooling !== bCooling) return aCooling ? 1 : -1;
+      if ((a.state?.rank ?? Number.MAX_SAFE_INTEGER) !== (b.state?.rank ?? Number.MAX_SAFE_INTEGER)) {
+        return (a.state?.rank ?? Number.MAX_SAFE_INTEGER) - (b.state?.rank ?? Number.MAX_SAFE_INTEGER);
+      }
+      return a.configuredIndex - b.configuredIndex;
+    })
+    .map(({ endpoint }) => endpoint);
+}
+
+export function isRpcEndpointCoolingDown(chainId: number, endpointId: string): boolean {
+  return (loadChainState(chainId).get(endpointId)?.cooldownUntil ?? 0) > Date.now();
+}
+
+export function getRpcHealthRevision(): number {
+  return healthRevision;
+}
+
+export function clearRpcHealthForTests(): void {
+  states.clear();
+  healthRevision = 0;
+}

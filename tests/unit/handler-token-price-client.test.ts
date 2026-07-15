@@ -5,7 +5,7 @@ import { handlerPriceAbi } from '../../src/ecosystems/evm/domains/handler/handle
 import { HandlerTokenPriceClient } from '../../src/ecosystems/evm/domains/handler/handler-token-price-client';
 import { clearHandlerPriceState } from '../../src/ecosystems/evm/domains/handler/handler-prices';
 import { clearPublicReadClientCacheForTests } from '../../src/ecosystems/evm/domains/rpc/public-read-client';
-import { clearRpcSelectionForTests, startRpcSelection } from '../../src/ecosystems/evm/domains/rpc/rpc-selector';
+import { clearRpcSelectionForTests, setSelectedRpcEndpointsForTests } from '../../src/ecosystems/evm/domains/rpc/rpc-selector';
 import { getCommonTokens } from '../../src/ecosystems/evm/domains/tokens/common-tokens';
 
 const token = getCommonTokens(56).find((candidate) => candidate.symbol === 'USDT');
@@ -41,8 +41,15 @@ describe('HandlerTokenPriceClient', () => {
       return new Response(JSON.stringify(Array.isArray(payload) ? responses : responses[0]), { status: 200 });
     });
     vi.stubGlobal('fetch', fetchMock);
-    await startRpcSelection({ chainId: 56 });
-    fetchMock.mockClear();
+    setSelectedRpcEndpointsForTests(56, [{
+      id: 'handler-price-test',
+      chainId: 56,
+      kind: 'http',
+      source: 'configured',
+      label: 'Handler price test',
+      url: 'https://handler-price.test',
+      batchSupported: false,
+    }]);
 
     const prices = await new HandlerTokenPriceClient().getTokenPrices(56, [token], {
       [token.address]: 'routefi',

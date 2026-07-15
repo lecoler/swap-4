@@ -17,6 +17,7 @@ import type {
 interface MockRouteFiOptions {
   previewDelayMs?: number;
   finalDelayMs?: number;
+  onRpcPayload?: (requests: readonly JsonRpcRequest[], isBatch: boolean) => void;
 }
 
 interface JsonRpcRequest {
@@ -317,48 +318,20 @@ async function handleRpcRequest(request: JsonRpcRequest, options: MockRouteFiOpt
 }
 
 export async function mockRouteFi(page: Page, options: MockRouteFiOptions = {}) {
-  // Playwright route mocks only intercept HTTP(S). Keep the browser capability
-  // present while making the runtime WSS probe fail fast, so tests select one of
-  // the fully mocked HTTP BSC endpoints.
-  await page.addInitScript(() => {
-    class MockUnavailableWebSocket {
-      static readonly CONNECTING = 0;
-      static readonly OPEN = 1;
-      static readonly CLOSING = 2;
-      static readonly CLOSED = 3;
-
-      readonly CONNECTING = 0;
-      readonly OPEN = 1;
-      readonly CLOSING = 2;
-      readonly CLOSED = 3;
-      readyState = MockUnavailableWebSocket.CONNECTING;
-      onopen: ((event: Event) => void) | null = null;
-      onmessage: ((event: MessageEvent) => void) | null = null;
-      onerror: ((event: Event) => void) | null = null;
-      onclose: ((event: CloseEvent) => void) | null = null;
-
-      constructor() {
-        window.setTimeout(() => this.onerror?.(new Event('error')), 0);
-      }
-
-      send(): void {}
-
-      close(code = 1000, reason = ''): void {
-        if (this.readyState === MockUnavailableWebSocket.CLOSED) return;
-        this.readyState = MockUnavailableWebSocket.CLOSED;
-        window.setTimeout(() => this.onclose?.(new CloseEvent('close', {
-          code,
-          reason,
-          wasClean: false,
-        })), 0);
-      }
-    }
-
-    Object.defineProperty(window, 'WebSocket', { value: MockUnavailableWebSocket, configurable: true });
+  await page.routeWebSocket('wss://bsc-mainnet.nodereal.io/**', (socket) => {
+    socket.onMessage(async (message) => {
+      const payload = JSON.parse(String(message)) as JsonRpcRequest | JsonRpcRequest[];
+      const requests = Array.isArray(payload) ? payload : [payload];
+      options.onRpcPayload?.(requests, Array.isArray(payload));
+      const responses = [];
+      for (const request of requests) responses.push(await handleRpcRequest(request, options));
+      socket.send(JSON.stringify(Array.isArray(payload) ? responses : responses[0]));
+    });
   });
   const handleRoute: Parameters<Page['route']>[1] = async (route) => {
     const payload = route.request().postDataJSON() as JsonRpcRequest | JsonRpcRequest[];
     const requests = Array.isArray(payload) ? payload : [payload];
+    options.onRpcPayload?.(requests, Array.isArray(payload));
     const responses = [];
     for (const request of requests) {
       responses.push(await handleRpcRequest(request, options));

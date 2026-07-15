@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "chains": {
+    "1": {
+      "probeIntervalMs": 12000,
+      "nodeReal": [],
+      "httpNodes": [
+        {
+          "id": "ethereum-http-1",
+          "url": "https://ethereum.publicnode.com",
+          "verifiedChainId": 1,
+          "batchSupported": true
+        }
+      ]
+    },
+    "56": {
+      "probeIntervalMs": 450,
+      "nodeReal": [
+        {
+          "id": "bsc-nodereal-1",
+          "key": "672121fe482c44bcaa2274d5e635fe48",
+          "transports": ["wss"],
+          "verifiedChainId": 56
+        }
+      ],
+      "httpNodes": []
+    },
+    "8453": {
+      "probeIntervalMs": 2000,
+      "nodeReal": [],
+      "httpNodes": [
+        {
+          "id": "base-http-1",
+          "url": "https://mainnet.base.org",
+          "verifiedChainId": 8453,
+          "batchSupported": true
+        }
+      ]
+    },
+    "196": {
+      "probeIntervalMs": 2000,
+      "nodeReal": [],
+      "httpNodes": [
+        {
+          "id": "xlayer-http-1",
+          "url": "https://rpc.xlayer.tech",
+          "verifiedChainId": 196,
+          "batchSupported": true
+        }
+      ]
+    }
+  }
+}

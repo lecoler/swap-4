@@ -57,7 +57,7 @@
 - `dialog-extras.css` 只由异步 UI 入口加载；Liquidity 页面及 CSS 不进入 Swap 首屏。
 - 非英文语言包按 app/evm/solana/liquidity 模块动态加载；英文不维护语言包。
 - RouteFi final quote、提交、Handler tax、selection orchestrator、swap refresh、quote registry、内盘 ABI/交易构造和 native-wrap final quote 按真实调用路径动态加载。
-- 无已保存钱包冷启动不做 gas 读取或 EVM/Solana 业务请求；RPC 节点测速按缓存恢复状态立即或 delayed idle 启动。
+- 无已保存钱包冷启动不做 gas 读取或 EVM/Solana 业务请求；RPC 节点测速按缓存恢复状态立即或 delayed idle 启动。每个 endpoint 只做4次按链级间隔排期的单项 `eth_blockNumber`，不得发送运行时 `eth_chainId` 或能力探测 Batch。
 
 ## 首屏测量
 
@@ -77,6 +77,8 @@ pnpm run measure:first-screen
 - forbidden local resource 和页面横向溢出。
 
 最近一次浏览器首屏数据为 2026-07-12：desktop FCP 132ms、mobile FCP 76ms，两个 profile 的 500ms/3s BSC RPC 均为 0、无横向溢出。该结果未在本次文档整理中重测，后续 UI/runtime 变更后应覆盖为最新一次数据。
+
+2026-07-15 RPC 健康改造后的生产构建为 883 modules：index 7.94KB gzip、App 5.85KB、EvmShell 6.95KB、独立 rpc-selector 3.49KB、SwapPage 21.26KB。相对上一基线 EvmShell 增加约 0.14KB gzip，RPC 健康逻辑仍位于进入 EVM 后的异步边界，不进入 index/App 首屏核心 chunk。
 
 ## 回归门禁
 

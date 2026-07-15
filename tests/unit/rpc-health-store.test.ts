@@ -1,0 +1,76 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  applyRpcProbeSummaries,
+  clearRpcHealthForTests,
+  markRpcEndpointFailure,
+  markRpcEndpointSuccess,
+  orderRpcEndpoints,
+} from '../../src/ecosystems/evm/domains/rpc/rpc-health-store';
+import { reportRpcEndpointError } from '../../src/ecosystems/evm/domains/rpc/rpc-selector';
+import type { RpcEndpointConfig } from '../../src/ecosystems/evm/domains/rpc/rpc-config';
+
+const endpoints: RpcEndpointConfig[] = [
+  { id: 'a', chainId: 56, kind: 'http', source: 'configured', label: 'A', url: 'https://secret-a.test' },
+  { id: 'b', chainId: 56, kind: 'http', source: 'configured', label: 'B', url: 'https://secret-b.test' },
+];
+
+describe('rpc health store', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    clearRpcHealthForTests();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-15T00:00:00Z'));
+  });
+
+  afterEach(() => {
+    clearRpcHealthForTests();
+    sessionStorage.clear();
+    vi.useRealTimers();
+  });
+
+  it('orders by probe rank and persists no endpoint URL', () => {
+    applyRpcProbeSummaries(56, [
+      { endpointId: 'a', successCount: 3, medianRttMs: 50, jitterMs: 10, latestBlockNumber: 100n, headLag: 0 },
+      { endpointId: 'b', successCount: 4, medianRttMs: 100, jitterMs: 20, latestBlockNumber: 100n, headLag: 0 },
+    ]);
+
+    expect(orderRpcEndpoints(endpoints).map((endpoint) => endpoint.id)).toEqual(['b', 'a']);
+    const stored = sessionStorage.getItem('w.rpc-health.v1.56');
+    expect(stored).toContain('"endpointId":"a"');
+    expect(stored).not.toContain('secret-a');
+    expect(stored).not.toContain('https://');
+  });
+
+  it('moves a rate-limited endpoint behind healthy fallbacks and restores it after success', () => {
+    applyRpcProbeSummaries(56, [
+      { endpointId: 'a', successCount: 4, medianRttMs: 20, headLag: 0 },
+      { endpointId: 'b', successCount: 4, medianRttMs: 40, headLag: 0 },
+    ]);
+    markRpcEndpointFailure({ chainId: 56, endpointId: 'a', type: 'rate-limit', retryAfterMs: 30_000 });
+    expect(orderRpcEndpoints(endpoints).map((endpoint) => endpoint.id)).toEqual(['b', 'a']);
+
+    markRpcEndpointSuccess(56, 'a');
+    expect(orderRpcEndpoints(endpoints).map((endpoint) => endpoint.id)).toEqual(['a', 'b']);
+  });
+
+  it('requires two transient failures before cooling a node', () => {
+    applyRpcProbeSummaries(56, [
+      { endpointId: 'a', successCount: 4, medianRttMs: 20, headLag: 0 },
+      { endpointId: 'b', successCount: 4, medianRttMs: 40, headLag: 0 },
+    ]);
+    markRpcEndpointFailure({ chainId: 56, endpointId: 'a', type: 'timeout' });
+    expect(orderRpcEndpoints(endpoints).map((endpoint) => endpoint.id)).toEqual(['a', 'b']);
+    markRpcEndpointFailure({ chainId: 56, endpointId: 'a', type: 'timeout' });
+    expect(orderRpcEndpoints(endpoints).map((endpoint) => endpoint.id)).toEqual(['b', 'a']);
+  });
+
+  it('does not penalize a node for a JSON-RPC business error', () => {
+    applyRpcProbeSummaries(56, [
+      { endpointId: 'a', successCount: 4, medianRttMs: 20, headLag: 0 },
+      { endpointId: 'b', successCount: 4, medianRttMs: 40, headLag: 0 },
+    ]);
+    reportRpcEndpointError(endpoints[0]!, Object.assign(new Error('execution reverted'), { name: 'RpcRequestError' }));
+    reportRpcEndpointError(endpoints[0]!, Object.assign(new Error('execution reverted'), { name: 'RpcRequestError' }));
+    expect(orderRpcEndpoints(endpoints).map((endpoint) => endpoint.id)).toEqual(['a', 'b']);
+  });
+});

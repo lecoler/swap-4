@@ -5,7 +5,7 @@ import {
   createPublicReadClient,
 } from '../../src/ecosystems/evm/domains/rpc/public-read-client';
 import { readDirectCall } from '../../src/ecosystems/evm/domains/rpc/read-multicall';
-import { clearRpcSelectionForTests, startRpcSelection } from '../../src/ecosystems/evm/domains/rpc/rpc-selector';
+import { clearRpcSelectionForTests, markSelectedRpcBatchUnsupported } from '../../src/ecosystems/evm/domains/rpc/rpc-selector';
 
 describe('public read client', () => {
   beforeEach(() => {
@@ -36,10 +36,7 @@ describe('public read client', () => {
       }))), { status: 200 });
     });
     vi.stubGlobal('fetch', fetchMock);
-    await startRpcSelection({ chainId: 56 });
-    fetchMock.mockClear();
-
-    const client = createPublicReadBatchClient(56);
+    const client = createPublicReadBatchClient(1);
     expect(client).toBeDefined();
     await Promise.all([
       client!.call({ to: '0x1111111111111111111111111111111111111111', data: '0x1234' }),
@@ -53,17 +50,9 @@ describe('public read client', () => {
   });
 
   it('does not create a batch client for an HTTP endpoint without JSON-RPC batch support', async () => {
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({
-        id: null,
-        error: { code: -32600, message: 'batch requests are not supported' },
-      }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 1, result: '0x38' }), { status: 200 }));
-    vi.stubGlobal('fetch', fetchMock);
-
-    await startRpcSelection({ chainId: 56 });
-
-    expect(createPublicReadBatchClient(56)).toBeUndefined();
+    expect(createPublicReadBatchClient(1)).toBeDefined();
+    markSelectedRpcBatchUnsupported(1);
+    expect(createPublicReadBatchClient(1)).toBeUndefined();
   });
 
   it('keeps a single direct read targeted at the requested contract', async () => {
@@ -78,11 +67,8 @@ describe('public read client', () => {
       return new Response(JSON.stringify(Array.isArray(payload) ? responses : responses[0]), { status: 200 });
     });
     vi.stubGlobal('fetch', fetchMock);
-    await startRpcSelection({ chainId: 56 });
-    fetchMock.mockClear();
-
     await expect(readDirectCall({
-      chainId: 56,
+      chainId: 1,
       call: {
         target: '0x1111111111111111111111111111111111111111',
         allowFailure: false,
