@@ -21,7 +21,7 @@
 ## RPC Boundary
 
 - `rpc-selection` 日志中没有 injected endpoint。
-- 普通 balance / allowance / quote / aggregate3 走内置 RPC。
+- RouteFi quote 与 Handler 当前价各自以 direct `eth_call`、`batch:false` 走内置 RPC；其他 balance / allowance / 多项 aggregate3 读取也走内置 RPC。
 - `eth_gasPrice` 走 Binance provider。
 
 ## Swap

@@ -64,7 +64,7 @@
 | 空闲调度 | `src/shared/scheduler/idle-timing.ts` | 不散落 requestIdleCallback fallback |
 | 普通链上读取 | `read-multicall.ts`、`aggregate-read-plan.ts` | 单 item 直接 `eth_call` 并设置 viem `batch: false`，多 item 才使用 Multicall3；不为同类读取自建队列 |
 | 带 value 测税 | `value-multicall.ts` | 普通读取不要进入 aggregate3Value |
-| Public RPC | `config/rpc-nodes.json`、`config/rpc-nodes.internal.local.json`、`pnpm rpc:add`、`startRpcSelection()`、`rpc-health-store.ts`、`createPublicReadClient()` | 内部节点只由 Vite dev 注入且不得进入生产产物；Chain ID/Batch 只在开发期验证；用户端只做4次 blockNumber 测速；钱包 provider 不参与公共读取，业务模块不自建节点配置/测速/会话缓存 |
+| Public RPC | `src/ecosystems/evm/config/rpc-nodes.json`、`src/ecosystems/evm/config/rpc-nodes.internal.local.json`、`pnpm rpc:add`、`startRpcSelection()`、`rpc-health-store.ts`、`createPublicReadClient()` | 内部节点只由 Vite dev 注入且不得进入生产产物；Chain ID/Batch 只在开发期验证；用户端只做4次 blockNumber 测速；钱包 provider 不参与公共读取，业务模块不自建节点配置/测速/会话缓存 |
 | 国际化 | `src/shared/i18n/**` | 不硬编码默认中文；非英文语言包只能动态加载 |
 | 静态数据 | `src/shared/static-data/**` | 不绕过 URL、字节、UTF-8、schema、SHA-256 和缓存校验 |
 | 金额 | `src/shared/amount.ts` | 不手写 decimal/BigInt 转换 |
@@ -102,7 +102,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 - quote 失败必须清空可执行 quote/finalQuote 并禁用提交，不能用旧报价或伪造报价兜底。
 - `approveReady`、`approvalPending`、`readyToSwap` 继续刷新；只有 final 构造或发送交易阶段暂停。
 - 当前 Handler 测税按 route family 分级：纯 V2/V3 使用固定买入 Route 的严格反向逐腿配对，Infinity/V4 使用 Handler 原始 independent-route；结果按 route/context、账户和配置进入有界 fresh/stale 内存缓存。自动滑点优先 Handler fresh 实测，缺失时使用 GoPlus/Honeypot 归一化后的方向平均值，最后回退手动滑点。
-- 当前测税 unavailable 时自动滑点只暂停运行态，不改写自动偏好和手动滑点缓存；计划完成后按 `project-rules.md` 的进行中规则优先使用第三方税率候补。
+- 当前测税 unavailable 时自动滑点只暂停运行态，不改写自动偏好和手动滑点缓存；Handler 当前方向无有效 fresh 税率时，直接使用 GoPlus/Honeypot 的有效方向平均值候补，两者都不可用才临时回退手动滑点。
 - `normalizeEvmTxHash()` 统一钱包返回的 hash 形态；带 calldata 的交易不得保留误传的 21000 gas limit。
 
 ## EVM 流动性入口

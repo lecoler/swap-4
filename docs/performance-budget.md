@@ -6,7 +6,7 @@
 
 ## 当前构建基线
 
-2026-07-15 执行 `pnpm run build`，TypeScript 与 Vite 构建通过，Vite 7.3.6 共转换 881 个模块。
+2026-07-15 执行 `pnpm run build`，TypeScript 与 Vite 构建通过，Vite 7.3.6 共转换 884 个模块。
 
 ### 首屏与生态入口
 
@@ -14,20 +14,21 @@
 | --- | ---: | --- |
 | `index-*.js` | 7.94KB | 入口，保持轻量 |
 | `App-*.js` | 5.85KB | App 壳，不包含生态业务 runtime |
-| `index-*.css` | 11.70KB | 低于 30KB 初始 CSS 预算 |
+| `index-*.css` | 11.79KB | 低于 30KB 初始 CSS 预算 |
 | `dialog-extras-*.css` | 5.60KB | 异步加载，低于 8KB 建议值 |
-| `EvmShell-*.js` | 6.81KB | 进入 EVM 后加载并立即预取当前 Swap 路由 |
+| `EvmShell-*.js` | 7.02KB | 进入 EVM 后加载并立即预取当前 Swap 路由 |
+| `rpc-selector-*.js` | 3.49KB | 进入 EVM 后按 idle 条件加载，不进入 App 首屏 |
 | `SolanaShellEntry-*.js` | 8.90KB | 进入 Solana 后加载 |
 | `evm-viem-*.js` | 70.56KB | 不进入无钱包首屏，低于 90KB 建议值 |
-| `SolanaShell-*.js` | 72.53KB | 低于 75KB 建议值、85KB 硬门禁 |
+| `SolanaShell-*.js` | 72.54KB | 低于 75KB 建议值、85KB 硬门禁 |
 
 ### 主要异步业务页
 
 | 资源 | gzip | 预算/结论 |
 | --- | ---: | --- |
 | `TransactionRecordsPage-*.js` | 3.28KB | 通过 15KB 页面预算 |
-| `LiquidityPage-*.js` | 14.89KB | 接近但仍通过 15KB 页面预算 |
-| `SwapPage-*.js` | 21.26KB | EVM 二级核心业务页，独立跟踪，不计入 App 首屏；新增测税缓存/候补后仍需继续减重 |
+| `LiquidityPage-*.js` | 14.88KB | 接近但仍通过 15KB 页面预算 |
+| `SwapPage-*.js` | 21.30KB | EVM 二级核心业务页，独立跟踪，不计入 App 首屏；超过普通页面建议值，继续独立跟踪 |
 | `TokenRankingPanel-*.js` | 2.04KB | 已从 Swap 核心交互 chunk 拆出，visible + idle 后加载 |
 | `ThemeModeControl-*.js` | 4.07KB | Header/设置共享主题 view chunk |
 
@@ -76,9 +77,7 @@ pnpm run measure:first-screen
 - 是否下载 `EvmShell`、`evm-viem`、`evm-runtime`、`SolanaShellEntry`、`SolanaShell`；
 - forbidden local resource 和页面横向溢出。
 
-最近一次浏览器首屏数据为 2026-07-12：desktop FCP 132ms、mobile FCP 76ms，两个 profile 的 500ms/3s BSC RPC 均为 0、无横向溢出。该结果未在本次文档整理中重测，后续 UI/runtime 变更后应覆盖为最新一次数据。
-
-2026-07-15 RPC 健康与内部节点隔离改造后的生产构建为 884 modules：index 7.94KB gzip、App 5.85KB、EvmShell 7.03KB、独立 rpc-selector 3.49KB、SwapPage 21.27KB。内部配置注入模块在生产构建固定为空，相关合并逻辑仍位于进入 EVM 后的异步边界，不进入 index/App 首屏核心 chunk。
+浏览器测量结果只保存在 `.tmp/first-screen-load-latest.json`，文档不保留会随机器、浏览器和本地服务状态变化的旧 FCP/耗时快照。涉及 UI/runtime 加载边界的改动应重新运行测量并以本地产物判定。
 
 ## 回归门禁
 
@@ -95,28 +94,3 @@ pnpm run measure:first-screen
 3. 清理重复 CSS、未使用资源和宽 ABI/barrel export。
 4. `LiquidityPage` 超过 15KB 时优先拆管理子流程或协议面板；`SolanaShell` 超过 75KB 时优先二级懒加载风险、K 线、钱包详情、历史、路线和设置。
 5. 只有在资源仍接近硬上限时再调整 manualChunks，避免为数字好看制造额外网络请求。
-
-## 2026-07-15 查询链路结论
-
-RouteFi 周期刷新原先把 `routefi.quote` 和 `handler.price` 分别包成 single-item `aggregate3`，再由 HTTP transport 发送 JSON-RPC Batch。BSC 只读抽样中，direct JSON-RPC Batch 在四轮中约为 `413–499ms`；single-item aggregate3 Batch 热态约为 `371–1063ms`，并使 quote/price 返回十六进制长度分别从 `2050/258` 增至 `2434/642`。节点冷态有约 5 秒离群值，说明 RPC 节点自身仍是主要抖动来源，不能只归因于前端包装。应用层改成单 item direct plan 后，viem 公共客户端的 `batch.multicall` 仍会在底层重新包装，因此 direct 分支和 Handler price 适配器还必须逐调用显式传入 `batch: false`。
-
-当前实现采用以下分层：
-
-1. 单 item plan 直接 `eth_call` 目标合约并显式设置 viem `batch: false`，移除无收益的 Multicall3 ABI 编解码和额外 EVM 调用层。
-2. `routefi.quote` 与 `handler.price` 使用两个独立调度任务和两个独立 HTTP `eth_call`，两者都设置 `batch: false`，不再由 viem Multicall 或 transport 合并。两者可以并发发出、先返回者先更新 UI，慢现价不阻塞 quote。
-3. 同一 plan 有多个独立普通读取时继续使用 Multicall3；有依赖的 tax route 准备批次继续按 buy quote → hash → reverse quote 顺序执行。
-4. 有有效输入金额时 quote 与现价都保持 1500ms 周期并启用 in-flight 防重入；金额编辑只在 200ms debounce 后立即刷新 quote，不重置现价计时。无有效金额时两类请求都不启动，价格失败继续保留缓存值且不阻断 quote。
-
-2026-07-15 对 representative RouteFi `quoteBestExactInput` direct `eth_call` 做了重叠请求抽样：第二请求延后 250ms 时 12 轮全部重叠，后发请求有 5 轮先完成，但并发期间两条请求都出现 `2.2–5.1s` 长尾，不能据此启用高频竞速；第二请求延后 1500ms 时共 30 轮只有 1 轮真实重叠，该轮先发请求仍早约 905ms 完成，其余 29 轮首请求均在 1500ms 内结束。当前继续保留 in-flight 防重入和完成后重新排期，不为追求固定频率发送重复 quote；更换专用 RPC 后应在同样口径下重新抽样，再决定是否引入受控竞速。
-
-后续应以 p50/p95 而不是单次耗时验收，并分别记录 RPC endpoint、direct/aggregate、calldata/return bytes、服务端错误和 quote/price 子任务耗时。
-
-## 2026-07-15 首屏与 Swap 已落地优化
-
-- `EvmShell` 模块确认当前为 Swap 路由后立即启动并复用 Swap 页面动态 import promise，消除等待 `useLazyComponent` effect 才下载页面的二段瀑布；App/生态边界没有改变。
-- `TokenRankingPanel` 已从 `SwapPage` 核心 chunk 拆出，榜单数据改为 `rankingVisible` + delayed idle 后加载；关闭榜单时不启动组件和数据请求。
-- Banner 作为稳定 memo 子树，周期 quote/price 更新不会因父组件每次更新而无条件重渲染 Banner。
-- selection seed quote 与 tax buy route 准备拆为前后两个阶段；seed quote 先进入页面，tax route/hash/reverse quote 的失败或等待不阻塞主报价。兼容的 base -> token seed route 会被复用，金额不同时只按固定测税样本重新 quote 同一路线；纯 V2/V3 的 token -> base seed route 也会复用为 sell route，并反转、链上 hash 后按固定样本补齐 buy quote。
-- 生产构建新增独立 `TokenRankingPanel` 2.04KB gzip；`SwapPage` 因同时增加路径缓存、risk tax 归一化和复用编排，当前为 21.26KB gzip，尚未达到 15KB 长期目标，后续应优先拆分风险/测税状态派生与静态页面编排，而不是把它们回流到 App 首屏。
-
-继续验收时以真实移动端 DApp Browser 的 EVM -> Swap 可见、输入到 confirmed quote p50/p95、长任务、RPC 调用数和内存为准；桌面 preview 数据不能替代钱包内核验收。

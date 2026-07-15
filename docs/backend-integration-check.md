@@ -37,7 +37,7 @@
 | `SwapExecutor` | `0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564` | 用户钱包提交 swap |
 | `Handler` | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` | 已通过部署门禁的 BSC 修复版双入口 Handler |
 
-前端不要硬编码或暴露 Registry、Adapter、QuoteModule、owner、keeper 或私钥。读取型 RPC 的普通 HTTP/WSS URL 节点和 NodeReal key 统一在 `src/ecosystems/evm/config/node.ts` 按 `chainId` 管理；每个 NodeReal key 单独声明支持的 `http` / `wss` transport，其中 `http` 表示 HTTPS JSON-RPC endpoint，钱包交易仍走用户钱包 provider。
+前端不要硬编码或暴露 Registry、Adapter、QuoteModule、owner、keeper 或私钥。生产 RPC 事实源是 `src/ecosystems/evm/config/rpc-nodes.json`，内部开发节点只写入 gitignored 的 `rpc-nodes.internal.local.json`；两者均通过 `pnpm rpc:add` / `rpc:verify` 管理，钱包交易仍走用户钱包 provider。
 
 RouteFi V1 Pure Onchain 升级已同步重新部署 `contracts/Handler.sol`，并已将新 Handler 地址更新到 `src/ecosystems/evm/domains/handler/handler-config.ts`。
 
@@ -46,7 +46,7 @@ RouteFi V1 Pure Onchain 升级已同步重新部署 `contracts/Handler.sol`，�
 | 接口 | 状态 | 旧用途 | 后续处理 |
 | --- | --- | --- | --- |
 | `POST /v1/client-session` | Deprecated | 创建客户端会话 | 普通兑换不再需要 |
-| `GET /v1/tokens?chainId=...` | Removed | 获取远程代币列表 | 前端不再接入该接口或旧缓存；当前使用本地常用 token、用户自定义 token 和按需链上 metadata |
+| `GET /v1/tokens?chainId=...` | Removed | 获取旧远程代币列表 | 前端不再接入该接口或旧缓存；当前使用 Manifest 静态 token list、本地常用 token、用户自定义 token 和按需链上 metadata |
 | `POST /v1/quote` | Deprecated | 旧询价入口 | 禁止新代码使用 |
 | `POST /v1/swap-preview` | Deprecated | 旧 preview quote | 迁移到 `QuoteEngine` static call |
 | `POST /v1/signed-quote` | Deprecated | 旧签名 quote | 禁止新代码使用 |
@@ -60,8 +60,8 @@ RouteFi V1 Pure Onchain 升级已同步重新部署 `contracts/Handler.sol`，�
 
 | 服务 | Base URL | 用途 |
 | --- | --- | --- |
-| GoPlus | `https://api.gopluslabs.io/api/v1` | 代币风险检测 |
-| Honeypot | `https://api.honeypot.is/v2` | EVM `IsHoneypot` 代币风险检测；非常用 ERC20 风险 cache miss 时请求，失败只影响该检测方展示 |
+| GoPlus | `https://api.gopluslabs.io/api/v1` | EVM 代币风险检测；有效方向税率可作为 Handler 缺失时的自动滑点候补 |
+| Honeypot | `https://api.honeypot.is/v2` | EVM `IsHoneypot` 风险检测；有效 simulation 方向税率可作为 Handler 缺失时的自动滑点候补 |
 | Jupiter Price v3 | `https://lite-api.jup.ag/price/v3` | Solana Swap 上下币 USD 估值；输入有效金额后按当前 mint 批量请求，失败只隐藏 USD 估值，不影响 muskcloud/Jupiter quote 与交易提交 |
 | Jupiter Ultra Shield | `https://lite-api.jup.ag/ultra/v1` | Solana JupShield 风险警告检测；仅用于 Solana 非常用代币风险弹层 |
 | GeckoTerminal | `https://api.geckoterminal.com/api/v2` | K 线池子发现和 OHLCV；仅在 K 线弹层打开后按当前选择的两个 token 地址请求 |
@@ -74,10 +74,10 @@ RouteFi V1 Pure Onchain 升级已同步重新部署 `contracts/Handler.sol`，�
 - `BNB <-> WBNB` direct pair 继续由前端 `native-wrap` 流程调用 WBNB `deposit()` / `withdraw(uint256)`，不走 `SwapExecutor`，不需要 ERC20 approve；RouteFi 返回的 `protocolType=5=NATIVE_BRIDGE` 仅作为兼容展示和调试能力处理。
 - `BNB / WBNB / ETH / USDT / USDC / USD1 / FIST` 是当前 RouteFi common/base token；BSC ETH 为已验证的 Binance-Peg Ethereum Token `0x2170Ed0880ac9A755fd29B2688956BD959F933F8`。前端必须直接复用 `common-tokens.ts` 作为唯一来源。用户选币导致两侧均为非常用代币时，保留新选代币并把另一侧改为 BNB；`TOKEN_TO_TOKEN_NOT_ALLOWED` 只保留为异常状态的防御性校验。
 - 新开盘池子只做 quote 轮询，不由前端注册池；后台注册逻辑不属于本项目前端+Handler 范围。
-- FourMeme / Flap 内盘报价和交易仍由前端直连各自合约，不回退旧 RouteFi Java API。
+- FourMeme / OpenFour / Flap 内盘报价和交易仍由前端直连各自合约，不回退旧 RouteFi Java API。
 - FourMeme / OpenFour / Flap 池子类型判断统一使用 Handler `detectTokenPoolTypes`；前端不再读取或缓存 token `owner()`，Handler 确认后才读取 `_tokenInfos`、OpenFour `tokens()` / `tokenPhase()` 或 Flap `getTokenV7` 做募集币校正。
-- Swap 当前 USD 现价统一使用 Handler `getTokenPrices` 的 `eth_call` 批量结果；该方法不是 `view`，但已通过 BSC 样本验证可作为普通 Multicall3 `aggregate3` item 由 `queueReadMulticall` 包装，调用方仍不得发送真实交易。
-- Handler `simulateTokenTaxes` 只允许前端用 `eth_call/staticCall` 调用；当前前端传 `msg.value=0`，使用 Handler 合约预充值余额中的固定 `0.001 BNB` 样本额，避免依赖用户钱包 BNB 余额；结果只作为交易详情参考，不参与滑点保护、按钮阻断或交易 calldata。
+- Swap 周期 USD 现价统一使用 Handler `getTokenPrices` 的 direct `eth_call`，逐调用设置 viem `batch:false`，并与 RouteFi quote 使用独立 1500ms 调度；该方法不是 `view`，调用方仍不得发送真实交易。其他多项普通读取才继续使用 Multicall3。
+- Handler `simulateTokenTaxes` 只允许前端用 `eth_call/staticCall` 调用；当前前端传 `msg.value=0`，使用 Handler 合约预充值余额中的固定 `0.001 BNB` 样本额，不依赖用户钱包 BNB 余额。fresh Handler 当前方向税率优先参与自动滑点；无有效 Handler 税率时使用 GoPlus/Honeypot 方向税率平均候补，两者都不可用才临时回退手动滑点。测税不改写交易 route 或 calldata，也不与第三方做一致性验证。
 - GoPlus、Honeypot、Jupiter Price v3、Jupiter Ultra Shield、Handler 当前价、Handler 测税、GeckoTerminal K 线接口与 RouteFi Onchain / Solana muskcloud 询价解耦，失败时不阻塞普通询价；K 线不使用 RouteFi route/pool 或 MuskSwap 后端数据。
 - 普通 Swap 最优报价完全交由 RouteFi / Handler 合约能力处理，前端不做多源最优报价竞价。
 

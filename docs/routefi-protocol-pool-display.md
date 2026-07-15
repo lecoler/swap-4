@@ -131,6 +131,6 @@ bool zeroForOne
 
 - 两跳路线应显示两段 `legs`，不要把多个池子合并成一个。
 - 用户交易前，`SwapExecutor` 会重新 quote supplied route；如果前端展示的 route 过期，交易可能因为 `REQUOTE_BELOW_MIN_OUT` 或 `QUOTE_FAILED` 回滚。
-- 新开盘池子刚出现时，如果 quote 返回 `NO_ROUTE`，UI 可以提示“池子正在发现和验证中，请稍后重试”。
+- 新开盘池子刚出现时不展示假报价；`NO_ROUTE` 沿用“暂无可用流动性”提示，并由已有 1500ms quote 调度继续重试。
 - 主交易明细保持轻量：当前只在兑换路径箭头显示 DEX 图标，并在 RouteFi route 有 `legs[]` 时显示放大镜详情入口。
 - RouteFi 高级路线详情已实现为按需加载弹层，入口位于交易明细的“兑换路径”行；弹层复用 `CopyIconButton`，池地址、poolId、adapter、hooks 和 route hash 均可复制。

@@ -55,7 +55,7 @@
 - 技术栈：Preact 10、TypeScript 5、Vite 7、viem 2、`@solana/web3.js` 1、Vitest 4、Playwright 1，包管理器为 pnpm。
 - App、EVM、Solana 和 shared runtime 已按生态拆分；无钱包首屏不静态加载 EVM/Solana 业务 runtime。进入 EVM 后由 `EvmShell` 立即预取当前 Swap 路由，榜单组件和数据在 Swap 主卡后按 visible + idle 加载。
 - 全局 CSS 按 tokens/base/primitives/components/utilities 分层，弹层扩展样式异步加载。
-- 2026-07-15 已执行 `pnpm run build`：TypeScript 与 Vite 构建通过，884 modules transformed。当前关键 gzip：index 7.94KB、App 5.85KB、EvmShell 7.03KB、rpc-selector 3.49KB、SwapPage 21.27KB、TokenRankingPanel 2.04KB、SolanaShellEntry 8.90KB、SolanaShell 72.54KB、LiquidityPage 14.89KB、TransactionRecordsPage 3.28KB。最新提交构建数据以 `docs/performance-budget.md` 为准。
+- 2026-07-15 已执行 `pnpm run build`：TypeScript 与 Vite 构建通过，884 modules transformed。当前关键 gzip：index 7.94KB、App 5.85KB、EvmShell 7.02KB、rpc-selector 3.49KB、SwapPage 21.30KB、TokenRankingPanel 2.04KB、SolanaShellEntry 8.90KB、SolanaShell 72.54KB、LiquidityPage 14.88KB、TransactionRecordsPage 3.28KB。最新提交构建数据以 `docs/performance-budget.md` 为准。
 - 完整质量门禁为 `pnpm run check`；发布前使用 `pnpm run check:full`。
 
 ## 当前未完成事项

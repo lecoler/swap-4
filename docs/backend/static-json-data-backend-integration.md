@@ -1,8 +1,8 @@
 # MuskSwap 静态 JSON 数据发布与 Manifest 管理规范
 
-更新时间：2026-07-12
+更新时间：2026-07-15
 
-状态：数据契约 v1，等待后端提供测试环境。
+状态：数据契约 v1；前端 schema、Manifest client、hash 校验与本地 fixture 已实现。外部测试/生产环境是否已交付由部署方单独确认，本文档不作为进度看板。
 
 交付对象：负责静态数据维护、对象存储配置和发布脚本的后端团队。本目录中的这份文档是当前唯一需要直接提供给后端的正式实施规范。
 
@@ -819,7 +819,7 @@ foreach ($banner in $bannerPayload.banners) {
 Write-Output "basic static JSON smoke test passed: revision=$($main.revision); run the complete publisher verifier before release"
 ```
 
-基础脚本要求 `tokenLists`、`tokenRankings` 和 `banners` 都存在；当前测试环境的前两者必须包含 `56` 和 `-1`，banner 列表允许为空。新增链和资源后，应同步扩展 schema 校验，而不是只验证文件可下载。
+基础脚本要求 `tokenLists`、`tokenRankings` 和 `banners` 都存在；提供联调测试环境时，前两者必须包含 `56` 和 `-1`，banner 列表允许为空。新增链和资源后，应同步扩展 schema 校验，而不是只验证文件可下载。
 
 完整的 `publish-json-data verify` 还必须：下载每张受控图片并对实际字节重新计算 SHA-256；检查扩展名、真实媒体格式、`Content-Type`、`Cache-Control` 和大小；读取 Banner 实际像素宽高并校验 `43:12`；检查 JSON 与 Manifest 的响应头、ETag 和条件请求；按第 8 节验证完整候选 Manifest。只有完整 verifier 通过后才能输出“数据契约通过”。
 

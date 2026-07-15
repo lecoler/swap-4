@@ -30,7 +30,7 @@
 | 集成边界 | [`backend-integration-check.md`](backend-integration-check.md) | 前端直连链上、第三方接口和旧后端弃用边界 |
 | 后端交付 | [`backend/README.md`](backend/README.md) | 后端交付入口 |
 | 后端交付 | [`backend/static-json-data-backend-integration.md`](backend/static-json-data-backend-integration.md) | 当前静态 JSON 数据发布契约 |
-| 执行计划 | [`plans/README.md`](plans/README.md) | 当前计划入口；包含 Swap / RouteFi 下一阶段计划 |
+| 执行计划 | [`plans/README.md`](plans/README.md) | 已确认且尚未完成的计划入口；当前无进行中计划 |
 
 ## 已清理内容
 
@@ -41,6 +41,7 @@
 
 ## 维护规则
 
+- 当前行为的事实优先级固定为：代码与配置、自动化测试、`project-rules.md`、`project-status.md`、专项文档、`completed-work.md`。历史汇总不得覆盖当前实现。
 - 功能状态变化时更新 `project-status.md`；完成一个独立计划时同步更新 `completed-work.md`。
 - 新增共享组件、hook、工具或流程入口时更新 `frontend-reuse-guide.md`。
 - 性能数据只保留最近一次可复现构建结果；历史逐次数据从 `performance-budget.md` 删除。

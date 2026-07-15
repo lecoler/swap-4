@@ -39,7 +39,7 @@
 | 默认滑点 | `100` bps |
 | 默认 deadline | `300` 秒 |
 
-前端配置里不要放 Registry、Adapter、QuoteModule、owner、keeper 或私钥。读取型 RPC 的普通 HTTP/WSS URL 节点和 NodeReal key 统一在 `src/ecosystems/evm/config/node.ts` 按 `chainId` 管理；每个 NodeReal key 单独声明支持的 `http` / `wss` transport，其中 `http` 表示 HTTPS JSON-RPC endpoint，钱包交易仍走用户钱包 provider。
+前端配置里不要放 Registry、Adapter、QuoteModule、owner、keeper 或私钥。生产 RPC 只写入 `src/ecosystems/evm/config/rpc-nodes.json`，内部开发节点只写入 gitignored 的 `rpc-nodes.internal.local.json`，统一通过 `pnpm rpc:add` / `rpc:verify` 管理；钱包交易仍走用户钱包 provider。
 
 金额刷新时，`routefi.quote` 与 `handler.price` 不得放进同一个 Multicall3 或 JSON-RPC Batch。Handler 的 RouteFi 现价读取会内部再次调用 QuoteEngine，两项共享等待边界时，慢调用会拖住另一项的 UI 更新。当前前端为两者注册独立调度任务，分别 direct `eth_call` 目标合约，并逐调用设置 viem `batch: false`，避免公共客户端在底层重新生成 single-item `aggregate3`；有有效金额时两者都保持 1500ms 周期、各自启用 in-flight 防重入，谁先返回谁先更新。金额变化只在 200ms debounce 后触发 quote，不重启或额外触发现价；无有效金额时不启动这两类请求。Handler 价格失败只影响 USD 展示，不得阻断正式 RouteFi quote；多 item 普通读取仍使用 Multicall3，钱包 provider、allowance、余额和提交预检不进入 quote/price 调度。
 
@@ -136,8 +136,8 @@ RouteFi 普通交易使用以下专用门禁，不改变 native-wrap、FourMeme�
 7. approve hash 或 batch id 返回后立即用同一 tracking id 写入全局通知和交易历史。RPC/transport 错误保持 `submitted/pending`；只有明确 receipt/status 终态才更新为 success/failed。
 8. pending approve/batch 按 `chainId + wallet` 持久化，页面恢复后独立于当前 quote/token 继续轮询；24 小时后停止轮询并删除 tracking entry，但未知终态历史仍保持 submitted。
 9. `approveReady`、`approvalPending`、`readyToSwap` 只表示等待用户或等待授权终态，不属于 quote 提交锁；有效金额仍按 1500ms 刷新 RouteFi quote 与 Handler 当前价。只有 final quote 构造、授权发送、batch 发送和 swap 发送期间暂停 quote，且授权 tracking 不受 quote 更新干扰。
-9. `wallet_getCallsStatus` 只有 `status=200 + atomic=true + 非空 receipts 全部 status=0x1` 才算成功；`400/500/600`、非原子或任一 reverted receipt 都算失败。
-10. RouteFi 使用同步 in-flight 锁；币对、账户或报价 key 变化后，旧 calldata 不得发送。
+10. `wallet_getCallsStatus` 只有 `status=200 + atomic=true + 非空 receipts 全部 status=0x1` 才算成功；`400/500/600`、非原子或任一 reverted receipt 都算失败。
+11. RouteFi 使用同步 in-flight 锁；币对、账户或报价 key 变化后，旧 calldata 不得发送。
 
 `contracts/Handler.sol` 不参与上述提交门禁、gas 或 EIP-5792 编排；Uniswap V2/V3 venue 继续复用现有 `protocolType=0/1` 读取能力。新版 Handler 只调整测税路径和 BNB 提取能力，不改变 RouteFi 用户交易。
 
@@ -176,8 +176,8 @@ QuoteEngine 对原生 BNB 报价可能返回以 WBNB 开始或结束的 Route；
 前端处理：
 
 - 不展示假报价。
-- 显示“正在发现/验证池子，请稍后重试”。
-- 每 2-5 秒重新 quote 一次，最多轮询 60-90 秒。
+- 沿用现有错误映射：`NO_ROUTE` 显示“暂无可用流动性”，`QUOTE_FAILED` 显示报价失败并允许重试。
+- 有有效金额时沿用现有 1500ms RouteFi quote 调度和 in-flight 防重入，不再建立新盘专用轮询器或额外超时状态机。
 - 轮询期间只调用 `QuoteEngine.quoteBestExactInput.staticCall`，不要发交易。
 
 ## 错误处理
@@ -197,13 +197,3 @@ QuoteEngine 对原生 BNB 报价可能返回以 WBNB 开始或结束的 Route；
 开发环境捕获到合约返回 `TOKEN_TO_TOKEN_NOT_ALLOWED` 时，统一通过 `logDevEvent('quote', 'routefi:TOKEN_TO_TOKEN_NOT_ALLOWED', payload, 'error')` 输出红色 error 日志。payload 保留 chainId、quoteSide、tokenIn、tokenOut、requestKey、完整 message 和原始 Error 对象，方便展开查看 viem/Multicall 回滚细节；该调用受编译期 `__DEV_EVENT_LOG__` 保护，生产构建必须由 `check:prod-logs` 确认已剔除。
 
 普通兑换的询价预估未返回前，若另一侧预估值为空或 0，主交易按钮应禁用并显示“正在寻找最优交易路径”；若已有非 0 本地估算值，则保留正常提交流程，等待链上 quote 刷新后再更新最终可执行报价。询价错误会阻断交易时，前端应把短错误文案展示到禁用的主交易按钮上，例如“暂无可用流动性。”；按钮下方 `ErrorBanner` 不再重复展示同一条询价错误。提交阶段错误、钱包拒签、授权失败和链上 revert 仍保留在按钮下方错误区域或全局交易提示中。
-
-## 最短接入顺序
-
-1. 新增 RouteFi Onchain 硬编码配置。
-2. 新增 `QUOTE_ENGINE_ABI`、`SWAP_EXECUTOR_ABI`、`ERC20_ABI`。
-3. 把普通兑换 quote source 从 Java API 改为 `QuoteEngine.staticCall`。
-4. 把普通兑换提交从后端 calldata 改为 `SwapExecutor` 合约调用。
-5. 保留 FourMeme / Flap 内盘直连合约逻辑，不回退旧 RouteFi API。
-6. 更新交易明细和错误文案，展示实际 `amountOutMin` / `maxAmountIn`。
-7. 移除 `/v1/swap-preview`、`/v1/signed-multihop-quote` 在普通兑换主路径中的依赖。
