@@ -24,6 +24,7 @@ export interface TokenRiskSourceSummary {
   buyTax?: string;
   sellTax?: string;
   taxFormat?: TokenRiskTaxFormat;
+  simulationSuccess?: boolean;
   totalHolders?: string;
   trusted?: boolean;
   error?: string;
@@ -383,6 +384,7 @@ export function summarizeHoneypotRiskSource(payload: HoneypotIsHoneypotPayload |
     buyTax: payload.simulationResult?.buyTax === undefined ? undefined : String(payload.simulationResult.buyTax),
     sellTax: payload.simulationResult?.sellTax === undefined ? undefined : String(payload.simulationResult.sellTax),
     taxFormat: 'percent',
+    simulationSuccess: payload.simulationSuccess,
     totalHolders: payload.token?.totalHolders === undefined ? undefined : String(payload.token.totalHolders),
     items: honeypotItems(payload),
   };

@@ -54,6 +54,10 @@ export interface UseHandlerTaxEffectInput {
 
 export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
   useEffect(() => {
+    clearHandlerTaxState(input);
+  }, [input.chainId, input.tokenIn?.address, input.tokenOut?.address]);
+
+  useEffect(() => {
     if (input.activeSwapMode !== 'routefi' || !input.tokenIn || !input.tokenOut) {
       clearHandlerTaxState(input);
       return undefined;
@@ -64,7 +68,8 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
     );
     if (!input.selectionTaxRoutesKey) return undefined;
     if (!taxRoutesReady) {
-      clearHandlerTaxState(input);
+      input.handlerTaxRunKeyRef.current = '';
+      input.setHandlerTaxLoading(false);
       return undefined;
     }
 
@@ -93,6 +98,9 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
             selectionTaxRoutesKey: input.selectionTaxRoutesKey,
             selectionTaxRoutesReadyKey: input.selectionTaxRoutesReadyKey,
             preparedRoutesByToken: input.selectionTaxRoutesByToken,
+            onRefresh: (taxDetails) => {
+              if (!cancelled) input.setHandlerTaxDetails(taxDetails);
+            },
           }),
         )
         .then((taxDetails) => {
@@ -167,6 +175,9 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
             account: input.wallet?.account,
             selectionTaxRoutesKey: input.selectionTaxRoutesKey,
             selectionTaxRoutesReadyKey: input.selectionTaxRoutesReadyKey,
+            onRefresh: (taxDetails) => {
+              if (!cancelled) input.setHandlerTaxDetails(taxDetails);
+            },
           }),
         )
         .then((taxDetails) => {

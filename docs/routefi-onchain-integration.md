@@ -141,23 +141,17 @@ RouteFi 普通交易使用以下专用门禁，不改变 native-wrap、FourMeme�
 
 `contracts/Handler.sol` 不参与上述提交门禁、gas 或 EIP-5792 编排；Uniswap V2/V3 venue 继续复用现有 `protocolType=0/1` 读取能力。新版 Handler 只调整测税路径和 BNB 提取能力，不改变 RouteFi 用户交易。
 
-状态说明：下述严格反向路线描述是当前运行代码。已经确认、尚未实现的 Infinity/V4 independent-route 回退、路径级结果缓存、第三方税率候补和询价复用以 `docs/plans/2026-07-15-swap-routefi-next-phase.md` 为准；计划完成前不得把目标行为当作当前能力。
+Handler 测税固定使用买入 `feeMode=0`、卖出 `feeMode=1`，并按买入 Route family 分级执行：
 
-Handler 测税固定使用普通路线：买入参数 `feeMode=0`，卖出参数 `feeMode=1`。普通交易两个方向仍可分别 `quoteBest`，但模拟测税必须使用买入完整池序列的逆序反向路线，避免买入和卖出独立选优后得到不可比较的税率。
+- 纯 V2/V3 Route 自动反转 1–4 条连续、单 pool hop legs。若买入为 `[L1, ... Ln]`，卖出必须为 `[reverse(Ln), ... reverse(L1)]`；V2/V3 adapterData、token、fee、pool、adapter 和 venue 均需逐腿校验。反向 Route 必须调用链上 `hashRoute` 后再以 `quoteRouteExactInput` 验证，完整配对后调用 `simulateTokenTaxesWithRoutes`，结果标记为 `paired-route`。
+- Route 含 `protocolType=2` Pancake Infinity 或 `protocolType=4` Uniswap V4 时，不伪造反向 adapterData，直接调用 Handler 原始 `simulateTokenTaxes`，由 Handler 分别 `quoteBest` 买卖路线，结果标记为 `independent-route`。该 fallback 只用于 `eth_call` 测税，不改变用户交易按 fresh 固定 Route 提交的边界。
+- V2/V3 adapter、连续性、fee、pool 或 route hash 校验失败，以及 Custom Router、Native Bridge、未知协议和不支持的 route shape，仍返回 `unavailable/failed`，不得借 independent-route 掩盖实现错误。
 
-当前 selection 测税准备顺序为三个依赖批次：
+selection 先独立取得并消费 seed quote，使主卡报价不等待测税。BNB/base -> 非常用代币且 seed route 兼容时，Infinity/V4 直接复用其 route context 做协议分类；V2/V3 若样本金额不等于 `0.001 BNB`，只复用 Route，并用 `quoteRouteExactInput` 按固定样本重新计算 expected amount，绝不复用旧 `amountOut`。非常用代币 -> BNB/base 的纯 V2/V3 seed route 则直接复用为 sell route，严格反转并链上 `hashRoute` 后按固定样本 `quoteRouteExactInput` 补齐 buy quote，减少一次 `quoteBest` 与一次反向 sell quote。不兼容时才执行专用 tax buy quote。依赖型调用不合并为一个 Aggregate3。
 
-1. `quoteBestExactInput(BNB -> token)` 发现买入 Route。
-2. 对受支持的反向 Route 调 QuoteEngine `hashRoute`。
-3. 调 `quoteRouteExactInput(token -> BNB, reverseRoute)` 验证指定池序列逆序反向的卖出 Route。
+单 token 测税 evidence 使用内存有界 LRU，每链最多 64 条，缓存键包含 chain、target token、effective account、paired/independent 模式、buy/sell route hash 或 independent route context、Handler/QuoteEngine 配置、schema、固定样本、transfer probe 和 flags。paired 成功结果 fresh 60 秒、hard expiry 5 分钟；independent 为 30 秒/2 分钟；失败和 unavailable 负缓存 15 秒。stale 值只保留展示并触发同 key 单次后台刷新，不参与自动滑点；页面不使用 localStorage 保存测税结果。
 
-每个批次内部仍对多个 token 批量读取，但三个批次不能合并到同一个 Aggregate3，因为后续 calldata 依赖前一批返回值。反向 hash 按 `chainId + buyRoute.routeHash` 缓存在 SwapPage 生命周期内；路由未变化时跳过第二批。seed quote 在 hash/反向 quote 前立即消费，测税不得阻塞普通交易 quote、Handler 当前价或页面主体。
-
-当前自动反转 1–4 条连续 legs，要求每条 leg 只有一个 pool hop，且协议为 V2-like / V3-like。若买入 legs 为 `[L1, L2, ... Ln]`，卖出必须为 `[reverse(Ln), ... reverse(L2), reverse(L1)]`；V2 的 `adapterData` 是 `abi.encode(address[] path)`，V3 是 `abi.encode(bytes packedPath)`，逐腿反转时必须同时校验 token、fee、pool、adapter 和 venue。买入 `routeHash` 也有方向性，必须调用链上 `hashRoute`，不能复用、猜测或在前端复制算法。Infinity、UniV4、Custom Router、Native Bridge、单 leg 内多 pool hop 或超过 4 legs 暂不支持自动反转。
-
-只有正反 Route 完整且逐腿严格互配时，前端才调用 `simulateTokenTaxesWithRoutes`。准备 Route 缺失、协议不支持、hash/quote 失败或池序列校验失败时，本轮结果为 `unavailable`；不得调用 `simulateTokenTaxes` 让 Handler 重新独立选优，也不得显示为 0 税。调用方 Route 模式开始执行后若某阶段失败同样不重试其他路线。Handler 卖出前始终读取实际 token 余额，并对调用方指定卖出 Route 重新询价。前端只在 `TaxSimulationResult.statusBits` 含对应成功位时计算该阶段税率，失败阶段显示 `--` 且不参与自动滑点。
-
-自动滑点把用户偏好与当前可用状态分开处理：当前方向测税明确返回 `unavailable` 时，自动偏好继续保留，但本轮报价、提交和交易明细临时使用已保存的手动滑点，且不显示“（自动）”；设置弹窗保持“自动”选中并说明当前临时使用手动滑点。后续测税恢复有效 `buyTaxBps` 后自动恢复 `buyTaxBps + 1%`，整个暂停/恢复过程不写入 `w:swap-auto-slippage:v1` 或 `w:slippage-bps:v1`。`status='failed'` 但已有 `buyTaxBps` 的部分成功结果仍可用于自动滑点。
+自动滑点当前优先级为：当前方向非 `null` 且非 stale 的 Handler 实测 > GoPlus/Honeypot 第三方估算 > 已保存手动滑点。GoPlus fraction 与 Honeypot percent 先归一化为 `0–10000 bps`；同一方向两者有效时取算术平均并向上取整，只有一个时使用该来源，Honeypot `simulationSuccess=false` 时忽略其残留税值。当前交易方向组合为 `tokenIn.sellTax + tokenOut.buyTax`，common token 计 0；第三方候补同样使用 `税率 + 1%` 和统一滑点上限。Handler 不与第三方比较或验证，Swap UI 不新增来源/差异提示；全部不可用时保留自动偏好但临时使用手动滑点。
 
 QuoteEngine 对原生 BNB 报价可能返回以 WBNB 开始或结束的 Route；Handler 在 Route 首尾与 params 比较时把 `ZERO_ADDRESS` 和 WBNB 视作同一资产，相邻 legs 连续性仍严格校验。2026-07-12 使用 `0xE054017a2F0ECFa294b08a74AF319bce0b985A39` 完成单腿部署 Handler 只读回归：正反方向均使用 pool `0x8562FAEA3faa2fB9fd5a9281d3CB4f27749a73Aa`，buy `449 bps`、sell `450 bps`；另以 `0xBABA357E8629362c22d5dEAeb37e1d9789251C24` 完成 V3+V2 两腿逆序反向回归，`statusBits=3`、`failedStage=0`；均未发送交易。
 
@@ -165,10 +159,10 @@ QuoteEngine 对原生 BNB 报价可能返回以 WBNB 开始或结束的 Route；
 
 2026-07-15 对用户提供的 BSC 地址 `0x9dc44ae5be187eca9e2a67e33f27a4c91cea1223` 完成只读校验；其 EIP-55 地址为 `0x9dC44ae5BE187ECA9e2A67e33f27A4c91cEA1223`，链上 metadata 为 `Power / POWER / 18`，runtime bytecode 非空且 BscScan 源码为 Exact Match。
 
-- 前端没有结果的原因不是 Handler 预充值余额。该 token 当前买入最佳路线包含 `protocolType=2`（Pancake Infinity），超出前端固定反向路线仅支持 V2-like/V3-like 的安全边界，因此 route preparation 阶段按规则返回 `unavailable`，不会进入 Handler 调用。
+- 原先没有结果的原因不是 Handler 预充值余额。该 token 的买入最佳路线包含 `protocolType=2`（Pancake Infinity），旧前端只能安全反转 V2/V3，因而在 route preparation 阶段提前返回 `unavailable`。
 - 直接调用 Handler internal 入口时，`msg.value=0`（使用 Handler 预充值）和 `msg.value=0.001 BNB`（模拟调用者 value）均返回 `statusBits=7`、`failedStage=0`，本次快照三项税率均为 0。`eth_call` 不消耗调用者或 Handler 资金。
 - 因两种资金模式都成功，当前不增加“用户钱包 value 重试”；它不能解决 Infinity Route 无法安全反转的问题，还会掩盖真实的 route capability 状态。
-- 已确认的下一阶段方案会在检测到 Infinity/Uniswap V4 时跳过前端反向构造，调用 Handler 原始 `simulateTokenTaxes` 做 independent-route 实测；该 fallback 只用于 `eth_call` 测税，不改变用户交易的固定 Route 提交。实现前当前 UI 仍保持 unavailable。
+- 当前实现已在检测到 Infinity/Uniswap V4 时跳过前端反向构造，调用 Handler 原始 `simulateTokenTaxes` 做 independent-route 实测，因此 POWER 不再因“不支持 V4-family 反转”直接变为 unavailable。该能力仍只用于只读测税，不用于用户交易重选路线。
 
 ## 新开盘池子
 

@@ -51,6 +51,20 @@ export interface RouteFiPairHandlerTaxInput {
   selectionTaxRoutesReadyKey: string;
   tokenIn: Token;
   tokenOut: Token;
+  onRefresh?: (result: HandlerTaxResult) => void;
+}
+
+async function combineRouteFiPairTax(
+  tokenIn: Token,
+  tokenOut: Token,
+  results: Record<string, HandlerTaxResult>,
+): Promise<HandlerTaxResult> {
+  const resolved = Promise.resolve(results);
+  const [tokenInTax, tokenOutTax] = await Promise.all([
+    resolveTokenTaxResult(tokenIn, resolved),
+    resolveTokenTaxResult(tokenOut, resolved),
+  ]);
+  return combinePairTax({ tokenInTax, tokenOutTax });
 }
 
 export async function loadRouteFiPairHandlerTax(input: RouteFiPairHandlerTaxInput): Promise<HandlerTaxResult | undefined> {
@@ -66,12 +80,14 @@ export async function loadRouteFiPairHandlerTax(input: RouteFiPairHandlerTaxInpu
         targetTokens,
         account: input.account,
         preparedRoutesByToken: taxRoutesReady ? input.preparedRoutesByToken : undefined,
+        onRefresh: input.onRefresh
+          ? (results) => {
+              void combineRouteFiPairTax(input.tokenIn, input.tokenOut, results).then(input.onRefresh);
+            }
+          : undefined,
       })
     : Promise.resolve<Record<string, HandlerTaxResult>>({});
 
-  const [tokenInTax, tokenOutTax] = await Promise.all([
-    resolveTokenTaxResult(input.tokenIn, batchTaxPromise),
-    resolveTokenTaxResult(input.tokenOut, batchTaxPromise),
-  ]);
-  return combinePairTax({ tokenInTax, tokenOutTax });
+  const results = await batchTaxPromise;
+  return combineRouteFiPairTax(input.tokenIn, input.tokenOut, results);
 }

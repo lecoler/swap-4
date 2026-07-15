@@ -2285,6 +2285,7 @@ describe('SwapPage quote timing', () => {
     vi.stubGlobal('fetch', createFetchMock());
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
+    await advanceTimersAndFlush(300);
 
     await waitFor(() => expect(tokenRankingRuntimeMock.load).toHaveBeenCalledWith(expect.objectContaining({ chainId: 56 })));
     expect(refreshTokenList).toHaveBeenCalledWith(56, expect.any(AbortSignal));

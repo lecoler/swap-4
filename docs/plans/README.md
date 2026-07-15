@@ -6,7 +6,7 @@
 
 ## 当前计划
 
-- [`2026-07-15-swap-routefi-next-phase.md`](2026-07-15-swap-routefi-next-phase.md)：RouteFi 测税分级回退、路径缓存、第三方税率候补、询价复用，以及 EVM/Swap 下一阶段加载优化。
+当前没有进行中的已确认计划；未排期候选见 [`../todo.md`](../todo.md)。
 
 ## 使用规则
 

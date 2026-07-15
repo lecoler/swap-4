@@ -21,7 +21,7 @@ const usdt = token('USDT', '0x55d398326f99059ff775485246999027b3197955');
 const meme = token('MEME', '0x13d6bbb894cb90d9f0968b619abf7fbe3f8c4444');
 
 describe('routefi mode init', () => {
-  it('builds one aggregate plan for seed quote and direction-correct tax buy quote', () => {
+  it('builds the seed quote independently so tax preparation cannot block it', () => {
     const plan = buildRouteFiModeInitPlan({
       chainId: 56,
       tokenIn: bnb,
@@ -32,14 +32,9 @@ describe('routefi mode init', () => {
       feeConfigVersion: 'test',
     });
 
-    expect(plan.items.map((item) => item.id)).toEqual([
-      'routefi.seedQuote',
-      `handler.taxBuyQuote.${meme.address.toLowerCase()}`,
-    ]);
+    expect(plan.items.map((item) => item.id)).toEqual(['routefi.seedQuote']);
     const seed = decodeFunctionData({ abi: QUOTE_ENGINE_ABI, data: plan.items[0].callData });
-    const buy = decodeFunctionData({ abi: QUOTE_ENGINE_ABI, data: plan.items[1].callData });
     expect(seed.args?.[0]).toMatchObject({ feeMode: FeeMode.FROM_OUTPUT });
-    expect(buy.args?.[0]).toMatchObject({ feeMode: FeeMode.FROM_INPUT });
   });
 
   it('omits tax buy quotes for common or native tokens', () => {

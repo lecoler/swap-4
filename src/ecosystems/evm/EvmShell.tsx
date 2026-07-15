@@ -16,7 +16,15 @@ import { useTxNotifications } from './domains/tx/use-tx-notifications';
 import { AppHeader } from './layout/AppHeader';
 import type { SelectableNetwork } from '../../config/networks';
 
-const loadSwapPage = () => import('./pages/swap/SwapPage').then((module) => module.SwapPage);
+const importSwapPage = () => import('./pages/swap/SwapPage').then((module) => module.SwapPage);
+let swapPagePromise: ReturnType<typeof importSwapPage> | undefined;
+const loadSwapPage = () => {
+  swapPagePromise ??= importSwapPage().catch((error) => {
+    swapPagePromise = undefined;
+    throw error;
+  });
+  return swapPagePromise;
+};
 const loadLiquidityPage = () => import('./pages/liquidity/LiquidityPage').then((module) => module.LiquidityPage);
 const loadTransactionRecordsPage = () =>
   import('../../shared/pages/TransactionRecordsPage').then((module) => module.TransactionRecordsPage);
@@ -33,6 +41,10 @@ const loadTradeHistoryRuntime = () => import('./runtime/trade-history-runtime');
 const SELECTABLE_CHAINS = getSelectableChains(SUPPORTED_CHAINS);
 const EVM_LOCALE_MODULES: LocaleMessageModule[] = ['app', 'evm'];
 const EVM_LIQUIDITY_LOCALE_MODULES: LocaleMessageModule[] = ['app', 'evm', 'liquidity'];
+
+if (typeof window !== 'undefined' && routeFromLocation(window.location.pathname).id === 'swap') {
+  void loadSwapPage();
+}
 
 interface EvmShellProps {
   initialChainId?: number;

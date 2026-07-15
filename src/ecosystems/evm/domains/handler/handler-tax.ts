@@ -2,6 +2,7 @@ import { decodeErrorResult, encodeFunctionData, type Hex } from 'viem';
 import { getChain, ZERO_ADDRESS } from '../../config/chains';
 import { logDevEvent } from '../../../../shared/debug/dev-event-log';
 import { FeeMode } from '../routefi/onchain/types';
+import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
 import type { Address, Token } from '../routefi/types';
 import { valueMulticall } from '../rpc/value-multicall';
 import { handlerTaxAbi } from './handler-tax-abi';
@@ -13,6 +14,14 @@ import {
   HANDLER_TAX_TRANSFER_PROBE_ADDRESS,
 } from './handler-config';
 import { hasCompleteHandlerTaxRoutes } from './handler-tax-quotes';
+import { classifyHandlerTaxBuyRoute } from './handler-tax-route-pair';
+import {
+  buildHandlerTaxResultCacheKey,
+  clearHandlerTaxResultCache,
+  readHandlerTaxResultCache,
+  writeHandlerTaxResultCache,
+  type HandlerTaxSimulationMode,
+} from './handler-tax-result-cache';
 import {
   failedHandlerTaxResult,
   isHandlerTaxExcludedToken,
@@ -40,8 +49,8 @@ interface HandlerTaxClient {
 }
 
 type HandlerTaxBatchRequest =
-  | { targetToken: Token; mode: 'routed'; request: HandlerRoutedTaxSimulationRequest }
-  | { targetToken: Token; mode: 'internal'; request: HandlerTaxSimulationRequest };
+  | { targetToken: Token; simulationMode: 'paired-route'; request: HandlerRoutedTaxSimulationRequest; cacheKey: string }
+  | { targetToken: Token; simulationMode: 'independent-route'; request: HandlerTaxSimulationRequest; cacheKey: string };
 
 const TAX_TRANSFER_BPS = 1000n;
 const TAX_BUY = 1;
@@ -61,6 +70,7 @@ function normalizeAddress(address: string): Address {
 
 export function clearHandlerTaxState(): void {
   inFlightTaxes.clear();
+  clearHandlerTaxResultCache();
 }
 
 export function buildHandlerTaxSimulationRequest(input: {
@@ -103,12 +113,31 @@ export async function simulateHandlerTokenTax(input: {
 }): Promise<HandlerTaxResult> {
   const targetToken = input.targetToken ?? resolveHandlerTaxTargetToken(input);
   if (!targetToken || isHandlerTaxExcludedToken(targetToken)) return unavailableHandlerTaxResult();
-
-  const cacheKey = `${input.chainId}:${targetToken.address.toLowerCase()}:${input.account ?? ''}`;
+  const handlerAddress = getHandlerAddress(input.chainId);
+  if (!handlerAddress) return unavailableHandlerTaxResult();
+  const cacheKey = buildTaxCacheKey({
+    chainId: input.chainId,
+    targetToken,
+    account: input.account,
+    handlerAddress,
+    simulationMode: 'independent-route',
+    routeContextHash: 'handler-internal-unscoped',
+  });
+  const cached = readHandlerTaxResultCache(input.chainId, cacheKey);
+  if (cached?.freshness === 'fresh') return withTaxEvidence(cached.result, 'independent-route', 'fresh');
   const existing = inFlightTaxes.get(cacheKey);
   if (existing) return existing;
 
-  const request = loadHandlerTokenTax({ ...input, targetToken });
+  const request = loadHandlerTokenTax({ ...input, targetToken }).then((result) => {
+    const evidence = withTaxEvidence(result, 'independent-route', 'fresh');
+    writeHandlerTaxResultCache({
+      chainId: input.chainId,
+      key: cacheKey,
+      mode: 'independent-route',
+      result: evidence,
+    });
+    return evidence;
+  });
   inFlightTaxes.set(cacheKey, request);
   request.then(
     () => inFlightTaxes.delete(cacheKey),
@@ -125,6 +154,7 @@ export async function simulateHandlerTokenTaxes(input: {
   account?: Address;
   client?: HandlerTaxClient;
   preparedRoutesByToken?: Record<string, HandlerPreparedTaxRoutes>;
+  onRefresh?: (results: Record<string, HandlerTaxResult>) => void;
 }): Promise<Record<string, HandlerTaxResult>> {
   const handlerAddress = getHandlerAddress(input.chainId);
   if (!handlerAddress) return {};
@@ -162,7 +192,41 @@ export async function simulateHandlerTokenTaxes(input: {
         sellRoute: prepared.sellQuote.route,
         buyExpectedOut: prepared.buyQuote.amountOut,
       };
-      requests.push({ targetToken, mode: 'routed', request });
+      requests.push({
+        targetToken,
+        simulationMode: 'paired-route',
+        request,
+        cacheKey: buildTaxCacheKey({
+          chainId: input.chainId,
+          targetToken,
+          account: input.account,
+          handlerAddress,
+          simulationMode: 'paired-route',
+          routeContextHash: prepared.buyQuote.route.routeHash,
+          buyRouteHash: prepared.buyQuote.route.routeHash,
+          sellRouteHash: prepared.sellQuote.route.routeHash,
+        }),
+      });
+      continue;
+    }
+    const routeFamily = prepared?.buyQuote.ok && prepared.buyQuote.amountOut > 0n
+      ? classifyHandlerTaxBuyRoute(prepared.buyQuote.route, baseToken, address)
+      : 'unsupported';
+    if (prepared && routeFamily === 'v4-family') {
+      fallbackReasonCounts['v4-family-internal'] = (fallbackReasonCounts['v4-family-internal'] ?? 0) + 1;
+      requests.push({
+        targetToken,
+        simulationMode: 'independent-route',
+        request: base,
+        cacheKey: buildTaxCacheKey({
+          chainId: input.chainId,
+          targetToken,
+          account: input.account,
+          handlerAddress,
+          simulationMode: 'independent-route',
+          routeContextHash: prepared.buyQuote.route.routeHash,
+        }),
+      });
       continue;
     }
     const reason = prepared ? 'incomplete-or-invalid-routes' : 'missing-prepared-routes';
@@ -171,55 +235,194 @@ export async function simulateHandlerTokenTaxes(input: {
       unavailable[address] = unavailableHandlerTaxResult();
       continue;
     }
-    requests.push({ targetToken, mode: 'internal', request: base });
+    requests.push({
+      targetToken,
+      simulationMode: 'independent-route',
+      request: base,
+      cacheKey: buildTaxCacheKey({
+        chainId: input.chainId,
+        targetToken,
+        account: input.account,
+        handlerAddress,
+        simulationMode: 'independent-route',
+        routeContextHash: 'handler-internal-unscoped',
+      }),
+    });
+  }
+  const output: Record<string, HandlerTaxResult> = { ...unavailable };
+  const requestsToStart: HandlerTaxBatchRequest[] = [];
+  const awaited: Array<Promise<void>> = [];
+  const staleRefreshes: Array<Promise<void>> = [];
+
+  for (const request of requests) {
+    const address = request.targetToken.address.toLowerCase();
+    const cached = readHandlerTaxResultCache(input.chainId, request.cacheKey);
+    if (cached) {
+      output[address] = withTaxEvidence(cached.result, request.simulationMode, cached.freshness);
+      if (__DEV_EVENT_LOG__) {
+        logDevEvent('handler-tax', 'cache:hit', () => ({
+          chainId: input.chainId,
+          targetToken: address,
+          simulationMode: request.simulationMode,
+          freshness: cached.freshness,
+        }));
+      }
+      if (cached.freshness === 'fresh') continue;
+    }
+
+    const existing = inFlightTaxes.get(request.cacheKey);
+    if (!existing) requestsToStart.push(request);
+    if (cached?.freshness === 'stale') {
+      if (existing) {
+        staleRefreshes.push(existing.then((result) => {
+          input.onRefresh?.({ ...output, [address]: result });
+        }));
+      }
+    } else if (existing) {
+      awaited.push(existing.then((result) => {
+        output[address] = result;
+      }));
+    }
   }
 
+  if (requestsToStart.length) {
+    const batchPromise = executeHandlerTaxBatch({
+      chainId: input.chainId,
+      account: input.account,
+      client,
+      handlerAddress,
+      requests: requestsToStart,
+      fallbackReasonCounts,
+      unavailableCount: Object.keys(unavailable).length,
+    });
+    for (const request of requestsToStart) {
+      const address = request.targetToken.address.toLowerCase();
+      const perRequest = batchPromise.then((results) => results[address] ?? withTaxEvidence(
+        failedHandlerTaxResult(),
+        request.simulationMode,
+        'fresh',
+      ));
+      inFlightTaxes.set(request.cacheKey, perRequest);
+      const clearInFlight = () => {
+        if (inFlightTaxes.get(request.cacheKey) === perRequest) inFlightTaxes.delete(request.cacheKey);
+      };
+      perRequest.then(clearInFlight, clearInFlight);
+      const wasStale = output[address]?.freshness === 'stale';
+      if (wasStale) {
+        staleRefreshes.push(perRequest.then((result) => {
+          input.onRefresh?.({ ...output, [address]: result });
+        }));
+      } else {
+        awaited.push(perRequest.then((result) => {
+          output[address] = result;
+        }));
+      }
+    }
+  }
+
+  await Promise.all(awaited);
+  void Promise.allSettled(staleRefreshes);
+  return output;
+}
+
+function withTaxEvidence(
+  result: HandlerTaxResult,
+  simulationMode: HandlerTaxSimulationMode,
+  freshness: 'fresh' | 'stale',
+): HandlerTaxResult {
+  return { ...result, simulationMode, freshness };
+}
+
+function buildTaxCacheKey(input: {
+  chainId: number;
+  targetToken: Token;
+  account?: Address;
+  handlerAddress: Address;
+  simulationMode: HandlerTaxSimulationMode;
+  routeContextHash: string;
+  buyRouteHash?: string;
+  sellRouteHash?: string;
+}): string {
+  const config = getRouteFiOnchainConfig(input.chainId);
+  const configVersion = config.enabled
+    ? `${getChain(input.chainId).feeConfigVersion}:${config.contracts.quoteEngine.toLowerCase()}:${config.defaultSlippageBps}`
+    : 'disabled';
+  return buildHandlerTaxResultCacheKey({
+    ...input,
+    targetToken: normalizeAddress(input.targetToken.address),
+    effectiveAccount: normalizeAddress(input.account ?? ZERO_ADDRESS),
+    configVersion,
+    sampleAmount: HANDLER_TAX_SAMPLE_WEI,
+    transferBps: TAX_TRANSFER_BPS,
+    transferProbe: HANDLER_TAX_TRANSFER_PROBE_ADDRESS,
+    flags: TAX_FLAGS,
+  });
+}
+
+async function executeHandlerTaxBatch(input: {
+  chainId: number;
+  account?: Address;
+  client: HandlerTaxClient;
+  handlerAddress: Address;
+  requests: HandlerTaxBatchRequest[];
+  fallbackReasonCounts: Record<string, number>;
+  unavailableCount: number;
+}): Promise<Record<string, HandlerTaxResult>> {
   const startedAt = now();
   if (__DEV_EVENT_LOG__) {
     logDevEvent('handler-tax', 'simulate:start', () => ({
       chainId: input.chainId,
-      targetTokens: requests.map(({ targetToken }) => targetToken.address),
+      targetTokens: input.requests.map(({ targetToken }) => targetToken.address),
       sampleValueWei: HANDLER_TAX_SAMPLE_WEI.toString(),
-      routedCount: requests.filter((request) => request.mode === 'routed').length,
-      internalCount: requests.filter((request) => request.mode === 'internal').length,
-      unavailableCount: Object.keys(unavailable).length,
-      fallbackReasonCounts,
+      routedCount: input.requests.filter((request) => request.simulationMode === 'paired-route').length,
+      internalCount: input.requests.filter((request) => request.simulationMode === 'independent-route').length,
+      unavailableCount: input.unavailableCount,
+      fallbackReasonCounts: input.fallbackReasonCounts,
     }));
   }
-  const results = requests.length
-    ? await valueMulticall({
-        chainId: input.chainId,
-        client,
-        account: input.account,
-        calls: requests.map((item) => ({
-          target: handlerAddress,
-          allowFailure: true,
-          value: HANDLER_TAX_CALL_VALUE_WEI,
-          callData: item.mode === 'routed'
-            ? encodeFunctionData({
-                abi: handlerTaxAbi,
-                functionName: 'simulateTokenTaxesWithRoutes',
-                args: [item.request],
-              })
-            : encodeFunctionData({
-                abi: handlerTaxAbi,
-                functionName: 'simulateTokenTaxes',
-                args: [item.request],
-              }),
-        })),
-      })
-    : [];
-
-  const output: Record<string, HandlerTaxResult> = { ...unavailable };
-  requests.forEach(({ targetToken }, index) => {
-    const result = results[index];
-    const decoded = result && !result.success ? decodeTaxSimulationData(result.returnData) : undefined;
-    output[targetToken.address.toLowerCase()] = decoded ? normalizeTaxResult(decoded) : failedHandlerTaxResult();
+  const rawResults = await valueMulticall({
+    chainId: input.chainId,
+    client: input.client,
+    account: input.account,
+    calls: input.requests.map((item) => ({
+      target: input.handlerAddress,
+      allowFailure: true,
+      value: HANDLER_TAX_CALL_VALUE_WEI,
+      callData: item.simulationMode === 'paired-route'
+        ? encodeFunctionData({
+            abi: handlerTaxAbi,
+            functionName: 'simulateTokenTaxesWithRoutes',
+            args: [item.request],
+          })
+        : encodeFunctionData({
+            abi: handlerTaxAbi,
+            functionName: 'simulateTokenTaxes',
+            args: [item.request],
+          }),
+    })),
+  });
+  const output: Record<string, HandlerTaxResult> = {};
+  input.requests.forEach((request, index) => {
+    const rawResult = rawResults[index];
+    const decoded = rawResult && !rawResult.success ? decodeTaxSimulationData(rawResult.returnData) : undefined;
+    const result = withTaxEvidence(
+      decoded ? normalizeTaxResult(decoded) : failedHandlerTaxResult(),
+      request.simulationMode,
+      'fresh',
+    );
+    const address = request.targetToken.address.toLowerCase();
+    output[address] = result;
+    writeHandlerTaxResultCache({
+      chainId: input.chainId,
+      key: request.cacheKey,
+      mode: request.simulationMode,
+      result,
+    });
   });
   if (__DEV_EVENT_LOG__) {
     logDevEvent('handler-tax', 'simulate:end', () => ({
       chainId: input.chainId,
-      targetTokens: requests.map(({ targetToken }) => targetToken.address),
+      targetTokens: input.requests.map(({ targetToken }) => targetToken.address),
       sampleValueWei: HANDLER_TAX_SAMPLE_WEI.toString(),
       successCount: Object.values(output).filter((result) => result.status === 'success').length,
       failureCount: Object.values(output).filter((result) => result.status !== 'success').length,

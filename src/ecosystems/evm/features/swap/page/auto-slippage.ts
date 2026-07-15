@@ -35,17 +35,16 @@ export interface AutoSlippageState {
 export function resolveAutoSlippageState(input: {
   fallbackBps: number;
   currentHandlerTaxDetails?: HandlerTaxResult | null;
-  cachedHandlerTaxDetails?: HandlerTaxResult | null;
+  thirdPartyTaxBps?: number;
   internalTaxRateText?: string;
 }): AutoSlippageState {
-  if (input.currentHandlerTaxDetails?.status === 'unavailable') {
-    return { slippageBps: input.fallbackBps, available: false };
-  }
-
-  const handlerTaxDetails = input.currentHandlerTaxDetails ?? input.cachedHandlerTaxDetails;
-  const handlerTaxBps = handlerTaxDetails?.buyTaxBps ?? undefined;
-  const internalTaxBps = handlerTaxBps === undefined ? parseTaxRateTextBps(input.internalTaxRateText) : undefined;
-  const taxBps = handlerTaxBps ?? internalTaxBps;
+  const handlerTaxBps = input.currentHandlerTaxDetails?.freshness === 'stale'
+    ? undefined
+    : input.currentHandlerTaxDetails?.buyTaxBps ?? undefined;
+  const internalTaxBps = handlerTaxBps === undefined && input.thirdPartyTaxBps === undefined
+    ? parseTaxRateTextBps(input.internalTaxRateText)
+    : undefined;
+  const taxBps = handlerTaxBps ?? input.thirdPartyTaxBps ?? internalTaxBps;
 
   if (taxBps === undefined) {
     return { slippageBps: input.fallbackBps, available: false };
@@ -60,11 +59,13 @@ export function resolveAutoSlippageState(input: {
 export function resolveAutoSlippageBps(input: {
   fallbackBps: number;
   handlerTaxDetails?: HandlerTaxResult | null;
+  thirdPartyTaxBps?: number;
   internalTaxRateText?: string;
 }): number {
   return resolveAutoSlippageState({
     fallbackBps: input.fallbackBps,
     currentHandlerTaxDetails: input.handlerTaxDetails,
+    thirdPartyTaxBps: input.thirdPartyTaxBps,
     internalTaxRateText: input.internalTaxRateText,
   }).slippageBps;
 }

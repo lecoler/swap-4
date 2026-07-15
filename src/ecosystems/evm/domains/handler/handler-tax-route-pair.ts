@@ -7,6 +7,12 @@ const V2_PATH_PARAMETERS = parseAbiParameters('address[] path');
 const V3_PATH_PARAMETERS = parseAbiParameters('bytes path');
 const V3_SINGLE_HOP_HEX_LENGTH = 86;
 const MAX_ROUTE_LEGS = 4;
+const HANDLER_TAX_SUPPORTED_PROTOCOLS = new Set<number>([
+  ProtocolType.PANCAKE_V2,
+  ProtocolType.PANCAKE_V3,
+  ProtocolType.INFINITY,
+  ProtocolType.UNISWAP_V4,
+]);
 
 export type HandlerTaxReverseRouteFailure =
   | 'unsupported-route-shape'
@@ -21,8 +27,43 @@ export type HandlerTaxReverseRouteResult =
 
 type HandlerTaxReverseRouteError = Extract<HandlerTaxReverseRouteResult, { ok: false }>;
 
+export type HandlerTaxRouteFamily = 'paired-route-candidate' | 'v4-family' | 'unsupported';
+
 function sameAddress(left: string, right: string): boolean {
   return left.toLowerCase() === right.toLowerCase();
+}
+
+export function classifyHandlerTaxBuyRoute(
+  route: RouteFiOnchainRoute,
+  tokenIn: string,
+  tokenOut: string,
+): HandlerTaxRouteFamily {
+  if (
+    route.legs.length === 0
+    || route.legs.length > MAX_ROUTE_LEGS
+    || route.poolHopCount <= 0
+    || /^0x0{64}$/i.test(route.routeHash)
+    || !sameAddress(route.legs[0].tokenIn, tokenIn)
+    || !sameAddress(route.legs[route.legs.length - 1].tokenOut, tokenOut)
+  ) return 'unsupported';
+
+  let poolHopCount = 0;
+  let hasV4Family = false;
+  for (let index = 0; index < route.legs.length; index += 1) {
+    const leg = route.legs[index];
+    poolHopCount += leg.poolHops;
+    if (!HANDLER_TAX_SUPPORTED_PROTOCOLS.has(leg.protocolType)) {
+      return 'unsupported';
+    }
+    if (leg.protocolType === ProtocolType.INFINITY || leg.protocolType === ProtocolType.UNISWAP_V4) {
+      hasV4Family = true;
+    }
+    if (index + 1 < route.legs.length && !sameAddress(leg.tokenOut, route.legs[index + 1].tokenIn)) {
+      return 'unsupported';
+    }
+  }
+  if (poolHopCount !== route.poolHopCount) return 'unsupported';
+  return hasV4Family ? 'v4-family' : 'paired-route-candidate';
 }
 
 function reverseV2AdapterData(leg: RouteFiOnchainRouteLeg): HandlerTaxReverseRouteError | `0x${string}` {

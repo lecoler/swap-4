@@ -3,6 +3,11 @@ import { decodeFunctionData, encodeAbiParameters } from 'viem';
 
 const MULTICALL3_ADDRESS = '0xca11bde05977b3631167028862be2a173976ca11';
 const USDT_ADDRESS = '0x55d398326f99059ff775485246999027b3197955';
+const WBNB_ADDRESS = '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c';
+const BSC_RPC_URLS = [
+  'https://bsc-dataseed.binance.org/**',
+  'https://bsc-mainnet.nodereal.io/**',
+] as const;
 const MULTICALL3_AGGREGATE3_ABI = [
   {
     type: 'function',
@@ -37,11 +42,14 @@ export function uint256(value: bigint): `0x${string}` {
 }
 
 function mockCallReturnData(target: string, callData: string): `0x${string}` {
+  if (callData.startsWith('0x4d2301cc')) return uint256(10_000_000_000_000_000_000n);
   if (callData.startsWith('0x06fdde03')) return encodeAbiParameters([{ type: 'string' }], ['Cysic Token']);
   if (callData.startsWith('0x95d89b41')) return encodeAbiParameters([{ type: 'string' }], ['CYS']);
   if (callData.startsWith('0x313ce567')) return uint256(18n);
   if (callData.startsWith('0x70a08231')) {
-    return target === USDT_ADDRESS ? uint256(10_000_000_000_000_000_000n) : uint256(0n);
+    return target === USDT_ADDRESS || target === WBNB_ADDRESS
+      ? uint256(10_000_000_000_000_000_000n)
+      : uint256(0n);
   }
   return uint256(0n);
 }
@@ -69,7 +77,7 @@ function encodeMulticallResults(data: string): `0x${string}` {
 }
 
 export async function mockBscRpc(page: Page) {
-  await page.route('https://bsc-dataseed.binance.org/**', async (route) => {
+  const handleRoute: Parameters<Page['route']>[1] = async (route) => {
     const payload = route.request().postDataJSON();
     const requests = Array.isArray(payload) ? payload : [payload];
     const responses = requests.map((request) => {
@@ -85,7 +93,8 @@ export async function mockBscRpc(page: Page) {
       else if (request.method === 'eth_blockNumber') result = '0x1';
       else if (request.method === 'eth_gasPrice') result = '0x3b9aca00';
       if (request.method === 'eth_call' && data.startsWith('0x70a08231')) {
-        result = to === USDT_ADDRESS ? uint256(10_000_000_000_000_000_000n) : uint256(0n);
+        result =
+          to === USDT_ADDRESS || to === WBNB_ADDRESS ? uint256(10_000_000_000_000_000_000n) : uint256(0n);
       }
       if (request.method === 'eth_call' && data.startsWith('0x06fdde03')) {
         result = encodeAbiParameters([{ type: 'string' }], ['Cysic Token']);
@@ -99,5 +108,6 @@ export async function mockBscRpc(page: Page) {
     });
 
     await route.fulfill({ json: Array.isArray(payload) ? responses : responses[0] });
-  });
+  };
+  for (const url of BSC_RPC_URLS) await page.route(url, handleRoute);
 }

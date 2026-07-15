@@ -15,17 +15,13 @@
 - BSC Swap 用户主动选币后必须至少保留一侧常用代币；若新选择导致两侧均为非常用代币，保留用户刚选中的代币，并把另一侧重置为默认主币 BNB。历史非法缓存回退默认 `BNB -> USDT`；内盘识别后的实际募集币校正不受该 RouteFi 选币约束覆盖。
 - EVM Swap 有有效金额时，`approveReady`、`approvalPending`、`readyToSwap` 都必须继续周期刷新 quote 与 Handler 当前价；只有 `finalLoading`、`approving`、`batchSubmitting`、`swapSubmitting` 等正在构造或发送交易的状态可以暂停 quote。Handler 当前价不得因 quote 门禁被连带永久暂停。
 - 流动性管理只保留 V2 / V3。V4 / Pancake Infinity 流动性管理已废弃，后续不要新增或恢复相关 adapter、配置、UI、测试和 TODO，除非有新的明确计划推翻该决策。
-
-## 已确认但待实现的规则
-
-以下规则已经获得执行确认，实施范围和验收条件以 [`plans/2026-07-15-swap-routefi-next-phase.md`](plans/2026-07-15-swap-routefi-next-phase.md) 为准。当前运行代码仍是 V2/V3 严格反转、无法反转即 `unavailable` 的旧行为；计划完成前不得把本节误报为已上线能力。
-
 - RouteFi Handler 测税按 route family 分级：纯 V2/V3、1–4 条连续且每 leg 单池时，必须把完整买入 Route 逆序逐腿反转并验证同池卖出 Route；买入 Route 含 `protocolType=2`（Pancake Infinity）或 `protocolType=4`（Uniswap V4）时不得伪造反向 adapterData，改用 Handler 原始 `simulateTokenTaxes` 独立发现 buy/sell 最优路线。V2/V3 adapter、token 连续性、fee、pool、route hash 校验失败以及 Custom Router/未知协议仍保持 `unavailable/failed`，不得借 V4-family fallback 掩盖实现错误。
 - Infinity/V4 的 independent-route 只属于 `eth_call` 测税回退，不得用于用户交易重选路线，也不得恢复 V4/Pancake Infinity 流动性管理。用户交易仍必须按 fresh quote 的固定 Route 提交。
-- Handler 测税结果必须以单 token evidence 为缓存单元，在组合币对方向税率之前按 chain、effective account、模拟模式、route/context hash、Handler/config/cache schema、样本金额、transfer probe 和 flags 隔离；缓存只保存在内存并使用有界 LRU。paired-route 成功结果 fresh 60 秒、stale 5 分钟，independent-route fresh 30 秒、stale 2 分钟，失败/不可用负缓存 10–15 秒；stale 只能展示并触发单次后台刷新，不能直接参与自动滑点。
+- Handler 测税结果必须以单 token evidence 为缓存单元，在组合币对方向税率之前按 chain、effective account、模拟模式、route/context hash、Handler/config/cache schema、样本金额、transfer probe 和 flags 隔离；缓存只保存在内存并使用有界 LRU。paired-route 成功结果 fresh 60 秒、stale 5 分钟，independent-route fresh 30 秒、stale 2 分钟，失败/不可用负缓存 15 秒；stale 只能展示并触发单次后台刷新，不能直接参与自动滑点。
 - EVM Swap 自动滑点优先使用当前方向非 `null` 的 Handler 实测税率；`status='failed'` 但当前方向已经得到税率时仍视为 Handler 可用。Handler 当前方向没有税率时，GoPlus 与 Honeypot 的有效方向税率统一为 bps 后取算术平均值并向上取整，只有一个有效来源时使用该来源；两者都不可用时保留自动偏好并临时使用已保存的手动滑点。第三方候补允许参与 `税率 + 1%` 自动滑点，不与 Handler 比较或验证，不新增税率来源/差异 UI。
 - GoPlus/Honeypot 候补只接受成功、方向明确、可解析且处于 `0–10000 bps` 的值；0 税是有效值。Honeypot 明确 `simulationSuccess=false` 时不得使用其税率。第三方 5 分钟风险缓存与 Handler 路径缓存必须使用独立命名空间。
 - 测税准备必须优先复用 fresh 路径缓存和兼容的 confirmed/seed quote。只有 chain、标准化后的 native/wrapped 方向、token、Exact Input、feeMode、配置版本、slippage 和样本金额完全一致时才能复用整份 quote；金额不一致时只能复用兼容 route，并按 `0.001 BNB` 样本重新 `quoteRouteExactInput`，不得复用旧 `amountOut`、UI-only 偏移值、final calldata 或提交边界数据。复用与测税不得阻塞主交易 quote。
+- EVM runtime 确认进入 Swap 后，`EvmShell` 应立即预取当前 Swap 页面，但 App 层仍不得静态引用 EVM 页面；代币榜单组件和数据必须从 Swap 核心 chunk 分离，并在主卡渲染后按可见性与 idle 条件加载。
 
 ## 维护要求
 

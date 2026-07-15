@@ -94,7 +94,7 @@ describe('auto slippage', () => {
     expect(getStoredAutoSlippageEnabled(storage)).toBe(false);
   });
 
-  it('suspends auto slippage when the current tax is explicitly unavailable', () => {
+  it('uses third-party tax when the current Handler tax is unavailable', () => {
     expect(
       resolveAutoSlippageState({
         fallbackBps: 500,
@@ -106,16 +106,9 @@ describe('auto slippage', () => {
           failedStage: 0,
           statusBits: 0,
         },
-        cachedHandlerTaxDetails: {
-          status: 'success',
-          buyTaxBps: 250,
-          sellTaxBps: 250,
-          transferTaxBps: 0,
-          failedStage: 0,
-          statusBits: 7,
-        },
+        thirdPartyTaxBps: 250,
       }),
-    ).toEqual({ slippageBps: 500, available: false });
+    ).toEqual({ slippageBps: 350, available: true });
   });
 
   it('keeps auto slippage active when failed tax still contains a buy tax', () => {
@@ -134,21 +127,22 @@ describe('auto slippage', () => {
     ).toEqual({ slippageBps: 350, available: true });
   });
 
-  it('uses a cached tax while the current tax has not resolved', () => {
+  it('does not use stale Handler tax for auto slippage', () => {
     expect(
       resolveAutoSlippageState({
         fallbackBps: 500,
-        currentHandlerTaxDetails: null,
-        cachedHandlerTaxDetails: {
+        currentHandlerTaxDetails: {
           status: 'success',
           buyTaxBps: 250,
           sellTaxBps: 250,
           transferTaxBps: 0,
           failedStage: 0,
           statusBits: 7,
+          freshness: 'stale',
         },
+        thirdPartyTaxBps: 100,
       }),
-    ).toEqual({ slippageBps: 350, available: true });
+    ).toEqual({ slippageBps: 200, available: true });
   });
 
   it('reactivates auto slippage after unavailable tax recovers', () => {

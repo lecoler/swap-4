@@ -167,6 +167,15 @@ async function handleSolanaRpc(request: { id?: number | string; method?: string;
 export async function mockSolanaSwapApis(page: Page) {
   const swapTransaction = buildMockSwapTransaction();
 
+  await page.route('https://lite-api.jup.ag/price/v3**', async (route) => {
+    await route.fulfill({
+      json: {
+        [WSOL_MINT]: { usdPrice: 140 },
+        [USDT_MINT]: { usdPrice: 1 },
+      },
+    });
+  });
+
   await page.route(SOLANA_RPC_URL, async (route) => {
     const payload = route.request().postDataJSON() as { id?: number | string; method?: string; params?: unknown[] } | Array<{ id?: number | string; method?: string; params?: unknown[] }>;
     const requests = Array.isArray(payload) ? payload : [payload];

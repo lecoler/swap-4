@@ -32,7 +32,10 @@ const usdtToken = getCommonTokens(56).find((token) => token.symbol === 'USDT');
 if (!usdtToken) throw new Error('BSC RouteFi Onchain mock requires USDT common token');
 const USDT_ADDRESS = usdtToken.address;
 
-const BSC_RPC_URL = 'https://bsc-dataseed.binance.org/**';
+const BSC_RPC_URLS = [
+  'https://bsc-dataseed.binance.org/**',
+  'https://bsc-mainnet.nodereal.io/**',
+] as const;
 const USDT = USDT_ADDRESS.toLowerCase();
 const QUOTE_ENGINE = bscConfig.contracts.quoteEngine.toLowerCase();
 const HANDLER = getHandlerAddress(56)?.toLowerCase();
@@ -313,7 +316,7 @@ async function handleRpcRequest(request: JsonRpcRequest, options: MockRouteFiOpt
 }
 
 export async function mockRouteFi(page: Page, options: MockRouteFiOptions = {}) {
-  await page.route(BSC_RPC_URL, async (route) => {
+  const handleRoute: Parameters<Page['route']>[1] = async (route) => {
     const payload = route.request().postDataJSON() as JsonRpcRequest | JsonRpcRequest[];
     const requests = Array.isArray(payload) ? payload : [payload];
     const responses = [];
@@ -321,5 +324,6 @@ export async function mockRouteFi(page: Page, options: MockRouteFiOptions = {}) 
       responses.push(await handleRpcRequest(request, options));
     }
     await route.fulfill({ json: Array.isArray(payload) ? responses : responses[0] });
-  });
+  };
+  for (const url of BSC_RPC_URLS) await page.route(url, handleRoute);
 }

@@ -1,4 +1,3 @@
-import { buildHandlerTaxBuyQuoteItem } from '../../../../domains/handler/handler-tax-quotes';
 import { isHandlerTaxExcludedToken } from '../../../../domains/handler/handler-tax-rules';
 import { buildRouteFiQuoteReadItem } from '../../../../domains/quotes/routefi-onchain-quote-source';
 import type { QuoteRequestContext } from '../../../../domains/quotes/quote-source';
@@ -32,7 +31,7 @@ export function buildRouteFiSeedContext(input: RouteFiModeInitInput): QuoteReque
   };
 }
 
-function uniqueTaxTargets(tokens: readonly Token[]): Token[] {
+export function uniqueRouteFiTaxTargets(tokens: readonly Token[]): Token[] {
   return Array.from(
     new Map(
       tokens
@@ -50,13 +49,5 @@ export function buildRouteFiModeInitPlan(input: RouteFiModeInitInput): Aggregate
       allowFailure: true,
     }),
   ];
-  for (const token of uniqueTaxTargets([input.tokenIn, input.tokenOut])) {
-    const item = buildHandlerTaxBuyQuoteItem({
-      chainId: input.chainId,
-      targetToken: token,
-      allowFailure: true,
-    });
-    if (item) items.push(item);
-  }
   return { items };
 }

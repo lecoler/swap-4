@@ -33,8 +33,8 @@
 | Native wrap | 按链级 `wrappedNative` 配置识别，使用标准 `deposit()` / `withdraw(uint256)`，不进入 RouteFi |
 | 选币 | 常用代币、搜索、导入、管理、自定义缓存和余额排序；BSC RouteFi 强制至少一侧为 common token，当前唯一集合为 BNB/WBNB/ETH/USDT/USDC/USD1/FIST |
 | 询价与刷新 | `selection-orchestrator`、1500ms `swap-refresh`、单项 direct `eth_call`、多项 Multicall3、RPC Batch 与 post-tx refresh 已统一；询价失败清理可执行 quote 并阻断提交 |
-| Handler | 支持池类型、USD X18 价格和测税；买入 Route 可按 1–4 legs 逆序逐腿反转生成卖出 Route，无法安全配对时显示 unavailable |
-| 自动滑点 | 可用时使用当前方向税率 + 1%；测税 unavailable 时保留自动偏好、临时使用手动滑点，恢复后自动恢复 |
+| Handler | 支持池类型、USD X18 价格和分级测税；纯 V2/V3 严格反转同池 Route，Infinity/V4 跳过前端反转并使用 Handler independent-route；结果按 account、route/context、模式和配置做内存 LRU fresh/stale 缓存 |
+| 自动滑点 | 当前方向 Handler fresh 实测优先；不可用时使用 GoPlus/Honeypot 有效方向税率的 bps 平均值；两者都不可用时保留自动偏好并临时使用手动滑点 |
 | 风险/K 线 | EVM 使用 GoPlus + Honeypot，Solana 使用 RugCheck/GoPlus/JupShield；K 线按需通过 GeckoTerminal 加载 |
 | 静态数据 | Manifest、全局 Banner、多链 token list、分链榜单、SHA-256 与 last-known-good 缓存已接入；HTTP 局域网无 SubtleCrypto 时使用等价 hash fallback |
 | 代币榜单 | EVM/Solana 共用三列紧凑榜单和详情弹层；移动端整卡打开详情，购买/复制保持独立；购买按钮为主色文字的朴素样式 |
@@ -52,9 +52,9 @@
 ## 技术与质量状态
 
 - 技术栈：Preact 10、TypeScript 5、Vite 7、viem 2、`@solana/web3.js` 1、Vitest 4、Playwright 1，包管理器为 pnpm。
-- App、EVM、Solana 和 shared runtime 已按生态拆分；无钱包首屏不静态加载 EVM/Solana 业务 runtime。
+- App、EVM、Solana 和 shared runtime 已按生态拆分；无钱包首屏不静态加载 EVM/Solana 业务 runtime。进入 EVM 后由 `EvmShell` 立即预取当前 Swap 路由，榜单组件和数据在 Swap 主卡后按 visible + idle 加载。
 - 全局 CSS 按 tokens/base/primitives/components/utilities 分层，弹层扩展样式异步加载。
-- 2026-07-15 已执行 `pnpm run build`：TypeScript 与 Vite 构建通过，880 modules transformed。当前关键 gzip：index 7.94KB、App 5.85KB、EvmShell 6.75KB、SolanaShellEntry 8.86KB、SolanaShell 72.48KB、LiquidityPage 14.87KB、TransactionRecordsPage 3.28KB。最新提交构建数据以 `docs/performance-budget.md` 为准。
+- 2026-07-15 已执行 `pnpm run build`：TypeScript 与 Vite 构建通过，882 modules transformed。当前关键 gzip：index 7.94KB、App 5.85KB、EvmShell 6.81KB、SwapPage 21.22KB、TokenRankingPanel 2.04KB、SolanaShellEntry 8.90KB、SolanaShell 72.53KB、LiquidityPage 14.88KB、TransactionRecordsPage 3.28KB。最新提交构建数据以 `docs/performance-budget.md` 为准。
 - 完整质量门禁为 `pnpm run check`；发布前使用 `pnpm run check:full`。
 
 ## 当前未完成事项

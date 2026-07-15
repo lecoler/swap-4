@@ -16,6 +16,17 @@ export interface HandlerTaxQuoteEntry {
   quote: RouteFiOnchainQuoteResult;
 }
 
+export interface HandlerTaxBuyRouteHashFromSellEntry {
+  token: Token;
+  sellQuote: RouteFiOnchainQuoteResult;
+  buyRoute: RouteFiOnchainRoute;
+  routeHash: `0x${string}`;
+}
+
+export interface HandlerTaxBuyQuoteFromSellEntry extends HandlerTaxQuoteEntry {
+  sellQuote: RouteFiOnchainQuoteResult;
+}
+
 function normalizeAddress(address: string): Address {
   return address.toLowerCase() as Address;
 }
@@ -77,6 +88,115 @@ export function buildHandlerTaxBuyQuoteItem(input: {
     tokenIn: ZERO_ADDRESS as Address,
     tokenOut: target,
   });
+}
+
+export function buildHandlerTaxBuyQuoteFromRouteItem(input: {
+  chainId: number;
+  targetToken: Token;
+  route: RouteFiOnchainRoute;
+  id?: string;
+  allowFailure?: boolean;
+}): AggregateReadItem<HandlerTaxQuoteEntry> | undefined {
+  if (isHandlerTaxExcludedToken(input.targetToken)) return undefined;
+  const config = getRouteFiOnchainConfig(input.chainId);
+  if (!config.enabled) return undefined;
+  const target = normalizeAddress(input.targetToken.address);
+  return {
+    id: input.id ?? `handler.taxBuyRouteQuote.${target}`,
+    target: config.contracts.quoteEngine,
+    allowFailure: input.allowFailure ?? true,
+    callData: encodeFunctionData({
+      abi: QUOTE_ENGINE_ABI,
+      functionName: 'quoteRouteExactInput',
+      args: [
+        {
+          tokenIn: ZERO_ADDRESS,
+          tokenOut: target,
+          amountIn: HANDLER_TAX_SAMPLE_WEI,
+          amountOut: 0n,
+          feeMode: FeeMode.FROM_INPUT,
+        },
+        input.route,
+        config.defaultSlippageBps,
+      ],
+    }),
+    decode: (returnData) => ({
+      token: input.targetToken,
+      quote: decodeFunctionResult({
+        abi: QUOTE_ENGINE_ABI,
+        functionName: 'quoteRouteExactInput',
+        data: returnData,
+      }) as RouteFiOnchainQuoteResult,
+    }),
+  };
+}
+
+export function buildHandlerTaxBuyRouteHashFromSellQuoteItem(input: {
+  chainId: number;
+  targetToken: Token;
+  sellQuote: RouteFiOnchainQuoteResult;
+  baseToken: Address;
+  id?: string;
+  allowFailure?: boolean;
+}): AggregateReadItem<HandlerTaxBuyRouteHashFromSellEntry> | undefined {
+  if (
+    isHandlerTaxExcludedToken(input.targetToken)
+    || !input.sellQuote.ok
+    || input.sellQuote.amountOut <= 0n
+    || !hasValidRoute(input.sellQuote.route, normalizeAddress(input.targetToken.address), input.baseToken)
+  ) return undefined;
+  const config = getRouteFiOnchainConfig(input.chainId);
+  if (!config.enabled) return undefined;
+  const reversed = reverseHandlerTaxRoute(input.sellQuote.route);
+  if (!reversed.ok) return undefined;
+  const target = normalizeAddress(input.targetToken.address);
+  return {
+    id: input.id ?? `handler.taxBuyRouteHashFromSell.${target}`,
+    target: config.contracts.quoteEngine,
+    allowFailure: input.allowFailure ?? true,
+    callData: encodeFunctionData({
+      abi: QUOTE_ENGINE_ABI,
+      functionName: 'hashRoute',
+      args: [reversed.route],
+    }),
+    decode: (returnData) => {
+      const routeHash = decodeFunctionResult({
+        abi: QUOTE_ENGINE_ABI,
+        functionName: 'hashRoute',
+        data: returnData,
+      });
+      return {
+        token: input.targetToken,
+        sellQuote: input.sellQuote,
+        buyRoute: { ...reversed.route, routeHash },
+        routeHash,
+      };
+    },
+  };
+}
+
+export function buildHandlerTaxBuyQuoteFromSellHashItem(input: {
+  chainId: number;
+  hashedRoute: HandlerTaxBuyRouteHashFromSellEntry;
+  id?: string;
+  allowFailure?: boolean;
+}): AggregateReadItem<HandlerTaxBuyQuoteFromSellEntry> | undefined {
+  if (/^0x0{64}$/i.test(input.hashedRoute.routeHash)) return undefined;
+  const item = buildHandlerTaxBuyQuoteFromRouteItem({
+    chainId: input.chainId,
+    targetToken: input.hashedRoute.token,
+    route: input.hashedRoute.buyRoute,
+    id: input.id ?? `handler.taxBuyQuoteFromSell.${normalizeAddress(input.hashedRoute.token.address)}`,
+    allowFailure: input.allowFailure,
+  });
+  if (!item) return undefined;
+  return {
+    ...item,
+    decode: (returnData) => ({
+      ...item.decode(returnData),
+      sellQuote: input.hashedRoute.sellQuote,
+    }),
+  };
 }
 
 export function buildHandlerTaxReverseHashItem(input: {

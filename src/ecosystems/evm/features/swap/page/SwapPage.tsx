@@ -4,6 +4,7 @@ import { getEnv } from '../../../config/env';
 import { calculateUsdValuation, type ValuationResult } from '../../../domains/market/usd-valuation';
 import type { GoPlusClient } from '../../../domains/risk/goplus';
 import type { HoneypotClient } from '../../../domains/risk/honeypot';
+import { resolveThirdPartyPairTaxBps } from '../../../domains/risk/risk-tax';
 import { t } from '../../../../../shared/i18n';
 import type { FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
@@ -40,7 +41,6 @@ import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-setti
 import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
 import { SwapBanner } from '../../../../../shared/components/swap/SwapBanner';
 import type { ActiveStaticBanner, ActiveStaticTokenRankingItem } from '../../../../../shared/static-data';
-import { TokenRankingPanel } from '../../../../../shared/token-ranking/TokenRankingPanel';
 import { readTokenRankingVisibility, writeTokenRankingVisibility } from '../../../../../shared/token-ranking/visibility';
 import { SwapPanel } from '../components/SwapPanel';
 import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
@@ -51,7 +51,10 @@ import type {
   HandlerTaxReverseRouteCache,
 } from '../../../domains/handler/handler-types';
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
-import type { RefreshTaskHandle } from '../../../../../shared/scheduler/global-refresh-scheduler';
+import {
+  requestDelayedRefreshIdleCallback,
+  type RefreshTaskHandle,
+} from '../../../../../shared/scheduler/global-refresh-scheduler';
 import { getCachedPrices } from '../../../domains/market/price-cache';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import { QUOTE_DEBOUNCE_MS } from './swap-page-constants';
@@ -111,6 +114,8 @@ const loadTokenRiskDialog = () => import('../../../components/TokenRiskDialog').
 const loadRouteFiAdvancedRouteDialog = () =>
   import('../../../components/RouteFiAdvancedRouteDialog').then((module) => module.RouteFiAdvancedRouteDialog);
 const loadQuoteDetails = () => import('../../../components/QuoteDetails').then((module) => module.QuoteDetails);
+const loadTokenRankingPanel = () =>
+  import('../../../../../shared/token-ranking/TokenRankingPanel').then((module) => module.TokenRankingPanel);
 
 export function SwapPage(props: SwapPageProps) {
   const { chainId, wallet } = props;
@@ -155,7 +160,6 @@ export function SwapPage(props: SwapPageProps) {
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [priceRefreshKey, setPriceRefreshKey] = useState(0);
   const [handlerTaxDetails, setHandlerTaxDetails] = useState<HandlerTaxResult | null>(null);
-  const [autoSlippageTaxDetails, setAutoSlippageTaxDetails] = useState<HandlerTaxResult | null>(null);
   const [handlerTaxLoading, setHandlerTaxLoading] = useState(false);
   const goPlusPromiseRef = useRef<Promise<GoPlusClient>>();
   const honeypotPromiseRef = useRef<Promise<HoneypotClient>>();
@@ -219,6 +223,7 @@ export function SwapPage(props: SwapPageProps) {
   const SwapChartDialog = useLazyComponent(chartOpen, loadSwapChartDialog);
   const TokenRiskDialog = useLazyComponent(Boolean(riskDialogSide), loadTokenRiskDialog);
   const RouteFiAdvancedRouteDialog = useLazyComponent(routeDetailsOpen, loadRouteFiAdvancedRouteDialog);
+  const TokenRankingPanel = useLazyComponent(rankingVisible, loadTokenRankingPanel);
   const gasSettings = useGasSpeedSettings({ chainId, wallet });
   const batchSettings = useBatchSettings({ wallet });
   latestSwapAsyncContextRef.current = buildSwapAsyncContext({
@@ -263,22 +268,26 @@ export function SwapPage(props: SwapPageProps) {
     }
     const controller = new AbortController();
     let active = true;
-    setRankingLoading(true);
-    setRankingError('');
-    const visibleTokenAddresses = new Set(rankingTokenKey ? rankingTokenKey.split('|') : []);
-    void import('../../../../../shared/static-data/token-ranking-runtime')
-      .then((runtime) => runtime.loadActiveTokenRankings({ chainId, visibleTokenAddresses, signal: controller.signal }))
-      .then((items) => {
-        if (active) setRankingItems(items);
-      })
-      .catch(() => {
-        if (active && !controller.signal.aborted) setRankingError(t('Failed to load token rankings'));
-      })
-      .finally(() => {
-        if (active) setRankingLoading(false);
-      });
+    const cancelIdleLoad = requestDelayedRefreshIdleCallback(() => {
+      if (!active) return;
+      setRankingLoading(true);
+      setRankingError('');
+      const visibleTokenAddresses = new Set(rankingTokenKey ? rankingTokenKey.split('|') : []);
+      void import('../../../../../shared/static-data/token-ranking-runtime')
+        .then((runtime) => runtime.loadActiveTokenRankings({ chainId, visibleTokenAddresses, signal: controller.signal }))
+        .then((items) => {
+          if (active) setRankingItems(items);
+        })
+        .catch(() => {
+          if (active && !controller.signal.aborted) setRankingError(t('Failed to load token rankings'));
+        })
+        .finally(() => {
+          if (active) setRankingLoading(false);
+        });
+    }, 1_200, 300, 150, 'swap-token-ranking');
     return () => {
       active = false;
+      cancelIdleLoad();
       controller.abort();
     };
   }, [chainId, rankingRetry, rankingTokenKey, rankingVisible]);
@@ -309,10 +318,13 @@ export function SwapPage(props: SwapPageProps) {
   });
   const autoInternalTaxRateText =
     quoteResult?.internalDetails?.taxRateText ?? lastInternalQuoteResult?.internalDetails?.taxRateText;
+  const thirdPartyTaxBps = activeSwapMode === 'routefi' && tokenIn && tokenOut
+    ? resolveThirdPartyPairTaxBps({ tokenIn, tokenOut, tokenInRisk, tokenOutRisk }).buyTaxBps
+    : undefined;
   const autoSlippageState = resolveAutoSlippageState({
     fallbackBps: manualSlippageBps,
     currentHandlerTaxDetails: handlerTaxDetails,
-    cachedHandlerTaxDetails: autoSlippageTaxDetails,
+    thirdPartyTaxBps,
     internalTaxRateText: autoInternalTaxRateText,
   });
   const autoSlippageActive = autoSlippageEnabled && autoSlippageState.available;
@@ -479,9 +491,15 @@ export function SwapPage(props: SwapPageProps) {
   const selectionTaxRoutesKey = useMemo(
     () =>
       selectionTaxTokens.length
-        ? `${chainId}:${selectionTaxTokens.map((token) => token.address.toLowerCase()).sort().join(',')}`
+        ? [
+            chainId,
+            selectionTaxTokens.map((token) => token.address.toLowerCase()).sort().join(','),
+            wallet?.account?.toLowerCase() ?? '',
+            getChain(chainId).feeConfigVersion,
+            effectiveSlippageBps,
+          ].join(':')
         : '',
-    [chainId, selectionTaxTokens],
+    [chainId, effectiveSlippageBps, selectionTaxTokens, wallet?.account],
   );
   const pricePoolKindsReady = isPricePoolKindsReadyForSwap({
     selectionPoolTypeKey,
@@ -578,23 +596,6 @@ export function SwapPage(props: SwapPageProps) {
     setHandlerTaxDetails,
     setHandlerTaxLoading,
   });
-
-  useEffect(() => {
-    setAutoSlippageTaxDetails(null);
-  }, [chainId, tokenIn?.address, tokenOut?.address]);
-
-  useEffect(() => {
-    if (!hasActiveAmount) {
-      setAutoSlippageTaxDetails(null);
-      return;
-    }
-    if (!handlerTaxDetails) return;
-    if (handlerTaxDetails.buyTaxBps === null) {
-      setAutoSlippageTaxDetails(null);
-      return;
-    }
-    setAutoSlippageTaxDetails(handlerTaxDetails);
-  }, [handlerTaxDetails, hasActiveAmount]);
 
   function updateManualSlippageBps(bps: number): void {
     const nextBps = clampSlippageBps(bps);
@@ -1130,7 +1131,7 @@ export function SwapPage(props: SwapPageProps) {
                 slippageBps={effectiveSlippageBps}
                 slippageAuto={autoSlippageActive}
                 internalDetails={displayQuoteResult?.internalDetails}
-                taxDetails={handlerTaxDetails ?? autoSlippageTaxDetails}
+                taxDetails={handlerTaxDetails}
                 taxLoading={handlerTaxLoading}
                 onEditSlippage={() => setSettingsOpen(true)}
                 onOpenRouteDetails={routeDetailsRoute ? () => setRouteDetailsOpen(true) : undefined}
@@ -1140,7 +1141,7 @@ export function SwapPage(props: SwapPageProps) {
             />
           </div>
         </div>
-        {rankingVisible ? (
+        {rankingVisible && TokenRankingPanel ? (
           <TokenRankingPanel
             items={rankingItems}
             loading={rankingLoading}

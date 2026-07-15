@@ -101,7 +101,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 - BSC RouteFi 至少一侧是 common token；非法持久化币对回退 BNB/USDT。
 - quote 失败必须清空可执行 quote/finalQuote 并禁用提交，不能用旧报价或伪造报价兜底。
 - `approveReady`、`approvalPending`、`readyToSwap` 继续刷新；只有 final 构造或发送交易阶段暂停。
-- 当前 Handler 测税使用固定买入 Route 的反向逐腿配对，无法配对时返回 unavailable；已确认但待实现的 Infinity/V4 independent-route 回退、路径缓存和第三方税率候补见 `docs/plans/2026-07-15-swap-routefi-next-phase.md`。
+- 当前 Handler 测税按 route family 分级：纯 V2/V3 使用固定买入 Route 的严格反向逐腿配对，Infinity/V4 使用 Handler 原始 independent-route；结果按 route/context、账户和配置进入有界 fresh/stale 内存缓存。自动滑点优先 Handler fresh 实测，缺失时使用 GoPlus/Honeypot 归一化后的方向平均值，最后回退手动滑点。
 - 当前测税 unavailable 时自动滑点只暂停运行态，不改写自动偏好和手动滑点缓存；计划完成后按 `project-rules.md` 的进行中规则优先使用第三方税率候补。
 - `normalizeEvmTxHash()` 统一钱包返回的 hash 形态；带 calldata 的交易不得保留误传的 21000 gas limit。
 

@@ -17,7 +17,7 @@ test('seed quote enables instant local estimates while confirmation is pending',
   await page.waitForTimeout(1800);
   await page.getByLabel('支付').fill('2');
 
-  await expect(page.getByLabel('接收')).toHaveValue('1.99584', { timeout: 5000 });
+  await expect(page.getByLabel('接收')).toHaveValue('1.98', { timeout: 5000 });
   await expect(page.locator('.swap-cta')).toHaveText('请先连接钱包');
   await expect(page.getByText('获取报价中')).toHaveCount(0);
   await expect(page.getByLabel('接收')).not.toHaveClass(/estimated/);
@@ -37,7 +37,7 @@ test('estimated quote can be submitted after a silent exact refresh', async ({ p
   await page.waitForTimeout(1800);
   await page.getByLabel('支付').fill('2');
 
-  await expect(page.getByLabel('接收')).toHaveValue('1.99584', { timeout: 300 });
+  await expect(page.getByLabel('接收')).toHaveValue('1.98', { timeout: 300 });
   await expect(page.locator('.swap-cta')).toHaveText('交易');
   await page.locator('.swap-cta').click();
 

@@ -47,7 +47,7 @@ test('solana swap reuses the shared swap UI and completes a mocked transaction',
   await page.getByLabel('Pay').fill('1');
   await expect(page.getByLabel('Receive')).toHaveValue('140');
   await expect.poll(() => quoteUrls.some((url) => new URL(url).searchParams.get('platformFeeBps') === '100')).toBe(true);
-  await expect(page.locator('.amount-usd').filter({ hasText: '$140' })).toBeVisible();
+  await expect(page.locator('.amount-usd').nth(1)).toHaveText('$140');
   await expect(page.locator('.detail-route-value')).toContainText('SOL');
   await expect(page.locator('.detail-route-value')).toContainText('USDT');
   await expect(page.locator('.detail-route-value')).not.toContainText('Jupiter');

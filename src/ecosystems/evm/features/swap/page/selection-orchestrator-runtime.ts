@@ -1,9 +1,17 @@
 import type { Dispatch, StateUpdater } from 'preact/hooks';
 import { getChain } from '../../../config/chains';
 import {
+  buildHandlerTaxBuyQuoteFromSellHashItem,
+  buildHandlerTaxBuyQuoteFromRouteItem,
+  buildHandlerTaxBuyQuoteItem,
+  buildHandlerTaxBuyRouteHashFromSellQuoteItem,
   buildHandlerTaxReverseHashItem,
   buildHandlerTaxReverseQuoteItem,
+  type HandlerTaxBuyQuoteFromSellEntry,
+  type HandlerTaxBuyRouteHashFromSellEntry,
 } from '../../../domains/handler/handler-tax-quotes';
+import { classifyHandlerTaxBuyRoute } from '../../../domains/handler/handler-tax-route-pair';
+import { HANDLER_TAX_SAMPLE_WEI } from '../../../domains/handler/handler-config';
 import {
   getCachedHandlerTaxReverseRoute,
   setCachedHandlerTaxReverseRoute,
@@ -19,11 +27,16 @@ import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import { buildRouteFiQuoteResultFromRaw } from '../../../domains/quotes/routefi-onchain-quote-source';
 import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
 import type { RouteFiOnchainQuoteResult } from '../../../domains/routefi/onchain/types';
+import { getRouteFiOnchainConfig } from '../../../domains/routefi/onchain/config';
 import type { Address, Token } from '../../../domains/routefi/types';
 import { tokenKey } from '../../../domains/tokens/token-selector-model';
 import { resolveSeedAmount } from '../core/seed-amount';
 import { resolveRouteFiQuoteFeeModePolicy } from '../core/quote-mode';
-import { buildRouteFiModeInitPlan, buildRouteFiSeedContext } from '../modes/routefi/routefi-mode-init';
+import {
+  buildRouteFiModeInitPlan,
+  buildRouteFiSeedContext,
+  uniqueRouteFiTaxTargets,
+} from '../modes/routefi/routefi-mode-init';
 import { runSelectionOrchestrator, type SwapMode } from '../orchestration/swap-mode-orchestrator';
 import { buildQuoteCacheKey, setCachedPreview } from '../quote/quote-cache';
 import { buildQuoteRate, type QuoteRate } from '../quote/quote-estimate';
@@ -177,14 +190,120 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
     }
 
     const nextTaxRoutes: Record<string, HandlerPreparedTaxRoutes> = {};
+    const taxBuyItems: Array<NonNullable<ReturnType<typeof buildHandlerTaxBuyQuoteItem>>> = [];
+    const seedSellHashItems: Array<NonNullable<ReturnType<typeof buildHandlerTaxBuyRouteHashFromSellQuoteItem>>> = [];
+    const baseToken = getChain(input.chainId).wrappedNative?.address;
+    const routeFiConfig = getRouteFiOnchainConfig(input.chainId);
+    const taxTargets = uniqueRouteFiTaxTargets([tokenIn, tokenOut]);
+    for (const target of taxTargets) {
+      const address = target.address.toLowerCase();
+      const canReuseSeedDirection = Boolean(
+        rawSeed?.ok
+        && baseToken
+        && tokenOut.address.toLowerCase() === address
+        && classifyHandlerTaxBuyRoute(rawSeed.route, baseToken, address) !== 'unsupported',
+      );
+      if (canReuseSeedDirection && rawSeed && baseToken) {
+        const family = classifyHandlerTaxBuyRoute(rawSeed.route, baseToken, address);
+        if (family === 'v4-family') {
+          nextTaxRoutes[address] = { buyQuote: rawSeed };
+          continue;
+        }
+        if (
+          rawSeed.amountIn === HANDLER_TAX_SAMPLE_WEI
+          && feeMode === 'FROM_INPUT'
+          && routeFiConfig.enabled
+          && input.slippageBps === routeFiConfig.defaultSlippageBps
+        ) {
+          nextTaxRoutes[address] = { buyQuote: rawSeed };
+          continue;
+        }
+        const routeItem = buildHandlerTaxBuyQuoteFromRouteItem({
+          chainId: input.chainId,
+          targetToken: target,
+          route: rawSeed.route,
+          allowFailure: true,
+        });
+        if (routeItem) taxBuyItems.push(routeItem);
+        continue;
+      }
+      if (rawSeed?.ok && baseToken && tokenIn.address.toLowerCase() === address) {
+        const sellHashItem = buildHandlerTaxBuyRouteHashFromSellQuoteItem({
+          chainId: input.chainId,
+          targetToken: target,
+          sellQuote: rawSeed,
+          baseToken,
+          allowFailure: true,
+        });
+        if (sellHashItem) {
+          seedSellHashItems.push(sellHashItem);
+          continue;
+        }
+      }
+      const item = buildHandlerTaxBuyQuoteItem({
+        chainId: input.chainId,
+        targetToken: target,
+        allowFailure: true,
+      });
+      if (item) taxBuyItems.push(item);
+    }
+    if (seedSellHashItems.length) {
+      const seedSellHashes = await executeAggregateReadPlan({
+        chainId: input.chainId,
+        source: 'routefi:tax-seed-sell-hashes',
+        plan: { items: seedSellHashItems },
+      });
+      if (input.isCancelled()) return;
+      const seedSellBuyQuoteItems: Array<NonNullable<ReturnType<typeof buildHandlerTaxBuyQuoteFromSellHashItem>>> = [];
+      for (const value of Object.values(seedSellHashes.values)) {
+        const hashedRoute = value as HandlerTaxBuyRouteHashFromSellEntry;
+        const item = buildHandlerTaxBuyQuoteFromSellHashItem({
+          chainId: input.chainId,
+          hashedRoute,
+          allowFailure: true,
+        });
+        if (item) seedSellBuyQuoteItems.push(item);
+      }
+      if (seedSellBuyQuoteItems.length) {
+        const seedSellBuyQuotes = await executeAggregateReadPlan({
+          chainId: input.chainId,
+          source: 'routefi:tax-seed-sell-buy-quotes',
+          plan: { items: seedSellBuyQuoteItems },
+        });
+        if (input.isCancelled()) return;
+        for (const value of Object.values(seedSellBuyQuotes.values)) {
+          const entry = value as HandlerTaxBuyQuoteFromSellEntry;
+          if (!entry.token || !entry.quote?.ok || entry.quote.amountOut <= 0n) continue;
+          nextTaxRoutes[entry.token.address.toLowerCase()] = {
+            buyQuote: entry.quote,
+            sellQuote: entry.sellQuote,
+          };
+        }
+      }
+    }
+    if (taxBuyItems.length) {
+      const taxBuyQuotes = await executeAggregateReadPlan({
+        chainId: input.chainId,
+        source: 'routefi:tax-buy-routes',
+        plan: { items: taxBuyItems },
+      });
+      if (input.isCancelled()) return;
+      for (const [id, value] of Object.entries(taxBuyQuotes.values)) {
+        if (!id.startsWith('handler.taxBuyQuote.') && !id.startsWith('handler.taxBuyRouteQuote.')) continue;
+        const entry = value as { token?: Token; quote?: RouteFiOnchainQuoteResult };
+        if (!entry.token || !entry.quote?.ok || entry.quote.amountOut <= 0n) continue;
+        nextTaxRoutes[entry.token.address.toLowerCase()] = { buyQuote: entry.quote };
+      }
+    }
     const hashItems: Array<NonNullable<ReturnType<typeof buildHandlerTaxReverseHashItem>>> = [];
     const hashedRoutes: HandlerTaxReverseRouteHashEntry[] = [];
-    for (const [id, value] of Object.entries(init.values)) {
-      if (!id.startsWith('handler.taxBuyQuote.')) continue;
-      const entry = value as { token?: Token; quote?: RouteFiOnchainQuoteResult };
-      if (!entry.token || !entry.quote?.ok || entry.quote.amountOut <= 0n) continue;
-      const address = entry.token.address.toLowerCase();
-      nextTaxRoutes[address] = { buyQuote: entry.quote };
+    for (const [address, prepared] of Object.entries(nextTaxRoutes)) {
+      if (prepared.sellQuote) continue;
+      const entry = {
+        token: taxTargets.find((token) => token.address.toLowerCase() === address),
+        quote: prepared.buyQuote,
+      };
+      if (!entry.token) continue;
       const cached = getCachedHandlerTaxReverseRoute(
         input.selectionTaxReverseRouteCacheRef.current,
         input.chainId,

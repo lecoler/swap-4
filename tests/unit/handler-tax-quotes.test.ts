@@ -8,7 +8,10 @@ import {
 import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import {
+  buildHandlerTaxBuyQuoteFromSellHashItem,
+  buildHandlerTaxBuyQuoteFromRouteItem,
   buildHandlerTaxBuyQuoteItem,
+  buildHandlerTaxBuyRouteHashFromSellQuoteItem,
   buildHandlerTaxReverseHashItem,
   buildHandlerTaxReverseQuoteItem,
   hasCompleteHandlerTaxRoutes,
@@ -84,6 +87,66 @@ describe('Handler tax quote preparation', () => {
       feeMode: FeeMode.FROM_INPUT,
     });
     expect(buy.args?.[0].tokenOut.toLowerCase()).toBe(token.address.toLowerCase());
+  });
+
+  it('re-quotes a reusable buy route at the fixed tax sample instead of reusing its old amountOut', () => {
+    const reusable = quote(WBNB, token.address, 99_999n);
+    const item = buildHandlerTaxBuyQuoteFromRouteItem({
+      chainId: 56,
+      targetToken: token,
+      route: reusable.route,
+    });
+    const decoded = decodeFunctionData({ abi: QUOTE_ENGINE_ABI, data: item!.callData });
+    expect(decoded.functionName).toBe('quoteRouteExactInput');
+    if (decoded.functionName !== 'quoteRouteExactInput') return;
+    expect(decoded.args[0]).toMatchObject({
+      tokenIn: ZERO_ADDRESS,
+      amountIn: 1_000_000_000_000_000n,
+      feeMode: FeeMode.FROM_INPUT,
+    });
+    expect(decoded.args[0].tokenOut.toLowerCase()).toBe(token.address.toLowerCase());
+    expect(decoded.args[1].routeHash).toBe(reusable.route.routeHash);
+  });
+
+  it('reuses a V2 token-to-base seed route as the paired sell route', () => {
+    const sellQuote = quote(token.address, WBNB, 500n);
+    sellQuote.route.legs[0].adapterData = encodeAbiParameters(V2_PATH, [[token.address, WBNB]]);
+    const hashItem = buildHandlerTaxBuyRouteHashFromSellQuoteItem({
+      chainId: 56,
+      targetToken: token,
+      sellQuote,
+      baseToken: WBNB,
+    });
+
+    expect(hashItem?.id).toBe(`handler.taxBuyRouteHashFromSell.${token.address.toLowerCase()}`);
+    const hashCall = decodeFunctionData({ abi: QUOTE_ENGINE_ABI, data: hashItem!.callData });
+    expect(hashCall.functionName).toBe('hashRoute');
+    if (hashCall.functionName !== 'hashRoute') return;
+    expect(hashCall.args[0].legs[0].tokenIn.toLowerCase()).toBe(WBNB.toLowerCase());
+    expect(hashCall.args[0].legs[0].tokenOut.toLowerCase()).toBe(token.address.toLowerCase());
+
+    const buyRouteHash = `0x${'b'.repeat(64)}` as const;
+    const hashed = hashItem!.decode(encodeFunctionResult({
+      abi: QUOTE_ENGINE_ABI,
+      functionName: 'hashRoute',
+      result: buyRouteHash,
+    }));
+    const buyItem = buildHandlerTaxBuyQuoteFromSellHashItem({ chainId: 56, hashedRoute: hashed });
+    const buyCall = decodeFunctionData({ abi: QUOTE_ENGINE_ABI, data: buyItem!.callData });
+    expect(buyCall.functionName).toBe('quoteRouteExactInput');
+    if (buyCall.functionName !== 'quoteRouteExactInput') return;
+    expect(buyCall.args[0]).toMatchObject({
+      tokenIn: ZERO_ADDRESS,
+      amountIn: 1_000_000_000_000_000n,
+      feeMode: FeeMode.FROM_INPUT,
+    });
+    expect(buyCall.args[1].routeHash).toBe(buyRouteHash);
+    const entry = buyItem!.decode(encodeFunctionResult({
+      abi: QUOTE_ENGINE_ABI,
+      functionName: 'quoteRouteExactInput',
+      result: quote(WBNB, token.address),
+    }));
+    expect(entry.sellQuote).toBe(sellQuote);
   });
 
   it('hashes a reversed V2 route before building a route-specific sell quote', () => {

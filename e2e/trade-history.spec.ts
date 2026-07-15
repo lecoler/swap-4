@@ -26,7 +26,7 @@ test('submitted swaps are shown in the history dialog', async ({ page }) => {
 
   await page.goto('/');
   await page.getByLabel('支付').fill('100');
-  await expect(page.getByLabel('接收')).toHaveValue('99.792');
+  await expect(page.getByLabel('接收')).toHaveValue('99');
   await connectMockWallet(page);
   await expect(page.locator('.swap-cta')).toHaveText('交易');
   await page.locator('.swap-cta').click();
@@ -37,7 +37,7 @@ test('submitted swaps are shown in the history dialog', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: '历史记录' });
   await expect(dialog).toBeVisible();
   await expect(page.getByText('100 BNB')).toBeVisible();
-  await expect(page.getByText('99.792 USDT')).toBeVisible();
+  await expect(page.getByText('99 USDT')).toBeVisible();
   await expect(dialog.getByText('0xaaaa...aaaaaaaa')).toBeVisible();
   await expect(dialog.getByRole('link', { name: '在区块浏览器查看交易' })).toHaveAttribute(
     'href',

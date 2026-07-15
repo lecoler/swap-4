@@ -6,7 +6,7 @@
 
 ## 当前构建基线
 
-2026-07-15 执行 `pnpm run build`，TypeScript 与 Vite 构建通过，Vite 7.3.6 共转换 880 个模块。
+2026-07-15 执行 `pnpm run build`，TypeScript 与 Vite 构建通过，Vite 7.3.6 共转换 882 个模块。
 
 ### 首屏与生态入口
 
@@ -16,18 +16,19 @@
 | `App-*.js` | 5.85KB | App 壳，不包含生态业务 runtime |
 | `index-*.css` | 11.70KB | 低于 30KB 初始 CSS 预算 |
 | `dialog-extras-*.css` | 5.60KB | 异步加载，低于 8KB 建议值 |
-| `EvmShell-*.js` | 6.75KB | 进入 EVM 后加载 |
-| `SolanaShellEntry-*.js` | 8.86KB | 进入 Solana 后加载 |
+| `EvmShell-*.js` | 6.81KB | 进入 EVM 后加载并立即预取当前 Swap 路由 |
+| `SolanaShellEntry-*.js` | 8.90KB | 进入 Solana 后加载 |
 | `evm-viem-*.js` | 70.56KB | 不进入无钱包首屏，低于 90KB 建议值 |
-| `SolanaShell-*.js` | 72.48KB | 低于 75KB 建议值、85KB 硬门禁 |
+| `SolanaShell-*.js` | 72.53KB | 低于 75KB 建议值、85KB 硬门禁 |
 
 ### 主要异步业务页
 
 | 资源 | gzip | 预算/结论 |
 | --- | ---: | --- |
 | `TransactionRecordsPage-*.js` | 3.28KB | 通过 15KB 页面预算 |
-| `LiquidityPage-*.js` | 14.87KB | 接近但仍通过 15KB 页面预算 |
-| `SwapPage-*.js` | 20.78KB | EVM 二级核心业务页，独立跟踪，不计入 App 首屏 |
+| `LiquidityPage-*.js` | 14.88KB | 接近但仍通过 15KB 页面预算 |
+| `SwapPage-*.js` | 21.22KB | EVM 二级核心业务页，独立跟踪，不计入 App 首屏；新增测税缓存/候补后仍需继续减重 |
+| `TokenRankingPanel-*.js` | 2.04KB | 已从 Swap 核心交互 chunk 拆出，visible + idle 后加载 |
 | `ThemeModeControl-*.js` | 4.07KB | Header/设置共享主题 view chunk |
 
 ## 预算目标
@@ -51,6 +52,8 @@
 - AppShell 只通过动态 import 分发 `EvmShell` / `SolanaShellEntry`；Solana SDK、Buffer shim、生态 endpoint 和 RPC 不进入 App chunk。
 - Vite 保持 `onlyExplicitManualChunks`；EVM vendor 分为 `evm-viem` 和 `evm-crypto`，业务 runtime 独立异步加载。
 - Token selector、设置、钱包详情、交易历史、K 线、风险、路线详情、交易详情和 Toast 按需加载。
+- EvmShell 模块加载且当前路由为 Swap 时立即共享同一 `loadSwapPage()` promise，避免等待首次 render/effect；App 层仍不引用 EVM 页面。
+- EVM 代币榜单组件独立分包，榜单数据只在 visible 且 Swap 主卡渲染后的 idle 阶段加载；Banner 使用稳定 memo 子树。
 - `dialog-extras.css` 只由异步 UI 入口加载；Liquidity 页面及 CSS 不进入 Swap 首屏。
 - 非英文语言包按 app/evm/solana/liquidity 模块动态加载；英文不维护语言包。
 - RouteFi final quote、提交、Handler tax、selection orchestrator、swap refresh、quote registry、内盘 ABI/交易构造和 native-wrap final quote 按真实调用路径动态加载。
@@ -104,32 +107,12 @@ RouteFi 周期刷新原先把 `routefi.quote` 和 `handler.price` 分别包成 s
 
 后续应以 p50/p95 而不是单次耗时验收，并分别记录 RPC endpoint、direct/aggregate、calldata/return bytes、服务端错误和 quote/price 子任务耗时。
 
-## 首屏与 Swap 下一阶段优化方案
+## 2026-07-15 首屏与 Swap 已落地优化
 
-当前无钱包 App 首屏已经具备生态 runtime 隔离、动态语言包、异步弹层 CSS 和首屏资源门禁；优先优化“确认进入 EVM 后到 Swap 可交互”的二段加载，不回流 EVM 代码到 App chunk。
+- `EvmShell` 模块确认当前为 Swap 路由后立即启动并复用 Swap 页面动态 import promise，消除等待 `useLazyComponent` effect 才下载页面的二段瀑布；App/生态边界没有改变。
+- `TokenRankingPanel` 已从 `SwapPage` 核心 chunk 拆出，榜单数据改为 `rankingVisible` + delayed idle 后加载；关闭榜单时不启动组件和数据请求。
+- Banner 作为稳定 memo 子树，周期 quote/price 更新不会因父组件每次更新而无条件重渲染 Banner。
+- selection seed quote 与 tax buy route 准备拆为前后两个阶段；seed quote 先进入页面，tax route/hash/reverse quote 的失败或等待不阻塞主报价。兼容的 base -> token seed route 会被复用，金额不同时只按固定测税样本重新 quote 同一路线；纯 V2/V3 的 token -> base seed route 也会复用为 sell route，并反转、链上 hash 后按固定样本补齐 buy quote。
+- 生产构建新增独立 `TokenRankingPanel` 2.04KB gzip；`SwapPage` 因同时增加路径缓存、risk tax 归一化和复用编排，当前为 21.22KB gzip，尚未达到 15KB 长期目标，后续应优先拆分风险/测税状态派生与静态页面编排，而不是把它们回流到 App 首屏。
 
-### P0：去除 EVM → Swap 加载瀑布
-
-- EVM runtime 确认后，在 `EvmShell` 模块加载完成时立即预取当前路由对应页面；默认 `/` 或 Swap 路由优先启动 `loadSwapPage()`，避免等待 `EvmShell` 首次 render + effect 后才发起页面 chunk。
-- 保持 `src/app/**` 只动态加载 `EvmShell`，不得从 App 层直接 import `SwapPage`；否则会破坏生态边界和无钱包首屏门禁。
-- 验收指标：从 `mode=evm` 到 Swap 卡片可见的 p75 减少，且无钱包 profile 的 EVM 请求仍为 0。
-
-### P1：缩小 SwapPage 首次执行与重渲染范围
-
-- 将榜单和榜单静态数据加载移到 Swap 主卡首次可交互之后，按 `rankingVisible` + idle/viewport 条件加载；`TokenRankingPanel` 不进入 Swap 核心交互 chunk。
-- 将 Banner、榜单和 Swap 核心状态分成稳定子树；周期 quote/price 状态更新不应重渲染不相关榜单和静态 Banner。只对 props 稳定、渲染成本可测的子组件使用 `memo`。
-- 钱包能力、gas 档位、风险/K 线、交易详情和高级 route 继续按实际交互加载；可在按钮 hover/focus/touchstart 时预取相应弹层 chunk，提升感知速度。
-- 验收指标：`SwapPage` 核心 chunk 目标从约 20KB gzip 降至 15KB 附近；1500ms 刷新时静态区域 render 次数不增长。
-
-### P1：缩短首次可用报价
-
-- common/common 且不是 native-wrap 的币对无需 Handler pool detect/tax route 准备，可并行启动 seed quote 与余额/metadata 读取；非常用代币仍先识别内盘，避免误走 RouteFi。
-- 主报价与 USD 价格、测税准备保持失败隔离；quote 完成即更新可交易状态，不等待价格或 tax reverse route。
-- 保留当前 quote/hash/reverse quote 的真实依赖顺序，不把依赖型调用伪装成一个 aggregate3。
-- 验收指标：输入金额到 confirmed quote 的 p50/p95、失败率与 RPC 调用数同时记录；不能以增加重复 quote 换取表面延迟下降。
-
-### P2：缓存与传输治理
-
-- 为 route hash、token metadata、静态 token list 和节点测速结果维持有界缓存与版本 key；不缓存可执行 final calldata。
-- 对支持 Batch 的节点保持 `batchSize=2, wait=0`；WSS/不支持 Batch 的节点使用独立并发调用，不额外等待批处理窗口。
-- 在真实移动端 DApp Browser 上复测 FCP、Swap 可见、首个 confirmed quote、JS 长任务和内存；桌面 preview 数据不能替代钱包内核验收。
+继续验收时以真实移动端 DApp Browser 的 EVM -> Swap 可见、输入到 confirmed quote p50/p95、长任务、RPC 调用数和内存为准；桌面 preview 数据不能替代钱包内核验收。

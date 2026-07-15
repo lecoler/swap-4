@@ -226,7 +226,7 @@ describe('handler tax simulation', () => {
     });
   });
 
-  it('does not keep a TTL cache for completed tax results', async () => {
+  it('reuses a completed independent-route result within its fresh TTL', async () => {
     const call = vi.fn().mockRejectedValue(taxError([7, 0, 1000n, 950n, 2000n, 1900n, 100n, 95n]));
 
     await simulateHandlerTokenTax({
@@ -242,7 +242,7 @@ describe('handler tax simulation', () => {
       client: { call },
     });
 
-    expect(call).toHaveBeenCalledTimes(2);
+    expect(call).toHaveBeenCalledOnce();
   });
 
   it('batches Handler tax simulations through aggregate3Value', async () => {
@@ -396,6 +396,41 @@ describe('handler tax simulation', () => {
       buyTaxBps: 500,
       sellTaxBps: 500,
       transferTaxBps: 0,
+    });
+  });
+
+  it.each([2, 4])('uses the original Handler entry for V4-family protocol %s without reversing it', async (protocolType) => {
+    const returnData = taxError([7, 0, 1000n, 950n, 2000n, 1900n, 100n, 100n]).data;
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: aggregate3ValueAbi,
+        functionName: 'aggregate3Value',
+        result: [{ success: false, returnData }],
+      }),
+    });
+    const prepared = preparedTaxRoutes();
+    prepared.buyQuote = {
+      ...prepared.buyQuote,
+      route: {
+        ...prepared.buyQuote.route,
+        legs: prepared.buyQuote.route.legs.map((leg) => ({ ...leg, protocolType, adapterData: '0x' })),
+      },
+    };
+    delete prepared.sellQuote;
+
+    const result = await simulateHandlerTokenTaxes({
+      chainId: 56,
+      targetTokens: [taxedToken],
+      client: { call },
+      preparedRoutesByToken: { [taxedToken.address.toLowerCase()]: prepared },
+    });
+
+    const [handlerCall] = handlerCallsFromClient(call);
+    expect(decodeFunctionData({ abi: handlerTaxAbi, data: handlerCall.callData }).functionName).toBe('simulateTokenTaxes');
+    expect(result[taxedToken.address.toLowerCase()]).toMatchObject({
+      status: 'success',
+      simulationMode: 'independent-route',
+      freshness: 'fresh',
     });
   });
 

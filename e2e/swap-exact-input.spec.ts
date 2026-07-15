@@ -16,7 +16,7 @@ test('user can quote and submit an exact-input swap', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('支付').fill('100');
 
-  await expect(page.getByLabel('接收')).toHaveValue('99.792');
+  await expect(page.getByLabel('接收')).toHaveValue('99');
   await expect(page.locator('.route-hop-badge[title="Pancake Infinity CL"]')).toBeVisible();
   await expect(page.getByText('最小接收数量')).toBeVisible();
   await page.getByRole('button', { name: '详情' }).click();
@@ -58,7 +58,7 @@ test('fixed-route exact-input estimates gas with a 120% buffer', async ({ page }
   await connectMockWallet(page);
   await page.getByLabel('支付').fill('100');
 
-  await expect(page.getByLabel('接收')).toHaveValue('99.792');
+  await expect(page.getByLabel('接收')).toHaveValue('99');
   await page.locator('.swap-cta').click();
   await expect.poll(async () => (await getMockWalletTransactions(page)).length).toBe(1);
 

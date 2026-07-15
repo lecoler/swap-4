@@ -10,6 +10,8 @@ export interface HandlerTaxResult {
   transferTaxBps: number | null;
   failedStage: number;
   statusBits: number;
+  simulationMode?: 'paired-route' | 'independent-route';
+  freshness?: 'fresh' | 'stale';
 }
 
 export interface HandlerPairTaxInput {
@@ -67,6 +69,8 @@ export function combinePairTax(input: HandlerPairTaxInput): HandlerTaxResult {
     transferTaxBps: addTaxBps(input.tokenInTax.transferTaxBps, input.tokenOutTax.transferTaxBps),
     failedStage,
     statusBits: input.tokenInTax.statusBits | input.tokenOutTax.statusBits,
+    freshness: input.tokenInTax.freshness === 'stale' || input.tokenOutTax.freshness === 'stale' ? 'stale' : 'fresh',
+    simulationMode: input.tokenInTax.simulationMode ?? input.tokenOutTax.simulationMode,
   };
 }
 
