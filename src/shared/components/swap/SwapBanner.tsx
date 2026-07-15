@@ -35,6 +35,8 @@ function SwapBannerView({ loading, banner }: SwapBannerProps) {
       class="swap-banner-image"
       src={banner.imageUrl}
       alt={t('Promotion banner')}
+      decoding="async"
+      loading="lazy"
       onError={() => setImageFailed(true)}
     />
   );

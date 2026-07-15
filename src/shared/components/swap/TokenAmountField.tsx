@@ -61,6 +61,7 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
             props.token?.avatar ??
             (props.token ? <TokenAvatarView symbol={props.token.symbol} logoUrl={props.token.logoUrl} size="sm" showChainBadge={false} /> : null)
           }
+          onIntent={props.onTokenIntent}
           onClick={props.onToken}
         />
       </div>

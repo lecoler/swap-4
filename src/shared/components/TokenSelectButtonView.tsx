@@ -7,6 +7,7 @@ interface TokenSelectButtonViewProps {
   avatar?: ComponentChildren;
   className?: string;
   disabled?: boolean;
+  onIntent?: () => void;
   onClick: () => void;
 }
 
@@ -18,6 +19,9 @@ export function TokenSelectButtonView(props: TokenSelectButtonViewProps) {
       type="button"
       aria-label={label}
       disabled={props.disabled}
+      onFocus={props.onIntent}
+      onPointerDown={props.onIntent}
+      onPointerEnter={props.onIntent}
       onClick={props.onClick}
     >
       {props.avatar}

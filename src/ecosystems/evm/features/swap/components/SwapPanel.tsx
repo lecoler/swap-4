@@ -43,6 +43,7 @@ interface SwapPanelProps {
   onReceiveAmount: (value: string) => void;
   onSelectPayToken: () => void;
   onSelectReceiveToken: () => void;
+  onTokenSelectorIntent?: () => void;
   onSwitchTokens: () => void;
   onSettings: () => void;
   onQuickAmount: (percent: number) => void;
@@ -130,6 +131,7 @@ export function SwapPanel(props: SwapPanelProps) {
         loading: props.payLoading,
         onAmount: props.onPayAmount,
         onToken: props.onSelectPayToken,
+        onTokenIntent: props.onTokenSelectorIntent,
         onOpenRisk: () => props.onOpenRisk?.('in'),
         onQuick: props.onQuickAmount,
       }}
@@ -147,6 +149,7 @@ export function SwapPanel(props: SwapPanelProps) {
         readonly: props.receiveReadonly,
         onAmount: props.onReceiveAmount,
         onToken: props.onSelectReceiveToken,
+        onTokenIntent: props.onTokenSelectorIntent,
         onOpenRisk: () => props.onOpenRisk?.('out'),
       }}
       submitText={submitState.text}
