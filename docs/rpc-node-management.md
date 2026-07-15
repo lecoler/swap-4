@@ -26,7 +26,7 @@ pnpm rpc:add
 脚本先选择“生产及用户端”或“仅内部开发”，再输入 Chain ID 并选择是否 NodeReal：
 
 - NodeReal：多选 HTTP/WSS，输入 Key；当前 URL builder 只开放 BSC。
-- 普通节点：输入 HTTPS HTTP RPC URL；只有 localhost 可使用明文 HTTP。
+- 普通节点：输入 HTTPS HTTP RPC URL，脚本会先删除首尾空格；只有 localhost 可使用明文 HTTP。
 
 脚本会逐 transport 校验 `eth_chainId`，HTTP 另外用两个 `eth_blockNumber` 检测 JSON-RPC Batch。通过后显示脱敏摘要，经确认才原子写入对应配置并递增各自 `revision`。内部普通 RPC URL 和 NodeReal Key 不在确认或复核日志中明文显示；公共与内部配置合并后还会检查 ID、URL、Key、Chain 和采样间隔冲突。
 

@@ -92,7 +92,7 @@ async function main() {
     const key = await readHidden('请输入 NodeReal Key: ');
     candidate = { type: 'nodereal', chainId, key, transports };
   } else {
-    const url = await prompt.ask('请输入 HTTP RPC URL: ');
+    const url = (await prompt.ask('请输入 HTTP RPC URL: ')).trim();
     prompt.close();
     candidate = { type: 'http', chainId, url };
   }

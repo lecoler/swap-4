@@ -39,6 +39,7 @@ describe('RPC node config script', () => {
 
   it('validates and normalizes configured HTTP URLs', () => {
     expect(normalizeConfiguredHttpUrl('https://rpc.example/')).toBe('https://rpc.example');
+    expect(normalizeConfiguredHttpUrl('  https://rpc.example/path  ')).toBe('https://rpc.example/path');
     expect(normalizeConfiguredHttpUrl('http://localhost:8545/')).toBe('http://localhost:8545');
     expect(() => normalizeConfiguredHttpUrl('http://rpc.example')).toThrow('https://');
   });
