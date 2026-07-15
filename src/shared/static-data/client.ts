@@ -3,6 +3,7 @@ import { decodeUtf8, sha256Hex } from './digest';
 import { parseBannersPayload, parseStaticDataManifest, parseTokenListPayload, parseTokenRankingPayload } from './schema';
 import type {
   BannersPayload,
+  StaticDataManifest,
   StaticDataResult,
   StaticResourceEntry,
   TokenListPayload,
@@ -15,6 +16,7 @@ const BANNERS_MAX_BYTES = 512 * 1024;
 const TOKEN_LIST_MAX_BYTES = 2 * 1024 * 1024;
 const TOKEN_RANKING_MAX_BYTES = 4 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 8_000;
+const MANIFEST_FRESH_MS = 60_000;
 const EMPTY_BANNERS: BannersPayload = { schemaVersion: 1, version: '', updatedAt: '1970-01-01T00:00:00Z', banners: [] };
 
 interface CachedBanners {
@@ -94,6 +96,40 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
   const fetcher = options.fetcher ?? fetch;
   const storage = options.storage;
   const origin = options.origin ?? globalThis.location?.origin;
+  let manifestSnapshot: { data: StaticDataManifest; expiresAt: number } | undefined;
+  let manifestRequest: Promise<StaticDataManifest> | undefined;
+
+  const requestManifest = async (): Promise<StaticDataManifest> => {
+    if (baseUrl === undefined) throw new Error('Static data is disabled');
+    const request = combineSignal();
+    try {
+      const response = await fetcher(resolveStaticDataUrl(baseUrl, '/manifest.json', origin), {
+        cache: 'no-cache',
+        signal: request.signal,
+      });
+      const bytes = await readBytes(response, MANIFEST_MAX_BYTES);
+      const manifest = parseStaticDataManifest(JSON.parse(decodeUtf8(bytes)) as unknown);
+      manifestSnapshot = { data: manifest, expiresAt: Date.now() + MANIFEST_FRESH_MS };
+      return manifest;
+    } finally {
+      request.cleanup();
+    }
+  };
+
+  const loadManifest = async (signal?: AbortSignal): Promise<StaticDataManifest> => {
+    if (signal?.aborted) throw signal.reason ?? new Error('Static data request aborted');
+    if (manifestSnapshot && Date.now() < manifestSnapshot.expiresAt) return manifestSnapshot.data;
+    if (!manifestRequest) {
+      const pending = requestManifest();
+      manifestRequest = pending;
+      void pending.finally(() => {
+        if (manifestRequest === pending) manifestRequest = undefined;
+      }).catch(() => undefined);
+    }
+    const manifest = await manifestRequest;
+    if (signal?.aborted) throw signal.reason ?? new Error('Static data request aborted');
+    return manifest;
+  };
 
   const readCache = (): CachedBanners | undefined => {
     if (baseUrl === undefined || !storage) return undefined;
@@ -187,12 +223,7 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
       }
       const request = combineSignal(requestOptions.signal);
       try {
-        const manifestResponse = await fetcher(resolveStaticDataUrl(baseUrl, '/manifest.json', origin), {
-          cache: 'no-cache',
-          signal: request.signal,
-        });
-        const manifestBytes = await readBytes(manifestResponse, MANIFEST_MAX_BYTES);
-        const manifest = parseStaticDataManifest(JSON.parse(decodeUtf8(manifestBytes)) as unknown);
+        const manifest = await loadManifest(request.signal);
         const entry = manifest.resources.tokenLists[String(chainId)];
         if (!entry) throw new Error(`Token list is unavailable for chain ${chainId}`);
         if (cached?.entry.hash === entry.hash) {
@@ -221,12 +252,7 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
       const cached = readCache();
       const request = combineSignal(requestOptions.signal);
       try {
-        const manifestResponse = await fetcher(resolveStaticDataUrl(baseUrl, '/manifest.json', origin), {
-          cache: 'no-cache',
-          signal: request.signal,
-        });
-        const manifestBytes = await readBytes(manifestResponse, MANIFEST_MAX_BYTES);
-        const manifest = parseStaticDataManifest(JSON.parse(decodeUtf8(manifestBytes)) as unknown);
+        const manifest = await loadManifest(request.signal);
         const entry = manifest.resources.banners;
         if (cached?.entry.hash === entry.hash) {
           return { data: cached.payload, source: 'cached', revision: manifest.revision, version: entry.version, hash: entry.hash };
@@ -266,12 +292,7 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
       }
       const request = combineSignal(requestOptions.signal);
       try {
-        const manifestResponse = await fetcher(resolveStaticDataUrl(baseUrl, '/manifest.json', origin), {
-          cache: 'no-cache',
-          signal: request.signal,
-        });
-        const manifestBytes = await readBytes(manifestResponse, MANIFEST_MAX_BYTES);
-        const manifest = parseStaticDataManifest(JSON.parse(decodeUtf8(manifestBytes)) as unknown);
+        const manifest = await loadManifest(request.signal);
         const entry = manifest.resources.tokenRankings[String(chainId)];
         if (!entry) throw new Error(`Token ranking is unavailable for chain ${chainId}`);
         if (cached?.entry.hash === entry.hash) {

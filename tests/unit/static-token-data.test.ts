@@ -79,6 +79,8 @@ describe('static token data', () => {
 
     await expect(client.getTokenList(56)).resolves.toMatchObject({ source: 'fresh', data: makeTokenList(56) });
     expect(fetcher).toHaveBeenCalledTimes(2);
+    await expect(client.getTokenList(56)).resolves.toMatchObject({ source: 'cached', data: makeTokenList(56) });
+    expect(fetcher).toHaveBeenCalledTimes(2);
 
     const cachedClient = createStaticDataClient({
       baseUrl: '/testResources',

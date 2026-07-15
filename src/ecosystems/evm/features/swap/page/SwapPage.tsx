@@ -26,7 +26,11 @@ import {
 } from '../core/quote-mode';
 import { applySwapTokenPairSelection } from '../core/swap-token-pair-policy';
 import { resolveEvmRankingPurchasePair } from '../core/ranking-purchase';
-import { resolveStoredTokenSelection, storeTokenSelection } from '../core/token-selection';
+import {
+  hasUnresolvedStoredTokenSelection,
+  resolveStoredTokenSelection,
+  storeTokenSelection,
+} from '../core/token-selection';
 import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../../../../shared/settings/slippage';
 import type { SwapStatus } from '../tx/swap-machine';
 import {
@@ -618,11 +622,12 @@ export function SwapPage(props: SwapPageProps) {
     let ignore = false;
     tokenSelectionTouchedRef.current = false;
     const initialTokens = initialTokenList(chainId);
+    const awaitTokenListBeforePersisting = hasUnresolvedStoredTokenSelection(chainId, initialTokens);
     const selected = resolveStoredTokenSelection(chainId, initialTokens);
     setTokens(initialTokens);
     setTokenIn(selected.tokenIn);
     setTokenOut(selected.tokenOut);
-    setTokenSelectionReady(true);
+    setTokenSelectionReady(!awaitTokenListBeforePersisting);
     void import('./swap-token-list-runtime')
       .then((runtime) => runtime.loadSwapTokenList(chainId))
       .then((merged) => {
@@ -636,6 +641,10 @@ export function SwapPage(props: SwapPageProps) {
         }
         setTokenIn((current) => refreshTokenFromList(current, merged));
         setTokenOut((current) => refreshTokenFromList(current, merged));
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!ignore) setTokenSelectionReady(true);
       });
     return () => {
       ignore = true;

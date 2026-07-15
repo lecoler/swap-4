@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { resolveStoredTokenSelection, storeTokenSelection } from '../../src/ecosystems/evm/features/swap/core/token-selection';
+import {
+  hasUnresolvedStoredTokenSelection,
+  resolveStoredTokenSelection,
+  storeTokenSelection,
+} from '../../src/ecosystems/evm/features/swap/core/token-selection';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
 function memoryStorage(): Storage {
@@ -86,6 +90,14 @@ describe('token selection persistence', () => {
 
     expect(selected.tokenIn?.symbol).toBe('USDC');
     expect(selected.tokenOut?.symbol).toBe('USDT');
+  });
+
+  it('defers persistence while a stored token is still waiting for the cached token list', () => {
+    const storage = memoryStorage();
+    storeTokenSelection(56, tokenA, usdt, storage);
+
+    expect(hasUnresolvedStoredTokenSelection(56, [bnb, usdt], storage)).toBe(true);
+    expect(hasUnresolvedStoredTokenSelection(56, [bnb, usdt, tokenA], storage)).toBe(false);
   });
 
   it('falls back when a stored token no longer exists', () => {

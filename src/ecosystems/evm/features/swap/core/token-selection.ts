@@ -42,6 +42,18 @@ export function storeTokenSelection(
   );
 }
 
+export function hasUnresolvedStoredTokenSelection(
+  chainId: number,
+  tokens: Token[],
+  storage?: Storage,
+): boolean {
+  const targetStorage = resolveStorage(storage);
+  const stored = parseStoredSelection(targetStorage?.getItem(selectionKey(chainId)) ?? null);
+  if (!stored) return false;
+  const availableAddresses = new Set(tokens.map((token) => normalizeAddress(token.address)));
+  return !availableAddresses.has(stored.tokenIn) || !availableAddresses.has(stored.tokenOut);
+}
+
 export function resolveStoredTokenSelection(
   chainId: number,
   tokens: Token[],

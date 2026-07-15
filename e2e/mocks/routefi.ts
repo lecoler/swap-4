@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { decodeFunctionData, encodeAbiParameters, encodeFunctionResult, parseAbiParameters } from 'viem';
 import { MULTICALL3_ADDRESS, ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { getRpcHttpUrls } from '../../src/ecosystems/evm/config/node';
 import { handlerDetectAbi } from '../../src/ecosystems/evm/domains/handler/handler-detect-abi';
 import { handlerPriceAbi } from '../../src/ecosystems/evm/domains/handler/handler-price-abi';
 import { getHandlerAddress } from '../../src/ecosystems/evm/domains/handler/handler-config';
@@ -33,11 +34,7 @@ const usdtToken = getCommonTokens(56).find((token) => token.symbol === 'USDT');
 if (!usdtToken) throw new Error('BSC RouteFi Onchain mock requires USDT common token');
 const USDT_ADDRESS = usdtToken.address;
 
-const BSC_RPC_URLS = [
-  'https://bsc-dataseed.binance.org/**',
-  'https://bsc-mainnet.nodereal.io/**',
-  'https://rpc.muskswap.club/bsc/**',
-] as const;
+const BSC_RPC_URLS = getRpcHttpUrls(56);
 const USDT = USDT_ADDRESS.toLowerCase();
 const QUOTE_ENGINE = bscConfig.contracts.quoteEngine.toLowerCase();
 const HANDLER = getHandlerAddress(56)?.toLowerCase();
@@ -338,5 +335,8 @@ export async function mockRouteFi(page: Page, options: MockRouteFiOptions = {}) 
     }
     await route.fulfill({ json: Array.isArray(payload) ? responses : responses[0] });
   };
-  for (const url of BSC_RPC_URLS) await page.route(url, handleRoute);
+  await page.route(
+    (url) => BSC_RPC_URLS.some((baseUrl) => url.href === baseUrl || url.href.startsWith(`${baseUrl}/`)),
+    handleRoute,
+  );
 }

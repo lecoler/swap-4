@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { getPrimaryRpcHttpUrl } from '../../src/ecosystems/evm/config/node';
 
 const MOCK_BALANCE_HEX = '0x3635c9adc5dea00000';
 const MOCK_BALANCE_WORD = `0x${MOCK_BALANCE_HEX.slice(2).padStart(64, '0')}`;
@@ -8,9 +9,8 @@ interface InstallMockWalletOptions {
 }
 
 export async function installMockWallet(page: Page, options: InstallMockWalletOptions = {}) {
-  await page.addInitScript((useInlineRpcMock: boolean) => {
+  await page.addInitScript(({ useInlineRpcMock, rpcUrl }: { useInlineRpcMock: boolean; rpcUrl: string }) => {
     const account = '0x1111111111111111111111111111111111111111';
-    const rpcUrl = 'https://bsc-dataseed.binance.org/';
     const mockBalanceHex = '0x3635c9adc5dea00000';
     const mockBalanceWord = `0x${mockBalanceHex.slice(2).padStart(64, '0')}`;
     const inlineRpcResult = (method: string) => {
@@ -77,9 +77,10 @@ export async function installMockWallet(page: Page, options: InstallMockWalletOp
       value: provider,
       configurable: true,
     });
-  }, options.mockRpc !== false);
+  }, { useInlineRpcMock: options.mockRpc !== false, rpcUrl: getPrimaryRpcHttpUrl(56) });
   if (options.mockRpc === false) return;
-  await page.route('https://bsc-dataseed.binance.org/**', async (route) => {
+  const rpcUrl = getPrimaryRpcHttpUrl(56);
+  await page.route((url) => url.href === rpcUrl || url.href.startsWith(`${rpcUrl}/`), async (route) => {
     const request = route.request().postDataJSON() as { id?: number; method?: string };
     const result = request.method === 'eth_call' ? MOCK_BALANCE_WORD : request.method === 'eth_getBalance' ? MOCK_BALANCE_HEX : '0x1';
     await route.fulfill({

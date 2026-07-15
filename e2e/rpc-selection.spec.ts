@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { getConfiguredRpcEndpoints } from '../src/ecosystems/evm/domains/rpc/rpc-config';
 import { mockRouteFi } from './mocks/routefi';
 import { installMockWallet } from './mocks/wallet';
 
-test('runtime RPC selection sends four single eth_blockNumber probes without eth_chainId', async ({ page }) => {
+test('runtime RPC selection sends four single eth_blockNumber probes per endpoint without eth_chainId', async ({ page }) => {
   const methods: string[] = [];
   let batchPayloadCount = 0;
   await installMockWallet(page, { mockRpc: false });
@@ -14,10 +15,11 @@ test('runtime RPC selection sends four single eth_blockNumber probes without eth
   });
 
   await page.goto('/');
+  const expectedProbeCount = getConfiguredRpcEndpoints(56).length * 4;
   await expect.poll(
     () => methods.filter((method) => method === 'eth_blockNumber').length,
     { timeout: 8_000 },
-  ).toBe(4);
+  ).toBe(expectedProbeCount);
 
   expect(methods.filter((method) => method === 'eth_chainId')).toHaveLength(0);
   expect(batchPayloadCount).toBe(0);

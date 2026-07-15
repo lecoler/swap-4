@@ -1,14 +1,11 @@
 import type { Page } from '@playwright/test';
 import { decodeFunctionData, encodeAbiParameters } from 'viem';
+import { getRpcHttpUrls } from '../../src/ecosystems/evm/config/node';
 
 const MULTICALL3_ADDRESS = '0xca11bde05977b3631167028862be2a173976ca11';
 const USDT_ADDRESS = '0x55d398326f99059ff775485246999027b3197955';
 const WBNB_ADDRESS = '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c';
-const BSC_RPC_URLS = [
-  'https://bsc-dataseed.binance.org/**',
-  'https://bsc-mainnet.nodereal.io/**',
-  'https://rpc.muskswap.club/bsc/**',
-] as const;
+const BSC_RPC_URLS = getRpcHttpUrls(56);
 const MULTICALL3_AGGREGATE3_ABI = [
   {
     type: 'function',
@@ -119,5 +116,8 @@ export async function mockBscRpc(page: Page) {
 
     await route.fulfill({ json: Array.isArray(payload) ? responses : responses[0] });
   };
-  for (const url of BSC_RPC_URLS) await page.route(url, handleRoute);
+  await page.route(
+    (url) => BSC_RPC_URLS.some((baseUrl) => url.href === baseUrl || url.href.startsWith(`${baseUrl}/`)),
+    handleRoute,
+  );
 }

@@ -2333,14 +2333,27 @@ describe('SwapPage quote timing', () => {
   });
 
   it('restores the last selected tokens after token list loading', async () => {
-    const fetcher = createFetchMock([bnb, usdt, usdc]);
-    vi.stubGlobal('fetch', fetcher);
-    storeTokenSelection(56, usdc, usdt);
+    const tokenListRuntime = await import('../../src/ecosystems/evm/features/swap/page/swap-token-list-runtime');
+    let resolveTokenList: ((tokens: Token[]) => void) | undefined;
+    vi.spyOn(tokenListRuntime, 'loadSwapTokenList').mockImplementation(() => new Promise((resolve) => {
+      resolveTokenList = resolve;
+    }));
+    vi.stubGlobal('fetch', createFetchMock());
+    storeTokenSelection(56, tokenA, usdt);
 
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
+    await flushDynamicImports();
+    expect(resolveTokenList).toBeTypeOf('function');
+    expect(window.localStorage.getItem('w.swapTokens.v1:56')).toContain(tokenA.address);
 
-    await waitFor(() => expect(screen.getByRole('button', { name: /USDC/ })).toBeTruthy());
+    await act(async () => {
+      resolveTokenList?.([...initialTokenList(56), tokenA]);
+    });
+    await flushEffects();
+    await flushDynamicImports();
+
+    expect(screen.getByRole('button', { name: /AAA/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /USDT/ })).toBeTruthy();
   });
 });
