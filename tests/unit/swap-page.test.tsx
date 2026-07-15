@@ -1458,22 +1458,55 @@ describe('SwapPage quote timing', () => {
     debug.mockRestore();
   });
 
-  it('refreshes Handler prices in the first swap-refresh run after amount debounce', async () => {
+  it('refreshes Handler prices independently without restarting on positive amount edits', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);
     render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await advanceTimersAndFlush(199);
-
-    expect(handlerPricesMock).not.toHaveBeenCalled();
-    expect(previewCalls()).toHaveLength(0);
-
-    await advanceTimersAndFlush(1);
+    await advanceTimersAndFlush(0);
 
     expect(handlerPricesMock).toHaveBeenCalledOnce();
+    expect(previewCalls()).toHaveLength(0);
+
+    await advanceTimersAndFlush(200);
+
     expect(previewCalls()).toHaveLength(1);
+    expect(handlerPricesMock).toHaveBeenCalledOnce();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
+    await advanceTimersAndFlush(200);
+
+    expect(handlerPricesMock).toHaveBeenCalledOnce();
+    expect(previewCalls()).toHaveLength(2);
+
+    await advanceTimersAndFlush(1_300);
+
+    expect(handlerPricesMock.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it('applies a RouteFi quote without waiting for a slow Handler price request', async () => {
+    let resolvePrices: ((prices: Record<string, number>) => void) | undefined;
+    handlerPricesMock.mockImplementation(() => new Promise((resolve) => {
+      resolvePrices = resolve;
+    }));
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(0);
+    expect(handlerPricesMock).toHaveBeenCalledOnce();
+
+    await advanceTimersAndFlush(200);
+
+    expect(previewCalls()).toHaveLength(1);
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('300');
+
+    await act(async () => {
+      resolvePrices?.({});
+    });
   });
 
   it('logs the first swap-refresh tick after amount debounce in development', async () => {

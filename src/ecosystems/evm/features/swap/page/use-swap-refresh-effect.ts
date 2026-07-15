@@ -1,5 +1,5 @@
 import { useEffect } from 'preact/hooks';
-import { PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS } from '../../../hooks/useTokenPricePolling';
+import { PRICE_ACTIVE_POLL_INTERVAL_MS } from '../../../hooks/useTokenPricePolling';
 import { globalRefreshScheduler } from '../../../../../shared/scheduler/global-refresh-scheduler';
 import type { SwapRefreshEffectInput } from './swap-refresh-runtime';
 
@@ -17,14 +17,10 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
   useEffect(() => {
     const hasPendingBalanceDirty = () => Boolean(input.balanceDirtyKey && input.balanceDirtyKeyRef.current !== input.balanceDirtyKey);
     const hasPendingReadinessPrecheck = () => Boolean(input.readinessPrecheckKey && input.readinessPrecheckKeyRef.current !== input.readinessPrecheckKey);
-    const hasAmountRefreshWork = input.hasActiveAmount && (
-      Boolean(input.tokenPriceKey) ||
-      Boolean(input.pollingQuoteContext && input.currentQuoteKey)
-    );
+    const hasAmountRefreshWork = input.hasActiveAmount && Boolean(input.pollingQuoteContext && input.currentQuoteKey);
     const hasSwapRefreshWork = () => hasAmountRefreshWork || hasPendingBalanceDirty() || hasPendingReadinessPrecheck();
 
-    // 当前价只跟随 swap-refresh 批次刷新，避免输入金额时额外产生独立 Handler 价格请求。
-    // 授权预检和余额都是 swap-refresh 的 dirty 子任务，只标记状态，不在 effect 内额外抢跑链上请求。
+    // quote、授权预检和余额属于交易刷新；Handler 当前价使用下方独立调度器，互不等待。
     if (!input.readinessPrecheckKey) input.readinessPrecheckKeyRef.current = '';
     if (!input.balanceDirtyKey) {
       input.balanceDirtyKeyRef.current = '';
@@ -40,7 +36,6 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
 
     let stopped = false;
     const quoteControllerRef: { current: AbortController | undefined } = { current: undefined };
-    const intervalMs = input.hasActiveAmount ? PRICE_ACTIVE_POLL_INTERVAL_MS : PRICE_IDLE_POLL_INTERVAL_MS;
 
     const runSwapRefresh = async () => {
       try {
@@ -56,15 +51,15 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     };
 
     const handle = globalRefreshScheduler.register({
-      id: `swap-refresh:${input.chainId}:${input.tokenPriceKey || 'no-price'}:${input.currentQuoteKey || 'no-quote'}`,
-      intervalMs,
+      id: `swap-refresh:${input.chainId}:${input.currentQuoteKey || 'no-quote'}`,
+      intervalMs: PRICE_ACTIVE_POLL_INTERVAL_MS,
       run: runSwapRefresh,
       enabled: hasSwapRefreshWork,
       visibleOnly: true,
       runImmediately: false,
       skipIfInFlight: true,
       dependencyKey: () =>
-        `${input.tokenPriceKey}:${input.currentQuoteKey}:${input.hasActiveAmount}:${input.isPreviewFresh}:${input.readinessPrecheckKey}:${input.balanceDirtyKey}`,
+        `${input.currentQuoteKey}:${input.hasActiveAmount}:${input.isPreviewFresh}:${input.readinessPrecheckKey}:${input.balanceDirtyKey}`,
     });
     input.swapRefreshHandleRef.current = handle;
     if (input.currentQuoteKey && input.pendingSwapRefreshRunKeyRef.current === input.currentQuoteKey) {
@@ -80,20 +75,17 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
       quoteControllerRef.current?.abort();
     };
   }, [
-    input.activePriceTokens,
     input.activeSwapMode,
     input.baseSlippageBps,
     input.balanceDirtyKey,
     input.balanceDirtyKeyRef,
     input.chainId,
     input.currentQuoteKey,
-    input.displayQuoteResult,
     input.estimatedQuoteActive,
     input.hasActiveAmount,
     input.internalModeInitKey,
     input.internalModeInitState,
     input.isPreviewFresh,
-    input.knownPricePoolKinds,
     input.latestSwapAsyncContextRef,
     input.latestSwapStatusRef,
     input.pendingSwapRefreshRunKeyRef,
@@ -103,12 +95,46 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     input.quoteResult,
     input.readinessPrecheckKey,
     input.readinessPrecheckKeyRef,
-    input.selectionPoolKinds,
     input.status,
     input.swapRefreshHandleRef,
     input.tokenIn,
     input.tokenOut,
-    input.tokenPriceKey,
     input.wallet,
+  ]);
+
+  useEffect(() => {
+    if (!input.hasActiveAmount || !input.activePriceTokens.length || !input.tokenPriceKey) return undefined;
+
+    let stopped = false;
+    const runPriceRefresh = async () => {
+      try {
+        const runtime = await loadSwapRefreshRuntime();
+        if (stopped) return;
+        await runtime.runSwapPriceRefreshRuntime(input, { isStopped: () => stopped });
+      } catch {
+        // Handler 当前价只用于 USD 展示；失败时保留缓存值并等待下一周期。
+      }
+    };
+
+    const handle = globalRefreshScheduler.register({
+      id: `swap-price:${input.chainId}:${input.tokenPriceKey}`,
+      intervalMs: PRICE_ACTIVE_POLL_INTERVAL_MS,
+      run: runPriceRefresh,
+      enabled: () => input.hasActiveAmount && Boolean(input.tokenPriceKey),
+      visibleOnly: true,
+      runImmediately: true,
+      skipIfInFlight: true,
+      dependencyKey: () => `${input.chainId}:${input.tokenPriceKey}`,
+    });
+
+    return () => {
+      stopped = true;
+      handle.unregister();
+    };
+  }, [
+    input.activePriceTokens,
+    input.chainId,
+    input.hasActiveAmount,
+    input.tokenPriceKey,
   ]);
 }

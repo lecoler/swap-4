@@ -11,7 +11,6 @@ import type { OpenFourRuntime } from '../../../domains/quotes/internal/openfour-
 import type { QuoteRequestContext, QuoteResult } from '../../../domains/quotes/quote-source';
 import { requestQuoteFromRegistry, canPollQuote } from '../../../domains/quotes/quote-polling';
 import { buildRouteFiQuoteResultFromRaw } from '../../../domains/quotes/routefi-onchain-quote-source';
-import { executeAggregateReadPlansSettled } from '../../../domains/rpc/aggregate-read-batch';
 import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { createSelectedWalletPublicClient } from '../../../domains/wallet/wallet-client';
@@ -19,7 +18,7 @@ import { decimalToUnits } from '../../../../../shared/amount';
 import { logDevEvent } from '../../../../../shared/debug/dev-event-log';
 import type { RefreshTaskHandle } from '../../../../../shared/scheduler/global-refresh-scheduler';
 import { tokenKey } from '../../../domains/tokens/token-selector-model';
-import { buildRouteFiAmountRefreshPlans } from '../modes/routefi/routefi-amount-refresh';
+import { buildRouteFiAmountRefreshPlan } from '../modes/routefi/routefi-amount-refresh';
 import type { QuoteRate } from '../quote/quote-estimate';
 import { buildQuoteRate } from '../quote/quote-estimate';
 import { setCachedPreview } from '../quote/quote-cache';
@@ -27,7 +26,6 @@ import { previewInput, previewOutput } from './swap-display-helpers';
 import { buildSwapAsyncContext, isAbortError, sameSwapAsyncContext, sameSwapTokenAccountContext } from './swap-async-context';
 import { isInternalSwapMode } from './swap-internal-mode-helpers';
 import { resolveQuoteReadyStatus } from './swap-quote-status-helpers';
-import { buildKnownHandlerPoolKinds } from './swap-tax-token-helpers';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import type { SwapStatus } from '../tx/swap-machine';
 import { loadInternalMode } from './internal-mode-loaders';
@@ -56,7 +54,7 @@ async function readSwapPairBalances(input: {
     new Map([input.tokenIn, input.tokenOut].filter((token): token is Token => Boolean(token)).map((token) => [tokenKey(token), token])).values(),
   );
   try {
-    // Swap 刷新路径优先进入统一读队列，方便与 quote、price、allowance 合并为同一个 aggregate3。
+    // 余额是低频 dirty 读取；quote 与 Handler 当前价已使用独立直连请求，不在这里等待余额。
     const balanceInfo = await readTokenBalancesInfoQueuedMulticall(input.wallet.account, balanceTokens);
     return {
       payBalance: input.tokenIn ? balanceInfo[tokenKey(input.tokenIn)]?.formatted : undefined,
@@ -85,7 +83,6 @@ export interface SwapRefreshEffectInput {
   balanceDirtyKey: string;
   chainId: number;
   currentQuoteKey: string;
-  displayQuoteResult?: QuoteResult;
   estimatedQuoteActive: boolean;
   hasActiveAmount: boolean;
   internalModeInitKey: string;
@@ -98,7 +95,6 @@ export interface SwapRefreshEffectInput {
   quoteResult?: QuoteResult;
   readinessPrecheckKey: string;
   baseSlippageBps: number;
-  selectionPoolKinds: Record<string, HandlerPoolKind>;
   status: SwapStatus;
   tokenIn?: Token;
   tokenOut?: Token;
@@ -137,6 +133,26 @@ export interface SwapRefreshRuntimeControl {
   quoteControllerRef: { current: AbortController | undefined };
 }
 
+export async function runSwapPriceRefreshRuntime(
+  input: SwapRefreshEffectInput,
+  control: Pick<SwapRefreshRuntimeControl, 'isStopped'>,
+): Promise<void> {
+  if (!input.hasActiveAmount || !input.activePriceTokens.length || !input.tokenPriceKey) return;
+  try {
+    input.setPriceRefreshKey((key) => key + 1);
+    const nextPrices = await handlerPriceClient.getTokenPrices(
+      input.chainId,
+      input.activePriceTokens,
+      input.knownPricePoolKinds,
+    );
+    if (control.isStopped()) return;
+    setCachedPrices(input.tokenPriceKey, nextPrices);
+    input.setPrices(nextPrices);
+  } catch {
+    // USD 价格只用于展示，刷新失败保持当前值，避免扰动交易主流程。
+  }
+}
+
 export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, control: SwapRefreshRuntimeControl): Promise<void> {
     const quoteCanRefresh = () => {
       const initialQuoteReady = input.hasActiveAmount && Boolean(input.currentQuoteKey) && input.status === 'previewLoading';
@@ -149,19 +165,6 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
         submitting: input.quotePollingSubmitting,
         estimatedQuoteActive: initialQuoteReady ? false : input.estimatedQuoteActive,
       });
-    };
-
-    const refreshPrices = async () => {
-      if (!input.hasActiveAmount || !input.activePriceTokens.length || !input.tokenPriceKey) return;
-      try {
-        input.setPriceRefreshKey((key) => key + 1);
-        const nextPrices = await handlerPriceClient.getTokenPrices(input.chainId, input.activePriceTokens, input.knownPricePoolKinds);
-        if (control.isStopped()) return;
-        setCachedPrices(input.tokenPriceKey, nextPrices);
-        input.setPrices(nextPrices);
-      } catch {
-        // USD 价格只用于展示，刷新失败保持当前值，避免扰动交易主流程。
-      }
     };
 
     const applyQuoteRefreshResult = (result: QuoteResult, requestKey: string) => {
@@ -224,12 +227,12 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
       else input.setPayAmount('');
     };
 
-    const refreshRouteFiAggregate = async () => {
+    const refreshRouteFiQuote = async () => {
       if (!input.pollingQuoteContext || !input.currentQuoteKey || !quoteCanRefresh()) return;
       const requestKey = input.currentQuoteKey;
       input.setQuotePollingActive(true);
       try {
-        const plans = buildRouteFiAmountRefreshPlans({
+        const plan = buildRouteFiAmountRefreshPlan({
           chainId: input.chainId,
           tokenIn: input.pollingQuoteContext.inputToken,
           tokenOut: input.pollingQuoteContext.outputToken,
@@ -240,30 +243,13 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
           feeMode: input.pollingQuoteContext.feeMode,
           feeConfigVersion: input.pollingQuoteContext.feeConfigVersion,
           account: input.pollingQuoteContext.account,
-          poolKinds: buildKnownHandlerPoolKinds(
-            [input.pollingQuoteContext.inputToken, input.pollingQuoteContext.outputToken],
-            input.displayQuoteResult,
-            input.selectionPoolKinds,
-            true,
-          ) ?? {},
         });
-        const [quoteRead, priceRead] = await executeAggregateReadPlansSettled({
+        const quoteRead = await executeAggregateReadPlan({
           chainId: input.chainId,
-          tasks: [
-            { source: 'routefi:amount-refresh:quote', plan: plans.quote },
-            { source: 'routefi:amount-refresh:price', plan: plans.price },
-          ],
+          source: 'routefi:amount-refresh:quote',
+          plan,
         });
-        const nextPrices = priceRead.status === 'fulfilled'
-          ? priceRead.value.values['handler.price'] as Record<string, number> | undefined
-          : undefined;
-        if (nextPrices && input.tokenPriceKey) {
-          input.setPriceRefreshKey((key) => key + 1);
-          setCachedPrices(input.tokenPriceKey, nextPrices);
-          input.setPrices(nextPrices);
-        }
-        if (quoteRead.status === 'rejected') throw quoteRead.reason;
-        const rawQuote = quoteRead.value.values['routefi.quote'] as RouteFiOnchainQuoteResult | undefined;
+        const rawQuote = quoteRead.values['routefi.quote'] as RouteFiOnchainQuoteResult | undefined;
         if (!rawQuote) return;
         const result = buildRouteFiQuoteResultFromRaw({
           context: input.pollingQuoteContext,
@@ -450,14 +436,13 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
         logDevEvent('swap-refresh', 'tick:start', () => ({
           chainId: input.chainId,
           currentQuoteKey: input.currentQuoteKey,
-          tokenPriceKey: input.tokenPriceKey,
           readinessPrecheckKey: input.readinessPrecheckKey,
           balanceDirtyKey: input.balanceDirtyKey,
           hasActiveAmount: input.hasActiveAmount,
         }));
       }
       try {
-        const useRouteFiAggregate =
+        const useRouteFiDirectQuote =
           input.activeSwapMode === 'routefi' &&
           input.hasActiveAmount &&
           Boolean(input.pollingQuoteContext && input.currentQuoteKey);
@@ -467,8 +452,7 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
           input.hasActiveAmount &&
           Boolean(input.pollingQuoteContext && input.currentQuoteKey);
         const results = await Promise.allSettled([
-          useRouteFiAggregate ? refreshRouteFiAggregate() : useInternalAggregate ? refreshInternalAggregate() : refreshQuote(),
-          useRouteFiAggregate || useInternalAggregate ? Promise.resolve() : refreshPrices(),
+          useRouteFiDirectQuote ? refreshRouteFiQuote() : useInternalAggregate ? refreshInternalAggregate() : refreshQuote(),
           refreshBalancesDirty(),
           refreshReadinessPrecheck(),
         ]);
@@ -476,7 +460,6 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
           logDevEvent('swap-refresh', 'tick:end', () => ({
             chainId: input.chainId,
             currentQuoteKey: input.currentQuoteKey,
-            tokenPriceKey: input.tokenPriceKey,
             durationMs: Math.round(performance.now() - startedAt),
             results: results.map((result) => result.status),
           }));
@@ -486,7 +469,6 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
           logDevEvent('swap-refresh', 'tick:error', () => ({
             chainId: input.chainId,
             currentQuoteKey: input.currentQuoteKey,
-            tokenPriceKey: input.tokenPriceKey,
             durationMs: Math.round(performance.now() - startedAt),
             error: error instanceof Error ? error.message : String(error),
           }));

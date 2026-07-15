@@ -31,7 +31,7 @@
 - 完成流式桌面 Header、sticky Header、Header 主题按钮、移动端底部导航、安全区占位及 dialog/sheet 层级修复。
 - 修复钱包插件清空站点授权后的陈旧 `w:last-wallet-id` 状态；EVM 历史会话默认进入 BSC，用户可重新点击连接钱包恢复。
 - BSC 常用代币新增已验证的 Binance-Peg ETH；RouteFi common/common 互兑取消 0.8% UI-only 偏移，其他币对保持原展示规则。
-- RouteFi 周期刷新移除 single-item aggregate3 包装，改为 direct `eth_call` + 可选 JSON-RPC Batch；多 item 读取继续使用 Multicall3。
+- RouteFi 周期刷新移除 single-item aggregate3 包装，并把 quote/Handler 当前价拆为两个 1500ms 独立调度和独立 direct `eth_call`；金额编辑只触发 quote，不重启现价周期，任一慢请求或失败不再阻塞另一项；多 item 读取继续使用 Multicall3。
 - 完成 POWER `0x9dC44ae5BE187ECA9e2A67e33f27A4c91cEA1223` 测税排查：无结果源于 Infinity route 不支持安全反转，不是 Handler 预充值或用户 value。
 - 完成 RouteFi 测税 route-family 分级：纯 V2/V3 继续严格反向同池测税，Pancake Infinity/Uniswap V4 恢复 Handler 原始 independent-route 执行；POWER 不再因前端不支持反转而直接 unavailable。
 - 完成按 chain、token、effective account、paired/independent 模式、route/context hash、Handler/config 和样本参数隔离的内存 LRU 测税缓存；paired fresh/stale 为 60 秒/5 分钟，independent 为 30 秒/2 分钟，失败负缓存 15 秒，stale 后台刷新不参与自动滑点。

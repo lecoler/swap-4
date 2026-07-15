@@ -6,7 +6,7 @@
 
 ## 当前构建基线
 
-2026-07-15 执行 `pnpm run build`，TypeScript 与 Vite 构建通过，Vite 7.3.6 共转换 882 个模块。
+2026-07-15 执行 `pnpm run build`，TypeScript 与 Vite 构建通过，Vite 7.3.6 共转换 881 个模块。
 
 ### 首屏与生态入口
 
@@ -26,8 +26,8 @@
 | 资源 | gzip | 预算/结论 |
 | --- | ---: | --- |
 | `TransactionRecordsPage-*.js` | 3.28KB | 通过 15KB 页面预算 |
-| `LiquidityPage-*.js` | 14.88KB | 接近但仍通过 15KB 页面预算 |
-| `SwapPage-*.js` | 21.22KB | EVM 二级核心业务页，独立跟踪，不计入 App 首屏；新增测税缓存/候补后仍需继续减重 |
+| `LiquidityPage-*.js` | 14.89KB | 接近但仍通过 15KB 页面预算 |
+| `SwapPage-*.js` | 21.26KB | EVM 二级核心业务页，独立跟踪，不计入 App 首屏；新增测税缓存/候补后仍需继续减重 |
 | `TokenRankingPanel-*.js` | 2.04KB | 已从 Swap 核心交互 chunk 拆出，visible + idle 后加载 |
 | `ThemeModeControl-*.js` | 4.07KB | Header/设置共享主题 view chunk |
 
@@ -101,9 +101,9 @@ RouteFi 周期刷新原先把 `routefi.quote` 和 `handler.price` 分别包成 s
 当前实现采用以下分层：
 
 1. 单 item plan 直接 `eth_call` 目标合约，移除无收益的 Multicall3 ABI 编解码和额外 EVM 调用层。
-2. `routefi.quote` 与 `handler.price` 保持两个独立调用；HTTP 节点支持时只在 transport 层组合为 JSON-RPC Batch，保留失败隔离。
+2. `routefi.quote` 与 `handler.price` 使用两个独立调度任务和两个独立 HTTP `eth_call`，不再由 transport 合并为 JSON-RPC Batch。两者可以并发发出、先返回者先更新 UI，慢现价不阻塞 quote。
 3. 同一 plan 有多个独立普通读取时继续使用 Multicall3；有依赖的 tax route 准备批次继续按 buy quote → hash → reverse quote 顺序执行。
-4. Batch 全部失败时继续回退独立请求并标记当前节点不支持 Batch；价格失败不阻断 quote。
+4. 有有效输入金额时 quote 与现价都保持 1500ms 周期并启用 in-flight 防重入；金额编辑只在 200ms debounce 后立即刷新 quote，不重置现价计时。无有效金额时两类请求都不启动，价格失败继续保留缓存值且不阻断 quote。
 
 后续应以 p50/p95 而不是单次耗时验收，并分别记录 RPC endpoint、direct/aggregate、calldata/return bytes、服务端错误和 quote/price 子任务耗时。
 
@@ -113,6 +113,6 @@ RouteFi 周期刷新原先把 `routefi.quote` 和 `handler.price` 分别包成 s
 - `TokenRankingPanel` 已从 `SwapPage` 核心 chunk 拆出，榜单数据改为 `rankingVisible` + delayed idle 后加载；关闭榜单时不启动组件和数据请求。
 - Banner 作为稳定 memo 子树，周期 quote/price 更新不会因父组件每次更新而无条件重渲染 Banner。
 - selection seed quote 与 tax buy route 准备拆为前后两个阶段；seed quote 先进入页面，tax route/hash/reverse quote 的失败或等待不阻塞主报价。兼容的 base -> token seed route 会被复用，金额不同时只按固定测税样本重新 quote 同一路线；纯 V2/V3 的 token -> base seed route 也会复用为 sell route，并反转、链上 hash 后按固定样本补齐 buy quote。
-- 生产构建新增独立 `TokenRankingPanel` 2.04KB gzip；`SwapPage` 因同时增加路径缓存、risk tax 归一化和复用编排，当前为 21.22KB gzip，尚未达到 15KB 长期目标，后续应优先拆分风险/测税状态派生与静态页面编排，而不是把它们回流到 App 首屏。
+- 生产构建新增独立 `TokenRankingPanel` 2.04KB gzip；`SwapPage` 因同时增加路径缓存、risk tax 归一化和复用编排，当前为 21.26KB gzip，尚未达到 15KB 长期目标，后续应优先拆分风险/测税状态派生与静态页面编排，而不是把它们回流到 App 首屏。
 
 继续验收时以真实移动端 DApp Browser 的 EVM -> Swap 可见、输入到 confirmed quote p50/p95、长任务、RPC 调用数和内存为准；桌面 preview 数据不能替代钱包内核验收。
