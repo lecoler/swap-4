@@ -14,7 +14,7 @@
 - RouteFi 的 0.8% UI-only 预估偏移只用于至少一侧为非常用代币的兑换；两侧均为 common token 时必须展示链上原始预估值。该判断同样复用 `common-tokens.ts`，不得维护第二份豁免列表。
 - BSC Swap 用户主动选币后必须至少保留一侧常用代币；若新选择导致两侧均为非常用代币，保留用户刚选中的代币，并把另一侧重置为默认主币 BNB。历史非法缓存回退默认 `BNB -> USDT`；内盘识别后的实际募集币校正不受该 RouteFi 选币约束覆盖。
 - EVM Swap 有有效金额时，`approveReady`、`approvalPending`、`readyToSwap` 都必须继续周期刷新 quote 与 Handler 当前价；只有 `finalLoading`、`approving`、`batchSubmitting`、`swapSubmitting` 等正在构造或发送交易的状态可以暂停 quote。Handler 当前价不得因 quote 门禁被连带永久暂停。
-- RouteFi quote 与 Handler 当前价必须使用两个独立调度任务和两个独立 direct `eth_call`，不得再放入同一个 Multicall3 或 JSON-RPC Batch。存在有效输入金额时两者周期均为 1500ms，但各自执行、各自失败隔离、各自按 in-flight 防重入；金额变化只在 200ms debounce 后触发 quote，不得重启或额外触发当前价任务。无有效金额时不发 RouteFi quote 或 Handler 当前价请求。
+- RouteFi quote 与 Handler 当前价必须使用两个独立调度任务和两个独立 direct `eth_call`，两条调用都必须显式设置 viem `batch: false`，不得在应用层或 viem 客户端层重新放入 Multicall3，也不得合成 JSON-RPC Batch。存在有效输入金额时两者周期均为 1500ms，但各自执行、各自失败隔离、各自按 in-flight 防重入；金额变化只在 200ms debounce 后触发 quote，不得重启或额外触发当前价任务。无有效金额时不发 RouteFi quote 或 Handler 当前价请求。
 - 流动性管理只保留 V2 / V3。V4 / Pancake Infinity 流动性管理已废弃，后续不要新增或恢复相关 adapter、配置、UI、测试和 TODO，除非有新的明确计划推翻该决策。
 - RouteFi Handler 测税按 route family 分级：纯 V2/V3、1–4 条连续且每 leg 单池时，必须把完整买入 Route 逆序逐腿反转并验证同池卖出 Route；买入 Route 含 `protocolType=2`（Pancake Infinity）或 `protocolType=4`（Uniswap V4）时不得伪造反向 adapterData，改用 Handler 原始 `simulateTokenTaxes` 独立发现 buy/sell 最优路线。V2/V3 adapter、token 连续性、fee、pool、route hash 校验失败以及 Custom Router/未知协议仍保持 `unavailable/failed`，不得借 V4-family fallback 掩盖实现错误。
 - Infinity/V4 的 independent-route 只属于 `eth_call` 测税回退，不得用于用户交易重选路线，也不得恢复 V4/Pancake Infinity 流动性管理。用户交易仍必须按 fresh quote 的固定 Route 提交。

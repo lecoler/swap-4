@@ -41,7 +41,7 @@
 
 前端配置里不要放 Registry、Adapter、QuoteModule、owner、keeper 或私钥。读取型 RPC 的普通 HTTP/WSS URL 节点和 NodeReal key 统一在 `src/ecosystems/evm/config/node.ts` 按 `chainId` 管理；每个 NodeReal key 单独声明支持的 `http` / `wss` transport，其中 `http` 表示 HTTPS JSON-RPC endpoint，钱包交易仍走用户钱包 provider。
 
-金额刷新时，`routefi.quote` 与 `handler.price` 不得放进同一个 Multicall3 或 JSON-RPC Batch。Handler 的 RouteFi 现价读取会内部再次调用 QuoteEngine，两项共享等待边界时，慢调用会拖住另一项的 UI 更新。当前前端为两者注册独立调度任务，并分别 direct `eth_call` 目标合约；有有效金额时两者都保持 1500ms 周期、各自启用 in-flight 防重入，谁先返回谁先更新。金额变化只在 200ms debounce 后触发 quote，不重启或额外触发现价；无有效金额时不启动这两类请求。Handler 价格失败只影响 USD 展示，不得阻断正式 RouteFi quote；多 item 普通读取仍使用 Multicall3，钱包 provider、allowance、余额和提交预检不进入 quote/price 调度。
+金额刷新时，`routefi.quote` 与 `handler.price` 不得放进同一个 Multicall3 或 JSON-RPC Batch。Handler 的 RouteFi 现价读取会内部再次调用 QuoteEngine，两项共享等待边界时，慢调用会拖住另一项的 UI 更新。当前前端为两者注册独立调度任务，分别 direct `eth_call` 目标合约，并逐调用设置 viem `batch: false`，避免公共客户端在底层重新生成 single-item `aggregate3`；有有效金额时两者都保持 1500ms 周期、各自启用 in-flight 防重入，谁先返回谁先更新。金额变化只在 200ms debounce 后触发 quote，不重启或额外触发现价；无有效金额时不启动这两类请求。Handler 价格失败只影响 USD 展示，不得阻断正式 RouteFi quote；多 item 普通读取仍使用 Multicall3，钱包 provider、allowance、余额和提交预检不进入 quote/price 调度。
 
 ## Route ProtocolType 路径展示
 

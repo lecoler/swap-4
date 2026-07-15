@@ -96,14 +96,16 @@ pnpm run measure:first-screen
 
 ## 2026-07-15 查询链路结论
 
-RouteFi 周期刷新原先把 `routefi.quote` 和 `handler.price` 分别包成 single-item `aggregate3`，再由 HTTP transport 发送 JSON-RPC Batch。BSC 只读抽样中，direct JSON-RPC Batch 在四轮中约为 `413–499ms`；single-item aggregate3 Batch 热态约为 `371–1063ms`，并使 quote/price 返回十六进制长度分别从 `2050/258` 增至 `2434/642`。节点冷态有约 5 秒离群值，说明 RPC 节点自身仍是主要抖动来源，不能只归因于前端包装。
+RouteFi 周期刷新原先把 `routefi.quote` 和 `handler.price` 分别包成 single-item `aggregate3`，再由 HTTP transport 发送 JSON-RPC Batch。BSC 只读抽样中，direct JSON-RPC Batch 在四轮中约为 `413–499ms`；single-item aggregate3 Batch 热态约为 `371–1063ms`，并使 quote/price 返回十六进制长度分别从 `2050/258` 增至 `2434/642`。节点冷态有约 5 秒离群值，说明 RPC 节点自身仍是主要抖动来源，不能只归因于前端包装。应用层改成单 item direct plan 后，viem 公共客户端的 `batch.multicall` 仍会在底层重新包装，因此 direct 分支和 Handler price 适配器还必须逐调用显式传入 `batch: false`。
 
 当前实现采用以下分层：
 
-1. 单 item plan 直接 `eth_call` 目标合约，移除无收益的 Multicall3 ABI 编解码和额外 EVM 调用层。
-2. `routefi.quote` 与 `handler.price` 使用两个独立调度任务和两个独立 HTTP `eth_call`，不再由 transport 合并为 JSON-RPC Batch。两者可以并发发出、先返回者先更新 UI，慢现价不阻塞 quote。
+1. 单 item plan 直接 `eth_call` 目标合约并显式设置 viem `batch: false`，移除无收益的 Multicall3 ABI 编解码和额外 EVM 调用层。
+2. `routefi.quote` 与 `handler.price` 使用两个独立调度任务和两个独立 HTTP `eth_call`，两者都设置 `batch: false`，不再由 viem Multicall 或 transport 合并。两者可以并发发出、先返回者先更新 UI，慢现价不阻塞 quote。
 3. 同一 plan 有多个独立普通读取时继续使用 Multicall3；有依赖的 tax route 准备批次继续按 buy quote → hash → reverse quote 顺序执行。
 4. 有有效输入金额时 quote 与现价都保持 1500ms 周期并启用 in-flight 防重入；金额编辑只在 200ms debounce 后立即刷新 quote，不重置现价计时。无有效金额时两类请求都不启动，价格失败继续保留缓存值且不阻断 quote。
+
+2026-07-15 对 representative RouteFi `quoteBestExactInput` direct `eth_call` 做了重叠请求抽样：第二请求延后 250ms 时 12 轮全部重叠，后发请求有 5 轮先完成，但并发期间两条请求都出现 `2.2–5.1s` 长尾，不能据此启用高频竞速；第二请求延后 1500ms 时共 30 轮只有 1 轮真实重叠，该轮先发请求仍早约 905ms 完成，其余 29 轮首请求均在 1500ms 内结束。当前继续保留 in-flight 防重入和完成后重新排期，不为追求固定频率发送重复 quote；更换专用 RPC 后应在同样口径下重新抽样，再决定是否引入受控竞速。
 
 后续应以 p50/p95 而不是单次耗时验收，并分别记录 RPC endpoint、direct/aggregate、calldata/return bytes、服务端错误和 quote/price 子任务耗时。
 

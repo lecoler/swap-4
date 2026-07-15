@@ -163,6 +163,7 @@ describe('executeAggregateReadPlan', () => {
     expect(call).toHaveBeenCalledWith({
       to: '0x1111111111111111111111111111111111111111',
       data: '0xabcd',
+      batch: false,
     });
     expect(result.values.raw).toBe(encodeFunctionResult({ abi: aggregate3Abi, functionName: 'aggregate3', result: [] }));
   });

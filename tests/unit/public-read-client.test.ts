@@ -4,6 +4,7 @@ import {
   createPublicReadBatchClient,
   createPublicReadClient,
 } from '../../src/ecosystems/evm/domains/rpc/public-read-client';
+import { readDirectCall } from '../../src/ecosystems/evm/domains/rpc/read-multicall';
 import { clearRpcSelectionForTests, startRpcSelection } from '../../src/ecosystems/evm/domains/rpc/rpc-selector';
 
 describe('public read client', () => {
@@ -63,5 +64,36 @@ describe('public read client', () => {
     await startRpcSelection({ chainId: 56 });
 
     expect(createPublicReadBatchClient(56)).toBeUndefined();
+  });
+
+  it('keeps a single direct read targeted at the requested contract', async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      const payload = JSON.parse(String(init?.body));
+      const requests = Array.isArray(payload) ? payload : [payload];
+      const responses = requests.map((request: { id: number; method: string }) => ({
+        id: request.id,
+        jsonrpc: '2.0',
+        result: request.method === 'eth_chainId' ? '0x38' : request.method === 'eth_blockNumber' ? '0x10' : '0x1234',
+      }));
+      return new Response(JSON.stringify(Array.isArray(payload) ? responses : responses[0]), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await startRpcSelection({ chainId: 56 });
+    fetchMock.mockClear();
+
+    await expect(readDirectCall({
+      chainId: 56,
+      call: {
+        target: '0x1111111111111111111111111111111111111111',
+        allowFailure: false,
+        callData: '0xabcd',
+      },
+    })).resolves.toEqual({ success: true, returnData: '0x1234' });
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(Array.isArray(requestBody)).toBe(false);
+    expect(requestBody.method).toBe('eth_call');
+    expect(requestBody.params[0].to).toBe('0x1111111111111111111111111111111111111111');
   });
 });

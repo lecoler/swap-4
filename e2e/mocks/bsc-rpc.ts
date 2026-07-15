@@ -7,6 +7,7 @@ const WBNB_ADDRESS = '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c';
 const BSC_RPC_URLS = [
   'https://bsc-dataseed.binance.org/**',
   'https://bsc-mainnet.nodereal.io/**',
+  'https://rpc.muskswap.club/bsc/**',
 ] as const;
 const MULTICALL3_AGGREGATE3_ABI = [
   {

@@ -32,7 +32,7 @@
 | 内盘兑换 | FourMeme、OpenFour、Flap 独立模式，支持池类型识别、募集币校正、报价和交易构造 |
 | Native wrap | 按链级 `wrappedNative` 配置识别，使用标准 `deposit()` / `withdraw(uint256)`，不进入 RouteFi |
 | 选币 | 常用代币、搜索、导入、管理、自定义缓存和余额排序；BSC RouteFi 强制至少一侧为 common token，当前唯一集合为 BNB/WBNB/ETH/USDT/USDC/USD1/FIST |
-| 询价与刷新 | RouteFi quote 与 Handler 当前价拆为两个 1500ms 独立调度和独立 direct `eth_call`；金额编辑只 debounce 触发 quote，不重启现价周期；无金额不询价，多项普通读取继续使用 Multicall3，询价失败清理可执行 quote 并阻断提交 |
+| 询价与刷新 | RouteFi quote 与 Handler 当前价拆为两个 1500ms 独立调度和独立 direct `eth_call`，并逐调用设置 viem `batch: false`，最终 JSON-RPC 目标分别为 QuoteEngine/Handler；金额编辑只 debounce 触发 quote，不重启现价周期；无金额不询价，多项普通读取继续使用 Multicall3，询价失败清理可执行 quote 并阻断提交 |
 | Handler | 支持池类型、USD X18 价格和分级测税；纯 V2/V3 严格反转同池 Route，Infinity/V4 跳过前端反转并使用 Handler independent-route；结果按 account、route/context、模式和配置做内存 LRU fresh/stale 缓存 |
 | 自动滑点 | 当前方向 Handler fresh 实测优先；不可用时使用 GoPlus/Honeypot 有效方向税率的 bps 平均值；两者都不可用时保留自动偏好并临时使用手动滑点 |
 | 风险/K 线 | EVM 使用 GoPlus + Honeypot，Solana 使用 RugCheck/GoPlus/JupShield；K 线按需通过 GeckoTerminal 加载 |

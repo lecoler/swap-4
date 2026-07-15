@@ -44,7 +44,7 @@ export interface ReadMulticallResult {
 }
 
 export interface ReadMulticallClient {
-  call(input: { to: `0x${string}`; data: Hex }): Promise<{ data?: Hex }>;
+  call(input: { to: `0x${string}`; data: Hex; batch?: boolean }): Promise<{ data?: Hex }>;
 }
 
 export interface ReadMulticallLogContext {
@@ -169,6 +169,9 @@ export async function readDirectCall(input: {
     const response = await (input.client ?? createPublicReadClient(input.chainId)).call({
       to: input.call.target,
       data: input.call.callData,
+      // 该分支已经明确选择单项直连；否则 createPublicReadClient 的 viem
+      // multicall batching 会再次把它包装成 single-item aggregate3。
+      batch: false,
     });
     const result = { success: true, returnData: response.data ?? '0x' } as const;
     if (__DEV_EVENT_LOG__ && input.logContext) {

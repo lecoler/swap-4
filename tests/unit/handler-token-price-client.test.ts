@@ -1,0 +1,58 @@
+import { encodeFunctionResult } from 'viem';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getHandlerAddress } from '../../src/ecosystems/evm/domains/handler/handler-config';
+import { handlerPriceAbi } from '../../src/ecosystems/evm/domains/handler/handler-price-abi';
+import { HandlerTokenPriceClient } from '../../src/ecosystems/evm/domains/handler/handler-token-price-client';
+import { clearHandlerPriceState } from '../../src/ecosystems/evm/domains/handler/handler-prices';
+import { clearPublicReadClientCacheForTests } from '../../src/ecosystems/evm/domains/rpc/public-read-client';
+import { clearRpcSelectionForTests, startRpcSelection } from '../../src/ecosystems/evm/domains/rpc/rpc-selector';
+import { getCommonTokens } from '../../src/ecosystems/evm/domains/tokens/common-tokens';
+
+const token = getCommonTokens(56).find((candidate) => candidate.symbol === 'USDT');
+if (!token) throw new Error('BSC common tokens must include USDT');
+
+describe('HandlerTokenPriceClient', () => {
+  beforeEach(() => {
+    clearHandlerPriceState();
+    clearRpcSelectionForTests();
+    clearPublicReadClientCacheForTests();
+    vi.stubGlobal('WebSocket', undefined);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('sends Handler price as a direct eth_call instead of a single-item Multicall3', async () => {
+    const encodedPrices = encodeFunctionResult({
+      abi: handlerPriceAbi,
+      functionName: 'getTokenPrices',
+      result: [1_500_000_000_000_000_000n],
+    });
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      const payload = JSON.parse(String(init?.body));
+      const requests = Array.isArray(payload) ? payload : [payload];
+      const responses = requests.map((request: { id: number; method: string }) => ({
+        id: request.id,
+        jsonrpc: '2.0',
+        result: request.method === 'eth_chainId' ? '0x38' : request.method === 'eth_blockNumber' ? '0x10' : encodedPrices,
+      }));
+      return new Response(JSON.stringify(Array.isArray(payload) ? responses : responses[0]), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await startRpcSelection({ chainId: 56 });
+    fetchMock.mockClear();
+
+    const prices = await new HandlerTokenPriceClient().getTokenPrices(56, [token], {
+      [token.address]: 'routefi',
+    });
+
+    expect(prices[token.address]).toBe(1.5);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(Array.isArray(requestBody)).toBe(false);
+    expect(requestBody.method).toBe('eth_call');
+    expect(requestBody.params[0].to).toBe(getHandlerAddress(56));
+  });
+});
