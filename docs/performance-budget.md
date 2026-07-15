@@ -78,7 +78,7 @@ pnpm run measure:first-screen
 
 最近一次浏览器首屏数据为 2026-07-12：desktop FCP 132ms、mobile FCP 76ms，两个 profile 的 500ms/3s BSC RPC 均为 0、无横向溢出。该结果未在本次文档整理中重测，后续 UI/runtime 变更后应覆盖为最新一次数据。
 
-2026-07-15 RPC 健康改造后的生产构建为 883 modules：index 7.94KB gzip、App 5.85KB、EvmShell 6.95KB、独立 rpc-selector 3.49KB、SwapPage 21.26KB。相对上一基线 EvmShell 增加约 0.14KB gzip，RPC 健康逻辑仍位于进入 EVM 后的异步边界，不进入 index/App 首屏核心 chunk。
+2026-07-15 RPC 健康与内部节点隔离改造后的生产构建为 884 modules：index 7.94KB gzip、App 5.85KB、EvmShell 7.03KB、独立 rpc-selector 3.49KB、SwapPage 21.27KB。内部配置注入模块在生产构建固定为空，相关合并逻辑仍位于进入 EVM 后的异步边界，不进入 index/App 首屏核心 chunk。
 
 ## 回归门禁
 

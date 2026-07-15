@@ -33,7 +33,7 @@ interface StoredRpcEndpointHealth extends Omit<RpcEndpointHealth, 'latestBlockNu
 
 interface StoredRpcHealthSnapshot {
   schemaVersion: number;
-  configRevision: number;
+  configRevision: string;
   endpoints: StoredRpcEndpointHealth[];
 }
 

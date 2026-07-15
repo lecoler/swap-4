@@ -33,7 +33,7 @@
 | Native wrap | 按链级 `wrappedNative` 配置识别，使用标准 `deposit()` / `withdraw(uint256)`，不进入 RouteFi |
 | 选币 | 常用代币、搜索、导入、管理、自定义缓存和余额排序；BSC RouteFi 强制至少一侧为 common token，当前唯一集合为 BNB/WBNB/ETH/USDT/USDC/USD1/FIST |
 | 询价与刷新 | RouteFi quote 与 Handler 当前价拆为两个 1500ms 独立调度和独立 direct `eth_call`，并逐调用设置 viem `batch: false`，最终 JSON-RPC 目标分别为 QuoteEngine/Handler；金额编辑只 debounce 触发 quote，不重启现价周期；无金额不询价，多项普通读取继续使用 Multicall3，询价失败清理可执行 quote 并阻断提交 |
-| EVM RPC | 固定节点通过 `pnpm rpc:add` 开发期校验 Chain ID/HTTP Batch 后写入结构化配置；用户端只按链级间隔执行4次 `eth_blockNumber`，WSS 排除握手耗时；完整排名保存为不含URL/Key的会话健康快照，429/超时/网络错误支持冷却、fallback和单次恢复探测 |
+| EVM RPC | 固定节点通过 `pnpm rpc:add` 开发期校验 Chain ID/HTTP Batch；生产节点写入公共配置，内部节点写入 gitignored 本地配置且只在 `vite dev` 注入，生产 build 固定为空并扫描泄漏；用户端按链级间隔执行4次 `eth_blockNumber`，WSS 排除握手耗时；完整排名保存为不含URL/Key的会话健康快照，429/超时/网络错误支持冷却、fallback和单次恢复探测 |
 | Handler | 支持池类型、USD X18 价格和分级测税；纯 V2/V3 严格反转同池 Route，Infinity/V4 跳过前端反转并使用 Handler independent-route；结果按 account、route/context、模式和配置做内存 LRU fresh/stale 缓存 |
 | 自动滑点 | 当前方向 Handler fresh 实测优先；不可用时使用 GoPlus/Honeypot 有效方向税率的 bps 平均值；两者都不可用时保留自动偏好并临时使用手动滑点 |
 | 风险/K 线 | EVM 使用 GoPlus + Honeypot，Solana 使用 RugCheck/GoPlus/JupShield；K 线按需通过 GeckoTerminal 加载 |
@@ -55,7 +55,7 @@
 - 技术栈：Preact 10、TypeScript 5、Vite 7、viem 2、`@solana/web3.js` 1、Vitest 4、Playwright 1，包管理器为 pnpm。
 - App、EVM、Solana 和 shared runtime 已按生态拆分；无钱包首屏不静态加载 EVM/Solana 业务 runtime。进入 EVM 后由 `EvmShell` 立即预取当前 Swap 路由，榜单组件和数据在 Swap 主卡后按 visible + idle 加载。
 - 全局 CSS 按 tokens/base/primitives/components/utilities 分层，弹层扩展样式异步加载。
-- 2026-07-15 已执行 `pnpm run build`：TypeScript 与 Vite 构建通过，883 modules transformed。当前关键 gzip：index 7.94KB、App 5.85KB、EvmShell 6.95KB、rpc-selector 3.49KB、SwapPage 21.26KB、TokenRankingPanel 2.04KB、SolanaShellEntry 8.90KB、SolanaShell 72.53KB、LiquidityPage 14.88KB、TransactionRecordsPage 3.28KB。最新提交构建数据以 `docs/performance-budget.md` 为准。
+- 2026-07-15 已执行 `pnpm run build`：TypeScript 与 Vite 构建通过，884 modules transformed。当前关键 gzip：index 7.94KB、App 5.85KB、EvmShell 7.03KB、rpc-selector 3.49KB、SwapPage 21.27KB、TokenRankingPanel 2.04KB、SolanaShellEntry 8.90KB、SolanaShell 72.54KB、LiquidityPage 14.89KB、TransactionRecordsPage 3.28KB。最新提交构建数据以 `docs/performance-budget.md` 为准。
 - 完整质量门禁为 `pnpm run check`；发布前使用 `pnpm run check:full`。
 
 ## 当前未完成事项

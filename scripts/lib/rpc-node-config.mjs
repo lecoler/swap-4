@@ -3,6 +3,10 @@ import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 export const RPC_NODE_CONFIG_PATH = resolve(process.cwd(), 'src/ecosystems/evm/config/rpc-nodes.json');
+export const INTERNAL_RPC_NODE_CONFIG_PATH = resolve(
+  process.cwd(),
+  'src/ecosystems/evm/config/rpc-nodes.internal.local.json',
+);
 
 const REQUEST_TIMEOUT_MS = 5_000;
 const NODE_REAL_BUILDERS = new Map([
@@ -91,20 +95,78 @@ export function validateRpcNodeData(data) {
   return data;
 }
 
-export async function readRpcNodeData() {
-  const content = await readFile(RPC_NODE_CONFIG_PATH, 'utf8');
-  return validateRpcNodeData(JSON.parse(content));
+function getRpcNodeConfigPath(scope) {
+  if (scope === 'public') return RPC_NODE_CONFIG_PATH;
+  if (scope === 'internal') return INTERNAL_RPC_NODE_CONFIG_PATH;
+  throw new Error(`非法 RPC 配置用途: ${scope}`);
 }
 
-export async function writeRpcNodeData(data) {
+export function createEmptyInternalRpcNodeData() {
+  return { schemaVersion: 1, revision: 1, chains: {} };
+}
+
+export async function readRpcNodeData({ scope = 'public', optional = false } = {}) {
+  const configPath = getRpcNodeConfigPath(scope);
+  try {
+    const content = await readFile(configPath, 'utf8');
+    return validateRpcNodeData(JSON.parse(content));
+  } catch (error) {
+    if (optional && error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined;
+    throw error;
+  }
+}
+
+export async function writeRpcNodeData(data, { scope = 'public' } = {}) {
   validateRpcNodeData(data);
-  const tempPath = `${RPC_NODE_CONFIG_PATH}.${process.pid}.tmp`;
+  const configPath = getRpcNodeConfigPath(scope);
+  const tempPath = `${configPath}.${process.pid}.tmp`;
   try {
     await writeFile(tempPath, `${JSON.stringify(data, null, 2)}\n`, { encoding: 'utf8', flag: 'wx' });
-    await rename(tempPath, RPC_NODE_CONFIG_PATH);
+    await rename(tempPath, configPath);
   } finally {
     await rm(tempPath, { force: true });
   }
+}
+
+export function ensureInternalRpcChain(internalData, publicData, chainId) {
+  const chainKey = String(chainId);
+  const publicChain = publicData.chains[chainKey];
+  if (!publicChain) throw new Error(`Chain ${chainId} 尚未配置 probeIntervalMs`);
+  if (!internalData.chains[chainKey]) {
+    internalData.chains[chainKey] = {
+      probeIntervalMs: publicChain.probeIntervalMs,
+      nodeReal: [],
+      httpNodes: [],
+    };
+  }
+  return internalData;
+}
+
+export function mergeRpcNodeData(publicData, internalData) {
+  validateRpcNodeData(publicData);
+  validateRpcNodeData(internalData);
+  if (publicData.schemaVersion !== internalData.schemaVersion) {
+    throw new Error('公共与内部 RPC 配置 schemaVersion 不一致');
+  }
+  const chains = Object.fromEntries(Object.entries(publicData.chains).map(([chainId, chain]) => [chainId, {
+    probeIntervalMs: chain.probeIntervalMs,
+    nodeReal: [...chain.nodeReal],
+    httpNodes: [...chain.httpNodes],
+  }]));
+  for (const [chainId, internalChain] of Object.entries(internalData.chains)) {
+    const publicChain = chains[chainId];
+    if (!publicChain) throw new Error(`内部 RPC Chain ${chainId} 未在公共配置中定义`);
+    if (publicChain.probeIntervalMs !== internalChain.probeIntervalMs) {
+      throw new Error(`Chain ${chainId} 内部与公共 probeIntervalMs 不一致`);
+    }
+    publicChain.nodeReal.push(...internalChain.nodeReal);
+    publicChain.httpNodes.push(...internalChain.httpNodes);
+  }
+  return validateRpcNodeData({
+    schemaVersion: publicData.schemaVersion,
+    revision: publicData.revision,
+    chains,
+  });
 }
 
 export function parseChainId(value) {
@@ -127,6 +189,13 @@ export function parseTransportSelection(value) {
   }
   if (!transports.length) throw new Error('至少选择一个 transport');
   return transports;
+}
+
+export function parseNodeUsage(value) {
+  const normalized = value.trim().toLowerCase();
+  if (normalized === '1' || normalized === 'public' || normalized === 'production') return 'public';
+  if (normalized === '2' || normalized === 'internal' || normalized === 'development') return 'internal';
+  throw new Error(`非法节点用途选项: ${value}`);
 }
 
 export function redactKey(key) {

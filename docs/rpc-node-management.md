@@ -4,7 +4,9 @@
 
 ## 配置事实源
 
-- 节点数据：`src/ecosystems/evm/config/rpc-nodes.json`
+- 生产节点：`src/ecosystems/evm/config/rpc-nodes.json`，提交 Git 并进入生产构建。
+- 内部开发节点：`src/ecosystems/evm/config/rpc-nodes.internal.local.json`，由 `.gitignore` 排除，仅 `vite dev` 读取。
+- 内部配置示例：`src/ecosystems/evm/config/rpc-nodes.internal.example.json`，不包含真实节点。
 - 类型与读取接口：`src/ecosystems/evm/config/node.ts`
 - endpoint 构造：`src/ecosystems/evm/domains/rpc/rpc-config.ts`
 - 启动测速：`src/ecosystems/evm/domains/rpc/rpc-selector.ts`
@@ -21,23 +23,32 @@
 pnpm rpc:add
 ```
 
-脚本先输入 Chain ID，再选择是否 NodeReal：
+脚本先选择“生产及用户端”或“仅内部开发”，再输入 Chain ID 并选择是否 NodeReal：
 
 - NodeReal：多选 HTTP/WSS，输入 Key；当前 URL builder 只开放 BSC。
 - 普通节点：输入 HTTPS HTTP RPC URL；只有 localhost 可使用明文 HTTP。
 
-脚本会逐 transport 校验 `eth_chainId`，HTTP 另外用两个 `eth_blockNumber` 检测 JSON-RPC Batch。通过后显示脱敏摘要，经确认才原子写入配置并递增 `revision`。NodeReal Key 不得出现在脚本结果日志、开发事件日志或 sessionStorage；由于项目是静态前端，实际构建中的客户端凭据仍应在供应商侧限制域名和额度。
+脚本会逐 transport 校验 `eth_chainId`，HTTP 另外用两个 `eth_blockNumber` 检测 JSON-RPC Batch。通过后显示脱敏摘要，经确认才原子写入对应配置并递增各自 `revision`。内部普通 RPC URL 和 NodeReal Key 不在确认或复核日志中明文显示；公共与内部配置合并后还会检查 ID、URL、Key、Chain 和采样间隔冲突。
+
+内部配置只保证“不进入生产构建”，开发浏览器仍需直接连接这些 endpoint，因此开发者可在 DevTools 中看到请求地址。若 endpoint 对开发浏览器也必须保密，需要另行使用仅开发期代理；静态生产前端不能隐藏其直接调用的客户端凭据。
 
 维护命令：
 
 ```bash
 pnpm rpc:verify
 pnpm rpc:verify --write
+pnpm rpc:verify --include-internal
+pnpm rpc:verify --include-internal --write
 pnpm check:rpc-config
+pnpm check:internal-rpc-leak
 ```
 
-- `rpc:verify` 联网复核 Chain ID、WSS 可达性和 HTTP Batch 能力；默认只报告差异，`--write` 才更新能力与 revision。
-- `check:rpc-config` 不联网，只校验 schema、ID、Chain ID、URL、transport、Batch 字段和重复项，并纳入 `pnpm check`。
+- `rpc:verify` 默认只联网复核生产节点的 Chain ID、WSS 可达性和 HTTP Batch 能力；传入 `--include-internal` 才包含内部节点，`--write` 才更新对应配置能力与 revision。
+- `check:rpc-config` 不联网，校验公共配置及本机存在的内部配置，并检查合并后的 schema、ID、Chain ID、URL、transport、Batch 字段和重复项。
+- `check:internal-rpc-leak` 在生产构建后读取本机内部配置并扫描 `dist` 的 JS/HTML/CSS/Source Map；命中内部 URL、NodeReal Key 或派生 endpoint 时只报告节点 ID 和产物文件，不输出敏感值，并让构建失败。没有本地内部配置时安全跳过。
+
+`pnpm build` 固定执行泄漏扫描。Vite 配置只有在 `command === 'serve'` 时读取内部文件；`command === 'build'` 时不读取文件并把内部配置编译为空对象，因此本机保留内部配置也不会进入生产 bundle。
+标准开发入口 `pnpm dev` 会先执行公共/内部配置合并校验，再启动 Vite；不要绕过该入口长期运行未校验的内部配置。
 
 ## 用户端测速
 

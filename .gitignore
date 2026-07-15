@@ -10,6 +10,7 @@ test-results/
 *.log
 .env*
 !.env.example
+src/ecosystems/evm/config/rpc-nodes.internal.local.json
 *.png
 !src/assets/**/*.png
 !public/logo.png

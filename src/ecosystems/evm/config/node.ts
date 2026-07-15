@@ -1,4 +1,5 @@
 import rpcNodeData from './rpc-nodes.json' with { type: 'json' };
+import injectedInternalRpcNodeData from './internal-rpc-node-data';
 
 export type RpcNodeTransport = 'http' | 'wss';
 
@@ -29,18 +30,31 @@ interface RpcNodeData {
   chains: Record<string, RpcNodeConfig>;
 }
 
-const data = rpcNodeData as RpcNodeData;
+const publicData = rpcNodeData as RpcNodeData;
+const internalData = injectedInternalRpcNodeData as RpcNodeData;
 const EMPTY_RPC_NODE_CONFIG: RpcNodeConfig = {
   probeIntervalMs: 1_500,
   nodeReal: [],
   httpNodes: [],
 };
 
-export const RPC_NODE_CONFIG_SCHEMA_VERSION = data.schemaVersion;
-export const RPC_NODE_CONFIG_REVISION = data.revision;
+function mergeChainConfig(chainId: string): RpcNodeConfig | undefined {
+  const publicConfig = publicData.chains[chainId];
+  const internalConfig = internalData.chains[chainId];
+  if (!publicConfig) return undefined;
+  if (!internalConfig) return publicConfig;
+  return {
+    probeIntervalMs: publicConfig.probeIntervalMs,
+    nodeReal: [...publicConfig.nodeReal, ...internalConfig.nodeReal],
+    httpNodes: [...publicConfig.httpNodes, ...internalConfig.httpNodes],
+  };
+}
+
+export const RPC_NODE_CONFIG_SCHEMA_VERSION = publicData.schemaVersion;
+export const RPC_NODE_CONFIG_REVISION = `${publicData.revision}:${internalData.revision}`;
 
 export function getRpcNodeConfig(chainId: number): RpcNodeConfig {
-  return data.chains[String(chainId)] ?? EMPTY_RPC_NODE_CONFIG;
+  return mergeChainConfig(String(chainId)) ?? EMPTY_RPC_NODE_CONFIG;
 }
 
 export function getRpcProbeIntervalMs(chainId: number): number {
