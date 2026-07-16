@@ -1,5 +1,6 @@
 import type { Commitment, PublicKey, Transaction, VersionedTransaction } from '@solana/web3.js';
 import { isSolanaPublicKey } from './address';
+import { loadSolanaSdkModule } from './sdk-runtime';
 
 export type SolanaTransactionForSigning = Transaction | VersionedTransaction;
 type SolanaSignTransactionResult =
@@ -329,7 +330,7 @@ export async function confirmSolanaSignature(
   signature: string,
   options: ConfirmSolanaSignatureOptions = {},
 ): Promise<void> {
-  const runtime = await import('./wallet-transaction');
+  const runtime = await loadSolanaSdkModule(() => import('./wallet-transaction'));
   return runtime.confirmSolanaSignature(connection, signature, options);
 }
 
@@ -339,6 +340,6 @@ export async function sendSolanaTransaction(
   connection: SolanaSendTransactionConnection,
   options: ConfirmSolanaSignatureOptions & { onSubmitted?: (signature: string) => void } = {},
 ): Promise<string> {
-  const runtime = await import('./wallet-transaction');
+  const runtime = await loadSolanaSdkModule(() => import('./wallet-transaction'));
   return runtime.sendSolanaTransaction(provider, transaction, connection, options);
 }

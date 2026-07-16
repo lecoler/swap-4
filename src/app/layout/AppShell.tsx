@@ -28,8 +28,8 @@ function loadEvmShell() {
 }
 
 function loadSolanaShell() {
-  solanaShellPromise ??= import('../../ecosystems/solana/SolanaShellEntry')
-    .then((module) => module.loadSolanaShellComponent())
+  solanaShellPromise ??= import('../../ecosystems/solana/SolanaShell')
+    .then((module) => module.SolanaShell)
     .catch((error) => {
       solanaShellPromise = undefined;
       throw error;

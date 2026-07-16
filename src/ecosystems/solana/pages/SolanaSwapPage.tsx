@@ -15,6 +15,7 @@ import { parseSolanaUnits, formatSolanaUnits } from '../domains/amount';
 import { getSolanaTokenIdentityKey } from '../domains/address';
 import { SOLANA_CHAIN_ID, SOL_NATIVE_TOKEN_ID, WSOL_MINT } from '../domains/config';
 import { resolveSolanaRankingPurchasePair } from '../domains/ranking-purchase';
+import { loadSolanaSdkModule } from '../domains/sdk-runtime';
 import { getSolanaPriceMints, normalizeSolanaPriceMint } from '../domains/price-mints';
 import { fetchSolanaQuote, type SolanaQuoteRequest } from '../domains/quote';
 import { readSolanaCustomTokens, writeSolanaCustomTokens } from '../domains/custom-tokens';
@@ -92,7 +93,7 @@ function resolveSolanaConnection(props: Pick<SolanaSwapPageProps, 'connection' |
 }
 
 function loadSolanaBalanceRuntime() {
-  solanaBalanceRuntimePromise ??= import('../domains/balances').catch((error) => {
+  solanaBalanceRuntimePromise ??= loadSolanaSdkModule(() => import('../domains/balances')).catch((error) => {
     solanaBalanceRuntimePromise = undefined;
     throw error;
   });
@@ -814,7 +815,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
         outputAmount: parseSolanaUnits(receiveAmount || '0', receiveToken.decimals).toString(),
       };
       if (isSolanaWrapPair(payToken.mint, receiveToken.mint)) {
-        const wrapRuntime = await import('../domains/wrap');
+        const wrapRuntime = await loadSolanaSdkModule(() => import('../domains/wrap'));
         type = payToken.mint === SOL_NATIVE_TOKEN_ID ? 'wrap' : 'unwrap';
         const transaction = type === 'wrap'
           ? await wrapRuntime.createWrapSolTransaction(connection, props.walletAddress, rawPayAmount)
@@ -827,7 +828,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
         });
       } else {
         if (!quote?.quoteResponse) throw new Error(t('No quote'));
-        const swapRuntime = await import('../domains/swap');
+        const swapRuntime = await loadSolanaSdkModule(() => import('../domains/swap'));
         signature = await swapRuntime.executeSolanaSwap({
           quoteResponse: quote.quoteResponse,
           userPublicKey: props.walletAddress,

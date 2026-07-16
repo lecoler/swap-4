@@ -30,6 +30,7 @@ import {
   type SolanaTradeRecord,
 } from './domains/trade-history';
 import { SOLANA_CHAIN_ID, SOLANA_EXPLORER_ICON_SRC, SOLANA_RPC_URL } from './domains/config';
+import { loadSolanaSdkModule } from './domains/sdk-runtime';
 import { SolanaSwapPage } from './pages/SolanaSwapPage';
 import './solana.css';
 
@@ -53,7 +54,7 @@ const loadTransactionRecordsPage = () =>
 let solanaConnectionPromise: Promise<Connection> | undefined;
 
 function loadSolanaConnection(): Promise<Connection> {
-  solanaConnectionPromise ??= import('./domains/client')
+  solanaConnectionPromise ??= loadSolanaSdkModule(() => import('./domains/client'))
     .then((module) => module.createSolanaConnection())
     .catch((error) => {
       solanaConnectionPromise = undefined;
