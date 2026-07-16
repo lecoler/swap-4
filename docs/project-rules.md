@@ -16,6 +16,7 @@
 - EVM Swap 恢复历史币对时，如果任一缓存代币尚未出现在首批本地 token registry，必须等待 cached token list 合并后再判断和持久化；等待期间不得用临时 `BNB -> USDT` 覆盖原缓存。没有历史缓存、缓存币对已可解析或用户已主动改选时不受此门禁影响。
 - EVM Swap 有有效金额时，`approveReady`、`approvalPending`、`readyToSwap` 都必须继续周期刷新 quote 与 Handler 当前价；只有 `finalLoading`、`approving`、`batchSubmitting`、`swapSubmitting` 等正在构造或发送交易的状态可以暂停 quote。Handler 当前价不得因 quote 门禁被连带永久暂停。
 - RouteFi quote 与 Handler 当前价必须使用两个独立调度任务和两个独立 direct `eth_call`，两条调用都必须显式设置 viem `batch: false`，不得在应用层或 viem 客户端层重新放入 Multicall3，也不得合成 JSON-RPC Batch。存在有效输入金额时两者周期均为 1500ms，但各自执行、各自失败隔离、各自按 in-flight 防重入；金额变化只在 200ms debounce 后触发 quote，不得重启或额外触发当前价任务。无有效金额时不发 RouteFi quote 或 Handler 当前价请求。
+- FourMeme、OpenFour、Flap 合约提供的 `lastPrice` / `price` 是募集 quote asset X18，不是 USD X18。Handler 必须读取池子的实际 quote asset 后换算：原生 BNB / WBNB 使用 Chainlink BNB/USD，其他资产使用 RouteFi USD 参考价；quote asset 或其 USD 价格不可用时返回 0，禁止把原始募集币价格直接标记为 USD。
 - 项目内固定 EVM RPC 必须通过 `pnpm rpc:add` 录入：开发期校验 Chain ID，HTTP transport 同时检测 JSON-RPC Batch 能力并写入结构化配置；用户端不得重复请求 `eth_chainId` 或主动探测 Batch。普通节点只录入 HTTP URL；NodeReal 按 Chain ID、Key 和多选的 HTTP/WSS transport 生成 endpoint。
 - EVM RPC 必须按用途隔离：生产节点只写入已提交的 `rpc-nodes.json`；内部开发节点只写入 gitignored 的 `rpc-nodes.internal.local.json`，由 Vite `serve` 配置期注入，任何 `vite build` 均注入空内部配置。不得把内部节点和 `developmentOnly` 标记一起放入公共 JSON；生产构建必须执行内部 URL/Key 泄漏扫描并在命中时失败。
 - EVM RPC 用户端启动测速只使用单项 `eth_blockNumber`：每节点连续采样 4 次、同节点不重叠、不同节点并行，间隔使用链级配置；WSS 建连只作为可达性门禁，建连耗时不得进入 RTT 排名，4 次消息必须复用同一 probe socket。排序优先成功次数、区块新鲜度、RTT 中位数、抖动和配置顺序。

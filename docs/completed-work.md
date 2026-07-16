@@ -12,6 +12,7 @@
 - 完成交易速度、节省 Gas、EIP-5792 批量、交易 toast、本地交易历史和 receipt 状态回写。
 - 将普通兑换从 RouteFi Java API 迁移到 Onchain QuoteEngine/SwapExecutor，并补齐固定路线、Exact Input/Output、路线箭头和高级路线详情。
 - 2026-07-16 将 BSC RouteFi 切换到用户提供的新 QuoteEngine 与 SwapExecutor/ApprovalSpender；两个地址均通过 EIP-55、非空 runtime、非代理、`paused=false` 和 BNB→USDT 只读固定 Route 模拟，新 Handler 部署仍待后续地址切换。
+- 2026-07-16 修复 Handler 内盘价格单位：FourMeme、OpenFour、Flap 的募集币 X18 原始价按实际 quote asset 换算为 USD X18；三个主网样本均通过编译后 runtime state override 与链上只读回归，新 Handler 待重新部署。
 - 完成 native/wrapped native 的 WETH9 直连，绕过 RouteFi。
 - 接入并升级 BSC Handler：池类型、USD 价格、预充值测税、失败状态解析和前端交易详情。
 - 完成 quote 错误阻断、自动滑点、选币/刷新性能治理、Multicall3、RPC 节点选择和开发事件日志。

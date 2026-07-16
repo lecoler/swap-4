@@ -368,10 +368,10 @@ contract Handler {
         return _toInt256(priceUsdX18);
     }
 
-    function _priceFourMeme(address token) private view returns (int256) {
+    function _priceFourMeme(address token) private returns (int256) {
         try IFourMeme(FOURMEME)._tokenInfos(token) returns (
             address,
-            address,
+            address quoteToken,
             uint256,
             uint256,
             uint256,
@@ -384,27 +384,44 @@ contract Handler {
             uint256,
             uint256
         ) {
-            return lastPrice == 0 ? int256(0) : _toInt256(lastPrice);
+            return _quotePriceToUsdX18(lastPrice, quoteToken);
         } catch {
             return 0;
         }
     }
 
-    function _priceOpenFour(address token) private view returns (int256) {
+    function _priceOpenFour(address token) private returns (int256) {
+        (bool exists, address quoteToken) = _readOpenFourToken(token);
+        if (!exists) return 0;
+
         try IOpenFourHelper(OPENFOUR_HELPER).getCurveLiquiditySnapshot(token) returns (OpenFourSnapshot memory snapshot) {
             if (!snapshot.available || snapshot.lastPrice == 0) return 0;
-            return _toInt256(snapshot.lastPrice);
+            return _quotePriceToUsdX18(snapshot.lastPrice, quoteToken);
         } catch {
             return 0;
         }
     }
 
-    function _priceFlap(address token) private view returns (int256) {
+    function _priceFlap(address token) private returns (int256) {
         try IFlap(FLAP).getTokenV7(token) returns (FlapTokenState memory state) {
-            return state.price == 0 ? int256(0) : _toInt256(state.price);
+            return _quotePriceToUsdX18(state.price, state.quoteTokenAddress);
         } catch {
             return 0;
         }
+    }
+
+    function _quotePriceToUsdX18(uint256 quotePriceX18, address quoteToken) private returns (int256) {
+        if (quotePriceX18 == 0) return 0;
+
+        int256 quoteUsdX18;
+        if (quoteToken == ZERO_ADDRESS || quoteToken == WBNB) {
+            quoteUsdX18 = _toInt256(_readBnbUsdX18());
+        } else {
+            quoteUsdX18 = _priceRouteFi(quoteToken);
+        }
+        if (quoteUsdX18 <= 0) return 0;
+
+        return _toInt256(_mulDiv(quotePriceX18, uint256(quoteUsdX18), ONE_X18));
     }
 
     function _quoteBestExactInput(QuoteParams memory params) private returns (QuoteResult memory result) {
@@ -733,15 +750,22 @@ contract Handler {
         return _isKnownRaisedToken(token);
     }
 
-    function _openFourTokenExists(address token) private view returns (bool) {
+    function _readOpenFourToken(address token) private view returns (bool exists, address quoteToken) {
         (bool ok, bytes memory data) = OPENFOUR.staticcall(abi.encodeWithSelector(OPENFOUR_TOKENS_SELECTOR, token));
-        if (!ok || data.length < 32 * 20) return false;
+        if (!ok || data.length < 32 * 20) return (false, ZERO_ADDRESS);
         uint256 existsWord;
-        // OpenFour tokens(address) 的 exists 是第 18 个返回字段，前面两个 string 只占 offset slot。
+        // OpenFour tokens(address) 的 quoteAsset / exists 分别是第 10 / 18 个返回字段。
+        // 中间两个 string 在静态头部只占 offset slot，不影响字段下标。
         assembly {
+            quoteToken := and(mload(add(data, add(32, mul(9, 32)))), 0xffffffffffffffffffffffffffffffffffffffff)
             existsWord := mload(add(data, add(32, mul(17, 32))))
         }
-        return existsWord != 0;
+        return (existsWord != 0, quoteToken);
+    }
+
+    function _openFourTokenExists(address token) private view returns (bool) {
+        (bool exists,) = _readOpenFourToken(token);
+        return exists;
     }
 
     function _isKnownRaisedToken(address token) private pure returns (bool) {

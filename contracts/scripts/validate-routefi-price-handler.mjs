@@ -24,6 +24,10 @@ const QUOTE_ENGINE = '0x06185E1089f84a3cB274D7813aCaf80f3907E601';
 const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
 const BNB_USD_ORACLE = '0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE';
 const UNISWAP_V4_STATE_VIEW = '0xd13Dd3D6E93f276FAfc9Db9E6BB47C1180aeE0c4';
+const FOURMEME = '0x5c952063c7fc8610FFDB798152D69F0B9550762b';
+const OPENFOUR = '0xebe7b6C1089D9F72aD07f34E36d898e44E5e27f3';
+const OPENFOUR_HELPER = '0x97DA82f56FEF1A0B974587a48135fa9dA2A4E905';
+const FLAP = '0xe2cE6ab80874Fa9Fa2aAE65D277Dd6B8e65C9De0';
 const DEFAULT_TOKEN_ARG = process.argv[2] || DEFAULT_TOKEN;
 const ONE_X18 = 10n ** 18n;
 const Q96 = 2n ** 96n;
@@ -31,6 +35,11 @@ const DEFAULT_PROBE_USD_X18 = 10n * ONE_X18;
 const DEFAULT_SLIPPAGE_BPS = 100;
 const PROTOCOL_CUSTOM_ROUTER = 3;
 const PROTOCOL_NATIVE_BRIDGE = 5;
+const INTERNAL_PRICE_SAMPLES = [
+  { label: 'FourMeme', kind: 1, token: '0x36a3c3C4cE585467b267593e12c7cF72b04a4444' },
+  { label: 'OpenFour', kind: 2, token: '0x902d44f100a3F52C16123125d672E82a0bB89c8f' },
+  { label: 'Flap', kind: 3, token: '0xa9450cE7821a26F1Dcc0A8c760BC1b55132B7777' },
+];
 
 const quoteParamsComponents = [
   { name: 'tokenIn', type: 'address' },
@@ -109,6 +118,18 @@ const v4StateAbi = parseAbi([
 ]);
 const handlerAbi = parseAbi([
   'function getTokenPrices((uint8 kind,address token)[] requests) returns (int256[] prices)',
+]);
+const fourMemeAbi = parseAbi([
+  'function _tokenInfos(address token) view returns (address base,address quote,uint256 template,uint256 totalSupply,uint256 maxOffers,uint256 maxRaising,uint256 launchTime,uint256 offers,uint256 funds,uint256 lastPrice,uint256 K,uint256 T,uint256 status)',
+]);
+const openFourAbi = parseAbi([
+  'function tokens(address token) view returns (uint32 version,address creator,uint256 presetId,address tokenAddress,string name,string symbol,uint256 maxSupply,uint256 saleAmount,uint256 raiseAmount,address quoteAsset,address vault,address curveModule,address tradeModule,address migrateModule,address tokenModule,address customData,uint256 createBlock,bool exists,bool paused,bool antiSniperEnabled)',
+]);
+const openFourHelperAbi = parseAbi([
+  'function getCurveLiquiditySnapshot(address token) view returns ((bool available,uint256 initialQuoteLiquidity,uint256 initialTokenLiquidity,uint256 currentQuoteLiquidity,uint256 currentTokenLiquidity,uint256 remainingForSale,uint256 totalRaised,uint256 lastPrice) snapshot)',
+]);
+const flapAbi = parseAbi([
+  'function getTokenV7(address token) view returns ((uint8 status,uint256 reserve,uint256 circulatingSupply,uint256 price,uint8 tokenVersion,uint256 r,uint256 h,uint256 k,uint256 dexSupplyThresh,address quoteTokenAddress,bool nativeToQuoteSwapEnabled,bytes32 extensionID,uint256 taxRate,address pool,uint256 progress,uint8 lpFeeProfile,uint8 dexId) state)',
 ]);
 
 const pancakeInfinityAdapterData = parseAbiParameters(
@@ -338,10 +359,15 @@ async function validateRouteSpot(token, compiled) {
 async function validateHandlerRuntime(client, token, runtimeObject) {
   // 直接执行编译后的 Handler runtime，避免只复刻算法而漏掉 EVM 调用方式问题。
   const testHandler = '0x1000000000000000000000000000000000000001';
+  const internalSamples = await Promise.all(INTERNAL_PRICE_SAMPLES.map((sample) => readInternalPriceSample(client, sample)));
   const data = encodeFunctionData({
     abi: handlerAbi,
     functionName: 'getTokenPrices',
-    args: [[{ kind: 0, token: WBNB }, { kind: 0, token }]],
+    args: [[
+      { kind: 0, token: WBNB },
+      { kind: 0, token },
+      ...INTERNAL_PRICE_SAMPLES.map((sample) => ({ kind: sample.kind, token: sample.token })),
+    ]],
   });
   const result = await client.call({
     to: testHandler,
@@ -353,6 +379,60 @@ async function validateHandlerRuntime(client, token, runtimeObject) {
   assert(prices[1] > 0n, 'Handler runtime RouteFi token price returned zero');
   console.log(`handler runtime WBNB USD X18: ${prices[0]}`);
   console.log(`handler runtime RouteFi USD X18: ${prices[1]}`);
+
+  for (const [index, sample] of internalSamples.entries()) {
+    const handlerPrice = prices[index + 2];
+    assert(handlerPrice > 0n, `Handler runtime ${sample.label} price returned zero`);
+    assert(handlerPrice !== sample.rawPriceX18, `Handler runtime ${sample.label} returned raw quote price as USD`);
+    const diffBps = absDiffBps(handlerPrice, sample.expectedUsdX18);
+    assert(diffBps <= 1n, `Handler runtime ${sample.label} USD conversion deviated by ${diffBps} bps`);
+    console.log(
+      `${sample.label} raw quote X18=${sample.rawPriceX18} quote=${sample.quoteToken} expected USD X18=${sample.expectedUsdX18} handler USD X18=${handlerPrice}`,
+    );
+  }
+}
+
+async function readInternalPriceSample(client, sample) {
+  let rawPriceX18;
+  let quoteToken;
+
+  if (sample.kind === 1) {
+    const tokenInfo = await call(client, FOURMEME, fourMemeAbi, '_tokenInfos', [sample.token]);
+    quoteToken = tupleField(tokenInfo, 'quote', 1);
+    rawPriceX18 = tupleField(tokenInfo, 'lastPrice', 9);
+  } else if (sample.kind === 2) {
+    const [tokenInfo, snapshot] = await Promise.all([
+      call(client, OPENFOUR, openFourAbi, 'tokens', [sample.token]),
+      call(client, OPENFOUR_HELPER, openFourHelperAbi, 'getCurveLiquiditySnapshot', [sample.token]),
+    ]);
+    assert(tupleField(tokenInfo, 'exists', 17), `${sample.label} sample does not exist`);
+    assert(tupleField(snapshot, 'available', 0), `${sample.label} sample snapshot is unavailable`);
+    quoteToken = tupleField(tokenInfo, 'quoteAsset', 9);
+    rawPriceX18 = tupleField(snapshot, 'lastPrice', 7);
+  } else if (sample.kind === 3) {
+    const state = await call(client, FLAP, flapAbi, 'getTokenV7', [sample.token]);
+    quoteToken = tupleField(state, 'quoteTokenAddress', 9);
+    rawPriceX18 = tupleField(state, 'price', 3);
+  } else {
+    throw new Error(`unsupported internal price kind ${sample.kind}`);
+  }
+
+  assert(typeof rawPriceX18 === 'bigint' && rawPriceX18 > 0n, `${sample.label} raw price is zero`);
+  assert(
+    sameAddress(quoteToken, ZERO_ADDRESS) || sameAddress(quoteToken, WBNB),
+    `${sample.label} regression sample quote token is not native BNB/WBNB: ${quoteToken}`,
+  );
+  const bnbUsdX18 = await readBnbUsdX18(client);
+  return {
+    ...sample,
+    rawPriceX18,
+    quoteToken,
+    expectedUsdX18: mulDiv(rawPriceX18, bnbUsdX18, ONE_X18),
+  };
+}
+
+function tupleField(value, name, index) {
+  return value?.[name] ?? value?.[index];
 }
 
 async function printGeckoTerminalComparison(token, spotUsdX18) {

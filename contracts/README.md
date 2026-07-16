@@ -55,13 +55,13 @@
 | --- | --- |
 | QuoteEngine | `0x06185E1089f84a3cB274D7813aCaf80f3907E601` |
 | SwapExecutor | `0x3f0cd75a6ecC7dF498418CfaC58f6465fD62a7eD` |
-| WBNB | `0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c` |
-| BNB/USD Chainlink | `0x0567f2323251f0aab15c8dfb1967e4e8a7d42aee` |
-| Uniswap V4 StateView | `0xd13dd3d6e93f276fafc9db9e6bb47c1180aee0c4` |
-| FourMeme | `0x5c952063c7fc8610ffdb798152d69f0b9550762b` |
-| OpenFour | `0xebe7b6c1089d9f72ad07f34e36d898e44e5e27f3` |
-| OpenFour Helper | `0x97da82f56fef1a0b974587a48135fa9da2a4e905` |
-| Flap | `0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0` |
+| WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
+| BNB/USD Chainlink | `0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE` |
+| Uniswap V4 StateView | `0xd13Dd3D6E93f276FAfc9Db9E6BB47C1180aeE0c4` |
+| FourMeme | `0x5c952063c7fc8610FFDB798152D69F0B9550762b` |
+| OpenFour | `0xebe7b6C1089D9F72aD07f34E36d898e44E5e27f3` |
+| OpenFour Helper | `0x97DA82f56FEF1A0B974587a48135fa9dA2A4E905` |
+| Flap | `0xe2cE6ab80874Fa9Fa2aAE65D277Dd6B8e65C9De0` |
 | 预充值测税样本额 | `0.001 BNB`（当前前端使用合约预充值余额路径） |
 
 当前源码和验证脚本已切换到新 RouteFi 地址。已部署 Handler 仍包含上一组常量；新 Handler 完成部署、充值和门禁验证后，必须再原子更新 `BSC_HANDLER_ADDRESS`，不得把旧部署结果当作新组合的验收结论。
@@ -71,7 +71,7 @@
 - 推荐在 Remix 选择 Solidity `0.8.34`，开启 optimizer，`runs=200`，并开启 `viaIR`。
 - 本目录验证脚本通过 solc standard-json 编译，配置同样是 `optimizer.enabled=true`、`runs=200`、`viaIR=true`。
 - `pnpm run validate:handler-tax` 会编译当前源码，并通过 BSC `eth_call` + state override 注入隔离的 QuoteEngine、fixed-route SwapExecutor 和 ERC20 边界合约，验证内部询价、调用方提供 Route、卖出实际余额校准、Route 强校验以及 owner 提款权限。设置 `TAX_HANDLER_ADDRESS` 与 `EXPECTED_HANDLER_OWNER` 后，同一脚本会改为验证已部署地址且不广播交易。
-- `node contracts/scripts/validate-routefi-price-handler.mjs` 继续连接 BSC 主网真实 QuoteEngine、oracle 和池状态，验证 Handler 的 RouteFi 价格读取兼容性。
+- `pnpm run validate:handler-price` 连接 BSC 主网真实 QuoteEngine、oracle 和池状态，除 RouteFi spot 外，还会对 FourMeme、OpenFour、Flap 样本执行编译后 runtime state override，断言内盘原始募集币价格已换算为 USD X18，而不是被直接当作 USD 返回。
 - 普通 solc-js `--bin --abi` 路径可能遇到 stack-too-deep，不作为部署验收方式。
 - `contracts/remix.config.json` 只保存 Remix 编译设置，不锁定具体 solc 版本；Remix 里仍要手动确认 compiler 版本是 `0.8.34`。
 
@@ -84,7 +84,7 @@
 - RouteFi 分支使用 Chainlink BNB/USD 生成约 `$10` 的 WBNB 探针，在 `eth_call` 临时执行中调用 `QuoteEngine.quoteBestExactInput(WBNB -> token)` 获取 route，再读取 route 每段 V2/V3/V4/Infinity 池子状态计算 spot USD X18 参考价。
 - `protocolType=5=NATIVE_BRIDGE` 只在 `ZERO_ADDRESS <-> WBNB` 时按 `1e18` 处理；其他 token 对返回 0，避免异常 route 被误当作任意 token 1:1 价格。
 - V3-like 池读取 `slot0()` 时按 Pancake V3 兼容口径把 `feeProtocol` 解码为 `uint32`，避免 BSC Pancake V3 池在该字段高位非零时解码失败。
-- FourMeme / OpenFour / Flap 第一版按各自合约已经给出的 X18 现价口径返回，不额外接入 USDT/USD 或 USDC/USD oracle。
+- FourMeme `_tokenInfos.lastPrice`、OpenFour helper `lastPrice` 和 Flap `getTokenV7.price` 都是“每 token 的募集币价格 X18”，不是 USD。Handler 会先读取各池实际 quote asset；原生 BNB / WBNB 通过 Chainlink BNB/USD 换算，其他 quote asset 通过 RouteFi 取得 USD 参考价后再换算。quote asset 价格不可用时返回 0，禁止把原始值误标为 USD。
 
 ## 模拟测税
 
@@ -128,6 +128,12 @@ BNB 样本资金来源：
 测税结果是 Handler 合约视角，不等于用户 EOA 真实交易视角。遇到合约地址限制、白名单、黑名单、冷却期、反机器人、最大钱包或最大交易额规则时，结果只适合作为前端参考展示。
 
 ## 方法实测记录
+
+2026-07-16 对修复内盘 USD 换算后的待部署源码执行只读回归：
+
+- `0.8.34 + viaIR + optimizer runs=200` 编译通过，creation bytecode `17154` bytes、runtime `17108` bytes，低于 EIP-170 上限。
+- FourMeme `0x36a3c3C4cE585467b267593e12c7cF72b04a4444` 的原始价格 `8708808781` 为 BNB X18；OpenFour `0x902d44f100a3F52C16123125d672E82a0bB89c8f` 的原始价格 `5739798868` 为 WBNB X18；Flap `0xa9450cE7821a26F1Dcc0A8c760BC1b55132B7777` 的原始价格 `5557693847` 为 BNB X18。
+- 在同一 BNB/USD oracle 快照下，编译后 Handler runtime 分别返回 `5067043774582`、`3339585568224`、`3233631454845` USD X18，与 `rawQuotePrice * quoteUsd / 1e18` 完全一致；验证通过 state override + `eth_call` 完成，未部署合约、未发送交易。
 
 2026-07-11 对修复后的当前待部署源码执行：
 

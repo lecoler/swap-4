@@ -1,6 +1,6 @@
 # RouteFi Onchain CA 接入说明
 
-更新时间：2026-07-15
+更新时间：2026-07-16
 
 本文档是 W 当前普通兑换询价与交易接入规范。旧 RouteFi Java 后端 API 询价方案已经弃用；普通兑换由前端直连 RouteFi Onchain V1 Pure Onchain 的 `QuoteEngine` 和 `SwapExecutor`。路线协议、池地址、`venueKey` 和 `adapterData` 展示细节见 `docs/routefi-protocol-pool-display.md`。
 
@@ -18,7 +18,7 @@
 | 后端角色 | 不在本项目范围内；当前项目仅负责前端和 Handler 合约，普通兑换由前端直连链上合约完成 |
 | 旧 API | `/v1/quote`、`/v1/swap-preview`、`/v1/signed-quote`、`/v1/signed-multihop-quote` 全部弃用 |
 
-当前 `contracts/Handler.sol` 源码已同步新 RouteFi 地址；已部署 Handler 仍固化上一组 RouteFi 常量，重新部署并提供新 Handler 地址前，不能将其视为新 RouteFi 组合的完整价格/测税验收结果。普通用户交易不经过 Handler，仍按新 QuoteEngine 固定 Route 直接提交到新 SwapExecutor。
+当前 `contracts/Handler.sol` 源码已同步新 RouteFi 地址，并修复 FourMeme、OpenFour、Flap 内盘募集币 X18 原始价被误当 USD 的问题；已部署 Handler 仍固化上一组 RouteFi 常量和旧价格逻辑。重新部署并提供新 Handler 地址前，不能将其视为新 RouteFi 组合的完整价格/测税验收结果。普通用户交易不经过 Handler，仍按新 QuoteEngine 固定 Route 直接提交到新 SwapExecutor。
 
 ## BSC 硬编码配置
 
@@ -42,6 +42,8 @@
 前端配置里不要放 Registry、Adapter、QuoteModule、owner、keeper 或私钥。生产 RPC 只写入 `src/ecosystems/evm/config/rpc-nodes.json`，内部开发节点只写入 gitignored 的 `rpc-nodes.internal.local.json`，统一通过 `pnpm rpc:add` / `rpc:verify` 管理；钱包交易仍走用户钱包 provider。
 
 金额刷新时，`routefi.quote` 与 `handler.price` 不得放进同一个 Multicall3 或 JSON-RPC Batch。Handler 的 RouteFi 现价读取会内部再次调用 QuoteEngine，两项共享等待边界时，慢调用会拖住另一项的 UI 更新。当前前端为两者注册独立调度任务，分别 direct `eth_call` 目标合约，并逐调用设置 viem `batch: false`，避免公共客户端在底层重新生成 single-item `aggregate3`；有有效金额时两者都保持 1500ms 周期、各自启用 in-flight 防重入，谁先返回谁先更新。金额变化只在 200ms debounce 后触发 quote，不重启或额外触发现价；无有效金额时不启动这两类请求。Handler 价格失败只影响 USD 展示，不得阻断正式 RouteFi quote；多 item 普通读取仍使用 Multicall3，钱包 provider、allowance、余额和提交预检不进入 quote/price 调度。
+
+Handler 对 FourMeme、OpenFour、Flap 的协议原始 `lastPrice` / `price` 统一按 quote asset X18 解释，再换算为 USD X18。quote asset 为原生 BNB 或 WBNB 时使用 BNB/USD Chainlink；其他 quote asset 通过 RouteFi 获取 USD 参考价。任何 quote asset 读取或 USD 换算失败都返回 0，不得回退成原始值。
 
 ## Route ProtocolType 路径展示
 
