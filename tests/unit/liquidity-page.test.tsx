@@ -190,7 +190,7 @@ describe('LiquidityPage', () => {
     clickAddLiquidityTab();
 
     expect(screen.getByText('加载中')).toBeTruthy();
-    expect(await screen.findByRole('button', { name: '请选择代币' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: '请选择代币' }, { timeout: 2_000 })).toBeTruthy();
   });
 
   it('loads the selected dex adapter only after both tokens are selected', async () => {

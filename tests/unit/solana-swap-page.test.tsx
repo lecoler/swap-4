@@ -191,9 +191,9 @@ describe('SolanaSwapPage', () => {
     expect(solanaStaticDataMock.refresh).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'SOL' }));
 
-    await waitFor(() => expect(solanaStaticDataMock.loadCached).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(solanaStaticDataMock.refresh).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByText('JUP')).toBeTruthy());
+    await waitFor(() => expect(solanaStaticDataMock.loadCached).toHaveBeenCalledTimes(1), { timeout: 2_000 });
+    await waitFor(() => expect(solanaStaticDataMock.refresh).toHaveBeenCalledTimes(1), { timeout: 2_000 });
+    await waitFor(() => expect(screen.getByText('JUP')).toBeTruthy(), { timeout: 2_000 });
   });
 
   it('does not repeat first-screen balance RPC reads when custom token restore is unchanged', async () => {

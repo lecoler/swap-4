@@ -10,7 +10,7 @@ import { formatBalanceAmount, formatUsdAmount } from '../../../shared/format/num
 import { useLazyComponent } from '../../../shared/hooks/useLazyComponent';
 import { useFirstScreenIdleReady } from '../../../shared/hooks/use-first-screen-idle-ready';
 import { t } from '../../../shared/i18n';
-import { globalRefreshScheduler } from '../../../shared/scheduler/global-refresh-scheduler';
+import type { RefreshTask } from '../../../shared/scheduler/global-refresh-scheduler';
 import { parseSolanaUnits, formatSolanaUnits } from '../domains/amount';
 import { getSolanaTokenIdentityKey } from '../domains/address';
 import { SOLANA_CHAIN_ID, SOL_NATIVE_TOKEN_ID, WSOL_MINT } from '../domains/config';
@@ -98,6 +98,22 @@ function loadSolanaBalanceRuntime() {
     throw error;
   });
   return solanaBalanceRuntimePromise;
+}
+
+function registerSolanaRefreshTask(task: RefreshTask): () => void {
+  let active = true;
+  let unregister: (() => void) | undefined;
+  void import('../../../shared/scheduler/global-refresh-scheduler')
+    .then(({ globalRefreshScheduler }) => {
+      if (!active) return;
+      const handle = globalRefreshScheduler.register(task);
+      unregister = () => handle.unregister();
+    })
+    .catch(() => undefined);
+  return () => {
+    active = false;
+    unregister?.();
+  };
 }
 
 function fetchSolanaTokenRiskComparisonCached(mint: string, fetcher?: typeof fetch, now?: number): Promise<SolanaRiskComparison> {
@@ -642,7 +658,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
 
   useEffect(() => {
     if (!activeQuoteRequest) return;
-    const handle = globalRefreshScheduler.register({
+    return registerSolanaRefreshTask({
       id: 'solana-swap-quote-refresh',
       intervalMs: SOLANA_QUOTE_REFRESH_INTERVAL_MS,
       run: () => runQuoteRequest('refresh'),
@@ -652,7 +668,6 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
       runImmediately: false,
       skipIfInFlight: true,
     });
-    return () => handle.unregister();
   }, [activeQuoteRequest, runQuoteRequest]);
 
   useEffect(() => {
@@ -674,7 +689,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     };
 
     void loadPrices();
-    const handle = globalRefreshScheduler.register({
+    const unregisterRefresh = registerSolanaRefreshTask({
       id: 'solana-swap-price-refresh',
       intervalMs: SOLANA_PRICE_REFRESH_INTERVAL_MS,
       run: loadPrices,
@@ -686,7 +701,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
 
     return () => {
       ignore = true;
-      handle.unregister();
+      unregisterRefresh();
     };
   }, [solanaPriceKey]);
 
