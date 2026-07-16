@@ -18,7 +18,7 @@
 | 后端角色 | 不在本项目范围内；当前项目仅负责前端和 Handler 合约，普通兑换由前端直连链上合约完成 |
 | 旧 API | `/v1/quote`、`/v1/swap-preview`、`/v1/signed-quote`、`/v1/signed-multihop-quote` 全部弃用 |
 
-当前 `contracts/Handler.sol` 源码已同步新 RouteFi 地址，并修复 FourMeme、OpenFour、Flap 内盘募集币 X18 原始价被误当 USD 的问题；已部署 Handler 仍固化上一组 RouteFi 常量和旧价格逻辑。重新部署并提供新 Handler 地址前，不能将其视为新 RouteFi 组合的完整价格/测税验收结果。普通用户交易不经过 Handler，仍按新 QuoteEngine 固定 Route 直接提交到新 SwapExecutor。
+当前 `contracts/Handler.sol` 源码、已部署 Handler 和前端配置已统一到新 RouteFi 地址及 FourMeme、OpenFour、Flap 内盘募集币转 USD 逻辑。新 Handler 已通过可执行 runtime、owner、余额、RouteFi 与三个内盘价格、internal/routed 测税只读验收。普通用户交易不经过 Handler，仍按新 QuoteEngine 固定 Route 直接提交到新 SwapExecutor。
 
 ## BSC 硬编码配置
 
@@ -32,7 +32,7 @@
 | BNB sentinel | `0x0000000000000000000000000000000000000000` |
 | QuoteEngine | `0x06185E1089f84a3cB274D7813aCaf80f3907E601`（用户提供；BSC checksum、runtime、`paused=false` 和只读报价已验证） |
 | SwapExecutor / ApprovalSpender | `0x3f0cd75a6ecC7dF498418CfaC58f6465fD62a7eD`（用户提供；BSC checksum、runtime、`paused=false` 和只读交易模拟已验证） |
-| Handler | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3`（双入口 ABI；内部仍固化上一组 RouteFi 地址，等待重新部署） |
+| Handler | `0xd8E86f547dfD20328536F80db59aAE73D800037E`（当前启用；源码匹配、非代理、余额与价格/测税只读验收通过） |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | USDT | `0x55d398326f99059fF775485246999027B3197955` |
 | USDC | `0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d` |

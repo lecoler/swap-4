@@ -20,10 +20,10 @@ const CONTRACT_FILE = path.join(ROOT, 'contracts', 'Handler.sol');
 const BSC_RPC_URL = process.env.BSC_RPC_URL || 'https://bsc-dataseed.binance.org';
 const DEPLOYED_HANDLER = process.env.TAX_HANDLER_ADDRESS;
 const EXPECTED_HANDLER_OWNER = process.env.EXPECTED_HANDLER_OWNER;
-const DEPLOYED_TEST_TOKEN = process.env.TAX_HANDLER_TOKEN || '0xd5f6ef5deabe61e6d5cdb49bfb6f156f2c1ca715';
 const LUCIC_TOKEN = '0xE054017a2F0ECFa294b08a74AF319bce0b985A39';
 const KELL_TOKEN = '0xBABA357E8629362c22d5dEAeb37e1d9789251C24';
 const BSC_USDT = '0x55d398326f99059fF775485246999027B3197955';
+const DEPLOYED_TEST_TOKEN = process.env.TAX_HANDLER_TOKEN || LUCIC_TOKEN;
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
@@ -390,6 +390,15 @@ function patchImmutableReferences(compiled, addressValue) {
     encodedAddress.copy(bytes, reference.start);
   }
   return `0x${bytes.toString('hex')}`;
+}
+
+function stripSolidityMetadata(bytecode) {
+  const bytes = Buffer.from(bytecode.slice(2), 'hex');
+  assert(bytes.length >= 2, 'runtime bytecode is too short');
+  const metadataLength = bytes.readUInt16BE(bytes.length - 2);
+  const executableLength = bytes.length - metadataLength - 2;
+  assert(executableLength > 0, `invalid Solidity metadata length ${metadataLength}`);
+  return `0x${bytes.subarray(0, executableLength).toString('hex')}`;
 }
 
 function findHexData(value, seen = new Set()) {
@@ -874,6 +883,10 @@ async function validateDeployedHandler(client, compiled) {
   const ownerResult = await client.call({ to: DEPLOYED_HANDLER, data: ownerCall });
   const owner = decodeFunctionResult({ abi: compiled.abi, functionName: 'owner', data: ownerResult.data });
   assert(owner.toLowerCase() === EXPECTED_HANDLER_OWNER.toLowerCase(), `deployed owner mismatch: ${owner}`);
+  const expectedRuntime = stripSolidityMetadata(patchImmutableReferences(compiled, owner));
+  const deployedRuntime = stripSolidityMetadata(code);
+  assert(deployedRuntime === expectedRuntime, 'deployed Handler executable runtime does not match current source');
+  console.log(`deployed Handler executable runtime matches current source (${deployedRuntime.length / 2 - 1} bytes)`);
 
   const withdrawCall = encodeFunctionData({ abi: compiled.abi, functionName: 'withdrawAllBNB' });
   await expectCustomError(

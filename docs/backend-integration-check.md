@@ -35,11 +35,11 @@
 | --- | --- | --- |
 | `QuoteEngine` | `0x06185E1089f84a3cB274D7813aCaf80f3907E601` | 询价，只能用 static call；checksum、runtime、未暂停状态和只读报价已验证 |
 | `SwapExecutor / ApprovalSpender` | `0x3f0cd75a6ecC7dF498418CfaC58f6465fD62a7eD` | 用户钱包提交 swap/授权 spender；checksum、runtime、未暂停状态和只读模拟已验证 |
-| `Handler` | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` | 上一组 RouteFi 地址对应的 BSC 修复版双入口 Handler；等待新部署地址 |
+| `Handler` | `0xd8E86f547dfD20328536F80db59aAE73D800037E` | 当前 BSC Handler；runtime/owner/余额、RouteFi 与三个内盘价格、internal/routed 测税均已只读验收 |
 
 前端不要硬编码或暴露 Registry、Adapter、QuoteModule、owner、keeper 或私钥。生产 RPC 事实源是 `src/ecosystems/evm/config/rpc-nodes.json`，内部开发节点只写入 gitignored 的 `rpc-nodes.internal.local.json`；两者均通过 `pnpm rpc:add` / `rpc:verify` 管理，钱包交易仍走用户钱包 provider。
 
-`contracts/Handler.sol` 源码已同步新 RouteFi 地址，并已修复 FourMeme、OpenFour、Flap 募集币 X18 原始价被直接当成 USD 的问题；当前已部署 Handler 固化的是上一组 RouteFi 常量和旧价格逻辑。需要重新部署并更新 `handler-config.ts` 后，才能恢复新组合的完整 Handler 价格/测税验收。该差异不改变普通交易直接向新 SwapExecutor 提交的路径。
+`contracts/Handler.sol` 源码、新部署 Handler 和 `handler-config.ts` 已统一到新 RouteFi 地址及内盘 USD 换算逻辑。部署后只读验收确认可执行 runtime 与当前源码一致，且新 Handler 具有 `0.002 BNB` 测税预充值余额。普通交易仍直接向 SwapExecutor 提交，不经过 Handler。
 
 ## 已弃用：RouteFi Java API 询价方案
 

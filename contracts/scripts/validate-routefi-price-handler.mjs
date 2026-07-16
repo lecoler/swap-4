@@ -346,11 +346,16 @@ async function validateRouteSpot(token, compiled) {
   console.log(`route legs: ${quote.route.legs.length}`);
   console.log(`local RouteFi spot USD X18: ${spotUsdX18}`);
   await printGeckoTerminalComparison(token, spotUsdX18);
-  await validateHandlerRuntime(client, token, compiled.evm.deployedBytecode.object);
+  const internalSamples = await validateHandlerRuntime(client, token, compiled.evm.deployedBytecode.object);
 
   if (HANDLER_ADDRESS) {
-    const prices = await call(client, HANDLER_ADDRESS, handlerAbi, 'getTokenPrices', [[{ kind: 0, token }]]);
+    const prices = await call(client, HANDLER_ADDRESS, handlerAbi, 'getTokenPrices', [[
+      { kind: 0, token },
+      ...INTERNAL_PRICE_SAMPLES.map((sample) => ({ kind: sample.kind, token: sample.token })),
+    ]]);
+    assert(prices[0] > 0n, 'deployed Handler RouteFi price returned zero');
     console.log(`handler price USD X18: ${prices[0]}`);
+    assertInternalHandlerPrices(prices, 1, internalSamples, 'deployed Handler');
   } else {
     console.log('handler price skipped: set PRICE_HANDLER_ADDRESS to compare deployed contract');
   }
@@ -380,14 +385,19 @@ async function validateHandlerRuntime(client, token, runtimeObject) {
   console.log(`handler runtime WBNB USD X18: ${prices[0]}`);
   console.log(`handler runtime RouteFi USD X18: ${prices[1]}`);
 
+  assertInternalHandlerPrices(prices, 2, internalSamples, 'Handler runtime');
+  return internalSamples;
+}
+
+function assertInternalHandlerPrices(prices, offset, internalSamples, sourceLabel) {
   for (const [index, sample] of internalSamples.entries()) {
-    const handlerPrice = prices[index + 2];
-    assert(handlerPrice > 0n, `Handler runtime ${sample.label} price returned zero`);
-    assert(handlerPrice !== sample.rawPriceX18, `Handler runtime ${sample.label} returned raw quote price as USD`);
+    const handlerPrice = prices[index + offset];
+    assert(handlerPrice > 0n, `${sourceLabel} ${sample.label} price returned zero`);
+    assert(handlerPrice !== sample.rawPriceX18, `${sourceLabel} ${sample.label} returned raw quote price as USD`);
     const diffBps = absDiffBps(handlerPrice, sample.expectedUsdX18);
-    assert(diffBps <= 1n, `Handler runtime ${sample.label} USD conversion deviated by ${diffBps} bps`);
+    assert(diffBps <= 1n, `${sourceLabel} ${sample.label} USD conversion deviated by ${diffBps} bps`);
     console.log(
-      `${sample.label} raw quote X18=${sample.rawPriceX18} quote=${sample.quoteToken} expected USD X18=${sample.expectedUsdX18} handler USD X18=${handlerPrice}`,
+      `${sourceLabel} ${sample.label} raw quote X18=${sample.rawPriceX18} quote=${sample.quoteToken} expected USD X18=${sample.expectedUsdX18} handler USD X18=${handlerPrice}`,
     );
   }
 }
