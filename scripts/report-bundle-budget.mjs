@@ -36,6 +36,12 @@ const chunks = outputs
     modules: Object.keys(chunk.modules)
       .map((moduleId) => path.relative(process.cwd(), moduleId).replace(/\\/g, '/'))
       .sort(),
+    moduleSizes: Object.entries(chunk.modules)
+      .map(([moduleId, size]) => ({
+        moduleId: path.relative(process.cwd(), moduleId).replace(/\\/g, '/'),
+        renderedBytes: size.renderedLength,
+      }))
+      .sort((left, right) => right.renderedBytes - left.renderedBytes),
   }))
   .sort((left, right) => right.gzipBytes - left.gzipBytes);
 const assets = outputs

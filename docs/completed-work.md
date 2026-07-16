@@ -46,6 +46,7 @@
 - 完成 EVM 首屏第二阶段收敛：内盘 viem/Multicall 改为模式命中后加载，Banner 与非常用代币风险归纳延后，拆分轻量风险模型和价格影响纯函数，移除核心路径 shared barrel 回流，并新增 SwapPage 20KB gzip/静态依赖硬门禁与传递依赖报告。
 - 完成 Solana 首屏第三阶段收敛：以纯 Base58 校验替代首屏 SDK 地址校验，移除 token barrel 的 SDK 回流，Connection、余额、价格和交易构造改为钱包/输入/提交时加载；Solana core JS 从 123KB 降至 49KB，并增加 18KB gzip 与静态 SDK 回流门禁。
 - 完成 Solana 首屏第四阶段收敛：删除仅用于预装 Buffer 的 `SolanaShellEntry` 和一次串行请求，由共享 SDK runtime loader 在 SDK 求值前按需安装 shim；选币弹层改用 SDK-free 直接 import，Solana core JS 进一步降至 41KB、core ready 降至 1.34s。
+- 完成首屏第五阶段收敛：Solana 周期刷新调度器改为输入金额后加载，主题 SVG 路径精简，交易记录样式从全局 CSS 抽为路由级异步资源；Solana 传递静态图降至 34.60KB、core JS 降至 39KB，初始 CSS 降至 10.73KB，并增加静态图与初始 CSS 硬门禁。
 
 ## 已废弃或被替代的方向
 

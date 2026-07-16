@@ -54,9 +54,9 @@
 
 - 技术栈：Preact 10、TypeScript 5、Vite 7、viem 2、`@solana/web3.js` 1、Vitest 4、Playwright 1，包管理器为 pnpm。
 - App、EVM、Solana 和 shared runtime 已按生态拆分；无钱包首屏不静态加载 EVM/Solana 业务 runtime。进入 EVM 后由 `EvmShell` 立即预取当前 Swap 路由；Solana 首先渲染无 SDK Swap core，Connection、余额和提交 runtime 按钱包/交互路径加载；EVM/Solana 的 Swap 主面板共用 `SwapPanelView`。
-- 全局 CSS 按 tokens/base/primitives/components/utilities 分层，弹层扩展样式异步加载。
-- 2026-07-16 已执行 `pnpm run build`：TypeScript 与 Vite 构建通过，880 modules transformed。当前 bundle 报告关键 gzip：SwapPage 18.78KB、静态图 53.93KB / 15 chunks；SolanaShell 14.37KB、静态图 36.60KB / 10 chunks；两者静态图均不含各自重型 SDK/读取 runtime，Solana 静态图也不含 Buffer。LiquidityPage 14.63KB。最新提交构建数据以 `docs/performance-budget.md` 为准。
-- 本地首屏测量固定覆盖五类 profile；Fast 4G + 4× CPU 下，无钱包 FCP 0.89s，EVM 未授权/已授权 core ready 为 1.57s/1.56s、core JS 为 59KB/66KB；Solana core JS 从最初 123KB 降至 41KB，core ready 从 1.87s 降至 1.34s。五类 profile 均无禁止 chunk、console error 和横向溢出。时序明细只保存在 `.tmp/first-screen-load-latest.json`。
+- 全局 CSS 按 tokens/base/primitives/components/utilities 分层，弹层扩展样式和交易记录路由样式异步加载；初始 CSS 受 11.5KB gzip 门禁保护。
+- 2026-07-16 已执行 `pnpm run build`：TypeScript 与 Vite 构建通过，881 modules transformed。当前 bundle 报告关键 gzip：SwapPage 18.82KB、静态图 53.18KB / 16 chunks；SolanaShell 14.47KB、静态图 34.60KB / 10 chunks；两者静态图均不含各自重型 SDK/读取 runtime，Solana 静态图也不含 Buffer 和全局刷新调度器。LiquidityPage 14.67KB。最新提交构建数据以 `docs/performance-budget.md` 为准。
+- 本地首屏测量固定覆盖五类 profile；Fast 4G + 4× CPU 下，无钱包 FCP 0.88s，EVM 未授权/已授权 core ready 为 1.58s/1.61s、core JS 为 59KB/65KB；Solana core JS 从最初 123KB 降至 39KB，core ready 从 1.87s 降至 1.32s。五类 profile 均无禁止 chunk、console error 和横向溢出。时序明细只保存在 `.tmp/first-screen-load-latest.json`。
 - 2026-07-16 已执行完整质量门禁：199 个 Vitest 文件、1205 个单元测试和 22 个 Playwright E2E 全部通过；`pnpm audit --prod` 无已知漏洞，Handler 提款脚本 4 个安全门禁测试通过。
 - ESLint 10 flat config 已接入 JavaScript、TypeScript、TSX 和 Preact Hooks 检查；格式规则与当前 WebStorm 代码格式保持兼容。
 - 完整质量门禁为 `pnpm run check`（包含 lint）；发布前使用 `pnpm run check:full`。

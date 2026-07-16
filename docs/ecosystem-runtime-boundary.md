@@ -10,7 +10,7 @@
    探测开始时可同步读取 provider 是否存在、保存的网络类型和 EVM 钱包 id，用于提前下载唯一可判断的生态入口；该阶段不调用 provider，不改变选择结果。无 provider 且只有陈旧网络偏好时不预加载任何生态 runtime。
 4. 只有确认可进入 EVM 时，才动态 `import('../../ecosystems/evm/EvmShell')`。
 5. 只有确认可进入 Solana 时，才动态 `import('../../ecosystems/solana/SolanaShell')`。动态导入失败时显示可重试的 Solana 界面加载失败状态，不把 chunk 加载失败误判为钱包或网络不支持。
-6. `SolanaShell` 首先渲染不依赖 SDK 的 Swap core；`sdk-runtime.ts` 只在钱包恢复、余额读取或提交路径中先安装浏览器端 `Buffer` shim，再加载 Connection / `@solana/web3.js` 模块。
+6. `SolanaShell` 首先渲染不依赖 SDK 的 Swap core；`sdk-runtime.ts` 只在钱包恢复、余额读取或提交路径中先安装浏览器端 `Buffer` shim，再加载 Connection / `@solana/web3.js` 模块。周期刷新调度器只在用户输入金额后加载，不进入 Solana 传递静态图。
 
 ## 目录归属
 
