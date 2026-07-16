@@ -13,36 +13,33 @@ import { t } from '../../../shared/i18n';
 import { globalRefreshScheduler } from '../../../shared/scheduler/global-refresh-scheduler';
 import { parseSolanaUnits, formatSolanaUnits } from '../domains/amount';
 import { getSolanaTokenIdentityKey } from '../domains/address';
-import { buildSolanaNativeBalanceMap, readSolanaNativeBalance, readSolanaTokenBalances } from '../domains/balances';
 import { SOLANA_CHAIN_ID, SOL_NATIVE_TOKEN_ID, WSOL_MINT } from '../domains/config';
 import { resolveSolanaRankingPurchasePair } from '../domains/ranking-purchase';
-import { fetchSolanaPricesCached, getSolanaPriceMints, normalizeSolanaPriceMint } from '../domains/price';
+import { getSolanaPriceMints, normalizeSolanaPriceMint } from '../domains/price-mints';
 import { fetchSolanaQuote, type SolanaQuoteRequest } from '../domains/quote';
-import { executeSolanaSwap } from '../domains/swap';
+import { readSolanaCustomTokens, writeSolanaCustomTokens } from '../domains/custom-tokens';
+import { getSolanaTokenList, isSolanaCommonToken } from '../domains/token-list';
 import {
   applySolanaTokenPairSelection,
-  getSolanaTokenList,
-  isSolanaCommonToken,
-  readSolanaCustomTokens,
   resolveStoredSolanaTokenSelection,
   storeSolanaTokenSelection,
   type SolanaTokenBalanceInfo,
-  writeSolanaCustomTokens,
-} from '../domains/tokens';
+} from '../domains/token-selection';
 import type { SolanaRiskComparison } from '../domains/risk';
 import type { SolanaPriorityLevel, SolanaToken, SolanaTrade } from '../domains/types';
 import {
   sendSolanaTransaction,
   type SolanaWalletProvider,
 } from '../domains/wallet';
-import { createUnwrapSolTransaction, createWrapSolTransaction, isSolanaWrapPair } from '../domains/wrap';
+import { isSolanaWrapPair } from '../domains/wrap-pair';
 import { formatSolanaPriceImpactPercent } from '../components/solana-trade-display';
 import { toSolanaRiskView, toSolanaSwapTokenView } from '../components/solana-swap-page-adapters';
 
 interface SolanaSwapPageProps {
   walletAddress?: string;
   provider?: SolanaWalletProvider;
-  connection: Connection;
+  connection?: Connection;
+  getConnection?: () => Promise<Connection>;
   themeMode: 'light' | 'dark';
   onThemeChange: (mode: 'light' | 'dark') => void;
   onConnectWallet: () => void;
@@ -78,6 +75,7 @@ const loadSwapBanner = () => import('../../../shared/components/swap/SwapBanner'
 const loadTokenRankingPanel = () =>
   import('../../../shared/token-ranking/TokenRankingPanel').then((module) => module.TokenRankingPanel);
 let solanaStaticDataRuntimePromise: Promise<typeof import('../domains/static-data')> | undefined;
+let solanaBalanceRuntimePromise: Promise<typeof import('../domains/balances')> | undefined;
 
 function loadSolanaStaticDataRuntime() {
   solanaStaticDataRuntimePromise ??= import('../domains/static-data').catch((error) => {
@@ -85,6 +83,20 @@ function loadSolanaStaticDataRuntime() {
     throw error;
   });
   return solanaStaticDataRuntimePromise;
+}
+
+function resolveSolanaConnection(props: Pick<SolanaSwapPageProps, 'connection' | 'getConnection'>): Promise<Connection> {
+  if (props.connection) return Promise.resolve(props.connection);
+  if (props.getConnection) return props.getConnection();
+  return Promise.reject(new Error('Solana connection is unavailable'));
+}
+
+function loadSolanaBalanceRuntime() {
+  solanaBalanceRuntimePromise ??= import('../domains/balances').catch((error) => {
+    solanaBalanceRuntimePromise = undefined;
+    throw error;
+  });
+  return solanaBalanceRuntimePromise;
 }
 
 function fetchSolanaTokenRiskComparisonCached(mint: string, fetcher?: typeof fetch, now?: number): Promise<SolanaRiskComparison> {
@@ -206,6 +218,7 @@ function solanaBalanceReadCacheKey(
 
 function readSolanaBalancesDeduped(
   connection: Connection,
+  runtime: typeof import('../domains/balances'),
   walletAddress: string,
   balanceTokens: SolanaToken[],
   tokensBalanceKey: string,
@@ -235,13 +248,13 @@ function readSolanaBalancesDeduped(
   }
 
   const promise = Promise.allSettled([
-    readSolanaNativeBalance(connection, walletAddress),
-    readSolanaTokenBalances(connection, walletAddress, balanceTokens),
+    runtime.readSolanaNativeBalance(connection, walletAddress),
+    runtime.readSolanaTokenBalances(connection, walletAddress, balanceTokens),
   ]).then(([nativeResult, tokenBalancesResult]) => {
     const nextBalances = tokenBalancesResult.status === 'fulfilled' ? tokenBalancesResult.value : {};
     const balances = nativeResult.status !== 'fulfilled' ? nextBalances : {
       ...nextBalances,
-      ...buildSolanaNativeBalanceMap(nativeResult.value),
+      ...runtime.buildSolanaNativeBalanceMap(nativeResult.value),
     };
     if (__DEV_EVENT_LOG__) {
       logDevEvent('balance', 'solana:read:end', {
@@ -467,8 +480,13 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     if (importedTokensWalletAddress !== props.walletAddress) return;
 
     try {
+      const [connection, balanceRuntime] = await Promise.all([
+        resolveSolanaConnection(props),
+        loadSolanaBalanceRuntime(),
+      ]);
       const nextBalances = await readSolanaBalancesDeduped(
-        props.connection,
+        connection,
+        balanceRuntime,
         props.walletAddress,
         balanceTokens,
         tokensBalanceKey,
@@ -480,7 +498,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
       if (!balanceMountedRef.current || balanceRequestIdRef.current !== requestId || options.force) return;
       setBalances({});
     }
-  }, [balanceTokens, importedTokensWalletAddress, props.connection, props.walletAddress, tokensBalanceKey]);
+  }, [balanceTokens, importedTokensWalletAddress, props.connection, props.getConnection, props.walletAddress, tokensBalanceKey]);
 
   useEffect(() => () => {
     balanceMountedRef.current = false;
@@ -646,7 +664,8 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     const priceMints = solanaPriceKey.split('|').filter(Boolean);
     const loadPrices = async () => {
       try {
-        const prices = await fetchSolanaPricesCached(priceMints);
+        const priceRuntime = await import('../domains/price');
+        const prices = await priceRuntime.fetchSolanaPricesCached(priceMints);
         if (!ignore) setPricesByMint(toSolanaUsdPriceMap(prices));
       } catch {
         if (!ignore) setPricesByMint({});
@@ -785,6 +804,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     submittingRef.current = true;
     setSubmitting(true);
     try {
+      const connection = await resolveSolanaConnection(props);
       let signature: string;
       let type: 'swap' | 'wrap' | 'unwrap' = 'swap';
       const submittedTrade = quote ?? {
@@ -794,11 +814,12 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
         outputAmount: parseSolanaUnits(receiveAmount || '0', receiveToken.decimals).toString(),
       };
       if (isSolanaWrapPair(payToken.mint, receiveToken.mint)) {
+        const wrapRuntime = await import('../domains/wrap');
         type = payToken.mint === SOL_NATIVE_TOKEN_ID ? 'wrap' : 'unwrap';
         const transaction = type === 'wrap'
-          ? await createWrapSolTransaction(props.connection, props.walletAddress, rawPayAmount)
-          : await createUnwrapSolTransaction(props.connection, props.walletAddress);
-        signature = await sendSolanaTransaction(props.provider, transaction, props.connection as never, {
+          ? await wrapRuntime.createWrapSolTransaction(connection, props.walletAddress, rawPayAmount)
+          : await wrapRuntime.createUnwrapSolTransaction(connection, props.walletAddress);
+        signature = await sendSolanaTransaction(props.provider, transaction, connection, {
           onSubmitted: (submittedSignature) => {
             props.onTransaction({ status: 'submitted', title: t('Submitted'), signature: submittedSignature, trade: submittedTrade, type });
             void refreshBalances({ force: true });
@@ -806,7 +827,8 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
         });
       } else {
         if (!quote?.quoteResponse) throw new Error(t('No quote'));
-        signature = await executeSolanaSwap({
+        const swapRuntime = await import('../domains/swap');
+        signature = await swapRuntime.executeSolanaSwap({
           quoteResponse: quote.quoteResponse,
           userPublicKey: props.walletAddress,
           inputMint: payToken.mint,
@@ -814,7 +836,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           priorityLevel,
           dynamicSlippage: autoSlippage,
           hasToken2022: Boolean(payToken.isToken2022 || receiveToken.isToken2022),
-          connection: props.connection as never,
+          connection,
           provider: props.provider,
           sendTransaction: (provider, transaction, connection) => sendSolanaTransaction(provider, transaction, connection, {
             onSubmitted: (submittedSignature) => {

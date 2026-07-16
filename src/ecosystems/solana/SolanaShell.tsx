@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { Connection } from '@solana/web3.js';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { NAV_ROUTES, type AppRoute } from '../../app/routes';
 import { routeFromLocation } from '../../app/router';
 import { getSelectableNetworks, SOLANA_CHAIN_ICON_SRC, type SelectableNetwork } from '../../config/networks';
@@ -9,7 +10,6 @@ import { AppHeaderView } from '../../shared/components/AppHeaderView';
 import type { WalletOptionView } from '../../shared/components/WalletDialogView';
 import { useLazyComponent } from '../../shared/hooks/useLazyComponent';
 import type { TxNotificationView, TradeHistoryRecordView } from '../../shared/tx/types';
-import { createSolanaConnection } from './domains/client';
 import { formatSolanaUnits } from './domains/amount';
 import {
   connectSolanaWallet,
@@ -29,7 +29,7 @@ import {
   type SolanaHistoryType,
   type SolanaTradeRecord,
 } from './domains/trade-history';
-import { SOLANA_CHAIN_ID, SOLANA_EXPLORER_ICON_SRC } from './domains/config';
+import { SOLANA_CHAIN_ID, SOLANA_EXPLORER_ICON_SRC, SOLANA_RPC_URL } from './domains/config';
 import { SolanaSwapPage } from './pages/SolanaSwapPage';
 import './solana.css';
 
@@ -50,6 +50,17 @@ const loadTradeHistoryDialogView = () =>
 const loadTxToastView = () => import('../../shared/components/TxToastView').then((module) => module.TxToastView);
 const loadTransactionRecordsPage = () =>
   import('../../shared/pages/TransactionRecordsPage').then((module) => module.TransactionRecordsPage);
+let solanaConnectionPromise: Promise<Connection> | undefined;
+
+function loadSolanaConnection(): Promise<Connection> {
+  solanaConnectionPromise ??= import('./domains/client')
+    .then((module) => module.createSolanaConnection())
+    .catch((error) => {
+      solanaConnectionPromise = undefined;
+      throw error;
+    });
+  return solanaConnectionPromise;
+}
 
 function solanaRouteFromLocation(pathname: string): AppRoute {
   const route = routeFromLocation(pathname);
@@ -147,7 +158,6 @@ export function SolanaShell(props: SolanaShellProps) {
   const [txNotifications, setTxNotifications] = useState<TxNotificationView[]>([]);
   const [tradeRecords, setTradeRecords] = useState<SolanaTradeRecord[]>([]);
   const manualDisconnectRef = useRef(false);
-  const connection = useMemo(() => createSolanaConnection(), []);
   const NetworkSelectionDialog = useLazyComponent(networkOpen, loadNetworkSelectionDialog);
   const WalletDialogView = useLazyComponent(walletOpen, loadWalletDialogView);
   const WalletDetailsDialogView = useLazyComponent(walletDetailsOpen, loadWalletDetailsDialogView);
@@ -204,7 +214,7 @@ export function SolanaShell(props: SolanaShellProps) {
     const provider = providers.find((item) => item.id === option.id);
     if (!provider) return;
     manualDisconnectRef.current = false;
-    const nextWallet = await connectSolanaWallet(provider);
+    const [nextWallet] = await Promise.all([connectSolanaWallet(provider), loadSolanaConnection()]);
     storeSolanaWalletId(provider.id);
     setWallet(nextWallet);
     setWalletOpen(false);
@@ -322,8 +332,8 @@ export function SolanaShell(props: SolanaShellProps) {
         active = false;
       };
     }
-    void restoreSolanaWallet(provider)
-      .then((restored) => {
+    void Promise.all([restoreSolanaWallet(provider), loadSolanaConnection()])
+      .then(([restored]) => {
         if (!active) return;
         if (restored) {
           setWallet(restored);
@@ -387,7 +397,7 @@ export function SolanaShell(props: SolanaShellProps) {
   const walletIconSrc = wallet ? solanaWalletIconSrc(wallet.walletId) : undefined;
 
   return (
-    <main class="app-shell solana-shell" data-connection-endpoint={connection.rpcEndpoint}>
+    <main class="app-shell solana-shell" data-connection-endpoint={SOLANA_RPC_URL}>
       <AppHeaderView
         activeRoute={activeRoute}
         navRoutes={SOLANA_NAV_ROUTES}
@@ -420,7 +430,7 @@ export function SolanaShell(props: SolanaShellProps) {
         <SolanaSwapPage
           walletAddress={wallet?.address}
           provider={wallet?.provider}
-          connection={connection}
+          getConnection={loadSolanaConnection}
           themeMode={themeMode}
           onThemeChange={changeTheme}
           onConnectWallet={openWallet}

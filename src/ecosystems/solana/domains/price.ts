@@ -1,5 +1,7 @@
-import { normalizeSolanaMintForApi } from './address';
 import { SOLANA_PRICE_URL } from './config';
+import { getSolanaPriceMints } from './price-mints';
+
+export { getSolanaPriceMints, normalizeSolanaPriceMint } from './price-mints';
 
 export interface SolanaPriceInfo {
   usdPrice: number;
@@ -62,22 +64,6 @@ function normalizePriceInfo(payload: unknown): SolanaPriceInfo | undefined {
     liquidity: readFiniteNumber(payload.liquidity),
     createdAt: readString(payload.createdAt),
   };
-}
-
-export function normalizeSolanaPriceMint(mint: string): string {
-  return normalizeSolanaMintForApi(mint);
-}
-
-export function getSolanaPriceMints(mints: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const mint of mints) {
-    const normalized = normalizeSolanaPriceMint(mint);
-    if (!normalized || seen.has(normalized)) continue;
-    seen.add(normalized);
-    result.push(normalized);
-  }
-  return result;
 }
 
 export function buildSolanaPriceCacheKey(mints: readonly string[]): string {

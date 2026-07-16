@@ -1,5 +1,5 @@
 import { PublicKey, type Connection } from '@solana/web3.js';
-import { isNativeSolanaToken, normalizeSolanaMintForApi, toSolanaPublicKey } from './address';
+import { isNativeSolanaToken, isSolanaPublicKey, normalizeSolanaMintForApi } from './address';
 import { formatSolanaUnits } from './amount';
 import { SOL_NATIVE_TOKEN_ID } from './config';
 import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from './spl-token-lite';
@@ -24,7 +24,7 @@ export async function readSolanaNativeBalance(
   connection: Pick<Connection, 'getBalance'>,
   publicKey: string | PublicKey,
 ): Promise<string> {
-  const owner = typeof publicKey === 'string' ? toSolanaPublicKey(publicKey) : publicKey;
+  const owner = typeof publicKey === 'string' ? createPublicKey(publicKey) : publicKey;
   return String(await connection.getBalance(owner));
 }
 
@@ -45,7 +45,7 @@ export async function readSolanaTokenBalances(
   publicKey: string | PublicKey,
   tokens: SolanaToken[],
 ): Promise<Record<string, SolanaTokenBalanceInfo>> {
-  const owner = typeof publicKey === 'string' ? toSolanaPublicKey(publicKey) : publicKey;
+  const owner = typeof publicKey === 'string' ? createPublicKey(publicKey) : publicKey;
   const splTokens = tokens.filter((token) => !isNativeSolanaToken(token.mint));
   const mints = new Map(splTokens.map((token) => [normalizeSolanaMintForApi(token.mint), token]));
   const balances: Record<string, SolanaTokenBalanceInfo> = {};
@@ -86,4 +86,9 @@ export async function readSolanaTokenBalances(
   }
 
   return balances;
+}
+
+function createPublicKey(value: string): PublicKey {
+  if (!isSolanaPublicKey(value)) throw new Error(`Invalid Solana public key: ${value}`);
+  return new PublicKey(value);
 }

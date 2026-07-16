@@ -5,8 +5,8 @@ import {
   createSyncNativeInstruction,
   getAssociatedTokenAddress,
 } from './spl-token-lite';
-import { normalizeSolanaMintForApi, toSolanaPublicKey } from './address';
-import { SOL_NATIVE_TOKEN_ID, WSOL_MINT } from './config';
+import { isSolanaPublicKey } from './address';
+import { WSOL_MINT } from './config';
 
 export interface SolanaWrapConnection {
   getAccountInfo: (publicKey: PublicKey) => Promise<unknown | null>;
@@ -22,7 +22,9 @@ export interface SolanaWrapTransactionOptions {
 }
 
 function asPublicKey(value: string | PublicKey): PublicKey {
-  return typeof value === 'string' ? toSolanaPublicKey(value) : value;
+  if (typeof value !== 'string') return value;
+  if (!isSolanaPublicKey(value)) throw new Error(`Invalid Solana public key: ${value}`);
+  return new PublicKey(value);
 }
 
 async function prepareTransaction(connection: Pick<SolanaWrapConnection, 'getLatestBlockhash'>, owner: PublicKey): Promise<Transaction> {
@@ -33,12 +35,7 @@ async function prepareTransaction(connection: Pick<SolanaWrapConnection, 'getLat
   return transaction;
 }
 
-export function isSolanaWrapPair(inputMint: string, outputMint: string): boolean {
-  const input = normalizeSolanaMintForApi(inputMint);
-  const output = normalizeSolanaMintForApi(outputMint);
-  return (inputMint === SOL_NATIVE_TOKEN_ID && output === WSOL_MINT) ||
-    (input === WSOL_MINT && outputMint === SOL_NATIVE_TOKEN_ID);
-}
+export { isSolanaWrapPair } from './wrap-pair';
 
 export async function createWrapSolTransaction(
   connection: SolanaWrapConnection,
