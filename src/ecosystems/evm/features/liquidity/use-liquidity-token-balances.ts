@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Token } from '../../domains/routefi/types';
 import { tokenKey } from '../../domains/tokens/token-selector-model';
 import { loadTokenBalances } from '../../domains/wallet/token-balances';
@@ -23,10 +23,14 @@ export function useLiquidityTokenBalances(options: UseLiquidityTokenBalancesOpti
   const [tokenABalance, setTokenABalance] = useState<string>();
   const [tokenBBalance, setTokenBBalance] = useState<string>();
   const [loading, setLoading] = useState(false);
+  const forceRefreshRef = useRef(false);
   // 手动刷新 nonce 用于链上交易成功后重新读取当前两侧代币余额。
   const [refreshNonce, setRefreshNonce] = useState(0);
   const account = wallet?.account;
-  const reloadBalances = () => setRefreshNonce((value) => value + 1);
+  const reloadBalances = () => {
+    forceRefreshRef.current = true;
+    setRefreshNonce((value) => value + 1);
+  };
 
   useEffect(() => {
     let ignore = false;
@@ -44,8 +48,12 @@ export function useLiquidityTokenBalances(options: UseLiquidityTokenBalancesOpti
 
     const loadSelectedBalances = async () => {
       setLoading(true);
+      const force = forceRefreshRef.current;
+      forceRefreshRef.current = false;
       try {
-        const balances = await loadBalances(account, tokens);
+        const balances = force
+          ? await loadBalances(account, tokens, { force: true })
+          : await loadBalances(account, tokens);
         if (ignore) return;
         setTokenABalance(tokenA ? balances[tokenKey(tokenA)]?.formatted : undefined);
         setTokenBBalance(tokenB ? balances[tokenKey(tokenB)]?.formatted : undefined);

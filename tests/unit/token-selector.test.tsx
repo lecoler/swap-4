@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'preact/test-utils';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import { TokenSelector } from '../../src/ecosystems/evm/components/TokenSelector';
+import { clearTokenBalanceCache, loadTokenBalances } from '../../src/ecosystems/evm/domains/wallet/token-balances';
 
 const bnb: Token = {
   chainId: 56,
@@ -47,6 +48,8 @@ function renderSelector(overrides: Partial<Parameters<typeof TokenSelector>[0]> 
 }
 
 describe('TokenSelector', () => {
+  beforeEach(() => clearTokenBalanceCache());
+
   it('renders search, common tokens, selected state, and manage action', () => {
     const { container } = renderSelector();
 
@@ -98,9 +101,11 @@ describe('TokenSelector', () => {
   });
 
   it('shows loading while wallet balances are pending', async () => {
+    void loadTokenBalances('0x1111111111111111111111111111111111111111', [custom], {
+      reader: vi.fn(() => new Promise<{ raw: bigint; formatted: string }>(() => undefined)),
+    });
     renderSelector({
       walletAccount: '0x1111111111111111111111111111111111111111',
-      loadBalances: vi.fn(() => new Promise<Record<string, { raw: bigint; formatted: string }>>(() => undefined)),
     });
 
     fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), { target: { value: 'custom' } });
@@ -109,14 +114,14 @@ describe('TokenSelector', () => {
   });
 
   it('shows formatted wallet balance after loading finishes', async () => {
+    await loadTokenBalances('0x1111111111111111111111111111111111111111', [custom], {
+      reader: vi.fn(async () => ({
+        raw: 4200000000000000000n,
+        formatted: '4.200000',
+      })),
+    });
     renderSelector({
       walletAccount: '0x1111111111111111111111111111111111111111',
-      loadBalances: vi.fn(async () => ({
-        '56:0x1111111111111111111111111111111111111111': {
-          raw: 4200000000000000000n,
-          formatted: '4.200000',
-        },
-      })),
     });
 
     fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), { target: { value: 'custom' } });

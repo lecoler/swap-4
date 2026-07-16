@@ -51,6 +51,7 @@
 - 完成 Solana 首屏第三阶段收敛：以纯 Base58 校验替代首屏 SDK 地址校验，移除 token barrel 的 SDK 回流，Connection、余额、价格和交易构造改为钱包/输入/提交时加载；Solana core JS 从 123KB 降至 49KB，并增加 18KB gzip 与静态 SDK 回流门禁。
 - 完成 Solana 首屏第四阶段收敛：删除仅用于预装 Buffer 的 `SolanaShellEntry` 和一次串行请求，由共享 SDK runtime loader 在 SDK 求值前按需安装 shim；选币弹层改用 SDK-free 直接 import，Solana core JS 进一步降至 41KB、core ready 降至 1.34s。
 - 完成首屏第五阶段收敛：Solana 周期刷新调度器改为输入金额后加载，主题 SVG 路径精简，交易记录样式从全局 CSS 抽为路由级异步资源；Solana 传递静态图降至 34.60KB、core JS 降至 39KB，初始 CSS 降至 10.73KB，并增加静态图与初始 CSS 硬门禁。
+- 完成 EVM 代币列表余额预取：钱包连接后在 secondary delayed idle 之后以额外低优先级 idle 动态加载独立 runtime，选币交互可立即触发；按交易对/common/导入/榜单/其余列表优先级和 40 个 ERC-20 批次串行读取。缓存 fresh 调整为 60 秒并增加 5 分钟 stale 展示、in-flight 去重、失败 unknown 状态和账户/链隔离；选币弹层改为订阅内存快照，成交 receipt 成功及流动性操作后的相关余额均强制绕过缓存刷新；Solana 既有预取与强制刷新通过回归验证。
 
 ## 已废弃或被替代的方向
 

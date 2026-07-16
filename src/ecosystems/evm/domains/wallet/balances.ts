@@ -81,8 +81,12 @@ export async function readTokenBalancesInfoMulticall(
 
     await Promise.all(
       nativeTokens.map(async (token) => {
-        const raw = await client.getBalance({ address: owner });
-        result[tokenKey(token)] = { raw, formatted: formatUnits(raw, token.decimals) };
+        try {
+          const raw = await client.getBalance({ address: owner });
+          result[tokenKey(token)] = { raw, formatted: formatUnits(raw, token.decimals) };
+        } catch {
+          // 单项读取失败保持缺失，由上层回退读取或标记失败，不能伪装成 0 余额。
+        }
       }),
     );
 
@@ -104,7 +108,8 @@ export async function readTokenBalancesInfoMulticall(
 
       balances.forEach((entry, index) => {
         const token = chunk[index];
-        const raw = entry.status === 'success' ? (entry.result as bigint) : 0n;
+        if (entry.status !== 'success') return;
+        const raw = entry.result as bigint;
         result[tokenKey(token)] = { raw, formatted: formatUnits(raw, token.decimals) };
       });
     }

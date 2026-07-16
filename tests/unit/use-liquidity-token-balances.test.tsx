@@ -139,5 +139,6 @@ describe('useLiquidityTokenBalances', () => {
 
     await waitFor(() => expect(document.body.textContent).toContain('2|300|idle'));
     expect(loadBalances).toHaveBeenCalledTimes(2);
+    expect(loadBalances).toHaveBeenLastCalledWith(owner, [bnb, usdt], { force: true });
   });
 });

@@ -29,6 +29,7 @@
 - GoPlus/Honeypot 候补只接受成功、方向明确、可解析且处于 `0–10000 bps` 的值；0 税是有效值。Honeypot 明确 `simulationSuccess=false` 时不得使用其税率。第三方 5 分钟风险缓存与 Handler 路径缓存必须使用独立命名空间。
 - 测税准备必须优先复用 fresh 路径缓存和兼容的 confirmed/seed quote。只有 chain、标准化后的 native/wrapped 方向、token、Exact Input、feeMode、配置版本、slippage 和样本金额完全一致时才能复用整份 quote；金额不一致时只能复用兼容 route，并按 `0.001 BNB` 样本重新 `quoteRouteExactInput`，不得复用旧 `amountOut`、UI-only 偏移值、final calldata 或提交边界数据。复用与测税不得阻塞主交易 quote。
 - 同一静态数据 client 对 `/manifest.json` 必须共享进行中的请求，并在与后端 `max-age=60` 一致的 60 秒内复用已校验的内存快照；Banner、token list 和榜单不得在同一次首屏刷新中各自重复拉取 Manifest。失败不得进入快照，后续调用必须允许重试；内容 JSON 仍按 Manifest hash 和 last-known-good 规则处理。
+- EVM 代币列表余额必须在钱包连接、静态列表就绪且首屏 secondary delayed idle 后通过额外低优先级 idle 后台预取，选择器打开可提前触发但不得重复发起整表读取。读取顺序固定为当前交易对、common token、导入币、榜单币和其余列表；ERC-20 每批最多 40 个并串行执行，缓存按 chain/account/token 隔离，fresh 60 秒、stale 最多展示 5 分钟，进行中请求必须去重。RPC/Multicall 单项失败保持 unknown，禁止伪装为真实 0；成交 receipt 成功后必须强制绕过缓存刷新本次交易对。
 - EVM runtime 确认进入 Swap 后，`EvmShell` 应立即预取当前 Swap 页面，但 App 层仍不得静态引用 EVM 页面；代币榜单组件和数据必须从 Swap 核心 chunk 分离，并在主卡渲染后按可见性与 idle 条件加载。
 
 ## 维护要求

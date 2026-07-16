@@ -21,6 +21,7 @@ export function usePostTxRefresh(input: {
   onBalances: (balances: SwapPairBalanceResult) => void;
   onPrices: (prices: Record<string, number>) => void;
   onFallbackBalanceRefresh: () => void;
+  onForceBalanceRefresh: (account: `0x${string}`, tokens: Token[]) => void;
 }): {
   triggerPostTxRefresh: (
     activeWallet: WalletState,
@@ -87,6 +88,7 @@ export function usePostTxRefresh(input: {
     onReceiptStatus?: (status: 'success' | 'failed') => void,
   ) => {
     const latest = inputRef.current;
+    const submittedTokens = [latest.tokenIn, latest.tokenOut].filter((token): token is Token => Boolean(token));
     const runRefresh = () => {
       void loadPostTxRefreshRuntime()
         .then((runtime) => {
@@ -124,6 +126,7 @@ export function usePostTxRefresh(input: {
           } else if (receipt.status === 'success') {
             if (notificationId) notifyTxSuccess(notificationId);
             onReceiptStatus?.('success');
+            latest.onForceBalanceRefresh(activeWallet.account, submittedTokens);
           }
           // hash 返回时可能还没出块，receipt 确认后再触发一次 source-aware 刷新才能拿到真实成交后的余额和价格。
           runRefresh();

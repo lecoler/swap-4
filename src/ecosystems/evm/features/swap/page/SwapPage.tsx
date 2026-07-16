@@ -124,6 +124,8 @@ const loadSwapBanner = () =>
 const loadTokenRankingPanel = () =>
   import('../../../../../shared/token-ranking/TokenRankingPanel').then((module) => module.TokenRankingPanel);
 let swapTokenListRuntimePromise: Promise<typeof import('./swap-token-list-runtime')> | undefined;
+let tokenBalancePrefetchRuntimePromise:
+  Promise<typeof import('../../../domains/wallet/token-list-balance-prefetch-runtime')> | undefined;
 
 function loadSwapTokenListRuntime() {
   swapTokenListRuntimePromise ??= import('./swap-token-list-runtime').catch((error) => {
@@ -131,6 +133,14 @@ function loadSwapTokenListRuntime() {
     throw error;
   });
   return swapTokenListRuntimePromise;
+}
+
+function loadTokenBalancePrefetchRuntime() {
+  tokenBalancePrefetchRuntimePromise ??= import('../../../domains/wallet/token-list-balance-prefetch-runtime').catch((error) => {
+    tokenBalancePrefetchRuntimePromise = undefined;
+    throw error;
+  });
+  return tokenBalancePrefetchRuntimePromise;
 }
 
 export function SwapPage(props: SwapPageProps) {
@@ -477,6 +487,16 @@ export function SwapPage(props: SwapPageProps) {
       setPrices(nextPrices);
     },
     onFallbackBalanceRefresh: () => setBalanceRefreshKey((key) => key + 1),
+    onForceBalanceRefresh: (account, changedTokens) => {
+      void loadTokenBalancePrefetchRuntime()
+        .then((runtime) => runtime.prefetchTokenListBalances({
+          owner: account,
+          tokens: changedTokens,
+          preferredTokens: changedTokens,
+          force: true,
+        }))
+        .catch(() => undefined);
+    },
   });
   useRouteFiSubmitTracking({
     enabled: secondaryRuntimeReady,
@@ -697,6 +717,38 @@ export function SwapPage(props: SwapPageProps) {
       controller.abort();
     };
   }, [chainId, secondaryRuntimeReady, selectorSide !== null]);
+
+  useEffect(() => {
+    if ((!secondaryRuntimeReady && selectorSide === null) || !wallet?.account || !tokens.length) return undefined;
+    const balanceTokens = tokens.filter((token) => token.chainId === chainId);
+    if (!balanceTokens.length) return undefined;
+    let active = true;
+    const startPrefetch = () => {
+      if (!active) return;
+      void loadTokenBalancePrefetchRuntime()
+        .then((runtime) => runtime.prefetchTokenListBalances({
+          owner: wallet.account,
+          tokens: balanceTokens,
+          preferredTokens: [tokenIn, tokenOut].filter((token) => token?.chainId === chainId),
+          rankingAddresses: rankingItems.map((item) => item.address),
+          isCancelled: () => !active,
+        }))
+        .catch(() => undefined);
+    };
+    let cancelIdlePrefetch: () => void = () => undefined;
+    if (selectorSide !== null) startPrefetch();
+    else cancelIdlePrefetch = requestDelayedRefreshIdleCallback(
+      startPrefetch,
+      2_400,
+      900,
+      600,
+      'swap-token-balance-prefetch',
+    );
+    return () => {
+      active = false;
+      cancelIdlePrefetch();
+    };
+  }, [chainId, rankingItems, secondaryRuntimeReady, selectorSide !== null, tokenIn?.address, tokenOut?.address, tokens, wallet?.account]);
 
   useEffect(() => {
     if (!tokenSelectionReady) return;

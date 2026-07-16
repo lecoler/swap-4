@@ -8,26 +8,169 @@ import {
 
 export type { TokenBalanceInfo } from './balances';
 
-const TOKEN_BALANCE_TTL_MS = 30_000;
+export const TOKEN_BALANCE_FRESH_MS = 60_000;
+export const TOKEN_BALANCE_STALE_MS = TOKEN_BALANCE_FRESH_MS + 5 * 60_000;
+
+const TOKEN_BALANCE_ERROR_MS = 15_000;
+const MAX_CACHE_ENTRIES = 10_000;
 
 type BalanceReader = (owner: `0x${string}`, token: Token) => Promise<TokenBalanceInfo>;
 type BatchBalanceReader = (owner: `0x${string}`, tokens: Token[]) => Promise<Record<string, TokenBalanceInfo>>;
 
-interface LoadTokenBalancesOptions {
+export type TokenBalanceLoadState = 'fresh' | 'stale' | 'loading' | 'error' | 'missing';
+
+export interface TokenBalanceSnapshot {
+  balances: Record<string, TokenBalanceInfo>;
+  states: Record<string, TokenBalanceLoadState>;
+}
+
+export interface LoadTokenBalancesOptions {
   reader?: BalanceReader;
   batchReader?: BatchBalanceReader;
   now?: number;
   concurrency?: number;
+  force?: boolean;
 }
 
-const cache = new Map<string, { value: TokenBalanceInfo; expiresAt: number }>();
+interface CacheEntry {
+  value: TokenBalanceInfo;
+  updatedAt: number;
+}
+
+const cache = new Map<string, CacheEntry>();
+const failures = new Map<string, number>();
+const inFlight = new Map<string, Promise<TokenBalanceInfo | undefined>>();
+const requestVersions = new Map<string, number>();
+const subscribers = new Set<() => void>();
 
 function cacheKey(owner: `0x${string}`, token: Token): string {
   return `${owner.toLowerCase()}:${tokenKey(token)}`;
 }
 
-export function clearTokenBalanceCache() {
+function notifySubscribers(): void {
+  for (const subscriber of subscribers) subscriber();
+}
+
+function touchCacheEntry(key: string, entry: CacheEntry): void {
+  cache.delete(key);
+  cache.set(key, entry);
+  while (cache.size > MAX_CACHE_ENTRIES) {
+    const oldestKey = cache.keys().next().value as string | undefined;
+    if (!oldestKey) break;
+    cache.delete(oldestKey);
+    failures.delete(oldestKey);
+    requestVersions.delete(oldestKey);
+  }
+}
+
+function nextRequestVersion(key: string): number {
+  const version = (requestVersions.get(key) ?? 0) + 1;
+  requestVersions.set(key, version);
+  return version;
+}
+
+function storeBalance(key: string, version: number, value: TokenBalanceInfo, updatedAt: number): void {
+  if (requestVersions.get(key) !== version) return;
+  touchCacheEntry(key, { value, updatedAt });
+  failures.delete(key);
+}
+
+function storeFailure(key: string, version: number, failedAt: number): void {
+  if (requestVersions.get(key) !== version) return;
+  failures.set(key, failedAt);
+}
+
+async function loadWithConcurrency(
+  owner: `0x${string}`,
+  tokens: Token[],
+  reader: BalanceReader,
+  concurrency: number,
+): Promise<Record<string, TokenBalanceInfo>> {
+  const result: Record<string, TokenBalanceInfo> = {};
+  let index = 0;
+
+  const worker = async (): Promise<void> => {
+    while (index < tokens.length) {
+      const token = tokens[index++];
+      try {
+        result[tokenKey(token)] = await reader(owner, token);
+      } catch {
+        // 单项失败保持 unknown，不能把 RPC 故障伪装成真实 0 余额。
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, tokens.length) }, worker));
+  return result;
+}
+
+async function readPendingBalances(
+  owner: `0x${string}`,
+  tokens: Token[],
+  reader: BalanceReader,
+  batchReader: BatchBalanceReader | undefined,
+  concurrency: number,
+): Promise<Record<string, TokenBalanceInfo>> {
+  let result: Record<string, TokenBalanceInfo> = {};
+
+  if (batchReader) {
+    try {
+      result = await batchReader(owner, tokens);
+    } catch {
+      // Multicall 整批失败时继续使用单 token 有界并发回退。
+    }
+  }
+
+  const missing = tokens.filter((token) => !result[tokenKey(token)]);
+  if (!missing.length) return result;
+  const fallback = await loadWithConcurrency(owner, missing, reader, concurrency);
+  return { ...result, ...fallback };
+}
+
+export function subscribeTokenBalanceCache(subscriber: () => void): () => void {
+  subscribers.add(subscriber);
+  return () => subscribers.delete(subscriber);
+}
+
+export function getTokenBalanceSnapshot(
+  owner: `0x${string}`,
+  tokens: Token[],
+  now = Date.now(),
+): TokenBalanceSnapshot {
+  const balances: Record<string, TokenBalanceInfo> = {};
+  const states: Record<string, TokenBalanceLoadState> = {};
+
+  for (const token of tokens) {
+    const key = cacheKey(owner, token);
+    const publicKey = tokenKey(token);
+    const cached = cache.get(key);
+    const age = cached ? now - cached.updatedAt : Number.POSITIVE_INFINITY;
+
+    if (cached && age <= TOKEN_BALANCE_STALE_MS) {
+      balances[publicKey] = cached.value;
+      states[publicKey] = age < TOKEN_BALANCE_FRESH_MS ? 'fresh' : 'stale';
+    } else if (cached) {
+      cache.delete(key);
+    }
+
+    if (inFlight.has(key)) {
+      states[publicKey] = 'loading';
+    } else if (!states[publicKey]) {
+      const failedAt = failures.get(key);
+      if (failedAt !== undefined && now - failedAt < TOKEN_BALANCE_ERROR_MS) states[publicKey] = 'error';
+      else states[publicKey] = 'missing';
+    }
+  }
+
+  return { balances, states };
+}
+
+export function clearTokenBalanceCache(): void {
   cache.clear();
+  failures.clear();
+  inFlight.clear();
+  requestVersions.clear();
+  notifySubscribers();
 }
 
 export async function loadTokenBalances(
@@ -39,45 +182,60 @@ export async function loadTokenBalances(
   const reader = options.reader ?? readTokenBalanceInfo;
   const batchReader = options.batchReader ?? (options.reader ? undefined : readTokenBalancesInfoMulticall);
   const concurrency = Math.max(1, options.concurrency ?? 4);
+  const force = options.force === true;
   const result: Record<string, TokenBalanceInfo> = {};
-  const pending = tokens.filter((token) => {
-    const cached = cache.get(cacheKey(owner, token));
-    if (cached && cached.expiresAt > now) {
+  const waiting: Array<{ token: Token; promise: Promise<TokenBalanceInfo | undefined> }> = [];
+  const pending: Token[] = [];
+
+  for (const token of tokens) {
+    const key = cacheKey(owner, token);
+    const cached = cache.get(key);
+    if (force && cached) {
+      touchCacheEntry(key, {
+        ...cached,
+        updatedAt: Math.min(cached.updatedAt, now - TOKEN_BALANCE_FRESH_MS),
+      });
+    }
+    if (!force && cached && now - cached.updatedAt < TOKEN_BALANCE_FRESH_MS) {
+      touchCacheEntry(key, cached);
       result[tokenKey(token)] = cached.value;
-      return false;
+      continue;
     }
-    return true;
-  });
-  if (batchReader && pending.length) {
-    try {
-      const values = await batchReader(owner, pending);
-      for (const token of pending) {
-        const value = values[tokenKey(token)] ?? { raw: 0n, formatted: '0' };
-        cache.set(cacheKey(owner, token), { value, expiresAt: now + TOKEN_BALANCE_TTL_MS });
-        result[tokenKey(token)] = value;
-      }
-      return result;
-    } catch {
-      // Multicall 可能被 RPC 限制或链配置异常；失败时回退到单 token 并发读取，保证弹层可用。
-    }
+    const existing = !force ? inFlight.get(key) : undefined;
+    if (existing) waiting.push({ token, promise: existing });
+    else pending.push(token);
   }
 
-  let index = 0;
+  if (pending.length) {
+    const versions = new Map(pending.map((token) => {
+      const key = cacheKey(owner, token);
+      return [key, nextRequestVersion(key)];
+    }));
+    const batchPromise = readPendingBalances(owner, pending, reader, batchReader, concurrency);
 
-  const worker = async () => {
-    while (index < pending.length) {
-      const token = pending[index++];
-      try {
-        const value = await reader(owner, token);
-        cache.set(cacheKey(owner, token), { value, expiresAt: now + TOKEN_BALANCE_TTL_MS });
-        result[tokenKey(token)] = value;
-      } catch {
-        // 单个余额读取失败不能影响选择代币，失败 token 按 0 处理并继续渲染列表。
-        result[tokenKey(token)] = { raw: 0n, formatted: '0' };
-      }
+    for (const token of pending) {
+      const key = cacheKey(owner, token);
+      const publicKey = tokenKey(token);
+      const version = versions.get(key) as number;
+      const promise = batchPromise.then((values) => {
+        const value = values[publicKey];
+        if (value) storeBalance(key, version, value, now);
+        else storeFailure(key, version, now);
+        return value;
+      });
+      inFlight.set(key, promise);
+      waiting.push({ token, promise });
+      void promise.finally(() => {
+        if (inFlight.get(key) === promise) inFlight.delete(key);
+      });
     }
-  };
+    notifySubscribers();
+  }
 
-  await Promise.all(Array.from({ length: Math.min(concurrency, pending.length) }, worker));
+  await Promise.all(waiting.map(async ({ token, promise }) => {
+    const value = await promise;
+    if (value) result[tokenKey(token)] = value;
+  }));
+  if (waiting.length) notifySubscribers();
   return result;
 }

@@ -21,6 +21,14 @@ vi.mock('../../src/ecosystems/evm/domains/handler/handler-token-price-client', (
 
 vi.mock('../../src/ecosystems/evm/domains/wallet/token-balances', () => ({
   loadTokenBalances: loadTokenBalancesMock,
+  getTokenBalanceSnapshot: (_owner: string, tokens: Array<{ chainId: number; address: string }>) => ({
+    balances: Object.fromEntries(tokens.map((token) => [
+      `${token.chainId}:${token.address.toLowerCase()}`,
+      { raw: 1000000000000000000000000n, formatted: '1000000' },
+    ])),
+    states: Object.fromEntries(tokens.map((token) => [`${token.chainId}:${token.address.toLowerCase()}`, 'fresh'])),
+  }),
+  subscribeTokenBalanceCache: () => () => undefined,
 }));
 
 vi.mock('../../src/ecosystems/evm/domains/rpc/public-read-client', () => ({

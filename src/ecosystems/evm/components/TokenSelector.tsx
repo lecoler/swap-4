@@ -9,11 +9,14 @@ import { sortTokensForSelector } from '../domains/tokens/token-sort';
 import { resolveTokenMetadata } from '../domains/tokens/token-metadata';
 import type { ResolveTokenMetadataOptions } from '../domains/tokens/token-metadata';
 import { mergeCommonTokens } from '../domains/tokens/common-tokens';
-import { loadTokenBalances, type TokenBalanceInfo } from '../domains/wallet/token-balances';
+import {
+  getTokenBalanceSnapshot,
+  subscribeTokenBalanceCache,
+} from '../domains/wallet/token-balances';
 import { TokenAvatar } from './TokenAvatar';
 import { TokenAddressLine } from './TokenAddressLine';
 
-interface TokenSelectorProps {
+export interface TokenSelectorProps {
   title: string;
   chainId: number;
   walletAccount?: `0x${string}`;
@@ -25,7 +28,6 @@ interface TokenSelectorProps {
   onImportToken: (token: Token) => void;
   onManage: () => void;
   resolveImportToken?: (chainId: number, address: `0x${string}`, options?: ResolveTokenMetadataOptions) => Promise<Token>;
-  loadBalances?: typeof loadTokenBalances;
 }
 
 type ImportPreview =
@@ -45,18 +47,25 @@ function pinSelectedToken(tokens: Token[], selectedToken: Token | undefined): To
 
 export function TokenSelector(props: TokenSelectorProps) {
   const [query, setQuery] = useState('');
-  const [balances, setBalances] = useState<Record<string, TokenBalanceInfo>>({});
-  const [balancesLoading, setBalancesLoading] = useState(false);
+  const [balanceRevision, setBalanceRevision] = useState(0);
   const [importPreview, setImportPreview] = useState<ImportPreview>({ status: 'idle' });
   const searchRef = useRef<HTMLInputElement>(null);
   const resolveImportToken = props.resolveImportToken ?? resolveTokenMetadata;
-  const loadBalances = props.loadBalances ?? loadTokenBalances;
   const normalizedQuery = query.trim();
   const selectorTokens = useMemo(() => mergeCommonTokens(props.chainId, props.tokens), [props.chainId, props.tokens]);
+  const balanceSnapshot = useMemo(
+    () => props.walletAccount
+      ? getTokenBalanceSnapshot(props.walletAccount, selectorTokens)
+      : { balances: {}, states: {} },
+    [balanceRevision, props.walletAccount, selectorTokens],
+  );
   const nativeLabel = 'Native Token';
   const filteredTokens = useMemo(() => filterTokens(selectorTokens, query), [query, selectorTokens]);
   const commonTokens = useMemo(() => getPopularTokens(selectorTokens, props.chainId), [props.chainId, selectorTokens]);
-  const sortedTokens = useMemo(() => sortTokensForSelector(filteredTokens, balances), [filteredTokens, balances]);
+  const sortedTokens = useMemo(
+    () => sortTokensForSelector(filteredTokens, balanceSnapshot.balances),
+    [balanceSnapshot.balances, filteredTokens],
+  );
   const visibleTokens = useMemo(() => {
     return pinSelectedToken(sortedTokens, props.selectedToken);
   }, [props.selectedToken, sortedTokens]);
@@ -71,28 +80,7 @@ export function TokenSelector(props: TokenSelectorProps) {
     if (props.open) setQuery('');
   }, [props.open]);
 
-  useEffect(() => {
-    if (!props.open || !props.walletAccount) {
-      setBalances({});
-      setBalancesLoading(false);
-      return;
-    }
-    let ignore = false;
-    setBalancesLoading(true);
-    loadBalances(props.walletAccount, selectorTokens)
-      .then((next) => {
-        if (!ignore) setBalances(next);
-      })
-      .catch(() => {
-        if (!ignore) setBalances({});
-      })
-      .finally(() => {
-        if (!ignore) setBalancesLoading(false);
-      });
-    return () => {
-      ignore = true;
-    };
-  }, [loadBalances, props.open, props.walletAccount, selectorTokens]);
+  useEffect(() => subscribeTokenBalanceCache(() => setBalanceRevision((value) => value + 1)), []);
 
   useEffect(() => {
     if (!props.open || !canPreviewImport) {
@@ -123,9 +111,11 @@ export function TokenSelector(props: TokenSelectorProps) {
   };
 
   const toTokenView = (token: Token, options: { common?: boolean } = {}): TokenSelectorTokenRowView => {
-    const balance = balances[tokenKey(token)];
-    const balanceText = formatBalanceAmount(balance?.formatted ?? '0') ?? '0';
-    const showBalanceLoading = balancesLoading && !balance;
+    const key = tokenKey(token);
+    const balance = balanceSnapshot.balances[key];
+    const balanceText = balance ? (formatBalanceAmount(balance.formatted) ?? '0') : undefined;
+    const balanceState = balanceSnapshot.states[key];
+    const showBalanceLoading = !balance && (balanceState === 'loading' || balanceState === 'missing');
     const selected = Boolean(props.selectedToken && tokenKey(props.selectedToken) === tokenKey(token));
     return {
       id: tokenKey(token),

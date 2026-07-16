@@ -33,13 +33,21 @@ import { clearTxNotifications, getTxNotifications } from '../../src/ecosystems/e
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
 import type { ActiveStaticTokenRankingItem } from '../../src/shared/static-data';
+import { clearTokenBalanceCache } from '../../src/ecosystems/evm/domains/wallet/token-balances';
 
 const tokenRankingRuntimeMock = vi.hoisted(() => ({
   load: vi.fn(async () => [] as ActiveStaticTokenRankingItem[]),
 }));
+const tokenBalancePrefetchRuntimeMock = vi.hoisted(() => ({
+  prefetch: vi.fn(async () => undefined),
+}));
 
 vi.mock('../../src/shared/static-data/token-ranking-runtime', () => ({
   loadActiveTokenRankings: tokenRankingRuntimeMock.load,
+}));
+
+vi.mock('../../src/ecosystems/evm/domains/wallet/token-list-balance-prefetch-runtime', () => ({
+  prefetchTokenListBalances: tokenBalancePrefetchRuntimeMock.prefetch,
 }));
 
 const handlerTaxMock = vi.hoisted(() => ({
@@ -690,7 +698,9 @@ describe('SwapPage quote timing', () => {
     vi.useFakeTimers();
     window.localStorage.clear();
     tokenRankingRuntimeMock.load.mockReset().mockResolvedValue([]);
+    tokenBalancePrefetchRuntimeMock.prefetch.mockReset().mockResolvedValue(undefined);
     clearTxNotifications();
+    clearTokenBalanceCache();
     clearQuoteCache();
     vi.mocked(loadAtomicBatchSupport).mockClear();
     vi.mocked(loadAtomicBatchSupport).mockResolvedValue(false);
@@ -1807,9 +1817,35 @@ describe('SwapPage quote timing', () => {
 
     resolveReceipt?.();
     await flushEffects();
+    await flushDynamicImports();
+    await flushEffects();
     await advanceTimersAndFlush(1_500);
     expect(vi.mocked(executeAggregateReadPlan).mock.calls
       .filter(([input]) => input.source === 'post-tx-refresh').length).toBeGreaterThanOrEqual(initialPostTxRefreshCount + 2);
+    expect(tokenBalancePrefetchRuntimeMock.prefetch).toHaveBeenCalledWith(expect.objectContaining({
+      owner: wallet.account,
+      force: true,
+      tokens: [bnb, usdt],
+    }));
+  });
+
+  it('prefetches EVM token-list balances after first-screen idle without opening the selector', async () => {
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    expect(tokenBalancePrefetchRuntimeMock.prefetch).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: '选择支付代币' })).toBeNull();
+
+    await advanceTimersAndFlush(1_200);
+    expect(tokenBalancePrefetchRuntimeMock.prefetch).not.toHaveBeenCalled();
+    await advanceTimersAndFlush(900);
+
+    expect(tokenBalancePrefetchRuntimeMock.prefetch).toHaveBeenCalledWith(expect.objectContaining({
+      owner: wallet.account,
+      tokens: expect.any(Array),
+    }));
+    expect(screen.queryByRole('dialog', { name: '选择支付代币' })).toBeNull();
   });
 
   it('does not repeat balance dirty reads on swap refresh ticks for the same selection', async () => {
