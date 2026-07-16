@@ -131,6 +131,8 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 ## Solana 复用边界
 
 - 通过 `SolanaShellEntry` 安装浏览器兼容层后动态加载 `SolanaShell`；SDK、RPC、muskcloud 与 GeckoTerminal 实现不得进入 App chunk。
+- `domains/address.ts`、`price-mints.ts`、`wrap-pair.ts` 是不依赖 SDK 的首屏纯函数入口；余额、Connection、价格请求、wrap/swap 和 `wallet-transaction.ts` 按真实交互路径动态加载。
+- 核心页面直接引用 `token-list.ts`、`custom-tokens.ts` 和 `token-selection.ts`；不得从 `domains/tokens.ts` barrel 导入，以免 `token-program.ts` 和 SDK 回流。
 - Solana 通过 adapter 复用 shared Swap view，不复用 EVM address/token/wallet/quote 类型。
 - 常用代币为 SOL/WSOL/USDT/USDC；常用代币跳过外部风险检测。
 - 自动滑点透传 Solana quote 的 dynamic slippage，不复用 Handler 测税逻辑。

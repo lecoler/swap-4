@@ -10,6 +10,7 @@
    探测开始时可同步读取 provider 是否存在、保存的网络类型和 EVM 钱包 id，用于提前下载唯一可判断的生态入口；该阶段不调用 provider，不改变选择结果。无 provider 且只有陈旧网络偏好时不预加载任何生态 runtime。
 4. 只有确认可进入 EVM 时，才动态 `import('../../ecosystems/evm/EvmShell')`。
 5. 只有确认可进入 Solana 时，才动态 `import('../../ecosystems/solana/SolanaShellEntry')`；该入口只安装 Solana SDK 运行所需的浏览器端 `Buffer` shim，然后再加载真实 `SolanaShell`。动态导入失败时显示可重试的 Solana 界面加载失败状态，不把 chunk 加载失败误判为钱包或网络不支持。
+6. `SolanaShell` 首先渲染不依赖 SDK 的 Swap core；Connection 和 `@solana/web3.js` 只在钱包恢复、余额读取或提交时通过共享 promise 加载。
 
 ## 目录归属
 
@@ -34,6 +35,7 @@
 
 - `pnpm run check:first-screen-runtime` 会扫描生产构建中的 `dist/index.html`、入口 `index-*.js` 和 `App-*.js`，禁止 `EvmShell`、`SwapPage`、`evm-viem`、`evm-runtime`、`SolanaShellEntry`、`SolanaShell`、Solana SDK / endpoint、BSC RPC、RouteFi/Handler、静态数据配置/Manifest/cache/banner 路径、常用 EVM token 地址、viem client 创建和交易历史等运行时标记进入首屏 preload / entry 图。
 - 同一脚本会把 `SwapPage-*.js` 限制在 20KB gzip，并沿其静态 import 图禁止 `evm-viem`、`read-multicall`、`public-read-client` 和 `aggregate-read-plan`；这些读取能力只能在识别出真实内盘模式后动态加载。
+- 同一脚本会把 `SolanaShell-*.js` 限制在 18KB gzip，并沿其静态 import 图禁止 Solana SDK、`evm-crypto`、余额、钱包交易和 wrap/swap runtime。
 - 同一脚本还会扫描 `src/app/**`，禁止静态导入 `src/ecosystems/evm/**` 或 `src/ecosystems/solana/**`；仅允许动态加载生态入口。
 - 同一脚本禁止 `@solana/web3.js`、`@solana/spl-token`、`node.muskcloud.club/sol`、`solQuote`、`solSwap`、`getSolanaToken`、Token2022 program id 和 `networks/solana` 进入 `App-*.js`。
 - 同一脚本会扫描源码，禁止 `src/ecosystems/solana/**` import `src/ecosystems/evm/**`，并禁止 `src/shared/components/**`、`src/shared/tx/**`、`src/shared/market/**` import 任一 ecosystem runtime。

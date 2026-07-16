@@ -44,6 +44,7 @@
 - 按产品要求改为仅通过 viewport 禁用移动端页面缩放，同时保留桌面端浏览器缩放；新增与现有 WebStorm 格式兼容的 ESLint 10 flat config，并将 lint 纳入完整质量门禁。
 - 完成首屏加载专项优化：注入环境与交互意图预加载生态/选币 chunk，统一延后 Banner、榜单、静态 token list 和提交恢复 runtime，拆出 RouteFi 提交跟踪异步边界，压缩品牌 logo，并增加五场景 Fast 4G/CPU 首屏指标与 bundle 模块报告。
 - 完成 EVM 首屏第二阶段收敛：内盘 viem/Multicall 改为模式命中后加载，Banner 与非常用代币风险归纳延后，拆分轻量风险模型和价格影响纯函数，移除核心路径 shared barrel 回流，并新增 SwapPage 20KB gzip/静态依赖硬门禁与传递依赖报告。
+- 完成 Solana 首屏第三阶段收敛：以纯 Base58 校验替代首屏 SDK 地址校验，移除 token barrel 的 SDK 回流，Connection、余额、价格和交易构造改为钱包/输入/提交时加载；Solana core JS 从 123KB 降至 49KB，并增加 18KB gzip 与静态 SDK 回流门禁。
 
 ## 已废弃或被替代的方向
 
