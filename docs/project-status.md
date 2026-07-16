@@ -38,6 +38,7 @@
 | 自动滑点 | 当前方向 Handler fresh 实测优先；不可用时使用 GoPlus/Honeypot 有效方向税率的 bps 平均值；两者都不可用时保留自动偏好并临时使用手动滑点 |
 | 风险/K 线 | EVM 使用 GoPlus + Honeypot，Solana 使用 RugCheck/GoPlus/JupShield；K 线按需通过 GeckoTerminal 加载 |
 | 静态数据 | Manifest、全局 Banner、多链 token list、分链榜单、SHA-256 与 last-known-good 缓存已接入；Manifest 在同一 client 内进行 in-flight 合并并复用 60 秒已校验内存快照；HTTP 局域网无 SubtleCrypto 时使用等价 hash fallback |
+| Solana 代币图片 | 默认 SOL/USDT 首屏图片合计由 20.3KB 降至 9.4KB；四张常用代币图合计由 182.5KB 降至 23.0KB，并受 24KB 构建门禁保护 |
 | 代币榜单 | EVM/Solana 共用三列紧凑榜单和详情弹层；移动端整卡打开详情，购买/复制保持独立；购买按钮为主色文字的朴素样式；入口图标以中性色/主色区分收起与展开状态 |
 
 ### Solana、流动性与交易记录

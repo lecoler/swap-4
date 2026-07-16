@@ -15,6 +15,7 @@
 - 完成 native/wrapped native 的 WETH9 直连，绕过 RouteFi。
 - 接入并升级 BSC Handler：池类型、USD 价格、预充值测税、失败状态解析和前端交易详情。
 - 完成 quote 错误阻断、自动滑点、选币/刷新性能治理、Multicall3、RPC 节点选择和开发事件日志。
+- 2026-07-16 将 Solana SOL、WSOL、USDC 常用代币图按最大 48px 展示收敛到 96×96；默认 SOL/USDT 首屏图片减少 53.4%，四张常用图减少 87.4%，并增加 24KB 回归门禁。
 - 完成 src 分层、CSS primitives、国际化按模块加载、首屏 ABI/runtime 拆分、生态分包和资源预算门禁。
 - 完成 GeckoTerminal K 线改造与域名无关的首页 SEO 基线。
 

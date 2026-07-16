@@ -8,6 +8,9 @@ const HTML_ENTRY = path.resolve(process.cwd(), 'dist', 'index.html');
 const ASSETS_DIR = path.resolve(process.cwd(), 'dist', 'assets');
 const APP_SOURCE_DIR = path.resolve(process.cwd(), 'src', 'app');
 const SOLANA_SOURCE_DIR = path.resolve(process.cwd(), 'src', 'ecosystems', 'solana');
+const SOLANA_COMMON_TOKEN_ASSET_PATHS = ['sol.png', 'wsol.png', 'usdt.png', 'usdc.png'].map((fileName) =>
+  path.resolve(process.cwd(), 'public', 'assets', 'tokens', 'solana', fileName),
+);
 const SHARED_RUNTIME_DIRS = [
   path.resolve(process.cwd(), 'src', 'shared', 'components'),
   path.resolve(process.cwd(), 'src', 'shared', 'tx'),
@@ -77,6 +80,7 @@ const FORBIDDEN_EVM_SWAP_STATIC_RESOURCES = [
 ];
 const SOLANA_SHELL_MAX_GZIP_BYTES = 18 * 1024;
 const SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES = 35 * 1024;
+const SOLANA_COMMON_TOKEN_ASSETS_MAX_BYTES = 24 * 1024;
 const INITIAL_CSS_MAX_GZIP_BYTES = 11.5 * 1024;
 const FORBIDDEN_SOLANA_SHELL_STATIC_RESOURCES = [
   'SolanaShellEntry',
@@ -239,6 +243,9 @@ async function main() {
   const initialCssAsset = newestInitialCssAsset(files.filter((file) => file.isFile()));
   const initialCssSource = initialCssAsset ? await readFile(path.join(ASSETS_DIR, initialCssAsset.name)) : undefined;
   const initialCssGzipBytes = initialCssSource ? gzipSync(initialCssSource).byteLength : 0;
+  const solanaCommonTokenAssetsBytes = (
+    await Promise.all(SOLANA_COMMON_TOKEN_ASSET_PATHS.map((assetPath) => readFile(assetPath)))
+  ).reduce((total, asset) => total + asset.byteLength, 0);
   const staticEcosystemImports = await findStaticEcosystemSourceImports();
   const solanaImportsEvm = await findForbiddenSourceImports(SOLANA_SOURCE_DIR, /ecosystems\/evm/, 'solana-imports-evm');
   const sharedImportsEcosystem = (
@@ -277,6 +284,7 @@ async function main() {
       initialCssGzipBytes / 1024
     ).toFixed(2)}KB`,
   );
+  console.log(`[first-screen-runtime] Solana common token assets: ${(solanaCommonTokenAssetsBytes / 1024).toFixed(2)}KB`);
   console.log(
     `[first-screen-runtime] App static ecosystem imports: ${
       staticEcosystemImports.length ? staticEcosystemImports.join(' | ') : 'none'
@@ -329,6 +337,10 @@ async function main() {
   }
   if (STRICT && (!initialCssAsset || initialCssGzipBytes > INITIAL_CSS_MAX_GZIP_BYTES)) {
     console.error('[first-screen-runtime] Initial CSS is missing or exceeded the 11.5KB gzip budget.');
+    process.exit(1);
+  }
+  if (STRICT && solanaCommonTokenAssetsBytes > SOLANA_COMMON_TOKEN_ASSETS_MAX_BYTES) {
+    console.error('[first-screen-runtime] Solana common token assets exceeded the 24KB budget.');
     process.exit(1);
   }
   if (STRICT && staticEcosystemImports.length) {

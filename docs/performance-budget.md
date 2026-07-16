@@ -49,6 +49,7 @@
 | `SolanaShell` 传递静态图 | 硬上限 `35KB gzip`，禁止全局刷新调度器回流 |
 | Solana SDK 异步 runtime | 建议 `<= 60KB gzip`，前提是不进入无连接 Swap 首屏 |
 | 首屏关键图片 | 建议合计 `<= 35KB` |
+| Solana 常用代币图 | 硬上限合计 `24KB`；最大展示 48px，源图按 2x 像素密度收敛 |
 
 同时保持：不引入重型图表库、完整 UI 框架、首屏钱包 UI Kit、远程 Web Font 或打入 JS/CSS 的大图 Base64。
 
@@ -95,6 +96,8 @@ Bundle 模块归属、模块 rendered bytes、入口 chunk 和传递静态依赖
 
 当前 logo 已由 1176×1176、25.2KB 的源图收敛为满足 36px 展示所需的 128×128、6.5KB PNG；首屏品牌图显式提供尺寸、异步解码和高优先级提示。
 
+Solana 常用代币图中，SOL/WSOL 从 256×256 收敛为 96×96，USDC 从 2048×2048 收敛为 96×96；USDT 原图 200×200、6.0KB 已更小且继续保留。四张图合计由 182.5KB 降至 23.0KB，默认 SOL/USDT 首屏币对由 20.3KB 降至 9.4KB，并由 `check:first-screen-runtime` 的 24KB 硬门禁保护。
+
 浏览器测量结果只保存在 `.tmp/first-screen-load-latest.json`，文档不保留会随机器、浏览器和本地服务状态变化的旧 FCP/耗时快照。涉及 UI/runtime 加载边界的改动应重新运行测量并以本地产物判定。
 
 ## 回归门禁
@@ -105,6 +108,7 @@ Bundle 模块归属、模块 rendered bytes、入口 chunk 和传递静态依赖
 - manualChunks、dynamic import、App/ecosystem import 或异步 CSS 变化：执行 build、`check:first-screen-runtime` 和首屏测量。
 - `check:first-screen-runtime` 同时对 `SwapPage` 执行 20KB gzip 硬门禁，并检查其静态 import 是否回流 viem/Multicall。
 - 同一门禁把 `SolanaShell` 限制在 18KB gzip、其传递静态图限制在 35KB gzip，并禁止 Solana SDK、余额、价格、提交 runtime 和全局刷新调度器回流；初始 CSS 同时受 11.5KB gzip 硬门禁保护。
+- Solana 常用代币图片合计受 24KB 硬门禁保护，避免高分辨率源图再次进入默认币对或选币弹层。
 - 国际化 key/module 变化：执行 `pnpm run check:i18n`，确认只加载当前需要的模块语言包。
 
 ## 超预算处理顺序
