@@ -18,7 +18,7 @@
 | 后端角色 | 不在本项目范围内；当前项目仅负责前端和 Handler 合约，普通兑换由前端直连链上合约完成 |
 | 旧 API | `/v1/quote`、`/v1/swap-preview`、`/v1/signed-quote`、`/v1/signed-multihop-quote` 全部弃用 |
 
-当前 `contracts/Handler.sol` 已完成普通固定路线双测税入口升级，并修复 QuoteEngine 原生 BNB Route 使用 WBNB 首尾边界时的校验兼容；修复版生产地址已通过部署门禁并与前端新 ABI 原子切换，旧地址或已拒绝候选不得与新 ABI 混用。
+当前 `contracts/Handler.sol` 源码已同步新 RouteFi 地址；已部署 Handler 仍固化上一组 RouteFi 常量，重新部署并提供新 Handler 地址前，不能将其视为新 RouteFi 组合的完整价格/测税验收结果。普通用户交易不经过 Handler，仍按新 QuoteEngine 固定 Route 直接提交到新 SwapExecutor。
 
 ## BSC 硬编码配置
 
@@ -30,9 +30,9 @@
 | Chain Name | `BNB Smart Chain` |
 | Native Token | `BNB` |
 | BNB sentinel | `0x0000000000000000000000000000000000000000` |
-| QuoteEngine | `0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0` |
-| SwapExecutor | `0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564` |
-| Handler | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3`（修复版双入口 ABI；BSC 部署、owner、runtime、充值、测税、只读提款与价格门禁已通过） |
+| QuoteEngine | `0x06185E1089f84a3cB274D7813aCaf80f3907E601`（用户提供；BSC checksum、runtime、`paused=false` 和只读报价已验证） |
+| SwapExecutor / ApprovalSpender | `0x3f0cd75a6ecC7dF498418CfaC58f6465fD62a7eD`（用户提供；BSC checksum、runtime、`paused=false` 和只读交易模拟已验证） |
+| Handler | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3`（双入口 ABI；内部仍固化上一组 RouteFi 地址，等待重新部署） |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | USDT | `0x55d398326f99059fF775485246999027B3197955` |
 | USDC | `0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d` |

@@ -147,8 +147,10 @@ contract Handler {
     event BNBWithdrawn(address indexed recipient, uint256 amount);
 
     address private constant ZERO_ADDRESS = address(0);
-    address private constant QUOTE_ENGINE = 0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0;
-    address private constant SWAP_EXECUTOR = 0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564;
+    // BscScan: https://bscscan.com/address/0x06185E1089f84a3cB274D7813aCaf80f3907E601
+    address private constant QUOTE_ENGINE = 0x06185E1089f84a3cB274D7813aCaf80f3907E601;
+    // BscScan: https://bscscan.com/address/0x3f0cd75a6ecC7dF498418CfaC58f6465fD62a7eD
+    address private constant SWAP_EXECUTOR = 0x3f0cd75a6ecC7dF498418CfaC58f6465fD62a7eD;
     address private constant WBNB = 0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c;
     address private constant BNB_USD_ORACLE = 0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE;
     address private constant UNISWAP_V4_STATE_VIEW = 0xd13Dd3D6E93f276FAfc9Db9E6BB47C1180aeE0c4;

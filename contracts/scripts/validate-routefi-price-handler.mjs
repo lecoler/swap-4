@@ -19,7 +19,8 @@ const BSC_RPC_URL = process.env.BSC_RPC_URL || 'https://bsc-dataseed.binance.org
 const HANDLER_ADDRESS = process.env.PRICE_HANDLER_ADDRESS;
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
-const QUOTE_ENGINE = '0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0';
+// User-provided BSC deployment; verified against bytecode and read-only RouteFi calls.
+const QUOTE_ENGINE = '0x06185E1089f84a3cB274D7813aCaf80f3907E601';
 const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
 const BNB_USD_ORACLE = '0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE';
 const UNISWAP_V4_STATE_VIEW = '0xd13Dd3D6E93f276FAfc9Db9E6BB47C1180aeE0c4';

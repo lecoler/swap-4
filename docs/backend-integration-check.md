@@ -33,13 +33,13 @@
 
 | 合约 | BSC 地址 | 前端用途 |
 | --- | --- | --- |
-| `QuoteEngine` | `0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0` | 询价，只能用 static call |
-| `SwapExecutor` | `0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564` | 用户钱包提交 swap |
-| `Handler` | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` | 已通过部署门禁的 BSC 修复版双入口 Handler |
+| `QuoteEngine` | `0x06185E1089f84a3cB274D7813aCaf80f3907E601` | 询价，只能用 static call；checksum、runtime、未暂停状态和只读报价已验证 |
+| `SwapExecutor / ApprovalSpender` | `0x3f0cd75a6ecC7dF498418CfaC58f6465fD62a7eD` | 用户钱包提交 swap/授权 spender；checksum、runtime、未暂停状态和只读模拟已验证 |
+| `Handler` | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` | 上一组 RouteFi 地址对应的 BSC 修复版双入口 Handler；等待新部署地址 |
 
 前端不要硬编码或暴露 Registry、Adapter、QuoteModule、owner、keeper 或私钥。生产 RPC 事实源是 `src/ecosystems/evm/config/rpc-nodes.json`，内部开发节点只写入 gitignored 的 `rpc-nodes.internal.local.json`；两者均通过 `pnpm rpc:add` / `rpc:verify` 管理，钱包交易仍走用户钱包 provider。
 
-RouteFi V1 Pure Onchain 升级已同步重新部署 `contracts/Handler.sol`，并已将新 Handler 地址更新到 `src/ecosystems/evm/domains/handler/handler-config.ts`。
+`contracts/Handler.sol` 源码已同步新 RouteFi 地址，但当前已部署 Handler 固化的是上一组 RouteFi 常量；需要重新部署并更新 `handler-config.ts` 后，才能恢复新组合的完整 Handler 价格/测税验收。该差异不改变普通交易直接向新 SwapExecutor 提交的路径。
 
 ## 已弃用：RouteFi Java API 询价方案
 
