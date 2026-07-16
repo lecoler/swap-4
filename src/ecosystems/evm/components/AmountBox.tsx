@@ -1,7 +1,8 @@
 import { formatBalanceAmount, formatUsdAmount } from '../../../shared/format/number';
 import { t } from '../../../shared/i18n';
-import type { TokenRiskSummary } from '../domains/risk/token-risk';
+import type { TokenRiskSummary } from '../domains/risk/token-risk-model';
 import type { Token } from '../domains/routefi/types';
+import { formatPriceImpactBps, getPriceImpactLevel } from '../domains/market/price-impact';
 import { RiskIndicator } from './RiskIndicator';
 import { TokenSelectButton } from './TokenSelectButton';
 
@@ -29,22 +30,6 @@ function amountInputClass(value: string): string {
   if (compactLength >= 18) return 'amount-input amount-input-compact';
   if (compactLength >= 12) return 'amount-input amount-input-long';
   return 'amount-input';
-}
-
-export function formatPriceImpactBps(bps: number | undefined): string {
-  if (bps === undefined) return '';
-  const value = -(bps / 100);
-  const absValue = Math.abs(value);
-  const text = Number.isInteger(absValue) ? absValue.toFixed(0) : absValue.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
-  if (value === 0) return '0%';
-  return `${value > 0 ? '+' : '-'}${text}%`;
-}
-
-export function getPriceImpactLevel(bps: number | undefined): 'low' | 'medium' | 'high' | undefined {
-  if (bps === undefined) return undefined;
-  if (bps >= 500) return 'high';
-  if (bps >= 100) return 'medium';
-  return 'low';
 }
 
 function priceImpactClass(bps: number | undefined): string {

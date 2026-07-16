@@ -1,4 +1,4 @@
-import type { TokenRiskSummary } from '../../../domains/risk/token-risk';
+import type { TokenRiskSummary } from '../../../domains/risk/token-risk-model';
 import { t } from '../../../../../shared/i18n';
 
 export function nativeTokenRisk(): TokenRiskSummary {

@@ -48,6 +48,7 @@ if (typeof window !== 'undefined' && routeFromLocation(window.location.pathname)
 
 interface EvmShellProps {
   initialChainId?: number;
+  onPreloadNetwork?: (network: SelectableNetwork) => void;
   onSelectNetwork?: (network: SelectableNetwork) => void;
 }
 
@@ -387,6 +388,7 @@ export function EvmShell(props: EvmShellProps) {
           open={networkOpen}
           chains={SELECTABLE_CHAINS}
           chainId={chainId}
+          onPreload={props.onPreloadNetwork}
           onClose={() => setNetworkOpen(false)}
           onSelect={changeNetwork}
         />

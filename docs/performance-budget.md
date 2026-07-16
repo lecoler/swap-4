@@ -1,62 +1,76 @@
 # W 性能预算
 
-更新时间：2026-07-15
+更新时间：2026-07-16
 
 本文档只保留最近一次可复现构建基线、稳定预算和回归方法。逐次优化过程与旧 chunk 数据不再长期保存。
 
 ## 当前构建基线
 
-2026-07-15 执行 `pnpm run build`，TypeScript 与 Vite 构建通过，Vite 7.3.6 共转换 873 个模块。
+2026-07-16 执行 `pnpm run build`，TypeScript 与 Vite 构建通过，Vite 7.3.6 共转换 881 个模块。
 
 ### 首屏与生态入口
 
 | 资源 | gzip | 预算/结论 |
 | --- | ---: | --- |
-| `index-*.js` | 7.75KB | 入口，保持轻量 |
-| `App-*.js` | 5.85KB | App 壳，不包含生态业务 runtime |
-| `index-*.css` | 11.79KB | 低于 30KB 初始 CSS 预算 |
+| `index-*.js` | 7.79KB | 入口，保持轻量 |
+| `App-*.js` | 6.23KB | App 壳，不包含生态业务 runtime |
+| `index-*.css` | 10.99KB | Vite 展示值；门禁原始 gzip 为 10.73KB，低于 11.5KB 硬门禁 |
 | `dialog-extras-*.css` | 5.60KB | 异步加载，低于 8KB 建议值 |
-| `EvmShell-*.js` | 7.00KB | 进入 EVM 后加载并立即预取当前 Swap 路由 |
+| `EvmShell-*.js` | 7.12KB | 进入 EVM 后加载并立即预取当前 Swap 路由 |
 | `rpc-selector-*.js` | 3.49KB | 进入 EVM 后按 idle 条件加载，不进入 App 首屏 |
-| `SolanaShellEntry-*.js` | 8.89KB | 进入 Solana 后加载 |
 | `evm-viem-*.js` | 70.56KB | 不进入无钱包首屏，低于 90KB 建议值 |
-| `SolanaShell-*.js` | 71.17KB | 低于 75KB 建议值、85KB 硬门禁 |
+| `SolanaShell-*.js` | 14.82KB | Vite 展示值；门禁原始 gzip 为 14.47KB，低于 18KB 硬门禁 |
+| Buffer shim 异步 runtime | 8.76KB | 仅在 Solana SDK 模块加载前安装，不进入无连接 Swap 首屏 |
+| `index.browser.esm-*.js` | 53.81KB | Solana SDK 异步 runtime；仅在钱包恢复、余额或提交路径加载 |
 
 ### 主要异步业务页
 
 | 资源 | gzip | 预算/结论 |
 | --- | ---: | --- |
 | `TransactionRecordsPage-*.js` | 3.28KB | 通过 15KB 页面预算 |
-| `LiquidityPage-*.js` | 14.85KB | 接近但仍通过 15KB 页面预算 |
-| `SwapPage-*.js` | 20.99KB | EVM 二级核心业务页，独立跟踪，不计入 App 首屏；超过普通页面建议值，继续独立跟踪 |
-| `SwapPanelView-*.js` | 1.81KB | EVM/Solana 共用主面板展示，不重复维护两套结构 |
+| `TransactionRecordsPage-*.css` | 1.29KB | 仅进入交易记录路由时加载，不占用 Swap 首屏 CSS |
+| `LiquidityPage-*.js` | 15.02KB | Vite 展示值；门禁原始 gzip 仍低于 15KB 页面预算 |
+| `SwapPage-*.js` | 19.27KB | Vite 展示值；门禁原始 gzip 为 18.82KB，受 20KB 硬门禁保护且静态图不得包含 viem/Multicall |
 | `TokenRankingPanel-*.js` | 2.04KB | 已从 Swap 核心交互 chunk 拆出，visible + idle 后加载 |
-| `ThemeModeControl-*.js` | 4.07KB | Header/设置共享主题 view chunk |
+| `ThemeModeControl-*.js` | 1.79KB | Header/设置共享主题 view chunk；图标路径已等价精简 |
 
 ## 预算目标
 
 | 项目 | 目标 |
 | --- | ---: |
 | 无钱包首屏核心 JS | `<= 150KB gzip`，且不下载 EVM/Solana 业务 runtime |
-| 初始 CSS | `<= 30KB gzip` |
+| 初始 CSS | 硬上限 `11.5KB gzip` |
 | `dialog-extras` CSS | 建议 `<= 8KB gzip` |
 | 单个异步弹层 | `<= 10KB gzip` |
 | 普通异步业务页 | `<= 15KB gzip` |
+| `SwapPage` 核心入口 | 硬上限 `20KB gzip`，禁止静态引入 viem/Multicall 聚合读取 |
 | `evm-viem` | 建议 `<= 90KB gzip`，前提是不进入首屏 |
-| `SolanaShell` | 建议 `<= 75KB gzip`，硬上限 `85KB gzip` |
+| `SolanaShell` 核心入口 | 硬上限 `18KB gzip`，静态图禁止 Solana SDK、余额和提交 runtime |
+| `SolanaShell` 传递静态图 | 硬上限 `35KB gzip`，禁止全局刷新调度器回流 |
+| Solana SDK 异步 runtime | 建议 `<= 60KB gzip`，前提是不进入无连接 Swap 首屏 |
 | 首屏关键图片 | 建议合计 `<= 35KB` |
+| Solana 常用代币图 | 硬上限合计 `24KB`；最大展示 48px，源图按 2x 像素密度收敛 |
 
 同时保持：不引入重型图表库、完整 UI 框架、首屏钱包 UI Kit、远程 Web Font 或打入 JS/CSS 的大图 Base64。
 
 ## 稳定加载边界
 
 - `src/app/**` 不静态 import `src/ecosystems/evm/**` 或 `src/ecosystems/solana/**`。
-- AppShell 只通过动态 import 分发 `EvmShell` / `SolanaShellEntry`；Solana SDK、Buffer shim、生态 endpoint 和 RPC 不进入 App chunk。
+- AppShell 只通过动态 import 分发 `EvmShell` / `SolanaShell`；Solana SDK、Buffer shim、生态 endpoint 和 RPC 不进入 App chunk。
 - Vite 保持 `onlyExplicitManualChunks`；EVM vendor 分为 `evm-viem` 和 `evm-crypto`，业务 runtime 独立异步加载。
 - Token selector、设置、钱包详情、交易历史、K 线、风险、路线详情、交易详情和 Toast 按需加载。
 - EvmShell 模块加载且当前路由为 Swap 时立即共享同一 `loadSwapPage()` promise，避免等待首次 render/effect；App 层仍不引用 EVM 页面。
-- EVM 代币榜单组件独立分包，榜单数据只在 visible 且 Swap 主卡渲染后的 idle 阶段加载；Banner 使用稳定 memo 子树。
-- `dialog-extras.css` 只由异步 UI 入口加载；Liquidity 页面及 CSS 不进入 Swap 首屏。
+- AppShell 可根据同步注入环境和已保存钱包做生态 chunk 预加载，但不得请求 provider；无 provider 时不能仅凭陈旧网络偏好预加载生态 runtime。
+- 网络选择项和选币按钮在 hover、focus、pointer down 时预加载目标 chunk，实际状态切换仍由 click 完成。
+- EVM/Solana 的 Banner、榜单、静态 token list 和 RouteFi 提交跟踪在 Swap 主卡就绪后的 delayed idle 阶段启动；选币交互可提前触发其所需 runtime。EVM 榜单仍同时满足 visible 条件。
+- Swap Banner 的 Preact view 仅在次要 runtime 就绪后加载，首屏使用独立轻量占位结构；业务组件直接导入所需 shared view，避免 shared swap barrel 把 Banner/K 线回流到核心图。
+- EVM 内盘初始化只有在识别出真实内盘模式后，才并行加载模式实现、聚合读取和 allowance runtime；默认普通 Swap 静态依赖图不包含 `evm-viem`、`read-multicall` 或 `aggregate-read-plan`。
+- 常用代币不加载第三方风险归纳 runtime；非常用代币开始风险查询时再异步加载。风险类型与标签保留在轻量 `token-risk-model.ts`。
+- Solana Shell 使用纯 Base58 地址校验和直接领域 import；不得从 `domains/tokens.ts` barrel 回流 `token-program` / Solana SDK。
+- Solana Connection、余额读取、价格请求、wrap/swap 构造和签名确认只在钱包恢复、输入金额或提交路径加载。`sdk-runtime.ts` 在这些 SDK 模块求值前共享加载并安装 Buffer，失败后允许重试；无钱包首屏和打开选币弹层都不加载 Buffer / SDK。
+- Solana 周期报价与价格刷新在用户输入金额后才动态加载全局刷新调度器；首屏 delayed-idle hook 保持独立轻量实现，避免把完整调度器带入静态图。
+- RouteFi 提交跟踪实现独立异步分包，不再把 allowance/批量交易 runtime 静态带入 `SwapPage`。
+- `dialog-extras.css` 和交易记录 CSS 只由对应异步 UI/路由入口加载；Liquidity 页面及 CSS 不进入 Swap 首屏。
 - 非英文语言包按 app/evm/solana/liquidity 模块动态加载；英文不维护语言包。
 - RouteFi final quote、提交、Handler tax、selection orchestrator、swap refresh、quote registry、内盘 ABI/交易构造和 native-wrap final quote 按真实调用路径动态加载。
 - 无已保存钱包冷启动不做 gas 读取或 EVM/Solana 业务请求；RPC 节点测速按缓存恢复状态立即或 delayed idle 启动。每个 endpoint 只做4次按链级间隔排期的单项 `eth_blockNumber`，不得发送运行时 `eth_chainId` 或能力探测 Batch。
@@ -67,16 +81,22 @@
 
 ```bash
 pnpm run build
+pnpm run report:bundle
 pnpm exec vite preview --host 127.0.0.1 --port 4173
 pnpm run measure:first-screen
 ```
 
-结果写入 `.tmp/first-screen-load-latest.json`，只用于本地对比，不提交 Git。测量时至少检查：
+Bundle 模块归属、模块 rendered bytes、入口 chunk 和传递静态依赖图的 gzip 报告写入 `.tmp/bundle-report-latest.json`；首屏结果写入 `.tmp/first-screen-load-latest.json`。两者只用于本地对比，不提交 Git。当前 `SwapPage` 静态图为 53.18KB gzip / 16 chunks，且不包含 viem/Multicall；`SolanaShell` 静态图为 34.60KB gzip / 10 chunks，且不包含 Buffer、Solana SDK、余额、提交 runtime 或全局刷新调度器。首屏脚本固定覆盖桌面无钱包、Fast 4G 移动无钱包、EVM 未授权、EVM 已授权和 Solana 五种场景，并检查：
 
-- Shell visible、FCP、load 时间；
+- Shell visible、FCP、LCP、Swap core ready、CLS、long task 和 load 时间；
+- core ready 前的 JS 请求数与传输体积；
 - 500ms/3s 内 BSC RPC 数量；
-- 是否下载 `EvmShell`、`evm-viem`、`evm-runtime`、`SolanaShellEntry`、`SolanaShell`；
+- 是否下载 `EvmShell`、`evm-viem`、`evm-runtime`、`SolanaShell`，以及已废弃的 `SolanaShellEntry` 是否意外回流；
 - forbidden local resource 和页面横向溢出。
+
+当前 logo 已由 1176×1176、25.2KB 的源图收敛为满足 36px 展示所需的 128×128、6.5KB PNG；首屏品牌图显式提供尺寸、异步解码和高优先级提示。
+
+Solana 常用代币图中，SOL/WSOL 从 256×256 收敛为 96×96，USDC 从 2048×2048 收敛为 96×96；USDT 原图 200×200、6.0KB 已更小且继续保留。四张图合计由 182.5KB 降至 23.0KB，默认 SOL/USDT 首屏币对由 20.3KB 降至 9.4KB，并由 `check:first-screen-runtime` 的 24KB 硬门禁保护。
 
 浏览器测量结果只保存在 `.tmp/first-screen-load-latest.json`，文档不保留会随机器、浏览器和本地服务状态变化的旧 FCP/耗时快照。涉及 UI/runtime 加载边界的改动应重新运行测量并以本地产物判定。
 
@@ -86,6 +106,9 @@ pnpm run measure:first-screen
 - 发布前：`pnpm run check:full`。
 - 依赖或 SDK 变化：额外执行 `pnpm audit --audit-level moderate`。
 - manualChunks、dynamic import、App/ecosystem import 或异步 CSS 变化：执行 build、`check:first-screen-runtime` 和首屏测量。
+- `check:first-screen-runtime` 同时对 `SwapPage` 执行 20KB gzip 硬门禁，并检查其静态 import 是否回流 viem/Multicall。
+- 同一门禁把 `SolanaShell` 限制在 18KB gzip、其传递静态图限制在 35KB gzip，并禁止 Solana SDK、余额、价格、提交 runtime 和全局刷新调度器回流；初始 CSS 同时受 11.5KB gzip 硬门禁保护。
+- Solana 常用代币图片合计受 24KB 硬门禁保护，避免高分辨率源图再次进入默认币对或选币弹层。
 - 国际化 key/module 变化：执行 `pnpm run check:i18n`，确认只加载当前需要的模块语言包。
 
 ## 超预算处理顺序
@@ -93,5 +116,5 @@ pnpm run measure:first-screen
 1. 先检查是否有生态 runtime、SDK、ABI、语言包或弹层被静态带入首屏。
 2. 按真实用户路径拆分动态 import，不建立粗粒度的 shared 大 chunk。
 3. 清理重复 CSS、未使用资源和宽 ABI/barrel export。
-4. `LiquidityPage` 超过 15KB 时优先拆管理子流程或协议面板；`SolanaShell` 超过 75KB 时优先二级懒加载风险、K 线、钱包详情、历史、路线和设置。
+4. `LiquidityPage` 超过 15KB 时优先拆管理子流程或协议面板；`SolanaShell` 超过 18KB 时先检查 SDK、token barrel、Connection、余额和提交 runtime 是否静态回流。
 5. 只有在资源仍接近硬上限时再调整 manualChunks，避免为数字好看制造额外网络请求。

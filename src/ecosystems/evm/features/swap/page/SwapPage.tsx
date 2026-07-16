@@ -43,11 +43,12 @@ import { buildTokenRegistry } from '../../../domains/tokens/token-registry';
 import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
 import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
-import { SwapBanner } from '../../../../../shared/components/swap/SwapBanner';
+import { SwapBannerPlaceholder } from '../../../../../shared/components/swap/SwapBannerPlaceholder';
 import type { ActiveStaticBanner, ActiveStaticTokenRankingItem } from '../../../../../shared/static-data';
 import { readTokenRankingVisibility, writeTokenRankingVisibility } from '../../../../../shared/token-ranking/visibility';
 import { SwapPanel } from '../components/SwapPanel';
 import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
+import { useFirstScreenIdleReady } from '../../../../../shared/hooks/use-first-screen-idle-ready';
 import { buildTokenPricePollingCacheKey, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS } from '../../../hooks/useTokenPricePolling';
 import type {
   HandlerPoolKind,
@@ -118,8 +119,19 @@ const loadTokenRiskDialog = () => import('../../../components/TokenRiskDialog').
 const loadRouteFiAdvancedRouteDialog = () =>
   import('../../../components/RouteFiAdvancedRouteDialog').then((module) => module.RouteFiAdvancedRouteDialog);
 const loadQuoteDetails = () => import('../../../components/QuoteDetails').then((module) => module.QuoteDetails);
+const loadSwapBanner = () =>
+  import('../../../../../shared/components/swap/SwapBanner').then((module) => module.SwapBanner);
 const loadTokenRankingPanel = () =>
   import('../../../../../shared/token-ranking/TokenRankingPanel').then((module) => module.TokenRankingPanel);
+let swapTokenListRuntimePromise: Promise<typeof import('./swap-token-list-runtime')> | undefined;
+
+function loadSwapTokenListRuntime() {
+  swapTokenListRuntimePromise ??= import('./swap-token-list-runtime').catch((error) => {
+    swapTokenListRuntimePromise = undefined;
+    throw error;
+  });
+  return swapTokenListRuntimePromise;
+}
 
 export function SwapPage(props: SwapPageProps) {
   const { chainId, wallet } = props;
@@ -221,13 +233,15 @@ export function SwapPage(props: SwapPageProps) {
   const [chartOpen, setChartOpen] = useState(false);
   const [riskDialogSide, setRiskDialogSide] = useState<'in' | 'out'>();
   const [routeDetailsOpen, setRouteDetailsOpen] = useState(false);
+  const secondaryRuntimeReady = useFirstScreenIdleReady();
+  const SwapBanner = useLazyComponent(secondaryRuntimeReady, loadSwapBanner);
   const TokenSelector = useLazyComponent(selectorSide !== null, loadTokenSelector);
   const ManageTokensDialog = useLazyComponent(manageOpen, loadManageTokensDialog);
   const SwapSettingsDialog = useLazyComponent(settingsOpen, loadSwapSettingsDialog);
   const SwapChartDialog = useLazyComponent(chartOpen, loadSwapChartDialog);
   const TokenRiskDialog = useLazyComponent(Boolean(riskDialogSide), loadTokenRiskDialog);
   const RouteFiAdvancedRouteDialog = useLazyComponent(routeDetailsOpen, loadRouteFiAdvancedRouteDialog);
-  const TokenRankingPanel = useLazyComponent(rankingVisible, loadTokenRankingPanel);
+  const TokenRankingPanel = useLazyComponent(rankingVisible && secondaryRuntimeReady, loadTokenRankingPanel);
   const gasSettings = useGasSpeedSettings({ chainId, wallet });
   const batchSettings = useBatchSettings({ wallet });
   latestSwapAsyncContextRef.current = buildSwapAsyncContext({
@@ -239,6 +253,7 @@ export function SwapPage(props: SwapPageProps) {
   latestSwapStatusRef.current = status;
 
   useEffect(() => {
+    if (!secondaryRuntimeReady) return undefined;
     const controller = new AbortController();
     let active = true;
     void import('../../../../../shared/static-data/banner-runtime')
@@ -254,7 +269,7 @@ export function SwapPage(props: SwapPageProps) {
       active = false;
       controller.abort();
     };
-  }, []);
+  }, [secondaryRuntimeReady]);
 
   const rankingTokenKey = useMemo(
     () => tokens
@@ -266,7 +281,7 @@ export function SwapPage(props: SwapPageProps) {
   );
 
   useEffect(() => {
-    if (!rankingVisible) {
+    if (!rankingVisible || !secondaryRuntimeReady) {
       setRankingLoading(false);
       return;
     }
@@ -294,7 +309,7 @@ export function SwapPage(props: SwapPageProps) {
       cancelIdleLoad();
       controller.abort();
     };
-  }, [chainId, rankingRetry, rankingTokenKey, rankingVisible]);
+  }, [chainId, rankingRetry, rankingTokenKey, rankingVisible, secondaryRuntimeReady]);
 
   const customTokens = useMemo(() => getCustomTokens(chainId), [chainId, tokens.length]);
   const activeAmount = editedSide === 'pay' ? payAmount : receiveAmount;
@@ -464,6 +479,7 @@ export function SwapPage(props: SwapPageProps) {
     onFallbackBalanceRefresh: () => setBalanceRefreshKey((key) => key + 1),
   });
   useRouteFiSubmitTracking({
+    enabled: secondaryRuntimeReady,
     wallet,
     onTradeRecorded: props.onTradeRecorded,
     triggerPostTxRefresh,
@@ -628,7 +644,8 @@ export function SwapPage(props: SwapPageProps) {
     setTokenIn(selected.tokenIn);
     setTokenOut(selected.tokenOut);
     setTokenSelectionReady(!awaitTokenListBeforePersisting);
-    void import('./swap-token-list-runtime')
+    if (!awaitTokenListBeforePersisting) return undefined;
+    void loadSwapTokenListRuntime()
       .then((runtime) => runtime.loadSwapTokenList(chainId))
       .then((merged) => {
         if (ignore) return;
@@ -652,11 +669,19 @@ export function SwapPage(props: SwapPageProps) {
   }, [chainId]);
 
   useEffect(() => {
-    if (selectorSide === null && !rankingVisible) return;
+    if (selectorSide === null && !secondaryRuntimeReady) return;
     const controller = new AbortController();
     let active = true;
-    void import('./swap-token-list-runtime')
-      .then((runtime) => runtime.refreshSwapTokenList(chainId, controller.signal))
+    void loadSwapTokenListRuntime()
+      .then(async (runtime) => {
+        const cached = await runtime.loadSwapTokenList(chainId);
+        if (active) {
+          setTokens(cached);
+          setTokenIn((current) => refreshTokenFromList(current, cached));
+          setTokenOut((current) => refreshTokenFromList(current, cached));
+        }
+        return runtime.refreshSwapTokenList(chainId, controller.signal);
+      })
       .then((merged) => {
         if (!active) return;
         const currentSignature = tokensRef.current.map((token) => `${token.address}:${token.symbol}:${token.decimals}:${token.logoUrl ?? ''}`).join('|');
@@ -671,7 +696,7 @@ export function SwapPage(props: SwapPageProps) {
       active = false;
       controller.abort();
     };
-  }, [chainId, rankingRetry, rankingVisible, selectorSide !== null]);
+  }, [chainId, secondaryRuntimeReady, selectorSide !== null]);
 
   useEffect(() => {
     if (!tokenSelectionReady) return;
@@ -921,6 +946,10 @@ export function SwapPage(props: SwapPageProps) {
     });
   };
 
+  const preloadTokenSelector = () => {
+    void Promise.all([loadTokenSelector(), loadSwapTokenListRuntime()]).catch(() => undefined);
+  };
+
   const buyRankingToken = (item: ActiveStaticTokenRankingItem) => {
     const pair = resolveEvmRankingPurchasePair({ chainId, address: item.address, tokens });
     if (!pair) {
@@ -1069,9 +1098,14 @@ export function SwapPage(props: SwapPageProps) {
 
   return (
     <>
-      <section class={`swap-layout${rankingVisible ? ' has-token-ranking' : ''}`}>
+      <section
+        class={`swap-layout${rankingVisible ? ' has-token-ranking' : ''}`}
+        data-first-screen-state="swap-core-ready"
+      >
         <div class="swap-main-column">
-          <SwapBanner loading={bannerLoading} banner={activeBanner} />
+          {SwapBanner
+            ? <SwapBanner loading={bannerLoading} banner={activeBanner} />
+            : <SwapBannerPlaceholder />}
           <div class="swap-card-slot" ref={swapAnchorRef}>
             <SwapPanel
           chainId={chainId}
@@ -1118,6 +1152,7 @@ export function SwapPage(props: SwapPageProps) {
           }}
           onSelectPayToken={() => setSelectorSide('pay')}
           onSelectReceiveToken={() => setSelectorSide('receive')}
+          onTokenSelectorIntent={preloadTokenSelector}
           onSwitchTokens={switchTokens}
           onSettings={() => setSettingsOpen(true)}
           onQuickAmount={quickAmount}

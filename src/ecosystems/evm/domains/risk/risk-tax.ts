@@ -1,6 +1,6 @@
 import type { Token } from '../routefi/types';
 import { isCommonToken } from '../tokens/common-tokens';
-import type { TokenRiskSourceSummary, TokenRiskSummary } from './token-risk';
+import type { TokenRiskSourceSummary, TokenRiskSummary } from './token-risk-model';
 
 type TaxDirection = 'buy' | 'sell';
 

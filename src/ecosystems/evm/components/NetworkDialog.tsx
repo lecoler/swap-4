@@ -7,6 +7,7 @@ interface NetworkDialogProps {
   open: boolean;
   chains: AppChain[];
   chainId: number;
+  onPreload?: (network: SelectableNetwork) => void;
   onClose: () => void;
   onSelect: (network: SelectableNetwork) => void;
 }
@@ -24,6 +25,7 @@ export function NetworkDialog(props: NetworkDialogProps) {
       networks={visibleNetworks}
       selectedKey={selected?.key}
       selectedLabel={t('Current network')}
+      onPreload={props.onPreload}
       onClose={props.onClose}
       onSelect={props.onSelect}
     />

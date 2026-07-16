@@ -3,7 +3,12 @@ import { getStoredLocale, initLocale, setLocale, t, type Locale } from '../../sh
 import { loadAppLocaleMessages, requestLocaleLoadIdleCallback } from '../../shared/i18n/app-locale-loader';
 import { applyTheme, getStoredTheme } from '../../shared/theme/theme';
 import { isSelectableEvmChainId, type SelectableNetwork } from '../../config/networks';
-import { probeInjectedNetworks, type InjectedNetworkProbeResult } from '../network/injected-network-probe';
+import {
+  probeInjectedNetworks,
+  readInjectedNetworkHints,
+  type InjectedNetworkHints,
+  type InjectedNetworkProbeResult,
+} from '../network/injected-network-probe';
 import { storeNetworkKind } from '../network/network-kind-persistence';
 import { AppStateShell } from './AppStateShell';
 import { AppRuntimeLoader } from './AppRuntimeLoader';
@@ -23,8 +28,8 @@ function loadEvmShell() {
 }
 
 function loadSolanaShell() {
-  solanaShellPromise ??= import('../../ecosystems/solana/SolanaShellEntry')
-    .then((module) => module.loadSolanaShellComponent())
+  solanaShellPromise ??= import('../../ecosystems/solana/SolanaShell')
+    .then((module) => module.SolanaShell)
     .catch((error) => {
       solanaShellPromise = undefined;
       throw error;
@@ -44,6 +49,22 @@ function resolveMode(result: InjectedNetworkProbeResult): AppMode {
   if (hasEvm) return 'evm';
   if (hasSolana) return 'solana';
   return 'none';
+}
+
+function hintedNetworkKind(hints: InjectedNetworkHints): SelectableNetwork['networkKind'] | undefined {
+  if (hints.hasEvmProvider && !hints.hasSolanaProvider) return 'evm';
+  if (hints.hasSolanaProvider && !hints.hasEvmProvider) return 'solana';
+  if (hints.hasStoredEvmWallet) return 'evm';
+  if (hints.hasEvmProvider && hints.hasSolanaProvider) return hints.storedKind;
+  return undefined;
+}
+
+function preloadNetworkKind(kind: SelectableNetwork['networkKind']): void {
+  if (kind === 'evm') {
+    void loadEvmShell().catch(() => undefined);
+    return;
+  }
+  void loadSolanaShell().catch(() => undefined);
 }
 
 export function AppShell() {
@@ -79,6 +100,8 @@ export function AppShell() {
 
   useEffect(() => {
     let active = true;
+    const hintedKind = hintedNetworkKind(readInjectedNetworkHints());
+    if (hintedKind) preloadNetworkKind(hintedKind);
     void probeInjectedNetworks()
       .then((result) => {
         if (!active) return;
@@ -142,6 +165,10 @@ export function AppShell() {
     setSolanaLoadRetryKey((value) => value + 1);
   };
 
+  const preloadNetwork = (network: SelectableNetwork) => {
+    preloadNetworkKind(network.networkKind);
+  };
+
   const changeLocale = (nextLocale: Locale) => {
     setLocale(nextLocale);
     setLocaleState(nextLocale);
@@ -154,17 +181,32 @@ export function AppShell() {
 
   if (mode === 'evm') {
     return EvmShell
-      ? <EvmShell initialChainId={initialEvmChainId} onSelectNetwork={chooseNetwork} />
+      ? (
+        <EvmShell
+          initialChainId={initialEvmChainId}
+          onPreloadNetwork={preloadNetwork}
+          onSelectNetwork={chooseNetwork}
+        />
+      )
       : <RuntimeLoadingState locale={locale} onLocaleChange={changeLocale} />;
   }
   if (mode === 'solana') {
-    if (SolanaShell) return <SolanaShell onSelectNetwork={chooseNetwork} />;
+    if (SolanaShell) {
+      return <SolanaShell onPreloadNetwork={preloadNetwork} onSelectNetwork={chooseNetwork} />;
+    }
     return solanaLoadFailed
       ? <SolanaLoadFailedState locale={locale} onLocaleChange={changeLocale} onRetry={retrySolanaLoad} />
       : <RuntimeLoadingState locale={locale} onLocaleChange={changeLocale} />;
   }
   if (mode === 'choose') {
-    return <NetworkPendingShell locale={locale} onLocaleChange={changeLocale} onSelectNetwork={chooseNetwork} />;
+    return (
+      <NetworkPendingShell
+        locale={locale}
+        onLocaleChange={changeLocale}
+        onPreloadNetwork={preloadNetwork}
+        onSelectNetwork={chooseNetwork}
+      />
+    );
   }
   if (mode === 'none') return <DappBrowserRequiredState locale={locale} onLocaleChange={changeLocale} />;
 
@@ -174,6 +216,7 @@ export function AppShell() {
       status={t('Detecting wallet environment')}
       detecting
       onLocaleChange={changeLocale}
+      onPreloadNetwork={preloadNetwork}
       onSelectNetwork={chooseNetwork}
     />
   );

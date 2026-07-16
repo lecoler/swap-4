@@ -13,6 +13,7 @@ interface NetworkSelectionDialogProps {
   disabled?: boolean;
   closeLabel?: string;
   onClose: () => void;
+  onPreload?: (network: SelectableNetwork) => void;
   onSelect: (network: SelectableNetwork) => void;
 }
 
@@ -41,6 +42,15 @@ export function NetworkSelectionDialog(props: NetworkSelectionDialogProps) {
               disabled={props.disabled}
               key={network.key}
               type="button"
+              onFocus={() => {
+                if (!props.disabled) props.onPreload?.(network);
+              }}
+              onPointerDown={() => {
+                if (!props.disabled) props.onPreload?.(network);
+              }}
+              onPointerEnter={() => {
+                if (!props.disabled) props.onPreload?.(network);
+              }}
               onClick={() => {
                 if (!props.disabled) props.onSelect(network);
               }}

@@ -17,4 +17,3 @@ export {
   storeSolanaTokenSelection,
   type SolanaTokenBalanceInfo,
 } from './token-selection';
-export { readSolanaMintProgramOwner, isSolanaToken2022Mint } from './token-program';

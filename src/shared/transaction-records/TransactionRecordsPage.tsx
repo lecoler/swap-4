@@ -14,6 +14,7 @@ import type {
   TransactionRecordStatistics,
   TransactionRecordsClient,
 } from './types';
+import './transaction-records.css';
 
 export interface TransactionRecordsPageProps {
   chainId: number;

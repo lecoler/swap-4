@@ -61,7 +61,7 @@ describe('handler prices', () => {
     });
 
     expect(call).toHaveBeenCalledOnce();
-    expect(call.mock.calls[0][0].to).toBe('0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3');
+    expect(call.mock.calls[0][0].to).toBe('0xd8E86f547dfD20328536F80db59aAE73D800037E');
     expect(prices[four.address]).toBe(0.025);
     expect(prices[normal.address]).toBe(1.5);
   });

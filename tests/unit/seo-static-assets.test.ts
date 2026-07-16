@@ -129,7 +129,10 @@ describe('domain-neutral SEO static assets', () => {
   });
 
   it('defines the desktop and mobile token ranking layout contracts', () => {
-    const styles = readFileSync(resolve(process.cwd(), 'src/styles/components.css'), 'utf8');
+    const styles = [
+      readFileSync(resolve(process.cwd(), 'src/styles/components.css'), 'utf8'),
+      readFileSync(resolve(process.cwd(), 'src/shared/transaction-records/transaction-records.css'), 'utf8'),
+    ].join('\n');
     const baseStyles = readFileSync(resolve(process.cwd(), 'src/styles/base.css'), 'utf8');
     const baseTopbar = styles.slice(styles.indexOf('.topbar'), styles.indexOf('.brand'));
 

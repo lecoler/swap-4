@@ -1,17 +1,28 @@
-import { PublicKey } from '@solana/web3.js';
 import { SOL_NATIVE_TOKEN_ID, WSOL_MINT } from './config';
+
+const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+const BASE58_VALUES = new Map([...BASE58_ALPHABET].map((character, index) => [character, index]));
+
+function decodedBase58ByteLength(value: string): number | undefined {
+  let decoded = 0n;
+  for (const character of value) {
+    const digit = BASE58_VALUES.get(character);
+    if (digit === undefined) return undefined;
+    decoded = decoded * 58n + BigInt(digit);
+  }
+  let payloadBytes = 0;
+  for (let remaining = decoded; remaining > 0n; remaining >>= 8n) payloadBytes += 1;
+  let leadingZeroBytes = 0;
+  while (value[leadingZeroBytes] === '1') leadingZeroBytes += 1;
+  return leadingZeroBytes + payloadBytes;
+}
 
 export function isSolanaPublicKey(value: unknown): value is string {
   if (typeof value !== 'string' || value.trim() !== value || value.length < 32 || value.length > 44) {
     return false;
   }
 
-  try {
-    const key = new PublicKey(value);
-    return key.toBase58() === value;
-  } catch {
-    return false;
-  }
+  return decodedBase58ByteLength(value) === 32;
 }
 
 export function normalizeSolanaMintForApi(tokenIdOrMint: string): string {
@@ -27,8 +38,7 @@ export function isValidSolanaAddress(address: string): boolean {
 }
 
 export function normalizeSolanaAddress(address: string): string | undefined {
-  if (!isSolanaPublicKey(address)) return undefined;
-  return new PublicKey(address).toBase58();
+  return isSolanaPublicKey(address) ? address : undefined;
 }
 
 export function isNativeSolanaToken(mint?: string): boolean {
@@ -37,11 +47,4 @@ export function isNativeSolanaToken(mint?: string): boolean {
 
 export function toQuoteMint(mint: string): string {
   return normalizeSolanaMintForApi(mint);
-}
-
-export function toSolanaPublicKey(value: string): PublicKey {
-  if (!isSolanaPublicKey(value)) {
-    throw new Error(`Invalid Solana public key: ${value}`);
-  }
-  return new PublicKey(value);
 }

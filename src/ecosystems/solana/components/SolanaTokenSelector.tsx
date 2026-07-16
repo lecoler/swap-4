@@ -11,10 +11,9 @@ import {
   fetchSolanaTokenMetadata,
   getSolanaCommonTokens,
   getSolanaTokenList,
-  resolveSolanaTokenSelection,
-  type SolanaTokenBalanceInfo,
   validateSolanaTokenImport,
-} from '../domains/tokens';
+} from '../domains/token-list';
+import { resolveSolanaTokenSelection, type SolanaTokenBalanceInfo } from '../domains/token-selection';
 import type { SolanaToken } from '../domains/types';
 import { solanaAddressLine, SolanaTokenAvatar } from './solana-ui-adapters';
 

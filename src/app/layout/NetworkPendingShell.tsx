@@ -11,6 +11,7 @@ interface NetworkPendingShellProps {
   status?: string;
   detecting?: boolean;
   onLocaleChange: (locale: Locale) => void;
+  onPreloadNetwork?: (network: SelectableNetwork) => void;
   onSelectNetwork: (network: SelectableNetwork) => void;
 }
 
@@ -27,7 +28,7 @@ export function NetworkPendingShell(props: NetworkPendingShellProps) {
     <main class="app-shell network-pending-shell">
       <header class="topbar" role="banner">
         <a class="brand" href="/" aria-label={BRAND_NAME}>
-          <img class="brand-mark" src={BRAND_LOGO_SRC} alt="" />
+          <img class="brand-mark" src={BRAND_LOGO_SRC} alt="" width="36" height="36" decoding="async" fetchPriority="high" />
           <span class="brand-title" aria-hidden="true">{BRAND_NAME}</span>
         </a>
         <div class="top-actions">
@@ -115,6 +116,7 @@ export function NetworkPendingShell(props: NetworkPendingShellProps) {
         onClose={() => {
           if (!props.detecting) setNetworkDialogOpen(false);
         }}
+        onPreload={props.onPreloadNetwork}
         onSelect={selectNetwork}
       />
     </main>

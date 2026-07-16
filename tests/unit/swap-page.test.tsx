@@ -929,6 +929,7 @@ describe('SwapPage quote timing', () => {
     expect(slot?.firstElementChild).toBe(panel);
     expect(banner?.getAttribute('aria-hidden')).toBe('true');
 
+    await advanceTimersAndFlush(1_200);
     await waitFor(() => expect(container.querySelector('.swap-banner-placeholder')).toBeNull());
     expect(mainColumn?.children[0]).toBe(slot);
   });
@@ -1654,6 +1655,7 @@ describe('SwapPage quote timing', () => {
     expect(requestIdleCallback).toHaveBeenCalled();
 
     await drainIdleCallbacks(idleCallbacks);
+    await advanceTimersAndFlush(1_200);
     await flushEffects();
     await flushDynamicImports();
 
@@ -2317,6 +2319,8 @@ describe('SwapPage quote timing', () => {
     vi.stubGlobal('fetch', createFetchMock());
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
+    expect(tokenRankingRuntimeMock.load).not.toHaveBeenCalled();
+    await advanceTimersAndFlush(1_200);
     await advanceTimersAndFlush(300);
 
     await waitFor(() => expect(tokenRankingRuntimeMock.load).toHaveBeenCalledWith(expect.objectContaining({ chainId: 56 })));

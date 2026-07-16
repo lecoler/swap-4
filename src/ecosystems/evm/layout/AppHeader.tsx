@@ -48,7 +48,7 @@ export function AppHeader(props: AppHeaderProps) {
               props.onNavigate(NAV_ROUTES[0]);
             }}
           >
-            <img class="brand-mark" src={BRAND_LOGO_SRC} alt="" />
+            <img class="brand-mark" src={BRAND_LOGO_SRC} alt="" width="36" height="36" decoding="async" fetchPriority="high" />
             <span class="brand-title" aria-hidden="true">{BRAND_NAME}</span>
           </a>
         </div>

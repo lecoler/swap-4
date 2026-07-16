@@ -39,6 +39,27 @@ describe('NetworkSelectionDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('preloads a network on pointer or keyboard intent before selection', () => {
+    const onPreload = vi.fn();
+    render(
+      <NetworkSelectionDialog
+        open
+        networks={networks}
+        onClose={vi.fn()}
+        onPreload={onPreload}
+        onSelect={vi.fn()}
+      />,
+    );
+    const bscButton = screen.getByRole('button', { name: /BSC/ });
+
+    fireEvent.pointerEnter(bscButton);
+    fireEvent.focus(bscButton);
+    fireEvent.pointerDown(bscButton);
+
+    expect(onPreload).toHaveBeenCalledTimes(3);
+    expect(onPreload).toHaveBeenNthCalledWith(1, networks[0]);
+  });
+
   it('keeps shared dialog keyboard and backdrop close behavior', () => {
     const onClose = vi.fn();
     render(<NetworkSelectionDialog open networks={networks} onClose={onClose} onSelect={vi.fn()} />);

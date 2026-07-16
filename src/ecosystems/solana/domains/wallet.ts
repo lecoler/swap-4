@@ -1,5 +1,6 @@
-import { PublicKey, VersionedTransaction, type Commitment, type Transaction } from '@solana/web3.js';
+import type { Commitment, PublicKey, Transaction, VersionedTransaction } from '@solana/web3.js';
 import { isSolanaPublicKey } from './address';
+import { loadSolanaSdkModule } from './sdk-runtime';
 
 export type SolanaTransactionForSigning = Transaction | VersionedTransaction;
 type SolanaSignTransactionResult =
@@ -43,7 +44,7 @@ export interface SolanaWalletProviderInfo {
 
 export interface ConnectedSolanaWallet {
   address: string;
-  publicKey: PublicKey;
+  publicKey: Pick<PublicKey, 'toBase58'>;
   provider: SolanaWalletProvider;
   walletId: SolanaWalletProviderInfo['id'];
   providerLabel: string;
@@ -63,7 +64,7 @@ export interface SolanaSignatureStatus {
 export interface SolanaSignatureStatusConnection {
   getSignatureStatuses: (
     signatures: string[],
-    config?: { searchTransactionHistory?: boolean },
+    config?: { searchTransactionHistory: boolean },
   ) => Promise<{ value: Array<SolanaSignatureStatus | null> }>;
 }
 
@@ -80,9 +81,6 @@ interface SolanaProviderWindow extends Window {
   coinbaseSolana?: SolanaWalletProvider;
   bitkeep?: { solana?: SolanaWalletProvider };
 }
-
-const DEFAULT_CONFIRM_TIMEOUT_MS = 30_000;
-const DEFAULT_CONFIRM_POLL_INTERVAL_MS = 1_000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object');
@@ -178,14 +176,14 @@ function providerPriority(id: SolanaWalletProviderInfo['id']): number {
 
 function publicKeyToString(publicKey: unknown): string | undefined {
   if (typeof publicKey === 'string') return publicKey;
-  if (publicKey instanceof Uint8Array) return new PublicKey(publicKey).toBase58();
+  if (publicKey instanceof Uint8Array) return encodeBase58(publicKey);
   if (isRecord(publicKey) && typeof publicKey.toBase58 === 'function') {
     const value = publicKey.toBase58();
     return typeof value === 'string' ? value : undefined;
   }
   if (isRecord(publicKey) && typeof publicKey.toBytes === 'function') {
     const value = publicKey.toBytes();
-    if (value instanceof Uint8Array) return new PublicKey(value).toBase58();
+    if (value instanceof Uint8Array) return encodeBase58(value);
   }
   return undefined;
 }
@@ -255,7 +253,9 @@ function connectedWalletFromPublicKey(
   if (!address || !isSolanaPublicKey(address)) return undefined;
   return {
     address,
-    publicKey: new PublicKey(address),
+    publicKey: isRecord(publicKey) && typeof publicKey.toBase58 === 'function'
+      ? publicKey as Pick<PublicKey, 'toBase58'>
+      : { toBase58: () => address },
     provider,
     walletId,
     providerLabel: providerLabelText,
@@ -325,61 +325,13 @@ function encodeBase58(bytes: Uint8Array): string {
   return encoded;
 }
 
-function commitmentSatisfied(current: string | null | undefined, expected: Commitment): boolean {
-  if (expected === 'processed') return Boolean(current);
-  if (expected === 'confirmed') return current === 'confirmed' || current === 'finalized';
-  if (expected === 'finalized') return current === 'finalized';
-  return current === 'confirmed' || current === 'finalized';
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function createUserRejectedSigningError(): Error & { code: number } {
-  const error = new Error('User rejected the request.') as Error & { code: number };
-  error.code = 4001;
-  return error;
-}
-
-function assertSignedTransaction(value: unknown): SolanaTransactionForSigning {
-  if (value && typeof value === 'object' && typeof (value as { serialize?: unknown }).serialize === 'function') {
-    return value as SolanaTransactionForSigning;
-  }
-  throw createUserRejectedSigningError();
-}
-
-function signedTransactionBytes(value: unknown): Uint8Array | undefined {
-  if (value instanceof Uint8Array) return value;
-  if (Array.isArray(value)) return signedTransactionBytes(value[0]);
-  if (isRecord(value) && value.signedTransaction instanceof Uint8Array) return value.signedTransaction;
-  return undefined;
-}
-
 export async function confirmSolanaSignature(
   connection: SolanaSignatureStatusConnection,
   signature: string,
   options: ConfirmSolanaSignatureOptions = {},
 ): Promise<void> {
-  const commitment = options.commitment ?? 'confirmed';
-  const timeoutMs = options.timeoutMs ?? DEFAULT_CONFIRM_TIMEOUT_MS;
-  const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_CONFIRM_POLL_INTERVAL_MS;
-  const start = Date.now();
-
-  while (Date.now() - start <= timeoutMs) {
-    const statuses = await connection.getSignatureStatuses([signature], { searchTransactionHistory: true });
-    const status = statuses.value[0];
-    if (status?.err) {
-      throw new Error(`Solana transaction failed: ${JSON.stringify(status.err)}`);
-    }
-    if (status && commitmentSatisfied(status.confirmationStatus, commitment)) {
-      return;
-    }
-    if (pollIntervalMs <= 0) break;
-    await delay(pollIntervalMs);
-  }
-
-  throw new Error(`Timed out confirming Solana transaction: ${signature}`);
+  const runtime = await loadSolanaSdkModule(() => import('./wallet-transaction'));
+  return runtime.confirmSolanaSignature(connection, signature, options);
 }
 
 export async function sendSolanaTransaction(
@@ -388,23 +340,6 @@ export async function sendSolanaTransaction(
   connection: SolanaSendTransactionConnection,
   options: ConfirmSolanaSignatureOptions & { onSubmitted?: (signature: string) => void } = {},
 ): Promise<string> {
-  let signature: string;
-
-  if (transaction instanceof VersionedTransaction && provider.signTransaction) {
-    const signed = await provider.signTransaction(transaction);
-    signature = await connection.sendRawTransaction(signedTransactionBytes(signed) ?? assertSignedTransaction(signed).serialize());
-  } else if (provider.signAndSendTransaction) {
-    const result = await provider.signAndSendTransaction(transaction);
-    if (!result) throw createUserRejectedSigningError();
-    signature = normalizeSolanaSignature(result);
-  } else if (provider.signTransaction) {
-    const signed = await provider.signTransaction(transaction);
-    signature = await connection.sendRawTransaction(signedTransactionBytes(signed) ?? assertSignedTransaction(signed).serialize());
-  } else {
-    throw new Error('Solana wallet does not support transaction signing');
-  }
-
-  options.onSubmitted?.(signature);
-  await confirmSolanaSignature(connection, signature, options);
-  return signature;
+  const runtime = await loadSolanaSdkModule(() => import('./wallet-transaction'));
+  return runtime.sendSolanaTransaction(provider, transaction, connection, options);
 }

@@ -58,6 +58,13 @@ export interface InjectedNetworkProbeResult {
   hasStoredEvmWallet: boolean;
 }
 
+export interface InjectedNetworkHints {
+  hasEvmProvider: boolean;
+  hasSolanaProvider: boolean;
+  storedKind?: NetworkKind;
+  hasStoredEvmWallet: boolean;
+}
+
 const STORED_EVM_WALLET_KEY = 'w:last-wallet-id';
 const EVM_CHAIN_ID_TIMEOUT_MS = 180;
 
@@ -198,6 +205,18 @@ function firstSolanaProvider(win: Partial<ProbeWindow>): InjectedSolanaNetwork |
   return undefined;
 }
 
+export function readInjectedNetworkHints(
+  win: ProbeWindow = window as ProbeWindow,
+  storage: Storage | undefined = typeof window !== 'undefined' ? window.localStorage : undefined,
+): InjectedNetworkHints {
+  return {
+    hasEvmProvider: Boolean(firstEvmProvider(win)),
+    hasSolanaProvider: Boolean(firstSolanaProvider(win)),
+    storedKind: readStoredNetworkKind(storage),
+    hasStoredEvmWallet: Boolean(storage?.getItem(STORED_EVM_WALLET_KEY)),
+  };
+}
+
 export async function probeInjectedNetworks(
   win: ProbeWindow = window as ProbeWindow,
   storage: Storage | undefined = typeof window !== 'undefined' ? window.localStorage : undefined,
@@ -213,10 +232,11 @@ export async function probeInjectedNetworks(
       }
     : undefined;
 
+  const hints = readInjectedNetworkHints(win, storage);
   return {
     evm,
     solana: firstSolanaProvider(win),
-    storedKind: readStoredNetworkKind(storage),
-    hasStoredEvmWallet: Boolean(storage?.getItem(STORED_EVM_WALLET_KEY)),
+    storedKind: hints.storedKind,
+    hasStoredEvmWallet: hints.hasStoredEvmWallet,
   };
 }

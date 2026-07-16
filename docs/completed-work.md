@@ -1,6 +1,6 @@
 # 已完成工作汇总
 
-更新时间：2026-07-15
+更新时间：2026-07-16
 
 本文档合并原逐任务计划与设计草案，只保留已经进入当前代码的结果。具体实现以代码、测试、`project-status.md` 和专项文档为准。
 
@@ -11,9 +11,13 @@
 - 完成 V3 简化添加：价格区间、初始价格、总金额双币联动、已有 NFT position increase、收益领取和空仓位销毁。
 - 完成交易速度、节省 Gas、EIP-5792 批量、交易 toast、本地交易历史和 receipt 状态回写。
 - 将普通兑换从 RouteFi Java API 迁移到 Onchain QuoteEngine/SwapExecutor，并补齐固定路线、Exact Input/Output、路线箭头和高级路线详情。
+- 2026-07-16 将 BSC RouteFi 切换到用户提供的新 QuoteEngine 与 SwapExecutor/ApprovalSpender；两个地址均通过 EIP-55、非空 runtime、非代理、`paused=false` 和 BNB→USDT 只读固定 Route 模拟，新 Handler 部署仍待后续地址切换。
+- 2026-07-16 修复 Handler 内盘价格单位：FourMeme、OpenFour、Flap 的募集币 X18 原始价按实际 quote asset 换算为 USD X18；三个主网样本均通过编译后 runtime state override 与链上只读回归，并由随后激活的新 Handler 部署承载。
+- 2026-07-16 激活新 Handler `0xd8E86f547dfD20328536F80db59aAE73D800037E`：可执行 runtime 与当前源码一致，owner/非代理/`0.002 BNB` 余额、RouteFi 与三个内盘价格、internal/routed 测税和提款权限均通过只读验收，前端配置已原子切换。
 - 完成 native/wrapped native 的 WETH9 直连，绕过 RouteFi。
 - 接入并升级 BSC Handler：池类型、USD 价格、预充值测税、失败状态解析和前端交易详情。
 - 完成 quote 错误阻断、自动滑点、选币/刷新性能治理、Multicall3、RPC 节点选择和开发事件日志。
+- 2026-07-16 将 Solana SOL、WSOL、USDC 常用代币图按最大 48px 展示收敛到 96×96；默认 SOL/USDT 首屏图片减少 53.4%，四张常用图减少 87.4%，并增加 24KB 回归门禁。
 - 完成 src 分层、CSS primitives、国际化按模块加载、首屏 ABI/runtime 拆分、生态分包和资源预算门禁。
 - 完成 GeckoTerminal K 线改造与域名无关的首页 SEO 基线。
 
@@ -42,6 +46,11 @@
 - 完成 GoPlus fraction 与 Honeypot percent 的 bps 归一化和方向平均候补，优先级固定为 Handler fresh 实测 > 第三方平均 > 手动滑点；同步复用 selection seed route、拆分 seed/tax 依赖，进入 EVM 后立即预取 Swap，并把榜单组件/数据移到可见 idle 加载。
 - 完成全项目冗余审查：EVM/Solana Swap 主面板统一复用 shared `SwapPanelView`，基础 UI 直接引用 shared 唯一入口；移除未进入生产依赖图的旧 GeckoTerminal 价格 client、RPC batch orchestration、空 barrel、占位 token list、未引用品牌/代币资源与全局缩放事件拦截，并补齐 Handler 提款环境变量模板。
 - 按产品要求改为仅通过 viewport 禁用移动端页面缩放，同时保留桌面端浏览器缩放；新增与现有 WebStorm 格式兼容的 ESLint 10 flat config，并将 lint 纳入完整质量门禁。
+- 完成首屏加载专项优化：注入环境与交互意图预加载生态/选币 chunk，统一延后 Banner、榜单、静态 token list 和提交恢复 runtime，拆出 RouteFi 提交跟踪异步边界，压缩品牌 logo，并增加五场景 Fast 4G/CPU 首屏指标与 bundle 模块报告。
+- 完成 EVM 首屏第二阶段收敛：内盘 viem/Multicall 改为模式命中后加载，Banner 与非常用代币风险归纳延后，拆分轻量风险模型和价格影响纯函数，移除核心路径 shared barrel 回流，并新增 SwapPage 20KB gzip/静态依赖硬门禁与传递依赖报告。
+- 完成 Solana 首屏第三阶段收敛：以纯 Base58 校验替代首屏 SDK 地址校验，移除 token barrel 的 SDK 回流，Connection、余额、价格和交易构造改为钱包/输入/提交时加载；Solana core JS 从 123KB 降至 49KB，并增加 18KB gzip 与静态 SDK 回流门禁。
+- 完成 Solana 首屏第四阶段收敛：删除仅用于预装 Buffer 的 `SolanaShellEntry` 和一次串行请求，由共享 SDK runtime loader 在 SDK 求值前按需安装 shim；选币弹层改用 SDK-free 直接 import，Solana core JS 进一步降至 41KB、core ready 降至 1.34s。
+- 完成首屏第五阶段收敛：Solana 周期刷新调度器改为输入金额后加载，主题 SVG 路径精简，交易记录样式从全局 CSS 抽为路由级异步资源；Solana 传递静态图降至 34.60KB、core JS 降至 39KB，初始 CSS 降至 10.73KB，并增加静态图与初始 CSS 硬门禁。
 
 ## 已废弃或被替代的方向
 

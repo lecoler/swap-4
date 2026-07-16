@@ -1,6 +1,6 @@
 # RouteFi Onchain CA 接入说明
 
-更新时间：2026-07-15
+更新时间：2026-07-16
 
 本文档是 W 当前普通兑换询价与交易接入规范。旧 RouteFi Java 后端 API 询价方案已经弃用；普通兑换由前端直连 RouteFi Onchain V1 Pure Onchain 的 `QuoteEngine` 和 `SwapExecutor`。路线协议、池地址、`venueKey` 和 `adapterData` 展示细节见 `docs/routefi-protocol-pool-display.md`。
 
@@ -18,7 +18,7 @@
 | 后端角色 | 不在本项目范围内；当前项目仅负责前端和 Handler 合约，普通兑换由前端直连链上合约完成 |
 | 旧 API | `/v1/quote`、`/v1/swap-preview`、`/v1/signed-quote`、`/v1/signed-multihop-quote` 全部弃用 |
 
-当前 `contracts/Handler.sol` 已完成普通固定路线双测税入口升级，并修复 QuoteEngine 原生 BNB Route 使用 WBNB 首尾边界时的校验兼容；修复版生产地址已通过部署门禁并与前端新 ABI 原子切换，旧地址或已拒绝候选不得与新 ABI 混用。
+当前 `contracts/Handler.sol` 源码、已部署 Handler 和前端配置已统一到新 RouteFi 地址及 FourMeme、OpenFour、Flap 内盘募集币转 USD 逻辑。新 Handler 已通过可执行 runtime、owner、余额、RouteFi 与三个内盘价格、internal/routed 测税只读验收。普通用户交易不经过 Handler，仍按新 QuoteEngine 固定 Route 直接提交到新 SwapExecutor。
 
 ## BSC 硬编码配置
 
@@ -30,9 +30,9 @@
 | Chain Name | `BNB Smart Chain` |
 | Native Token | `BNB` |
 | BNB sentinel | `0x0000000000000000000000000000000000000000` |
-| QuoteEngine | `0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0` |
-| SwapExecutor | `0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564` |
-| Handler | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3`（修复版双入口 ABI；BSC 部署、owner、runtime、充值、测税、只读提款与价格门禁已通过） |
+| QuoteEngine | `0x06185E1089f84a3cB274D7813aCaf80f3907E601`（用户提供；BSC checksum、runtime、`paused=false` 和只读报价已验证） |
+| SwapExecutor / ApprovalSpender | `0x3f0cd75a6ecC7dF498418CfaC58f6465fD62a7eD`（用户提供；BSC checksum、runtime、`paused=false` 和只读交易模拟已验证） |
+| Handler | `0xd8E86f547dfD20328536F80db59aAE73D800037E`（当前启用；源码匹配、非代理、余额与价格/测税只读验收通过） |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | USDT | `0x55d398326f99059fF775485246999027B3197955` |
 | USDC | `0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d` |
@@ -42,6 +42,8 @@
 前端配置里不要放 Registry、Adapter、QuoteModule、owner、keeper 或私钥。生产 RPC 只写入 `src/ecosystems/evm/config/rpc-nodes.json`，内部开发节点只写入 gitignored 的 `rpc-nodes.internal.local.json`，统一通过 `pnpm rpc:add` / `rpc:verify` 管理；钱包交易仍走用户钱包 provider。
 
 金额刷新时，`routefi.quote` 与 `handler.price` 不得放进同一个 Multicall3 或 JSON-RPC Batch。Handler 的 RouteFi 现价读取会内部再次调用 QuoteEngine，两项共享等待边界时，慢调用会拖住另一项的 UI 更新。当前前端为两者注册独立调度任务，分别 direct `eth_call` 目标合约，并逐调用设置 viem `batch: false`，避免公共客户端在底层重新生成 single-item `aggregate3`；有有效金额时两者都保持 1500ms 周期、各自启用 in-flight 防重入，谁先返回谁先更新。金额变化只在 200ms debounce 后触发 quote，不重启或额外触发现价；无有效金额时不启动这两类请求。Handler 价格失败只影响 USD 展示，不得阻断正式 RouteFi quote；多 item 普通读取仍使用 Multicall3，钱包 provider、allowance、余额和提交预检不进入 quote/price 调度。
+
+Handler 对 FourMeme、OpenFour、Flap 的协议原始 `lastPrice` / `price` 统一按 quote asset X18 解释，再换算为 USD X18。quote asset 为原生 BNB 或 WBNB 时使用 BNB/USD Chainlink；其他 quote asset 通过 RouteFi 获取 USD 参考价。任何 quote asset 读取或 USD 换算失败都返回 0，不得回退成原始值。
 
 ## Route ProtocolType 路径展示
 

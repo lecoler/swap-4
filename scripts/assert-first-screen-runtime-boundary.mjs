@@ -1,12 +1,16 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
+import { gzipSync } from 'node:zlib';
 
 const STRICT = process.argv.includes('--strict');
 const HTML_ENTRY = path.resolve(process.cwd(), 'dist', 'index.html');
 const ASSETS_DIR = path.resolve(process.cwd(), 'dist', 'assets');
 const APP_SOURCE_DIR = path.resolve(process.cwd(), 'src', 'app');
 const SOLANA_SOURCE_DIR = path.resolve(process.cwd(), 'src', 'ecosystems', 'solana');
+const SOLANA_COMMON_TOKEN_ASSET_PATHS = ['sol.png', 'wsol.png', 'usdt.png', 'usdc.png'].map((fileName) =>
+  path.resolve(process.cwd(), 'public', 'assets', 'tokens', 'solana', fileName),
+);
 const SHARED_RUNTIME_DIRS = [
   path.resolve(process.cwd(), 'src', 'shared', 'components'),
   path.resolve(process.cwd(), 'src', 'shared', 'tx'),
@@ -67,6 +71,28 @@ const FORBIDDEN_FIRST_SCREEN_RESOURCES = [
   'banner-runtime',
   '/testResources/manifest.json',
 ];
+const EVM_SWAP_CORE_MAX_GZIP_BYTES = 20 * 1024;
+const FORBIDDEN_EVM_SWAP_STATIC_RESOURCES = [
+  'evm-viem',
+  'read-multicall',
+  'public-read-client',
+  'aggregate-read-plan',
+];
+const SOLANA_SHELL_MAX_GZIP_BYTES = 18 * 1024;
+const SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES = 35 * 1024;
+const SOLANA_COMMON_TOKEN_ASSETS_MAX_BYTES = 24 * 1024;
+const INITIAL_CSS_MAX_GZIP_BYTES = 11.5 * 1024;
+const FORBIDDEN_SOLANA_SHELL_STATIC_RESOURCES = [
+  'SolanaShellEntry',
+  'index.browser.esm',
+  'evm-crypto',
+  'balances',
+  'price-',
+  'wallet-transaction',
+  'wrap-',
+  'swap-',
+  'global-refresh-scheduler',
+];
 
 function newestAppChunk(files) {
   const appChunks = files
@@ -80,6 +106,49 @@ function newestEntryChunk(files) {
     .filter((file) => /^index-.*\.js$/.test(file.name))
     .sort((left, right) => right.mtimeMs - left.mtimeMs);
   return entryChunks[0];
+}
+
+function newestSwapPageChunk(files) {
+  return files
+    .filter((file) => /^SwapPage-.*\.js$/.test(file.name))
+    .sort((left, right) => right.mtimeMs - left.mtimeMs)[0];
+}
+
+function newestSolanaShellChunk(files) {
+  return files
+    .filter((file) => /^SolanaShell-.*\.js$/.test(file.name))
+    .sort((left, right) => right.mtimeMs - left.mtimeMs)[0];
+}
+
+function newestInitialCssAsset(files) {
+  return files
+    .filter((file) => /^index-.*\.css$/.test(file.name))
+    .sort((left, right) => right.mtimeMs - left.mtimeMs)[0];
+}
+
+function staticModuleImports(source) {
+  const importPattern = /\bimport\s*(?!\()(?:(?:[\w$*{},\s]+?from\s*)?)(['"])([^'"]+)\1/g;
+  return [...source.matchAll(importPattern)].map((match) => match[2]);
+}
+
+async function collectStaticChunkClosure(rootChunk, files) {
+  if (!rootChunk) return [];
+  const availableChunks = new Set(files.map((file) => file.name));
+  const queue = [rootChunk.name];
+  const closure = [];
+  const seen = new Set();
+  while (queue.length) {
+    const chunkName = queue.shift();
+    if (!chunkName || seen.has(chunkName)) continue;
+    seen.add(chunkName);
+    closure.push(chunkName);
+    const source = await readFile(path.join(ASSETS_DIR, chunkName), 'utf8');
+    for (const specifier of staticModuleImports(source)) {
+      const importedChunk = path.basename(specifier);
+      if (availableChunks.has(importedChunk)) queue.push(importedChunk);
+    }
+  }
+  return closure;
 }
 
 async function walkSourceFiles(dir, out = []) {
@@ -151,6 +220,32 @@ async function main() {
   const entryChunk = newestEntryChunk(files.filter((file) => file.isFile()));
   const entrySource = entryChunk ? await readFile(path.join(ASSETS_DIR, entryChunk.name), 'utf8') : '';
   const foundForbiddenEntryResources = FORBIDDEN_FIRST_SCREEN_RESOURCES.filter((symbol) => entrySource.includes(symbol));
+  const swapPageChunk = newestSwapPageChunk(files.filter((file) => file.isFile()));
+  const swapPageSource = swapPageChunk ? await readFile(path.join(ASSETS_DIR, swapPageChunk.name), 'utf8') : '';
+  const swapPageGzipBytes = swapPageSource ? gzipSync(swapPageSource).byteLength : 0;
+  const swapPageStaticImports = await collectStaticChunkClosure(swapPageChunk, files.filter((file) => file.isFile()));
+  const foundForbiddenSwapStaticResources = FORBIDDEN_EVM_SWAP_STATIC_RESOURCES.filter((symbol) =>
+    swapPageStaticImports.some((specifier) => specifier.includes(symbol)),
+  );
+  const solanaShellChunk = newestSolanaShellChunk(files.filter((file) => file.isFile()));
+  const solanaShellSource = solanaShellChunk ? await readFile(path.join(ASSETS_DIR, solanaShellChunk.name), 'utf8') : '';
+  const solanaShellGzipBytes = solanaShellSource ? gzipSync(solanaShellSource).byteLength : 0;
+  const solanaShellStaticImports = await collectStaticChunkClosure(solanaShellChunk, files.filter((file) => file.isFile()));
+  const solanaStaticClosureGzipBytes = (
+    await Promise.all(solanaShellStaticImports.map(async (chunkName) => {
+      const chunkSource = await readFile(path.join(ASSETS_DIR, chunkName));
+      return gzipSync(chunkSource).byteLength;
+    }))
+  ).reduce((total, size) => total + size, 0);
+  const foundForbiddenSolanaStaticResources = FORBIDDEN_SOLANA_SHELL_STATIC_RESOURCES.filter((symbol) =>
+    solanaShellStaticImports.some((specifier) => specifier.includes(symbol)),
+  );
+  const initialCssAsset = newestInitialCssAsset(files.filter((file) => file.isFile()));
+  const initialCssSource = initialCssAsset ? await readFile(path.join(ASSETS_DIR, initialCssAsset.name)) : undefined;
+  const initialCssGzipBytes = initialCssSource ? gzipSync(initialCssSource).byteLength : 0;
+  const solanaCommonTokenAssetsBytes = (
+    await Promise.all(SOLANA_COMMON_TOKEN_ASSET_PATHS.map((assetPath) => readFile(assetPath)))
+  ).reduce((total, asset) => total + asset.byteLength, 0);
   const staticEcosystemImports = await findStaticEcosystemSourceImports();
   const solanaImportsEvm = await findForbiddenSourceImports(SOLANA_SOURCE_DIR, /ecosystems\/evm/, 'solana-imports-evm');
   const sharedImportsEcosystem = (
@@ -171,6 +266,26 @@ async function main() {
     }`,
   );
   console.log(
+    `[first-screen-runtime] EVM Swap core: ${swapPageChunk?.name ?? 'missing'}, gzip=${(
+      swapPageGzipBytes / 1024
+    ).toFixed(2)}KB, forbidden static resources=${
+      foundForbiddenSwapStaticResources.length ? foundForbiddenSwapStaticResources.join(', ') : 'none'
+    }`,
+  );
+  console.log(
+    `[first-screen-runtime] Solana Swap core: ${solanaShellChunk?.name ?? 'missing'}, gzip=${(
+      solanaShellGzipBytes / 1024
+    ).toFixed(2)}KB, static closure=${(solanaStaticClosureGzipBytes / 1024).toFixed(2)}KB, forbidden static resources=${
+      foundForbiddenSolanaStaticResources.length ? foundForbiddenSolanaStaticResources.join(', ') : 'none'
+    }`,
+  );
+  console.log(
+    `[first-screen-runtime] Initial CSS: ${initialCssAsset?.name ?? 'missing'}, gzip=${(
+      initialCssGzipBytes / 1024
+    ).toFixed(2)}KB`,
+  );
+  console.log(`[first-screen-runtime] Solana common token assets: ${(solanaCommonTokenAssetsBytes / 1024).toFixed(2)}KB`);
+  console.log(
     `[first-screen-runtime] App static ecosystem imports: ${
       staticEcosystemImports.length ? staticEcosystemImports.join(' | ') : 'none'
     }`,
@@ -190,6 +305,42 @@ async function main() {
   }
   if (STRICT && foundForbiddenEntryResources.length) {
     console.error('[first-screen-runtime] Runtime chunks leaked into entry chunk preload graph.');
+    process.exit(1);
+  }
+  if (STRICT && !swapPageChunk) {
+    console.error('[first-screen-runtime] Missing SwapPage-*.js chunk.');
+    process.exit(1);
+  }
+  if (STRICT && swapPageGzipBytes > EVM_SWAP_CORE_MAX_GZIP_BYTES) {
+    console.error('[first-screen-runtime] EVM Swap core exceeded the 20KB gzip budget.');
+    process.exit(1);
+  }
+  if (STRICT && foundForbiddenSwapStaticResources.length) {
+    console.error('[first-screen-runtime] Heavy EVM read runtime leaked into SwapPage static imports.');
+    process.exit(1);
+  }
+  if (STRICT && !solanaShellChunk) {
+    console.error('[first-screen-runtime] Missing SolanaShell-*.js chunk.');
+    process.exit(1);
+  }
+  if (STRICT && solanaShellGzipBytes > SOLANA_SHELL_MAX_GZIP_BYTES) {
+    console.error('[first-screen-runtime] Solana Swap core exceeded the 18KB gzip budget.');
+    process.exit(1);
+  }
+  if (STRICT && foundForbiddenSolanaStaticResources.length) {
+    console.error('[first-screen-runtime] Solana SDK or interaction runtime leaked into SolanaShell static imports.');
+    process.exit(1);
+  }
+  if (STRICT && solanaStaticClosureGzipBytes > SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES) {
+    console.error('[first-screen-runtime] Solana static closure exceeded the 35KB gzip budget.');
+    process.exit(1);
+  }
+  if (STRICT && (!initialCssAsset || initialCssGzipBytes > INITIAL_CSS_MAX_GZIP_BYTES)) {
+    console.error('[first-screen-runtime] Initial CSS is missing or exceeded the 11.5KB gzip budget.');
+    process.exit(1);
+  }
+  if (STRICT && solanaCommonTokenAssetsBytes > SOLANA_COMMON_TOKEN_ASSETS_MAX_BYTES) {
+    console.error('[first-screen-runtime] Solana common token assets exceeded the 24KB budget.');
     process.exit(1);
   }
   if (STRICT && staticEcosystemImports.length) {

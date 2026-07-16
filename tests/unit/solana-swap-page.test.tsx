@@ -101,6 +101,14 @@ function solanaSwapPage(
   );
 }
 
+async function advanceFirstScreenIdle(): Promise<void> {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1_200);
+    await vi.dynamicImportSettled();
+    await Promise.resolve();
+  });
+}
+
 function quoteResponse(outputAmount = '150000000') {
   return {
     inputMint: 'So11111111111111111111111111111111111111112',
@@ -131,6 +139,7 @@ describe('SolanaSwapPage', () => {
   });
 
   it('renders the shared banner loading slot above the Solana swap card', async () => {
+    vi.useFakeTimers();
     const { container } = renderSolanaSwapPage();
 
     const layout = container.querySelector('.swap-layout');
@@ -141,11 +150,13 @@ describe('SolanaSwapPage', () => {
     expect(layout?.children[0]).toBe(mainColumn);
     expect(mainColumn?.children[0]).toBe(banner);
     expect(mainColumn?.children[1]).toBe(slot);
+    await advanceFirstScreenIdle();
     await waitFor(() => expect(container.querySelector('.swap-banner-placeholder')).toBeNull());
     expect(mainColumn?.children[0]).toBe(slot);
   });
 
   it('loads Solana rankings and resets quick purchase to native SOL', async () => {
+    vi.useFakeTimers();
     tokenRankingRuntimeMock.load.mockResolvedValue([{
       address: USDT_MINT,
       logoUrl: '/usdt.png',
@@ -156,6 +167,8 @@ describe('SolanaSwapPage', () => {
     }]);
     renderSolanaSwapPage();
 
+    expect(tokenRankingRuntimeMock.load).not.toHaveBeenCalled();
+    await advanceFirstScreenIdle();
     await waitFor(() => expect(tokenRankingRuntimeMock.load).toHaveBeenCalledWith(expect.objectContaining({ chainId: -1 })));
     fireEvent.click(await screen.findByRole('button', { name: /Buy USDT now|立即购买 USDT/ }));
 
@@ -174,12 +187,13 @@ describe('SolanaSwapPage', () => {
     }]);
     renderSolanaSwapPage();
 
-    await waitFor(() => expect(solanaStaticDataMock.loadCached).toHaveBeenCalledTimes(1));
+    expect(solanaStaticDataMock.loadCached).not.toHaveBeenCalled();
     expect(solanaStaticDataMock.refresh).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'SOL' }));
 
-    await waitFor(() => expect(solanaStaticDataMock.refresh).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByText('JUP')).toBeTruthy());
+    await waitFor(() => expect(solanaStaticDataMock.loadCached).toHaveBeenCalledTimes(1), { timeout: 2_000 });
+    await waitFor(() => expect(solanaStaticDataMock.refresh).toHaveBeenCalledTimes(1), { timeout: 2_000 });
+    await waitFor(() => expect(screen.getByText('JUP')).toBeTruthy(), { timeout: 2_000 });
   });
 
   it('does not repeat first-screen balance RPC reads when custom token restore is unchanged', async () => {

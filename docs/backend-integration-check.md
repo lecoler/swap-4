@@ -1,6 +1,6 @@
 # W 前端直连链上与旧后端弃用边界
 
-更新时间：2026-07-15
+更新时间：2026-07-16
 
 ## 当前状态
 
@@ -33,13 +33,13 @@
 
 | 合约 | BSC 地址 | 前端用途 |
 | --- | --- | --- |
-| `QuoteEngine` | `0x8dB0b1525c301e9b2D5766f8D29d62AAdfcEeCe0` | 询价，只能用 static call |
-| `SwapExecutor` | `0x0890ee5C3B1B3A3ba5f60f849acD9aCE6e5eC564` | 用户钱包提交 swap |
-| `Handler` | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` | 已通过部署门禁的 BSC 修复版双入口 Handler |
+| `QuoteEngine` | `0x06185E1089f84a3cB274D7813aCaf80f3907E601` | 询价，只能用 static call；checksum、runtime、未暂停状态和只读报价已验证 |
+| `SwapExecutor / ApprovalSpender` | `0x3f0cd75a6ecC7dF498418CfaC58f6465fD62a7eD` | 用户钱包提交 swap/授权 spender；checksum、runtime、未暂停状态和只读模拟已验证 |
+| `Handler` | `0xd8E86f547dfD20328536F80db59aAE73D800037E` | 当前 BSC Handler；runtime/owner/余额、RouteFi 与三个内盘价格、internal/routed 测税均已只读验收 |
 
 前端不要硬编码或暴露 Registry、Adapter、QuoteModule、owner、keeper 或私钥。生产 RPC 事实源是 `src/ecosystems/evm/config/rpc-nodes.json`，内部开发节点只写入 gitignored 的 `rpc-nodes.internal.local.json`；两者均通过 `pnpm rpc:add` / `rpc:verify` 管理，钱包交易仍走用户钱包 provider。
 
-RouteFi V1 Pure Onchain 升级已同步重新部署 `contracts/Handler.sol`，并已将新 Handler 地址更新到 `src/ecosystems/evm/domains/handler/handler-config.ts`。
+`contracts/Handler.sol` 源码、新部署 Handler 和 `handler-config.ts` 已统一到新 RouteFi 地址及内盘 USD 换算逻辑。部署后只读验收确认可执行 runtime 与当前源码一致，且新 Handler 具有 `0.002 BNB` 测税预充值余额。普通交易仍直接向 SwapExecutor 提交，不经过 Handler。
 
 ## 已弃用：RouteFi Java API 询价方案
 
@@ -77,6 +77,7 @@ RouteFi V1 Pure Onchain 升级已同步重新部署 `contracts/Handler.sol`，�
 - FourMeme / OpenFour / Flap 内盘报价和交易仍由前端直连各自合约，不回退旧 RouteFi Java API。
 - FourMeme / OpenFour / Flap 池子类型判断统一使用 Handler `detectTokenPoolTypes`；前端不再读取或缓存 token `owner()`，Handler 确认后才读取 `_tokenInfos`、OpenFour `tokens()` / `tokenPhase()` 或 Flap `getTokenV7` 做募集币校正。
 - Swap 周期 USD 现价统一使用 Handler `getTokenPrices` 的 direct `eth_call`，逐调用设置 viem `batch:false`，并与 RouteFi quote 使用独立 1500ms 调度；该方法不是 `view`，调用方仍不得发送真实交易。其他多项普通读取才继续使用 Multicall3。
+- Handler 读取 FourMeme、OpenFour、Flap 内盘价时，必须把协议返回的募集币 X18 单价按实际 quote asset 换算为 USD X18；原生 BNB / WBNB 使用 BNB/USD oracle，其他 quote asset 使用 RouteFi USD 参考价，换算失败返回 0。
 - Handler `simulateTokenTaxes` 只允许前端用 `eth_call/staticCall` 调用；当前前端传 `msg.value=0`，使用 Handler 合约预充值余额中的固定 `0.001 BNB` 样本额，不依赖用户钱包 BNB 余额。fresh Handler 当前方向税率优先参与自动滑点；无有效 Handler 税率时使用 GoPlus/Honeypot 方向税率平均候补，两者都不可用才临时回退手动滑点。测税不改写交易 route 或 calldata，也不与第三方做一致性验证。
 - GoPlus、Honeypot、Jupiter Price v3、Jupiter Ultra Shield、Handler 当前价、Handler 测税、GeckoTerminal K 线接口与 RouteFi Onchain / Solana muskcloud 询价解耦，失败时不阻塞普通询价；K 线不使用 RouteFi route/pool 或 MuskSwap 后端数据。
 - 普通 Swap 最优报价完全交由 RouteFi / Handler 合约能力处理，前端不做多源最优报价竞价。

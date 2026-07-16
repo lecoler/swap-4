@@ -1,48 +1,46 @@
 import type { Connection } from '@solana/web3.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { SwapPanelView } from '../../../shared/components/swap/SwapPanelView';
-import { SwapBanner } from '../../../shared/components/swap/SwapBanner';
+import { SwapBannerPlaceholder } from '../../../shared/components/swap/SwapBannerPlaceholder';
 import type { ActiveStaticBanner, ActiveStaticTokenRankingItem } from '../../../shared/static-data';
-import { TokenRankingPanel } from '../../../shared/token-ranking/TokenRankingPanel';
 import { readTokenRankingVisibility, writeTokenRankingVisibility } from '../../../shared/token-ranking/visibility';
 import { logDevEvent } from '../../../shared/debug/dev-event-log';
 import { formatOnChainError } from '../../../shared/errors/onchain-error';
 import { formatBalanceAmount, formatUsdAmount } from '../../../shared/format/number';
 import { useLazyComponent } from '../../../shared/hooks/useLazyComponent';
+import { useFirstScreenIdleReady } from '../../../shared/hooks/use-first-screen-idle-ready';
 import { t } from '../../../shared/i18n';
-import { globalRefreshScheduler } from '../../../shared/scheduler/global-refresh-scheduler';
+import type { RefreshTask } from '../../../shared/scheduler/global-refresh-scheduler';
 import { parseSolanaUnits, formatSolanaUnits } from '../domains/amount';
 import { getSolanaTokenIdentityKey } from '../domains/address';
-import { buildSolanaNativeBalanceMap, readSolanaNativeBalance, readSolanaTokenBalances } from '../domains/balances';
 import { SOLANA_CHAIN_ID, SOL_NATIVE_TOKEN_ID, WSOL_MINT } from '../domains/config';
 import { resolveSolanaRankingPurchasePair } from '../domains/ranking-purchase';
-import { fetchSolanaPricesCached, getSolanaPriceMints, normalizeSolanaPriceMint } from '../domains/price';
+import { loadSolanaSdkModule } from '../domains/sdk-runtime';
+import { getSolanaPriceMints, normalizeSolanaPriceMint } from '../domains/price-mints';
 import { fetchSolanaQuote, type SolanaQuoteRequest } from '../domains/quote';
-import { executeSolanaSwap } from '../domains/swap';
+import { readSolanaCustomTokens, writeSolanaCustomTokens } from '../domains/custom-tokens';
+import { getSolanaTokenList, isSolanaCommonToken } from '../domains/token-list';
 import {
   applySolanaTokenPairSelection,
-  getSolanaTokenList,
-  isSolanaCommonToken,
-  readSolanaCustomTokens,
   resolveStoredSolanaTokenSelection,
   storeSolanaTokenSelection,
   type SolanaTokenBalanceInfo,
-  writeSolanaCustomTokens,
-} from '../domains/tokens';
+} from '../domains/token-selection';
 import type { SolanaRiskComparison } from '../domains/risk';
 import type { SolanaPriorityLevel, SolanaToken, SolanaTrade } from '../domains/types';
 import {
   sendSolanaTransaction,
   type SolanaWalletProvider,
 } from '../domains/wallet';
-import { createUnwrapSolTransaction, createWrapSolTransaction, isSolanaWrapPair } from '../domains/wrap';
+import { isSolanaWrapPair } from '../domains/wrap-pair';
 import { formatSolanaPriceImpactPercent } from '../components/solana-trade-display';
 import { toSolanaRiskView, toSolanaSwapTokenView } from '../components/solana-swap-page-adapters';
 
 interface SolanaSwapPageProps {
   walletAddress?: string;
   provider?: SolanaWalletProvider;
-  connection: Connection;
+  connection?: Connection;
+  getConnection?: () => Promise<Connection>;
   themeMode: 'light' | 'dark';
   onThemeChange: (mode: 'light' | 'dark') => void;
   onConnectWallet: () => void;
@@ -74,6 +72,49 @@ const loadSolanaSwapChartDialog = () =>
 const loadSolanaRouteDetailsDialog = () =>
   import('../components/SolanaRouteDetailsDialog').then((module) => module.SolanaRouteDetailsDialog);
 const loadSolanaTradeDetails = () => import('../components/SolanaTradeDetails').then((module) => module.SolanaTradeDetails);
+const loadSwapBanner = () => import('../../../shared/components/swap/SwapBanner').then((module) => module.SwapBanner);
+const loadTokenRankingPanel = () =>
+  import('../../../shared/token-ranking/TokenRankingPanel').then((module) => module.TokenRankingPanel);
+let solanaStaticDataRuntimePromise: Promise<typeof import('../domains/static-data')> | undefined;
+let solanaBalanceRuntimePromise: Promise<typeof import('../domains/balances')> | undefined;
+
+function loadSolanaStaticDataRuntime() {
+  solanaStaticDataRuntimePromise ??= import('../domains/static-data').catch((error) => {
+    solanaStaticDataRuntimePromise = undefined;
+    throw error;
+  });
+  return solanaStaticDataRuntimePromise;
+}
+
+function resolveSolanaConnection(props: Pick<SolanaSwapPageProps, 'connection' | 'getConnection'>): Promise<Connection> {
+  if (props.connection) return Promise.resolve(props.connection);
+  if (props.getConnection) return props.getConnection();
+  return Promise.reject(new Error('Solana connection is unavailable'));
+}
+
+function loadSolanaBalanceRuntime() {
+  solanaBalanceRuntimePromise ??= loadSolanaSdkModule(() => import('../domains/balances')).catch((error) => {
+    solanaBalanceRuntimePromise = undefined;
+    throw error;
+  });
+  return solanaBalanceRuntimePromise;
+}
+
+function registerSolanaRefreshTask(task: RefreshTask): () => void {
+  let active = true;
+  let unregister: (() => void) | undefined;
+  void import('../../../shared/scheduler/global-refresh-scheduler')
+    .then(({ globalRefreshScheduler }) => {
+      if (!active) return;
+      const handle = globalRefreshScheduler.register(task);
+      unregister = () => handle.unregister();
+    })
+    .catch(() => undefined);
+  return () => {
+    active = false;
+    unregister?.();
+  };
+}
 
 function fetchSolanaTokenRiskComparisonCached(mint: string, fetcher?: typeof fetch, now?: number): Promise<SolanaRiskComparison> {
   return import('../domains/risk-cache').then((module) => module.fetchSolanaTokenRiskComparisonCached(mint, fetcher, now));
@@ -194,6 +235,7 @@ function solanaBalanceReadCacheKey(
 
 function readSolanaBalancesDeduped(
   connection: Connection,
+  runtime: typeof import('../domains/balances'),
   walletAddress: string,
   balanceTokens: SolanaToken[],
   tokensBalanceKey: string,
@@ -223,13 +265,13 @@ function readSolanaBalancesDeduped(
   }
 
   const promise = Promise.allSettled([
-    readSolanaNativeBalance(connection, walletAddress),
-    readSolanaTokenBalances(connection, walletAddress, balanceTokens),
+    runtime.readSolanaNativeBalance(connection, walletAddress),
+    runtime.readSolanaTokenBalances(connection, walletAddress, balanceTokens),
   ]).then(([nativeResult, tokenBalancesResult]) => {
     const nextBalances = tokenBalancesResult.status === 'fulfilled' ? tokenBalancesResult.value : {};
     const balances = nativeResult.status !== 'fulfilled' ? nextBalances : {
       ...nextBalances,
-      ...buildSolanaNativeBalanceMap(nativeResult.value),
+      ...runtime.buildSolanaNativeBalanceMap(nativeResult.value),
     };
     if (__DEV_EVENT_LOG__) {
       logDevEvent('balance', 'solana:read:end', {
@@ -298,6 +340,8 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const [riskSide, setRiskSide] = useState<TokenSide>();
   const [chartOpen, setChartOpen] = useState(false);
   const [routeDetailsOpen, setRouteDetailsOpen] = useState(false);
+  const secondaryRuntimeReady = useFirstScreenIdleReady();
+  const SwapBanner = useLazyComponent(secondaryRuntimeReady, loadSwapBanner);
   const [riskByMint, setRiskByMint] = useState<Record<string, SolanaRiskComparison>>({});
   const [riskLoadingByMint, setRiskLoadingByMint] = useState<Record<string, boolean>>({});
   const SolanaTokenSelector = useLazyComponent(Boolean(selectorSide), loadSolanaTokenSelector);
@@ -306,6 +350,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const SolanaRiskDialog = useLazyComponent(Boolean(riskSide), loadSolanaRiskDialog);
   const SolanaSwapChartDialog = useLazyComponent(chartOpen, loadSolanaSwapChartDialog);
   const SolanaRouteDetailsDialog = useLazyComponent(routeDetailsOpen, loadSolanaRouteDetailsDialog);
+  const TokenRankingPanel = useLazyComponent(rankingVisible && secondaryRuntimeReady, loadTokenRankingPanel);
   const quoteRequestRef = useRef<ActiveSolanaQuoteRequest>();
   const quoteRef = useRef<SolanaTrade>();
   const quoteKeyRef = useRef('');
@@ -354,6 +399,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   quoteRequestRef.current = activeQuoteRequest;
 
   useEffect(() => {
+    if (!secondaryRuntimeReady) return undefined;
     const controller = new AbortController();
     let active = true;
     void import('../../../shared/static-data/banner-runtime')
@@ -369,7 +415,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
       active = false;
       controller.abort();
     };
-  }, []);
+  }, [secondaryRuntimeReady]);
 
   const rankingTokenKey = useMemo(
     () => tokens.map((token) => token.mint).sort().join('|'),
@@ -377,7 +423,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   );
 
   useEffect(() => {
-    if (!rankingVisible) {
+    if (!rankingVisible || !secondaryRuntimeReady) {
       setRankingLoading(false);
       return;
     }
@@ -405,11 +451,12 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
       active = false;
       controller.abort();
     };
-  }, [rankingRetry, rankingTokenKey, rankingVisible]);
+  }, [rankingRetry, rankingTokenKey, rankingVisible, secondaryRuntimeReady]);
 
   useEffect(() => {
+    if (!secondaryRuntimeReady && !selectorSide) return undefined;
     let active = true;
-    void import('../domains/static-data')
+    void loadSolanaStaticDataRuntime()
       .then((runtime) => runtime.loadCachedSolanaStaticTokens())
       .then((nextTokens) => {
         if (active) setListedTokens((current) => (
@@ -420,13 +467,13 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [secondaryRuntimeReady, Boolean(selectorSide)]);
 
   useEffect(() => {
     if (!selectorSide) return;
     const controller = new AbortController();
     let active = true;
-    void import('../domains/static-data')
+    void loadSolanaStaticDataRuntime()
       .then((runtime) => runtime.refreshSolanaStaticTokens({ signal: controller.signal }))
       .then((nextTokens) => {
         if (active) setListedTokens((current) => (
@@ -450,8 +497,13 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     if (importedTokensWalletAddress !== props.walletAddress) return;
 
     try {
+      const [connection, balanceRuntime] = await Promise.all([
+        resolveSolanaConnection(props),
+        loadSolanaBalanceRuntime(),
+      ]);
       const nextBalances = await readSolanaBalancesDeduped(
-        props.connection,
+        connection,
+        balanceRuntime,
         props.walletAddress,
         balanceTokens,
         tokensBalanceKey,
@@ -463,7 +515,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
       if (!balanceMountedRef.current || balanceRequestIdRef.current !== requestId || options.force) return;
       setBalances({});
     }
-  }, [balanceTokens, importedTokensWalletAddress, props.connection, props.walletAddress, tokensBalanceKey]);
+  }, [balanceTokens, importedTokensWalletAddress, props.connection, props.getConnection, props.walletAddress, tokensBalanceKey]);
 
   useEffect(() => () => {
     balanceMountedRef.current = false;
@@ -606,7 +658,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
 
   useEffect(() => {
     if (!activeQuoteRequest) return;
-    const handle = globalRefreshScheduler.register({
+    return registerSolanaRefreshTask({
       id: 'solana-swap-quote-refresh',
       intervalMs: SOLANA_QUOTE_REFRESH_INTERVAL_MS,
       run: () => runQuoteRequest('refresh'),
@@ -616,7 +668,6 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
       runImmediately: false,
       skipIfInFlight: true,
     });
-    return () => handle.unregister();
   }, [activeQuoteRequest, runQuoteRequest]);
 
   useEffect(() => {
@@ -629,7 +680,8 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     const priceMints = solanaPriceKey.split('|').filter(Boolean);
     const loadPrices = async () => {
       try {
-        const prices = await fetchSolanaPricesCached(priceMints);
+        const priceRuntime = await import('../domains/price');
+        const prices = await priceRuntime.fetchSolanaPricesCached(priceMints);
         if (!ignore) setPricesByMint(toSolanaUsdPriceMap(prices));
       } catch {
         if (!ignore) setPricesByMint({});
@@ -637,7 +689,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     };
 
     void loadPrices();
-    const handle = globalRefreshScheduler.register({
+    const unregisterRefresh = registerSolanaRefreshTask({
       id: 'solana-swap-price-refresh',
       intervalMs: SOLANA_PRICE_REFRESH_INTERVAL_MS,
       run: loadPrices,
@@ -649,7 +701,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
 
     return () => {
       ignore = true;
-      handle.unregister();
+      unregisterRefresh();
     };
   }, [solanaPriceKey]);
 
@@ -708,6 +760,10 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     });
   };
 
+  const preloadTokenSelector = () => {
+    void Promise.all([loadSolanaTokenSelector(), loadSolanaStaticDataRuntime()]).catch(() => undefined);
+  };
+
   const buyRankingToken = (item: ActiveStaticTokenRankingItem) => {
     const pair = resolveSolanaRankingPurchasePair({ address: item.address, tokens });
     if (!pair) {
@@ -764,6 +820,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     submittingRef.current = true;
     setSubmitting(true);
     try {
+      const connection = await resolveSolanaConnection(props);
       let signature: string;
       let type: 'swap' | 'wrap' | 'unwrap' = 'swap';
       const submittedTrade = quote ?? {
@@ -773,11 +830,12 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
         outputAmount: parseSolanaUnits(receiveAmount || '0', receiveToken.decimals).toString(),
       };
       if (isSolanaWrapPair(payToken.mint, receiveToken.mint)) {
+        const wrapRuntime = await loadSolanaSdkModule(() => import('../domains/wrap'));
         type = payToken.mint === SOL_NATIVE_TOKEN_ID ? 'wrap' : 'unwrap';
         const transaction = type === 'wrap'
-          ? await createWrapSolTransaction(props.connection, props.walletAddress, rawPayAmount)
-          : await createUnwrapSolTransaction(props.connection, props.walletAddress);
-        signature = await sendSolanaTransaction(props.provider, transaction, props.connection as never, {
+          ? await wrapRuntime.createWrapSolTransaction(connection, props.walletAddress, rawPayAmount)
+          : await wrapRuntime.createUnwrapSolTransaction(connection, props.walletAddress);
+        signature = await sendSolanaTransaction(props.provider, transaction, connection, {
           onSubmitted: (submittedSignature) => {
             props.onTransaction({ status: 'submitted', title: t('Submitted'), signature: submittedSignature, trade: submittedTrade, type });
             void refreshBalances({ force: true });
@@ -785,7 +843,8 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
         });
       } else {
         if (!quote?.quoteResponse) throw new Error(t('No quote'));
-        signature = await executeSolanaSwap({
+        const swapRuntime = await loadSolanaSdkModule(() => import('../domains/swap'));
+        signature = await swapRuntime.executeSolanaSwap({
           quoteResponse: quote.quoteResponse,
           userPublicKey: props.walletAddress,
           inputMint: payToken.mint,
@@ -793,7 +852,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           priorityLevel,
           dynamicSlippage: autoSlippage,
           hasToken2022: Boolean(payToken.isToken2022 || receiveToken.isToken2022),
-          connection: props.connection as never,
+          connection,
           provider: props.provider,
           sendTransaction: (provider, transaction, connection) => sendSolanaTransaction(provider, transaction, connection, {
             onSubmitted: (submittedSignature) => {
@@ -821,9 +880,14 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   };
 
   return (
-    <section class={`swap-layout${rankingVisible ? ' has-token-ranking' : ''}`}>
+    <section
+      class={`swap-layout${rankingVisible ? ' has-token-ranking' : ''}`}
+      data-first-screen-state="swap-core-ready"
+    >
       <div class="swap-main-column">
-        <SwapBanner loading={bannerLoading} banner={activeBanner} />
+        {SwapBanner
+          ? <SwapBanner loading={bannerLoading} banner={activeBanner} />
+          : <SwapBannerPlaceholder />}
         <div class="swap-card-slot" ref={swapAnchorRef}>
           <SwapPanelView
         title={t('Swap tokens')}
@@ -839,6 +903,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           readonly: unwrapsFullWsolBalance,
           onAmount: setPayAmount,
           onToken: () => setSelectorSide('pay'),
+          onTokenIntent: preloadTokenSelector,
           onOpenRisk: () => setRiskSide('pay'),
           onQuick: unwrapsFullWsolBalance ? undefined : (percent) => {
             if (!payBalance || !payToken) return;
@@ -861,6 +926,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           risk: toSolanaRiskView(receiveRisk, receiveToken ? riskLoadingByMint[receiveToken.mint] : false),
           onAmount: setReceiveAmount,
           onToken: () => setSelectorSide('receive'),
+          onTokenIntent: preloadTokenSelector,
           onOpenRisk: () => setRiskSide('receive'),
         }}
         submitText={submitText}
@@ -903,7 +969,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           />
         </div>
       </div>
-      {rankingVisible ? (
+      {rankingVisible && TokenRankingPanel ? (
         <TokenRankingPanel
           items={rankingItems}
           loading={rankingLoading}
