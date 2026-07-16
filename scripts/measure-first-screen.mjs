@@ -15,7 +15,7 @@ const ecosystemResourcePatterns = [
   /SolanaShell/i,
 ];
 const evmResourcePatterns = [/EvmShell/i, /SwapPage/i, /evm-viem/i, /evm-runtime/i];
-const solanaResourcePatterns = [/SolanaShellEntry/i, /SolanaShell/i];
+const solanaResourcePatterns = [/SolanaShell/i];
 const fast4g = {
   latency: 150,
   downloadThroughput: 1_600_000 / 8,
@@ -408,7 +408,7 @@ const profiles = [
     throttle: fast4g,
     install: installSolanaProvider,
     forbiddenPatterns: evmResourcePatterns,
-    requiredPatterns: [/SolanaShellEntry/i, /SolanaShell/i],
+    requiredPatterns: [/SolanaShell/i],
     expectedCore: true,
   },
 ];

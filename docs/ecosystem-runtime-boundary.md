@@ -9,15 +9,15 @@
 3. `src/app/layout/AppShell.tsx` 只负责语言、主题、轻量注入网络探测、首屏 loading/提示态和生态分发。
    探测开始时可同步读取 provider 是否存在、保存的网络类型和 EVM 钱包 id，用于提前下载唯一可判断的生态入口；该阶段不调用 provider，不改变选择结果。无 provider 且只有陈旧网络偏好时不预加载任何生态 runtime。
 4. 只有确认可进入 EVM 时，才动态 `import('../../ecosystems/evm/EvmShell')`。
-5. 只有确认可进入 Solana 时，才动态 `import('../../ecosystems/solana/SolanaShellEntry')`；该入口只安装 Solana SDK 运行所需的浏览器端 `Buffer` shim，然后再加载真实 `SolanaShell`。动态导入失败时显示可重试的 Solana 界面加载失败状态，不把 chunk 加载失败误判为钱包或网络不支持。
-6. `SolanaShell` 首先渲染不依赖 SDK 的 Swap core；Connection 和 `@solana/web3.js` 只在钱包恢复、余额读取或提交时通过共享 promise 加载。
+5. 只有确认可进入 Solana 时，才动态 `import('../../ecosystems/solana/SolanaShell')`。动态导入失败时显示可重试的 Solana 界面加载失败状态，不把 chunk 加载失败误判为钱包或网络不支持。
+6. `SolanaShell` 首先渲染不依赖 SDK 的 Swap core；`sdk-runtime.ts` 只在钱包恢复、余额读取或提交路径中先安装浏览器端 `Buffer` shim，再加载 Connection / `@solana/web3.js` 模块。
 
 ## 目录归属
 
 - `src/app/**`：品牌壳、主题/语言、网络探测、生态选择、首屏提示态；不得静态 import `src/ecosystems/evm/**` 或 `src/ecosystems/solana/**`。
 - `src/config/networks.ts`：全局网络选择配置，包含网络类型、展示名、图标和 EVM `chainId`；首屏网络选择弹层与 EVM 内部网络弹层都直接使用这一份配置。
 - `src/ecosystems/evm/**`：当前已实现的 EVM 业务，包括 Swap、Liquidity、钱包、RPC、token、quote、RouteFi、Handler、risk、tx、history 和 EVM-only 组件。
-- `src/ecosystems/solana/**`：Solana 生态运行时，包括 SolanaShell、SolanaShellEntry、Solana Swap UI adapter、钱包、RPC connection、token/mint、余额、muskcloud quote/swap、SOL/wSOL wrap、风险、GeckoTerminal Solana K 线和 history；不得 import EVM 生态 runtime。
+- `src/ecosystems/solana/**`：Solana 生态运行时，包括 SolanaShell、SDK runtime loader、Solana Swap UI adapter、钱包、RPC connection、token/mint、余额、muskcloud quote/swap、SOL/wSOL wrap、风险、GeckoTerminal Solana K 线和 history；不得 import EVM 生态 runtime。
 - `src/shared/**`：真正链无关的基础设施，例如 i18n、theme、format、scheduler、browser compat，以及 shared `BaseDialog` / `NetworkSelectionDialog` / wallet / tx / swap views；不得 import EVM/Solana 生态 runtime、SDK、ABI 或 endpoint。
 - `src/shared/static-data/**`：链无关的静态 JSON 校验与缓存基础设施；只能由生态动态 runtime 或明确的异步入口调用。EVM/Solana 共用 `banner-runtime`；token list 由各生态 adapter 在 Token Selector 打开后 revalidate。配置、Manifest URL、缓存 key、parser 和测试资源路径不得进入 App 首屏 chunk。
 
@@ -29,7 +29,7 @@
 - Solana 注入只读取 provider 公开属性，不连接、不请求账户；识别顺序先看 `window.solana.name` / Wallet Standard 名称，再看官方或既有兼容 namespace：`window.phantom?.solana`、`window.backpack`、`window.solflare`、`window.trustwallet?.solana`、`window.coinbaseSolana`、`window.bitkeep?.solana`、`window.solana`。TokenPocket 按官方 Wallet Standard `name: "TokenPocket"` / `"TP Wallet"` 或旧 `isTokenPocket` 标记优先识别，再处理 Phantom 兼容标记，避免 TokenPocket 的 Phantom-compatible provider 被展示成 Phantom。最新钱包依据见 `docs/solana-wallet-provider-compatibility.md`。
 - EVM 注入只读取公开 `chainId` 或无授权 `eth_chainId`，不请求账户。
 - 网络选择项的 hover、focus 和 pointer down 只预加载目标生态 chunk；click 才改变当前生态。预加载 promise 与实际加载复用同一单例，失败后允许重试。
-- 当前全局网络选择配置只开放 BSC EVM 和 Solana 类型入口；EVM 内部网络弹层可切到 Solana，Solana Header 可切回 BSC/EVM。App 层只能动态加载 `SolanaShellEntry`，不得静态导入 `@solana/web3.js`、muskcloud Solana endpoint 或 Buffer/polyfill；项目不再直接依赖 `@solana/spl-token`，只允许 Solana runtime 使用本地最小 SPL token helper。`Buffer` shim 只能留在 Solana runtime chunk，避免 Vite dev 把 Node builtin externalize 后导致 Solana UI 加载失败。检测到 EVM 历史偏好、EVM 钱包缓存或仅有 EVM 注入环境时，App 直接以 BSC 作为应用网络并加载 EVM runtime，不自动请求账户或切换钱包网络；进入后由既有权限恢复流程清理钱包插件撤销授权留下的 `w:last-wallet-id`，授权钱包位于其他 EVM 链时由 Header 的“网络不一致”状态提示。只有同时检测到 EVM 与 Solana、且没有历史偏好和 EVM 钱包缓存时才停留在网络选择态。
+- 当前全局网络选择配置只开放 BSC EVM 和 Solana 类型入口；EVM 内部网络弹层可切到 Solana，Solana Header 可切回 BSC/EVM。App 层只能动态加载 `SolanaShell`，不得静态导入 `@solana/web3.js`、muskcloud Solana endpoint 或 Buffer/polyfill；项目不再直接依赖 `@solana/spl-token`，只允许 Solana runtime 使用本地最小 SPL token helper。`Buffer` shim 由 `sdk-runtime.ts` 在 SDK 动态模块求值前安装，不能回流 Solana core。检测到 EVM 历史偏好、EVM 钱包缓存或仅有 EVM 注入环境时，App 直接以 BSC 作为应用网络并加载 EVM runtime，不自动请求账户或切换钱包网络；进入后由既有权限恢复流程清理钱包插件撤销授权留下的 `w:last-wallet-id`，授权钱包位于其他 EVM 链时由 Header 的“网络不一致”状态提示。只有同时检测到 EVM 与 Solana、且没有历史偏好和 EVM 钱包缓存时才停留在网络选择态。
 
 ## 防回流检查
 

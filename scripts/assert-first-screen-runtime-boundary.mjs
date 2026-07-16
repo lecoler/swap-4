@@ -77,6 +77,7 @@ const FORBIDDEN_EVM_SWAP_STATIC_RESOURCES = [
 ];
 const SOLANA_SHELL_MAX_GZIP_BYTES = 18 * 1024;
 const FORBIDDEN_SOLANA_SHELL_STATIC_RESOURCES = [
+  'SolanaShellEntry',
   'index.browser.esm',
   'evm-crypto',
   'balances',
