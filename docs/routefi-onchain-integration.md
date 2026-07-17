@@ -1,6 +1,6 @@
 # RouteFi Onchain CA 接入说明
 
-更新时间：2026-07-16
+更新时间：2026-07-17
 
 本文档是 W 当前普通兑换询价与交易接入规范。旧 RouteFi Java 后端 API 询价方案已经弃用；普通兑换由前端直连 RouteFi Onchain V1 Pure Onchain 的 `QuoteEngine` 和 `SwapExecutor`。路线协议、池地址、`venueKey` 和 `adapterData` 展示细节见 `docs/routefi-protocol-pool-display.md`。
 
@@ -18,7 +18,7 @@
 | 后端角色 | 不在本项目范围内；当前项目仅负责前端和 Handler 合约，普通兑换由前端直连链上合约完成 |
 | 旧 API | `/v1/quote`、`/v1/swap-preview`、`/v1/signed-quote`、`/v1/signed-multihop-quote` 全部弃用 |
 
-当前 `contracts/Handler.sol` 源码、已部署 Handler 和前端配置已统一到新 RouteFi 地址及 FourMeme、OpenFour、Flap 内盘募集币转 USD 逻辑。新 Handler 已通过可执行 runtime、owner、余额、RouteFi 与三个内盘价格、internal/routed 测税只读验收。普通用户交易不经过 Handler，仍按新 QuoteEngine 固定 Route 直接提交到新 SwapExecutor。
+2026-07-17 仅切换普通交易前端的 QuoteEngine 与 SwapExecutor/ApprovalSpender；`contracts/Handler.sol`、已部署 Handler 和 Handler 前端配置暂不修改，继续使用其部署时内置的 RouteFi 地址。普通用户交易不经过 Handler，按当前前端 QuoteEngine 的固定 Route 直接提交到当前 SwapExecutor。
 
 ## BSC 硬编码配置
 
@@ -30,8 +30,8 @@
 | Chain Name | `BNB Smart Chain` |
 | Native Token | `BNB` |
 | BNB sentinel | `0x0000000000000000000000000000000000000000` |
-| QuoteEngine | `0x06185E1089f84a3cB274D7813aCaf80f3907E601`（用户提供；BSC checksum、runtime、`paused=false` 和只读报价已验证） |
-| SwapExecutor / ApprovalSpender | `0x3f0cd75a6ecC7dF498418CfaC58f6465fD62a7eD`（用户提供；BSC checksum、runtime、`paused=false` 和只读交易模拟已验证） |
+| QuoteEngine | `0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0`（用户提供；BSC checksum 与非空 runtime 已验证，功能验收由用户执行） |
+| SwapExecutor / ApprovalSpender | `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6`（用户提供；BSC checksum 与非空 runtime 已验证，功能验收由用户执行） |
 | Handler | `0xd8E86f547dfD20328536F80db59aAE73D800037E`（当前启用；源码匹配、非代理、余额与价格/测税只读验收通过） |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | USDT | `0x55d398326f99059fF775485246999027B3197955` |

@@ -1,12 +1,12 @@
 import type { RouteFiOnchainConfig, RouteFiOnchainDisabledConfig } from './types';
 
 const DEFAULT_DISABLED_REASON = 'RouteFi Onchain CA is not enabled on this chain';
-// User-provided BSC deployment, verified by checksum, runtime bytecode and read-only calls.
-// BscScan: https://bscscan.com/address/0x06185E1089f84a3cB274D7813aCaf80f3907E601
-const BSC_ROUTEFI_QUOTE_ENGINE = '0x06185E1089f84a3cB274D7813aCaf80f3907E601';
+// User-provided BSC deployment, verified by checksum and non-empty runtime bytecode.
+// BscScan: https://bscscan.com/address/0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0
+const BSC_ROUTEFI_QUOTE_ENGINE = '0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0';
 // This address is both the swap target and ERC20 approval spender.
-// BscScan: https://bscscan.com/address/0x3f0cd75a6ecC7dF498418CfaC58f6465fD62a7eD
-const BSC_ROUTEFI_SWAP_EXECUTOR = '0x3f0cd75a6ecC7dF498418CfaC58f6465fD62a7eD';
+// BscScan: https://bscscan.com/address/0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6
+const BSC_ROUTEFI_SWAP_EXECUTOR = '0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6';
 
 const ROUTEFI_ONCHAIN_CONFIG: Record<number, RouteFiOnchainConfig> = {
   56: {

@@ -1,6 +1,6 @@
 # W 前端直连链上与旧后端弃用边界
 
-更新时间：2026-07-16
+更新时间：2026-07-17
 
 ## 当前状态
 
@@ -33,13 +33,13 @@
 
 | 合约 | BSC 地址 | 前端用途 |
 | --- | --- | --- |
-| `QuoteEngine` | `0x06185E1089f84a3cB274D7813aCaf80f3907E601` | 询价，只能用 static call；checksum、runtime、未暂停状态和只读报价已验证 |
-| `SwapExecutor / ApprovalSpender` | `0x3f0cd75a6ecC7dF498418CfaC58f6465fD62a7eD` | 用户钱包提交 swap/授权 spender；checksum、runtime、未暂停状态和只读模拟已验证 |
+| `QuoteEngine` | `0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0` | 询价，只能用 static call；2026-07-17 已校验 checksum 与非空 runtime，功能验收由用户执行 |
+| `SwapExecutor / ApprovalSpender` | `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6` | 用户钱包提交 swap/授权 spender；2026-07-17 已校验 checksum 与非空 runtime，功能验收由用户执行 |
 | `Handler` | `0xd8E86f547dfD20328536F80db59aAE73D800037E` | 当前 BSC Handler；runtime/owner/余额、RouteFi 与三个内盘价格、internal/routed 测税均已只读验收 |
 
 前端不要硬编码或暴露 Registry、Adapter、QuoteModule、owner、keeper 或私钥。生产 RPC 事实源是 `src/ecosystems/evm/config/rpc-nodes.json`，内部开发节点只写入 gitignored 的 `rpc-nodes.internal.local.json`；两者均通过 `pnpm rpc:add` / `rpc:verify` 管理，钱包交易仍走用户钱包 provider。
 
-`contracts/Handler.sol` 源码、新部署 Handler 和 `handler-config.ts` 已统一到新 RouteFi 地址及内盘 USD 换算逻辑。部署后只读验收确认可执行 runtime 与当前源码一致，且新 Handler 具有 `0.002 BNB` 测税预充值余额。普通交易仍直接向 SwapExecutor 提交，不经过 Handler。
+本次只切换普通交易前端使用的 RouteFi 地址；`contracts/Handler.sol`、已部署 Handler 和 `handler-config.ts` 暂不修改，仍使用其部署时内置的 RouteFi 地址。普通交易仍直接向当前前端配置的 SwapExecutor 提交，不经过 Handler。
 
 ## 已弃用：RouteFi Java API 询价方案
 

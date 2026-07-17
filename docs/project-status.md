@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-07-16
+更新时间：2026-07-17
 
 ## 项目定位
 
@@ -28,13 +28,13 @@
 
 | 能力 | 当前状态 |
 | --- | --- |
-| BSC 普通兑换 | RouteFi `QuoteEngine` static call 询价，按返回的固定 Route 通过 `SwapExecutor` 提交；2026-07-16 已切换到用户提供且通过 checksum/runtime/未暂停/只读交易模拟验证的新 QuoteEngine 与 SwapExecutor/ApprovalSpender；支持 Exact Input/Output、提交前 static/estimate/balance/allowance/gas 门禁和 EIP-5792 原子批量 |
+| BSC 普通兑换 | RouteFi `QuoteEngine` static call 询价，按返回的固定 Route 通过 `SwapExecutor` 提交；2026-07-17 已快速切换到用户提供的新 QuoteEngine 与 SwapExecutor/ApprovalSpender，checksum 与非空 runtime 已验证，功能验收由用户执行；支持 Exact Input/Output、提交前 static/estimate/balance/allowance/gas 门禁和 EIP-5792 原子批量 |
 | 内盘兑换 | FourMeme、OpenFour、Flap 独立模式，支持池类型识别、募集币校正、报价和交易构造 |
 | Native wrap | 按链级 `wrappedNative` 配置识别，使用标准 `deposit()` / `withdraw(uint256)`，不进入 RouteFi |
 | 选币 | 常用代币、搜索、导入、管理、自定义缓存和余额排序；EVM 钱包余额在首屏 secondary delayed idle 后以额外低优先级 idle 按当前交易对/common/导入/榜单/其余列表顺序预取，60 秒 fresh、5 分钟 stale、40 个 ERC-20 一批并进行中去重，选择器交互可提前触发但不重复整表读取；失败余额保持 unknown，成交确认后强制刷新交易对；历史币对会等待 cached token list 合并后恢复，不会被首批默认币对提前覆盖；BSC RouteFi 强制至少一侧为 common token，当前唯一集合为 BNB/WBNB/ETH/USDT/USDC/USD1/FIST |
 | 询价与刷新 | RouteFi quote 与 Handler 当前价拆为两个 1500ms 独立调度和独立 direct `eth_call`，并逐调用设置 viem `batch: false`，最终 JSON-RPC 目标分别为 QuoteEngine/Handler；金额编辑只 debounce 触发 quote，不重启现价周期；无金额不询价，多项普通读取继续使用 Multicall3，询价失败清理可执行 quote 并阻断提交 |
 | EVM RPC | 固定节点通过 `pnpm rpc:add` 开发期校验 Chain ID/HTTP Batch；生产节点写入公共配置，内部节点写入 gitignored 本地配置且只在 `vite dev` 注入，生产 build 固定为空并扫描泄漏；用户端按链级间隔执行4次 `eth_blockNumber`，WSS 排除握手耗时；完整排名保存为不含URL/Key的会话健康快照，429/超时/网络错误支持冷却、fallback和单次恢复探测 |
-| Handler | 当前启用 `0xd8E86f547dfD20328536F80db59aAE73D800037E`；源码、部署 runtime 和前端配置已统一到新 RouteFi 地址及 FourMeme/OpenFour/Flap 募集币转 USD 逻辑，runtime/owner/余额、RouteFi 与三个内盘价格、internal/routed 测税均通过只读验收。价格/测税失败继续按既有隔离和第三方候补处理 |
+| Handler | 当前启用 `0xd8E86f547dfD20328536F80db59aAE73D800037E`；本次前端 RouteFi 地址切换不修改 Handler 源码、部署或前端 Handler 地址，其仍使用部署时内置的 RouteFi 地址。既有 runtime/owner/余额、RouteFi 与三个内盘价格、internal/routed 测税验收结论保持为历史记录；价格/测税失败继续按既有隔离和第三方候补处理 |
 | 自动滑点 | 当前方向 Handler fresh 实测优先；不可用时使用 GoPlus/Honeypot 有效方向税率的 bps 平均值；两者都不可用时保留自动偏好并临时使用手动滑点 |
 | 风险/K 线 | EVM 使用 GoPlus + Honeypot，Solana 使用 RugCheck/GoPlus/JupShield；K 线按需通过 GeckoTerminal 加载 |
 | 静态数据 | Manifest、全局 Banner、多链 token list、分链榜单、SHA-256 与 last-known-good 缓存已接入；Manifest 在同一 client 内进行 in-flight 合并并复用 60 秒已校验内存快照；HTTP 局域网无 SubtleCrypto 时使用等价 hash fallback |

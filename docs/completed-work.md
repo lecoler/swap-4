@@ -1,6 +1,6 @@
 # 已完成工作汇总
 
-更新时间：2026-07-16
+更新时间：2026-07-17
 
 本文档合并原逐任务计划与设计草案，只保留已经进入当前代码的结果。具体实现以代码、测试、`project-status.md` 和专项文档为准。
 
@@ -12,6 +12,7 @@
 - 完成交易速度、节省 Gas、EIP-5792 批量、交易 toast、本地交易历史和 receipt 状态回写。
 - 将普通兑换从 RouteFi Java API 迁移到 Onchain QuoteEngine/SwapExecutor，并补齐固定路线、Exact Input/Output、路线箭头和高级路线详情。
 - 2026-07-16 将 BSC RouteFi 切换到用户提供的新 QuoteEngine 与 SwapExecutor/ApprovalSpender；两个地址均通过 EIP-55、非空 runtime、非代理、`paused=false` 和 BNB→USDT 只读固定 Route 模拟，新 Handler 部署仍待后续地址切换。
+- 2026-07-17 将普通交易前端快速切换到用户提供的 QuoteEngine `0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0` 与 SwapExecutor/ApprovalSpender `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6`；已校验 EIP-55 与非空 runtime，按用户要求不执行功能测试，Handler 暂不修改。
 - 2026-07-16 修复 Handler 内盘价格单位：FourMeme、OpenFour、Flap 的募集币 X18 原始价按实际 quote asset 换算为 USD X18；三个主网样本均通过编译后 runtime state override 与链上只读回归，并由随后激活的新 Handler 部署承载。
 - 2026-07-16 激活新 Handler `0xd8E86f547dfD20328536F80db59aAE73D800037E`：可执行 runtime 与当前源码一致，owner/非代理/`0.002 BNB` 余额、RouteFi 与三个内盘价格、internal/routed 测税和提款权限均通过只读验收，前端配置已原子切换。
 - 完成 native/wrapped native 的 WETH9 直连，绕过 RouteFi。
