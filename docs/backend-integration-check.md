@@ -4,11 +4,11 @@
 
 ## 当前状态
 
-普通兑换的当前接入标准是 RouteFi Onchain V1 Pure Onchain，详见 `docs/routefi-onchain-integration.md`；原始 handoff 已被当前规范吸收，不再作为独立事实源保留。
+普通兑换的当前接入标准是 RouteFi Onchain V1 Pure Onchain，详见 [`routefi-onchain-integration.md`](routefi-onchain-integration.md)；原始 handoff 已被当前规范吸收，不再作为独立事实源保留。
 
 旧 RouteFi Java 后端 API 询价/签名方案已经弃用，相关前端 client、quote source、token list 调用、旧 token list 缓存兼容和开发代理已移除。普通兑换不再通过 Java 后端获取 preview quote、签名路由、远程代币列表或可提交 calldata，而是由前端直接调用链上 `QuoteEngine` 和 `SwapExecutor`。
 
-项目自有静态 JSON 前端已按稳定 `/manifest.json` 接入：Manifest 直接索引 BSC `chainId=56`、Solana `chainId=-1` 及后续链的代币列表、分链榜单和全局 Banner 等内容寻址 JSON；不设置 token-list 子 Manifest，也不复用旧 `GET /v1/tokens`。资源发布方通过 Bucket API 脚本管理上传、条件更新和局部回滚，不参与询价、签名、session 或交易提交。当前发布契约以 `docs/backend/static-json-data-backend-integration.md` 为准。
+项目自有静态 JSON 前端已按稳定 `/manifest.json` 接入：Manifest 直接索引 BSC `chainId=56`、Solana `chainId=-1` 及后续链的代币列表、分链榜单和全局 Banner 等内容寻址 JSON；不设置 token-list 子 Manifest，也不复用旧 `GET /v1/tokens`。资源发布方通过 Bucket API 脚本管理上传、条件更新和局部回滚，不参与询价、签名、session 或交易提交。当前发布契约以 [`backend/static-json-data-backend-integration.md`](backend/static-json-data-backend-integration.md) 为准。
 
 本项目当前范围仅包含静态前端和 `contracts/Handler.sol` 合约；不规划生产后端部署，RouteFi 外部体系中的后台扫块、池子测试或自动注册服务也不属于本项目交付内容。
 
@@ -33,13 +33,13 @@
 
 | 合约 | BSC 地址 | 前端用途 |
 | --- | --- | --- |
-| `QuoteEngine` | `0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0` | 询价，只能用 static call；2026-07-17 已校验 checksum 与非空 runtime，功能验收由用户执行 |
-| `SwapExecutor / ApprovalSpender` | `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6` | 用户钱包提交 swap/授权 spender；2026-07-17 已校验 checksum 与非空 runtime，功能验收由用户执行 |
+| `QuoteEngine` | `0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0` | 询价，只能用 static call；checksum、非空 runtime、Handler 价格/测税回归和真实三跳页面询价已通过 |
+| `SwapExecutor / ApprovalSpender` | `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6` | 用户钱包提交 swap/授权 spender；checksum 与非空 runtime 已验证，本轮未广播真实兑换交易 |
 | `Handler` | `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` | 当前 BSC 参数化 Handler；runtime/owner/余额、RouteFi 与三个内盘价格、internal/routed 测税均已只读验收 |
 
 前端不要硬编码或暴露 Registry、Adapter、QuoteModule、owner、keeper 或私钥。生产 RPC 事实源是 `src/ecosystems/evm/config/rpc-nodes.json`，内部开发节点只写入 gitignored 的 `rpc-nodes.internal.local.json`；两者均通过 `pnpm rpc:add` / `rpc:verify` 管理，钱包交易仍走用户钱包 provider。
 
-本次只切换普通交易前端使用的 RouteFi 地址；`contracts/Handler.sol`、已部署 Handler 和 `handler-config.ts` 暂不修改，仍使用其部署时内置的 RouteFi 地址。普通交易仍直接向当前前端配置的 SwapExecutor 提交，不经过 Handler。
+Handler 与普通交易共用当前 RouteFi 配置作为唯一地址来源。前端调用参数化 Handler 的价格或测税方法时传入同一组 `quoteEngine` / `swapExecutor`；后续只更新 RouteFi 地址无需重新部署 Handler，但必须同步更新前端配置并重新执行价格、测税和普通询价门禁。普通交易仍由用户钱包直接向当前 SwapExecutor 提交，不经过 Handler。
 
 ## 已弃用：RouteFi Java API 询价方案
 

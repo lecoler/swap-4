@@ -4,18 +4,16 @@
 
 本文档合并原逐任务计划与设计草案，只保留已经进入当前代码的结果。具体实现以代码、测试、`project-status.md` 和专项文档为准。
 
-## 2026-06：交易与流动性基础
+## 交易、流动性与 Handler
 
 - 完成 FourMeme、Flap、OpenFour 内盘识别、报价、买卖与异常边界。
 - 完成 EVM 流动性添加/管理双 tab，接入 Pancake/Uniswap/FSTSwap V2 与 V3 adapter。
 - 完成 V3 简化添加：价格区间、初始价格、总金额双币联动、已有 NFT position increase、收益领取和空仓位销毁。
 - 完成交易速度、节省 Gas、EIP-5792 批量、交易 toast、本地交易历史和 receipt 状态回写。
 - 将普通兑换从 RouteFi Java API 迁移到 Onchain QuoteEngine/SwapExecutor，并补齐固定路线、Exact Input/Output、路线箭头和高级路线详情。
-- 2026-07-16 将 BSC RouteFi 切换到用户提供的新 QuoteEngine 与 SwapExecutor/ApprovalSpender；两个地址均通过 EIP-55、非空 runtime、非代理、`paused=false` 和 BNB→USDT 只读固定 Route 模拟，新 Handler 部署仍待后续地址切换。
-- 2026-07-17 将普通交易前端快速切换到用户提供的 QuoteEngine `0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0` 与 SwapExecutor/ApprovalSpender `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6`；已校验 EIP-55 与非空 runtime，按用户要求不执行功能测试，Handler 暂不修改。
+- 2026-07-17 将 BSC RouteFi 切换到 QuoteEngine `0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0` 与 SwapExecutor/ApprovalSpender `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6`；checksum、非空 runtime、Handler 价格/测税回归和 `FIST → USDT → USDC → CYS` 真实三跳页面询价通过，本轮未广播真实兑换交易。
 - 2026-07-17 激活参数化 Handler `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48`：QuoteEngine/SwapExecutor 改为每次调用传入并校验非零/有 code；三腿成功与五腿拒绝回归通过。链上 checksum、非代理、owner、`0.002 BNB` 余额、源码 runtime、RouteFi/内盘价格、internal/routed 测税与提款权限均通过只读门禁，前端地址、ABI、调用参数和测税缓存 schema 已原子切换。
 - 2026-07-16 修复 Handler 内盘价格单位：FourMeme、OpenFour、Flap 的募集币 X18 原始价按实际 quote asset 换算为 USD X18；三个主网样本均通过编译后 runtime state override 与链上只读回归，并由随后激活的新 Handler 部署承载。
-- 2026-07-16 激活新 Handler `0xd8E86f547dfD20328536F80db59aAE73D800037E`：可执行 runtime 与当前源码一致，owner/非代理/`0.002 BNB` 余额、RouteFi 与三个内盘价格、internal/routed 测税和提款权限均通过只读验收，前端配置已原子切换。
 - 完成 native/wrapped native 的 WETH9 直连，绕过 RouteFi。
 - 接入并升级 BSC Handler：池类型、USD 价格、预充值测税、失败状态解析和前端交易详情。
 - 完成 quote 错误阻断、自动滑点、选币/刷新性能治理、Multicall3、RPC 节点选择和开发事件日志。
@@ -23,7 +21,7 @@
 - 完成 src 分层、CSS primitives、国际化按模块加载、首屏 ABI/runtime 拆分、生态分包和资源预算门禁。
 - 完成 GeckoTerminal K 线改造与域名无关的首页 SEO 基线。
 
-## 2026-07：多生态、数据与移动体验
+## 多生态、数据与移动体验
 
 - 接入 Solana 独立 Swap runtime：注入钱包、token/balance、quote/swap、USD 估值、风险、wrap、K 线和交易历史。
 - 将网络选择改为真实轻量 Shell，并统一 App/EVM/Solana 的网络选择弹层；完善 Solana 钱包 provider 兼容。

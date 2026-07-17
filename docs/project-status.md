@@ -28,7 +28,7 @@
 
 | 能力 | 当前状态 |
 | --- | --- |
-| BSC 普通兑换 | RouteFi `QuoteEngine` static call 询价，按返回的固定 Route 通过 `SwapExecutor` 提交；2026-07-17 已快速切换到用户提供的新 QuoteEngine 与 SwapExecutor/ApprovalSpender，checksum 与非空 runtime 已验证，功能验收由用户执行；支持 Exact Input/Output、提交前 static/estimate/balance/allowance/gas 门禁和 EIP-5792 原子批量 |
+| BSC 普通兑换 | RouteFi `QuoteEngine` static call 询价，按返回的固定 Route 通过 `SwapExecutor` 提交；当前 QuoteEngine/SwapExecutor 已通过 checksum 与非空 runtime 校验，Handler 价格/测税回归和 `FIST → USDT → USDC → CYS` 真实三跳页面询价通过，本轮未广播真实兑换交易；支持 Exact Input/Output、提交前 static/estimate/balance/allowance/gas 门禁和 EIP-5792 原子批量 |
 | 内盘兑换 | FourMeme、OpenFour、Flap 独立模式，支持池类型识别、募集币校正、报价和交易构造 |
 | Native wrap | 按链级 `wrappedNative` 配置识别，使用标准 `deposit()` / `withdraw(uint256)`，不进入 RouteFi |
 | 交易详情 | 兑换路径保留逐跳 token、箭头 DEX 图标、协议提示和高级详情入口；三跳路线使用紧凑单行轨道，桌面/移动端分别缩短箭头与间距，极窄宽度只在路径内部横向滚动，详情按钮固定且页面不产生横向溢出 |
@@ -58,7 +58,7 @@
 - App、EVM、Solana 和 shared runtime 已按生态拆分；无钱包首屏不静态加载 EVM/Solana 业务 runtime。进入 EVM 后由 `EvmShell` 立即预取当前 Swap 路由；Solana 首先渲染无 SDK Swap core，Connection、余额和提交 runtime 按钱包/交互路径加载；EVM/Solana 的 Swap 主面板共用 `SwapPanelView`。
 - EVM 列表余额预取保持独立动态 runtime，不进入 `SwapPage` 静态 viem/Multicall 依赖图；选择器通过内存快照订阅渐进展示余额。Solana 继续复用既有页面级列表余额预取、请求去重和交易后强制刷新实现。
 - 全局 CSS 按 tokens/base/primitives/components/utilities 分层，弹层扩展样式和交易记录路由样式异步加载；初始 CSS 受 11.5KB gzip 门禁保护。
-- 2026-07-17 已执行 `pnpm run build`：TypeScript 与 Vite 构建通过，884 modules transformed。当前 bundle 报告关键 gzip：SwapPage 18.85KB；SolanaShell 14.47KB、静态图 34.59KB；两者静态图均不含各自重型 SDK/读取 runtime，Solana 静态图也不含 Buffer 和全局刷新调度器。LiquidityPage 15.08KB。最新提交构建数据以 `docs/performance-budget.md` 为准。
+- 2026-07-17 已执行 `pnpm run build`：TypeScript 与 Vite 构建通过，884 modules transformed。当前 bundle 报告关键原始 gzip：SwapPage 18.85KB、LiquidityPage 14.73KB；SolanaShell 14.47KB、静态图 34.59KB。两套静态图均不含各自重型 SDK/读取 runtime，Solana 静态图也不含 Buffer 和全局刷新调度器。最新提交构建数据以 [`performance-budget.md`](performance-budget.md) 为准。
 - 本地首屏测量固定覆盖五类 profile；最新 Fast 4G + 4× CPU 测量全部通过，无禁止 chunk、console error 和横向溢出。时序明细只保存在 `.tmp/first-screen-load-latest.json`，不在文档固化易受机器状态影响的耗时快照。
 - 2026-07-17 已执行完整质量门禁：201 个 Vitest 文件、1217 个单元测试全部通过，22 个 Playwright E2E 在单 worker 稳定回归中全部通过；`pnpm audit --prod` 无已知漏洞，Handler 提款脚本 4 个安全门禁测试通过。
 - ESLint 10 flat config 已接入 JavaScript、TypeScript、TSX 和 Preact Hooks 检查；格式规则与当前 WebStorm 代码格式保持兼容。
