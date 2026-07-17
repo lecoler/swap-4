@@ -35,6 +35,10 @@ describe('SwapTradeDetailsView', () => {
     expect(container.textContent).toContain('最小接收数量139 USDT');
     expect(container.textContent).toContain('兑换路径SOL -> USDT');
     expect(container.querySelector('.internal-progress-track span')?.getAttribute('style')).toContain('width: 42%');
+    expect(container.querySelector('.detail-route-row')).toBeTruthy();
+    expect(container.querySelector('.route-path-viewport')?.getAttribute('role')).toBe('region');
+    expect(container.querySelector('.route-path-viewport')?.getAttribute('aria-label')).toBe('兑换路径');
+    expect(container.querySelector('.route-path-viewport')?.contains(container.querySelector('.route-details-button'))).toBe(false);
 
     fireEvent.click(getByRole('button', { name: '切换价格代币' }));
     fireEvent.click(getByRole('button', { name: '编辑滑点上限' }));

@@ -101,10 +101,12 @@ export function SwapTradeDetailsView(props: SwapTradeDetailsViewProps) {
               </div>
             ))}
             {props.route ? (
-              <div class="detail-row">
+              <div class="detail-row detail-route-row">
                 <span>{props.route.label}</span>
                 <strong class={`detail-route-value${props.route.valueClassName ? ` ${props.route.valueClassName}` : ''}`}>
-                  {props.route.content}
+                  <span class="route-path-viewport" role="region" aria-label={props.route.label} tabIndex={0}>
+                    {props.route.content}
+                  </span>
                   {props.route.onOpenDetails ? (
                     <button
                       class="route-details-button"

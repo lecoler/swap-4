@@ -109,6 +109,29 @@ describe('theme', () => {
     expect(css).toContain('stroke-linecap: round');
   });
 
+  it('keeps multi-hop routes compact, single-line, and locally scrollable', () => {
+    const componentsCss = readStyle('components.css');
+    const dialogExtrasCss = readStyle('dialog-extras.css');
+    const routePathBlock = componentsCss.match(/\.route-path-with-hops\s*{[^}]*}/)?.[0] ?? '';
+    const routeHopBlock = componentsCss.match(/\.route-hop\s*{[^}]*}/)?.[0] ?? '';
+    const routeArrowBlock = componentsCss.match(/\.route-hop-arrow-svg\s*{[^}]*}/)?.[0] ?? '';
+    const routeValueBlock = dialogExtrasCss.match(/\.detail-route-value\s*{[^}]*}/)?.[0] ?? '';
+    const routeViewportBlock = dialogExtrasCss.match(/\.route-path-viewport\s*{[^}]*}/)?.[0] ?? '';
+
+    expect(routePathBlock).toContain('flex-wrap: nowrap;');
+    expect(routePathBlock).toContain('gap: 3px;');
+    expect(routeHopBlock).toContain('min-width: 42px;');
+    expect(routeArrowBlock).toContain('width: 40px;');
+    expect(routeValueBlock).toContain('flex-wrap: nowrap;');
+    expect(routeValueBlock).toContain('gap: 4px;');
+    expect(routeViewportBlock).toContain('overflow-x: auto;');
+    expect(routeViewportBlock).toContain('justify-content: flex-start;');
+    expect(routeViewportBlock).toContain('touch-action: pan-x;');
+    expect(dialogExtrasCss).toMatch(/\.route-path-viewport > \.route-path\s*{[^}]*margin-inline-start:\s*auto;/);
+    expect(componentsCss).toMatch(/@media \(max-width: 640px\)[\s\S]*?\.route-hop\s*{[\s\S]*?min-width:\s*34px;/);
+    expect(componentsCss).toMatch(/@media \(max-width: 640px\)[\s\S]*?\.route-hop-arrow-svg\s*{[\s\S]*?width:\s*32px;/);
+  });
+
   it('floats the route DEX icon above the arrow without a background plate', () => {
     const css = readGlobalCss();
     const routeHopBadgeBlock = css.match(/\.route-hop-badge\s*{[^}]*}/)?.[0] ?? '';

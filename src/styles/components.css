@@ -361,21 +361,38 @@ html[data-theme='dark'] .brand-title {
   color: var(--muted);
 }
 
+.route-path {
+  white-space: nowrap;
+}
+
 .route-path-with-hops {
   align-items: center;
   display: inline-flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: 3px;
+  justify-content: flex-start;
+  width: max-content;
 }
 
 .route-path-segment {
   align-items: center;
   display: inline-flex;
-  gap: 6px;
+  flex: 0 0 auto;
+  gap: 3px;
 }
 
 .route-token-node {
+  display: block;
+  max-width: 64px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.route-token-symbol {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -385,7 +402,7 @@ html[data-theme='dark'] .brand-title {
   color: var(--muted);
   display: inline-flex;
   justify-content: center;
-  min-width: 56px;
+  min-width: 42px;
   position: relative;
 }
 
@@ -396,7 +413,7 @@ html[data-theme='dark'] .brand-title {
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 2.2;
-  width: 54px;
+  width: 40px;
 }
 
 .route-hop-arrow-svg path {
@@ -414,6 +431,22 @@ html[data-theme='dark'] .brand-title {
   top: 6%;
   transform: translate(-50%, -50%);
   z-index: 1;
+}
+
+@media (max-width: 640px) {
+  .route-path-with-hops,
+  .route-path-segment {
+    gap: 2px;
+  }
+
+  .route-hop {
+    min-width: 34px;
+  }
+
+  .route-hop-arrow-svg {
+    height: 16px;
+    width: 32px;
+  }
 }
 
 .token-avatar {

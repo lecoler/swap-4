@@ -742,12 +742,51 @@ html[data-theme='dark'] .explorer-link-icon {
   font-size: 12px;
 }
 
+.detail-route-row {
+  min-width: 0;
+}
+
+.detail-route-row > span:first-child {
+  flex: 0 0 auto;
+}
+
 .detail-route-value {
   align-items: center;
   display: inline-flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  gap: 4px;
   justify-content: flex-end;
+  min-width: 0;
+}
+
+.route-path-viewport {
+  align-items: center;
+  display: inline-flex;
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  padding: 8px 0 2px;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+
+.route-path-viewport > .route-path {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+
+.route-path-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.route-path-viewport:focus-visible {
+  border-radius: 4px;
+  box-shadow: var(--focus-ring);
+  outline: 0;
 }
 
 .solana-detail-route-value {

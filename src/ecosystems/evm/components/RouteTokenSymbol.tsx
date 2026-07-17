@@ -8,8 +8,8 @@ interface RouteTokenSymbolProps {
 }
 
 export function RouteTokenSymbol({ value, token, loading }: RouteTokenSymbolProps) {
-  if (!isHexAddress(value)) return <span>{value}</span>;
-  if (token) return <span>{token.symbol}</span>;
-  if (loading) return <span>...</span>;
-  return <span>{compactAddress(value)}</span>;
+  if (!isHexAddress(value)) return <span class="route-token-symbol" title={value}>{value}</span>;
+  if (token) return <span class="route-token-symbol" title={token.symbol}>{token.symbol}</span>;
+  if (loading) return <span class="route-token-symbol">...</span>;
+  return <span class="route-token-symbol" title={value}>{compactAddress(value)}</span>;
 }

@@ -83,6 +83,29 @@ describe('RoutePath', () => {
     ]);
   });
 
+  it('renders a complete three-hop route without dropping token or protocol nodes', () => {
+    const { container } = render(
+      <RoutePath
+        path={[bnb.address, wbnb.address, usdt.address, worldCup.address]}
+        protocols={['Native Bridge', 'PancakeSwap V2', 'Pancake Infinity CL']}
+        tokenIn={bnb}
+        tokenOut={worldCup}
+        tokens={[wbnb, usdt]}
+      />,
+    );
+
+    expect(container.textContent).toBe('BNBWBNBUSDTWorld Cup');
+    expect(container.querySelectorAll('.route-path-segment')).toHaveLength(4);
+    expect(container.querySelectorAll('.route-hop-arrow-svg')).toHaveLength(3);
+    expect(container.querySelectorAll('.route-hop-badge img')).toHaveLength(2);
+    expect(Array.from(container.querySelectorAll('.route-token-symbol')).map((item) => item.getAttribute('title'))).toEqual([
+      'BNB',
+      'WBNB',
+      'USDT',
+      'World Cup',
+    ]);
+  });
+
   it('renders only internal pool protocol icons on the route arrow', () => {
     const { container } = render(
       <RoutePath
