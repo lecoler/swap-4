@@ -1,6 +1,6 @@
 import type { WalletId } from './wallet-types';
+import { readUserPreferences, setUserPreference } from '../../../../shared/preferences/user-preferences';
 
-const STORAGE_KEY = 'w:last-wallet-id';
 const WALLET_IDS: WalletId[] = ['metamask', 'tokenpocket', 'okx', 'binance', 'gate', 'injected'];
 
 function storageAvailable(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | undefined): storage is Pick<
@@ -14,20 +14,17 @@ export function getStoredWalletId(
   storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | undefined = localStorage,
 ): WalletId | undefined {
   if (!storageAvailable(storage)) return undefined;
-  const value = storage.getItem(STORAGE_KEY);
+  const value = readUserPreferences(storage).walletHints.lastEvmWalletId;
   return WALLET_IDS.includes(value as WalletId) ? (value as WalletId) : undefined;
 }
 
-export function storeWalletId(
-  walletId: WalletId,
-  storage: Pick<Storage, 'setItem'> = localStorage,
-): void {
+export function storeWalletId(walletId: WalletId, storage: Pick<Storage, 'setItem'> & Partial<Pick<Storage, 'getItem'>> = localStorage): void {
   // 只保存钱包类型，不保存账户、签名、session token 或 provider 对象。
-  storage.setItem(STORAGE_KEY, walletId);
+  setUserPreference('walletHints', 'lastEvmWalletId', walletId, storage);
 }
 
 export function clearStoredWalletId(
-  storage: Pick<Storage, 'removeItem'> = localStorage,
+  storage: Pick<Storage, 'setItem'> & Partial<Pick<Storage, 'getItem'>> = localStorage,
 ): void {
-  storage.removeItem(STORAGE_KEY);
+  setUserPreference('walletHints', 'lastEvmWalletId', undefined, storage);
 }

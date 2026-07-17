@@ -1,4 +1,5 @@
 import { readStoredNetworkKind, type NetworkKind } from './network-kind-persistence';
+import { readUserPreferences } from '../../shared/preferences/user-preferences';
 
 type Eip1193LiteProvider = {
   request?: <T = unknown>(args: { method: string; params?: unknown[] | Record<string, unknown> }) => Promise<T>;
@@ -65,7 +66,6 @@ export interface InjectedNetworkHints {
   hasStoredEvmWallet: boolean;
 }
 
-const STORED_EVM_WALLET_KEY = 'w:last-wallet-id';
 const EVM_CHAIN_ID_TIMEOUT_MS = 180;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -213,7 +213,7 @@ export function readInjectedNetworkHints(
     hasEvmProvider: Boolean(firstEvmProvider(win)),
     hasSolanaProvider: Boolean(firstSolanaProvider(win)),
     storedKind: readStoredNetworkKind(storage),
-    hasStoredEvmWallet: Boolean(storage?.getItem(STORED_EVM_WALLET_KEY)),
+    hasStoredEvmWallet: Boolean(readUserPreferences(storage).walletHints.lastEvmWalletId),
   };
 }
 

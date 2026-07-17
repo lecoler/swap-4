@@ -1,6 +1,6 @@
 import type { AppChain } from './config/chains';
+import { readUserPreferences, setUserPreference } from '../../shared/preferences/user-preferences';
 
-const CHAIN_KEY = 'w.selectedChain.v1';
 const DEFAULT_CHAIN_ID = 56;
 
 function resolveStorage(storage?: Storage): Storage | undefined {
@@ -9,17 +9,17 @@ function resolveStorage(storage?: Storage): Storage | undefined {
 
 export function readStoredChainId(chains: AppChain[], storage?: Storage): number {
   const targetStorage = resolveStorage(storage);
-  const stored = Number(targetStorage?.getItem(CHAIN_KEY));
-  if (chains.some((chain) => chain.id === stored)) return stored;
+  const stored = readUserPreferences(targetStorage).navigation.selectedEvmChainId;
+  if (stored !== undefined && chains.some((chain) => chain.id === stored)) return stored;
   return DEFAULT_CHAIN_ID;
 }
 
 export function hasStoredChainId(chains: AppChain[], storage?: Storage): boolean {
   const targetStorage = resolveStorage(storage);
-  const stored = Number(targetStorage?.getItem(CHAIN_KEY));
+  const stored = readUserPreferences(targetStorage).navigation.selectedEvmChainId;
   return chains.some((chain) => chain.id === stored);
 }
 
 export function storeChainId(chainId: number, storage?: Storage): void {
-  resolveStorage(storage)?.setItem(CHAIN_KEY, String(chainId));
+  setUserPreference('navigation', 'selectedEvmChainId', chainId, resolveStorage(storage));
 }

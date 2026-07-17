@@ -22,8 +22,6 @@ type GasSpeedStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
 export const DEFAULT_GAS_SPEED_KEY: GasSpeedKey = 'default';
 
-const GAS_SPEED_STORAGE_PREFIX = 'w.gasSpeed.v1';
-
 const gasSpeedLabelFallback: Record<GasSpeedKey, string> = {
   default: '默认',
   lowest: '最低',
@@ -45,10 +43,6 @@ const GWEI_WEI_SCALE = 1_000_000_000n;
 
 function resolveStorage(storage?: GasSpeedStorage): GasSpeedStorage | undefined {
   return storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
-}
-
-function storageKey(chainId: number): string {
-  return `${GAS_SPEED_STORAGE_PREFIX}:${chainId}`;
 }
 
 function isGasSpeedKey(value: string | null | undefined): value is GasSpeedKey {
@@ -77,12 +71,14 @@ function formatWeiToGwei(value: bigint): string {
 
 export function getStoredGasSpeedKey(chainId: number, storage?: Pick<Storage, 'getItem'>): GasSpeedKey {
   const targetStorage = storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
-  const stored = targetStorage?.getItem(storageKey(chainId));
+  const stored = readUserPreferences(targetStorage).chainSettings[String(chainId)]?.gasSpeed;
   return isGasSpeedKey(stored) ? stored : DEFAULT_GAS_SPEED_KEY;
 }
 
 export function storeGasSpeedKey(chainId: number, key: GasSpeedKey, storage?: GasSpeedStorage): void {
-  resolveStorage(storage)?.setItem(storageKey(chainId), key);
+  updateUserPreferences((preferences) => {
+    preferences.chainSettings[String(chainId)] = { gasSpeed: key };
+  }, resolveStorage(storage));
 }
 
 export function getGasSpeedOptions(chainId: number, defaultGasPriceWei?: string): GasSpeedOption[] {
@@ -111,3 +107,4 @@ export function formatGasSpeedOptionLabel(
   const label = translate(option.labelKey);
   return option.valueGwei ? `${label} (${option.valueGwei})` : label;
 }
+import { readUserPreferences, updateUserPreferences } from '../../../../shared/preferences/user-preferences';

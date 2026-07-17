@@ -1,17 +1,17 @@
-export type ThemeMode = 'light' | 'dark';
+import { readUserPreferences, setUserPreference } from '../preferences/user-preferences';
 
-const THEME_KEY = 'w.theme';
+export type ThemeMode = 'light' | 'dark';
 
 function normalizeThemeMode(value: string | null | undefined): ThemeMode {
   return value === 'dark' ? 'dark' : 'light';
 }
 
 export function getStoredTheme(storage: Pick<Storage, 'getItem'> = localStorage): ThemeMode {
-  return normalizeThemeMode(storage.getItem(THEME_KEY));
+  return normalizeThemeMode(readUserPreferences(storage).appearance.theme);
 }
 
-export function storeTheme(mode: ThemeMode, storage: Pick<Storage, 'setItem'> = localStorage) {
-  storage.setItem(THEME_KEY, mode);
+export function storeTheme(mode: ThemeMode, storage: Pick<Storage, 'setItem'> & Partial<Pick<Storage, 'getItem'>> = localStorage) {
+  setUserPreference('appearance', 'theme', mode, storage);
 }
 
 export function resolveTheme(mode: ThemeMode): 'light' | 'dark' {

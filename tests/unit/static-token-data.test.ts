@@ -79,11 +79,13 @@ describe('static token data', () => {
 
     await expect(client.getTokenList(56)).resolves.toMatchObject({ source: 'fresh', data: makeTokenList(56) });
     expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(values.has('w.staticData.tokenList.v2:56')).toBe(true);
+    expect([...values.keys()].some((key) => key.includes(encodeURIComponent('/testResources')))).toBe(false);
     await expect(client.getTokenList(56)).resolves.toMatchObject({ source: 'cached', data: makeTokenList(56) });
     expect(fetcher).toHaveBeenCalledTimes(2);
 
     const cachedClient = createStaticDataClient({
-      baseUrl: '/testResources',
+      baseUrl: '/another-source',
       origin: 'https://app.example',
       fetcher: vi.fn(),
       storage,

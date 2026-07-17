@@ -30,7 +30,7 @@ describe('theme', () => {
   it('stores theme mode and resolves explicit theme', () => {
     const storage = { setItem: vi.fn() };
     storeTheme('dark', storage);
-    expect(storage.setItem).toHaveBeenCalledWith('w.theme', 'dark');
+    expect(storage.setItem).toHaveBeenCalledWith('w.userPreferences.v2', expect.stringContaining('"theme":"dark"'));
     expect(resolveTheme('dark')).toBe('dark');
     expect(resolveTheme('light')).toBe('light');
   });

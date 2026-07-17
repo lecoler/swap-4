@@ -1,10 +1,9 @@
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import { clampSlippageBps } from '../../../../../shared/settings/slippage';
+import { readUserPreferences, setUserPreference } from '../../../../../shared/preferences/user-preferences';
 
 export const AUTO_SLIPPAGE_EXTRA_BPS = 100;
 export const SWAP_WARNING_SLIPPAGE_BPS = 1000;
-
-const AUTO_SLIPPAGE_STORAGE_KEY = 'w:swap-auto-slippage:v1';
 
 type AutoSlippageStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -21,11 +20,12 @@ function parseTaxRateTextBps(value: string | undefined): number | undefined {
 
 export function getStoredAutoSlippageEnabled(storage?: Pick<Storage, 'getItem'>): boolean {
   const targetStorage = storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
-  return targetStorage?.getItem(AUTO_SLIPPAGE_STORAGE_KEY) !== '0';
+  const stored = readUserPreferences(targetStorage).swap.autoSlippageEnabled;
+  return typeof stored === 'boolean' ? stored : true;
 }
 
 export function storeAutoSlippageEnabled(enabled: boolean, storage?: AutoSlippageStorage): void {
-  resolveStorage(storage)?.setItem(AUTO_SLIPPAGE_STORAGE_KEY, enabled ? '1' : '0');
+  setUserPreference('swap', 'autoSlippageEnabled', enabled, resolveStorage(storage));
 }
 
 export interface AutoSlippageState {

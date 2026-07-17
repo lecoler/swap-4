@@ -4,6 +4,8 @@ import { AppShell } from '../../src/app/layout/AppShell';
 import { startAppRpcSelection } from '../../src/ecosystems/evm/runtime/rpc-selection-runtime';
 import { storeWalletId } from '../../src/ecosystems/evm/domains/wallet/wallet-persistence';
 import type { Eip1193Provider } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
+import { readUserPreferences } from '../../src/shared/preferences/user-preferences';
+import { storeChainId } from '../../src/ecosystems/evm/chain-persistence';
 
 vi.mock('../../src/ecosystems/evm/pages/swap/SwapPage', () => ({
   SwapPage: () => <section aria-label="swap-page" />,
@@ -148,7 +150,7 @@ describe('AppShell network selection', () => {
 
     expect(await screen.findByLabelText('swap-page')).toBeTruthy();
     expect(await screen.findByRole('button', { name: /Network mismatch|网络不一致/ })).toBeTruthy();
-    expect(localStorage.getItem('w.selectedChain.v1')).toBeNull();
+    expect(readUserPreferences().navigation.selectedEvmChainId).toBeUndefined();
     expect(screen.queryByText('BASE')).toBeNull();
     expect(request).not.toHaveBeenCalledWith({ method: 'eth_accounts' });
     expect(request).not.toHaveBeenCalledWith({ method: 'wallet_switchEthereumChain' });
@@ -166,13 +168,13 @@ describe('AppShell network selection', () => {
     expect(await screen.findByLabelText('swap-page')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Switch to dark mode|切换到深色模式/ }));
 
-    expect(localStorage.getItem('w.theme')).toBe('dark');
+    expect(readUserPreferences().appearance.theme).toBe('dark');
     expect(document.documentElement.dataset.theme).toBe('dark');
     expect(screen.getByRole('button', { name: /Switch to light mode|切换到浅色模式/ })).toBeTruthy();
   });
 
   it('keeps stored BSC when the restored wallet chain is disabled', async () => {
-    localStorage.setItem('w.selectedChain.v1', '56');
+    storeChainId(56);
     storeWalletId('metamask');
     const request = vi.fn(async ({ method }) => {
       if (method === 'eth_chainId') return '0x1';
@@ -187,12 +189,12 @@ describe('AppShell network selection', () => {
 
     expect(await screen.findByLabelText('swap-page')).toBeTruthy();
     expect(await screen.findByRole('button', { name: /Network mismatch|网络不一致/ })).toBeTruthy();
-    expect(localStorage.getItem('w.selectedChain.v1')).toBe('56');
+    expect(readUserPreferences().navigation.selectedEvmChainId).toBe(56);
     expect(screen.queryByText('ETH')).toBeNull();
   });
 
   it('defaults to BSC and clears stale EVM wallet storage without requesting a connection or wallet switch', async () => {
-    localStorage.setItem('w.selectedChain.v1', '56');
+    storeChainId(56);
     storeWalletId('metamask');
     const request = vi.fn(async ({ method }) => {
       if (method === 'eth_chainId') return '0x1';
@@ -208,8 +210,8 @@ describe('AppShell network selection', () => {
     render(<AppShell />);
 
     expect(await screen.findByLabelText('swap-page')).toBeTruthy();
-    await waitFor(() => expect(localStorage.getItem('w:last-wallet-id')).toBeNull());
-    expect(localStorage.getItem('w.selectedChain.v1')).toBe('56');
+    await waitFor(() => expect(readUserPreferences().walletHints.lastEvmWalletId).toBeUndefined());
+    expect(readUserPreferences().navigation.selectedEvmChainId).toBe(56);
     expect(request).toHaveBeenCalledWith({ method: 'wallet_getPermissions' });
     expect(request).not.toHaveBeenCalledWith({ method: 'eth_requestAccounts' });
     expect(request).not.toHaveBeenCalledWith({ method: 'wallet_switchEthereumChain' });
@@ -242,7 +244,7 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    await waitFor(() => expect(localStorage.getItem('w:last-wallet-id')).toBeNull());
+    await waitFor(() => expect(readUserPreferences().walletHints.lastEvmWalletId).toBeUndefined());
     expect(request).toHaveBeenCalledWith({ method: 'wallet_getPermissions' });
     expect(request).not.toHaveBeenCalledWith({ method: 'eth_accounts' });
   });
@@ -348,7 +350,7 @@ describe('AppShell network selection', () => {
     fireEvent.click(bscButton);
 
     expect(await screen.findByLabelText('swap-page')).toBeTruthy();
-    await waitFor(() => expect(localStorage.getItem('w.selectedChain.v1')).toBe('56'));
+    await waitFor(() => expect(readUserPreferences().navigation.selectedEvmChainId).toBe(56));
   });
 
   it('keeps Solana as a selectable network option in the same overlay list', async () => {

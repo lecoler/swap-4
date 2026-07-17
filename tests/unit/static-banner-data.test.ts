@@ -116,6 +116,7 @@ describe('static banner data', () => {
 
     await expect(client.getBanners()).resolves.toMatchObject({ source: 'fresh', data: makeBanners() });
     expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(storage.has('w.staticData.banners.v2')).toBe(true);
 
     const offlineClient = createStaticBannerClient({
       baseUrl: '/testResources',

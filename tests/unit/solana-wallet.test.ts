@@ -216,6 +216,7 @@ describe('solana wallet runtime', () => {
       storeSolanaWalletId(id);
       expect(getStoredSolanaWalletId()).toBe(id);
     }
+    clearStoredSolanaWalletId();
     localStorage.setItem('w:solana:last-wallet-id', 'unknown');
     expect(getStoredSolanaWalletId()).toBeUndefined();
     clearStoredSolanaWalletId();

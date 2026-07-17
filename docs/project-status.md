@@ -17,10 +17,10 @@
 | 能力 | 当前状态 |
 | --- | --- |
 | Header | 品牌、网络、语言、主题和钱包入口已完成；桌面宽度随视口伸缩，PC/移动端滚动时吸附顶部；主题入口图标复用设置弹层的彩色圆形底座视觉并表示当前主题；移动端底部导航主体压缩为 49px 并保留安全区；移动端页面缩放已按产品要求关闭，桌面端未增加全局缩放拦截 |
-| 主题 | 白天/暗夜两态，默认白天；Header 紧凑按钮与设置弹层复用同一状态，持久化为 `w.theme` |
+| 主题 | 白天/暗夜两态，默认白天；Header 紧凑按钮与设置弹层复用同一状态，和语言、网络、交易设置等统一持久化到 `w.userPreferences.v2` |
 | 移动导航 | EVM 为交易/流动性/交易记录，Solana 为交易/交易记录；固定底部、等分布局、包含安全区和内容占位；选中项仅以文字和图标主色区分，不显示背景框；所有 dialog/sheet 位于导航之上 |
 | 网络选择 | App pending、EVM、Solana 共用 `NetworkSelectionDialog`；有 EVM 历史偏好或缓存时默认进入 BSC，不再因自动恢复失败展示不可恢复的“不支持 EVM 网络”阻断页；同步注入提示与用户 hover/focus 可提前下载目标生态入口，但不提前请求 provider 或切换状态 |
-| 钱包 | EIP-6963/EIP-1193 注入钱包发现、连接、断开、刷新恢复和链不一致提示；失效的 `w:last-wallet-id` 会被恢复流程清理；Binance DApp Browser 使用官方 namespace |
+| 钱包 | EIP-6963/EIP-1193 注入钱包发现、连接、断开、刷新恢复和链不一致提示；失效的钱包类型提示会从统一用户偏好中清理；Binance DApp Browser 使用官方 namespace |
 | 国际化 | 英文文案即 key；简中、繁中按 app/evm/solana/liquidity 模块动态加载 |
 | SEO | 静态、域名无关的 MuskSwap title/description 与 robots；不生成绑定部署域名的 canonical、sitemap 或 JSON-LD |
 
@@ -38,7 +38,7 @@
 | Handler | 当前启用参数化 ABI 地址 `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48`；前端每次价格/测税调用传入当前 QuoteEngine 与 SwapExecutor，地址、ABI、调用参数和测税缓存 schema 已原子切换。链上 checksum、非代理、owner、`0.002 BNB` 余额、源码 runtime 一致性、RouteFi/内盘价格、internal/routed 测税和提款权限只读门禁全部通过。既有失败隔离和第三方候补保持不变，未增加临时停用逻辑 |
 | 自动滑点 | 首次访问默认开启；当前方向 Handler fresh 实测优先，不可用时使用 GoPlus/Honeypot 有效方向税率的 bps 平均值；两者都不可用时保留自动偏好并临时使用手动滑点；有效滑点超过 10% 时允许继续交易并把交易按钮显示为 warning |
 | 风险/K 线 | EVM 使用 GoPlus + Honeypot，Solana 使用 RugCheck/GoPlus/JupShield；K 线按需通过 GeckoTerminal 加载 |
-| 静态数据 | Manifest、全局 Banner、多链 token list、分链榜单、SHA-256 与 last-known-good 缓存已接入；Manifest 在同一 client 内进行 in-flight 合并并复用 60 秒已校验内存快照；HTTP 局域网无 SubtleCrypto 时使用等价 hash fallback |
+| 静态数据 | Manifest、全局 Banner、多链 token list、分链榜单、SHA-256 与 last-known-good 缓存已接入；缓存 key 不含来源 URL，Banner 全局一条、token list/榜单每链每功能一条；Manifest 在同一 client 内进行 in-flight 合并并复用 60 秒已校验内存快照；HTTP 局域网无 SubtleCrypto 时使用等价 hash fallback |
 | Solana 代币图片 | 默认 SOL/USDT 首屏图片合计由 20.3KB 降至 9.4KB；四张常用代币图合计由 182.5KB 降至 23.0KB，并受 24KB 构建门禁保护 |
 | 代币榜单 | EVM/Solana 共用三列紧凑榜单和详情弹层；移动端整卡打开详情，购买/复制保持独立；购买按钮为主色文字的朴素样式；入口图标以中性色/主色区分收起与展开状态 |
 

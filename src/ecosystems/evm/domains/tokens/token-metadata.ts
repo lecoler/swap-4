@@ -5,6 +5,7 @@ import { isHexAddress } from './address-format';
 import {
   getCachedTokenMetadata,
   setCachedTokenMetadata,
+  setCachedTokenMetadataBatch,
   type CachedTokenMetadata,
 } from './token-metadata-cache';
 import type { TokenMetadataInfo } from '../wallet/token-metadata-reader';
@@ -56,19 +57,20 @@ function metadataToToken(metadata: TokenMetadataInfo | CachedTokenMetadata): Tok
   };
 }
 
+function tokenToCachedMetadata(token: Token, options: ResolveTokenMetadataOptions): CachedTokenMetadata {
+  return {
+    chainId: token.chainId,
+    address: normalizeAddress(token.address),
+    symbol: token.symbol,
+    name: token.name,
+    decimals: token.decimals,
+    logoUrl: token.logoUrl,
+    updatedAt: options.now ?? Date.now(),
+  };
+}
+
 function cacheToken(token: Token, options: ResolveTokenMetadataOptions): void {
-  setCachedTokenMetadata(
-    {
-      chainId: token.chainId,
-      address: normalizeAddress(token.address),
-      symbol: token.symbol,
-      name: token.name,
-      decimals: token.decimals,
-      logoUrl: token.logoUrl,
-      updatedAt: options.now ?? Date.now(),
-    },
-    options.storage,
-  );
+  setCachedTokenMetadata(tokenToCachedMetadata(token, options), options.storage);
 }
 
 export async function resolveTokenMetadata(
@@ -134,6 +136,7 @@ export async function resolveTokenMetadataBatch(
   }
 
   const unresolved: `0x${string}`[] = [];
+  const resolvedForCache: CachedTokenMetadata[] = [];
   for (const address of pending) {
     const metadata = batchResult[address];
     if (!metadata) {
@@ -142,7 +145,7 @@ export async function resolveTokenMetadataBatch(
     }
     const token = metadataToToken(metadata);
     output[address] = token;
-    cacheToken(token, options);
+    resolvedForCache.push(tokenToCachedMetadata(token, options));
   }
 
   await Promise.all(
@@ -150,12 +153,14 @@ export async function resolveTokenMetadataBatch(
       try {
         const token = metadataToToken(await reader(chainId, address));
         output[address] = token;
-        cacheToken(token, options);
+        resolvedForCache.push(tokenToCachedMetadata(token, options));
       } catch {
         // 失败地址由 UI 回退为省略地址，不阻塞其它路径节点。
       }
     }),
   );
+
+  setCachedTokenMetadataBatch(resolvedForCache, options.storage);
 
   return output;
 }

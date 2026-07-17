@@ -163,12 +163,12 @@ describe('static token ranking data', () => {
     const payloadBytes = new TextEncoder().encode(JSON.stringify(payload));
     const hash = await sha256Hex(payloadBytes);
     const storageValue = JSON.stringify({
-      schemaVersion: 1,
+      schemaVersion: 2,
       entry: { version: VERSION, hash, url: `/data/token-ranking/56.${hash}.json` },
       payload,
     });
     const values = new Map<string, string>([
-      ['w.staticData.tokenRanking.v1:%2FtestResources:56', storageValue],
+      ['w.staticData.tokenRanking.v2:56', storageValue],
     ]);
     const client = createStaticDataClient({
       baseUrl: '/testResources',

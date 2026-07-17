@@ -1,10 +1,10 @@
 import { clearLocaleMessages, getLocaleMessage, setLocaleMessages } from './message-store';
 import { clearLocaleLoaderStateForTests, markLocaleMessagesLoadedForTests } from './locale-loader';
 import type { Locale, LocaleMessages } from './types';
+import { readUserPreferences, setUserPreference } from '../preferences/user-preferences';
 
 type MessageKey = string;
 
-const LOCALE_KEY = 'w.locale';
 const DEFAULT_LOCALE: Locale = 'en-US';
 
 let activeLocale: Locale = DEFAULT_LOCALE;
@@ -31,14 +31,14 @@ export function getStoredLocale(
   storage: Pick<Storage, 'getItem'> = localStorage,
   navigatorLanguage: string | null | undefined = readNavigatorLanguage(),
 ): Locale {
-  const storedLocale = storage.getItem(LOCALE_KEY);
+  const storedLocale = readUserPreferences(storage).appearance.locale;
   if (isSupportedLocale(storedLocale)) return storedLocale;
   return storedLocale == null ? resolveNavigatorLocale(navigatorLanguage) : DEFAULT_LOCALE;
 }
 
-export function setLocale(locale: Locale, storage: Pick<Storage, 'setItem'> = localStorage) {
+export function setLocale(locale: Locale, storage: Pick<Storage, 'setItem'> & Partial<Pick<Storage, 'getItem'>> = localStorage) {
   activeLocale = locale;
-  storage.setItem(LOCALE_KEY, locale);
+  setUserPreference('appearance', 'locale', locale, storage);
 }
 
 export function getLocale(): Locale {

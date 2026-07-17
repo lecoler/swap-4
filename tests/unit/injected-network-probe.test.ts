@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { probeInjectedNetworks, readInjectedNetworkHints } from '../../src/app/network/injected-network-probe';
+import { updateUserPreferences } from '../../src/shared/preferences/user-preferences';
 
 function storage(): Storage {
   const values = new Map<string, string>();
@@ -21,8 +22,10 @@ describe('injected network probe', () => {
       throw new Error('Provider request must not run while reading hints.');
     };
     const targetStorage = storage();
-    targetStorage.setItem('w.selectedNetworkKind.v1', 'evm');
-    targetStorage.setItem('w:last-wallet-id', 'metamask');
+    updateUserPreferences((preferences) => {
+      preferences.navigation.networkKind = 'evm';
+      preferences.walletHints.lastEvmWalletId = 'metamask';
+    }, targetStorage);
 
     const hints = readInjectedNetworkHints({
       ethereum: { request },

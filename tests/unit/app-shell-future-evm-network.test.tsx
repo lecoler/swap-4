@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readUserPreferences } from '../../src/shared/preferences/user-preferences';
 
 type Eip1193Request = (args: { method: string; params?: unknown[] | Record<string, unknown> }) => Promise<unknown>;
 
@@ -76,6 +77,6 @@ describe('AppShell future EVM network selection', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: /ETH/ }));
 
     expect(await screen.findByLabelText('swap-page')).toBeTruthy();
-    await waitFor(() => expect(localStorage.getItem('w.selectedChain.v1')).toBe('1'));
+    await waitFor(() => expect(readUserPreferences().navigation.selectedEvmChainId).toBe(1));
   });
 });

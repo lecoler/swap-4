@@ -1,4 +1,4 @@
-const TOKEN_RANKING_VISIBILITY_KEY = 'w.tokenRanking.visible.v1';
+import { readUserPreferences, setUserPreference } from '../preferences/user-preferences';
 
 type VisibilityStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -8,8 +8,8 @@ function defaultStorage(): VisibilityStorage | undefined {
 
 export function readTokenRankingVisibility(storage: Pick<Storage, 'getItem'> | undefined = defaultStorage()): boolean {
   try {
-    const value = storage?.getItem(TOKEN_RANKING_VISIBILITY_KEY);
-    return value === 'false' ? false : true;
+    const stored = readUserPreferences(storage).ui.tokenRankingVisible;
+    return typeof stored === 'boolean' ? stored : true;
   } catch {
     return true;
   }
@@ -17,10 +17,10 @@ export function readTokenRankingVisibility(storage: Pick<Storage, 'getItem'> | u
 
 export function writeTokenRankingVisibility(
   visible: boolean,
-  storage: Pick<Storage, 'setItem'> | undefined = defaultStorage(),
+  storage: (Pick<Storage, 'setItem'> & Partial<Pick<Storage, 'getItem'>>) | undefined = defaultStorage(),
 ): void {
   try {
-    storage?.setItem(TOKEN_RANKING_VISIBILITY_KEY, String(visible));
+    setUserPreference('ui', 'tokenRankingVisible', visible, storage);
   } catch {
     // The in-memory UI state remains valid when persistence is unavailable.
   }

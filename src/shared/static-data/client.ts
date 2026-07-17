@@ -20,19 +20,19 @@ const MANIFEST_FRESH_MS = 60_000;
 const EMPTY_BANNERS: BannersPayload = { schemaVersion: 1, version: '', updatedAt: '1970-01-01T00:00:00Z', banners: [] };
 
 interface CachedBanners {
-  schemaVersion: 1;
+  schemaVersion: 2;
   entry: StaticResourceEntry;
   payload: BannersPayload;
 }
 
 interface CachedTokenList {
-  schemaVersion: 1;
+  schemaVersion: 2;
   entry: StaticResourceEntry;
   payload: TokenListPayload;
 }
 
 interface CachedTokenRanking {
-  schemaVersion: 1;
+  schemaVersion: 2;
   entry: StaticResourceEntry;
   payload: TokenRankingPayload;
 }
@@ -54,20 +54,39 @@ export interface StaticDataClient extends StaticBannerClient {
 export interface StaticBannerClientOptions {
   baseUrl?: string;
   fetcher?: typeof fetch;
-  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & Partial<Pick<Storage, 'key' | 'length'>>;
   origin?: string;
 }
 
-function cacheKey(baseUrl: string): string {
-  return `w.staticData.banners.v1:${encodeURIComponent(baseUrl)}`;
+function cacheKey(): string {
+  return 'w.staticData.banners.v2';
 }
 
-function tokenListCacheKey(baseUrl: string, chainId: number): string {
-  return `w.staticData.tokenList.v1:${encodeURIComponent(baseUrl)}:${chainId}`;
+function tokenListCacheKey(chainId: number): string {
+  return `w.staticData.tokenList.v2:${chainId}`;
 }
 
-function tokenRankingCacheKey(baseUrl: string, chainId: number): string {
-  return `w.staticData.tokenRanking.v1:${encodeURIComponent(baseUrl)}:${chainId}`;
+function tokenRankingCacheKey(chainId: number): string {
+  return `w.staticData.tokenRanking.v2:${chainId}`;
+}
+
+function removeLegacyStaticDataCaches(
+  storage: NonNullable<StaticBannerClientOptions['storage']>,
+  baseUrl: string | undefined,
+): void {
+  if (baseUrl === undefined) return;
+  try {
+    storage.removeItem(`w.staticData.banners.v1:${encodeURIComponent(baseUrl)}`);
+    if (typeof storage.key !== 'function' || typeof storage.length !== 'number') return;
+    for (let index = storage.length - 1; index >= 0; index -= 1) {
+      const key = storage.key(index);
+      if (key?.startsWith('w.staticData.banners.v1:') || key?.startsWith('w.staticData.tokenList.v1:') || key?.startsWith('w.staticData.tokenRanking.v1:')) {
+        storage.removeItem(key);
+      }
+    }
+  } catch {
+    // Legacy cache cleanup must not prevent fresh static-data requests.
+  }
 }
 
 async function readBytes(response: Response, maxBytes: number): Promise<Uint8Array> {
@@ -96,6 +115,7 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
   const fetcher = options.fetcher ?? fetch;
   const storage = options.storage;
   const origin = options.origin ?? globalThis.location?.origin;
+  if (storage) removeLegacyStaticDataCaches(storage, baseUrl);
   let manifestSnapshot: { data: StaticDataManifest; expiresAt: number } | undefined;
   let manifestRequest: Promise<StaticDataManifest> | undefined;
 
@@ -134,14 +154,14 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
   const readCache = (): CachedBanners | undefined => {
     if (baseUrl === undefined || !storage) return undefined;
     try {
-      const raw = storage.getItem(cacheKey(baseUrl));
+      const raw = storage.getItem(cacheKey());
       if (!raw) return undefined;
       const cached = JSON.parse(raw) as CachedBanners;
-      if (cached.schemaVersion !== 1) throw new Error('Invalid banner cache');
+      if (cached.schemaVersion !== 2) throw new Error('Invalid banner cache');
       cached.payload = parseBannersPayload(cached.payload, { entry: cached.entry });
       return cached;
     } catch {
-      storage.removeItem(cacheKey(baseUrl));
+      storage.removeItem(cacheKey());
       return undefined;
     }
   };
@@ -149,7 +169,7 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
   const writeCache = (value: CachedBanners): void => {
     if (baseUrl === undefined || !storage) return;
     try {
-      storage.setItem(cacheKey(baseUrl), JSON.stringify(value));
+      storage.setItem(cacheKey(), JSON.stringify(value));
     } catch {
       // A valid network result remains usable when persistence is unavailable.
     }
@@ -157,12 +177,12 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
 
   const readTokenListCache = (chainId: number): CachedTokenList | undefined => {
     if (baseUrl === undefined || !storage) return undefined;
-    const key = tokenListCacheKey(baseUrl, chainId);
+    const key = tokenListCacheKey(chainId);
     try {
       const raw = storage.getItem(key);
       if (!raw) return undefined;
       const cached = JSON.parse(raw) as CachedTokenList;
-      if (cached.schemaVersion !== 1) throw new Error('Invalid token list cache');
+      if (cached.schemaVersion !== 2) throw new Error('Invalid token list cache');
       cached.payload = parseTokenListPayload(cached.payload, { chainId, entry: cached.entry });
       return cached;
     } catch {
@@ -174,7 +194,7 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
   const writeTokenListCache = (chainId: number, value: CachedTokenList): void => {
     if (baseUrl === undefined || !storage) return;
     try {
-      storage.setItem(tokenListCacheKey(baseUrl, chainId), JSON.stringify(value));
+      storage.setItem(tokenListCacheKey(chainId), JSON.stringify(value));
     } catch {
       // A valid network result remains usable when persistence is unavailable.
     }
@@ -182,12 +202,12 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
 
   const readTokenRankingCache = (chainId: number): CachedTokenRanking | undefined => {
     if (baseUrl === undefined || !storage) return undefined;
-    const key = tokenRankingCacheKey(baseUrl, chainId);
+    const key = tokenRankingCacheKey(chainId);
     try {
       const raw = storage.getItem(key);
       if (!raw) return undefined;
       const cached = JSON.parse(raw) as CachedTokenRanking;
-      if (cached.schemaVersion !== 1) throw new Error('Invalid token ranking cache');
+      if (cached.schemaVersion !== 2) throw new Error('Invalid token ranking cache');
       cached.payload = parseTokenRankingPayload(cached.payload, { chainId, entry: cached.entry });
       return cached;
     } catch {
@@ -199,7 +219,7 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
   const writeTokenRankingCache = (chainId: number, value: CachedTokenRanking): void => {
     if (baseUrl === undefined || !storage) return;
     try {
-      storage.setItem(tokenRankingCacheKey(baseUrl, chainId), JSON.stringify(value));
+      storage.setItem(tokenRankingCacheKey(chainId), JSON.stringify(value));
     } catch {
       // A valid network result remains usable when persistence is unavailable.
     }
@@ -236,7 +256,7 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
         const payloadBytes = await readBytes(payloadResponse, TOKEN_LIST_MAX_BYTES);
         if (await sha256Hex(payloadBytes) !== entry.hash) throw new Error('Token list payload hash mismatch');
         const payload = parseTokenListPayload(JSON.parse(decodeUtf8(payloadBytes)) as unknown, { chainId, entry });
-        writeTokenListCache(chainId, { schemaVersion: 1, entry, payload });
+        writeTokenListCache(chainId, { schemaVersion: 2, entry, payload });
         return { data: payload, source: 'fresh', revision: manifest.revision, version: entry.version, hash: entry.hash };
       } catch (error) {
         if (requestOptions.signal?.aborted) throw error;
@@ -264,7 +284,7 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
         const payloadBytes = await readBytes(payloadResponse, BANNERS_MAX_BYTES);
         if (await sha256Hex(payloadBytes) !== entry.hash) throw new Error('Banner payload hash mismatch');
         const payload = parseBannersPayload(JSON.parse(decodeUtf8(payloadBytes)) as unknown, { entry });
-        writeCache({ schemaVersion: 1, entry, payload });
+        writeCache({ schemaVersion: 2, entry, payload });
         return { data: payload, source: 'fresh', revision: manifest.revision, version: entry.version, hash: entry.hash };
       } catch (error) {
         if (requestOptions.signal?.aborted) throw error;
@@ -305,7 +325,7 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
         const payloadBytes = await readBytes(payloadResponse, TOKEN_RANKING_MAX_BYTES);
         if (await sha256Hex(payloadBytes) !== entry.hash) throw new Error('Token ranking payload hash mismatch');
         const payload = parseTokenRankingPayload(JSON.parse(decodeUtf8(payloadBytes)) as unknown, { chainId, entry });
-        writeTokenRankingCache(chainId, { schemaVersion: 1, entry, payload });
+        writeTokenRankingCache(chainId, { schemaVersion: 2, entry, payload });
         return { data: payload, source: 'fresh', revision: manifest.revision, version: entry.version, hash: entry.hash };
       } catch (error) {
         if (requestOptions.signal?.aborted) throw error;

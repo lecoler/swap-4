@@ -13,6 +13,10 @@ function memoryStorage(initial: Record<string, string> = {}): Pick<Storage, 'get
   };
 }
 
+function storedBatchPreference(enabled: boolean): string {
+  return JSON.stringify({ schemaVersion: 2, appearance: {}, navigation: {}, swap: { gasSavingBatchEnabled: enabled }, ui: {}, chainSettings: {}, walletHints: {} });
+}
+
 function createWallet(provider: Eip1193Provider, chainId = 56): WalletState {
   return {
     provider,
@@ -51,12 +55,12 @@ describe('useBatchSettings', () => {
   });
 
   it('defaults to disabled without a wallet and persists the forced off state', () => {
-    const storage = memoryStorage({ 'w.gasSavingBatch.v1': 'true' });
+    const storage = memoryStorage({ 'w.userPreferences.v2': storedBatchPreference(true) });
 
     render(<Harness storage={storage} />);
 
     expect(document.body.textContent).toContain('disabled|unsupported|idle|locked');
-    expect(storage.getItem('w.gasSavingBatch.v1')).toBe('false');
+    expect(storage.getItem('w.userPreferences.v2')).toContain('"gasSavingBatchEnabled":false');
   });
 
   it('allows enabling when the connected wallet supports atomic batch', async () => {
@@ -75,11 +79,11 @@ describe('useBatchSettings', () => {
     });
 
     expect(document.body.textContent).toContain('enabled|supported|idle|ready');
-    expect(storage.getItem('w.gasSavingBatch.v1')).toBe('true');
+    expect(storage.getItem('w.userPreferences.v2')).toContain('"gasSavingBatchEnabled":true');
   });
 
   it('forces disabled when the connected wallet does not support atomic batch', async () => {
-    const storage = memoryStorage({ 'w.gasSavingBatch.v1': 'true' });
+    const storage = memoryStorage({ 'w.userPreferences.v2': storedBatchPreference(true) });
     const request = vi.fn(async ({ method }: { method: string }) => {
       if (method === 'wallet_getCapabilities') return { '0x38': { atomic: { status: 'unsupported' } } };
       throw new Error(`unexpected ${method}`);
@@ -88,11 +92,11 @@ describe('useBatchSettings', () => {
     render(<Harness wallet={createWallet({ request: request as Eip1193Provider['request'] })} storage={storage} />);
 
     await waitFor(() => expect(document.body.textContent).toContain('disabled|unsupported|idle|locked'));
-    expect(storage.getItem('w.gasSavingBatch.v1')).toBe('false');
+    expect(storage.getItem('w.userPreferences.v2')).toContain('"gasSavingBatchEnabled":false');
   });
 
   it('checks support again when the wallet chain changes', async () => {
-    const storage = memoryStorage({ 'w.gasSavingBatch.v1': 'true' });
+    const storage = memoryStorage({ 'w.userPreferences.v2': storedBatchPreference(true) });
     const request = vi.fn(async ({ method, params }: { method: string; params?: unknown[] }) => {
       if (method !== 'wallet_getCapabilities') throw new Error(`unexpected ${method}`);
       const chains = params?.[1] as string[] | undefined;
@@ -105,7 +109,7 @@ describe('useBatchSettings', () => {
 
     await waitFor(() => expect(document.body.textContent).toContain('disabled|unsupported|idle|locked'));
 
-    storage.setItem('w.gasSavingBatch.v1', 'true');
+    storage.setItem('w.userPreferences.v2', storedBatchPreference(true));
     rerender(<Harness wallet={createWallet(provider, 1)} storage={storage} />);
 
     await waitFor(() => expect(document.body.textContent).toContain('enabled|supported|idle|ready'));

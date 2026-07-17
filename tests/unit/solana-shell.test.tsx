@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/pre
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SolanaShell } from '../../src/ecosystems/solana/SolanaShell';
 import { getStoredSolanaWalletId } from '../../src/ecosystems/solana/domains/wallet-persistence';
+import { readUserPreferences } from '../../src/shared/preferences/user-preferences';
 
 vi.mock('../../src/shared/pages/TransactionRecordsPage', () => ({
   TransactionRecordsPage: (props: { chainId: number; walletAddress?: string; onConnectWallet: () => void }) => (
@@ -54,7 +55,7 @@ describe('SolanaShell', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Switch to dark mode|切换到深色模式/ }));
 
-    expect(localStorage.getItem('w.theme')).toBe('dark');
+    expect(readUserPreferences().appearance.theme).toBe('dark');
     expect(document.documentElement.dataset.theme).toBe('dark');
     expect(screen.getByRole('button', { name: /Switch to light mode|切换到浅色模式/ })).toBeTruthy();
   });

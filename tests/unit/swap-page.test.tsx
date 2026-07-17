@@ -13,6 +13,8 @@ import { storeTokenSelection } from '../../src/ecosystems/evm/features/swap/core
 import { initialTokenList } from '../../src/ecosystems/evm/features/swap/page/swap-selection-helpers';
 import { saveCustomToken } from '../../src/ecosystems/evm/domains/tokens/custom-tokens';
 import { isPricePoolKindsReadyForSwap, SwapPage } from '../../src/ecosystems/evm/pages/swap/SwapPage';
+import { readUserPreferences } from '../../src/shared/preferences/user-preferences';
+import { storeSlippageBps } from '../../src/shared/settings/slippage';
 import { loadAtomicBatchSupport } from '../../src/ecosystems/evm/domains/wallet/wallet-capabilities-cache';
 import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx, waitForSubmittedTxReceipt } from '../../src/ecosystems/evm/domains/wallet/transactions';
 import { requestQuoteFromRegistry } from '../../src/ecosystems/evm/domains/quotes/quote-polling';
@@ -1020,7 +1022,7 @@ describe('SwapPage quote timing', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
     expect((await screen.findByRole('button', { name: '自动' })).className).toContain('active');
-    expect(window.localStorage.getItem('w:swap-auto-slippage:v1')).toBeNull();
+    expect(readUserPreferences().swap.autoSlippageEnabled).toBeUndefined();
     fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
@@ -1037,13 +1039,13 @@ describe('SwapPage quote timing', () => {
     expect(handlerTaxMock.simulateBatch).toHaveBeenCalled();
     expect(container.textContent).toContain('6%（自动）');
     expect(previewCalls().some(([, context]) => context.slippageBps === 600)).toBe(true);
-    expect(window.localStorage.getItem('w:slippage-bps:v1')).not.toBe('600');
+    expect(readUserPreferences().swap.slippageBps).not.toBe(600);
   });
 
   it('temporarily uses manual slippage when auto tax is unavailable without disabling the preference', async () => {
     saveCustomToken(taxedToken);
     storeTokenSelection(56, bnb, taxedToken, localStorage);
-    window.localStorage.setItem('w:slippage-bps:v1', '100');
+    storeSlippageBps(100);
     handlerTaxMock.simulateBatch.mockResolvedValue({
       [taxedToken.address.toLowerCase()]: {
         status: 'unavailable',
@@ -1085,8 +1087,8 @@ describe('SwapPage quote timing', () => {
     expect(handlerTaxMock.simulateBatch).toHaveBeenCalled();
     expect(previewCalls().some(([, context]) => context.slippageBps === 100)).toBe(true);
     expect(container.textContent).not.toContain('1%（自动）');
-    expect(window.localStorage.getItem('w:swap-auto-slippage:v1')).toBeNull();
-    expect(window.localStorage.getItem('w:slippage-bps:v1')).not.toBe('600');
+    expect(readUserPreferences().swap.autoSlippageEnabled).toBeUndefined();
+    expect(readUserPreferences().swap.slippageBps).not.toBe(600);
 
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
     expect((await screen.findByRole('button', { name: '自动' })).className).toContain('active');
@@ -1102,7 +1104,7 @@ describe('SwapPage quote timing', () => {
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
     expect((await screen.findByRole('button', { name: '自动' })).className).toContain('active');
     fireEvent.click(screen.getByRole('button', { name: '0.5%' }));
-    expect(window.localStorage.getItem('w:swap-auto-slippage:v1')).toBe('0');
+    expect(readUserPreferences().swap.autoSlippageEnabled).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
@@ -1225,7 +1227,7 @@ describe('SwapPage quote timing', () => {
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
     expect(await screen.findByRole('button', { name: '默认 (0.1)' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '快速 (6)' }));
-    expect(window.localStorage.getItem('w.gasSpeed.v1:56')).toBe('fast');
+    expect(readUserPreferences().chainSettings['56']?.gasSpeed).toBe('fast');
     first.unmount();
 
     render(<SwapPage chainId={56} wallet={gasWallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);

@@ -9,13 +9,17 @@ import {
 } from '../../src/shared/i18n';
 import { isLocaleMessagesLoaded, loadLocaleMessages } from '../../src/shared/i18n/locale-loader';
 
+function storedLocale(locale: string): string {
+  return JSON.stringify({ schemaVersion: 2, appearance: { locale }, navigation: {}, swap: {}, ui: {}, chainSettings: {}, walletHints: {} });
+}
+
 describe('i18n', () => {
   beforeEach(() => {
     clearLoadedLocaleMessagesForTests();
   });
 
   it('falls back to en-US key-only mode for unknown stored locale', () => {
-    const storage = { getItem: vi.fn(() => 'fr-FR') };
+    const storage = { getItem: vi.fn(() => storedLocale('fr-FR')) };
     expect(getStoredLocale(storage, 'zh-CN')).toBe('en-US');
   });
 
@@ -34,7 +38,7 @@ describe('i18n', () => {
   });
 
   it('keeps stored locale before navigator language', () => {
-    const storage = { getItem: vi.fn(() => 'zh-TW') };
+    const storage = { getItem: vi.fn(() => storedLocale('zh-TW')) };
     expect(getStoredLocale(storage, 'en-US')).toBe('zh-TW');
   });
 
@@ -85,12 +89,12 @@ describe('i18n', () => {
   it('stores locale', () => {
     const storage = { setItem: vi.fn() };
     setLocale('en-US', storage);
-    expect(storage.setItem).toHaveBeenCalledWith('w.locale', 'en-US');
+    expect(storage.setItem).toHaveBeenCalledWith('w.userPreferences.v2', expect.stringContaining('"locale":"en-US"'));
   });
 
   it('supports traditional chinese locale when loaded', async () => {
     await loadLocaleMessages('zh-TW');
-    const storage = { getItem: vi.fn(() => 'zh-TW') };
+    const storage = { getItem: vi.fn(() => storedLocale('zh-TW')) };
 
     expect(getStoredLocale(storage)).toBe('zh-TW');
     expect(t('Swap', undefined, 'zh-TW')).toBe('交易');

@@ -79,7 +79,7 @@ const FORBIDDEN_EVM_SWAP_STATIC_RESOURCES = [
   'aggregate-read-plan',
 ];
 const SOLANA_SHELL_MAX_GZIP_BYTES = 18 * 1024;
-const SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES = 35 * 1024;
+const SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES = 36 * 1024;
 const SOLANA_COMMON_TOKEN_ASSETS_MAX_BYTES = 24 * 1024;
 const INITIAL_CSS_MAX_GZIP_BYTES = 11.5 * 1024;
 const FORBIDDEN_SOLANA_SHELL_STATIC_RESOURCES = [
@@ -332,7 +332,7 @@ async function main() {
     process.exit(1);
   }
   if (STRICT && solanaStaticClosureGzipBytes > SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES) {
-    console.error('[first-screen-runtime] Solana static closure exceeded the 35KB gzip budget.');
+    console.error('[first-screen-runtime] Solana static closure exceeded the 36KB gzip budget.');
     process.exit(1);
   }
   if (STRICT && (!initialCssAsset || initialCssGzipBytes > INITIAL_CSS_MAX_GZIP_BYTES)) {

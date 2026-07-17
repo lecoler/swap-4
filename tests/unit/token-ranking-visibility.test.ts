@@ -20,13 +20,13 @@ describe('token ranking visibility', () => {
     const { values, storage } = storageAdapter();
     expect(readTokenRankingVisibility(storage)).toBe(true);
     writeTokenRankingVisibility(false, storage);
-    expect(values.get('w.tokenRanking.visible.v1')).toBe('false');
+    expect(values.get('w.userPreferences.v2')).toContain('"tokenRankingVisible":false');
     expect(readTokenRankingVisibility(storage)).toBe(false);
   });
 
   it('falls back to visible for corrupted values', () => {
     const { values, storage } = storageAdapter();
-    values.set('w.tokenRanking.visible.v1', 'broken');
+    values.set('w.userPreferences.v2', 'broken');
     expect(readTokenRankingVisibility(storage)).toBe(true);
   });
 });
