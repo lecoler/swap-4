@@ -167,6 +167,9 @@ describe('domain-neutral SEO static assets', () => {
     );
     expect(styles).toContain('height: calc(49px + env(safe-area-inset-bottom));');
     expect(styles).toMatch(/\.mobile-bottom-nav-item\s*\{[^}]*min-height:\s*44px;/s);
+    expect(styles).toMatch(
+      /\.mobile-bottom-nav-item\.active\s*\{[^}]*background:\s*transparent;[^}]*border-color:\s*transparent;[^}]*color:\s*var\(--accent-strong\);/s,
+    );
     expect(styles).toMatch(/\.dialog-backdrop\s*\{[^}]*position:\s*fixed;[^}]*z-index:\s*100;/s);
     expect(styles).toMatch(/\.swap-tool-icon-chart,\s*\.swap-tool-icon-ranking\s*\{[^}]*mask-size:\s*28px;/s);
     expect(styles).toMatch(/\.token-ranking-summary\s*\{[^}]*height:\s*32px;[^}]*max-height:\s*32px;/s);

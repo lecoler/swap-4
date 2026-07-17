@@ -2638,8 +2638,8 @@ html[data-theme='dark'] .brand-title {
   }
 
   .mobile-bottom-nav-item.active {
-    background: var(--accent-soft);
-    border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+    background: transparent;
+    border-color: transparent;
     color: var(--accent-strong);
   }
 
