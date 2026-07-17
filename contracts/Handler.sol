@@ -16,6 +16,11 @@ contract Handler {
         address token;
     }
 
+    struct RouteFiContracts {
+        address quoteEngine;
+        address swapExecutor;
+    }
+
     struct QuoteParams {
         address tokenIn;
         address tokenOut;
@@ -130,6 +135,8 @@ contract Handler {
     error TooManyBatchItems();
     error OnlySelf();
     error InvalidTaxRoute(uint8 stage);
+    error InvalidQuoteEngine();
+    error InvalidSwapExecutor();
     error Unauthorized();
     error NoBNBToWithdraw();
     error BNBTransferFailed();
@@ -147,10 +154,6 @@ contract Handler {
     event BNBWithdrawn(address indexed recipient, uint256 amount);
 
     address private constant ZERO_ADDRESS = address(0);
-    // BscScan: https://bscscan.com/address/0x06185E1089f84a3cB274D7813aCaf80f3907E601
-    address private constant QUOTE_ENGINE = 0x06185E1089f84a3cB274D7813aCaf80f3907E601;
-    // BscScan: https://bscscan.com/address/0x3f0cd75a6ecC7dF498418CfaC58f6465fD62a7eD
-    address private constant SWAP_EXECUTOR = 0x3f0cd75a6ecC7dF498418CfaC58f6465fD62a7eD;
     address private constant WBNB = 0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c;
     address private constant BNB_USD_ORACLE = 0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE;
     address private constant UNISWAP_V4_STATE_VIEW = 0xd13Dd3D6E93f276FAfc9Db9E6BB47C1180aeE0c4;
@@ -233,11 +236,15 @@ contract Handler {
     }
 
     // 这里故意不是 view：RouteFi QuoteEngine 在 EVM STATICCALL 下会失败，前端仍应通过 eth_call 调用。
-    function getTokenPrices(PriceRequest[] calldata requests) external returns (int256[] memory prices) {
+    function getTokenPrices(RouteFiContracts calldata routeFi, PriceRequest[] calldata requests)
+        external
+        returns (int256[] memory prices)
+    {
+        _validateRouteFiContracts(routeFi);
         if (requests.length > MAX_BATCH_SIZE) revert TooManyBatchItems();
         prices = new int256[](requests.length);
         for (uint256 i = 0; i < requests.length; i += 1) {
-            try this.__priceOf(requests[i]) returns (int256 price) {
+            try this.__priceOf(routeFi.quoteEngine, requests[i]) returns (int256 price) {
                 prices[i] = price;
             } catch {
                 prices[i] = 0;
@@ -245,12 +252,17 @@ contract Handler {
         }
     }
 
-    function simulateTokenTaxes(TaxSimulationRequest calldata request) external payable {
+    function simulateTokenTaxes(RouteFiContracts calldata routeFi, TaxSimulationRequest calldata request) external payable {
+        _validateRouteFiContracts(routeFi);
         TaxExecutionPlan memory plan;
-        _simulateTokenTaxes(request, plan);
+        _simulateTokenTaxes(routeFi, request, plan);
     }
 
-    function simulateTokenTaxesWithRoutes(RoutedTaxSimulationRequest calldata request) external payable {
+    function simulateTokenTaxesWithRoutes(
+        RouteFiContracts calldata routeFi,
+        RoutedTaxSimulationRequest calldata request
+    ) external payable {
+        _validateRouteFiContracts(routeFi);
         if (request.buyExpectedOut == 0 || !_isValidTaxRoute(request.buyRoute, request.base.buyParams)) {
             revert InvalidTaxRoute(STAGE_BUY);
         }
@@ -264,10 +276,14 @@ contract Handler {
             sellRoute: request.sellRoute,
             buyExpectedOut: request.buyExpectedOut
         });
-        _simulateTokenTaxes(request.base, plan);
+        _simulateTokenTaxes(routeFi, request.base, plan);
     }
 
-    function _simulateTokenTaxes(TaxSimulationRequest calldata request, TaxExecutionPlan memory plan) private {
+    function _simulateTokenTaxes(
+        RouteFiContracts calldata routeFi,
+        TaxSimulationRequest calldata request,
+        TaxExecutionPlan memory plan
+    ) private {
         TaxState memory state;
         QuoteParams memory buyParams = request.buyParams;
 
@@ -292,7 +308,7 @@ contract Handler {
             buyRoute = plan.buyRoute;
             expectedBuyOut = plan.buyExpectedOut;
         } else {
-            QuoteResult memory buyQuote = _quoteBestExactInput(buyParams);
+            QuoteResult memory buyQuote = _quoteBestExactInput(routeFi.quoteEngine, buyParams);
             if (!buyQuote.ok || buyQuote.amountOut == 0 || !_isValidTaxRoute(buyQuote.route, buyParams)) {
                 revert TaxSimulationResult(0, STAGE_BUY, 0, 0, 0, 0, 0, 0);
             }
@@ -300,7 +316,8 @@ contract Handler {
             expectedBuyOut = buyQuote.amountOut;
         }
 
-        (bool buyOk, uint256 amountOut) = _simulateBuy(request, buyParams, buyRoute, sampleAmountIn, state);
+        (bool buyOk, uint256 amountOut) =
+            _simulateBuy(routeFi.swapExecutor, request, buyParams, buyRoute, sampleAmountIn, state);
         if (!buyOk || amountOut == 0) {
             revert TaxSimulationResult(0, STAGE_BUY, expectedBuyOut, 0, 0, 0, 0, 0);
         }
@@ -313,7 +330,7 @@ contract Handler {
         }
 
         if ((request.flags & TAX_SELL) != 0) {
-            _simulateSell(request, buyParams.tokenOut, plan, state);
+            _simulateSell(routeFi, request, buyParams.tokenOut, plan, state);
         }
 
         revert TaxSimulationResult(
@@ -328,16 +345,16 @@ contract Handler {
         );
     }
 
-    function __priceOf(PriceRequest calldata request) external returns (int256) {
+    function __priceOf(address quoteEngine, PriceRequest calldata request) external returns (int256) {
         if (msg.sender != address(this)) revert OnlySelf();
-        if (request.kind == PriceKind.ROUTEFI) return _priceRouteFi(request.token);
-        if (request.kind == PriceKind.FOURMEME) return _priceFourMeme(request.token);
-        if (request.kind == PriceKind.OPENFOUR) return _priceOpenFour(request.token);
-        if (request.kind == PriceKind.FLAP) return _priceFlap(request.token);
+        if (request.kind == PriceKind.ROUTEFI) return _priceRouteFi(quoteEngine, request.token);
+        if (request.kind == PriceKind.FOURMEME) return _priceFourMeme(quoteEngine, request.token);
+        if (request.kind == PriceKind.OPENFOUR) return _priceOpenFour(quoteEngine, request.token);
+        if (request.kind == PriceKind.FLAP) return _priceFlap(quoteEngine, request.token);
         return 0;
     }
 
-    function _priceRouteFi(address token) private returns (int256) {
+    function _priceRouteFi(address quoteEngine, address token) private returns (int256) {
         uint256 bnbUsdX18 = _readBnbUsdX18();
         if (bnbUsdX18 == 0) return 0;
         if (token == ZERO_ADDRESS || token == WBNB) return _toInt256(bnbUsdX18);
@@ -353,7 +370,7 @@ contract Handler {
             feeMode: FEE_MODE_FROM_INPUT
         });
 
-        QuoteResult memory result = _quoteBestExactInput(params);
+        QuoteResult memory result = _quoteBestExactInput(quoteEngine, params);
         if (!result.ok || result.route.legs.length == 0 || result.route.legs.length > MAX_ROUTE_LEGS) return 0;
 
         uint256 anchorToTokenX18 = ONE_X18;
@@ -368,7 +385,7 @@ contract Handler {
         return _toInt256(priceUsdX18);
     }
 
-    function _priceFourMeme(address token) private returns (int256) {
+    function _priceFourMeme(address quoteEngine, address token) private returns (int256) {
         try IFourMeme(FOURMEME)._tokenInfos(token) returns (
             address,
             address quoteToken,
@@ -384,60 +401,66 @@ contract Handler {
             uint256,
             uint256
         ) {
-            return _quotePriceToUsdX18(lastPrice, quoteToken);
+            return _quotePriceToUsdX18(quoteEngine, lastPrice, quoteToken);
         } catch {
             return 0;
         }
     }
 
-    function _priceOpenFour(address token) private returns (int256) {
+    function _priceOpenFour(address quoteEngine, address token) private returns (int256) {
         (bool exists, address quoteToken) = _readOpenFourToken(token);
         if (!exists) return 0;
 
         try IOpenFourHelper(OPENFOUR_HELPER).getCurveLiquiditySnapshot(token) returns (OpenFourSnapshot memory snapshot) {
             if (!snapshot.available || snapshot.lastPrice == 0) return 0;
-            return _quotePriceToUsdX18(snapshot.lastPrice, quoteToken);
+            return _quotePriceToUsdX18(quoteEngine, snapshot.lastPrice, quoteToken);
         } catch {
             return 0;
         }
     }
 
-    function _priceFlap(address token) private returns (int256) {
+    function _priceFlap(address quoteEngine, address token) private returns (int256) {
         try IFlap(FLAP).getTokenV7(token) returns (FlapTokenState memory state) {
-            return _quotePriceToUsdX18(state.price, state.quoteTokenAddress);
+            return _quotePriceToUsdX18(quoteEngine, state.price, state.quoteTokenAddress);
         } catch {
             return 0;
         }
     }
 
-    function _quotePriceToUsdX18(uint256 quotePriceX18, address quoteToken) private returns (int256) {
+    function _quotePriceToUsdX18(address quoteEngine, uint256 quotePriceX18, address quoteToken)
+        private
+        returns (int256)
+    {
         if (quotePriceX18 == 0) return 0;
 
         int256 quoteUsdX18;
         if (quoteToken == ZERO_ADDRESS || quoteToken == WBNB) {
             quoteUsdX18 = _toInt256(_readBnbUsdX18());
         } else {
-            quoteUsdX18 = _priceRouteFi(quoteToken);
+            quoteUsdX18 = _priceRouteFi(quoteEngine, quoteToken);
         }
         if (quoteUsdX18 <= 0) return 0;
 
         return _toInt256(_mulDiv(quotePriceX18, uint256(quoteUsdX18), ONE_X18));
     }
 
-    function _quoteBestExactInput(QuoteParams memory params) private returns (QuoteResult memory result) {
+    function _quoteBestExactInput(address quoteEngine, QuoteParams memory params)
+        private
+        returns (QuoteResult memory result)
+    {
         // QuoteEngine 报价内部不能处在 STATICCALL 上下文；eth_call 会回滚临时状态，所以这里使用普通 call。
-        (bool success, bytes memory data) = QUOTE_ENGINE.call(
+        (bool success, bytes memory data) = quoteEngine.call(
             abi.encodeWithSelector(QUOTE_BEST_EXACT_INPUT_SELECTOR, params, DEFAULT_SLIPPAGE_BPS)
         );
         if (!success || data.length == 0) return result;
         result = abi.decode(data, (QuoteResult));
     }
 
-    function _quoteRouteExactInput(QuoteParams memory params, Route memory route)
+    function _quoteRouteExactInput(address quoteEngine, QuoteParams memory params, Route memory route)
         private
         returns (QuoteResult memory result)
     {
-        (bool success, bytes memory data) = QUOTE_ENGINE.call(
+        (bool success, bytes memory data) = quoteEngine.call(
             abi.encodeWithSelector(QUOTE_ROUTE_EXACT_INPUT_SELECTOR, params, route, DEFAULT_SLIPPAGE_BPS)
         );
         if (!success || data.length == 0) return result;
@@ -569,6 +592,7 @@ contract Handler {
     }
 
     function _simulateBuy(
+        address swapExecutor,
         TaxSimulationRequest calldata request,
         QuoteParams memory buyParams,
         Route memory buyRoute,
@@ -577,6 +601,7 @@ contract Handler {
     ) private returns (bool, uint256) {
         uint256 beforeBalance = _balanceOf(buyParams.tokenOut, address(this));
         (bool ok,) = _callSwapExactInputWithRoute(
+            swapExecutor,
             buyParams,
             buyRoute,
             request.buyMinOut,
@@ -620,6 +645,7 @@ contract Handler {
     }
 
     function _simulateSell(
+        RouteFiContracts calldata routeFi,
         TaxSimulationRequest calldata request,
         address sellToken,
         TaxExecutionPlan memory plan,
@@ -636,14 +662,14 @@ contract Handler {
         Route memory sellRoute;
         if (plan.providedRoutes) {
             sellRoute = plan.sellRoute;
-            QuoteResult memory sellQuote = _quoteRouteExactInput(sellParams, sellRoute);
+            QuoteResult memory sellQuote = _quoteRouteExactInput(routeFi.quoteEngine, sellParams, sellRoute);
             if (!sellQuote.ok || sellQuote.amountOut == 0) {
                 if (state.failedStage == STAGE_NONE) state.failedStage = STAGE_SELL;
                 return;
             }
             state.expectedSellOut = sellQuote.amountOut;
         } else {
-            QuoteResult memory sellQuote = _quoteBestExactInput(sellParams);
+            QuoteResult memory sellQuote = _quoteBestExactInput(routeFi.quoteEngine, sellParams);
             if (!sellQuote.ok || sellQuote.amountOut == 0 || !_isValidTaxRoute(sellQuote.route, sellParams)) {
                 if (state.failedStage == STAGE_NONE) state.failedStage = STAGE_SELL;
                 return;
@@ -652,13 +678,14 @@ contract Handler {
             state.expectedSellOut = sellQuote.amountOut;
         }
 
-        if (!_approveToken(sellToken, SWAP_EXECUTOR, sellAmount)) {
+        if (!_approveToken(sellToken, routeFi.swapExecutor, sellAmount)) {
             if (state.failedStage == STAGE_NONE) state.failedStage = STAGE_SELL;
             return;
         }
 
         uint256 beforeOut = _balanceOf(sellParams.tokenOut, address(this));
         (bool ok,) = _callSwapExactInputWithRoute(
+            routeFi.swapExecutor,
             sellParams,
             sellRoute,
             request.sellMinOut,
@@ -676,6 +703,7 @@ contract Handler {
     }
 
     function _callSwapExactInputWithRoute(
+        address swapExecutor,
         QuoteParams memory params,
         Route memory route,
         uint256 userMinOut,
@@ -684,7 +712,7 @@ contract Handler {
         uint256 value
     ) private returns (bool ok, uint256 amountOut) {
         bytes memory data;
-        (ok, data) = SWAP_EXECUTOR.call{ value: value }(
+        (ok, data) = swapExecutor.call{ value: value }(
             abi.encodeWithSelector(
                 SWAP_EXACT_INPUT_WITH_ROUTE_SELECTOR,
                 params,
@@ -696,6 +724,11 @@ contract Handler {
         );
         if (!ok || data.length < 32) return (false, 0);
         amountOut = abi.decode(data, (uint256));
+    }
+
+    function _validateRouteFiContracts(RouteFiContracts calldata routeFi) private view {
+        if (routeFi.quoteEngine == ZERO_ADDRESS || routeFi.quoteEngine.code.length == 0) revert InvalidQuoteEngine();
+        if (routeFi.swapExecutor == ZERO_ADDRESS || routeFi.swapExecutor.code.length == 0) revert InvalidSwapExecutor();
     }
 
     function _isValidTaxRoute(Route memory route, QuoteParams memory params) private pure returns (bool) {

@@ -17,16 +17,16 @@
 
 ## BSC 主网部署记录
 
-下列 Handler 是当前前端启用版本，已包含新 RouteFi 地址和 FourMeme / OpenFour / Flap 内盘 USD 换算修复。
+下列 Handler 是当前前端启用版本，包含 FourMeme / OpenFour / Flap 内盘 USD 换算修复，但仍是把上一组 RouteFi 地址固化在 runtime 内的旧 ABI。当前源码已经改为调用参数化的新 ABI；新合约部署和只读门禁完成前，前端继续使用下列旧地址和旧 ABI。
 
 | 项目 | 值 |
 | --- | --- |
 | Handler 地址 | `0xd8E86f547dfD20328536F80db59aAE73D800037E` |
 | Owner | `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1` |
-| Runtime | `17108` bytes；链上 hash `0xec10e273ceda8a7690e2ab7c4e23f37c475696d8d1ffd8e7655bb866a9db822b`；去除 Solidity metadata 后的 `17055` bytes 可执行 runtime 与当前源码 `0.8.34 + viaIR + runs=200` 编译并填入 owner immutable 的结果完全一致 |
+| Runtime | `17108` bytes；链上 hash `0xec10e273ceda8a7690e2ab7c4e23f37c475696d8d1ffd8e7655bb866a9db822b`；去除 Solidity metadata 后的 `17055` bytes 可执行 runtime 与 2026-07-16 部署时源码完全一致，不再等同于当前待部署源码 |
 | 验证时间 | `2026-07-16` |
 | 验证结果 | EIP-55、非空 runtime、非 EIP-1967 代理、owner、`0.002 BNB` 余额、RouteFi 与三个内盘 USD 价格、internal/routed 测税、owner/非 owner 提款 `eth_call` 全部通过；未广播交易 |
-| 前端状态 | `BSC_HANDLER_ADDRESS` 已原子切换到本地址 |
+| 前端状态 | 继续使用本地址与旧 ABI，等待参数化新 Handler 部署后原子切换 |
 
 ### 上一组 RouteFi 部署
 
@@ -59,12 +59,12 @@
 | 拒绝原因 | QuoteEngine 对 `BNB -> token` 返回以 WBNB 开始的 Route、对 `token -> BNB` 返回以 WBNB 结束的 Route；候选合约严格比较 `ZERO_ADDRESS`，internal/routed 测税均无法通过部署门禁 |
 | 前端状态 | 未激活，`BSC_HANDLER_ADDRESS` 未修改 |
 
-## 当前源码部署常量
+## 当前源码 RouteFi 输入与部署常量
 
 | 名称 | BSC 地址 / 数值 |
 | --- | --- |
-| QuoteEngine | `0x06185E1089f84a3cB274D7813aCaf80f3907E601` |
-| SwapExecutor | `0x3f0cd75a6ecC7dF498418CfaC58f6465fD62a7eD` |
+| QuoteEngine 调用参数 | `0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0`（当前 BSC 前端配置；不固化进 Handler runtime） |
+| SwapExecutor 调用参数 | `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6`（当前 BSC 前端配置；不固化进 Handler runtime） |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | BNB/USD Chainlink | `0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE` |
 | Uniswap V4 StateView | `0xd13Dd3D6E93f276FAfc9Db9E6BB47C1180aeE0c4` |
@@ -74,20 +74,20 @@
 | Flap | `0xe2cE6ab80874Fa9Fa2aAE65D277Dd6B8e65C9De0` |
 | 预充值测税样本额 | `0.001 BNB`（当前前端使用合约预充值余额路径） |
 
-当前源码、验证脚本和前端配置已统一到新 RouteFi 地址及新 Handler。后续更换 Handler 时仍必须先完成 runtime、owner、余额、价格和测税门禁，再原子更新 `BSC_HANDLER_ADDRESS`。
+当前源码和验证脚本已使用 `RouteFiContracts { quoteEngine, swapExecutor }` 调用参数；Handler 会在进入价格或测税逻辑前拒绝零地址与无 runtime code 的地址。前端尚未切换新 ABI，必须先部署新 Handler 并完成 runtime、owner、余额、价格和测税门禁，再把 Handler 地址、ABI、调用参数和缓存版本一次性原子更新。
 
 ## 编译和验证
 
 - 推荐在 Remix 选择 Solidity `0.8.34`，开启 optimizer，`runs=200`，并开启 `viaIR`。
 - 本目录验证脚本通过 solc standard-json 编译，配置同样是 `optimizer.enabled=true`、`runs=200`、`viaIR=true`。
-- `pnpm run validate:handler-tax` 会编译当前源码，并通过 BSC `eth_call` + state override 注入隔离的 QuoteEngine、fixed-route SwapExecutor 和 ERC20 边界合约，验证内部询价、调用方提供 Route、卖出实际余额校准、Route 强校验以及 owner 提款权限。设置 `TAX_HANDLER_ADDRESS` 与 `EXPECTED_HANDLER_OWNER` 后，同一脚本会改为验证已部署地址且不广播交易。
+- `pnpm run validate:handler-tax` 会编译当前源码，并通过 BSC `eth_call` + state override 注入隔离的 QuoteEngine、fixed-route SwapExecutor 和 ERC20 边界合约，验证 RouteFi 地址门禁、内部询价、调用方提供 Route、三腿买卖 Route、五腿拒绝、卖出实际余额校准、Route 强校验以及 owner 提款权限。设置 `TAX_HANDLER_ADDRESS` 与 `EXPECTED_HANDLER_OWNER` 后，同一脚本会改为验证已部署地址且不广播交易。
 - `pnpm run validate:handler-price` 连接 BSC 主网真实 QuoteEngine、oracle 和池状态，除 RouteFi spot 外，还会对 FourMeme、OpenFour、Flap 样本执行编译后 runtime state override，断言内盘原始募集币价格已换算为 USD X18，而不是被直接当作 USD 返回。
 - 普通 solc-js `--bin --abi` 路径可能遇到 stack-too-deep，不作为部署验收方式。
 - `contracts/remix.config.json` 只保存 Remix 编译设置，不锁定具体 solc 版本；Remix 里仍要手动确认 compiler 版本是 `0.8.34`。
 
 ## 价格口径
 
-- `getTokenPrices` 在 ABI 上是 `nonpayable`，不是 `view`；前端和脚本必须用 `eth_call` / `client.call` 读取，不要发送真实交易。原因是 RouteFi `QuoteEngine.quoteBestExactInput` 在 EVM `STATICCALL` 上下文下会失败。
+- `getTokenPrices(RouteFiContracts, PriceRequest[])` 在 ABI 上是 `nonpayable`，不是 `view`；前端和脚本必须用 `eth_call` / `client.call` 读取，不要发送真实交易。原因是 RouteFi `QuoteEngine.quoteBestExactInput` 在 EVM `STATICCALL` 上下文下会失败。
 - `getTokenPrices` 返回 `int256[]`，每个价格都是 USD X18。
 - `price > 0` 表示 `1 token = price / 1e18 USD`。
 - `price == 0` 表示暂无可用现价、查询失败、协议不支持、oracle 异常或内盘现价字段不可用。
@@ -100,10 +100,12 @@
 
 两个测税入口都只能通过 `staticCall/eth_call` 使用。它们是 `payable` 非 `view` 方法，因为内部需要在临时状态中调用 RouteFi swap、ERC20 `approve` 和 ERC20 `transfer`。
 
-- `simulateTokenTaxes(TaxSimulationRequest)`：买入和卖出各自在执行前调用 `QuoteEngine.quoteBestExactInput`，取得预期输出和 Route，再调用 `SwapExecutor.swapExactInputWithRoute`。
-- `simulateTokenTaxesWithRoutes(RoutedTaxSimulationRequest)`：调用方提供买卖 Route 和 `buyExpectedOut`；买入按指定 Route 执行，卖出前使用 Handler 实际余额对指定卖出 Route 调 `QuoteEngine.quoteRouteExactInput`，再按同一 Route 执行。
+- `simulateTokenTaxes(RouteFiContracts, TaxSimulationRequest)`：买入和卖出各自在执行前调用参数指定的 `QuoteEngine.quoteBestExactInput`，取得预期输出和 Route，再调用同组参数指定的 `SwapExecutor.swapExactInputWithRoute`。
+- `simulateTokenTaxesWithRoutes(RouteFiContracts, RoutedTaxSimulationRequest)`：调用方提供买卖 Route 和 `buyExpectedOut`；买入按指定 Route 执行，卖出前使用 Handler 实际余额对指定卖出 Route 调用参数指定的 `QuoteEngine.quoteRouteExactInput`，再由同组 `SwapExecutor` 按同一 Route 执行。
 
 调用方 Route 入口会检查 `buyExpectedOut > 0`、Route 非空且不超过 4 legs、首尾 token、相邻 legs、pool hop 数和 route hash。无效调用通过 `InvalidTaxRoute(stage)` 回滚，且不会触发 SwapExecutor。
+
+三个入口使用相同的 `RouteFiContracts` 结构。`quoteEngine` 或 `swapExecutor` 为零地址、EOA 或其他无 runtime code 地址时分别通过 `InvalidQuoteEngine` / `InvalidSwapExecutor` 回滚。该门禁防止明显的错误配置，但不替代部署方对目标合约 ABI、owner、暂停状态和只读功能的验证。
 
 Handler 不改写 `buyParams.feeMode` 或 `sellParams.feeMode`。固定路线 `BNB/base -> token` 使用 `feeMode=0`，`token -> BNB/base` 使用 `feeMode=1`。前端只有在买卖 Route 均完整时才使用调用方 Route 入口，否则直接选择内部询价入口；模拟阶段已经开始后不得因阶段失败自动换 Route 重试。
 
@@ -138,6 +140,14 @@ BNB 样本资金来源：
 测税结果是 Handler 合约视角，不等于用户 EOA 真实交易视角。遇到合约地址限制、白名单、黑名单、冷却期、反机器人、最大钱包或最大交易额规则时，结果只适合作为前端参考展示。
 
 ## 方法实测记录
+
+2026-07-17 对 RouteFi 调用参数化待部署源码执行只读回归：
+
+- `0.8.34 + viaIR + optimizer runs=200` 编译通过，源码 SHA-256 为 `B437EC7F211E8EC69F4F53AC5F2B4E8CB9D7295BFD8E46BAB4D85DAC99085155`，creation bytecode `17463` bytes、runtime `17417` bytes，低于 EIP-170 上限。
+- 零地址/无 code 的 QuoteEngine 与 SwapExecutor 门禁、内部询价、普通 routed Route、三腿买卖 routed Route、五腿拒绝、卖出实际余额、owner/提款边界全部通过；没有广播交易。
+- 当前 QuoteEngine/SwapExecutor 的 BSC 主网 internal/routed 买卖阶段通过；KELL 两腿回归与 USDT 零税回归通过。
+- RouteFi 价格 runtime 回归通过；本轮样本 Route 为两腿，本地 spot 与 GeckoTerminal 偏差 `5 bps`；FourMeme、OpenFour、Flap 募集币价格到 USD X18 的换算断言通过。
+- 三跳浏览器真实页面已观察到 `FIST -> USDT -> USDC -> CYS`、3 条连续 legs 且每 leg 单池；三腿合约向量证明当前 Handler Route 结构无需额外字段或重写，只需沿用 `1–4 legs` 校验。
 
 2026-07-16 对修复内盘 USD 换算后的部署前源码执行只读回归：
 

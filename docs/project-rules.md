@@ -10,6 +10,7 @@
 - 项目范围是静态前端加 `contracts/Handler.sol` 合约；不要规划生产后端部署或前端依赖的后端报价/签名服务。
 - 普通 Swap 的最优报价交由 RouteFi / Handler 合约能力处理；前端不做多源最优报价竞价。
 - RouteFi 用户交易只允许先询价再按固定 Route 提交；`QuoteEngine.quoteBest*` 仅用于路线发现，前端和 Handler 均不得恢复 `SwapExecutor` 的链上重选路线提交入口。
+- 新版 RouteFi Handler 的 `QuoteEngine` 与 `SwapExecutor` 必须由前端按同一个 `RouteFiContracts` 参数传入，不再固化进 Handler runtime；Handler 必须拒绝零地址和无 runtime code 地址。更换 Handler 时必须把地址、ABI、调用参数与测税缓存版本原子切换，不增加新旧 RouteFi 配置不一致时临时停用 Handler 的过渡功能。
 - BSC RouteFi 的 base token 必须直接复用 `src/ecosystems/evm/domains/tokens/common-tokens.ts` 当前常用代币集合，当前为 `BNB / WBNB / ETH / USDT / USDC / USD1 / FIST`；不得在 RouteFi config、feeMode、UI 或文档中维护第二份地址/符号列表。后续调整常用代币时，选币约束、feeMode 和 RouteFi base 判断必须自动同步。
 - RouteFi 的 0.8% UI-only 预估偏移只用于至少一侧为非常用代币的兑换；两侧均为 common token 时必须展示链上原始预估值。该判断同样复用 `common-tokens.ts`，不得维护第二份豁免列表。
 - BSC Swap 用户主动选币后必须至少保留一侧常用代币；若新选择导致两侧均为非常用代币，保留用户刚选中的代币，并把另一侧重置为默认主币 BNB。历史非法缓存回退默认 `BNB -> USDT`；内盘识别后的实际募集币校正不受该 RouteFi 选币约束覆盖。

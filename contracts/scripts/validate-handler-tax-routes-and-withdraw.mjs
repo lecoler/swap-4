@@ -27,9 +27,13 @@ const DEPLOYED_TEST_TOKEN = process.env.TAX_HANDLER_TOKEN || LUCIC_TOKEN;
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
-// User-provided BSC deployment; verified against bytecode and read-only RouteFi calls.
-const QUOTE_ENGINE = '0x06185E1089f84a3cB274D7813aCaf80f3907E601';
-const SWAP_EXECUTOR = '0x3f0cd75a6ecC7dF498418CfaC58f6465fD62a7eD';
+// User-provided BSC deployments; verified against runtime bytecode and read-only RouteFi calls.
+const ROUTEFI_CONTRACTS = {
+  quoteEngine: '0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0',
+  swapExecutor: '0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6',
+};
+const QUOTE_ENGINE = ROUTEFI_CONTRACTS.quoteEngine;
+const SWAP_EXECUTOR = ROUTEFI_CONTRACTS.swapExecutor;
 const TEST_HANDLER = '0xfedcba98765432100123456789abcdef01234567';
 const TEST_OWNER = '0x2000000000000000000000000000000000000002';
 const TEST_ATTACKER = '0x3000000000000000000000000000000000000003';
@@ -37,6 +41,7 @@ const MOCK_TOKEN = '0x4000000000000000000000000000000000000004';
 const TEST_REJECTING_OWNER = '0x5000000000000000000000000000000000000005';
 const TEST_PROBE = '0x6000000000000000000000000000000000000006';
 const TEST_MISMATCH_TOKEN = '0x7000000000000000000000000000000000000007';
+const TEST_SECOND_MID_TOKEN = '0x8000000000000000000000000000000000000008';
 const SAMPLE_AMOUNT = parseEther('0.001');
 const EXPECTED_BUY_OUT = parseEther('1');
 const TAX_BUY = 1;
@@ -346,13 +351,19 @@ function validateAbi(compiled) {
 
   const removedField = ['use', 'Fast', 'Swap'].join('');
   const removedSelector = ['swap', 'Best', 'Exact', 'Input'].join('');
-  const baseComponents = internalCall.inputs?.[0]?.components || [];
+  assert(internalCall.inputs?.length === 2, 'simulateTokenTaxes must accept RouteFi contracts and request');
+  assert(routedCall.inputs?.length === 2, 'simulateTokenTaxesWithRoutes must accept RouteFi contracts and request');
+  const routeFiComponents = internalCall.inputs?.[0]?.components || [];
+  for (const componentName of ['quoteEngine', 'swapExecutor']) {
+    assert(routeFiComponents.some((component) => component.name === componentName), `RouteFi contracts missing ${componentName}`);
+  }
+  const baseComponents = internalCall.inputs?.[1]?.components || [];
   assert(!baseComponents.some((component) => component.name === removedField), 'removed mode field still present');
   assert(!compiled.source.includes(removedSelector), 'removed swap selector still present');
   assert(!baseComponents.some((component) => component.name === 'buyExpectedOut'), 'internal request must quote buy internally');
   assert(!baseComponents.some((component) => component.name === 'sellExpectedOut'), 'internal request must quote sell internally');
 
-  const routedComponents = routedCall.inputs?.[0]?.components || [];
+  const routedComponents = routedCall.inputs?.[1]?.components || [];
   for (const componentName of ['base', 'buyRoute', 'sellRoute', 'buyExpectedOut']) {
     assert(routedComponents.some((component) => component.name === componentName), `routed request missing ${componentName}`);
   }
@@ -369,7 +380,14 @@ function validateAbi(compiled) {
   assert(event?.inputs?.[0]?.type === 'address' && event.inputs[0].indexed, 'BNBWithdrawn recipient must be indexed');
   assert(event?.inputs?.[1]?.type === 'uint256', 'BNBWithdrawn amount missing');
 
-  for (const errorName of ['InvalidTaxRoute', 'Unauthorized', 'NoBNBToWithdraw', 'BNBTransferFailed']) {
+  for (const errorName of [
+    'InvalidQuoteEngine',
+    'InvalidSwapExecutor',
+    'InvalidTaxRoute',
+    'Unauthorized',
+    'NoBNBToWithdraw',
+    'BNBTransferFailed',
+  ]) {
     assert(findAbiItem(compiled.handler.abi, 'error', errorName), `${errorName} custom error missing`);
   }
 
@@ -447,6 +465,33 @@ function createRoute(tokenIn, tokenOut, routeHash = PROVIDED_ROUTE_HASH) {
     poolHopCount: 1,
     routeHash,
   };
+}
+
+function createContinuousRoute(tokens, routeHash = PROVIDED_ROUTE_HASH) {
+  assert(tokens.length >= 2, 'continuous route requires at least two tokens');
+  return {
+    legs: tokens.slice(0, -1).map((tokenIn, index) => ({
+      protocolType: 0,
+      venueKey: VENUE_KEY,
+      adapter: `0x${BigInt(index + 1).toString(16).padStart(40, '0')}`,
+      tokenIn,
+      tokenOut: tokens[index + 1],
+      pool: `0x${BigInt(index + 101).toString(16).padStart(40, '0')}`,
+      fee: 0,
+      adapterData: '0x',
+      poolHops: 1,
+    })),
+    poolHopCount: tokens.length - 1,
+    routeHash,
+  };
+}
+
+function createThreeLegTaxRequest(token = MOCK_TOKEN) {
+  return createRoutedTaxRequest(
+    token,
+    createContinuousRoute([WBNB, TEST_MISMATCH_TOKEN, TEST_SECOND_MID_TOKEN, token]),
+    createContinuousRoute([token, TEST_SECOND_MID_TOKEN, TEST_MISMATCH_TOKEN, WBNB]),
+  );
 }
 
 function createBaseTaxRequest(token = MOCK_TOKEN) {
@@ -549,7 +594,7 @@ async function validateInternalTaxRuntime(client, compiled, runtimeCode, mocks) 
   const data = encodeFunctionData({
     abi: compiled.abi,
     functionName: 'simulateTokenTaxes',
-    args: [createBaseTaxRequest()],
+    args: [ROUTEFI_CONTRACTS, createBaseTaxRequest()],
   });
   const decoded = await expectCustomError(
     client.call({
@@ -575,7 +620,7 @@ async function validateProvidedTaxRuntime(client, compiled, runtimeCode, mocks) 
   const data = encodeFunctionData({
     abi: compiled.abi,
     functionName: 'simulateTokenTaxesWithRoutes',
-    args: [createRoutedTaxRequest()],
+    args: [ROUTEFI_CONTRACTS, createRoutedTaxRequest()],
   });
   const decoded = await expectCustomError(
     client.call({
@@ -595,6 +640,87 @@ async function validateProvidedTaxRuntime(client, compiled, runtimeCode, mocks) 
   );
   assertSuccessfulTaxResult(decoded, 'provided route');
   console.log('provided ordinary route tax runtime and post-transfer sell amount: ok');
+}
+
+async function validateProvidedThreeLegTaxRuntime(client, compiled, runtimeCode, mocks) {
+  const request = createThreeLegTaxRequest();
+  assert(request.buyRoute.legs.length === 3, 'three-leg buy fixture is invalid');
+  assert(request.sellRoute.legs.length === 3, 'three-leg sell fixture is invalid');
+  const data = encodeFunctionData({
+    abi: compiled.abi,
+    functionName: 'simulateTokenTaxesWithRoutes',
+    args: [ROUTEFI_CONTRACTS, request],
+  });
+  const decoded = await expectCustomError(
+    client.call({
+      account: TEST_OWNER,
+      to: TEST_HANDLER,
+      data,
+      gas: 30_000_000n,
+      stateOverride: taxStateOverrides(
+        runtimeCode,
+        `0x${mocks.MockProvidedRouteQuoteEngine.evm.deployedBytecode.object}`,
+        `0x${mocks.MockFixedSwapExecutor.evm.deployedBytecode.object}`,
+        `0x${mocks.MockToken.evm.deployedBytecode.object}`,
+      ),
+    }),
+    compiled.abi,
+    'TaxSimulationResult',
+  );
+  assertSuccessfulTaxResult(decoded, 'provided three-leg route');
+  console.log('provided three-leg buy/sell route tax runtime: ok');
+}
+
+async function validateRouteFiContractGuards(client, compiled, runtimeCode, mocks) {
+  const request = createBaseTaxRequest();
+  const quoteCode = `0x${mocks.MockInternalQuoteEngine.evm.deployedBytecode.object}`;
+  const invalidCases = [
+    {
+      label: 'zero quote engine',
+      routeFi: { quoteEngine: ZERO_ADDRESS, swapExecutor: SWAP_EXECUTOR },
+      errorName: 'InvalidQuoteEngine',
+      stateOverride: [{ address: TEST_HANDLER, code: runtimeCode }],
+    },
+    {
+      label: 'quote engine without code',
+      routeFi: { quoteEngine: TEST_ATTACKER, swapExecutor: SWAP_EXECUTOR },
+      errorName: 'InvalidQuoteEngine',
+      stateOverride: [{ address: TEST_HANDLER, code: runtimeCode }, { address: TEST_ATTACKER, code: '0x' }],
+    },
+    {
+      label: 'zero swap executor',
+      routeFi: { quoteEngine: QUOTE_ENGINE, swapExecutor: ZERO_ADDRESS },
+      errorName: 'InvalidSwapExecutor',
+      stateOverride: [
+        { address: TEST_HANDLER, code: runtimeCode },
+        { address: QUOTE_ENGINE, code: quoteCode },
+      ],
+    },
+    {
+      label: 'swap executor without code',
+      routeFi: { quoteEngine: QUOTE_ENGINE, swapExecutor: TEST_ATTACKER },
+      errorName: 'InvalidSwapExecutor',
+      stateOverride: [
+        { address: TEST_HANDLER, code: runtimeCode },
+        { address: QUOTE_ENGINE, code: quoteCode },
+        { address: TEST_ATTACKER, code: '0x' },
+      ],
+    },
+  ];
+
+  for (const testCase of invalidCases) {
+    const data = encodeFunctionData({
+      abi: compiled.abi,
+      functionName: 'simulateTokenTaxes',
+      args: [testCase.routeFi, request],
+    });
+    await expectCustomError(
+      client.call({ account: TEST_OWNER, to: TEST_HANDLER, data, stateOverride: testCase.stateOverride }),
+      compiled.abi,
+      testCase.errorName,
+    );
+  }
+  console.log('RouteFi contract zero-address and no-code guards: ok');
 }
 
 async function validateInvalidRoutes(client, compiled, runtimeCode) {
@@ -626,13 +752,28 @@ async function validateInvalidRoutes(client, compiled, runtimeCode) {
         routeHash: PROVIDED_ROUTE_HASH,
       }),
     },
+    {
+      label: 'five-leg buy route',
+      stage: STAGE_BUY,
+      request: createRoutedTaxRequest(
+        MOCK_TOKEN,
+        createContinuousRoute([
+          WBNB,
+          TEST_MISMATCH_TOKEN,
+          TEST_SECOND_MID_TOKEN,
+          TEST_PROBE,
+          TEST_ATTACKER,
+          MOCK_TOKEN,
+        ]),
+      ),
+    },
   ];
 
   for (const testCase of cases) {
     const data = encodeFunctionData({
       abi: compiled.abi,
       functionName: 'simulateTokenTaxesWithRoutes',
-      args: [testCase.request],
+      args: [ROUTEFI_CONTRACTS, testCase.request],
     });
     const decoded = await expectCustomError(
       client.call({
@@ -797,7 +938,7 @@ async function validateCompiledRuntimeWithLiveRouteFi(client, compiled, runtimeC
   const internalData = encodeFunctionData({
     abi: compiled.abi,
     functionName: 'simulateTokenTaxes',
-    args: [base],
+    args: [ROUTEFI_CONTRACTS, base],
   });
   const internalResult = await expectCustomError(
     client.call({ account: TEST_OWNER, to: TEST_HANDLER, data: internalData, stateOverride }),
@@ -811,7 +952,7 @@ async function validateCompiledRuntimeWithLiveRouteFi(client, compiled, runtimeC
   const routedData = encodeFunctionData({
     abi: compiled.abi,
     functionName: 'simulateTokenTaxesWithRoutes',
-    args: [{ base, buyRoute: buyQuote.route, sellRoute: sellQuote.route, buyExpectedOut: buyQuote.amountOut }],
+    args: [ROUTEFI_CONTRACTS, { base, buyRoute: buyQuote.route, sellRoute: sellQuote.route, buyExpectedOut: buyQuote.amountOut }],
   });
   const routedResult = await expectCustomError(
     client.call({ account: TEST_OWNER, to: TEST_HANDLER, data: routedData, stateOverride }),
@@ -830,7 +971,7 @@ async function validateCompiledRuntimeWithLiveRouteFi(client, compiled, runtimeC
   const multiLegData = encodeFunctionData({
     abi: compiled.abi,
     functionName: 'simulateTokenTaxesWithRoutes',
-    args: [{
+    args: [ROUTEFI_CONTRACTS, {
       base: multiLegBase,
       buyRoute: multiLegBuyQuote.route,
       sellRoute: multiLegSellQuote.route,
@@ -853,7 +994,7 @@ async function validateCompiledRuntimeWithLiveRouteFi(client, compiled, runtimeC
   const noTaxData = encodeFunctionData({
     abi: compiled.abi,
     functionName: 'simulateTokenTaxesWithRoutes',
-    args: [{
+    args: [ROUTEFI_CONTRACTS, {
       base: noTaxBase,
       buyRoute: noTaxBuyQuote.route,
       sellRoute: noTaxSellQuote.route,
@@ -923,7 +1064,7 @@ async function validateDeployedHandler(client, compiled) {
   const internalData = encodeFunctionData({
     abi: compiled.abi,
     functionName: 'simulateTokenTaxes',
-    args: [base],
+    args: [ROUTEFI_CONTRACTS, base],
   });
   const internalResult = await expectCustomError(
     client.call({ account: owner, to: DEPLOYED_HANDLER, data: internalData }),
@@ -937,7 +1078,7 @@ async function validateDeployedHandler(client, compiled) {
   const routedData = encodeFunctionData({
     abi: compiled.abi,
     functionName: 'simulateTokenTaxesWithRoutes',
-    args: [{ base, buyRoute: buyQuote.route, sellRoute: sellQuote.route, buyExpectedOut: buyQuote.amountOut }],
+    args: [ROUTEFI_CONTRACTS, { base, buyRoute: buyQuote.route, sellRoute: sellQuote.route, buyExpectedOut: buyQuote.amountOut }],
   });
   const routedResult = await expectCustomError(
     client.call({ account: owner, to: DEPLOYED_HANDLER, data: routedData }),
@@ -962,8 +1103,10 @@ async function main() {
 
   const runtimeCode = patchImmutableReferences(compiled.handler, TEST_OWNER);
   await validateWithdrawalRuntime(client, compiled.handler, runtimeCode);
+  await validateRouteFiContractGuards(client, compiled.handler, runtimeCode, compiled.mocks);
   await validateInternalTaxRuntime(client, compiled.handler, runtimeCode, compiled.mocks);
   await validateProvidedTaxRuntime(client, compiled.handler, runtimeCode, compiled.mocks);
+  await validateProvidedThreeLegTaxRuntime(client, compiled.handler, runtimeCode, compiled.mocks);
   await validateInvalidRoutes(client, compiled.handler, runtimeCode);
   await validateCompiledRuntimeWithLiveRouteFi(client, compiled.handler, runtimeCode);
 }

@@ -19,8 +19,12 @@ const BSC_RPC_URL = process.env.BSC_RPC_URL || 'https://bsc-dataseed.binance.org
 const HANDLER_ADDRESS = process.env.PRICE_HANDLER_ADDRESS;
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
-// User-provided BSC deployment; verified against bytecode and read-only RouteFi calls.
-const QUOTE_ENGINE = '0x06185E1089f84a3cB274D7813aCaf80f3907E601';
+// User-provided BSC deployments; verified against runtime bytecode and read-only RouteFi calls.
+const ROUTEFI_CONTRACTS = {
+  quoteEngine: '0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0',
+  swapExecutor: '0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6',
+};
+const QUOTE_ENGINE = ROUTEFI_CONTRACTS.quoteEngine;
 const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
 const BNB_USD_ORACLE = '0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE';
 const UNISWAP_V4_STATE_VIEW = '0xd13Dd3D6E93f276FAfc9Db9E6BB47C1180aeE0c4';
@@ -117,7 +121,7 @@ const v4StateAbi = parseAbi([
   'function getLiquidity(bytes32 poolId) view returns (uint128 liquidity)',
 ]);
 const handlerAbi = parseAbi([
-  'function getTokenPrices((uint8 kind,address token)[] requests) returns (int256[] prices)',
+  'function getTokenPrices((address quoteEngine,address swapExecutor) routeFi,(uint8 kind,address token)[] requests) returns (int256[] prices)',
 ]);
 const fourMemeAbi = parseAbi([
   'function _tokenInfos(address token) view returns (address base,address quote,uint256 template,uint256 totalSupply,uint256 maxOffers,uint256 maxRaising,uint256 launchTime,uint256 offers,uint256 funds,uint256 lastPrice,uint256 K,uint256 T,uint256 status)',
@@ -349,7 +353,7 @@ async function validateRouteSpot(token, compiled) {
   const internalSamples = await validateHandlerRuntime(client, token, compiled.evm.deployedBytecode.object);
 
   if (HANDLER_ADDRESS) {
-    const prices = await call(client, HANDLER_ADDRESS, handlerAbi, 'getTokenPrices', [[
+    const prices = await call(client, HANDLER_ADDRESS, handlerAbi, 'getTokenPrices', [ROUTEFI_CONTRACTS, [
       { kind: 0, token },
       ...INTERNAL_PRICE_SAMPLES.map((sample) => ({ kind: sample.kind, token: sample.token })),
     ]]);
@@ -368,7 +372,7 @@ async function validateHandlerRuntime(client, token, runtimeObject) {
   const data = encodeFunctionData({
     abi: handlerAbi,
     functionName: 'getTokenPrices',
-    args: [[
+    args: [ROUTEFI_CONTRACTS, [
       { kind: 0, token: WBNB },
       { kind: 0, token },
       ...INTERNAL_PRICE_SAMPLES.map((sample) => ({ kind: sample.kind, token: sample.token })),

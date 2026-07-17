@@ -18,7 +18,7 @@
 | 后端角色 | 不在本项目范围内；当前项目仅负责前端和 Handler 合约，普通兑换由前端直连链上合约完成 |
 | 旧 API | `/v1/quote`、`/v1/swap-preview`、`/v1/signed-quote`、`/v1/signed-multihop-quote` 全部弃用 |
 
-2026-07-17 仅切换普通交易前端的 QuoteEngine 与 SwapExecutor/ApprovalSpender；`contracts/Handler.sol`、已部署 Handler 和 Handler 前端配置暂不修改，继续使用其部署时内置的 RouteFi 地址。普通用户交易不经过 Handler，按当前前端 QuoteEngine 的固定 Route 直接提交到当前 SwapExecutor。
+2026-07-17 普通交易前端已切换 QuoteEngine 与 SwapExecutor/ApprovalSpender。随后完成的待部署 `contracts/Handler.sol` 已把两者改为每次方法调用传入，并拒绝零地址与无 code 地址；当前已部署 Handler 和前端 Handler ABI/配置仍保持旧版本，等待新 Handler 部署和只读门禁后一次性原子切换。普通用户交易不经过 Handler，仍按当前前端 QuoteEngine 的固定 Route 直接提交到当前 SwapExecutor。
 
 ## BSC 硬编码配置
 

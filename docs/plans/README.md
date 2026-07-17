@@ -6,7 +6,7 @@
 
 ## 当前计划
 
-当前没有进行中的已确认计划；未排期候选见 [`../todo.md`](../todo.md)。
+- [`2026-07-17-handler-routefi-call-parameters.md`](2026-07-17-handler-routefi-call-parameters.md)：部署前源码与验证已完成，等待用户部署新 Handler 并提供地址后执行前端原子切换。
 
 ## 使用规则
 
