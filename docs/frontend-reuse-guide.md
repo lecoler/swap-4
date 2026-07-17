@@ -58,7 +58,7 @@
 - 弹层、Toast、K 线、风险和选择器扩展样式保留在异步 `dialog-extras.css`，不要并回首屏 CSS。
 - Header 使用 `/logo.png` + 文本 wordmark；桌面不设固定最大宽度，PC/移动端均保持 sticky。
 - 根横向裁切使用 `overflow-x: clip`，避免产生会破坏 sticky/fixed 的滚动容器。
-- 移动端底部导航必须计入内容 padding 与 `safe-area-inset-bottom`；所有底部 sheet 和 modal 位于导航之上。
+- 移动端底部导航主体高度固定为 49px，并额外叠加 `safe-area-inset-bottom`；导航项保留 44px 触控高度，页面内容 padding 必须计入导航和安全区，所有底部 sheet 和 modal 位于导航之上。
 - 榜单 PC/移动端均为三列；移动端隐藏摘要和详情文案，由整卡透明语义按钮打开详情。购买按钮使用 panel/白色背景、主色文字和描边。
 - 交易记录的长金额只允许单元格内部横向滚动，不产生页面级横向溢出；浅色主题正文对比度保持至少 4.5:1。
 
