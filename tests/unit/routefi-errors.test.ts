@@ -50,6 +50,13 @@ describe('friendlyError', () => {
     expect(friendlyError({ code: 4001, message: 'ROUTEFI_ESTIMATE_GAS_FAILED: user rejected' })).toBe('用户已取消');
   });
 
+  it('explains insufficient output hidden under the static-call precheck error', () => {
+    expect(friendlyError({
+      message: 'ROUTEFI_STATIC_CALL_FAILED',
+      cause: { details: 'execution reverted: INSUFFICIENT_OUTPUT' },
+    })).toBe('滑点不足或价格已变化，请启用自动滑点或提高滑点后重试。交易未发送。');
+  });
+
   it('decodes bytes32 text reasons returned by QuoteEngine', () => {
     expect(decodeQuoteReason(bytes32Text('NO_ROUTE'))).toBe('NO_ROUTE');
     expect(decodeQuoteReason(bytes32Text('UNSUPPORTED_EXACT_OUTPUT_PROTOCOL'))).toBe('UNSUPPORTED_EXACT_OUTPUT_PROTOCOL');

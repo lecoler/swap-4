@@ -101,6 +101,7 @@ import { useHandlerTaxEffect } from './use-handler-tax-effect';
 import {
   getStoredAutoSlippageEnabled,
   resolveAutoSlippageState,
+  SWAP_WARNING_SLIPPAGE_BPS,
   storeAutoSlippageEnabled,
 } from './auto-slippage';
 import type {
@@ -1172,6 +1173,7 @@ export function SwapPage(props: SwapPageProps) {
           receiveLoading={(quoteDisplay.showInputSpinner || quotePollingActive) && editedSide === 'pay'}
           receiveReadonly={receiveInputReadonly}
           submitText={submitText}
+          submitWarning={effectiveSlippageBps > SWAP_WARNING_SLIPPAGE_BPS}
           status={status}
           error={quoteBlockingMessage ? '' : error}
           quoteBlockingMessage={quoteBlockingMessage}

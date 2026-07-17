@@ -75,7 +75,7 @@ export function SwapPanelView(props: SwapPanelViewProps) {
         <div class="swap-details-shell-inner">{detailsMounted ? props.details : null}</div>
       </div>
       <Button
-        className="swap-cta"
+        className={`swap-cta${props.submitWarning ? ' swap-cta-warning' : ''}`}
         variant="primary"
         size="lg"
         block

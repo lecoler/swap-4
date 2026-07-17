@@ -1406,6 +1406,17 @@ html[data-theme='dark'] .brand-title {
   transform: translateY(0);
 }
 
+.swap-cta.swap-cta-warning {
+  background: var(--warn);
+  color: #1b1102;
+}
+
+.swap-cta-warning:hover:not(:disabled),
+.swap-cta-warning:focus-visible:not(:disabled) {
+  background: color-mix(in srgb, var(--warn) 84%, var(--text));
+  box-shadow: 0 14px 34px color-mix(in srgb, var(--warn) 28%, transparent);
+}
+
 .swap-details-shell {
   display: grid;
   grid-template-rows: 0fr;

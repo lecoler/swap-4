@@ -103,6 +103,7 @@ export const zhCNEvm: LocaleMessages = {
   "Insufficient BNB balance for the value and gas. No transaction was sent.": "BNB 余额不足以支付交易金额和 Gas，交易未发送。",
   "Allowance changed. Approve the token again.": "授权额度已变化，请重新授权代币。",
   "Transaction simulation failed. No transaction was sent.": "交易模拟失败，交易未发送。",
+  "Slippage is too low or the price changed. Enable auto slippage or increase it, then try again. No transaction was sent.": "滑点不足或价格已变化，请启用自动滑点或提高滑点后重试。交易未发送。",
   "Gas estimation failed. No transaction was sent.": "Gas 预估失败，交易未发送。",
   "Gas price is unavailable. Try again.": "暂时无法获取 Gas 价格，请重试。",
   "The approval transaction reverted.": "授权交易执行失败。",

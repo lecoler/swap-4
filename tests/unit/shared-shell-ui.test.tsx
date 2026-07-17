@@ -62,6 +62,7 @@ describe('shared shell and swap UI views', () => {
           onToken: vi.fn(),
         }}
         submitText="Swap"
+        submitWarning
         rankingVisible
         onToggleRanking={onToggleRanking}
         onSwitchTokens={vi.fn()}
@@ -72,6 +73,7 @@ describe('shared shell and swap UI views', () => {
     expect(screen.getByRole('heading', { name: 'Swap tokens' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /SOL/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /USDT/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Swap' }).className).toContain('swap-cta-warning');
     const rankingButton = screen.getByRole('button', { name: /Hide token rankings|隐藏代币榜单/ });
     expect(rankingButton.getAttribute('aria-pressed')).toBe('true');
     expect(rankingButton.querySelector('.swap-tool-icon-ranking')).toBeTruthy();

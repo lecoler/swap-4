@@ -35,6 +35,7 @@ interface SwapPanelProps {
   details?: ComponentChildren;
   showDetails?: boolean;
   submitText?: string;
+  submitWarning?: boolean;
   onOpenChart: () => void;
   onOpenHistory?: () => void;
   onToggleRanking?: () => void;
@@ -156,6 +157,7 @@ export function SwapPanel(props: SwapPanelProps) {
       submitText={submitState.text}
       submitDisabled={submitState.disabled}
       submitLoading={submitLoading}
+      submitWarning={props.submitWarning}
       error={props.quoteBlockingMessage ? undefined : props.error}
       details={props.details}
       showDetails={props.showDetails}

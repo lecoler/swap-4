@@ -6,6 +6,7 @@ export type RouteFiOnchainErrorCode =
   | 'TOKEN_TO_TOKEN_NOT_ALLOWED'
   | 'UNSUPPORTED_EXACT_OUTPUT_PROTOCOL'
   | 'REQUOTE_BELOW_MIN_OUT'
+  | 'INSUFFICIENT_OUTPUT'
   | 'ROUTEFI_INSUFFICIENT_TOKEN_BALANCE'
   | 'ROUTEFI_INSUFFICIENT_GAS_BALANCE'
   | 'ROUTEFI_ALLOWANCE_CHANGED'
@@ -28,6 +29,7 @@ const ERROR_CODES: RouteFiOnchainErrorCode[] = [
   'TOKEN_TO_TOKEN_NOT_ALLOWED',
   'UNSUPPORTED_EXACT_OUTPUT_PROTOCOL',
   'REQUOTE_BELOW_MIN_OUT',
+  'INSUFFICIENT_OUTPUT',
   'ROUTEFI_INSUFFICIENT_TOKEN_BALANCE',
   'ROUTEFI_INSUFFICIENT_GAS_BALANCE',
   'ROUTEFI_ALLOWANCE_CHANGED',
@@ -75,18 +77,36 @@ export function decodeQuoteReason(reason?: string): RouteFiOnchainErrorCode | un
   return decoded && isRouteFiOnchainErrorCode(decoded) ? decoded : undefined;
 }
 
-export function getRouteFiOnchainErrorCode(error: unknown): RouteFiOnchainErrorCode | undefined {
+function getRouteFiOnchainErrorCodeAtDepth(error: unknown, depth: number): RouteFiOnchainErrorCode | undefined {
+  if (depth > 4) return undefined;
   if (typeof error === 'string') return decodeQuoteReason(error) ?? findCodeInText(error);
   if (!error || typeof error !== 'object') return undefined;
 
-  const value = error as { code?: unknown; reason?: unknown; message?: unknown };
+  const value = error as {
+    cause?: unknown;
+    code?: unknown;
+    details?: unknown;
+    message?: unknown;
+    reason?: unknown;
+    shortMessage?: unknown;
+  };
   if (typeof value.code === 'string' && isRouteFiOnchainErrorCode(value.code)) return value.code;
   if (typeof value.reason === 'string') {
     const reasonCode = decodeQuoteReason(value.reason);
     if (reasonCode) return reasonCode;
   }
-  if (typeof value.message === 'string') return findCodeInText(value.message);
+  const causeCode = getRouteFiOnchainErrorCodeAtDepth(value.cause, depth + 1);
+  if (causeCode) return causeCode;
+  for (const text of [value.message, value.shortMessage, value.details]) {
+    if (typeof text !== 'string') continue;
+    const code = findCodeInText(text);
+    if (code) return code;
+  }
   return undefined;
+}
+
+export function getRouteFiOnchainErrorCode(error: unknown): RouteFiOnchainErrorCode | undefined {
+  return getRouteFiOnchainErrorCodeAtDepth(error, 0);
 }
 
 export function formatRouteFiOnchainError(error: unknown): string | undefined {
@@ -103,6 +123,8 @@ export function formatRouteFiOnchainError(error: unknown): string | undefined {
       return t('This route does not support exact-output swaps. Switch back to entering the pay amount.');
     case 'REQUOTE_BELOW_MIN_OUT':
       return t('Price changed. Request a fresh quote.');
+    case 'INSUFFICIENT_OUTPUT':
+      return t('Slippage is too low or the price changed. Enable auto slippage or increase it, then try again. No transaction was sent.');
     case 'ROUTEFI_INSUFFICIENT_TOKEN_BALANCE':
       return t('Insufficient token balance. No transaction was sent.');
     case 'ROUTEFI_INSUFFICIENT_GAS_BALANCE':

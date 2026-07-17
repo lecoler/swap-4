@@ -153,7 +153,9 @@ selection 先独立取得并消费 seed quote，使主卡报价不等待测税�
 
 单 token 测税 evidence 使用内存有界 LRU，每链最多 64 条，缓存键包含 chain、target token、effective account、paired/independent 模式、buy/sell route hash 或 independent route context、Handler/QuoteEngine 配置、schema、固定样本、transfer probe 和 flags。paired 成功结果 fresh 60 秒、hard expiry 5 分钟；independent 为 30 秒/2 分钟；失败和 unavailable 负缓存 15 秒。stale 值只保留展示并触发同 key 单次后台刷新，不参与自动滑点；页面不使用 localStorage 保存测税结果。
 
-自动滑点当前优先级为：当前方向非 `null` 且非 stale 的 Handler 实测 > GoPlus/Honeypot 第三方估算 > 已保存手动滑点。GoPlus fraction 与 Honeypot percent 先归一化为 `0–10000 bps`；同一方向两者有效时取算术平均并向上取整，只有一个时使用该来源，Honeypot `simulationSuccess=false` 时忽略其残留税值。当前交易方向组合为 `tokenIn.sellTax + tokenOut.buyTax`，common token 计 0；第三方候补同样使用 `税率 + 1%` 和统一滑点上限。Handler 不与第三方比较或验证，Swap UI 不新增来源/差异提示；全部不可用时保留自动偏好但临时使用手动滑点。
+自动滑点在没有历史偏好时默认开启；用户选择任一手动预设或自定义滑点后关闭并持久化自动偏好。当前优先级为：当前方向非 `null` 且非 stale 的 Handler 实测 > GoPlus/Honeypot 第三方估算 > 已保存手动滑点。GoPlus fraction 与 Honeypot percent 先归一化为 `0–10000 bps`；同一方向两者有效时取算术平均并向上取整，只有一个时使用该来源，Honeypot `simulationSuccess=false` 时忽略其残留税值。当前交易方向组合为 `tokenIn.sellTax + tokenOut.buyTax`，common token 计 0；第三方候补同样使用 `税率 + 1%` 和统一滑点上限。Handler 不与第三方比较或验证，Swap UI 不新增来源/差异提示；全部不可用时保留自动偏好但临时使用手动滑点。有效滑点超过 10% 时继续允许报价和提交，只把 Swap 交易按钮显示为 warning 背景，不改变滑点值或增加额外提交门禁。
+
+SwapExecutor 返回 `INSUFFICIENT_OUTPUT` 时，提交前模拟错误会优先显示为“滑点不足或价格已变化”，引导用户启用自动滑点或提高滑点；仍明确说明交易未发送，不再只显示无法判断原因的通用模拟失败提示。
 
 QuoteEngine 对原生 BNB 报价可能返回以 WBNB 开始或结束的 Route；Handler 在 Route 首尾与 params 比较时把 `ZERO_ADDRESS` 和 WBNB 视作同一资产，相邻 legs 连续性仍严格校验。2026-07-12 使用 `0xE054017a2F0ECFa294b08a74AF319bce0b985A39` 完成单腿部署 Handler 只读回归：正反方向均使用 pool `0x8562FAEA3faa2fB9fd5a9281d3CB4f27749a73Aa`，buy `449 bps`、sell `450 bps`；另以 `0xBABA357E8629362c22d5dEAeb37e1d9789251C24` 完成 V3+V2 两腿逆序反向回归，`statusBits=3`、`failedStage=0`；均未发送交易。
 

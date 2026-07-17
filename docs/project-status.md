@@ -36,7 +36,7 @@
 | 询价与刷新 | RouteFi quote 与 Handler 当前价拆为两个 1500ms 独立调度和独立 direct `eth_call`，并逐调用设置 viem `batch: false`，最终 JSON-RPC 目标分别为 QuoteEngine/Handler；金额编辑只 debounce 触发 quote，不重启现价周期；无金额不询价，多项普通读取继续使用 Multicall3，询价失败清理可执行 quote 并阻断提交 |
 | EVM RPC | 固定节点通过 `pnpm rpc:add` 开发期校验 Chain ID/HTTP Batch；生产节点写入公共配置，内部节点写入 gitignored 本地配置且只在 `vite dev` 注入，生产 build 固定为空并扫描泄漏；用户端按链级间隔执行4次 `eth_blockNumber`，WSS 排除握手耗时；完整排名保存为不含URL/Key的会话健康快照，429/超时/网络错误支持冷却、fallback和单次恢复探测 |
 | Handler | 当前启用参数化 ABI 地址 `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48`；前端每次价格/测税调用传入当前 QuoteEngine 与 SwapExecutor，地址、ABI、调用参数和测税缓存 schema 已原子切换。链上 checksum、非代理、owner、`0.002 BNB` 余额、源码 runtime 一致性、RouteFi/内盘价格、internal/routed 测税和提款权限只读门禁全部通过。既有失败隔离和第三方候补保持不变，未增加临时停用逻辑 |
-| 自动滑点 | 当前方向 Handler fresh 实测优先；不可用时使用 GoPlus/Honeypot 有效方向税率的 bps 平均值；两者都不可用时保留自动偏好并临时使用手动滑点 |
+| 自动滑点 | 首次访问默认开启；当前方向 Handler fresh 实测优先，不可用时使用 GoPlus/Honeypot 有效方向税率的 bps 平均值；两者都不可用时保留自动偏好并临时使用手动滑点；有效滑点超过 10% 时允许继续交易并把交易按钮显示为 warning |
 | 风险/K 线 | EVM 使用 GoPlus + Honeypot，Solana 使用 RugCheck/GoPlus/JupShield；K 线按需通过 GeckoTerminal 加载 |
 | 静态数据 | Manifest、全局 Banner、多链 token list、分链榜单、SHA-256 与 last-known-good 缓存已接入；Manifest 在同一 client 内进行 in-flight 合并并复用 60 秒已校验内存快照；HTTP 局域网无 SubtleCrypto 时使用等价 hash fallback |
 | Solana 代币图片 | 默认 SOL/USDT 首屏图片合计由 20.3KB 降至 9.4KB；四张常用代币图合计由 182.5KB 降至 23.0KB，并受 24KB 构建门禁保护 |
@@ -48,7 +48,7 @@
 | --- | --- |
 | Solana Swap | 独立动态 runtime、注入钱包、token/balance、muskcloud quote/swap/token、Jupiter Price v3 估值、风险、wrap、K 线和本地历史已接入 |
 | EVM 流动性 | V2/V3 添加、查询、移除、V3 收益领取/空仓位销毁、已有 V3 NFT increase；Pancake/Uniswap/FSTSwap adapter 已接入 |
-| 交易设置 | 手动/自动滑点、交易速度、节省 Gas、钱包能力检测和持久化已完成；Liquidity 不使用自动滑点 |
+| 交易设置 | 手动/自动滑点、默认自动偏好、超过 10% 的 warning 交易按钮、交易速度、节省 Gas、钱包能力检测和持久化已完成；Liquidity 不使用自动滑点 |
 | 交易反馈 | 全局交易 toast、区块浏览器跳转和本地交易历史；交易 hash/receipt 会回写同一记录状态 |
 | 交易记录页 | `/transactions` 共用真实接口页面，按当前钱包和链分页读取；相同完整时间戳合并为一行，金额保持接口序列倒序；支持断开、加载、空、失败重试和浅色主题可访问颜色 |
 

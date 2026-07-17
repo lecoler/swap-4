@@ -29,6 +29,7 @@
 - 移除 RouteFi Fast Swap；Handler 改为固定 Route 测税，随后支持同池和 1–4 legs 反向 Route 配对。
 - 将 common token 收敛为唯一数据源，完成 BSC RouteFi common-anchor 选币规则；修复非法缓存和 render 阶段错误。
 - 完成测税 unavailable 时自动滑点暂停/恢复逻辑。
+- 完成 Swap 自动滑点首次访问默认开启、手动偏好持久化、超过 10% 时 warning 交易按钮，以及 `INSUFFICIENT_OUTPUT` 滑点不足提示。
 - 完成统一静态资源 Manifest、Banner、多链 token list、分链代币榜单、严格 schema/hash 校验、last-known-good 缓存和局域网 HTTP hash fallback。
 - 合并 Banner、token list 与榜单的首屏 Manifest 请求：同一 client 共享 in-flight，并按 60 秒后端缓存契约复用已校验内存快照；修复远程/缓存 token list 尚未合并时，默认币对提前覆盖用户历史选币的问题。
 - 完成代币榜单三列布局、内盘/状态角标、摘要展开、详情信息卡、外链/QQ/复制、移动端整卡点击和朴素购买按钮。

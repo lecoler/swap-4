@@ -87,7 +87,7 @@ describe('auto slippage', () => {
       setItem: vi.fn((key: string, value: string) => values.set(key, value)),
     };
 
-    expect(getStoredAutoSlippageEnabled(storage)).toBe(false);
+    expect(getStoredAutoSlippageEnabled(storage)).toBe(true);
     storeAutoSlippageEnabled(true, storage);
     expect(getStoredAutoSlippageEnabled(storage)).toBe(true);
     storeAutoSlippageEnabled(false, storage);

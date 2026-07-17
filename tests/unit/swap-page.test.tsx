@@ -1001,7 +1001,7 @@ describe('SwapPage quote timing', () => {
     expect(screen.getByRole('button', { name: '交易' })).toBeTruthy();
   });
 
-  it('uses tax plus 1% as effective slippage when auto slippage is enabled', async () => {
+  it('uses tax plus 1% as effective slippage with auto slippage enabled by default', async () => {
     saveCustomToken(taxedToken);
     storeTokenSelection(56, bnb, taxedToken, localStorage);
     const fetcher = createFetchMock([bnb, taxedToken]);
@@ -1019,8 +1019,8 @@ describe('SwapPage quote timing', () => {
     await drainIdleCallbacks(idleCallbacks);
 
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
-    fireEvent.click(await screen.findByRole('button', { name: '自动' }));
-    expect(window.localStorage.getItem('w:swap-auto-slippage:v1')).toBe('1');
+    expect((await screen.findByRole('button', { name: '自动' })).className).toContain('active');
+    expect(window.localStorage.getItem('w:swap-auto-slippage:v1')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
@@ -1068,7 +1068,7 @@ describe('SwapPage quote timing', () => {
     await drainIdleCallbacks(idleCallbacks);
 
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
-    fireEvent.click(await screen.findByRole('button', { name: '自动' }));
+    expect((await screen.findByRole('button', { name: '自动' })).className).toContain('active');
     fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
@@ -1085,7 +1085,7 @@ describe('SwapPage quote timing', () => {
     expect(handlerTaxMock.simulateBatch).toHaveBeenCalled();
     expect(previewCalls().some(([, context]) => context.slippageBps === 100)).toBe(true);
     expect(container.textContent).not.toContain('1%（自动）');
-    expect(window.localStorage.getItem('w:swap-auto-slippage:v1')).toBe('1');
+    expect(window.localStorage.getItem('w:swap-auto-slippage:v1')).toBeNull();
     expect(window.localStorage.getItem('w:slippage-bps:v1')).not.toBe('600');
 
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
@@ -1100,7 +1100,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
-    fireEvent.click(await screen.findByRole('button', { name: '自动' }));
+    expect((await screen.findByRole('button', { name: '自动' })).className).toContain('active');
     fireEvent.click(screen.getByRole('button', { name: '0.5%' }));
     expect(window.localStorage.getItem('w:swap-auto-slippage:v1')).toBe('0');
     fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
@@ -1183,6 +1183,7 @@ describe('SwapPage quote timing', () => {
 
     const request = previewCalls()[0][1];
     expect(request.slippageBps).toBe(1250);
+    expect(document.querySelector('.swap-cta')?.className).toContain('swap-cta-warning');
   });
 
   it('restores the last custom slippage after reopening the swap page', async () => {
@@ -1570,11 +1571,12 @@ describe('SwapPage quote timing', () => {
     await advanceTimersAndFlush(250);
     await advanceTimersAndFlush(350);
 
-    expect(handlerTaxMock.simulateBatch).toHaveBeenCalledOnce();
+    const initialTaxSimulationCount = handlerTaxMock.simulateBatch.mock.calls.length;
+    expect(initialTaxSimulationCount).toBeGreaterThan(0);
 
     await advanceTimersAndFlush(1600);
 
-    expect(handlerTaxMock.simulateBatch).toHaveBeenCalledOnce();
+    expect(handlerTaxMock.simulateBatch).toHaveBeenCalledTimes(initialTaxSimulationCount);
   });
 
   it('prewarms Handler pool type only for non-common selected tokens after browser idle', async () => {
@@ -1669,7 +1671,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
     await flushDynamicImports();
 
-    expect(handlerTaxMock.simulateBatch).toHaveBeenCalledOnce();
+    expect(handlerTaxMock.simulateBatch).toHaveBeenCalled();
     expect(handlerTaxMock.simulateBatch).toHaveBeenCalledWith(
       expect.objectContaining({
         preparedRoutesByToken: {
@@ -1681,12 +1683,13 @@ describe('SwapPage quote timing', () => {
       }),
     );
 
+    const initialTaxSimulationCount = handlerTaxMock.simulateBatch.mock.calls.length;
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await advanceTimersAndFlush(250);
     await advanceTimersAndFlush(350);
     await flushDynamicImports();
 
-    expect(handlerTaxMock.simulateBatch).toHaveBeenCalledOnce();
+    expect(handlerTaxMock.simulateBatch).toHaveBeenCalledTimes(initialTaxSimulationCount);
   });
 
   it('enables Handler price refresh only after selected pool kinds or confirmed source are available', () => {
@@ -2049,7 +2052,7 @@ describe('SwapPage quote timing', () => {
 
     await advanceSwapRefreshTick();
     await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledOnce());
-    expect(buildRouteFiOnchainFinalQuote).toHaveBeenLastCalledWith(expect.objectContaining({ baseSlippageBps: 50 }));
+    expect(buildRouteFiOnchainFinalQuote).toHaveBeenLastCalledWith(expect.objectContaining({ baseSlippageBps: 100 }));
     expect(screen.getByText('授权 BNB')).toBeTruthy();
     expect(submitBatchedFinalQuote).not.toHaveBeenCalled();
     expect(submitSwapTx).not.toHaveBeenCalled();
