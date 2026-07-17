@@ -1,3 +1,5 @@
+import { HANDLER_ROUTEFI_CONTRACTS_COMPONENTS } from './handler-routefi-abi';
+
 const QUOTE_PARAMS_COMPONENTS = [
   { internalType: 'address', name: 'tokenIn', type: 'address' },
   { internalType: 'address', name: 'tokenOut', type: 'address' },
@@ -39,6 +41,12 @@ export const handlerTaxAbi = [
   {
     inputs: [
       {
+        components: HANDLER_ROUTEFI_CONTRACTS_COMPONENTS,
+        internalType: 'struct Handler.RouteFiContracts',
+        name: 'routeFi',
+        type: 'tuple',
+      },
+      {
         components: TAX_REQUEST_COMPONENTS,
         internalType: 'struct Handler.TaxSimulationRequest',
         name: 'request',
@@ -52,6 +60,12 @@ export const handlerTaxAbi = [
   },
   {
     inputs: [
+      {
+        components: HANDLER_ROUTEFI_CONTRACTS_COMPONENTS,
+        internalType: 'struct Handler.RouteFiContracts',
+        name: 'routeFi',
+        type: 'tuple',
+      },
       {
         components: [
           { components: TAX_REQUEST_COMPONENTS, internalType: 'struct Handler.TaxSimulationRequest', name: 'base', type: 'tuple' },

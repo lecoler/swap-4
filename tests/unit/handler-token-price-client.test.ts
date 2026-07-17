@@ -1,4 +1,4 @@
-import { encodeFunctionResult } from 'viem';
+import { decodeFunctionData, encodeFunctionResult } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getHandlerAddress } from '../../src/ecosystems/evm/domains/handler/handler-config';
 import { handlerPriceAbi } from '../../src/ecosystems/evm/domains/handler/handler-price-abi';
@@ -61,5 +61,10 @@ describe('HandlerTokenPriceClient', () => {
     expect(Array.isArray(requestBody)).toBe(false);
     expect(requestBody.method).toBe('eth_call');
     expect(requestBody.params[0].to).toBe(getHandlerAddress(56));
+    const decoded = decodeFunctionData({ abi: handlerPriceAbi, data: requestBody.params[0].data });
+    expect(decoded.args[0]).toEqual({
+      quoteEngine: '0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0',
+      swapExecutor: '0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6',
+    });
   });
 });

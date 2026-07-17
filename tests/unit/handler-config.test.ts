@@ -4,6 +4,7 @@ import {
   BSC_HANDLER_ADDRESS,
   BSC_HANDLER_CHAIN_ID,
   getHandlerAddress,
+  getHandlerRouteFiContracts,
   HANDLER_TAX_MIN_OUT,
   HANDLER_TAX_SAMPLE_WEI,
   isHandlerSupportedChain,
@@ -13,7 +14,7 @@ import { createHandlerPublicClient } from '../../src/ecosystems/evm/domains/hand
 describe('handler config', () => {
   it('keeps the deployed BSC Handler address checksummed and complete', () => {
     expect(BSC_HANDLER_CHAIN_ID).toBe(56);
-    expect(BSC_HANDLER_ADDRESS).toBe('0xd8E86f547dfD20328536F80db59aAE73D800037E');
+    expect(BSC_HANDLER_ADDRESS).toBe('0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48');
     expect(BSC_HANDLER_ADDRESS).toHaveLength(42);
     expect(getAddress(BSC_HANDLER_ADDRESS)).toBe(BSC_HANDLER_ADDRESS);
   });
@@ -23,6 +24,11 @@ describe('handler config', () => {
     expect(isHandlerSupportedChain(1)).toBe(false);
     expect(getHandlerAddress(56)).toBe(BSC_HANDLER_ADDRESS);
     expect(getHandlerAddress(1)).toBeUndefined();
+    expect(getHandlerRouteFiContracts(56)).toEqual({
+      quoteEngine: '0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0',
+      swapExecutor: '0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6',
+    });
+    expect(getHandlerRouteFiContracts(1)).toBeUndefined();
   });
 
   it('uses the prefunded tax sample amount and loose minOut required by the contract docs', () => {

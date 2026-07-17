@@ -18,7 +18,7 @@
 | 后端角色 | 不在本项目范围内；当前项目仅负责前端和 Handler 合约，普通兑换由前端直连链上合约完成 |
 | 旧 API | `/v1/quote`、`/v1/swap-preview`、`/v1/signed-quote`、`/v1/signed-multihop-quote` 全部弃用 |
 
-2026-07-17 普通交易前端已切换 QuoteEngine 与 SwapExecutor/ApprovalSpender。随后完成的待部署 `contracts/Handler.sol` 已把两者改为每次方法调用传入，并拒绝零地址与无 code 地址；当前已部署 Handler 和前端 Handler ABI/配置仍保持旧版本，等待新 Handler 部署和只读门禁后一次性原子切换。普通用户交易不经过 Handler，仍按当前前端 QuoteEngine 的固定 Route 直接提交到当前 SwapExecutor。
+2026-07-17 普通交易前端已切换 QuoteEngine 与 SwapExecutor/ApprovalSpender；参数化 Handler `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` 随后完成部署和只读门禁，前端地址、ABI、RouteFi 调用参数与测税缓存 schema 已一次性原子切换。Handler 拒绝零地址与无 code 地址。普通用户交易不经过 Handler，仍按当前前端 QuoteEngine 的固定 Route 直接提交到当前 SwapExecutor。
 
 ## BSC 硬编码配置
 
@@ -32,7 +32,7 @@
 | BNB sentinel | `0x0000000000000000000000000000000000000000` |
 | QuoteEngine | `0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0`（用户提供；BSC checksum 与非空 runtime 已验证，功能验收由用户执行） |
 | SwapExecutor / ApprovalSpender | `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6`（用户提供；BSC checksum 与非空 runtime 已验证，功能验收由用户执行） |
-| Handler | `0xd8E86f547dfD20328536F80db59aAE73D800037E`（当前启用；源码匹配、非代理、余额与价格/测税只读验收通过） |
+| Handler | `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48`（当前启用；参数化 ABI，源码匹配、非代理、余额与价格/测税只读验收通过） |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | USDT | `0x55d398326f99059fF775485246999027B3197955` |
 | USDC | `0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d` |

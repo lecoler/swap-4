@@ -35,7 +35,7 @@
 | 选币 | 常用代币、搜索、导入、管理、自定义缓存和余额排序；EVM 钱包余额在首屏 secondary delayed idle 后以额外低优先级 idle 按当前交易对/common/导入/榜单/其余列表顺序预取，60 秒 fresh、5 分钟 stale、40 个 ERC-20 一批并进行中去重，选择器交互可提前触发但不重复整表读取；失败余额保持 unknown，成交确认后强制刷新交易对；历史币对会等待 cached token list 合并后恢复，不会被首批默认币对提前覆盖；BSC RouteFi 强制至少一侧为 common token，当前唯一集合为 BNB/WBNB/ETH/USDT/USDC/USD1/FIST |
 | 询价与刷新 | RouteFi quote 与 Handler 当前价拆为两个 1500ms 独立调度和独立 direct `eth_call`，并逐调用设置 viem `batch: false`，最终 JSON-RPC 目标分别为 QuoteEngine/Handler；金额编辑只 debounce 触发 quote，不重启现价周期；无金额不询价，多项普通读取继续使用 Multicall3，询价失败清理可执行 quote 并阻断提交 |
 | EVM RPC | 固定节点通过 `pnpm rpc:add` 开发期校验 Chain ID/HTTP Batch；生产节点写入公共配置，内部节点写入 gitignored 本地配置且只在 `vite dev` 注入，生产 build 固定为空并扫描泄漏；用户端按链级间隔执行4次 `eth_blockNumber`，WSS 排除握手耗时；完整排名保存为不含URL/Key的会话健康快照，429/超时/网络错误支持冷却、fallback和单次恢复探测 |
-| Handler | 当前前端仍启用旧 ABI 地址 `0xd8E86f547dfD20328536F80db59aAE73D800037E`。待部署源码已改为每次调用传入 QuoteEngine/SwapExecutor，并完成零地址/无 code 门禁、三腿成功/五腿拒绝、编译 runtime、真实 RouteFi 测税与价格只读回归；等待用户部署新 Handler、提供地址并通过部署后门禁，再原子切换前端地址、ABI、调用参数和缓存版本。既有失败隔离和第三方候补保持不变，不增加临时停用逻辑 |
+| Handler | 当前启用参数化 ABI 地址 `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48`；前端每次价格/测税调用传入当前 QuoteEngine 与 SwapExecutor，地址、ABI、调用参数和测税缓存 schema 已原子切换。链上 checksum、非代理、owner、`0.002 BNB` 余额、源码 runtime 一致性、RouteFi/内盘价格、internal/routed 测税和提款权限只读门禁全部通过。既有失败隔离和第三方候补保持不变，未增加临时停用逻辑 |
 | 自动滑点 | 当前方向 Handler fresh 实测优先；不可用时使用 GoPlus/Honeypot 有效方向税率的 bps 平均值；两者都不可用时保留自动偏好并临时使用手动滑点 |
 | 风险/K 线 | EVM 使用 GoPlus + Honeypot，Solana 使用 RugCheck/GoPlus/JupShield；K 线按需通过 GeckoTerminal 加载 |
 | 静态数据 | Manifest、全局 Banner、多链 token list、分链榜单、SHA-256 与 last-known-good 缓存已接入；Manifest 在同一 client 内进行 in-flight 合并并复用 60 秒已校验内存快照；HTTP 局域网无 SubtleCrypto 时使用等价 hash fallback |
@@ -58,17 +58,15 @@
 - App、EVM、Solana 和 shared runtime 已按生态拆分；无钱包首屏不静态加载 EVM/Solana 业务 runtime。进入 EVM 后由 `EvmShell` 立即预取当前 Swap 路由；Solana 首先渲染无 SDK Swap core，Connection、余额和提交 runtime 按钱包/交互路径加载；EVM/Solana 的 Swap 主面板共用 `SwapPanelView`。
 - EVM 列表余额预取保持独立动态 runtime，不进入 `SwapPage` 静态 viem/Multicall 依赖图；选择器通过内存快照订阅渐进展示余额。Solana 继续复用既有页面级列表余额预取、请求去重和交易后强制刷新实现。
 - 全局 CSS 按 tokens/base/primitives/components/utilities 分层，弹层扩展样式和交易记录路由样式异步加载；初始 CSS 受 11.5KB gzip 门禁保护。
-- 2026-07-17 已执行 `pnpm run build`：TypeScript 与 Vite 构建通过，883 modules transformed。当前 bundle 报告关键 gzip：SwapPage 19.14KB、静态图 53.50KB / 16 chunks；SolanaShell 14.47KB、静态图 34.59KB / 10 chunks；两者静态图均不含各自重型 SDK/读取 runtime，Solana 静态图也不含 Buffer 和全局刷新调度器。LiquidityPage 14.71KB。最新提交构建数据以 `docs/performance-budget.md` 为准。
+- 2026-07-17 已执行 `pnpm run build`：TypeScript 与 Vite 构建通过，884 modules transformed。当前 bundle 报告关键 gzip：SwapPage 18.85KB；SolanaShell 14.47KB、静态图 34.59KB；两者静态图均不含各自重型 SDK/读取 runtime，Solana 静态图也不含 Buffer 和全局刷新调度器。LiquidityPage 15.08KB。最新提交构建数据以 `docs/performance-budget.md` 为准。
 - 本地首屏测量固定覆盖五类 profile；最新 Fast 4G + 4× CPU 测量全部通过，无禁止 chunk、console error 和横向溢出。时序明细只保存在 `.tmp/first-screen-load-latest.json`，不在文档固化易受机器状态影响的耗时快照。
-- 2026-07-17 已执行完整质量门禁：201 个 Vitest 文件、1216 个单元测试全部通过，22 个 Playwright E2E 在单 worker 稳定回归中全部通过；`pnpm audit --prod` 无已知漏洞，Handler 提款脚本 4 个安全门禁测试通过。
+- 2026-07-17 已执行完整质量门禁：201 个 Vitest 文件、1217 个单元测试全部通过，22 个 Playwright E2E 在单 worker 稳定回归中全部通过；`pnpm audit --prod` 无已知漏洞，Handler 提款脚本 4 个安全门禁测试通过。
 - ESLint 10 flat config 已接入 JavaScript、TypeScript、TSX 和 Preact Hooks 检查；格式规则与当前 WebStorm 代码格式保持兼容。
 - 完整质量门禁为 `pnpm run check`（包含 lint）；发布前使用 `pnpm run check:full`。
 
 ## 当前未完成事项
 
-当前进行中的已确认计划：[`plans/2026-07-17-handler-routefi-call-parameters.md`](plans/2026-07-17-handler-routefi-call-parameters.md)。部署前开发与验证已完成，等待新 Handler 地址后执行部署验收和前端原子切换。
-
-其他有效候选保留在 [`todo.md`](todo.md)：
+当前没有进行中的执行计划。有效候选保留在 [`todo.md`](todo.md)：
 
 - 在对应链 Swap、余额和提交能力重新验收后，恢复更多 EVM 网络入口。
 - 获得真实链级建议值后，补充不同链的默认 Gas 速度档位。

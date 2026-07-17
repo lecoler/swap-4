@@ -35,7 +35,7 @@
 | --- | --- | --- |
 | `QuoteEngine` | `0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0` | 询价，只能用 static call；2026-07-17 已校验 checksum 与非空 runtime，功能验收由用户执行 |
 | `SwapExecutor / ApprovalSpender` | `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6` | 用户钱包提交 swap/授权 spender；2026-07-17 已校验 checksum 与非空 runtime，功能验收由用户执行 |
-| `Handler` | `0xd8E86f547dfD20328536F80db59aAE73D800037E` | 当前 BSC Handler；runtime/owner/余额、RouteFi 与三个内盘价格、internal/routed 测税均已只读验收 |
+| `Handler` | `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` | 当前 BSC 参数化 Handler；runtime/owner/余额、RouteFi 与三个内盘价格、internal/routed 测税均已只读验收 |
 
 前端不要硬编码或暴露 Registry、Adapter、QuoteModule、owner、keeper 或私钥。生产 RPC 事实源是 `src/ecosystems/evm/config/rpc-nodes.json`，内部开发节点只写入 gitignored 的 `rpc-nodes.internal.local.json`；两者均通过 `pnpm rpc:add` / `rpc:verify` 管理，钱包交易仍走用户钱包 provider。
 

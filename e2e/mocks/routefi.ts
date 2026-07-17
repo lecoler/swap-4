@@ -210,7 +210,7 @@ function encodeHandlerPrices(data: `0x${string}`): `0x${string}` {
     });
   }
   if (decoded.functionName === 'getTokenPrices') {
-    const [requests] = decoded.args;
+    const [, requests] = decoded.args;
     return encodeFunctionResult({
       abi: handlerPriceAbi,
       functionName: 'getTokenPrices',

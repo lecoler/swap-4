@@ -9,9 +9,11 @@ import { handlerTaxAbi } from './handler-tax-abi';
 import { createHandlerPublicClient } from './handler-client';
 import {
   getHandlerAddress,
+  getHandlerRouteFiContracts,
   HANDLER_TAX_MIN_OUT,
   HANDLER_TAX_SAMPLE_WEI,
   HANDLER_TAX_TRANSFER_PROBE_ADDRESS,
+  type HandlerRouteFiContracts,
 } from './handler-config';
 import { hasCompleteHandlerTaxRoutes } from './handler-tax-quotes';
 import { classifyHandlerTaxBuyRoute } from './handler-tax-route-pair';
@@ -114,7 +116,8 @@ export async function simulateHandlerTokenTax(input: {
   const targetToken = input.targetToken ?? resolveHandlerTaxTargetToken(input);
   if (!targetToken || isHandlerTaxExcludedToken(targetToken)) return unavailableHandlerTaxResult();
   const handlerAddress = getHandlerAddress(input.chainId);
-  if (!handlerAddress) return unavailableHandlerTaxResult();
+  const routeFi = getHandlerRouteFiContracts(input.chainId);
+  if (!handlerAddress || !routeFi) return unavailableHandlerTaxResult();
   const cacheKey = buildTaxCacheKey({
     chainId: input.chainId,
     targetToken,
@@ -128,7 +131,7 @@ export async function simulateHandlerTokenTax(input: {
   const existing = inFlightTaxes.get(cacheKey);
   if (existing) return existing;
 
-  const request = loadHandlerTokenTax({ ...input, targetToken }).then((result) => {
+  const request = loadHandlerTokenTax({ ...input, targetToken, routeFi }).then((result) => {
     const evidence = withTaxEvidence(result, 'independent-route', 'fresh');
     writeHandlerTaxResultCache({
       chainId: input.chainId,
@@ -157,7 +160,8 @@ export async function simulateHandlerTokenTaxes(input: {
   onRefresh?: (results: Record<string, HandlerTaxResult>) => void;
 }): Promise<Record<string, HandlerTaxResult>> {
   const handlerAddress = getHandlerAddress(input.chainId);
-  if (!handlerAddress) return {};
+  const routeFi = getHandlerRouteFiContracts(input.chainId);
+  if (!handlerAddress || !routeFi) return {};
   const uniqueTargets = Array.from(
     new Map(
       input.targetTokens
@@ -291,6 +295,7 @@ export async function simulateHandlerTokenTaxes(input: {
       account: input.account,
       client,
       handlerAddress,
+      routeFi,
       requests: requestsToStart,
       fallbackReasonCounts,
       unavailableCount: Object.keys(unavailable).length,
@@ -345,7 +350,12 @@ function buildTaxCacheKey(input: {
 }): string {
   const config = getRouteFiOnchainConfig(input.chainId);
   const configVersion = config.enabled
-    ? `${getChain(input.chainId).feeConfigVersion}:${config.contracts.quoteEngine.toLowerCase()}:${config.defaultSlippageBps}`
+    ? [
+        getChain(input.chainId).feeConfigVersion,
+        config.contracts.quoteEngine.toLowerCase(),
+        config.contracts.swapExecutor.toLowerCase(),
+        config.defaultSlippageBps,
+      ].join(':')
     : 'disabled';
   return buildHandlerTaxResultCacheKey({
     ...input,
@@ -364,6 +374,7 @@ async function executeHandlerTaxBatch(input: {
   account?: Address;
   client: HandlerTaxClient;
   handlerAddress: Address;
+  routeFi: HandlerRouteFiContracts;
   requests: HandlerTaxBatchRequest[];
   fallbackReasonCounts: Record<string, number>;
   unavailableCount: number;
@@ -392,12 +403,12 @@ async function executeHandlerTaxBatch(input: {
         ? encodeFunctionData({
             abi: handlerTaxAbi,
             functionName: 'simulateTokenTaxesWithRoutes',
-            args: [item.request],
+            args: [input.routeFi, item.request],
           })
         : encodeFunctionData({
             abi: handlerTaxAbi,
             functionName: 'simulateTokenTaxes',
-            args: [item.request],
+            args: [input.routeFi, item.request],
           }),
     })),
   });
@@ -437,6 +448,7 @@ async function loadHandlerTokenTax(input: {
   targetToken: Token;
   account?: Address;
   client?: HandlerTaxClient;
+  routeFi: HandlerRouteFiContracts;
 }): Promise<HandlerTaxResult> {
   const handlerAddress = getHandlerAddress(input.chainId);
   if (!handlerAddress) return unavailableHandlerTaxResult();
@@ -449,7 +461,7 @@ async function loadHandlerTokenTax(input: {
   const data = encodeFunctionData({
     abi: handlerTaxAbi,
     functionName: 'simulateTokenTaxes',
-    args: [request],
+    args: [input.routeFi, request],
   });
 
   const startedAt = now();

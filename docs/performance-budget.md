@@ -6,7 +6,7 @@
 
 ## 当前构建基线
 
-2026-07-17 执行 `pnpm run build`，TypeScript 与 Vite 构建通过，Vite 7.3.6 共转换 883 个模块。
+2026-07-17 执行 `pnpm run build`，TypeScript 与 Vite 构建通过，Vite 7.3.6 共转换 884 个模块。
 
 ### 首屏与生态入口
 
@@ -29,8 +29,8 @@
 | --- | ---: | --- |
 | `TransactionRecordsPage-*.js` | 3.28KB | 通过 15KB 页面预算 |
 | `TransactionRecordsPage-*.css` | 1.29KB | 仅进入交易记录路由时加载，不占用 Swap 首屏 CSS |
-| `LiquidityPage-*.js` | 15.06KB | Vite 展示值；报告原始 gzip 为 14.71KB，仍低于 15KB 页面预算 |
-| `SwapPage-*.js` | 19.60KB | Vite 展示值；门禁原始 gzip 为 19.14KB，受 20KB 硬门禁保护且静态图不得包含 viem/Multicall |
+| `LiquidityPage-*.js` | 15.08KB | Vite 展示值；报告原始 gzip 为 14.73KB，仍低于 15KB 页面预算 |
+| `SwapPage-*.js` | 19.30KB | Vite 展示值；门禁原始 gzip 为 18.85KB，受 20KB 硬门禁保护且静态图不得包含 viem/Multicall |
 | `TokenRankingPanel-*.js` | 2.04KB | 已从 Swap 核心交互 chunk 拆出，visible + idle 后加载 |
 | `ThemeModeControl-*.js` | 1.79KB | Header/设置共享主题 view chunk；图标路径已等价精简 |
 

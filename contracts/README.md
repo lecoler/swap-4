@@ -17,16 +17,26 @@
 
 ## BSC 主网部署记录
 
-下列 Handler 是当前前端启用版本，包含 FourMeme / OpenFour / Flap 内盘 USD 换算修复，但仍是把上一组 RouteFi 地址固化在 runtime 内的旧 ABI。当前源码已经改为调用参数化的新 ABI；新合约部署和只读门禁完成前，前端继续使用下列旧地址和旧 ABI。
+下列 Handler 是当前前端启用版本。它包含 FourMeme / OpenFour / Flap 内盘 USD 换算修复，并通过 `RouteFiContracts` 调用参数接收 QuoteEngine 与 SwapExecutor，不再把 RouteFi 地址固化在 runtime 内。
+
+| 项目 | 值 |
+| --- | --- |
+| Handler 地址 | `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` |
+| Owner | `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1` |
+| Runtime | `17417` bytes；链上 hash `0xb6190e89654c504f21dd2b020a152812d22ca7f6061ce12a5014eb60b3143ea8`；去除 Solidity metadata 后的 `17364` bytes 可执行 runtime 与当前源码 `0.8.34 + viaIR + runs=200` 编译并填入 owner immutable 的结果完全一致 |
+| 验证时间 | `2026-07-17` |
+| 验证结果 | EIP-55、非空 runtime、EIP-1967 implementation/admin/beacon 均为空、owner、`0.002 BNB` 余额、RouteFi 与三个内盘 USD 价格、internal/routed 测税、owner/非 owner 提款 `eth_call` 全部通过；未广播交易 |
+| 前端状态 | Handler 地址、ABI、RouteFi 调用参数和测税缓存 schema 已原子切换 |
+
+### 上一个固化 RouteFi 地址的部署
 
 | 项目 | 值 |
 | --- | --- |
 | Handler 地址 | `0xd8E86f547dfD20328536F80db59aAE73D800037E` |
 | Owner | `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1` |
-| Runtime | `17108` bytes；链上 hash `0xec10e273ceda8a7690e2ab7c4e23f37c475696d8d1ffd8e7655bb866a9db822b`；去除 Solidity metadata 后的 `17055` bytes 可执行 runtime 与 2026-07-16 部署时源码完全一致，不再等同于当前待部署源码 |
+| Runtime | `17108` bytes；链上 hash `0xec10e273ceda8a7690e2ab7c4e23f37c475696d8d1ffd8e7655bb866a9db822b` |
 | 验证时间 | `2026-07-16` |
-| 验证结果 | EIP-55、非空 runtime、非 EIP-1967 代理、owner、`0.002 BNB` 余额、RouteFi 与三个内盘 USD 价格、internal/routed 测税、owner/非 owner 提款 `eth_call` 全部通过；未广播交易 |
-| 前端状态 | 继续使用本地址与旧 ABI，等待参数化新 Handler 部署后原子切换 |
+| 历史状态 | 已停用；旧 ABI，把部署时 RouteFi 地址固化在 runtime 内 |
 
 ### 上一组 RouteFi 部署
 
@@ -74,7 +84,7 @@
 | Flap | `0xe2cE6ab80874Fa9Fa2aAE65D277Dd6B8e65C9De0` |
 | 预充值测税样本额 | `0.001 BNB`（当前前端使用合约预充值余额路径） |
 
-当前源码和验证脚本已使用 `RouteFiContracts { quoteEngine, swapExecutor }` 调用参数；Handler 会在进入价格或测税逻辑前拒绝零地址与无 runtime code 的地址。前端尚未切换新 ABI，必须先部署新 Handler 并完成 runtime、owner、余额、价格和测税门禁，再把 Handler 地址、ABI、调用参数和缓存版本一次性原子更新。
+当前源码、验证脚本和前端均已使用 `RouteFiContracts { quoteEngine, swapExecutor }` 调用参数；Handler 会在进入价格或测税逻辑前拒绝零地址与无 runtime code 的地址。后续只调整 RouteFi 地址时无需重新部署 Handler，但仍必须同步更新前端 RouteFi 配置并执行价格、internal/routed 测税门禁；如果 Handler ABI 或源码发生变化，则继续按地址、ABI、调用参数和缓存版本原子切换。
 
 ## 编译和验证
 
@@ -141,13 +151,18 @@ BNB 样本资金来源：
 
 ## 方法实测记录
 
-2026-07-17 对 RouteFi 调用参数化待部署源码执行只读回归：
+2026-07-17 对 RouteFi 调用参数化源码执行部署前只读回归：
 
 - `0.8.34 + viaIR + optimizer runs=200` 编译通过，源码 SHA-256 为 `B437EC7F211E8EC69F4F53AC5F2B4E8CB9D7295BFD8E46BAB4D85DAC99085155`，creation bytecode `17463` bytes、runtime `17417` bytes，低于 EIP-170 上限。
 - 零地址/无 code 的 QuoteEngine 与 SwapExecutor 门禁、内部询价、普通 routed Route、三腿买卖 routed Route、五腿拒绝、卖出实际余额、owner/提款边界全部通过；没有广播交易。
 - 当前 QuoteEngine/SwapExecutor 的 BSC 主网 internal/routed 买卖阶段通过；KELL 两腿回归与 USDT 零税回归通过。
 - RouteFi 价格 runtime 回归通过；本轮样本 Route 为两腿，本地 spot 与 GeckoTerminal 偏差 `5 bps`；FourMeme、OpenFour、Flap 募集币价格到 USD X18 的换算断言通过。
 - 三跳浏览器真实页面已观察到 `FIST -> USDT -> USDC -> CYS`、3 条连续 legs 且每 leg 单池；三腿合约向量证明当前 Handler Route 结构无需额外字段或重写，只需沿用 `1–4 legs` 校验。
+
+同日对参数化 Handler `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` 完成部署后只读验收：
+
+- 链上 runtime 为 `17417` bytes，EIP-1967 implementation/admin/beacon storage 均为空，owner 为 `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`，余额为 `0.002 BNB`；可执行 runtime 与当前源码完全一致。
+- RouteFi 价格、FourMeme/OpenFour/Flap USD 换算、internal/routed 测税与 owner/非 owner 提款 `eth_call` 全部通过；没有广播测税或提款交易。
 
 2026-07-16 对修复内盘 USD 换算后的部署前源码执行只读回归：
 

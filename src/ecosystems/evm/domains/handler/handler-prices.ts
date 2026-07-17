@@ -3,7 +3,7 @@ import { ZERO_ADDRESS } from '../../config/chains';
 import { logDevEvent } from '../../../../shared/debug/dev-event-log';
 import type { Token } from '../routefi/types';
 import { handlerPriceAbi } from './handler-price-abi';
-import { getHandlerAddress, isHandlerSupportedChain } from './handler-config';
+import { getHandlerAddress, getHandlerRouteFiContracts, isHandlerSupportedChain } from './handler-config';
 import { detectHandlerPoolTypes, handlerPriceKindFromPoolKind } from './handler-pool-types';
 import type { HandlerPoolKind, HandlerPriceRequest } from './handler-types';
 import { queueReadMulticall } from '../rpc/read-multicall';
@@ -87,7 +87,8 @@ export function buildHandlerPriceReadItem(input: {
   allowFailure?: boolean;
 }): AggregateReadItem<Record<string, number>> | undefined {
   const handlerAddress = getHandlerAddress(input.chainId);
-  if (!handlerAddress || !isHandlerSupportedChain(input.chainId) || !input.tokens.length) return undefined;
+  const routeFi = getHandlerRouteFiContracts(input.chainId);
+  if (!handlerAddress || !routeFi || !isHandlerSupportedChain(input.chainId) || !input.tokens.length) return undefined;
   const uniqueTokens = Array.from(
     new Map(input.tokens.map((token) => [token.address.toLowerCase(), token])).values(),
   );
@@ -100,7 +101,7 @@ export function buildHandlerPriceReadItem(input: {
     callData: encodeFunctionData({
       abi: handlerPriceAbi,
       functionName: 'getTokenPrices',
-      args: [requests],
+      args: [routeFi, requests],
     }),
     decode: (returnData) => decodeHandlerTokenPrices({ tokens: uniqueTokens, returnData }),
   };
@@ -133,7 +134,8 @@ async function loadHandlerTokenPrices(input: {
   poolKinds?: Record<string, HandlerPoolKind>;
 }): Promise<Record<string, number>> {
   const handlerAddress = getHandlerAddress(input.chainId);
-  if (!handlerAddress) return {};
+  const routeFi = getHandlerRouteFiContracts(input.chainId);
+  if (!handlerAddress || !routeFi) return {};
 
   const uniqueTokens = Array.from(
     new Map(input.tokens.map((token) => [token.address.toLowerCase(), token])).values(),
@@ -156,7 +158,7 @@ async function loadHandlerTokenPrices(input: {
   const data = encodeFunctionData({
     abi: handlerPriceAbi,
     functionName: 'getTokenPrices',
-    args: [requests],
+    args: [routeFi, requests],
   });
 
   const responseData = input.client

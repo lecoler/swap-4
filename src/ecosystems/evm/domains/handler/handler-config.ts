@@ -1,10 +1,14 @@
 import { getAddress } from 'viem';
+import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
+import type { RouteFiOnchainEnabledConfig } from '../routefi/onchain/types';
 
 export const BSC_HANDLER_CHAIN_ID = 56;
 
 // BSC 主网 Handler 部署地址；来源：contracts/README.md。
-// BscScan: https://bscscan.com/address/0xd8E86f547dfD20328536F80db59aAE73D800037E
-export const BSC_HANDLER_ADDRESS = getAddress('0xd8E86f547dfD20328536F80db59aAE73D800037E');
+// BscScan: https://bscscan.com/address/0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48
+export const BSC_HANDLER_ADDRESS = getAddress('0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48');
+
+export type HandlerRouteFiContracts = RouteFiOnchainEnabledConfig['contracts'];
 
 // Handler 测税路径固定用合约预充值余额中的 0.001 BNB 样本做 eth_call 模拟。
 export const HANDLER_TAX_SAMPLE_WEI = 1_000_000_000_000_000n;
@@ -22,4 +26,10 @@ export function isHandlerSupportedChain(chainId: number): boolean {
 
 export function getHandlerAddress(chainId: number): typeof BSC_HANDLER_ADDRESS | undefined {
   return isHandlerSupportedChain(chainId) ? BSC_HANDLER_ADDRESS : undefined;
+}
+
+export function getHandlerRouteFiContracts(chainId: number): HandlerRouteFiContracts | undefined {
+  if (!isHandlerSupportedChain(chainId)) return undefined;
+  const config = getRouteFiOnchainConfig(chainId);
+  return config.enabled ? config.contracts : undefined;
 }

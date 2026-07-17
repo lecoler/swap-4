@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  HANDLER_TAX_CACHE_SCHEMA_VERSION,
   HANDLER_TAX_RESULT_CACHE_MAX_ENTRIES_PER_CHAIN,
   buildHandlerTaxResultCacheKey,
   clearHandlerTaxResultCache,
@@ -35,6 +36,10 @@ const result: HandlerTaxResult = {
 
 describe('Handler tax result cache', () => {
   beforeEach(() => clearHandlerTaxResultCache());
+
+  it('uses the parameterized Handler cache schema', () => {
+    expect(HANDLER_TAX_CACHE_SCHEMA_VERSION).toBe(2);
+  });
 
   it('isolates routes and effective accounts in the cache key', () => {
     const key = buildHandlerTaxResultCacheKey(baseKey);

@@ -213,8 +213,13 @@ describe('handler tax simulation', () => {
 
     expect(call).toHaveBeenCalledOnce();
     expect(call.mock.calls[0][0]).toMatchObject({
-      to: '0xd8E86f547dfD20328536F80db59aAE73D800037E',
+      to: '0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48',
       value: 0n,
+    });
+    const decoded = decodeFunctionData({ abi: handlerTaxAbi, data: call.mock.calls[0][0].data });
+    expect(decoded.args[0]).toEqual({
+      quoteEngine: '0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0',
+      swapExecutor: '0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6',
     });
     expect(result).toMatchObject({
       status: 'success',
@@ -388,7 +393,11 @@ describe('handler tax simulation', () => {
     const [handlerCall] = handlerCallsFromClient(call);
     const decoded = decodeFunctionData({ abi: handlerTaxAbi, data: handlerCall.callData });
     expect(decoded.functionName).toBe('simulateTokenTaxesWithRoutes');
-    const request = decoded.args[0] as { buyExpectedOut: bigint; base: { buyParams: { feeMode: number }; sellParams: { feeMode: number } } };
+    expect(decoded.args[0]).toEqual({
+      quoteEngine: '0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0',
+      swapExecutor: '0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6',
+    });
+    const request = decoded.args[1] as { buyExpectedOut: bigint; base: { buyParams: { feeMode: number }; sellParams: { feeMode: number } } };
     expect(request.buyExpectedOut).toBe(1000n);
     expect(request.base.buyParams.feeMode).toBe(0);
     expect(request.base.sellParams.feeMode).toBe(1);
