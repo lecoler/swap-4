@@ -128,12 +128,38 @@ function fallbackToRouteFi(input: SelectionOrchestratorRuntimeInput): void {
 export async function runSelectionOrchestratorRuntime(input: SelectionOrchestratorRuntimeInput): Promise<void> {
   const { tokenIn, tokenOut } = input;
   try {
-    const selection = await runSelectionOrchestrator({
+    const seedAmount = resolveSeedAmount(tokenIn);
+    const feeConfigVersion = getChain(input.chainId).feeConfigVersion;
+    const feeModePolicy = resolveRouteFiQuoteFeeModePolicy(input.chainId, tokenIn.address, tokenOut.address);
+    const hasActiveAmount = Boolean(input.activeAmountRef.current && Number(input.activeAmountRef.current) > 0);
+    const discoveryAmount = hasActiveAmount ? input.activeAmountRef.current : seedAmount;
+    const discoveryQuoteSide = hasActiveAmount ? input.quoteSide : 'exactIn';
+    const seedContext = feeModePolicy.allowed
+      ? {
+          chainId: input.chainId,
+          inputToken: tokenIn,
+          outputToken: tokenOut,
+          payAmount: discoveryQuoteSide === 'exactIn' ? discoveryAmount : '',
+          receiveAmount: discoveryQuoteSide === 'exactOut' ? discoveryAmount : '',
+          quoteSide: discoveryQuoteSide,
+          slippageBps: input.slippageBps,
+          feeMode: feeModePolicy.feeMode,
+          feeConfigVersion,
+          account: input.owner,
+        } satisfies import('../../../domains/quotes/quote-source').QuoteRequestContext
+      : undefined;
+    const seedCacheContext = seedContext ? buildRouteFiRouteCacheContext(seedContext) : undefined;
+    // IndexedDB/内存 Route 恢复与 selection 链上读取并行，避免历史币对缓存再串行等待一轮 RPC。
+    const persistedRoutePromise = seedCacheContext
+      ? getRouteFiRouteCacheEntry(seedCacheContext).catch(() => undefined)
+      : Promise.resolve(undefined);
+    const selectionPromise = runSelectionOrchestrator({
       chainId: input.chainId,
       tokenIn,
       tokenOut,
       owner: input.owner,
     });
+    const selection = await selectionPromise;
     if (input.isCancelled()) return;
 
     input.setActiveSwapMode(selection.mode);
@@ -158,32 +184,13 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
       return;
     }
 
-    const seedAmount = resolveSeedAmount(tokenIn);
-    const feeConfigVersion = getChain(input.chainId).feeConfigVersion;
-    const feeModePolicy = resolveRouteFiQuoteFeeModePolicy(input.chainId, tokenIn.address, tokenOut.address);
-    if (!feeModePolicy.allowed) {
+    if (!seedContext || !seedCacheContext || !feeModePolicy.allowed) {
       input.setSelectionTaxRoutesByToken({});
       input.setSelectionTaxRoutesReadyKey(input.selectionTaxRoutesKey);
       return;
     }
     const feeMode = feeModePolicy.feeMode;
-    const hasActiveAmount = Boolean(input.activeAmountRef.current && Number(input.activeAmountRef.current) > 0);
-    const discoveryAmount = hasActiveAmount ? input.activeAmountRef.current : seedAmount;
-    const discoveryQuoteSide = hasActiveAmount ? input.quoteSide : 'exactIn';
-    const seedContext = {
-      chainId: input.chainId,
-      inputToken: tokenIn,
-      outputToken: tokenOut,
-      payAmount: discoveryQuoteSide === 'exactIn' ? discoveryAmount : '',
-      receiveAmount: discoveryQuoteSide === 'exactOut' ? discoveryAmount : '',
-      quoteSide: discoveryQuoteSide,
-      slippageBps: input.slippageBps,
-      feeMode,
-      feeConfigVersion,
-      account: input.owner,
-    } satisfies import('../../../domains/quotes/quote-source').QuoteRequestContext;
-    const seedCacheContext = buildRouteFiRouteCacheContext(seedContext);
-    const persistedRoute = await getRouteFiRouteCacheEntry(seedCacheContext);
+    const persistedRoute = await persistedRoutePromise;
     if (input.isCancelled()) return;
     if (persistedRoute) input.setQuoteRate(buildQuoteRateFromRouteFiRouteEntry(persistedRoute));
     let rawSeed: RouteFiOnchainQuoteResult | undefined;

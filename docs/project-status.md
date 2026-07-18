@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-07-18
+更新时间：2026-07-19
 
 ## 项目定位
 
@@ -33,7 +33,7 @@
 | Native wrap | 按链级 `wrappedNative` 配置识别，使用标准 `deposit()` / `withdraw(uint256)`，不进入 RouteFi |
 | 交易详情 | 兑换路径保留逐跳 token、箭头 DEX 图标、协议提示和高级详情入口；三跳路线使用紧凑单行轨道，桌面/移动端分别缩短箭头与间距，极窄宽度只在路径内部横向滚动，详情按钮固定且页面不产生横向溢出 |
 | 选币 | 常用代币、搜索、导入、管理、自定义缓存和余额排序；有效自定义地址的导入预览通过一个 Aggregate3 计划读取缺失 metadata、已连接钱包余额和 Handler 池类型，余额进入既有 60 秒账户缓存并由下一次 selection 复用，池类型只保留 5 秒一次性内存 warmup；EVM 钱包余额在首屏 secondary delayed idle 后以额外低优先级 idle 按当前交易对/common/导入/榜单/其余列表顺序预取，5 分钟 stale、40 个 ERC-20 一批并进行中去重，选择器交互可提前触发但不重复整表读取；失败余额保持 unknown，成交确认后强制刷新交易对；历史币对会等待 cached token list 合并后恢复，不会被首批默认币对提前覆盖；BSC RouteFi 强制至少一侧为 common token，当前唯一集合为 BNB/WBNB/ETH/USDT/USDC/USD1/FIST |
-| 询价与刷新 | RouteFi `quoteRoute*` 承担金额变化与1500ms固定路径报价；`quoteBest*` 在首屏恢复/切币后后台执行，金额稳定100ms后再执行并以此为锚点每30秒刷新 Route。所有发现入口由按 context 唯一的 latest-wins 协调器串行化，同金额共享、不同金额只保留最新 pending，旧响应不落缓存；Exact Input/Output 完全隔离。Route、长期 display Rate 和质量 baseline 统一写入 IndexedDB 单记录，内存上限全局64/单链32、30天未访问回收；保留0.8% UI-only偏移，正式报价形成同上下文 executable snapshot，3000ms freshness 只驱动后台刷新，运输层失败不删除有效 Route |
+| 询价与刷新 | RouteFi `quoteRoute*` 承担金额变化与1500ms固定路径报价；`quoteBest*` 在首屏恢复/切币后后台执行，金额稳定100ms后再执行并以此为锚点每30秒刷新 Route。所有发现入口由按 context 唯一的 latest-wins 协调器串行化，同金额共享、不同金额只保留最新 pending，旧响应不落缓存；Exact Input/Output 完全隔离。Route、长期 display Rate 和质量 baseline 统一写入 IndexedDB 单记录，内存上限全局64/单链32、30天未访问回收；切币保留主动输入并清空旧交易上下文，新币对缓存读取与 selection 并行，完整命中有效滑点等上下文后立即恢复仅展示的本地估算；保留0.8% UI-only偏移，正式报价形成同上下文 executable snapshot，3000ms freshness 只驱动后台刷新，运输层失败不删除有效 Route |
 | 交易就绪 | RouteFi 首次提交必须已有同上下文 executable quote；其 3000ms freshness 到期不再使按钮失效，后台刷新期间可继续认领最近一次成功 snapshot。输入币余额、allowance、钱包原子批量能力和设置弹层 Gas Price 仍提前准备；raw allowance 按 chain/account/token/spender 首次读取并缓存，金额变化只做本地比较且不重置按钮 readiness，approve 确认后主动复查、swap 确认后后台复查。普通非批量点击执行携带冻结 gasPrice 的 `eth_estimateGas`，120% buffer 后立即请求钱包 `eth_sendTransaction`；不再点击时读取余额、allowance、`eth_gasPrice`、capability、独立 `eth_call` 或 Gas 余额 |
 | EVM RPC | 固定节点通过 `pnpm rpc:add` 录入普通 HTTP/WSS 或 NodeReal HTTP/WSS；节点 ID 可识别且不泄漏凭据，公共/内部配置隔离并受生产扫描保护；首屏 Loading 与 EvmShell chunk 并行执行1样本 quick selection（单节点800ms、全局1400ms），完成或超时后放行，页面后再执行4样本完整测速；排名保存在脱敏会话快照，429/超时/网络错误支持冷却、fallback和恢复探测 |
 | Handler | 当前启用参数化 ABI 地址 `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48`；前端每次价格/测税调用传入当前 QuoteEngine 与 SwapExecutor，地址、ABI、调用参数和测税缓存 schema 已原子切换。链上 checksum、非代理、owner、`0.002 BNB` 余额、源码 runtime 一致性、RouteFi/内盘价格、internal/routed 测税和提款权限只读门禁全部通过。既有失败隔离和第三方候补保持不变，未增加临时停用逻辑 |

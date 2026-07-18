@@ -33,6 +33,11 @@ import type { FinalQuote, PreviewQuote, Token } from '../../src/ecosystems/evm/d
 import type { Eip1193Provider } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
 import { clearRouteFiSeedQuoteInFlight } from '../../src/ecosystems/evm/features/swap/page/selection-orchestrator-runtime';
+import {
+  buildRouteFiRouteCacheContext,
+  clearRouteFiRouteCacheForTests,
+  setRouteFiRouteCacheEntry,
+} from '../../src/ecosystems/evm/features/swap/quote/routefi-route-cache';
 import { clearTxNotifications, getTxNotifications } from '../../src/ecosystems/evm/domains/tx/tx-notifications';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
@@ -694,7 +699,7 @@ async function advanceTimersAndFlush(ms: number) {
 }
 
 describe('SwapPage quote timing', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.useFakeTimers();
     window.localStorage.clear();
     tokenRankingRuntimeMock.load.mockReset().mockResolvedValue([]);
@@ -703,6 +708,7 @@ describe('SwapPage quote timing', () => {
     clearTokenBalanceCache();
     clearQuoteCache();
     clearQuoteRateCache();
+    await clearRouteFiRouteCacheForTests();
     clearRouteFiSeedQuoteInFlight();
     vi.mocked(loadAtomicBatchSupport).mockClear();
     vi.mocked(loadAtomicBatchSupport).mockResolvedValue(false);
@@ -778,8 +784,9 @@ describe('SwapPage quote timing', () => {
     vi.spyOn(console, 'debug').mockImplementation(() => undefined);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     globalRefreshScheduler.clearTasks();
+    await clearRouteFiRouteCacheForTests();
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -1327,6 +1334,50 @@ describe('SwapPage quote timing', () => {
 
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('');
     expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy();
+  });
+
+  it('restores a matching historical rate after token selection before quoteRoute resolves', async () => {
+    const historyContext: QuoteRequestContext = {
+      chainId: 56,
+      inputToken: bnb,
+      outputToken: usdc,
+      payAmount: '1',
+      receiveAmount: '',
+      quoteSide: 'exactIn',
+      slippageBps: 100,
+      feeMode: 'FROM_INPUT',
+      feeConfigVersion: '7',
+    };
+    const historyAmountOut = 250n * 10n ** 18n;
+    await setRouteFiRouteCacheEntry({
+      context: buildRouteFiRouteCacheContext(historyContext),
+      quote: {
+        ...mockRouteFiRawQuote(historyContext),
+        amountOut: historyAmountOut,
+        amountOutMin: historyAmountOut,
+      },
+    });
+    const heldRouteQuote = new Promise<Awaited<ReturnType<typeof mockAggregateReadPlan>>>(() => undefined);
+    vi.mocked(executeAggregateReadPlan).mockImplementation((input) =>
+      input.source === 'routefi:amount-refresh:route' ? heldRouteQuote : mockAggregateReadPlan(input));
+
+    vi.stubGlobal('fetch', createFetchMock([bnb, usdt, usdc]));
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('300');
+
+    fireEvent.click(screen.getByRole('button', { name: /USDT/ }));
+    const dialog = await screen.findByRole('dialog', { name: '选择接收代币' });
+    fireEvent.click(within(dialog).getAllByRole('button', { name: /USDC/ })[0]);
+    await advanceTimersAndFlush(0);
+
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('1');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('250');
+    expect(vi.mocked(executeAggregateReadPlan).mock.calls.some(([input]) =>
+      input.source === 'routefi:amount-refresh:route')).toBe(true);
   });
 
   it('keeps known pair balances visible while selecting another token', async () => {

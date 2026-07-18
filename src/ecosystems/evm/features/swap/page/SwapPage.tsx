@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getChain } from '../../../config/chains';
 import { getEnv } from '../../../config/env';
 import { calculateUsdValuation, type ValuationResult } from '../../../domains/market/usd-valuation';
@@ -835,7 +835,7 @@ export function SwapPage(props: SwapPageProps) {
     selectionTaxRoutesKey,
     selectionTaxReverseRouteCacheRef,
     balanceDirtyKey,
-    slippageBps: manualSlippageBps,
+    slippageBps: effectiveSlippageBps,
     activeAmountRef,
     balanceDirtyKeyRef,
     setActiveSwapMode,
@@ -1212,7 +1212,7 @@ export function SwapPage(props: SwapPageProps) {
     applyLocalEstimate('pay', next);
   };
 
-  const applyLocalEstimate = (side: EditedSide, value: string) => {
+  const applyLocalEstimate = useCallback((side: EditedSide, value: string) => {
     if (!tokenIn || !tokenOut) {
       setEstimatedQuoteActive(false);
       if (side === 'pay') setReceiveAmount('');
@@ -1274,7 +1274,33 @@ export function SwapPage(props: SwapPageProps) {
       if (side === 'pay') setReceiveAmount('');
       else setPayAmount('');
     }
-  };
+  }, [chainId, quoteRate, tokenIn, tokenOut]);
+
+  useEffect(() => {
+    if (
+      activeSwapMode !== 'routefi'
+      || status !== 'previewLoading'
+      || !currentQuoteKey
+      || quoteResult
+      || executablePreviewKey === currentQuoteKey
+      || quoteRate?.quoteSource !== 'routefi-onchain-cache'
+      || !activeAmount
+      || Number(activeAmount) <= 0
+    ) return;
+
+    // 切币仍先清空旧币对数据；只有新币对持久化 Rate 完整命中时，才恢复仅展示的本地估算。
+    applyLocalEstimate(editedSide, activeAmount);
+  }, [
+    activeAmount,
+    activeSwapMode,
+    applyLocalEstimate,
+    currentQuoteKey,
+    editedSide,
+    executablePreviewKey,
+    quoteRate?.quoteSource,
+    quoteResult,
+    status,
+  ]);
 
   return (
     <>
