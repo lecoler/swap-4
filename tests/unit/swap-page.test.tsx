@@ -810,8 +810,8 @@ describe('SwapPage quote timing', () => {
 
     await advanceTimersAndFlush(1);
 
-    // 后台 discovery 与当前金额同时就绪时，复用 discovery Route 后再补一次当前金额 quoteRoute。
-    expect(previewCalls()).toHaveLength(2);
+    // 当前金额 quote 与后台 discovery 进入同一个协调器，只发送一次 quoteBest。
+    expect(previewCalls()).toHaveLength(1);
     expect(hasDeprecatedRouteFiApiCall(fetcher)).toBe(false);
     await waitFor(() => expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy());
   });

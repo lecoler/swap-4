@@ -3,6 +3,7 @@ import type { QuoteRequestContext } from '../../../domains/quotes/quote-source';
 import type { FeeMode as PreviewFeeMode } from '../../../domains/routefi/types';
 import type { RouteFiOnchainQuoteResult, RouteFiOnchainRoute } from '../../../domains/routefi/onchain/types';
 import { getRouteFiOnchainConfig } from '../../../domains/routefi/onchain/config';
+import { decimalToUnits } from '../../../../../shared/amount';
 import type { QuoteRate } from './quote-estimate';
 
 const DB_NAME = 'w.swapCache.v1';
@@ -47,13 +48,36 @@ interface RouteFiRouteCacheRecord {
 }
 
 const entries = new Map<string, RouteFiRouteCacheEntry>();
-const bestRefreshInFlight = new Map<string, Promise<unknown>>();
 const quoteInFlight = new Map<string, Promise<unknown>>();
 const claimedRoutes = new Map<string, { route: RouteFiOnchainRoute; claims: number }>();
+const bestRefreshStates = new Map<string, RouteFiBestRefreshState>();
+const changedRouteKeys = new Set<string>();
 let hydrationPromise: Promise<void> | undefined;
 let databasePromise: Promise<IDBDatabase | undefined> | undefined;
 let writeQueue: Promise<void> = Promise.resolve();
 let revision = 0;
+
+export interface RouteFiBestRefreshOutcome {
+  quote?: RouteFiOnchainQuoteResult;
+  status: 'completed' | 'superseded';
+}
+
+interface RouteFiBestRefreshRequest {
+  amountKey: string;
+  task: () => Promise<RouteFiOnchainQuoteResult | undefined>;
+  resolve: (value: RouteFiBestRefreshOutcome) => void;
+  reject: (reason?: unknown) => void;
+}
+
+interface RouteFiBestRefreshActive {
+  amountKey: string;
+  promise: Promise<RouteFiBestRefreshOutcome>;
+}
+
+interface RouteFiBestRefreshState {
+  active?: RouteFiBestRefreshActive;
+  pending?: RouteFiBestRefreshRequest;
+}
 
 export function buildRouteFiRouteCacheKey(context: RouteFiRouteCacheContext): string {
   return [
@@ -80,6 +104,14 @@ export function buildRouteFiRouteCacheContext(context: QuoteRequestContext): Rou
     quoteEngineId: config.enabled ? config.contracts.quoteEngine : 'disabled',
     feeConfigVersion: context.feeConfigVersion,
   };
+}
+
+export function buildRouteFiBestRefreshAmountKey(context: QuoteRequestContext): string {
+  const exactInput = context.quoteSide === 'exactIn';
+  const amount = exactInput
+    ? decimalToUnits(context.payAmount, context.inputToken.decimals)
+    : decimalToUnits(context.receiveAmount, context.outputToken.decimals);
+  return `${context.quoteSide}:${amount}`;
 }
 
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
@@ -272,13 +304,16 @@ export async function setRouteFiRouteCacheEntry(input: {
   context: RouteFiRouteCacheContext;
   quote: RouteFiOnchainQuoteResult;
   now?: number;
+  shouldCommit?: () => boolean;
 }): Promise<RouteFiRouteCacheEntry | undefined> {
   if (!input.quote.ok || !input.quote.route.legs.length || input.quote.amountIn <= 0n || input.quote.amountOut <= 0n) {
     return undefined;
   }
   await hydrateRouteFiRouteCache();
+  if (input.shouldCommit && !input.shouldCommit()) return undefined;
   const now = input.now ?? Date.now();
   const key = buildRouteFiRouteCacheKey(input.context);
+  const previousRouteHash = entries.get(key)?.route.routeHash;
   const entry: RouteFiRouteCacheEntry = {
     ...input.context,
     tokenIn: input.context.tokenIn.toLowerCase(),
@@ -296,6 +331,9 @@ export async function setRouteFiRouteCacheEntry(input: {
   entries.set(key, entry);
   prune(now);
   schedulePersist();
+  if (previousRouteHash && previousRouteHash !== entry.route.routeHash) {
+    changedRouteKeys.add(key);
+  }
   return entry;
 }
 
@@ -333,20 +371,86 @@ export function noteRouteFiBestRefreshFailure(entry: RouteFiRouteCacheEntry, now
   schedulePersist();
 }
 
-export function runRouteFiBestRefreshSingleFlight<T>(
+function startRouteFiBestRefresh(
   context: RouteFiRouteCacheContext,
-  task: () => Promise<T>,
-): Promise<T> {
+  state: RouteFiBestRefreshState,
+  request: RouteFiBestRefreshRequest,
+): Promise<RouteFiBestRefreshOutcome> {
   const key = buildRouteFiRouteCacheKey(context);
-  const existing = bestRefreshInFlight.get(key) as Promise<T> | undefined;
-  if (existing) return existing;
-  const promise = task();
-  bestRefreshInFlight.set(key, promise);
-  const cleanup = () => {
-    if (bestRefreshInFlight.get(key) === promise) bestRefreshInFlight.delete(key);
-  };
-  void promise.then(cleanup, cleanup);
+  const promise = (async (): Promise<RouteFiBestRefreshOutcome> => {
+    const quote = await request.task();
+    const stillLatest = () => state.active?.promise === promise && !state.pending;
+    if (!stillLatest()) return { status: 'superseded' };
+    if (quote?.ok) {
+      const committed = await setRouteFiRouteCacheEntry({
+        context,
+        quote,
+        shouldCommit: stillLatest,
+      });
+      if (!committed) return { status: 'superseded' };
+    }
+    return { quote, status: 'completed' };
+  })();
+  state.active = { amountKey: request.amountKey, promise };
+  void promise.then(request.resolve, request.reject).finally(() => {
+    if (state.active?.promise !== promise) return;
+    state.active = undefined;
+    const pending = state.pending;
+    state.pending = undefined;
+    if (pending) {
+      startRouteFiBestRefresh(context, state, pending);
+      return;
+    }
+    if (!state.active) bestRefreshStates.delete(key);
+  });
   return promise;
+}
+
+export function requestRouteFiBestRefresh(input: {
+  context: RouteFiRouteCacheContext;
+  amountKey: string;
+  task: () => Promise<RouteFiOnchainQuoteResult | undefined>;
+}): Promise<RouteFiBestRefreshOutcome> {
+  const key = buildRouteFiRouteCacheKey(input.context);
+  let state = bestRefreshStates.get(key);
+  if (!state) {
+    state = {};
+    bestRefreshStates.set(key, state);
+  }
+  if (state.active?.amountKey === input.amountKey) return state.active.promise;
+  if (state.pending?.amountKey === input.amountKey) {
+    return new Promise((resolve, reject) => {
+      const previousResolve = state!.pending!.resolve;
+      const previousReject = state!.pending!.reject;
+      state!.pending!.resolve = (value) => {
+        previousResolve(value);
+        resolve(value);
+      };
+      state!.pending!.reject = (reason) => {
+        previousReject(reason);
+        reject(reason);
+      };
+    });
+  }
+
+  return new Promise((resolve, reject) => {
+    const request: RouteFiBestRefreshRequest = {
+      amountKey: input.amountKey,
+      task: input.task,
+      resolve,
+      reject,
+    };
+    if (!state!.active) {
+      startRouteFiBestRefresh(input.context, state!, request);
+      return;
+    }
+    state!.pending?.resolve({ status: 'superseded' });
+    state!.pending = request;
+  });
+}
+
+export function consumeRouteFiRouteChange(context: RouteFiRouteCacheContext): boolean {
+  return changedRouteKeys.delete(buildRouteFiRouteCacheKey(context));
 }
 
 export function runRouteFiQuoteSingleFlight<T extends RouteFiOnchainQuoteResult | undefined>(
@@ -383,9 +487,10 @@ export async function clearRouteFiRouteCacheForTests(): Promise<void> {
     database.close();
   }
   entries.clear();
-  bestRefreshInFlight.clear();
+  bestRefreshStates.clear();
   quoteInFlight.clear();
   claimedRoutes.clear();
+  changedRouteKeys.clear();
   hydrationPromise = undefined;
   databasePromise = undefined;
   revision = 0;

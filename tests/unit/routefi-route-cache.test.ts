@@ -4,7 +4,9 @@ import {
   buildRouteFiRouteCacheKey,
   claimRouteFiRoute,
   clearRouteFiRouteCacheForTests,
+  consumeRouteFiRouteChange,
   getRouteFiRouteCacheEntry,
+  requestRouteFiBestRefresh,
   requestRouteFiBestRefreshBand,
   setRouteFiRouteCacheEntry,
   type RouteFiRouteCacheContext,
@@ -21,7 +23,7 @@ const exactIn: RouteFiRouteCacheContext = {
   feeConfigVersion: '7',
 };
 
-function quote(routeHash: `0x${string}`, amountOut = 100n): RouteFiOnchainQuoteResult {
+function quote(routeHash: `0x${string}`, amountOut = 100n, amountIn = 10n): RouteFiOnchainQuoteResult {
   return {
     ok: true,
     route: {
@@ -39,11 +41,11 @@ function quote(routeHash: `0x${string}`, amountOut = 100n): RouteFiOnchainQuoteR
       poolHopCount: 1,
       routeHash,
     },
-    amountIn: 10n,
+    amountIn,
     amountOut,
     amountOutMin: amountOut,
-    requiredAmountIn: 10n,
-    maxAmountIn: 10n,
+    requiredAmountIn: amountIn,
+    maxAmountIn: amountIn,
     feeAmount: 0n,
     feeToken: exactIn.tokenIn as `0x${string}`,
     candidateCount: 1n,
@@ -81,5 +83,44 @@ describe('RouteFi route cache', () => {
     expect(requestRouteFiBestRefreshBand(entry!, quote(baseline.route.routeHash, 100n), 20_000)).toBeUndefined();
     expect(requestRouteFiBestRefreshBand(entry!, quote(baseline.route.routeHash, 98n), 20_000)).toBe(2);
     expect(requestRouteFiBestRefreshBand(entry!, quote(baseline.route.routeHash, 98n), 31_000)).toBeUndefined();
+  });
+
+  it('keeps one quoteBest in flight and only runs the latest pending amount', async () => {
+    let resolveFirst!: (value: RouteFiOnchainQuoteResult) => void;
+    let resolveLatest!: (value: RouteFiOnchainQuoteResult) => void;
+    const firstTask = () => new Promise<RouteFiOnchainQuoteResult>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const skippedTask = () => Promise.resolve(quote(`0x${'b'.repeat(64)}`, 200n, 20n));
+    const latestTask = () => new Promise<RouteFiOnchainQuoteResult>((resolve) => {
+      resolveLatest = resolve;
+    });
+
+    const first = requestRouteFiBestRefresh({ context: exactIn, amountKey: 'exactIn:10', task: firstTask });
+    const skipped = requestRouteFiBestRefresh({ context: exactIn, amountKey: 'exactIn:20', task: skippedTask });
+    const latest = requestRouteFiBestRefresh({ context: exactIn, amountKey: 'exactIn:30', task: latestTask });
+
+    await expect(skipped).resolves.toEqual({ status: 'superseded' });
+    resolveFirst(quote(`0x${'a'.repeat(64)}`, 100n, 10n));
+    await expect(first).resolves.toEqual({ status: 'superseded' });
+    await Promise.resolve();
+    resolveLatest(quote(`0x${'c'.repeat(64)}`, 300n, 30n));
+    await expect(latest).resolves.toMatchObject({ status: 'completed' });
+
+    const cached = await getRouteFiRouteCacheEntry(exactIn);
+    expect(cached?.route.routeHash).toBe(`0x${'c'.repeat(64)}`);
+    expect(cached?.baselineAmountIn).toBe(30n);
+  });
+
+  it('exposes one consumable signal only when an existing route hash changes', async () => {
+    await setRouteFiRouteCacheEntry({ context: exactIn, quote: quote(`0x${'a'.repeat(64)}`) });
+    expect(consumeRouteFiRouteChange(exactIn)).toBe(false);
+    await requestRouteFiBestRefresh({
+      context: exactIn,
+      amountKey: 'exactIn:10',
+      task: () => Promise.resolve(quote(`0x${'b'.repeat(64)}`)),
+    });
+    expect(consumeRouteFiRouteChange(exactIn)).toBe(true);
+    expect(consumeRouteFiRouteChange(exactIn)).toBe(false);
   });
 });

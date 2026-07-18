@@ -263,6 +263,14 @@ async function handleEthCall(call: Record<string, unknown>, options: MockRouteFi
         result: quoteForParams(params, decoded.functionName === 'quoteBestExactInput'),
       });
     }
+    if (decoded.functionName === 'quoteRouteExactInput' || decoded.functionName === 'quoteRouteExactOutput') {
+      const [params] = decoded.args as unknown as [QuoteParams, RouteFiOnchainRoute, number];
+      return encodeFunctionResult({
+        abi: QUOTE_ENGINE_ABI,
+        functionName: decoded.functionName,
+        result: quoteForParams(params, decoded.functionName === 'quoteRouteExactInput'),
+      });
+    }
   }
 
   if (to === USDT) {

@@ -18,14 +18,14 @@ import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
 import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult, QuoteSource } from './quote-source';
 import { QuoteUnsupportedError, toRouteFiQuoteSide } from './quote-source';
 import {
+  buildRouteFiBestRefreshAmountKey,
   buildRouteFiRouteCacheContext,
   deleteRouteFiRouteCacheEntry,
   getRouteFiRouteCacheEntry,
   noteRouteFiBestRefreshFailure,
+  requestRouteFiBestRefresh,
   requestRouteFiBestRefreshBand,
-  runRouteFiBestRefreshSingleFlight,
   runRouteFiQuoteSingleFlight,
-  setRouteFiRouteCacheEntry,
 } from '../../features/swap/quote/routefi-route-cache';
 
 export type QuoteFunctionName = 'quoteBestExactInput' | 'quoteBestExactOutput';
@@ -106,23 +106,31 @@ export class RouteFiOnchainQuoteSource implements QuoteSource {
             context.slippageBps,
             route,
           ));
-      quote = await read(cachedRoute?.route);
+      const discoverBest = () => requestRouteFiBestRefresh({
+        context: cacheContext,
+        amountKey: buildRouteFiBestRefreshAmountKey(context),
+        task: () => read(),
+      });
+      if (cachedRoute) quote = await read(cachedRoute.route);
+      else {
+        const discovery = await discoverBest();
+        if (discovery.status === 'superseded' || !discovery.quote) throw new Error('ROUTEFI_BEST_REFRESH_SUPERSEDED');
+        quote = discovery.quote;
+      }
       if (cachedRoute && !isUsableFixedRouteQuote(quote, cachedRoute.route)) {
         await deleteRouteFiRouteCacheEntry(cacheContext);
         cachedRoute = undefined;
-        quote = await read();
+        const discovery = await discoverBest();
+        if (discovery.status === 'superseded' || !discovery.quote) throw new Error('ROUTEFI_BEST_REFRESH_SUPERSEDED');
+        quote = discovery.quote;
       }
-      if (quote.ok) {
-        if (!cachedRoute) {
-          await setRouteFiRouteCacheEntry({ context: cacheContext, quote });
-        } else if (requestRouteFiBestRefreshBand(cachedRoute, quote) !== undefined) {
-          const refreshEntry = cachedRoute;
-          void runRouteFiBestRefreshSingleFlight(cacheContext, async () => {
-            const bestQuote = await read();
-            if (!bestQuote.ok) throw new Error('ROUTEFI_BEST_REFRESH_FAILED');
-            await setRouteFiRouteCacheEntry({ context: cacheContext, quote: bestQuote });
-          }).catch(() => noteRouteFiBestRefreshFailure(refreshEntry));
-        }
+      if (quote.ok && cachedRoute && requestRouteFiBestRefreshBand(cachedRoute, quote) !== undefined) {
+        const refreshEntry = cachedRoute;
+        void discoverBest()
+          .then((outcome) => {
+            if (outcome.status === 'completed' && !outcome.quote?.ok) throw new Error('ROUTEFI_BEST_REFRESH_FAILED');
+          })
+          .catch(() => noteRouteFiBestRefreshFailure(refreshEntry));
       }
     } catch (error) {
       if (__DEV_EVENT_LOG__) {

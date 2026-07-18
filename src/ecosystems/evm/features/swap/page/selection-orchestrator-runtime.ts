@@ -44,11 +44,11 @@ import { buildQuoteCacheKey, setCachedPreview } from '../quote/quote-cache';
 import { buildQuoteRate, type QuoteRate } from '../quote/quote-estimate';
 import { buildQuoteRateCacheKey, getCachedQuoteRate, setCachedQuoteRate } from '../quote/quote-rate-cache';
 import {
+  buildRouteFiBestRefreshAmountKey,
   buildQuoteRateFromRouteFiRouteEntry,
   buildRouteFiRouteCacheContext,
   getRouteFiRouteCacheEntry,
-  runRouteFiBestRefreshSingleFlight,
-  setRouteFiRouteCacheEntry,
+  requestRouteFiBestRefresh,
 } from '../quote/routefi-route-cache';
 import { buildPreviewRequest } from '../quote/quote-mapping';
 import type { InternalModeInitState } from './swap-page-types';
@@ -204,15 +204,19 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
     };
     const discoverBest = async () => {
       const init = await executeRouteFiSeedQuote({ chainId: input.chainId, quoteKey, plan: initPlan });
-      const quote = init.values['routefi.seedQuote'] as RouteFiOnchainQuoteResult | undefined;
-      if (quote?.ok) await setRouteFiRouteCacheEntry({ context: seedCacheContext, quote });
-      return quote;
+      return init.values['routefi.seedQuote'] as RouteFiOnchainQuoteResult | undefined;
     };
+    const requestBest = () => requestRouteFiBestRefresh({
+      context: seedCacheContext,
+      amountKey: buildRouteFiBestRefreshAmountKey(seedContext),
+      task: discoverBest,
+    });
     if (!hasActiveAmount) {
       const rateCacheKey = buildQuoteRateCacheKey(request, 'routefi');
       const cachedRate = getCachedQuoteRate(rateCacheKey);
       if (cachedRate) input.setQuoteRate(cachedRate);
-      rawSeed = await runRouteFiBestRefreshSingleFlight(seedCacheContext, discoverBest);
+      const discovery = await requestBest();
+      rawSeed = discovery.status === 'completed' ? discovery.quote : undefined;
       if (input.isCancelled()) return;
       if (rawSeed?.ok) {
         const seedResult = buildRouteFiQuoteResultFromRaw({
@@ -233,7 +237,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
         }
       }
     } else {
-      void runRouteFiBestRefreshSingleFlight(seedCacheContext, discoverBest).catch(() => undefined);
+      void requestBest().catch(() => undefined);
     }
 
     const nextTaxRoutes: Record<string, HandlerPreparedTaxRoutes> = {};

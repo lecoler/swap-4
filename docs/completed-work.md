@@ -59,6 +59,7 @@
 - 修复共享 Tooltip 在设置弹层内被 dialog backdrop 遮挡的问题；Tooltip 继续通过 body portal 避免被弹层滚动容器裁剪，并提升到 dialog 层级之上。
 - 完成 RouteFi 无感询价第一期：首次 Seed 保持首屏 idle，无有效金额时由选币/方向/榜单/设置/金额意图立即提升，切币后保留有效金额则跳过 Seed 并直接正式询价；同 key Seed in-flight 去重，迟到 Seed 只写缓存不覆盖输入；新增 30 秒、64 项 display-only Rate LRU，冷输入 burst 首次立即询价、热输入保持 200ms trailing debounce，并在运输层短暂失败时保留不可执行的本地估算等待独立刷新重试。
 - 完成 RouteFi 无感询价第二期：`quoteBest*` 转为首屏恢复、切币/换向及质量跨档时的低频后台路径发现，`quoteRoute*` 负责金额变化和1500ms固定路径真实报价；Exact Input/Output 隔离，Route/长期 display Rate/质量 baseline 统一保存到 IndexedDB 单记录并限制全局64、单链32、30天未访问回收，BigInt 不可用时回退内存。正式报价缓存窗口调整为3000ms并支持同 key in-flight、提交认领冻结 Route，热输入防抖缩短为100ms，0.8%偏移仍只作用于UI。
+- 完成 RouteFi 路径周期刷新：用户有效金额稳定100ms后后台执行 `quoteBest*`，并从本次执行起每30秒刷新一次；页面隐藏或交易构造/发送期间暂停。首屏、切币、金额、周期、质量跨档与确定性失效入口统一进入 latest-wins 协调器，同 context 同金额共享请求、执行中只保留最新金额 pending，旧响应不再覆盖缓存。已有 Route 的1500ms `quoteRoute*` 数量刷新保持独立不阻塞；Route hash 变化时仅触发一次测税路径重新准备。
 - 完成 Swap 启动与交易就绪优化：EVM首屏Loading并行等待1样本RPC quick selection（单节点800ms、全局1400ms）后放行，页面后执行4样本完整测速；RouteFi ERC-20 allowance提前读取，allowance/ERC-20余额按dirty事件复用，原生币Gas余额使用3000ms snapshot，同时保留最终static simulation、estimateGas与资金门禁。
 
 ## 已废弃或被替代的方向

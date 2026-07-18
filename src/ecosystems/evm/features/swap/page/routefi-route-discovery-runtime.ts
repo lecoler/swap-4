@@ -1,0 +1,40 @@
+import type { QuoteRequestContext } from '../../../domains/quotes/quote-source';
+import { buildRouteFiQuoteReadItem } from '../../../domains/quotes/routefi-onchain-quote-source';
+import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
+import type { RouteFiOnchainQuoteResult } from '../../../domains/routefi/onchain/types';
+import {
+  buildRouteFiBestRefreshAmountKey,
+  buildRouteFiRouteCacheContext,
+  consumeRouteFiRouteChange,
+  requestRouteFiBestRefresh,
+  runRouteFiQuoteSingleFlight,
+} from '../quote/routefi-route-cache';
+
+export async function refreshRouteFiBestRoute(input: {
+  context: QuoteRequestContext;
+  requestKey: string;
+}): Promise<boolean> {
+  const cacheContext = buildRouteFiRouteCacheContext(input.context);
+  await requestRouteFiBestRefresh({
+    context: cacheContext,
+    amountKey: buildRouteFiBestRefreshAmountKey(input.context),
+    task: () => runRouteFiQuoteSingleFlight({
+      context: cacheContext,
+      requestKey: input.requestKey,
+    }, async () => {
+      const result = await executeAggregateReadPlan({
+        chainId: input.context.chainId,
+        source: 'routefi:route-discovery:best',
+        plan: {
+          items: [buildRouteFiQuoteReadItem({
+            context: input.context,
+            id: 'routefi.routeDiscovery',
+            allowFailure: false,
+          })],
+        },
+      });
+      return result.values['routefi.routeDiscovery'] as RouteFiOnchainQuoteResult | undefined;
+    }),
+  });
+  return consumeRouteFiRouteChange(cacheContext);
+}

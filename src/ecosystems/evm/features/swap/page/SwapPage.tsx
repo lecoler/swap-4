@@ -94,6 +94,7 @@ import { useTokenRisk } from './use-token-risk';
 import { usePostTxRefresh } from './use-post-tx-refresh';
 import { useRouteFiSubmitTracking } from './use-routefi-submit-tracking';
 import { useSelectionOrchestratorEffect } from './use-selection-orchestrator-effect';
+import { useRouteFiRouteDiscoveryEffect } from './use-routefi-route-discovery-effect';
 import { useSwapRefreshEffect } from './use-swap-refresh-effect';
 import { useInternalModeInitEffect } from './use-internal-mode-init-effect';
 import { useSwapSubmit } from './use-swap-submit';
@@ -639,6 +640,14 @@ export function SwapPage(props: SwapPageProps) {
     setReceiveAmount,
     setReceiveBalance,
     setStatus,
+  });
+
+  useRouteFiRouteDiscoveryEffect({
+    activeSwapMode,
+    currentQuoteKey,
+    pollingQuoteContext,
+    quotePollingSubmitting,
+    onRouteChanged: requestInteractiveSelectionWarmup,
   });
 
   useHandlerTaxEffect({
