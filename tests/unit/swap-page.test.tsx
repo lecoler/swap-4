@@ -1336,7 +1336,7 @@ describe('SwapPage quote timing', () => {
     expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy();
   });
 
-  it('restores a matching historical rate after token selection before quoteRoute resolves', async () => {
+  it('restores a compatible historical rate across an auto-slippage transition before quoteRoute resolves', async () => {
     const historyContext: QuoteRequestContext = {
       chainId: 56,
       inputToken: bnb,
@@ -1344,7 +1344,7 @@ describe('SwapPage quote timing', () => {
       payAmount: '1',
       receiveAmount: '',
       quoteSide: 'exactIn',
-      slippageBps: 100,
+      slippageBps: 787,
       feeMode: 'FROM_INPUT',
       feeConfigVersion: '7',
     };

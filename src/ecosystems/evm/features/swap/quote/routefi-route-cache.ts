@@ -269,6 +269,31 @@ export async function getRouteFiRouteCacheEntry(
   return claimed ? { ...entry, route: claimed.route } : entry;
 }
 
+export async function getRouteFiDisplayRateCacheEntry(
+  context: RouteFiRouteCacheContext,
+  now = Date.now(),
+): Promise<RouteFiRouteCacheEntry | undefined> {
+  await hydrateRouteFiRouteCache();
+  const exactEntry = entries.get(buildRouteFiRouteCacheKey(context));
+  const entry = exactEntry ?? [...entries.values()]
+    .filter((candidate) =>
+      candidate.chainId === context.chainId
+      && candidate.tokenIn === context.tokenIn.toLowerCase()
+      && candidate.tokenOut === context.tokenOut.toLowerCase()
+      && candidate.quoteSide === context.quoteSide
+      && candidate.feeMode === context.feeMode
+      && candidate.quoteEngineId.toLowerCase() === context.quoteEngineId.toLowerCase()
+      && candidate.feeConfigVersion === context.feeConfigVersion)
+    .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  if (!entry) return undefined;
+  // 自动滑点在切币后可能先短暂回退到第三方值；仅 display Rate 可跨滑点复用，Route 执行仍走严格 key。
+  if (now - entry.lastUsedAt >= USE_PERSIST_INTERVAL_MS) {
+    entry.lastUsedAt = now;
+    schedulePersist();
+  }
+  return entry;
+}
+
 export function claimRouteFiRoute(
   context: RouteFiRouteCacheContext,
   route: RouteFiOnchainRoute,

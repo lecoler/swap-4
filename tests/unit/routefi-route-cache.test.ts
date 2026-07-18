@@ -5,6 +5,7 @@ import {
   claimRouteFiRoute,
   clearRouteFiRouteCacheForTests,
   consumeRouteFiRouteChange,
+  getRouteFiDisplayRateCacheEntry,
   getRouteFiRouteCacheEntry,
   requestRouteFiBestRefresh,
   requestRouteFiBestRefreshBand,
@@ -62,6 +63,18 @@ describe('RouteFi route cache', () => {
       ...exactIn,
       quoteSide: 'exactOut',
     }));
+  });
+
+  it('reuses a compatible display rate across slippage while keeping execution routes isolated', async () => {
+    await setRouteFiRouteCacheEntry({
+      context: exactIn,
+      quote: quote(`0x${'a'.repeat(64)}`),
+      now: 1_000,
+    });
+    const changedSlippage = { ...exactIn, slippageBps: exactIn.slippageBps + 350 };
+
+    expect(await getRouteFiRouteCacheEntry(changedSlippage)).toBeUndefined();
+    expect((await getRouteFiDisplayRateCacheEntry(changedSlippage))?.baselineAmountOut).toBe(100n);
   });
 
   it('keeps a route without time expiry and freezes a claimed submission route', async () => {

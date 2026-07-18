@@ -62,7 +62,7 @@
 - 完成 RouteFi 无感询价第二期：`quoteBest*` 转为首屏恢复、切币/换向及质量跨档时的低频后台路径发现，`quoteRoute*` 负责金额变化和1500ms固定路径真实报价；Exact Input/Output 隔离，Route/长期 display Rate/质量 baseline 统一保存到 IndexedDB 单记录并限制全局64、单链32、30天未访问回收，BigInt 不可用时回退内存。正式报价缓存窗口调整为3000ms并支持同 key in-flight、提交认领冻结 Route，热输入防抖缩短为100ms，0.8%偏移仍只作用于UI。
 - 完成 RouteFi 路径周期刷新：用户有效金额稳定100ms后后台执行 `quoteBest*`，并从本次执行起每30秒刷新一次；页面隐藏或交易构造/发送期间暂停。首屏、切币、金额、周期、质量跨档与确定性失效入口统一进入 latest-wins 协调器，同 context 同金额共享请求、执行中只保留最新金额 pending，旧响应不再覆盖缓存。已有 Route 的1500ms `quoteRoute*` 数量刷新保持独立不阻塞；Route hash 变化时仅触发一次测税路径重新准备。
 - 完成 Swap 启动与交易就绪优化：EVM首屏Loading并行等待1样本RPC quick selection（单节点800ms、全局1400ms）后放行，页面后执行4样本完整测速；RouteFi 输入币余额、allowance、钱包能力和设置 Gas Price 前置为按钮 readiness，首次提交要求同上下文 executable quote，但3000ms freshness 到期不禁用按钮，后台刷新期间继续使用最近一次成功 snapshot。普通非批量点击路径收敛为 cache-only final builder、一次携带冻结 gasPrice 的 `eth_estimateGas`、120% gas buffer 和钱包 `eth_sendTransaction`，删除点击时余额/allowance/`eth_gasPrice`/capability 读取、独立 static simulation 与 Gas 资金余额门禁；raw allowance 按 chain/account/token/spender 首次读取并缓存，修改金额不再清空 readiness 或上链复读，approve 确认后主动复查、swap 确认后后台复查，EIP-5792 批量继续由钱包管理 gas。
-- 修复历史币对切换后的本地估算恢复：继续严格清空旧 preview/executable/final 状态并保留主动输入，新币对 Route/QuoteRate 缓存改为与 selection 链上读取并行；selection、金额报价统一使用有效滑点作为缓存上下文，完整命中后自动按持久化 baseline 生成 display-only estimate，后台 `quoteRoute*` 返回后再覆盖为正式报价。
+- 修复历史币对切换后的本地估算恢复：继续严格清空旧 preview/executable/final 状态并保留主动输入，新币对 display Rate 缓存改为与 selection 链上读取并行；自动滑点从第三方候补切换到 Handler 实测造成 slippage 变化时，display-only Rate 可复用同币对、方向、fee/config/QuoteEngine 的最近 baseline，Route 执行与正式报价仍严格隔离，后台 `quoteRoute*` 返回后覆盖本地估算。
 
 ## 已废弃或被替代的方向
 

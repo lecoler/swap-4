@@ -47,7 +47,7 @@ import {
   buildRouteFiBestRefreshAmountKey,
   buildQuoteRateFromRouteFiRouteEntry,
   buildRouteFiRouteCacheContext,
-  getRouteFiRouteCacheEntry,
+  getRouteFiDisplayRateCacheEntry,
   requestRouteFiBestRefresh,
 } from '../quote/routefi-route-cache';
 import { buildPreviewRequest } from '../quote/quote-mapping';
@@ -151,7 +151,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
     const seedCacheContext = seedContext ? buildRouteFiRouteCacheContext(seedContext) : undefined;
     // IndexedDB/内存 Route 恢复与 selection 链上读取并行，避免历史币对缓存再串行等待一轮 RPC。
     const persistedRoutePromise = seedCacheContext
-      ? getRouteFiRouteCacheEntry(seedCacheContext).catch(() => undefined)
+      ? getRouteFiDisplayRateCacheEntry(seedCacheContext).catch(() => undefined)
       : Promise.resolve(undefined);
     const selectionPromise = runSelectionOrchestrator({
       chainId: input.chainId,
