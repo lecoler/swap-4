@@ -21,6 +21,8 @@ import { tokenKey } from '../../../domains/tokens/token-selector-model';
 import { buildRouteFiAmountRefreshPlan } from '../modes/routefi/routefi-amount-refresh';
 import type { QuoteRate } from '../quote/quote-estimate';
 import { buildQuoteRate } from '../quote/quote-estimate';
+import { buildQuoteRateCacheKey, setCachedQuoteRate } from '../quote/quote-rate-cache';
+import { isTransientQuoteError } from '../quote/quote-error-policy';
 import { setCachedPreview } from '../quote/quote-cache';
 import { previewInput, previewOutput } from './swap-display-helpers';
 import { buildSwapAsyncContext, isAbortError, sameSwapAsyncContext, sameSwapTokenAccountContext } from './swap-async-context';
@@ -183,7 +185,10 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
       input.setEstimatedQuoteActive(false);
       if (result.previewRequest) {
         const nextRate = buildQuoteRate(result.previewRequest, result.preview, 'confirmed');
-        if (nextRate) input.setQuoteRate(nextRate);
+        if (nextRate) {
+          setCachedQuoteRate(buildQuoteRateCacheKey(result.previewRequest, result.sourceId), nextRate);
+          input.setQuoteRate(nextRate);
+        }
       }
       const previewQuoteSide = result.previewRequest?.quoteSide ?? result.preview.quoteSide;
       if (previewQuoteSide === 'EXACT_INPUT') input.setReceiveAmount(previewOutput(result.preview, input.tokenIn, input.tokenOut));
@@ -210,6 +215,15 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
         );
       }
       const message = friendlyError(quoteError);
+      if (input.estimatedQuoteActive && isTransientQuoteError(quoteError)) {
+        // 运输层抖动时保留本地估算和 current key，让独立刷新任务继续重试；估算仍不具备 executable key。
+        input.setStatus('previewLoading');
+        input.setQuoteBlockingMessage('');
+        input.setError(message);
+        input.setExecutablePreviewKey('');
+        input.setFinalQuote(undefined);
+        return;
+      }
       input.setStatus('quoteUnavailable');
       input.setQuoteBlockingMessage(message);
       input.setError('');

@@ -97,13 +97,12 @@ describe('quote display state', () => {
     ).toBe(routeFiQuote);
   });
 
-  it('uses seed quote details only before the user enters an amount', () => {
+  it('does not expose quote details before the user enters an amount', () => {
     expect(
       selectDisplayQuoteResult({
         hasActiveAmount: false,
-        seedQuoteResult: internalQuote,
         lastInternalQuoteResult: routeFiQuote,
       }),
-    ).toBe(internalQuote);
+    ).toBeUndefined();
   });
 });

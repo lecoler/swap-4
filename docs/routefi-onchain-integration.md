@@ -41,7 +41,7 @@
 
 前端配置里不要放 Registry、Adapter、QuoteModule、owner、keeper 或私钥。生产 RPC 只写入 `src/ecosystems/evm/config/rpc-nodes.json`，内部开发节点只写入 gitignored 的 `rpc-nodes.internal.local.json`，统一通过 `pnpm rpc:add` / `rpc:verify` 管理；钱包交易仍走用户钱包 provider。
 
-金额刷新时，`routefi.quote` 与 `handler.price` 不得放进同一个 Multicall3 或 JSON-RPC Batch。Handler 的 RouteFi 现价读取会内部再次调用 QuoteEngine，两项共享等待边界时，慢调用会拖住另一项的 UI 更新。当前前端为两者注册独立调度任务，分别 direct `eth_call` 目标合约，并逐调用设置 viem `batch: false`，避免公共客户端在底层重新生成 single-item `aggregate3`；有有效金额时两者都保持 1500ms 周期、各自启用 in-flight 防重入，谁先返回谁先更新。金额变化只在 200ms debounce 后触发 quote，不重启或额外触发现价；无有效金额时不启动这两类请求。Handler 价格失败只影响 USD 展示，不得阻断正式 RouteFi quote；多 item 普通读取仍使用 Multicall3，钱包 provider、allowance、余额和提交预检不进入 quote/price 调度。
+金额刷新时，`routefi.quote` 与 `handler.price` 不得放进同一个 Multicall3 或 JSON-RPC Batch。Handler 的 RouteFi 现价读取会内部再次调用 QuoteEngine，两项共享等待边界时，慢调用会拖住另一项的 UI 更新。当前前端为两者注册独立调度任务，分别 direct `eth_call` 目标合约，并逐调用设置 viem `batch: false`，避免公共客户端在底层重新生成 single-item `aggregate3`；有有效金额时两者都保持 1500ms 周期、各自启用 in-flight 防重入，谁先返回谁先更新。没有可用 Rate 的冷币对在一次输入 burst 的首个有效金额上立即触发 leading quote，burst 后续编辑与已有 Rate 的热输入保持 200ms trailing debounce；金额变化不重启或额外触发现价。无有效金额时不启动周期 quote/price。Handler 价格失败只影响 USD 展示，不得阻断正式 RouteFi quote；多 item 普通读取仍使用 Multicall3，钱包 provider、allowance、余额和提交预检不进入 quote/price 调度。
 
 Handler 对 FourMeme、OpenFour、Flap 的协议原始 `lastPrice` / `price` 统一按 quote asset X18 解释，再换算为 USD X18。quote asset 为原生 BNB 或 WBNB 时使用 BNB/USD Chainlink；其他 quote asset 通过 RouteFi 获取 USD 参考价。任何 quote asset 读取或 USD 换算失败都返回 0，不得回退成原始值。
 
@@ -150,6 +150,8 @@ Handler 测税固定使用买入 `feeMode=0`、卖出 `feeMode=1`，并按买入
 - V2/V3 adapter、连续性、fee、pool 或 route hash 校验失败，以及 Custom Router、Native Bridge、未知协议和不支持的 route shape，仍返回 `unavailable/failed`，不得借 independent-route 掩盖实现错误。
 
 selection 先独立取得并消费 seed quote，使主卡报价不等待测税。BNB/base -> 非常用代币且 seed route 兼容时，Infinity/V4 直接复用其 route context 做协议分类；V2/V3 若样本金额不等于 `0.001 BNB`，只复用 Route，并用 `quoteRouteExactInput` 按固定样本重新计算 expected amount，绝不复用旧 `amountOut`。非常用代币 -> BNB/base 的纯 V2/V3 seed route 则直接复用为 sell route，严格反转并链上 `hashRoute` 后按固定样本 `quoteRouteExactInput` 补齐 buy quote，减少一次 `quoteBest` 与一次反向 sell quote。不兼容时才执行专用 tax buy quote。依赖型调用不合并为一个 Aggregate3。
+
+Seed 首次进入页面仍在首屏至少 800ms 且 browser idle 后执行；用户主动选币、切换方向、榜单购买、交易设置变化或 Rate 未就绪时点按金额框会取消待执行 idle 并立即调度。同 quote key 的进行中 Seed 共享 Promise。Seed 成功后始终写入 30 秒 display-only QuoteRate 与 2.5 秒 Preview 缓存，即使用户已开始输入也只禁止它覆盖当前页面金额，不丢弃已取得的比例和路线。QuoteRate 使用 64 项内存 LRU，并以 chain、币对方向、source、feeMode、slippage 和 fee config 隔离；Exact Input Seed 可用于 Exact Output 的本地反推，但任何本地推算都不生成 executable key。
 
 单 token 测税 evidence 使用内存有界 LRU，每链最多 64 条，缓存键包含 chain、target token、effective account、paired/independent 模式、buy/sell route hash 或 independent route context、Handler/QuoteEngine 配置、schema、固定样本、transfer probe 和 flags。paired 成功结果 fresh 60 秒、hard expiry 5 分钟；independent 为 30 秒/2 分钟；失败和 unavailable 负缓存 15 秒。stale 值只保留展示并触发同 key 单次后台刷新，不参与自动滑点；页面不使用 localStorage 保存测税结果。
 

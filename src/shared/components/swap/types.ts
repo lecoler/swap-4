@@ -33,6 +33,7 @@ export interface TokenAmountFieldViewProps {
   loading?: boolean;
   refreshing?: boolean;
   onAmount: (value: string) => void;
+  onAmountIntent?: () => void;
   onToken: () => void;
   onTokenIntent?: () => void;
   onOpenRisk?: () => void;

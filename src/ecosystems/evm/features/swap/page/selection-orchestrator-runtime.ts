@@ -23,9 +23,12 @@ import type {
   HandlerTaxReverseRouteHashEntry,
 } from '../../../domains/handler/handler-types';
 import type { InternalPoolKind, InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
-import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import { buildRouteFiQuoteResultFromRaw } from '../../../domains/quotes/routefi-onchain-quote-source';
-import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
+import {
+  executeAggregateReadPlan,
+  type AggregateReadPlan,
+  type AggregateReadResult,
+} from '../../../domains/rpc/aggregate-read-plan';
 import type { RouteFiOnchainQuoteResult } from '../../../domains/routefi/onchain/types';
 import { getRouteFiOnchainConfig } from '../../../domains/routefi/onchain/config';
 import type { Address, Token } from '../../../domains/routefi/types';
@@ -40,6 +43,7 @@ import {
 import { runSelectionOrchestrator, type SwapMode } from '../orchestration/swap-mode-orchestrator';
 import { buildQuoteCacheKey, setCachedPreview } from '../quote/quote-cache';
 import { buildQuoteRate, type QuoteRate } from '../quote/quote-estimate';
+import { buildQuoteRateCacheKey, getCachedQuoteRate, setCachedQuoteRate } from '../quote/quote-rate-cache';
 import { buildPreviewRequest } from '../quote/quote-mapping';
 import type { InternalModeInitState } from './swap-page-types';
 
@@ -64,7 +68,6 @@ export interface SelectionOrchestratorRuntimeInput {
   setPayBalance: Dispatch<StateUpdater<string | undefined>>;
   setQuoteRate: Dispatch<StateUpdater<QuoteRate | undefined>>;
   setReceiveBalance: Dispatch<StateUpdater<string | undefined>>;
-  setSeedQuoteResult: Dispatch<StateUpdater<QuoteResult | undefined>>;
   setSelectionPoolKindReadyKey: Dispatch<StateUpdater<string>>;
   setSelectionPoolKinds: Dispatch<StateUpdater<Record<string, HandlerPoolKind>>>;
   setSelectionTaxRoutesByToken: Dispatch<StateUpdater<Record<string, HandlerPreparedTaxRoutes>>>;
@@ -77,6 +80,32 @@ function isAbortError(error: unknown): boolean {
 
 function isInternalSwapMode(mode: SwapMode): mode is InternalPoolKind {
   return mode === 'fourmeme' || mode === 'flap' || mode === 'openfour';
+}
+
+const routeFiSeedQuoteInFlight = new Map<string, Promise<AggregateReadResult>>();
+
+export function clearRouteFiSeedQuoteInFlight(): void {
+  routeFiSeedQuoteInFlight.clear();
+}
+
+function executeRouteFiSeedQuote(input: {
+  chainId: number;
+  quoteKey: string;
+  plan: AggregateReadPlan;
+}): Promise<AggregateReadResult> {
+  const existing = routeFiSeedQuoteInFlight.get(input.quoteKey);
+  if (existing) return existing;
+  const request = executeAggregateReadPlan({
+    chainId: input.chainId,
+    source: 'routefi:init',
+    plan: input.plan,
+  });
+  routeFiSeedQuoteInFlight.set(input.quoteKey, request);
+  const cleanup = () => {
+    if (routeFiSeedQuoteInFlight.get(input.quoteKey) === request) routeFiSeedQuoteInFlight.delete(input.quoteKey);
+  };
+  void request.then(cleanup, cleanup);
+  return request;
 }
 
 function fallbackToRouteFi(input: SelectionOrchestratorRuntimeInput): void {
@@ -144,6 +173,9 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
       feeConfigVersion,
     });
     const quoteKey = buildQuoteCacheKey(request);
+    const rateCacheKey = buildQuoteRateCacheKey(request, 'routefi');
+    const cachedRate = getCachedQuoteRate(rateCacheKey);
+    if (!input.activeAmountRef.current && cachedRate) input.setQuoteRate(cachedRate);
     const initPlan = buildRouteFiModeInitPlan({
       chainId: input.chainId,
       tokenIn,
@@ -154,15 +186,11 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
       feeConfigVersion,
       account: input.owner,
     });
-    const init = await executeAggregateReadPlan({
-      chainId: input.chainId,
-      source: 'routefi:init',
-      plan: initPlan,
-    });
+    const init = await executeRouteFiSeedQuote({ chainId: input.chainId, quoteKey, plan: initPlan });
     if (input.isCancelled()) return;
 
     const rawSeed = init.values['routefi.seedQuote'] as RouteFiOnchainQuoteResult | undefined;
-    if (!input.activeAmountRef.current && rawSeed?.ok) {
+    if (rawSeed?.ok) {
       const seedContext = buildRouteFiSeedContext({
         chainId: input.chainId,
         tokenIn,
@@ -183,9 +211,11 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
       const seedPreview = seedResult.preview;
       if (seedPreview) {
         const nextRate = buildQuoteRate(request, seedPreview, 'seed');
-        if (nextRate) input.setQuoteRate(nextRate);
+        if (nextRate) {
+          setCachedQuoteRate(rateCacheKey, nextRate);
+          if (!input.activeAmountRef.current) input.setQuoteRate(nextRate);
+        }
         setCachedPreview(quoteKey, seedPreview);
-        input.setSeedQuoteResult(undefined);
       }
     }
 

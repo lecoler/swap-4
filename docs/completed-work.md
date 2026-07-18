@@ -56,6 +56,7 @@
 - 完成 EVM 代币列表余额预取：钱包连接后在 secondary delayed idle 之后以额外低优先级 idle 动态加载独立 runtime，选币交互可立即触发；按交易对/common/导入/榜单/其余列表优先级和 40 个 ERC-20 批次串行读取。缓存 fresh 调整为 60 秒并增加 5 分钟 stale 展示、in-flight 去重、失败 unknown 状态和账户/链隔离；选币弹层改为订阅内存快照，成交 receipt 成功及流动性操作后的相关余额均强制绕过缓存刷新；Solana 既有预取与强制刷新通过回归验证。
 - 完成三跳兑换路径紧凑显示：保留四个 token、三段箭头 DEX 图标、协议提示、未知地址解析和高级详情入口；桌面箭头缩短到 40px、移动端缩短到 32px 并压缩间距，路径强制单行，空间不足时仅路径轨道可横向滚动且详情按钮固定。已使用当前 FIST 三跳真实页面完成桌面与 390px/360px 移动视口验收。
 - 修复共享 Tooltip 在设置弹层内被 dialog backdrop 遮挡的问题；Tooltip 继续通过 body portal 避免被弹层滚动容器裁剪，并提升到 dialog 层级之上。
+- 完成 RouteFi 无感询价第一期：首次 Seed 保持首屏 idle，选币/方向/榜单/设置/金额意图立即提升；同 key Seed in-flight 去重，迟到 Seed 只写缓存不覆盖输入；新增 30 秒、64 项 display-only Rate LRU，冷输入 burst 首次立即询价、热输入保持 200ms trailing debounce，并在运输层短暂失败时保留不可执行的本地估算等待独立刷新重试。
 
 ## 已废弃或被替代的方向
 

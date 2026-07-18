@@ -39,6 +39,7 @@ import type { EditedSide } from '../core/quote-mode';
 import { inferRouteFiQuoteFeeMode, quoteSideFromEditedSide } from '../core/quote-mode';
 import { buildQuoteCacheKey, setCachedPreview } from '../quote/quote-cache';
 import { buildQuoteRate, type QuoteRate } from '../quote/quote-estimate';
+import { buildQuoteRateCacheKey, setCachedQuoteRate } from '../quote/quote-rate-cache';
 import { buildPreviewRequest } from '../quote/quote-mapping';
 import { buildSwapAsyncContext, sameSwapAsyncContext } from './swap-async-context';
 import { nativeWrapRouteFallback, nativeWrapTxTitle } from './swap-native-wrap-helpers';
@@ -229,7 +230,10 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
     input.setCurrentQuoteKey(quoteKey);
     input.setEstimatedQuoteActive(false);
     const nextRate = buildQuoteRate(request, nextPreview, 'confirmed');
-    if (nextRate) input.setQuoteRate(nextRate);
+    if (nextRate) {
+      setCachedQuoteRate(buildQuoteRateCacheKey(request, quoteResult.sourceId), nextRate);
+      input.setQuoteRate(nextRate);
+    }
     if (request.quoteSide === 'EXACT_INPUT') input.setReceiveAmount(previewOutput(nextPreview, input.tokenIn, input.tokenOut));
     else input.setPayAmount(previewInput(nextPreview, input.tokenIn, input.tokenOut));
     input.setStatus(resolveQuoteReadyStatus(quoteResult));

@@ -20,7 +20,6 @@ export interface QuoteDisplayInput {
 export interface SelectDisplayQuoteResultOptions {
   hasActiveAmount: boolean;
   quoteResult?: QuoteResult;
-  seedQuoteResult?: QuoteResult;
   lastInternalQuoteResult?: QuoteResult;
 }
 
@@ -63,7 +62,7 @@ export function deriveQuoteDisplayState(input: QuoteDisplayInput): QuoteDisplayS
 // 内盘重新询价时会先进入本地估算，再等后台真实报价。
 // 这段时间保留上一份内盘明细，避免进度条和募集信息闪烁消失。
 export function selectDisplayQuoteResult(options: SelectDisplayQuoteResultOptions): QuoteResult | undefined {
-  if (!options.hasActiveAmount) return options.seedQuoteResult;
+  if (!options.hasActiveAmount) return undefined;
   if (options.quoteResult) return options.quoteResult;
   return options.lastInternalQuoteResult?.internalDetails ? options.lastInternalQuoteResult : undefined;
 }

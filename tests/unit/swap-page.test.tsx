@@ -9,6 +9,7 @@ import {
   toBytes,
 } from 'viem';
 import { clearQuoteCache } from '../../src/ecosystems/evm/features/swap/quote/quote-cache';
+import { clearQuoteRateCache } from '../../src/ecosystems/evm/features/swap/quote/quote-rate-cache';
 import { storeTokenSelection } from '../../src/ecosystems/evm/features/swap/core/token-selection';
 import { initialTokenList } from '../../src/ecosystems/evm/features/swap/page/swap-selection-helpers';
 import { saveCustomToken } from '../../src/ecosystems/evm/domains/tokens/custom-tokens';
@@ -31,6 +32,7 @@ import type { QuoteParams, RouteFiOnchainQuoteResult } from '../../src/ecosystem
 import type { FinalQuote, PreviewQuote, Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import type { Eip1193Provider } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
+import { clearRouteFiSeedQuoteInFlight } from '../../src/ecosystems/evm/features/swap/page/selection-orchestrator-runtime';
 import { clearTxNotifications, getTxNotifications } from '../../src/ecosystems/evm/domains/tx/tx-notifications';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
@@ -704,6 +706,8 @@ describe('SwapPage quote timing', () => {
     clearTxNotifications();
     clearTokenBalanceCache();
     clearQuoteCache();
+    clearQuoteRateCache();
+    clearRouteFiSeedQuoteInFlight();
     vi.mocked(loadAtomicBatchSupport).mockClear();
     vi.mocked(loadAtomicBatchSupport).mockResolvedValue(false);
     routeFiSubmitMocks.refreshAtomicSupport.mockReset();
@@ -1480,12 +1484,8 @@ describe('SwapPage quote timing', () => {
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await advanceTimersAndFlush(0);
 
-    expect(handlerPricesMock).toHaveBeenCalledOnce();
-    expect(previewCalls()).toHaveLength(0);
-
-    await advanceTimersAndFlush(200);
-
     expect(previewCalls()).toHaveLength(1);
+    await advanceTimersAndFlush(1);
     expect(handlerPricesMock).toHaveBeenCalledOnce();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
@@ -1510,11 +1510,9 @@ describe('SwapPage quote timing', () => {
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await advanceTimersAndFlush(0);
-    expect(handlerPricesMock).toHaveBeenCalledOnce();
-
-    await advanceTimersAndFlush(200);
-
     expect(previewCalls()).toHaveLength(1);
+    await advanceTimersAndFlush(1);
+    expect(handlerPricesMock).toHaveBeenCalledOnce();
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('300');
 
     await act(async () => {

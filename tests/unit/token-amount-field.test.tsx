@@ -66,4 +66,23 @@ describe('TokenAmountField', () => {
     expect(getByText('Full balance action')).toBeTruthy();
     expect(onAmount).not.toHaveBeenCalled();
   });
+
+  it('reports amount pointer intent for quote warmup', () => {
+    const onAmountIntent = vi.fn();
+    const { getByRole } = render(
+      <TokenAmountField
+        label="Pay"
+        name="pay"
+        amount=""
+        balance="1"
+        onAmount={vi.fn()}
+        onAmountIntent={onAmountIntent}
+        onToken={vi.fn()}
+      />,
+    );
+
+    fireEvent.pointerDown(getByRole('textbox', { name: 'Pay' }));
+
+    expect(onAmountIntent).toHaveBeenCalledOnce();
+  });
 });

@@ -1,11 +1,12 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import type { SelectionOrchestratorRuntimeInput } from './selection-orchestrator-runtime';
-import { scheduleSelectionOrchestratorIdle } from './selection-idle';
+import { scheduleSelectionOrchestrator } from './selection-idle';
 
 interface SelectionOrchestratorEffectInput extends Omit<SelectionOrchestratorRuntimeInput, 'isCancelled' | 'tokenIn' | 'tokenOut'> {
   tokenIn?: SelectionOrchestratorRuntimeInput['tokenIn'];
   tokenOut?: SelectionOrchestratorRuntimeInput['tokenOut'];
   tokenSelectionReady: boolean;
+  interactiveRevision: number;
 }
 
 let selectionRuntimePromise: Promise<typeof import('./selection-orchestrator-runtime')> | undefined;
@@ -19,6 +20,8 @@ function loadSelectionOrchestratorRuntime() {
 }
 
 export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffectInput): void {
+  const previousInteractiveRevisionRef = useRef(input.interactiveRevision);
+
   useEffect(() => {
     if (!input.tokenSelectionReady || !input.tokenIn || !input.tokenOut) return undefined;
     const { tokenIn, tokenOut } = input;
@@ -27,7 +30,9 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     input.setSelectionPoolKindReadyKey('');
     input.setSelectionTaxRoutesByToken({});
     input.setSelectionTaxRoutesReadyKey('');
-    const cancelWarmup = scheduleSelectionOrchestratorIdle(async () => {
+    const interactive = previousInteractiveRevisionRef.current !== input.interactiveRevision;
+    previousInteractiveRevisionRef.current = input.interactiveRevision;
+    const cancelWarmup = scheduleSelectionOrchestrator(async () => {
       if (document.visibilityState === 'hidden') return;
       try {
         const runtime = await loadSelectionOrchestratorRuntime();
@@ -47,7 +52,7 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
         input.setSelectionPoolKinds({});
         input.setSelectionPoolKindReadyKey(input.selectionPoolTypeKey);
       }
-    });
+    }, interactive);
 
     return () => {
       cancelled = true;
@@ -60,6 +65,7 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     input.tokenIn,
     input.tokenOut,
     input.owner,
+    input.interactiveRevision,
     input.tokenSelectionReady,
     input.selectionPoolTypeKey,
     input.selectionTaxRoutesKey,

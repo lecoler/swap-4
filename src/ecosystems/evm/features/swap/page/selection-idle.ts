@@ -15,3 +15,9 @@ export function scheduleSelectionOrchestratorIdle(callback: () => void): () => v
     'selection-orchestrator',
   );
 }
+
+export function scheduleSelectionOrchestrator(callback: () => void, interactive: boolean): () => void {
+  if (!interactive) return scheduleSelectionOrchestratorIdle(callback);
+  const handle = window.setTimeout(callback, 0);
+  return () => window.clearTimeout(handle);
+}

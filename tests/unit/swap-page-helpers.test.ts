@@ -4,7 +4,10 @@ import {
   isPricePoolKindsReadyForSwap,
 } from '../../src/ecosystems/evm/features/swap/page/swap-tax-token-helpers';
 import { sameTokenAddress } from '../../src/ecosystems/evm/features/swap/page/swap-address-helpers';
-import { scheduleSelectionOrchestratorIdle } from '../../src/ecosystems/evm/features/swap/page/selection-idle';
+import {
+  scheduleSelectionOrchestrator,
+  scheduleSelectionOrchestratorIdle,
+} from '../../src/ecosystems/evm/features/swap/page/selection-idle';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
 const tokenA: Token = {
@@ -77,5 +80,17 @@ describe('swap page helpers', () => {
     cancel();
     Object.defineProperty(window, 'requestIdleCallback', { configurable: true, value: restoreIdle });
     Object.defineProperty(window, 'cancelIdleCallback', { configurable: true, value: restoreCancel });
+  });
+
+  it('runs an interactive selection orchestrator without the first-screen delay', async () => {
+    vi.useFakeTimers();
+    const callback = vi.fn();
+
+    const cancel = scheduleSelectionOrchestrator(callback, true);
+    expect(callback).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(callback).toHaveBeenCalledOnce();
+
+    cancel();
   });
 });

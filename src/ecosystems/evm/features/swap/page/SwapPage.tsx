@@ -18,6 +18,7 @@ import {
   isQuoteRateUsable,
   type QuoteRate,
 } from '../quote/quote-estimate';
+import { resolveQuoteRequestDelay, type QuoteInputBurstState } from '../quote/quote-request-policy';
 import { buildPreviewRequest } from '../quote/quote-mapping';
 import {
   quoteSideFromEditedSide,
@@ -62,7 +63,6 @@ import {
 } from '../../../../../shared/scheduler/global-refresh-scheduler';
 import { getCachedPrices } from '../../../domains/market/price-cache';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
-import { QUOTE_DEBOUNCE_MS } from './swap-page-constants';
 import { buildSwapAsyncContext } from './swap-async-context';
 import { sameTokenAddress } from './swap-address-helpers';
 import { buildInternalModeInitKey } from './swap-internal-mode-helpers';
@@ -167,12 +167,13 @@ export function SwapPage(props: SwapPageProps) {
   const [status, setStatus] = useState<SwapStatus>('idle');
   const [preview, setPreview] = useState<PreviewQuote>();
   const [quoteResult, setQuoteResult] = useState<QuoteResult>();
-  const [seedQuoteResult, setSeedQuoteResult] = useState<QuoteResult>();
   const [lastInternalQuoteResult, setLastInternalQuoteResult] = useState<QuoteResult>();
   const [previewKey, setPreviewKey] = useState('');
   const [executablePreviewKey, setExecutablePreviewKey] = useState('');
   const [currentQuoteKey, setCurrentQuoteKey] = useState('');
   const [quoteRate, setQuoteRate] = useState<QuoteRate>();
+  const quoteRateRef = useRef(quoteRate);
+  quoteRateRef.current = quoteRate;
   const [estimatedQuoteActive, setEstimatedQuoteActive] = useState(false);
   const [quotePollingActive, setQuotePollingActive] = useState(false);
   const [finalQuote, setFinalQuote] = useState<FinalQuote>();
@@ -227,8 +228,10 @@ export function SwapPage(props: SwapPageProps) {
   const [balanceRefreshKey, setBalanceRefreshKey] = useState(0);
   const [selectorSide, setSelectorSide] = useState<EditedSide | null>(null);
   const tokenSelectionTouchedRef = useRef(false);
+  const [selectionIntentRevision, setSelectionIntentRevision] = useState(0);
   const swapRefreshHandleRef = useRef<RefreshTaskHandle | null>(null);
   const pendingSwapRefreshRunKeyRef = useRef('');
+  const quoteInputBurstRef = useRef<QuoteInputBurstState>();
   const balanceDirtyKeyRef = useRef('');
   const readinessPrecheckKeyRef = useRef('');
   const handlerTaxRunKeyRef = useRef('');
@@ -468,7 +471,6 @@ export function SwapPage(props: SwapPageProps) {
   const displayQuoteResult = selectDisplayQuoteResult({
     hasActiveAmount,
     quoteResult,
-    seedQuoteResult,
     lastInternalQuoteResult,
   });
   const { triggerPostTxRefresh } = usePostTxRefresh({
@@ -506,7 +508,7 @@ export function SwapPage(props: SwapPageProps) {
     triggerPostTxRefresh,
   });
   const displayPreview = hasActiveAmount ? preview : undefined;
-  const showSwapDetails = hasActiveAmount || Boolean(seedQuoteResult?.internalDetails);
+  const showSwapDetails = hasActiveAmount;
   const QuoteDetails = useLazyComponent(showSwapDetails, loadQuoteDetails);
   const routeDetailsRoute = getRouteFiRouteFromQuoteResult(displayQuoteResult);
   const nativeWrapPair =
@@ -643,16 +645,28 @@ export function SwapPage(props: SwapPageProps) {
     storeAutoSlippageEnabled(false);
     setManualSlippageBps(nextBps);
     storeSlippageBps(nextBps);
+    requestInteractiveSelectionWarmup();
   }
 
   function updateAutoSlippageEnabled(enabled: boolean): void {
     clearQuoteBlockingMessage();
     setAutoSlippageEnabled(enabled);
     storeAutoSlippageEnabled(enabled);
+    requestInteractiveSelectionWarmup();
   }
 
   function clearQuoteBlockingMessage(): void {
     setQuoteBlockingMessage('');
+  }
+
+  function requestInteractiveSelectionWarmup(): void {
+    setSelectionIntentRevision((revision) => revision + 1);
+  }
+
+  function requestAmountWarmup(): void {
+    if (!tokenIn || !tokenOut) return;
+    if (isQuoteRateUsable(quoteRate, { chainId, tokenIn: tokenIn.address, tokenOut: tokenOut.address })) return;
+    requestInteractiveSelectionWarmup();
   }
 
   useEffect(() => {
@@ -759,10 +773,6 @@ export function SwapPage(props: SwapPageProps) {
   }, [chainId, tokenIn, tokenOut, tokenSelectionReady]);
 
   useEffect(() => {
-    setSeedQuoteResult(undefined);
-  }, [chainId, tokenIn?.address, tokenOut?.address, activeAmount, effectiveSlippageBps]);
-
-  useEffect(() => {
     setLastInternalQuoteResult(undefined);
   }, [chainId, tokenIn?.address, tokenOut?.address]);
 
@@ -772,6 +782,7 @@ export function SwapPage(props: SwapPageProps) {
     tokenOut,
     owner: wallet?.account,
     tokenSelectionReady,
+    interactiveRevision: selectionIntentRevision,
     selectionPoolTypeKey,
     selectionTaxRoutesKey,
     selectionTaxReverseRouteCacheRef,
@@ -791,7 +802,6 @@ export function SwapPage(props: SwapPageProps) {
     setPayBalance,
     setReceiveBalance,
     setQuoteRate,
-    setSeedQuoteResult,
   });
 
   useInternalModeInitEffect({
@@ -837,6 +847,7 @@ export function SwapPage(props: SwapPageProps) {
       return;
     }
     if (!activeAmount || Number(activeAmount) <= 0) {
+      quoteInputBurstRef.current = undefined;
       setStatus('idle');
       setPreview(undefined);
       setQuoteResult(undefined);
@@ -902,6 +913,18 @@ export function SwapPage(props: SwapPageProps) {
       if (quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(cachedPreview, tokenIn, tokenOut));
       else setPayAmount(previewInput(cachedPreview, tokenIn, tokenOut));
     }
+    const pairKey = `${chainId}:${tokenIn.address.toLowerCase()}:${tokenOut.address.toLowerCase()}`;
+    const delayDecision = resolveQuoteRequestDelay({
+      hasUsableRate: isQuoteRateUsable(quoteRateRef.current, {
+        chainId,
+        tokenIn: tokenIn.address,
+        tokenOut: tokenOut.address,
+      }),
+      pairKey,
+      now: Date.now(),
+      previousBurst: quoteInputBurstRef.current,
+    });
+    quoteInputBurstRef.current = delayDecision.nextBurst;
     const timeout = window.setTimeout(() => {
       if (cancelled) return;
       const handle = swapRefreshHandleRef.current;
@@ -911,7 +934,7 @@ export function SwapPage(props: SwapPageProps) {
       }
       // 极端情况下 effect 注册顺序晚于 debounce，到任务注册后补跑同一个 quote key。
       pendingSwapRefreshRunKeyRef.current = quoteKey;
-    }, QUOTE_DEBOUNCE_MS);
+    }, delayDecision.delayMs);
 
     return () => {
       cancelled = true;
@@ -1010,6 +1033,7 @@ export function SwapPage(props: SwapPageProps) {
       return;
     }
     tokenSelectionTouchedRef.current = true;
+    requestInteractiveSelectionWarmup();
     resetQuoteAfterTokenChange();
     setTokenIn(pair.tokenIn);
     setTokenOut(pair.tokenOut);
@@ -1024,6 +1048,7 @@ export function SwapPage(props: SwapPageProps) {
   const selectToken = (token: Token) => {
     const side = selectorSide;
     tokenSelectionTouchedRef.current = true;
+    requestInteractiveSelectionWarmup();
     resetQuoteAfterTokenChange();
     if (side) {
       const nextPair = applySwapTokenPairSelection({
@@ -1070,6 +1095,7 @@ export function SwapPage(props: SwapPageProps) {
 
   const switchTokens = () => {
     tokenSelectionTouchedRef.current = true;
+    requestInteractiveSelectionWarmup();
     clearQuoteBlockingMessage();
     setTokenIn(tokenOut);
     setTokenOut(tokenIn);
@@ -1079,6 +1105,7 @@ export function SwapPage(props: SwapPageProps) {
 
   const quickAmount = (percent: number) => {
     if (!payBalance || Number(payBalance) <= 0) return;
+    requestAmountWarmup();
     const next = tokenIn ? percentDecimalAmount(payBalance, tokenIn.decimals, percent) : payBalance;
     setEditedSide('pay');
     clearQuoteBlockingMessage();
@@ -1204,6 +1231,7 @@ export function SwapPage(props: SwapPageProps) {
             setReceiveAmount(next);
             applyLocalEstimate('receive', next);
           }}
+          onAmountIntent={requestAmountWarmup}
           onSelectPayToken={() => setSelectorSide('pay')}
           onSelectReceiveToken={() => setSelectorSide('receive')}
           onTokenSelectorIntent={preloadTokenSelector}
