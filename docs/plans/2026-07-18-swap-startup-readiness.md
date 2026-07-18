@@ -204,7 +204,7 @@ deviationBps =
 
 - 使用浏览器原生 IndexedDB，不引入依赖。IndexedDB structured clone 可直接保存 BigInt、数组和嵌套 Route；项目启动已经具备 BigInt 能力门禁。IndexedDB 不可用、事务失败或数据损坏时回退纯内存缓存，不能影响询价正确性。
 - 整个 RouteFi Swap cache 在 IndexedDB 中只保存一个 record，禁止每条 Route 创建独立 storage key。建议数据库 `w.swapCache.v1`、object store `routefi`、record key `routes`。
-- 单一 record 结构至少包含 `schemaVersion`、`entries: Record<RouteContextKey, RouteCacheEntry>`、`lruOrder` 和 `savedAt`；运行时 hydrate 为同样的有界内存 LRU，第一版最多 64 条。
+- 单一 record 结构至少包含 `schemaVersion`、`entries: Record<RouteContextKey, RouteCacheEntry>`、`lruOrder` 和 `savedAt`；运行时 hydrate 为同样的有界内存 LRU。第一版全局最多 64 条、单链最多 32 条，新增 entry 前先淘汰该链及全局最久未访问项，避免单条链或长期切币无限增长。
 - 路径上下文键至少包含：
   - `chainId`；
   - 标准化后的 `tokenIn/tokenOut` 方向；
@@ -213,11 +213,16 @@ deviationBps =
   - `slippageBps`；
   - `feeConfigVersion` 与 QuoteEngine/config identity。
 - 每条 entry 至少包含 `route`、`routeHash`、quoteSide 隔离的 QuoteRate、质量 baseline、qualityBand、`updatedAt` 和来源请求 key；Route 与 Rate 不设置时间 TTL，按 LRU、schema/config 失配或显式 context 变化淘汰。
+- 增加 `lastAccessedAt` 作为存储保留清理依据：连续 30 天未命中的 entry 在 hydrate、checkpoint 或新增写入前删除。该 30 天仅是 IndexedDB 垃圾回收期限，不是 Route freshness，也不会对仍在使用的 Route 触发 `quoteBest*`；持续命中的 entry 可以长期保留。
 - account 不参与 Route 路径缓存键，但 executable snapshot 仍必须按 account 隔离；RouteFi 将来若增加 account-sensitive 参数，必须升级 cache schema 并把相应身份加入键。
 - 不对 V2/V3/V4/Infinity Route 做前端反转、重编码或池子数学推演；只保存并原样传回 QuoteEngine。这样既避免恢复已废弃的 V4 流动性管理，也避免前端错误解释 adapterData。
 - 不持久化 executable snapshot、`refreshing/degraded` 临时状态、in-flight Promise、AbortController 或 final calldata。页面刷新后恢复的 Route 必须先经过新的 `quoteBest*` 后台刷新或 `quoteRoute*` 真实报价，才能重新生成 executable snapshot。
 - IndexedDB hydration 与页面加载并行且不得进入首屏 Loading 门禁。hydrate 晚于网络结果时，持久化旧 entry 不得覆盖本次运行时已写入的新 path version；必须按 runtime context version/updatedAt 合并。
 - 避免每 1500ms `quoteRoute*` 都重写整个 IndexedDB record：Route/hash 变化、`quoteBest*` 成功和 LRU 结构变化立即落盘；仅 QuoteRate/baseline 数值变化先更新内存并标 dirty，最多每 30 秒 checkpoint 一次，并在页面转 hidden 时尽力提交。30 秒是写入节流，不是缓存 TTL。
+- 每次 hydrate 必须逐 entry 校验 schema、chain、地址、quoteSide、feeMode、config identity、Route 非空、routeHash、BigInt 正值与 Rate/baseline 币对一致性；无法验证、结构损坏、未知 schema 或旧 QuoteEngine/config identity 的数据直接删除，不带病进入内存。
+- `quoteRoute*` 返回固定路径 revert、空 Route、routeHash 不一致或明确不可用时，立即从内存与 IndexedDB 单一 record 删除该 context entry，再后台 `quoteBest*`；最后展示数字可以由页面状态暂存，但无效 Route/Rate 不得继续持久化。
+- schema 整体不兼容或单一 record 无法解析时直接清空并重建 `routes` record，不做尚未上线项目不需要的旧缓存迁移。清理、LRU 淘汰与正常写入必须在同一 IndexedDB readwrite transaction 内原子提交；事务失败只保留内存结果并允许后续 checkpoint 重试。
+- 清理优先级固定为：结构/配置无效 entry、30 天未访问 entry、单链超限 LRU、全局超限 LRU。每次清理后同步压缩 `lruOrder`，不得保留不存在 entry 的悬空 key。
 
 ### 请求协调与竞争处理
 
@@ -277,7 +282,7 @@ deviationBps =
 - Route 就绪后连续修改金额和 1500ms 活跃刷新只调用对应的 `quoteRoute*`，不会为每个金额重新执行 `quoteBest*`。
 - Exact Output 确实调用 `quoteRouteExactOutput`，不得复用 Exact Input 的 Route 或误调 `quoteRouteExactInput`。
 - Route/Rate 不因时间失效；原始执行价格每跨入新的 100 bps 质量档位后台重发现，同档位和 10 秒冷却内不重复请求，fixed-route 失败立即绕过冷却。
-- IndexedDB 中只有一个 RouteFi Swap cache record，能够原样恢复 BigInt/Route；损坏、schema 不兼容和不可用环境安全回退内存，旧 hydration 不覆盖新 runtime 结果。
+- IndexedDB 中只有一个 RouteFi Swap cache record，能够原样恢复 BigInt/Route；全局 64、单链 32 和 30 天未访问回收共同控制数量，损坏、schema/config 不兼容及 fixed-route 明确失效的数据及时清除，IndexedDB 不可用时安全回退内存，旧 hydration 不覆盖新 runtime 结果。
 - 1500ms quoteRoute 只更新内存，持久化写入按 Route 变化立即落盘、Rate 变化最多 30 秒 checkpoint，避免持续写放大。
 - V2、V3、V4/Infinity 等 Route 均以不透明数据原样复用；固定 Route 不可用时能够自动回退一次 `quoteBest*`，不出现无限互相重试。
 - 开发日志分别记录 `quote-best` 与 `quote-route` 的 duration、routeHash、触发原因和复用类型，可以比较 p50/p95；生产构建不输出调试日志。
@@ -397,7 +402,7 @@ RouteFi 点击提交流程仍可能进入 `refreshExecutablePreview()` 重新询
 - AppShell：模块与 quick probe 并行、成功后放行、超时放行、失败 fallback、切链重新选择、卸载后不写回。
 - RPC selector：1 样本 quick 模式与 4 样本完整模式互不破坏，HTTP/WSS 超时资源清理正确。
 - quote policy：冷输入 0ms、热输入 100ms、400ms burst 判定及旧 timer 取消。
-- Route cache：单一 IndexedDB record、BigInt/Route structured clone、schema 校验、64 条 LRU、无时间 TTL、Exact Input/Output 和方向隔离、内存降级、hydrate/网络竞态、checkpoint 写节流、V4/Infinity Route 不透明透传。
+- Route cache：单一 IndexedDB record、BigInt/Route structured clone、schema/entry 校验、全局 64/单链 32 LRU、30 天未访问存储回收、无 freshness TTL、fixed-route 失效立即删除、悬空 LRU key 压缩、Exact Input/Output 和方向隔离、内存降级、hydrate/网络竞态、checkpoint 写节流、V4/Infinity Route 不透明透传。
 - Route quality：BigInt 交叉相乘、100 bps 档位、10 秒 discovery 冷却、同档位防重、0.8% 展示偏移不参与、fixed-route 失败绕过冷却。
 - RouteFi 调用选择：首屏最终币对恢复和切币/换向后台 `quoteBest*`、后台 Promise 可被输入/提交接管、首次 `quoteBest*` 不重复跟随 `quoteRoute*`、Route 就绪后使用对应 `quoteRouteExactInput/quoteRouteExactOutput`、fixed-route 失败单次回退、新旧 path version 竞态隔离。
 - quote coordinator：discovery/fixed-route 两类同 key Promise 复用、不同 Route hash/账户/配置隔离、调用者取消不误伤提交接管、完成后清理。
