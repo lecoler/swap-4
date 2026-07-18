@@ -12,6 +12,8 @@ const waitForSubmittedTxReceiptMock = vi.hoisted(() => vi.fn());
 const prepareRouteFiTransactionMock = vi.hoisted(() => vi.fn());
 const submitRouteFiAtomicBatchMock = vi.hoisted(() => vi.fn());
 const waitForRouteFiAtomicBatchStatusMock = vi.hoisted(() => vi.fn());
+const refreshAllowanceReadyMock = vi.hoisted(() => vi.fn(async () => 0n));
+const refreshApprovedAllowanceFromTxMock = vi.hoisted(() => vi.fn(async () => true));
 
 vi.mock('../../src/ecosystems/evm/domains/quotes/quote-polling', () => ({
   requestQuoteFromRegistry: requestQuoteFromRegistryMock,
@@ -38,6 +40,14 @@ vi.mock('../../src/ecosystems/evm/domains/routefi/onchain/batch-submit', () => (
   submitRouteFiAtomicBatch: submitRouteFiAtomicBatchMock,
   waitForRouteFiAtomicBatchStatus: waitForRouteFiAtomicBatchStatusMock,
 }));
+vi.mock('../../src/ecosystems/evm/domains/wallet/allowance-readiness', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/ecosystems/evm/domains/wallet/allowance-readiness')>();
+  return {
+    ...actual,
+    refreshAllowanceReady: refreshAllowanceReadyMock,
+    refreshApprovedAllowanceFromTx: refreshApprovedAllowanceFromTxMock,
+  };
+});
 
 const bnb: Token = {
   chainId: 56,
@@ -182,6 +192,42 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(submitSwapTxMock).toHaveBeenCalledWith(wallet, { ...finalQuote, swapTx: preparedSwapTx });
   });
 
+  it('refreshes the submitted token allowance in the background after the swap receipt succeeds', async () => {
+    const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
+    const quote = routeFiQuote('quote-key', preview);
+    const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
+    const submittedHash = `0x${'4'.repeat(64)}` as const;
+    const triggerPostTxRefresh = vi.fn((_wallet, _hash, _notificationId, onReceiptStatus) => {
+      onReceiptStatus?.('success');
+    });
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
+    prepareRouteFiTransactionMock.mockResolvedValueOnce({ ...swapTx, gas: '240000' });
+    submitSwapTxMock.mockResolvedValueOnce(submittedHash);
+
+    await runSwapSubmit(buildInput({
+      quoteResult: quote,
+      preview,
+      tokenIn: usdt,
+      tokenOut: bnb,
+      triggerPostTxRefresh,
+      latestSwapAsyncContextRef: {
+        current: {
+          quoteKey: 'quote-key',
+          tokenInAddress: usdt.address,
+          tokenOutAddress: bnb.address,
+          account: wallet.account,
+        },
+      },
+    }));
+
+    expect(refreshAllowanceReadyMock).toHaveBeenCalledWith({
+      chainId: 56,
+      owner: wallet.account,
+      token: usdt.address,
+      spender: swapTx.to,
+    });
+  });
+
   it('does not send and refreshes readiness when estimateGas reveals stale execution state', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
     const quote = routeFiQuote('quote-key', preview);
@@ -239,6 +285,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(requestQuoteFromRegistryMock).not.toHaveBeenCalled();
     expect(submitSwapTxMock).not.toHaveBeenCalled();
     expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
+    expect(refreshApprovedAllowanceFromTxMock).toHaveBeenCalledOnce();
   });
 
   it('submits a supported atomic batch without estimating gas or refreshing capabilities', async () => {

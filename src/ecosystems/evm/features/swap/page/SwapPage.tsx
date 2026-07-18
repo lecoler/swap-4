@@ -67,6 +67,7 @@ import { buildSwapAsyncContext } from './swap-async-context';
 import { sameTokenAddress } from './swap-address-helpers';
 import { buildInternalModeInitKey } from './swap-internal-mode-helpers';
 import { nativeWrapSubmitText } from './swap-native-wrap-helpers';
+import { resolveSwapAllowanceReadinessKey } from './swap-allowance-readiness';
 import {
   getRouteFiRouteFromQuoteResult,
   shouldPauseQuotePolling,
@@ -479,6 +480,13 @@ export function SwapPage(props: SwapPageProps) {
     tokenOut,
     wallet,
   ]);
+  const allowanceReadinessKey = useMemo(() => resolveSwapAllowanceReadinessKey({
+    chainId,
+    owner: wallet?.account,
+    token: tokenIn,
+    quote: quoteResult,
+    previousReadyKey: readinessPrecheckReadyKey,
+  }), [chainId, quoteResult, readinessPrecheckReadyKey, tokenIn, wallet?.account]);
   const balanceDirtyKey = useMemo(() => {
     if (!wallet || (!tokenIn && !tokenOut)) return '';
     return [
@@ -607,6 +615,7 @@ export function SwapPage(props: SwapPageProps) {
   useSwapRefreshEffect({
     activePriceTokens,
     activeSwapMode,
+    allowanceReadinessKey,
     balanceDirtyKey,
     baseSlippageBps: effectiveSlippageBps,
     chainId,
@@ -878,9 +887,8 @@ export function SwapPage(props: SwapPageProps) {
 
   useEffect(() => {
     setFinalQuote(undefined);
-    // 清理现有 finalQuote 时同步释放主动授权预检 key；内盘模式切换重报价后需要允许同 key 重新预检。
+    // 金额变化只释放 amount-specific 预检运行 key；稳定 allowance readiness 继续按 owner/token/spender 复用。
     readinessPrecheckKeyRef.current = '';
-    setReadinessPrecheckReadyKey('');
     setExecutablePreviewKey('');
     setError('');
     clearQuoteBlockingMessage();
@@ -1008,7 +1016,6 @@ export function SwapPage(props: SwapPageProps) {
 
   const requestExecutableQuoteRefresh = () => {
     readinessPrecheckKeyRef.current = '';
-    setReadinessPrecheckReadyKey('');
     setFinalQuote(undefined);
     setExecutablePreviewKey('');
     setStatus('previewLoading');
@@ -1083,7 +1090,7 @@ export function SwapPage(props: SwapPageProps) {
     finalQuote?.needApprove && batchSettings.gasSavingEnabled && batchSettings.gasSavingSupported,
   );
   const routeFiAllowanceReady = Boolean(
-    readinessPrecheckKey && readinessPrecheckReadyKey === readinessPrecheckKey,
+    allowanceReadinessKey && readinessPrecheckReadyKey === allowanceReadinessKey,
   );
 
   function resetQuoteAfterTokenChange() {

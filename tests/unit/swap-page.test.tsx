@@ -2145,6 +2145,23 @@ describe('SwapPage quote timing', () => {
     expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledOnce();
   });
 
+  it('keeps cached allowance readiness while the amount-specific quote is changing', async () => {
+    vi.stubGlobal('fetch', createFetchMock([bnb, usdt]));
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(200);
+    await advanceSwapRefreshTick();
+    await waitFor(() => expect(screen.getByRole('button', { name: '交易' })).toBeTruthy());
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
+    await flushEffects();
+
+    expect(screen.queryByRole('button', { name: '正在检查授权额度' })).toBeNull();
+  });
+
   it('rebuilds the final quote on submit after a no-approval proactive precheck', async () => {
     const stalePrecheckFinalQuote: FinalQuote = {
       finalQuoteId: 'fq_stale_precheck',

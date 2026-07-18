@@ -85,6 +85,13 @@ export function markAllowanceStale(input: AllowanceReadinessKey): void {
   cache.set(allowanceReadinessKey(input), { ...existing, status: 'stale' });
 }
 
+export async function refreshAllowanceReady(input: AllowanceReadinessKey & {
+  read?: AllowanceReader;
+}): Promise<bigint> {
+  markAllowanceStale(input);
+  return ensureAllowanceReady(input);
+}
+
 function usable(entry: AllowanceCacheEntry | undefined): entry is AllowanceCacheEntry {
   return Boolean(entry && entry.status === 'ready');
 }
@@ -162,29 +169,55 @@ export function buildAllowanceReadItem(input: {
   };
 }
 
-export function writeApprovedAllowanceFromTx(input: {
+function approvedAllowanceKeyFromTx(input: {
   chainId: number;
   owner: Address;
   approveTx?: TxPayload;
-}): boolean {
-  if (!input.approveTx) return false;
+}): AllowanceReadinessKey | undefined {
+  if (!input.approveTx) return undefined;
   try {
     const decoded = decodeFunctionData({
       abi: erc20Abi,
       data: input.approveTx.data,
     });
-    if (decoded.functionName !== 'approve') return false;
+    if (decoded.functionName !== 'approve') return undefined;
     const [spender] = decoded.args;
-    setCachedAllowance({
+    return {
       chainId: input.chainId,
       owner: input.owner,
       token: input.approveTx.to,
       spender,
-      allowance: MAX_UINT256_APPROVAL,
-      status: 'ready',
-    });
-    return true;
+    };
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+export function writeApprovedAllowanceFromTx(input: {
+  chainId: number;
+  owner: Address;
+  approveTx?: TxPayload;
+}): boolean {
+  const key = approvedAllowanceKeyFromTx(input);
+  if (!key) return false;
+  setCachedAllowance({ ...key, allowance: MAX_UINT256_APPROVAL, status: 'ready' });
+  return true;
+}
+
+export async function refreshApprovedAllowanceFromTx(input: {
+  chainId: number;
+  owner: Address;
+  approveTx?: TxPayload;
+  read?: AllowanceReader;
+}): Promise<boolean> {
+  const key = approvedAllowanceKeyFromTx(input);
+  if (!key) return false;
+  setCachedAllowance({ ...key, allowance: MAX_UINT256_APPROVAL, status: 'ready' });
+  try {
+    await refreshAllowanceReady({ ...key, read: input.read });
+  } catch {
+    // approve receipt 已成功时保留乐观最大额度；RPC 短暂失败不应引导用户重复授权。
+    setCachedAllowance({ ...key, allowance: MAX_UINT256_APPROVAL, status: 'ready' });
+  }
+  return true;
 }

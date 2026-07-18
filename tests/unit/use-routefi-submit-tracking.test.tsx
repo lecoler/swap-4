@@ -8,6 +8,7 @@ import { useRouteFiSubmitTracking } from '../../src/ecosystems/evm/features/swap
 const waitForReceiptMock = vi.hoisted(() => vi.fn());
 const waitForBatchMock = vi.hoisted(() => vi.fn());
 const writeAllowanceMock = vi.hoisted(() => vi.fn());
+const refreshAllowanceMock = vi.hoisted(() => vi.fn(async () => 0n));
 
 vi.mock('../../src/ecosystems/evm/domains/wallet/transactions', () => ({
   waitForSubmittedTxReceipt: waitForReceiptMock,
@@ -18,7 +19,8 @@ vi.mock('../../src/ecosystems/evm/domains/routefi/onchain/batch-submit', () => (
 }));
 
 vi.mock('../../src/ecosystems/evm/domains/wallet/allowance-readiness', () => ({
-  writeApprovedAllowanceFromTx: writeAllowanceMock,
+  refreshAllowanceReady: refreshAllowanceMock,
+  refreshApprovedAllowanceFromTx: writeAllowanceMock,
 }));
 
 const wallet: WalletState = {
@@ -94,6 +96,10 @@ describe('useRouteFiSubmitTracking', () => {
       chainId: 56,
       wallet: wallet.account,
       batchId: 'batch_1',
+      context: {
+        tokenInAddress: '0x2222222222222222222222222222222222222222',
+        spender: '0x3333333333333333333333333333333333333333',
+      },
       record: {
         id: 'routefi_batch_1',
         chainId: 56,
@@ -118,5 +124,11 @@ describe('useRouteFiSubmitTracking', () => {
       txHash: hash,
     }));
     expect(triggerPostTxRefresh).toHaveBeenCalledWith(wallet, hash);
+    expect(refreshAllowanceMock).toHaveBeenCalledWith({
+      chainId: 56,
+      owner: wallet.account,
+      token: '0x2222222222222222222222222222222222222222',
+      spender: '0x3333333333333333333333333333333333333333',
+    });
   });
 });

@@ -1,6 +1,6 @@
 # RouteFi Onchain CA 接入说明
 
-更新时间：2026-07-17
+更新时间：2026-07-19
 
 本文档是 W 当前普通兑换询价与交易接入规范。旧 RouteFi Java 后端 API 询价方案已经弃用；普通兑换由前端直连 RouteFi Onchain V1 Pure Onchain 的 `QuoteEngine` 和 `SwapExecutor`。路线协议、池地址、`venueKey` 和 `adapterData` 展示细节见 `docs/routefi-protocol-pool-display.md`。
 
@@ -10,7 +10,7 @@
 | --- | --- |
 | 询价 | 前端以 `QuoteEngine.quoteBestExactInput/Output` 低频发现路径，以 `quoteRouteExactInput/Output` 按固定路径更新当前数量 |
 | 交易 | 用户钱包直接调用 `SwapExecutor` |
-| 授权 | 前端检查 ERC20 `allowance` 是否覆盖本次所需输入；不足时向 `SwapExecutor` 授权 `uint256.max` |
+| 授权 | 前端按 chain/account/token/spender 首次读取并缓存 ERC20 raw `allowance`；金额变化只用缓存值比较本次所需输入，不足时向 `SwapExecutor` 授权 `uint256.max`。approve 确认后主动复查，swap 确认后后台复查 |
 | 提交门禁 | RouteFi 初次提交必须已有同上下文 executable quote；其 3000ms freshness 到期不禁用按钮，后台继续刷新。输入币余额、allowance、钱包能力和当前 Gas Price 均提前准备；非批量点击后只执行 `eth_estimateGas` 和钱包交易请求 |
 | 非批量 Gas | RouteFi swap 和 approve 均使用 `gasLimit = ceil(estimateGas * 120 / 100)`；`gasPrice` 来自设置弹层当前档位并在预检、估算和发送期间冻结 |
 | EIP-5792 | 仅 allowance 不足且 fresh atomic capability 可用时提交 `[approve, swap]`；calls 只含 `to/data/value`，整批 gas 由钱包管理 |
@@ -130,10 +130,10 @@ Exact output 用于用户必须收到固定数量 token 的场景，但不是默
 RouteFi 普通交易使用以下专用门禁，不改变 native-wrap、FourMeme、OpenFour、Flap、Liquidity 或 Solana：
 
 1. 成功的 `quoteBest*` 或 `quoteRoute*` 会形成同上下文 executable snapshot；3000ms 只用于 freshness 与后台刷新调度，到期不得禁用按钮。点击认领最近一次同上下文成功 snapshot 并冻结 Route，再由 `eth_estimateGas` 校验当前链上可执行性；只有 snapshot 从未成功或金额、币对、方向、钱包上下文变化时才等待新报价。display Rate、Seed estimate 和本地比例永远不能提交。
-2. RouteFi spender 已知后提前准备 raw allowance；allowance/ERC-20余额按 chain/account/token/spender 与 dirty 事件缓存，同上下文未 ready 时按钮保持禁用，按钮事件和 final builder 只读缓存，金额变化只重新比较 required input。
+2. RouteFi spender 已知后提前准备 raw allowance；allowance 按 chain/account/token/spender 稳定键只读取一次并缓存。金额或 amount-specific quote 变化时保留 allowance ready 状态，final builder 使用 cache-only 模式重新比较 required input，不得再次上链读取；代币、账户、链或 spender 变化才进入新的首次准备上下文。
 3. Default Gas Price 与钱包原子批量能力同样在按钮可用前准备。设置弹层选择的 `Default / 低 / 标准 / 快速 / 即时` 档位是 RouteFi 非批量提交的唯一 gasPrice 来源；按钮事件不得重新调用 `eth_gasPrice` 或刷新 capability。
 4. 非批量路径只执行携带冻结 `gasPrice` 且不预传 gasLimit 的 `eth_estimateGas`；swap 和 approve 的最终 `gasLimit` 都对真实 estimate 做120%向上取整，然后立即请求钱包发送。不再执行独立最终 `eth_call`、点击时余额/allowance 读取或包含 gas 成本的原生币资金门禁。
-5. allowance 不足的非批量路径先提交 approve。receipt success 后更新 allowance readiness，并在后台刷新方向匹配的 executable `quoteRoute*`；新 quote 与 readiness 尚未准备完成时确认交易按钮保持禁用，receipt reverted 时标记 dirty、不进入确认交易。
+5. allowance 不足的非批量路径先提交 approve。receipt success 后立即复查链上 allowance；复查 RPC 暂时失败时保留已确认 approve 的乐观最大额度，避免诱导重复授权，并在后台刷新方向匹配的 executable `quoteRoute*`。swap receipt success 后将对应 allowance 标记 stale 并在后台复查；恢复跟踪的 approve 与 EIP-5792 batch 终态也执行相同刷新。receipt reverted 时标记 dirty、不进入确认交易。
 6. 开启“节省 Gas”且预加载 capability 为 `supported/ready` 时，RouteFi 使用 EIP-5792 原子 `[approve, swap]`。批量 calls 不注入设置弹层 gas 档位或 120% gasLimit，由钱包管理整批 gas。
 7. approve hash 或 batch id 返回后立即用同一 tracking id 写入全局通知和交易历史。RPC/transport 错误保持 `submitted/pending`；只有明确 receipt/status 终态才更新为 success/failed。
 8. pending approve/batch 按 `chainId + wallet` 持久化，页面恢复后独立于当前 quote/token 继续轮询；24 小时后停止轮询并删除 tracking entry，但未知终态历史仍保持 submitted。

@@ -1,5 +1,5 @@
 import type { Dispatch, StateUpdater } from 'preact/hooks';
-import { getChain } from '../../../config/chains';
+import { getChain, ZERO_ADDRESS } from '../../../config/chains';
 import type { TradeRecord } from '../../../domains/history/trade-history';
 import type { GasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
 import { resolveGasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
@@ -10,7 +10,7 @@ import { createSelectedWalletPublicClient } from '../../../domains/wallet/wallet
 import { formatOnChainError } from '../../../../../shared/errors/onchain-error';
 import { t } from '../../../../../shared/i18n';
 import { friendlyError } from '../../../domains/routefi/errors';
-import type { FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
+import type { Address, FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
 import type { RouteFiOnchainRawQuote } from '../../../domains/routefi/onchain/types';
 import { getRouteFiOnchainErrorCode } from '../../../domains/routefi/onchain/errors';
 import { prepareRouteFiTransaction, type RouteFiSubmitPublicClient } from '../../../domains/routefi/onchain/submit-precheck';
@@ -29,7 +29,11 @@ import {
   notifyTxSubmitted,
   notifyTxSuccess,
 } from '../../../domains/tx/tx-notifications';
-import { markAllowanceStale, writeApprovedAllowanceFromTx } from '../../../domains/wallet/allowance-readiness';
+import {
+  markAllowanceStale,
+  refreshAllowanceReady,
+  refreshApprovedAllowanceFromTx,
+} from '../../../domains/wallet/allowance-readiness';
 import { markBalanceStale } from '../../../domains/wallet/balance-readiness';
 import type { SwapStatus } from '../tx/swap-machine';
 import type { EditedSide } from '../core/quote-mode';
@@ -137,6 +141,11 @@ function routeFiPublicClient(wallet: WalletState): RouteFiSubmitPublicClient {
   return createSelectedWalletPublicClient(wallet) as unknown as RouteFiSubmitPublicClient;
 }
 
+interface SubmittedAllowanceTarget {
+  token: Address;
+  spender: Address;
+}
+
 function routeFiSpender(quote?: QuoteResult): `0x${string}` | undefined {
   const raw = quote?.raw as Partial<RouteFiOnchainRawQuote> | undefined;
   return raw?.config?.enabled ? raw.config.contracts.swapExecutor : undefined;
@@ -162,6 +171,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
     swapHash?: `0x${string}`,
     notificationId?: string,
     onReceiptStatus?: (status: 'success' | 'failed') => void,
+    allowanceTarget?: SubmittedAllowanceTarget,
   ) {
     for (const token of [input.tokenIn, input.tokenOut]) {
       if (token) markBalanceStale({ chainId: input.chainId, owner: activeWallet.account, token: token.address });
@@ -181,7 +191,19 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
     input.setEstimatedQuoteActive(false);
     input.setFinalQuote(undefined);
     input.setStatus('idle');
-    input.triggerPostTxRefresh(activeWallet, swapHash, notificationId, onReceiptStatus);
+    input.triggerPostTxRefresh(activeWallet, swapHash, notificationId, (receiptStatus) => {
+      if (receiptStatus === 'success'
+        && allowanceTarget
+        && allowanceTarget.token.toLowerCase() !== ZERO_ADDRESS) {
+        // 成交确认后 allowance 可能被消费；后台失效并重读，不阻塞已完成的交易反馈。
+        void refreshAllowanceReady({
+          chainId: input.chainId,
+          owner: activeWallet.account,
+          ...allowanceTarget,
+        }).catch(() => undefined);
+      }
+      onReceiptStatus?.(receiptStatus);
+    });
   }
 
   const buildCurrentPreviewRequest = (user?: `0x${string}`) => {
@@ -289,7 +311,11 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
       };
     };
 
-    const recordSubmittedTrade = (swapHash: `0x${string}`, snapshot = currentTradeSnapshot()) => {
+    const recordSubmittedTrade = (
+      swapHash: `0x${string}`,
+      snapshot = currentTradeSnapshot(),
+      allowanceSpender?: Address,
+    ) => {
       const submittedNativeWrapPair =
         snapshot.quoteResult?.sourceId === 'native-wrap' && input.tokenIn && input.tokenOut
           ? getNativeWrapPair(input.chainId, input.tokenIn, input.tokenOut)
@@ -326,7 +352,9 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
       input.onTradeRecorded?.(submittedRecord);
       markSwapSubmittedSuccess(activeWallet, swapHash, notification.id, (status) => {
         input.onTradeRecorded?.({ ...submittedRecord, status });
-      });
+      }, input.tokenIn && allowanceSpender
+        ? { token: input.tokenIn.address, spender: allowanceSpender }
+        : undefined);
     };
 
     const assertCurrentRouteFiContext = (context: SwapAsyncContext) => {
@@ -452,6 +480,10 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
             chainId: input.chainId,
             wallet: activeWallet.account,
             batchId,
+            context: {
+              tokenInAddress: input.tokenIn.address,
+              spender: resolvedFinalQuote.swapTx.to,
+            },
             record,
             createdAt,
           });
@@ -467,7 +499,10 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
             notifyTxSuccess(id, { txHash: result.txHash });
             input.onTradeRecorded?.({ ...record, status: 'success', txHash: result.txHash });
             removePendingRouteFiSubmission(input.chainId, activeWallet.account, id);
-            markSwapSubmittedSuccess(activeWallet, result.txHash);
+            markSwapSubmittedSuccess(activeWallet, result.txHash, undefined, undefined, {
+              token: input.tokenIn.address,
+              spender: resolvedFinalQuote.swapTx.to,
+            });
           } else {
             markSwapSubmittedSuccess(activeWallet);
           }
@@ -505,7 +540,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
           }
           notifyTxSuccess(existingApproval.id);
           input.onTradeRecorded?.({ ...existingApproval.record, status: 'success' });
-          writeApprovedAllowanceFromTx({
+          await refreshApprovedAllowanceFromTx({
             chainId: input.chainId,
             owner: activeWallet.account,
             approveTx: existingApproval.approveTx,
@@ -573,7 +608,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
             }
             notifyTxSuccess(id);
             input.onTradeRecorded?.({ ...record, status: 'success' });
-            writeApprovedAllowanceFromTx({
+            await refreshApprovedAllowanceFromTx({
               chainId: input.chainId,
               owner: activeWallet.account,
               approveTx: preparedApproveTx,
@@ -599,7 +634,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
       const { submitSwapTx } = await import('../../../domains/wallet/transactions');
       assertCurrentRouteFiContext(submitContext);
       const swapHash = await submitSwapTx(activeWallet, { ...resolvedFinalQuote, swapTx: preparedSwapTx });
-      recordSubmittedTrade(swapHash, submissionSnapshot);
+      recordSubmittedTrade(swapHash, submissionSnapshot, resolvedFinalQuote.swapTx.to);
       } finally {
         releaseRoute();
       }
@@ -657,15 +692,15 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
           createdAt: Date.now(),
         });
       }
-      if (!sameSwapAsyncContext(approveContext, input.latestSwapAsyncContextRef.current)) {
-        // 用户在 approve 等待期间切换了金额/代币/钱包，过期授权结果不能覆盖新的报价状态。
-        return;
-      }
-      writeApprovedAllowanceFromTx({
+      await refreshApprovedAllowanceFromTx({
         chainId: input.chainId,
         owner: activeWallet.account,
         approveTx: input.finalQuote.approveTx,
       });
+      if (!sameSwapAsyncContext(approveContext, input.latestSwapAsyncContextRef.current)) {
+        // approve 已确认时始终刷新 allowance 缓存；仅阻止过期结果覆盖新的报价状态。
+        return;
+      }
       const { approveTx: _approvedTx, ...approvedFinalQuote } = input.finalQuote;
       let nextFinalQuote: FinalQuote = { ...approvedFinalQuote, needApprove: false };
       if (input.quoteResult && input.tokenIn && input.tokenOut) {
@@ -698,7 +733,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
       input.setStatus('swapSubmitting');
       const { submitSwapTx } = await import('../../../domains/wallet/transactions');
       const swapHash = await submitSwapTx(activeWallet, input.finalQuote, { gasOverrides: currentGasOverrides() });
-      recordSubmittedTrade(swapHash);
+      recordSubmittedTrade(swapHash, undefined, input.finalQuote.swapTx.to);
       return;
     }
 
@@ -740,7 +775,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
           input.setStatus('batchSubmitting');
           const { submitBatchedFinalQuote } = await import('../../../domains/wallet/transactions');
           const result = await submitBatchedFinalQuote(activeWallet, resolvedFinalQuote, { gasOverrides: currentGasOverrides() });
-          if (result.swapHash) recordSubmittedTrade(result.swapHash, submissionSnapshot);
+          if (result.swapHash) recordSubmittedTrade(result.swapHash, submissionSnapshot, resolvedFinalQuote.swapTx.to);
           else {
             const title = t('Batch Transaction');
             notifyTxSubmitted({
@@ -758,7 +793,9 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
               description: result.batchId,
               createdAt: Date.now(),
             });
-            markSwapSubmittedSuccess(activeWallet, result.swapHash);
+            markSwapSubmittedSuccess(activeWallet, result.swapHash, undefined, undefined, input.tokenIn
+              ? { token: input.tokenIn.address, spender: resolvedFinalQuote.swapTx.to }
+              : undefined);
           }
           return;
         }
@@ -770,7 +807,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
     input.setStatus('swapSubmitting');
     const { submitSwapTx } = await import('../../../domains/wallet/transactions');
     const swapHash = await submitSwapTx(activeWallet, resolvedFinalQuote, { gasOverrides: currentGasOverrides() });
-    recordSubmittedTrade(swapHash, submissionSnapshot);
+    recordSubmittedTrade(swapHash, submissionSnapshot, resolvedFinalQuote.swapTx.to);
   } catch (submitError) {
     if (submitError instanceof HandledRouteFiSubmitError) {
       if (submitError.message === 'ROUTEFI_APPROVE_REVERTED' && input.wallet && input.tokenIn) {

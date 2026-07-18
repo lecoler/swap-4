@@ -26,6 +26,10 @@ export type PendingRouteFiSubmission =
       chainId: number;
       wallet: `0x${string}`;
       batchId: string;
+      context?: {
+        tokenInAddress: `0x${string}`;
+        spender: `0x${string}`;
+      };
       record: TradeRecord;
       createdAt: number;
     };
@@ -63,7 +67,13 @@ function isPendingEntry(value: unknown, chainId: number, wallet: string): value 
     || value.record.wallet.toLowerCase() !== wallet.toLowerCase()) {
     return false;
   }
-  if (value.kind === 'batch') return typeof value.batchId === 'string';
+  if (value.kind === 'batch') {
+    return typeof value.batchId === 'string'
+      && (value.context === undefined
+        || (isRecord(value.context)
+          && typeof value.context.tokenInAddress === 'string'
+          && typeof value.context.spender === 'string'));
+  }
   return typeof value.txHash === 'string'
     && isRecord(value.approveTx)
     && isRecord(value.context)

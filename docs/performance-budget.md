@@ -1,25 +1,25 @@
 # W 性能预算
 
-更新时间：2026-07-17
+更新时间：2026-07-19
 
 本文档只保留最近一次可复现构建基线、稳定预算和回归方法。逐次优化过程与旧 chunk 数据不再长期保存。
 
 ## 当前构建基线
 
-2026-07-17 执行 `pnpm run build`，TypeScript 与 Vite 构建通过，Vite 7.3.6 共转换 884 个模块。
+2026-07-19 执行 `pnpm run build`，TypeScript、Vite 构建与首屏静态边界门禁通过，Vite 7.3.6 共转换 894 个模块。
 
 ### 首屏与生态入口
 
 | 资源 | gzip | 预算/结论 |
 | --- | ---: | --- |
 | `index-*.js` | 7.79KB | 入口，保持轻量 |
-| `App-*.js` | 6.23KB | App 壳，不包含生态业务 runtime |
-| `index-*.css` | 11.05KB | Vite 展示值；门禁原始 gzip 为 10.79KB，低于 11.5KB 硬门禁 |
+| `App-*.js` | 6.69KB | Vite 展示值；报告原始 gzip 为 6.53KB，App 壳不包含生态业务 runtime |
+| `index-*.css` | 11.10KB | Vite 展示值；门禁原始 gzip 为 10.84KB，低于 11.5KB 硬门禁 |
 | `dialog-extras-*.css` | 5.74KB | 异步加载，低于 8KB 建议值 |
-| `EvmShell-*.js` | 7.12KB | 进入 EVM 后加载并立即预取当前 Swap 路由 |
+| `EvmShell-*.js` | 5.97KB | Vite 展示值；报告原始 gzip 为 5.83KB，进入 EVM 后加载并立即预取当前 Swap 路由 |
 | `rpc-selector-*.js` | 3.49KB | 进入 EVM 后按 idle 条件加载，不进入 App 首屏 |
 | `evm-viem-*.js` | 70.56KB | 不进入无钱包首屏，低于 90KB 建议值 |
-| `SolanaShell-*.js` | 14.82KB | Vite 展示值；门禁原始 gzip 为 14.47KB，低于 18KB 硬门禁 |
+| `SolanaShell-*.js` | 14.86KB | Vite 展示值；门禁原始 gzip 为 14.51KB，低于 18KB 硬门禁 |
 | Buffer shim 异步 runtime | 8.76KB | 仅在 Solana SDK 模块加载前安装，不进入无连接 Swap 首屏 |
 | `index.browser.esm-*.js` | 53.81KB | Solana SDK 异步 runtime；仅在钱包恢复、余额或提交路径加载 |
 
@@ -29,8 +29,8 @@
 | --- | ---: | --- |
 | `TransactionRecordsPage-*.js` | 3.28KB | 通过 15KB 页面预算 |
 | `TransactionRecordsPage-*.css` | 1.29KB | 仅进入交易记录路由时加载，不占用 Swap 首屏 CSS |
-| `LiquidityPage-*.js` | 15.08KB | Vite 展示值；报告原始 gzip 为 14.73KB，仍低于 15KB 页面预算 |
-| `SwapPage-*.js` | 19.30KB | Vite 展示值；门禁原始 gzip 为 18.85KB，受 20KB 硬门禁保护且静态图不得包含 viem/Multicall |
+| `LiquidityPage-*.js` | 15.13KB | Vite 展示值；报告原始 gzip 为 14.78KB，仍低于 15KB 页面预算 |
+| `SwapPage-*.js` | 19.90KB | Vite 展示值；门禁原始 gzip 为 19.43KB，受 20KB 硬门禁保护且静态图不得包含 viem/Multicall |
 | `TokenRankingPanel-*.js` | 2.04KB | 已从 Swap 核心交互 chunk 拆出，visible + idle 后加载 |
 | `ThemeModeControl-*.js` | 1.79KB | Header/设置共享主题 view chunk；图标路径已等价精简 |
 
@@ -87,7 +87,7 @@ pnpm exec vite preview --host 127.0.0.1 --port 4173
 pnpm run measure:first-screen
 ```
 
-Bundle 模块归属、模块 rendered bytes、入口 chunk 和传递静态依赖图的 gzip 报告写入 `.tmp/bundle-report-latest.json`；首屏结果写入 `.tmp/first-screen-load-latest.json`。两者只用于本地对比，不提交 Git。当前 `SwapPage` 静态图为 53.50KB gzip / 16 chunks，且不包含 viem/Multicall；`SolanaShell` 静态图为 34.59KB gzip / 10 chunks，且不包含 Buffer、Solana SDK、余额、提交 runtime 或全局刷新调度器。首屏脚本固定覆盖桌面无钱包、Fast 4G 移动无钱包、EVM 未授权、EVM 已授权和 Solana 五种场景，并检查：
+Bundle 模块归属、模块 rendered bytes、入口 chunk 和传递静态依赖图的 gzip 报告写入 `.tmp/bundle-report-latest.json`；首屏结果写入 `.tmp/first-screen-load-latest.json`。两者只用于本地对比，不提交 Git。当前 `SwapPage` 静态图为 54.69KB gzip / 17 chunks，且不包含 viem/Multicall；`SolanaShell` 静态图为 35.22KB gzip / 11 chunks，且不包含 Buffer、Solana SDK、余额、提交 runtime 或全局刷新调度器。首屏脚本固定覆盖桌面无钱包、Fast 4G 移动无钱包、EVM 未授权、EVM 已授权和 Solana 五种场景，并检查：
 
 - Shell visible、FCP、LCP、Swap core ready、CLS、long task 和 load 时间；
 - core ready 前的 JS 请求数与传输体积；

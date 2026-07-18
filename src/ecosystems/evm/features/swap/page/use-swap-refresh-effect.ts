@@ -23,7 +23,6 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     // quote、授权预检和余额属于交易刷新；Handler 当前价使用下方独立调度器，互不等待。
     if (!input.readinessPrecheckKey) {
       input.readinessPrecheckKeyRef.current = '';
-      input.setReadinessPrecheckReadyKey('');
     }
     if (!input.balanceDirtyKey) {
       input.balanceDirtyKeyRef.current = '';
@@ -59,7 +58,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
       runImmediately: false,
       skipIfInFlight: true,
       dependencyKey: () =>
-        `${input.currentQuoteKey}:${input.hasActiveAmount}:${input.isPreviewFresh}:${input.readinessPrecheckKey}:${input.balanceDirtyKey}`,
+        `${input.currentQuoteKey}:${input.hasActiveAmount}:${input.isPreviewFresh}:${input.allowanceReadinessKey}:${input.readinessPrecheckKey}:${input.balanceDirtyKey}`,
     });
     input.swapRefreshHandleRef.current = handle;
     if (input.currentQuoteKey && input.pendingSwapRefreshRunKeyRef.current === input.currentQuoteKey) {
@@ -79,6 +78,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     };
   }, [
     input.activeSwapMode,
+    input.allowanceReadinessKey,
     input.baseSlippageBps,
     input.balanceDirtyKey,
     input.balanceDirtyKeyRef,

@@ -105,6 +105,7 @@ export interface SwapRefreshEffectInput {
   previewKey: string;
   quotePollingSubmitting: boolean;
   quoteResult?: QuoteResult;
+  allowanceReadinessKey: string;
   readinessPrecheckKey: string;
   baseSlippageBps: number;
   status: SwapStatus;
@@ -430,7 +431,6 @@ export async function runSwapRefreshRuntime(
       if (!input.readinessPrecheckKey || input.readinessPrecheckKeyRef.current === input.readinessPrecheckKey) return;
       if (!input.wallet || !input.tokenIn || !input.tokenOut || !input.quoteResult) return;
       input.readinessPrecheckKeyRef.current = input.readinessPrecheckKey;
-      input.setReadinessPrecheckReadyKey('');
       const readinessContext = buildSwapAsyncContext({
         quoteKey: input.currentQuoteKey,
         tokenIn: input.tokenIn,
@@ -449,7 +449,8 @@ export async function runSwapRefreshRuntime(
           routeFiPublicClient: input.quoteResult.sourceId === 'routefi'
             ? createSelectedWalletPublicClient(input.wallet)
             : undefined,
-          routeFiAllowanceMode: 'refresh-if-needed',
+          // RouteFi allowance 已在选币阶段按 owner/token/spender 预载；金额变化只比较缓存值。
+          routeFiAllowanceMode: 'cache-only',
         });
         if (control.isStopped() || input.readinessPrecheckKeyRef.current !== input.readinessPrecheckKey) return;
         if (!sameSwapAsyncContext(readinessContext, input.latestSwapAsyncContextRef.current)) {
@@ -473,12 +474,13 @@ export async function runSwapRefreshRuntime(
           // 不需要授权时不缓存 swap calldata；用户点击交易时再用最新 quote 构造 final quote。
           input.setFinalQuote(undefined);
         }
-        input.setReadinessPrecheckReadyKey(input.readinessPrecheckKey);
+        input.setReadinessPrecheckReadyKey(input.allowanceReadinessKey);
       } catch {
         if (input.readinessPrecheckKeyRef.current === input.readinessPrecheckKey) {
           input.readinessPrecheckKeyRef.current = '';
         }
-        input.setReadinessPrecheckReadyKey('');
+        input.setReadinessPrecheckReadyKey((readyKey) =>
+          readyKey === input.allowanceReadinessKey ? '' : readyKey);
       }
     };
 

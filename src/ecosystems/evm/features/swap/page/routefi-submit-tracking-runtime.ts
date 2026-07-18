@@ -10,7 +10,10 @@ import {
   notifyTxSubmitted,
   notifyTxSuccess,
 } from '../../../domains/tx/tx-notifications';
-import { writeApprovedAllowanceFromTx } from '../../../domains/wallet/allowance-readiness';
+import {
+  refreshAllowanceReady,
+  refreshApprovedAllowanceFromTx,
+} from '../../../domains/wallet/allowance-readiness';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import type { UseRouteFiSubmitTrackingInput } from './use-routefi-submit-tracking';
 
@@ -39,7 +42,7 @@ async function trackApproval(
       onTradeRecorded?.({ ...entry.record, status: 'failed' });
     } else {
       notifyTxSuccess(entry.id);
-      writeApprovedAllowanceFromTx({
+      await refreshApprovedAllowanceFromTx({
         chainId: entry.chainId,
         owner: entry.wallet,
         approveTx: entry.approveTx,
@@ -68,6 +71,14 @@ async function trackBatch(
   notifyTxSuccess(entry.id, { txHash: result.txHash });
   input.onTradeRecorded?.({ ...entry.record, status: 'success', txHash: result.txHash });
   removePendingRouteFiSubmission(entry.chainId, entry.wallet, entry.id);
+  if (entry.context) {
+    void refreshAllowanceReady({
+      chainId: entry.chainId,
+      owner: entry.wallet,
+      token: entry.context.tokenInAddress,
+      spender: entry.context.spender,
+    }).catch(() => undefined);
+  }
   input.triggerPostTxRefresh(wallet, result.txHash);
 }
 

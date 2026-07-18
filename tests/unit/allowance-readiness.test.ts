@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { encodeFunctionData, erc20Abi } from 'viem';
 import { MAX_UINT256_APPROVAL } from '../../src/ecosystems/evm/domains/wallet/approval';
 import {
   clearAllowanceReadinessCache,
   ensureAllowanceReady,
   getCachedAllowance,
   markAllowanceStale,
+  refreshApprovedAllowanceFromTx,
   setCachedAllowance,
 } from '../../src/ecosystems/evm/domains/wallet/allowance-readiness';
 
@@ -55,5 +57,27 @@ describe('allowance readiness cache', () => {
     setCachedAllowance({ ...key, allowance: MAX_UINT256_APPROVAL, status: 'ready' });
 
     expect(getCachedAllowance(key)?.allowance).toBe(MAX_UINT256_APPROVAL);
+  });
+
+  it('rechecks and replaces the cached allowance after approval confirmation', async () => {
+    const read = vi.fn().mockResolvedValue(987n);
+    const approveTx = {
+      to: key.token,
+      data: encodeFunctionData({
+        abi: erc20Abi,
+        functionName: 'approve',
+        args: [key.spender, MAX_UINT256_APPROVAL],
+      }),
+    };
+
+    await expect(refreshApprovedAllowanceFromTx({
+      chainId: key.chainId,
+      owner: key.owner,
+      approveTx,
+      read,
+    })).resolves.toBe(true);
+
+    expect(read).toHaveBeenCalledOnce();
+    expect(getCachedAllowance(key)?.allowance).toBe(987n);
   });
 });
