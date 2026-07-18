@@ -36,6 +36,13 @@
 - EVM 代币列表余额必须在钱包连接、静态列表就绪且首屏 secondary delayed idle 后通过额外低优先级 idle 后台预取，选择器打开可提前触发但不得重复发起整表读取。读取顺序固定为当前交易对、common token、导入币、榜单币和其余列表；ERC-20 每批最多 40 个并串行执行，缓存按 chain/account/token 隔离，fresh 60 秒、stale 最多展示 5 分钟，进行中请求必须去重。RPC/Multicall 单项失败保持 unknown，禁止伪装为真实 0；成交 receipt 成功后必须强制绕过缓存刷新本次交易对。
 - EVM runtime 确认进入 Swap 后，`EvmShell` 应立即预取当前 Swap 页面，但 App 层仍不得静态引用 EVM 页面；代币榜单组件和数据必须从 Swap 核心 chunk 分离，并在主卡渲染后按可见性与 idle 条件加载。
 
+## 已确认但待实现
+
+- `docs/plans/2026-07-18-swap-startup-readiness.md` 完成后，普通 Swap 的 RouteFi 报价将拆分为 `quoteBestExactInput/quoteBestExactOutput` 低频发现路径、`quoteRouteExactInput/quoteRouteExactOutput` 高频更新固定路径数量。
+- Route 缓存仅保存在有界内存，按方向、Exact Input/Output、feeMode、slippage、配置和金额适用范围隔离；soft stale 后后台重发现，hard stale 或固定 Route 失败时阻断式回退 `quoteBest*`。
+- 成功且上下文匹配的 `quoteBest*` 或 `quoteRoute*` 都可形成 1500ms executable snapshot，提交优先复用 snapshot 或提升 `quoteRoute*`，不得把 display Seed Preview、Rate 或本地 estimate 用于交易。
+- 本项只覆盖 Swap，不改变 Handler 合约、当前价或测税流程；实现完成前，当前代码中的 200ms debounce 与每 1500ms `quoteBest*` 仍代表运行时事实，不得把本节误写成已上线能力。
+
 ## 维护要求
 
 - 修改品牌、项目边界、报价职责或流动性范围前，必须先更新本文档，再同步 `docs/project-status.md`、`docs/frontend-reuse-guide.md` 和相关专项文档。
