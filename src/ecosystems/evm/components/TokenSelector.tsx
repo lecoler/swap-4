@@ -6,8 +6,12 @@ import type { Token } from '../domains/routefi/types';
 import { isHexAddress } from '../domains/tokens/address-format';
 import { filterTokens, getPopularTokens, tokenKey } from '../domains/tokens/token-selector-model';
 import { sortTokensForSelector } from '../domains/tokens/token-sort';
-import { resolveTokenMetadata } from '../domains/tokens/token-metadata';
 import type { ResolveTokenMetadataOptions } from '../domains/tokens/token-metadata';
+import {
+  probeCustomTokenImport,
+  type CustomTokenImportProbeOptions,
+  type CustomTokenImportProbeResult,
+} from '../domains/tokens/custom-token-import-probe';
 import { mergeCommonTokens } from '../domains/tokens/common-tokens';
 import {
   getTokenBalanceSnapshot,
@@ -28,12 +32,17 @@ export interface TokenSelectorProps {
   onImportToken: (token: Token) => void;
   onManage: () => void;
   resolveImportToken?: (chainId: number, address: `0x${string}`, options?: ResolveTokenMetadataOptions) => Promise<Token>;
+  resolveImportProbe?: (
+    chainId: number,
+    address: `0x${string}`,
+    options?: CustomTokenImportProbeOptions,
+  ) => Promise<CustomTokenImportProbeResult>;
 }
 
 type ImportPreview =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'resolved'; token: Token }
+  | { status: 'resolved'; result: CustomTokenImportProbeResult }
   | { status: 'error' };
 
 function pinSelectedToken(tokens: Token[], selectedToken: Token | undefined): Token[] {
@@ -50,14 +59,22 @@ export function TokenSelector(props: TokenSelectorProps) {
   const [balanceRevision, setBalanceRevision] = useState(0);
   const [importPreview, setImportPreview] = useState<ImportPreview>({ status: 'idle' });
   const searchRef = useRef<HTMLInputElement>(null);
-  const resolveImportToken = props.resolveImportToken ?? resolveTokenMetadata;
   const normalizedQuery = query.trim();
   const selectorTokens = useMemo(() => mergeCommonTokens(props.chainId, props.tokens), [props.chainId, props.tokens]);
+  const importPreviewToken = importPreview.status === 'resolved' ? importPreview.result.token : undefined;
+  const balanceTokens = useMemo(
+    () => importPreviewToken
+      ? [...selectorTokens, importPreviewToken].filter(
+          (token, index, tokens) => tokens.findIndex((candidate) => tokenKey(candidate) === tokenKey(token)) === index,
+        )
+      : selectorTokens,
+    [importPreviewToken, selectorTokens],
+  );
   const balanceSnapshot = useMemo(
     () => props.walletAccount
-      ? getTokenBalanceSnapshot(props.walletAccount, selectorTokens)
+      ? getTokenBalanceSnapshot(props.walletAccount, balanceTokens)
       : { balances: {}, states: {} },
-    [balanceRevision, props.walletAccount, selectorTokens],
+    [balanceRevision, props.walletAccount, balanceTokens],
   );
   const nativeLabel = 'Native Token';
   const filteredTokens = useMemo(() => filterTokens(selectorTokens, query), [query, selectorTokens]);
@@ -91,10 +108,23 @@ export function TokenSelector(props: TokenSelectorProps) {
     setImportPreview({ status: 'loading' });
     const timeout = window.setTimeout(async () => {
       try {
-        const token = await resolveImportToken(props.chainId, normalizedQuery as `0x${string}`, {
-          knownTokens: selectorTokens,
-        });
-        if (!ignore) setImportPreview({ status: 'resolved', token });
+        const result = props.resolveImportProbe
+          ? await props.resolveImportProbe(props.chainId, normalizedQuery as `0x${string}`, {
+              knownTokens: selectorTokens,
+              owner: props.walletAccount,
+            })
+          : props.resolveImportToken
+            ? {
+                token: await props.resolveImportToken(props.chainId, normalizedQuery as `0x${string}`, {
+                  knownTokens: selectorTokens,
+                }),
+                probedAt: Date.now(),
+              }
+            : await probeCustomTokenImport(props.chainId, normalizedQuery as `0x${string}`, {
+                knownTokens: selectorTokens,
+                owner: props.walletAccount,
+              });
+        if (!ignore) setImportPreview({ status: 'resolved', result });
       } catch {
         if (!ignore) setImportPreview({ status: 'error' });
       }
@@ -103,16 +133,31 @@ export function TokenSelector(props: TokenSelectorProps) {
       ignore = true;
       window.clearTimeout(timeout);
     };
-  }, [canPreviewImport, normalizedQuery, props.chainId, props.open, resolveImportToken, selectorTokens]);
+  }, [
+    canPreviewImport,
+    normalizedQuery,
+    props.chainId,
+    props.open,
+    props.resolveImportProbe,
+    props.resolveImportToken,
+    props.walletAccount,
+    selectorTokens,
+  ]);
 
-  const selectImportedToken = (token: Token) => {
-    props.onImportToken(token);
-    props.onSelect({ ...token, imported: true, importedAt: Date.now() });
+  const selectImportedToken = (result: CustomTokenImportProbeResult) => {
+    const balance = props.walletAccount
+      ? (balanceSnapshot.balances[tokenKey(result.token)] ?? result.balance)?.formatted
+      : undefined;
+    props.onImportToken(result.token);
+    props.onSelect({ ...result.token, imported: true, importedAt: Date.now() }, balance);
   };
 
-  const toTokenView = (token: Token, options: { common?: boolean } = {}): TokenSelectorTokenRowView => {
+  const toTokenView = (
+    token: Token,
+    options: { common?: boolean; balance?: CustomTokenImportProbeResult['balance'] } = {},
+  ): TokenSelectorTokenRowView => {
     const key = tokenKey(token);
-    const balance = balanceSnapshot.balances[key];
+    const balance = balanceSnapshot.balances[key] ?? options.balance;
     const balanceText = balance ? (formatBalanceAmount(balance.formatted) ?? '0') : undefined;
     const balanceState = balanceSnapshot.states[key];
     const showBalanceLoading = !balance && (balanceState === 'loading' || balanceState === 'missing');
@@ -136,8 +181,8 @@ export function TokenSelector(props: TokenSelectorProps) {
     if (importPreview.status === 'error') return { status: 'error' };
     return {
       status: 'resolved',
-      token: toTokenView(importPreview.token),
-      onImport: () => selectImportedToken(importPreview.token),
+      token: toTokenView(importPreview.result.token, { balance: importPreview.result.balance }),
+      onImport: () => selectImportedToken(importPreview.result),
     };
   };
 

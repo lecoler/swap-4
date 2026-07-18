@@ -1,9 +1,14 @@
 import { encodeFunctionResult } from 'viem';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { handlerDetectAbi } from '../../src/ecosystems/evm/domains/handler/handler-detect-abi';
 import { runSelectionOrchestrator } from '../../src/ecosystems/evm/features/swap/orchestration/swap-mode-orchestrator';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import {
+  clearCustomTokenImportProbeCache,
+  probeCustomTokenImport,
+} from '../../src/ecosystems/evm/domains/tokens/custom-token-import-probe';
+import { clearTokenBalanceCache } from '../../src/ecosystems/evm/domains/wallet/token-balances';
 
 function token(symbol: string, address: string, overrides: Partial<Token> = {}): Token {
   return {
@@ -24,6 +29,11 @@ const four = token('FOUR', '0x13d6bbb894cb90d9f0968b619abf7fbe3f8c4444');
 const detectFourData = encodeFunctionResult({ abi: handlerDetectAbi, functionName: 'detectTokenPoolTypes', result: [1n] });
 
 describe('runSelectionOrchestrator', () => {
+  beforeEach(() => {
+    clearCustomTokenImportProbeCache();
+    clearTokenBalanceCache();
+  });
+
   it('detects native-wrap before Handler detect while still reading balances', async () => {
     const execute = vi.fn().mockResolvedValue({
       items: {},
@@ -92,5 +102,35 @@ describe('runSelectionOrchestrator', () => {
     expect(result.mode).toBe('routefi');
     expect(result.warning).toBeTruthy();
     expect(result.poolKinds[four.address.toLowerCase()]).toBe('routefi');
+  });
+
+  it('reuses a fresh import probe balance and pool kind in the next selection', async () => {
+    const owner = '0x1111111111111111111111111111111111111111';
+    await probeCustomTokenImport(56, four.address, {
+      owner,
+      knownTokens: [four],
+      execute: vi.fn().mockResolvedValue({
+        items: {},
+        values: {
+          'import.balance': { raw: 5n },
+          'import.handlerPoolKind': { [four.address.toLowerCase()]: 'fourmeme' },
+        },
+      }),
+    });
+    const execute = vi.fn().mockResolvedValue({ items: {}, values: {} });
+
+    const result = await runSelectionOrchestrator({
+      chainId: 56,
+      tokenIn: four,
+      tokenOut: usdt,
+      owner,
+      execute,
+    });
+
+    const itemIds = execute.mock.calls[0][0].plan.items.map((item: { id: string }) => item.id);
+    expect(itemIds).not.toContain('handler.detectTokenPoolTypes');
+    expect(itemIds).not.toContain(`balance.56:${four.address.toLowerCase()}`);
+    expect(result.mode).toBe('fourmeme');
+    expect(result.balances[`56:${four.address.toLowerCase()}`]?.formatted).toBe('0.000000000000000005');
   });
 });

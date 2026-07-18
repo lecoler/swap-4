@@ -454,6 +454,14 @@ html[data-theme='dark'] .explorer-link-icon {
   min-height: 36px;
 }
 
+.token-import-actions {
+  align-items: flex-end;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
 .token-import-hint {
   background: var(--control-bg);
   border: 1px dashed var(--accent);

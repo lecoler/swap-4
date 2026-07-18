@@ -132,6 +132,29 @@ export function subscribeTokenBalanceCache(subscriber: () => void): () => void {
   return () => subscribers.delete(subscriber);
 }
 
+export function setCachedTokenBalance(
+  owner: `0x${string}`,
+  token: Token,
+  value: TokenBalanceInfo,
+  updatedAt = Date.now(),
+): void {
+  const key = cacheKey(owner, token);
+  const version = nextRequestVersion(key);
+  storeBalance(key, version, value, updatedAt);
+  notifySubscribers();
+}
+
+export function setCachedTokenBalanceFailure(
+  owner: `0x${string}`,
+  token: Token,
+  failedAt = Date.now(),
+): void {
+  const key = cacheKey(owner, token);
+  const version = nextRequestVersion(key);
+  storeFailure(key, version, failedAt);
+  notifySubscribers();
+}
+
 export function getTokenBalanceSnapshot(
   owner: `0x${string}`,
   tokens: Token[],
@@ -153,7 +176,7 @@ export function getTokenBalanceSnapshot(
       cache.delete(key);
     }
 
-    if (inFlight.has(key)) {
+    if (inFlight.has(key) && !states[publicKey]) {
       states[publicKey] = 'loading';
     } else if (!states[publicKey]) {
       const failedAt = failures.get(key);

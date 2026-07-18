@@ -5,10 +5,16 @@ import { logDevEvent } from '../../../../../shared/debug/dev-event-log';
 import type { InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
 import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
 import type { Token } from '../../../domains/routefi/types';
+import { tokenKey } from '../../../domains/tokens/token-selector-model';
 import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { collectTokenBalanceReadValues } from '../../../domains/wallet/balance-read-items';
 import type { TokenBalanceInfo } from '../../../domains/wallet/balances';
+import {
+  getTokenBalanceSnapshot,
+  setCachedTokenBalance,
+} from '../../../domains/wallet/token-balances';
 import { collectTokenMetadataReadValues, type TokenMetadataInfo } from '../../../domains/wallet/token-metadata-reader';
+import { consumeCustomTokenImportPoolKind } from '../../../domains/tokens/custom-token-import-probe';
 import { buildSelectionReadPlan } from './selection-read-items';
 
 export type SwapMode = 'fourmeme' | 'flap' | 'openfour' | 'native-wrap' | 'routefi';
@@ -108,11 +114,25 @@ export async function runSelectionOrchestrator(input: SelectionOrchestratorInput
   const execute = input.execute ?? executeAggregateReadPlan;
   const tokens = [input.tokenIn, input.tokenOut];
   const nativeWrapPair = getNativeWrapPair(input.chainId, input.tokenIn, input.tokenOut);
+  const knownPoolKinds = Object.fromEntries(
+    tokens.flatMap((token) => {
+      const kind = consumeCustomTokenImportPoolKind(input.chainId, token.address);
+      return kind ? [[token.address.toLowerCase(), kind]] : [];
+    }),
+  );
+  const balanceSnapshot = input.owner
+    ? getTokenBalanceSnapshot(input.owner, tokens)
+    : { balances: {}, states: {} };
+  const freshBalances = Object.fromEntries(
+    Object.entries(balanceSnapshot.balances).filter(([key]) => balanceSnapshot.states[key] === 'fresh'),
+  );
   const buildResult = buildSelectionReadPlan({
     chainId: input.chainId,
     owner: input.owner,
     tokens,
     skipHandlerDetect: Boolean(nativeWrapPair),
+    knownPoolKinds,
+    skipBalanceKeys: new Set(Object.keys(freshBalances)),
   });
 
   if (__DEV_EVENT_LOG__) {
@@ -154,6 +174,13 @@ export async function runSelectionOrchestrator(input: SelectionOrchestratorInput
   }
 
   const mode = nativeWrapPair ? 'native-wrap' : resolveMode({ tokenIn: input.tokenIn, tokenOut: input.tokenOut, poolKinds });
+  const readBalances = collectTokenBalanceReadValues(selectionResult.values);
+  if (input.owner) {
+    for (const token of tokens) {
+      const balance = readBalances[tokenKey(token)];
+      if (balance) setCachedTokenBalance(input.owner, token, balance);
+    }
+  }
   const result: SelectionOrchestratorResult = {
     mode,
     internalMatch: resolveInternalMatchFromPoolKinds({
@@ -163,7 +190,7 @@ export async function runSelectionOrchestrator(input: SelectionOrchestratorInput
       poolKinds,
     }),
     poolKinds,
-    balances: collectTokenBalanceReadValues(selectionResult.values),
+    balances: { ...freshBalances, ...readBalances },
     metadata: collectTokenMetadataReadValues(selectionResult.values, input.chainId),
     warning,
   };

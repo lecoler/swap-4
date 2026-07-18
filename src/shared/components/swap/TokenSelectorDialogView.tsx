@@ -84,9 +84,16 @@ function renderImportPreview(importPreview: TokenImportPreviewView) {
         <strong>{importPreview.token.symbol}</strong>
         {importPreview.token.addressLine}
       </span>
-      <button class="button primary token-row-action" type="button" onClick={importPreview.onImport}>
-        {t('Import')}
-      </button>
+      <span class="token-import-actions">
+        {importPreview.token.balance !== undefined || importPreview.token.balanceLoading ? (
+          <span class="token-balance">
+            {importPreview.token.balanceLoading ? <LoadingInline label={t('Loading balance')} /> : importPreview.token.balance}
+          </span>
+        ) : null}
+        <button class="button primary token-row-action" type="button" onClick={importPreview.onImport}>
+          {t('Import')}
+        </button>
+      </span>
     </div>
   );
 }

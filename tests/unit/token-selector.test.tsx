@@ -4,6 +4,7 @@ import { act } from 'preact/test-utils';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import { TokenSelector } from '../../src/ecosystems/evm/components/TokenSelector';
 import { clearTokenBalanceCache, loadTokenBalances } from '../../src/ecosystems/evm/domains/wallet/token-balances';
+import type { CustomTokenImportProbeResult } from '../../src/ecosystems/evm/domains/tokens/custom-token-import-probe';
 
 const bnb: Token = {
   chainId: 56,
@@ -176,6 +177,40 @@ describe('TokenSelector', () => {
 
     expect(onImportToken).toHaveBeenCalledOnce();
     expect(onSelect).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+  });
+
+  it('shows and forwards the connected-wallet balance returned by the import probe', async () => {
+    vi.useFakeTimers();
+    const onSelect = vi.fn();
+    renderSelector({
+      walletAccount: '0x1111111111111111111111111111111111111111',
+      onSelect,
+      resolveImportProbe: vi.fn(async (): Promise<CustomTokenImportProbeResult> => ({
+        token: {
+          chainId: 56,
+          address: '0x2222222222222222222222222222222222222222',
+          symbol: 'NEW',
+          name: 'New Token',
+          decimals: 6,
+        },
+        balance: { raw: 4_200_000n, formatted: '4.2' },
+        poolKind: 'routefi',
+        probedAt: Date.now(),
+      })),
+    });
+
+    fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), {
+      target: { value: '0x2222222222222222222222222222222222222222' },
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(screen.getByText('4.2')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '导入' }));
+
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ symbol: 'NEW', imported: true }), '4.2');
     vi.useRealTimers();
   });
 });

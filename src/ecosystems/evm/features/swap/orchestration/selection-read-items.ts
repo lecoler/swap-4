@@ -25,6 +25,7 @@ function uniqueTokens(tokens: readonly Token[]): Token[] {
 function buildSelectionPoolKindInput(input: {
   chainId: number;
   tokens: readonly Token[];
+  knownPoolKinds?: Record<string, HandlerPoolKind>;
 }): { detectTokens: `0x${string}`[]; defaultPoolKinds: Record<string, HandlerPoolKind> } {
   const defaultPoolKinds: Record<string, HandlerPoolKind> = {};
   const detectTokens: `0x${string}`[] = [];
@@ -32,6 +33,11 @@ function buildSelectionPoolKindInput(input: {
 
   for (const token of uniqueTokens(input.tokens)) {
     const address = normalizeAddress(token.address);
+    const knownPoolKind = input.knownPoolKinds?.[address];
+    if (knownPoolKind && knownPoolKind !== 'unknown') {
+      defaultPoolKinds[address] = knownPoolKind;
+      continue;
+    }
     if (address === ZERO_ADDRESS || isCommonToken(token)) {
       defaultPoolKinds[address] = 'routefi';
       continue;
@@ -49,14 +55,21 @@ export function buildSelectionReadPlan(input: {
   owner?: `0x${string}`;
   tokens: readonly Token[];
   skipHandlerDetect?: boolean;
+  knownPoolKinds?: Record<string, HandlerPoolKind>;
+  skipBalanceKeys?: ReadonlySet<string>;
 }): SelectionReadPlanBuildResult {
-  const poolInput = buildSelectionPoolKindInput({ chainId: input.chainId, tokens: input.tokens });
+  const poolInput = buildSelectionPoolKindInput({
+    chainId: input.chainId,
+    tokens: input.tokens,
+    knownPoolKinds: input.knownPoolKinds,
+  });
   const items: AggregateReadItem<unknown>[] = [];
   const detectItem = input.skipHandlerDetect
     ? undefined
     : buildHandlerDetectPoolTypesReadItem({ chainId: input.chainId, tokens: poolInput.detectTokens, allowFailure: true });
   if (detectItem) items.push(detectItem);
-  items.push(...buildTokenBalanceReadItems({ owner: input.owner, tokens: input.tokens }));
+  const balanceTokens = input.tokens.filter((token) => !input.skipBalanceKeys?.has(tokenKey(token)));
+  items.push(...buildTokenBalanceReadItems({ owner: input.owner, tokens: balanceTokens }));
   items.push(...buildMissingTokenMetadataReadItems({ chainId: input.chainId, tokens: uniqueTokens(input.tokens) }));
   return {
     plan: { items },

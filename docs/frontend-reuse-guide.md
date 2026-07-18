@@ -78,6 +78,7 @@
 | 用户偏好 | `src/shared/preferences/user-preferences.ts` | 主题、语言、网络、交易设置、榜单显示与钱包类型提示只更新 `w.userPreferences.v2` 的对应字段；不要新增零散配置 key |
 | 静态数据 | `src/shared/static-data/**` | 不绕过 URL、字节、UTF-8、schema、SHA-256 和缓存校验；持久化 key 不包含数据源 URL，Banner 全局一条，token list/榜单按链各一条 |
 | 代币元数据缓存 | `domains/tokens/token-metadata-cache.ts` | 每链聚合一条、7 天 TTL、最多 256 项；批量解析必须批量落盘，禁止恢复每代币一个 localStorage key |
+| 自定义代币导入探测 | `domains/tokens/custom-token-import-probe.ts` | 一个 Aggregate3 计划组合缺失 metadata、可选钱包余额和 Handler 池类型；结果分别进入 metadata cache、账户余额 cache 和 5 秒一次性 pool-kind warmup，禁止把三种生命周期合并存储 |
 | 金额 | `src/shared/amount.ts` | 不手写 decimal/BigInt 转换 |
 | 懒加载组件 | `useLazyComponent()` | 不复制 lazy loading state 逻辑 |
 
@@ -111,7 +112,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 ### Swap 稳定规则
 
 - BSC RouteFi 至少一侧是 common token；非法持久化币对回退 BNB/USDT。
-- Swap 金额框余额按钱包、链和代币隔离保存；选币时复用选择器已有余额，未变化一侧不得因 dirty 刷新回退为 `--`。
+- Swap 金额框余额按钱包、链和代币隔离保存；选币和自定义导入时复用选择器已有 fresh 余额，已预取一侧不得因 selection 再次读取而回退为 `--`。
 - quote 失败必须清空可执行 quote/finalQuote 并禁用提交，不能用旧报价或伪造报价兜底。
 - RouteFi 首次提交必须已有同上下文 executable quote；3000ms freshness 只驱动后台刷新，不得作为按钮禁用条件。allowance readiness 使用 chain/account/token/spender 稳定键，金额变化期间保留 ready 状态并只比较缓存 raw allowance；仅首次准备、approve 确认后和 swap 确认后的 dirty 刷新允许上链复查。按钮事件消费最近一次同上下文成功 quote 及已准备的输入币余额、allowance、钱包批量能力和设置弹层 Gas Price；非批量点击后仅允许 `eth_estimateGas` 与钱包交易请求，不得补发余额、allowance、`eth_gasPrice`、capability、独立 `eth_call` 或 Gas 余额读取。
 - `approveReady`、`approvalPending`、`readyToSwap` 继续刷新；只有 final 构造或发送交易阶段暂停。
