@@ -1138,7 +1138,7 @@ html[data-theme='dark'] .explorer-link-icon {
   position: fixed;
   width: max-content;
   white-space: pre-line;
-  z-index: 60;
+  z-index: 110;
 }
 
 .tooltip-line {
