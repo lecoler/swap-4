@@ -28,13 +28,13 @@
 
 | 能力 | 当前状态 |
 | --- | --- |
-| BSC 普通兑换 | RouteFi `QuoteEngine` static call 询价，按返回的固定 Route 通过 `SwapExecutor` 提交；当前 QuoteEngine/SwapExecutor 已通过 checksum 与非空 runtime 校验，Handler 价格/测税回归和 `FIST → USDT → USDC → CYS` 真实三跳页面询价通过，本轮未广播真实兑换交易；支持 Exact Input/Output、提交前 static/estimate/balance/allowance/gas 门禁和 EIP-5792 原子批量 |
+| BSC 普通兑换 | RouteFi `QuoteEngine` static call 询价，按返回的固定 Route 通过 `SwapExecutor` 提交；当前 QuoteEngine/SwapExecutor 已通过 checksum 与非空 runtime 校验，Handler 价格/测税回归和 `FIST → USDT → USDC → CYS` 真实三跳页面询价通过；支持 Exact Input/Output、readiness 前置、非批量 `eth_estimateGas → eth_sendTransaction` 快路径和 EIP-5792 原子批量，本轮浏览器验收未广播真实交易 |
 | 内盘兑换 | FourMeme、OpenFour、Flap 独立模式，支持池类型识别、募集币校正、报价和交易构造 |
 | Native wrap | 按链级 `wrappedNative` 配置识别，使用标准 `deposit()` / `withdraw(uint256)`，不进入 RouteFi |
 | 交易详情 | 兑换路径保留逐跳 token、箭头 DEX 图标、协议提示和高级详情入口；三跳路线使用紧凑单行轨道，桌面/移动端分别缩短箭头与间距，极窄宽度只在路径内部横向滚动，详情按钮固定且页面不产生横向溢出 |
 | 选币 | 常用代币、搜索、导入、管理、自定义缓存和余额排序；EVM 钱包余额在首屏 secondary delayed idle 后以额外低优先级 idle 按当前交易对/common/导入/榜单/其余列表顺序预取，60 秒 fresh、5 分钟 stale、40 个 ERC-20 一批并进行中去重，选择器交互可提前触发但不重复整表读取；失败余额保持 unknown，成交确认后强制刷新交易对；历史币对会等待 cached token list 合并后恢复，不会被首批默认币对提前覆盖；BSC RouteFi 强制至少一侧为 common token，当前唯一集合为 BNB/WBNB/ETH/USDT/USDC/USD1/FIST |
 | 询价与刷新 | RouteFi `quoteRoute*` 承担金额变化与1500ms固定路径报价；`quoteBest*` 在首屏恢复/切币后后台执行，金额稳定100ms后再执行并以此为锚点每30秒刷新 Route。所有发现入口由按 context 唯一的 latest-wins 协调器串行化，同金额共享、不同金额只保留最新 pending，旧响应不落缓存；Exact Input/Output 完全隔离。Route、长期 display Rate 和质量 baseline 统一写入 IndexedDB 单记录，内存上限全局64/单链32、30天未访问回收；保留0.8% UI-only偏移，正式报价形成3000ms executable snapshot并支持点击认领，运输层失败不删除有效 Route |
-| 交易就绪 | RouteFi spender 已知后提前读取 ERC-20 allowance；allowance/ERC-20余额按上下文和 dirty 事件复用，原生币 Gas 余额按3000ms snapshot复用。点击仍执行钱包/chain本地校验、最终 static simulation、estimateGas 与资金门禁，但不再无条件重复同类链上读取 |
+| 交易就绪 | RouteFi executable quote、输入币余额、allowance、钱包原子批量能力和设置弹层 Gas Price 均在按钮可用前准备；余额/allowance 按上下文与 dirty 事件复用，3000ms executable snapshot 到期会立即使按钮失效并由周期报价恢复。普通非批量点击只消费缓存并执行携带冻结 gasPrice 的 `eth_estimateGas`，120% buffer 后立即请求钱包 `eth_sendTransaction`；不再点击时读取余额、allowance、`eth_gasPrice`、capability、独立 `eth_call` 或 Gas 余额 |
 | EVM RPC | 固定节点通过 `pnpm rpc:add` 录入普通 HTTP/WSS 或 NodeReal HTTP/WSS；节点 ID 可识别且不泄漏凭据，公共/内部配置隔离并受生产扫描保护；首屏 Loading 与 EvmShell chunk 并行执行1样本 quick selection（单节点800ms、全局1400ms），完成或超时后放行，页面后再执行4样本完整测速；排名保存在脱敏会话快照，429/超时/网络错误支持冷却、fallback和恢复探测 |
 | Handler | 当前启用参数化 ABI 地址 `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48`；前端每次价格/测税调用传入当前 QuoteEngine 与 SwapExecutor，地址、ABI、调用参数和测税缓存 schema 已原子切换。链上 checksum、非代理、owner、`0.002 BNB` 余额、源码 runtime 一致性、RouteFi/内盘价格、internal/routed 测税和提款权限只读门禁全部通过。既有失败隔离和第三方候补保持不变，未增加临时停用逻辑 |
 | 自动滑点 | 首次访问默认开启；当前方向 Handler fresh 实测优先，不可用时使用 GoPlus/Honeypot 有效方向税率的 bps 平均值；两者都不可用时保留自动偏好并临时使用手动滑点；有效滑点超过 10% 时允许继续交易并把交易按钮显示为 warning |
@@ -59,7 +59,7 @@
 - App、EVM、Solana 和 shared runtime 已按生态拆分；无钱包首屏不静态加载 EVM/Solana 业务 runtime。进入 EVM 后由 `EvmShell` 立即预取当前 Swap 路由；Solana 首先渲染无 SDK Swap core，Connection、余额和提交 runtime 按钱包/交互路径加载；EVM/Solana 的 Swap 主面板共用 `SwapPanelView`。
 - EVM 列表余额预取保持独立动态 runtime，不进入 `SwapPage` 静态 viem/Multicall 依赖图；选择器通过内存快照订阅渐进展示余额。Solana 继续复用既有页面级列表余额预取、请求去重和交易后强制刷新实现。
 - 全局 CSS 按 tokens/base/primitives/components/utilities 分层，弹层扩展样式和交易记录路由样式异步加载；初始 CSS 受 11.5KB gzip 门禁保护。
-- 2026-07-17 已执行 `pnpm run build`：TypeScript 与 Vite 构建通过，884 modules transformed。当前 bundle 报告关键原始 gzip：SwapPage 18.85KB、LiquidityPage 14.73KB；SolanaShell 14.47KB、静态图 34.59KB。两套静态图均不含各自重型 SDK/读取 runtime，Solana 静态图也不含 Buffer 和全局刷新调度器。最新提交构建数据以 [`performance-budget.md`](performance-budget.md) 为准。
+- 2026-07-18 已执行 `pnpm run build`：TypeScript、Vite 构建与内部 RPC 泄漏检查通过，893 modules transformed。当前关键产物 gzip：SwapPage 19.71KB（严格预算口径 19.24KB）、swap-submit-runtime 5.12KB、LiquidityPage 15.15KB、SolanaShell 14.87KB；最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
 - 本地首屏测量固定覆盖五类 profile；最新 Fast 4G + 4× CPU 测量全部通过，无禁止 chunk、console error 和横向溢出。时序明细只保存在 `.tmp/first-screen-load-latest.json`，不在文档固化易受机器状态影响的耗时快照。
 - 2026-07-17 已执行完整质量门禁：201 个 Vitest 文件、1217 个单元测试全部通过，22 个 Playwright E2E 在单 worker 稳定回归中全部通过；`pnpm audit --prod` 无已知漏洞，Handler 提款脚本 4 个安全门禁测试通过。
 - ESLint 10 flat config 已接入 JavaScript、TypeScript、TSX 和 Preact Hooks 检查；格式规则与当前 WebStorm 代码格式保持兼容。

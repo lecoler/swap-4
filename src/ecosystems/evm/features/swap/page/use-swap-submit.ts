@@ -1,4 +1,4 @@
-import { useRef } from 'preact/hooks';
+import { useCallback, useRef } from 'preact/hooks';
 import { t } from '../../../../../shared/i18n';
 import type { UseSwapSubmitInput } from './swap-submit-runtime';
 
@@ -17,6 +17,11 @@ export function useSwapSubmit(input: UseSwapSubmitInput) {
   const routeFiSubmitInFlightRef = useRef(false);
   inputRef.current = input;
 
+  const preload = useCallback(async () => {
+    const runtime = await loadSwapSubmitRuntime();
+    await runtime.preloadSwapSubmitDependencies();
+  }, []);
+
   const submit = async () => {
     const routeFiSubmit = inputRef.current.quoteResult?.sourceId === 'routefi';
     if (routeFiSubmit && routeFiSubmitInFlightRef.current) return;
@@ -31,5 +36,5 @@ export function useSwapSubmit(input: UseSwapSubmitInput) {
     }
   };
 
-  return { submit };
+  return { submit, preload };
 }

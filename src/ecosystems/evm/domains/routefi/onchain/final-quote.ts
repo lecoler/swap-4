@@ -7,7 +7,7 @@ import { ERC20_ABI, SWAP_EXECUTOR_ABI } from './abi';
 import type { QuoteParams, RouteFiOnchainRawQuote, RouteFiOnchainRoute } from './types';
 import { MAX_UINT256_APPROVAL } from '../../wallet/approval';
 import { readErc20Allowance, type AllowanceReadClient } from '../../wallet/allowance';
-import { ensureAllowanceReady } from '../../wallet/allowance-readiness';
+import { ensureAllowanceReady, getAllowanceReadinessSnapshot } from '../../wallet/allowance-readiness';
 import { resolveRouteFiSubmissionBounds } from './submit-policy';
 
 interface BuildRouteFiOnchainFinalQuoteOptions {
@@ -17,6 +17,7 @@ interface BuildRouteFiOnchainFinalQuoteOptions {
   account: `0x${string}`;
   recipient?: `0x${string}`;
   publicClient?: AllowanceReadClient;
+  allowanceMode?: 'refresh-if-needed' | 'cache-only';
   now?: () => number;
   baseSlippageBps?: number;
 }
@@ -87,8 +88,14 @@ async function readAllowance(
   owner: `0x${string}`,
   spender: `0x${string}`,
   publicClient?: AllowanceReadClient,
+  mode: 'refresh-if-needed' | 'cache-only' = 'refresh-if-needed',
 ): Promise<bigint> {
   if (isNativeToken(token)) return 0n;
+  if (mode === 'cache-only') {
+    const snapshot = getAllowanceReadinessSnapshot({ chainId, token: token.address, owner, spender });
+    if (snapshot.status !== 'ready') throw new Error('ROUTEFI_ALLOWANCE_NOT_READY');
+    return snapshot.allowance;
+  }
   if (!publicClient) {
     return ensureAllowanceReady({
       chainId,
@@ -128,7 +135,14 @@ export async function buildRouteFiOnchainFinalQuote(options: BuildRouteFiOnchain
     quote: raw.quote,
     baseSlippageBps: options.baseSlippageBps,
   });
-  const allowance = await readAllowance(options.chainId, options.inputToken, options.account, spender, options.publicClient);
+  const allowance = await readAllowance(
+    options.chainId,
+    options.inputToken,
+    options.account,
+    spender,
+    options.publicClient,
+    options.allowanceMode,
+  );
   // BNB 不走 ERC20 allowance；ERC20 只在当前授权不足时触发 approve，实际授权给 uint256.max。
   const needApprove = !isNativeToken(options.inputToken) && allowance < bounds.requiredInput;
   const deadline = getDeadline(raw, options.now ?? Date.now);

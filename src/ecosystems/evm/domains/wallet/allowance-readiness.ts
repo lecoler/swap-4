@@ -52,6 +52,17 @@ export function getCachedAllowance(input: AllowanceReadinessKey): AllowanceCache
   return cache.get(allowanceReadinessKey(input));
 }
 
+export type AllowanceReadinessSnapshot =
+  | { status: 'ready'; allowance: bigint }
+  | { status: 'missing' | 'failed' | 'stale' };
+
+export function getAllowanceReadinessSnapshot(input: AllowanceReadinessKey): AllowanceReadinessSnapshot {
+  const entry = getCachedAllowance(input);
+  if (!entry) return { status: 'missing' };
+  if (entry.status !== 'ready') return { status: entry.status };
+  return { status: 'ready', allowance: entry.allowance };
+}
+
 export function setCachedAllowance(input: AllowanceReadinessKey & {
   allowance: bigint;
   status?: AllowanceCacheStatus;

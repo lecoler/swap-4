@@ -21,7 +21,10 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     const hasSwapRefreshWork = () => hasAmountRefreshWork || hasPendingBalanceDirty() || hasPendingReadinessPrecheck();
 
     // quote、授权预检和余额属于交易刷新；Handler 当前价使用下方独立调度器，互不等待。
-    if (!input.readinessPrecheckKey) input.readinessPrecheckKeyRef.current = '';
+    if (!input.readinessPrecheckKey) {
+      input.readinessPrecheckKeyRef.current = '';
+      input.setReadinessPrecheckReadyKey('');
+    }
     if (!input.balanceDirtyKey) {
       input.balanceDirtyKeyRef.current = '';
     }
@@ -29,16 +32,19 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     if (!hasSwapRefreshWork()) return undefined;
 
     let stopped = false;
+    let skipQuoteOnNextRun = false;
     const quoteControllerRef: { current: AbortController | undefined } = { current: undefined };
 
     const runSwapRefresh = async () => {
       try {
         const runtime = await loadSwapRefreshRuntime();
         if (stopped) return;
+        const skipQuote = skipQuoteOnNextRun;
+        skipQuoteOnNextRun = false;
         await runtime.runSwapRefreshRuntime(input, {
           isStopped: () => stopped,
           quoteControllerRef,
-        });
+        }, { skipQuote });
       } catch {
         input.setQuotePollingActive(false);
       }
@@ -59,6 +65,9 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     if (input.currentQuoteKey && input.pendingSwapRefreshRunKeyRef.current === input.currentQuoteKey) {
       input.pendingSwapRefreshRunKeyRef.current = '';
       // 输入 debounce 到期但任务尚未注册时，注册完成后立即补跑首个 swap-refresh。
+      handle.runNow();
+    } else if (hasPendingReadinessPrecheck()) {
+      skipQuoteOnNextRun = true;
       handle.runNow();
     }
     return () => {

@@ -135,6 +135,7 @@ export interface SwapRefreshEffectInput {
   setQuotePollingActive: Dispatch<StateUpdater<boolean>>;
   setQuoteRate: Dispatch<StateUpdater<QuoteRate | undefined>>;
   setQuoteResult: Dispatch<StateUpdater<QuoteResult | undefined>>;
+  setReadinessPrecheckReadyKey: Dispatch<StateUpdater<string>>;
   setReceiveAmount: Dispatch<StateUpdater<string>>;
   setReceiveBalance: (balance: string | undefined) => void;
   setStatus: Dispatch<StateUpdater<SwapStatus>>;
@@ -165,7 +166,11 @@ export async function runSwapPriceRefreshRuntime(
   }
 }
 
-export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, control: SwapRefreshRuntimeControl): Promise<void> {
+export async function runSwapRefreshRuntime(
+  input: SwapRefreshEffectInput,
+  control: SwapRefreshRuntimeControl,
+  options: { skipQuote?: boolean } = {},
+): Promise<void> {
     const quoteCanRefresh = () => {
       const initialQuoteReady = input.hasActiveAmount && Boolean(input.currentQuoteKey) && input.status === 'previewLoading';
       const quoteInputReady = input.isPreviewFresh || initialQuoteReady;
@@ -425,6 +430,7 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
       if (!input.readinessPrecheckKey || input.readinessPrecheckKeyRef.current === input.readinessPrecheckKey) return;
       if (!input.wallet || !input.tokenIn || !input.tokenOut || !input.quoteResult) return;
       input.readinessPrecheckKeyRef.current = input.readinessPrecheckKey;
+      input.setReadinessPrecheckReadyKey('');
       const readinessContext = buildSwapAsyncContext({
         quoteKey: input.currentQuoteKey,
         tokenIn: input.tokenIn,
@@ -443,6 +449,7 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
           routeFiPublicClient: input.quoteResult.sourceId === 'routefi'
             ? createSelectedWalletPublicClient(input.wallet)
             : undefined,
+          routeFiAllowanceMode: 'refresh-if-needed',
         });
         if (control.isStopped() || input.readinessPrecheckKeyRef.current !== input.readinessPrecheckKey) return;
         if (!sameSwapAsyncContext(readinessContext, input.latestSwapAsyncContextRef.current)) {
@@ -452,7 +459,8 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
         }
         const routeFiRefreshInFlight = input.quoteResult.sourceId === 'routefi'
           && input.latestSwapStatusRef.current === 'previewLoading';
-        if (input.latestSwapStatusRef.current !== 'previewReady' && !routeFiRefreshInFlight) {
+        if (!['previewReady', 'approveReady', 'approvalPending', 'readyToSwap'].includes(input.latestSwapStatusRef.current)
+          && !routeFiRefreshInFlight) {
           // 内盘 source 首次确认时可能触发一次模式切换重报价；等 previewReady 恢复后再执行同一个预检 key。
           if (input.readinessPrecheckKeyRef.current === input.readinessPrecheckKey) input.readinessPrecheckKeyRef.current = '';
           return;
@@ -465,8 +473,12 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
           // 不需要授权时不缓存 swap calldata；用户点击交易时再用最新 quote 构造 final quote。
           input.setFinalQuote(undefined);
         }
+        input.setReadinessPrecheckReadyKey(input.readinessPrecheckKey);
       } catch {
-        // dirty 授权预检只做一次辅助状态刷新；失败时保留点击提交时的正式 final quote 构造。
+        if (input.readinessPrecheckKeyRef.current === input.readinessPrecheckKey) {
+          input.readinessPrecheckKeyRef.current = '';
+        }
+        input.setReadinessPrecheckReadyKey('');
       }
     };
 
@@ -506,17 +518,23 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
         }));
       }
       try {
-        const useRouteFiDirectQuote =
+        const useRouteFiDirectQuote = !options.skipQuote &&
           input.activeSwapMode === 'routefi' &&
           input.hasActiveAmount &&
           Boolean(input.pollingQuoteContext && input.currentQuoteKey);
-        const useInternalAggregate =
+        const useInternalAggregate = !options.skipQuote &&
           isInternalSwapMode(input.activeSwapMode) &&
           Boolean(input.internalModeInitState && input.internalModeInitState.key === input.internalModeInitKey) &&
           input.hasActiveAmount &&
           Boolean(input.pollingQuoteContext && input.currentQuoteKey);
         const results = await Promise.allSettled([
-          useRouteFiDirectQuote ? refreshRouteFiQuote() : useInternalAggregate ? refreshInternalAggregate() : refreshQuote(),
+          options.skipQuote
+            ? Promise.resolve()
+            : useRouteFiDirectQuote
+              ? refreshRouteFiQuote()
+              : useInternalAggregate
+                ? refreshInternalAggregate()
+                : refreshQuote(),
           refreshBalancesDirty(),
           refreshReadinessPrecheck(),
         ]);

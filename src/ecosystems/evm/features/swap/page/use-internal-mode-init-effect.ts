@@ -1,6 +1,5 @@
 import { useEffect, type Dispatch, type StateUpdater } from 'preact/hooks';
 import { getChain, ZERO_ADDRESS } from '../../../config/chains';
-import { friendlyError } from '../../../domains/routefi/errors';
 import { t } from '../../../../../shared/i18n';
 import type { Address, Token } from '../../../domains/routefi/types';
 import { findInternalRaisedToken } from '../../../domains/quotes/internal/internal-raised-tokens';
@@ -182,6 +181,8 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput) {
           input.swapRefreshHandleRef.current.runNow();
         }
       } catch (initError) {
+        if (cancelled) return;
+        const { friendlyError } = await import('../../../domains/routefi/errors');
         if (cancelled) return;
         input.setInternalModeInitState(undefined);
         input.setQuoteBlockingMessage(friendlyError(initError));

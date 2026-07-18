@@ -23,6 +23,11 @@ const text = {
   inputAmount: '输入金额',
   invalidAmount: '请输入有效金额',
   insufficientBalance: '余额不足',
+  balanceLoading: '余额加载中',
+  quoteRefreshing: '刷新最终报价中',
+  allowanceLoading: '检查授权中',
+  gasPriceLoading: '准备 Gas 价格中',
+  capabilityLoading: '检查钱包能力中',
   connectWallet: '请先连接钱包',
   routeSearching: '正在寻找最优交易路径',
   quoteUnavailable: '暂无报价',
@@ -31,6 +36,24 @@ const text = {
 };
 
 describe('resolveSubmitState', () => {
+  it.each([
+    ['balanceReady', '余额加载中', 'balanceLoading'],
+    ['executableQuoteReady', '刷新最终报价中', 'quoteRefreshing'],
+    ['allowanceReady', '检查授权中', 'allowanceLoading'],
+    ['capabilityReady', '检查钱包能力中', 'capabilityLoading'],
+    ['gasPriceReady', '准备 Gas 价格中', 'gasPriceLoading'],
+  ] as const)('blocks RouteFi submission while %s is not ready', (field, expectedText, reason) => {
+    expect(resolveSubmitState({
+      status: 'previewReady',
+      tokenIn: token,
+      tokenOut: token,
+      payAmount: '1',
+      payBalance: '2',
+      [field]: false,
+      text,
+    })).toEqual({ text: expectedText, disabled: true, reason });
+  });
+
   it('keeps a submitted RouteFi approval disabled while its receipt is pending', () => {
     expect(resolveSubmitState({
       status: 'approvalPending',

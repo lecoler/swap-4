@@ -26,11 +26,18 @@ export function buildQuoteCacheKey(request: PreviewRequest): string {
 export function getCachedPreview(key: string, now = Date.now()): PreviewQuote | undefined {
   const entry = quoteCache.get(key);
   if (!entry) return undefined;
-  if (now - entry.createdAt > QUOTE_CACHE_TTL_MS) {
+  if (now - entry.createdAt >= QUOTE_CACHE_TTL_MS) {
     quoteCache.delete(key);
     return undefined;
   }
   return entry.preview;
+}
+
+export function getCachedPreviewExpiresAt(key: string, now = Date.now()): number | undefined {
+  const entry = quoteCache.get(key);
+  if (!entry) return undefined;
+  const expiresAt = entry.createdAt + QUOTE_CACHE_TTL_MS;
+  return expiresAt > now ? expiresAt : undefined;
 }
 
 export function setCachedPreview(key: string, preview: PreviewQuote, now = Date.now()): void {

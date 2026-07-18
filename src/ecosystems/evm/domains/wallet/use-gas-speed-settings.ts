@@ -9,6 +9,7 @@ import {
   storeGasSpeedKey,
 } from './gas-speed';
 import type { WalletState } from './wallet-types';
+import { resolveGasPriceWei } from './gas-overrides';
 
 type GasSpeedStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -88,12 +89,18 @@ export function useGasSpeedSettings(input: UseGasSpeedSettingsInput) {
     () => getGasSpeedOptions(input.chainId, defaultGasPriceWei),
     [defaultGasPriceWei, input.chainId],
   );
+  const gasPriceWei = useMemo(
+    () => resolveGasPriceWei({ chainId: input.chainId, selectedGasSpeed, defaultGasPriceWei }),
+    [defaultGasPriceWei, input.chainId, selectedGasSpeed],
+  );
 
   return {
     selectedGasSpeed,
     defaultGasPriceWei,
     gasOptions,
     gasLoading,
+    gasPriceWei,
+    gasPriceReady: Boolean(gasPriceWei),
     onGasSpeedChange,
     refreshDefaultGasPrice,
   };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyGasOverridesToTx, resolveGasSpeedOverrides } from '../../src/ecosystems/evm/domains/wallet/gas-overrides';
+import { applyGasOverridesToTx, resolveGasPriceWei, resolveGasSpeedOverrides } from '../../src/ecosystems/evm/domains/wallet/gas-overrides';
 import type { LiquidityTxPlan } from '../../src/ecosystems/evm/features/liquidity/types';
 import type { TxPayload } from '../../src/ecosystems/evm/domains/routefi/types';
 
@@ -18,6 +18,11 @@ describe('gas overrides', () => {
 
   it('omits gas override when default query failed', () => {
     expect(resolveGasSpeedOverrides({ chainId: 56, selectedGasSpeed: 'default' })).toEqual({});
+  });
+
+  it('exposes explicit RouteFi gas-price readiness', () => {
+    expect(resolveGasPriceWei({ chainId: 56, selectedGasSpeed: 'default' })).toBeUndefined();
+    expect(resolveGasPriceWei({ chainId: 56, selectedGasSpeed: 'standard' })).toBe('5000000000');
   });
 
   it('overrides existing fee fields without mixing legacy and EIP-1559 fees', () => {

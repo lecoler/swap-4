@@ -113,6 +113,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 - BSC RouteFi 至少一侧是 common token；非法持久化币对回退 BNB/USDT。
 - Swap 金额框余额按钱包、链和代币隔离保存；选币时复用选择器已有余额，未变化一侧不得因 dirty 刷新回退为 `--`。
 - quote 失败必须清空可执行 quote/finalQuote 并禁用提交，不能用旧报价或伪造报价兜底。
+- RouteFi executable quote、输入币余额、allowance、钱包批量能力和设置弹层 Gas Price 必须在按钮可用前完成 readiness；按钮事件只消费快照。非批量点击后仅允许 `eth_estimateGas` 与钱包交易请求，不得补发余额、allowance、`eth_gasPrice`、capability、独立 `eth_call` 或 Gas 余额读取。
 - `approveReady`、`approvalPending`、`readyToSwap` 继续刷新；只有 final 构造或发送交易阶段暂停。
 - 当前 Handler 测税按 route family 分级：纯 V2/V3 使用固定买入 Route 的严格反向逐腿配对，Infinity/V4 使用 Handler 原始 independent-route；结果按 route/context、账户和配置进入有界 fresh/stale 内存缓存。自动滑点优先 Handler fresh 实测，缺失时使用 GoPlus/Honeypot 归一化后的方向平均值，最后回退手动滑点。
 - Swap 自动滑点在没有历史偏好时默认开启；用户选择手动滑点后持久化关闭。测税 unavailable 时自动滑点只暂停运行态，不改写自动偏好和手动滑点缓存；Handler 当前方向无有效 fresh 税率时，直接使用 GoPlus/Honeypot 的有效方向平均值候补，两者都不可用才临时回退手动滑点。有效滑点超过 10% 时不阻止交易，只通过 `swap-cta-warning` 切换交易按钮背景。

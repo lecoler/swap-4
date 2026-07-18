@@ -10,7 +10,7 @@ import type { FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/t
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { InternalPoolKind, InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
 import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../../../../shared/amount';
-import { buildQuoteCacheKey, getCachedPreview } from '../quote/quote-cache';
+import { buildQuoteCacheKey, getCachedPreview, getCachedPreviewExpiresAt } from '../quote/quote-cache';
 import { deriveQuoteDisplayState, selectDisplayQuoteResult } from '../quote/quote-display';
 import {
   estimateAmountIn,
@@ -182,6 +182,7 @@ export function SwapPage(props: SwapPageProps) {
   quoteRateRef.current = quoteRate;
   const [estimatedQuoteActive, setEstimatedQuoteActive] = useState(false);
   const [quotePollingActive, setQuotePollingActive] = useState(false);
+  const [, setQuoteFreshnessRevision] = useState(0);
   const [finalQuote, setFinalQuote] = useState<FinalQuote>();
   const [selectionPoolKinds, setSelectionPoolKinds] = useState<Record<string, HandlerPoolKind>>({});
   const [selectionPoolKindReadyKey, setSelectionPoolKindReadyKey] = useState('');
@@ -256,6 +257,7 @@ export function SwapPage(props: SwapPageProps) {
   const quoteInputBurstRef = useRef<QuoteInputBurstState>();
   const balanceDirtyKeyRef = useRef('');
   const readinessPrecheckKeyRef = useRef('');
+  const [readinessPrecheckReadyKey, setReadinessPrecheckReadyKey] = useState('');
   const handlerTaxRunKeyRef = useRef('');
   const latestSwapStatusRef = useRef<SwapStatus>('idle');
   const latestSwapAsyncContextRef = useRef<SwapAsyncContext>(
@@ -355,13 +357,24 @@ export function SwapPage(props: SwapPageProps) {
   const pendingQuoteEstimateToken = editedSide === 'pay' ? tokenOut : tokenIn;
   const hasPendingQuoteEstimate =
     status === 'previewLoading' && hasPositiveDisplayAmount(pendingQuoteEstimateAmount, pendingQuoteEstimateToken);
+  const previewExpiresAt = currentQuoteKey ? getCachedPreviewExpiresAt(currentQuoteKey) : undefined;
   const isPreviewFresh = Boolean(
     preview &&
       previewKey &&
       previewKey === currentQuoteKey &&
       executablePreviewKey === currentQuoteKey &&
+      previewExpiresAt &&
+      previewExpiresAt > Date.now() &&
       status !== 'previewLoading',
   );
+  useEffect(() => {
+    if (!previewExpiresAt) return undefined;
+    const timeout = window.setTimeout(
+      () => setQuoteFreshnessRevision((revision) => revision + 1),
+      Math.max(0, previewExpiresAt - Date.now() + 1),
+    );
+    return () => window.clearTimeout(timeout);
+  }, [previewExpiresAt]);
   const hasActiveAmount = Boolean(activeAmount && Number(activeAmount) > 0);
   const quoteDisplay = deriveQuoteDisplayState({
     hasActiveAmount,
@@ -439,7 +452,7 @@ export function SwapPage(props: SwapPageProps) {
   const quotePollingSubmitting = shouldPauseQuotePolling(status);
   const readinessPrecheckKey = useMemo(() => {
     if (!wallet || !tokenIn || !tokenOut || !quoteResult || quoteResult.sourceId === 'native-wrap') return '';
-    if (!isPreviewFresh || batchSettings.gasSavingEnabled || status !== 'previewReady') return '';
+    if (!isPreviewFresh || !['previewReady', 'approveReady', 'approvalPending', 'readyToSwap'].includes(status)) return '';
     if (quoteResult.requestKey !== currentQuoteKey) return '';
     const approvalAmount =
       quoteResult.inputAmount ??
@@ -456,7 +469,6 @@ export function SwapPage(props: SwapPageProps) {
       approvalAmount,
     ].join(':');
   }, [
-    batchSettings.gasSavingEnabled,
     chainId,
     currentQuoteKey,
     isPreviewFresh,
@@ -637,6 +649,7 @@ export function SwapPage(props: SwapPageProps) {
     setQuotePollingActive,
     setQuoteRate,
     setQuoteResult,
+    setReadinessPrecheckReadyKey,
     setReceiveAmount,
     setReceiveBalance,
     setStatus,
@@ -866,6 +879,7 @@ export function SwapPage(props: SwapPageProps) {
     setFinalQuote(undefined);
     // 清理现有 finalQuote 时同步释放主动授权预检 key；内盘模式切换重报价后需要允许同 key 重新预检。
     readinessPrecheckKeyRef.current = '';
+    setReadinessPrecheckReadyKey('');
     setExecutablePreviewKey('');
     setError('');
     clearQuoteBlockingMessage();
@@ -991,11 +1005,24 @@ export function SwapPage(props: SwapPageProps) {
     tokenOut,
   ]);
 
-  const { submit } = useSwapSubmit({
+  const requestExecutableQuoteRefresh = () => {
+    readinessPrecheckKeyRef.current = '';
+    setReadinessPrecheckReadyKey('');
+    setFinalQuote(undefined);
+    setExecutablePreviewKey('');
+    setStatus('previewLoading');
+    const handle = swapRefreshHandleRef.current;
+    if (handle) handle.runNow();
+    else if (currentQuoteKey) pendingSwapRefreshRunKeyRef.current = currentQuoteKey;
+  };
+
+  const { submit, preload: preloadSubmit } = useSwapSubmit({
     batchGasSavingEnabled: batchSettings.gasSavingEnabled,
+    atomicBatchSupported: batchSettings.gasSavingSupported,
     chainId,
     currentQuoteKey,
     defaultGasPriceWei: gasSettings.defaultGasPriceWei,
+    gasPriceWei: gasSettings.gasPriceWei,
     editedSide,
     finalQuote,
     hasActiveAmount,
@@ -1014,6 +1041,8 @@ export function SwapPage(props: SwapPageProps) {
     wallet,
     latestSwapAsyncContextRef,
     clearQuoteBlockingMessage,
+    requestExecutableQuoteRefresh,
+    triggerBalanceRefresh: () => setBalanceRefreshKey((key) => key + 1),
     connectWallet: props.connectWallet,
     onTradeRecorded: props.onTradeRecorded,
     onWalletChange: props.onWalletChange,
@@ -1034,6 +1063,26 @@ export function SwapPage(props: SwapPageProps) {
     setReceiveAmount,
     setStatus,
   });
+
+  useEffect(() => {
+    if (!wallet || !hasActiveAmount || activeSwapMode !== 'routefi') return;
+    void preloadSubmit();
+    if (gasSettings.selectedGasSpeed === 'default') void gasSettings.refreshDefaultGasPrice();
+  }, [activeSwapMode, gasSettings.refreshDefaultGasPrice, gasSettings.selectedGasSpeed, hasActiveAmount, preloadSubmit, wallet]);
+
+  useEffect(() => {
+    if (settingsOpen && wallet) void gasSettings.refreshDefaultGasPrice();
+  }, [gasSettings.refreshDefaultGasPrice, settingsOpen, wallet]);
+
+  const routeFiReadinessActive = activeSwapMode === 'routefi'
+    && hasActiveAmount
+    && quoteResult?.sourceId !== 'native-wrap';
+  const routeFiBatchPath = Boolean(
+    finalQuote?.needApprove && batchSettings.gasSavingEnabled && batchSettings.gasSavingSupported,
+  );
+  const routeFiAllowanceReady = Boolean(
+    readinessPrecheckKey && readinessPrecheckReadyKey === readinessPrecheckKey,
+  );
 
   function resetQuoteAfterTokenChange() {
     clearQuoteBlockingMessage();
@@ -1248,6 +1297,11 @@ export function SwapPage(props: SwapPageProps) {
           quoteBlockingMessage={quoteBlockingMessage}
           // preview 刷新中若已有非 0 本地估算，主按钮保持原提交流程。
           hasPendingQuoteEstimate={hasPendingQuoteEstimate}
+          balanceReady={routeFiReadinessActive ? payBalance !== undefined : undefined}
+          executableQuoteReady={routeFiReadinessActive ? isPreviewFresh : undefined}
+          allowanceReady={routeFiReadinessActive ? routeFiAllowanceReady : undefined}
+          capabilityReady={routeFiReadinessActive ? !batchSettings.gasSavingChecking : undefined}
+          gasPriceReady={routeFiReadinessActive ? routeFiBatchPath || gasSettings.gasPriceReady : undefined}
           valuation={valuation}
           tokenInRisk={tokenInRisk}
           tokenOutRisk={tokenOutRisk}

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { buildQuoteCacheKey, clearQuoteCache, getCachedPreview, QUOTE_CACHE_TTL_MS, setCachedPreview } from '../../src/ecosystems/evm/features/swap/quote/quote-cache';
+import { buildQuoteCacheKey, clearQuoteCache, getCachedPreview, getCachedPreviewExpiresAt, QUOTE_CACHE_TTL_MS, setCachedPreview } from '../../src/ecosystems/evm/features/swap/quote/quote-cache';
 import type { PreviewQuote, PreviewRequest } from '../../src/ecosystems/evm/domains/routefi/types';
 
 const baseRequest: PreviewRequest = {
@@ -39,6 +39,13 @@ describe('quote cache', () => {
     setCachedPreview(key, preview, 1000);
 
     expect(getCachedPreview(key, 1000 + QUOTE_CACHE_TTL_MS + 1)).toBeUndefined();
+  });
+
+  it('exposes the live expiry boundary for button readiness', () => {
+    const key = buildQuoteCacheKey(baseRequest);
+    setCachedPreview(key, preview, 1000);
+    expect(getCachedPreviewExpiresAt(key, 1001)).toBe(1000 + QUOTE_CACHE_TTL_MS);
+    expect(getCachedPreviewExpiresAt(key, 1000 + QUOTE_CACHE_TTL_MS)).toBeUndefined();
   });
 
   it('uses amount, side, token, slippage, fee mode, and fee version in the cache key', () => {

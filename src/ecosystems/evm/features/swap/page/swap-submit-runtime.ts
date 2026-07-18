@@ -4,7 +4,7 @@ import type { TradeRecord } from '../../../domains/history/trade-history';
 import type { GasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
 import { resolveGasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
 import { switchWalletChain } from '../../../domains/wallet/eip1193';
-import { loadAtomicBatchSupport, refreshAtomicBatchSupport } from '../../../domains/wallet/wallet-capabilities-cache';
+import { loadAtomicBatchSupport } from '../../../domains/wallet/wallet-capabilities-cache';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { createSelectedWalletPublicClient } from '../../../domains/wallet/wallet-client';
 import { formatOnChainError } from '../../../../../shared/errors/onchain-error';
@@ -12,11 +12,8 @@ import { t } from '../../../../../shared/i18n';
 import { friendlyError } from '../../../domains/routefi/errors';
 import type { FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
 import type { RouteFiOnchainRawQuote } from '../../../domains/routefi/onchain/types';
-import {
-  assertRouteFiInputFunding,
-  prepareRouteFiTransaction,
-  type RouteFiSubmitPublicClient,
-} from '../../../domains/routefi/onchain/submit-precheck';
+import { getRouteFiOnchainErrorCode } from '../../../domains/routefi/onchain/errors';
+import { prepareRouteFiTransaction, type RouteFiSubmitPublicClient } from '../../../domains/routefi/onchain/submit-precheck';
 import { submitRouteFiAtomicBatch, waitForRouteFiAtomicBatchStatus } from '../../../domains/routefi/onchain/batch-submit';
 import {
   findPendingRouteFiApproval,
@@ -32,8 +29,7 @@ import {
   notifyTxSubmitted,
   notifyTxSuccess,
 } from '../../../domains/tx/tx-notifications';
-import { writeApprovedAllowanceFromTx } from '../../../domains/wallet/allowance-readiness';
-import type { AllowanceReadClient } from '../../../domains/wallet/allowance';
+import { markAllowanceStale, writeApprovedAllowanceFromTx } from '../../../domains/wallet/allowance-readiness';
 import { markBalanceStale } from '../../../domains/wallet/balance-readiness';
 import type { SwapStatus } from '../tx/swap-machine';
 import type { EditedSide } from '../core/quote-mode';
@@ -67,6 +63,8 @@ export interface UseSwapSubmitInput {
   chainId: number;
   currentQuoteKey: string;
   defaultGasPriceWei?: string;
+  gasPriceWei?: string;
+  atomicBatchSupported?: boolean;
   editedSide: EditedSide;
   finalQuote?: FinalQuote;
   hasActiveAmount: boolean;
@@ -85,6 +83,8 @@ export interface UseSwapSubmitInput {
   wallet?: WalletState;
   latestSwapAsyncContextRef: { current: SwapAsyncContext };
   clearQuoteBlockingMessage: () => void;
+  requestExecutableQuoteRefresh: () => void;
+  triggerBalanceRefresh: () => void;
   connectWallet: () => Promise<WalletState>;
   onTradeRecorded?: (record: TradeRecord) => void;
   onWalletChange: (wallet: WalletState) => void;
@@ -132,20 +132,20 @@ function routeFiTrackingId(kind: 'approval' | 'batch', chainId: number, referenc
   return `routefi:${kind}:${chainId}:${reference.toLowerCase()}`;
 }
 
-function routeFiFundingSnapshot(quote: QuoteResult): {
-  requiredInput: bigint;
-  spender: `0x${string}`;
-} {
-  const raw = quote.raw as Partial<RouteFiOnchainRawQuote> | undefined;
-  if (!raw?.params || !raw.quote || !raw.config?.enabled) throw new Error('ROUTEFI_FINAL_QUOTE_INVALID');
-  return {
-    requiredInput: raw.params.amountIn > 0n ? raw.params.amountIn : raw.quote.maxAmountIn,
-    spender: raw.config.contracts.swapExecutor,
-  };
+function routeFiPublicClient(wallet: WalletState): RouteFiSubmitPublicClient {
+  return createSelectedWalletPublicClient(wallet) as unknown as RouteFiSubmitPublicClient;
 }
 
-function routeFiPublicClient(wallet: WalletState): RouteFiSubmitPublicClient & AllowanceReadClient {
-  return createSelectedWalletPublicClient(wallet) as unknown as RouteFiSubmitPublicClient & AllowanceReadClient;
+function routeFiSpender(quote?: QuoteResult): `0x${string}` | undefined {
+  const raw = quote?.raw as Partial<RouteFiOnchainRawQuote> | undefined;
+  return raw?.config?.enabled ? raw.config.contracts.swapExecutor : undefined;
+}
+
+export async function preloadSwapSubmitDependencies(): Promise<void> {
+  await Promise.all([
+    loadFinalQuoteRuntime(),
+    import('../../../domains/wallet/transactions'),
+  ]);
 }
 
 export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
@@ -344,11 +344,11 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
         outputToken: input.tokenOut,
         account: activeWallet.account,
         baseSlippageBps: input.slippageBps,
-        routeFiPublicClient: routeFiPublicClient(activeWallet),
+        routeFiAllowanceMode: 'cache-only',
       });
     };
 
-    const runRouteFiSubmit = async (initialRefreshed?: {
+    const runRouteFiSubmit = async (initialRefreshed: {
       request: ReturnType<typeof buildCurrentPreviewRequest>;
       preview: PreviewQuote;
       quoteResult: QuoteResult;
@@ -361,7 +361,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
         account: activeWallet.account,
       });
       input.setStatus('finalLoading');
-      const refreshed = initialRefreshed ?? await refreshExecutablePreview(activeWallet.account, submitContext);
+      const refreshed = initialRefreshed;
       if (refreshed.quoteResult.sourceId !== 'routefi') throw new Error('ROUTEFI_SOURCE_CHANGED');
       assertCurrentRouteFiContext(submitContext);
 
@@ -388,7 +388,6 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
 
       const resolvedFinalQuote = await buildRouteFiFinalQuote(refreshed.quoteResult);
       assertCurrentRouteFiContext(submitContext);
-      const funding = routeFiFundingSnapshot(refreshed.quoteResult);
       const submissionSnapshot: SubmittedTradeSnapshot = {
         preview: refreshed.preview,
         quoteResult: refreshed.quoteResult,
@@ -399,27 +398,17 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
 
       const rebuildAfterApproval = async () => {
         assertCurrentRouteFiContext(submitContext);
-        const postApprovalRefreshed = await refreshExecutablePreview(activeWallet.account, submitContext);
-        if (postApprovalRefreshed.quoteResult.sourceId !== 'routefi') throw new Error('ROUTEFI_SOURCE_CHANGED');
-        assertCurrentRouteFiContext(submitContext);
-        const postApprovalFinalQuote = await buildRouteFiFinalQuote(postApprovalRefreshed.quoteResult);
-        assertCurrentRouteFiContext(submitContext);
-        if (postApprovalFinalQuote.needApprove) throw new Error('ROUTEFI_ALLOWANCE_CHANGED');
-        input.setFinalQuote(postApprovalFinalQuote);
-        input.setStatus('readyToSwap');
+        input.setFinalQuote(undefined);
+        input.setExecutablePreviewKey('');
+        input.setStatus('previewLoading');
+        input.requestExecutableQuoteRefresh();
       };
 
       if (resolvedFinalQuote.needApprove && resolvedFinalQuote.approveTx) {
-        if (input.batchGasSavingEnabled && await refreshAtomicBatchSupport(activeWallet)) {
-          assertCurrentRouteFiContext(submitContext);
-          await assertRouteFiInputFunding({
-            client: routeFiPublicClient(activeWallet),
-            account: activeWallet.account,
-            token: input.tokenIn,
-            requiredInput: funding.requiredInput,
-            spender: funding.spender,
-            requireAllowance: false,
-          });
+        if (input.batchGasSavingEnabled && !input.atomicBatchSupported) {
+          throw new Error('ROUTEFI_ATOMIC_BATCH_UNAVAILABLE');
+        }
+        if (input.batchGasSavingEnabled && input.atomicBatchSupported) {
           assertCurrentRouteFiContext(submitContext);
           input.setStatus('batchSubmitting');
           const { batchId } = await submitRouteFiAtomicBatch(activeWallet, resolvedFinalQuote, {
@@ -527,11 +516,10 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
 
         input.setStatus('approving');
         const preparedApproveTx = await prepareRouteFiTransaction({
-          chainId: input.chainId,
           client: routeFiPublicClient(activeWallet),
           account: activeWallet.account,
           tx: resolvedFinalQuote.approveTx,
-          gasOverrides: currentGasOverrides(),
+          gasPriceWei: input.gasPriceWei ?? '',
         });
         assertCurrentRouteFiContext(submitContext);
         const preparedFinalQuote = { ...resolvedFinalQuote, approveTx: preparedApproveTx };
@@ -601,17 +589,10 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
 
       input.setStatus('swapSubmitting');
       const preparedSwapTx = await prepareRouteFiTransaction({
-        chainId: input.chainId,
         client: routeFiPublicClient(activeWallet),
         account: activeWallet.account,
         tx: resolvedFinalQuote.swapTx,
-        gasOverrides: currentGasOverrides(),
-        funding: {
-          token: input.tokenIn,
-          requiredInput: funding.requiredInput,
-          spender: funding.spender,
-          requireAllowance: true,
-        },
+        gasPriceWei: input.gasPriceWei ?? '',
       });
       assertCurrentRouteFiContext(submitContext);
       const { submitSwapTx } = await import('../../../domains/wallet/transactions');
@@ -631,12 +612,20 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
         && cachedExecutablePreview
         && input.preview
         && input.quoteResult
+        && input.quoteResult.requestKey === input.currentQuoteKey
+        && cachedExecutablePreview.previewQuoteId === input.preview.previewQuoteId
         ? {
             request: buildCurrentPreviewRequest(activeWallet.account),
             preview: input.preview,
             quoteResult: input.quoteResult,
           }
         : undefined;
+      if (!initialRefreshed) {
+        input.setExecutablePreviewKey('');
+        input.setStatus('previewLoading');
+        input.requestExecutableQuoteRefresh();
+        return;
+      }
       await runRouteFiSubmit(initialRefreshed);
       return;
     }
@@ -786,10 +775,46 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
     recordSubmittedTrade(swapHash, submissionSnapshot);
   } catch (submitError) {
     if (submitError instanceof HandledRouteFiSubmitError) {
+      if (submitError.message === 'ROUTEFI_APPROVE_REVERTED' && input.wallet && input.tokenIn) {
+        const spender = routeFiSpender(input.quoteResult);
+        if (spender) {
+          markAllowanceStale({
+            chainId: input.chainId,
+            owner: input.wallet.account,
+            token: input.tokenIn.address,
+            spender,
+          });
+        }
+        input.requestExecutableQuoteRefresh();
+      }
       const message = friendlyError(submitError);
       input.setStatus(submitError.nextStatus);
       input.setError(message);
       return;
+    }
+    const routeFiCode = getRouteFiOnchainErrorCode(submitError);
+    const owner = input.wallet?.account;
+    if (owner && input.tokenIn) {
+      if (routeFiCode === 'ROUTEFI_ALLOWANCE_CHANGED' || routeFiCode === 'ROUTEFI_ALLOWANCE_NOT_READY') {
+        const spender = routeFiSpender(input.quoteResult);
+        if (spender) {
+          markAllowanceStale({
+            chainId: input.chainId,
+            owner,
+            token: input.tokenIn.address,
+            spender,
+          });
+        }
+        input.requestExecutableQuoteRefresh();
+      } else if (
+        routeFiCode === 'ROUTEFI_INSUFFICIENT_TOKEN_BALANCE'
+        || routeFiCode === 'ROUTEFI_INSUFFICIENT_GAS_BALANCE'
+      ) {
+        markBalanceStale({ chainId: input.chainId, owner, token: input.tokenIn.address });
+        input.triggerBalanceRefresh();
+      } else if (routeFiCode === 'INSUFFICIENT_OUTPUT') {
+        input.requestExecutableQuoteRefresh();
+      }
     }
     const message = friendlyError(submitError);
     input.setStatus('error');

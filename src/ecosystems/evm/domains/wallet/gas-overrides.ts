@@ -25,6 +25,10 @@ export function resolveGasSpeedOverrides(selection: GasSpeedSelection): GasSpeed
   return option?.gasPriceWei ? { gasPrice: option.gasPriceWei } : {};
 }
 
+export function resolveGasPriceWei(selection: GasSpeedSelection): string | undefined {
+  return resolveGasSpeedOverrides(selection).gasPrice;
+}
+
 export function applyGasOverridesToTx<T extends FeeFields>(tx: T, overrides: GasSpeedOverrides): T {
   if (!overrides.gasPrice) return tx;
   const { maxFeePerGas, maxPriorityFeePerGas, ...rest } = tx;

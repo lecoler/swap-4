@@ -27,6 +27,11 @@ interface SwapPanelProps {
   error?: string;
   quoteBlockingMessage?: string;
   hasPendingQuoteEstimate?: boolean;
+  balanceReady?: boolean;
+  executableQuoteReady?: boolean;
+  allowanceReady?: boolean;
+  gasPriceReady?: boolean;
+  capabilityReady?: boolean;
   valuation?: ValuationResult;
   tokenInRisk?: TokenRiskSummary;
   tokenOutRisk?: TokenRiskSummary;
@@ -98,6 +103,11 @@ export function SwapPanel(props: SwapPanelProps) {
     walletConnected: props.walletConnected,
     quoteBlockingMessage: props.quoteBlockingMessage,
     hasPendingQuoteEstimate: props.hasPendingQuoteEstimate,
+    balanceReady: props.balanceReady,
+    executableQuoteReady: props.executableQuoteReady,
+    allowanceReady: props.allowanceReady,
+    gasPriceReady: props.gasPriceReady,
+    capabilityReady: props.capabilityReady,
     text: {
       submit: props.submitText ?? t('Swap'),
       finalLoading: t('Preparing trade'),
@@ -112,6 +122,11 @@ export function SwapPanel(props: SwapPanelProps) {
       inputAmount: t('Enter amount'),
       invalidAmount: t('Enter a valid amount'),
       insufficientBalance: t('Insufficient balance'),
+      balanceLoading: t('Loading balance'),
+      quoteRefreshing: t('Refreshing final quote'),
+      allowanceLoading: t('Checking allowance'),
+      gasPriceLoading: t('Preparing gas price'),
+      capabilityLoading: t('Checking wallet capabilities'),
       connectWallet: t('Please connect wallet first'),
       routeSearching: t('Finding the best route'),
       quoteUnavailable: t('No quote'),

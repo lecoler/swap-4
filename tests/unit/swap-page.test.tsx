@@ -67,14 +67,12 @@ const handlerPricesMock = vi.hoisted(() => vi.fn());
 const aggregateReadPlanMock = vi.hoisted(() => vi.fn());
 const routeFiSubmitMocks = vi.hoisted(() => ({
   prepareTransaction: vi.fn(async ({ tx }: { tx: FinalQuote['swapTx'] }) => ({ ...tx, gas: '240000', gasPrice: '5000000000' })),
-  assertInputFunding: vi.fn(async () => undefined),
   submitAtomicBatch: vi.fn(async () => ({ batchId: 'routefi_batch_1' })),
   waitAtomicBatch: vi.fn(async () => ({
     state: 'success' as const,
     batchId: 'routefi_batch_1',
     txHash: `0x${'3'.repeat(64)}` as `0x${string}`,
   })),
-  refreshAtomicSupport: vi.fn(async () => false),
 }));
 
 const gasPriceCacheMock = vi.hoisted(() => ({
@@ -100,7 +98,6 @@ vi.mock('../../src/ecosystems/evm/domains/wallet/transactions', () => ({
 
 vi.mock('../../src/ecosystems/evm/domains/wallet/wallet-capabilities-cache', () => ({
   loadAtomicBatchSupport: vi.fn(async () => false),
-  refreshAtomicBatchSupport: routeFiSubmitMocks.refreshAtomicSupport,
 }));
 
 vi.mock('../../src/ecosystems/evm/domains/wallet/wallet-client', () => ({
@@ -109,7 +106,6 @@ vi.mock('../../src/ecosystems/evm/domains/wallet/wallet-client', () => ({
 
 vi.mock('../../src/ecosystems/evm/domains/routefi/onchain/submit-precheck', () => ({
   prepareRouteFiTransaction: routeFiSubmitMocks.prepareTransaction,
-  assertRouteFiInputFunding: routeFiSubmitMocks.assertInputFunding,
 }));
 
 vi.mock('../../src/ecosystems/evm/domains/routefi/onchain/batch-submit', () => ({
@@ -710,12 +706,8 @@ describe('SwapPage quote timing', () => {
     clearRouteFiSeedQuoteInFlight();
     vi.mocked(loadAtomicBatchSupport).mockClear();
     vi.mocked(loadAtomicBatchSupport).mockResolvedValue(false);
-    routeFiSubmitMocks.refreshAtomicSupport.mockReset();
-    routeFiSubmitMocks.refreshAtomicSupport.mockResolvedValue(false);
     routeFiSubmitMocks.prepareTransaction.mockClear();
     routeFiSubmitMocks.prepareTransaction.mockImplementation(async ({ tx }) => ({ ...tx, gas: '240000', gasPrice: '5000000000' }));
-    routeFiSubmitMocks.assertInputFunding.mockClear();
-    routeFiSubmitMocks.assertInputFunding.mockResolvedValue(undefined);
     routeFiSubmitMocks.submitAtomicBatch.mockClear();
     routeFiSubmitMocks.submitAtomicBatch.mockResolvedValue({ batchId: 'routefi_batch_1' });
     routeFiSubmitMocks.waitAtomicBatch.mockClear();
@@ -1296,7 +1288,7 @@ describe('SwapPage quote timing', () => {
     expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy();
   });
 
-  it('keeps the swap button available when local estimate is non-zero while refreshing the quote', async () => {
+  it('keeps RouteFi submission disabled while a local estimate waits for an executable quote', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);
     render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
@@ -1309,8 +1301,8 @@ describe('SwapPage quote timing', () => {
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
     await flushEffects();
 
-    const button = screen.getByRole('button', { name: '交易' });
-    expect((button as HTMLButtonElement).disabled).toBe(false);
+    const button = screen.getByRole('button', { name: '正在刷新最终报价' });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('600');
     expect(previewCalls()).toHaveLength(1);
   });
@@ -2001,7 +1993,6 @@ describe('SwapPage quote timing', () => {
 
   it('uses EIP-5792 batch submission when wallet supports atomic batch', async () => {
     vi.mocked(loadAtomicBatchSupport).mockResolvedValue(true);
-    routeFiSubmitMocks.refreshAtomicSupport.mockResolvedValue(true);
     const approvalFinalQuote: FinalQuote = {
       finalQuoteId: 'fq_1',
       needApprove: true,
@@ -2031,7 +2022,7 @@ describe('SwapPage quote timing', () => {
     await advanceTimersAndFlush(200);
     await advanceTimersAndFlush(200);
 
-    fireEvent.click(screen.getByRole('button', { name: '交易' }));
+    fireEvent.click(screen.getByRole('button', { name: '授权 BNB' }));
     await flushEffects();
 
     await waitFor(() => expect(routeFiSubmitMocks.submitAtomicBatch).toHaveBeenCalledOnce());
@@ -2040,9 +2031,7 @@ describe('SwapPage quote timing', () => {
       expect.anything(),
       { capabilityAlreadyRefreshed: true },
     );
-    expect(routeFiSubmitMocks.assertInputFunding).toHaveBeenCalledWith(expect.objectContaining({
-      requireAllowance: false,
-    }));
+    expect(routeFiSubmitMocks.prepareTransaction).not.toHaveBeenCalled();
     expect(submitApproveTx).not.toHaveBeenCalled();
     expect(submitSwapTx).not.toHaveBeenCalled();
     expect(submitBatchedFinalQuote).not.toHaveBeenCalled();
@@ -2250,7 +2239,7 @@ describe('SwapPage quote timing', () => {
     expect(buildRouteFiOnchainFinalQuote).not.toHaveBeenCalled();
   });
 
-  it('splits approve and swap when EIP-5792 atomic batch is unsupported', async () => {
+  it('submits approval first and defers swap refresh when EIP-5792 atomic batch is unsupported', async () => {
     const approvalFinalQuote: FinalQuote = {
       finalQuoteId: 'fq_1',
       needApprove: true,
@@ -2296,28 +2285,17 @@ describe('SwapPage quote timing', () => {
     fireEvent.click(screen.getByText('授权 BNB'));
     await flushEffects();
 
-    await waitFor(() => expect(screen.getByText('确认交易')).toBeTruthy());
-    expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledTimes(3);
-    expect(submitApproveTx).toHaveBeenCalledWith(
+    await vi.dynamicImportSettled();
+    await flushEffects();
+    await waitFor(() => expect(submitApproveTx).toHaveBeenCalledWith(
       wallet,
       expect.objectContaining({
         approveTx: expect.objectContaining({ gas: '240000', gasPrice: '5000000000' }),
       }),
       expect.any(Function),
-    );
-
-    fireEvent.click(screen.getByText('确认交易'));
-    await flushEffects();
-
-    await waitFor(() =>
-      expect(submitSwapTx).toHaveBeenCalledWith(
-        wallet,
-        {
-          ...approvedFinalQuote,
-          swapTx: { ...approvedFinalQuote.swapTx, gas: '240000', gasPrice: '5000000000' },
-        },
-      ),
-    );
+    ));
+    expect(vi.mocked(buildRouteFiOnchainFinalQuote).mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(submitSwapTx).not.toHaveBeenCalled();
   });
 
   it('does not turn a stale approve result into a ready swap after the quote context changes', async () => {

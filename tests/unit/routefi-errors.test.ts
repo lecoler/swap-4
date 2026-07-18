@@ -35,7 +35,7 @@ describe('friendlyError', () => {
     ['ROUTEFI_INSUFFICIENT_TOKEN_BALANCE', '代币余额不足，交易未发送。'],
     ['ROUTEFI_INSUFFICIENT_GAS_BALANCE', 'BNB 余额不足以支付交易金额和 Gas，交易未发送。'],
     ['ROUTEFI_ALLOWANCE_CHANGED', '授权额度已变化，请重新授权代币。'],
-    ['ROUTEFI_STATIC_CALL_FAILED', '交易模拟失败，交易未发送。'],
+    ['ROUTEFI_ALLOWANCE_NOT_READY', '正在检查授权额度'],
     ['ROUTEFI_ESTIMATE_GAS_FAILED', 'Gas 预估失败，交易未发送。'],
     ['ROUTEFI_GAS_PRICE_UNAVAILABLE', '暂时无法获取 Gas 价格，请重试。'],
     ['ROUTEFI_APPROVE_REVERTED', '授权交易执行失败。'],
@@ -50,9 +50,9 @@ describe('friendlyError', () => {
     expect(friendlyError({ code: 4001, message: 'ROUTEFI_ESTIMATE_GAS_FAILED: user rejected' })).toBe('用户已取消');
   });
 
-  it('explains insufficient output hidden under the static-call precheck error', () => {
+  it('explains insufficient output hidden under the estimate-gas error', () => {
     expect(friendlyError({
-      message: 'ROUTEFI_STATIC_CALL_FAILED',
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
       cause: { details: 'execution reverted: INSUFFICIENT_OUTPUT' },
     })).toBe('滑点不足或价格已变化，请启用自动滑点或提高滑点后重试。交易未发送。');
   });

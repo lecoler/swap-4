@@ -10,7 +10,7 @@ export type RouteFiOnchainErrorCode =
   | 'ROUTEFI_INSUFFICIENT_TOKEN_BALANCE'
   | 'ROUTEFI_INSUFFICIENT_GAS_BALANCE'
   | 'ROUTEFI_ALLOWANCE_CHANGED'
-  | 'ROUTEFI_STATIC_CALL_FAILED'
+  | 'ROUTEFI_ALLOWANCE_NOT_READY'
   | 'ROUTEFI_ESTIMATE_GAS_FAILED'
   | 'ROUTEFI_GAS_PRICE_UNAVAILABLE'
   | 'ROUTEFI_APPROVE_REVERTED'
@@ -33,7 +33,7 @@ const ERROR_CODES: RouteFiOnchainErrorCode[] = [
   'ROUTEFI_INSUFFICIENT_TOKEN_BALANCE',
   'ROUTEFI_INSUFFICIENT_GAS_BALANCE',
   'ROUTEFI_ALLOWANCE_CHANGED',
-  'ROUTEFI_STATIC_CALL_FAILED',
+  'ROUTEFI_ALLOWANCE_NOT_READY',
   'ROUTEFI_ESTIMATE_GAS_FAILED',
   'ROUTEFI_GAS_PRICE_UNAVAILABLE',
   'ROUTEFI_APPROVE_REVERTED',
@@ -131,8 +131,8 @@ export function formatRouteFiOnchainError(error: unknown): string | undefined {
       return t('Insufficient BNB balance for the value and gas. No transaction was sent.');
     case 'ROUTEFI_ALLOWANCE_CHANGED':
       return t('Allowance changed. Approve the token again.');
-    case 'ROUTEFI_STATIC_CALL_FAILED':
-      return t('Transaction simulation failed. No transaction was sent.');
+    case 'ROUTEFI_ALLOWANCE_NOT_READY':
+      return t('Checking allowance');
     case 'ROUTEFI_ESTIMATE_GAS_FAILED':
       return t('Gas estimation failed. No transaction was sent.');
     case 'ROUTEFI_GAS_PRICE_UNAVAILABLE':
@@ -156,5 +156,16 @@ export function formatRouteFiOnchainError(error: unknown): string | undefined {
 }
 
 function findCodeInText(text: string): RouteFiOnchainErrorCode | undefined {
-  return ERROR_CODES.find((code) => text.includes(code));
+  const direct = ERROR_CODES.find((code) => text.includes(code));
+  if (direct) return direct;
+  const normalized = text.toLowerCase();
+  if (normalized.includes('insufficient output')) return 'INSUFFICIENT_OUTPUT';
+  if (normalized.includes('allowance') || normalized.includes('transfer amount exceeds allowance')) {
+    return 'ROUTEFI_ALLOWANCE_CHANGED';
+  }
+  if (normalized.includes('transfer amount exceeds balance') || normalized.includes('insufficient token balance')) {
+    return 'ROUTEFI_INSUFFICIENT_TOKEN_BALANCE';
+  }
+  if (normalized.includes('insufficient funds')) return 'ROUTEFI_INSUFFICIENT_GAS_BALANCE';
+  return undefined;
 }

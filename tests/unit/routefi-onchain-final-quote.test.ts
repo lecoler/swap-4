@@ -15,7 +15,7 @@ import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import { buildRouteFiOnchainFinalQuote } from '../../src/ecosystems/evm/domains/routefi/onchain/final-quote';
 import { MAX_UINT256_APPROVAL } from '../../src/ecosystems/evm/domains/wallet/approval';
-import { clearAllowanceReadinessCache } from '../../src/ecosystems/evm/domains/wallet/allowance-readiness';
+import { clearAllowanceReadinessCache, setCachedAllowance } from '../../src/ecosystems/evm/domains/wallet/allowance-readiness';
 
 const account = '0x1111111111111111111111111111111111111111' as const;
 const usdtAddress = '0x55d398326f99059ff775485246999027b3197955' as const;
@@ -155,6 +155,50 @@ function normalizeDecodedAddresses(value: unknown): unknown {
 }
 
 describe('buildRouteFiOnchainFinalQuote', () => {
+  it('uses cache-only allowance on the submit path and never reads the client', async () => {
+    const raw = rawQuote({
+      params: { tokenIn: usdt.address, tokenOut: ZERO_ADDRESS, amountIn: 100n, amountOut: 0n, feeMode: FeeMode.FROM_INPUT },
+    });
+    const client = publicClient(0n);
+    setCachedAllowance({
+      chainId: 56,
+      token: usdt.address,
+      owner: account,
+      spender: raw.config.contracts.swapExecutor,
+      allowance: 100n,
+    });
+
+    const finalQuote = await buildRouteFiOnchainFinalQuote({
+      chainId: 56,
+      quote: quoteResult(raw),
+      inputToken: usdt,
+      account,
+      publicClient: client,
+      allowanceMode: 'cache-only',
+      now: () => nowMs,
+    });
+
+    expect(finalQuote.needApprove).toBe(false);
+    expect(client.readContract).not.toHaveBeenCalled();
+  });
+
+  it('rejects cache-only submission when allowance readiness is missing', async () => {
+    const raw = rawQuote({
+      params: { tokenIn: usdt.address, tokenOut: ZERO_ADDRESS, amountIn: 100n, amountOut: 0n, feeMode: FeeMode.FROM_INPUT },
+    });
+    const client = publicClient(100n);
+
+    await expect(buildRouteFiOnchainFinalQuote({
+      chainId: 56,
+      quote: quoteResult(raw),
+      inputToken: usdt,
+      account,
+      publicClient: client,
+      allowanceMode: 'cache-only',
+    })).rejects.toThrow('ROUTEFI_ALLOWANCE_NOT_READY');
+    expect(client.readContract).not.toHaveBeenCalled();
+  });
+
   it('builds a native BNB exact-input swap without approval', async () => {
     const raw = rawQuote();
     const client = publicClient(0n);

@@ -6,6 +6,11 @@ export type SubmitBlockReason =
   | 'inputAmount'
   | 'invalidAmount'
   | 'insufficientBalance'
+  | 'balanceLoading'
+  | 'quoteRefreshing'
+  | 'allowanceLoading'
+  | 'gasPriceLoading'
+  | 'capabilityLoading'
   | 'connectWallet'
   | 'previewLoading'
   | 'quoteUnavailable';
@@ -20,6 +25,11 @@ export interface SubmitStateInput {
   tokenSymbol?: string;
   quoteBlockingMessage?: string;
   hasPendingQuoteEstimate?: boolean;
+  balanceReady?: boolean;
+  executableQuoteReady?: boolean;
+  allowanceReady?: boolean;
+  gasPriceReady?: boolean;
+  capabilityReady?: boolean;
   text: {
     submit: string;
     finalLoading: string;
@@ -34,6 +44,11 @@ export interface SubmitStateInput {
     inputAmount: string;
     invalidAmount: string;
     insufficientBalance: string;
+    balanceLoading: string;
+    quoteRefreshing: string;
+    allowanceLoading: string;
+    gasPriceLoading: string;
+    capabilityLoading: string;
     connectWallet: string;
     routeSearching: string;
     quoteUnavailable: string;
@@ -120,6 +135,22 @@ export function resolveSubmitState(input: SubmitStateInput): SubmitState {
   }
   if (input.status === 'tradingUnavailable') {
     return { text: input.text.tradingUnavailable, disabled: true, reason: 'quoteUnavailable' };
+  }
+
+  if (input.balanceReady === false) {
+    return { text: input.text.balanceLoading, disabled: true, reason: 'balanceLoading' };
+  }
+  if (input.executableQuoteReady === false) {
+    return { text: input.text.quoteRefreshing, disabled: true, reason: 'quoteRefreshing' };
+  }
+  if (input.allowanceReady === false) {
+    return { text: input.text.allowanceLoading, disabled: true, reason: 'allowanceLoading' };
+  }
+  if (input.capabilityReady === false) {
+    return { text: input.text.capabilityLoading, disabled: true, reason: 'capabilityLoading' };
+  }
+  if (input.gasPriceReady === false) {
+    return { text: input.text.gasPriceLoading, disabled: true, reason: 'gasPriceLoading' };
   }
 
   if (input.status === 'batchReady') return { text: input.text.needApprove, disabled: false };

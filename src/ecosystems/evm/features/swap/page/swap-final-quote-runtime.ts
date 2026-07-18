@@ -10,6 +10,7 @@ export interface BuildFinalQuoteForSourceInput {
   account: `0x${string}`;
   baseSlippageBps?: number;
   routeFiPublicClient?: AllowanceReadClient;
+  routeFiAllowanceMode?: 'refresh-if-needed' | 'cache-only';
 }
 
 export async function buildFinalQuoteForSource(input: BuildFinalQuoteForSourceInput): Promise<FinalQuote> {
@@ -32,6 +33,7 @@ export async function buildFinalQuoteForSource(input: BuildFinalQuoteForSourceIn
       account: input.account,
       baseSlippageBps: input.baseSlippageBps,
       publicClient: input.routeFiPublicClient,
+      allowanceMode: input.routeFiAllowanceMode,
     });
   }
 
