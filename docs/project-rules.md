@@ -39,8 +39,8 @@
 ## 已确认但待实现
 
 - `docs/plans/2026-07-18-swap-startup-readiness.md` 完成后，普通 Swap 的 RouteFi 报价将拆分为 `quoteBestExactInput/quoteBestExactOutput` 低频发现路径、`quoteRouteExactInput/quoteRouteExactOutput` 高频更新固定路径数量。
-- Route 缓存仅保存在有界内存，按方向、Exact Input/Output、feeMode、slippage、配置和金额适用范围隔离；soft stale 后后台重发现，hard stale 或固定 Route 失败时阻断式回退 `quoteBest*`。
-- 成功且上下文匹配的 `quoteBest*` 或 `quoteRoute*` 都可形成 1500ms executable snapshot，提交优先复用 snapshot 或提升 `quoteRoute*`，不得把 display Seed Preview、Rate 或本地 estimate 用于交易。
+- Route、QuoteRate 和执行质量 baseline 统一保存在一个 IndexedDB record，并 hydrate 为最多 64 条的内存 LRU；不设置时间 TTL，按方向、Exact Input/Output、feeMode、slippage 和配置隔离。首屏最终币对恢复、切币/换向、quoteSide/context 变化、原始执行价格跨 100 bps 档位或 fixed-route 失败时后台 `quoteBest*`，后台刷新不得阻塞页面。IndexedDB 失败必须回退内存，3000ms executable snapshot 和 in-flight 状态不得持久化。
+- 成功且上下文匹配的 `quoteBest*` 或 `quoteRoute*` 都可形成 3000ms executable snapshot，提交优先复用 snapshot 或提升 `quoteRoute*`；allowance/余额 readiness 未 dirty 时不得在按钮事件重复链上读取，但钱包/chain 本地校验、最终 static simulation、estimateGas 和 Gas 资金门禁继续保留。display Seed Preview、持久化 Rate 和本地 estimate 均不得用于交易。
 - 本项只覆盖 Swap，不改变 Handler 合约、当前价或测税流程；实现完成前，当前代码中的 200ms debounce 与每 1500ms `quoteBest*` 仍代表运行时事实，不得把本节误写成已上线能力。
 
 ## 维护要求
