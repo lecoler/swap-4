@@ -1288,7 +1288,7 @@ describe('SwapPage quote timing', () => {
     expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy();
   });
 
-  it('keeps RouteFi submission disabled while a local estimate waits for an executable quote', async () => {
+  it('does not show a final-quote refresh blocker while a local estimate waits for the next quote', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);
     render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
@@ -1301,8 +1301,7 @@ describe('SwapPage quote timing', () => {
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
     await flushEffects();
 
-    const button = screen.getByRole('button', { name: '正在刷新最终报价' });
-    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: '正在刷新最终报价' })).toBeNull();
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('600');
     expect(previewCalls()).toHaveLength(1);
   });

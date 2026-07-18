@@ -452,7 +452,8 @@ export function SwapPage(props: SwapPageProps) {
   const quotePollingSubmitting = shouldPauseQuotePolling(status);
   const readinessPrecheckKey = useMemo(() => {
     if (!wallet || !tokenIn || !tokenOut || !quoteResult || quoteResult.sourceId === 'native-wrap') return '';
-    if (!isPreviewFresh || !['previewReady', 'approveReady', 'approvalPending', 'readyToSwap'].includes(status)) return '';
+    if (executablePreviewKey !== currentQuoteKey
+      || !['previewLoading', 'previewReady', 'approveReady', 'approvalPending', 'readyToSwap'].includes(status)) return '';
     if (quoteResult.requestKey !== currentQuoteKey) return '';
     const approvalAmount =
       quoteResult.inputAmount ??
@@ -471,7 +472,7 @@ export function SwapPage(props: SwapPageProps) {
   }, [
     chainId,
     currentQuoteKey,
-    isPreviewFresh,
+    executablePreviewKey,
     quoteResult,
     status,
     tokenIn,
@@ -1021,6 +1022,7 @@ export function SwapPage(props: SwapPageProps) {
     atomicBatchSupported: batchSettings.gasSavingSupported,
     chainId,
     currentQuoteKey,
+    executablePreviewKey,
     defaultGasPriceWei: gasSettings.defaultGasPriceWei,
     gasPriceWei: gasSettings.gasPriceWei,
     editedSide,
@@ -1298,7 +1300,6 @@ export function SwapPage(props: SwapPageProps) {
           // preview 刷新中若已有非 0 本地估算，主按钮保持原提交流程。
           hasPendingQuoteEstimate={hasPendingQuoteEstimate}
           balanceReady={routeFiReadinessActive ? payBalance !== undefined : undefined}
-          executableQuoteReady={routeFiReadinessActive ? isPreviewFresh : undefined}
           allowanceReady={routeFiReadinessActive ? routeFiAllowanceReady : undefined}
           capabilityReady={routeFiReadinessActive ? !batchSettings.gasSavingChecking : undefined}
           gasPriceReady={routeFiReadinessActive ? routeFiBatchPath || gasSettings.gasPriceReady : undefined}

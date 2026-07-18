@@ -24,7 +24,6 @@ const text = {
   invalidAmount: '请输入有效金额',
   insufficientBalance: '余额不足',
   balanceLoading: '余额加载中',
-  quoteRefreshing: '刷新最终报价中',
   allowanceLoading: '检查授权中',
   gasPriceLoading: '准备 Gas 价格中',
   capabilityLoading: '检查钱包能力中',
@@ -38,7 +37,6 @@ const text = {
 describe('resolveSubmitState', () => {
   it.each([
     ['balanceReady', '余额加载中', 'balanceLoading'],
-    ['executableQuoteReady', '刷新最终报价中', 'quoteRefreshing'],
     ['allowanceReady', '检查授权中', 'allowanceLoading'],
     ['capabilityReady', '检查钱包能力中', 'capabilityLoading'],
     ['gasPriceReady', '准备 Gas 价格中', 'gasPriceLoading'],

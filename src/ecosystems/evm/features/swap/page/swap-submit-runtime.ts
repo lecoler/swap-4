@@ -34,7 +34,7 @@ import { markBalanceStale } from '../../../domains/wallet/balance-readiness';
 import type { SwapStatus } from '../tx/swap-machine';
 import type { EditedSide } from '../core/quote-mode';
 import { inferRouteFiQuoteFeeMode, quoteSideFromEditedSide } from '../core/quote-mode';
-import { buildQuoteCacheKey, getCachedPreview, setCachedPreview } from '../quote/quote-cache';
+import { buildQuoteCacheKey, setCachedPreview } from '../quote/quote-cache';
 import { buildQuoteRate, type QuoteRate } from '../quote/quote-estimate';
 import { buildQuoteRateCacheKey, setCachedQuoteRate } from '../quote/quote-rate-cache';
 import { buildPreviewRequest } from '../quote/quote-mapping';
@@ -62,6 +62,7 @@ export interface UseSwapSubmitInput {
   batchGasSavingEnabled: boolean;
   chainId: number;
   currentQuoteKey: string;
+  executablePreviewKey: string;
   defaultGasPriceWei?: string;
   gasPriceWei?: string;
   atomicBatchSupported?: boolean;
@@ -607,13 +608,10 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
     const routeFiKnown = input.quoteResult?.sourceId === 'routefi'
       || input.finalQuote?.finalQuoteId.startsWith('onchain-');
     if (routeFiKnown) {
-      const cachedExecutablePreview = input.currentQuoteKey ? getCachedPreview(input.currentQuoteKey) : undefined;
-      const initialRefreshed = input.isPreviewFresh
-        && cachedExecutablePreview
+      const initialRefreshed = input.executablePreviewKey === input.currentQuoteKey
         && input.preview
         && input.quoteResult
         && input.quoteResult.requestKey === input.currentQuoteKey
-        && cachedExecutablePreview.previewQuoteId === input.preview.previewQuoteId
         ? {
             request: buildCurrentPreviewRequest(activeWallet.account),
             preview: input.preview,

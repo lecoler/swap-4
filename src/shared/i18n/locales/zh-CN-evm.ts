@@ -102,7 +102,6 @@ export const zhCNEvm: LocaleMessages = {
   "Insufficient token balance. No transaction was sent.": "代币余额不足，交易未发送。",
   "Insufficient BNB balance for the value and gas. No transaction was sent.": "BNB 余额不足以支付交易金额和 Gas，交易未发送。",
   "Allowance changed. Approve the token again.": "授权额度已变化，请重新授权代币。",
-  "Refreshing final quote": "正在刷新最终报价",
   "Checking allowance": "正在检查授权额度",
   "Preparing gas price": "正在准备 Gas 价格",
   "Checking wallet capabilities": "正在检查钱包能力",

@@ -3,7 +3,6 @@ import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-
 import type { FinalQuote, PreviewQuote, Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import type { WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 import { runSwapSubmit, type UseSwapSubmitInput } from '../../src/ecosystems/evm/features/swap/page/swap-submit-runtime';
-import { clearQuoteCache, setCachedPreview } from '../../src/ecosystems/evm/features/swap/quote/quote-cache';
 
 const requestQuoteFromRegistryMock = vi.hoisted(() => vi.fn());
 const buildFinalQuoteForSourceMock = vi.hoisted(() => vi.fn());
@@ -83,6 +82,7 @@ function buildInput(overrides: Partial<UseSwapSubmitInput> = {}): UseSwapSubmitI
     atomicBatchSupported: false,
     chainId: 56,
     currentQuoteKey: 'quote-key',
+    executablePreviewKey: 'quote-key',
     gasPriceWei: '5000000000',
     editedSide: 'pay',
     finalQuote: undefined,
@@ -135,7 +135,6 @@ function buildInput(overrides: Partial<UseSwapSubmitInput> = {}): UseSwapSubmitI
 describe('swap submit runtime RouteFi fast path', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    clearQuoteCache();
     localStorage.clear();
     waitForSubmittedTxReceiptMock.mockResolvedValue({ status: 'success' });
     waitForRouteFiAtomicBatchStatusMock.mockResolvedValue({ state: 'pending', batchId: 'batch_1' });
@@ -146,10 +145,10 @@ describe('swap submit runtime RouteFi fast path', () => {
     });
   });
 
-  it('does not quote or send when the executable snapshot is missing', async () => {
+  it('does not quote or send when the same-context executable snapshot is missing', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
     const quote = routeFiQuote('quote-key', preview);
-    const input = buildInput({ quoteResult: quote, preview });
+    const input = buildInput({ executablePreviewKey: '', quoteResult: quote, preview });
 
     await runSwapSubmit(input);
 
@@ -160,18 +159,17 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(input.requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
   });
 
-  it('uses the cached executable quote, cache-only allowance and configured gas price', async () => {
+  it('uses the latest same-context executable quote after its freshness window expires', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
     const quote = routeFiQuote('quote-key', preview);
     const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
     const preparedSwapTx = { ...swapTx, gas: '240000', gasPrice: '5000000000' };
     const submittedHash = `0x${'3'.repeat(64)}` as const;
-    setCachedPreview('quote-key', preview);
     buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
     prepareRouteFiTransactionMock.mockResolvedValueOnce(preparedSwapTx);
     submitSwapTxMock.mockResolvedValueOnce(submittedHash);
 
-    await runSwapSubmit(buildInput({ isPreviewFresh: true, quoteResult: quote, preview }));
+    await runSwapSubmit(buildInput({ isPreviewFresh: false, quoteResult: quote, preview }));
 
     expect(requestQuoteFromRegistryMock).not.toHaveBeenCalled();
     expect(buildFinalQuoteForSourceMock).toHaveBeenCalledWith(expect.objectContaining({
@@ -189,7 +187,6 @@ describe('swap submit runtime RouteFi fast path', () => {
     const quote = routeFiQuote('quote-key', preview);
     const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
     const requestExecutableQuoteRefresh = vi.fn();
-    setCachedPreview('quote-key', preview);
     buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
     prepareRouteFiTransactionMock.mockRejectedValueOnce({
       message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
@@ -197,7 +194,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     });
 
     await runSwapSubmit(buildInput({
-      isPreviewFresh: true,
+      isPreviewFresh: false,
       quoteResult: quote,
       preview,
       requestExecutableQuoteRefresh,
@@ -219,12 +216,11 @@ describe('swap submit runtime RouteFi fast path', () => {
     };
     const preparedApproveTx = { ...approvalQuote.approveTx!, gas: '60000', gasPrice: '5000000000' };
     const requestExecutableQuoteRefresh = vi.fn();
-    setCachedPreview('quote-key', preview);
     buildFinalQuoteForSourceMock.mockResolvedValueOnce(approvalQuote);
     prepareRouteFiTransactionMock.mockResolvedValueOnce(preparedApproveTx);
 
     await runSwapSubmit(buildInput({
-      isPreviewFresh: true,
+      isPreviewFresh: false,
       quoteResult: quote,
       preview,
       tokenIn: usdt,
@@ -254,12 +250,11 @@ describe('swap submit runtime RouteFi fast path', () => {
       approveTx: { to: usdt.address, data: '0x1234' },
       swapTx,
     };
-    setCachedPreview('quote-key', preview);
     buildFinalQuoteForSourceMock.mockResolvedValueOnce(approvalQuote);
     submitRouteFiAtomicBatchMock.mockResolvedValueOnce({ batchId: 'batch_1' });
 
     await runSwapSubmit(buildInput({
-      isPreviewFresh: true,
+      isPreviewFresh: false,
       quoteResult: quote,
       preview,
       batchGasSavingEnabled: true,

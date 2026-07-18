@@ -7,7 +7,6 @@ export type SubmitBlockReason =
   | 'invalidAmount'
   | 'insufficientBalance'
   | 'balanceLoading'
-  | 'quoteRefreshing'
   | 'allowanceLoading'
   | 'gasPriceLoading'
   | 'capabilityLoading'
@@ -26,7 +25,6 @@ export interface SubmitStateInput {
   quoteBlockingMessage?: string;
   hasPendingQuoteEstimate?: boolean;
   balanceReady?: boolean;
-  executableQuoteReady?: boolean;
   allowanceReady?: boolean;
   gasPriceReady?: boolean;
   capabilityReady?: boolean;
@@ -45,7 +43,6 @@ export interface SubmitStateInput {
     invalidAmount: string;
     insufficientBalance: string;
     balanceLoading: string;
-    quoteRefreshing: string;
     allowanceLoading: string;
     gasPriceLoading: string;
     capabilityLoading: string;
@@ -139,9 +136,6 @@ export function resolveSubmitState(input: SubmitStateInput): SubmitState {
 
   if (input.balanceReady === false) {
     return { text: input.text.balanceLoading, disabled: true, reason: 'balanceLoading' };
-  }
-  if (input.executableQuoteReady === false) {
-    return { text: input.text.quoteRefreshing, disabled: true, reason: 'quoteRefreshing' };
   }
   if (input.allowanceReady === false) {
     return { text: input.text.allowanceLoading, disabled: true, reason: 'allowanceLoading' };

@@ -28,7 +28,6 @@ interface SwapPanelProps {
   quoteBlockingMessage?: string;
   hasPendingQuoteEstimate?: boolean;
   balanceReady?: boolean;
-  executableQuoteReady?: boolean;
   allowanceReady?: boolean;
   gasPriceReady?: boolean;
   capabilityReady?: boolean;
@@ -104,7 +103,6 @@ export function SwapPanel(props: SwapPanelProps) {
     quoteBlockingMessage: props.quoteBlockingMessage,
     hasPendingQuoteEstimate: props.hasPendingQuoteEstimate,
     balanceReady: props.balanceReady,
-    executableQuoteReady: props.executableQuoteReady,
     allowanceReady: props.allowanceReady,
     gasPriceReady: props.gasPriceReady,
     capabilityReady: props.capabilityReady,
@@ -123,7 +121,6 @@ export function SwapPanel(props: SwapPanelProps) {
       invalidAmount: t('Enter a valid amount'),
       insufficientBalance: t('Insufficient balance'),
       balanceLoading: t('Loading balance'),
-      quoteRefreshing: t('Refreshing final quote'),
       allowanceLoading: t('Checking allowance'),
       gasPriceLoading: t('Preparing gas price'),
       capabilityLoading: t('Checking wallet capabilities'),

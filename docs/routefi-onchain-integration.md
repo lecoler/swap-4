@@ -11,7 +11,7 @@
 | 询价 | 前端以 `QuoteEngine.quoteBestExactInput/Output` 低频发现路径，以 `quoteRouteExactInput/Output` 按固定路径更新当前数量 |
 | 交易 | 用户钱包直接调用 `SwapExecutor` |
 | 授权 | 前端检查 ERC20 `allowance` 是否覆盖本次所需输入；不足时向 `SwapExecutor` 授权 `uint256.max` |
-| 提交门禁 | RouteFi 按钮只在 executable quote、输入币余额、allowance、钱包能力和当前 Gas Price 均已提前准备时可用；非批量点击后只执行 `eth_estimateGas` 和钱包交易请求 |
+| 提交门禁 | RouteFi 初次提交必须已有同上下文 executable quote；其 3000ms freshness 到期不禁用按钮，后台继续刷新。输入币余额、allowance、钱包能力和当前 Gas Price 均提前准备；非批量点击后只执行 `eth_estimateGas` 和钱包交易请求 |
 | 非批量 Gas | RouteFi swap 和 approve 均使用 `gasLimit = ceil(estimateGas * 120 / 100)`；`gasPrice` 来自设置弹层当前档位并在预检、估算和发送期间冻结 |
 | EIP-5792 | 仅 allowance 不足且 fresh atomic capability 可用时提交 `[approve, swap]`；calls 只含 `to/data/value`，整批 gas 由钱包管理 |
 | 界面预估 | 至少一侧为非常用代币时，RouteFi 输入上方/下方的预估展示值按方向做 0.8% 偏移：接收侧上浮、支付侧下调；两侧均为 common token 时不偏移。该规则只影响输入框显示，不影响 quote、`amountOutMin`、`maxAmountIn`、授权数量或交易 calldata |
@@ -109,7 +109,7 @@ RouteFi V1 Pure Onchain 合约支持原生主币与 wrapped native 的直接互�
 7. BNB exact input 时，交易 `value = amountIn`；ERC20 exact input 时，`value = 0`。
 8. hash 返回后记录交易历史、清空输入并立即刷新一次余额；随后异步等待 receipt，确认后再刷新一次余额。
 
-界面显示说明：输入框里的 RouteFi 预估值在至少一侧为非常用代币时做 UI-only 0.8% 偏移，两侧均为 common token 时展示原始值；不得把偏移后的数值传回交易流程。通常提交边界沿用 fresh `QuoteEngine` 结果；唯一例外是正式 `FST_SWAP` venue 的 Exact Input，最终 `userMinOut` 按“用户当前滑点 + 1000 bps”从 fresh `quote.amountOut` 重算，该额外保护不展示到 UI，也不写回滑点设置。
+界面显示说明：输入框里的 RouteFi 预估值在至少一侧为非常用代币时做 UI-only 0.8% 偏移，两侧均为 common token 时展示原始值；不得把偏移后的数值传回交易流程。提交边界沿用最近一次同上下文成功的 `QuoteEngine` 结果，并由 `eth_estimateGas` 校验当前可执行性；正式 `FST_SWAP` venue 的 Exact Input，最终 `userMinOut` 按“用户当前滑点 + 1000 bps”从该 quote 的 `amountOut` 重算，该额外保护不展示到 UI，也不写回滑点设置。
 
 ## Exact Output
 
@@ -122,14 +122,14 @@ Exact output 用于用户必须收到固定数量 token 的场景，但不是默
 - 使用 `QuoteEngine.quoteBestExactOutput.staticCall(...)`
 - ERC20 exact output 检查 `allowance` 是否覆盖 `quote.maxAmountIn`；不足时调用 `approve(SwapExecutor, uint256.max)`
 - BNB exact output 时，交易 `value = quote.maxAmountIn`，多余 BNB 由合约退款
-- 即使 route 包含 `FST_SWAP`，Exact Output 也不追加 1000 bps；输入框、最大支付详情、allowance、BNB `value` 和 calldata 全部使用 fresh `quote.maxAmountIn`
+- 即使 route 包含 `FST_SWAP`，Exact Output 也不追加 1000 bps；输入框、最大支付详情、allowance、BNB `value` 和 calldata 全部使用最近一次同上下文成功 quote 的 `maxAmountIn`
 - 不支持时提示用户切回 exact input
 
 ## 提交前门禁与状态跟踪
 
 RouteFi 普通交易使用以下专用门禁，不改变 native-wrap、FourMeme、OpenFour、Flap、Liquidity 或 Solana：
 
-1. 成功的 `quoteBest*` 或 `quoteRoute*` 会形成3000ms executable snapshot；点击命中同上下文 fresh snapshot 时直接认领并冻结 Route，缺失/过期才提升同 key 正式报价，不无条件重跑 `quoteBest*`。display Rate、Seed estimate 和本地比例永远不能提交。
+1. 成功的 `quoteBest*` 或 `quoteRoute*` 会形成同上下文 executable snapshot；3000ms 只用于 freshness 与后台刷新调度，到期不得禁用按钮。点击认领最近一次同上下文成功 snapshot 并冻结 Route，再由 `eth_estimateGas` 校验当前链上可执行性；只有 snapshot 从未成功或金额、币对、方向、钱包上下文变化时才等待新报价。display Rate、Seed estimate 和本地比例永远不能提交。
 2. RouteFi spender 已知后提前准备 raw allowance；allowance/ERC-20余额按 chain/account/token/spender 与 dirty 事件缓存，同上下文未 ready 时按钮保持禁用，按钮事件和 final builder 只读缓存，金额变化只重新比较 required input。
 3. Default Gas Price 与钱包原子批量能力同样在按钮可用前准备。设置弹层选择的 `Default / 低 / 标准 / 快速 / 即时` 档位是 RouteFi 非批量提交的唯一 gasPrice 来源；按钮事件不得重新调用 `eth_gasPrice` 或刷新 capability。
 4. 非批量路径只执行携带冻结 `gasPrice` 且不预传 gasLimit 的 `eth_estimateGas`；swap 和 approve 的最终 `gasLimit` 都对真实 estimate 做120%向上取整，然后立即请求钱包发送。不再执行独立最终 `eth_call`、点击时余额/allowance 读取或包含 gas 成本的原生币资金门禁。
@@ -146,7 +146,7 @@ RouteFi 普通交易使用以下专用门禁，不改变 native-wrap、FourMeme�
 Handler 测税固定使用买入 `feeMode=0`、卖出 `feeMode=1`，并按买入 Route family 分级执行：
 
 - 纯 V2/V3 Route 自动反转 1–4 条连续、单 pool hop legs。若买入为 `[L1, ... Ln]`，卖出必须为 `[reverse(Ln), ... reverse(L1)]`；V2/V3 adapterData、token、fee、pool、adapter 和 venue 均需逐腿校验。反向 Route 必须调用链上 `hashRoute` 后再以 `quoteRouteExactInput` 验证，完整配对后调用 `simulateTokenTaxesWithRoutes`，结果标记为 `paired-route`。
-- Route 含 `protocolType=2` Pancake Infinity 或 `protocolType=4` Uniswap V4 时，不伪造反向 adapterData，直接调用 Handler 原始 `simulateTokenTaxes`，由 Handler 分别 `quoteBest` 买卖路线，结果标记为 `independent-route`。该 fallback 只用于 `eth_call` 测税，不改变用户交易按 fresh 固定 Route 提交的边界。
+- Route 含 `protocolType=2` Pancake Infinity 或 `protocolType=4` Uniswap V4 时，不伪造反向 adapterData，直接调用 Handler 原始 `simulateTokenTaxes`，由 Handler 分别 `quoteBest` 买卖路线，结果标记为 `independent-route`。该 fallback 只用于 `eth_call` 测税，不改变用户交易按最近一次同上下文成功固定 Route 提交、再由 `eth_estimateGas` 校验的边界。
 - V2/V3 adapter、连续性、fee、pool 或 route hash 校验失败，以及 Custom Router、Native Bridge、未知协议和不支持的 route shape，仍返回 `unavailable/failed`，不得借 independent-route 掩盖实现错误。
 
 selection 在没有有效金额时先独立取得并消费 seed quote，使主卡后续报价不等待测税。BNB/base -> 非常用代币且 seed route 兼容时，Infinity/V4 直接复用其 route context 做协议分类；V2/V3 若样本金额不等于 `0.001 BNB`，只复用 Route，并用 `quoteRouteExactInput` 按固定样本重新计算 expected amount，绝不复用旧 `amountOut`。非常用代币 -> BNB/base 的纯 V2/V3 seed route 则直接复用为 sell route，严格反转并链上 `hashRoute` 后按固定样本 `quoteRouteExactInput` 补齐 buy quote，减少一次 `quoteBest` 与一次反向 sell quote。不兼容或因已有金额跳过 Seed 时，执行专用 tax buy quote。依赖型调用不合并为一个 Aggregate3。
@@ -157,7 +157,7 @@ selection 在没有有效金额时先独立取得并消费 seed quote，使主�
 
 自动滑点在没有历史偏好时默认开启；用户选择任一手动预设或自定义滑点后关闭并持久化自动偏好。当前优先级为：当前方向非 `null` 且非 stale 的 Handler 实测 > GoPlus/Honeypot 第三方估算 > 已保存手动滑点。GoPlus fraction 与 Honeypot percent 先归一化为 `0–10000 bps`；同一方向两者有效时取算术平均并向上取整，只有一个时使用该来源，Honeypot `simulationSuccess=false` 时忽略其残留税值。当前交易方向组合为 `tokenIn.sellTax + tokenOut.buyTax`，common token 计 0；第三方候补同样使用 `税率 + 1%` 和统一滑点上限。Handler 不与第三方比较或验证，Swap UI 不新增来源/差异提示；全部不可用时保留自动偏好但临时使用手动滑点。有效滑点超过 10% 时继续允许报价和提交，只把 Swap 交易按钮显示为 warning 背景，不改变滑点值或增加额外提交门禁。
 
-SwapExecutor 返回 `INSUFFICIENT_OUTPUT` 时，提交前模拟错误会优先显示为“滑点不足或价格已变化”，引导用户启用自动滑点或提高滑点；仍明确说明交易未发送，不再只显示无法判断原因的通用模拟失败提示。
+SwapExecutor 返回 `INSUFFICIENT_OUTPUT` 时，Gas 估算错误会优先显示为“滑点不足或价格已变化”，引导用户启用自动滑点或提高滑点；仍明确说明交易未发送，不再只显示无法判断原因的通用估算失败提示。
 
 QuoteEngine 对原生 BNB 报价可能返回以 WBNB 开始或结束的 Route；Handler 在 Route 首尾与 params 比较时把 `ZERO_ADDRESS` 和 WBNB 视作同一资产，相邻 legs 连续性仍严格校验。2026-07-12 使用 `0xE054017a2F0ECFa294b08a74AF319bce0b985A39` 完成单腿部署 Handler 只读回归：正反方向均使用 pool `0x8562FAEA3faa2fB9fd5a9281d3CB4f27749a73Aa`，buy `449 bps`、sell `450 bps`；另以 `0xBABA357E8629362c22d5dEAeb37e1d9789251C24` 完成 V3+V2 两腿逆序反向回归，`statusBits=3`、`failedStage=0`；均未发送交易。
 
