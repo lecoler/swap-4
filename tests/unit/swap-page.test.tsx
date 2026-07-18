@@ -1357,9 +1357,6 @@ describe('SwapPage quote timing', () => {
         amountOutMin: historyAmountOut,
       },
     });
-    const heldRouteQuote = new Promise<Awaited<ReturnType<typeof mockAggregateReadPlan>>>(() => undefined);
-    vi.mocked(executeAggregateReadPlan).mockImplementation((input) =>
-      input.source === 'routefi:amount-refresh:route' ? heldRouteQuote : mockAggregateReadPlan(input));
 
     vi.stubGlobal('fetch', createFetchMock([bnb, usdt, usdc]));
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
@@ -1369,6 +1366,12 @@ describe('SwapPage quote timing', () => {
     await advanceTimersAndFlush(200);
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('300');
 
+    const heldRead = new Promise<Awaited<ReturnType<typeof mockAggregateReadPlan>>>(() => undefined);
+    vi.mocked(executeAggregateReadPlan).mockImplementation((input) =>
+      input.source === 'selection-orchestrator' || input.source.startsWith('routefi:amount-refresh')
+        ? heldRead
+        : mockAggregateReadPlan(input));
+
     fireEvent.click(screen.getByRole('button', { name: /USDT/ }));
     const dialog = await screen.findByRole('dialog', { name: '选择接收代币' });
     fireEvent.click(within(dialog).getAllByRole('button', { name: /USDC/ })[0]);
@@ -1377,7 +1380,7 @@ describe('SwapPage quote timing', () => {
     expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('1');
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('250');
     expect(vi.mocked(executeAggregateReadPlan).mock.calls.some(([input]) =>
-      input.source === 'routefi:amount-refresh:route')).toBe(true);
+      input.source.startsWith('routefi:amount-refresh'))).toBe(true);
   });
 
   it('keeps known pair balances visible while selecting another token', async () => {

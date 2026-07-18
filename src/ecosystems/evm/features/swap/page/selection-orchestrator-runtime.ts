@@ -149,10 +149,14 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
         } satisfies import('../../../domains/quotes/quote-source').QuoteRequestContext
       : undefined;
     const seedCacheContext = seedContext ? buildRouteFiRouteCacheContext(seedContext) : undefined;
-    // IndexedDB/内存 Route 恢复与 selection 链上读取并行，避免历史币对缓存再串行等待一轮 RPC。
+    // display Rate 不依赖 pool 检测结果；先并行恢复，历史 RouteFi 币对无需等待 selection RPC 才显示估算。
     const persistedRoutePromise = seedCacheContext
       ? getRouteFiDisplayRateCacheEntry(seedCacheContext).catch(() => undefined)
       : Promise.resolve(undefined);
+    void persistedRoutePromise.then((persistedRoute) => {
+      if (!persistedRoute || input.isCancelled()) return;
+      input.setQuoteRate(buildQuoteRateFromRouteFiRouteEntry(persistedRoute));
+    });
     const selectionPromise = runSelectionOrchestrator({
       chainId: input.chainId,
       tokenIn,
@@ -179,6 +183,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
     }
 
     if (selection.mode !== 'routefi') {
+      input.setQuoteRate(undefined);
       input.setSelectionTaxRoutesByToken({});
       input.setSelectionTaxRoutesReadyKey(input.selectionTaxRoutesKey);
       return;
@@ -190,9 +195,6 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
       return;
     }
     const feeMode = feeModePolicy.feeMode;
-    const persistedRoute = await persistedRoutePromise;
-    if (input.isCancelled()) return;
-    if (persistedRoute) input.setQuoteRate(buildQuoteRateFromRouteFiRouteEntry(persistedRoute));
     let rawSeed: RouteFiOnchainQuoteResult | undefined;
     const request = buildPreviewRequest({
       chainId: input.chainId,
