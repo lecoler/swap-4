@@ -1,12 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   addVerifiedNode,
+  buildConfiguredNodeId,
+  buildNodeRealNodeId,
   createEmptyInternalRpcNodeData,
   ensureInternalRpcChain,
   getNodeRealUrl,
   mergeRpcNodeData,
   normalizeConfiguredHttpUrl,
   normalizeConfiguredWssUrl,
+  normalizeRpcNodeIds,
   parseChainId,
   parseConfiguredTransport,
   parseNodeUsage,
@@ -57,7 +60,20 @@ describe('RPC node config script', () => {
     expect(() => normalizeConfiguredWssUrl('https://rpc.example')).toThrow('wss://');
   });
 
-  it('adds verified HTTP, WSS and NodeReal records with unique opaque IDs', () => {
+  it('builds deterministic readable IDs without exposing credential-like URL tails', () => {
+    expect(buildConfiguredNodeId(56, 'http', 'https://rpc.muskswap.club/bsc')).toBe(
+      '56-http-muskswap-bsc-9717a9ea',
+    );
+    expect(buildConfiguredNodeId(56, 'wss', 'wss://bsc.quiknode.pro/1234567890abcdef1234567890abcdef')).toBe(
+      '56-wss-quiknode-xcdef-hc342e9b9',
+    );
+    expect(buildNodeRealNodeId(56, 'secret-key')).toBe('56-nodereal-xtkey-h85dbe15d');
+    expect(buildConfiguredNodeId(56, 'wss', 'wss://bsc.quiknode.pro/1234567890abcdef1234567890abcdef'))
+      .not.toContain('1234567890abcdef');
+    expect(buildNodeRealNodeId(56, 'secret-key')).not.toContain('secret-key');
+  });
+
+  it('adds verified HTTP, WSS and NodeReal records with deterministic readable IDs', () => {
     const data = fixture();
     addVerifiedNode(data, { type: 'http', chainId: 56, url: 'https://rpc.example', batchSupported: true });
     addVerifiedNode(data, { type: 'wss', chainId: 56, url: 'wss://rpc.example' });
@@ -68,10 +84,34 @@ describe('RPC node config script', () => {
     expect(data.chains[56].httpNodes[0]).toMatchObject({ verifiedChainId: 56, batchSupported: true });
     expect(data.chains[56].wssNodes[0]).toMatchObject({ verifiedChainId: 56, url: 'wss://rpc.example' });
     expect(data.chains[56].nodeReal[0]).toMatchObject({ verifiedChainId: 56, transports: ['http', 'wss'], httpBatchSupported: false });
-    expect(data.chains[56].nodeReal[0].id).not.toContain('secret-key');
+    expect(data.chains[56].httpNodes[0].id).toMatch(/^56-http-rpc-rpc-/);
+    expect(data.chains[56].wssNodes[0].id).toMatch(/^56-wss-rpc-rpc-/);
+    expect(data.chains[56].nodeReal[0].id).toBe('56-nodereal-xtkey-h85dbe15d');
     expect(() => addVerifiedNode(data, { type: 'http', chainId: 56, url: 'https://rpc.example', batchSupported: true })).toThrow('已存在');
     expect(() => addVerifiedNode(data, { type: 'wss', chainId: 56, url: 'wss://rpc.example' })).toThrow('已存在');
     expect(validateRpcNodeData(data)).toBe(data);
+  });
+
+  it('normalizes legacy IDs once and increments the config revision', () => {
+    const data = fixture();
+    data.chains[56].httpNodes.push({
+      id: '56-http-random',
+      url: 'https://rpc.muskswap.club/bsc',
+      verifiedChainId: 56,
+      batchSupported: true,
+    });
+    data.chains[56].wssNodes.push({
+      id: '56-wss-random',
+      url: 'wss://rpc.example/ws',
+      verifiedChainId: 56,
+    });
+
+    expect(normalizeRpcNodeIds(data)).toBe(true);
+    expect(data.revision).toBe(2);
+    expect(data.chains[56].httpNodes[0].id).toBe('56-http-muskswap-bsc-9717a9ea');
+    expect(data.chains[56].wssNodes[0].id).toMatch(/^56-wss-rpc-ws-/);
+    expect(normalizeRpcNodeIds(data)).toBe(false);
+    expect(data.revision).toBe(2);
   });
 
   it('builds only supported NodeReal chain URLs and redacts keys', () => {

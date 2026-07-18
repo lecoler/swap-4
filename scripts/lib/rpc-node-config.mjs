@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -9,6 +9,9 @@ export const INTERNAL_RPC_NODE_CONFIG_PATH = resolve(
 );
 
 const REQUEST_TIMEOUT_MS = 5_000;
+const NODE_ID_FINGERPRINT_LENGTH = 8;
+const NODE_ID_MARKER_LENGTH = 12;
+const COMMON_SECOND_LEVEL_DOMAINS = new Set(['ac', 'co', 'com', 'edu', 'gov', 'net', 'org']);
 const NODE_REAL_BUILDERS = new Map([
   [56, {
     http: (key) => `https://bsc-mainnet.nodereal.io/v1/${key}`,
@@ -48,6 +51,61 @@ function normalizeWssUrl(value) {
 
 function configuredWssNodes(chain) {
   return Array.isArray(chain.wssNodes) ? chain.wssNodes : [];
+}
+
+function nodeIdSlug(value) {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function nodeIdFingerprint(value) {
+  return createHash('sha256').update(value).digest('hex').slice(0, NODE_ID_FINGERPRINT_LENGTH);
+}
+
+function nodeIdProvider(url) {
+  const labels = url.hostname.toLowerCase().split('.').filter(Boolean);
+  if (labels.length === 0) return 'endpoint';
+  if (labels.length === 1) return nodeIdSlug(labels[0]) || 'endpoint';
+  const last = labels.at(-1) ?? '';
+  const secondLast = labels.at(-2) ?? '';
+  const providerIndex = last.length === 2 && COMMON_SECOND_LEVEL_DOMAINS.has(secondLast) && labels.length >= 3
+    ? labels.length - 3
+    : labels.length - 2;
+  return nodeIdSlug(labels[providerIndex] ?? '') || 'endpoint';
+}
+
+function nodeIdMarker(url) {
+  const pathSegments = url.pathname.split('/').filter(Boolean);
+  const rawMarker = pathSegments.at(-1) ?? url.hostname.split('.')[0] ?? '';
+  const marker = nodeIdSlug(rawMarker);
+  if (!marker) return 'rpc';
+  // 长路径通常是 API Key；只暴露末 4 位用于人工识别，并附加不可逆指纹避免碰撞。
+  if (marker.length > NODE_ID_MARKER_LENGTH) {
+    return `x${marker.slice(-4)}-h${nodeIdFingerprint(url.toString())}`;
+  }
+  return marker.slice(-NODE_ID_MARKER_LENGTH);
+}
+
+export function buildConfiguredNodeId(chainId, transport, value) {
+  const url = transport === 'http' ? normalizeHttpUrl(value) : normalizeWssUrl(value);
+  const parsed = new URL(url);
+  const marker = nodeIdMarker(parsed);
+  const parts = [
+    chainId,
+    transport,
+    nodeIdProvider(parsed),
+    marker,
+  ];
+  if (!marker.includes('-h')) parts.push(nodeIdFingerprint(url));
+  return parts.join('-');
+}
+
+export function buildNodeRealNodeId(chainId, key) {
+  const normalizedKey = nodeIdSlug(key.trim()).replaceAll('-', '');
+  const visibleTail = normalizedKey.slice(-4) || 'key';
+  return `${chainId}-nodereal-x${visibleTail}-h${nodeIdFingerprint(key.trim())}`;
 }
 
 function assertUniqueIds(data) {
@@ -353,10 +411,6 @@ export async function verifyNodeCandidate(candidate) {
   return { ...candidate, key, httpBatchSupported };
 }
 
-function nextNodeId(chainId, type) {
-  return `${chainId}-${type}-${randomUUID().slice(0, 8)}`;
-}
-
 export function addVerifiedNode(data, candidate) {
   const chain = data.chains[String(candidate.chainId)];
   if (!chain) throw new Error(`Chain ${candidate.chainId} 不在 RPC 配置中`);
@@ -367,7 +421,7 @@ export function addVerifiedNode(data, candidate) {
       throw new Error('该 HTTP RPC 已存在');
     }
     chain.httpNodes.push({
-      id: nextNodeId(candidate.chainId, 'http'),
+      id: buildConfiguredNodeId(candidate.chainId, 'http', url),
       url,
       verifiedChainId: candidate.chainId,
       batchSupported: candidate.batchSupported === true,
@@ -379,7 +433,7 @@ export function addVerifiedNode(data, candidate) {
       throw new Error('该 WSS RPC 已存在');
     }
     chain.wssNodes.push({
-      id: nextNodeId(candidate.chainId, 'wss'),
+      id: buildConfiguredNodeId(candidate.chainId, 'wss', url),
       url,
       verifiedChainId: candidate.chainId,
     });
@@ -388,7 +442,7 @@ export function addVerifiedNode(data, candidate) {
       throw new Error('该 NodeReal Key 已存在');
     }
     const node = {
-      id: nextNodeId(candidate.chainId, 'nodereal'),
+      id: buildNodeRealNodeId(candidate.chainId, candidate.key),
       key: candidate.key.trim(),
       transports: candidate.transports,
       verifiedChainId: candidate.chainId,
@@ -400,6 +454,38 @@ export function addVerifiedNode(data, candidate) {
   }
   data.revision += 1;
   return validateRpcNodeData(data);
+}
+
+export function normalizeRpcNodeIds(data) {
+  validateRpcNodeData(data);
+  let changed = false;
+  for (const [chainKey, chain] of Object.entries(data.chains)) {
+    const chainId = Number(chainKey);
+    for (const node of chain.httpNodes) {
+      const id = buildConfiguredNodeId(chainId, 'http', node.url);
+      if (node.id !== id) {
+        node.id = id;
+        changed = true;
+      }
+    }
+    for (const node of configuredWssNodes(chain)) {
+      const id = buildConfiguredNodeId(chainId, 'wss', node.url);
+      if (node.id !== id) {
+        node.id = id;
+        changed = true;
+      }
+    }
+    for (const node of chain.nodeReal) {
+      const id = buildNodeRealNodeId(chainId, node.key);
+      if (node.id !== id) {
+        node.id = id;
+        changed = true;
+      }
+    }
+  }
+  if (changed) data.revision += 1;
+  validateRpcNodeData(data);
+  return changed;
 }
 
 export function normalizeConfiguredHttpUrl(value) {

@@ -40,8 +40,9 @@
 - 修复钱包插件清空站点授权后的陈旧 `w:last-wallet-id` 状态；EVM 历史会话默认进入 BSC，用户可重新点击连接钱包恢复。
 - BSC 常用代币新增已验证的 Binance-Peg ETH；RouteFi common/common 互兑取消 0.8% UI-only 偏移，其他币对保持原展示规则。
 - RouteFi 周期刷新移除 single-item aggregate3 包装，并把 quote/Handler 当前价拆为两个 1500ms 独立调度和独立 direct `eth_call`；两条调用显式设置 viem `batch: false`，确保最终 JSON-RPC 目标分别为 QuoteEngine/Handler；金额编辑只触发 quote，不重启现价周期，任一慢请求或失败不再阻塞另一项；多 item 读取继续使用 Multicall3。
-- RPC 节点改为 `rpc-nodes.json` 结构化事实源和 `rpc:add/rpc:verify/check:rpc-config` 开发流程，普通自定义节点与 NodeReal 均支持 HTTP/WSS；Chain ID 与 HTTP Batch 能力不再由用户端探测。启动测速改为每 endpoint 4 次单项 `eth_blockNumber`，WSS 握手不计分并复用 probe socket；结果按成功率/区块新鲜度/中位数/抖动排序，保存在不含 URL/Key 的会话快照，公共只读请求支持 429/超时/网络故障冷却、fallback 与恢复探测。
+- RPC 节点改为 `rpc-nodes.json` 结构化事实源和 `rpc:add/rpc:verify/check:rpc-config` 开发流程，普通自定义节点与 NodeReal 均支持 HTTP/WSS；Chain ID 与 HTTP Batch 能力不再由用户端探测。启动测速改为每 endpoint 4 次单项 `eth_blockNumber`，WSS 握手不计分并复用 probe socket；结果按成功率/区块新鲜度/中位数/抖动排序，保存在不含完整 URL/Key 的会话快照，公共只读请求支持 429/超时/网络故障冷却、fallback 与恢复探测。
 - 完成 RPC 节点生产/内部用途隔离：`rpc:add` 可选择写入公共配置或 gitignored 内部配置，内部节点只由 Vite dev 注入；生产 build 固定使用空内部配置，并按本机内部 URL、Key 和派生 endpoint 扫描产物，发现泄漏立即失败。
+- RPC 节点 ID 从随机 UUID 统一为 chain/transport/provider/endpoint 尾标识/确定性短指纹；普通节点的安全路径尾可直接识别，疑似凭据与 NodeReal Key 仅显示末 4 位并附加不可逆指纹。公共和当前本机内部节点已迁移，新节点由 `rpc:add` 自动遵守同一规则。
 - 完成 POWER `0x9dC44ae5BE187ECA9e2A67e33f27A4c91cEA1223` 测税排查：无结果源于 Infinity route 不支持安全反转，不是 Handler 预充值或用户 value。
 - 完成 RouteFi 测税 route-family 分级：纯 V2/V3 继续严格反向同池测税，Pancake Infinity/Uniswap V4 恢复 Handler 原始 independent-route 执行；POWER 不再因前端不支持反转而直接 unavailable。
 - 完成按 chain、token、effective account、paired/independent 模式、route/context hash、Handler/config 和样本参数隔离的内存 LRU 测税缓存；paired fresh/stale 为 60 秒/5 分钟，independent 为 30 秒/2 分钟，失败负缓存 15 秒，stale 后台刷新不参与自动滑点。

@@ -32,6 +32,18 @@ pnpm rpc:add
 
 普通节点在每链配置中分别写入 `httpNodes` 或 `wssNodes`。旧的内部本地配置可以暂时缺少 `wssNodes`，读取时按空数组处理；通过新版 `rpc:add` 新增 WSS 后会自动补齐该字段。
 
+## 节点 ID
+
+新增节点不再生成随机 UUID，ID 统一包含 chain、transport/provider、可读 endpoint 标识和确定性短指纹。例如：
+
+- `56-http-muskswap-bsc-9717a9ea`
+- `56-http-bnbchain-bsc-dataseed-2e478f4a`
+- `56-wss-quiknode-x9abc-h1a2b3c4d`
+
+普通 URL 优先使用主域名与最后一个路径片段；没有路径时使用 hostname 首段。长度超过 12 的末段按疑似凭据处理，只保留 `x` 加末 4 位，并用 `h` 加 8 位 SHA-256 指纹区分节点。NodeReal Key 使用同样的“末 4 位 + 指纹”规则。这样可以从测速日志快速识别节点，同时不会把完整内部 URL 或 Key 写入 ID 和 sessionStorage。
+
+本次规则上线时已统一迁移公共配置和当前本机内部配置 ID，并递增各自 `revision`，旧标签页的 RPC 健康快照会自动失效。
+
 内部配置只保证“不进入生产构建”，开发浏览器仍需直接连接这些 endpoint，因此开发者可在 DevTools 中看到请求地址。若 endpoint 对开发浏览器也必须保密，需要另行使用仅开发期代理；静态生产前端不能隐藏其直接调用的客户端凭据。
 
 维护命令：
@@ -60,7 +72,7 @@ pnpm check:internal-rpc-leak
 - HTTP 统计完整请求 RTT；WSS 建连仅作为可达性门禁，4 次消息复用同一 probe socket，握手耗时不排名。
 - 排序依次考虑成功次数、相对区块落后量、RTT 中位数、抖动和配置顺序；部分 endpoint 完成后即可更新临时顺序，不因其他 endpoint 慢或失败丢弃结果。
 
-结果保存在内存和 `w.rpc-health.v1.<chainId>` sessionStorage 快照中。快照只存 endpoint ID 与健康指标，通过 schema/revision 失效，不存 URL 或 Key。
+结果保存在内存和 `w.rpc-health.v1.<chainId>` sessionStorage 快照中。快照只存 endpoint ID 与健康指标，通过 schema/revision 失效；ID 最多包含疑似凭据的末 4 位脱敏标识，不存完整 URL 或 Key。
 
 ## 运行期故障切换
 
