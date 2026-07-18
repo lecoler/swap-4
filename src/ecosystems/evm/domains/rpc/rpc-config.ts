@@ -64,6 +64,15 @@ export function getConfiguredRpcEndpoints(chainId: number): RpcEndpointConfig[] 
       url: node.url,
       batchSupported: node.batchSupported,
     })),
+    ...(nodeConfig.wssNodes ?? []).map((node) => ({
+      id: node.id,
+      chainId,
+      kind: 'wss' as const,
+      source: 'configured' as const,
+      label: 'Configured WSS',
+      url: node.url,
+      batchSupported: false,
+    })),
   ];
 
   // 链级节点统一维护在 config/node.ts，便于后续按 chainId 扩展。

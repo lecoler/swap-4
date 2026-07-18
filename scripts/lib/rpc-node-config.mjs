@@ -35,10 +35,25 @@ function normalizeHttpUrl(value) {
   return parsed.toString().replace(/\/$/, '');
 }
 
+function normalizeWssUrl(value) {
+  const parsed = new URL(value.trim());
+  const isLocalWs = parsed.protocol === 'ws:' && ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname);
+  if (parsed.protocol !== 'wss:' && !isLocalWs) {
+    throw new Error('WSS RPC 必须使用 wss://；仅 localhost 可使用 ws://');
+  }
+  parsed.hash = '';
+  if (parsed.pathname === '/') parsed.pathname = '';
+  return parsed.toString().replace(/\/$/, '');
+}
+
+function configuredWssNodes(chain) {
+  return Array.isArray(chain.wssNodes) ? chain.wssNodes : [];
+}
+
 function assertUniqueIds(data) {
   const ids = new Set();
   for (const chain of Object.values(data.chains)) {
-    for (const node of [...chain.nodeReal, ...chain.httpNodes]) {
+    for (const node of [...chain.nodeReal, ...chain.httpNodes, ...configuredWssNodes(chain)]) {
       if (ids.has(node.id)) throw new Error(`重复 RPC 节点 ID: ${node.id}`);
       ids.add(node.id);
     }
@@ -56,7 +71,11 @@ export function validateRpcNodeData(data) {
     if (!isPositiveInteger(chainId)) throw new Error(`非法 Chain ID: ${chainKey}`);
     if (!isObject(chain)) throw new Error(`Chain ${chainId} 配置必须是对象`);
     if (!isPositiveInteger(chain.probeIntervalMs)) throw new Error(`Chain ${chainId} 缺少合法 probeIntervalMs`);
-    if (!Array.isArray(chain.nodeReal) || !Array.isArray(chain.httpNodes)) {
+    if (
+      !Array.isArray(chain.nodeReal)
+      || !Array.isArray(chain.httpNodes)
+      || (chain.wssNodes !== undefined && !Array.isArray(chain.wssNodes))
+    ) {
       throw new Error(`Chain ${chainId} 节点列表必须是数组`);
     }
 
@@ -89,6 +108,15 @@ export function validateRpcNodeData(data) {
       const normalizedUrl = normalizeHttpUrl(String(node.url ?? ''));
       if (httpUrls.has(normalizedUrl.toLowerCase())) throw new Error(`Chain ${chainId} 存在重复 HTTP URL`);
       httpUrls.add(normalizedUrl.toLowerCase());
+    }
+
+    const wssUrls = new Set();
+    for (const node of configuredWssNodes(chain)) {
+      if (!isObject(node) || typeof node.id !== 'string' || !node.id.trim()) throw new Error(`Chain ${chainId} WSS 节点缺少 ID`);
+      if (node.verifiedChainId !== chainId) throw new Error(`Node ${node.id} verifiedChainId 不匹配`);
+      const normalizedUrl = normalizeWssUrl(String(node.url ?? ''));
+      if (wssUrls.has(normalizedUrl.toLowerCase())) throw new Error(`Chain ${chainId} 存在重复 WSS URL`);
+      wssUrls.add(normalizedUrl.toLowerCase());
     }
   }
   assertUniqueIds(data);
@@ -137,6 +165,7 @@ export function ensureInternalRpcChain(internalData, publicData, chainId) {
       probeIntervalMs: publicChain.probeIntervalMs,
       nodeReal: [],
       httpNodes: [],
+      wssNodes: [],
     };
   }
   return internalData;
@@ -152,6 +181,7 @@ export function mergeRpcNodeData(publicData, internalData) {
     probeIntervalMs: chain.probeIntervalMs,
     nodeReal: [...chain.nodeReal],
     httpNodes: [...chain.httpNodes],
+    wssNodes: [...configuredWssNodes(chain)],
   }]));
   for (const [chainId, internalChain] of Object.entries(internalData.chains)) {
     const publicChain = chains[chainId];
@@ -161,6 +191,7 @@ export function mergeRpcNodeData(publicData, internalData) {
     }
     publicChain.nodeReal.push(...internalChain.nodeReal);
     publicChain.httpNodes.push(...internalChain.httpNodes);
+    publicChain.wssNodes.push(...configuredWssNodes(internalChain));
   }
   return validateRpcNodeData({
     schemaVersion: publicData.schemaVersion,
@@ -189,6 +220,12 @@ export function parseTransportSelection(value) {
   }
   if (!transports.length) throw new Error('至少选择一个 transport');
   return transports;
+}
+
+export function parseConfiguredTransport(value) {
+  const transports = parseTransportSelection(value);
+  if (transports.length !== 1) throw new Error('普通节点只能选择一个 transport');
+  return transports[0];
 }
 
 export function parseNodeUsage(value) {
@@ -294,6 +331,14 @@ export async function verifyNodeCandidate(candidate) {
     return { ...candidate, url, batchSupported };
   }
 
+  if (candidate.type === 'wss') {
+    const url = normalizeWssUrl(candidate.url);
+    await probeWssNode(url, candidate.chainId);
+    return { ...candidate, url };
+  }
+
+  if (candidate.type !== 'nodereal') throw new Error(`不支持的 RPC 节点类型: ${candidate.type}`);
+
   const key = candidate.key.trim();
   if (!key) throw new Error('NodeReal Key 不能为空');
   let httpBatchSupported;
@@ -327,7 +372,18 @@ export function addVerifiedNode(data, candidate) {
       verifiedChainId: candidate.chainId,
       batchSupported: candidate.batchSupported === true,
     });
-  } else {
+  } else if (candidate.type === 'wss') {
+    const url = normalizeWssUrl(candidate.url);
+    chain.wssNodes ??= [];
+    if (chain.wssNodes.some((node) => normalizeWssUrl(node.url).toLowerCase() === url.toLowerCase())) {
+      throw new Error('该 WSS RPC 已存在');
+    }
+    chain.wssNodes.push({
+      id: nextNodeId(candidate.chainId, 'wss'),
+      url,
+      verifiedChainId: candidate.chainId,
+    });
+  } else if (candidate.type === 'nodereal') {
     if (chain.nodeReal.some((node) => node.key.trim().toLowerCase() === candidate.key.trim().toLowerCase())) {
       throw new Error('该 NodeReal Key 已存在');
     }
@@ -339,6 +395,8 @@ export function addVerifiedNode(data, candidate) {
     };
     if (candidate.transports.includes('http')) node.httpBatchSupported = candidate.httpBatchSupported === true;
     chain.nodeReal.push(node);
+  } else {
+    throw new Error(`不支持的 RPC 节点类型: ${candidate.type}`);
   }
   data.revision += 1;
   return validateRpcNodeData(data);
@@ -346,4 +404,8 @@ export function addVerifiedNode(data, candidate) {
 
 export function normalizeConfiguredHttpUrl(value) {
   return normalizeHttpUrl(value);
+}
+
+export function normalizeConfiguredWssUrl(value) {
+  return normalizeWssUrl(value);
 }

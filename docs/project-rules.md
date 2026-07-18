@@ -1,6 +1,6 @@
 # W Project Rules
 
-更新时间：2026-07-17
+更新时间：2026-07-18
 
 本文档记录 W 项目的长期边界规则。后续新增计划、代码或文档前，应先检查本文档，避免恢复已废弃方向或重新引入旧命名。
 
@@ -20,7 +20,7 @@
 - RouteFi Seed Quote 首次进入页面继续等待首屏最短延迟与 browser idle；仅在当前没有有效金额时，用户选币、切换方向、榜单购买、修改交易设置或在 Rate 尚未就绪时点按金额输入框才把 Seed 提升为立即调度。切币或切换方向后若仍保留有效金额，必须跳过 Seed，由该金额的正式 quote 直接接管。同 key Seed 请求进行中必须去重；已经发出的 Seed 即使晚于用户输入返回，也必须进入 display-only Rate/Preview 内存缓存，但不得覆盖当前编辑金额。
 - display-only QuoteRate 只允许保存在有界内存 LRU，当前上限 64、TTL 30 秒；按 chain、标准化币对方向、quote source、feeMode、slippage 与 fee config 隔离，但不按 Exact Input/Output 拆分，以便同一兑换比例服务双向金额估算。QuoteRate、本地 estimate 和运输层失败后保留的数字永远不得生成 executable key、amountOutMin、final calldata 或直接广播交易；用户点击 estimate 状态仍必须先取得 fresh quote。
 - FourMeme、OpenFour、Flap 合约提供的 `lastPrice` / `price` 是募集 quote asset X18，不是 USD X18。Handler 必须读取池子的实际 quote asset 后换算：原生 BNB / WBNB 使用 Chainlink BNB/USD，其他资产使用 RouteFi USD 参考价；quote asset 或其 USD 价格不可用时返回 0，禁止把原始募集币价格直接标记为 USD。
-- 项目内固定 EVM RPC 必须通过 `pnpm rpc:add` 录入：开发期校验 Chain ID，HTTP transport 同时检测 JSON-RPC Batch 能力并写入结构化配置；用户端不得重复请求 `eth_chainId` 或主动探测 Batch。普通节点只录入 HTTP URL；NodeReal 按 Chain ID、Key 和多选的 HTTP/WSS transport 生成 endpoint。
+- 项目内固定 EVM RPC 必须通过 `pnpm rpc:add` 录入：开发期校验 Chain ID，HTTP transport 同时检测 JSON-RPC Batch 能力并写入结构化配置；用户端不得重复请求 `eth_chainId` 或主动探测 Batch。普通节点可录入单个 HTTP 或 WSS URL，NodeReal 按 Chain ID、Key 和多选的 HTTP/WSS transport 生成 endpoint；普通 WSS 与 NodeReal WSS 必须共用同一套测速、排序、故障切换和内部配置泄漏防护。
 - EVM RPC 必须按用途隔离：生产节点只写入已提交的 `rpc-nodes.json`；内部开发节点只写入 gitignored 的 `rpc-nodes.internal.local.json`，由 Vite `serve` 配置期注入，任何 `vite build` 均注入空内部配置。不得把内部节点和 `developmentOnly` 标记一起放入公共 JSON；生产构建必须执行内部 URL/Key 泄漏扫描并在命中时失败。
 - EVM RPC 用户端启动测速只使用单项 `eth_blockNumber`：每节点连续采样 4 次、同节点不重叠、不同节点并行，间隔使用链级配置；WSS 建连只作为可达性门禁，建连耗时不得进入 RTT 排名，4 次消息必须复用同一 probe socket。排序优先成功次数、区块新鲜度、RTT 中位数、抖动和配置顺序。
 - RPC 测速完整排名必须保存在当前标签页内存和不含 URL/Key 的 `sessionStorage` 快照中，并以配置 schema/revision 隔离。429、超时和网络错误只影响公共只读 transport：当前请求允许 fallback，后续请求跳过冷却节点；业务 revert 不得惩罚节点。HTTP Batch 实际调用失败时只做当前会话防御性降级，不恢复运行时 Batch 能力探测。

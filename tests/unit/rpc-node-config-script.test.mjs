@@ -6,12 +6,15 @@ import {
   getNodeRealUrl,
   mergeRpcNodeData,
   normalizeConfiguredHttpUrl,
+  normalizeConfiguredWssUrl,
   parseChainId,
+  parseConfiguredTransport,
   parseNodeUsage,
   parseTransportSelection,
   probeHttpNode,
   redactKey,
   validateRpcNodeData,
+  verifyNodeCandidate,
 } from '../../scripts/lib/rpc-node-config.mjs';
 import { buildInternalRpcLeakNeedles, findInternalRpcLeaks } from '../../scripts/lib/internal-rpc-leak.mjs';
 
@@ -20,7 +23,7 @@ function fixture() {
     schemaVersion: 1,
     revision: 1,
     chains: {
-      56: { probeIntervalMs: 450, nodeReal: [], httpNodes: [] },
+      56: { probeIntervalMs: 450, nodeReal: [], httpNodes: [], wssNodes: [] },
     },
   };
 }
@@ -30,6 +33,8 @@ describe('RPC node config script', () => {
     expect(parseChainId('56')).toBe(56);
     expect(parseTransportSelection('1, 2')).toEqual(['http', 'wss']);
     expect(parseTransportSelection('wss,http,wss')).toEqual(['wss', 'http']);
+    expect(parseConfiguredTransport('2')).toBe('wss');
+    expect(() => parseConfiguredTransport('1,2')).toThrow('只能选择一个');
     expect(() => parseChainId('0')).toThrow('正整数');
     expect(() => parseTransportSelection('3')).toThrow('非法 transport');
     expect(parseNodeUsage('1')).toBe('public');
@@ -44,17 +49,28 @@ describe('RPC node config script', () => {
     expect(() => normalizeConfiguredHttpUrl('http://rpc.example')).toThrow('https://');
   });
 
-  it('adds verified HTTP and NodeReal records with unique opaque IDs', () => {
+  it('validates and normalizes configured WSS URLs', () => {
+    expect(normalizeConfiguredWssUrl('wss://rpc.example/')).toBe('wss://rpc.example');
+    expect(normalizeConfiguredWssUrl('  wss://rpc.example/path  ')).toBe('wss://rpc.example/path');
+    expect(normalizeConfiguredWssUrl('ws://localhost:8546/')).toBe('ws://localhost:8546');
+    expect(() => normalizeConfiguredWssUrl('ws://rpc.example')).toThrow('wss://');
+    expect(() => normalizeConfiguredWssUrl('https://rpc.example')).toThrow('wss://');
+  });
+
+  it('adds verified HTTP, WSS and NodeReal records with unique opaque IDs', () => {
     const data = fixture();
     addVerifiedNode(data, { type: 'http', chainId: 56, url: 'https://rpc.example', batchSupported: true });
+    addVerifiedNode(data, { type: 'wss', chainId: 56, url: 'wss://rpc.example' });
     addVerifiedNode(data, {
       type: 'nodereal', chainId: 56, key: 'secret-key', transports: ['http', 'wss'], httpBatchSupported: false,
     });
-    expect(data.revision).toBe(3);
+    expect(data.revision).toBe(4);
     expect(data.chains[56].httpNodes[0]).toMatchObject({ verifiedChainId: 56, batchSupported: true });
+    expect(data.chains[56].wssNodes[0]).toMatchObject({ verifiedChainId: 56, url: 'wss://rpc.example' });
     expect(data.chains[56].nodeReal[0]).toMatchObject({ verifiedChainId: 56, transports: ['http', 'wss'], httpBatchSupported: false });
     expect(data.chains[56].nodeReal[0].id).not.toContain('secret-key');
     expect(() => addVerifiedNode(data, { type: 'http', chainId: 56, url: 'https://rpc.example', batchSupported: true })).toThrow('已存在');
+    expect(() => addVerifiedNode(data, { type: 'wss', chainId: 56, url: 'wss://rpc.example' })).toThrow('已存在');
     expect(validateRpcNodeData(data)).toBe(data);
   });
 
@@ -67,28 +83,41 @@ describe('RPC node config script', () => {
   it('merges internal nodes only into public chains and rejects cross-scope duplicates', () => {
     const publicData = fixture();
     addVerifiedNode(publicData, { type: 'http', chainId: 56, url: 'https://public.example', batchSupported: true });
+    addVerifiedNode(publicData, { type: 'wss', chainId: 56, url: 'wss://public.example' });
     const internalData = ensureInternalRpcChain(createEmptyInternalRpcNodeData(), publicData, 56);
     addVerifiedNode(internalData, { type: 'http', chainId: 56, url: 'https://internal.example', batchSupported: false });
+    addVerifiedNode(internalData, { type: 'wss', chainId: 56, url: 'wss://internal.example' });
 
     const merged = mergeRpcNodeData(publicData, internalData);
     expect(merged.chains[56].httpNodes).toHaveLength(2);
+    expect(merged.chains[56].wssNodes).toHaveLength(2);
     internalData.chains[56].httpNodes[0].url = 'https://public.example';
     expect(() => mergeRpcNodeData(publicData, internalData)).toThrow('重复 HTTP URL');
+    internalData.chains[56].httpNodes[0].url = 'https://internal.example';
+    internalData.chains[56].wssNodes[0].url = 'wss://public.example';
+    expect(() => mergeRpcNodeData(publicData, internalData)).toThrow('重复 WSS URL');
   });
 
   it('detects internal RPC values in production artifacts without exposing values in hit metadata', () => {
     const internalData = fixture();
+    addVerifiedNode(internalData, { type: 'wss', chainId: 56, url: 'wss://internal.example/private' });
     addVerifiedNode(internalData, {
       type: 'nodereal', chainId: 56, key: 'private-node-key', transports: ['wss'],
     });
     const [node] = internalData.chains[56].nodeReal;
+    const [wssNode] = internalData.chains[56].wssNodes;
     const needles = buildInternalRpcLeakNeedles(internalData);
     expect(needles.map((needle) => needle.value)).toContain('private-node-key');
+    expect(needles.map((needle) => needle.value)).toContain('wss://internal.example/private');
     const hits = findInternalRpcLeaks([
-      { file: 'assets/app.js', content: `const key="${node.key}"` },
+      { file: 'assets/app.js', content: `const key="${node.key}"; const wss="${wssNode.url}"` },
     ], internalData);
-    expect(hits).toEqual([{ file: 'assets/app.js', nodeId: node.id }]);
+    expect(hits).toEqual([
+      { file: 'assets/app.js', nodeId: wssNode.id },
+      { file: 'assets/app.js', nodeId: node.id },
+    ]);
     expect(JSON.stringify(hits)).not.toContain('private-node-key');
+    expect(JSON.stringify(hits)).not.toContain('internal.example');
   });
 
   it('checks chain ID separately and detects HTTP batch support', async () => {
@@ -102,6 +131,41 @@ describe('RPC node config script', () => {
 
     await expect(probeHttpNode('https://rpc.example', 56)).resolves.toEqual({ batchSupported: true });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    vi.unstubAllGlobals();
+  });
+
+  it('checks custom WSS chain ID before accepting the node', async () => {
+    class FakeWebSocket {
+      static OPEN = 1;
+      readyState = 0;
+      listeners = new Map();
+      constructor(url) {
+        this.url = url;
+        queueMicrotask(() => this.emit('open'));
+      }
+      addEventListener(type, listener) {
+        this.listeners.set(type, listener);
+      }
+      send(body) {
+        const request = JSON.parse(body);
+        queueMicrotask(() => this.emit('message', { data: JSON.stringify({ id: request.id, result: '0x38' }) }));
+      }
+      close() {
+        this.readyState = 3;
+      }
+      emit(type, event) {
+        if (type === 'open') this.readyState = FakeWebSocket.OPEN;
+        this.listeners.get(type)?.(event);
+      }
+    }
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+
+    await expect(verifyNodeCandidate({
+      type: 'wss',
+      chainId: 56,
+      url: ' wss://rpc.example/ws/ ',
+    })).resolves.toEqual({ type: 'wss', chainId: 56, url: 'wss://rpc.example/ws' });
+
     vi.unstubAllGlobals();
   });
 });

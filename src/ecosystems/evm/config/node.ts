@@ -18,10 +18,17 @@ export interface ConfiguredHttpNodeConfig {
   batchSupported: boolean;
 }
 
+export interface ConfiguredWssNodeConfig {
+  id: string;
+  url: string;
+  verifiedChainId: number;
+}
+
 export interface RpcNodeConfig {
   probeIntervalMs: number;
   nodeReal: readonly NodeRealNodeConfig[];
   httpNodes: readonly ConfiguredHttpNodeConfig[];
+  wssNodes?: readonly ConfiguredWssNodeConfig[];
 }
 
 interface RpcNodeData {
@@ -36,6 +43,7 @@ const EMPTY_RPC_NODE_CONFIG: RpcNodeConfig = {
   probeIntervalMs: 1_500,
   nodeReal: [],
   httpNodes: [],
+  wssNodes: [],
 };
 
 function mergeChainConfig(chainId: string): RpcNodeConfig | undefined {
@@ -47,6 +55,7 @@ function mergeChainConfig(chainId: string): RpcNodeConfig | undefined {
     probeIntervalMs: publicConfig.probeIntervalMs,
     nodeReal: [...publicConfig.nodeReal, ...internalConfig.nodeReal],
     httpNodes: [...publicConfig.httpNodes, ...internalConfig.httpNodes],
+    wssNodes: [...(publicConfig.wssNodes ?? []), ...(internalConfig.wssNodes ?? [])],
   };
 }
 

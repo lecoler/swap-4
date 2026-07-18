@@ -7,6 +7,9 @@ export function buildInternalRpcLeakNeedles(data) {
     for (const node of chain.httpNodes) {
       needles.push({ nodeId: node.id, value: node.url });
     }
+    for (const node of chain.wssNodes ?? []) {
+      needles.push({ nodeId: node.id, value: node.url });
+    }
     for (const node of chain.nodeReal) {
       needles.push({ nodeId: node.id, value: node.key });
       for (const transport of node.transports) {

@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-07-17
+更新时间：2026-07-18
 
 ## 项目定位
 
@@ -34,7 +34,7 @@
 | 交易详情 | 兑换路径保留逐跳 token、箭头 DEX 图标、协议提示和高级详情入口；三跳路线使用紧凑单行轨道，桌面/移动端分别缩短箭头与间距，极窄宽度只在路径内部横向滚动，详情按钮固定且页面不产生横向溢出 |
 | 选币 | 常用代币、搜索、导入、管理、自定义缓存和余额排序；EVM 钱包余额在首屏 secondary delayed idle 后以额外低优先级 idle 按当前交易对/common/导入/榜单/其余列表顺序预取，60 秒 fresh、5 分钟 stale、40 个 ERC-20 一批并进行中去重，选择器交互可提前触发但不重复整表读取；失败余额保持 unknown，成交确认后强制刷新交易对；历史币对会等待 cached token list 合并后恢复，不会被首批默认币对提前覆盖；BSC RouteFi 强制至少一侧为 common token，当前唯一集合为 BNB/WBNB/ETH/USDT/USDC/USD1/FIST |
 | 询价与刷新 | RouteFi quote 与 Handler 当前价拆为两个 1500ms 独立调度和独立 direct `eth_call`，并逐调用设置 viem `batch: false`；首次 Seed 继续首屏 idle，无有效金额时用户交互可立即提升 Seed，同 key 进行中请求去重，切币后保留有效金额则跳过 Seed 并直接正式询价；30 秒/64 项内存 Rate LRU 支持 Exact Input/Output 共用比例，冷输入首个金额立即 leading quote、热输入和 burst 后续保持 200ms trailing debounce；运输层失败保留 display estimate 并继续重试，但 executable quote 和提交边界保持清空隔离 |
-| EVM RPC | 固定节点通过 `pnpm rpc:add` 开发期校验 Chain ID/HTTP Batch；生产节点写入公共配置，内部节点写入 gitignored 本地配置且只在 `vite dev` 注入，生产 build 固定为空并扫描泄漏；用户端按链级间隔执行4次 `eth_blockNumber`，WSS 排除握手耗时；完整排名保存为不含URL/Key的会话健康快照，429/超时/网络错误支持冷却、fallback和单次恢复探测 |
+| EVM RPC | 固定节点通过 `pnpm rpc:add` 录入普通 HTTP/WSS 或 NodeReal HTTP/WSS，开发期校验 Chain ID 并仅对 HTTP 检测 Batch；生产节点写入公共配置，内部节点写入 gitignored 本地配置且只在 `vite dev` 注入，生产 build 固定为空并扫描泄漏；用户端按链级间隔执行4次 `eth_blockNumber`，WSS 排除握手耗时；完整排名保存为不含URL/Key的会话健康快照，429/超时/网络错误支持冷却、fallback和单次恢复探测 |
 | Handler | 当前启用参数化 ABI 地址 `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48`；前端每次价格/测税调用传入当前 QuoteEngine 与 SwapExecutor，地址、ABI、调用参数和测税缓存 schema 已原子切换。链上 checksum、非代理、owner、`0.002 BNB` 余额、源码 runtime 一致性、RouteFi/内盘价格、internal/routed 测税和提款权限只读门禁全部通过。既有失败隔离和第三方候补保持不变，未增加临时停用逻辑 |
 | 自动滑点 | 首次访问默认开启；当前方向 Handler fresh 实测优先，不可用时使用 GoPlus/Honeypot 有效方向税率的 bps 平均值；两者都不可用时保留自动偏好并临时使用手动滑点；有效滑点超过 10% 时允许继续交易并把交易按钮显示为 warning |
 | 风险/K 线 | EVM 使用 GoPlus + Honeypot，Solana 使用 RugCheck/GoPlus/JupShield；K 线按需通过 GeckoTerminal 加载 |

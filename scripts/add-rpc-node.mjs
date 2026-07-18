@@ -6,6 +6,7 @@ import {
   ensureInternalRpcChain,
   mergeRpcNodeData,
   parseChainId,
+  parseConfiguredTransport,
   parseNodeUsage,
   parseTransportSelection,
   readRpcNodeData,
@@ -92,9 +93,11 @@ async function main() {
     const key = await readHidden('请输入 NodeReal Key: ');
     candidate = { type: 'nodereal', chainId, key, transports };
   } else {
-    const url = (await prompt.ask('请输入 HTTP RPC URL: ')).trim();
+    stdout.write('\n请选择 Transport:\n[1] HTTP\n[2] WSS\n\n');
+    const transport = parseConfiguredTransport(await prompt.ask('请输入选项: '));
+    const url = (await prompt.ask(`请输入 ${transport.toUpperCase()} RPC URL: `)).trim();
     prompt.close();
-    candidate = { type: 'http', chainId, url };
+    candidate = { type: transport, chainId, url };
   }
 
   stdout.write('\n正在校验节点，请稍候...\n');
@@ -105,9 +108,12 @@ async function main() {
     stdout.write(`类型: NodeReal\nTransport: ${verified.transports.map((item) => item.toUpperCase()).join(', ')}\n`);
     stdout.write(`Key: ${scope === 'public' ? redactKey(verified.key) : '[internal hidden]'}\n`);
     if (verified.transports.includes('http')) stdout.write(`HTTP Batch: ${verified.httpBatchSupported ? '支持' : '不支持'}\n`);
-  } else {
+  } else if (verified.type === 'http') {
     const displayUrl = scope === 'public' ? verified.url : '[internal hidden]';
     stdout.write(`类型: 普通 HTTP\nURL: ${displayUrl}\nHTTP Batch: ${verified.batchSupported ? '支持' : '不支持'}\n`);
+  } else {
+    const displayUrl = scope === 'public' ? verified.url : '[internal hidden]';
+    stdout.write(`类型: 普通 WSS\nURL: ${displayUrl}\n`);
   }
   stdout.write('Chain 校验: 通过\n');
 

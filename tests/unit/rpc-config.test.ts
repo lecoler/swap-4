@@ -32,6 +32,7 @@ describe('rpc configuration', () => {
           { id: 'both', key: 'both-key', transports: ['http', 'wss'], verifiedChainId: 56, httpBatchSupported: false },
         ],
         httpNodes: [{ id: 'public', url: 'https://public-rpc.test', verifiedChainId: 56, batchSupported: true }],
+        wssNodes: [{ id: 'public-wss', url: 'wss://public-rpc.test', verifiedChainId: 56 }],
       }),
     }));
     const { getConfiguredRpcEndpoints } = await import('../../src/ecosystems/evm/domains/rpc/rpc-config');
@@ -43,6 +44,7 @@ describe('rpc configuration', () => {
       expect.objectContaining({ id: 'both:http', kind: 'http', batchSupported: false }),
       expect.objectContaining({ id: 'both:wss', kind: 'wss', batchSupported: false }),
       expect.objectContaining({ id: 'public', kind: 'http', url: 'https://public-rpc.test', batchSupported: true }),
+      expect.objectContaining({ id: 'public-wss', kind: 'wss', url: 'wss://public-rpc.test', batchSupported: false }),
     ]));
   });
 

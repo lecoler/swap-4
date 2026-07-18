@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 3,
+  "revision": 4,
   "chains": {
     "1": {
       "probeIntervalMs": 12000,
@@ -12,7 +12,8 @@
           "verifiedChainId": 1,
           "batchSupported": true
         }
-      ]
+      ],
+      "wssNodes": []
     },
     "56": {
       "probeIntervalMs": 450,
@@ -30,7 +31,8 @@
           "verifiedChainId": 56,
           "batchSupported": true
         }
-      ]
+      ],
+      "wssNodes": []
     },
     "196": {
       "probeIntervalMs": 2000,
@@ -42,7 +44,8 @@
           "verifiedChainId": 196,
           "batchSupported": true
         }
-      ]
+      ],
+      "wssNodes": []
     },
     "8453": {
       "probeIntervalMs": 2000,
@@ -54,7 +57,8 @@
           "verifiedChainId": 8453,
           "batchSupported": true
         }
-      ]
+      ],
+      "wssNodes": []
     }
   }
 }

@@ -40,6 +40,15 @@ for (const config of configs) {
         console.error(`[failed] [${config.label}] Chain ${chainId} HTTP ${node.id}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
+    for (const node of chain.wssNodes ?? []) {
+      try {
+        await probeWssNode(node.url, chainId);
+        console.log(`[ok] [${config.label}] Chain ${chainId} WSS ${node.id}`);
+      } catch (error) {
+        failed = true;
+        console.error(`[failed] [${config.label}] Chain ${chainId} WSS ${node.id}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
     for (const node of chain.nodeReal) {
       const nodeReference = config.scope === 'internal' ? node.id : redactKey(node.key);
       for (const transport of node.transports) {
