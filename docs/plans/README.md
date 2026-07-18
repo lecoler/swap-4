@@ -6,7 +6,7 @@
 
 ## 当前计划
 
-当前没有等待执行的已确认计划。
+- [`2026-07-18-routefi-submit-fast-path.md`](2026-07-18-routefi-submit-fast-path.md)：将余额、allowance、Gas Price 和钱包能力前置到按钮 readiness，普通非批量 RouteFi 点击路径收敛为 `eth_estimateGas → eth_sendTransaction`。
 
 ## 使用规则
 
