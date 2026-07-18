@@ -1,12 +1,12 @@
 # W 执行计划入口
 
-更新时间：2026-07-17
+更新时间：2026-07-18
 
 本目录只存放尚未完成、已经获得执行确认的计划。
 
 ## 当前计划
 
-当前没有进行中的已确认计划；未排期候选见 [`../todo.md`](../todo.md)。
+- [`2026-07-18-swap-startup-readiness.md`](2026-07-18-swap-startup-readiness.md)：删除旧偏好迁移、首屏 RPC 快速测速、提前 allowance readiness，以及将 EVM 正式询价 debounce 缩短为 100ms；已确认，等待执行。
 
 ## 使用规则
 
