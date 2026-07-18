@@ -1445,6 +1445,34 @@ describe('SwapPage quote timing', () => {
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('600');
   });
 
+  it('skips the seed quote when token selection keeps an active amount', async () => {
+    vi.stubGlobal('fetch', createFetchMock([bnb, usdt, usdc]));
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(0);
+    vi.mocked(executeAggregateReadPlan).mockClear();
+    vi.mocked(requestQuoteFromRegistry).mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'USDT' }));
+    const dialog = await screen.findByRole('dialog', { name: '选择接收代币' });
+    fireEvent.click(within(dialog).getAllByRole('button', { name: /USDC/ })[0]);
+    await advanceTimersAndFlush(0);
+
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('1');
+    expect(
+      vi.mocked(executeAggregateReadPlan).mock.calls.some(([call]) =>
+        call.plan.items.some((item) => item.id === 'routefi.seedQuote'),
+      ),
+    ).toBe(false);
+    expect(
+      previewCalls().some(([, context]) =>
+        context.payAmount === '1' && context.outputToken.address.toLowerCase() === usdc.address.toLowerCase(),
+      ),
+    ).toBe(true);
+  });
+
   it('does not poll Handler prices before the user enters an amount', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);

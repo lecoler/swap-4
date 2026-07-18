@@ -161,37 +161,25 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
       return;
     }
     const feeMode = feeModePolicy.feeMode;
-    const request = buildPreviewRequest({
-      chainId: input.chainId,
-      tokenIn,
-      tokenOut,
-      payAmount: seedAmount,
-      receiveAmount: '',
-      quoteSide,
-      slippageBps: input.slippageBps,
-      feeMode,
-      feeConfigVersion,
-    });
-    const quoteKey = buildQuoteCacheKey(request);
-    const rateCacheKey = buildQuoteRateCacheKey(request, 'routefi');
-    const cachedRate = getCachedQuoteRate(rateCacheKey);
-    if (!input.activeAmountRef.current && cachedRate) input.setQuoteRate(cachedRate);
-    const initPlan = buildRouteFiModeInitPlan({
-      chainId: input.chainId,
-      tokenIn,
-      tokenOut,
-      seedAmount,
-      slippageBps: input.slippageBps,
-      feeMode,
-      feeConfigVersion,
-      account: input.owner,
-    });
-    const init = await executeRouteFiSeedQuote({ chainId: input.chainId, quoteKey, plan: initPlan });
-    if (input.isCancelled()) return;
-
-    const rawSeed = init.values['routefi.seedQuote'] as RouteFiOnchainQuoteResult | undefined;
-    if (rawSeed?.ok) {
-      const seedContext = buildRouteFiSeedContext({
+    let rawSeed: RouteFiOnchainQuoteResult | undefined;
+    const hasActiveAmount = Boolean(input.activeAmountRef.current && Number(input.activeAmountRef.current) > 0);
+    if (!hasActiveAmount) {
+      const request = buildPreviewRequest({
+        chainId: input.chainId,
+        tokenIn,
+        tokenOut,
+        payAmount: seedAmount,
+        receiveAmount: '',
+        quoteSide,
+        slippageBps: input.slippageBps,
+        feeMode,
+        feeConfigVersion,
+      });
+      const quoteKey = buildQuoteCacheKey(request);
+      const rateCacheKey = buildQuoteRateCacheKey(request, 'routefi');
+      const cachedRate = getCachedQuoteRate(rateCacheKey);
+      if (cachedRate) input.setQuoteRate(cachedRate);
+      const initPlan = buildRouteFiModeInitPlan({
         chainId: input.chainId,
         tokenIn,
         tokenOut,
@@ -201,21 +189,37 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
         feeConfigVersion,
         account: input.owner,
       });
-      const seedResult = buildRouteFiQuoteResultFromRaw({
-        context: seedContext,
-        requestKey: quoteKey,
-        quote: rawSeed,
-      });
+      const init = await executeRouteFiSeedQuote({ chainId: input.chainId, quoteKey, plan: initPlan });
       if (input.isCancelled()) return;
 
-      const seedPreview = seedResult.preview;
-      if (seedPreview) {
-        const nextRate = buildQuoteRate(request, seedPreview, 'seed');
-        if (nextRate) {
-          setCachedQuoteRate(rateCacheKey, nextRate);
-          if (!input.activeAmountRef.current) input.setQuoteRate(nextRate);
+      rawSeed = init.values['routefi.seedQuote'] as RouteFiOnchainQuoteResult | undefined;
+      if (rawSeed?.ok) {
+        const seedContext = buildRouteFiSeedContext({
+          chainId: input.chainId,
+          tokenIn,
+          tokenOut,
+          seedAmount,
+          slippageBps: input.slippageBps,
+          feeMode,
+          feeConfigVersion,
+          account: input.owner,
+        });
+        const seedResult = buildRouteFiQuoteResultFromRaw({
+          context: seedContext,
+          requestKey: quoteKey,
+          quote: rawSeed,
+        });
+        if (input.isCancelled()) return;
+
+        const seedPreview = seedResult.preview;
+        if (seedPreview) {
+          const nextRate = buildQuoteRate(request, seedPreview, 'seed');
+          if (nextRate) {
+            setCachedQuoteRate(rateCacheKey, nextRate);
+            if (!input.activeAmountRef.current) input.setQuoteRate(nextRate);
+          }
+          setCachedPreview(quoteKey, seedPreview);
         }
-        setCachedPreview(quoteKey, seedPreview);
       }
     }
 
