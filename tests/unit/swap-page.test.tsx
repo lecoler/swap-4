@@ -793,7 +793,7 @@ describe('SwapPage quote timing', () => {
     vi.restoreAllMocks();
   });
 
-  it('waits about 200ms before requesting a preview quote', async () => {
+  it('waits about 100ms before requesting a preview quote', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
@@ -804,13 +804,14 @@ describe('SwapPage quote timing', () => {
 
     expect(screen.getByRole('button', { name: '请先连接钱包' }).textContent).toBe('请先连接钱包');
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(199);
+      await vi.advanceTimersByTimeAsync(99);
     });
     expect(previewCalls()).toHaveLength(0);
 
     await advanceTimersAndFlush(1);
 
-    expect(previewCalls()).toHaveLength(1);
+    // 后台 discovery 与当前金额同时就绪时，复用 discovery Route 后再补一次当前金额 quoteRoute。
+    expect(previewCalls()).toHaveLength(2);
     expect(hasDeprecatedRouteFiApiCall(fetcher)).toBe(false);
     await waitFor(() => expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy());
   });
@@ -1445,7 +1446,7 @@ describe('SwapPage quote timing', () => {
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('600');
   });
 
-  it('skips the seed quote when token selection keeps an active amount', async () => {
+  it('refreshes route discovery in the background when token selection keeps an active amount', async () => {
     vi.stubGlobal('fetch', createFetchMock([bnb, usdt, usdc]));
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
@@ -1465,7 +1466,7 @@ describe('SwapPage quote timing', () => {
       vi.mocked(executeAggregateReadPlan).mock.calls.some(([call]) =>
         call.plan.items.some((item) => item.id === 'routefi.seedQuote'),
       ),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       previewCalls().some(([, context]) =>
         context.payAmount === '1' && context.outputToken.address.toLowerCase() === usdc.address.toLowerCase(),

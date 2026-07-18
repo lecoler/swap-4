@@ -2,6 +2,7 @@ import { buildRouteFiQuoteReadItem } from '../../../../domains/quotes/routefi-on
 import type { QuoteRequestContext, QuoteSide } from '../../../../domains/quotes/quote-source';
 import type { AggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
 import type { FeeMode, Token } from '../../../../domains/routefi/types';
+import type { RouteFiOnchainRoute } from '../../../../domains/routefi/onchain/types';
 
 export interface RouteFiAmountRefreshInput {
   chainId: number;
@@ -14,6 +15,7 @@ export interface RouteFiAmountRefreshInput {
   feeMode: FeeMode;
   feeConfigVersion?: string;
   account?: `0x${string}`;
+  route?: RouteFiOnchainRoute;
 }
 
 function buildContext(input: RouteFiAmountRefreshInput): QuoteRequestContext {
@@ -35,6 +37,7 @@ export function buildRouteFiAmountRefreshPlan(input: RouteFiAmountRefreshInput):
   return {
     items: [buildRouteFiQuoteReadItem({
       context: buildContext(input),
+      route: input.route,
       id: 'routefi.quote',
       allowFailure: false,
     })],

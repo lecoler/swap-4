@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../../src/app/layout/AppShell';
-import { startAppRpcSelection } from '../../src/ecosystems/evm/runtime/rpc-selection-runtime';
+import { startAppRpcSelection, startAppRpcStartupSelection } from '../../src/ecosystems/evm/runtime/rpc-selection-runtime';
 import { storeWalletId } from '../../src/ecosystems/evm/domains/wallet/wallet-persistence';
 import type { Eip1193Provider } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 import { readUserPreferences } from '../../src/shared/preferences/user-preferences';
@@ -26,6 +26,10 @@ vi.mock('../../src/shared/pages/TransactionRecordsPage', () => ({
 
 vi.mock('../../src/ecosystems/evm/runtime/rpc-selection-runtime', () => ({
   startAppRpcSelection: vi.fn(async () => undefined),
+  startAppRpcStartupSelection: vi.fn(async ({ chainId }: { chainId?: number }) => ({
+    chainId: chainId ?? 56,
+    timedOut: false,
+  })),
 }));
 
 function installEthereumProvider(request: Eip1193Provider['request'], exposed: Partial<Eip1193Provider> = {}) {
@@ -47,6 +51,7 @@ describe('AppShell network selection', () => {
     localStorage.clear();
     window.history.replaceState(null, '', '/swap');
     vi.mocked(startAppRpcSelection).mockClear();
+    vi.mocked(startAppRpcStartupSelection).mockClear();
   });
 
   afterEach(() => {
@@ -389,7 +394,7 @@ describe('AppShell network selection', () => {
     expect(startAppRpcSelection).not.toHaveBeenCalled();
   });
 
-  it('renders EVM without starting rpc selection before the cold first screen is visible', async () => {
+  it('waits for quick rpc selection before rendering the EVM first screen', async () => {
     const request = vi.fn(async ({ method }) => {
       if (method === 'eth_chainId') return '0x38';
       return null;
@@ -401,7 +406,8 @@ describe('AppShell network selection', () => {
     render(<AppShell />);
 
     expect(await screen.findByLabelText('swap-page')).toBeTruthy();
-    expect(startAppRpcSelection).not.toHaveBeenCalled();
+    expect(startAppRpcStartupSelection).toHaveBeenCalledWith({ chainId: 56 });
+    await waitFor(() => expect(startAppRpcSelection).toHaveBeenCalledWith({ chainId: 56 }));
   });
 
   it('keeps rpc selection immediate when restoring a stored wallet', async () => {

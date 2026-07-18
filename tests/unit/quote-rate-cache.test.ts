@@ -25,6 +25,7 @@ function rate(updatedAt: number, amountOutUnits = '300'): QuoteRate {
     chainId: 56,
     tokenIn: request.tokenIn,
     tokenOut: request.tokenOut,
+    quoteSide: request.quoteSide,
     amountInUnits: '100',
     amountOutUnits,
     updatedAt,
@@ -35,7 +36,7 @@ function rate(updatedAt: number, amountOutUnits = '300'): QuoteRate {
 describe('quote rate cache', () => {
   beforeEach(() => clearQuoteRateCache());
 
-  it('shares one rate across exact-input and exact-output requests', () => {
+  it('isolates exact-input and exact-output rates', () => {
     const exactInputKey = buildQuoteRateCacheKey(request, 'routefi');
     const exactOutputRequest: PreviewRequest = {
       ...request,
@@ -45,7 +46,7 @@ describe('quote rate cache', () => {
     };
     const exactOutputKey = buildQuoteRateCacheKey(exactOutputRequest, 'routefi');
 
-    expect(exactOutputKey).toBe(exactInputKey);
+    expect(exactOutputKey).not.toBe(exactInputKey);
   });
 
   it('isolates fee, slippage, config and source contexts', () => {
@@ -56,12 +57,12 @@ describe('quote rate cache', () => {
     expect(buildQuoteRateCacheKey(request, 'fourmeme')).not.toBe(base);
   });
 
-  it('expires rates by their quote timestamp', () => {
+  it('keeps rates until route invalidation instead of expiring by time', () => {
     const key = buildQuoteRateCacheKey(request, 'routefi');
     setCachedQuoteRate(key, rate(1_000));
 
     expect(getCachedQuoteRate(key, 1_000 + QUOTE_RATE_TTL_MS)).toBeDefined();
-    expect(getCachedQuoteRate(key, 1_001 + QUOTE_RATE_TTL_MS)).toBeUndefined();
+    expect(getCachedQuoteRate(key, 1_001 + QUOTE_RATE_TTL_MS)).toBeDefined();
   });
 
   it('evicts the least recently used entry at the size limit', () => {

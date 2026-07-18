@@ -5,6 +5,8 @@ import {
   prepareRouteFiTransaction,
 } from '../../src/ecosystems/evm/domains/routefi/onchain/submit-precheck';
 import type { Token, TxPayload } from '../../src/ecosystems/evm/domains/routefi/types';
+import { clearAllowanceReadinessCache } from '../../src/ecosystems/evm/domains/wallet/allowance-readiness';
+import { clearBalanceReadinessCache } from '../../src/ecosystems/evm/domains/wallet/balance-readiness';
 
 const account = '0x1111111111111111111111111111111111111111' as const;
 const spender = '0x2222222222222222222222222222222222222222' as const;
@@ -50,6 +52,8 @@ function fakeClient(input: {
 
 describe('RouteFi submit precheck', () => {
   afterEach(() => {
+    clearAllowanceReadinessCache();
+    clearBalanceReadinessCache();
     vi.restoreAllMocks();
   });
 

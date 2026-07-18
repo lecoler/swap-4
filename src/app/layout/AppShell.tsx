@@ -17,14 +17,21 @@ import { NetworkPendingShell } from './NetworkPendingShell';
 
 type AppMode = 'probing' | 'choose' | 'evm' | 'solana' | 'none';
 type EvmShellComponent = typeof import('../../ecosystems/evm/EvmShell').EvmShell;
+type RpcSelectionRuntime = typeof import('../../ecosystems/evm/runtime/rpc-selection-runtime');
 type SolanaShellComponent = typeof import('../../ecosystems/solana/SolanaShell').SolanaShell;
 
 let evmShellPromise: Promise<EvmShellComponent> | undefined;
+let rpcSelectionRuntimePromise: Promise<RpcSelectionRuntime> | undefined;
 let solanaShellPromise: Promise<SolanaShellComponent> | undefined;
 
 function loadEvmShell() {
   evmShellPromise ??= import('../../ecosystems/evm/EvmShell').then((module) => module.EvmShell);
   return evmShellPromise;
+}
+
+function loadRpcSelectionRuntime() {
+  rpcSelectionRuntimePromise ??= import('../../ecosystems/evm/runtime/rpc-selection-runtime');
+  return rpcSelectionRuntimePromise;
 }
 
 function loadSolanaShell() {
@@ -121,15 +128,21 @@ export function AppShell() {
   }, []);
 
   useEffect(() => {
-    if (mode !== 'evm') return;
+    if (mode !== 'evm' || EvmShell) return;
     let active = true;
-    void loadEvmShell().then((component) => {
-      if (active) setEvmShell(() => component);
+    void Promise.all([
+      loadEvmShell(),
+      loadRpcSelectionRuntime().then((runtime) => runtime.startAppRpcStartupSelection({
+        chainId: initialEvmChainId,
+      })),
+    ]).then(([component]) => {
+      if (!active) return;
+      setEvmShell(() => component);
     });
     return () => {
       active = false;
     };
-  }, [mode]);
+  }, [EvmShell, initialEvmChainId, mode]);
 
   useEffect(() => {
     if (mode !== 'solana') return;

@@ -17,8 +17,19 @@ import { queueReadMulticall } from '../rpc/read-multicall';
 import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
 import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult, QuoteSource } from './quote-source';
 import { QuoteUnsupportedError, toRouteFiQuoteSide } from './quote-source';
+import {
+  buildRouteFiRouteCacheContext,
+  deleteRouteFiRouteCacheEntry,
+  getRouteFiRouteCacheEntry,
+  noteRouteFiBestRefreshFailure,
+  requestRouteFiBestRefreshBand,
+  runRouteFiBestRefreshSingleFlight,
+  runRouteFiQuoteSingleFlight,
+  setRouteFiRouteCacheEntry,
+} from '../../features/swap/quote/routefi-route-cache';
 
 export type QuoteFunctionName = 'quoteBestExactInput' | 'quoteBestExactOutput';
+export type RouteQuoteFunctionName = 'quoteRouteExactInput' | 'quoteRouteExactOutput';
 
 function now(): number {
   return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
@@ -28,8 +39,8 @@ export interface RouteFiOnchainPublicClient {
   simulateContract(request: {
     address: Address;
     abi: typeof QUOTE_ENGINE_ABI;
-    functionName: QuoteFunctionName;
-    args: readonly [QuoteParams, number];
+    functionName: QuoteFunctionName | RouteQuoteFunctionName;
+    args: readonly [QuoteParams, number] | readonly [QuoteParams, RouteFiOnchainRoute, number];
   }): Promise<{ result: RouteFiOnchainQuoteResult }>;
 }
 
@@ -60,7 +71,10 @@ export class RouteFiOnchainQuoteSource implements QuoteSource {
     if (!config.enabled) throw new QuoteUnsupportedError(config.reason);
 
     const params = buildQuoteParams(context);
-    const functionName: QuoteFunctionName = context.quoteSide === 'exactIn' ? 'quoteBestExactInput' : 'quoteBestExactOutput';
+    const bestFunctionName: QuoteFunctionName = context.quoteSide === 'exactIn' ? 'quoteBestExactInput' : 'quoteBestExactOutput';
+    const routeFunctionName: RouteQuoteFunctionName = context.quoteSide === 'exactIn' ? 'quoteRouteExactInput' : 'quoteRouteExactOutput';
+    const cacheContext = buildRouteFiRouteCacheContext(context);
+    let cachedRoute = await getRouteFiRouteCacheEntry(cacheContext);
     const startedAt = now();
     if (__DEV_EVENT_LOG__) {
       logDevEvent('quote', 'routefi:start', () => ({
@@ -73,14 +87,43 @@ export class RouteFiOnchainQuoteSource implements QuoteSource {
     }
     let quote: RouteFiOnchainQuoteResult;
     try {
-      quote = this.options.publicClient
+      const read = async (route?: RouteFiOnchainRoute) => runRouteFiQuoteSingleFlight({
+        context: cacheContext,
+        requestKey: options.requestKey,
+        routeHash: route?.routeHash,
+      }, async () => this.options.publicClient
         ? (await this.options.publicClient.simulateContract({
             address: config.contracts.quoteEngine,
             abi: QUOTE_ENGINE_ABI,
-            functionName,
-            args: [params, context.slippageBps],
+            functionName: route ? routeFunctionName : bestFunctionName,
+            args: route ? [params, route, context.slippageBps] : [params, context.slippageBps],
           })).result
-        : await quoteViaMulticall(context.chainId, config.contracts.quoteEngine, functionName, params, context.slippageBps);
+        : await quoteViaMulticall(
+            context.chainId,
+            config.contracts.quoteEngine,
+            route ? routeFunctionName : bestFunctionName,
+            params,
+            context.slippageBps,
+            route,
+          ));
+      quote = await read(cachedRoute?.route);
+      if (cachedRoute && !isUsableFixedRouteQuote(quote, cachedRoute.route)) {
+        await deleteRouteFiRouteCacheEntry(cacheContext);
+        cachedRoute = undefined;
+        quote = await read();
+      }
+      if (quote.ok) {
+        if (!cachedRoute) {
+          await setRouteFiRouteCacheEntry({ context: cacheContext, quote });
+        } else if (requestRouteFiBestRefreshBand(cachedRoute, quote) !== undefined) {
+          const refreshEntry = cachedRoute;
+          void runRouteFiBestRefreshSingleFlight(cacheContext, async () => {
+            const bestQuote = await read();
+            if (!bestQuote.ok) throw new Error('ROUTEFI_BEST_REFRESH_FAILED');
+            await setRouteFiRouteCacheEntry({ context: cacheContext, quote: bestQuote });
+          }).catch(() => noteRouteFiBestRefreshFailure(refreshEntry));
+        }
+      }
     } catch (error) {
       if (__DEV_EVENT_LOG__) {
         logDevEvent('quote', 'routefi:error', () => ({
@@ -96,8 +139,8 @@ export class RouteFiOnchainQuoteSource implements QuoteSource {
       throw error;
     }
 
-    if (!quote.ok) {
-      const reason = readQuoteFailureReason(quote);
+    if (!quote.ok || !quote.route.legs.length) {
+      const reason = quote.ok ? 'QUOTE_ROUTE_INVALID' : readQuoteFailureReason(quote);
       if (__DEV_EVENT_LOG__) {
         logDevEvent('quote', 'routefi:error', () => ({
           chainId: context.chainId,
@@ -151,14 +194,16 @@ export class RouteFiOnchainQuoteSource implements QuoteSource {
 async function quoteViaMulticall(
   chainId: number,
   quoteEngine: Address,
-  functionName: QuoteFunctionName,
+  functionName: QuoteFunctionName | RouteQuoteFunctionName,
   params: QuoteParams,
   slippageBps: number,
+  route?: RouteFiOnchainRoute,
 ): Promise<RouteFiOnchainQuoteResult> {
+  const args = route ? [params, route, slippageBps] as const : [params, slippageBps] as const;
   const callData = encodeFunctionData({
     abi: QUOTE_ENGINE_ABI,
     functionName,
-    args: [params, slippageBps],
+    args,
   });
   const result = await queueReadMulticall({
     chainId,
@@ -195,13 +240,19 @@ export function buildRouteFiQuoteParams(context: QuoteRequestContext): QuotePara
 
 export function buildRouteFiQuoteReadItem(input: {
   context: QuoteRequestContext;
+  route?: RouteFiOnchainRoute;
   id?: string;
   allowFailure?: boolean;
 }): AggregateReadItem<RouteFiOnchainQuoteResult> {
   const config = getRouteFiOnchainConfig(input.context.chainId);
   if (!config.enabled) throw new QuoteUnsupportedError(config.reason);
   const params = buildQuoteParams(input.context);
-  const functionName: QuoteFunctionName = input.context.quoteSide === 'exactIn' ? 'quoteBestExactInput' : 'quoteBestExactOutput';
+  const functionName = input.route
+    ? input.context.quoteSide === 'exactIn' ? 'quoteRouteExactInput' : 'quoteRouteExactOutput'
+    : input.context.quoteSide === 'exactIn' ? 'quoteBestExactInput' : 'quoteBestExactOutput';
+  const args = input.route
+    ? [params, input.route, input.context.slippageBps] as const
+    : [params, input.context.slippageBps] as const;
   return {
     id: input.id ?? 'routefi.quote',
     target: config.contracts.quoteEngine,
@@ -209,7 +260,7 @@ export function buildRouteFiQuoteReadItem(input: {
     callData: encodeFunctionData({
       abi: QUOTE_ENGINE_ABI,
       functionName,
-      args: [params, input.context.slippageBps],
+      args,
     }),
     decode: (returnData) => decodeFunctionResult({
       abi: QUOTE_ENGINE_ABI,
@@ -225,6 +276,7 @@ export function buildRouteFiQuoteResultFromRaw(input: {
   quote: RouteFiOnchainQuoteResult;
 }): QuoteResult {
   if (!input.quote.ok) throw new Error(readQuoteFailureReason(input.quote));
+  if (!input.quote.route.legs.length) throw new Error('QUOTE_ROUTE_INVALID');
   const params = buildQuoteParams(input.context);
   const previewRequest = buildOnchainPreviewRequest(input.context, params);
   const routeLabel = buildRouteFiRouteLabel(input.quote.route.legs);
@@ -315,4 +367,11 @@ function buildRouteTokens(route: RouteFiOnchainRoute, fallback: Pick<PreviewRequ
 function readQuoteFailureReason(quote: RouteFiOnchainQuoteResult): string {
   // 失败 quote 不能进入交易路径；优先把 bytes32 原因转成稳定业务 code。
   return decodeQuoteReason(quote.reason) ?? 'QUOTE_FAILED';
+}
+
+function isUsableFixedRouteQuote(
+  quote: RouteFiOnchainQuoteResult,
+  route: RouteFiOnchainRoute,
+): boolean {
+  return quote.ok && quote.route.legs.length > 0 && quote.route.routeHash === route.routeHash;
 }

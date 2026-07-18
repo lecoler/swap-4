@@ -5,6 +5,7 @@ import { queueReadMulticall } from '../rpc/read-multicall';
 import type { Token } from '../routefi/types';
 import { tokenKey } from '../tokens/token-selector-model';
 import { buildTokenBalanceReadItems, zeroTokenBalance } from './balance-read-items';
+import { setCachedBalance } from './balance-readiness';
 
 export interface TokenBalanceInfo {
   raw: bigint;
@@ -43,16 +44,16 @@ async function readTokenBalanceRaw(
 ): Promise<bigint> {
   const { client } = createBalanceClient(token.chainId);
 
-  if (token.address.toLowerCase() === ZERO_ADDRESS) {
-    return client.getBalance({ address: owner });
-  }
-
-  return client.readContract({
-    address: token.address,
-    abi: erc20Abi,
-    functionName: 'balanceOf',
-    args: [owner],
-  });
+  const raw = token.address.toLowerCase() === ZERO_ADDRESS
+    ? await client.getBalance({ address: owner })
+    : await client.readContract({
+        address: token.address,
+        abi: erc20Abi,
+        functionName: 'balanceOf',
+        args: [owner],
+      });
+  setCachedBalance({ chainId: token.chainId, owner, token: token.address, balance: raw });
+  return raw;
 }
 
 export async function readTokenBalanceInfo(
@@ -84,6 +85,7 @@ export async function readTokenBalancesInfoMulticall(
         try {
           const raw = await client.getBalance({ address: owner });
           result[tokenKey(token)] = { raw, formatted: formatUnits(raw, token.decimals) };
+          setCachedBalance({ chainId: token.chainId, owner, token: token.address, balance: raw });
         } catch {
           // 单项读取失败保持缺失，由上层回退读取或标记失败，不能伪装成 0 余额。
         }
@@ -111,6 +113,7 @@ export async function readTokenBalancesInfoMulticall(
         if (entry.status !== 'success') return;
         const raw = entry.result as bigint;
         result[tokenKey(token)] = { raw, formatted: formatUnits(raw, token.decimals) };
+        setCachedBalance({ chainId: token.chainId, owner, token: token.address, balance: raw });
       });
     }
   }
@@ -136,6 +139,14 @@ export async function readTokenBalancesInfoQueuedMulticall(
       });
       const decoded = response.success ? item.decode(response.returnData) : undefined;
       result[item.key] = decoded?.balance ?? zeroTokenBalance(item.token);
+      if (decoded) {
+        setCachedBalance({
+          chainId: item.token.chainId,
+          owner,
+          token: item.token.address,
+          balance: decoded.balance.raw,
+        });
+      }
     }),
   );
 

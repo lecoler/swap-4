@@ -44,6 +44,7 @@ interface ProbeOptions {
 const PROBE_SAMPLE_COUNT = 4;
 const PROBE_TIMEOUT_MS = 1_200;
 const selectionPromises = new Map<number, Promise<RuntimeRpcEndpoint[]>>();
+const quickSelectionPromises = new Map<number, Promise<RuntimeRpcEndpoint[]>>();
 const selectedEndpoints = new Map<number, RuntimeRpcEndpoint[]>();
 const batchUnsupportedEndpointIds = new Set<string>();
 const recoveryTimers = new Map<string, ReturnType<typeof globalThis.setTimeout>>();
@@ -272,15 +273,16 @@ function logRpcSelection(chainId: number, results: RpcProbeResult[], selected: R
   }));
 }
 
-export function startRpcSelection(input: { chainId: number }): Promise<RuntimeRpcEndpoint[]> {
-  const existing = selectionPromises.get(input.chainId);
-  if (existing) return existing;
+function runRpcSelection(
+  input: { chainId: number },
+  options: ProbeOptions,
+): Promise<RuntimeRpcEndpoint[]> {
   const startedAt = now();
   const candidates = orderRpcEndpoints(getConfiguredRpcEndpoints(input.chainId));
   selectedEndpoints.set(input.chainId, candidates);
   const partialResults: RpcProbeResult[] = [];
   const tasks = candidates.map(async (endpoint) => {
-    const result = await probeRpcEndpoint(endpoint);
+    const result = await probeRpcEndpoint(endpoint, options);
     partialResults.push(result);
     selectedEndpoints.set(input.chainId, syncHealth(input.chainId, partialResults));
     return result;
@@ -292,6 +294,26 @@ export function startRpcSelection(input: { chainId: number }): Promise<RuntimeRp
     logRpcSelection(input.chainId, withHeadLag, selected, now() - startedAt);
     return selected;
   });
+  return promise;
+}
+
+export function startQuickRpcSelection(input: { chainId: number }): Promise<RuntimeRpcEndpoint[]> {
+  const fullSelection = selectionPromises.get(input.chainId);
+  if (fullSelection) return fullSelection;
+  const existing = quickSelectionPromises.get(input.chainId);
+  if (existing) return existing;
+  const promise = runRpcSelection(input, { sampleCount: 1, intervalMs: 0, timeoutMs: 800 });
+  quickSelectionPromises.set(input.chainId, promise);
+  return promise;
+}
+
+export function startRpcSelection(input: { chainId: number }): Promise<RuntimeRpcEndpoint[]> {
+  const existing = selectionPromises.get(input.chainId);
+  if (existing) return existing;
+  const quickSelection = quickSelectionPromises.get(input.chainId);
+  const promise = Promise.resolve(quickSelection)
+    .catch(() => undefined)
+    .then(() => runRpcSelection(input, {}));
   selectionPromises.set(input.chainId, promise);
   return promise;
 }
@@ -387,6 +409,7 @@ export function reportRpcEndpointSuccess(endpoint: RuntimeRpcEndpoint): void {
 
 export function clearRpcSelectionForTests(): void {
   selectionPromises.clear();
+  quickSelectionPromises.clear();
   selectedEndpoints.clear();
   batchUnsupportedEndpointIds.clear();
   for (const timer of recoveryTimers.values()) globalThis.clearTimeout(timer);

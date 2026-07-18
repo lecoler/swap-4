@@ -49,6 +49,10 @@ describe('AppShell future EVM network selection', () => {
     }));
     vi.doMock('../../src/ecosystems/evm/runtime/rpc-selection-runtime', () => ({
       startAppRpcSelection: vi.fn(async () => undefined),
+      startAppRpcStartupSelection: vi.fn(async ({ chainId }: { chainId?: number }) => ({
+        chainId: chainId ?? 56,
+        timedOut: false,
+      })),
     }));
     vi.doMock('../../src/config/networks', async () => {
       const actual = await vi.importActual<typeof import('../../src/config/networks')>('../../src/config/networks');

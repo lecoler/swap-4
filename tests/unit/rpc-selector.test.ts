@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearRpcSelectionForTests, getSelectedRpcEndpoints, startRpcSelection } from '../../src/ecosystems/evm/domains/rpc/rpc-selector';
+import {
+  clearRpcSelectionForTests,
+  getSelectedRpcEndpoints,
+  startQuickRpcSelection,
+  startRpcSelection,
+} from '../../src/ecosystems/evm/domains/rpc/rpc-selector';
 
 describe('rpc selector', () => {
   beforeEach(() => {
@@ -27,5 +32,22 @@ describe('rpc selector', () => {
 
     expect(endpoints.length).toBeGreaterThan(0);
     expect(endpoints.some((endpoint) => endpoint.id.startsWith('injected:'))).toBe(false);
+  });
+
+  it('dedupes the one-sample startup selection before the full selection', async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      const request = JSON.parse(String(init?.body)) as { id: number };
+      return new Response(JSON.stringify({ id: request.id, result: '0x123' }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const first = startQuickRpcSelection({ chainId: 56 });
+    const second = startQuickRpcSelection({ chainId: 56 });
+    expect(first).toBe(second);
+    await first;
+    const quickCallCount = fetchMock.mock.calls.length;
+
+    await startRpcSelection({ chainId: 56 });
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(quickCallCount);
   });
 });

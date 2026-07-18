@@ -8,7 +8,7 @@
 
 | 项目 | 当前使用方案 |
 | --- | --- |
-| 询价 | 前端调用 `QuoteEngine.quoteBestExactInput.staticCall` / `quoteBestExactOutput.staticCall` |
+| 询价 | 前端以 `QuoteEngine.quoteBestExactInput/Output` 低频发现路径，以 `quoteRouteExactInput/Output` 按固定路径更新当前数量 |
 | 交易 | 用户钱包直接调用 `SwapExecutor` |
 | 授权 | 前端检查 ERC20 `allowance` 是否覆盖本次所需输入；不足时向 `SwapExecutor` 授权 `uint256.max` |
 | 提交门禁 | 每次实际 RouteFi 提交都强制 fresh quote；非批量路径使用当前钱包 provider 做 fresh balance/allowance、`eth_call` 和 `eth_estimateGas`，任一适用门禁失败均不发送 |
@@ -41,7 +41,7 @@
 
 前端配置里不要放 Registry、Adapter、QuoteModule、owner、keeper 或私钥。生产 RPC 只写入 `src/ecosystems/evm/config/rpc-nodes.json`，内部开发节点只写入 gitignored 的 `rpc-nodes.internal.local.json`，统一通过 `pnpm rpc:add` / `rpc:verify` 管理；钱包交易仍走用户钱包 provider。
 
-金额刷新时，`routefi.quote` 与 `handler.price` 不得放进同一个 Multicall3 或 JSON-RPC Batch。Handler 的 RouteFi 现价读取会内部再次调用 QuoteEngine，两项共享等待边界时，慢调用会拖住另一项的 UI 更新。当前前端为两者注册独立调度任务，分别 direct `eth_call` 目标合约，并逐调用设置 viem `batch: false`，避免公共客户端在底层重新生成 single-item `aggregate3`；有有效金额时两者都保持 1500ms 周期、各自启用 in-flight 防重入，谁先返回谁先更新。没有可用 Rate 的冷币对在一次输入 burst 的首个有效金额上立即触发 leading quote，burst 后续编辑与已有 Rate 的热输入保持 200ms trailing debounce；金额变化不重启或额外触发现价。无有效金额时不启动周期 quote/price。Handler 价格失败只影响 USD 展示，不得阻断正式 RouteFi quote；多 item 普通读取仍使用 Multicall3，钱包 provider、allowance、余额和提交预检不进入 quote/price 调度。
+金额刷新时，`routefi.quote` 与 `handler.price` 不得放进同一个 Multicall3 或 JSON-RPC Batch。当前前端为两者注册独立 direct `eth_call` 调度任务并显式设置 viem `batch: false`；有有效金额时两者保持1500ms周期、各自 in-flight 防重入、失败互不阻塞。RouteFi 首次或事件驱动路径发现使用 `quoteBest*`，已有 Route 后的金额变化和周期刷新使用 `quoteRoute*`。冷币对一次输入 burst 的首个有效金额可立即 leading quote，后续编辑与已有 Rate 的热输入使用100ms trailing debounce；金额变化不重启 Handler 现价任务。Handler 价格失败只影响 USD 展示，多 item 普通读取仍可使用 Multicall3。
 
 Handler 对 FourMeme、OpenFour、Flap 的协议原始 `lastPrice` / `price` 统一按 quote asset X18 解释，再换算为 USD X18。quote asset 为原生 BNB 或 WBNB 时使用 BNB/USD Chainlink；其他 quote asset 通过 RouteFi 获取 USD 参考价。任何 quote asset 读取或 USD 换算失败都返回 0，不得回退成原始值。
 
@@ -129,11 +129,11 @@ Exact output 用于用户必须收到固定数量 token 的场景，但不是默
 
 RouteFi 普通交易使用以下专用门禁，不改变 native-wrap、FourMeme、OpenFour、Flap、Liquidity 或 Solana：
 
-1. 每次点击 RouteFi 主按钮（包括“确认交易”）都重新询价，旧 preview/final payload 不能直接发送。
-2. final builder 使用当前钱包 provider fresh 读取 allowance；FST Exact Input 的额外 1000 bps 只在这里生成提交边界。
-3. 非批量路径先执行 fresh 输入余额/allowance 和无 gas/fee 字段的 `eth_call`，再执行携带冻结 `gasPrice`、不预传 gasLimit 的 `eth_estimateGas` 和包含 gas 成本的原生币资金检查；swap 和 approve 的最终 `gasLimit` 都对真实 estimate 做 120% 向上取整。
+1. 成功的 `quoteBest*` 或 `quoteRoute*` 会形成3000ms executable snapshot；点击命中同上下文 fresh snapshot 时直接认领并冻结 Route，缺失/过期才提升同 key 正式报价，不无条件重跑 `quoteBest*`。display Rate、Seed estimate 和本地比例永远不能提交。
+2. RouteFi spender 已知后提前准备 raw allowance；allowance/ERC-20余额按 chain/account/token/spender 与 dirty 事件缓存，同上下文未 dirty 时 final builder 和按钮事件直接复用，金额变化只重新比较 required input。原生币 Gas 余额使用3000ms preflight snapshot。
+3. 非批量路径继续执行无 gas/fee 字段的最终 `eth_call`、携带冻结 `gasPrice` 且不预传 gasLimit 的 `eth_estimateGas` 和包含 gas 成本的原生币资金门禁；swap 和 approve 的最终 `gasLimit` 都对真实 estimate 做120%向上取整。simulation 明确报告 allowance/余额问题时标记对应 readiness dirty。
 4. 非批量路径复用设置弹层的 `Default / 低 / 标准 / 快速 / 即时` gasPrice；只有 EIP-5792 原子批量由钱包管理整批 gas。
-5. allowance 不足的非批量路径先提交 approve。receipt success 后废弃旧 quote/payload 并 fresh quote；receipt reverted 时不写 allowance cache、不进入确认交易。
+5. allowance 不足的非批量路径先提交 approve。receipt success 后更新 allowance readiness，并沿用已认领 Route 执行一次方向匹配的 fresh `quoteRoute*`；receipt reverted 时标记 dirty、不进入确认交易。
 6. 开启“节省 Gas”且 fresh capability 为 `supported/ready` 时，RouteFi 使用 EIP-5792 原子 `[approve, swap]`。批量 calls 不注入设置弹层 gas 档位或 120% gasLimit，由钱包管理整批 gas。
 7. approve hash 或 batch id 返回后立即用同一 tracking id 写入全局通知和交易历史。RPC/transport 错误保持 `submitted/pending`；只有明确 receipt/status 终态才更新为 success/failed。
 8. pending approve/batch 按 `chainId + wallet` 持久化，页面恢复后独立于当前 quote/token 继续轮询；24 小时后停止轮询并删除 tracking entry，但未知终态历史仍保持 submitted。
@@ -151,7 +151,7 @@ Handler 测税固定使用买入 `feeMode=0`、卖出 `feeMode=1`，并按买入
 
 selection 在没有有效金额时先独立取得并消费 seed quote，使主卡后续报价不等待测税。BNB/base -> 非常用代币且 seed route 兼容时，Infinity/V4 直接复用其 route context 做协议分类；V2/V3 若样本金额不等于 `0.001 BNB`，只复用 Route，并用 `quoteRouteExactInput` 按固定样本重新计算 expected amount，绝不复用旧 `amountOut`。非常用代币 -> BNB/base 的纯 V2/V3 seed route 则直接复用为 sell route，严格反转并链上 `hashRoute` 后按固定样本 `quoteRouteExactInput` 补齐 buy quote，减少一次 `quoteBest` 与一次反向 sell quote。不兼容或因已有金额跳过 Seed 时，执行专用 tax buy quote。依赖型调用不合并为一个 Aggregate3。
 
-Seed 首次进入页面仍在首屏至少 800ms 且 browser idle 后执行；当前没有有效金额时，用户主动选币、切换方向、榜单购买、交易设置变化或 Rate 未就绪时点按金额框会取消待执行 idle 并立即调度。切币或切换方向后若编辑侧仍保留有效金额，selection 继续完成模式识别和测税路径准备，但跳过 display Seed，由正式 amount quote 直接接管。同 quote key 的进行中 Seed 共享 Promise。已经发出的 Seed 成功后始终写入 30 秒 display-only QuoteRate 与 2.5 秒 Preview 缓存，即使用户已开始输入也只禁止它覆盖当前页面金额，不丢弃已取得的比例和路线。QuoteRate 使用 64 项内存 LRU，并以 chain、币对方向、source、feeMode、slippage 和 fee config 隔离；Exact Input Seed 可用于 Exact Output 的本地反推，但任何本地推算都不生成 executable key。
+首屏最终币对恢复或用户切币/换向后，selection 在后台按当前 quoteSide 执行一次 `quoteBest*`；有有效金额时使用该精确金额，没有金额时使用 Exact Input Seed。发现的 Route、未偏移 baseline 和 display QuoteRate 统一写入 IndexedDB `w.swapCache.v1` 的 `routefi/routes` 单记录，Exact Input/Output、方向、feeMode、slippage、fee config 和 QuoteEngine identity 完全隔离；内存上限全局64、单链32，连续30天未访问或结构失效数据会清理，IndexedDB/BigInt structured clone 不可用时回退内存。Route/Rate 不按时间过期；固定路径确定性失败或原始执行价格跨100bps档位触发后台重发现，运输层错误保留缓存。0.8%偏移和本地估算只用于显示，不能生成 executable key。
 
 单 token 测税 evidence 使用内存有界 LRU，每链最多 64 条，缓存键包含 chain、target token、effective account、paired/independent 模式、buy/sell route hash 或 independent route context、Handler/QuoteEngine 配置、schema、固定样本、transfer probe 和 flags。paired 成功结果 fresh 60 秒、hard expiry 5 分钟；independent 为 30 秒/2 分钟；失败和 unavailable 负缓存 15 秒。stale 值只保留展示并触发同 key 单次后台刷新，不参与自动滑点；页面不使用 localStorage 保存测税结果。
 
@@ -184,7 +184,7 @@ QuoteEngine 对原生 BNB 报价可能返回以 WBNB 开始或结束的 Route；
 - 不展示假报价。
 - 沿用现有错误映射：`NO_ROUTE` 显示“暂无可用流动性”，`QUOTE_FAILED` 显示报价失败并允许重试。
 - 有有效金额时沿用现有 1500ms RouteFi quote 调度和 in-flight 防重入，不再建立新盘专用轮询器或额外超时状态机。
-- 轮询期间只调用 `QuoteEngine.quoteBestExactInput.staticCall`，不要发交易。
+- 尚无 Route 时以 `quoteBest*` 发现一次；已有 Route 后轮询只调用方向匹配的 `quoteRoute*`，不要发交易。
 
 ## 错误处理
 

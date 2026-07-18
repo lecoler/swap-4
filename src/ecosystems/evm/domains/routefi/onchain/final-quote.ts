@@ -97,12 +97,18 @@ async function readAllowance(
       spender,
     });
   }
-  return readErc20Allowance({
+  return ensureAllowanceReady({
     chainId,
     token: token.address,
     owner,
     spender,
-    client: publicClient,
+    read: () => readErc20Allowance({
+      chainId,
+      token: token.address,
+      owner,
+      spender,
+      client: publicClient,
+    }),
   });
 }
 

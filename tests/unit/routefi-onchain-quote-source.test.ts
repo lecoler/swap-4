@@ -5,6 +5,7 @@ import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quote
 import { FeeMode } from '../../src/ecosystems/evm/domains/routefi/onchain/fee-mode';
 import { routeFiVenueKey } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import { clearRouteFiRouteCacheForTests } from '../../src/ecosystems/evm/features/swap/quote/routefi-route-cache';
 
 const usdt: Token = {
   chainId: 56,
@@ -98,7 +99,8 @@ function sourceWithQuote(result = quoteResult()) {
 }
 
 describe('RouteFiOnchainQuoteSource', () => {
-  afterEach(() => {
+  afterEach(async () => {
+    await clearRouteFiRouteCacheForTests();
     localStorage.clear();
     vi.restoreAllMocks();
   });
@@ -144,6 +146,57 @@ describe('RouteFiOnchainQuoteSource', () => {
         protocols: ['PancakeSwap V3'],
       },
     });
+  });
+
+  it('reuses the discovered route with quoteRoute for later amount updates', async () => {
+    const { publicClient, source } = sourceWithQuote();
+
+    await source.quote(context(), { requestKey: 'route-discovery' });
+    await source.quote(context({ payAmount: '2' }), { requestKey: 'route-refresh' });
+
+    expect(publicClient.simulateContract).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        functionName: 'quoteRouteExactInput',
+        args: [
+          expect.objectContaining({ amountIn: 2_000_000_000_000_000_000n }),
+          expect.objectContaining({ routeHash }),
+          75,
+        ],
+      }),
+    );
+  });
+
+  it('invalidates a fixed route when quoteRoute returns a different route hash', async () => {
+    const replacementHash = `0x${'b'.repeat(64)}` as const;
+    const publicClient = {
+      simulateContract: vi.fn()
+        .mockResolvedValueOnce({ result: quoteResult() })
+        .mockResolvedValueOnce({
+          result: quoteResult({
+            route: { ...quoteResult().route, routeHash: replacementHash },
+          }),
+        })
+        .mockResolvedValueOnce({
+          result: quoteResult({
+            route: { ...quoteResult().route, routeHash: replacementHash },
+          }),
+        }),
+    };
+    const source = new RouteFiOnchainQuoteSource({ publicClient });
+
+    await source.quote(context(), { requestKey: 'route-discovery' });
+    await source.quote(context({ payAmount: '2' }), { requestKey: 'route-refresh' });
+
+    expect(publicClient.simulateContract).toHaveBeenCalledTimes(3);
+    expect(publicClient.simulateContract).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ functionName: 'quoteRouteExactInput' }),
+    );
+    expect(publicClient.simulateContract).toHaveBeenNthCalledWith(
+      3,
+      expect.objectContaining({ functionName: 'quoteBestExactInput' }),
+    );
   });
 
   it('uses output fee mode when an exact-input quote requests it explicitly', async () => {

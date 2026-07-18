@@ -65,6 +65,7 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     input.tokenIn,
     input.tokenOut,
     input.owner,
+    input.quoteSide,
     input.interactiveRevision,
     input.tokenSelectionReady,
     input.selectionPoolTypeKey,

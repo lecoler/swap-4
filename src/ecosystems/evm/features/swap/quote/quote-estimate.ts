@@ -1,11 +1,13 @@
 import type { PreviewQuote, PreviewRequest } from '../../../domains/routefi/types';
 
-export const QUOTE_RATE_TTL_MS = 30_000;
+/** @deprecated QuoteRate 现在由 Route 生命周期和后台 quoteRoute 刷新管理，不再按时间失效。 */
+export const QUOTE_RATE_TTL_MS = Number.MAX_SAFE_INTEGER;
 
 export interface QuoteRate {
   chainId: number;
   tokenIn: string;
   tokenOut: string;
+  quoteSide: PreviewRequest['quoteSide'];
   amountInUnits: string;
   amountOutUnits: string;
   updatedAt: number;
@@ -38,6 +40,7 @@ export function buildQuoteRate(
     chainId: request.chainId,
     tokenIn: request.tokenIn.toLowerCase(),
     tokenOut: request.tokenOut.toLowerCase(),
+    quoteSide: request.quoteSide,
     amountInUnits,
     amountOutUnits,
     updatedAt: now,
@@ -48,13 +51,13 @@ export function buildQuoteRate(
 
 export function isQuoteRateUsable(
   rate: QuoteRate | undefined,
-  input: Pick<PreviewRequest, 'chainId' | 'tokenIn' | 'tokenOut'>,
-  now = Date.now(),
+  input: Pick<PreviewRequest, 'chainId' | 'tokenIn' | 'tokenOut' | 'quoteSide'>,
+  _now = Date.now(),
 ): rate is QuoteRate {
   if (!rate) return false;
-  if (now - rate.updatedAt > QUOTE_RATE_TTL_MS) return false;
   return (
     rate.chainId === input.chainId &&
+    rate.quoteSide === input.quoteSide &&
     rate.tokenIn === input.tokenIn.toLowerCase() &&
     rate.tokenOut === input.tokenOut.toLowerCase()
   );

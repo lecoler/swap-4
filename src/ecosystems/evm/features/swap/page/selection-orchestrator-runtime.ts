@@ -23,7 +23,8 @@ import type {
   HandlerTaxReverseRouteHashEntry,
 } from '../../../domains/handler/handler-types';
 import type { InternalPoolKind, InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
-import { buildRouteFiQuoteResultFromRaw } from '../../../domains/quotes/routefi-onchain-quote-source';
+import { buildRouteFiQuoteReadItem, buildRouteFiQuoteResultFromRaw } from '../../../domains/quotes/routefi-onchain-quote-source';
+import type { QuoteSide } from '../../../domains/quotes/quote-source';
 import {
   executeAggregateReadPlan,
   type AggregateReadPlan,
@@ -36,14 +37,19 @@ import { tokenKey } from '../../../domains/tokens/token-selector-model';
 import { resolveSeedAmount } from '../core/seed-amount';
 import { resolveRouteFiQuoteFeeModePolicy } from '../core/quote-mode';
 import {
-  buildRouteFiModeInitPlan,
-  buildRouteFiSeedContext,
   uniqueRouteFiTaxTargets,
 } from '../modes/routefi/routefi-mode-init';
 import { runSelectionOrchestrator, type SwapMode } from '../orchestration/swap-mode-orchestrator';
 import { buildQuoteCacheKey, setCachedPreview } from '../quote/quote-cache';
 import { buildQuoteRate, type QuoteRate } from '../quote/quote-estimate';
 import { buildQuoteRateCacheKey, getCachedQuoteRate, setCachedQuoteRate } from '../quote/quote-rate-cache';
+import {
+  buildQuoteRateFromRouteFiRouteEntry,
+  buildRouteFiRouteCacheContext,
+  getRouteFiRouteCacheEntry,
+  runRouteFiBestRefreshSingleFlight,
+  setRouteFiRouteCacheEntry,
+} from '../quote/routefi-route-cache';
 import { buildPreviewRequest } from '../quote/quote-mapping';
 import type { InternalModeInitState } from './swap-page-types';
 
@@ -54,6 +60,7 @@ export interface SelectionOrchestratorRuntimeInput {
   chainId: number;
   isCancelled: () => boolean;
   owner?: Address;
+  quoteSide: QuoteSide;
   selectionPoolTypeKey: string;
   selectionTaxRoutesKey: string;
   selectionTaxReverseRouteCacheRef: { current: HandlerTaxReverseRouteCache };
@@ -120,7 +127,6 @@ function fallbackToRouteFi(input: SelectionOrchestratorRuntimeInput): void {
 
 export async function runSelectionOrchestratorRuntime(input: SelectionOrchestratorRuntimeInput): Promise<void> {
   const { tokenIn, tokenOut } = input;
-  const quoteSide = 'EXACT_INPUT' as const;
   try {
     const selection = await runSelectionOrchestrator({
       chainId: input.chainId,
@@ -161,49 +167,54 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
       return;
     }
     const feeMode = feeModePolicy.feeMode;
-    let rawSeed: RouteFiOnchainQuoteResult | undefined;
     const hasActiveAmount = Boolean(input.activeAmountRef.current && Number(input.activeAmountRef.current) > 0);
+    const discoveryAmount = hasActiveAmount ? input.activeAmountRef.current : seedAmount;
+    const discoveryQuoteSide = hasActiveAmount ? input.quoteSide : 'exactIn';
+    const seedContext = {
+      chainId: input.chainId,
+      inputToken: tokenIn,
+      outputToken: tokenOut,
+      payAmount: discoveryQuoteSide === 'exactIn' ? discoveryAmount : '',
+      receiveAmount: discoveryQuoteSide === 'exactOut' ? discoveryAmount : '',
+      quoteSide: discoveryQuoteSide,
+      slippageBps: input.slippageBps,
+      feeMode,
+      feeConfigVersion,
+      account: input.owner,
+    } satisfies import('../../../domains/quotes/quote-source').QuoteRequestContext;
+    const seedCacheContext = buildRouteFiRouteCacheContext(seedContext);
+    const persistedRoute = await getRouteFiRouteCacheEntry(seedCacheContext);
+    if (input.isCancelled()) return;
+    if (persistedRoute) input.setQuoteRate(buildQuoteRateFromRouteFiRouteEntry(persistedRoute));
+    let rawSeed: RouteFiOnchainQuoteResult | undefined;
+    const request = buildPreviewRequest({
+      chainId: input.chainId,
+      tokenIn,
+      tokenOut,
+      payAmount: seedContext.payAmount,
+      receiveAmount: seedContext.receiveAmount,
+      quoteSide: discoveryQuoteSide === 'exactIn' ? 'EXACT_INPUT' : 'EXACT_OUTPUT',
+      slippageBps: input.slippageBps,
+      feeMode,
+      feeConfigVersion,
+    });
+    const quoteKey = buildQuoteCacheKey(request);
+    const initPlan: AggregateReadPlan = {
+      items: [buildRouteFiQuoteReadItem({ context: seedContext, id: 'routefi.seedQuote', allowFailure: true })],
+    };
+    const discoverBest = async () => {
+      const init = await executeRouteFiSeedQuote({ chainId: input.chainId, quoteKey, plan: initPlan });
+      const quote = init.values['routefi.seedQuote'] as RouteFiOnchainQuoteResult | undefined;
+      if (quote?.ok) await setRouteFiRouteCacheEntry({ context: seedCacheContext, quote });
+      return quote;
+    };
     if (!hasActiveAmount) {
-      const request = buildPreviewRequest({
-        chainId: input.chainId,
-        tokenIn,
-        tokenOut,
-        payAmount: seedAmount,
-        receiveAmount: '',
-        quoteSide,
-        slippageBps: input.slippageBps,
-        feeMode,
-        feeConfigVersion,
-      });
-      const quoteKey = buildQuoteCacheKey(request);
       const rateCacheKey = buildQuoteRateCacheKey(request, 'routefi');
       const cachedRate = getCachedQuoteRate(rateCacheKey);
       if (cachedRate) input.setQuoteRate(cachedRate);
-      const initPlan = buildRouteFiModeInitPlan({
-        chainId: input.chainId,
-        tokenIn,
-        tokenOut,
-        seedAmount,
-        slippageBps: input.slippageBps,
-        feeMode,
-        feeConfigVersion,
-        account: input.owner,
-      });
-      const init = await executeRouteFiSeedQuote({ chainId: input.chainId, quoteKey, plan: initPlan });
+      rawSeed = await runRouteFiBestRefreshSingleFlight(seedCacheContext, discoverBest);
       if (input.isCancelled()) return;
-
-      rawSeed = init.values['routefi.seedQuote'] as RouteFiOnchainQuoteResult | undefined;
       if (rawSeed?.ok) {
-        const seedContext = buildRouteFiSeedContext({
-          chainId: input.chainId,
-          tokenIn,
-          tokenOut,
-          seedAmount,
-          slippageBps: input.slippageBps,
-          feeMode,
-          feeConfigVersion,
-          account: input.owner,
-        });
         const seedResult = buildRouteFiQuoteResultFromRaw({
           context: seedContext,
           requestKey: quoteKey,
@@ -221,6 +232,8 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
           setCachedPreview(quoteKey, seedPreview);
         }
       }
+    } else {
+      void runRouteFiBestRefreshSingleFlight(seedCacheContext, discoverBest).catch(() => undefined);
     }
 
     const nextTaxRoutes: Record<string, HandlerPreparedTaxRoutes> = {};

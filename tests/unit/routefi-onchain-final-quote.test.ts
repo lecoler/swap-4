@@ -1,5 +1,5 @@
 import { decodeFunctionData } from 'viem';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { ERC20_ABI, SWAP_EXECUTOR_ABI } from '../../src/ecosystems/evm/domains/routefi/onchain/abi';
 import { FeeMode } from '../../src/ecosystems/evm/domains/routefi/onchain/fee-mode';
@@ -15,6 +15,7 @@ import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import { buildRouteFiOnchainFinalQuote } from '../../src/ecosystems/evm/domains/routefi/onchain/final-quote';
 import { MAX_UINT256_APPROVAL } from '../../src/ecosystems/evm/domains/wallet/approval';
+import { clearAllowanceReadinessCache } from '../../src/ecosystems/evm/domains/wallet/allowance-readiness';
 
 const account = '0x1111111111111111111111111111111111111111' as const;
 const usdtAddress = '0x55d398326f99059ff775485246999027b3197955' as const;
@@ -22,6 +23,8 @@ const memeAddress = '0x2222222222222222222222222222222222222222' as const;
 const routeHash = `0x${'a'.repeat(64)}` as const;
 const emptyBytes32 = `0x${'0'.repeat(64)}` as const;
 const nowMs = 1_700_000_000_000;
+
+beforeEach(() => clearAllowanceReadinessCache());
 
 const bnb: Token = {
   chainId: 56,

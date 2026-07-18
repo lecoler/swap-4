@@ -9,8 +9,6 @@ import { loadLocaleMessages, requestLocaleLoadIdleCallback, type LocaleMessageMo
 import { applyTheme, getStoredTheme, storeTheme, type ThemeMode } from '../../shared/theme/theme';
 import { clearStoredWalletId, getStoredWalletId, storeWalletId } from './domains/wallet/wallet-persistence';
 import type { WalletState, WalletTarget } from './domains/wallet/wallet-types';
-import { requestDelayedRefreshIdleCallback } from '../../shared/scheduler/global-refresh-scheduler';
-import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../../shared/scheduler/idle-timing';
 import { useLazyComponent } from '../../shared/hooks/useLazyComponent';
 import { useTxNotifications } from './domains/tx/use-tx-notifications';
 import { AppHeader } from './layout/AppHeader';
@@ -112,21 +110,6 @@ export function EvmShell(props: EvmShellProps) {
     const initialLocale = initLocale();
     setLocaleState(initialLocale);
     const storedWalletId = getStoredWalletId();
-    let rpcSelectionStarted = false;
-    const runRpcSelection = () => {
-      if (rpcSelectionStarted) return;
-      rpcSelectionStarted = true;
-      void loadRpcSelectionRuntime()
-        .then((runtime) => runtime.startAppRpcSelection({ chainId }))
-        .catch(() => undefined);
-    };
-    const cancelRpcSelection = requestDelayedRefreshIdleCallback(
-      runRpcSelection,
-      1_500,
-      1_000,
-      FIRST_SCREEN_IDLE_MIN_DELAY_MS,
-      'rpc-selection',
-    );
     if (storedWalletId) {
       void loadWalletSessionRuntime()
         .then(async (walletRuntime) => {
@@ -144,8 +127,6 @@ export function EvmShell(props: EvmShellProps) {
             clearStoredWalletId();
             return;
           }
-          cancelRpcSelection();
-          runRpcSelection();
           const nextWallet = await walletRuntime.readWalletConnection(target.provider, target.id, {
             requestAccounts: 'ifPermissioned',
           });
@@ -165,9 +146,17 @@ export function EvmShell(props: EvmShellProps) {
     }
     return () => {
       active = false;
-      cancelRpcSelection?.();
     };
   }, []);
+
+  useEffect(() => {
+    void loadRpcSelectionRuntime()
+      .then(async (runtime) => {
+        await runtime.startAppRpcStartupSelection({ chainId });
+        await runtime.startAppRpcSelection({ chainId });
+      })
+      .catch(() => undefined);
+  }, [chainId]);
 
   useEffect(() => {
     if (locale === 'en-US') return undefined;

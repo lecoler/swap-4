@@ -10,7 +10,7 @@ import type { InternalPoolKind } from '../../../domains/quotes/internal/internal
 import type { OpenFourRuntime } from '../../../domains/quotes/internal/openfour-mapper';
 import type { QuoteRequestContext, QuoteResult } from '../../../domains/quotes/quote-source';
 import { requestQuoteFromRegistry, canPollQuote } from '../../../domains/quotes/quote-polling';
-import { buildRouteFiQuoteResultFromRaw } from '../../../domains/quotes/routefi-onchain-quote-source';
+import { buildRouteFiQuoteParams, buildRouteFiQuoteResultFromRaw } from '../../../domains/quotes/routefi-onchain-quote-source';
 import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { createSelectedWalletPublicClient } from '../../../domains/wallet/wallet-client';
@@ -24,6 +24,16 @@ import { buildQuoteRate } from '../quote/quote-estimate';
 import { buildQuoteRateCacheKey, setCachedQuoteRate } from '../quote/quote-rate-cache';
 import { isTransientQuoteError } from '../quote/quote-error-policy';
 import { setCachedPreview } from '../quote/quote-cache';
+import {
+  buildRouteFiRouteCacheContext,
+  deleteRouteFiRouteCacheEntry,
+  getRouteFiRouteCacheEntry,
+  noteRouteFiBestRefreshFailure,
+  requestRouteFiBestRefreshBand,
+  runRouteFiBestRefreshSingleFlight,
+  runRouteFiQuoteSingleFlight,
+  setRouteFiRouteCacheEntry,
+} from '../quote/routefi-route-cache';
 import { previewInput, previewOutput } from './swap-display-helpers';
 import { buildSwapAsyncContext, isAbortError, sameSwapAsyncContext, sameSwapTokenAccountContext } from './swap-async-context';
 import { isInternalSwapMode } from './swap-internal-mode-helpers';
@@ -246,7 +256,7 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
       const requestKey = input.currentQuoteKey;
       input.setQuotePollingActive(true);
       try {
-        const plan = buildRouteFiAmountRefreshPlan({
+        const amountRefreshInput = {
           chainId: input.chainId,
           tokenIn: input.pollingQuoteContext.inputToken,
           tokenOut: input.pollingQuoteContext.outputToken,
@@ -257,14 +267,52 @@ export async function runSwapRefreshRuntime(input: SwapRefreshEffectInput, contr
           feeMode: input.pollingQuoteContext.feeMode,
           feeConfigVersion: input.pollingQuoteContext.feeConfigVersion,
           account: input.pollingQuoteContext.account,
-        });
-        const quoteRead = await executeAggregateReadPlan({
-          chainId: input.chainId,
-          source: 'routefi:amount-refresh:quote',
-          plan,
-        });
-        const rawQuote = quoteRead.values['routefi.quote'] as RouteFiOnchainQuoteResult | undefined;
+        };
+        const cacheContext = buildRouteFiRouteCacheContext(input.pollingQuoteContext);
+        const cachedRoute = await getRouteFiRouteCacheEntry(cacheContext);
+        const readQuote = async (route?: RouteFiOnchainQuoteResult['route']) => {
+          return runRouteFiQuoteSingleFlight({
+            context: cacheContext,
+            requestKey,
+            routeHash: route?.routeHash,
+          }, async () => {
+            const quoteRead = await executeAggregateReadPlan({
+              chainId: input.chainId,
+              source: route ? 'routefi:amount-refresh:route' : 'routefi:amount-refresh:best',
+              plan: buildRouteFiAmountRefreshPlan({ ...amountRefreshInput, route }),
+            });
+            return quoteRead.values['routefi.quote'] as RouteFiOnchainQuoteResult | undefined;
+          });
+        };
+        let rawQuote = cachedRoute
+          ? await readQuote(cachedRoute.route)
+          : await runRouteFiBestRefreshSingleFlight(cacheContext, () => readQuote());
+        if (!cachedRoute && rawQuote?.ok) {
+          const expected = buildRouteFiQuoteParams(input.pollingQuoteContext);
+          const sameAmount = rawQuote.amountIn === expected.amountIn && rawQuote.amountOut === expected.amountOut;
+          if (!sameAmount) {
+            const discoveredRoute = await getRouteFiRouteCacheEntry(cacheContext);
+            rawQuote = await readQuote(discoveredRoute?.route);
+          }
+        }
+        if (
+          cachedRoute
+          && rawQuote
+          && (!rawQuote.ok || !rawQuote.route.legs.length || rawQuote.route.routeHash !== cachedRoute.route.routeHash)
+        ) {
+          await deleteRouteFiRouteCacheEntry(cacheContext);
+          rawQuote = await runRouteFiBestRefreshSingleFlight(cacheContext, () => readQuote());
+        }
         if (!rawQuote) return;
+        if (!cachedRoute || rawQuote.route.routeHash !== cachedRoute.route.routeHash) {
+          await setRouteFiRouteCacheEntry({ context: cacheContext, quote: rawQuote });
+        } else if (requestRouteFiBestRefreshBand(cachedRoute, rawQuote) !== undefined) {
+          void runRouteFiBestRefreshSingleFlight(cacheContext, async () => {
+            const bestQuote = await readQuote(undefined);
+            if (!bestQuote?.ok) throw new Error('ROUTEFI_BEST_REFRESH_FAILED');
+            await setRouteFiRouteCacheEntry({ context: cacheContext, quote: bestQuote });
+          }).catch(() => noteRouteFiBestRefreshFailure(cachedRoute));
+        }
         const result = buildRouteFiQuoteResultFromRaw({
           context: input.pollingQuoteContext,
           requestKey,

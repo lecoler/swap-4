@@ -4,6 +4,8 @@ import type { GasSpeedOverrides } from '../../wallet/gas-overrides';
 import type { Token, TxPayload } from '../types';
 import { logDevEvent } from '../../../../../shared/debug/dev-event-log';
 import { bufferRouteFiGasLimit } from './submit-policy';
+import { ensureAllowanceReady, markAllowanceStale } from '../../wallet/allowance-readiness';
+import { ensureBalanceReady, markBalanceStale } from '../../wallet/balance-readiness';
 
 export type RouteFiSubmitPrecheckStage =
   | 'gas-price'
@@ -58,6 +60,7 @@ export interface AssertRouteFiInputFundingInput {
 }
 
 export interface PrepareRouteFiTransactionInput {
+  chainId?: number;
   client: RouteFiSubmitPublicClient;
   account: `0x${string}`;
   tx: TxPayload;
@@ -107,8 +110,14 @@ function summarizeDevError(error: unknown, depth = 0): Record<string, unknown> {
 export async function assertRouteFiInputFunding(input: AssertRouteFiInputFundingInput): Promise<void> {
   if (isNativeToken(input.token)) {
     try {
-      const balance = await input.client.getBalance({ address: input.account });
+      const balance = await ensureBalanceReady({
+        chainId: input.token.chainId,
+        owner: input.account,
+        token: input.token.address,
+        read: () => input.client.getBalance({ address: input.account }),
+      });
       if (balance < input.requiredInput) {
+        markBalanceStale({ chainId: input.token.chainId, owner: input.account, token: input.token.address });
         throw new RouteFiSubmitPrecheckError('balance', 'ROUTEFI_INSUFFICIENT_GAS_BALANCE');
       }
       return;
@@ -120,32 +129,50 @@ export async function assertRouteFiInputFunding(input: AssertRouteFiInputFunding
 
   let balance: bigint;
   try {
-    balance = await input.client.readContract({
-      address: input.token.address,
-      abi: erc20Abi,
-      functionName: 'balanceOf',
-      args: [input.account],
+    balance = await ensureBalanceReady({
+      chainId: input.token.chainId,
+      owner: input.account,
+      token: input.token.address,
+      read: () => input.client.readContract({
+        address: input.token.address,
+        abi: erc20Abi,
+        functionName: 'balanceOf',
+        args: [input.account],
+      }),
     });
   } catch (error) {
     throw new RouteFiSubmitPrecheckError('balance', 'ROUTEFI_INSUFFICIENT_TOKEN_BALANCE', error);
   }
   if (balance < input.requiredInput) {
+    markBalanceStale({ chainId: input.token.chainId, owner: input.account, token: input.token.address });
     throw new RouteFiSubmitPrecheckError('balance', 'ROUTEFI_INSUFFICIENT_TOKEN_BALANCE');
   }
   if (!input.requireAllowance) return;
 
   let allowance: bigint;
   try {
-    allowance = await input.client.readContract({
-      address: input.token.address,
-      abi: erc20Abi,
-      functionName: 'allowance',
-      args: [input.account, input.spender],
+    allowance = await ensureAllowanceReady({
+      chainId: input.token.chainId,
+      owner: input.account,
+      token: input.token.address,
+      spender: input.spender,
+      read: () => input.client.readContract({
+        address: input.token.address,
+        abi: erc20Abi,
+        functionName: 'allowance',
+        args: [input.account, input.spender],
+      }),
     });
   } catch (error) {
     throw new RouteFiSubmitPrecheckError('allowance', 'ROUTEFI_ALLOWANCE_CHANGED', error);
   }
   if (allowance < input.requiredInput) {
+    markAllowanceStale({
+      chainId: input.token.chainId,
+      owner: input.account,
+      token: input.token.address,
+      spender: input.spender,
+    });
     throw new RouteFiSubmitPrecheckError('allowance', 'ROUTEFI_ALLOWANCE_CHANGED');
   }
 }
@@ -209,11 +236,21 @@ export async function prepareRouteFiTransaction(input: PrepareRouteFiTransaction
 
   let nativeBalance: bigint;
   try {
-    nativeBalance = await input.client.getBalance({ address: input.account });
+    const chainId = input.chainId ?? input.funding?.token.chainId;
+    nativeBalance = chainId === undefined
+      ? await input.client.getBalance({ address: input.account })
+      : await ensureBalanceReady({
+          chainId,
+          owner: input.account,
+          token: ZERO_ADDRESS,
+          read: () => input.client.getBalance({ address: input.account }),
+        });
   } catch (error) {
     throw new RouteFiSubmitPrecheckError('gas-funding', 'ROUTEFI_INSUFFICIENT_GAS_BALANCE', error);
   }
   if (nativeBalance < value + gas * gasPrice) {
+    const chainId = input.chainId ?? input.funding?.token.chainId;
+    if (chainId !== undefined) markBalanceStale({ chainId, owner: input.account, token: ZERO_ADDRESS });
     throw new RouteFiSubmitPrecheckError('gas-funding', 'ROUTEFI_INSUFFICIENT_GAS_BALANCE');
   }
 

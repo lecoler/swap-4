@@ -67,7 +67,8 @@ pnpm check:internal-rpc-leak
 ## 用户端测速
 
 - 用户端不请求 `eth_chainId`，也不主动探测 Batch。
-- 每个 endpoint 使用链级 `probeIntervalMs` 连续执行 4 次单项 `eth_blockNumber`。
+- 首屏 `AppRuntimeLoader` 与 EvmShell chunk 并行执行 startup quick selection：所有 endpoint 并行，各读取1次 `eth_blockNumber`，单节点800ms超时、全局1400ms截止；完成或超时后才放行 EVM 页面，失败时沿用现有 session/config 顺序。
+- 页面挂载后执行完整测速：每个 endpoint 使用链级 `probeIntervalMs` 连续执行4次单项 `eth_blockNumber`；钱包恢复或切换到新链时同样先 quick 后 full。
 - 同 endpoint 不重叠，不同 endpoint 并行；每个样本默认 1200ms 超时。
 - HTTP 统计完整请求 RTT；WSS 建连仅作为可达性门禁，4 次消息复用同一 probe socket，握手耗时不排名。
 - 排序依次考虑成功次数、相对区块落后量、RTT 中位数、抖动和配置顺序；部分 endpoint 完成后即可更新临时顺序，不因其他 endpoint 慢或失败丢弃结果。
@@ -83,4 +84,4 @@ pnpm check:internal-rpc-leak
 - 冷却结束后只做一次 `eth_blockNumber` 恢复探测，失败则继续冷却。
 - Batch 实际调用失败可在当前会话把对应 HTTP endpoint 标记为不支持 Batch，再以非 Batch 路径重试；不得恢复运行时能力探测。
 
-RouteFi quote 与 Handler 当前价仍是该通用 public client 的明确例外：两项各自 direct `eth_call`、`batch:false`、1500ms 周期、in-flight 防重入。
+RouteFi quote 与 Handler 当前价仍是该通用 public client 的明确例外：两项各自 direct `eth_call`、`batch:false`、1500ms 周期、in-flight 防重入；RouteFi 周期刷新在已有 Route 时使用 `quoteRoute*`。

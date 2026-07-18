@@ -10,7 +10,15 @@ test('switching from the EVM network selector opens the Solana swap shell', asyn
   await installMockSolanaWallet(page);
   await mockRouteFi(page);
   await page.addInitScript(() => {
-    localStorage.setItem('w.selectedNetworkKind.v1', 'evm');
+    localStorage.setItem('w.userPreferences.v2', JSON.stringify({
+      schemaVersion: 2,
+      appearance: {},
+      navigation: { networkKind: 'evm' },
+      swap: {},
+      ui: {},
+      chainSettings: {},
+      walletHints: {},
+    }));
   });
 
   await page.goto('/');

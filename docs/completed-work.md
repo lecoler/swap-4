@@ -32,7 +32,7 @@
 - 完成 Swap 自动滑点首次访问默认开启、手动偏好持久化、超过 10% 时 warning 交易按钮，以及 `INSUFFICIENT_OUTPUT` 滑点不足提示。
 - 完成统一静态资源 Manifest、Banner、多链 token list、分链代币榜单、严格 schema/hash 校验、last-known-good 缓存和局域网 HTTP hash fallback。
 - 合并 Banner、token list 与榜单的首屏 Manifest 请求：同一 client 共享 in-flight，并按 60 秒后端缓存契约复用已校验内存快照；修复远程/缓存 token list 尚未合并时，默认币对提前覆盖用户历史选币的问题。
-- 收敛 localStorage 数据模型：静态数据移除来源 URL 维度并按功能/链保持单记录，token metadata 改为每链最多 256 项的聚合缓存，主题/语言/网络/交易设置/榜单显示/钱包类型提示合并到 `w.userPreferences.v2`，并提供旧配置的一次性迁移与清理。
+- 收敛 localStorage 数据模型：静态数据移除来源 URL 维度并按功能/链保持单记录，token metadata 改为每链最多 256 项的聚合缓存，主题/语言/网络/交易设置/榜单显示/钱包类型提示合并到 `w.userPreferences.v2`；项目上线前已移除不再需要的旧配置迁移入口。
 - 完成代币榜单三列布局、内盘/状态角标、摘要展开、详情信息卡、外链/QQ/复制、移动端整卡点击和朴素购买按钮。
 - 完成 `/transactions` 真实交易记录页、跨生态钱包接入、分页状态、可访问颜色、时间戳分组和长金额防溢出。
 - 完成流式桌面 Header、sticky Header、Header 主题按钮、49px 移动端底部导航、纯色选中态、安全区占位及 dialog/sheet 层级修复。
@@ -58,6 +58,8 @@
 - 完成三跳兑换路径紧凑显示：保留四个 token、三段箭头 DEX 图标、协议提示、未知地址解析和高级详情入口；桌面箭头缩短到 40px、移动端缩短到 32px 并压缩间距，路径强制单行，空间不足时仅路径轨道可横向滚动且详情按钮固定。已使用当前 FIST 三跳真实页面完成桌面与 390px/360px 移动视口验收。
 - 修复共享 Tooltip 在设置弹层内被 dialog backdrop 遮挡的问题；Tooltip 继续通过 body portal 避免被弹层滚动容器裁剪，并提升到 dialog 层级之上。
 - 完成 RouteFi 无感询价第一期：首次 Seed 保持首屏 idle，无有效金额时由选币/方向/榜单/设置/金额意图立即提升，切币后保留有效金额则跳过 Seed 并直接正式询价；同 key Seed in-flight 去重，迟到 Seed 只写缓存不覆盖输入；新增 30 秒、64 项 display-only Rate LRU，冷输入 burst 首次立即询价、热输入保持 200ms trailing debounce，并在运输层短暂失败时保留不可执行的本地估算等待独立刷新重试。
+- 完成 RouteFi 无感询价第二期：`quoteBest*` 转为首屏恢复、切币/换向及质量跨档时的低频后台路径发现，`quoteRoute*` 负责金额变化和1500ms固定路径真实报价；Exact Input/Output 隔离，Route/长期 display Rate/质量 baseline 统一保存到 IndexedDB 单记录并限制全局64、单链32、30天未访问回收，BigInt 不可用时回退内存。正式报价缓存窗口调整为3000ms并支持同 key in-flight、提交认领冻结 Route，热输入防抖缩短为100ms，0.8%偏移仍只作用于UI。
+- 完成 Swap 启动与交易就绪优化：EVM首屏Loading并行等待1样本RPC quick selection（单节点800ms、全局1400ms）后放行，页面后执行4样本完整测速；RouteFi ERC-20 allowance提前读取，allowance/ERC-20余额按dirty事件复用，原生币Gas余额使用3000ms snapshot，同时保留最终static simulation、estimateGas与资金门禁。
 
 ## 已废弃或被替代的方向
 

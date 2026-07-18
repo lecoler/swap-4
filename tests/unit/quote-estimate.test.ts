@@ -61,7 +61,7 @@ describe('quote estimate', () => {
     expect(rate && estimateAmountIn('1000000000000000000', rate)).toBe('3333333333333334');
   });
 
-  it('rejects expired or mismatched rates', () => {
+  it('keeps matching display rates until route invalidation and rejects mismatched pairs', () => {
     const rate = buildQuoteRate(
       exactInputRequest,
       { previewQuoteId: 'pq_1', quoteSide: 'EXACT_INPUT', expectedAmountOut: '300000000000000000000' },
@@ -70,7 +70,7 @@ describe('quote estimate', () => {
     );
 
     expect(rate && isQuoteRateUsable(rate, exactInputRequest, 1000 + QUOTE_RATE_TTL_MS - 1)).toBe(true);
-    expect(rate && isQuoteRateUsable(rate, exactInputRequest, 1000 + QUOTE_RATE_TTL_MS + 1)).toBe(false);
+    expect(rate && isQuoteRateUsable(rate, exactInputRequest, 1000 + QUOTE_RATE_TTL_MS + 1)).toBe(true);
     expect(
       rate &&
         isQuoteRateUsable(

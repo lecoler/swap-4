@@ -120,6 +120,7 @@ const loadTokenRiskDialog = () => import('../../../components/TokenRiskDialog').
 const loadRouteFiAdvancedRouteDialog = () =>
   import('../../../components/RouteFiAdvancedRouteDialog').then((module) => module.RouteFiAdvancedRouteDialog);
 const loadQuoteDetails = () => import('../../../components/QuoteDetails').then((module) => module.QuoteDetails);
+const loadAllowancePreloadRuntime = () => import('./allowance-preload-runtime');
 const loadSwapBanner = () =>
   import('../../../../../shared/components/swap/SwapBanner').then((module) => module.SwapBanner);
 const loadTokenRankingPanel = () =>
@@ -663,12 +664,6 @@ export function SwapPage(props: SwapPageProps) {
     setSelectionIntentRevision((revision) => revision + 1);
   }
 
-  function requestAmountWarmup(): void {
-    if (!tokenIn || !tokenOut) return;
-    if (isQuoteRateUsable(quoteRate, { chainId, tokenIn: tokenIn.address, tokenOut: tokenOut.address })) return;
-    requestInteractiveSelectionWarmup();
-  }
-
   useEffect(() => {
     let ignore = false;
     tokenSelectionTouchedRef.current = false;
@@ -781,6 +776,7 @@ export function SwapPage(props: SwapPageProps) {
     tokenIn,
     tokenOut,
     owner: wallet?.account,
+    quoteSide: toSourceQuoteSide(quoteSideFromEditedSide(editedSide)),
     tokenSelectionReady,
     interactiveRevision: selectionIntentRevision,
     selectionPoolTypeKey,
@@ -803,6 +799,18 @@ export function SwapPage(props: SwapPageProps) {
     setReceiveBalance,
     setQuoteRate,
   });
+
+  useEffect(() => {
+    if (!wallet?.account || !tokenIn || activeSwapMode !== 'routefi') return;
+    if (selectionPoolKindReadyKey !== selectionPoolTypeKey) return;
+    void loadAllowancePreloadRuntime()
+      .then((runtime) => runtime.preloadRouteFiAllowance({
+        chainId,
+        owner: wallet.account,
+        token: tokenIn.address,
+      }))
+      .catch(() => undefined);
+  }, [activeSwapMode, chainId, selectionPoolKindReadyKey, selectionPoolTypeKey, tokenIn, wallet?.account]);
 
   useInternalModeInitEffect({
     activeInternalMatch,
@@ -919,6 +927,7 @@ export function SwapPage(props: SwapPageProps) {
         chainId,
         tokenIn: tokenIn.address,
         tokenOut: tokenOut.address,
+        quoteSide,
       }),
       pairKey,
       now: Date.now(),
@@ -1105,7 +1114,6 @@ export function SwapPage(props: SwapPageProps) {
 
   const quickAmount = (percent: number) => {
     if (!payBalance || Number(payBalance) <= 0) return;
-    requestAmountWarmup();
     const next = tokenIn ? percentDecimalAmount(payBalance, tokenIn.decimals, percent) : payBalance;
     setEditedSide('pay');
     clearQuoteBlockingMessage();
@@ -1144,6 +1152,7 @@ export function SwapPage(props: SwapPageProps) {
         chainId,
         tokenIn: tokenIn.address,
         tokenOut: tokenOut.address,
+        quoteSide: side === 'pay' ? 'EXACT_INPUT' : 'EXACT_OUTPUT',
       });
       if (!usable || !value || Number(value) <= 0) {
         setEstimatedQuoteActive(false);
@@ -1231,7 +1240,6 @@ export function SwapPage(props: SwapPageProps) {
             setReceiveAmount(next);
             applyLocalEstimate('receive', next);
           }}
-          onAmountIntent={requestAmountWarmup}
           onSelectPayToken={() => setSelectorSide('pay')}
           onSelectReceiveToken={() => setSelectorSide('receive')}
           onTokenSelectorIntent={preloadTokenSelector}

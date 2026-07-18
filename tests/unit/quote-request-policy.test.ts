@@ -18,7 +18,7 @@ describe('quote request policy', () => {
       previousBurst: first.nextBurst,
     });
 
-    expect(next.delayMs).toBe(200);
+    expect(next.delayMs).toBe(100);
   });
 
   it('starts a new leading request after the burst window or pair change', () => {
@@ -38,6 +38,6 @@ describe('quote request policy', () => {
   });
 
   it('keeps warm estimates on the trailing debounce', () => {
-    expect(resolveQuoteRequestDelay({ hasUsableRate: true, pairKey: 'bnb-usdt', now: 1_000 }).delayMs).toBe(200);
+    expect(resolveQuoteRequestDelay({ hasUsableRate: true, pairKey: 'bnb-usdt', now: 1_000 }).delayMs).toBe(100);
   });
 });

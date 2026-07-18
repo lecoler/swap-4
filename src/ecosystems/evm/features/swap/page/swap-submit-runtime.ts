@@ -34,13 +34,15 @@ import {
 } from '../../../domains/tx/tx-notifications';
 import { writeApprovedAllowanceFromTx } from '../../../domains/wallet/allowance-readiness';
 import type { AllowanceReadClient } from '../../../domains/wallet/allowance';
+import { markBalanceStale } from '../../../domains/wallet/balance-readiness';
 import type { SwapStatus } from '../tx/swap-machine';
 import type { EditedSide } from '../core/quote-mode';
 import { inferRouteFiQuoteFeeMode, quoteSideFromEditedSide } from '../core/quote-mode';
-import { buildQuoteCacheKey, setCachedPreview } from '../quote/quote-cache';
+import { buildQuoteCacheKey, getCachedPreview, setCachedPreview } from '../quote/quote-cache';
 import { buildQuoteRate, type QuoteRate } from '../quote/quote-estimate';
 import { buildQuoteRateCacheKey, setCachedQuoteRate } from '../quote/quote-rate-cache';
 import { buildPreviewRequest } from '../quote/quote-mapping';
+import { buildRouteFiRouteCacheContext, claimRouteFiRoute } from '../quote/routefi-route-cache';
 import { buildSwapAsyncContext, sameSwapAsyncContext } from './swap-async-context';
 import { nativeWrapRouteFallback, nativeWrapTxTitle } from './swap-native-wrap-helpers';
 import { resolveQuoteReadyStatus, toSourceQuoteSide } from './swap-quote-status-helpers';
@@ -160,6 +162,9 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
     notificationId?: string,
     onReceiptStatus?: (status: 'success' | 'failed') => void,
   ) {
+    for (const token of [input.tokenIn, input.tokenOut]) {
+      if (token) markBalanceStale({ chainId: input.chainId, owner: activeWallet.account, token: token.address });
+    }
     // 交易已提交后清掉本次输入和过期报价，避免用户误以为还能按过期结果再次提交。
     input.clearQuoteBlockingMessage();
     input.setPayAmount('');
@@ -360,6 +365,27 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
       if (refreshed.quoteResult.sourceId !== 'routefi') throw new Error('ROUTEFI_SOURCE_CHANGED');
       assertCurrentRouteFiContext(submitContext);
 
+      const raw = refreshed.quoteResult.raw as Partial<RouteFiOnchainRawQuote> | undefined;
+      const releaseRoute = raw?.quote?.route
+        ? claimRouteFiRoute(
+            buildRouteFiRouteCacheContext({
+              chainId: input.chainId,
+              account: activeWallet.account,
+              inputToken: input.tokenIn,
+              outputToken: input.tokenOut,
+              payAmount: input.payAmount,
+              receiveAmount: input.receiveAmount,
+              quoteSide: toSourceQuoteSide(refreshed.request.quoteSide),
+              slippageBps: input.slippageBps,
+              feeMode: refreshed.request.feeMode,
+              feeConfigVersion: refreshed.request.feeConfigVersion,
+            }),
+            raw.quote.route,
+          )
+        : () => undefined;
+
+      try {
+
       const resolvedFinalQuote = await buildRouteFiFinalQuote(refreshed.quoteResult);
       assertCurrentRouteFiContext(submitContext);
       const funding = routeFiFundingSnapshot(refreshed.quoteResult);
@@ -501,6 +527,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
 
         input.setStatus('approving');
         const preparedApproveTx = await prepareRouteFiTransaction({
+          chainId: input.chainId,
           client: routeFiPublicClient(activeWallet),
           account: activeWallet.account,
           tx: resolvedFinalQuote.approveTx,
@@ -574,6 +601,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
 
       input.setStatus('swapSubmitting');
       const preparedSwapTx = await prepareRouteFiTransaction({
+        chainId: input.chainId,
         client: routeFiPublicClient(activeWallet),
         account: activeWallet.account,
         tx: resolvedFinalQuote.swapTx,
@@ -590,12 +618,26 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
       assertCurrentRouteFiContext(submitContext);
       const swapHash = await submitSwapTx(activeWallet, { ...resolvedFinalQuote, swapTx: preparedSwapTx });
       recordSubmittedTrade(swapHash, submissionSnapshot);
+      } finally {
+        releaseRoute();
+      }
     };
 
     const routeFiKnown = input.quoteResult?.sourceId === 'routefi'
       || input.finalQuote?.finalQuoteId.startsWith('onchain-');
     if (routeFiKnown) {
-      await runRouteFiSubmit();
+      const cachedExecutablePreview = input.currentQuoteKey ? getCachedPreview(input.currentQuoteKey) : undefined;
+      const initialRefreshed = input.isPreviewFresh
+        && cachedExecutablePreview
+        && input.preview
+        && input.quoteResult
+        ? {
+            request: buildCurrentPreviewRequest(activeWallet.account),
+            preview: input.preview,
+            quoteResult: input.quoteResult,
+          }
+        : undefined;
+      await runRouteFiSubmit(initialRefreshed);
       return;
     }
 

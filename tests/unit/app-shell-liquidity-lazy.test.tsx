@@ -9,6 +9,14 @@ vi.mock('../../src/ecosystems/evm/pages/swap/SwapPage', () => ({
   SwapPage: () => <section aria-label="swap-page" />,
 }));
 
+vi.mock('../../src/ecosystems/evm/runtime/rpc-selection-runtime', () => ({
+  startAppRpcSelection: vi.fn(async () => undefined),
+  startAppRpcStartupSelection: vi.fn(async ({ chainId }: { chainId?: number }) => ({
+    chainId: chainId ?? 56,
+    timedOut: false,
+  })),
+}));
+
 vi.mock('../../src/ecosystems/evm/features/liquidity/page/LiquidityPage', () => {
   liquidityModuleLoad();
   return {

@@ -1,6 +1,6 @@
 import type { PreviewQuote, PreviewRequest } from '../../../domains/routefi/types';
 
-export const QUOTE_CACHE_TTL_MS = 2500;
+export const QUOTE_CACHE_TTL_MS = 3000;
 
 interface QuoteCacheEntry {
   preview: PreviewQuote;
