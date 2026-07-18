@@ -1297,7 +1297,7 @@ export function SwapPage(props: SwapPageProps) {
     currentQuoteKey,
     editedSide,
     executablePreviewKey,
-    quoteRate?.quoteSource,
+    quoteRate,
     quoteResult,
     status,
   ]);

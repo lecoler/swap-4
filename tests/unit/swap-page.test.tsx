@@ -1337,6 +1337,17 @@ describe('SwapPage quote timing', () => {
   });
 
   it('restores a compatible historical rate across an auto-slippage transition before quoteRoute resolves', async () => {
+    const currentPairContext: QuoteRequestContext = {
+      chainId: 56,
+      inputToken: bnb,
+      outputToken: usdt,
+      payAmount: '1',
+      receiveAmount: '',
+      quoteSide: 'exactIn',
+      slippageBps: 100,
+      feeMode: 'FROM_INPUT',
+      feeConfigVersion: '7',
+    };
     const historyContext: QuoteRequestContext = {
       chainId: 56,
       inputToken: bnb,
@@ -1348,7 +1359,16 @@ describe('SwapPage quote timing', () => {
       feeMode: 'FROM_INPUT',
       feeConfigVersion: '7',
     };
+    const currentPairAmountOut = 300n * 10n ** 18n;
     const historyAmountOut = 250n * 10n ** 18n;
+    await setRouteFiRouteCacheEntry({
+      context: buildRouteFiRouteCacheContext(currentPairContext),
+      quote: {
+        ...mockRouteFiRawQuote(currentPairContext),
+        amountOut: currentPairAmountOut,
+        amountOutMin: currentPairAmountOut,
+      },
+    });
     await setRouteFiRouteCacheEntry({
       context: buildRouteFiRouteCacheContext(historyContext),
       quote: {
@@ -1381,6 +1401,14 @@ describe('SwapPage quote timing', () => {
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('250');
     expect(vi.mocked(executeAggregateReadPlan).mock.calls.some(([input]) =>
       input.source.startsWith('routefi:amount-refresh'))).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: /USDC/ }));
+    const returnDialog = await screen.findByRole('dialog', { name: '选择接收代币' });
+    fireEvent.click(within(returnDialog).getAllByRole('button', { name: /USDT/ })[0]);
+    await advanceTimersAndFlush(0);
+
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('1');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('300');
   });
 
   it('keeps known pair balances visible while selecting another token', async () => {

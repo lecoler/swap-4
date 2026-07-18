@@ -32,6 +32,24 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     input.setSelectionTaxRoutesReadyKey('');
     const interactive = previousInteractiveRevisionRef.current !== input.interactiveRevision;
     previousInteractiveRevisionRef.current = input.interactiveRevision;
+    const activeAmount = input.activeAmountRef.current;
+    if (activeAmount && Number(activeAmount) > 0) {
+      // 历史 Rate 恢复不进入 selection 调度队列，切币后先恢复显示估算，再并行检测池类型与余额。
+      void loadSelectionOrchestratorRuntime()
+        .then((runtime) => runtime.loadRouteFiDisplayRateForSelection({
+          chainId: input.chainId,
+          tokenIn,
+          tokenOut,
+          owner: input.owner,
+          quoteSide: input.quoteSide,
+          slippageBps: input.slippageBps,
+          activeAmount,
+        }))
+        .then((rate) => {
+          if (!cancelled && rate) input.setQuoteRate(rate);
+        })
+        .catch(() => undefined);
+    }
     const cancelWarmup = scheduleSelectionOrchestrator(async () => {
       if (document.visibilityState === 'hidden') return;
       try {

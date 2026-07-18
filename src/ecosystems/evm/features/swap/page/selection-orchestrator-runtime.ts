@@ -81,6 +81,42 @@ export interface SelectionOrchestratorRuntimeInput {
   setSelectionTaxRoutesReadyKey: Dispatch<StateUpdater<string>>;
 }
 
+export interface SelectionDisplayRateInput {
+  chainId: number;
+  tokenIn: Token;
+  tokenOut: Token;
+  owner?: Address;
+  quoteSide: QuoteSide;
+  slippageBps: number;
+  activeAmount: string;
+}
+
+export async function loadRouteFiDisplayRateForSelection(
+  input: SelectionDisplayRateInput,
+): Promise<QuoteRate | undefined> {
+  if (!input.activeAmount || Number(input.activeAmount) <= 0) return undefined;
+  const feeModePolicy = resolveRouteFiQuoteFeeModePolicy(
+    input.chainId,
+    input.tokenIn.address,
+    input.tokenOut.address,
+  );
+  if (!feeModePolicy.allowed) return undefined;
+  const context = {
+    chainId: input.chainId,
+    inputToken: input.tokenIn,
+    outputToken: input.tokenOut,
+    payAmount: input.quoteSide === 'exactIn' ? input.activeAmount : '',
+    receiveAmount: input.quoteSide === 'exactOut' ? input.activeAmount : '',
+    quoteSide: input.quoteSide,
+    slippageBps: input.slippageBps,
+    feeMode: feeModePolicy.feeMode,
+    feeConfigVersion: getChain(input.chainId).feeConfigVersion,
+    account: input.owner,
+  } satisfies import('../../../domains/quotes/quote-source').QuoteRequestContext;
+  const entry = await getRouteFiDisplayRateCacheEntry(buildRouteFiRouteCacheContext(context));
+  return entry ? buildQuoteRateFromRouteFiRouteEntry(entry) : undefined;
+}
+
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError';
 }
