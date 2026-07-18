@@ -61,13 +61,14 @@
 - RouteFi spender 已知时，以 `chainId + account + tokenIn + spender` 作为读取键；钱包、链、输入代币或 spender 改变时立即切换上下文。
 - 原生币输入直接标记为无需 allowance，不发送 ERC-20 调用。
 - RouteFi 普通兑换在钱包与输入代币确定后立即读取；内盘模式在实际 spender 确定后启动，不猜测 spender。
-- 复用现有 allowance readiness/cache 能力，增加同 key in-flight 去重；fresh 建议 15～30 秒，仅供 UI readiness 使用。
-- 报价返回 `requiredInput` 后，优先用同上下文 fresh allowance 同步判断按钮状态；没有 fresh allowance 时立即补读，并在等待期间使用明确的检查中状态，避免先显示可交易再跳成授权。
+- 复用现有 allowance readiness/cache 能力，增加同 key in-flight 去重；allowance 不设置时间 TTL，使用 context + dirty 事件驱动失效。账户、链、token、spender 变化，approve/revoke 状态变化，钱包账户/链事件或最终 simulation 返回 allowance 失败时标记 dirty。
+- 报价返回 `requiredInput` 后，优先用同上下文、未 dirty 的 allowance 同步判断按钮状态；没有可用 readiness 时立即补读，并在等待期间使用明确的检查中状态，避免先显示可交易再跳成授权。
 - 金额变化不重复读取原始 allowance，只重新比较 `allowance >= requiredInput`；Exact Output 使用 fresh quote 给出的最大/必需输入量比较。
 - 授权交易确认后直接更新对应 allowance readiness；账户、链、代币、spender 变化和明确失败时标记旧上下文 dirty，不得复用。
 - EIP-5792 原子 Approve + Swap 模式保持一次性交易语义，不强制切换成单独授权按钮。
-- 点击交易只校验 readiness context 与 dirty 状态：已经完成、上下文一致且未 dirty 的 allowance/余额直接复用，不重新发送 allowance/balance `eth_call`。缺失或 dirty 时由统一 readiness 任务读取并共享同 key Promise，按钮事件不得建立第二套读取链路。
-- 钱包连接、账户与 chain 在点击时仍做同步本地校验；最终 calldata 的 static simulation 与 `estimateGas` 保留为链上执行门禁，可捕获缓存后发生的外部撤销授权或余额变化。
+- ERC-20 交易余额同样采用 context + dirty 事件驱动：账户、链、token 变化、相关交易 receipt 成功、钱包账户/链事件或 simulation 返回余额不足时标记 dirty。点击交易只校验 readiness context 与 dirty 状态；已完成、上下文一致且未 dirty 的 allowance/ERC-20 余额直接复用，不重新发送同类 `eth_call`。缺失或 dirty 时由统一 readiness 任务读取并共享同 key Promise，按钮事件不得建立第二套读取链路。
+- 原生币 Gas 余额单独维护 3000ms preflight snapshot，键至少包含 chain + account；点击时命中则复用，缺失/过期才读取一次最新余额，用于验证 `tx.value + gasCost`。不得把该读取描述成 ERC-20 余额重复检查。
+- 钱包连接、账户与 chain 在点击时仍做同步本地校验；最终 calldata 的 static simulation 与 `estimateGas` 保留为链上执行门禁，可捕获 readiness 缓存后发生的外部撤销授权或余额变化，并按错误类型把对应 readiness 标记 dirty。
 
 ### 预计落点
 
@@ -84,7 +85,7 @@
 - 用户输入金额并获得 fresh quote 时，按钮能在同一渲染阶段判定“授权”或“交易”，正常网络下不再出现明显的延迟跳变。
 - 连续修改金额不会为同一个 `chain/account/token/spender` 重复发送 allowance 请求。
 - 切换账户、链、输入代币或 spender 后不会使用旧 allowance。
-- 提交前保留 allowance/余额 readiness 上下文与 dirty 校验，但 fresh readiness 不重复链上读取；最终 static simulation、`estimateGas` 和 Gas 资金门禁仍不能跳过。
+- 提交前保留 allowance/ERC-20 余额 readiness 上下文与 dirty 校验，但未 dirty readiness 不重复链上读取；原生币 Gas 余额按 3000ms snapshot 复用，最终 static simulation、`estimateGas` 和 Gas 资金门禁仍不能跳过。
 
 ## 阶段三：RPC 快速测速纳入首屏 Loading
 
@@ -162,14 +163,18 @@
 - 首屏 Loading 放行后，等待历史 tokenIn/tokenOut 恢复完成并确认最终币对稳定，再对当前 quoteSide 后台执行一次 `quoteBest*`。该请求不得进入首屏 Loading 门禁、清空已恢复数字或阻塞页面交互；必须用 restore/selection version 避免先对临时默认币对请求、恢复后又重复请求。
 - 用户切换 tokenIn、tokenOut、交换方向、榜单购买或实际募集币校正后，对新的稳定币对后台执行一次 `quoteBest*`。缓存中已有 Route 时继续用旧 Route 做 `quoteRoute*` 与本地展示；没有 Route 时页面仍可交互，但 executable 状态必须等待真实结果。
 - 切换代币后若保留有效金额，`quoteBest*` 使用当前精确金额；没有有效金额时只为默认 Exact Input 方向使用 Seed 样本。用户改为 Exact Output 后再按其实际目标金额调用 `quoteBestExactOutput`，不得用 Exact Input Seed Route 代替。
-- 首屏恢复或切币触发的后台请求若正在进行，用户输入或点击提交只“提升/接管”同一个 Promise，不得再发第二次 `quoteBest*`。
+- 后台 discovery 只有完整参数（包括 discovery amount）一致时才能共享同一个 `quoteBest*` Promise；不得把 Seed 金额的链上返回值伪装成用户当前金额报价。
+- 首屏无金额 Seed `quoteBest*` 尚未返回时用户开始输入：
+  - 已有持久化 Route：立即用该 Route `quoteRoute*` 当前金额，Seed 继续后台完成；
+  - 没有任何 Route：等待 Seed 返回 Route，再立即 `quoteRoute*` 当前金额。输入或提交可以提升这条依赖链的调度优先级，但不能修改已经发送的 Seed calldata，也不并发再发第二个慢速 `quoteBest*`；Seed 数量不得生成当前金额 executable snapshot。
+- 有实际金额的后台 `quoteBest*` 返回时金额已变化：已有可用 Route 时不得用旧金额发现的 Route/baseline 替换当前 active path；没有任何 Route 时允许把结果作为 provisional Route，随后必须立即 `quoteRoute*` 当前金额并按质量档位决定是否再次后台发现。旧金额结果永远不得覆盖当前数量。
 - `quoteBest*` 对当前金额返回的结果同时更新真实数量、Route、QuoteRate、质量 baseline 和 executable snapshot；禁止紧接着重复调用 `quoteRoute*`。
 - Route 与 QuoteRate 不设置 soft/hard 时间过期，也不周期执行 `quoteBest*`；只在以下条件触发后台重发现：
   - 首屏最终币对恢复完成；
   - 用户切换代币、交换方向或 quoteSide；
   - chain、feeMode、slippage、fee config 或 QuoteEngine/config identity 形成新的 context；
   - `quoteRoute*` 的原始执行价格偏差跨入新的质量档位；
-  - `quoteRoute*` 失败、返回空 Route、Route hash 不一致或明确不可用。
+  - `quoteRoute*` 发生 deterministic route failure、返回空 Route、Route hash 不一致或明确不可用；transport failure 不触发路径删除或 `quoteBest*`。
 - 不再提供“用户点击刷新/重试触发 quoteBest”的独立分支，也不因缓存存放时间、页面可见性变化或固定周期触发 `quoteBest*`。
 - 后台 `quoteBest*` 返回相同 Route hash 时更新 baseline 和 Rate；返回新 Route 时按 context/path version 原子替换。返回时当前金额仍完全一致可直接应用真实数量，否则只更新缓存，不覆盖用户当前金额。
 
@@ -180,7 +185,7 @@
 - 成功结果更新预估支付/收到数量、`amountOutMin`/`maxAmountIn`、Preview、QuoteRate、质量档位和 3000ms executable snapshot；不得退化为只更新 UI 比例。
 - 连续输入遵循阶段四的 100ms trailing debounce，冷输入在 Route 已就绪时允许 0ms leading `quoteRoute*`；同 key 请求必须 in-flight 去重，旧 key 响应不得覆盖新金额。
 - 页面可见且存在有效金额时，每 1500ms 周期刷新只调用 `quoteRoute*`；不建立周期 `quoteBest*`。后台路径发现与前台 fixed-route 请求失败隔离，慢速路径发现不得阻塞数量刷新。
-- `quoteRoute*` 失败时保留最后一次数值作为 stale 展示并清除 executable 标记，立即提升同上下文 `quoteBest*`；不得自动改用 Rate 生成可执行边界。
+- `quoteRoute*` 失败必须先分类：RPC timeout、429、WSS 断开、网络错误和节点不可用属于 transport failure，保留 Route/Rate 与持久化 entry，交给 RPC fallback/冷却并等待下次 `quoteRoute*`；QuoteEngine 明确 Route 不可用、空 Route、routeHash 不一致、固定路径确定性 revert 或持久化结构/解码错误才属于 deterministic route failure，保留最后数值作 stale 展示、清除 executable 标记、删除该 context entry 并立即后台 `quoteBest*`。不得因运输层波动清除有效 Route，也不得把 Rate 生成可执行边界。
 
 ### 执行质量触发模型
 
@@ -195,16 +200,16 @@ deviationBps =
 ```
 
 - 同一 tokenIn/tokenOut 方向下使用交叉相乘，代币 decimals 会在比例中抵消，因此高价值、低价值和大供应量代币使用同一判断逻辑。
-- 第一版每 100 bps 为一个质量档位；只有进入与 baseline 不同的新档位才触发一次后台 `quoteBest*`，同档位连续输入不重复请求。
+- 第一版 `qualityBand = floor(deviationBps / 100)`。band=0 不触发；band>=1 且不等于 `lastRequestedBand` 时才触发一次后台 `quoteBest*`。执行质量恢复到 band=0 只更新当前状态，不发请求。
 - 同 context 的后台 discovery 使用共享 Promise，并设置 10 秒请求冷却防止跨档抖动造成请求风暴；该冷却不是 Route TTL。fixed-route 失败绕过冷却并立即重发现。
-- 新 `quoteBest*` 成功后以其原始结果重置 baseline 和质量档位。0.8% UI-only 偏移只在最终展示层应用，绝不参与偏差计算。
+- 新 `quoteBest*` 成功后以其原始结果重置 baseline、qualityBand 和 `lastRequestedBand=0`。失败时保留 `lastRequestedBand` 并进入请求退避，避免 1500ms 轮询在同一档位持续重试。0.8% UI-only 偏移只在最终展示层应用，绝不参与偏差计算。
 - 接受事件驱动方案的边界：如果其他池子突然出现更优 Route，而当前固定 Route 的执行价格未明显变化，本方案不会立即发现；首屏恢复、切币/换向、quoteSide 变化和执行质量跨档是已确认的重发现入口。
 
 ### 统一持久化缓存模型
 
-- 使用浏览器原生 IndexedDB，不引入依赖。IndexedDB structured clone 可直接保存 BigInt、数组和嵌套 Route；项目启动已经具备 BigInt 能力门禁。IndexedDB 不可用、事务失败或数据损坏时回退纯内存缓存，不能影响询价正确性。
+- 使用浏览器原生 IndexedDB，不引入依赖。不能仅凭 JavaScript BigInt 能力门禁假设 IndexedDB 一定支持：首次启用时必须用临时 record 完成 BigInt structured-clone 写入、读取等值校验和删除探测，再允许持久化真实 Route。探测失败、IndexedDB 不可用、事务失败或数据损坏时回退纯内存缓存，不能影响询价正确性。
 - 整个 RouteFi Swap cache 在 IndexedDB 中只保存一个 record，禁止每条 Route 创建独立 storage key。建议数据库 `w.swapCache.v1`、object store `routefi`、record key `routes`。
-- 单一 record 结构至少包含 `schemaVersion`、`entries: Record<RouteContextKey, RouteCacheEntry>`、`lruOrder` 和 `savedAt`；运行时 hydrate 为同样的有界内存 LRU。第一版全局最多 64 条、单链最多 32 条，新增 entry 前先淘汰该链及全局最久未访问项，避免单条链或长期切币无限增长。
+- 单一 record 结构至少包含 `schemaVersion`、单调递增 `revision`、`entries: Record<RouteContextKey, RouteCacheEntry>`、`lruOrder` 和 `savedAt`；运行时 hydrate 为同样的有界内存 LRU。第一版全局最多 64 条、单链最多 32 条，新增 entry 前先淘汰该链及全局最久未访问项，避免单条链或长期切币无限增长。
 - 路径上下文键至少包含：
   - `chainId`；
   - 标准化后的 `tokenIn/tokenOut` 方向；
@@ -220,17 +225,19 @@ deviationBps =
 - IndexedDB hydration 与页面加载并行且不得进入首屏 Loading 门禁。hydrate 晚于网络结果时，持久化旧 entry 不得覆盖本次运行时已写入的新 path version；必须按 runtime context version/updatedAt 合并。
 - 避免每 1500ms `quoteRoute*` 都重写整个 IndexedDB record：Route/hash 变化、`quoteBest*` 成功和 LRU 结构变化立即落盘；仅 QuoteRate/baseline 数值变化先更新内存并标 dirty，最多每 30 秒 checkpoint 一次，并在页面转 hidden 时尽力提交。30 秒是写入节流，不是缓存 TTL。
 - 每次 hydrate 必须逐 entry 校验 schema、chain、地址、quoteSide、feeMode、config identity、Route 非空、routeHash、BigInt 正值与 Rate/baseline 币对一致性；无法验证、结构损坏、未知 schema 或旧 QuoteEngine/config identity 的数据直接删除，不带病进入内存。
-- `quoteRoute*` 返回固定路径 revert、空 Route、routeHash 不一致或明确不可用时，立即从内存与 IndexedDB 单一 record 删除该 context entry，再后台 `quoteBest*`；最后展示数字可以由页面状态暂存，但无效 Route/Rate 不得继续持久化。
+- 只有 deterministic route failure 才立即从内存与 IndexedDB 单一 record 删除该 context entry，再后台 `quoteBest*`；transport failure 保留 entry。最后展示数字可以由页面状态暂存，但已确定无效的 Route/Rate 不得继续持久化。
 - schema 整体不兼容或单一 record 无法解析时直接清空并重建 `routes` record，不做尚未上线项目不需要的旧缓存迁移。清理、LRU 淘汰与正常写入必须在同一 IndexedDB readwrite transaction 内原子提交；事务失败只保留内存结果并允许后续 checkpoint 重试。
 - 清理优先级固定为：结构/配置无效 entry、30 天未访问 entry、单链超限 LRU、全局超限 LRU。每次清理后同步压缩 `lruOrder`，不得保留不存在 entry 的悬空 key。
+- 所有持久化 mutation 必须经过单一 writer queue，禁止 `quoteBest*`、quoteRate checkpoint、LRU 淘汰、hydrate 清理和失效删除各自用旧内存快照并发覆盖整个 record。writer 每次从最新 runtime record 应用 mutation、`revision + 1` 后在单个 readwrite transaction 中写入，再处理下一项；失败时不得回滚已经更新的运行时内存，由后续 checkpoint 重试。
 
 ### 请求协调与竞争处理
 
 - 分别建立 `best-route discovery` 与 `fixed-route quote` 两类 in-flight coordinator，禁止只用币对 key 混在同一个 Promise Map。
 - `quoteBest*` key 必须包含完整 discovery context 与 discovery amount；`quoteRoute*` key 还必须包含 Route hash 和当前精确金额。
-- 同 key 的页面刷新、点击提交和立即提升复用同一 Promise；请求完成或失败后清理。
+- 只有完整 key 相同的页面刷新、点击提交和立即提升才能复用同一 Promise；Seed discovery 与用户实际金额 discovery 不得因币对相同就伪装成同 key。无 Route 时可以等待 Seed discovery 提供 Route，再建立当前金额 `quoteRoute*` 的依赖链。
 - 后台 `quoteBest*` 与前台 `quoteRoute*` 可以并行，但写回必须比较上下文版本：新 Route 不能被旧 Route 的迟到结果覆盖，旧金额结果不能覆盖新金额。
 - 输入 effect 的取消只阻止过期 UI 写回，不得中止已经被提交边界接管的共享请求。
+- 后台 `quoteBest*` 的迟到结果必须携带 request amount version：已有 active Route 时，旧 amount version 只能进入观测，不能替换当前 path/baseline；无 Route 时最多作为 provisional Route，并立即由当前金额 `quoteRoute*` 验证。
 
 ### 建议时序
 
@@ -277,7 +284,7 @@ deviationBps =
 
 ### 验收标准
 
-- 首屏最终币对恢复、用户切币/换向都只后台执行一次同 key `quoteBest*`，不进入 Loading 门禁；用户输入或提交能够接管同一 Promise。
+- 首屏最终币对恢复、用户切币/换向都只后台执行一次同 key `quoteBest*`，不进入 Loading 门禁；完整参数相同的用户输入或提交能够接管同一 Promise，Seed 金额不同则等待其 Route 后进入当前金额 `quoteRoute*` 依赖链。
 - 新币对或新报价方向首次只需一次 `quoteBest*`；同一结果直接显示当前金额并写入统一 cache record，不紧接一次重复 `quoteRoute*`。
 - Route 就绪后连续修改金额和 1500ms 活跃刷新只调用对应的 `quoteRoute*`，不会为每个金额重新执行 `quoteBest*`。
 - Exact Output 确实调用 `quoteRouteExactOutput`，不得复用 Exact Input 的 Route 或误调 `quoteRouteExactInput`。
@@ -328,6 +335,8 @@ RouteFi 点击提交流程仍可能进入 `refreshExecutablePreview()` 重新询
 
 任一条件不满足时只发起一次新的真实 RouteFi quote。现有提交上下文校验继续保留，异步期间用户修改金额、代币或钱包时，旧结果不得继续构造或发送交易。
 
+点击通过上述门禁后必须原子“认领”并冻结本次 executable snapshot，包括 Route、routeHash、金额、滑点边界、account、chain 和 submit context version。随后返回的后台 `quoteBest*` 只更新页面与下一次提交使用的 cache，不得仅因发现了新 Route/path version 就打断已经认领的固定 Route 提交。认领后只有用户修改金额/币对/quoteSide、钱包/chain 改变、当前 Route 最终 simulation 失败或用户取消才中断。
+
 ### 同 key in-flight 请求协调器
 
 - 复用阶段五的两类协调器；提交优先接管当前 key 的 `quoteRoute*` Promise，只有没有可用 Route 时才接管或新建 `quoteBest*` Promise。
@@ -343,14 +352,14 @@ RouteFi 点击提交流程仍可能进入 `refreshExecutablePreview()` 重新询
 - 当前 key 已经 in-flight 时直接等待对应的共享 Promise。
 - 当前 key 有满足复用门禁的 executable snapshot 时直接进入 final quote 构造，不重新询价。
 - 只有 estimate 或没有真实报价时，点击触发唯一一次 RouteFi 真实报价，成功后自动继续构造交易，不要求用户再次点击。
-- 首屏恢复/切币触发的后台 `quoteBest*` 已在进行时，按钮接管并等待同一 Promise；不得因后台优先级再创建一次提交专用 `quoteBest*`。
+- 首屏恢复/切币触发的后台 `quoteBest*` 已在进行时，完整参数相同则按钮接管并等待同一 Promise；Seed 金额不同且没有 Route 时，按钮等待其 Route 后立即 `quoteRoute*` 当前金额。不得因后台优先级把 Seed 结果伪装成当前报价，也不得再创建第二次慢速 `quoteBest*`。
 
 ### 提前准备提交上下文
 
 - fresh 正式报价返回后，结合阶段二已经准备的 raw allowance，提前判定 approve/swap readiness，并准备与当前 snapshot 绑定的 final-quote 输入上下文。
 - 可以提前完成不会产生钱包交互、且不会在每个 1500ms polling 周期重复放大的轻量检查；不得在每次周期 quote 后无条件执行完整 static simulation 和 `estimateGas`。
-- 点击时的钱包连接、账户、chain、route、金额和 snapshot context 检查均为本地同步校验，不产生链上读取。allowance/余额 readiness 上下文一致且未 dirty 时直接复用，不在按钮事件里无条件重复 `eth_call`；缺失/dirty 时等待统一 readiness 的共享请求。
-- Gas price、static simulation、`estimateGas` 和原生币 Gas 资金检查继续保持最终链上门禁；这些是对最终 calldata 的执行验证，不等同于重复 allowance/余额读取。
+- 点击时的钱包连接、账户、chain、route、金额和 snapshot context 检查均为本地同步校验，不产生链上读取。allowance/ERC-20 余额 readiness 上下文一致且未 dirty 时直接复用，不在按钮事件里无条件重复 `eth_call`；缺失/dirty 时等待统一 readiness 的共享请求。
+- Gas price、static simulation、`estimateGas` 和原生币 Gas 资金检查继续保持最终链上门禁。原生币 Gas balance snapshot 不超过 3000ms 时复用，缺失/过期才读取一次最新余额；这些是对最终 calldata 与 `tx.value + gasCost` 的执行验证，不等同于重复 ERC-20 余额读取。
 - 不需要授权时，fresh snapshot 可直接进入 swap 准备；需要授权时复用提前 allowance 判断进入授权流程。
 - 非原子授权确认后先更新 allowance readiness，不额外重读 allowance；授权前 snapshot 若仍在 3000ms 内且 context/path version 一致可复用，已过期则优先执行一次 `quoteRoute*`，Route degraded 或 fixed-route 失败才执行 `quoteBest*`。
 - EIP-5792 原子 Approve + Swap 仍使用同一份 fresh snapshot 构造批量交易，并保留 capability、余额和最终模拟门禁。
@@ -367,8 +376,9 @@ RouteFi 点击提交流程仍可能进入 `refreshExecutablePreview()` 重新询
           → 否：当前 Route 可用？
               → 是：取消 debounce，立即 quoteRoute*
               → 否：立即 quoteBest* 发现 Route 并取得当前金额报价
-  → 复用未 dirty 的 allowance/余额 readiness；缺失时等待统一共享请求
-  → 构建 final quote，执行 static simulation、estimateGas、Gas 资金门禁
+  → 原子认领并冻结本次 Route executable snapshot
+  → 复用未 dirty 的 allowance/ERC-20 余额 readiness；缺失时等待统一共享请求
+  → 构建 final quote，执行 static simulation、estimateGas，并复用/刷新 3000ms 原生币 Gas balance
   → 授权、原子批量或 Swap 钱包请求
 ```
 
@@ -390,7 +400,8 @@ RouteFi 点击提交流程仍可能进入 `refreshExecutablePreview()` 重新询
 - 只有 estimate 时点击可以在取得真实 quote 后自动继续，无需第二次点击；真实 quote 失败时绝不构造或发送交易。
 - 切账户、切链、切币、换方向、修改金额/滑点/feeMode/config 后，旧 snapshot 和旧 Promise 都不能放行提交。
 - snapshot 超过 3000ms 时必须重新真实报价：优先 `quoteRoute*`，只有 Route 缺失、degraded 或固定 Route 失败时才 `quoteBest*`；授权确认后遵循同一规则。
-- allowance/余额 readiness 有效时点击不重复链上读取；缺失/dirty 时复用统一任务。复用报价和 readiness 仍不会跳过钱包/chain 本地校验、static simulation、estimateGas 与 Gas 资金门禁。
+- snapshot 被提交认领后，后台新 `quoteBest*` 不得因 path version 更新中断本次固定 Route；用户上下文变化或最终 simulation 失败仍必须中断。
+- allowance/ERC-20 余额 readiness 有效时点击不重复链上读取；缺失/dirty 时复用统一任务。原生币 Gas balance 复用 3000ms preflight snapshot，过期才读取；复用报价和 readiness 仍不会跳过钱包/chain 本地校验、static simulation、estimateGas 与 Gas 资金门禁。
 - quote/submit 日志能够区分 `snapshot-reused`、`inflight-reused`、`promoted` 和 `fresh-requested`，生产构建不输出调试日志。
 
 ## 测试与质量门禁
@@ -398,15 +409,15 @@ RouteFi 点击提交流程仍可能进入 `refreshExecutablePreview()` 重新询
 ### 单元测试重点
 
 - 偏好：当前 v2 偏好读写正常，旧迁移入口完全移除。
-- allowance/余额 readiness：提前读取、in-flight 去重、上下文与 dirty 隔离、原生币跳过、金额变化只比较不重读、点击复用 fresh 状态、缺失时共享请求、最终 simulation 捕获外部变化。
+- allowance/余额 readiness：allowance 与 ERC-20 余额事件驱动 dirty、无时间 TTL、in-flight 去重、上下文隔离、金额变化只比较不重读、点击复用未 dirty 状态、缺失时共享请求、原生币 Gas balance 3000ms snapshot、最终 simulation 捕获外部变化。
 - AppShell：模块与 quick probe 并行、成功后放行、超时放行、失败 fallback、切链重新选择、卸载后不写回。
 - RPC selector：1 样本 quick 模式与 4 样本完整模式互不破坏，HTTP/WSS 超时资源清理正确。
 - quote policy：冷输入 0ms、热输入 100ms、400ms burst 判定及旧 timer 取消。
-- Route cache：单一 IndexedDB record、BigInt/Route structured clone、schema/entry 校验、全局 64/单链 32 LRU、30 天未访问存储回收、无 freshness TTL、fixed-route 失效立即删除、悬空 LRU key 压缩、Exact Input/Output 和方向隔离、内存降级、hydrate/网络竞态、checkpoint 写节流、V4/Infinity Route 不透明透传。
-- Route quality：BigInt 交叉相乘、100 bps 档位、10 秒 discovery 冷却、同档位防重、0.8% 展示偏移不参与、fixed-route 失败绕过冷却。
-- RouteFi 调用选择：首屏最终币对恢复和切币/换向后台 `quoteBest*`、后台 Promise 可被输入/提交接管、首次 `quoteBest*` 不重复跟随 `quoteRoute*`、Route 就绪后使用对应 `quoteRouteExactInput/quoteRouteExactOutput`、fixed-route 失败单次回退、新旧 path version 竞态隔离。
+- Route cache：单一 IndexedDB record、BigInt structured-clone 能力探测、revision + 单 writer queue、schema/entry 校验、全局 64/单链 32 LRU、30 天未访问存储回收、无 freshness TTL、deterministic failure 删除而 transport failure 保留、悬空 LRU key 压缩、Exact Input/Output 和方向隔离、内存降级、hydrate/网络竞态、checkpoint 写节流、V4/Infinity Route 不透明透传。
+- Route quality：BigInt 交叉相乘、band=0 不触发、band>=1 且不同于 lastRequestedBand 才触发、成功重置/失败退避、10 秒 discovery 冷却、0.8% 展示偏移不参与、deterministic failure 绕过冷却。
+- RouteFi 调用选择：首屏最终币对恢复和切币/换向后台 `quoteBest*`、Seed 与实际金额不能错误共享、无 Route 时 Seed→当前金额 quoteRoute 依赖链、迟到 amount version 不替换 active path、首次 `quoteBest*` 不重复跟随 `quoteRoute*`、Route 就绪后使用对应 `quoteRouteExactInput/quoteRouteExactOutput`、deterministic failure 单次回退、新旧 path version 竞态隔离。
 - quote coordinator：discovery/fixed-route 两类同 key Promise 复用、不同 Route hash/账户/配置隔离、调用者取消不误伤提交接管、完成后清理。
-- submit fast path：3000ms `quoteBest*`/`quoteRoute*` snapshot 复用、过期优先 fixed-route 重询价、debounce/后台 discovery 点击提升、readiness 不重复读取、estimate 点击后自动继续、授权后按 freshness 决策和所有最终门禁保留。
+- submit fast path：3000ms `quoteBest*`/`quoteRoute*` snapshot 复用、提交认领后冻结 Route、后台新路径不打断、过期优先 fixed-route 重询价、debounce/后台 discovery 点击提升、readiness 不重复读取、原生币 Gas balance 3000ms、estimate 点击后自动继续、授权后按 freshness 决策和所有最终门禁保留。
 - 性能基线：对相同 RPC、币对、方向、金额与 Route 记录 `quoteBest*`/`quoteRoute*` duration，验证日志分类和统计脚本不进入生产输出。
 
 ### 执行命令
@@ -429,9 +440,9 @@ pnpm check:first-screen-runtime
 2. 实现 RPC startup quick selection 和首屏门禁，先稳定首轮 RPC 来源。
 3. 拆分并提前 allowance readiness，确保其使用已选 RPC。
 4. 将 debounce 改为 100ms，并更新当前规则文档。
-5. 先增加 `quoteBest*`/`quoteRoute*` 调用耗时分类和基线测试，再实现单一 IndexedDB record、内存 LRU、两类 coordinator 与 path version 竞态隔离。
+5. 先增加 `quoteBest*`/`quoteRoute*` 调用耗时分类和基线测试，再实现 IndexedDB BigInt 探测、单一 record、revision/writer queue、内存 LRU、两类 coordinator 与 amount/path version 竞态隔离。
 6. 接入首屏最终币对恢复、切币/换向后台 `quoteBest*`，实现执行价格质量档位、持久化 checkpoint 和 fixed-route 失败回退。
-7. 将连续输入和 1500ms 活跃刷新切换为 fixed-route `quoteRoute*`，建立 3000ms executable snapshot，再改造提交快速路径、readiness 复用、点击接管和授权后刷新逻辑。
+7. 将连续输入和 1500ms 活跃刷新切换为 fixed-route `quoteRoute*`，建立 3000ms executable snapshot 与提交认领冻结，再改造 allowance/ERC-20 readiness、原生币 Gas balance 3000ms 复用、点击接管和授权后刷新逻辑。
 8. 运行完整门禁并用 Chrome 验证“持久化恢复与后台路径刷新”“切币后台刷新”“Route 就绪连续输入”“输入后立即点击”“后台询价中点击”“fresh 报价后点击”“授权后点击”七种真实时序，并汇总同条件 `quoteBest*`/`quoteRoute*` p50/p95。
 9. 仅提交本计划范围内的代码、测试和文档，不混入工作区其他改动。
 
