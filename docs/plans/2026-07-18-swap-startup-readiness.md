@@ -6,12 +6,13 @@
 
 ## 目标
 
-本计划只覆盖以下四项已确认工作：
+本计划只覆盖以下五项已确认工作：
 
 1. 删除尚未上线项目不需要的旧用户偏好迁移。
 2. 提前读取 ERC-20 allowance，避免正式报价已经显示后交易按钮才切换为授权状态。
 3. 将 RPC 快速测速纳入 EVM 首屏 Loading 边界，确保首轮链上业务读取优先使用已筛选节点。
 4. 将 EVM 正式询价的热输入 trailing debounce 从 200ms 缩短为 100ms。
+5. 增加正式报价快照、同 key in-flight 复用和点击提升询价，避免提交时无条件重复 RouteFi quote。
 
 V2/V3/V4 本地预估模型、池子发现和 RouteFi 路线复用仍在讨论，不纳入本计划，避免未定方案混入本轮执行。
 
@@ -20,6 +21,7 @@ V2/V3/V4 本地预估模型、池子发现和 RouteFi 路线复用仍在讨论�
 - 不改变普通 Swap 由 RouteFi 发现最优路线、按 fresh 固定 Route 提交的职责边界。
 - display-only estimate、缓存 Rate 和任何提前读取结果不得生成 executable key、最终 calldata 或直接用于广播。
 - 正式提交前继续执行 fresh quote、allowance、余额、模拟和 Gas 检查；提前授权读取只优化按钮就绪时间，不替代提交门禁。
+- “提交前必须具备 fresh 真实报价”不等于“每次点击必须重新询价”：只有上下文和 freshness 门禁全部通过的 RouteFi 正式报价才能短时复用，estimate/Seed/Rate 一律不能复用。
 - RPC 首屏只等待有严格总时限的快速测速；现有 4 样本完整测速继续保留，但转入页面显示后的后台阶段。
 - 不引入新依赖，不把 EVM runtime 静态打入 App 首屏入口。
 
@@ -135,6 +137,106 @@ V2/V3/V4 本地预估模型、池子发现和 RouteFi 路线复用仍在讨论�
 - 旧请求响应不能覆盖更新后的金额和 quote key。
 - 1500ms 周期刷新和 Handler 当前价调度行为不变。
 
+## 阶段五：正式报价共享与快速提交
+
+### 当前问题
+
+RouteFi 点击提交流程目前会进入 `refreshExecutablePreview()` 重新询价，即使页面已经持有与当前金额匹配的正式 RouteFi 报价。普通正式询价也没有统一的同 key in-flight Promise 协调器，因此用户在页面询价尚未返回时立即点击交易，可能产生两次相同 QuoteEngine 请求，并等待多余的一轮链上响应。
+
+当前 `isPreviewFresh` 只校验 preview/executable key 和 Loading 状态，没有记录正式报价的返回时间、请求账户和提交复用期限；2.5 秒 preview cache 也只保存展示数据，不能作为可执行报价复用。
+
+### 正式报价快照
+
+- 正式 RouteFi quote 成功后生成独立的 executable quote snapshot，至少记录：
+  - `requestKey`；
+  - `chainId`；
+  - `account`；
+  - `sourceId`；
+  - 完整 `quoteResult`；
+  - `routeHash`；
+  - `receivedAt`；
+  - `feeConfigVersion`。
+- snapshot 只接受真实 RouteFi `quoteBestExactInput/quoteBestExactOutput` 结果，不接受 Seed Rate、本地 estimate、preview 展示缓存、运输失败后保留值或 Handler spot price。
+- snapshot 只保存在当前页面/运行时内存，不进入 localStorage；切链、切账户、切代币、切方向、修改金额/滑点/feeMode/config 后立即失效。
+- 第一版提交复用窗口采用 1500ms，与当前主动 quote 刷新周期一致；时间从真实响应成功写入 snapshot 时计算，不从请求开始时间计算。
+
+### 提交复用门禁
+
+点击交易时，只有同时满足以下条件才允许跳过新的 RouteFi quote：
+
+- 当前 source 为 RouteFi；
+- chain、account、tokenIn、tokenOut 完全一致；
+- Exact Input/Output 方向与编辑侧一致；
+- 输入或目标输出金额一致；
+- slippage、feeMode、feeConfigVersion 一致；
+- snapshot requestKey 与当前 quote key 一致；
+- RouteFi raw result 为 `ok`，route 非空，routeHash 与 snapshot 一致；
+- snapshot 年龄不超过 1500ms；
+- 当前不是 estimate-only、previewLoading 或上下文切换状态。
+
+任一条件不满足时只发起一次新的真实 RouteFi quote。现有提交上下文校验继续保留，异步期间用户修改金额、代币或钱包时，旧结果不得继续构造或发送交易。
+
+### 同 key in-flight 请求协调器
+
+- 为普通正式报价与提交报价建立共享协调器，键至少包含 `chainId + normalized account + requestKey + source/config identity`。
+- 同 key 已有请求时，页面刷新、点击提交和立即提升逻辑复用同一个 Promise，不再调用第二次 QuoteEngine。
+- 请求成功或失败后从 in-flight Map 清理；不同 key、不同账户或不同 RouteFi 配置绝不复用。
+- UI 输入 effect 的取消只负责阻止过期结果写回当前页面，不能无条件中止已被提交边界接管的同 key 请求；协调器需要区分“调用者取消写回”和“底层请求可中止”，避免提交等待的共享请求被旧 effect abort。
+- 旧 key 请求允许自然结束，但只能进入其自身缓存/观测，不得覆盖新上下文。
+
+### 点击提升询价
+
+- 用户在 100ms debounce 尚未结束时点击交易，立即取消剩余等待并提升当前 key 正式 quote；不再额外等待 debounce。
+- 当前 key 已经 in-flight 时直接等待共享 Promise。
+- 当前 key 有满足复用门禁的 executable snapshot 时直接进入 final quote 构造，不重新询价。
+- 只有 estimate 或没有真实报价时，点击触发唯一一次 RouteFi quote，成功后自动继续构造交易，不要求用户再次点击。
+- 提升只影响 RouteFi quote，不额外触发或重启 Handler 当前价任务。
+
+### 提前准备提交上下文
+
+- fresh 正式报价返回后，结合阶段二已经准备的 raw allowance，提前判定 approve/swap readiness，并准备与当前 snapshot 绑定的 final-quote 输入上下文。
+- 可以提前完成不会产生钱包交互、且不会在每个 1500ms polling 周期重复放大的轻量检查；不得在每次周期 quote 后无条件执行完整 static simulation 和 `estimateGas`。
+- 余额、allowance、route 和金额的最终检查仍在点击提交边界执行；Gas price、static simulation、`estimateGas` 和原生币 Gas 资金检查继续保持最终门禁。
+- 不需要授权时，fresh snapshot 可直接进入 swap 准备；需要授权时复用提前 allowance 判断进入授权流程。
+- 非原子授权确认可能持续数秒，确认后必须重新取得 fresh RouteFi quote，再重建 final quote；不得复用授权前 snapshot。
+- EIP-5792 原子 Approve + Swap 仍使用同一份 fresh snapshot 构造批量交易，并保留 capability、余额和最终模拟门禁。
+
+### 推荐提交决策顺序
+
+```text
+点击交易
+  → 校验钱包、链、金额和阻断状态
+  → fresh executable snapshot 可用？
+      → 是：复用正式报价
+      → 否：同 key quote 正在进行？
+          → 是：等待共享 Promise
+          → 否：取消剩余 debounce，立即发起唯一一次真实 quote
+  → 构建/复查 final quote 与 allowance
+  → 余额、static simulation、estimateGas、Gas 资金门禁
+  → 授权、原子批量或 Swap 钱包请求
+```
+
+### 预计落点
+
+- `src/ecosystems/evm/domains/quotes/quote-polling.ts` 或新增独立 quote request coordinator。
+- `src/ecosystems/evm/domains/quotes/quote-source.ts`：补充不污染通用 source 的正式报价 provenance 类型时使用。
+- `src/ecosystems/evm/features/swap/page/SwapPage.tsx`：维护 executable snapshot、freshness 与点击提升入口。
+- `src/ecosystems/evm/features/swap/page/swap-refresh-runtime.ts`：正式 quote 成功后写入 snapshot，统一过期结果隔离。
+- `src/ecosystems/evm/features/swap/page/swap-submit-runtime.ts`：按 snapshot/in-flight/new quote 三段决策，不再无条件 refresh。
+- `src/ecosystems/evm/features/swap/page/use-swap-submit.ts`：保持提交防重入并接入当前 quote coordinator。
+- 新增 focused unit tests，必要时补充 Playwright 快速输入立即提交场景。
+
+### 验收标准
+
+- 页面已经存在不超过 1500ms、且上下文完全匹配的真实 RouteFi quote 时，点击提交不产生第二次 QuoteEngine 请求。
+- 页面同 key quote 尚未返回时点击提交，只发生一次底层 QuoteEngine 调用，提交等待并复用该结果。
+- 100ms debounce 未到时点击提交会立即发起 quote，不等待剩余 timer。
+- 只有 estimate 时点击可以在取得真实 quote 后自动继续，无需第二次点击；真实 quote 失败时绝不构造或发送交易。
+- 切账户、切链、切币、换方向、修改金额/滑点/feeMode/config 后，旧 snapshot 和旧 Promise 都不能放行提交。
+- snapshot 超过 1500ms 时必须重新 quote；授权确认后必须重新 quote。
+- 复用正式报价不会跳过 allowance、余额、static simulation、estimateGas、Gas 资金和钱包链检查。
+- quote/submit 日志能够区分 `snapshot-reused`、`inflight-reused`、`promoted` 和 `fresh-requested`，生产构建不输出调试日志。
+
 ## 测试与质量门禁
 
 ### 单元测试重点
@@ -144,6 +246,8 @@ V2/V3/V4 本地预估模型、池子发现和 RouteFi 路线复用仍在讨论�
 - AppShell：模块与 quick probe 并行、成功后放行、超时放行、失败 fallback、切链重新选择、卸载后不写回。
 - RPC selector：1 样本 quick 模式与 4 样本完整模式互不破坏，HTTP/WSS 超时资源清理正确。
 - quote policy：冷输入 0ms、热输入 100ms、400ms burst 判定及旧 timer 取消。
+- quote coordinator：同 key Promise 复用、不同账户/配置隔离、调用者取消不误伤提交接管、完成后清理。
+- submit fast path：fresh snapshot 复用、过期重询价、debounce 点击提升、estimate 点击后自动继续、授权后强制刷新和所有最终门禁保留。
 
 ### 执行命令
 
@@ -165,7 +269,8 @@ pnpm check:first-screen-runtime
 2. 实现 RPC startup quick selection 和首屏门禁，先稳定首轮 RPC 来源。
 3. 拆分并提前 allowance readiness，确保其使用已选 RPC。
 4. 将 debounce 改为 100ms，并更新当前规则文档。
-5. 运行完整门禁并用 Chrome 做真实时序验收。
-6. 仅提交本计划范围内的代码、测试和文档，不混入工作区其他改动。
+5. 建立正式报价 coordinator/executable snapshot，再改造提交快速路径和点击提升逻辑。
+6. 运行完整门禁并用 Chrome 验证“输入后立即点击”“询价中点击”“fresh 报价后点击”“授权后点击”四种真实时序。
+7. 仅提交本计划范围内的代码、测试和文档，不混入工作区其他改动。
 
 完成后删除本计划文件，并把最终结果同步到 `project-status.md`、`completed-work.md`、`frontend-reuse-guide.md`、`rpc-node-management.md` 和 `routefi-onchain-integration.md`。

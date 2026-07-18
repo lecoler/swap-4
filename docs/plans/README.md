@@ -6,7 +6,7 @@
 
 ## 当前计划
 
-- [`2026-07-18-swap-startup-readiness.md`](2026-07-18-swap-startup-readiness.md)：删除旧偏好迁移、首屏 RPC 快速测速、提前 allowance readiness，以及将 EVM 正式询价 debounce 缩短为 100ms；已确认，等待执行。
+- [`2026-07-18-swap-startup-readiness.md`](2026-07-18-swap-startup-readiness.md)：删除旧偏好迁移、首屏 RPC 快速测速、提前 allowance readiness、将 EVM 正式询价 debounce 缩短为 100ms，并增加正式报价快照、同 key in-flight 复用和点击提升询价；已确认，等待执行。
 
 ## 使用规则
 
