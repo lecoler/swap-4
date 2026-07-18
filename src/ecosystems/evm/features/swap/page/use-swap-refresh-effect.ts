@@ -24,12 +24,6 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     if (!input.readinessPrecheckKey) input.readinessPrecheckKeyRef.current = '';
     if (!input.balanceDirtyKey) {
       input.balanceDirtyKeyRef.current = '';
-      input.setPayBalance(undefined);
-      input.setReceiveBalance(undefined);
-    } else if (input.balanceDirtyKeyRef.current !== input.balanceDirtyKey) {
-      // 余额是 swap-refresh 的 dirty 子任务；选币/钱包变化或显式刷新 key 变化时只读一次。
-      input.setPayBalance(undefined);
-      input.setReceiveBalance(undefined);
     }
 
     if (!hasSwapRefreshWork()) return undefined;

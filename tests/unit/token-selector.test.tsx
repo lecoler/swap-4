@@ -129,6 +129,24 @@ describe('TokenSelector', () => {
     await waitFor(() => expect(screen.getByText('4.2')).toBeTruthy());
   });
 
+  it('returns the cached raw balance with the selected token', async () => {
+    const owner = '0x1111111111111111111111111111111111111111';
+    const onSelect = vi.fn();
+    await loadTokenBalances(owner, [custom], {
+      reader: vi.fn(async () => ({
+        raw: 4200000000000000000n,
+        formatted: '4.200000',
+      })),
+    });
+    const { container } = renderSelector({ walletAccount: owner, onSelect });
+    const customRow = Array.from(container.querySelectorAll<HTMLButtonElement>('.token-list .token-row'))
+      .find((row) => row.querySelector('strong')?.textContent === 'W');
+
+    fireEvent.click(customRow as HTMLButtonElement);
+
+    expect(onSelect).toHaveBeenCalledWith(custom, '4.200000');
+  });
+
   it('shows an import candidate from address search', async () => {
     vi.useFakeTimers();
     const onImportToken = vi.fn();

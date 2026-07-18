@@ -72,9 +72,9 @@ export interface SelectionOrchestratorRuntimeInput {
   setError: Dispatch<StateUpdater<string>>;
   setInternalModeInitState: Dispatch<StateUpdater<InternalModeInitState | undefined>>;
   setInternalModeKind: Dispatch<StateUpdater<InternalPoolKind | undefined>>;
-  setPayBalance: Dispatch<StateUpdater<string | undefined>>;
+  setPayBalance: (balance: string | undefined) => void;
   setQuoteRate: Dispatch<StateUpdater<QuoteRate | undefined>>;
-  setReceiveBalance: Dispatch<StateUpdater<string | undefined>>;
+  setReceiveBalance: (balance: string | undefined) => void;
   setSelectionPoolKindReadyKey: Dispatch<StateUpdater<string>>;
   setSelectionPoolKinds: Dispatch<StateUpdater<Record<string, HandlerPoolKind>>>;
   setSelectionTaxRoutesByToken: Dispatch<StateUpdater<Record<string, HandlerPreparedTaxRoutes>>>;

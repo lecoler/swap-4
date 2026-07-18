@@ -24,7 +24,7 @@ export interface TokenSelectorProps {
   tokens: Token[];
   open: boolean;
   onClose: () => void;
-  onSelect: (token: Token) => void;
+  onSelect: (token: Token, balance?: string) => void;
   onImportToken: (token: Token) => void;
   onManage: () => void;
   resolveImportToken?: (chainId: number, address: `0x${string}`, options?: ResolveTokenMetadataOptions) => Promise<Token>;
@@ -126,7 +126,7 @@ export function TokenSelector(props: TokenSelectorProps) {
       addressLine: <TokenAddressLine address={token.address} nativeLabel={nativeLabel} />,
       balance: props.walletAccount ? balanceText : undefined,
       balanceLoading: props.walletAccount ? showBalanceLoading : false,
-      onSelect: () => props.onSelect(token),
+      onSelect: () => props.onSelect(token, balance?.formatted),
     };
   };
 

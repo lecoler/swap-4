@@ -37,7 +37,7 @@ import { clearTxNotifications, getTxNotifications } from '../../src/ecosystems/e
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
 import type { ActiveStaticTokenRankingItem } from '../../src/shared/static-data';
-import { clearTokenBalanceCache } from '../../src/ecosystems/evm/domains/wallet/token-balances';
+import { clearTokenBalanceCache, loadTokenBalances } from '../../src/ecosystems/evm/domains/wallet/token-balances';
 
 const tokenRankingRuntimeMock = vi.hoisted(() => ({
   load: vi.fn(async () => [] as ActiveStaticTokenRankingItem[]),
@@ -1336,6 +1336,27 @@ describe('SwapPage quote timing', () => {
 
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('');
     expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy();
+  });
+
+  it('keeps known pair balances visible while selecting another token', async () => {
+    await loadTokenBalances(wallet.account, [usdc], {
+      reader: vi.fn(async () => ({ raw: 7250000000000000000n, formatted: '7.25' })),
+    });
+    vi.stubGlobal('fetch', createFetchMock([bnb, usdt, usdc]));
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    await advanceSelectionOrchestratorFallback();
+
+    expect(Array.from(document.querySelectorAll('.amount-balance-value')).map((node) => node.textContent))
+      .toEqual(['10', '10']);
+    fireEvent.click(screen.getByRole('button', { name: 'USDT' }));
+    const dialog = await screen.findByRole('dialog', { name: '选择接收代币' });
+    const usdcRow = Array.from(dialog.querySelectorAll<HTMLButtonElement>('.token-list .token-row'))
+      .find((row) => row.querySelector('strong')?.textContent === 'USDC');
+    fireEvent.click(usdcRow as HTMLButtonElement);
+
+    expect(Array.from(document.querySelectorAll('.amount-balance-value')).map((node) => node.textContent))
+      .toEqual(['10', '7.25']);
   });
 
   it('swaps token selection when the receive side selects the pay token', async () => {

@@ -126,7 +126,7 @@ export interface SwapRefreshEffectInput {
   setInternalModeKind: Dispatch<StateUpdater<InternalPoolKind | undefined>>;
   setLastInternalQuoteResult: Dispatch<StateUpdater<QuoteResult | undefined>>;
   setPayAmount: Dispatch<StateUpdater<string>>;
-  setPayBalance: Dispatch<StateUpdater<string | undefined>>;
+  setPayBalance: (balance: string | undefined) => void;
   setPreview: Dispatch<StateUpdater<PreviewQuote | undefined>>;
   setPreviewKey: Dispatch<StateUpdater<string>>;
   setPriceRefreshKey: Dispatch<StateUpdater<number>>;
@@ -136,7 +136,7 @@ export interface SwapRefreshEffectInput {
   setQuoteRate: Dispatch<StateUpdater<QuoteRate | undefined>>;
   setQuoteResult: Dispatch<StateUpdater<QuoteResult | undefined>>;
   setReceiveAmount: Dispatch<StateUpdater<string>>;
-  setReceiveBalance: Dispatch<StateUpdater<string | undefined>>;
+  setReceiveBalance: (balance: string | undefined) => void;
   setStatus: Dispatch<StateUpdater<SwapStatus>>;
 }
 

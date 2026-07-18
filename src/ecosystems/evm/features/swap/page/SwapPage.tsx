@@ -129,6 +129,10 @@ let swapTokenListRuntimePromise: Promise<typeof import('./swap-token-list-runtim
 let tokenBalancePrefetchRuntimePromise:
   Promise<typeof import('../../../domains/wallet/token-list-balance-prefetch-runtime')> | undefined;
 
+function balanceTokenKey(token: Token): string {
+  return `${token.chainId}:${token.address.toLowerCase()}`;
+}
+
 function loadSwapTokenListRuntime() {
   swapTokenListRuntimePromise ??= import('./swap-token-list-runtime').catch((error) => {
     swapTokenListRuntimePromise = undefined;
@@ -224,8 +228,24 @@ export function SwapPage(props: SwapPageProps) {
   });
   const [error, setError] = useState('');
   const [quoteBlockingMessage, setQuoteBlockingMessage] = useState('');
-  const [payBalance, setPayBalance] = useState<string>();
-  const [receiveBalance, setReceiveBalance] = useState<string>();
+  const [balancesByToken, setBalancesByToken] = useState<Record<string, string | undefined>>({});
+  const payBalanceKey = wallet && tokenIn
+    ? `${wallet.account.toLowerCase()}:${balanceTokenKey(tokenIn)}`
+    : undefined;
+  const receiveBalanceKey = wallet && tokenOut
+    ? `${wallet.account.toLowerCase()}:${balanceTokenKey(tokenOut)}`
+    : undefined;
+  const balanceKeysRef = useRef<{ pay?: string; receive?: string }>({});
+  balanceKeysRef.current = { pay: payBalanceKey, receive: receiveBalanceKey };
+  const updateTokenBalance = (side: EditedSide, value: string | undefined): void => {
+    const key = balanceKeysRef.current[side];
+    if (!key) return;
+    setBalancesByToken((current) => ({ ...current, [key]: value }));
+  };
+  const setPayBalance = (value: string | undefined) => updateTokenBalance('pay', value);
+  const setReceiveBalance = (value: string | undefined) => updateTokenBalance('receive', value);
+  const payBalance = payBalanceKey ? balancesByToken[payBalanceKey] : undefined;
+  const receiveBalance = receiveBalanceKey ? balancesByToken[receiveBalanceKey] : undefined;
   const [balanceRefreshKey, setBalanceRefreshKey] = useState(0);
   const [selectorSide, setSelectorSide] = useState<EditedSide | null>(null);
   const tokenSelectionTouchedRef = useRef(false);
@@ -1054,11 +1074,15 @@ export function SwapPage(props: SwapPageProps) {
     else window.setTimeout(scrollToSwap, 0);
   };
 
-  const selectToken = (token: Token) => {
+  const selectToken = (token: Token, selectedBalance?: string) => {
     const side = selectorSide;
     tokenSelectionTouchedRef.current = true;
     requestInteractiveSelectionWarmup();
     resetQuoteAfterTokenChange();
+    if (wallet && selectedBalance !== undefined) {
+      const selectedBalanceKey = `${wallet.account.toLowerCase()}:${balanceTokenKey(token)}`;
+      setBalancesByToken((current) => ({ ...current, [selectedBalanceKey]: selectedBalance }));
+    }
     if (side) {
       const nextPair = applySwapTokenPairSelection({
         chainId,
