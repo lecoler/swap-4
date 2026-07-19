@@ -1,6 +1,6 @@
 # EVM RPC 节点管理
 
-更新时间：2026-07-18
+更新时间：2026-07-19
 
 ## 配置事实源
 
@@ -23,14 +23,13 @@
 pnpm rpc:add
 ```
 
-脚本先选择“生产及用户端”或“仅内部开发”，再输入 Chain ID 并选择是否 NodeReal：
+脚本先选择“生产及用户端”或“仅内部开发”，再输入 Chain ID、选择 HTTP/WSS，并输入完整 RPC URL。NodeReal 等带 Key 的供应商 endpoint 也走这条自定义 URL 路径，项目不再拼接供应商 URL。HTTP 默认要求 `https://`、WSS 默认要求 `wss://`，只有 localhost 可使用明文 `http://` / `ws://`。
 
-- NodeReal：多选 HTTP/WSS，输入 Key；当前 URL builder 只开放 BSC。
-- 普通节点：单选 HTTP/WSS 后输入完整 RPC URL；HTTP 默认要求 `https://`、WSS 默认要求 `wss://`，只有 localhost 可使用明文 `http://` / `ws://`。
+新增 endpoint 时可设置 `disabled`，直接回车或输入 `n` 默认启用，输入 `y` 写入禁用状态。脚本仍会先校验 `eth_chainId`，HTTP 另外用两个 `eth_blockNumber` 检测 JSON-RPC Batch；WSS 通过单连接发送 `eth_chainId` 校验链。通过后只显示隐藏 URL 的摘要，经确认才原子写入对应配置并递增各自 `revision`。公共与内部配置合并后还会检查 ID、URL、Chain、`disabled`、Batch 字段和采样间隔冲突。
 
-脚本会逐 transport 校验 `eth_chainId`，HTTP 另外用两个 `eth_blockNumber` 检测 JSON-RPC Batch；WSS 通过单连接发送 `eth_chainId` 校验链。通过后显示脱敏摘要，经确认才原子写入对应配置并递增各自 `revision`。内部普通 RPC URL 和 NodeReal Key 不在确认或复核日志中明文显示；公共与内部配置合并后还会检查 ID、URL、Key、Chain 和采样间隔冲突。
+节点在每链配置中分别写入 `httpNodes` 或 `wssNodes`。RPC 配置 schema 已升级到 v2：不再包含 `nodeReal`，每个 HTTP/WSS endpoint 都必须显式配置 `disabled`。旧的内部本地配置可以暂时缺少 `wssNodes`，读取时按空数组处理；通过新版 `rpc:add` 新增 WSS 后会自动补齐该字段。
 
-普通节点在每链配置中分别写入 `httpNodes` 或 `wssNodes`。旧的内部本地配置可以暂时缺少 `wssNodes`，读取时按空数组处理；通过新版 `rpc:add` 新增 WSS 后会自动补齐该字段。
+`disabled: true` 的 endpoint 会保留在配置中，但不会进入运行时 endpoint 列表、首屏/后台测速、public client fallback 或主 HTTP URL 选择；`rpc:verify` 会输出 `[skip] ... disabled` 且不联网复核。恢复时改回 `false` 并递增对应配置的 `revision`，使当前标签页的旧健康快照失效。
 
 ## 节点 ID
 
@@ -40,7 +39,7 @@ pnpm rpc:add
 - `56-http-bnbchain-bsc-dataseed-2e478f4a`
 - `56-wss-quiknode-x9abc-h1a2b3c4d`
 
-普通 URL 优先使用主域名与最后一个路径片段；没有路径时使用 hostname 首段。长度超过 12 的末段按疑似凭据处理，只保留 `x` 加末 4 位，并用 `h` 加 8 位 SHA-256 指纹区分节点。NodeReal Key 使用同样的“末 4 位 + 指纹”规则。这样可以从测速日志快速识别节点，同时不会把完整内部 URL 或 Key 写入 ID 和 sessionStorage。
+URL 优先使用主域名与最后一个路径片段；没有路径时使用 hostname 首段。长度超过 12 的末段按疑似凭据处理，只保留 `x` 加末 4 位，并用 `h` 加 8 位 SHA-256 指纹区分节点。这样可以从测速日志快速识别节点，同时不会把完整内部 URL 或凭据写入 ID 和 sessionStorage。
 
 本次规则上线时已统一迁移公共配置和当前本机内部配置 ID，并递增各自 `revision`，旧标签页的 RPC 健康快照会自动失效。
 
@@ -57,9 +56,9 @@ pnpm check:rpc-config
 pnpm check:internal-rpc-leak
 ```
 
-- `rpc:verify` 默认只联网复核生产节点的 Chain ID、WSS 可达性和 HTTP Batch 能力；传入 `--include-internal` 才包含内部节点，`--write` 才更新对应配置能力与 revision。
-- `check:rpc-config` 不联网，校验公共配置及本机存在的内部配置，并检查合并后的 schema、ID、Chain ID、HTTP/WSS URL、transport、Batch 字段和重复项。
-- `check:internal-rpc-leak` 在生产构建后读取本机内部配置并扫描 `dist` 的 JS/HTML/CSS/Source Map；命中内部 URL、NodeReal Key 或派生 endpoint 时只报告节点 ID 和产物文件，不输出敏感值，并让构建失败。没有本地内部配置时安全跳过。
+- `rpc:verify` 默认只联网复核未禁用生产节点的 Chain ID、WSS 可达性和 HTTP Batch 能力；传入 `--include-internal` 才包含内部节点，`--write` 才更新对应配置能力与 revision。
+- `check:rpc-config` 不联网，校验公共配置及本机存在的内部配置，并检查合并后的 schema、ID、Chain ID、HTTP/WSS URL、`disabled`、Batch 字段和重复项。
+- `check:internal-rpc-leak` 在生产构建后读取本机内部配置并扫描 `dist` 的 JS/HTML/CSS/Source Map；命中内部完整 endpoint 时只报告节点 ID 和产物文件，不输出敏感值，并让构建失败。没有本地内部配置时安全跳过。
 
 `pnpm build` 固定执行泄漏扫描。Vite 配置只有在 `command === 'serve'` 时读取内部文件；`command === 'build'` 时不读取文件并把内部配置编译为空对象，因此本机保留内部配置也不会进入生产 bundle。
 标准开发入口 `pnpm dev` 会先执行公共/内部配置合并校验，再启动 Vite；不要绕过该入口长期运行未校验的内部配置。

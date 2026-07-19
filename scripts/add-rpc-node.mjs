@@ -7,10 +7,9 @@ import {
   mergeRpcNodeData,
   parseChainId,
   parseConfiguredTransport,
+  parseNodeDisabled,
   parseNodeUsage,
-  parseTransportSelection,
   readRpcNodeData,
-  redactKey,
   verifyNodeCandidate,
   writeRpcNodeData,
 } from './lib/rpc-node-config.mjs';
@@ -81,40 +80,23 @@ async function main() {
   const data = scope === 'public'
     ? publicData
     : ensureInternalRpcChain(existingInternalData ?? createEmptyInternalRpcNodeData(), publicData, chainId);
-  const nodeRealAnswer = (await prompt.ask('是否为 NodeReal 节点? (y/n): ')).trim().toLowerCase();
-  if (!['y', 'yes', 'n', 'no'].includes(nodeRealAnswer)) throw new Error('请输入 y 或 n');
-  const isNodeReal = nodeRealAnswer === 'y' || nodeRealAnswer === 'yes';
-
-  let candidate;
-  if (isNodeReal) {
-    stdout.write('\n请选择 Transport，可多选:\n[1] HTTP\n[2] WSS\n\n');
-    const transports = parseTransportSelection(await prompt.ask('请输入选项，以逗号分隔: '));
-    prompt.close();
-    const key = await readHidden('请输入 NodeReal Key: ');
-    candidate = { type: 'nodereal', chainId, key, transports };
-  } else {
-    stdout.write('\n请选择 Transport:\n[1] HTTP\n[2] WSS\n\n');
-    const transport = parseConfiguredTransport(await prompt.ask('请输入选项: '));
-    const url = (await prompt.ask(`请输入 ${transport.toUpperCase()} RPC URL: `)).trim();
-    prompt.close();
-    candidate = { type: transport, chainId, url };
-  }
+  stdout.write('\n请选择 Transport:\n[1] HTTP\n[2] WSS\n\n');
+  const transport = parseConfiguredTransport(await prompt.ask('请输入选项: '));
+  const disabled = parseNodeDisabled(await prompt.ask('是否禁用该节点? (y/N): '));
+  prompt.close();
+  const url = (await readHidden(`请输入完整 ${transport.toUpperCase()} RPC URL: `)).trim();
+  const candidate = { type: transport, chainId, url, disabled };
 
   stdout.write('\n正在校验节点，请稍候...\n');
   const verified = await verifyNodeCandidate(candidate);
   stdout.write(`用途: ${scope === 'public' ? '生产及用户端' : '仅内部开发'}\n`);
   stdout.write(`Chain ID: ${chainId}\n`);
-  if (verified.type === 'nodereal') {
-    stdout.write(`类型: NodeReal\nTransport: ${verified.transports.map((item) => item.toUpperCase()).join(', ')}\n`);
-    stdout.write(`Key: ${scope === 'public' ? redactKey(verified.key) : '[internal hidden]'}\n`);
-    if (verified.transports.includes('http')) stdout.write(`HTTP Batch: ${verified.httpBatchSupported ? '支持' : '不支持'}\n`);
-  } else if (verified.type === 'http') {
-    const displayUrl = scope === 'public' ? verified.url : '[internal hidden]';
-    stdout.write(`类型: 普通 HTTP\nURL: ${displayUrl}\nHTTP Batch: ${verified.batchSupported ? '支持' : '不支持'}\n`);
+  if (verified.type === 'http') {
+    stdout.write(`类型: 自定义 HTTP\nURL: [hidden]\nHTTP Batch: ${verified.batchSupported ? '支持' : '不支持'}\n`);
   } else {
-    const displayUrl = scope === 'public' ? verified.url : '[internal hidden]';
-    stdout.write(`类型: 普通 WSS\nURL: ${displayUrl}\n`);
+    stdout.write('类型: 自定义 WSS\nURL: [hidden]\n');
   }
+  stdout.write(`状态: ${verified.disabled ? '禁用' : '启用'}\n`);
   stdout.write('Chain 校验: 通过\n');
 
   prompt = createPrompt();

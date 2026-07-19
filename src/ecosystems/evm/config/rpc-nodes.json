@@ -1,61 +1,62 @@
 {
-  "schemaVersion": 1,
-  "revision": 5,
+  "schemaVersion": 2,
+  "revision": 6,
   "chains": {
     "1": {
       "probeIntervalMs": 12000,
-      "nodeReal": [],
       "httpNodes": [
         {
           "id": "1-http-publicnode-ethereum-c3f01ef0",
           "url": "https://ethereum.publicnode.com",
           "verifiedChainId": 1,
-          "batchSupported": true
+          "batchSupported": true,
+          "disabled": false
         }
       ],
       "wssNodes": []
     },
     "56": {
       "probeIntervalMs": 450,
-      "nodeReal": [],
       "httpNodes": [
         {
           "id": "56-http-muskswap-bsc-9717a9ea",
           "url": "https://rpc.muskswap.club/bsc",
           "verifiedChainId": 56,
-          "batchSupported": true
+          "batchSupported": true,
+          "disabled": false
         },
         {
           "id": "56-http-bnbchain-bsc-dataseed-2e478f4a",
           "url": "https://bsc-dataseed.bnbchain.org",
           "verifiedChainId": 56,
-          "batchSupported": true
+          "batchSupported": true,
+          "disabled": false
         }
       ],
       "wssNodes": []
     },
     "196": {
       "probeIntervalMs": 2000,
-      "nodeReal": [],
       "httpNodes": [
         {
           "id": "196-http-xlayer-rpc-6dc68379",
           "url": "https://rpc.xlayer.tech",
           "verifiedChainId": 196,
-          "batchSupported": true
+          "batchSupported": true,
+          "disabled": false
         }
       ],
       "wssNodes": []
     },
     "8453": {
       "probeIntervalMs": 2000,
-      "nodeReal": [],
       "httpNodes": [
         {
           "id": "8453-http-base-mainnet-da1e4a0b",
           "url": "https://mainnet.base.org",
           "verifiedChainId": 8453,
-          "batchSupported": true
+          "batchSupported": true,
+          "disabled": false
         }
       ],
       "wssNodes": []

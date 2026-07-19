@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getNodeRealRpcUrl } from '../../src/ecosystems/evm/domains/rpc/nodereal';
 import { clearRpcSelectionForTests, probeRpcEndpoint } from '../../src/ecosystems/evm/domains/rpc/rpc-selector';
 
 describe('rpc configuration', () => {
@@ -11,41 +10,28 @@ describe('rpc configuration', () => {
     vi.unstubAllGlobals();
   });
 
-  it('builds NodeReal BSC HTTP and WSS URLs', () => {
-    expect(getNodeRealRpcUrl({ chainId: 56, key: 'abc', transport: 'http' })).toBe(
-      'https://bsc-mainnet.nodereal.io/v1/abc',
-    );
-    expect(getNodeRealRpcUrl({ chainId: 56, key: 'abc', transport: 'wss' })).toBe(
-      'wss://bsc-mainnet.nodereal.io/ws/v1/abc',
-    );
-    expect(getNodeRealRpcUrl({ chainId: 1, key: 'abc', transport: 'http' })).toBeNull();
-  });
-
-  it('merges structured NodeReal and configured HTTP endpoints', async () => {
+  it('builds configured endpoints and excludes disabled HTTP/WSS nodes', async () => {
     vi.resetModules();
     vi.doMock('../../src/ecosystems/evm/config/node', () => ({
       getRpcNodeConfig: () => ({
         probeIntervalMs: 450,
-        nodeReal: [
-          { id: 'http-only', key: 'http-key', transports: ['http'], verifiedChainId: 56, httpBatchSupported: true },
-          { id: 'wss-only', key: 'wss-key', transports: ['wss'], verifiedChainId: 56 },
-          { id: 'both', key: 'both-key', transports: ['http', 'wss'], verifiedChainId: 56, httpBatchSupported: false },
+        httpNodes: [
+          { id: 'public', url: 'https://public-rpc.test', verifiedChainId: 56, batchSupported: true, disabled: false },
+          { id: 'disabled-http', url: 'https://disabled-rpc.test', verifiedChainId: 56, batchSupported: true, disabled: true },
         ],
-        httpNodes: [{ id: 'public', url: 'https://public-rpc.test', verifiedChainId: 56, batchSupported: true }],
-        wssNodes: [{ id: 'public-wss', url: 'wss://public-rpc.test', verifiedChainId: 56 }],
+        wssNodes: [
+          { id: 'public-wss', url: 'wss://public-rpc.test', verifiedChainId: 56, disabled: false },
+          { id: 'disabled-wss', url: 'wss://disabled-rpc.test', verifiedChainId: 56, disabled: true },
+        ],
       }),
     }));
     const { getConfiguredRpcEndpoints } = await import('../../src/ecosystems/evm/domains/rpc/rpc-config');
     const endpoints = getConfiguredRpcEndpoints(56);
 
-    expect(endpoints).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: 'http-only:http', kind: 'http', batchSupported: true }),
-      expect.objectContaining({ id: 'wss-only:wss', kind: 'wss', batchSupported: false }),
-      expect.objectContaining({ id: 'both:http', kind: 'http', batchSupported: false }),
-      expect.objectContaining({ id: 'both:wss', kind: 'wss', batchSupported: false }),
+    expect(endpoints).toEqual([
       expect.objectContaining({ id: 'public', kind: 'http', url: 'https://public-rpc.test', batchSupported: true }),
       expect.objectContaining({ id: 'public-wss', kind: 'wss', url: 'wss://public-rpc.test', batchSupported: false }),
-    ]));
+    ]);
   });
 
   it('probes HTTP endpoints only with a single eth_blockNumber request per sample', async () => {

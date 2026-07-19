@@ -323,16 +323,6 @@ async function handleRpcRequest(request: JsonRpcRequest, options: MockRouteFiOpt
 }
 
 export async function mockRouteFi(page: Page, options: MockRouteFiOptions = {}) {
-  await page.routeWebSocket('wss://bsc-mainnet.nodereal.io/**', (socket) => {
-    socket.onMessage(async (message) => {
-      const payload = JSON.parse(String(message)) as JsonRpcRequest | JsonRpcRequest[];
-      const requests = Array.isArray(payload) ? payload : [payload];
-      options.onRpcPayload?.(requests, Array.isArray(payload));
-      const responses = [];
-      for (const request of requests) responses.push(await handleRpcRequest(request, options));
-      socket.send(JSON.stringify(Array.isArray(payload) ? responses : responses[0]));
-    });
-  });
   const handleRoute: Parameters<Page['route']>[1] = async (route) => {
     const payload = route.request().postDataJSON() as JsonRpcRequest | JsonRpcRequest[];
     const requests = Array.isArray(payload) ? payload : [payload];

@@ -1,10 +1,8 @@
 import {
-  getNodeRealUrl,
   mergeRpcNodeData,
   probeHttpNode,
   probeWssNode,
   readRpcNodeData,
-  redactKey,
   writeRpcNodeData,
 } from './lib/rpc-node-config.mjs';
 
@@ -28,6 +26,10 @@ for (const config of configs) {
   for (const [chainKey, chain] of Object.entries(config.data.chains)) {
     const chainId = Number(chainKey);
     for (const node of chain.httpNodes) {
+      if (node.disabled) {
+        console.log(`[skip] [${config.label}] Chain ${chainId} HTTP ${node.id}: disabled`);
+        continue;
+      }
       try {
         const result = await probeHttpNode(node.url, chainId);
         console.log(`[ok] [${config.label}] Chain ${chainId} HTTP ${node.id}: batch=${result.batchSupported}`);
@@ -41,34 +43,16 @@ for (const config of configs) {
       }
     }
     for (const node of chain.wssNodes ?? []) {
+      if (node.disabled) {
+        console.log(`[skip] [${config.label}] Chain ${chainId} WSS ${node.id}: disabled`);
+        continue;
+      }
       try {
         await probeWssNode(node.url, chainId);
         console.log(`[ok] [${config.label}] Chain ${chainId} WSS ${node.id}`);
       } catch (error) {
         failed = true;
         console.error(`[failed] [${config.label}] Chain ${chainId} WSS ${node.id}: ${error instanceof Error ? error.message : String(error)}`);
-      }
-    }
-    for (const node of chain.nodeReal) {
-      const nodeReference = config.scope === 'internal' ? node.id : redactKey(node.key);
-      for (const transport of node.transports) {
-        try {
-          const url = getNodeRealUrl(chainId, node.key, transport);
-          if (transport === 'http') {
-            const result = await probeHttpNode(url, chainId);
-            console.log(`[ok] [${config.label}] Chain ${chainId} NodeReal ${nodeReference} HTTP: batch=${result.batchSupported}`);
-            if (node.httpBatchSupported !== result.batchSupported) {
-              changed = true;
-              if (writeChanges) node.httpBatchSupported = result.batchSupported;
-            }
-          } else {
-            await probeWssNode(url, chainId);
-            console.log(`[ok] [${config.label}] Chain ${chainId} NodeReal ${nodeReference} WSS`);
-          }
-        } catch (error) {
-          failed = true;
-          console.error(`[failed] [${config.label}] Chain ${chainId} NodeReal ${nodeReference} ${transport.toUpperCase()}: ${error instanceof Error ? error.message : String(error)}`);
-        }
       }
     }
   }

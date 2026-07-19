@@ -1,9 +1,8 @@
 import { getChain } from '../../config/chains';
-import { getRpcNodeConfig, type NodeRealNodeConfig } from '../../config/node';
-import { getNodeRealRpcUrl, type NodeRealTransport } from './nodereal';
+import { getRpcNodeConfig } from '../../config/node';
 
 export type RpcEndpointKind = 'http' | 'wss';
-export type RpcEndpointSource = 'nodereal' | 'configured';
+export type RpcEndpointSource = 'configured';
 
 export interface RpcEndpointConfig {
   id: string;
@@ -27,35 +26,12 @@ function uniqueEndpoints(endpoints: RpcEndpointConfig[]): RpcEndpointConfig[] {
   return output;
 }
 
-function buildNodeRealEndpoints(chainId: number, nodes: readonly NodeRealNodeConfig[]): RpcEndpointConfig[] {
-  return nodes.flatMap(({ id, key, transports, httpBatchSupported }) => {
-    const validTransports = transports.filter(
-      (transport): transport is NodeRealTransport => transport === 'http' || transport === 'wss',
-    );
-
-    return validTransports.flatMap((transport) => {
-      const url = getNodeRealRpcUrl({ chainId, key, transport });
-      if (!url) return [];
-      return [{
-        id: `${id}:${transport}`,
-        chainId,
-        kind: transport,
-        source: 'nodereal' as const,
-        label: `NodeReal ${transport.toUpperCase()}`,
-        url,
-        batchSupported: transport === 'http' ? httpBatchSupported === true : false,
-      }];
-    });
-  });
-}
-
 export function getConfiguredRpcEndpoints(chainId: number): RpcEndpointConfig[] {
   getChain(chainId);
   const nodeConfig = getRpcNodeConfig(chainId);
 
   const endpoints: RpcEndpointConfig[] = [
-    ...buildNodeRealEndpoints(chainId, nodeConfig.nodeReal),
-    ...nodeConfig.httpNodes.map((node) => ({
+    ...nodeConfig.httpNodes.filter((node) => !node.disabled).map((node) => ({
       id: node.id,
       chainId,
       kind: 'http' as const,
@@ -64,7 +40,7 @@ export function getConfiguredRpcEndpoints(chainId: number): RpcEndpointConfig[] 
       url: node.url,
       batchSupported: node.batchSupported,
     })),
-    ...(nodeConfig.wssNodes ?? []).map((node) => ({
+    ...(nodeConfig.wssNodes ?? []).filter((node) => !node.disabled).map((node) => ({
       id: node.id,
       chainId,
       kind: 'wss' as const,

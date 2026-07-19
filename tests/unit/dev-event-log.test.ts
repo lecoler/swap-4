@@ -31,7 +31,7 @@ describe('dev event log', () => {
   it('ignores runtime scope filters and still prints all scopes', () => {
     localStorage.setItem('w.debugScopes', 'swap-refresh');
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
-    const payload = vi.fn(() => ({ url: 'https://bsc-mainnet.nodereal.io/v1/full-key' }));
+    const payload = vi.fn(() => ({ url: 'https://rpc.example/v1/full-key' }));
 
     logDevEvent('rpc-selection', 'probe:completed', payload);
 
@@ -39,7 +39,7 @@ describe('dev event log', () => {
     expect(debug).toHaveBeenCalledWith(
       '[w-debug:rpc-selection]',
       'probe:completed',
-      expect.objectContaining({ url: 'https://bsc-mainnet.nodereal.io/v1/full-key' }),
+      expect.objectContaining({ url: 'https://rpc.example/v1/full-key' }),
     );
   });
 
@@ -48,14 +48,14 @@ describe('dev event log', () => {
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
 
     logDevEvent('rpc-selection', 'probe:completed', {
-      url: 'https://bsc-mainnet.nodereal.io/v1/full-key',
+      url: 'https://rpc.example/v1/full-key',
     });
 
     expect(debug).toHaveBeenCalledWith(
       '[w-debug:rpc-selection]',
       'probe:completed',
       expect.objectContaining({
-        url: 'https://bsc-mainnet.nodereal.io/v1/full-key',
+        url: 'https://rpc.example/v1/full-key',
       }),
     );
   });

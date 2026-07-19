@@ -101,14 +101,6 @@ export async function mockBscRpc(page: Page) {
     return { jsonrpc: '2.0', id: request.id, result };
   };
 
-  await page.routeWebSocket('wss://bsc-mainnet.nodereal.io/**', (socket) => {
-    socket.onMessage((message) => {
-      const payload = JSON.parse(String(message)) as Record<string, unknown> | Record<string, unknown>[];
-      const requests = Array.isArray(payload) ? payload : [payload];
-      const responses = requests.map(rpcResponse);
-      socket.send(JSON.stringify(Array.isArray(payload) ? responses : responses[0]));
-    });
-  });
   const handleRoute: Parameters<Page['route']>[1] = async (route) => {
     const payload = route.request().postDataJSON();
     const requests = Array.isArray(payload) ? payload : [payload];

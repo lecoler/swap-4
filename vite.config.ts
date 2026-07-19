@@ -11,7 +11,7 @@ const INTERNAL_RPC_CLIENT_MODULE_PATH = resolve(
   process.cwd(),
   'src/ecosystems/evm/config/internal-rpc-node-data.ts',
 ).replace(/\\/g, '/');
-const EMPTY_INTERNAL_RPC_CONFIG = { schemaVersion: 1, revision: 0, chains: {} } as const;
+const EMPTY_INTERNAL_RPC_CONFIG = { schemaVersion: 2, revision: 0, chains: {} } as const;
 
 function isNodeError(error: unknown): error is NodeJS.ErrnoException {
   return error instanceof Error && 'code' in error;
@@ -22,7 +22,7 @@ function validateInternalRpcConfigRoot(value: unknown): unknown {
     throw new Error('Internal RPC config root must be an object.');
   }
   const record = value as Record<string, unknown>;
-  if (record.schemaVersion !== 1 || !Number.isInteger(record.revision) || Number(record.revision) < 1) {
+  if (record.schemaVersion !== 2 || !Number.isInteger(record.revision) || Number(record.revision) < 1) {
     throw new Error('Internal RPC config schemaVersion/revision is invalid.');
   }
   if (typeof record.chains !== 'object' || record.chains === null || Array.isArray(record.chains)) {

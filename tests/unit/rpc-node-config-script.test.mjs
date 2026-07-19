@@ -2,20 +2,18 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   addVerifiedNode,
   buildConfiguredNodeId,
-  buildNodeRealNodeId,
   createEmptyInternalRpcNodeData,
   ensureInternalRpcChain,
-  getNodeRealUrl,
   mergeRpcNodeData,
   normalizeConfiguredHttpUrl,
   normalizeConfiguredWssUrl,
   normalizeRpcNodeIds,
   parseChainId,
   parseConfiguredTransport,
+  parseNodeDisabled,
   parseNodeUsage,
   parseTransportSelection,
   probeHttpNode,
-  redactKey,
   validateRpcNodeData,
   verifyNodeCandidate,
 } from '../../scripts/lib/rpc-node-config.mjs';
@@ -23,10 +21,10 @@ import { buildInternalRpcLeakNeedles, findInternalRpcLeaks } from '../../scripts
 
 function fixture() {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     revision: 1,
     chains: {
-      56: { probeIntervalMs: 450, nodeReal: [], httpNodes: [], wssNodes: [] },
+      56: { probeIntervalMs: 450, httpNodes: [], wssNodes: [] },
     },
   };
 }
@@ -43,6 +41,10 @@ describe('RPC node config script', () => {
     expect(parseNodeUsage('1')).toBe('public');
     expect(parseNodeUsage('internal')).toBe('internal');
     expect(() => parseNodeUsage('3')).toThrow('非法节点用途');
+    expect(parseNodeDisabled('')).toBe(false);
+    expect(parseNodeDisabled('n')).toBe(false);
+    expect(parseNodeDisabled('yes')).toBe(true);
+    expect(() => parseNodeDisabled('maybe')).toThrow('y 或 n');
   });
 
   it('validates and normalizes configured HTTP URLs', () => {
@@ -67,26 +69,19 @@ describe('RPC node config script', () => {
     expect(buildConfiguredNodeId(56, 'wss', 'wss://bsc.quiknode.pro/1234567890abcdef1234567890abcdef')).toBe(
       '56-wss-quiknode-xcdef-hc342e9b9',
     );
-    expect(buildNodeRealNodeId(56, 'secret-key')).toBe('56-nodereal-xtkey-h85dbe15d');
     expect(buildConfiguredNodeId(56, 'wss', 'wss://bsc.quiknode.pro/1234567890abcdef1234567890abcdef'))
       .not.toContain('1234567890abcdef');
-    expect(buildNodeRealNodeId(56, 'secret-key')).not.toContain('secret-key');
   });
 
-  it('adds verified HTTP, WSS and NodeReal records with deterministic readable IDs', () => {
+  it('adds verified HTTP and WSS records with disabled defaulting to false', () => {
     const data = fixture();
     addVerifiedNode(data, { type: 'http', chainId: 56, url: 'https://rpc.example', batchSupported: true });
-    addVerifiedNode(data, { type: 'wss', chainId: 56, url: 'wss://rpc.example' });
-    addVerifiedNode(data, {
-      type: 'nodereal', chainId: 56, key: 'secret-key', transports: ['http', 'wss'], httpBatchSupported: false,
-    });
-    expect(data.revision).toBe(4);
-    expect(data.chains[56].httpNodes[0]).toMatchObject({ verifiedChainId: 56, batchSupported: true });
-    expect(data.chains[56].wssNodes[0]).toMatchObject({ verifiedChainId: 56, url: 'wss://rpc.example' });
-    expect(data.chains[56].nodeReal[0]).toMatchObject({ verifiedChainId: 56, transports: ['http', 'wss'], httpBatchSupported: false });
+    addVerifiedNode(data, { type: 'wss', chainId: 56, url: 'wss://rpc.example', disabled: true });
+    expect(data.revision).toBe(3);
+    expect(data.chains[56].httpNodes[0]).toMatchObject({ verifiedChainId: 56, batchSupported: true, disabled: false });
+    expect(data.chains[56].wssNodes[0]).toMatchObject({ verifiedChainId: 56, url: 'wss://rpc.example', disabled: true });
     expect(data.chains[56].httpNodes[0].id).toMatch(/^56-http-rpc-rpc-/);
     expect(data.chains[56].wssNodes[0].id).toMatch(/^56-wss-rpc-rpc-/);
-    expect(data.chains[56].nodeReal[0].id).toBe('56-nodereal-xtkey-h85dbe15d');
     expect(() => addVerifiedNode(data, { type: 'http', chainId: 56, url: 'https://rpc.example', batchSupported: true })).toThrow('已存在');
     expect(() => addVerifiedNode(data, { type: 'wss', chainId: 56, url: 'wss://rpc.example' })).toThrow('已存在');
     expect(validateRpcNodeData(data)).toBe(data);
@@ -99,11 +94,13 @@ describe('RPC node config script', () => {
       url: 'https://rpc.muskswap.club/bsc',
       verifiedChainId: 56,
       batchSupported: true,
+      disabled: false,
     });
     data.chains[56].wssNodes.push({
       id: '56-wss-random',
       url: 'wss://rpc.example/ws',
       verifiedChainId: 56,
+      disabled: false,
     });
 
     expect(normalizeRpcNodeIds(data)).toBe(true);
@@ -112,12 +109,6 @@ describe('RPC node config script', () => {
     expect(data.chains[56].wssNodes[0].id).toMatch(/^56-wss-rpc-ws-/);
     expect(normalizeRpcNodeIds(data)).toBe(false);
     expect(data.revision).toBe(2);
-  });
-
-  it('builds only supported NodeReal chain URLs and redacts keys', () => {
-    expect(getNodeRealUrl(56, 'abc', 'http')).toBe('https://bsc-mainnet.nodereal.io/v1/abc');
-    expect(() => getNodeRealUrl(1, 'abc', 'http')).toThrow('暂不支持');
-    expect(redactKey('1234567890abcdef')).toBe('1234****cdef');
   });
 
   it('merges internal nodes only into public chains and rejects cross-scope duplicates', () => {
@@ -141,20 +132,18 @@ describe('RPC node config script', () => {
   it('detects internal RPC values in production artifacts without exposing values in hit metadata', () => {
     const internalData = fixture();
     addVerifiedNode(internalData, { type: 'wss', chainId: 56, url: 'wss://internal.example/private' });
-    addVerifiedNode(internalData, {
-      type: 'nodereal', chainId: 56, key: 'private-node-key', transports: ['wss'],
-    });
-    const [node] = internalData.chains[56].nodeReal;
+    addVerifiedNode(internalData, { type: 'http', chainId: 56, url: 'https://internal.example/private-node-key', batchSupported: true });
+    const [httpNode] = internalData.chains[56].httpNodes;
     const [wssNode] = internalData.chains[56].wssNodes;
     const needles = buildInternalRpcLeakNeedles(internalData);
-    expect(needles.map((needle) => needle.value)).toContain('private-node-key');
+    expect(needles.map((needle) => needle.value)).toContain('https://internal.example/private-node-key');
     expect(needles.map((needle) => needle.value)).toContain('wss://internal.example/private');
     const hits = findInternalRpcLeaks([
-      { file: 'assets/app.js', content: `const key="${node.key}"; const wss="${wssNode.url}"` },
+      { file: 'assets/app.js', content: `const http="${httpNode.url}"; const wss="${wssNode.url}"` },
     ], internalData);
     expect(hits).toEqual([
+      { file: 'assets/app.js', nodeId: httpNode.id },
       { file: 'assets/app.js', nodeId: wssNode.id },
-      { file: 'assets/app.js', nodeId: node.id },
     ]);
     expect(JSON.stringify(hits)).not.toContain('private-node-key');
     expect(JSON.stringify(hits)).not.toContain('internal.example');

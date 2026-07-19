@@ -31,7 +31,7 @@ export function logDevEvent(
   if (!__DEV_EVENT_LOG__) return;
 
   const nextPayload = typeof payload === 'function' ? payload() : payload;
-  // 开发环境事件日志允许输出完整 RPC URL / NodeReal key；生产构建必须剔除此调用点。
+  // 开发环境事件日志允许输出完整 RPC endpoint；生产构建必须剔除此调用点。
   const log = console[getLogMethodName(level)];
   if (typeof log === 'function') {
     log.call(console, getDebugPrefix(scope), action, nextPayload ?? {});
