@@ -32,11 +32,11 @@ describe('friendlyError', () => {
   });
 
   it.each([
-    ['ROUTEFI_INSUFFICIENT_TOKEN_BALANCE', '代币余额不足，交易未发送。'],
-    ['ROUTEFI_INSUFFICIENT_GAS_BALANCE', 'BNB 余额不足以支付交易金额和 Gas，交易未发送。'],
+    ['ROUTEFI_INSUFFICIENT_TOKEN_BALANCE', '代币余额不足，请重试。'],
+    ['ROUTEFI_INSUFFICIENT_GAS_BALANCE', 'BNB 余额不足以支付交易金额和 Gas，请重试。'],
     ['ROUTEFI_ALLOWANCE_CHANGED', '授权额度已变化，请重新授权代币。'],
     ['ROUTEFI_ALLOWANCE_NOT_READY', '正在检查授权额度'],
-    ['ROUTEFI_ESTIMATE_GAS_FAILED', 'Gas 预估失败，交易未发送。'],
+    ['ROUTEFI_ESTIMATE_GAS_FAILED', 'Gas 预估失败，请重试。'],
     ['ROUTEFI_GAS_PRICE_UNAVAILABLE', '暂时无法获取 Gas 价格，请重试。'],
     ['ROUTEFI_APPROVE_REVERTED', '授权交易执行失败。'],
     ['ROUTEFI_APPROVE_STATUS_UNKNOWN', '授权已提交，当前仍在等待确认。'],
@@ -54,8 +54,15 @@ describe('friendlyError', () => {
     expect(friendlyError({
       message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
       cause: { details: 'execution reverted: INSUFFICIENT_OUTPUT' },
-    })).toBe('滑点不足或价格已变化，请启用自动滑点或提高滑点后重试。交易未发送。');
+    })).toBe('滑点不足或价格已变化，请重试。');
   });
+
+  it.each(['ROUTEFI_SUBMIT_CONTEXT_CHANGED', 'ROUTEFI_SOURCE_CHANGED'])(
+    'maps changed submit context %s to the refreshed quote message',
+    (code) => {
+      expect(friendlyError(new Error(code))).toBe('最新报价已更新，请重试。');
+    },
+  );
 
   it('decodes bytes32 text reasons returned by QuoteEngine', () => {
     expect(decodeQuoteReason(bytes32Text('NO_ROUTE'))).toBe('NO_ROUTE');

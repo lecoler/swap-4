@@ -157,7 +157,7 @@ selection 在没有有效金额时先独立取得并消费 seed quote，使主�
 
 自动滑点在没有历史偏好时默认开启；用户选择任一手动预设或自定义滑点后关闭并持久化自动偏好。当前优先级为：当前方向非 `null` 且非 stale 的 Handler 实测 > GoPlus/Honeypot 第三方估算 > 已保存手动滑点。GoPlus fraction 与 Honeypot percent 先归一化为 `0–10000 bps`；同一方向两者有效时取算术平均并向上取整，只有一个时使用该来源，Honeypot `simulationSuccess=false` 时忽略其残留税值。当前交易方向组合为 `tokenIn.sellTax + tokenOut.buyTax`，common token 计 0；第三方候补同样使用 `税率 + 1%` 和统一滑点上限。Handler 不与第三方比较或验证，Swap UI 不新增来源/差异提示；全部不可用时保留自动偏好但临时使用手动滑点。有效滑点超过 10% 时继续允许报价和提交，只把 Swap 交易按钮显示为 warning 背景，不改变滑点值或增加额外提交门禁。
 
-SwapExecutor 返回 `INSUFFICIENT_OUTPUT` 时，Gas 估算错误会优先显示为“滑点不足或价格已变化”，引导用户启用自动滑点或提高滑点；仍明确说明交易未发送，不再只显示无法判断原因的通用估算失败提示。
+SwapExecutor 返回 `INSUFFICIENT_OUTPUT` 时，Gas 估算错误会优先显示“滑点不足或价格已变化，请重试。”；提交上下文或报价来源变化时显示“最新报价已更新，请重试。”。余额不足、Gas 预估失败等原“交易未发送”结尾统一收敛为“请重试”。
 
 QuoteEngine 对原生 BNB 报价可能返回以 WBNB 开始或结束的 Route；Handler 在 Route 首尾与 params 比较时把 `ZERO_ADDRESS` 和 WBNB 视作同一资产，相邻 legs 连续性仍严格校验。2026-07-12 使用 `0xE054017a2F0ECFa294b08a74AF319bce0b985A39` 完成单腿部署 Handler 只读回归：正反方向均使用 pool `0x8562FAEA3faa2fB9fd5a9281d3CB4f27749a73Aa`，buy `449 bps`、sell `450 bps`；另以 `0xBABA357E8629362c22d5dEAeb37e1d9789251C24` 完成 V3+V2 两腿逆序反向回归，`statusBits=3`、`failedStage=0`；均未发送交易。
 

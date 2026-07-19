@@ -33,6 +33,7 @@
 - 完成统一静态资源 Manifest、Banner、多链 token list、分链代币榜单、严格 schema/hash 校验、last-known-good 缓存和局域网 HTTP hash fallback。
 - 合并 Banner、token list 与榜单的首屏 Manifest 请求：同一 client 共享 in-flight，并按 60 秒后端缓存契约复用已校验内存快照；修复远程/缓存 token list 尚未合并时，默认币对提前覆盖用户历史选币的问题。
 - 修复冷启动慢 Manifest 对静态内容的连锁影响：Manifest 与内容 JSON 拆分超时预算，Banner/榜单改为缓存优先后台刷新，静态资源网络失败统一限次重试，并用 `unavailable` 区分冷缓存故障与合法空列表；补齐慢响应、三资源并发 Manifest 去重和失败后重试回归测试。
+- 收敛 RouteFi 链上提交错误提示：滑点/价格变化和最新报价更新统一提示重试，余额不足与 Gas 预估失败等提示不再追加“交易未发送”。
 - 收敛 localStorage 数据模型：静态数据移除来源 URL 维度并按功能/链保持单记录，token metadata 改为每链最多 256 项的聚合缓存，主题/语言/网络/交易设置/榜单显示/钱包类型提示合并到 `w.userPreferences.v2`；项目上线前已移除不再需要的旧配置迁移入口。
 - 完成代币榜单三列布局、内盘/状态角标、摘要展开、详情信息卡、外链/QQ/复制、移动端整卡点击和朴素购买按钮。
 - 完成 `/transactions` 真实交易记录页、跨生态钱包接入、分页状态、可访问颜色、时间戳分组和长金额防溢出。

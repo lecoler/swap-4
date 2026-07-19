@@ -124,17 +124,17 @@ export function formatRouteFiOnchainError(error: unknown): string | undefined {
     case 'REQUOTE_BELOW_MIN_OUT':
       return t('Price changed. Request a fresh quote.');
     case 'INSUFFICIENT_OUTPUT':
-      return t('Slippage is too low or the price changed. Enable auto slippage or increase it, then try again. No transaction was sent.');
+      return t('Slippage is too low or the price changed. Try again.');
     case 'ROUTEFI_INSUFFICIENT_TOKEN_BALANCE':
-      return t('Insufficient token balance. No transaction was sent.');
+      return t('Insufficient token balance. Try again.');
     case 'ROUTEFI_INSUFFICIENT_GAS_BALANCE':
-      return t('Insufficient BNB balance for the value and gas. No transaction was sent.');
+      return t('Insufficient BNB balance for the value and gas. Try again.');
     case 'ROUTEFI_ALLOWANCE_CHANGED':
       return t('Allowance changed. Approve the token again.');
     case 'ROUTEFI_ALLOWANCE_NOT_READY':
       return t('Checking allowance');
     case 'ROUTEFI_ESTIMATE_GAS_FAILED':
-      return t('Gas estimation failed. No transaction was sent.');
+      return t('Gas estimation failed. Try again.');
     case 'ROUTEFI_GAS_PRICE_UNAVAILABLE':
       return t('Gas price is unavailable. Try again.');
     case 'ROUTEFI_APPROVE_REVERTED':
@@ -149,7 +149,7 @@ export function formatRouteFiOnchainError(error: unknown): string | undefined {
       return t('Slippage is too high to submit this trade.');
     case 'ROUTEFI_SUBMIT_CONTEXT_CHANGED':
     case 'ROUTEFI_SOURCE_CHANGED':
-      return t('Trade settings changed. Review the quote and try again.');
+      return t('The latest quote was updated. Try again.');
     case 'ROUTEFI_FINAL_QUOTE_INVALID':
       return t('The final quote is invalid. Request a fresh quote.');
   }
