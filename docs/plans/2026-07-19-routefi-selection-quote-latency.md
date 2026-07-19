@@ -100,6 +100,7 @@ hasActiveAmount
    - 用户 active、Seed 到达：Seed 立即 superseded，task 不执行。
    - 用户 active、新用户金额到达：只保留最新 pending 用户金额。
    - Seed active、新 Seed 到达且没有用户工作：保留最新 Seed；旧 Seed不得 commit。
+   - Seed active、另一个 Seed pending 时用户金额到达：pending Seed 立即 superseded，用户金额立即进入 user lane；不得在旧 Seed settle 后补跑已经过期的 pending Seed。
 4. `stillLatest()` 必须同时校验 lane、generation、amountKey 和 pending 状态；异步 `setRouteFiRouteCacheEntry()` 前后都要防止过期请求写入。
 5. selection 无金额请求标记 `seed`；selection 最新有效金额、金额刷新、无缓存正式 quote、固定 Route 确定性失效后的重新发现、100bps 档位刷新和30秒路径发现均标记 `user`。
 6. clear-for-tests 必须清理两个 lane、generation 和所有 pending resolver，避免跨测试污染。
@@ -124,6 +125,8 @@ hasActiveAmount
 7. 同金额重复请求继续共享 Promise，不能因 priority 改造产生重复 RPC。
 8. 快速切换币对或 quoteSide 后，旧 context 的 selection/Seed/user 响应均不能写当前页面。
 9. 保留现有“有金额切币后本地 Rate 立即显示、最终链上 quote 独立刷新”的断言。
+10. 用户输入金额恰好等于 Seed 样本金额时，仍按 `priority` 区分请求；user 请求不得复用已经逻辑淘汰的 Seed Promise。
+11. Seed active 且已有 pending Seed 时到达用户金额，pending Seed 必须立即 superseded，旧 Seed settle 后不得启动它。
 
 测试尽量使用 deferred Promise 精确控制 resolve 顺序，不依赖真实计时或真实 RPC。
 
@@ -135,15 +138,20 @@ hasActiveAmount
 - `src/ecosystems/evm/features/swap/page/use-routefi-route-discovery-effect.ts`
 - 必要时 `src/ecosystems/evm/features/swap/page/use-swap-refresh-effect.ts`
 - `src/ecosystems/evm/features/swap/page/SwapPage.tsx`
+- 必要时 `src/shared/components/TokenSelectButtonView.tsx`
 
 任务：
 
 1. 将已有 module-scope dynamic import 封装为可复用、去重、失败后可重试的 preload 函数。
 2. `preloadTokenSelector()` 在现有 TokenSelector/token list preload 外，并行预加载 selection runtime 与 RouteFi best-route discovery runtime。
-3. 若 bundle/时序测量证明首次用户金额仍等待 `swap-refresh-runtime`，再把该 runtime 纳入同一意图预加载；未证明前不扩大首个意图下载范围。
-4. pointer、focus 与 click 复用同一 Promise，不重复 import。
-5. preload resolve 不更新 UI、不触发状态变化、不发 RPC；失败静默并清理 Promise，正式路径可重试。
-6. 保持 `SwapPage` 对这些 runtime 的动态边界，运行 `check:first-screen-runtime` 验证首屏 chunk 没有静态回流。
+3. 移动端以代币按钮 `pointerdown` 作为最早意图入口；Pointer Event 同时覆盖 touch、pen 和 mouse，不单独增加 `touchstart`，避免一次触摸产生重复触发。
+4. 保留 `focus` 作为键盘和无障碍入口、`pointerenter` 作为桌面 hover 入口；打开 TokenSelector 的 click 路径必须再次调用同一 preload 作为旧钱包 WebView、辅助技术和程序化点击兜底。
+5. `pointerdown → focus → click` 即使连续触发，也必须复用同一个 module-scope Promise，只执行一次动态 import；click 兜底不得等待 preload resolve 后才打开弹层。
+6. 意图 handler 只启动 preload，不调用 `preventDefault()`、不更新 UI、不等待 Promise，不得影响触摸滚动、按钮点击或弹层打开。
+7. 若 bundle/时序测量证明首次用户金额仍等待 `swap-refresh-runtime`，再把该 runtime 纳入同一意图预加载；未证明前不扩大首个意图下载范围。
+8. preload resolve 不触发 quote、selection、余额或池类型请求；失败静默并清理 Promise，正式路径可重试。
+9. 用户触摸后取消点击或改为页面滚动时，允许发生一次受控的模块预加载；该成本必须通过模块范围和全局去重保持有界，禁止因此提前发业务请求。
+10. 保持 `SwapPage` 对这些 runtime 的动态边界，运行 `check:first-screen-runtime` 验证首屏 chunk 没有静态回流。
 
 ### 5.5 增加开发期端到端时序测量
 
@@ -177,7 +185,7 @@ hasActiveAmount
 ### 6.1 选币后立即输入金额
 
 ```text
-pointer/focus token button
+pointerdown/focus token button（click fallback）
 → 并行 preload selector/list/selection/route-discovery runtime
 → 用户选择代币
 → selection 开始
@@ -188,6 +196,18 @@ pointer/focus token button
 ```
 
 不再出现“selection resolve 后仍先发旧 Seed，再等待用户金额”的串行链路。
+
+移动端对应时序为：
+
+```text
+touch pointerdown token button
+→ preload 立即开始
+→ click 兜底复用同一 Promise并打开 TokenSelector
+→ 用户搜索/浏览/选择代币期间继续完成 runtime 下载
+→ selection 启动时直接复用已加载模块
+```
+
+移动端不依赖 hover；`pointerenter` 只作为桌面增强，`pointerdown` 和 click fallback 才是触摸设备的主路径与兜底路径。
 
 ### 6.2 Seed 已经在飞行时输入金额
 
@@ -220,7 +240,7 @@ Seed quoteBest active
 3. Seed active 时，用户金额 task 无需等待 Seed settle 即可开始。
 4. 任意迟到 Seed/旧金额/旧币对结果都不能覆盖 Route cache、QuoteRate、preview 或 executable snapshot。
 5. 用户金额之间继续满足同金额去重、不同金额 latest-wins。
-6. token selector pointer/focus 意图能提前完成相关 runtime import，且不触发网络询价。
+6. token selector 的 touch/pen/mouse `pointerdown`、键盘 `focus` 和 click 兜底能提前完成相关 runtime import，连续事件只加载一次且不触发网络询价。
 7. 开发控制台能还原选币到首个用户报价的主要阶段、排队时间和 RPC 时间。
 8. 生产 bundle 不包含开发时序日志标识，首屏 runtime 边界和 Swap 核心 chunk 预算不回退。
 9. 现有 Seed、本地估算、30秒路径发现、fixed Route、Handler 测税、内盘和提交测试无回归。
@@ -230,12 +250,7 @@ Seed quoteBest active
 实施阶段至少执行：
 
 ```bash
-pnpm exec vitest run tests/unit/routefi-route-cache.test.ts tests/unit/use-routefi-route-discovery-effect.test.tsx tests/unit/swap-page.test.tsx tests/unit/dev-event-log.test.ts
-pnpm run lint
-pnpm run build
-pnpm run check:prod-logs
-pnpm run check:first-screen-runtime
-pnpm run check
+pnpm exec vitest run tests/unit/routefi-route-cache.test.ts tests/unit/use-routefi-route-discovery-effect.test.tsx tests/unit/swap-page.test.tsx tests/unit/token-amount-field.test.tsx tests/unit/dev-event-log.test.ts
 pnpm run check:full
 ```
 
@@ -245,7 +260,9 @@ pnpm run check:full
 2. 打开 TokenSelector，选币后立即输入不同金额。
 3. 检查开发时序日志、Network RPC 顺序和首个显示值。
 4. 重复 Seed 已开始、快速连续输入和快速切币场景。
-5. 验收结束后刷新页面，不广播真实交易。
+5. 使用移动端窄视口检查代币按钮点击和弹层打开不受 preload 阻塞；touch `pointerType` 与连续 `pointerdown/focus/click` 去重由单元测试验证，不能仅凭桌面 hover 结果代替。
+6. 检查仅点击/触摸代币按钮但不完成选择时没有发出 quote、余额或池类型 RPC。
+7. 验收结束后刷新页面，不广播真实交易。
 
 ## 10. 实施顺序
 
@@ -267,6 +284,7 @@ pnpm run check:full
 - Seed 被用户请求抢占时会短暂多一个 RPC；必须把并发严格限制为一个过期 Seed加一个 user lane。
 - 协调器 cleanup 若仍只比较单个 Promise，旧 Seed settle 可能错误清掉新 user state，必须使用 lane/generation 断言覆盖。
 - 过早预加载过多 runtime 可能增加 selector 意图阶段下载量；以 chunk 和实测时序决定是否纳入 `swap-refresh-runtime`。
+- 移动端触摸后转为滚动或取消点击时仍可能触发一次预加载；通过仅加载必要模块、全局 Promise 去重和禁止业务请求把额外成本限制为一次受控下载。
 - 开发计时状态若未在取消路径清理会增长，必须有上限和终态清理。
 
 ### 回退策略
@@ -285,6 +303,7 @@ pnpm run check:full
 - `src/ecosystems/evm/features/swap/page/swap-refresh-runtime.ts`
 - `src/ecosystems/evm/features/swap/quote/routefi-route-cache.ts`
 - `src/ecosystems/evm/domains/quotes/routefi-onchain-quote-source.ts`
+- 必要时 `src/shared/components/TokenSelectButtonView.tsx`
 - `src/shared/debug/dev-event-log.ts`
 - 对应测试和当前有效文档
 
@@ -299,4 +318,4 @@ pnpm run check:full
 5. `test(swap): cover RouteFi selection races and timing`
 6. `docs(swap): record completed selection quote flow`
 
-每次只暂存本计划相关文件，保留工作区中既有的 BSC RPC 节点删除改动。
+每次只暂存本计划相关文件，保留工作区中任何与本计划无关的用户改动。
