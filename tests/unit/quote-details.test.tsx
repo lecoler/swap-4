@@ -221,6 +221,8 @@ describe('QuoteDetails', () => {
     expect(text).toContain('BNB -> WBNB');
     expect(text).not.toContain('DEX 类型');
     expect(container.querySelector('.route-hop-badge')).toBeNull();
+    expect(container.querySelectorAll('.route-path-segment')).toHaveLength(2);
+    expect(container.querySelectorAll('.route-token-node')).toHaveLength(2);
   });
 
   it('shows RouteFi route details action only for RouteFi quotes with legs', () => {

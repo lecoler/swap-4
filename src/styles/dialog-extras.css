@@ -794,6 +794,8 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .route-path-viewport > .route-path > span {
+  align-items: center;
+  display: inline-flex;
   flex: 0 0 auto;
   white-space: nowrap;
 }

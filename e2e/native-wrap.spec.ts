@@ -29,6 +29,7 @@ async function setupNativeWrapPage(page: Page, tokenIn: string, tokenOut: string
 }
 
 test('user can wrap BNB into WBNB without RouteFi', async ({ page }) => {
+  await page.setViewportSize({ width: 438, height: 601 });
   await setupNativeWrapPage(page, ZERO_ADDRESS, WBNB);
 
   await expect(page.locator('.token-button').first()).toContainText('BNB');
@@ -39,10 +40,14 @@ test('user can wrap BNB into WBNB without RouteFi', async ({ page }) => {
   await expect(page.getByText('DEX 类型')).toHaveCount(0);
   await expect(page.getByText('滑点')).toHaveCount(0);
   await expect(page.locator('.detail-route-row .route-path')).toHaveCSS('white-space', 'nowrap');
-  const routeSegmentTops = await page.locator('.detail-route-row .route-path > span').evaluateAll((segments) =>
-    segments.map((segment) => Math.round(segment.getBoundingClientRect().top)),
-  );
-  expect(new Set(routeSegmentTops).size).toBe(1);
+  const routeLayout = await page.locator('.detail-route-row .route-path').evaluate((route) => {
+    const tokenTops = Array.from(route.querySelectorAll('.route-token-node'))
+      .map((token) => token.getBoundingClientRect().top);
+    return {
+      tokenTopSpread: Math.max(...tokenTops) - Math.min(...tokenTops),
+    };
+  });
+  expect(routeLayout.tokenTopSpread).toBeLessThanOrEqual(1);
   await connectMockWallet(page);
   await expect(page.locator('.swap-cta')).toHaveText('兑换');
   await page.locator('.swap-cta').click();

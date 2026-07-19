@@ -119,6 +119,7 @@ describe('theme', () => {
     const routeValueBlock = dialogExtrasCss.match(/\.detail-route-value\s*{[^}]*}/)?.[0] ?? '';
     const routeViewportBlock = dialogExtrasCss.match(/\.route-path-viewport\s*{[^}]*}/)?.[0] ?? '';
     const viewportPathBlock = dialogExtrasCss.match(/\.route-path-viewport > \.route-path\s*{[^}]*}/)?.[0] ?? '';
+    const viewportSegmentBlock = dialogExtrasCss.match(/\.route-path-viewport > \.route-path > span\s*{[^}]*}/)?.[0] ?? '';
 
     expect(routePathBlock).toContain('flex-wrap: nowrap;');
     expect(routePathBlock).toContain('gap: 3px;');
@@ -135,6 +136,9 @@ describe('theme', () => {
     expect(viewportPathBlock).toContain('white-space: nowrap;');
     expect(viewportPathBlock).toContain('width: max-content;');
     expect(viewportPathBlock).toContain('margin-inline-start: auto;');
+    expect(viewportSegmentBlock).toContain('align-items: center;');
+    expect(viewportSegmentBlock).toContain('display: inline-flex;');
+    expect(viewportSegmentBlock).toContain('white-space: nowrap;');
     expect(componentsCss).toMatch(/@media \(max-width: 640px\)[\s\S]*?\.route-hop\s*{[\s\S]*?min-width:\s*34px;/);
     expect(componentsCss).toMatch(/@media \(max-width: 640px\)[\s\S]*?\.route-hop-arrow-svg\s*{[\s\S]*?width:\s*32px;/);
   });

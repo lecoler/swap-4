@@ -117,13 +117,15 @@ export function RoutePath({
         {display.map((item, index) => {
           const normalized = isHexAddress(item) ? item.toLowerCase() : item;
           return (
-            <span key={`${item}-${index}`}>
+            <span class="route-path-segment" key={`${item}-${index}`}>
               {index > 0 ? ' -> ' : null}
-              <RouteTokenSymbol
-                value={item}
-                token={isHexAddress(item) ? knownByAddress.get(normalized) ?? resolvedTokens[normalized] : undefined}
-                loading={isHexAddress(item) && loadingAddresses.has(normalized)}
-              />
+              <span class="route-token-node">
+                <RouteTokenSymbol
+                  value={item}
+                  token={isHexAddress(item) ? knownByAddress.get(normalized) ?? resolvedTokens[normalized] : undefined}
+                  loading={isHexAddress(item) && loadingAddresses.has(normalized)}
+                />
+              </span>
             </span>
           );
         })}
