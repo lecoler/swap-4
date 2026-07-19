@@ -77,6 +77,8 @@ pnpm check:internal-rpc-leak
 
 结果保存在内存和 `w.rpc-health.v1.<chainId>` sessionStorage 快照中。快照只存 endpoint ID、动态容差与健康指标，通过独立健康快照 schema 和节点配置 revision 失效；本次排序语义调整会自动清理旧排名。ID 最多包含疑似凭据的末 4 位脱敏标识，不存完整 URL 或 Key。
 
+RouteFi direct quote 每次取得非空响应时复用该次真实请求耗时，按 endpoint 在内存滚动保留最近 5 个成功样本；Footer 优先显示其中位数，并在备用 endpoint 成功时将节点 ID 与延迟一次发布。该展示指标不写入 sessionStorage、不参与节点排序，也不新增 RPC 请求；当前还没有实际询价样本时继续显示启动测速的 RTT 中位数。
+
 ## 运行期故障切换
 
 - viem fallback 按当前健康顺序逐 endpoint 尝试，每个 transport 不做内部重复重试。

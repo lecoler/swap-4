@@ -8,7 +8,7 @@ import {
 import {
   clearActiveRpcEndpointsForTests,
   isRpcEndpointCoolingDown,
-  markActiveRpcEndpoint,
+  recordActiveRpcEndpointLatency,
 } from '../../rpc/rpc-health-store';
 import type { ReadMulticallClient } from '../../rpc/read-multicall';
 
@@ -29,6 +29,12 @@ const ROUTEFI_INCOMPATIBLE_COOLDOWN_MS = 10 * 60_000;
 const ROUTEFI_TRANSIENT_COOLDOWN_MS = 30_000;
 const capabilityStates = new Map<string, RouteFiRpcCapabilityState>();
 const clients = new Map<number, ReadMulticallClient>();
+
+function now(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
+}
 
 function capabilityKey(chainId: number, endpointId: string): string {
   return `${chainId}:${endpointId}`;
@@ -119,14 +125,15 @@ function clearCapabilityFailure(endpoint: RuntimeRpcEndpoint): void {
 async function callRouteFiEndpoint(
   endpoint: RuntimeRpcEndpoint,
   input: { to: `0x${string}`; data: Hex },
-): Promise<{ data?: Hex }> {
+): Promise<{ data?: Hex; latencyMs: number }> {
+  const startedAt = now();
   const response = await createPublicReadEndpointClient(endpoint).call({
     to: input.to,
     data: input.data,
     batch: false,
   });
   if (!response.data || response.data === '0x') throw new Error('ROUTEFI_RPC_EMPTY_RESULT');
-  return { data: response.data };
+  return { data: response.data, latencyMs: Math.max(0, now() - startedAt) };
 }
 
 async function callRouteFiWithFailover(
@@ -141,7 +148,11 @@ async function callRouteFiWithFailover(
     try {
       const response = await callRouteFiEndpoint(endpoint, input);
       clearCapabilityFailure(endpoint);
-      markActiveRpcEndpoint(chainId, endpoint.id);
+      recordActiveRpcEndpointLatency({
+        chainId,
+        endpointId: endpoint.id,
+        latencyMs: response.latencyMs,
+      });
       if (failures.length) {
         markCapabilityFailures(failures);
         if (__DEV_EVENT_LOG__) {
@@ -152,7 +163,7 @@ async function callRouteFiWithFailover(
           }));
         }
       }
-      return response;
+      return { data: response.data };
     } catch (error) {
       const kind = classifyRouteFiRpcFailure(error);
       if (kind === 'business') throw error;

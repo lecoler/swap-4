@@ -29,6 +29,16 @@ export interface RpcEndpointHealth {
   lastFailureType?: RpcFailureType;
 }
 
+export interface RpcEndpointRuntimeLatency {
+  medianRttMs: number;
+  observedAt: number;
+  sampleCount: number;
+}
+
+interface RpcEndpointRuntimeLatencyState extends RpcEndpointRuntimeLatency {
+  samples: number[];
+}
+
 interface StoredRpcEndpointHealth extends Omit<RpcEndpointHealth, 'latestBlockNumber'> {
   latestBlockNumber?: string;
 }
@@ -42,12 +52,21 @@ interface StoredRpcHealthSnapshot {
 const STORAGE_PREFIX = 'w.rpc-health.v1';
 const RPC_HEALTH_SNAPSHOT_SCHEMA_VERSION = 3;
 const states = new Map<number, Map<string, RpcEndpointHealth>>();
+const runtimeLatencyStates = new Map<number, Map<string, RpcEndpointRuntimeLatencyState>>();
 const activeEndpointIds = new Map<number, string>();
 const listeners = new Map<number, Set<() => void>>();
 let healthRevision = 0;
+const RUNTIME_LATENCY_SAMPLE_LIMIT = 5;
 
 function notify(chainId: number): void {
   for (const listener of listeners.get(chainId) ?? []) listener();
+}
+
+function median(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  if (sorted.length % 2) return sorted[middle] ?? 0;
+  return ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
 }
 
 function storageKey(chainId: number): string {
@@ -240,6 +259,44 @@ export function getActiveRpcEndpointId(chainId: number): string | undefined {
   return activeEndpointIds.get(chainId);
 }
 
+export function getRpcEndpointRuntimeLatency(
+  chainId: number,
+  endpointId: string,
+): Readonly<RpcEndpointRuntimeLatency> | undefined {
+  const state = runtimeLatencyStates.get(chainId)?.get(endpointId);
+  if (!state) return undefined;
+  return {
+    medianRttMs: state.medianRttMs,
+    observedAt: state.observedAt,
+    sampleCount: state.sampleCount,
+  };
+}
+
+export function recordActiveRpcEndpointLatency(input: {
+  chainId: number;
+  endpointId: string;
+  latencyMs: number;
+  observedAt?: number;
+}): void {
+  if (!Number.isFinite(input.latencyMs) || input.latencyMs < 0) {
+    markActiveRpcEndpoint(input.chainId, input.endpointId);
+    return;
+  }
+  const chainState = runtimeLatencyStates.get(input.chainId) ?? new Map<string, RpcEndpointRuntimeLatencyState>();
+  const previous = chainState.get(input.endpointId);
+  const samples = [...(previous?.samples ?? []), input.latencyMs].slice(-RUNTIME_LATENCY_SAMPLE_LIMIT);
+  chainState.set(input.endpointId, {
+    samples,
+    medianRttMs: median(samples),
+    observedAt: input.observedAt ?? Date.now(),
+    sampleCount: samples.length,
+  });
+  runtimeLatencyStates.set(input.chainId, chainState);
+  activeEndpointIds.set(input.chainId, input.endpointId);
+  healthRevision += 1;
+  notify(input.chainId);
+}
+
 export function markActiveRpcEndpoint(chainId: number, endpointId: string): void {
   if (activeEndpointIds.get(chainId) === endpointId) return;
   activeEndpointIds.set(chainId, endpointId);
@@ -262,6 +319,7 @@ export function subscribeRpcHealth(chainId: number, listener: () => void): () =>
 
 export function clearRpcHealthForTests(): void {
   states.clear();
+  runtimeLatencyStates.clear();
   activeEndpointIds.clear();
   listeners.clear();
   healthRevision = 0;

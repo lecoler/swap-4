@@ -3,6 +3,7 @@ import {
   applyRpcProbeSummaries,
   clearActiveRpcEndpointsForTests,
   markActiveRpcEndpoint,
+  recordActiveRpcEndpointLatency,
 } from '../../src/ecosystems/evm/domains/rpc/rpc-health-store';
 import {
   clearRpcSelectionForTests,
@@ -63,6 +64,21 @@ describe('RPC footer status runtime', () => {
     expect(listener).toHaveBeenLastCalledWith({
       id: 'backup',
       latencyMs: 480,
+      unavailable: false,
+    });
+    unsubscribe();
+  });
+
+  it('publishes the successful RouteFi endpoint and its runtime latency together', () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeRpcFooterStatus(CHAIN_ID, listener);
+
+    recordActiveRpcEndpointLatency({ chainId: CHAIN_ID, endpointId: 'backup', latencyMs: 330 });
+
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(listener).toHaveBeenLastCalledWith({
+      id: 'backup',
+      latencyMs: 330,
       unavailable: false,
     });
     unsubscribe();

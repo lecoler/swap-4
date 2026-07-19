@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   applyRpcProbeSummaries,
   clearRpcHealthForTests,
+  getRpcEndpointRuntimeLatency,
   markRpcEndpointFailure,
   markRpcEndpointSuccess,
   orderRpcEndpoints,
+  recordActiveRpcEndpointLatency,
 } from '../../src/ecosystems/evm/domains/rpc/rpc-health-store';
 import { reportRpcEndpointError } from '../../src/ecosystems/evm/domains/rpc/rpc-selector';
 import type { RpcEndpointConfig } from '../../src/ecosystems/evm/domains/rpc/rpc-config';
@@ -105,5 +107,25 @@ describe('rpc health store', () => {
     reportRpcEndpointError(endpoints[0]!, Object.assign(new Error('execution reverted'), { name: 'RpcRequestError' }));
     reportRpcEndpointError(endpoints[0]!, Object.assign(new Error('execution reverted'), { name: 'RpcRequestError' }));
     expect(orderRpcEndpoints(endpoints).map((endpoint) => endpoint.id)).toEqual(['a', 'b']);
+  });
+
+  it('keeps the latest five successful runtime samples without changing probe ranking', () => {
+    applyRpcProbeSummaries(56, [
+      { endpointId: 'a', successCount: 4, medianRttMs: 20, headLag: 0 },
+      { endpointId: 'b', successCount: 4, medianRttMs: 40, headLag: 0 },
+    ]);
+
+    for (const latencyMs of [30, 1_000, 10, 20, 40, 50]) {
+      recordActiveRpcEndpointLatency({ chainId: 56, endpointId: 'b', latencyMs });
+    }
+
+    expect(getRpcEndpointRuntimeLatency(56, 'b')).toEqual({
+      medianRttMs: 40,
+      observedAt: expect.any(Number),
+      sampleCount: 5,
+    });
+    expect(orderRpcEndpoints(endpoints).map((endpoint) => endpoint.id)).toEqual(['a', 'b']);
+    expect(sessionStorage.getItem('w.rpc-health.v1.56')).not.toContain('sampleCount');
+    expect(sessionStorage.getItem('w.rpc-health.v1.56')).not.toContain('observedAt');
   });
 });

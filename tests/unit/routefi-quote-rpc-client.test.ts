@@ -12,7 +12,10 @@ import {
   type RuntimeRpcEndpoint,
 } from '../../src/ecosystems/evm/domains/rpc/rpc-selector';
 import { executeAggregateReadPlan } from '../../src/ecosystems/evm/domains/rpc/aggregate-read-plan';
-import { getActiveRpcEndpointId } from '../../src/ecosystems/evm/domains/rpc/rpc-health-store';
+import {
+  getActiveRpcEndpointId,
+  getRpcEndpointRuntimeLatency,
+} from '../../src/ecosystems/evm/domains/rpc/rpc-health-store';
 
 const CHAIN_ID = 56;
 const ROUTEFI_CONFIG = getRouteFiOnchainConfig(CHAIN_ID);
@@ -70,6 +73,8 @@ describe('RouteFi quote RPC client', () => {
       .resolves.toEqual({ data: '0x1234' });
     expect(urls).toEqual([first.url, second.url]);
     expect(getActiveRpcEndpointId(CHAIN_ID)).toBe(second.id);
+    expect(getRpcEndpointRuntimeLatency(CHAIN_ID, second.id)).toMatchObject({ sampleCount: 1 });
+    expect(getRpcEndpointRuntimeLatency(CHAIN_ID, second.id)?.medianRttMs).toBeGreaterThanOrEqual(0);
 
     urls.length = 0;
     await expect(client.call({ to: QUOTE_ENGINE, data: '0xabcd', batch: false }))
