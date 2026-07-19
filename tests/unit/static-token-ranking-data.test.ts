@@ -174,6 +174,7 @@ describe('static token ranking data', () => {
       baseUrl: '/testResources',
       origin: 'https://app.example',
       fetcher: vi.fn().mockRejectedValue(new Error('offline')),
+      retryDelaysMs: [],
       storage: {
         getItem: (key) => values.get(key) ?? null,
         setItem: (key, value) => values.set(key, value),

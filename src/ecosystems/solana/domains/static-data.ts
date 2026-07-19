@@ -32,6 +32,7 @@ async function loadStaticTokens(revalidate: boolean, signal?: AbortSignal): Prom
   const baseUrl = getStaticDataBaseUrl();
   if (!baseUrl) return [];
   const result = await getDefaultStaticDataClient().getTokenList(SOLANA_CHAIN_ID, { revalidate, signal });
+  if (result.source === 'unavailable') throw new Error('Static Solana token list is unavailable');
   return adaptSolanaStaticTokenList(result.data, { baseUrl });
 }
 

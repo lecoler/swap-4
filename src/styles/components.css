@@ -1406,6 +1406,21 @@ html[data-theme='dark'] .brand-title {
   transform: translateY(0);
 }
 
+.swap-banner-error {
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--muted);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  max-width: 430px;
+  min-height: 72px;
+  padding: 14px 16px;
+  width: 100%;
+}
+
 .swap-cta.swap-cta-warning {
   background: var(--warn);
   color: #1b1102;

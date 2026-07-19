@@ -158,6 +158,7 @@ export const zhCNApp: LocaleMessages = {
   "Loading token rankings": "代币榜单加载中",
   "No ranked tokens yet": "暂无上榜代币",
   "Failed to load token rankings": "代币榜单加载失败",
+  "Failed to load banner": "Banner 加载失败",
   "Show token rankings": "显示代币榜单",
   "Hide token rankings": "隐藏代币榜单",
   "View token details": "查看代币详情",

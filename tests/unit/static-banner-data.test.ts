@@ -123,6 +123,7 @@ describe('static banner data', () => {
       fetcher: vi.fn().mockRejectedValue(new Error('offline')),
       storage: storageAdapter,
       origin: 'https://app.example',
+      retryDelaysMs: [],
     });
     await expect(offlineClient.getBanners()).resolves.toMatchObject({ source: 'stale', data: makeBanners() });
   });

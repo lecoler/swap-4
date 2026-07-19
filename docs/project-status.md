@@ -39,7 +39,7 @@
 | Handler | 当前启用参数化 ABI 地址 `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48`；前端每次价格/测税调用传入当前 QuoteEngine 与 SwapExecutor，地址、ABI、调用参数和测税缓存 schema 已原子切换。链上 checksum、非代理、owner、`0.002 BNB` 余额、源码 runtime 一致性、RouteFi/内盘价格、internal/routed 测税和提款权限只读门禁全部通过。既有失败隔离和第三方候补保持不变，未增加临时停用逻辑 |
 | 自动滑点 | 首次访问默认开启；当前方向 Handler fresh 实测优先，不可用时使用 GoPlus/Honeypot 有效方向税率的 bps 平均值；两者都不可用时保留自动偏好并临时使用手动滑点；有效滑点超过 10% 时允许继续交易并把交易按钮显示为 warning |
 | 风险/K 线 | EVM 使用 GoPlus + Honeypot，Solana 使用 RugCheck/GoPlus/JupShield；K 线按需通过 GeckoTerminal 加载 |
-| 静态数据 | Manifest、全局 Banner、多链 token list、分链榜单、SHA-256 与 last-known-good 缓存已接入；缓存 key 不含来源 URL，Banner 全局一条、token list/榜单每链每功能一条；Manifest 在同一 client 内进行 in-flight 合并并复用 60 秒已校验内存快照；HTTP 局域网无 SubtleCrypto 时使用等价 hash fallback |
+| 静态数据 | Manifest、全局 Banner、多链 token list、分链榜单、SHA-256 与 last-known-good 缓存已接入；缓存 key 不含来源 URL，Banner 全局一条、token list/榜单每链每功能一条；Manifest 在同一 client 内进行 in-flight 合并并复用 60 秒已校验内存快照，Manifest/内容请求各有独立 8 秒预算；页面先显示缓存并后台刷新，失败按 1/3/10 秒限次重试，冷缓存失败以 `unavailable` 区分于合法空内容；HTTP 局域网无 SubtleCrypto 时使用等价 hash fallback |
 | Solana 代币图片 | 默认 SOL/USDT 首屏图片合计由 20.3KB 降至 9.4KB；四张常用代币图合计由 182.5KB 降至 23.0KB，并受 24KB 构建门禁保护 |
 | 代币榜单 | EVM/Solana 共用三列紧凑榜单和详情弹层；移动端整卡打开详情，购买/复制保持独立；购买按钮为主色文字的朴素样式；入口图标以中性色/主色区分收起与展开状态 |
 

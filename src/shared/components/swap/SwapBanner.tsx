@@ -7,14 +7,24 @@ import { SwapBannerPlaceholder } from './SwapBannerPlaceholder';
 interface SwapBannerProps {
   loading: boolean;
   banner?: ActiveStaticBanner;
+  error?: string;
+  onRetry?: () => void;
 }
 
-function SwapBannerView({ loading, banner }: SwapBannerProps) {
+function SwapBannerView({ loading, banner, error, onRetry }: SwapBannerProps) {
   const [imageFailed, setImageFailed] = useState(false);
 
   useEffect(() => setImageFailed(false), [banner?.imageUrl]);
 
   if (loading) return <SwapBannerPlaceholder />;
+  if (error && !banner) {
+    return (
+      <section class="swap-banner-error" role="status">
+        <span>{error}</span>
+        {onRetry ? <button class="button secondary" type="button" onClick={onRetry}>{t('Retry')}</button> : null}
+      </section>
+    );
+  }
   if (!banner || imageFailed) return null;
 
   const image = (

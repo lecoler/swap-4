@@ -155,6 +155,8 @@ export function SwapPage(props: SwapPageProps) {
   const { chainId, wallet } = props;
   const [activeBanner, setActiveBanner] = useState<ActiveStaticBanner>();
   const [bannerLoading, setBannerLoading] = useState(true);
+  const [bannerError, setBannerError] = useState('');
+  const [bannerRetry, setBannerRetry] = useState(0);
   const [rankingItems, setRankingItems] = useState<ActiveStaticTokenRankingItem[]>([]);
   const [rankingLoading, setRankingLoading] = useState(true);
   const [rankingError, setRankingError] = useState('');
@@ -295,12 +297,30 @@ export function SwapPage(props: SwapPageProps) {
     if (!secondaryRuntimeReady) return undefined;
     const controller = new AbortController();
     let active = true;
+    let hasUsableBanner = false;
+    setBannerLoading(true);
+    setBannerError('');
     void import('../../../../../shared/static-data/banner-runtime')
-      .then((runtime) => runtime.loadActiveStaticBanner(controller.signal))
-      .then((banner) => {
-        if (active) setActiveBanner(banner);
+      .then(async (runtime) => {
+        const cachedBanner = await runtime.loadCachedActiveStaticBanner(controller.signal);
+        if (active && cachedBanner) {
+          hasUsableBanner = true;
+          setActiveBanner(cachedBanner);
+          setBannerLoading(false);
+        }
+        return runtime.loadActiveStaticBanner(controller.signal);
       })
-      .catch(() => undefined)
+      .then((banner) => {
+        if (active) {
+          setActiveBanner(banner);
+          setBannerError('');
+        }
+      })
+      .catch(() => {
+        if (active && !controller.signal.aborted && !hasUsableBanner) {
+          setBannerError(t('Failed to load banner'));
+        }
+      })
       .finally(() => {
         if (active) setBannerLoading(false);
       });
@@ -308,7 +328,7 @@ export function SwapPage(props: SwapPageProps) {
       active = false;
       controller.abort();
     };
-  }, [secondaryRuntimeReady]);
+  }, [bannerRetry, secondaryRuntimeReady]);
 
   const rankingTokenKey = useMemo(
     () => tokens
@@ -326,12 +346,22 @@ export function SwapPage(props: SwapPageProps) {
     }
     const controller = new AbortController();
     let active = true;
+    const visibleTokenAddresses = new Set(rankingTokenKey ? rankingTokenKey.split('|') : []);
+    const runtimePromise = import('../../../../../shared/static-data/token-ranking-runtime');
+    setRankingLoading(true);
+    setRankingError('');
+    void runtimePromise
+      .then((runtime) => runtime.loadCachedActiveTokenRankings({ chainId, visibleTokenAddresses, signal: controller.signal }))
+      .then((items) => {
+        if (active && items.length > 0) {
+          setRankingItems(items);
+          setRankingLoading(false);
+        }
+      })
+      .catch(() => undefined);
     const cancelIdleLoad = requestDelayedRefreshIdleCallback(() => {
       if (!active) return;
-      setRankingLoading(true);
-      setRankingError('');
-      const visibleTokenAddresses = new Set(rankingTokenKey ? rankingTokenKey.split('|') : []);
-      void import('../../../../../shared/static-data/token-ranking-runtime')
+      void runtimePromise
         .then((runtime) => runtime.loadActiveTokenRankings({ chainId, visibleTokenAddresses, signal: controller.signal }))
         .then((items) => {
           if (active) setRankingItems(items);
@@ -1310,7 +1340,14 @@ export function SwapPage(props: SwapPageProps) {
       >
         <div class="swap-main-column">
           {SwapBanner
-            ? <SwapBanner loading={bannerLoading} banner={activeBanner} />
+            ? (
+              <SwapBanner
+                loading={bannerLoading}
+                banner={activeBanner}
+                error={bannerError}
+                onRetry={() => setBannerRetry((current) => current + 1)}
+              />
+            )
             : <SwapBannerPlaceholder />}
           <div class="swap-card-slot" ref={swapAnchorRef}>
             <SwapPanel

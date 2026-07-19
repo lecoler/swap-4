@@ -158,6 +158,7 @@ export const zhTWApp: LocaleMessages = {
   "Loading token rankings": "代幣榜單載入中",
   "No ranked tokens yet": "暫無上榜代幣",
   "Failed to load token rankings": "代幣榜單載入失敗",
+  "Failed to load banner": "Banner 載入失敗",
   "Show token rankings": "顯示代幣榜單",
   "Hide token rankings": "隱藏代幣榜單",
   "View token details": "查看代幣詳情",

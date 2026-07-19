@@ -1,4 +1,4 @@
-export type StaticDataSource = 'disabled' | 'fresh' | 'cached' | 'stale';
+export type StaticDataSource = 'disabled' | 'fresh' | 'cached' | 'stale' | 'unavailable';
 
 export interface StaticDataResult<T> {
   data: T;

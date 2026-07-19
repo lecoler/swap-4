@@ -3,16 +3,37 @@ import { getDefaultStaticDataClient } from './client';
 import { selectVisibleTokenRankings } from './selectors';
 import type { ActiveStaticTokenRankingItem } from './types';
 
-export async function loadActiveTokenRankings(input: {
+interface LoadActiveTokenRankingsInput {
   chainId: number;
   visibleTokenAddresses: ReadonlySet<string>;
   signal?: AbortSignal;
-}): Promise<ActiveStaticTokenRankingItem[]> {
+}
+
+async function loadTokenRankings(
+  input: LoadActiveTokenRankingsInput,
+  revalidate: boolean,
+): Promise<ActiveStaticTokenRankingItem[]> {
   const baseUrl = getStaticDataBaseUrl();
   if (!baseUrl) return [];
-  const result = await getDefaultStaticDataClient().getTokenRanking(input.chainId, { signal: input.signal });
+  const result = await getDefaultStaticDataClient().getTokenRanking(input.chainId, {
+    signal: input.signal,
+    revalidate,
+  });
+  if (result.source === 'unavailable') throw new Error('Static token ranking data is unavailable');
   return selectVisibleTokenRankings(result.data, {
     visibleTokenAddresses: input.visibleTokenAddresses,
     baseUrl,
   });
+}
+
+export function loadCachedActiveTokenRankings(
+  input: LoadActiveTokenRankingsInput,
+): Promise<ActiveStaticTokenRankingItem[]> {
+  return loadTokenRankings(input, false);
+}
+
+export function loadActiveTokenRankings(
+  input: LoadActiveTokenRankingsInput,
+): Promise<ActiveStaticTokenRankingItem[]> {
+  return loadTokenRankings(input, true);
 }

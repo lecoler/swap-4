@@ -25,10 +25,12 @@ vi.mock('../../src/ecosystems/solana/domains/static-data', () => ({
 }));
 
 const tokenRankingRuntimeMock = vi.hoisted(() => ({
+  loadCached: vi.fn(async () => [] as ActiveStaticTokenRankingItem[]),
   load: vi.fn(async () => [] as ActiveStaticTokenRankingItem[]),
 }));
 
 vi.mock('../../src/shared/static-data/token-ranking-runtime', () => ({
+  loadCachedActiveTokenRankings: tokenRankingRuntimeMock.loadCached,
   loadActiveTokenRankings: tokenRankingRuntimeMock.load,
 }));
 
@@ -129,6 +131,7 @@ describe('SolanaSwapPage', () => {
     globalRefreshScheduler.clearTasks();
     solanaStaticDataMock.loadCached.mockReset().mockResolvedValue([]);
     solanaStaticDataMock.refresh.mockReset().mockResolvedValue([]);
+    tokenRankingRuntimeMock.loadCached.mockReset().mockResolvedValue([]);
     tokenRankingRuntimeMock.load.mockReset().mockResolvedValue([]);
   });
 

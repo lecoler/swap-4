@@ -56,6 +56,8 @@ export interface StaticBannerClientOptions {
   fetcher?: typeof fetch;
   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & Partial<Pick<Storage, 'key' | 'length'>>;
   origin?: string;
+  requestTimeoutMs?: number;
+  retryDelaysMs?: readonly number[];
 }
 
 function cacheKey(): string {
@@ -96,11 +98,11 @@ async function readBytes(response: Response, maxBytes: number): Promise<Uint8Arr
   return bytes;
 }
 
-function combineSignal(signal?: AbortSignal): { signal: AbortSignal; cleanup: () => void } {
+function combineSignal(signal: AbortSignal | undefined, timeoutMs: number): { signal: AbortSignal; cleanup: () => void } {
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener('abort', abort, { once: true });
-  const timeout = globalThis.setTimeout(abort, REQUEST_TIMEOUT_MS);
+  const timeout = globalThis.setTimeout(abort, timeoutMs);
   return {
     signal: controller.signal,
     cleanup: () => {
@@ -110,18 +112,35 @@ function combineSignal(signal?: AbortSignal): { signal: AbortSignal; cleanup: ()
   };
 }
 
+function waitForRetry(delayMs: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(signal.reason ?? new Error('Static data request aborted'));
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      globalThis.clearTimeout(timeout);
+      reject(signal?.reason ?? new Error('Static data request aborted'));
+    };
+    const timeout = globalThis.setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, delayMs);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 export function createStaticDataClient(options: StaticBannerClientOptions): StaticDataClient {
   const baseUrl = normalizeStaticDataBaseUrl(options.baseUrl);
   const fetcher = options.fetcher ?? fetch;
   const storage = options.storage;
   const origin = options.origin ?? globalThis.location?.origin;
+  const requestTimeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
+  const retryDelaysMs = options.retryDelaysMs ?? [1_000, 3_000, 10_000];
   if (storage) removeLegacyStaticDataCaches(storage, baseUrl);
   let manifestSnapshot: { data: StaticDataManifest; expiresAt: number } | undefined;
   let manifestRequest: Promise<StaticDataManifest> | undefined;
 
   const requestManifest = async (): Promise<StaticDataManifest> => {
     if (baseUrl === undefined) throw new Error('Static data is disabled');
-    const request = combineSignal();
+    const request = combineSignal(undefined, requestTimeoutMs);
     try {
       const response = await fetcher(resolveStaticDataUrl(baseUrl, '/manifest.json', origin), {
         cache: 'no-cache',
@@ -225,6 +244,19 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
     }
   };
 
+  const requestWithRetry = async <T>(
+    request: () => Promise<StaticDataResult<T>>,
+    signal?: AbortSignal,
+  ): Promise<StaticDataResult<T>> => {
+    let result = await request();
+    for (const delayMs of retryDelaysMs) {
+      if (result.source !== 'stale' && result.source !== 'unavailable') return result;
+      await waitForRetry(delayMs, signal);
+      result = await request();
+    }
+    return result;
+  };
+
   return {
     async getTokenList(chainId, requestOptions = {}) {
       const empty: TokenListPayload = {
@@ -241,59 +273,72 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
           ? { data: cached.payload, source: 'cached', version: cached.entry.version, hash: cached.entry.hash }
           : { data: empty, source: 'cached' };
       }
-      const request = combineSignal(requestOptions.signal);
-      try {
-        const manifest = await loadManifest(request.signal);
-        const entry = manifest.resources.tokenLists[String(chainId)];
-        if (!entry) throw new Error(`Token list is unavailable for chain ${chainId}`);
-        if (cached?.entry.hash === entry.hash) {
-          return { data: cached.payload, source: 'cached', revision: manifest.revision, version: entry.version, hash: entry.hash };
+      return requestWithRetry(async () => {
+        try {
+          const manifest = await loadManifest(requestOptions.signal);
+          const entry = manifest.resources.tokenLists[String(chainId)];
+          if (!entry) throw new Error(`Token list is unavailable for chain ${chainId}`);
+          if (cached?.entry.hash === entry.hash) {
+            return { data: cached.payload, source: 'cached', revision: manifest.revision, version: entry.version, hash: entry.hash };
+          }
+          const payloadRequest = combineSignal(requestOptions.signal, requestTimeoutMs);
+          try {
+            const payloadResponse = await fetcher(resolveStaticDataUrl(baseUrl, entry.url, origin), {
+              cache: 'force-cache',
+              signal: payloadRequest.signal,
+            });
+            const payloadBytes = await readBytes(payloadResponse, TOKEN_LIST_MAX_BYTES);
+            if (await sha256Hex(payloadBytes) !== entry.hash) throw new Error('Token list payload hash mismatch');
+            const payload = parseTokenListPayload(JSON.parse(decodeUtf8(payloadBytes)) as unknown, { chainId, entry });
+            writeTokenListCache(chainId, { schemaVersion: 2, entry, payload });
+            return { data: payload, source: 'fresh', revision: manifest.revision, version: entry.version, hash: entry.hash };
+          } finally {
+            payloadRequest.cleanup();
+          }
+        } catch (error) {
+          if (requestOptions.signal?.aborted) throw error;
+          return cached
+            ? { data: cached.payload, source: 'stale', version: cached.entry.version, hash: cached.entry.hash }
+            : { data: empty, source: 'unavailable' };
         }
-        const payloadResponse = await fetcher(resolveStaticDataUrl(baseUrl, entry.url, origin), {
-          cache: 'force-cache',
-          signal: request.signal,
-        });
-        const payloadBytes = await readBytes(payloadResponse, TOKEN_LIST_MAX_BYTES);
-        if (await sha256Hex(payloadBytes) !== entry.hash) throw new Error('Token list payload hash mismatch');
-        const payload = parseTokenListPayload(JSON.parse(decodeUtf8(payloadBytes)) as unknown, { chainId, entry });
-        writeTokenListCache(chainId, { schemaVersion: 2, entry, payload });
-        return { data: payload, source: 'fresh', revision: manifest.revision, version: entry.version, hash: entry.hash };
-      } catch (error) {
-        if (requestOptions.signal?.aborted) throw error;
-        return cached
-          ? { data: cached.payload, source: 'stale', version: cached.entry.version, hash: cached.entry.hash }
-          : { data: empty, source: 'stale' };
-      } finally {
-        request.cleanup();
-      }
+      }, requestOptions.signal);
     },
     async getBanners(requestOptions = {}) {
       if (baseUrl === undefined) return { data: EMPTY_BANNERS, source: 'disabled' };
       const cached = readCache();
-      const request = combineSignal(requestOptions.signal);
-      try {
-        const manifest = await loadManifest(request.signal);
-        const entry = manifest.resources.banners;
-        if (cached?.entry.hash === entry.hash) {
-          return { data: cached.payload, source: 'cached', revision: manifest.revision, version: entry.version, hash: entry.hash };
-        }
-        const payloadResponse = await fetcher(resolveStaticDataUrl(baseUrl, entry.url, origin), {
-          cache: 'force-cache',
-          signal: request.signal,
-        });
-        const payloadBytes = await readBytes(payloadResponse, BANNERS_MAX_BYTES);
-        if (await sha256Hex(payloadBytes) !== entry.hash) throw new Error('Banner payload hash mismatch');
-        const payload = parseBannersPayload(JSON.parse(decodeUtf8(payloadBytes)) as unknown, { entry });
-        writeCache({ schemaVersion: 2, entry, payload });
-        return { data: payload, source: 'fresh', revision: manifest.revision, version: entry.version, hash: entry.hash };
-      } catch (error) {
-        if (requestOptions.signal?.aborted) throw error;
+      if (requestOptions.revalidate === false) {
         return cached
-          ? { data: cached.payload, source: 'stale', version: cached.entry.version, hash: cached.entry.hash }
-          : { data: EMPTY_BANNERS, source: 'stale' };
-      } finally {
-        request.cleanup();
+          ? { data: cached.payload, source: 'cached', version: cached.entry.version, hash: cached.entry.hash }
+          : { data: EMPTY_BANNERS, source: 'cached' };
       }
+      return requestWithRetry(async () => {
+        try {
+          const manifest = await loadManifest(requestOptions.signal);
+          const entry = manifest.resources.banners;
+          if (cached?.entry.hash === entry.hash) {
+            return { data: cached.payload, source: 'cached', revision: manifest.revision, version: entry.version, hash: entry.hash };
+          }
+          const payloadRequest = combineSignal(requestOptions.signal, requestTimeoutMs);
+          try {
+            const payloadResponse = await fetcher(resolveStaticDataUrl(baseUrl, entry.url, origin), {
+              cache: 'force-cache',
+              signal: payloadRequest.signal,
+            });
+            const payloadBytes = await readBytes(payloadResponse, BANNERS_MAX_BYTES);
+            if (await sha256Hex(payloadBytes) !== entry.hash) throw new Error('Banner payload hash mismatch');
+            const payload = parseBannersPayload(JSON.parse(decodeUtf8(payloadBytes)) as unknown, { entry });
+            writeCache({ schemaVersion: 2, entry, payload });
+            return { data: payload, source: 'fresh', revision: manifest.revision, version: entry.version, hash: entry.hash };
+          } finally {
+            payloadRequest.cleanup();
+          }
+        } catch (error) {
+          if (requestOptions.signal?.aborted) throw error;
+          return cached
+            ? { data: cached.payload, source: 'stale', version: cached.entry.version, hash: cached.entry.hash }
+            : { data: EMPTY_BANNERS, source: 'unavailable' };
+        }
+      }, requestOptions.signal);
     },
     async getTokenRanking(chainId, requestOptions = {}) {
       const empty: TokenRankingPayload = {
@@ -310,31 +355,35 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
           ? { data: cached.payload, source: 'cached', version: cached.entry.version, hash: cached.entry.hash }
           : { data: empty, source: 'cached' };
       }
-      const request = combineSignal(requestOptions.signal);
-      try {
-        const manifest = await loadManifest(request.signal);
-        const entry = manifest.resources.tokenRankings[String(chainId)];
-        if (!entry) throw new Error(`Token ranking is unavailable for chain ${chainId}`);
-        if (cached?.entry.hash === entry.hash) {
-          return { data: cached.payload, source: 'cached', revision: manifest.revision, version: entry.version, hash: entry.hash };
+      return requestWithRetry(async () => {
+        try {
+          const manifest = await loadManifest(requestOptions.signal);
+          const entry = manifest.resources.tokenRankings[String(chainId)];
+          if (!entry) throw new Error(`Token ranking is unavailable for chain ${chainId}`);
+          if (cached?.entry.hash === entry.hash) {
+            return { data: cached.payload, source: 'cached', revision: manifest.revision, version: entry.version, hash: entry.hash };
+          }
+          const payloadRequest = combineSignal(requestOptions.signal, requestTimeoutMs);
+          try {
+            const payloadResponse = await fetcher(resolveStaticDataUrl(baseUrl, entry.url, origin), {
+              cache: 'force-cache',
+              signal: payloadRequest.signal,
+            });
+            const payloadBytes = await readBytes(payloadResponse, TOKEN_RANKING_MAX_BYTES);
+            if (await sha256Hex(payloadBytes) !== entry.hash) throw new Error('Token ranking payload hash mismatch');
+            const payload = parseTokenRankingPayload(JSON.parse(decodeUtf8(payloadBytes)) as unknown, { chainId, entry });
+            writeTokenRankingCache(chainId, { schemaVersion: 2, entry, payload });
+            return { data: payload, source: 'fresh', revision: manifest.revision, version: entry.version, hash: entry.hash };
+          } finally {
+            payloadRequest.cleanup();
+          }
+        } catch (error) {
+          if (requestOptions.signal?.aborted) throw error;
+          return cached
+            ? { data: cached.payload, source: 'stale', version: cached.entry.version, hash: cached.entry.hash }
+            : { data: empty, source: 'unavailable' };
         }
-        const payloadResponse = await fetcher(resolveStaticDataUrl(baseUrl, entry.url, origin), {
-          cache: 'force-cache',
-          signal: request.signal,
-        });
-        const payloadBytes = await readBytes(payloadResponse, TOKEN_RANKING_MAX_BYTES);
-        if (await sha256Hex(payloadBytes) !== entry.hash) throw new Error('Token ranking payload hash mismatch');
-        const payload = parseTokenRankingPayload(JSON.parse(decodeUtf8(payloadBytes)) as unknown, { chainId, entry });
-        writeTokenRankingCache(chainId, { schemaVersion: 2, entry, payload });
-        return { data: payload, source: 'fresh', revision: manifest.revision, version: entry.version, hash: entry.hash };
-      } catch (error) {
-        if (requestOptions.signal?.aborted) throw error;
-        return cached
-          ? { data: cached.payload, source: 'stale', version: cached.entry.version, hash: cached.entry.hash }
-          : { data: empty, source: 'stale' };
-      } finally {
-        request.cleanup();
-      }
+      }, requestOptions.signal);
     },
   };
 }

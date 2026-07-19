@@ -34,6 +34,7 @@ async function loadEvmStaticTokenList(chainId: number, revalidate: boolean, sign
   const commonTokens = getCommonTokens(chainId);
   if (!baseUrl) return buildTokenRegistry(chainId, commonTokens, getCustomTokens(chainId)).tokens;
   const result = await getDefaultStaticDataClient().getTokenList(chainId, { revalidate, signal });
+  if (result.source === 'unavailable') throw new Error(`Static token list is unavailable for chain ${chainId}`);
   const remote = adaptEvmStaticTokenList(result.data, { baseUrl });
   return buildTokenRegistry(chainId, [...commonTokens, ...remote], getCustomTokens(chainId)).tokens;
 }

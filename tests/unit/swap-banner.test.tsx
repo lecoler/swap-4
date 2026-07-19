@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/preact';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/preact';
+import { describe, expect, it, vi } from 'vitest';
 import { SwapBanner } from '../../src/shared/components/swap/SwapBanner';
 
 describe('SwapBanner', () => {
@@ -30,5 +30,14 @@ describe('SwapBanner', () => {
     const { container } = render(<SwapBanner loading={false} />);
 
     expect(container.childElementCount).toBe(0);
+  });
+
+  it('shows a retry action when a cold banner request is unavailable', () => {
+    const onRetry = vi.fn();
+    render(<SwapBanner loading={false} error="Failed to load banner" onRetry={onRetry} />);
+
+    expect(screen.getByRole('status').textContent).toContain('Failed to load banner');
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });

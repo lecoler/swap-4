@@ -1,0 +1,194 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createStaticDataClient, sha256Hex } from '../../src/shared/static-data';
+
+const VERSION = '2026-07-19.static-client.1';
+
+function storageAdapter(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
+  const values = new Map<string, string>();
+  return {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  };
+}
+
+function delayedResponse(bytes: Uint8Array, delayMs: number, signal?: AbortSignal): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      globalThis.clearTimeout(timeout);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    const timeout = globalThis.setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve(new Response(bytes.slice().buffer as ArrayBuffer));
+    }, delayMs);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+async function makeFixture() {
+  const tokenList = {
+    schemaVersion: 1 as const,
+    chainId: 56,
+    version: VERSION,
+    updatedAt: '2026-07-19T00:00:00Z',
+    tokens: [{
+      address: '0x55d398326f99059ff775485246999027b3197955',
+      symbol: 'USDT',
+      decimals: 18,
+      visible: true,
+    }],
+  };
+  const banners = {
+    schemaVersion: 1 as const,
+    version: VERSION,
+    updatedAt: '2026-07-19T00:00:00Z',
+    banners: [{ imageUrl: `/data/banner-images/${'a'.repeat(64)}.png`, visible: true }],
+  };
+  const ranking = {
+    schemaVersion: 1 as const,
+    chainId: 56,
+    version: VERSION,
+    updatedAt: '2026-07-19T00:00:00Z',
+    items: [{
+      address: '0x55d398326f99059ff775485246999027b3197955',
+      logoUrl: `/data/token-icons/56/${'b'.repeat(64)}.png`,
+      symbol: 'USDT',
+      status: 'launched' as const,
+      description: 'Test ranking item.',
+      visible: true,
+    }],
+  };
+  const tokenListBytes = new TextEncoder().encode(JSON.stringify(tokenList));
+  const bannerBytes = new TextEncoder().encode(JSON.stringify(banners));
+  const rankingBytes = new TextEncoder().encode(JSON.stringify(ranking));
+  const tokenListHash = await sha256Hex(tokenListBytes);
+  const bannerHash = await sha256Hex(bannerBytes);
+  const rankingHash = await sha256Hex(rankingBytes);
+  const manifest = {
+    schemaVersion: 1 as const,
+    revision: VERSION,
+    updatedAt: '2026-07-19T00:00:00Z',
+    resources: {
+      tokenLists: {
+        '56': { version: VERSION, hash: tokenListHash, url: `/data/token-list/56.${tokenListHash}.json` },
+      },
+      tokenRankings: {
+        '56': { version: VERSION, hash: rankingHash, url: `/data/token-ranking/56.${rankingHash}.json` },
+      },
+      banners: { version: VERSION, hash: bannerHash, url: `/data/banners/${bannerHash}.json` },
+    },
+  };
+  const manifestBytes = new TextEncoder().encode(JSON.stringify(manifest));
+  return { bannerBytes, manifestBytes, rankingBytes, tokenListBytes };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('static data client request scheduling', () => {
+  it('gives the manifest and payload independent timeout budgets', async () => {
+    vi.useFakeTimers();
+    const fixture = await makeFixture();
+    const fetcher = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      return delayedResponse(url.endsWith('/manifest.json') ? fixture.manifestBytes : fixture.bannerBytes, 40, init?.signal ?? undefined);
+    });
+    const client = createStaticDataClient({
+      baseUrl: '/testResources',
+      origin: 'https://app.example',
+      fetcher,
+      storage: storageAdapter(),
+      requestTimeoutMs: 50,
+      retryDelaysMs: [],
+    });
+
+    const result = client.getBanners();
+    await vi.advanceTimersByTimeAsync(80);
+
+    await expect(result).resolves.toMatchObject({ source: 'fresh' });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('deduplicates a delayed manifest across token list, banner, and ranking requests', async () => {
+    const fixture = await makeFixture();
+    let resolveManifest: ((response: Response) => void) | undefined;
+    const manifestResponse = new Promise<Response>((resolve) => {
+      resolveManifest = resolve;
+    });
+    const fetcher = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/manifest.json')) return manifestResponse;
+      if (url.includes('/token-list/')) return Promise.resolve(new Response(fixture.tokenListBytes));
+      if (url.includes('/token-ranking/')) return Promise.resolve(new Response(fixture.rankingBytes));
+      return Promise.resolve(new Response(fixture.bannerBytes));
+    });
+    const client = createStaticDataClient({
+      baseUrl: '/testResources',
+      origin: 'https://app.example',
+      fetcher,
+      storage: storageAdapter(),
+      retryDelaysMs: [],
+    });
+
+    const requests = Promise.all([
+      client.getTokenList(56),
+      client.getBanners(),
+      client.getTokenRanking(56),
+    ]);
+    await Promise.resolve();
+    expect(fetcher.mock.calls.filter(([input]) => String(input).endsWith('/manifest.json'))).toHaveLength(1);
+
+    resolveManifest?.(new Response(fixture.manifestBytes));
+    await expect(requests).resolves.toEqual([
+      expect.objectContaining({ source: 'fresh' }),
+      expect.objectContaining({ source: 'fresh' }),
+      expect.objectContaining({ source: 'fresh' }),
+    ]);
+  });
+
+  it('retries a failed cold manifest request and succeeds on the next attempt', async () => {
+    vi.useFakeTimers();
+    const fixture = await makeFixture();
+    let manifestCalls = 0;
+    const fetcher = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/manifest.json')) {
+        manifestCalls += 1;
+        return manifestCalls === 1
+          ? Promise.reject(new Error('temporary offline'))
+          : Promise.resolve(new Response(fixture.manifestBytes));
+      }
+      return Promise.resolve(new Response(fixture.bannerBytes));
+    });
+    const client = createStaticDataClient({
+      baseUrl: '/testResources',
+      origin: 'https://app.example',
+      fetcher,
+      storage: storageAdapter(),
+      retryDelaysMs: [1_000],
+    });
+
+    const result = client.getBanners();
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    await expect(result).resolves.toMatchObject({ source: 'fresh' });
+    expect(manifestCalls).toBe(2);
+  });
+
+  it('distinguishes a cold network failure from a valid empty payload', async () => {
+    const client = createStaticDataClient({
+      baseUrl: '/testResources',
+      origin: 'https://app.example',
+      fetcher: vi.fn().mockRejectedValue(new Error('offline')),
+      storage: storageAdapter(),
+      retryDelaysMs: [],
+    });
+
+    await expect(client.getBanners()).resolves.toMatchObject({
+      source: 'unavailable',
+      data: { banners: [] },
+    });
+  });
+});

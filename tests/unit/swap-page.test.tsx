@@ -45,6 +45,7 @@ import type { ActiveStaticTokenRankingItem } from '../../src/shared/static-data'
 import { clearTokenBalanceCache, loadTokenBalances } from '../../src/ecosystems/evm/domains/wallet/token-balances';
 
 const tokenRankingRuntimeMock = vi.hoisted(() => ({
+  loadCached: vi.fn(async () => [] as ActiveStaticTokenRankingItem[]),
   load: vi.fn(async () => [] as ActiveStaticTokenRankingItem[]),
 }));
 const tokenBalancePrefetchRuntimeMock = vi.hoisted(() => ({
@@ -52,6 +53,7 @@ const tokenBalancePrefetchRuntimeMock = vi.hoisted(() => ({
 }));
 
 vi.mock('../../src/shared/static-data/token-ranking-runtime', () => ({
+  loadCachedActiveTokenRankings: tokenRankingRuntimeMock.loadCached,
   loadActiveTokenRankings: tokenRankingRuntimeMock.load,
 }));
 
@@ -702,6 +704,7 @@ describe('SwapPage quote timing', () => {
   beforeEach(async () => {
     vi.useFakeTimers();
     window.localStorage.clear();
+    tokenRankingRuntimeMock.loadCached.mockReset().mockResolvedValue([]);
     tokenRankingRuntimeMock.load.mockReset().mockResolvedValue([]);
     tokenBalancePrefetchRuntimeMock.prefetch.mockReset().mockResolvedValue(undefined);
     clearTxNotifications();
