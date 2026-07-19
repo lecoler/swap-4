@@ -13,7 +13,6 @@ describe('SwapTradeDetailsView', () => {
         slippageText="1%"
         slippageAuto
         expanded
-        protocolSummary={<span>Jupiter</span>}
         taxRows={<div class="detail-row">Token2022 fee</div>}
         progress={{ label: '进度', text: '42%', percent: 42 }}
         rows={[{ id: 'min-received', label: '最小接收数量', value: '139 USDT' }]}
@@ -29,7 +28,6 @@ describe('SwapTradeDetailsView', () => {
 
     expect(container.textContent).toContain('1 SOL = 140 USDT');
     expect(container.textContent).toContain('1%（自动）');
-    expect(container.textContent).toContain('Jupiter');
     expect(container.textContent).toContain('Token2022 fee');
     expect(container.textContent).toContain('42%');
     expect(container.textContent).toContain('最小接收数量139 USDT');

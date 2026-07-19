@@ -340,27 +340,6 @@ html[data-theme='dark'] .brand-title {
   line-height: 1;
 }
 
-.dex-type-value,
-.dex-type-segment,
-.dex-type-hop {
-  align-items: center;
-  display: inline-flex;
-}
-
-.dex-type-value {
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.dex-type-segment,
-.dex-type-hop {
-  gap: 4px;
-}
-
-.dex-type-separator {
-  color: var(--muted);
-}
-
 .route-path {
   white-space: nowrap;
 }

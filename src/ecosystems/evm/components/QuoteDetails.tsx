@@ -5,7 +5,6 @@ import type { HandlerTaxResult } from '../domains/handler/handler-tax';
 import { formatDisplayNumber, formatUsdAmount } from '../../../shared/format/number';
 import { useEffect, useState } from 'preact/hooks';
 import { unitsToDecimal, trimDecimal } from '../../../shared/amount';
-import { ProtocolSummary } from './ProtocolSummary';
 import { RoutePath } from './RoutePath';
 import { PriceRefreshProgress } from './PriceRefreshProgress';
 import { LoadingInline } from '../../../shared/components/LoadingInline';
@@ -25,6 +24,7 @@ interface QuoteDetailsProps {
   priceRefreshKey?: number;
   slippageBps: number;
   slippageAuto?: boolean;
+  routeFiState?: readonly [exactInput: boolean, loading: boolean];
   internalDetails?: InternalQuoteDetails;
   taxDetails?: HandlerTaxResult | null;
   taxLoading?: boolean;
@@ -70,9 +70,9 @@ function TaxPill(props: { kind: 'buy' | 'sell' | 'transfer'; label: string; valu
   );
 }
 
-function TaxPills(props: { result?: HandlerTaxResult | null; loading?: boolean }) {
+function TaxPills(props: { result?: HandlerTaxResult | null; loading?: boolean; showEmpty?: boolean }) {
   if (props.loading && !props.result) return <LoadingInline label={t('Checking tax')} />;
-  if (!props.result) return null;
+  if (!props.result) return props.showEmpty ? <span>--</span> : null;
   return (
     <span class={`tax-pill-row${props.result.status === 'failed' ? ' tax-pill-row-failed' : ''}`}>
       {props.loading ? <LoadingInline label={t('Checking tax')} /> : null}
@@ -166,24 +166,32 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     preview?.maxAmountIn && tokenIn
       ? `${trimDecimal(unitsToDecimal(preview.maxAmountIn, tokenIn.decimals))} ${tokenIn.symbol}`
       : '--';
-  const limitRow = preview
-    ? preview.quoteSide === 'EXACT_OUTPUT'
-      ? { label: t('Maximum paid'), value: maxSpent }
-      : { label: t('Minimum received'), value: minReceived }
+  const routeFi = Boolean(props.routeFiState);
+  const quoteSide = preview?.quoteSide ?? (props.routeFiState?.[0] === false ? 'EXACT_OUTPUT' : 'EXACT_INPUT');
+  const routeFiLoading = Boolean(props.routeFiState?.[1]);
+  const limitValue = quoteSide === 'EXACT_OUTPUT' ? maxSpent : minReceived;
+  const limitRow = preview || routeFi
+    ? {
+        label: quoteSide === 'EXACT_OUTPUT' ? t('Maximum paid') : t('Minimum received'),
+        value: limitValue !== '--'
+          ? limitValue
+          : routeFiLoading
+            ? <LoadingInline />
+            : '--',
+      }
     : undefined;
-  const showHandlerTax = Boolean(props.taxLoading || props.taxDetails);
+  const showHandlerTax = Boolean(routeFi || props.taxLoading || props.taxDetails);
   const internalTaxResult = !showHandlerTax ? buildInternalTaxResult(props.internalDetails?.taxRateText) : undefined;
   const hasTradeDetails = Boolean(preview || props.internalDetails);
-  const hasExpandedDetails = hasTradeDetails || showHandlerTax || Boolean(internalTaxResult);
-  // 路径本身能承载每跳协议时，隐藏独立 DEX 类型行，避免重复信息。
+  const hasExpandedDetails = Boolean(routeFi || hasTradeDetails || showHandlerTax || internalTaxResult);
   const routePathHasProtocolBadges = Boolean(preview?.route?.protocols?.length && preview?.route?.path?.length);
   const isNativeWrapQuote = props.quoteResult?.sourceId === 'native-wrap' || preview?.source === 'native-wrap';
-  const showProtocolSummary = hasExpandedDetails && !routePathHasProtocolBadges && !isNativeWrapQuote;
   const routePathProtocols = routePathHasProtocolBadges ? preview?.route?.protocols : undefined;
   const priceToken = priceSide === 'in' ? tokenIn : tokenOut;
   const usdPriceText = priceToken ? formatUsdTokenPrice(props.prices?.[priceToken.address.toLowerCase()]) : undefined;
   const priceText =
     usdPriceText ?? formatQuoteRatePrice(props.quoteResult, priceSide, tokenIn, tokenOut) ?? '--';
+  const priceValue = priceText === '--' && routeFiLoading ? <LoadingInline /> : priceText;
   const progressPercent = normalizeProgressPercent(props.internalDetails?.progressRate);
   const availableToken = findToken(props.tokens, props.internalDetails?.availableTokenAddress, tokenIn, tokenOut);
   const raisedToken = findToken(props.tokens, props.internalDetails?.raisedTokenAddress, tokenIn, tokenOut);
@@ -199,6 +207,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     props.internalDetails?.raisedSymbol,
   );
   const showRouteDetails = Boolean(props.onOpenRouteDetails && hasRouteFiRouteDetails(props.quoteResult, preview));
+  const hasRoutePath = Boolean(preview?.route?.path?.length);
   const detailRows: SwapTradeDetailsRowView[] = [];
   if (availableText) {
     detailRows.push({ id: 'available-for-sale', label: t('Available for sale'), value: availableText });
@@ -228,7 +237,11 @@ export function QuoteDetails(props: QuoteDetailsProps) {
           <div class="detail-row">
             <HandlerTaxRateLabel />
             <strong class={`detail-value handler-tax-value${props.taxDetails?.status === 'failed' ? ' handler-tax-failed' : ''}`}>
-              <TaxPills result={props.taxDetails} loading={props.taxLoading} />
+              <TaxPills
+                result={props.taxDetails}
+                loading={Boolean(props.taxLoading || (routeFiLoading && !props.taxDetails))}
+                showEmpty={routeFi}
+              />
             </strong>
           </div>
         ) : null}
@@ -241,7 +254,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
 
   return (
     <SwapTradeDetailsView
-      priceText={priceToken ? `1 ${priceToken.symbol} = ${priceText}` : '--'}
+      priceText={priceToken ? <>1 {priceToken.symbol} = {priceValue}</> : routeFiLoading ? <LoadingInline /> : '--'}
       priceRefresh={
         props.priceRefreshIntervalMs && priceToken ? (
           <PriceRefreshProgress key={props.priceRefreshKey ?? 0} intervalMs={props.priceRefreshIntervalMs} />
@@ -251,7 +264,6 @@ export function QuoteDetails(props: QuoteDetailsProps) {
       showSlippage={!isNativeWrapQuote}
       slippageAuto={props.slippageAuto}
       expanded={hasExpandedDetails}
-      protocolSummary={showProtocolSummary ? <ProtocolSummary preview={preview} quoteResult={props.quoteResult} /> : undefined}
       taxRows={taxRows}
       progress={
         progressPercent !== undefined
@@ -260,19 +272,23 @@ export function QuoteDetails(props: QuoteDetailsProps) {
       }
       rows={detailRows}
       route={
-        hasTradeDetails
+        routeFi || hasTradeDetails
           ? {
               label: t('Swap path'),
-              content: (
-                <RoutePath
-                  chainId={props.chainId}
-                  path={preview?.route?.path}
-                  protocols={routePathProtocols}
-                  tokenIn={tokenIn}
-                  tokenOut={tokenOut}
-                  tokens={props.tokens}
-                />
-              ),
+              content: hasRoutePath || !routeFi
+                ? (
+                    <RoutePath
+                      chainId={props.chainId}
+                      path={preview?.route?.path}
+                      protocols={routePathProtocols}
+                      tokenIn={tokenIn}
+                      tokenOut={tokenOut}
+                      tokens={props.tokens}
+                    />
+                  )
+                : routeFiLoading
+                  ? <LoadingInline />
+                  : '--',
               onOpenDetails: showRouteDetails ? props.onOpenRouteDetails : undefined,
             }
           : undefined

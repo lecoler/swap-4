@@ -22,13 +22,12 @@ export interface SwapTradeDetailsRouteView {
 }
 
 export interface SwapTradeDetailsViewProps {
-  priceText: string;
+  priceText: ComponentChildren;
   priceRefresh?: ComponentChildren;
   slippageText: string;
   showSlippage?: boolean;
   slippageAuto?: boolean;
   expanded?: boolean;
-  protocolSummary?: ComponentChildren;
   taxRows?: ComponentChildren;
   progress?: SwapTradeDetailsProgressView;
   rows?: SwapTradeDetailsRowView[];
@@ -84,7 +83,6 @@ export function SwapTradeDetailsView(props: SwapTradeDetailsViewProps) {
         ) : null}
         <div class={`quote-details-extra${expanded ? ' expanded' : ''}`} aria-hidden={!expanded}>
           <div class="quote-details-extra-inner">
-            {props.protocolSummary}
             {props.taxRows}
             {props.progress ? (
               <div class="internal-progress-row">

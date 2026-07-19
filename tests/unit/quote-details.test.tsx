@@ -76,7 +76,7 @@ describe('QuoteDetails', () => {
     expect(container.textContent).toContain('3%（自动）');
   });
 
-  it('expands quote-only rows after a quote is available and keeps DEX below slippage', () => {
+  it('expands quote-only rows after a quote is available', () => {
     const { container } = render(
       <QuoteDetails
         preview={{
@@ -93,28 +93,10 @@ describe('QuoteDetails', () => {
     const text = container.textContent ?? '';
 
     expect(container.querySelector('.quote-details-extra.expanded')).toBeTruthy();
-    expect(text.indexOf('DEX 类型')).toBeGreaterThan(text.indexOf('滑点'));
-    expect(text.indexOf('兑换路径')).toBeGreaterThan(text.indexOf('DEX 类型'));
+    expect(text.indexOf('兑换路径')).toBeGreaterThan(text.indexOf('滑点'));
   });
 
-  it('renders internal DEX icons in the DEX type row', () => {
-    const { container } = render(
-      <QuoteDetails
-        preview={{
-          previewQuoteId: 'pq_1',
-          quoteSide: 'EXACT_INPUT',
-          route: { label: 'FourMeme', path: [usdt.address, worldCup.address] },
-        }}
-        tokenIn={usdt}
-        tokenOut={worldCup}
-        slippageBps={500}
-      />,
-    );
-
-    expect(container.querySelector('.detail-value img')?.getAttribute('src')).toBe('/assets/pools/fourmemev2.jpeg');
-  });
-
-  it('renders RouteFi onchain DEX icons from readable protocol labels', () => {
+  it('does not render the retired DEX type row', () => {
     const { container } = render(
       <QuoteDetails
         preview={{
@@ -128,11 +110,103 @@ describe('QuoteDetails', () => {
       />,
     );
 
-    expect(container.querySelector('.detail-value img')?.getAttribute('src')).toBe('/assets/pools/pancakev3.jpeg');
-    expect(container.querySelector('.detail-value img')?.classList.contains('dex-type-icon')).toBe(true);
-    const dexRow = Array.from(container.querySelectorAll('.detail-row')).find((row) => row.textContent?.includes('DEX 类型'));
-    expect(dexRow?.textContent).toContain('V3');
-    expect(dexRow?.textContent).not.toContain('PancakeSwap');
+    expect(container.textContent).not.toContain('DEX 类型');
+    expect(container.querySelector('.dex-type-value')).toBeNull();
+  });
+
+  it('keeps all RouteFi rows visible while the quote is loading', () => {
+    const { container } = render(
+      <QuoteDetails
+        routeFiState={[true, true]}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        slippageBps={500}
+      />,
+    );
+    const text = container.textContent ?? '';
+
+    expect(container.querySelector('.quote-details-extra.expanded')).toBeTruthy();
+    expect(text).toContain('价格');
+    expect(text).toContain('滑点');
+    expect(text).toContain('税率');
+    expect(text).toContain('最小接收数量');
+    expect(text).toContain('兑换路径');
+    expect(text).not.toContain('最大支付数量');
+    expect(text).not.toContain('DEX 类型');
+    expect(container.querySelectorAll('.loading-inline')).toHaveLength(4);
+  });
+
+  it('keeps the RouteFi exact-output limit row visible while loading', () => {
+    const { container } = render(
+      <QuoteDetails
+        routeFiState={[false, true]}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.textContent).toContain('最大支付数量');
+    expect(container.textContent).not.toContain('最小接收数量');
+  });
+
+  it('shows stable empty RouteFi rows after loading ends without a quote', () => {
+    const { container } = render(
+      <QuoteDetails
+        routeFiState={[true, false]}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.textContent).toContain('税率--');
+    expect(container.textContent).toContain('最小接收数量--');
+    expect(container.textContent).toContain('兑换路径--');
+    expect(container.querySelector('.loading-inline')).toBeNull();
+  });
+
+  it('keeps available RouteFi values visible during a background quote refresh', () => {
+    const { container } = render(
+      <QuoteDetails
+        routeFiState={[true, true]}
+        preview={{
+          previewQuoteId: 'pq_cached',
+          quoteSide: 'EXACT_INPUT',
+          amountOutMin: '120000000000000000000',
+          route: { path: [usdt.address, worldCup.address], protocols: ['PancakeSwap V2'] },
+        }}
+        quoteResult={{
+          sourceId: 'routefi',
+          requestKey: 'cached',
+          inputAmount: '1000000000000000000',
+          outputAmount: '2500000000000000000000',
+          routeLabel: 'PancakeSwap V2',
+          routeTokens: [usdt.address, worldCup.address],
+          raw: {},
+        }}
+        prices={{ [worldCup.address.toLowerCase()]: 0.04 }}
+        taxDetails={{
+          status: 'success',
+          buyTaxBps: 300,
+          sellTaxBps: 500,
+          transferTaxBps: 0,
+          failedStage: 0,
+          statusBits: 7,
+        }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        slippageBps={500}
+      />,
+    );
+    const text = container.textContent ?? '';
+
+    expect(text).toContain('1 World Cup = $0.04');
+    expect(text).toContain('买3%');
+    expect(text).toContain('120 World Cup');
+    expect(text).toContain('USDT');
+    expect(text).toContain('World Cup');
+    expect(container.querySelector('.loading-inline')).toBeNull();
   });
 
   it('embeds RouteFi DEX protocols into the swap path instead of a separate DEX row', () => {
@@ -423,9 +497,7 @@ describe('QuoteDetails', () => {
     const text = container.textContent ?? '';
 
     expect(container.querySelector('.quote-details-extra.expanded')).toBeTruthy();
-    expect(text).toContain('DEX 类型');
-    expect(text).toContain('FourMeme');
-    expect(container.querySelector('.detail-value img')?.getAttribute('src')).toBe('/assets/pools/fourmemev2.jpeg');
+    expect(text).not.toContain('DEX 类型');
     expect(text).toContain('进度');
     expect(text).toContain('38%');
     expect(text).not.toContain('最小接收数量');

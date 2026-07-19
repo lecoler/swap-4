@@ -131,7 +131,6 @@ export const zhCNEvm: LocaleMessages = {
   "Balance {{balance}}": "余额 {{balance}}",
   "Confirming quote": "报价确认中",
   "Price impact": "价格影响",
-  "DEX type": "DEX 类型",
   "Minimum received": "最小接收数量",
   "Maximum paid": "最大支付数量",
   "Swap path": "兑换路径",

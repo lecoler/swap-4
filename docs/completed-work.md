@@ -68,6 +68,7 @@
 - 修复历史币对切换后的本地估算恢复：继续严格清空旧 preview/executable/final 状态并保留主动输入；有有效金额时，新币对 display Rate 缓存恢复绕过 selection 调度立即启动，无需等待 pool RPC；自动滑点从第三方候补切换到 Handler 实测造成 slippage 变化时，display-only Rate 可复用同币对、方向、fee/config/QuoteEngine 的最近 baseline；连续切换两个缓存历史币对时按完整 QuoteRate 变化重新计算，避免相同来源标识吞掉第二次恢复；selection 命中内盘时立即清除，Route 执行与正式报价仍严格隔离，后台 `quoteRoute*` 返回后覆盖本地估算。
 - 完成 RouteFi 选币后首个询价竞态与时延优化：selection resolve 后按 latest amount ref 重建 discovery，用户金额不再被旧 Seed 快照覆盖；best-refresh 拆分 Seed/user 双 lane，用户请求可立即抢占 Seed，迟到 Seed、旧金额和旧币对结果不能写 Route/Rate 或当前 preview。代币按钮在桌面与移动端 pointer/focus/click 意图阶段去重预加载 selector、selection 和 route-discovery runtime，开发环境增加有界的选币到首个报价关联时序；同地址 token metadata 刷新不再重启 selection。完整单元/E2E、生产日志剔除和首屏预算门禁通过，并使用当前 Chrome 完成桌面与 390px 窄视口验收，未广播真实交易。
 - 完成 BNB/WBNB Native Wrap 展示收敛：兑换路径标签、token 轨道及片段内部“箭头 + token”强制单行，详情隐藏不适用的滑点，主按钮保留英文 `Swap` 并在简体/繁体中文环境显示为“兑换/兌換”。
+- 完成 RouteFi 交易详情稳定布局：输入有效金额后立即固定展示价格、滑点、税率、Exact Input/Output 对应限额与兑换路径，缺失数据在请求中原位 loading、请求结束不可用显示 `--`，已有展示值不被 loading 覆盖；删除已废弃的独立“DEX 类型”组件、渲染入口、样式、翻译与测试，协议继续由兑换路径箭头 badge 承载。
 
 ## 已废弃或被替代的方向
 

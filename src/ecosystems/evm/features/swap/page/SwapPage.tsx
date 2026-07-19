@@ -558,7 +558,6 @@ export function SwapPage(props: SwapPageProps) {
     }),
     [activeInternalMatch, activeSwapMode, chainId, tokenIn, tokenOut, wallet?.account],
   );
-  const pricePollIntervalMs = hasActiveAmount ? PRICE_ACTIVE_POLL_INTERVAL_MS : PRICE_IDLE_POLL_INTERVAL_MS;
   // Flap 当前只支持 swapExactInput，不开放 exactOut；命中 Flap 时直接锁定下方接收输入框。
   const receiveInputReadonly = internalModeKind === 'flap' || quoteResult?.sourceId === 'flap';
   const displayQuoteResult = selectDisplayQuoteResult({
@@ -600,9 +599,7 @@ export function SwapPage(props: SwapPageProps) {
     onTradeRecorded: props.onTradeRecorded,
     triggerPostTxRefresh,
   });
-  const displayPreview = hasActiveAmount ? preview : undefined;
-  const showSwapDetails = hasActiveAmount;
-  const QuoteDetails = useLazyComponent(showSwapDetails, loadQuoteDetails);
+  const QuoteDetails = useLazyComponent(hasActiveAmount, loadQuoteDetails);
   const routeDetailsRoute = getRouteFiRouteFromQuoteResult(displayQuoteResult);
   const nativeWrapPair =
     displayQuoteResult?.sourceId === 'native-wrap' && tokenIn && tokenOut
@@ -1490,21 +1487,22 @@ export function SwapPage(props: SwapPageProps) {
           onSettings={() => setSettingsOpen(true)}
           onQuickAmount={quickAmount}
           onSubmit={submit}
-          showDetails={showSwapDetails}
+          showDetails={hasActiveAmount}
           details={
             QuoteDetails ? (
               <QuoteDetails
-                preview={displayPreview}
+                preview={hasActiveAmount ? preview : undefined}
                 tokenIn={tokenIn}
                 tokenOut={tokenOut}
                 tokens={tokens}
                 chainId={chainId}
                 prices={prices}
                 quoteResult={displayQuoteResult}
-                priceRefreshIntervalMs={pricePollIntervalMs}
+                priceRefreshIntervalMs={hasActiveAmount ? PRICE_ACTIVE_POLL_INTERVAL_MS : PRICE_IDLE_POLL_INTERVAL_MS}
                 priceRefreshKey={priceRefreshKey}
                 slippageBps={effectiveSlippageBps}
                 slippageAuto={autoSlippageActive}
+                routeFiState={activeSwapMode === 'routefi' ? [editedSide === 'pay', status === 'previewLoading'] : undefined}
                 internalDetails={displayQuoteResult?.internalDetails}
                 taxDetails={handlerTaxDetails}
                 taxLoading={handlerTaxLoading}

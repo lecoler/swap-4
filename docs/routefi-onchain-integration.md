@@ -49,7 +49,9 @@ Handler 对 FourMeme、OpenFour、Flap 的协议原始 `lastPrice` / `price` 统
 
 ## Route ProtocolType 路径展示
 
-`QuoteEngine` 返回的 `quote.route.legs[]` 用于普通兑换详情里的“兑换路径”箭头协议 badge。当前主界面只显示 DEX 图标，完整协议名保留在 `title` / `aria-label` 中，不作为可见文本展示。
+`QuoteEngine` 返回的 `quote.route.legs[]` 用于普通兑换详情里的“兑换路径”箭头协议 badge。当前主界面只显示 DEX 图标，完整协议名保留在 `title` / `aria-label` 中，不作为可见文本展示；独立“DEX 类型”详情行已废弃并移除。
+
+用户输入有效金额后，RouteFi 交易详情固定展示价格、滑点、税率、当前方向限额和兑换路径，不再等待每项数据返回后才插入 DOM。仍在请求且没有可复用值的字段显示行内 loading，请求结束仍不可用时显示 `--`；缓存价格、本地估算、测税结果或已有路径存在时继续展示现值，不因后台刷新回退到 loading。
 
 `protocolType` 只能判断基础协议族；需要展示具体 venue 或池详情时，应继续读取 `venueKey`、`pool`、`fee` 和 `adapterData`，规则见 `docs/routefi-protocol-pool-display.md`。特别注意：`protocolType=0` 是 V2-like，不一定是 Pancake V2；`protocolType=2/4` 的 `leg.pool` 是 `address(0)`，真实 `poolId` 在 `adapterData` 内。
 
