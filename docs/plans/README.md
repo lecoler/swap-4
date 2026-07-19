@@ -1,12 +1,12 @@
 # W 执行计划入口
 
-更新时间：2026-07-18
+更新时间：2026-07-19
 
 本目录只存放尚未完成、已经获得执行确认的计划。
 
 ## 当前计划
 
-暂无已确认待执行计划。
+- [`2026-07-19-routefi-selection-quote-latency.md`](./2026-07-19-routefi-selection-quote-latency.md)：修复 selection 旧金额快照，为 Seed/用户金额 best-refresh 增加优先级，补齐竞态测试、选币意图 runtime 预加载和开发时序测量。
 
 ## 使用规则
 
