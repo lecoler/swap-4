@@ -1,6 +1,6 @@
 # EVM RPC 节点管理
 
-更新时间：2026-07-19
+更新时间：2026-07-20
 
 ## 配置事实源
 
@@ -33,13 +33,13 @@ URL 在本地命令行中使用普通明文输入，方便内部维护时粘贴�
 
 ## 节点 ID
 
-新增节点不再生成随机 UUID，ID 统一包含 chain、transport/provider、可读 endpoint 标识和确定性短指纹。例如：
+新增节点不再生成随机 UUID，ID 使用 `h|s + chainId + marker` 的短格式：HTTP/HTTPS 使用 `h`，WS/WSS 使用 `s`。例如：
 
-- `56-http-muskswap-bsc-9717a9ea`
-- `56-http-bnbchain-bsc-dataseed-2e478f4a`
-- `56-wss-quiknode-x9abc-h1a2b3c4d`
+- `h56-fast`
+- `h56-bsc-dataseed`
+- `s56-1c86`
 
-URL 优先使用主域名与最后一个路径片段；没有路径时使用 hostname 首段。长度超过 12 的末段按疑似凭据处理，只保留 `x` 加末 4 位，并用 `h` 加 8 位 SHA-256 指纹区分节点。这样可以从测速日志快速识别节点，同时不会把完整内部 URL 或凭据写入 ID 和 sessionStorage。
+URL 有路径时，marker 只取最后一个路径片段规范化后的末 4 位；没有路径时取 hostname 首段，因此 `https://fast.bsc-rpc.com` 生成 `h56-fast`，`https://bsc-dataseed.bnbchain.org` 生成 `h56-bsc-dataseed`。如果同一 chain、同一 transport 生成相同 ID，则按配置顺序追加 `-2`、`-3`，避免健康缓存键冲突。ID 不读取查询参数，也不包含完整 URL 或凭据。
 
 本次规则上线时已统一迁移公共配置和当前本机内部配置 ID，并递增各自 `revision`，旧标签页的 RPC 健康快照会自动失效。
 

@@ -65,11 +65,15 @@ describe('RPC node config script', () => {
   });
 
   it('builds deterministic readable IDs without exposing credential-like URL tails', () => {
+    expect(buildConfiguredNodeId(56, 'http', 'https://fast.bsc-rpc.com')).toBe('h56-fast');
+    expect(buildConfiguredNodeId(56, 'http', 'https://bsc-dataseed.bnbchain.org')).toBe(
+      'h56-bsc-dataseed',
+    );
     expect(buildConfiguredNodeId(56, 'http', 'https://rpc.muskswap.club/bsc')).toBe(
-      '56-http-muskswap-bsc-9717a9ea',
+      'h56-bsc',
     );
     expect(buildConfiguredNodeId(56, 'wss', 'wss://bsc.quiknode.pro/1234567890abcdef1234567890abcdef')).toBe(
-      '56-wss-quiknode-xcdef-hc342e9b9',
+      's56-cdef',
     );
     expect(buildConfiguredNodeId(56, 'wss', 'wss://bsc.quiknode.pro/1234567890abcdef1234567890abcdef'))
       .not.toContain('1234567890abcdef');
@@ -82,8 +86,8 @@ describe('RPC node config script', () => {
     expect(data.revision).toBe(3);
     expect(data.chains[56].httpNodes[0]).toMatchObject({ verifiedChainId: 56, batchSupported: true, disabled: false });
     expect(data.chains[56].wssNodes[0]).toMatchObject({ verifiedChainId: 56, url: 'wss://rpc.example', disabled: true });
-    expect(data.chains[56].httpNodes[0].id).toMatch(/^56-http-rpc-rpc-/);
-    expect(data.chains[56].wssNodes[0].id).toMatch(/^56-wss-rpc-rpc-/);
+    expect(data.chains[56].httpNodes[0].id).toBe('h56-rpc');
+    expect(data.chains[56].wssNodes[0].id).toBe('s56-rpc');
     expect(() => addVerifiedNode(data, { type: 'http', chainId: 56, url: 'https://rpc.example', batchSupported: true })).toThrow('已存在');
     expect(() => addVerifiedNode(data, { type: 'wss', chainId: 56, url: 'wss://rpc.example' })).toThrow('已存在');
     expect(validateRpcNodeData(data)).toBe(data);
@@ -107,10 +111,28 @@ describe('RPC node config script', () => {
 
     expect(normalizeRpcNodeIds(data)).toBe(true);
     expect(data.revision).toBe(2);
-    expect(data.chains[56].httpNodes[0].id).toBe('56-http-muskswap-bsc-9717a9ea');
-    expect(data.chains[56].wssNodes[0].id).toMatch(/^56-wss-rpc-ws-/);
+    expect(data.chains[56].httpNodes[0].id).toBe('h56-bsc');
+    expect(data.chains[56].wssNodes[0].id).toBe('s56-ws');
     expect(normalizeRpcNodeIds(data)).toBe(false);
     expect(data.revision).toBe(2);
+  });
+
+  it('adds a short numeric suffix when compact IDs collide', () => {
+    const data = fixture();
+    addVerifiedNode(data, {
+      type: 'http',
+      chainId: 56,
+      url: 'https://bsc.publicnode.com',
+      batchSupported: true,
+    });
+    addVerifiedNode(data, {
+      type: 'http',
+      chainId: 56,
+      url: 'https://rpc.muskswap.club/bsc',
+      batchSupported: true,
+    });
+
+    expect(data.chains[56].httpNodes.map((node) => node.id)).toEqual(['h56-bsc', 'h56-bsc-2']);
   });
 
   it('merges internal nodes only into public chains and rejects cross-scope duplicates', () => {

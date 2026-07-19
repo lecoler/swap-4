@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "revision": 11,
+  "revision": 12,
   "chains": {
     "1": {
       "probeIntervalMs": 12000,
       "httpNodes": [
         {
-          "id": "1-http-publicnode-ethereum-c3f01ef0",
+          "id": "h1-ethereum",
           "url": "https://ethereum.publicnode.com",
           "verifiedChainId": 1,
           "batchSupported": true,
@@ -19,28 +19,28 @@
       "probeIntervalMs": 450,
       "httpNodes": [
         {
-          "id": "56-http-bsc-rpc-fast-775bd4da",
+          "id": "h56-fast",
           "url": "https://fast.bsc-rpc.com",
           "verifiedChainId": 56,
           "batchSupported": true,
           "disabled": false
         },
         {
-          "id": "56-http-publicnode-bsc-2bcb2c8e",
+          "id": "h56-bsc",
           "url": "https://bsc.publicnode.com",
           "verifiedChainId": 56,
           "batchSupported": true,
           "disabled": false
         },
         {
-          "id": "56-http-bnbchain-bsc-dataseed-2e478f4a",
+          "id": "h56-bsc-dataseed",
           "url": "https://bsc-dataseed.bnbchain.org",
           "verifiedChainId": 56,
           "batchSupported": true,
           "disabled": false
         },
         {
-          "id": "56-http-muskswap-bsc-9717a9ea",
+          "id": "h56-bsc-2",
           "url": "https://rpc.muskswap.club/bsc",
           "verifiedChainId": 56,
           "batchSupported": true,
@@ -49,7 +49,7 @@
       ],
       "wssNodes": [
         {
-          "id": "56-wss-quiknode-x1c86-hf98553dc",
+          "id": "s56-1c86",
           "url": "wss://intensive-compatible-dream.bsc.quiknode.pro/0f639357af5d0776774dfe52a34998627e221c86",
           "verifiedChainId": 56,
           "disabled": false
@@ -60,7 +60,7 @@
       "probeIntervalMs": 2000,
       "httpNodes": [
         {
-          "id": "196-http-xlayer-rpc-6dc68379",
+          "id": "h196-rpc",
           "url": "https://rpc.xlayer.tech",
           "verifiedChainId": 196,
           "batchSupported": true,
@@ -73,7 +73,7 @@
       "probeIntervalMs": 2000,
       "httpNodes": [
         {
-          "id": "8453-http-base-mainnet-da1e4a0b",
+          "id": "h8453-mainnet",
           "url": "https://mainnet.base.org",
           "verifiedChainId": 8453,
           "batchSupported": true,

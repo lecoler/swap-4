@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -9,9 +8,6 @@ export const INTERNAL_RPC_NODE_CONFIG_PATH = resolve(
 );
 
 const REQUEST_TIMEOUT_MS = 5_000;
-const NODE_ID_FINGERPRINT_LENGTH = 8;
-const NODE_ID_MARKER_LENGTH = 12;
-const COMMON_SECOND_LEVEL_DOMAINS = new Set(['ac', 'co', 'com', 'edu', 'gov', 'net', 'org']);
 
 function isObject(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -54,46 +50,25 @@ function nodeIdSlug(value) {
     .replace(/^-+|-+$/g, '');
 }
 
-function nodeIdFingerprint(value) {
-  return createHash('sha256').update(value).digest('hex').slice(0, NODE_ID_FINGERPRINT_LENGTH);
-}
-
-function nodeIdProvider(url) {
-  const labels = url.hostname.toLowerCase().split('.').filter(Boolean);
-  if (labels.length === 0) return 'endpoint';
-  if (labels.length === 1) return nodeIdSlug(labels[0]) || 'endpoint';
-  const last = labels.at(-1) ?? '';
-  const secondLast = labels.at(-2) ?? '';
-  const providerIndex = last.length === 2 && COMMON_SECOND_LEVEL_DOMAINS.has(secondLast) && labels.length >= 3
-    ? labels.length - 3
-    : labels.length - 2;
-  return nodeIdSlug(labels[providerIndex] ?? '') || 'endpoint';
-}
-
 function nodeIdMarker(url) {
   const pathSegments = url.pathname.split('/').filter(Boolean);
-  const rawMarker = pathSegments.at(-1) ?? url.hostname.split('.')[0] ?? '';
-  const marker = nodeIdSlug(rawMarker);
-  if (!marker) return 'rpc';
-  // 长路径通常是 API Key；只暴露末 4 位用于人工识别，并附加不可逆指纹避免碰撞。
-  if (marker.length > NODE_ID_MARKER_LENGTH) {
-    return `x${marker.slice(-4)}-h${nodeIdFingerprint(url.toString())}`;
-  }
-  return marker.slice(-NODE_ID_MARKER_LENGTH);
+  if (pathSegments.length === 0) return nodeIdSlug(url.hostname.split('.')[0] ?? '') || 'rpc';
+  const marker = nodeIdSlug(pathSegments.at(-1) ?? '');
+  return marker.slice(-4) || 'rpc';
+}
+
+function allocateConfiguredNodeId(baseId, usedIds) {
+  if (!usedIds.has(baseId)) return baseId;
+  let suffix = 2;
+  while (usedIds.has(`${baseId}-${suffix}`)) suffix += 1;
+  return `${baseId}-${suffix}`;
 }
 
 export function buildConfiguredNodeId(chainId, transport, value) {
   const url = transport === 'http' ? normalizeHttpUrl(value) : normalizeWssUrl(value);
   const parsed = new URL(url);
-  const marker = nodeIdMarker(parsed);
-  const parts = [
-    chainId,
-    transport,
-    nodeIdProvider(parsed),
-    marker,
-  ];
-  if (!marker.includes('-h')) parts.push(nodeIdFingerprint(url));
-  return parts.join('-');
+  const protocol = transport === 'http' ? 'h' : 's';
+  return `${protocol}${chainId}-${nodeIdMarker(parsed)}`;
 }
 
 function assertUniqueIds(data) {
@@ -373,8 +348,9 @@ export function addVerifiedNode(data, candidate) {
     if (chain.httpNodes.some((node) => normalizeHttpUrl(node.url).toLowerCase() === url.toLowerCase())) {
       throw new Error('该 HTTP RPC 已存在');
     }
+    const usedIds = new Set([...chain.httpNodes, ...configuredWssNodes(chain)].map((node) => node.id));
     chain.httpNodes.push({
-      id: buildConfiguredNodeId(candidate.chainId, 'http', url),
+      id: allocateConfiguredNodeId(buildConfiguredNodeId(candidate.chainId, 'http', url), usedIds),
       url,
       verifiedChainId: candidate.chainId,
       batchSupported: candidate.batchSupported === true,
@@ -386,8 +362,9 @@ export function addVerifiedNode(data, candidate) {
     if (chain.wssNodes.some((node) => normalizeWssUrl(node.url).toLowerCase() === url.toLowerCase())) {
       throw new Error('该 WSS RPC 已存在');
     }
+    const usedIds = new Set([...chain.httpNodes, ...configuredWssNodes(chain)].map((node) => node.id));
     chain.wssNodes.push({
-      id: buildConfiguredNodeId(candidate.chainId, 'wss', url),
+      id: allocateConfiguredNodeId(buildConfiguredNodeId(candidate.chainId, 'wss', url), usedIds),
       url,
       verifiedChainId: candidate.chainId,
       disabled: candidate.disabled === true,
@@ -402,17 +379,20 @@ export function addVerifiedNode(data, candidate) {
 export function normalizeRpcNodeIds(data) {
   validateRpcNodeData(data);
   let changed = false;
+  const usedIds = new Set();
   for (const [chainKey, chain] of Object.entries(data.chains)) {
     const chainId = Number(chainKey);
     for (const node of chain.httpNodes) {
-      const id = buildConfiguredNodeId(chainId, 'http', node.url);
+      const id = allocateConfiguredNodeId(buildConfiguredNodeId(chainId, 'http', node.url), usedIds);
+      usedIds.add(id);
       if (node.id !== id) {
         node.id = id;
         changed = true;
       }
     }
     for (const node of configuredWssNodes(chain)) {
-      const id = buildConfiguredNodeId(chainId, 'wss', node.url);
+      const id = allocateConfiguredNodeId(buildConfiguredNodeId(chainId, 'wss', node.url), usedIds);
+      usedIds.add(id);
       if (node.id !== id) {
         node.id = id;
         changed = true;

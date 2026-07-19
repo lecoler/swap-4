@@ -18,17 +18,17 @@ describe('SiteFooter', () => {
   });
 
   it('shows the current node id and latency in the status tooltip', () => {
-    render(<SiteFooter nodeStatus={{ id: '56-http-backup-node', latencyMs: 428 }} />);
+    render(<SiteFooter nodeStatus={{ id: 'h56-fast', latencyMs: 428 }} />);
 
     const trigger = screen.getByRole('button', { name: '当前节点' });
     expect(trigger.querySelector('.site-footer-node-dot.fast')).toBeTruthy();
     fireEvent.mouseEnter(trigger);
 
     const tooltip = screen.getByRole('tooltip');
-    expect(tooltip.textContent).toContain('当前节点');
+    expect(tooltip.textContent).not.toContain('当前节点');
     expect(tooltip.textContent).toContain('飞快');
     expect(tooltip.textContent).toContain('428 ms');
-    expect(tooltip.textContent).toContain('56-http-backup-node');
+    expect(tooltip.textContent).toContain('h56-fast');
     expect(tooltip.textContent).not.toContain('RouteFi');
     expect(tooltip.textContent).not.toContain('询价节点');
   });
@@ -36,7 +36,7 @@ describe('SiteFooter', () => {
   it('keeps the node tooltip open after a touch tap and closes it on an outside tap', async () => {
     render(
       <div>
-        <SiteFooter nodeStatus={{ id: '56-http-backup-node', latencyMs: 428 }} />
+        <SiteFooter nodeStatus={{ id: 'h56-fast', latencyMs: 428 }} />
         <button type="button">外部</button>
       </div>,
     );

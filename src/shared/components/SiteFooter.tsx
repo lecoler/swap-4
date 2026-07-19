@@ -64,7 +64,6 @@ function NodeTooltipContent(props: { status: SiteFooterNodeStatus; speed: Resolv
   const latency = props.status.latencyMs === undefined ? '--' : `${Math.round(props.status.latencyMs)} ms`;
   return (
     <span class="site-footer-node-details">
-      <strong class="site-footer-node-title">{t('Current node')}</strong>
       <span class="site-footer-node-row">
         <span>{t('Status')}</span>
         <span>{props.speed.label}</span>
