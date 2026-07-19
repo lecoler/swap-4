@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  calculateRpcHeadLagTolerance,
   clearRpcSelectionForTests,
   getSelectedRpcEndpoints,
   startQuickRpcSelection,
@@ -14,6 +15,21 @@ describe('rpc selector', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('derives block lag tolerance from observation skew and expected block time', () => {
+    const observations = [
+      { latestBlockObservedAtMs: 1_000 },
+      { latestBlockObservedAtMs: 2_100 },
+    ];
+
+    expect(calculateRpcHeadLagTolerance(observations, 450)).toBe(4);
+    expect(calculateRpcHeadLagTolerance(observations, 12_000)).toBe(1);
+    expect(calculateRpcHeadLagTolerance([
+      { latestBlockObservedAtMs: 1_000 },
+      { latestBlockObservedAtMs: 4_000 },
+    ], 450)).toBe(5);
+    expect(calculateRpcHeadLagTolerance([], 450)).toBe(1);
   });
 
   it('does not include injected wallet endpoints in selected RPC endpoints', async () => {

@@ -50,6 +50,7 @@ describe('rpc configuration', () => {
 
     expect(result.successCount).toBe(4);
     expect(result.latestBlockNumber).toBe(16n);
+    expect(result.latestBlockObservedAtMs).toEqual(expect.any(Number));
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 

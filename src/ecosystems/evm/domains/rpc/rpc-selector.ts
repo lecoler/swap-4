@@ -1,4 +1,5 @@
 import { logDevEvent } from '../../../../shared/debug/dev-event-log';
+import { getChain } from '../../config/chains';
 import { getRpcProbeIntervalMs } from '../../config/node';
 import {
   applyRpcProbeSummaries,
@@ -20,6 +21,7 @@ export interface RpcProbeSample {
   ok: boolean;
   latencyMs: number;
   blockNumber?: bigint;
+  observedAtMs?: number;
   error?: string;
 }
 
@@ -31,7 +33,9 @@ export interface RpcProbeResult {
   medianRttMs?: number;
   jitterMs?: number;
   latestBlockNumber?: bigint;
+  latestBlockObservedAtMs?: number;
   headLag?: number;
+  headLagTolerance?: number;
   error?: string;
 }
 
@@ -43,6 +47,9 @@ interface ProbeOptions {
 
 const PROBE_SAMPLE_COUNT = 4;
 const PROBE_TIMEOUT_MS = 1_200;
+const RPC_BLOCK_PROPAGATION_GRACE_MS = 300;
+const MIN_HEAD_LAG_TOLERANCE = 1;
+const MAX_HEAD_LAG_TOLERANCE = 5;
 const selectionPromises = new Map<number, Promise<RuntimeRpcEndpoint[]>>();
 const quickSelectionPromises = new Map<number, Promise<RuntimeRpcEndpoint[]>>();
 const selectedEndpoints = new Map<number, RuntimeRpcEndpoint[]>();
@@ -89,7 +96,18 @@ function median(values: readonly number[]): number | undefined {
 function summarizeProbe(endpoint: RuntimeRpcEndpoint, samples: RpcProbeSample[]): RpcProbeResult {
   const successful = samples.filter((sample) => sample.ok);
   const latencies = successful.map((sample) => sample.latencyMs);
-  const blocks = successful.flatMap((sample) => sample.blockNumber === undefined ? [] : [sample.blockNumber]);
+  let latestBlockNumber: bigint | undefined;
+  let latestBlockObservedAtMs: number | undefined;
+  for (const sample of successful) {
+    if (sample.blockNumber === undefined) continue;
+    const isHigherBlock = latestBlockNumber === undefined || sample.blockNumber > latestBlockNumber;
+    const isLaterObservation = sample.blockNumber === latestBlockNumber
+      && (sample.observedAtMs ?? Number.NEGATIVE_INFINITY) > (latestBlockObservedAtMs ?? Number.NEGATIVE_INFINITY);
+    if (isHigherBlock || isLaterObservation) {
+      latestBlockNumber = sample.blockNumber;
+      latestBlockObservedAtMs = sample.observedAtMs;
+    }
+  }
   return {
     endpoint,
     ok: successful.length > 0,
@@ -97,7 +115,8 @@ function summarizeProbe(endpoint: RuntimeRpcEndpoint, samples: RpcProbeSample[])
     samples,
     medianRttMs: median(latencies),
     jitterMs: latencies.length ? Math.max(...latencies) - Math.min(...latencies) : undefined,
-    latestBlockNumber: blocks.length ? blocks.reduce((highest, block) => block > highest ? block : highest) : undefined,
+    latestBlockNumber,
+    latestBlockObservedAtMs,
     error: successful.length ? undefined : samples[samples.length - 1]?.error,
   };
 }
@@ -118,7 +137,8 @@ async function probeHttpSample(endpoint: RuntimeRpcEndpoint, timeoutMs: number, 
     if (payload.id !== requestId || payload.error !== undefined) throw new Error('Invalid eth_blockNumber response');
     const blockNumber = parseBlockNumber(payload.result);
     if (blockNumber === undefined) throw new Error('Invalid eth_blockNumber result');
-    return { ok: true, latencyMs: now() - startedAt, blockNumber };
+    const observedAtMs = now();
+    return { ok: true, latencyMs: observedAtMs - startedAt, blockNumber, observedAtMs };
   } catch (error) {
     return { ok: false, latencyMs: now() - startedAt, error: error instanceof Error ? error.message : String(error) };
   } finally {
@@ -187,9 +207,10 @@ async function probeWss(endpoint: RuntimeRpcEndpoint, options: Required<ProbeOpt
         const current = pending;
         pending = undefined;
         const blockNumber = payload.error === undefined ? parseBlockNumber(payload.result) : undefined;
+        const observedAtMs = now();
         current.resolve(blockNumber === undefined
-          ? { ok: false, latencyMs: now() - current.startedAt, error: 'Invalid eth_blockNumber response' }
-          : { ok: true, latencyMs: now() - current.startedAt, blockNumber });
+          ? { ok: false, latencyMs: observedAtMs - current.startedAt, error: 'Invalid eth_blockNumber response' }
+          : { ok: true, latencyMs: observedAtMs - current.startedAt, blockNumber, observedAtMs });
       } catch (error) {
         if (!pending) return;
         const current = pending;
@@ -226,19 +247,34 @@ export async function probeRpcEndpoint(endpoint: RuntimeRpcEndpoint, options: Pr
   return endpoint.kind === 'wss' ? probeWss(endpoint, resolvedOptions) : probeHttp(endpoint, resolvedOptions);
 }
 
-function applyHeadLag(results: RpcProbeResult[]): RpcProbeResult[] {
+export function calculateRpcHeadLagTolerance(
+  results: readonly Pick<RpcProbeResult, 'latestBlockObservedAtMs'>[],
+  expectedBlockTimeMs: number,
+): number {
+  const observations = results.flatMap((result) => (
+    result.latestBlockObservedAtMs === undefined ? [] : [result.latestBlockObservedAtMs]
+  ));
+  const observationSkewMs = observations.length > 1 ? Math.max(...observations) - Math.min(...observations) : 0;
+  const blockTimeMs = Math.max(1, expectedBlockTimeMs);
+  const calculated = Math.ceil((observationSkewMs + RPC_BLOCK_PROPAGATION_GRACE_MS) / blockTimeMs);
+  return Math.min(MAX_HEAD_LAG_TOLERANCE, Math.max(MIN_HEAD_LAG_TOLERANCE, calculated));
+}
+
+function applyHeadLag(chainId: number, results: RpcProbeResult[]): RpcProbeResult[] {
   const blocks = results.flatMap((result) => result.latestBlockNumber === undefined ? [] : [result.latestBlockNumber]);
   const highest = blocks.length ? blocks.reduce((current, block) => block > current ? block : current) : undefined;
+  const headLagTolerance = calculateRpcHeadLagTolerance(results, getChain(chainId).expectedBlockTimeMs);
   return results.map((result) => ({
     ...result,
     headLag: highest === undefined || result.latestBlockNumber === undefined
       ? undefined
       : Number(highest - result.latestBlockNumber),
+    headLagTolerance,
   }));
 }
 
 function syncHealth(chainId: number, results: RpcProbeResult[]): RuntimeRpcEndpoint[] {
-  const withHeadLag = applyHeadLag(results);
+  const withHeadLag = applyHeadLag(chainId, results);
   applyRpcProbeSummaries(chainId, withHeadLag.map((result) => ({
     endpointId: result.endpoint.id,
     successCount: result.successCount,
@@ -246,6 +282,7 @@ function syncHealth(chainId: number, results: RpcProbeResult[]): RuntimeRpcEndpo
     jitterMs: result.jitterMs,
     latestBlockNumber: result.latestBlockNumber,
     headLag: result.headLag,
+    headLagTolerance: result.headLagTolerance,
   })));
   return orderRpcEndpoints(withHeadLag.map((result) => result.endpoint));
 }
@@ -262,6 +299,7 @@ function logRpcSelection(chainId: number, results: RpcProbeResult[], selected: R
       jitterMs: result.jitterMs === undefined ? undefined : Math.round(result.jitterMs),
       latestBlockNumber: result.latestBlockNumber?.toString(),
       headLag: result.headLag,
+      headLagTolerance: result.headLagTolerance,
       samples: result.samples.map((sample) => ({
         ok: sample.ok,
         latencyMs: Math.round(sample.latencyMs),
@@ -288,7 +326,7 @@ function runRpcSelection(
     return result;
   });
   const promise = Promise.all(tasks).then((results) => {
-    const withHeadLag = applyHeadLag(results);
+    const withHeadLag = applyHeadLag(input.chainId, results);
     const selected = syncHealth(input.chainId, withHeadLag);
     selectedEndpoints.set(input.chainId, selected);
     logRpcSelection(input.chainId, withHeadLag, selected, now() - startedAt);

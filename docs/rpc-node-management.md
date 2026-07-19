@@ -70,9 +70,12 @@ pnpm check:internal-rpc-leak
 - 页面挂载后执行完整测速：每个 endpoint 使用链级 `probeIntervalMs` 连续执行4次单项 `eth_blockNumber`；钱包恢复或切换到新链时同样先 quick 后 full。
 - 同 endpoint 不重叠，不同 endpoint 并行；每个样本默认 1200ms 超时。
 - HTTP 统计完整请求 RTT；WSS 建连仅作为可达性门禁，4 次消息复用同一 probe socket，握手耗时不排名。
-- 排序依次考虑成功次数、相对区块落后量、RTT 中位数、抖动和配置顺序；部分 endpoint 完成后即可更新临时顺序，不因其他 endpoint 慢或失败丢弃结果。
+- 每次成功的区块响应同时记录观测完成时间。链的预期出块时间由 `AppChain.expectedBlockTimeMs` 独立配置，当前 Ethereum/BSC/Base/X Layer 分别为 12000/450/2000/1000ms，不复用 `probeIntervalMs`。
+- 预期值维护参考各链当前官方资料：[Ethereum 12 秒 slot](https://ethereum.org/developers/docs/blocks/)、[BSC Fermi 450ms](https://github.com/bnb-chain/bsc/releases/tag/v1.6.4)、[Base 2 秒 L2 block](https://docs.base.org/base-chain/network-information/transaction-finality)、[X Layer 1 秒 block](https://web3.okx.com/xlayer/docs/developer/flashblocks/faq)。链升级改变正式区块间隔时必须同步更新该字段和排名测试。
+- 本轮动态区块容差为 `ceil((最晚观测时间 - 最早观测时间 + 300ms) / expectedBlockTimeMs)`，并限制在 1–5 个区块。这样晚返回节点恰好多看到新块时，不会仅凭采样时间差压过更快节点。
+- 排序依次考虑成功次数、同步/落后分组、落后组内相对区块差、RTT 中位数、抖动和配置顺序；`headLag` 不超过本轮动态容差的节点统一视为同步。部分 endpoint 完成后即可更新临时顺序，不因其他 endpoint 慢或失败丢弃结果。
 
-结果保存在内存和 `w.rpc-health.v1.<chainId>` sessionStorage 快照中。快照只存 endpoint ID 与健康指标，通过 schema/revision 失效；ID 最多包含疑似凭据的末 4 位脱敏标识，不存完整 URL 或 Key。
+结果保存在内存和 `w.rpc-health.v1.<chainId>` sessionStorage 快照中。快照只存 endpoint ID、动态容差与健康指标，通过独立健康快照 schema 和节点配置 revision 失效；本次排序语义调整会自动清理旧排名。ID 最多包含疑似凭据的末 4 位脱敏标识，不存完整 URL 或 Key。
 
 ## 运行期故障切换
 

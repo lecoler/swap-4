@@ -12,6 +12,7 @@ const chains: AppChain[] = [
     name: 'BSC',
     geckoNetwork: 'bsc',
     feeConfigVersion: '7',
+    expectedBlockTimeMs: 450,
     nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
   },
   {
@@ -20,6 +21,7 @@ const chains: AppChain[] = [
     name: 'BASE',
     geckoNetwork: 'base',
     feeConfigVersion: '1',
+    expectedBlockTimeMs: 2_000,
     nativeCurrency: { name: 'ETH', symbol: 'ETH', decimals: 18 },
   },
 ];

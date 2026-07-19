@@ -1,4 +1,4 @@
-import { RPC_NODE_CONFIG_REVISION, RPC_NODE_CONFIG_SCHEMA_VERSION } from '../../config/node';
+import { RPC_NODE_CONFIG_REVISION } from '../../config/node';
 import type { RpcEndpointConfig } from './rpc-config';
 
 export type RpcFailureType = 'rate-limit' | 'timeout' | 'network' | 'unavailable';
@@ -10,6 +10,7 @@ export interface RpcHealthProbeSummary {
   jitterMs?: number;
   latestBlockNumber?: bigint;
   headLag?: number;
+  headLagTolerance?: number;
 }
 
 interface RpcEndpointHealth {
@@ -20,6 +21,7 @@ interface RpcEndpointHealth {
   jitterMs?: number;
   latestBlockNumber?: bigint;
   headLag?: number;
+  headLagTolerance?: number;
   consecutiveFailures: number;
   cooldownUntil?: number;
   lastSuccessAt?: number;
@@ -38,6 +40,7 @@ interface StoredRpcHealthSnapshot {
 }
 
 const STORAGE_PREFIX = 'w.rpc-health.v1';
+const RPC_HEALTH_SNAPSHOT_SCHEMA_VERSION = 3;
 const states = new Map<number, Map<string, RpcEndpointHealth>>();
 let healthRevision = 0;
 
@@ -76,7 +79,7 @@ function loadChainState(chainId: number): Map<string, RpcEndpointHealth> {
       const raw = storage.getItem(storageKey(chainId));
       const snapshot = raw ? JSON.parse(raw) as StoredRpcHealthSnapshot : undefined;
       if (
-        snapshot?.schemaVersion === RPC_NODE_CONFIG_SCHEMA_VERSION
+        snapshot?.schemaVersion === RPC_HEALTH_SNAPSHOT_SCHEMA_VERSION
         && snapshot.configRevision === RPC_NODE_CONFIG_REVISION
         && Array.isArray(snapshot.endpoints)
       ) {
@@ -103,7 +106,7 @@ function persist(chainId: number): void {
     latestBlockNumber: state.latestBlockNumber?.toString(),
   }));
   const snapshot: StoredRpcHealthSnapshot = {
-    schemaVersion: RPC_NODE_CONFIG_SCHEMA_VERSION,
+    schemaVersion: RPC_HEALTH_SNAPSHOT_SCHEMA_VERSION,
     configRevision: RPC_NODE_CONFIG_REVISION,
     endpoints,
   };
@@ -124,10 +127,18 @@ function mutate(chainId: number, endpointId: string, update: (state: RpcEndpoint
   return state;
 }
 
+function freshnessRank(summary: RpcHealthProbeSummary): number {
+  if (summary.headLag === undefined) return 2;
+  return summary.headLag <= (summary.headLagTolerance ?? 0) ? 0 : 1;
+}
+
 export function applyRpcProbeSummaries(chainId: number, summaries: readonly RpcHealthProbeSummary[]): void {
   const ranked = [...summaries].sort((a, b) => {
     if (a.successCount !== b.successCount) return b.successCount - a.successCount;
-    if ((a.headLag ?? Number.MAX_SAFE_INTEGER) !== (b.headLag ?? Number.MAX_SAFE_INTEGER)) {
+    const aFreshnessRank = freshnessRank(a);
+    const bFreshnessRank = freshnessRank(b);
+    if (aFreshnessRank !== bFreshnessRank) return aFreshnessRank - bFreshnessRank;
+    if (aFreshnessRank === 1 && (a.headLag ?? Number.MAX_SAFE_INTEGER) !== (b.headLag ?? Number.MAX_SAFE_INTEGER)) {
       return (a.headLag ?? Number.MAX_SAFE_INTEGER) - (b.headLag ?? Number.MAX_SAFE_INTEGER);
     }
     if ((a.medianRttMs ?? Number.POSITIVE_INFINITY) !== (b.medianRttMs ?? Number.POSITIVE_INFINITY)) {
@@ -144,6 +155,7 @@ export function applyRpcProbeSummaries(chainId: number, summaries: readonly RpcH
       state.jitterMs = summary.jitterMs;
       state.latestBlockNumber = summary.latestBlockNumber;
       state.headLag = summary.headLag;
+      state.headLagTolerance = summary.headLagTolerance;
       if (summary.successCount > 0) {
         state.lastSuccessAt = Date.now();
         state.consecutiveFailures = 0;

@@ -8,6 +8,7 @@ import {
 } from '../../src/ecosystems/evm/domains/rpc/rpc-health-store';
 import { reportRpcEndpointError } from '../../src/ecosystems/evm/domains/rpc/rpc-selector';
 import type { RpcEndpointConfig } from '../../src/ecosystems/evm/domains/rpc/rpc-config';
+import { RPC_NODE_CONFIG_REVISION } from '../../src/ecosystems/evm/config/node';
 
 const endpoints: RpcEndpointConfig[] = [
   { id: 'a', chainId: 56, kind: 'http', source: 'configured', label: 'A', url: 'https://secret-a.test' },
@@ -39,6 +40,38 @@ describe('rpc health store', () => {
     expect(stored).toContain('"endpointId":"a"');
     expect(stored).not.toContain('secret-a');
     expect(stored).not.toContain('https://');
+  });
+
+  it('treats block differences inside the dynamic tolerance as fresh and ranks by RTT', () => {
+    applyRpcProbeSummaries(56, [
+      { endpointId: 'a', successCount: 4, medianRttMs: 30, headLag: 3, headLagTolerance: 4 },
+      { endpointId: 'b', successCount: 4, medianRttMs: 180, headLag: 0, headLagTolerance: 4 },
+    ]);
+
+    expect(orderRpcEndpoints(endpoints).map((endpoint) => endpoint.id)).toEqual(['a', 'b']);
+  });
+
+  it('keeps a genuinely stale low-latency endpoint behind fresh nodes', () => {
+    applyRpcProbeSummaries(56, [
+      { endpointId: 'a', successCount: 4, medianRttMs: 30, headLag: 5, headLagTolerance: 4 },
+      { endpointId: 'b', successCount: 4, medianRttMs: 180, headLag: 0, headLagTolerance: 4 },
+    ]);
+
+    expect(orderRpcEndpoints(endpoints).map((endpoint) => endpoint.id)).toEqual(['b', 'a']);
+  });
+
+  it('invalidates rankings written with the previous health snapshot schema', () => {
+    sessionStorage.setItem('w.rpc-health.v1.56', JSON.stringify({
+      schemaVersion: 2,
+      configRevision: RPC_NODE_CONFIG_REVISION,
+      endpoints: [
+        { endpointId: 'a', rank: 1, consecutiveFailures: 0 },
+        { endpointId: 'b', rank: 0, consecutiveFailures: 0 },
+      ],
+    }));
+
+    expect(orderRpcEndpoints(endpoints).map((endpoint) => endpoint.id)).toEqual(['a', 'b']);
+    expect(sessionStorage.getItem('w.rpc-health.v1.56')).toBeNull();
   });
 
   it('moves a rate-limited endpoint behind healthy fallbacks and restores it after success', () => {

@@ -73,7 +73,7 @@
 | Banner 占位 | `src/shared/components/swap/SwapBannerPlaceholder.tsx` | EVM/Solana 首屏直接复用；真实 `SwapBanner` 仅在次要 runtime 就绪后动态加载 |
 | 普通链上读取 | `read-multicall.ts`、`aggregate-read-plan.ts` | 单 item 直接 `eth_call` 并设置 viem `batch: false`，多 item 才使用 Multicall3；不为同类读取自建队列 |
 | 带 value 测税 | `value-multicall.ts` | 普通读取不要进入 aggregate3Value |
-| Public RPC | `src/ecosystems/evm/config/rpc-nodes.json`、`src/ecosystems/evm/config/rpc-nodes.internal.local.json`、`pnpm rpc:add`、`startQuickRpcSelection()`、`startRpcSelection()`、`rpc-health-store.ts`、`createPublicReadClient()` | 所有供应商统一录入完整自定义 HTTP/WSS URL，每个 endpoint 的 `disabled` 默认 `false`，禁用后不参与运行时选点；内部节点只由 Vite dev 注入且不得进入生产产物；Chain ID/HTTP Batch 只在开发期验证；首屏1样本 quick selection 后再后台4样本完整测速；钱包 provider 不参与公共读取，业务模块不自建节点配置/测速/会话缓存 |
+| Public RPC | `src/ecosystems/evm/config/rpc-nodes.json`、`src/ecosystems/evm/config/rpc-nodes.internal.local.json`、`pnpm rpc:add`、`startQuickRpcSelection()`、`startRpcSelection()`、`rpc-health-store.ts`、`createPublicReadClient()` | 所有供应商统一录入完整自定义 HTTP/WSS URL，每个 endpoint 的 `disabled` 默认 `false`，禁用后不参与运行时选点；内部节点只由 Vite dev 注入且不得进入生产产物；Chain ID/HTTP Batch 只在开发期验证；首屏1样本 quick selection 后再后台4样本完整测速；区块差使用 `AppChain.expectedBlockTimeMs` 与本轮观测时差动态计算1–5块容差，容差内必须按RTT而非绝对区块号排序；钱包 provider 不参与公共读取，业务模块不自建节点配置/测速/会话缓存 |
 | 国际化 | `src/shared/i18n/**` | 不硬编码默认中文；非英文语言包只能动态加载 |
 | 用户偏好 | `src/shared/preferences/user-preferences.ts` | 主题、语言、网络、交易设置、榜单显示与钱包类型提示只更新 `w.userPreferences.v2` 的对应字段；不要新增零散配置 key |
 | 静态数据 | `src/shared/static-data/**` | 不绕过 URL、字节、UTF-8、schema、SHA-256 和缓存校验；持久化 key 不包含数据源 URL，Banner 全局一条，token list/榜单按链各一条 |
