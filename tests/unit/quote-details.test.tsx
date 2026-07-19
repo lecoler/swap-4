@@ -216,6 +216,7 @@ describe('QuoteDetails', () => {
     const text = container.textContent ?? '';
 
     expect(text).toContain('1 WBNB = 1 BNB');
+    expect(text).not.toContain('滑点');
     expect(text).toContain('兑换路径');
     expect(text).toContain('BNB -> WBNB');
     expect(text).not.toContain('DEX 类型');

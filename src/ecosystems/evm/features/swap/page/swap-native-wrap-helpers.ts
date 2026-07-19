@@ -4,8 +4,9 @@ import { t } from '../../../../../shared/i18n';
 
 export function nativeWrapSubmitText(pair: NativeWrapPair | undefined, tokenIn: Token | undefined): string | undefined {
   if (!pair || !tokenIn) return undefined;
-  // 产品要求 native <-> wrapped native 的主按钮固定展示英文 Swap，不再区分“包装/解包”。
-  return 'Swap';
+  // 复用“兑换”语义的现有翻译；英文 key-only 模式仍保持简洁的 Swap 按钮文案。
+  const localizedText = t('Swap tokens');
+  return localizedText === 'Swap tokens' ? 'Swap' : localizedText;
 }
 
 export function nativeWrapTxTitle(pair: NativeWrapPair): string {

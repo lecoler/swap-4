@@ -2059,7 +2059,8 @@ describe('SwapPage quote timing', () => {
       expect.anything(),
     );
 
-    const submitButton = screen.getByRole('button', { name: 'Swap' }) as HTMLButtonElement;
+    expect(screen.queryByText('滑点')).toBeNull();
+    const submitButton = screen.getByRole('button', { name: '兑换' }) as HTMLButtonElement;
     expect(submitButton.disabled).toBe(false);
     await act(async () => {
       fireEvent.click(submitButton);

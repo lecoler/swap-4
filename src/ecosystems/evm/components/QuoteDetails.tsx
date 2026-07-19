@@ -248,6 +248,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
         ) : undefined
       }
       slippageText={formatPercentFromBps(props.slippageBps)}
+      showSlippage={!isNativeWrapQuote}
       slippageAuto={props.slippageAuto}
       expanded={hasExpandedDetails}
       protocolSummary={showProtocolSummary ? <ProtocolSummary preview={preview} quoteResult={props.quoteResult} /> : undefined}
@@ -277,7 +278,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
           : undefined
       }
       onSwitchPrice={() => setPriceSide((side) => (side === 'out' ? 'in' : 'out'))}
-      onEditSlippage={props.onEditSlippage}
+      onEditSlippage={isNativeWrapQuote ? undefined : props.onEditSlippage}
     />
   );
 }

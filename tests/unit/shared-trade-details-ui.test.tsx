@@ -48,4 +48,14 @@ describe('SwapTradeDetailsView', () => {
     expect(onEditSlippage).toHaveBeenCalledTimes(1);
     expect(onOpenDetails).toHaveBeenCalledTimes(1);
   });
+
+  it('can omit slippage for swap modes where slippage does not apply', () => {
+    const { container } = render(
+      <SwapTradeDetailsView priceText="1 WBNB = 1 BNB" slippageText="5%" showSlippage={false} />,
+    );
+
+    expect(container.textContent).toContain('1 WBNB = 1 BNB');
+    expect(container.textContent).not.toContain('滑点');
+    expect(container.textContent).not.toContain('5%');
+  });
 });

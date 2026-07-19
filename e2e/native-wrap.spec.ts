@@ -37,8 +37,14 @@ test('user can wrap BNB into WBNB without RouteFi', async ({ page }) => {
   await expect(page.getByLabel('接收')).toHaveValue('1');
   await expect(page.locator('.route-hop-badge')).toHaveCount(0);
   await expect(page.getByText('DEX 类型')).toHaveCount(0);
+  await expect(page.getByText('滑点')).toHaveCount(0);
+  await expect(page.locator('.detail-route-row .route-path')).toHaveCSS('white-space', 'nowrap');
+  const routeSegmentTops = await page.locator('.detail-route-row .route-path > span').evaluateAll((segments) =>
+    segments.map((segment) => Math.round(segment.getBoundingClientRect().top)),
+  );
+  expect(new Set(routeSegmentTops).size).toBe(1);
   await connectMockWallet(page);
-  await expect(page.locator('.swap-cta')).toHaveText('Swap');
+  await expect(page.locator('.swap-cta')).toHaveText('兑换');
   await page.locator('.swap-cta').click();
 
   await expect(page.getByRole('region', { name: '链上交易提示' }).getByText('已提交')).toBeVisible();
@@ -55,8 +61,9 @@ test('user can unwrap WBNB into BNB without RouteFi', async ({ page }) => {
   await expect(page.locator('.token-button').nth(1)).toContainText('BNB');
   await page.getByLabel('支付').fill('2');
   await expect(page.getByLabel('接收')).toHaveValue('2');
+  await expect(page.getByText('滑点')).toHaveCount(0);
   await connectMockWallet(page);
-  await expect(page.locator('.swap-cta')).toHaveText('Swap');
+  await expect(page.locator('.swap-cta')).toHaveText('兑换');
   await page.locator('.swap-cta').click();
 
   await expect(page.getByRole('region', { name: '链上交易提示' }).getByText('已提交')).toBeVisible();

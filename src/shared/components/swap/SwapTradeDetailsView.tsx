@@ -25,6 +25,7 @@ export interface SwapTradeDetailsViewProps {
   priceText: string;
   priceRefresh?: ComponentChildren;
   slippageText: string;
+  showSlippage?: boolean;
   slippageAuto?: boolean;
   expanded?: boolean;
   protocolSummary?: ComponentChildren;
@@ -64,21 +65,23 @@ export function SwapTradeDetailsView(props: SwapTradeDetailsViewProps) {
             {props.priceRefresh}
           </strong>
         </div>
-        <div class="detail-row">
-          <span>{t('Slippage')}</span>
-          <strong class="detail-value">
-            {props.slippageText}
-            {props.slippageAuto ? <span class="detail-auto-mode">{t('(Auto)')}</span> : null}
-            {props.onEditSlippage ? (
-              <button class="detail-edit-button" type="button" aria-label={t('Edit max slippage')} onClick={props.onEditSlippage}>
-                <svg class="detail-edit-icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z" />
-                  <path d="M14 7l3 3" />
-                </svg>
-              </button>
-            ) : null}
-          </strong>
-        </div>
+        {props.showSlippage !== false ? (
+          <div class="detail-row">
+            <span>{t('Slippage')}</span>
+            <strong class="detail-value">
+              {props.slippageText}
+              {props.slippageAuto ? <span class="detail-auto-mode">{t('(Auto)')}</span> : null}
+              {props.onEditSlippage ? (
+                <button class="detail-edit-button" type="button" aria-label={t('Edit max slippage')} onClick={props.onEditSlippage}>
+                  <svg class="detail-edit-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z" />
+                    <path d="M14 7l3 3" />
+                  </svg>
+                </button>
+              ) : null}
+            </strong>
+          </div>
+        ) : null}
         <div class={`quote-details-extra${expanded ? ' expanded' : ''}`} aria-hidden={!expanded}>
           <div class="quote-details-extra-inner">
             {props.protocolSummary}

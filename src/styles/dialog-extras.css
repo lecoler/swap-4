@@ -751,11 +751,13 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .detail-route-row {
+  flex-wrap: nowrap;
   min-width: 0;
 }
 
 .detail-route-row > span:first-child {
   flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .detail-route-value {
@@ -783,8 +785,17 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .route-path-viewport > .route-path {
+  display: inline-flex;
   flex: 0 0 auto;
+  flex-wrap: nowrap;
   margin-inline-start: auto;
+  white-space: nowrap;
+  width: max-content;
+}
+
+.route-path-viewport > .route-path > span {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .route-path-viewport::-webkit-scrollbar {
