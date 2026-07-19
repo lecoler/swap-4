@@ -1,11 +1,12 @@
 import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { HelpCircleIcon } from './HelpCircleIcon';
 
 interface TooltipProps {
   label: string;
   content: ComponentChildren;
-  children: ComponentChildren;
+  children?: ComponentChildren;
   className?: string;
   popoverClassName?: string;
 }
@@ -189,7 +190,7 @@ export function Tooltip(props: TooltipProps) {
         onPointerLeave={(event) => hideFromTouch(event.pointerType)}
         onPointerUp={(event) => hideFromTouch(event.pointerType)}
       >
-        {props.children}
+        {props.children ?? <HelpCircleIcon />}
       </button>
       {popover}
     </span>

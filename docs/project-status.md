@@ -17,6 +17,7 @@
 | 能力 | 当前状态 |
 | --- | --- |
 | Header | 品牌、网络、语言、主题和钱包入口已完成；桌面宽度随视口伸缩，PC/移动端滚动时吸附顶部；主题入口图标复用设置弹层的彩色圆形底座视觉并表示当前主题；移动端底部导航主体压缩为 49px 并保留安全区；移动端页面缩放已按产品要求关闭，桌面端未增加全局缩放拦截 |
+| Footer | 内容区底部统一展示可点击的 Telegram、X、CertiK 小图标；EVM 额外显示当前公共节点的圆形速度状态，桌面 hover/focus、移动端点击可查看状态、延迟和节点，点击外部关闭。移动端 Footer 位于固定底部导航上方；RouteFi 成功切换备用节点后直接展示该备用节点，不显示额外的“RouteFi/询价节点”层级 |
 | 主题 | 白天/暗夜两态，默认白天；Header 紧凑按钮与设置弹层复用同一状态，和语言、网络、交易设置等统一持久化到 `w.userPreferences.v2` |
 | 移动导航 | EVM 为交易/流动性/交易记录，Solana 为交易/交易记录；固定底部、等分布局、包含安全区和内容占位；选中项仅以文字和图标主色区分，不显示背景框；所有 dialog/sheet 位于导航之上 |
 | 网络选择 | App pending、EVM、Solana 共用 `NetworkSelectionDialog`；有 EVM 历史偏好或缓存时默认进入 BSC，不再因自动恢复失败展示不可恢复的“不支持 EVM 网络”阻断页；同步注入提示与用户 hover/focus 可提前下载目标生态入口，但不提前请求 provider 或切换状态 |
@@ -35,7 +36,7 @@
 | 选币 | 常用代币、搜索、导入、管理、自定义缓存和余额排序；有效自定义地址的导入预览通过一个 Aggregate3 计划读取缺失 metadata、已连接钱包余额和 Handler 池类型，余额进入既有 60 秒账户缓存并由下一次 selection 复用，池类型只保留 5 秒一次性内存 warmup；EVM 钱包余额在首屏 secondary delayed idle 后以额外低优先级 idle 按当前交易对/common/导入/榜单/其余列表顺序预取，5 分钟 stale、40 个 ERC-20 一批并进行中去重，选择器交互可提前触发但不重复整表读取；失败余额保持 unknown，成交确认后强制刷新交易对；历史币对会等待 cached token list 合并后恢复，不会被首批默认币对提前覆盖；BSC RouteFi 强制至少一侧为 common token，当前唯一集合为 BNB/WBNB/ETH/USDT/USDC/USD1/FIST |
 | 询价与刷新 | RouteFi `quoteRoute*` 承担金额变化与1500ms固定路径报价；`quoteBest*` 在首屏恢复/切币后后台执行，金额稳定100ms后再执行并以此为锚点每30秒刷新 Route。selection 完成后重新读取最新有效金额：有金额直接发 user discovery，无金额才发 Seed；best-refresh 按 Seed/user 双 lane 协调，用户请求可立即抢占不可取消的 Seed，迟到 Seed 和旧金额均不得落缓存。同优先级继续同金额共享、不同金额只保留最新 pending，Exact Input/Output 完全隔离。代币按钮的 pointerdown/focus/pointerenter/click 意图会去重预加载 selector、selection 与 route-discovery runtime，不提前发业务请求；仅刷新同地址 token metadata 不再重启 selection。Route、长期 display Rate 和质量 baseline 统一写入 IndexedDB 单记录，内存上限全局64/单链32、30天未访问回收；切币保留主动输入并清空旧交易上下文，新币对 display Rate 在有效金额下绕过 selection 调度立即恢复，连续历史币对切换按完整 QuoteRate 变化重新计算，自动滑点过渡期可跨 slippage 复用最近 baseline，若 selection 命中内盘则立即清除；执行 Route 和正式报价仍严格按有效滑点隔离；保留0.8% UI-only偏移，正式报价形成同上下文 executable snapshot，3000ms freshness 只驱动后台刷新，运输层失败不删除有效 Route |
 | 交易就绪 | RouteFi 首次提交必须已有同上下文 executable quote；其 3000ms freshness 到期不再使按钮失效，后台刷新期间可继续认领最近一次成功 snapshot。输入币余额、allowance、钱包原子批量能力和设置弹层 Gas Price 仍提前准备；raw allowance 按 chain/account/token/spender 首次读取并缓存，金额变化只做本地比较且不重置按钮 readiness，approve 确认后主动复查、swap 确认后后台复查。普通非批量点击执行携带冻结 gasPrice 的 `eth_estimateGas`，120% buffer 后立即请求钱包 `eth_sendTransaction`；不再点击时读取余额、allowance、`eth_gasPrice`、capability、独立 `eth_call` 或 Gas 余额 |
-| EVM RPC | 固定节点通过 `pnpm rpc:add` 录入完整自定义 HTTP/WSS URL，NodeReal 不再使用 Key/URL builder 特例；每个 endpoint 有默认 `false` 的 `disabled` 开关，禁用节点不进入运行时选点或开发期复核；节点 ID 可识别且不泄漏凭据，公共/内部配置隔离并受生产扫描保护；首屏 Loading 与 EvmShell chunk 并行执行1样本 quick selection（单节点800ms、全局1400ms），完成或超时后放行，页面后再执行4样本完整测速；区块新鲜度按链级预期出块时间、实际观测时差和300ms传播宽限动态放宽1–5块，容差内改按RTT排名，避免慢节点因晚看到新块反超；排名保存在脱敏会话快照，429/超时/网络错误支持冷却、fallback和恢复探测。RouteFi direct quote 额外按 endpoint 串行切换：空 revert/GasCap/运输异常可换节点，后续成功时只写 RouteFi 能力级冷却、不影响普通读取，并把当前金额成功结果继续应用到 preview 与 executable snapshot；确定性合约 revert 与已解码业务失败不切换，全部节点失败时不批量冷却 |
+| EVM RPC | 固定节点通过 `pnpm rpc:add` 录入完整自定义 HTTP/WSS URL，NodeReal 不再使用 Key/URL builder 特例；每个 endpoint 有默认 `false` 的 `disabled` 开关，禁用节点不进入运行时选点或开发期复核；节点 ID 可识别且不泄漏凭据，公共/内部配置隔离并受生产扫描保护；首屏 Loading 与 EvmShell chunk 并行执行1样本 quick selection（单节点800ms、全局1400ms），完成或超时后放行，页面后再执行4样本完整测速；区块新鲜度按链级预期出块时间、实际观测时差和300ms传播宽限动态放宽1–5块，容差内改按RTT排名，避免慢节点因晚看到新块反超；排名保存在脱敏会话快照，429/超时/网络错误支持冷却、fallback和恢复探测。RouteFi direct quote 额外按 endpoint 串行切换：空 revert/GasCap/运输异常可换节点，后续成功时只写 RouteFi 能力级冷却、不影响普通读取，并把当前金额成功结果继续应用到 preview 与 executable snapshot；确定性合约 revert 与已解码业务失败不切换，全部节点失败时不批量冷却。最近一次成功询价 endpoint 记入同一内存健康状态并驱动 Footer；状态只复用已有测速中位数，不额外发 RPC，备用节点仅在成功返回后成为当前节点 |
 | Handler | 当前启用参数化 ABI 地址 `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48`；前端每次价格/测税调用传入当前 QuoteEngine 与 SwapExecutor，地址、ABI、调用参数和测税缓存 schema 已原子切换。链上 checksum、非代理、owner、`0.002 BNB` 余额、源码 runtime 一致性、RouteFi/内盘价格、internal/routed 测税和提款权限只读门禁全部通过。既有失败隔离和第三方候补保持不变，未增加临时停用逻辑 |
 | 自动滑点 | 首次访问默认开启；当前方向 Handler fresh 实测优先，不可用时使用 GoPlus/Honeypot 有效方向税率的 bps 平均值；两者都不可用时保留自动偏好并临时使用手动滑点；有效滑点超过 10% 时允许继续交易并把交易按钮显示为 warning |
 | 风险/K 线 | EVM 使用 GoPlus + Honeypot，Solana 使用 RugCheck/GoPlus/JupShield；K 线按需通过 GeckoTerminal 加载 |
@@ -59,9 +60,9 @@
 - App、EVM、Solana 和 shared runtime 已按生态拆分；无钱包首屏不静态加载 EVM/Solana 业务 runtime。进入 EVM 后由 `EvmShell` 立即预取当前 Swap 路由；Solana 首先渲染无 SDK Swap core，Connection、余额和提交 runtime 按钱包/交互路径加载；EVM/Solana 的 Swap 主面板共用 `SwapPanelView`。
 - EVM 列表余额预取保持独立动态 runtime，不进入 `SwapPage` 静态 viem/Multicall 依赖图；选择器通过内存快照订阅渐进展示余额。Solana 继续复用既有页面级列表余额预取、请求去重和交易后强制刷新实现。
 - 全局 CSS 按 tokens/base/primitives/components/utilities 分层，弹层扩展样式和交易记录路由样式异步加载；初始 CSS 受 11.5KB gzip 门禁保护。
-- 2026-07-19 已执行 `pnpm run build`：TypeScript、Vite 构建、内部 RPC 泄漏与严格首屏 runtime 边界检查通过，895 modules transformed。当前关键产物严格预算口径 gzip：SwapPage 19.99KB、SolanaShell 14.62KB、初始 CSS 10.88KB；最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
+- 2026-07-19 已执行 `pnpm run build`：TypeScript、Vite 构建、内部 RPC 泄漏与严格首屏 runtime 边界检查通过，898 modules transformed。当前关键产物严格预算口径 gzip：SwapPage 19.98KB、SolanaShell 14.71KB、初始 CSS 10.85KB；最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
 - 本地首屏测量固定覆盖五类 profile；最新 Fast 4G + 4× CPU 测量全部通过，无禁止 chunk、console error 和横向溢出。时序明细只保存在 `.tmp/first-screen-load-latest.json`，不在文档固化易受机器状态影响的耗时快照。
-- 2026-07-19 已执行完整质量门禁：213 个 Vitest 文件、1284 个单元测试与 22 个 Playwright E2E 全部通过。此前 `pnpm audit --prod` 无已知漏洞，Handler 提款脚本 4 个安全门禁测试通过。
+- 2026-07-19 已执行完整质量门禁：216 个 Vitest 文件、1301 个单元测试与 22 个 Playwright E2E 全部通过。此前 `pnpm audit --prod` 无已知漏洞，Handler 提款脚本 4 个安全门禁测试通过。
 - ESLint 10 flat config 已接入 JavaScript、TypeScript、TSX 和 Preact Hooks 检查；格式规则与当前 WebStorm 代码格式保持兼容。
 - 完整质量门禁为 `pnpm run check`（包含 lint）；发布前使用 `pnpm run check:full`。
 

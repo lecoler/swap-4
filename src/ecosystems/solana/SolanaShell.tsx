@@ -51,6 +51,7 @@ const loadTradeHistoryDialogView = () =>
 const loadTxToastView = () => import('../../shared/components/TxToastView').then((module) => module.TxToastView);
 const loadTransactionRecordsPage = () =>
   import('../../shared/pages/TransactionRecordsPage').then((module) => module.TransactionRecordsPage);
+const loadSiteFooter = () => import('../../shared/components/SiteFooter').then((module) => module.SiteFooter);
 let solanaConnectionPromise: Promise<Connection> | undefined;
 
 function loadSolanaConnection(): Promise<Connection> {
@@ -165,6 +166,7 @@ export function SolanaShell(props: SolanaShellProps) {
   const TradeHistoryDialogView = useLazyComponent(historyOpen, loadTradeHistoryDialogView);
   const TxToastView = useLazyComponent(txNotifications.length > 0, loadTxToastView);
   const TransactionRecordsPage = useLazyComponent(activeRoute.id === 'transactions', loadTransactionRecordsPage);
+  const SiteFooter = useLazyComponent(true, loadSiteFooter);
 
   useEffect(() => {
     applyTheme(themeMode);
@@ -439,6 +441,7 @@ export function SolanaShell(props: SolanaShellProps) {
           onTransaction={recordTransaction}
         />
       )}
+      {SiteFooter ? <SiteFooter /> : null}
       {NetworkSelectionDialog ? (
         <NetworkSelectionDialog
           open={networkOpen}

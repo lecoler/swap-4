@@ -9,9 +9,11 @@ export function useLazyComponent<TProps>(enabled: boolean, loader: LazyLoader<TP
   useEffect(() => {
     if (!enabled || Component) return;
     let active = true;
-    loader().then((LoadedComponent) => {
-      if (active) setComponent(() => LoadedComponent);
-    });
+    void loader()
+      .then((LoadedComponent) => {
+        if (active) setComponent(() => LoadedComponent);
+      })
+      .catch(() => undefined);
     return () => {
       active = false;
     };

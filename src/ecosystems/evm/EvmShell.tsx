@@ -10,6 +10,7 @@ import { applyTheme, getStoredTheme, storeTheme, type ThemeMode } from '../../sh
 import { clearStoredWalletId, getStoredWalletId, storeWalletId } from './domains/wallet/wallet-persistence';
 import type { WalletState, WalletTarget } from './domains/wallet/wallet-types';
 import { useLazyComponent } from '../../shared/hooks/useLazyComponent';
+import type { SiteFooterNodeStatus } from '../../shared/components/SiteFooter';
 import { useTxNotifications } from './domains/tx/use-tx-notifications';
 import { AppHeader } from './layout/AppHeader';
 import type { SelectableNetwork } from '../../config/networks';
@@ -36,6 +37,8 @@ const loadTxToast = () => import('./components/TxToast').then((module) => module
 const loadWalletSessionRuntime = () => import('./runtime/wallet-session-runtime');
 const loadRpcSelectionRuntime = () => import('./runtime/rpc-selection-runtime');
 const loadTradeHistoryRuntime = () => import('./runtime/trade-history-runtime');
+const loadRpcFooterStatusRuntime = () => import('./runtime/rpc-footer-status-runtime');
+const loadSiteFooter = () => import('../../shared/components/SiteFooter').then((module) => module.SiteFooter);
 const SELECTABLE_CHAINS = getSelectableChains(SUPPORTED_CHAINS);
 const EVM_LOCALE_MODULES: LocaleMessageModule[] = ['app', 'evm'];
 const EVM_LIQUIDITY_LOCALE_MODULES: LocaleMessageModule[] = ['app', 'evm', 'liquidity'];
@@ -73,6 +76,7 @@ export function EvmShell(props: EvmShellProps) {
   const [tradeRecords, setTradeRecords] = useState<TradeRecord[]>([]);
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredTheme());
   const [locale, setLocaleState] = useState<Locale>(() => getStoredLocale());
+  const [footerNodeStatus, setFooterNodeStatus] = useState<SiteFooterNodeStatus>({});
   const [, setLocaleRevision] = useState(0);
   const { notifications: txNotifications } = useTxNotifications();
   const NetworkDialog = useLazyComponent(networkOpen, loadNetworkDialog);
@@ -83,6 +87,7 @@ export function EvmShell(props: EvmShellProps) {
   const LiquidityPage = useLazyComponent(activeRoute.id === 'liquidity', loadLiquidityPage);
   const TransactionRecordsPage = useLazyComponent(activeRoute.id === 'transactions', loadTransactionRecordsPage);
   const TxToast = useLazyComponent(txNotifications.length > 0, loadTxToast);
+  const SiteFooter = useLazyComponent(true, loadSiteFooter);
 
   useEffect(() => {
     if (props.initialChainId && isSelectableChainId(props.initialChainId)) {
@@ -156,6 +161,24 @@ export function EvmShell(props: EvmShellProps) {
         await runtime.startAppRpcSelection({ chainId });
       })
       .catch(() => undefined);
+  }, [chainId]);
+
+  useEffect(() => {
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    setFooterNodeStatus({});
+    void loadRpcFooterStatusRuntime()
+      .then((runtime) => {
+        if (!active) return;
+        unsubscribe = runtime.subscribeRpcFooterStatus(chainId, setFooterNodeStatus);
+      })
+      .catch(() => {
+        if (active) setFooterNodeStatus({ unavailable: true });
+      });
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
   }, [chainId]);
 
   useEffect(() => {
@@ -372,6 +395,7 @@ export function EvmShell(props: EvmShellProps) {
         onThemeChange={changeTheme}
       />
       {renderRoute()}
+      {SiteFooter ? <SiteFooter nodeStatus={footerNodeStatus} /> : null}
       {NetworkDialog ? (
         <NetworkDialog
           open={networkOpen}

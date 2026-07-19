@@ -13,7 +13,8 @@ import { clearQuoteRateCache } from '../../src/ecosystems/evm/features/swap/quot
 import { storeTokenSelection } from '../../src/ecosystems/evm/features/swap/core/token-selection';
 import { initialTokenList } from '../../src/ecosystems/evm/features/swap/page/swap-selection-helpers';
 import { saveCustomToken } from '../../src/ecosystems/evm/domains/tokens/custom-tokens';
-import { isPricePoolKindsReadyForSwap, SwapPage } from '../../src/ecosystems/evm/pages/swap/SwapPage';
+import { SwapPage } from '../../src/ecosystems/evm/pages/swap/SwapPage';
+import { isPricePoolKindsReadyForSwap } from '../../src/ecosystems/evm/features/swap/page/swap-tax-token-helpers';
 import { readUserPreferences } from '../../src/shared/preferences/user-preferences';
 import { storeSlippageBps } from '../../src/shared/settings/slippage';
 import { loadAtomicBatchSupport } from '../../src/ecosystems/evm/domains/wallet/wallet-capabilities-cache';

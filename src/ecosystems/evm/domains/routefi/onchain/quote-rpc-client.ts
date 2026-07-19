@@ -5,7 +5,11 @@ import {
   getSelectedRpcEndpoints,
   type RuntimeRpcEndpoint,
 } from '../../rpc/rpc-selector';
-import { isRpcEndpointCoolingDown } from '../../rpc/rpc-health-store';
+import {
+  clearActiveRpcEndpointsForTests,
+  isRpcEndpointCoolingDown,
+  markActiveRpcEndpoint,
+} from '../../rpc/rpc-health-store';
 import type { ReadMulticallClient } from '../../rpc/read-multicall';
 
 type RouteFiRpcFailureKind = 'business' | 'incompatible' | 'transient';
@@ -137,6 +141,7 @@ async function callRouteFiWithFailover(
     try {
       const response = await callRouteFiEndpoint(endpoint, input);
       clearCapabilityFailure(endpoint);
+      markActiveRpcEndpoint(chainId, endpoint.id);
       if (failures.length) {
         markCapabilityFailures(failures);
         if (__DEV_EVENT_LOG__) {
@@ -172,4 +177,5 @@ export function createRouteFiQuoteRpcClient(chainId: number): ReadMulticallClien
 export function clearRouteFiQuoteRpcStateForTests(): void {
   capabilityStates.clear();
   clients.clear();
+  clearActiveRpcEndpointsForTests();
 }

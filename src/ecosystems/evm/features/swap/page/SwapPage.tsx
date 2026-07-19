@@ -123,8 +123,6 @@ import {
   recordSwapQuoteTiming,
 } from '../quote/swap-quote-timing';
 
-export { isPricePoolKindsReadyForSwap } from './swap-tax-token-helpers';
-
 let tokenSelectorPromise: Promise<typeof import('../../../components/TokenSelector')> | undefined;
 const loadTokenSelector = () => {
   tokenSelectorPromise ??= import('../../../components/TokenSelector').catch((error) => {
@@ -1614,5 +1612,3 @@ export function SwapPage(props: SwapPageProps) {
     </>
   );
 }
-
-export default SwapPage;

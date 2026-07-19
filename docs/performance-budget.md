@@ -6,7 +6,7 @@
 
 ## 当前构建基线
 
-2026-07-19 执行 `pnpm run build`，TypeScript、Vite 构建与首屏静态边界门禁通过，Vite 7.3.6 共转换 894 个模块。
+2026-07-19 执行 `pnpm run build`，TypeScript、Vite 构建与首屏静态边界门禁通过，Vite 7.3.6 共转换 898 个模块。
 
 ### 首屏与生态入口
 
@@ -14,12 +14,12 @@
 | --- | ---: | --- |
 | `index-*.js` | 7.79KB | 入口，保持轻量 |
 | `App-*.js` | 6.69KB | Vite 展示值；报告原始 gzip 为 6.53KB，App 壳不包含生态业务 runtime |
-| `index-*.css` | 11.10KB | Vite 展示值；门禁原始 gzip 为 10.84KB，低于 11.5KB 硬门禁 |
-| `dialog-extras-*.css` | 5.74KB | 异步加载，低于 8KB 建议值 |
-| `EvmShell-*.js` | 5.97KB | Vite 展示值；报告原始 gzip 为 5.83KB，进入 EVM 后加载并立即预取当前 Swap 路由 |
-| `rpc-selector-*.js` | 3.49KB | 进入 EVM 后按 idle 条件加载，不进入 App 首屏 |
+| `index-*.css` | 11.12KB | Vite 展示值；门禁原始 gzip 为 10.85KB，低于 11.5KB 硬门禁 |
+| `dialog-extras-*.css` | 5.78KB | 异步加载，低于 8KB 建议值 |
+| `EvmShell-*.js` | 6.16KB | Vite 展示值；进入 EVM 后加载并立即预取当前 Swap 路由，Footer 与节点状态 runtime 继续动态加载 |
+| `rpc-selector-*.js` | 3.77KB | 进入 EVM 后按 idle 条件加载，不进入 App 首屏 |
 | `evm-viem-*.js` | 70.56KB | 不进入无钱包首屏，低于 90KB 建议值 |
-| `SolanaShell-*.js` | 14.86KB | Vite 展示值；门禁原始 gzip 为 14.51KB，低于 18KB 硬门禁 |
+| `SolanaShell-*.js` | 15.06KB | Vite 展示值；门禁原始 gzip 为 14.71KB，低于 18KB 硬门禁 |
 | Buffer shim 异步 runtime | 8.76KB | 仅在 Solana SDK 模块加载前安装，不进入无连接 Swap 首屏 |
 | `index.browser.esm-*.js` | 53.81KB | Solana SDK 异步 runtime；仅在钱包恢复、余额或提交路径加载 |
 
@@ -30,7 +30,7 @@
 | `TransactionRecordsPage-*.js` | 3.28KB | 通过 15KB 页面预算 |
 | `TransactionRecordsPage-*.css` | 1.29KB | 仅进入交易记录路由时加载，不占用 Swap 首屏 CSS |
 | `LiquidityPage-*.js` | 15.13KB | Vite 展示值；报告原始 gzip 为 14.78KB，仍低于 15KB 页面预算 |
-| `SwapPage-*.js` | 19.90KB | Vite 展示值；门禁原始 gzip 为 19.43KB，受 20KB 硬门禁保护且静态图不得包含 viem/Multicall |
+| `SwapPage-*.js` | 20.46KB | Vite 展示值；门禁原始 gzip 为 19.98KB，受 20KB 硬门禁保护且静态图不得包含 viem/Multicall |
 | `TokenRankingPanel-*.js` | 2.04KB | 已从 Swap 核心交互 chunk 拆出，visible + idle 后加载 |
 | `ThemeModeControl-*.js` | 1.79KB | Header/设置共享主题 view chunk；图标路径已等价精简 |
 
@@ -60,6 +60,7 @@
 - Vite 保持 `onlyExplicitManualChunks`；EVM vendor 分为 `evm-viem` 和 `evm-crypto`，业务 runtime 独立异步加载。
 - Token selector、设置、钱包详情、交易历史、K 线、风险、路线详情、交易详情和 Toast 按需加载。
 - EvmShell 模块加载且当前路由为 Swap 时立即共享同一 `loadSwapPage()` promise，避免等待首次 render/effect；App 层仍不引用 EVM 页面。
+- EVM/Solana Footer 从壳层动态加载；EVM 节点圆点只订阅现有 RPC 健康状态和最近一次成功 RouteFi endpoint，不新增网络探测。当前严格预算口径为 SwapPage 19.98KB、SolanaShell 14.71KB、初始 CSS 10.85KB gzip。
 - AppShell 可根据同步注入环境和已保存钱包做生态 chunk 预加载，但不得请求 provider；无 provider 时不能仅凭陈旧网络偏好预加载生态 runtime。
 - 网络选择项和选币按钮在 hover、focus、pointer down 时预加载目标 chunk，实际状态切换仍由 click 完成。
 - EVM/Solana 的 Banner、榜单、静态 token list 和 RouteFi 提交跟踪在 Swap 主卡就绪后的 delayed idle 阶段启动；选币交互可提前触发其所需 runtime。EVM 榜单仍同时满足 visible 条件。

@@ -13,7 +13,7 @@ export interface RpcHealthProbeSummary {
   headLagTolerance?: number;
 }
 
-interface RpcEndpointHealth {
+export interface RpcEndpointHealth {
   endpointId: string;
   rank?: number;
   successCount?: number;
@@ -42,7 +42,13 @@ interface StoredRpcHealthSnapshot {
 const STORAGE_PREFIX = 'w.rpc-health.v1';
 const RPC_HEALTH_SNAPSHOT_SCHEMA_VERSION = 3;
 const states = new Map<number, Map<string, RpcEndpointHealth>>();
+const activeEndpointIds = new Map<number, string>();
+const listeners = new Map<number, Set<() => void>>();
 let healthRevision = 0;
+
+function notify(chainId: number): void {
+  for (const listener of listeners.get(chainId) ?? []) listener();
+}
 
 function storageKey(chainId: number): string {
   return `${STORAGE_PREFIX}.${chainId}`;
@@ -124,6 +130,7 @@ function mutate(chainId: number, endpointId: string, update: (state: RpcEndpoint
   chainState.set(endpointId, state);
   healthRevision += 1;
   persist(chainId);
+  notify(chainId);
   return state;
 }
 
@@ -224,7 +231,38 @@ export function getRpcHealthRevision(): number {
   return healthRevision;
 }
 
+export function getRpcEndpointHealth(chainId: number, endpointId: string): Readonly<RpcEndpointHealth> | undefined {
+  const state = loadChainState(chainId).get(endpointId);
+  return state ? { ...state } : undefined;
+}
+
+export function getActiveRpcEndpointId(chainId: number): string | undefined {
+  return activeEndpointIds.get(chainId);
+}
+
+export function markActiveRpcEndpoint(chainId: number, endpointId: string): void {
+  if (activeEndpointIds.get(chainId) === endpointId) return;
+  activeEndpointIds.set(chainId, endpointId);
+  notify(chainId);
+}
+
+export function clearActiveRpcEndpointsForTests(): void {
+  activeEndpointIds.clear();
+}
+
+export function subscribeRpcHealth(chainId: number, listener: () => void): () => void {
+  const chainListeners = listeners.get(chainId) ?? new Set<() => void>();
+  chainListeners.add(listener);
+  listeners.set(chainId, chainListeners);
+  return () => {
+    chainListeners.delete(listener);
+    if (!chainListeners.size) listeners.delete(chainId);
+  };
+}
+
 export function clearRpcHealthForTests(): void {
   states.clear();
+  activeEndpointIds.clear();
+  listeners.clear();
   healthRevision = 0;
 }
