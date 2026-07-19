@@ -3,7 +3,6 @@
 }
 
 .site-footer-surface {
-  background: color-mix(in srgb, var(--panel) 94%, transparent);
   border-top: 1px solid var(--line);
   height: 32px;
 }
@@ -11,7 +10,8 @@
 .site-footer-inner {
   align-items: center;
   display: flex;
-  justify-content: space-between;
+  gap: 4px;
+  justify-content: center;
   margin: 0 auto;
   max-width: 1226px;
   height: 32px;
