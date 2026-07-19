@@ -49,6 +49,7 @@ function endpointTransport(endpoint: RuntimeRpcEndpoint): Transport {
 }
 
 const clientCache = new Map<string, ReturnType<typeof createPublicClient>>();
+const endpointClientCache = new Map<string, ReturnType<typeof createPublicClient>>();
 
 function endpointSignature(endpoints: RuntimeRpcEndpoint[]): string {
   return endpoints
@@ -57,6 +58,22 @@ function endpointSignature(endpoints: RuntimeRpcEndpoint[]): string {
 }
 
 const batchClientCache = new Map<string, ReturnType<typeof createPublicClient>>();
+
+export function createPublicReadEndpointClient(endpoint: RuntimeRpcEndpoint) {
+  if (!endpoint.url) throw new Error(`RPC endpoint ${endpoint.id} has no URL`);
+  const cacheKey = `${endpoint.chainId}:${endpoint.id}:${endpoint.kind}:${endpoint.url}`;
+  const cached = endpointClientCache.get(cacheKey);
+  if (cached) return cached;
+
+  const chain = getChain(endpoint.chainId);
+  const client = createPublicClient({
+    batch: { multicall: true },
+    chain: toViemChain(chain),
+    transport: endpointTransport(endpoint),
+  });
+  endpointClientCache.set(cacheKey, client);
+  return client;
+}
 
 export function createPublicReadBatchClient(chainId: number) {
   const endpoint = getSelectedRpcBatchEndpoint(chainId);
@@ -107,4 +124,5 @@ export function createPublicReadClient(chainId: number) {
 export function clearPublicReadClientCacheForTests(): void {
   clientCache.clear();
   batchClientCache.clear();
+  endpointClientCache.clear();
 }

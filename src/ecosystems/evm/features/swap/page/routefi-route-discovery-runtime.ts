@@ -1,6 +1,7 @@
 import type { QuoteRequestContext } from '../../../domains/quotes/quote-source';
 import { buildRouteFiQuoteReadItem } from '../../../domains/quotes/routefi-onchain-quote-source';
 import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
+import { createRouteFiQuoteRpcClient } from '../../../domains/routefi/onchain/quote-rpc-client';
 import type { RouteFiOnchainQuoteResult } from '../../../domains/routefi/onchain/types';
 import {
   buildRouteFiBestRefreshAmountKey,
@@ -26,6 +27,7 @@ export async function refreshRouteFiBestRoute(input: {
       const result = await executeAggregateReadPlan({
         chainId: input.context.chainId,
         source: 'routefi:route-discovery:best',
+        client: createRouteFiQuoteRpcClient(input.context.chainId),
         plan: {
           items: [buildRouteFiQuoteReadItem({
             context: input.context,

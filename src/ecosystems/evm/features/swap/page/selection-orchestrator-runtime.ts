@@ -24,6 +24,7 @@ import type {
 } from '../../../domains/handler/handler-types';
 import type { InternalPoolKind, InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
 import { buildRouteFiQuoteReadItem, buildRouteFiQuoteResultFromRaw } from '../../../domains/quotes/routefi-onchain-quote-source';
+import { createRouteFiQuoteRpcClient } from '../../../domains/routefi/onchain/quote-rpc-client';
 import type { QuoteSide } from '../../../domains/quotes/quote-source';
 import {
   executeAggregateReadPlan,
@@ -150,6 +151,7 @@ function executeRouteFiSeedQuote(input: {
   const request = executeAggregateReadPlan({
     chainId: input.chainId,
     source: 'routefi:init',
+    client: createRouteFiQuoteRpcClient(input.chainId),
     plan: input.plan,
   });
   routeFiSeedQuoteInFlight.set(input.quoteKey, request);

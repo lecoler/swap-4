@@ -4,6 +4,7 @@ import { logDevEvent } from '../../../../shared/debug/dev-event-log';
 import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
 import { decodeQuoteReason } from '../routefi/onchain/errors';
 import { inferOnchainFeeMode, FeeMode } from '../routefi/onchain/fee-mode';
+import { createRouteFiQuoteRpcClient } from '../routefi/onchain/quote-rpc-client';
 import { buildRouteFiProtocolLabels, buildRouteFiRouteLabel } from '../routefi/onchain/protocol-label';
 import type {
   QuoteParams,
@@ -13,7 +14,6 @@ import type {
 } from '../routefi/onchain/types';
 import type { Address, FeeMode as PreviewFeeMode, PreviewQuote, PreviewRequest, RouteInfo } from '../routefi/types';
 import { decimalToUnits } from '../../../../shared/amount';
-import { queueReadMulticall } from '../rpc/read-multicall';
 import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
 import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult, QuoteSource } from './quote-source';
 import { QuoteUnsupportedError, toRouteFiQuoteSide } from './quote-source';
@@ -98,7 +98,7 @@ export class RouteFiOnchainQuoteSource implements QuoteSource {
             functionName: route ? routeFunctionName : bestFunctionName,
             args: route ? [params, route, context.slippageBps] : [params, context.slippageBps],
           })).result
-        : await quoteViaMulticall(
+        : await quoteViaDirectRpc(
             context.chainId,
             config.contracts.quoteEngine,
             route ? routeFunctionName : bestFunctionName,
@@ -200,7 +200,7 @@ export class RouteFiOnchainQuoteSource implements QuoteSource {
   }
 }
 
-async function quoteViaMulticall(
+async function quoteViaDirectRpc(
   chainId: number,
   quoteEngine: Address,
   functionName: QuoteFunctionName | RouteQuoteFunctionName,
@@ -214,15 +214,16 @@ async function quoteViaMulticall(
     functionName,
     args,
   });
-  const result = await queueReadMulticall({
-    chainId,
-    target: quoteEngine,
-    callData,
+  const result = await createRouteFiQuoteRpcClient(chainId).call({
+    to: quoteEngine,
+    data: callData,
+    batch: false,
   });
+  if (!result.data) throw new Error('ROUTEFI_RPC_EMPTY_RESULT');
   return decodeFunctionResult({
     abi: QUOTE_ENGINE_ABI,
     functionName,
-    data: result.returnData,
+    data: result.data,
   }) as RouteFiOnchainQuoteResult;
 }
 

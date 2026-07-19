@@ -2,6 +2,7 @@ import type { Dispatch, StateUpdater } from 'preact/hooks';
 import { friendlyError } from '../../../domains/routefi/errors';
 import { getRouteFiOnchainErrorCode } from '../../../domains/routefi/onchain/errors';
 import type { RouteFiOnchainQuoteResult } from '../../../domains/routefi/onchain/types';
+import { createRouteFiQuoteRpcClient } from '../../../domains/routefi/onchain/quote-rpc-client';
 import type { FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
 import { HandlerTokenPriceClient } from '../../../domains/handler/handler-token-price-client';
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
@@ -317,6 +318,7 @@ export async function runSwapRefreshRuntime(
             const quoteRead = await executeAggregateReadPlan({
               chainId: input.chainId,
               source: route ? 'routefi:amount-refresh:route' : 'routefi:amount-refresh:best',
+              client: createRouteFiQuoteRpcClient(input.chainId),
               plan: buildRouteFiAmountRefreshPlan({ ...amountRefreshInput, route }),
             });
             return quoteRead.values['routefi.quote'] as RouteFiOnchainQuoteResult | undefined;

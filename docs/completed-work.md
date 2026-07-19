@@ -42,6 +42,7 @@
 - 修复钱包插件清空站点授权后的陈旧 `w:last-wallet-id` 状态；EVM 历史会话默认进入 BSC，用户可重新点击连接钱包恢复。
 - BSC 常用代币新增已验证的 Binance-Peg ETH；RouteFi common/common 互兑取消 0.8% UI-only 偏移，其他币对保持原展示规则。
 - RouteFi 周期刷新移除 single-item aggregate3 包装，并把 quote/Handler 当前价拆为两个 1500ms 独立调度和独立 direct `eth_call`；两条调用显式设置 viem `batch: false`，确保最终 JSON-RPC 目标分别为 QuoteEngine/Handler；金额编辑只触发 quote，不重启现价周期，任一慢请求或失败不再阻塞另一项；多 item 读取继续使用 Multicall3。
+- RouteFi direct quote 增加按测速顺序串行 endpoint failover：空 revert、GasCap/out-of-gas 和运输/节点异常可在同一次询价内换节点；一旦后续节点成功，仅将此前失败 endpoint 写入 RouteFi 能力级冷却，继续保留其轻量读取资格。非空合约 revert 与 `quote.ok=false` 不切换，全部节点同类失败不批量冷却；选币 Seed、最佳路径发现、固定路径金额刷新和通用 QuoteSource 均复用同一执行器，节点测速脚本本轮保持不变。
 - RPC 节点改为 `rpc-nodes.json` 结构化事实源和 `rpc:add/rpc:verify/check:rpc-config` 开发流程；所有供应商统一以完整自定义 HTTP/WSS URL 录入，NodeReal Key/URL builder 特例已移除，每个 endpoint 增加默认启用的 `disabled` 开关。Chain ID 与 HTTP Batch 能力不再由用户端探测。启动测速改为每 endpoint 4 次单项 `eth_blockNumber`，WSS 握手不计分并复用 probe socket；每次成功响应记录观测时间，按链级预期出块时间、实际观测时差和 300ms 传播宽限动态计算 1–5 块容差，容差内按 RTT 排名、超出容差才按区块落后降级，修复慢节点因晚完成且多看到新块而反超的问题。结果保存在不含完整 URL/凭据的会话快照，公共只读请求支持 429/超时/网络故障冷却、fallback 与恢复探测。
 - 完成 RPC 节点生产/内部用途隔离：`rpc:add` 可选择写入公共配置或 gitignored 内部配置，内部节点只由 Vite dev 注入；生产 build 固定使用空内部配置，并按本机内部 URL、Key 和派生 endpoint 扫描产物，发现泄漏立即失败。
 - RPC 节点 ID 从随机 UUID 统一为 chain/transport/provider/endpoint 尾标识/确定性短指纹；安全路径尾可直接识别，疑似凭据仅显示末 4 位并附加不可逆指纹。公共和当前本机内部节点已迁移，新节点由 `rpc:add` 自动遵守同一规则。
