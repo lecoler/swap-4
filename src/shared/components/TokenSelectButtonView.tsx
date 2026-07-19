@@ -22,7 +22,10 @@ export function TokenSelectButtonView(props: TokenSelectButtonViewProps) {
       onFocus={props.onIntent}
       onPointerDown={props.onIntent}
       onPointerEnter={props.onIntent}
-      onClick={props.onClick}
+      onClick={() => {
+        props.onIntent?.();
+        props.onClick();
+      }}
     >
       {props.avatar}
       <span class="token-button-symbol">{label}</span>

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RouteFiOnchainQuoteResult } from '../../src/ecosystems/evm/domains/routefi/onchain/types';
 import {
   buildRouteFiRouteCacheKey,
@@ -55,6 +55,14 @@ function quote(routeHash: `0x${string}`, amountOut = 100n, amountIn = 10n): Rout
   };
 }
 
+function deferredQuote() {
+  let resolve!: (value: RouteFiOnchainQuoteResult) => void;
+  const promise = new Promise<RouteFiOnchainQuoteResult>((nextResolve) => {
+    resolve = nextResolve;
+  });
+  return { promise, resolve };
+}
+
 describe('RouteFi route cache', () => {
   afterEach(async () => clearRouteFiRouteCacheForTests());
 
@@ -109,9 +117,9 @@ describe('RouteFi route cache', () => {
       resolveLatest = resolve;
     });
 
-    const first = requestRouteFiBestRefresh({ context: exactIn, amountKey: 'exactIn:10', task: firstTask });
-    const skipped = requestRouteFiBestRefresh({ context: exactIn, amountKey: 'exactIn:20', task: skippedTask });
-    const latest = requestRouteFiBestRefresh({ context: exactIn, amountKey: 'exactIn:30', task: latestTask });
+    const first = requestRouteFiBestRefresh({ context: exactIn, amountKey: 'exactIn:10', priority: 'user', task: firstTask });
+    const skipped = requestRouteFiBestRefresh({ context: exactIn, amountKey: 'exactIn:20', priority: 'user', task: skippedTask });
+    const latest = requestRouteFiBestRefresh({ context: exactIn, amountKey: 'exactIn:30', priority: 'user', task: latestTask });
 
     await expect(skipped).resolves.toEqual({ status: 'superseded' });
     resolveFirst(quote(`0x${'a'.repeat(64)}`, 100n, 10n));
@@ -125,12 +133,154 @@ describe('RouteFi route cache', () => {
     expect(cached?.baselineAmountIn).toBe(30n);
   });
 
+  it('starts a user amount immediately while a seed is active and ignores the late seed', async () => {
+    const seedDeferred = deferredQuote();
+    const userDeferred = deferredQuote();
+    const seedTask = vi.fn(() => seedDeferred.promise);
+    const userTask = vi.fn(() => userDeferred.promise);
+
+    const seed = requestRouteFiBestRefresh({
+      context: exactIn,
+      amountKey: 'exactIn:10',
+      priority: 'seed',
+      task: seedTask,
+    });
+    const user = requestRouteFiBestRefresh({
+      context: exactIn,
+      amountKey: 'exactIn:20',
+      priority: 'user',
+      task: userTask,
+    });
+
+    expect(seedTask).toHaveBeenCalledOnce();
+    expect(userTask).toHaveBeenCalledOnce();
+    userDeferred.resolve(quote(`0x${'b'.repeat(64)}`, 200n, 20n));
+    await expect(user).resolves.toMatchObject({ status: 'completed' });
+    seedDeferred.resolve(quote(`0x${'a'.repeat(64)}`, 100n, 10n));
+    await expect(seed).resolves.toEqual({ status: 'superseded' });
+
+    expect((await getRouteFiRouteCacheEntry(exactIn))?.baselineAmountIn).toBe(20n);
+  });
+
+  it('shares an active request and restores it as latest when the amount returns', async () => {
+    const firstDeferred = deferredQuote();
+    const firstTask = vi.fn(() => firstDeferred.promise);
+    const pendingTask = vi.fn(() => Promise.resolve(quote(`0x${'b'.repeat(64)}`, 200n, 20n)));
+    const duplicateTask = vi.fn(() => Promise.resolve(quote(`0x${'c'.repeat(64)}`, 300n, 10n)));
+    const first = requestRouteFiBestRefresh({
+      context: exactIn,
+      amountKey: 'exactIn:10',
+      priority: 'user',
+      task: firstTask,
+    });
+    const pending = requestRouteFiBestRefresh({
+      context: exactIn,
+      amountKey: 'exactIn:20',
+      priority: 'user',
+      task: pendingTask,
+    });
+    const restored = requestRouteFiBestRefresh({
+      context: exactIn,
+      amountKey: 'exactIn:10',
+      priority: 'user',
+      task: duplicateTask,
+    });
+
+    expect(restored).toBe(first);
+    await expect(pending).resolves.toEqual({ status: 'superseded' });
+    expect(firstTask).toHaveBeenCalledOnce();
+    expect(pendingTask).not.toHaveBeenCalled();
+    expect(duplicateTask).not.toHaveBeenCalled();
+    firstDeferred.resolve(quote(`0x${'a'.repeat(64)}`, 100n, 10n));
+    await expect(first).resolves.toMatchObject({ status: 'completed' });
+  });
+
+  it('does not run seed work while a user request is active', async () => {
+    const userDeferred = deferredQuote();
+    const seedTask = vi.fn(() => Promise.resolve(quote(`0x${'a'.repeat(64)}`)));
+    const user = requestRouteFiBestRefresh({
+      context: exactIn,
+      amountKey: 'exactIn:20',
+      priority: 'user',
+      task: () => userDeferred.promise,
+    });
+    const seed = requestRouteFiBestRefresh({
+      context: exactIn,
+      amountKey: 'exactIn:10',
+      priority: 'seed',
+      task: seedTask,
+    });
+
+    await expect(seed).resolves.toEqual({ status: 'superseded' });
+    expect(seedTask).not.toHaveBeenCalled();
+    userDeferred.resolve(quote(`0x${'b'.repeat(64)}`, 200n, 20n));
+    await expect(user).resolves.toMatchObject({ status: 'completed' });
+  });
+
+  it('supersedes a pending seed when a user request arrives', async () => {
+    const activeSeedDeferred = deferredQuote();
+    const userDeferred = deferredQuote();
+    const pendingSeedTask = vi.fn(() => Promise.resolve(quote(`0x${'b'.repeat(64)}`, 200n, 20n)));
+    const activeSeed = requestRouteFiBestRefresh({
+      context: exactIn,
+      amountKey: 'exactIn:10',
+      priority: 'seed',
+      task: () => activeSeedDeferred.promise,
+    });
+    const pendingSeed = requestRouteFiBestRefresh({
+      context: exactIn,
+      amountKey: 'exactIn:20',
+      priority: 'seed',
+      task: pendingSeedTask,
+    });
+    const user = requestRouteFiBestRefresh({
+      context: exactIn,
+      amountKey: 'exactIn:30',
+      priority: 'user',
+      task: () => userDeferred.promise,
+    });
+
+    await expect(pendingSeed).resolves.toEqual({ status: 'superseded' });
+    expect(pendingSeedTask).not.toHaveBeenCalled();
+    userDeferred.resolve(quote(`0x${'c'.repeat(64)}`, 300n, 30n));
+    await expect(user).resolves.toMatchObject({ status: 'completed' });
+    activeSeedDeferred.resolve(quote(`0x${'a'.repeat(64)}`, 100n, 10n));
+    await expect(activeSeed).resolves.toEqual({ status: 'superseded' });
+    expect(pendingSeedTask).not.toHaveBeenCalled();
+  });
+
+  it('keeps seed and user requests separate even when their amount keys match', async () => {
+    const seedDeferred = deferredQuote();
+    const userDeferred = deferredQuote();
+    const userTask = vi.fn(() => userDeferred.promise);
+    const seed = requestRouteFiBestRefresh({
+      context: exactIn,
+      amountKey: 'exactIn:10',
+      priority: 'seed',
+      task: () => seedDeferred.promise,
+    });
+    const user = requestRouteFiBestRefresh({
+      context: exactIn,
+      amountKey: 'exactIn:10',
+      priority: 'user',
+      task: userTask,
+    });
+
+    expect(user).not.toBe(seed);
+    expect(userTask).toHaveBeenCalledOnce();
+    userDeferred.resolve(quote(`0x${'b'.repeat(64)}`, 200n, 10n));
+    await expect(user).resolves.toMatchObject({ status: 'completed' });
+    seedDeferred.resolve(quote(`0x${'a'.repeat(64)}`, 100n, 10n));
+    await expect(seed).resolves.toEqual({ status: 'superseded' });
+  });
+
   it('exposes one consumable signal only when an existing route hash changes', async () => {
     await setRouteFiRouteCacheEntry({ context: exactIn, quote: quote(`0x${'a'.repeat(64)}`) });
     expect(consumeRouteFiRouteChange(exactIn)).toBe(false);
     await requestRouteFiBestRefresh({
       context: exactIn,
       amountKey: 'exactIn:10',
+      priority: 'user',
       task: () => Promise.resolve(quote(`0x${'b'.repeat(64)}`)),
     });
     expect(consumeRouteFiRouteChange(exactIn)).toBe(true);

@@ -6,7 +6,7 @@
 
 ## 当前计划
 
-- [`2026-07-19-routefi-selection-quote-latency.md`](./2026-07-19-routefi-selection-quote-latency.md)：修复 selection 旧金额快照，为 Seed/用户金额 best-refresh 增加优先级，补齐竞态测试、选币意图 runtime 预加载和开发时序测量。
+当前没有进行中的执行计划。
 
 ## 使用规则
 

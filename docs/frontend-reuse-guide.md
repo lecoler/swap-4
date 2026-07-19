@@ -92,6 +92,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | 选币规则 | `domains/tokens/token-pair-selection.ts`、`features/swap/core/swap-token-pair-policy.ts` |
 | Common token | `domains/tokens/common-tokens.ts`；BNB/WBNB/ETH/USDT/USDC/USD1/FIST 的唯一来源 |
 | 选币总事件 | `use-selection-orchestrator-effect.ts`、`selection-orchestrator-runtime.ts`、`orchestration/swap-mode-orchestrator.ts` |
+| 选币 runtime 预加载 | `TokenSelectButtonView.tsx`、`SwapPage.preloadTokenSelector()`、`preloadSelectionOrchestratorRuntime()`、`preloadRouteFiRouteDiscoveryRuntime()` | `pointerdown` 覆盖移动/桌面主路径，`focus`/`pointerenter`/click 兜底；只加载模块并复用 Promise，不提前发业务请求 |
 | 周期刷新 | `use-swap-refresh-effect.ts`、`swap-refresh-runtime.ts` |
 | 提交状态 | `tx/submit-state.ts`；主按钮文案和阻断逻辑不得在页面复制 |
 | 提交流程 | `use-swap-submit.ts`、`swap-submit-runtime.ts` |
@@ -113,6 +114,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 
 - BSC RouteFi 至少一侧是 common token；非法持久化币对回退 BNB/USDT。
 - Swap 金额框余额按钱包、链和代币隔离保存；选币和自定义导入时复用选择器已有 fresh 余额，已预取一侧不得因 selection 再次读取而回退为 `--`。
+- selection 的异步池类型/余额读取完成后必须重新读取 `activeAmountRef.current`，再决定发用户金额路径发现还是 Seed；`requestRouteFiBestRefresh()` 调用点必须显式传入 `user/seed` 优先级，用户请求可抢占 Seed 且迟到 Seed 不得提交缓存。
 - quote 失败必须清空可执行 quote/finalQuote 并禁用提交，不能用旧报价或伪造报价兜底。
 - RouteFi 首次提交必须已有同上下文 executable quote；3000ms freshness 只驱动后台刷新，不得作为按钮禁用条件。allowance readiness 使用 chain/account/token/spender 稳定键，金额变化期间保留 ready 状态并只比较缓存 raw allowance；仅首次准备、approve 确认后和 swap 确认后的 dirty 刷新允许上链复查。按钮事件消费最近一次同上下文成功 quote 及已准备的输入币余额、allowance、钱包批量能力和设置弹层 Gas Price；非批量点击后仅允许 `eth_estimateGas` 与钱包交易请求，不得补发余额、allowance、`eth_gasPrice`、capability、独立 `eth_call` 或 Gas 余额读取。
 - `approveReady`、`approvalPending`、`readyToSwap` 继续刷新；只有 final 构造或发送交易阶段暂停。

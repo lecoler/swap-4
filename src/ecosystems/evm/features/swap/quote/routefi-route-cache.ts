@@ -5,6 +5,7 @@ import type { RouteFiOnchainQuoteResult, RouteFiOnchainRoute } from '../../../do
 import { getRouteFiOnchainConfig } from '../../../domains/routefi/onchain/config';
 import { decimalToUnits } from '../../../../../shared/amount';
 import type { QuoteRate } from './quote-estimate';
+import { getSwapQuoteTimingNow, recordSwapQuoteTiming } from './swap-quote-timing';
 
 const DB_NAME = 'w.swapCache.v1';
 const STORE_NAME = 'routefi';
@@ -62,21 +63,30 @@ export interface RouteFiBestRefreshOutcome {
   status: 'completed' | 'superseded';
 }
 
+export type RouteFiBestRefreshPriority = 'seed' | 'user';
+
 interface RouteFiBestRefreshRequest {
   amountKey: string;
+  generation: number;
+  priority: RouteFiBestRefreshPriority;
   task: () => Promise<RouteFiOnchainQuoteResult | undefined>;
+  promise: Promise<RouteFiBestRefreshOutcome>;
+  queuedAt: number;
   resolve: (value: RouteFiBestRefreshOutcome) => void;
   reject: (reason?: unknown) => void;
+  startedAt?: number;
+  superseded: boolean;
 }
 
-interface RouteFiBestRefreshActive {
-  amountKey: string;
-  promise: Promise<RouteFiBestRefreshOutcome>;
+interface RouteFiBestRefreshLane {
+  active?: RouteFiBestRefreshRequest;
+  pending?: RouteFiBestRefreshRequest;
 }
 
 interface RouteFiBestRefreshState {
-  active?: RouteFiBestRefreshActive;
-  pending?: RouteFiBestRefreshRequest;
+  generation: number;
+  seed: RouteFiBestRefreshLane;
+  user: RouteFiBestRefreshLane;
 }
 
 export function buildRouteFiRouteCacheKey(context: RouteFiRouteCacheContext): string {
@@ -400,11 +410,27 @@ function startRouteFiBestRefresh(
   context: RouteFiRouteCacheContext,
   state: RouteFiBestRefreshState,
   request: RouteFiBestRefreshRequest,
-): Promise<RouteFiBestRefreshOutcome> {
+): void {
   const key = buildRouteFiRouteCacheKey(context);
-  const promise = (async (): Promise<RouteFiBestRefreshOutcome> => {
+  const lane = state[request.priority];
+  lane.active = request;
+  request.startedAt = getSwapQuoteTimingNow();
+  if (__DEV_EVENT_LOG__) {
+    recordSwapQuoteTiming('best-refresh:started', {
+      contextKey: key,
+      priority: request.priority,
+      amountKey: request.amountKey,
+      queueDurationMs: request.startedAt - request.queuedAt,
+    });
+  }
+  const stillLatest = () => (
+    lane.active === request
+    && !request.superseded
+    && request.generation === state.generation
+    && !lane.pending
+  );
+  void (async (): Promise<RouteFiBestRefreshOutcome> => {
     const quote = await request.task();
-    const stillLatest = () => state.active?.promise === promise && !state.pending;
     if (!stillLatest()) return { status: 'superseded' };
     if (quote?.ok) {
       const committed = await setRouteFiRouteCacheEntry({
@@ -415,63 +441,156 @@ function startRouteFiBestRefresh(
       if (!committed) return { status: 'superseded' };
     }
     return { quote, status: 'completed' };
-  })();
-  state.active = { amountKey: request.amountKey, promise };
-  void promise.then(request.resolve, request.reject).finally(() => {
-    if (state.active?.promise !== promise) return;
-    state.active = undefined;
-    const pending = state.pending;
-    state.pending = undefined;
-    if (pending) {
-      startRouteFiBestRefresh(context, state, pending);
-      return;
+  })().then((outcome) => {
+    if (__DEV_EVENT_LOG__) {
+      recordSwapQuoteTiming(
+        outcome.status === 'completed' ? 'best-refresh:completed' : 'best-refresh:superseded',
+        {
+          contextKey: key,
+          priority: request.priority,
+          amountKey: request.amountKey,
+          queueDurationMs: (request.startedAt ?? request.queuedAt) - request.queuedAt,
+          rpcDurationMs: getSwapQuoteTimingNow() - (request.startedAt ?? request.queuedAt),
+          terminal: true,
+        },
+      );
     }
-    if (!state.active) bestRefreshStates.delete(key);
+    request.resolve(outcome);
+  }, (reason) => {
+    if (__DEV_EVENT_LOG__) {
+      recordSwapQuoteTiming('best-refresh:completed', {
+        contextKey: key,
+        priority: request.priority,
+        amountKey: request.amountKey,
+        queueDurationMs: (request.startedAt ?? request.queuedAt) - request.queuedAt,
+        rpcDurationMs: getSwapQuoteTimingNow() - (request.startedAt ?? request.queuedAt),
+        terminal: true,
+      });
+    }
+    request.reject(reason);
+  }).finally(() => {
+    if (lane.active !== request) return;
+    lane.active = undefined;
+    const pending = lane.pending;
+    lane.pending = undefined;
+    const canStartPending = request.priority === 'user'
+      || (!state.user.active && !state.user.pending);
+    if (pending && canStartPending) startRouteFiBestRefresh(context, state, pending);
+    else if (pending) {
+      pending.superseded = true;
+      pending.resolve({ status: 'superseded' });
+    }
+    if (!state.seed.active && !state.seed.pending && !state.user.active && !state.user.pending) {
+      bestRefreshStates.delete(key);
+    }
   });
-  return promise;
+}
+
+function createRouteFiBestRefreshRequest(input: {
+  amountKey: string;
+  generation: number;
+  priority: RouteFiBestRefreshPriority;
+  task: () => Promise<RouteFiOnchainQuoteResult | undefined>;
+}): RouteFiBestRefreshRequest {
+  let resolve!: (value: RouteFiBestRefreshOutcome) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<RouteFiBestRefreshOutcome>((nextResolve, nextReject) => {
+    resolve = nextResolve;
+    reject = nextReject;
+  });
+  return {
+    ...input,
+    promise,
+    queuedAt: getSwapQuoteTimingNow(),
+    resolve,
+    reject,
+    superseded: false,
+  };
+}
+
+function supersedePendingRouteFiBestRefresh(lane: RouteFiBestRefreshLane, contextKey?: string): void {
+  const pending = lane.pending;
+  if (!pending) return;
+  lane.pending = undefined;
+  pending.superseded = true;
+  if (__DEV_EVENT_LOG__ && contextKey) {
+    recordSwapQuoteTiming('best-refresh:superseded', {
+      contextKey,
+      priority: pending.priority,
+      amountKey: pending.amountKey,
+      queueDurationMs: getSwapQuoteTimingNow() - pending.queuedAt,
+      terminal: true,
+    });
+  }
+  pending.resolve({ status: 'superseded' });
 }
 
 export function requestRouteFiBestRefresh(input: {
   context: RouteFiRouteCacheContext;
   amountKey: string;
+  priority: RouteFiBestRefreshPriority;
   task: () => Promise<RouteFiOnchainQuoteResult | undefined>;
 }): Promise<RouteFiBestRefreshOutcome> {
   const key = buildRouteFiRouteCacheKey(input.context);
   let state = bestRefreshStates.get(key);
   if (!state) {
-    state = {};
+    state = { generation: 0, seed: {}, user: {} };
     bestRefreshStates.set(key, state);
   }
-  if (state.active?.amountKey === input.amountKey) return state.active.promise;
-  if (state.pending?.amountKey === input.amountKey) {
-    return new Promise((resolve, reject) => {
-      const previousResolve = state!.pending!.resolve;
-      const previousReject = state!.pending!.reject;
-      state!.pending!.resolve = (value) => {
-        previousResolve(value);
-        resolve(value);
-      };
-      state!.pending!.reject = (reason) => {
-        previousReject(reason);
-        reject(reason);
-      };
-    });
+
+  if (input.priority === 'seed' && (state.user.active || state.user.pending)) {
+    if (__DEV_EVENT_LOG__) {
+      recordSwapQuoteTiming('best-refresh:superseded', {
+        contextKey: key,
+        priority: input.priority,
+        amountKey: input.amountKey,
+        queueDurationMs: 0,
+        terminal: true,
+      });
+    }
+    return Promise.resolve({ status: 'superseded' });
   }
 
-  return new Promise((resolve, reject) => {
-    const request: RouteFiBestRefreshRequest = {
-      amountKey: input.amountKey,
-      task: input.task,
-      resolve,
-      reject,
-    };
-    if (!state!.active) {
-      startRouteFiBestRefresh(input.context, state!, request);
-      return;
+  if (input.priority === 'user') {
+    if (state.seed.active) state.seed.active.superseded = true;
+    supersedePendingRouteFiBestRefresh(state.seed, key);
+  }
+
+  const lane = state[input.priority];
+  if (lane.pending?.amountKey === input.amountKey) return lane.pending.promise;
+  if (lane.active?.amountKey === input.amountKey) {
+    if (lane.pending) {
+      supersedePendingRouteFiBestRefresh(lane, key);
     }
-    state!.pending?.resolve({ status: 'superseded' });
-    state!.pending = request;
+    if (lane.active.superseded) {
+      lane.active.superseded = false;
+      lane.active.generation = ++state.generation;
+    }
+    return lane.active.promise;
+  }
+
+  const request = createRouteFiBestRefreshRequest({
+    amountKey: input.amountKey,
+    generation: ++state.generation,
+    priority: input.priority,
+    task: input.task,
   });
+  if (__DEV_EVENT_LOG__) {
+    recordSwapQuoteTiming('best-refresh:queued', {
+      contextKey: key,
+      priority: input.priority,
+      amountKey: input.amountKey,
+      queueDurationMs: 0,
+    });
+  }
+  if (!lane.active) {
+    startRouteFiBestRefresh(input.context, state, request);
+    return request.promise;
+  }
+  lane.active.superseded = true;
+  supersedePendingRouteFiBestRefresh(lane, key);
+  lane.pending = request;
+  return request.promise;
 }
 
 export function consumeRouteFiRouteChange(context: RouteFiRouteCacheContext): boolean {
@@ -512,6 +631,12 @@ export async function clearRouteFiRouteCacheForTests(): Promise<void> {
     database.close();
   }
   entries.clear();
+  for (const state of bestRefreshStates.values()) {
+    for (const lane of [state.seed, state.user]) {
+      if (lane.active) lane.active.superseded = true;
+      supersedePendingRouteFiBestRefresh(lane);
+    }
+  }
   bestRefreshStates.clear();
   quoteInFlight.clear();
   claimedRoutes.clear();

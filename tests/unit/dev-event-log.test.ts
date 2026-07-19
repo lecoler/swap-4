@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { logDevEvent } from '../../src/shared/debug/dev-event-log';
+import {
+  clearSwapQuoteTimingForTests,
+  getSwapQuoteTimingCorrelationCountForTests,
+  recordSwapQuoteTiming,
+} from '../../src/ecosystems/evm/features/swap/quote/swap-quote-timing';
 
 describe('dev event log', () => {
   beforeEach(() => {
     localStorage.clear();
+    clearSwapQuoteTimingForTests();
   });
 
   afterEach(() => {
@@ -97,5 +103,25 @@ describe('dev event log', () => {
       expect.objectContaining({ message: 'intrinsic gas too low' }),
     );
     expect(debug).not.toHaveBeenCalled();
+  });
+
+  it('keeps quote timing correlations bounded and clears terminal entries', () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    for (let index = 0; index < 20; index += 1) {
+      recordSwapQuoteTiming('token:selected', { contextKey: `56|token-${index}|usdt|exactIn` });
+    }
+
+    expect(getSwapQuoteTimingCorrelationCountForTests()).toBe(16);
+    recordSwapQuoteTiming('quote:displayed', { contextKey: '56|token-19|usdt|exactIn', terminal: true });
+
+    expect(getSwapQuoteTimingCorrelationCountForTests()).toBe(15);
+    expect(debug).toHaveBeenLastCalledWith(
+      '[w-debug:swap-quote-timing]',
+      'quote:displayed',
+      expect.objectContaining({
+        contextKey: '56|token-19|usdt|exactIn',
+        endToEndDurationMs: expect.any(Number),
+      }),
+    );
   });
 });

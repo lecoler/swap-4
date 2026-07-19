@@ -51,6 +51,10 @@ import {
   requestRouteFiBestRefresh,
 } from '../quote/routefi-route-cache';
 import { buildPreviewRequest } from '../quote/quote-mapping';
+import {
+  buildSwapQuoteTimingContextKey,
+  recordSwapQuoteTiming,
+} from '../quote/swap-quote-timing';
 import type { InternalModeInitState } from './swap-page-types';
 
 export interface SelectionOrchestratorRuntimeInput {
@@ -125,6 +129,11 @@ function isInternalSwapMode(mode: SwapMode): mode is InternalPoolKind {
   return mode === 'fourmeme' || mode === 'flap' || mode === 'openfour';
 }
 
+function isPositiveAmount(value: string): boolean {
+  const amount = Number(value);
+  return Boolean(value) && Number.isFinite(amount) && amount > 0;
+}
+
 const routeFiSeedQuoteInFlight = new Map<string, Promise<AggregateReadResult>>();
 
 export function clearRouteFiSeedQuoteInFlight(): void {
@@ -163,36 +172,42 @@ function fallbackToRouteFi(input: SelectionOrchestratorRuntimeInput): void {
 
 export async function runSelectionOrchestratorRuntime(input: SelectionOrchestratorRuntimeInput): Promise<void> {
   const { tokenIn, tokenOut } = input;
+  const timingContextKey = buildSwapQuoteTimingContextKey({
+    chainId: input.chainId,
+    tokenIn: tokenIn.address,
+    tokenOut: tokenOut.address,
+    quoteSide: input.quoteSide,
+  });
   try {
     const seedAmount = resolveSeedAmount(tokenIn);
     const feeConfigVersion = getChain(input.chainId).feeConfigVersion;
     const feeModePolicy = resolveRouteFiQuoteFeeModePolicy(input.chainId, tokenIn.address, tokenOut.address);
-    const hasActiveAmount = Boolean(input.activeAmountRef.current && Number(input.activeAmountRef.current) > 0);
-    const discoveryAmount = hasActiveAmount ? input.activeAmountRef.current : seedAmount;
-    const discoveryQuoteSide = hasActiveAmount ? input.quoteSide : 'exactIn';
-    const seedContext = feeModePolicy.allowed
+    const displayContext = feeModePolicy.allowed
       ? {
           chainId: input.chainId,
           inputToken: tokenIn,
           outputToken: tokenOut,
-          payAmount: discoveryQuoteSide === 'exactIn' ? discoveryAmount : '',
-          receiveAmount: discoveryQuoteSide === 'exactOut' ? discoveryAmount : '',
-          quoteSide: discoveryQuoteSide,
+          payAmount: '',
+          receiveAmount: '',
+          quoteSide: input.quoteSide,
           slippageBps: input.slippageBps,
           feeMode: feeModePolicy.feeMode,
           feeConfigVersion,
           account: input.owner,
         } satisfies import('../../../domains/quotes/quote-source').QuoteRequestContext
       : undefined;
-    const seedCacheContext = seedContext ? buildRouteFiRouteCacheContext(seedContext) : undefined;
+    const displayCacheContext = displayContext
+      ? buildRouteFiRouteCacheContext(displayContext)
+      : undefined;
     // display Rate 不依赖 pool 检测结果；先并行恢复，历史 RouteFi 币对无需等待 selection RPC 才显示估算。
-    const persistedRoutePromise = seedCacheContext
-      ? getRouteFiDisplayRateCacheEntry(seedCacheContext).catch(() => undefined)
+    const persistedRoutePromise = displayCacheContext
+      ? getRouteFiDisplayRateCacheEntry(displayCacheContext).catch(() => undefined)
       : Promise.resolve(undefined);
     void persistedRoutePromise.then((persistedRoute) => {
       if (!persistedRoute || input.isCancelled()) return;
       input.setQuoteRate(buildQuoteRateFromRouteFiRouteEntry(persistedRoute));
     });
+    if (__DEV_EVENT_LOG__) recordSwapQuoteTiming('selection:start', { contextKey: timingContextKey });
     const selectionPromise = runSelectionOrchestrator({
       chainId: input.chainId,
       tokenIn,
@@ -200,7 +215,18 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
       owner: input.owner,
     });
     const selection = await selectionPromise;
-    if (input.isCancelled()) return;
+    if (input.isCancelled()) {
+      if (__DEV_EVENT_LOG__) {
+        recordSwapQuoteTiming('selection:resolved', { contextKey: timingContextKey, terminal: true });
+      }
+      return;
+    }
+    if (__DEV_EVENT_LOG__) {
+      recordSwapQuoteTiming('selection:resolved', {
+        contextKey: timingContextKey,
+        terminal: selection.mode !== 'routefi',
+      });
+    }
 
     input.setActiveSwapMode(selection.mode);
     input.setActiveInternalMatch(selection.internalMatch);
@@ -225,19 +251,36 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
       return;
     }
 
-    if (!seedContext || !seedCacheContext || !feeModePolicy.allowed) {
+    if (!feeModePolicy.allowed) {
       input.setSelectionTaxRoutesByToken({});
       input.setSelectionTaxRoutesReadyKey(input.selectionTaxRoutesKey);
       return;
     }
+    const activeAmount = input.activeAmountRef.current;
+    const hasActiveAmount = isPositiveAmount(activeAmount);
+    const discoveryAmount = hasActiveAmount ? activeAmount : seedAmount;
+    const discoveryQuoteSide = hasActiveAmount ? input.quoteSide : 'exactIn';
+    const discoveryContext = {
+      chainId: input.chainId,
+      inputToken: tokenIn,
+      outputToken: tokenOut,
+      payAmount: discoveryQuoteSide === 'exactIn' ? discoveryAmount : '',
+      receiveAmount: discoveryQuoteSide === 'exactOut' ? discoveryAmount : '',
+      quoteSide: discoveryQuoteSide,
+      slippageBps: input.slippageBps,
+      feeMode: feeModePolicy.feeMode,
+      feeConfigVersion,
+      account: input.owner,
+    } satisfies import('../../../domains/quotes/quote-source').QuoteRequestContext;
+    const discoveryCacheContext = buildRouteFiRouteCacheContext(discoveryContext);
     const feeMode = feeModePolicy.feeMode;
     let rawSeed: RouteFiOnchainQuoteResult | undefined;
     const request = buildPreviewRequest({
       chainId: input.chainId,
       tokenIn,
       tokenOut,
-      payAmount: seedContext.payAmount,
-      receiveAmount: seedContext.receiveAmount,
+      payAmount: discoveryContext.payAmount,
+      receiveAmount: discoveryContext.receiveAmount,
       quoteSide: discoveryQuoteSide === 'exactIn' ? 'EXACT_INPUT' : 'EXACT_OUTPUT',
       slippageBps: input.slippageBps,
       feeMode,
@@ -245,15 +288,16 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
     });
     const quoteKey = buildQuoteCacheKey(request);
     const initPlan: AggregateReadPlan = {
-      items: [buildRouteFiQuoteReadItem({ context: seedContext, id: 'routefi.seedQuote', allowFailure: true })],
+      items: [buildRouteFiQuoteReadItem({ context: discoveryContext, id: 'routefi.seedQuote', allowFailure: true })],
     };
     const discoverBest = async () => {
       const init = await executeRouteFiSeedQuote({ chainId: input.chainId, quoteKey, plan: initPlan });
       return init.values['routefi.seedQuote'] as RouteFiOnchainQuoteResult | undefined;
     };
     const requestBest = () => requestRouteFiBestRefresh({
-      context: seedCacheContext,
-      amountKey: buildRouteFiBestRefreshAmountKey(seedContext),
+      context: discoveryCacheContext,
+      amountKey: buildRouteFiBestRefreshAmountKey(discoveryContext),
+      priority: hasActiveAmount ? 'user' : 'seed',
       task: discoverBest,
     });
     if (!hasActiveAmount) {
@@ -265,7 +309,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
       if (input.isCancelled()) return;
       if (rawSeed?.ok) {
         const seedResult = buildRouteFiQuoteResultFromRaw({
-          context: seedContext,
+          context: discoveryContext,
           requestKey: quoteKey,
           quote: rawSeed,
         });

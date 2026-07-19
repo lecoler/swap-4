@@ -65,6 +65,7 @@
 - 完成 RouteFi 路径周期刷新：用户有效金额稳定100ms后后台执行 `quoteBest*`，并从本次执行起每30秒刷新一次；页面隐藏或交易构造/发送期间暂停。首屏、切币、金额、周期、质量跨档与确定性失效入口统一进入 latest-wins 协调器，同 context 同金额共享请求、执行中只保留最新金额 pending，旧响应不再覆盖缓存。已有 Route 的1500ms `quoteRoute*` 数量刷新保持独立不阻塞；Route hash 变化时仅触发一次测税路径重新准备。
 - 完成 Swap 启动与交易就绪优化：EVM首屏Loading并行等待1样本RPC quick selection（单节点800ms、全局1400ms）后放行，页面后执行4样本完整测速；RouteFi 输入币余额、allowance、钱包能力和设置 Gas Price 前置为按钮 readiness，首次提交要求同上下文 executable quote，但3000ms freshness 到期不禁用按钮，后台刷新期间继续使用最近一次成功 snapshot。普通非批量点击路径收敛为 cache-only final builder、一次携带冻结 gasPrice 的 `eth_estimateGas`、120% gas buffer 和钱包 `eth_sendTransaction`，删除点击时余额/allowance/`eth_gasPrice`/capability 读取、独立 static simulation 与 Gas 资金余额门禁；raw allowance 按 chain/account/token/spender 首次读取并缓存，修改金额不再清空 readiness 或上链复读，approve 确认后主动复查、swap 确认后后台复查，EIP-5792 批量继续由钱包管理 gas。
 - 修复历史币对切换后的本地估算恢复：继续严格清空旧 preview/executable/final 状态并保留主动输入；有有效金额时，新币对 display Rate 缓存恢复绕过 selection 调度立即启动，无需等待 pool RPC；自动滑点从第三方候补切换到 Handler 实测造成 slippage 变化时，display-only Rate 可复用同币对、方向、fee/config/QuoteEngine 的最近 baseline；连续切换两个缓存历史币对时按完整 QuoteRate 变化重新计算，避免相同来源标识吞掉第二次恢复；selection 命中内盘时立即清除，Route 执行与正式报价仍严格隔离，后台 `quoteRoute*` 返回后覆盖本地估算。
+- 完成 RouteFi 选币后首个询价竞态与时延优化：selection resolve 后按 latest amount ref 重建 discovery，用户金额不再被旧 Seed 快照覆盖；best-refresh 拆分 Seed/user 双 lane，用户请求可立即抢占 Seed，迟到 Seed、旧金额和旧币对结果不能写 Route/Rate 或当前 preview。代币按钮在桌面与移动端 pointer/focus/click 意图阶段去重预加载 selector、selection 和 route-discovery runtime，开发环境增加有界的选币到首个报价关联时序；同地址 token metadata 刷新不再重启 selection。完整单元/E2E、生产日志剔除和首屏预算门禁通过，并使用当前 Chrome 完成桌面与 390px 窄视口验收，未广播真实交易。
 
 ## 已废弃或被替代的方向
 

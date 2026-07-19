@@ -1,6 +1,10 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { SelectionOrchestratorRuntimeInput } from './selection-orchestrator-runtime';
 import { scheduleSelectionOrchestrator } from './selection-idle';
+import {
+  buildSwapQuoteTimingContextKey,
+  recordSwapQuoteTiming,
+} from '../quote/swap-quote-timing';
 
 interface SelectionOrchestratorEffectInput extends Omit<SelectionOrchestratorRuntimeInput, 'isCancelled' | 'tokenIn' | 'tokenOut'> {
   tokenIn?: SelectionOrchestratorRuntimeInput['tokenIn'];
@@ -11,7 +15,7 @@ interface SelectionOrchestratorEffectInput extends Omit<SelectionOrchestratorRun
 
 let selectionRuntimePromise: Promise<typeof import('./selection-orchestrator-runtime')> | undefined;
 
-function loadSelectionOrchestratorRuntime() {
+export function preloadSelectionOrchestratorRuntime() {
   selectionRuntimePromise ??= import('./selection-orchestrator-runtime').catch((error) => {
     selectionRuntimePromise = undefined;
     throw error;
@@ -32,10 +36,20 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     input.setSelectionTaxRoutesReadyKey('');
     const interactive = previousInteractiveRevisionRef.current !== input.interactiveRevision;
     previousInteractiveRevisionRef.current = input.interactiveRevision;
+    if (__DEV_EVENT_LOG__ && interactive) {
+      recordSwapQuoteTiming('token:selected', {
+        contextKey: buildSwapQuoteTimingContextKey({
+          chainId: input.chainId,
+          tokenIn: tokenIn.address,
+          tokenOut: tokenOut.address,
+          quoteSide: input.quoteSide,
+        }),
+      });
+    }
     const activeAmount = input.activeAmountRef.current;
     if (activeAmount && Number(activeAmount) > 0) {
       // 历史 Rate 恢复不进入 selection 调度队列，切币后先恢复显示估算，再并行检测池类型与余额。
-      void loadSelectionOrchestratorRuntime()
+      void preloadSelectionOrchestratorRuntime()
         .then((runtime) => runtime.loadRouteFiDisplayRateForSelection({
           chainId: input.chainId,
           tokenIn,
@@ -53,7 +67,7 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     const cancelWarmup = scheduleSelectionOrchestrator(async () => {
       if (document.visibilityState === 'hidden') return;
       try {
-        const runtime = await loadSelectionOrchestratorRuntime();
+        const runtime = await preloadSelectionOrchestratorRuntime();
         if (cancelled) return;
         const runtimeInput: SelectionOrchestratorRuntimeInput = {
           ...input,
@@ -80,8 +94,8 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     input.activeAmountRef,
     input.balanceDirtyKeyRef,
     input.chainId,
-    input.tokenIn,
-    input.tokenOut,
+    input.tokenIn?.address,
+    input.tokenOut?.address,
     input.owner,
     input.quoteSide,
     input.interactiveRevision,

@@ -11,6 +11,7 @@ export type DevEventScope =
   | 'routefi-submit'
   | 'allowance'
   | 'balance'
+  | 'swap-quote-timing'
   | 'wallet';
 
 export type DevEventPayload = Record<string, unknown>;

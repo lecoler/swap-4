@@ -94,8 +94,14 @@ import {
 import { useTokenRisk } from './use-token-risk';
 import { usePostTxRefresh } from './use-post-tx-refresh';
 import { useRouteFiSubmitTracking } from './use-routefi-submit-tracking';
-import { useSelectionOrchestratorEffect } from './use-selection-orchestrator-effect';
-import { useRouteFiRouteDiscoveryEffect } from './use-routefi-route-discovery-effect';
+import {
+  preloadSelectionOrchestratorRuntime,
+  useSelectionOrchestratorEffect,
+} from './use-selection-orchestrator-effect';
+import {
+  preloadRouteFiRouteDiscoveryRuntime,
+  useRouteFiRouteDiscoveryEffect,
+} from './use-routefi-route-discovery-effect';
 import { useSwapRefreshEffect } from './use-swap-refresh-effect';
 import { useInternalModeInitEffect } from './use-internal-mode-init-effect';
 import { useSwapSubmit } from './use-swap-submit';
@@ -111,10 +117,22 @@ import type {
   SwapAsyncContext,
   SwapPageProps,
 } from './swap-page-types';
+import {
+  buildSwapQuoteTimingContextKey,
+  getSwapQuoteTimingNow,
+  recordSwapQuoteTiming,
+} from '../quote/swap-quote-timing';
 
 export { isPricePoolKindsReadyForSwap } from './swap-tax-token-helpers';
 
-const loadTokenSelector = () => import('../../../components/TokenSelector').then((module) => module.TokenSelector);
+let tokenSelectorPromise: Promise<typeof import('../../../components/TokenSelector')> | undefined;
+const loadTokenSelector = () => {
+  tokenSelectorPromise ??= import('../../../components/TokenSelector').catch((error) => {
+    tokenSelectorPromise = undefined;
+    throw error;
+  });
+  return tokenSelectorPromise.then((module) => module.TokenSelector);
+};
 const loadManageTokensDialog = () => import('../../../components/ManageTokensDialog').then((module) => module.ManageTokensDialog);
 const loadSwapSettingsDialog = () => import('../../../components/SwapSettingsDialog').then((module) => module.SwapSettingsDialog);
 const loadSwapChartDialog = () => import('../../../components/SwapChartDialog').then((module) => module.SwapChartDialog);
@@ -128,6 +146,7 @@ const loadSwapBanner = () =>
 const loadTokenRankingPanel = () =>
   import('../../../../../shared/token-ranking/TokenRankingPanel').then((module) => module.TokenRankingPanel);
 let swapTokenListRuntimePromise: Promise<typeof import('./swap-token-list-runtime')> | undefined;
+let tokenSelectorRuntimePreloadPromise: Promise<void> | undefined;
 let tokenBalancePrefetchRuntimePromise:
   Promise<typeof import('../../../domains/wallet/token-list-balance-prefetch-runtime')> | undefined;
 
@@ -254,6 +273,7 @@ export function SwapPage(props: SwapPageProps) {
   const [balanceRefreshKey, setBalanceRefreshKey] = useState(0);
   const [selectorSide, setSelectorSide] = useState<EditedSide | null>(null);
   const tokenSelectionTouchedRef = useRef(false);
+  const clearAmountsAfterSelectionRef = useRef(false);
   const [selectionIntentRevision, setSelectionIntentRevision] = useState(0);
   const swapRefreshHandleRef = useRef<RefreshTaskHandle | null>(null);
   const pendingSwapRefreshRunKeyRef = useRef('');
@@ -747,6 +767,13 @@ export function SwapPage(props: SwapPageProps) {
   }
 
   useEffect(() => {
+    if (!clearAmountsAfterSelectionRef.current) return;
+    clearAmountsAfterSelectionRef.current = false;
+    setPayAmount('');
+    setReceiveAmount('');
+  }, [selectionIntentRevision]);
+
+  useEffect(() => {
     let ignore = false;
     tokenSelectionTouchedRef.current = false;
     const initialTokens = initialTokenList(chainId);
@@ -1124,6 +1151,13 @@ export function SwapPage(props: SwapPageProps) {
   );
 
   function resetQuoteAfterTokenChange() {
+    // Preact 可能在本次事件状态批处理提交前先完成旧报价 Promise；同步失效旧上下文，禁止迟到结果回填新币对。
+    latestSwapAsyncContextRef.current = buildSwapAsyncContext({
+      quoteKey: '',
+      tokenIn: undefined,
+      tokenOut: undefined,
+      account: wallet?.account,
+    });
     clearQuoteBlockingMessage();
     setPreview(undefined);
     setQuoteResult(undefined);
@@ -1149,7 +1183,32 @@ export function SwapPage(props: SwapPageProps) {
   };
 
   const preloadTokenSelector = () => {
-    void Promise.all([loadTokenSelector(), loadSwapTokenListRuntime()]).catch(() => undefined);
+    const contextKey = buildSwapQuoteTimingContextKey({
+      chainId,
+      tokenIn: tokenIn?.address,
+      tokenOut: tokenOut?.address,
+      quoteSide: toSourceQuoteSide(quoteSideFromEditedSide(editedSide)),
+    });
+    if (__DEV_EVENT_LOG__) recordSwapQuoteTiming('token-selector:intent', { contextKey });
+    if (tokenSelectorRuntimePreloadPromise) return;
+    const startedAt = getSwapQuoteTimingNow();
+    tokenSelectorRuntimePreloadPromise = Promise.all([
+      loadTokenSelector(),
+      loadSwapTokenListRuntime(),
+      preloadSelectionOrchestratorRuntime(),
+      preloadRouteFiRouteDiscoveryRuntime(),
+    ]).then(() => {
+      if (__DEV_EVENT_LOG__) {
+        recordSwapQuoteTiming('quote-runtime:ready', {
+          contextKey,
+          durationMs: getSwapQuoteTimingNow() - startedAt,
+        });
+      }
+    }).catch((error) => {
+      tokenSelectorRuntimePreloadPromise = undefined;
+      throw error;
+    });
+    void tokenSelectorRuntimePreloadPromise.catch(() => undefined);
   };
 
   const buyRankingToken = (item: ActiveStaticTokenRankingItem) => {
@@ -1159,13 +1218,14 @@ export function SwapPage(props: SwapPageProps) {
       return;
     }
     tokenSelectionTouchedRef.current = true;
-    requestInteractiveSelectionWarmup();
     resetQuoteAfterTokenChange();
     setTokenIn(pair.tokenIn);
     setTokenOut(pair.tokenOut);
     setPayAmount('');
     setReceiveAmount('');
     setEditedSide('pay');
+    clearAmountsAfterSelectionRef.current = true;
+    requestInteractiveSelectionWarmup();
     const scrollToSwap = () => swapAnchorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(scrollToSwap);
     else window.setTimeout(scrollToSwap, 0);
@@ -1174,7 +1234,6 @@ export function SwapPage(props: SwapPageProps) {
   const selectToken = (token: Token, selectedBalance?: string) => {
     const side = selectorSide;
     tokenSelectionTouchedRef.current = true;
-    requestInteractiveSelectionWarmup();
     resetQuoteAfterTokenChange();
     if (wallet && selectedBalance !== undefined) {
       const selectedBalanceKey = `${wallet.account.toLowerCase()}:${balanceTokenKey(token)}`;
@@ -1194,12 +1253,14 @@ export function SwapPage(props: SwapPageProps) {
       setTokenIn(nextPair.first);
       setTokenOut(nextPair.second);
       if (nextPair.autoReplacedOpposite || bothSidesChanged) {
+        clearAmountsAfterSelectionRef.current = true;
         setPayAmount('');
         setReceiveAmount('');
         setEditedSide('pay');
       }
     }
     setSelectorSide(null);
+    requestInteractiveSelectionWarmup();
   };
 
   const importToken = (token: Token) => {
@@ -1225,12 +1286,12 @@ export function SwapPage(props: SwapPageProps) {
 
   const switchTokens = () => {
     tokenSelectionTouchedRef.current = true;
-    requestInteractiveSelectionWarmup();
     clearQuoteBlockingMessage();
     setTokenIn(tokenOut);
     setTokenOut(tokenIn);
     setPayAmount(tokenOut ? limitDecimalPlaces(receiveAmount, tokenOut.decimals) : receiveAmount);
     setReceiveAmount(tokenIn ? limitDecimalPlaces(payAmount, tokenIn.decimals) : payAmount);
+    requestInteractiveSelectionWarmup();
   };
 
   const quickAmount = (percent: number) => {
@@ -1387,6 +1448,18 @@ export function SwapPage(props: SwapPageProps) {
             setEditedSide('pay');
             clearQuoteBlockingMessage();
             const next = tokenIn ? limitDecimalPlaces(value, tokenIn.decimals) : value;
+            if (__DEV_EVENT_LOG__) {
+              recordSwapQuoteTiming('amount:intent', {
+                contextKey: buildSwapQuoteTimingContextKey({
+                  chainId,
+                  tokenIn: tokenIn?.address,
+                  tokenOut: tokenOut?.address,
+                  quoteSide: 'exactIn',
+                }),
+                priority: 'user',
+                amountKey: `exactIn:${next}`,
+              });
+            }
             setPayAmount(next);
             applyLocalEstimate('pay', next);
           }}
@@ -1395,6 +1468,18 @@ export function SwapPage(props: SwapPageProps) {
             setEditedSide('receive');
             clearQuoteBlockingMessage();
             const next = tokenOut ? limitDecimalPlaces(value, tokenOut.decimals) : value;
+            if (__DEV_EVENT_LOG__) {
+              recordSwapQuoteTiming('amount:intent', {
+                contextKey: buildSwapQuoteTimingContextKey({
+                  chainId,
+                  tokenIn: tokenIn?.address,
+                  tokenOut: tokenOut?.address,
+                  quoteSide: 'exactOut',
+                }),
+                priority: 'user',
+                amountKey: `exactOut:${next}`,
+              });
+            }
             setReceiveAmount(next);
             applyLocalEstimate('receive', next);
           }}

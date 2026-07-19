@@ -931,6 +931,24 @@ describe('SwapPage quote timing', () => {
     expect(screen.getByText('USDT')).toBeTruthy();
   });
 
+  it('does not restart selection when opening the selector only refreshes token metadata', async () => {
+    vi.stubGlobal('fetch', createFetchMock([bnb, usdt, usdc]));
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    await advanceSelectionOrchestratorFallback();
+
+    const selectionCallCount = () => vi.mocked(executeAggregateReadPlan).mock.calls
+      .filter(([input]) => input.source === 'selection-orchestrator').length;
+    const beforeOpen = selectionCallCount();
+
+    fireEvent.click(screen.getByRole('button', { name: /USDT/ }));
+    expect(await screen.findByRole('dialog', { name: '选择接收代币' })).toBeTruthy();
+    await flushEffects();
+    await advanceTimersAndFlush(1_500);
+
+    expect(selectionCallCount()).toBe(beforeOpen);
+  });
+
   it('renders the banner loading placeholder above the swap card and collapses it when data is disabled', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);

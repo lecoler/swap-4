@@ -109,6 +109,7 @@ export class RouteFiOnchainQuoteSource implements QuoteSource {
       const discoverBest = () => requestRouteFiBestRefresh({
         context: cacheContext,
         amountKey: buildRouteFiBestRefreshAmountKey(context),
+        priority: 'user',
         task: () => read(),
       });
       if (cachedRoute) quote = await read(cachedRoute.route);

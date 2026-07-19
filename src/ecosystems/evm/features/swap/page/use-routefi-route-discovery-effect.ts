@@ -16,7 +16,7 @@ interface RouteFiRouteDiscoveryEffectInput {
 
 let runtimePromise: Promise<typeof import('./routefi-route-discovery-runtime')> | undefined;
 
-function loadRuntime() {
+export function preloadRouteFiRouteDiscoveryRuntime() {
   runtimePromise ??= import('./routefi-route-discovery-runtime').catch((error) => {
     runtimePromise = undefined;
     throw error;
@@ -49,7 +49,7 @@ export function useRouteFiRouteDiscoveryEffect(input: RouteFiRouteDiscoveryEffec
         || latest.currentQuoteKey !== requestKey
       ) return;
       try {
-        const runtime = await loadRuntime();
+        const runtime = await preloadRouteFiRouteDiscoveryRuntime();
         if (stopped) return;
         const routeChanged = await runtime.refreshRouteFiBestRoute({
           context: latest.pollingQuoteContext,

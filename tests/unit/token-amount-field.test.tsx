@@ -85,4 +85,28 @@ describe('TokenAmountField', () => {
 
     expect(onAmountIntent).toHaveBeenCalledOnce();
   });
+
+  it('reports token selection intent for pointer, focus, and click fallback paths', () => {
+    const onTokenIntent = vi.fn();
+    const onToken = vi.fn();
+    const { getByRole } = render(
+      <TokenAmountField
+        label="Pay"
+        name="pay"
+        amount=""
+        balance="1"
+        token={{ id: 'bnb', symbol: 'BNB' }}
+        onAmount={vi.fn()}
+        onToken={onToken}
+        onTokenIntent={onTokenIntent}
+      />,
+    );
+    const button = getByRole('button', { name: 'BNB' });
+
+    fireEvent.pointerDown(button, { pointerType: 'touch' });
+    fireEvent.click(button);
+
+    expect(onTokenIntent).toHaveBeenCalledTimes(2);
+    expect(onToken).toHaveBeenCalledOnce();
+  });
 });

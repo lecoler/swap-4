@@ -34,6 +34,10 @@ import {
   requestRouteFiBestRefreshBand,
   runRouteFiQuoteSingleFlight,
 } from '../quote/routefi-route-cache';
+import {
+  buildSwapQuoteTimingContextKey,
+  recordSwapQuoteTiming,
+} from '../quote/swap-quote-timing';
 import { previewInput, previewOutput } from './swap-display-helpers';
 import { buildSwapAsyncContext, isAbortError, sameSwapAsyncContext, sameSwapTokenAccountContext } from './swap-async-context';
 import { isInternalSwapMode } from './swap-internal-mode-helpers';
@@ -185,8 +189,23 @@ export async function runSwapRefreshRuntime(
       });
     };
 
+    const isCurrentQuoteContext = (requestKey: string) => sameSwapAsyncContext(
+      buildSwapAsyncContext({
+        quoteKey: requestKey,
+        tokenIn: input.tokenIn,
+        tokenOut: input.tokenOut,
+        account: input.wallet?.account,
+      }),
+      input.latestSwapAsyncContextRef.current,
+    );
+
     const applyQuoteRefreshResult = (result: QuoteResult, requestKey: string) => {
-      if (control.isStopped() || result.requestKey !== requestKey || !result.preview) return;
+      if (
+        control.isStopped()
+        || result.requestKey !== requestKey
+        || !result.preview
+        || !isCurrentQuoteContext(requestKey)
+      ) return;
       input.setQuoteBlockingMessage('');
       setCachedPreview(requestKey, result.preview);
       input.setPreview(result.preview);
@@ -199,6 +218,18 @@ export async function runSwapRefreshRuntime(
         input.setStatus(resolveQuoteReadyStatus(result));
       }
       input.setEstimatedQuoteActive(false);
+      if (__DEV_EVENT_LOG__) {
+        recordSwapQuoteTiming('quote:displayed', {
+          contextKey: buildSwapQuoteTimingContextKey({
+            chainId: input.chainId,
+            tokenIn: input.tokenIn?.address,
+            tokenOut: input.tokenOut?.address,
+            quoteSide: input.pollingQuoteContext?.quoteSide,
+          }),
+          amountKey: requestKey,
+          terminal: true,
+        });
+      }
       if (result.previewRequest) {
         const nextRate = buildQuoteRate(result.previewRequest, result.preview, 'confirmed');
         if (nextRate) {
@@ -212,6 +243,7 @@ export async function runSwapRefreshRuntime(
     };
 
     const resetUnavailableQuote = (quoteError: unknown, requestKey: string) => {
+      if (!isCurrentQuoteContext(requestKey)) return;
       if (input.latestSwapStatusRef.current !== 'previewLoading' && input.previewKey === requestKey) return;
       if (__DEV_EVENT_LOG__ && getRouteFiOnchainErrorCode(quoteError) === 'TOKEN_TO_TOKEN_NOT_ALLOWED') {
         logDevEvent(
@@ -293,6 +325,7 @@ export async function runSwapRefreshRuntime(
         const discoverBest = () => requestRouteFiBestRefresh({
           context: cacheContext,
           amountKey: buildRouteFiBestRefreshAmountKey(input.pollingQuoteContext!),
+          priority: 'user',
           task: () => readQuote(),
         });
         let rawQuote: RouteFiOnchainQuoteResult | undefined;
@@ -330,7 +363,7 @@ export async function runSwapRefreshRuntime(
       } catch (quoteError) {
         resetUnavailableQuote(quoteError, requestKey);
       } finally {
-        input.setQuotePollingActive(false);
+        if (isCurrentQuoteContext(requestKey)) input.setQuotePollingActive(false);
       }
     };
 
@@ -403,7 +436,7 @@ export async function runSwapRefreshRuntime(
       } catch (quoteError) {
         resetUnavailableQuote(quoteError, requestKey);
       } finally {
-        input.setQuotePollingActive(false);
+        if (isCurrentQuoteContext(requestKey)) input.setQuotePollingActive(false);
       }
     };
 
@@ -423,7 +456,7 @@ export async function runSwapRefreshRuntime(
         resetUnavailableQuote(quoteError, requestKey);
       } finally {
         control.quoteControllerRef.current = undefined;
-        input.setQuotePollingActive(false);
+        if (isCurrentQuoteContext(requestKey)) input.setQuotePollingActive(false);
       }
     };
 

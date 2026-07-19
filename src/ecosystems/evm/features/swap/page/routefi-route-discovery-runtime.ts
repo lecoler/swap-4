@@ -18,6 +18,7 @@ export async function refreshRouteFiBestRoute(input: {
   await requestRouteFiBestRefresh({
     context: cacheContext,
     amountKey: buildRouteFiBestRefreshAmountKey(input.context),
+    priority: 'user',
     task: () => runRouteFiQuoteSingleFlight({
       context: cacheContext,
       requestKey: input.requestKey,
