@@ -16,7 +16,7 @@ export async function refreshRouteFiBestRoute(input: {
   requestKey: string;
 }): Promise<boolean> {
   const cacheContext = buildRouteFiRouteCacheContext(input.context);
-  await requestRouteFiBestRefresh({
+  const outcome = await requestRouteFiBestRefresh({
     context: cacheContext,
     amountKey: buildRouteFiBestRefreshAmountKey(input.context),
     priority: 'user',
@@ -39,5 +39,6 @@ export async function refreshRouteFiBestRoute(input: {
       return result.values['routefi.routeDiscovery'] as RouteFiOnchainQuoteResult | undefined;
     }),
   });
-  return consumeRouteFiRouteChange(cacheContext);
+  return consumeRouteFiRouteChange(cacheContext)
+    || (outcome.status === 'completed' && Boolean(outcome.quote?.ok));
 }

@@ -717,7 +717,7 @@ export function SwapPage(props: SwapPageProps) {
     currentQuoteKey,
     pollingQuoteContext,
     quotePollingSubmitting,
-    onRouteChanged: requestInteractiveSelectionWarmup,
+    onRouteChanged: requestExecutableQuoteRefresh,
   });
 
   useHandlerTaxEffect({
@@ -1068,7 +1068,7 @@ export function SwapPage(props: SwapPageProps) {
     tokenOut,
   ]);
 
-  const requestExecutableQuoteRefresh = () => {
+  function requestExecutableQuoteRefresh(): void {
     readinessPrecheckKeyRef.current = '';
     setFinalQuote(undefined);
     setExecutablePreviewKey('');
@@ -1146,7 +1146,6 @@ export function SwapPage(props: SwapPageProps) {
   const routeFiAllowanceReady = Boolean(
     allowanceReadinessKey && readinessPrecheckReadyKey === allowanceReadinessKey,
   );
-
   function resetQuoteAfterTokenChange() {
     // Preact 可能在本次事件状态批处理提交前先完成旧报价 Promise；同步失效旧上下文，禁止迟到结果回填新币对。
     latestSwapAsyncContextRef.current = buildSwapAsyncContext({

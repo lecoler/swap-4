@@ -28,6 +28,7 @@ import { setCachedPreview } from '../quote/quote-cache';
 import {
   buildRouteFiBestRefreshAmountKey,
   buildRouteFiRouteCacheContext,
+  consumeRouteFiBestRefreshQuote,
   deleteRouteFiRouteCacheEntry,
   getRouteFiRouteCacheEntry,
   noteRouteFiBestRefreshFailure,
@@ -309,6 +310,10 @@ export async function runSwapRefreshRuntime(
         };
         const cacheContext = buildRouteFiRouteCacheContext(input.pollingQuoteContext);
         let cachedRoute = await getRouteFiRouteCacheEntry(cacheContext);
+        const completedBestQuote = consumeRouteFiBestRefreshQuote(
+          cacheContext,
+          buildRouteFiBestRefreshAmountKey(input.pollingQuoteContext),
+        );
         const readQuote = async (route?: RouteFiOnchainQuoteResult['route']) => {
           return runRouteFiQuoteSingleFlight({
             context: cacheContext,
@@ -330,9 +335,9 @@ export async function runSwapRefreshRuntime(
           priority: 'user',
           task: () => readQuote(),
         });
-        let rawQuote: RouteFiOnchainQuoteResult | undefined;
-        if (cachedRoute) rawQuote = await readQuote(cachedRoute.route);
-        else {
+        let rawQuote: RouteFiOnchainQuoteResult | undefined = completedBestQuote;
+        if (!rawQuote && cachedRoute) rawQuote = await readQuote(cachedRoute.route);
+        else if (!rawQuote) {
           const discovery = await discoverBest();
           if (discovery.status === 'superseded') return;
           rawQuote = discovery.quote;

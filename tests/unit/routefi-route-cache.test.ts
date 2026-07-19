@@ -4,6 +4,7 @@ import {
   buildRouteFiRouteCacheKey,
   claimRouteFiRoute,
   clearRouteFiRouteCacheForTests,
+  consumeRouteFiBestRefreshQuote,
   consumeRouteFiRouteChange,
   getRouteFiDisplayRateCacheEntry,
   getRouteFiRouteCacheEntry,
@@ -160,6 +161,19 @@ describe('RouteFi route cache', () => {
     await expect(seed).resolves.toEqual({ status: 'superseded' });
 
     expect((await getRouteFiRouteCacheEntry(exactIn))?.baselineAmountIn).toBe(20n);
+  });
+
+  it('stages the latest successful user quote once for the amount refresh consumer', async () => {
+    const completed = quote(`0x${'d'.repeat(64)}`, 200n, 20n);
+    await requestRouteFiBestRefresh({
+      context: exactIn,
+      amountKey: 'exactIn:20',
+      priority: 'user',
+      task: () => Promise.resolve(completed),
+    });
+
+    expect(consumeRouteFiBestRefreshQuote(exactIn, 'exactIn:20')).toBe(completed);
+    expect(consumeRouteFiBestRefreshQuote(exactIn, 'exactIn:20')).toBeUndefined();
   });
 
   it('shares an active request and restores it as latest when the amount returns', async () => {

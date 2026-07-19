@@ -4,7 +4,8 @@ import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quote
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
 import { useRouteFiRouteDiscoveryEffect } from '../../src/ecosystems/evm/features/swap/page/use-routefi-route-discovery-effect';
 
-const refreshRouteFiBestRoute = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const refreshRouteFiBestRoute = vi.hoisted(() => vi.fn(() => Promise.resolve(false)));
+const onRouteChanged = vi.hoisted(() => vi.fn());
 
 vi.mock('../../src/ecosystems/evm/features/swap/page/routefi-route-discovery-runtime', () => ({
   refreshRouteFiBestRoute,
@@ -42,7 +43,7 @@ function Harness(props: { requestKey: string; submitting?: boolean }): null {
       payAmount: props.requestKey === 'quote-2' ? '2' : '1',
     },
     quotePollingSubmitting: Boolean(props.submitting),
-    onRouteChanged: vi.fn(),
+    onRouteChanged,
   });
   return null;
 }
@@ -57,6 +58,8 @@ describe('useRouteFiRouteDiscoveryEffect', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     refreshRouteFiBestRoute.mockClear();
+    refreshRouteFiBestRoute.mockResolvedValue(false);
+    onRouteChanged.mockClear();
     globalRefreshScheduler.clearTasks();
   });
 
@@ -93,5 +96,14 @@ describe('useRouteFiRouteDiscoveryEffect', () => {
     render(<Harness requestKey="quote-1" submitting />);
     await advance(31_000);
     expect(refreshRouteFiBestRoute).not.toHaveBeenCalled();
+  });
+
+  it('applies a successful discovery quote even when the route hash did not change', async () => {
+    refreshRouteFiBestRoute.mockResolvedValueOnce(true);
+    render(<Harness requestKey="quote-1" />);
+
+    await advance(100);
+
+    expect(onRouteChanged).toHaveBeenCalledTimes(1);
   });
 });

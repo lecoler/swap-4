@@ -71,14 +71,14 @@ function TaxPill(props: { kind: 'buy' | 'sell' | 'transfer'; label: string; valu
 }
 
 function TaxPills(props: { result?: HandlerTaxResult | null; loading?: boolean; showEmpty?: boolean }) {
-  if (props.loading && !props.result) return <LoadingInline label={t('Checking tax')} />;
-  if (!props.result) return props.showEmpty ? <span>--</span> : null;
+  if (!props.result && !props.showEmpty) return props.loading ? <LoadingInline label={t('Checking tax')} /> : null;
+  const emptyValue = '-';
   return (
-    <span class={`tax-pill-row${props.result.status === 'failed' ? ' tax-pill-row-failed' : ''}`}>
+    <span class={`tax-pill-row${props.result?.status === 'failed' ? ' tax-pill-row-failed' : ''}`}>
+      <TaxPill kind="buy" label={t('Buy')} value={props.result ? formatOptionalTaxBps(props.result.buyTaxBps) : emptyValue} />
+      <TaxPill kind="sell" label={t('Sell')} value={props.result ? formatOptionalTaxBps(props.result.sellTaxBps) : emptyValue} />
+      <TaxPill kind="transfer" label={t('Transfer')} value={props.result ? formatOptionalTaxBps(props.result.transferTaxBps) : emptyValue} />
       {props.loading ? <LoadingInline label={t('Checking tax')} /> : null}
-      <TaxPill kind="buy" label={t('Buy')} value={formatOptionalTaxBps(props.result.buyTaxBps)} />
-      <TaxPill kind="sell" label={t('Sell')} value={formatOptionalTaxBps(props.result.sellTaxBps)} />
-      <TaxPill kind="transfer" label={t('Transfer')} value={formatOptionalTaxBps(props.result.transferTaxBps)} />
     </span>
   );
 }

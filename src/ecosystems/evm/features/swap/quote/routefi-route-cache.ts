@@ -52,6 +52,7 @@ const entries = new Map<string, RouteFiRouteCacheEntry>();
 const quoteInFlight = new Map<string, Promise<unknown>>();
 const claimedRoutes = new Map<string, { route: RouteFiOnchainRoute; claims: number }>();
 const bestRefreshStates = new Map<string, RouteFiBestRefreshState>();
+const completedUserQuotes = new Map<string, { amountKey: string; quote: RouteFiOnchainQuoteResult }>();
 const changedRouteKeys = new Set<string>();
 let hydrationPromise: Promise<void> | undefined;
 let databasePromise: Promise<IDBDatabase | undefined> | undefined;
@@ -122,6 +123,16 @@ export function buildRouteFiBestRefreshAmountKey(context: QuoteRequestContext): 
     ? decimalToUnits(context.payAmount, context.inputToken.decimals)
     : decimalToUnits(context.receiveAmount, context.outputToken.decimals);
   return `${context.quoteSide}:${amount}`;
+}
+
+export function consumeRouteFiBestRefreshQuote(
+  context: RouteFiRouteCacheContext,
+  amountKey: string,
+): RouteFiOnchainQuoteResult | undefined {
+  const key = buildRouteFiRouteCacheKey(context);
+  const completed = completedUserQuotes.get(key);
+  completedUserQuotes.delete(key);
+  return completed?.amountKey === amountKey ? completed.quote : undefined;
 }
 
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
@@ -439,6 +450,9 @@ function startRouteFiBestRefresh(
         shouldCommit: stillLatest,
       });
       if (!committed) return { status: 'superseded' };
+      if (request.priority === 'user') {
+        completedUserQuotes.set(buildRouteFiRouteCacheKey(context), { amountKey: request.amountKey, quote });
+      }
     }
     return { quote, status: 'completed' };
   })().then((outcome) => {
@@ -638,6 +652,7 @@ export async function clearRouteFiRouteCacheForTests(): Promise<void> {
     }
   }
   bestRefreshStates.clear();
+  completedUserQuotes.clear();
   quoteInFlight.clear();
   claimedRoutes.clear();
   changedRouteKeys.clear();

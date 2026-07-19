@@ -51,11 +51,12 @@ export function useRouteFiRouteDiscoveryEffect(input: RouteFiRouteDiscoveryEffec
       try {
         const runtime = await preloadRouteFiRouteDiscoveryRuntime();
         if (stopped) return;
-        const routeChanged = await runtime.refreshRouteFiBestRoute({
+        const shouldRefresh = await runtime.refreshRouteFiBestRoute({
           context: latest.pollingQuoteContext,
           requestKey: latest.currentQuoteKey,
         });
-        if (!stopped && routeChanged) latestInputRef.current.onRouteChanged();
+        if (stopped) return;
+        if (shouldRefresh) latestInputRef.current.onRouteChanged();
       } catch {
         // 路径发现是后台增强；失败时保留现有 Route，等待下一次金额或周期事件。
       }

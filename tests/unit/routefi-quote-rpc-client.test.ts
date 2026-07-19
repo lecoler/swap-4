@@ -11,6 +11,7 @@ import {
   setSelectedRpcEndpointsForTests,
   type RuntimeRpcEndpoint,
 } from '../../src/ecosystems/evm/domains/rpc/rpc-selector';
+import { executeAggregateReadPlan } from '../../src/ecosystems/evm/domains/rpc/aggregate-read-plan';
 
 const CHAIN_ID = 56;
 const ROUTEFI_CONFIG = getRouteFiOnchainConfig(CHAIN_ID);
@@ -72,6 +73,40 @@ describe('RouteFi quote RPC client', () => {
     await expect(client.call({ to: QUOTE_ENGINE, data: '0xabcd', batch: false }))
       .resolves.toEqual({ data: '0x1234' });
     expect(urls).toEqual([second.url]);
+  });
+
+  it('passes the successful fallback payload into the aggregate read result', async () => {
+    const first = endpoint('routefi-gas-cap', 'https://routefi-gas-cap.example');
+    const second = endpoint('routefi-result', 'https://routefi-result.example');
+    setSelectedRpcEndpointsForTests(CHAIN_ID, [first, second]);
+    vi.stubGlobal('fetch', vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const request = JSON.parse(String(init?.body)) as { id: number };
+      if (String(url) === first.url) {
+        return new Response(JSON.stringify({
+          id: request.id,
+          jsonrpc: '2.0',
+          error: { code: -32000, message: 'gas cap exceeded' },
+        }), { status: 200 });
+      }
+      return rpcResponse(request, '0x1234');
+    }));
+
+    const result = await executeAggregateReadPlan({
+      chainId: CHAIN_ID,
+      source: 'routefi:test:fallback-result',
+      client: createRouteFiQuoteRpcClient(CHAIN_ID),
+      plan: {
+        items: [{
+          id: 'routefi.quote',
+          target: QUOTE_ENGINE,
+          callData: '0xabcd',
+          allowFailure: false,
+          decode: (returnData) => returnData,
+        }],
+      },
+    });
+
+    expect(result.values['routefi.quote']).toBe('0x1234');
   });
 
   it('does not switch nodes for a revert carrying contract error data', async () => {

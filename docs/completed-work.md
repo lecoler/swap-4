@@ -69,6 +69,7 @@
 - 完成 RouteFi 选币后首个询价竞态与时延优化：selection resolve 后按 latest amount ref 重建 discovery，用户金额不再被旧 Seed 快照覆盖；best-refresh 拆分 Seed/user 双 lane，用户请求可立即抢占 Seed，迟到 Seed、旧金额和旧币对结果不能写 Route/Rate 或当前 preview。代币按钮在桌面与移动端 pointer/focus/click 意图阶段去重预加载 selector、selection 和 route-discovery runtime，开发环境增加有界的选币到首个报价关联时序；同地址 token metadata 刷新不再重启 selection。完整单元/E2E、生产日志剔除和首屏预算门禁通过，并使用当前 Chrome 完成桌面与 390px 窄视口验收，未广播真实交易。
 - 完成 BNB/WBNB Native Wrap 展示收敛：兑换路径标签、token 轨道及片段内部“箭头 + token”强制单行，详情隐藏不适用的滑点，主按钮保留英文 `Swap` 并在简体/繁体中文环境显示为“兑换/兌換”。
 - 完成 RouteFi 交易详情稳定布局：输入有效金额后立即固定展示价格、滑点、税率、Exact Input/Output 对应限额与兑换路径，缺失数据在请求中原位 loading、请求结束不可用显示 `--`，已有展示值不被 loading 覆盖；删除已废弃的独立“DEX 类型”组件、渲染入口、样式、翻译与测试，协议继续由兑换路径箭头 badge 承载。
+- 修正 RouteFi 详情空态与备用节点结果消费：兑换路径 loading 统一右对齐，税率尚未返回时固定展示“买-/卖-/转-”并附加查询状态；GasCap 等异常切到备用节点后的当前金额 `quoteBest*` 成功结果不再只写 Route 缓存，而是直接更新 preview、executable snapshot 与被动侧金额。
 
 ## 已废弃或被替代的方向
 

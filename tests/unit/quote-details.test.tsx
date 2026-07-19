@@ -131,6 +131,9 @@ describe('QuoteDetails', () => {
     expect(text).toContain('税率');
     expect(text).toContain('最小接收数量');
     expect(text).toContain('兑换路径');
+    expect(text).toContain('买-');
+    expect(text).toContain('卖-');
+    expect(text).toContain('转-');
     expect(text).not.toContain('最大支付数量');
     expect(text).not.toContain('DEX 类型');
     expect(container.querySelectorAll('.loading-inline')).toHaveLength(4);
@@ -160,10 +163,23 @@ describe('QuoteDetails', () => {
       />,
     );
 
-    expect(container.textContent).toContain('税率--');
+    expect(container.textContent).toContain('税率买-卖-转-');
     expect(container.textContent).toContain('最小接收数量--');
     expect(container.textContent).toContain('兑换路径--');
     expect(container.querySelector('.loading-inline')).toBeNull();
+  });
+
+  it('aligns the RouteFi path loader at the value edge', () => {
+    const { container } = render(
+      <QuoteDetails
+        routeFiState={[true, true]}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        slippageBps={500}
+      />,
+    );
+
+    expect(container.querySelector('.route-path-viewport > .loading-inline')).toBeTruthy();
   });
 
   it('keeps available RouteFi values visible during a background quote refresh', () => {
