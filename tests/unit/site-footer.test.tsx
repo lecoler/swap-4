@@ -15,16 +15,21 @@ describe('SiteFooter', () => {
     expect(certik.querySelector('img')?.getAttribute('src')).toBe('/assets/icons/footer/certik.png');
     expect(telegram.getAttribute('target')).toBe('_blank');
     expect(telegram.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(document.querySelector('.site-footer-copyright')?.textContent)
+      .toBe(`© ${new Date().getFullYear()} MuskSwap`);
   });
 
-  it('shows the current node id and latency in the status tooltip', () => {
+  it('shows the current node id and latency beside the status dot and in the tooltip', () => {
     render(<SiteFooter nodeStatus={{ id: 'h56-fast', latencyMs: 428 }} />);
 
     const trigger = screen.getByRole('button', { name: '当前节点' });
     expect(trigger.querySelector('.site-footer-node-dot.fast')).toBeTruthy();
+    expect(trigger.querySelector('.site-footer-node-summary')?.textContent).toBe('428ms · h56-fast');
     fireEvent.mouseEnter(trigger);
 
     const tooltip = screen.getByRole('tooltip');
+    expect(tooltip.getAttribute('data-placement')).toBe('top');
+    expect(tooltip.getAttribute('data-position-ready')).toBe('true');
     expect(tooltip.textContent).not.toContain('当前节点');
     expect(tooltip.textContent).toContain('飞快');
     expect(tooltip.textContent).toContain('428 ms');

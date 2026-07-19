@@ -17,10 +17,10 @@
 | `index-*.css` | 11.12KB | Vite 展示值；门禁原始 gzip 为 10.85KB，低于 11.5KB 硬门禁 |
 | `SiteFooter-*.css` | 1.08KB | Footer 动态加载；桌面与移动端统一为全视口两端对齐的 32px 紧凑布局 |
 | `dialog-extras-*.css` | 5.78KB | 异步加载，低于 8KB 建议值 |
-| `EvmShell-*.js` | 6.16KB | Vite 展示值；进入 EVM 后加载并立即预取当前 Swap 路由，Footer 与节点状态 runtime 继续动态加载 |
+| `EvmShell-*.js` | 6.17KB | Vite 展示值；进入 EVM 后加载并立即预取当前 Swap 路由，Footer 与节点状态 runtime 继续动态加载 |
 | `rpc-selector-*.js` | 3.77KB | 进入 EVM 后按 idle 条件加载，不进入 App 首屏 |
 | `evm-viem-*.js` | 70.56KB | 不进入无钱包首屏，低于 90KB 建议值 |
-| `SolanaShell-*.js` | 15.07KB | Vite 展示值；门禁原始 gzip 为 14.72KB，低于 18KB 硬门禁 |
+| `SolanaShell-*.js` | 15.08KB | Vite 展示值；门禁原始 gzip 为 14.73KB，低于 18KB 硬门禁 |
 | Buffer shim 异步 runtime | 8.76KB | 仅在 Solana SDK 模块加载前安装，不进入无连接 Swap 首屏 |
 | `index.browser.esm-*.js` | 53.81KB | Solana SDK 异步 runtime；仅在钱包恢复、余额或提交路径加载 |
 
@@ -61,7 +61,7 @@
 - Vite 保持 `onlyExplicitManualChunks`；EVM vendor 分为 `evm-viem` 和 `evm-crypto`，业务 runtime 独立异步加载。
 - Token selector、设置、钱包详情、交易历史、K 线、风险、路线详情、交易详情和 Toast 按需加载。
 - EvmShell 模块加载且当前路由为 Swap 时立即共享同一 `loadSwapPage()` promise，避免等待首次 render/effect；App 层仍不引用 EVM 页面。
-- EVM/Solana Footer 从壳层动态加载；EVM 节点圆点只订阅现有 RPC 健康状态和最近一次成功 RouteFi endpoint，不新增网络探测。当前严格预算口径为 SwapPage 20.00KB、SolanaShell 14.72KB、初始 CSS 10.85KB gzip。
+- EVM/Solana Footer 从壳层动态加载；EVM 节点圆点只订阅现有 RPC 健康状态和最近一次成功 RouteFi endpoint，不新增网络探测。当前严格预算口径为 SwapPage 20.00KB、SolanaShell 14.73KB、初始 CSS 10.85KB gzip。
 - AppShell 可根据同步注入环境和已保存钱包做生态 chunk 预加载，但不得请求 provider；无 provider 时不能仅凭陈旧网络偏好预加载生态 runtime。
 - 网络选择项和选币按钮在 hover、focus、pointer down 时预加载目标 chunk，实际状态切换仍由 click 完成。
 - EVM/Solana 的 Banner、榜单、静态 token list 和 RouteFi 提交跟踪在 Swap 主卡就绪后的 delayed idle 阶段启动；选币交互可提前触发其所需 runtime。EVM 榜单仍同时满足 visible 条件。

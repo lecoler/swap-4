@@ -1,5 +1,4 @@
 import { t } from '../i18n';
-import { useEffect, useRef } from 'preact/hooks';
 import { Tooltip } from './Tooltip';
 import './site-footer.css';
 
@@ -80,60 +79,50 @@ function NodeTooltipContent(props: { status: SiteFooterNodeStatus; speed: Resolv
   );
 }
 
+function resolveNodeSummary(status: SiteFooterNodeStatus, speed: ResolvedNodeSpeed): string {
+  if (status.unavailable) return status.id ? `${speed.label} · ${status.id}` : speed.label;
+  if (!status.id && status.latencyMs === undefined) return speed.label;
+  const latency = status.latencyMs === undefined ? '--' : `${Math.round(status.latencyMs)}ms`;
+  return `${latency} · ${status.id ?? '--'}`;
+}
+
 export function SiteFooter(props: SiteFooterProps) {
   const speed = props.nodeStatus ? resolveNodeSpeed(props.nodeStatus) : undefined;
-  const nodeTooltipRef = useRef<HTMLSpanElement>(null);
-  const hasNodeStatus = Boolean(props.nodeStatus);
-
-  useEffect(() => {
-    if (!hasNodeStatus) return undefined;
-    const closeTouchTooltip = (event: PointerEvent) => {
-      const target = event.target;
-      if (target instanceof Node && nodeTooltipRef.current?.contains(target)) return;
-      nodeTooltipRef.current?.querySelector<HTMLButtonElement>('button')?.blur();
-    };
-    document.addEventListener('pointerdown', closeTouchTooltip, true);
-    return () => document.removeEventListener('pointerdown', closeTouchTooltip, true);
-  }, [hasNodeStatus]);
+  const currentYear = new Date().getFullYear();
 
   return (
     <footer class="site-footer">
       <div class="site-footer-surface">
         <div class="site-footer-inner">
-          <nav class="site-footer-community" aria-label={t('Community links')}>
-            {COMMUNITY_LINKS.map((link) => (
-              <a
-                class="site-footer-community-link"
-                href={link.href}
-                aria-label={t('Open {{label}}', { label: link.label })}
-                key={link.label}
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                <CommunityIcon {...link} />
-              </a>
-            ))}
-          </nav>
+          <div class="site-footer-brand-community">
+            <span class="site-footer-copyright">© {currentYear} MuskSwap</span>
+            <nav class="site-footer-community" aria-label={t('Community links')}>
+              {COMMUNITY_LINKS.map((link) => (
+                <a
+                  class="site-footer-community-link"
+                  href={link.href}
+                  aria-label={t('Open {{label}}', { label: link.label })}
+                  key={link.label}
+                  rel="noopener noreferrer"
+                  target="_blank"
+                >
+                  <CommunityIcon {...link} />
+                </a>
+              ))}
+            </nav>
+          </div>
           {props.nodeStatus && speed ? (
-            <span
-              class="site-footer-node-tooltip"
-              ref={nodeTooltipRef}
-              onPointerUp={(event) => {
-                if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return;
-                queueMicrotask(() => {
-                  const trigger = nodeTooltipRef.current?.querySelector<HTMLButtonElement>('button');
-                  trigger?.blur();
-                  trigger?.focus();
-                });
-              }}
-            >
+            <span class="site-footer-node-tooltip">
               <Tooltip
-                className="site-footer-node-trigger"
+                className={`site-footer-node-trigger ${speed.key}`}
                 popoverClassName="site-footer-node-popover"
+                placement="top-end"
+                touchBehavior="toggle"
                 label={t('Current node')}
                 content={<NodeTooltipContent status={props.nodeStatus} speed={speed} />}
               >
                 <span class={`site-footer-node-dot ${speed.key}`} aria-hidden="true" />
+                <span class="site-footer-node-summary">{resolveNodeSummary(props.nodeStatus, speed)}</span>
               </Tooltip>
             </span>
           ) : null}

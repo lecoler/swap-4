@@ -95,6 +95,21 @@ describe('Tooltip', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
+  it('keeps the measured position ready when hover is followed by focus', () => {
+    render(
+      <Tooltip label="说明" content="稳定定位">
+        ?
+      </Tooltip>,
+    );
+
+    const trigger = screen.getByRole('button', { name: '说明' });
+    fireEvent.mouseEnter(trigger);
+    expect(screen.getByRole('tooltip').getAttribute('data-position-ready')).toBe('true');
+
+    fireEvent.focus(trigger);
+    expect(screen.getByRole('tooltip').getAttribute('data-position-ready')).toBe('true');
+  });
+
   it('places the tooltip above the trigger when bottom placement would overflow', () => {
     const position = computeTooltipPosition({
       triggerRect: { left: 100, top: 740, right: 116, bottom: 756, width: 16, height: 16 },
@@ -117,5 +132,18 @@ describe('Tooltip', () => {
     expect(position.left).toBe(24);
     expect(position.top).toBe(24);
     expect(position.maxHeight).toBe(172);
+  });
+
+  it('aligns a top-end tooltip to the trigger right edge', () => {
+    const position = computeTooltipPosition({
+      triggerRect: { left: 320, top: 740, right: 366, bottom: 772, width: 46, height: 32 },
+      viewport: { width: 390, height: 800 },
+      popover: { width: 240, height: 120 },
+      placement: 'top-end',
+    });
+
+    expect(position.placement).toBe('top');
+    expect(position.top).toBe(612);
+    expect(position.left).toBe(126);
   });
 });

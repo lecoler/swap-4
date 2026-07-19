@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { HelpCircleIcon } from './HelpCircleIcon';
 
 interface TooltipProps {
@@ -8,12 +8,22 @@ interface TooltipProps {
   content: ComponentChildren;
   children?: ComponentChildren;
   className?: string;
+  placement?: TooltipPreferredPlacement;
   popoverClassName?: string;
+  touchBehavior?: 'press' | 'toggle';
 }
 
 let tooltipIdSeed = 0;
 
 type TooltipPlacement = 'top' | 'bottom';
+export type TooltipPreferredPlacement =
+  | 'auto'
+  | 'top-start'
+  | 'top'
+  | 'top-end'
+  | 'bottom-start'
+  | 'bottom'
+  | 'bottom-end';
 
 interface TooltipRectLike {
   left: number;
@@ -29,6 +39,7 @@ interface TooltipPositionInput {
   viewport: { width: number; height: number };
   popover: { width: number; height: number };
   gap?: number;
+  placement?: TooltipPreferredPlacement;
   viewportGap?: number;
 }
 
@@ -41,15 +52,31 @@ export interface TooltipPosition {
 
 export function computeTooltipPosition(input: TooltipPositionInput): TooltipPosition {
   const gap = input.gap ?? 8;
+  const preferredPlacement = input.placement ?? 'auto';
   const viewportGap = input.viewportGap ?? 24;
   const popoverWidth = Math.min(input.popover.width, Math.max(160, input.viewport.width - viewportGap * 2));
   const maxLeft = Math.max(viewportGap, input.viewport.width - popoverWidth - viewportGap);
-  const left = Math.min(Math.max(viewportGap, input.triggerRect.left), maxLeft);
+  const horizontalAlignment = preferredPlacement.endsWith('-end')
+    ? 'end'
+    : preferredPlacement.endsWith('-start')
+      ? 'start'
+      : preferredPlacement === 'auto'
+        ? 'start'
+        : 'center';
+  const alignedLeft = horizontalAlignment === 'end'
+    ? input.triggerRect.right - popoverWidth
+    : horizontalAlignment === 'center'
+      ? input.triggerRect.left + (input.triggerRect.width - popoverWidth) / 2
+      : input.triggerRect.left;
+  const left = Math.min(Math.max(viewportGap, alignedLeft), maxLeft);
   const availableHeight = Math.max(80, input.viewport.height - viewportGap * 2);
   const popoverHeight = Math.min(input.popover.height, availableHeight);
   const bottomTop = input.triggerRect.bottom + gap;
   const topTop = input.triggerRect.top - popoverHeight - gap;
-  const shouldUseTop = bottomTop + popoverHeight > input.viewport.height - viewportGap && topTop >= viewportGap;
+  const shouldUseTop = preferredPlacement.startsWith('top')
+    || (preferredPlacement === 'auto'
+      && bottomTop + popoverHeight > input.viewport.height - viewportGap
+      && topTop >= viewportGap);
   const unclampedTop = shouldUseTop ? topTop : bottomTop;
   const top = Math.min(Math.max(viewportGap, unclampedTop), input.viewport.height - viewportGap - popoverHeight);
 
@@ -76,6 +103,7 @@ function renderTooltipContent(content: ComponentChildren): ComponentChildren {
 
 export function Tooltip(props: TooltipProps) {
   const [open, setOpen] = useState(false);
+  const [positionReady, setPositionReady] = useState(false);
   const [position, setPosition] = useState<TooltipPosition>({
     left: 24,
     top: 24,
@@ -86,6 +114,7 @@ export function Tooltip(props: TooltipProps) {
   const popoverRef = useRef<HTMLSpanElement>(null);
   const tooltipIdRef = useRef('');
   const ignoreNextFocusRef = useRef(false);
+  const showFromFocusRef = useRef<() => void>(() => undefined);
   if (!tooltipIdRef.current) tooltipIdRef.current = `tooltip-${++tooltipIdSeed}`;
 
   const updatePosition = () => {
@@ -101,23 +130,38 @@ export function Tooltip(props: TooltipProps) {
           width: popoverRect?.width ?? Math.min(310, Math.max(160, window.innerWidth - 48)),
           height: popoverRect?.height ?? 40,
         },
+        placement: props.placement,
       }),
     );
+    setPositionReady(true);
   };
 
   const show = () => {
-    updatePosition();
+    if (open) {
+      updatePosition();
+      return;
+    }
+    setPositionReady(false);
     setOpen(true);
   };
 
   const showFromTouch = (pointerType: string) => {
     if (pointerType === 'touch' || pointerType === 'pen') {
       ignoreNextFocusRef.current = true;
+      if (props.touchBehavior === 'toggle') {
+        if (open) {
+          setOpen(false);
+        } else {
+          show();
+        }
+        return;
+      }
       show();
     }
   };
 
   const hideFromTouch = (pointerType: string) => {
+    if (props.touchBehavior === 'toggle') return;
     if (pointerType === 'touch' || pointerType === 'pen') setOpen(false);
   };
 
@@ -128,22 +172,27 @@ export function Tooltip(props: TooltipProps) {
     }
     show();
   };
+  showFromFocusRef.current = showFromFocus;
+
+  useLayoutEffect(() => {
+    if (!open || typeof window === 'undefined') return;
+    updatePosition();
+  }, [open, props.placement]);
 
   useEffect(() => {
     if (!open || typeof window === 'undefined') return;
-    updatePosition();
     window.addEventListener('resize', updatePosition);
     window.addEventListener('scroll', updatePosition, true);
     return () => {
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [open]);
+  }, [open, props.placement]);
 
   useEffect(() => {
     const trigger = triggerRef.current;
     if (!trigger) return;
-    const onFocus = () => showFromFocus();
+    const onFocus = () => showFromFocusRef.current();
     const onBlur = () => setOpen(false);
     trigger.addEventListener('focus', onFocus);
     trigger.addEventListener('blur', onBlur);
@@ -153,6 +202,17 @@ export function Tooltip(props: TooltipProps) {
     };
   }, []);
 
+  useEffect(() => {
+    if (!open || props.touchBehavior !== 'toggle') return;
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && triggerRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOnOutsidePointer, true);
+    return () => document.removeEventListener('pointerdown', closeOnOutsidePointer, true);
+  }, [open, props.touchBehavior]);
+
   const popover =
     open && typeof document !== 'undefined'
       ? createPortal(
@@ -160,9 +220,15 @@ export function Tooltip(props: TooltipProps) {
             ref={popoverRef}
             class={`tooltip-popover ${props.popoverClassName ?? ''}`}
             data-placement={position.placement}
+            data-position-ready={positionReady ? 'true' : 'false'}
             id={tooltipIdRef.current}
             role="tooltip"
-            style={{ left: `${position.left}px`, top: `${position.top}px`, maxHeight: `${position.maxHeight}px` }}
+            style={{
+              left: `${position.left}px`,
+              maxHeight: `${position.maxHeight}px`,
+              top: `${position.top}px`,
+              visibility: positionReady ? 'visible' : 'hidden',
+            }}
           >
             {renderTooltipContent(props.content)}
           </span>,
@@ -179,10 +245,6 @@ export function Tooltip(props: TooltipProps) {
         aria-label={props.label}
         aria-describedby={open ? tooltipIdRef.current : undefined}
         aria-expanded={open}
-        onBlur={() => setOpen(false)}
-        onFocus={showFromFocus}
-        onFocusIn={showFromFocus}
-        onFocusOut={() => setOpen(false)}
         onMouseEnter={show}
         onMouseLeave={() => setOpen(false)}
         onPointerCancel={(event) => hideFromTouch(event.pointerType)}
