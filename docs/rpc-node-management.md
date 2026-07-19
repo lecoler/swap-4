@@ -25,7 +25,7 @@ pnpm rpc:add
 
 脚本先选择“生产及用户端”或“仅内部开发”，再输入 Chain ID、选择 HTTP/WSS，并输入完整 RPC URL。NodeReal 等带 Key 的供应商 endpoint 也走这条自定义 URL 路径，项目不再拼接供应商 URL。HTTP 默认要求 `https://`、WSS 默认要求 `wss://`，只有 localhost 可使用明文 `http://` / `ws://`。
 
-新增 endpoint 时可设置 `disabled`，直接回车或输入 `n` 默认启用，输入 `y` 写入禁用状态。脚本仍会先校验 `eth_chainId`，HTTP 另外用两个 `eth_blockNumber` 检测 JSON-RPC Batch；WSS 通过单连接发送 `eth_chainId` 校验链。通过后只显示隐藏 URL 的摘要，经确认才原子写入对应配置并递增各自 `revision`。公共与内部配置合并后还会检查 ID、URL、Chain、`disabled`、Batch 字段和采样间隔冲突。
+URL 在本地命令行中使用普通明文输入，方便内部维护时粘贴和检查；后续确认摘要仍隐藏 URL，避免重复输出带凭据的 endpoint。新增 endpoint 固定写入 `disabled: false`，如需停用则在配置中改为 `true`。脚本会先校验 `eth_chainId`，HTTP 另外用两个 `eth_blockNumber` 检测 JSON-RPC Batch；WSS 通过单连接发送 `eth_chainId` 校验链。最终确认使用 `(Y/n)`，直接回车即确认写入；确认后原子写入对应配置并递增各自 `revision`。公共与内部配置合并后还会检查 ID、URL、Chain、`disabled`、Batch 字段和采样间隔冲突。
 
 节点在每链配置中分别写入 `httpNodes` 或 `wssNodes`。RPC 配置 schema 已升级到 v2：不再包含 `nodeReal`，每个 HTTP/WSS endpoint 都必须显式配置 `disabled`。旧的内部本地配置可以暂时缺少 `wssNodes`，读取时按空数组处理；通过新版 `rpc:add` 新增 WSS 后会自动补齐该字段。
 

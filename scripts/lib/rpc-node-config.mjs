@@ -264,11 +264,11 @@ export function parseNodeUsage(value) {
   throw new Error(`非法节点用途选项: ${value}`);
 }
 
-export function parseNodeDisabled(value) {
+export function parseDefaultYesConfirmation(value) {
   const normalized = value.trim().toLowerCase();
-  if (!normalized || normalized === 'n' || normalized === 'no') return false;
-  if (normalized === 'y' || normalized === 'yes') return true;
-  throw new Error('是否禁用请输入 y 或 n');
+  if (!normalized || normalized === 'y' || normalized === 'yes') return true;
+  if (normalized === 'n' || normalized === 'no') return false;
+  throw new Error('确认选项请输入 y 或 n');
 }
 
 async function fetchJsonRpc(url, body) {

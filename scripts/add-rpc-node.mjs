@@ -1,4 +1,4 @@
-import { createInterface, emitKeypressEvents } from 'node:readline';
+import { createInterface } from 'node:readline';
 import { stdin, stdout } from 'node:process';
 import {
   addVerifiedNode,
@@ -7,7 +7,7 @@ import {
   mergeRpcNodeData,
   parseChainId,
   parseConfiguredTransport,
-  parseNodeDisabled,
+  parseDefaultYesConfirmation,
   parseNodeUsage,
   readRpcNodeData,
   verifyNodeCandidate,
@@ -20,53 +20,6 @@ function createPrompt() {
     ask: (message) => new Promise((resolve) => readline.question(message, resolve)),
     close: () => readline.close(),
   };
-}
-
-async function readHidden(message) {
-  if (!stdin.isTTY || typeof stdin.setRawMode !== 'function') {
-    const prompt = createPrompt();
-    const value = await prompt.ask(message);
-    prompt.close();
-    return value;
-  }
-  stdout.write(message);
-  emitKeypressEvents(stdin);
-  const previousRaw = stdin.isRaw;
-  stdin.setRawMode(true);
-  stdin.resume();
-  return await new Promise((resolve, reject) => {
-    let value = '';
-    const cleanup = () => {
-      stdin.off('keypress', onKeypress);
-      stdin.setRawMode(previousRaw);
-      stdin.pause();
-    };
-    const onKeypress = (character, key) => {
-      if (key?.ctrl && key.name === 'c') {
-        cleanup();
-        reject(new Error('已取消'));
-        return;
-      }
-      if (key?.name === 'return') {
-        cleanup();
-        stdout.write('\n');
-        resolve(value);
-        return;
-      }
-      if (key?.name === 'backspace') {
-        if (value.length) {
-          value = value.slice(0, -1);
-          stdout.write('\b \b');
-        }
-        return;
-      }
-      if (character && !key?.ctrl && !key?.meta) {
-        value += character;
-        stdout.write('*');
-      }
-    };
-    stdin.on('keypress', onKeypress);
-  });
 }
 
 async function main() {
@@ -82,10 +35,9 @@ async function main() {
     : ensureInternalRpcChain(existingInternalData ?? createEmptyInternalRpcNodeData(), publicData, chainId);
   stdout.write('\n请选择 Transport:\n[1] HTTP\n[2] WSS\n\n');
   const transport = parseConfiguredTransport(await prompt.ask('请输入选项: '));
-  const disabled = parseNodeDisabled(await prompt.ask('是否禁用该节点? (y/N): '));
+  const url = (await prompt.ask(`请输入完整 ${transport.toUpperCase()} RPC URL: `)).trim();
   prompt.close();
-  const url = (await readHidden(`请输入完整 ${transport.toUpperCase()} RPC URL: `)).trim();
-  const candidate = { type: transport, chainId, url, disabled };
+  const candidate = { type: transport, chainId, url, disabled: false };
 
   stdout.write('\n正在校验节点，请稍候...\n');
   const verified = await verifyNodeCandidate(candidate);
@@ -100,9 +52,9 @@ async function main() {
   stdout.write('Chain 校验: 通过\n');
 
   prompt = createPrompt();
-  const confirm = (await prompt.ask('确认写入配置? (y/n): ')).trim().toLowerCase();
+  const confirmed = parseDefaultYesConfirmation(await prompt.ask('确认写入配置? (Y/n): '));
   prompt.close();
-  if (confirm !== 'y' && confirm !== 'yes') {
+  if (!confirmed) {
     stdout.write('已取消，配置未修改。\n');
     return;
   }

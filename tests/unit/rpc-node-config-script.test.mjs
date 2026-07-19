@@ -10,7 +10,7 @@ import {
   normalizeRpcNodeIds,
   parseChainId,
   parseConfiguredTransport,
-  parseNodeDisabled,
+  parseDefaultYesConfirmation,
   parseNodeUsage,
   parseTransportSelection,
   probeHttpNode,
@@ -41,10 +41,12 @@ describe('RPC node config script', () => {
     expect(parseNodeUsage('1')).toBe('public');
     expect(parseNodeUsage('internal')).toBe('internal');
     expect(() => parseNodeUsage('3')).toThrow('非法节点用途');
-    expect(parseNodeDisabled('')).toBe(false);
-    expect(parseNodeDisabled('n')).toBe(false);
-    expect(parseNodeDisabled('yes')).toBe(true);
-    expect(() => parseNodeDisabled('maybe')).toThrow('y 或 n');
+    expect(parseDefaultYesConfirmation('')).toBe(true);
+    expect(parseDefaultYesConfirmation('Y')).toBe(true);
+    expect(parseDefaultYesConfirmation('yes')).toBe(true);
+    expect(parseDefaultYesConfirmation('n')).toBe(false);
+    expect(parseDefaultYesConfirmation('no')).toBe(false);
+    expect(() => parseDefaultYesConfirmation('maybe')).toThrow('y 或 n');
   });
 
   it('validates and normalizes configured HTTP URLs', () => {
