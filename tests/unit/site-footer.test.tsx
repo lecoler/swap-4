@@ -12,6 +12,7 @@ describe('SiteFooter', () => {
     expect(telegram.getAttribute('href')).toBe('https://t.me/MuskSwapFinance');
     expect(x.getAttribute('href')).toBe('https://x.com/MuskSwapClub');
     expect(certik.getAttribute('href')).toBe('https://skynet.certik.com/projects/muskswapclub');
+    expect(certik.querySelector('img')?.getAttribute('src')).toBe('/assets/icons/footer/certik.png');
     expect(telegram.getAttribute('target')).toBe('_blank');
     expect(telegram.getAttribute('rel')).toBe('noopener noreferrer');
   });

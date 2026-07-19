@@ -1,12 +1,11 @@
 .site-footer {
   margin: auto -16px -16px;
-  padding-top: 24px;
 }
 
 .site-footer-surface {
   background: color-mix(in srgb, var(--panel) 94%, transparent);
   border-top: 1px solid var(--line);
-  min-height: 56px;
+  height: 32px;
 }
 
 .site-footer-inner {
@@ -15,28 +14,29 @@
   justify-content: space-between;
   margin: 0 auto;
   max-width: 1226px;
-  min-height: 56px;
-  padding: 8px 24px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 24px;
 }
 
 .site-footer-community {
   align-items: center;
   display: flex;
-  gap: 6px;
+  gap: 4px;
 }
 
 .site-footer-community-link {
   align-items: center;
-  border-radius: 10px;
+  border-radius: 8px;
   color: var(--muted);
   display: inline-flex;
-  height: 36px;
+  height: 32px;
   justify-content: center;
   transition:
     background-color var(--motion-fast),
     color var(--motion-fast),
     transform var(--motion-fast);
-  width: 36px;
+  width: 32px;
 }
 
 .site-footer-community-link:hover {
@@ -58,14 +58,8 @@
 }
 
 .site-footer-community-icon-ck {
-  align-items: center;
-  background: #20242a;
-  color: #fff;
-  display: inline-flex;
-  font-size: 7px;
-  font-weight: 850;
-  justify-content: center;
-  letter-spacing: -0.4px;
+  border-radius: 0;
+  object-fit: contain;
 }
 
 .site-footer-node-tooltip .tooltip-root {
@@ -106,9 +100,9 @@
 }
 
 .tooltip-trigger.site-footer-node-trigger {
-  border-radius: 10px;
-  height: 36px;
-  width: 36px;
+  border-radius: 8px;
+  height: 32px;
+  width: 32px;
 }
 
 .tooltip-trigger.site-footer-node-trigger:hover,
@@ -186,22 +180,22 @@
 @media (max-width: 860px) {
   .site-footer {
     margin: auto -12px -12px;
-    padding-top: 20px;
   }
 
   .site-footer-inner {
-    min-height: 52px;
-    padding: 6px max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left));
+    height: 32px;
+    min-height: 32px;
+    padding: 0 max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
   }
 
   .site-footer-surface {
-    min-height: 52px;
+    height: 32px;
   }
 
   .site-footer-community-link,
   .tooltip-trigger.site-footer-node-trigger {
-    height: 40px;
-    width: 40px;
+    height: 32px;
+    width: 32px;
   }
 }
 

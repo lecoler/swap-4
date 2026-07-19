@@ -5,7 +5,8 @@ import './site-footer.css';
 
 interface CommunityLink {
   href: string;
-  iconSrc?: string;
+  iconClassName?: string;
+  iconSrc: string;
   label: string;
 }
 
@@ -22,6 +23,8 @@ const COMMUNITY_LINKS: readonly CommunityLink[] = [
   },
   {
     href: 'https://skynet.certik.com/projects/muskswapclub',
+    iconClassName: 'site-footer-community-icon-ck',
+    iconSrc: '/assets/icons/footer/certik.png',
     label: 'CertiK',
   },
 ];
@@ -53,10 +56,8 @@ function resolveNodeSpeed(status: SiteFooterNodeStatus): ResolvedNodeSpeed {
 }
 
 function CommunityIcon(props: CommunityLink) {
-  if (props.iconSrc) {
-    return <img class="site-footer-community-icon" src={props.iconSrc} alt="" width="18" height="18" decoding="async" />;
-  }
-  return <span class="site-footer-community-icon site-footer-community-icon-ck" aria-hidden="true">CK</span>;
+  const className = `site-footer-community-icon ${props.iconClassName ?? ''}`;
+  return <img class={className} src={props.iconSrc} alt="" width="18" height="18" decoding="async" />;
 }
 
 function NodeTooltipContent(props: { status: SiteFooterNodeStatus; speed: ResolvedNodeSpeed }) {

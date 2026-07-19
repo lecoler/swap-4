@@ -17,7 +17,7 @@
 | 能力 | 当前状态 |
 | --- | --- |
 | Header | 品牌、网络、语言、主题和钱包入口已完成；桌面宽度随视口伸缩，PC/移动端滚动时吸附顶部；主题入口图标复用设置弹层的彩色圆形底座视觉并表示当前主题；移动端底部导航主体压缩为 49px 并保留安全区；移动端页面缩放已按产品要求关闭，桌面端未增加全局缩放拦截 |
-| Footer | 内容区底部统一展示可点击的 Telegram、X、CertiK 小图标；EVM 额外显示当前公共节点的圆形速度状态，桌面 hover/focus、移动端点击可查看状态、延迟和节点，点击外部关闭。移动端 Footer 位于固定底部导航上方；RouteFi 成功切换备用节点后直接展示该备用节点，不显示额外的“RouteFi/询价节点”层级 |
+| Footer | 内容区底部使用 32px 紧凑高度，统一展示可点击的 Telegram、X、CertiK 小图标，其中 CertiK 复用原站 CK 图标资源；EVM 额外显示当前公共节点的圆形速度状态，桌面 hover/focus、移动端点击可查看状态、延迟和节点，点击外部关闭。移动端 Footer 位于固定底部导航上方；RouteFi 成功切换备用节点后直接展示该备用节点，不显示额外的“RouteFi/询价节点”层级 |
 | 主题 | 白天/暗夜两态，默认白天；Header 紧凑按钮与设置弹层复用同一状态，和语言、网络、交易设置等统一持久化到 `w.userPreferences.v2` |
 | 移动导航 | EVM 为交易/流动性/交易记录，Solana 为交易/交易记录；固定底部、等分布局、包含安全区和内容占位；选中项仅以文字和图标主色区分，不显示背景框；所有 dialog/sheet 位于导航之上 |
 | 网络选择 | App pending、EVM、Solana 共用 `NetworkSelectionDialog`；有 EVM 历史偏好或缓存时默认进入 BSC，不再因自动恢复失败展示不可恢复的“不支持 EVM 网络”阻断页；同步注入提示与用户 hover/focus 可提前下载目标生态入口，但不提前请求 provider 或切换状态 |
@@ -60,7 +60,7 @@
 - App、EVM、Solana 和 shared runtime 已按生态拆分；无钱包首屏不静态加载 EVM/Solana 业务 runtime。进入 EVM 后由 `EvmShell` 立即预取当前 Swap 路由；Solana 首先渲染无 SDK Swap core，Connection、余额和提交 runtime 按钱包/交互路径加载；EVM/Solana 的 Swap 主面板共用 `SwapPanelView`。
 - EVM 列表余额预取保持独立动态 runtime，不进入 `SwapPage` 静态 viem/Multicall 依赖图；选择器通过内存快照订阅渐进展示余额。Solana 继续复用既有页面级列表余额预取、请求去重和交易后强制刷新实现。
 - 全局 CSS 按 tokens/base/primitives/components/utilities 分层，弹层扩展样式和交易记录路由样式异步加载；初始 CSS 受 11.5KB gzip 门禁保护。
-- 2026-07-19 已执行 `pnpm run build`：TypeScript、Vite 构建、内部 RPC 泄漏与严格首屏 runtime 边界检查通过，898 modules transformed。当前关键产物严格预算口径 gzip：SwapPage 19.98KB、SolanaShell 14.71KB、初始 CSS 10.85KB；最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
+- 2026-07-20 已执行 `pnpm run build`：TypeScript、Vite 构建、内部 RPC 泄漏与严格首屏 runtime 边界检查通过，898 modules transformed。当前关键产物严格预算口径 gzip：SwapPage 20.00KB、SolanaShell 14.72KB、初始 CSS 10.85KB；最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
 - 本地首屏测量固定覆盖五类 profile；最新 Fast 4G + 4× CPU 测量全部通过，无禁止 chunk、console error 和横向溢出。时序明细只保存在 `.tmp/first-screen-load-latest.json`，不在文档固化易受机器状态影响的耗时快照。
 - 2026-07-19 已执行完整质量门禁：216 个 Vitest 文件、1301 个单元测试与 22 个 Playwright E2E 全部通过。此前 `pnpm audit --prod` 无已知漏洞，Handler 提款脚本 4 个安全门禁测试通过。
 - ESLint 10 flat config 已接入 JavaScript、TypeScript、TSX 和 Preact Hooks 检查；格式规则与当前 WebStorm 代码格式保持兼容。
