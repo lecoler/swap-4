@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "revision": 12,
+  "revision": 15,
   "chains": {
     "1": {
       "probeIntervalMs": 12000,
@@ -52,7 +52,7 @@
           "id": "s56-1c86",
           "url": "wss://intensive-compatible-dream.bsc.quiknode.pro/0f639357af5d0776774dfe52a34998627e221c86",
           "verifiedChainId": 56,
-          "disabled": false
+          "disabled": true
         }
       ]
     },
