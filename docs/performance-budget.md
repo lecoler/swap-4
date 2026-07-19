@@ -15,7 +15,7 @@
 | `index-*.js` | 7.79KB | 入口，保持轻量 |
 | `App-*.js` | 6.69KB | Vite 展示值；报告原始 gzip 为 6.53KB，App 壳不包含生态业务 runtime |
 | `index-*.css` | 11.12KB | Vite 展示值；门禁原始 gzip 为 10.85KB，低于 11.5KB 硬门禁 |
-| `SiteFooter-*.css` | 1.10KB | Footer 动态加载；桌面与移动端统一为无背景、内容居中的 32px 紧凑布局 |
+| `SiteFooter-*.css` | 1.09KB | Footer 动态加载；桌面与移动端统一为全视口两端对齐的 32px 紧凑布局 |
 | `dialog-extras-*.css` | 5.78KB | 异步加载，低于 8KB 建议值 |
 | `EvmShell-*.js` | 6.16KB | Vite 展示值；进入 EVM 后加载并立即预取当前 Swap 路由，Footer 与节点状态 runtime 继续动态加载 |
 | `rpc-selector-*.js` | 3.77KB | 进入 EVM 后按 idle 条件加载，不进入 App 首屏 |

@@ -1,22 +1,20 @@
 .site-footer {
   margin: auto -16px -16px;
+  padding-top: 8px;
 }
 
 .site-footer-surface {
-  border-top: 1px solid var(--line);
   height: 32px;
 }
 
 .site-footer-inner {
   align-items: center;
   display: flex;
-  gap: 4px;
-  justify-content: center;
-  margin: 0 auto;
-  max-width: 1226px;
   height: 32px;
+  justify-content: space-between;
   min-height: 32px;
   padding: 0 24px;
+  width: 100%;
 }
 
 .site-footer-community {
