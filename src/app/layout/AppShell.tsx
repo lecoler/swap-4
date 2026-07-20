@@ -130,15 +130,12 @@ export function AppShell() {
   useEffect(() => {
     if (mode !== 'evm' || EvmShell) return;
     let active = true;
-    void Promise.all([
-      loadEvmShell(),
-      loadRpcSelectionRuntime().then((runtime) => runtime.startAppRpcStartupSelection({
-        chainId: initialEvmChainId,
-      })),
-    ]).then(([component]) => {
-      if (!active) return;
-      setEvmShell(() => component);
+    void loadEvmShell().then((component) => {
+      if (active) setEvmShell(() => component);
     });
+    void loadRpcSelectionRuntime()
+      .then((runtime) => runtime.startAppRpcStartupSelection({ chainId: initialEvmChainId }))
+      .catch(() => undefined);
     return () => {
       active = false;
     };

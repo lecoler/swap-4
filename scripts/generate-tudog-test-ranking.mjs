@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
 
 const ENDPOINT = 'https://app.muskcloud.club/swap/getTuDog?chainId=56&lang=zh-cn';
-const ROOT = resolve(process.cwd(), 'public/testResources');
+const FIXTURE_ROOT = resolve(process.cwd(), 'tests/fixtures/static-data');
+const ROOT = resolve(process.cwd(), '.tmp/generated-static-data');
 const CHAIN_ID = 56;
 const VERSION = '2026-07-13.internal-test.1';
 const UPDATED_AT = '2026-07-13T00:00:00Z';
@@ -58,6 +59,8 @@ async function writeContentAddressedJson(kind, prefix, payload) {
 }
 
 async function main() {
+  await rm(ROOT, { recursive: true, force: true });
+  await cp(FIXTURE_ROOT, ROOT, { recursive: true });
   const manifestPath = resolve(ROOT, 'manifest.json');
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
   const currentTokenEntry = manifest.resources.tokenLists[String(CHAIN_ID)];

@@ -56,7 +56,18 @@ function resolveNodeSpeed(status: SiteFooterNodeStatus): ResolvedNodeSpeed {
 
 function CommunityIcon(props: CommunityLink) {
   const className = `site-footer-community-icon ${props.iconClassName ?? ''}`;
-  return <img class={className} src={props.iconSrc} alt="" width="18" height="18" decoding="async" />;
+  return (
+    <img
+      class={className}
+      src={props.iconSrc}
+      alt=""
+      width="18"
+      height="18"
+      decoding="async"
+      loading="lazy"
+      fetchPriority="low"
+    />
+  );
 }
 
 function NodeTooltipContent(props: { status: SiteFooterNodeStatus; speed: ResolvedNodeSpeed }) {

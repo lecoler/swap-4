@@ -189,8 +189,8 @@ describe('static token ranking data', () => {
     });
   });
 
-  it('ships non-empty content-addressed BSC and Solana ranking fixtures linked to token lists', async () => {
-    const root = resolve(process.cwd(), 'public/testResources');
+  it('keeps non-empty content-addressed BSC and Solana ranking fixtures linked to token lists', async () => {
+    const root = resolve(process.cwd(), 'tests/fixtures/static-data');
     const manifest = parseStaticDataManifest(JSON.parse(readFileSync(resolve(root, 'manifest.json'), 'utf8')));
 
     for (const chainId of [56, -1]) {
@@ -221,8 +221,7 @@ describe('static token ranking data', () => {
       }
       for (const item of ranking.items) {
         expect(tokenAddresses.has(chainId > 0 ? item.address.toLowerCase() : item.address)).toBe(true);
-        const logoBytes = readFileSync(resolve(root, item.logoUrl.slice(1)));
-        expect(await sha256Hex(logoBytes)).toBe(item.logoUrl.match(/[0-9a-f]{64}/)?.[0]);
+        expect(item.logoUrl).toMatch(/^\/data\/token-icons\/(?:-1|56)\/[0-9a-f]{64}\.(?:png|jpe?g|webp)$/u);
       }
     }
   });

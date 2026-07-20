@@ -102,9 +102,15 @@ function installEvmProvider(options) {
     },
   };
   Object.defineProperty(window, 'ethereum', { configurable: true, value: provider });
-  localStorage.setItem('w.selectedNetworkKind.v1', 'evm');
-  if (options.authorized) localStorage.setItem('w:last-wallet-id', 'metamask');
-  else localStorage.removeItem('w:last-wallet-id');
+  localStorage.setItem('w.userPreferences.v2', JSON.stringify({
+    schemaVersion: 2,
+    appearance: {},
+    navigation: { networkKind: 'evm', selectedEvmChainId: 56 },
+    swap: {},
+    ui: {},
+    chainSettings: {},
+    walletHints: options.authorized ? { lastEvmWalletId: 'metamask' } : {},
+  }));
 }
 
 function installSolanaProvider() {
@@ -117,8 +123,15 @@ function installSolanaProvider() {
     off: () => undefined,
   };
   Object.defineProperty(window, 'solana', { configurable: true, value: provider });
-  localStorage.setItem('w.selectedNetworkKind.v1', 'solana');
-  localStorage.removeItem('w:last-wallet-id');
+  localStorage.setItem('w.userPreferences.v2', JSON.stringify({
+    schemaVersion: 2,
+    appearance: {},
+    navigation: { networkKind: 'solana' },
+    swap: {},
+    ui: {},
+    chainSettings: {},
+    walletHints: {},
+  }));
 }
 
 function parseJsonRpc(postData) {
@@ -172,7 +185,9 @@ async function applyThrottle(context, page, throttle) {
 }
 
 async function runProfile(profile) {
+  console.log(`[measure:first-screen] start ${profile.name}`);
   const browser = await chromium.launch({ headless: true });
+  try {
   const context = await browser.newContext(profile.contextOptions);
   await context.addInitScript(installPerformanceObservers);
   if (profile.install) await context.addInitScript(profile.install, profile.installOptions);
@@ -266,8 +281,6 @@ async function runProfile(profile) {
     };
   });
 
-  await browser.close();
-
   const rpcRequests = requests.filter((request) => request.isRpc);
   const localRequests = requests.filter((request) => request.isLocal);
   const httpApiRequests = requests.filter((request) => request.isHttpApi);
@@ -309,7 +322,7 @@ async function runProfile(profile) {
     .sort((a, b) => (b.encodedBodySize ?? 0) - (a.encodedBodySize ?? 0))
     .slice(0, 10);
 
-  return {
+  const result = {
     name: profile.name,
     ecosystem: profile.ecosystem,
     targetUrl,
@@ -358,6 +371,14 @@ async function runProfile(profile) {
       ctaText: performanceData.ctaText,
     },
   };
+  console.log(`[measure:first-screen] complete ${profile.name}`);
+  return result;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`[${profile.name}] ${message}`, { cause: error });
+  } finally {
+    await browser.close();
+  }
 }
 
 const mobileDevice = devices['iPhone 13'] ?? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/preact';
+import { act, fireEvent, render, screen, within } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import { TokenRankingPanel } from '../../src/shared/token-ranking/TokenRankingPanel';
 import type { ActiveStaticTokenRankingItem } from '../../src/shared/static-data';
@@ -167,5 +167,41 @@ describe('TokenRankingPanel', () => {
     fireEvent.error(image);
     expect(image.src).toContain('/assets/fallback/token.svg');
     expect(screen.getByText(/View token details|查看代币详情/)).toBeTruthy();
+  });
+
+  it('waits for the viewport and limits token image requests to two at a time', () => {
+    const observers: Array<(entries: Array<{ isIntersecting: boolean }>) => void> = [];
+    const originalObserver = globalThis.IntersectionObserver;
+    class MockIntersectionObserver {
+      constructor(callback: (entries: Array<{ isIntersecting: boolean }>) => void) {
+        observers.push(callback);
+      }
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+      takeRecords() { return []; }
+      root = null;
+      rootMargin = '';
+      thresholds = [];
+    }
+    globalThis.IntersectionObserver = MockIntersectionObserver as unknown as typeof IntersectionObserver;
+    try {
+      const items = [1, 2, 3].map((index) => ({
+        ...item,
+        address: `${item.address.slice(0, -1)}${index}`,
+        symbol: `T${index}`,
+        logoUrl: `https://cdn.example/token-${index}.png`,
+      }));
+      const { container } = render(
+        <TokenRankingPanel items={items} loading={false} onRetry={vi.fn()} onBuy={vi.fn()} />,
+      );
+      expect(container.querySelectorAll('.token-ranking-logo')).toHaveLength(0);
+      act(() => observers.forEach((callback) => callback([{ isIntersecting: true }])));
+      expect(container.querySelectorAll('.token-ranking-logo')).toHaveLength(2);
+      fireEvent.load(container.querySelector('.token-ranking-logo')!);
+      expect(container.querySelectorAll('.token-ranking-logo')).toHaveLength(3);
+    } finally {
+      globalThis.IntersectionObserver = originalObserver;
+    }
   });
 });

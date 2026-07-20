@@ -6,7 +6,7 @@
   "packageManager": "pnpm@11.9.0",
   "scripts": {
     "dev": "pnpm run check:rpc-config && vite",
-    "build": "tsc --noEmit && vite build && pnpm run check:internal-rpc-leak",
+    "build": "pnpm run check:static-assets && tsc --noEmit && vite build && pnpm run check:internal-rpc-leak",
     "preview": "vite preview --host 0.0.0.0",
     "measure:first-screen": "node scripts/measure-first-screen.mjs",
     "report:bundle": "node scripts/report-bundle-budget.mjs",
@@ -14,6 +14,7 @@
     "rpc:verify": "node scripts/verify-rpc-nodes.mjs",
     "check:rpc-config": "node scripts/check-rpc-config.mjs",
     "check:internal-rpc-leak": "node scripts/assert-no-internal-rpc-leak.mjs",
+    "check:static-assets": "node scripts/assert-static-image-budget.mjs",
     "validate:handler-price": "node contracts/scripts/validate-routefi-price-handler.mjs",
     "validate:handler-tax": "node contracts/scripts/validate-handler-tax-routes-and-withdraw.mjs",
     "test:handler-withdraw": "node --test contracts/scripts/withdraw-handler-bnb.test.mjs",

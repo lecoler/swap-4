@@ -66,8 +66,8 @@ pnpm check:internal-rpc-leak
 ## 用户端测速
 
 - 用户端不请求 `eth_chainId`，也不主动探测 Batch。
-- 首屏 `AppRuntimeLoader` 与 EvmShell chunk 并行执行 startup quick selection：所有 endpoint 并行，各读取1次 `eth_blockNumber`，单节点800ms超时、全局1400ms截止；完成或超时后才放行 EVM 页面，失败时沿用现有 session/config 顺序。
-- 页面挂载后执行完整测速：每个 endpoint 使用链级 `probeIntervalMs` 连续执行4次单项 `eth_blockNumber`；钱包恢复或切换到新链时同样先 quick 后 full。
+- EvmShell chunk 与 startup quick selection 并行启动，UI 不等待测速即可显示。quick 只按 session/config 健康顺序探测最多 2 个 endpoint，各读取1次 `eth_blockNumber`，单节点800ms超时、quick promise 全局1400ms截止；未参与 quick 的 endpoint 仍保留在公共读取 fallback 池中。
+- 页面挂载3秒后进入 delayed idle，再对全部 endpoint 执行完整测速：每个 endpoint 使用链级 `probeIntervalMs` 连续执行4次单项 `eth_blockNumber`；钱包恢复或切换到新链时同样先 quick 后 full。
 - 同 endpoint 不重叠，不同 endpoint 并行；每个样本默认 1200ms 超时。
 - HTTP 统计完整请求 RTT；WSS 建连仅作为可达性门禁，4 次消息复用同一 probe socket，握手耗时不排名。
 - 每次成功的区块响应同时记录观测完成时间。链的预期出块时间由 `AppChain.expectedBlockTimeMs` 独立配置，当前 Ethereum/BSC/Base/X Layer 分别为 12000/450/2000/1000ms，不复用 `probeIntervalMs`。

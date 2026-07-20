@@ -1,8 +1,10 @@
 import { useState } from 'preact/hooks';
+import type { Ref } from 'preact';
 import { t } from '../i18n';
 import type { ActiveStaticTokenRankingItem } from '../static-data';
 import { TokenRankingCard } from './TokenRankingCard';
 import { TokenRankingDetailDialog } from './TokenRankingDetailDialog';
+import './token-ranking.css';
 
 export interface TokenRankingPanelProps {
   items: ActiveStaticTokenRankingItem[];
@@ -10,13 +12,14 @@ export interface TokenRankingPanelProps {
   error?: string;
   onRetry: () => void;
   onBuy: (item: ActiveStaticTokenRankingItem) => void;
+  viewportRef?: Ref<HTMLElement>;
 }
 
 export function TokenRankingPanel(props: TokenRankingPanelProps) {
   const [selectedItem, setSelectedItem] = useState<ActiveStaticTokenRankingItem>();
 
   return (
-    <section class="token-ranking-panel" aria-label={t('Token rankings')}>
+    <section ref={props.viewportRef} class="token-ranking-panel" aria-label={t('Token rankings')}>
       <div class="token-ranking-header">
         <h2>{t('Token rankings')}</h2>
       </div>

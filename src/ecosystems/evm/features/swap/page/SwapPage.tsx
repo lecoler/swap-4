@@ -359,12 +359,11 @@ export function SwapPage(props: SwapPageProps) {
 
   useEffect(() => {
     if (!rankingVisible || !secondaryRuntimeReady) {
-      setRankingLoading(false);
       return;
     }
     const controller = new AbortController();
     let active = true;
-    const visibleTokenAddresses = new Set(rankingTokenKey ? rankingTokenKey.split('|') : []);
+    const visibleTokenAddresses = new Set(rankingTokenKey.split('|'));
     const runtimePromise = import('../../../../../shared/static-data/token-ranking-runtime');
     setRankingLoading(true);
     setRankingError('');

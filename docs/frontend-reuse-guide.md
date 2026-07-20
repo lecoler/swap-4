@@ -50,7 +50,7 @@
 | 网站 Footer | `SiteFooter.tsx`、`site-footer.css` | EVM/Solana 壳层动态加载同一 Footer；动态版权年份与社区入口只维护在 shared，节点状态由 EVM runtime 传入展示模型，并在圆点右侧直接展示同色延迟和短 ID。节点详情继续复用支持 `placement` 与 touch toggle 的 `Tooltip`，移动端点击外部关闭，不建立第二套 tooltip |
 | 钱包与交易 view | `WalletDialogView.tsx`、`WalletDetailsDialogView.tsx`、`TxToastView.tsx`、`TradeHistoryDialogView.tsx` | 只接收链无关 txId/explorerUrl/chainIcon view model |
 | Swap 展示 | `src/shared/components/swap/**` | EVM 与 Solana 都复用 `SwapPanelView`、金额框、选币、设置、风险、交易详情、K 线和 Banner view；生态层只负责 view model adapter |
-| 代币榜单 | `src/shared/token-ranking/**` | EVM/Solana 共用同一榜单；移动端整卡详情层不得覆盖购买和复制按钮 |
+| 代币榜单 | `src/shared/token-ranking/**` | EVM/Solana 共用同一榜单；组件与 `token-ranking.css` 保持异步边界，远程图由 `DeferredTokenImage` 在接近视口时赋值、固定尺寸并最多并发 2 张；移动端整卡详情层不得覆盖购买和复制按钮 |
 | 交易记录 | `src/shared/pages/TransactionRecordsPage.tsx`、`src/shared/transaction-records/**` | Shell 只传 chainId、address 和连接回调；请求、分页、分组、格式化不在生态层复制 |
 
 ## 样式与响应式约束
@@ -70,14 +70,14 @@
 | 开发日志 | `src/shared/debug/dev-event-log.ts` | 不在业务代码散落 console logger |
 | 周期调度 | `src/shared/scheduler/global-refresh-scheduler.ts` | 不新增页面级 setInterval/循环 timeout |
 | 空闲调度 | `src/shared/scheduler/idle-timing.ts` | 不散落 requestIdleCallback fallback |
-| 首屏次要 runtime 门禁 | `src/shared/hooks/use-first-screen-idle-ready.ts` | Banner、榜单、静态列表和恢复跟踪在 Swap core 后统一 delayed idle；明确用户意图可提前加载 |
+| 首屏次要 runtime 门禁 | `src/shared/hooks/use-first-screen-idle-ready.ts` | Banner、榜单、静态列表和恢复跟踪在 Swap core 后统一 delayed idle；同文件提供接近视口门禁供移动端 Banner/榜单使用；明确用户意图可提前加载 |
 | Banner 占位 | `src/shared/components/swap/SwapBannerPlaceholder.tsx` | EVM/Solana 首屏直接复用；真实 `SwapBanner` 仅在次要 runtime 就绪后动态加载 |
 | 普通链上读取 | `read-multicall.ts`、`aggregate-read-plan.ts` | 单 item 直接 `eth_call` 并设置 viem `batch: false`，多 item 才使用 Multicall3；不为同类读取自建队列 |
 | 带 value 测税 | `value-multicall.ts` | 普通读取不要进入 aggregate3Value |
-| Public RPC | `src/ecosystems/evm/config/rpc-nodes.json`、`src/ecosystems/evm/config/rpc-nodes.internal.local.json`、`pnpm rpc:add`、`startQuickRpcSelection()`、`startRpcSelection()`、`rpc-health-store.ts`、`rpc-footer-status-runtime.ts`、`createPublicReadClient()` | 所有供应商统一录入完整自定义 HTTP/WSS URL，每个 endpoint 的 `disabled` 默认 `false`，禁用后不参与运行时选点；ID 统一由脚本生成 `h|s + chainId + 域名前缀/路径末4位` 短格式并处理碰撞，业务代码不得另造 ID；内部节点只由 Vite dev 注入且不得进入生产产物；Chain ID/HTTP Batch 只在开发期验证；首屏1样本 quick selection 后再后台4样本完整测速；区块差使用 `AppChain.expectedBlockTimeMs` 与本轮观测时差动态计算1–5块容差，容差内必须按RTT而非绝对区块号排序；RouteFi 非空 direct quote 响应通过 `rpc-health-store.ts` 记录对应 endpoint 最近5次实际成功耗时的仅内存中位数，并与 active endpoint 原子驱动 Footer，不增加探测、持久化或改变排名；钱包 provider 不参与公共读取，业务模块不自建节点配置/测速/会话缓存 |
+| Public RPC | `src/ecosystems/evm/config/rpc-nodes.json`、`src/ecosystems/evm/config/rpc-nodes.internal.local.json`、`pnpm rpc:add`、`startQuickRpcSelection()`、`startRpcSelection()`、`rpc-health-store.ts`、`rpc-footer-status-runtime.ts`、`createPublicReadClient()` | 所有供应商统一录入完整自定义 HTTP/WSS URL，每个 endpoint 的 `disabled` 默认 `false`，禁用后不参与运行时选点；ID 统一由脚本生成 `h|s + chainId + 域名前缀/路径末4位` 短格式并处理碰撞，业务代码不得另造 ID；内部节点只由 Vite dev 注入且不得进入生产产物；Chain ID/HTTP Batch 只在开发期验证；EVM UI 不等待 quick selection，quick 只探测健康顺序前2个 endpoint，全部 endpoint 仍保留为 fallback；页面挂载3秒后的 delayed idle 再执行全节点4样本完整测速；区块差使用 `AppChain.expectedBlockTimeMs` 与本轮观测时差动态计算1–5块容差，容差内必须按RTT而非绝对区块号排序；RouteFi 非空 direct quote 响应通过 `rpc-health-store.ts` 记录对应 endpoint 最近5次实际成功耗时的仅内存中位数，并与 active endpoint 原子驱动 Footer，不增加探测、持久化或改变排名；钱包 provider 不参与公共读取，业务模块不自建节点配置/测速/会话缓存 |
 | 国际化 | `src/shared/i18n/**` | 不硬编码默认中文；非英文语言包只能动态加载 |
 | 用户偏好 | `src/shared/preferences/user-preferences.ts` | 主题、语言、网络、交易设置、榜单显示与钱包类型提示只更新 `w.userPreferences.v2` 的对应字段；不要新增零散配置 key |
-| 静态数据 | `src/shared/static-data/**` | 不绕过 URL、字节、UTF-8、schema、SHA-256 和缓存校验；持久化 key 不包含数据源 URL，Banner 全局一条，token list/榜单按链各一条 |
+| 静态数据 | `src/shared/static-data/**`、`tests/fixtures/static-data/**`、`pnpm run check:static-assets` | 不绕过 URL、字节、UTF-8、schema、SHA-256 和缓存校验；持久化 key 不包含数据源 URL，Banner 全局一条，token list/榜单按链各一条；测试 Fixture 不得放入 `public`，前端图片必须通过尺寸/字节预算 |
 | 代币元数据缓存 | `domains/tokens/token-metadata-cache.ts` | 每链聚合一条、7 天 TTL、最多 256 项；批量解析必须批量落盘，禁止恢复每代币一个 localStorage key |
 | 自定义代币导入探测 | `domains/tokens/custom-token-import-probe.ts` | 一个 Aggregate3 计划组合缺失 metadata、可选钱包余额和 Handler 池类型；结果分别进入 metadata cache、账户余额 cache 和 5 秒一次性 pool-kind warmup，禁止把三种生命周期合并存储 |
 | 金额 | `src/shared/amount.ts` | 不手写 decimal/BigInt 转换 |

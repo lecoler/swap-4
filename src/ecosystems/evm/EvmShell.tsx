@@ -155,12 +155,31 @@ export function EvmShell(props: EvmShellProps) {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    let idleHandle: number | undefined;
     void loadRpcSelectionRuntime()
-      .then(async (runtime) => {
-        await runtime.startAppRpcStartupSelection({ chainId });
-        await runtime.startAppRpcSelection({ chainId });
-      })
+      .then((runtime) => runtime.startAppRpcStartupSelection({ chainId }))
       .catch(() => undefined);
+    const timer = window.setTimeout(() => {
+      const startFullSelection = () => {
+        if (cancelled) return;
+        void loadRpcSelectionRuntime()
+          .then((runtime) => runtime.startAppRpcSelection({ chainId }))
+          .catch(() => undefined);
+      };
+      if (typeof window.requestIdleCallback === 'function') {
+        idleHandle = window.requestIdleCallback(startFullSelection, { timeout: 2_000 });
+      } else {
+        startFullSelection();
+      }
+    }, 3_000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      if (idleHandle !== undefined && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleHandle);
+      }
+    };
   }, [chainId]);
 
   useEffect(() => {

@@ -8,7 +8,10 @@ import { logDevEvent } from '../../../shared/debug/dev-event-log';
 import { formatOnChainError } from '../../../shared/errors/onchain-error';
 import { formatBalanceAmount, formatUsdAmount } from '../../../shared/format/number';
 import { useLazyComponent } from '../../../shared/hooks/useLazyComponent';
-import { useFirstScreenIdleReady } from '../../../shared/hooks/use-first-screen-idle-ready';
+import {
+  useFirstScreenIdleReady,
+  useNearViewportReady,
+} from '../../../shared/hooks/use-first-screen-idle-ready';
 import { t } from '../../../shared/i18n';
 import type { RefreshTask } from '../../../shared/scheduler/global-refresh-scheduler';
 import { parseSolanaUnits, formatSolanaUnits } from '../domains/amount';
@@ -343,7 +346,9 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const [chartOpen, setChartOpen] = useState(false);
   const [routeDetailsOpen, setRouteDetailsOpen] = useState(false);
   const secondaryRuntimeReady = useFirstScreenIdleReady();
-  const SwapBanner = useLazyComponent(secondaryRuntimeReady, loadSwapBanner);
+  const bannerViewport = useNearViewportReady<HTMLDivElement>(true, '300px 0px');
+  const rankingViewport = useNearViewportReady(rankingVisible);
+  const SwapBanner = useLazyComponent(secondaryRuntimeReady && bannerViewport.ready, loadSwapBanner);
   const [riskByMint, setRiskByMint] = useState<Record<string, SolanaRiskComparison>>({});
   const [riskLoadingByMint, setRiskLoadingByMint] = useState<Record<string, boolean>>({});
   const SolanaTokenSelector = useLazyComponent(Boolean(selectorSide), loadSolanaTokenSelector);
@@ -352,7 +357,10 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const SolanaRiskDialog = useLazyComponent(Boolean(riskSide), loadSolanaRiskDialog);
   const SolanaSwapChartDialog = useLazyComponent(chartOpen, loadSolanaSwapChartDialog);
   const SolanaRouteDetailsDialog = useLazyComponent(routeDetailsOpen, loadSolanaRouteDetailsDialog);
-  const TokenRankingPanel = useLazyComponent(rankingVisible && secondaryRuntimeReady, loadTokenRankingPanel);
+  const TokenRankingPanel = useLazyComponent(
+    rankingVisible && secondaryRuntimeReady && rankingViewport.ready,
+    loadTokenRankingPanel,
+  );
   const quoteRequestRef = useRef<ActiveSolanaQuoteRequest>();
   const quoteRef = useRef<SolanaTrade>();
   const quoteKeyRef = useRef('');
@@ -401,7 +409,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   quoteRequestRef.current = activeQuoteRequest;
 
   useEffect(() => {
-    if (!secondaryRuntimeReady) return undefined;
+    if (!secondaryRuntimeReady || !bannerViewport.ready) return undefined;
     const controller = new AbortController();
     let active = true;
     let hasUsableBanner = false;
@@ -435,7 +443,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
       active = false;
       controller.abort();
     };
-  }, [bannerRetry, secondaryRuntimeReady]);
+  }, [bannerRetry, bannerViewport.ready, secondaryRuntimeReady]);
 
   const rankingTokenKey = useMemo(
     () => tokens.map((token) => token.mint).sort().join('|'),
@@ -443,7 +451,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   );
 
   useEffect(() => {
-    if (!rankingVisible || !secondaryRuntimeReady) {
+    if (!rankingVisible || !secondaryRuntimeReady || !rankingViewport.ready) {
       setRankingLoading(false);
       return;
     }
@@ -475,7 +483,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
       active = false;
       controller.abort();
     };
-  }, [rankingRetry, rankingTokenKey, rankingVisible, secondaryRuntimeReady]);
+  }, [rankingRetry, rankingTokenKey, rankingVisible, rankingViewport.ready, secondaryRuntimeReady]);
 
   useEffect(() => {
     if (!secondaryRuntimeReady && !selectorSide) return undefined;
@@ -908,7 +916,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
       class={`swap-layout${rankingVisible ? ' has-token-ranking' : ''}`}
       data-first-screen-state="swap-core-ready"
     >
-      <div class="swap-main-column">
+      <div ref={bannerViewport.targetRef} class="swap-main-column">
         {SwapBanner
           ? (
             <SwapBanner
@@ -1000,14 +1008,17 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           />
         </div>
       </div>
-      {rankingVisible && TokenRankingPanel ? (
+      {rankingVisible ? TokenRankingPanel ? (
         <TokenRankingPanel
+          viewportRef={rankingViewport.targetRef}
           items={rankingItems}
           loading={rankingLoading}
           error={rankingError}
           onRetry={() => setRankingRetry((current) => current + 1)}
           onBuy={buyRankingToken}
         />
+      ) : (
+        <section ref={rankingViewport.targetRef} class="token-ranking-panel token-ranking-lazy-placeholder" />
       ) : null}
       {SolanaTokenSelector ? (
         <SolanaTokenSelector

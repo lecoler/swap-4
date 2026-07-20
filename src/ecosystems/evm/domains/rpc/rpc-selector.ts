@@ -313,21 +313,26 @@ function logRpcSelection(chainId: number, results: RpcProbeResult[], selected: R
 
 function runRpcSelection(
   input: { chainId: number },
-  options: ProbeOptions,
+  options: ProbeOptions & { candidateLimit?: number },
 ): Promise<RuntimeRpcEndpoint[]> {
   const startedAt = now();
-  const candidates = orderRpcEndpoints(getConfiguredRpcEndpoints(input.chainId));
-  selectedEndpoints.set(input.chainId, candidates);
+  const allCandidates = orderRpcEndpoints(getConfiguredRpcEndpoints(input.chainId));
+  const candidates = options.candidateLimit === undefined
+    ? allCandidates
+    : allCandidates.slice(0, options.candidateLimit);
+  selectedEndpoints.set(input.chainId, allCandidates);
   const partialResults: RpcProbeResult[] = [];
   const tasks = candidates.map(async (endpoint) => {
     const result = await probeRpcEndpoint(endpoint, options);
     partialResults.push(result);
-    selectedEndpoints.set(input.chainId, syncHealth(input.chainId, partialResults));
+    syncHealth(input.chainId, partialResults);
+    selectedEndpoints.set(input.chainId, orderRpcEndpoints(allCandidates));
     return result;
   });
   const promise = Promise.all(tasks).then((results) => {
     const withHeadLag = applyHeadLag(input.chainId, results);
-    const selected = syncHealth(input.chainId, withHeadLag);
+    syncHealth(input.chainId, withHeadLag);
+    const selected = orderRpcEndpoints(allCandidates);
     selectedEndpoints.set(input.chainId, selected);
     logRpcSelection(input.chainId, withHeadLag, selected, now() - startedAt);
     return selected;
@@ -340,7 +345,12 @@ export function startQuickRpcSelection(input: { chainId: number }): Promise<Runt
   if (fullSelection) return fullSelection;
   const existing = quickSelectionPromises.get(input.chainId);
   if (existing) return existing;
-  const promise = runRpcSelection(input, { sampleCount: 1, intervalMs: 0, timeoutMs: 800 });
+  const promise = runRpcSelection(input, {
+    sampleCount: 1,
+    intervalMs: 0,
+    timeoutMs: 800,
+    candidateLimit: 2,
+  });
   quickSelectionPromises.set(input.chainId, promise);
   return promise;
 }

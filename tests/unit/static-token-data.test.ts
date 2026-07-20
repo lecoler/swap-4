@@ -96,8 +96,8 @@ describe('static token data', () => {
     });
   });
 
-  it('ships non-empty BSC and Solana test token lists referenced by the manifest', async () => {
-    const root = resolve(process.cwd(), 'public/testResources');
+  it('keeps non-empty BSC and Solana token-list fixtures referenced by the manifest', async () => {
+    const root = resolve(process.cwd(), 'tests/fixtures/static-data');
     const manifest = parseStaticDataManifest(JSON.parse(readFileSync(resolve(root, 'manifest.json'), 'utf8')));
     const bscEntry = manifest.resources.tokenLists['56'];
     const solanaEntry = manifest.resources.tokenLists['-1'];

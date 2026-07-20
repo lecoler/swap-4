@@ -71,6 +71,7 @@
 - 完成 RouteFi 交易详情稳定布局：输入有效金额后立即固定展示价格、滑点、税率、Exact Input/Output 对应限额与兑换路径，缺失数据在请求中原位 loading、请求结束不可用显示 `--`，已有展示值不被 loading 覆盖；删除已废弃的独立“DEX 类型”组件、渲染入口、样式、翻译与测试，协议继续由兑换路径箭头 badge 承载。
 - 修正 RouteFi 详情空态与备用节点结果消费：兑换路径 loading 统一右对齐，税率尚未返回时固定展示“买-/卖-/转-”并附加查询状态；GasCap 等异常切到备用节点后的当前金额 `quoteBest*` 成功结果不再只写 Route 缓存，而是直接更新 preview、executable snapshot 与被动侧金额。
 - 完成全站 Footer：统一提供 Telegram、X、CertiK 小尺寸外链，CertiK 复用原站 CK 图标；主体采用无背景、无分割线的 32px 紧凑布局，与上方内容保留 64px 间距，社区入口和节点状态按完整视口宽度分列左右两端。桌面端展示动态年份的 `© YYYY MuskSwap`，移动端隐藏版权文字；社区入口移除背景和位移动效。EVM 在圆点右侧直接显示同色延迟和短 ID；首次使用启动测速中位数，后续复用 RouteFi 非空 direct quote 响应的真实耗时，按 endpoint 仅在内存滚动保留最近 5 次成功样本并显示中位数，备用 endpoint 成功时 ID 与延迟原子切换，不持久化、不改变排名且不增加 RPC 探测。共享 Tooltip 支持参数化 `top-end` 定位与移动端点击开关，真实尺寸定位完成后才显示，不再通过 blur/focus 重开；节点详情只保留状态、延迟和节点，点击外部关闭。节点 ID 已同步收敛为 `h|s + chainId + marker` 短格式，有路径只暴露末段末 4 位，无路径使用域名前缀，碰撞时追加短序号。
+- 完成前端加载优化：移除公开 `testResources` 并把最小测试样本迁入 `tests/fixtures/static-data`，压缩 Footer、链、池、风险和代币自有图片，新增尺寸/字节构建门禁；榜单组件和样式独立异步加载，远程图使用固定币符占位、接近视口触发、异步解码与最多2并发。EVM UI 不再等待 RPC quick selection，quick 只验证健康顺序前2个节点且保留全节点 fallback，完整4样本测速延后到页面挂载3秒后的 idle；Solana Banner/榜单增加接近视口门禁。首屏测量脚本修复钱包场景存储并覆盖五类 profile，最终初始 CSS 降至9.77KB gzip，单元、E2E、生产构建和首屏边界门禁通过。
 
 ## 已废弃或被替代的方向
 

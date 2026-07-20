@@ -1,9 +1,7 @@
-import { useEffect, useState } from 'preact/hooks';
 import { t } from '../i18n';
 import { CopyIconButton } from '../components/CopyIconButton';
 import type { ActiveStaticTokenRankingItem } from '../static-data';
-
-const TOKEN_FALLBACK_SRC = '/assets/fallback/token.svg';
+import { DeferredTokenImage } from './DeferredTokenImage';
 
 function translateStatus(status: ActiveStaticTokenRankingItem['status']): string {
   if (status === 'pending_launch') return t('Pending launch');
@@ -26,8 +24,6 @@ interface TokenRankingCardProps {
 }
 
 export function TokenRankingCard(props: TokenRankingCardProps) {
-  const [logoSrc, setLogoSrc] = useState(props.item.logoUrl);
-  useEffect(() => setLogoSrc(props.item.logoUrl), [props.item.logoUrl]);
   const summary = buildSummary(props.item.description);
 
   return (
@@ -36,12 +32,7 @@ export function TokenRankingCard(props: TokenRankingCardProps) {
         <span class="token-ranking-internal-badge">{t('Internal listing')}</span>
       ) : null}
       <div class="token-ranking-card-head">
-        <img
-          class="token-ranking-logo"
-          src={logoSrc}
-          alt={props.item.symbol}
-          onError={() => setLogoSrc((current) => current === TOKEN_FALLBACK_SRC ? current : TOKEN_FALLBACK_SRC)}
-        />
+        <DeferredTokenImage src={props.item.logoUrl} symbol={props.item.symbol} />
         <div class="token-ranking-token-copy">
           <strong>{props.item.symbol}</strong>
           <span class="token-ranking-address" title={props.item.address}>

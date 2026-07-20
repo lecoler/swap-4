@@ -394,7 +394,7 @@ describe('AppShell network selection', () => {
     expect(startAppRpcSelection).not.toHaveBeenCalled();
   });
 
-  it('waits for quick rpc selection before rendering the EVM first screen', async () => {
+  it('renders the EVM first screen without waiting for quick rpc selection', async () => {
     const request = vi.fn(async ({ method }) => {
       if (method === 'eth_chainId') return '0x38';
       return null;
@@ -403,14 +403,15 @@ describe('AppShell network selection', () => {
       chainId: '0x38',
     });
 
+    vi.mocked(startAppRpcStartupSelection).mockImplementationOnce(() => new Promise(() => undefined));
     render(<AppShell />);
 
     expect(await screen.findByLabelText('swap-page')).toBeTruthy();
     expect(startAppRpcStartupSelection).toHaveBeenCalledWith({ chainId: 56 });
-    await waitFor(() => expect(startAppRpcSelection).toHaveBeenCalledWith({ chainId: 56 }));
+    expect(startAppRpcSelection).not.toHaveBeenCalled();
   });
 
-  it('keeps rpc selection immediate when restoring a stored wallet', async () => {
+  it('starts quick rpc selection while restoring a stored wallet', async () => {
     storeWalletId('metamask');
     const request = vi.fn(async ({ method }) => {
       if (method === 'eth_chainId') return '0x38';
@@ -423,7 +424,7 @@ describe('AppShell network selection', () => {
 
     render(<AppShell />);
 
-    await waitFor(() => expect(startAppRpcSelection).toHaveBeenCalledWith({ chainId: 56 }));
+    await waitFor(() => expect(startAppRpcStartupSelection).toHaveBeenCalledWith({ chainId: 56 }));
     await waitFor(() => expect(screen.getByRole('button', { name: '0x1111...1111' })).toBeTruthy());
   });
 });

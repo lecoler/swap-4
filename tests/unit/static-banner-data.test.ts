@@ -128,8 +128,8 @@ describe('static banner data', () => {
     await expect(offlineClient.getBanners()).resolves.toMatchObject({ source: 'stale', data: makeBanners() });
   });
 
-  it('ships a complete content-addressed test manifest and 43:12 banner image', async () => {
-    const root = resolve(process.cwd(), 'public/testResources');
+  it('keeps complete content-addressed static-data JSON fixtures', async () => {
+    const root = resolve(process.cwd(), 'tests/fixtures/static-data');
     const manifest = parseStaticDataManifest(JSON.parse(readFileSync(resolve(root, 'manifest.json'), 'utf8')) as unknown);
     const entries = [
       ...Object.values(manifest.resources.tokenLists),
@@ -146,10 +146,6 @@ describe('static banner data', () => {
       JSON.parse(readFileSync(resolve(root, bannerEntry.url.slice(1)), 'utf8')) as unknown,
       { entry: bannerEntry },
     );
-    const imagePath = resolve(root, banners.banners[0]!.imageUrl.slice(1));
-    const image = readFileSync(imagePath);
-    expect(await sha256Hex(image)).toBe(banners.banners[0]!.imageUrl.match(/[0-9a-f]{64}/)?.[0]);
-    expect(image.readUInt32BE(16)).toBe(1290);
-    expect(image.readUInt32BE(20)).toBe(360);
+    expect(banners.banners[0]!.imageUrl).toMatch(/^\/data\/banner-images\/[0-9a-f]{64}\.png$/u);
   });
 });

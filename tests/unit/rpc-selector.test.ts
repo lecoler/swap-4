@@ -62,6 +62,9 @@ describe('rpc selector', () => {
     expect(first).toBe(second);
     await first;
     const quickCallCount = fetchMock.mock.calls.length;
+    expect(quickCallCount).toBeGreaterThan(0);
+    expect(quickCallCount).toBeLessThanOrEqual(2);
+    expect(getSelectedRpcEndpoints(56).length).toBeGreaterThanOrEqual(quickCallCount);
 
     await startRpcSelection({ chainId: 56 });
     expect(fetchMock.mock.calls.length).toBeGreaterThan(quickCallCount);

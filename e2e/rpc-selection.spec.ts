@@ -3,7 +3,7 @@ import { getConfiguredRpcEndpoints } from '../src/ecosystems/evm/domains/rpc/rpc
 import { mockRouteFi } from './mocks/routefi';
 import { installMockWallet } from './mocks/wallet';
 
-test('runtime RPC selection sends one quick and four full eth_blockNumber probes per endpoint without eth_chainId', async ({ page }) => {
+test('runtime RPC selection limits quick probes and still runs four full samples without eth_chainId', async ({ page }) => {
   const methods: string[] = [];
   let batchPayloadCount = 0;
   await installMockWallet(page, { mockRpc: false });
@@ -15,7 +15,8 @@ test('runtime RPC selection sends one quick and four full eth_blockNumber probes
   });
 
   await page.goto('/');
-  const expectedProbeCount = getConfiguredRpcEndpoints(56).length * 5;
+  const endpointCount = getConfiguredRpcEndpoints(56).length;
+  const expectedProbeCount = Math.min(2, endpointCount) + (endpointCount * 4);
   await expect.poll(
     () => methods.filter((method) => method === 'eth_blockNumber').length,
     { timeout: 8_000 },

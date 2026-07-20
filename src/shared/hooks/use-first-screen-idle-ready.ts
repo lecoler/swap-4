@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../scheduler/idle-timing';
 
 const FIRST_SCREEN_IDLE_TIMEOUT_MS = 1_800;
@@ -48,4 +48,33 @@ export function useFirstScreenIdleReady(): boolean {
   useEffect(() => requestFirstScreenIdleReady(() => setReady(true)), []);
 
   return ready;
+}
+
+export function useNearViewportReady<T extends HTMLElement = HTMLElement>(
+  enabled: boolean,
+  rootMargin = '400px 0px',
+) {
+  const targetRef = useRef<T>(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    if (!enabled) {
+      setReady(false);
+      return undefined;
+    }
+    if (ready) return undefined;
+    if (typeof IntersectionObserver === 'undefined' || !targetRef.current) {
+      setReady(true);
+      return undefined;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      setReady(true);
+      observer.disconnect();
+    }, { rootMargin });
+    observer.observe(targetRef.current);
+    return () => observer.disconnect();
+  }, [enabled, ready, rootMargin]);
+
+  return { targetRef, ready };
 }

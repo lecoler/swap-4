@@ -34,6 +34,9 @@ function SwapBannerView({ loading, banner, error, onRetry }: SwapBannerProps) {
       alt={t('Promotion banner')}
       decoding="async"
       loading="lazy"
+      fetchPriority="low"
+      width="430"
+      height="120"
       onError={() => setImageFailed(true)}
     />
   );
