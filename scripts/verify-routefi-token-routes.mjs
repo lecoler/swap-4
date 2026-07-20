@@ -16,7 +16,7 @@ import { bsc } from 'viem/chains';
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
 // User-provided BSC deployment; checksum and runtime bytecode verified.
-const QUOTE_ENGINE = '0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0';
+const QUOTE_ENGINE = '0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95';
 const SLIPPAGE_BPS = 100;
 const BUY_AMOUNT_BNB = '0.001';
 const SELL_AMOUNT_TOKEN = '0.001';

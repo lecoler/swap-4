@@ -64,7 +64,7 @@ describe('handler prices', () => {
     expect(call.mock.calls[0][0].to).toBe('0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48');
     const decoded = decodeFunctionData({ abi: handlerPriceAbi, data: call.mock.calls[0][0].data });
     expect(decoded.args[0]).toEqual({
-      quoteEngine: '0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0',
+      quoteEngine: '0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95',
       swapExecutor: '0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6',
     });
     expect(decoded.args[1].map((request) => ({ ...request, token: request.token.toLowerCase() }))).toEqual([

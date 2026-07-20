@@ -73,7 +73,7 @@
 
 | 名称 | BSC 地址 / 数值 |
 | --- | --- |
-| QuoteEngine 调用参数 | `0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0`（当前 BSC 前端配置；不固化进 Handler runtime） |
+| QuoteEngine 调用参数 | `0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95`（当前 BSC 前端配置；不固化进 Handler runtime） |
 | SwapExecutor 调用参数 | `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6`（当前 BSC 前端配置；不固化进 Handler runtime） |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | BNB/USD Chainlink | `0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE` |

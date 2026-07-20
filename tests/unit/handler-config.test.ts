@@ -25,7 +25,7 @@ describe('handler config', () => {
     expect(getHandlerAddress(56)).toBe(BSC_HANDLER_ADDRESS);
     expect(getHandlerAddress(1)).toBeUndefined();
     expect(getHandlerRouteFiContracts(56)).toEqual({
-      quoteEngine: '0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0',
+      quoteEngine: '0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95',
       swapExecutor: '0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6',
     });
     expect(getHandlerRouteFiContracts(1)).toBeUndefined();

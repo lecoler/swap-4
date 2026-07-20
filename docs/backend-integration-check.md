@@ -33,7 +33,7 @@
 
 | 合约 | BSC 地址 | 前端用途 |
 | --- | --- | --- |
-| `QuoteEngine` | `0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0` | 询价，只能用 static call；checksum、非空 runtime、Handler 价格/测税回归和真实三跳页面询价已通过 |
+| `QuoteEngine` | `0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95` | 询价，只能用 static call；checksum、非空 runtime已验证 |
 | `SwapExecutor / ApprovalSpender` | `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6` | 用户钱包提交 swap/授权 spender；checksum 与非空 runtime 已验证，本轮未广播真实兑换交易 |
 | `Handler` | `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` | 当前 BSC 参数化 Handler；runtime/owner/余额、RouteFi 与三个内盘价格、internal/routed 测税均已只读验收 |
 
