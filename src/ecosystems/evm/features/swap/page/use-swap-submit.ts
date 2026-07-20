@@ -27,8 +27,8 @@ export function useSwapSubmit(input: UseSwapSubmitInput) {
     if (routeFiSubmit && routeFiSubmitInFlightRef.current) return;
     if (routeFiSubmit) routeFiSubmitInFlightRef.current = true;
     try {
-      const runtime = await loadSwapSubmitRuntime();
-      await runtime.runSwapSubmit(inputRef.current);
+      const controller = await import('./swap-submit-controller');
+      await controller.runSwapSubmitController(() => inputRef.current);
     } catch {
       inputRef.current.setError(t('Transaction module failed to load. Please retry.'));
     } finally {

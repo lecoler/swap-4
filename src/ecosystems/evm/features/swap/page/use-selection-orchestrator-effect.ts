@@ -104,6 +104,5 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     input.selectionTaxRoutesKey,
     input.selectionTaxReverseRouteCacheRef,
     input.balanceDirtyKey,
-    input.slippageBps,
   ]);
 }

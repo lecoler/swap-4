@@ -38,7 +38,7 @@ describe('Handler tax result cache', () => {
   beforeEach(() => clearHandlerTaxResultCache());
 
   it('uses the parameterized Handler cache schema', () => {
-    expect(HANDLER_TAX_CACHE_SCHEMA_VERSION).toBe(2);
+    expect(HANDLER_TAX_CACHE_SCHEMA_VERSION).toBe(3);
   });
 
   it('isolates routes and effective accounts in the cache key', () => {
@@ -50,27 +50,33 @@ describe('Handler tax result cache', () => {
     })).not.toBe(key);
   });
 
-  it('applies paired fresh, stale and hard-expiry windows', () => {
+  it('classifies trusted, bootstrap, display-only and expiry windows', () => {
     const key = buildHandlerTaxResultCacheKey(baseKey);
-    writeHandlerTaxResultCache({ chainId: 56, key, mode: 'paired-route', result, currentTime: 1_000 });
-    expect(readHandlerTaxResultCache(56, key, 60_999)?.freshness).toBe('fresh');
-    expect(readHandlerTaxResultCache(56, key, 61_000)?.freshness).toBe('stale');
-    expect(readHandlerTaxResultCache(56, key, 301_000)).toBeUndefined();
+    writeHandlerTaxResultCache({ keyInput: baseKey, key, result, currentTime: 1_000 });
+    expect(readHandlerTaxResultCache(56, key, 3_600_999)?.readiness).toBe('trusted-exact');
+    expect(readHandlerTaxResultCache(56, key, 3_601_000)?.readiness).toBe('bootstrap');
+    expect(readHandlerTaxResultCache(56, key, 6 * 60 * 60_000 + 1_000)?.readiness).toBe('display-only');
+    expect(readHandlerTaxResultCache(56, key, 30 * 24 * 60 * 60_000 + 1_000)).toBeUndefined();
   });
 
-  it('uses shorter independent-route and negative-cache windows', () => {
-    const independentKey = buildHandlerTaxResultCacheKey({
+  it('requests background refresh only after the 30-second cooldown', () => {
+    const key = buildHandlerTaxResultCacheKey(baseKey);
+    writeHandlerTaxResultCache({ keyInput: baseKey, key, result, currentTime: 1_000 });
+    expect(readHandlerTaxResultCache(56, key, 30_999)?.shouldRefresh).toBe(false);
+    expect(readHandlerTaxResultCache(56, key, 31_000)?.shouldRefresh).toBe(true);
+  });
+
+  it('keeps failures in the short negative-cache window', () => {
+    const independentInput = {
       ...baseKey,
-      simulationMode: 'independent-route',
+      simulationMode: 'independent-route' as const,
       buyRouteHash: undefined,
       sellRouteHash: undefined,
-    });
-    writeHandlerTaxResultCache({ chainId: 56, key: independentKey, mode: 'independent-route', result, currentTime: 0 });
-    expect(readHandlerTaxResultCache(56, independentKey, 30_000)?.freshness).toBe('stale');
-    expect(readHandlerTaxResultCache(56, independentKey, 120_000)).toBeUndefined();
+    };
+    const independentKey = buildHandlerTaxResultCacheKey(independentInput);
 
     const failed = { ...result, status: 'failed' as const };
-    writeHandlerTaxResultCache({ chainId: 56, key: independentKey, mode: 'independent-route', result: failed, currentTime: 0 });
+    writeHandlerTaxResultCache({ keyInput: independentInput, key: independentKey, result: failed, currentTime: 0 });
     expect(readHandlerTaxResultCache(56, independentKey, 14_999)?.freshness).toBe('fresh');
     expect(readHandlerTaxResultCache(56, independentKey, 15_000)).toBeUndefined();
   });
@@ -78,7 +84,7 @@ describe('Handler tax result cache', () => {
   it('keeps at most 64 least-recently-used entries per chain', () => {
     const keys = Array.from({ length: HANDLER_TAX_RESULT_CACHE_MAX_ENTRIES_PER_CHAIN + 1 }, (_, index) => {
       const key = buildHandlerTaxResultCacheKey({ ...baseKey, routeContextHash: `route-${index}` });
-      writeHandlerTaxResultCache({ chainId: 56, key, mode: 'paired-route', result, currentTime: 0 });
+      writeHandlerTaxResultCache({ keyInput: { ...baseKey, routeContextHash: `route-${index}` }, key, result, currentTime: 0 });
       return key;
     });
     expect(readHandlerTaxResultCache(56, keys[0], 1)).toBeUndefined();

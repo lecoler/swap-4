@@ -626,10 +626,10 @@ export function SwapPage(props: SwapPageProps) {
             selectionTaxTokens.map((token) => token.address.toLowerCase()).sort().join(','),
             wallet?.account?.toLowerCase() ?? '',
             getChain(chainId).feeConfigVersion,
-            effectiveSlippageBps,
+            selectionIntentRevision,
           ].join(':')
         : '',
-    [chainId, effectiveSlippageBps, selectionTaxTokens, wallet?.account],
+    [chainId, selectionIntentRevision, selectionTaxTokens, wallet?.account],
   );
   const pricePoolKindsReady = isPricePoolKindsReadyForSwap({
     selectionPoolTypeKey,
@@ -1094,6 +1094,9 @@ export function SwapPage(props: SwapPageProps) {
     receiveAmount,
     selectedGasSpeed: gasSettings.selectedGasSpeed,
     slippageBps: effectiveSlippageBps,
+    taxKey: autoSlippageEnabled && selectionTaxTokens.length
+      ? selectionTaxRoutesKey
+      : undefined,
     status,
     tokenIn,
     tokenOut,

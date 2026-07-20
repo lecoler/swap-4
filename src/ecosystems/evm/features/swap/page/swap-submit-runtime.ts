@@ -86,6 +86,7 @@ export interface UseSwapSubmitInput {
   receiveAmount: string;
   selectedGasSpeed: Parameters<typeof resolveGasSpeedOverrides>[0]['selectedGasSpeed'];
   slippageBps: number;
+  taxKey?: string;
   status: SwapStatus;
   tokenIn?: Token;
   tokenOut?: Token;
@@ -93,6 +94,7 @@ export interface UseSwapSubmitInput {
   wallet?: WalletState;
   latestSwapAsyncContextRef: { current: SwapAsyncContext };
   clearQuoteBlockingMessage: () => void;
+  recoverHandlerTaxAfterGasFailure?: () => Promise<boolean>;
   requestExecutableQuoteRefresh: () => void;
   triggerBalanceRefresh: () => void;
   connectWallet: () => Promise<WalletState>;
@@ -185,7 +187,7 @@ export async function preloadSwapSubmitDependencies(): Promise<void> {
   ]);
 }
 
-export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
+export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | 'tax-retry'> {
   const currentGasOverrides = (): GasSpeedOverrides =>
     resolveGasSpeedOverrides({
       chainId: input.chainId,
@@ -859,6 +861,13 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
       return;
     }
     const routeFiCode = getRouteFiOnchainErrorCode(submitError);
+    if (
+      input.recoverHandlerTaxAfterGasFailure &&
+      (routeFiCode === 'INSUFFICIENT_OUTPUT' || routeFiCode === 'ROUTEFI_ESTIMATE_GAS_FAILED') &&
+      await input.recoverHandlerTaxAfterGasFailure()
+    ) {
+      return 'tax-retry';
+    }
     const nativeAllowanceMismatch = input.tokenIn?.address.toLowerCase() === ZERO_ADDRESS
       && (routeFiCode === 'ROUTEFI_ALLOWANCE_CHANGED' || routeFiCode === 'ROUTEFI_ALLOWANCE_NOT_READY');
     const effectiveSubmitError = nativeAllowanceMismatch

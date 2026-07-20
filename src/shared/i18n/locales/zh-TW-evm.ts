@@ -155,6 +155,8 @@ export const zhTWEvm: LocaleMessages = {
   "Calculated by simulated trades": "由模擬交易計算獲得",
   "For reference only": "僅作參考",
   "Checking tax": "測稅中",
+  "Tax result is not ready. Please retry.": "稅率尚未確認，請重試。",
+  "Tax check timed out. Please retry.": "稅率確認逾時，請重試。",
   "Buy": "買",
   "Sell": "賣",
   "Transfer": "轉",

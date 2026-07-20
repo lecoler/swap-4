@@ -252,6 +252,31 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
   });
 
+  it('returns a single tax retry signal when an in-flight tax refresh changes execution readiness', async () => {
+    const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
+    const quote = routeFiQuote('quote-key', preview);
+    const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
+    const recoverHandlerTaxAfterGasFailure = vi.fn(async () => true);
+    const setError = vi.fn();
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
+    prepareRouteFiTransactionMock.mockRejectedValueOnce({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: { details: 'execution reverted: INSUFFICIENT_OUTPUT' },
+    });
+
+    const outcome = await runSwapSubmit(buildInput({
+      quoteResult: quote,
+      preview,
+      recoverHandlerTaxAfterGasFailure,
+      setError,
+    }));
+
+    expect(outcome).toBe('tax-retry');
+    expect(recoverHandlerTaxAfterGasFailure).toHaveBeenCalledOnce();
+    expect(setError).not.toHaveBeenCalledWith('Gas 预估失败，请重试。');
+    expect(submitSwapTxMock).not.toHaveBeenCalled();
+  });
+
   it('never marks native BNB allowance stale when estimation reports an allowance-like revert', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
     const quote = routeFiQuote('quote-key', preview);

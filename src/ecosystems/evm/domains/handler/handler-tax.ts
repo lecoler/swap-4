@@ -20,8 +20,10 @@ import { classifyHandlerTaxBuyRoute } from './handler-tax-route-pair';
 import {
   buildHandlerTaxResultCacheKey,
   clearHandlerTaxResultCache,
+  hydrateHandlerTaxResultCache,
   readHandlerTaxResultCache,
   writeHandlerTaxResultCache,
+  type HandlerTaxResultCacheKeyInput,
   type HandlerTaxSimulationMode,
 } from './handler-tax-result-cache';
 import {
@@ -51,8 +53,8 @@ interface HandlerTaxClient {
 }
 
 type HandlerTaxBatchRequest =
-  | { targetToken: Token; simulationMode: 'paired-route'; request: HandlerRoutedTaxSimulationRequest; cacheKey: string }
-  | { targetToken: Token; simulationMode: 'independent-route'; request: HandlerTaxSimulationRequest; cacheKey: string };
+  | { targetToken: Token; simulationMode: 'paired-route'; request: HandlerRoutedTaxSimulationRequest; cacheKey: string; cacheKeyInput: HandlerTaxResultCacheKeyInput }
+  | { targetToken: Token; simulationMode: 'independent-route'; request: HandlerTaxSimulationRequest; cacheKey: string; cacheKeyInput: HandlerTaxResultCacheKeyInput };
 
 const TAX_TRANSFER_BPS = 1000n;
 const TAX_BUY = 1;
@@ -118,7 +120,7 @@ export async function simulateHandlerTokenTax(input: {
   const handlerAddress = getHandlerAddress(input.chainId);
   const routeFi = getHandlerRouteFiContracts(input.chainId);
   if (!handlerAddress || !routeFi) return unavailableHandlerTaxResult();
-  const cacheKey = buildTaxCacheKey({
+  const cacheKeyInput = buildTaxCacheKeyInput({
     chainId: input.chainId,
     targetToken,
     account: input.account,
@@ -126,6 +128,8 @@ export async function simulateHandlerTokenTax(input: {
     simulationMode: 'independent-route',
     routeContextHash: 'handler-internal-unscoped',
   });
+  const cacheKey = buildHandlerTaxResultCacheKey(cacheKeyInput);
+  await hydrateHandlerTaxResultCache(cacheKeyInput);
   const cached = readHandlerTaxResultCache(input.chainId, cacheKey);
   if (cached?.freshness === 'fresh') return withTaxEvidence(cached.result, 'independent-route', 'fresh');
   const existing = inFlightTaxes.get(cacheKey);
@@ -134,9 +138,8 @@ export async function simulateHandlerTokenTax(input: {
   const request = loadHandlerTokenTax({ ...input, targetToken, routeFi }).then((result) => {
     const evidence = withTaxEvidence(result, 'independent-route', 'fresh');
     writeHandlerTaxResultCache({
-      chainId: input.chainId,
+      keyInput: cacheKeyInput,
       key: cacheKey,
-      mode: 'independent-route',
       result: evidence,
     });
     return evidence;
@@ -158,6 +161,7 @@ export async function simulateHandlerTokenTaxes(input: {
   client?: HandlerTaxClient;
   preparedRoutesByToken?: Record<string, HandlerPreparedTaxRoutes>;
   onRefresh?: (results: Record<string, HandlerTaxResult>) => void;
+  onRefreshPromise?: (promise: Promise<Record<string, HandlerTaxResult>>) => void;
 }): Promise<Record<string, HandlerTaxResult>> {
   const handlerAddress = getHandlerAddress(input.chainId);
   const routeFi = getHandlerRouteFiContracts(input.chainId);
@@ -196,20 +200,22 @@ export async function simulateHandlerTokenTaxes(input: {
         sellRoute: prepared.sellQuote.route,
         buyExpectedOut: prepared.buyQuote.amountOut,
       };
+      const cacheKeyInput = buildTaxCacheKeyInput({
+        chainId: input.chainId,
+        targetToken,
+        account: input.account,
+        handlerAddress,
+        simulationMode: 'paired-route',
+        routeContextHash: prepared.buyQuote.route.routeHash,
+        buyRouteHash: prepared.buyQuote.route.routeHash,
+        sellRouteHash: prepared.sellQuote.route.routeHash,
+      });
       requests.push({
         targetToken,
         simulationMode: 'paired-route',
         request,
-        cacheKey: buildTaxCacheKey({
-          chainId: input.chainId,
-          targetToken,
-          account: input.account,
-          handlerAddress,
-          simulationMode: 'paired-route',
-          routeContextHash: prepared.buyQuote.route.routeHash,
-          buyRouteHash: prepared.buyQuote.route.routeHash,
-          sellRouteHash: prepared.sellQuote.route.routeHash,
-        }),
+        cacheKey: buildHandlerTaxResultCacheKey(cacheKeyInput),
+        cacheKeyInput,
       });
       continue;
     }
@@ -218,18 +224,20 @@ export async function simulateHandlerTokenTaxes(input: {
       : 'unsupported';
     if (prepared && routeFamily === 'v4-family') {
       fallbackReasonCounts['v4-family-internal'] = (fallbackReasonCounts['v4-family-internal'] ?? 0) + 1;
+      const cacheKeyInput = buildTaxCacheKeyInput({
+        chainId: input.chainId,
+        targetToken,
+        account: input.account,
+        handlerAddress,
+        simulationMode: 'independent-route',
+        routeContextHash: prepared.buyQuote.route.routeHash,
+      });
       requests.push({
         targetToken,
         simulationMode: 'independent-route',
         request: base,
-        cacheKey: buildTaxCacheKey({
-          chainId: input.chainId,
-          targetToken,
-          account: input.account,
-          handlerAddress,
-          simulationMode: 'independent-route',
-          routeContextHash: prepared.buyQuote.route.routeHash,
-        }),
+        cacheKey: buildHandlerTaxResultCacheKey(cacheKeyInput),
+        cacheKeyInput,
       });
       continue;
     }
@@ -239,18 +247,20 @@ export async function simulateHandlerTokenTaxes(input: {
       unavailable[address] = unavailableHandlerTaxResult();
       continue;
     }
+    const cacheKeyInput = buildTaxCacheKeyInput({
+      chainId: input.chainId,
+      targetToken,
+      account: input.account,
+      handlerAddress,
+      simulationMode: 'independent-route',
+      routeContextHash: 'handler-internal-unscoped',
+    });
     requests.push({
       targetToken,
       simulationMode: 'independent-route',
       request: base,
-      cacheKey: buildTaxCacheKey({
-        chainId: input.chainId,
-        targetToken,
-        account: input.account,
-        handlerAddress,
-        simulationMode: 'independent-route',
-        routeContextHash: 'handler-internal-unscoped',
-      }),
+      cacheKey: buildHandlerTaxResultCacheKey(cacheKeyInput),
+      cacheKeyInput,
     });
   }
   const output: Record<string, HandlerTaxResult> = { ...unavailable };
@@ -258,25 +268,29 @@ export async function simulateHandlerTokenTaxes(input: {
   const awaited: Array<Promise<void>> = [];
   const staleRefreshes: Array<Promise<void>> = [];
 
+  await Promise.all(requests.map((request) => hydrateHandlerTaxResultCache(request.cacheKeyInput)));
+
   for (const request of requests) {
     const address = request.targetToken.address.toLowerCase();
     const cached = readHandlerTaxResultCache(input.chainId, request.cacheKey);
     if (cached) {
-      output[address] = withTaxEvidence(cached.result, request.simulationMode, cached.freshness);
+      output[address] = withTaxEvidence(cached.result, request.simulationMode, cached.freshness, cached.readiness);
       if (__DEV_EVENT_LOG__) {
         logDevEvent('handler-tax', 'cache:hit', () => ({
           chainId: input.chainId,
           targetToken: address,
           simulationMode: request.simulationMode,
           freshness: cached.freshness,
+          readiness: cached.readiness,
+          refreshRequired: cached.shouldRefresh,
         }));
       }
-      if (cached.freshness === 'fresh') continue;
+      if (!cached.shouldRefresh) continue;
     }
 
     const existing = inFlightTaxes.get(request.cacheKey);
     if (!existing) requestsToStart.push(request);
-    if (cached?.freshness === 'stale') {
+    if (cached) {
       if (existing) {
         staleRefreshes.push(existing.then((result) => {
           input.onRefresh?.({ ...output, [address]: result });
@@ -326,7 +340,23 @@ export async function simulateHandlerTokenTaxes(input: {
   }
 
   await Promise.all(awaited);
-  void Promise.allSettled(staleRefreshes);
+  if (staleRefreshes.length) {
+    const refreshPromise = Promise.all(staleRefreshes).then(() => {
+      const refreshed: Record<string, HandlerTaxResult> = { ...output };
+      for (const request of requests) {
+        const result = readHandlerTaxResultCache(input.chainId, request.cacheKey)?.result;
+        if (result) refreshed[request.targetToken.address.toLowerCase()] = withTaxEvidence(
+          result,
+          request.simulationMode,
+          'fresh',
+          'trusted-exact',
+        );
+      }
+      return refreshed;
+    });
+    input.onRefreshPromise?.(refreshPromise);
+    void refreshPromise.catch(() => undefined);
+  }
   return output;
 }
 
@@ -334,11 +364,17 @@ function withTaxEvidence(
   result: HandlerTaxResult,
   simulationMode: HandlerTaxSimulationMode,
   freshness: 'fresh' | 'stale',
+  readiness: HandlerTaxResult['readiness'] = freshness === 'fresh' ? 'trusted-exact' : 'bootstrap',
 ): HandlerTaxResult {
-  return { ...result, simulationMode, freshness };
+  return {
+    ...result,
+    simulationMode,
+    freshness,
+    readiness: result.status === 'success' ? readiness : undefined,
+  };
 }
 
-function buildTaxCacheKey(input: {
+function buildTaxCacheKeyInput(input: {
   chainId: number;
   targetToken: Token;
   account?: Address;
@@ -347,7 +383,7 @@ function buildTaxCacheKey(input: {
   routeContextHash: string;
   buyRouteHash?: string;
   sellRouteHash?: string;
-}): string {
+}): HandlerTaxResultCacheKeyInput {
   const config = getRouteFiOnchainConfig(input.chainId);
   const configVersion = config.enabled
     ? [
@@ -357,7 +393,7 @@ function buildTaxCacheKey(input: {
         config.defaultSlippageBps,
       ].join(':')
     : 'disabled';
-  return buildHandlerTaxResultCacheKey({
+  return {
     ...input,
     targetToken: normalizeAddress(input.targetToken.address),
     effectiveAccount: normalizeAddress(input.account ?? ZERO_ADDRESS),
@@ -366,7 +402,7 @@ function buildTaxCacheKey(input: {
     transferBps: TAX_TRANSFER_BPS,
     transferProbe: HANDLER_TAX_TRANSFER_PROBE_ADDRESS,
     flags: TAX_FLAGS,
-  });
+  };
 }
 
 async function executeHandlerTaxBatch(input: {
@@ -424,9 +460,8 @@ async function executeHandlerTaxBatch(input: {
     const address = request.targetToken.address.toLowerCase();
     output[address] = result;
     writeHandlerTaxResultCache({
-      chainId: input.chainId,
+      keyInput: request.cacheKeyInput,
       key: request.cacheKey,
-      mode: request.simulationMode,
       result,
     });
   });

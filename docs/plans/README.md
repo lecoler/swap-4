@@ -6,7 +6,7 @@
 
 ## 当前计划
 
-- [`2026-07-20-handler-tax-persistent-cache-submit-coordination.md`](./2026-07-20-handler-tax-persistent-cache-submit-coordination.md)：Handler 测税持久化缓存、选币后台单飞刷新与快速提交等待协调。
+暂无进行中的已确认执行计划。
 
 ## 使用规则
 

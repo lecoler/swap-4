@@ -12,6 +12,7 @@ export interface HandlerTaxResult {
   statusBits: number;
   simulationMode?: 'paired-route' | 'independent-route';
   freshness?: 'fresh' | 'stale';
+  readiness?: 'trusted-exact' | 'bootstrap' | 'display-only';
 }
 
 export interface HandlerPairTaxInput {
@@ -62,6 +63,15 @@ export function combinePairTax(input: HandlerPairTaxInput): HandlerTaxResult {
         ? 'unavailable'
         : 'success';
 
+  const readinessValues = [input.tokenInTax.readiness, input.tokenOutTax.readiness].filter(Boolean);
+  const readiness = readinessValues.includes('display-only')
+    ? 'display-only'
+    : readinessValues.includes('bootstrap')
+      ? 'bootstrap'
+      : readinessValues.includes('trusted-exact')
+        ? 'trusted-exact'
+        : undefined;
+
   return {
     status,
     buyTaxBps: addTaxBps(input.tokenInTax.sellTaxBps, input.tokenOutTax.buyTaxBps),
@@ -70,6 +80,7 @@ export function combinePairTax(input: HandlerPairTaxInput): HandlerTaxResult {
     failedStage,
     statusBits: input.tokenInTax.statusBits | input.tokenOutTax.statusBits,
     freshness: input.tokenInTax.freshness === 'stale' || input.tokenOutTax.freshness === 'stale' ? 'stale' : 'fresh',
+    readiness,
     simulationMode: input.tokenInTax.simulationMode ?? input.tokenOutTax.simulationMode,
   };
 }

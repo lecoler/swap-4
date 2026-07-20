@@ -54,6 +54,35 @@ export interface RouteFiPairHandlerTaxInput {
   onRefresh?: (result: HandlerTaxResult) => void;
 }
 
+interface PairTaxRequestState {
+  promise: Promise<HandlerTaxResult>;
+  pending: boolean;
+}
+
+const pairTaxRequests = new Map<string, PairTaxRequestState>();
+
+function registerPairTaxRequest(key: string, promise: Promise<HandlerTaxResult>): void {
+  const state: PairTaxRequestState = { promise, pending: true };
+  pairTaxRequests.set(key, state);
+  void promise.then(
+    () => {
+      if (pairTaxRequests.get(key) === state) state.pending = false;
+    },
+    () => {
+      if (pairTaxRequests.get(key) === state) state.pending = false;
+    },
+  );
+}
+
+export function waitForRouteFiPairHandlerTax(requestKey: string): Promise<HandlerTaxResult> | undefined {
+  return pairTaxRequests.get(requestKey)?.promise;
+}
+
+export function waitForPendingRouteFiPairHandlerTax(requestKey: string): Promise<HandlerTaxResult> | undefined {
+  const state = pairTaxRequests.get(requestKey);
+  return state?.pending ? state.promise : undefined;
+}
+
 async function combineRouteFiPairTax(
   tokenIn: Token,
   tokenOut: Token,
@@ -68,10 +97,20 @@ async function combineRouteFiPairTax(
 }
 
 export async function loadRouteFiPairHandlerTax(input: RouteFiPairHandlerTaxInput): Promise<HandlerTaxResult | undefined> {
+  const requestKey = input.selectionTaxRoutesKey
+    ? [
+        input.chainId,
+        input.account?.toLowerCase() ?? '',
+        input.tokenIn.address.toLowerCase(),
+        input.tokenOut.address.toLowerCase(),
+        `routefi-init:${input.selectionTaxRoutesKey}`,
+      ].join(':')
+    : '';
   const targetTokens = uniqueRouteFiHandlerTaxTokens([input.tokenIn, input.tokenOut]);
   const taxRoutesReady = input.selectionTaxRoutesReadyKey === input.selectionTaxRoutesKey;
   if (targetTokens.length && !taxRoutesReady) return undefined;
 
+  let refreshPairPromise: Promise<HandlerTaxResult> | undefined;
   const batchTaxPromise = targetTokens.length
     ? simulateHandlerTokenTaxes({
         chainId: input.chainId,
@@ -85,9 +124,24 @@ export async function loadRouteFiPairHandlerTax(input: RouteFiPairHandlerTaxInpu
               void combineRouteFiPairTax(input.tokenIn, input.tokenOut, results).then(input.onRefresh);
             }
           : undefined,
+        onRefreshPromise: (refreshPromise) => {
+          refreshPairPromise = refreshPromise.then((results) => combineRouteFiPairTax(
+            input.tokenIn,
+            input.tokenOut,
+            results,
+          ));
+          if (requestKey) registerPairTaxRequest(requestKey, refreshPairPromise);
+        },
       })
     : Promise.resolve<Record<string, HandlerTaxResult>>({});
 
-  const results = await batchTaxPromise;
-  return combineRouteFiPairTax(input.tokenIn, input.tokenOut, results);
+  const currentPairPromise = batchTaxPromise.then((results) => combineRouteFiPairTax(input.tokenIn, input.tokenOut, results));
+  if (requestKey) registerPairTaxRequest(requestKey, currentPairPromise);
+  const result = await currentPairPromise;
+  input.onRefresh?.(result);
+  if (refreshPairPromise) {
+    if (requestKey) registerPairTaxRequest(requestKey, refreshPairPromise);
+    return refreshPairPromise;
+  }
+  return result;
 }

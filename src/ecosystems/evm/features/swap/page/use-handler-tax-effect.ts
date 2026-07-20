@@ -69,7 +69,7 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
     if (!input.selectionTaxRoutesKey) return undefined;
     if (!taxRoutesReady) {
       input.handlerTaxRunKeyRef.current = '';
-      input.setHandlerTaxLoading(false);
+      input.setHandlerTaxLoading(true);
       return undefined;
     }
 
