@@ -50,7 +50,7 @@
 | 网站 Footer | `SiteFooter.tsx`、`site-footer.css` | EVM/Solana 壳层动态加载同一 Footer；动态版权年份与社区入口只维护在 shared，节点状态由 EVM runtime 传入展示模型，并在圆点右侧直接展示同色延迟和短 ID。节点详情继续复用支持 `placement` 与 touch toggle 的 `Tooltip`，移动端点击外部关闭，不建立第二套 tooltip |
 | 钱包与交易 view | `WalletDialogView.tsx`、`WalletDetailsDialogView.tsx`、`TxToastView.tsx`、`TradeHistoryDialogView.tsx` | 只接收链无关 txId/explorerUrl/chainIcon view model |
 | Swap 展示 | `src/shared/components/swap/**` | EVM 与 Solana 都复用 `SwapPanelView`、金额框、选币、设置、风险、交易详情、K 线和 Banner view；生态层只负责 view model adapter |
-| 代币榜单 | `src/shared/token-ranking/**` | EVM/Solana 共用同一榜单；组件与 `token-ranking.css` 保持异步边界，远程图由 `DeferredTokenImage` 在接近视口时赋值、固定尺寸并最多并发 2 张；移动端整卡详情层不得覆盖购买和复制按钮 |
+| 代币榜单 | `src/shared/token-ranking/**` | EVM/Solana 共用同一榜单；组件、基础样式与全部响应式覆盖共同保存在异步 `token-ranking.css`，移动端规则必须排列在基础规则之后，不能拆回更早加载的全局 CSS；远程图由 `DeferredTokenImage` 在接近视口时赋值、固定尺寸并最多并发 2 张；移动端整卡详情层不得覆盖购买和复制按钮 |
 | 交易记录 | `src/shared/pages/TransactionRecordsPage.tsx`、`src/shared/transaction-records/**` | Shell 只传 chainId、address 和连接回调；请求、分页、分组、格式化不在生态层复制 |
 
 ## 样式与响应式约束
@@ -60,7 +60,7 @@
 - Header 使用 `/logo.png` + 文本 wordmark；桌面不设固定最大宽度，PC/移动端均保持 sticky。
 - 根横向裁切使用 `overflow-x: clip`，避免产生会破坏 sticky/fixed 的滚动容器。
 - 移动端底部导航主体高度固定为 49px，并额外叠加 `safe-area-inset-bottom`；导航项保留 44px 触控高度，选中态只改变文字和图标颜色，不显示背景或边框；页面内容 padding 必须计入导航和安全区，所有底部 sheet 和 modal 位于导航之上。
-- 榜单 PC/移动端均为三列；移动端隐藏摘要和详情文案，由整卡透明语义按钮打开详情。购买按钮使用 panel/白色背景、主色文字和描边。
+- 榜单 PC/移动端均为三列；移动端隐藏摘要和详情文案，由整卡透明语义按钮打开详情。购买按钮使用 panel/白色背景、主色文字和描边。调整榜单 CSS 异步边界时必须同时迁移对应 media query，并用 CSS 顺序回归测试保护移动端覆盖优先级。
 - 交易记录的长金额只允许单元格内部横向滚动，不产生页面级横向溢出；浅色主题正文对比度保持至少 4.5:1。
 
 ## 全局基础设施

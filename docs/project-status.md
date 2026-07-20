@@ -42,7 +42,7 @@
 | 风险/K 线 | EVM 使用 GoPlus + Honeypot，Solana 使用 RugCheck/GoPlus/JupShield；K 线按需通过 GeckoTerminal 加载 |
 | 静态数据 | Manifest、全局 Banner、多链 token list、分链榜单、SHA-256 与 last-known-good 缓存已接入；缓存 key 不含来源 URL，Banner 全局一条、token list/榜单每链每功能一条；Manifest 在同一 client 内进行 in-flight 合并并复用 60 秒已校验内存快照，Manifest/内容请求各有独立 8 秒预算；页面先显示缓存并后台刷新，失败按 1/3/10 秒限次重试，冷缓存失败以 `unavailable` 区分于合法空内容；HTTP 局域网无 SubtleCrypto 时使用等价 hash fallback |
 | Solana 代币图片 | 默认 SOL/USDT 首屏图片合计由 20.3KB 降至 9.4KB；四张常用代币图合计由 182.5KB 降至 23.0KB，并受 24KB 构建门禁保护 |
-| 代币榜单 | EVM/Solana 共用三列紧凑榜单和详情弹层；组件与样式保持独立异步 chunk，图片先显示固定尺寸的币符占位，接近真实视口后才赋值 `src`，异步解码且全局最多并发2张。移动端整卡打开详情，购买/复制保持独立；购买按钮为主色文字的朴素样式；入口图标以中性色/主色区分收起与展开状态 |
+| 代币榜单 | EVM/Solana 共用三列紧凑榜单和详情弹层；组件、基础样式和响应式覆盖保持在同一独立异步 chunk，避免异步基础规则覆盖移动端规则；图片先显示固定尺寸的币符占位，接近真实视口后才赋值 `src`，异步解码且全局最多并发2张。移动端整卡打开详情，购买/复制保持独立；购买按钮为主色文字的朴素样式；入口图标以中性色/主色区分收起与展开状态 |
 
 ### Solana、流动性与交易记录
 
@@ -60,9 +60,9 @@
 - App、EVM、Solana 和 shared runtime 已按生态拆分；无钱包首屏不静态加载 EVM/Solana 业务 runtime。进入 EVM 后由 `EvmShell` 立即预取当前 Swap 路由；Solana 首先渲染无 SDK Swap core，Connection、余额和提交 runtime 按钱包/交互路径加载；EVM/Solana 的 Swap 主面板共用 `SwapPanelView`。
 - EVM 列表余额预取保持独立动态 runtime，不进入 `SwapPage` 静态 viem/Multicall 依赖图；选择器通过内存快照订阅渐进展示余额。Solana 继续复用既有页面级列表余额预取、请求去重和交易后强制刷新实现。
 - 全局 CSS 按 tokens/base/primitives/components/utilities 分层，榜单、弹层扩展样式和交易记录路由样式异步加载；初始 CSS 受 11.5KB gzip 门禁保护。
-- 2026-07-20 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算、内部 RPC 泄漏与严格首屏 runtime 边界检查通过，900 modules transformed。当前关键产物严格预算口径 gzip：SwapPage 19.98KB、SolanaShell 14.84KB、初始 CSS 9.77KB；最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
+- 2026-07-20 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算、内部 RPC 泄漏与严格首屏 runtime 边界检查通过，900 modules transformed。当前关键产物严格预算口径 gzip：SwapPage 19.99KB、SolanaShell 14.84KB、初始 CSS 9.23KB；榜单异步 CSS 为 2.49KB，最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
 - 本地首屏测量固定覆盖五类 profile；最新 Fast 4G + 4× CPU 测量全部通过，无禁止 chunk、console error 和横向溢出。时序明细只保存在 `.tmp/first-screen-load-latest.json`，不在文档固化易受机器状态影响的耗时快照。
-- 2026-07-20 已执行完整验证：217 个 Vitest 文件、1313 个单元测试、RPC 配置、国际化、TypeScript、构建、生产日志、静态图片预算和严格首屏 runtime 边界全部通过；本轮 RouteFi/BNB/RPC 相关5项 Playwright E2E通过，最近一次全量22项通过。此前 `pnpm audit --prod` 无已知漏洞，Handler 提款脚本4个安全门禁测试通过。
+- 2026-07-20 已执行完整验证：218 个 Vitest 文件、1315 个单元测试、RPC 配置、国际化、TypeScript、构建、生产日志、静态图片预算和严格首屏 runtime 边界全部通过；390×844 Chrome 实机视口确认榜单使用 28px 头像列、6px 卡片内边距、26px 购买按钮并正确显示移动端短文案；本轮 RouteFi/BNB/RPC 相关5项 Playwright E2E通过，最近一次全量22项通过。此前 `pnpm audit --prod` 无已知漏洞，Handler 提款脚本4个安全门禁测试通过。
 - ESLint 10 flat config 已接入 JavaScript、TypeScript、TSX 和 Preact Hooks 检查；格式规则与当前 WebStorm 代码格式保持兼容。
 - 完整质量门禁为 `pnpm run check`（包含 lint）；发布前使用 `pnpm run check:full`。
 
