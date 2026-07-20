@@ -18,7 +18,7 @@
 | 后端角色 | 不在本项目范围内；当前项目仅负责前端和 Handler 合约，普通兑换由前端直连链上合约完成 |
 | 旧 API | `/v1/quote`、`/v1/swap-preview`、`/v1/signed-quote`、`/v1/signed-multihop-quote` 全部弃用 |
 
-2026-07-17 普通交易前端已切换 QuoteEngine 与 SwapExecutor/ApprovalSpender；参数化 Handler `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` 随后完成部署和只读门禁，前端地址、ABI、RouteFi 调用参数与测税缓存 schema 已一次性原子切换。Handler 拒绝零地址与无 code 地址。普通用户交易不经过 Handler，仍按当前前端 QuoteEngine 的固定 Route 直接提交到当前 SwapExecutor。
+2026-07-17 普通交易前端已切换 QuoteEngine 与 SwapExecutor/ApprovalSpender；参数化 Handler `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` 随后完成部署和只读门禁，前端地址、ABI、RouteFi 调用参数与测税缓存 schema 已一次性原子切换。2026-07-20 当前 Handler 已使用新 QuoteEngine `0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95` 通过价格、internal/routed 测税与已部署 runtime 只读回归；由于 QuoteEngine 是每次调用参数，不需要重新部署 Handler。Handler 拒绝零地址与无 code 地址。普通用户交易不经过 Handler，仍按当前前端 QuoteEngine 的固定 Route 直接提交到当前 SwapExecutor。
 
 ## BSC 硬编码配置
 

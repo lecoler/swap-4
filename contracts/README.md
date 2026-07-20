@@ -151,6 +151,12 @@ BNB 样本资金来源：
 
 ## 方法实测记录
 
+2026-07-20 对当前参数化 Handler `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` 与新 QuoteEngine `0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95` 完成 BSC 主网只读兼容验收：
+
+- 新 QuoteEngine 的 EIP-55 校验通过，runtime 为 `13660` bytes，runtime hash 为 `0x4e9f885a0c43065e187cb431f1ff1285d325c6a8faf5f8c2733d8ad502197f2e`。
+- 已部署 Handler 的可执行 runtime 继续与当前参数化源码一致；使用新 QuoteEngine 的 RouteFi 价格、FourMeme/OpenFour/Flap USD 换算、internal/routed 测税、单腿与多腿 paired route、USDT 零税、owner 与提款 `eth_call` 门禁全部通过。
+- Handler 的 `RouteFiContracts` 在每次调用时接收 QuoteEngine/SwapExecutor，因此本次切换由前端 RouteFi 配置直接生效，不修改 Solidity runtime、不重新部署 Handler，也没有广播部署、充值、提款或测税交易。
+
 2026-07-17 对 RouteFi 调用参数化源码执行部署前只读回归：
 
 - `0.8.34 + viaIR + optimizer runs=200` 编译通过，源码 SHA-256 为 `B437EC7F211E8EC69F4F53AC5F2B4E8CB9D7295BFD8E46BAB4D85DAC99085155`，creation bytecode `17463` bytes、runtime `17417` bytes，低于 EIP-170 上限。

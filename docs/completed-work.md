@@ -13,6 +13,7 @@
 - 将普通兑换从 RouteFi Java API 迁移到 Onchain QuoteEngine/SwapExecutor，并补齐固定路线、Exact Input/Output、路线箭头和高级路线详情。
 - 2026-07-17 将 BSC RouteFi 切换到 QuoteEngine `0x6B95E50F280E60bd7B8547DAc0777C75DcF388E0` 与 SwapExecutor/ApprovalSpender `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6`；checksum、非空 runtime、Handler 价格/测税回归和 `FIST → USDT → USDC → CYS` 真实三跳页面询价通过，本轮未广播真实兑换交易。
 - 2026-07-17 激活参数化 Handler `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48`：QuoteEngine/SwapExecutor 改为每次调用传入并校验非零/有 code；三腿成功与五腿拒绝回归通过。链上 checksum、非代理、owner、`0.002 BNB` 余额、源码 runtime、RouteFi/内盘价格、internal/routed 测税与提款权限均通过只读门禁，前端地址、ABI、调用参数和测税缓存 schema 已原子切换。
+- 2026-07-20 完成参数化 Handler 对新 QuoteEngine `0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95` 的主网只读升级验收：新地址 checksum、`13660` bytes runtime 与 ABI 调用通过；当前 Handler `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` 的价格、内盘 USD 换算、internal/routed 测税、单腿/多腿 paired route、USDT 零税和 owner/提款门禁通过。QuoteEngine 由调用参数注入，现有部署无需更换且本轮未广播交易。
 - 2026-07-16 修复 Handler 内盘价格单位：FourMeme、OpenFour、Flap 的募集币 X18 原始价按实际 quote asset 换算为 USD X18；三个主网样本均通过编译后 runtime state override 与链上只读回归，并由随后激活的新 Handler 部署承载。
 - 完成 native/wrapped native 的 WETH9 直连，绕过 RouteFi。
 - 接入并升级 BSC Handler：池类型、USD 价格、预充值测税、失败状态解析和前端交易详情。

@@ -29,7 +29,7 @@
 
 | 能力 | 当前状态 |
 | --- | --- |
-| BSC 普通兑换 | RouteFi `QuoteEngine` static call 询价，按返回的固定 Route 通过 `SwapExecutor` 提交；当前 QuoteEngine/SwapExecutor 已通过 checksum 与非空 runtime 校验，Handler 价格/测税回归和 `FIST → USDT → USDC → CYS` 真实三跳页面询价通过；支持 Exact Input/Output、readiness 前置、非批量 `eth_estimateGas → eth_sendTransaction` 快路径和 EIP-5792 原子批量，本轮浏览器验收未广播真实交易 |
+| BSC 普通兑换 | RouteFi `QuoteEngine` static call 询价，按返回的固定 Route 通过 `SwapExecutor` 提交；当前 QuoteEngine `0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95` 与 SwapExecutor 已通过 checksum、非空 runtime 及 Handler 价格/测税兼容回归，参数化 Handler 无需重新部署；`FIST → USDT → USDC → CYS` 真实三跳页面询价通过。支持 Exact Input/Output、readiness 前置、非批量 `eth_estimateGas → eth_sendTransaction` 快路径和 EIP-5792 原子批量，本轮验收未广播真实交易 |
 | 内盘兑换 | FourMeme、OpenFour、Flap 独立模式，支持池类型识别、募集币校正、报价和交易构造 |
 | Native wrap | 按链级 `wrappedNative` 配置识别，使用标准 `deposit()` / `withdraw(uint256)`，不进入 RouteFi |
 | 交易详情 | RouteFi 输入有效金额后立即固定展示价格、滑点、税率、方向限额与兑换路径，未完成数据原位 loading、请求结束不可用显示 `--`，避免字段逐项出现造成布局跳动；税率空态固定为“买-/卖-/转-”，兑换路径 loading 与其他值统一右对齐；独立“DEX 类型”行已移除，协议由兑换路径箭头 badge 与无障碍提示承载。兑换路径保留逐跳 token 和高级详情入口，路径轨道及每个“箭头 + token”片段均强制横向单行，三跳路线使用紧凑轨道，极窄宽度只在路径内部横向滚动；Native Wrap 详情不展示不适用的滑点 |
