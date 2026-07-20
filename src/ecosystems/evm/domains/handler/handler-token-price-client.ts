@@ -1,8 +1,7 @@
 import { getChain, ZERO_ADDRESS } from '../../config/chains';
 import { createPublicReadClient } from '../rpc/public-read-client';
 import type { Token } from '../routefi/types';
-import type { RouteFiRpcEndpointValidationContext } from '../routefi/onchain/quote-rpc-client';
-import { decodeHandlerTokenPrices, getHandlerTokenPrices } from './handler-prices';
+import { getHandlerTokenPrices } from './handler-prices';
 import { detectHandlerPoolTypes } from './handler-pool-types';
 import type { HandlerPoolKind } from './handler-types';
 
@@ -21,32 +20,6 @@ function isRouteFiPriceToken(
     && address !== getChain(chainId).wrappedNative?.address.toLowerCase();
 }
 
-async function validateHandlerPriceResponse(input: {
-  chainId: number;
-  tokens: readonly Token[];
-  poolKinds: Record<string, HandlerPoolKind>;
-  context: RouteFiRpcEndpointValidationContext;
-}): Promise<void> {
-  const returnData = input.context.response.data;
-  if (!returnData || returnData === '0x') return;
-  const decodedPrices = decodeHandlerTokenPrices({ tokens: input.tokens, returnData });
-  const wrappedNative = getChain(input.chainId).wrappedNative?.address.toLowerCase();
-  const zeroPriceTokens = input.tokens.filter((token) => {
-    const address = token.address.toLowerCase();
-    return input.poolKinds[address] === 'routefi'
-      && address !== ZERO_ADDRESS
-      && address !== wrappedNative
-      && decodedPrices[address] === undefined;
-  });
-  if (!zeroPriceTokens.length) return;
-  const { validateHandlerRouteFiZeroPrices } = await import('./handler-price-rpc-probe');
-  await validateHandlerRouteFiZeroPrices({
-    chainId: input.chainId,
-    tokens: zeroPriceTokens,
-    context: input.context,
-  });
-}
-
 export class HandlerTokenPriceClient {
   async getTokenPrices(
     chainId: number,
@@ -61,14 +34,35 @@ export class HandlerTokenPriceClient {
     const usesRouteFiPricing = normalizedTokens.some((token) =>
       isRouteFiPriceToken(chainId, token, resolvedPoolKinds));
     const call = usesRouteFiPricing
-      ? await this.createRouteFiPriceCall(chainId, normalizedTokens, resolvedPoolKinds)
+      ? await this.createRouteFiPriceCall(chainId)
       : this.createDirectPriceCall(chainId);
-    return getHandlerTokenPrices({
+    const prices = await getHandlerTokenPrices({
       chainId,
       tokens: normalizedTokens,
       poolKinds: resolvedPoolKinds,
       client: { call },
     });
+    if (!usesRouteFiPricing) return prices;
+    const missingRouteFiTokens = normalizedTokens.filter((token) => {
+      return isRouteFiPriceToken(chainId, token, resolvedPoolKinds)
+        && prices[token.address.toLowerCase()] === undefined;
+    });
+    if (!missingRouteFiTokens.length) return prices;
+    const { recoverHandlerRouteFiPrices } = await import('./handler-routefi-price-fallback');
+    const suppliedReferenceUsdPrice = this.findSuppliedReferenceUsdPrice({
+      chainId,
+      prices,
+      tokens: normalizedTokens,
+    });
+    const recovered = await recoverHandlerRouteFiPrices({
+      chainId,
+      tokens: missingRouteFiTokens,
+      referenceUsdPrice: suppliedReferenceUsdPrice,
+      loadReferenceUsdPrice: suppliedReferenceUsdPrice === undefined
+        ? () => this.readNativeReferenceUsdPrice(chainId, call)
+        : undefined,
+    });
+    return { ...prices, ...recovered };
   }
 
   private createDirectPriceCall(chainId: number) {
@@ -77,22 +71,48 @@ export class HandlerTokenPriceClient {
       client.call({ to, data, batch: false });
   }
 
-  private async createRouteFiPriceCall(
-    chainId: number,
-    tokens: readonly Token[],
-    poolKinds: Record<string, HandlerPoolKind>,
-  ) {
+  private async createRouteFiPriceCall(chainId: number) {
     const { callRouteFiRpcWithFailover } = await import('../routefi/onchain/quote-rpc-client');
     return ({ to, data }: { to: `0x${string}`; data: `0x${string}` }) =>
       callRouteFiRpcWithFailover(chainId, { to, data }, {
         // Footer 延迟只记录真实 QuoteEngine 请求；Handler 轮询不覆盖该展示样本。
         recordLatency: false,
-        validateResponse: (context) => validateHandlerPriceResponse({
-          chainId,
-          tokens,
-          poolKinds,
-          context,
-        }),
       });
+  }
+
+  private findSuppliedReferenceUsdPrice(input: {
+    chainId: number;
+    prices: Record<string, number>;
+    tokens: readonly Token[];
+  }): number | undefined {
+    const wrappedNativeAddress = getChain(input.chainId).wrappedNative?.address.toLowerCase();
+    const suppliedReference = input.tokens.find((token) => {
+      const address = token.address.toLowerCase();
+      return address === ZERO_ADDRESS || address === wrappedNativeAddress;
+    });
+    const suppliedPrice = suppliedReference
+      ? input.prices[suppliedReference.address.toLowerCase()]
+      : undefined;
+    return suppliedPrice;
+  }
+
+  private async readNativeReferenceUsdPrice(
+    chainId: number,
+    call: (input: { to: `0x${string}`; data: `0x${string}` }) => Promise<{ data?: `0x${string}` }>,
+  ): Promise<number | undefined> {
+    const chain = getChain(chainId);
+    const nativeToken: Token = {
+      chainId,
+      address: ZERO_ADDRESS,
+      symbol: chain.nativeCurrency.symbol,
+      decimals: chain.nativeCurrency.decimals,
+    };
+    const referencePrices = await getHandlerTokenPrices({
+      chainId,
+      tokens: [nativeToken],
+      poolKinds: { [ZERO_ADDRESS]: 'routefi' },
+      client: { call },
+    });
+    return referencePrices[ZERO_ADDRESS];
   }
 }

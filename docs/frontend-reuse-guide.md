@@ -83,7 +83,7 @@
 | 金额 | `src/shared/amount.ts` | 不手写 decimal/BigInt 转换 |
 | 懒加载组件 | `useLazyComponent()` | 不复制 lazy loading state 逻辑 |
 
-RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 使用两个独立 direct `eth_call`，逐调用设置 viem `batch: false`，不得再进入 Multicall3 或 JSON-RPC Batch。Handler RouteFi 零价必须复用 `quote-rpc-client.ts` 的 endpoint 能力冷却：只在零价失败分支对同节点发 QuoteEngine 探测，节点能力/运输失败才换节点重跑 Handler，探测通过后的合法零价按 endpoint/token 冷却30秒；不要把所有零价直接视为节点失败，也不要用 Handler 耗时覆盖 Footer quote 延迟。多 item 读取仍进入 Multicall3。
+RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 使用两个独立 direct `eth_call`，逐调用设置 viem `batch: false`，不得再进入 Multicall3 或 JSON-RPC Batch。Handler RouteFi 零价必须复用 `handler-routefi-price-fallback.ts`：以 Handler 可读的 BNB USD 价和约10美元 direct QuoteEngine 报价恢复代币价，扣除 `FROM_INPUT` 原生币手续费，复用 `quote-rpc-client.ts` 的 endpoint failover，并保持5秒成功缓存、15秒无结果缓存和 single-flight；不要把 direct QuoteEngine 成功误当成 Handler 嵌套调用成功，也不要用 Handler/候补价耗时覆盖 Footer quote 延迟。多 item 读取仍进入 Multicall3。
 
 ## EVM Swap 核心入口
 

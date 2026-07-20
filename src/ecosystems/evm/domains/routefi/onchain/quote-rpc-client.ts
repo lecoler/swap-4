@@ -25,18 +25,7 @@ interface PendingEndpointFailure {
   kind: Exclude<RouteFiRpcFailureKind, 'business'>;
 }
 
-export interface RouteFiRpcEndpointValidationContext {
-  endpoint: RuntimeRpcEndpoint;
-  response: { data?: Hex };
-  call: (input: { to: `0x${string}`; data: Hex }) => Promise<{ data?: Hex }>;
-}
-
-export type RouteFiRpcEndpointValidator = (
-  context: RouteFiRpcEndpointValidationContext,
-) => Promise<void> | void;
-
 export interface RouteFiRpcFailoverOptions {
-  validateResponse?: RouteFiRpcEndpointValidator;
   recordLatency?: boolean;
 }
 
@@ -163,14 +152,6 @@ export async function callRouteFiRpcWithFailover(
   for (const endpoint of endpoints) {
     try {
       const response = await callRouteFiEndpoint(endpoint, input);
-      await options.validateResponse?.({
-        endpoint,
-        response,
-        call: async (probeInput) => {
-          const probeResponse = await callRouteFiEndpoint(endpoint, probeInput);
-          return { data: probeResponse.data };
-        },
-      });
       clearCapabilityFailure(endpoint);
       if (options.recordLatency !== false) {
         recordActiveRpcEndpointLatency({

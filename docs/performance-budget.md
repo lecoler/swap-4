@@ -32,7 +32,7 @@
 | `TransactionRecordsPage-*.js` | 3.28KB | 通过 15KB 页面预算 |
 | `TransactionRecordsPage-*.css` | 1.29KB | 仅进入交易记录路由时加载，不占用 Swap 首屏 CSS |
 | `LiquidityPage-*.js` | 15.13KB | Vite 展示值；报告原始 gzip 为 14.78KB，仍低于 15KB 页面预算 |
-| `SwapPage-*.js` | 20.63KB | Vite 展示值；门禁原始 gzip 为 20.14KB，其中 Handler 税率协调和现价 RPC 恢复只保留最多192字节的状态/懒依赖映射余量，探测与重试 runtime 仍动态加载，静态图不得包含 viem/Multicall |
+| `SwapPage-*.js` | 20.63KB | Vite 展示值；门禁原始 gzip 为 20.14KB，其中 Handler 税率协调和现价 RPC 恢复只保留最多192字节的状态/懒依赖映射余量，候补报价与缓存 runtime 仍动态加载，静态图不得包含 viem/Multicall |
 | `TokenRankingPanel-*.js` | 约 2.60KB | 组件与约1.98KB gzip样式从 Swap 核心拆出；图片接近视口后赋值且最多并发2张 |
 | `ThemeModeControl-*.js` | 1.79KB | Header/设置共享主题 view chunk；图标路径已等价精简 |
 
