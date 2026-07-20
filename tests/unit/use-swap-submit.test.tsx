@@ -202,6 +202,45 @@ describe('useSwapSubmit', () => {
     expect(input.setError).not.toHaveBeenCalled();
   });
 
+  it('continues with the current fallback slippage after tax measurement completes unavailable', async () => {
+    const unavailableTax: HandlerTaxResult = {
+      status: 'unavailable',
+      buyTaxBps: null,
+      sellTaxBps: null,
+      transferTaxBps: null,
+      failedStage: 0,
+      statusBits: 0,
+      freshness: 'fresh',
+    };
+    waitForHandlerTaxMock.mockReset();
+    waitForHandlerTaxMock.mockReturnValue(Promise.resolve(unavailableTax));
+    const fallbackQuoteKey = taxQuoteKey(100);
+    const input = {
+      taxKey: 'tax-key',
+      chainId: 56,
+      editedSide: 'pay',
+      payAmount: '1',
+      receiveAmount: '2',
+      slippageBps: 100,
+      tokenIn: bnb,
+      tokenOut: usdt,
+      currentQuoteKey: fallbackQuoteKey,
+      executablePreviewKey: fallbackQuoteKey,
+      currentHandlerTaxDetails: unavailableTax,
+      preview: { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT' },
+      quoteResult: { sourceId: 'routefi', requestKey: fallbackQuoteKey },
+      setStatus: vi.fn(),
+      setError: vi.fn(),
+      requestExecutableQuoteRefresh: vi.fn(),
+    } as unknown as UseSwapSubmitInput;
+
+    await expect(prepareHandlerTaxSubmit(() => input)).resolves.toBe(true);
+
+    expect(waitForHandlerTaxMock).toHaveBeenCalledTimes(1);
+    expect(input.requestExecutableQuoteRefresh).not.toHaveBeenCalled();
+    expect(input.setError).not.toHaveBeenCalled();
+  });
+
   it('refreshes the live slippage quote once and continues without repeating the tax check', async () => {
     const trustedTax: HandlerTaxResult = {
       status: 'success',

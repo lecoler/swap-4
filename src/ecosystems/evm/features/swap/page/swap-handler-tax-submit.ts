@@ -117,22 +117,14 @@ export async function prepareHandlerTaxSubmit(getCurrent: () => UseSwapSubmitInp
     initial.setError(t('Tax check timed out. Please retry.'));
     return false;
   }
-  if (result.readiness !== 'trusted-exact') {
+  if (result.status === 'success' && result.readiness !== 'trusted-exact') {
     const refreshPromise = waitForRouteFiPairHandlerTax(handlerTaxRequestKey(getCurrent()));
     if (refreshPromise && refreshPromise !== registeredTax.promise) {
       result = await waitWithTimeout(refreshPromise, deadline - Date.now()) ?? result;
     }
   }
   const current = getCurrent();
-  if (
-    result.status !== 'success' ||
-    result.readiness !== 'trusted-exact' ||
-    handlerTaxSubmitContextKey(current) !== expectedContextKey
-  ) {
-    current.setStatus('previewReady');
-    current.setError(t('Tax result is not ready. Please retry.'));
-    return false;
-  }
+  if (handlerTaxSubmitContextKey(current) !== expectedContextKey) return false;
   while (Date.now() < deadline && !hasAppliedHandlerTaxResult(getCurrent(), result)) {
     if (handlerTaxSubmitContextKey(getCurrent()) !== expectedContextKey) return false;
     await new Promise<void>((resolve) => window.setTimeout(resolve, 16));
