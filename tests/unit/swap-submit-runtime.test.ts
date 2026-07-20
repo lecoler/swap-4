@@ -186,6 +186,7 @@ describe('swap submit runtime RouteFi fast path', () => {
       routeFiAllowanceMode: 'cache-only',
     }));
     expect(prepareRouteFiTransactionMock).toHaveBeenCalledWith(expect.objectContaining({
+      fallbackEstimateGas: expect.any(Function),
       gasPriceWei: '5000000000',
       tx: swapTx,
     }));
@@ -249,6 +250,33 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(submitSwapTxMock).not.toHaveBeenCalled();
     expect(requestQuoteFromRegistryMock).not.toHaveBeenCalled();
     expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
+  });
+
+  it('never marks native BNB allowance stale when estimation reports an allowance-like revert', async () => {
+    const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
+    const quote = routeFiQuote('quote-key', preview);
+    const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
+    const requestExecutableQuoteRefresh = vi.fn();
+    const setError = vi.fn();
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
+    prepareRouteFiTransactionMock.mockRejectedValueOnce({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: { details: 'execution reverted: ERC20: insufficient allowance' },
+    });
+
+    await runSwapSubmit(buildInput({
+      quoteResult: quote,
+      preview,
+      requestExecutableQuoteRefresh,
+      setError,
+      tokenIn: bnb,
+      tokenOut: usdt,
+    }));
+
+    expect(submitSwapTxMock).not.toHaveBeenCalled();
+    expect(refreshAllowanceReadyMock).not.toHaveBeenCalled();
+    expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
+    expect(setError).toHaveBeenCalledWith('Gas 预估失败，请重试。');
   });
 
   it('refreshes quote/readiness in the background after a successful approval', async () => {

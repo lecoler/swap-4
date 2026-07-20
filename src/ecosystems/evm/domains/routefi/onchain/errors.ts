@@ -160,7 +160,15 @@ function findCodeInText(text: string): RouteFiOnchainErrorCode | undefined {
   if (direct) return direct;
   const normalized = text.toLowerCase();
   if (normalized.includes('insufficient output')) return 'INSUFFICIENT_OUTPUT';
-  if (normalized.includes('allowance') || normalized.includes('transfer amount exceeds allowance')) {
+  // RPC 的 gas allowance/GasCap 与 ERC-20 allowance 无关，不能引导原生币用户重新授权。
+  if (/gas required exceeds allowance|gas cap|exceeds block gas limit|out of gas/.test(normalized)) {
+    return 'ROUTEFI_ESTIMATE_GAS_FAILED';
+  }
+  if (
+    normalized.includes('transfer amount exceeds allowance')
+    || normalized.includes('insufficient allowance')
+    || normalized.includes('allowance exceeded')
+  ) {
     return 'ROUTEFI_ALLOWANCE_CHANGED';
   }
   if (normalized.includes('transfer amount exceeds balance') || normalized.includes('insufficient token balance')) {

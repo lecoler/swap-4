@@ -13,7 +13,12 @@ import { friendlyError } from '../../../domains/routefi/errors';
 import type { Address, FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
 import type { RouteFiOnchainRawQuote } from '../../../domains/routefi/onchain/types';
 import { getRouteFiOnchainErrorCode } from '../../../domains/routefi/onchain/errors';
-import { prepareRouteFiTransaction, type RouteFiSubmitPublicClient } from '../../../domains/routefi/onchain/submit-precheck';
+import {
+  isRouteFiEstimateGasFallbackError,
+  prepareRouteFiTransaction,
+  type RouteFiEstimateGasInput,
+  type RouteFiSubmitPublicClient,
+} from '../../../domains/routefi/onchain/submit-precheck';
 import { submitRouteFiAtomicBatch, waitForRouteFiAtomicBatchStatus } from '../../../domains/routefi/onchain/batch-submit';
 import {
   findPendingRouteFiApproval,
@@ -139,6 +144,28 @@ function routeFiTrackingId(kind: 'approval' | 'batch', chainId: number, referenc
 
 function routeFiPublicClient(wallet: WalletState): RouteFiSubmitPublicClient {
   return createSelectedWalletPublicClient(wallet) as unknown as RouteFiSubmitPublicClient;
+}
+
+async function estimateRouteFiGasWithPublicFallback(
+  chainId: number,
+  estimateInput: RouteFiEstimateGasInput,
+): Promise<bigint> {
+  const [{ createPublicReadEndpointClient }, { getSelectedRpcEndpoints }] = await Promise.all([
+    import('../../../domains/rpc/public-read-client'),
+    import('../../../domains/rpc/rpc-selector'),
+  ]);
+  const endpoints = getSelectedRpcEndpoints(chainId)
+    .filter((endpoint) => !endpoint.disabled && Boolean(endpoint.url));
+  let firstFailure: unknown;
+  for (const endpoint of endpoints) {
+    try {
+      return await createPublicReadEndpointClient(endpoint).estimateGas(estimateInput);
+    } catch (error) {
+      if (!isRouteFiEstimateGasFallbackError(error)) throw error;
+      firstFailure ??= error;
+    }
+  }
+  throw firstFailure ?? new Error(`No RPC endpoint is available for RouteFi gas estimation on chain ${chainId}`);
 }
 
 interface SubmittedAllowanceTarget {
@@ -556,6 +583,8 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
           account: activeWallet.account,
           tx: resolvedFinalQuote.approveTx,
           gasPriceWei: input.gasPriceWei ?? '',
+          fallbackEstimateGas: (estimateInput) =>
+            estimateRouteFiGasWithPublicFallback(input.chainId, estimateInput),
         });
         assertCurrentRouteFiContext(submitContext);
         const preparedFinalQuote = { ...resolvedFinalQuote, approveTx: preparedApproveTx };
@@ -629,6 +658,8 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
         account: activeWallet.account,
         tx: resolvedFinalQuote.swapTx,
         gasPriceWei: input.gasPriceWei ?? '',
+        fallbackEstimateGas: (estimateInput) =>
+          estimateRouteFiGasWithPublicFallback(input.chainId, estimateInput),
       });
       assertCurrentRouteFiContext(submitContext);
       const { submitSwapTx } = await import('../../../domains/wallet/transactions');
@@ -828,9 +859,16 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
       return;
     }
     const routeFiCode = getRouteFiOnchainErrorCode(submitError);
+    const nativeAllowanceMismatch = input.tokenIn?.address.toLowerCase() === ZERO_ADDRESS
+      && (routeFiCode === 'ROUTEFI_ALLOWANCE_CHANGED' || routeFiCode === 'ROUTEFI_ALLOWANCE_NOT_READY');
+    const effectiveSubmitError = nativeAllowanceMismatch
+      ? new Error('ROUTEFI_ESTIMATE_GAS_FAILED')
+      : submitError;
     const owner = input.wallet?.account;
     if (owner && input.tokenIn) {
-      if (routeFiCode === 'ROUTEFI_ALLOWANCE_CHANGED' || routeFiCode === 'ROUTEFI_ALLOWANCE_NOT_READY') {
+      if (nativeAllowanceMismatch) {
+        input.requestExecutableQuoteRefresh();
+      } else if (routeFiCode === 'ROUTEFI_ALLOWANCE_CHANGED' || routeFiCode === 'ROUTEFI_ALLOWANCE_NOT_READY') {
         const spender = routeFiSpender(input.quoteResult);
         if (spender) {
           markAllowanceStale({
@@ -851,7 +889,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void> {
         input.requestExecutableQuoteRefresh();
       }
     }
-    const message = friendlyError(submitError);
+    const message = friendlyError(effectiveSubmitError);
     input.setStatus('error');
     input.setError(message);
     notifyTx({

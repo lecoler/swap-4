@@ -16,13 +16,15 @@ export class RouteFiSubmitPrecheckError extends Error {
 }
 
 export interface RouteFiSubmitPublicClient {
-  estimateGas(input: {
-    account: `0x${string}`;
-    to: `0x${string}`;
-    data: `0x${string}`;
-    value?: bigint;
-    gasPrice: bigint;
-  }): Promise<bigint>;
+  estimateGas(input: RouteFiEstimateGasInput): Promise<bigint>;
+}
+
+export interface RouteFiEstimateGasInput {
+  account: `0x${string}`;
+  to: `0x${string}`;
+  data: `0x${string}`;
+  value?: bigint;
+  gasPrice: bigint;
 }
 
 export interface PrepareRouteFiTransactionInput {
@@ -30,6 +32,7 @@ export interface PrepareRouteFiTransactionInput {
   account: `0x${string}`;
   tx: TxPayload;
   gasPriceWei: string;
+  fallbackEstimateGas?: (input: RouteFiEstimateGasInput) => Promise<bigint>;
 }
 
 function txValue(tx: TxPayload): bigint {
@@ -65,6 +68,27 @@ function summarizeDevError(error: unknown, depth = 0): Record<string, unknown> {
   if (typeof value?.code === 'string' || typeof value?.code === 'number') summary.code = value.code;
   if (depth < 2 && value?.cause !== undefined) summary.cause = summarizeDevError(value.cause, depth + 1);
   return summary;
+}
+
+function collectErrorText(error: unknown, depth = 0): string {
+  if (typeof error === 'string') return error.toLowerCase();
+  if (!error || typeof error !== 'object' || depth > 6) return '';
+  const value = error as {
+    cause?: unknown;
+    details?: unknown;
+    message?: unknown;
+    name?: unknown;
+    shortMessage?: unknown;
+  };
+  return [value.name, value.message, value.shortMessage, value.details, collectErrorText(value.cause, depth + 1)]
+    .filter((item): item is string => typeof item === 'string')
+    .join(' ')
+    .toLowerCase();
+}
+
+export function isRouteFiEstimateGasFallbackError(error: unknown): boolean {
+  const text = collectErrorText(error);
+  return /gas required exceeds allowance|gas cap|exceeds block gas limit|timeout|timed out|aborted|network|fetch failed|socket|connection|429|rate limit|too many requests|http 5\d\d|missing trie node|header not found|state unavailable/.test(text);
 }
 
 export async function prepareRouteFiTransaction(input: PrepareRouteFiTransactionInput): Promise<TxPayload> {
@@ -104,7 +128,22 @@ export async function prepareRouteFiTransaction(input: PrepareRouteFiTransaction
         'error',
       );
     }
-    throw new RouteFiSubmitPrecheckError('estimate-gas', 'ROUTEFI_ESTIMATE_GAS_FAILED', error);
+    if (!input.fallbackEstimateGas || !isRouteFiEstimateGasFallbackError(error)) {
+      throw new RouteFiSubmitPrecheckError('estimate-gas', 'ROUTEFI_ESTIMATE_GAS_FAILED', error);
+    }
+    try {
+      estimatedGas = await input.fallbackEstimateGas(executionPayload);
+      if (__DEV_EVENT_LOG__) {
+        logDevEvent('routefi-submit', 'estimate-gas:fallback-success', () => ({
+          method: 'eth_estimateGas',
+          account: input.account,
+          to: input.tx.to,
+          selector: input.tx.data.slice(0, 10),
+        }));
+      }
+    } catch (fallbackError) {
+      throw new RouteFiSubmitPrecheckError('estimate-gas', 'ROUTEFI_ESTIMATE_GAS_FAILED', fallbackError);
+    }
   }
 
   return {

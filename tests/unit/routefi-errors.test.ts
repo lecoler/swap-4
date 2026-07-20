@@ -57,6 +57,20 @@ describe('friendlyError', () => {
     })).toBe('滑点不足或价格已变化，请重试。');
   });
 
+  it('does not confuse an RPC gas allowance limit with ERC20 allowance', () => {
+    expect(friendlyError({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: { details: 'gas required exceeds allowance (30000000)' },
+    })).toBe('Gas 预估失败，请重试。');
+  });
+
+  it('keeps explicit ERC20 insufficient allowance errors mapped to approval', () => {
+    expect(friendlyError({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: { details: 'execution reverted: ERC20: insufficient allowance' },
+    })).toBe('授权额度已变化，请重新授权代币。');
+  });
+
   it.each(['ROUTEFI_SUBMIT_CONTEXT_CHANGED', 'ROUTEFI_SOURCE_CHANGED'])(
     'maps changed submit context %s to the refreshed quote message',
     (code) => {

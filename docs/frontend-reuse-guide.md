@@ -118,6 +118,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 - selection 的异步池类型/余额读取完成后必须重新读取 `activeAmountRef.current`，再决定发用户金额路径发现还是 Seed；`requestRouteFiBestRefresh()` 调用点必须显式传入 `user/seed` 优先级，用户请求可抢占 Seed 且迟到 Seed 不得提交缓存。
 - quote 失败必须清空可执行 quote/finalQuote 并禁用提交，不能用旧报价或伪造报价兜底。
 - RouteFi 首次提交必须已有同上下文 executable quote；3000ms freshness 只驱动后台刷新，不得作为按钮禁用条件。allowance readiness 使用 chain/account/token/spender 稳定键，金额变化期间保留 ready 状态并只比较缓存 raw allowance；仅首次准备、approve 确认后和 swap 确认后的 dirty 刷新允许上链复查。按钮事件消费最近一次同上下文成功 quote 及已准备的输入币余额、allowance、钱包批量能力和设置弹层 Gas Price；非批量点击后仅允许 `eth_estimateGas` 与钱包交易请求，不得补发余额、allowance、`eth_gasPrice`、capability、独立 `eth_call` 或 Gas 余额读取。
+- RouteFi 点击阶段 Gas 预估默认使用钱包 Provider；只有 GasCap、`gas required exceeds allowance`、超时、网络和限流类失败才允许按节点健康顺序通过 `createPublicReadEndpointClient()` 串行 fallback，确定性合约 revert 必须立即停止且不得继续换节点。`gas required exceeds allowance` 表示 RPC Gas 上限，不是 ERC-20 allowance；原生币输入遇到任何 allowance-like 估算错误都必须按 Gas 预估失败处理，不得标记 allowance stale。
 - `approveReady`、`approvalPending`、`readyToSwap` 继续刷新；只有 final 构造或发送交易阶段暂停。
 - 当前 Handler 测税按 route family 分级：纯 V2/V3 使用固定买入 Route 的严格反向逐腿配对，Infinity/V4 使用 Handler 原始 independent-route；结果按 route/context、账户和配置进入有界 fresh/stale 内存缓存。自动滑点优先 Handler fresh 实测，缺失时使用 GoPlus/Honeypot 归一化后的方向平均值，最后回退手动滑点。
 - Swap 自动滑点在没有历史偏好时默认开启；用户选择手动滑点后持久化关闭。测税 unavailable 时自动滑点只暂停运行态，不改写自动偏好和手动滑点缓存；Handler 当前方向无有效 fresh 税率时，直接使用 GoPlus/Honeypot 的有效方向平均值候补，两者都不可用才临时回退手动滑点。有效滑点超过 10% 时不阻止交易，只通过 `swap-cta-warning` 切换交易按钮背景。
