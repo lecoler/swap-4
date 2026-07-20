@@ -3,6 +3,7 @@ import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-
 import type { FinalQuote, PreviewQuote, Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import type { WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 import { runSwapSubmit, type UseSwapSubmitInput } from '../../src/ecosystems/evm/features/swap/page/swap-submit-runtime';
+import { buildExpectedSwapSubmitQuoteKey } from '../../src/ecosystems/evm/features/swap/page/swap-submit-quote-key';
 
 const requestQuoteFromRegistryMock = vi.hoisted(() => vi.fn());
 const buildFinalQuoteForSourceMock = vi.hoisted(() => vi.fn());
@@ -68,6 +69,24 @@ const wallet: WalletState = {
   provider: { request: async <T = unknown>() => '0x38' as T },
 };
 const swapTx = { to: '0x2222222222222222222222222222222222222222' as const, data: '0x1234' as const };
+const executableQuoteKey = buildExpectedSwapSubmitQuoteKey({
+  chainId: 56,
+  editedSide: 'pay',
+  payAmount: '1',
+  receiveAmount: '100',
+  slippageBps: 100,
+  tokenIn: bnb,
+  tokenOut: usdt,
+});
+const reverseExecutableQuoteKey = buildExpectedSwapSubmitQuoteKey({
+  chainId: 56,
+  editedSide: 'pay',
+  payAmount: '1',
+  receiveAmount: '100',
+  slippageBps: 100,
+  tokenIn: usdt,
+  tokenOut: bnb,
+});
 
 function routeFiQuote(key: string, preview: PreviewQuote): QuoteResult {
   return {
@@ -87,16 +106,17 @@ function routeFiQuote(key: string, preview: PreviewQuote): QuoteResult {
 }
 
 function buildInput(overrides: Partial<UseSwapSubmitInput> = {}): UseSwapSubmitInput {
-  return {
+  const input: UseSwapSubmitInput = {
     batchGasSavingEnabled: false,
     atomicBatchSupported: false,
     chainId: 56,
-    currentQuoteKey: 'quote-key',
-    executablePreviewKey: 'quote-key',
+    currentQuoteKey: executableQuoteKey,
+    executablePreviewKey: executableQuoteKey,
     gasPriceWei: '5000000000',
     editedSide: 'pay',
     finalQuote: undefined,
     hasActiveAmount: true,
+    currentHandlerTaxDetails: null,
     isPreviewFresh: false,
     payAmount: '1',
     preview: undefined,
@@ -111,7 +131,7 @@ function buildInput(overrides: Partial<UseSwapSubmitInput> = {}): UseSwapSubmitI
     wallet,
     latestSwapAsyncContextRef: {
       current: {
-        quoteKey: 'quote-key',
+        quoteKey: executableQuoteKey,
         tokenInAddress: bnb.address,
         tokenOutAddress: usdt.address,
         account: wallet.account,
@@ -140,6 +160,21 @@ function buildInput(overrides: Partial<UseSwapSubmitInput> = {}): UseSwapSubmitI
     setStatus: vi.fn(),
     ...overrides,
   };
+  const expectedQuoteKey = buildExpectedSwapSubmitQuoteKey(input);
+  if (overrides.currentQuoteKey === undefined) input.currentQuoteKey = expectedQuoteKey;
+  if (overrides.executablePreviewKey === undefined) input.executablePreviewKey = expectedQuoteKey;
+  if (input.quoteResult?.requestKey === executableQuoteKey && expectedQuoteKey !== executableQuoteKey) {
+    input.quoteResult = { ...input.quoteResult, requestKey: expectedQuoteKey };
+  }
+  if (overrides.latestSwapAsyncContextRef === undefined) {
+    input.latestSwapAsyncContextRef.current = {
+      quoteKey: input.currentQuoteKey,
+      tokenInAddress: input.tokenIn?.address ?? '',
+      tokenOutAddress: input.tokenOut?.address ?? '',
+      account: input.wallet?.account ?? '',
+    };
+  }
+  return input;
 }
 
 describe('swap submit runtime RouteFi fast path', () => {
@@ -157,7 +192,7 @@ describe('swap submit runtime RouteFi fast path', () => {
 
   it('does not quote or send when the same-context executable snapshot is missing', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
-    const quote = routeFiQuote('quote-key', preview);
+    const quote = routeFiQuote(executableQuoteKey, preview);
     const input = buildInput({ executablePreviewKey: '', quoteResult: quote, preview });
 
     await runSwapSubmit(input);
@@ -171,7 +206,7 @@ describe('swap submit runtime RouteFi fast path', () => {
 
   it('uses the latest same-context executable quote after its freshness window expires', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
-    const quote = routeFiQuote('quote-key', preview);
+    const quote = routeFiQuote(executableQuoteKey, preview);
     const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
     const preparedSwapTx = { ...swapTx, gas: '240000', gasPrice: '5000000000' };
     const submittedHash = `0x${'3'.repeat(64)}` as const;
@@ -195,7 +230,7 @@ describe('swap submit runtime RouteFi fast path', () => {
 
   it('refreshes the submitted token allowance in the background after the swap receipt succeeds', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
-    const quote = routeFiQuote('quote-key', preview);
+    const quote = routeFiQuote(executableQuoteKey, preview);
     const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
     const submittedHash = `0x${'4'.repeat(64)}` as const;
     const triggerPostTxRefresh = vi.fn((_wallet, _hash, _notificationId, onReceiptStatus) => {
@@ -213,7 +248,7 @@ describe('swap submit runtime RouteFi fast path', () => {
       triggerPostTxRefresh,
       latestSwapAsyncContextRef: {
         current: {
-          quoteKey: 'quote-key',
+          quoteKey: reverseExecutableQuoteKey,
           tokenInAddress: usdt.address,
           tokenOutAddress: bnb.address,
           account: wallet.account,
@@ -231,7 +266,7 @@ describe('swap submit runtime RouteFi fast path', () => {
 
   it('does not send and refreshes readiness when estimateGas reveals stale execution state', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
-    const quote = routeFiQuote('quote-key', preview);
+    const quote = routeFiQuote(executableQuoteKey, preview);
     const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
     const requestExecutableQuoteRefresh = vi.fn();
     buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
@@ -252,9 +287,27 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
   });
 
+  it('does not estimate gas from a quote built with stale tax slippage', async () => {
+    const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
+    const quote = routeFiQuote('old-slippage-key', preview);
+    const input = buildInput({
+      currentQuoteKey: 'old-slippage-key',
+      executablePreviewKey: 'old-slippage-key',
+      quoteResult: quote,
+      preview,
+    });
+
+    await runSwapSubmit(input);
+
+    expect(buildFinalQuoteForSourceMock).not.toHaveBeenCalled();
+    expect(prepareRouteFiTransactionMock).not.toHaveBeenCalled();
+    expect(submitSwapTxMock).not.toHaveBeenCalled();
+    expect(input.requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
+  });
+
   it('returns a single tax retry signal when an in-flight tax refresh changes execution readiness', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
-    const quote = routeFiQuote('quote-key', preview);
+    const quote = routeFiQuote(executableQuoteKey, preview);
     const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
     const recoverHandlerTaxAfterGasFailure = vi.fn(async () => true);
     const setError = vi.fn();
@@ -279,7 +332,7 @@ describe('swap submit runtime RouteFi fast path', () => {
 
   it('never marks native BNB allowance stale when estimation reports an allowance-like revert', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
-    const quote = routeFiQuote('quote-key', preview);
+    const quote = routeFiQuote(executableQuoteKey, preview);
     const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
     const requestExecutableQuoteRefresh = vi.fn();
     const setError = vi.fn();
@@ -306,7 +359,7 @@ describe('swap submit runtime RouteFi fast path', () => {
 
   it('refreshes quote/readiness in the background after a successful approval', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '1' };
-    const quote = routeFiQuote('quote-key', preview);
+    const quote = routeFiQuote(executableQuoteKey, preview);
     const approvalQuote: FinalQuote = {
       finalQuoteId: 'onchain-fixed-route-quote-key',
       needApprove: true,
@@ -327,7 +380,7 @@ describe('swap submit runtime RouteFi fast path', () => {
       requestExecutableQuoteRefresh,
       latestSwapAsyncContextRef: {
         current: {
-          quoteKey: 'quote-key',
+          quoteKey: reverseExecutableQuoteKey,
           tokenInAddress: usdt.address,
           tokenOutAddress: bnb.address,
           account: wallet.account,
@@ -343,7 +396,7 @@ describe('swap submit runtime RouteFi fast path', () => {
 
   it('submits a supported atomic batch without estimating gas or refreshing capabilities', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '1' };
-    const quote = routeFiQuote('quote-key', preview);
+    const quote = routeFiQuote(executableQuoteKey, preview);
     const approvalQuote: FinalQuote = {
       finalQuoteId: 'onchain-fixed-route-quote-key',
       needApprove: true,

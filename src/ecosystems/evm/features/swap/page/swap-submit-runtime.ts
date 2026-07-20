@@ -54,8 +54,10 @@ import { resolveQuoteReadyStatus, toSourceQuoteSide } from './swap-quote-status-
 import { previewInput, previewOutput } from './swap-display-helpers';
 import type { InternalPoolKind } from '../../../domains/quotes/internal/internal-pool-types';
 import type { RiskSeverity } from '../../../domains/risk/token-risk';
+import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import { getSwapQuoteRegistry } from './quote-registry-runtime';
 import type { SwapAsyncContext } from './swap-page-types';
+import { buildExpectedSwapSubmitQuoteKey } from './swap-submit-quote-key';
 
 let finalQuoteRuntimePromise: Promise<typeof import('./swap-final-quote-runtime')> | undefined;
 
@@ -78,6 +80,7 @@ export interface UseSwapSubmitInput {
   editedSide: EditedSide;
   finalQuote?: FinalQuote;
   hasActiveAmount: boolean;
+  currentHandlerTaxDetails: HandlerTaxResult | null;
   isPreviewFresh: boolean;
   payAmount: string;
   preview?: PreviewQuote;
@@ -95,7 +98,7 @@ export interface UseSwapSubmitInput {
   latestSwapAsyncContextRef: { current: SwapAsyncContext };
   clearQuoteBlockingMessage: () => void;
   recoverHandlerTaxAfterGasFailure?: () => Promise<boolean>;
-  requestExecutableQuoteRefresh: () => void;
+  requestExecutableQuoteRefresh: (expectedQuoteKey?: string) => void;
   triggerBalanceRefresh: () => void;
   connectWallet: () => Promise<WalletState>;
   onTradeRecorded?: (record: TradeRecord) => void;
@@ -676,10 +679,13 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
     const routeFiKnown = input.quoteResult?.sourceId === 'routefi'
       || input.finalQuote?.finalQuoteId.startsWith('onchain-');
     if (routeFiKnown) {
-      const initialRefreshed = input.executablePreviewKey === input.currentQuoteKey
+      const expectedQuoteKey = buildExpectedSwapSubmitQuoteKey(input);
+      const initialRefreshed = Boolean(expectedQuoteKey)
+        && input.currentQuoteKey === expectedQuoteKey
+        && input.executablePreviewKey === expectedQuoteKey
         && input.preview
         && input.quoteResult
-        && input.quoteResult.requestKey === input.currentQuoteKey
+        && input.quoteResult.requestKey === expectedQuoteKey
         ? {
             request: buildCurrentPreviewRequest(activeWallet.account),
             preview: input.preview,
@@ -689,7 +695,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
       if (!initialRefreshed) {
         input.setExecutablePreviewKey('');
         input.setStatus('previewLoading');
-        input.requestExecutableQuoteRefresh();
+        input.requestExecutableQuoteRefresh(expectedQuoteKey);
         return;
       }
       await runRouteFiSubmit(initialRefreshed);

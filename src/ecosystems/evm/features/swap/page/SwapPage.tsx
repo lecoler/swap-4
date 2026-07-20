@@ -1065,14 +1065,27 @@ export function SwapPage(props: SwapPageProps) {
     tokenOut,
   ]);
 
-  function requestExecutableQuoteRefresh(): void {
+  function requestExecutableQuoteRefresh(expectedQuoteKey?: string): void {
     readinessPrecheckKeyRef.current = '';
     setFinalQuote(undefined);
     setExecutablePreviewKey('');
     setStatus('previewLoading');
+    if (expectedQuoteKey && expectedQuoteKey !== currentQuoteKey) {
+      latestSwapAsyncContextRef.current = buildSwapAsyncContext({
+        quoteKey: expectedQuoteKey,
+        tokenIn,
+        tokenOut,
+        account: wallet?.account,
+      });
+      pendingSwapRefreshRunKeyRef.current = expectedQuoteKey;
+      setCurrentQuoteKey(expectedQuoteKey);
+      return;
+    }
     const handle = swapRefreshHandleRef.current;
     if (handle) handle.runNow();
-    else if (currentQuoteKey) pendingSwapRefreshRunKeyRef.current = currentQuoteKey;
+    else if (expectedQuoteKey || currentQuoteKey) {
+      pendingSwapRefreshRunKeyRef.current = expectedQuoteKey || currentQuoteKey;
+    }
   };
 
   const { submit, preload: preloadSubmit } = useSwapSubmit({
@@ -1086,6 +1099,7 @@ export function SwapPage(props: SwapPageProps) {
     editedSide,
     finalQuote,
     hasActiveAmount,
+    currentHandlerTaxDetails: handlerTaxDetails,
     isPreviewFresh,
     payAmount,
     preview,

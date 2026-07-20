@@ -24,7 +24,7 @@ export async function runSwapSubmitController(getCurrent: () => UseSwapSubmitInp
   if (outcome !== 'tax-retry') return;
   taxCoordinator ??= await import('./swap-handler-tax-submit');
   const expectedContextKey = taxCoordinator.handlerTaxSubmitContextKey(getCurrent());
-  if (await taxCoordinator.waitForExecutableHandlerTaxQuote(getCurrent, expectedContextKey)) {
+  if (await taxCoordinator.refreshAndWaitForExecutableHandlerTaxQuote(getCurrent, expectedContextKey)) {
     await runtime.runSwapSubmit(getCurrent());
   }
 }
