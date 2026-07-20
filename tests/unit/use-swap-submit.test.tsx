@@ -97,6 +97,7 @@ describe('useSwapSubmit', () => {
     const input = {
       quoteResult: { sourceId: 'routefi' },
       setError: vi.fn(),
+      setStatus: vi.fn(),
     } as unknown as UseSwapSubmitInput;
     render(<Harness input={input} />);
 
@@ -109,6 +110,22 @@ describe('useSwapSubmit', () => {
     await Promise.resolve();
     fireEvent.click(screen.getByText('submit'));
     await waitFor(() => expect(runSwapSubmitMock).toHaveBeenCalledTimes(2));
+  });
+
+  it('shows the RouteFi preparing state in the click event before async submit work', () => {
+    runSwapSubmitMock.mockReset();
+    runSwapSubmitMock.mockResolvedValue(undefined);
+    const setStatus = vi.fn();
+    const input = {
+      quoteResult: { sourceId: 'routefi' },
+      setError: vi.fn(),
+      setStatus,
+    } as unknown as UseSwapSubmitInput;
+    render(<Harness input={input} />);
+
+    fireEvent.click(screen.getByText('submit'));
+
+    expect(setStatus).toHaveBeenCalledWith('finalLoading');
   });
 
   it('waits for the selection tax promise and then continues the same submit once', async () => {

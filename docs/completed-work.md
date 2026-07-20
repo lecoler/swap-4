@@ -75,7 +75,7 @@
 - 完成前端加载优化：移除公开 `testResources` 并把最小测试样本迁入 `tests/fixtures/static-data`，压缩 Footer、链、池、风险和代币自有图片，新增尺寸/字节构建门禁；榜单组件和样式独立异步加载，远程图使用固定币符占位、接近视口触发、异步解码与最多2并发。EVM UI 不再等待 RPC quick selection，quick 只验证健康顺序前2个节点且保留全节点 fallback，完整4样本测速延后到页面挂载3秒后的 idle；Solana Banner/榜单增加接近视口门禁。首屏测量脚本修复钱包场景存储并覆盖五类 profile，最终初始 CSS 降至9.23KB gzip，单元、E2E、生产构建和首屏边界门禁通过。
 - 修复榜单样式异步拆分造成的移动端级联顺序回归：将 1280/860/480/640 四组榜单专属响应式规则从全局 `components.css` 迁入 `token-ranking.css` 并置于基础规则之后，恢复三列紧凑卡片、短购买文案、整卡详情热区和移动详情布局；新增样式归属与顺序回归测试，并通过 390×844 Chrome 视口验证。
 - 修复 BNB RouteFi 快速提交的授权误报：错误解析不再把 RPC 的 `gas required exceeds allowance`/GasCap 当成 ERC-20 allowance，只有明确的 token allowance revert 才提示重新授权；原生币输入增加上下文保护，不会污染授权缓存。点击阶段 `eth_estimateGas` 保留钱包 Provider 首选，并在 GasCap、网络、超时或限流失败时通过应用公共 RPC fallback，确定性业务 revert 仍直接返回且不切节点。
-- 修复自动测税完成后仍误报税率超时及正常交易频繁 Gas 预估失败：提交协调器等待既有测税结果实际应用，当前方向已有可用 fresh 实测税率时使用实测值，failed/unavailable 无方向结果及 bootstrap/display-only 沿用第三方或手动候补而不再阻断；随后按当前有效滑点派生 quote key 并保持报价调度运行。旧滑点 executable snapshot 在进入 `eth_estimateGas` 前被二次拦截，被动预估金额更新不再取消快速提交，展示缓存 freshness 到期不再误判为测税未完成，且提交阶段不会重复发起测税。
+- 修复自动测税完成后仍误报税率超时、正常交易频繁 Gas 预估失败及点击后一段时间无 loading：提交入口在点击事件中同步切换 `finalLoading`；提交协调器等待既有测税结果实际应用，当前方向已有可用 fresh 实测税率时使用实测值，failed/unavailable 无方向结果及 bootstrap/display-only 沿用第三方或手动候补而不再阻断；随后按当前有效滑点派生 quote key 并保持报价调度运行。旧滑点 executable snapshot 在进入 `eth_estimateGas` 前被二次拦截，被动预估金额更新不再取消快速提交，展示缓存 freshness 到期不再误判为测税未完成，且提交阶段不会重复发起测税。
 
 ## 已废弃或被替代的方向
 
