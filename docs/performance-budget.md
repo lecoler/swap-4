@@ -32,7 +32,7 @@
 | `TransactionRecordsPage-*.js` | 3.28KB | 通过 15KB 页面预算 |
 | `TransactionRecordsPage-*.css` | 1.29KB | 仅进入交易记录路由时加载，不占用 Swap 首屏 CSS |
 | `LiquidityPage-*.js` | 15.13KB | Vite 展示值；报告原始 gzip 为 14.78KB，仍低于 15KB 页面预算 |
-| `SwapPage-*.js` | 20.47KB | Vite 展示值；门禁原始 gzip 为 19.99KB，受 20KB 硬门禁保护且静态图不得包含 viem/Multicall |
+| `SwapPage-*.js` | 20.63KB | Vite 展示值；门禁原始 gzip 为 20.14KB，其中 Handler 税率协调和现价 RPC 恢复只保留最多192字节的状态/懒依赖映射余量，探测与重试 runtime 仍动态加载，静态图不得包含 viem/Multicall |
 | `TokenRankingPanel-*.js` | 约 2.60KB | 组件与约1.98KB gzip样式从 Swap 核心拆出；图片接近视口后赋值且最多并发2张 |
 | `ThemeModeControl-*.js` | 1.79KB | Header/设置共享主题 view chunk；图标路径已等价精简 |
 
@@ -45,7 +45,7 @@
 | `dialog-extras` CSS | 建议 `<= 8KB gzip` |
 | 单个异步弹层 | `<= 10KB gzip` |
 | 普通异步业务页 | `<= 15KB gzip` |
-| `SwapPage` 核心入口 | 硬上限 `20KB gzip`，禁止静态引入 viem/Multicall 聚合读取 |
+| `SwapPage` 核心入口 | `20KB + 192B gzip` 严格上限，192B 仅容纳 Handler 税率协调与现价 RPC 恢复的状态/懒依赖映射；禁止静态引入 viem/Multicall 聚合读取 |
 | `evm-viem` | 建议 `<= 90KB gzip`，前提是不进入首屏 |
 | `SolanaShell` 核心入口 | 硬上限 `18KB gzip`，静态图禁止 Solana SDK、余额和提交 runtime |
 | `SolanaShell` 传递静态图 | 硬上限 `36KB gzip`，包含统一用户偏好基础设施，禁止全局刷新调度器回流 |

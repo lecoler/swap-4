@@ -71,9 +71,10 @@ const FORBIDDEN_FIRST_SCREEN_RESOURCES = [
   'banner-runtime',
   '/testResources/manifest.json',
 ];
-// Handler tax submit coordination adds only a small state hand-off to Swap core;
-// persistence, simulation and retry logic must remain in dynamic chunks.
-const EVM_SWAP_CORE_MAX_GZIP_BYTES = 20 * 1024 + 128;
+// Handler tax submit coordination and the lazy Handler-price RPC recovery dependency map
+// add only small state/chunk hand-offs; persistence, probes, simulation and retry logic
+// must remain in dynamic chunks.
+const EVM_SWAP_CORE_MAX_GZIP_BYTES = 20 * 1024 + 192;
 const FORBIDDEN_EVM_SWAP_STATIC_RESOURCES = [
   'evm-viem',
   'read-multicall',

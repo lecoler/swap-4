@@ -25,6 +25,21 @@ interface PendingEndpointFailure {
   kind: Exclude<RouteFiRpcFailureKind, 'business'>;
 }
 
+export interface RouteFiRpcEndpointValidationContext {
+  endpoint: RuntimeRpcEndpoint;
+  response: { data?: Hex };
+  call: (input: { to: `0x${string}`; data: Hex }) => Promise<{ data?: Hex }>;
+}
+
+export type RouteFiRpcEndpointValidator = (
+  context: RouteFiRpcEndpointValidationContext,
+) => Promise<void> | void;
+
+export interface RouteFiRpcFailoverOptions {
+  validateResponse?: RouteFiRpcEndpointValidator;
+  recordLatency?: boolean;
+}
+
 const ROUTEFI_INCOMPATIBLE_COOLDOWN_MS = 10 * 60_000;
 const ROUTEFI_TRANSIENT_COOLDOWN_MS = 30_000;
 const capabilityStates = new Map<string, RouteFiRpcCapabilityState>();
@@ -136,9 +151,10 @@ async function callRouteFiEndpoint(
   return { data: response.data, latencyMs: Math.max(0, now() - startedAt) };
 }
 
-async function callRouteFiWithFailover(
+export async function callRouteFiRpcWithFailover(
   chainId: number,
   input: { to: `0x${string}`; data: Hex },
+  options: RouteFiRpcFailoverOptions = {},
 ): Promise<{ data?: Hex }> {
   const endpoints = availableEndpoints(chainId);
   if (!endpoints.length) throw new Error(`No RPC endpoint is available for RouteFi on chain ${chainId}`);
@@ -147,12 +163,22 @@ async function callRouteFiWithFailover(
   for (const endpoint of endpoints) {
     try {
       const response = await callRouteFiEndpoint(endpoint, input);
-      clearCapabilityFailure(endpoint);
-      recordActiveRpcEndpointLatency({
-        chainId,
-        endpointId: endpoint.id,
-        latencyMs: response.latencyMs,
+      await options.validateResponse?.({
+        endpoint,
+        response,
+        call: async (probeInput) => {
+          const probeResponse = await callRouteFiEndpoint(endpoint, probeInput);
+          return { data: probeResponse.data };
+        },
       });
+      clearCapabilityFailure(endpoint);
+      if (options.recordLatency !== false) {
+        recordActiveRpcEndpointLatency({
+          chainId,
+          endpointId: endpoint.id,
+          latencyMs: response.latencyMs,
+        });
+      }
       if (failures.length) {
         markCapabilityFailures(failures);
         if (__DEV_EVENT_LOG__) {
@@ -179,7 +205,7 @@ export function createRouteFiQuoteRpcClient(chainId: number): ReadMulticallClien
   const cached = clients.get(chainId);
   if (cached) return cached;
   const client: ReadMulticallClient = {
-    call: (input) => callRouteFiWithFailover(chainId, input),
+    call: (input) => callRouteFiRpcWithFailover(chainId, input),
   };
   clients.set(chainId, client);
   return client;
