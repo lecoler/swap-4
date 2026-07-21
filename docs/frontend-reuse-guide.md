@@ -97,7 +97,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | 周期刷新 | `use-swap-refresh-effect.ts`、`swap-refresh-runtime.ts` |
 | 提交展示 | `tx/swap-action-model.ts`、`components/submit/**`；`resolveSwapAction()` 产出纯展示联合类型，`SwapSubmitAction` 每次只挂载一个语义按钮 |
 | 提交会话 | `tx/swap-submit-attempt.ts`、`use-swap-submit-attempt.ts`、`swap-submit-controller.ts`、`swap-submit-readiness.ts`；点击同步进入 waiting，控制重复提交、上下文失效、统一 deadline 和阶段迁移 |
-| 链上提交 | `use-swap-submit.ts`、`swap-submit-runtime.ts`、`swap-standard-submit-runtime.ts`；入口 runtime 负责共享前置与 RouteFi 编排，standard runtime 独立负责 native-wrap/内盘等非 RouteFi 的授权、批量和提交，CTA 不直接调用这些能力 |
+| 链上提交 | `use-swap-submit.ts`、`swap-submit-runtime.ts`、`swap-routefi-submit-runtime.ts`、`swap-standard-submit-runtime.ts`；入口 runtime 只负责共享前置、路由选择、记录和错误恢复，RouteFi runtime 独立负责授权、EIP-5792 原子批量、Gas 预估/fallback 与提交跟踪，standard runtime 独立负责 native-wrap/内盘等非 RouteFi 流程；两类执行 runtime 均按提交路径动态加载，CTA 不直接调用这些能力 |
 | 交易后刷新 | `use-post-tx-refresh.ts`、`post-tx-refresh-runtime.ts` |
 | 自动滑点 | `page/auto-slippage.ts` |
 | RouteFi quote | `domains/quotes/routefi-onchain-quote-source.ts`、`modes/routefi/**` |

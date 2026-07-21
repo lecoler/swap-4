@@ -9,9 +9,9 @@
 - 已完成阶段 0–7：建立基线、语义动作模型、多按钮唯一渲染、固定 CTA slot、`SubmitAttempt` 会话、既有 readiness 等待，以及 RouteFi/其他模式接入。
 - 已完成阶段 9：抽取共享钱包按钮，Header、EVM Swap 与 Solana Swap 已复用同一呈现和无障碍契约。
 - 已完成阶段 10 的自动化部分：全量单元测试、lint、生产构建、严格首屏预算和 22 项 E2E 均通过；未触发真实钱包签名或真实资金交易。
-- 阶段 8 已继续推进：native-wrap/内盘等非 RouteFi 的授权、批量和提交已迁入 `swap-standard-submit-runtime.ts`，原入口从 939 行降至 820 行；RouteFi 的授权、原子批量、Gas 预估与跟踪仍待独立迁移。
-- BSC 主网已完成“BNB 预填金额 → 导入 BULLA → 首次点击立即 loading → 拉起钱包确认页”的非广播基线；Chrome 安全策略禁止自动控制钱包扩展页，拒签后的 UI 恢复仍等待用户手动点击取消后复核。
-- 剩余验收：完成上述拒签恢复检查，并继续拆分 RouteFi runtime。本计划在两项完成前继续保留。
+- 阶段 8 的 runtime 拆分已完成：native-wrap/内盘等非 RouteFi 流程迁入 `swap-standard-submit-runtime.ts`，RouteFi 授权、原子批量、Gas 预估/fallback 与跟踪迁入 `swap-routefi-submit-runtime.ts`；两者均为按需 chunk，原入口从 939 行降至 468 行。
+- BSC 主网已完成“BNB 预填金额 → 导入 BULLA → 首次点击立即 loading → 拉起钱包确认页 → 用户拒签 → loading 退出”的非广播基线；拒签后页面恢复为“输入金额”，无 console error/warn 和成功通知。
+- 剩余工作：阶段 8 继续删除 `resolveSubmitState` 与旧 `SwapStatus` CTA 兼容分支；完成后再关闭计划并删除本文件及 docs 索引入口。
 
 ## 1. 背景
 
