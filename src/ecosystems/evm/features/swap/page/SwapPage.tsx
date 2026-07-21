@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getChain, ZERO_ADDRESS } from '../../../config/chains';
-import { getEnv } from '../../../config/env';
 import { calculateUsdValuation, type ValuationResult } from '../../../domains/market/usd-valuation';
 import type { GoPlusClient } from '../../../domains/risk/goplus';
 import type { HoneypotClient } from '../../../domains/risk/honeypot';
@@ -221,7 +220,7 @@ export function SwapPage(props: SwapPageProps) {
   const getGoPlusClient = useMemo(
     () => async () => {
       goPlusPromiseRef.current ??= import('../../../domains/risk/goplus').then(({ GoPlusClient }) => {
-        return new GoPlusClient(getEnv().riskApiBaseUrl);
+        return new GoPlusClient();
       });
       return goPlusPromiseRef.current;
     },

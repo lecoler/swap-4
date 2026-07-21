@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'preact/hooks';
-import { getEnv } from '../../config/env';
 import {
   fetchGeckoKlineData,
   findGeckoPoolForPair,
@@ -8,8 +7,6 @@ import {
   type KlineTokenRef,
   type KlineWindow,
 } from './kline';
-
-const env = getEnv();
 
 export type KlineDataStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'not-found' | 'error';
 
@@ -67,7 +64,6 @@ export function useKlineData(input: UseKlineDataInput): UseKlineDataResult {
     async function load() {
       const geckoPool = await findGeckoPoolForPair(input.chainId, input.tokenBase, input.tokenQuote, {
         signal: controller.signal,
-        baseUrl: env.geckoTerminalBaseUrl,
       });
       if (controller.signal.aborted) return;
       if (!geckoPool) {
@@ -77,7 +73,6 @@ export function useKlineData(input: UseKlineDataInput): UseKlineDataResult {
 
       const geckoData = await fetchGeckoKlineData(input.chainId, geckoPool.address, input.window, {
         signal: controller.signal,
-        baseUrl: env.geckoTerminalBaseUrl,
         chartToken: geckoPool.chartToken,
       });
       if (controller.signal.aborted) return;

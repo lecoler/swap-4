@@ -27,7 +27,7 @@ interface GoPlusProxyResponse {
 
 export class GoPlusClient {
   constructor(
-    private readonly baseUrl: string,
+    private readonly baseUrl = 'https://api.gopluslabs.io/api/v1',
     private readonly fetcher: typeof fetch = (input, init) => globalThis.fetch(input, init),
   ) {}
 

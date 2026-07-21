@@ -1,0 +1,102 @@
+# MuskSwap
+
+MuskSwap 是使用 Preact、TypeScript 和 Vite 构建的静态 Web3 前端，当前包含 EVM、Solana 兑换、流动性管理、交易记录和 `contracts/Handler.sol`。生产站点不依赖自建报价或签名后端，具体业务边界和实现状态请先阅读 [`docs/README.md`](docs/README.md)。
+
+## 本地开发
+
+项目使用 pnpm，仓库声明的版本为 `pnpm@11.9.0`。
+
+```bash
+pnpm install
+pnpm run dev
+```
+
+开发服务器启动前会先校验 RPC 配置。生产构建使用：
+
+```bash
+pnpm run build
+```
+
+构建会依次完成静态资源预算、TypeScript、Vite、内部 RPC 泄漏和首屏 runtime 边界检查；全部通过后自动把 `dist` 压缩为 `musk4-yyyyMMdd-HH-mm-ss.zip`，并移动到 `D:\LAN Sharing\www\musk-4`。因此当前完整构建和发布压缩流程面向 Windows PowerShell 环境。
+
+## 环境变量
+
+Vite 会在开发和生产构建时分别读取 `.env.development` 与 `.env.production`。这两个文件已被 Git 忽略，可从 `.env.example` 复制后按环境配置：
+
+```dotenv
+VITE_STATIC_DATA_BASE_URL=https://example.com
+```
+
+| 变量 | 是否必填 | 作用 |
+| --- | --- | --- |
+| `VITE_STATIC_DATA_BASE_URL` | 否 | 静态数据服务根地址，用于读取 `/manifest.json` 及其索引的 Banner、代币列表和代币榜单。未设置或留空时禁用这些远程静态数据。 |
+
+地址支持 HTTPS 绝对 URL、同域根相对路径，以及仅用于本地开发的 `http://localhost`、`http://127.0.0.1` 或 `http://[::1]`。地址不能包含用户名、密码、查询参数或 hash，末尾 `/` 会自动移除。
+
+所有 `VITE_` 变量都会被打入浏览器产物，禁止在其中填写私钥、Token、RPC 密钥或其他秘密。GoPlus 与 GeckoTerminal 使用代码内固定的公共 API 地址，不再通过环境变量覆盖。
+
+## package.json 脚本
+
+以下命令均在项目根目录通过 `pnpm run <脚本名>` 执行；`test` 等 pnpm 内置别名也可直接使用 `pnpm test`。
+
+### 开发与构建
+
+| 脚本 | 作用 |
+| --- | --- |
+| `dev` | 校验 RPC 配置后启动 Vite 开发服务器。 |
+| `build` | 执行静态资源检查、TypeScript 检查、Vite 生产构建、内部 RPC 泄漏扫描和严格首屏边界检查，最后生成并移动 ZIP 发布包。 |
+| `package:zip` | 不重新构建，只把当前 `dist` 压缩、校验并移动到发布目录。 |
+| `preview` | 在 `0.0.0.0` 启动 Vite 生产产物预览服务。 |
+| `measure:first-screen` | 使用 Playwright 测量首屏加载；默认访问 `http://127.0.0.1:4173/`，可用 `FIRST_SCREEN_URL` 覆盖，结果写入 `.tmp/first-screen-load-latest.json`。 |
+| `report:bundle` | 分析 Vite 模块图和 gzip 体积，报告写入 `.tmp/bundle-report-latest.json`。 |
+
+### RPC 配置
+
+| 脚本 | 作用 |
+| --- | --- |
+| `rpc:add` | 交互式录入并验证生产或内部开发 EVM RPC 节点。 |
+| `rpc:verify` | 联网复核已配置 RPC 的链 ID、连通性和能力；可按脚本参数选择写回或包含内部节点。 |
+| `check:rpc-config` | 执行本地 RPC 配置结构校验，`dev` 和完整检查都会调用。 |
+| `check:internal-rpc-leak` | 扫描生产构建，阻止内部 RPC URL 或密钥进入 `dist`。 |
+
+### 代码质量与测试
+
+| 脚本 | 作用 |
+| --- | --- |
+| `lint` | 使用 ESLint 检查整个仓库，任何 warning 都会失败。 |
+| `lint:fix` | 执行 ESLint 自动修复。 |
+| `test` | `test:unit` 的快捷入口。 |
+| `test:unit` | 使用 Vitest 运行全部单元与组件测试。 |
+| `test:e2e` | 使用 Playwright 运行端到端测试。 |
+| `check:static-assets` | 检查公开图片的尺寸、字节预算，并阻止测试资源进入公开目录。 |
+| `check:prod-logs` | 扫描构建产物，阻止开发日志和调试标记进入生产包。 |
+| `check:i18n` | 校验英文 key 及简中、繁中翻译模块的一致性。 |
+| `check:first-screen-runtime` | 严格校验首屏 chunk、CSS、SDK 和跨生态静态依赖预算。 |
+| `check` | 依次执行 lint、单元测试、RPC、国际化、生产构建及生产日志检查；其中构建会同时生成 ZIP。 |
+| `check:full` | 在 `check` 基础上继续运行全部 E2E 测试，作为发布前完整门禁。 |
+
+### Handler 合约工具
+
+| 脚本 | 作用 |
+| --- | --- |
+| `validate:handler-price` | 编译并只读验证 RouteFi Handler 的价格能力和部署兼容性。 |
+| `validate:handler-tax` | 编译并验证 Handler 测税路线、提取接口及相关链上约束。 |
+| `test:handler-withdraw` | 使用 Node Test Runner 测试 Handler BNB 提取脚本的配置与保护逻辑。 |
+| `withdraw:handler-bnb` | 读取 `contracts/.env`，校验 BSC、合约、owner 和显式确认后发送 `withdrawAllBNB` 交易。该命令会产生真实链上写入，只能由合约 owner 谨慎执行。 |
+
+## 推荐验证
+
+普通开发至少运行：
+
+```bash
+pnpm run lint
+pnpm run test:unit
+```
+
+发布前运行：
+
+```bash
+pnpm run check:full
+```
+
+更详细的开发规则、性能预算、RPC 管理和业务约束见 [`docs/README.md`](docs/README.md)。

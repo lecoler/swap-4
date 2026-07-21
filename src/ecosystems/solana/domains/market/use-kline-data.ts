@@ -23,10 +23,6 @@ export interface UseSolanaKlineDataResult {
   refetch: () => void;
 }
 
-function geckoBaseUrl(): string {
-  return import.meta.env.VITE_GECKO_API_BASE_URL?.replace(/\/$/, '') || 'https://api.geckoterminal.com/api/v2';
-}
-
 function isAbortError(reason: unknown): boolean {
   return reason instanceof Error && reason.name === 'AbortError';
 }
@@ -63,7 +59,6 @@ export function useSolanaKlineData(input: UseSolanaKlineDataInput): UseSolanaKli
     async function load() {
       const geckoPool = await findSolanaGeckoPoolForPair(input.tokenBase, input.tokenQuote, {
         signal: controller.signal,
-        baseUrl: geckoBaseUrl(),
       });
       if (controller.signal.aborted) return;
       if (!geckoPool) {
@@ -73,7 +68,6 @@ export function useSolanaKlineData(input: UseSolanaKlineDataInput): UseSolanaKli
 
       const geckoData = await fetchSolanaGeckoKlineData(geckoPool.address, input.window, {
         signal: controller.signal,
-        baseUrl: geckoBaseUrl(),
         chartToken: geckoPool.chartToken,
       });
       if (controller.signal.aborted) return;
