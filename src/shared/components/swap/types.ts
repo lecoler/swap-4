@@ -48,6 +48,7 @@ export interface SwapPanelViewProps {
   submitDisabled?: boolean;
   submitLoading?: boolean;
   submitWarning?: boolean;
+  submitAction?: ComponentChildren;
   error?: string;
   details?: ComponentChildren;
   showDetails?: boolean;

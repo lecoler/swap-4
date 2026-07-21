@@ -49,11 +49,13 @@ export async function waitForExecutableRouteFiQuote(
   return false;
 }
 
-export async function prepareRouteFiQuoteSubmit(getCurrent: () => UseSwapSubmitInput): Promise<boolean> {
+export async function prepareRouteFiQuoteSubmit(
+  getCurrent: () => UseSwapSubmitInput,
+  deadline = Date.now() + ROUTEFI_SUBMIT_WAIT_MS,
+): Promise<boolean> {
   const initial = getCurrent();
   const expectedContextKey = routeFiSubmitContextKey(initial);
-  initial.setStatus('finalLoading');
-  const ready = await waitForExecutableRouteFiQuote(getCurrent, expectedContextKey);
+  const ready = await waitForExecutableRouteFiQuote(getCurrent, expectedContextKey, deadline);
   if (!ready && routeFiSubmitContextKey(getCurrent()) === expectedContextKey) {
     getCurrent().setStatus('previewReady');
     getCurrent().setError(t('Latest quote refresh timed out. Please retry.'));

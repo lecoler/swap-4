@@ -158,6 +158,7 @@ export const zhCNEvm: LocaleMessages = {
   "Checking tax": "测税中",
   "Tax check timed out. Please retry.": "税率确认超时，请重试。",
   "Latest quote refresh timed out. Please retry.": "最新报价更新超时，请重试。",
+  "Trade preparation timed out. Please retry.": "交易准备超时，请重试。",
   "Buy": "买",
   "Sell": "卖",
   "Transfer": "转",

@@ -10,6 +10,7 @@ import { MobileBottomNav } from '../../../shared/components/MobileBottomNav';
 import { BRAND_LOGO_SRC, BRAND_NAME } from '../../../shared/brand';
 import type { ThemeMode } from '../../../shared/theme/theme';
 import { ThemeModeControl } from '../../../shared/components/ThemeModeControl';
+import { ConnectWalletButton, WalletAccountButton } from '../../../shared/components/wallet/WalletActionButton';
 import { compactWalletAddress } from '../domains/tokens/address-format';
 import type { WalletState, WalletTarget } from '../domains/wallet/wallet-types';
 
@@ -86,16 +87,16 @@ export function AppHeader(props: AppHeaderProps) {
             options={LOCALE_OPTIONS}
           />
           <ThemeModeControl mode={props.themeMode} variant="header" onChange={props.onThemeChange} />
-          <button
-            class={`button primary wallet-action${props.wallet ? ' connected' : ''}`}
-            type="button"
-            aria-label={walletLabel}
-            onClick={props.onConnect}
-          >
-            {walletAsset ? <img class="wallet-action-icon" src={walletAsset.src} alt="" /> : null}
-            <span class="wallet-action-label wallet-action-label-full">{walletLabel}</span>
-            {props.wallet ? <span class="wallet-action-label wallet-action-label-mobile">{mobileWalletLabel}</span> : null}
-          </button>
+          {props.wallet ? (
+            <WalletAccountButton
+              label={walletLabel}
+              mobileLabel={mobileWalletLabel}
+              iconSrc={walletAsset?.src}
+              onClick={props.onConnect}
+            />
+          ) : (
+            <ConnectWalletButton label={walletLabel} onClick={props.onConnect} />
+          )}
         </div>
       </header>
       <MobileBottomNav activeRoute={props.activeRoute} routes={NAV_ROUTES} onNavigate={props.onNavigate} />

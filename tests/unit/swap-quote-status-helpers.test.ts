@@ -10,5 +10,9 @@ describe('swap quote polling status', () => {
     expect(shouldPauseQuotePolling('approving')).toBe(true);
     expect(shouldPauseQuotePolling('batchSubmitting')).toBe(true);
     expect(shouldPauseQuotePolling('swapSubmitting')).toBe(true);
+    expect(shouldPauseQuotePolling('previewLoading', 'waitingDependencies')).toBe(false);
+    expect(shouldPauseQuotePolling('previewReady', 'approvalPending')).toBe(false);
+    expect(shouldPauseQuotePolling('previewReady', 'buildingTransaction')).toBe(true);
+    expect(shouldPauseQuotePolling('previewReady', 'approving')).toBe(true);
   });
 });

@@ -83,6 +83,10 @@ export interface UseSwapSubmitInput {
   defaultGasPriceWei?: string;
   gasPriceWei?: string;
   atomicBatchSupported?: boolean;
+  balanceReady?: boolean;
+  allowanceReady?: boolean;
+  capabilityReady?: boolean;
+  gasPriceReady?: boolean;
   editedSide: EditedSide;
   finalQuote?: FinalQuote;
   hasActiveAmount: boolean;

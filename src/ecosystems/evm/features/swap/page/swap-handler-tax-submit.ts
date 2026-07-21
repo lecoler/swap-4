@@ -71,11 +71,12 @@ export async function waitForExecutableHandlerTaxQuote(
   return waitForExecutableRouteFiQuote(getCurrent, expectedContextKey, deadline);
 }
 
-export async function prepareHandlerTaxSubmit(getCurrent: () => UseSwapSubmitInput): Promise<boolean> {
+export async function prepareHandlerTaxSubmit(
+  getCurrent: () => UseSwapSubmitInput,
+  deadline = Date.now() + HANDLER_TAX_SUBMIT_WAIT_MS,
+): Promise<boolean> {
   const initial = getCurrent();
   const expectedContextKey = handlerTaxSubmitContextKey(initial);
-  const deadline = Date.now() + HANDLER_TAX_SUBMIT_WAIT_MS;
-  initial.setStatus('finalLoading');
   const registeredTax = await waitForRegisteredHandlerTax(getCurrent, expectedContextKey, deadline);
   if (!registeredTax) {
     initial.setStatus('previewReady');

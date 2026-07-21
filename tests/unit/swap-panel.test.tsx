@@ -133,4 +133,67 @@ describe('SwapPanel', () => {
     expect((button as HTMLButtonElement).disabled).toBe(false);
     expect(button.getAttribute('aria-busy')).toBeNull();
   });
+
+  it('accepts submit intent while background readiness is still pending', () => {
+    const onSubmit = vi.fn();
+    render(
+      <SwapPanel
+        chainId={56}
+        tokenIn={token}
+        tokenOut={token}
+        payAmount="1"
+        receiveAmount="2"
+        payBalance="10"
+        walletConnected
+        status="previewReady"
+        balanceReady={false}
+        allowanceReady={false}
+        capabilityReady={false}
+        gasPriceReady={false}
+        onOpenChart={vi.fn()}
+        onPayAmount={vi.fn()}
+        onReceiveAmount={vi.fn()}
+        onSelectPayToken={vi.fn()}
+        onSelectReceiveToken={vi.fn()}
+        onSwitchTokens={vi.fn()}
+        onSettings={vi.fn()}
+        onQuickAmount={vi.fn()}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    const button = document.querySelector('.swap-cta') as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    expect(onSubmit).toHaveBeenCalledOnce();
+  });
+
+  it('keeps preparing loading visible when a quote update changes the legacy status', () => {
+    render(
+      <SwapPanel
+        chainId={56}
+        tokenIn={token}
+        tokenOut={token}
+        payAmount="1"
+        receiveAmount="2"
+        payBalance="10"
+        walletConnected
+        status="previewReady"
+        submitAttemptPhase="waitingDependencies"
+        onOpenChart={vi.fn()}
+        onPayAmount={vi.fn()}
+        onReceiveAmount={vi.fn()}
+        onSelectPayToken={vi.fn()}
+        onSelectReceiveToken={vi.fn()}
+        onSwitchTokens={vi.fn()}
+        onSettings={vi.fn()}
+        onQuickAmount={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    const button = document.querySelector('.swap-cta') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+  });
 });

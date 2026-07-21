@@ -104,6 +104,7 @@ import {
 import { useSwapRefreshEffect } from './use-swap-refresh-effect';
 import { useInternalModeInitEffect } from './use-internal-mode-init-effect';
 import { useSwapSubmit } from './use-swap-submit';
+import { useSwapSubmitAttempt } from './use-swap-submit-attempt';
 import { useHandlerTaxEffect } from './use-handler-tax-effect';
 import {
   getStoredAutoSlippageEnabled,
@@ -209,6 +210,15 @@ export function SwapPage(props: SwapPageProps) {
   const [selectionTaxRoutesReadyKey, setSelectionTaxRoutesReadyKey] = useState('');
   const selectionTaxReverseRouteCacheRef = useRef<HandlerTaxReverseRouteCache>(new Map());
   const [activeSwapMode, setActiveSwapMode] = useState<SwapMode>('routefi');
+  const submitAttempt = useSwapSubmitAttempt({
+    chainId,
+    account: wallet?.account,
+    tokenIn: tokenIn?.address,
+    tokenOut: tokenOut?.address,
+    editedSide,
+    payAmount,
+    receiveAmount,
+  });
   const [activeInternalMatch, setActiveInternalMatch] = useState<InternalPoolMatch>();
   const [internalModeInitState, setInternalModeInitState] = useState<InternalModeInitState>();
   const [prices, setPrices] = useState<Record<string, number>>({});
@@ -507,7 +517,7 @@ export function SwapPage(props: SwapPageProps) {
     tokenOut,
     wallet?.account,
   ]);
-  const quotePollingSubmitting = shouldPauseQuotePolling(status);
+  const quotePollingSubmitting = shouldPauseQuotePolling(status, submitAttempt.state.phase);
   const readinessPrecheckKey = useMemo(() => {
     if (!wallet || !tokenIn || !tokenOut || !quoteResult || quoteResult.sourceId === 'native-wrap') return '';
     if (executablePreviewKey !== currentQuoteKey
@@ -693,6 +703,7 @@ export function SwapPage(props: SwapPageProps) {
     balanceDirtyKeyRef,
     latestSwapAsyncContextRef,
     latestSwapStatusRef,
+    submitAttemptRef: submitAttempt.current,
     pendingSwapRefreshRunKeyRef,
     readinessPrecheckKeyRef,
     swapRefreshHandleRef,
@@ -1098,10 +1109,24 @@ export function SwapPage(props: SwapPageProps) {
     }
   };
 
+  const routeFiReadinessActive = activeSwapMode === 'routefi'
+    && hasActiveAmount
+    && quoteResult?.sourceId !== 'native-wrap';
+  const routeFiBatchPath = Boolean(
+    finalQuote?.needApprove && batchSettings.gasSavingEnabled && batchSettings.gasSavingSupported,
+  );
+  const routeFiAllowanceReady = Boolean(
+    allowanceReadinessKey && readinessPrecheckReadyKey === allowanceReadinessKey,
+  );
+
   const { submit, preload: preloadSubmit } = useSwapSubmit({
     activeSwapMode,
     batchGasSavingEnabled: batchSettings.gasSavingEnabled,
     atomicBatchSupported: batchSettings.gasSavingSupported,
+    balanceReady: routeFiReadinessActive ? payBalance !== undefined : undefined,
+    allowanceReady: routeFiReadinessActive ? routeFiAllowanceReady : undefined,
+    capabilityReady: routeFiReadinessActive ? !batchSettings.gasSavingChecking : undefined,
+    gasPriceReady: routeFiReadinessActive ? routeFiBatchPath || gasSettings.gasPriceReady : undefined,
     chainId,
     currentQuoteKey,
     executablePreviewKey,
@@ -1150,7 +1175,7 @@ export function SwapPage(props: SwapPageProps) {
     setQuoteResult,
     setReceiveAmount,
     setStatus,
-  });
+  }, submitAttempt);
 
   useEffect(() => {
     if (!wallet || !hasActiveAmount || activeSwapMode !== 'routefi') return;
@@ -1162,15 +1187,6 @@ export function SwapPage(props: SwapPageProps) {
     if (settingsOpen && wallet) void gasSettings.refreshDefaultGasPrice();
   }, [gasSettings.refreshDefaultGasPrice, settingsOpen, wallet]);
 
-  const routeFiReadinessActive = activeSwapMode === 'routefi'
-    && hasActiveAmount
-    && quoteResult?.sourceId !== 'native-wrap';
-  const routeFiBatchPath = Boolean(
-    finalQuote?.needApprove && batchSettings.gasSavingEnabled && batchSettings.gasSavingSupported,
-  );
-  const routeFiAllowanceReady = Boolean(
-    allowanceReadinessKey && readinessPrecheckReadyKey === allowanceReadinessKey,
-  );
   function resetQuoteAfterTokenChange() {
     // Preact 可能在本次事件状态批处理提交前先完成旧报价 Promise；同步失效旧上下文，禁止迟到结果回填新币对。
     latestSwapAsyncContextRef.current = buildSwapAsyncContext({
@@ -1495,6 +1511,7 @@ export function SwapPage(props: SwapPageProps) {
           submitText={submitText}
           submitWarning={effectiveSlippageBps > SWAP_WARNING_SLIPPAGE_BPS}
           status={status}
+          submitAttemptPhase={submitAttempt.state.phase}
           error={quoteBlockingMessage ? '' : error}
           quoteBlockingMessage={quoteBlockingMessage}
           // preview 刷新中若已有非 0 本地估算，主按钮保持原提交流程。

@@ -3,13 +3,24 @@ import type { Token } from '../../../domains/routefi/types';
 import type { ValuationResult } from '../../../domains/market/usd-valuation';
 import { RISK_INDICATOR_LABELS, type TokenRiskSummary } from '../../../domains/risk/token-risk-model';
 import type { SwapStatus } from '../tx/swap-machine';
-import { resolveSubmitState } from '../tx/submit-state';
+import { isSubmitAttemptLoading, type SubmitAttemptPhase } from '../tx/swap-submit-attempt';
 import { t } from '../../../../../shared/i18n';
 import { formatBalanceAmount, formatUsdAmount } from '../../../../../shared/format/number';
 import { SwapPanelView } from '../../../../../shared/components/swap/SwapPanelView';
 import type { SwapRiskView, SwapTokenView } from '../../../../../shared/components/swap/types';
 import { formatPriceImpactBps, getPriceImpactLevel } from '../../../domains/market/price-impact';
 import { TokenAvatar } from '../../../components/TokenAvatar';
+import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
+import { ConnectWalletButton } from '../../../../../shared/components/wallet/WalletActionButton';
+
+let swapSubmitActionPromise: Promise<typeof import('./submit/SwapSubmitAction')> | undefined;
+const loadSwapSubmitAction = () => {
+  swapSubmitActionPromise ??= import('./submit/SwapSubmitAction').catch((error) => {
+    swapSubmitActionPromise = undefined;
+    throw error;
+  });
+  return swapSubmitActionPromise.then((module) => module.SwapSubmitAction);
+};
 
 interface SwapPanelProps {
   chainId: number;
@@ -31,6 +42,7 @@ interface SwapPanelProps {
   allowanceReady?: boolean;
   gasPriceReady?: boolean;
   capabilityReady?: boolean;
+  submitAttemptPhase?: SubmitAttemptPhase;
   valuation?: ValuationResult;
   tokenInRisk?: TokenRiskSummary;
   tokenOutRisk?: TokenRiskSummary;
@@ -84,16 +96,8 @@ function formatBalance(balance: string | undefined): string {
 }
 
 export function SwapPanel(props: SwapPanelProps) {
-  const submitLoading =
-    props.walletConnected !== false &&
-    (
-      props.status === 'finalLoading' ||
-      props.status === 'batchSubmitting' ||
-      props.status === 'approving' ||
-      props.status === 'approvalPending' ||
-      props.status === 'swapSubmitting'
-    );
-  const submitState = resolveSubmitState({
+  const SwapSubmitAction = useLazyComponent(props.walletConnected !== false, loadSwapSubmitAction);
+  const submitInput = {
     status: props.status,
     tokenIn: props.tokenIn,
     tokenOut: props.tokenOut,
@@ -130,7 +134,36 @@ export function SwapPanel(props: SwapPanelProps) {
       launched: t('Launched'),
       tradingUnavailable: t('Trading unavailable'),
     },
-  });
+  };
+  const submitAttemptPhase = props.submitAttemptPhase ?? 'idle';
+  const fallbackLoading = isSubmitAttemptLoading(submitAttemptPhase);
+  const fallbackText = props.walletConnected === false
+    ? submitInput.text.connectWallet
+    : props.quoteBlockingMessage || (fallbackLoading ? submitInput.text.finalLoading : (props.submitText ?? t('Swap')));
+  const fallbackDisabled = props.walletConnected !== false && (
+    fallbackLoading
+    || Boolean(props.quoteBlockingMessage)
+    || !props.tokenIn
+    || !props.tokenOut
+    || !(Number(props.payAmount) > 0)
+  );
+  const submitAction = props.walletConnected === false ? (
+    <ConnectWalletButton
+      presentation="swap"
+      label={submitInput.text.connectWallet}
+      warning={props.submitWarning}
+      onClick={props.onSubmit}
+    />
+  ) : SwapSubmitAction ? (
+    <SwapSubmitAction
+      input={{
+        ...submitInput,
+        submitAttemptPhase,
+        warning: props.submitWarning,
+      }}
+      onSubmit={props.onSubmit}
+    />
+  ) : undefined;
 
   return (
     <SwapPanelView
@@ -169,10 +202,11 @@ export function SwapPanel(props: SwapPanelProps) {
         onTokenIntent: props.onTokenSelectorIntent,
         onOpenRisk: () => props.onOpenRisk?.('out'),
       }}
-      submitText={submitState.text}
-      submitDisabled={submitState.disabled}
-      submitLoading={submitLoading}
+      submitText={fallbackText}
+      submitDisabled={fallbackDisabled}
+      submitLoading={fallbackLoading}
       submitWarning={props.submitWarning}
+      submitAction={submitAction}
       error={props.quoteBlockingMessage ? undefined : props.error}
       details={props.details}
       showDetails={props.showDetails}

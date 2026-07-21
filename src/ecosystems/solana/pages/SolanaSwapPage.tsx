@@ -2,6 +2,7 @@ import type { Connection } from '@solana/web3.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { SwapPanelView } from '../../../shared/components/swap/SwapPanelView';
 import { SwapBannerPlaceholder } from '../../../shared/components/swap/SwapBannerPlaceholder';
+import { ConnectWalletButton } from '../../../shared/components/wallet/WalletActionButton';
 import type { ActiveStaticBanner, ActiveStaticTokenRankingItem } from '../../../shared/static-data';
 import { readTokenRankingVisibility, writeTokenRankingVisibility } from '../../../shared/token-ranking/visibility';
 import { logDevEvent } from '../../../shared/debug/dev-event-log';
@@ -969,6 +970,13 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           onOpenRisk: () => setRiskSide('receive'),
         }}
         submitText={submitText}
+        submitAction={!props.walletAddress ? (
+          <ConnectWalletButton
+            presentation="swap"
+            label={submitText}
+            onClick={props.onConnectWallet}
+          />
+        ) : undefined}
         rankingVisible={rankingVisible}
         onToggleRanking={toggleRanking}
         submitDisabled={!props.walletAddress ? false : submitDisabled}

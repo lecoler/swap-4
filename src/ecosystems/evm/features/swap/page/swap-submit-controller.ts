@@ -1,6 +1,38 @@
 import type { UseSwapSubmitInput } from './swap-submit-runtime';
+import type { SubmitAttemptPhase } from '../tx/swap-submit-attempt';
+import type { SwapStatus } from '../tx/swap-machine';
 
-export async function runSwapSubmitController(getCurrent: () => UseSwapSubmitInput): Promise<void> {
+function submitAttemptPhaseFromStatus(status: SwapStatus): SubmitAttemptPhase | undefined {
+  switch (status) {
+    case 'finalLoading': return 'buildingTransaction';
+    case 'approveReady': return 'approveReady';
+    case 'approving': return 'approving';
+    case 'approvalPending': return 'approvalPending';
+    case 'readyToSwap': return 'swapReady';
+    case 'batchSubmitting': return 'batchSubmitting';
+    case 'swapSubmitting': return 'swapSubmitting';
+    case 'error': return 'failed';
+    default: return undefined;
+  }
+}
+
+interface SubmitControllerSession {
+  sessionId: number;
+  deadline: number;
+  transition: (sessionId: number, phase: Exclude<SubmitAttemptPhase, 'idle'>) => void;
+  complete: (sessionId: number) => void;
+}
+
+export async function runSwapSubmitController(
+  getCurrent: () => UseSwapSubmitInput,
+  session: SubmitControllerSession,
+): Promise<void> {
+  if (!getCurrent().wallet) {
+    const runtime = await import('./swap-submit-runtime');
+    await runtime.runSwapSubmit(getCurrent());
+    session.complete(session.sessionId);
+    return;
+  }
   const currentQuoteResult = getCurrent().quoteResult;
   const routeFiSubmit = currentQuoteResult
     ? currentQuoteResult.sourceId === 'routefi'
@@ -11,26 +43,86 @@ export async function runSwapSubmitController(getCurrent: () => UseSwapSubmitInp
     getCurrent().taxKey !== undefined
   ) {
     taxCoordinator = await import('./swap-handler-tax-submit');
-    if (!await taxCoordinator.prepareHandlerTaxSubmit(getCurrent)) return;
+    if (!await taxCoordinator.prepareHandlerTaxSubmit(getCurrent, session.deadline)) {
+      session.transition(session.sessionId, 'failed');
+      return;
+    }
   } else if (routeFiSubmit) {
     const readiness = await import('./swap-routefi-submit-readiness');
-    if (!await readiness.prepareRouteFiQuoteSubmit(getCurrent)) return;
+    if (!await readiness.prepareRouteFiQuoteSubmit(getCurrent, session.deadline)) {
+      session.transition(session.sessionId, 'failed');
+      return;
+    }
+  }
+  if (routeFiSubmit) {
+    const readiness = await import('./swap-submit-readiness');
+    if (!await readiness.waitForExistingSubmitReadiness(getCurrent, session.deadline)) {
+      session.transition(session.sessionId, 'failed');
+      return;
+    }
   }
   const runtime = await import('./swap-submit-runtime');
+  let lastRuntimeStatus = getCurrent().status;
+  let approvalFlow = lastRuntimeStatus === 'approveReady';
+  const originalSetStatus = getCurrent().setStatus;
+  const setStatus: UseSwapSubmitInput['setStatus'] = (next) => {
+    const resolved = typeof next === 'function' ? next(lastRuntimeStatus) : next;
+    lastRuntimeStatus = resolved;
+    if (resolved === 'approving' || resolved === 'approvalPending') approvalFlow = true;
+    originalSetStatus(next);
+    const phase = submitAttemptPhaseFromStatus(resolved);
+    if (phase && phase !== 'idle') session.transition(session.sessionId, phase);
+  };
+  session.transition(session.sessionId, 'buildingTransaction');
+  const currentRuntimeInput = { ...getCurrent(), setStatus };
   const runtimeInput: UseSwapSubmitInput = routeFiSubmit
     ? {
-        ...getCurrent(),
+        ...currentRuntimeInput,
         recoverHandlerTaxAfterGasFailure: async () => {
           taxCoordinator ??= await import('./swap-handler-tax-submit');
           return taxCoordinator.recoverHandlerTaxAfterGasFailure(getCurrent);
         },
       }
-    : getCurrent();
+    : currentRuntimeInput;
   const outcome = await runtime.runSwapSubmit(runtimeInput);
-  if (outcome !== 'tax-retry') return;
-  taxCoordinator ??= await import('./swap-handler-tax-submit');
-  const expectedContextKey = taxCoordinator.handlerTaxSubmitContextKey(getCurrent());
-  if (await taxCoordinator.refreshAndWaitForExecutableHandlerTaxQuote(getCurrent, expectedContextKey)) {
-    await runtime.runSwapSubmit(getCurrent());
+  if (outcome === 'tax-retry') {
+    taxCoordinator ??= await import('./swap-handler-tax-submit');
+    const expectedContextKey = taxCoordinator.handlerTaxSubmitContextKey(getCurrent());
+    if (await taxCoordinator.refreshAndWaitForExecutableHandlerTaxQuote(getCurrent, expectedContextKey)) {
+      await runtime.runSwapSubmit({ ...getCurrent(), setStatus });
+    } else {
+      session.transition(session.sessionId, 'failed');
+      return;
+    }
+  }
+
+  if (routeFiSubmit && lastRuntimeStatus === 'previewLoading') {
+    session.transition(session.sessionId, 'waitingDependencies');
+    const readiness = await import('./swap-routefi-submit-readiness');
+    if (await readiness.prepareRouteFiQuoteSubmit(getCurrent, session.deadline)) {
+      if (!approvalFlow) {
+        session.transition(session.sessionId, 'buildingTransaction');
+        lastRuntimeStatus = getCurrent().status;
+        await runtime.runSwapSubmit({
+          ...getCurrent(),
+          setStatus,
+          recoverHandlerTaxAfterGasFailure: async () => {
+            taxCoordinator ??= await import('./swap-handler-tax-submit');
+            return taxCoordinator.recoverHandlerTaxAfterGasFailure(getCurrent);
+          },
+        });
+      } else {
+        setStatus('readyToSwap');
+      }
+    } else {
+      session.transition(session.sessionId, 'failed');
+      return;
+    }
+  }
+
+  if (lastRuntimeStatus === 'idle' || lastRuntimeStatus === 'previewReady') {
+    session.complete(session.sessionId);
+  } else if (lastRuntimeStatus === 'error') {
+    session.transition(session.sessionId, 'failed');
   }
 }

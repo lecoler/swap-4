@@ -91,6 +91,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     input.isPreviewFresh,
     input.latestSwapAsyncContextRef,
     input.latestSwapStatusRef,
+    input.submitAttemptRef,
     input.pendingSwapRefreshRunKeyRef,
     input.pollingQuoteContext,
     input.previewKey,

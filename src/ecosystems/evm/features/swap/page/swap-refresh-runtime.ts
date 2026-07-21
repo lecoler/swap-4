@@ -46,6 +46,7 @@ import { isInternalSwapMode } from './swap-internal-mode-helpers';
 import { resolveQuoteReadyStatus } from './swap-quote-status-helpers';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import type { SwapStatus } from '../tx/swap-machine';
+import { shouldPauseQuoteForSubmitAttempt, type SubmitAttemptState } from '../tx/swap-submit-attempt';
 import { loadInternalMode } from './internal-mode-loaders';
 import { getSwapQuoteRegistry } from './quote-registry-runtime';
 import type { InternalModeInitState, SwapAsyncContext, SwapPairBalanceResult } from './swap-page-types';
@@ -122,6 +123,7 @@ export interface SwapRefreshEffectInput {
   balanceDirtyKeyRef: { current: string };
   latestSwapAsyncContextRef: { current: SwapAsyncContext };
   latestSwapStatusRef: { current: SwapStatus };
+  submitAttemptRef: { current: SubmitAttemptState };
   pendingSwapRefreshRunKeyRef: { current: string };
   readinessPrecheckKeyRef: { current: string };
   swapRefreshHandleRef: { current: RefreshTaskHandle | null };
@@ -216,7 +218,11 @@ export async function runSwapRefreshRuntime(
       input.setInternalModeKind(result.internalDetails?.kind);
       input.setPreviewKey(requestKey);
       input.setExecutablePreviewKey(requestKey);
-      if (input.latestSwapStatusRef.current !== 'approveReady' && input.latestSwapStatusRef.current !== 'approvalPending') {
+      if (
+        !shouldPauseQuoteForSubmitAttempt(input.submitAttemptRef.current.phase)
+        && input.latestSwapStatusRef.current !== 'approveReady'
+        && input.latestSwapStatusRef.current !== 'approvalPending'
+      ) {
         input.setStatus(resolveQuoteReadyStatus(result));
       }
       input.setEstimatedQuoteActive(false);
@@ -246,6 +252,7 @@ export async function runSwapRefreshRuntime(
 
     const resetUnavailableQuote = (quoteError: unknown, requestKey: string) => {
       if (!isCurrentQuoteContext(requestKey)) return;
+      if (shouldPauseQuoteForSubmitAttempt(input.submitAttemptRef.current.phase)) return;
       if (input.latestSwapStatusRef.current !== 'previewLoading' && input.previewKey === requestKey) return;
       if (__DEV_EVENT_LOG__ && getRouteFiOnchainErrorCode(quoteError) === 'TOKEN_TO_TOKEN_NOT_ALLOWED') {
         logDevEvent(
@@ -508,8 +515,10 @@ export async function runSwapRefreshRuntime(
         }
         if (nextFinalQuote.needApprove) {
           input.setFinalQuote(nextFinalQuote);
-          input.latestSwapStatusRef.current = 'approveReady';
-          input.setStatus('approveReady');
+          if (!shouldPauseQuoteForSubmitAttempt(input.submitAttemptRef.current.phase)) {
+            input.latestSwapStatusRef.current = 'approveReady';
+            input.setStatus('approveReady');
+          }
         } else {
           // 不需要授权时不缓存 swap calldata；用户点击交易时再用最新 quote 构造 final quote。
           input.setFinalQuote(undefined);

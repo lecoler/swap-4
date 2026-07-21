@@ -74,18 +74,22 @@ export function SwapPanelView(props: SwapPanelViewProps) {
       <div class={`swap-details-shell${showDetails ? ' expanded' : ''}`} aria-hidden={!showDetails}>
         <div class="swap-details-shell-inner">{detailsMounted ? props.details : null}</div>
       </div>
-      <Button
-        className={`swap-cta${props.submitWarning ? ' swap-cta-warning' : ''}`}
-        variant="primary"
-        size="lg"
-        block
-        ariaLabel={props.submitText}
-        disabled={props.submitDisabled}
-        loading={props.submitLoading}
-        onClick={props.onSubmit}
-      >
-        {props.submitText}
-      </Button>
+      <div class="swap-submit-action" aria-live="polite" aria-atomic="true">
+        {props.submitAction ?? (
+          <Button
+            className={`swap-cta${props.submitWarning ? ' swap-cta-warning' : ''}`}
+            variant="primary"
+            size="lg"
+            block
+            ariaLabel={props.submitText}
+            disabled={props.submitDisabled}
+            loading={props.submitLoading}
+            onClick={props.onSubmit}
+          >
+            {props.submitText}
+          </Button>
+        )}
+      </div>
       <ErrorBanner message={props.error} />
     </section>
   );

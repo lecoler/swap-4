@@ -2001,6 +2001,10 @@ html[data-theme='dark'] .brand-title {
   }
 }
 
+.swap-submit-action {
+  min-height: 60px;
+}
+
 @media (min-width: 861px) {
   .topbar {
     max-width: none;

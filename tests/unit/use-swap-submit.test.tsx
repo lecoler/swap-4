@@ -49,6 +49,7 @@ function readyRouteFiInput(overrides: Partial<UseSwapSubmitInput> = {}): UseSwap
     slippageBps: 100,
     tokenIn: bnb,
     tokenOut: usdt,
+    wallet: {} as UseSwapSubmitInput['wallet'],
     currentQuoteKey: quoteKey,
     executablePreviewKey: quoteKey,
     preview: { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT' },
@@ -97,6 +98,7 @@ function TaxWaitHarness() {
     currentQuoteKey: quoteKey,
     executablePreviewKey: quoteKey,
     currentHandlerTaxDetails,
+    wallet: {} as UseSwapSubmitInput['wallet'],
     preview: { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT' },
     requestExecutableQuoteRefresh: vi.fn(),
     quoteResult: { sourceId: 'routefi', requestKey: quoteKey },
@@ -130,16 +132,28 @@ describe('useSwapSubmit', () => {
     await waitFor(() => expect(runSwapSubmitMock).toHaveBeenCalledTimes(2));
   });
 
-  it('shows the RouteFi preparing state in the click event before async submit work', async () => {
+  it('starts the submit attempt in the click event before async submit work', async () => {
     runSwapSubmitMock.mockReset();
     runSwapSubmitMock.mockResolvedValue(undefined);
     const setStatus = vi.fn();
+    const start = vi.fn(() => 1);
     const input = readyRouteFiInput({ setStatus });
-    render(<Harness input={input} />);
+    function AttemptHarness() {
+      const { submit } = useSwapSubmit(input, {
+        state: { phase: 'idle' },
+        current: { current: { phase: 'idle' } },
+        start,
+        transition: vi.fn(),
+        complete: vi.fn(),
+      });
+      return <button type="button" onClick={submit}>attempt-submit</button>;
+    }
+    render(<AttemptHarness />);
 
-    fireEvent.click(screen.getByText('submit'));
+    fireEvent.click(screen.getByText('attempt-submit'));
 
-    expect(setStatus).toHaveBeenCalledWith('finalLoading');
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(setStatus).not.toHaveBeenCalledWith('finalLoading');
     await waitFor(() => expect(runSwapSubmitMock).toHaveBeenCalledTimes(1));
   });
 
@@ -162,6 +176,7 @@ describe('useSwapSubmit', () => {
       slippageBps: 100,
       tokenIn: bnb,
       tokenOut: usdt,
+      wallet: {} as UseSwapSubmitInput['wallet'],
       currentQuoteKey: '',
       executablePreviewKey: '',
       currentHandlerTaxDetails: null,
@@ -175,7 +190,7 @@ describe('useSwapSubmit', () => {
 
     fireEvent.click(screen.getByText('submit'));
 
-    expect(setStatus).toHaveBeenCalledWith('finalLoading');
+    expect(setStatus).not.toHaveBeenCalledWith('finalLoading');
     await waitFor(() => expect(requestExecutableQuoteRefresh).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(runSwapSubmitMock).toHaveBeenCalledTimes(1));
   });

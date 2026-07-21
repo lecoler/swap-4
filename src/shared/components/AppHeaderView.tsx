@@ -8,6 +8,7 @@ import { SelectControl } from './SelectControl';
 import { RouteNavContent } from './RouteNavContent';
 import { MobileBottomNav } from './MobileBottomNav';
 import { ThemeModeControl } from './ThemeModeControl';
+import { ConnectWalletButton, WalletAccountButton } from './wallet/WalletActionButton';
 
 export interface AppHeaderWalletView {
   label: string;
@@ -91,16 +92,16 @@ export function AppHeaderView(props: AppHeaderViewProps) {
             options={LOCALE_OPTIONS}
           />
           <ThemeModeControl mode={props.themeMode} variant="header" onChange={props.onThemeChange} />
-          <button
-            class={`button primary wallet-action${props.wallet.connected ? ' connected' : ''}`}
-            type="button"
-            aria-label={props.wallet.label}
-            onClick={props.onConnect}
-          >
-            {props.wallet.iconSrc ? <img class="wallet-action-icon" src={props.wallet.iconSrc} alt="" /> : null}
-            <span class="wallet-action-label wallet-action-label-full">{props.wallet.label}</span>
-            {props.wallet.mobileLabel ? <span class="wallet-action-label wallet-action-label-mobile">{props.wallet.mobileLabel}</span> : null}
-          </button>
+          {props.wallet.connected ? (
+            <WalletAccountButton
+              label={props.wallet.label}
+              mobileLabel={props.wallet.mobileLabel}
+              iconSrc={props.wallet.iconSrc}
+              onClick={props.onConnect}
+            />
+          ) : (
+            <ConnectWalletButton label={props.wallet.label} onClick={props.onConnect} />
+          )}
         </div>
       </header>
       <MobileBottomNav activeRoute={props.activeRoute} routes={navRoutes} onNavigate={props.onNavigate} />

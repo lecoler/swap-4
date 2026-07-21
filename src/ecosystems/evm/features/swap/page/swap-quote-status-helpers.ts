@@ -1,6 +1,7 @@
 import type { QuoteResult, QuoteSide as SourceQuoteSide } from '../../../domains/quotes/quote-source';
 import type { RouteFiOnchainRawQuote, RouteFiOnchainRoute } from '../../../domains/routefi/onchain/types';
 import type { SwapStatus } from '../tx/swap-machine';
+import { shouldPauseQuoteForSubmitAttempt, type SubmitAttemptPhase } from '../tx/swap-submit-attempt';
 
 export function getRouteFiRouteFromQuoteResult(result?: QuoteResult): RouteFiOnchainRoute | undefined {
   if (result?.sourceId !== 'routefi') return undefined;
@@ -12,8 +13,9 @@ export function toSourceQuoteSide(side: 'EXACT_INPUT' | 'EXACT_OUTPUT'): SourceQ
   return side === 'EXACT_INPUT' ? 'exactIn' : 'exactOut';
 }
 
-export function shouldPauseQuotePolling(status: SwapStatus): boolean {
+export function shouldPauseQuotePolling(status: SwapStatus, submitPhase: SubmitAttemptPhase = 'idle'): boolean {
   return (
+    shouldPauseQuoteForSubmitAttempt(submitPhase) ||
     status === 'finalLoading' ||
     status === 'approving' ||
     status === 'batchSubmitting' ||
