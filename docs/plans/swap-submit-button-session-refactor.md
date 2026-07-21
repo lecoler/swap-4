@@ -10,7 +10,7 @@
 - 已完成阶段 9：抽取共享钱包按钮，Header、EVM Swap 与 Solana Swap 已复用同一呈现和无障碍契约。
 - 已完成阶段 10 的自动化部分：全量单元测试、lint、生产构建、严格首屏预算和 23 项 E2E 均通过；未触发真实钱包签名或真实资金交易。
 - 阶段 8 的 runtime 拆分已完成：native-wrap/内盘等非 RouteFi 流程迁入 `swap-standard-submit-runtime.ts`，RouteFi 授权、原子批量、Gas 预估/fallback 与跟踪迁入 `swap-routefi-submit-runtime.ts`；两者均为按需 chunk，原入口从 939 行降至 468 行。
-- BSC 主网已完成“BNB 预填金额 → 导入 BULLA → 首次点击立即 loading → 拉起钱包确认页 → 用户拒签 → loading 退出”的非广播基线；现场复核无 console error/warn 和成功通知，并由钱包 `4001` 拒签 E2E 固定验证保留输入/报价、恢复可点击“交易”且不产生交易记录。
+- BSC 主网已两次完成“BNB 预填金额 → 导入 BULLA → 首次点击立即 loading → 拉起钱包确认页 → 用户拒签 → loading 退出”的非广播验证。第二次严格按先填 `0.0001 BNB`、再用完整合约地址导入的顺序执行；导入未清空金额，首个展示报价出现后第一次点击即进入禁用的“准备交易中”，钱包取消后保留输入和报价、恢复可点击“交易”并显示“用户已取消”。钱包 `4001` 拒签 E2E 同步固定该恢复路径且不产生交易记录。
 - 剩余工作：阶段 8 继续删除 `resolveSubmitState` 与旧 `SwapStatus` CTA 兼容分支；完成后再关闭计划并删除本文件及 docs 索引入口。
 
 ## 1. 背景
