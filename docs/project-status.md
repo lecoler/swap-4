@@ -64,7 +64,7 @@
 - 2026-07-21 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算、内部 RPC 泄漏与严格首屏 runtime 边界检查通过，918 modules transformed。当前关键产物严格门禁口径 gzip：SwapPage 约20.35KB（语义提交按钮 runtime 与原生币 MAX 计算均保持异步边界）、SolanaShell 约14.84KB、初始 CSS 9.29KB；榜单异步 CSS 为 2.49KB，最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
 - 本地首屏测量固定覆盖五类 profile；最新 Fast 4G + 4× CPU 测量全部通过，无禁止 chunk、console error 和横向溢出。时序明细只保存在 `.tmp/first-screen-load-latest.json`，不在文档固化易受机器状态影响的耗时快照。
 - RouteFi 原生币 MAX 当前按 2,500,000 gas 初始安全预算预留费用；route-specific 成功预估会在当前会话以额外 10% headroom 收敛预算，最终交易仍必须通过实时 `eth_estimateGas`。
-- 2026-07-21 已执行验证：220 个 Vitest 文件、1342 个单元测试、22 项 E2E、RPC 配置、TypeScript、lint、构建、静态图片预算、内部 RPC 泄漏和严格首屏 runtime 边界全部通过。
+- 2026-07-21 已执行验证：220 个 Vitest 文件、1342 个单元测试、23 项 E2E、RPC 配置、TypeScript、lint、构建、静态图片预算、内部 RPC 泄漏和严格首屏 runtime 边界全部通过；钱包 `4001` 拒签用例确认 loading 退出后保留输入和报价、恢复可点击 CTA 且不新增交易记录。
 - ESLint 10 flat config 已接入 JavaScript、TypeScript、TSX 和 Preact Hooks 检查；格式规则与当前 WebStorm 代码格式保持兼容。
 - 完整质量门禁为 `pnpm run check`（包含 lint）；发布前使用 `pnpm run check:full`。
 - `pnpm run build` 在生产构建和全部构建门禁通过后，自动执行 Windows 发布压缩脚本：把 `dist` 内容压缩为 `musk4-yyyyMMdd-HH-mm-ss.zip`，校验 ZIP 根目录存在 `index.html` 后移动到 `D:\LAN Sharing\www\musk-4`。仅需重新压缩当前 `dist` 时可执行 `pnpm run package:zip`。
