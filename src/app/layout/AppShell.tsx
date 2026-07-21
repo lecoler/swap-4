@@ -11,7 +11,6 @@ import {
 } from '../network/injected-network-probe';
 import { storeNetworkKind } from '../network/network-kind-persistence';
 import { AppStateShell } from './AppStateShell';
-import { AppRuntimeLoader } from './AppRuntimeLoader';
 import { DappBrowserRequiredState } from './DappBrowserRequiredState';
 import { NetworkPendingShell } from './NetworkPendingShell';
 
@@ -234,17 +233,12 @@ export function AppShell() {
 
 function RuntimeLoadingState(props: { locale: Locale; onLocaleChange: (locale: Locale) => void }) {
   return (
-    <AppStateShell
-      title={t('Loading trading interface')}
+    <NetworkPendingShell
       locale={props.locale}
       onLocaleChange={props.onLocaleChange}
-      busy
-      ariaLabel={t('Loading trading interface')}
-      stateClass="app-runtime-loader-state"
-      showTitle={false}
-    >
-      <AppRuntimeLoader />
-    </AppStateShell>
+      onSelectNetwork={() => undefined}
+      runtimeLoading
+    />
   );
 }
 

@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRuntimeLoader } from '../../src/app/layout/AppRuntimeLoader';
 import { AppStateShell } from '../../src/app/layout/AppStateShell';
+import { NetworkPendingShell } from '../../src/app/layout/NetworkPendingShell';
 
 describe('AppRuntimeLoader', () => {
   it('replaces the trading-interface loading text with a themed M loader', () => {
@@ -24,5 +25,20 @@ describe('AppRuntimeLoader', () => {
     expect(screen.queryByRole('heading', { name: /Loading trading interface|正在加载交易界面/ })).toBeNull();
     expect(container.querySelector('.app-runtime-loader-svg .m-loader-pulse')).toBeTruthy();
     expect(container.querySelector('.app-runtime-loader-meter')).toBeTruthy();
+  });
+
+  it('keeps the swap-card skeleton mounted while an ecosystem runtime loads', () => {
+    const { container } = render(
+      <NetworkPendingShell
+        locale="zh-CN"
+        runtimeLoading
+        onLocaleChange={vi.fn()}
+        onSelectNetwork={vi.fn()}
+      />,
+    );
+
+    expect(container.querySelector('.swap-panel.network-pending-card')).toBeTruthy();
+    expect(container.querySelector('.network-pending-runtime-loader .app-runtime-loader')).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: /Select network|选择网络/ })).toBeNull();
   });
 });

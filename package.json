@@ -6,7 +6,7 @@
   "packageManager": "pnpm@11.9.0",
   "scripts": {
     "dev": "pnpm run check:rpc-config && vite",
-    "build": "pnpm run check:static-assets && tsc --noEmit && vite build && pnpm run check:internal-rpc-leak",
+    "build": "pnpm run check:static-assets && tsc --noEmit && vite build && pnpm run check:internal-rpc-leak && pnpm run check:first-screen-runtime",
     "preview": "vite preview --host 0.0.0.0",
     "measure:first-screen": "node scripts/measure-first-screen.mjs",
     "report:bundle": "node scripts/report-bundle-budget.mjs",
@@ -27,7 +27,7 @@
     "check:prod-logs": "node scripts/assert-no-dev-event-log.mjs",
     "check:i18n": "node scripts/assert-i18n-english-keys.mjs",
     "check:first-screen-runtime": "node scripts/assert-first-screen-runtime-boundary.mjs --strict",
-    "check": "pnpm run lint && pnpm run test:unit && pnpm run check:rpc-config && pnpm run check:i18n && pnpm run build && pnpm run check:prod-logs && pnpm run check:first-screen-runtime",
+    "check": "pnpm run lint && pnpm run test:unit && pnpm run check:rpc-config && pnpm run check:i18n && pnpm run build && pnpm run check:prod-logs",
     "check:full": "pnpm run check && pnpm run test:e2e"
   },
   "dependencies": {

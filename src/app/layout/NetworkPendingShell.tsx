@@ -5,18 +5,20 @@ import { NetworkSelectionDialog } from '../../shared/components/NetworkSelection
 import { SelectControl } from '../../shared/components/SelectControl';
 import { t, type Locale } from '../../shared/i18n';
 import { LOCALE_OPTIONS } from '../../shared/i18n/locale-options';
+import { AppRuntimeLoader } from './AppRuntimeLoader';
 
 interface NetworkPendingShellProps {
   locale: Locale;
   status?: string;
   detecting?: boolean;
+  runtimeLoading?: boolean;
   onLocaleChange: (locale: Locale) => void;
   onPreloadNetwork?: (network: SelectableNetwork) => void;
   onSelectNetwork: (network: SelectableNetwork) => void;
 }
 
 export function NetworkPendingShell(props: NetworkPendingShellProps) {
-  const [networkDialogOpen, setNetworkDialogOpen] = useState(true);
+  const [networkDialogOpen, setNetworkDialogOpen] = useState(!props.runtimeLoading);
 
   const selectNetwork = (network: SelectableNetwork) => {
     if (props.detecting) return;
@@ -35,6 +37,7 @@ export function NetworkPendingShell(props: NetworkPendingShellProps) {
           <button
             class="button app-button app-button-sm network-pending-chain-button"
             type="button"
+            disabled={props.runtimeLoading}
             onClick={() => setNetworkDialogOpen(true)}
           >
             <span class="network-pending-chain-placeholder" aria-hidden="true" />
@@ -50,7 +53,11 @@ export function NetworkPendingShell(props: NetworkPendingShellProps) {
         </div>
       </header>
 
-      <section class="swap-layout network-pending-layout" aria-label={t('Swap')}>
+      <section
+        class="swap-layout network-pending-layout"
+        aria-label={t('Swap')}
+        aria-busy={props.runtimeLoading ? 'true' : undefined}
+      >
         <div class="swap-panel network-pending-card network-pending-blur" aria-hidden="true">
           <div class="panel-header">
             <div class="panel-title-block">
@@ -106,19 +113,26 @@ export function NetworkPendingShell(props: NetworkPendingShellProps) {
             <span class="app-button-content w-truncate">{t('Select network')}</span>
           </button>
         </div>
+        {props.runtimeLoading ? (
+          <div class="network-pending-runtime-loader">
+            <AppRuntimeLoader />
+          </div>
+        ) : null}
       </section>
 
-      <NetworkSelectionDialog
-        open={networkDialogOpen}
-        networks={getSelectableNetworks()}
-        status={props.status}
-        disabled={props.detecting}
-        onClose={() => {
-          if (!props.detecting) setNetworkDialogOpen(false);
-        }}
-        onPreload={props.onPreloadNetwork}
-        onSelect={selectNetwork}
-      />
+      {props.runtimeLoading ? null : (
+        <NetworkSelectionDialog
+          open={networkDialogOpen}
+          networks={getSelectableNetworks()}
+          status={props.status}
+          disabled={props.detecting}
+          onClose={() => {
+            if (!props.detecting) setNetworkDialogOpen(false);
+          }}
+          onPreload={props.onPreloadNetwork}
+          onSelect={selectNetwork}
+        />
+      )}
     </main>
   );
 }

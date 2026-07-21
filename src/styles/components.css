@@ -2666,6 +2666,24 @@ button:focus-visible:not(:disabled) {
   z-index: 1;
 }
 
+.network-pending-runtime-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.network-pending-runtime-loader .app-runtime-loader {
+  padding: 18px 24px;
+  border: 1px solid color-mix(in srgb, var(--line) 74%, transparent);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(12px);
+}
+
 .network-pending-card {
   min-height: 430px;
   pointer-events: none;
