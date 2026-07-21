@@ -1314,7 +1314,7 @@ describe('SwapPage quote timing', () => {
     await flushDynamicImports();
     await flushEffects();
 
-    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('0.002961019');
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('0.002876019');
     expect((screen.getByLabelText('支付') as HTMLInputElement).value).not.toBe('0.003001019');
 
     fireEvent.click(screen.getByRole('button', { name: '设置' }));

@@ -45,9 +45,31 @@ describe('native MAX amount', () => {
     });
 
     expect(result.gasLimit).toBe(NATIVE_MAX_GAS_LIMIT_BY_MODE.routefi);
-    expect(result.gasReserveWei).toBe(40_000_000_000_000n);
-    expect(result.amount).toBe('0.002961019');
+    expect(result.gasReserveWei).toBe(125_000_000_000_000n);
+    expect(result.amount).toBe('0.002876019');
     expect(result.spendableWei + result.gasReserveWei).toBe(3_001_019_000_000_000n);
+  });
+
+  it('covers the buffered gas observed on a high-tax two-hop RouteFi buy', () => {
+    const balanceWei = 3_098_250_000_000_000n;
+    const gasPriceWei = 50_000_000n;
+    const bufferedGasLimit = 1_672_625n;
+    const profileKey = buildNativeMaxGasProfileKey({
+      chainId: 56,
+      mode: 'routefi',
+      tokenIn: bnb,
+      tokenOut: token,
+    });
+    const result = resolveNativeMaxAmount({
+      balance: '0.00309825',
+      decimals: 18,
+      gasPriceWei: gasPriceWei.toString(),
+      mode: 'routefi',
+      profileKey,
+    });
+
+    expect(result.amount).toBe('0.00297325');
+    expect(result.spendableWei + bufferedGasLimit * gasPriceWei).toBeLessThanOrEqual(balanceWei);
   });
 
   it('returns no spendable amount when gas consumes the native balance', () => {

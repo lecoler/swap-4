@@ -8,13 +8,15 @@ const OBSERVED_GAS_HEADROOM_NUMERATOR = 110n;
 const OBSERVED_GAS_HEADROOM_DENOMINATOR = 100n;
 
 // 预算表示最终可发送 gasLimit，已包含比常规 estimate 更保守的余量。
-// RouteFi 默认覆盖多跳路径；命中同币对同 routeHash 的真实 estimate 后改用更贴近实际的会话内预算。
+// RouteFi 默认覆盖高税代币的多跳路径及最终 120% gas buffer；命中同币对同 routeHash 的真实
+// estimate 后改用更贴近实际的会话内预算。不能只按普通 Router 交易估算，否则 MAX 会把
+// eth_estimateGas 实际需要的 BNB 一并作为 value 用掉。
 export const NATIVE_MAX_GAS_LIMIT_BY_MODE: Readonly<Record<SwapMode, bigint>> = {
   'native-wrap': 120_000n,
   fourmeme: 600_000n,
   openfour: 600_000n,
   flap: 600_000n,
-  routefi: 800_000n,
+  routefi: 2_500_000n,
 };
 
 const observedGasLimits = new Map<string, bigint>();
