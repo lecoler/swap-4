@@ -80,7 +80,7 @@ Exact Output：
 - 首次提交必须有与 chain、币对、方向、主动金额、滑点和 fee 配置一致的 executable snapshot。3000ms freshness 只触发后台刷新，不单独禁用按钮。
 - 点击按钮同步进入 loading；选币或导入代币刚清空旧 `quoteResult` 时按当前 Swap mode 识别 RouteFi，并由同一次点击等待匹配的 executable snapshot 后继续；current quote、executable snapshot 和 quote result 必须再次匹配当前 key。
 - 输入余额、allowance、钱包批量能力和 Gas Price 在后台提前准备；已有展示估算时，按钮可先接收提交意图并在同一 session 等待这些既有读取。非批量点击阶段不重复读取余额、allowance、`eth_gasPrice` 或 capability。
-- 非批量路径只执行携带冻结 gasPrice 的 `eth_estimateGas`，成功后以 120% gasLimit 请求钱包发送。GasCap、超时、限流和网络错误可使用公共 RPC fallback；确定性合约 revert 不换节点。失败提示必须遍历 viem/RPC 的嵌套 `cause`，优先解码 Solidity `Error(string)`、`Panic(uint256)`、已知代币 custom error 和 ERC-6093/SafeERC20 错误；无法识别 ABI 时至少展示 custom error selector，空 revert 明确说明链上未返回原因。GasCap、out-of-gas、Gas Price、限流、超时、网络、节点状态和非法参数分别提示，不再统一降级成“Gas 预估失败，请重试”。
+- 非批量路径只执行携带冻结 gasPrice 的 `eth_estimateGas`，成功后以 120% gasLimit 请求钱包发送。GasCap、超时、限流和网络错误可使用公共 RPC fallback；确定性合约 revert 不换节点。Quote reason、Gas 预估和提交 revert 统一由 `routefi/onchain/contract-error.ts` 解析：支持 ASCII/keccak bytes32 reason、adapter 前缀、Solidity `Error(string)`/`Panic(uint256)`、RouteFi 与代币 custom error、ERC-6093/SafeERC20，并输出当前语言消息及恢复动作。无法识别 ABI 时至少展示 custom error selector；空 revert、GasCap、out-of-gas、Gas Price、限流、超时、网络、节点状态和非法参数再由 RPC 层分别提示，不再统一降级成“Gas 预估失败，请重试”。
 - allowance 不足且 EIP-5792 atomic capability ready 时可提交 `[approve, swap]`；批量 gas 由钱包管理。
 - approve/batch tracking 按 chainId + wallet 恢复；只有明确 receipt/status 终态才能标记成功或失败。
 - 币对、账户或 quote key 变化时，旧 calldata 不得发送。
@@ -116,6 +116,7 @@ Handler 嵌套 QuoteEngine 返回零价时，价格候补使用 BNB/USD 锚点�
 - `INSUFFICIENT_OUTPUT` / `REQUOTE_BELOW_MIN_OUT` 提示滑点不足或价格变化并重新报价。
 - Infinity/V4 不支持 Exact Output 时提示用户切换方向模式。
 - 询价错误已占用禁用按钮文案时，不在下方重复展示同一错误；钱包拒签、授权失败和提交 revert 仍进入错误区或全局通知。
+- 合约业务码不得直接展示给用户。统一解析结果包含 `code/message/action/rawReason/selector`，UI 只展示国际化 `message`；`rawReason` 和 selector 仅用于脱敏诊断。合约文档中的 `PROVEN_BELOW_FLOOR` 只按通用重新报价提示展示，不暴露内部探测结论。
 
 ## 验证入口
 

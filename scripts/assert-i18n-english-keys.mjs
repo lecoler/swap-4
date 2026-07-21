@@ -26,6 +26,7 @@ const ALLOWED_DYNAMIC_CALLS = [
   /^t\(value \? 'Yes' : 'No'\)$/,
   /^t\(item\.labelKey\)$/,
   /^t\(item\.descriptionKey\)$/,
+  /^t\(spec\.messageKey\)$/,
   /^t\(props\.loading \? RISK_INDICATOR_LABELS\.loading : 'No third-party risk data'\)$/,
   /^t\(statusKey\[/,
   /^t\(WALLET_LAUNCH_GUIDANCE\[/,
@@ -131,7 +132,7 @@ function collectSourceKeys() {
     visit(sourceFile);
   }
 
-  const dynamicKeyPattern = /\b(?:labelKey|descriptionKey):\s*'([^']+)'/g;
+  const dynamicKeyPattern = /\b(?:labelKey|descriptionKey|messageKey):\s*'([^']+)'/g;
   for (const file of walkFiles(SRC_DIR)) {
     const source = fs.readFileSync(file, 'utf8');
     for (const match of source.matchAll(dynamicKeyPattern)) {

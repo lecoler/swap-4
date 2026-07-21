@@ -105,6 +105,7 @@ export const zhCNEvm: LocaleMessages = {
   "Checking allowance": "正在检查授权额度",
   "Transaction failed. Please retry.": "交易失败，请重试。",
   "Slippage is too low or the price changed. Try again.": "滑点不足或价格已变化，请重试。",
+  "The actual output is below the protected minimum. The trade was cancelled. Request a fresh quote.": "实际到账数量低于最低保护值，交易已取消，请重新报价。",
   "Buying is disabled by this token contract.": "该代币合约当前已关闭买入。",
   "Selling is disabled by this token contract.": "该代币合约当前已关闭卖出。",
   "This token enforces a trading cooldown. Wait a few blocks and try again.": "该代币合约限制连续交易，请等待几个区块后重试。",

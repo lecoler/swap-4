@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { encodeErrorResult } from 'viem';
 import { friendlyError, RouteFiError } from '../../src/ecosystems/evm/domains/routefi/errors';
 import { decodeQuoteReason } from '../../src/ecosystems/evm/domains/routefi/onchain/errors';
+import { resolveRouteFiContractError } from '../../src/ecosystems/evm/domains/routefi/onchain/contract-error';
 
 const standardRevertAbi = [
   { type: 'error', name: 'Error', inputs: [{ name: 'message', type: 'string' }] },
@@ -48,7 +49,7 @@ describe('friendlyError', () => {
 
   it('maps RouteFi Onchain CA quote errors to localized messages', () => {
     expect(friendlyError(new Error('NO_ROUTE'))).toBe('暂无可用流动性。');
-    expect(friendlyError(new Error('QUOTE_FAILED'))).toBe('报价失败，请稍后重试。');
+    expect(friendlyError(new Error('QUOTE_FAILED'))).toBe('当前路线报价失败，请重新报价。');
     expect(friendlyError(new Error('TOKEN_TO_TOKEN_NOT_ALLOWED'))).toBe('RouteFi 交易对至少需要一侧为常用代币。');
     expect(friendlyError(new Error('UNSUPPORTED_EXACT_OUTPUT_PROTOCOL'))).toBe('当前路线暂不支持按接收数量兑换，请切回按输入金额兑换。');
     expect(friendlyError(new Error('REQUOTE_BELOW_MIN_OUT'))).toBe('价格已变化，请重新报价。');
@@ -77,7 +78,7 @@ describe('friendlyError', () => {
     expect(friendlyError({
       message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
       cause: { details: 'execution reverted: INSUFFICIENT_OUTPUT' },
-    })).toBe('滑点不足或价格已变化，请重试。');
+    })).toBe('实际到账数量低于最低保护值，交易已取消，请重新报价。');
   });
 
   it.each([
@@ -178,7 +179,7 @@ describe('friendlyError', () => {
   });
 
   it.each([
-    ['ONCHAIN_V2:INSUFFICIENT_OUTPUT', '滑点不足或价格已变化，请重试。'],
+    ['ONCHAIN_V2:INSUFFICIENT_OUTPUT', '实际到账数量低于最低保护值，交易已取消，请重新报价。'],
     ['SAFE_ERC20_TRANSFER_FROM', '支付代币扣款失败，请检查余额和授权额度。'],
     ['ROUTE_HASH_MISMATCH', '当前交易路线已更新或不可用，请重新报价。'],
   ])('normalizes RouteFi execution reason %s', (reason, expected) => {
@@ -254,5 +255,46 @@ describe('friendlyError', () => {
     expect(decodeQuoteReason(bytes32Text('NO_ROUTE'))).toBe('NO_ROUTE');
     expect(decodeQuoteReason(bytes32Text('UNSUPPORTED_EXACT_OUTPUT_PROTOCOL'))).toBe('UNSUPPORTED_EXACT_OUTPUT_PROTOCOL');
     expect(decodeQuoteReason(`0x${'0'.repeat(64)}`)).toBeUndefined();
+  });
+
+  it.each([
+    ['0x43ceea6f992e31816a133068657288eeeaff1b411bf054da0fac97f082e78649', 'NATIVE_LANE_PAUSED'],
+    ['0xd4d22412d03220aa70219850fa3af5fa5a9d588a080fb1c788eee96f63009872', 'UNSUPPORTED_EXACT_OUTPUT_PROTOCOL'],
+    ['0xa580c248ace569dffbbb19d9b73358c325d85f76cb45a7719869dac8696e4684', 'PROVEN_BELOW_FLOOR'],
+  ])('decodes documented hashed quote reason %s', (reason, expected) => {
+    expect(decodeQuoteReason(reason)).toBe(expected);
+  });
+
+  it('returns a unified localized result and recovery action for contract reasons', () => {
+    expect(resolveRouteFiContractError('SAFE_ERC20_TRANSFER_FROM')).toMatchObject({
+      code: 'SAFE_ERC20_TRANSFER_FROM',
+      message: '支付代币扣款失败，请检查余额和授权额度。',
+      action: 'check_allowance',
+    });
+    expect(resolveRouteFiContractError('ONCHAIN_UNIV4:POOL_NOT_INITIALIZED')).toMatchObject({
+      code: 'POOL_NOT_INITIALIZED',
+      message: '当前交易路线已更新或不可用，请重新报价。',
+      action: 'refresh_quote',
+    });
+    expect(resolveRouteFiContractError('BAD_BALANCE_DELTA')).toMatchObject({
+      code: 'BAD_BALANCE_DELTA',
+      action: 'do_not_retry',
+    });
+    expect(resolveRouteFiContractError('ONCHAIN_V3:INSUFFICIENT_ADAPTER_OUTPUT')).toMatchObject({
+      code: 'INSUFFICIENT_OUTPUT',
+      action: 'refresh_quote',
+    });
+    expect(resolveRouteFiContractError('V2_PAIR_NOT_FOUND')).toMatchObject({
+      code: 'V2_PAIR_NOT_FOUND',
+      action: 'refresh_quote',
+    });
+    expect(resolveRouteFiContractError('BAD_NATIVE_DELTA')).toMatchObject({
+      code: 'BAD_NATIVE_DELTA',
+      action: 'do_not_retry',
+    });
+    expect(resolveRouteFiContractError('execution reverted: SAFE_ERC20_TRANSFER_FROM')).toMatchObject({
+      code: 'SAFE_ERC20_TRANSFER_FROM',
+      action: 'check_allowance',
+    });
   });
 });
