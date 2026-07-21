@@ -100,6 +100,9 @@ function renderImportPreview(importPreview: TokenImportPreviewView) {
 
 export function TokenSelectorDialogView(props: TokenSelectorDialogViewProps) {
   const normalizedQuery = props.query.trim();
+  const focusPanelOnOpen = typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(max-width: 860px), (pointer: coarse)').matches;
 
   return (
     <BaseDialog
@@ -108,6 +111,7 @@ export function TokenSelectorDialogView(props: TokenSelectorDialogViewProps) {
       closeLabel={t('Close token selector')}
       panelClassName="token-dialog"
       initialFocusRef={props.searchRef}
+      focusPanelOnOpen={focusPanelOnOpen}
       onClose={props.onClose}
       headerActions={
         <button class="icon-button" type="button" aria-label={t('Manage Tokens')} onClick={props.onManage}>

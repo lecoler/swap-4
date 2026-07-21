@@ -148,4 +148,23 @@ describe('BaseDialog', () => {
     focusSpy.mockRestore();
     vi.useRealTimers();
   });
+
+  it('can focus the panel instead of the initial field', async () => {
+    vi.useFakeTimers();
+    const searchRef = createRef<HTMLInputElement>();
+
+    render(
+      <BaseDialog open title="测试弹层" initialFocusRef={searchRef} focusPanelOnOpen onClose={vi.fn()}>
+        <input ref={searchRef} aria-label="搜索" />
+      </BaseDialog>,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(document.activeElement).toBe(screen.getByRole('dialog').querySelector('.dialog-panel'));
+    expect(document.activeElement).not.toBe(screen.getByRole('textbox', { name: '搜索' }));
+    vi.useRealTimers();
+  });
 });

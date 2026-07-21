@@ -4,7 +4,11 @@ import { routeFromLocation, routeHref } from '../../src/app/router';
 describe('history router', () => {
   it('maps known paths and falls back to swap', () => {
     expect(routeFromLocation('/liquidity').id).toBe('liquidity');
+    expect(routeFromLocation('/liquidity/').id).toBe('liquidity');
     expect(routeFromLocation('/transactions').id).toBe('transactions');
+    expect(routeFromLocation('/transactions/').id).toBe('transactions');
+    expect(routeFromLocation('/swap/').id).toBe('swap');
+    expect(routeFromLocation('/swap///').id).toBe('swap');
     expect(routeFromLocation('/history').id).toBe('swap');
     expect(routeFromLocation('/portfolio').id).toBe('swap');
     expect(routeFromLocation('/missing').id).toBe('swap');

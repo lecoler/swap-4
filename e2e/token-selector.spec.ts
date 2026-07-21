@@ -76,7 +76,11 @@ test('token selector remains usable on mobile viewport', async ({ page }) => {
 
   const dialog = page.getByRole('dialog', { name: '选择支付代币' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel('搜索名称或合约地址')).toBeVisible();
+  const search = dialog.getByLabel('搜索名称或合约地址');
+  await expect(search).toBeVisible();
+  await expect(dialog.locator('.dialog-panel')).toHaveAttribute('tabindex', '-1');
+  await expect(search).not.toBeFocused();
+  await expect(dialog.locator('.dialog-panel')).toBeFocused();
   const box = await dialog.boundingBox();
   expect(box?.width ?? 999).toBeLessThanOrEqual(390);
   expect((box?.y ?? 0) + (box?.height ?? 0)).toBeGreaterThan(700);

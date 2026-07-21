@@ -1,4 +1,64 @@
+import { decodeErrorResult, type Hex } from 'viem';
 import { t } from '../../../../../shared/i18n';
+
+const KNOWN_TOKEN_REVERT_ABI = [
+  { type: 'error', name: 'BuyNotEnabled', inputs: [] },
+  { type: 'error', name: 'SellNotEnabled', inputs: [] },
+  { type: 'error', name: 'BlockCooldown', inputs: [] },
+  { type: 'error', name: 'Blacklisted', inputs: [] },
+  { type: 'error', name: 'BalanceError', inputs: [] },
+] as const;
+
+type KnownTokenRevertName = (typeof KNOWN_TOKEN_REVERT_ABI)[number]['name'];
+
+function isKnownTokenRevertName(value: string): value is KnownTokenRevertName {
+  return KNOWN_TOKEN_REVERT_ABI.some((item) => item.name === value);
+}
+
+function decodeKnownTokenRevert(data: string): KnownTokenRevertName | undefined {
+  if (!/^0x[\da-f]+$/i.test(data)) return undefined;
+  try {
+    const decoded = decodeErrorResult({ abi: KNOWN_TOKEN_REVERT_ABI, data: data as Hex });
+    return isKnownTokenRevertName(decoded.errorName) ? decoded.errorName : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function findKnownTokenRevert(error: unknown, depth = 0): KnownTokenRevertName | undefined {
+  if (!error || depth > 8) return undefined;
+  if (typeof error === 'string') {
+    const decoded = decodeKnownTokenRevert(error);
+    if (decoded) return decoded;
+    return KNOWN_TOKEN_REVERT_ABI.find((item) => error.includes(item.name))?.name;
+  }
+  if (typeof error !== 'object') return undefined;
+
+  const value = error as Record<string, unknown>;
+  if (typeof value.errorName === 'string' && isKnownTokenRevertName(value.errorName)) return value.errorName;
+  for (const key of ['data', 'raw', 'cause', 'error', 'message', 'shortMessage', 'details', 'reason']) {
+    const found = findKnownTokenRevert(value[key], depth + 1);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+function formatKnownTokenRevert(error: unknown): string | undefined {
+  switch (findKnownTokenRevert(error)) {
+    case 'BuyNotEnabled':
+      return t('Buying is disabled by this token contract.');
+    case 'SellNotEnabled':
+      return t('Selling is disabled by this token contract.');
+    case 'BlockCooldown':
+      return t('This token enforces a trading cooldown. Wait a few blocks and try again.');
+    case 'Blacklisted':
+      return t('This address is blocked by the token contract.');
+    case 'BalanceError':
+      return t('The token contract rejected the transfer because of its balance rules.');
+    default:
+      return undefined;
+  }
+}
 
 export type RouteFiOnchainErrorCode =
   | 'NO_ROUTE'
@@ -110,6 +170,8 @@ export function getRouteFiOnchainErrorCode(error: unknown): RouteFiOnchainErrorC
 }
 
 export function formatRouteFiOnchainError(error: unknown): string | undefined {
+  const tokenRevertMessage = formatKnownTokenRevert(error);
+  if (tokenRevertMessage) return tokenRevertMessage;
   const code = getRouteFiOnchainErrorCode(error);
   if (!code) return undefined;
   switch (code) {

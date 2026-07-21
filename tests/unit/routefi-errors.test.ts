@@ -57,6 +57,26 @@ describe('friendlyError', () => {
     })).toBe('滑点不足或价格已变化，请重试。');
   });
 
+  it.each([
+    ['0x4f9852e8', '该代币合约当前已关闭买入。'],
+    ['0x1a81e564', '该代币合约当前已关闭卖出。'],
+    ['0x9eee08d9', '该代币合约限制连续交易，请等待几个区块后重试。'],
+    ['0x09550c77', '当前地址已被该代币合约限制交易。'],
+    ['0xad4ea8a0', '该代币合约因余额规则拒绝了这笔转账。'],
+  ])('decodes token custom revert %s hidden under gas estimation', (data, expected) => {
+    expect(friendlyError({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: { data },
+    })).toBe(expected);
+  });
+
+  it('uses a decoded viem custom-error name when it is available', () => {
+    expect(friendlyError({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: { data: { errorName: 'BuyNotEnabled' } },
+    })).toBe('该代币合约当前已关闭买入。');
+  });
+
   it('does not confuse an RPC gas allowance limit with ERC20 allowance', () => {
     expect(friendlyError({
       message: 'ROUTEFI_ESTIMATE_GAS_FAILED',

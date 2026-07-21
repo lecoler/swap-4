@@ -15,6 +15,7 @@ interface BaseDialogProps {
   leadingAction?: ComponentChildren;
   headerActions?: ComponentChildren;
   initialFocusRef?: RefObject<HTMLElement>;
+  focusPanelOnOpen?: boolean;
   footer?: ComponentChildren;
   children: ComponentChildren;
   onClose: () => void;
@@ -23,17 +24,23 @@ interface BaseDialogProps {
 export function BaseDialog(props: BaseDialogProps) {
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const initialFocusRef = useRef(props.initialFocusRef);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const focusPanelOnOpenRef = useRef(props.focusPanelOnOpen);
   const onCloseRef = useRef(props.onClose);
   const closeDisabledRef = useRef(props.closeDisabled);
   const closeOnBackdrop = props.closeOnBackdrop ?? true;
   initialFocusRef.current = props.initialFocusRef;
+  focusPanelOnOpenRef.current = props.focusPanelOnOpen;
   onCloseRef.current = props.onClose;
   closeDisabledRef.current = props.closeDisabled;
 
   useEffect(() => {
     if (!props.open) return;
     previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const timeout = window.setTimeout(() => initialFocusRef.current?.current?.focus(), 0);
+    const timeout = window.setTimeout(() => {
+      const target = focusPanelOnOpenRef.current ? panelRef.current : initialFocusRef.current?.current;
+      target?.focus();
+    }, 0);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !closeDisabledRef.current) onCloseRef.current();
     };
@@ -60,7 +67,12 @@ export function BaseDialog(props: BaseDialogProps) {
       aria-modal="true"
       onClick={closeFromBackdrop}
     >
-      <div class={`dialog dialog-panel ${props.panelClassName ?? ''}`} onClick={(event) => event.stopPropagation()}>
+      <div
+        ref={panelRef}
+        class={`dialog dialog-panel ${props.panelClassName ?? ''}`}
+        tabIndex={props.focusPanelOnOpen ? -1 : undefined}
+        onClick={(event) => event.stopPropagation()}
+      >
         <div class={`dialog-header w-row-between ${props.hideTitle ? 'dialog-header-title-hidden' : ''}`}>
           {props.hideTitle ? null : (
             <div class="dialog-title-group w-row">
