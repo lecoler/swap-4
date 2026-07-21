@@ -74,3 +74,26 @@ test('fixed-route exact-input estimates gas with a 120% buffer', async ({ page }
   expect(submitted).not.toHaveProperty('maxFeePerGas');
   expect(submitted).not.toHaveProperty('maxPriorityFeePerGas');
 });
+
+test('wallet rejection exits loading and keeps the quoted trade retryable', async ({ page }) => {
+  await installMockWallet(page, { mockRpc: false, rejectSendTransaction: true });
+  await mockRouteFi(page);
+  await mockGeckoTerminal(page);
+  await mockGoPlus(page);
+
+  await page.goto('/');
+  await connectMockWallet(page);
+  await page.getByLabel('支付').fill('100');
+
+  await expect(page.getByLabel('接收')).toHaveValue('99');
+  await expect(page.locator('.swap-cta')).toHaveText('交易');
+  await page.locator('.swap-cta').click();
+
+  await expect(page.getByRole('alert')).toHaveText('用户已取消');
+  await expect(page.locator('.swap-cta')).toHaveText('交易');
+  await expect(page.locator('.swap-cta')).toBeEnabled();
+  await expect(page.getByLabel('支付')).toHaveValue('100');
+  await expect(page.getByLabel('接收')).toHaveValue('99');
+  await expect(page.getByRole('region', { name: '链上交易提示' }).getByText('已提交')).toHaveCount(0);
+  await expect.poll(async () => (await getMockWalletTransactions(page)).length).toBe(0);
+});

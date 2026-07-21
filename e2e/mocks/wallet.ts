@@ -6,10 +6,19 @@ const MOCK_BALANCE_WORD = `0x${MOCK_BALANCE_HEX.slice(2).padStart(64, '0')}`;
 
 interface InstallMockWalletOptions {
   mockRpc?: boolean;
+  rejectSendTransaction?: boolean;
 }
 
 export async function installMockWallet(page: Page, options: InstallMockWalletOptions = {}) {
-  await page.addInitScript(({ useInlineRpcMock, rpcUrl }: { useInlineRpcMock: boolean; rpcUrl: string }) => {
+  await page.addInitScript(({
+    useInlineRpcMock,
+    rejectSendTransaction,
+    rpcUrl,
+  }: {
+    useInlineRpcMock: boolean;
+    rejectSendTransaction: boolean;
+    rpcUrl: string;
+  }) => {
     const account = '0x1111111111111111111111111111111111111111';
     const mockBalanceHex = '0x3635c9adc5dea00000';
     const mockBalanceWord = `0x${mockBalanceHex.slice(2).padStart(64, '0')}`;
@@ -63,6 +72,11 @@ export async function installMockWallet(page: Page, options: InstallMockWalletOp
           return forwardRpc(method, params);
         }
         if (method === 'eth_sendTransaction') {
+          if (rejectSendTransaction) {
+            const rejection = new Error('User rejected the request.') as Error & { code: number };
+            rejection.code = 4001;
+            throw rejection;
+          }
           if (params?.[0] && typeof params[0] === 'object') recordedTransactions.push(serializeTx(params[0] as Record<string, unknown>));
           return '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
         }
@@ -77,7 +91,11 @@ export async function installMockWallet(page: Page, options: InstallMockWalletOp
       value: provider,
       configurable: true,
     });
-  }, { useInlineRpcMock: options.mockRpc !== false, rpcUrl: getPrimaryRpcHttpUrl(56) });
+  }, {
+    useInlineRpcMock: options.mockRpc !== false,
+    rejectSendTransaction: options.rejectSendTransaction === true,
+    rpcUrl: getPrimaryRpcHttpUrl(56),
+  });
   if (options.mockRpc === false) return;
   const rpcUrl = getPrimaryRpcHttpUrl(56);
   await page.route((url) => url.href === rpcUrl || url.href.startsWith(`${rpcUrl}/`), async (route) => {
