@@ -101,6 +101,7 @@ export const zhCNEvm: LocaleMessages = {
   "Approval submitted, waiting for confirmation": "授权已提交，等待确认",
   "Insufficient token balance. Try again.": "代币余额不足，请重试。",
   "Insufficient BNB balance for the value and gas. Try again.": "BNB 余额不足以支付交易金额和 Gas，请重试。",
+  "Insufficient {{symbol}} balance for the value and gas. Try again.": "{{symbol}} 余额不足以支付交易金额和 Gas，请重试。",
   "Allowance changed. Approve the token again.": "授权额度已变化，请重新授权代币。",
   "Checking allowance": "正在检查授权额度",
   "Preparing gas price": "正在准备 Gas 价格",

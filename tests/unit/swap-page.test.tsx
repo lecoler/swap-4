@@ -44,6 +44,7 @@ import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
 import type { ActiveStaticTokenRankingItem } from '../../src/shared/static-data';
 import { clearTokenBalanceCache, loadTokenBalances } from '../../src/ecosystems/evm/domains/wallet/token-balances';
+import { clearNativeMaxGasBudgetForTests } from '../../src/ecosystems/evm/features/swap/core/native-max-amount';
 
 const tokenRankingRuntimeMock = vi.hoisted(() => ({
   loadCached: vi.fn(async () => [] as ActiveStaticTokenRankingItem[]),
@@ -710,6 +711,7 @@ describe('SwapPage quote timing', () => {
     tokenBalancePrefetchRuntimeMock.prefetch.mockReset().mockResolvedValue(undefined);
     clearTxNotifications();
     clearTokenBalanceCache();
+    clearNativeMaxGasBudgetForTests();
     clearQuoteCache();
     clearQuoteRateCache();
     await clearRouteFiRouteCacheForTests();
@@ -1262,6 +1264,62 @@ describe('SwapPage quote timing', () => {
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
 
     expect((await screen.findByRole('button', { name: '快速 (6)' })).className).toContain('active');
+  });
+
+  it('reserves gas when MAX uses the native BNB balance', async () => {
+    vi.mocked(readTokenBalance).mockResolvedValue('0.003001019');
+    vi.mocked(readTokenBalancesInfoQueuedMulticall).mockImplementation(async (_owner, balanceTokens) =>
+      Object.fromEntries(
+        balanceTokens.map((balanceToken) => [
+          `${balanceToken.chainId}:${balanceToken.address.toLowerCase()}`,
+          balanceToken.address.toLowerCase() === ZERO_ADDRESS
+            ? { raw: 3_001_019_000_000_000n, formatted: '0.003001019' }
+            : { raw: 10n, formatted: '10' },
+        ]),
+      ),
+    );
+    vi.mocked(readTokenBalancesInfoMulticall).mockImplementation(async (_owner, balanceTokens) =>
+      Object.fromEntries(
+        balanceTokens.map((balanceToken) => [
+          `${balanceToken.chainId}:${balanceToken.address.toLowerCase()}`,
+          balanceToken.address.toLowerCase() === ZERO_ADDRESS
+            ? { raw: 3_001_019_000_000_000n, formatted: '0.003001019' }
+            : { raw: 10n, formatted: '10' },
+        ]),
+      ),
+    );
+    gasPriceCacheMock.getCachedWalletGasPriceWei.mockReturnValue('50000000');
+    gasPriceCacheMock.loadWalletGasPriceWei.mockResolvedValue('50000000');
+    vi.mocked(executeAggregateReadPlan).mockImplementation(async (input) => {
+      const result = await mockAggregateReadPlan(input);
+      for (const id of Object.keys(result.values)) {
+        if (!id.startsWith('balance.')) continue;
+        const current = result.values[id] as { key: string; token: Token; balance: { raw: bigint; formatted: string } };
+        const value = {
+          ...current,
+          balance: { raw: 3_001_019_000_000_000n, formatted: '0.003001019' },
+        };
+        result.values[id] = value;
+        result.items[id] = { success: true, returnData: '0x', value };
+      }
+      return result;
+    });
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    await advanceTimersAndFlush(1_500);
+
+    fireEvent.click(screen.getByRole('button', { name: 'MAX' }));
+    await flushEffects();
+    await flushDynamicImports();
+    await flushEffects();
+
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('0.002961019');
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).not.toBe('0.003001019');
+
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    fireEvent.click(await screen.findByRole('button', { name: '快速 (6)' }));
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('');
   });
 
   it('keeps malformed amounts without quoting and still prompts wallet connection', async () => {

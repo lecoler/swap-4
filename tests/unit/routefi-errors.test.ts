@@ -64,6 +64,17 @@ describe('friendlyError', () => {
     })).toBe('Gas 预估失败，请重试。');
   });
 
+  it.each([
+    'insufficient funds for gas * price + value',
+    'sender balance is lower than transaction value plus gas',
+    'transaction value exceeds account balance',
+  ])('maps native value funding errors to the gas balance message: %s', (details) => {
+    expect(friendlyError({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: { details },
+    })).toBe('BNB 余额不足以支付交易金额和 Gas，请重试。');
+  });
+
   it('keeps explicit ERC20 insufficient allowance errors mapped to approval', () => {
     expect(friendlyError({
       message: 'ROUTEFI_ESTIMATE_GAS_FAILED',

@@ -174,6 +174,8 @@ function findCodeInText(text: string): RouteFiOnchainErrorCode | undefined {
   if (normalized.includes('transfer amount exceeds balance') || normalized.includes('insufficient token balance')) {
     return 'ROUTEFI_INSUFFICIENT_TOKEN_BALANCE';
   }
-  if (normalized.includes('insufficient funds')) return 'ROUTEFI_INSUFFICIENT_GAS_BALANCE';
+  if (
+    /insufficient funds|insufficient balance|funds for gas|balance.*(?:gas|value)|value.*(?:exceeds|greater than).*balance/.test(normalized)
+  ) return 'ROUTEFI_INSUFFICIENT_GAS_BALANCE';
   return undefined;
 }

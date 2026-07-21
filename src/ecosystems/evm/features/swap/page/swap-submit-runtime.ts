@@ -58,6 +58,10 @@ import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import { getSwapQuoteRegistry } from './quote-registry-runtime';
 import type { SwapAsyncContext } from './swap-page-types';
 import { buildExpectedSwapSubmitQuoteKey } from './swap-submit-quote-key';
+import {
+  buildNativeMaxGasProfileKey,
+  recordNativeMaxObservedGasLimit,
+} from '../core/native-max-amount';
 
 let finalQuoteRuntimePromise: Promise<typeof import('./swap-final-quote-runtime')> | undefined;
 
@@ -667,6 +671,18 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
           estimateRouteFiGasWithPublicFallback(input.chainId, estimateInput),
       });
       assertCurrentRouteFiContext(submitContext);
+      if (input.tokenIn.address.toLowerCase() === ZERO_ADDRESS && preparedSwapTx.gas) {
+        recordNativeMaxObservedGasLimit({
+          profileKey: buildNativeMaxGasProfileKey({
+            chainId: input.chainId,
+            mode: 'routefi',
+            tokenIn: input.tokenIn,
+            tokenOut: input.tokenOut,
+            quoteResult: refreshed.quoteResult,
+          }),
+          gasLimit: BigInt(preparedSwapTx.gas),
+        });
+      }
       const { submitSwapTx } = await import('../../../domains/wallet/transactions');
       assertCurrentRouteFiContext(submitContext);
       const swapHash = await submitSwapTx(activeWallet, { ...resolvedFinalQuote, swapTx: preparedSwapTx });

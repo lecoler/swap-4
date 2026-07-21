@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { getChain } from '../../../config/chains';
+import { getChain, ZERO_ADDRESS } from '../../../config/chains';
 import { getEnv } from '../../../config/env';
 import { calculateUsdValuation, type ValuationResult } from '../../../domains/market/usd-valuation';
 import type { GoPlusClient } from '../../../domains/risk/goplus';
@@ -268,6 +268,17 @@ export function SwapPage(props: SwapPageProps) {
   const setReceiveBalance = (value: string | undefined) => updateTokenBalance('receive', value);
   const payBalance = payBalanceKey ? balancesByToken[payBalanceKey] : undefined;
   const receiveBalance = receiveBalanceKey ? balancesByToken[receiveBalanceKey] : undefined;
+  const nativeMaxRequestRef = useRef(0);
+  const nativeMaxSnapshotRef = useRef('');
+  const nativeMaxContextRef = useRef('');
+  nativeMaxContextRef.current = [
+    chainId,
+    wallet?.account.toLowerCase() ?? '',
+    tokenIn?.address.toLowerCase() ?? '',
+    tokenOut?.address.toLowerCase() ?? '',
+    payBalance ?? '',
+    activeSwapMode,
+  ].join(':');
   const [balanceRefreshKey, setBalanceRefreshKey] = useState(0);
   const [selectorSide, setSelectorSide] = useState<EditedSide | null>(null);
   const tokenSelectionTouchedRef = useRef(false);
@@ -1243,6 +1254,8 @@ export function SwapPage(props: SwapPageProps) {
 
   const selectToken = (token: Token, selectedBalance?: string) => {
     const side = selectorSide;
+    nativeMaxRequestRef.current += 1;
+    nativeMaxSnapshotRef.current = '';
     tokenSelectionTouchedRef.current = true;
     resetQuoteAfterTokenChange();
     if (wallet && selectedBalance !== undefined) {
@@ -1296,6 +1309,8 @@ export function SwapPage(props: SwapPageProps) {
 
   const switchTokens = () => {
     tokenSelectionTouchedRef.current = true;
+    nativeMaxRequestRef.current += 1;
+    nativeMaxSnapshotRef.current = '';
     clearQuoteBlockingMessage();
     setTokenIn(tokenOut);
     setTokenOut(tokenIn);
@@ -1304,11 +1319,55 @@ export function SwapPage(props: SwapPageProps) {
     requestInteractiveSelectionWarmup();
   };
 
-  const quickAmount = (percent: number) => {
+  const quickAmount = async (percent: number) => {
     if (!payBalance || Number(payBalance) <= 0) return;
-    const next = tokenIn ? percentDecimalAmount(payBalance, tokenIn.decimals, percent) : payBalance;
+    const requestId = nativeMaxRequestRef.current + 1;
+    nativeMaxRequestRef.current = requestId;
+    const nativeMax = percent === 100 && tokenIn?.address.toLowerCase() === ZERO_ADDRESS;
+    if (!nativeMax) {
+      nativeMaxSnapshotRef.current = '';
+      const next = tokenIn ? percentDecimalAmount(payBalance, tokenIn.decimals, percent) : payBalance;
+      setEditedSide('pay');
+      clearQuoteBlockingMessage();
+      setPayAmount(next);
+      applyLocalEstimate('pay', next);
+      return;
+    }
+
+    const contextKey = nativeMaxContextRef.current;
+    nativeMaxSnapshotRef.current = '';
+    const resolved = await import('../core/native-max-amount')
+      .then((runtime) => runtime.resolveNativeMaxSelection({
+        balance: payBalance,
+        gasPriceWei: gasSettings.gasPriceWei,
+        loadGasPriceWei: gasSettings.refreshDefaultGasPrice,
+        chainId,
+        mode: activeSwapMode,
+        tokenIn,
+        tokenOut,
+        quoteResult,
+      }))
+      .catch(() => undefined);
+    if (requestId !== nativeMaxRequestRef.current || contextKey !== nativeMaxContextRef.current) {
+      return;
+    }
+    if (!resolved || !tokenIn) {
+      nativeMaxSnapshotRef.current = '';
+      setError(t('Gas price is unavailable. Try again.'));
+      return;
+    }
+    if (!resolved.amount) {
+      setPayAmount('');
+      applyLocalEstimate('pay', '');
+      setError(t('Insufficient {{symbol}} balance for the value and gas. Try again.', { symbol: tokenIn.symbol }));
+      return;
+    }
+
+    const next = resolved.amount;
+    nativeMaxSnapshotRef.current = `${nativeMaxContextRef.current}:${resolved.gasPriceWei}`;
     setEditedSide('pay');
     clearQuoteBlockingMessage();
+    setError('');
     setPayAmount(next);
     applyLocalEstimate('pay', next);
   };
@@ -1455,6 +1514,8 @@ export function SwapPage(props: SwapPageProps) {
           onOpenHistory={props.onOpenHistory}
           onOpenRisk={(side) => setRiskDialogSide(side)}
           onPayAmount={(value) => {
+            nativeMaxRequestRef.current += 1;
+            nativeMaxSnapshotRef.current = '';
             setEditedSide('pay');
             clearQuoteBlockingMessage();
             const next = tokenIn ? limitDecimalPlaces(value, tokenIn.decimals) : value;
@@ -1475,6 +1536,8 @@ export function SwapPage(props: SwapPageProps) {
           }}
           onReceiveAmount={(value) => {
             if (receiveInputReadonly) return;
+            nativeMaxRequestRef.current += 1;
+            nativeMaxSnapshotRef.current = '';
             setEditedSide('receive');
             clearQuoteBlockingMessage();
             const next = tokenOut ? limitDecimalPlaces(value, tokenOut.decimals) : value;
@@ -1593,7 +1656,14 @@ export function SwapPage(props: SwapPageProps) {
           onThemeChange={props.onThemeChange ?? (() => undefined)}
           onSlippage={updateManualSlippageBps}
           onAutoSlippageChange={updateAutoSlippageEnabled}
-          onGasSpeedChange={gasSettings.onGasSpeedChange}
+          onGasSpeedChange={(key) => {
+            gasSettings.onGasSpeedChange(key);
+            if (!nativeMaxSnapshotRef.current) return;
+            nativeMaxSnapshotRef.current = '';
+            nativeMaxRequestRef.current += 1;
+            setPayAmount('');
+            applyLocalEstimate('pay', '');
+          }}
           onGasSavingChange={batchSettings.onGasSavingChange}
         />
       ) : null}

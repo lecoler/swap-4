@@ -28,13 +28,16 @@ export function useGasSpeedSettings(input: UseGasSpeedSettingsInput) {
   );
   const [gasLoading, setGasLoading] = useState(false);
 
-  const refreshDefaultGasPrice = useCallback(async () => {
+  const refreshDefaultGasPrice = useCallback(async (): Promise<string | undefined> => {
     setGasLoading(true);
     try {
-      setDefaultGasPriceWei(input.wallet ? await loadWalletGasPriceWei(input.wallet) : undefined);
+      const gasPriceWei = input.wallet ? await loadWalletGasPriceWei(input.wallet) : undefined;
+      setDefaultGasPriceWei(gasPriceWei);
+      return gasPriceWei;
     } catch {
       // 节点 gas 查询失败时不阻断设置弹层；选择默认会回退为不主动传 gas 参数。
       setDefaultGasPriceWei(undefined);
+      return undefined;
     } finally {
       setGasLoading(false);
     }

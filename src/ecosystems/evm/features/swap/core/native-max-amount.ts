@@ -1,0 +1,117 @@
+import { decimalToUnits, limitDecimalPlaces, unitsToDecimal } from '../../../../../shared/amount';
+import { ZERO_ADDRESS } from '../../../config/chains';
+import type { QuoteResult } from '../../../domains/quotes/quote-source';
+import type { Token } from '../../../domains/routefi/types';
+import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
+
+const OBSERVED_GAS_HEADROOM_NUMERATOR = 110n;
+const OBSERVED_GAS_HEADROOM_DENOMINATOR = 100n;
+
+// 预算表示最终可发送 gasLimit，已包含比常规 estimate 更保守的余量。
+// RouteFi 默认覆盖多跳路径；命中同币对同 routeHash 的真实 estimate 后改用更贴近实际的会话内预算。
+export const NATIVE_MAX_GAS_LIMIT_BY_MODE: Readonly<Record<SwapMode, bigint>> = {
+  'native-wrap': 120_000n,
+  fourmeme: 600_000n,
+  openfour: 600_000n,
+  flap: 600_000n,
+  routefi: 800_000n,
+};
+
+const observedGasLimits = new Map<string, bigint>();
+
+function routeHash(result: QuoteResult | undefined): string {
+  if (result?.sourceId !== 'routefi' || !result.raw || typeof result.raw !== 'object') return 'unknown';
+  const raw = result.raw as { quote?: { route?: { routeHash?: unknown } } };
+  const value = raw.quote?.route?.routeHash;
+  return typeof value === 'string' && value.startsWith('0x') ? value.toLowerCase() : 'unknown';
+}
+
+export function isNativeSwapToken(token: Token | undefined): boolean {
+  return token?.address.toLowerCase() === ZERO_ADDRESS;
+}
+
+export function buildNativeMaxGasProfileKey(input: {
+  chainId: number;
+  mode: SwapMode;
+  tokenIn?: Token;
+  tokenOut?: Token;
+  quoteResult?: QuoteResult;
+}): string {
+  return [
+    input.chainId,
+    input.mode,
+    input.tokenIn?.address.toLowerCase() ?? '',
+    input.tokenOut?.address.toLowerCase() ?? '',
+    routeHash(input.quoteResult),
+  ].join(':');
+}
+
+export function resolveNativeMaxGasLimit(mode: SwapMode, profileKey: string): bigint {
+  return observedGasLimits.get(profileKey) ?? NATIVE_MAX_GAS_LIMIT_BY_MODE[mode];
+}
+
+export function recordNativeMaxObservedGasLimit(input: {
+  profileKey: string;
+  gasLimit: bigint;
+}): void {
+  if (!input.profileKey || input.gasLimit <= 0n) return;
+  const buffered = (
+    input.gasLimit * OBSERVED_GAS_HEADROOM_NUMERATOR + OBSERVED_GAS_HEADROOM_DENOMINATOR - 1n
+  ) / OBSERVED_GAS_HEADROOM_DENOMINATOR;
+  const existing = observedGasLimits.get(input.profileKey);
+  if (!existing || buffered > existing) observedGasLimits.set(input.profileKey, buffered);
+}
+
+export interface NativeMaxAmountResult {
+  amount: string;
+  gasLimit: bigint;
+  gasReserveWei: bigint;
+  spendableWei: bigint;
+}
+
+export function resolveNativeMaxAmount(input: {
+  balance: string;
+  decimals: number;
+  gasPriceWei: string;
+  mode: SwapMode;
+  profileKey: string;
+}): NativeMaxAmountResult {
+  const balanceWei = BigInt(decimalToUnits(input.balance, input.decimals));
+  const gasPriceWei = BigInt(input.gasPriceWei);
+  if (gasPriceWei <= 0n) throw new Error('Invalid gas price');
+  const gasLimit = resolveNativeMaxGasLimit(input.mode, input.profileKey);
+  const gasReserveWei = gasLimit * gasPriceWei;
+  const spendableWei = balanceWei > gasReserveWei ? balanceWei - gasReserveWei : 0n;
+  const amount = spendableWei > 0n
+    ? limitDecimalPlaces(unitsToDecimal(spendableWei.toString(), input.decimals), input.decimals)
+    : '';
+  return { amount, gasLimit, gasReserveWei, spendableWei };
+}
+
+export async function resolveNativeMaxSelection(input: {
+  balance: string;
+  gasPriceWei?: string;
+  loadGasPriceWei: () => Promise<string | undefined>;
+  chainId: number;
+  mode: SwapMode;
+  tokenIn: Token;
+  tokenOut?: Token;
+  quoteResult?: QuoteResult;
+}): Promise<(NativeMaxAmountResult & { gasPriceWei: string }) | undefined> {
+  const gasPriceWei = input.gasPriceWei ?? await input.loadGasPriceWei();
+  if (!gasPriceWei) return undefined;
+  return {
+    ...resolveNativeMaxAmount({
+      balance: input.balance,
+      decimals: input.tokenIn.decimals,
+      gasPriceWei,
+      mode: input.mode,
+      profileKey: buildNativeMaxGasProfileKey(input),
+    }),
+    gasPriceWei,
+  };
+}
+
+export function clearNativeMaxGasBudgetForTests(): void {
+  observedGasLimits.clear();
+}
