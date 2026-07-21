@@ -95,8 +95,9 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | 选币总事件 | `use-selection-orchestrator-effect.ts`、`selection-orchestrator-runtime.ts`、`orchestration/swap-mode-orchestrator.ts` |
 | 选币 runtime 预加载 | `TokenSelectButtonView.tsx`、`SwapPage.preloadTokenSelector()`、`preloadSelectionOrchestratorRuntime()`、`preloadRouteFiRouteDiscoveryRuntime()` | `pointerdown` 覆盖移动/桌面主路径，`focus`/`pointerenter`/click 兜底；只加载模块并复用 Promise，不提前发业务请求 |
 | 周期刷新 | `use-swap-refresh-effect.ts`、`swap-refresh-runtime.ts` |
-| 提交状态 | `tx/submit-state.ts`；主按钮文案和阻断逻辑不得在页面复制 |
-| 提交流程 | `use-swap-submit.ts`、`swap-submit-runtime.ts` |
+| 提交展示 | `tx/swap-action-model.ts`、`components/submit/**`；`resolveSwapAction()` 产出纯展示联合类型，`SwapSubmitAction` 每次只挂载一个语义按钮 |
+| 提交会话 | `tx/swap-submit-attempt.ts`、`use-swap-submit-attempt.ts`、`swap-submit-controller.ts`、`swap-submit-readiness.ts`；点击同步进入 waiting，控制重复提交、上下文失效、统一 deadline 和阶段迁移 |
+| 链上提交 | `use-swap-submit.ts`、`swap-submit-runtime.ts`；runtime 继续保存各模式交易参数、Gas、授权、批量与跟踪实现，CTA 不直接调用这些能力 |
 | 交易后刷新 | `use-post-tx-refresh.ts`、`post-tx-refresh-runtime.ts` |
 | 自动滑点 | `page/auto-slippage.ts` |
 | RouteFi quote | `domains/quotes/routefi-onchain-quote-source.ts`、`modes/routefi/**` |
@@ -117,7 +118,9 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 - Swap 金额框余额按钱包、链和代币隔离保存；选币和自定义导入时复用选择器已有 fresh 余额，已预取一侧不得因 selection 再次读取而回退为 `--`。
 - selection 的异步池类型/余额读取完成后必须重新读取 `activeAmountRef.current`，再决定发用户金额路径发现还是 Seed；`requestRouteFiBestRefresh()` 调用点必须显式传入 `user/seed` 优先级，用户请求可抢占 Seed 且迟到 Seed 不得提交缓存。
 - quote 失败必须清空可执行 quote/finalQuote 并禁用提交，不能用旧报价或伪造报价兜底。
-- RouteFi 首次提交必须已有同上下文 executable quote；3000ms freshness 只驱动后台刷新，不得作为按钮禁用条件。选币或导入代币后即使旧 `quoteResult` 已清空，提交入口仍按当前 Swap mode 识别 RouteFi，同一次点击等待匹配的 executable quote 并自动继续；不得把第一次点击降级成只触发刷新。allowance readiness 使用 chain/account/token/spender 稳定键，金额变化期间保留 ready 状态并只比较缓存 raw allowance；仅首次准备、approve 确认后和 swap 确认后的 dirty 刷新允许上链复查。按钮事件消费最近一次同上下文成功 quote 及已准备的输入币余额、allowance、钱包批量能力和设置弹层 Gas Price；非批量点击后仅允许 `eth_estimateGas` 与钱包交易请求，不得补发余额、allowance、`eth_gasPrice`、capability、独立 `eth_call` 或 Gas 余额读取。
+- RouteFi 真正进入执行前必须取得同上下文 executable quote；3000ms freshness 只驱动后台刷新，不得作为按钮禁用条件。选币或导入代币后即使旧 `quoteResult` 已清空，提交入口仍按当前 Swap mode 识别 RouteFi，同一次点击等待匹配的 executable quote 并自动继续；不得把第一次点击降级成只触发刷新。allowance readiness 使用 chain/account/token/spender 稳定键，金额变化期间保留 ready 状态并只比较缓存 raw allowance；仅首次准备、approve 确认后和 swap 确认后的 dirty 刷新允许上链复查。按钮事件消费最近一次同上下文成功 quote 及已准备的输入币余额、allowance、钱包批量能力和设置弹层 Gas Price；非批量点击后仅允许 `eth_estimateGas` 与钱包交易请求，不得补发余额、allowance、`eth_gasPrice`、capability、独立 `eth_call` 或 Gas 余额读取。
+- EVM CTA 使用独立 `SubmitAttempt` 覆盖旧 Quote/Swap 混合状态：`waitingDependencies` 立即 loading 且保持 Quote 调度，`buildingTransaction`、授权/批量/Swap 发送阶段才暂停；Quote runtime 通过 live attempt ref 拒绝在执行阶段覆盖 CTA 状态。readiness 未完成但已有当前展示估算时按钮接收提交意图，控制器只等待现有后台读取，不从点击路径启动额外读取。
+- shared 钱包按钮位于 `src/shared/components/wallet/WalletActionButton.tsx`；Header、EVM Swap 与 Solana Swap 只复用呈现和无障碍契约，钱包发现、连接和账户弹层仍由各调用方注入。
 - RouteFi 点击阶段 Gas 预估默认使用钱包 Provider；只有 GasCap、`gas required exceeds allowance`、超时、网络和限流类失败才允许按节点健康顺序通过 `createPublicReadEndpointClient()` 串行 fallback，确定性合约 revert 必须立即停止且不得继续换节点。`gas required exceeds allowance` 表示 RPC Gas 上限，不是 ERC-20 allowance；原生币输入遇到任何 allowance-like 估算错误都必须按 Gas 预估失败处理，不得标记 allowance stale。
 - 原生币快捷 `MAX` 复用按需加载的 `features/swap/core/native-max-amount.ts`，按 swap mode 的安全 GasLimit 与当前设置 Gas Price 扣除原生币 Gas 预算；真实 `eth_estimateGas` 成功后仅在当前会话按 chain/mode/pair/routeHash 更新带 10% headroom 的观测预算。ERC-20 `MAX` 不扣原生币，Gas 档位变化必须使旧原生币 MAX 金额失效，最终 `eth_estimateGas` 仍是唯一可执行校验。
 - `approveReady`、`approvalPending`、`readyToSwap` 继续刷新；只有 final 构造或发送交易阶段暂停。
