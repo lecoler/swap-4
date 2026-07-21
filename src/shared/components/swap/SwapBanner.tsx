@@ -9,12 +9,17 @@ interface SwapBannerProps {
   banner?: ActiveStaticBanner;
   error?: string;
   onRetry?: () => void;
+  onSettled?: () => void;
 }
 
-function SwapBannerView({ loading, banner, error, onRetry }: SwapBannerProps) {
+function SwapBannerView({ loading, banner, error, onRetry, onSettled }: SwapBannerProps) {
   const [imageFailed, setImageFailed] = useState(false);
 
   useEffect(() => setImageFailed(false), [banner?.imageUrl]);
+  useEffect(() => {
+    if (loading || (banner && !imageFailed)) return;
+    onSettled?.();
+  }, [banner, imageFailed, loading, onSettled]);
 
   if (loading) return <SwapBannerPlaceholder />;
   if (error && !banner) {
@@ -33,11 +38,12 @@ function SwapBannerView({ loading, banner, error, onRetry }: SwapBannerProps) {
       src={banner.imageUrl}
       alt={t('Promotion banner')}
       decoding="async"
-      loading="lazy"
-      fetchPriority="low"
+      loading="eager"
+      fetchPriority="high"
       width="430"
       height="120"
       onError={() => setImageFailed(true)}
+      onLoad={onSettled}
     />
   );
   if (!banner.linkUrl) return <section class="swap-banner">{image}</section>;

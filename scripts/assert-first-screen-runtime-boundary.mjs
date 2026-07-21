@@ -69,7 +69,21 @@ const FORBIDDEN_FIRST_SCREEN_RESOURCES = [
   '@solana/spl-token',
   'node.muskcloud.club/sol',
   'banner-runtime',
+  'banner-feature',
+  'token-ranking-feature',
   '/testResources/manifest.json',
+];
+const REQUIRED_GROUPED_RUNTIME_CHUNKS = [
+  /^banner-feature-.*\.js$/,
+  /^token-ranking-feature-.*\.js$/,
+  /^rpc-startup-runtime-.*\.js$/,
+];
+const FORBIDDEN_FRAGMENTED_RUNTIME_CHUNKS = [
+  /^SwapBanner-.*\.js$/,
+  /^banner-runtime-.*\.js$/,
+  /^TokenRankingPanel-.*\.js$/,
+  /^token-ranking-runtime-.*\.js$/,
+  /^rpc-selector-.*\.js$/,
 ];
 // Handler tax submit coordination and the lazy Handler-price RPC recovery dependency map
 // add only small state/chunk hand-offs; persistence, probes, simulation and retry logic
@@ -215,6 +229,13 @@ async function main() {
   }
 
   const chunkPath = path.join(ASSETS_DIR, chunk.name);
+  const assetFileNames = files.filter((file) => file.isFile()).map((file) => file.name);
+  const missingGroupedRuntimeChunks = REQUIRED_GROUPED_RUNTIME_CHUNKS
+    .filter((pattern) => !assetFileNames.some((fileName) => pattern.test(fileName)))
+    .map((pattern) => pattern.source);
+  const fragmentedRuntimeChunks = assetFileNames.filter((fileName) =>
+    FORBIDDEN_FRAGMENTED_RUNTIME_CHUNKS.some((pattern) => pattern.test(fileName)),
+  );
   const source = await readFile(chunkPath, 'utf8');
   const foundForbidden = FORBIDDEN_SYMBOLS.filter((symbol) => source.includes(symbol));
   const foundDiagnostic = DIAGNOSTIC_SYMBOLS.filter((symbol) => source.includes(symbol));
@@ -304,6 +325,11 @@ async function main() {
   console.log(
     `[first-screen-runtime] Shared imports ecosystem: ${sharedImportsEcosystem.length ? sharedImportsEcosystem.join(' | ') : 'none'}`,
   );
+  console.log(
+    `[first-screen-runtime] Grouped post-core runtime chunks: missing=${
+      missingGroupedRuntimeChunks.length ? missingGroupedRuntimeChunks.join(', ') : 'none'
+    }, fragmented=${fragmentedRuntimeChunks.length ? fragmentedRuntimeChunks.join(', ') : 'none'}`,
+  );
 
   if (STRICT && foundForbidden.length) {
     console.error('[first-screen-runtime] Runtime-only symbols leaked into App chunk.');
@@ -367,6 +393,10 @@ async function main() {
   }
   if (STRICT && sharedImportsEcosystem.length) {
     console.error('[first-screen-runtime] shared UI/tx/market imports an ecosystem runtime.');
+    process.exit(1);
+  }
+  if (STRICT && (missingGroupedRuntimeChunks.length || fragmentedRuntimeChunks.length)) {
+    console.error('[first-screen-runtime] Grouped post-core runtimes regressed into fragmented chunks.');
     process.exit(1);
   }
 }

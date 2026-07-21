@@ -140,10 +140,29 @@ const loadRouteFiAdvancedRouteDialog = () =>
   import('../../../components/RouteFiAdvancedRouteDialog').then((module) => module.RouteFiAdvancedRouteDialog);
 const loadQuoteDetails = () => import('../../../components/QuoteDetails').then((module) => module.QuoteDetails);
 const loadAllowancePreloadRuntime = () => import('./allowance-preload-runtime');
-const loadSwapBanner = () =>
-  import('../../../../../shared/components/swap/SwapBanner').then((module) => module.SwapBanner);
-const loadTokenRankingPanel = () =>
-  import('../../../../../shared/token-ranking/TokenRankingPanel').then((module) => module.TokenRankingPanel);
+type BannerFeature = typeof import('../../../../../shared/components/swap/banner-feature');
+type TokenRankingFeature = typeof import('../../../../../shared/token-ranking/token-ranking-feature');
+let bannerFeaturePromise: Promise<BannerFeature> | undefined;
+let tokenRankingFeaturePromise: Promise<TokenRankingFeature> | undefined;
+
+function loadBannerFeature(): Promise<BannerFeature> {
+  bannerFeaturePromise ??= import('../../../../../shared/components/swap/banner-feature').catch((error) => {
+    bannerFeaturePromise = undefined;
+    throw error;
+  });
+  return bannerFeaturePromise;
+}
+
+function loadTokenRankingFeature(): Promise<TokenRankingFeature> {
+  tokenRankingFeaturePromise ??= import('../../../../../shared/token-ranking/token-ranking-feature').catch((error) => {
+    tokenRankingFeaturePromise = undefined;
+    throw error;
+  });
+  return tokenRankingFeaturePromise;
+}
+
+const loadSwapBanner = () => loadBannerFeature().then((module) => module.SwapBanner);
+const loadTokenRankingPanel = () => loadTokenRankingFeature().then((module) => module.TokenRankingPanel);
 let swapTokenListRuntimePromise: Promise<typeof import('./swap-token-list-runtime')> | undefined;
 let tokenSelectorRuntimePreloadPromise: Promise<void> | undefined;
 let tokenBalancePrefetchRuntimePromise:
@@ -314,7 +333,7 @@ export function SwapPage(props: SwapPageProps) {
   const [riskDialogSide, setRiskDialogSide] = useState<'in' | 'out'>();
   const [routeDetailsOpen, setRouteDetailsOpen] = useState(false);
   const secondaryRuntimeReady = useFirstScreenIdleReady();
-  const SwapBanner = useLazyComponent(secondaryRuntimeReady, loadSwapBanner);
+  const SwapBanner = useLazyComponent(true, loadSwapBanner);
   const TokenSelector = useLazyComponent(selectorSide !== null, loadTokenSelector);
   const ManageTokensDialog = useLazyComponent(manageOpen, loadManageTokensDialog);
   const SwapSettingsDialog = useLazyComponent(settingsOpen, loadSwapSettingsDialog);
@@ -333,13 +352,12 @@ export function SwapPage(props: SwapPageProps) {
   latestSwapStatusRef.current = status;
 
   useEffect(() => {
-    if (!secondaryRuntimeReady) return undefined;
     const controller = new AbortController();
     let active = true;
     let hasUsableBanner = false;
     setBannerLoading(true);
     setBannerError('');
-    void import('../../../../../shared/static-data/banner-runtime')
+    void loadBannerFeature()
       .then(async (runtime) => {
         const cachedBanner = await runtime.loadCachedActiveStaticBanner(controller.signal);
         if (active && cachedBanner) {
@@ -347,7 +365,7 @@ export function SwapPage(props: SwapPageProps) {
           setActiveBanner(cachedBanner);
           setBannerLoading(false);
         }
-        return runtime.loadActiveStaticBanner(controller.signal);
+        return runtime.loadActiveStaticBanner({ force: bannerRetry > 0 });
       })
       .then((banner) => {
         if (active) {
@@ -367,7 +385,7 @@ export function SwapPage(props: SwapPageProps) {
       active = false;
       controller.abort();
     };
-  }, [bannerRetry, secondaryRuntimeReady]);
+  }, [bannerRetry]);
 
   const rankingTokenKey = useMemo(
     () => tokens
@@ -385,7 +403,7 @@ export function SwapPage(props: SwapPageProps) {
     const controller = new AbortController();
     let active = true;
     const visibleTokenAddresses = new Set(rankingTokenKey.split('|'));
-    const runtimePromise = import('../../../../../shared/static-data/token-ranking-runtime');
+    const runtimePromise = loadTokenRankingFeature();
     setRankingLoading(true);
     setRankingError('');
     void runtimePromise
@@ -1500,6 +1518,7 @@ export function SwapPage(props: SwapPageProps) {
                 banner={activeBanner}
                 error={bannerError}
                 onRetry={() => setBannerRetry((current) => current + 1)}
+                onSettled={props.onPrimaryStaticContentReady}
               />
             )
             : <SwapBannerPlaceholder />}

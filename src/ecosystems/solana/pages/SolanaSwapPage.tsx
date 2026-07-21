@@ -77,9 +77,29 @@ const loadSolanaSwapChartDialog = () =>
 const loadSolanaRouteDetailsDialog = () =>
   import('../components/SolanaRouteDetailsDialog').then((module) => module.SolanaRouteDetailsDialog);
 const loadSolanaTradeDetails = () => import('../components/SolanaTradeDetails').then((module) => module.SolanaTradeDetails);
-const loadSwapBanner = () => import('../../../shared/components/swap/SwapBanner').then((module) => module.SwapBanner);
-const loadTokenRankingPanel = () =>
-  import('../../../shared/token-ranking/TokenRankingPanel').then((module) => module.TokenRankingPanel);
+type BannerFeature = typeof import('../../../shared/components/swap/banner-feature');
+type TokenRankingFeature = typeof import('../../../shared/token-ranking/token-ranking-feature');
+let bannerFeaturePromise: Promise<BannerFeature> | undefined;
+let tokenRankingFeaturePromise: Promise<TokenRankingFeature> | undefined;
+
+function loadBannerFeature(): Promise<BannerFeature> {
+  bannerFeaturePromise ??= import('../../../shared/components/swap/banner-feature').catch((error) => {
+    bannerFeaturePromise = undefined;
+    throw error;
+  });
+  return bannerFeaturePromise;
+}
+
+function loadTokenRankingFeature(): Promise<TokenRankingFeature> {
+  tokenRankingFeaturePromise ??= import('../../../shared/token-ranking/token-ranking-feature').catch((error) => {
+    tokenRankingFeaturePromise = undefined;
+    throw error;
+  });
+  return tokenRankingFeaturePromise;
+}
+
+const loadSwapBanner = () => loadBannerFeature().then((module) => module.SwapBanner);
+const loadTokenRankingPanel = () => loadTokenRankingFeature().then((module) => module.TokenRankingPanel);
 let solanaStaticDataRuntimePromise: Promise<typeof import('../domains/static-data')> | undefined;
 let solanaBalanceRuntimePromise: Promise<typeof import('../domains/balances')> | undefined;
 
@@ -350,7 +370,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const secondaryRuntimeReady = useFirstScreenIdleReady();
   const bannerViewport = useNearViewportReady<HTMLDivElement>(true, '300px 0px');
   const rankingViewport = useNearViewportReady(rankingVisible);
-  const SwapBanner = useLazyComponent(secondaryRuntimeReady && bannerViewport.ready, loadSwapBanner);
+  const SwapBanner = useLazyComponent(bannerViewport.ready, loadSwapBanner);
   const [riskByMint, setRiskByMint] = useState<Record<string, SolanaRiskComparison>>({});
   const [riskLoadingByMint, setRiskLoadingByMint] = useState<Record<string, boolean>>({});
   const SolanaTokenSelector = useLazyComponent(Boolean(selectorSide), loadSolanaTokenSelector);
@@ -411,13 +431,13 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   quoteRequestRef.current = activeQuoteRequest;
 
   useEffect(() => {
-    if (!secondaryRuntimeReady || !bannerViewport.ready) return undefined;
+    if (!bannerViewport.ready) return undefined;
     const controller = new AbortController();
     let active = true;
     let hasUsableBanner = false;
     setBannerLoading(true);
     setBannerError('');
-    void import('../../../shared/static-data/banner-runtime')
+    void loadBannerFeature()
       .then(async (runtime) => {
         const cachedBanner = await runtime.loadCachedActiveStaticBanner(controller.signal);
         if (active && cachedBanner) {
@@ -425,7 +445,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           setActiveBanner(cachedBanner);
           setBannerLoading(false);
         }
-        return runtime.loadActiveStaticBanner(controller.signal);
+        return runtime.loadActiveStaticBanner({ force: bannerRetry > 0 });
       })
       .then((banner) => {
         if (active) {
@@ -445,7 +465,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
       active = false;
       controller.abort();
     };
-  }, [bannerRetry, bannerViewport.ready, secondaryRuntimeReady]);
+  }, [bannerRetry, bannerViewport.ready]);
 
   const rankingTokenKey = useMemo(
     () => tokens.map((token) => token.mint).sort().join('|'),
@@ -462,7 +482,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     setRankingLoading(true);
     setRankingError('');
     const visibleTokenAddresses = new Set(rankingTokenKey ? rankingTokenKey.split('|') : []);
-    void import('../../../shared/static-data/token-ranking-runtime')
+    void loadTokenRankingFeature()
       .then(async (runtime) => {
         const input = { chainId: SOLANA_CHAIN_ID, visibleTokenAddresses, signal: controller.signal };
         const cachedItems = await runtime.loadCachedActiveTokenRankings(input);

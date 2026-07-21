@@ -79,6 +79,7 @@ export function AppShell() {
   const [, setLocaleRevision] = useState(0);
   const [initialEvmChainId, setInitialEvmChainId] = useState<number>();
   const [EvmShell, setEvmShell] = useState<EvmShellComponent>();
+  const [evmStartupReady, setEvmStartupReady] = useState(false);
   const [SolanaShell, setSolanaShell] = useState<SolanaShellComponent>();
   const [solanaLoadFailed, setSolanaLoadFailed] = useState(false);
   const [solanaLoadRetryKey, setSolanaLoadRetryKey] = useState(0);
@@ -127,18 +128,22 @@ export function AppShell() {
   }, []);
 
   useEffect(() => {
-    if (mode !== 'evm' || EvmShell) return;
+    if (mode !== 'evm') return;
     let active = true;
-    void loadEvmShell().then((component) => {
-      if (active) setEvmShell(() => component);
-    });
-    void loadRpcSelectionRuntime()
+    setEvmStartupReady(false);
+    const componentPromise = loadEvmShell();
+    const rpcStartupPromise = loadRpcSelectionRuntime()
       .then((runtime) => runtime.startAppRpcStartupSelection({ chainId: initialEvmChainId }))
       .catch(() => undefined);
+    void Promise.all([componentPromise, rpcStartupPromise]).then(([component]) => {
+      if (!active) return;
+      setEvmShell(() => component);
+      setEvmStartupReady(true);
+    });
     return () => {
       active = false;
     };
-  }, [EvmShell, initialEvmChainId, mode]);
+  }, [initialEvmChainId, mode]);
 
   useEffect(() => {
     if (mode !== 'solana') return;
@@ -161,6 +166,7 @@ export function AppShell() {
     manualNetworkSelectedRef.current = true;
     storeNetworkKind(network.networkKind);
     if (network.networkKind === 'evm') {
+      setEvmStartupReady(false);
       setInitialEvmChainId(network.chainId);
       setMode('evm');
       return;
@@ -189,7 +195,7 @@ export function AppShell() {
   };
 
   if (mode === 'evm') {
-    return EvmShell
+    return EvmShell && evmStartupReady
       ? (
         <EvmShell
           initialChainId={initialEvmChainId}

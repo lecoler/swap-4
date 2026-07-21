@@ -8,7 +8,11 @@ import { readUserPreferences } from '../../src/shared/preferences/user-preferenc
 import { storeChainId } from '../../src/ecosystems/evm/chain-persistence';
 
 vi.mock('../../src/ecosystems/evm/pages/swap/SwapPage', () => ({
-  SwapPage: () => <section aria-label="swap-page" />,
+  SwapPage: (props: { onPrimaryStaticContentReady?: () => void }) => (
+    <section aria-label="swap-page">
+      <button type="button" onClick={props.onPrimaryStaticContentReady}>mark-primary-static-ready</button>
+    </section>
+  ),
 }));
 
 vi.mock('../../src/shared/pages/TransactionRecordsPage', () => ({
@@ -394,7 +398,7 @@ describe('AppShell network selection', () => {
     expect(startAppRpcSelection).not.toHaveBeenCalled();
   });
 
-  it('renders the EVM first screen without waiting for quick rpc selection', async () => {
+  it('keeps the branded loader visible until quick rpc selection settles', async () => {
     const request = vi.fn(async ({ method }) => {
       if (method === 'eth_chainId') return '0x38';
       return null;
@@ -403,12 +407,33 @@ describe('AppShell network selection', () => {
       chainId: '0x38',
     });
 
-    vi.mocked(startAppRpcStartupSelection).mockImplementationOnce(() => new Promise(() => undefined));
+    let resolveStartupSelection: ((result: { chainId: number; timedOut: boolean }) => void) | undefined;
+    vi.mocked(startAppRpcStartupSelection).mockImplementationOnce(() => new Promise((resolve) => {
+      resolveStartupSelection = resolve;
+    }));
+    render(<AppShell />);
+
+    await waitFor(() => expect(startAppRpcStartupSelection).toHaveBeenCalledWith({ chainId: 56 }));
+    expect(screen.getByRole('status', { name: /Loading trading interface|正在加载交易界面/ })).toBeTruthy();
+    expect(screen.queryByLabelText('swap-page')).toBeNull();
+    resolveStartupSelection?.({ chainId: 56, timedOut: false });
+    expect(await screen.findByLabelText('swap-page')).toBeTruthy();
+    expect(startAppRpcSelection).not.toHaveBeenCalled();
+  });
+
+  it('starts the full rpc selection only after the primary static content settles', async () => {
+    const request = vi.fn(async ({ method }) => {
+      if (method === 'eth_chainId') return '0x38';
+      return null;
+    }) as Eip1193Provider['request'];
+    installEthereumProvider(request, { chainId: '0x38' });
+
     render(<AppShell />);
 
     expect(await screen.findByLabelText('swap-page')).toBeTruthy();
-    expect(startAppRpcStartupSelection).toHaveBeenCalledWith({ chainId: 56 });
     expect(startAppRpcSelection).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'mark-primary-static-ready' }));
+    await waitFor(() => expect(startAppRpcSelection).toHaveBeenCalledWith({ chainId: 56 }));
   });
 
   it('starts quick rpc selection while restoring a stored wallet', async () => {

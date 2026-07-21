@@ -22,6 +22,7 @@ export interface SwapPageProps {
   onThemeChange?: (mode: ThemeMode) => void;
   onTradeRecorded?: (record: TradeRecord) => void;
   onOpenHistory?: () => void;
+  onPrimaryStaticContentReady?: () => void;
 }
 
 export interface SwapPairBalanceResult {

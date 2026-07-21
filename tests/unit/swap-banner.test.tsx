@@ -10,6 +10,7 @@ describe('SwapBanner', () => {
   });
 
   it('renders a verified external banner as a safe new-tab link', () => {
+    const onSettled = vi.fn();
     render(<SwapBanner
       loading={false}
       banner={{
@@ -17,19 +18,27 @@ describe('SwapBanner', () => {
         visible: true,
         linkUrl: 'https://t.me/MuskSwapFinance',
       }}
+      onSettled={onSettled}
     />);
 
     const link = screen.getByRole('link');
     expect(link.getAttribute('href')).toBe('https://t.me/MuskSwapFinance');
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
-    expect(screen.getByRole('img').getAttribute('src')).toContain('/testResources/data/banner-images/banner.png');
+    const image = screen.getByRole('img');
+    expect(image.getAttribute('src')).toContain('/testResources/data/banner-images/banner.png');
+    expect(image.getAttribute('loading')).toBe('eager');
+    expect(image.getAttribute('fetchpriority')).toBe('high');
+    fireEvent.load(image);
+    expect(onSettled).toHaveBeenCalledTimes(1);
   });
 
   it('collapses the banner slot when no active banner exists', () => {
-    const { container } = render(<SwapBanner loading={false} />);
+    const onSettled = vi.fn();
+    const { container } = render(<SwapBanner loading={false} onSettled={onSettled} />);
 
     expect(container.childElementCount).toBe(0);
+    expect(onSettled).toHaveBeenCalledTimes(1);
   });
 
   it('shows a retry action when a cold banner request is unavailable', () => {

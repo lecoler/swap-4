@@ -67,6 +67,17 @@ export default defineConfig(async ({ command, mode }) => {
     '/node_modules/isows/',
     '/node_modules/ws/',
   ];
+  const bannerFeatureModules = [
+    '/src/shared/components/swap/banner-feature.ts',
+    '/src/shared/components/swap/SwapBanner.tsx',
+    '/src/shared/static-data/banner-runtime.ts',
+  ];
+  const rpcStartupFeatureModules = [
+    '/src/ecosystems/evm/runtime/rpc-selection-runtime.ts',
+    '/src/ecosystems/evm/domains/rpc/rpc-config.ts',
+    '/src/ecosystems/evm/domains/rpc/rpc-health-store.ts',
+    '/src/ecosystems/evm/domains/rpc/rpc-selector.ts',
+  ];
 
   return {
     base: '/',
@@ -97,6 +108,8 @@ export default defineConfig(async ({ command, mode }) => {
           onlyExplicitManualChunks: true,
           manualChunks(id: string) {
             const normalizedId = id.replace(/\\/g, '/');
+            if (rpcStartupFeatureModules.some((modulePath) => normalizedId.includes(modulePath))) return 'rpc-startup-runtime';
+            if (bannerFeatureModules.some((modulePath) => normalizedId.includes(modulePath))) return 'banner-feature';
             if (evmCryptoVendorModules.some((modulePath) => normalizedId.includes(modulePath))) return 'evm-crypto';
             if (evmViemVendorModules.some((modulePath) => normalizedId.includes(modulePath))) return 'evm-viem';
             if (normalizedId.includes('/src/ecosystems/evm/runtime/')) return 'evm-runtime';

@@ -66,8 +66,8 @@ pnpm check:internal-rpc-leak
 ## 用户端测速
 
 - 用户端不请求 `eth_chainId`，也不主动探测 Batch。
-- EvmShell chunk 与 startup quick selection 并行启动，UI 不等待测速即可显示。quick 只按 session/config 健康顺序探测最多 2 个 endpoint，各读取1次 `eth_blockNumber`，单节点800ms超时、quick promise 全局1400ms截止；未参与 quick 的 endpoint 仍保留在公共读取 fallback 池中。
-- 页面挂载3秒后进入 delayed idle，再对全部 endpoint 执行完整测速：每个 endpoint 使用链级 `probeIntervalMs` 连续执行4次单项 `eth_blockNumber`；钱包恢复或切换到新链时同样先 quick 后 full。
+- EvmShell chunk 与 startup quick selection 并行启动，品牌 M Loading 同时等待两者完成后退出。quick 只按 session/config 健康顺序探测最多 2 个 endpoint，各读取1次 `eth_blockNumber`，单节点800ms超时、quick promise 全局1400ms截止；截止后必须释放启动 Loading，未参与 quick 的 endpoint 仍保留在公共读取 fallback 池中。
+- Swap 路由在首张活动 Banner 图片加载/失败或确认无 Banner 后进入后台 idle，再对全部 endpoint 执行完整测速；Banner feature、数据或图片异常时最多等待8秒兜底，非 Swap 路由在路由内容就绪后进入后台 idle。每个 endpoint 使用链级 `probeIntervalMs` 连续执行4次单项 `eth_blockNumber`；钱包恢复或切换到新链时同样先 quick 后 full。
 - 同 endpoint 不重叠，不同 endpoint 并行；每个样本默认 1200ms 超时。
 - HTTP 统计完整请求 RTT；WSS 建连仅作为可达性门禁，4 次消息复用同一 probe socket，握手耗时不排名。
 - 每次成功的区块响应同时记录观测完成时间。链的预期出块时间由 `AppChain.expectedBlockTimeMs` 配置，当前 BSC 为 450ms，不复用 `probeIntervalMs`。

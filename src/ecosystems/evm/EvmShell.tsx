@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useState } from 'preact/hooks';
 import { readStoredChainId, storeChainId } from './chain-persistence';
 import { getSelectableChains, isSelectableChainId, SUPPORTED_CHAINS } from './config/chains';
 import { routeFromLocation } from '../../app/router';
@@ -39,12 +39,17 @@ const loadRpcSelectionRuntime = () => import('./runtime/rpc-selection-runtime');
 const loadTradeHistoryRuntime = () => import('./runtime/trade-history-runtime');
 const loadRpcFooterStatusRuntime = () => import('./runtime/rpc-footer-status-runtime');
 const loadSiteFooter = () => import('../../shared/components/SiteFooter').then((module) => module.SiteFooter);
+const preloadPrimaryBanner = () =>
+  import('../../shared/components/swap/banner-feature').then((module) => module.preloadActiveStaticBanner());
 const SELECTABLE_CHAINS = getSelectableChains(SUPPORTED_CHAINS);
 const EVM_LOCALE_MODULES: LocaleMessageModule[] = ['app', 'evm'];
 const EVM_LIQUIDITY_LOCALE_MODULES: LocaleMessageModule[] = ['app', 'evm', 'liquidity'];
+const FULL_RPC_SELECTION_FALLBACK_DELAY_MS = 8_000;
+const FULL_RPC_SELECTION_IDLE_TIMEOUT_MS = 2_000;
 
 if (typeof window !== 'undefined' && routeFromLocation(window.location.pathname).id === 'swap') {
   void loadSwapPage();
+  if (import.meta.env.MODE !== 'test') void preloadPrimaryBanner().catch(() => undefined);
 }
 
 interface EvmShellProps {
@@ -77,6 +82,7 @@ export function EvmShell(props: EvmShellProps) {
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredTheme());
   const [locale, setLocaleState] = useState<Locale>(() => getStoredLocale());
   const [footerNodeStatus, setFooterNodeStatus] = useState<SiteFooterNodeStatus>({});
+  const [primaryStaticContentReadyChainId, setPrimaryStaticContentReadyChainId] = useState<number>();
   const [, setLocaleRevision] = useState(0);
   const { notifications: txNotifications } = useTxNotifications();
   const NetworkDialog = useLazyComponent(networkOpen, loadNetworkDialog);
@@ -155,32 +161,56 @@ export function EvmShell(props: EvmShellProps) {
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    let idleHandle: number | undefined;
     void loadRpcSelectionRuntime()
       .then((runtime) => runtime.startAppRpcStartupSelection({ chainId }))
       .catch(() => undefined);
-    const timer = window.setTimeout(() => {
-      const startFullSelection = () => {
-        if (cancelled) return;
-        void loadRpcSelectionRuntime()
-          .then((runtime) => runtime.startAppRpcSelection({ chainId }))
-          .catch(() => undefined);
-      };
+  }, [chainId]);
+
+  const markPrimaryStaticContentReady = useCallback(() => {
+    setPrimaryStaticContentReadyChainId(chainId);
+  }, [chainId]);
+
+  const nonSwapRouteReady = (
+    (activeRoute.id === 'liquidity' && Boolean(LiquidityPage))
+    || (activeRoute.id === 'transactions' && Boolean(TransactionRecordsPage))
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    let idleHandle: number | undefined;
+    let fallbackHandle: number | undefined;
+    let taskHandle: number | undefined;
+    const startFullSelection = () => {
+      if (cancelled) return;
+      void loadRpcSelectionRuntime()
+        .then((runtime) => runtime.startAppRpcSelection({ chainId }))
+        .catch(() => undefined);
+    };
+    const scheduleFullSelection = () => {
+      if (cancelled) return;
       if (typeof window.requestIdleCallback === 'function') {
-        idleHandle = window.requestIdleCallback(startFullSelection, { timeout: 2_000 });
-      } else {
-        startFullSelection();
+        idleHandle = window.requestIdleCallback(startFullSelection, { timeout: FULL_RPC_SELECTION_IDLE_TIMEOUT_MS });
+        return;
       }
-    }, 3_000);
+      taskHandle = window.setTimeout(startFullSelection, 0);
+    };
+    const primaryContentReady = activeRoute.id === 'swap'
+      ? primaryStaticContentReadyChainId === chainId
+      : nonSwapRouteReady;
+    if (primaryContentReady) {
+      scheduleFullSelection();
+    } else {
+      fallbackHandle = window.setTimeout(scheduleFullSelection, FULL_RPC_SELECTION_FALLBACK_DELAY_MS);
+    }
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      if (fallbackHandle !== undefined) window.clearTimeout(fallbackHandle);
+      if (taskHandle !== undefined) window.clearTimeout(taskHandle);
       if (idleHandle !== undefined && typeof window.cancelIdleCallback === 'function') {
         window.cancelIdleCallback(idleHandle);
       }
     };
-  }, [chainId]);
+  }, [activeRoute.id, chainId, nonSwapRouteReady, primaryStaticContentReadyChainId]);
 
   useEffect(() => {
     let active = true;
@@ -365,6 +395,7 @@ export function EvmShell(props: EvmShellProps) {
           onThemeChange={changeTheme}
           onTradeRecorded={recordTrade}
           onOpenHistory={openHistory}
+          onPrimaryStaticContentReady={markPrimaryStaticContentReady}
         />
       ) : (
         <section class="route-loading">{t('Loading')}</section>
