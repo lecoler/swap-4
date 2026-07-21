@@ -25,7 +25,6 @@
 | RouteFi | [`routefi-onchain-integration.md`](routefi-onchain-integration.md) | Onchain V1 询价、固定路线提交与 Handler 规则 |
 | RouteFi | [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md) | route leg、venue、pool/poolId 展示规则 |
 | 人工验收 | [`manual-verification/README.md`](manual-verification/README.md) | 真实钱包、真实 App、真实交易和链级样本验收入口 |
-| 集成边界 | [`backend-integration-check.md`](backend-integration-check.md) | 前端直连链上、第三方接口和旧后端弃用边界 |
 | 后端交付 | [`backend/README.md`](backend/README.md) | 后端交付入口 |
 | 后端交付 | [`backend/static-json-data-backend-integration.md`](backend/static-json-data-backend-integration.md) | 当前静态 JSON 数据发布契约 |
 
@@ -35,6 +34,7 @@
 - 已实施的设计草案：最终行为以当前代码、测试和有效文档为准。
 - 临时 timer/aggregate3 排查记录、过期 RouteFi token 可交易性快照：这类结果具有时效性，应通过现有脚本重新生成。
 - RouteFi 原始 HTML handoff：有效规则已归纳进两份 RouteFi 当前文档，避免原始材料与实现产生双重事实源。
+- 旧 RouteFi Java API 迁移检查：项目已稳定使用合约询价，当前规则归入 `project-rules.md`、`routefi-onchain-integration.md` 和 `completed-work.md`，不再保留迁移期检查文档。
 - 空的执行计划目录、已完成人工验收的 Binance checklist 和独立 TODO：未完成的人工验收已统一进入 `manual-verification/`，普通开发候选不再用零散文档占位。
 
 ## 维护规则
