@@ -15,7 +15,7 @@
 | `index-*.js` | 7.62KB | Bundle 报告原始 gzip；入口保持轻量 |
 | `App-*.js` | 约6.5KB | Bundle 报告原始 gzip；App 壳不包含生态业务 runtime |
 | `index-*.css` | 9.52KB | Vite 展示值；门禁原始 gzip 为 9.29KB，低于 11.5KB 硬门禁；榜单基础与响应式样式均已拆为异步 CSS |
-| `TokenRankingPanel-*.css` | 2.49KB | 包含榜单基础样式与完整响应式覆盖，只在榜单 runtime 加载后请求 |
+| `TokenRankingPanel-*.css` | 2.53KB | 包含榜单基础样式、刷新按钮与完整响应式覆盖，只在榜单 runtime 加载后请求 |
 | `SiteFooter-*.css` | 1.08KB | Footer 动态加载；桌面与移动端统一为全视口两端对齐的 32px 紧凑布局 |
 | `dialog-extras-*.css` | 5.78KB | 异步加载，低于 8KB 建议值 |
 | `EvmShell-*.js` | 约6.1KB | Bundle 报告原始 gzip；进入 EVM 后加载并立即预取当前 Swap 路由，Footer 与节点状态 runtime 继续动态加载 |
@@ -33,7 +33,7 @@
 | `TransactionRecordsPage-*.css` | 1.29KB | 仅进入交易记录路由时加载，不占用 Swap 首屏 CSS |
 | `LiquidityPage-*.js` | 约15.2KB | Vite 展示值；报告原始 gzip 为 14.85KB，仍低于 15KB 页面预算 |
 | `SwapPage-*.js` | 约20.84KB | Vite 展示值；门禁原始 gzip 约20.35KB，低于 `20KB + 640B` 硬门禁；语义提交按钮 runtime 在钱包连接后异步加载，MAX 计算、候补报价与缓存 runtime 仍按需拆分，静态图不得包含 viem/Multicall |
-| `TokenRankingPanel-*.js` | 约 2.60KB | 组件与约1.98KB gzip样式从 Swap 核心拆出；图片接近视口后赋值且最多并发2张 |
+| `TokenRankingPanel-*.js` | 约 2.71KB | 组件与约2.53KB gzip样式从 Swap 核心拆出；标题栏刷新复用页面重载入口，图片接近视口后赋值且最多并发2张 |
 | `ThemeModeControl-*.js` | 1.79KB | Header/设置共享主题 view chunk；图标路径已等价精简 |
 
 ## 预算目标

@@ -17,6 +17,24 @@ const item: ActiveStaticTokenRankingItem = {
 };
 
 describe('TokenRankingPanel', () => {
+  it('renders the Musk lineup title and refreshes the list from the header', () => {
+    const onRetry = vi.fn();
+    const { rerender } = render(
+      <TokenRankingPanel items={[item]} loading={false} onRetry={onRetry} onBuy={vi.fn()} />,
+    );
+
+    expect(screen.getByRole('heading', { level: 2, name: /Musk lineup|Musk节目单/ })).toBeTruthy();
+    const refreshButton = screen.getByRole('button', { name: /Refresh Musk lineup|刷新Musk节目单/ });
+    expect(refreshButton.querySelector('.token-ranking-refresh-icon')).toBeTruthy();
+    fireEvent.click(refreshButton);
+    expect(onRetry).toHaveBeenCalledOnce();
+
+    rerender(<TokenRankingPanel items={[item]} loading onRetry={onRetry} onBuy={vi.fn()} />);
+    const loadingButton = screen.getByRole('button', { name: /Refreshing Musk lineup|正在刷新Musk节目单/ });
+    expect((loadingButton as HTMLButtonElement).disabled).toBe(true);
+    expect(loadingButton.classList.contains('is-loading')).toBe(true);
+  });
+
   it('shows the internal badge only for explicitly internal tokens', () => {
     const { container, rerender } = render(
       <TokenRankingPanel

@@ -25,6 +25,26 @@
   margin: 0;
 }
 
+.token-ranking-refresh-button {
+  color: var(--accent);
+  flex: 0 0 auto;
+}
+
+.token-ranking-refresh-icon {
+  display: block;
+  fill: none;
+  height: 18px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.2;
+  width: 18px;
+}
+
+.token-ranking-refresh-button.is-loading .token-ranking-refresh-icon {
+  animation: spin var(--loading-spin-duration) linear infinite;
+}
+
 .token-ranking-grid {
   display: grid;
   gap: 10px;

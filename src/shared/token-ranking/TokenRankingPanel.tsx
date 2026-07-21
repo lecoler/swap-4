@@ -17,11 +17,25 @@ export interface TokenRankingPanelProps {
 
 export function TokenRankingPanel(props: TokenRankingPanelProps) {
   const [selectedItem, setSelectedItem] = useState<ActiveStaticTokenRankingItem>();
+  const refreshLabel = props.loading ? t('Refreshing Musk lineup') : t('Refresh Musk lineup');
 
   return (
-    <section ref={props.viewportRef} class="token-ranking-panel" aria-label={t('Token rankings')}>
+    <section ref={props.viewportRef} class="token-ranking-panel" aria-label={t('Musk lineup')} aria-busy={props.loading}>
       <div class="token-ranking-header">
-        <h2>{t('Token rankings')}</h2>
+        <h2>{t('Musk lineup')}</h2>
+        <button
+          class={`icon-button panel-action-button token-ranking-refresh-button${props.loading ? ' is-loading' : ''}`}
+          type="button"
+          aria-label={refreshLabel}
+          title={refreshLabel}
+          disabled={props.loading}
+          onClick={props.onRetry}
+        >
+          <svg class="token-ranking-refresh-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M20 11a8 8 0 1 0-2.34 5.66" />
+            <path d="M20 4v7h-7" />
+          </svg>
+        </button>
       </div>
       {props.loading ? (
         <div class="token-ranking-skeleton" aria-label={t('Loading token rankings')}>

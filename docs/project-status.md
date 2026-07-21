@@ -42,7 +42,7 @@
 | 风险/K 线 | EVM 使用 GoPlus + Honeypot，Solana 使用 RugCheck/GoPlus/JupShield；K 线按需通过 GeckoTerminal 加载 |
 | 静态数据 | Manifest、全局 Banner、BSC/Solana token list 与榜单、SHA-256 和 last-known-good 缓存已接入；缓存 key 不含来源 URL，Banner 全局一条、token list/榜单每链每功能一条；Manifest 在同一 client 内进行 in-flight 合并并复用 60 秒已校验内存快照，Manifest/内容请求各有独立 8 秒预算；页面先显示缓存并后台刷新，失败按 1/3/10 秒限次重试，冷缓存失败以 `unavailable` 区分于合法空内容；HTTP 局域网无 SubtleCrypto 时使用等价 hash fallback |
 | Solana 代币图片 | 默认 SOL/USDT 首屏图片合计由 20.3KB 降至 9.4KB；四张常用代币图合计由 182.5KB 降至 23.0KB，并受 24KB 构建门禁保护 |
-| 代币榜单 | EVM/Solana 共用三列紧凑榜单和详情弹层；组件、基础样式和响应式覆盖保持在同一独立异步 chunk，避免异步基础规则覆盖移动端规则；图片先显示固定尺寸的币符占位，接近真实视口后才赋值 `src`，异步解码且全局最多并发2张。移动端整卡打开详情，购买/复制保持独立；购买按钮为主色文字的朴素样式；入口图标以中性色/主色区分收起与展开状态 |
+| 代币榜单 | EVM/Solana 共用“Musk节目单”三列紧凑榜单和详情弹层；标题栏右侧支持手动刷新，加载期按钮禁用并旋转；组件、基础样式和响应式覆盖保持在同一独立异步 chunk，避免异步基础规则覆盖移动端规则；图片先显示固定尺寸的币符占位，接近真实视口后才赋值 `src`，异步解码且全局最多并发2张。移动端整卡打开详情，购买/复制保持独立；购买按钮为主色文字的朴素样式；入口图标以中性色/主色区分收起与展开状态 |
 
 ### Solana、流动性与交易记录
 
@@ -61,11 +61,12 @@
 - EVM 列表余额预取保持独立动态 runtime，不进入 `SwapPage` 静态 viem/Multicall 依赖图；选择器通过内存快照订阅渐进展示余额。Solana 继续复用既有页面级列表余额预取、请求去重和交易后强制刷新实现。
 - 全局 CSS 按 tokens/base/primitives/components/utilities 分层，榜单、弹层扩展样式和交易记录路由样式异步加载；初始 CSS 受 11.5KB gzip 门禁保护。
 - 生态 runtime 下载期间继续保留与最终 Swap 主卡同尺寸的骨架，并在原位显示 M loader；慢网下不再切换成独立居中加载页。`pnpm run build` 已直接包含严格首屏 runtime 边界检查，单独构建生产包不会跳过加载预算。
-- 2026-07-21 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算、内部 RPC 泄漏与严格首屏 runtime 边界检查通过，919 modules transformed。当前关键产物严格门禁口径 gzip：SwapPage 约20.44KB（语义提交按钮 runtime 与原生币 MAX 计算均保持异步边界）、SolanaShell 约14.86KB、Solana 静态闭包 35.86KB、初始 CSS 9.36KB；榜单异步 CSS 为 2.49KB，最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
+- 2026-07-21 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算、内部 RPC 泄漏与严格首屏 runtime 边界检查通过，919 modules transformed。当前关键产物严格门禁口径 gzip：SwapPage 约20.45KB（语义提交按钮 runtime 与原生币 MAX 计算均保持异步边界）、SolanaShell 约14.86KB、Solana 静态闭包 35.85KB、初始 CSS 9.36KB；榜单异步 CSS 为 2.53KB，最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
 - 本地首屏测量固定覆盖五类 profile；最新 Fast 4G + 4× CPU 测量全部通过，无禁止 chunk、console error 和横向溢出。时序明细只保存在 `.tmp/first-screen-load-latest.json`，不在文档固化易受机器状态影响的耗时快照。
 - RouteFi 原生币 MAX 当前按 2,500,000 gas 初始安全预算预留费用；route-specific 成功预估会在当前会话以额外 10% headroom 收敛预算，最终交易仍必须通过实时 `eth_estimateGas`。
 - 2026-07-21 合约错误统一解析改动的 86 项定向单元测试、TypeScript、全量 lint 和 i18n 均通过；全量单元测试为 1369/1372 通过，剩余 3 项仍是仓库既有静态数据 fixture 与 manifest SHA-256 不一致（BSC token list、BSC ranking 及 banner 联动校验），与本轮错误解析无关。
 - 2026-07-21 移动端设置弹层键盘适配的 25 项定向单元测试、TypeScript、全量 lint、i18n 和生产构建门禁通过；Chrome 以 390×844 → 390×520 模拟软键盘压缩后，设置弹层底部跟随至 520px，自定义滑点输入框位于 375–391px 可见区域。全量单元测试为 1370/1373 通过，剩余仍是上述 3 项既有静态数据 hash 不一致。
+- 2026-07-21 “Musk节目单”标题及手动刷新按钮改动的 7 项定向单元测试、TypeScript、全量 lint、i18n 和生产构建门禁通过；Chrome 390×844 移动端验证标题、右侧 36px 图标按钮及刷新交互正常。全量单元测试为 1371/1374 通过，剩余仍是上述 3 项既有静态数据 hash 不一致。
 - ESLint 10 flat config 已接入 JavaScript、TypeScript、TSX 和 Preact Hooks 检查；格式规则与当前 WebStorm 代码格式保持兼容。
 - 完整质量门禁为 `pnpm run check`（包含 lint）；发布前使用 `pnpm run check:full`。
 - `pnpm run build` 在生产构建和全部构建门禁通过后，自动执行 Windows 发布压缩脚本：把 `dist` 内容压缩为 `musk4-yyyyMMdd-HH-mm-ss.zip`，校验 ZIP 根目录存在 `index.html` 后移动到 `D:\LAN Sharing\www\musk-4`。仅需重新压缩当前 `dist` 时可执行 `pnpm run package:zip`。
