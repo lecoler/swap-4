@@ -51,11 +51,11 @@ describe('token selector model', () => {
     expect(popular.find((token) => token.symbol === 'USDT')).toBe(usdt);
   });
 
-  it('defines fixed common tokens for supported chains', () => {
+  it('defines fixed common tokens only for BSC', () => {
     expect(getCommonTokens(56).map((token) => token.symbol)).toEqual(['BNB', 'WBNB', 'ETH', 'USDT', 'USDC', 'USD1', 'FIST']);
-    expect(getCommonTokens(1).map((token) => token.symbol)).toEqual(['ETH', 'WETH', 'USDC', 'USDT']);
-    expect(getCommonTokens(8453).map((token) => token.symbol)).toEqual(['ETH', 'WETH', 'USDC']);
-    expect(getCommonTokens(196).map((token) => token.symbol)).toEqual(['OKB', 'USDC']);
+    expect(getCommonTokens(1)).toEqual([]);
+    expect(getCommonTokens(8453)).toEqual([]);
+    expect(getCommonTokens(196)).toEqual([]);
   });
 
   it('detects common tokens by chain and address', () => {

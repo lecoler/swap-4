@@ -27,15 +27,15 @@ describe('selectable networks', () => {
     ]);
   });
 
-  it('derives future EVM chain ids from the same list without defaulting to BSC', () => {
+  it('derives EVM chain ids from a provided network list', () => {
     const networks: SelectableNetwork[] = [
-      { networkKind: 'evm', key: 'ethereum', name: 'ETH', chainId: 1, iconSrc: '/assets/chains/ethereum.png' },
+      { networkKind: 'evm', key: 'testnet', name: 'Testnet', chainId: 97, iconSrc: '/assets/fallback/chain.svg' },
       { networkKind: 'evm', key: 'bsc', name: 'BSC', chainId: 56, iconSrc: '/assets/chains/bnb.png' },
       { networkKind: 'solana', key: 'solana', name: 'Solana', iconSrc: '/assets/chains/sol.svg' },
     ];
 
-    expect(getSelectableEvmChainIds(networks)).toEqual([1, 56]);
-    expect(isSelectableEvmChainId(1, networks)).toBe(true);
+    expect(getSelectableEvmChainIds(networks)).toEqual([97, 56]);
+    expect(isSelectableEvmChainId(97, networks)).toBe(true);
   });
 
   it('keeps the Solana chain icon as a small local asset', () => {

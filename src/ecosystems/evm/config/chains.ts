@@ -29,23 +29,6 @@ export const MULTICALL3_ADDRESS = '0xcA11bde05977b3631167028862bE2a173976CA11';
 
 export const SUPPORTED_CHAINS: AppChain[] = [
   {
-    id: 1,
-    key: 'ethereum',
-    name: 'ETH',
-    geckoNetwork: 'eth',
-    feeConfigVersion: '1',
-    expectedBlockTimeMs: 12_000,
-    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-    blockExplorerUrl: 'https://etherscan.io',
-    multicall3Address: MULTICALL3_ADDRESS,
-    wrappedNative: {
-      symbol: 'WETH',
-      address: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
-      decimals: 18,
-      standard: 'weth9',
-    },
-  },
-  {
     id: 56,
     key: 'bsc',
     name: 'BSC',
@@ -61,34 +44,6 @@ export const SUPPORTED_CHAINS: AppChain[] = [
       decimals: 18,
       standard: 'weth9',
     },
-  },
-  {
-    id: 8453,
-    key: 'base',
-    name: 'BASE',
-    geckoNetwork: 'base',
-    feeConfigVersion: '1',
-    expectedBlockTimeMs: 2_000,
-    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-    blockExplorerUrl: 'https://basescan.org',
-    multicall3Address: MULTICALL3_ADDRESS,
-    wrappedNative: {
-      symbol: 'WETH',
-      address: '0x4200000000000000000000000000000000000006',
-      decimals: 18,
-      standard: 'weth9',
-    },
-  },
-  {
-    id: 196,
-    key: 'xlayer',
-    name: 'XLayer',
-    geckoNetwork: null,
-    feeConfigVersion: '1',
-    expectedBlockTimeMs: 1_000,
-    nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 },
-    blockExplorerUrl: 'https://www.oklink.com/xlayer',
-    multicall3Address: MULTICALL3_ADDRESS,
   },
 ];
 

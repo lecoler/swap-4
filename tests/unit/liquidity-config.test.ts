@@ -26,9 +26,6 @@ describe('liquidity dex config', () => {
       'uniswap-v3',
     ]);
 
-    const ethConfigs = getLiquidityDexConfigs(1);
-    expect(ethConfigs.map((config) => config.dexType)).toEqual(['uniswap-v2', 'uniswap-v3']);
-
     expect(getEnabledLiquidityDexConfigs(56).map((config) => config.dexType)).toEqual([
       'pancake-v2',
       'pancake-v3',
@@ -36,7 +33,7 @@ describe('liquidity dex config', () => {
       'uniswap-v2',
       'uniswap-v3',
     ]);
-    expect(getEnabledLiquidityDexConfigs(1).map((config) => config.dexType)).toEqual(['uniswap-v2', 'uniswap-v3']);
+    expect(getEnabledLiquidityDexConfigs(1)).toEqual([]);
   });
 
   it('exposes official Uniswap V2/V3 deployments on BNB Chain', () => {

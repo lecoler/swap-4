@@ -7,32 +7,14 @@ const chainFallback = '/assets/fallback/chain.svg';
 const walletFallback = '/assets/fallback/wallet.svg';
 
 const chainAssets: Record<number, AssetInfo> = {
-  1: { label: 'ETH', src: '/assets/chains/ethereum.png' },
   56: { label: 'BSC', src: '/assets/chains/bnb.png' },
-  8453: { label: 'BASE', src: '/assets/chains/base.png' },
-  196: { label: 'XLayer', src: '/assets/chains/xlayer.png' },
 };
 
 const nativeAssets: Record<number, AssetInfo> = {
-  1: { label: 'ETH', src: '/assets/native/ethereum.png' },
   56: { label: 'BNB', src: '/assets/native/bnb.png' },
-  8453: { label: 'ETH', src: '/assets/native/base.png' },
-  196: { label: 'OKB', src: '/assets/native/xlayer.png' },
 };
 
 const tokenAssets: Record<string, AssetInfo> = {
-  '1:0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2': {
-    label: 'WETH',
-    src: '/assets/tokens/1/weth.png',
-  },
-  '1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48': {
-    label: 'USDC',
-    src: '/assets/tokens/1/usdc.png',
-  },
-  '1:0xdac17f958d2ee523a2206206994597c13d831ec7': {
-    label: 'USDT',
-    src: '/assets/tokens/1/usdt.png',
-  },
   '56:0x55d398326f99059ff775485246999027b3197955': {
     label: 'USDT',
     src: '/assets/tokens/56/usdt.png',
@@ -56,18 +38,6 @@ const tokenAssets: Record<string, AssetInfo> = {
   '56:0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c': {
     label: 'WBNB',
     src: '/assets/tokens/56/wbnb.png',
-  },
-  '8453:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913': {
-    label: 'USDC',
-    src: '/assets/tokens/8453/usdc.png',
-  },
-  '8453:0x4200000000000000000000000000000000000006': {
-    label: 'WETH',
-    src: '/assets/tokens/8453/weth.png',
-  },
-  '196:0x74b7f16337b8972027f6196a17a631ac6de26d22': {
-    label: 'USDC',
-    src: '/assets/tokens/196/usdc.png',
   },
 };
 

@@ -1,20 +1,7 @@
 {
   "schemaVersion": 2,
-  "revision": 16,
+  "revision": 17,
   "chains": {
-    "1": {
-      "probeIntervalMs": 12000,
-      "httpNodes": [
-        {
-          "id": "h1-ethereum",
-          "url": "https://ethereum.publicnode.com",
-          "verifiedChainId": 1,
-          "batchSupported": true,
-          "disabled": false
-        }
-      ],
-      "wssNodes": []
-    },
     "56": {
       "probeIntervalMs": 450,
       "httpNodes": [
@@ -94,32 +81,6 @@
           "disabled": true
         }
       ]
-    },
-    "196": {
-      "probeIntervalMs": 2000,
-      "httpNodes": [
-        {
-          "id": "h196-rpc",
-          "url": "https://rpc.xlayer.tech",
-          "verifiedChainId": 196,
-          "batchSupported": true,
-          "disabled": false
-        }
-      ],
-      "wssNodes": []
-    },
-    "8453": {
-      "probeIntervalMs": 2000,
-      "httpNodes": [
-        {
-          "id": "h8453-mainnet",
-          "url": "https://mainnet.base.org",
-          "verifiedChainId": 8453,
-          "batchSupported": true,
-          "disabled": false
-        }
-      ],
-      "wssNodes": []
     }
   }
 }

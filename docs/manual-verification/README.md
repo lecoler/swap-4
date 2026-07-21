@@ -9,13 +9,12 @@
 | 事项 | 当前阻塞 | 验收入口 |
 | --- | --- | --- |
 | BSC 主网真实交易 | 自动化与只读链上检查不能代替用户签名、授权和广播 | [`bsc-mainnet-transactions.md`](bsc-mainnet-transactions.md) |
-| Solana 多钱包兼容 | 需要分别安装真实钱包并验证其注入、连接和签名返回形态 | [`solana-wallet-provider-compatibility.md`](solana-wallet-provider-compatibility.md) |
-| Ethereum、Base、XLayer 入口恢复 | 对应链的报价、余额、wrap 和提交能力尚未逐链验收 | [`evm-network-reenable.md`](evm-network-reenable.md) |
-| EVM 分链 Gas 速度档位 | 缺少不同链和不同时段的真实建议值样本 | [`evm-gas-speed-presets.md`](evm-gas-speed-presets.md) |
 
 ## 已完成并清理
 
 - Binance App Web3 / DApp Browser 清单已由用户在 2026-07-21 确认完成人工验证；原临时 checklist 已删除，稳定结论已写入 [`../project-status.md`](../project-status.md)。
+- Solana 钱包兼容清单已由用户在 2026-07-21 确认完成人工验证；原临时 checklist 已删除，稳定结论已写入 [`../project-status.md`](../project-status.md) 和 [`../ecosystem-runtime-boundary.md`](../ecosystem-runtime-boundary.md)。
+- Ethereum、Base、XLayer 配置已按产品范围删除，不再保留入口恢复验收；相应的分链 Gas 档位采样也已取消。
 
 ## 维护规则
 

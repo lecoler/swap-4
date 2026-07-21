@@ -12,7 +12,7 @@
 | 交易 | 用户钱包直接调用 `SwapExecutor`，Handler 不参与用户交易提交 |
 | 授权 | ERC-20 向 `SwapExecutor` 授权；raw allowance 按 chain/account/token/spender 缓存 |
 | 测税与价格 | `contracts/Handler.sol` 只用于只读池类型、价格和税率能力 |
-| 可用网络 | RouteFi 仅启用 BSC Mainnet；Ethereum、Base、XLayer 配置保持 disabled |
+| 可用网络 | RouteFi 仅配置并启用 BSC Mainnet |
 | Native Wrap | `native <-> wrappedNative` 直接调用 WETH9 `deposit/withdraw`，不进入 RouteFi |
 | 后端 | 不依赖自建报价、签名或 token list 后端 |
 

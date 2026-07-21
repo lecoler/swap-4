@@ -7,8 +7,8 @@ const defaultLoaders: Partial<Record<LiquidityDexType, LiquidityAdapterLoader>> 
   'pancake-v2': () => import('./v2/pancake-v2-adapter').then((module) => module.pancakeV2Adapter),
   'pancake-v3': () => import('./v3/pancake-v3-adapter').then((module) => module.pancakeV3Adapter),
   'fstswap-v2': () => import('./v2/fstswap-v2-adapter').then((module) => module.fstswapV2Adapter),
-  'uniswap-v2': (chainId = 1) => import('./v2/uniswap-v2-adapter').then((module) => module.createUniswapV2Adapter(chainId)),
-  'uniswap-v3': (chainId = 1) => import('./v3/uniswap-v3-adapter').then((module) => module.createUniswapV3Adapter(chainId)),
+  'uniswap-v2': (chainId = 56) => import('./v2/uniswap-v2-adapter').then((module) => module.createUniswapV2Adapter(chainId)),
+  'uniswap-v3': (chainId = 56) => import('./v3/uniswap-v3-adapter').then((module) => module.createUniswapV3Adapter(chainId)),
 };
 
 export function registerLiquidityAdapter(dexType: LiquidityDexType, loader: LiquidityAdapterLoader): void {

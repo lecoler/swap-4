@@ -1,4 +1,3 @@
-import { getChain, ZERO_ADDRESS } from '../../../config/chains';
 import type { Token } from '../../../domains/routefi/types';
 import { getCommonTokens, resolveDefaultTokenPair } from '../../../domains/tokens/common-tokens';
 import { getCustomTokens } from '../../../domains/tokens/custom-tokens';
@@ -15,25 +14,7 @@ export function fallbackTokens(chainId: number): Token[] {
       ...commonTokens.filter((token) => token.address !== tokenIn?.address && token.address !== tokenOut?.address),
     ];
   }
-  const chain = getChain(chainId);
-  const native: Token = {
-    chainId,
-    address: ZERO_ADDRESS,
-    symbol: chain.nativeCurrency.symbol,
-    name: chain.nativeCurrency.name,
-    decimals: chain.nativeCurrency.decimals,
-  };
-  const stable: Token = {
-    chainId,
-    address:
-      chainId === 56
-        ? '0x55d398326f99059ff775485246999027b3197955'
-        : '0xdac17f958d2ee523a2206206994597c13d831ec7',
-    symbol: 'USDT',
-    name: 'Tether USD',
-    decimals: chainId === 1 ? 6 : 18,
-  };
-  return [native, stable];
+  throw new Error(`No common token pair configured for chain ${chainId}`);
 }
 
 export function initialTokenList(chainId: number): Token[] {

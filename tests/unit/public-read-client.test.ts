@@ -5,7 +5,11 @@ import {
   createPublicReadClient,
 } from '../../src/ecosystems/evm/domains/rpc/public-read-client';
 import { readDirectCall } from '../../src/ecosystems/evm/domains/rpc/read-multicall';
-import { clearRpcSelectionForTests, markSelectedRpcBatchUnsupported } from '../../src/ecosystems/evm/domains/rpc/rpc-selector';
+import {
+  clearRpcSelectionForTests,
+  getSelectedRpcEndpoints,
+  markSelectedRpcBatchUnsupported,
+} from '../../src/ecosystems/evm/domains/rpc/rpc-selector';
 
 describe('public read client', () => {
   beforeEach(() => {
@@ -36,7 +40,7 @@ describe('public read client', () => {
       }))), { status: 200 });
     });
     vi.stubGlobal('fetch', fetchMock);
-    const client = createPublicReadBatchClient(1);
+    const client = createPublicReadBatchClient(56);
     expect(client).toBeDefined();
     await Promise.all([
       client!.call({ to: '0x1111111111111111111111111111111111111111', data: '0x1234' }),
@@ -50,9 +54,10 @@ describe('public read client', () => {
   });
 
   it('does not create a batch client for an HTTP endpoint without JSON-RPC batch support', async () => {
-    expect(createPublicReadBatchClient(1)).toBeDefined();
-    markSelectedRpcBatchUnsupported(1);
-    expect(createPublicReadBatchClient(1)).toBeUndefined();
+    expect(createPublicReadBatchClient(56)).toBeDefined();
+    const batchEndpointCount = getSelectedRpcEndpoints(56).filter((endpoint) => endpoint.batchSupported).length;
+    for (let index = 0; index < batchEndpointCount; index += 1) markSelectedRpcBatchUnsupported(56);
+    expect(createPublicReadBatchClient(56)).toBeUndefined();
   });
 
   it('keeps a single direct read targeted at the requested contract', async () => {
@@ -68,7 +73,7 @@ describe('public read client', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     await expect(readDirectCall({
-      chainId: 1,
+      chainId: 56,
       call: {
         target: '0x1111111111111111111111111111111111111111',
         allowFailure: false,

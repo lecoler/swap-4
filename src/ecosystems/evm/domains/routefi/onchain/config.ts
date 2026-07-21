@@ -21,24 +21,6 @@ const ROUTEFI_ONCHAIN_CONFIG: Record<number, RouteFiOnchainConfig> = {
     defaultSlippageBps: 100,
     defaultDeadlineSeconds: 300,
   },
-  1: {
-    enabled: false,
-    chainId: 1,
-    chainName: 'Ethereum',
-    reason: DEFAULT_DISABLED_REASON,
-  },
-  8453: {
-    enabled: false,
-    chainId: 8453,
-    chainName: 'Base',
-    reason: DEFAULT_DISABLED_REASON,
-  },
-  196: {
-    enabled: false,
-    chainId: 196,
-    chainName: 'XLayer',
-    reason: DEFAULT_DISABLED_REASON,
-  },
 };
 
 export function getRouteFiOnchainConfig(chainId: number): RouteFiOnchainConfig {

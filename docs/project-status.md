@@ -6,7 +6,7 @@
 
 - 对外品牌为 `MuskSwap`，内部代码命名空间和 localStorage key 保持 `W` / `w`。
 - 项目是 Vite 构建的静态 Web3 前端，生产范围仅包含前端和 `contracts/Handler.sol`，不依赖自建生产报价/签名后端。
-- 当前全局网络入口开放 BSC 与 Solana；其他 EVM 链配置仍保留，但未进入可选网络列表。
+- 当前全局网络入口开放 BSC 与 Solana；EVM 运行时只保留 BSC，Ethereum、Base、XLayer 的链级配置已删除。
 - 普通 BSC Swap 使用 RouteFi Onchain V1；FourMeme、OpenFour、Flap 内盘由前端直连合约；原生币与 wrapped native 使用 WETH9 直连。
 - Solana 已实现独立 Swap runtime，流动性当前只支持 EVM V2/V3。
 
@@ -23,13 +23,13 @@
 | 网络选择 | App pending、EVM、Solana 共用 `NetworkSelectionDialog`；有 EVM 历史偏好或缓存时默认进入 BSC，不再因自动恢复失败展示不可恢复的“不支持 EVM 网络”阻断页；同步注入提示与用户 hover/focus 可提前下载目标生态入口，但不提前请求 provider 或切换状态 |
 | 钱包 | EIP-6963/EIP-1193 注入钱包发现、连接、断开、刷新恢复和链不一致提示；失效的钱包类型提示会从统一用户偏好中清理；Binance DApp Browser 使用官方 namespace，原专项清单已于 2026-07-21 由用户确认完成人工验收 |
 | 国际化 | 英文文案即 key；简中、繁中按 app/evm/solana/liquidity 模块动态加载 |
-| SEO | 静态、域名无关的 MuskSwap title/description 与 robots；不生成绑定部署域名的 canonical、sitemap 或 JSON-LD |
+| SEO | 已提供静态、域名无关的 MuskSwap title/description 与 robots。由于同一产物会部署到多个且不固定的域名，当前不写死 canonical、sitemap 或包含站点 URL 的 JSON-LD，避免副本域名互相声明为主版本或输出错误网址 |
 
 ### Swap 与市场展示
 
 | 能力 | 当前状态 |
 | --- | --- |
-| BSC 普通兑换 | RouteFi `QuoteEngine` static call 询价，按返回的固定 Route 通过 `SwapExecutor` 提交；支持 Exact Input/Output、固定路径刷新、readiness 前置、非批量 `eth_estimateGas → eth_sendTransaction` 快路径和 EIP-5792 原子批量。当前合约地址与详细边界以 [`routefi-onchain-integration.md`](routefi-onchain-integration.md) 为准；真实交易闭环单独进入人工验收清单 |
+| BSC 普通兑换 | RouteFi `QuoteEngine` static call 询价，按返回的固定 Route 通过 `SwapExecutor` 提交；支持 Exact Input/Output、固定路径刷新、readiness 前置、非批量 `eth_estimateGas → eth_sendTransaction` 快路径和 EIP-5792 原子批量。当前合约地址与详细边界以 [`routefi-onchain-integration.md`](routefi-onchain-integration.md) 为准；代码与自动化验证已完成，尚待的“真实交易闭环”仅指使用真实钱包和小额资产对授权、签名、广播、receipt、余额及记录回写做最终人工验收 |
 | 内盘兑换 | FourMeme、OpenFour、Flap 独立模式，支持池类型识别、募集币校正、报价和交易构造 |
 | Native wrap | 按链级 `wrappedNative` 配置识别，使用标准 `deposit()` / `withdraw(uint256)`，不进入 RouteFi |
 | 交易详情 | RouteFi 输入有效金额后立即固定展示价格、滑点、税率、方向限额与兑换路径，未完成数据原位 loading、请求结束不可用显示 `--`，避免字段逐项出现造成布局跳动；税率空态固定为“买-/卖-/转-”，兑换路径 loading 与其他值统一右对齐；独立“DEX 类型”行已移除，协议由兑换路径箭头 badge 与无障碍提示承载。兑换路径保留逐跳 token 和高级详情入口，路径轨道及每个“箭头 + token”片段均强制横向单行，三跳路线使用紧凑轨道，极窄宽度只在路径内部横向滚动；Native Wrap 详情不展示不适用的滑点 |
@@ -40,7 +40,7 @@
 | Handler | 当前启用参数化 ABI 地址 `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48`；成功测税按完整 evidence key 写入独立 `w.handlerTaxCache.v1`，1小时 trusted、6小时 bootstrap、30天 display-only，内存热层每链64/全局128，失败只做15秒内存负缓存。selection、后台刷新和提交等待统一复用 exact-key single-flight，30秒冷却避免切币 Effect 抖动重复测税；持久化 reader/writer、模拟和提交恢复均保持动态边界，不进入首屏静态依赖图 |
 | 自动滑点 | 首次访问默认开启；当前方向 Handler fresh 实测优先，不可用时使用 GoPlus/Honeypot 有效方向税率的 bps 平均值；两者都不可用时保留自动偏好并临时使用手动滑点；有效滑点超过 10% 时允许继续交易并把交易按钮显示为 warning |
 | 风险/K 线 | EVM 使用 GoPlus + Honeypot，Solana 使用 RugCheck/GoPlus/JupShield；K 线按需通过 GeckoTerminal 加载 |
-| 静态数据 | Manifest、全局 Banner、多链 token list、分链榜单、SHA-256 与 last-known-good 缓存已接入；缓存 key 不含来源 URL，Banner 全局一条、token list/榜单每链每功能一条；Manifest 在同一 client 内进行 in-flight 合并并复用 60 秒已校验内存快照，Manifest/内容请求各有独立 8 秒预算；页面先显示缓存并后台刷新，失败按 1/3/10 秒限次重试，冷缓存失败以 `unavailable` 区分于合法空内容；HTTP 局域网无 SubtleCrypto 时使用等价 hash fallback |
+| 静态数据 | Manifest、全局 Banner、BSC/Solana token list 与榜单、SHA-256 和 last-known-good 缓存已接入；缓存 key 不含来源 URL，Banner 全局一条、token list/榜单每链每功能一条；Manifest 在同一 client 内进行 in-flight 合并并复用 60 秒已校验内存快照，Manifest/内容请求各有独立 8 秒预算；页面先显示缓存并后台刷新，失败按 1/3/10 秒限次重试，冷缓存失败以 `unavailable` 区分于合法空内容；HTTP 局域网无 SubtleCrypto 时使用等价 hash fallback |
 | Solana 代币图片 | 默认 SOL/USDT 首屏图片合计由 20.3KB 降至 9.4KB；四张常用代币图合计由 182.5KB 降至 23.0KB，并受 24KB 构建门禁保护 |
 | 代币榜单 | EVM/Solana 共用三列紧凑榜单和详情弹层；组件、基础样式和响应式覆盖保持在同一独立异步 chunk，避免异步基础规则覆盖移动端规则；图片先显示固定尺寸的币符占位，接近真实视口后才赋值 `src`，异步解码且全局最多并发2张。移动端整卡打开详情，购买/复制保持独立；购买按钮为主色文字的朴素样式；入口图标以中性色/主色区分收起与展开状态 |
 
@@ -48,8 +48,8 @@
 
 | 能力 | 当前状态 |
 | --- | --- |
-| Solana Swap | 独立动态 runtime、注入钱包、token/balance、muskcloud quote/swap/token、Jupiter Price v3 估值、风险、wrap、K 线和本地历史已接入 |
-| EVM 流动性 | V2/V3 添加、查询、移除、V3 收益领取/空仓位销毁、已有 V3 NFT increase；Pancake/Uniswap/FSTSwap adapter 已接入 |
+| Solana Swap | 独立动态 runtime、注入钱包、token/balance、muskcloud quote/swap/token、Jupiter Price v3 估值、风险、wrap、K 线和本地历史已接入；Solana 钱包发现、连接、账号切换、签名/拒签及小额交易已由用户确认完成人工验证 |
+| EVM 流动性 | BSC V2/V3 添加、查询、移除、V3 收益领取/空仓位销毁、已有 V3 NFT increase；Pancake/Uniswap/FSTSwap adapter 已接入 |
 | 交易设置 | 手动/自动滑点、默认自动偏好、超过 10% 的 warning 交易按钮、交易速度、节省 Gas、钱包能力检测和持久化已完成；Liquidity 不使用自动滑点 |
 | 交易反馈 | 全局交易 toast、区块浏览器跳转和本地交易历史；交易 hash/receipt 会回写同一记录状态 |
 | 交易记录页 | `/transactions` 共用真实接口页面，按当前钱包和链分页读取；相同完整时间戳合并为一行，金额保持接口序列倒序；支持断开、加载、空、失败重试和浅色主题可访问颜色 |
@@ -61,10 +61,10 @@
 - EVM 列表余额预取保持独立动态 runtime，不进入 `SwapPage` 静态 viem/Multicall 依赖图；选择器通过内存快照订阅渐进展示余额。Solana 继续复用既有页面级列表余额预取、请求去重和交易后强制刷新实现。
 - 全局 CSS 按 tokens/base/primitives/components/utilities 分层，榜单、弹层扩展样式和交易记录路由样式异步加载；初始 CSS 受 11.5KB gzip 门禁保护。
 - 生态 runtime 下载期间继续保留与最终 Swap 主卡同尺寸的骨架，并在原位显示 M loader；慢网下不再切换成独立居中加载页。`pnpm run build` 已直接包含严格首屏 runtime 边界检查，单独构建生产包不会跳过加载预算。
-- 2026-07-21 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算、内部 RPC 泄漏与严格首屏 runtime 边界检查通过，906 modules transformed。当前关键产物严格门禁口径 gzip：SwapPage 约20.48KB（原生币 MAX 计算保持独立异步 chunk）、SolanaShell 约14.8KB、初始 CSS 9.28KB；榜单异步 CSS 为 2.49KB，最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
+- 2026-07-21 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算、内部 RPC 泄漏与严格首屏 runtime 边界检查通过，906 modules transformed。当前关键产物严格门禁口径 gzip：SwapPage 约20.26KB（原生币 MAX 计算保持独立异步 chunk）、SolanaShell 约14.85KB、初始 CSS 9.28KB；榜单异步 CSS 为 2.49KB，最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
 - 本地首屏测量固定覆盖五类 profile；最新 Fast 4G + 4× CPU 测量全部通过，无禁止 chunk、console error 和横向溢出。时序明细只保存在 `.tmp/first-screen-load-latest.json`，不在文档固化易受机器状态影响的耗时快照。
 - RouteFi 原生币 MAX 当前按 2,500,000 gas 初始安全预算预留费用；route-specific 成功预估会在当前会话以额外 10% headroom 收敛预算，最终交易仍必须通过实时 `eth_estimateGas`。
-- 2026-07-21 已执行完整验证：219 个 Vitest 文件、1335 个单元测试、RPC 配置、国际化、TypeScript、构建、生产日志、静态图片预算和严格首屏 runtime 边界全部通过。
+- 2026-07-21 已执行验证：218 个 Vitest 文件、1336 个单元测试、RPC 配置、TypeScript、lint、构建、静态图片预算、内部 RPC 泄漏和严格首屏 runtime 边界全部通过。
 - ESLint 10 flat config 已接入 JavaScript、TypeScript、TSX 和 Preact Hooks 检查；格式规则与当前 WebStorm 代码格式保持兼容。
 - 完整质量门禁为 `pnpm run check`（包含 lint）；发布前使用 `pnpm run check:full`。
 - `pnpm run build` 在生产构建和全部构建门禁通过后，自动执行 Windows 发布压缩脚本：把 `dist` 内容压缩为 `musk4-yyyyMMdd-HH-mm-ss.zip`，校验 ZIP 根目录存在 `index.html` 后移动到 `D:\LAN Sharing\www\musk-4`。仅需重新压缩当前 `dist` 时可执行 `pnpm run package:zip`。
@@ -74,9 +74,6 @@
 当前没有进行中的自动化开发计划。必须依赖真实钱包、真实 App、真实交易或链级样本的事项统一放在 [`manual-verification/`](manual-verification/README.md)：
 
 - BSC 主网真实交易闭环。
-- Solana 多钱包逐项兼容验收。
-- Ethereum、Base、XLayer 能力确认和入口恢复。
-- 分链 Gas 速度档位采样。
 
 ## 当前事实源
 
