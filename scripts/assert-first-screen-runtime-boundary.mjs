@@ -219,6 +219,8 @@ async function main() {
   const foundForbidden = FORBIDDEN_SYMBOLS.filter((symbol) => source.includes(symbol));
   const foundDiagnostic = DIAGNOSTIC_SYMBOLS.filter((symbol) => source.includes(symbol));
   const html = await readFile(HTML_ENTRY, 'utf8').catch(() => '');
+  const relativeRootHtmlResources = [...html.matchAll(/\b(?:src|href)=["'](\.\/[^"']+)["']/g)]
+    .map((match) => match[1]);
   const foundForbiddenHtmlResources = FORBIDDEN_FIRST_SCREEN_RESOURCES.filter((symbol) => html.includes(symbol));
   const entryChunk = newestEntryChunk(files.filter((file) => file.isFile()));
   const entrySource = entryChunk ? await readFile(path.join(ASSETS_DIR, entryChunk.name), 'utf8') : '';
@@ -264,6 +266,11 @@ async function main() {
     }`,
   );
   console.log(
+    `[first-screen-runtime] Relative root HTML resources: ${
+      relativeRootHtmlResources.length ? relativeRootHtmlResources.join(', ') : 'none'
+    }`,
+  );
+  console.log(
     `[first-screen-runtime] Entry forbidden resources: ${
       foundForbiddenEntryResources.length ? foundForbiddenEntryResources.join(', ') : 'none'
     }`,
@@ -304,6 +311,10 @@ async function main() {
   }
   if (STRICT && foundForbiddenHtmlResources.length) {
     console.error('[first-screen-runtime] Runtime chunks leaked into index.html preload.');
+    process.exit(1);
+  }
+  if (STRICT && relativeRootHtmlResources.length) {
+    console.error('[first-screen-runtime] Root deployment contains relative HTML resources.');
     process.exit(1);
   }
   if (STRICT && foundForbiddenEntryResources.length) {

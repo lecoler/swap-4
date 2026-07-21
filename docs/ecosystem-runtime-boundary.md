@@ -34,6 +34,7 @@
 ## 防回流检查
 
 - `pnpm run check:first-screen-runtime` 会扫描生产构建中的 `dist/index.html`、入口 `index-*.js` 和 `App-*.js`，禁止 `EvmShell`、`SwapPage`、`evm-viem`、`evm-runtime`、`SolanaShellEntry`、`SolanaShell`、Solana SDK / endpoint、BSC RPC、RouteFi/Handler、静态数据配置/Manifest/cache/banner 路径、常用 EVM token 地址、viem client 创建和交易历史等运行时标记进入首屏 preload / entry 图。
+- 同一检查会拒绝 `dist/index.html` 中的 `./` 相对资源路径，保证根路径部署及尾斜杠 SPA 路由统一从 `/assets/**` 加载静态资源。
 - 同一脚本会把 `SwapPage-*.js` 限制在 `20KB + 640B` gzip，并沿其静态 import 图禁止 `evm-viem`、`read-multicall`、`public-read-client` 和 `aggregate-read-plan`；这些读取能力只能在识别出真实内盘模式后动态加载。
 - 同一脚本会把 `SolanaShell-*.js` 限制在 18KB gzip，并沿其静态 import 图禁止 Solana SDK、`evm-crypto`、余额、钱包交易和 wrap/swap runtime。
 - 同一脚本还会扫描 `src/app/**`，禁止静态导入 `src/ecosystems/evm/**` 或 `src/ecosystems/solana/**`；仅允许动态加载生态入口。

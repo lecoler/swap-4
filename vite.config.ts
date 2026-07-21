@@ -69,7 +69,7 @@ export default defineConfig(async ({ command, mode }) => {
   ];
 
   return {
-    base: './',
+    base: '/',
     plugins: [createInternalRpcConfigPlugin(internalRpcConfig)],
     define: {
       __DEV_EVENT_LOG__: JSON.stringify(devEventLogEnabled),

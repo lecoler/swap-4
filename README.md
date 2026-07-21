@@ -19,6 +19,8 @@ pnpm run build
 
 构建会依次完成静态资源预算、TypeScript、Vite、内部 RPC 泄漏和首屏 runtime 边界检查；全部通过后自动把 `dist` 压缩为 `musk4-yyyyMMdd-HH-mm-ss.zip`，并移动到 `D:\LAN Sharing\www\musk-4`。因此当前完整构建和发布压缩流程面向 Windows PowerShell 环境。
 
+生产产物固定部署在域名根路径 `/`。Web 服务器必须把 `/swap`、`/liquidity`、`/transactions` 及其尾斜杠形式回退到根目录 `index.html`；Vite 资源统一使用 `/assets/**` 根路径，因此多个部署域名可共用同一份 ZIP，不得把产物直接挂在子目录。
+
 ## 环境变量
 
 Vite 会在开发和生产构建时分别读取 `.env.development` 与 `.env.production`。这两个文件已被 Git 忽略，可从 `.env.example` 复制后按环境配置：
