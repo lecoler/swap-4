@@ -111,6 +111,7 @@ export const zhTWEvm: LocaleMessages = {
   "This token enforces a trading cooldown. Wait a few blocks and try again.": "該代幣合約限制連續交易，請等待幾個區塊後重試。",
   "This address is blocked by the token contract.": "目前地址已被該代幣合約限制交易。",
   "The token contract rejected the transfer because of its balance rules.": "該代幣合約因餘額規則拒絕了這筆轉帳。",
+  "The DEX reported that the token transfer failed (Pancake: TRANSFER_FAILED).": "DEX 回報代幣轉帳失敗（Pancake: TRANSFER_FAILED）。",
   "Gas price is unavailable. Try again.": "暫時無法取得 Gas 價格，請重試。",
   "The approval transaction reverted.": "授權交易執行失敗。",
   "The approval was submitted and is still pending.": "授權已提交，目前仍在等待確認。",

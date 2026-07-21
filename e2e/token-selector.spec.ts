@@ -33,7 +33,9 @@ test('pancake-style token selector supports search, balances, copy address, mana
 
   const dialog = page.getByRole('dialog', { name: '选择支付代币' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel('搜索名称或合约地址')).toBeFocused();
+  await expect(dialog.locator('.dialog-panel')).toHaveAttribute('tabindex', '-1');
+  await expect(dialog.locator('.dialog-panel')).toBeFocused();
+  await expect(dialog.getByLabel('搜索名称或合约地址')).not.toBeFocused();
   await expect(dialog.getByText('常用代币')).toBeVisible();
   await expect(dialog.getByRole('button', { name: '管理代币' })).toBeVisible();
   await expect(dialog.locator('.token-avatar-chain').first()).toBeVisible();

@@ -77,6 +77,15 @@ describe('friendlyError', () => {
     })).toBe('该代币合约当前已关闭买入。');
   });
 
+  it('shows the exact Pancake transfer revert hidden under gas estimation', () => {
+    expect(friendlyError({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: {
+        data: '0x08c379a00000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000001850616e63616b653a205452414e534645525f4641494c45440000000000000000',
+      },
+    })).toBe('DEX 报告代币转账失败（Pancake: TRANSFER_FAILED）。');
+  });
+
   it('does not confuse an RPC gas allowance limit with ERC20 allowance', () => {
     expect(friendlyError({
       message: 'ROUTEFI_ESTIMATE_GAS_FAILED',

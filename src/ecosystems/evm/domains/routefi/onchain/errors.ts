@@ -9,6 +9,10 @@ const KNOWN_TOKEN_REVERT_ABI = [
   { type: 'error', name: 'BalanceError', inputs: [] },
 ] as const;
 
+const STANDARD_ERROR_ABI = [
+  { type: 'error', name: 'Error', inputs: [{ name: 'message', type: 'string' }] },
+] as const;
+
 type KnownTokenRevertName = (typeof KNOWN_TOKEN_REVERT_ABI)[number]['name'];
 
 function isKnownTokenRevertName(value: string): value is KnownTokenRevertName {
@@ -43,7 +47,28 @@ function findKnownTokenRevert(error: unknown, depth = 0): KnownTokenRevertName |
   return undefined;
 }
 
-function formatKnownTokenRevert(error: unknown): string | undefined {
+function isPancakeTransferFailedData(data: string): boolean {
+  if (!/^0x[\da-f]+$/i.test(data)) return false;
+  try {
+    const decoded = decodeErrorResult({ abi: STANDARD_ERROR_ABI, data: data as Hex });
+    return decoded.errorName === 'Error' && decoded.args?.[0] === 'Pancake: TRANSFER_FAILED';
+  } catch {
+    return false;
+  }
+}
+
+function containsPancakeTransferFailure(error: unknown, depth = 0): boolean {
+  if (!error || depth > 8) return false;
+  if (typeof error === 'string') {
+    return error.toLowerCase().includes('pancake: transfer_failed') || isPancakeTransferFailedData(error);
+  }
+  if (typeof error !== 'object') return false;
+  const value = error as Record<string, unknown>;
+  return ['data', 'raw', 'cause', 'error', 'message', 'shortMessage', 'details', 'reason']
+    .some((key) => containsPancakeTransferFailure(value[key], depth + 1));
+}
+
+function formatKnownExecutionRevert(error: unknown): string | undefined {
   switch (findKnownTokenRevert(error)) {
     case 'BuyNotEnabled':
       return t('Buying is disabled by this token contract.');
@@ -55,9 +80,11 @@ function formatKnownTokenRevert(error: unknown): string | undefined {
       return t('This address is blocked by the token contract.');
     case 'BalanceError':
       return t('The token contract rejected the transfer because of its balance rules.');
-    default:
-      return undefined;
   }
+  if (containsPancakeTransferFailure(error)) {
+    return t('The DEX reported that the token transfer failed (Pancake: TRANSFER_FAILED).');
+  }
+  return undefined;
 }
 
 export type RouteFiOnchainErrorCode =
@@ -170,8 +197,8 @@ export function getRouteFiOnchainErrorCode(error: unknown): RouteFiOnchainErrorC
 }
 
 export function formatRouteFiOnchainError(error: unknown): string | undefined {
-  const tokenRevertMessage = formatKnownTokenRevert(error);
-  if (tokenRevertMessage) return tokenRevertMessage;
+  const executionRevertMessage = formatKnownExecutionRevert(error);
+  if (executionRevertMessage) return executionRevertMessage;
   const code = getRouteFiOnchainErrorCode(error);
   if (!code) return undefined;
   switch (code) {
