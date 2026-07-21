@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { WalletDialogView } from '../../src/shared/components/WalletDialogView';
 import { WalletDetailsDialogView } from '../../src/shared/components/WalletDetailsDialogView';
 import { SwapPanelView } from '../../src/shared/components/swap';
+import { Button } from '../../src/shared/components/Button';
 
 describe('shared shell and swap UI views', () => {
   it('renders wallet options through a chain-neutral view model', () => {
@@ -61,12 +62,14 @@ describe('shared shell and swap UI views', () => {
           onAmount: vi.fn(),
           onToken: vi.fn(),
         }}
-        submitText="Swap"
-        submitWarning
+        submitAction={(
+          <Button className="swap-cta swap-cta-warning" variant="primary" size="lg" block ariaLabel="Swap">
+            Swap
+          </Button>
+        )}
         rankingVisible
         onToggleRanking={onToggleRanking}
         onSwitchTokens={vi.fn()}
-        onSubmit={vi.fn()}
       />,
     );
 

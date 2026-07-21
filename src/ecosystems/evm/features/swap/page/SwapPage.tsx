@@ -33,6 +33,7 @@ import {
 } from '../core/token-selection';
 import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../../../../shared/settings/slippage';
 import type { SwapStatus } from '../tx/swap-machine';
+import { deriveQuoteActionSnapshot } from '../tx/swap-quote-action-snapshot';
 import {
   clearCustomTokens,
   getCustomTokens,
@@ -425,6 +426,12 @@ export function SwapPage(props: SwapPageProps) {
   const pendingQuoteEstimateToken = editedSide === 'pay' ? tokenOut : tokenIn;
   const hasPendingQuoteEstimate =
     status === 'previewLoading' && hasPositiveDisplayAmount(pendingQuoteEstimateAmount, pendingQuoteEstimateToken);
+  const quoteAction = deriveQuoteActionSnapshot({
+    status,
+    hasPendingQuoteEstimate,
+    quoteBlockingMessage,
+    error,
+  });
   const previewExpiresAt = currentQuoteKey ? getCachedPreviewExpiresAt(currentQuoteKey) : undefined;
   const isPreviewFresh = Boolean(
     preview &&
@@ -517,7 +524,7 @@ export function SwapPage(props: SwapPageProps) {
     tokenOut,
     wallet?.account,
   ]);
-  const quotePollingSubmitting = shouldPauseQuotePolling(status, submitAttempt.state.phase);
+  const quotePollingSubmitting = shouldPauseQuotePolling(submitAttempt.state.phase);
   const readinessPrecheckKey = useMemo(() => {
     if (!wallet || !tokenIn || !tokenOut || !quoteResult || quoteResult.sourceId === 'native-wrap') return '';
     if (executablePreviewKey !== currentQuoteKey
@@ -725,6 +732,7 @@ export function SwapPage(props: SwapPageProps) {
     setQuoteRate,
     setQuoteResult,
     setReadinessPrecheckReadyKey,
+    setSubmitAttemptReady: submitAttempt.ready,
     setReceiveAmount,
     setReceiveBalance,
     setStatus,
@@ -1510,12 +1518,10 @@ export function SwapPage(props: SwapPageProps) {
           receiveReadonly={receiveInputReadonly}
           submitText={submitText}
           submitWarning={effectiveSlippageBps > SWAP_WARNING_SLIPPAGE_BPS}
-          status={status}
+          quoteAction={quoteAction}
           submitAttemptPhase={submitAttempt.state.phase}
           error={quoteBlockingMessage ? '' : error}
           quoteBlockingMessage={quoteBlockingMessage}
-          // preview 刷新中若已有非 0 本地估算，主按钮保持原提交流程。
-          hasPendingQuoteEstimate={hasPendingQuoteEstimate}
           balanceReady={routeFiReadinessActive ? payBalance !== undefined : undefined}
           allowanceReady={routeFiReadinessActive ? routeFiAllowanceReady : undefined}
           capabilityReady={routeFiReadinessActive ? !batchSettings.gasSavingChecking : undefined}

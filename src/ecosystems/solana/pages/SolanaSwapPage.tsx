@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { SwapPanelView } from '../../../shared/components/swap/SwapPanelView';
 import { SwapBannerPlaceholder } from '../../../shared/components/swap/SwapBannerPlaceholder';
 import { ConnectWalletButton } from '../../../shared/components/wallet/WalletActionButton';
+import { Button } from '../../../shared/components/Button';
 import type { ActiveStaticBanner, ActiveStaticTokenRankingItem } from '../../../shared/static-data';
 import { readTokenRankingVisibility, writeTokenRankingVisibility } from '../../../shared/token-ranking/visibility';
 import { logDevEvent } from '../../../shared/debug/dev-event-log';
@@ -969,18 +970,28 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           onTokenIntent: preloadTokenSelector,
           onOpenRisk: () => setRiskSide('receive'),
         }}
-        submitText={submitText}
         submitAction={!props.walletAddress ? (
           <ConnectWalletButton
             presentation="swap"
             label={submitText}
             onClick={props.onConnectWallet}
           />
-        ) : undefined}
+        ) : (
+          <Button
+            className="swap-cta"
+            variant="primary"
+            size="lg"
+            block
+            ariaLabel={submitText}
+            disabled={submitDisabled}
+            loading={submitting}
+            onClick={submit}
+          >
+            {submitText}
+          </Button>
+        )}
         rankingVisible={rankingVisible}
         onToggleRanking={toggleRanking}
-        submitDisabled={!props.walletAddress ? false : submitDisabled}
-        submitLoading={submitting}
         error={quoteError}
         showDetails={showSwapDetails}
         details={
@@ -1009,7 +1020,6 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           setReceiveAmount(payAmount);
           setQuote(undefined);
         }}
-        onSubmit={submit}
         onSettings={() => setSettingsOpen(true)}
         onOpenHistory={props.onOpenHistory}
         onOpenChart={() => setChartOpen(true)}

@@ -4,7 +4,6 @@ import type { SwapStatus } from '../tx/swap-machine';
 
 function submitAttemptPhaseFromStatus(status: SwapStatus): SubmitAttemptPhase | undefined {
   switch (status) {
-    case 'finalLoading': return 'buildingTransaction';
     case 'approveReady': return 'approveReady';
     case 'approving': return 'approving';
     case 'approvalPending': return 'approvalPending';

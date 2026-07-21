@@ -143,6 +143,7 @@ describe('useSwapSubmit', () => {
         state: { phase: 'idle' },
         current: { current: { phase: 'idle' } },
         start,
+        ready: vi.fn(),
         transition: vi.fn(),
         complete: vi.fn(),
       });
@@ -153,7 +154,7 @@ describe('useSwapSubmit', () => {
     fireEvent.click(screen.getByText('attempt-submit'));
 
     expect(start).toHaveBeenCalledTimes(1);
-    expect(setStatus).not.toHaveBeenCalledWith('finalLoading');
+    expect(setStatus).not.toHaveBeenCalled();
     await waitFor(() => expect(runSwapSubmitMock).toHaveBeenCalledTimes(1));
   });
 
@@ -190,7 +191,6 @@ describe('useSwapSubmit', () => {
 
     fireEvent.click(screen.getByText('submit'));
 
-    expect(setStatus).not.toHaveBeenCalledWith('finalLoading');
     await waitFor(() => expect(requestExecutableQuoteRefresh).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(runSwapSubmitMock).toHaveBeenCalledTimes(1));
   });

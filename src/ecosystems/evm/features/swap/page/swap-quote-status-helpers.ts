@@ -13,14 +13,8 @@ export function toSourceQuoteSide(side: 'EXACT_INPUT' | 'EXACT_OUTPUT'): SourceQ
   return side === 'EXACT_INPUT' ? 'exactIn' : 'exactOut';
 }
 
-export function shouldPauseQuotePolling(status: SwapStatus, submitPhase: SubmitAttemptPhase = 'idle'): boolean {
-  return (
-    shouldPauseQuoteForSubmitAttempt(submitPhase) ||
-    status === 'finalLoading' ||
-    status === 'approving' ||
-    status === 'batchSubmitting' ||
-    status === 'swapSubmitting'
-  );
+export function shouldPauseQuotePolling(submitPhase: SubmitAttemptPhase = 'idle'): boolean {
+  return shouldPauseQuoteForSubmitAttempt(submitPhase);
 }
 
 function normalizeInternalProgressPercent(value: number | undefined): number | undefined {

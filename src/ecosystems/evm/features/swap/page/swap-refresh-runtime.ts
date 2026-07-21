@@ -145,6 +145,7 @@ export interface SwapRefreshEffectInput {
   setQuoteRate: Dispatch<StateUpdater<QuoteRate | undefined>>;
   setQuoteResult: Dispatch<StateUpdater<QuoteResult | undefined>>;
   setReadinessPrecheckReadyKey: Dispatch<StateUpdater<string>>;
+  setSubmitAttemptReady: (phase: 'approveReady' | 'swapReady') => void;
   setReceiveAmount: Dispatch<StateUpdater<string>>;
   setReceiveBalance: (balance: string | undefined) => void;
   setStatus: Dispatch<StateUpdater<SwapStatus>>;
@@ -518,6 +519,7 @@ export async function runSwapRefreshRuntime(
           if (!shouldPauseQuoteForSubmitAttempt(input.submitAttemptRef.current.phase)) {
             input.latestSwapStatusRef.current = 'approveReady';
             input.setStatus('approveReady');
+            input.setSubmitAttemptReady('approveReady');
           }
         } else {
           // 不需要授权时不缓存 swap calldata；用户点击交易时再用最新 quote 构造 final quote。

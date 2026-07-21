@@ -44,15 +44,10 @@ export interface SwapPanelViewProps {
   title: string;
   pay: TokenAmountFieldViewProps;
   receive: TokenAmountFieldViewProps;
-  submitText: string;
-  submitDisabled?: boolean;
-  submitLoading?: boolean;
-  submitWarning?: boolean;
-  submitAction?: ComponentChildren;
+  submitAction: ComponentChildren;
   error?: string;
   details?: ComponentChildren;
   showDetails?: boolean;
-  onSubmit: () => void;
   onSwitchTokens: () => void;
   onSettings?: () => void;
   onOpenHistory?: () => void;

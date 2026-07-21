@@ -13,8 +13,9 @@ function loadSwapSubmitRuntime() {
   return submitRuntimePromise;
 }
 
-const NOOP_ATTEMPT: Pick<SubmitAttemptController, 'start' | 'transition' | 'complete'> = {
+const NOOP_ATTEMPT: Pick<SubmitAttemptController, 'start' | 'ready' | 'transition' | 'complete'> = {
   start: () => 0,
+  ready: () => undefined,
   transition: () => undefined,
   complete: () => undefined,
 };

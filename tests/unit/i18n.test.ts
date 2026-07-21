@@ -80,10 +80,10 @@ describe('i18n', () => {
     expect(isLocaleMessagesLoaded('zh-CN', 'app')).toBe(true);
     expect(isLocaleMessagesLoaded('zh-CN', 'evm')).toBe(false);
     expect(t('Please select', undefined, 'zh-CN')).toBe('请选择');
-    expect(t('Approve and Swap', undefined, 'zh-CN')).toBe('Approve and Swap');
+    expect(t('Preparing trade', undefined, 'zh-CN')).toBe('Preparing trade');
 
     await loadLocaleMessages('zh-CN', 'evm');
-    expect(t('Approve and Swap', undefined, 'zh-CN')).toBe('授权并交易');
+    expect(t('Preparing trade', undefined, 'zh-CN')).toBe('准备交易中');
   });
 
   it('stores locale', () => {

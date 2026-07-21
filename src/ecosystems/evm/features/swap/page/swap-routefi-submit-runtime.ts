@@ -119,7 +119,6 @@ export async function runRouteFiSubmitRuntime({
     }
   };
 
-  input.setStatus('finalLoading');
   if (initialRefreshed.quoteResult.sourceId !== 'routefi') throw new Error('ROUTEFI_SOURCE_CHANGED');
   assertCurrentRouteFiContext();
 

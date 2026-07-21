@@ -1,7 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { t } from '../../i18n';
-import { Button } from '../Button';
 import { ErrorBanner } from '../ErrorBanner';
 import { SettingsIcon } from '../SettingsIcon';
 import { ChartIcon, HistoryIcon, RankingIcon } from './SwapActionIcons';
@@ -75,20 +74,7 @@ export function SwapPanelView(props: SwapPanelViewProps) {
         <div class="swap-details-shell-inner">{detailsMounted ? props.details : null}</div>
       </div>
       <div class="swap-submit-action" aria-live="polite" aria-atomic="true">
-        {props.submitAction ?? (
-          <Button
-            className={`swap-cta${props.submitWarning ? ' swap-cta-warning' : ''}`}
-            variant="primary"
-            size="lg"
-            block
-            ariaLabel={props.submitText}
-            disabled={props.submitDisabled}
-            loading={props.submitLoading}
-            onClick={props.onSubmit}
-          >
-            {props.submitText}
-          </Button>
-        )}
+        {props.submitAction}
       </div>
       <ErrorBanner message={props.error} />
     </section>

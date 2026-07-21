@@ -4,7 +4,6 @@ export type SwapStatus =
   | 'idle'
   | 'previewLoading'
   | 'previewReady'
-  | 'finalLoading'
   | 'batchReady'
   | 'batchSubmitting'
   | 'approveReady'
@@ -28,7 +27,6 @@ export type SwapEvent =
   | { type: 'EDIT' }
   | { type: 'PREVIEW_START' }
   | { type: 'PREVIEW_OK' }
-  | { type: 'FINAL_START' }
   | { type: 'FINAL_OK'; needApprove: boolean }
   | { type: 'RATE_LIMIT' }
   | { type: 'ERROR'; message: string }
@@ -45,8 +43,6 @@ export function reduceSwapState(
       return { status: 'previewLoading' };
     case 'PREVIEW_OK':
       return { status: 'previewReady' };
-    case 'FINAL_START':
-      return { status: 'finalLoading' };
     case 'FINAL_OK':
       return { status: event.needApprove ? 'needApprove' : 'readyToSwap' };
     case 'RATE_LIMIT':

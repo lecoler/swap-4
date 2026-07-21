@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
-import { resolveSwapAction } from '../../src/ecosystems/evm/features/swap/tx/swap-action-model';
+import { resolveSwapAction, type SwapActionInput } from '../../src/ecosystems/evm/features/swap/tx/swap-action-model';
+import { deriveQuoteActionSnapshot } from '../../src/ecosystems/evm/features/swap/tx/swap-quote-action-snapshot';
 
 const token: Token = {
   chainId: 56,
@@ -11,8 +12,7 @@ const token: Token = {
 
 const text = {
   submit: 'Swap',
-  finalLoading: 'Preparing trade',
-  needApprove: 'Approve and Swap',
+  preparing: 'Preparing trade',
   batchSubmitting: 'Submitting batch',
   approve: 'Approve TEST',
   approving: 'Approving',
@@ -23,46 +23,106 @@ const text = {
   inputAmount: 'Enter amount',
   invalidAmount: 'Invalid amount',
   insufficientBalance: 'Insufficient balance',
-  balanceLoading: 'Loading balance',
-  allowanceLoading: 'Checking allowance',
-  gasPriceLoading: 'Preparing gas',
-  capabilityLoading: 'Checking wallet',
   connectWallet: 'Connect wallet',
   routeSearching: 'Finding route',
   quoteUnavailable: 'No quote',
   launched: 'Launched',
   tradingUnavailable: 'Unavailable',
+  rateLimited: 'Too many requests',
+  error: 'Quote failed',
 };
 
+function readyInput(overrides: Partial<SwapActionInput> = {}): SwapActionInput {
+  return {
+    quote: { status: 'ready' },
+    submitAttemptPhase: 'idle',
+    tokenIn: token,
+    tokenOut: token,
+    payAmount: '1',
+    payBalance: '10',
+    walletConnected: true,
+    text,
+    ...overrides,
+  };
+}
+
 describe('resolveSwapAction', () => {
-  it('gives an active submit session priority over legacy quote status', () => {
-    const action = resolveSwapAction({
-      status: 'quoteUnavailable',
+  it('gives an active submit session priority over quote failures', () => {
+    expect(resolveSwapAction(readyInput({
+      quote: { status: 'unavailable' },
       submitAttemptPhase: 'waitingDependencies',
-      tokenIn: token,
-      tokenOut: token,
-      payAmount: '1',
-      walletConnected: true,
-      text,
-    });
-    expect(action).toMatchObject({ kind: 'preparing', loading: true });
+    }))).toMatchObject({ kind: 'preparing', loading: true });
   });
 
-  it('turns pending readiness into clickable submit intent', () => {
-    const action = resolveSwapAction({
-      status: 'previewReady',
-      submitAttemptPhase: 'idle',
-      tokenIn: token,
-      tokenOut: token,
-      payAmount: '1',
-      payBalance: '10',
-      walletConnected: true,
+  it('gives disconnected wallet state priority over a stale submit session', () => {
+    expect(resolveSwapAction(readyInput({
+      walletConnected: false,
+      submitAttemptPhase: 'swapSubmitting',
+    }))).toMatchObject({ kind: 'connectWallet', disabled: false });
+  });
+
+  it('turns pending readiness into clickable submit intent when the display quote is ready', () => {
+    expect(resolveSwapAction(readyInput({
       balanceReady: false,
       allowanceReady: false,
       gasPriceReady: false,
       capabilityReady: false,
-      text,
+    }))).toMatchObject({ kind: 'submitIntent', disabled: false });
+  });
+
+  it.each([
+    [{ tokenOut: undefined }, 'Select token'],
+    [{ payAmount: '' }, 'Enter amount'],
+    [{ payAmount: '0' }, 'Enter amount'],
+    [{ payAmount: '0.0.1212' }, 'Invalid amount'],
+    [{ payAmount: '2', payBalance: '1.5' }, 'Insufficient balance'],
+  ] satisfies Array<[Partial<SwapActionInput>, string]>)('blocks invalid form state %#', (overrides, label) => {
+    expect(resolveSwapAction(readyInput(overrides))).toMatchObject({ kind: 'blocked', label, disabled: true });
+  });
+
+  it.each([
+    [{ status: 'loading' } as const, undefined, 'Finding route'],
+    [{ status: 'unavailable' } as const, 'No liquidity', 'No liquidity'],
+    [{ status: 'launched' } as const, undefined, 'Launched'],
+    [{ status: 'tradingUnavailable' } as const, undefined, 'Unavailable'],
+    [{ status: 'rateLimited' } as const, undefined, 'Too many requests'],
+    [{ status: 'error' } as const, 'RPC failed', 'RPC failed'],
+  ])('maps quote state %# to a blocked semantic action', (quote, message, label) => {
+    expect(resolveSwapAction(readyInput({ quote: { ...quote, message } }))).toMatchObject({
+      kind: 'blocked',
+      label,
+      disabled: true,
     });
-    expect(action).toMatchObject({ kind: 'submitIntent', disabled: false });
+  });
+
+  it.each([
+    ['approveReady', 'approve'],
+    ['approving', 'approving'],
+    ['approvalPending', 'approvalPending'],
+    ['swapReady', 'confirmSwap'],
+    ['batchSubmitting', 'batchSubmitting'],
+    ['swapSubmitting', 'swapSubmitting'],
+    ['failed', 'failed'],
+  ] as const)('renders submit phase %s without consulting quote state', (submitAttemptPhase, kind) => {
+    expect(resolveSwapAction(readyInput({
+      quote: { status: 'error' },
+      submitAttemptPhase,
+    })).kind).toBe(kind);
+  });
+});
+
+describe('deriveQuoteActionSnapshot', () => {
+  it('keeps a refresh-time display estimate actionable', () => {
+    expect(deriveQuoteActionSnapshot({
+      status: 'previewLoading',
+      hasPendingQuoteEstimate: true,
+    })).toEqual({ status: 'ready' });
+  });
+
+  it('keeps transaction compatibility statuses out of the CTA model', () => {
+    expect(deriveQuoteActionSnapshot({
+      status: 'approvalPending',
+      hasPendingQuoteEstimate: false,
+    })).toEqual({ status: 'ready' });
   });
 });

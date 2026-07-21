@@ -21,7 +21,7 @@ describe('SwapPanel', () => {
         tokenOut={token}
         payAmount=""
         receiveAmount=""
-        status="idle"
+        quoteAction={{ status: 'idle' }}
         rankingVisible={false}
         onToggleRanking={onToggleRanking}
         onOpenChart={onOpenChart}
@@ -46,7 +46,7 @@ describe('SwapPanel', () => {
     expect(onOpenChart).not.toHaveBeenCalled();
   });
 
-  it('shows quote blocking message on the submit button without duplicating the error banner', () => {
+  it('shows quote blocking message on the submit button without duplicating the error banner', async () => {
     const { container } = render(
       <SwapPanel
         chainId={56}
@@ -55,7 +55,7 @@ describe('SwapPanel', () => {
         payAmount="1"
         receiveAmount=""
         walletConnected
-        status="quoteUnavailable"
+        quoteAction={{ status: 'unavailable', message: '暂无可用流动性。' }}
         quoteBlockingMessage="暂无可用流动性。"
         error="暂无可用流动性。"
         onOpenChart={vi.fn()}
@@ -70,7 +70,7 @@ describe('SwapPanel', () => {
       />,
     );
 
-    const button = screen.getByRole('button', { name: '暂无可用流动性。' });
+    const button = await screen.findByRole('button', { name: '暂无可用流动性。' });
     expect((button as HTMLButtonElement).disabled).toBe(true);
     expect(container.querySelector('.error')).toBeNull();
   });
@@ -90,7 +90,7 @@ describe('SwapPanel', () => {
         payAmount="1"
         receiveAmount=""
         walletConnected
-        status="idle"
+        quoteAction={{ status: 'ready' }}
         onOpenChart={vi.fn()}
         onPayAmount={vi.fn()}
         onReceiveAmount={vi.fn()}
@@ -116,7 +116,8 @@ describe('SwapPanel', () => {
         payAmount="1"
         receiveAmount=""
         walletConnected={false}
-        status="finalLoading"
+        quoteAction={{ status: 'ready' }}
+        submitAttemptPhase="swapSubmitting"
         onOpenChart={vi.fn()}
         onPayAmount={vi.fn()}
         onReceiveAmount={vi.fn()}
@@ -134,7 +135,7 @@ describe('SwapPanel', () => {
     expect(button.getAttribute('aria-busy')).toBeNull();
   });
 
-  it('accepts submit intent while background readiness is still pending', () => {
+  it('accepts submit intent while background readiness is still pending', async () => {
     const onSubmit = vi.fn();
     render(
       <SwapPanel
@@ -145,7 +146,7 @@ describe('SwapPanel', () => {
         receiveAmount="2"
         payBalance="10"
         walletConnected
-        status="previewReady"
+        quoteAction={{ status: 'ready' }}
         balanceReady={false}
         allowanceReady={false}
         capabilityReady={false}
@@ -162,7 +163,7 @@ describe('SwapPanel', () => {
       />,
     );
 
-    const button = document.querySelector('.swap-cta') as HTMLButtonElement;
+    const button = await screen.findByRole('button', { name: '交易' }) as HTMLButtonElement;
     expect(button.disabled).toBe(false);
     fireEvent.click(button);
     expect(onSubmit).toHaveBeenCalledOnce();
@@ -178,7 +179,7 @@ describe('SwapPanel', () => {
         receiveAmount="2"
         payBalance="10"
         walletConnected
-        status="previewReady"
+        quoteAction={{ status: 'ready' }}
         submitAttemptPhase="waitingDependencies"
         onOpenChart={vi.fn()}
         onPayAmount={vi.fn()}

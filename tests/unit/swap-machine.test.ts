@@ -18,7 +18,6 @@ describe('swap state machine', () => {
   it('moves from preview to approval-required state', () => {
     let state = reduceSwapState({ status: 'idle' }, { type: 'PREVIEW_START' });
     state = reduceSwapState(state, { type: 'PREVIEW_OK' });
-    state = reduceSwapState(state, { type: 'FINAL_START' });
     state = reduceSwapState(state, { type: 'FINAL_OK', needApprove: true });
 
     expect(state.status).toBe('needApprove');

@@ -2,8 +2,8 @@ import type { ComponentChildren } from 'preact';
 import type { Token } from '../../../domains/routefi/types';
 import type { ValuationResult } from '../../../domains/market/usd-valuation';
 import { RISK_INDICATOR_LABELS, type TokenRiskSummary } from '../../../domains/risk/token-risk-model';
-import type { SwapStatus } from '../tx/swap-machine';
-import { isSubmitAttemptLoading, type SubmitAttemptPhase } from '../tx/swap-submit-attempt';
+import type { QuoteActionSnapshot } from '../tx/swap-action-model';
+import type { SubmitAttemptPhase } from '../tx/swap-submit-attempt';
 import { t } from '../../../../../shared/i18n';
 import { formatBalanceAmount, formatUsdAmount } from '../../../../../shared/format/number';
 import { SwapPanelView } from '../../../../../shared/components/swap/SwapPanelView';
@@ -12,6 +12,7 @@ import { formatPriceImpactBps, getPriceImpactLevel } from '../../../domains/mark
 import { TokenAvatar } from '../../../components/TokenAvatar';
 import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
 import { ConnectWalletButton } from '../../../../../shared/components/wallet/WalletActionButton';
+import { Button } from '../../../../../shared/components/Button';
 
 let swapSubmitActionPromise: Promise<typeof import('./submit/SwapSubmitAction')> | undefined;
 const loadSwapSubmitAction = () => {
@@ -34,10 +35,9 @@ interface SwapPanelProps {
   payLoading?: boolean;
   receiveLoading?: boolean;
   receiveReadonly?: boolean;
-  status: SwapStatus;
+  quoteAction: QuoteActionSnapshot;
   error?: string;
   quoteBlockingMessage?: string;
-  hasPendingQuoteEstimate?: boolean;
   balanceReady?: boolean;
   allowanceReady?: boolean;
   gasPriceReady?: boolean;
@@ -98,22 +98,19 @@ function formatBalance(balance: string | undefined): string {
 export function SwapPanel(props: SwapPanelProps) {
   const SwapSubmitAction = useLazyComponent(props.walletConnected !== false, loadSwapSubmitAction);
   const submitInput = {
-    status: props.status,
+    quote: props.quoteAction,
     tokenIn: props.tokenIn,
     tokenOut: props.tokenOut,
     payAmount: props.payAmount,
     payBalance: props.payBalance,
     walletConnected: props.walletConnected,
-    quoteBlockingMessage: props.quoteBlockingMessage,
-    hasPendingQuoteEstimate: props.hasPendingQuoteEstimate,
     balanceReady: props.balanceReady,
     allowanceReady: props.allowanceReady,
     gasPriceReady: props.gasPriceReady,
     capabilityReady: props.capabilityReady,
     text: {
       submit: props.submitText ?? t('Swap'),
-      finalLoading: t('Preparing trade'),
-      needApprove: t('Approve and Swap'),
+      preparing: t('Preparing trade'),
       batchSubmitting: t('Submitting batch'),
       approve: t('Approve {{symbol}}', { symbol: props.tokenIn?.symbol ?? '' }),
       approving: t('Approving'),
@@ -124,29 +121,16 @@ export function SwapPanel(props: SwapPanelProps) {
       inputAmount: t('Enter amount'),
       invalidAmount: t('Enter a valid amount'),
       insufficientBalance: t('Insufficient balance'),
-      balanceLoading: t('Loading balance'),
-      allowanceLoading: t('Checking allowance'),
-      gasPriceLoading: t('Preparing gas price'),
-      capabilityLoading: t('Checking wallet capabilities'),
       connectWallet: t('Please connect wallet first'),
       routeSearching: t('Finding the best route'),
       quoteUnavailable: t('No quote'),
       launched: t('Launched'),
       tradingUnavailable: t('Trading unavailable'),
+      rateLimited: t('Too many requests. Try again later.'),
+      error: t('Transaction failed. Please retry.'),
     },
   };
   const submitAttemptPhase = props.submitAttemptPhase ?? 'idle';
-  const fallbackLoading = isSubmitAttemptLoading(submitAttemptPhase);
-  const fallbackText = props.walletConnected === false
-    ? submitInput.text.connectWallet
-    : props.quoteBlockingMessage || (fallbackLoading ? submitInput.text.finalLoading : (props.submitText ?? t('Swap')));
-  const fallbackDisabled = props.walletConnected !== false && (
-    fallbackLoading
-    || Boolean(props.quoteBlockingMessage)
-    || !props.tokenIn
-    || !props.tokenOut
-    || !(Number(props.payAmount) > 0)
-  );
   const submitAction = props.walletConnected === false ? (
     <ConnectWalletButton
       presentation="swap"
@@ -163,7 +147,19 @@ export function SwapPanel(props: SwapPanelProps) {
       }}
       onSubmit={props.onSubmit}
     />
-  ) : undefined;
+  ) : (
+    <Button
+      className="swap-cta"
+      variant="primary"
+      size="lg"
+      block
+      ariaLabel={submitInput.text.preparing}
+      disabled
+      loading
+    >
+      {submitInput.text.preparing}
+    </Button>
+  );
 
   return (
     <SwapPanelView
@@ -202,15 +198,10 @@ export function SwapPanel(props: SwapPanelProps) {
         onTokenIntent: props.onTokenSelectorIntent,
         onOpenRisk: () => props.onOpenRisk?.('out'),
       }}
-      submitText={fallbackText}
-      submitDisabled={fallbackDisabled}
-      submitLoading={fallbackLoading}
-      submitWarning={props.submitWarning}
       submitAction={submitAction}
       error={props.quoteBlockingMessage ? undefined : props.error}
       details={props.details}
       showDetails={props.showDetails}
-      onSubmit={props.onSubmit}
       onSwitchTokens={props.onSwitchTokens}
       onSettings={props.onSettings}
       onOpenHistory={props.onOpenHistory}

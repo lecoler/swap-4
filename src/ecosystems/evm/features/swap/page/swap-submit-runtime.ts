@@ -378,7 +378,6 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
     };
     if (await standardRuntime.runExistingStandardSubmit(standardDependencies)) return;
 
-    input.setStatus('finalLoading');
     const refreshed = input.isPreviewFresh
       ? { request: buildCurrentPreviewRequest(activeWallet.account), preview: input.preview as PreviewQuote, quoteResult: input.quoteResult }
       : await refreshExecutablePreview(activeWallet.account);
