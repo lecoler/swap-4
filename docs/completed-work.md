@@ -1,6 +1,6 @@
 # 已完成工作汇总
 
-更新时间：2026-07-20
+更新时间：2026-07-21
 
 本文档合并原逐任务计划与设计草案，只保留已经进入当前代码的结果。具体实现以代码、测试、`project-status.md` 和专项文档为准。
 
@@ -26,6 +26,7 @@
 
 - 接入 Solana 独立 Swap runtime：注入钱包、token/balance、quote/swap、USD 估值、风险、wrap、K 线和交易历史。
 - 将网络选择改为真实轻量 Shell，并统一 App/EVM/Solana 的网络选择弹层；完善 Solana 钱包 provider 兼容。
+- 2026-07-21 用户确认 Binance App Web3 / DApp Browser 专项清单已完成人工验收；临时 checklist 已删除，当前钱包与 RPC 边界继续以 `project-rules.md`、`project-status.md` 和代码门禁为准。
 - 升级 RouteFi V1 Pure Onchain 合约配置、Uniswap V2/V3 venue 映射、提交门禁、gas 策略和状态跟踪。
 - 移除 RouteFi Fast Swap；Handler 改为固定 Route 测税，随后支持同池和 1–4 legs 反向 Route 配对。
 - 将 common token 收敛为唯一数据源，完成 BSC RouteFi common-anchor 选币规则；修复非法缓存和 render 阶段错误。

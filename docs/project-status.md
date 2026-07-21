@@ -21,7 +21,7 @@
 | 主题 | 白天/暗夜两态，默认白天；Header 紧凑按钮与设置弹层复用同一状态，和语言、网络、交易设置等统一持久化到 `w.userPreferences.v2` |
 | 移动导航 | EVM 为交易/流动性/交易记录，Solana 为交易/交易记录；固定底部、等分布局、包含安全区和内容占位；选中项仅以文字和图标主色区分，不显示背景框；所有 dialog/sheet 位于导航之上 |
 | 网络选择 | App pending、EVM、Solana 共用 `NetworkSelectionDialog`；有 EVM 历史偏好或缓存时默认进入 BSC，不再因自动恢复失败展示不可恢复的“不支持 EVM 网络”阻断页；同步注入提示与用户 hover/focus 可提前下载目标生态入口，但不提前请求 provider 或切换状态 |
-| 钱包 | EIP-6963/EIP-1193 注入钱包发现、连接、断开、刷新恢复和链不一致提示；失效的钱包类型提示会从统一用户偏好中清理；Binance DApp Browser 使用官方 namespace |
+| 钱包 | EIP-6963/EIP-1193 注入钱包发现、连接、断开、刷新恢复和链不一致提示；失效的钱包类型提示会从统一用户偏好中清理；Binance DApp Browser 使用官方 namespace，原专项清单已于 2026-07-21 由用户确认完成人工验收 |
 | 国际化 | 英文文案即 key；简中、繁中按 app/evm/solana/liquidity 模块动态加载 |
 | SEO | 静态、域名无关的 MuskSwap title/description 与 robots；不生成绑定部署域名的 canonical、sitemap 或 JSON-LD |
 
@@ -71,10 +71,12 @@
 
 ## 当前未完成事项
 
-当前没有进行中的执行计划。有效候选保留在 [`todo.md`](todo.md)：
+当前没有进行中的自动化开发计划。必须依赖真实钱包、真实 App、真实交易或链级样本的事项统一放在 [`manual-verification/`](manual-verification/README.md)：
 
-- 在对应链 Swap、余额和提交能力重新验收后，恢复更多 EVM 网络入口。
-- 获得真实链级建议值后，补充不同链的默认 Gas 速度档位。
+- BSC 主网真实交易闭环。
+- Solana 多钱包逐项兼容验收。
+- Ethereum、Base、XLayer 能力确认和入口恢复。
+- 分链 Gas 速度档位采样。
 
 ## 当前事实源
 
