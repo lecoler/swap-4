@@ -85,6 +85,37 @@ describe('SwapSettingsDialog', () => {
     expect(onSlippage).toHaveBeenLastCalledWith(300);
   });
 
+  it('keeps the custom slippage input inside the mobile visual viewport', () => {
+    const originalVisualViewport = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    const originalScrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+    const visualViewport = Object.assign(new EventTarget(), {
+      height: 468,
+      offsetTop: 12,
+    }) as unknown as VisualViewport;
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: visualViewport });
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView });
+
+    const { unmount } = render(<SwapSettingsDialog {...defaultSettingsProps} />);
+    const input = screen.getByRole('textbox', { name: '自定义滑点' });
+    input.focus();
+    visualViewport.dispatchEvent(new Event('resize'));
+
+    const backdrop = screen.getByRole('dialog', { name: '设置' });
+    expect(backdrop.style.getPropertyValue('--dialog-viewport-height')).toBe('468px');
+    expect(backdrop.style.getPropertyValue('--dialog-viewport-top')).toBe('12px');
+    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'center', inline: 'nearest' });
+
+    unmount();
+    if (originalVisualViewport) Object.defineProperty(window, 'visualViewport', originalVisualViewport);
+    else Reflect.deleteProperty(window, 'visualViewport');
+    if (originalScrollIntoView) {
+      Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScrollIntoView);
+    } else {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    }
+  });
+
   it('keeps auto selected and explains temporary manual slippage while tax is unavailable', () => {
     const onAutoSlippageChange = vi.fn();
     const onSlippage = vi.fn();

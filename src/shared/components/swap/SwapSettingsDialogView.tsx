@@ -89,6 +89,28 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
     setCustomValue(isPreset ? '' : formatSlippagePercent(props.slippageBps));
   }, [autoSlippageChecked, customEditing, isPreset, props.slippageBps]);
 
+  useEffect(() => {
+    if (!props.open) return;
+    const visualViewport = window.visualViewport;
+    const customInput = customInputRef.current;
+    const backdrop = customInput?.closest<HTMLElement>('.dialog-backdrop');
+    if (!visualViewport || !customInput || !backdrop) return;
+    const syncVisualViewport = () => {
+      backdrop.style.setProperty('--dialog-viewport-height', `${visualViewport.height}px`);
+      backdrop.style.setProperty('--dialog-viewport-top', `${visualViewport.offsetTop}px`);
+      if (document.activeElement === customInput) {
+        customInput.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+      }
+    };
+    syncVisualViewport();
+    visualViewport.addEventListener('resize', syncVisualViewport);
+    visualViewport.addEventListener('scroll', syncVisualViewport);
+    return () => {
+      visualViewport.removeEventListener('resize', syncVisualViewport);
+      visualViewport.removeEventListener('scroll', syncVisualViewport);
+    };
+  }, [props.open]);
+
   return (
     <BaseDialog
       open={props.open}

@@ -43,6 +43,7 @@
 - EVM 代币列表余额必须在钱包连接、静态列表就绪且首屏 secondary delayed idle 后通过额外低优先级 idle 后台预取，选择器打开可提前触发但不得重复发起整表读取。读取顺序固定为当前交易对、common token、导入币、榜单币和其余列表；ERC-20 每批最多 40 个并串行执行，缓存按 chain/account/token 隔离，fresh 60 秒、stale 最多展示 5 分钟，进行中请求必须去重。自定义代币地址形成有效导入预览时，必须用同一 Aggregate3 计划读取缺失 metadata、连接钱包的 `balanceOf` 和 Handler 池类型；余额写入既有账户缓存并由后续 selection 复用，池类型只作为 5 秒内可消费一次的内存预探测，不得并入 7 天 metadata 缓存。RPC/Multicall 单项失败保持 unknown，禁止伪装为真实 0；成交 receipt 成功后必须强制绕过缓存刷新本次交易对。
 - EVM runtime 确认进入 Swap 后，`EvmShell` 应立即预取当前 Swap 页面，但 App 层仍不得静态引用 EVM 页面；代币榜单组件、样式和数据必须从 Swap 核心 chunk 分离。榜单基础样式与 1280/860/480/640 响应式覆盖必须共同保存在榜单异步 CSS 中，并让响应式规则位于基础规则之后，禁止把组件专属移动端覆盖留在更早加载的全局 CSS。榜单 runtime 在主卡渲染后的 secondary idle 加载，远程图片只在接近真实视口后赋值 `src`，固定尺寸、异步解码且全局最多 2 个并发；Solana 的榜单数据和 runtime 还必须等待接近视口，避免移动端首屏抢占带宽。
 - EVM Swap 选币按钮必须把 `pointerdown` 作为触摸、触控笔和鼠标共用的 runtime 预加载入口，保留 `focus`、`pointerenter` 与 click 兜底，并通过模块级 Promise 去重。该意图只允许预加载 TokenSelector、token list、selection 与 RouteFi 路径发现 runtime，不得等待下载后再开弹层，也不得提前发送 quote、余额或池类型请求；失败必须清理 Promise供正式路径重试，首屏静态边界不得回流。
+- 移动端交易设置 bottom sheet 必须由共享 `SwapSettingsDialogView` 按 `window.visualViewport` 的实时高度和顶部偏移约束可见区域，软键盘弹起或浏览器视口滚动时同步收缩弹层并把自定义滑点输入框滚动到可见区域中部；不得只依赖 `vh/dvh` 假设软键盘一定会调整 layout viewport。桌面端布局与弹层焦点恢复行为保持不变。
 
 ## 维护要求
 
