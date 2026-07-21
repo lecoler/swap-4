@@ -4,7 +4,6 @@ import type { TradeRecord } from '../../../domains/history/trade-history';
 import type { GasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
 import { resolveGasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
 import { switchWalletChain } from '../../../domains/wallet/eip1193';
-import { loadAtomicBatchSupport } from '../../../domains/wallet/wallet-capabilities-cache';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { createSelectedWalletPublicClient } from '../../../domains/wallet/wallet-client';
 import { formatOnChainError } from '../../../../../shared/errors/onchain-error';
@@ -724,79 +723,16 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
       return;
     }
 
-    if (input.status === 'approveReady' && input.finalQuote) {
-      const approveContext = buildSwapAsyncContext({
-        quoteKey: input.currentQuoteKey,
-        tokenIn: input.tokenIn,
-        tokenOut: input.tokenOut,
-        account: activeWallet.account,
-      });
-      input.setStatus('approving');
-      const { submitApproveTx } = await import('../../../domains/wallet/transactions');
-      const approveHash = await submitApproveTx(activeWallet, input.finalQuote, undefined, { gasOverrides: currentGasOverrides() });
-      if (approveHash) {
-        const title = t('Approval Transaction');
-        notifyTx({
-          chainId: input.chainId,
-          title,
-          txHash: approveHash,
-          status: 'success',
-        });
-        input.onTradeRecorded?.({
-          id: `${Date.now()}-${approveHash}`,
-          chainId: input.chainId,
-          wallet: activeWallet.account,
-          type: 'approve',
-          status: 'success',
-          title,
-          txHash: approveHash,
-          createdAt: Date.now(),
-        });
-      }
-      await refreshApprovedAllowanceFromTx({
-        chainId: input.chainId,
-        owner: activeWallet.account,
-        approveTx: input.finalQuote.approveTx,
-      });
-      if (!sameSwapAsyncContext(approveContext, input.latestSwapAsyncContextRef.current)) {
-        // approve 已确认时始终刷新 allowance 缓存；仅阻止过期结果覆盖新的报价状态。
-        return;
-      }
-      const { approveTx: _approvedTx, ...approvedFinalQuote } = input.finalQuote;
-      let nextFinalQuote: FinalQuote = { ...approvedFinalQuote, needApprove: false };
-      if (input.quoteResult && input.tokenIn && input.tokenOut) {
-        try {
-          const { buildFinalQuoteForSource } = await loadFinalQuoteRuntime();
-          const recheckedFinalQuote = await buildFinalQuoteForSource({
-            chainId: input.chainId,
-            quote: input.quoteResult,
-            inputToken: input.tokenIn,
-            outputToken: input.tokenOut,
-            account: activeWallet.account,
-          });
-          if (recheckedFinalQuote && !recheckedFinalQuote.needApprove) {
-            nextFinalQuote = recheckedFinalQuote;
-          }
-        } catch {
-          // approve receipt 已确认；allowance 复查失败时沿用去掉 approve 的 swapTx，避免要求用户重复授权。
-        }
-      }
-      if (!sameSwapAsyncContext(approveContext, input.latestSwapAsyncContextRef.current)) {
-        // allowance 复查期间也可能发生输入变化，写回前必须再校验一次上下文。
-        return;
-      }
-      input.setFinalQuote(nextFinalQuote);
-      input.setStatus('readyToSwap');
-      return;
-    }
-
-    if (input.status === 'readyToSwap' && input.finalQuote) {
-      input.setStatus('swapSubmitting');
-      const { submitSwapTx } = await import('../../../domains/wallet/transactions');
-      const swapHash = await submitSwapTx(activeWallet, input.finalQuote, { gasOverrides: currentGasOverrides() });
-      recordSubmittedTrade(swapHash, undefined, input.finalQuote.swapTx.to);
-      return;
-    }
+    const standardRuntime = await import('./swap-standard-submit-runtime');
+    const standardDependencies = {
+      input,
+      activeWallet,
+      currentGasOverrides,
+      loadFinalQuoteRuntime,
+      recordSubmittedTrade,
+      markSwapSubmittedSuccess,
+    };
+    if (await standardRuntime.runExistingStandardSubmit(standardDependencies)) return;
 
     input.setStatus('finalLoading');
     const refreshed = input.isPreviewFresh
@@ -807,68 +743,13 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
       await runRouteFiSubmit(refreshed as { request: ReturnType<typeof buildCurrentPreviewRequest>; preview: PreviewQuote; quoteResult: QuoteResult });
       return;
     }
-    let nextFinal = input.finalQuote;
-    if (!nextFinal) {
-      if (!input.tokenIn || !input.tokenOut) throw new Error(t('Select trade tokens first.'));
-      const { buildFinalQuoteForSource } = await loadFinalQuoteRuntime();
-      nextFinal = await buildFinalQuoteForSource({
-        chainId: input.chainId,
-        quote: refreshed.quoteResult as QuoteResult,
-        inputToken: input.tokenIn,
-        outputToken: input.tokenOut,
-        account: activeWallet.account,
-      });
-    }
-    if (!nextFinal) throw new Error(t('RouteFi did not return a preview quote.'));
-    const resolvedFinalQuote = nextFinal;
-    const submissionSnapshot: SubmittedTradeSnapshot = {
-      preview: refreshed.preview,
-      quoteResult: refreshed.quoteResult,
-      payAmount: input.payAmount,
-      receiveAmount: input.receiveAmount,
-    };
-    input.setFinalQuote(resolvedFinalQuote);
-
-    if (resolvedFinalQuote.needApprove) {
-      if (input.batchGasSavingEnabled) {
-        const batchSupported = await loadAtomicBatchSupport(activeWallet);
-        if (batchSupported) {
-          input.setStatus('batchSubmitting');
-          const { submitBatchedFinalQuote } = await import('../../../domains/wallet/transactions');
-          const result = await submitBatchedFinalQuote(activeWallet, resolvedFinalQuote, { gasOverrides: currentGasOverrides() });
-          if (result.swapHash) recordSubmittedTrade(result.swapHash, submissionSnapshot, resolvedFinalQuote.swapTx.to);
-          else {
-            const title = t('Batch Transaction');
-            notifyTxSubmitted({
-              chainId: input.chainId,
-              title,
-              description: result.batchId,
-            });
-            input.onTradeRecorded?.({
-              id: `${Date.now()}-${result.batchId}`,
-              chainId: input.chainId,
-              wallet: activeWallet.account,
-              type: 'batch',
-              status: 'submitted',
-              title,
-              description: result.batchId,
-              createdAt: Date.now(),
-            });
-            markSwapSubmittedSuccess(activeWallet, result.swapHash, undefined, undefined, input.tokenIn
-              ? { token: input.tokenIn.address, spender: resolvedFinalQuote.swapTx.to }
-              : undefined);
-          }
-          return;
-        }
-      }
-      input.setStatus('approveReady');
-      return;
-    }
-
-    input.setStatus('swapSubmitting');
-    const { submitSwapTx } = await import('../../../domains/wallet/transactions');
-    const swapHash = await submitSwapTx(activeWallet, resolvedFinalQuote, { gasOverrides: currentGasOverrides() });
-    recordSubmittedTrade(swapHash, submissionSnapshot, resolvedFinalQuote.swapTx.to);
+    await standardRuntime.runQuotedStandardSubmit({
+      ...standardDependencies,
+      refreshed: {
+        preview: refreshed.preview,
+        quoteResult: refreshed.quoteResult,
+      },
+    });
   } catch (submitError) {
     if (submitError instanceof HandledRouteFiSubmitError) {
       if (submitError.message === 'ROUTEFI_APPROVE_REVERTED' && input.wallet && input.tokenIn) {

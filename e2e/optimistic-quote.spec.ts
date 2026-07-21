@@ -6,15 +6,18 @@ import { mockRouteFi } from './mocks/routefi';
 import { connectMockWallet, installMockWallet } from './mocks/wallet';
 
 test('seed quote enables instant local estimates while confirmation is pending', async ({ page }) => {
+  let resolveSeedQuote!: () => void;
+  const seedQuoteReady = new Promise<void>((resolve) => { resolveSeedQuote = resolve; });
   await installMockWallet(page, { mockRpc: false });
   await mockBscRpc(page);
-  await mockRouteFi(page, { previewDelayMs: 800 });
+  await mockRouteFi(page, { previewDelayMs: 800, onQuoteResponse: resolveSeedQuote });
   await mockGeckoTerminal(page);
   await mockGoPlus(page);
 
   await page.goto('/');
 
-  await page.waitForTimeout(1800);
+  await seedQuoteReady;
+  await page.waitForTimeout(100);
   await page.getByLabel('支付').fill('2');
 
   await expect(page.getByLabel('接收')).toHaveValue('1.98', { timeout: 5000 });
@@ -25,16 +28,19 @@ test('seed quote enables instant local estimates while confirmation is pending',
 });
 
 test('estimated quote can be submitted after a silent exact refresh', async ({ page }) => {
+  let resolveSeedQuote!: () => void;
+  const seedQuoteReady = new Promise<void>((resolve) => { resolveSeedQuote = resolve; });
   await installMockWallet(page, { mockRpc: false });
   await mockBscRpc(page);
-  await mockRouteFi(page, { previewDelayMs: 800 });
+  await mockRouteFi(page, { previewDelayMs: 800, onQuoteResponse: resolveSeedQuote });
   await mockGeckoTerminal(page);
   await mockGoPlus(page);
 
   await page.goto('/');
   await connectMockWallet(page);
 
-  await page.waitForTimeout(1800);
+  await seedQuoteReady;
+  await page.waitForTimeout(100);
   await page.getByLabel('支付').fill('2');
 
   await expect(page.getByLabel('接收')).toHaveValue('1.98', { timeout: 300 });

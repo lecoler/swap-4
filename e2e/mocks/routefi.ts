@@ -19,6 +19,7 @@ interface MockRouteFiOptions {
   previewDelayMs?: number;
   finalDelayMs?: number;
   onRpcPayload?: (requests: readonly JsonRpcRequest[], isBatch: boolean) => void;
+  onQuoteResponse?: () => void;
 }
 
 interface JsonRpcRequest {
@@ -260,6 +261,7 @@ async function handleEthCall(call: Record<string, unknown>, options: MockRouteFi
     const decoded = decodeFunctionData({ abi: QUOTE_ENGINE_ABI, data });
     if (decoded.functionName === 'quoteBestExactInput' || decoded.functionName === 'quoteBestExactOutput') {
       const [params] = decoded.args as unknown as [QuoteParams, number];
+      options.onQuoteResponse?.();
       return encodeFunctionResult({
         abi: QUOTE_ENGINE_ABI,
         functionName: decoded.functionName,
@@ -268,6 +270,7 @@ async function handleEthCall(call: Record<string, unknown>, options: MockRouteFi
     }
     if (decoded.functionName === 'quoteRouteExactInput' || decoded.functionName === 'quoteRouteExactOutput') {
       const [params] = decoded.args as unknown as [QuoteParams, RouteFiOnchainRoute, number];
+      options.onQuoteResponse?.();
       return encodeFunctionResult({
         abi: QUOTE_ENGINE_ABI,
         functionName: decoded.functionName,
