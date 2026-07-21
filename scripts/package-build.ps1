@@ -1,7 +1,3 @@
-param(
-  [switch]$SkipBuild
-)
-
 $ErrorActionPreference = 'Stop'
 
 $projectRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
@@ -12,18 +8,6 @@ $temporaryArchivePath = $null
 
 Push-Location $projectRoot
 try {
-  if (-not $SkipBuild) {
-    $pnpmCommand = Get-Command pnpm.cmd -ErrorAction SilentlyContinue
-    if ($null -eq $pnpmCommand) {
-      $pnpmCommand = Get-Command pnpm -ErrorAction Stop
-    }
-
-    & $pnpmCommand.Source run build
-    if ($LASTEXITCODE -ne 0) {
-      throw "Build failed with exit code $LASTEXITCODE."
-    }
-  }
-
   $distIndexPath = Join-Path $distPath 'index.html'
   if (-not (Test-Path -LiteralPath $distIndexPath -PathType Leaf)) {
     throw "Build output is incomplete: $distIndexPath was not found."

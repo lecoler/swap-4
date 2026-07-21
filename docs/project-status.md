@@ -67,7 +67,7 @@
 - 2026-07-21 已执行完整验证：219 个 Vitest 文件、1335 个单元测试、RPC 配置、国际化、TypeScript、构建、生产日志、静态图片预算和严格首屏 runtime 边界全部通过。
 - ESLint 10 flat config 已接入 JavaScript、TypeScript、TSX 和 Preact Hooks 检查；格式规则与当前 WebStorm 代码格式保持兼容。
 - 完整质量门禁为 `pnpm run check`（包含 lint）；发布前使用 `pnpm run check:full`。
-- Windows 发布包使用 `pnpm run package:zip`：命令先执行完整生产构建，再把 `dist` 内容压缩为 `musk4-yyyyMMdd-HH-mm-ss.zip`，校验 ZIP 根目录存在 `index.html` 后移动到 `D:\LAN Sharing\www\musk-4`；已有可信 `dist` 时可直接执行 `powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/package-build.ps1 -SkipBuild`。
+- `pnpm run build` 在生产构建和全部构建门禁通过后，自动执行 Windows 发布压缩脚本：把 `dist` 内容压缩为 `musk4-yyyyMMdd-HH-mm-ss.zip`，校验 ZIP 根目录存在 `index.html` 后移动到 `D:\LAN Sharing\www\musk-4`。仅需重新压缩当前 `dist` 时可执行 `pnpm run package:zip`。
 
 ## 当前未完成事项
 
