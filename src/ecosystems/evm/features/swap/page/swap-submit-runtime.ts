@@ -427,7 +427,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
     const nativeAllowanceMismatch = input.tokenIn?.address.toLowerCase() === ZERO_ADDRESS
       && (routeFiCode === 'ROUTEFI_ALLOWANCE_CHANGED' || routeFiCode === 'ROUTEFI_ALLOWANCE_NOT_READY');
     const effectiveSubmitError = nativeAllowanceMismatch
-      ? new Error('ROUTEFI_ESTIMATE_GAS_FAILED')
+      ? new Error('ROUTEFI_FINAL_QUOTE_INVALID')
       : submitError;
     const owner = input.wallet?.account;
     if (owner && input.tokenIn) {

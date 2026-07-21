@@ -1,6 +1,29 @@
 import { describe, expect, it } from 'vitest';
+import { encodeErrorResult } from 'viem';
 import { friendlyError, RouteFiError } from '../../src/ecosystems/evm/domains/routefi/errors';
 import { decodeQuoteReason } from '../../src/ecosystems/evm/domains/routefi/onchain/errors';
+
+const standardRevertAbi = [
+  { type: 'error', name: 'Error', inputs: [{ name: 'message', type: 'string' }] },
+  { type: 'error', name: 'Panic', inputs: [{ name: 'code', type: 'uint256' }] },
+] as const;
+
+const commonErc20ErrorAbi = [
+  {
+    type: 'error',
+    name: 'ERC20InsufficientAllowance',
+    inputs: [
+      { name: 'spender', type: 'address' },
+      { name: 'allowance', type: 'uint256' },
+      { name: 'needed', type: 'uint256' },
+    ],
+  },
+] as const;
+
+const routeFiCustomErrorAbi = [
+  { type: 'error', name: 'ZeroAmount', inputs: [] },
+  { type: 'error', name: 'VenueSwapDisabled', inputs: [] },
+] as const;
 
 function bytes32Text(text: string): `0x${string}` {
   return `0x${[...text].map((char) => char.charCodeAt(0).toString(16).padStart(2, '0')).join('').padEnd(64, '0')}`;
@@ -36,7 +59,7 @@ describe('friendlyError', () => {
     ['ROUTEFI_INSUFFICIENT_GAS_BALANCE', 'BNB 余额不足以支付交易金额和 Gas，请重试。'],
     ['ROUTEFI_ALLOWANCE_CHANGED', '授权额度已变化，请重新授权代币。'],
     ['ROUTEFI_ALLOWANCE_NOT_READY', '正在检查授权额度'],
-    ['ROUTEFI_ESTIMATE_GAS_FAILED', 'Gas 预估失败，请重试。'],
+    ['ROUTEFI_ESTIMATE_GAS_FAILED', 'Gas 预估失败：钱包或 RPC 节点未返回具体原因。'],
     ['ROUTEFI_GAS_PRICE_UNAVAILABLE', '暂时无法获取 Gas 价格，请重试。'],
     ['ROUTEFI_APPROVE_REVERTED', '授权交易执行失败。'],
     ['ROUTEFI_APPROVE_STATUS_UNKNOWN', '授权已提交，当前仍在等待确认。'],
@@ -86,11 +109,120 @@ describe('friendlyError', () => {
     })).toBe('DEX 报告代币转账失败（Pancake: TRANSFER_FAILED）。');
   });
 
+  it('shows an actionable message for a decoded DEX revert reason', () => {
+    const data = encodeErrorResult({
+      abi: standardRevertAbi,
+      errorName: 'Error',
+      args: ['Pancake: EXPIRED'],
+    });
+    expect(friendlyError({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: { code: 3, data },
+    })).toBe('交易截止时间已过，请重新报价。');
+  });
+
+  it('shows the exact sanitized contract reason when no known mapping exists', () => {
+    const data = encodeErrorResult({
+      abi: standardRevertAbi,
+      errorName: 'Error',
+      args: ['Trading is paused'],
+    });
+    expect(friendlyError({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: { code: 3, data },
+    })).toBe('合约执行已回滚：Trading is paused');
+  });
+
+  it('decodes Solidity panic codes returned by gas estimation', () => {
+    const data = encodeErrorResult({
+      abi: standardRevertAbi,
+      errorName: 'Panic',
+      args: [0x11n],
+    });
+    expect(friendlyError({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: { code: 3, data },
+    })).toBe('合约发生算术溢出或下溢（Panic 0x11）。');
+  });
+
+  it('decodes ERC-6093 custom errors with arguments', () => {
+    const data = encodeErrorResult({
+      abi: commonErc20ErrorAbi,
+      errorName: 'ERC20InsufficientAllowance',
+      args: ['0x1111111111111111111111111111111111111111', 1n, 2n],
+    });
+    expect(friendlyError({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: { code: 3, data },
+    })).toBe('授权额度已变化，请重新授权代币。');
+  });
+
+  it.each([
+    ['ZeroAmount', '请输入大于 0 的兑换数量。'],
+    ['VenueSwapDisabled', '当前交易市场已暂停交易，请稍后重试。'],
+  ] as const)('decodes RouteFi custom error %s', (errorName, expected) => {
+    const data = encodeErrorResult({ abi: routeFiCustomErrorAbi, errorName });
+    expect(friendlyError({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: { code: 3, data },
+    })).toBe(expected);
+  });
+
+  it('does not expose transaction arguments when an RPC gives no safe failure reason', () => {
+    expect(friendlyError({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: {
+        details: 'provider failed from: 0x1111111111111111111111111111111111111111 data: 0x1234567890abcdef',
+      },
+    })).toBe('Gas 预估失败：钱包或 RPC 节点未返回具体原因。');
+  });
+
+  it.each([
+    ['ONCHAIN_V2:INSUFFICIENT_OUTPUT', '滑点不足或价格已变化，请重试。'],
+    ['SAFE_ERC20_TRANSFER_FROM', '支付代币扣款失败，请检查余额和授权额度。'],
+    ['ROUTE_HASH_MISMATCH', '当前交易路线已更新或不可用，请重新报价。'],
+  ])('normalizes RouteFi execution reason %s', (reason, expected) => {
+    expect(friendlyError({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: { code: 3, details: `execution reverted: ${reason}` },
+    })).toBe(expected);
+  });
+
+  it('shows an unknown custom-error selector when the ABI is unavailable', () => {
+    expect(friendlyError({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: { name: 'RpcRequestError', code: 3, message: 'execution reverted', data: '0xdeadbeef' },
+    })).toBe('合约返回了无法识别的自定义错误（选择器 0xdeadbeef）。');
+  });
+
+  it('distinguishes an empty contract revert from a transport failure', () => {
+    expect(friendlyError({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: { code: 3, details: 'execution reverted without a reason' },
+    })).toBe('Gas 预估时合约执行已回滚，但链上未返回具体原因。');
+  });
+
   it('does not confuse an RPC gas allowance limit with ERC20 allowance', () => {
     expect(friendlyError({
       message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
       cause: { details: 'gas required exceeds allowance (30000000)' },
-    })).toBe('Gas 预估失败，请重试。');
+    })).toBe('交易超过 RPC 或区块 Gas 上限，请切换 RPC 或使用更简单的路线。');
+  });
+
+  it.each([
+    ['request timed out after 10 seconds', 'RPC 节点在 Gas 预估时超时，请重试或切换 RPC。'],
+    ['HTTP 429 Too Many Requests', 'RPC 节点限制了 Gas 预估请求频率，请稍后重试。'],
+    ['fetch failed: connection reset', 'Gas 预估失败：钱包或 RPC 连接不可用。'],
+    ['missing trie node', 'RPC 节点无法读取所需链上状态，请切换 RPC。'],
+    ['method eth_estimateGas not supported', '当前钱包或 RPC 节点不支持 Gas 预估。'],
+    ['invalid params (-32602)', 'RPC 节点拒绝了 Gas 预估参数：交易数据或账户参数无效。'],
+    ['intrinsic gas too low', '模拟执行时 Gas 耗尽，或 RPC 提供的 Gas 上限过低。'],
+    ['max fee per gas less than block base fee', '当前设置的 Gas 价格低于网络要求。'],
+  ])('explains gas-estimation infrastructure failures: %s', (details, expected) => {
+    expect(friendlyError({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: { details },
+    })).toBe(expected);
   });
 
   it.each([

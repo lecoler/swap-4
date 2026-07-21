@@ -355,7 +355,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(submitSwapTxMock).not.toHaveBeenCalled();
     expect(refreshAllowanceReadyMock).not.toHaveBeenCalled();
     expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
-    expect(setError).toHaveBeenCalledWith('Gas 预估失败，请重试。');
+    expect(setError).toHaveBeenCalledWith('最终报价无效，请重新报价。');
   });
 
   it('refreshes quote/readiness in the background after a successful approval', async () => {
