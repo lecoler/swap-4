@@ -58,6 +58,7 @@ import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import { getSwapQuoteRegistry } from './quote-registry-runtime';
 import type { SwapAsyncContext } from './swap-page-types';
 import { buildExpectedSwapSubmitQuoteKey } from './swap-submit-quote-key';
+import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import {
   buildNativeMaxGasProfileKey,
   recordNativeMaxObservedGasLimit,
@@ -74,6 +75,7 @@ function loadFinalQuoteRuntime() {
 }
 
 export interface UseSwapSubmitInput {
+  activeSwapMode: SwapMode;
   batchGasSavingEnabled: boolean;
   chainId: number;
   currentQuoteKey: string;

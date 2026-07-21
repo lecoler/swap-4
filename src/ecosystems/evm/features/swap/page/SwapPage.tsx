@@ -1099,6 +1099,7 @@ export function SwapPage(props: SwapPageProps) {
   };
 
   const { submit, preload: preloadSubmit } = useSwapSubmit({
+    activeSwapMode,
     batchGasSavingEnabled: batchSettings.gasSavingEnabled,
     atomicBatchSupported: batchSettings.gasSavingSupported,
     chainId,

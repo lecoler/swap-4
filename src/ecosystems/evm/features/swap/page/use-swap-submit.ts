@@ -23,7 +23,9 @@ export function useSwapSubmit(input: UseSwapSubmitInput) {
   }, []);
 
   const submit = async () => {
-    const routeFiSubmit = inputRef.current.quoteResult?.sourceId === 'routefi';
+    const routeFiSubmit = inputRef.current.quoteResult
+      ? inputRef.current.quoteResult.sourceId === 'routefi'
+      : inputRef.current.activeSwapMode === 'routefi';
     if (routeFiSubmit && routeFiSubmitInFlightRef.current) return;
     if (routeFiSubmit) {
       routeFiSubmitInFlightRef.current = true;

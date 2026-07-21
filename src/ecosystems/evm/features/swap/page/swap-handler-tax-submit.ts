@@ -5,9 +5,13 @@ import {
   waitForPendingRouteFiPairHandlerTax,
   waitForRouteFiPairHandlerTax,
 } from './handler-tax-runtime';
-import { buildExpectedSwapSubmitQuoteKey } from './swap-submit-quote-key';
+import {
+  routeFiSubmitContextKey,
+  ROUTEFI_SUBMIT_WAIT_MS,
+  waitForExecutableRouteFiQuote,
+} from './swap-routefi-submit-readiness';
 
-const HANDLER_TAX_SUBMIT_WAIT_MS = 15_000;
+const HANDLER_TAX_SUBMIT_WAIT_MS = ROUTEFI_SUBMIT_WAIT_MS;
 
 function handlerTaxRequestKey(input: UseSwapSubmitInput): string {
   return [
@@ -19,28 +23,7 @@ function handlerTaxRequestKey(input: UseSwapSubmitInput): string {
   ].join(':');
 }
 
-export function handlerTaxSubmitContextKey(input: UseSwapSubmitInput): string {
-  const activeAmount = input.editedSide === 'pay' ? input.payAmount : input.receiveAmount;
-  return [
-    input.chainId,
-    input.wallet?.account,
-    input.tokenIn?.address,
-    input.tokenOut?.address,
-    input.editedSide,
-    activeAmount,
-  ].join(':').toLowerCase();
-}
-
-function hasExecutableHandlerTaxQuote(input: UseSwapSubmitInput): boolean {
-  const expectedQuoteKey = buildExpectedSwapSubmitQuoteKey(input);
-  return Boolean(
-    expectedQuoteKey
-      && input.currentQuoteKey === expectedQuoteKey
-      && input.executablePreviewKey === expectedQuoteKey
-      && input.preview
-      && input.quoteResult?.requestKey === expectedQuoteKey,
-  );
-}
+export const handlerTaxSubmitContextKey = routeFiSubmitContextKey;
 
 function hasAppliedHandlerTaxResult(input: UseSwapSubmitInput, result: HandlerTaxResult): boolean {
   const applied = input.currentHandlerTaxDetails;
@@ -84,20 +67,8 @@ export async function waitForExecutableHandlerTaxQuote(
   expectedContextKey: string | undefined,
   deadline = Date.now() + HANDLER_TAX_SUBMIT_WAIT_MS,
 ): Promise<boolean> {
-  let requestedQuoteKey = '';
-  while (Date.now() < deadline) {
-    await new Promise<void>((resolve) => window.setTimeout(resolve, 16));
-    const current = getCurrent();
-    if (handlerTaxSubmitContextKey(current) !== expectedContextKey) return false;
-    if (hasExecutableHandlerTaxQuote(current)) return true;
-    const expectedQuoteKey = buildExpectedSwapSubmitQuoteKey(current);
-    if (expectedQuoteKey && requestedQuoteKey !== expectedQuoteKey) {
-      requestedQuoteKey = expectedQuoteKey;
-      current.setStatus('previewLoading');
-      current.requestExecutableQuoteRefresh(expectedQuoteKey);
-    }
-  }
-  return false;
+  if (!expectedContextKey) return false;
+  return waitForExecutableRouteFiQuote(getCurrent, expectedContextKey, deadline);
 }
 
 export async function prepareHandlerTaxSubmit(getCurrent: () => UseSwapSubmitInput): Promise<boolean> {

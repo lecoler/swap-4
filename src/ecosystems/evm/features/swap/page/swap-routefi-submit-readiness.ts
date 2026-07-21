@@ -1,0 +1,62 @@
+import { t } from '../../../../../shared/i18n';
+import type { UseSwapSubmitInput } from './swap-submit-runtime';
+import { buildExpectedSwapSubmitQuoteKey } from './swap-submit-quote-key';
+
+export const ROUTEFI_SUBMIT_WAIT_MS = 15_000;
+
+export function routeFiSubmitContextKey(input: UseSwapSubmitInput): string {
+  const activeAmount = input.editedSide === 'pay' ? input.payAmount : input.receiveAmount;
+  return [
+    input.chainId,
+    input.wallet?.account,
+    input.tokenIn?.address,
+    input.tokenOut?.address,
+    input.editedSide,
+    activeAmount,
+  ].join(':').toLowerCase();
+}
+
+export function hasExecutableRouteFiQuote(input: UseSwapSubmitInput): boolean {
+  const expectedQuoteKey = buildExpectedSwapSubmitQuoteKey(input);
+  return Boolean(
+    expectedQuoteKey
+      && input.currentQuoteKey === expectedQuoteKey
+      && input.executablePreviewKey === expectedQuoteKey
+      && input.preview
+      && input.quoteResult?.sourceId === 'routefi'
+      && input.quoteResult.requestKey === expectedQuoteKey,
+  );
+}
+
+export async function waitForExecutableRouteFiQuote(
+  getCurrent: () => UseSwapSubmitInput,
+  expectedContextKey: string,
+  deadline = Date.now() + ROUTEFI_SUBMIT_WAIT_MS,
+): Promise<boolean> {
+  let requestedQuoteKey = '';
+  while (Date.now() < deadline) {
+    const current = getCurrent();
+    if (routeFiSubmitContextKey(current) !== expectedContextKey) return false;
+    if (hasExecutableRouteFiQuote(current)) return true;
+    const expectedQuoteKey = buildExpectedSwapSubmitQuoteKey(current);
+    if (expectedQuoteKey && requestedQuoteKey !== expectedQuoteKey) {
+      requestedQuoteKey = expectedQuoteKey;
+      current.setStatus('previewLoading');
+      current.requestExecutableQuoteRefresh(expectedQuoteKey);
+    }
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 16));
+  }
+  return false;
+}
+
+export async function prepareRouteFiQuoteSubmit(getCurrent: () => UseSwapSubmitInput): Promise<boolean> {
+  const initial = getCurrent();
+  const expectedContextKey = routeFiSubmitContextKey(initial);
+  initial.setStatus('finalLoading');
+  const ready = await waitForExecutableRouteFiQuote(getCurrent, expectedContextKey);
+  if (!ready && routeFiSubmitContextKey(getCurrent()) === expectedContextKey) {
+    getCurrent().setStatus('previewReady');
+    getCurrent().setError(t('Latest quote refresh timed out. Please retry.'));
+  }
+  return ready;
+}

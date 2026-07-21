@@ -38,6 +38,28 @@ function taxQuoteKey(slippageBps: number): string {
   });
 }
 
+function readyRouteFiInput(overrides: Partial<UseSwapSubmitInput> = {}): UseSwapSubmitInput {
+  const quoteKey = taxQuoteKey(100);
+  return {
+    activeSwapMode: 'routefi',
+    chainId: 56,
+    editedSide: 'pay',
+    payAmount: '1',
+    receiveAmount: '2',
+    slippageBps: 100,
+    tokenIn: bnb,
+    tokenOut: usdt,
+    currentQuoteKey: quoteKey,
+    executablePreviewKey: quoteKey,
+    preview: { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT' },
+    quoteResult: { sourceId: 'routefi', requestKey: quoteKey },
+    setError: vi.fn(),
+    setStatus: vi.fn(),
+    requestExecutableQuoteRefresh: vi.fn(),
+    ...overrides,
+  } as unknown as UseSwapSubmitInput;
+}
+
 vi.mock('../../src/ecosystems/evm/features/swap/page/swap-submit-runtime', () => ({
   runSwapSubmit: runSwapSubmitMock,
 }));
@@ -94,11 +116,7 @@ describe('useSwapSubmit', () => {
       resolveFirst = resolve;
     }));
     runSwapSubmitMock.mockResolvedValueOnce(undefined);
-    const input = {
-      quoteResult: { sourceId: 'routefi' },
-      setError: vi.fn(),
-      setStatus: vi.fn(),
-    } as unknown as UseSwapSubmitInput;
+    const input = readyRouteFiInput();
     render(<Harness input={input} />);
 
     fireEvent.click(screen.getByText('submit'));
@@ -112,20 +130,54 @@ describe('useSwapSubmit', () => {
     await waitFor(() => expect(runSwapSubmitMock).toHaveBeenCalledTimes(2));
   });
 
-  it('shows the RouteFi preparing state in the click event before async submit work', () => {
+  it('shows the RouteFi preparing state in the click event before async submit work', async () => {
     runSwapSubmitMock.mockReset();
     runSwapSubmitMock.mockResolvedValue(undefined);
     const setStatus = vi.fn();
+    const input = readyRouteFiInput({ setStatus });
+    render(<Harness input={input} />);
+
+    fireEvent.click(screen.getByText('submit'));
+
+    expect(setStatus).toHaveBeenCalledWith('finalLoading');
+    await waitFor(() => expect(runSwapSubmitMock).toHaveBeenCalledTimes(1));
+  });
+
+  it('continues the first submit after a token change while the RouteFi quote is still pending', async () => {
+    runSwapSubmitMock.mockReset();
+    runSwapSubmitMock.mockResolvedValue(undefined);
+    const setStatus = vi.fn();
+    const requestExecutableQuoteRefresh = vi.fn((expectedQuoteKey?: string) => {
+      input.currentQuoteKey = expectedQuoteKey ?? '';
+      input.executablePreviewKey = expectedQuoteKey ?? '';
+      input.preview = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT' };
+      input.quoteResult = { sourceId: 'routefi', requestKey: expectedQuoteKey } as UseSwapSubmitInput['quoteResult'];
+    });
     const input = {
-      quoteResult: { sourceId: 'routefi' },
+      activeSwapMode: 'routefi',
+      chainId: 56,
+      editedSide: 'pay',
+      payAmount: '1',
+      receiveAmount: '2',
+      slippageBps: 100,
+      tokenIn: bnb,
+      tokenOut: usdt,
+      currentQuoteKey: '',
+      executablePreviewKey: '',
+      currentHandlerTaxDetails: null,
+      quoteResult: undefined,
+      taxKey: undefined,
       setError: vi.fn(),
       setStatus,
+      requestExecutableQuoteRefresh,
     } as unknown as UseSwapSubmitInput;
     render(<Harness input={input} />);
 
     fireEvent.click(screen.getByText('submit'));
 
     expect(setStatus).toHaveBeenCalledWith('finalLoading');
+    await waitFor(() => expect(requestExecutableQuoteRefresh).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(runSwapSubmitMock).toHaveBeenCalledTimes(1));
   });
 
   it('waits for the selection tax promise and then continues the same submit once', async () => {

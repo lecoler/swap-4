@@ -1,7 +1,10 @@
 import type { UseSwapSubmitInput } from './swap-submit-runtime';
 
 export async function runSwapSubmitController(getCurrent: () => UseSwapSubmitInput): Promise<void> {
-  const routeFiSubmit = getCurrent().quoteResult?.sourceId === 'routefi';
+  const currentQuoteResult = getCurrent().quoteResult;
+  const routeFiSubmit = currentQuoteResult
+    ? currentQuoteResult.sourceId === 'routefi'
+    : getCurrent().activeSwapMode === 'routefi';
   let taxCoordinator: typeof import('./swap-handler-tax-submit') | undefined;
   if (
     routeFiSubmit &&
@@ -9,6 +12,9 @@ export async function runSwapSubmitController(getCurrent: () => UseSwapSubmitInp
   ) {
     taxCoordinator = await import('./swap-handler-tax-submit');
     if (!await taxCoordinator.prepareHandlerTaxSubmit(getCurrent)) return;
+  } else if (routeFiSubmit) {
+    const readiness = await import('./swap-routefi-submit-readiness');
+    if (!await readiness.prepareRouteFiQuoteSubmit(getCurrent)) return;
   }
   const runtime = await import('./swap-submit-runtime');
   const runtimeInput: UseSwapSubmitInput = routeFiSubmit

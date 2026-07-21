@@ -107,6 +107,7 @@ function routeFiQuote(key: string, preview: PreviewQuote): QuoteResult {
 
 function buildInput(overrides: Partial<UseSwapSubmitInput> = {}): UseSwapSubmitInput {
   const input: UseSwapSubmitInput = {
+    activeSwapMode: 'routefi',
     batchGasSavingEnabled: false,
     atomicBatchSupported: false,
     chainId: 56,
