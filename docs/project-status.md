@@ -61,7 +61,7 @@
 - EVM 列表余额预取保持独立动态 runtime，不进入 `SwapPage` 静态 viem/Multicall 依赖图；选择器通过内存快照订阅渐进展示余额。Solana 继续复用既有页面级列表余额预取、请求去重和交易后强制刷新实现。
 - 全局 CSS 按 tokens/base/primitives/components/utilities 分层，榜单、弹层扩展样式和交易记录路由样式异步加载；初始 CSS 受 11.5KB gzip 门禁保护。
 - 生态 runtime 下载期间继续保留与最终 Swap 主卡同尺寸的骨架，并在原位显示 M loader；慢网下不再切换成独立居中加载页。`pnpm run build` 已直接包含严格首屏 runtime 边界检查，单独构建生产包不会跳过加载预算。
-- 2026-07-21 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算、内部 RPC 泄漏与严格首屏 runtime 边界检查通过，915 modules transformed。当前关键产物严格门禁口径 gzip：SwapPage 约20.35KB（语义提交按钮 runtime 与原生币 MAX 计算均保持异步边界）、SolanaShell 约14.83KB、初始 CSS 9.29KB；榜单异步 CSS 为 2.49KB，最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
+- 2026-07-21 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算、内部 RPC 泄漏与严格首屏 runtime 边界检查通过，916 modules transformed。当前关键产物严格门禁口径 gzip：SwapPage 约20.36KB（语义提交按钮 runtime 与原生币 MAX 计算均保持异步边界）、SolanaShell 约14.82KB、初始 CSS 9.29KB；榜单异步 CSS 为 2.49KB，最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
 - 本地首屏测量固定覆盖五类 profile；最新 Fast 4G + 4× CPU 测量全部通过，无禁止 chunk、console error 和横向溢出。时序明细只保存在 `.tmp/first-screen-load-latest.json`，不在文档固化易受机器状态影响的耗时快照。
 - RouteFi 原生币 MAX 当前按 2,500,000 gas 初始安全预算预留费用；route-specific 成功预估会在当前会话以额外 10% headroom 收敛预算，最终交易仍必须通过实时 `eth_estimateGas`。
 - 2026-07-21 已执行验证：218 个 Vitest 文件、1336 个单元测试、RPC 配置、TypeScript、lint、构建、静态图片预算、内部 RPC 泄漏和严格首屏 runtime 边界全部通过。
