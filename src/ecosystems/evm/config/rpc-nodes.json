@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "revision": 15,
+  "revision": 16,
   "chains": {
     "1": {
       "probeIntervalMs": 12000,
@@ -40,8 +40,29 @@
           "disabled": false
         },
         {
-          "id": "h56-bsc-2",
-          "url": "https://rpc.muskswap.club/bsc",
+          "id": "h56-rpc-1",
+          "url": "https://rpc1.muskswap.club",
+          "verifiedChainId": 56,
+          "batchSupported": true,
+          "disabled": false
+        },
+           {
+          "id": "h56-rpc-2",
+          "url": "https://rpc2.muskswap.club",
+          "verifiedChainId": 56,
+          "batchSupported": true,
+          "disabled": false
+        },
+           {
+          "id": "h56-rpc-3",
+          "url": "https://rpc3.muskswap.club",
+          "verifiedChainId": 56,
+          "batchSupported": true,
+          "disabled": false
+        },
+           {
+          "id": "h56-rpc-4",
+          "url": "https://rpc4.muskswap.club",
           "verifiedChainId": 56,
           "batchSupported": true,
           "disabled": false
@@ -49,8 +70,26 @@
       ],
       "wssNodes": [
         {
-          "id": "s56-1c86",
-          "url": "wss://intensive-compatible-dream.bsc.quiknode.pro/0f639357af5d0776774dfe52a34998627e221c86",
+          "id": "s56-ws-1",
+          "url": "wss://ws1.muskswap.club",
+          "verifiedChainId": 56,
+          "disabled": true
+        },
+           {
+          "id": "s56-ws-2",
+          "url": "wss://ws2.muskswap.club",
+          "verifiedChainId": 56,
+          "disabled": true
+        },
+           {
+          "id": "s56-ws-3",
+          "url": "wss://ws3.muskswap.club",
+          "verifiedChainId": 56,
+          "disabled": true
+        },
+           {
+          "id": "s56-ws-4",
+          "url": "wss://ws4.muskswap.club",
           "verifiedChainId": 56,
           "disabled": true
         }
