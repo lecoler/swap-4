@@ -25,4 +25,4 @@
 
 - 上述项目全部通过，或明确记录不适用项及原因。
 - 将交易 hash、链 ID、币对、方向和结果保存在用户自己的验收记录中；仓库只记录最终结论，不长期保存账户信息或链上临时快照。
-- 完成后更新 `docs/project-status.md` 与 `docs/completed-work.md`，并删除本文件。
+- 完成后更新 `docs/project-status.md` 或对应 RouteFi 专项文档，并删除本文件。

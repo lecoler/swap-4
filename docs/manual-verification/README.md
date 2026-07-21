@@ -15,11 +15,11 @@
 
 ## 已完成并清理
 
-- Binance App Web3 / DApp Browser 清单已由用户在 2026-07-21 确认完成人工验证；原临时 checklist 已删除，稳定结论已写入 [`../project-status.md`](../project-status.md) 和 [`../completed-work.md`](../completed-work.md)。
+- Binance App Web3 / DApp Browser 清单已由用户在 2026-07-21 确认完成人工验证；原临时 checklist 已删除，稳定结论已写入 [`../project-status.md`](../project-status.md)。
 
 ## 维护规则
 
 - 只有无法由代码、单元测试、E2E、构建门禁或只读 RPC 完成的项目才能进入本目录。
 - 每个文件必须写明前置条件、操作步骤、验收标准和结果记录位置，不保存私钥、助记词、RPC 密钥或钱包导出数据。
-- 验收完成后删除对应文件，把稳定结论合并到 `project-status.md`、`completed-work.md` 或相关专项文档；历史步骤由 Git 保留。
+- 验收完成后删除对应文件，把稳定结论合并到 `project-status.md` 或相关专项文档；历史步骤由 Git 保留。
 - 需要先开发才能验证的功能仍应先形成明确实现任务，本目录只承接最后的人工验收部分。

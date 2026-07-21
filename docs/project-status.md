@@ -29,7 +29,7 @@
 
 | 能力 | 当前状态 |
 | --- | --- |
-| BSC 普通兑换 | RouteFi `QuoteEngine` static call 询价，按返回的固定 Route 通过 `SwapExecutor` 提交；当前 QuoteEngine `0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95` 与 SwapExecutor 已通过 checksum、非空 runtime 及 Handler 价格/测税兼容回归，参数化 Handler 无需重新部署；`FIST → USDT → USDC → CYS` 真实三跳页面询价通过。支持 Exact Input/Output、readiness 前置、非批量 `eth_estimateGas → eth_sendTransaction` 快路径和 EIP-5792 原子批量，本轮验收未广播真实交易 |
+| BSC 普通兑换 | RouteFi `QuoteEngine` static call 询价，按返回的固定 Route 通过 `SwapExecutor` 提交；支持 Exact Input/Output、固定路径刷新、readiness 前置、非批量 `eth_estimateGas → eth_sendTransaction` 快路径和 EIP-5792 原子批量。当前合约地址与详细边界以 [`routefi-onchain-integration.md`](routefi-onchain-integration.md) 为准；真实交易闭环单独进入人工验收清单 |
 | 内盘兑换 | FourMeme、OpenFour、Flap 独立模式，支持池类型识别、募集币校正、报价和交易构造 |
 | Native wrap | 按链级 `wrappedNative` 配置识别，使用标准 `deposit()` / `withdraw(uint256)`，不进入 RouteFi |
 | 交易详情 | RouteFi 输入有效金额后立即固定展示价格、滑点、税率、方向限额与兑换路径，未完成数据原位 loading、请求结束不可用显示 `--`，避免字段逐项出现造成布局跳动；税率空态固定为“买-/卖-/转-”，兑换路径 loading 与其他值统一右对齐；独立“DEX 类型”行已移除，协议由兑换路径箭头 badge 与无障碍提示承载。兑换路径保留逐跳 token 和高级详情入口，路径轨道及每个“箭头 + token”片段均强制横向单行，三跳路线使用紧凑轨道，极窄宽度只在路径内部横向滚动；Native Wrap 详情不展示不适用的滑点 |
@@ -63,7 +63,7 @@
 - 生态 runtime 下载期间继续保留与最终 Swap 主卡同尺寸的骨架，并在原位显示 M loader；慢网下不再切换成独立居中加载页。`pnpm run build` 已直接包含严格首屏 runtime 边界检查，单独构建生产包不会跳过加载预算。
 - 2026-07-21 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算、内部 RPC 泄漏与严格首屏 runtime 边界检查通过，906 modules transformed。当前关键产物严格门禁口径 gzip：SwapPage 约20.48KB（原生币 MAX 计算保持独立异步 chunk）、SolanaShell 约14.8KB、初始 CSS 9.28KB；榜单异步 CSS 为 2.49KB，最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
 - 本地首屏测量固定覆盖五类 profile；最新 Fast 4G + 4× CPU 测量全部通过，无禁止 chunk、console error 和横向溢出。时序明细只保存在 `.tmp/first-screen-load-latest.json`，不在文档固化易受机器状态影响的耗时快照。
-- 2026-07-21 已针对高税多跳 RouteFi 原生币 MAX 补充回归：`BNB → WBNB → USDT → GTF` 的直接 RPC 估算为 `1,393,854 gas`，提交 120% buffer 后为 `1,672,625 gas`，原 800,000 gas 预算不足。RouteFi 首次 MAX 安全预算已提高到 2,500,000 gas；按浏览器当前 `0.003098250 BNB` 与 `0.05 Gwei` 应填入 `0.002973250 BNB`，为 Gas 保留 `0.000125 BNB`。route-specific 成功观测仍会在会话内收敛预算。
+- RouteFi 原生币 MAX 当前按 2,500,000 gas 初始安全预算预留费用；route-specific 成功预估会在当前会话以额外 10% headroom 收敛预算，最终交易仍必须通过实时 `eth_estimateGas`。
 - 2026-07-21 已执行完整验证：219 个 Vitest 文件、1335 个单元测试、RPC 配置、国际化、TypeScript、构建、生产日志、静态图片预算和严格首屏 runtime 边界全部通过。
 - ESLint 10 flat config 已接入 JavaScript、TypeScript、TSX 和 Preact Hooks 检查；格式规则与当前 WebStorm 代码格式保持兼容。
 - 完整质量门禁为 `pnpm run check`（包含 lint）；发布前使用 `pnpm run check:full`。
@@ -85,4 +85,3 @@
 - 运行时与分包边界：[`ecosystem-runtime-boundary.md`](ecosystem-runtime-boundary.md)
 - RouteFi：[`routefi-onchain-integration.md`](routefi-onchain-integration.md)、[`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md)
 - 静态数据后端契约：[`backend/static-json-data-backend-integration.md`](backend/static-json-data-backend-integration.md)
-- 已完成工作摘要：[`completed-work.md`](completed-work.md)

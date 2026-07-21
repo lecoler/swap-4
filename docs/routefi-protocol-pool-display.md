@@ -1,8 +1,8 @@
-# RouteFi 路线协议与池子展示补充
+# RouteFi 路线协议与池展示规范
 
-更新时间：2026-07-17
+更新时间：2026-07-21
 
-本文定义 `QuoteEngine.quoteBest...` 返回的 `quoteResult.route.legs[]` 在前端展示时的字段语义。普通兑换的询价和交易主流程仍以 `docs/routefi-onchain-integration.md` 为准。
+本文定义 `QuoteEngine.quoteBest...` 返回的 `quoteResult.route.legs[]` 在前端展示时的字段语义。普通兑换的询价和交易主流程以 [`routefi-onchain-integration.md`](routefi-onchain-integration.md) 为准。
 
 ## 核心结论
 
@@ -33,9 +33,9 @@
 | protocolType | 合约枚举 | 推荐展示 | 池子来源 | 注意事项 |
 | --- | --- | --- | --- | --- |
 | `0` | `V2_LIKE` | 优先用 `venueKey`，可能是 Pancake V2 或 FSTSwap | `leg.pool` | 不要只凭 `protocolType=0` 写死 Pancake V2 |
-| `1` | `V3_LIKE` | Pancake V3 | `leg.pool` | `leg.fee` 是 V3 fee tier，例如 `500`、`2500`、`3000` |
+| `1` | `V3_LIKE` | 优先用 `venueKey`，可能是 Pancake V3 或 Uniswap V3 | `leg.pool` | `leg.fee` 是 V3 fee tier，例如 `500`、`2500`、`3000` |
 | `2` | `INFINITY` | Pancake Infinity CL | `adapterData.pool.poolId` | `leg.pool` 为 `address(0)`，必须 decode `adapterData` |
-| `3` | `CUSTOM_ROUTER` | Custom Router Disabled | 无 | 当前禁用，不应出现在正常可执行 route；出现时应上报 |
+| `3` | `CUSTOM_ROUTER` | 优先用 `venueKey`，否则显示 Custom Router | 由 route leg 决定 | 前端可正常解析和展示；仅 Handler paired-route 测税不支持该 family |
 | `4` | `UNISWAP_V4` | Uniswap V4 | `adapterData.pool.poolId` | `leg.pool` 为 `address(0)`，必须 decode `adapterData` |
 | `5` | `NATIVE_BRIDGE` | Native Bridge | 无 | 仅用于 `BNB <-> WBNB`；不展示 DEX 图标，不 decode `adapterData`，不把 `leg.pool` 当真实池 |
 
