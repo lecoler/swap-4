@@ -2,7 +2,7 @@
 
 更新时间：2026-07-21
 
-本目录只保留当前有效的规则、实现状态、开发索引、专项接入说明和人工验收入口。不保留逐任务完成流水、设计草案、临时排查记录和已被当前规范吸收的原始 handoff；历史过程统一从 Git 查询。
+本目录只保留当前有效的规则、实现状态、开发索引、专项接入说明、人工验收入口，以及用户明确要求保留的待执行开发计划。不保留逐任务完成流水、已完成设计草案、临时排查记录和已被当前规范吸收的原始 handoff；历史过程统一从 Git 查询。
 
 ## 推荐阅读顺序
 
@@ -21,6 +21,7 @@
 | 前端开发 | [`ecosystem-runtime-boundary.md`](ecosystem-runtime-boundary.md) | App、EVM、Solana、shared 的加载边界 |
 | 前端开发 | [`performance-budget.md`](performance-budget.md) | 当前构建基线、性能预算和测量方法 |
 | 前端开发 | [`rpc-node-management.md`](rpc-node-management.md) | EVM RPC 节点录入、能力校验、运行时测速和故障切换 |
+| 待执行计划 | [`plans/swap-submit-button-session-refactor.md`](plans/swap-submit-button-session-refactor.md) | Swap 多按钮、提交会话、即时 loading 与钱包按钮复用重构计划 |
 | RouteFi | [`routefi-onchain-integration.md`](routefi-onchain-integration.md) | Onchain V1 询价、固定路线提交与 Handler 规则 |
 | RouteFi | [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md) | route leg、venue、pool/poolId 展示规则 |
 | 人工验收 | [`manual-verification/README.md`](manual-verification/README.md) | 真实钱包、真实 App、真实交易和链级样本验收入口 |
@@ -34,12 +35,13 @@
 - 临时 timer/aggregate3 排查记录、过期 RouteFi token 可交易性快照：这类结果具有时效性，应通过现有脚本重新生成。
 - RouteFi 原始 HTML handoff：有效规则已归纳进两份 RouteFi 当前文档，避免原始材料与实现产生双重事实源。
 - 旧 RouteFi Java API 迁移检查：项目已稳定使用合约询价，当前规则归入 `project-rules.md`、`project-status.md` 和 `routefi-onchain-integration.md`，不再保留迁移期检查文档。
-- 空的执行计划目录、已完成人工验收的 Binance checklist 和独立 TODO：未完成的人工验收已统一进入 `manual-verification/`，普通开发候选不再用零散文档占位。
+- 空的执行计划目录、已完成人工验收的 Binance checklist 和独立 TODO：未完成的人工验收已统一进入 `manual-verification/`，普通开发候选不再用零散文档占位；只有用户明确要求保留的待执行计划可以进入 `plans/`。
 
 ## 维护规则
 
 - 当前行为的事实优先级固定为：代码与配置、自动化测试、`project-rules.md`、`project-status.md`、专项文档。Git 历史只用于追溯，不得覆盖当前实现。
 - 功能状态变化时更新 `project-status.md`；不要再建立逐任务完成流水文档。
+- `plans/` 只保存用户明确要求保留且尚未完成的开发计划；计划实施完成后删除计划文件，并把最终行为归入当前规则、状态和专项文档。
 - 新增共享组件、hook、工具或流程入口时更新 `frontend-reuse-guide.md`。
 - 性能数据只保留最近一次可复现构建结果；历史逐次数据从 `performance-budget.md` 删除。
 - 自动化无法完成的真实钱包、真实 App、链上写入和真实样本验收统一放入 `manual-verification/`；完成后删除清单并汇总结论。
