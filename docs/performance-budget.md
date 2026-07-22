@@ -19,11 +19,11 @@
 | `SiteFooter-*.css` | 1.08KB | Footer 动态加载；桌面与移动端统一为全视口两端对齐的 32px 紧凑布局 |
 | `dialog-extras-*.css` | 5.90KB | Bundle 报告原始 gzip；异步加载，低于 8KB 建议值 |
 | `announcement-feature-*.js` | 4.22KB | 公告数据、控制器与弹层合并为一个后置请求，不进入首屏静态闭包 |
-| `announcement-feature-*.css` | 0.77KB | 时间线及移动端中央弹层样式随公告 feature 异步加载，连续轨道、16px 空心节点、日期胶囊和正文颜色使用主题 token |
-| `EvmShell-*.js` | 6.53KB | Vite 展示 gzip；进入 EVM 后共享预取并缓存当前路由组件与首张 Banner，首次 render 直接消费已加载组件，Footer、节点状态和公告 feature 继续动态加载 |
+| `announcement-feature-*.css` | 0.80KB | 时间线及移动端中央弹层样式随公告 feature 异步加载；标题竖线、连续轨道、16px 空心节点和日期胶囊使用主题色，正文使用常规主题文本色 |
+| `EvmShell-*.js` | 6.54KB | Vite 展示 gzip；进入 EVM 后共享预取并缓存当前路由组件与首张 Banner，首次 render 直接消费已加载组件，Footer、节点状态和公告 feature 继续动态加载 |
 | `rpc-startup-runtime-*.js` | 4.46KB | RPC 配置、健康状态、选点器与启动协调器合并为一个请求；quick 最多探测2个节点，品牌 Loading 等待完成或1400ms截止 |
 | `banner-feature-*.js` | 0.89KB | Banner view、静态数据 runtime 与共享预取协调器合并为一个请求，在品牌 Loading 阶段启动 |
-| `evm-viem-*.js` | 70.56KB | 不进入无钱包首屏，低于 90KB 建议值 |
+| `evm-viem-*.js` | 70.54KB | 不进入无钱包首屏，低于 90KB 建议值 |
 | `SolanaShell-*.js` | 15.50KB | Vite 展示 gzip；门禁原始 gzip 为15.14KB，低于18KB硬门禁 |
 | Buffer shim 异步 runtime | 8.76KB | 仅在 Solana SDK 模块加载前安装，不进入无连接 Swap 首屏 |
 | `index.browser.esm-*.js` | 53.81KB | Solana SDK 异步 runtime；仅在钱包恢复、余额或提交路径加载 |
@@ -95,7 +95,7 @@ pnpm exec vite preview --host 127.0.0.1 --port 4173
 pnpm run measure:first-screen
 ```
 
-Bundle 模块归属、模块 rendered bytes、入口 chunk 和传递静态依赖图的 gzip 报告写入 `.tmp/bundle-report-latest.json`；首屏结果写入 `.tmp/first-screen-load-latest.json`。两者只用于本地对比，不提交 Git。当前 `SwapPage` 静态图仍低于既定硬预算，且不包含 viem/Multicall；`SolanaShell` 静态图为35.97KB gzip，且不包含 Buffer、Solana SDK、余额、提交 runtime、全局刷新调度器或公告 feature。首屏脚本固定覆盖桌面无钱包、Fast 4G 移动无钱包、EVM 未授权、EVM 已授权和 Solana 五种场景，并检查：
+Bundle 模块归属、模块 rendered bytes、入口 chunk 和传递静态依赖图的 gzip 报告写入 `.tmp/bundle-report-latest.json`；首屏结果写入 `.tmp/first-screen-load-latest.json`。两者只用于本地对比，不提交 Git。当前 `SwapPage` 静态图仍低于既定硬预算，且不包含 viem/Multicall；`SolanaShell` 静态图为35.96KB gzip，且不包含 Buffer、Solana SDK、余额、提交 runtime、全局刷新调度器或公告 feature。首屏脚本固定覆盖桌面无钱包、Fast 4G 移动无钱包、EVM 未授权、EVM 已授权和 Solana 五种场景，并检查：
 
 - Shell visible、FCP、LCP、Swap core ready、CLS、long task 和 load 时间；
 - core ready 前的 JS 请求数与传输体积；

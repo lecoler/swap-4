@@ -4,7 +4,16 @@
 }
 
 .announcement-dialog-body {
-  padding: 16px 26px 28px;
+  padding: 6px 12px;
+}
+
+.announcement-dialog .dialog-title-group::before {
+  flex: 0 0 auto;
+  width: 5px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--accent);
+  content: '';
 }
 
 .announcement-status {
@@ -74,7 +83,7 @@
 
 .announcement-timeline-card {
   min-width: 0;
-  margin-bottom: 30px;
+  margin-bottom: 16px;
 }
 
 .announcement-timeline-item:last-child .announcement-timeline-card {
@@ -97,9 +106,9 @@
 .announcement-content {
   margin-top: 14px;
   margin-left: 24px;
-  color: var(--accent-strong);
+  color: var(--text);
   font-size: 15px;
-  line-height: 2;
+  line-height: 1.1;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -123,7 +132,7 @@
   }
 
   .announcement-dialog-body {
-    padding: 14px 14px 22px;
+    padding: 6px 12px;
   }
 
   .announcement-timeline-item {
@@ -131,7 +140,7 @@
   }
 
   .announcement-timeline-card {
-    margin-bottom: 24px;
+    margin-bottom: 16px;
   }
 
   .announcement-content {

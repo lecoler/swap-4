@@ -115,11 +115,13 @@ describe('announcement UI', () => {
   });
 
   it('uses a continuous themed rail, hollow nodes, date pills, and borderless entries', () => {
+    expect(announcementCss).toMatch(/\.announcement-dialog-body\s*\{[^}]*padding:\s*6px 12px;/s);
+    expect(announcementCss).toMatch(/\.announcement-dialog \.dialog-title-group::before\s*\{[^}]*width:\s*5px;[^}]*height:\s*32px;[^}]*background:\s*var\(--accent\);[^}]*content:\s*'';/s);
     expect(announcementCss).toMatch(/\.announcement-timeline::before\s*\{[^}]*top:\s*17px;[^}]*background:\s*var\(--accent\);/s);
     expect(announcementCss).toMatch(/\.announcement-timeline-node\s*\{[^}]*width:\s*16px;[^}]*height:\s*16px;[^}]*margin-top:\s*9px;[^}]*border:\s*4px solid var\(--accent\);[^}]*background:\s*var\(--panel-elevated\);/s);
     expect(announcementCss).toMatch(/\.announcement-date\s*\{[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--accent-soft\);/s);
-    expect(announcementCss).toMatch(/\.announcement-timeline-card\s*\{[^}]*margin-bottom:\s*30px;\s*\}/s);
-    expect(announcementCss).toMatch(/\.announcement-content\s*\{[^}]*margin-top:\s*14px;[^}]*margin-left:\s*24px;[^}]*color:\s*var\(--accent-strong\);[^}]*white-space:\s*pre-wrap;/s);
+    expect(announcementCss).toMatch(/\.announcement-timeline-card\s*\{[^}]*margin-bottom:\s*16px;\s*\}/s);
+    expect(announcementCss).toMatch(/\.announcement-content\s*\{[^}]*color:\s*var\(--text\);[^}]*line-height:\s*1\.1;[^}]*white-space:\s*pre-wrap;/s);
   });
 
   it('renders a non-dismissible centered timeline and marks the latest item viewed after rendering', () => {
