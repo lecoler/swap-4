@@ -2,26 +2,29 @@
 
 更新时间：2026-07-22
 
-状态：已确认，等待执行开发。完成实现与验证后删除本计划，把稳定规则同步到 `project-rules.md`、`project-status.md`、`frontend-reuse-guide.md`、`ecosystem-runtime-boundary.md` 和静态数据专项文档。
+状态：已确认，等待执行开发。完成实现与验证后删除本计划，并把稳定规则同步到对应项目文档。
 
 后端对接契约：[`../backend/announcements-static-json-backend-plan.md`](../backend/announcements-static-json-backend-plan.md)
 
-## 1. 目标
+## 1. 已确认目标
 
-- 从现有 Manifest 的可选 `resources.announcements` entry 加载全局公告 JSON。
-- 使用纯文本时间线展示最多 30 条公告，保留换行、空行和 Emoji，不解析 HTML/Markdown/URL。
-- EVM 与 Solana 首屏完成后在空闲期加载；当前设备存在未读最新公告时，在屏幕中央自动弹出。
-- EVM 与 Solana Header 均提供常驻铃铛入口和未读圆点；用户点击时绕过空闲门禁立即加载并打开。
-- 在 `w.userPreferences.v2` 中记录本设备已阅读的最新公告 ID。
-- 复用现有 Manifest 请求合并、SHA-256、独立超时、重试和 last-known-good 缓存机制，不新增依赖或后端接口。
+- 根据 Manifest 是否存在 `resources.announcements` 判断公告功能是否启用，不根据 `schemaVersion` 分支公告加载或 UI 行为。
+- 加载全局公告 JSON，并以纯文本时间线展示最多 30 条公告。
+- 公告正文原样支持换行、空行和 Emoji，不解析 HTML、Markdown 或 URL。
+- 首屏完成后的空闲阶段加载公告；本设备存在未读最新公告时，在屏幕中央自动弹出。
+- 弹窗标题固定为 `MuskSwap 动态`，不做国际化。
+- EVM 与 Solana Header 均提供常驻铃铛入口和未读圆点，用户点击后立即加载并打开公告。
+- 在 `w.userPreferences.v2` 中保存本设备已阅读的最新公告 ID。
+- 复用仓库原 `/testResources` 本地测试数据进行开发和浏览器验证，但不得让测试数据进入生产构建。
 
 ## 2. 明确不做
 
-- 不做公告内容国际化；后端 `content` 原样展示。弹层标题、关闭、空态、失败和重试等前端控件文案仍复用当前 i18n 体系。
-- 不支持 HTML、Markdown、自动链接、图片、附件、标题、严重等级、链级筛选或钱包级公告。
-- 不同步云端阅读记录，不按钱包、账户、网络或静态数据源 URL 拆分。
+- 不增加公告图片、附件、标题、等级、链级筛选、钱包筛选或云端阅读记录。
+- 不转换公告正文语言，也不把正文传入现有 i18n。
+- 不使用 `dangerouslySetInnerHTML`，不支持富文本和自动链接。
 - 不让公告请求阻塞品牌 Loading、首屏路由、钱包恢复、RPC quick selection、询价或交易。
-- 不在 App 入口或首屏静态依赖图中直接引入静态数据 client/config/schema。
+- 不新增第三方组件、图标、日期或状态管理依赖。
+- 不恢复会被打包发布的 `public/testResources`。
 
 ## 3. 数据契约
 
@@ -40,20 +43,52 @@ interface AnnouncementsPayload {
 }
 ```
 
-约束：
+前端校验规则：
 
-- item 精确字段只允许 `id/content/publishedAt`。
-- `id` 严格匹配 `^\d{13}$`，数组内唯一并按 ID 倒序。
-- `publishedAt` 严格匹配 `YYYY/MM/DD HH:mm`，按 `Asia/Shanghai` 与 ID 精确到分钟一致。
-- `content` 完成 CRLF/CR → LF 与 ECMAScript `String.prototype.trim()` 首尾清理后，按 Unicode code point 计数为 1–4000 个；允许换行、空行和 Emoji，不解析任何富文本语义。
-- 最多 30 条，公告 JSON 最大 256 KiB。
-- Manifest 和公告 payload 的 `schemaVersion` 只校验为正整数，不用于选择加载路径或 UI 行为；功能只根据 `resources.announcements` 是否存在判断。
-- Manifest `schemaVersion=2` 与公告 payload `schemaVersion=1` 相互独立；顶层 `updatedAt` 保持 UTC RFC3339，只有 item `publishedAt` 使用北京时间展示格式。
-- `announcements: []` 是 entry 存在时的合法空快照；Manifest 缺少 announcements 才表示功能未启用。
+- Manifest 顶层仍只接受 `schemaVersion/revision/updatedAt/resources`，其中 `resources.announcements` 为可选 `StaticResourceEntry`。
+- Manifest 没有 announcements entry 时表示公告尚未启用；存在 entry 且 payload 为 `announcements: []` 时表示已启用但当前没有公告。
+- Manifest 与公告 payload 的 `schemaVersion` 只校验为正整数，不参与功能分支；当前后端正式结构分别为 Manifest `2`、公告 payload `1`。
+- announcements entry 的 URL 必须匹配 `/data/announcements/<64位小写hash>.json`，URL、entry hash、响应字节 hash 和 payload version 必须一致。
+- 每个 item 精确包含 `id/content/publishedAt`。
+- `id` 必须是匹配 `^\d{13}$` 的 string，在数组内唯一，并严格从大到小排列。
+- `publishedAt` 必须匹配 `YYYY/MM/DD HH:mm`，且与 ID 对应的 `Asia/Shanghai` 时间精确到分钟一致。
+- `content` 必须是 string；渲染时保留其中的 LF 换行、空行和 Emoji，不额外 trim、改写或解析。
+- `announcements` 最多 30 条；不在前端增加后端契约之外的正文长度或 payload 大小业务限制。网络读取仍复用现有有限字节读取机制，并采用与 Banners 相同的防御性传输上限。
 
-## 4. 静态数据层
+日期一致性校验不得直接解析 `YYYY/MM/DD HH:mm`。应从 13 位 ID 创建时间，使用固定 `Asia/Shanghai` 的 `Intl.DateTimeFormat(...).formatToParts()` 或等价纯函数组装目标字符串后比较，避免 locale 分隔符、运行环境时区和午夜 `24:00` 差异。
 
-### 4.1 类型与 schema
+## 4. 现有实现复用与文件边界
+
+项目使用 Preact、TypeScript 和现有 CSS token，不引入 MUI、Tailwind 或新的 UI 框架。
+
+优先复用：
+
+- `src/shared/static-data/client.ts`：Manifest 合并请求、hash 校验、独立超时、缓存和 last-known-good。
+- `src/shared/static-data/schema.ts`：严格字段和内容寻址 URL 校验模式。
+- `src/shared/components/BaseDialog.tsx`：中央弹层、Esc、背景关闭和焦点恢复。
+- `src/shared/components/AppHeaderView.tsx`：Solana Header 的共享视图。
+- `src/ecosystems/evm/layout/AppHeader.tsx`：EVM Header。
+- `src/shared/hooks/use-first-screen-idle-ready.ts`：首屏完成后的空闲门禁。
+- `src/shared/preferences/user-preferences.ts`：阅读记录持久化。
+- 现有 `.icon-button`、主题变量、响应式断点和 dialog 样式。
+
+新增建议目录：
+
+```text
+src/shared/announcements/
+  announcement-feature.ts
+  announcement-read-state.ts
+  use-announcement-controller.ts
+  AnnouncementBellButton.tsx
+  AnnouncementDialog.tsx
+  announcement.css
+```
+
+`announcement-feature.ts` 负责动态导入公告数据 runtime、弹层和时间线 CSS。Shell 可以静态引用轻量 controller 接口及铃铛视图，但 App 入口、Network Pending Header 和品牌 Loading 不能静态引入 static-data client/schema/config 或完整公告弹层。
+
+## 5. 静态数据层
+
+### 5.1 类型与 schema
 
 修改：
 
@@ -64,22 +99,20 @@ interface AnnouncementsPayload {
 工作项：
 
 1. `StaticDataManifest.resources` 增加可选 `announcements?: StaticResourceEntry`。
-2. Manifest `exactKeys` 允许 announcements，entry URL 必须匹配 `/data/announcements/<hash>.json`。
-3. 将 Manifest `schemaVersion` 类型放宽为正整数，保留严格顶层字段校验，不建立版本分支。
-4. 新增 `StaticAnnouncement`、`AnnouncementsPayload` 和 parser。
-5. 校验真实日历时间；不得使用浏览器对斜杠日期格式不一致的 `Date.parse()`。
-6. 使用 `Intl.DateTimeFormat(..., { timeZone: 'Asia/Shanghai', hourCycle: 'h23', ... }).formatToParts()` 或等价纯函数，从 ID 组装固定 `YYYY/MM/DD HH:mm` 并比较；不得依赖 locale 默认分隔符或午夜 `24:00` 行为。
-7. 校验 ID 唯一、严格倒序、最多 30 条及 content 规则；使用 `Array.from(content).length` 或等价实现按 Unicode code point 计数，不使用 JavaScript UTF-16 `string.length` 作为字符口径。
-8. 要求 content 已符合后端规范化结果并保留内部换行；渲染层只把它作为文本节点，不在解析成功后再次改变正文。
+2. Manifest parser 允许 announcements key，并把 `schemaVersion` 从字面量 `1` 放宽为正整数；不得用版本号决定是否读取公告。
+3. 新增 `StaticAnnouncement`、`AnnouncementsPayload` 和 `parseAnnouncementsPayload()`。
+4. 严格校验 item 字段集合、ID 格式/唯一性/倒序、北京时间一致性、最多 30 条及 payload version。
+5. 正文始终作为纯文本数据返回，parser 不做 HTML、Markdown、URL 或 i18n 处理。
 
-### 4.2 client 与缓存
+### 5.2 client、runtime 与缓存
 
 修改：
 
 - `src/shared/static-data/client.ts`
+- `src/shared/static-data/index.ts`
 - 新增 `src/shared/static-data/announcement-runtime.ts`
 
-新增：
+新增 client 方法：
 
 ```ts
 getAnnouncements(options?: {
@@ -90,17 +123,56 @@ getAnnouncements(options?: {
 
 行为：
 
-- Manifest 没有 announcements：返回 `source: 'disabled'` 与合法空 payload，不请求公告 URL，也不展示旧缓存。
-- Manifest 有 announcements 且 payload 为 `announcements: []`：作为成功的 fresh/cached/stale 空快照处理，不得映射为 disabled 或 unavailable。
-- entry hash 等于缓存 hash：返回已校验缓存。
-- hash 变化：下载最多 256 KiB，校验原始字节 SHA-256 后解析。
-- 新数据成功后写入全局单 key `w.staticData.announcements.v1`。
-- 请求失败时，有 last-known-good 返回 `stale`；冷缓存返回 `unavailable`，不得伪装成合法空数组。
-- Manifest 与公告内容分别保留完整 8 秒预算；复用现有 Manifest 60 秒快照、in-flight 合并和 1/3/10 秒限次重试。
-- token list、ranking、banner、announcements 同时请求时，Manifest 仍只请求一次。
-- 默认 client test reset 继续清理模块级共享状态。
+- base URL 未配置：沿用现有 `disabled` 状态。
+- Manifest 缺少 announcements：返回 `source: 'disabled'` 和合法空 payload，不请求公告 URL，也不展示旧公告缓存。
+- entry 存在且 `announcements: []`：作为成功空快照处理，不映射为 disabled 或 unavailable。
+- entry hash 等于缓存 hash：复用已经校验的缓存。
+- hash 变化：按现有内容寻址流程读取有限字节、校验 SHA-256、解析并缓存。
+- 缓存使用全局单 key `w.staticData.announcements.v1`，不按 chain、钱包或 base URL 拆分；初始化时清理旧的按 URL 拆分遗留 key。
+- 请求失败且存在 last-known-good 时返回 `stale`；冷缓存失败返回 `unavailable`，不能伪装为空数组。
+- Manifest 和公告内容各自获得完整 8 秒预算；复用 Manifest 60 秒内存快照、in-flight 合并和现有重试策略。
+- token list、ranking、banners、announcements 同时请求时，Manifest 仍只发起一次。
+- `announcement-runtime.ts` 延迟取得默认 client，不能进入首屏静态依赖图。
 
-## 5. 阅读记录
+## 6. 复用本地 `testResources` 测试数据
+
+仓库历史中的 `public/testResources` 已迁移到 `tests/fixtures/static-data`，现有 Manifest、Token List、Token Ranking 和 Banners 测试数据仍保留在该目录。开发时复用这套数据，不从 Git 历史恢复公开目录。
+
+### 6.1 Fixture 更新
+
+修改：
+
+- `tests/fixtures/static-data/manifest.json`
+- 新增 `tests/fixtures/static-data/data/announcements/<sha256>.json`
+
+要求：
+
+- Fixture Manifest 升级为 `schemaVersion=2`，完整保留当前 tokenLists、tokenRankings、banners，仅新增 announcements entry。
+- 公告 fixture 至少包含 3 条严格倒序数据，覆盖普通中文、连续换行和 Emoji。
+- fixture 的 `version` 与 Manifest entry 一致；文件名、entry hash 和文件实际 UTF-8 字节 SHA-256 必须一致。
+- 增加一份空公告 payload fixture，供空态和 Manifest entry 保留行为测试；测试中按用例构造对应 Manifest，不要求默认 fixture 同时指向两份数据。
+- fixture 只存在于 `tests/fixtures/static-data`，继续通过 `check:static-assets` 验证 `public/testResources` 不存在。
+
+### 6.2 本地浏览器访问
+
+在 `vite.config.ts` 增加仅 `command === 'serve'` 且显式开启 fixture 模式时生效的只读开发中间件，把 `/testResources/**` 映射到 `tests/fixtures/static-data/**`：
+
+- 必须阻止 `..`、编码绕过和 fixture 根目录外读取。
+- 仅服务开发所需 JSON；不得影响 `vite build`，不得把 fixtures 复制到 `dist`。
+- 不新增依赖，使用现有 Vite/Node 能力实现。
+- 默认不开启，通过环境变量显式启用。
+
+本地验证启动方式：
+
+```powershell
+$env:VITE_STATIC_DATA_FIXTURE_MODE='true'
+$env:VITE_STATIC_DATA_BASE_URL='/testResources'
+pnpm dev
+```
+
+单元测试继续沿用当前 `baseUrl: '/testResources'` 与注入 fetcher 的模式；浏览器人工验证则通过上述开发中间件读取同一套 fixture，避免维护第二份数据。
+
+## 7. 阅读记录
 
 修改 `src/shared/preferences/user-preferences.ts`：
 
@@ -111,77 +183,75 @@ ui: {
 }
 ```
 
-新增纯函数负责读取、校验和写入：
+规则：
 
-- 只接受 `^\d{13}$`；非法缓存视为未读。
-- 最新公告为数组第一个 item。
-- `latest.id > announcementLatestReadId` 时存在未读；13 位定长字符串可以直接字典序比较。
-- 当前最新 ID 小于已读 ID，说明后端删除或回滚了较新公告，不得把旧公告重新判为未读。
-- 弹窗已经成功渲染包含最新公告的时间线后才写入最新 ID；仅完成网络下载不得标记已读。
-- localStorage 不可用时使用当前页面会话内存状态，不能阻止公告弹窗使用。
+- 只接受 `^\d{13}$`；非法缓存值视为没有阅读记录。
+- 最新公告固定为数组第一项。
+- `latest.id > announcementLatestReadId` 时存在未读；13 位定长字符串可以直接比较。
+- 当前最新 ID 小于已读 ID 时，不把管理员删除后留下的旧公告重新判为未读。
+- 只有弹窗成功渲染包含当前最新公告的时间线后，才写入最新 ID；仅下载完成不能标记已读。
+- localStorage 不可用时使用当前页面会话内存状态，不能阻止公告加载或弹窗展示。
 
-## 6. 公告 Feature 与弹层
+## 8. 时间线弹窗 UI
 
-新增建议目录：
+### 8.1 弹层
+
+使用 `BaseDialog`，标题固定为 `MuskSwap 动态`：
+
+- 标准居中显示，不另建 backdrop、Esc、背景关闭或焦点恢复逻辑。
+- 桌面端建议宽度约 `520–560px`；移动端使用视口安全边距，body 独立纵向滚动。
+- 最大高度受 visual viewport 约束，不能被移动端底部导航或软键盘遮挡。
+- loading、空数据、加载失败/重试、stale 缓存和正常时间线均在同一弹层中表达。
+- 标题 `MuskSwap 动态` 与公告正文都不进入 i18n；关闭、重试、空态和错误等通用控件文案继续使用现有 i18n。
+
+### 8.2 时间线视觉
+
+时间线按后端数组顺序渲染，视觉参考用户提供的图片：左侧竖向主题色轨道、圆形节点、浅主题色日期胶囊和右侧正文卡片。
 
 ```text
-src/shared/announcements/
-  announcement-feature.ts
-  AnnouncementDialog.tsx
-  AnnouncementBellButton.tsx
-  announcement-read-state.ts
-  announcement.css
+●── [2026.07.22 10:30]
+│      新增支持 ETH 公链
+│
+●── [2026.07.20 09:00]
+       📢 第二条公告正文
 ```
 
-### 6.1 异步边界
+具体规则：
 
-- `announcement-feature.ts` 动态导入数据 runtime、弹层和 feature CSS。
-- EVM/Solana Shell 可以静态引用轻量铃铛 view 与控制 hook，但不得静态引用 static-data client/schema/config。
-- 使用模块级 Promise 合并同一页面会话的 feature 下载和公告请求；失败必须清理 Promise，允许铃铛重试。
-- 用户点击铃铛属于明确意图，应立即动态加载并打开，不等待空闲期。
+- 整体使用有轻边框和圆角的时间线卡片；多条公告纵向排列，轨道在首个与末个节点之间连续。
+- 节点使用品牌青绿色描边和浅色中心，日期胶囊使用同色系低对比背景/边框；颜色必须来自现有主题 token，同时适配浅色和暗色主题。
+- 日期胶囊展示完整发布时间，把后端 `YYYY/MM/DD HH:mm` 仅做视觉分隔符转换为 `YYYY.MM.DD HH:mm`，不重新解析或改变时区。
+- 正文位于日期胶囊下方并与其左边缘对齐，使用普通文本节点、`white-space: pre-wrap`、`overflow-wrap: anywhere` 和舒适行高。
+- 长正文不能撑宽弹层；多条公告时只滚动 dialog body，Header 标题和关闭按钮保持可见。
+- 第一条、最后一条及单条公告要正确处理轨道端点，不能让竖线穿出卡片。
+- 节点和轨道为装饰元素并设置 `aria-hidden`；每条公告使用语义列表结构，屏幕阅读器可读完整 `publishedAt + content`。
+- 不增加无意义动画；保留现有弹层过渡和 `prefers-reduced-motion` 行为。
 
-### 6.2 中央弹窗
+建议时间线 CSS 独立放入 `src/shared/announcements/announcement.css`，随公告弹层异步加载；铃铛按钮只复用首屏已有 Header/icon-button 样式。
 
-复用 `src/shared/components/BaseDialog.tsx`：
-
-- 使用标准居中 backdrop/dialog，不实现第二套弹层焦点、Esc、背景关闭或焦点恢复。
-- Header 标题使用现有 i18n 的“公告”；公告 `content` 不进入翻译函数。
-- 时间线按后端既有顺序展示，每项包含时间节点、`publishedAt` 和正文。
-- 正文必须作为普通文本节点渲染，禁止 `dangerouslySetInnerHTML`。
-- CSS 使用 `white-space: pre-wrap` 与 `overflow-wrap: anywhere` 保留换行、空行和 Emoji。
-- 固定合理桌面宽度；移动端限制为 visual viewport 内可见高度，时间线 body 独立滚动，不覆盖移动底部导航。
-- 空数组显示空态；`unavailable` 显示失败和重试；`stale` 可以正常展示缓存内容。
-
-### 6.3 自动弹出
-
-- 在 EVM/Solana Shell 首屏正式内容挂载后调用现有 `useFirstScreenIdleReady()`。
-- hook ready 后才动态加载 feature 和公告数据。
-- 获得有效非空时间线后比较最新 ID；仅未读时自动打开一次。
-- 自动打开不得在钱包弹层、网络弹层或其他 modal 已经开启时抢占；若当时有其他 modal，等待其关闭后再打开本次未读公告，不重复创建请求。
-- 同一页面会话中即使刷新数据也不得为同一最新 ID重复自动打开。
-- 用户手动打开不受已读状态限制。
-
-## 7. Header 铃铛
+## 9. Header 铃铛
 
 修改：
 
-- `src/shared/components/AppHeaderView.tsx`
-- `src/ecosystems/evm/layout/AppHeader.tsx`
-- EVM/Solana Shell 对应 props 与状态编排
+- `src/shared/components/AppHeaderView.tsx`（Solana）
+- `src/ecosystems/evm/layout/AppHeader.tsx`（EVM）
+- `src/ecosystems/solana/SolanaShell.tsx`
+- `src/ecosystems/evm/EvmShell.tsx`
+- 对应 Header 单元测试
 
 规则：
 
-- 在语言控件与主题按钮之间增加常驻图标按钮，保持 Header 异步加载前后布局不跳动。
-- 铃铛复用现有 header icon button 的尺寸、背景、焦点环、hover/active 和主题 token，不引入图片资源。
-- 使用内联 SVG 或项目现有图标写法；不得新增图标依赖。
-- 未读圆点只在存在未读最新公告时显示，并提供非颜色形式的 aria-label/title。
-- `disabled/unavailable/empty` 都不显示未读圆点，但铃铛仍可点击查看空态或重试。
-- EVM 与 Solana Header 行为和视觉一致；Network pending/品牌 Loading Header 不加载公告。
-- 重点验证 320、390、480、640、860 和桌面宽度，不能挤压钱包按钮、破坏网络 pill 或产生横向滚动。
+- 在语言选择与主题按钮之间增加常驻铃铛按钮，EVM/Solana 位置、尺寸和视觉一致。
+- 使用内联 SVG 或项目现有图标方式，不增加图片和图标依赖。
+- 复用 `.icon-button` 的背景、焦点环、hover/active 和主题行为。
+- 未读时在铃铛右上角显示小圆点；同时更新 `aria-label/title`，不能只靠颜色表达未读。
+- 未完成首次加载时不提前显示未读圆点；disabled、unavailable 和 empty 均不显示圆点，但按钮仍可点击以加载、查看空态或重试。
+- Network Pending/品牌 Loading Header 不挂载铃铛或公告 runtime。
+- 验证 320、390、480、640、860 和桌面宽度，不能挤压钱包按钮、网络 pill 或造成横向滚动。
 
-## 8. 控制器与状态编排
+## 10. Controller、空闲加载与弹出规则
 
-新增轻量共享 controller hook，供当前激活的 EVM 或 Solana Shell 各挂载一次：
+新增共享 `useAnnouncementController()`，由当前活动的 EVM 或 Solana Shell 各挂载一次：
 
 ```ts
 interface AnnouncementController {
@@ -194,47 +264,65 @@ interface AnnouncementController {
 }
 ```
 
-controller 负责：
+职责：
 
-- 空闲启动、用户意图抢先、请求去重和失败重试。
-- fresh/cached/stale/disabled/unavailable 状态映射。
-- 最新公告未读判断、单会话自动打开去重和已读写回。
-- 网络生态切换时复用全局公告请求与阅读状态，不按 chain 重载同一份内容。
-- Shell 只传 Header view props 并渲染 lazy dialog，不复制 schema、缓存或时间线逻辑。
+- 使用 `useFirstScreenIdleReady()` 在首屏完成后的空闲阶段动态加载 feature 和公告数据。
+- Header 点击属于明确用户意图，立即加载并打开，不等待空闲门禁。
+- 使用模块级 Promise 合并同一页面会话的 feature 下载和公告请求；失败后清理 Promise，允许重试。
+- 获取非空有效时间线后比较最新 ID，仅未读时自动弹出一次。
+- 自动弹出前检查 Shell 当前钱包、网络、设置等弹层状态；存在其他弹层时等待其关闭，不能抢焦点或叠加 backdrop。
+- 同一页面会话中同一最新 ID 只自动弹出一次；用户手动点击铃铛始终可以再次查看。
+- EVM/Solana 切换时复用全局公告缓存和阅读记录，不按 chain 重复存储。
+- 弹层成功渲染时间线后标记当前最新 ID 已读并立即移除未读圆点。
+- Shell 只负责传递 Header props、可自动弹出的 modal 门禁和挂载 lazy dialog，不复制 schema、缓存、阅读状态或时间线逻辑。
 
-## 9. 测试计划
+## 11. 测试计划
 
-### 9.1 schema 与数据层
+### 11.1 schema、client 与 fixture
 
-- Manifest 有/无 announcements 均解析；schemaVersion 不参与功能分支。
-- entry URL/hash、payload version 和内容 hash 严格一致。
-- ID 非 string、非 13 位、重复、乱序均拒绝。
-- `publishedAt` 格式错误、非法日期、非北京时间或与 ID 不一致均拒绝。
-- content 空白、非规范化换行/首尾空白、Unicode code point 4000/4001 边界、组合 Emoji、空行及类似 HTML/URL 的普通文本覆盖。
-- 30 条成功、31 条失败、256 KiB 边界覆盖。
-- announcements entry 缺失与 entry 指向合法空数组的状态必须分别覆盖。
-- missing entry 不请求内容、不读取旧公告缓存。
-- fresh/cached/stale/disabled/unavailable、独立超时和 Manifest 四类资源并发去重覆盖。
+- Manifest `schemaVersion=1` 且无 announcements、`schemaVersion=2` 且有 announcements 均可解析；功能只按 entry 是否存在判断。
+- announcements entry URL/hash、响应字节 hash 和 payload version 一致性覆盖。
+- ID 非 string、非 13 位、重复或乱序时拒绝。
+- `publishedAt` 格式错误、非法日期、与 ID 北京时间不一致时拒绝。
+- 正文中的普通中文、连续换行、Emoji、`<b>` 和 URL 均作为普通文本保留。
+- 30 条成功、31 条失败；不增加 4000 字符或 256 KiB 等后端契约不存在的 schema 限制。
+- missing entry、合法空数组、fresh/cached/stale/disabled/unavailable 分别覆盖。
+- missing entry 不请求公告 URL，也不读取旧公告缓存。
+- 四类静态资源并发时 Manifest 请求仍保持 in-flight 合并。
+- 默认 fixture Manifest、公告 fixture 文件名与实际 SHA-256 一致。
 
-### 9.2 阅读状态与控制器
+### 11.2 阅读状态与 controller
 
-- 无阅读记录时最新公告未读。
-- 相同 ID 已读，更大 ID 未读，更小 ID不重新未读。
-- 非法 localStorage 值安全回退。
-- 下载完成不标记已读；时间线渲染后才写入。
-- 空闲期只自动打开一次；已读不自动打开；Header 点击始终可打开。
-- 其他 modal 开启时延迟自动弹窗，关闭后只打开一次。
+- 无阅读记录时最新公告未读；相同 ID 已读；更大 ID 未读；更小 ID 不重新未读。
+- 非法 localStorage 值安全回退，localStorage 不可用时使用会话内存状态。
+- 下载完成不标记已读；时间线实际渲染后才写入。
+- 空闲阶段只自动打开一次；已读不自动打开；Header 点击始终可打开。
+- 其他 modal 开启时延迟自动弹出，关闭后只打开一次。
 - 请求失败可重试，失败 Promise 不永久缓存。
 
-### 9.3 UI、可访问性与响应式
+### 11.3 UI、可访问性与响应式
 
-- EVM/Solana Header 均显示铃铛，未读圆点和 aria 文案正确。
-- 弹层居中、Esc/背景/关闭按钮/焦点恢复符合 BaseDialog 契约。
-- 时间线严格倒序，换行、空行、Emoji 与 `<b>` 等普通文本不被当作 HTML。
+- 标题严格显示 `MuskSwap 动态`。
+- EVM/Solana Header 均显示铃铛，未读圆点及 aria 文案正确。
+- 时间线有连续左侧轨道、圆形节点、日期胶囊和缩进正文，单条/首条/末条端点正确。
+- 时间胶囊显示 `YYYY.MM.DD HH:mm`，正文换行、空行、Emoji 和类似 HTML 字符不会被解析。
+- 弹层居中，Esc、背景、关闭按钮和焦点恢复符合 BaseDialog 现有行为。
 - loading、空、失败、stale 和正常状态覆盖。
-- 320–桌面宽度无横向溢出，移动端时间线可滚动且不被底部导航遮挡。
+- 320–桌面宽度无横向溢出，移动端 body 可滚动且不被底部导航遮挡。
+- 浅色、暗色和高对比情况下轨道、节点、胶囊、正文及焦点态均清晰可见。
 
-## 10. 验证命令与人工检查
+## 12. 实施顺序
+
+1. 更新 types/schema/client，并补齐 announcements runtime 与数据层单元测试。
+2. 扩展 `tests/fixtures/static-data`，计算真实 hash，补充开发专用 `/testResources` 只读映射。
+3. 实现阅读状态纯函数和 controller 测试。
+4. 实现铃铛按钮并接入 EVM/Solana Header。
+5. 实现标题为 `MuskSwap 动态` 的 BaseDialog 时间线弹层及响应式样式。
+6. 接入首屏 idle 自动加载、未读自动弹出及其他 modal 门禁。
+7. 执行单元测试、lint、构建、生产泄漏检查和 Control Chrome 人工验证。
+8. 验证通过后更新项目文档、删除本计划并提交实现改动。
+
+## 13. 验证命令与人工检查
 
 实现后至少执行：
 
@@ -252,19 +340,22 @@ pnpm run check:prod-logs
 pnpm run check:full
 ```
 
-使用 Control Chrome 进行：
+使用 Control Chrome 和 `/testResources` fixture 验证：
 
-- 冷缓存首次访问自动弹窗。
-- 关闭并刷新后不再自动弹出，铃铛仍可查看。
-- 后端发布更大 ID 后重新出现未读圆点并自动弹出。
+- 冷缓存首次访问在首屏空闲后自动弹出，标题为 `MuskSwap 动态`。
+- 时间线外观与参考图一致，多条公告的轨道连续，日期胶囊和正文对齐。
+- 关闭并刷新后不再自动弹出，铃铛仍可打开时间线。
+- fixture 更新为更大 ID/hash 后重新出现未读圆点并自动弹出。
+- 空公告 fixture 显示空态，Manifest 缺少 entry 时功能保持 disabled。
 - 断网时 last-known-good 展示；冷缓存断网显示失败并可重试。
-- EVM/Solana 切换、浅色/暗色、桌面/移动端、键盘操作和控制台无错误验证。
-- 生产 bundle 确认 announcement data runtime 未进入 App 首屏 preload/entry 图。
+- EVM/Solana 切换、浅色/暗色、桌面/移动端和键盘操作均正常，控制台无错误。
+- `dist` 中不存在 `testResources`、fixture JSON 或公告测试正文。
+- announcement data runtime 未进入 App 首屏 preload/entry 图；必要时同步更新 `scripts/assert-first-screen-runtime-boundary.mjs` 的禁止依赖列表。
 
-## 11. 完成后的文档收口
+## 14. 完成后的文档收口
 
 - 把公告最终契约合并进 `docs/backend/static-json-data-backend-integration.md`。
 - 将公告固定行为从 `project-rules.md` 的“已确认但待实现”移入固定规则。
-- 更新 `project-status.md`、`frontend-reuse-guide.md` 和 `ecosystem-runtime-boundary.md`。
-- 更新静态数据 fixtures 与后端交付 README。
+- 更新 `project-status.md`、`frontend-reuse-guide.md`、`ecosystem-runtime-boundary.md` 和静态数据专项文档。
+- 保留 `tests/fixtures/static-data` 中最小公告 fixture，继续禁止公开构建携带测试数据。
 - 删除本计划文件；历史实施过程由 Git 保留，不另建完成流水。
