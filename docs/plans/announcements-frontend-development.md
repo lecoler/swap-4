@@ -12,7 +12,7 @@
 - 加载全局公告 JSON，并以纯文本时间线展示最多 30 条公告。
 - 公告正文原样支持换行、空行和 Emoji，不解析 HTML、Markdown 或 URL。
 - 首屏完成后的空闲阶段加载公告；本设备存在未读最新公告时，在屏幕中央自动弹出。
-- 弹窗标题固定为 `MuskSwap 动态`，不做国际化。
+- 弹窗标题接入现有 i18n；简体中文显示 `MuskSwap 动态`，并随当前语言即时切换。
 - EVM 与 Solana Header 均提供常驻铃铛入口和未读圆点，用户点击后立即加载并打开公告。
 - 在 `w.userPreferences.v2` 中保存本设备已阅读的最新公告 ID。
 - 复用仓库原 `/testResources` 本地测试数据进行开发和浏览器验证，但不得让测试数据进入生产构建。
@@ -196,13 +196,14 @@ ui: {
 
 ### 8.1 弹层
 
-使用 `BaseDialog`，标题固定为 `MuskSwap 动态`：
+使用 `BaseDialog`，标题通过 `t('MuskSwap Updates')` 接入现有 i18n：
 
 - 标准居中显示，不另建 backdrop、Esc、背景关闭或焦点恢复逻辑。
 - 桌面端建议宽度约 `520–560px`；移动端使用视口安全边距，body 独立纵向滚动。
 - 最大高度受 visual viewport 约束，不能被移动端底部导航或软键盘遮挡。
 - loading、空数据、加载失败/重试、stale 缓存和正常时间线均在同一弹层中表达。
-- 标题 `MuskSwap 动态` 与公告正文都不进入 i18n；关闭、重试、空态和错误等通用控件文案继续使用现有 i18n。
+- 标题翻译固定为：`en-US = MuskSwap Updates`、`zh-CN = MuskSwap 动态`、`zh-TW = MuskSwap 動態`。英文使用现有 key 回退，简体和繁体分别补充到 `src/shared/i18n/locales/zh-CN-app.ts` 与 `zh-TW-app.ts`。
+- 公告正文仍不进入 i18n；关闭、重试、空态和错误等通用控件文案继续使用现有 i18n。
 
 ### 8.2 时间线视觉
 
@@ -219,7 +220,8 @@ ui: {
 具体规则：
 
 - 整体使用有轻边框和圆角的时间线卡片；多条公告纵向排列，轨道在首个与末个节点之间连续。
-- 节点使用品牌青绿色描边和浅色中心，日期胶囊使用同色系低对比背景/边框；颜色必须来自现有主题 token，同时适配浅色和暗色主题。
+- 轨道、节点和日期胶囊全部跟随当前主题色，禁止硬编码参考图中的青绿色。日期胶囊建议使用 `background: var(--accent-soft)`、`border-color: var(--accent)`、`color: var(--accent-strong)`；轨道和节点使用 `var(--accent)`，需要混色时先提供基于现有 token 的兼容声明，再使用 `color-mix()` 增强。
+- 用户切换浅色/暗色主题时，日期胶囊、轨道和节点必须通过 CSS 变量立即同步变化，不重新请求公告数据，也不要求关闭弹层后再生效。
 - 日期胶囊展示完整发布时间，把后端 `YYYY/MM/DD HH:mm` 仅做视觉分隔符转换为 `YYYY.MM.DD HH:mm`，不重新解析或改变时区。
 - 正文位于日期胶囊下方并与其左边缘对齐，使用普通文本节点、`white-space: pre-wrap`、`overflow-wrap: anywhere` 和舒适行高。
 - 长正文不能撑宽弹层；多条公告时只滚动 dialog body，Header 标题和关闭按钮保持可见。
@@ -302,14 +304,14 @@ interface AnnouncementController {
 
 ### 11.3 UI、可访问性与响应式
 
-- 标题严格显示 `MuskSwap 动态`。
+- 弹窗标题使用 `t('MuskSwap Updates')`；英语、简体中文和繁体中文分别显示 `MuskSwap Updates`、`MuskSwap 动态`、`MuskSwap 動態`，切换语言后即时更新。
 - EVM/Solana Header 均显示铃铛，未读圆点及 aria 文案正确。
 - 时间线有连续左侧轨道、圆形节点、日期胶囊和缩进正文，单条/首条/末条端点正确。
 - 时间胶囊显示 `YYYY.MM.DD HH:mm`，正文换行、空行、Emoji 和类似 HTML 字符不会被解析。
 - 弹层居中，Esc、背景、关闭按钮和焦点恢复符合 BaseDialog 现有行为。
 - loading、空、失败、stale 和正常状态覆盖。
 - 320–桌面宽度无横向溢出，移动端 body 可滚动且不被底部导航遮挡。
-- 浅色、暗色和高对比情况下轨道、节点、胶囊、正文及焦点态均清晰可见。
+- 日期胶囊、轨道和节点使用 `--accent/--accent-strong/--accent-soft` 跟随当前主题；弹层打开期间切换浅色/暗色主题也应即时更新，且高对比情况下正文及焦点态清晰可见。
 
 ## 12. 实施顺序
 
@@ -317,7 +319,7 @@ interface AnnouncementController {
 2. 扩展 `tests/fixtures/static-data`，计算真实 hash，补充开发专用 `/testResources` 只读映射。
 3. 实现阅读状态纯函数和 controller 测试。
 4. 实现铃铛按钮并接入 EVM/Solana Header。
-5. 实现标题为 `MuskSwap 动态` 的 BaseDialog 时间线弹层及响应式样式。
+5. 补充 `MuskSwap Updates` 的简体/繁体翻译，实现标题国际化的 BaseDialog 时间线弹层及跟随主题 token 的响应式样式。
 6. 接入首屏 idle 自动加载、未读自动弹出及其他 modal 门禁。
 7. 执行单元测试、lint、构建、生产泄漏检查和 Control Chrome 人工验证。
 8. 验证通过后更新项目文档、删除本计划并提交实现改动。
@@ -342,8 +344,9 @@ pnpm run check:full
 
 使用 Control Chrome 和 `/testResources` fixture 验证：
 
-- 冷缓存首次访问在首屏空闲后自动弹出，标题为 `MuskSwap 动态`。
+- 冷缓存首次访问在首屏空闲后自动弹出；切换英语、简体中文和繁体中文时，标题分别显示 `MuskSwap Updates`、`MuskSwap 动态` 和 `MuskSwap 動態`。
 - 时间线外观与参考图一致，多条公告的轨道连续，日期胶囊和正文对齐。
+- 弹层保持打开时切换浅色/暗色主题，日期胶囊、轨道和节点立即跟随当前主题色更新。
 - 关闭并刷新后不再自动弹出，铃铛仍可打开时间线。
 - fixture 更新为更大 ID/hash 后重新出现未读圆点并自动弹出。
 - 空公告 fixture 显示空态，Manifest 缺少 entry 时功能保持 disabled。
