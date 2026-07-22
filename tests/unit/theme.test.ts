@@ -107,6 +107,28 @@ describe('theme', () => {
     expect(dialogExtrasCss).not.toContain('.theme-mode-control-header');
   });
 
+  it('keeps settings selections and switches visible without color-mix support', () => {
+    const css = readStyle('dialog-extras.css');
+
+    expect(css).toMatch(/\.theme-switch\s*\{[^}]*background:\s*var\(--line\);[^}]*background:\s*color-mix/s);
+    expect(css).toMatch(/\.theme-switch-thumb\s*\{[^}]*background:\s*var\(--panel\);[^}]*background:\s*color-mix/s);
+    expect(css).toMatch(/\.setting-switch\s*\{[^}]*background:\s*var\(--line\);[^}]*background:\s*color-mix/s);
+    expect(css).toMatch(/\.setting-switch\.active\s*\{[^}]*background:\s*var\(--accent\);[^}]*background:\s*color-mix/s);
+    expect(css).toMatch(/\.setting-switch-thumb\s*\{[^}]*background:\s*var\(--panel\);[^}]*background:\s*color-mix/s);
+    expect(css).toMatch(/\.gas-speed-control,[\s\S]*?\.slippage-control\s*\{[^}]*background:\s*var\(--control-bg\);[^}]*background:\s*linear-gradient/s);
+    expect(css).toMatch(/\.gas-speed-option:hover,[\s\S]*?\.slippage-custom:focus-within\s*\{[^}]*background:\s*var\(--accent-soft\);[^}]*background:\s*color-mix/s);
+  });
+
+  it('places the recipient copy action directly after the compact address', () => {
+    const css = readStyle('dialog-extras.css');
+    const recipientRule = css.match(/\.tx-recipient-line\s*\{[^}]+}/)?.[0] ?? '';
+
+    expect(recipientRule).toContain('display: flex;');
+    expect(recipientRule).toContain('gap: 12px;');
+    expect(recipientRule).toContain('justify-content: flex-start;');
+    expect(recipientRule).not.toContain('grid-template-columns');
+  });
+
   it('colors the token ranking icon according to its expanded state', () => {
     const componentsCss = readStyle('components.css');
 

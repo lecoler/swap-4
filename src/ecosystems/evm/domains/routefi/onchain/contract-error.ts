@@ -614,7 +614,8 @@ function resolveKnownReason(reason: string): RouteFiContractErrorResolution | un
     return makeResolution(
       'SAFE_ERC20_TRANSFER',
       {
-        messageKey: 'The DEX reported that the token transfer failed (Pancake: TRANSFER_FAILED).',
+        messageKey:
+          'The transaction could not execute correctly. One of the tokens in the swap may have a problem. Try adjusting the slippage limit or swap amount.',
         action: 'change_pair',
       },
       sanitized,

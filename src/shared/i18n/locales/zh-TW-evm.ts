@@ -111,7 +111,7 @@ export const zhTWEvm: LocaleMessages = {
   "This token enforces a trading cooldown. Wait a few blocks and try again.": "該代幣合約限制連續交易，請等待幾個區塊後重試。",
   "This address is blocked by the token contract.": "目前地址已被該代幣合約限制交易。",
   "The token contract rejected the transfer because of its balance rules.": "該代幣合約因餘額規則拒絕了這筆轉帳。",
-  "The DEX reported that the token transfer failed (Pancake: TRANSFER_FAILED).": "DEX 回報代幣轉帳失敗（Pancake: TRANSFER_FAILED）。",
+  "The transaction could not execute correctly. One of the tokens in the swap may have a problem. Try adjusting the slippage limit or swap amount.": "交易無法正確執行，可能是兌換中的某個代幣出現問題，可以嘗試調整滑點限制或兌換數量。",
   "The DEX could not pull the input token. The token allowance may be insufficient or the token may restrict transfers.": "DEX 無法轉入支付代幣：可能是授權額度不足，或代幣合約限制了轉帳。",
   "The required input now exceeds the quoted maximum. Request a fresh quote.": "目前所需支付數量已超過報價上限，請重新報價。",
   "The selected route no longer has enough liquidity. Request a fresh quote.": "目前路線的流動性已不足，請重新報價。",

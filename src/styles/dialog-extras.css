@@ -960,7 +960,9 @@ html[data-theme='dark'] .explorer-link-icon {
 .theme-switch {
   align-items: center;
   -webkit-tap-highlight-color: transparent;
+  -webkit-appearance: none;
   appearance: none;
+  background: var(--line);
   background: color-mix(in srgb, var(--muted) 42%, var(--panel-elevated));
   border: 0;
   border-radius: 999px;
@@ -991,9 +993,10 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .theme-switch-thumb {
+  background: var(--panel);
   background: color-mix(in srgb, var(--panel) 96%, white);
   border-radius: 999px;
-  box-shadow: 0 3px 8px color-mix(in srgb, var(--shadow) 24%, transparent);
+  box-shadow: 0 3px 8px rgba(8, 20, 26, 0.22);
   height: 24px;
   left: 3px;
   position: absolute;
@@ -1039,7 +1042,9 @@ html[data-theme='dark'] .explorer-link-icon {
 .setting-switch {
   align-items: center;
   -webkit-tap-highlight-color: transparent;
+  -webkit-appearance: none;
   appearance: none;
+  background: var(--line);
   background: color-mix(in srgb, var(--muted) 42%, var(--panel-elevated));
   border: 0;
   border-radius: 999px;
@@ -1057,6 +1062,7 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .setting-switch.active {
+  background: var(--accent);
   background: color-mix(in srgb, var(--accent) 72%, var(--panel-elevated));
 }
 
@@ -1078,9 +1084,10 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .setting-switch-thumb {
+  background: var(--panel);
   background: color-mix(in srgb, var(--panel) 96%, white);
   border-radius: 999px;
-  box-shadow: 0 3px 8px color-mix(in srgb, var(--shadow) 24%, transparent);
+  box-shadow: 0 3px 8px rgba(8, 20, 26, 0.22);
   height: 22px;
   left: 3px;
   position: absolute;
@@ -1195,6 +1202,7 @@ html[data-theme='dark'] .explorer-link-icon {
 .gas-speed-control,
 .slippage-control {
   align-items: center;
+  background: var(--control-bg);
   background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 88%, transparent), var(--control-bg));
   border: 1px solid var(--line);
   border-radius: 18px;
@@ -1257,7 +1265,9 @@ html[data-theme='dark'] .explorer-link-icon {
 .slippage-option.active,
 .slippage-custom.active,
 .slippage-custom:focus-within {
+  background: var(--accent-soft);
   background: color-mix(in srgb, var(--accent) 18%, var(--panel-elevated));
+  box-shadow: inset 0 0 0 1px var(--accent);
   box-shadow:
     inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent),
     0 8px 20px color-mix(in srgb, var(--accent) 16%, transparent);
@@ -1265,7 +1275,9 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .slippage-custom {
+  background: var(--panel-elevated);
   background: color-mix(in srgb, var(--panel-elevated) 78%, var(--control-bg));
+  border: 1px solid var(--line);
   border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
   gap: 2px;
   overflow: hidden;
@@ -1394,13 +1406,14 @@ html[data-theme='dark'] .explorer-link-icon {
 
 .tx-recipient-line {
   align-items: center;
-  display: grid;
-  gap: 8px;
-  grid-template-columns: minmax(0, 1fr) 24px;
+  display: flex;
+  gap: 12px;
+  justify-content: flex-start;
   width: 100%;
 }
 
 .tx-recipient-label {
+  flex: 0 1 auto;
   line-height: 24px;
   min-width: 0;
   overflow: hidden;
@@ -1409,8 +1422,7 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .tx-recipient-line .copy-icon-root {
-  align-self: center;
-  justify-self: end;
+  flex: 0 0 auto;
 }
 
 .trade-status-submitted {

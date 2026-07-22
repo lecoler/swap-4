@@ -107,7 +107,13 @@ describe('friendlyError', () => {
       cause: {
         data: '0x08c379a00000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000001850616e63616b653a205452414e534645525f4641494c45440000000000000000',
       },
-    })).toBe('DEX 报告代币转账失败（Pancake: TRANSFER_FAILED）。');
+    })).toBe('交易无法正确的执行，可能是兑换的某个代币出现问题，可以尝试调整滑点限制或兑换数量。');
+  });
+
+  it('localizes the wallet-formatted Pancake transfer failure', () => {
+    expect(friendlyError(new Error(
+      'Execution reverted with reason: Pancake: TRANSFER_FAILED',
+    ))).toBe('交易无法正确的执行，可能是兑换的某个代币出现问题，可以尝试调整滑点限制或兑换数量。');
   });
 
   it('shows an actionable message for a decoded DEX revert reason', () => {
