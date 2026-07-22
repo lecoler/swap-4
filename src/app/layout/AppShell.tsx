@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { getStoredLocale, initLocale, setLocale, t, type Locale } from '../../shared/i18n';
 import { loadAppLocaleMessages, requestLocaleLoadIdleCallback } from '../../shared/i18n/app-locale-loader';
-import { applyTheme, getStoredTheme } from '../../shared/theme/theme';
+import { loadLocaleMessages } from '../../shared/i18n/locale-loader';
+import { applyTheme, getStoredTheme, storeTheme, type ThemeMode } from '../../shared/theme/theme';
 import { isSelectableEvmChainId, type SelectableNetwork } from '../../config/networks';
 import {
   probeInjectedNetworks,
@@ -15,17 +16,24 @@ import { DappBrowserRequiredState } from './DappBrowserRequiredState';
 import { NetworkPendingShell } from './NetworkPendingShell';
 
 type AppMode = 'probing' | 'choose' | 'evm' | 'solana' | 'none';
+type EvmShellModule = typeof import('../../ecosystems/evm/EvmShell');
 type EvmShellComponent = typeof import('../../ecosystems/evm/EvmShell').EvmShell;
 type RpcSelectionRuntime = typeof import('../../ecosystems/evm/runtime/rpc-selection-runtime');
 type SolanaShellComponent = typeof import('../../ecosystems/solana/SolanaShell').SolanaShell;
 
-let evmShellPromise: Promise<EvmShellComponent> | undefined;
+let evmShellModulePromise: Promise<EvmShellModule> | undefined;
 let rpcSelectionRuntimePromise: Promise<RpcSelectionRuntime> | undefined;
 let solanaShellPromise: Promise<SolanaShellComponent> | undefined;
 
-function loadEvmShell() {
-  evmShellPromise ??= import('../../ecosystems/evm/EvmShell').then((module) => module.EvmShell);
-  return evmShellPromise;
+function loadEvmShell(pathname = window.location.pathname) {
+  evmShellModulePromise ??= import('../../ecosystems/evm/EvmShell').catch((error) => {
+    evmShellModulePromise = undefined;
+    throw error;
+  });
+  return evmShellModulePromise.then(async (module) => {
+    await module.preloadInitialEvmRoute(pathname);
+    return module.EvmShell;
+  });
 }
 
 function loadRpcSelectionRuntime() {
@@ -76,6 +84,7 @@ function preloadNetworkKind(kind: SelectableNetwork['networkKind']): void {
 export function AppShell() {
   const [mode, setMode] = useState<AppMode>('probing');
   const [locale, setLocaleState] = useState<Locale>(() => getStoredLocale());
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredTheme());
   const [, setLocaleRevision] = useState(0);
   const [initialEvmChainId, setInitialEvmChainId] = useState<number>();
   const [EvmShell, setEvmShell] = useState<EvmShellComponent>();
@@ -86,10 +95,13 @@ export function AppShell() {
   const manualNetworkSelectedRef = useRef(false);
 
   useEffect(() => {
-    applyTheme(getStoredTheme());
     const initialLocale = initLocale();
     setLocaleState(initialLocale);
   }, []);
+
+  useEffect(() => {
+    applyTheme(themeMode);
+  }, [themeMode]);
 
   useEffect(() => {
     if (locale === 'en-US') return undefined;
@@ -131,11 +143,12 @@ export function AppShell() {
     if (mode !== 'evm') return;
     let active = true;
     setEvmStartupReady(false);
-    const componentPromise = loadEvmShell();
+    const componentPromise = loadEvmShell(window.location.pathname);
     const rpcStartupPromise = loadRpcSelectionRuntime()
       .then((runtime) => runtime.startAppRpcStartupSelection({ chainId: initialEvmChainId }))
       .catch(() => undefined);
-    void Promise.all([componentPromise, rpcStartupPromise]).then(([component]) => {
+    const localePromise = loadLocaleMessages(locale, ['app', 'evm']);
+    void Promise.all([componentPromise, rpcStartupPromise, localePromise]).then(([component]) => {
       if (!active) return;
       setEvmShell(() => component);
       setEvmStartupReady(true);
@@ -143,14 +156,14 @@ export function AppShell() {
     return () => {
       active = false;
     };
-  }, [initialEvmChainId, mode]);
+  }, [initialEvmChainId, locale, mode]);
 
   useEffect(() => {
     if (mode !== 'solana') return;
     let active = true;
     setSolanaLoadFailed(false);
-    void loadSolanaShell()
-      .then((component) => {
+    void Promise.all([loadSolanaShell(), loadLocaleMessages(locale, ['app', 'solana'])])
+      .then(([component]) => {
         if (active) setSolanaShell(() => component);
       })
       .catch((error) => {
@@ -160,7 +173,7 @@ export function AppShell() {
     return () => {
       active = false;
     };
-  }, [mode, solanaLoadRetryKey]);
+  }, [locale, mode, solanaLoadRetryKey]);
 
   const chooseNetwork = (network: SelectableNetwork) => {
     manualNetworkSelectedRef.current = true;
@@ -194,6 +207,12 @@ export function AppShell() {
     void loadAppLocaleMessages(nextLocale).then(() => setLocaleRevision((value) => value + 1));
   };
 
+  const changeTheme = (nextTheme: ThemeMode) => {
+    storeTheme(nextTheme);
+    setThemeMode(nextTheme);
+    applyTheme(nextTheme);
+  };
+
   if (mode === 'evm') {
     return EvmShell && evmStartupReady
       ? (
@@ -203,7 +222,14 @@ export function AppShell() {
           onSelectNetwork={chooseNetwork}
         />
       )
-      : <RuntimeLoadingState locale={locale} onLocaleChange={changeLocale} />;
+      : (
+        <RuntimeLoadingState
+          locale={locale}
+          themeMode={themeMode}
+          onLocaleChange={changeLocale}
+          onThemeChange={changeTheme}
+        />
+      );
   }
   if (mode === 'solana') {
     if (SolanaShell) {
@@ -211,13 +237,22 @@ export function AppShell() {
     }
     return solanaLoadFailed
       ? <SolanaLoadFailedState locale={locale} onLocaleChange={changeLocale} onRetry={retrySolanaLoad} />
-      : <RuntimeLoadingState locale={locale} onLocaleChange={changeLocale} />;
+      : (
+        <RuntimeLoadingState
+          locale={locale}
+          themeMode={themeMode}
+          onLocaleChange={changeLocale}
+          onThemeChange={changeTheme}
+        />
+      );
   }
   if (mode === 'choose') {
     return (
       <NetworkPendingShell
         locale={locale}
+        themeMode={themeMode}
         onLocaleChange={changeLocale}
+        onThemeChange={changeTheme}
         onPreloadNetwork={preloadNetwork}
         onSelectNetwork={chooseNetwork}
       />
@@ -228,20 +263,29 @@ export function AppShell() {
   return (
     <NetworkPendingShell
       locale={locale}
+      themeMode={themeMode}
       status={t('Detecting wallet environment')}
       detecting
       onLocaleChange={changeLocale}
+      onThemeChange={changeTheme}
       onPreloadNetwork={preloadNetwork}
       onSelectNetwork={chooseNetwork}
     />
   );
 }
 
-function RuntimeLoadingState(props: { locale: Locale; onLocaleChange: (locale: Locale) => void }) {
+function RuntimeLoadingState(props: {
+  locale: Locale;
+  themeMode: ThemeMode;
+  onLocaleChange: (locale: Locale) => void;
+  onThemeChange: (mode: ThemeMode) => void;
+}) {
   return (
     <NetworkPendingShell
       locale={props.locale}
+      themeMode={props.themeMode}
       onLocaleChange={props.onLocaleChange}
+      onThemeChange={props.onThemeChange}
       onSelectNetwork={() => undefined}
       runtimeLoading
     />

@@ -82,6 +82,15 @@ describe('theme', () => {
     expect(reducedMotionBlock).toMatch(/\.transaction-records-metric-skeleton,[\s\S]*?animation:\s*tokenRankingPulse 1\.4s/);
   });
 
+  it('centers the branded runtime loader against the viewport', () => {
+    const css = readStyle('components.css');
+    const loaderRule = css.match(/\.network-pending-runtime-loader\s*{[^}]+}/)?.[0] ?? '';
+
+    expect(loaderRule).toContain('position: fixed;');
+    expect(loaderRule).toContain('inset: 0;');
+    expect(loaderRule).toContain('place-items: center;');
+  });
+
   it('lets compact mobile select menus expand to the full option width', () => {
     const css = readStyle('components.css');
     const menuRule = css.match(/\.select-control-menu\s*{[^}]+}/)?.[0] ?? '';

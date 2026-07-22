@@ -42,7 +42,7 @@
 
 | 能力 | 入口 | 复用要求 |
 | --- | --- | --- |
-| App Header | `AppHeaderView.tsx`、`ThemeModeControl.tsx` | EVM/Solana 只传 view model；主题按钮与设置弹层共用 Shell 状态 |
+| App Header | `AppHeaderView.tsx`、`ThemeModeControl.tsx` | EVM/Solana 只传 view model；主题按钮与设置弹层共用 Shell 状态；App pending/品牌 Loading Header 也必须复用同一主题控件和 `w.userPreferences.v2` 状态 |
 | 移动导航 | `MobileBottomNav.tsx`、`RouteNavContent.tsx` | 导航必须与 `.topbar` 同级，固定底部；Shell 预留高度和 safe area，dialog backdrop 层级更高 |
 | 基础弹层 | `BaseDialog.tsx` | 统一标题、关闭、焦点和 mobile sheet；隐藏视觉标题时仍提供可访问名称 |
 | 网络选择 | `NetworkSelectionDialog.tsx` | App pending、EVM、Solana 共享；可选项来自 `src/config/networks.ts`；生态层通过 `onPreload` 复用 hover/focus/pointer down 意图预加载 |
@@ -72,6 +72,7 @@
 | 周期调度 | `src/shared/scheduler/global-refresh-scheduler.ts` | 不新增页面级 setInterval/循环 timeout |
 | 空闲调度 | `src/shared/scheduler/idle-timing.ts` | 不散落 requestIdleCallback fallback |
 | 首屏次要 runtime 门禁 | `src/shared/hooks/use-first-screen-idle-ready.ts` | Banner、榜单、静态列表和恢复跟踪在 Swap core 后统一 delayed idle；同文件提供接近视口门禁供移动端 Banner/榜单使用；明确用户意图可提前加载 |
+| 首屏主路由预加载 | `AppShell.tsx`、`EvmShell.preloadInitialEvmRoute()`、`useLazyComponent(..., initialComponent)` | 品牌 Loading 并行等待当前 EVM 初始路由与语言包；预加载完成的组件作为 lazy hook 初始值同步挂载，避免退出品牌 Loading 后出现第二段路由 Loading |
 | Banner 占位/Feature | `src/shared/components/swap/SwapBannerPlaceholder.tsx`、`src/shared/components/swap/banner-feature.ts` | EVM/Solana 首屏直接复用占位；品牌 Loading 阶段预取真实 Banner 的 feature 与静态数据，Swap 核心挂载后复用同一请求，view 与静态数据 runtime 由同一个异步 feature chunk 提供 |
 | 普通链上读取 | `read-multicall.ts`、`aggregate-read-plan.ts` | 单 item 直接 `eth_call` 并设置 viem `batch: false`，多 item 才使用 Multicall3；不为同类读取自建队列 |
 | 带 value 测税 | `value-multicall.ts` | 普通读取不要进入 aggregate3Value |

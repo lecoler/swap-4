@@ -2679,9 +2679,9 @@ button:focus-visible:not(:disabled) {
 }
 
 .network-pending-runtime-loader {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  z-index: 1;
+  z-index: 4;
   display: grid;
   place-items: center;
   pointer-events: none;

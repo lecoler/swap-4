@@ -116,6 +116,21 @@ describe('friendlyError', () => {
     ))).toBe('交易无法正确的执行，可能是兑换的某个代币出现问题，可以尝试调整滑点限制或兑换数量。');
   });
 
+  it('localizes the Pancake transfer failure nested in a wallet originalError payload', () => {
+    expect(friendlyError({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: {
+        code: -32603,
+        data: {
+          originalError: {
+            code: 3,
+            message: 'execution reverted: Pancake: TRANSFER_FAILED',
+          },
+        },
+      },
+    })).toBe('交易无法正确的执行，可能是兑换的某个代币出现问题，可以尝试调整滑点限制或兑换数量。');
+  });
+
   it('shows an actionable message for a decoded DEX revert reason', () => {
     const data = encodeErrorResult({
       abi: standardRevertAbi,

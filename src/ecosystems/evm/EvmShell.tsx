@@ -16,17 +16,51 @@ import { AppHeader } from './layout/AppHeader';
 import type { SelectableNetwork } from '../../config/networks';
 
 const importSwapPage = () => import('./pages/swap/SwapPage').then((module) => module.SwapPage);
+type SwapPageComponent = Awaited<ReturnType<typeof importSwapPage>>;
+type LiquidityPageComponent = typeof import('./pages/liquidity/LiquidityPage').LiquidityPage;
+type TransactionRecordsPageComponent = typeof import('../../shared/pages/TransactionRecordsPage').TransactionRecordsPage;
 let swapPagePromise: ReturnType<typeof importSwapPage> | undefined;
+let liquidityPagePromise: Promise<LiquidityPageComponent> | undefined;
+let transactionRecordsPagePromise: Promise<TransactionRecordsPageComponent> | undefined;
+let loadedSwapPage: SwapPageComponent | undefined;
+let loadedLiquidityPage: LiquidityPageComponent | undefined;
+let loadedTransactionRecordsPage: TransactionRecordsPageComponent | undefined;
 const loadSwapPage = () => {
-  swapPagePromise ??= importSwapPage().catch((error) => {
-    swapPagePromise = undefined;
-    throw error;
-  });
+  swapPagePromise ??= importSwapPage()
+    .then((component) => {
+      loadedSwapPage = component;
+      return component;
+    })
+    .catch((error) => {
+      swapPagePromise = undefined;
+      throw error;
+    });
   return swapPagePromise;
 };
-const loadLiquidityPage = () => import('./pages/liquidity/LiquidityPage').then((module) => module.LiquidityPage);
-const loadTransactionRecordsPage = () =>
-  import('../../shared/pages/TransactionRecordsPage').then((module) => module.TransactionRecordsPage);
+const loadLiquidityPage = () => {
+  liquidityPagePromise ??= import('./pages/liquidity/LiquidityPage')
+    .then((module) => {
+      loadedLiquidityPage = module.LiquidityPage;
+      return module.LiquidityPage;
+    })
+    .catch((error) => {
+      liquidityPagePromise = undefined;
+      throw error;
+    });
+  return liquidityPagePromise;
+};
+const loadTransactionRecordsPage = () => {
+  transactionRecordsPagePromise ??= import('../../shared/pages/TransactionRecordsPage')
+    .then((module) => {
+      loadedTransactionRecordsPage = module.TransactionRecordsPage;
+      return module.TransactionRecordsPage;
+    })
+    .catch((error) => {
+      transactionRecordsPagePromise = undefined;
+      throw error;
+    });
+  return transactionRecordsPagePromise;
+};
 const loadNetworkDialog = () => import('./components/NetworkDialog').then((module) => module.NetworkDialog);
 const loadWalletDialog = () => import('./components/WalletDialog').then((module) => module.WalletDialog);
 const loadWalletDetailsDialog = () =>
@@ -46,6 +80,19 @@ const EVM_LOCALE_MODULES: LocaleMessageModule[] = ['app', 'evm'];
 const EVM_LIQUIDITY_LOCALE_MODULES: LocaleMessageModule[] = ['app', 'evm', 'liquidity'];
 const FULL_RPC_SELECTION_FALLBACK_DELAY_MS = 8_000;
 const FULL_RPC_SELECTION_IDLE_TIMEOUT_MS = 2_000;
+
+export async function preloadInitialEvmRoute(pathname: string): Promise<void> {
+  const route = routeFromLocation(pathname);
+  if (route.id === 'liquidity') {
+    await loadLiquidityPage();
+    return;
+  }
+  if (route.id === 'transactions') {
+    await loadTransactionRecordsPage();
+    return;
+  }
+  await loadSwapPage();
+}
 
 if (typeof window !== 'undefined' && routeFromLocation(window.location.pathname).id === 'swap') {
   void loadSwapPage();
@@ -89,9 +136,13 @@ export function EvmShell(props: EvmShellProps) {
   const WalletDialog = useLazyComponent(walletOpen, loadWalletDialog);
   const WalletDetailsDialog = useLazyComponent(walletDetailsOpen, loadWalletDetailsDialog);
   const TradeHistoryDialog = useLazyComponent(historyOpen, loadTradeHistoryDialog);
-  const SwapPage = useLazyComponent(activeRoute.id === 'swap', loadSwapPage);
-  const LiquidityPage = useLazyComponent(activeRoute.id === 'liquidity', loadLiquidityPage);
-  const TransactionRecordsPage = useLazyComponent(activeRoute.id === 'transactions', loadTransactionRecordsPage);
+  const SwapPage = useLazyComponent(activeRoute.id === 'swap', loadSwapPage, loadedSwapPage);
+  const LiquidityPage = useLazyComponent(activeRoute.id === 'liquidity', loadLiquidityPage, loadedLiquidityPage);
+  const TransactionRecordsPage = useLazyComponent(
+    activeRoute.id === 'transactions',
+    loadTransactionRecordsPage,
+    loadedTransactionRecordsPage,
+  );
   const TxToast = useLazyComponent(txNotifications.length > 0, loadTxToast);
   const SiteFooter = useLazyComponent(true, loadSiteFooter);
 

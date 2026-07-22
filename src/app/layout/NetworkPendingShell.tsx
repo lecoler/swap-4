@@ -5,6 +5,8 @@ import { NetworkSelectionDialog } from '../../shared/components/NetworkSelection
 import { SelectControl } from '../../shared/components/SelectControl';
 import { t, type Locale } from '../../shared/i18n';
 import { LOCALE_OPTIONS } from '../../shared/i18n/locale-options';
+import type { ThemeMode } from '../../shared/theme/theme';
+import { ThemeModeControl } from '../../shared/components/ThemeModeControl';
 import { AppRuntimeLoader } from './AppRuntimeLoader';
 
 interface NetworkPendingShellProps {
@@ -12,7 +14,9 @@ interface NetworkPendingShellProps {
   status?: string;
   detecting?: boolean;
   runtimeLoading?: boolean;
+  themeMode: ThemeMode;
   onLocaleChange: (locale: Locale) => void;
+  onThemeChange: (mode: ThemeMode) => void;
   onPreloadNetwork?: (network: SelectableNetwork) => void;
   onSelectNetwork: (network: SelectableNetwork) => void;
 }
@@ -50,6 +54,7 @@ export function NetworkPendingShell(props: NetworkPendingShellProps) {
             onChange={props.onLocaleChange}
             options={LOCALE_OPTIONS}
           />
+          <ThemeModeControl mode={props.themeMode} variant="header" onChange={props.onThemeChange} />
         </div>
       </header>
 

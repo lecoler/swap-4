@@ -486,6 +486,9 @@ function collectValues(value: unknown, depth = 0, seen = new Set<object>()): unk
   const priorityKeys = [
     'cause',
     'error',
+    'originalError',
+    'rpcError',
+    'innerError',
     'data',
     'raw',
     'details',
@@ -677,7 +680,17 @@ function findContextualRevertData(error: unknown): Hex | undefined {
       [record.message, record.shortMessage, record.details].some(
         (text) => typeof text === 'string' && /revert|execution error|call exception/i.test(text),
       );
-    for (const key of ['cause', 'error', 'data', 'raw', 'details', 'body']) {
+    for (const key of [
+      'cause',
+      'error',
+      'originalError',
+      'rpcError',
+      'innerError',
+      'data',
+      'raw',
+      'details',
+      'body',
+    ]) {
       if (!(key in record)) continue;
       const result = walk(record[key], isRevertContext || key === 'data', depth + 1, seen);
       if (result) return result;

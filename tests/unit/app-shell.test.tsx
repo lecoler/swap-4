@@ -416,8 +416,13 @@ describe('AppShell network selection', () => {
     await waitFor(() => expect(startAppRpcStartupSelection).toHaveBeenCalledWith({ chainId: 56 }));
     expect(screen.getByRole('status', { name: /Loading trading interface|正在加载交易界面/ })).toBeTruthy();
     expect(screen.queryByLabelText('swap-page')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Switch to dark mode|切换到深色模式/ }));
+    expect(readUserPreferences().appearance.theme).toBe('dark');
+    expect(document.documentElement.dataset.theme).toBe('dark');
     resolveStartupSelection?.({ chainId: 56, timedOut: false });
     expect(await screen.findByLabelText('swap-page')).toBeTruthy();
+    expect(document.querySelector('.route-loading')).toBeNull();
+    expect(screen.queryByText(/^(?:Loading|加载中)$/)).toBeNull();
     expect(startAppRpcSelection).not.toHaveBeenCalled();
   });
 

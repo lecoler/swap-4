@@ -3,8 +3,12 @@ import { useEffect, useState } from 'preact/hooks';
 
 type LazyLoader<TProps> = () => Promise<ComponentType<TProps>>;
 
-export function useLazyComponent<TProps>(enabled: boolean, loader: LazyLoader<TProps>) {
-  const [Component, setComponent] = useState<ComponentType<TProps>>();
+export function useLazyComponent<TProps>(
+  enabled: boolean,
+  loader: LazyLoader<TProps>,
+  initialComponent?: ComponentType<TProps>,
+) {
+  const [Component, setComponent] = useState<ComponentType<TProps> | undefined>(() => initialComponent);
 
   useEffect(() => {
     if (!enabled || Component) return;

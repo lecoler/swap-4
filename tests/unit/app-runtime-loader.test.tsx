@@ -32,13 +32,16 @@ describe('AppRuntimeLoader', () => {
       <NetworkPendingShell
         locale="zh-CN"
         runtimeLoading
+        themeMode="light"
         onLocaleChange={vi.fn()}
+        onThemeChange={vi.fn()}
         onSelectNetwork={vi.fn()}
       />,
     );
 
     expect(container.querySelector('.swap-panel.network-pending-card')).toBeTruthy();
     expect(container.querySelector('.network-pending-runtime-loader .app-runtime-loader')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Switch to dark mode|切换到深色模式/ })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: /Select network|选择网络/ })).toBeNull();
   });
 });
