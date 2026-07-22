@@ -40,7 +40,7 @@ ca/
 - `.env`、私钥、编译缓存、依赖缓存、artifact、broadcast 和临时验证输出必须被忽略；只提交 `.env.example` 和可复现脚本。
 - Base Handler 与 BSC 一样使用 Remix 手工编译和部署；仓库不新增会广播部署交易的 viem 脚本。viem 仅用于部署前后只读校验、提款保护脚本和前端接入验证。
 - 不在 BaseScan 或其他公共区块浏览器发布 Handler Solidity 源码、Standard JSON Input 或编译元数据。`ca/base/Handler.sol` 只能保存在本地或确认私有的 Git 仓库中；任何远端 push 前必须重新确认仓库可见性，避免通过代码仓库间接开源。前端调用必需的 ABI/selector 会进入公开网页产物，不能被当作秘密；链上 runtime bytecode 也始终公开。
-- Base 与 BSC 保持相同的 Remix 默认 IPFS metadata hash 附录；该编译指纹本身不代表源码已上传、验证或公开，不为 Base 单独增加 `metadata.appendCBOR` / `metadata.bytecodeHash` 覆盖项。
+- Base 复用 BSC 的核心 Remix 编译设置，但额外配置 `metadata.appendCBOR=false`，不在 creation/runtime bytecode 末尾附加 CBOR metadata。该项不改变合约运行逻辑；不额外设置 `metadata.bytecodeHash="none"`。
 - 根目录命令必须显式带链名，例如 `validate:handler:base:price`、`validate:handler:base:tax`，避免与现有 BSC 命令混淆。
 - 暂不抽取 `ca/shared/`。先保证 Base 源码和测试独立、可审计；只有 BSC 迁移时确认两链 ABI 与逻辑稳定一致，才评估共享接口或库。
 
@@ -111,9 +111,9 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 ### 阶段 A：工程骨架
 
 - 创建 `ca/README.md` 和 `ca/base/` 独立工程。
-- `ca/base/remix.config.json` 原样复用 `contracts/remix.config.json` 的设置：optimizer `enabled=true`、`runs=200`、`viaIR=true` 和相同 `outputSelection`，不增加 Base 专属 compiler/metadata 配置。
+- `ca/base/remix.config.json` 复用 `contracts/remix.config.json` 的 optimizer `enabled=true`、`runs=200`、`viaIR=true` 和相同 `outputSelection`，仅额外增加 `settings.metadata.appendCBOR=false`。
 - Remix 配置文件不锁定具体 compiler 版本，因此编译和部署前仍须手动选择与 BSC 相同的 Solidity `0.8.34`，并在确认门再次核对。
-- 不新增部署广播脚本；只提供能够记录完整 creation/runtime hash、并在剥离 Remix metadata 后独立复算可执行 runtime 的只读验证脚本，确保 Base 验收方式与 BSC 一致。
+- 不新增部署广播脚本；只提供能够独立复算完整 creation/runtime hash 的只读验证脚本，并断言 Base 产物没有 CBOR metadata 附录。
 - 建立 Base 专用环境变量名称、忽略规则和根目录 pnpm 命令；不修改现有 BSC 脚本行为。
 
 ### 阶段 B：Base 源码适配
@@ -154,7 +154,7 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 - 核对 receipt success、合约完整 EIP-55 地址、非空 runtime、runtime hash 和 owner。
 - 检查 EIP-1967 implementation/admin/beacon 槽，确认不是意外代理。
 - 执行价格、internal/routed 测税、owner/非 owner 提款 `eth_call`；部署尚未充值时，测税通过附带 `msg.value` 的 `eth_call` 或 state override 验证，提款通过 state override 验证权限和固定 recipient，不依赖真实余额。
-- 不向 BaseScan 上传源码或编译输入；记录链上含 Remix IPFS metadata 的完整 runtime hash，再剥离 metadata，核对可执行 runtime 与本地 Solidity `0.8.34 + viaIR + runs=200` 编译并填入 immutable owner 后的结果一致，同时校验 owner 和预期 ABI selector。验证结果只保存在私有工程文档中。
+- 不向 BaseScan 上传源码或编译输入；断言链上 runtime 没有 CBOR metadata 附录，并核对完整 runtime 与本地 Solidity `0.8.34 + viaIR + runs=200 + metadata.appendCBOR=false` 编译并填入 immutable owner 后的结果和 hash 一致，同时校验 owner 和预期 ABI selector。验证结果只保存在私有工程文档中。
 - 验收失败时保持前端 Base Handler 未配置，不用占位地址临时启用。
 
 ### 阶段 F：充值确认门
