@@ -417,6 +417,8 @@ describe('AppShell network selection', () => {
     expect(screen.getByRole('status', { name: /Loading trading interface|正在加载交易界面/ })).toBeTruthy();
     expect(screen.queryByLabelText('swap-page')).toBeNull();
     resolveStartupSelection?.({ chainId: 56, timedOut: false });
+    await new Promise((resolve) => window.setTimeout(resolve, 100));
+    expect(screen.queryByLabelText('swap-page')).toBeNull();
     expect(await screen.findByLabelText('swap-page')).toBeTruthy();
     expect(startAppRpcSelection).not.toHaveBeenCalled();
   });

@@ -2669,6 +2669,16 @@ button:focus-visible:not(:disabled) {
   }
 }
 
+@keyframes mLoaderReducedPulse {
+  0%,
+  100% {
+    opacity: 0.48;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
 .network-pending-shell {
   position: relative;
 }
@@ -2895,10 +2905,14 @@ button:focus-visible:not(:disabled) {
   }
 
   .m-loader-pulse,
-  .m-loader-echo,
   .m-loader-dot,
-  .app-runtime-loader-meter span {
-    animation: none !important;
+  .app-runtime-loader-meter span,
+  .token-ranking-refresh-button.is-loading .token-ranking-refresh-icon,
+  .token-ranking-skeleton span,
+  .transaction-records-metric-skeleton,
+  .transaction-records-skeleton-row span {
+    animation: mLoaderReducedPulse 2.4s ease-in-out infinite !important;
+    transform: none !important;
   }
 
   .m-loader-pulse {
@@ -2906,6 +2920,19 @@ button:focus-visible:not(:disabled) {
   }
 
   .m-loader-echo {
+    animation: none !important;
     opacity: 0.44;
+  }
+
+  .m-loader-dot-2 {
+    animation-delay: 0.3s !important;
+  }
+
+  .m-loader-dot-3 {
+    animation-delay: 0.6s !important;
+  }
+
+  .app-runtime-loader-meter span {
+    width: 100%;
   }
 }

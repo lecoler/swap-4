@@ -68,6 +68,17 @@ describe('theme', () => {
     expect(brandMarkRule).not.toContain('object-fit: cover');
   });
 
+  it('keeps a low-motion branded loading signal when reduced motion is enabled', () => {
+    const css = readStyle('components.css');
+    const reducedMotionBlock = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+
+    expect(css).toContain('@keyframes mLoaderReducedPulse');
+    expect(reducedMotionBlock).toMatch(/\.m-loader-pulse,[\s\S]*animation:\s*mLoaderReducedPulse 2\.4s/);
+    expect(reducedMotionBlock).toContain('.token-ranking-refresh-button.is-loading .token-ranking-refresh-icon');
+    expect(reducedMotionBlock).toContain('.transaction-records-skeleton-row span');
+    expect(reducedMotionBlock).toMatch(/\.m-loader-echo\s*{[\s\S]*animation:\s*none !important;/);
+  });
+
   it('lets compact mobile select menus expand to the full option width', () => {
     const css = readStyle('components.css');
     const menuRule = css.match(/\.select-control-menu\s*{[^}]+}/)?.[0] ?? '';
