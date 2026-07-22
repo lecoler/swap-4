@@ -11,7 +11,7 @@ pnpm install
 pnpm run dev
 ```
 
-开发服务器固定使用仓库内 `tests/fixtures/static-data` 作为静态数据源，并通过只读的 `/testResources/**` 路径提供数据；无需配置远程静态数据地址，生产构建也不会包含这些测试文件。
+开发服务器与生产构建都使用对应环境文件中的 `VITE_STATIC_DATA_BASE_URL` 作为静态数据源。仓库内 `tests/fixtures/static-data` 仍通过只读的 `/testResources/**` 路径保留给单元测试和显式本地联调，但开发应用不再强制切换到该 fixture；生产构建不会包含这些测试文件。
 
 开发服务器启动前会先校验 RPC 配置。生产构建使用：
 
@@ -33,7 +33,7 @@ VITE_STATIC_DATA_BASE_URL=https://example.com
 
 | 变量 | 是否必填 | 作用 |
 | --- | --- | --- |
-| `VITE_STATIC_DATA_BASE_URL` | 否 | 生产构建的静态数据服务根地址，用于读取 `/manifest.json` 及其索引的 Banner、代币列表、代币榜单和公告。开发服务器始终改用本地 `/testResources` fixture；生产环境未设置或留空时禁用远程静态数据。 |
+| `VITE_STATIC_DATA_BASE_URL` | 否 | 开发与生产环境的静态数据服务根地址，用于读取 `/manifest.json` 及其索引的 Banner、代币列表、代币榜单和公告。对应环境未设置或留空时禁用远程静态数据；需要显式使用本地 fixture 时可配置为 `/testResources`。 |
 
 地址支持 HTTPS 绝对 URL、同域根相对路径，以及仅用于本地开发的 `http://localhost`、`http://127.0.0.1` 或 `http://[::1]`。地址不能包含用户名、密码、查询参数或 hash，末尾 `/` 会自动移除。
 

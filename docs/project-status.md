@@ -40,7 +40,7 @@
 | Handler | 当前启用参数化 ABI 地址 `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48`；成功测税按完整 evidence key 写入独立 `w.handlerTaxCache.v1`，1小时 trusted、6小时 bootstrap、30天 display-only，内存热层每链64/全局128，失败只做15秒内存负缓存。selection、后台刷新和提交等待统一复用 exact-key single-flight，30秒冷却避免切币 Effect 抖动重复测税；common→common 组合（如 USDT→BNB）同步显示 0% 且不加载模拟 runtime，不再出现误导性的短暂“测税中”；持久化 reader/writer、模拟和提交恢复均保持动态边界，不进入首屏静态依赖图 |
 | 自动滑点 | 首次访问默认开启；当前方向 Handler fresh 实测优先，不可用时使用 GoPlus/Honeypot 有效方向税率的 bps 平均值；两者都不可用时保留自动偏好并临时使用手动滑点；有效滑点超过 10% 时允许继续交易并把交易按钮显示为 warning |
 | 风险/K 线 | EVM 使用 GoPlus + Honeypot，Solana 使用 RugCheck/GoPlus/JupShield；K 线按需通过 GeckoTerminal 加载 |
-| 静态数据 | Manifest、全局 Banner、BSC/Solana token list 与榜单、全局公告、SHA-256 和 last-known-good 缓存已接入；缓存 key 不含来源 URL，Banner/公告全局各一条，token list/榜单每链每功能一条；Manifest 在同一 client 内进行 in-flight 合并并复用 60 秒已校验内存快照，Manifest/内容请求各有独立 8 秒预算；页面先显示缓存并后台刷新，失败按 1/3/10 秒限次重试，冷缓存失败以 `unavailable` 区分于合法空内容；开发服务器通过只读 `/testResources/**` 使用仓库 fixture，生产构建不携带测试数据；HTTP 局域网无 SubtleCrypto 时使用等价 hash fallback |
+| 静态数据 | Manifest、全局 Banner、BSC/Solana token list 与榜单、全局公告、SHA-256 和 last-known-good 缓存已接入；缓存 key 不含来源 URL，Banner/公告全局各一条，token list/榜单每链每功能一条；Manifest 在同一 client 内进行 in-flight 合并并复用 60 秒已校验内存快照，Manifest/内容请求各有独立 8 秒预算；页面先显示缓存并后台刷新，失败按 1/3/10 秒限次重试，冷缓存失败以 `unavailable` 区分于合法空内容；开发与生产应用均读取对应环境配置的线上数据源，只读 `/testResources/**` 仅保留给测试和显式本地联调，生产构建不携带测试数据；HTTP 局域网无 SubtleCrypto 时使用等价 hash fallback |
 | 公告 | EVM/Solana Header 共用铃铛入口和未读圆点；首屏主要内容完成后再经过第二级 idle 才动态下载 `announcement-feature` 并读取公告，Header 点击可主动提前加载。未读最新公告以“MuskSwap 动态”中央弹层自动展示，最大高度限制为 `60vh/60dvh`，移动端不切换为 bottom sheet，外部遮罩点击不会关闭；标题主题色竖线与时间线节点中心对齐，内容区内边距为 `6px 0`，时间线使用低对比度连续轨道、16×16px 空心节点、12px 字号与 `3px 6px` 内边距且无最小高度的日期胶囊。最新节点、最新日期及最新节点到第二节点的首段轨道使用主题强调色，其他节点、日期与轨道使用低对比度边线/面板色；单条公告不绘制额外首段，正文保持无卡片边框。桌面/移动端正文到时间线中心的实测间隔分别为 28px/16px，条目间距为 16px，正文使用常规主题文本色、1.1 行高并保持纯文本换行和 Emoji。长内容在弹层 body 内滚动并保持标题固定；最新已读 ID 保存在 `w.userPreferences.v2`，同设备刷新不重复自动弹出。所有共享弹层打开期间统一锁定页面背景滚动 |
 | Solana 代币图片 | 默认 SOL/USDT 首屏图片合计由 20.3KB 降至 9.4KB；四张常用代币图合计由 182.5KB 降至 23.0KB，并受 24KB 构建门禁保护 |
 | 代币榜单 | EVM/Solana 共用“Musk节目单”三列紧凑榜单和详情弹层；标题栏右侧支持手动刷新，加载期按钮禁用并旋转；组件、基础样式和响应式覆盖保持在同一独立异步 chunk，避免异步基础规则覆盖移动端规则；图片先显示固定尺寸的币符占位，接近真实视口后才赋值 `src`，异步解码且全局最多并发2张。移动端整卡打开详情，购买/复制保持独立；购买按钮为主色文字的朴素样式；入口图标以中性色/主色区分收起与展开状态 |
@@ -64,6 +64,7 @@
 - 生态 runtime 下载期间继续保留与最终 Swap 主卡同尺寸的骨架，M loader 通过 fixed viewport 层相对可视屏幕居中；品牌阶段并行等待生态壳、当前路由组件、当前生态语言包及 quick RPC，Header 仍可切换语言和主题。首次 render 直接使用预加载的路由组件，不再追加只有文本的二次 `Loading`。EVM/Solana 不设置人为最短展示时间；系统启用“减少动态效果”时，品牌跑线、Banner 流光、节目单刷新旋转和数据骨架脉冲等功能性 Loading 仍保留原动画。`pnpm run build` 已直接包含严格首屏 runtime 边界检查，单独构建生产包不会跳过加载预算。
 - 2026-07-22 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算与内部 RPC 泄漏检查通过，934 modules transformed；严格首屏 runtime 边界检查报告 Solana 静态闭包36.01KB，较36KB硬门禁高0.01KB，公告仍未回流首屏闭包或初始 CSS。当前关键产物严格门禁口径 gzip：SwapPage 21.11KB、SolanaShell 15.16KB、Solana 静态闭包36.01KB、初始 CSS 9.72KB；Vite 展示 App 7.57KB、EvmShell 6.53KB，公告 JS/CSS 后置 chunk 分别为4.22KB/0.82KB，最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
 - 2026-07-22 全局公告前端已完成：1419 项单元测试、lint、RPC 配置、i18n、TypeScript、静态资源预算与生产日志通过；本地内容寻址 fixture 保留第 5 条长公告。Control Chrome 覆盖 1310×900 桌面与 390×844 移动端，确认弹层高度均精确为视口 60%、标题竖线与时间线零偏差对齐、正文区水平内边距为 0、日期为 12px 且无最小高度、长内容独立滚动、标题固定、中央定位和背景滚动锁；浅色与深色主题均确认最新节点、日期及其到第二节点的首段轨道使用主题强调色，首段长度会随最新长公告高度动态连接两节点中心，其余轨道、历史节点及历史日期使用低对比度主题色，控制台无错误。此前的遮罩不可关闭、首屏网络弹层阻塞及阅读记录刷新去重验证继续有效。完整 E2E 为23/24通过，剩余 `solana-swap.spec.ts` 的既有“路径摘要不含 Jupiter”断言与当前路径箭头协议文字行为不一致，不属于公告改动；当前全量检查剩余 Solana 静态闭包超预算0.01KB，公告 feature 未进入该闭包。
+- 2026-07-22 开发环境静态 JSON 数据源已从强制 `/testResources` 切回 `VITE_STATIC_DATA_BASE_URL` 配置的线上服务，生产配置行为不变；线上 Manifest `schemaVersion=2` 且包含 announcements entry，当前公告 payload 为合法空列表。31 项静态数据/公告定向测试、1419 项全量单元测试、TypeScript、lint、RPC、i18n、静态资源与生产日志检查通过；Control Chrome 确认开发页面 Banner 图片从 `https://app.muskswap.club/data/**` 加载、公告弹层显示“暂无公告”且控制台无警告或错误。完整 `pnpm run check` 仍只剩已记录的 Solana 静态闭包36.01KB超出36KB门禁0.01KB。
 - 本地首屏测量固定覆盖五类 profile；最新 Fast 4G + 4× CPU 测量全部通过，无禁止 chunk、console error 和横向溢出。时序明细只保存在 `.tmp/first-screen-load-latest.json`，不在文档固化易受机器状态影响的耗时快照。
 - RouteFi 原生币 MAX 当前按 2,500,000 gas 初始安全预算预留费用；route-specific 成功预估会在当前会话以额外 10% headroom 收敛预算，最终交易仍必须通过实时 `eth_estimateGas`。
 - 2026-07-21 合约错误统一解析改动的 86 项定向单元测试、TypeScript、全量 lint 和 i18n 均通过；全量单元测试为 1369/1372 通过，剩余 3 项仍是仓库既有静态数据 fixture 与 manifest SHA-256 不一致（BSC token list、BSC ranking 及 banner 联动校验），与本轮错误解析无关。
@@ -86,7 +87,7 @@
 
 ## 当前未完成事项
 
-- 公告静态 JSON 后端增量等待按 [`backend/announcements-static-json-backend-plan.md`](backend/announcements-static-json-backend-plan.md) 实施与联调。
+- 当前无公告静态 JSON 对接待办；线上 Manifest 已启用该资源，当前 payload 为合法空列表，后续由管理员直接维护发布。
 
 当前没有待人工验收事项。后续必须依赖真实钱包、真实 App、真实交易或链级样本的新事项统一放在 [`manual-verification/`](manual-verification/README.md)。
 

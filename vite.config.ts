@@ -133,7 +133,7 @@ export default defineConfig(async ({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const devEventLogEnabled = command === 'serve' && env.VITE_DEV_EVENT_LOG !== 'false';
   const internalRpcConfig = await loadInternalRpcConfig(command);
-  const staticDataBaseUrl = command === 'serve' ? '/testResources' : env.VITE_STATIC_DATA_BASE_URL;
+  const staticDataBaseUrl = env.VITE_STATIC_DATA_BASE_URL;
   const evmCryptoVendorModules = ['/node_modules/@noble/', '/node_modules/@scure/'];
   const evmViemVendorModules = [
     '/node_modules/viem/',

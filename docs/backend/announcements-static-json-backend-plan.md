@@ -2,7 +2,7 @@
 
 更新时间：2026-07-22
 
-状态：待后端实现与联调。
+状态：已由后端实现并完成线上联调；当前公告 payload 为合法空列表。
 
 本文档只定义公告静态 JSON 的资源入口、字段结构和数据规则。公告由管理员全权维护；其他实现细节沿用现有 Banners 或由后端自行决定，不在本文约束范围内。
 
@@ -25,7 +25,7 @@
 | Token List | `/data/token-list/<chainId>.<sha256>.json` | ✅ 已实现并验证 |
 | Token Ranking | `/data/token-ranking/<chainId>.<sha256>.json` | ✅ 已实现并验证 |
 | Banners | `/data/banners/<sha256>.json` | ✅ 已实现并验证 |
-| Announcements | `/data/announcements/<sha256>.json` | ⏳ 本轮待实现与联调 |
+| Announcements | `/data/announcements/<sha256>.json` | ✅ 已实现并验证 |
 
 本轮只新增 `announcements`，不修改现有 Token List、Token Ranking、Banners 及其图片资源。
 

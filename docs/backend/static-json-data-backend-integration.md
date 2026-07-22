@@ -2,7 +2,7 @@
 
 更新时间：2026-07-22
 
-状态：Token List、Token Ranking 与 Banners 已由后端实现并验证通过；前端已完成公告 schema、Manifest client、SHA-256 校验、last-known-good 缓存和本地 fixture 联调。公告后端资源仍按 [`announcements-static-json-backend-plan.md`](announcements-static-json-backend-plan.md) 实施与联调。
+状态：Token List、Token Ranking、Banners 与 Announcements 均已由后端实现并验证通过；前端已完成公告 schema、Manifest client、SHA-256 校验、last-known-good 缓存及线上数据源联调。
 
 本文是静态数据契约的事实源，只保留前后端必须共同遵守的协议，不内嵌容易漂移的发布脚本；发布工具应在后端仓库实现并测试。公告字段和数据结构已经合入本文，完整 Manifest 示例及后端增量验收仍见公告后端计划。
 
