@@ -51,6 +51,156 @@
 - Manifest 必须继续保留已有的 `tokenLists`、`tokenRankings` 和 `banners`。
 - 公告列表为空时仍保留 `resources.announcements`，由其指向包含 `announcements: []` 的 JSON，不通过删除 entry 表达空公告。
 
+### 3.1 完整 Manifest 示例
+
+以下 hash 和版本号仅用于说明结构。示例中的 hash 都是合法的 64 位小写十六进制字符串，URL 中的 hash 与对应 `hash` 字段完全一致。
+
+#### 示例一：公告启用前
+
+公告启用前沿用当前 `schemaVersion=1` 的结构，不包含 `resources.announcements`：
+
+```json
+{
+  "schemaVersion": 1,
+  "revision": "2026-07-21.1",
+  "updatedAt": "2026-07-21T08:00:00Z",
+  "resources": {
+    "tokenLists": {
+      "56": {
+        "version": "2026-07-21.1",
+        "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "url": "/data/token-list/56.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json"
+      },
+      "-1": {
+        "version": "2026-07-21.1",
+        "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "url": "/data/token-list/-1.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.json"
+      }
+    },
+    "tokenRankings": {
+      "56": {
+        "version": "2026-07-21.1",
+        "hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "url": "/data/token-ranking/56.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.json"
+      },
+      "-1": {
+        "version": "2026-07-21.1",
+        "hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "url": "/data/token-ranking/-1.dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.json"
+      }
+    },
+    "banners": {
+      "version": "2026-07-21.1",
+      "hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "url": "/data/banners/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.json"
+    }
+  }
+}
+```
+
+#### 示例二：首次启用公告
+
+首次启用时升级为 `schemaVersion=2`，保留原有资源并新增 `resources.announcements`：
+
+```json
+{
+  "schemaVersion": 2,
+  "revision": "2026-07-22.1",
+  "updatedAt": "2026-07-22T02:30:00Z",
+  "resources": {
+    "tokenLists": {
+      "56": {
+        "version": "2026-07-21.1",
+        "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "url": "/data/token-list/56.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json"
+      },
+      "-1": {
+        "version": "2026-07-21.1",
+        "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "url": "/data/token-list/-1.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.json"
+      }
+    },
+    "tokenRankings": {
+      "56": {
+        "version": "2026-07-21.1",
+        "hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "url": "/data/token-ranking/56.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.json"
+      },
+      "-1": {
+        "version": "2026-07-21.1",
+        "hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "url": "/data/token-ranking/-1.dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.json"
+      }
+    },
+    "banners": {
+      "version": "2026-07-21.1",
+      "hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "url": "/data/banners/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.json"
+    },
+    "announcements": {
+      "version": "2026-07-22.1",
+      "hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "url": "/data/announcements/ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff.json"
+    }
+  }
+}
+```
+
+#### 示例三：清空公告后
+
+清空公告时，Manifest 保持 `schemaVersion=2` 和 `resources.announcements`。现有资源 entry 原样保留，仅更新 Manifest 的 `revision/updatedAt` 和 `resources.announcements`；本例的 announcements entry 指向一份包含 `announcements: []` 的新公告 JSON：
+
+```json
+{
+  "schemaVersion": 2,
+  "revision": "2026-07-22.2",
+  "updatedAt": "2026-07-22T06:00:00Z",
+  "resources": {
+    "tokenLists": {
+      "56": {
+        "version": "2026-07-21.1",
+        "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "url": "/data/token-list/56.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json"
+      },
+      "-1": {
+        "version": "2026-07-21.1",
+        "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "url": "/data/token-list/-1.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.json"
+      }
+    },
+    "tokenRankings": {
+      "56": {
+        "version": "2026-07-21.1",
+        "hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "url": "/data/token-ranking/56.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.json"
+      },
+      "-1": {
+        "version": "2026-07-21.1",
+        "hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "url": "/data/token-ranking/-1.dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.json"
+      }
+    },
+    "banners": {
+      "version": "2026-07-21.1",
+      "hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "url": "/data/banners/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.json"
+    },
+    "announcements": {
+      "version": "2026-07-22.2",
+      "hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "url": "/data/announcements/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.json"
+    }
+  }
+}
+```
+
+三个示例表达的关键点：
+
+- 启用公告前：`schemaVersion=1`，没有 `resources.announcements`。
+- 首次启用公告：升级为 `schemaVersion=2` 并新增 `resources.announcements`，不能删除或覆盖其他资源。
+- 后续更新公告：继续使用 `schemaVersion=2`，只替换 announcements entry。
+- 清空公告：发布包含 `announcements: []` 的新公告 JSON，并继续保留 announcements entry。
+
 ## 4. 公告 JSON 结构
 
 ```json
