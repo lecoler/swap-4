@@ -9,7 +9,7 @@
 - 在根目录新增 `ca/`，作为后续按链管理 Handler 合约的目录。
 - 本轮只建设 `ca/base/`；现有 `contracts/` 保持原样，继续作为当前 BSC Handler 的有效源码、脚本和部署记录。
 - 将来确实需要重新部署 BSC Handler 时，再把现有工程整理迁移到 `ca/bsc/`，不在 Base 开发期间顺手搬迁。
-- Base Handler 只服务于前端的池类型、参考价格和模拟测税读取，不参与用户 Swap 交易提交，不托管用户资产。
+- Base Handler 只服务于前端的参考价格和模拟测税读取，不提供池子类型检查，不参与用户 Swap 交易提交，不托管用户资产。
 - Base Swap 继续支持 RouteFi 返回的全部协议与 venue；Liquidity 仅支持 Uniswap V2/V3 的限制与 Handler 无关。
 - 在 Base Handler 完成部署后验收以前，前端 `getHandlerAddress(8453)` 必须继续返回 `undefined`，现有 GoPlus/Honeypot 候补和 RouteFi 交易不得被阻断。
 
@@ -50,14 +50,15 @@ ca/
 - `BNB -> token -> BNB`、`withdrawAllBNB`、`BNBWithdrawn` 等命名与行为说明。
 - 使用合约预充值余额的固定 `0.001 BNB` 测税样本。
 
-Base 版本不能只替换文件目录或直接编译部署，必须先完成链级常量、价格口径、池类型逻辑、样本金额、验证脚本和管理接口审查。
+Base 版本不能只替换文件目录或直接编译部署，必须先完成链级常量、价格口径、样本金额、验证脚本和管理接口审查。
 
 ## 4. Base Handler 设计
 
 ### 4.1 保持兼容的核心接口
 
 - 保留 `RouteFiContracts { quoteEngine, swapExecutor }` 调用参数，不把 RouteFi 地址固化进 Handler runtime。
-- 保留 `detectTokenPoolTypes`、`getTokenPrices`、`simulateTokenTaxes` 和 `simulateTokenTaxesWithRoutes` 的前端业务语义。
+- 保留 `getTokenPrices`、`simulateTokenTaxes` 和 `simulateTokenTaxesWithRoutes` 的前端业务语义。
+- Base Handler 舍弃 `detectTokenPoolTypes`，源码和 Base ABI 均不包含该方法；现有 BSC Handler 与 BSC 池类型读取保持不变。前端接入时必须把 Handler 的价格、测税、池类型检查拆成按链能力开关，Base 只启用价格和测税，不能因为配置了 Base Handler 地址而触发池类型调用。
 - 保留 Quote、Route、Leg 与 RouteFi 当前 ABI 一致的结构和 routeHash/首尾 token/连续 leg/pool hop 校验。
 - QuoteEngine、SwapExecutor 必须拒绝零地址和无 runtime code 地址。
 - `getTokenPrices` 和两个测税入口仍只允许由前端通过 `eth_call` 使用，不发送真实交易。
@@ -72,22 +73,35 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 ### 4.2 Base 链级逻辑
 
 - Native sentinel 继续使用零地址；wrapped native 使用已验证的 Base WETH `0x4200000000000000000000000000000000000006`。
-- Base 当前没有 FourMeme、OpenFour、Flap 内盘范围，池类型检测统一回退为 RouteFi，不保留无效的 BSC 合约探测。
-- V2-like、V3-like、Uniswap V4、Native Bridge 以及 RouteFi 实际返回的其他 route family 必须逐类确认 spot/测税支持边界；不得因为 Base Liquidity 只开放 Uniswap V2/V3 而限制 Handler 的 RouteFi 路线。
+- 完全移除 FourMeme、OpenFour、Flap 及所有池类型判断、募集币白名单和 BSC 内盘探测逻辑。
+- Base Swap 仍支持 RouteFi 返回的全部协议与 venue；Handler 价格和测税不得因为 Base Liquidity 只开放 Uniswap V2/V3 而人为限制 RouteFi 路线。
 - Base Uniswap V4 StateView 地址必须从官方部署资料取得，并通过 EIP-55、链上 bytecode 与只读方法验证后才能写入源码；本计划不预填未经核验的地址。
-- ETH/USD 价格源必须确认 Base 上的官方 feed、decimals、staleness 和 round 完整性；未完成核验前不得猜测或复制 BSC Oracle 地址。
-- 管理提款方法是保留旧 ABI 命名，还是改为 `withdrawAllNative`/`NativeWithdrawn`，在写源码前确定。无论采用哪种命名，都只能由 immutable owner 提取到 owner 自身，不能接受任意 recipient。
+- ETH/USD 价格源必须确认 Base 上的官方 feed、decimals、heartbeat/staleness、round 完整性以及 L2 Sequencer Uptime Feed；Sequencer 离线或恢复宽限期未结束时返回 0。未完成核验前不得猜测或复制 BSC Oracle 地址。
 - 预充值测税样本金额必须根据 Base ETH 成本、RouteFi 最小可报价金额和测税稳定性实测决定，不直接照搬 `0.001 ETH`。
 
-## 5. 待用户确认的部署输入
+### 4.3 RouteFi 现价计算
+
+- 原理与当前 BSC Handler 的 RouteFi 价格一致：先从 Base ETH/USD 预言机得到主币 USD X18 价格，再以约定的 USD 探测金额换算出 WETH 输入量，调用 `QuoteEngine.quoteBestExactInput` 获取 `WETH -> token` 最优 Route。
+- 不直接把询价结果的 `amountOut` 当成现价。沿 Route 的连续 legs 读取经过验证的池状态和现货比例，逐腿组合 `WETH -> token` 的 spot ratio，再使用 ETH/USD 锚点换算为 token USD X18 价格。
+- 必须校验 Route 非空、腿数上限、首尾 token、相邻 leg 连续性、pool hop 和 routeHash。V2-like、V3-like、Uniswap V4、Native Bridge 及 Base RouteFi 实际返回的其他 family，均按真实 ABI 和池数学分别验证。
+- 若 RouteFi 无有效路径、预言机/Sequencer 不可用、池状态不可读，或某个新增/自定义 route family 尚无已验证的 spot 数学，则该 token 返回 0 并由前端沿用候补价格；禁止用储备比例套算不兼容的稳定池或输出伪价格。
+
+### 4.4 模拟测税与主币提取
+
+- 模拟测税原理和接口与当前 BSC Handler 一致：保留 Handler 内部询价的 `simulateTokenTaxes`，以及调用方传入买卖 Route 的 `simulateTokenTaxesWithRoutes`；继续使用同组 QuoteEngine/SwapExecutor、买入后实际余额校准、卖出前重新询价和转账税探测。
+- Route 连续性、routeHash、首尾 token、最多四腿、买卖方向、approve/transfer 兼容和调用方指定 Route 校验继续保留。Base Swap 支持全协议，但 Handler 只对已验证可执行的 Route 返回有效测税结果，失败不得换 Route 悄悄重试。
+- Base Handler 继续使用 `owner = msg.sender` 的 immutable owner 模式，无构造参数。部署交易必须由当前 BSC Handler 的同一项目受控 EOA `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1` 直接发送，不使用多签或部署工厂。
+- 主币提取保持 BSC 的安全边界：仅 owner 可调用、一次提取合约全部 ETH、固定发送到 immutable owner，不接受任意 recipient；Base 方法使用链无关命名 `withdrawAllNative`，成功事件使用 `NativeWithdrawn`。
+
+## 5. 剩余待确认的部署输入
 
 开始实现前需要明确：
 
-1. Base Handler owner 使用受控 EOA 还是可接收 ETH 的多签。
-2. 是否要求 Base 与 BSC 管理提款 ABI 完全一致。
-3. Base 测税预充值样本金额及首次充值上限。
-4. 是否使用 Remix 手工部署，或增加只依赖现有 viem 的可审计部署脚本。
-5. BaseScan 源码验证方式。
+1. Base 测税预充值样本金额及首次充值上限。
+2. 是否使用 Remix 手工部署，或增加只依赖现有 viem 的可审计部署脚本。
+3. BaseScan 源码验证方式。
+
+Owner 已确定为与 BSC 相同的项目受控 EOA，不再作为待选项。Base 提款不要求复用带 `BNB` 的旧方法名，但行为必须与 BSC 一致并直接转给 owner。
 
 私钥不得写入源码、文档、命令参数、日志或 Git。部署和充值是两个独立链上写入，必须分别确认。
 
@@ -102,16 +116,17 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 ### 阶段 B：Base 源码适配
 
 - 从当前参数化 Handler 的已验证 ABI 和 RouteFi 防护逻辑建立 Base 版本。
-- 移除 BSC 内盘、募集币和 BNB 专属价格逻辑。
+- 移除池类型接口、BSC 内盘、募集币和 BNB 专属价格逻辑。
 - 接入核验后的 Base WETH、ETH/USD feed、V4 StateView 与 native 语义。
-- 确保 owner、提款、RouteFi code 门禁、route 校验、ERC-20 approve/transfer 兼容逻辑和批量上限保留。
+- 按 BSC 原理实现 RouteFi 最优路径、逐腿池状态 spot ratio 与 ETH/USD 锚点组合的 USD X18 现价。
+- 按 BSC 原理保留 internal/routed 测税、owner 提款、RouteFi code 门禁、route 校验、ERC-20 approve/transfer 兼容逻辑和批量上限。
 
 ### 阶段 C：部署前自动化门禁
 
 - 使用 mock/state override 覆盖零地址、EOA、Route 不连续、routeHash 错误、超腿数、买入、转账、卖出、余额校准和 owner/非 owner 提款。
 - 使用 Base 主网真实 QuoteEngine/SwapExecutor 做只读 internal/routed 测税，并覆盖实际出现的 V2/V3/V4/其他 route family。
 - 验证 ETH/WETH native bridge 只对零地址与 Base WETH 返回 1:1。
-- 验证价格统一为 USD X18；Oracle 不可用、过期或 route 不支持时返回 0，不输出伪价格。
+- 验证价格统一为 USD X18；Oracle 不可用、过期、Sequencer 不可用、恢复宽限期未结束或 route 不支持时返回 0，不输出伪价格。
 - 记录源码 SHA-256、creation/runtime bytecode 大小与 hash，并确认 runtime 低于 EIP-170 上限。
 - 执行 lint、脚本测试和前端现有完整回归，确保未启用 Handler 时行为不变。
 
@@ -120,10 +135,10 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 广播前向用户完整展示并逐项确认：
 
 - 网络 `Base Mainnet / chainId 8453`。
-- 部署钱包与最终 immutable owner 的完整地址。
+- 部署钱包与最终 immutable owner 均为 `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`，并再次确认交易确实由该 EOA 直接发起。
 - 无构造参数，或所有构造参数的完整值。
 - 源码 hash、编译器设置、creation bytecode hash。
-- 预计 Gas、gas price、最大 ETH 成本以及钱包余额。
+- nonce、`maxFeePerGas`、`maxPriorityFeePerGas`、L2 execution gas、L1 data fee、预计总 ETH 成本、最大 ETH 成本以及钱包余额。
 - 本次操作仅部署，不自动充值、不自动修改前端配置。
 
 未经用户明确确认，不发送部署交易。
@@ -132,7 +147,7 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 
 - 核对 receipt success、合约完整 EIP-55 地址、非空 runtime、runtime hash 和 owner。
 - 检查 EIP-1967 implementation/admin/beacon 槽，确认不是意外代理。
-- 执行价格、池类型、internal/routed 测税、owner/非 owner 提款 `eth_call`；不通过真实交易调用这些读取方法。
+- 执行价格、internal/routed 测税、owner/非 owner 提款 `eth_call`；部署尚未充值时，测税通过附带 `msg.value` 的 `eth_call` 或 state override 验证，提款通过 state override 验证权限和固定 recipient，不依赖真实余额。
 - 在 BaseScan 发布并验证匹配的源码和编译参数。
 - 验收失败时保持前端 Base Handler 未配置，不用占位地址临时启用。
 
@@ -140,12 +155,12 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 
 - 根据部署前实测结果提出完整 Handler 地址、充值金额、预计费用和充值后余额。
 - 用户再次明确确认后才发送独立的小额 ETH 充值交易。
-- 充值后重新执行测税 `eth_call`，确认不会消耗链上余额。
+- 充值后重新执行使用合约预充值余额的 internal/routed 测税和 owner/非 owner 提款 `eth_call`，确认模拟不会消耗链上余额且 recipient 固定为 owner。
 
 ### 阶段 G：前端原子接入
 
 - 新增 chainId 8453 的 Handler 地址并复用/更新 ABI。
-- 同一次改动更新 Handler config/cache schema、selection read、价格、测税、测试和文档。
+- 同一次改动更新 Handler config/cache schema、价格、测税、测试和文档；将价格、测税、池类型检查拆为独立的按链能力，Base 不调 `detectTokenPoolTypes`，BSC 行为不变。
 - 保持 RouteFi 交易地址、ApprovalSpender、Liquidity spender 与 Handler 地址彼此独立。
 - 运行单元测试、E2E、lint、RPC/i18n 检查和生产构建；浏览器验证 Base 页面不再跳过 Handler 且 BSC 行为不变。
 - 完成后删除本计划，把最终事实归入项目状态、RouteFi 文档和 `ca/base/README.md`。
@@ -159,6 +174,6 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 ## 8. 完成标准
 
 - `ca/base/` 工程可从干净环境复现编译和验证结果，且没有秘密或构建垃圾进入 Git。
-- Base Handler runtime、owner、源码验证、价格、池类型和测税全部通过部署后只读门禁。
+- Base Handler runtime、owner、源码验证、价格和测税全部通过部署后只读门禁，Base ABI 不包含池类型检查。
 - 真实部署与充值均有独立的用户确认记录。
 - 前端、测试和文档原子启用 Base Handler；BSC、Base RouteFi 全协议交易和 Base Uniswap V2/V3 Liquidity 不回归。
