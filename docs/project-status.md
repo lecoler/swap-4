@@ -29,7 +29,7 @@
 
 | 能力 | 当前状态 |
 | --- | --- |
-| BSC 普通兑换 | RouteFi `QuoteEngine` static call 询价，按返回的固定 Route 通过 `SwapExecutor` 提交；支持 Exact Input/Output、固定路径刷新、readiness 前置、非批量 `eth_estimateGas → eth_sendTransaction` 快路径和 EIP-5792 原子批量。当前合约地址与详细边界以 [`routefi-onchain-integration.md`](routefi-onchain-integration.md) 为准；代码与自动化验证已完成，尚待的“真实交易闭环”仅指使用真实钱包和小额资产对授权、签名、广播、receipt、余额及记录回写做最终人工验收 |
+| BSC 普通兑换 | RouteFi `QuoteEngine` static call 询价，按返回的固定 Route 通过 `SwapExecutor` 提交；支持 Exact Input/Output、固定路径刷新、readiness 前置、非批量 `eth_estimateGas → eth_sendTransaction` 快路径和 EIP-5792 原子批量。当前合约地址与详细边界以 [`routefi-onchain-integration.md`](routefi-onchain-integration.md) 为准；代码与自动化验证已完成，真实钱包和小额资产的授权、签名、广播、receipt、余额及记录回写闭环也已于 2026-07-22 由用户确认完成人工验收 |
 | 内盘兑换 | FourMeme、OpenFour、Flap 独立模式，支持池类型识别、募集币校正、报价和交易构造 |
 | Native wrap | 按链级 `wrappedNative` 配置识别，使用标准 `deposit()` / `withdraw(uint256)`，不进入 RouteFi |
 | 交易详情 | RouteFi 输入有效金额后立即固定展示价格、滑点、税率、方向限额与兑换路径，未完成数据原位 loading、请求结束不可用显示 `--`，避免字段逐项出现造成布局跳动；税率空态固定为“买-/卖-/转-”，兑换路径 loading 与其他值统一右对齐；独立“DEX 类型”行已移除，协议由兑换路径箭头 badge 与无障碍提示承载。EVM/Solana 兑换路径均使用逐跳 token、长箭头、每跳协议 badge 和单行横向轨道，极窄宽度只在路径内部横向滚动；Solana API 的 WSOL 规范化不会覆盖用户实际选择的 SOL 首端。EVM Native Wrap 与 Solana SOL↔WSOL 均展示 1:1 价格和直接路径，不展示不适用的滑点 |
@@ -84,9 +84,7 @@
 
 ## 当前未完成事项
 
-当前没有进行中的自动化开发计划。必须依赖真实钱包、真实 App、真实交易或链级样本的事项统一放在 [`manual-verification/`](manual-verification/README.md)：
-
-- BSC 主网真实交易闭环。
+当前没有进行中的自动化开发计划或待人工验收事项。后续必须依赖真实钱包、真实 App、真实交易或链级样本的新事项统一放在 [`manual-verification/`](manual-verification/README.md)。
 
 ## 当前事实源
 

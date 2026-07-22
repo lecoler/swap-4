@@ -121,12 +121,12 @@ Handler 嵌套 QuoteEngine 返回零价时，价格候补使用 BNB/USD 锚点�
 
 ## 验证入口
 
-| 场景 | 命令 |
+| 场景 | 命令或结论 |
 | --- | --- |
 | 指定 token 路线 | `node scripts/verify-routefi-token-routes.mjs` |
 | Handler 价格 | `pnpm run validate:handler-price` |
 | Handler 税率与反向路线 | `pnpm run validate:handler-tax` |
 | 自动化回归 | `pnpm run check` |
-| 真实钱包交易 | [`manual-verification/bsc-mainnet-transactions.md`](manual-verification/bsc-mainnet-transactions.md) |
+| 真实钱包交易 | 用户已于 2026-07-22 确认完成 BSC 主网小额真实交易闭环人工验收；仓库不保存账户和交易临时快照 |
 
 验证脚本输出、单个 token 可交易性、价格、税率和池状态都具有时效性，不写回长期文档。
