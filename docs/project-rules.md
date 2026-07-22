@@ -1,6 +1,6 @@
 # W Project Rules
 
-更新时间：2026-07-21
+更新时间：2026-07-22
 
 本文档记录 W 项目的长期边界规则。后续新增计划、代码或文档前，应先检查本文档，避免恢复已废弃方向或重新引入旧命名。
 
@@ -12,6 +12,7 @@
 - 站点可能部署到多个且不固定的域名。当前只维护域名无关的 title、description 与 robots，不写死 canonical、sitemap 或包含站点 URL 的 JSON-LD；只有确定主域名或部署系统能按目标域名生成 SEO 文件时再启用。
 - 生产产物固定部署在每个域名的根路径 `/`，Vite `base` 必须保持 `/`；Web 服务器必须把 `/swap`、`/liquidity`、`/transactions` 及尾斜杠形式统一回退到根目录 `index.html`。不得改回相对 `./` 资源路径，也不得在没有新部署计划时把同一产物挂到子目录。
 - 普通 Swap 的最优报价交由 RouteFi / Handler 合约能力处理；前端不做多源最优报价竞价。
+- Swap 金额输入应在受控输入阶段移除整数部分多余前导零，例如 `00000.1` 立即规范化为 `0.1`；必须保留 `0.`、小数末尾零等仍可继续编辑的合法中间态，并继续按代币精度限制小数位数。
 - RouteFi 用户交易只允许先询价再按固定 Route 提交；`QuoteEngine.quoteBest*` 仅用于路线发现，前端和 Handler 均不得恢复 `SwapExecutor` 的链上重选路线提交入口。
 - 新版 RouteFi Handler 的 `QuoteEngine` 与 `SwapExecutor` 必须由前端按同一个 `RouteFiContracts` 参数传入，不再固化进 Handler runtime；Handler 必须拒绝零地址和无 runtime code 地址。更换 Handler 时必须把地址、ABI、调用参数与测税缓存版本原子切换，不增加新旧 RouteFi 配置不一致时临时停用 Handler 的过渡功能。
 - BSC RouteFi 的 base token 必须直接复用 `src/ecosystems/evm/domains/tokens/common-tokens.ts` 当前常用代币集合，当前为 `BNB / WBNB / ETH / USDT / USDC / USD1 / FIST`；不得在 RouteFi config、feeMode、UI 或文档中维护第二份地址/符号列表。后续调整常用代币时，选币约束、feeMode 和 RouteFi base 判断必须自动同步。
@@ -34,6 +35,7 @@
 - RouteFi Handler 测税按 route family 分级：纯 V2/V3、1–4 条连续且每 leg 单池时，必须把完整买入 Route 逆序逐腿反转并验证同池卖出 Route；买入 Route 含 `protocolType=2`（Pancake Infinity）或 `protocolType=4`（Uniswap V4）时不得伪造反向 adapterData，改用 Handler 原始 `simulateTokenTaxes` 独立发现 buy/sell 最优路线。V2/V3 adapter、token 连续性、fee、pool、route hash 校验失败以及 Custom Router/未知协议仍保持 `unavailable/failed`，不得借 V4-family fallback 掩盖实现错误。
 - Infinity/V4 的 independent-route 只属于 `eth_call` 测税回退，不得用于用户交易重选路线，也不得恢复 V4/Pancake Infinity 流动性管理。用户交易仍必须按最近一次同上下文成功 quote 的固定 Route 提交，并由 `eth_estimateGas` 校验当前可执行性。
 - Handler 测税结果必须以单 token evidence 为缓存单元，在组合币对方向税率之前按 chain、effective account、模拟模式、route/context hash、Handler/config/cache schema、样本金额、transfer probe 和 flags 隔离。成功 evidence 写入独立 IndexedDB `w.handlerTaxCache.v1`，内存热层每链最多64条、全局最多128条；1小时内为 `trusted-exact`，1–6小时为 `bootstrap`，6小时–30天为 `display-only`；trusted exact 或 `status='failed'` 但当前方向已得到完整 fresh 税率时可作为 Handler 税率参与自动滑点，失败/不可用只保留15秒内存负缓存。每次有效选币仍请求后台更新，但同 exact key 复用 in-flight 且成功后30秒冷却；自动滑点下快速提交必须等待既有测税 Promise 完成并先把结果应用到页面状态：当前方向存在可用实测税率时更新滑点，failed/unavailable 且当前方向无结果，或只有 bootstrap/display-only 时沿用当前第三方/手动候补滑点，不得因此阻断交易或另起测税。随后统一等待当前有效滑点匹配的 executable quote，等待报价期间必须保持 quote 调度可运行且同一个期望 key 只主动刷新一次。RouteFi 交易按钮点击事件必须同步创建提交会话并进入 `waitingDependencies`，CTA 立即显示 loading，不得等待提交控制器、测税协调器或钱包依赖 chunk 加载；Quote 暂停只能由 `SubmitAttempt` 的交易构造/发送阶段驱动，不得恢复 `finalLoading` 或让旧 `SwapStatus` 参与 CTA 判定。选币或导入代币刚清空旧 `quoteResult` 的过渡阶段必须按当前 Swap mode 识别 RouteFi，并等待同一次提交所需的 executable quote 与已启动 readiness 后自动继续，不得要求用户再次点击；模块加载异常必须退出 loading 并进入可重试失败态。提交上下文只绑定用户主动编辑侧金额，被动预估金额随新报价更新不得取消等待；3000ms 展示缓存 freshness 到期不等于 executable snapshot 失效。手动滑点不新增测税门禁。共享 `SwapPanelView` 只负责渲染调用方提供的唯一 `submitAction`，不得恢复通用 submit text/loading/disabled/onSubmit 回退或同时挂载多个真实 CTA。
+- 钱包在授权、普通发送或 EIP-5792 批量发送阶段返回用户拒绝时，属于可恢复的取消结果：保留现有 executable quote、回到 `previewReady` 并结束当前 `SubmitAttempt`，错误区域可提示“用户已取消”，但不得把该提示固化成禁用 CTA 或要求编辑表单后才能再次提交。
 - EVM Swap 自动滑点在没有用户历史偏好时默认开启，用户明确选择手动滑点后持久化关闭状态。自动滑点优先使用当前方向非 `null` 的 Handler 实测税率；`status='failed'` 但当前方向已经得到税率时仍视为 Handler 可用。Handler 当前方向没有税率时，GoPlus 与 Honeypot 的有效方向税率统一为 bps 后取算术平均值并向上取整，只有一个有效来源时使用该来源；两者都不可用时保留自动偏好并临时使用已保存的手动滑点。第三方候补允许参与 `税率 + 1%` 自动滑点，不与 Handler 比较或验证，不新增税率来源/差异 UI。有效滑点超过 10% 时不得阻止报价或交易，只把 Swap 交易按钮切换为 warning 背景；手动和自动滑点仍共同遵守 80% 总上限。
 - GoPlus/Honeypot 候补只接受成功、方向明确、可解析且处于 `0–10000 bps` 的值；0 税是有效值。Honeypot 明确 `simulationSuccess=false` 时不得使用其税率。第三方 5 分钟风险缓存与 Handler 路径缓存必须使用独立命名空间。
 - 测税准备必须优先复用 fresh 路径缓存和兼容的 confirmed/seed quote。只有 chain、标准化后的 native/wrapped 方向、token、Exact Input、feeMode、配置版本、slippage 和样本金额完全一致时才能复用整份 quote；金额不一致时只能复用兼容 route，并按 `0.001 BNB` 样本重新 `quoteRouteExactInput`，不得复用旧 `amountOut`、UI-only 偏移值、final calldata 或提交边界数据。复用与测税不得阻塞主交易 quote。

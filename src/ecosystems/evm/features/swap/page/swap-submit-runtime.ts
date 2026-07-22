@@ -5,7 +5,7 @@ import type { GasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
 import { resolveGasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
 import { switchWalletChain } from '../../../domains/wallet/eip1193';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
-import { formatOnChainError } from '../../../../../shared/errors/onchain-error';
+import { formatOnChainError, isUserRejectedError } from '../../../../../shared/errors/onchain-error';
 import { t } from '../../../../../shared/i18n';
 import { friendlyError } from '../../../domains/routefi/errors';
 import type { Address, FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
@@ -459,7 +459,9 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
       }
     }
     const message = friendlyError(effectiveSubmitError);
-    input.setStatus('error');
+    // Wallet cancellation is recoverable: keep the executable quote available and
+    // release the submit attempt instead of turning the CTA into a persistent error.
+    input.setStatus(isUserRejectedError(effectiveSubmitError) ? 'previewReady' : 'error');
     input.setError(message);
     notifyTx({
       chainId: input.chainId,

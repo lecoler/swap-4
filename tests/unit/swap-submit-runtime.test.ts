@@ -229,6 +229,30 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(submitSwapTxMock).toHaveBeenCalledWith(wallet, { ...finalQuote, swapTx: preparedSwapTx });
   });
 
+  it('returns to preview ready after the user cancels the wallet transaction', async () => {
+    const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
+    const quote = routeFiQuote(executableQuoteKey, preview);
+    const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
+    const setStatus = vi.fn();
+    const setError = vi.fn();
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
+    prepareRouteFiTransactionMock.mockResolvedValueOnce({ ...swapTx, gas: '240000' });
+    submitSwapTxMock.mockRejectedValueOnce({ code: 4001, message: 'User rejected the request.' });
+
+    await runSwapSubmit(buildInput({
+      quoteResult: quote,
+      preview,
+      routeFiRecipient: wallet.account,
+      routeFiRecipientRequired: true,
+      setStatus,
+      setError,
+    }));
+
+    expect(buildFinalQuoteForSourceMock).toHaveBeenCalledWith(expect.objectContaining({ recipient: wallet.account }));
+    expect(setStatus).toHaveBeenLastCalledWith('previewReady');
+    expect(setError).toHaveBeenLastCalledWith('用户已取消');
+  });
+
   it('refreshes the submitted token allowance in the background after the swap receipt succeeds', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
     const quote = routeFiQuote(executableQuoteKey, preview);

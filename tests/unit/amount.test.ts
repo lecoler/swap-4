@@ -33,6 +33,13 @@ describe('amount utilities', () => {
     expect(limitDecimalPlaces('123', 18)).toBe('123');
   });
 
+  it('removes redundant leading zeroes while preserving editable decimal text', () => {
+    expect(limitDecimalPlaces('00000.1', 18)).toBe('0.1');
+    expect(limitDecimalPlaces('00001', 18)).toBe('1');
+    expect(limitDecimalPlaces('00000.', 18)).toBe('0.');
+    expect(limitDecimalPlaces('00000.0100', 18)).toBe('0.0100');
+  });
+
   it('keeps invalid decimal text so the form can show a validation state', () => {
     expect(limitDecimalPlaces('0.0.1212', 18)).toBe('0.0.1212');
   });

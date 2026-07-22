@@ -904,6 +904,17 @@ describe('SwapPage quote timing', () => {
     expect(document.querySelector('.error')).toBeNull();
   });
 
+  it('normalizes redundant leading zeroes without dropping the editable decimal suffix', async () => {
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    const payInput = screen.getByLabelText('支付') as HTMLInputElement;
+    fireEvent.input(payInput, { target: { value: '00000.1' } });
+
+    expect(payInput.value).toBe('0.1');
+  });
+
   it('keeps submit errors in the error banner instead of the disabled quote button', async () => {
     vi.mocked(submitSwapTx).mockRejectedValueOnce(new Error('submit failed'));
     const fetcher = createFetchMock();
@@ -920,6 +931,24 @@ describe('SwapPage quote timing', () => {
 
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('submit failed'));
     expect(screen.queryByRole('button', { name: 'submit failed' })).toBeNull();
+  });
+
+  it('restores the swap button after the user cancels the wallet transaction', async () => {
+    vi.mocked(submitSwapTx).mockRejectedValueOnce({ code: 4001, message: 'User rejected the request.' });
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(200);
+
+    fireEvent.click(screen.getByRole('button', { name: '交易' }));
+    await flushEffects();
+
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('用户已取消'));
+    const button = screen.getByRole('button', { name: '交易' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
   });
 
   it('initializes tokens without requesting the deprecated RouteFi token list', async () => {

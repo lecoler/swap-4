@@ -37,12 +37,14 @@ export function unitsToDecimal(value: string | undefined, decimals: number): str
 }
 
 export function limitDecimalPlaces(value: string, tokenDecimals: number, maxPlaces = 9): string {
-  if (!value || !value.includes('.')) return value;
-  if (!/^\d*(?:\.\d*)?$/.test(value.trim())) return value;
+  if (!value) return value;
+  if (!/^\d*(?:\.\d*)?$/.test(value)) return value;
   const [whole, fraction = ''] = value.split('.');
+  const safeWhole = whole.replace(/^0+(?=\d)/, '') || '0';
+  if (!value.includes('.')) return safeWhole;
   const places = Math.max(0, Math.min(tokenDecimals, maxPlaces));
-  if (places === 0) return whole || '0';
-  return `${whole || '0'}.${fraction.slice(0, places)}`;
+  if (places === 0) return safeWhole;
+  return `${safeWhole}.${fraction.slice(0, places)}`;
 }
 
 export function percentDecimalAmount(value: string, tokenDecimals: number, percent: number, maxPlaces = 9): string {
