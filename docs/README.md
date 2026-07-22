@@ -1,6 +1,6 @@
 # W 文档入口
 
-更新时间：2026-07-21
+更新时间：2026-07-22
 
 本目录只保留当前有效的规则、实现状态、开发索引、专项接入说明、人工验收入口，以及用户明确要求保留的待执行开发计划。不保留逐任务完成流水、已完成设计草案、临时排查记录和已被当前规范吸收的原始 handoff；历史过程统一从 Git 查询。
 
@@ -26,6 +26,7 @@
 | 人工验收 | [`manual-verification/README.md`](manual-verification/README.md) | 真实钱包、真实 App、真实交易和链级样本验收入口 |
 | 后端交付 | [`backend/README.md`](backend/README.md) | 后端交付入口 |
 | 后端交付 | [`backend/static-json-data-backend-integration.md`](backend/static-json-data-backend-integration.md) | 当前静态 JSON 数据发布契约 |
+| 待执行计划 | [`plans/routefi-expert-recipient.md`](plans/routefi-expert-recipient.md) | RouteFi 专家模式与自定义接收地址实施计划及风险复核 |
 
 ## 已清理内容
 
