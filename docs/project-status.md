@@ -51,7 +51,7 @@
 | Solana Swap | 独立动态 runtime、注入钱包、token/balance、muskcloud quote/swap/token、Jupiter Price v3 估值、风险、wrap、K 线和本地历史已接入；Solana 钱包发现、连接、账号切换、签名/拒签及小额交易已由用户确认完成人工验证 |
 | EVM 流动性 | BSC V2/V3 添加、查询、移除、V3 收益领取/空仓位销毁、已有 V3 NFT increase；Pancake/Uniswap/FSTSwap adapter 已接入 |
 | 交易设置 | 手动/自动滑点、默认自动偏好、超过 10% 的 warning 交易按钮、交易速度、节省 Gas、钱包能力检测和持久化已完成；EVM Swap 设置提供专家模式，RouteFi 可填写经 checksum 校验且非零的输出接收地址，支持一键使用当前钱包；移动端设置弹层会随 `visualViewport` 在软键盘弹起时收缩，并将自定义滑点输入框保持在可视区域内；档位选中态和所有开关为 `color-mix()` 不兼容设备提供主题 token 回退；Liquidity 不使用自动滑点 |
-| 交易反馈 | 全局交易 toast、区块浏览器跳转和本地交易历史；交易 hash/receipt 会回写同一记录状态，专家 RouteFi swap/batch 的 toast 与本地记录以统一规则省略实际接收地址，保留完整悬停信息和复制值，复制按钮紧跟地址右侧 12px 并水平对齐 |
+| 交易反馈 | 全局交易 toast、区块浏览器跳转和本地交易历史；交易 hash/receipt 会回写同一记录状态，专家 RouteFi swap/batch 的 toast 与本地记录以统一规则省略实际接收地址，保留完整悬停信息和复制值，复制按钮紧跟地址右侧 6px 并水平对齐 |
 | 交易记录页 | `/transactions` 共用真实接口页面，按当前钱包和链分页读取；相同完整时间戳合并为一行，金额保持接口序列倒序；支持断开、加载、空、失败重试和浅色主题可访问颜色 |
 
 ## 技术与质量状态
@@ -61,7 +61,7 @@
 - EVM 列表余额预取保持独立动态 runtime，不进入 `SwapPage` 静态 viem/Multicall 依赖图；选择器通过内存快照订阅渐进展示余额。Solana 继续复用既有页面级列表余额预取、请求去重和交易后强制刷新实现。
 - 全局 CSS 按 tokens/base/primitives/components/utilities 分层，榜单、弹层扩展样式和交易记录路由样式异步加载；初始 CSS 受 11.5KB gzip 门禁保护。
 - 生态 runtime 下载期间继续保留与最终 Swap 主卡同尺寸的骨架，并在原位显示 M loader；EVM/Solana 不设置人为最短展示时间，真实模块与 quick RPC 完成后立即进入应用。系统启用“减少动态效果”时，品牌跑线、Banner 流光、节目单刷新旋转和数据骨架脉冲等功能性 Loading 仍保留原动画。慢网下不再切换成独立居中加载页。`pnpm run build` 已直接包含严格首屏 runtime 边界检查，单独构建生产包不会跳过加载预算。
-- 2026-07-22 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算、内部 RPC 泄漏与严格首屏 runtime 边界检查通过，924 modules transformed。当前关键产物严格门禁口径 gzip：SwapPage 21.04KB、SolanaShell 14.87KB、Solana 静态闭包 35.82KB、初始 CSS 9.41KB；dialog-extras CSS 5.85KB、recipient feature CSS 0.40KB，地址校验继续位于异步 viem chunk，最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
+- 2026-07-22 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算、内部 RPC 泄漏与严格首屏 runtime 边界检查通过，924 modules transformed。当前关键产物严格门禁口径 gzip：SwapPage 21.03KB、SolanaShell 14.86KB、Solana 静态闭包 35.82KB、初始 CSS 9.41KB；dialog-extras CSS 5.85KB、recipient feature CSS 0.40KB，地址校验继续位于异步 viem chunk，最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
 - 本地首屏测量固定覆盖五类 profile；最新 Fast 4G + 4× CPU 测量全部通过，无禁止 chunk、console error 和横向溢出。时序明细只保存在 `.tmp/first-screen-load-latest.json`，不在文档固化易受机器状态影响的耗时快照。
 - RouteFi 原生币 MAX 当前按 2,500,000 gas 初始安全预算预留费用；route-specific 成功预估会在当前会话以额外 10% headroom 收敛预算，最终交易仍必须通过实时 `eth_estimateGas`。
 - 2026-07-21 合约错误统一解析改动的 86 项定向单元测试、TypeScript、全量 lint 和 i18n 均通过；全量单元测试为 1369/1372 通过，剩余 3 项仍是仓库既有静态数据 fixture 与 manifest SHA-256 不一致（BSC token list、BSC ranking 及 banner 联动校验），与本轮错误解析无关。
@@ -73,6 +73,7 @@
 - 2026-07-22 修复钱包拒签与金额输入：专家 RouteFi 及普通发送在用户取消钱包请求后会回到 `previewReady` 并释放提交会话，CTA 可立即再次交易；金额受控输入会把 `00000.1` 等冗余前导零格式规范化为 `0.1`，同时保留 `0.` 和小数末尾零。85 项定向测试、TypeScript、lint、i18n 和生产构建门禁通过；全量单测 1391/1394 通过，剩余 3 项仍为既有静态 fixture hash 不一致。
 - 2026-07-22 修复 common 币对测税状态与接收地址展示：USDT→BNB 等 common→common RouteFi 组合同步归零，不再加载 Handler 测税 runtime 或短暂显示“测税中”；成交 toast 与历史记录统一省略接收地址，同时保留完整悬停信息和复制值，地址与复制按钮水平居中对齐。12 项定向测试、TypeScript、lint、i18n、生产日志和构建门禁通过；Chrome 实测 USDT→BNB 从输入到报价全程未出现“测税中”、税率为买/卖/转 0%，历史记录接收地址与复制按钮中心偏差为 0px。全量单测 1393/1396 通过，剩余 3 项仍为既有静态 fixture hash 不一致。
 - 2026-07-22 完成交易反馈和旧移动浏览器兼容修复：历史记录与链上 toast 的复制按钮紧跟省略地址右侧 12px；`Pancake: TRANSFER_FAILED` 的字符串与 ABI 编码形式统一输出可调整滑点/数量的国际化说明；设置弹层为 `color-mix()` 不兼容设备补充主题 token 背景、轨道和滑块回退。84 项相关测试、TypeScript、lint、i18n、生产日志与构建门禁通过；Chrome 390×844 实测选中态和三个设置开关均可见，历史接收地址实际间距 12px、垂直中心偏差 0px且无控制台警告。全量单测 1396/1399 通过，剩余 3 项仍为既有静态 fixture hash 不一致。
+- 2026-07-22 接收地址复制间距由 12px 收紧为 6px，历史记录与链上 toast 继续共用同一地址行样式，完整地址、悬停信息和复制值不变。28 项定向测试、TypeScript、lint 和生产构建门禁通过；Chrome 实测历史记录地址与复制图标实际间距 6px、垂直中心偏差 0px，且无控制台警告。
 - ESLint 10 flat config 已接入 JavaScript、TypeScript、TSX 和 Preact Hooks 检查；格式规则与当前 WebStorm 代码格式保持兼容。
 - 完整质量门禁为 `pnpm run check`（包含 lint）；发布前使用 `pnpm run check:full`。
 - `pnpm run build` 在生产构建和全部构建门禁通过后，自动执行 Windows 发布压缩脚本：把 `dist` 内容压缩为 `musk4-yyyyMMdd-HH-mm-ss.zip`，校验 ZIP 根目录存在 `index.html` 后移动到 `D:\LAN Sharing\www\musk-4`。仅需重新压缩当前 `dist` 时可执行 `pnpm run package:zip`。

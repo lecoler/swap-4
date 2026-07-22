@@ -50,7 +50,7 @@
 - 移动端交易设置 bottom sheet 必须由共享 `SwapSettingsDialogView` 按 `window.visualViewport` 的实时高度和顶部偏移约束可见区域，软键盘弹起或浏览器视口滚动时同步收缩弹层并把自定义滑点输入框滚动到可见区域中部；不得只依赖 `vh/dvh` 假设软键盘一定会调整 layout viewport。桌面端布局与弹层焦点恢复行为保持不变。
 - 设置弹层的档位选中态、主题开关和设置开关属于关键可操作状态；使用 `color-mix()` 增强颜色时，必须先声明基于现有主题 token 的兼容背景/描边，确保不支持 `color-mix()` 的旧 Android WebView、旧 Chrome 或旧版 iOS WebKit 仍可看见选中态、轨道和滑块。
 - EVM Swap 设置弹层可开启专家模式；仅 RouteFi 模式显示自定义接收地址。地址必须由异步 viem `getAddress()` 规范化并拒绝零地址；空值/非法值在现有 CTA 表单状态层阻止提交。recipient 不得进入询价、价格或 Route key，只进入 FinalQuote/readiness/submit identity；地址变化必须废弃旧 calldata，普通发送、授权后重建和 EIP-5792 batch 必须使用同一捕获地址，交易 sender、授权 owner 与输入资产始终属于连接钱包。普通模式不得显式传 recipient，继续由合约构建层回退连接钱包。
-- 专家 RouteFi 的成交 toast 与本地交易历史可用既有 `compactAddress()` 生成可见接收地址，但完整地址必须继续保存在记录、`title` 和复制值中；复制按钮紧跟地址右侧并保持 12px 间隔，同一行垂直居中，窄屏只压缩文本列，不得压缩或错位复制按钮。
+- 专家 RouteFi 的成交 toast 与本地交易历史可用既有 `compactAddress()` 生成可见接收地址，但完整地址必须继续保存在记录、`title` 和复制值中；复制按钮紧跟地址右侧并保持 6px 间隔，同一行垂直居中，窄屏只压缩文本列，不得压缩或错位复制按钮。
 - EVM/Solana Swap 金额区域的风险入口统一显示“风险检测”，severity、颜色、loading 与风险详情中的真实等级文案保持不变。
 
 ## 维护要求

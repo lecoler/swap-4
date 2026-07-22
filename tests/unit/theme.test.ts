@@ -124,7 +124,7 @@ describe('theme', () => {
     const recipientRule = css.match(/\.tx-recipient-line\s*\{[^}]+}/)?.[0] ?? '';
 
     expect(recipientRule).toContain('display: flex;');
-    expect(recipientRule).toContain('gap: 12px;');
+    expect(recipientRule).toContain('gap: 6px;');
     expect(recipientRule).toContain('justify-content: flex-start;');
     expect(recipientRule).not.toContain('grid-template-columns');
   });
