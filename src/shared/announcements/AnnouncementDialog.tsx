@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import type { AnnouncementDialogProps } from './announcement-view-model';
 
 function displayPublishedAt(value: string): string {
-  return value.replace(/\//g, '.');
+  return value.slice(0, 10).replace(/\//g, '.');
 }
 
 export function AnnouncementDialog(props: AnnouncementDialogProps) {
@@ -45,7 +45,11 @@ export function AnnouncementDialog(props: AnnouncementDialogProps) {
                 <span class="announcement-timeline-node" />
               </span>
               <article class="announcement-timeline-card">
-                <time class="announcement-date" dateTime={new Date(Number(announcement.id)).toISOString()}>
+                <time
+                  class="announcement-date"
+                  dateTime={new Date(Number(announcement.id)).toISOString()}
+                  title={announcement.publishedAt}
+                >
                   {displayPublishedAt(announcement.publishedAt)}
                 </time>
                 <p class="announcement-content">{announcement.content}</p>

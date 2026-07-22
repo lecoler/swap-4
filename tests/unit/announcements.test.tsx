@@ -114,6 +114,14 @@ describe('announcement UI', () => {
     expect(mobileStyles).toMatch(/\.announcement-dialog::before\s*\{[^}]*display:\s*none;/s);
   });
 
+  it('uses a continuous themed rail, hollow nodes, date pills, and borderless entries', () => {
+    expect(announcementCss).toMatch(/\.announcement-timeline::before\s*\{[^}]*top:\s*17px;[^}]*background:\s*var\(--accent\);/s);
+    expect(announcementCss).toMatch(/\.announcement-timeline-node\s*\{[^}]*margin-top:\s*6px;[^}]*border:\s*5px solid var\(--accent\);[^}]*background:\s*var\(--panel-elevated\);/s);
+    expect(announcementCss).toMatch(/\.announcement-date\s*\{[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--accent-soft\);/s);
+    expect(announcementCss).toMatch(/\.announcement-timeline-card\s*\{[^}]*margin-bottom:\s*42px;\s*\}/s);
+    expect(announcementCss).toMatch(/\.announcement-content\s*\{[^}]*margin-left:\s*40px;[^}]*white-space:\s*pre-wrap;/s);
+  });
+
   it('renders a non-dismissible centered timeline and marks the latest item viewed after rendering', () => {
     const onViewed = vi.fn();
     const onClose = vi.fn();
@@ -132,7 +140,7 @@ describe('announcement UI', () => {
     const dialog = screen.getByRole('dialog', { name: 'MuskSwap 动态' });
     fireEvent.click(dialog);
     expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByText('2026.07.22 10:30')).toBeTruthy();
+    expect(screen.getByText('2026.07.22').getAttribute('title')).toBe('2026/07/22 10:30');
     expect(container.querySelector('.announcement-content')?.textContent).toBe(payload.announcements[0]!.content);
     expect(container.querySelector('.announcement-content b')).toBeNull();
     expect(onViewed).toHaveBeenCalledWith(payload.announcements[0]!.id);

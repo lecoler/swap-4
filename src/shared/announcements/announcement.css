@@ -1,10 +1,10 @@
 .announcement-dialog {
-  width: min(552px, calc(100vw - 32px));
+  width: min(600px, calc(100vw - 32px));
   max-height: min(760px, calc(100dvh - 32px));
 }
 
 .announcement-dialog-body {
-  padding: 14px 18px 22px;
+  padding: 16px 26px 28px;
 }
 
 .announcement-status {
@@ -29,6 +29,7 @@
 }
 
 .announcement-timeline {
+  position: relative;
   display: grid;
   gap: 0;
   margin: 0;
@@ -36,58 +37,44 @@
   list-style: none;
 }
 
+.announcement-timeline::before {
+  position: absolute;
+  top: 17px;
+  bottom: 0;
+  left: 11px;
+  width: 2px;
+  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 68%, transparent);
+  content: '';
+}
+
 .announcement-timeline-item {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-columns: 46px minmax(0, 1fr);
   min-width: 0;
 }
 
 .announcement-timeline-rail {
   position: relative;
   display: flex;
-  justify-content: center;
-}
-
-.announcement-timeline-rail::before {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  background: var(--accent);
-  content: '';
-}
-
-.announcement-timeline-item:first-child .announcement-timeline-rail::before {
-  top: 16px;
-}
-
-.announcement-timeline-item:last-child .announcement-timeline-rail::before {
-  bottom: calc(100% - 17px);
-}
-
-.announcement-timeline-item:only-child .announcement-timeline-rail::before {
-  display: none;
+  justify-content: flex-start;
 }
 
 .announcement-timeline-node {
   position: relative;
   z-index: 1;
-  width: 12px;
-  height: 12px;
-  margin-top: 10px;
-  border: 3px solid var(--panel-elevated);
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  margin-top: 6px;
+  border: 5px solid var(--accent);
   border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  background: var(--panel-elevated);
 }
 
 .announcement-timeline-card {
   min-width: 0;
-  margin-bottom: 16px;
-  padding: 10px 14px 14px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
+  margin-bottom: 42px;
 }
 
 .announcement-timeline-item:last-child .announcement-timeline-card {
@@ -96,20 +83,23 @@
 
 .announcement-date {
   display: inline-flex;
-  padding: 5px 13px;
-  border: 1px solid var(--accent);
+  align-items: center;
+  min-height: 34px;
+  padding: 6px 17px;
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent-strong);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   line-height: 1.2;
 }
 
 .announcement-content {
-  margin-top: 10px;
+  margin-top: 22px;
+  margin-left: 40px;
   color: var(--text);
-  line-height: 1.65;
+  font-size: 15px;
+  line-height: 2;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -133,14 +123,19 @@
   }
 
   .announcement-dialog-body {
-    padding-inline: 12px;
+    padding: 14px 14px 22px;
   }
 
   .announcement-timeline-item {
-    grid-template-columns: 20px minmax(0, 1fr);
+    grid-template-columns: 38px minmax(0, 1fr);
   }
 
   .announcement-timeline-card {
-    padding-inline: 11px;
+    margin-bottom: 34px;
+  }
+
+  .announcement-content {
+    margin-top: 18px;
+    margin-left: 14px;
   }
 }
