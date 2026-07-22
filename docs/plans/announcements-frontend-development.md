@@ -45,9 +45,11 @@ interface AnnouncementsPayload {
 - item 精确字段只允许 `id/content/publishedAt`。
 - `id` 严格匹配 `^\d{13}$`，数组内唯一并按 ID 倒序。
 - `publishedAt` 严格匹配 `YYYY/MM/DD HH:mm`，按 `Asia/Shanghai` 与 ID 精确到分钟一致。
-- `content` trim 后 1–4000 字符，允许换行、空行和 Emoji；不解析任何富文本语义。
+- `content` 完成 CRLF/CR → LF 与 ECMAScript `String.prototype.trim()` 首尾清理后，按 Unicode code point 计数为 1–4000 个；允许换行、空行和 Emoji，不解析任何富文本语义。
 - 最多 30 条，公告 JSON 最大 256 KiB。
 - Manifest 和公告 payload 的 `schemaVersion` 只校验为正整数，不用于选择加载路径或 UI 行为；功能只根据 `resources.announcements` 是否存在判断。
+- Manifest `schemaVersion=2` 与公告 payload `schemaVersion=1` 相互独立；顶层 `updatedAt` 保持 UTC RFC3339，只有 item `publishedAt` 使用北京时间展示格式。
+- `announcements: []` 是 entry 存在时的合法空快照；Manifest 缺少 announcements 才表示功能未启用。
 
 ## 4. 静态数据层
 
@@ -66,9 +68,9 @@ interface AnnouncementsPayload {
 3. 将 Manifest `schemaVersion` 类型放宽为正整数，保留严格顶层字段校验，不建立版本分支。
 4. 新增 `StaticAnnouncement`、`AnnouncementsPayload` 和 parser。
 5. 校验真实日历时间；不得使用浏览器对斜杠日期格式不一致的 `Date.parse()`。
-6. 使用 `Intl.DateTimeFormat` 的固定 `Asia/Shanghai` 配置或等价纯函数，从 ID 生成期望的 `publishedAt` 并比较。
-7. 校验 ID 唯一、严格倒序、最多 30 条及 content 规则。
-8. 保留 content 内部换行；渲染层只把它作为文本节点。
+6. 使用 `Intl.DateTimeFormat(..., { timeZone: 'Asia/Shanghai', hourCycle: 'h23', ... }).formatToParts()` 或等价纯函数，从 ID 组装固定 `YYYY/MM/DD HH:mm` 并比较；不得依赖 locale 默认分隔符或午夜 `24:00` 行为。
+7. 校验 ID 唯一、严格倒序、最多 30 条及 content 规则；使用 `Array.from(content).length` 或等价实现按 Unicode code point 计数，不使用 JavaScript UTF-16 `string.length` 作为字符口径。
+8. 要求 content 已符合后端规范化结果并保留内部换行；渲染层只把它作为文本节点，不在解析成功后再次改变正文。
 
 ### 4.2 client 与缓存
 
@@ -89,6 +91,7 @@ getAnnouncements(options?: {
 行为：
 
 - Manifest 没有 announcements：返回 `source: 'disabled'` 与合法空 payload，不请求公告 URL，也不展示旧缓存。
+- Manifest 有 announcements 且 payload 为 `announcements: []`：作为成功的 fresh/cached/stale 空快照处理，不得映射为 disabled 或 unavailable。
 - entry hash 等于缓存 hash：返回已校验缓存。
 - hash 变化：下载最多 256 KiB，校验原始字节 SHA-256 后解析。
 - 新数据成功后写入全局单 key `w.staticData.announcements.v1`。
@@ -207,8 +210,9 @@ controller 负责：
 - entry URL/hash、payload version 和内容 hash 严格一致。
 - ID 非 string、非 13 位、重复、乱序均拒绝。
 - `publishedAt` 格式错误、非法日期、非北京时间或与 ID 不一致均拒绝。
-- content 空白、超过 4000、换行、空行、Emoji、类似 HTML/URL 的普通文本覆盖。
+- content 空白、非规范化换行/首尾空白、Unicode code point 4000/4001 边界、组合 Emoji、空行及类似 HTML/URL 的普通文本覆盖。
 - 30 条成功、31 条失败、256 KiB 边界覆盖。
+- announcements entry 缺失与 entry 指向合法空数组的状态必须分别覆盖。
 - missing entry 不请求内容、不读取旧公告缓存。
 - fresh/cached/stale/disabled/unavailable、独立超时和 Manifest 四类资源并发去重覆盖。
 

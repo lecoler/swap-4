@@ -4,7 +4,7 @@
 
 状态：基础数据契约 v1 已由后端实现并验证通过，前端 schema、Manifest client、SHA-256 校验和 last-known-good 缓存已实现。公告资源属于待实施增量，单独见 [`announcements-static-json-backend-plan.md`](announcements-static-json-backend-plan.md)。
 
-本文是当前唯一直接交付静态数据与对象存储负责人的规范。它只保留前后端必须共同遵守的协议，不内嵌容易漂移的发布脚本；发布工具应在后端仓库实现并测试。
+本文是已实现基础静态数据契约的事实源，只保留前后端必须共同遵守的协议，不内嵌容易漂移的发布脚本；发布工具应在后端仓库实现并测试。公告增量完成并合入本文前，以 [`announcements-static-json-backend-plan.md`](announcements-static-json-backend-plan.md) 为公告部分的补充规范，其他资源仍以本文为准。
 
 ## 1. 文件结构
 
