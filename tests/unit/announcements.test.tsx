@@ -114,14 +114,15 @@ describe('announcement UI', () => {
     expect(mobileStyles).toMatch(/\.announcement-dialog::before\s*\{[^}]*display:\s*none;/s);
   });
 
-  it('uses a continuous themed rail, hollow nodes, date pills, and borderless entries', () => {
+  it('uses a subdued rail with only the latest node and date pill emphasized', () => {
     expect(announcementCss).toMatch(/\.announcement-dialog\s*\{[^}]*max-height:\s*60vh;[^}]*max-height:\s*60dvh;/s);
     expect(announcementCss).toMatch(/\.announcement-dialog-body\s*\{[^}]*padding:\s*6px 0;/s);
     expect(announcementCss).toMatch(/\.announcement-dialog \.dialog-title-group\s*\{[^}]*margin-left:\s*5\.5px;/s);
     expect(announcementCss).toMatch(/\.announcement-dialog \.dialog-title-group::before\s*\{[^}]*width:\s*5px;[^}]*height:\s*32px;[^}]*background:\s*var\(--accent\);[^}]*content:\s*'';/s);
-    expect(announcementCss).toMatch(/\.announcement-timeline::before\s*\{[^}]*top:\s*10px;[^}]*background:\s*var\(--accent\);/s);
+    expect(announcementCss).toMatch(/\.announcement-timeline::before\s*\{[^}]*top:\s*10px;[^}]*background:\s*var\(--line\);/s);
     expect(announcementCss).toMatch(/\.announcement-timeline-item\s*\{[^}]*grid-template-columns:\s*24px minmax\(0, 1fr\);/s);
-    expect(announcementCss).toMatch(/\.announcement-timeline-node\s*\{[^}]*width:\s*16px;[^}]*height:\s*16px;[^}]*margin-top:\s*2px;[^}]*border:\s*4px solid var\(--accent\);[^}]*background:\s*var\(--panel-elevated\);/s);
+    expect(announcementCss).toMatch(/\.announcement-timeline-node\s*\{[^}]*width:\s*16px;[^}]*height:\s*16px;[^}]*margin-top:\s*2px;[^}]*border:\s*4px solid var\(--line\);[^}]*background:\s*var\(--panel-elevated\);/s);
+    expect(announcementCss).toMatch(/\.announcement-timeline-item:first-child \.announcement-timeline-node\s*\{[^}]*border-color:\s*var\(--accent\);/s);
     const dateRule = announcementCss.match(/\.announcement-date\s*\{[^}]*\}/s)?.[0] ?? '';
     expect(dateRule).toMatch(/padding:\s*3px 6px;/);
     expect(dateRule).toMatch(/background:\s*var\(--panel-2\);/);

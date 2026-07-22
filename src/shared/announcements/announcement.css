@@ -57,8 +57,7 @@
   bottom: 0;
   left: 8px;
   width: 2px;
-  background: var(--accent);
-  background: color-mix(in srgb, var(--accent) 68%, transparent);
+  background: var(--line);
   content: '';
 }
 
@@ -81,9 +80,13 @@
   width: 16px;
   height: 16px;
   margin-top: 2px;
-  border: 4px solid var(--accent);
+  border: 4px solid var(--line);
   border-radius: 50%;
   background: var(--panel-elevated);
+}
+
+.announcement-timeline-item:first-child .announcement-timeline-node {
+  border-color: var(--accent);
 }
 
 .announcement-timeline-card {
