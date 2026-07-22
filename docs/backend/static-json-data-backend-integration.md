@@ -1,8 +1,8 @@
 # MuskSwap 静态 JSON 数据发布契约
 
-更新时间：2026-07-21
+更新时间：2026-07-22
 
-状态：数据契约 v1。前端 schema、Manifest client、SHA-256 校验和 last-known-good 缓存已实现；外部测试/生产环境的部署状态由部署方单独维护。
+状态：基础数据契约 v1 已由后端实现并验证通过，前端 schema、Manifest client、SHA-256 校验和 last-known-good 缓存已实现。公告资源属于待实施增量，单独见 [`announcements-static-json-backend-plan.md`](announcements-static-json-backend-plan.md)。
 
 本文是当前唯一直接交付静态数据与对象存储负责人的规范。它只保留前后端必须共同遵守的协议，不内嵌容易漂移的发布脚本；发布工具应在后端仓库实现并测试。
 

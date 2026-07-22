@@ -84,7 +84,10 @@
 
 ## 当前未完成事项
 
-当前没有进行中的自动化开发计划或待人工验收事项。后续必须依赖真实钱包、真实 App、真实交易或链级样本的新事项统一放在 [`manual-verification/`](manual-verification/README.md)。
+- 公告静态 JSON 后端增量等待按 [`backend/announcements-static-json-backend-plan.md`](backend/announcements-static-json-backend-plan.md) 实施与联调。
+- 公告前端功能已完成方案确认，等待按 [`plans/announcements-frontend-development.md`](plans/announcements-frontend-development.md) 执行开发。
+
+当前没有待人工验收事项。后续必须依赖真实钱包、真实 App、真实交易或链级样本的新事项统一放在 [`manual-verification/`](manual-verification/README.md)。
 
 ## 当前事实源
 
@@ -93,3 +96,4 @@
 - 运行时与分包边界：[`ecosystem-runtime-boundary.md`](ecosystem-runtime-boundary.md)
 - RouteFi：[`routefi-onchain-integration.md`](routefi-onchain-integration.md)、[`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md)
 - 静态数据后端契约：[`backend/static-json-data-backend-integration.md`](backend/static-json-data-backend-integration.md)
+- 当前公告后端增量与前端待执行计划：[`backend/announcements-static-json-backend-plan.md`](backend/announcements-static-json-backend-plan.md)、[`plans/announcements-frontend-development.md`](plans/announcements-frontend-development.md)

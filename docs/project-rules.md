@@ -55,6 +55,10 @@
 - EVM/Solana Swap 金额区域的风险入口统一显示“风险检测”，severity、颜色、loading 与风险详情中的真实等级文案保持不变。
 - Solana 交易详情的兑换路径必须复用 EVM 的单行路径视觉契约：逐跳 token、长箭头与每跳协议 badge 保持同一水平轴，窄屏只允许路径 viewport 横向滚动；API 将 native SOL 规范化为 WSOL 时，路径首尾仍必须展示用户实际选择的 SOL/输出代币。SOL↔WSOL wrap 固定显示 1:1 价格和直接路径，不展示不适用的滑点。普通 Solana Swap 从开始 debounce/请求初始报价到成功或失败前，CTA 必须显示“正在寻找最优交易路径”并保持 disabled；后台刷新已有可用报价时不禁用。
 
+## 已确认但待实现
+
+- 全局公告复用现有内容寻址静态 JSON 体系，Manifest 通过 `resources.announcements` 指向全局单份公告快照；每项只包含13位 Unix 毫秒时间戳字符串 `id`、支持换行和 Emoji 的纯文本 `content`、以及与 ID 对应的北京时间 `publishedAt`，不解析 HTML、Markdown 或自动链接。快照按 ID 倒序且最多30条，修改内容必须生成新 ID、新 JSON hash 与 Manifest revision。前端在首屏完成后的空闲期动态加载，最新公告未读时通过中央弹层自动展示，EVM/Solana Header 共用铃铛入口；本设备只在 `w.userPreferences.v2` 保存已阅读的最新公告 ID。具体待执行边界见 [`backend/announcements-static-json-backend-plan.md`](backend/announcements-static-json-backend-plan.md) 和 [`plans/announcements-frontend-development.md`](plans/announcements-frontend-development.md)。
+
 ## 维护要求
 
 - 修改品牌、项目边界、报价职责或流动性范围前，必须先更新本文档，再同步 `docs/project-status.md`、`docs/frontend-reuse-guide.md` 和相关专项文档。
