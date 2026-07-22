@@ -86,6 +86,7 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 
 - 原理与当前 BSC Handler 的 RouteFi 价格一致：先从 Base ETH/USD 预言机得到主币 USD X18 价格，再以约定的 USD 探测金额换算出 WETH 输入量，调用 `QuoteEngine.quoteBestExactInput` 获取 `WETH -> token` 最优 Route。
 - 不直接把询价结果的 `amountOut` 当成现价。沿 Route 的连续 legs 读取经过验证的池状态和现货比例，逐腿组合 `WETH -> token` 的 spot ratio，再使用 ETH/USD 锚点换算为 token USD X18 价格。
+- `amountOut` 只用于路由流动性质量门禁，不参与最终现价定价：将它的有效成交比例与逐腿池状态的 spot ratio 比较，偏差过大时返回 0。阈值必须通过 Base 主网深流动性、浅流动性和合法高滑点样本确定，不得直接照搬测税或前端滑点阈值。
 - 必须校验 Route 非空、腿数上限、首尾 token、相邻 leg 连续性、pool hop 和 routeHash。V2-like、V3-like、Uniswap V4、Native Bridge 及 Base RouteFi 实际返回的其他 family，均按真实 ABI 和池数学分别验证。
 - 若 RouteFi 无有效路径、预言机/Sequencer 不可用、池状态不可读，或某个新增/自定义 route family 尚无已验证的 spot 数学，则该 token 返回 0 并由前端沿用候补价格；禁止用储备比例套算不兼容的稳定池或输出伪价格。
 
@@ -128,11 +129,25 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 
 - 使用 mock/state override 覆盖零地址、EOA、Route 不连续、routeHash 错误、超腿数、买入、转账、卖出、余额校准和 owner/非 owner 提款。
 - 使用 Base 主网真实 QuoteEngine/SwapExecutor 做只读 internal/routed 测税，并覆盖实际出现的 V2/V3/V4/其他 route family。
+- Handler 价格读取必须使用独立 direct `eth_call`、明确的高 gas 上限与 endpoint failover；不得把单一 RPC 的空 revert 解释为代币零价。预设验证上限为 `200_000_000` gas，最终值根据 Base Handler runtime 实测收敛；若 endpoint 拒绝该 gas 或仍空 revert，必须换节点。
 - 所有测税向量固定使用 `0.0001 ETH`。小额样本因目标 token 最小交易量、整数舍入或自身限制失败时返回 unavailable，不扩大样本、不伪造 0% 税率，也不阻断 RouteFi 正常交易。
 - 验证 ETH/WETH native bridge 只对零地址与 Base WETH 返回 1:1。
 - 验证价格统一为 USD X18；Oracle 不可用、过期、Sequencer 不可用、恢复宽限期未结束或 route 不支持时返回 0，不输出伪价格。
 - 记录源码 SHA-256、creation/runtime bytecode 大小与 hash，并确认 runtime 低于 EIP-170 上限。
 - 执行 lint、脚本测试和前端现有完整回归，确保未启用 Handler 时行为不变。
+
+#### 2026-07-23 Base RouteFi 可行性预检
+
+本节只记录部署前的结构性结论，代币实时价格、单次路由和池子快照不作为长期配置。
+
+- 已对 `USDC / EURC / DAI / USDT / AERO / wstETH` 执行 WETH 价格路由、`0.0001 ETH` native 买入路由和 token 反向卖出路由的只读询价。Base 官方 RPC 在允许足够 `eth_call` gas 时，六个样本的三类询价均成功。
+- 预检期间六个样本的最优路由均由 `protocolType=1 / UNISWAP_V3` 的 1–2 条连续 leg 组成；返回池的 `token0/token1/slot0/liquidity` 可读、liquidity 非零，现有 BSC Handler 的 V3 spot 数学可复用。这只证明当前样本，不代表 Base 路由可以被永久限制为 V3。
+- EURC 样本证明“Route 存在且池状态可读”不等于“探针规模下流动性足够”：约 10 USD 询价已出现显著价格影响。因此 Base Handler 除了读取 V3 spot，还必须实施上述路由流动性质量门禁，避免浅池被当作稳定价格源。
+- 通过 state override 临时注入的最小合约进行了“合约 -> QuoteEngine”嵌套普通 `CALL` 验证；六个样本在 Base 官方 RPC 与 `200_000_000` gas 上限下全部成功，确认 QuoteEngine 的 ABI 和返回 Route 能够支撑 Handler 合约内部调用。
+- `SwapExecutor.swapExactInputWithRoute` 已对 USDC 单腿、AERO 双腿和 wstETH 单腿执行带余额 state override 的 native 买入 `eth_call`，均成功且输出不低于 quote 的 `amountOutMin`；未签名、未授权、未广播交易。
+- RPC 能力存在明显差异：`base-rpc.publicnode.com` 对约 10 USD 探针只能稳定完成 USDC/EURC，其他样本出现无 revert data 的失败；Base 官方 RPC 可成功，但根据 candidate 数量不同，直接 QuoteEngine 调用观测到约 `60_000_000`–`150_000_000` gas 才能通过，且公共 endpoint 存在限流。因此不能只凭常规 RPC 延迟排名选择 Handler 节点。
+- NodeReal endpoint 在本地 CLI 请求中因缺少白名单 Origin 返回 `Unspecified origin not on whitelist`；这不是 QuoteEngine 合约失败。在实施 Handler 以前，必须使用真实线上 Origin 通过 Chrome 重复高 gas 嵌套调用、限流和 failover 验证。
+- 结论为“条件通过”：QuoteEngine/SwapExecutor 的地址、ABI、Route 结构、V3 池状态和双向询价足以开始 Base Handler 开发；但不足以直接进入 Remix 部署。部署前仍须用完整 Base Handler runtime 验证六个样本、真实 Origin 的 NodeReal 和至少一个高 gas 备用 endpoint。
 
 ### 阶段 D：部署确认门
 
