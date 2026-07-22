@@ -23,6 +23,7 @@
 
 ## 2. 明确不改的范围
 
+- `expertModeEnabled` 缺失或为 `false` 时必须走当前原始路径：不加载 recipient feature、不增加表单拦截、不改变任何 key 字符串、不向 FinalQuote 显式传 recipient，最终继续由现有逻辑使用连接钱包。
 - 不修改合约或 ABI；现有 exact-input、exact-output 方法已经包含 `recipient` 参数。
 - 不修改 QuoteEngine 请求、价格缓存、Route 发现、报价轮询和 `pricingQuoteKey`。
 - 不修改滑点、Handler 测税、fee mode/config、deadline、Gas 策略或原生币 MAX 逻辑。
@@ -48,10 +49,12 @@
 
 ### 4.1 专家模式开关
 
+- 旧偏好中没有 `expertModeEnabled` 时按 `false` 处理，不迁移、不改写其他偏好。
 - 只持久化 `expertModeEnabled`，不持久化用户输入的接收地址。
 - 开启专家模式后不自动填入钱包地址；输入框为空时显示字段错误。用户尚未输入有效金额时，按钮仍优先显示现有金额提示；金额有效后，按钮显示“请输入有效接收地址”并保持禁用。
 - 关闭专家模式后，RouteFi recipient 立即恢复为当前连接钱包；会话内输入值可以保留，但不参与交易。
 - 专家模式只影响 RouteFi。internal pool 和 native wrap/unwrap 不展示输入框，也不使用自定义地址。
+- shared 设置和 Swap 面板的可选 prop/slot 未提供时不得渲染占位 wrapper、额外间距或新样式类，避免改变 Liquidity、Solana 和普通 Swap 布局。
 - 不增加明确风险警告或额外确认步骤。
 
 ### 4.2 接收地址输入框
@@ -103,10 +106,12 @@ interface SwapRecipientInputState {
 1. 递增 `recipientRequestId`。
 2. 清空当前 `finalQuote` 和 recipient 对应的 readiness ready/in-flight 标记。
 3. 空地址或非法地址保持 readiness 不可用并禁止提交。
-4. 地址有效时，在现有 readiness precheck key 中追加 normalized recipient 和 request ID，让现有流程用当前 QuoteResult 重建 FinalQuote。
+4. 专家 RouteFi 地址有效时，在现有 readiness precheck key 中追加 normalized recipient 和 request ID，让现有流程用当前 QuoteResult 重建 FinalQuote。
 5. readiness 构建返回时同时比较 key、request ID 和 normalized recipient；不匹配的迟到结果不得写回。
 
 现有 `pricingQuoteKey`、`currentQuoteKey`、`previewKey` 和 executable quote 判断保持不变。
+
+专家模式关闭或当前不是 RouteFi 时，不追加 recipient/request ID，readiness key 必须与改动前完全一致。
 
 ### 5.3 交易前按钮拦截
 
@@ -117,12 +122,13 @@ interface SwapRecipientInputState {
 - `approveReady`、`swapReady` 属于可点击的就绪状态，不得绕过表单校验；只有表单有效时才继续显示授权或确认按钮。
 - 当 `recipientReady === false` 时返回现有 `blocked` action；继续复用 `BlockedSwapButton`，不新增按钮类型、按钮组件或点击事件。
 - 不把 recipient 错误写入 `quoteAction`、`quoteBlockingMessage` 或页面交易错误；不进入 `runSwapSubmit()` 后再提示用户。
+- `recipientReady === undefined` 时，`resolveSwapAction()` 对全部既有输入必须返回与改动前相同的 action、label、disabled、warning 和 loading 状态。
 
 ### 5.4 FinalQuote 与提交一致性
 
-- 给 `BuildFinalQuoteForSourceInput` 增加可选 recipient，仅 RouteFi 分支传给现有 `buildRouteFiOnchainFinalQuote()`。
-- `buildSubmitIntentKey()` 和 `routeFiSubmitContextKey()` 增加 normalized recipient；不增加滑点、费用或 Route 等其他字段。
-- 给 `UseSwapSubmitInput` 增加当前有效 recipient。
+- 给 `BuildFinalQuoteForSourceInput` 增加可选 recipient；只有专家 RouteFi 才显式传给现有 `buildRouteFiOnchainFinalQuote()`，普通 RouteFi 继续不传并沿用 `recipient ?? account`。
+- `buildSubmitIntentKey()` 和 `routeFiSubmitContextKey()` 接收可选 normalized recipient；只有专家 RouteFi 有值时才追加字段，未提供时必须生成与改动前完全相同的 key。
+- 给 `UseSwapSubmitInput` 增加可选的当前有效 recipient；普通 RouteFi、internal 和 native wrap/unwrap 不传。
 - 用户点击 CTA 时捕获 normalized recipient；Gas 预估和钱包请求前确认 account、chainId 和 recipient 仍与本次点击一致。
 - FinalQuote 构建边界保留非展示型断言：专家 RouteFi 缺少有效 recipient 时停止构建，禁止静默回退到连接钱包；该断言只用于防御不可能状态，不承担按钮文案或表单提示。
 - 普通发送：`account/from` 为连接钱包，calldata recipient 为捕获地址。
@@ -140,7 +146,7 @@ interface SwapRecipientInputState {
 ## 6. 通知与本地交易历史
 
 - 给现有 `TxNotification`、`TxNotificationView` 和 `TradeRecord` 增加可选 `recipient?: string`。
-- RouteFi swap 和 batch 保存、展示完整 checksum recipient，并提供现有地址复制能力。
+- 只有专家模式 RouteFi swap 和 batch 保存、展示完整 checksum recipient，并提供现有地址复制能力；普通 RouteFi 的通知和本地记录渲染保持不变。
 - approval 通知和 approval 记录不展示 recipient。
 - 旧 localStorage 记录缺少 recipient 时继续正常读取。
 - 不扩展远程 `/swap/getAddressSwapData` 接口，不让后端工作阻塞本功能。
@@ -152,6 +158,8 @@ interface SwapRecipientInputState {
 1. 在 `UserPreferences.swap` 增加 `expertModeEnabled?: boolean` 及读写方法。
 2. 为 shared `SwapSettingsDialogView` 增加可选通用 toggle；只有 EVM `SwapPage` 传入专家模式配置。
 3. 增加异步 `recipient-feature` 和 `SwapPanelView` 的可选 `recipientField` 插槽。
+   - feature 只在专家 RouteFi 启用后加载；关闭专家模式时不产生网络请求。
+   - slot 未提供时 `SwapPanelView` 输出结构与当前版本一致；新增 CSS 使用功能命名空间，不覆盖现有通用选择器。
 4. 实现空值、格式和零地址校验，以及“使用当前钱包”按钮。
 5. 将 `recipientReady` 接入 `resolveSwapAction()` 的现有表单拦截区，复用 `BlockedSwapButton`。
 6. 增加简中、繁中和英文文案。
@@ -187,6 +195,9 @@ interface SwapRecipientInputState {
 - `resolveSwapAction()` 在没有执行中交易时，金额为空或非法优先返回现有金额提示；金额有效且 `recipientReady=false` 时返回禁用的“请输入有效接收地址”。
 - `approveReady`、`swapReady` 遇到无效 recipient 时同样返回表单拦截；正在执行的 loading phase 继续显示原交易进度，不被表单文案覆盖。
 - recipient 拦截继续返回现有 `blocked` action，不产生新的 action kind。
+- 对当前 `swap-action-model.test.ts` 的全部既有用例补充兼容断言：`recipientReady=undefined` 与未传该字段的结果完全一致。
+- `buildSubmitIntentKey()`、`routeFiSubmitContextKey()` 和 readiness key 在 recipient 未提供时与改动前字符串完全一致。
+- 普通 RouteFi FinalQuote 不传 recipient 时，calldata recipient 仍为连接钱包。
 
 ### 组件与集成测试
 
@@ -201,6 +212,9 @@ interface SwapRecipientInputState {
 - 普通发送、授权后重建和 EIP-5792 钱包请求使用相同 recipient。
 - RouteFi Toast 和本地历史展示完整 recipient，approval 不展示。
 - 桌面端和移动端无自动聚焦、键盘遮挡或页面级横向溢出。
+- 专家模式关闭时不加载 recipient feature，Swap DOM、按钮状态、Quote 请求次数和 readiness 行为与当前版本一致。
+- 专家模式关闭时覆盖普通 RouteFi 无授权、需要授权、授权后确认和 EIP-5792 batch 四条回归路径。
+- internal、native wrap/unwrap、Liquidity 和 Solana 的现有组件与交易测试全部保持通过。
 
 ### 质量门禁
 
@@ -221,4 +235,5 @@ interface SwapRecipientInputState {
 - readiness、普通发送、授权后重建和 EIP-5792 使用同一 CTA 捕获地址。
 - sender/from/approval owner 始终为连接钱包。
 - RouteFi Toast 和本地历史展示实际 recipient，旧记录保持兼容。
+- 专家模式关闭时，普通 RouteFi、internal、native wrap/unwrap、Liquidity 和 Solana 的 key、按钮、报价、授权、发送与记录行为保持不变。
 - 三语、类型、单测、构建、首屏体积和桌面/移动端验收通过。
