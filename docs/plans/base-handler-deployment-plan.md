@@ -38,6 +38,7 @@ ca/
 - `ca/README.md` 解释 `contracts/` 为暂未迁移的 BSC legacy 工程、`ca/base/` 为 Base 工程，以及未来迁移到 `ca/bsc/` 的条件。
 - Base 的源码、验证脚本、环境模板和部署记录只放在 `ca/base/`，不得引用 `contracts/.env` 或把 BSC 地址作为默认值。
 - `.env`、私钥、编译缓存、依赖缓存、artifact、broadcast 和临时验证输出必须被忽略；只提交 `.env.example` 和可复现脚本。
+- Base Handler 与 BSC 一样使用 Remix 手工编译和部署；仓库不新增会广播部署交易的 viem 脚本。viem 仅用于部署前后只读校验、提款保护脚本和前端接入验证。
 - 根目录命令必须显式带链名，例如 `validate:handler:base:price`、`validate:handler:base:tax`，避免与现有 BSC 命令混淆。
 - 暂不抽取 `ca/shared/`。先保证 Base 源码和测试独立、可审计；只有 BSC 迁移时确认两链 ABI 与逻辑稳定一致，才评估共享接口或库。
 
@@ -98,10 +99,9 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 开始实现前需要明确：
 
 1. Base 测税预充值样本金额及首次充值上限。
-2. 是否使用 Remix 手工部署，或增加只依赖现有 viem 的可审计部署脚本。
-3. BaseScan 源码验证方式。
+2. BaseScan 源码验证方式。
 
-Owner 已确定为与 BSC 相同的项目受控 EOA，不再作为待选项。Base 提款不要求复用带 `BNB` 的旧方法名，但行为必须与 BSC 一致并直接转给 owner。
+部署方式已确定为 Remix 手工部署；Owner 已确定为与 BSC 相同的项目受控 EOA，不再作为待选项。Base 提款不要求复用带 `BNB` 的旧方法名，但行为必须与 BSC 一致并直接转给 owner。
 
 私钥不得写入源码、文档、命令参数、日志或 Git。部署和充值是两个独立链上写入，必须分别确认。
 
@@ -110,7 +110,8 @@ Owner 已确定为与 BSC 相同的项目受控 EOA，不再作为待选项。Ba
 ### 阶段 A：工程骨架
 
 - 创建 `ca/README.md` 和 `ca/base/` 独立工程。
-- 配置 Solidity `0.8.34`、optimizer `runs=200`、`viaIR=true`，保持与当前已验证编译口径一致。
+- 通过 `ca/base/remix.config.json` 和 README 固定 Remix 编译设置：Solidity `0.8.34`、optimizer `runs=200`、`viaIR=true`，保持与当前已验证编译口径一致。
+- 不新增部署广播脚本；只提供能够独立复算 creation/runtime bytecode hash 的只读验证脚本，确保 Remix 产物与仓库预期一致。
 - 建立 Base 专用环境变量名称、忽略规则和根目录 pnpm 命令；不修改现有 BSC 脚本行为。
 
 ### 阶段 B：Base 源码适配
@@ -132,6 +133,8 @@ Owner 已确定为与 BSC 相同的项目受控 EOA，不再作为待选项。Ba
 
 ### 阶段 D：部署确认门
 
+部署通过 Remix 钱包 Provider 手工完成。连接钱包后必须先核对网络、账户、编译设置和待部署合约，不能仅依赖 Remix 当前选中状态。
+
 广播前向用户完整展示并逐项确认：
 
 - 网络 `Base Mainnet / chainId 8453`。
@@ -141,7 +144,7 @@ Owner 已确定为与 BSC 相同的项目受控 EOA，不再作为待选项。Ba
 - nonce、`maxFeePerGas`、`maxPriorityFeePerGas`、L2 execution gas、L1 data fee、预计总 ETH 成本、最大 ETH 成本以及钱包余额。
 - 本次操作仅部署，不自动充值、不自动修改前端配置。
 
-未经用户明确确认，不发送部署交易。
+未经用户明确确认，不在 Remix 钱包中确认部署交易。
 
 ### 阶段 E：部署后只读验收
 
