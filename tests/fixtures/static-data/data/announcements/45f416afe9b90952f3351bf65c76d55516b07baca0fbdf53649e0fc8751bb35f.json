@@ -1,8 +1,13 @@
 {
   "schemaVersion": 1,
-  "version": "2026-07-22.announcement-test.1",
-  "updatedAt": "2026-07-22T02:30:00Z",
+  "version": "2026-07-22.announcement-test.2",
+  "updatedAt": "2026-07-22T11:43:00Z",
   "announcements": [
+    {
+      "id": "1784720580000",
+      "content": "公告样式已优化，新增未读公告会主动弹出。🎉",
+      "publishedAt": "2026/07/22 19:43"
+    },
     {
       "id": "1784687400000",
       "content": "📢 MuskSwap 公告功能已接入本地测试数据。\n\n支持换行、空行和 Emoji 🙏",

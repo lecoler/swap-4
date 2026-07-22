@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "revision": "2026-07-22.announcement-test.1",
-  "updatedAt": "2026-07-22T02:30:00Z",
+  "revision": "2026-07-22.announcement-test.2",
+  "updatedAt": "2026-07-22T11:43:00Z",
   "resources": {
     "tokenLists": {
       "56": {
@@ -33,9 +33,9 @@
       "url": "/data/banners/df05696c35b53fdc62155dcc55ec9e406b6d92437a1d9efa04173c1850c50a5e.json"
     },
     "announcements": {
-      "version": "2026-07-22.announcement-test.1",
-      "hash": "d07e9d4cb70a5c174c70b955f00551d89afa916e197e3ae7c94d748a8b07691e",
-      "url": "/data/announcements/d07e9d4cb70a5c174c70b955f00551d89afa916e197e3ae7c94d748a8b07691e.json"
+      "version": "2026-07-22.announcement-test.2",
+      "hash": "45f416afe9b90952f3351bf65c76d55516b07baca0fbdf53649e0fc8751bb35f",
+      "url": "/data/announcements/45f416afe9b90952f3351bf65c76d55516b07baca0fbdf53649e0fc8751bb35f.json"
     }
   }
 }

@@ -116,10 +116,10 @@ describe('announcement UI', () => {
 
   it('uses a continuous themed rail, hollow nodes, date pills, and borderless entries', () => {
     expect(announcementCss).toMatch(/\.announcement-timeline::before\s*\{[^}]*top:\s*17px;[^}]*background:\s*var\(--accent\);/s);
-    expect(announcementCss).toMatch(/\.announcement-timeline-node\s*\{[^}]*margin-top:\s*6px;[^}]*border:\s*5px solid var\(--accent\);[^}]*background:\s*var\(--panel-elevated\);/s);
+    expect(announcementCss).toMatch(/\.announcement-timeline-node\s*\{[^}]*width:\s*16px;[^}]*height:\s*16px;[^}]*margin-top:\s*9px;[^}]*border:\s*4px solid var\(--accent\);[^}]*background:\s*var\(--panel-elevated\);/s);
     expect(announcementCss).toMatch(/\.announcement-date\s*\{[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--accent-soft\);/s);
-    expect(announcementCss).toMatch(/\.announcement-timeline-card\s*\{[^}]*margin-bottom:\s*42px;\s*\}/s);
-    expect(announcementCss).toMatch(/\.announcement-content\s*\{[^}]*margin-left:\s*40px;[^}]*white-space:\s*pre-wrap;/s);
+    expect(announcementCss).toMatch(/\.announcement-timeline-card\s*\{[^}]*margin-bottom:\s*30px;\s*\}/s);
+    expect(announcementCss).toMatch(/\.announcement-content\s*\{[^}]*margin-top:\s*14px;[^}]*margin-left:\s*24px;[^}]*color:\s*var\(--accent-strong\);[^}]*white-space:\s*pre-wrap;/s);
   });
 
   it('renders a non-dismissible centered timeline and marks the latest item viewed after rendering', () => {
