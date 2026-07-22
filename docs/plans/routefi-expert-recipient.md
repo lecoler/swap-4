@@ -6,7 +6,7 @@
 
 最近修订：2026-07-22（仅为现有 RouteFi Swap 增加自定义接收地址）
 
-适用范围：EVM / BSC Mainnet / RouteFi Swap
+适用范围：EVM / BSC Mainnet / RouteFi Swap；附加 EVM/Solana 风险检测入口文案统一
 
 目标分支：`feat/routefi-expert-recipient`
 
@@ -20,6 +20,7 @@
 6. readiness 预构建、授权后重建、普通发送和 EIP-5792 批量发送必须使用同一接收地址。
 7. 地址变化后废弃旧 FinalQuote/calldata，不重新询价。
 8. RouteFi 成交通知和本地交易历史展示实际接收地址。
+9. 将 EVM/Solana 可点击风险检测入口的等级文案统一显示为“风险检测”，风险颜色、等级数据和详情内容保持不变。
 
 ## 2. 明确不改的范围
 
@@ -237,3 +238,27 @@ interface SwapRecipientInputState {
 - RouteFi Toast 和本地历史展示实际 recipient，旧记录保持兼容。
 - 专家模式关闭时，普通 RouteFi、internal、native wrap/unwrap、Liquidity 和 Solana 的 key、按钮、报价、授权、发送与记录行为保持不变。
 - 三语、类型、单测、构建、首屏体积和桌面/移动端验收通过。
+
+## 10. 附加修改：风险检测入口文案统一
+
+### 10.1 范围与行为
+
+- EVM Swap 和 Solana Swap 代币金额区域的可点击风险入口，无论当前为 loading、unknown、low、medium、high 或 critical，按钮可见文案统一显示 `t('Risk Check')`，对应中文为“风险检测”、繁中为“風險檢測”。
+- 如旧版 EVM `RiskIndicator` 仍存在可到达入口，同步使用同一文案，避免不同页面再次出现“低风险”“注意”“高风险”“未检测”“检测中”等入口文字。
+- `level`、`loading` 和现有 CSS class 保持原值，因此绿色、黄色、红色、未知态和加载态的颜色/动画不变。
+- 按钮 `aria-label` 与可见文案保持一致为“风险检测”；点击行为和打开的风险详情弹层保持不变。
+- 风险详情弹层内部的总体等级、各检测源等级和具体风险项继续展示真实等级文案，不统一替换；本项只修改打开详情之前的入口文字。
+
+### 10.2 实现边界
+
+- 在 EVM `SwapPanel`、当前 Solana Swap adapter 和旧版 EVM `RiskIndicator` 等入口 adapter 层传入统一 label。
+- 不全局修改 `RiskIndicatorView` 的等级 fallback，因为该共享组件也用于风险详情弹层内部；避免误伤详情中的真实等级显示。
+- 不修改风险请求、聚合、severity 映射、颜色判断、交易 warning、自动滑点、税率判断或提交逻辑。
+- 复用现有 `Risk Check` 国际化 key，不新增同义 key；三语一致性继续由 `pnpm run check:i18n` 校验。
+
+### 10.3 验证
+
+- EVM 与 Solana 的 low、medium、high、unknown 和 loading 入口均显示“风险检测”，但保留各自原有颜色/加载效果。
+- 点击入口仍打开对应代币的风险详情，弹层内部继续显示真实等级和检测结果。
+- existing `RiskIndicatorView` 详情场景测试保持通过，证明没有全局覆盖内部等级文案。
+- 风险文案调整不得改变 Quote 请求、风险请求次数、交易按钮、授权或发送行为。
