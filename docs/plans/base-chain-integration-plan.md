@@ -1,6 +1,6 @@
 # Base 主网接入开发计划
 
-状态：待执行
+状态：待执行（Uniswap 地址的 EIP-55 常量形式已于 2026-07-22 获用户确认）
 
 创建日期：2026-07-22
 
@@ -34,8 +34,8 @@
 | WETH | `0x4200000000000000000000000000000000000006` | EIP-55 形式有效；Base 官方 WETH9；链上 metadata 为 WETH / 18 位 |
 | USDC | `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913` | EIP-55 校验通过；Circle 官方 Base USDC；链上 metadata 为 USDC / 6 位；为可升级代理合约 |
 | EURC | `0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42` | EIP-55 校验通过；Circle 官方 Base EURC；链上 metadata 为 EURC / 6 位；为可升级代理合约 |
-| Uniswap V2 Router02 / approve spender | `0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24` | 地址字节与 Uniswap 官方 Base 部署一致且链上有代码，但用户输入为全小写、不是 EIP-55 checksum 拼写；实施前确认 checksum 形式 |
-| Uniswap V3 NonfungiblePositionManager / approve spender | `0x03a520b32c04bf3beef7beb72e919cf822ed34f1` | 地址字节与 Uniswap 官方 Base 部署一致且链上有代码，但用户输入为全小写、不是 EIP-55 checksum 拼写；实施前确认 checksum 形式 |
+| Uniswap V2 Router02 / approve spender | `0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24` | 地址字节与 Uniswap 官方 Base 部署一致且链上有代码；用户已确认实施常量使用 EIP-55 `0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24` |
+| Uniswap V3 NonfungiblePositionManager / approve spender | `0x03a520b32c04bf3beef7beb72e919cf822ed34f1` | 地址字节与 Uniswap 官方 Base 部署一致且链上有代码；用户已确认实施常量使用 EIP-55 `0x03a520b32C04BF3bEEf7BEb72E919cf822Ed34f1` |
 
 参考事实源：
 
@@ -107,7 +107,7 @@
 
 ### 阶段 0：地址与 ABI 门禁
 
-1. 再次用 viem `getAddress()` 校验所有常量；对两个全小写 Uniswap 输入取得用户确认后再写入 checksum 常量。
+1. 再次用 viem `getAddress()` 校验所有常量；两个 Uniswap 常量使用用户已确认的 EIP-55 形式。
 2. 通过至少两个独立 Base RPC 比对 runtime code、code hash 和链 ID。
 3. 对 QuoteEngine 执行只读 exact-in / exact-out 样本，验证 ABI 返回结构、route legs、routeHash 和可重复性。
 4. 对 SwapExecutor 只做 calldata 构建与 `eth_estimateGas` / `eth_call` 模拟，不发送交易。
@@ -173,6 +173,11 @@
 - Liquidity 只显示 Uniswap V2 / V3，V3 默认 0.3%，V2/V3 授权目标和交易目标分别正确。
 - 单元测试、lint、i18n、RPC 配置、构建、首屏 runtime 边界和 E2E 全部通过；真实主网写入在单独确认后完成。
 
-## 八、实施前唯一待确认项
+## 八、已确认的地址决策
 
-用户提供的两个 Uniswap 地址是完整有效的全小写地址，且地址字节与官方 Base 部署匹配，但不满足本项目地址安全规则要求的 EIP-55 checksum 拼写。开始写代码前，需要用户确认允许采用官方/viem 校验得到的 checksum 形式保存常量；在确认前只保留本计划，不进入地址常量实现和链上写入验收。
+用户已于 2026-07-22 明确确认，实施时采用以下 EIP-55 checksum 常量：
+
+- 用户原始 V2 地址 `0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24` 对应 `0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24`；
+- 用户原始 V3 地址 `0x03a520b32c04bf3beef7beb72e919cf822ed34f1` 对应 `0x03a520b32C04BF3bEEf7BEb72E919cf822Ed34f1`。
+
+两项均已通过 viem `getAddress()` 复核，并确认 Base Mainnet 上存在非空 runtime code。计划实施不再受地址拼写确认阻塞；任何真实交易、授权或合约交互仍须在执行前再次向用户展示完整目标地址并取得明确确认。
