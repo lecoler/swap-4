@@ -121,6 +121,7 @@ describe('announcement UI', () => {
     expect(announcementCss).toMatch(/\.announcement-dialog \.dialog-title-group::before\s*\{[^}]*width:\s*5px;[^}]*height:\s*32px;[^}]*background:\s*var\(--accent\);[^}]*content:\s*'';/s);
     expect(announcementCss).toMatch(/\.announcement-timeline::before\s*\{[^}]*top:\s*10px;[^}]*background:\s*var\(--line\);/s);
     expect(announcementCss).toMatch(/\.announcement-timeline-item\s*\{[^}]*grid-template-columns:\s*24px minmax\(0, 1fr\);/s);
+    expect(announcementCss).toMatch(/\.announcement-timeline-item:first-child:not\(:last-child\) \.announcement-timeline-rail::after\s*\{[^}]*top:\s*10px;[^}]*bottom:\s*-10px;[^}]*left:\s*8px;[^}]*width:\s*2px;[^}]*background:\s*var\(--accent\);/s);
     expect(announcementCss).toMatch(/\.announcement-timeline-node\s*\{[^}]*width:\s*16px;[^}]*height:\s*16px;[^}]*margin-top:\s*2px;[^}]*border:\s*4px solid var\(--line\);[^}]*background:\s*var\(--panel-elevated\);/s);
     expect(announcementCss).toMatch(/\.announcement-timeline-item:first-child \.announcement-timeline-node\s*\{[^}]*border-color:\s*var\(--accent\);/s);
     const dateRule = announcementCss.match(/\.announcement-date\s*\{[^}]*\}/s)?.[0] ?? '';

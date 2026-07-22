@@ -73,6 +73,16 @@
   justify-content: flex-start;
 }
 
+.announcement-timeline-item:first-child:not(:last-child) .announcement-timeline-rail::after {
+  position: absolute;
+  top: 10px;
+  bottom: -10px;
+  left: 8px;
+  width: 2px;
+  background: var(--accent);
+  content: '';
+}
+
 .announcement-timeline-node {
   position: relative;
   z-index: 1;
