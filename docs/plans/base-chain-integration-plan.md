@@ -11,7 +11,7 @@
 本计划包含：
 
 - 全局网络选择、钱包切链、链级资产、RPC、常用代币与持久化隔离；
-- Base RouteFi Onchain V1 询价、固定 Route 提交和 ERC-20 授权；
+- Base RouteFi Onchain V1 询价、固定 Route 提交和 ERC-20 授权；Swap 不按 DEX 或协议类型过滤，完整接受 QuoteEngine 返回且当前 RouteFi ABI 支持的 Route；
 - Base Uniswap V2 / V3 流动性查询、添加、移除、V3 仓位与手续费档位；
 - Base 专用 Gas 档位；
 - 单元测试、E2E、构建门禁、人工主网验收和当前文档更新。
@@ -19,7 +19,7 @@
 本计划不包含：
 
 - Base Handler 价格、池类型识别和测税；Handler 地址保持未配置，待部署后单独原子接入；
-- Base 上的内盘模式、Pancake、FST、Uniswap V4 或其他 DEX；
+- Base Liquidity 中的 Pancake、FST、Uniswap V4 或其他 DEX；该限制只适用于流动性管理，不限制 Base Swap 使用这些协议或 venue；
 - 新后端、SDK、UI 框架或生产密钥管理改造；
 - 本计划阶段的真实资金交易。
 
@@ -69,6 +69,8 @@
 
 - 在 `getRouteFiOnchainConfig(8453)` 启用用户提供的 QuoteEngine 与 SwapExecutor。
 - SwapExecutor 同时作为 ERC-20 allowance spender；继续复用当前 `final-quote`、approve、EIP-5792 batch、提交跟踪和 RPC failover，不建立 Base 专用交易分支。
+- Base Swap 不维护 Uniswap V2/V3 白名单，也不因 Liquidity 的 DEX 范围裁剪交易 Route。V2-like、V3-like、Infinity、Custom Router、Uniswap V4、Native Bridge 及由 `venueKey` 区分的具体 DEX，均按 QuoteEngine 返回的固定 Route 进入现有展示、刷新、校验和提交流程。
+- 未部署 Base Handler 期间，完整 Route 由前端直接交给 QuoteEngine / SwapExecutor；后续接入 Base Handler 时也必须保留当前 RouteFi 支持的全部协议族价格解析与测税能力，不能因为 Liquidity 只做 V2/V3 而删除 Infinity、V4 或其他交易分支。
 - 沿用当前默认滑点 1% 与 deadline 300 秒，除非实施前产品另行指定。
 - Base common token 参与既有 feeMode、至少一侧 common token、UI-only 估值偏移豁免和默认币对恢复逻辑。
 - `feeConfigVersion` 为 Base 单独从 `1` 开始，后续合约或费用规则变化时递增，确保 Route / QuoteRate 缓存自动隔离。
@@ -91,6 +93,7 @@
 ### 5. Liquidity
 
 - Base 只注册并展示 Uniswap V2、Uniswap V3；BSC 现有 DEX 列表保持不变。
+- 该 V2/V3 限制仅约束 Liquidity 页面中的池查询、添加、移除和仓位管理；Swap 的 RouteFi 路线不受此配置影响。
 - V2 使用官方 Base Factory 和用户提供的 Router02；Router02 同时是 ERC-20 approve spender。
 - V3 使用官方 Base Factory 和用户提供的 NonfungiblePositionManager；PositionManager 同时是 ERC-20 approve spender。
 - V3 费率按用户顺序配置并默认选中 0.3%：`0.3% / 0.05% / 0.01% / 1%`；tick spacing 分别使用 Uniswap 标准值 `60 / 10 / 1 / 200`。
@@ -130,7 +133,7 @@
 
 1. 增加 Base common tokens 和 ETH -> USDC 默认币对。
 2. 增加 Base RouteFi config，确保 spender 始终取当前链 SwapExecutor。
-3. 扩展 feeMode、common-token pair、缓存隔离、route discovery、amount refresh、approve、batch/non-batch submit 与错误处理测试。
+3. 扩展 feeMode、common-token pair、缓存隔离、route discovery、amount refresh、approve、batch/non-batch submit 与错误处理测试；覆盖 V2-like、V3-like、Infinity、Custom Router、Uniswap V4、Native Bridge 和不同 `venueKey`，确保 Base Swap 不被 Liquidity DEX 列表过滤。
 4. 断言 Base Handler 未配置时没有 Handler read item、定时任务或 submit readiness 阻塞。
 
 ### 阶段 4：Uniswap V2 / V3 Liquidity
@@ -167,7 +170,7 @@
 - 网络列表显示 BSC、Base、Solana；BSC 默认行为不变，Base 选择与钱包切链可恢复。
 - Base 三个 RPC 均有明确 chain ID、batch 与 disabled 状态；首选失败时可切到备用节点，Footer 不泄漏完整带凭据 URL。
 - Base 首屏默认 ETH -> USDC，常用币完整且 decimals 正确，ETH <-> WETH 走 WETH9 wrap/unwrap。
-- RouteFi exact-in / exact-out 可报价；ERC-20 allowance spender 和交易 `to` 均为用户提供的 SwapExecutor；固定 Route hash 校验不被绕过。
+- RouteFi exact-in / exact-out 可报价；ERC-20 allowance spender 和交易 `to` 均为用户提供的 SwapExecutor；固定 Route hash 校验不被绕过；QuoteEngine 返回的全部已支持协议类型和 venue 都能展示、刷新和提交，不受 Liquidity 仅启用 Uniswap V2/V3 的影响。
 - Base Handler 未部署时页面无永久 loading、无 Handler 请求、无测税阻断。
 - Gas 设置只出现默认 / 标准 0.01 / 快速 0.1 / 即时 0.5，切链持久化互不污染。
 - Liquidity 只显示 Uniswap V2 / V3，V3 默认 0.3%，V2/V3 授权目标和交易目标分别正确。
