@@ -115,16 +115,21 @@ describe('announcement UI', () => {
   });
 
   it('uses a continuous themed rail, hollow nodes, date pills, and borderless entries', () => {
-    expect(announcementCss).toMatch(/\.announcement-dialog-body\s*\{[^}]*padding:\s*6px 12px;/s);
-    expect(announcementCss).toMatch(/\.announcement-dialog \.dialog-title-group\s*\{[^}]*margin-left:\s*17\.5px;/s);
+    expect(announcementCss).toMatch(/\.announcement-dialog\s*\{[^}]*max-height:\s*60vh;[^}]*max-height:\s*60dvh;/s);
+    expect(announcementCss).toMatch(/\.announcement-dialog-body\s*\{[^}]*padding:\s*6px 0;/s);
+    expect(announcementCss).toMatch(/\.announcement-dialog \.dialog-title-group\s*\{[^}]*margin-left:\s*5\.5px;/s);
     expect(announcementCss).toMatch(/\.announcement-dialog \.dialog-title-group::before\s*\{[^}]*width:\s*5px;[^}]*height:\s*32px;[^}]*background:\s*var\(--accent\);[^}]*content:\s*'';/s);
-    expect(announcementCss).toMatch(/\.announcement-timeline::before\s*\{[^}]*top:\s*17px;[^}]*background:\s*var\(--accent\);/s);
+    expect(announcementCss).toMatch(/\.announcement-timeline::before\s*\{[^}]*top:\s*10px;[^}]*background:\s*var\(--accent\);/s);
     expect(announcementCss).toMatch(/\.announcement-timeline-item\s*\{[^}]*grid-template-columns:\s*24px minmax\(0, 1fr\);/s);
-    expect(announcementCss).toMatch(/\.announcement-timeline-node\s*\{[^}]*width:\s*16px;[^}]*height:\s*16px;[^}]*margin-top:\s*9px;[^}]*border:\s*4px solid var\(--accent\);[^}]*background:\s*var\(--panel-elevated\);/s);
-    expect(announcementCss).toMatch(/\.announcement-date\s*\{[^}]*padding:\s*3px 6px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--accent-soft\);/s);
+    expect(announcementCss).toMatch(/\.announcement-timeline-node\s*\{[^}]*width:\s*16px;[^}]*height:\s*16px;[^}]*margin-top:\s*2px;[^}]*border:\s*4px solid var\(--accent\);[^}]*background:\s*var\(--panel-elevated\);/s);
+    const dateRule = announcementCss.match(/\.announcement-date\s*\{[^}]*\}/s)?.[0] ?? '';
+    expect(dateRule).toMatch(/padding:\s*3px 6px;/);
+    expect(dateRule).toMatch(/font-size:\s*12px;/);
+    expect(dateRule).not.toMatch(/min-height:/);
     expect(announcementCss).toMatch(/\.announcement-timeline-card\s*\{[^}]*margin-bottom:\s*16px;\s*\}/s);
     expect(announcementCss).toMatch(/\.announcement-content\s*\{[^}]*margin-left:\s*12px;[^}]*color:\s*var\(--text\);[^}]*line-height:\s*1\.1;[^}]*white-space:\s*pre-wrap;/s);
     const mobileStyles = announcementCss.slice(announcementCss.indexOf('@media (max-width: 640px)'));
+    expect(mobileStyles).not.toMatch(/\.announcement-dialog\s*\{[^}]*max-height:/s);
     expect(mobileStyles).toMatch(/\.announcement-timeline-item\s*\{[^}]*grid-template-columns:\s*20px minmax\(0, 1fr\);/s);
     expect(mobileStyles).toMatch(/\.announcement-content\s*\{[^}]*margin-left:\s*4px;/s);
   });

@@ -1,14 +1,15 @@
 .announcement-dialog {
   width: min(600px, calc(100vw - 32px));
-  max-height: min(760px, calc(100dvh - 32px));
+  max-height: 60vh;
+  max-height: 60dvh;
 }
 
 .announcement-dialog-body {
-  padding: 6px 12px;
+  padding: 6px 0;
 }
 
 .announcement-dialog .dialog-title-group {
-  margin-left: 17.5px;
+  margin-left: 5.5px;
 }
 
 .announcement-dialog .dialog-title-group::before {
@@ -52,7 +53,7 @@
 
 .announcement-timeline::before {
   position: absolute;
-  top: 17px;
+  top: 10px;
   bottom: 0;
   left: 8px;
   width: 2px;
@@ -79,7 +80,7 @@
   box-sizing: border-box;
   width: 16px;
   height: 16px;
-  margin-top: 9px;
+  margin-top: 2px;
   border: 4px solid var(--accent);
   border-radius: 50%;
   background: var(--panel-elevated);
@@ -97,12 +98,11 @@
 .announcement-date {
   display: inline-flex;
   align-items: center;
-  min-height: 34px;
   padding: 3px 6px;
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent-strong);
-  font-size: 15px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1.2;
 }
@@ -127,7 +127,6 @@
     animation: panelPop var(--motion-normal);
     border-radius: 18px;
     width: calc(100vw - 20px);
-    max-height: calc(100dvh - 20px);
     padding-bottom: 16px;
   }
 
@@ -136,7 +135,7 @@
   }
 
   .announcement-dialog-body {
-    padding: 6px 12px;
+    padding: 6px 0;
   }
 
   .announcement-timeline-item {
