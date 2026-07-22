@@ -1,6 +1,6 @@
 # Base 主网接入开发计划
 
-状态：待执行（Uniswap 地址的 EIP-55 常量形式已于 2026-07-22 获用户确认）
+状态：已审查，待执行（Uniswap 地址的 EIP-55 常量形式已于 2026-07-22 获用户确认；代码、RPC 工具和官方资料已于 2026-07-22 完成复核）
 
 创建日期：2026-07-22
 
@@ -34,8 +34,11 @@
 | WETH | `0x4200000000000000000000000000000000000006` | EIP-55 形式有效；Base 官方 WETH9；链上 metadata 为 WETH / 18 位 |
 | USDC | `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913` | EIP-55 校验通过；Circle 官方 Base USDC；链上 metadata 为 USDC / 6 位；为可升级代理合约 |
 | EURC | `0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42` | EIP-55 校验通过；Circle 官方 Base EURC；链上 metadata 为 EURC / 6 位；为可升级代理合约 |
+| Uniswap V2 Factory | `0x8909Dc15e40173Ff4699343b6eB8132c65e18eC6` | EIP-55 校验通过；与 Uniswap 官方 Base 部署一致；Base 链上有非空 runtime code |
 | Uniswap V2 Router02 / approve spender | `0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24` | 地址字节与 Uniswap 官方 Base 部署一致且链上有代码；用户已确认实施常量使用 EIP-55 `0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24` |
+| Uniswap V3 Factory | `0x33128a8fC17869897dcE68Ed026d694621f6FDfD` | EIP-55 校验通过；与 Uniswap 官方 Base 部署一致；Base 链上有非空 runtime code |
 | Uniswap V3 NonfungiblePositionManager / approve spender | `0x03a520b32c04bf3beef7beb72e919cf822ed34f1` | 地址字节与 Uniswap 官方 Base 部署一致且链上有代码；用户已确认实施常量使用 EIP-55 `0x03a520b32C04BF3bEEf7BEb72E919cf822Ed34f1` |
+| Multicall3 | `0xcA11bde05977b3631167028862bE2a173976CA11` | EIP-55 校验通过；复用项目现有 canonical Multicall3 常量；Base 链上有非空 runtime code |
 
 参考事实源：
 
@@ -60,16 +63,17 @@
 
 ### 1. 链与默认币对
 
-- 新增 Base Mainnet：`chainId = 8453`、key `base`、原生币 ETH、wrapped native 为用户提供的 WETH。
+- 新增 Base Mainnet：`chainId = 8453`、key `base`、原生币 ETH、wrapped native 为用户提供的 WETH，并复用已验证存在代码的 canonical Multicall3。
 - GeckoTerminal network 使用 `base`；交易浏览器使用 Base 官方网络文档给出的 Blockscout。
 - Base common token 固定为 ETH、WETH、USDC、EURC；默认币对为 ETH -> USDC。
-- 复用现有 Base、ETH、WETH、USDC 图片；当前工作树中的 `public/assets/tokens/8453/eurc.png` 属于用户未跟踪文件，实施时只在确认其来源与尺寸预算后纳入对应功能提交。
+- 复用仓库已经跟踪的 Base、ETH、WETH、USDC、EURC 图片；实施时仍需运行静态图片预算检查，不重新引入重复资源。
 
 ### 2. RouteFi Swap
 
 - 在 `getRouteFiOnchainConfig(8453)` 启用用户提供的 QuoteEngine 与 SwapExecutor。
 - SwapExecutor 同时作为 ERC-20 allowance spender；继续复用当前 `final-quote`、approve、EIP-5792 batch、提交跟踪和 RPC failover，不建立 Base 专用交易分支。
 - Base Swap 不维护 Uniswap V2/V3 白名单，也不因 Liquidity 的 DEX 范围裁剪交易 Route。V2-like、V3-like、Infinity、Custom Router、Uniswap V4、Native Bridge 及由 `venueKey` 区分的具体 DEX，均按 QuoteEngine 返回的固定 Route 进入现有展示、刷新、校验和提交流程。
+- 复核 Base QuoteEngine 实际返回的 `venueKey` 并补齐已知 venue 映射；未知 `venueKey` 必须保留原始 route leg 并使用中性的 V2-like / V3-like / Custom Router 等协议族标签，不能回退成错误的 Pancake 名称，也不能因此过滤或拒绝 Route。
 - 未部署 Base Handler 期间，完整 Route 由前端直接交给 QuoteEngine / SwapExecutor；后续接入 Base Handler 时也必须保留当前 RouteFi 支持的全部协议族价格解析与测税能力，不能因为 Liquidity 只做 V2/V3 而删除 Infinity、V4 或其他交易分支。
 - 沿用当前默认滑点 1% 与 deadline 300 秒，除非实施前产品另行指定。
 - Base common token 参与既有 feeMode、至少一侧 common token、UI-only 估值偏移豁免和默认币对恢复逻辑。
@@ -78,8 +82,9 @@
 ### 3. RPC
 
 - 按用户给出的顺序录入三个 HTTP endpoint：NodeReal、PublicNode、Base 官方 RPC；由现有运行时测速和失败切换决定实际 active endpoint。
-- 通过 `pnpm rpc:add` / `pnpm rpc:verify` 生成合法短 ID、校验 `8453`、写入 batch 能力并递增 revision，不手写 ID。
+- 先为 `8453` 增加 `probeIntervalMs = 2000` 的空链配置，再通过 `pnpm rpc:add` / `pnpm rpc:verify` 生成合法短 ID、校验 `8453`、写入 batch 能力并递增 revision；现有 `rpc:add` 在链配置不存在时会直接拒绝录入，因此不能跳过该 bootstrap。
 - 当前无 Origin 的 CLI 预检会被 NodeReal 白名单拒绝；NodeReal 需在 Control Chrome 中从实际白名单域名验证。若本地开发域名未入白名单，应允许该节点失败后自动回退，不得影响页面可用性。
+- 为保证 NodeReal 仍由统一 RPC 工具录入，给 `rpc:add` / 底层 probe 增加仅用于验证请求、不会写入 JSON 的可选 Origin；该值必须通过明确输入提供，输出继续隐藏完整 RPC URL，并补单元测试。Control Chrome 再从真实白名单页面复核 CORS 与实际读取。
 - NodeReal 的 JSON-RPC Batch 暂按不支持处理，只有从白名单 Origin 复测通过后才能标记 `batchSupported: true`；PublicNode 与 Base 官方 RPC 的 batch 能力仍以 `rpc:verify` 实测结果为准。
 
 ### 4. Gas 档位
@@ -89,6 +94,7 @@
 - 固定档位为：标准 `0.01 gwei`、快速 `0.1 gwei`、即时 `0.5 gwei`。
 - `getStoredGasSpeedKey()` 增加“当前链是否提供该档位”的校验，避免历史 Base 缓存中的 `lowest` 变成不可见但仍被选中的状态。
 - 保持现有 legacy `gasPrice` 覆盖方式；在 Base 钱包人工验收中专门验证 estimate、签名、广播与实际 L2/L1 总费用展示，不在本次接入中扩张为新的 EIP-1559 费用系统。
+- Base 的 base fee 会动态变化；固定档低于当前 base fee 时不得静默改成其他档位或伪装提交成功，应沿用现有 Gas Price 过低错误映射提示用户改用默认或更高档位。阶段 2 与人工验收都要覆盖该失败路径。
 
 ### 5. Liquidity
 
@@ -124,16 +130,16 @@
 
 ### 阶段 2：RPC 与 Gas
 
-1. 用 pnpm RPC 工具录入三个 Base 节点并记录 batch 能力。
+1. 先 bootstrap Base 空链配置，再用 pnpm RPC 工具录入三个 Base 节点并记录 batch 能力；补齐 NodeReal 验证专用 Origin 支持且不得持久化该 Origin。
 2. 补 RPC config、health、quick/full selection、fallback 和 Footer 状态测试。
 3. 增加 Base Gas presets、隐藏最低档并处理旧缓存回退。
-4. 验证固定档位换算为 wei、默认链上值刷新及交易 fee 覆盖。
+4. 验证固定档位换算为 wei、默认链上值刷新、交易 fee 覆盖及固定值低于当前 base fee 时的可操作错误提示。
 
 ### 阶段 3：常用代币与 RouteFi
 
 1. 增加 Base common tokens 和 ETH -> USDC 默认币对。
 2. 增加 Base RouteFi config，确保 spender 始终取当前链 SwapExecutor。
-3. 扩展 feeMode、common-token pair、缓存隔离、route discovery、amount refresh、approve、batch/non-batch submit 与错误处理测试；覆盖 V2-like、V3-like、Infinity、Custom Router、Uniswap V4、Native Bridge 和不同 `venueKey`，确保 Base Swap 不被 Liquidity DEX 列表过滤。
+3. 扩展 feeMode、common-token pair、缓存隔离、route discovery、amount refresh、approve、batch/non-batch submit 与错误处理测试；覆盖 V2-like、V3-like、Infinity、Custom Router、Uniswap V4、Native Bridge、已知与未知 `venueKey`，确保 Base Swap 不被 Liquidity DEX 列表过滤，未知 venue 也不会被误标成 Pancake。
 4. 断言 Base Handler 未配置时没有 Handler read item、定时任务或 submit readiness 阻塞。
 
 ### 阶段 4：Uniswap V2 / V3 Liquidity
@@ -148,7 +154,7 @@
 1. 更新 `project-rules.md`、`project-status.md`、`frontend-reuse-guide.md`、`ecosystem-runtime-boundary.md`、`rpc-node-management.md`、`routefi-onchain-integration.md` 和人工验收入口。
 2. 更新首屏 runtime 检查，阻止 Base RPC、合约和常用代币进入 App 初始 chunk。
 3. 运行 `pnpm run lint`、`pnpm run test:unit`、`pnpm run check:rpc-config`、`pnpm run check:i18n`、`pnpm run build`；发布前运行 `pnpm run check:full`。
-4. 使用 Control Chrome 完成 Base 网络选择、节点 fallback、Swap、授权、Liquidity 和移动端回归；真实交易必须在用户再次确认完整目标地址和小额金额后单独执行。
+4. 在 `docs/manual-verification/` 建立 Base 临时验收清单，使用 Control Chrome 完成 Base 网络选择、NodeReal Origin/CORS、节点 fallback、Swap、授权、Liquidity 和移动端回归；真实交易必须在用户再次确认完整目标地址和小额金额后单独执行。
 5. 功能验收后删除本计划文件，把最终事实归入当前规则和状态文档。
 
 ## 六、预计改动区域
@@ -156,9 +162,9 @@
 | 领域 | 主要文件 |
 | --- | --- |
 | 网络/链 | `src/config/networks.ts`、`src/ecosystems/evm/config/chains.ts`、`src/ecosystems/evm/chain-persistence.ts` |
-| RPC | `src/ecosystems/evm/config/rpc-nodes.json`、`scripts/lib/rpc-node-config.mjs` 及 RPC tests（仅在 Origin 验证确需脚本支持时改脚本） |
+| RPC | `src/ecosystems/evm/config/rpc-nodes.json`、`scripts/add-rpc-node.mjs`、`scripts/lib/rpc-node-config.mjs` 及 RPC tests（bootstrap Base 链配置并支持不持久化的验证专用 Origin） |
 | 资产/代币 | `src/ecosystems/evm/assets/asset-manifest.ts`、`src/ecosystems/evm/domains/tokens/common-tokens.ts`、`public/assets/tokens/8453/**` |
-| RouteFi | `src/ecosystems/evm/domains/routefi/onchain/config.ts`、相关 config / quote / submit tests |
+| RouteFi | `src/ecosystems/evm/domains/routefi/onchain/config.ts`、`protocol-label.ts`、相关 config / quote / submit tests |
 | Handler 空状态 | `src/ecosystems/evm/domains/handler/handler-config.ts` 及 handler / selection / refresh tests |
 | Gas | `src/ecosystems/evm/domains/wallet/gas-speed.ts`、`gas-overrides.ts` 及 tests |
 | Liquidity | `src/ecosystems/evm/features/liquidity/config/uniswap.ts`、adapter registry、Liquidity tests |
@@ -170,7 +176,7 @@
 - 网络列表显示 BSC、Base、Solana；BSC 默认行为不变，Base 选择与钱包切链可恢复。
 - Base 三个 RPC 均有明确 chain ID、batch 与 disabled 状态；首选失败时可切到备用节点，Footer 不泄漏完整带凭据 URL。
 - Base 首屏默认 ETH -> USDC，常用币完整且 decimals 正确，ETH <-> WETH 走 WETH9 wrap/unwrap。
-- RouteFi exact-in / exact-out 可报价；ERC-20 allowance spender 和交易 `to` 均为用户提供的 SwapExecutor；固定 Route hash 校验不被绕过；QuoteEngine 返回的全部已支持协议类型和 venue 都能展示、刷新和提交，不受 Liquidity 仅启用 Uniswap V2/V3 的影响。
+- RouteFi exact-in / exact-out 按 QuoteEngine 对当前方向的实际支持能力报价；ERC-20 allowance spender 和交易 `to` 均为用户提供的 SwapExecutor；固定 Route hash 校验不被绕过；QuoteEngine 返回的全部已支持协议类型和 venue 都能展示、刷新和提交，不受 Liquidity 仅启用 Uniswap V2/V3 的影响。未知 `venueKey` 使用中性协议族名称，不错误显示为 Pancake；QuoteEngine 明确返回不支持的方向不得伪造结果。
 - Base Handler 未部署时页面无永久 loading、无 Handler 请求、无测税阻断。
 - Gas 设置只出现默认 / 标准 0.01 / 快速 0.1 / 即时 0.5，切链持久化互不污染。
 - Liquidity 只显示 Uniswap V2 / V3，V3 默认 0.3%，V2/V3 授权目标和交易目标分别正确。
