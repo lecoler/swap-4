@@ -49,7 +49,7 @@
 | 基础控件 | `Button.tsx`、`LoadingInline.tsx`、`SelectControl.tsx`、`Tooltip.tsx`、`CopyIconButton.tsx` | 不建立第二套按钮、loading、下拉、tooltip 或复制交互；生态层直接引用 shared 入口，不增加透传 re-export 文件 |
 | 网站 Footer | `SiteFooter.tsx`、`site-footer.css` | EVM/Solana 壳层动态加载同一 Footer；动态版权年份与社区入口只维护在 shared，节点状态由 EVM runtime 传入展示模型，并在圆点右侧直接展示同色延迟和短 ID。节点详情继续复用支持 `placement` 与 touch toggle 的 `Tooltip`，移动端点击外部关闭，不建立第二套 tooltip |
 | 钱包与交易 view | `WalletDialogView.tsx`、`WalletDetailsDialogView.tsx`、`TxToastView.tsx`、`TradeHistoryDialogView.tsx` | 只接收链无关 txId/explorerUrl/chainIcon view model |
-| Swap 展示 | `src/shared/components/swap/**` | EVM 与 Solana 都复用 `SwapPanelView`、金额框、选币、设置、风险、交易详情、K 线和 Banner view；生态层只负责 view model adapter |
+| Swap 展示 | `src/shared/components/swap/**` | EVM 与 Solana 都复用 `SwapPanelView`、金额框、选币、设置、风险、交易详情、K 线和 Banner view；生态层只负责 view model adapter。Solana 兑换路径继续复用 EVM 的 `route-path-with-hops` 单行轨道、长箭头和横向 viewport 契约，但协议 badge 与 mint/token 解析留在 Solana adapter，禁止跨生态 import |
 | 代币榜单 | `src/shared/token-ranking/**` | EVM/Solana 共用同一榜单，标题统一显示“Musk节目单”，标题栏右侧刷新按钮复用页面既有 `onRetry` 数据重载入口并在加载期禁用、旋转；组件、基础样式与全部响应式覆盖共同保存在异步 `token-ranking.css`，移动端规则必须排列在基础规则之后，不能拆回更早加载的全局 CSS；远程图由 `DeferredTokenImage` 在接近视口时赋值、固定尺寸并最多并发 2 张；移动端整卡详情层不得覆盖购买和复制按钮 |
 | 交易记录 | `src/shared/pages/TransactionRecordsPage.tsx`、`src/shared/transaction-records/**` | Shell 只传 chainId、address 和连接回调；请求、分页、分组、格式化不在生态层复制 |
 

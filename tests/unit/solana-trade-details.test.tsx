@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { SolanaRouteDetailsDialog } from '../../src/ecosystems/solana/components/SolanaRouteDetailsDialog';
 import { SolanaSettingsDialog } from '../../src/ecosystems/solana/components/SolanaSettingsDialog';
 import { SolanaTradeDetails } from '../../src/ecosystems/solana/components/SolanaTradeDetails';
-import { USDC_MINT, USDT_MINT, WSOL_MINT } from '../../src/ecosystems/solana/domains/config';
+import { SOL_NATIVE_TOKEN_ID, USDC_MINT, USDT_MINT, WSOL_MINT } from '../../src/ecosystems/solana/domains/config';
 import type { SolanaToken, SolanaTrade } from '../../src/ecosystems/solana/domains/types';
 
 const sol: SolanaToken = { id: WSOL_MINT, mint: WSOL_MINT, symbol: 'SOL', name: 'Wrapped SOL', decimals: 9 };
@@ -64,8 +64,36 @@ describe('Solana trade details UI', () => {
     expect(screen.getByText('USDC')).toBeTruthy();
     expect(screen.getByText('USDT')).toBeTruthy();
     expect(screen.queryByAltText('USDC')).toBeNull();
-    expect(screen.queryByText('Raydium')).toBeNull();
-    expect(document.querySelectorAll('.solana-route-arrow-icon')).toHaveLength(2);
+    expect(screen.getByText('Orca')).toBeTruthy();
+    expect(screen.getByText('Raydium')).toBeTruthy();
+    expect(document.querySelector('.solana-route-path')?.classList.contains('route-path-with-hops')).toBe(true);
+    expect(document.querySelectorAll('.quote-details .route-hop-arrow-svg')).toHaveLength(2);
+    expect(document.querySelector('.solana-route-path')?.textContent?.startsWith('SOL')).toBe(true);
+  });
+
+  it('shows a 1:1 price and direct route for native SOL wrapping', () => {
+    const nativeSol: SolanaToken = {
+      id: 'native-sol',
+      mint: SOL_NATIVE_TOKEN_ID,
+      symbol: 'SOL',
+      name: 'Solana',
+      decimals: 9,
+      isNative: true,
+    };
+    const wrappedSol: SolanaToken = { ...sol, symbol: 'WSOL' };
+
+    render(
+      <SolanaTradeDetails
+        tokenIn={nativeSol}
+        tokenOut={wrappedSol}
+        tokens={[nativeSol, wrappedSol]}
+        slippageBps={500}
+      />,
+    );
+
+    expect(screen.getByText('1 WSOL = 1 SOL')).toBeTruthy();
+    expect(screen.getByText('兑换路径').parentElement?.textContent).toContain('SOLWSOL');
+    expect(screen.queryByText('滑点上限')).toBeNull();
   });
 
   it('shows Solana route amounts, fees, share, and copyable AMM keys when available', () => {

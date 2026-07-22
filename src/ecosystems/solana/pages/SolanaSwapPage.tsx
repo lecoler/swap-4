@@ -784,7 +784,14 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     ?? (quote?.swapUsdValue ? formatUsdAmount(Number(quote.swapUsdValue)) : undefined);
   const showSwapDetails = Boolean(payAmount.trim() || quote);
   const SolanaTradeDetails = useLazyComponent(showSwapDetails, loadSolanaTradeDetails);
-  const submitDisabled = submitting || !payToken || !receiveToken || !rawPayAmount || rawPayAmount <= 0n || insufficientBalance || Boolean(quoteError && !quote);
+  const submitDisabled = submitting
+    || quoteLoading
+    || !payToken
+    || !receiveToken
+    || !rawPayAmount
+    || rawPayAmount <= 0n
+    || insufficientBalance
+    || Boolean(quoteError && !quote);
   const submitText = !props.walletAddress
     ? t('Connect wallet first')
     : !payToken || !receiveToken

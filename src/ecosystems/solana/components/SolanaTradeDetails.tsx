@@ -5,7 +5,7 @@ import { formatDisplayNumber, formatUsdAmount } from '../../../shared/format/num
 import { t } from '../../../shared/i18n';
 import { formatSolanaUnits } from '../domains/amount';
 import type { SolanaQuoteRoutePlanStep, SolanaToken, SolanaTrade } from '../domains/types';
-import { SolanaRouteArrowIcon } from './SolanaRouteArrowIcon';
+import { isSolanaWrapPair } from '../domains/wrap-pair';
 import { formatSolanaPriceImpactPercent, solanaTokenSymbol } from './solana-trade-display';
 
 interface SolanaTradeDetailsProps {
@@ -38,10 +38,18 @@ function formatTokenAmount(value: string | undefined, token: SolanaToken | undef
   return `${formatDisplayNumber(formatSolanaUnits(BigInt(value), token.decimals), 6) ?? formatSolanaUnits(BigInt(value), token.decimals)} ${token.symbol}`;
 }
 
-function RouteStepArrow() {
+function RouteStepArrow(props: { protocol?: string }) {
   return (
-    <span class="solana-route-hop" aria-hidden="true">
-      <SolanaRouteArrowIcon />
+    <span class="route-hop solana-route-hop">
+      <svg class="route-hop-arrow-svg" viewBox="0 0 64 24" aria-hidden="true" focusable="false">
+        <path d="M3 12H50" />
+        <path d="M42 4C48 8 53 10 60 12C53 14 48 16 42 20" />
+      </svg>
+      {props.protocol ? (
+        <span class="route-hop-badge solana-route-hop-badge" title={props.protocol} aria-label={props.protocol}>
+          {props.protocol}
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -58,8 +66,11 @@ function buildLinearRouteSymbols(
   const outputMints = routePlan.map((step) => step.swapInfo?.outputMint).filter(Boolean) as string[];
   const mints = [firstInput, ...outputMints].filter(Boolean) as string[];
   if (!mints.length) return fallbackSymbols;
-  const symbols = mints.map((mint) => solanaTokenSymbol(tokens, mint)).filter(Boolean) as string[];
-  return symbols.length ? symbols : fallbackSymbols;
+  return mints.map((mint, index) => {
+    if (index === 0 && tokenIn?.symbol) return tokenIn.symbol;
+    if (index === mints.length - 1 && tokenOut?.symbol) return tokenOut.symbol;
+    return solanaTokenSymbol(tokens, mint) ?? `${mint.slice(0, 4)}...${mint.slice(-4)}`;
+  });
 }
 
 function SolanaRoutePath(props: {
@@ -73,11 +84,13 @@ function SolanaRoutePath(props: {
   if (symbols.length < 2) return <>{symbols[0] ?? t('Best route')}</>;
 
   return (
-    <span class="solana-route-path">
+    <span class="route-path route-path-with-hops solana-route-path">
       {symbols.map((symbol, index) => (
-        <span class="solana-route-path-segment" key={`${symbol}-${index}`}>
-          {index > 0 ? <RouteStepArrow /> : null}
-          <span class="solana-route-token" title={symbol}>{symbol}</span>
+        <span class="route-path-segment solana-route-path-segment" key={`${symbol}-${index}`}>
+          {index > 0 ? <RouteStepArrow protocol={props.routePlan?.[index - 1]?.swapInfo?.label} /> : null}
+          <span class="route-token-node">
+            <span class="route-token-symbol solana-route-token" title={symbol}>{symbol}</span>
+          </span>
         </span>
       ))}
     </span>
@@ -87,15 +100,18 @@ function SolanaRoutePath(props: {
 export function SolanaTradeDetails(props: SolanaTradeDetailsProps) {
   const [priceSide, setPriceSide] = useState<PriceSide>('out');
   const { trade, tokenIn, tokenOut } = props;
+  const wrapPair = Boolean(tokenIn && tokenOut && isSolanaWrapPair(tokenIn.mint, tokenOut.mint));
   const priceToken = priceSide === 'in' ? tokenIn : tokenOut;
   const quoteToken = priceSide === 'in' ? tokenOut : tokenIn;
   const inputAmount = parsePositive(trade?.inputAmount, tokenIn?.decimals);
   const outputAmount = parsePositive(trade?.outputAmount, tokenOut?.decimals);
-  const ratio = inputAmount && outputAmount
-    ? priceSide === 'out'
-      ? inputAmount / outputAmount
-      : outputAmount / inputAmount
-    : undefined;
+  const ratio = wrapPair
+    ? 1
+    : inputAmount && outputAmount
+      ? priceSide === 'out'
+        ? inputAmount / outputAmount
+        : outputAmount / inputAmount
+      : undefined;
   const priceText = ratio && quoteToken ? `${formatDisplayNumber(ratio, 6) ?? ratio} ${quoteToken.symbol}` : '--';
   const rows: SwapTradeDetailsRowView[] = [];
   const minimumReceived = formatTokenAmount(trade?.minimumAmount, tokenOut);
@@ -114,21 +130,22 @@ export function SolanaTradeDetails(props: SolanaTradeDetailsProps) {
     <SwapTradeDetailsView
       priceText={priceToken ? `1 ${priceToken.symbol} = ${priceText}` : '--'}
       slippageText={formatPercentFromBps(props.slippageBps)}
+      showSlippage={!wrapPair}
       slippageAuto={props.slippageAuto}
-      expanded={Boolean(trade)}
+      expanded={Boolean(trade || wrapPair)}
       rows={rows}
       route={
-        trade
+        trade || wrapPair
           ? {
               label: t('Swap path'),
-              content: <SolanaRoutePath routePlan={trade.routePlan} tokenIn={tokenIn} tokenOut={tokenOut} tokens={props.tokens} />,
+              content: <SolanaRoutePath routePlan={trade?.routePlan} tokenIn={tokenIn} tokenOut={tokenOut} tokens={props.tokens} />,
               valueClassName: 'solana-detail-route-value',
-              onOpenDetails: trade.routePlan?.length ? props.onOpenRouteDetails : undefined,
+              onOpenDetails: trade?.routePlan?.length ? props.onOpenRouteDetails : undefined,
             }
           : undefined
       }
       onSwitchPrice={() => setPriceSide((side) => (side === 'out' ? 'in' : 'out'))}
-      onEditSlippage={props.onEditSlippage}
+      onEditSlippage={wrapPair ? undefined : props.onEditSlippage}
     />
   );
 }

@@ -856,23 +856,36 @@ html[data-theme='dark'] .explorer-link-icon {
 .solana-route-path {
   align-items: center;
   display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: 3px;
+  justify-content: flex-start;
+  width: max-content;
 }
 
 .solana-route-path-segment {
   align-items: center;
   display: inline-flex;
-  gap: 4px;
+  flex: 0 0 auto;
+  gap: 3px;
   min-width: 0;
 }
 
 .solana-route-hop {
-  align-items: center;
-  color: var(--muted);
-  display: inline-flex;
-  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.solana-route-hop-badge {
+  display: block;
+  font-size: 8px;
+  font-style: normal;
+  font-weight: 760;
+  left: 40%;
+  line-height: 1;
+  max-width: 42px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  top: 2%;
+  white-space: nowrap;
 }
 
 .solana-route-token {

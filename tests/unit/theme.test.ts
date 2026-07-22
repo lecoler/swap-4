@@ -220,8 +220,9 @@ describe('theme', () => {
     expect(solanaRouteTokenBlock).not.toMatch(/background(?:-color)?:/);
     expect(solanaRouteTokenBlock).not.toContain('border:');
     expect(solanaRouteTokenBlock).not.toContain('padding:');
-    expect(solanaRoutePathBlock).toContain('gap: 4px;');
-    expect(solanaRoutePathBlock).toContain('justify-content: flex-end;');
+    expect(solanaRoutePathBlock).toContain('flex-wrap: nowrap;');
+    expect(solanaRoutePathBlock).toContain('gap: 3px;');
+    expect(solanaRoutePathBlock).toContain('justify-content: flex-start;');
     expect(solanaDetailRouteBlock).toContain('justify-content: flex-end;');
     expect(solanaArrowBlock).toContain('stroke-linecap: round;');
   });

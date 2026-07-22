@@ -382,6 +382,31 @@ describe('SolanaSwapPage', () => {
     expect(resolveRefresh).toBeTypeOf('function');
   });
 
+  it('disables the submit button while finding the initial best route', async () => {
+    vi.useFakeTimers();
+    let resolveQuote: ((response: Response) => void) | undefined;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes('/price/v3')) return new Response(JSON.stringify({}));
+      return new Promise<Response>((resolve) => {
+        resolveQuote = resolve;
+      });
+    }));
+    renderSolanaSwapPage();
+
+    const amountInput = document.querySelector<HTMLInputElement>('input[name="solana-swap-pay-amount"]');
+    fireEvent.input(amountInput!, { target: { value: '1' } });
+
+    const submitButton = document.querySelector<HTMLButtonElement>('.swap-cta');
+    expect(submitButton?.textContent).toContain('正在寻找最优交易路径');
+    expect(submitButton?.disabled).toBe(true);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(350);
+      resolveQuote?.(new Response(JSON.stringify(quoteResponse())));
+      await Promise.resolve();
+    });
+  });
+
   it('loads Jupiter Price v3 values for positive Solana swap amounts', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       if (String(input).includes('/price/v3')) {
