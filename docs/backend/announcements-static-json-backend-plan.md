@@ -13,13 +13,22 @@
 /data/announcements/<sha256>.json
 ```
 
-公告与链、钱包、账户无关，全站共用一份完整快照。发布继续遵守 [`static-json-data-backend-integration.md`](static-json-data-backend-integration.md) 已定义的内容寻址、响应头、条件写入、审计、验证和局部回滚规则。
+公告与链、钱包、账户无关，全站共用一份完整快照。本文件是可单独交付和执行的完整公告增量规范，不依赖其他仓库文档；公告涉及的内容寻址、响应头、条件写入、审计、验证和局部回滚要求均在下文定义。
 
 本轮不增加公告图片、附件、多语言、HTML、Markdown、链级拆分、定时上下架或用户阅读状态接口。
 
+所有公告发布必须遵守以下通用规则：
+
+- JSON 使用 UTF-8、无 BOM；对外响应的最终原始字节是计算 SHA-256 的唯一输入。
+- SHA-256 使用 64 位小写十六进制；JSON 解析结果、压缩前文件或格式化前对象都不能替代最终响应字节参与 hash。
+- `/manifest.json` 是唯一允许原路径覆盖的稳定对象；所有 `/data/**/<hash>.json` 内容对象不可原地覆盖。
+- 内容对象 URL 使用站点根相对路径，不允许外部域名、query、fragment、反斜杠、用户名/密码或 `..` 路径段。
+- Manifest 与各 payload 顶层时间统一使用 UTC `YYYY-MM-DDTHH:mm:ssZ`；公告 item 的 `publishedAt` 是下文单独定义的展示字段。
+- 内容对象必须先上传并验证，最后才能通过条件写入切换 Manifest；Manifest 未切换成功时，候选对象不可对外视为正式发布。
+
 ## 2. 当前 JSON 资源状态
 
-下表只列当前静态 JSON 资源；token icon、Banner 图片等内容寻址图片继续沿用基础契约，不在本计划重复展开。
+下表列出当前已实现的静态 JSON 资源和本轮公告增量，便于后端在只有本文件的情况下确认修改边界。
 
 | JSON 资源 | 当前路径 | 核心顶层字段 | 范围 | 状态 |
 | --- | --- | --- | --- | --- |
@@ -29,7 +38,16 @@
 | Banners | `/data/banners/<sha256>.json` | `schemaVersion/version/updatedAt/banners` | 全局 | ✅ 已实现并验证 |
 | Announcements | `/data/announcements/<sha256>.json` | `schemaVersion/version/updatedAt/announcements` | 全局 | ⏳ 本轮待实现与联调 |
 
-当前已实现 Manifest 的 `resources` 包含 `tokenLists`、`tokenRankings` 和 `banners`；本轮只在这套已验证结构上增加 `announcements`，不得重写或回退现有资源契约。现有四类 JSON 的完整字段规则继续以 [`static-json-data-backend-integration.md`](static-json-data-backend-integration.md) 为准。
+当前还存在内容寻址图片路径 `/data/token-icons/<chainId>/<sha256>.<ext>` 与 `/data/banner-images/<sha256>.<ext>`，本轮不得修改其生成、引用、缓存或清理逻辑。
+
+当前已实现 Manifest 的 `resources` 包含 `tokenLists`、`tokenRankings` 和 `banners`；本轮只增加 `announcements`，不得修改现有三类 entry 或其 payload。现有 Manifest 约束如下：
+
+- 顶层只允许 `schemaVersion`、`revision`、`updatedAt`、`resources`。
+- 当前 `schemaVersion` 为数字 `1`；首次启用公告时按第3节原子升级为数字 `2`。
+- `revision` 与每个 entry 的 `version` 为 1–40 字符非空字符串。
+- 每个资源 entry 只允许 `version`、`hash`、`url`，路径中的 chainId/hash 必须和 key 及字段一致。
+- `tokenLists`、`tokenRankings`、`banners` 必须始终存在；BSC 使用 chainId `56`，Solana 使用 chainId `-1`。
+- Manifest 最终原始响应不得超过 128 KiB。
 
 ## 3. Manifest 扩展
 
@@ -53,7 +71,7 @@
 - 首次启用后，生产 Manifest 必须保持 `schemaVersion=2` 并携带 announcements；合法空公告通过 entry 指向 `announcements: []` 的内容对象表达，不能通过删除 entry 表达。
 - 发布公告只能替换 `announcements` entry，必须保留同时读取到的 token list、ranking 和 banners 当前值。
 - Manifest `schemaVersion=2` 与公告 payload `schemaVersion=1` 分别描述两个独立 JSON 结构，不要求相等；后端不得根据 Manifest schemaVersion 生成两套公告 payload。
-- Manifest 和公告 payload 顶层 `updatedAt` 继续使用基础契约的 `YYYY-MM-DDTHH:mm:ssZ` UTC 格式；只有公告 item 的 `publishedAt` 使用北京时间展示格式。
+- Manifest 和公告 payload 顶层 `updatedAt` 使用 `YYYY-MM-DDTHH:mm:ssZ` UTC 格式；只有公告 item 的 `publishedAt` 使用北京时间展示格式。
 
 ## 4. 公告 JSON 契约
 
@@ -97,7 +115,7 @@
 - 必须严格使用 `YYYY/MM/DD HH:mm`，年月日时分全部补零。
 - 时区固定为 `Asia/Shanghai`。
 - 必须是有效日历时间，并与同一条 `id` 对应时间精确到分钟一致。
-- 发布工具必须从 `id` 派生该字段，禁止由操作者重复手填两个可能冲突的时间值；这是基础契约 UTC 时间格式的唯一公告 item 特例。
+- 发布工具必须从 `id` 派生该字段，禁止由操作者重复手填两个可能冲突的时间值；这是顶层 UTC 时间规则的唯一公告 item 特例。
 
 ### 4.4 `content`
 
@@ -123,9 +141,9 @@
 1. 读取已经由公告源新增/编辑操作分配好 ID 和 publishedAt 的业务源，以及环境内已签发 ID 水位与正文摘要映射；publish 和 dry-run 不生成或修改 ID。
 2. 规范化换行和首尾空白，校验 Unicode、时间、精确字段集合、ID 水位及 `id → 规范化正文摘要` 不可变关系；正文变化但仍沿用旧 ID 时拒绝发布。
 3. 按 ID 严格倒序，取最新最多 30 条，并按第 5 节规则继续删除最旧项直至满足 256 KiB。
-4. 复用现有已验证静态 JSON serializer 的固定字段顺序、缩进/分隔符、换行和尾换行策略，以 UTF-8、无 BOM 生成确定性最终字节；同一规范化输入必须得到完全相同的字节。
+4. 复用后端当前已实现静态 JSON serializer 的固定字段顺序、缩进/分隔符、换行和尾换行策略，以 UTF-8、无 BOM 生成确定性最终字节；同一规范化输入必须得到完全相同的字节。
 5. 对最终响应原始字节计算小写 SHA-256；相同字节复用原 version/hash/url，新字节分配新的唯一 version 并生成新 URL。
-6. 以 `If-None-Match: *` 上传新 `/data/announcements/<hash>.json`，不得覆盖旧 hash 对象；对象已存在时按基础契约核对字节和 metadata 后作为幂等成功。
+6. 以 `If-None-Match: *` 上传新 `/data/announcements/<hash>.json`，不得覆盖旧 hash 对象；对象已存在或条件写入返回 `412` 时，必须重新下载并确认原始字节、hash、Content-Type 与 Cache-Control 全部一致后才可作为幂等成功，否则发布失败。
 7. 重新下载对象，核对字节 hash、大小、Content-Type 与 Cache-Control。
 8. 读取最新 Manifest、ETag 与 VersionId，生成完整候选 Manifest；首次启用时原子升级 schemaVersion 并增加 entry，后续只替换 announcements entry，同时保留所有其他当前资源。
 9. 候选 entry 已与当前 Manifest 完全相同时直接作为幂等成功，不写 Manifest、不生成新 revision；否则生成新 revision/updatedAt 并以 `If-Match` 条件写入。
@@ -140,7 +158,16 @@
 | `/manifest.json` | `application/json; charset=utf-8` | `public, max-age=60, must-revalidate` |
 | `/data/announcements/<hash>.json` | `application/json; charset=utf-8` | `public, max-age=31536000, immutable` |
 
-公告 JSON 继续使用现有 CORS、`X-Content-Type-Options: nosniff`、私有 Bucket、CDN、默认加密、Versioning、最小发布权限和审计日志要求。
+额外要求：
+
+- Manifest 与公告 JSON 必须分别在 8 秒内响应，不能让 Manifest 请求耗时占用公告内容的响应预算。
+- CORS 只开放实际部署站点来源和 `GET/HEAD`，不使用无约束的通配写权限。
+- CDN/网关必须返回 `X-Content-Type-Options: nosniff`。
+- Bucket 保持私有，通过 CDN、网关或受控读取策略对外服务，并启用 Block Public Access、默认服务端加密和 Bucket Versioning。
+- 发布身份只授予读取当前 Manifest、条件写入 Manifest、读取/写入 `/data/announcements/` 及必要 List 操作的最小权限，不授予删除其他资源的权限。
+- 不自动过期任何仍被测试或生产 Manifest 引用的公告对象；至少保留当前版本和上一版本。
+- 只对稳定路径 `/manifest.json` 做短缓存刷新或精确失效；内容寻址公告 JSON 不执行 CDN 失效。
+- 审计日志保存环境、version/hash、Manifest revision、ETag/VersionId、操作者、数量和时间，不保存完整公告正文。
 
 ## 8. 发布工具增量
 
