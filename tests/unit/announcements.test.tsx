@@ -124,8 +124,11 @@ describe('announcement UI', () => {
     expect(announcementCss).toMatch(/\.announcement-timeline-node\s*\{[^}]*width:\s*16px;[^}]*height:\s*16px;[^}]*margin-top:\s*2px;[^}]*border:\s*4px solid var\(--accent\);[^}]*background:\s*var\(--panel-elevated\);/s);
     const dateRule = announcementCss.match(/\.announcement-date\s*\{[^}]*\}/s)?.[0] ?? '';
     expect(dateRule).toMatch(/padding:\s*3px 6px;/);
+    expect(dateRule).toMatch(/background:\s*var\(--panel-2\);/);
+    expect(dateRule).toMatch(/color:\s*var\(--muted\);/);
     expect(dateRule).toMatch(/font-size:\s*12px;/);
     expect(dateRule).not.toMatch(/min-height:/);
+    expect(announcementCss).toMatch(/\.announcement-timeline-item:first-child \.announcement-date\s*\{[^}]*background:\s*var\(--accent-soft\);[^}]*color:\s*var\(--accent-strong\);/s);
     expect(announcementCss).toMatch(/\.announcement-timeline-card\s*\{[^}]*margin-bottom:\s*16px;\s*\}/s);
     expect(announcementCss).toMatch(/\.announcement-content\s*\{[^}]*margin-left:\s*12px;[^}]*color:\s*var\(--text\);[^}]*line-height:\s*1\.1;[^}]*white-space:\s*pre-wrap;/s);
     const mobileStyles = announcementCss.slice(announcementCss.indexOf('@media (max-width: 640px)'));

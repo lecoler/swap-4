@@ -100,11 +100,16 @@
   align-items: center;
   padding: 3px 6px;
   border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent-strong);
+  background: var(--panel-2);
+  color: var(--muted);
   font-size: 12px;
   font-weight: 700;
   line-height: 1.2;
+}
+
+.announcement-timeline-item:first-child .announcement-date {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
 }
 
 .announcement-content {
