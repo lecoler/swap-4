@@ -59,14 +59,26 @@ async function makeFixture() {
       visible: true,
     }],
   };
+  const announcements = {
+    schemaVersion: 1 as const,
+    version: VERSION,
+    updatedAt: '2026-07-19T00:00:00Z',
+    announcements: [{
+      id: '1784422800000',
+      content: 'Static client announcement fixture 🔔',
+      publishedAt: '2026/07/19 09:00',
+    }],
+  };
   const tokenListBytes = new TextEncoder().encode(JSON.stringify(tokenList));
   const bannerBytes = new TextEncoder().encode(JSON.stringify(banners));
   const rankingBytes = new TextEncoder().encode(JSON.stringify(ranking));
+  const announcementBytes = new TextEncoder().encode(JSON.stringify(announcements));
   const tokenListHash = await sha256Hex(tokenListBytes);
   const bannerHash = await sha256Hex(bannerBytes);
   const rankingHash = await sha256Hex(rankingBytes);
+  const announcementHash = await sha256Hex(announcementBytes);
   const manifest = {
-    schemaVersion: 1 as const,
+    schemaVersion: 2 as const,
     revision: VERSION,
     updatedAt: '2026-07-19T00:00:00Z',
     resources: {
@@ -77,10 +89,15 @@ async function makeFixture() {
         '56': { version: VERSION, hash: rankingHash, url: `/data/token-ranking/56.${rankingHash}.json` },
       },
       banners: { version: VERSION, hash: bannerHash, url: `/data/banners/${bannerHash}.json` },
+      announcements: {
+        version: VERSION,
+        hash: announcementHash,
+        url: `/data/announcements/${announcementHash}.json`,
+      },
     },
   };
   const manifestBytes = new TextEncoder().encode(JSON.stringify(manifest));
-  return { bannerBytes, manifestBytes, rankingBytes, tokenListBytes };
+  return { announcementBytes, bannerBytes, manifestBytes, rankingBytes, tokenListBytes };
 }
 
 afterEach(() => {
@@ -111,7 +128,7 @@ describe('static data client request scheduling', () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
-  it('deduplicates a delayed manifest across token list, banner, and ranking requests', async () => {
+  it('deduplicates a delayed manifest across all four static data requests', async () => {
     const fixture = await makeFixture();
     let resolveManifest: ((response: Response) => void) | undefined;
     const manifestResponse = new Promise<Response>((resolve) => {
@@ -122,6 +139,7 @@ describe('static data client request scheduling', () => {
       if (url.endsWith('/manifest.json')) return manifestResponse;
       if (url.includes('/token-list/')) return Promise.resolve(new Response(fixture.tokenListBytes));
       if (url.includes('/token-ranking/')) return Promise.resolve(new Response(fixture.rankingBytes));
+      if (url.includes('/announcements/')) return Promise.resolve(new Response(fixture.announcementBytes));
       return Promise.resolve(new Response(fixture.bannerBytes));
     });
     const client = createStaticDataClient({
@@ -136,6 +154,7 @@ describe('static data client request scheduling', () => {
       client.getTokenList(56),
       client.getBanners(),
       client.getTokenRanking(56),
+      client.getAnnouncements(),
     ]);
     await Promise.resolve();
     expect(fetcher.mock.calls.filter(([input]) => String(input).endsWith('/manifest.json'))).toHaveLength(1);
@@ -145,7 +164,36 @@ describe('static data client request scheduling', () => {
       expect.objectContaining({ source: 'fresh' }),
       expect.objectContaining({ source: 'fresh' }),
       expect.objectContaining({ source: 'fresh' }),
+      expect.objectContaining({ source: 'fresh' }),
     ]);
+  });
+
+  it('returns fresh announcements before scheduling localStorage persistence', async () => {
+    vi.useFakeTimers();
+    const fixture = await makeFixture();
+    const storage = storageAdapter();
+    const setItem = vi.spyOn(storage, 'setItem');
+    const receivers: unknown[] = [];
+    const fetcher = vi.fn(function fetchFixture(this: unknown, input: RequestInfo | URL) {
+      receivers.push(this);
+      return Promise.resolve(new Response(
+        String(input).endsWith('/manifest.json') ? fixture.manifestBytes : fixture.announcementBytes,
+      ));
+    });
+    const client = createStaticDataClient({
+      baseUrl: '/testResources',
+      origin: 'https://app.example',
+      fetcher,
+      storage,
+      retryDelaysMs: [],
+    });
+
+    await expect(client.getAnnouncements()).resolves.toMatchObject({ source: 'fresh' });
+    expect(receivers).toEqual([undefined, undefined]);
+    expect(setItem).not.toHaveBeenCalledWith('w.staticData.announcements.v1', expect.any(String));
+
+    await vi.runAllTimersAsync();
+    expect(setItem).toHaveBeenCalledWith('w.staticData.announcements.v1', expect.any(String));
   });
 
   it('retries a failed cold manifest request and succeeds on the next attempt', async () => {

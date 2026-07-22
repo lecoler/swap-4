@@ -32,6 +32,31 @@ const themeProps = {
 };
 
 describe('AppHeader', () => {
+  it('renders the announcement bell between language and theme controls', () => {
+    const onOpen = vi.fn();
+    const { container } = render(
+      <AppHeader
+        {...themeProps}
+        activeRoute={APP_ROUTES[0]}
+        chains={chains}
+        chainId={56}
+        wallets={[]}
+        locale="zh-CN"
+        announcement={{ onOpen }}
+        onNavigate={vi.fn()}
+        onOpenNetwork={vi.fn()}
+        onConnect={vi.fn()}
+        onLocaleChange={vi.fn()}
+      />,
+    );
+
+    const actions = container.querySelector('.top-actions');
+    const bell = screen.getByRole('button', { name: '公告' });
+    expect(actions?.children[2]).toBe(bell);
+    fireEvent.click(bell);
+    expect(onOpen).toHaveBeenCalledOnce();
+  });
+
   it('renders a language dropdown and changes locale', () => {
     const onLocaleChange = vi.fn();
     render(

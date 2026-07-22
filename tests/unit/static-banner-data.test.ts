@@ -10,8 +10,13 @@ import {
   selectActiveBanners,
   sha256Hex,
 } from '../../src/shared/static-data';
+import { parseAnnouncementsPayload } from '../../src/shared/static-data/announcement-schema';
 
 const VERSION = '2026-07-12.banner-test.1';
+
+function readFixtureBytes(filePath: string): Buffer {
+  return Buffer.from(readFileSync(filePath, 'utf8').replace(/\r\n/g, '\n'), 'utf8');
+}
 
 function makeManifest(hash: string) {
   return {
@@ -135,9 +140,10 @@ describe('static banner data', () => {
       ...Object.values(manifest.resources.tokenLists),
       ...Object.values(manifest.resources.tokenRankings),
       manifest.resources.banners,
+      ...(manifest.resources.announcements ? [manifest.resources.announcements] : []),
     ];
     for (const entry of entries) {
-      const bytes = readFileSync(resolve(root, entry.url.slice(1)));
+      const bytes = readFixtureBytes(resolve(root, entry.url.slice(1)));
       expect(await sha256Hex(bytes)).toBe(entry.hash);
     }
 
@@ -146,6 +152,15 @@ describe('static banner data', () => {
       JSON.parse(readFileSync(resolve(root, bannerEntry.url.slice(1)), 'utf8')) as unknown,
       { entry: bannerEntry },
     );
-    expect(banners.banners[0]!.imageUrl).toMatch(/^\/data\/banner-images\/[0-9a-f]{64}\.png$/u);
+    expect(banners.banners).toEqual([]);
+
+    const announcementEntry = manifest.resources.announcements;
+    expect(announcementEntry).toBeTruthy();
+    if (!announcementEntry) throw new Error('announcement fixture entry is required');
+    const announcements = parseAnnouncementsPayload(
+      JSON.parse(readFileSync(resolve(root, announcementEntry.url.slice(1)), 'utf8')) as unknown,
+      { entry: announcementEntry },
+    );
+    expect(announcements.announcements).toHaveLength(3);
   });
 });

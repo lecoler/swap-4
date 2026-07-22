@@ -50,6 +50,8 @@ interface SolanaSwapPageProps {
   onThemeChange: (mode: 'light' | 'dark') => void;
   onConnectWallet: () => void;
   onOpenHistory?: () => void;
+  onPrimaryStaticContentReady?: () => void;
+  onBlockingModalChange?: (open: boolean) => void;
   onTransaction: (input: {
     status: 'submitting' | 'submitted' | 'success' | 'failed';
     title: string;
@@ -367,6 +369,12 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const [riskSide, setRiskSide] = useState<TokenSide>();
   const [chartOpen, setChartOpen] = useState(false);
   const [routeDetailsOpen, setRouteDetailsOpen] = useState(false);
+  const blockingModalOpen = Boolean(selectorSide)
+    || manageOpen
+    || settingsOpen
+    || Boolean(riskSide)
+    || chartOpen
+    || routeDetailsOpen;
   const secondaryRuntimeReady = useFirstScreenIdleReady();
   const bannerViewport = useNearViewportReady<HTMLDivElement>(true, '300px 0px');
   const rankingViewport = useNearViewportReady(rankingVisible);
@@ -394,6 +402,12 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const tokenSelectionTouchedRef = useRef(false);
   const tokensBalanceKey = useMemo(() => tokens.map((token) => `${tokenKey(token)}:${token.decimals}:${token.isToken2022 ? '1' : '0'}`).join('|'), [tokens]);
   const balanceTokens = useMemo(() => tokens, [tokensBalanceKey]);
+
+  useEffect(() => {
+    props.onBlockingModalChange?.(blockingModalOpen);
+  }, [blockingModalOpen, props.onBlockingModalChange]);
+
+  useEffect(() => () => props.onBlockingModalChange?.(false), [props.onBlockingModalChange]);
   const rawPayAmount = parseAmount(payAmount, payToken);
   const hasSolanaPriceAmount = Boolean(parsePositiveDisplayAmount(payAmount) ?? parsePositiveDisplayAmount(receiveAmount));
   const solanaPriceMints = useMemo(
@@ -953,6 +967,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
               banner={activeBanner}
               error={bannerError}
               onRetry={() => setBannerRetry((current) => current + 1)}
+              onSettled={props.onPrimaryStaticContentReady}
             />
           )
           : <SwapBannerPlaceholder />}

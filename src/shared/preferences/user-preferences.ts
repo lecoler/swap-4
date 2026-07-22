@@ -5,7 +5,7 @@ export interface UserPreferences {
   appearance: { theme?: 'light' | 'dark'; locale?: 'en-US' | 'zh-CN' | 'zh-TW' };
   navigation: { networkKind?: 'evm' | 'solana'; selectedEvmChainId?: number };
   swap: { slippageBps?: number; autoSlippageEnabled?: boolean; gasSavingBatchEnabled?: boolean; expertModeEnabled?: boolean };
-  ui: { tokenRankingVisible?: boolean };
+  ui: { tokenRankingVisible?: boolean; announcementLatestReadId?: string };
   chainSettings: Record<string, { gasSpeed?: string }>;
   walletHints: { lastEvmWalletId?: string; lastSolanaWalletId?: string };
 }

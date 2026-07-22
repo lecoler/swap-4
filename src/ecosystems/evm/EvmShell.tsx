@@ -14,6 +14,7 @@ import type { SiteFooterNodeStatus } from '../../shared/components/SiteFooter';
 import { useTxNotifications } from './domains/tx/use-tx-notifications';
 import { AppHeader } from './layout/AppHeader';
 import type { SelectableNetwork } from '../../config/networks';
+import { useFirstScreenIdleReady } from '../../shared/hooks/use-first-screen-idle-ready';
 
 const importSwapPage = () => import('./pages/swap/SwapPage').then((module) => module.SwapPage);
 type SwapPageComponent = Awaited<ReturnType<typeof importSwapPage>>;
@@ -73,6 +74,8 @@ const loadRpcSelectionRuntime = () => import('./runtime/rpc-selection-runtime');
 const loadTradeHistoryRuntime = () => import('./runtime/trade-history-runtime');
 const loadRpcFooterStatusRuntime = () => import('./runtime/rpc-footer-status-runtime');
 const loadSiteFooter = () => import('../../shared/components/SiteFooter').then((module) => module.SiteFooter);
+const loadAnnouncementControllerHost = () => import('../../shared/announcements/use-announcement-controller')
+  .then((module) => module.Host);
 const preloadPrimaryBanner = () =>
   import('../../shared/components/swap/banner-feature').then((module) => module.preloadActiveStaticBanner());
 const SELECTABLE_CHAINS = getSelectableChains(SUPPORTED_CHAINS);
@@ -130,6 +133,9 @@ export function EvmShell(props: EvmShellProps) {
   const [locale, setLocaleState] = useState<Locale>(() => getStoredLocale());
   const [footerNodeStatus, setFooterNodeStatus] = useState<SiteFooterNodeStatus>({});
   const [primaryStaticContentReadyChainId, setPrimaryStaticContentReadyChainId] = useState<number>();
+  const [pageBlockingModalOpen, setPageBlockingModalOpen] = useState(false);
+  const [primaryContentFallbackKey, setPrimaryContentFallbackKey] = useState('');
+  const [announcementOpenRequest, setAnnouncementOpenRequest] = useState(0);
   const [, setLocaleRevision] = useState(0);
   const { notifications: txNotifications } = useTxNotifications();
   const NetworkDialog = useLazyComponent(networkOpen, loadNetworkDialog);
@@ -225,6 +231,26 @@ export function EvmShell(props: EvmShellProps) {
     (activeRoute.id === 'liquidity' && Boolean(LiquidityPage))
     || (activeRoute.id === 'transactions' && Boolean(TransactionRecordsPage))
   );
+  const primaryContentKey = `${activeRoute.id}:${chainId}`;
+  const primaryContentReady = (activeRoute.id === 'swap'
+    ? primaryStaticContentReadyChainId === chainId
+    : nonSwapRouteReady) || primaryContentFallbackKey === primaryContentKey;
+  const blockingModalOpen = pageBlockingModalOpen
+    || walletOpen
+    || walletDetailsOpen
+    || networkOpen
+    || historyOpen;
+  const announcementIdleReady = useFirstScreenIdleReady(primaryContentReady);
+  const AnnouncementControllerHost = useLazyComponent(
+    announcementIdleReady || announcementOpenRequest > 0,
+    loadAnnouncementControllerHost,
+  );
+
+  useEffect(() => {
+    if (primaryContentReady) return undefined;
+    const timeout = window.setTimeout(() => setPrimaryContentFallbackKey(primaryContentKey), 8_000);
+    return () => window.clearTimeout(timeout);
+  }, [primaryContentKey, primaryContentReady]);
 
   useEffect(() => {
     let cancelled = false;
@@ -447,6 +473,7 @@ export function EvmShell(props: EvmShellProps) {
           onTradeRecorded={recordTrade}
           onOpenHistory={openHistory}
           onPrimaryStaticContentReady={markPrimaryStaticContentReady}
+          onBlockingModalChange={setPageBlockingModalOpen}
         />
       ) : (
         <section class="route-loading">{t('Loading')}</section>
@@ -460,6 +487,7 @@ export function EvmShell(props: EvmShellProps) {
           themeMode={themeMode}
           onThemeChange={changeTheme}
           onChainActionRecorded={recordTrade}
+          onBlockingModalChange={setPageBlockingModalOpen}
         />
       ) : (
         <section class="route-loading">{t('Loading')}</section>
@@ -494,6 +522,9 @@ export function EvmShell(props: EvmShellProps) {
         onConnect={openWalletDialog}
         onLocaleChange={changeLocale}
         onThemeChange={changeTheme}
+        announcement={{
+          onOpen: () => setAnnouncementOpenRequest(announcementOpenRequest + 1),
+        }}
       />
       {renderRoute()}
       {SiteFooter ? <SiteFooter nodeStatus={footerNodeStatus} /> : null}
@@ -532,6 +563,13 @@ export function EvmShell(props: EvmShellProps) {
         />
       ) : null}
       {TxToast ? <TxToast /> : null}
+      {AnnouncementControllerHost ? (
+        <AnnouncementControllerHost
+          idle={announcementIdleReady}
+          blocked={blockingModalOpen}
+          request={announcementOpenRequest}
+        />
+      ) : null}
     </main>
   );
 }

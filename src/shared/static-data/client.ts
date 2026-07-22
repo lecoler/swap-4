@@ -3,6 +3,7 @@ import { decodeUtf8, sha256Hex } from './digest';
 import { parseBannersPayload, parseStaticDataManifest, parseTokenListPayload, parseTokenRankingPayload } from './schema';
 import type {
   BannersPayload,
+  AnnouncementsPayload,
   StaticDataManifest,
   StaticDataResult,
   StaticResourceEntry,
@@ -49,6 +50,7 @@ export interface StaticBannerClient {
 export interface StaticDataClient extends StaticBannerClient {
   getTokenList(chainId: number, options?: StaticDataRequestOptions): Promise<StaticDataResult<TokenListPayload>>;
   getTokenRanking(chainId: number, options?: StaticDataRequestOptions): Promise<StaticDataResult<TokenRankingPayload>>;
+  getAnnouncements(options?: StaticDataRequestOptions): Promise<StaticDataResult<AnnouncementsPayload>>;
 }
 
 export interface StaticBannerClientOptions {
@@ -137,6 +139,7 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
   if (storage) removeLegacyStaticDataCaches(storage, baseUrl);
   let manifestSnapshot: { data: StaticDataManifest; expiresAt: number } | undefined;
   let manifestRequest: Promise<StaticDataManifest> | undefined;
+  let announcementMemoryCache: unknown;
 
   const requestManifest = async (): Promise<StaticDataManifest> => {
     if (baseUrl === undefined) throw new Error('Static data is disabled');
@@ -258,6 +261,22 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
   };
 
   return {
+    async getAnnouncements(requestOptions = {}) {
+      const resource = await import('./announcement-resource');
+      return resource.getAnnouncements({
+        baseUrl,
+        fetcher,
+        storage,
+        origin,
+        requestTimeoutMs,
+        retryDelaysMs,
+        loadManifest,
+        readMemoryCache: () => announcementMemoryCache,
+        writeMemoryCache: (value) => {
+          announcementMemoryCache = value;
+        },
+      }, requestOptions);
+    },
     async getTokenList(chainId, requestOptions = {}) {
       const empty: TokenListPayload = {
         schemaVersion: 1,

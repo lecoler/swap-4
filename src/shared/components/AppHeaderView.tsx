@@ -9,6 +9,7 @@ import { RouteNavContent } from './RouteNavContent';
 import { MobileBottomNav } from './MobileBottomNav';
 import { ThemeModeControl } from './ThemeModeControl';
 import { ConnectWalletButton, WalletAccountButton } from './wallet/WalletActionButton';
+import { AnnouncementBellButton } from '../announcements/AnnouncementBellButton';
 
 export interface AppHeaderWalletView {
   label: string;
@@ -35,6 +36,9 @@ export interface AppHeaderViewProps {
   onConnect: () => void;
   onLocaleChange: (locale: Locale) => void;
   onThemeChange: (mode: ThemeMode) => void;
+  announcement?: {
+    onOpen: () => void;
+  };
 }
 
 export function AppHeaderView(props: AppHeaderViewProps) {
@@ -91,6 +95,11 @@ export function AppHeaderView(props: AppHeaderViewProps) {
             onChange={props.onLocaleChange}
             options={LOCALE_OPTIONS}
           />
+          {props.announcement ? (
+            <AnnouncementBellButton
+              onClick={props.announcement.onOpen}
+            />
+          ) : null}
           <ThemeModeControl mode={props.themeMode} variant="header" onChange={props.onThemeChange} />
           {props.wallet.connected ? (
             <WalletAccountButton

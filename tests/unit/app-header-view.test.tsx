@@ -17,6 +17,22 @@ const baseProps = {
 };
 
 describe('AppHeaderView', () => {
+  it('renders the shared announcement bell between language and theme controls', () => {
+    const onOpen = vi.fn();
+    const { container } = render(
+      <AppHeaderView
+        {...baseProps}
+        announcement={{ onOpen }}
+      />,
+    );
+
+    const actions = container.querySelector('.top-actions');
+    const bell = screen.getByRole('button', { name: '公告' });
+    expect(actions?.children[2]).toBe(bell);
+    fireEvent.click(bell);
+    expect(onOpen).toHaveBeenCalledOnce();
+  });
+
   it('can hide EVM-only liquidity navigation for Solana', () => {
     const { container } = render(<AppHeaderView {...baseProps} navRoutes={[NAV_ROUTES[0]]} />);
 

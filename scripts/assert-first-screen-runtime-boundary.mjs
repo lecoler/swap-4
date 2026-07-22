@@ -50,6 +50,8 @@ const FORBIDDEN_SYMBOLS = [
   'w.staticData.',
   'banner-images',
   '/data/token-list/',
+  '/data/announcements/',
+  'w.staticData.announcements',
 ];
 
 const DIAGNOSTIC_SYMBOLS = [
@@ -72,11 +74,13 @@ const FORBIDDEN_FIRST_SCREEN_RESOURCES = [
   'banner-feature',
   'token-ranking-feature',
   '/testResources/manifest.json',
+  'announcement-feature',
 ];
 const REQUIRED_GROUPED_RUNTIME_CHUNKS = [
   /^banner-feature-.*\.js$/,
   /^token-ranking-feature-.*\.js$/,
   /^rpc-startup-runtime-.*\.js$/,
+  /^announcement-feature-.*\.js$/,
 ];
 const FORBIDDEN_FRAGMENTED_RUNTIME_CHUNKS = [
   /^SwapBanner-.*\.js$/,
@@ -84,6 +88,12 @@ const FORBIDDEN_FRAGMENTED_RUNTIME_CHUNKS = [
   /^TokenRankingPanel-.*\.js$/,
   /^token-ranking-runtime-.*\.js$/,
   /^rpc-selector-.*\.js$/,
+  /^AnnouncementDialog-.*\.js$/,
+  /^announcement-controller-runtime-.*\.js$/,
+  /^announcement-read-state-.*\.js$/,
+  /^announcement-runtime-.*\.js$/,
+  /^announcement-resource-.*\.js$/,
+  /^announcement-schema-.*\.js$/,
 ];
 // Handler tax submit coordination and the lazy Handler-price RPC recovery dependency map
 // add only small state/chunk hand-offs; persistence, probes, simulation and retry logic
@@ -94,6 +104,7 @@ const FORBIDDEN_EVM_SWAP_STATIC_RESOURCES = [
   'read-multicall',
   'public-read-client',
   'aggregate-read-plan',
+  'announcement-feature',
 ];
 const SOLANA_SHELL_MAX_GZIP_BYTES = 18 * 1024;
 const SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES = 36 * 1024;
@@ -109,6 +120,16 @@ const FORBIDDEN_SOLANA_SHELL_STATIC_RESOURCES = [
   'wrap-',
   'swap-',
   'global-refresh-scheduler',
+  'announcement-feature',
+];
+const FORBIDDEN_ANNOUNCEMENT_STATIC_RESOURCES = [
+  'announcement-feature',
+  'AnnouncementDialog',
+  'announcement-controller-runtime',
+  'announcement-read-state',
+  'announcement-runtime',
+  'announcement-resource',
+  'announcement-schema',
 ];
 
 function newestAppChunk(files) {
@@ -134,6 +155,12 @@ function newestSwapPageChunk(files) {
 function newestSolanaShellChunk(files) {
   return files
     .filter((file) => /^SolanaShell-.*\.js$/.test(file.name))
+    .sort((left, right) => right.mtimeMs - left.mtimeMs)[0];
+}
+
+function newestEvmShellChunk(files) {
+  return files
+    .filter((file) => /^EvmShell-.*\.js$/.test(file.name))
     .sort((left, right) => right.mtimeMs - left.mtimeMs)[0];
 }
 
@@ -266,9 +293,17 @@ async function main() {
   const foundForbiddenSolanaStaticResources = FORBIDDEN_SOLANA_SHELL_STATIC_RESOURCES.filter((symbol) =>
     solanaShellStaticImports.some((specifier) => specifier.includes(symbol)),
   );
+  const evmShellChunk = newestEvmShellChunk(files.filter((file) => file.isFile()));
+  const evmShellStaticImports = await collectStaticChunkClosure(evmShellChunk, files.filter((file) => file.isFile()));
+  const foundAnnouncementStaticLeaks = FORBIDDEN_ANNOUNCEMENT_STATIC_RESOURCES.filter((symbol) =>
+    [...evmShellStaticImports, ...solanaShellStaticImports, ...swapPageStaticImports]
+      .some((specifier) => specifier.includes(symbol)),
+  );
   const initialCssAsset = newestInitialCssAsset(files.filter((file) => file.isFile()));
   const initialCssSource = initialCssAsset ? await readFile(path.join(ASSETS_DIR, initialCssAsset.name)) : undefined;
   const initialCssGzipBytes = initialCssSource ? gzipSync(initialCssSource).byteLength : 0;
+  const announcementCssLeaked = initialCssSource?.includes('.announcement-timeline')
+    || initialCssSource?.includes('.announcement-dialog');
   const solanaCommonTokenAssetsBytes = (
     await Promise.all(SOLANA_COMMON_TOKEN_ASSET_PATHS.map((assetPath) => readFile(assetPath)))
   ).reduce((total, asset) => total + asset.byteLength, 0);
@@ -285,6 +320,11 @@ async function main() {
     `[first-screen-runtime] HTML forbidden resources: ${
       foundForbiddenHtmlResources.length ? foundForbiddenHtmlResources.join(', ') : 'none'
     }`,
+  );
+  console.log(
+    `[first-screen-runtime] Announcement static leaks: ${
+      foundAnnouncementStaticLeaks.length ? foundAnnouncementStaticLeaks.join(', ') : 'none'
+    }, initial CSS=${announcementCssLeaked ? 'leaked' : 'clean'}`,
   );
   console.log(
     `[first-screen-runtime] Relative root HTML resources: ${
@@ -369,6 +409,10 @@ async function main() {
   }
   if (STRICT && foundForbiddenSolanaStaticResources.length) {
     console.error('[first-screen-runtime] Solana SDK or interaction runtime leaked into SolanaShell static imports.');
+    process.exit(1);
+  }
+  if (STRICT && (foundAnnouncementStaticLeaks.length || announcementCssLeaked)) {
+    console.error('[first-screen-runtime] Announcement runtime, dialog, or timeline CSS leaked into a first-screen static closure.');
     process.exit(1);
   }
   if (STRICT && solanaStaticClosureGzipBytes > SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES) {

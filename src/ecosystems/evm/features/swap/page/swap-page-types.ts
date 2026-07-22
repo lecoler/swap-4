@@ -23,6 +23,7 @@ export interface SwapPageProps {
   onTradeRecorded?: (record: TradeRecord) => void;
   onOpenHistory?: () => void;
   onPrimaryStaticContentReady?: () => void;
+  onBlockingModalChange?: (open: boolean) => void;
 }
 
 export interface SwapPairBalanceResult {

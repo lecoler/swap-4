@@ -836,6 +836,30 @@ html[data-theme='dark'] .brand-title {
   transform: translateY(-1px);
 }
 
+.announcement-bell-button {
+  position: relative;
+}
+
+.announcement-bell-button::before {
+  content: '';
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.announcement-bell-button.is-unread::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--panel);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
 .settings-icon {
   display: block;
   height: 20px;

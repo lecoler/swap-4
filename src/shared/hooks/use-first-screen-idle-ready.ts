@@ -42,10 +42,16 @@ function requestFirstScreenIdleReady(callback: () => void): () => void {
   };
 }
 
-export function useFirstScreenIdleReady(): boolean {
+export function useFirstScreenIdleReady(enabled = true): boolean {
   const [ready, setReady] = useState(false);
 
-  useEffect(() => requestFirstScreenIdleReady(() => setReady(true)), []);
+  useEffect(() => {
+    if (!enabled) {
+      setReady(false);
+      return undefined;
+    }
+    return requestFirstScreenIdleReady(() => setReady(true));
+  }, [enabled]);
 
   return ready;
 }

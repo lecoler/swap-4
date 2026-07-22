@@ -1,0 +1,133 @@
+import { fireEvent, render, screen } from '@testing-library/preact';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AnnouncementBellButton } from '../../src/shared/announcements/AnnouncementBellButton';
+import { AnnouncementDialog } from '../../src/shared/announcements/AnnouncementDialog';
+import {
+  clearAnnouncementReadStateForTests,
+  isAnnouncementUnread,
+  markAnnouncementRead,
+  readAnnouncementLatestReadId,
+} from '../../src/shared/announcements/announcement-read-state';
+import { parseAnnouncementsPayload } from '../../src/shared/static-data/announcement-schema';
+import type { AnnouncementsPayload, StaticResourceEntry } from '../../src/shared/static-data/types';
+
+const entry: StaticResourceEntry = {
+  version: '2026-07-22.1',
+  hash: 'a'.repeat(64),
+  url: `/data/announcements/${'a'.repeat(64)}.json`,
+};
+
+const payload: AnnouncementsPayload = {
+  schemaVersion: 1,
+  version: entry.version,
+  updatedAt: '2026-07-22T02:30:00Z',
+  announcements: [{
+    id: '1784687400000',
+    content: '第一行\n\n<b>保持纯文本</b> 🔔',
+    publishedAt: '2026/07/22 10:30',
+  }],
+};
+
+function memoryStorage(): Storage {
+  const values = new Map<string, string>();
+  return {
+    get length() {
+      return values.size;
+    },
+    clear: () => values.clear(),
+    getItem: (key) => values.get(key) ?? null,
+    key: (index) => Array.from(values.keys())[index] ?? null,
+    removeItem: (key) => void values.delete(key),
+    setItem: (key, value) => void values.set(key, value),
+  };
+}
+
+afterEach(() => {
+  clearAnnouncementReadStateForTests();
+});
+
+describe('announcement schema', () => {
+  it('accepts newline and emoji content while keeping a strict timestamp contract', () => {
+    expect(parseAnnouncementsPayload(payload, { entry })).toEqual(payload);
+  });
+
+  it('rejects mismatched Beijing time, duplicate ids, wrong order, and more than 30 items', () => {
+    expect(() => parseAnnouncementsPayload({
+      ...payload,
+      announcements: [{ ...payload.announcements[0]!, publishedAt: '2026/07/22 10:31' }],
+    }, { entry })).toThrow(/publishedAt/);
+    expect(() => parseAnnouncementsPayload({
+      ...payload,
+      announcements: [payload.announcements[0], payload.announcements[0]],
+    }, { entry })).toThrow(/duplicate/);
+    expect(() => parseAnnouncementsPayload({
+      ...payload,
+      announcements: [
+        { id: '1784510100000', content: 'old', publishedAt: '2026/07/20 09:15' },
+        payload.announcements[0],
+      ],
+    }, { entry })).toThrow(/newest first/);
+    expect(() => parseAnnouncementsPayload({
+      ...payload,
+      announcements: Array.from({ length: 31 }, () => payload.announcements[0]),
+    }, { entry })).toThrow(/invalid/);
+  });
+});
+
+describe('announcement read state', () => {
+  it('stores the newest viewed id in user preferences and ignores older announcements', () => {
+    const storage = memoryStorage();
+    expect(isAnnouncementUnread(payload.announcements[0]!.id, readAnnouncementLatestReadId(storage))).toBe(true);
+
+    markAnnouncementRead(payload.announcements[0]!.id, storage);
+
+    expect(readAnnouncementLatestReadId(storage)).toBe(payload.announcements[0]!.id);
+    expect(isAnnouncementUnread(payload.announcements[0]!.id, readAnnouncementLatestReadId(storage))).toBe(false);
+    expect(isAnnouncementUnread('1784510100000', readAnnouncementLatestReadId(storage))).toBe(false);
+  });
+
+  it('keeps session read state when storage writes fail', () => {
+    const storage = {
+      ...memoryStorage(),
+      setItem: vi.fn(() => {
+        throw new DOMException('quota', 'QuotaExceededError');
+      }),
+    };
+
+    markAnnouncementRead(payload.announcements[0]!.id, storage);
+
+    expect(readAnnouncementLatestReadId(storage)).toBe(payload.announcements[0]!.id);
+  });
+});
+
+describe('announcement UI', () => {
+  it('renders the timeline as text and marks the latest item viewed after rendering', () => {
+    const onViewed = vi.fn();
+    const { container } = render(
+      <AnnouncementDialog
+        open
+        loading={false}
+        payload={payload}
+        source="fresh"
+        onClose={vi.fn()}
+        onRetry={vi.fn()}
+        onViewed={onViewed}
+      />,
+    );
+
+    expect(screen.getByRole('dialog', { name: 'MuskSwap 动态' })).toBeTruthy();
+    expect(screen.getByText('2026.07.22 10:30')).toBeTruthy();
+    expect(container.querySelector('.announcement-content')?.textContent).toBe(payload.announcements[0]!.content);
+    expect(container.querySelector('.announcement-content b')).toBeNull();
+    expect(onViewed).toHaveBeenCalledWith(payload.announcements[0]!.id);
+  });
+
+  it('renders the bell entry and opens through its click handler', () => {
+    const onClick = vi.fn();
+    render(<AnnouncementBellButton onClick={onClick} />);
+
+    const button = screen.getByRole('button', { name: '公告' });
+    fireEvent.click(button);
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+});

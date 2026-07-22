@@ -68,6 +68,7 @@ interface LiquidityPageProps {
   themeMode?: ThemeMode;
   onThemeChange?: (mode: ThemeMode) => void;
   onChainActionRecorded?: (record: TradeRecord) => void;
+  onBlockingModalChange?: (open: boolean) => void;
 }
 
 type LiquidityTab = 'manage' | 'add';
@@ -218,6 +219,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const [queryKey, setQueryKey] = useState('');
   const [activeTab, setActiveTab] = useState<LiquidityTab>('manage');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const blockingModalOpen = selectorSide !== null || settingsOpen;
   const [slippageBps, setSlippageBps] = useState(() => getStoredSlippageBps());
   const [pendingAddLiquidityApproval, setPendingAddLiquidityApproval] = useState<PendingAddLiquidityApproval>();
   const {
@@ -245,6 +247,12 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const AddLiquidityPanel = useLazyComponent(activeTab === 'add', loadAddLiquidityPanel);
   const gasSettings = useGasSpeedSettings({ chainId, wallet: props.wallet });
   const batchSettings = useBatchSettings({ wallet: props.wallet });
+
+  useEffect(() => {
+    props.onBlockingModalChange?.(blockingModalOpen);
+  }, [blockingModalOpen, props.onBlockingModalChange]);
+
+  useEffect(() => () => props.onBlockingModalChange?.(false), [props.onBlockingModalChange]);
   // V3 费率档位直接横向展示，避免下拉隐藏常用费率。
   const showFeeTierButtons = dexType.endsWith('-v3') && feeOptions.length > 0;
   const currentQueryKey = `${chainId}:${dexType}:${feeTier}:${tokenA?.address ?? ''}:${tokenB?.address ?? ''}`;

@@ -1,6 +1,13 @@
 import type { LocaleMessages } from '../types';
 
 export const zhTWApp: LocaleMessages = {
+  "Announcements": "公告",
+  "Unread announcements": "有未讀公告",
+  "MuskSwap Updates": "MuskSwap 動態",
+  "Loading announcements": "正在載入公告",
+  "Showing saved announcements": "目前顯示已快取的公告",
+  "No announcements yet": "暫無公告",
+  "Failed to load announcements": "公告載入失敗",
   "Open promotion": "開啟推廣活動",
   "Promotion banner": "推廣橫幅",
   "Swap": "交易",

@@ -15,13 +15,14 @@ export interface StaticResourceEntry {
 }
 
 export interface StaticDataManifest {
-  schemaVersion: 1;
+  schemaVersion: number;
   revision: string;
   updatedAt: string;
   resources: {
     tokenLists: Record<string, StaticResourceEntry>;
     tokenRankings: Record<string, StaticResourceEntry>;
     banners: StaticResourceEntry;
+    announcements?: StaticResourceEntry;
   };
 }
 
@@ -82,6 +83,19 @@ export interface BannersPayload {
   version: string;
   updatedAt: string;
   banners: StaticBanner[];
+}
+
+export interface StaticAnnouncement {
+  id: string;
+  content: string;
+  publishedAt: string;
+}
+
+export interface AnnouncementsPayload {
+  schemaVersion: number;
+  version: string;
+  updatedAt: string;
+  announcements: StaticAnnouncement[];
 }
 
 export interface ActiveStaticBanner extends Omit<StaticBanner, 'imageUrl'> {

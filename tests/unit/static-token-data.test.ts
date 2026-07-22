@@ -8,6 +8,10 @@ import {
   sha256Hex,
 } from '../../src/shared/static-data';
 
+function readFixtureBytes(filePath: string): Buffer {
+  return Buffer.from(readFileSync(filePath, 'utf8').replace(/\r\n/g, '\n'), 'utf8');
+}
+
 const VERSION = '2026-07-12.token-test.1';
 const EVM_ADDRESS = '0x55d398326f99059ff775485246999027b3197955';
 
@@ -116,7 +120,7 @@ describe('static token data', () => {
     expect(bsc.tokens.some((token) => token.symbol === 'QLM')).toBe(true);
     expect(bsc.tokens.some((token) => token.symbol === 'FIST')).toBe(true);
     expect(solana.tokens.map((token) => token.symbol)).toEqual(['WSOL', 'USDT', 'USDC']);
-    expect(await sha256Hex(readFileSync(resolve(root, bscEntry.url.slice(1))))).toBe(bscEntry.hash);
-    expect(await sha256Hex(readFileSync(resolve(root, solanaEntry.url.slice(1))))).toBe(solanaEntry.hash);
+    expect(await sha256Hex(readFixtureBytes(resolve(root, bscEntry.url.slice(1))))).toBe(bscEntry.hash);
+    expect(await sha256Hex(readFixtureBytes(resolve(root, solanaEntry.url.slice(1))))).toBe(solanaEntry.hash);
   });
 });

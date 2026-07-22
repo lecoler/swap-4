@@ -13,6 +13,7 @@ import { ThemeModeControl } from '../../../shared/components/ThemeModeControl';
 import { ConnectWalletButton, WalletAccountButton } from '../../../shared/components/wallet/WalletActionButton';
 import { compactWalletAddress } from '../domains/tokens/address-format';
 import type { WalletState, WalletTarget } from '../domains/wallet/wallet-types';
+import { AnnouncementBellButton } from '../../../shared/announcements/AnnouncementBellButton';
 
 interface AppHeaderProps {
   activeRoute: AppRoute;
@@ -27,6 +28,9 @@ interface AppHeaderProps {
   onConnect: () => void;
   onLocaleChange: (locale: Locale) => void;
   onThemeChange: (mode: ThemeMode) => void;
+  announcement?: {
+    onOpen: () => void;
+  };
 }
 
 export function AppHeader(props: AppHeaderProps) {
@@ -86,6 +90,11 @@ export function AppHeader(props: AppHeaderProps) {
             onChange={props.onLocaleChange}
             options={LOCALE_OPTIONS}
           />
+          {props.announcement ? (
+            <AnnouncementBellButton
+              onClick={props.announcement.onOpen}
+            />
+          ) : null}
           <ThemeModeControl mode={props.themeMode} variant="header" onChange={props.onThemeChange} />
           {props.wallet ? (
             <WalletAccountButton

@@ -79,17 +79,26 @@ function resourceMap(value: unknown, label: string, kind: 'token-list' | 'token-
 export function parseStaticDataManifest(value: unknown): StaticDataManifest {
   const input = record(value, 'manifest');
   exactKeys(input, ['schemaVersion', 'revision', 'updatedAt', 'resources'], 'manifest');
-  if (input.schemaVersion !== 1) throw new Error('manifest.schemaVersion must be 1');
+  if (!Number.isInteger(input.schemaVersion) || Number(input.schemaVersion) < 1) {
+    throw new Error('manifest.schemaVersion must be a positive integer');
+  }
   const resources = record(input.resources, 'manifest.resources');
-  exactKeys(resources, ['tokenLists', 'tokenRankings', 'banners'], 'manifest.resources');
+  exactKeys(resources, ['tokenLists', 'tokenRankings', 'banners', 'announcements'], 'manifest.resources');
   return {
-    schemaVersion: 1,
+    schemaVersion: input.schemaVersion as number,
     revision: string(input.revision, 'manifest.revision', 1, 40),
     updatedAt: timestamp(input.updatedAt, 'manifest.updatedAt'),
     resources: {
       tokenLists: resourceMap(resources.tokenLists, 'manifest.resources.tokenLists', 'token-list'),
       tokenRankings: resourceMap(resources.tokenRankings, 'manifest.resources.tokenRankings', 'token-ranking'),
       banners: resourceEntry(resources.banners, 'manifest.resources.banners', /^\/data\/banners\/[0-9a-f]{64}\.json$/),
+      ...(resources.announcements === undefined ? {} : {
+        announcements: resourceEntry(
+          resources.announcements,
+          'manifest.resources.announcements',
+          /^\/data\/announcements\/[0-9a-f]{64}\.json$/,
+        ),
+      }),
     },
   };
 }

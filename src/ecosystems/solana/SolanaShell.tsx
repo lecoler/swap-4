@@ -9,6 +9,7 @@ import { applyTheme, getStoredTheme, storeTheme, type ThemeMode } from '../../sh
 import { AppHeaderView } from '../../shared/components/AppHeaderView';
 import type { WalletOptionView } from '../../shared/components/WalletDialogView';
 import { useLazyComponent } from '../../shared/hooks/useLazyComponent';
+import { useFirstScreenIdleReady } from '../../shared/hooks/use-first-screen-idle-ready';
 import type { TxNotificationView, TradeHistoryRecordView } from '../../shared/tx/types';
 import { formatSolanaUnits } from './domains/amount';
 import {
@@ -52,6 +53,8 @@ const loadTxToastView = () => import('../../shared/components/TxToastView').then
 const loadTransactionRecordsPage = () =>
   import('../../shared/pages/TransactionRecordsPage').then((module) => module.TransactionRecordsPage);
 const loadSiteFooter = () => import('../../shared/components/SiteFooter').then((module) => module.SiteFooter);
+const loadAnnouncementControllerHost = () => import('../../shared/announcements/use-announcement-controller')
+  .then((module) => module.Host);
 const preloadPrimaryBanner = () =>
   import('../../shared/components/swap/banner-feature').then((module) => module.preloadActiveStaticBanner());
 let solanaConnectionPromise: Promise<Connection> | undefined;
@@ -165,6 +168,9 @@ export function SolanaShell(props: SolanaShellProps) {
   const [providers, setProviders] = useState<SolanaWalletProviderInfo[]>(() => detectSolanaProviders());
   const [txNotifications, setTxNotifications] = useState<TxNotificationView[]>([]);
   const [tradeRecords, setTradeRecords] = useState<SolanaTradeRecord[]>([]);
+  const [primaryStaticContentReady, setPrimaryStaticContentReady] = useState(false);
+  const [pageBlockingModalOpen, setPageBlockingModalOpen] = useState(false);
+  const [announcementOpenRequest, setAnnouncementOpenRequest] = useState(0);
   const manualDisconnectRef = useRef(false);
   const NetworkSelectionDialog = useLazyComponent(networkOpen, loadNetworkSelectionDialog);
   const WalletDialogView = useLazyComponent(walletOpen, loadWalletDialogView);
@@ -173,6 +179,19 @@ export function SolanaShell(props: SolanaShellProps) {
   const TxToastView = useLazyComponent(txNotifications.length > 0, loadTxToastView);
   const TransactionRecordsPage = useLazyComponent(activeRoute.id === 'transactions', loadTransactionRecordsPage);
   const SiteFooter = useLazyComponent(true, loadSiteFooter);
+  const primaryContentReady = activeRoute.id === 'swap'
+    ? primaryStaticContentReady
+    : Boolean(TransactionRecordsPage);
+  const blockingModalOpen = pageBlockingModalOpen
+    || networkOpen
+    || walletOpen
+    || walletDetailsOpen
+    || historyOpen;
+  const announcementIdleReady = useFirstScreenIdleReady(primaryContentReady);
+  const AnnouncementControllerHost = useLazyComponent(
+    announcementIdleReady || announcementOpenRequest > 0,
+    loadAnnouncementControllerHost,
+  );
 
   useEffect(() => {
     applyTheme(themeMode);
@@ -424,6 +443,9 @@ export function SolanaShell(props: SolanaShellProps) {
         onConnect={openWallet}
         onLocaleChange={changeLocale}
         onThemeChange={changeTheme}
+        announcement={{
+          onOpen: () => setAnnouncementOpenRequest(announcementOpenRequest + 1),
+        }}
       />
       {activeRoute.id === 'transactions' ? (
         TransactionRecordsPage ? (
@@ -445,6 +467,8 @@ export function SolanaShell(props: SolanaShellProps) {
           onConnectWallet={openWallet}
           onOpenHistory={() => setHistoryOpen(true)}
           onTransaction={recordTransaction}
+          onPrimaryStaticContentReady={() => setPrimaryStaticContentReady(true)}
+          onBlockingModalChange={setPageBlockingModalOpen}
         />
       )}
       {SiteFooter ? <SiteFooter /> : null}
@@ -496,6 +520,13 @@ export function SolanaShell(props: SolanaShellProps) {
         />
       ) : null}
       {TxToastView ? <TxToastView notifications={txNotifications} onDismiss={dismissNotification} /> : null}
+      {AnnouncementControllerHost ? (
+        <AnnouncementControllerHost
+          idle={announcementIdleReady}
+          blocked={blockingModalOpen}
+          request={announcementOpenRequest}
+        />
+      ) : null}
     </main>
   );
 }

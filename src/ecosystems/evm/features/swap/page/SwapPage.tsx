@@ -350,6 +350,12 @@ export function SwapPage(props: SwapPageProps) {
   const [chartOpen, setChartOpen] = useState(false);
   const [riskDialogSide, setRiskDialogSide] = useState<'in' | 'out'>();
   const [routeDetailsOpen, setRouteDetailsOpen] = useState(false);
+  const blockingModalOpen = selectorSide !== null
+    || manageOpen
+    || settingsOpen
+    || chartOpen
+    || Boolean(riskDialogSide)
+    || routeDetailsOpen;
   const secondaryRuntimeReady = useFirstScreenIdleReady();
   const SwapBanner = useLazyComponent(true, loadSwapBanner);
   const TokenSelector = useLazyComponent(selectorSide !== null, loadTokenSelector);
@@ -368,6 +374,12 @@ export function SwapPage(props: SwapPageProps) {
     account: wallet?.account,
   });
   latestSwapStatusRef.current = status;
+
+  useEffect(() => {
+    props.onBlockingModalChange?.(blockingModalOpen);
+  }, [blockingModalOpen, props.onBlockingModalChange]);
+
+  useEffect(() => () => props.onBlockingModalChange?.(false), [props.onBlockingModalChange]);
 
   useEffect(() => {
     const controller = new AbortController();

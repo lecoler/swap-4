@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-07-21
+更新时间：2026-07-22
 
 本文档是当前共享组件、领域能力和业务流程的入口索引。它只记录稳定边界和推荐入口；具体参数与行为以 TypeScript 类型、单元测试和同目录实现为准。
 
@@ -29,6 +29,7 @@
 | `src/shared/components` | 无生态依赖的 Header、导航、弹层、按钮、选择器、钱包/交易 view |
 | `src/shared/components/swap` | EVM/Solana 共用 Swap 展示面 |
 | `src/shared/static-data` | Manifest、资源下载、schema、hash 与 last-known-good 缓存 |
+| `src/shared/announcements` | 跨生态公告控制器、阅读状态、铃铛入口和后置时间线弹层 |
 | `src/shared/token-ranking` | 跨生态代币榜单、卡片和详情弹层 |
 | `src/shared/transaction-records` | 跨生态交易记录 client、解析、格式化与类型 |
 | `src/ecosystems/evm/features` | EVM 页面级 Swap/Liquidity 业务闭环 |
@@ -51,6 +52,7 @@
 | 钱包与交易 view | `WalletDialogView.tsx`、`WalletDetailsDialogView.tsx`、`TxToastView.tsx`、`TradeHistoryDialogView.tsx` | 只接收链无关 txId/explorerUrl/chainIcon view model |
 | Swap 展示 | `src/shared/components/swap/**` | EVM 与 Solana 都复用 `SwapPanelView`、金额框、选币、设置、风险、交易详情、K 线和 Banner view；生态层只负责 view model adapter。Solana 兑换路径继续复用 EVM 的 `route-path-with-hops` 单行轨道、长箭头和横向 viewport 契约，但协议 badge 与 mint/token 解析留在 Solana adapter，禁止跨生态 import |
 | 代币榜单 | `src/shared/token-ranking/**` | EVM/Solana 共用同一榜单，标题统一显示“Musk节目单”，标题栏右侧刷新按钮复用页面既有 `onRetry` 数据重载入口并在加载期禁用、旋转；组件、基础样式与全部响应式覆盖共同保存在异步 `token-ranking.css`，移动端规则必须排列在基础规则之后，不能拆回更早加载的全局 CSS；远程图由 `DeferredTokenImage` 在接近视口时赋值、固定尺寸并最多并发 2 张；移动端整卡详情层不得覆盖购买和复制按钮 |
+| 公告 | `src/shared/announcements/AnnouncementBellButton.tsx`、`use-announcement-controller.ts`、`AnnouncementDialog.tsx` | Header 只静态引用轻量铃铛；EVM/Solana Shell 在首屏主要内容完成后的第二级 idle 动态加载 controller host，用户点击铃铛可提前加载。时间线正文按纯文本展示，阅读记录只通过 `announcement-read-state.ts` 更新统一用户偏好；不得从 Header、App 或生态壳静态导入公告 parser、resource、dialog 或 CSS |
 | 交易记录 | `src/shared/pages/TransactionRecordsPage.tsx`、`src/shared/transaction-records/**` | Shell 只传 chainId、address 和连接回调；请求、分页、分组、格式化不在生态层复制 |
 
 ## 样式与响应式约束
@@ -78,8 +80,8 @@
 | 带 value 测税 | `value-multicall.ts` | 普通读取不要进入 aggregate3Value |
 | Public RPC | `src/ecosystems/evm/config/rpc-nodes.json`、`src/ecosystems/evm/config/rpc-nodes.internal.local.json`、`pnpm rpc:add`、`startQuickRpcSelection()`、`startRpcSelection()`、`rpc-health-store.ts`、`rpc-footer-status-runtime.ts`、`createPublicReadClient()` | 所有供应商统一录入完整自定义 HTTP/WSS URL，每个 endpoint 的 `disabled` 默认 `false`，禁用后不参与运行时选点；ID 统一由脚本生成 `h|s + chainId + 域名前缀/路径末4位` 短格式并处理碰撞，业务代码不得另造 ID；内部节点只由 Vite dev 注入且不得进入生产产物；Chain ID/HTTP Batch 只在开发期验证；品牌 Loading 最多等待1400ms quick selection，quick 只探测健康顺序前2个 endpoint，全部 endpoint 仍保留为 fallback；全节点4样本完整测速在首张 Banner settled 后进入后台 idle，异常时8秒兜底，不再与首屏静态数据固定竞争；区块差使用 `AppChain.expectedBlockTimeMs` 与本轮观测时差动态计算1–5块容差，容差内必须按RTT而非绝对区块号排序；RouteFi 非空 direct quote 响应通过 `rpc-health-store.ts` 记录对应 endpoint 最近5次实际成功耗时的仅内存中位数，并与 active endpoint 原子驱动 Footer，不增加探测、持久化或改变排名；钱包 provider 不参与公共读取，业务模块不自建节点配置/测速/会话缓存 |
 | 国际化 | `src/shared/i18n/**` | 不硬编码默认中文；非英文语言包只能动态加载 |
-| 用户偏好 | `src/shared/preferences/user-preferences.ts` | 主题、语言、网络、交易设置、榜单显示与钱包类型提示只更新 `w.userPreferences.v2` 的对应字段；不要新增零散配置 key |
-| 静态数据 | `src/shared/static-data/**`、`tests/fixtures/static-data/**`、`pnpm run check:static-assets` | 不绕过 URL、字节、UTF-8、schema、SHA-256 和缓存校验；持久化 key 不包含数据源 URL，Banner 全局一条，token list/榜单按链各一条；测试 Fixture 不得放入 `public`，前端图片必须通过尺寸/字节预算 |
+| 用户偏好 | `src/shared/preferences/user-preferences.ts` | 主题、语言、网络、交易设置、榜单显示、钱包类型提示和公告最新已读 ID 只更新 `w.userPreferences.v2` 的对应字段；不要新增零散配置 key |
+| 静态数据 | `src/shared/static-data/**`、`tests/fixtures/static-data/**`、`pnpm run check:static-assets` | 不绕过 URL、字节、UTF-8、schema、SHA-256 和缓存校验；持久化 key 不包含数据源 URL，Banner/公告全局各一条，token list/榜单按链各一条；开发服务器只读映射 `/testResources/**` 到 fixture，测试 Fixture 不得放入 `public` 或进入生产构建，前端图片必须通过尺寸/字节预算 |
 | 代币元数据缓存 | `domains/tokens/token-metadata-cache.ts` | 每链聚合一条、7 天 TTL、最多 256 项；批量解析必须批量落盘，禁止恢复每代币一个 localStorage key |
 | 自定义代币导入探测 | `domains/tokens/custom-token-import-probe.ts` | 一个 Aggregate3 计划组合缺失 metadata、可选钱包余额和 Handler 池类型；结果分别进入 metadata cache、账户余额 cache 和 5 秒一次性 pool-kind warmup，禁止把三种生命周期合并存储 |
 | 金额 | `src/shared/amount.ts` | 不手写 decimal/BigInt 转换 |

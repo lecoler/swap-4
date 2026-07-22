@@ -10,6 +10,10 @@ import {
   sha256Hex,
 } from '../../src/shared/static-data';
 
+function readFixtureBytes(filePath: string): Buffer {
+  return Buffer.from(readFileSync(filePath, 'utf8').replace(/\r\n/g, '\n'), 'utf8');
+}
+
 const VERSION = '2026-07-12.ranking-test.1';
 const EVM_ADDRESS = '0x55d398326f99059ff775485246999027b3197955';
 const SOLANA_ADDRESS = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB';
@@ -196,7 +200,7 @@ describe('static token ranking data', () => {
     for (const chainId of [56, -1]) {
       const rankingEntry = manifest.resources.tokenRankings[String(chainId)]!;
       const tokenListEntry = manifest.resources.tokenLists[String(chainId)]!;
-      const rankingBytes = readFileSync(resolve(root, rankingEntry.url.slice(1)));
+      const rankingBytes = readFixtureBytes(resolve(root, rankingEntry.url.slice(1)));
       const ranking = parseTokenRankingPayload(JSON.parse(rankingBytes.toString('utf8')), { chainId, entry: rankingEntry });
       const tokenList = parseTokenListPayload(
         JSON.parse(readFileSync(resolve(root, tokenListEntry.url.slice(1)), 'utf8')),

@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { extname, resolve, sep } from 'node:path';
 import { defineConfig, loadEnv } from 'vite';
 import type { Plugin } from 'vite';
 
@@ -12,6 +12,7 @@ const INTERNAL_RPC_CLIENT_MODULE_PATH = resolve(
   'src/ecosystems/evm/config/internal-rpc-node-data.ts',
 ).replace(/\\/g, '/');
 const EMPTY_INTERNAL_RPC_CONFIG = { schemaVersion: 2, revision: 0, chains: {} } as const;
+const STATIC_DATA_FIXTURE_ROOT = resolve(process.cwd(), 'tests/fixtures/static-data');
 
 function isNodeError(error: unknown): error is NodeJS.ErrnoException {
   return error instanceof Error && 'code' in error;
@@ -55,10 +56,84 @@ function createInternalRpcConfigPlugin(data: unknown): Plugin {
   };
 }
 
+function staticDataFixtureContentType(filePath: string): string | undefined {
+  const extension = extname(filePath).toLowerCase();
+  return {
+    '.json': 'application/json; charset=utf-8',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.avif': 'image/avif',
+    '.svg': 'image/svg+xml; charset=utf-8',
+  }[extension];
+}
+
+function createStaticDataFixturePlugin(): Plugin {
+  return {
+    name: 'w-static-data-fixtures',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use(async (request, response, next) => {
+        const requestUrl = request.url;
+        if (!requestUrl) return next();
+        let pathname: string;
+        try {
+          pathname = decodeURIComponent(new URL(requestUrl, 'http://localhost').pathname);
+        } catch {
+          response.statusCode = 400;
+          response.end('Invalid fixture path');
+          return;
+        }
+        if (pathname !== '/testResources' && !pathname.startsWith('/testResources/')) return next();
+        if (request.method !== 'GET' && request.method !== 'HEAD') {
+          response.statusCode = 405;
+          response.end('Method not allowed');
+          return;
+        }
+        const relativePath = pathname.slice('/testResources'.length).replace(/^\/+/, '');
+        if (!relativePath || relativePath.includes('\\') || relativePath.split('/').includes('..')) {
+          response.statusCode = 404;
+          response.end('Fixture not found');
+          return;
+        }
+        const filePath = resolve(STATIC_DATA_FIXTURE_ROOT, relativePath);
+        if (!filePath.startsWith(`${STATIC_DATA_FIXTURE_ROOT}${sep}`)) {
+          response.statusCode = 404;
+          response.end('Fixture not found');
+          return;
+        }
+        const contentType = staticDataFixtureContentType(filePath);
+        if (!contentType) {
+          response.statusCode = 404;
+          response.end('Fixture not found');
+          return;
+        }
+        try {
+          const fileBody = await readFile(filePath);
+          const body = extname(filePath).toLowerCase() === '.json'
+            ? Buffer.from(fileBody.toString('utf8').replace(/\r\n/g, '\n'), 'utf8')
+            : fileBody;
+          response.statusCode = 200;
+          response.setHeader('Content-Type', contentType);
+          response.setHeader('Cache-Control', 'no-store');
+          response.setHeader('Content-Length', body.byteLength);
+          response.end(request.method === 'HEAD' ? undefined : body);
+        } catch (error) {
+          if (!isNodeError(error) || error.code !== 'ENOENT') return next(error);
+          response.statusCode = 404;
+          response.end('Fixture not found');
+        }
+      });
+    },
+  };
+}
+
 export default defineConfig(async ({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const devEventLogEnabled = command === 'serve' && env.VITE_DEV_EVENT_LOG !== 'false';
   const internalRpcConfig = await loadInternalRpcConfig(command);
+  const staticDataBaseUrl = command === 'serve' ? '/testResources' : env.VITE_STATIC_DATA_BASE_URL;
   const evmCryptoVendorModules = ['/node_modules/@noble/', '/node_modules/@scure/'];
   const evmViemVendorModules = [
     '/node_modules/viem/',
@@ -72,6 +147,17 @@ export default defineConfig(async ({ command, mode }) => {
     '/src/shared/components/swap/SwapBanner.tsx',
     '/src/shared/static-data/banner-runtime.ts',
   ];
+  const announcementFeatureModules = [
+    '/src/shared/announcements/announcement-feature.ts',
+    '/src/shared/announcements/use-announcement-controller.ts',
+    '/src/shared/announcements/AnnouncementDialog.tsx',
+    '/src/shared/announcements/announcement.css',
+    '/src/shared/announcements/announcement-controller-runtime.ts',
+    '/src/shared/announcements/announcement-read-state.ts',
+    '/src/shared/static-data/announcement-runtime.ts',
+    '/src/shared/static-data/announcement-resource.ts',
+    '/src/shared/static-data/announcement-schema.ts',
+  ];
   const rpcStartupFeatureModules = [
     '/src/ecosystems/evm/runtime/rpc-selection-runtime.ts',
     '/src/ecosystems/evm/domains/rpc/rpc-config.ts',
@@ -81,9 +167,10 @@ export default defineConfig(async ({ command, mode }) => {
 
   return {
     base: '/',
-    plugins: [createInternalRpcConfigPlugin(internalRpcConfig)],
+    plugins: [createInternalRpcConfigPlugin(internalRpcConfig), createStaticDataFixturePlugin()],
     define: {
       __DEV_EVENT_LOG__: JSON.stringify(devEventLogEnabled),
+      'import.meta.env.VITE_STATIC_DATA_BASE_URL': JSON.stringify(staticDataBaseUrl ?? ''),
     },
     resolve: {
       alias: {
@@ -109,6 +196,7 @@ export default defineConfig(async ({ command, mode }) => {
           manualChunks(id: string) {
             const normalizedId = id.replace(/\\/g, '/');
             if (rpcStartupFeatureModules.some((modulePath) => normalizedId.includes(modulePath))) return 'rpc-startup-runtime';
+            if (announcementFeatureModules.some((modulePath) => normalizedId.includes(modulePath))) return 'announcement-feature';
             if (bannerFeatureModules.some((modulePath) => normalizedId.includes(modulePath))) return 'banner-feature';
             if (evmCryptoVendorModules.some((modulePath) => normalizedId.includes(modulePath))) return 'evm-crypto';
             if (evmViemVendorModules.some((modulePath) => normalizedId.includes(modulePath))) return 'evm-viem';

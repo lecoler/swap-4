@@ -40,7 +40,8 @@
 | Handler | 当前启用参数化 ABI 地址 `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48`；成功测税按完整 evidence key 写入独立 `w.handlerTaxCache.v1`，1小时 trusted、6小时 bootstrap、30天 display-only，内存热层每链64/全局128，失败只做15秒内存负缓存。selection、后台刷新和提交等待统一复用 exact-key single-flight，30秒冷却避免切币 Effect 抖动重复测税；common→common 组合（如 USDT→BNB）同步显示 0% 且不加载模拟 runtime，不再出现误导性的短暂“测税中”；持久化 reader/writer、模拟和提交恢复均保持动态边界，不进入首屏静态依赖图 |
 | 自动滑点 | 首次访问默认开启；当前方向 Handler fresh 实测优先，不可用时使用 GoPlus/Honeypot 有效方向税率的 bps 平均值；两者都不可用时保留自动偏好并临时使用手动滑点；有效滑点超过 10% 时允许继续交易并把交易按钮显示为 warning |
 | 风险/K 线 | EVM 使用 GoPlus + Honeypot，Solana 使用 RugCheck/GoPlus/JupShield；K 线按需通过 GeckoTerminal 加载 |
-| 静态数据 | Manifest、全局 Banner、BSC/Solana token list 与榜单、SHA-256 和 last-known-good 缓存已接入；缓存 key 不含来源 URL，Banner 全局一条、token list/榜单每链每功能一条；Manifest 在同一 client 内进行 in-flight 合并并复用 60 秒已校验内存快照，Manifest/内容请求各有独立 8 秒预算；页面先显示缓存并后台刷新，失败按 1/3/10 秒限次重试，冷缓存失败以 `unavailable` 区分于合法空内容；HTTP 局域网无 SubtleCrypto 时使用等价 hash fallback |
+| 静态数据 | Manifest、全局 Banner、BSC/Solana token list 与榜单、全局公告、SHA-256 和 last-known-good 缓存已接入；缓存 key 不含来源 URL，Banner/公告全局各一条，token list/榜单每链每功能一条；Manifest 在同一 client 内进行 in-flight 合并并复用 60 秒已校验内存快照，Manifest/内容请求各有独立 8 秒预算；页面先显示缓存并后台刷新，失败按 1/3/10 秒限次重试，冷缓存失败以 `unavailable` 区分于合法空内容；开发服务器通过只读 `/testResources/**` 使用仓库 fixture，生产构建不携带测试数据；HTTP 局域网无 SubtleCrypto 时使用等价 hash fallback |
+| 公告 | EVM/Solana Header 共用铃铛入口和未读圆点；首屏主要内容完成后再经过第二级 idle 才动态下载 `announcement-feature` 并读取公告，Header 点击可主动提前加载。未读最新公告以“MuskSwap 动态”中央弹层自动展示，正文保持纯文本换行和 Emoji，时间线日期胶囊、节点与轨道跟随主题；最新已读 ID 保存在 `w.userPreferences.v2`，同设备刷新不重复自动弹出 |
 | Solana 代币图片 | 默认 SOL/USDT 首屏图片合计由 20.3KB 降至 9.4KB；四张常用代币图合计由 182.5KB 降至 23.0KB，并受 24KB 构建门禁保护 |
 | 代币榜单 | EVM/Solana 共用“Musk节目单”三列紧凑榜单和详情弹层；标题栏右侧支持手动刷新，加载期按钮禁用并旋转；组件、基础样式和响应式覆盖保持在同一独立异步 chunk，避免异步基础规则覆盖移动端规则；图片先显示固定尺寸的币符占位，接近真实视口后才赋值 `src`，异步解码且全局最多并发2张。移动端整卡打开详情，购买/复制保持独立；购买按钮为主色文字的朴素样式；入口图标以中性色/主色区分收起与展开状态 |
 
@@ -61,7 +62,8 @@
 - EVM 列表余额预取保持独立动态 runtime，不进入 `SwapPage` 静态 viem/Multicall 依赖图；选择器通过内存快照订阅渐进展示余额。Solana 继续复用既有页面级列表余额预取、请求去重和交易后强制刷新实现。
 - 全局 CSS 按 tokens/base/primitives/components/utilities 分层，榜单、弹层扩展样式和交易记录路由样式异步加载；初始 CSS 受 11.5KB gzip 门禁保护。
 - 生态 runtime 下载期间继续保留与最终 Swap 主卡同尺寸的骨架，M loader 通过 fixed viewport 层相对可视屏幕居中；品牌阶段并行等待生态壳、当前路由组件、当前生态语言包及 quick RPC，Header 仍可切换语言和主题。首次 render 直接使用预加载的路由组件，不再追加只有文本的二次 `Loading`。EVM/Solana 不设置人为最短展示时间；系统启用“减少动态效果”时，品牌跑线、Banner 流光、节目单刷新旋转和数据骨架脉冲等功能性 Loading 仍保留原动画。`pnpm run build` 已直接包含严格首屏 runtime 边界检查，单独构建生产包不会跳过加载预算。
-- 2026-07-22 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算、内部 RPC 泄漏与严格首屏 runtime 边界检查通过，924 modules transformed。当前关键产物严格门禁口径 gzip：SwapPage 21.04KB、SolanaShell 14.85KB、Solana 静态闭包 35.62KB、初始 CSS 9.41KB；App 7.39KB、EvmShell 6.12KB、dialog-extras CSS 5.76KB，地址校验继续位于异步 viem chunk，最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
+- 2026-07-22 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算、内部 RPC 泄漏与严格首屏 runtime 边界检查通过，934 modules transformed。当前关键产物严格门禁口径 gzip：SwapPage 21.10KB、SolanaShell 15.14KB、Solana 静态闭包 35.98KB、初始 CSS 9.69KB；Vite 展示 App 7.56KB、EvmShell 6.53KB，公告 JS/CSS 后置 chunk 分别为4.19KB/0.74KB，最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
+- 2026-07-22 全局公告前端已完成：1416 项单元测试、lint、RPC 配置、i18n、TypeScript、静态资源预算、生产日志与构建边界门禁通过；Control Chrome 已覆盖桌面浅色/深色、390×844 移动端、首屏网络弹层阻塞、空闲自动弹出、阅读记录刷新去重及零控制台错误。完整 E2E 为23/24通过，剩余 `solana-swap.spec.ts` 的既有“路径摘要不含 Jupiter”断言与当前路径箭头协议文字行为不一致，不属于公告改动。
 - 本地首屏测量固定覆盖五类 profile；最新 Fast 4G + 4× CPU 测量全部通过，无禁止 chunk、console error 和横向溢出。时序明细只保存在 `.tmp/first-screen-load-latest.json`，不在文档固化易受机器状态影响的耗时快照。
 - RouteFi 原生币 MAX 当前按 2,500,000 gas 初始安全预算预留费用；route-specific 成功预估会在当前会话以额外 10% headroom 收敛预算，最终交易仍必须通过实时 `eth_estimateGas`。
 - 2026-07-21 合约错误统一解析改动的 86 项定向单元测试、TypeScript、全量 lint 和 i18n 均通过；全量单元测试为 1369/1372 通过，剩余 3 项仍是仓库既有静态数据 fixture 与 manifest SHA-256 不一致（BSC token list、BSC ranking 及 banner 联动校验），与本轮错误解析无关。
@@ -85,7 +87,6 @@
 ## 当前未完成事项
 
 - 公告静态 JSON 后端增量等待按 [`backend/announcements-static-json-backend-plan.md`](backend/announcements-static-json-backend-plan.md) 实施与联调。
-- 公告前端功能已完成方案确认，等待按 [`plans/announcements-frontend-development.md`](plans/announcements-frontend-development.md) 执行开发。
 
 当前没有待人工验收事项。后续必须依赖真实钱包、真实 App、真实交易或链级样本的新事项统一放在 [`manual-verification/`](manual-verification/README.md)。
 
@@ -96,4 +97,4 @@
 - 运行时与分包边界：[`ecosystem-runtime-boundary.md`](ecosystem-runtime-boundary.md)
 - RouteFi：[`routefi-onchain-integration.md`](routefi-onchain-integration.md)、[`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md)
 - 静态数据后端契约：[`backend/static-json-data-backend-integration.md`](backend/static-json-data-backend-integration.md)
-- 当前公告后端增量与前端待执行计划：[`backend/announcements-static-json-backend-plan.md`](backend/announcements-static-json-backend-plan.md)、[`plans/announcements-frontend-development.md`](plans/announcements-frontend-development.md)
+- 当前公告后端增量：[`backend/announcements-static-json-backend-plan.md`](backend/announcements-static-json-backend-plan.md)

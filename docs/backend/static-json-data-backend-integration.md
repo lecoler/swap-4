@@ -2,9 +2,9 @@
 
 更新时间：2026-07-22
 
-状态：基础数据契约 v1 已由后端实现并验证通过，前端 schema、Manifest client、SHA-256 校验和 last-known-good 缓存已实现。公告资源属于待实施增量，单独见 [`announcements-static-json-backend-plan.md`](announcements-static-json-backend-plan.md)。
+状态：Token List、Token Ranking 与 Banners 已由后端实现并验证通过；前端已完成公告 schema、Manifest client、SHA-256 校验、last-known-good 缓存和本地 fixture 联调。公告后端资源仍按 [`announcements-static-json-backend-plan.md`](announcements-static-json-backend-plan.md) 实施与联调。
 
-本文是已实现基础静态数据契约的事实源，只保留前后端必须共同遵守的协议，不内嵌容易漂移的发布脚本；发布工具应在后端仓库实现并测试。公告增量完成并合入本文前，以 [`announcements-static-json-backend-plan.md`](announcements-static-json-backend-plan.md) 为公告部分的补充规范，其他资源仍以本文为准。
+本文是静态数据契约的事实源，只保留前后端必须共同遵守的协议，不内嵌容易漂移的发布脚本；发布工具应在后端仓库实现并测试。公告字段和数据结构已经合入本文，完整 Manifest 示例及后端增量验收仍见公告后端计划。
 
 ## 1. 文件结构
 
@@ -13,6 +13,7 @@
 /data/token-list/<chainId>.<sha256>.json
 /data/token-ranking/<chainId>.<sha256>.json
 /data/banners/<sha256>.json
+/data/announcements/<sha256>.json
 /data/token-icons/<chainId>/<sha256>.<ext>
 /data/banner-images/<sha256>.<ext>
 ```
@@ -27,9 +28,9 @@
 
 ```json
 {
-  "schemaVersion": 1,
-  "revision": "2026-07-21.1",
-  "updatedAt": "2026-07-21T08:00:00Z",
+  "schemaVersion": 2,
+  "revision": "2026-07-22.1",
+  "updatedAt": "2026-07-22T02:30:00Z",
   "resources": {
     "tokenLists": {
       "56": {
@@ -59,6 +60,11 @@
       "version": "2026-07-21.1",
       "hash": "<64 lowercase hex>",
       "url": "/data/banners/<hash>.json"
+    },
+    "announcements": {
+      "version": "2026-07-22.1",
+      "hash": "<64 lowercase hex>",
+      "url": "/data/announcements/<hash>.json"
     }
   }
 }
@@ -67,10 +73,10 @@
 字段规则：
 
 - 顶层只允许 `schemaVersion`、`revision`、`updatedAt`、`resources`。
-- `schemaVersion` 固定为数字 `1`。
+- `schemaVersion` 为正整数。未启用公告的现有 Manifest 使用 `1`；首次增加 `resources.announcements` 时升级为 `2`。前端只根据 announcements entry 是否存在启用公告，不根据版本号分支公告行为。
 - `revision` 与 entry `version` 为 1–40 字符非空字符串。
 - entry 只允许 `version`、`hash`、`url`；URL 中的 chain id 与 hash 必须和 key/字段一致。
-- `resources.tokenLists`、`resources.tokenRankings`、`resources.banners` 必须同时存在。
+- `resources.tokenLists`、`resources.tokenRankings`、`resources.banners` 必须同时存在；`resources.announcements` 可选。公告启用后即使列表为空也必须保留 entry，并指向包含空数组的新内容对象。
 - 联调环境至少提供 BSC `56` 和 Solana `-1` 的 token list 与 ranking；后续 EVM 链使用十进制正整数 key 扩展。
 - Manifest 原始响应不超过 128 KiB。
 
@@ -179,7 +185,38 @@
 - `expiresAt` 可省略；存在时发布前必须删除已经到期的条目，不能只依赖前端隐藏。
 - 图片宽高比固定 `43:12`，不得低于 `430 × 120 px`，推荐 `1290 × 360 px`。
 
-## 6. 内容寻址与响应头
+## 6. Announcements
+
+公告是与链、钱包和账户无关的全局单份快照，最多保留 30 条：
+
+```json
+{
+  "schemaVersion": 1,
+  "version": "2026-07-22.1",
+  "updatedAt": "2026-07-22T02:30:00Z",
+  "announcements": [
+    {
+      "id": "1784687400000",
+      "content": "📢 BSC RouteFi 服务维护\n\n维护期间部分交易可能暂时无法提交，请稍后重试。🙏",
+      "publishedAt": "2026/07/22 10:30"
+    }
+  ]
+}
+```
+
+| 字段 | 规则 |
+| --- | --- |
+| `schemaVersion` | 当前公告 payload 使用数字 `1`，与 Manifest schemaVersion 相互独立 |
+| `version` | 必须等于 Manifest announcements entry version |
+| `updatedAt` | UTC `YYYY-MM-DDTHH:mm:ssZ` |
+| `announcements` | 允许空数组，最多 30 条，按 `id` 从大到小排列 |
+| `id` | 字符串，严格匹配 `^\d{13}$`，列表内唯一 |
+| `content` | UTF-8 纯文本，支持换行、空行和 Emoji；不解析 HTML、Markdown 或自动链接 |
+| `publishedAt` | `YYYY/MM/DD HH:mm` 北京时间，必须与 `id` 对应的 Unix 毫秒时间一致 |
+
+修改公告正文视为发布新公告，必须生成新的 `id/publishedAt`、payload `version/hash/url`，并更新 Manifest `revision/updatedAt`。超过 30 条时删除数组末尾最旧条目；清空公告时发布 `announcements: []`，不能删除已启用的 entry。JSON 使用 UTF-8、无 BOM，并统一 LF 换行。
+
+## 7. 内容寻址与响应头
 
 SHA-256 以对象实际响应的原始字节计算，不以解析后 JSON、压缩前文件或源图片计算。任一字节变化都生成新 key；相同字节复用相同对象。
 
@@ -196,7 +233,7 @@ SHA-256 以对象实际响应的原始字节计算，不以解析后 JSON、压�
 - 图片 URL 必须位于本项目受控 Bucket/CDN。外部图片先下载、验证真实媒体格式/大小，再按最终字节重新发布。
 - CDN/网关建议增加 `X-Content-Type-Options: nosniff`。
 
-## 7. 发布事务
+## 8. 发布事务
 
 每次发布遵循同一顺序：
 
@@ -214,7 +251,7 @@ SHA-256 以对象实际响应的原始字节计算，不以解析后 JSON、压�
 
 图片或 JSON 已上传但 Manifest 未更新，只是不可达的候选对象，本次发布仍算失败。
 
-## 8. 回滚
+## 9. 回滚
 
 禁止直接把完整 `/manifest.json` 恢复为旧 VersionId，否则会意外回退其他链或资源。
 
@@ -227,7 +264,7 @@ SHA-256 以对象实际响应的原始字节计算，不以解析后 JSON、压�
 
 历史内容若已包含过期 banner、隐藏关系冲突或不符合当前 schema，禁止回滚。
 
-## 9. Bucket 与权限
+## 10. Bucket 与权限
 
 - Bucket 建议保持私有，通过 CDN、网关或受控读取策略提供对象。
 - 开启 Block Public Access、默认服务端加密和 Bucket Versioning。
@@ -235,7 +272,7 @@ SHA-256 以对象实际响应的原始字节计算，不以解析后 JSON、压�
 - 不自动过期任何仍被测试或生产 Manifest 引用的内容对象；至少保留当前版本和上一版本。
 - 只对稳定路径 `/manifest.json` 做短缓存刷新或精确失效；内容寻址对象无需失效。
 
-## 10. 发布工具最低能力
+## 11. 发布工具最低能力
 
 后端仓库中的发布工具至少支持：
 
@@ -247,24 +284,28 @@ verify --environment <env>
 rollback <resource> --environment <env> --version <version>
 ```
 
-`<resource>` 至少覆盖 `token-list:<chainId>`、`token-ranking:<chainId>` 与 `banners`。工具需要记录资源版本/hash、Manifest ETag/VersionId、操作者和时间，并在 verify 中下载每张图片检查实际 hash、媒体格式、尺寸和响应头。
+`<resource>` 至少覆盖 `token-list:<chainId>`、`token-ranking:<chainId>`、`banners` 与 `announcements`。工具需要记录资源版本/hash、Manifest ETag/VersionId、操作者和时间，并在 verify 中下载每张图片检查实际 hash、媒体格式、尺寸和响应头。
 
 前端契约事实源：
 
 - `src/shared/static-data/types.ts`
 - `src/shared/static-data/schema.ts`
+- `src/shared/static-data/announcement-schema.ts`
+- `src/shared/static-data/announcement-resource.ts`
 - `src/shared/static-data/client.ts`
 - `tests/fixtures/static-data/`
 
 后端实现不得复制一份与这些文件长期脱离的 schema。协议字段发生变化时，必须先升级 `schemaVersion` 或维持向后兼容，再同步两端测试与本文。
 
-## 11. 交付检查表
+## 12. 交付检查表
 
 - [ ] `/manifest.json` 同时提供 tokenLists、tokenRankings 与 banners。
+- [ ] 公告启用后 Manifest 使用正整数 schemaVersion 并保留 announcements entry；空公告由 `announcements: []` 表达。
 - [ ] 联调环境包含 `56` 和 `-1` 的 token list/ranking。
 - [ ] JSON 字段、数量、地址、URL、时间和额外字段限制全部通过。
 - [ ] ranking 与 token list 的地址、visible 关系一致。
 - [ ] banner 已清理过期项，图片比例与最小尺寸正确。
+- [ ] 公告只含 `id/content/publishedAt`，ID 唯一倒序、北京时间一致且总数不超过 30。
 - [ ] 所有图片/JSON 使用真实字节 SHA-256，旧 hash 对象未被覆盖。
 - [ ] 响应 Content-Type、Cache-Control、CORS 和字节上限正确。
 - [ ] 发布使用内容对象先行、Manifest 条件合并的事务顺序。
