@@ -7,6 +7,10 @@
   padding: 6px 12px;
 }
 
+.announcement-dialog .dialog-title-group {
+  margin-left: 17.5px;
+}
+
 .announcement-dialog .dialog-title-group::before {
   flex: 0 0 auto;
   width: 5px;
@@ -59,7 +63,7 @@
 
 .announcement-timeline-item {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr);
+  grid-template-columns: 24px minmax(0, 1fr);
   min-width: 0;
 }
 
@@ -94,7 +98,7 @@
   display: inline-flex;
   align-items: center;
   min-height: 34px;
-  padding: 6px 17px;
+  padding: 3px 6px;
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent-strong);
@@ -105,7 +109,7 @@
 
 .announcement-content {
   margin-top: 14px;
-  margin-left: 24px;
+  margin-left: 12px;
   color: var(--text);
   font-size: 15px;
   line-height: 1.1;
@@ -136,7 +140,7 @@
   }
 
   .announcement-timeline-item {
-    grid-template-columns: 32px minmax(0, 1fr);
+    grid-template-columns: 20px minmax(0, 1fr);
   }
 
   .announcement-timeline-card {
@@ -145,6 +149,6 @@
 
   .announcement-content {
     margin-top: 12px;
-    margin-left: 8px;
+    margin-left: 4px;
   }
 }

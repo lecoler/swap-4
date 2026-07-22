@@ -161,6 +161,6 @@ describe('static banner data', () => {
       JSON.parse(readFileSync(resolve(root, announcementEntry.url.slice(1)), 'utf8')) as unknown,
       { entry: announcementEntry },
     );
-    expect(announcements.announcements).toHaveLength(4);
+    expect(announcements.announcements).toHaveLength(5);
   });
 });

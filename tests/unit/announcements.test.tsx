@@ -116,12 +116,17 @@ describe('announcement UI', () => {
 
   it('uses a continuous themed rail, hollow nodes, date pills, and borderless entries', () => {
     expect(announcementCss).toMatch(/\.announcement-dialog-body\s*\{[^}]*padding:\s*6px 12px;/s);
+    expect(announcementCss).toMatch(/\.announcement-dialog \.dialog-title-group\s*\{[^}]*margin-left:\s*17\.5px;/s);
     expect(announcementCss).toMatch(/\.announcement-dialog \.dialog-title-group::before\s*\{[^}]*width:\s*5px;[^}]*height:\s*32px;[^}]*background:\s*var\(--accent\);[^}]*content:\s*'';/s);
     expect(announcementCss).toMatch(/\.announcement-timeline::before\s*\{[^}]*top:\s*17px;[^}]*background:\s*var\(--accent\);/s);
+    expect(announcementCss).toMatch(/\.announcement-timeline-item\s*\{[^}]*grid-template-columns:\s*24px minmax\(0, 1fr\);/s);
     expect(announcementCss).toMatch(/\.announcement-timeline-node\s*\{[^}]*width:\s*16px;[^}]*height:\s*16px;[^}]*margin-top:\s*9px;[^}]*border:\s*4px solid var\(--accent\);[^}]*background:\s*var\(--panel-elevated\);/s);
-    expect(announcementCss).toMatch(/\.announcement-date\s*\{[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--accent-soft\);/s);
+    expect(announcementCss).toMatch(/\.announcement-date\s*\{[^}]*padding:\s*3px 6px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--accent-soft\);/s);
     expect(announcementCss).toMatch(/\.announcement-timeline-card\s*\{[^}]*margin-bottom:\s*16px;\s*\}/s);
-    expect(announcementCss).toMatch(/\.announcement-content\s*\{[^}]*color:\s*var\(--text\);[^}]*line-height:\s*1\.1;[^}]*white-space:\s*pre-wrap;/s);
+    expect(announcementCss).toMatch(/\.announcement-content\s*\{[^}]*margin-left:\s*12px;[^}]*color:\s*var\(--text\);[^}]*line-height:\s*1\.1;[^}]*white-space:\s*pre-wrap;/s);
+    const mobileStyles = announcementCss.slice(announcementCss.indexOf('@media (max-width: 640px)'));
+    expect(mobileStyles).toMatch(/\.announcement-timeline-item\s*\{[^}]*grid-template-columns:\s*20px minmax\(0, 1fr\);/s);
+    expect(mobileStyles).toMatch(/\.announcement-content\s*\{[^}]*margin-left:\s*4px;/s);
   });
 
   it('renders a non-dismissible centered timeline and marks the latest item viewed after rendering', () => {
