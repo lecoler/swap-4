@@ -68,15 +68,18 @@ describe('theme', () => {
     expect(brandMarkRule).not.toContain('object-fit: cover');
   });
 
-  it('keeps a low-motion branded loading signal when reduced motion is enabled', () => {
+  it('keeps the original functional loading animations when reduced motion is enabled', () => {
     const css = readStyle('components.css');
     const reducedMotionBlock = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
 
-    expect(css).toContain('@keyframes mLoaderReducedPulse');
-    expect(reducedMotionBlock).toMatch(/\.m-loader-pulse,[\s\S]*animation:\s*mLoaderReducedPulse 2\.4s/);
-    expect(reducedMotionBlock).toContain('.token-ranking-refresh-button.is-loading .token-ranking-refresh-icon');
-    expect(reducedMotionBlock).toContain('.transaction-records-skeleton-row span');
-    expect(reducedMotionBlock).toMatch(/\.m-loader-echo\s*{[\s\S]*animation:\s*none !important;/);
+    expect(css).not.toContain('mLoaderReducedPulse');
+    expect(reducedMotionBlock).toMatch(/\.swap-banner-sheen\s*{[^}]*animation:\s*bannerShimmer 2\.6s/);
+    expect(reducedMotionBlock).toMatch(/\.m-loader-pulse,[\s\S]*?animation:\s*mLoaderRace 1\.7s/);
+    expect(reducedMotionBlock).toMatch(/\.m-loader-dot\s*{[^}]*animation:\s*mLoaderDot 1\.7s/);
+    expect(reducedMotionBlock).toMatch(/\.app-runtime-loader-meter span\s*{[^}]*animation:\s*mLoaderMeter 1\.7s/);
+    expect(reducedMotionBlock).toMatch(/\.token-ranking-refresh-button\.is-loading[^}]*animation:\s*spin/);
+    expect(reducedMotionBlock).toMatch(/\.token-ranking-skeleton span\s*{[^}]*animation:\s*tokenRankingPulse 1\.35s/);
+    expect(reducedMotionBlock).toMatch(/\.transaction-records-metric-skeleton,[\s\S]*?animation:\s*tokenRankingPulse 1\.4s/);
   });
 
   it('lets compact mobile select menus expand to the full option width', () => {

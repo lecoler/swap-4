@@ -13,8 +13,8 @@
 | 资源 | gzip | 预算/结论 |
 | --- | ---: | --- |
 | `index-*.js` | 7.62KB | Bundle 报告原始 gzip；入口保持轻量 |
-| `App-*.js` | 6.61KB | Bundle 报告原始 gzip；App 壳包含品牌 Loading 的最短可见时间协调，不包含生态业务 runtime |
-| `index-*.css` | 9.67KB | Vite 展示值；门禁原始 gzip 为9.45KB，低于11.5KB硬门禁；包含 reduced-motion 下的低动态功能性 Loading 反馈，榜单基础与响应式样式均已拆为异步 CSS |
+| `App-*.js` | 6.68KB | Bundle 报告原始 gzip；App 壳只协调品牌 Loading、生态 runtime 与 quick RPC，不人为延长展示时间，也不包含生态业务 runtime |
+| `index-*.css` | 9.64KB | Vite 展示值；门禁原始 gzip 为9.41KB，低于11.5KB硬门禁；功能性 Loading 在 reduced-motion 环境下仍保留完整原动画，榜单基础与响应式样式均已拆为异步 CSS |
 | `token-ranking-feature-*.css` | 2.59KB | 包含榜单基础样式、刷新按钮与完整响应式覆盖，只在榜单 feature 加载后请求 |
 | `SiteFooter-*.css` | 1.08KB | Footer 动态加载；桌面与移动端统一为全视口两端对齐的 32px 紧凑布局 |
 | `dialog-extras-*.css` | 5.78KB | 异步加载，低于 8KB 建议值 |
@@ -63,8 +63,8 @@
 - Vite 保持 `onlyExplicitManualChunks`；EVM vendor 分为 `evm-viem` 和 `evm-crypto`，业务 runtime 独立异步加载。
 - Token selector、设置、钱包详情、交易历史、K 线、风险、路线详情、交易详情和 Toast 按需加载。
 - EvmShell 模块加载且当前路由为 Swap 时立即共享同一 `loadSwapPage()` promise，避免等待首次 render/effect；App 层仍不引用 EVM 页面。
-- 生态 runtime 下载期间继续挂载与最终 Swap 主卡同尺寸的骨架，并在卡片上覆盖 M loader；EVM/Solana 品牌 Loading 至少显示600ms，避免缓存命中时不足一帧，同时不改变 quick RPC 的1400ms截止。`prefers-reduced-motion` 下品牌、节目单刷新和数据骨架保留低动态透明度呼吸作为功能性反馈，不再完全冻结；不把完整 Swap 骨架切换成居中的独立加载页，避免慢网下首屏主体先消失再重建。
-- EVM/Solana Footer 从壳层动态加载；EVM 节点圆点只订阅现有 RPC 健康状态和最近一次成功 RouteFi endpoint，不新增网络探测。当前严格预算口径为 SwapPage 20.49KB、SolanaShell 14.90KB、初始 CSS 9.45KB gzip。提交入口、RouteFi 执行与 standard 执行均保持独立按需 chunk。
+- 生态 runtime 下载期间继续挂载与最终 Swap 主卡同尺寸的骨架，并在卡片上覆盖 M loader；EVM 品牌 Loading 等待 EvmShell 与 quick RPC 完成或1400ms截止，Solana 等待真实 runtime 加载，不设置固定最短展示时间。`prefers-reduced-motion` 下品牌跑线、Banner 流光、节目单刷新旋转和数据骨架脉冲等功能性 Loading 仍保留原动画；不把完整 Swap 骨架切换成居中的独立加载页，避免慢网下首屏主体先消失再重建。
+- EVM/Solana Footer 从壳层动态加载；EVM 节点圆点只订阅现有 RPC 健康状态和最近一次成功 RouteFi endpoint，不新增网络探测。当前严格预算口径为 SwapPage 20.48KB、SolanaShell 14.90KB、初始 CSS 9.41KB gzip。提交入口、RouteFi 执行与 standard 执行均保持独立按需 chunk。
 - AppShell 可根据同步注入环境和已保存钱包做生态 chunk 预加载，但不得请求 provider；无 provider 时不能仅凭陈旧网络偏好预加载生态 runtime。
 - 网络选择项和选币按钮在 hover、focus、pointer down 时预加载目标 chunk，实际状态切换仍由 click 完成。
 - EVM/Solana 的首张 Banner feature 与静态数据在品牌 Loading 阶段预取，Swap 主卡挂载后复用同一个进行中/已完成请求，活动图片使用 eager/high 优先级；榜单、静态 token list 和 RouteFi 提交跟踪仍在主卡就绪后的 delayed idle 阶段启动。榜单图片统一使用币符占位、固定尺寸、接近真实视口后赋值、异步解码和最多2并发；Solana 的 Banner 展示与榜单 runtime/data 仍受接近视口门禁保护。

@@ -19,8 +19,6 @@ type EvmShellComponent = typeof import('../../ecosystems/evm/EvmShell').EvmShell
 type RpcSelectionRuntime = typeof import('../../ecosystems/evm/runtime/rpc-selection-runtime');
 type SolanaShellComponent = typeof import('../../ecosystems/solana/SolanaShell').SolanaShell;
 
-const MIN_BRANDED_RUNTIME_LOADING_MS = 600;
-
 let evmShellPromise: Promise<EvmShellComponent> | undefined;
 let rpcSelectionRuntimePromise: Promise<RpcSelectionRuntime> | undefined;
 let solanaShellPromise: Promise<SolanaShellComponent> | undefined;
@@ -43,22 +41,6 @@ function loadSolanaShell() {
       throw error;
     });
   return solanaShellPromise;
-}
-
-function createMinimumBrandedLoadingDelay(): { promise: Promise<void>; cancel: () => void } {
-  let timer: number | undefined;
-  let settle: (() => void) | undefined;
-  const promise = new Promise<void>((resolve) => {
-    settle = resolve;
-    timer = window.setTimeout(resolve, MIN_BRANDED_RUNTIME_LOADING_MS);
-  });
-  return {
-    promise,
-    cancel: () => {
-      if (timer !== undefined) window.clearTimeout(timer);
-      settle?.();
-    },
-  };
 }
 
 function resolveMode(result: InjectedNetworkProbeResult): AppMode {
@@ -149,19 +131,17 @@ export function AppShell() {
     if (mode !== 'evm') return;
     let active = true;
     setEvmStartupReady(false);
-    const minimumLoading = createMinimumBrandedLoadingDelay();
     const componentPromise = loadEvmShell();
     const rpcStartupPromise = loadRpcSelectionRuntime()
       .then((runtime) => runtime.startAppRpcStartupSelection({ chainId: initialEvmChainId }))
       .catch(() => undefined);
-    void Promise.all([componentPromise, rpcStartupPromise, minimumLoading.promise]).then(([component]) => {
+    void Promise.all([componentPromise, rpcStartupPromise]).then(([component]) => {
       if (!active) return;
       setEvmShell(() => component);
       setEvmStartupReady(true);
     });
     return () => {
       active = false;
-      minimumLoading.cancel();
     };
   }, [initialEvmChainId, mode]);
 
@@ -169,9 +149,8 @@ export function AppShell() {
     if (mode !== 'solana') return;
     let active = true;
     setSolanaLoadFailed(false);
-    const minimumLoading = createMinimumBrandedLoadingDelay();
-    void Promise.all([loadSolanaShell(), minimumLoading.promise])
-      .then(([component]) => {
+    void loadSolanaShell()
+      .then((component) => {
         if (active) setSolanaShell(() => component);
       })
       .catch((error) => {
@@ -180,7 +159,6 @@ export function AppShell() {
       });
     return () => {
       active = false;
-      minimumLoading.cancel();
     };
   }, [mode, solanaLoadRetryKey]);
 

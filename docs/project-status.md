@@ -60,15 +60,15 @@
 - App、EVM、Solana 和 shared runtime 已按生态拆分；无钱包首屏不静态加载 EVM/Solana 业务 runtime。进入 EVM 后由 `EvmShell` 立即预取当前 Swap 路由；Solana 首先渲染无 SDK Swap core，Connection、余额和提交 runtime 按钱包/交互路径加载；EVM/Solana 的 Swap 主面板共用 `SwapPanelView`。
 - EVM 列表余额预取保持独立动态 runtime，不进入 `SwapPage` 静态 viem/Multicall 依赖图；选择器通过内存快照订阅渐进展示余额。Solana 继续复用既有页面级列表余额预取、请求去重和交易后强制刷新实现。
 - 全局 CSS 按 tokens/base/primitives/components/utilities 分层，榜单、弹层扩展样式和交易记录路由样式异步加载；初始 CSS 受 11.5KB gzip 门禁保护。
-- 生态 runtime 下载期间继续保留与最终 Swap 主卡同尺寸的骨架，并在原位显示 M loader；EVM/Solana 快速缓存路径也至少展示600ms，系统启用“减少动态效果”时改为低动态透明度呼吸而非完全静止。慢网下不再切换成独立居中加载页。`pnpm run build` 已直接包含严格首屏 runtime 边界检查，单独构建生产包不会跳过加载预算。
-- 2026-07-21 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算、内部 RPC 泄漏与严格首屏 runtime 边界检查通过，921 modules transformed。当前关键产物严格门禁口径 gzip：SwapPage 20.49KB、SolanaShell 14.90KB、Solana 静态闭包 35.86KB、初始 CSS 9.36KB；Banner feature 为0.89KB，榜单 feature 为2.99KB、异步 CSS 为2.59KB，最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
+- 生态 runtime 下载期间继续保留与最终 Swap 主卡同尺寸的骨架，并在原位显示 M loader；EVM/Solana 不设置人为最短展示时间，真实模块与 quick RPC 完成后立即进入应用。系统启用“减少动态效果”时，品牌跑线、Banner 流光、节目单刷新旋转和数据骨架脉冲等功能性 Loading 仍保留原动画。慢网下不再切换成独立居中加载页。`pnpm run build` 已直接包含严格首屏 runtime 边界检查，单独构建生产包不会跳过加载预算。
+- 2026-07-22 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算、内部 RPC 泄漏与严格首屏 runtime 边界检查通过，921 modules transformed。当前关键产物严格门禁口径 gzip：SwapPage 20.48KB、SolanaShell 14.90KB、Solana 静态闭包 35.85KB、初始 CSS 9.41KB；Banner feature 为0.90KB，榜单 feature 为2.99KB、异步 CSS 为2.59KB，最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
 - 本地首屏测量固定覆盖五类 profile；最新 Fast 4G + 4× CPU 测量全部通过，无禁止 chunk、console error 和横向溢出。时序明细只保存在 `.tmp/first-screen-load-latest.json`，不在文档固化易受机器状态影响的耗时快照。
 - RouteFi 原生币 MAX 当前按 2,500,000 gas 初始安全预算预留费用；route-specific 成功预估会在当前会话以额外 10% headroom 收敛预算，最终交易仍必须通过实时 `eth_estimateGas`。
 - 2026-07-21 合约错误统一解析改动的 86 项定向单元测试、TypeScript、全量 lint 和 i18n 均通过；全量单元测试为 1369/1372 通过，剩余 3 项仍是仓库既有静态数据 fixture 与 manifest SHA-256 不一致（BSC token list、BSC ranking 及 banner 联动校验），与本轮错误解析无关。
 - 2026-07-21 移动端设置弹层键盘适配的 25 项定向单元测试、TypeScript、全量 lint、i18n 和生产构建门禁通过；Chrome 以 390×844 → 390×520 模拟软键盘压缩后，设置弹层底部跟随至 520px，自定义滑点输入框位于 375–391px 可见区域。全量单元测试为 1370/1373 通过，剩余仍是上述 3 项既有静态数据 hash 不一致。
 - 2026-07-21 “Musk节目单”标题及手动刷新按钮改动的 7 项定向单元测试、TypeScript、全量 lint、i18n 和生产构建门禁通过；Chrome 390×844 移动端验证标题、右侧 36px 图标按钮及刷新交互正常。全量单元测试为 1371/1374 通过，剩余仍是上述 3 项既有静态数据 hash 不一致。
 - 2026-07-21 首屏加载优化已完成：品牌 Loading 等待 EvmShell 与 quick RPC 测速（1400ms截止），Banner feature/数据在品牌阶段预取，完整 RPC 测速等待 Banner settle 后后台执行；Banner、榜单和 RPC 启动相关的成对模块分别合并为单个 feature 请求。五类本地 Fast 4G/CPU 限速首屏 profile 均通过，无禁止资源、console error 或横向溢出；定向29项测试、TypeScript、lint、i18n、构建和严格首屏边界门禁通过。全量单元测试为1375/1378通过，剩余3项仍是上述既有静态数据 fixture hash 不一致。
-- 2026-07-22 Loading 动画回归已修正：EVM/Solana 品牌入口增加600ms最短可见时间，避免模块/RPC缓存命中时不足一帧；`prefers-reduced-motion` 下品牌、节目单刷新和数据骨架保留2.4秒低动态透明度呼吸，同时继续关闭装饰性位移和缩放。37项定向测试、TypeScript、lint、i18n、生产构建、严格首屏边界与五类首屏测量通过；初始CSS门禁口径为9.45KB gzip。全量单元测试为1376/1379通过，剩余3项仍是既有静态数据fixture hash不一致。
+- 2026-07-22 Loading 动画回归继续修正：撤销600ms人为等待，品牌入口仍只等待真实 runtime 与 quick RPC；`prefers-reduced-motion` 下不再把功能性 Loading 降级为透明度呼吸，恢复品牌跑线、Banner 流光、节目单刷新旋转和数据骨架脉冲的完整原动画。Chrome 在系统减少动态开启时实测品牌跑线、节点与进度条分别保持 `mLoaderRace`、`mLoaderDot`、`mLoaderMeter` 1.7秒无限动画，退出后无控制台错误；37项定向测试、TypeScript、lint、i18n、生产构建、严格首屏边界与五类首屏测量通过。全量单元测试为1376/1379通过，剩余3项仍是既有静态数据fixture hash不一致。
 - ESLint 10 flat config 已接入 JavaScript、TypeScript、TSX 和 Preact Hooks 检查；格式规则与当前 WebStorm 代码格式保持兼容。
 - 完整质量门禁为 `pnpm run check`（包含 lint）；发布前使用 `pnpm run check:full`。
 - `pnpm run build` 在生产构建和全部构建门禁通过后，自动执行 Windows 发布压缩脚本：把 `dist` 内容压缩为 `musk4-yyyyMMdd-HH-mm-ss.zip`，校验 ZIP 根目录存在 `index.html` 后移动到 `D:\LAN Sharing\www\musk-4`。仅需重新压缩当前 `dist` 时可执行 `pnpm run package:zip`。
