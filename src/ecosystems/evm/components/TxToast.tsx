@@ -2,6 +2,7 @@ import { getChainAsset } from '../assets/asset-manifest';
 import { getBlockExplorerTxUrl, getChain } from '../config/chains';
 import { useTxNotifications } from '../domains/tx/use-tx-notifications';
 import { extractEvmTxHash } from '../domains/wallet/tx-hash';
+import { compactAddress } from '../domains/tokens/address-format';
 import { TxToastView } from '../../../shared/components/TxToastView';
 import { DexProtocolIconGroup } from './DexProtocolIcon';
 
@@ -23,6 +24,7 @@ export function TxToast() {
           txId: txHash,
           explorerUrl: txHash ? getBlockExplorerTxUrl(notification.chainId, txHash) : undefined,
           recipient: notification.recipient,
+          recipientLabel: notification.recipient ? compactAddress(notification.recipient) : undefined,
         };
       })}
       onDismiss={dismiss}

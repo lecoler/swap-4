@@ -5,6 +5,7 @@ import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { Token } from '../../../domains/routefi/types';
 import type { HandlerPreparedTaxRoutes } from '../../../domains/handler/handler-types';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
+import { isCommonTokenPair } from '../../../domains/tokens/common-tokens';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 
 let handlerTaxRuntimePromise: Promise<typeof import('./handler-tax-runtime')> | undefined;
@@ -27,6 +28,17 @@ function failedHandlerTaxResult(): HandlerTaxResult {
     statusBits: 0,
   };
 }
+
+// Common assets are explicitly treated as zero-tax and must not pull the Handler simulation runtime into the page.
+const COMMON_PAIR_TAX_RESULT: HandlerTaxResult = {
+  status: 'success',
+  buyTaxBps: 0,
+  sellTaxBps: 0,
+  transferTaxBps: 0,
+  failedStage: 0,
+  statusBits: 7,
+  freshness: 'fresh',
+};
 
 function clearHandlerTaxState(input: Pick<UseHandlerTaxEffectInput, 'handlerTaxRunKeyRef' | 'setHandlerTaxDetails' | 'setHandlerTaxLoading'>): void {
   input.handlerTaxRunKeyRef.current = '';
@@ -60,6 +72,18 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
   useEffect(() => {
     if (input.activeSwapMode !== 'routefi' || !input.tokenIn || !input.tokenOut) {
       clearHandlerTaxState(input);
+      return undefined;
+    }
+
+    if (isCommonTokenPair(input.tokenIn, input.tokenOut)) {
+      input.handlerTaxRunKeyRef.current = [
+        input.chainId,
+        input.tokenIn.address.toLowerCase(),
+        input.tokenOut.address.toLowerCase(),
+        'common-zero-tax',
+      ].join(':');
+      input.setHandlerTaxLoading(false);
+      input.setHandlerTaxDetails(COMMON_PAIR_TAX_RESULT);
       return undefined;
     }
 
@@ -138,7 +162,13 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
   ]);
 
   useEffect(() => {
-    if (input.activeSwapMode !== 'routefi' || input.selectionTaxRoutesKey || !input.tokenIn || !input.tokenOut) {
+    if (
+      input.activeSwapMode !== 'routefi'
+      || input.selectionTaxRoutesKey
+      || !input.tokenIn
+      || !input.tokenOut
+      || isCommonTokenPair(input.tokenIn, input.tokenOut)
+    ) {
       return undefined;
     }
     const routeFiQuoteReady =

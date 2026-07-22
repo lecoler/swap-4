@@ -7,6 +7,12 @@ import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import { useHandlerTaxEffect } from '../../src/ecosystems/evm/features/swap/page/use-handler-tax-effect';
 
+const loadRouteFiPairHandlerTaxMock = vi.hoisted(() => vi.fn());
+
+vi.mock('../../src/ecosystems/evm/features/swap/page/handler-tax-runtime', () => ({
+  loadRouteFiPairHandlerTax: loadRouteFiPairHandlerTaxMock,
+}));
+
 const bnb: Token = {
   chainId: 56,
   address: '0x0000000000000000000000000000000000000000',
@@ -23,10 +29,19 @@ const usdt: Token = {
   decimals: 18,
 };
 
-function HandlerTaxHarness(props: { quoteNonce: number }) {
+const taxedToken: Token = {
+  chainId: 56,
+  address: '0x3333333333333333333333333333333333333333',
+  symbol: 'TAX',
+  name: 'Taxed Token',
+  decimals: 18,
+};
+
+function HandlerTaxHarness(props: { quoteNonce: number; commonPair?: boolean }) {
   const [loading, setLoading] = useState(false);
   const [details, setDetails] = useState<HandlerTaxResult | null>(null);
   const runKeyRef = useRef('');
+  const tokenOut = props.commonPair ? usdt : taxedToken;
   const quoteResult = useMemo<QuoteResult>(
     () => ({
       sourceId: 'routefi',
@@ -34,10 +49,10 @@ function HandlerTaxHarness(props: { quoteNonce: number }) {
       inputAmount: '1000000000000000000',
       outputAmount: '300000000000000000000',
       routeLabel: 'RouteFi',
-      routeTokens: [bnb.address, usdt.address],
+      routeTokens: [bnb.address, tokenOut.address],
       raw: { quoteNonce: props.quoteNonce },
     }),
-    [props.quoteNonce],
+    [props.quoteNonce, tokenOut.address],
   );
 
   useHandlerTaxEffect({
@@ -52,7 +67,7 @@ function HandlerTaxHarness(props: { quoteNonce: number }) {
     selectionTaxRoutesKey: '',
     selectionTaxRoutesReadyKey: '',
     tokenIn: bnb,
-    tokenOut: usdt,
+    tokenOut,
     wallet: {
       walletId: 'metamask',
       account: '0x1111111111111111111111111111111111111111',
@@ -81,6 +96,15 @@ async function flushEffects() {
 describe('useHandlerTaxEffect', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    loadRouteFiPairHandlerTaxMock.mockReset();
+    loadRouteFiPairHandlerTaxMock.mockResolvedValue({
+      status: 'success',
+      buyTaxBps: 500,
+      sellTaxBps: 500,
+      transferTaxBps: 0,
+      failedStage: 0,
+      statusBits: 7,
+    });
   });
 
   afterEach(() => {
@@ -105,5 +129,19 @@ describe('useHandlerTaxEffect', () => {
 
     expect(screen.getByTestId('tax-loading').textContent).toBe('false');
     expect(screen.getByTestId('tax-status').textContent).toBe('success');
+  });
+
+  it('resolves a common-token pair to zero tax without loading the simulation runtime', async () => {
+    render(<HandlerTaxHarness quoteNonce={1} commonPair />);
+    await flushEffects();
+
+    expect(screen.getByTestId('tax-loading').textContent).toBe('false');
+    expect(screen.getByTestId('tax-status').textContent).toBe('success');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+      await Promise.resolve();
+    });
+    expect(loadRouteFiPairHandlerTaxMock).not.toHaveBeenCalled();
   });
 });

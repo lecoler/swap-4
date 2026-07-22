@@ -41,10 +41,13 @@ describe('TradeHistoryDialog', () => {
 
   it('shows and copies an expert RouteFi recipient when present', () => {
     const recipient = '0x4444444444444444444444444444444444444444';
-    render(
+    const { container } = render(
       <TradeHistoryDialog open records={[{ ...record, recipient }]} onClose={vi.fn()} onClear={vi.fn()} />,
     );
-    expect(screen.getByText(`接收地址: ${recipient}`)).toBeTruthy();
+    const label = screen.getByText('接收地址: 0x4444...44444444');
+    expect(label.getAttribute('title')).toBe(recipient);
+    expect(label.parentElement?.classList.contains('tx-recipient-line')).toBe(true);
+    expect(container.querySelector('.tx-recipient-line .copy-icon-root')).toBeTruthy();
     expect(screen.getByRole('button', { name: '复制接收地址' })).toBeTruthy();
   });
 

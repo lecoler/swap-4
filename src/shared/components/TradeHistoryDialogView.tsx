@@ -77,8 +77,10 @@ export function TradeHistoryDialogView(props: TradeHistoryDialogViewProps) {
                   </span>
                 </div>
                 {record.recipient ? (
-                  <div class="trade-history-hash">
-                    <span>{t('Recipient')}: {record.recipient}</span>
+                  <div class="trade-history-hash tx-recipient-line">
+                    <span class="tx-recipient-label" title={record.recipient}>
+                      {t('Recipient')}: {record.recipientLabel ?? record.recipient}
+                    </span>
                     <CopyIconButton value={record.recipient} ariaLabel={t('Copy recipient address')} />
                   </div>
                 ) : null}

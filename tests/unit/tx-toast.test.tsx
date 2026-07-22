@@ -53,4 +53,24 @@ describe('TxToast', () => {
       `https://bscscan.com/tx/${txHash}`,
     );
   });
+
+  it('compacts and aligns an expert recipient while retaining the full copy value', async () => {
+    const recipient = '0x4444444444444444444444444444444444444444';
+    const { container } = render(<TxToast />);
+
+    await act(async () => {
+      notifyTxSubmitted({
+        id: 'tx_recipient',
+        chainId: 56,
+        title: 'Swap Transaction',
+        recipient,
+      });
+    });
+
+    const label = await screen.findByText('接收地址: 0x4444...44444444');
+    expect(label.getAttribute('title')).toBe(recipient);
+    expect(label.parentElement?.classList.contains('tx-recipient-line')).toBe(true);
+    expect(container.querySelector('.tx-recipient-line .copy-icon-root')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '复制接收地址' })).toBeTruthy();
+  });
 });

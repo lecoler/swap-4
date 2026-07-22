@@ -1392,6 +1392,27 @@ html[data-theme='dark'] .explorer-link-icon {
   margin-top: 0;
 }
 
+.tx-recipient-line {
+  align-items: center;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) 24px;
+  width: 100%;
+}
+
+.tx-recipient-label {
+  line-height: 24px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tx-recipient-line .copy-icon-root {
+  align-self: center;
+  justify-self: end;
+}
+
 .trade-status-submitted {
   background: rgba(229, 184, 76, 0.14);
   color: #ffd875;

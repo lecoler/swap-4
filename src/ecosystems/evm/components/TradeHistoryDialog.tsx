@@ -2,6 +2,7 @@ import { getChainAsset } from '../assets/asset-manifest';
 import { getBlockExplorerTxUrl, getChain } from '../config/chains';
 import type { TradeRecord } from '../domains/history/trade-history';
 import { extractEvmTxHash } from '../domains/wallet/tx-hash';
+import { compactAddress } from '../domains/tokens/address-format';
 import { TradeHistoryDialogView } from '../../../shared/components/TradeHistoryDialogView';
 import { DexProtocolIconGroup } from './DexProtocolIcon';
 
@@ -38,6 +39,7 @@ export function TradeHistoryDialog(props: TradeHistoryDialogProps) {
           txId: txHash,
           explorerUrl: txHash ? getBlockExplorerTxUrl(record.chainId, txHash) : undefined,
           recipient: record.recipient,
+          recipientLabel: record.recipient ? compactAddress(record.recipient) : undefined,
         };
       })}
       onClose={props.onClose}
