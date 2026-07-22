@@ -76,6 +76,7 @@
 - 2026-07-22 接收地址复制间距由 12px 收紧为 6px，历史记录与链上 toast 继续共用同一地址行样式，完整地址、悬停信息和复制值不变。28 项定向测试、TypeScript、lint 和生产构建门禁通过；Chrome 实测历史记录地址与复制图标实际间距 6px、垂直中心偏差 0px，且无控制台警告。
 - 2026-07-22 品牌启动与合约错误链路继续修正：错误解析器可穿透钱包常见的 `cause.data.originalError`、`rpcError` 和 `innerError` 包装，确保 `Pancake: TRANSFER_FAILED` 命中国际化提示；当前生态语言包、首个路由组件和 quick RPC 均纳入品牌 Loading，路由组件以缓存初始值直接渲染，移除后续文本 `Loading`。品牌动画改为相对可视屏幕居中，加载 Header 复用正式主题控件。97 项定向测试、TypeScript、lint、i18n、生产日志、生产构建和 bundle 报告通过；Chrome 390×844 验证 loader 为 fixed/inset-0 居中规则、正式页面无二次 Loading，且无控制台警告或错误。全量单测 1398/1401 通过，剩余 3 项仍为既有静态数据 fixture 与 manifest SHA-256 不一致。
 - 2026-07-22 Solana 交易详情与 CTA 状态完成对齐：兑换路径改用 EVM 同款单行长箭头轨道并在箭头上展示每跳协议，路径首尾固定使用用户实际选择的 token；SOL↔WSOL 展示 1:1 价格、直接路径并隐藏滑点；初始最优路径搜索期间 CTA 保持禁用，已有报价的后台刷新不受影响。37 项定向测试、TypeScript、lint、i18n、生产日志、生产构建和 bundle 门禁通过；Chrome 390×844 实测 SOL→WSOL 显示 `1 WSOL = 1 SOL` 与直接路径，SOL→USDT 搜索期间按钮为 disabled，完成报价后逐跳协议路径正常且无横向溢出。全量单测 1400/1403 通过，剩余 3 项仍为既有静态数据 fixture 与 manifest SHA-256 不一致。
+- 2026-07-22 Solscan 区块浏览器图标替换为官方透明背景 PNG，并在保持透明通道的前提下按静态资源门禁缩放至 256×255；继续沿用 `/assets/chains/solscan-logo.png` 稳定路径，不改动交易反馈、历史记录及测试中的资源引用。12 项定向测试、TypeScript、lint、生产日志、静态图片预算和生产构建门禁通过。
 - ESLint 10 flat config 已接入 JavaScript、TypeScript、TSX 和 Preact Hooks 检查；格式规则与当前 WebStorm 代码格式保持兼容。
 - 完整质量门禁为 `pnpm run check`（包含 lint）；发布前使用 `pnpm run check:full`。
 - `pnpm run build` 在生产构建和全部构建门禁通过后，自动执行 Windows 发布压缩脚本：把 `dist` 内容压缩为 `musk4-yyyyMMdd-HH-mm-ss.zip`，校验 ZIP 根目录存在 `index.html` 后移动到 `D:\LAN Sharing\www\musk-4`。仅需重新压缩当前 `dist` 时可执行 `pnpm run package:zip`。
