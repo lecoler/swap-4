@@ -1,8 +1,8 @@
 # RouteFi Onchain 接入规范
 
-更新时间：2026-07-21
+更新时间：2026-07-22
 
-本文只描述当前普通 BSC Swap 的有效实现。旧 Java API、Fast Swap、迁移过程和单次链上排查快照不再保留；历史实现请查 Git。路线协议与池字段见 [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md)。
+本文描述当前 BSC 与 Base 普通 Swap 的有效实现。旧 Java API、Fast Swap、迁移过程和单次链上排查快照不再保留；历史实现请查 Git。路线协议与池字段见 [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md)。
 
 ## 当前边界
 
@@ -11,26 +11,23 @@
 | 询价 | 前端直连 `QuoteEngine`；`quoteBestExactInput/Output` 发现 Route，`quoteRouteExactInput/Output` 按固定 Route 更新数量 |
 | 交易 | 用户钱包直接调用 `SwapExecutor`，Handler 不参与用户交易提交 |
 | 授权 | ERC-20 向 `SwapExecutor` 授权；raw allowance 按 chain/account/token/spender 缓存 |
-| 测税与价格 | `contracts/Handler.sol` 只用于只读池类型、价格和税率能力 |
-| 可用网络 | RouteFi 仅配置并启用 BSC Mainnet |
+| 测税与价格 | BSC 的 `contracts/Handler.sol` 只用于只读池类型、价格和税率能力；Base Handler 未部署并完整跳过这些读取 |
+| 可用网络 | RouteFi 配置并启用 BSC Mainnet 与 Base Mainnet |
 | Native Wrap | `native <-> wrappedNative` 直接调用 WETH9 `deposit/withdraw`，不进入 RouteFi |
 | 后端 | 不依赖自建报价、签名或 token list 后端 |
 
 旧 `/v1/quote`、`/v1/swap-preview`、`/v1/signed-quote`、`/v1/signed-multihop-quote` 与链上重新选路提交均已废弃，不得恢复。
 
-## BSC 配置
+## 链级配置
 
 配置事实源是 `src/ecosystems/evm/domains/routefi/onchain/config.ts` 和 Handler 配置；地址变更时必须先修改代码、ABI/缓存版本和测试，再同步本文。
 
-| 配置项 | 当前值 |
-| --- | --- |
-| Chain ID | `56` |
-| QuoteEngine | `0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95` |
-| SwapExecutor / ApprovalSpender | `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6` |
-| Handler | `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` |
-| Native sentinel | `0x0000000000000000000000000000000000000000` |
-| RouteFi 配置滑点 | `100` bps |
-| Deadline | `300` 秒 |
+| 网络 | Chain ID | QuoteEngine | SwapExecutor / ApprovalSpender | Handler |
+| --- | ---: | --- | --- | --- |
+| BSC Mainnet | `56` | `0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95` | `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6` | `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` |
+| Base Mainnet | `8453` | `0xad063692b5BfcB2482008af0736Fc3479622E5c8` | `0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3` | 未配置 |
+
+两条链的 Native sentinel 均为 `0x0000000000000000000000000000000000000000`，RouteFi 配置滑点为 `100` bps，deadline 为 `300` 秒。Base `feeConfigVersion=1`，与 BSC 的 route/quote cache 隔离。
 
 `defaultSlippageBps` 是 RouteFi 合约配置基线；用户交易的实际滑点仍由自动/手动滑点状态决定，不应把两者混为同一个 UI 默认值。
 
@@ -38,9 +35,9 @@
 
 ## 代币与 FeeMode
 
-- common token 唯一来源为 `src/ecosystems/evm/domains/tokens/common-tokens.ts`，当前包含 BNB/WBNB/ETH/USDT/USDC/USD1/FIST。
-- 普通 RouteFi 交易至少一侧必须是 common token。异常缓存回退 BNB/USDT；选币时若两侧均非常用，保留新选择并把另一侧重置为 BNB。
-- BNB 在 quote/swap 参数中使用零地址 sentinel。
+- common token 唯一来源为 `src/ecosystems/evm/domains/tokens/common-tokens.ts`：BSC 为 BNB/WBNB/ETH/USDT/USDC/USD1/FIST，Base 为 ETH/WETH/USDC/EURC。
+- 普通 RouteFi 交易至少一侧必须是当前链 common token。异常缓存按链回退 BNB/USDT 或 ETH/USDC；选币时若两侧均非常用，保留新选择并把另一侧重置为当前链原生币。
+- BNB 与 Base ETH 在 quote/swap 参数中使用零地址 sentinel。
 - `FROM_INPUT=0`：base -> token、base -> base，以及 Handler 买入测税。
 - `FROM_OUTPUT=1`：token -> base，以及 Handler 卖出测税。
 - `FROM_OUTPUT_CONVERT=2` 当前不支持。
@@ -66,13 +63,13 @@ Exact Input：
 
 1. 通过 `quoteBestExactInput` 或已有 Route 的 `quoteRouteExactInput` 得到成功 quote。
 2. ERC-20 allowance 不足时向 `SwapExecutor` 授权 `uint256.max`。
-3. 使用同一固定 Route 调用 `swapExactInputWithRoute`；BNB 输入时 `value=amountIn`。
+3. 使用同一固定 Route 调用 `swapExactInputWithRoute`；原生币输入时 `value=amountIn`。
 4. `FST_SWAP` venue 的最终保护金额按当前代码追加专用保护，UI 滑点值本身不改变。
 
 Exact Output：
 
 - 使用方向匹配的 `quoteBestExactOutput/quoteRouteExactOutput`。
-- 授权和 BNB `value` 使用 quote 的 `maxAmountIn`。
+- 授权和原生币 `value` 使用 quote 的 `maxAmountIn`。
 - 不支持 Exact Output 的 Infinity/V4 Route 应提示切回 Exact Input，不得伪造结果。
 
 ## 提交门禁
@@ -89,6 +86,8 @@ Exact Output：
 原生币 `MAX` 必须按当前 Gas Price 预留 Gas。当前模式级初始 GasLimit：RouteFi `2,500,000`、内盘 `600,000`、native-wrap `120,000`；成功预估后仅在当前会话按 route profile 使用实际发送 GasLimit + 10% headroom，最终 `eth_estimateGas` 仍是唯一可执行校验。
 
 ## Handler 税率与自动滑点
+
+以下 Handler 规则当前只适用于 BSC。Base `getHandlerAddress(8453)` 为 `undefined`，selection/read/refresh/submit readiness 均不得生成 Handler 任务；GoPlus/Honeypot 风险展示、RouteFi 全协议报价与提交保持可用。
 
 - 纯 V2/V3 Route 使用严格反向逐腿配对，并在链上验证 route hash 后调用 paired-route 测税。
 - Infinity/Uniswap V4 不伪造反向 adapterData，使用 Handler independent-route 测税。
@@ -128,5 +127,7 @@ Handler 嵌套 QuoteEngine 返回零价时，价格候补使用 BNB/USD 锚点�
 | Handler 税率与反向路线 | `pnpm run validate:handler-tax` |
 | 自动化回归 | `pnpm run check` |
 | 真实钱包交易 | 用户已于 2026-07-22 确认完成 BSC 主网小额真实交易闭环人工验收；仓库不保存账户和交易临时快照 |
+| Base 只读合约门禁 | 2026-07-22 已由两个公共 RPC 完成 code/hash、Exact Input/Output、routeHash、SwapExecutor `eth_call` 与 `eth_estimateGas`；未发送交易 |
+| Base 真实钱包交易 | 尚未执行；必须按 [`manual-verification/base-mainnet.md`](manual-verification/base-mainnet.md) 再次确认完整目标地址和小额金额 |
 
 验证脚本输出、单个 token 可交易性、价格、税率和池状态都具有时效性，不写回长期文档。

@@ -9,8 +9,10 @@ describe('multicall config', () => {
   });
 
   it('passes multicall3 address to viem chain config', () => {
-    const viemChain = toViemChain(getChain(56));
+    const viemChain = toViemChain(getChain(8453));
 
     expect(viemChain.contracts?.multicall3?.address).toBe(MULTICALL3_ADDRESS);
+    expect(viemChain.id).toBe(8453);
+    expect(viemChain.blockExplorers?.default.url).toBe('https://base.blockscout.com');
   });
 });

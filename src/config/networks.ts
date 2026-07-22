@@ -29,6 +29,13 @@ export const SELECTABLE_NETWORKS: SelectableNetwork[] = [
     iconSrc: '/assets/chains/bnb.png',
   },
   {
+    networkKind: 'evm',
+    key: 'base',
+    name: 'Base',
+    chainId: 8453,
+    iconSrc: '/assets/chains/base.png',
+  },
+  {
     networkKind: 'solana',
     key: 'solana',
     name: 'Solana',

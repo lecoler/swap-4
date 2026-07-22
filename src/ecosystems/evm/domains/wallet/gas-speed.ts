@@ -37,8 +37,13 @@ const fallbackGasSpeedPresets: readonly GasSpeedPreset[] = [
   { key: 'instant', labelKey: 'Instant', gwei: '7' },
 ];
 
-// 后续拿到不同链的真实建议值后，只需要在这里按 chainId 覆盖固定档位。
-const gasSpeedPresetsByChain: Partial<Record<number, readonly GasSpeedPreset[]>> = {};
+const gasSpeedPresetsByChain: Partial<Record<number, readonly GasSpeedPreset[]>> = {
+  8453: [
+    { key: 'standard', labelKey: 'Standard', gwei: '0.01' },
+    { key: 'fast', labelKey: 'Fast', gwei: '0.1' },
+    { key: 'instant', labelKey: 'Instant', gwei: '0.5' },
+  ],
+};
 const GWEI_WEI_SCALE = 1_000_000_000n;
 
 function resolveStorage(storage?: GasSpeedStorage): GasSpeedStorage | undefined {
@@ -51,6 +56,10 @@ function isGasSpeedKey(value: string | null | undefined): value is GasSpeedKey {
 
 function getGasSpeedPresets(chainId: number): readonly GasSpeedPreset[] {
   return gasSpeedPresetsByChain[chainId] ?? fallbackGasSpeedPresets;
+}
+
+function isGasSpeedAvailable(chainId: number, key: GasSpeedKey): boolean {
+  return key === DEFAULT_GAS_SPEED_KEY || getGasSpeedPresets(chainId).some((preset) => preset.key === key);
 }
 
 function parseGweiToWei(value: string): bigint {
@@ -72,7 +81,7 @@ function formatWeiToGwei(value: bigint): string {
 export function getStoredGasSpeedKey(chainId: number, storage?: Pick<Storage, 'getItem'>): GasSpeedKey {
   const targetStorage = storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
   const stored = readUserPreferences(targetStorage).chainSettings[String(chainId)]?.gasSpeed;
-  return isGasSpeedKey(stored) ? stored : DEFAULT_GAS_SPEED_KEY;
+  return isGasSpeedKey(stored) && isGasSpeedAvailable(chainId, stored) ? stored : DEFAULT_GAS_SPEED_KEY;
 }
 
 export function storeGasSpeedKey(chainId: number, key: GasSpeedKey, storage?: GasSpeedStorage): void {

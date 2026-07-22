@@ -204,7 +204,7 @@ export function EvmShell(props: EvmShellProps) {
             return;
           }
           setWallet(nextWallet);
-          // 目前网络选择只开放 BSC；钱包在其他已配置链时仅显示网络不一致，不自动切换项目链。
+          // 钱包已处于可选 EVM 链时采用钱包链，并按链隔离后续状态与 RPC。
           if (isSelectableChainId(nextWallet.chainId)) {
             storeChainId(nextWallet.chainId);
             setChainId(nextWallet.chainId);

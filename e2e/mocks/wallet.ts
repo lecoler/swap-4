@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { getPrimaryRpcHttpUrl } from '../../src/ecosystems/evm/config/node';
+import { getPrimaryRpcHttpUrl, getRpcHttpUrls } from '../../src/ecosystems/evm/config/node';
 
 const MOCK_BALANCE_HEX = '0x3635c9adc5dea00000';
 const MOCK_BALANCE_WORD = `0x${MOCK_BALANCE_HEX.slice(2).padStart(64, '0')}`;
@@ -7,14 +7,19 @@ const MOCK_BALANCE_WORD = `0x${MOCK_BALANCE_HEX.slice(2).padStart(64, '0')}`;
 interface InstallMockWalletOptions {
   mockRpc?: boolean;
   rejectSendTransaction?: boolean;
+  chainId?: number;
 }
 
 export async function installMockWallet(page: Page, options: InstallMockWalletOptions = {}) {
+  const chainId = options.chainId ?? 56;
+  const chainIdHex = `0x${chainId.toString(16)}`;
   await page.addInitScript(({
+    walletChainIdHex,
     useInlineRpcMock,
     rejectSendTransaction,
     rpcUrl,
   }: {
+    walletChainIdHex: string;
     useInlineRpcMock: boolean;
     rejectSendTransaction: boolean;
     rpcUrl: string;
@@ -25,7 +30,7 @@ export async function installMockWallet(page: Page, options: InstallMockWalletOp
     const inlineRpcResult = (method: string) => {
       if (method === 'eth_call') return mockBalanceWord;
       if (method === 'eth_getBalance') return mockBalanceHex;
-      if (method === 'eth_chainId') return '0x38';
+      if (method === 'eth_chainId') return walletChainIdHex;
       if (method === 'eth_blockNumber') return '0x1';
       if (method === 'eth_gasPrice') return '0x3b9aca00';
       return undefined;
@@ -56,12 +61,12 @@ export async function installMockWallet(page: Page, options: InstallMockWalletOp
     const provider = {
       isMetaMask: true,
       selectedAddress: account,
-      chainId: '0x38',
+      chainId: walletChainIdHex,
       request: async ({ method, params }: { method: string; params?: unknown[] }) => {
         if (method === 'wallet_getPermissions') return [{ parentCapability: 'eth_accounts' }];
         if (method === 'eth_requestAccounts') return [account];
         if (method === 'eth_accounts') return [account];
-        if (method === 'eth_chainId') return '0x38';
+        if (method === 'eth_chainId') return walletChainIdHex;
         if (
           method === 'eth_call' ||
           method === 'eth_estimateGas' ||
@@ -92,15 +97,22 @@ export async function installMockWallet(page: Page, options: InstallMockWalletOp
       configurable: true,
     });
   }, {
+    walletChainIdHex: chainIdHex,
     useInlineRpcMock: options.mockRpc !== false,
     rejectSendTransaction: options.rejectSendTransaction === true,
-    rpcUrl: getPrimaryRpcHttpUrl(56),
+    rpcUrl: getPrimaryRpcHttpUrl(chainId),
   });
   if (options.mockRpc === false) return;
-  const rpcUrl = getPrimaryRpcHttpUrl(56);
-  await page.route((url) => url.href === rpcUrl || url.href.startsWith(`${rpcUrl}/`), async (route) => {
+  const rpcUrls = getRpcHttpUrls(chainId);
+  await page.route((url) => rpcUrls.some((rpcUrl) => url.href === rpcUrl || url.href.startsWith(`${rpcUrl}/`)), async (route) => {
     const request = route.request().postDataJSON() as { id?: number; method?: string };
-    const result = request.method === 'eth_call' ? MOCK_BALANCE_WORD : request.method === 'eth_getBalance' ? MOCK_BALANCE_HEX : '0x1';
+    const result = request.method === 'eth_call'
+      ? MOCK_BALANCE_WORD
+      : request.method === 'eth_getBalance'
+        ? MOCK_BALANCE_HEX
+        : request.method === 'eth_chainId'
+          ? chainIdHex
+          : '0x1';
     await route.fulfill({
       json: {
         jsonrpc: '2.0',

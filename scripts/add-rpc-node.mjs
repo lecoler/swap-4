@@ -22,22 +22,52 @@ function createPrompt() {
   };
 }
 
+function readArgument(args, name) {
+  const inlinePrefix = `${name}=`;
+  const inline = args.find((argument) => argument.startsWith(inlinePrefix));
+  if (inline) return inline.slice(inlinePrefix.length);
+  const index = args.indexOf(name);
+  return index >= 0 ? args[index + 1] : undefined;
+}
+
 async function main() {
   const publicData = await readRpcNodeData();
-  let prompt = createPrompt();
-  stdout.write('请选择节点用途:\n[1] 生产及用户端\n[2] 仅内部开发\n\n');
-  const scope = parseNodeUsage(await prompt.ask('请输入选项: '));
-  const chainId = parseChainId(await prompt.ask('请输入 Chain ID: '));
+  const args = process.argv.slice(2);
+  const nonInteractive = args.length > 0;
+  const prompt = nonInteractive ? undefined : createPrompt();
+  if (prompt) stdout.write('请选择节点用途:\n[1] 生产及用户端\n[2] 仅内部开发\n\n');
+  const scope = parseNodeUsage(
+    nonInteractive ? readArgument(args, '--scope') ?? '' : await prompt.ask('请输入选项: '),
+  );
+  const chainId = parseChainId(
+    nonInteractive ? readArgument(args, '--chain-id') ?? '' : await prompt.ask('请输入 Chain ID: '),
+  );
   if (!publicData.chains[String(chainId)]) throw new Error(`Chain ${chainId} 尚未配置 probeIntervalMs`);
   const existingInternalData = await readRpcNodeData({ scope: 'internal', optional: true });
   const data = scope === 'public'
     ? publicData
     : ensureInternalRpcChain(existingInternalData ?? createEmptyInternalRpcNodeData(), publicData, chainId);
-  stdout.write('\n请选择 Transport:\n[1] HTTP\n[2] WSS\n\n');
-  const transport = parseConfiguredTransport(await prompt.ask('请输入选项: '));
-  const url = (await prompt.ask(`请输入完整 ${transport.toUpperCase()} RPC URL: `)).trim();
-  prompt.close();
-  const candidate = { type: transport, chainId, url, disabled: false };
+  if (prompt) stdout.write('\n请选择 Transport:\n[1] HTTP\n[2] WSS\n\n');
+  const transport = parseConfiguredTransport(
+    nonInteractive ? readArgument(args, '--transport') ?? '' : await prompt.ask('请输入选项: '),
+  );
+  const url = (
+    nonInteractive ? readArgument(args, '--url') ?? '' : await prompt.ask(`请输入完整 ${transport.toUpperCase()} RPC URL: `)
+  ).trim();
+  const verificationOrigin = transport === 'http'
+    ? (
+        nonInteractive
+          ? readArgument(args, '--origin') ?? ''
+          : await prompt.ask('可选验证 Origin（仅用于本次校验，不写入配置；留空跳过）: ')
+      ).trim()
+    : '';
+  const candidate = {
+    type: transport,
+    chainId,
+    url,
+    disabled: false,
+    ...(verificationOrigin ? { verificationOrigin } : {}),
+  };
 
   stdout.write('\n正在校验节点，请稍候...\n');
   const verified = await verifyNodeCandidate(candidate);
@@ -51,11 +81,12 @@ async function main() {
   stdout.write(`状态: ${verified.disabled ? '禁用' : '启用'}\n`);
   stdout.write('Chain 校验: 通过\n');
 
-  prompt = createPrompt();
-  const confirmed = parseDefaultYesConfirmation(await prompt.ask('确认写入配置? (Y/n): '));
-  prompt.close();
+  const confirmed = nonInteractive
+    ? args.includes('--yes')
+    : parseDefaultYesConfirmation(await prompt.ask('确认写入配置? (Y/n): '));
+  prompt?.close();
   if (!confirmed) {
-    stdout.write('已取消，配置未修改。\n');
+    stdout.write(nonInteractive ? '缺少 --yes，配置未修改。\n' : '已取消，配置未修改。\n');
     return;
   }
   addVerifiedNode(data, verified);

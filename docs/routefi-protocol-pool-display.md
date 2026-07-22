@@ -1,6 +1,6 @@
 # RouteFi 路线协议与池展示规范
 
-更新时间：2026-07-21
+更新时间：2026-07-22
 
 本文定义 `QuoteEngine.quoteBest...` 返回的 `quoteResult.route.legs[]` 在前端展示时的字段语义。普通兑换的询价和交易主流程以 [`routefi-onchain-integration.md`](routefi-onchain-integration.md) 为准。
 
@@ -10,8 +10,8 @@
 - 每个 `leg` 都包含协议、venue、token、池子、fee 和 adapter data，足够支持“走了什么协议、什么池子、什么 fee、几跳”的展示。
 - V2/V3 的真实池地址在 `leg.pool`。
 - Pancake Infinity / Uniswap V4 的 `leg.pool` 是 `address(0)`，不要当真实池地址展示；真实 `poolId` 需要从 `leg.adapterData` decode。
-- `protocolType=0` 只是 V2-like，不一定是 Pancake V2；如果要显示具体 venue，必须优先使用 `venueKey`。
-- `protocolType=5` 是 `NATIVE_BRIDGE`，仅表示 `BNB <-> WBNB` 内置桥接，不是 DEX 池子；W 前端 direct pair 仍优先走本地 `native-wrap`。
+- `protocolType=0/1` 只是 V2-like/V3-like，不一定是 Pancake；如果要显示具体 venue，必须优先使用 `venueKey`。未知 venue 必须使用中性的 `V2-like` / `V3-like`，不得误标为 Pancake。
+- `protocolType=5` 是 `NATIVE_BRIDGE`，表示当前链 `native <-> wrappedNative` 内置桥接，不是 DEX 池子；W 前端 direct pair 仍优先走本地 `native-wrap`。
 
 ## Route Leg 字段
 
@@ -32,12 +32,12 @@
 
 | protocolType | 合约枚举 | 推荐展示 | 池子来源 | 注意事项 |
 | --- | --- | --- | --- | --- |
-| `0` | `V2_LIKE` | 优先用 `venueKey`，可能是 Pancake V2 或 FSTSwap | `leg.pool` | 不要只凭 `protocolType=0` 写死 Pancake V2 |
-| `1` | `V3_LIKE` | 优先用 `venueKey`，可能是 Pancake V3 或 Uniswap V3 | `leg.pool` | `leg.fee` 是 V3 fee tier，例如 `500`、`2500`、`3000` |
+| `0` | `V2_LIKE` | 优先用 `venueKey`，未知时显示 V2-like | `leg.pool` | 不要只凭 `protocolType=0` 写死 Pancake V2 |
+| `1` | `V3_LIKE` | 优先用 `venueKey`，未知时显示 V3-like | `leg.pool` | `leg.fee` 是 V3 fee tier，例如 `100`、`500`、`2500`、`3000`、`10000` |
 | `2` | `INFINITY` | Pancake Infinity CL | `adapterData.pool.poolId` | `leg.pool` 为 `address(0)`，必须 decode `adapterData` |
 | `3` | `CUSTOM_ROUTER` | 优先用 `venueKey`，否则显示 Custom Router | 由 route leg 决定 | 前端可正常解析和展示；仅 Handler paired-route 测税不支持该 family |
 | `4` | `UNISWAP_V4` | Uniswap V4 | `adapterData.pool.poolId` | `leg.pool` 为 `address(0)`，必须 decode `adapterData` |
-| `5` | `NATIVE_BRIDGE` | Native Bridge | 无 | 仅用于 `BNB <-> WBNB`；不展示 DEX 图标，不 decode `adapterData`，不把 `leg.pool` 当真实池 |
+| `5` | `NATIVE_BRIDGE` | Native Bridge | 无 | 用于当前链原生币与 wrapped native；不展示 DEX 图标，不 decode `adapterData`，不把 `leg.pool` 当真实池 |
 
 ## venueKey 映射
 
@@ -61,6 +61,8 @@ Uniswap V2/V3 仍分别使用通用 `protocolType=0/1`，具体 DEX 名称由正
 | --- | --- | --- |
 | `0` | `UNISWAP_V2` | `Uniswap V2` |
 | `1` | `UNISWAP_V3` | `Uniswap V3` |
+
+Base 实测 ETH→USDC Route 的 `venueKey=id("UNISWAP_V3")`，因此展示为 `Uniswap V3`。Base Swap 不读取 Liquidity 的 DEX 列表来过滤 Route；Infinity、Custom Router、Uniswap V4、Native Bridge 以及未知 venue 仍按 QuoteEngine 返回结果进入现有展示、刷新、固定 Route 校验与提交路径。
 
 `UNIV2` / `UNIV3` 不是 RouteFi venue alias，只可能出现在历史测试 token 标签中；不得加入 venue 映射或用于触发交易策略。
 

@@ -13,6 +13,8 @@ const usd1 = '0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d';
 const fist = '0xc9882def23bc42d53895b8361d0b1edc7570bc6a';
 const memeToken = '0x1111111111111111111111111111111111111111';
 const otherMemeToken = '0x2222222222222222222222222222222222222222';
+const baseUsdc = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
+const baseEurc = '0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42';
 
 describe('RouteFi Onchain config', () => {
   it('returns the enabled BSC QuoteEngine and SwapExecutor config', () => {
@@ -37,6 +39,20 @@ describe('RouteFi Onchain config', () => {
     });
   });
 
+  it('returns the enabled Base QuoteEngine and SwapExecutor config', () => {
+    expect(getRouteFiOnchainConfig(8453)).toMatchObject({
+      enabled: true,
+      chainId: 8453,
+      chainName: 'Base',
+      contracts: {
+        quoteEngine: '0xad063692b5BfcB2482008af0736Fc3479622E5c8',
+        swapExecutor: '0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3',
+      },
+      defaultSlippageBps: 100,
+      defaultDeadlineSeconds: 300,
+    });
+  });
+
   it('uses the current common-token addresses for base-token checks', () => {
     expect(isBaseToken(56, ZERO_ADDRESS)).toBe(true);
     expect(isBaseToken(56, usdt)).toBe(true);
@@ -55,6 +71,16 @@ describe('RouteFi Onchain config', () => {
     expect(inferOnchainFeeMode(56, ZERO_ADDRESS, usdt)).toBe(FeeMode.FROM_INPUT);
     expect(inferOnchainFeeMode(56, eth, usdt)).toBe(FeeMode.FROM_INPUT);
     expect(() => inferOnchainFeeMode(56, memeToken, otherMemeToken)).toThrow('TOKEN_TO_TOKEN_NOT_ALLOWED');
+  });
+
+  it('infers Base fee mode from the Base common-token set', () => {
+    expect(isBaseToken(8453, ZERO_ADDRESS)).toBe(true);
+    expect(isBaseToken(8453, baseUsdc)).toBe(true);
+    expect(isBaseToken(8453, baseEurc)).toBe(true);
+    expect(inferOnchainFeeMode(8453, ZERO_ADDRESS, memeToken)).toBe(FeeMode.FROM_INPUT);
+    expect(inferOnchainFeeMode(8453, memeToken, baseUsdc)).toBe(FeeMode.FROM_OUTPUT);
+    expect(inferOnchainFeeMode(8453, baseUsdc, baseEurc)).toBe(FeeMode.FROM_INPUT);
+    expect(() => inferOnchainFeeMode(8453, memeToken, otherMemeToken)).toThrow('TOKEN_TO_TOKEN_NOT_ALLOWED');
   });
 
   it('maps fixed-route fee modes into quote request values', () => {

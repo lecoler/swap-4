@@ -47,6 +47,18 @@ describe('selection read items', () => {
     expect(selection.plan.items.some((item) => item.id === 'handler.detectTokenPoolTypes')).toBe(false);
   });
 
+  it('omits Handler detect for every token on Base while Handler is not deployed', () => {
+    const baseMeme = token('MEME', '0x2222222222222222222222222222222222222222', { chainId: 8453 });
+    const selection = buildSelectionReadPlan({
+      chainId: 8453,
+      owner: '0x1111111111111111111111111111111111111111',
+      tokens: [baseMeme],
+    });
+
+    expect(selection.detectTokens).toEqual([baseMeme.address.toLowerCase()]);
+    expect(selection.plan.items.some((item) => item.id.startsWith('handler.'))).toBe(false);
+  });
+
   it('includes balances but never allowance in selection items', () => {
     const selection = buildSelectionReadPlan({
       chainId: 56,

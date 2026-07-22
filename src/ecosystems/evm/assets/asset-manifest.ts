@@ -1,5 +1,7 @@
 import { getDefaultTokenAsset, type AssetInfo } from '../../../shared/assets/asset-manifest';
 import type { WalletId } from '../domains/wallet/wallet-types';
+import { BASE_WETH_ADDRESS } from '../config/chains';
+import { BASE_EURC_ADDRESS, BASE_USDC_ADDRESS } from '../domains/tokens/common-tokens';
 
 export type { AssetInfo } from '../../../shared/assets/asset-manifest';
 
@@ -8,10 +10,12 @@ const walletFallback = '/assets/fallback/wallet.svg';
 
 const chainAssets: Record<number, AssetInfo> = {
   56: { label: 'BSC', src: '/assets/chains/bnb.png' },
+  8453: { label: 'Base', src: '/assets/chains/base.png' },
 };
 
 const nativeAssets: Record<number, AssetInfo> = {
   56: { label: 'BNB', src: '/assets/native/bnb.png' },
+  8453: { label: 'ETH', src: '/assets/native/base.png' },
 };
 
 const tokenAssets: Record<string, AssetInfo> = {
@@ -38,6 +42,18 @@ const tokenAssets: Record<string, AssetInfo> = {
   '56:0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c': {
     label: 'WBNB',
     src: '/assets/tokens/56/wbnb.png',
+  },
+  [`8453:${BASE_WETH_ADDRESS.toLowerCase()}`]: {
+    label: 'WETH',
+    src: '/assets/tokens/8453/weth.png',
+  },
+  [`8453:${BASE_USDC_ADDRESS.toLowerCase()}`]: {
+    label: 'USDC',
+    src: '/assets/tokens/8453/usdc.png',
+  },
+  [`8453:${BASE_EURC_ADDRESS.toLowerCase()}`]: {
+    label: 'EURC',
+    src: '/assets/tokens/8453/eurc.png',
   },
 };
 

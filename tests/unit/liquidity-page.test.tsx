@@ -162,6 +162,28 @@ describe('LiquidityPage', () => {
     expect(screen.getByRole('option', { name: 'Uniswap V3' })).toBeTruthy();
   });
 
+  it('shows only Uniswap V2/V3 on Base and defaults V3 to 0.3%', async () => {
+    render(<LiquidityPage chainId={8453} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
+    const uniswapV2 = await screen.findByRole('option', { name: 'Uniswap V2' });
+    const uniswapV3 = screen.getByRole('option', { name: 'Uniswap V3' });
+
+    expect(uniswapV2).toBeTruthy();
+    expect(uniswapV3).toBeTruthy();
+    expect(screen.queryByRole('option', { name: /PancakeSwap|FST/ })).toBeNull();
+
+    fireEvent.click(uniswapV3);
+    const feeGroup = screen.getByRole('group', { name: '费率档位' });
+    expect(within(feeGroup).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      '0.3%',
+      '0.05%',
+      '0.01%',
+      '1%',
+    ]);
+    expect(screen.getByRole('button', { name: '0.3%' }).classList.contains('active')).toBe(true);
+  });
+
   it('shows V3 fee tiers as external pill buttons', async () => {
     render(<LiquidityPage chainId={56} />);
 

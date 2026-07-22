@@ -15,6 +15,7 @@ import {
 describe('liquidity tick helpers', () => {
   it('keeps full-range ticks aligned to tick spacing', () => {
     expect(getFullRangeTicks(50)).toEqual({ tickLower: -887250, tickUpper: 887250 });
+    expect(getFullRangeTicks(60)).toEqual({ tickLower: -887220, tickUpper: 887220 });
   });
 
   it('converts a token1-per-token0 price to aligned V3 ticks', () => {

@@ -6,7 +6,7 @@
 
 ## 基本原则
 
-- `src/app/**` 只负责轻量壳、主题/语言、网络探测和生态分发；EVM、Solana 必须动态加载。
+- `src/app/**` 只负责轻量壳、主题/语言、网络探测和生态分发；BSC/Base 共用的 EVM runtime 与 Solana runtime 必须动态加载。
 - EVM 闭环放在 `src/ecosystems/evm/**`，Solana 闭环放在 `src/ecosystems/solana/**`；跨生态 view model 和纯展示放在 `src/shared/**`。
 - 页面只做编排；钱包、RPC、报价、交易、风险、静态数据、调度和弹层基础设施不得在页面内重写。
 - 新增布局优先复用 `src/styles/primitives.css` 的 `w-*` 类；业务 CSS 只表达业务差异。
@@ -78,7 +78,7 @@
 | Banner 占位/Feature | `src/shared/components/swap/SwapBannerPlaceholder.tsx`、`src/shared/components/swap/banner-feature.ts` | EVM/Solana 首屏直接复用占位；品牌 Loading 阶段预取真实 Banner 的 feature 与静态数据，Swap 核心挂载后复用同一请求，view 与静态数据 runtime 由同一个异步 feature chunk 提供 |
 | 普通链上读取 | `read-multicall.ts`、`aggregate-read-plan.ts` | 单 item 直接 `eth_call` 并设置 viem `batch: false`，多 item 才使用 Multicall3；不为同类读取自建队列 |
 | 带 value 测税 | `value-multicall.ts` | 普通读取不要进入 aggregate3Value |
-| Public RPC | `src/ecosystems/evm/config/rpc-nodes.json`、`src/ecosystems/evm/config/rpc-nodes.internal.local.json`、`pnpm rpc:add`、`startQuickRpcSelection()`、`startRpcSelection()`、`rpc-health-store.ts`、`rpc-footer-status-runtime.ts`、`createPublicReadClient()` | 所有供应商统一录入完整自定义 HTTP/WSS URL，每个 endpoint 的 `disabled` 默认 `false`，禁用后不参与运行时选点；ID 统一由脚本生成 `h|s + chainId + 域名前缀/路径末4位` 短格式并处理碰撞，业务代码不得另造 ID；内部节点只由 Vite dev 注入且不得进入生产产物；Chain ID/HTTP Batch 只在开发期验证；品牌 Loading 最多等待1400ms quick selection，quick 只探测健康顺序前2个 endpoint，全部 endpoint 仍保留为 fallback；全节点4样本完整测速在首张 Banner settled 后进入后台 idle，异常时8秒兜底，不再与首屏静态数据固定竞争；区块差使用 `AppChain.expectedBlockTimeMs` 与本轮观测时差动态计算1–5块容差，容差内必须按RTT而非绝对区块号排序；RouteFi 非空 direct quote 响应通过 `rpc-health-store.ts` 记录对应 endpoint 最近5次实际成功耗时的仅内存中位数，并与 active endpoint 原子驱动 Footer，不增加探测、持久化或改变排名；钱包 provider 不参与公共读取，业务模块不自建节点配置/测速/会话缓存 |
+| Public RPC | `src/ecosystems/evm/config/rpc-nodes.json`、`src/ecosystems/evm/config/rpc-nodes.internal.local.json`、`pnpm rpc:add`、`startQuickRpcSelection()`、`startRpcSelection()`、`rpc-health-store.ts`、`rpc-footer-status-runtime.ts`、`createPublicReadClient()` | 所有供应商统一录入完整自定义 HTTP/WSS URL，每个 endpoint 的 `disabled` 默认 `false`，禁用后不参与运行时选点；Origin 白名单节点只通过 `rpc:add --origin` 传入本次验证 Origin，禁止持久化；ID 统一由脚本生成 `h|s + chainId + 域名前缀/路径末4位` 短格式并处理碰撞，业务代码不得另造 ID；内部节点只由 Vite dev 注入且不得进入生产产物；Chain ID/HTTP Batch 只在开发期验证；品牌 Loading 最多等待1400ms quick selection，quick 只探测健康顺序前2个 endpoint，全部 endpoint 仍保留为 fallback；全节点4样本完整测速在首张 Banner settled 后进入后台 idle，异常时8秒兜底，不再与首屏静态数据固定竞争；区块差使用 `AppChain.expectedBlockTimeMs` 与本轮观测时差动态计算1–5块容差，容差内必须按RTT而非绝对区块号排序；RouteFi 非空 direct quote 响应通过 `rpc-health-store.ts` 记录对应 endpoint 最近5次实际成功耗时的仅内存中位数，并与 active endpoint 原子驱动 Footer，不增加探测、持久化或改变排名；钱包 provider 不参与公共读取，业务模块不自建节点配置/测速/会话缓存 |
 | 国际化 | `src/shared/i18n/**` | 不硬编码默认中文；非英文语言包只能动态加载 |
 | 用户偏好 | `src/shared/preferences/user-preferences.ts` | 主题、语言、网络、交易设置、榜单显示、钱包类型提示和公告最新已读 ID 只更新 `w.userPreferences.v2` 的对应字段；不要新增零散配置 key |
 | 静态数据 | `src/shared/static-data/**`、`tests/fixtures/static-data/**`、`pnpm run check:static-assets` | 不绕过 URL、字节、UTF-8、schema、SHA-256 和缓存校验；持久化 key 不包含数据源 URL，Banner/公告全局各一条，token list/榜单按链各一条；开发与生产应用均读取对应环境的 `VITE_STATIC_DATA_BASE_URL`，开发服务器只读映射 `/testResources/**` 仅供测试和显式本地联调，测试 Fixture 不得放入 `public` 或进入生产构建，前端图片必须通过尺寸/字节预算 |
@@ -118,7 +118,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 
 ### Swap 稳定规则
 
-- BSC RouteFi 至少一侧是 common token；非法持久化币对回退 BNB/USDT。
+- EVM RouteFi 至少一侧是当前链 common token；非法持久化币对按链回退 BSC 的 BNB/USDT 或 Base 的 ETH/USDC。
 - Swap 金额框余额按钱包、链和代币隔离保存；选币和自定义导入时复用选择器已有 fresh 余额，已预取一侧不得因 selection 再次读取而回退为 `--`。
 - selection 的异步池类型/余额读取完成后必须重新读取 `activeAmountRef.current`，再决定发用户金额路径发现还是 Seed；`requestRouteFiBestRefresh()` 调用点必须显式传入 `user/seed` 优先级，用户请求可抢占 Seed 且迟到 Seed 不得提交缓存。
 - quote 失败必须清空可执行 quote/finalQuote 并禁用提交，不能用旧报价或伪造报价兜底。
@@ -144,7 +144,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | 协议 adapter | `adapters/v2/**`、`adapters/v3/**`、`liquidity-adapter-registry.ts` |
 | V3 数学/UI | `math/ticks.ts`、`v3-price.ts`、`v3-auto-amounts.ts`、`components/V3SimpleRangeSelector.tsx` |
 
-只保留 V2/V3。不要恢复 V4/Pancake Infinity adapter、Bin 输入、仓位发现、UI、测试或 TODO。
+只保留 V2/V3。BSC 保留现有 PancakeSwap、FSTSwap、Uniswap V2/V3；Base 只注册 Uniswap V2/V3，adapter loader 必须显式接收 chainId，V3 费率顺序为 0.3%/0.05%/0.01%/1%。不要恢复 V4/Pancake Infinity adapter、Bin 输入、仓位发现、UI、测试或 TODO；Liquidity 的 DEX 范围不得用来裁剪 RouteFi Swap route。
 
 ## Solana 复用边界
 

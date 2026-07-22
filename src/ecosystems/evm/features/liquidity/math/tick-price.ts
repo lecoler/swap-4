@@ -2,11 +2,6 @@ export const MIN_TICK = -887272;
 export const MAX_TICK = 887272;
 const TICK_BASE = 1.0001;
 
-function nearestUsableTick(tick: number, tickSpacing: number): number {
-  const rounded = Math.round(tick / tickSpacing) * tickSpacing;
-  return Math.max(MIN_TICK, Math.min(MAX_TICK, rounded));
-}
-
 function alignUsableTick(tick: number, tickSpacing: number, direction: 'down' | 'up'): number {
   const ratio = tick / tickSpacing;
   const aligned = direction === 'down' ? Math.floor(ratio) * tickSpacing : Math.ceil(ratio) * tickSpacing;
@@ -16,8 +11,8 @@ function alignUsableTick(tick: number, tickSpacing: number, direction: 'down' | 
 export function getFullRangeTicks(tickSpacing: number): { tickLower: number; tickUpper: number } {
   return {
     // V3 全区间要按 fee tier 的 tickSpacing 对齐，避免 position manager 拒绝交易。
-    tickLower: nearestUsableTick(MIN_TICK, tickSpacing),
-    tickUpper: nearestUsableTick(MAX_TICK, tickSpacing),
+    tickLower: Math.ceil(MIN_TICK / tickSpacing) * tickSpacing,
+    tickUpper: Math.floor(MAX_TICK / tickSpacing) * tickSpacing,
   };
 }
 

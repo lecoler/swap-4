@@ -39,6 +39,22 @@ const otherMemeToken: Token = {
   decimals: 18,
 };
 
+const baseEth: Token = {
+  chainId: 8453,
+  address: ZERO_ADDRESS,
+  symbol: 'ETH',
+  name: 'Ether',
+  decimals: 18,
+};
+
+const baseUsdc: Token = {
+  chainId: 8453,
+  address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+  symbol: 'USDC',
+  name: 'USD Coin',
+  decimals: 6,
+};
+
 const routeHash = `0x${'a'.repeat(64)}` as const;
 const emptyReason = `0x${'0'.repeat(64)}` as const;
 
@@ -132,8 +148,8 @@ describe('RouteFiOnchainQuoteSource', () => {
       inputAmount: '1000000000000000000',
       outputAmount: '300000000000000000000',
       minReceiveAmount: '297000000000000000000',
-      routeLabel: 'PancakeSwap V3',
-      dexType: 'PancakeSwap V3',
+      routeLabel: 'V3-like',
+      dexType: 'V3-like',
     });
     expect(result.preview).toMatchObject({
       previewQuoteId: 'onchain-k1',
@@ -142,9 +158,52 @@ describe('RouteFiOnchainQuoteSource', () => {
       amountOutMin: '297000000000000000000',
       routeSnapshotKey: routeHash,
       route: {
-        label: 'PancakeSwap V3',
-        protocols: ['PancakeSwap V3'],
+        label: 'V3-like',
+        protocols: ['V3-like'],
       },
+    });
+  });
+
+  it('uses the Base QuoteEngine and accepts its Uniswap V3 route', async () => {
+    const baseQuote = quoteResult({
+      route: {
+        legs: [{
+          protocolType: 1,
+          venueKey: routeFiVenueKey('UNISWAP_V3'),
+          adapter: '0x3333333333333333333333333333333333333333',
+          tokenIn: baseEth.address,
+          tokenOut: baseUsdc.address,
+          pool: '0x4444444444444444444444444444444444444444',
+          fee: 100,
+          adapterData: '0x',
+          poolHops: 1,
+        }],
+        poolHopCount: 1,
+        routeHash,
+      },
+      amountIn: 1_000_000_000_000_000n,
+      amountOut: 1_929_382n,
+      amountOutMin: 1_910_088n,
+      requiredAmountIn: 1_000_000_000_000_000n,
+    });
+    const { publicClient, source } = sourceWithQuote(baseQuote);
+
+    const result = await source.quote(context({
+      chainId: 8453,
+      inputToken: baseEth,
+      outputToken: baseUsdc,
+      payAmount: '0.001',
+      feeConfigVersion: '1',
+    }), { requestKey: 'base-exact-in' });
+
+    expect(publicClient.simulateContract).toHaveBeenCalledWith(expect.objectContaining({
+      address: '0xad063692b5BfcB2482008af0736Fc3479622E5c8',
+      functionName: 'quoteBestExactInput',
+    }));
+    expect(result).toMatchObject({
+      routeLabel: 'Uniswap V3',
+      dexType: 'Uniswap V3',
+      outputAmount: '1929382',
     });
   });
 
@@ -275,10 +334,10 @@ describe('RouteFiOnchainQuoteSource', () => {
 
     const result = await source.quote(context({ outputToken: memeToken }), { requestKey: 'k_multi' });
 
-    expect(result.dexType).toBe('PancakeSwap V2 -> Uniswap V4');
+    expect(result.dexType).toBe('V2-like -> Uniswap V4');
     expect(result.preview?.route).toMatchObject({
-      label: 'PancakeSwap V2 -> Uniswap V4',
-      protocols: ['PancakeSwap V2', 'Uniswap V4'],
+      label: 'V2-like -> Uniswap V4',
+      protocols: ['V2-like', 'Uniswap V4'],
     });
   });
 
@@ -318,8 +377,8 @@ describe('RouteFiOnchainQuoteSource', () => {
 
     const result = await source.quote(context({ outputToken: memeToken }), { requestKey: 'k_duplicate' });
 
-    expect(result.dexType).toBe('PancakeSwap V2');
-    expect(result.preview?.route?.protocols).toEqual(['PancakeSwap V2', 'PancakeSwap V2']);
+    expect(result.dexType).toBe('V2-like');
+    expect(result.preview?.route?.protocols).toEqual(['V2-like', 'V2-like']);
   });
 
   it('uses venue keys for concrete RouteFi onchain protocol labels', async () => {

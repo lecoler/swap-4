@@ -9,7 +9,7 @@ import {
 } from '../../src/config/networks';
 
 describe('selectable networks', () => {
-  it('keeps BSC and Solana in one global network selection list', () => {
+  it('keeps BSC, Base and Solana in one global network selection list', () => {
     expect(getSelectableNetworks()).toEqual([
       expect.objectContaining({
         networkKind: 'evm',
@@ -17,6 +17,13 @@ describe('selectable networks', () => {
         name: 'BSC',
         chainId: 56,
         iconSrc: '/assets/chains/bnb.png',
+      }),
+      expect.objectContaining({
+        networkKind: 'evm',
+        key: 'base',
+        name: 'Base',
+        chainId: 8453,
+        iconSrc: '/assets/chains/base.png',
       }),
       expect.objectContaining({
         networkKind: 'solana',

@@ -18,8 +18,8 @@ describe('routeFiProtocolLabel', () => {
   });
 
   it('does not treat UNIV2 or UNIV3 aliases as registered venue labels', () => {
-    expect(routeFiProtocolLabel({ protocolType: 0, venueKey: routeFiVenueKey('UNIV2') })).toBe('PancakeSwap V2');
-    expect(routeFiProtocolLabel({ protocolType: 1, venueKey: routeFiVenueKey('UNIV3') })).toBe('PancakeSwap V3');
+    expect(routeFiProtocolLabel({ protocolType: 0, venueKey: routeFiVenueKey('UNIV2') })).toBe('V2-like');
+    expect(routeFiProtocolLabel({ protocolType: 1, venueKey: routeFiVenueKey('UNIV3') })).toBe('V3-like');
   });
 
   it('labels native bridge by protocol type without using DEX venue fallbacks', () => {
@@ -38,8 +38,8 @@ describe('routeFiProtocolLabel', () => {
   });
 
   it('uses protocolType when venueKey is not recognized', () => {
-    expect(routeFiProtocolLabel({ protocolType: 0, venueKey: `0x${'0'.repeat(64)}` })).toBe('PancakeSwap V2');
-    expect(routeFiProtocolLabel({ protocolType: 1 })).toBe('PancakeSwap V3');
-    expect(routeFiProtocolLabel({ protocolType: 2 })).toBe('Pancake Infinity CL');
+    expect(routeFiProtocolLabel({ protocolType: 0, venueKey: `0x${'0'.repeat(64)}` })).toBe('V2-like');
+    expect(routeFiProtocolLabel({ protocolType: 1 })).toBe('V3-like');
+    expect(routeFiProtocolLabel({ protocolType: 2 })).toBe('Infinity CL');
   });
 });

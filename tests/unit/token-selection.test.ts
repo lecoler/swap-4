@@ -5,6 +5,7 @@ import {
   storeTokenSelection,
 } from '../../src/ecosystems/evm/features/swap/core/token-selection';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import { initialTokenList } from '../../src/ecosystems/evm/features/swap/page/swap-selection-helpers';
 
 function memoryStorage(): Storage {
   const values = new Map<string, string>();
@@ -90,6 +91,13 @@ describe('token selection persistence', () => {
 
     expect(selected.tokenIn?.symbol).toBe('USDC');
     expect(selected.tokenOut?.symbol).toBe('USDT');
+  });
+
+  it('defaults Base to ETH and USDC', () => {
+    const selected = resolveStoredTokenSelection(8453, initialTokenList(8453), memoryStorage());
+
+    expect(selected.tokenIn?.symbol).toBe('ETH');
+    expect(selected.tokenOut?.symbol).toBe('USDC');
   });
 
   it('defers persistence while a stored token is still waiting for the cached token list', () => {

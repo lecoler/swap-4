@@ -39,6 +39,20 @@ function normalizeWssUrl(value) {
   return parsed.toString().replace(/\/$/, '');
 }
 
+export function normalizeVerificationOrigin(value) {
+  const normalized = value.trim();
+  if (!normalized) return undefined;
+  const parsed = new URL(normalized);
+  const isLocalHttp = parsed.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname);
+  if (parsed.protocol !== 'https:' && !isLocalHttp) {
+    throw new Error('验证 Origin 必须使用 https://；仅 localhost 可使用 http://');
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash || (parsed.pathname && parsed.pathname !== '/')) {
+    throw new Error('验证 Origin 只能包含 scheme、hostname 和可选端口');
+  }
+  return parsed.origin;
+}
+
 function configuredWssNodes(chain) {
   return Array.isArray(chain.wssNodes) ? chain.wssNodes : [];
 }
@@ -246,13 +260,16 @@ export function parseDefaultYesConfirmation(value) {
   throw new Error('确认选项请输入 y 或 n');
 }
 
-async function fetchJsonRpc(url, body) {
+async function fetchJsonRpc(url, body, verificationOrigin) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
     const response = await fetch(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        ...(verificationOrigin ? { origin: verificationOrigin } : {}),
+      },
       body: JSON.stringify(body),
       signal: controller.signal,
     });
@@ -268,17 +285,26 @@ function parseHexInteger(value, label) {
   return BigInt(value);
 }
 
-export async function probeHttpNode(url, expectedChainId) {
-  const chainResponse = await fetchJsonRpc(url, { jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] });
+export async function probeHttpNode(url, expectedChainId, options = {}) {
+  const verificationOrigin = normalizeVerificationOrigin(options.verificationOrigin ?? '');
+  const chainResponse = await fetchJsonRpc(
+    url,
+    { jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] },
+    verificationOrigin,
+  );
   const chainId = Number(parseHexInteger(chainResponse?.result, 'eth_chainId'));
   if (chainId !== expectedChainId) throw new Error(`Chain ID 不匹配，期望 ${expectedChainId}，实际 ${chainId}`);
 
   let batchSupported;
   try {
-    const batchResponse = await fetchJsonRpc(url, [
-      { jsonrpc: '2.0', id: 11, method: 'eth_blockNumber', params: [] },
-      { jsonrpc: '2.0', id: 12, method: 'eth_blockNumber', params: [] },
-    ]);
+    const batchResponse = await fetchJsonRpc(
+      url,
+      [
+        { jsonrpc: '2.0', id: 11, method: 'eth_blockNumber', params: [] },
+        { jsonrpc: '2.0', id: 12, method: 'eth_blockNumber', params: [] },
+      ],
+      verificationOrigin,
+    );
     if (!Array.isArray(batchResponse)) throw new Error('Batch 响应不是数组');
     const first = batchResponse.find((entry) => entry?.id === 11);
     const second = batchResponse.find((entry) => entry?.id === 12);
@@ -326,8 +352,12 @@ export async function probeWssNode(url, expectedChainId) {
 export async function verifyNodeCandidate(candidate) {
   if (candidate.type === 'http') {
     const url = normalizeHttpUrl(candidate.url);
-    const { batchSupported } = await probeHttpNode(url, candidate.chainId);
-    return { ...candidate, url, batchSupported };
+    const { batchSupported } = await probeHttpNode(url, candidate.chainId, {
+      verificationOrigin: candidate.verificationOrigin,
+    });
+    const persistableCandidate = { ...candidate };
+    delete persistableCandidate.verificationOrigin;
+    return { ...persistableCandidate, url, batchSupported };
   }
 
   if (candidate.type === 'wss') {

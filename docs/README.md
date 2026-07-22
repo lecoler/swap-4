@@ -21,10 +21,10 @@
 | 前端开发 | [`ecosystem-runtime-boundary.md`](ecosystem-runtime-boundary.md) | App、EVM、Solana、shared 的加载边界 |
 | 前端开发 | [`performance-budget.md`](performance-budget.md) | 当前构建基线、性能预算和测量方法 |
 | 前端开发 | [`rpc-node-management.md`](rpc-node-management.md) | EVM RPC 节点录入、能力校验、运行时测速和故障切换 |
-| 待执行计划 | [`plans/base-chain-integration-plan.md`](plans/base-chain-integration-plan.md) | Base Mainnet 的网络、RouteFi、Gas、Uniswap V2/V3 与 Handler 空状态接入计划 |
 | RouteFi | [`routefi-onchain-integration.md`](routefi-onchain-integration.md) | Onchain V1 询价、固定路线提交与 Handler 规则 |
 | RouteFi | [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md) | route leg、venue、pool/poolId 展示规则 |
 | 人工验收 | [`manual-verification/README.md`](manual-verification/README.md) | 真实钱包、真实 App、真实交易和链级样本验收入口 |
+| 人工验收 | [`manual-verification/base-mainnet.md`](manual-verification/base-mainnet.md) | Base Mainnet 的生产 Origin、钱包、Gas、Swap 与 Liquidity 验收清单 |
 | 后端交付 | [`backend/README.md`](backend/README.md) | 后端交付入口 |
 | 后端交付 | [`backend/static-json-data-backend-integration.md`](backend/static-json-data-backend-integration.md) | 当前静态 JSON 数据发布契约 |
 | 后端交付 | [`backend/announcements-static-json-backend-plan.md`](backend/announcements-static-json-backend-plan.md) | 公告静态 JSON 的后端增量开发与对接计划 |

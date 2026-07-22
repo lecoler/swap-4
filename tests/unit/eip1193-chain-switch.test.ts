@@ -1,0 +1,42 @@
+import { describe, expect, it, vi } from 'vitest';
+import { switchWalletChain } from '../../src/ecosystems/evm/domains/wallet/eip1193';
+import type { Eip1193Provider } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
+
+describe('EIP-1193 chain switching', () => {
+  it('switches an existing wallet network to Base', async () => {
+    const request = vi.fn(async () => null) as Eip1193Provider['request'];
+
+    await switchWalletChain({ request }, 8453);
+
+    expect(request).toHaveBeenCalledWith({
+      method: 'wallet_switchEthereumChain',
+      params: [{ chainId: '0x2105' }],
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds Base with the configured chain metadata when the wallet reports 4902', async () => {
+    const missingChain = Object.assign(new Error('unknown chain'), { code: 4902 });
+    const request = vi.fn(async ({ method }) => {
+      if (method === 'wallet_switchEthereumChain') throw missingChain;
+      return null;
+    }) as Eip1193Provider['request'];
+
+    await switchWalletChain({ request }, 8453);
+
+    expect(request).toHaveBeenNthCalledWith(2, {
+      method: 'wallet_addEthereumChain',
+      params: [{
+        chainId: '0x2105',
+        chainName: 'Base',
+        nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+        rpcUrls: [
+          'https://open-platform.nodereal.io/e8d6493118f647e1b6b3a8e3ec04f98f/base',
+          'https://base-rpc.publicnode.com',
+          'https://mainnet.base.org',
+        ],
+        blockExplorerUrls: ['https://base.blockscout.com'],
+      }],
+    });
+  });
+});

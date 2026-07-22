@@ -1,9 +1,13 @@
 import type { Token } from '../routefi/types';
-import { ZERO_ADDRESS } from '../../config/chains';
+import { BASE_WETH_ADDRESS, ZERO_ADDRESS } from '../../config/chains';
 
 // BSC Binance-Peg Ethereum Token；BscScan 已验证源码与 18 位精度：
 // https://bscscan.com/token/0x2170Ed0880ac9A755fd29B2688956BD959F933F8
 export const BSC_BINANCE_PEG_ETH_ADDRESS = '0x2170Ed0880ac9A755fd29B2688956BD959F933F8';
+// Circle official Base USDC: https://developers.circle.com/stablecoins/usdc-contract-addresses
+export const BASE_USDC_ADDRESS = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
+// Circle official Base EURC: https://developers.circle.com/stablecoins/eurc-contract-addresses
+export const BASE_EURC_ADDRESS = '0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42';
 
 const COMMON_TOKENS: Record<number, Token[]> = {
   56: [
@@ -27,10 +31,35 @@ const COMMON_TOKENS: Record<number, Token[]> = {
     },
     { chainId: 56, address: '0xc9882def23bc42d53895b8361d0b1edc7570bc6a', symbol: 'FIST', name: 'FistToken', decimals: 6 },
   ],
+  8453: [
+    { chainId: 8453, address: ZERO_ADDRESS, symbol: 'ETH', name: 'Ether', decimals: 18 },
+    {
+      chainId: 8453,
+      address: BASE_WETH_ADDRESS,
+      symbol: 'WETH',
+      name: 'Wrapped Ether',
+      decimals: 18,
+    },
+    {
+      chainId: 8453,
+      address: BASE_USDC_ADDRESS,
+      symbol: 'USDC',
+      name: 'USD Coin',
+      decimals: 6,
+    },
+    {
+      chainId: 8453,
+      address: BASE_EURC_ADDRESS,
+      symbol: 'EURC',
+      name: 'EURC',
+      decimals: 6,
+    },
+  ],
 };
 
 const DEFAULT_TOKEN_OUT: Record<number, string> = {
   56: '0x55d398326f99059ff775485246999027b3197955',
+  8453: BASE_USDC_ADDRESS,
 };
 
 function normalizeAddress(address: string): string {
@@ -70,7 +99,7 @@ export function resolveDefaultTokenPair(chainId: number, tokens: Token[]): { tok
   const tokenIn = tokens.find((token) => normalizeAddress(token.address) === ZERO_ADDRESS) ?? tokens[0];
   const preferredOut = DEFAULT_TOKEN_OUT[chainId];
   const tokenOut =
-    tokens.find((token) => preferredOut && normalizeAddress(token.address) === preferredOut) ??
+    tokens.find((token) => preferredOut && normalizeAddress(token.address) === normalizeAddress(preferredOut)) ??
     tokens.find((token) => normalizeAddress(token.address) !== normalizeAddress(tokenIn?.address ?? ''));
   return { tokenIn, tokenOut };
 }

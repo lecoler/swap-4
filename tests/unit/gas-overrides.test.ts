@@ -10,6 +10,16 @@ describe('gas overrides', () => {
     });
   });
 
+  it('resolves Base fixed gas speeds and rejects unavailable lowest', () => {
+    expect(resolveGasSpeedOverrides({ chainId: 8453, selectedGasSpeed: 'standard' })).toEqual({
+      gasPrice: '10000000',
+    });
+    expect(resolveGasSpeedOverrides({ chainId: 8453, selectedGasSpeed: 'instant' })).toEqual({
+      gasPrice: '500000000',
+    });
+    expect(resolveGasSpeedOverrides({ chainId: 8453, selectedGasSpeed: 'lowest' })).toEqual({});
+  });
+
   it('uses queried default gas price when default speed is selected', () => {
     expect(resolveGasSpeedOverrides({ chainId: 56, selectedGasSpeed: 'default', defaultGasPriceWei: '100000000' })).toEqual({
       gasPrice: '100000000',

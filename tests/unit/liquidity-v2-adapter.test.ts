@@ -188,4 +188,37 @@ describe('V2LiquidityAdapter', () => {
     expect(decoded.args?.[2]).toBe(99n);
     expect(decoded.args?.[3]).toBe(49n);
   });
+
+  it('uses the Base Router02 and WETH normalization for native liquidity', async () => {
+    const config = getLiquidityDexConfig(8453, 'uniswap-v2');
+    if (!config) throw new Error('missing Base Uniswap V2 config');
+    const adapter = new V2LiquidityAdapter({
+      config,
+      client: { call: vi.fn(), readContract: vi.fn() as never },
+    });
+    const eth: Token = { chainId: 8453, address: ZERO_ADDRESS, symbol: 'ETH', decimals: 18 };
+    const usdc: Token = {
+      chainId: 8453,
+      address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+      symbol: 'USDC',
+      decimals: 6,
+    };
+
+    const tx = await adapter.buildAddLiquidityTx({
+      chainId: 8453,
+      dexType: 'uniswap-v2',
+      tokenA: eth,
+      tokenB: usdc,
+      account,
+      amountA: '0.001',
+      amountB: '2',
+      slippageBps: 100,
+    });
+    const decoded = decodeFunctionData({ abi: v2RouterAbi, data: tx.data });
+
+    expect(tx.to).toBe('0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24');
+    expect(tx.value).toBe(1_000_000_000_000_000n);
+    expect(decoded.functionName).toBe('addLiquidityETH');
+    expect(decoded.args?.[0]).toBe(usdc.address);
+  });
 });

@@ -32,11 +32,11 @@
 - Solana 注入只读取 provider 公开属性，不连接、不请求账户；识别顺序先看 `window.solana.name` / Wallet Standard 名称，再看官方或既有兼容 namespace：`window.phantom?.solana`、`window.backpack`、`window.solflare`、`window.trustwallet?.solana`、`window.coinbaseSolana`、`window.bitkeep?.solana`、`window.solana`。TokenPocket 按官方 Wallet Standard `name: "TokenPocket"` / `"TP Wallet"` 或旧 `isTokenPocket` 标记优先识别，再处理 Phantom 兼容标记，避免 TokenPocket 的 Phantom-compatible provider 被展示成 Phantom。上述钱包发现、连接、账号切换、签名/拒签及小额交易已由用户于 2026-07-21 确认完成人工验证。
 - EVM 注入只读取公开 `chainId` 或无授权 `eth_chainId`，不请求账户。
 - 网络选择项的 hover、focus 和 pointer down 只预加载目标生态 chunk；click 才改变当前生态。预加载 promise 与实际加载复用同一单例，失败后允许重试。
-- 当前全局网络选择配置只开放 BSC EVM 和 Solana 类型入口；EVM 内部网络弹层可切到 Solana，Solana Header 可切回 BSC/EVM。App 层只能动态加载 `SolanaShell`，不得静态导入 `@solana/web3.js`、muskcloud Solana endpoint 或 Buffer/polyfill；项目不再直接依赖 `@solana/spl-token`，只允许 Solana runtime 使用本地最小 SPL token helper。`Buffer` shim 由 `sdk-runtime.ts` 在 SDK 动态模块求值前安装，不能回流 Solana core。检测到 EVM 历史偏好、EVM 钱包缓存或仅有 EVM 注入环境时，App 直接以 BSC 作为应用网络并加载 EVM runtime，不自动请求账户或切换钱包网络；进入后由既有权限恢复流程清理钱包插件撤销授权留下的 `w:last-wallet-id`，授权钱包位于其他 EVM 链时由 Header 的“网络不一致”状态提示。只有同时检测到 EVM 与 Solana、且没有历史偏好和 EVM 钱包缓存时才停留在网络选择态。
+- 当前全局网络选择配置开放 BSC、Base 和 Solana；BSC/Base 共享同一个按 chainId 参数化的 EVM runtime，跨生态只动态切换 EvmShell/SolanaShell。App 层只能动态加载生态 Shell，不得静态导入 `@solana/web3.js`、muskcloud Solana endpoint、EVM RPC、RouteFi 合约或常用代币；项目不再直接依赖 `@solana/spl-token`，只允许 Solana runtime 使用本地最小 SPL token helper。`Buffer` shim 由 `sdk-runtime.ts` 在 SDK 动态模块求值前安装，不能回流 Solana core。检测到受支持的 EVM 钱包链时采用该链；无历史偏好时 BSC 仍是默认 EVM 链。启动探测不请求账户或切换钱包网络，进入后由既有权限恢复流程清理钱包插件撤销授权留下的 `w:last-wallet-id`，授权钱包位于其他 EVM 链时由 Header 的“网络不一致”状态提示。只有同时检测到 EVM 与 Solana、且没有历史偏好和 EVM 钱包缓存时才停留在网络选择态。
 
 ## 防回流检查
 
-- `pnpm run check:first-screen-runtime` 会扫描生产构建中的 `dist/index.html`、入口 `index-*.js` 和 `App-*.js`，禁止 `EvmShell`、`SwapPage`、`evm-viem`、`evm-runtime`、`SolanaShellEntry`、`SolanaShell`、Solana SDK / endpoint、BSC RPC、RouteFi/Handler、静态数据配置/Manifest/cache/banner 路径、常用 EVM token 地址、viem client 创建和交易历史等运行时标记进入首屏 preload / entry 图。
+- `pnpm run check:first-screen-runtime` 会扫描生产构建中的 `dist/index.html`、入口 `index-*.js` 和 `App-*.js`，禁止 `EvmShell`、`SwapPage`、`evm-viem`、`evm-runtime`、`SolanaShellEntry`、`SolanaShell`、Solana SDK / endpoint、BSC/Base RPC、RouteFi/Handler 合约、BSC/Base 常用 token 地址、静态数据配置/Manifest/cache/banner 路径、viem client 创建和交易历史等运行时标记进入首屏 preload / entry 图。
 - 同一检查会拒绝 `dist/index.html` 中的 `./` 相对资源路径，保证根路径部署及尾斜杠 SPA 路由统一从 `/assets/**` 加载静态资源。
 - 同一脚本会把 `SwapPage-*.js` 限制在 `20KB + 1152B` gzip，并沿其静态 import 图禁止 `evm-viem`、`read-multicall`、`public-read-client` 和 `aggregate-read-plan`；新增容量仅用于专家模式 recipient 状态、模式切换清理与失效协调，地址校验仍保持异步加载。
 - 同一脚本会把 `SolanaShell-*.js` 限制在 18KB gzip，并沿其静态 import 图禁止 Solana SDK、`evm-crypto`、余额、钱包交易和 wrap/swap runtime。

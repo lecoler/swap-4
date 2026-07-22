@@ -18,7 +18,7 @@ const chains: AppChain[] = [
   {
     id: 8453,
     key: 'base',
-    name: 'BASE',
+    name: 'Base',
     geckoNetwork: 'base',
     feeConfigVersion: '1',
     expectedBlockTimeMs: 2_000,
@@ -31,17 +31,21 @@ describe('NetworkDialog', () => {
     const onSelect = vi.fn();
     render(<NetworkDialog open chains={chains} chainId={56} onClose={vi.fn()} onSelect={onSelect} />);
 
-    const [bscNetwork] = getSelectableNetworks().filter((network) => network.networkKind === 'evm');
+    const [bscNetwork, baseNetwork] = getSelectableNetworks().filter((network) => network.networkKind === 'evm');
     expect(screen.getByRole('dialog', { name: /Select network|选择网络/ })).toBeTruthy();
     expect(screen.getByText('当前网络')).toBeTruthy();
     const bscButton = screen.getByRole('button', { name: /BSC/ });
     expect(bscButton.querySelector('img')?.getAttribute('src')).toBe(bscNetwork.iconSrc);
     expect(screen.getByRole('button', { name: /Solana/ })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /BASE/ })).toBeNull();
+    const baseButton = screen.getByRole('button', { name: /Base/ });
+    expect(baseButton.querySelector('img')?.getAttribute('src')).toBe(baseNetwork.iconSrc);
 
     fireEvent.click(bscButton);
 
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ networkKind: 'evm', chainId: 56 }));
+
+    fireEvent.click(baseButton);
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ networkKind: 'evm', chainId: 8453 }));
   });
 
   it('emits Solana for app-level network switching', () => {

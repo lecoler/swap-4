@@ -21,6 +21,7 @@ const account = '0x1111111111111111111111111111111111111111' as const;
 const recipient = '0x4444444444444444444444444444444444444444' as const;
 const usdtAddress = '0x55d398326f99059ff775485246999027b3197955' as const;
 const memeAddress = '0x2222222222222222222222222222222222222222' as const;
+const baseUsdcAddress = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913' as const;
 const routeHash = `0x${'a'.repeat(64)}` as const;
 const emptyBytes32 = `0x${'0'.repeat(64)}` as const;
 const nowMs = 1_700_000_000_000;
@@ -46,6 +47,13 @@ const meme: Token = {
   address: memeAddress,
   symbol: 'MEME',
   decimals: 18,
+};
+
+const baseUsdc: Token = {
+  chainId: 8453,
+  address: baseUsdcAddress,
+  symbol: 'USDC',
+  decimals: 6,
 };
 
 interface RawQuoteOverrides {
@@ -223,6 +231,51 @@ describe('buildRouteFiOnchainFinalQuote', () => {
     const decoded = decodeFunctionData({ abi: SWAP_EXECUTOR_ABI, data: finalQuote.swapTx.data });
     expect(decoded.functionName).toBe('swapExactInputWithRoute');
     expect(normalizeDecodedAddresses(decoded.args)).toEqual([raw.params, raw.quote.route, 297n, account, 1_700_000_300n]);
+  });
+
+  it('uses the Base SwapExecutor as both swap target and ERC20 approval spender', async () => {
+    const config = getRouteFiOnchainConfig(8453);
+    if (!config.enabled) throw new Error('Base RouteFi Onchain config missing');
+    const baseRaw: RouteFiOnchainRawQuote = {
+      ...rawQuote(),
+      config,
+      params: {
+        tokenIn: baseUsdc.address,
+        tokenOut: ZERO_ADDRESS,
+        amountIn: 1_000_000n,
+        amountOut: 0n,
+        feeMode: FeeMode.FROM_OUTPUT,
+      },
+      quote: {
+        ...rawQuote().quote,
+        route: {
+          ...rawQuote().quote.route,
+          legs: rawQuote().quote.route.legs.map((leg) => ({
+            ...leg,
+            tokenIn: baseUsdc.address,
+            tokenOut: ZERO_ADDRESS,
+          })),
+        },
+        amountIn: 1_000_000n,
+        requiredAmountIn: 1_000_000n,
+      },
+    };
+
+    const finalQuote = await buildRouteFiOnchainFinalQuote({
+      chainId: 8453,
+      quote: quoteResult(baseRaw),
+      inputToken: baseUsdc,
+      account,
+      publicClient: publicClient(0n),
+      now: () => nowMs,
+    });
+    const approve = decodeFunctionData({ abi: ERC20_ABI, data: finalQuote.approveTx?.data ?? '0x' });
+
+    expect(finalQuote.needApprove).toBe(true);
+    expect(finalQuote.approveTx?.to).toBe(baseUsdc.address);
+    expect(approve.functionName).toBe('approve');
+    expect(approve.args).toEqual([config.contracts.swapExecutor, MAX_UINT256_APPROVAL]);
+    expect(finalQuote.swapTx.to).toBe(config.contracts.swapExecutor);
   });
 
   it('encodes the custom recipient for exact-input and exact-output swaps', async () => {

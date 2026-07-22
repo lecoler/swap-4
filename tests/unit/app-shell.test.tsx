@@ -144,7 +144,7 @@ describe('AppShell network selection', () => {
     expect(screen.getByRole('button', { name: '选择网络' }).textContent).toContain('Solana');
   });
 
-  it('defaults the app to BSC when the restored wallet is on a disabled chain', async () => {
+  it('adopts Base when the restored wallet is on Base', async () => {
     storeWalletId('metamask');
     const request = vi.fn(async ({ method }) => {
       if (method === 'eth_chainId') return '0x2105';
@@ -158,9 +158,9 @@ describe('AppShell network selection', () => {
     render(<AppShell />);
 
     expect(await screen.findByLabelText('swap-page')).toBeTruthy();
-    expect(await screen.findByRole('button', { name: /Network mismatch|网络不一致/ })).toBeTruthy();
-    expect(readUserPreferences().navigation.selectedEvmChainId).toBeUndefined();
-    expect(screen.queryByText('BASE')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Network mismatch|网络不一致/ })).toBeNull();
+    await waitFor(() => expect(readUserPreferences().navigation.selectedEvmChainId).toBe(8453));
+    expect(screen.getByRole('button', { name: '选择网络' }).textContent).toContain('Base');
     expect(request).not.toHaveBeenCalledWith({ method: 'eth_accounts' });
     expect(request).not.toHaveBeenCalledWith({ method: 'wallet_switchEthereumChain' });
   });

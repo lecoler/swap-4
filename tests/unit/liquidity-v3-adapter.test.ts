@@ -453,4 +453,40 @@ describe('V3LiquidityAdapter', () => {
     expect(position.selectedPosition).toBeUndefined();
     expect(position.lpBalance).toBe('25');
   });
+
+  it('uses the Base position manager and default 0.3% fee for native liquidity', async () => {
+    const config = getLiquidityDexConfig(8453, 'uniswap-v3');
+    if (!config) throw new Error('missing Base Uniswap V3 config');
+    const adapter = new V3LiquidityAdapter({
+      config,
+      client: { call: vi.fn(), readContract: vi.fn() as never },
+    });
+    const eth: Token = { chainId: 8453, address: ZERO_ADDRESS, symbol: 'ETH', decimals: 18 };
+    const usdc: Token = {
+      chainId: 8453,
+      address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+      symbol: 'USDC',
+      decimals: 6,
+    };
+
+    const tx = await adapter.buildAddLiquidityTx({
+      chainId: 8453,
+      dexType: 'uniswap-v3',
+      tokenA: eth,
+      tokenB: usdc,
+      account,
+      amountA: '0.001',
+      amountB: '2',
+      slippageBps: 100,
+    });
+    const decoded = decodeFunctionData({ abi: v3PositionManagerAbi, data: tx.data });
+    const params = decoded.args[0] as Record<string, unknown>;
+
+    expect(tx.to).toBe('0x03a520b32C04BF3bEEf7BEb72E919cf822Ed34f1');
+    expect(tx.value).toBe(1_000_000_000_000_000n);
+    expect(decoded.functionName).toBe('mint');
+    expect(params.fee).toBe(3000);
+    expect(params.tickLower).toBe(-887220);
+    expect(params.tickUpper).toBe(887220);
+  });
 });

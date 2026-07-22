@@ -50,7 +50,7 @@ test('solana swap reuses the shared swap UI and completes a mocked transaction',
   await expect(page.locator('.amount-usd').nth(1)).toHaveText('$140');
   await expect(page.locator('.detail-route-value')).toContainText('SOL');
   await expect(page.locator('.detail-route-value')).toContainText('USDT');
-  await expect(page.locator('.detail-route-value')).not.toContainText('Jupiter');
+  await expect(page.locator('.detail-route-value')).toContainText('Jupiter');
   await page.getByRole('button', { name: 'Details' }).click();
   const routeDialog = page.getByRole('dialog', { name: 'Advanced Route Details' });
   await expect(routeDialog).toContainText('Jupiter');

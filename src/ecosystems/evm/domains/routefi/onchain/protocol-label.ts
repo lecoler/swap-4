@@ -11,9 +11,9 @@ export const ProtocolType = {
 } as const;
 
 const PROTOCOL_LABELS: Record<number, string> = {
-  [ProtocolType.PANCAKE_V2]: 'PancakeSwap V2',
-  [ProtocolType.PANCAKE_V3]: 'PancakeSwap V3',
-  [ProtocolType.INFINITY]: 'Pancake Infinity CL',
+  [ProtocolType.PANCAKE_V2]: 'V2-like',
+  [ProtocolType.PANCAKE_V3]: 'V3-like',
+  [ProtocolType.INFINITY]: 'Infinity CL',
   [ProtocolType.CUSTOM_ROUTER]: 'Custom Router',
   [ProtocolType.UNISWAP_V4]: 'Uniswap V4',
   [ProtocolType.NATIVE_BRIDGE]: 'Native Bridge',

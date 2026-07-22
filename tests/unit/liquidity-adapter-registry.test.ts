@@ -47,6 +47,19 @@ describe('liquidity adapter registry', () => {
     await expect(loadLiquidityAdapter('uniswap-v3', 56)).resolves.toMatchObject({ dexType: 'uniswap-v3' });
   });
 
+  it('loads chain-aware default Uniswap V2/V3 adapters for Base', async () => {
+    const v2 = await loadLiquidityAdapter('uniswap-v2', 8453);
+    const v3 = await loadLiquidityAdapter('uniswap-v3', 8453);
+
+    expect(v2).toMatchObject({ dexType: 'uniswap-v2' });
+    expect(v3).toMatchObject({ dexType: 'uniswap-v3' });
+  });
+
+  it('requires an explicit chain for chain-aware Uniswap adapters', async () => {
+    await expect(loadLiquidityAdapter('uniswap-v2')).rejects.toThrow('Chain ID is required');
+    await expect(loadLiquidityAdapter('uniswap-v3')).rejects.toThrow('Chain ID is required');
+  });
+
   it('loads default FSTSwap V2 adapter', async () => {
     await expect(loadLiquidityAdapter('fstswap-v2', 56)).resolves.toMatchObject({ dexType: 'fstswap-v2' });
   });

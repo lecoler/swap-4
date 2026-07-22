@@ -22,6 +22,7 @@ describe('handler config', () => {
   it('exposes Handler only on BSC', () => {
     expect(isHandlerSupportedChain(56)).toBe(true);
     expect(isHandlerSupportedChain(1)).toBe(false);
+    expect(isHandlerSupportedChain(8453)).toBe(false);
     expect(getHandlerAddress(56)).toBe(BSC_HANDLER_ADDRESS);
     expect(getHandlerAddress(1)).toBeUndefined();
     expect(getHandlerRouteFiContracts(56)).toEqual({
@@ -29,6 +30,8 @@ describe('handler config', () => {
       swapExecutor: '0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6',
     });
     expect(getHandlerRouteFiContracts(1)).toBeUndefined();
+    expect(getHandlerAddress(8453)).toBeUndefined();
+    expect(getHandlerRouteFiContracts(8453)).toBeUndefined();
   });
 
   it('uses the prefunded tax sample amount and loose minOut required by the contract docs', () => {
@@ -44,6 +47,6 @@ describe('handler config', () => {
   });
 
   it('rejects unsupported chains before any Handler request is built', () => {
-    expect(() => createHandlerPublicClient(1)).toThrow('Handler is not configured for chain 1');
+    expect(() => createHandlerPublicClient(8453)).toThrow('Handler is not configured for chain 8453');
   });
 });

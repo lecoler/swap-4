@@ -7,6 +7,7 @@ import {
   mergeRpcNodeData,
   normalizeConfiguredHttpUrl,
   normalizeConfiguredWssUrl,
+  normalizeVerificationOrigin,
   normalizeRpcNodeIds,
   parseChainId,
   parseConfiguredTransport,
@@ -62,6 +63,14 @@ describe('RPC node config script', () => {
     expect(normalizeConfiguredWssUrl('ws://localhost:8546/')).toBe('ws://localhost:8546');
     expect(() => normalizeConfiguredWssUrl('ws://rpc.example')).toThrow('wss://');
     expect(() => normalizeConfiguredWssUrl('https://rpc.example')).toThrow('wss://');
+  });
+
+  it('validates a verification-only Origin without allowing paths or credentials', () => {
+    expect(normalizeVerificationOrigin(' https://app.example/ ')).toBe('https://app.example');
+    expect(normalizeVerificationOrigin('http://localhost:3000')).toBe('http://localhost:3000');
+    expect(normalizeVerificationOrigin('')).toBeUndefined();
+    expect(() => normalizeVerificationOrigin('https://app.example/path')).toThrow('只能包含');
+    expect(() => normalizeVerificationOrigin('http://app.example')).toThrow('https://');
   });
 
   it('builds deterministic readable IDs without exposing credential-like URL tails', () => {
@@ -182,8 +191,13 @@ describe('RPC node config script', () => {
       ]), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(probeHttpNode('https://rpc.example', 56)).resolves.toEqual({ batchSupported: true });
+    await expect(probeHttpNode('https://rpc.example', 56, {
+      verificationOrigin: 'https://app.example',
+    })).resolves.toEqual({ batchSupported: true });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenNthCalledWith(1, 'https://rpc.example', expect.objectContaining({
+      headers: expect.objectContaining({ origin: 'https://app.example' }),
+    }));
     vi.unstubAllGlobals();
   });
 

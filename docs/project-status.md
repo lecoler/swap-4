@@ -6,9 +6,18 @@
 
 - 对外品牌为 `MuskSwap`，内部代码命名空间和 localStorage key 保持 `W` / `w`。
 - 项目是 Vite 构建的静态 Web3 前端，生产范围仅包含前端和 `contracts/Handler.sol`，不依赖自建生产报价/签名后端。
-- 当前全局网络入口开放 BSC 与 Solana；EVM 运行时只保留 BSC，Ethereum、Base、XLayer 的链级配置已删除。
-- 普通 BSC Swap 使用 RouteFi Onchain V1；FourMeme、OpenFour、Flap 内盘由前端直连合约；原生币与 wrapped native 使用 WETH9 直连。
-- Solana 已实现独立 Swap runtime，流动性当前只支持 EVM V2/V3。
+- 当前全局网络入口开放 BSC、Base 与 Solana；BSC/Base 共享按 chainId 参数化的 EVM runtime，BSC 仍是无历史偏好时的默认 EVM 链。
+- 普通 BSC/Base Swap 使用 RouteFi Onchain V1；BSC 的 FourMeme、OpenFour、Flap 内盘由前端直连合约；原生币与 wrapped native 使用 WETH9 直连。
+- Solana 已实现独立 Swap runtime；EVM 流动性只支持 V2/V3，其中 Base 只开放 Uniswap V2/V3。
+
+## Base Mainnet 接入
+
+- Base Mainnet（8453）已接入网络选择、钱包链恢复、Blockscout、Multicall3、ETH/WETH/USDC/EURC 与默认 `ETH -> USDC`；链级缓存和 Gas 偏好与 BSC 隔离。
+- Base RouteFi 已启用用户部署的 QuoteEngine `0xad063692b5BfcB2482008af0736Fc3479622E5c8` 与 SwapExecutor/ApprovalSpender `0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3`。Swap 接受当前 RouteFi ABI 支持的全部协议与 venue，不受 Liquidity 仅开放 Uniswap 的限制；未知 venue 使用 V2-like/V3-like 等中性标签。
+- Base RPC 按 NodeReal、PublicNode、Base 官方 RPC 配置；NodeReal 从生产 Origin 验证通过且 Batch=false，后两者 Batch=true。Base Gas 仅显示默认、0.01/0.1/0.5 gwei，不显示最低档。
+- Base Liquidity 只注册官方 Uniswap V2/V3，V2 Router02 与 V3 PositionManager 同时作为对应授权 spender；V3 默认 0.3%，其余依次为 0.05%/0.01%/1%。
+- Base Handler 地址保持未配置；池类型、Handler 价格与测税读取全部跳过，不阻断 RouteFi、风险信息或提交。真实钱包授权、Swap 与 Liquidity 主网写入尚未执行，必须按人工清单再次确认完整目标地址和小额金额。
+- 2026-07-22 自动化回归覆盖 225 个单元测试文件、1438 项测试和 25 项 E2E；lint、RPC 配置、i18n、TypeScript、生产构建、静态资源与首屏 runtime 边界均通过。Base QuoteEngine 与 SwapExecutor 已完成跨节点 bytecode 校验及只读报价、执行模拟和 Gas 估算；未广播交易。
 
 ## 已实现功能
 
@@ -89,7 +98,7 @@
 
 - 当前无公告静态 JSON 对接待办；线上 Manifest 已启用该资源，当前 payload 为合法空列表，后续由管理员直接维护发布。
 
-当前没有待人工验收事项。后续必须依赖真实钱包、真实 App、真实交易或链级样本的新事项统一放在 [`manual-verification/`](manual-verification/README.md)。
+Base 的生产 Origin/CORS、真实钱包切链以及小额 Swap/Liquidity 写入仍待人工验收，详见 [`manual-verification/base-mainnet.md`](manual-verification/base-mainnet.md)。任何真实主网写入都需要用户再次确认完整目标地址和金额。
 
 ## 当前事实源
 

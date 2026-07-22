@@ -16,7 +16,7 @@ function memoryStorage(): Storage {
   };
 }
 
-const chains = [{ id: 56 }, { id: 97 }] as AppChain[];
+const chains = [{ id: 56 }, { id: 8453 }] as AppChain[];
 
 describe('chain persistence', () => {
   it('defaults to BSC when no valid chain was stored', () => {
@@ -28,8 +28,8 @@ describe('chain persistence', () => {
 
   it('stores and restores a supported chain', () => {
     const storage = memoryStorage();
-    storeChainId(97, storage);
-    expect(readStoredChainId(chains, storage)).toBe(97);
+    storeChainId(8453, storage);
+    expect(readStoredChainId(chains, storage)).toBe(8453);
     expect(hasStoredChainId(chains, storage)).toBe(true);
   });
 

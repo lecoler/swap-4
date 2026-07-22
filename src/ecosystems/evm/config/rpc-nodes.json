@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "revision": 17,
+  "revision": 21,
   "chains": {
     "56": {
       "probeIntervalMs": 450,
@@ -33,21 +33,21 @@
           "batchSupported": true,
           "disabled": false
         },
-           {
+        {
           "id": "h56-rpc-2",
           "url": "https://rpc2.muskswap.club",
           "verifiedChainId": 56,
           "batchSupported": true,
           "disabled": false
         },
-           {
+        {
           "id": "h56-rpc-3",
           "url": "https://rpc3.muskswap.club",
           "verifiedChainId": 56,
           "batchSupported": true,
           "disabled": false
         },
-           {
+        {
           "id": "h56-rpc-4",
           "url": "https://rpc4.muskswap.club",
           "verifiedChainId": 56,
@@ -62,25 +62,52 @@
           "verifiedChainId": 56,
           "disabled": true
         },
-           {
+        {
           "id": "s56-ws-2",
           "url": "wss://ws2.muskswap.club",
           "verifiedChainId": 56,
           "disabled": true
         },
-           {
+        {
           "id": "s56-ws-3",
           "url": "wss://ws3.muskswap.club",
           "verifiedChainId": 56,
           "disabled": true
         },
-           {
+        {
           "id": "s56-ws-4",
           "url": "wss://ws4.muskswap.club",
           "verifiedChainId": 56,
           "disabled": true
         }
       ]
+    },
+    "8453": {
+      "probeIntervalMs": 2000,
+      "httpNodes": [
+        {
+          "id": "h8453-base",
+          "url": "https://open-platform.nodereal.io/e8d6493118f647e1b6b3a8e3ec04f98f/base",
+          "verifiedChainId": 8453,
+          "batchSupported": false,
+          "disabled": false
+        },
+        {
+          "id": "h8453-base-rpc",
+          "url": "https://base-rpc.publicnode.com",
+          "verifiedChainId": 8453,
+          "batchSupported": true,
+          "disabled": false
+        },
+        {
+          "id": "h8453-mainnet",
+          "url": "https://mainnet.base.org",
+          "verifiedChainId": 8453,
+          "batchSupported": true,
+          "disabled": false
+        }
+      ],
+      "wssNodes": []
     }
   }
 }

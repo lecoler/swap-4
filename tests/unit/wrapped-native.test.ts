@@ -10,7 +10,12 @@ describe('wrapped native config', () => {
   it('exposes configured wrapped native by chain', () => {
     expect(getWrappedNative(56)?.symbol).toBe('WBNB');
     expect(() => getWrappedNative(1)).toThrow('Unsupported chain 1');
-    expect(() => getWrappedNative(8453)).toThrow('Unsupported chain 8453');
+    expect(getWrappedNative(8453)).toEqual({
+      symbol: 'WETH',
+      address: '0x4200000000000000000000000000000000000006',
+      decimals: 18,
+      standard: 'weth9',
+    });
     expect(() => getWrappedNative(196)).toThrow('Unsupported chain 196');
   });
 

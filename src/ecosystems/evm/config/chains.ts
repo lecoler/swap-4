@@ -26,6 +26,8 @@ export interface AppChain {
 
 export const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 export const MULTICALL3_ADDRESS = '0xcA11bde05977b3631167028862bE2a173976CA11';
+// Base official WETH9 predeploy: https://docs.base.org/base-chain/network-information/base-contracts
+export const BASE_WETH_ADDRESS = '0x4200000000000000000000000000000000000006';
 
 export const SUPPORTED_CHAINS: AppChain[] = [
   {
@@ -41,6 +43,23 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     wrappedNative: {
       symbol: 'WBNB',
       address: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
+      decimals: 18,
+      standard: 'weth9',
+    },
+  },
+  {
+    id: 8453,
+    key: 'base',
+    name: 'Base',
+    geckoNetwork: 'base',
+    feeConfigVersion: '1',
+    expectedBlockTimeMs: 2_000,
+    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+    blockExplorerUrl: 'https://base.blockscout.com',
+    multicall3Address: MULTICALL3_ADDRESS,
+    wrappedNative: {
+      symbol: 'WETH',
+      address: BASE_WETH_ADDRESS,
       decimals: 18,
       standard: 'weth9',
     },

@@ -4,6 +4,7 @@ import { getChainAsset, getPoolAsset, getTokenAsset, getWalletAsset } from '../.
 describe('asset manifest', () => {
   it('returns supported chain assets and fallback chain assets', () => {
     expect(getChainAsset(56).label).toBe('BSC');
+    expect(getChainAsset(8453)).toEqual({ label: 'Base', src: '/assets/chains/base.png' });
     expect(getChainAsset(999999).label).toBe('Unknown Chain');
   });
 
@@ -15,6 +16,13 @@ describe('asset manifest', () => {
     expect(getTokenAsset(56, '0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d').src).toBe('/assets/tokens/56/usd1.jpg');
     expect(getTokenAsset(56, '0xc9882def23bc42d53895b8361d0b1edc7570bc6a').src).toBe('/assets/tokens/56/fist.png');
     expect(getTokenAsset(56, '0x0000000000000000000000000000000000000001', 'ABC').label).toBe('ABC');
+    expect(getTokenAsset(8453, '0x0000000000000000000000000000000000000000')).toEqual({
+      label: 'ETH',
+      src: '/assets/native/base.png',
+    });
+    expect(getTokenAsset(8453, '0x4200000000000000000000000000000000000006').src).toBe('/assets/tokens/8453/weth.png');
+    expect(getTokenAsset(8453, '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913').src).toBe('/assets/tokens/8453/usdc.png');
+    expect(getTokenAsset(8453, '0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42').src).toBe('/assets/tokens/8453/eurc.png');
   });
 
   it('returns wallet assets', () => {

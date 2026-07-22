@@ -10,6 +10,23 @@ describe('rpc configuration', () => {
     vi.unstubAllGlobals();
   });
 
+  it('keeps verified Base nodes in the requested priority order', async () => {
+    const { getRpcNodeConfig, getRpcProbeIntervalMs } = await import('../../src/ecosystems/evm/config/node');
+    const config = getRpcNodeConfig(8453);
+
+    expect(getRpcProbeIntervalMs(8453)).toBe(2000);
+    expect(config.httpNodes.map((node) => ({
+      id: node.id,
+      verifiedChainId: node.verifiedChainId,
+      batchSupported: node.batchSupported,
+      disabled: node.disabled,
+    }))).toEqual([
+      { id: 'h8453-base', verifiedChainId: 8453, batchSupported: false, disabled: false },
+      { id: 'h8453-base-rpc', verifiedChainId: 8453, batchSupported: true, disabled: false },
+      { id: 'h8453-mainnet', verifiedChainId: 8453, batchSupported: true, disabled: false },
+    ]);
+  });
+
   it('builds configured endpoints and excludes disabled HTTP/WSS nodes', async () => {
     vi.resetModules();
     vi.doMock('../../src/ecosystems/evm/config/node', () => ({
