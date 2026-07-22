@@ -84,6 +84,7 @@ pnpm check:internal-rpc-leak
 - 预期值维护参考 [BSC Fermi 450ms](https://github.com/bnb-chain/bsc/releases/tag/v1.6.4) 与 Base 标准完整 L2 block 约 2 秒；不把约 200ms Flashblock 预确认当作普通 `latest` block 间隔。链升级改变正式区块间隔时必须同步更新该字段和排名测试。
 - 本轮动态区块容差为 `ceil((最晚观测时间 - 最早观测时间 + 300ms) / expectedBlockTimeMs)`，并限制在 1–5 个区块。这样晚返回节点恰好多看到新块时，不会仅凭采样时间差压过更快节点。
 - 排序依次考虑成功次数、同步/落后分组、落后组内相对区块差、RTT 中位数、抖动和配置顺序；`headLag` 不超过本轮动态容差的节点统一视为同步。部分 endpoint 完成后即可更新临时顺序，不因其他 endpoint 慢或失败丢弃结果。
+- 某个 endpoint 的 4 次完整测速全部失败时，本轮记录 `successCount=0`，不生成 RTT 中位数或区块高度，并排在任何至少成功 1 次的节点之后；它仍保留在 fallback 列表中。完整测速失败本身目前不会累计运行期 `consecutiveFailures`、进入冷却或安排恢复探测；只有后续真实业务请求报告 timeout/network/429/unavailable 时才应用下节的冷却与恢复规则。
 
 结果保存在内存和 `w.rpc-health.v1.<chainId>` sessionStorage 快照中。快照只存 endpoint ID、动态容差与健康指标，通过独立健康快照 schema 和节点配置 revision 失效；本次排序语义调整会自动清理旧排名。ID 最多包含疑似凭据的末 4 位脱敏标识，不存完整 URL 或 Key。
 
