@@ -18,6 +18,7 @@ import { MAX_UINT256_APPROVAL } from '../../src/ecosystems/evm/domains/wallet/ap
 import { clearAllowanceReadinessCache, setCachedAllowance } from '../../src/ecosystems/evm/domains/wallet/allowance-readiness';
 
 const account = '0x1111111111111111111111111111111111111111' as const;
+const recipient = '0x4444444444444444444444444444444444444444' as const;
 const usdtAddress = '0x55d398326f99059ff775485246999027b3197955' as const;
 const memeAddress = '0x2222222222222222222222222222222222222222' as const;
 const routeHash = `0x${'a'.repeat(64)}` as const;
@@ -222,6 +223,50 @@ describe('buildRouteFiOnchainFinalQuote', () => {
     const decoded = decodeFunctionData({ abi: SWAP_EXECUTOR_ABI, data: finalQuote.swapTx.data });
     expect(decoded.functionName).toBe('swapExactInputWithRoute');
     expect(normalizeDecodedAddresses(decoded.args)).toEqual([raw.params, raw.quote.route, 297n, account, 1_700_000_300n]);
+  });
+
+  it('encodes the custom recipient for exact-input and exact-output swaps', async () => {
+    const exactInputRaw = rawQuote();
+    const exactInput = await buildRouteFiOnchainFinalQuote({
+      chainId: 56,
+      quote: quoteResult(exactInputRaw),
+      inputToken: bnb,
+      account,
+      recipient,
+      publicClient: publicClient(0n),
+      now: () => nowMs,
+    });
+    const exactInputDecoded = decodeFunctionData({ abi: SWAP_EXECUTOR_ABI, data: exactInput.swapTx.data });
+    expect(normalizeDecodedAddresses(exactInputDecoded.args)).toEqual([
+      exactInputRaw.params,
+      exactInputRaw.quote.route,
+      297n,
+      recipient,
+      1_700_000_300n,
+    ]);
+
+    const exactOutputRaw = rawQuote({
+      params: { amountIn: 0n, amountOut: 300n },
+      quote: { amountIn: 100n, amountOut: 300n, requiredAmountIn: 100n, maxAmountIn: 120n },
+    });
+    const exactOutput = await buildRouteFiOnchainFinalQuote({
+      chainId: 56,
+      quote: quoteResult(exactOutputRaw),
+      inputToken: bnb,
+      account,
+      recipient,
+      publicClient: publicClient(0n),
+      now: () => nowMs,
+    });
+    const exactOutputDecoded = decodeFunctionData({ abi: SWAP_EXECUTOR_ABI, data: exactOutput.swapTx.data });
+    expect(normalizeDecodedAddresses(exactOutputDecoded.args)).toEqual([
+      exactOutputRaw.params,
+      exactOutputRaw.quote.route,
+      300n,
+      120n,
+      recipient,
+      1_700_000_300n,
+    ]);
   });
 
   it('skips ERC20 approval when allowance already covers exact input', async () => {

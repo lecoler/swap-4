@@ -6,14 +6,16 @@ export const ROUTEFI_SUBMIT_WAIT_MS = 15_000;
 
 export function routeFiSubmitContextKey(input: UseSwapSubmitInput): string {
   const activeAmount = input.editedSide === 'pay' ? input.payAmount : input.receiveAmount;
-  return [
+  const keyParts = [
     input.chainId,
     input.wallet?.account,
     input.tokenIn?.address,
     input.tokenOut?.address,
     input.editedSide,
     activeAmount,
-  ].join(':').toLowerCase();
+  ];
+  if (input.routeFiRecipient) keyParts.push(input.routeFiRecipient);
+  return keyParts.join(':').toLowerCase();
 }
 
 export function hasExecutableRouteFiQuote(input: UseSwapSubmitInput): boolean {

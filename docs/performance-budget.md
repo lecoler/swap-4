@@ -33,7 +33,7 @@
 | `TransactionRecordsPage-*.js` | 3.28KB | 通过 15KB 页面预算 |
 | `TransactionRecordsPage-*.css` | 1.29KB | 仅进入交易记录路由时加载，不占用 Swap 首屏 CSS |
 | `LiquidityPage-*.js` | 约15.2KB | Vite 展示值；报告原始 gzip 为 14.85KB，仍低于 15KB 页面预算 |
-| `SwapPage-*.js` | 20.49KB | 门禁原始 gzip，低于 `20KB + 640B` 硬门禁；语义提交按钮 runtime 在钱包连接后异步加载，MAX 计算、候补报价与缓存 runtime 仍按需拆分，静态图不得包含 viem/Multicall |
+| `SwapPage-*.js` | 20.96KB | 门禁原始 gzip，低于 `20KB + 1152B` 硬门禁；recipient 地址校验、语义提交按钮、MAX 计算、候补报价与缓存 runtime 均按需拆分，静态图不得包含 viem/Multicall |
 | `token-ranking-feature-*.js` | 2.99KB | 组件与数据 runtime 合并为一个后置请求，2.59KB gzip 样式同样从 Swap 核心拆出；标题栏刷新复用页面重载入口，图片接近视口后赋值且最多并发2张 |
 | `ThemeModeControl-*.js` | 1.79KB | Header/设置共享主题 view chunk；图标路径已等价精简 |
 
@@ -46,7 +46,7 @@
 | `dialog-extras` CSS | 建议 `<= 8KB gzip` |
 | 单个异步弹层 | `<= 10KB gzip` |
 | 普通异步业务页 | `<= 15KB gzip` |
-| `SwapPage` 核心入口 | `20KB + 640B gzip` 严格上限，640B 仅容纳 Handler 税率协调、现价 RPC 恢复及原生币 MAX 的竞态/设置失效协调；MAX 计算保留为独立异步 chunk，禁止静态引入 viem/Multicall 聚合读取 |
+| `SwapPage` 核心入口 | `20KB + 1152B gzip` 严格上限；新增容量仅容纳专家模式 recipient 状态、模式切换清理与 calldata/readiness 失效协调，地址校验、MAX 计算继续保持独立异步 chunk，禁止静态引入 viem/Multicall 聚合读取 |
 | `evm-viem` | 建议 `<= 90KB gzip`，前提是不进入首屏 |
 | `SolanaShell` 核心入口 | 硬上限 `18KB gzip`，静态图禁止 Solana SDK、余额和提交 runtime |
 | `SolanaShell` 传递静态图 | 硬上限 `36KB gzip`，包含统一用户偏好基础设施，禁止全局刷新调度器回流 |
@@ -114,7 +114,7 @@ Solana 常用代币图中，SOL/WSOL 从 256×256 收敛为 96×96，USDC 从 20
 - 发布前：`pnpm run check:full`。
 - 依赖或 SDK 变化：额外执行 `pnpm audit --audit-level moderate`。
 - manualChunks、dynamic import、App/ecosystem import 或异步 CSS 变化：执行 build、`check:first-screen-runtime` 和首屏测量。
-- `check:first-screen-runtime` 同时对 `SwapPage` 执行 `20KB + 640B` gzip 硬门禁，并检查其静态 import 是否回流 viem/Multicall；原生币 MAX 计算必须保持独立异步 chunk。
+- `check:first-screen-runtime` 同时对 `SwapPage` 执行 `20KB + 1152B` gzip 硬门禁，并检查其静态 import 是否回流 viem/Multicall；recipient 地址校验和原生币 MAX 计算必须保持独立异步 chunk。
 - EVM 余额预取实现必须保持动态边界；`SwapPage` 静态图不得因为预取能力回流 `token-balances`、`balances`、viem 或 Multicall。构建产物应保留独立的 `token-list-balance-prefetch-runtime` 异步 chunk。
 - 同一门禁把 `SolanaShell` 限制在 18KB gzip、其传递静态图限制在 36KB gzip（包含统一用户偏好基础设施），并禁止 Solana SDK、余额、价格、提交 runtime 和全局刷新调度器回流；初始 CSS 同时受 11.5KB gzip 硬门禁保护。
 - Solana 常用代币图片合计受 24KB 硬门禁保护，避免高分辨率源图再次进入默认币对或选币弹层。

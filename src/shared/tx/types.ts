@@ -14,6 +14,7 @@ export interface TxNotificationView {
   txIdLabel?: string;
   explorerUrl?: string;
   explorerIconSrc?: string;
+  recipient?: string;
 }
 
 export interface TradeHistoryRecordView {
@@ -34,4 +35,5 @@ export interface TradeHistoryRecordView {
   txIdLabel?: string;
   explorerUrl?: string;
   explorerIconSrc?: string;
+  recipient?: string;
 }

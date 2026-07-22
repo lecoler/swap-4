@@ -114,6 +114,7 @@ export interface SwapRefreshEffectInput {
   quoteResult?: QuoteResult;
   allowanceReadinessKey: string;
   readinessPrecheckKey: string;
+  routeFiRecipient?: `0x${string}`;
   baseSlippageBps: number;
   status: SwapStatus;
   tokenIn?: Token;
@@ -493,6 +494,7 @@ export async function runSwapRefreshRuntime(
           inputToken: input.tokenIn,
           outputToken: input.tokenOut,
           account: input.wallet.account,
+          recipient: input.quoteResult.sourceId === 'routefi' ? input.routeFiRecipient : undefined,
           baseSlippageBps: input.baseSlippageBps,
           routeFiPublicClient: input.quoteResult.sourceId === 'routefi'
             ? createSelectedWalletPublicClient(input.wallet)

@@ -105,6 +105,8 @@ export async function runRouteFiSubmitRuntime({
   markSwapSubmittedSuccess,
 }: RouteFiSubmitDependencies): Promise<void> {
   if (!input.tokenIn || !input.tokenOut) throw new Error(t('Select trade tokens first.'));
+  if (input.routeFiRecipientRequired && !input.routeFiRecipient) throw new Error('ROUTEFI_RECIPIENT_INVALID');
+  const submitRecipient = input.routeFiRecipient;
   const inputToken = input.tokenIn;
   const outputToken = input.tokenOut;
   const submitContext = buildSwapAsyncContext({
@@ -149,6 +151,7 @@ export async function runRouteFiSubmitRuntime({
       inputToken,
       outputToken,
       account: activeWallet.account,
+      recipient: submitRecipient,
       baseSlippageBps: input.slippageBps,
       routeFiAllowanceMode: 'cache-only',
     });
@@ -200,6 +203,7 @@ export async function runRouteFiSubmitRuntime({
           amountOut,
           routeLabel,
           riskSeverity: input.tokenOutRiskSeverity,
+          recipient: submitRecipient,
           createdAt,
         };
         notifyTxSubmitted({
@@ -208,6 +212,7 @@ export async function runRouteFiSubmitRuntime({
           title: record.title ?? t('Batch Transaction'),
           description: batchId,
           createdAt,
+          recipient: submitRecipient,
         });
         input.onTradeRecorded?.(record);
         savePendingRouteFiSubmission({

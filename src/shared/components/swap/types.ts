@@ -44,6 +44,7 @@ export interface SwapPanelViewProps {
   title: string;
   pay: TokenAmountFieldViewProps;
   receive: TokenAmountFieldViewProps;
+  recipientField?: ComponentChildren;
   submitAction: ComponentChildren;
   error?: string;
   details?: ComponentChildren;

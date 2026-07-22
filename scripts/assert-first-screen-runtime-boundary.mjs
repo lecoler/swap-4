@@ -88,7 +88,7 @@ const FORBIDDEN_FRAGMENTED_RUNTIME_CHUNKS = [
 // Handler tax submit coordination and the lazy Handler-price RPC recovery dependency map
 // add only small state/chunk hand-offs; persistence, probes, simulation and retry logic
 // must remain in dynamic chunks.
-const EVM_SWAP_CORE_MAX_GZIP_BYTES = 20 * 1024 + 640;
+const EVM_SWAP_CORE_MAX_GZIP_BYTES = 20 * 1024 + 1152;
 const FORBIDDEN_EVM_SWAP_STATIC_RESOURCES = [
   'evm-viem',
   'read-multicall',
@@ -352,7 +352,7 @@ async function main() {
     process.exit(1);
   }
   if (STRICT && swapPageGzipBytes > EVM_SWAP_CORE_MAX_GZIP_BYTES) {
-    console.error('[first-screen-runtime] EVM Swap core exceeded the 20KB gzip budget.');
+    console.error('[first-screen-runtime] EVM Swap core exceeded the 20KB + 1152B gzip budget.');
     process.exit(1);
   }
   if (STRICT && foundForbiddenSwapStaticResources.length) {

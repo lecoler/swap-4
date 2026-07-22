@@ -22,6 +22,7 @@ export function TxToast() {
           chainIconSrc: chainAsset.src,
           txId: txHash,
           explorerUrl: txHash ? getBlockExplorerTxUrl(notification.chainId, txHash) : undefined,
+          recipient: notification.recipient,
         };
       })}
       onDismiss={dismiss}

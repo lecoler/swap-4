@@ -22,6 +22,7 @@ const text = {
   selectToken: 'Select token',
   inputAmount: 'Enter amount',
   invalidAmount: 'Invalid amount',
+  invalidRecipient: 'Invalid recipient',
   insufficientBalance: 'Insufficient balance',
   connectWallet: 'Connect wallet',
   routeSearching: 'Finding route',
@@ -47,6 +48,27 @@ function readyInput(overrides: Partial<SwapActionInput> = {}): SwapActionInput {
 }
 
 describe('resolveSwapAction', () => {
+  it('blocks a valid amount when the expert recipient is invalid', () => {
+    expect(resolveSwapAction(readyInput({ recipientReady: false }))).toMatchObject({
+      kind: 'blocked',
+      label: 'Invalid recipient',
+    });
+  });
+
+  it('keeps amount validation ahead of recipient validation', () => {
+    expect(resolveSwapAction(readyInput({ payAmount: '', recipientReady: false }))).toMatchObject({
+      kind: 'blocked',
+      label: 'Enter amount',
+    });
+  });
+
+  it('does not let clickable ready phases bypass recipient validation', () => {
+    expect(resolveSwapAction(readyInput({ submitAttemptPhase: 'swapReady', recipientReady: false }))).toMatchObject({
+      kind: 'blocked',
+      label: 'Invalid recipient',
+    });
+  });
+
   it('gives an active submit session priority over quote failures', () => {
     expect(resolveSwapAction(readyInput({
       quote: { status: 'unavailable' },

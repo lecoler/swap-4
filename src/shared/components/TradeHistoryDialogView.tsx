@@ -76,6 +76,12 @@ export function TradeHistoryDialogView(props: TradeHistoryDialogViewProps) {
                     {record.routeContent ?? record.routeLabel ?? record.title ?? t('RouteFi')}
                   </span>
                 </div>
+                {record.recipient ? (
+                  <div class="trade-history-hash">
+                    <span>{t('Recipient')}: {record.recipient}</span>
+                    <CopyIconButton value={record.recipient} ariaLabel={t('Copy recipient address')} />
+                  </div>
+                ) : null}
                 {txId ? (
                   <div class="trade-history-hash">
                     {record.explorerUrl ? (

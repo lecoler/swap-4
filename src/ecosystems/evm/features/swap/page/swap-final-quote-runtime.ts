@@ -8,6 +8,7 @@ export interface BuildFinalQuoteForSourceInput {
   inputToken: Token;
   outputToken: Token;
   account: `0x${string}`;
+  recipient?: `0x${string}`;
   baseSlippageBps?: number;
   routeFiPublicClient?: AllowanceReadClient;
   routeFiAllowanceMode?: 'refresh-if-needed' | 'cache-only';
@@ -31,6 +32,7 @@ export async function buildFinalQuoteForSource(input: BuildFinalQuoteForSourceIn
       quote: input.quote,
       inputToken: input.inputToken,
       account: input.account,
+      recipient: input.recipient,
       baseSlippageBps: input.baseSlippageBps,
       publicClient: input.routeFiPublicClient,
       allowanceMode: input.routeFiAllowanceMode,

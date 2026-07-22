@@ -37,6 +37,7 @@ export function TradeHistoryDialog(props: TradeHistoryDialogProps) {
           chainIconSrc: chainAsset.src,
           txId: txHash,
           explorerUrl: txHash ? getBlockExplorerTxUrl(record.chainId, txHash) : undefined,
+          recipient: record.recipient,
         };
       })}
       onClose={props.onClose}

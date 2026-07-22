@@ -98,6 +98,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     input.quotePollingSubmitting,
     input.quoteResult,
     input.readinessPrecheckKey,
+    input.routeFiRecipient,
     input.readinessPrecheckKeyRef,
     input.status,
     input.swapRefreshHandleRef,

@@ -70,6 +70,7 @@ export function SwapPanelView(props: SwapPanelViewProps) {
         </button>
       </div>
       <TokenAmountField {...props.receive} />
+      {props.recipientField}
       <div class={`swap-details-shell${showDetails ? ' expanded' : ''}`} aria-hidden={!showDetails}>
         <div class="swap-details-shell-inner">{detailsMounted ? props.details : null}</div>
       </div>

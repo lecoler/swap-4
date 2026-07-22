@@ -26,7 +26,6 @@
 | 人工验收 | [`manual-verification/README.md`](manual-verification/README.md) | 真实钱包、真实 App、真实交易和链级样本验收入口 |
 | 后端交付 | [`backend/README.md`](backend/README.md) | 后端交付入口 |
 | 后端交付 | [`backend/static-json-data-backend-integration.md`](backend/static-json-data-backend-integration.md) | 当前静态 JSON 数据发布契约 |
-| 待执行计划 | [`plans/routefi-expert-recipient.md`](plans/routefi-expert-recipient.md) | RouteFi 专家模式与自定义接收地址实施计划及风险复核 |
 
 ## 已清理内容
 

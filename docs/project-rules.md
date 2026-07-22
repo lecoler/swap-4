@@ -44,6 +44,8 @@
 - EVM runtime 确认进入 Swap 后，`EvmShell` 应立即预取当前 Swap 页面，但 App 层仍不得静态引用 EVM 页面。可视区首张 Banner 在品牌 Loading 阶段即预取 feature 与静态数据，Swap 核心挂载后消费同一个共享请求，不再等待 secondary idle；Banner view 与静态数据 runtime 必须共用同一个异步 feature chunk，活动图片使用明确尺寸、异步解码、eager/high 优先级，并在图片加载、失败或确认无 Banner 后发布首屏静态内容就绪信号。代币榜单组件、样式和数据必须从 Swap 核心 chunk 分离，并把 view 与数据 runtime 合并为同一个后置异步 feature chunk，避免总是成对请求的碎片化 JS。榜单标题统一显示“Musk节目单”，标题栏刷新按钮必须复用已有重载入口，加载期间禁用并显示旋转状态，不能另建数据请求路径。榜单基础样式与 1280/860/480/640 响应式覆盖必须共同保存在榜单异步 CSS 中，并让响应式规则位于基础规则之后，禁止把组件专属移动端覆盖留在更早加载的全局 CSS。榜单 feature 仍在主卡渲染后的 secondary idle 加载，远程图片只在接近真实视口后赋值 `src`，固定尺寸、异步解码且全局最多 2 个并发；Solana 的 Banner 保留接近视口门禁，榜单数据和 feature 还必须等待接近视口，避免移动端首屏抢占带宽。
 - EVM Swap 选币按钮必须把 `pointerdown` 作为触摸、触控笔和鼠标共用的 runtime 预加载入口，保留 `focus`、`pointerenter` 与 click 兜底，并通过模块级 Promise 去重。该意图只允许预加载 TokenSelector、token list、selection 与 RouteFi 路径发现 runtime，不得等待下载后再开弹层，也不得提前发送 quote、余额或池类型请求；失败必须清理 Promise供正式路径重试，首屏静态边界不得回流。
 - 移动端交易设置 bottom sheet 必须由共享 `SwapSettingsDialogView` 按 `window.visualViewport` 的实时高度和顶部偏移约束可见区域，软键盘弹起或浏览器视口滚动时同步收缩弹层并把自定义滑点输入框滚动到可见区域中部；不得只依赖 `vh/dvh` 假设软键盘一定会调整 layout viewport。桌面端布局与弹层焦点恢复行为保持不变。
+- EVM Swap 设置弹层可开启专家模式；仅 RouteFi 模式显示自定义接收地址。地址必须由异步 viem `getAddress()` 规范化并拒绝零地址；空值/非法值在现有 CTA 表单状态层阻止提交。recipient 不得进入询价、价格或 Route key，只进入 FinalQuote/readiness/submit identity；地址变化必须废弃旧 calldata，普通发送、授权后重建和 EIP-5792 batch 必须使用同一捕获地址，交易 sender、授权 owner 与输入资产始终属于连接钱包。普通模式不得显式传 recipient，继续由合约构建层回退连接钱包。
+- EVM/Solana Swap 金额区域的风险入口统一显示“风险检测”，severity、颜色、loading 与风险详情中的真实等级文案保持不变。
 
 ## 维护要求
 

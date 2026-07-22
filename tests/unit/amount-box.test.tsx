@@ -53,7 +53,7 @@ describe('AmountBox', () => {
 
     expect(container.querySelectorAll('.amount-meta')).toHaveLength(1);
     expect(container.querySelector('.risk-indicator-medium')).toBeTruthy();
-    expect(container.textContent).toContain('注意');
+    expect(container.textContent).toContain('风险检测');
   });
 
   it('shows the quote loading spinner beside the label instead of the balance', () => {

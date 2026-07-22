@@ -16,12 +16,15 @@ interface SwapSettingsDialogProps {
   gasSavingUnsupported?: boolean;
   autoSlippageEnabled?: boolean;
   autoSlippageActive?: boolean;
+  expertModeEnabled?: boolean;
+  expertModeDisabled?: boolean;
   onClose: () => void;
   onThemeChange: (mode: ThemeMode) => void;
   onSlippage: (bps: number) => void;
   onGasSpeedChange: (key: GasSpeedKey) => void;
   onGasSavingChange?: (enabled: boolean) => void;
   onAutoSlippageChange?: (enabled: boolean) => void;
+  onExpertModeChange?: (enabled: boolean) => void;
 }
 
 export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
@@ -56,6 +59,11 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
             }
           : undefined
       }
+      expertModeSetting={props.onExpertModeChange ? {
+        enabled: props.expertModeEnabled,
+        disabled: props.expertModeDisabled,
+        onChange: props.onExpertModeChange,
+      } : undefined}
       onClose={props.onClose}
       onThemeChange={props.onThemeChange}
       onSlippage={props.onSlippage}

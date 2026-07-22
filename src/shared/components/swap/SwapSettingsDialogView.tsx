@@ -38,6 +38,7 @@ interface SwapSettingsDialogViewProps {
   autoSlippageActive?: boolean;
   speedSetting?: SwapSettingsSpeedView;
   gasSavingSetting?: SwapSettingsToggleView;
+  expertModeSetting?: SwapSettingsToggleView;
   onClose: () => void;
   onThemeChange: (mode: ThemeMode) => void;
   onSlippage: (bps: number) => void;
@@ -79,6 +80,7 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
   const maxExceeded = customPercent !== undefined && customPercent > maxSlippagePercent;
   const highRisk = !maxExceeded && props.slippageBps > HIGH_RISK_SLIPPAGE_BPS;
   const gasSavingChecked = Boolean(props.gasSavingSetting?.enabled && !props.gasSavingSetting.disabled);
+  const expertModeChecked = Boolean(props.expertModeSetting?.enabled);
 
   useEffect(() => {
     if (autoSlippageChecked) {
@@ -260,6 +262,22 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
               if (props.gasSavingSetting?.disabled) return;
               props.gasSavingSetting?.onChange?.(!gasSavingChecked);
             }}
+          >
+            <span class="setting-switch-thumb" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+      {props.expertModeSetting ? (
+        <div class={`gas-saving-setting${props.expertModeSetting.disabled ? ' disabled' : ''}`}>
+          <div class="setting-copy"><h3>{t('Expert Mode')}</h3></div>
+          <button
+            class={`setting-switch${expertModeChecked ? ' active' : ''}`}
+            type="button"
+            role="switch"
+            disabled={props.expertModeSetting.disabled}
+            aria-checked={expertModeChecked}
+            aria-label={t('Expert Mode')}
+            onClick={() => props.expertModeSetting?.onChange?.(!expertModeChecked)}
           >
             <span class="setting-switch-thumb" aria-hidden="true" />
           </button>

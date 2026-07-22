@@ -2574,7 +2574,7 @@ describe('SwapPage quote timing', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Buy USD1 now|立即购买 USD1/ }));
 
     expect(screen.getByRole('button', { name: /BNB/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'USD1' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'USD1' })).toBeTruthy();
     expect((screen.getByLabelText(/支付|Pay/) as HTMLInputElement).value).toBe('');
     expect(submitSwapTx).not.toHaveBeenCalled();
     await flushDynamicImports();

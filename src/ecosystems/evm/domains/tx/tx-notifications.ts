@@ -7,6 +7,7 @@ export interface TxNotification {
   description?: string;
   txHash?: `0x${string}`;
   status: TxNotificationStatus;
+  recipient?: string;
   createdAt: number;
 }
 

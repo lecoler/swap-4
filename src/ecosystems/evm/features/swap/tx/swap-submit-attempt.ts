@@ -49,14 +49,17 @@ export function buildSubmitIntentKey(input: {
   editedSide: 'pay' | 'receive';
   payAmount: string;
   receiveAmount: string;
+  recipient?: string;
 }): string {
   const activeAmount = input.editedSide === 'pay' ? input.payAmount : input.receiveAmount;
-  return [
+  const keyParts = [
     input.chainId,
     input.account?.toLowerCase() ?? '',
     input.tokenIn?.toLowerCase() ?? '',
     input.tokenOut?.toLowerCase() ?? '',
     input.editedSide,
     activeAmount.trim(),
-  ].join(':');
+  ];
+  if (input.recipient) keyParts.push(input.recipient.toLowerCase());
+  return keyParts.join(':');
 }

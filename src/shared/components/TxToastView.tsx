@@ -51,6 +51,12 @@ export function TxToastView(props: TxToastViewProps) {
             </div>
             {showTitle ? <strong class="tx-toast-title">{notification.title}</strong> : null}
             {notification.description ? <p class="tx-toast-description">{notification.description}</p> : null}
+            {notification.recipient ? (
+              <div class="tx-toast-hash">
+                <span>{t('Recipient')}: {notification.recipient}</span>
+                <CopyIconButton value={notification.recipient} ariaLabel={t('Copy recipient address')} />
+              </div>
+            ) : null}
             {txId ? (
               <div class="tx-toast-hash">
                 {notification.explorerUrl ? (

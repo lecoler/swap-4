@@ -39,6 +39,15 @@ describe('TradeHistoryDialog', () => {
     expect(screen.getByRole('button', { name: '复制交易哈希' })).toBeTruthy();
   });
 
+  it('shows and copies an expert RouteFi recipient when present', () => {
+    const recipient = '0x4444444444444444444444444444444444444444';
+    render(
+      <TradeHistoryDialog open records={[{ ...record, recipient }]} onClose={vi.fn()} onClear={vi.fn()} />,
+    );
+    expect(screen.getByText(`接收地址: ${recipient}`)).toBeTruthy();
+    expect(screen.getByRole('button', { name: '复制接收地址' })).toBeTruthy();
+  });
+
   it('normalizes wrapped tx hashes before building history explorer links', () => {
     const txHash = `0x${'c'.repeat(64)}` as const;
 

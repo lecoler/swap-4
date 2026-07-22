@@ -22,6 +22,19 @@ const defaultSettingsProps = {
 };
 
 describe('SwapSettingsDialog', () => {
+  it('renders expert mode only when the swap page opts in', () => {
+    const onExpertModeChange = vi.fn();
+    const { unmount } = render(
+      <SwapSettingsDialog {...defaultSettingsProps} expertModeEnabled={false} onExpertModeChange={onExpertModeChange} />,
+    );
+    fireEvent.click(screen.getByRole('switch', { name: '专家模式' }));
+    expect(onExpertModeChange).toHaveBeenCalledWith(true);
+    unmount();
+
+    render(<SwapSettingsDialog {...defaultSettingsProps} />);
+    expect(screen.queryByRole('switch', { name: '专家模式' })).toBeNull();
+  });
+
   it('shows auto slippage only when host opts in', () => {
     const onAutoSlippageChange = vi.fn();
     const onSlippage = vi.fn();

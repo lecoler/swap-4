@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import type { Token } from '../../../domains/routefi/types';
 import type { ValuationResult } from '../../../domains/market/usd-valuation';
-import { RISK_INDICATOR_LABELS, type TokenRiskSummary } from '../../../domains/risk/token-risk-model';
+import type { TokenRiskSummary } from '../../../domains/risk/token-risk-model';
 import type { QuoteActionSnapshot } from '../tx/swap-action-model';
 import type { SubmitAttemptPhase } from '../tx/swap-submit-attempt';
 import { t } from '../../../../../shared/i18n';
@@ -49,6 +49,8 @@ interface SwapPanelProps {
   tokenInRiskLoading?: boolean;
   tokenOutRiskLoading?: boolean;
   details?: ComponentChildren;
+  recipientField?: ComponentChildren;
+  recipientReady?: boolean;
   showDetails?: boolean;
   submitText?: string;
   submitWarning?: boolean;
@@ -86,7 +88,7 @@ function toSwapRiskView(risk: TokenRiskSummary | undefined, loading?: boolean): 
   const severity = loading ? 'loading' : (risk?.severity ?? 'unknown');
   return {
     level: severity === 'critical' ? 'high' : severity,
-    label: t(RISK_INDICATOR_LABELS[severity]),
+    label: t('Risk Check'),
     loading,
   };
 }
@@ -108,6 +110,7 @@ export function SwapPanel(props: SwapPanelProps) {
     allowanceReady: props.allowanceReady,
     gasPriceReady: props.gasPriceReady,
     capabilityReady: props.capabilityReady,
+    recipientReady: props.recipientReady,
     text: {
       submit: props.submitText ?? t('Swap'),
       preparing: t('Preparing trade'),
@@ -120,6 +123,7 @@ export function SwapPanel(props: SwapPanelProps) {
       selectToken: t('Select token'),
       inputAmount: t('Enter amount'),
       invalidAmount: t('Enter a valid amount'),
+      invalidRecipient: t('Enter a valid recipient address'),
       insufficientBalance: t('Insufficient balance'),
       connectWallet: t('Please connect wallet first'),
       routeSearching: t('Finding the best route'),
@@ -199,6 +203,7 @@ export function SwapPanel(props: SwapPanelProps) {
         onOpenRisk: () => props.onOpenRisk?.('out'),
       }}
       submitAction={submitAction}
+      recipientField={props.recipientField}
       error={props.quoteBlockingMessage ? undefined : props.error}
       details={props.details}
       showDetails={props.showDetails}

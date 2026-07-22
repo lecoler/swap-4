@@ -28,6 +28,7 @@ export interface TradeRecord {
   batchId?: string;
   txHash?: `0x${string}`;
   riskSeverity?: RiskSeverity;
+  recipient?: string;
   createdAt: number;
 }
 

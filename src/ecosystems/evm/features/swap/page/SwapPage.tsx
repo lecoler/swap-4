@@ -5,7 +5,7 @@ import type { GoPlusClient } from '../../../domains/risk/goplus';
 import type { HoneypotClient } from '../../../domains/risk/honeypot';
 import { resolveThirdPartyPairTaxBps } from '../../../domains/risk/risk-tax';
 import { t } from '../../../../../shared/i18n';
-import type { FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
+import type { Address, FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { InternalPoolKind, InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
 import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../../../../shared/amount';
@@ -25,7 +25,6 @@ import {
   type EditedSide,
 } from '../core/quote-mode';
 import { applySwapTokenPairSelection } from '../core/swap-token-pair-policy';
-import { resolveEvmRankingPurchasePair } from '../core/ranking-purchase';
 import {
   hasUnresolvedStoredTokenSelection,
   resolveStoredTokenSelection,
@@ -106,6 +105,7 @@ import { useSwapRefreshEffect } from './use-swap-refresh-effect';
 import { useInternalModeInitEffect } from './use-internal-mode-init-effect';
 import { useSwapSubmit } from './use-swap-submit';
 import { useSwapSubmitAttempt } from './use-swap-submit-attempt';
+import { isSubmitAttemptLoading } from '../tx/swap-submit-attempt';
 import { useHandlerTaxEffect } from './use-handler-tax-effect';
 import {
   getStoredAutoSlippageEnabled,
@@ -139,6 +139,7 @@ const loadTokenRiskDialog = () => import('../../../components/TokenRiskDialog').
 const loadRouteFiAdvancedRouteDialog = () =>
   import('../../../components/RouteFiAdvancedRouteDialog').then((module) => module.RouteFiAdvancedRouteDialog);
 const loadQuoteDetails = () => import('../../../components/QuoteDetails').then((module) => module.QuoteDetails);
+const loadRecipientField = () => import('../recipient/recipient-feature').then((module) => module.RecipientField);
 const loadAllowancePreloadRuntime = () => import('./allowance-preload-runtime');
 type BannerFeature = typeof import('../../../../../shared/components/swap/banner-feature');
 type TokenRankingFeature = typeof import('../../../../../shared/token-ranking/token-ranking-feature');
@@ -230,6 +231,14 @@ export function SwapPage(props: SwapPageProps) {
   const [selectionTaxRoutesReadyKey, setSelectionTaxRoutesReadyKey] = useState('');
   const selectionTaxReverseRouteCacheRef = useRef<HandlerTaxReverseRouteCache>(new Map());
   const [activeSwapMode, setActiveSwapMode] = useState<SwapMode>('routefi');
+  const [expertModeEnabled, setExpertModeEnabled] = useState(false);
+  const [recipientAddress, setRecipientAddress] = useState<Address>();
+  const recipientRequestIdRef = useRef(0);
+  const nativeWrapSelection = tokenIn && tokenOut ? getNativeWrapPair(chainId, tokenIn, tokenOut) : undefined;
+  const expertRecipientActive = expertModeEnabled
+    && activeSwapMode === 'routefi'
+    && !nativeWrapSelection;
+  const effectiveRecipient = expertRecipientActive ? recipientAddress : undefined;
   const submitAttempt = useSwapSubmitAttempt({
     chainId,
     account: wallet?.account,
@@ -238,7 +247,16 @@ export function SwapPage(props: SwapPageProps) {
     editedSide,
     payAmount,
     receiveAmount,
+    recipient: effectiveRecipient,
   });
+  useEffect(() => {
+    void import('./expert-mode').then(({ getStoredExpertModeEnabled }) => {
+      setExpertModeEnabled(getStoredExpertModeEnabled());
+    });
+  }, []);
+  useEffect(() => {
+    if (activeSwapMode !== 'routefi' && recipientAddress) setRecipientAddress(undefined);
+  }, [activeSwapMode, recipientAddress]);
   const [activeInternalMatch, setActiveInternalMatch] = useState<InternalPoolMatch>();
   const [internalModeInitState, setInternalModeInitState] = useState<InternalModeInitState>();
   const [prices, setPrices] = useState<Record<string, number>>({});
@@ -544,6 +562,7 @@ export function SwapPage(props: SwapPageProps) {
   ]);
   const quotePollingSubmitting = shouldPauseQuotePolling(submitAttempt.state.phase);
   const readinessPrecheckKey = useMemo(() => {
+    if (expertRecipientActive && !effectiveRecipient) return '';
     if (!wallet || !tokenIn || !tokenOut || !quoteResult || quoteResult.sourceId === 'native-wrap') return '';
     if (executablePreviewKey !== currentQuoteKey
       || !['previewLoading', 'previewReady', 'approveReady', 'approvalPending', 'readyToSwap'].includes(status)) return '';
@@ -553,7 +572,7 @@ export function SwapPage(props: SwapPageProps) {
       quoteResult.preview?.requiredAmountIn ??
       quoteResult.preview?.maxAmountIn ??
       '';
-    return [
+    const keyParts: Array<string | number> = [
       chainId,
       currentQuoteKey,
       tokenIn.address.toLowerCase(),
@@ -561,11 +580,15 @@ export function SwapPage(props: SwapPageProps) {
       quoteResult.sourceId,
       wallet.account.toLowerCase(),
       approvalAmount,
-    ].join(':');
+    ];
+    if (effectiveRecipient) keyParts.push(effectiveRecipient.toLowerCase(), recipientRequestIdRef.current);
+    return keyParts.join(':');
   }, [
     chainId,
     currentQuoteKey,
     executablePreviewKey,
+    expertRecipientActive,
+    effectiveRecipient,
     quoteResult,
     status,
     tokenIn,
@@ -642,11 +665,9 @@ export function SwapPage(props: SwapPageProps) {
     triggerPostTxRefresh,
   });
   const QuoteDetails = useLazyComponent(hasActiveAmount, loadQuoteDetails);
+  const RecipientField = useLazyComponent(expertRecipientActive, loadRecipientField);
   const routeDetailsRoute = getRouteFiRouteFromQuoteResult(displayQuoteResult);
-  const nativeWrapPair =
-    displayQuoteResult?.sourceId === 'native-wrap' && tokenIn && tokenOut
-      ? getNativeWrapPair(chainId, tokenIn, tokenOut)
-      : undefined;
+  const nativeWrapPair = displayQuoteResult?.sourceId === 'native-wrap' ? nativeWrapSelection : undefined;
   const submitText = nativeWrapSubmitText(nativeWrapPair, tokenIn);
   const selectionPoolTypeTokens = useMemo(
     () => uniqueNonCommonHandlerTokens([tokenIn, tokenOut]),
@@ -720,6 +741,7 @@ export function SwapPage(props: SwapPageProps) {
     quotePollingSubmitting,
     quoteResult,
     readinessPrecheckKey,
+    routeFiRecipient: effectiveRecipient,
     status,
     tokenIn,
     tokenOut,
@@ -1144,11 +1166,20 @@ export function SwapPage(props: SwapPageProps) {
   const routeFiAllowanceReady = Boolean(
     allowanceReadinessKey && readinessPrecheckReadyKey === allowanceReadinessKey,
   );
+  const invalidateRecipientCalldata = () => {
+    recipientRequestIdRef.current += 1;
+    readinessPrecheckKeyRef.current = '';
+    setReadinessPrecheckReadyKey('');
+    setFinalQuote(undefined);
+  };
+  const recipientControlsDisabled = isSubmitAttemptLoading(submitAttempt.state.phase);
 
   const { submit, preload: preloadSubmit } = useSwapSubmit({
     activeSwapMode,
     batchGasSavingEnabled: batchSettings.gasSavingEnabled,
     atomicBatchSupported: batchSettings.gasSavingSupported,
+    routeFiRecipient: effectiveRecipient,
+    routeFiRecipientRequired: expertRecipientActive,
     balanceReady: routeFiReadinessActive ? payBalance !== undefined : undefined,
     allowanceReady: routeFiReadinessActive ? routeFiAllowanceReady : undefined,
     capabilityReady: routeFiReadinessActive ? !batchSettings.gasSavingChecking : undefined,
@@ -1274,7 +1305,8 @@ export function SwapPage(props: SwapPageProps) {
     void tokenSelectorRuntimePreloadPromise.catch(() => undefined);
   };
 
-  const buyRankingToken = (item: ActiveStaticTokenRankingItem) => {
+  const buyRankingToken = async (item: ActiveStaticTokenRankingItem) => {
+    const { resolveEvmRankingPurchasePair } = await import('../core/ranking-purchase');
     const pair = resolveEvmRankingPurchasePair({ chainId, address: item.address, tokens });
     if (!pair) {
       setError(t('This ranked token is unavailable on the current network.'));
@@ -1538,6 +1570,17 @@ export function SwapPage(props: SwapPageProps) {
           submitText={submitText}
           submitWarning={effectiveSlippageBps > SWAP_WARNING_SLIPPAGE_BPS}
           quoteAction={quoteAction}
+          recipientReady={expertRecipientActive ? Boolean(effectiveRecipient) : undefined}
+          recipientField={expertRecipientActive && RecipientField ? (
+            <RecipientField
+              walletAddress={wallet?.account}
+              disabled={recipientControlsDisabled}
+              onRecipientChange={(address) => {
+                setRecipientAddress(address);
+                invalidateRecipientCalldata();
+              }}
+            />
+          ) : undefined}
           submitAttemptPhase={submitAttempt.state.phase}
           error={quoteBlockingMessage ? '' : error}
           quoteBlockingMessage={quoteBlockingMessage}
@@ -1694,6 +1737,8 @@ export function SwapPage(props: SwapPageProps) {
           gasSavingEnabled={batchSettings.gasSavingEnabled}
           gasSavingDisabled={batchSettings.gasSavingDisabled}
           gasSavingUnsupported={batchSettings.gasSavingDisabled && !batchSettings.gasSavingChecking}
+          expertModeEnabled={expertModeEnabled}
+          expertModeDisabled={recipientControlsDisabled}
           onClose={() => setSettingsOpen(false)}
           onThemeChange={props.onThemeChange ?? (() => undefined)}
           onSlippage={updateManualSlippageBps}
@@ -1707,6 +1752,12 @@ export function SwapPage(props: SwapPageProps) {
             applyLocalEstimate('pay', '');
           }}
           onGasSavingChange={batchSettings.onGasSavingChange}
+          onExpertModeChange={(enabled) => {
+            setExpertModeEnabled(enabled);
+            if (!enabled) setRecipientAddress(undefined);
+            void import('./expert-mode').then(({ storeExpertModeEnabled }) => storeExpertModeEnabled(enabled));
+            invalidateRecipientCalldata();
+          }}
         />
       ) : null}
       {SwapChartDialog ? (

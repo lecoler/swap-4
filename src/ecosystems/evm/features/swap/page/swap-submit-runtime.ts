@@ -65,6 +65,8 @@ export interface UseSwapSubmitInput {
   defaultGasPriceWei?: string;
   gasPriceWei?: string;
   atomicBatchSupported?: boolean;
+  routeFiRecipient?: Address;
+  routeFiRecipientRequired?: boolean;
   balanceReady?: boolean;
   allowanceReady?: boolean;
   capabilityReady?: boolean;
@@ -300,6 +302,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
         title,
         description: routeLabel,
         txHash: swapHash,
+        recipient: input.routeFiRecipient,
       });
       const createdAt = Date.now();
       const submittedRecord: TradeRecord = {
@@ -316,6 +319,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
         routeLabel,
         txHash: swapHash,
         riskSeverity: input.tokenOutRiskSeverity,
+        recipient: input.routeFiRecipient,
         createdAt,
       };
       input.onTradeRecorded?.(submittedRecord);

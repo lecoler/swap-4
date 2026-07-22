@@ -43,17 +43,10 @@ function summarizeSolanaRiskComparisonLite(comparison: SolanaRiskComparison): So
   return { level: 'unknown', label: 'Unknown' };
 }
 
-function solanaRiskLevelLabel(level: SolanaRiskSummary['level']): string {
-  if (level === 'low') return t('Low risk');
-  if (level === 'medium') return t('Medium risk');
-  if (level === 'high') return t('High risk');
-  return t('Unknown');
-}
-
 function formatRiskLevel(summary: SolanaRiskSummary | undefined, loading?: boolean): SwapRiskView {
-  if (loading) return { level: 'loading', label: t('Checking'), loading: true };
-  if (!summary) return { level: 'unknown', label: t('Unchecked') };
-  return { level: summary.level, label: solanaRiskLevelLabel(summary.level) };
+  if (loading) return { level: 'loading', label: t('Risk Check'), loading: true };
+  if (!summary) return { level: 'unknown', label: t('Risk Check') };
+  return { level: summary.level, label: t('Risk Check') };
 }
 
 export function toSolanaRiskView(comparison: SolanaRiskComparison | undefined, loading?: boolean): SwapRiskView | undefined {

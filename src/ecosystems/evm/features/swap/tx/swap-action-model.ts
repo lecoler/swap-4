@@ -28,6 +28,7 @@ export interface SwapActionText {
   selectToken: string;
   inputAmount: string;
   invalidAmount: string;
+  invalidRecipient: string;
   insufficientBalance: string;
   connectWallet: string;
   routeSearching: string;
@@ -60,6 +61,7 @@ export interface SwapActionInput {
   allowanceReady?: boolean;
   gasPriceReady?: boolean;
   capabilityReady?: boolean;
+  recipientReady?: boolean;
   text: SwapActionText;
   warning?: boolean;
 }
@@ -121,7 +123,8 @@ export function resolveSwapAction(input: SwapActionInput): SwapAction {
   }
 
   const activeAttempt = attemptAction(input);
-  if (activeAttempt) return activeAttempt;
+  const formSensitiveReadyPhase = input.submitAttemptPhase === 'approveReady' || input.submitAttemptPhase === 'swapReady';
+  if (activeAttempt && (!formSensitiveReadyPhase || input.recipientReady !== false)) return activeAttempt;
 
   const blocked = (label: string): SwapAction => ({
     kind: 'blocked',
@@ -134,6 +137,7 @@ export function resolveSwapAction(input: SwapActionInput): SwapAction {
   const amount = parsePositiveDecimal(input.payAmount);
   if (amount === 'invalid') return blocked(input.text.invalidAmount);
   if (amount === 'empty') return blocked(input.text.inputAmount);
+  if (input.recipientReady === false) return blocked(input.text.invalidRecipient);
   if (hasInsufficientBalance(amount, input.payBalance)) return blocked(input.text.insufficientBalance);
 
   switch (input.quote.status) {
