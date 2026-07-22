@@ -20,6 +20,7 @@ export function AnnouncementDialog(props: AnnouncementDialogProps) {
       title={t('MuskSwap Updates')}
       panelClassName="announcement-dialog"
       bodyClassName="announcement-dialog-body"
+      closeOnBackdrop={false}
       focusPanelOnOpen
       onClose={props.onClose}
     >

@@ -45,14 +45,14 @@
 | --- | --- | --- |
 | App Header | `AppHeaderView.tsx`、`ThemeModeControl.tsx` | EVM/Solana 只传 view model；主题按钮与设置弹层共用 Shell 状态；App pending/品牌 Loading Header 也必须复用同一主题控件和 `w.userPreferences.v2` 状态 |
 | 移动导航 | `MobileBottomNav.tsx`、`RouteNavContent.tsx` | 导航必须与 `.topbar` 同级，固定底部；Shell 预留高度和 safe area，dialog backdrop 层级更高 |
-| 基础弹层 | `BaseDialog.tsx` | 统一标题、关闭、焦点和 mobile sheet；隐藏视觉标题时仍提供可访问名称 |
+| 基础弹层 | `BaseDialog.tsx` | 统一标题、关闭、焦点和 mobile sheet；挂载期间通过共享样式锁定根节点/body 背景滚动，隐藏视觉标题时仍提供可访问名称 |
 | 网络选择 | `NetworkSelectionDialog.tsx` | App pending、EVM、Solana 共享；可选项来自 `src/config/networks.ts`；生态层通过 `onPreload` 复用 hover/focus/pointer down 意图预加载 |
 | 基础控件 | `Button.tsx`、`LoadingInline.tsx`、`SelectControl.tsx`、`Tooltip.tsx`、`CopyIconButton.tsx` | 不建立第二套按钮、loading、下拉、tooltip 或复制交互；生态层直接引用 shared 入口，不增加透传 re-export 文件 |
 | 网站 Footer | `SiteFooter.tsx`、`site-footer.css` | EVM/Solana 壳层动态加载同一 Footer；动态版权年份与社区入口只维护在 shared，节点状态由 EVM runtime 传入展示模型，并在圆点右侧直接展示同色延迟和短 ID。节点详情继续复用支持 `placement` 与 touch toggle 的 `Tooltip`，移动端点击外部关闭，不建立第二套 tooltip |
 | 钱包与交易 view | `WalletDialogView.tsx`、`WalletDetailsDialogView.tsx`、`TxToastView.tsx`、`TradeHistoryDialogView.tsx` | 只接收链无关 txId/explorerUrl/chainIcon view model |
 | Swap 展示 | `src/shared/components/swap/**` | EVM 与 Solana 都复用 `SwapPanelView`、金额框、选币、设置、风险、交易详情、K 线和 Banner view；生态层只负责 view model adapter。Solana 兑换路径继续复用 EVM 的 `route-path-with-hops` 单行轨道、长箭头和横向 viewport 契约，但协议 badge 与 mint/token 解析留在 Solana adapter，禁止跨生态 import |
 | 代币榜单 | `src/shared/token-ranking/**` | EVM/Solana 共用同一榜单，标题统一显示“Musk节目单”，标题栏右侧刷新按钮复用页面既有 `onRetry` 数据重载入口并在加载期禁用、旋转；组件、基础样式与全部响应式覆盖共同保存在异步 `token-ranking.css`，移动端规则必须排列在基础规则之后，不能拆回更早加载的全局 CSS；远程图由 `DeferredTokenImage` 在接近视口时赋值、固定尺寸并最多并发 2 张；移动端整卡详情层不得覆盖购买和复制按钮 |
-| 公告 | `src/shared/announcements/AnnouncementBellButton.tsx`、`use-announcement-controller.ts`、`AnnouncementDialog.tsx` | Header 只静态引用轻量铃铛；EVM/Solana Shell 在首屏主要内容完成后的第二级 idle 动态加载 controller host，用户点击铃铛可提前加载。时间线正文按纯文本展示，阅读记录只通过 `announcement-read-state.ts` 更新统一用户偏好；不得从 Header、App 或生态壳静态导入公告 parser、resource、dialog 或 CSS |
+| 公告 | `src/shared/announcements/AnnouncementBellButton.tsx`、`use-announcement-controller.ts`、`AnnouncementDialog.tsx` | Header 只静态引用轻量铃铛；EVM/Solana Shell 在首屏主要内容完成后的第二级 idle 动态加载 controller host，用户点击铃铛可提前加载。时间线正文按纯文本展示，阅读记录只通过 `announcement-read-state.ts` 更新统一用户偏好；桌面/移动端都保持中央弹层且遮罩点击不关闭；不得从 Header、App 或生态壳静态导入公告 parser、resource、dialog 或 CSS |
 | 交易记录 | `src/shared/pages/TransactionRecordsPage.tsx`、`src/shared/transaction-records/**` | Shell 只传 chainId、address 和连接回调；请求、分页、分组、格式化不在生态层复制 |
 
 ## 样式与响应式约束

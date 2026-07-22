@@ -1,4 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AnnouncementBellButton } from '../../src/shared/announcements/AnnouncementBellButton';
 import { AnnouncementDialog } from '../../src/shared/announcements/AnnouncementDialog';
@@ -16,6 +18,10 @@ const entry: StaticResourceEntry = {
   hash: 'a'.repeat(64),
   url: `/data/announcements/${'a'.repeat(64)}.json`,
 };
+const announcementCss = readFileSync(
+  resolve(process.cwd(), 'src/shared/announcements/announcement.css'),
+  'utf8',
+);
 
 const payload: AnnouncementsPayload = {
   schemaVersion: 1,
@@ -101,21 +107,31 @@ describe('announcement read state', () => {
 });
 
 describe('announcement UI', () => {
-  it('renders the timeline as text and marks the latest item viewed after rendering', () => {
+  it('overrides the shared mobile sheet with a centered panel', () => {
+    const mobileStyles = announcementCss.slice(announcementCss.indexOf('@media (max-width: 640px)'));
+    expect(mobileStyles).toMatch(/\.dialog-backdrop:has\(\.announcement-dialog\)\s*\{[^}]*align-items:\s*center;[^}]*padding:\s*10px;/s);
+    expect(mobileStyles).toMatch(/\.announcement-dialog\s*\{[^}]*animation:\s*panelPop[^}]*border-radius:\s*18px;/s);
+    expect(mobileStyles).toMatch(/\.announcement-dialog::before\s*\{[^}]*display:\s*none;/s);
+  });
+
+  it('renders a non-dismissible centered timeline and marks the latest item viewed after rendering', () => {
     const onViewed = vi.fn();
+    const onClose = vi.fn();
     const { container } = render(
       <AnnouncementDialog
         open
         loading={false}
         payload={payload}
         source="fresh"
-        onClose={vi.fn()}
+        onClose={onClose}
         onRetry={vi.fn()}
         onViewed={onViewed}
       />,
     );
 
-    expect(screen.getByRole('dialog', { name: 'MuskSwap 动态' })).toBeTruthy();
+    const dialog = screen.getByRole('dialog', { name: 'MuskSwap 动态' });
+    fireEvent.click(dialog);
+    expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByText('2026.07.22 10:30')).toBeTruthy();
     expect(container.querySelector('.announcement-content')?.textContent).toBe(payload.announcements[0]!.content);
     expect(container.querySelector('.announcement-content b')).toBeNull();

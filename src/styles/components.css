@@ -1802,6 +1802,12 @@ html[data-theme='dark'] .brand-title {
   z-index: 100;
 }
 
+html:has(.dialog-backdrop),
+body:has(.dialog-backdrop) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 .dialog {
   animation: panelPop var(--motion-normal);
   background: var(--panel-elevated);

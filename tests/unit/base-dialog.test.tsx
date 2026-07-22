@@ -1,10 +1,18 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { createRef } from 'preact';
 import { act } from 'preact/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { BaseDialog } from '../../src/shared/components/BaseDialog';
 
+const componentCss = readFileSync(resolve(process.cwd(), 'src/styles/components.css'), 'utf8');
+
 describe('BaseDialog', () => {
+  it('locks root and body scrolling whenever a shared dialog is mounted', () => {
+    expect(componentCss).toMatch(/html:has\(\.dialog-backdrop\),\s*body:has\(\.dialog-backdrop\)\s*\{[^}]*overflow:\s*hidden;[^}]*overscroll-behavior:\s*none;/s);
+  });
+
   it('closes when the backdrop is clicked', () => {
     const onClose = vi.fn();
     render(
