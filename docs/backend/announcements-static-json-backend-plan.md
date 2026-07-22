@@ -19,8 +19,8 @@
 
 所有公告发布必须遵守以下通用规则：
 
-- JSON 使用 UTF-8、无 BOM；对外响应的最终原始字节是计算 SHA-256 的唯一输入。
-- SHA-256 使用 64 位小写十六进制；JSON 解析结果、压缩前文件或格式化前对象都不能替代最终响应字节参与 hash。
+- JSON 使用 UTF-8、无 BOM；内容寻址使用的“最终响应字节”统一指 HTTP `Content-Encoding`（如 gzip/br）压缩前的 JSON 实体字节，也就是对象存储中不可变 JSON 对象的完整字节。
+- SHA-256 使用 64 位小写十六进制，并且只对上述最终 JSON 实体字节计算；JSON 解析结果、序列化前对象、源文件或 HTTP 传输压缩后的 wire bytes 都不能替代该实体字节参与 hash。通过真实入口验证时，应对客户端完成 `Content-Encoding` 解码后得到的响应实体字节计算 hash，并确认它与对象存储中的字节一致。
 - `/manifest.json` 是唯一允许原路径覆盖的稳定对象；所有 `/data/**/<hash>.json` 内容对象不可原地覆盖。
 - 内容对象 URL 使用站点根相对路径，不允许外部域名、query、fragment、反斜杠、用户名/密码或 `..` 路径段。
 - Manifest 与各 payload 顶层时间统一使用 UTC `YYYY-MM-DDTHH:mm:ssZ`；公告 item 的 `publishedAt` 是下文单独定义的展示字段。
@@ -96,7 +96,8 @@
 
 - 当前公告 payload `schemaVersion` 固定为数字 `1`；它与 Manifest schemaVersion 独立。
 - `version` 为 1–40 字符非空字符串，推荐使用 `YYYY-MM-DD.<sequence>`；每个正式发布的新公告 payload hash 必须分配一个环境内唯一 version，同一个 version 永远不能映射到两个不同 hash。
-- 相同规范化内容产生相同最终字节时，幂等重发必须复用原 version/hash/url；回滚同样复用目标历史 payload 的 version/hash/url。
+- 公告“业务快照”仅由完成规范化、去重、排序和裁剪后的 `announcements` 数组决定，不包含顶层 `version` 和 `updatedAt`。发布前必须先比较业务快照，不能通过包含候选 `version` 或 `updatedAt` 的完整 payload 字节判断内容是否变化。
+- 业务快照与当前正式 payload 相同时，幂等重发必须直接复用当前 version/hash/url 和完整 payload，不得重新生成 `version`、`updatedAt` 或 hash；回滚则复用目标历史 payload 的 version/hash/url。
 - payload `updatedAt` 表示该内容快照首次生成时间，使用 UTC RFC3339 秒级格式；回滚时历史 payload 不变，只更新 Manifest 的 revision/updatedAt。
 - 每次成功改变 Manifest 指向的正式发布或回滚都必须生成环境内唯一的新 Manifest revision；无变化的幂等发布不写 Manifest，也不生成新 revision。
 
@@ -140,14 +141,15 @@
 
 1. 读取已经由公告源新增/编辑操作分配好 ID 和 publishedAt 的业务源，以及环境内已签发 ID 水位与正文摘要映射；publish 和 dry-run 不生成或修改 ID。
 2. 规范化换行和首尾空白，校验 Unicode、时间、精确字段集合、ID 水位及 `id → 规范化正文摘要` 不可变关系；正文变化但仍沿用旧 ID 时拒绝发布。
-3. 按 ID 严格倒序，取最新最多 30 条，并按第 5 节规则继续删除最旧项直至满足 256 KiB。
-4. 复用后端当前已实现静态 JSON serializer 的固定字段顺序、缩进/分隔符、换行和尾换行策略，以 UTF-8、无 BOM 生成确定性最终字节；同一规范化输入必须得到完全相同的字节。
-5. 对最终响应原始字节计算小写 SHA-256；相同字节复用原 version/hash/url，新字节分配新的唯一 version 并生成新 URL。
-6. 以 `If-None-Match: *` 上传新 `/data/announcements/<hash>.json`，不得覆盖旧 hash 对象；对象已存在或条件写入返回 `412` 时，必须重新下载并确认原始字节、hash、Content-Type 与 Cache-Control 全部一致后才可作为幂等成功，否则发布失败。
-7. 重新下载对象，核对字节 hash、大小、Content-Type 与 Cache-Control。
-8. 读取最新 Manifest、ETag 与 VersionId，生成完整候选 Manifest；首次启用时原子升级 schemaVersion 并增加 entry，后续只替换 announcements entry，同时保留所有其他当前资源。
-9. 候选 entry 已与当前 Manifest 完全相同时直接作为幂等成功，不写 Manifest、不生成新 revision；否则生成新 revision/updatedAt 并以 `If-Match` 条件写入。
-10. 从真实访问入口重新验证 Manifest 与公告 JSON；只有验证通过才完成本次发布记录。
+3. 按 ID 严格倒序并去重，先取最新最多 30 条，得到待裁剪数组。
+4. 从最新环境状态推导一个候选 `version` 和秒级 UTC `updatedAt`，但 dry-run 不持久化或占用 version；用候选顶层字段和待裁剪数组构造完整 payload，复用后端当前已实现静态 JSON serializer 的固定字段顺序、缩进/分隔符、换行和尾换行策略，以 UTF-8、无 BOM 生成确定性字节。若超过 256 KiB，则从数组末尾逐条删除最旧项并重新构造、序列化，直到满足限制。
+5. 将完成裁剪后的 `announcements` 数组作为业务快照，与当前 Manifest 指向的正式 payload 中的业务快照比较。已有 announcements entry 时必须先下载并验证当前 payload，再进行比较；两者相同时直接复用当前完整 payload 及 version/hash/url，结束为幂等成功，不得因为候选 `version` 或 `updatedAt` 不同而制造新版本。首次启用时不存在可复用的正式 payload，业务快照（包括空数组）一律按新快照继续发布。
+6. 业务快照不同时，正式发布必须基于最新环境状态原子取得环境内唯一的新 version 并冻结本次 `updatedAt`；若并发导致第 4 步候选 version 失效或最终 version 长度变化，必须使用最终 version 重新执行完整 payload 构造、256 KiB 裁剪与序列化。随后对最终 JSON 实体字节计算小写 SHA-256，并生成新 URL。version 是 payload 的组成部分，因此禁止先计算最终 hash、再把 version 写入 payload。
+7. 以 `If-None-Match: *` 上传新 `/data/announcements/<hash>.json`，不得覆盖旧 hash 对象；对象已存在或条件写入返回 `412` 时，必须重新下载并确认 JSON 实体字节、hash、Content-Type 与 Cache-Control 全部一致后才可作为幂等成功，否则发布失败。
+8. 重新下载对象，对客户端完成 `Content-Encoding` 解码后的 JSON 实体字节核对 hash 和大小，并核对 Content-Type 与 Cache-Control。
+9. 读取最新 Manifest、ETag 与 VersionId，生成完整候选 Manifest；首次启用时原子升级 schemaVersion 并增加 entry，后续只替换 announcements entry，同时保留所有其他当前资源。
+10. 候选 entry 已与当前 Manifest 完全相同时直接作为幂等成功，不写 Manifest、不生成新 revision；否则生成新 revision/updatedAt 并以 `If-Match` 条件写入。
+11. 从真实访问入口重新验证 Manifest 与公告 JSON；只有验证通过才完成本次发布记录。
 
 即使只修改一个标点或 Emoji，也必须生成新 ID、新 payload version、新内容 JSON hash 和新 URL，并更新 Manifest；没有任何规范化内容变化的重复发布不得制造新 ID、version、hash 或未读公告。
 
@@ -163,6 +165,7 @@
 - Manifest 与公告 JSON 必须分别在 8 秒内响应，不能让 Manifest 请求耗时占用公告内容的响应预算。
 - CORS 只开放实际部署站点来源和 `GET/HEAD`，不使用无约束的通配写权限。
 - CDN/网关必须返回 `X-Content-Type-Options: nosniff`。
+- CDN/网关可以使用 gzip/br 做 HTTP 传输压缩，但不得改变解码后的 JSON 实体字节；hash、URL 和 256 KiB 上限始终基于 `Content-Encoding` 压缩前的 JSON 实体字节。
 - Bucket 保持私有，通过 CDN、网关或受控读取策略对外服务，并启用 Block Public Access、默认服务端加密和 Bucket Versioning。
 - 发布身份只授予读取当前 Manifest、条件写入 Manifest、读取/写入 `/data/announcements/` 及必要 List 操作的最小权限，不授予删除其他资源的权限。
 - 不自动过期任何仍被测试或生产 Manifest 引用的公告对象；至少保留当前版本和上一版本。
@@ -187,12 +190,12 @@ rollback announcements --environment <env> --version <version>
 - ID 格式、唯一性、已签发水位、`id → 规范化正文摘要` 不可变关系与 payload 严格倒序排列。
 - `publishedAt` 格式、真实日期、北京时间及其与 ID 的一致性。
 - content 的规范化形式、Unicode code point 数、换行规范和合法 Unicode。
-- 最多 30 条、整体最多 256 KiB。
+- 对候选 payload 检查最多 30 条、整体最多 256 KiB；原始业务源允许超过 30 条，不能在排序和裁剪前仅因原始条目数或原始总体积超限而失败。
 - schemaVersion、version 格式与 version/hash 历史唯一映射。
 
 命令职责必须分离：
 
-- `validate announcements --environment <env>` 校验本地业务源或候选 payload，并读取指定环境的 ID 水位、正文摘要和 version/hash 审计映射；不要求已有远程 Manifest entry，也不执行网络写入。
+- `validate announcements --environment <env>` 校验本地业务源或候选 payload，并读取指定环境的 ID 水位、正文摘要和 version/hash 审计映射；不要求已有远程 Manifest entry，也不执行网络写入。校验业务源时，先检查每条源数据的精确字段、ID、时间、正文和历史映射，再按正式发布相同规则去重、排序、裁剪并构造候选 payload，最后只对候选 payload 执行严格倒序、最多 30 条和 256 KiB 检查；直接校验候选 payload 时则执行全部 payload 约束。
 - `publish announcements --dry-run` 生成规范化候选 payload、数量、字节数、候选 version/hash/url 和完整 Manifest diff，但不上传对象、不写 Manifest、不修改 ID 水位、正文摘要映射、version 序列或公告源；若之后发生并发发布，正式发布必须基于最新状态重新计算候选 version 与 Manifest diff。
 - `publish announcements` 执行内容对象上传、远端复核和 Manifest 条件合并；内容无变化时报告幂等成功。
 - `verify --environment` 从真实入口下载 Manifest 和公告 JSON，校验 payload version 与 entry version、URL/hash/最终响应字节、响应头、数量和排序。
@@ -218,9 +221,10 @@ rollback announcements --environment <env> --version <version>
 - [ ] ID 只接受 13 位 Unix 毫秒时间戳字符串，签发全局递增、payload 严格递减，回滚/裁剪不降低水位。
 - [ ] `publishedAt` 由 ID 按北京时间生成并严格一致。
 - [ ] content 按统一规范化与 Unicode code point 口径支持换行、空行和 Emoji，保持纯文本语义。
-- [ ] 合法空数组、严格倒序、最多 30 条和最多 256 KiB 均有测试覆盖，超出字节预算时只从末尾删除最旧项。
+- [ ] 合法空数组、严格倒序、最多 30 条和最多 256 KiB 均有测试覆盖；原始业务源允许超过 30 条，候选 payload 超出数量或字节预算时只从末尾删除最旧项。
 - [ ] 内容修改会生成新 ID、version、JSON hash、URL 和 Manifest revision；相同内容重复发布及 dry-run 保持幂等且不修改状态。
-- [ ] JSON、响应头、CORS、hash 与不可变缓存从真实入口验证通过。
+- [ ] 业务快照不受候选 `version/updatedAt` 影响，并在正式占用新 version 前完成幂等判断；version 在最终序列化和 hash 前确定，不存在 version/hash 循环依赖。
+- [ ] JSON、响应头、CORS、hash 与不可变缓存从真实入口验证通过；启用 gzip/br 时 hash 仍按解码后的 JSON 实体字节校验。
 - [ ] 并发冲突不会覆盖其他资源 entry。
 - [ ] version 与 hash 一一映射，validate、dry-run、正式发布、verify 和局部回滚职责分离并通过测试。
 - [ ] 已向联调方提供测试环境 Manifest URL、一个包含换行与 Emoji 的非空样本及一个合法空数组样本。
