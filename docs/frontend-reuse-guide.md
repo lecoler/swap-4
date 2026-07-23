@@ -78,7 +78,7 @@
 | Banner 占位/Feature | `src/shared/components/swap/SwapBannerPlaceholder.tsx`、`src/shared/components/swap/banner-feature.ts` | EVM/Solana 首屏直接复用占位；品牌 Loading 阶段预取真实 Banner 的 feature 与静态数据，Swap 核心挂载后复用同一请求，view 与静态数据 runtime 由同一个异步 feature chunk 提供 |
 | 普通链上读取 | `read-multicall.ts`、`aggregate-read-plan.ts` | 单 item 直接 `eth_call` 并设置 viem `batch: false`，多 item 才使用 Multicall3；不为同类读取自建队列 |
 | 带 value 测税 | `value-multicall.ts` | 普通读取不要进入 aggregate3Value |
-| Public RPC | `src/ecosystems/evm/config/rpc-nodes.json`、`src/ecosystems/evm/config/rpc-nodes.internal.local.json`、`pnpm rpc:add`、`startQuickRpcSelection()`、`startRpcSelection()`、`rpc-health-store.ts`、`rpc-footer-status-runtime.ts`、`createPublicReadClient()` | 所有供应商统一录入完整自定义 HTTP/WSS URL，每个 endpoint 的 `disabled` 默认 `false`，禁用后不参与运行时选点；Origin 白名单节点只通过 `rpc:add --origin` 传入本次验证 Origin，禁止持久化；ID 统一由脚本生成 `h|s + chainId + 域名前缀/路径末4位` 短格式并处理碰撞，业务代码不得另造 ID；内部节点只由 Vite dev 注入且不得进入生产产物；Chain ID/HTTP Batch 只在开发期验证；品牌 Loading 最多等待1400ms quick selection，quick 只探测健康顺序前2个 endpoint，全部 endpoint 仍保留为 fallback；全节点4样本完整测速在首张 Banner settled 后进入后台 idle，异常时8秒兜底，不再与首屏静态数据固定竞争；区块差使用 `AppChain.expectedBlockTimeMs` 与本轮观测时差动态计算1–5块容差，容差内必须按RTT而非绝对区块号排序；RouteFi 非空 direct quote 响应通过 `rpc-health-store.ts` 记录对应 endpoint 最近5次实际成功耗时的仅内存中位数，并与 active endpoint 原子驱动 Footer，不增加探测、持久化或改变排名；钱包 provider 不参与公共读取，业务模块不自建节点配置/测速/会话缓存 |
+| Public RPC | `src/ecosystems/evm/config/rpc-nodes.json`、`src/ecosystems/evm/config/rpc-nodes.internal.local.json`、`pnpm rpc:add`、`startQuickRpcSelection()`、`startRpcSelection()`、`rpc-health-store.ts`、`rpc-footer-status-runtime.ts`、`createPublicReadClient()` | 所有供应商统一录入完整自定义 HTTP/WSS URL，每个 endpoint 的 `disabled` 默认 `false`，禁用后不参与运行时选点；Origin 白名单节点只通过 `rpc:add --origin` 传入本次验证 Origin，禁止持久化；ID 统一由脚本生成 `h|s + chainId + 域名前缀/路径末4位` 短格式并处理碰撞，业务代码不得另造 ID；内部节点只由 Vite dev 注入且不得进入生产产物；Chain ID/HTTP Batch 只在开发期验证；品牌 Loading 最多等待1400ms quick selection，quick 只探测健康顺序前2个 endpoint，全部 endpoint 仍保留为 fallback；全节点4样本完整测速在首张 Banner settled 后进入后台 idle，异常时8秒兜底，不再与首屏静态数据固定竞争；区块差使用 `AppChain.expectedBlockTimeMs` 与本轮观测时差动态计算1–5块容差，容差内必须按RTT而非绝对区块号排序；RouteFi 非空 direct quote 响应通过 `rpc-health-store.ts` 记录对应 endpoint 最近5次实际成功耗时的仅内存中位数，并与 active endpoint 原子驱动 Footer，不增加探测、持久化或改变排名；公共读取与钱包 client 使用 `createClient` + 所需 `viem/actions`，不得恢复完整 decorated actions；钱包 provider 不参与公共读取，业务模块不自建节点配置/测速/会话缓存 |
 | 国际化 | `src/shared/i18n/**` | 不硬编码默认中文；非英文语言包只能动态加载 |
 | 用户偏好 | `src/shared/preferences/user-preferences.ts` | 主题、语言、网络、交易设置、榜单显示、钱包类型提示和公告最新已读 ID 只更新 `w.userPreferences.v2` 的对应字段；不要新增零散配置 key |
 | 静态数据 | `src/shared/static-data/**`、`tests/fixtures/static-data/**`、`pnpm run check:static-assets` | 不绕过 URL、字节、UTF-8、schema、SHA-256 和缓存校验；持久化 key 不包含数据源 URL，Banner/公告全局各一条，token list/榜单按链各一条；开发与生产应用均读取对应环境的 `VITE_STATIC_DATA_BASE_URL`，开发服务器只读映射 `/testResources/**` 仅供测试和显式本地联调，测试 Fixture 不得放入 `public` 或进入生产构建，前端图片必须通过尺寸/字节预算 |
@@ -169,6 +169,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | 包含浏览器 E2E 的发布门禁 | `pnpm run check:full` |
 | 首屏测量 | `pnpm run build` + preview + `pnpm run measure:first-screen` |
 | Bundle 模块与 gzip 报告 | `pnpm run report:bundle`；本地产物为 `.tmp/bundle-report-latest.json`，同时包含 App/EvmShell/SwapPage/SolanaShell 的传递静态依赖图 |
+| EVM client/分包实验 | `pnpm run report:evm-runtime-experiments`；比较统一、自动、codec/client 分包下的 vendor 与关键业务闭包 |
 
 ## 维护规则
 

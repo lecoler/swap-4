@@ -1,6 +1,6 @@
 # 生态运行时边界
 
-更新时间：2026-07-22
+更新时间：2026-07-23
 
 ## 启动顺序
 
@@ -18,6 +18,10 @@
 - `src/config/evm-chains.ts`：App 可静态消费的最小 EVM 链描述；`SelectableEvmChainId` 直接由 BSC/Base 描述中的字面量 `chainId` 推导，不维护第二份链 ID 联合类型。
 - `src/config/networks.ts`：从最小 EVM 链描述派生全局网络选择配置，并追加 Solana；首屏网络选择弹层与 EVM 内部网络弹层都直接使用这一份配置。
 - `src/ecosystems/evm/**`：当前已实现的 EVM 业务，包括 Swap、Liquidity、钱包、RPC、token、quote、RouteFi、Handler、risk、tx、history 和 EVM-only 组件。
+- `src/ecosystems/evm/domains/rpc/public-read-client.ts` 与
+  `domains/wallet/wallet-client.ts`：只在动态业务路径中以 `createClient`
+  组合实际使用的 `viem/actions`。禁止恢复整套 decorated public/wallet
+  actions；新增 action 前需运行 EVM runtime 实验并确认静态闭包。
 - `src/ecosystems/evm/config/chain-registry.ts`：只在 EVM feature 明确请求时按 `chainId` 动态加载 BSC/Base Registration；Registry 对 selectable EVM chain 编译期穷尽，未知链直接失败。Registration 求值阶段只包含最小 capability 与动态 feature loader，不得静态导入 viem、ABI、client、RPC endpoint、common token 全表或 Liquidity 全量配置。Selection loader 必须按链隔离：BSC 才能静态依赖 Handler pool detection，Base 直接返回 RouteFi pool plan。
 - `src/ecosystems/solana/**`：Solana 生态运行时，包括 SolanaShell、SDK runtime loader、Solana Swap UI adapter、钱包、RPC connection、token/mint、余额、muskcloud quote/swap、SOL/wSOL wrap、风险、GeckoTerminal Solana K 线和 history；不得 import EVM 生态 runtime。
 - `src/shared/**`：真正链无关的基础设施，例如 i18n、theme、format、scheduler、browser compat，以及 shared `BaseDialog` / `NetworkSelectionDialog` / wallet / tx / swap views；不得 import EVM/Solana 生态 runtime、SDK、ABI 或 endpoint。
@@ -41,6 +45,12 @@
 - `pnpm run check:first-screen-runtime` 会扫描生产构建中的 `dist/index.html`、入口 `index-*.js` 和 `App-*.js`，禁止 `EvmShell`、`SwapPage`、`evm-viem`、`evm-runtime`、`SolanaShellEntry`、`SolanaShell`、Solana SDK / endpoint、BSC/Base RPC、RouteFi/Handler 合约、BSC/Base 常用 token 地址、静态数据配置/Manifest/cache/banner 路径、viem client 创建和交易历史等运行时标记进入首屏 preload / entry 图。
 - 同一检查会拒绝 `dist/index.html` 中的 `./` 相对资源路径，保证根路径部署及尾斜杠 SPA 路由统一从 `/assets/**` 加载静态资源。
 - 同一脚本会把 `SwapPage-*.js` 限制在 `20KB + 1152B` gzip，并沿其静态 import 图禁止 `evm-viem`、`read-multicall`、`public-read-client` 和 `aggregate-read-plan`；新增容量仅用于专家模式 recipient 状态、模式切换清理与失效协调，地址校验仍保持异步加载。
+- 同一脚本要求生产构建恰好生成 `evm-viem` 与 `evm-crypto` 两个 vendor
+  chunk，组合 gzip 不超过 75KiB。
+- `pnpm run report:evm-runtime-experiments` 用 programmatic Vite build 比较
+  统一、自动和 codec/client 分包，并报告 Seed、余额、allowance、提交路径
+  的 gzip 静态闭包、请求数和重复模块。生产默认保持统一 vendor；实验策略
+  只由 `W_EVM_CHUNK_STRATEGY` 在本地构建时选择，不关闭 module preload。
 - 同一脚本会把 `SolanaShell-*.js` 限制在 18KB gzip，并沿其静态 import 图禁止 Solana SDK、`evm-crypto`、余额、钱包交易和 wrap/swap runtime。
 - 同一脚本要求公告实现形成唯一 `announcement-feature-*.js` 后置分组，禁止 AnnouncementDialog、announcement runtime/resource/schema 碎片化；App、entry、EvmShell、SwapPage、SolanaShell 的静态闭包及初始 CSS 都不得出现公告数据 runtime、缓存 key、时间线正文或时间线样式。
 - 同一脚本还会扫描 `src/app/**`，禁止静态导入 `src/ecosystems/evm/**` 或 `src/ecosystems/solana/**`；仅允许动态加载生态入口。

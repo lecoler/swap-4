@@ -3,6 +3,8 @@ import { extname, resolve, sep } from 'node:path';
 import { defineConfig, loadEnv } from 'vite';
 import type { Plugin } from 'vite';
 
+type EvmChunkStrategy = 'auto' | 'codec-client' | 'unified';
+
 const INTERNAL_RPC_CONFIG_PATH = resolve(
   process.cwd(),
   'src/ecosystems/evm/config/rpc-nodes.internal.local.json',
@@ -129,8 +131,15 @@ function createStaticDataFixturePlugin(): Plugin {
   };
 }
 
+function resolveEvmChunkStrategy(value: string | undefined): EvmChunkStrategy {
+  if (!value || value === 'unified') return 'unified';
+  if (value === 'auto' || value === 'codec-client') return value;
+  throw new Error(`Unsupported W_EVM_CHUNK_STRATEGY: ${value}`);
+}
+
 export default defineConfig(async ({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
+  const evmChunkStrategy = resolveEvmChunkStrategy(env.W_EVM_CHUNK_STRATEGY);
   const devEventLogEnabled = command === 'serve' && env.VITE_DEV_EVENT_LOG !== 'false';
   const internalRpcConfig = await loadInternalRpcConfig(command);
   const staticDataBaseUrl = env.VITE_STATIC_DATA_BASE_URL;
@@ -199,7 +208,21 @@ export default defineConfig(async ({ command, mode }) => {
             if (announcementFeatureModules.some((modulePath) => normalizedId.includes(modulePath))) return 'announcement-feature';
             if (bannerFeatureModules.some((modulePath) => normalizedId.includes(modulePath))) return 'banner-feature';
             if (evmCryptoVendorModules.some((modulePath) => normalizedId.includes(modulePath))) return 'evm-crypto';
-            if (evmViemVendorModules.some((modulePath) => normalizedId.includes(modulePath))) return 'evm-viem';
+            if (evmChunkStrategy === 'unified'
+              && evmViemVendorModules.some((modulePath) => normalizedId.includes(modulePath))) {
+              return 'evm-viem';
+            }
+            if (evmChunkStrategy === 'codec-client' && normalizedId.includes('/node_modules/viem/')) {
+              return normalizedId.includes('/viem/_esm/actions/')
+                  || normalizedId.includes('/viem/_esm/clients/')
+                  || normalizedId.includes('/viem/_esm/utils/rpc')
+                ? 'evm-viem-client'
+                : 'evm-viem-codec';
+            }
+            if (evmChunkStrategy === 'codec-client'
+              && evmViemVendorModules.some((modulePath) => normalizedId.includes(modulePath))) {
+              return 'evm-viem-codec';
+            }
             if (normalizedId.includes('/src/ecosystems/evm/runtime/')) return 'evm-runtime';
           },
         },

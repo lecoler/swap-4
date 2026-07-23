@@ -108,6 +108,7 @@ const FORBIDDEN_FRAGMENTED_RUNTIME_CHUNKS = [
 // must remain in dynamic chunks.
 const EVM_SWAP_CORE_MAX_GZIP_BYTES = 20 * 1024 + 1152;
 const LIQUIDITY_PAGE_MAX_GZIP_BYTES = 15 * 1024;
+const EVM_VIEM_CRYPTO_MAX_GZIP_BYTES = 75 * 1024;
 const FORBIDDEN_EVM_SWAP_STATIC_RESOURCES = [
   'evm-viem',
   'read-multicall',
@@ -300,6 +301,13 @@ async function main() {
     ? await readFile(path.join(ASSETS_DIR, liquidityPageChunk.name), 'utf8')
     : '';
   const liquidityPageGzipBytes = liquidityPageSource ? gzipSync(liquidityPageSource).byteLength : 0;
+  const evmVendorChunkNames = assetFileNames.filter((fileName) => /^evm-(?:viem|crypto)-.*\.js$/.test(fileName));
+  const evmViemCryptoGzipBytes = (
+    await Promise.all(evmVendorChunkNames.map(async (fileName) => {
+      const vendorSource = await readFile(path.join(ASSETS_DIR, fileName));
+      return gzipSync(vendorSource).byteLength;
+    }))
+  ).reduce((total, size) => total + size, 0);
   const solanaShellChunk = newestSolanaShellChunk(files.filter((file) => file.isFile()));
   const solanaShellSource = solanaShellChunk ? await readFile(path.join(ASSETS_DIR, solanaShellChunk.name), 'utf8') : '';
   const solanaShellGzipBytes = solanaShellSource ? gzipSync(solanaShellSource).byteLength : 0;
@@ -369,6 +377,11 @@ async function main() {
     ).toFixed(2)}KB`,
   );
   console.log(
+    `[first-screen-runtime] EVM viem+crypto: gzip=${(evmViemCryptoGzipBytes / 1024).toFixed(2)}KB/${
+      evmVendorChunkNames.length
+    } chunks`,
+  );
+  console.log(
     `[first-screen-runtime] Solana Swap core: ${solanaShellChunk?.name ?? 'missing'}, gzip=${(
       solanaShellGzipBytes / 1024
     ).toFixed(2)}KB, static closure=${(solanaStaticClosureGzipBytes / 1024).toFixed(2)}KB, forbidden static resources=${
@@ -426,6 +439,10 @@ async function main() {
   }
   if (STRICT && (!liquidityPageChunk || liquidityPageGzipBytes > LIQUIDITY_PAGE_MAX_GZIP_BYTES)) {
     console.error('[first-screen-runtime] EVM Liquidity page is missing or exceeded the 15KB gzip budget.');
+    process.exit(1);
+  }
+  if (STRICT && (evmVendorChunkNames.length !== 2 || evmViemCryptoGzipBytes > EVM_VIEM_CRYPTO_MAX_GZIP_BYTES)) {
+    console.error('[first-screen-runtime] EVM viem+crypto is missing, fragmented, or exceeded the 75KB gzip budget.');
     process.exit(1);
   }
   if (STRICT && !solanaShellChunk) {

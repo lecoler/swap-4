@@ -11,6 +11,7 @@
     "preview": "vite preview --host 0.0.0.0",
     "measure:first-screen": "node scripts/measure-first-screen.mjs",
     "report:bundle": "node scripts/report-bundle-budget.mjs",
+    "report:evm-runtime-experiments": "node scripts/report-evm-runtime-experiments.mjs",
     "rpc:add": "node scripts/add-rpc-node.mjs",
     "rpc:verify": "node scripts/verify-rpc-nodes.mjs",
     "check:rpc-config": "node scripts/check-rpc-config.mjs",

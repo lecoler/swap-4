@@ -47,20 +47,25 @@
 | `LiquidityPage` gzip | 15,293B / 14.93KiB | 已纳入 15KiB 硬门禁 |
 | `SolanaShell` gzip | 15,558B / 15.19KiB | 低于 18KiB |
 | `SolanaShell` 静态闭包 | 36,743B / 35.88KiB | 低于 36KiB 硬门禁 |
-| `evm-viem` gzip | 70,536B / 68.88KiB | 单 chunk 低于 90KiB 建议值 |
+| `evm-viem` gzip | 42,030B / 41.04KiB | 独立 action 后保留统一 chunk |
 | `evm-crypto` gzip | 19,154B / 18.71KiB | 被 `evm-viem` 静态依赖 |
-| EVM viem+crypto 组合 | 89,690B / 87.59KiB | 完整 viem 静态闭包为 97,426B / 95.14KiB |
+| EVM viem+crypto 组合 | 61,184B / 59.75KiB | 完整 viem 静态闭包为 68,919B / 67.30KiB |
 
 以下 Fast 4G + 4× CPU Base/BSC 数据来自最新自动化脚本，每个场景连续运行 3 次并取中位数：
 
 | 场景 | Swap Core Ready | Core JS | Core 脚本请求 |
 | --- | ---: | ---: | ---: |
-| BSC 未连接 | 1960ms | 88,536B | 28 |
-| BSC 已授权 | 1976ms | 88,536B | 25 |
-| Base 未连接 | 1958ms | 88,536B | 26 |
-| Base 已授权 | 1970ms | 88,536B | 25 |
+| BSC 未连接 | 1970ms | 88,542B | 25 |
+| BSC 已授权 | 1967ms | 88,542B | 25 |
+| Base 未连接 | 1990ms | 88,542B | 25 |
+| Base 已授权 | 1960ms | 88,542B | 33 |
 
-Base 与 BSC Core 资源集合相同，与当前代码共用 EVM 入口的事实一致。阶段 3 后 Base 未连接场景在 Core Ready 到 LCP 之间只继续下载 11.70KiB，且 viem/crypto 为 0；已授权场景仍会因钱包读取在该阶段下载 106.03KiB，留待后续 viem 闭包和钱包预热阶段继续处理。Base 冷启动的 BSC selection、Handler pool detect、内盘 mode 与 raised token forbidden resource 均为 0。正式测量继续要求相同环境至少 3 次并比较中位数，不以单次公网 RPC/API 波动作为验收结论。
+Base 与 BSC Core 资源集合相同，与当前代码共用 EVM 入口的事实一致。最新
+Base/BSC 未连接场景在 Core Ready 到 LCP 之间分别继续下载 6.29KiB /
+11.69KiB，且 viem/crypto 为 0；已授权场景该阶段为 78.30KiB。Base
+冷启动的 BSC selection、Handler pool detect、内盘 mode 与 raised token
+forbidden resource 均为 0。正式测量继续要求相同环境至少 3 次并比较中位数，
+不以单次公网 RPC/API 波动作为验收结论。
 
 ## 执行进度
 
@@ -77,7 +82,21 @@ Base 与 BSC Core 资源集合相同，与当前代码共用 EVM 入口的事实
 - 阶段 3 已于 2026-07-23 完成：Selection 拆为 Local、Chain Read、RouteFi Seed 与 Handler tax runtime；BSC/Base Registration 分别加载自己的 selection capability，Base 直接标记 RouteFi，不加载 BSC pool detect 或内盘依赖。
 - 无金额的 selection 等待 Banner settled 后进入下一层 idle；主动选币保持 0ms 提升优先级并复用预加载 Promise，活动金额只在主动选币时触发 selection-owned Route refresh，避免初始后台任务和金额 quote 重复。
 - Base 冷启动 forbidden resource、BSC 内盘/余额/缓存、Native wrap、RouteFi tax/reverse route 等回归全部通过。当前 `pnpm run check` 为 230 个测试文件、1486 项测试全绿；9 类首屏场景各 3 次测量无 forbidden resource、控制台错误或横向溢出。
-- 下一步进入阶段 4：用可重复构建实验缩减 viem 运行时闭包；用户主动选币的真实网络时延 5% 对比继续使用 quote timing 采样，不以本地 mock 时钟代替生产结论。
+- 阶段 4 已于 2026-07-23 完成：公共读取和钱包 client 改为 `createClient`
+  配合 `viem/actions` 独立 action；endpoint transport、健康统计、限流冷却、
+  fallback、`batch:false` direct call 与交易语义均保持不变。
+- 可重复构建实验比较统一 vendor、自动分包、codec/client 分组和独立 action。
+  独立 action 使 viem+crypto 从 89,690B 降至 61,184B（减少 28,506B /
+  31.78%），完整静态闭包从 97,426B 降至 68,919B；自动分包和
+  codec/client 分组均增加总字节及请求，且后者把 codec chunk 带入
+  Swap 静态图，因此生产继续保留统一 `evm-viem`。
+- 阶段 4 浏览器测量无 forbidden resource、控制台错误或横向溢出；空金额
+  BSC/Base 在 LCP 前 viem/crypto 请求仍为 0。Core JS 为 88,542B /
+  86.47KiB，Core 请求中位数 25–33，尚未达到 85KiB/20 请求的优化目标，
+  留待阶段 6 基于新分包重新分析，不为追求请求数提前合并。
+- 下一步进入阶段 5：按低风险顺序迁移剩余 Chain Feature 配置；用户主动选币
+  的真实网络时延 5% 对比继续使用 quote timing 采样，不以本地 mock 时钟
+  代替生产结论。
 
 ## 目标架构
 
@@ -328,6 +347,29 @@ type EvmChainRegistry = Readonly<
 4. 将纯 ABI encode/decode 路径与 public/wallet client 路径分离。
 5. 仅保留实测总字节和 LCP 更优的 chunk 方案。
 6. 不关闭 Vite 自动动态依赖 preload，避免恢复串行瀑布。
+
+#### 实测结论
+
+`pnpm run report:evm-runtime-experiments` 使用 Vite programmatic build 在同一
+源码状态下重复比较三种分包策略；decorated client 的对照数据固定在
+`4e807f4` 的父提交，独立 action 数据固定在 `4e807f4`。下表均为 gzip bytes，
+括号内为静态请求数，所有方案重复模块数均为 0：
+
+| 实验 | vendor | Swap Core | Seed Quote | 余额读取 | allowance | 交易提交 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| decorated + 统一 | 89,690 (2) | 59,079 (17) | 174,402 (32) | 126,277 (15) | 132,177 (16) | 188,483 (43) |
+| decorated + 自动 | 94,878 (10) | 59,079 (17) | 171,858 (36) | 123,479 (19) | 129,392 (20) | 191,438 (47) |
+| decorated + codec/client | 90,337 (3) | 59,079 (17) | 175,651 (34) | 127,343 (17) | 133,247 (18) | 189,890 (45) |
+| 独立 action + 统一 | 61,184 (2) | 59,084 (17) | 146,019 (32) | 97,871 (15) | 103,778 (16) | 160,158 (43) |
+
+独立 action 下，自动分包的 vendor 为 67,500B/12 请求，
+codec/client 为 62,305B/3 请求，仍分别高于统一方案；后者还使 codec
+分组进入 Swap 静态闭包。三种方案分别以 Fast 4G + 4× CPU 运行 3 次：
+统一方案四个 EVM 场景 LCP 中位数为 2876/2908/2856/2888ms，
+自动方案为 2840/2848/2860/2908ms，codec/client 为
+2848/2892/2872/2888ms。后两者没有跨 BSC/Base 的一致 LCP 收益，并增加
+总字节或关键请求，因此生产保留统一方案。统一方案 EVM 场景 long task
+中位数均为 2 个，总时长 177–184ms。
 
 #### 验收
 
