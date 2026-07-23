@@ -1754,6 +1754,15 @@ html[data-theme='dark'] .brand-title {
   padding: 10px;
 }
 
+.swap-submit-error {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .success {
   background: rgba(35, 196, 131, 0.12);
   border: 1px solid rgba(35, 196, 131, 0.32);

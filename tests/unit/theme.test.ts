@@ -154,6 +154,18 @@ describe('theme', () => {
     expect(css).toContain('stroke-linecap: round');
   });
 
+  it('contains long submit errors such as unbroken calldata', () => {
+    const css = readStyle('components.css');
+    const submitErrorRule = css.match(/\.swap-submit-error\s*{[^}]+}/)?.[0] ?? '';
+
+    expect(submitErrorRule).toContain('max-width: 100%;');
+    expect(submitErrorRule).toContain('min-width: 0;');
+    expect(submitErrorRule).toContain('overflow: hidden;');
+    expect(submitErrorRule).toContain('overflow-wrap: anywhere;');
+    expect(submitErrorRule).toContain('white-space: pre-wrap;');
+    expect(submitErrorRule).toContain('word-break: break-word;');
+  });
+
   it('keeps multi-hop routes compact, single-line, and locally scrollable', () => {
     const componentsCss = readStyle('components.css');
     const dialogExtrasCss = readStyle('dialog-extras.css');

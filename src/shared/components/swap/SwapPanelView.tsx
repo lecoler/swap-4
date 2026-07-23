@@ -77,7 +77,7 @@ export function SwapPanelView(props: SwapPanelViewProps) {
       <div class="swap-submit-action" aria-live="polite" aria-atomic="true">
         {props.submitAction}
       </div>
-      <ErrorBanner message={props.error} />
+      <ErrorBanner message={props.error} className="swap-submit-error" />
     </section>
   );
 }

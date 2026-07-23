@@ -83,4 +83,36 @@ describe('shared shell and swap UI views', () => {
     fireEvent.click(rankingButton);
     expect(onToggleRanking).toHaveBeenCalledOnce();
   });
+
+  it('marks the submit error banner for long calldata containment', () => {
+    const calldata = `Execution reverted: 0x${'ab'.repeat(256)}`;
+    render(
+      <SwapPanelView
+        title="Swap tokens"
+        pay={{
+          label: 'Pay',
+          name: 'pay',
+          amount: '1',
+          token: { id: 'eth', symbol: 'ETH' },
+          onAmount: vi.fn(),
+          onToken: vi.fn(),
+        }}
+        receive={{
+          label: 'Receive',
+          name: 'receive',
+          amount: '',
+          token: { id: 'usdc', symbol: 'USDC' },
+          onAmount: vi.fn(),
+          onToken: vi.fn(),
+        }}
+        submitAction={<button type="button">Swap</button>}
+        error={calldata}
+        onSwitchTokens={vi.fn()}
+      />,
+    );
+
+    const banner = screen.getByRole('alert');
+    expect(banner.classList.contains('swap-submit-error')).toBe(true);
+    expect(banner.textContent).toBe(calldata);
+  });
 });
