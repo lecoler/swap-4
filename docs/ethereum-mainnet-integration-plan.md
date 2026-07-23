@@ -18,6 +18,8 @@
 
 Ethereum Mainnet（Chain ID `1`）满足标准 EVM 链的基础形态，继续复用现有 EVM 页面、Swap 状态机、RouteFi Onchain V1、route-aware Handler、钱包与交易记录，以及通用 Uniswap V2/V3 Liquidity Adapter。
 
+硬性约束：Ethereum 接入必须以增量、按链隔离的方式完成，不得改变当前已支持的 BSC、Base、Solana 的既有配置、默认网络、业务行为、交易路径、缓存隔离、首屏加载和 Bundle 边界；任何共享代码改造都必须先通过现有链完整回归，出现功能或性能回退时不得发布 Ethereum。
+
 本次不能直接视为“只增加配置”，需要先完成两项共享基础改造：
 
 1. 把当前 Base-only selection capability 改为 Base 与 Ethereum 共用的 RouteFi-only capability，禁止复制 Base 实现。
