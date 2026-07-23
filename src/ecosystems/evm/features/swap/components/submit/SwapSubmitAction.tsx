@@ -11,6 +11,9 @@ import {
 } from './SwapTransactionButtons';
 
 export function SwapSubmitAction(props: { input: SwapActionInput; onSubmit: () => void }) {
+  if (props.input.walletConnected === 0) {
+    return <BlockedSwapButton label={t('Network mismatch')} warning={false} />;
+  }
   const action = resolveSwapAction(props.input);
   switch (action.kind) {
     case 'connectWallet':

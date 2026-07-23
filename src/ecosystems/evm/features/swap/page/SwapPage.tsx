@@ -1575,7 +1575,7 @@ export function SwapPage(props: SwapPageProps) {
           receiveAmount={receiveAmount}
           payBalance={payBalance}
           receiveBalance={receiveBalance}
-          walletConnected={Boolean(wallet)}
+          walletConnected={wallet ? (wallet.chainId === chainId || 0) : false}
           payLoading={(quoteDisplay.showInputSpinner || quotePollingActive) && editedSide === 'receive'}
           receiveLoading={(quoteDisplay.showInputSpinner || quotePollingActive) && editedSide === 'pay'}
           receiveReadonly={receiveInputReadonly}

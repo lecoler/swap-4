@@ -135,6 +135,37 @@ describe('SwapPanel', () => {
     expect(button.getAttribute('aria-busy')).toBeNull();
   });
 
+  it('blocks swap submission when the connected wallet is on another network', async () => {
+    const onSubmit = vi.fn();
+    render(
+      <SwapPanel
+        chainId={56}
+        tokenIn={token}
+        tokenOut={token}
+        payAmount="1"
+        receiveAmount="2"
+        payBalance="10"
+        walletConnected={0}
+        quoteAction={{ status: 'ready' }}
+        submitAttemptPhase="swapReady"
+        onOpenChart={vi.fn()}
+        onPayAmount={vi.fn()}
+        onReceiveAmount={vi.fn()}
+        onSelectPayToken={vi.fn()}
+        onSelectReceiveToken={vi.fn()}
+        onSwitchTokens={vi.fn()}
+        onSettings={vi.fn()}
+        onQuickAmount={vi.fn()}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    const button = await screen.findByRole('button', { name: '网络不一致' });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(button);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it('accepts submit intent while background readiness is still pending', async () => {
     const onSubmit = vi.fn();
     render(

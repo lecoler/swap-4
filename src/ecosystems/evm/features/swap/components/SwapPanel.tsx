@@ -31,7 +31,8 @@ interface SwapPanelProps {
   receiveAmount: string;
   payBalance?: string;
   receiveBalance?: string;
-  walletConnected?: boolean;
+  /** `0` means the wallet is connected on another network. */
+  walletConnected?: boolean | 0;
   payLoading?: boolean;
   receiveLoading?: boolean;
   receiveReadonly?: boolean;

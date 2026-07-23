@@ -56,7 +56,8 @@ export interface SwapActionInput {
   tokenOut?: Token;
   payAmount: string;
   payBalance?: string;
-  walletConnected?: boolean;
+  /** `0` means the wallet is connected on another network. */
+  walletConnected?: boolean | 0;
   balanceReady?: boolean;
   allowanceReady?: boolean;
   gasPriceReady?: boolean;
