@@ -5,17 +5,27 @@ import { resolve } from 'node:path';
 const targetUrl = process.env.FIRST_SCREEN_URL ?? 'http://127.0.0.1:4173/';
 const targetOrigin = new URL(targetUrl).origin;
 const outputPath = resolve('.tmp/first-screen-load-latest.json');
+const requestedSampleCount = Number.parseInt(process.env.FIRST_SCREEN_RUNS ?? '1', 10);
+const sampleCount = Number.isInteger(requestedSampleCount) && requestedSampleCount > 0
+  ? requestedSampleCount
+  : 1;
 const MULTICALL3_AGGREGATE3_SELECTOR = '0x82ad56cb';
+const EVM_CHAIN_NAMES = {
+  56: 'BSC',
+  8453: 'Base',
+};
 const ecosystemResourcePatterns = [
   /EvmShell/i,
   /SwapPage/i,
   /evm-viem/i,
+  /evm-crypto/i,
   /evm-runtime/i,
   /SolanaShellEntry/i,
   /SolanaShell/i,
 ];
-const evmResourcePatterns = [/EvmShell/i, /SwapPage/i, /evm-viem/i, /evm-runtime/i];
+const evmResourcePatterns = [/EvmShell/i, /SwapPage/i, /evm-viem/i, /evm-crypto/i, /evm-runtime/i];
 const solanaResourcePatterns = [/SolanaShell/i];
+const viemRuntimePatterns = [/evm-viem/i, /evm-crypto/i];
 const fast4g = {
   latency: 150,
   downloadThroughput: 1_600_000 / 8,
@@ -74,8 +84,12 @@ function installEvmProvider(options) {
   const account = '0x0000000000000000000000000000000000000001';
   const accounts = options.authorized ? [account] : [];
   const listeners = new Map();
+  let currentChainHex = `0x${options.chainId.toString(16)}`;
+  const emit = (event, value) => {
+    for (const listener of listeners.get(event) ?? []) listener(value);
+  };
   const provider = {
-    chainId: '0x38',
+    chainId: currentChainHex,
     isMetaMask: true,
     selectedAddress: options.authorized ? account : undefined,
     accounts,
@@ -87,13 +101,22 @@ function installEvmProvider(options) {
     removeListener(event, listener) {
       listeners.get(event)?.delete(listener);
     },
-    async request({ method }) {
-      if (method === 'eth_chainId') return '0x38';
+    async request({ method, params }) {
+      if (method === 'eth_chainId') return currentChainHex;
       if (method === 'eth_accounts' || method === 'eth_requestAccounts') return accounts;
       if (method === 'wallet_getPermissions') {
         return options.authorized ? [{ parentCapability: 'eth_accounts' }] : [];
       }
       if (method === 'wallet_getCapabilities') return {};
+      if (method === 'wallet_switchEthereumChain' || method === 'wallet_addEthereumChain') {
+        const requestedChainId = params?.[0]?.chainId;
+        if (typeof requestedChainId === 'string') {
+          currentChainHex = requestedChainId.toLowerCase();
+          provider.chainId = currentChainHex;
+          emit('chainChanged', currentChainHex);
+        }
+        return null;
+      }
       if (method === 'eth_blockNumber') return '0x1';
       if (method === 'eth_getBalance' || method === 'eth_getTransactionCount') return '0x0';
       if (method === 'eth_estimateGas') return '0x5208';
@@ -105,7 +128,7 @@ function installEvmProvider(options) {
   localStorage.setItem('w.userPreferences.v2', JSON.stringify({
     schemaVersion: 2,
     appearance: {},
-    navigation: { networkKind: 'evm', selectedEvmChainId: 56 },
+    navigation: { networkKind: 'evm', selectedEvmChainId: options.chainId },
     swap: {},
     ui: {},
     chainSettings: {},
@@ -170,11 +193,46 @@ function summarizePaint(paints, name) {
   return paints.find((item) => item.name === name)?.startTime ?? null;
 }
 
-async function applyThrottle(context, page, throttle) {
+function median(values) {
+  const sorted = values.filter((value) => typeof value === 'number').sort((left, right) => left - right);
+  if (!sorted.length) return null;
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : Math.round((sorted[middle - 1] + sorted[middle]) / 2);
+}
+
+function summarizeProfileSamples(profileResults) {
+  const metric = (selector) => median(profileResults.map(selector));
+  return {
+    name: profileResults[0].name,
+    ecosystem: profileResults[0].ecosystem,
+    chainId: profileResults[0].chainId,
+    measurementMode: profileResults[0].measurementMode,
+    samples: profileResults.length,
+    median: {
+      firstShellVisibleWallMs: metric((result) => result.firstShellVisibleWallMs),
+      firstContentfulPaintMs: metric((result) => result.firstContentfulPaintMs),
+      largestContentfulPaintMs: metric((result) => result.largestContentfulPaintMs),
+      swapCoreReadyMs: metric((result) => result.swapCoreReadyMs),
+      coreEncodedScriptBytes: metric((result) => result.coreResources.encodedScriptBytes),
+      coreScriptRequests: metric((result) => result.coreResources.scripts),
+      coreToLcpEncodedScriptBytes: metric((result) => result.resourcePhases.coreToLcp.encodedScriptBytes),
+      postLcpEncodedScriptBytes: metric((result) => result.resourcePhases.postLcp.encodedScriptBytes),
+      viemCryptoBeforeLcp: metric((result) => result.viemCryptoBeforeLcp.length),
+      chainSwitchEncodedScriptBytes: metric((result) => result.chainSwitch?.encodedScriptBytes),
+      chainSwitchScriptRequests: metric((result) => result.chainSwitch?.scripts),
+      rpcRequests: metric((result) => result.requests.rpc),
+      httpApiRequests: metric((result) => result.requests.httpApi),
+      longTaskCount: metric((result) => result.longTasks.count),
+      longTaskDurationMs: metric((result) => result.longTasks.totalDurationMs),
+    },
+  };
+}
+
+async function applyThrottle(context, page, throttle, cacheDisabled = true) {
   if (!throttle) return;
   const session = await context.newCDPSession(page);
   await session.send('Network.enable');
-  await session.send('Network.setCacheDisabled', { cacheDisabled: true });
+  await session.send('Network.setCacheDisabled', { cacheDisabled });
   await session.send('Network.emulateNetworkConditions', {
     offline: false,
     latency: throttle.latency,
@@ -182,6 +240,31 @@ async function applyThrottle(context, page, throttle) {
     uploadThroughput: throttle.uploadThroughput,
   });
   await session.send('Emulation.setCPUThrottlingRate', { rate: throttle.cpuThrottlingRate });
+}
+
+function summarizeLocalResources(localDetails, predicate) {
+  const details = localDetails.filter((request) => request.startTime !== null && predicate(request.startTime));
+  const scripts = details.filter((request) => request.resourceType === 'script');
+  return {
+    local: details.length,
+    scripts: scripts.length,
+    encodedScriptBytes: scripts.reduce((total, request) => total + (request.encodedBodySize ?? 0), 0),
+    localDetails: details,
+  };
+}
+
+async function switchEvmChain(page, chainId) {
+  const targetName = EVM_CHAIN_NAMES[chainId];
+  if (!targetName) throw new Error(`Unsupported switch target ${chainId}`);
+  await page.locator('button.chain-pill').click();
+  const target = page.locator('button.network-selection-item').filter({ hasText: targetName });
+  await target.waitFor({ state: 'visible', timeout: 5_000 });
+  await target.click();
+  await page.waitForFunction(
+    (name) => document.querySelector('button.chain-pill')?.textContent?.includes(name),
+    targetName,
+    { timeout: 5_000 },
+  );
 }
 
 async function runProfile(profile) {
@@ -192,7 +275,7 @@ async function runProfile(profile) {
   await context.addInitScript(installPerformanceObservers);
   if (profile.install) await context.addInitScript(profile.install, profile.installOptions);
   const page = await context.newPage();
-  await applyThrottle(context, page, profile.throttle);
+  await applyThrottle(context, page, profile.throttle, profile.cacheDisabled ?? Boolean(profile.throttle));
   const startedAt = Date.now();
   const requests = [];
   const failed = [];
@@ -244,6 +327,15 @@ async function runProfile(profile) {
   if (profile.expectedCore) {
     await page.waitForSelector('[data-first-screen-state="swap-core-ready"]', { timeout: 10_000 });
   }
+  let switchStartMs = null;
+  if (profile.switchToChainId) {
+    await page.waitForTimeout(1_000);
+    switchStartMs = await page.evaluate(() => {
+      performance.mark('evm-chain-switch-start');
+      return Math.round(performance.now());
+    });
+    await switchEvmChain(page, profile.switchToChainId);
+  }
   await page.waitForTimeout(3_000);
 
   const performanceData = await page.evaluate(() => {
@@ -277,6 +369,7 @@ async function runProfile(profile) {
         document.querySelector('button.swap-cta')?.textContent?.trim() ??
         '',
       swapCoreReadyMs: performance.getEntriesByName('swap-core-ready')[0]?.startTime ?? null,
+      observedAtMs: Math.round(performance.now()),
       metrics: window.__wFirstScreenMetrics ?? { lcpMs: null, cls: 0, longTasks: [] },
     };
   });
@@ -284,13 +377,15 @@ async function runProfile(profile) {
   const rpcRequests = requests.filter((request) => request.isRpc);
   const localRequests = requests.filter((request) => request.isLocal);
   const httpApiRequests = requests.filter((request) => request.isHttpApi);
-  const localResourceByUrl = new Map(
-    performanceData.resources
-      .filter((item) => item.name.startsWith(`${targetOrigin}/`) || item.name === targetOrigin)
-      .map((item) => [item.name, item]),
-  );
+  const localResourceQueues = new Map();
+  for (const resource of performanceData.resources) {
+    if (!resource.name.startsWith(`${targetOrigin}/`) && resource.name !== targetOrigin) continue;
+    const queue = localResourceQueues.get(resource.name) ?? [];
+    queue.push(resource);
+    localResourceQueues.set(resource.name, queue);
+  }
   const localDetails = localRequests.map((request) => {
-    const resource = localResourceByUrl.get(request.url);
+    const resource = localResourceQueues.get(request.url)?.shift();
     return {
       atMs: request.atMs,
       startTime: resource?.startTime ?? null,
@@ -321,12 +416,45 @@ async function runProfile(profile) {
     .filter((item) => item.name.startsWith(`${targetOrigin}/`) || item.name === targetOrigin)
     .sort((a, b) => (b.encodedBodySize ?? 0) - (a.encodedBodySize ?? 0))
     .slice(0, 10);
+  const lcpCutoffMs = performanceData.metrics.lcpMs;
+  const coreToLcpResources = performanceData.swapCoreReadyMs !== null
+    && lcpCutoffMs !== null
+    && lcpCutoffMs >= performanceData.swapCoreReadyMs
+    ? summarizeLocalResources(
+        localDetails,
+        (startTime) => startTime > performanceData.swapCoreReadyMs && startTime <= lcpCutoffMs,
+      )
+    : summarizeLocalResources([], () => false);
+  const postLcpStartMs = Math.max(
+    performanceData.swapCoreReadyMs ?? 0,
+    lcpCutoffMs ?? performanceData.swapCoreReadyMs ?? 0,
+  );
+  const postLcpResources = summarizeLocalResources(
+    localDetails,
+    (startTime) => startTime > postLcpStartMs && startTime <= performanceData.observedAtMs,
+  );
+  const viemCryptoBeforeLcp = lcpCutoffMs === null
+    ? []
+    : localDetails.filter((request) => (
+        request.startTime !== null
+        && request.startTime <= lcpCutoffMs
+        && viemRuntimePatterns.some((pattern) => pattern.test(request.url))
+      ));
+  const switchResources = switchStartMs === null
+    ? null
+    : summarizeLocalResources(
+        localDetails,
+        (startTime) => startTime >= switchStartMs && startTime <= performanceData.observedAtMs,
+      );
 
   const result = {
     name: profile.name,
     ecosystem: profile.ecosystem,
+    chainId: profile.chainId ?? null,
+    measurementMode: profile.switchToChainId ? 'warm-chain-switch' : 'cold-start',
     targetUrl,
     throttle: profile.throttle ?? null,
+    cacheDisabled: profile.cacheDisabled ?? Boolean(profile.throttle),
     domContentLoadedWallMs,
     firstShellVisibleWallMs,
     loadWallMs,
@@ -349,6 +477,20 @@ async function runProfile(profile) {
       encodedScriptBytes: coreEncodedScriptBytes,
       localDetails: coreLocalDetails,
     },
+    resourcePhases: {
+      coreToLcp: coreToLcpResources,
+      postLcp: postLcpResources,
+    },
+    viemCryptoBeforeLcp,
+    chainSwitch: switchResources
+      ? {
+          fromChainId: profile.installOptions.chainId,
+          toChainId: profile.switchToChainId,
+          cacheMode: 'warm',
+          startTimeMs: switchStartMs,
+          ...switchResources,
+        }
+      : null,
     requests: {
       total: requests.length,
       local: localRequests.length,
@@ -401,23 +543,77 @@ const profiles = [
     expectedCore: false,
   },
   {
-    name: 'mobile-evm-unconnected-fast4g',
+    name: 'mobile-bsc-unconnected-fast4g',
     ecosystem: 'evm',
+    chainId: 56,
     contextOptions: { ...mobileDevice },
     throttle: fast4g,
     install: installEvmProvider,
-    installOptions: { authorized: false },
+    installOptions: { authorized: false, chainId: 56 },
     forbiddenPatterns: solanaResourcePatterns,
     requiredPatterns: [/EvmShell/i, /SwapPage/i],
     expectedCore: true,
   },
   {
-    name: 'mobile-evm-authorized-fast4g',
+    name: 'mobile-bsc-authorized-fast4g',
     ecosystem: 'evm',
+    chainId: 56,
     contextOptions: { ...mobileDevice },
     throttle: fast4g,
     install: installEvmProvider,
-    installOptions: { authorized: true },
+    installOptions: { authorized: true, chainId: 56 },
+    forbiddenPatterns: solanaResourcePatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-base-unconnected-fast4g',
+    ecosystem: 'evm',
+    chainId: 8453,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    install: installEvmProvider,
+    installOptions: { authorized: false, chainId: 8453 },
+    forbiddenPatterns: solanaResourcePatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-base-authorized-fast4g',
+    ecosystem: 'evm',
+    chainId: 8453,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    install: installEvmProvider,
+    installOptions: { authorized: true, chainId: 8453 },
+    forbiddenPatterns: solanaResourcePatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-bsc-to-base-warm-fast4g',
+    ecosystem: 'evm',
+    chainId: 56,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    cacheDisabled: false,
+    install: installEvmProvider,
+    installOptions: { authorized: true, chainId: 56 },
+    switchToChainId: 8453,
+    forbiddenPatterns: solanaResourcePatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-base-to-bsc-warm-fast4g',
+    ecosystem: 'evm',
+    chainId: 8453,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    cacheDisabled: false,
+    install: installEvmProvider,
+    installOptions: { authorized: true, chainId: 8453 },
+    switchToChainId: 56,
     forbiddenPatterns: solanaResourcePatterns,
     requiredPatterns: [/EvmShell/i, /SwapPage/i],
     expectedCore: true,
@@ -434,20 +630,43 @@ const profiles = [
   },
 ];
 const results = [];
-for (const profile of profiles) results.push(await runProfile(profile));
+for (const profile of profiles) {
+  for (let sample = 1; sample <= sampleCount; sample += 1) {
+    const result = await runProfile(profile);
+    results.push({ ...result, sample });
+  }
+}
+const summaries = profiles.map((profile) =>
+  summarizeProfileSamples(results.filter((result) => result.name === profile.name)),
+);
 
 mkdirSync(resolve('.tmp'), { recursive: true });
-writeFileSync(outputPath, `${JSON.stringify({ generatedAt: new Date().toISOString(), results }, null, 2)}\n`);
+writeFileSync(outputPath, `${JSON.stringify({
+  generatedAt: new Date().toISOString(),
+  sampleCount,
+  groups: {
+    coldStarts: summaries.filter((summary) => summary.measurementMode === 'cold-start'),
+    warmChainSwitches: summaries.filter((summary) => summary.measurementMode === 'warm-chain-switch'),
+  },
+  results,
+}, null, 2)}\n`);
 
 for (const result of results) {
+  const formatMs = (value) => value === null ? 'n/a' : `${value}ms`;
   console.log(
     [
-      `[${result.name}]`,
+      `[${result.name}#${result.sample}]`,
       `shell=${result.firstShellVisibleWallMs}ms`,
-      `fcp=${result.firstContentfulPaintMs ?? 'n/a'}ms`,
-      `lcp=${result.largestContentfulPaintMs ?? 'n/a'}ms`,
-      `core=${result.swapCoreReadyMs ?? 'n/a'}ms`,
-      `coreJs=${Math.round(result.coreResources.encodedScriptBytes / 1024)}KB/${result.coreResources.scripts}`,
+      `fcp=${formatMs(result.firstContentfulPaintMs)}`,
+      `lcp=${formatMs(result.largestContentfulPaintMs)}`,
+      `core=${formatMs(result.swapCoreReadyMs)}`,
+      `coreJs=${(result.coreResources.encodedScriptBytes / 1024).toFixed(2)}KiB/${result.coreResources.scripts}`,
+      `coreToLcpJs=${(result.resourcePhases.coreToLcp.encodedScriptBytes / 1024).toFixed(2)}KiB`,
+      `postLcpJs=${(result.resourcePhases.postLcp.encodedScriptBytes / 1024).toFixed(2)}KiB`,
+      `viemBeforeLcp=${result.viemCryptoBeforeLcp.length}`,
+      result.chainSwitch
+        ? `switchJs=${(result.chainSwitch.encodedScriptBytes / 1024).toFixed(2)}KiB/${result.chainSwitch.scripts}`
+        : '',
       `load=${result.loadWallMs}ms`,
       `rpc=${result.requests.rpc}`,
       `httpApi=${result.requests.httpApi}`,
@@ -455,8 +674,28 @@ for (const result of results) {
       `missingRequired=${result.requests.missingRequiredResources.length}`,
       `consoleErrors=${result.consoleErrors.length}`,
       `overflow=${result.layout.hasHorizontalOverflow}`,
-    ].join(' '),
+    ].filter(Boolean).join(' '),
   );
+}
+if (sampleCount > 1) {
+  for (const summary of summaries) {
+    const coreReady = summary.median.swapCoreReadyMs === null
+      ? 'n/a'
+      : `${summary.median.swapCoreReadyMs}ms`;
+    console.log(
+      [
+        `[${summary.name}:median/${summary.samples}]`,
+        `core=${coreReady}`,
+        `coreJs=${((summary.median.coreEncodedScriptBytes ?? 0) / 1024).toFixed(2)}KiB/${summary.median.coreScriptRequests ?? 0}`,
+        `coreToLcpJs=${((summary.median.coreToLcpEncodedScriptBytes ?? 0) / 1024).toFixed(2)}KiB`,
+        `postLcpJs=${((summary.median.postLcpEncodedScriptBytes ?? 0) / 1024).toFixed(2)}KiB`,
+        `viemBeforeLcp=${summary.median.viemCryptoBeforeLcp ?? 0}`,
+        summary.measurementMode === 'warm-chain-switch'
+          ? `switchJs=${((summary.median.chainSwitchEncodedScriptBytes ?? 0) / 1024).toFixed(2)}KiB/${summary.median.chainSwitchScriptRequests ?? 0}`
+          : '',
+      ].filter(Boolean).join(' '),
+    );
+  }
 }
 console.log(`Wrote ${outputPath}`);
 

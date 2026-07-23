@@ -6,6 +6,18 @@ import { build } from 'vite';
 
 const outputPath = path.resolve('.tmp/bundle-report-latest.json');
 const moduleGraph = new Map();
+const ONE_KIB = 1024;
+const chainSpecificModulePatterns = {
+  bsc: [
+    /\/domains\/quotes\/internal\//,
+    /\/features\/swap\/modes\/(?:fourmeme|openfour|flap)\//,
+    /\/features\/liquidity\/config\/(?:pancake|fstswap)\.ts$/,
+    /\/features\/liquidity\/adapters\/v[23]\/(?:pancake|fstswap)-/,
+  ],
+  base: [
+    /\/domains\/handler\/handler-route-aware-/,
+  ],
+};
 const normalizeModuleId = (moduleId) => path.relative(process.cwd(), moduleId.split('?', 1)[0]).replace(/\\/g, '/');
 const result = await build({
   plugins: [{
@@ -72,6 +84,19 @@ function buildStaticChunkGraph(rootName) {
   }
   return {
     gzipBytes: graph.reduce((total, chunk) => total + chunk.gzipBytes, 0),
+    smallChunks: graph.filter((chunk) => chunk.gzipBytes < ONE_KIB),
+    chunks: graph,
+  };
+}
+
+function buildNamedChunkSet(names) {
+  const graph = names
+    .map((name) => chunks.find((chunk) => chunk.name === name))
+    .filter(Boolean)
+    .map((chunk) => ({ fileName: chunk.fileName, name: chunk.name, gzipBytes: chunk.gzipBytes }));
+  return {
+    gzipBytes: graph.reduce((total, chunk) => total + chunk.gzipBytes, 0),
+    smallChunks: graph.filter((chunk) => chunk.gzipBytes < ONE_KIB),
     chunks: graph,
   };
 }
@@ -82,6 +107,43 @@ const staticGraphs = {
   SwapPage: buildStaticChunkGraph('SwapPage'),
   SolanaShell: buildStaticChunkGraph('SolanaShell'),
 };
+const runtimeClosures = {
+  evmViemAndCrypto: buildNamedChunkSet(['evm-viem', 'evm-crypto']),
+  evmViemStatic: buildStaticChunkGraph('evm-viem'),
+};
+
+function collectStaticEntryModules() {
+  const byFileName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
+  return new Map(
+    Object.entries(staticGraphs).map(([entryName, graph]) => [
+      entryName,
+      new Set(
+        (graph?.chunks ?? []).flatMap((graphChunk) => byFileName.get(graphChunk.fileName)?.modules ?? []),
+      ),
+    ]),
+  );
+}
+
+function collectChainSpecificModules() {
+  const staticEntryModules = collectStaticEntryModules();
+  return Object.fromEntries(
+    Object.entries(chainSpecificModulePatterns).map(([chain, patterns]) => {
+      const modules = [...new Set(chunks.flatMap((chunk) => chunk.modules))]
+        .filter((moduleId) => patterns.some((pattern) => pattern.test(moduleId)))
+        .map((moduleId) => ({
+          moduleId,
+          chunkNames: chunks.filter((chunk) => chunk.modules.includes(moduleId)).map((chunk) => chunk.name),
+          staticEntries: [...staticEntryModules.entries()]
+            .filter(([, modulesByEntry]) => modulesByEntry.has(moduleId))
+            .map(([entryName]) => entryName),
+        }))
+        .sort((left, right) => left.moduleId.localeCompare(right.moduleId));
+      return [chain, modules];
+    }),
+  );
+}
+
+const chainSpecificModules = collectChainSpecificModules();
 
 await mkdir(path.dirname(outputPath), { recursive: true });
 await writeFile(outputPath, `${JSON.stringify({
@@ -89,15 +151,34 @@ await writeFile(outputPath, `${JSON.stringify({
   chunks,
   assets,
   staticGraphs,
+  runtimeClosures,
+  chainSpecificModules,
   moduleGraph: Object.fromEntries([...moduleGraph.entries()].sort(([left], [right]) => left.localeCompare(right))),
 }, null, 2)}\n`);
 
 for (const chunk of chunks.slice(0, 15)) {
   console.log(
-    `${chunk.name.padEnd(34)} gzip=${(chunk.gzipBytes / 1024).toFixed(2)}KB modules=${chunk.modules.length} imports=${chunk.imports.length}`,
+    `${chunk.name.padEnd(34)} gzip=${chunk.gzipBytes}B/${(chunk.gzipBytes / ONE_KIB).toFixed(2)}KiB modules=${chunk.modules.length} imports=${chunk.imports.length}`,
   );
 }
 for (const [name, graph] of Object.entries(staticGraphs)) {
-  if (graph) console.log(`${name.padEnd(34)} static=${(graph.gzipBytes / 1024).toFixed(2)}KB/${graph.chunks.length} chunks`);
+  if (graph) {
+    console.log(
+      `${name.padEnd(34)} static=${graph.gzipBytes}B/${(graph.gzipBytes / ONE_KIB).toFixed(2)}KiB/${graph.chunks.length} chunks small<1KiB=${graph.smallChunks.length}`,
+    );
+  }
+}
+for (const [name, graph] of Object.entries(runtimeClosures)) {
+  if (graph) {
+    console.log(
+      `${name.padEnd(34)} closure=${graph.gzipBytes}B/${(graph.gzipBytes / ONE_KIB).toFixed(2)}KiB/${graph.chunks.length} chunks`,
+    );
+  }
+}
+for (const [chain, modules] of Object.entries(chainSpecificModules)) {
+  const staticReferences = modules.filter((module) => module.staticEntries.length > 0);
+  console.log(
+    `${`${chain}-specific`.padEnd(34)} modules=${modules.length} staticReferenced=${staticReferences.length}`,
+  );
 }
 console.log(`Wrote ${outputPath}`);
