@@ -96,6 +96,8 @@ Exact Output：
 - 自动滑点优先级为：当前方向 Handler fresh 实测 > GoPlus/Honeypot 有效方向平均 > 已保存手动滑点。超过 10% 只切换 warning 样式，不额外阻止提交。
 - 提交时可等待 selection 已启动的同一测税 Promise；无可用测税结果时沿用当前第三方/手动候补，不能重复测税或用“税率尚未确认”永久阻断。
 
+Base Handler 候选采用更窄的能力边界：只接受 V2/V3 单池 leg 的逐腿同池直接反转买卖 Route，不提供 `simulateTokenTaxes` independent-route 入口；其他 route family 统一不可用并沿用现有第三方/手动候补。该规则仅在 Base Handler 完成部署后原子接入时启用，当前运行链路仍保持完全跳过。
+
 ## RPC 故障切换
 
 RouteFi direct quote 按当前健康顺序逐节点尝试：

@@ -5,9 +5,10 @@
 ## 当前能力
 
 - `Handler.sol`
-  - `getTokenPricesWithRoutes`：消费前端已经取得的 WETH 锚定 Route，读取 V2/V3/Pancake Infinity/Uniswap V4 池状态，并结合 Base ETH/USD Oracle 返回 USD X18 参考价格。
-  - `simulateTokenTaxesWithRoutes`：使用调用方提供且经过连续性、首尾 token、腿数及 routeHash 校验的买卖 Route 执行 V2/V3 等固定路线测税。
-  - `simulateTokenTaxes`：只用于低频测税的独立寻路回退，不进入价格轮询或用户交易提交。
+  - `getTokenPricesWithRoutes`：消费前端已经取得的 WETH 锚定 Route，只读取单池 V2/V3 状态，并结合 Base ETH/USD Oracle 返回 USD X18 参考价格；其他 route family 返回 `UNSUPPORTED_ROUTE`。
+  - 价格读取先检查 Chainlink Base Sequencer Uptime Feed：Sequencer 停机或恢复后 3600 秒宽限期尚未结束时返回 `SEQUENCER_UNAVAILABLE`，不输出价格。
+  - `simulateTokenTaxesWithRoutes`：只接受 V2/V3、1–4 条连续且每 leg 单池的买入 Route 及逐腿同池直接反转卖出 Route；校验两条 routeHash、adapter、venue、pool、fee、poolHops 和规范反向 adapterData 后执行固定路线测税。
+  - 不包含 `simulateTokenTaxes` independent-route 入口；Infinity、Uniswap V4、Custom Router、Native Bridge、未知协议和不支持的 route shape 统一不可用，但不影响 RouteFi 正常报价与交易。
   - `withdrawAllNative` / `withdrawAllToken`：仅 immutable owner 可调用，一次提取全部 ETH 或指定 ERC-20，收款地址固定为 owner。
   - 不包含 `detectTokenPoolTypes`，Base 前端以后也不得发起该读取。
 - `deployments/base-mainnet.json`
@@ -23,6 +24,7 @@
 - 验证脚本只使用 `eth_call`、只读合约调用和 `stateOverride`，不会部署、充值、签名或广播交易。
 - Base Handler 地址仍未配置；不得用零地址、BSC 地址或测试地址占位。
 - Solidity 固定地址均使用已核验的 Base 地址；QuoteEngine 与 SwapExecutor 由调用方传入，并检查非零和 runtime code。
+- Base Sequencer Uptime Feed 使用 Chainlink 官方 proxy；该 proxy 当前 aggregator runtime 已验证，但 aggregator 可变化，部署前必须重新核对官方资料、proxy 与当前 aggregator。
 - 提款脚本执行前会校验 chainId、Handler bytecode、on-chain owner、余额，并先执行 `simulateContract`。
 - 提款脚本只有在操作者手工提供与外部部署记录完全一致的 `--confirm-handler` 后才可能广播；ERC-20 还必须提供完全一致的 `--confirm-token`。
 
@@ -69,8 +71,9 @@ pnpm run withdraw:handler:base -- --token <代币地址> --confirm-token <同一
 
 ## 当前只读结论
 
-- 完整 Handler 当前 creation/runtime 为 `18,079 / 18,027 bytes`，低于 EIP-170 的 `24,576 bytes` 上限；测试 owner 注入后的 runtime hash 为 `0x281d6b80a41e29fa4ce09bc02ccfb545296950078bde2a8883afd52d1f76e40a`。
+- 完整 Handler 当前 creation/runtime 为 `14,308 / 14,256 bytes`，低于 EIP-170 的 `24,576 bytes` 上限；测试 owner 注入后的 runtime hash 为 `0x93fd1263aad822b6f1139cde312eb557e43b9ccd7ac4f4e8f1535dc84c1fdde9`。
 - 四个用户提供的 Base token 已通过完整 Handler 的 route-aware V2/V3 价格与跨 RPC Gas 门禁；价格算法使用池现货比例，Quote 输出只作为质量门禁。
-- USDC 的 `0.0001 ETH` 向量已通过完整 Handler 的独立寻路与 routed 买入、卖出、转账三阶段 `eth_call/stateOverride` 模拟。
-- 安全向量覆盖 owner、非 owner 提款、ETH/ERC-20 全额提取、返回 false 的 token、Route hash 篡改、非法 RouteFi 合约和 runtime 大小。
-- 当前结论仅允许继续部署前验收，不等于已部署或已启用。V4/Infinity 仍需使用主网真实 route 样本完成专项门禁。
+- Base Sequencer Uptime Feed 已通过 Base 官方 RPC 与 PublicNode 的 proxy/runtime/round/aggregator 校验；Sequencer-down 状态覆盖返回 `SEQUENCER_UNAVAILABLE` 和零价格。
+- USDC 的 `0.0001 ETH` V2/V3 direct-reverse 向量已通过买入、卖出、转账三阶段 `eth_call/stateOverride` 模拟，`statusBits=7`、`failedStage=0`。
+- 安全向量覆盖 owner、非 owner 提款、ETH/ERC-20 全额提取、返回 false 的 token、Route hash 篡改、V4 不支持、非直接反转、非法 RouteFi 合约和 runtime 大小。
+- 当前结论仅允许继续部署前验收，不等于已部署或已启用。V4/Infinity 不再是 Base Handler 部署门禁。

@@ -90,7 +90,8 @@ contract Handler {
         UNSUPPORTED_ROUTE,
         ORACLE_UNAVAILABLE,
         POOL_READ_FAILED,
-        QUALITY_REJECTED
+        QUALITY_REJECTED,
+        SEQUENCER_UNAVAILABLE
     }
 
     struct PriceResult {
@@ -100,7 +101,6 @@ contract Handler {
     }
 
     struct TaxExecutionPlan {
-        bool providedRoutes;
         RouteFiRoute buyRoute;
         RouteFiRoute sellRoute;
         uint256 buyExpectedOut;
@@ -116,43 +116,7 @@ contract Handler {
         uint256 transferReceived;
     }
 
-    struct PancakeInfinityPool {
-        bytes32 poolId;
-        bytes32 venueKey;
-        address poolManager;
-        address currency0;
-        address currency1;
-        address hooks;
-        uint24 fee;
-        int24 tickSpacing;
-        bytes32 parameters;
-        bytes hookData;
-        bytes32 hookDataHash;
-        bool quoteEnabled;
-        bool swapEnabled;
-        uint8 hookStatus;
-        bytes extraData;
-    }
-
-    struct UniV4Pool {
-        bytes32 poolId;
-        bytes32 venueKey;
-        address poolManager;
-        address currency0;
-        address currency1;
-        uint24 fee;
-        int24 tickSpacing;
-        address hooks;
-        bytes hookData;
-        bytes32 hookDataHash;
-        bool quoteEnabled;
-        bool swapEnabled;
-        uint8 hookStatus;
-        bytes extraData;
-    }
-
     error TooManyBatchItems();
-    error OnlySelf();
     error InvalidTaxRequest();
     error InvalidTaxRoute(uint8 stage);
     error InvalidQuoteEngine();
@@ -193,18 +157,15 @@ contract Handler {
     address private constant ETH_USD_ORACLE =
         0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70;
 
-    // Uniswap V4 Base StateView:
-    // https://developers.uniswap.org/docs/protocols/v4/deployments
-    address private constant UNISWAP_V4_STATE_VIEW =
-        0xA3c0c9b65baD0b08107Aa264b0f3dB444b867A71;
+    // Chainlink Base Mainnet Sequencer Uptime Feed proxy:
+    // https://docs.chain.link/data-feeds/l2-sequencer-feeds
+    address private constant BASE_SEQUENCER_UPTIME_FEED =
+        0xBCF85224fc0756B9Fa45aA7892530B47e10b6433;
 
     uint8 private constant FEE_MODE_FROM_INPUT = 0;
     uint8 private constant FEE_MODE_FROM_OUTPUT = 1;
     uint8 private constant PROTOCOL_V2_LIKE = 0;
     uint8 private constant PROTOCOL_V3_LIKE = 1;
-    uint8 private constant PROTOCOL_INFINITY = 2;
-    uint8 private constant PROTOCOL_UNISWAP_V4 = 4;
-    uint8 private constant PROTOCOL_NATIVE_BRIDGE = 5;
     uint8 private constant TAX_BUY = 1;
     uint8 private constant TAX_SELL = 2;
     uint8 private constant TAX_TRANSFER = 4;
@@ -217,17 +178,11 @@ contract Handler {
     uint256 private constant Q96 = 0x1000000000000000000000000;
     uint256 private constant PREFUNDED_TAX_SIMULATION_AMOUNT = 0.0001 ether;
     uint256 private constant MAX_ORACLE_STALE_SECONDS = 3600;
+    uint256 private constant SEQUENCER_GRACE_PERIOD_SECONDS = 3600;
     uint256 private constant MAX_BATCH_SIZE = 20;
     uint256 private constant MAX_ROUTE_LEGS = 4;
     uint256 private constant MAX_QUOTE_SPOT_DEVIATION_BPS = 3000;
     uint16 private constant DEFAULT_SLIPPAGE_BPS = 100;
-
-    bytes4 private constant QUOTE_BEST_EXACT_INPUT_SELECTOR =
-        bytes4(
-            keccak256(
-                "quoteBestExactInput((address,address,uint256,uint256,uint8),uint16)"
-            )
-        );
     bytes4 private constant QUOTE_ROUTE_EXACT_INPUT_SELECTOR =
         bytes4(
             keccak256(
@@ -251,10 +206,6 @@ contract Handler {
     bytes4 private constant SLOT0_SELECTOR = bytes4(keccak256("slot0()"));
     bytes4 private constant LIQUIDITY_SELECTOR =
         bytes4(keccak256("liquidity()"));
-    bytes4 private constant GET_SLOT0_SELECTOR =
-        bytes4(keccak256("getSlot0(bytes32)"));
-    bytes4 private constant GET_LIQUIDITY_SELECTOR =
-        bytes4(keccak256("getLiquidity(bytes32)"));
     bytes4 private constant LATEST_ROUND_DATA_SELECTOR =
         bytes4(keccak256("latestRoundData()"));
     bytes4 private constant BALANCE_OF_SELECTOR =
@@ -309,6 +260,16 @@ contract Handler {
 
         results = new PriceResult[](requests.length);
         if (requests.length == 0) return results;
+        if (!_isSequencerReady()) {
+            for (uint256 i = 0; i < requests.length; i += 1) {
+                results[i] = _result(
+                    PriceStatus.SEQUENCER_UNAVAILABLE,
+                    0,
+                    0
+                );
+            }
+            return results;
+        }
         (bool oracleOk, uint256 ethUsdX18) = _readEthUsdX18();
         for (uint256 i = 0; i < requests.length; i += 1) {
             results[i] = _priceOf(
@@ -318,16 +279,6 @@ contract Handler {
                 ethUsdX18
             );
         }
-    }
-
-    function simulateTokenTaxes(
-        RouteFiContracts calldata routeFi,
-        TaxSimulationRequest calldata request
-    ) external payable {
-        _validateRouteFiContracts(routeFi);
-        _validateTaxRequest(request);
-        TaxExecutionPlan memory plan;
-        _simulateTokenTaxes(routeFi, request, plan);
     }
 
     function simulateTokenTaxesWithRoutes(
@@ -360,32 +311,21 @@ contract Handler {
                             routeFi.quoteEngine,
                             request.sellRoute
                         )
+                        || !_areDirectReverseRoutes(
+                            request.buyRoute,
+                            request.sellRoute
+                        )
                 )
         ) {
             revert InvalidTaxRoute(STAGE_SELL);
         }
 
         TaxExecutionPlan memory plan = TaxExecutionPlan({
-            providedRoutes: true,
             buyRoute: request.buyRoute,
             sellRoute: request.sellRoute,
             buyExpectedOut: request.buyExpectedOut
         });
         _simulateTokenTaxes(routeFi, request.base, plan);
-    }
-
-    function __decodeInfinity(
-        bytes calldata data
-    ) external view returns (PancakeInfinityPool memory pool, bool zeroForOne) {
-        if (msg.sender != address(this)) revert OnlySelf();
-        return abi.decode(data, (PancakeInfinityPool, bool));
-    }
-
-    function __decodeUniV4(
-        bytes calldata data
-    ) external view returns (UniV4Pool memory pool, bool zeroForOne) {
-        if (msg.sender != address(this)) revert OnlySelf();
-        return abi.decode(data, (UniV4Pool, bool));
     }
 
     function _priceOf(
@@ -489,28 +429,8 @@ contract Handler {
         }
         buyParams.amountIn = sampleAmountIn;
 
-        RouteFiRoute memory buyRoute;
-        uint256 expectedBuyOut;
-        if (plan.providedRoutes) {
-            buyRoute = plan.buyRoute;
-            expectedBuyOut = plan.buyExpectedOut;
-        } else {
-            QuoteResult memory buyQuote =
-                _quoteBestExactInput(routeFi.quoteEngine, buyParams);
-            if (
-                !buyQuote.ok
-                    || buyQuote.amountOut == 0
-                    || !_isValidTaxRoute(buyQuote.route, buyParams)
-                    || !_hasValidRouteHash(
-                        routeFi.quoteEngine,
-                        buyQuote.route
-                    )
-            ) {
-                _revertTaxResult(state, STAGE_BUY, 0);
-            }
-            buyRoute = buyQuote.route;
-            expectedBuyOut = buyQuote.amountOut;
-        }
+        RouteFiRoute memory buyRoute = plan.buyRoute;
+        uint256 expectedBuyOut = plan.buyExpectedOut;
 
         (bool buyOk, uint256 amountOut) = _simulateBuy(
             routeFi.swapExecutor,
@@ -616,22 +536,12 @@ contract Handler {
         }
         sellParams.amountIn = sellAmount;
 
-        RouteFiRoute memory sellRoute;
-        QuoteResult memory sellQuote;
-        if (plan.providedRoutes) {
-            sellRoute = plan.sellRoute;
-            sellQuote = _quoteRouteExactInput(
-                routeFi.quoteEngine,
-                sellParams,
-                sellRoute
-            );
-        } else {
-            sellQuote = _quoteBestExactInput(
-                routeFi.quoteEngine,
-                sellParams
-            );
-            sellRoute = sellQuote.route;
-        }
+        RouteFiRoute memory sellRoute = plan.sellRoute;
+        QuoteResult memory sellQuote = _quoteRouteExactInput(
+            routeFi.quoteEngine,
+            sellParams,
+            sellRoute
+        );
         if (
             !sellQuote.ok
                 || sellQuote.amountOut == 0
@@ -699,21 +609,6 @@ contract Handler {
             state.transferSent,
             state.transferReceived
         );
-    }
-
-    function _quoteBestExactInput(
-        address quoteEngine,
-        QuoteParams memory params
-    ) private returns (QuoteResult memory result) {
-        (bool success, bytes memory data) = quoteEngine.call(
-            abi.encodeWithSelector(
-                QUOTE_BEST_EXACT_INPUT_SELECTOR,
-                params,
-                DEFAULT_SLIPPAGE_BPS
-            )
-        );
-        if (!success || data.length == 0) return result;
-        result = abi.decode(data, (QuoteResult));
     }
 
     function _quoteRouteExactInput(
@@ -809,7 +704,87 @@ contract Handler {
             route,
             params.tokenIn,
             params.tokenOut
-        );
+        ) && _isSupportedV2V3Route(route);
+    }
+
+    function _isSupportedV2V3Route(
+        RouteFiRoute memory route
+    ) private pure returns (bool) {
+        if (
+            route.poolHopCount != route.legs.length
+                || route.legs.length == 0
+        ) {
+            return false;
+        }
+        for (uint256 i = 0; i < route.legs.length; i += 1) {
+            RouteFiLeg memory leg = route.legs[i];
+            if (
+                leg.poolHops != 1
+                    || (
+                        leg.protocolType != PROTOCOL_V2_LIKE
+                            && leg.protocolType != PROTOCOL_V3_LIKE
+                    )
+                    || !_hasCanonicalAdapterData(leg)
+            ) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    function _areDirectReverseRoutes(
+        RouteFiRoute memory buyRoute,
+        RouteFiRoute memory sellRoute
+    ) private pure returns (bool) {
+        uint256 legCount = buyRoute.legs.length;
+        if (
+            legCount == 0
+                || sellRoute.legs.length != legCount
+                || sellRoute.poolHopCount != buyRoute.poolHopCount
+        ) {
+            return false;
+        }
+        for (uint256 i = 0; i < legCount; i += 1) {
+            RouteFiLeg memory buyLeg = buyRoute.legs[legCount - 1 - i];
+            RouteFiLeg memory sellLeg = sellRoute.legs[i];
+            if (
+                sellLeg.protocolType != buyLeg.protocolType
+                    || sellLeg.venueKey != buyLeg.venueKey
+                    || sellLeg.adapter != buyLeg.adapter
+                    || sellLeg.tokenIn != buyLeg.tokenOut
+                    || sellLeg.tokenOut != buyLeg.tokenIn
+                    || sellLeg.pool != buyLeg.pool
+                    || sellLeg.fee != buyLeg.fee
+                    || sellLeg.poolHops != buyLeg.poolHops
+                    || !_hasCanonicalAdapterData(sellLeg)
+            ) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    function _hasCanonicalAdapterData(
+        RouteFiLeg memory leg
+    ) private pure returns (bool) {
+        bytes memory expected;
+        if (leg.protocolType == PROTOCOL_V2_LIKE) {
+            address[] memory path = new address[](2);
+            path[0] = leg.tokenIn;
+            path[1] = leg.tokenOut;
+            expected = abi.encode(path);
+        } else if (leg.protocolType == PROTOCOL_V3_LIKE) {
+            expected = abi.encode(
+                abi.encodePacked(
+                    leg.tokenIn,
+                    leg.fee,
+                    leg.tokenOut
+                )
+            );
+        } else {
+            return false;
+        }
+        return keccak256(leg.adapterData) == keccak256(expected);
     }
 
     function _hasValidStructure(
@@ -889,29 +864,7 @@ contract Handler {
         if (leg.protocolType == PROTOCOL_V3_LIKE) {
             return _v3SpotOutPerIn(leg);
         }
-        if (leg.protocolType == PROTOCOL_INFINITY) {
-            return _infinitySpotOutPerIn(leg);
-        }
-        if (leg.protocolType == PROTOCOL_UNISWAP_V4) {
-            return _uniV4SpotOutPerIn(leg);
-        }
-        if (leg.protocolType == PROTOCOL_NATIVE_BRIDGE) {
-            return _nativeBridgeSpotOutPerIn(leg);
-        }
         return (PriceStatus.UNSUPPORTED_ROUTE, 0);
-    }
-
-    function _nativeBridgeSpotOutPerIn(
-        RouteFiLeg calldata leg
-    ) private pure returns (PriceStatus, uint256) {
-        bool wrap =
-            leg.tokenIn == ZERO_ADDRESS && leg.tokenOut == WETH;
-        bool unwrap =
-            leg.tokenIn == WETH && leg.tokenOut == ZERO_ADDRESS;
-        if (!wrap && !unwrap) {
-            return (PriceStatus.INVALID_ROUTE, 0);
-        }
-        return (PriceStatus.OK, ONE_X18);
     }
 
     function _v2SpotOutPerIn(
@@ -1006,105 +959,6 @@ contract Handler {
         return (PriceStatus.OK, spot);
     }
 
-    function _infinitySpotOutPerIn(
-        RouteFiLeg calldata leg
-    ) private view returns (PriceStatus, uint256) {
-        try this.__decodeInfinity(leg.adapterData) returns (
-            PancakeInfinityPool memory pool,
-            bool
-        ) {
-            if (
-                !pool.quoteEnabled
-                    || !pool.swapEnabled
-                    || pool.poolManager.code.length == 0
-                    || !_matchesPair(
-                        pool.currency0,
-                        pool.currency1,
-                        leg.tokenIn,
-                        leg.tokenOut
-                    )
-            ) {
-                return (PriceStatus.INVALID_ROUTE, 0);
-            }
-            return _v4StateSpot(
-                pool.poolManager,
-                pool.poolId,
-                pool.currency0,
-                pool.currency1,
-                leg.tokenIn
-            );
-        } catch {
-            return (PriceStatus.INVALID_ROUTE, 0);
-        }
-    }
-
-    function _uniV4SpotOutPerIn(
-        RouteFiLeg calldata leg
-    ) private view returns (PriceStatus, uint256) {
-        try this.__decodeUniV4(leg.adapterData) returns (
-            UniV4Pool memory pool,
-            bool
-        ) {
-            if (
-                !pool.quoteEnabled
-                    || !pool.swapEnabled
-                    || pool.poolManager.code.length == 0
-                    || !_matchesPair(
-                        pool.currency0,
-                        pool.currency1,
-                        leg.tokenIn,
-                        leg.tokenOut
-                    )
-                    || pool.poolId
-                        != keccak256(
-                            abi.encode(
-                                pool.currency0,
-                                pool.currency1,
-                                pool.fee,
-                                pool.tickSpacing,
-                                pool.hooks
-                            )
-                        )
-            ) {
-                return (PriceStatus.INVALID_ROUTE, 0);
-            }
-            return _v4StateSpot(
-                UNISWAP_V4_STATE_VIEW,
-                pool.poolId,
-                pool.currency0,
-                pool.currency1,
-                leg.tokenIn
-            );
-        } catch {
-            return (PriceStatus.INVALID_ROUTE, 0);
-        }
-    }
-
-    function _v4StateSpot(
-        address reader,
-        bytes32 poolId,
-        address token0,
-        address token1,
-        address tokenIn
-    ) private view returns (PriceStatus, uint256) {
-        (
-            bool stateOk,
-            uint160 sqrtPriceX96,
-            uint128 liquidity
-        ) = _readV4State(reader, poolId);
-        if (!stateOk || sqrtPriceX96 == 0 || liquidity == 0) {
-            return (PriceStatus.POOL_READ_FAILED, 0);
-        }
-        uint256 spot = _sqrtPriceOutPerIn(
-            sqrtPriceX96,
-            token0,
-            token1,
-            tokenIn
-        );
-        if (spot == 0) return (PriceStatus.POOL_READ_FAILED, 0);
-        return (PriceStatus.OK, spot);
-    }
-
     function _reserveOutPerIn(
         uint256 reserveIn,
         uint256 reserveOut,
@@ -1183,6 +1037,28 @@ contract Handler {
         return 0;
     }
 
+    function _isSequencerReady() private view returns (bool) {
+        (bool ok, bytes memory data) =
+            BASE_SEQUENCER_UPTIME_FEED.staticcall(
+                abi.encodeWithSelector(LATEST_ROUND_DATA_SELECTOR)
+            );
+        if (!ok || data.length < 160) return false;
+        (, int256 answer, uint256 startedAt,,) = abi.decode(
+            data,
+            (uint80, int256, uint256, uint256, uint80)
+        );
+        if (
+            answer != 0
+                || startedAt == 0
+                || startedAt > block.timestamp
+                || block.timestamp - startedAt
+                    <= SEQUENCER_GRACE_PERIOD_SECONDS
+        ) {
+            return false;
+        }
+        return true;
+    }
+
     function _readEthUsdX18() private view returns (bool, uint256) {
         (bool roundOk, bytes memory roundData) =
             ETH_USD_ORACLE.staticcall(
@@ -1223,44 +1099,6 @@ contract Handler {
         return (
             true,
             unsignedAnswer / _pow10(decimals - 18)
-        );
-    }
-
-    function _readV4State(
-        address reader,
-        bytes32 poolId
-    ) private view returns (bool, uint160, uint128) {
-        (bool slotOk, bytes memory slotData) = reader.staticcall(
-            abi.encodeWithSelector(GET_SLOT0_SELECTOR, poolId)
-        );
-        (bool liquidityOk, bytes memory liquidityData) =
-            reader.staticcall(
-                abi.encodeWithSelector(GET_LIQUIDITY_SELECTOR, poolId)
-            );
-        if (
-            !slotOk
-                || !liquidityOk
-                || slotData.length < 128
-                || liquidityData.length < 32
-        ) {
-            return (false, 0, 0);
-        }
-        uint256 sqrtPriceWord;
-        uint256 liquidityWord;
-        assembly {
-            sqrtPriceWord := mload(add(slotData, 32))
-            liquidityWord := mload(add(liquidityData, 32))
-        }
-        if (
-            sqrtPriceWord > type(uint160).max
-                || liquidityWord > type(uint128).max
-        ) {
-            return (false, 0, 0);
-        }
-        return (
-            true,
-            uint160(sqrtPriceWord),
-            uint128(liquidityWord)
         );
     }
 
@@ -1375,17 +1213,6 @@ contract Handler {
             value := mload(add(data, 32))
         }
         return value != 0;
-    }
-
-    function _matchesPair(
-        address token0,
-        address token1,
-        address expectedA,
-        address expectedB
-    ) private pure returns (bool) {
-        return (
-            token0 == expectedA && token1 == expectedB
-        ) || (token0 == expectedB && token1 == expectedA);
     }
 
     function _result(

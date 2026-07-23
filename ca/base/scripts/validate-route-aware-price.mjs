@@ -46,11 +46,14 @@ const MAX_COMMON_GAS = 50_000_000n;
 const STATUS_OK = 1;
 const STATUS_INVALID_ROUTE = 3;
 const STATUS_UNSUPPORTED_ROUTE = 4;
+const STATUS_SEQUENCER_UNAVAILABLE = 8;
 
 // Base official WETH predeploy; verified through the addresses skill and onchain reads.
 const WETH = '0x4200000000000000000000000000000000000006';
 // Chainlink ETH/USD feed on Base; verified through Chainlink deployment data and onchain reads.
 const ETH_USD_ORACLE = '0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70';
+// Chainlink Base Sequencer Uptime Feed proxy; verified through official docs and onchain reads.
+const BASE_SEQUENCER_UPTIME_FEED = '0xBCF85224fc0756B9Fa45aA7892530B47e10b6433';
 // Project Base RouteFi deployments; verified on Base through runtime bytecode and read-only calls.
 const ROUTEFI_CONTRACTS = {
   quoteEngine: '0xad063692b5BfcB2482008af0736Fc3479622E5c8',
@@ -240,9 +243,36 @@ function sqrtPriceOutPerIn(sqrtPriceX96, decimals0, decimals1, tokenInIsToken0) 
 function compileHandler() {
   const source = fs.readFileSync(CONTRACT_FILE, 'utf8');
   const sourcePath = 'ca/base/Handler.sol';
+  const downSequencerPath = 'ca/base/test/DownSequencerFeed.sol';
   const input = {
     language: 'Solidity',
-    sources: { [sourcePath]: { content: source } },
+    sources: {
+      [sourcePath]: { content: source },
+      [downSequencerPath]: {
+        content: `
+          // SPDX-License-Identifier: MIT
+          pragma solidity 0.8.34;
+          contract DownSequencerFeed {
+            function latestRoundData()
+              external
+              view
+              returns (uint80, int256, uint256, uint256, uint80)
+            {
+              return (1, 1, block.timestamp - 7200, block.timestamp, 1);
+            }
+          }
+          contract GracePeriodSequencerFeed {
+            function latestRoundData()
+              external
+              view
+              returns (uint80, int256, uint256, uint256, uint80)
+            {
+              return (1, 0, block.timestamp - 60, block.timestamp, 1);
+            }
+          }
+        `,
+      },
+    },
     settings: {
       optimizer: { enabled: true, runs: 200 },
       viaIR: true,
@@ -284,6 +314,10 @@ function compileHandler() {
     runtime,
     runtimeBytes,
     runtimeHash: keccak256(runtime),
+    downSequencerRuntime:
+      `0x${parsed.contracts[downSequencerPath].DownSequencerFeed.evm.deployedBytecode.object}`,
+    gracePeriodSequencerRuntime:
+      `0x${parsed.contracts[downSequencerPath].GracePeriodSequencerFeed.evm.deployedBytecode.object}`,
     sourceSha256: createHash('sha256').update(source).digest('hex'),
   };
 }
@@ -477,7 +511,14 @@ async function buildExpected(client, entries, ethUsdX18) {
   return expected;
 }
 
-async function callHandler(client, abi, runtime, requests, gas) {
+async function callHandler(
+  client,
+  abi,
+  runtime,
+  requests,
+  gas,
+  additionalStateOverride = [],
+) {
   const data = encodeFunctionData({
     abi,
     functionName: 'getTokenPricesWithRoutes',
@@ -487,7 +528,10 @@ async function callHandler(client, abi, runtime, requests, gas) {
     to: TEST_HANDLER,
     data,
     gas,
-    stateOverride: [{ address: TEST_HANDLER, code: runtime }],
+    stateOverride: [
+      { address: TEST_HANDLER, code: runtime },
+      ...additionalStateOverride,
+    ],
   });
   assert(response.data && response.data !== '0x', 'Handler returned empty data');
   return decodeFunctionResult({
@@ -549,10 +593,16 @@ async function verifyEndpoint(endpoint, compiled, entries, expected) {
       client.getBytecode({ address: ROUTEFI_CONTRACTS.swapExecutor }));
     const oracleCode = await withRpcRetry(() =>
       client.getBytecode({ address: ETH_USD_ORACLE }));
+    const sequencerCode = await withRpcRetry(() =>
+      client.getBytecode({ address: BASE_SEQUENCER_UPTIME_FEED }));
     assert(chainId === 8453, `${endpoint.id} returned chainId=${chainId}`);
     assert(quoteEngineCode && quoteEngineCode !== '0x', `${endpoint.id} QuoteEngine code is empty`);
     assert(swapExecutorCode && swapExecutorCode !== '0x', `${endpoint.id} SwapExecutor code is empty`);
     assert(oracleCode && oracleCode !== '0x', `${endpoint.id} ETH/USD oracle code is empty`);
+    assert(
+      sequencerCode && sequencerCode !== '0x',
+      `${endpoint.id} Base sequencer feed code is empty`,
+    );
 
     const single = [];
     for (const entry of entries) {
@@ -655,7 +705,7 @@ async function verifyNegativeVectors(client, compiled, entry) {
   assert(tampered[0].priceUsdX18 === 0n, 'tampered route hash returned a price');
 
   const unsupportedLegs = entry.request.route.legs.map((leg, index) => (
-    index === 0 ? { ...leg, protocolType: 3 } : leg
+    index === 0 ? { ...leg, protocolType: 4 } : leg
   ));
   const routeWithoutHash = {
     ...entry.request.route,
@@ -684,6 +734,47 @@ async function verifyNegativeVectors(client, compiled, entry) {
     'unsupported protocol route did not return UNSUPPORTED_ROUTE',
   );
   assert(unsupported[0].priceUsdX18 === 0n, 'unsupported route returned a price');
+
+  const sequencerDown = await callHandler(
+    client,
+    compiled.abi,
+    compiled.runtime,
+    [entry.request],
+    5_000_000n,
+    [{
+      address: BASE_SEQUENCER_UPTIME_FEED,
+      code: compiled.downSequencerRuntime,
+    }],
+  );
+  assert(
+    Number(sequencerDown[0].status) === STATUS_SEQUENCER_UNAVAILABLE,
+    'sequencer-down vector did not return SEQUENCER_UNAVAILABLE',
+  );
+  assert(
+    sequencerDown[0].priceUsdX18 === 0n,
+    'sequencer-down vector returned a price',
+  );
+
+  const sequencerGracePeriod = await callHandler(
+    client,
+    compiled.abi,
+    compiled.runtime,
+    [entry.request],
+    5_000_000n,
+    [{
+      address: BASE_SEQUENCER_UPTIME_FEED,
+      code: compiled.gracePeriodSequencerRuntime,
+    }],
+  );
+  assert(
+    Number(sequencerGracePeriod[0].status)
+      === STATUS_SEQUENCER_UNAVAILABLE,
+    'sequencer grace-period vector did not return SEQUENCER_UNAVAILABLE',
+  );
+  assert(
+    sequencerGracePeriod[0].priceUsdX18 === 0n,
+    'sequencer grace-period vector returned a price',
+  );
 }
 
 function routeSummary(entry) {
@@ -779,6 +870,7 @@ async function verifyBrowserOrigin(endpoint, compiled, entries, expected) {
 async function main() {
   assertChecksummed('WETH', WETH);
   assertChecksummed('ETH/USD oracle', ETH_USD_ORACLE);
+  assertChecksummed('Base sequencer uptime feed', BASE_SEQUENCER_UPTIME_FEED);
   assertChecksummed('QuoteEngine', ROUTEFI_CONTRACTS.quoteEngine);
   assertChecksummed('SwapExecutor', ROUTEFI_CONTRACTS.swapExecutor);
   for (const sample of SAMPLES) assertChecksummed(sample.label, sample.token);
@@ -854,6 +946,8 @@ async function main() {
     negativeVectors: {
       tamperedRouteHash: 'passed',
       unsupportedProtocol: 'passed',
+      sequencerDown: 'passed',
+      sequencerGracePeriod: 'passed',
     },
     endpoints: endpointResults,
     browserOrigin,

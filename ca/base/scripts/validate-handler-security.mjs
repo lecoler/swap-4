@@ -4,12 +4,16 @@ import path from 'node:path';
 
 import {
   createPublicClient,
+  decodeAbiParameters,
   decodeErrorResult,
   decodeFunctionResult,
+  encodeAbiParameters,
   encodeFunctionData,
+  getAddress,
   http,
   keccak256,
   parseAbi,
+  parseAbiParameters,
   parseEther,
 } from 'viem';
 import { base } from 'viem/chains';
@@ -38,6 +42,10 @@ const TEST_OWNER = '0x6000000000000000000000000000000000008453';
 const TEST_PROBE = '0x7a6f5c1000000000000000000000000000000000';
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const LIVE_TAX_TOKEN = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
+const BASE_SEQUENCER_UPTIME_FEED = '0xBCF85224fc0756B9Fa45aA7892530B47e10b6433';
+const ZERO_ROUTE_HASH = `0x${'0'.repeat(64)}`;
+const V2_PATH_PARAMETERS = parseAbiParameters('address[] path');
+const V3_PATH_PARAMETERS = parseAbiParameters('bytes path');
 const ROUTEFI_CONTRACTS = {
   quoteEngine: '0xad063692b5BfcB2482008af0736Fc3479622E5c8',
   swapExecutor: '0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3',
@@ -85,6 +93,13 @@ const quoteResultComponents = [
 const quoteEngineAbi = [
   {
     type: 'function',
+    name: 'hashRoute',
+    stateMutability: 'pure',
+    inputs: [{ name: 'route', type: 'tuple', components: routeComponents }],
+    outputs: [{ name: 'hash', type: 'bytes32' }],
+  },
+  {
+    type: 'function',
     name: 'quoteBestExactInput',
     stateMutability: 'nonpayable',
     inputs: [
@@ -96,9 +111,69 @@ const quoteEngineAbi = [
     ],
   },
 ];
+const sequencerAbi = parseAbi([
+  'function aggregator() view returns (address)',
+  'function latestRoundData() view returns (uint80 roundId,int256 answer,uint256 startedAt,uint256 updatedAt,uint80 answeredInRound)',
+]);
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
+}
+
+function sameAddress(left, right) {
+  return left.toLowerCase() === right.toLowerCase();
+}
+
+function reverseAdapterData(leg) {
+  if (Number(leg.protocolType) === 0) {
+    const [path] = decodeAbiParameters(V2_PATH_PARAMETERS, leg.adapterData);
+    assert(
+      path.length === 2
+        && sameAddress(path[0], leg.tokenIn)
+        && sameAddress(path[1], leg.tokenOut),
+      'live V2 adapterData is not a canonical single-hop path',
+    );
+    return encodeAbiParameters(V2_PATH_PARAMETERS, [[path[1], path[0]]]);
+  }
+  if (Number(leg.protocolType) === 1) {
+    const [path] = decodeAbiParameters(V3_PATH_PARAMETERS, leg.adapterData);
+    const raw = path.slice(2);
+    assert(raw.length === 86, 'live V3 adapterData is not a single-hop path');
+    const tokenIn = `0x${raw.slice(0, 40)}`;
+    const feeHex = raw.slice(40, 46);
+    const tokenOut = `0x${raw.slice(46)}`;
+    assert(
+      sameAddress(tokenIn, leg.tokenIn)
+        && sameAddress(tokenOut, leg.tokenOut)
+        && Number.parseInt(feeHex, 16) === Number(leg.fee),
+      'live V3 adapterData does not match the route leg',
+    );
+    return encodeAbiParameters(
+      V3_PATH_PARAMETERS,
+      [`0x${raw.slice(46)}${feeHex}${raw.slice(0, 40)}`],
+    );
+  }
+  throw new Error(`live tax route uses unsupported protocolType=${leg.protocolType}`);
+}
+
+function reverseRoute(route) {
+  assert(
+    route.legs.length > 0
+      && route.legs.length <= 4
+      && Number(route.poolHopCount) === route.legs.length
+      && route.legs.every((leg) => Number(leg.poolHops) === 1),
+    'live tax route is not a supported direct-reversal shape',
+  );
+  return {
+    legs: [...route.legs].reverse().map((leg) => ({
+      ...leg,
+      tokenIn: leg.tokenOut,
+      tokenOut: leg.tokenIn,
+      adapterData: reverseAdapterData(leg),
+    })),
+    poolHopCount: route.poolHopCount,
+    routeHash: ZERO_ROUTE_HASH,
+  };
 }
 
 function compile() {
@@ -161,7 +236,6 @@ function findAbiItem(abi, type, name) {
 function validateHandlerArtifact(handler) {
   for (const functionName of [
     'getTokenPricesWithRoutes',
-    'simulateTokenTaxes',
     'simulateTokenTaxesWithRoutes',
     'withdrawAllNative',
     'withdrawAllToken',
@@ -172,6 +246,10 @@ function validateHandlerArtifact(handler) {
       `${functionName} ABI missing`,
     );
   }
+  assert(
+    !findAbiItem(handler.abi, 'function', 'simulateTokenTaxes'),
+    'Base Handler must not expose independent-route tax simulation',
+  );
   assert(
     !findAbiItem(handler.abi, 'function', 'detectTokenPoolTypes'),
     'Base Handler must not expose detectTokenPoolTypes',
@@ -313,8 +391,11 @@ async function validateVerifiedBaseAddresses() {
   const addresses = [
     '0x4200000000000000000000000000000000000006',
     '0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70',
-    '0xA3c0c9b65baD0b08107Aa264b0f3dB444b867A71',
+    BASE_SEQUENCER_UPTIME_FEED,
   ];
+  for (const address of addresses) {
+    assert(getAddress(address) === address, `Base dependency is not checksummed: ${address}`);
+  }
   const codes = await Promise.all(
     addresses.map((address) => client.getBytecode({ address })),
   );
@@ -322,85 +403,32 @@ async function validateVerifiedBaseAddresses() {
     codes.every((code) => code && code !== '0x'),
     'a verified Base dependency has empty runtime code',
   );
-}
-
-async function validateLiveIndependentTax(handler) {
-  const endpoint = loadPublicNodeEndpoint();
-  const client = createPublicClient({
-    chain: base,
-    transport: http(endpoint.url, { batch: false, timeout: 45_000 }),
-  });
-  const request = {
-    buyParams: {
-      tokenIn: ZERO_ADDRESS,
-      tokenOut: LIVE_TAX_TOKEN,
-      amountIn: parseEther('0.0001'),
-      amountOut: 0n,
-      feeMode: 0,
-    },
-    sellParams: {
-      tokenIn: LIVE_TAX_TOKEN,
-      tokenOut: ZERO_ADDRESS,
-      amountIn: 0n,
-      amountOut: 0n,
-      feeMode: 1,
-    },
-    buyMinOut: 1n,
-    sellMinOut: 1n,
-    transferBps: 1000n,
-    transferProbe: TEST_PROBE,
-    flags: 7,
-    deadline: BigInt(Math.floor(Date.now() / 1000) + 600),
-  };
-  const data = encodeFunctionData({
-    abi: handler.abi,
-    functionName: 'simulateTokenTaxes',
-    args: [ROUTEFI_CONTRACTS, request],
-  });
-  let decoded;
-  try {
-    await client.call({
-      account: TEST_OWNER,
-      to: TEST_HANDLER,
-      data,
-      gas: 50_000_000n,
-      stateOverride: [
-        {
-          address: TEST_HANDLER,
-          code: patchImmutableReferences(handler, TEST_OWNER),
-          balance: parseEther('0.0001'),
-        },
-      ],
+  const [roundId, answer, startedAt, updatedAt, answeredInRound] =
+    await client.readContract({
+      address: BASE_SEQUENCER_UPTIME_FEED,
+      abi: sequencerAbi,
+      functionName: 'latestRoundData',
     });
-    throw new Error('live tax simulation unexpectedly returned without TaxSimulationResult');
-  } catch (error) {
-    const errorData = findHexData(error);
-    assert(errorData, 'live tax simulation returned no revert data');
-    decoded = decodeErrorResult({ abi: handler.abi, data: errorData });
-  }
+  assert(answer === 0n, 'Base sequencer reports down');
   assert(
-    decoded.errorName === 'TaxSimulationResult',
-    `live tax simulation returned ${decoded.errorName}`,
+    startedAt > 0n
+      && updatedAt > 0n
+      && answeredInRound >= roundId,
+    'Base sequencer round metadata is invalid',
   );
-  const [
-    statusBits,
-    failedStage,
-    expectedBuyOut,
-    actualBuyOut,
-    expectedSellOut,
-    actualSellOut,
-    transferSent,
-    transferReceived,
-  ] = decoded.args;
-  console.log(
-    `Live Base internal-route tax diagnostic: statusBits=${statusBits}, failedStage=${failedStage}, `
-      + `buy=${expectedBuyOut}/${actualBuyOut}, sell=${expectedSellOut}/${actualSellOut}, `
-      + `transfer=${transferSent}/${transferReceived}`,
+  const aggregator = await client.readContract({
+    address: BASE_SEQUENCER_UPTIME_FEED,
+    abi: sequencerAbi,
+    functionName: 'aggregator',
+  });
+  const aggregatorCode = await client.getBytecode({ address: aggregator });
+  const checksummedAggregator = getAddress(aggregator);
+  assert(
+    checksummedAggregator !== ZERO_ADDRESS
+      && aggregatorCode
+      && aggregatorCode !== '0x',
+    'Base sequencer feed aggregator is invalid',
   );
-  return {
-    statusBits: Number(statusBits),
-    failedStage: Number(failedStage),
-  };
 }
 
 async function callBestExactInput(client, params) {
@@ -438,18 +466,25 @@ async function validateLiveRoutedTax(handler) {
     feeMode: 0,
   };
   const buyQuote = await callBestExactInput(client, buyParams);
+  const reverseTemplate = reverseRoute(buyQuote.route);
+  const reverseHash = await client.readContract({
+    address: ROUTEFI_CONTRACTS.quoteEngine,
+    abi: quoteEngineAbi,
+    functionName: 'hashRoute',
+    args: [reverseTemplate],
+  });
   const sellParams = {
     tokenIn: LIVE_TAX_TOKEN,
     tokenOut: ZERO_ADDRESS,
-    amountIn: buyQuote.amountOut,
+    amountIn: 0n,
     amountOut: 0n,
     feeMode: 1,
   };
-  const sellQuote = await callBestExactInput(client, sellParams);
+  const sellRoute = { ...reverseTemplate, routeHash: reverseHash };
   const request = {
     base: {
       buyParams,
-      sellParams: { ...sellParams, amountIn: 0n },
+      sellParams,
       buyMinOut: 1n,
       sellMinOut: 1n,
       transferBps: 1000n,
@@ -458,7 +493,7 @@ async function validateLiveRoutedTax(handler) {
       deadline: BigInt(Math.floor(Date.now() / 1000) + 600),
     },
     buyRoute: buyQuote.route,
-    sellRoute: sellQuote.route,
+    sellRoute,
     buyExpectedOut: buyQuote.amountOut,
   };
   const data = encodeFunctionData({
@@ -519,12 +554,7 @@ async function main() {
   const artifact = validateHandlerArtifact(compiled.handler);
   await validateVerifiedBaseAddresses();
   await validateRuntime(compiled.harness);
-  const internalTax = await validateLiveIndependentTax(compiled.handler);
   const routedTax = await validateLiveRoutedTax(compiled.handler);
-  assert(
-    internalTax.statusBits === 7 && internalTax.failedStage === 0,
-    'internal-route tax vector did not complete all stages',
-  );
   assert(
     routedTax.statusBits === 7 && routedTax.failedStage === 0,
     'routed tax vector did not complete all stages',

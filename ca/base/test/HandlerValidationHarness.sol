@@ -76,20 +76,25 @@ contract MockBaseQuoteEngine {
     function _quote(
         QuoteParams calldata params
     ) private pure returns (QuoteResult memory result) {
+        address tokenIn = params.tokenIn == address(0)
+            ? WETH
+            : params.tokenIn;
+        address tokenOut = params.tokenOut == address(0)
+            ? WETH
+            : params.tokenOut;
+        address[] memory path = new address[](2);
+        path[0] = tokenIn;
+        path[1] = tokenOut;
         RouteFiLeg[] memory legs = new RouteFiLeg[](1);
         legs[0] = RouteFiLeg({
             protocolType: 0,
             venueKey: keccak256("BASE_HANDLER_TEST"),
             adapter: address(1),
-            tokenIn: params.tokenIn == address(0)
-                ? WETH
-                : params.tokenIn,
-            tokenOut: params.tokenOut == address(0)
-                ? WETH
-                : params.tokenOut,
+            tokenIn: tokenIn,
+            tokenOut: tokenOut,
             pool: address(2),
             fee: 30,
-            adapterData: "",
+            adapterData: abi.encode(path),
             poolHops: 1
         });
         RouteFiRoute memory route = RouteFiRoute({
@@ -205,7 +210,6 @@ contract HandlerValidationHarness {
         });
         TaxSimulationRequest memory request =
             _taxRequest(address(token));
-        _validateIndependentTax(handler, routeFi, request);
         _validateRoutedTax(
             handler,
             quoteEngine,
@@ -298,22 +302,6 @@ contract HandlerValidationHarness {
         );
     }
 
-    function _validateIndependentTax(
-        Handler handler,
-        RouteFiContracts memory routeFi,
-        TaxSimulationRequest memory request
-    ) private {
-        (bool ok, bytes memory data) =
-            address(handler).call(
-                abi.encodeCall(
-                    handler.simulateTokenTaxes,
-                    (routeFi, request)
-                )
-            );
-        require(!ok && _selector(data) == TAX_RESULT_SELECTOR, "TAX");
-        _assertTaxResult(data);
-    }
-
     function _validateRoutedTax(
         Handler handler,
         MockBaseQuoteEngine quoteEngine,
@@ -382,6 +370,62 @@ contract HandlerValidationHarness {
             "ROUTE_GUARD"
         );
 
+        buyQuote =
+            quoteEngine.quoteBestExactInput(request.buyParams, 100);
+        sellQuote =
+            quoteEngine.quoteBestExactInput(request.sellParams, 100);
+        buyQuote.route.legs[0].protocolType = 4;
+        buyQuote.route.routeHash = bytes32(0);
+        buyQuote.route.routeHash =
+            quoteEngine.hashRoute(buyQuote.route);
+        routed = RoutedTaxSimulationRequest({
+            base: request,
+            buyRoute: buyQuote.route,
+            sellRoute: sellQuote.route,
+            buyExpectedOut: buyQuote.amountOut
+        });
+        (ok, data) =
+            address(handler).call(
+                abi.encodeCall(
+                    handler.simulateTokenTaxesWithRoutes,
+                    (routeFi, routed)
+                )
+            );
+        require(
+            !ok
+                && _selector(data)
+                    == INVALID_TAX_ROUTE_SELECTOR,
+            "UNSUPPORTED_PROTOCOL"
+        );
+
+        buyQuote =
+            quoteEngine.quoteBestExactInput(request.buyParams, 100);
+        sellQuote =
+            quoteEngine.quoteBestExactInput(request.sellParams, 100);
+        sellQuote.route.legs[0].pool = address(3);
+        sellQuote.route.routeHash = bytes32(0);
+        sellQuote.route.routeHash =
+            quoteEngine.hashRoute(sellQuote.route);
+        routed = RoutedTaxSimulationRequest({
+            base: request,
+            buyRoute: buyQuote.route,
+            sellRoute: sellQuote.route,
+            buyExpectedOut: buyQuote.amountOut
+        });
+        (ok, data) =
+            address(handler).call(
+                abi.encodeCall(
+                    handler.simulateTokenTaxesWithRoutes,
+                    (routeFi, routed)
+                )
+            );
+        require(
+            !ok
+                && _selector(data)
+                    == INVALID_TAX_ROUTE_SELECTOR,
+            "NOT_DIRECT_REVERSE"
+        );
+
         RouteFiContracts memory invalidRouteFi =
             RouteFiContracts({
                 quoteEngine: address(0),
@@ -390,19 +434,20 @@ contract HandlerValidationHarness {
         (ok,) =
             address(handler).call(
                 abi.encodeCall(
-                    handler.simulateTokenTaxes,
-                    (invalidRouteFi, request)
+                    handler.simulateTokenTaxesWithRoutes,
+                    (invalidRouteFi, routed)
                 )
             );
         require(!ok, "CONTRACT_GUARD");
 
         TaxSimulationRequest memory invalidSample = request;
         invalidSample.buyParams.amountIn = 0.001 ether;
+        routed.base = invalidSample;
         (ok,) =
             address(handler).call(
                 abi.encodeCall(
-                    handler.simulateTokenTaxes,
-                    (routeFi, invalidSample)
+                    handler.simulateTokenTaxesWithRoutes,
+                    (routeFi, routed)
                 )
             );
         require(!ok, "SAMPLE_GUARD");
