@@ -15,7 +15,7 @@ test('switching from the EVM network selector opens the Solana swap shell', asyn
       appearance: {},
       navigation: { networkKind: 'evm' },
       swap: {},
-      ui: {},
+      ui: { announcementLatestReadId: '9999999999999' },
       chainSettings: {},
       walletHints: {},
     }));

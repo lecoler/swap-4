@@ -1,0 +1,14 @@
+{
+  "cookies": [],
+  "origins": [
+    {
+      "origin": "http://127.0.0.1:4173",
+      "localStorage": [
+        {
+          "name": "w.userPreferences.v2",
+          "value": "{\"schemaVersion\":2,\"appearance\":{},\"navigation\":{},\"swap\":{},\"ui\":{\"announcementLatestReadId\":\"9999999999999\"},\"chainSettings\":{},\"walletHints\":{}}"
+        }
+      ]
+    }
+  ]
+}
