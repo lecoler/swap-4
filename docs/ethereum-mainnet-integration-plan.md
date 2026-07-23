@@ -20,10 +20,10 @@ Ethereum Mainnet（Chain ID `1`）满足标准 EVM 链的基础形态，继续�
 
 硬性约束：Ethereum 接入必须以增量、按链隔离的方式完成，不得改变当前已支持的 BSC、Base、Solana 的既有配置、默认网络、业务行为、交易路径、缓存隔离、首屏加载和 Bundle 边界；任何共享代码改造都必须先通过现有链完整回归，出现功能或性能回退时不得发布 Ethereum。
 
-本次不能直接视为“只增加配置”，需要先完成一项共享能力改造，并确认一项链级 fee 映射：
+本次不能完全视为“只增加配置”：selection capability 仍需完成一项共享能力改造；Gas 已确认复用现有 legacy `gasPrice` 档位模型，不引入 EIP-1559 交易模型改造。
 
 1. 把当前 Base-only selection capability 改为 Base 与 Ethereum 共用的 RouteFi-only capability，禁止复制 Base 实现。
-2. 用户提供的 `0.2 / 0.5 / 0.75 gwei` 是设置弹层中的“中 / 快 / 即时”档位规格，UI 档位与数值必须原样保留。当前设置弹层的档位会继续进入最终交易 fee 参数，并非只展示标签；Ethereum 的内部交易实现需要先确认这些数值代表绝对 `gasPrice` 还是 EIP-1559 priority fee，再选择 legacy `gasPrice` 或 `maxFeePerGas` / `maxPriorityFeePerGas`，不得改变用户给定的档位定义。
+2. 用户提供的 `0.2 / 0.5 / 0.75 gwei` 已确认为设置弹层“中 / 快 / 即时”三个固定档的绝对 `gasPrice`；默认档继续读取钱包/RPC 实时 `eth_gasPrice`。UI 档位、数值和最终交易参数必须保持一致。
 
 Uniswap V3 `SwapRouter02` 不是当前流动性管理 Adapter 所需的 `NonfungiblePositionManager`。它可以保留为用户提供、已验证的协议地址，但不能替代 PositionManager 写入 Liquidity Profile。
 
@@ -44,7 +44,7 @@ Uniswap V3 `SwapRouter02` 不是当前流动性管理 Adapter 所需的 `Nonfung
 | Uniswap V2 Router02 | `0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D` | checksum、runtime 与 Uniswap 官方部署页一致 |
 | Uniswap V3 SwapRouter02 | `0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45` | checksum、runtime 与 Uniswap 官方部署页一致；不作为流动性 PositionManager |
 | V3 fee 顺序 | `0.3% / 0.05% / 0.01% / 1%` | 映射为 `3000/60`、`500/10`、`100/1`、`10000/200`；默认项待确认 |
-| Gas 设置弹层 | 默认 / 中 `0.2` / 快 `0.5` / 即时 `0.75` gwei | UI 档位与数值原样保留；最终交易 fee 字段的映射方式待确认 |
+| Gas 设置弹层 | 默认 / 中 `0.2` / 快 `0.5` / 即时 `0.75` gwei | 已确认三个固定档映射为绝对 legacy `gasPrice`；默认档读取实时 `eth_gasPrice` |
 
 RouteFi 两个地址在计划阶段只能标记为“用户提供、bytecode 已确认、协议身份待确认”。在 Exact Input、Exact Output、`hashRoute`、spender 与模拟执行完成前，不得开启 Ethereum RouteFi。
 
@@ -83,10 +83,9 @@ Chainlink Oracle 的 `maxOracleStaleSeconds` 必须根据正式 feed heartbeat �
 3. 确认 RouteFi 默认滑点是否为 `100 bps`、deadline 是否为 `300 秒`。
 4. 提供 RouteFi Ethereum 官方部署记录或已验证源码入口，并确认两个地址的 Onchain V1 ABI 与 Base 一致。
 5. 确认 V3 默认 fee。若继续按提供顺序取第一项，则默认为 `0.3%`。
-6. 确认设置弹层的 `0.2 / 0.5 / 0.75 gwei` 是绝对 `gasPrice`，还是 `maxPriorityFeePerGas`；若是 priority fee，同时确认 `maxFeePerGas` 的推导规则。无论采用哪种内部模型，弹层仍显示用户给定的“默认 / 中 / 快 / 即时”规格。
-7. 确认补充的 V2 Factory、V3 Factory、V3 PositionManager、Multicall3 和 Chainlink Oracle。
-8. 确认 Handler `maxOracleStaleSeconds`、`taxSampleWei` 和实际预充值数量。
-9. 提供生产站点 Origin，用于 RPC 浏览器 CORS 复核。
+6. 确认补充的 V2 Factory、V3 Factory、V3 PositionManager、Multicall3 和 Chainlink Oracle。
+7. 确认 Handler `maxOracleStaleSeconds`、`taxSampleWei` 和实际预充值数量。
+8. 提供生产站点 Origin，用于 RPC 浏览器 CORS 复核。
 
 本地工作区已存在未跟踪文件 `public/assets/tokens/1/dai.png`。实施时将其视为用户资产候选，只做尺寸、格式、来源和静态预算检查；在用户确认前不自动纳入提交。
 
@@ -139,17 +138,15 @@ Chainlink Oracle 的 `maxOracleStaleSeconds` 必须根据正式 feed heartbeat �
 - 保持 `items=[]`、默认 pool kind 为 `routefi`、无 BSC pool detection 和内盘依赖。
 - 更新静态依赖测试，确保 Base/Ethereum 不加载 BSC Handler detect、FourMeme、OpenFour、Flap。
 
-#### Gas 设置弹层与交易 fee 映射
+#### Gas 设置弹层与 legacy `gasPrice`
 
-- 先冻结 Ethereum 的 fee mode；若采用 EIP-1559，再扩展 `EvmGasProfile` 显式区分 legacy `gasPrice` 与 EIP-1559 fee preset；若采用绝对 legacy `gasPrice`，只新增 Ethereum Gas Profile，不改 BSC/Base 类型与执行路径。
-- 设置弹层继续展示用户指定的“默认 / 中 / 快 / 即时”档位；内部 fee mode 不改变 UI 规格。
-- 若用户确认采用 EIP-1559：默认档由钱包/RPC 提供 fee，固定档按确认后的语义生成 `maxFeePerGas` 和 `maxPriorityFeePerGas`。
-- 若用户确认采用绝对 legacy `gasPrice`：沿用现有 preset 模型，但必须先用主网模拟证明固定值不低于交易可接受下限，并把低于当前 base fee 的情况显示为不可提交状态，不能广播必然失败的交易。
-- 扩展 `gas-speed.ts`、`gas-overrides.ts`、钱包 fee 读取、RouteFi readiness、Native MAX 预算和 EIP-5792 batch。
-- 禁止同时提交 `gasPrice` 与 EIP-1559 字段。
-- BSC/Base 的现有 legacy 行为保持不变，链级缓存继续按 Chain ID 与 `feeConfigVersion` 隔离。
+- 保持现有 `EvmGasProfile`、`gas-speed.ts`、`gas-overrides.ts` 和交易执行模型，不增加 EIP-1559 专属类型或分支。
+- 默认档继续读取钱包/RPC 实时 `eth_gasPrice`；固定档依次映射为 `standard=0.2 gwei`、`fast=0.5 gwei`、`instant=0.75 gwei`。
+- RouteFi approve/swap、普通发送、Native MAX 预算、EIP-5792 batch 和 Liquidity 全部复用同一 `gasPrice` override，禁止同一交易混入 `maxFeePerGas` 或 `maxPriorityFeePerGas`。
+- 固定档低于当前区块 `baseFeePerGas` 或 RPC/钱包最低可接受值时，设置弹层必须显示不可用状态，提交 readiness 必须阻止广播；不得静默抬高用户选择的固定值。
+- BSC/Base 的现有档位、执行行为和链级缓存保持不变，缓存继续按 Chain ID 与 `feeConfigVersion` 隔离。
 
-门禁：Ethereum 三个固定档必须按最终确认的 fee mode 通过模拟；采用 EIP-1559 时满足 `maxFeePerGas >= baseFee + maxPriorityFeePerGas`，采用 legacy 时满足 `gasPrice >= 当前 base fee`，且 BSC/Base 回归测试通过。
+门禁：Ethereum 默认档与三个固定档均按绝对 `gasPrice` 完成设置展示、交易构建和模拟测试；固定档不可用时能在广播前确定性拦截，且 BSC/Base 回归测试通过。
 
 #### Ethereum USDT 安全授权
 
@@ -244,7 +241,7 @@ src/ecosystems/evm/config/profiles/ethereum/liquidity.ts
 
 ### Phase 5：自动化、首屏与 Bundle 门禁
 
-本节的“回归矩阵”仅指自动化测试、构建/Bundle/首屏性能对比和 Chrome 只读检查，不会自动执行 BSC、Base、Solana 或 Ethereum 的真实交易。
+本节的“回归矩阵”已由用户确认，指自动化测试、构建/Bundle/首屏性能对比和 Chrome 只读检查，不会自动执行 BSC、Base、Solana 或 Ethereum 的真实交易。
 
 - 扩展 `SelectableEvmChainId`、Registry 穷尽类型和 descriptor/legacy chain 一致性测试。
 - 将完整性测试从 `[56, 8453]` 扩展到 `[56, 8453, 1]`。
@@ -284,7 +281,7 @@ Chrome 只读验收：
 - 网络列表、Ethereum 图标、钱包添加/切链和 Etherscan 跳转；
 - 默认 ETH → USDC、常用代币 metadata/头像/余额；
 - RouteFi Exact Input/Output、路径展示、Handler 候补和错误映射；
-- Gas 默认档及三个固定档，并核对最终确认的 legacy 或 EIP-1559 fee 字段；
+- Gas 默认档及三个固定档，并核对交易只使用最终确认的 legacy `gasPrice`；
 - Uniswap V2/V3 池、position、四档 fee；
 - BSC/Base/Ethereum 往返后的 quote、allowance、Gas、pool、position、缓存和 pending action 隔离；
 - Solana 与 Ethereum 往返后，生态偏好、默认币对、钱包状态、静态资源和首屏 Loading 保持隔离；
@@ -307,7 +304,7 @@ Chrome 只读验收：
 建议保持可回滚的独立提交：
 
 1. `refactor: share RouteFi-only EVM selection capability`
-2. `feat: support Ethereum gas fee profiles`
+2. `feat: add Ethereum legacy gas price profile`
 3. `feat: add Ethereum Handler deployment candidate`
 4. `feat: register Ethereum mainnet profiles`（仅在 Handler 验收后）
 5. `test: add Ethereum runtime and first-screen gates`
@@ -322,7 +319,7 @@ Ethereum Mainnet 接入完成必须同时满足：
 - 用户确认全部候选与缺失参数；
 - 所有地址具备 checksum、官方来源、双 RPC bytecode、身份和 Proxy 证据；
 - RouteFi Onchain V1、spender 与模拟执行通过；
-- Gas 设置弹层到交易 fee 的映射全链路完成；若采用 EIP-1559 则对应字段与回退通过，若采用 legacy 则固定档可执行性门禁通过；BSC/Base legacy 回归通过；
+- Gas 设置弹层到绝对 `gasPrice` 的映射全链路完成，默认档实时读取与固定档可执行性门禁通过，BSC/Base legacy 回归通过；
 - Handler 由用户部署并通过 owner、runtime、Oracle、L1 分支和固定 Route 验收；
 - Ethereum 使用共享 RouteFi-only capability 与通用 V2/V3 Adapter，没有复制 Base 业务代码；
 - QuickNode endpoint 只在用户确认的白名单保护下进入公共 RPC 配置，生产 Origin 与 fallback 验收通过，且不出现在无关日志或错误提示；
