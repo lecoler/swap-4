@@ -72,7 +72,7 @@
 - Token selector、设置、钱包详情、交易历史、K 线、风险、路线详情、交易详情和 Toast 按需加载。
 - AppShell 加载 EvmShell 时同步要求其预加载当前路由，并把缓存的组件作为 lazy hook 初始值；首次 render 不再出现只有文本的二次 `Loading`，App 层仍不静态引用 EVM 页面。
 - 生态 runtime 下载期间继续挂载与最终 Swap 主卡同尺寸的骨架，M loader 使用 fixed viewport 层相对可视屏幕居中，Header 保持在上层并复用正式 Header 的语言和主题控件。EVM 品牌 Loading 并行等待 EvmShell、当前路由、当前生态语言包与 quick RPC 完成或1400ms截止；Solana 等待真实 runtime 和当前生态语言包，不设置固定最短展示时间。`prefers-reduced-motion` 下品牌跑线、Banner 流光、节目单刷新旋转和数据骨架脉冲等功能性 Loading 仍保留原动画。
-- EVM/Solana Footer 从壳层动态加载；EVM 节点圆点只订阅现有 RPC 健康状态和最近一次成功 RouteFi endpoint，不新增网络探测。当前严格预算口径为 SwapPage 21,033B/20.54KiB、LiquidityPage 15,284B/14.93KiB、SolanaShell 15,545B/15.18KiB、Solana 静态闭包 36,653B/35.79KiB、初始 CSS 9.78KiB gzip。提交入口、RouteFi 执行与 standard 执行均保持独立按需 chunk。
+- EVM/Solana Footer 从壳层动态加载；EVM 节点圆点只订阅现有 RPC 健康状态和最近一次成功 RouteFi endpoint，不新增网络探测。当前严格预算口径为 SwapPage 21,173B/20.68KiB、LiquidityPage 15,293B/14.93KiB、SolanaShell 15,558B/15.19KiB、Solana 静态闭包 36,743B/35.88KiB、初始 CSS 9.78KiB gzip。提交入口、RouteFi 执行与 standard 执行均保持独立按需 chunk。
 - AppShell 可根据同步注入环境和已保存钱包做生态 chunk 预加载，但不得请求 provider；无 provider 时不能仅凭陈旧网络偏好预加载生态 runtime。
 - 网络选择项和选币按钮在 hover、focus、pointer down 时预加载目标 chunk，实际状态切换仍由 click 完成。
 - EVM/Solana 的首张 Banner feature 与静态数据在品牌 Loading 阶段预取，Swap 主卡挂载后复用同一个进行中/已完成请求，活动图片使用 eager/high 优先级；榜单、静态 token list 和 RouteFi 提交跟踪仍在主卡就绪后的 delayed idle 阶段启动。榜单图片统一使用币符占位、固定尺寸、接近真实视口后赋值、异步解码和最多2并发；Solana 的 Banner 展示与榜单 runtime/data 仍受接近视口门禁保护。
@@ -81,7 +81,7 @@
 - 公告只在主要内容 ready 后的第二级 idle 动态加载；EVM 使用8秒 ready 信号容错，Solana等待 Banner settled，Header 主动点击可直接触发。公告 schema、资源读取、缓存、控制器、弹层和时间线 CSS 合并进唯一 `announcement-feature` 后置分组，不参与品牌 Loading 或首屏就绪判定。
 - EVM 内盘初始化只有在识别出真实内盘模式后，才并行加载模式实现、聚合读取和 allowance runtime；默认普通 Swap 静态依赖图不包含 `evm-viem`、`read-multicall` 或 `aggregate-read-plan`。
 - RouteFi allowance 预载在动态 import 前检查钱包账户、RouteFi 模式、当前链启用状态、ERC-20 输入和 selection readiness；Native 输入直接标记 allowance ready，BSC/Base 默认 Native 币对不得请求 `allowance-preload-runtime` 或 allowance RPC。ERC-20 仍按 `chainId + owner + token + spender` 读取一次并跨金额复用，链或账户变化会废弃旧 readiness key。
-- App 只静态消费 `src/config/evm-chains.ts` 的最小链描述；Typed EVM Registry 通过逐链动态 import 返回当前 Registration，未知链直接失败。Registration 的静态依赖图测试禁止 profile 求值带入 viem、ABI、client、RPC endpoint、common token 全表、Liquidity 全量配置或另一条链的专属策略；阶段 2 尚未让首屏主动加载 Registration，因此不新增请求瀑布。
+- App 只静态消费 `src/config/evm-chains.ts` 的最小链描述；Typed EVM Registry 通过逐链动态 import 返回当前 Registration，未知链直接失败。Selection 在 Banner settled 后的下一层 idle 加载当前链 Registration/capability；主动选币会立即预加载并调度。Base capability 不静态依赖 BSC Handler detect、内盘或 raised token，测量脚本将这些 chunk 作为 Base 冷启动 forbidden resource。
 - 常用代币不加载第三方风险归纳 runtime；非常用代币开始风险查询时再异步加载。风险类型与标签保留在轻量 `token-risk-model.ts`。
 - Solana Shell 使用纯 Base58 地址校验和直接领域 import；不得从 `domains/tokens.ts` barrel 回流 `token-program` / Solana SDK。
 - Solana Connection、余额读取、价格请求、wrap/swap 构造和签名确认只在钱包恢复、输入金额或提交路径加载。`sdk-runtime.ts` 在这些 SDK 模块求值前共享加载并安装 Buffer，失败后允许重试；无钱包首屏和打开选币弹层都不加载 Buffer / SDK。
@@ -89,7 +89,7 @@
 - RouteFi 提交跟踪实现独立异步分包，不再把 allowance/批量交易 runtime 静态带入 `SwapPage`。
 - `dialog-extras.css` 和交易记录 CSS 只由对应异步 UI/路由入口加载；Liquidity 页面及 CSS 不进入 Swap 首屏。
 - 非英文语言包按 app/evm/solana/liquidity 模块动态加载；英文不维护语言包。
-- RouteFi final quote、提交、Handler tax、selection orchestrator、swap refresh、quote registry、内盘 ABI/交易构造和 native-wrap final quote 按真实调用路径动态加载。
+- RouteFi final quote、提交、Handler tax、selection orchestrator、swap refresh、quote registry、内盘 ABI/交易构造和 native-wrap final quote 按真实调用路径动态加载。Selection 的 display rate、RouteFi seed 和 Handler tax/reverse route 分包；Base/BSC 只加载当前链 selection capability。
 - 无已保存钱包冷启动不做 gas 读取；EVM quick selection 只验证健康顺序前2个 endpoint，并与 EvmShell 下载并行，品牌 Loading 同时等待两者且最多等待1400ms。Swap 的完整测速等待活动 Banner 加载/失败/确认不存在后进入后台 idle，异常时8秒兜底；每个 endpoint 只做4次按链级间隔排期的单项 `eth_blockNumber`，不得发送运行时 `eth_chainId` 或能力探测 Batch。
 
 ## 首屏测量

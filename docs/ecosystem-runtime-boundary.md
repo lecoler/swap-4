@@ -18,7 +18,7 @@
 - `src/config/evm-chains.ts`：App 可静态消费的最小 EVM 链描述；`SelectableEvmChainId` 直接由 BSC/Base 描述中的字面量 `chainId` 推导，不维护第二份链 ID 联合类型。
 - `src/config/networks.ts`：从最小 EVM 链描述派生全局网络选择配置，并追加 Solana；首屏网络选择弹层与 EVM 内部网络弹层都直接使用这一份配置。
 - `src/ecosystems/evm/**`：当前已实现的 EVM 业务，包括 Swap、Liquidity、钱包、RPC、token、quote、RouteFi、Handler、risk、tx、history 和 EVM-only 组件。
-- `src/ecosystems/evm/config/chain-registry.ts`：只在 EVM feature 明确请求时按 `chainId` 动态加载 BSC/Base Registration；Registry 对 selectable EVM chain 编译期穷尽，未知链直接失败。Registration 求值阶段只包含最小 capability，不得静态导入 viem、ABI、client、RPC endpoint、common token 全表或 Liquidity 全量配置。
+- `src/ecosystems/evm/config/chain-registry.ts`：只在 EVM feature 明确请求时按 `chainId` 动态加载 BSC/Base Registration；Registry 对 selectable EVM chain 编译期穷尽，未知链直接失败。Registration 求值阶段只包含最小 capability 与动态 feature loader，不得静态导入 viem、ABI、client、RPC endpoint、common token 全表或 Liquidity 全量配置。Selection loader 必须按链隔离：BSC 才能静态依赖 Handler pool detection，Base 直接返回 RouteFi pool plan。
 - `src/ecosystems/solana/**`：Solana 生态运行时，包括 SolanaShell、SDK runtime loader、Solana Swap UI adapter、钱包、RPC connection、token/mint、余额、muskcloud quote/swap、SOL/wSOL wrap、风险、GeckoTerminal Solana K 线和 history；不得 import EVM 生态 runtime。
 - `src/shared/**`：真正链无关的基础设施，例如 i18n、theme、format、scheduler、browser compat，以及 shared `BaseDialog` / `NetworkSelectionDialog` / wallet / tx / swap views；不得 import EVM/Solana 生态 runtime、SDK、ABI 或 endpoint。
 - `src/shared/static-data/**`：链无关的静态 JSON 校验与缓存基础设施；只能由生态动态 runtime 或明确的异步 feature 入口调用。EVM/Solana 通过 `banner-feature` 共用 Banner view/runtime，榜单通过 `token-ranking-feature` 共用 view/runtime，公告通过 `announcement-feature` 共用 parser/resource/dialog/CSS；token list 由各生态 adapter 在 Token Selector 打开后 revalidate。配置、Manifest URL、缓存 key、payload parser 和测试资源路径不得进入 App 首屏 chunk。
@@ -46,7 +46,7 @@
 - 同一脚本还会扫描 `src/app/**`，禁止静态导入 `src/ecosystems/evm/**` 或 `src/ecosystems/solana/**`；仅允许动态加载生态入口。
 - 同一脚本禁止 `@solana/web3.js`、`@solana/spl-token`、`node.muskcloud.club/sol`、`solQuote`、`solSwap`、`getSolanaToken`、Token2022 program id 和 `networks/solana` 进入 `App-*.js`。
 - 同一脚本会扫描源码，禁止 `src/ecosystems/solana/**` import `src/ecosystems/evm/**`，并禁止 `src/shared/components/**`、`src/shared/tx/**`、`src/shared/market/**` import 任一 ecosystem runtime。
-- `tests/unit/evm-chain-registry.test.ts` 递归解析 Registration 的运行时静态 import 图，阻止 Base 带入 BSC Handler detect、内盘、Pancake/FSTSwap，阻止 BSC 带入 Base route-aware/市场策略，并阻止 Profile 求值带入 viem 或重型链配置。
+- `tests/unit/evm-chain-registry.test.ts` 递归解析 Registration 和 selection capability 的运行时静态 import 图，阻止 Base 带入 BSC Handler detect、内盘、Pancake/FSTSwap，阻止 BSC 带入 Base route-aware/市场策略，并阻止 Profile 求值带入 viem 或重型链配置。
 - `scripts/measure-first-screen.mjs` 在无钱包环境下接受网络选择/探测状态、DApp 浏览器提示、Solana 界面加载失败或真实 Swap 作为首屏可见状态，并输出 `localDetails` 与 `forbiddenLocalResources`，用于确认首屏实际请求中没有意外提前加载的 EVM / Solana runtime chunk。
-- 同一测量脚本以 Fast 4G + 4× CPU 模拟覆盖 EVM 未授权/已授权和 Solana，记录 `swap-core-ready` 之前的关键资源、FCP/LCP/CLS/long task，并检查各场景必需与禁止的生态 chunk。
+- 同一测量脚本以 Fast 4G + 4× CPU 模拟覆盖 EVM 未授权/已授权和 Solana，记录 `swap-core-ready` 之前的关键资源、FCP/LCP/CLS/long task，并检查各场景必需与禁止的生态 chunk；Base 冷启动额外禁止 BSC selection capability、Handler pool detect、内盘 mode 和 raised token chunk。
 - `pnpm run check` 必须同时执行 lint、unit、i18n、build、`check:prod-logs` 和 `check:first-screen-runtime`；发布或合并前执行 `pnpm run check:full`，在完整 check 后追加 Playwright E2E。

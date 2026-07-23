@@ -26,6 +26,13 @@ const ecosystemResourcePatterns = [
 const evmResourcePatterns = [/EvmShell/i, /SwapPage/i, /evm-viem/i, /evm-crypto/i, /evm-runtime/i];
 const solanaResourcePatterns = [/SolanaShell/i];
 const nativeDefaultEvmForbiddenPatterns = [...solanaResourcePatterns, /allowance-preload-runtime/i];
+const baseColdForbiddenPatterns = [
+  ...nativeDefaultEvmForbiddenPatterns,
+  /bsc-selection-capability/i,
+  /handler-(?:detect|pool-types)/i,
+  /internal-raised-tokens/i,
+  /(?:fourmeme|openfour|flap)-mode/i,
+];
 const viemRuntimePatterns = [/evm-viem/i, /evm-crypto/i];
 const fast4g = {
   latency: 150,
@@ -575,7 +582,7 @@ const profiles = [
     throttle: fast4g,
     install: installEvmProvider,
     installOptions: { authorized: false, chainId: 8453 },
-    forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
+    forbiddenPatterns: baseColdForbiddenPatterns,
     requiredPatterns: [/EvmShell/i, /SwapPage/i],
     expectedCore: true,
   },
@@ -587,7 +594,7 @@ const profiles = [
     throttle: fast4g,
     install: installEvmProvider,
     installOptions: { authorized: true, chainId: 8453 },
-    forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
+    forbiddenPatterns: baseColdForbiddenPatterns,
     requiredPatterns: [/EvmShell/i, /SwapPage/i],
     expectedCore: true,
   },

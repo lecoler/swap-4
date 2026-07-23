@@ -96,8 +96,8 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | 页面编排 | `features/swap/page/SwapPage.tsx`、`components/SwapPanel.tsx` |
 | 选币规则 | `domains/tokens/token-pair-selection.ts`、`features/swap/core/swap-token-pair-policy.ts` |
 | Common token | `domains/tokens/common-tokens.ts`；BNB/WBNB/ETH/USDT/USDC/USD1/FIST 的唯一来源 |
-| 选币总事件 | `use-selection-orchestrator-effect.ts`、`selection-orchestrator-runtime.ts`、`orchestration/swap-mode-orchestrator.ts` |
-| 选币 runtime 预加载 | `TokenSelectButtonView.tsx`、`SwapPage.preloadTokenSelector()`、`preloadSelectionOrchestratorRuntime()`、`preloadRouteFiRouteDiscoveryRuntime()` | `pointerdown` 覆盖移动/桌面主路径，`focus`/`pointerenter`/click 兜底；只加载模块并复用 Promise，不提前发业务请求 |
+| 选币总事件 | `use-selection-orchestrator-effect.ts`、`selection-orchestrator-runtime.ts`、`selection-display-rate.ts`、`routefi-selection-runtime.ts`、`handler-tax-selection-runtime.ts`、`orchestration/swap-mode-orchestrator.ts`；本地判断、当前链读取、RouteFi seed 与 Handler tax 分层，失败统一回退 RouteFi |
+| 选币 runtime 预加载 | `TokenSelectButtonView.tsx`、`SwapPage.preloadTokenSelector()`、`preloadSelectionOrchestratorRuntime(chainId)`、`preloadRouteFiRouteDiscoveryRuntime()`；`pointerdown` 覆盖移动/桌面主路径，`focus`/`pointerenter`/click 兜底；模块与当前链 capability 复用 Promise，不提前发业务请求。无金额自动 selection 等待 Banner settled 后的下一层 idle，主动选币立即调度 |
 | 周期刷新 | `use-swap-refresh-effect.ts`、`swap-refresh-runtime.ts` |
 | 提交展示 | `tx/swap-action-model.ts`、`tx/swap-quote-action-snapshot.ts`、`components/submit/**`；`resolveSwapAction()` 只消费 `QuoteActionSnapshot + SubmitAttemptPhase` 并产出纯展示联合类型，`SwapSubmitAction` 每次只挂载一个语义按钮 |
 | 提交会话 | `tx/swap-submit-attempt.ts`、`use-swap-submit-attempt.ts`、`swap-submit-controller.ts`、`swap-submit-readiness.ts`；点击同步进入 waiting，控制重复提交、上下文失效、统一 deadline 和阶段迁移 |
@@ -109,7 +109,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | RouteFi 路线展示 | `protocol-label.ts`、`adapter-data.ts`、`route-details.ts` |
 | Native wrap | `domains/quotes/native-wrap/**` |
 | 内盘模式 | `modes/fourmeme`、`modes/openfour`、`modes/flap` 与 `domains/quotes/internal/**` |
-| EVM 链注册 | `src/config/evm-chains.ts`、`config/chain-registration.ts`、`config/chain-registry.ts`、`config/registrations/*`；App 只消费最小描述，EVM feature 通过 `loadEvmChainRegistration(chainId)` 加载当前链 capability。新增 selectable EVM 链必须补齐 Registry 映射，未知链不得回退 BSC；feature 配置只放 loader，不汇总成静态大 Profile |
+| EVM 链注册 | `src/config/evm-chains.ts`、`config/chain-registration.ts`、`config/chain-registry.ts`、`config/registrations/*`、`orchestration/chain-capabilities/*`；App 只消费最小描述，EVM feature 通过 `loadEvmChainRegistration(chainId)` 加载当前链 capability。新增 selectable EVM 链必须补齐 Registry 映射和 selection loader，未知链不得回退 BSC；Base/BSC 共用编排，只把 pool detection 等真实差异放入链 capability |
 | Handler | `domains/handler/**`；`handler-config.ts` 定义按链能力与外部地址，ABI 按 BSC detect/legacy-price、Base route-aware-price 和 tax 调用路径拆分 |
 | 风险 | `domains/risk/token-risk-model.ts`、`domains/risk/token-risk.ts`、`domains/risk/honeypot.ts`、`use-token-risk.ts`；类型/标签引用轻量 model，第三方结果归纳按需加载；Honeypot client 内部固定先 GetPairs 选择当前链最高流动性 pair，再携带 pair 调用 IsHoneypot |
 | 价格影响 | `domains/market/price-impact.ts` | 金额框与 Swap 编排共享纯计算，不得为复用 helper 静态导入完整 UI 组件 |
