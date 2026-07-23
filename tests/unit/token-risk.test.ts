@@ -42,17 +42,47 @@ describe('token risk summary', () => {
     );
   });
 
-  it('calls the Honeypot IsHoneypot endpoint shape', async () => {
-    const fetcher = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ summary: { risk: 'low', riskLevel: 1 } }), { status: 200 }),
+  it('resolves the highest-liquidity Honeypot pair before checking the token', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify([
+        {
+          ChainID: 56,
+          Pair: { Address: '0x7f51bbf34156ba802deb0e38b7671dc4fa32041d' },
+          Liquidity: 4_576_887,
+        },
+        {
+          ChainID: 56,
+          Pair: { Address: '0xf65d3c3f99e431da5dbae7948c0dd1905c268121' },
+          Liquidity: 10,
+        },
+      ]), { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ summary: { risk: 'low', riskLevel: 1 } }), { status: 200 }),
+      );
+    const client = new HoneypotClient('https://api.honeypot.is', fetcher);
+
+    await client.getTokenSecurity(56, '0x3d4f0513e8a29669b960f9dbca61861548a9a760');
+
+    expect(fetcher).toHaveBeenNthCalledWith(
+      1,
+      'https://api.honeypot.is/v1/GetPairs?address=0x3d4f0513e8a29669b960f9dbca61861548a9a760&chainID=56',
+    );
+    expect(fetcher).toHaveBeenNthCalledWith(
+      2,
+      'https://api.honeypot.is/v2/IsHoneypot?address=0x3d4f0513e8a29669b960f9dbca61861548a9a760&pair=0x7f51bbf34156ba802deb0e38b7671dc4fa32041d&chainID=56',
+    );
+  });
+
+  it('does not run the Honeypot risk check when no pair is available', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify([]), { status: 200 }),
     );
     const client = new HoneypotClient('https://api.honeypot.is/v2', fetcher);
 
-    await client.getTokenSecurity(56, '0xb28abf9dc21d07aa5896525e7e01be55eca37dd3');
-
-    expect(fetcher).toHaveBeenCalledWith(
-      'https://api.honeypot.is/v2/IsHoneypot?address=0xb28abf9dc21d07aa5896525e7e01be55eca37dd3&forceSimulateLiquidity=true&chainID=56',
-    );
+    await expect(
+      client.getTokenSecurity(56, '0x02bcc4c181b83a8c0a342bc003389cbecb4bc54d'),
+    ).rejects.toThrow('No Honeypot pair found for chain 56');
+    expect(fetcher).toHaveBeenCalledOnce();
   });
 
   it('returns unknown when third-party risk data is missing', () => {

@@ -110,7 +110,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | Native wrap | `domains/quotes/native-wrap/**` |
 | 内盘模式 | `modes/fourmeme`、`modes/openfour`、`modes/flap` 与 `domains/quotes/internal/**` |
 | Handler | `domains/handler/**`；ABI 按 detect/price/tax 调用路径拆分 |
-| 风险 | `domains/risk/token-risk-model.ts`、`domains/risk/token-risk.ts`、`use-token-risk.ts`；类型/标签引用轻量 model，第三方结果归纳按需加载 |
+| 风险 | `domains/risk/token-risk-model.ts`、`domains/risk/token-risk.ts`、`domains/risk/honeypot.ts`、`use-token-risk.ts`；类型/标签引用轻量 model，第三方结果归纳按需加载；Honeypot client 内部固定先 GetPairs 选择当前链最高流动性 pair，再携带 pair 调用 IsHoneypot |
 | 价格影响 | `domains/market/price-impact.ts` | 金额框与 Swap 编排共享纯计算，不得为复用 helper 静态导入完整 UI 组件 |
 | 钱包交易 | `domains/wallet/transactions.ts`、`tx-batch.ts`、`tx-gas.ts`、`tx-hash.ts` |
 | Allowance | `domains/wallet/allowance-readiness.ts`、`allowance.ts` |

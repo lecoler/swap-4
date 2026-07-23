@@ -63,6 +63,20 @@ export interface HoneypotPairInfo {
   liquidity?: number;
 }
 
+export interface HoneypotPair {
+  Name?: string;
+  Tokens?: string[];
+  Address?: string;
+}
+
+export interface HoneypotPairResult {
+  ChainID?: number;
+  Pair?: HoneypotPair;
+  Reserves?: Array<number | string>;
+  Liquidity?: number;
+  Router?: string;
+}
+
 export interface HoneypotIsHoneypotPayload {
   token?: HoneypotTokenInfo;
   summary?: HoneypotSummary;
@@ -82,20 +96,52 @@ interface HoneypotErrorResponse {
   message?: string;
 }
 
+function resolveApiOrigin(baseUrl: string): string {
+  return baseUrl.replace(/\/+$/, '').replace(/\/v[12]$/i, '');
+}
+
+function resolveHoneypotError(body: unknown, fallback: string): Error {
+  const errorBody = body as HoneypotErrorResponse | undefined;
+  return new Error(errorBody?.message || errorBody?.error || fallback);
+}
+
+function isPairAddress(value: unknown): value is string {
+  return typeof value === 'string' && /^0x[0-9a-fA-F]{40}$/.test(value);
+}
+
 export class HoneypotClient {
   constructor(
-    private readonly baseUrl = 'https://api.honeypot.is/v2',
+    private readonly baseUrl = 'https://api.honeypot.is',
     private readonly fetcher: typeof fetch = (input, init) => globalThis.fetch(input, init),
   ) {}
 
-  async getTokenSecurity(chainId: number, address: string): Promise<HoneypotIsHoneypotPayload | null> {
-    const baseUrl = this.baseUrl.replace(/\/$/, '');
-    const url = `${baseUrl}/IsHoneypot?address=${encodeURIComponent(address)}&forceSimulateLiquidity=true&chainID=${chainId}`;
+  private async getPairAddress(chainId: number, address: string): Promise<string> {
+    const apiOrigin = resolveApiOrigin(this.baseUrl);
+    const url = `${apiOrigin}/v1/GetPairs?address=${encodeURIComponent(address)}&chainID=${chainId}`;
     const response = await this.fetcher(url);
-    const body = await response.json().catch(() => undefined);
+    const body: unknown = await response.json().catch(() => undefined);
     if (!response.ok) {
-      const errorBody = body as HoneypotErrorResponse | undefined;
-      throw new Error(errorBody?.message || errorBody?.error || `Honeypot request failed: ${response.status}`);
+      throw resolveHoneypotError(body, `Honeypot pair request failed: ${response.status}`);
+    }
+
+    const pair = (Array.isArray(body) ? body as HoneypotPairResult[] : [])
+      .filter((candidate) => Number(candidate.ChainID) === chainId && isPairAddress(candidate.Pair?.Address))
+      .sort((left, right) => (right.Liquidity ?? 0) - (left.Liquidity ?? 0))[0];
+    const pairAddress = pair?.Pair?.Address;
+    if (!isPairAddress(pairAddress)) {
+      throw new Error(`No Honeypot pair found for chain ${chainId}`);
+    }
+    return pairAddress;
+  }
+
+  async getTokenSecurity(chainId: number, address: string): Promise<HoneypotIsHoneypotPayload | null> {
+    const apiOrigin = resolveApiOrigin(this.baseUrl);
+    const pairAddress = await this.getPairAddress(chainId, address);
+    const url = `${apiOrigin}/v2/IsHoneypot?address=${encodeURIComponent(address)}&pair=${encodeURIComponent(pairAddress)}&chainID=${chainId}`;
+    const response = await this.fetcher(url);
+    const body: unknown = await response.json().catch(() => undefined);
+    if (!response.ok) {
+      throw resolveHoneypotError(body, `Honeypot request failed: ${response.status}`);
     }
     return (body ?? null) as HoneypotIsHoneypotPayload | null;
   }
