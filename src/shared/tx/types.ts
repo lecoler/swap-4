@@ -7,7 +7,6 @@ export interface TxNotificationView {
   id: string;
   status: TxViewStatus;
   title: string;
-  description?: ComponentChildren;
   chainLabel?: string;
   chainIconSrc?: string;
   txId?: string;

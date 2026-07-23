@@ -50,7 +50,6 @@ export function TxToastView(props: TxToastViewProps) {
               </button>
             </div>
             {showTitle ? <strong class="tx-toast-title">{notification.title}</strong> : null}
-            {notification.description ? <p class="tx-toast-description">{notification.description}</p> : null}
             {notification.recipient ? (
               <div class="tx-toast-hash tx-recipient-line">
                 <span class="tx-recipient-label" title={notification.recipient}>

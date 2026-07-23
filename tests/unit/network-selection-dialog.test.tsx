@@ -39,6 +39,26 @@ describe('NetworkSelectionDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('prepends the unsupported current wallet network with a warning icon', () => {
+    render(
+      <NetworkSelectionDialog
+        open
+        networks={networks}
+        unsupportedCurrentNetwork={{ chainId: 1, name: 'Ethereum' }}
+        onClose={vi.fn()}
+        onSelect={vi.fn()}
+      />,
+    );
+
+    const items = document.querySelectorAll<HTMLButtonElement>('.network-selection-item');
+    expect(items[0]?.disabled).toBe(true);
+    expect(items[0]?.textContent).toContain('Ethereum');
+    expect(items[0]?.textContent).toContain('Chain ID 1');
+    expect(items[0]?.textContent).toContain('当前网络');
+    expect(items[0]?.textContent).toContain('暂不支持');
+    expect(items[0]?.querySelector('.network-warning-icon')).toBeTruthy();
+  });
+
   it('preloads a network on pointer or keyboard intent before selection', () => {
     const onPreload = vi.fn();
     render(

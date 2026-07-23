@@ -4,6 +4,7 @@ import type { SelectableNetwork } from '../../src/config/networks';
 import type { AppChain } from '../../src/ecosystems/evm/config/chains';
 import { NetworkDialog } from '../../src/ecosystems/evm/components/NetworkDialog';
 import { getSelectableNetworks } from '../../src/config/networks';
+import type { WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 
 const chains: AppChain[] = [
   {
@@ -55,5 +56,53 @@ describe('NetworkDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: /Solana/ }));
 
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ networkKind: 'solana', key: 'solana' }));
+  });
+
+  it('places the supported wallet network first and marks it as current', () => {
+    const walletNetwork: Pick<WalletState, 'chainId' | 'provider'> = {
+      chainId: 8453,
+      provider: { request: async <T = unknown>() => '0x2105' as T },
+    };
+
+    render(
+      <NetworkDialog
+        open
+        chains={chains}
+        chainId={56}
+        walletNetwork={walletNetwork}
+        onClose={vi.fn()}
+        onSelect={vi.fn()}
+      />,
+    );
+
+    const items = document.querySelectorAll<HTMLButtonElement>('.network-selection-item');
+    expect(items[0]?.textContent).toContain('Base');
+    expect(items[0]?.textContent).toContain('当前网络');
+  });
+
+  it('places an unsupported wallet network first with its reported name and chain id', () => {
+    const provider = {
+      chainName: 'Ethereum',
+      request: async <T = unknown>() => '0x1' as T,
+    };
+
+    render(
+      <NetworkDialog
+        open
+        chains={chains}
+        chainId={56}
+        walletNetwork={{ chainId: 1, provider }}
+        onClose={vi.fn()}
+        onSelect={vi.fn()}
+      />,
+    );
+
+    const items = document.querySelectorAll<HTMLButtonElement>('.network-selection-item');
+    expect(items[0]?.disabled).toBe(true);
+    expect(items[0]?.textContent).toContain('Ethereum');
+    expect(items[0]?.textContent).toContain('Chain ID 1');
+    expect(items[0]?.textContent).toContain('当前网络');
+    expect(items[0]?.textContent).toContain('暂不支持');
+    expect(items[0]?.querySelector('.network-warning-icon')).toBeTruthy();
   });
 });

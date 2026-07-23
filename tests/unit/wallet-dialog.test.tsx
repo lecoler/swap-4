@@ -26,11 +26,22 @@ const wallets: WalletTarget[] = [
 describe('WalletDialog', () => {
   it('renders wallet cards and selects a wallet', () => {
     const onSelect = vi.fn();
-    render(<WalletDialog open wallets={wallets} onClose={vi.fn()} onSelect={onSelect} />);
+    const onReselectNetwork = vi.fn();
+    render(
+      <WalletDialog
+        open
+        wallets={wallets}
+        onClose={vi.fn()}
+        onReselectNetwork={onReselectNetwork}
+        onSelect={onSelect}
+      />,
+    );
 
     expect(screen.getAllByText('连接').length).toBe(2);
     expect(screen.getAllByText('未检测').length).toBeGreaterThan(1);
     expect(screen.getByText('TokenPocket')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '重新选择网络' }));
+    expect(onReselectNetwork).toHaveBeenCalledOnce();
 
     fireEvent.click(screen.getByRole('button', { name: /MetaMask/ }));
 
@@ -39,7 +50,15 @@ describe('WalletDialog', () => {
 
   it('renders supported wallets when no wallet is detected', () => {
     const onSelect = vi.fn();
-    render(<WalletDialog open wallets={[]} onClose={vi.fn()} onSelect={onSelect} />);
+    render(
+      <WalletDialog
+        open
+        wallets={[]}
+        onClose={vi.fn()}
+        onReselectNetwork={vi.fn()}
+        onSelect={onSelect}
+      />,
+    );
 
     expect(screen.getByText('MetaMask')).toBeTruthy();
     expect(screen.getByText('TokenPocket')).toBeTruthy();

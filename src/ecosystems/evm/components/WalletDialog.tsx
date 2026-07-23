@@ -10,6 +10,7 @@ interface WalletDialogProps {
   open: boolean;
   wallets: WalletTarget[];
   onClose: () => void;
+  onReselectNetwork: () => void;
   onSelect: (wallet: WalletTarget) => void;
 }
 
@@ -38,9 +39,11 @@ export function WalletDialog(props: WalletDialogProps) {
       open={props.open}
       title={t('Connect Wallet')}
       closeLabel={t('Close')}
+      reselectNetworkLabel={t('Reselect network')}
       options={options}
       note={t('Make sure you are using a trusted wallet environment.')}
       onClose={props.onClose}
+      onReselectNetwork={props.onReselectNetwork}
       onSelect={(option) => {
         const wallet = walletByOptionId.get(option.id);
         if (wallet) props.onSelect(wallet);

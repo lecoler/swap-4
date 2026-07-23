@@ -27,7 +27,7 @@ describe('TxToast', () => {
     expect(screen.getByText('BSC')).toBeTruthy();
     expect(container.querySelector('.tx-toast-chain .asset-icon')?.getAttribute('src')).toBe('/assets/chains/bnb.png');
     expect(screen.queryByText('PancakeSwap V3')).toBeNull();
-    expect(container.querySelector('.tx-toast-description img')?.getAttribute('src')).toBe('/assets/pools/pancakev3.jpeg');
+    expect(container.querySelector('.tx-toast-description')).toBeNull();
     const link = screen.getByRole('link', { name: '在区块浏览器查看交易' }) as HTMLAnchorElement;
     expect(link.href).toContain(`https://bscscan.com/tx/0x${'a'.repeat(64)}`);
 

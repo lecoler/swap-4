@@ -14,6 +14,7 @@ import { ConnectWalletButton, WalletAccountButton } from '../../../shared/compon
 import { compactWalletAddress } from '../domains/tokens/address-format';
 import type { WalletState, WalletTarget } from '../domains/wallet/wallet-types';
 import { AnnouncementBellButton } from '../../../shared/announcements/AnnouncementBellButton';
+import { NetworkWarningIcon } from '../../../shared/components/NetworkWarningIcon';
 
 interface AppHeaderProps {
   activeRoute: AppRoute;
@@ -80,7 +81,9 @@ export function AppHeader(props: AppHeaderProps) {
             onClick={props.onOpenNetwork}
             aria-label={walletNetworkMismatch ? t('Network mismatch') : t('Select network')}
           >
-            <img class="asset-icon" src={chainAsset.src} alt="" />
+            {walletNetworkMismatch
+              ? <NetworkWarningIcon className="asset-icon network-warning-icon" />
+              : <img class="asset-icon" src={chainAsset.src} alt="" />}
             <span>{walletNetworkMismatch ? t('Network mismatch') : currentChain.name}</span>
             <span class="chevron-icon" aria-hidden="true" />
           </button>

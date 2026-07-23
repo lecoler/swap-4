@@ -30,8 +30,8 @@
 | Footer | 内容区底部使用无背景、无分割线的 32px 紧凑布局，并与上方内容保留 64px 间距；社区入口和节点状态按完整视口宽度分列左右两端，桌面端在社区图标左侧展示动态年份的 `© YYYY MuskSwap`，移动端隐藏版权文字。Telegram、X、CertiK 保持小尺寸外链并移除背景、位移等点击视觉效果，CertiK 复用原站 CK 图标资源。EVM 节点圆点右侧直接展示同色的延迟和短 ID：首次使用启动测速中位数，RouteFi 获得非空 direct quote 响应后改用该 endpoint 最近 5 次实际成功耗时的内存滚动中位数；备用节点成功时 ID 与延迟原子切换，实时值不参与排名且不增加探测。桌面 hover/focus、移动端点击仍可查看状态详情；Tooltip 使用 `top-end` 定位、完成测量后再显示并由共享组件统一处理外部点击关闭，不再依赖 blur/focus 重开。移动端 Footer 位于固定底部导航上方，不显示额外的“RouteFi/询价节点”层级 |
 | 主题 | 白天/暗夜两态，默认白天；Header 紧凑按钮与设置弹层复用同一状态，和语言、网络、交易设置等统一持久化到 `w.userPreferences.v2` |
 | 移动导航 | EVM 为交易/流动性/交易记录，Solana 为交易/交易记录；固定底部、等分布局、包含安全区和内容占位；选中项仅以文字和图标主色区分，不显示背景框；所有 dialog/sheet 位于导航之上；客户端路由会移除非根路径末尾的一个或多个 `/`，因此 `/swap/`、`/liquidity/`、`/transactions/` 与无尾斜杠地址进入同一页面 |
-| 网络选择 | App pending、EVM、Solana 共用 `NetworkSelectionDialog`；有 EVM 历史偏好或缓存时默认进入 BSC，不再因自动恢复失败展示不可恢复的“不支持 EVM 网络”阻断页；同步注入提示与用户 hover/focus 可提前下载目标生态入口，但不提前请求 provider 或切换状态 |
-| 钱包 | EIP-6963/EIP-1193 注入钱包发现、连接、断开、刷新恢复和链不一致提示；应用网络选择或外部钱包 `chainChanged` 切换到受支持 EVM 链时会清除该链旧测速 Promise，并重新执行 quick/full RPC 测速；同一次切链的重复事件复用同一刷新任务。失效的钱包类型提示会从统一用户偏好中清理；Binance DApp Browser 使用官方 namespace，原专项清单已于 2026-07-21 由用户确认完成人工验收 |
+| 网络选择 | App pending、EVM、Solana 共用 `NetworkSelectionDialog`；EVM 弹层会重新读取已连接或注入钱包的真实当前 Chain ID，受支持链置顶并标记“当前网络”，不受支持链以感叹号、钱包可读链名（不可读时 `???`）、Chain ID 和“暂不支持”禁用项置顶；有 EVM 历史偏好或缓存时默认进入 BSC，不再因自动恢复失败展示不可恢复的“不支持 EVM 网络”阻断页；同步注入提示与用户 hover/focus 可提前下载目标生态入口，但不提前请求 provider 或切换状态 |
+| 钱包 | EIP-6963/EIP-1193 注入钱包发现、连接、断开、刷新恢复和链不一致提示；链不一致时 Header 使用感叹号替代项目链图标；钱包选择标题栏提供“重新选择网络”，关闭当前弹层后直接打开网络选择。应用网络选择或外部钱包 `chainChanged` 切换到受支持 EVM 链时会清除该链旧测速 Promise，并重新执行 quick/full RPC 测速；同一次切链的重复事件复用同一刷新任务。失效的钱包类型提示会从统一用户偏好中清理；Binance DApp Browser 使用官方 namespace，原专项清单已于 2026-07-21 由用户确认完成人工验收 |
 | 国际化 | 英文文案即 key；简中、繁中按 app/evm/solana/liquidity 模块动态加载 |
 | SEO | 已提供静态、域名无关的 MuskSwap title/description 与 robots。由于同一产物会部署到多个且不固定的域名，当前不写死 canonical、sitemap 或包含站点 URL 的 JSON-LD，避免副本域名互相声明为主版本或输出错误网址 |
 
@@ -62,7 +62,7 @@
 | Solana Swap | 独立动态 runtime、注入钱包、token/balance、muskcloud quote/swap/token、Jupiter Price v3 估值、风险、wrap、K 线和本地历史已接入；初始最优路径搜索期间 CTA 明确禁用，已有可用报价的后台刷新不阻断提交；Solana 钱包发现、连接、账号切换、签名/拒签及小额交易已由用户确认完成人工验证 |
 | EVM 流动性 | BSC V2/V3 添加、查询、移除、V3 收益领取/空仓位销毁、已有 V3 NFT increase；Pancake/Uniswap/FSTSwap adapter 已接入。Base 合约调用在未提供安全 gasLimit 时先通过钱包 `eth_estimateGas` 并加 20% buffer，避免 V3 添加流动性被钱包按过低 intrinsic gas 提交。统一错误框限制在容器宽度内并支持任意长词换行；隐藏 calldata/URL/版本元数据的同时保留安全的 `Details`，待处理请求使用国际化短文案。交易提交结果及 hash 只通过全局链上通知展示，不在添加/移除面板内重复显示 |
 | 交易设置 | 手动/自动滑点、默认自动偏好、超过 10% 的 warning 交易按钮、交易速度、节省 Gas、钱包能力检测和持久化已完成；EVM Swap 设置提供专家模式，RouteFi 可填写经 checksum 校验且非零的输出接收地址，支持一键使用当前钱包；移动端设置弹层会随 `visualViewport` 在软键盘弹起时收缩，并将自定义滑点输入框保持在可视区域内；档位选中态和所有开关为 `color-mix()` 不兼容设备提供主题 token 回退；Liquidity 不使用自动滑点 |
-| 交易反馈 | 全局交易 toast、区块浏览器跳转和本地交易历史；交易 hash/receipt 会回写同一记录状态，专家 RouteFi swap/batch 的 toast 与本地记录以统一规则省略实际接收地址，保留完整悬停信息和复制值，复制按钮紧跟地址右侧 6px 并水平对齐 |
+| 交易反馈 | 全局交易 toast、区块浏览器跳转和本地交易历史；toast 统一移除 description 小标题，Native/Wrapped Native 包装与解包通知的主标题统一显示“交易”；交易 hash/receipt 会回写同一记录状态，专家 RouteFi swap/batch 的 toast 与本地记录以统一规则省略实际接收地址，保留完整悬停信息和复制值，复制按钮紧跟地址右侧 6px 并水平对齐 |
 | 交易记录页 | `/transactions` 共用真实接口页面，按当前钱包和链分页读取；相同完整时间戳合并为一行，金额保持接口序列倒序；支持断开、加载、空、失败重试和浅色主题可访问颜色 |
 
 ## 技术与质量状态

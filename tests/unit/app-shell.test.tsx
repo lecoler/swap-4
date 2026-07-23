@@ -325,6 +325,35 @@ describe('AppShell network selection', () => {
     expect(request).not.toHaveBeenCalledWith({ method: 'wallet_switchEthereumChain' });
   });
 
+  it('moves from wallet selection to network selection and shows the injected unsupported chain', async () => {
+    const request = vi.fn(async ({ method }) => {
+      if (method === 'eth_chainId') return '0x1';
+      return null;
+    }) as Eip1193Provider['request'];
+    installEthereumProvider(request, {
+      chainId: '0x1',
+      ...({ chainName: 'Ethereum' } as Partial<Eip1193Provider>),
+    });
+
+    render(<AppShell />);
+
+    expect(await screen.findByLabelText('swap-page')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Connect Wallet|连接钱包/ }));
+    const walletDialog = await screen.findByRole('dialog', { name: /Connect Wallet|连接钱包/ });
+    fireEvent.click(within(walletDialog).getByRole('button', { name: /Reselect network|重新选择网络/ }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /Connect Wallet|连接钱包/ })).toBeNull();
+    });
+    const networkDialog = await screen.findByRole('dialog', { name: /Select network|选择网络/ });
+    await waitFor(() => {
+      const firstItem = networkDialog.querySelector<HTMLButtonElement>('.network-selection-item');
+      expect(firstItem?.textContent).toContain('Ethereum');
+      expect(firstItem?.textContent).toContain('Chain ID 1');
+      expect(firstItem?.disabled).toBe(true);
+    });
+  });
+
   it('shows wallet detection status in the network selector instead of the gaussian probe loading card', () => {
     const request = vi.fn(() => new Promise(() => undefined)) as Eip1193Provider['request'];
     installEthereumProvider(request);

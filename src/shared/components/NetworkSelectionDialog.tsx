@@ -2,6 +2,12 @@ import { getSelectableNetworks, type SelectableNetwork } from '../../config/netw
 import { t } from '../i18n';
 import { BaseDialog } from './BaseDialog';
 import { LoadingInline } from './LoadingInline';
+import { NetworkWarningIcon } from './NetworkWarningIcon';
+
+export interface UnsupportedCurrentEvmNetwork {
+  chainId: number;
+  name: string;
+}
 
 interface NetworkSelectionDialogProps {
   open: boolean;
@@ -9,6 +15,7 @@ interface NetworkSelectionDialogProps {
   networks?: SelectableNetwork[];
   selectedKey?: string;
   selectedLabel?: string;
+  unsupportedCurrentNetwork?: UnsupportedCurrentEvmNetwork;
   status?: string;
   disabled?: boolean;
   closeLabel?: string;
@@ -34,6 +41,23 @@ export function NetworkSelectionDialog(props: NetworkSelectionDialogProps) {
       onClose={props.onClose}
     >
       <div class="network-kind-list network-selection-list" role="list">
+        {props.unsupportedCurrentNetwork ? (
+          <button
+            class="network-kind-item network-selection-item selected"
+            disabled
+            type="button"
+          >
+            <NetworkWarningIcon className="network-kind-icon network-warning-icon" />
+            <span class="network-kind-copy">
+              <strong>{props.unsupportedCurrentNetwork.name}</strong>
+              <span>{t('Chain ID {{chainId}}', { chainId: props.unsupportedCurrentNetwork.chainId })}</span>
+              <span>{t('Temporarily unsupported')}</span>
+            </span>
+            <span class="network-selection-trailing">
+              <span class="status-pill">{props.selectedLabel ?? t('Current network')}</span>
+            </span>
+          </button>
+        ) : null}
         {networks.map((network) => {
           const selected = network.key === props.selectedKey;
           return (

@@ -16,7 +16,6 @@ describe('shared tx UI', () => {
             id: 'sol_tx_1',
             status: 'submitted',
             title: 'Solana swap submitted',
-            description: <span>Jupiter</span>,
             chainLabel: 'Solana',
             chainIconSrc: '/assets/chains/sol.svg',
             txId: solanaSignature,
@@ -68,7 +67,6 @@ describe('shared tx UI', () => {
             id: 'cancelled_tx',
             status: 'failed',
             title: '失败',
-            description: '用户已取消',
           },
         ]}
         onDismiss={vi.fn()}
@@ -76,7 +74,8 @@ describe('shared tx UI', () => {
     );
 
     expect(document.querySelector('.tx-toast-title')).toBeNull();
-    expect(screen.getByText('用户已取消')).toBeTruthy();
+    expect(screen.queryByText('用户已取消')).toBeNull();
+    expect(document.querySelector('.tx-toast-description')).toBeNull();
   });
 
   it('normalizes wrapped transaction ids before compacting and copying', () => {

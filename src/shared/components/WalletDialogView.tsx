@@ -16,6 +16,8 @@ export interface WalletDialogViewProps {
   title?: string;
   closeLabel?: string;
   note?: string;
+  reselectNetworkLabel?: string;
+  onReselectNetwork?: () => void;
   onClose: () => void;
   onSelect: (option: WalletOptionView) => void;
 }
@@ -27,6 +29,15 @@ export function WalletDialogView(props: WalletDialogViewProps) {
       title={props.title ?? t('Connect Wallet')}
       closeLabel={props.closeLabel ?? t('Close')}
       panelClassName="wallet-dialog"
+      headerActions={props.onReselectNetwork ? (
+        <button
+          class="button secondary dialog-title-action"
+          type="button"
+          onClick={props.onReselectNetwork}
+        >
+          {props.reselectNetworkLabel ?? t('Reselect network')}
+        </button>
+      ) : null}
       onClose={props.onClose}
     >
       <div class="wallet-grid">

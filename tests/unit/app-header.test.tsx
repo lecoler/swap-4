@@ -160,8 +160,11 @@ describe('AppHeader', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: '网络不一致' })).toBeTruthy();
+    const mismatchButton = screen.getByRole('button', { name: '网络不一致' });
+    expect(mismatchButton).toBeTruthy();
     expect(screen.getByText('网络不一致')).toBeTruthy();
+    expect(mismatchButton.querySelector('.network-warning-icon')).toBeTruthy();
+    expect(mismatchButton.querySelector('img.asset-icon')).toBeNull();
   });
 
   it('renders desktop routes and a compact mobile bottom navigation', () => {

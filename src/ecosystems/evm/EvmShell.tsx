@@ -9,6 +9,7 @@ import { loadLocaleMessages, requestLocaleLoadIdleCallback, type LocaleMessageMo
 import { applyTheme, getStoredTheme, storeTheme, type ThemeMode } from '../../shared/theme/theme';
 import { clearStoredWalletId, getStoredWalletId, storeWalletId } from './domains/wallet/wallet-persistence';
 import type { WalletState, WalletTarget } from './domains/wallet/wallet-types';
+import { readWalletChainId } from './domains/wallet/wallet-network';
 import { useLazyComponent } from '../../shared/hooks/useLazyComponent';
 import type { SiteFooterNodeStatus } from '../../shared/components/SiteFooter';
 import { useTxNotifications } from './domains/tx/use-tx-notifications';
@@ -129,6 +130,7 @@ export function EvmShell(props: EvmShellProps) {
   const [chainId, setChainId] = useState(() => resolveInitialChainId(props.initialChainId));
   const [wallets, setWallets] = useState<WalletTarget[]>([]);
   const [wallet, setWallet] = useState<WalletState>();
+  const [detectedWalletNetwork, setDetectedWalletNetwork] = useState<Pick<WalletState, 'chainId' | 'provider'>>();
   const [walletOpen, setWalletOpen] = useState(false);
   const [walletDetailsOpen, setWalletDetailsOpen] = useState(false);
   const [networkOpen, setNetworkOpen] = useState(false);
@@ -418,6 +420,36 @@ export function EvmShell(props: EvmShellProps) {
     setWalletDetailsOpen(false);
   };
 
+  const refreshDetectedWalletNetwork = () => {
+    if (wallet) {
+      setDetectedWalletNetwork({ chainId: wallet.chainId, provider: wallet.provider });
+      return;
+    }
+    void loadWalletSessionRuntime()
+      .then(async (walletRuntime) => {
+        const detected = wallets.length > 0 ? wallets : walletRuntime.detectWalletTargets();
+        if (wallets.length === 0 && detected.length > 0) setWallets(detected);
+        const provider = detected[0]?.provider;
+        if (!provider) {
+          setDetectedWalletNetwork(undefined);
+          return;
+        }
+        const currentChainId = await readWalletChainId(provider);
+        setDetectedWalletNetwork(currentChainId ? { chainId: currentChainId, provider } : undefined);
+      })
+      .catch(() => setDetectedWalletNetwork(undefined));
+  };
+
+  const openNetworkDialog = () => {
+    setNetworkOpen(true);
+    refreshDetectedWalletNetwork();
+  };
+
+  const reselectNetworkFromWallet = () => {
+    setWalletOpen(false);
+    openNetworkDialog();
+  };
+
   const changeChain = (nextChainId: number) => {
     if (!isSelectableChainId(nextChainId)) return;
     storeChainId(nextChainId);
@@ -525,7 +557,7 @@ export function EvmShell(props: EvmShellProps) {
         locale={locale}
         themeMode={themeMode}
         onNavigate={navigateRoute}
-        onOpenNetwork={() => setNetworkOpen(true)}
+        onOpenNetwork={openNetworkDialog}
         onConnect={openWalletDialog}
         onLocaleChange={changeLocale}
         onThemeChange={changeTheme}
@@ -540,6 +572,7 @@ export function EvmShell(props: EvmShellProps) {
           open={networkOpen}
           chains={SELECTABLE_CHAINS}
           chainId={chainId}
+          walletNetwork={wallet ?? detectedWalletNetwork}
           onPreload={props.onPreloadNetwork}
           onClose={() => setNetworkOpen(false)}
           onSelect={changeNetwork}
@@ -550,6 +583,7 @@ export function EvmShell(props: EvmShellProps) {
           open={walletOpen}
           wallets={wallets}
           onClose={() => setWalletOpen(false)}
+          onReselectNetwork={reselectNetworkFromWallet}
           onSelect={(target) => void connectWallet(target)}
         />
       ) : null}

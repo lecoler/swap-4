@@ -4,7 +4,6 @@ import { useTxNotifications } from '../domains/tx/use-tx-notifications';
 import { extractEvmTxHash } from '../domains/wallet/tx-hash';
 import { compactAddress } from '../domains/tokens/address-format';
 import { TxToastView } from '../../../shared/components/TxToastView';
-import { DexProtocolIconGroup } from './DexProtocolIcon';
 
 export function TxToast() {
   const { notifications, dismiss } = useTxNotifications();
@@ -18,7 +17,6 @@ export function TxToast() {
           id: notification.id,
           status: notification.status,
           title: notification.title,
-          description: notification.description ? <DexProtocolIconGroup label={notification.description} /> : undefined,
           chainLabel: chain.name,
           chainIconSrc: chainAsset.src,
           txId: txHash,

@@ -10,7 +10,8 @@ export function nativeWrapSubmitText(pair: NativeWrapPair | undefined, tokenIn: 
 }
 
 export function nativeWrapTxTitle(pair: NativeWrapPair): string {
-  return pair.direction === 'wrap' ? t('Wrap Transaction') : t('Unwrap Transaction');
+  void pair;
+  return t('Transaction');
 }
 
 export function nativeWrapRouteFallback(pair: NativeWrapPair): string {

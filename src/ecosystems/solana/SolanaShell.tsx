@@ -315,7 +315,6 @@ export function SolanaShell(props: SolanaShellProps) {
         id: notificationId,
         status: input.status,
         title: input.title,
-        description: input.description,
         chainLabel: 'Solana',
         chainIconSrc: SOLANA_CHAIN_ICON_SRC,
         txId: input.signature,
@@ -489,6 +488,10 @@ export function SolanaShell(props: SolanaShellProps) {
           options={buildSolanaWalletOptions(providers)}
           note={t('Make sure you are using a trusted wallet environment.')}
           onClose={() => setWalletOpen(false)}
+          onReselectNetwork={() => {
+            setWalletOpen(false);
+            setNetworkOpen(true);
+          }}
           onSelect={(option) => void selectWallet(option)}
         />
       ) : null}

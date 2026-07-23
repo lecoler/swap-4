@@ -143,6 +143,8 @@ export const zhTWApp: LocaleMessages = {
   "Connected wallet": "已連接錢包",
   "Wallet address": "錢包地址",
   "Current network": "當前網路",
+  "Reselect network": "重新選擇網路",
+  "Temporarily unsupported": "暫不支援",
   "Disconnect wallet": "斷開錢包",
   "Chain ID {{chainId}}": "Chain ID {{chainId}}",
   "Search name or contract address": "搜尋名稱或合約地址",

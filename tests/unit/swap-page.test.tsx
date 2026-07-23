@@ -2169,11 +2169,11 @@ describe('SwapPage quote timing', () => {
     await vi.dynamicImportSettled();
     await flushEffects();
     expect(submitSwapTx).toHaveBeenCalledWith(wallet, nativeFinalQuote, expect.anything());
-    expect(getTxNotifications()[0]).toMatchObject({ title: '包装交易', status: 'success' });
+    expect(getTxNotifications()[0]).toMatchObject({ title: '交易', status: 'success' });
     expect(onTradeRecorded).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'wrap',
-        title: '包装交易',
+        title: '交易',
         routeLabel: '包装',
         tokenInSymbol: 'BNB',
         tokenOutSymbol: 'WBNB',

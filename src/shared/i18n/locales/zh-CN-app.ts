@@ -143,6 +143,8 @@ export const zhCNApp: LocaleMessages = {
   "Connected wallet": "已连接钱包",
   "Wallet address": "钱包地址",
   "Current network": "当前网络",
+  "Reselect network": "重新选择网络",
+  "Temporarily unsupported": "暂不支持",
   "Disconnect wallet": "断开钱包",
   "Chain ID {{chainId}}": "Chain ID {{chainId}}",
   "Search name or contract address": "搜索名称或合约地址",
