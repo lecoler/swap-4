@@ -2,7 +2,7 @@
 
 更新时间：2026-07-23
 
-状态：执行中。Base Handler 已收敛为仅支持 V2/V3 现价和可验证的逐腿同池直接反转测税；其他 route family 明确返回不支持，不再作为部署门禁。Oracle 与 Base Sequencer Uptime Feed 门禁、owner 提款和外部部署地址配置已纳入候选；Remix 部署、充值和前端原子接入仍未执行。当前不修改前端 Handler 配置，不广播部署、充值或提款交易。
+状态：阶段 C 已完成，等待用户在 Remix 手工执行阶段 D 部署。Base Handler 已收敛为仅支持 V2/V3 现价和可验证的逐腿同池直接反转测税；其他 route family 明确返回不支持。价格质量阈值、Oracle/Sequencer、Base chainId、owner 提款、跨 RPC/真实 Origin 和部署指纹门禁均已通过；充值、部署后验收和前端原子接入仍未执行。当前不修改前端 Handler 配置，不广播部署、充值或提款交易。
 
 ## 1. 目标与边界
 
@@ -90,7 +90,7 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 - 完全移除 FourMeme、OpenFour、Flap 及所有池类型判断、募集币白名单和 BSC 内盘探测逻辑。
 - Base Swap 仍支持 RouteFi 返回的全部协议与 venue；仅 Handler 价格和测税能力限制为 V2/V3。Handler 对其他 family 返回不支持并由前端沿用候补，不得阻断 RouteFi 路线、报价或提交。
 - ETH/USD 使用已按 Chainlink 官方部署资料和 Base 链上只读调用交叉核验的 feed `0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70`，其 `decimals=8`。实现仍须校验 answer、round 完整性和 heartbeat/staleness，并在部署前从至少两个 Base RPC 重验 runtime code 与最新 round。
-- Base 使用 Chainlink 官方列出的 Sequencer Uptime Feed proxy `0xBCF85224fc0756B9Fa45aA7892530B47e10b6433`。该 EIP-55 地址已在 Base 官方 RPC 与 PublicNode 验证非空 runtime、`latestRoundData` 和非空 aggregator runtime；价格读取仅在 `answer=0` 且恢复后已超过 3600 秒宽限期时继续，否则返回 `SEQUENCER_UNAVAILABLE` 和零价格。该地址是可变 aggregator 的 proxy，部署前必须重新核对官方资料、proxy runtime、当前 aggregator 和 round 状态。
+- Base 使用 Chainlink 官方列出的 Sequencer Uptime Feed proxy `0xBCF85224fc0756B9Fa45aA7892530B47e10b6433`。该 EIP-55 地址已在 Base 官方 RPC 与 PublicNode 验证非空 runtime、`latestRoundData` 和非空 aggregator runtime；价格读取仅在 `answer=0` 且恢复后已超过 3600 秒宽限期时继续，否则返回 `SEQUENCER_UNAVAILABLE` 和零价格。ETH/USD proxy `0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70` 使用 Chainlink Data Feed Directory 当前列出的 1200 秒 heartbeat，并校验 `startedAt`、`updatedAt`、`answeredInRound` 与正价格。两个 proxy 都可能更新 aggregator，部署前与部署后验收必须重新核对。
 - 预充值测税样本固定为 `0.0001 ETH`（`100_000_000_000_000 wei`）。2026-07-23 Base 主网只读实测中，该金额的 WETH -> USDC RouteFi 报价成功并返回约 `0.194916 USDC`；最终仍须用 Base Handler runtime 覆盖真实 token 的分级测税门禁。
 
 ### 4.3 RouteFi 现价计算
@@ -206,13 +206,16 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 本节结果来自 `ca/base/Handler.sol`、`pnpm run validate:handler:base:price`、`pnpm run validate:handler:base:security` 与 `pnpm run test:handler:base-withdraw`。所有链上操作均为只读调用或 `stateOverride`。
 
 - 完整候选包含 V2/V3 route-aware 价格、V2/V3 direct-reverse routed 测税、immutable owner、ETH/ERC-20 全额提取、Base WETH、ETH/USD Oracle 和 Base Sequencer Uptime Feed 门禁；ABI 不包含 `simulateTokenTaxes`、`detectTokenPoolTypes`、Infinity 或 Uniswap V4 状态读取。
-- `Solidity 0.8.34 + viaIR + optimizer runs=200 + metadata.appendCBOR=false` 编译得到的 creation/runtime 分别为 `14,308 / 14,256 bytes`，低于 EIP-170 上限；测试 owner 注入后的 runtime hash 为 `0x93fd1263aad822b6f1139cde312eb557e43b9ccd7ac4f4e8f1535dc84c1fdde9`。最终部署前仍须重新记录源码 SHA-256、填入真实 owner 后的完整 runtime hash 与 creation hash。
+- `Solidity 0.8.34 + viaIR + optimizer runs=200 + metadata.appendCBOR=false` 最终候选的 creation/runtime 分别为 `14,645 / 14,566 bytes`，低于 EIP-170 上限。源码 SHA-256 为 `fe722ad6cd77b1bbb250be622ea238f43d93ac34a4e8df81f4a0c1d6eafa96ec`；creation hash 为 `0xf557af10b4ce67a6d2b905e9e2cbd52dac6023e6b33df43d7245b468a5fe640d`；注入预期 owner `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1` 后的 runtime hash 为 `0xbf7d6270c4c863b355f71099bc970d3d01e320d2a7bd4a922ad0b0900622206b`。
 - 四个用户样本已改用完整 Handler runtime 重跑 route-aware V2/V3 价格、Route hash 篡改、unsupported family 和三类 RPC Gas 门禁；NodeReal 继续使用真实线上 Origin 验证。
 - Base 主网 USDC 的固定 `0.0001 ETH` V2/V3 direct-reverse routed 向量已完成买入、卖出和转账三阶段，`statusBits=7`、`failedStage=0`；所有状态变化随 `eth_call` 回滚，没有真实资产转移。独立寻路模式已从 Base ABI 移除。
 - 实现期间发现 routeHash 校验对 memory Route 清零后未恢复会污染后续 SwapExecutor 参数并触发 `ROUTE_HASH_MISMATCH`；候选实现已在校验返回前恢复原始 hash，并由独立/固定路线买卖向量覆盖。
 - 本地安全 harness 覆盖 owner、非 owner ETH/ERC-20 提款、全额余额、返回 false 的 token、Route 篡改、V4 不支持、非直接反转、非法 RouteFi 合约、完整三阶段测税和 runtime 大小。
+- 构造函数新增 `block.chainid == 8453` 门禁，Remix 选错网络会直接部署失败，不会生成可被误接入的其他链 Handler。
+- 价格质量阈值从原型的 `3000 bps` 收敛为 `1000 bps`。四个用户 token 的 `$1 / $10 / $100 / $1,000 / $10,000` 共 20 个真实 RouteFi 样本中，17 个通过；WAGMI、GURU、BRIUN 的 `$10,000` 样本分别以 `2346 / 3140 / 3678 bps` 返回 `QUALITY_REJECTED`，最大通过偏差为 `673 bps`。此外，确定性篡改 Quote 向量必须返回 `QUALITY_REJECTED` 和零价格。
+- 部署前安全审查发现并修复了预存 token 污染测税、phantom executor 伪造卖出成功、transfer self/phantom 假成功、FullMath checked-overflow 和 Oracle round 完整性问题；修复与接受的展示价/异常 token 边界记录在 `docs/audits/base-handler-predeploy-audit.md`。
 - `deployments/base-mainnet.json` 当前明确记录 `handlerAddress: null`。提款脚本从该文件读取地址，`.env.example` 只包含 RPC 与私钥；地址为空时脚本会在广播前拒绝执行。
-- 收敛后候选已通过三类 Base RPC、真实线上 Origin、Sequencer-down、V4 不支持、direct-reverse routed 测税和本地安全门禁。当前仍不进入阶段 D：需要继续完成价格质量阈值样本收敛；V4/Infinity 不再是阻塞项。
+- 收敛后候选已通过三类 Base RPC、真实线上 Origin、价格质量矩阵、Sequencer-down/恢复宽限、V4 不支持、direct-reverse routed 测税、本地安全和部署指纹门禁。阶段 C 已完成，可以进入阶段 D 的人工部署确认；V4/Infinity 不是阻塞项。
 
 ### 阶段 D：部署确认门
 

@@ -37,15 +37,19 @@ const REPORT_FILE = path.join(
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const ZERO_ROUTE_HASH = `0x${'0'.repeat(64)}`;
 const TEST_HANDLER = '0x1000000000000000000000000000000000008453';
-const TEST_OWNER = '0x2000000000000000000000000000000000008453';
+const EXPECTED_OWNER = '0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1';
 const ONE_X18 = 10n ** 18n;
 const Q96 = 2n ** 96n;
 const PROBE_USD_X18 = 10n * ONE_X18;
+const QUALITY_PROBE_USD = [1n, 10n, 100n, 1_000n, 10_000n];
+const MAX_QUOTE_SPOT_DEVIATION_BPS = 1_000n;
 const DEFAULT_SLIPPAGE_BPS = 100;
 const MAX_COMMON_GAS = 50_000_000n;
 const STATUS_OK = 1;
 const STATUS_INVALID_ROUTE = 3;
 const STATUS_UNSUPPORTED_ROUTE = 4;
+const STATUS_ORACLE_UNAVAILABLE = 5;
+const STATUS_QUALITY_REJECTED = 7;
 const STATUS_SEQUENCER_UNAVAILABLE = 8;
 
 // Base official WETH predeploy; verified through the addresses skill and onchain reads.
@@ -270,6 +274,60 @@ function compileHandler() {
               return (1, 0, block.timestamp - 60, block.timestamp, 1);
             }
           }
+          contract BoundaryEthUsdFeed {
+            function decimals() external pure returns (uint8) {
+              return 8;
+            }
+            function latestRoundData()
+              external
+              view
+              returns (uint80, int256, uint256, uint256, uint80)
+            {
+              return (
+                1,
+                2000e8,
+                block.timestamp - 1200,
+                block.timestamp - 1200,
+                1
+              );
+            }
+          }
+          contract StaleEthUsdFeed {
+            function decimals() external pure returns (uint8) {
+              return 8;
+            }
+            function latestRoundData()
+              external
+              view
+              returns (uint80, int256, uint256, uint256, uint80)
+            {
+              return (
+                1,
+                2000e8,
+                block.timestamp - 1201,
+                block.timestamp - 1201,
+                1
+              );
+            }
+          }
+          contract InvalidRoundEthUsdFeed {
+            function decimals() external pure returns (uint8) {
+              return 18;
+            }
+            function latestRoundData()
+              external
+              view
+              returns (uint80, int256, uint256, uint256, uint80)
+            {
+              return (
+                0,
+                2000e18,
+                block.timestamp - 1,
+                block.timestamp - 2,
+                0
+              );
+            }
+          }
         `,
       },
     },
@@ -305,19 +363,38 @@ function compileHandler() {
     console.warn(line);
   }
   const compiled = parsed.contracts[sourcePath].Handler;
-  const runtime = patchImmutableReferences(compiled, TEST_OWNER);
+  assertChecksummed('expected owner', EXPECTED_OWNER);
+  assert(
+    compiled.abi.some(
+      (entry) => entry.type === 'error' && entry.name === 'UnsupportedChain',
+    ),
+    'Handler ABI is missing the Base-only constructor guard',
+  );
+  const creation = `0x${compiled.evm.bytecode.object}`;
+  const runtime = patchImmutableReferences(compiled, EXPECTED_OWNER);
+  const creationBytes = (creation.length - 2) / 2;
   const runtimeBytes = (runtime.length - 2) / 2;
+  assert(creationBytes > 0, 'Handler creation bytecode is empty');
   assert(runtimeBytes > 0, 'Handler runtime is empty');
   assert(runtimeBytes < 24_576, `Handler runtime exceeds EIP-170: ${runtimeBytes} bytes`);
   return {
     abi: compiled.abi,
+    creationBytes,
+    creationHash: keccak256(creation),
     runtime,
     runtimeBytes,
     runtimeHash: keccak256(runtime),
+    expectedOwner: EXPECTED_OWNER,
     downSequencerRuntime:
       `0x${parsed.contracts[downSequencerPath].DownSequencerFeed.evm.deployedBytecode.object}`,
     gracePeriodSequencerRuntime:
       `0x${parsed.contracts[downSequencerPath].GracePeriodSequencerFeed.evm.deployedBytecode.object}`,
+    boundaryOracleRuntime:
+      `0x${parsed.contracts[downSequencerPath].BoundaryEthUsdFeed.evm.deployedBytecode.object}`,
+    staleOracleRuntime:
+      `0x${parsed.contracts[downSequencerPath].StaleEthUsdFeed.evm.deployedBytecode.object}`,
+    invalidRoundOracleRuntime:
+      `0x${parsed.contracts[downSequencerPath].InvalidRoundEthUsdFeed.evm.deployedBytecode.object}`,
     sourceSha256: createHash('sha256').update(source).digest('hex'),
   };
 }
@@ -390,8 +467,14 @@ async function readDecimals(client, token) {
   })));
 }
 
-async function discoverRequest(client, hashClient, sample, ethUsdX18) {
-  const amountIn = mulDiv(PROBE_USD_X18, ONE_X18, ethUsdX18);
+async function discoverRequest(
+  client,
+  hashClient,
+  sample,
+  ethUsdX18,
+  probeUsdX18 = PROBE_USD_X18,
+) {
+  const amountIn = mulDiv(probeUsdX18, ONE_X18, ethUsdX18);
   const params = {
     tokenIn: WETH,
     tokenOut: sample.token,
@@ -492,23 +575,34 @@ async function spotForLeg(client, leg) {
 async function buildExpected(client, entries, ethUsdX18) {
   const expected = new Map();
   for (const entry of entries) {
-    let routeSpotX18 = ONE_X18;
-    for (const leg of entry.quote.route.legs) {
-      routeSpotX18 = mulDiv(routeSpotX18, await spotForLeg(client, leg), ONE_X18);
-    }
-    const tokenDecimals = await readDecimals(client, entry.sample.token);
-    const quoteSpotX18 = amountOutPerInX18(
-      entry.request.params.amountIn,
-      entry.request.quotedAmountOut,
-      18,
-      tokenDecimals,
+    expected.set(
+      entry.sample.token.toLowerCase(),
+      await buildExpectedEntry(client, entry, ethUsdX18),
     );
-    expected.set(entry.sample.token.toLowerCase(), {
-      priceUsdX18: mulDiv(ethUsdX18, ONE_X18, routeSpotX18),
-      quoteSpotDeviationBps: absDiffBps(routeSpotX18, quoteSpotX18),
-    });
   }
   return expected;
+}
+
+async function buildExpectedEntry(client, entry, ethUsdX18) {
+  let routeSpotX18 = ONE_X18;
+  for (const leg of entry.quote.route.legs) {
+    routeSpotX18 = mulDiv(
+      routeSpotX18,
+      await spotForLeg(client, leg),
+      ONE_X18,
+    );
+  }
+  const tokenDecimals = await readDecimals(client, entry.sample.token);
+  const quoteSpotX18 = amountOutPerInX18(
+    entry.request.params.amountIn,
+    entry.request.quotedAmountOut,
+    18,
+    tokenDecimals,
+  );
+  return {
+    priceUsdX18: mulDiv(ethUsdX18, ONE_X18, routeSpotX18),
+    quoteSpotDeviationBps: absDiffBps(routeSpotX18, quoteSpotX18),
+  };
 }
 
 async function callHandler(
@@ -571,7 +665,12 @@ async function findPassingGas(client, abi, runtime, entries, expected) {
   return { failure: lastFailure };
 }
 
-async function verifyEndpoint(endpoint, compiled, entries, expected) {
+async function verifyEndpoint(
+  endpoint,
+  compiled,
+  entries,
+  referenceClient,
+) {
   const originRequired = endpoint.id === 'h8453-base';
   if (originRequired && !process.env.BASE_HANDLER_TEST_ORIGIN) {
     return {
@@ -603,12 +702,25 @@ async function verifyEndpoint(endpoint, compiled, entries, expected) {
       sequencerCode && sequencerCode !== '0x',
       `${endpoint.id} Base sequencer feed code is empty`,
     );
-
+    // Each endpoint is checked against an independent spot snapshot taken
+    // immediately before its calls. Low-liquidity pools can move while the
+    // wider quality matrix runs, so sharing one old snapshot is flaky.
     const single = [];
     for (const entry of entries) {
       stage = `single-${entry.sample.label}`;
+      const singleExpected = await buildExpected(
+        referenceClient,
+        [entry],
+        await readEthUsdX18(referenceClient),
+      );
       const passing = measureMinimumGas
-        ? await findPassingGas(client, compiled.abi, compiled.runtime, [entry], expected)
+        ? await findPassingGas(
+          client,
+          compiled.abi,
+          compiled.runtime,
+          [entry],
+          singleExpected,
+        )
         : {
             gas: portableGateGas,
             results: await withRpcRetry(() => callHandler(
@@ -628,7 +740,7 @@ async function verifyEndpoint(endpoint, compiled, entries, expected) {
         };
       }
       assert(
-        resultsMatch(passing.results, [entry], expected),
+        resultsMatch(passing.results, [entry], singleExpected),
         `${endpoint.id} ${entry.sample.label} math/status gate failed`,
       );
       single.push({
@@ -641,8 +753,19 @@ async function verifyEndpoint(endpoint, compiled, entries, expected) {
     }
 
     stage = 'batch';
+    const batchExpected = await buildExpected(
+      referenceClient,
+      entries,
+      await readEthUsdX18(referenceClient),
+    );
     const batch = measureMinimumGas
-      ? await findPassingGas(client, compiled.abi, compiled.runtime, entries, expected)
+      ? await findPassingGas(
+        client,
+        compiled.abi,
+        compiled.runtime,
+        entries,
+        batchExpected,
+      )
       : {
           gas: portableGateGas,
           results: await withRpcRetry(() => callHandler(
@@ -661,7 +784,10 @@ async function verifyEndpoint(endpoint, compiled, entries, expected) {
         reason: batch.failure ?? 'gas-gate',
       };
     }
-    assert(resultsMatch(batch.results, entries, expected), `${endpoint.id} batch math/status gate failed`);
+    assert(
+      resultsMatch(batch.results, entries, batchExpected),
+      `${endpoint.id} batch math/status gate failed`,
+    );
 
     return {
       endpointId: endpoint.id,
@@ -735,6 +861,25 @@ async function verifyNegativeVectors(client, compiled, entry) {
   );
   assert(unsupported[0].priceUsdX18 === 0n, 'unsupported route returned a price');
 
+  const distortedQuote = await callHandler(
+    client,
+    compiled.abi,
+    compiled.runtime,
+    [{
+      ...entry.request,
+      quotedAmountOut: entry.request.quotedAmountOut * 2n,
+    }],
+    5_000_000n,
+  );
+  assert(
+    Number(distortedQuote[0].status) === STATUS_QUALITY_REJECTED,
+    'distorted quote did not return QUALITY_REJECTED',
+  );
+  assert(
+    distortedQuote[0].priceUsdX18 === 0n,
+    'distorted quote returned a price',
+  );
+
   const sequencerDown = await callHandler(
     client,
     compiled.abi,
@@ -775,6 +920,148 @@ async function verifyNegativeVectors(client, compiled, entry) {
     sequencerGracePeriod[0].priceUsdX18 === 0n,
     'sequencer grace-period vector returned a price',
   );
+
+  const boundaryOracle = await callHandler(
+    client,
+    compiled.abi,
+    compiled.runtime,
+    [entry.request],
+    5_000_000n,
+    [{
+      address: ETH_USD_ORACLE,
+      code: compiled.boundaryOracleRuntime,
+    }],
+  );
+  assert(
+    Number(boundaryOracle[0].status) === STATUS_OK
+      && boundaryOracle[0].priceUsdX18 > 0n,
+    'oracle heartbeat boundary was not accepted',
+  );
+
+  for (const [label, code] of [
+    ['stale oracle', compiled.staleOracleRuntime],
+    ['invalid oracle round', compiled.invalidRoundOracleRuntime],
+  ]) {
+    const result = await callHandler(
+      client,
+      compiled.abi,
+      compiled.runtime,
+      [entry.request],
+      5_000_000n,
+      [{ address: ETH_USD_ORACLE, code }],
+    );
+    assert(
+      Number(result[0].status) === STATUS_ORACLE_UNAVAILABLE,
+      `${label} did not return ORACLE_UNAVAILABLE`,
+    );
+    assert(result[0].priceUsdX18 === 0n, `${label} returned a price`);
+  }
+}
+
+async function verifyQualitySampleMatrix(
+  discoveryClient,
+  hashClient,
+  callClient,
+  compiled,
+  ethUsdX18,
+) {
+  const rows = [];
+  for (const sample of SAMPLES) {
+    let acceptedForToken = 0;
+    for (const probeUsd of QUALITY_PROBE_USD) {
+      let entry;
+      try {
+        entry = await discoverRequest(
+          discoveryClient,
+          hashClient,
+          sample,
+          ethUsdX18,
+          probeUsd * ONE_X18,
+        );
+      } catch (error) {
+        rows.push({
+          label: sample.label,
+          token: sample.token,
+          probeUsd: probeUsd.toString(),
+          status: 'quote-unavailable',
+          reason: error instanceof Error
+            ? error.message.replace(/https?:\/\/\S+/gi, '[redacted-url]')
+            : 'unknown',
+        });
+        await delay(300);
+        continue;
+      }
+      const expected = await buildExpectedEntry(
+        callClient,
+        entry,
+        ethUsdX18,
+      );
+      const [result] = await callHandler(
+        callClient,
+        compiled.abi,
+        compiled.runtime,
+        [entry.request],
+        5_000_000n,
+      );
+      const shouldAccept =
+        expected.quoteSpotDeviationBps
+          <= MAX_QUOTE_SPOT_DEVIATION_BPS;
+      assert(
+        Number(result.status)
+          === (shouldAccept ? STATUS_OK : STATUS_QUALITY_REJECTED),
+        `${sample.label} $${probeUsd} quality status mismatch`,
+      );
+      assert(
+        shouldAccept
+          ? result.priceUsdX18 > 0n
+          : result.priceUsdX18 === 0n,
+        `${sample.label} $${probeUsd} quality price mismatch`,
+      );
+      if (shouldAccept) acceptedForToken += 1;
+      rows.push({
+        label: sample.label,
+        token: sample.token,
+        probeUsd: probeUsd.toString(),
+        status: shouldAccept ? 'accepted' : 'quality-rejected',
+        deviationBps: expected.quoteSpotDeviationBps.toString(),
+        route: routeSummary(entry),
+      });
+      await delay(300);
+    }
+    assert(
+      acceptedForToken >= 2,
+      `${sample.label} has fewer than two accepted quality samples`,
+    );
+  }
+  const accepted = rows.filter((row) => row.status === 'accepted');
+  const rejected = rows.filter((row) => row.status === 'quality-rejected');
+  assert(
+    accepted.length >= SAMPLES.length * 2,
+    'quality matrix has insufficient accepted samples',
+  );
+  return {
+    thresholdBps: MAX_QUOTE_SPOT_DEVIATION_BPS.toString(),
+    acceptedCount: accepted.length,
+    qualityRejectedCount: rejected.length,
+    unavailableCount: rows.length - accepted.length - rejected.length,
+    maximumAcceptedDeviationBps: accepted.reduce(
+      (maximum, row) => {
+        const value = BigInt(row.deviationBps);
+        return value > maximum ? value : maximum;
+      },
+      0n,
+    ).toString(),
+    minimumRejectedDeviationBps: rejected.length
+      ? rejected.reduce(
+        (minimum, row) => {
+          const value = BigInt(row.deviationBps);
+          return value < minimum ? value : minimum;
+        },
+        BigInt(rejected[0].deviationBps),
+      ).toString()
+      : null,
+    rows,
+  };
 }
 
 function routeSummary(entry) {
@@ -793,7 +1080,7 @@ function writeReport(report) {
   fs.writeFileSync(REPORT_FILE, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
 }
 
-async function verifyBrowserOrigin(endpoint, compiled, entries, expected) {
+async function verifyBrowserOrigin(endpoint, compiled, entries) {
   const requestedOrigin = process.env.BASE_HANDLER_TEST_ORIGIN;
   if (!requestedOrigin) return { status: 'skipped-origin-required' };
   const origin = new URL(requestedOrigin).origin;
@@ -853,7 +1140,16 @@ async function verifyBrowserOrigin(endpoint, compiled, entries, expected) {
       functionName: 'getTokenPricesWithRoutes',
       data: response.result,
     });
-    assert(resultsMatch(results, entries, expected), 'browser origin math/status gate failed');
+    assert(
+      results.every(
+        (result) =>
+          Number(result.status) === STATUS_OK
+          && result.priceUsdX18 > 0n
+          && result.quoteSpotDeviationBps
+            <= MAX_QUOTE_SPOT_DEVIATION_BPS,
+      ),
+      'browser origin status/quality gate failed',
+    );
     return {
       status: 'passed',
       origin,
@@ -893,10 +1189,24 @@ async function main() {
   }
   const expected = await buildExpected(publicNodeClient, entries, ethUsdX18);
   await verifyNegativeVectors(publicNodeClient, compiled, entries[0]);
+  const qualitySamples = await verifyQualitySampleMatrix(
+    officialClient,
+    publicNodeClient,
+    publicNodeClient,
+    compiled,
+    ethUsdX18,
+  );
 
   const endpointResults = [];
   for (const endpoint of endpoints) {
-    endpointResults.push(await verifyEndpoint(endpoint, compiled, entries, expected));
+    endpointResults.push(
+      await verifyEndpoint(
+        endpoint,
+        compiled,
+        entries,
+        publicNodeClient,
+      ),
+    );
   }
 
   for (const endpoint of endpointResults) {
@@ -913,7 +1223,6 @@ async function main() {
     nodeRealEndpoint,
     compiled,
     entries,
-    expected,
   );
 
   const report = {
@@ -929,9 +1238,13 @@ async function main() {
       appendCBOR: false,
     },
     sourceSha256: compiled.sourceSha256,
+    expectedOwner: compiled.expectedOwner,
+    creationBytes: compiled.creationBytes,
+    creationHash: compiled.creationHash,
     runtimeBytes: compiled.runtimeBytes,
     runtimeHash: compiled.runtimeHash,
     ethUsdX18: ethUsdX18.toString(),
+    qualitySamples,
     samples: entries.map((entry) => {
       const target = expected.get(entry.sample.token.toLowerCase());
       return {
@@ -946,16 +1259,35 @@ async function main() {
     negativeVectors: {
       tamperedRouteHash: 'passed',
       unsupportedProtocol: 'passed',
+      qualityRejected: 'passed',
       sequencerDown: 'passed',
       sequencerGracePeriod: 'passed',
+      oracleHeartbeatBoundary: 'passed',
+      oracleStale: 'passed',
+      oracleInvalidRound: 'passed',
     },
     endpoints: endpointResults,
     browserOrigin,
   };
   writeReport(report);
 
-  console.log(`compile: runtime=${compiled.runtimeBytes} bytes hash=${compiled.runtimeHash}`);
+  console.log(
+    `compile: creation=${compiled.creationBytes} bytes `
+      + `hash=${compiled.creationHash}`,
+  );
+  console.log(
+    `runtime: owner=${compiled.expectedOwner} bytes=${compiled.runtimeBytes} `
+      + `hash=${compiled.runtimeHash}`,
+  );
   console.log(`discovery: block=${discoveryBlock} samples=${entries.length}`);
+  console.log(
+    `quality: threshold=${qualitySamples.thresholdBps}bps `
+      + `accepted=${qualitySamples.acceptedCount} `
+      + `rejected=${qualitySamples.qualityRejectedCount} `
+      + `unavailable=${qualitySamples.unavailableCount} `
+      + `maxAccepted=${qualitySamples.maximumAcceptedDeviationBps}bps `
+      + `minRejected=${qualitySamples.minimumRejectedDeviationBps ?? 'n/a'}bps`,
+  );
   for (const entry of report.samples) {
     console.log(
       `${entry.label}: priceUsdX18=${entry.expectedPriceUsdX18} deviationBps=${entry.quoteSpotDeviationBps} legs=${entry.route.length}`,

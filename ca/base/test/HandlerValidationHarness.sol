@@ -143,6 +143,31 @@ contract MockBaseSwapExecutor {
     }
 }
 
+contract MockPhantomSellExecutor {
+    MockBaseToken private immutable token;
+
+    constructor(MockBaseToken token_) {
+        token = token_;
+    }
+
+    function swapExactInputWithRoute(
+        QuoteParams calldata,
+        RouteFiRoute calldata,
+        uint256,
+        address recipient,
+        uint256
+    ) external payable returns (uint256 amountOut) {
+        if (msg.value > 0) {
+            amountOut = 1 ether;
+            token.mint(recipient, amountOut);
+        } else {
+            // Malicious/misbehaving executor claims an output without
+            // transferring native currency to the requested recipient.
+            amountOut = 1 ether;
+        }
+    }
+}
+
 contract HandlerUnauthorizedCaller {
     function withdrawNative(Handler handler) external returns (bool) {
         (bool ok,) =
@@ -189,6 +214,8 @@ contract HandlerValidationHarness {
         MockBaseQuoteEngine quoteEngine = new MockBaseQuoteEngine();
         MockBaseSwapExecutor swapExecutor =
             new MockBaseSwapExecutor(token);
+        MockPhantomSellExecutor phantomSellExecutor =
+            new MockPhantomSellExecutor(token);
 
         require(handler.owner() == address(this), "OWNER");
         _validateWithdrawals(
@@ -210,7 +237,22 @@ contract HandlerValidationHarness {
         });
         TaxSimulationRequest memory request =
             _taxRequest(address(token));
+        // A direct token donation must not be included in this simulation's
+        // transfer or sell sample.
+        token.mint(address(handler), 5 ether);
         _validateRoutedTax(
+            handler,
+            quoteEngine,
+            routeFi,
+            request
+        );
+        _validatePhantomSell(
+            handler,
+            quoteEngine,
+            address(phantomSellExecutor),
+            request
+        );
+        _validateTransferProbeGuard(
             handler,
             quoteEngine,
             routeFi,
@@ -334,6 +376,110 @@ contract HandlerValidationHarness {
             "ROUTED_TAX"
         );
         _assertTaxResult(data);
+        require(
+            MockBaseToken(request.buyParams.tokenOut).balanceOf(
+                address(handler)
+            ) == 5 ether,
+            "DONATION_CHANGED"
+        );
+    }
+
+    function _validatePhantomSell(
+        Handler handler,
+        MockBaseQuoteEngine quoteEngine,
+        address phantomSellExecutor,
+        TaxSimulationRequest memory request
+    ) private {
+        QuoteResult memory buyQuote =
+            quoteEngine.quoteBestExactInput(request.buyParams, 100);
+        QuoteResult memory sellQuote =
+            quoteEngine.quoteBestExactInput(request.sellParams, 100);
+        RoutedTaxSimulationRequest memory routed =
+            RoutedTaxSimulationRequest({
+                base: request,
+                buyRoute: buyQuote.route,
+                sellRoute: sellQuote.route,
+                buyExpectedOut: buyQuote.amountOut
+            });
+        RouteFiContracts memory routeFi = RouteFiContracts({
+            quoteEngine: address(quoteEngine),
+            swapExecutor: phantomSellExecutor
+        });
+
+        (bool ok, bytes memory data) =
+            address(handler).call(
+                abi.encodeCall(
+                    handler.simulateTokenTaxesWithRoutes,
+                    (routeFi, routed)
+                )
+            );
+        require(
+            !ok && _selector(data) == TAX_RESULT_SELECTOR,
+            "PHANTOM_SELL_RESULT"
+        );
+        (
+            uint8 statusBits,
+            uint8 failedStage,
+            ,
+            ,
+            uint256 expectedSellOut,
+            uint256 actualSellOut,
+            ,
+
+        ) = this.decodeTaxResult(data);
+        require((statusBits & 1) != 0, "PHANTOM_BUY");
+        require((statusBits & 2) == 0, "PHANTOM_SELL_ACCEPTED");
+        require(failedStage == 2, "PHANTOM_SELL_STAGE");
+        require(
+            expectedSellOut != 0 && actualSellOut == 0,
+            "PHANTOM_SELL_AMOUNT"
+        );
+    }
+
+    function _validateTransferProbeGuard(
+        Handler handler,
+        MockBaseQuoteEngine quoteEngine,
+        RouteFiContracts memory routeFi,
+        TaxSimulationRequest memory request
+    ) private {
+        request.transferProbe = address(handler);
+        QuoteResult memory buyQuote =
+            quoteEngine.quoteBestExactInput(request.buyParams, 100);
+        QuoteResult memory sellQuote =
+            quoteEngine.quoteBestExactInput(request.sellParams, 100);
+        RoutedTaxSimulationRequest memory routed =
+            RoutedTaxSimulationRequest({
+                base: request,
+                buyRoute: buyQuote.route,
+                sellRoute: sellQuote.route,
+                buyExpectedOut: buyQuote.amountOut
+            });
+
+        (bool ok, bytes memory data) =
+            address(handler).call(
+                abi.encodeCall(
+                    handler.simulateTokenTaxesWithRoutes,
+                    (routeFi, routed)
+                )
+            );
+        require(
+            !ok && _selector(data) == TAX_RESULT_SELECTOR,
+            "TRANSFER_PROBE_RESULT"
+        );
+        (
+            uint8 statusBits,
+            uint8 failedStage,
+            ,
+            ,
+            ,
+            ,
+            ,
+
+        ) = this.decodeTaxResult(data);
+        require(
+            (statusBits & 4) == 0 && failedStage == 3,
+            "TRANSFER_PROBE_ACCEPTED"
+        );
     }
 
     function _validateRouteGuards(

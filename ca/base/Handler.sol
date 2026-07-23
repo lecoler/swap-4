@@ -127,6 +127,7 @@ contract Handler {
     error InvalidToken();
     error NoTokenToWithdraw();
     error TokenTransferFailed();
+    error UnsupportedChain(uint256 actualChainId);
     error TaxSimulationResult(
         uint8 statusBits,
         uint8 failedStage,
@@ -177,11 +178,15 @@ contract Handler {
     uint256 private constant ONE_X18 = 1e18;
     uint256 private constant Q96 = 0x1000000000000000000000000;
     uint256 private constant PREFUNDED_TAX_SIMULATION_AMOUNT = 0.0001 ether;
-    uint256 private constant MAX_ORACLE_STALE_SECONDS = 3600;
+    uint256 private constant BASE_CHAIN_ID = 8453;
+    uint256 private constant ETH_USD_ORACLE_DECIMALS = 8;
+    // Chainlink Data Feed Directory lists a 1,200-second heartbeat for this
+    // Base ETH/USD proxy. Treat anything older as unavailable.
+    uint256 private constant MAX_ORACLE_STALE_SECONDS = 1200;
     uint256 private constant SEQUENCER_GRACE_PERIOD_SECONDS = 3600;
     uint256 private constant MAX_BATCH_SIZE = 20;
     uint256 private constant MAX_ROUTE_LEGS = 4;
-    uint256 private constant MAX_QUOTE_SPOT_DEVIATION_BPS = 3000;
+    uint256 private constant MAX_QUOTE_SPOT_DEVIATION_BPS = 1000;
     uint16 private constant DEFAULT_SLIPPAGE_BPS = 100;
     bytes4 private constant QUOTE_ROUTE_EXACT_INPUT_SELECTOR =
         bytes4(
@@ -218,6 +223,9 @@ contract Handler {
     address public immutable owner;
 
     constructor() {
+        if (block.chainid != BASE_CHAIN_ID) {
+            revert UnsupportedChain(block.chainid);
+        }
         owner = msg.sender;
     }
 
@@ -251,6 +259,11 @@ contract Handler {
         emit TokenWithdrawn(token, owner, amount);
     }
 
+    /// @notice Returns an indicative display price for caller-supplied
+    /// RouteFi data.
+    /// @dev The caller is responsible for the Quote/Route provenance. This
+    /// spot result is not a manipulation-resistant oracle and must never be
+    /// used for minOut, transaction authorization, lending, or liquidation.
     function getTokenPricesWithRoutes(
         RouteFiContracts calldata routeFi,
         RoutedPriceRequest[] calldata requests
@@ -356,6 +369,9 @@ contract Handler {
         ) {
             return _result(PriceStatus.INVALID_ROUTE, 0, 0);
         }
+        if (!_isSupportedV2V3Route(request.route)) {
+            return _result(PriceStatus.UNSUPPORTED_ROUTE, 0, 0);
+        }
 
         uint256 anchorToTokenX18 = ONE_X18;
         for (uint256 i = 0; i < request.route.legs.length; i += 1) {
@@ -431,13 +447,18 @@ contract Handler {
 
         RouteFiRoute memory buyRoute = plan.buyRoute;
         uint256 expectedBuyOut = plan.buyExpectedOut;
+        uint256 tokenBalanceBeforeBuy = _balanceOf(
+            buyParams.tokenOut,
+            address(this)
+        );
 
         (bool buyOk, uint256 amountOut) = _simulateBuy(
             routeFi.swapExecutor,
             request,
             buyParams,
             buyRoute,
-            sampleAmountIn
+            sampleAmountIn,
+            tokenBalanceBeforeBuy
         );
         if (!buyOk || amountOut == 0) {
             _revertTaxResult(state, STAGE_BUY, expectedBuyOut);
@@ -446,10 +467,30 @@ contract Handler {
         state.actualBuyOut = amountOut;
 
         if ((request.flags & TAX_TRANSFER) != 0) {
-            _simulateTransfer(request, buyParams.tokenOut, state);
+            _simulateTransfer(
+                request,
+                buyParams.tokenOut,
+                amountOut,
+                state
+            );
         }
         if ((request.flags & TAX_SELL) != 0) {
-            _simulateSell(routeFi, request, buyParams.tokenOut, plan, state);
+            uint256 tokenBalanceBeforeSell = _balanceOf(
+                buyParams.tokenOut,
+                address(this)
+            );
+            uint256 simulatedSellAmount =
+                tokenBalanceBeforeSell > tokenBalanceBeforeBuy
+                    ? tokenBalanceBeforeSell - tokenBalanceBeforeBuy
+                    : 0;
+            _simulateSell(
+                routeFi,
+                request,
+                buyParams.tokenOut,
+                simulatedSellAmount,
+                plan,
+                state
+            );
         }
         _revertTaxResult(state, state.failedStage, expectedBuyOut);
     }
@@ -459,12 +500,9 @@ contract Handler {
         TaxSimulationRequest calldata request,
         QuoteParams memory buyParams,
         RouteFiRoute memory buyRoute,
-        uint256 sampleAmountIn
+        uint256 sampleAmountIn,
+        uint256 beforeBalance
     ) private returns (bool, uint256) {
-        uint256 beforeBalance = _balanceOf(
-            buyParams.tokenOut,
-            address(this)
-        );
         (bool ok,) = _callSwapExactInputWithRoute(
             swapExecutor,
             buyParams,
@@ -485,13 +523,14 @@ contract Handler {
     function _simulateTransfer(
         TaxSimulationRequest calldata request,
         address token,
+        uint256 simulationBalance,
         TaxState memory state
     ) private {
-        uint256 balance = _balanceOf(token, address(this));
         uint256 transferBps =
             request.transferBps == 0 ? 1000 : request.transferBps;
         if (transferBps > 10000) transferBps = 10000;
-        uint256 transferAmount = _mulDiv(balance, transferBps, 10000);
+        uint256 transferAmount =
+            _mulDiv(simulationBalance, transferBps, 10000);
         if (transferAmount == 0) {
             state.failedStage = STAGE_TRANSFER;
             return;
@@ -500,7 +539,18 @@ contract Handler {
         address probe = request.transferProbe == ZERO_ADDRESS
             ? 0x000000000000000000000000000000000000dEaD
             : request.transferProbe;
-        uint256 beforeBalance = _balanceOf(token, probe);
+        if (
+            probe == address(this)
+                || probe == token
+                || probe.code.length != 0
+        ) {
+            state.failedStage = STAGE_TRANSFER;
+            return;
+        }
+        (bool senderBeforeOk, uint256 senderBefore) =
+            _tryBalanceOf(token, address(this));
+        (bool receiverBeforeOk, uint256 receiverBefore) =
+            _tryBalanceOf(token, probe);
         bool ok = _callOptionalBool(
             token,
             abi.encodeWithSelector(
@@ -509,13 +559,25 @@ contract Handler {
                 transferAmount
             )
         );
-        uint256 afterBalance = _balanceOf(token, probe);
+        (bool senderAfterOk, uint256 senderAfter) =
+            _tryBalanceOf(token, address(this));
+        (bool receiverAfterOk, uint256 receiverAfter) =
+            _tryBalanceOf(token, probe);
         state.transferSent = transferAmount;
-        if (!ok || afterBalance < beforeBalance) {
+        if (
+            !ok
+                || !senderBeforeOk
+                || !senderAfterOk
+                || !receiverBeforeOk
+                || !receiverAfterOk
+                || senderAfter >= senderBefore
+                || senderBefore - senderAfter < transferAmount
+                || receiverAfter < receiverBefore
+        ) {
             state.failedStage = STAGE_TRANSFER;
             return;
         }
-        state.transferReceived = afterBalance - beforeBalance;
+        state.transferReceived = receiverAfter - receiverBefore;
         state.statusBits |= TAX_TRANSFER;
     }
 
@@ -523,11 +585,11 @@ contract Handler {
         RouteFiContracts calldata routeFi,
         TaxSimulationRequest calldata request,
         address sellToken,
+        uint256 sellAmount,
         TaxExecutionPlan memory plan,
         TaxState memory state
     ) private {
         QuoteParams memory sellParams = request.sellParams;
-        uint256 sellAmount = _balanceOf(sellToken, address(this));
         if (sellAmount == 0) {
             if (state.failedStage == STAGE_NONE) {
                 state.failedStage = STAGE_SELL;
@@ -569,7 +631,7 @@ contract Handler {
             sellParams.tokenOut,
             address(this)
         );
-        (bool ok, uint256 reportedOut) = _callSwapExactInputWithRoute(
+        (bool ok,) = _callSwapExactInputWithRoute(
             routeFi.swapExecutor,
             sellParams,
             sellRoute,
@@ -583,7 +645,7 @@ contract Handler {
             address(this)
         );
         uint256 actualOut =
-            afterOut > beforeOut ? afterOut - beforeOut : reportedOut;
+            afterOut > beforeOut ? afterOut - beforeOut : 0;
         if (!ok || actualOut == 0) {
             if (state.failedStage == STAGE_NONE) {
                 state.failedStage = STAGE_SELL;
@@ -1068,7 +1130,7 @@ contract Handler {
         (
             uint80 roundId,
             int256 answer,
-            ,
+            uint256 startedAt,
             uint256 updatedAt,
             uint80 answeredInRound
         ) = abi.decode(
@@ -1077,7 +1139,11 @@ contract Handler {
         );
         if (
             answer <= 0
+                || roundId == 0
+                || startedAt == 0
+                || startedAt > block.timestamp
                 || updatedAt == 0
+                || updatedAt < startedAt
                 || updatedAt > block.timestamp
                 || block.timestamp - updatedAt > MAX_ORACLE_STALE_SECONDS
                 || answeredInRound < roundId
@@ -1087,7 +1153,12 @@ contract Handler {
 
         (bool decimalsOk, uint256 decimalsWord) =
             _readWord(ETH_USD_ORACLE, DECIMALS_SELECTOR);
-        if (!decimalsOk || decimalsWord > 36) return (false, 0);
+        if (
+            !decimalsOk
+                || decimalsWord != ETH_USD_ORACLE_DECIMALS
+        ) {
+            return (false, 0);
+        }
         uint8 decimals = uint8(decimalsWord);
         uint256 unsignedAnswer = uint256(answer);
         if (decimals == 18) return (true, unsignedAnswer);
@@ -1165,12 +1236,20 @@ contract Handler {
         address token,
         address account
     ) private view returns (uint256) {
-        if (token == ZERO_ADDRESS) return account.balance;
+        (bool ok, uint256 value) = _tryBalanceOf(token, account);
+        return ok ? value : 0;
+    }
+
+    function _tryBalanceOf(
+        address token,
+        address account
+    ) private view returns (bool, uint256) {
+        if (token == ZERO_ADDRESS) return (true, account.balance);
         (bool ok, bytes memory data) = token.staticcall(
             abi.encodeWithSelector(BALANCE_OF_SELECTOR, account)
         );
-        if (!ok || data.length < 32) return 0;
-        return abi.decode(data, (uint256));
+        if (!ok || data.length < 32) return (false, 0);
+        return (true, abi.decode(data, (uint256)));
     }
 
     function _approveToken(
@@ -1207,12 +1286,12 @@ contract Handler {
         (bool ok, bytes memory data) = token.call(callData);
         if (!ok) return false;
         if (data.length == 0) return true;
-        if (data.length < 32) return false;
+        if (data.length != 32) return false;
         uint256 value;
         assembly {
             value := mload(add(data, 32))
         }
-        return value != 0;
+        return value == 1;
     }
 
     function _result(
@@ -1253,38 +1332,42 @@ contract Handler {
         uint256 denominator
     ) private pure returns (uint256 result) {
         if (denominator == 0) return 0;
-        uint256 prod0;
-        uint256 prod1;
-        assembly {
-            let mm := mulmod(a, b, not(0))
-            prod0 := mul(a, b)
-            prod1 := sub(sub(mm, prod0), lt(mm, prod0))
-        }
-        if (prod1 == 0) return prod0 / denominator;
-        if (denominator <= prod1) return 0;
+        // FullMath relies on arithmetic modulo 2^256 while stitching the
+        // 512-bit product and computing the modular inverse.
+        unchecked {
+            uint256 prod0;
+            uint256 prod1;
+            assembly {
+                let mm := mulmod(a, b, not(0))
+                prod0 := mul(a, b)
+                prod1 := sub(sub(mm, prod0), lt(mm, prod0))
+            }
+            if (prod1 == 0) return prod0 / denominator;
+            if (denominator <= prod1) return 0;
 
-        uint256 remainder;
-        assembly {
-            remainder := mulmod(a, b, denominator)
-            prod1 := sub(prod1, gt(remainder, prod0))
-            prod0 := sub(prod0, remainder)
-        }
+            uint256 remainder;
+            assembly {
+                remainder := mulmod(a, b, denominator)
+                prod1 := sub(prod1, gt(remainder, prod0))
+                prod0 := sub(prod0, remainder)
+            }
 
-        uint256 twos = denominator & (~denominator + 1);
-        assembly {
-            denominator := div(denominator, twos)
-            prod0 := div(prod0, twos)
-            twos := add(div(sub(0, twos), twos), 1)
-        }
-        prod0 |= prod1 * twos;
+            uint256 twos = denominator & (~denominator + 1);
+            assembly {
+                denominator := div(denominator, twos)
+                prod0 := div(prod0, twos)
+                twos := add(div(sub(0, twos), twos), 1)
+            }
+            prod0 |= prod1 * twos;
 
-        uint256 inverse = (3 * denominator) ^ 2;
-        inverse *= 2 - denominator * inverse;
-        inverse *= 2 - denominator * inverse;
-        inverse *= 2 - denominator * inverse;
-        inverse *= 2 - denominator * inverse;
-        inverse *= 2 - denominator * inverse;
-        inverse *= 2 - denominator * inverse;
-        result = prod0 * inverse;
+            uint256 inverse = (3 * denominator) ^ 2;
+            inverse *= 2 - denominator * inverse;
+            inverse *= 2 - denominator * inverse;
+            inverse *= 2 - denominator * inverse;
+            inverse *= 2 - denominator * inverse;
+            inverse *= 2 - denominator * inverse;
+            inverse *= 2 - denominator * inverse;
+            result = prod0 * inverse;
+        }
     }
 }
