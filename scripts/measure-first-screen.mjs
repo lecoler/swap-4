@@ -13,6 +13,7 @@ const MULTICALL3_AGGREGATE3_SELECTOR = '0x82ad56cb';
 const LARGE_BACKGROUND_RUNTIME_MIN_BYTES = 20 * 1024;
 const LARGE_BACKGROUND_RUNTIME_WINDOW_MS = 100;
 const EVM_CHAIN_NAMES = {
+  1: 'Ethereum',
   56: 'BSC',
   8453: 'Base',
 };
@@ -26,14 +27,20 @@ const ecosystemResourcePatterns = [
   /SolanaShell/i,
 ];
 const userIntentResourcePatterns = [/tooltip-portal/i];
-const evmResourcePatterns = [/EvmShell/i, /SwapPage/i, /evm-viem/i, /evm-crypto/i, /evm-runtime/i];
 const solanaResourcePatterns = [/SolanaShell/i];
+const solanaColdForbiddenPatterns = [
+  /EvmShell/i,
+  /SwapPage/i,
+  /evm-viem/i,
+  /evm-runtime/i,
+  ...userIntentResourcePatterns,
+];
 const nativeDefaultEvmForbiddenPatterns = [
   ...solanaResourcePatterns,
   ...userIntentResourcePatterns,
   /allowance-preload-runtime/i,
 ];
-const baseColdForbiddenPatterns = [
+const routeFiOnlyColdForbiddenPatterns = [
   ...nativeDefaultEvmForbiddenPatterns,
   /bsc-selection-capability/i,
   /handler-(?:detect|pool-types)/i,
@@ -95,80 +102,83 @@ function installPerformanceObservers() {
   }
 }
 
-function installEvmProvider(options) {
-  const account = '0x0000000000000000000000000000000000000001';
-  const accounts = options.authorized ? [account] : [];
-  const listeners = new Map();
-  let currentChainHex = `0x${options.chainId.toString(16)}`;
-  const emit = (event, value) => {
-    for (const listener of listeners.get(event) ?? []) listener(value);
-  };
-  const provider = {
-    chainId: currentChainHex,
-    isMetaMask: true,
-    selectedAddress: options.authorized ? account : undefined,
-    accounts,
-    on(event, listener) {
-      const eventListeners = listeners.get(event) ?? new Set();
-      eventListeners.add(listener);
-      listeners.set(event, eventListeners);
-    },
-    removeListener(event, listener) {
-      listeners.get(event)?.delete(listener);
-    },
-    async request({ method, params }) {
-      if (method === 'eth_chainId') return currentChainHex;
-      if (method === 'eth_accounts' || method === 'eth_requestAccounts') return accounts;
-      if (method === 'wallet_getPermissions') {
-        return options.authorized ? [{ parentCapability: 'eth_accounts' }] : [];
-      }
-      if (method === 'wallet_getCapabilities') return {};
-      if (method === 'wallet_switchEthereumChain' || method === 'wallet_addEthereumChain') {
-        const requestedChainId = params?.[0]?.chainId;
-        if (typeof requestedChainId === 'string') {
-          currentChainHex = requestedChainId.toLowerCase();
-          provider.chainId = currentChainHex;
-          emit('chainChanged', currentChainHex);
+function installWalletProviders(options) {
+  if (options.includeEvm !== false) {
+    const account = '0x0000000000000000000000000000000000000001';
+    const accounts = options.evmAuthorized ? [account] : [];
+    const listeners = new Map();
+    let currentChainHex = `0x${options.chainId.toString(16)}`;
+    const emit = (event, value) => {
+      for (const listener of listeners.get(event) ?? []) listener(value);
+    };
+    const provider = {
+      chainId: currentChainHex,
+      isMetaMask: true,
+      selectedAddress: options.evmAuthorized ? account : undefined,
+      accounts,
+      on(event, listener) {
+        const eventListeners = listeners.get(event) ?? new Set();
+        eventListeners.add(listener);
+        listeners.set(event, eventListeners);
+      },
+      removeListener(event, listener) {
+        listeners.get(event)?.delete(listener);
+      },
+      async request({ method, params }) {
+        if (method === 'eth_chainId') return currentChainHex;
+        if (method === 'eth_accounts' || method === 'eth_requestAccounts') return accounts;
+        if (method === 'wallet_getPermissions') {
+          return options.evmAuthorized ? [{ parentCapability: 'eth_accounts' }] : [];
         }
+        if (method === 'wallet_getCapabilities') return {};
+        if (method === 'wallet_switchEthereumChain' || method === 'wallet_addEthereumChain') {
+          const requestedChainId = params?.[0]?.chainId;
+          if (typeof requestedChainId === 'string') {
+            currentChainHex = requestedChainId.toLowerCase();
+            provider.chainId = currentChainHex;
+            emit('chainChanged', currentChainHex);
+          }
+          return null;
+        }
+        if (method === 'eth_blockNumber') return '0x1';
+        if (method === 'eth_getBalance' || method === 'eth_getTransactionCount') return '0x0';
+        if (method === 'eth_estimateGas') return '0x5208';
+        if (method === 'eth_call' || method === 'eth_getCode') return '0x';
         return null;
-      }
-      if (method === 'eth_blockNumber') return '0x1';
-      if (method === 'eth_getBalance' || method === 'eth_getTransactionCount') return '0x0';
-      if (method === 'eth_estimateGas') return '0x5208';
-      if (method === 'eth_call' || method === 'eth_getCode') return '0x';
-      return null;
+      },
+    };
+    Object.defineProperty(window, 'ethereum', { configurable: true, value: provider });
+  }
+  if (options.includeSolana) {
+    const address = '11111111111111111111111111111111';
+    const publicKey = options.solanaAuthorized
+      ? { toBase58: () => address }
+      : undefined;
+    const provider = {
+      name: 'Phantom',
+      isPhantom: true,
+      isConnected: options.solanaAuthorized,
+      publicKey,
+      connect: async () => ({ publicKey }),
+      on: () => undefined,
+      off: () => undefined,
+    };
+    Object.defineProperty(window, 'solana', { configurable: true, value: provider });
+  }
+  localStorage.setItem('w.userPreferences.v2', JSON.stringify({
+    schemaVersion: 2,
+    appearance: {},
+    navigation: {
+      networkKind: options.networkKind,
+      selectedEvmChainId: options.chainId,
     },
-  };
-  Object.defineProperty(window, 'ethereum', { configurable: true, value: provider });
-  localStorage.setItem('w.userPreferences.v2', JSON.stringify({
-    schemaVersion: 2,
-    appearance: {},
-    navigation: { networkKind: 'evm', selectedEvmChainId: options.chainId },
     swap: {},
     ui: {},
     chainSettings: {},
-    walletHints: options.authorized ? { lastEvmWalletId: 'metamask' } : {},
-  }));
-}
-
-function installSolanaProvider() {
-  const provider = {
-    name: 'Phantom',
-    isPhantom: true,
-    publicKey: undefined,
-    connect: async () => ({ publicKey: undefined }),
-    on: () => undefined,
-    off: () => undefined,
-  };
-  Object.defineProperty(window, 'solana', { configurable: true, value: provider });
-  localStorage.setItem('w.userPreferences.v2', JSON.stringify({
-    schemaVersion: 2,
-    appearance: {},
-    navigation: { networkKind: 'solana' },
-    swap: {},
-    ui: {},
-    chainSettings: {},
-    walletHints: {},
+    walletHints: {
+      ...(options.evmAuthorized ? { lastEvmWalletId: 'metamask' } : {}),
+      ...(options.solanaAuthorized ? { lastSolanaWalletId: 'phantom' } : {}),
+    },
   }));
 }
 
@@ -289,13 +299,13 @@ function summarizePostCoreLargeRuntime(localDetails, coreReadyMs) {
   return { starts, bursts };
 }
 
-async function switchEvmChain(page, chainId) {
-  const targetName = EVM_CHAIN_NAMES[chainId];
-  if (!targetName) throw new Error(`Unsupported switch target ${chainId}`);
+async function switchNetwork(page, target) {
+  const targetName = target.name ?? EVM_CHAIN_NAMES[target.chainId];
+  if (!targetName) throw new Error(`Unsupported switch target ${target.chainId ?? 'unknown'}`);
   await page.locator('button.chain-pill').click();
-  const target = page.locator('button.network-selection-item').filter({ hasText: targetName });
-  await target.waitFor({ state: 'visible', timeout: 5_000 });
-  await target.click();
+  const targetButton = page.locator('button.network-selection-item').filter({ hasText: targetName });
+  await targetButton.waitFor({ state: 'visible', timeout: 5_000 });
+  await targetButton.click();
   await page.waitForFunction(
     (name) => document.querySelector('button.chain-pill')?.textContent?.includes(name),
     targetName,
@@ -370,13 +380,13 @@ async function runProfile(profile) {
     await page.waitForSelector('[data-first-screen-state="swap-core-ready"]', { timeout: 10_000 });
   }
   let switchStartMs = null;
-  if (profile.switchToChainId) {
+  if (profile.switchTarget) {
     await page.waitForTimeout(1_000);
     switchStartMs = await page.evaluate(() => {
       performance.mark('evm-chain-switch-start');
       return Math.round(performance.now());
     });
-    await switchEvmChain(page, profile.switchToChainId);
+    await switchNetwork(page, profile.switchTarget);
   }
   await page.waitForTimeout(3_000);
 
@@ -497,7 +507,7 @@ async function runProfile(profile) {
     name: profile.name,
     ecosystem: profile.ecosystem,
     chainId: profile.chainId ?? null,
-    measurementMode: profile.switchToChainId ? 'warm-chain-switch' : 'cold-start',
+    measurementMode: profile.switchTarget ? 'warm-network-switch' : 'cold-start',
     targetUrl,
     throttle: profile.throttle ?? null,
     cacheDisabled: profile.cacheDisabled ?? Boolean(profile.throttle),
@@ -531,8 +541,10 @@ async function runProfile(profile) {
     postCoreLargeRuntime,
     chainSwitch: switchResources
       ? {
-          fromChainId: profile.installOptions.chainId,
-          toChainId: profile.switchToChainId,
+          fromNetwork: profile.networkName,
+          toNetwork: profile.switchTarget.name ?? EVM_CHAIN_NAMES[profile.switchTarget.chainId],
+          fromChainId: profile.chainId ?? null,
+          toChainId: profile.switchTarget.chainId ?? null,
           cacheMode: 'warm',
           startTimeMs: switchStartMs,
           ...switchResources,
@@ -592,11 +604,12 @@ const profiles = [
   {
     name: 'mobile-bsc-unconnected-fast4g',
     ecosystem: 'evm',
+    networkName: 'BSC',
     chainId: 56,
     contextOptions: { ...mobileDevice },
     throttle: fast4g,
-    install: installEvmProvider,
-    installOptions: { authorized: false, chainId: 56 },
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: false, chainId: 56 },
     forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
     requiredPatterns: [/EvmShell/i, /SwapPage/i],
     expectedCore: true,
@@ -604,11 +617,12 @@ const profiles = [
   {
     name: 'mobile-bsc-authorized-fast4g',
     ecosystem: 'evm',
+    networkName: 'BSC',
     chainId: 56,
     contextOptions: { ...mobileDevice },
     throttle: fast4g,
-    install: installEvmProvider,
-    installOptions: { authorized: true, chainId: 56 },
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: true, chainId: 56 },
     forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
     requiredPatterns: [/EvmShell/i, /SwapPage/i],
     expectedCore: true,
@@ -616,37 +630,66 @@ const profiles = [
   {
     name: 'mobile-base-unconnected-fast4g',
     ecosystem: 'evm',
+    networkName: 'Base',
     chainId: 8453,
     contextOptions: { ...mobileDevice },
     throttle: fast4g,
-    install: installEvmProvider,
-    installOptions: { authorized: false, chainId: 8453 },
-    forbiddenPatterns: baseColdForbiddenPatterns,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: false, chainId: 8453 },
+    forbiddenPatterns: routeFiOnlyColdForbiddenPatterns,
     requiredPatterns: [/EvmShell/i, /SwapPage/i],
     expectedCore: true,
   },
   {
     name: 'mobile-base-authorized-fast4g',
     ecosystem: 'evm',
+    networkName: 'Base',
     chainId: 8453,
     contextOptions: { ...mobileDevice },
     throttle: fast4g,
-    install: installEvmProvider,
-    installOptions: { authorized: true, chainId: 8453 },
-    forbiddenPatterns: baseColdForbiddenPatterns,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: true, chainId: 8453 },
+    forbiddenPatterns: routeFiOnlyColdForbiddenPatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-ethereum-unconnected-fast4g',
+    ecosystem: 'evm',
+    networkName: 'Ethereum',
+    chainId: 1,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: false, chainId: 1 },
+    forbiddenPatterns: routeFiOnlyColdForbiddenPatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-ethereum-authorized-fast4g',
+    ecosystem: 'evm',
+    networkName: 'Ethereum',
+    chainId: 1,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: true, chainId: 1 },
+    forbiddenPatterns: routeFiOnlyColdForbiddenPatterns,
     requiredPatterns: [/EvmShell/i, /SwapPage/i],
     expectedCore: true,
   },
   {
     name: 'mobile-bsc-to-base-warm-fast4g',
     ecosystem: 'evm',
+    networkName: 'BSC',
     chainId: 56,
     contextOptions: { ...mobileDevice },
     throttle: fast4g,
     cacheDisabled: false,
-    install: installEvmProvider,
-    installOptions: { authorized: true, chainId: 56 },
-    switchToChainId: 8453,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: true, chainId: 56 },
+    switchTarget: { chainId: 8453 },
     forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
     requiredPatterns: [/EvmShell/i, /SwapPage/i],
     expectedCore: true,
@@ -654,25 +697,153 @@ const profiles = [
   {
     name: 'mobile-base-to-bsc-warm-fast4g',
     ecosystem: 'evm',
+    networkName: 'Base',
     chainId: 8453,
     contextOptions: { ...mobileDevice },
     throttle: fast4g,
     cacheDisabled: false,
-    install: installEvmProvider,
-    installOptions: { authorized: true, chainId: 8453 },
-    switchToChainId: 56,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: true, chainId: 8453 },
+    switchTarget: { chainId: 56 },
     forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
     requiredPatterns: [/EvmShell/i, /SwapPage/i],
     expectedCore: true,
   },
   {
-    name: 'mobile-solana-fast4g',
-    ecosystem: 'solana',
+    name: 'mobile-bsc-to-ethereum-warm-fast4g',
+    ecosystem: 'evm',
+    networkName: 'BSC',
+    chainId: 56,
     contextOptions: { ...mobileDevice },
     throttle: fast4g,
-    install: installSolanaProvider,
-    forbiddenPatterns: [...evmResourcePatterns, ...userIntentResourcePatterns],
+    cacheDisabled: false,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: true, chainId: 56 },
+    switchTarget: { chainId: 1 },
+    forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-base-to-ethereum-warm-fast4g',
+    ecosystem: 'evm',
+    networkName: 'Base',
+    chainId: 8453,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    cacheDisabled: false,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: true, chainId: 8453 },
+    switchTarget: { chainId: 1 },
+    forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-ethereum-to-bsc-warm-fast4g',
+    ecosystem: 'evm',
+    networkName: 'Ethereum',
+    chainId: 1,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    cacheDisabled: false,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: true, chainId: 1 },
+    switchTarget: { chainId: 56 },
+    forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-ethereum-to-base-warm-fast4g',
+    ecosystem: 'evm',
+    networkName: 'Ethereum',
+    chainId: 1,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    cacheDisabled: false,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: true, chainId: 1 },
+    switchTarget: { chainId: 8453 },
+    forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-solana-unconnected-fast4g',
+    ecosystem: 'solana',
+    networkName: 'Solana',
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    install: installWalletProviders,
+    installOptions: {
+      networkKind: 'solana',
+      chainId: 1,
+      includeEvm: false,
+      includeSolana: true,
+      solanaAuthorized: false,
+    },
+    forbiddenPatterns: solanaColdForbiddenPatterns,
     requiredPatterns: [/SolanaShell/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-solana-authorized-fast4g',
+    ecosystem: 'solana',
+    networkName: 'Solana',
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    install: installWalletProviders,
+    installOptions: {
+      networkKind: 'solana',
+      chainId: 1,
+      includeEvm: false,
+      includeSolana: true,
+      solanaAuthorized: true,
+    },
+    forbiddenPatterns: solanaColdForbiddenPatterns,
+    requiredPatterns: [/SolanaShell/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-solana-to-ethereum-warm-fast4g',
+    ecosystem: 'cross',
+    networkName: 'Solana',
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    cacheDisabled: false,
+    install: installWalletProviders,
+    installOptions: {
+      networkKind: 'solana',
+      chainId: 1,
+      evmAuthorized: true,
+      includeSolana: true,
+      solanaAuthorized: true,
+    },
+    switchTarget: { name: 'Ethereum', chainId: 1 },
+    forbiddenPatterns: userIntentResourcePatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i, /SolanaShell/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-ethereum-to-solana-warm-fast4g',
+    ecosystem: 'cross',
+    networkName: 'Ethereum',
+    chainId: 1,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    cacheDisabled: false,
+    install: installWalletProviders,
+    installOptions: {
+      networkKind: 'evm',
+      chainId: 1,
+      evmAuthorized: true,
+      includeSolana: true,
+      solanaAuthorized: true,
+    },
+    switchTarget: { name: 'Solana' },
+    forbiddenPatterns: userIntentResourcePatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i, /SolanaShell/i],
     expectedCore: true,
   },
 ];
@@ -693,7 +864,7 @@ writeFileSync(outputPath, `${JSON.stringify({
   sampleCount,
   groups: {
     coldStarts: summaries.filter((summary) => summary.measurementMode === 'cold-start'),
-    warmChainSwitches: summaries.filter((summary) => summary.measurementMode === 'warm-chain-switch'),
+    warmNetworkSwitches: summaries.filter((summary) => summary.measurementMode === 'warm-network-switch'),
   },
   results,
 }, null, 2)}\n`);
@@ -739,7 +910,7 @@ if (sampleCount > 1) {
         `postLcpJs=${((summary.median.postLcpEncodedScriptBytes ?? 0) / 1024).toFixed(2)}KiB`,
         `viemBeforeLcp=${summary.median.viemCryptoBeforeLcp ?? 0}`,
         `largeRuntimeBursts=${summary.median.postCoreLargeRuntimeBurstCount ?? 0}`,
-        summary.measurementMode === 'warm-chain-switch'
+        summary.measurementMode === 'warm-network-switch'
           ? `switchJs=${((summary.median.chainSwitchEncodedScriptBytes ?? 0) / 1024).toFixed(2)}KiB/${summary.median.chainSwitchScriptRequests ?? 0}`
           : '',
       ].filter(Boolean).join(' '),

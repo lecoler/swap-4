@@ -8,6 +8,7 @@ import {
 const LIQUIDITY_DEX_CONFIGS = [
   ...getLiquidityDexConfigs(56),
   ...getLiquidityDexConfigs(8453),
+  ...getLiquidityDexConfigs(1),
 ];
 
 describe('liquidity dex config', () => {
@@ -37,7 +38,10 @@ describe('liquidity dex config', () => {
       'uniswap-v2',
       'uniswap-v3',
     ]);
-    expect(getEnabledLiquidityDexConfigs(1)).toEqual([]);
+    expect(getEnabledLiquidityDexConfigs(1).map((config) => config.dexType)).toEqual([
+      'uniswap-v2',
+      'uniswap-v3',
+    ]);
     expect(getEnabledLiquidityDexConfigs(8453).map((config) => config.dexType)).toEqual([
       'uniswap-v2',
       'uniswap-v3',
@@ -66,6 +70,25 @@ describe('liquidity dex config', () => {
         { fee: 100, label: '0.01%', tickSpacing: 1 },
         { fee: 10000, label: '1%', tickSpacing: 200 },
       ],
+    });
+  });
+
+  it('exposes only official Uniswap V2/V3 deployments on Ethereum', () => {
+    const [uniswapV2, uniswapV3] = getLiquidityDexConfigs(1);
+
+    expect(uniswapV2).toMatchObject({
+      dexType: 'uniswap-v2',
+      enabled: true,
+      factory: '0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f',
+      router: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D',
+      wrappedNative: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
+    });
+    expect(uniswapV3).toMatchObject({
+      dexType: 'uniswap-v3',
+      enabled: true,
+      factory: '0x1F98431c8aD98523631AE4a59f267346ea31F984',
+      positionManager: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88',
+      wrappedNative: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
     });
   });
 

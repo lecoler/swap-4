@@ -78,7 +78,7 @@ describe('AppShell network selection', () => {
     });
   });
 
-  it('exposes BSC and Solana in the EVM network selector', async () => {
+  it('exposes every supported network in the EVM network selector', async () => {
     storeWalletId('metamask');
     const request = vi.fn(async ({ method }) => {
       if (method === 'eth_chainId') return '0x38';
@@ -100,8 +100,9 @@ describe('AppShell network selection', () => {
     fireEvent.click(screen.getByRole('button', { name: '选择网络' }));
 
     expect(await screen.findByRole('button', { name: /BSC/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Base/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Ethereum/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Solana/ })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /BASE/ })).toBeNull();
   }, 10_000);
 
   it('passes the connected EVM wallet context to transaction records', async () => {
@@ -172,6 +173,27 @@ describe('AppShell network selection', () => {
     expect(request).not.toHaveBeenCalledWith({ method: 'wallet_switchEthereumChain' });
   });
 
+  it('adopts Ethereum when the restored wallet is on Ethereum', async () => {
+    storeWalletId('metamask');
+    const request = vi.fn(async ({ method }) => {
+      if (method === 'eth_chainId') return '0x1';
+      return null;
+    }) as Eip1193Provider['request'];
+    installEthereumProvider(request, {
+      selectedAddress: '0x1111111111111111111111111111111111111111',
+      chainId: '0x1',
+    });
+
+    render(<AppShell />);
+
+    expect(await screen.findByLabelText('swap-page')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Network mismatch|网络不一致/ })).toBeNull();
+    await waitFor(() => expect(readUserPreferences().navigation.selectedEvmChainId).toBe(1));
+    expect(screen.getByRole('button', { name: '选择网络' }).textContent).toContain('Ethereum');
+    expect(request).not.toHaveBeenCalledWith({ method: 'eth_accounts' });
+    expect(request).not.toHaveBeenCalledWith({ method: 'wallet_switchEthereumChain' });
+  });
+
   it('reruns rpc selection after the wallet emits a supported chain change', async () => {
     storeWalletId('metamask');
     const listeners: Record<string, (value: unknown) => void> = {};
@@ -215,12 +237,12 @@ describe('AppShell network selection', () => {
     storeChainId(56);
     storeWalletId('metamask');
     const request = vi.fn(async ({ method }) => {
-      if (method === 'eth_chainId') return '0x1';
+      if (method === 'eth_chainId') return '0x61';
       return null;
     }) as Eip1193Provider['request'];
     installEthereumProvider(request, {
       selectedAddress: '0x1111111111111111111111111111111111111111',
-      chainId: '0x1',
+      chainId: '0x61',
     });
 
     render(<AppShell />);
@@ -230,12 +252,12 @@ describe('AppShell network selection', () => {
     expect(readUserPreferences().navigation.selectedEvmChainId).toBe(56);
     const networkDialog = await screen.findByRole('dialog', { name: /Select network|选择网络/ });
     const firstItem = networkDialog.querySelector<HTMLButtonElement>('.network-selection-item');
-    expect(firstItem?.textContent).toContain('Ethereum');
-    expect(firstItem?.textContent).toContain('Chain ID 1');
+    expect(firstItem?.textContent).toContain('BSC Testnet');
+    expect(firstItem?.textContent).toContain('Chain ID 97');
     expect(firstItem?.querySelector('[data-shape="triangle"]')).toBeTruthy();
   });
 
-  it('defaults to BSC and clears stale EVM wallet storage without requesting a connection or wallet switch', async () => {
+  it('adopts a supported injected chain and clears stale wallet storage without requesting a connection', async () => {
     storeChainId(56);
     storeWalletId('metamask');
     const request = vi.fn(async ({ method }) => {
@@ -253,7 +275,7 @@ describe('AppShell network selection', () => {
 
     expect(await screen.findByLabelText('swap-page')).toBeTruthy();
     await waitFor(() => expect(readUserPreferences().walletHints.lastEvmWalletId).toBeUndefined());
-    expect(readUserPreferences().navigation.selectedEvmChainId).toBe(56);
+    expect(readUserPreferences().navigation.selectedEvmChainId).toBe(1);
     expect(request).toHaveBeenCalledWith({ method: 'wallet_getPermissions' });
     expect(request).not.toHaveBeenCalledWith({ method: 'eth_requestAccounts' });
     expect(request).not.toHaveBeenCalledWith({ method: 'wallet_switchEthereumChain' });
@@ -314,11 +336,11 @@ describe('AppShell network selection', () => {
 
   it('defaults to the BSC app network when the injected wallet is on another EVM chain', async () => {
     const request = vi.fn(async ({ method }) => {
-      if (method === 'eth_chainId') return '0x1';
+      if (method === 'eth_chainId') return '0x61';
       return null;
     }) as Eip1193Provider['request'];
     installEthereumProvider(request, {
-      chainId: '0x1',
+      chainId: '0x61',
     });
 
     render(<AppShell />);
@@ -332,12 +354,11 @@ describe('AppShell network selection', () => {
 
   it('moves from wallet selection to network selection and shows the injected unsupported chain', async () => {
     const request = vi.fn(async ({ method }) => {
-      if (method === 'eth_chainId') return '0x1';
+      if (method === 'eth_chainId') return '0x61';
       return null;
     }) as Eip1193Provider['request'];
     installEthereumProvider(request, {
-      chainId: '0x1',
-      ...({ chainName: 'Ethereum' } as Partial<Eip1193Provider>),
+      chainId: '0x61',
     });
 
     render(<AppShell />);
@@ -353,8 +374,8 @@ describe('AppShell network selection', () => {
     const networkDialog = await screen.findByRole('dialog', { name: /Select network|选择网络/ });
     await waitFor(() => {
       const firstItem = networkDialog.querySelector<HTMLButtonElement>('.network-selection-item');
-      expect(firstItem?.textContent).toContain('Ethereum');
-      expect(firstItem?.textContent).toContain('Chain ID 1');
+      expect(firstItem?.textContent).toContain('BSC Testnet');
+      expect(firstItem?.textContent).toContain('Chain ID 97');
       expect(firstItem?.disabled).toBe(true);
     });
   });

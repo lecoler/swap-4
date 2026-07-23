@@ -9,7 +9,12 @@ const wbnb: Token = { chainId: 56, address: '0xbb4cdb9cbd36b01bd1cbaebf2de08d917
 describe('wrapped native config', () => {
   it('exposes configured wrapped native by chain', () => {
     expect(getWrappedNative(56)?.symbol).toBe('WBNB');
-    expect(() => getWrappedNative(1)).toThrow('Unsupported chain 1');
+    expect(getWrappedNative(1)).toEqual({
+      symbol: 'WETH',
+      address: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
+      decimals: 18,
+      standard: 'weth9',
+    });
     expect(getWrappedNative(8453)).toEqual({
       symbol: 'WETH',
       address: '0x4200000000000000000000000000000000000006',

@@ -1,13 +1,9 @@
+import { getEvmChainDescriptor } from '../../../../../config/evm-chains';
 import type { EvmCoreProfile } from '../../chain-registration';
 import { ETHEREUM_WETH_ADDRESS } from './addresses';
 
 export const ETHEREUM_CORE_PROFILE = {
-  descriptor: {
-    chainId: 1,
-    key: 'ethereum',
-    name: 'Ethereum',
-    iconSrc: '/assets/chains/ethereum.png',
-  },
+  descriptor: getEvmChainDescriptor(1),
   nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
   expectedBlockTimeMs: 12_000,
   feeConfigVersion: '1',

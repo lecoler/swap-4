@@ -69,11 +69,11 @@ describe('swap token pair policy', () => {
   });
 
   it('does not enforce the RouteFi anchor on disabled chains', () => {
-    const ethA = token('ETH-A', '0x3333333333333333333333333333333333333333', 1);
-    const ethB = token('ETH-B', '0x4444444444444444444444444444444444444444', 1);
-    const ethC = token('ETH-C', '0x5555555555555555555555555555555555555555', 1);
+    const ethA = token('ETH-A', '0x3333333333333333333333333333333333333333', 196);
+    const ethB = token('ETH-B', '0x4444444444444444444444444444444444444444', 196);
+    const ethC = token('ETH-C', '0x5555555555555555555555555555555555555555', 196);
     expect(applySwapTokenPairSelection({
-      chainId: 1,
+      chainId: 196,
       current: { first: ethA, second: ethB },
       side: 'first',
       selectedToken: ethC,
@@ -85,9 +85,9 @@ describe('swap token pair policy', () => {
     expect(isAllowedStoredSwapPair(56, { first: tokenA, second: tokenB })).toBe(false);
     expect(isAllowedStoredSwapPair(56, { first: tokenA, second: usdt })).toBe(true);
     expect(isAllowedStoredSwapPair(56, { first: undefined, second: usdt })).toBe(false);
-    expect(isAllowedStoredSwapPair(1, {
-      first: token('ETH-A', '0x3333333333333333333333333333333333333333', 1),
-      second: token('ETH-B', '0x4444444444444444444444444444444444444444', 1),
+    expect(isAllowedStoredSwapPair(196, {
+      first: token('ETH-A', '0x3333333333333333333333333333333333333333', 196),
+      second: token('ETH-B', '0x4444444444444444444444444444444444444444', 196),
     })).toBe(true);
   });
 });

@@ -18,6 +18,12 @@ export const EVM_CHAIN_DESCRIPTORS = [
     name: 'Base',
     iconSrc: '/assets/chains/base.png',
   },
+  {
+    chainId: 1,
+    key: 'ethereum',
+    name: 'Ethereum',
+    iconSrc: '/assets/chains/ethereum.png',
+  },
 ] as const satisfies readonly EvmChainDescriptor[];
 
 export type SelectableEvmChainDescriptor = (typeof EVM_CHAIN_DESCRIPTORS)[number];

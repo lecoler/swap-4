@@ -1,18 +1,10 @@
+import { getEvmChainDescriptor } from '../../../../config/evm-chains';
 import { ETHEREUM_WETH_ADDRESS } from '../chain-addresses';
 import type { EvmChainRegistration } from '../chain-registration';
 
-/**
- * Kept outside the production registry until the deployed Handler has received
- * and passed validation with its exact 0.0001 ETH tax sample.
- */
 export const ETHEREUM_EVM_CHAIN_REGISTRATION = {
   core: {
-    descriptor: {
-      chainId: 1,
-      key: 'ethereum',
-      name: 'Ethereum',
-      iconSrc: '/assets/chains/ethereum.png',
-    },
+    descriptor: getEvmChainDescriptor(1),
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
     expectedBlockTimeMs: 12_000,
     feeConfigVersion: '1',

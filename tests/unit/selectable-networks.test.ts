@@ -10,7 +10,7 @@ import {
 } from '../../src/config/networks';
 
 describe('selectable networks', () => {
-  it('keeps BSC, Base and Solana in one global network selection list', () => {
+  it('keeps BSC, Base, Ethereum and Solana in one global network selection list', () => {
     expect(getSelectableNetworks()).toEqual([
       expect.objectContaining({
         networkKind: 'evm',
@@ -25,6 +25,13 @@ describe('selectable networks', () => {
         name: 'Base',
         chainId: 8453,
         iconSrc: '/assets/chains/base.png',
+      }),
+      expect.objectContaining({
+        networkKind: 'evm',
+        key: 'ethereum',
+        name: 'Ethereum',
+        chainId: 1,
+        iconSrc: '/assets/chains/ethereum.png',
       }),
       expect.objectContaining({
         networkKind: 'solana',
@@ -48,7 +55,7 @@ describe('selectable networks', () => {
 
   it('uses unique chain ids from the shared static EVM descriptors', () => {
     const chainIds = EVM_CHAIN_DESCRIPTORS.map((descriptor) => descriptor.chainId);
-    expect(chainIds).toEqual([56, 8453]);
+    expect(chainIds).toEqual([56, 8453, 1]);
     expect(new Set(chainIds).size).toBe(chainIds.length);
     expect(getSelectableEvmChainIds()).toEqual(chainIds);
   });

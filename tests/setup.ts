@@ -8,6 +8,7 @@ import { loadEvmChainFeatureProfiles } from '../src/ecosystems/evm/config/chain-
 await Promise.all([
   loadEvmChainFeatureProfiles(56, ['tokens', 'gas', 'routeFi', 'handlerProfile', 'liquidity']),
   loadEvmChainFeatureProfiles(8453, ['tokens', 'gas', 'routeFi', 'handlerProfile', 'liquidity']),
+  loadEvmChainFeatureProfiles(1, ['tokens', 'gas', 'routeFi', 'handlerProfile', 'liquidity']),
 ]);
 
 if (typeof navigator !== 'undefined') {

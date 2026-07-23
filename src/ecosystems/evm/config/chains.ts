@@ -1,9 +1,20 @@
 import type { Chain } from 'viem';
 import { getSelectableEvmChainIds } from '../../../config/networks';
 import { getRpcHttpUrls } from './node';
-import { BASE_WETH_ADDRESS, BSC_WBNB_ADDRESS, MULTICALL3_ADDRESS } from './chain-addresses';
+import {
+  BASE_WETH_ADDRESS,
+  BSC_WBNB_ADDRESS,
+  ETHEREUM_WETH_ADDRESS,
+  MULTICALL3_ADDRESS,
+} from './chain-addresses';
 
-export { BASE_WETH_ADDRESS, BSC_WBNB_ADDRESS, MULTICALL3_ADDRESS, ZERO_ADDRESS } from './chain-addresses';
+export {
+  BASE_WETH_ADDRESS,
+  BSC_WBNB_ADDRESS,
+  ETHEREUM_WETH_ADDRESS,
+  MULTICALL3_ADDRESS,
+  ZERO_ADDRESS,
+} from './chain-addresses';
 
 export interface AppChain {
   id: number;
@@ -60,6 +71,23 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     wrappedNative: {
       symbol: 'WETH',
       address: BASE_WETH_ADDRESS,
+      decimals: 18,
+      standard: 'weth9',
+    },
+  },
+  {
+    id: 1,
+    key: 'ethereum',
+    name: 'Ethereum',
+    geckoNetwork: 'eth',
+    feeConfigVersion: '1',
+    expectedBlockTimeMs: 12_000,
+    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+    blockExplorerUrl: 'https://etherscan.io',
+    multicall3Address: MULTICALL3_ADDRESS,
+    wrappedNative: {
+      symbol: 'WETH',
+      address: ETHEREUM_WETH_ADDRESS,
       decimals: 18,
       standard: 'weth9',
     },

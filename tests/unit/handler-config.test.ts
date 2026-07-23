@@ -28,13 +28,20 @@ describe('handler config', () => {
     expect(getAddress(address!)).toBe(address);
   });
 
+  it('keeps the deployed Ethereum Handler address checksummed and complete', () => {
+    const address = getHandlerAddress(1);
+    expect(address).toBe('0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155');
+    expect(address).toHaveLength(42);
+    expect(getAddress(address!)).toBe(address);
+  });
+
   it('exposes chain-specific Handler addresses and RouteFi contracts', () => {
     expect(isHandlerSupportedChain(56)).toBe(true);
     expect(isHandlerSupportedChain(8453)).toBe(true);
-    expect(isHandlerSupportedChain(1)).toBe(false);
+    expect(isHandlerSupportedChain(1)).toBe(true);
     expect(getHandlerAddress(56)).toBe('0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48');
     expect(getHandlerAddress(8453)).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
-    expect(getHandlerAddress(1)).toBeUndefined();
+    expect(getHandlerAddress(1)).toBe('0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155');
     expect(getHandlerRouteFiContracts(56)).toEqual({
       quoteEngine: '0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95',
       swapExecutor: '0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6',
@@ -43,17 +50,25 @@ describe('handler config', () => {
       quoteEngine: '0xad063692b5BfcB2482008af0736Fc3479622E5c8',
       swapExecutor: '0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3',
     });
-    expect(getHandlerRouteFiContracts(1)).toBeUndefined();
+    expect(getHandlerRouteFiContracts(1)).toEqual({
+      quoteEngine: '0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09',
+      swapExecutor: '0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36',
+    });
   });
 
   it('uses chain-specific prefunded tax samples and capabilities', () => {
     expect(getHandlerTaxSampleWei(56)).toBe(1_000_000_000_000_000n);
     expect(getHandlerTaxSampleWei(8453)).toBe(100_000_000_000_000n);
+    expect(getHandlerTaxSampleWei(1)).toBe(100_000_000_000_000n);
     expect(HANDLER_TAX_MIN_OUT).toBe(1n);
     expect(getHandlerCapabilities(8453)?.schemaVersion).toBe('base-handler-v1');
     expect(handlerSupportsRouteAwarePrice(8453)).toBe(true);
     expect(handlerSupportsPoolDetection(8453)).toBe(false);
     expect(handlerSupportsIndependentTax(8453)).toBe(false);
+    expect(getHandlerCapabilities(1)?.schemaVersion).toBe('ethereum-handler-v1');
+    expect(handlerSupportsRouteAwarePrice(1)).toBe(true);
+    expect(handlerSupportsPoolDetection(1)).toBe(false);
+    expect(handlerSupportsIndependentTax(1)).toBe(false);
   });
 
   it('creates a BSC public client with multicall batching enabled', () => {
@@ -63,8 +78,9 @@ describe('handler config', () => {
     expect(client.batch?.multicall).toBeTruthy();
   });
 
-  it('creates a Base public client and rejects unsupported chains', () => {
+  it('creates Base and Ethereum public clients and rejects unsupported chains', () => {
     expect(createHandlerPublicClient(8453).chain?.id).toBe(8453);
-    expect(() => createHandlerPublicClient(1)).toThrow('Handler is not configured for chain 1');
+    expect(createHandlerPublicClient(1).chain?.id).toBe(1);
+    expect(() => createHandlerPublicClient(97)).toThrow('Handler is not configured for chain 97');
   });
 });

@@ -32,10 +32,17 @@ describe('RouteFi Onchain config', () => {
     });
   });
 
-  it('returns a disabled config for chains without RouteFi Onchain CA', () => {
+  it('returns the enabled Ethereum QuoteEngine and SwapExecutor config', () => {
     expect(getRouteFiOnchainConfig(1)).toMatchObject({
-      enabled: false,
+      enabled: true,
       chainId: 1,
+      chainName: 'Ethereum',
+      contracts: {
+        quoteEngine: '0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09',
+        swapExecutor: '0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36',
+      },
+      defaultSlippageBps: 100,
+      defaultDeadlineSeconds: 300,
     });
   });
 
