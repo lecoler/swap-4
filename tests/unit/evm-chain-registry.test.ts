@@ -194,19 +194,49 @@ describe('lazy typed EVM chain registry', () => {
       'src/ecosystems/evm/config/profiles/base/routefi.ts',
       'src/ecosystems/evm/config/profiles/base/handler.ts',
       'src/ecosystems/evm/config/profiles/base/liquidity.ts',
+      'src/ecosystems/evm/config/profiles/ethereum/core.ts',
+      'src/ecosystems/evm/config/profiles/ethereum/gas.ts',
+      'src/ecosystems/evm/config/profiles/ethereum/tokens.ts',
+      'src/ecosystems/evm/config/profiles/ethereum/routefi.ts',
+      'src/ecosystems/evm/config/profiles/ethereum/liquidity.ts',
     ];
+    const chainProfileNames = ['bsc', 'base', 'ethereum'];
 
     for (const entry of profileEntries) {
       const graph = buildStaticDependencyGraph(entry);
       const files = normalizedProjectPaths(graph.files);
       expect([...graph.externalSpecifiers], entry).not.toContain('viem');
       expect(files.filter((filePath) => /\/abi(?:\/|\.|-)|\/client(?:\/|\.|-)|rpc-nodes/.test(filePath)), entry).toEqual([]);
-      if (entry.includes('/profiles/base/')) {
-        expect(files.filter((filePath) => filePath.includes('/profiles/bsc/')), entry).toEqual([]);
-      } else {
-        expect(files.filter((filePath) => filePath.includes('/profiles/base/')), entry).toEqual([]);
+      const currentChain = chainProfileNames.find((chainName) => entry.includes(`/profiles/${chainName}/`));
+      expect(currentChain, entry).toBeDefined();
+      for (const otherChain of chainProfileNames.filter((chainName) => chainName !== currentChain)) {
+        expect(
+          files.filter((filePath) => filePath.includes(`/profiles/${otherChain}/`)),
+          `${entry} must not statically load ${otherChain}`,
+        ).toEqual([]);
       }
     }
+  });
+
+  it('keeps dormant Ethereum profiles outside the production registry graph', () => {
+    const registryFiles = normalizedProjectPaths(
+      buildStaticDependencyGraph('src/ecosystems/evm/config/chain-registry.ts').files,
+    );
+    const registrationFiles = [
+      ...normalizedProjectPaths(
+        buildStaticDependencyGraph('src/ecosystems/evm/config/registrations/bsc.ts').files,
+      ),
+      ...normalizedProjectPaths(
+        buildStaticDependencyGraph('src/ecosystems/evm/config/registrations/base.ts').files,
+      ),
+    ];
+
+    expect(
+      [...registryFiles, ...registrationFiles].filter((filePath) => (
+        filePath.includes('/profiles/ethereum/')
+        || /\/registrations\/ethereum\.ts$/.test(filePath)
+      )),
+    ).toEqual([]);
   });
 
   it('does not cross-load chain-specific static dependencies', () => {
