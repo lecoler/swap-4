@@ -38,8 +38,8 @@ export const BASE_EVM_CHAIN_REGISTRATION = {
     liquidity: () => import('../profiles/base/liquidity').then((module) => module.BASE_LIQUIDITY_PROFILE),
     handlerProfile: () => import('../profiles/base/handler').then((module) => module.BASE_HANDLER_PROFILE),
     selection: () => import(
-      '../../features/swap/orchestration/chain-capabilities/base-selection-capability',
-    ).then((module) => module.BASE_SELECTION_CAPABILITY),
+      '../../features/swap/orchestration/chain-capabilities/routefi-only-selection-capability',
+    ).then((module) => module.ROUTEFI_ONLY_SELECTION_CAPABILITY),
     handlerStrategy: () => import('../../features/swap/page/handler-tax-selection-runtime'),
   },
 } as const satisfies EvmChainRegistration<8453>;

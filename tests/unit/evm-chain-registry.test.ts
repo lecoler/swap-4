@@ -234,10 +234,10 @@ describe('lazy typed EVM chain registry', () => {
     ).toEqual([]);
   });
 
-  it('keeps the Base selection capability free from BSC detection and internal-pool modules', () => {
-    const baseSelectionFiles = normalizedProjectPaths(
+  it('keeps the shared RouteFi-only selection capability free from BSC detection and internal-pool modules', () => {
+    const routeFiOnlySelectionFiles = normalizedProjectPaths(
       buildStaticDependencyGraph(
-        'src/ecosystems/evm/features/swap/orchestration/chain-capabilities/base-selection-capability.ts',
+        'src/ecosystems/evm/features/swap/orchestration/chain-capabilities/routefi-only-selection-capability.ts',
       ).files,
     );
     const bscSelectionFiles = normalizedProjectPaths(
@@ -247,7 +247,7 @@ describe('lazy typed EVM chain registry', () => {
     );
 
     expect(
-      baseSelectionFiles.filter((filePath) => (
+      routeFiOnlySelectionFiles.filter((filePath) => (
         /handler-(?:detect|pool-types)/.test(filePath)
         || /\/domains\/quotes\/internal\//.test(filePath)
         || /internal-raised-tokens/.test(filePath)

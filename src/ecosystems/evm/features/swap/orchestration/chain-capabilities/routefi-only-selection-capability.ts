@@ -1,7 +1,7 @@
 import type { HandlerPoolKind } from '../../../../domains/handler/handler-types';
 import type { EvmChainSelectionCapability } from '../chain-selection-capability';
 
-export const BASE_SELECTION_CAPABILITY = {
+export const ROUTEFI_ONLY_SELECTION_CAPABILITY = {
   buildPoolSelectionPlan: ({ tokens }) => ({
     items: [],
     defaultPoolKinds: Object.fromEntries(
