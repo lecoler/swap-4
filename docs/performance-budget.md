@@ -1,36 +1,36 @@
 # W 性能预算
 
-更新时间：2026-07-23
+更新时间：2026-07-24
 
 本文档只保留最近一次可复现构建基线、稳定预算和回归方法。逐次优化过程与旧 chunk 数据不再长期保存。
 
 ## 当前构建基线
 
-2026-07-23 执行 `pnpm run build`，TypeScript、静态图片预算、Vite 构建、内部 RPC 泄漏检查与严格首屏边界检查全部通过，Vite 7.3.6 共转换 960 个模块。所有 Bundle 数据由 `scripts/report-bundle-budget.mjs` 按原始 gzip bytes 生成，KiB 使用 `bytes / 1024`；硬门禁直接比较整数 bytes。
+2026-07-24 激活 Ethereum 后执行 `pnpm run build`，TypeScript、静态图片预算、Vite 构建、内部 RPC 泄漏检查与严格首屏边界检查全部通过，Vite 7.3.6 共转换 969 个模块。所有 Bundle 数据由 `scripts/report-bundle-budget.mjs` 按原始 gzip bytes 生成，KiB 使用 `bytes / 1024`；硬门禁直接比较整数 bytes。
 
 ### 首屏与生态入口
 
 | 资源 | gzip | 预算/结论 |
 | --- | ---: | --- |
-| `App-*.js` | 7,866B / 7.68KiB | App 壳在品牌 Loading 内并行协调生态 runtime、当前路由组件、当前生态语言包与 quick RPC，不包含生态业务 runtime |
-| `App` 静态闭包 | 15,601B / 15.24KiB | 2 个 chunk，`<1KiB` chunk 为 0 |
+| `App-*.js` | 7,891B / 7.71KiB | App 壳只增加 Ethereum 最小 descriptor；品牌 Loading 内并行协调生态 runtime、当前路由组件、当前生态语言包与 quick RPC，不包含链级 Profile 或业务 runtime |
+| `App` 静态闭包 | 15,627B / 15.26KiB | 2 个 chunk，`<1KiB` chunk 为 0 |
 | `index-*.css` | 10,015B / 9.78KiB | 低于 11.5KiB 硬门禁；榜单和公告样式均为异步 CSS |
 | `token-ranking-feature-*.css` | 2.59KB | 包含榜单基础样式、刷新按钮与完整响应式覆盖，只在榜单 feature 加载后请求 |
 | `SiteFooter-*.css` | 1.08KB | Footer 动态加载；桌面与移动端统一为全视口两端对齐的 32px 紧凑布局 |
 | `dialog-extras-*.css` | 5.90KB | Bundle 报告原始 gzip；异步加载，低于 8KB 建议值 |
 | `announcement-feature-*.js` | 4.22KB | 公告数据、控制器与弹层合并为一个后置请求，不进入首屏静态闭包 |
 | `announcement-feature-*.css` | 0.82KB | 时间线及移动端中央弹层样式随公告 feature 异步加载；弹层统一限制为 60vh/60dvh，正文区无水平内边距，最新节点、日期及其到第二节点的首段轨道使用主题强调色，其余轨道、节点和日期使用低对比度主题色，长内容复用共享 body 滚动 |
-| `EvmShell-*.js` | 8,046B / 7.86KiB | 进入 EVM 后立即并行预取 Swap、当前链 Feature Profile 与首张 Banner；后续路由预加载复用同一缓存 |
-| `EvmShell` 静态闭包 | 26,643B / 26.02KiB | 5 个 chunk，`<1KiB` chunk 为 0 |
+| `EvmShell-*.js` | 8,182B / 7.99KiB | 进入 EVM 后立即并行预取 Swap、当前链 Feature Profile 与首张 Banner；后续路由预加载复用同一缓存 |
+| `EvmShell` 静态闭包 | 27,110B / 26.47KiB | 5 个 chunk，`<1KiB` chunk 为 0 |
 | `rpc-startup-runtime-*.js` | 4.53KB | RPC 配置、健康状态、选点器与启动协调器合并为一个请求；quick 最多探测2个节点，品牌 Loading 等待完成或1400ms截止 |
 | `banner-feature-*.js` | 863B / 0.84KiB | Banner view、轻量 Manifest/Banner client 与共享预取协调器合并为一个请求，在品牌 Loading 阶段启动；不再携带 token list/榜单 schema |
 | `token-resource-*.js` | 2,488B / 2.43KiB | token list/榜单下载、hash、schema 与缓存只在对应的 800ms 后置任务或用户意图下加载 |
 | `tooltip-portal-*.js` | 2,624B / 2.56KiB | `preact/compat` portal 只在首次 hover/focus/touch 意图后加载；首屏测量将其列为 forbidden resource |
 | `evm-viem-*.js` | 42,031B / 41.05KiB | `createClient` 配合独立 action，不进入无钱包首屏 |
-| `evm-crypto-*.js` | 19,154B / 18.71KiB | 由 viem 静态依赖 |
+| `evm-crypto-*.js` | 19,154B / 18.71KiB | Noble crypto 共享 vendor；viem 与已授权 Solana SDK 路径均可能按需复用，不作为 EVM 业务 runtime 泄漏判据 |
 | viem + crypto 组合 | 61,185B / 59.75KiB | 2 个 vendor chunk；完整 viem 静态闭包（含共享 chunk）为 68,920B / 67.30KiB |
-| `SolanaShell-*.js` | 15,550B / 15.19KiB | 低于 18KiB 硬门禁 |
-| `SolanaShell` 静态闭包 | 36,760B / 35.90KiB | 10 个 chunk、其中 4 个小于 1KiB，低于 36KiB 硬门禁 |
+| `SolanaShell-*.js` | 15,543B / 15.18KiB | 低于 18KiB 硬门禁 |
+| `SolanaShell` 静态闭包 | 36,770B / 35.91KiB | 10 个 chunk、其中 4 个小于 1KiB，低于 36KiB 硬门禁 |
 | Buffer shim 异步 runtime | 8.76KB | 仅在 Solana SDK 模块加载前安装，不进入无连接 Swap 首屏 |
 | `index.browser.esm-*.js` | 53.81KB | Solana SDK 异步 runtime；仅在钱包恢复、余额或提交路径加载 |
 
@@ -40,9 +40,9 @@
 | --- | ---: | --- |
 | `TransactionRecordsPage-*.js` | 3.28KB | 通过 15KB 页面预算 |
 | `TransactionRecordsPage-*.css` | 1.29KB | 仅进入交易记录路由时加载，不占用 Swap 首屏 CSS |
-| `LiquidityPage-*.js` | 14,281B / 13.95KiB | DEX 配置由当前链 Profile 提供，通用 V2/V3 Adapter 按需加载；管理仓位面板按 Tab 意图加载，受 15KiB 构建硬门禁保护 |
-| `SwapPage-*.js` | 21,126B / 20.63KiB | 低于 `20KiB + 1152B` 硬门禁，剩余 506B；BSC 内盘募集币表不再进入其静态图 |
-| `SwapPage` 静态闭包 | 60,438B / 59.02KiB | 21 个 chunk、其中 11 个小于 1KiB；当前链 Gas/Token/RouteFi/Handler Profile 收敛到单个链级配置 chunk，不包含 viem/Multicall 或另一条链的策略模块 |
+| `LiquidityPage-*.js` | 14,387B / 14.05KiB | Ethereum 继续复用通用 V2/V3 Adapter；DEX 配置由当前链 Profile 提供，管理仓位面板按 Tab 意图加载，受 15KiB 构建硬门禁保护 |
+| `SwapPage-*.js` | 21,124B / 20.63KiB | 低于 `20KiB + 1152B` 硬门禁，剩余 508B；Ethereum Profile 未静态进入 Swap 核心 |
+| `SwapPage` 静态闭包 | 61,313B / 59.88KiB | 21 个 chunk、其中 11 个小于 1KiB；当前链 Gas/Token/RouteFi/Handler Profile 按 Registration 动态加载，不包含 viem/Multicall 或其他链策略模块 |
 | `token-ranking-feature-*.js` | 2.99KB | 组件与数据 runtime 合并为一个后置请求，2.59KB gzip 样式同样从 Swap 核心拆出；标题栏刷新复用页面重载入口，图片接近视口后赋值且最多并发2张 |
 | `ThemeModeControl-*.js` | 1.79KB | Header/设置共享主题 view chunk；图标路径已等价精简 |
 
@@ -137,7 +137,7 @@ pnpm exec vite preview --host 127.0.0.1 --port 4173
 pnpm run measure:first-screen
 ```
 
-Bundle 模块归属、模块 rendered bytes、入口 chunk、小于 1KiB chunk、viem vendor 闭包及 BSC/Base 专属模块静态引用写入 `.tmp/bundle-report-latest.json`；首屏结果写入 `.tmp/first-screen-load-latest.json`。两者只用于本地对比，不提交 Git。首屏脚本固定覆盖桌面/移动无钱包、BSC/Base 未授权与已授权、BSC→Base/Base→BSC 热切链和 Solana 场景，并按 cold start 与 warm chain switch 分组。正式基线使用：
+Bundle 模块归属、模块 rendered bytes、入口 chunk、小于 1KiB chunk、viem vendor 闭包及 BSC/Base/Ethereum 专属模块静态引用写入 `.tmp/bundle-report-latest.json`；首屏结果写入 `.tmp/first-screen-load-latest.json`。两者只用于本地对比，不提交 Git。首屏脚本固定覆盖 18 类场景：桌面/移动无钱包，BSC/Base/Ethereum 未授权与已授权冷启动，三条 EVM 链包含 Ethereum 的双向热切换，Solana 未授权/已授权冷启动，以及 Solana↔Ethereum 生态切换；结果按 cold start 与 warm network switch 分组。正式基线使用：
 
 ```powershell
 $env:FIRST_SCREEN_RUNS='3'
@@ -148,34 +148,14 @@ pnpm run measure:first-screen
 
 - Shell visible、FCP、LCP、Swap core ready、CLS、long task 和 load 时间；
 - Core Ready 前、Core Ready 至 LCP、LCP 后三个阶段的 JS 请求数与传输体积；
-- `evm-viem + evm-crypto` 是否在 LCP 前出现；
-- BSC/Base 冷启动 RPC 数量及双向热切链新增资源；
+- `evm-viem + evm-crypto` 是否在 LCP 前出现；已授权 Solana SDK 允许复用 Noble `evm-crypto` 共享 vendor，但仍禁止 `EvmShell`、`SwapPage`、`evm-viem` 与 `evm-runtime`；
+- BSC/Base/Ethereum 冷启动 RPC 数量及 EVM/生态双向热切换新增资源；
 - 是否下载 `EvmShell`、`evm-viem`、`evm-runtime`、`SolanaShell`，以及已废弃的 `SolanaShellEntry` 是否意外回流；
 - forbidden local resource（含未发生 Tooltip 意图时的 `tooltip-portal`）和页面横向溢出。
-- BSC/Base 默认 Native 输入不得下载 `allowance-preload-runtime`。
+- BSC/Base/Ethereum 默认 Native 输入不得下载 `allowance-preload-runtime`。
 - Core Ready 后任意 100ms 窗口不得同时启动多个 gzip 大于 20KiB 的脚本 runtime。
 
-2026-07-23 在 Fast 4G + 4× CPU、每场景 3 次新 Browser Context 下得到以下中位数：
-
-| 场景 | Core Ready | Core JS | Core 请求 | Core→LCP JS | LCP 后 JS | LCP 前 viem/crypto | Long task |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| BSC 未授权 | 2042ms | 88,484B / 86.41KiB | 38 | 6,645B / 6.49KiB | 90,853B / 88.72KiB | 0 | 2 / 165ms |
-| BSC 已授权 | 2036ms | 88,484B / 86.41KiB | 51 | 8,033B / 7.84KiB | 91,940B / 89.79KiB | 0 | 2 / 158ms |
-| Base 未授权 | 2032ms | 87,926B / 85.87KiB | 35 | 6,645B / 6.49KiB | 87,947B / 85.89KiB | 0 | 2 / 159ms |
-| Base 已授权 | 2018ms | 87,926B / 85.87KiB | 30 | 8,033B / 7.84KiB | 91,830B / 89.68KiB | 0 | 2 / 156ms |
-
-四个 EVM 场景 LCP 中位数依次为 2912/2960/2924/2920ms；空金额场景 LCP
-前均不加载 viem/crypto，全部样本无 forbidden resource、横向溢出或大
-runtime 同窗启动。轻量 Banner client 与 Tooltip portal 延后后，BSC/Base
-Core JS 分别从 92,948B/92,392B 降至 88,484B/87,926B，均减少约 4.36KiB
-（约 4.8%）。请求数受后置任务与 LCP 相对时序影响，仍高于 20 的长期目标；
-继续避免用跨能力合并、增加总字节或串行瀑布换取表面请求数。
-
-首轮 3 次测量中 BSC→Base 热切链的官方 Base RPC 返回外部 401，浏览器生成
-了无业务堆栈的资源加载 console error；RPC failover、forbidden resource
-和页面状态均正常。测量器现只从 console gate 排除带外部 URL 的浏览器资源
-加载噪声，RPC 失败仍完整保留在 `failedDetails`/RPC 统计中；随后 9 类场景
-单次复测全部通过。
+2026-07-24 Ethereum 激活后，18 类场景均完成 3 次 Fast 4G + 4× CPU 测量。三条 EVM 链的未授权/已授权冷启动 Core JS 保持在约 86.7–87.4KiB，Ethereum 未引入独立页面实现；全部样本无 forbidden resource、应用 console error、横向溢出或 Core 后大 runtime 同窗启动。详细时序继续只保存在本地 `.tmp/first-screen-load-latest.json`。
 
 当前 logo 已由 1176×1176、25.2KB 的源图收敛为满足 36px 展示所需的 128×128、6.5KB PNG；首屏品牌图显式提供尺寸、异步解码和高优先级提示。
 

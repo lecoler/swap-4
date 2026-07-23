@@ -2,7 +2,7 @@
 
 本目录是 Ethereum Mainnet（Chain ID `1`）的 RouteFi route-aware Handler 部署候选。它由 Base Handler 按链级常量最小改造而来，保留固定 V2/V3 Route 价格、严格反向 Route 测税、owner 提款与 RouteFi 合约运行时代码检查。
 
-当前状态：Handler 已部署至 `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155`，部署交易为 `0x4a630875d0f82edcdb7fc318c8021ca87c3f22a1b2b0c9e9b26caa4489b93c85`。receipt、creation/runtime 指纹、immutable owner、EIP-1967 代理槽、RouteFi 固定路线与 state override 三阶段测税均已通过。链上余额仍为 `0`；在用户确认并充值精确 `0.0001 ETH`、通过 funded 门禁前，不得将 Ethereum 加入生产可选 Registry。
+当前状态：Handler 已部署至 `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155`，部署交易为 `0x4a630875d0f82edcdb7fc318c8021ca87c3f22a1b2b0c9e9b26caa4489b93c85`。receipt、creation/runtime 指纹、immutable owner、EIP-1967 代理槽、RouteFi 固定路线与 state override 三阶段测税均已通过。用户充值交易 `0xc3384e59cb079b2cd4783dff91307ac4a62fa3f73ed24e53eaafd806f0fc8c07` 已转入精确 `0.0001 ETH`，funded 门禁确认真实余额测税前后不变，Ethereum 已进入生产可选 Registry。
 
 ## 链级差异
 
@@ -52,7 +52,8 @@ pnpm run validate:handler:ethereum
 1. Ethereum Mainnet Handler：`0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155`。
 2. 部署交易：`0x4a630875d0f82edcdb7fc318c8021ca87c3f22a1b2b0c9e9b26caa4489b93c85`。
 3. 部署账户及 immutable owner：`0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`。
-4. 当前只剩用户确认并执行精确 `0.0001 ETH` 测税样本充值；验证脚本不会代为充值。
+4. 用户充值交易：`0xc3384e59cb079b2cd4783dff91307ac4a62fa3f73ed24e53eaafd806f0fc8c07`，金额精确为 `0.0001 ETH`。
+5. `pnpm run validate:handler:ethereum:funded` 已通过；验证脚本没有签名或广播交易。
 
 ## 部署后提款
 

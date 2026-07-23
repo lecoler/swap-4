@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-状态：Handler 已部署并通过部署后只读验收。Handler Profile、链级 Registration、资产映射与四个生产 RPC 已完成但保持非生产激活；当前只剩用户确认并充值精确 `0.0001 ETH` 测税样本。funded 门禁通过后再加入 Descriptor、Typed Registry 与生产网络选择列表。
+状态：Handler 已部署、充值精确 `0.0001 ETH` 并通过 funded 三阶段测税门禁；Ethereum Descriptor、Typed Registry、生产网络选择、Profile、资产与 RPC 已全部激活。自动化、构建、Bundle、首屏和 Chrome 只读回归已通过，当前仅保留生产 Origin RPC CORS 与用户另行授权的真实交易验收。
 
 依据：
 
@@ -68,9 +68,9 @@ RouteFi 两个地址仍标记为“用户提供”，但部署前要求的 bytec
 | Uniswap V3 PositionManager | `0xC36442b4a4522E871399CD717aBDD847Ab11FE88` | 当前通用 V3 Adapter 的真实授权与管理目标 |
 | Handler ETH/USD Oracle | `0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419` | [Chainlink Ethereum ETH/USD Standard feed](https://data.chain.link/feeds/ethereum/mainnet/eth-usd)，runtime 与 `decimals=8` 已确认 |
 | Sequencer Feed | 不启用 | Ethereum 是 L1；Handler 必须实现显式、可测试的 L1 禁用分支 |
-| RouteFi 默认滑点 | `100 bps` | 沿用 Base，已写入 dormant Profile |
-| RouteFi deadline | `300 秒` | 沿用 Base，已写入 dormant Profile |
-| 默认输出币 | USDC | 即 `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48`，已写入 dormant Profile |
+| RouteFi 默认滑点 | `100 bps` | 沿用 Base，已写入 Ethereum Profile |
+| RouteFi deadline | `300 秒` | 沿用 Base，已写入 Ethereum Profile |
+| 默认输出币 | USDC | 即 `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48`，已写入 Ethereum Profile |
 | `feeConfigVersion` | `1` | Ethereum 首版 legacy `gasPrice` 配置版本 |
 | Handler tax sample | `100_000_000_000_000 wei` | 沿用 Base 的 `0.0001 ETH`；实际预充值由用户在部署验收后另行确认并执行 |
 
@@ -87,11 +87,11 @@ Chainlink Oracle 的 `maxOracleStaleSeconds` 已冻结为 `3600`，并通过边�
 5. V2 Factory、V3 Factory、V3 PositionManager、SwapRouter02、Multicall3 与 Chainlink ETH/USD 均使用已校验候选地址。
 6. Handler `maxOracleStaleSeconds=3600`，固定税样本为 `100_000_000_000_000 wei`（`0.0001 ETH`）；实际充值必须等部署后由用户确认并执行。
 
-当前仅剩以下阻塞：
+Handler 激活门禁已解除：
 
-1. 用户确认并向 `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155` 充值精确 `0.0001 ETH` 测税样本。
-2. 开发侧执行 `pnpm run validate:handler:ethereum:funded`，确认真实余额三阶段测税前后保持不变。
-3. 在真实生产 Origin 下复核 QuickNode 白名单与全部生产 RPC 浏览器 CORS。
+1. 用户充值交易 `0xc3384e59cb079b2cd4783dff91307ac4a62fa3f73ed24e53eaafd806f0fc8c07` 已成功向 `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155` 转入精确 `0.0001 ETH`。
+2. `pnpm run validate:handler:ethereum:funded` 已通过，真实余额三阶段测税前后保持不变，`statusBits=7`、`failedStage=0`，买/卖/转税率样本均成功。
+3. 真实生产 Origin 下的 QuickNode 白名单与全部生产 RPC 浏览器 CORS 仍是部署环境验收项，不阻塞代码合并。
 
 本地资产已具备并进入 Git：链图使用 `public/assets/chains/ethereum.png`，ETH 使用 `public/assets/native/ethereum.png`，WETH、USDC、USDT、DAI 使用 `public/assets/tokens/1/` 对应图片。`pnpm run check:static-assets` 已通过；实施阶段只需接入 asset manifest 并继续禁止远程热链。
 
@@ -123,7 +123,7 @@ Handler 验收后的生产接入结果：
 4. quick selection 仍最多探测两个节点；full probe 保持主内容和 Banner 完成后的 delayed idle。
 5. 业务模块不直接持有 Ethereum RPC URL。
 
-四个 endpoint 已写入 `rpc-nodes.json`，但 Ethereum 尚未进入生产 Descriptor 与 Typed Registry。严格首屏门禁继续禁止这些 URL 出现在 HTML、入口与 App 静态闭包。
+四个 endpoint 已写入 `rpc-nodes.json`，Ethereum 已进入生产 Descriptor 与 Typed Registry。严格首屏门禁确认这些 URL 未进入 HTML、入口与 App 静态闭包。
 
 ## 6. 分阶段开发计划
 
@@ -217,7 +217,7 @@ ca/ethereum/
 
 ### Phase 3：用户部署与部署后验收
 
-状态：部署及只读验收已完成，真实测税样本充值待用户确认。
+状态：已完成。部署、只读验收、精确 `0.0001 ETH` 充值与 funded 三阶段测税门禁均已通过。
 
 1. 交付 Handler source SHA-256、creation/runtime hash、长度和编译参数。
 2. 用户使用与 Base 相同的部署钱包自行部署；本项目不接触私钥、不广播交易。
@@ -231,7 +231,7 @@ ca/ethereum/
 
 ### Phase 4：链级前端接入
 
-状态：Core/Token/RouteFi/Gas/Liquidity/Handler Profile、链级 Registration、资产映射与生产 RPC 已完成；Descriptor 与 Typed Registry 激活等待 funded 门禁。
+状态：已完成。Core/Token/RouteFi/Gas/Liquidity/Handler Profile、链级 Registration、资产映射、生产 RPC、Descriptor 与 Typed Registry 均已激活。
 
 #### 最小链描述与基础配置
 
@@ -270,7 +270,7 @@ src/ecosystems/evm/config/profiles/ethereum/liquidity.ts
 
 ### Phase 5：自动化、首屏与 Bundle 门禁
 
-状态：部署前可执行部分已完成。235 个单测文件/1515 项测试、25 项 Chromium E2E、TypeScript、lint、RPC、i18n、静态资源、生产日志、Vite 构建、Bundle 和严格首屏门禁均通过；Ethereum 生产场景、跨链首屏测量与 Chrome 检查等待 Phase 4 激活后执行。
+状态：已完成。235 个单测文件/1521 项测试、25 项 Chromium E2E、TypeScript、lint、RPC、i18n、静态资源、生产日志、Vite 构建、Bundle 和严格首屏门禁均通过。首屏脚本已扩展为 18 类场景，覆盖 Ethereum 冷启动、三条 EVM 链往返、Solana 冷启动及 Solana/Ethereum 往返；每类场景 3 次测量均无禁止资源、应用控制台错误、横向溢出或 Core 后大 runtime 并发突发。
 
 本节的“回归矩阵”已由用户确认，指自动化测试、构建/Bundle/首屏性能对比和 Chrome 只读检查，不会自动执行 BSC、Base、Solana 或 Ethereum 的真实交易。
 
@@ -308,7 +308,7 @@ pnpm run test:handler:ethereum-withdraw
 
 ### Phase 6：Chrome 与人工主网验收
 
-状态：等待 Handler 验收和生产链激活；不得在当前阶段提前执行真实写入。
+状态：Chrome 只读验收已完成；真实主网 Swap/Liquidity 写入仍等待用户按独立清单逐笔授权。
 
 Chrome 只读验收：
 

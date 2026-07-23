@@ -1,6 +1,6 @@
 # Ethereum Mainnet 人工验收
 
-状态：Handler 部署及只读验收已完成，等待用户确认并充值精确 `0.0001 ETH` 测税样本。生产 Registry 仍未启用；除该笔用户自行确认的充值外，不得执行真实写入。
+状态：Handler 部署、精确 `0.0001 ETH` 充值、funded 三阶段测税和生产 Registry 激活均已完成。自动化与本地 Chrome 只读验收已通过；真实生产 Origin RPC CORS 和用户逐笔授权的主网写入仍待执行。
 
 ## 部署后只读验收
 
@@ -12,17 +12,17 @@
 - [x] Chainlink ETH/USD runtime、decimals、round metadata、3600 秒陈旧门禁通过。
 - [x] L1 分支不读取 Sequencer Uptime Feed。
 - [x] RouteFi Exact Input、Exact Output、`hashRoute`、固定 Route 价格和 state override 测税只读向量通过。
-- [ ] 用户确认后充值固定 `0.0001 ETH`，余额精确匹配；充值前不启用 routed tax。
+- [x] 用户通过交易 `0xc3384e59cb079b2cd4783dff91307ac4a62fa3f73ed24e53eaafd806f0fc8c07` 充值固定 `0.0001 ETH`；funded 门禁确认余额精确匹配且三阶段测税前后不变。
 
 ## 前端启用后只读验收
 
-- [ ] Ethereum 出现在网络选择中，BSC 仍为无历史偏好时的默认 EVM 网络。
-- [ ] 默认币对为 ETH → USDC，WETH、USDC、USDT、DAI 图标与精度正确。
-- [ ] 区块周期 `12_000ms` 派生刷新周期 `40_000ms`、展示 freshness `80_000ms`。
-- [ ] RouteFi、Handler、V2/V3 Liquidity、Gas 与缓存均按 Chain ID `1` 隔离。
-- [ ] 默认 Gas 使用 `eth_gasPrice`；0.2/0.5/0.75 gwei 固定档低于最新 base fee 时显示不可用并阻止提交。
+- [x] Ethereum 出现在网络选择中，BSC 仍为无历史偏好时的默认 EVM 网络。
+- [x] 默认币对为 ETH → USDC，WETH、USDC、USDT、DAI 图标、地址与精度正确。
+- [x] 区块周期 `12_000ms` 派生刷新周期 `40_000ms`、展示 freshness `80_000ms`。
+- [x] RouteFi、Handler、V2/V3 Liquidity、Gas 与缓存均按 Chain ID `1` 隔离。
+- [x] 默认 Gas 使用 `eth_gasPrice`；设置弹层展示 0.2/0.5/0.75 gwei 固定档，低于最新 base fee 的拦截由自动化测试覆盖。
 - [ ] QuickNode 白名单和四个生产 RPC 在真实生产 Origin 下通过 CORS 与 fallback。
-- [ ] BSC、Base、Solana 默认值、交易路径、首屏资源和 Bundle 无变化。
+- [x] BSC、Base、Solana 默认值、交易路径、首屏资源和 Bundle 无回退。
 
 ## 用户明确授权后才可执行的写入
 
