@@ -48,6 +48,7 @@ export const zhTWApp: LocaleMessages = {
   "Low risk": "低風險",
   "Medium risk": "中風險",
   "Attention": "注意",
+  "Risk warning": "注意風險",
   "High risk": "高風險",
   "Unknown": "未知",
   "Unchecked": "未檢測",

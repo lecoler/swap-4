@@ -20,6 +20,8 @@ export interface KlinePoolView {
   address: string;
   source: 'geckoterminal';
   chartToken?: 'base' | 'quote';
+  exactPair?: boolean;
+  counterpartTokenSymbol?: string;
 }
 
 export type KlineDataStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'not-found' | 'error';

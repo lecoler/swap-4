@@ -78,12 +78,14 @@ describe('kline data helpers', () => {
       baseUrl: 'https://api.geckoterminal.com/api/v2',
     });
 
-    expect(pool).toEqual({
+    expect(pool).toMatchObject({
       address: '0x3333333333333333333333333333333333333333',
       source: 'geckoterminal',
       chartToken: 'quote',
+      exactPair: true,
       baseTokenAddress: tokenB.address,
       quoteTokenAddress: tokenA.address,
+      counterpartTokenAddress: tokenB.address,
     });
     expect(fetcher).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -105,6 +107,54 @@ describe('kline data helpers', () => {
     await expect(
       findGeckoPoolForPair(56, tokenA, tokenB, { baseUrl: 'https://api.geckoterminal.com/api/v2' }),
     ).resolves.toBeUndefined();
+  });
+
+  it('falls back to the highest-volume Base pool for the chart token when the selected pair has no direct pool', async () => {
+    const baseToken: KlineTokenRef = {
+      chainId: 8453,
+      address: '0x0c5142bc58f9a61ab8c3d2085dd2f4e550c5ce0b',
+      symbol: 'RUSSELL',
+    };
+    const baseUsdc: KlineTokenRef = {
+      chainId: 8453,
+      address: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',
+      symbol: 'USDC',
+    };
+    const baseWeth = '0x4200000000000000000000000000000000000006';
+    const fallbackPool = '0xea8b7ed6170e0ea3703dde6b496b065a8ececd7b';
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input).toLowerCase();
+      if (url.includes(`/tokens/${baseToken.address}/pools`)) {
+        return new Response(JSON.stringify({
+          data: [{
+            attributes: { address: fallbackPool },
+            relationships: {
+              base_token: { data: { id: `base_${baseToken.address}` } },
+              quote_token: { data: { id: `base_${baseWeth}` } },
+            },
+          }],
+          included: [
+            { id: `base_${baseToken.address}`, type: 'token', attributes: { symbol: 'RUSSELL' } },
+            { id: `base_${baseWeth}`, type: 'token', attributes: { symbol: 'WETH' } },
+          ],
+        }));
+      }
+      return new Response(JSON.stringify({ data: [] }));
+    });
+    vi.stubGlobal('fetch', fetcher);
+
+    await expect(
+      findGeckoPoolForPair(8453, baseToken, baseUsdc, {
+        baseUrl: 'https://api.geckoterminal.com/api/v2',
+      }),
+    ).resolves.toMatchObject({
+      address: fallbackPool,
+      chartToken: 'base',
+      exactPair: false,
+      counterpartTokenAddress: baseWeth,
+      counterpartTokenSymbol: 'WETH',
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it('maps native tokens to wrapped native addresses for GeckoTerminal pool discovery', async () => {

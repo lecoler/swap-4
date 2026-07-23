@@ -311,6 +311,9 @@ function RiskSourceErrors(props: { sources: TokenRiskSourceView[] }) {
 }
 
 export function TokenRiskComparisonDialogView(props: TokenRiskComparisonDialogViewProps) {
+  const badgeLabel = props.level === 'low' || props.level === 'medium' || props.level === 'high'
+    ? t('Risk warning')
+    : props.label ?? t('Unchecked');
   return (
     <BaseDialog
       open={props.open}
@@ -340,7 +343,7 @@ export function TokenRiskComparisonDialogView(props: TokenRiskComparisonDialogVi
           ) : null}
         </div>
         <span class={`risk-dialog-badge risk-dialog-badge-${props.level ?? 'unknown'}`}>
-          {props.label ?? t('Unchecked')}
+          {badgeLabel}
         </span>
       </div>
 

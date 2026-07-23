@@ -141,4 +141,22 @@ describe('TokenRiskComparisonDialogView', () => {
     expect(within(transferRow as HTMLElement).getByText('-')).toBeTruthy();
     expect(screen.queryByText('是否存在增发功能')).toBeNull();
   });
+
+  it('uses one risk warning label while retaining the severity color class', () => {
+    render(
+      <TokenRiskComparisonDialogView
+        open
+        level="high"
+        label="High risk"
+        token={{ symbol: 'RISK', address: '0xabc', compactAddress: '0xabc' }}
+        sources={[]}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const badge = document.querySelector('.risk-dialog-badge');
+    expect(badge?.textContent).toBe('注意风险');
+    expect(badge?.classList.contains('risk-dialog-badge-high')).toBe(true);
+    expect(screen.queryByText('高风险')).toBeNull();
+  });
 });

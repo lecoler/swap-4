@@ -48,6 +48,7 @@ export const zhCNApp: LocaleMessages = {
   "Low risk": "低风险",
   "Medium risk": "中风险",
   "Attention": "注意",
+  "Risk warning": "注意风险",
   "High risk": "高风险",
   "Unknown": "未知",
   "Unchecked": "未检测",

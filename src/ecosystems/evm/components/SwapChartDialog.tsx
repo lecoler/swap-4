@@ -21,7 +21,6 @@ export function SwapChartDialog(props: SwapChartDialogProps) {
   const [chartSide, setChartSide] = useState<ChartSide>('out');
   const chartToken = chartSide === 'out' ? props.tokenOut : props.tokenIn;
   const counterpartToken = chartSide === 'out' ? props.tokenIn : props.tokenOut;
-  const chartPairLabel = `${chartToken?.symbol ?? '--'} / ${counterpartToken?.symbol ?? '--'}`;
   const { data, pool, loading, status, error } = useKlineData({
     enabled: props.open,
     chainId: props.chainId,
@@ -29,6 +28,10 @@ export function SwapChartDialog(props: SwapChartDialogProps) {
     tokenBase: chartToken,
     tokenQuote: counterpartToken,
   });
+  const displayedCounterpartSymbol = pool && !pool.exactPair
+    ? pool.counterpartTokenSymbol ?? '???'
+    : counterpartToken?.symbol ?? '--';
+  const chartPairLabel = `${chartToken?.symbol ?? '--'} / ${displayedCounterpartSymbol}`;
 
   return (
     <SwapChartDialogView
@@ -37,7 +40,7 @@ export function SwapChartDialog(props: SwapChartDialogProps) {
       windowIndex={windowIndex}
       chartPairLabel={chartPairLabel}
       chartTokenSymbol={chartToken?.symbol}
-      counterpartTokenSymbol={counterpartToken?.symbol}
+      counterpartTokenSymbol={displayedCounterpartSymbol}
       data={data}
       pool={pool}
       loading={loading}

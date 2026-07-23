@@ -13,12 +13,16 @@ export interface KlinePool {
   address: `0x${string}`;
   source: 'geckoterminal';
   chartToken: 'base' | 'quote';
+  exactPair: boolean;
   baseTokenAddress?: `0x${string}`;
   quoteTokenAddress?: `0x${string}`;
+  counterpartTokenAddress?: `0x${string}`;
+  counterpartTokenSymbol?: string;
 }
 
 const GECKO_POOL_DISCOVERY_PAGES = 2;
 const RATE_LIMIT_COOLDOWN_MS = 60_000;
+const BASE_CHAIN_ID = 8453;
 
 let klineRateLimitedUntil = 0;
 
@@ -65,11 +69,12 @@ async function fetchGeckoTokenPools(
   network: string,
   tokenAddress: `0x${string}`,
   options?: { signal?: AbortSignal; baseUrl?: string },
-): Promise<unknown[]> {
+): Promise<{ pools: unknown[]; tokenSymbols: Map<string, string> }> {
   assertNotRateLimited();
 
   const baseUrl = options?.baseUrl?.replace(/\/$/, '') || 'https://api.geckoterminal.com/api/v2';
   const pools: unknown[] = [];
+  const tokenSymbols = new Map<string, string>();
   for (let page = 1; page <= GECKO_POOL_DISCOVERY_PAGES; page += 1) {
     const url = new URL(`${baseUrl}/networks/${network}/tokens/${tokenAddress}/pools`, globalThis.location?.origin ?? 'http://localhost');
     url.searchParams.set('include', 'base_token,quote_token');
@@ -82,15 +87,30 @@ async function fetchGeckoTokenPools(
     const payload = (await response.json()) as Record<string, unknown>;
     if (!response.ok || !Array.isArray(payload.data)) break;
     pools.push(...payload.data);
+    if (Array.isArray(payload.included)) {
+      for (const resource of payload.included) {
+        const token = resource as {
+          id?: unknown;
+          type?: unknown;
+          attributes?: { symbol?: unknown };
+        };
+        const address = typeof token.id === 'string' ? tokenIdAddress(token.id) : undefined;
+        const symbol = token.attributes?.symbol;
+        if (token.type === 'token' && address && typeof symbol === 'string' && symbol.trim()) {
+          tokenSymbols.set(address.toLowerCase(), symbol.trim());
+        }
+      }
+    }
     if (payload.data.length === 0 || !shouldFetchNextPoolsPage(payload, page)) break;
   }
-  return pools;
+  return { pools, tokenSymbols };
 }
 
-function resolvePoolForPair(
+function resolvePool(
   rawPool: unknown,
   chartAddress: `0x${string}`,
-  counterpartAddress: `0x${string}`,
+  tokenSymbols: Map<string, string>,
+  counterpartAddress?: `0x${string}`,
 ): KlinePool | undefined {
   if (!rawPool || typeof rawPool !== 'object') return undefined;
   const pool = rawPool as {
@@ -108,20 +128,25 @@ function resolvePoolForPair(
   if (!baseTokenAddress || !quoteTokenAddress) return undefined;
 
   const chart = chartAddress.toLowerCase();
-  const counterpart = counterpartAddress.toLowerCase();
   const base = baseTokenAddress.toLowerCase();
   const quote = quoteTokenAddress.toLowerCase();
-  const matchesPair =
-    (base === chart && quote === counterpart) ||
-    (base === counterpart && quote === chart);
-  if (!matchesPair) return undefined;
+  const chartToken = base === chart ? 'base' : quote === chart ? 'quote' : undefined;
+  if (!chartToken) return undefined;
+  const actualCounterpartAddress = chartToken === 'base' ? quoteTokenAddress : baseTokenAddress;
+  const exactPair = counterpartAddress
+    ? actualCounterpartAddress.toLowerCase() === counterpartAddress.toLowerCase()
+    : false;
+  if (counterpartAddress && !exactPair) return undefined;
 
   return {
     address,
     source: 'geckoterminal',
-    chartToken: base === chart ? 'base' : 'quote',
+    chartToken,
+    exactPair,
     baseTokenAddress,
     quoteTokenAddress,
+    counterpartTokenAddress: actualCounterpartAddress,
+    counterpartTokenSymbol: tokenSymbols.get(actualCounterpartAddress.toLowerCase()),
   };
 }
 
@@ -137,24 +162,27 @@ export async function findGeckoPoolForPair(
   if (!network || !chartAddress || !counterpartAddress) return undefined;
 
   const queryAddresses = Array.from(new Set([chartAddress, counterpartAddress].map((address) => address.toLowerCase() as `0x${string}`)));
-  const pools: unknown[] = [];
   const seenPools = new Set<string>();
+  let baseFallback: KlinePool | undefined;
   for (const queryAddress of queryAddresses) {
-    const tokenPools = await fetchGeckoTokenPools(network, queryAddress, options);
-    for (const pool of tokenPools) {
+    const result = await fetchGeckoTokenPools(network, queryAddress, options);
+    for (const pool of result.pools) {
       const address = (pool as { attributes?: { address?: unknown } } | undefined)?.attributes?.address;
       const key = typeof address === 'string' ? address.toLowerCase() : '';
       if (key && seenPools.has(key)) continue;
       if (key) seenPools.add(key);
-      pools.push(pool);
-    }
-  }
 
-  for (const pool of pools) {
-    const resolved = resolvePoolForPair(pool, chartAddress, counterpartAddress);
-    if (resolved) return resolved;
+      const exactPool = resolvePool(pool, chartAddress, result.tokenSymbols, counterpartAddress);
+      if (exactPool) return exactPool;
+      if (chainId === BASE_CHAIN_ID && !baseFallback) {
+        baseFallback = resolvePool(pool, chartAddress, result.tokenSymbols);
+      }
+    }
+    // Base 上若图表代币的前两页没有所选直接池，立即采用其最高成交量池，
+    // 避免再扫描高流动性对手币并额外消耗 GeckoTerminal 限流额度。
+    if (chainId === BASE_CHAIN_ID && baseFallback) return baseFallback;
   }
-  return undefined;
+  return baseFallback;
 }
 
 export async function fetchGeckoKlineData(

@@ -61,6 +61,7 @@ describe('SwapChartDialog', () => {
         address: '0x2222222222222222222222222222222222222222',
         source: 'geckoterminal',
         chartToken: 'base',
+        exactPair: true,
       },
       data: [
         { timestamp: 1_720_000_000, open: 2.1e-13, high: 2.3e-13, low: 2e-13, close: 2.13597e-13 },
@@ -73,5 +74,38 @@ describe('SwapChartDialog', () => {
 
     expect(screen.getByText('当前: 0.0₁₂213597')).toBeTruthy();
     expect(document.body.textContent).not.toContain('e-');
+  });
+
+  it('labels a Base fallback pool with its actual counterparty token', () => {
+    mocks.useKlineData.mockReturnValue({
+      loading: false,
+      status: 'ready',
+      error: '',
+      pool: {
+        address: '0xea8b7ed6170e0ea3703dde6b496b065a8ececd7b',
+        source: 'geckoterminal',
+        chartToken: 'base',
+        exactPair: false,
+        counterpartTokenSymbol: 'WETH',
+      },
+      data: [
+        { timestamp: 1_720_000_000, open: 1, high: 1.2, low: 0.9, close: 1.1 },
+      ],
+      refetch: vi.fn(),
+    } satisfies UseKlineDataResult);
+
+    render(
+      <SwapChartDialog
+        open
+        chainId={8453}
+        tokenIn={{ ...tokenIn, chainId: 8453, symbol: 'USDC' }}
+        tokenOut={{ ...tokenOut, chainId: 8453, symbol: 'RUSSELL' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('RUSSELL / WETH')).toBeTruthy();
+    expect(screen.getByText('1 RUSSELL = 1.1 WETH')).toBeTruthy();
+    expect(screen.queryByText(/RUSSELL \/ USDC/)).toBeNull();
   });
 });

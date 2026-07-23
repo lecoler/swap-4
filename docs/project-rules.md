@@ -55,7 +55,7 @@
 - 设置弹层的档位选中态、主题开关和设置开关属于关键可操作状态；使用 `color-mix()` 增强颜色时，必须先声明基于现有主题 token 的兼容背景/描边，确保不支持 `color-mix()` 的旧 Android WebView、旧 Chrome 或旧版 iOS WebKit 仍可看见选中态、轨道和滑块。
 - EVM Swap 设置弹层可开启专家模式；仅 RouteFi 模式显示自定义接收地址。地址必须由异步 viem `getAddress()` 规范化并拒绝零地址；空值/非法值在现有 CTA 表单状态层阻止提交。recipient 不得进入询价、价格或 Route key，只进入 FinalQuote/readiness/submit identity；地址变化必须废弃旧 calldata，普通发送、授权后重建和 EIP-5792 batch 必须使用同一捕获地址，交易 sender、授权 owner 与输入资产始终属于连接钱包。普通模式不得显式传 recipient，继续由合约构建层回退连接钱包。
 - 专家 RouteFi 的成交 toast 与本地交易历史可用既有 `compactAddress()` 生成可见接收地址，但完整地址必须继续保存在记录、`title` 和复制值中；复制按钮紧跟地址右侧并保持 6px 间隔，同一行垂直居中，窄屏只压缩文本列，不得压缩或错位复制按钮。
-- EVM/Solana Swap 金额区域的风险入口统一显示“风险检测”，severity、颜色、loading 与风险详情中的真实等级文案保持不变。
+- EVM/Solana Swap 金额区域的风险入口统一显示“风险检测”；风险详情代币框右侧的 low/medium/high 等级统一显示“注意风险”，但 severity 与对应文字颜色继续保留，loading/未检测状态仍显示真实状态文案。
 - Solana 交易详情的兑换路径必须复用 EVM 的单行路径视觉契约：逐跳 token、长箭头与每跳协议 badge 保持同一水平轴，窄屏只允许路径 viewport 横向滚动；API 将 native SOL 规范化为 WSOL 时，路径首尾仍必须展示用户实际选择的 SOL/输出代币。SOL↔WSOL wrap 固定显示 1:1 价格和直接路径，不展示不适用的滑点。普通 Solana Swap 从开始 debounce/请求初始报价到成功或失败前，CTA 必须显示“正在寻找最优交易路径”并保持 disabled；后台刷新已有可用报价时不禁用。
 
 ## 维护要求
