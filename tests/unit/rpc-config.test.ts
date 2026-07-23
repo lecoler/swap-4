@@ -27,6 +27,44 @@ describe('rpc configuration', () => {
     ]);
   });
 
+  it('keeps verified Ethereum nodes and the block-time probe interval', async () => {
+    const { getRpcNodeConfig, getRpcProbeIntervalMs } = await import('../../src/ecosystems/evm/config/node');
+    const config = getRpcNodeConfig(1);
+
+    expect(getRpcProbeIntervalMs(1)).toBe(12_000);
+    expect(config.httpNodes.map((node) => ({
+      url: node.url,
+      verifiedChainId: node.verifiedChainId,
+      batchSupported: node.batchSupported,
+      disabled: node.disabled,
+    }))).toEqual([
+      {
+        url: 'https://flashy-skilled-meadow.ethereum-mainnet.quiknode.pro/c5112604fbf872cf4dc870b55c85aa64441a84da',
+        verifiedChainId: 1,
+        batchSupported: true,
+        disabled: false,
+      },
+      {
+        url: 'https://ethereum-rpc.publicnode.com',
+        verifiedChainId: 1,
+        batchSupported: true,
+        disabled: false,
+      },
+      {
+        url: 'https://eth.drpc.org',
+        verifiedChainId: 1,
+        batchSupported: true,
+        disabled: false,
+      },
+      {
+        url: 'https://eth-mainnet.g.alchemy.com/public',
+        verifiedChainId: 1,
+        batchSupported: true,
+        disabled: false,
+      },
+    ]);
+  });
+
   it('builds configured endpoints and excludes disabled HTTP/WSS nodes', async () => {
     vi.resetModules();
     vi.doMock('../../src/ecosystems/evm/config/node', () => ({

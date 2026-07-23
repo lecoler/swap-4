@@ -2,9 +2,11 @@ import { getAddress, isAddress } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { ETHEREUM_CORE_PROFILE } from '../../src/ecosystems/evm/config/profiles/ethereum/core';
 import { ETHEREUM_GAS_PROFILE } from '../../src/ecosystems/evm/config/profiles/ethereum/gas';
+import { ETHEREUM_HANDLER_PROFILE } from '../../src/ecosystems/evm/config/profiles/ethereum/handler';
 import { ETHEREUM_LIQUIDITY_PROFILE } from '../../src/ecosystems/evm/config/profiles/ethereum/liquidity';
 import { ETHEREUM_ROUTEFI_PROFILE } from '../../src/ecosystems/evm/config/profiles/ethereum/routefi';
 import { ETHEREUM_TOKEN_PROFILE } from '../../src/ecosystems/evm/config/profiles/ethereum/tokens';
+import { ETHEREUM_EVM_CHAIN_REGISTRATION } from '../../src/ecosystems/evm/config/registrations/ethereum';
 
 function expectChecksummedAddress(address: string): void {
   expect(isAddress(address), address).toBe(true);
@@ -13,8 +15,8 @@ function expectChecksummedAddress(address: string): void {
   }
 }
 
-describe('Ethereum predeploy profiles', () => {
-  it('keeps the chain dormant while freezing block timing and shared capabilities', () => {
+describe('Ethereum pre-activation profiles', () => {
+  it('keeps the chain outside the production registry while freezing shared capabilities', () => {
     expect(ETHEREUM_CORE_PROFILE).toMatchObject({
       descriptor: { chainId: 1, key: 'ethereum', name: 'Ethereum' },
       expectedBlockTimeMs: 12_000,
@@ -25,6 +27,23 @@ describe('Ethereum predeploy profiles', () => {
         internalPools: [],
       },
     });
+  });
+
+  it('records the verified deployed Handler without activating the chain', async () => {
+    expect(ETHEREUM_HANDLER_PROFILE).toEqual({
+      chainId: 1,
+      address: '0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155',
+      schemaVersion: 'ethereum-handler-v1',
+      priceMode: 'route-aware',
+      poolDetection: false,
+      routedTax: true,
+      independentTax: false,
+      taxSampleWei: 100_000_000_000_000n,
+    });
+    expectChecksummedAddress(ETHEREUM_HANDLER_PROFILE.address);
+    await expect(ETHEREUM_EVM_CHAIN_REGISTRATION.loaders.handlerProfile()).resolves.toBe(
+      ETHEREUM_HANDLER_PROFILE,
+    );
   });
 
   it('defines the confirmed token set and USDC default pair', () => {

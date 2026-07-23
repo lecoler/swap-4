@@ -1,17 +1,17 @@
 # Ethereum Mainnet 人工验收
 
-状态：部署前自动化已完成，等待用户部署 Handler。本文只记录部署后和生产 Registry 启用后的人工验收项；不得在地址验收前执行真实写入。
+状态：Handler 部署及只读验收已完成，等待用户确认并充值精确 `0.0001 ETH` 测税样本。生产 Registry 仍未启用；除该笔用户自行确认的充值外，不得执行真实写入。
 
 ## 部署后只读验收
 
-- [ ] 用户提供完整 EIP-55 Handler 地址和部署交易哈希。
-- [ ] receipt success，交易为直接 contract creation，发送方为 `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`。
-- [ ] creation input、runtime 长度和 hash 与 `ca/ethereum/README.md` 指纹一致。
-- [ ] `owner()` 等于部署钱包。
-- [ ] EIP-1967 implementation、admin、beacon 槽均为零。
-- [ ] Chainlink ETH/USD runtime、decimals、round metadata、3600 秒陈旧门禁通过。
-- [ ] L1 分支不读取 Sequencer Uptime Feed。
-- [ ] RouteFi Exact Input、Exact Output、`hashRoute`、固定 Route 价格和测税只读向量通过。
+- [x] 用户提供完整 EIP-55 Handler 地址和部署交易哈希。
+- [x] receipt success，交易为直接 contract creation，发送方为 `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`。
+- [x] creation input、runtime 长度和 hash 与 `ca/ethereum/README.md` 指纹一致。
+- [x] `owner()` 等于部署钱包。
+- [x] EIP-1967 implementation、admin、beacon 槽均为零。
+- [x] Chainlink ETH/USD runtime、decimals、round metadata、3600 秒陈旧门禁通过。
+- [x] L1 分支不读取 Sequencer Uptime Feed。
+- [x] RouteFi Exact Input、Exact Output、`hashRoute`、固定 Route 价格和 state override 测税只读向量通过。
 - [ ] 用户确认后充值固定 `0.0001 ETH`，余额精确匹配；充值前不启用 routed tax。
 
 ## 前端启用后只读验收

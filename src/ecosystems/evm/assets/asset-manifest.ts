@@ -4,6 +4,10 @@ import {
   BASE_EURC_ADDRESS,
   BASE_USDC_ADDRESS,
   BASE_WETH_ADDRESS,
+  ETHEREUM_DAI_ADDRESS,
+  ETHEREUM_USDC_ADDRESS,
+  ETHEREUM_USDT_ADDRESS,
+  ETHEREUM_WETH_ADDRESS,
 } from '../config/chain-addresses';
 
 export type { AssetInfo } from '../../../shared/assets/asset-manifest';
@@ -14,11 +18,13 @@ const walletFallback = '/assets/fallback/wallet.svg';
 const chainAssets: Record<number, AssetInfo> = {
   56: { label: 'BSC', src: '/assets/chains/bnb.png' },
   8453: { label: 'Base', src: '/assets/chains/base.png' },
+  1: { label: 'Ethereum', src: '/assets/chains/ethereum.png' },
 };
 
 const nativeAssets: Record<number, AssetInfo> = {
   56: { label: 'BNB', src: '/assets/native/bnb.png' },
   8453: { label: 'ETH', src: '/assets/native/base.png' },
+  1: { label: 'ETH', src: '/assets/native/ethereum.png' },
 };
 
 const tokenAssets: Record<string, AssetInfo> = {
@@ -57,6 +63,22 @@ const tokenAssets: Record<string, AssetInfo> = {
   [`8453:${BASE_EURC_ADDRESS.toLowerCase()}`]: {
     label: 'EURC',
     src: '/assets/tokens/8453/eurc.png',
+  },
+  [`1:${ETHEREUM_WETH_ADDRESS.toLowerCase()}`]: {
+    label: 'WETH',
+    src: '/assets/tokens/1/weth.png',
+  },
+  [`1:${ETHEREUM_USDC_ADDRESS.toLowerCase()}`]: {
+    label: 'USDC',
+    src: '/assets/tokens/1/usdc.png',
+  },
+  [`1:${ETHEREUM_USDT_ADDRESS.toLowerCase()}`]: {
+    label: 'USDT',
+    src: '/assets/tokens/1/usdt.png',
+  },
+  [`1:${ETHEREUM_DAI_ADDRESS.toLowerCase()}`]: {
+    label: 'DAI',
+    src: '/assets/tokens/1/dai.png',
   },
 };
 

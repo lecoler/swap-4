@@ -2,7 +2,7 @@
 
 本目录是 Ethereum Mainnet（Chain ID `1`）的 RouteFi route-aware Handler 部署候选。它由 Base Handler 按链级常量最小改造而来，保留固定 V2/V3 Route 价格、严格反向 Route 测税、owner 提款与 RouteFi 合约运行时代码检查。
 
-当前状态：源码和部署前只读门禁已通过，`deployments/ethereum-mainnet.json` 仍为 `handlerAddress: null`。用户部署并提供合约地址、部署交易哈希前，不得将 Ethereum 加入生产可选 Registry，也不得创建前端 Handler Profile。
+当前状态：Handler 已部署至 `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155`，部署交易为 `0x4a630875d0f82edcdb7fc318c8021ca87c3f22a1b2b0c9e9b26caa4489b93c85`。receipt、creation/runtime 指纹、immutable owner、EIP-1967 代理槽、RouteFi 固定路线与 state override 三阶段测税均已通过。链上余额仍为 `0`；在用户确认并充值精确 `0.0001 ETH`、通过 funded 门禁前，不得将 Ethereum 加入生产可选 Registry。
 
 ## 链级差异
 
@@ -33,6 +33,7 @@
 ```bash
 pnpm run validate:handler:ethereum:price
 pnpm run validate:handler:ethereum:security
+pnpm run validate:handler:ethereum:funded
 pnpm run test:handler:ethereum-withdraw
 ```
 
@@ -42,18 +43,16 @@ pnpm run test:handler:ethereum-withdraw
 pnpm run validate:handler:ethereum
 ```
 
-验证仅执行编译、`eth_call`、链上只读和 `stateOverride`，不会部署、签名、充值或广播交易。临时报告写入 `.tmp/ethereum-handler-route-aware-latest.json`，不提交编译 artifact。
+验证仅执行编译、`eth_call`、链上只读和 `stateOverride`，不会部署、签名、充值或广播交易。普通 security 门禁允许余额处于充值前的 `0` 或精确 `0.0001 ETH`；`validate:handler:ethereum:funded` 专门要求已充值精确样本。临时报告写入 `.tmp/ethereum-handler-route-aware-latest.json`，不提交编译 artifact。
 
 最近一次部署前验收还确认了 RouteFi Exact Input、Exact Output、`hashRoute` 与 SwapExecutor 两个固定 Route 提交 selector；USDC、USDT、DAI 的 15 个质量样本全部通过，最大偏差 `119 bps`。
 
-## 用户部署步骤
+## 已完成的用户部署
 
-1. 在 Remix 中打开 `ca/ethereum`，使用本目录 `remix.config.json` 的固定编译设置编译 `Handler.sol`。
-2. 钱包切换到 Ethereum Mainnet，部署账户必须是上述预期 owner。
-3. 部署 `Handler`，构造参数留空。
-4. 保存完整 EIP-55 合约地址和部署交易哈希并提供给开发接入。
-5. 暂不自行修改 `deployments/ethereum-mainnet.json`；开发侧会先核验交易发送方、receipt、creation/runtime hash、owner、代理槽、Oracle 与固定 Route，再写入部署记录及前端 Handler Profile。
-6. 部署验收通过后，再按确认数量充值固定测税样本；不得由脚本自动充值。
+1. Ethereum Mainnet Handler：`0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155`。
+2. 部署交易：`0x4a630875d0f82edcdb7fc318c8021ca87c3f22a1b2b0c9e9b26caa4489b93c85`。
+3. 部署账户及 immutable owner：`0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`。
+4. 当前只剩用户确认并执行精确 `0.0001 ETH` 测税样本充值；验证脚本不会代为充值。
 
 ## 部署后提款
 

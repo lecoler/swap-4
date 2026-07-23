@@ -198,6 +198,7 @@ describe('lazy typed EVM chain registry', () => {
       'src/ecosystems/evm/config/profiles/ethereum/gas.ts',
       'src/ecosystems/evm/config/profiles/ethereum/tokens.ts',
       'src/ecosystems/evm/config/profiles/ethereum/routefi.ts',
+      'src/ecosystems/evm/config/profiles/ethereum/handler.ts',
       'src/ecosystems/evm/config/profiles/ethereum/liquidity.ts',
     ];
     const chainProfileNames = ['bsc', 'base', 'ethereum'];

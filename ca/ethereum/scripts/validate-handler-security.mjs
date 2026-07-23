@@ -15,6 +15,8 @@ import {
   parseAbi,
   parseAbiParameters,
   parseEther,
+  stringToHex,
+  toHex,
 } from 'viem';
 import { mainnet } from 'viem/chains';
 
@@ -49,6 +51,7 @@ const TEST_PROBE = '0x7a6f5c1000000000000000000000000000000000';
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const LIVE_TAX_TOKEN = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
 const ETHEREUM_HANDLER_TAX_SAMPLE = parseEther('0.0001');
+const REQUIRE_FUNDED = process.argv.includes('--require-funded');
 const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
 const ETH_USD_ORACLE = '0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419';
 const ZERO_ROUTE_HASH = `0x${'0'.repeat(64)}`;
@@ -350,6 +353,10 @@ function loadPublicNodeEndpoint() {
   };
 }
 
+function getEip1967Slot(label) {
+  return toHex(BigInt(keccak256(stringToHex(label))) - 1n, { size: 32 });
+}
+
 async function validateRuntime(harness) {
   const endpoint = loadPublicNodeEndpoint();
   const client = createPublicClient({
@@ -437,25 +444,64 @@ async function validateDeployedHandler(handler) {
       && DEPLOYMENT_RECORD.chainId === 1,
     'Ethereum Handler deployment record has an unexpected schema or chainId',
   );
-  if (!DEPLOYED_HANDLER) return;
+  if (!DEPLOYED_HANDLER) {
+    return { deployed: false, funded: false, balance: 0n };
+  }
   assert(
     DEPLOYED_HANDLER === DEPLOYMENT_RECORD.handlerAddress,
     `deployment Handler must use exact EIP-55 checksum: ${DEPLOYED_HANDLER}`,
+  );
+  assert(
+    typeof DEPLOYMENT_RECORD.deploymentTxHash === 'string'
+      && /^0x[0-9a-fA-F]{64}$/.test(DEPLOYMENT_RECORD.deploymentTxHash),
+    'Ethereum Handler deployment record must contain a valid deploymentTxHash',
   );
   const endpoint = loadPublicNodeEndpoint();
   const client = createPublicClient({
     chain: mainnet,
     transport: http(endpoint.url, { batch: false, timeout: 30_000 }),
   });
-  const [code, owner, balance] = await Promise.all([
-    client.getBytecode({ address: DEPLOYED_HANDLER }),
-    client.readContract({
-      address: DEPLOYED_HANDLER,
-      abi: parseAbi(['function owner() view returns (address)']),
-      functionName: 'owner',
-    }),
-    client.getBalance({ address: DEPLOYED_HANDLER }),
-  ]);
+  const eip1967Slots = [
+    getEip1967Slot('eip1967.proxy.implementation'),
+    getEip1967Slot('eip1967.proxy.admin'),
+    getEip1967Slot('eip1967.proxy.beacon'),
+  ];
+  const [chainId, transaction, receipt, code, owner, balance, ...proxySlotValues] =
+    await Promise.all([
+      client.getChainId(),
+      client.getTransaction({ hash: DEPLOYMENT_RECORD.deploymentTxHash }),
+      client.getTransactionReceipt({ hash: DEPLOYMENT_RECORD.deploymentTxHash }),
+      client.getBytecode({ address: DEPLOYED_HANDLER }),
+      client.readContract({
+        address: DEPLOYED_HANDLER,
+        abi: parseAbi(['function owner() view returns (address)']),
+        functionName: 'owner',
+      }),
+      client.getBalance({ address: DEPLOYED_HANDLER }),
+      ...eip1967Slots.map((slot) =>
+        client.getStorageAt({ address: DEPLOYED_HANDLER, slot })),
+    ]);
+  assert(chainId === 1, `deployment RPC returned unexpected chainId: ${chainId}`);
+  assert(receipt.status === 'success', 'Handler deployment receipt is not successful');
+  assert(transaction.to === null, 'Handler deployment transaction is not direct contract creation');
+  assert(
+    getAddress(transaction.from) === EXPECTED_OWNER,
+    `Handler deployer mismatch: ${transaction.from}`,
+  );
+  assert(
+    receipt.contractAddress
+      && getAddress(receipt.contractAddress) === DEPLOYED_HANDLER,
+    `Handler deployment receipt address mismatch: ${receipt.contractAddress}`,
+  );
+  assert(
+    keccak256(transaction.input)
+      === keccak256(`0x${handler.evm.bytecode.object}`),
+    'Handler deployment creation input does not match the local candidate',
+  );
+  assert(
+    proxySlotValues.every((value) => BigInt(value ?? '0x0') === 0n),
+    'deployed Handler has a non-zero EIP-1967 proxy slot',
+  );
   assert(code && code !== '0x', 'deployed Handler runtime is empty');
   assert(
     keccak256(code)
@@ -467,9 +513,14 @@ async function validateDeployedHandler(handler) {
     `deployed Handler owner mismatch: ${owner}`,
   );
   assert(
-    balance === ETHEREUM_HANDLER_TAX_SAMPLE,
-    `deployed Handler balance must equal the 0.0001 ETH tax sample: ${balance}`,
+    balance === 0n || balance === ETHEREUM_HANDLER_TAX_SAMPLE,
+    `deployed Handler balance must be zero before funding or exactly the 0.0001 ETH tax sample: ${balance}`,
   );
+  const funded = balance === ETHEREUM_HANDLER_TAX_SAMPLE;
+  if (REQUIRE_FUNDED) {
+    assert(funded, 'deployed Handler has not received the required 0.0001 ETH tax sample');
+  }
+  return { deployed: true, funded, balance };
 }
 
 async function callBestExactInput(client, params) {
@@ -493,7 +544,7 @@ async function callBestExactInput(client, params) {
   return quote;
 }
 
-async function validateLiveRoutedTax(handler) {
+async function validateLiveRoutedTax(handler, deployment) {
   const endpoint = loadPublicNodeEndpoint();
   const client = createPublicClient({
     chain: mainnet,
@@ -547,18 +598,21 @@ async function validateLiveRoutedTax(handler) {
   const deployedBalanceBefore = DEPLOYED_HANDLER
     ? await client.getBalance({ address: DEPLOYED_HANDLER })
     : undefined;
+  const requiresStateOverride = !DEPLOYED_HANDLER || !deployment.funded;
   try {
     await client.call({
       account: TEST_OWNER,
       to: target,
       data,
       gas: 50_000_000n,
-      ...(DEPLOYED_HANDLER
+      ...(!requiresStateOverride
         ? {}
         : {
             stateOverride: [{
               address: target,
-              code: patchImmutableReferences(handler, TEST_OWNER),
+              ...(DEPLOYED_HANDLER
+                ? {}
+                : { code: patchImmutableReferences(handler, TEST_OWNER) }),
               balance: ETHEREUM_HANDLER_TAX_SAMPLE,
             }],
           }),
@@ -576,9 +630,9 @@ async function validateLiveRoutedTax(handler) {
   if (DEPLOYED_HANDLER) {
     const deployedBalanceAfter = await client.getBalance({ address: DEPLOYED_HANDLER });
     assert(
-      deployedBalanceBefore === ETHEREUM_HANDLER_TAX_SAMPLE
+      deployedBalanceBefore === deployment.balance
         && deployedBalanceAfter === deployedBalanceBefore,
-      'deployed Handler live eth_call must preserve the 0.0001 ETH sample balance',
+      'deployed Handler live eth_call must preserve its on-chain balance',
     );
   }
   const [
@@ -601,6 +655,7 @@ async function validateLiveRoutedTax(handler) {
   return {
     statusBits: Number(statusBits),
     failedStage: Number(failedStage),
+    usedStateOverride: requiresStateOverride,
   };
 }
 
@@ -608,15 +663,20 @@ async function main() {
   const compiled = compile();
   const artifact = validateHandlerArtifact(compiled.handler);
   await validateVerifiedEthereumAddresses();
-  await validateDeployedHandler(compiled.handler);
+  const deployment = await validateDeployedHandler(compiled.handler);
   await validateRuntime(compiled.harness);
-  const routedTax = await validateLiveRoutedTax(compiled.handler);
+  const routedTax = await validateLiveRoutedTax(compiled.handler, deployment);
   assert(
     routedTax.statusBits === 7 && routedTax.failedStage === 0,
     'routed tax vector did not complete all stages',
   );
   console.log(
     `Ethereum Handler security vectors passed (creation=${artifact.creationBytes}, runtime=${artifact.runtimeBytes})`,
+  );
+  console.log(
+    `Deployment=${deployment.deployed ? 'verified' : 'not-recorded'}, `
+      + `funding=${deployment.funded ? 'verified' : 'pending'}, `
+      + `live-tax=${routedTax.usedStateOverride ? 'state-override' : 'funded-handler'}`,
   );
   console.log(`Pre-owner runtime hash: ${artifact.runtimeHashBeforeOwnerPatch}`);
   console.log('No deployment, signing, funding, or transaction broadcast performed.');

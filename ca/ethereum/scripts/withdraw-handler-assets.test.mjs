@@ -14,6 +14,7 @@ const DEPLOYMENT = {
   schemaVersion: 1,
   chainId: 1,
   handlerAddress: TEST_HANDLER,
+  deploymentTxHash: `0x${'22'.repeat(32)}`,
 };
 
 test('keeps an undeployed Handler explicit as null', () => {
@@ -27,7 +28,20 @@ test('keeps an undeployed Handler explicit as null', () => {
       schemaVersion: 1,
       chainId: 1,
       handlerAddress: null,
+      deploymentTxHash: null,
     },
+  );
+});
+
+test('requires a deployment transaction hash for a deployed Handler', () => {
+  assert.throws(
+    () =>
+      parseEthereumHandlerDeployment({
+        schemaVersion: 1,
+        chainId: 1,
+        handlerAddress: TEST_HANDLER,
+      }),
+    /deploymentTxHash must be a 32-byte transaction hash/,
   );
 });
 

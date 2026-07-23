@@ -26,10 +26,16 @@ export function parseEthereumHandlerDeployment(value) {
     throw new Error('Ethereum Handler deployment chainId must be 1');
   }
   if (value.handlerAddress === null) {
+    if (value.deploymentTxHash !== undefined && value.deploymentTxHash !== null) {
+      throw new Error(
+        'Ethereum Handler deployment deploymentTxHash must be null or omitted before deployment',
+      );
+    }
     return {
       schemaVersion: 1,
       chainId: 1,
       handlerAddress: null,
+      deploymentTxHash: null,
     };
   }
   if (typeof value.handlerAddress !== 'string') {
@@ -47,10 +53,19 @@ export function parseEthereumHandlerDeployment(value) {
       `Ethereum Handler deployment handlerAddress must use its exact EIP-55 checksum: ${handlerAddress}`,
     );
   }
+  if (
+    typeof value.deploymentTxHash !== 'string'
+      || !/^0x[0-9a-fA-F]{64}$/.test(value.deploymentTxHash)
+  ) {
+    throw new Error(
+      'Ethereum Handler deployment deploymentTxHash must be a 32-byte transaction hash',
+    );
+  }
   return {
     schemaVersion: 1,
     chainId: 1,
     handlerAddress,
+    deploymentTxHash: value.deploymentTxHash,
   };
 }
 

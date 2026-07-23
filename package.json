@@ -24,6 +24,7 @@
     "validate:handler:base": "pnpm run validate:handler:base:price && pnpm run validate:handler:base:security",
     "validate:handler:ethereum:price": "node ca/ethereum/scripts/validate-route-aware-price.mjs",
     "validate:handler:ethereum:security": "node ca/ethereum/scripts/validate-handler-security.mjs",
+    "validate:handler:ethereum:funded": "node ca/ethereum/scripts/validate-handler-security.mjs --require-funded",
     "validate:handler:ethereum": "pnpm run validate:handler:ethereum:price && pnpm run validate:handler:ethereum:security",
     "test:handler-withdraw": "node --test contracts/scripts/withdraw-handler-bnb.test.mjs",
     "test:handler:base-withdraw": "node --test ca/base/scripts/withdraw-handler-assets.test.mjs",

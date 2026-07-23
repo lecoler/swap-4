@@ -1,7 +1,41 @@
 {
   "schemaVersion": 2,
-  "revision": 22,
+  "revision": 27,
   "chains": {
+    "1": {
+      "probeIntervalMs": 12000,
+      "httpNodes": [
+        {
+          "id": "h1-84da",
+          "url": "https://flashy-skilled-meadow.ethereum-mainnet.quiknode.pro/c5112604fbf872cf4dc870b55c85aa64441a84da",
+          "verifiedChainId": 1,
+          "batchSupported": true,
+          "disabled": false
+        },
+        {
+          "id": "h1-ethereum-rpc",
+          "url": "https://ethereum-rpc.publicnode.com",
+          "verifiedChainId": 1,
+          "batchSupported": true,
+          "disabled": false
+        },
+        {
+          "id": "h1-eth",
+          "url": "https://eth.drpc.org",
+          "verifiedChainId": 1,
+          "batchSupported": true,
+          "disabled": false
+        },
+        {
+          "id": "h1-blic",
+          "url": "https://eth-mainnet.g.alchemy.com/public",
+          "verifiedChainId": 1,
+          "batchSupported": true,
+          "disabled": false
+        }
+      ],
+      "wssNodes": []
+    },
     "56": {
       "probeIntervalMs": 450,
       "httpNodes": [

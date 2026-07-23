@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
   "chainId": 1,
-  "handlerAddress": null
+  "handlerAddress": "0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155",
+  "deploymentTxHash": "0x4a630875d0f82edcdb7fc318c8021ca87c3f22a1b2b0c9e9b26caa4489b93c85"
 }

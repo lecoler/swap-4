@@ -22,9 +22,9 @@
 
 ## Ethereum Mainnet 接入
 
-- Ethereum Mainnet（Chain ID `1`）当前处于部署前完成、等待用户部署 Handler 的门禁状态，尚未加入生产网络列表、Typed Registry 或 `rpc-nodes.json`，不会改变 BSC、Base、Solana 的默认网络、业务路径或首屏加载。
+- Ethereum Mainnet（Chain ID `1`）Handler 已部署至 `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155`，部署交易、creation/runtime、owner、非代理槽、Oracle、RouteFi 固定路线与 state override 测税均已通过。Handler Profile、Registration、资产映射和四个生产 RPC 已完成，但生产 Descriptor 与 Typed Registry 仍未激活，不会改变 BSC、Base、Solana 的默认网络和业务路径。
 - 已完成 RouteFi-only selection 共享能力、Ethereum dormant Core/Token/RouteFi/Gas/Liquidity Profile、按 Chain ID 与完整地址限定的 USDT `approve(0) -> approve(target)` 授权策略，以及绝对 legacy `gasPrice` 固定档低于当前 `baseFeePerGas` 时的展示禁用和提交拦截。Ethereum 以 `expectedBlockTimeMs=12_000` 继续由共享公式派生 `40_000ms` 活跃刷新周期与 `80_000ms` 报价 freshness；BSC/Base 的既有派生值不变。
-- `ca/ethereum/Handler.sol` 已完成部署候选、编译指纹、RouteFi Exact Input/Output 与固定路线、四 RPC state override、安全 Harness、Oracle stale、L1 无 Sequencer 分支和提款保护验证；未部署、签名、充值或广播。用户回传 Handler 地址和部署交易哈希并通过部署后验收前，不创建 Handler Profile，也不激活 Ethereum。
+- `ca/ethereum/Handler.sol` 已完成部署及只读验收；当前链上余额为 `0`。用户确认并充值精确 `0.0001 ETH` 后，需执行 funded 门禁确认真实余额三阶段测税前后不变，再激活 Ethereum 生产网络。项目没有签名、充值或广播交易。
 - 部署前最终回归已通过 235 个单测文件/1515 项单元测试与 25 项 Chromium E2E，TypeScript、lint、RPC、i18n、静态资源、生产日志、Vite 生产构建、Bundle 和严格首屏门禁均通过。当前 SwapPage 为 21,124B/20.63KiB、LiquidityPage 为 14,378B/14.04KiB，App 首屏未出现 Ethereum RPC、代币、RouteFi 地址或 dormant Profile；E2E 使用预置“公告已读”状态隔离与交易无关的线上公告自动弹层。
 - 当前事实、部署参数、剩余门禁与验收顺序统一以 [`ethereum-mainnet-integration-plan.md`](ethereum-mainnet-integration-plan.md) 和 [`manual-verification/ethereum-mainnet.md`](manual-verification/ethereum-mainnet.md) 为准。
 
@@ -156,7 +156,7 @@
 ## 当前未完成事项
 
 - 当前无公告静态 JSON 对接待办；线上 Manifest 已启用该资源，当前 payload 为合法空列表，后续由管理员直接维护发布。
-- Ethereum Mainnet 等待用户部署 `ca/ethereum/Handler.sol` 并回传完整 EIP-55 合约地址和部署交易哈希；部署后还需完成 bytecode/owner/非代理/Oracle/固定路线验收，再接入 Handler Profile、生产 RPC、Typed Registry 与 Chrome/人工主网验收。
+- Ethereum Mainnet 等待用户确认并向 Handler `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155` 充值精确 `0.0001 ETH` 测税样本；funded 门禁通过后再激活生产 Descriptor、Typed Registry，并完成 Chrome/人工主网验收。
 
 Base 的生产 Origin/CORS、真实钱包切链以及小额 Swap/Liquidity 写入仍待人工验收，详见 [`manual-verification/base-mainnet.md`](manual-verification/base-mainnet.md)。任何真实主网写入都需要用户再次确认完整目标地址和金额。
 
