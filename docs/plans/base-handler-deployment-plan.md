@@ -2,7 +2,7 @@
 
 更新时间：2026-07-23
 
-状态：待执行。已完成 Base 现价原型和 RPC 能力预检；当前只更新方案，不创建合约目录、不修改前端 Handler 配置、不广播部署或充值交易。
+状态：执行中。route-aware 现价测试原型及三类 RPC/真实浏览器 Origin Gas 门禁已通过；完整 Base Handler、测税、部署和前端接入仍未执行。当前不修改前端 Handler 配置，不广播部署或充值交易。
 
 ## 1. 目标与边界
 
@@ -33,6 +33,22 @@ ca/
       └─ withdraw-handler-native.mjs
 ```
 
+当前已创建的测试范围：
+
+```text
+ca/
+├─ README.md
+└─ base/
+   ├─ README.md
+   ├─ remix.config.json
+   ├─ prototype/
+   │  └─ RouteAwarePriceHandler.sol
+   └─ scripts/
+      └─ validate-route-aware-price.mjs
+```
+
+`prototype/RouteAwarePriceHandler.sol` 明确不是待部署的完整 `Handler.sol`，不会被前端导入。生产源码、测税/提款脚本、环境模板和部署验证脚本仍按后续阶段创建。
+
 目录规则：
 
 - `ca/README.md` 解释 `contracts/` 为暂未迁移的 BSC legacy 工程、`ca/base/` 为 Base 工程，以及未来迁移到 `ca/bsc/` 的条件。
@@ -62,7 +78,7 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 - 保留 `RouteFiContracts { quoteEngine, swapExecutor }` 调用参数，不把 RouteFi 地址固化进 Handler runtime。
 - Base 现价主入口改为调用方传入已发现 Route 的批量接口（暂名 `getTokenPricesWithRoutes`）。请求至少携带 token、Quote、Route；返回项必须同时包含明确状态和 USD X18 价格，不能再只用 `0` 混合表达“不支持的 Route”“池读取失败”“Oracle 不可用”和真实零值。
 - Base 不把会在 Handler 内部调用 `quoteBestExactInput` 的 `getTokenPrices` 作为前端生产接口。若开发期保留，只能作为诊断方法，不能进入 Base 前端 ABI 或正常请求路径。
-- Base 测税以调用方传入买卖 Route 的 `simulateTokenTaxesWithRoutes` 为生产入口；内部自行发现 Route 的 `simulateTokenTaxes` 同样只可作为开发诊断方法，不进入前端正常请求路径。
+- Base 测税按现有项目规则分级：纯 V2/V3 路线以调用方传入买卖 Route 的 `simulateTokenTaxesWithRoutes` 为主；Infinity/V4 无法安全伪造反向 adapterData 时，允许 `simulateTokenTaxes` 仅作为测税回退独立发现买卖 Route。该回退不适用于周期现价，也不得改变用户交易的固定 Route。
 - Base Handler 舍弃 `detectTokenPoolTypes`，源码和 Base ABI 均不包含该方法；现有 BSC Handler 与 BSC 池类型读取保持不变。前端接入时必须把 Handler 的价格、测税、池类型检查拆成按链能力开关，Base 只启用价格和测税，不能因为配置了 Base Handler 地址而触发池类型调用。
 - 保留 Quote、Route、Leg 与 RouteFi 当前 ABI 一致的结构和 routeHash/首尾 token/连续 leg/pool hop 校验。
 - QuoteEngine、SwapExecutor 必须拒绝零地址和无 runtime code 地址。
@@ -83,7 +99,7 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 - Base Uniswap V4 StateView 地址必须从官方部署资料取得，并通过 EIP-55、链上 bytecode 与只读方法验证后才能写入源码；本计划不预填未经核验的地址。
 - ETH/USD 使用已按 Chainlink 官方部署资料和 Base 链上只读调用交叉核验的 feed `0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70`，其 `decimals=8`。实现仍须校验 answer、round 完整性和 heartbeat/staleness，并在部署前从至少两个 Base RPC 重验 runtime code 与最新 round。
 - 部署前必须依据 Base/Chainlink 当时的官方资料确认是否提供并要求接入 L2 Sequencer Uptime Feed；若 Base 没有官方 feed，不得猜测或复制其他 L2 地址，而应记录该链的可用性/最终性策略并保留 Oracle staleness 门禁。
-- 预充值测税样本固定为 `0.0001 ETH`（`100_000_000_000_000 wei`）。2026-07-23 Base 主网只读实测中，该金额的 WETH -> USDC RouteFi 报价成功并返回约 `0.194916 USDC`；最终仍须用 Base Handler runtime 覆盖真实 token 的 routed 测税门禁。
+- 预充值测税样本固定为 `0.0001 ETH`（`100_000_000_000_000 wei`）。2026-07-23 Base 主网只读实测中，该金额的 WETH -> USDC RouteFi 报价成功并返回约 `0.194916 USDC`；最终仍须用 Base Handler runtime 覆盖真实 token 的分级测税门禁。
 
 ### 4.3 RouteFi 现价计算
 
@@ -97,7 +113,7 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 
 ### 4.4 模拟测税与主币提取
 
-- 模拟测税沿用当前 BSC Handler 已验证的买入后实际余额校准、按调用方卖出 Route 测算和转账税探测，但 Base 生产接口只使用调用方传入买卖 Route 的 `simulateTokenTaxesWithRoutes`，避免 Handler 内部进行高 gas 路径发现。
+- 模拟测税沿用当前 BSC Handler 已验证的买入后实际余额校准、按调用方卖出 Route 测算和转账税探测。纯 V2/V3 使用 `simulateTokenTaxesWithRoutes`；Infinity/V4 依照 `project-rules.md` 使用独立路线回退。内部寻路只允许低频测税使用，不能进入现价轮询。
 - Route 连续性、routeHash、首尾 token、最多四腿、买卖方向、approve/transfer 兼容和调用方指定 Route 校验继续保留。Base Swap 支持全协议，但 Handler 只对已验证可执行的 Route 返回有效测税结果，失败不得换 Route 悄悄重试。
 - Base Handler 继续使用 `owner = msg.sender` 的 immutable owner 模式，无构造参数。部署交易必须由当前 BSC Handler 的同一项目受控 EOA `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1` 直接发送，不使用多签或部署工厂。
 - 主币提取保持 BSC 的安全边界：仅 owner 可调用、一次提取合约全部 ETH、固定发送到 immutable owner，不接受任意 recipient；Base 方法使用链无关命名 `withdrawAllNative`，成功事件使用 `NativeWithdrawn`。
@@ -116,7 +132,7 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 
 ### 阶段 A：工程骨架
 
-- 创建 `ca/README.md` 和 `ca/base/` 独立工程。
+- 已创建 `ca/README.md`、`ca/base/` 原型目录、Base README、Remix 配置和只读价格验证脚本；完整部署工程文件仍待后续阶段补齐。
 - `ca/base/remix.config.json` 复用 `contracts/remix.config.json` 的 optimizer `enabled=true`、`runs=200`、`viaIR=true` 和相同 `outputSelection`，仅额外增加 `settings.metadata.appendCBOR=false`。
 - Remix 配置文件不锁定具体 compiler 版本，因此编译和部署前仍须手动选择与 BSC 相同的 Solidity `0.8.34`，并在确认门再次核对。
 - 不新增部署广播脚本；只提供能够独立复算完整 creation/runtime hash 的只读验证脚本，并断言 Base 产物没有 CBOR metadata 附录。
@@ -128,12 +144,12 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 - 移除池类型接口、BSC 内盘、募集币和 BNB 专属价格逻辑。
 - 接入核验后的 Base WETH、ETH/USD feed、V4 StateView 与 native 语义。
 - 新增调用方传入 Quote/Route 的现价接口和逐项状态结果；实现逐腿池状态 spot ratio 与 ETH/USD 锚点组合的 USD X18 现价，不在 Handler 内部发现最优路径。
-- 生产测税只保留 routed 模式；保留 owner 提款、RouteFi code 门禁、route 校验、ERC-20 approve/transfer 兼容逻辑和批量上限。
+- 生产测税按 route family 保留 routed 主路径和 Infinity/V4 independent-route 回退；保留 owner 提款、RouteFi code 门禁、route 校验、ERC-20 approve/transfer 兼容逻辑和批量上限。
 
 ### 阶段 C：部署前自动化门禁
 
 - 使用 mock/state override 覆盖零地址、EOA、Route 不连续、routeHash 错误、超腿数、买入、转账、卖出、余额校准和 owner/非 owner 提款。
-- 使用 Base 主网真实 QuoteEngine/SwapExecutor 做只读 routed 测税，并覆盖实际出现的 V2/V3/V4/其他 route family。
+- 使用 Base 主网真实 QuoteEngine/SwapExecutor 做只读 routed 测税，并按 route family 覆盖 Infinity/V4 independent-route 回退以及实际出现的其他 family。
 - Handler 价格读取必须使用独立 direct `eth_call` 和 endpoint failover，但生产方案不能依赖 `200_000_000` gas。route-aware 单项和批量调用必须在所有启用的 Base endpoint 上通过，以上述 endpoint 的最低共同 gas 上限为门禁；当前已知 PublicNode 上限为 `50_000_000` gas，目标应显著低于该值，并根据实测限制批量大小。
 - RPC transport/revert 与 Handler 返回的逐项业务状态必须分开处理。不得把空 revert、整批异常或所有项目意外失败解释为真实零价；满足 endpoint capability failure 条件时应切换节点。
 - 所有测税向量固定使用 `0.0001 ETH`。小额样本因目标 token 最小交易量、整数舍入或自身限制失败时返回 unavailable，不扩大样本、不伪造 0% 税率，也不阻断 RouteFi 正常交易。
@@ -158,7 +174,7 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 | WAGMI `0x2Ce1340F1d402aE75aFEb55003d7491645dB1857` | `613735846526120` | WETH → USDC，Uniswap V3 fee 100；USDC → WAGMI，Uniswap V2 fee 30 |
 | RUSSELL `0x0C5142BC58f9A61AB8C3D2085DD2F4e550c5cE0B` | `2470919203126960` | WETH → RUSSELL，Uniswap V2 fee 30 |
 | GURU `0x41b481c3D2e3960F8f312212AdfeeCF6Ce7C35EF` | `48516121139685861` | WETH → USDC，Uniswap V3 fee 100；USDC → GURU，Uniswap V3 fee 100 |
-| BRIUN `0x8c81B4c816d66d36c4bF348BdeC01dBCbC70E987` | `144119208993126` | WETH → BRIUN，Uniswap V3 fee 10000 |
+| BRIUN `0x8c81B4c816d66D36c4bF348BdeC01dBCbC70E987` | `144119208993126` | WETH → BRIUN，Uniswap V3 fee 10000 |
 
 - 同一快照下 WETH 为 `1924227321070000000000` USD X18。四个 token 的 Handler 结果与独立池状态 spot 复算一致；与时点不同的外部行情索引相比偏差约为 WAGMI `+0.20%`、RUSSELL `+0.51%`、GURU `+0.30%`、BRIUN `+1.21%`。这些数值只验证 V2/V3 逐腿 spot 数学，不得写入业务配置或作为未来价格承诺。
 - WAGMI 地址在 Base 上是 45-byte EIP-1167 minimal proxy，已解析并确认实现 `0x766E0671bbBF59370C35a8882366a2085B46EB7b` 存在 runtime code；该样本未因代理形态影响 ERC-20/池状态价格读取。
@@ -174,6 +190,19 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 - `base-rpc.publicnode.com` 将 `eth_call` 限制在 `50_000_000` gas；四个 token 的单项完整 Handler 调用均返回 0，请求 `100_000_000` gas 的批量调用直接报 `out of gas: gas required exceeds: 50000000`。这证明“统一提高到 200M gas + 节点切换”不能成为生产方案。
 - NodeReal endpoint 在本地 CLI 请求中因缺少白名单 Origin 返回 `Unspecified origin not on whitelist`；这不是 QuoteEngine 合约失败。在实施 Handler 以前，必须使用真实线上 Origin 通过 Chrome 重复 route-aware Handler 调用、gas 上限、限流和 failover 验证。
 - 结论为“现价数学通过、内部路径发现架构不通过”：QuoteEngine/SwapExecutor 地址、ABI、Route 结构、V2/V3 spot 数学和双向询价足以开始 Base Handler 开发；但必须先完成由前端传入既有 Route 的 route-aware 现价接口，并在 Base 官方 RPC、PublicNode 和真实线上 Origin 的 NodeReal 上满足最低共同 gas 门禁，才可进入 Remix 部署。
+
+#### 2026-07-23 route-aware 现价原型结果
+
+本节结果来自 `ca/base/prototype/RouteAwarePriceHandler.sol` 和 `pnpm run validate:handler:base:price-prototype`。原型只实现价格接口，不是可部署的完整 Base Handler；实时价格仍只作为当次快照。
+
+- 使用 `Solidity 0.8.34 + viaIR + optimizer runs=200 + metadata.appendCBOR=false` 编译通过；runtime 为 `7,379 bytes`、hash 为 `0x34a50739331d2b051b22a8be57872dc7993588070be0f3e734a2a5d631867b39`，低于 EIP-170。
+- 原型接收调用方现有 Quote/Route，通过 QuoteEngine 的纯 `hashRoute` 校验 routeHash，然后只读取沿途 V2/V3 池状态和 Base ETH/USD Oracle；没有调用 `quoteBestExactInput`，逐项返回 `status + priceUsdX18 + quoteSpotDeviationBps`。
+- Base 区块 `48998836` 的一次性快照中，WAGMI、RUSSELL、GURU、BRIUN 的独立池状态复算与原型结果一致；Quote 有效成交比例相对 spot 的偏差分别为 `113 / 110 / 86 / 184 bps`，均通过原型阶段 `3,000 bps` 防御性质量门禁。该阈值仍须用更多深/浅池样本收敛后才能成为生产参数。
+- PublicNode 的最小候选门禁为：WAGMI/GURU 单项 `150,000 gas`，RUSSELL/BRIUN 单项 `100,000 gas`，四项批量 `300,000 gas`。Base 官方 RPC 与 NodeReal 的四个单项和四项批量均在统一 `500,000 gas` 下返回 `OK` 和正价格，远低于 PublicNode `50,000,000 gas` 上限。
+- 从 `https://app.muskswap.club` 真实浏览器 Origin 对 NodeReal 执行同一 `500,000 gas` 四项批量 `eth_call/stateOverride`，HTTP 200，四项状态均为 `OK` 且价格均为正。
+- 篡改 routeHash 与伪造受哈希保护的 Custom Router 负向向量分别返回 `INVALID_ROUTE`、`UNSUPPORTED_ROUTE` 和零价格；RPC transport 错误与业务状态不再混合为无说明的零价。
+- 本轮没有部署、充值、签名或广播交易，没有修改 `src/`、Base Handler 地址或页面运行链路，因此不增加当前页面加载、首屏 bundle 或周期 RPC 请求。
+- 阶段结论更新为“route-aware V2/V3 现价原型与 RPC Gas 门禁通过，完整 Handler 仍不可部署”。下一阶段需把该逻辑纳入完整 Base Handler，完成 V4/其他真实 route family、分级测税、owner 提款、mock/状态向量与最终 ABI 后重新执行全部部署前门禁。
 
 ### 阶段 D：部署确认门
 
@@ -194,7 +223,7 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 
 - 核对 receipt success、合约完整 EIP-55 地址、非空 runtime、runtime hash 和 owner。
 - 检查 EIP-1967 implementation/admin/beacon 槽，确认不是意外代理。
-- 使用调用方提供的 Quote/Route 执行价格、routed 测税、owner/非 owner 提款 `eth_call`；部署尚未充值时，测税通过附带 `msg.value` 的 `eth_call` 或 state override 验证，提款通过 state override 验证权限和固定 recipient，不依赖真实余额。
+- 使用调用方提供的 Quote/Route 执行价格、V2/V3 routed 测税、Infinity/V4 independent-route 测税回退以及 owner/非 owner 提款 `eth_call`；部署尚未充值时，测税通过附带 `msg.value` 的 `eth_call` 或 state override 验证，提款通过 state override 验证权限和固定 recipient，不依赖真实余额。
 - 不向 BaseScan 上传源码或编译输入；断言链上 runtime 没有 CBOR metadata 附录，并核对完整 runtime 与本地 Solidity `0.8.34 + viaIR + runs=200 + metadata.appendCBOR=false` 编译并填入 immutable owner 后的结果和 hash 一致，同时校验 owner 和预期 ABI selector。验证结果只保存在私有工程文档中。
 - 验收失败时保持前端 Base Handler 未配置，不用占位地址临时启用。
 
@@ -202,7 +231,7 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 
 - 展示完整 Handler 地址、固定充值金额 `0.0001 ETH`、预计费用和充值后余额。
 - 用户再次明确确认后才发送独立的 `0.0001 ETH` 充值交易；不得自动追加或把上限提高到更大金额。
-- 充值后重新执行使用合约预充值余额的 routed 测税和 owner/非 owner 提款 `eth_call`，确认模拟不会消耗链上余额且 recipient 固定为 owner。
+- 充值后重新执行使用合约预充值余额的分级测税和 owner/非 owner 提款 `eth_call`，确认模拟不会消耗链上余额且 recipient 固定为 owner。
 
 ### 阶段 G：前端原子接入
 
@@ -224,6 +253,6 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 ## 8. 完成标准
 
 - `ca/base/` 工程可从干净环境复现编译和验证结果，且没有秘密或构建垃圾进入 Git。
-- Base Handler runtime、owner、本地编译产物一致性、route-aware 价格和 routed 测税全部通过部署后只读门禁；现价调用在全部启用的 Base RPC 上低于最低共同 gas 上限，Base ABI 不包含池类型检查和生产用内部路径发现方法，公共区块浏览器不发布源码。
+- Base Handler runtime、owner、本地编译产物一致性、route-aware 价格和按 family 分级的测税全部通过部署后只读门禁；现价调用在全部启用的 Base RPC 上低于最低共同 gas 上限，Base ABI 不包含池类型检查和生产用现价内部路径发现方法，公共区块浏览器不发布源码。
 - 真实部署与充值均有独立的用户确认记录。
 - 前端、测试和文档原子启用 Base Handler；BSC、Base RouteFi 全协议交易和 Base Uniswap V2/V3 Liquidity 不回归。

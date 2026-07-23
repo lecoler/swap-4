@@ -1,0 +1,874 @@
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  createPublicClient,
+  decodeFunctionResult,
+  encodeFunctionData,
+  getAddress,
+  http,
+  keccak256,
+  parseAbi,
+} from 'viem';
+import { base } from 'viem/chains';
+
+const ROOT = process.cwd();
+const CONTRACT_FILE = path.join(
+  ROOT,
+  'ca',
+  'base',
+  'prototype',
+  'RouteAwarePriceHandler.sol',
+);
+const RPC_CONFIG_FILE = path.join(
+  ROOT,
+  'src',
+  'ecosystems',
+  'evm',
+  'config',
+  'rpc-nodes.json',
+);
+const REPORT_FILE = path.join(
+  ROOT,
+  '.tmp',
+  'base-handler-route-aware-latest.json',
+);
+
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+const ZERO_ROUTE_HASH = `0x${'0'.repeat(64)}`;
+const TEST_HANDLER = '0x1000000000000000000000000000000000008453';
+const ONE_X18 = 10n ** 18n;
+const Q96 = 2n ** 96n;
+const PROBE_USD_X18 = 10n * ONE_X18;
+const DEFAULT_SLIPPAGE_BPS = 100;
+const MAX_COMMON_GAS = 50_000_000n;
+const STATUS_OK = 1;
+const STATUS_INVALID_ROUTE = 3;
+const STATUS_UNSUPPORTED_ROUTE = 4;
+
+// Base official WETH predeploy; verified through the addresses skill and onchain reads.
+const WETH = '0x4200000000000000000000000000000000000006';
+// Chainlink ETH/USD feed on Base; verified through Chainlink deployment data and onchain reads.
+const ETH_USD_ORACLE = '0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70';
+// Project Base RouteFi deployments; verified on Base through runtime bytecode and read-only calls.
+const ROUTEFI_CONTRACTS = {
+  quoteEngine: '0xad063692b5BfcB2482008af0736Fc3479622E5c8',
+  swapExecutor: '0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3',
+};
+
+const SAMPLES = [
+  {
+    label: 'WAGMI',
+    token: '0x2Ce1340F1d402aE75aFEb55003d7491645dB1857',
+  },
+  {
+    label: 'RUSSELL',
+    token: '0x0C5142BC58f9A61AB8C3D2085DD2F4e550c5cE0B',
+  },
+  {
+    label: 'GURU',
+    token: '0x41b481c3D2e3960F8f312212AdfeeCF6Ce7C35EF',
+  },
+  {
+    label: 'BRIUN',
+    token: '0x8c81B4c816d66D36c4bF348BdeC01dBCbC70E987',
+  },
+];
+
+const GAS_CANDIDATES = [
+  100_000n,
+  150_000n,
+  200_000n,
+  300_000n,
+  500_000n,
+  750_000n,
+  1_000_000n,
+  2_000_000n,
+  5_000_000n,
+  10_000_000n,
+  25_000_000n,
+  MAX_COMMON_GAS,
+];
+
+const quoteParamsComponents = [
+  { name: 'tokenIn', type: 'address' },
+  { name: 'tokenOut', type: 'address' },
+  { name: 'amountIn', type: 'uint256' },
+  { name: 'amountOut', type: 'uint256' },
+  { name: 'feeMode', type: 'uint8' },
+];
+
+const legComponents = [
+  { name: 'protocolType', type: 'uint8' },
+  { name: 'venueKey', type: 'bytes32' },
+  { name: 'adapter', type: 'address' },
+  { name: 'tokenIn', type: 'address' },
+  { name: 'tokenOut', type: 'address' },
+  { name: 'pool', type: 'address' },
+  { name: 'fee', type: 'uint24' },
+  { name: 'adapterData', type: 'bytes' },
+  { name: 'poolHops', type: 'uint8' },
+];
+
+const routeComponents = [
+  { name: 'legs', type: 'tuple[]', components: legComponents },
+  { name: 'poolHopCount', type: 'uint8' },
+  { name: 'routeHash', type: 'bytes32' },
+];
+
+const quoteResultComponents = [
+  { name: 'ok', type: 'bool' },
+  { name: 'route', type: 'tuple', components: routeComponents },
+  { name: 'amountIn', type: 'uint256' },
+  { name: 'amountOut', type: 'uint256' },
+  { name: 'amountOutMin', type: 'uint256' },
+  { name: 'requiredAmountIn', type: 'uint256' },
+  { name: 'maxAmountIn', type: 'uint256' },
+  { name: 'feeAmount', type: 'uint256' },
+  { name: 'feeToken', type: 'address' },
+  { name: 'candidateCount', type: 'uint256' },
+  { name: 'failedCandidateCount', type: 'uint256' },
+  { name: 'reason', type: 'bytes32' },
+];
+
+const quoteEngineAbi = [
+  {
+    type: 'function',
+    name: 'hashRoute',
+    stateMutability: 'pure',
+    inputs: [{ name: 'route', type: 'tuple', components: routeComponents }],
+    outputs: [{ name: 'hash', type: 'bytes32' }],
+  },
+  {
+    type: 'function',
+    name: 'quoteBestExactInput',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'params', type: 'tuple', components: quoteParamsComponents },
+      { name: 'slippageBps', type: 'uint16' },
+    ],
+    outputs: [
+      { name: 'result', type: 'tuple', components: quoteResultComponents },
+    ],
+  },
+];
+
+const oracleAbi = parseAbi([
+  'function decimals() view returns (uint8)',
+  'function latestRoundData() view returns (uint80 roundId,int256 answer,uint256 startedAt,uint256 updatedAt,uint80 answeredInRound)',
+]);
+const erc20Abi = parseAbi(['function decimals() view returns (uint8)']);
+const v2Abi = parseAbi([
+  'function token0() view returns (address)',
+  'function token1() view returns (address)',
+  'function getReserves() view returns (uint112 reserve0,uint112 reserve1,uint32 blockTimestampLast)',
+]);
+const v3Abi = parseAbi([
+  'function token0() view returns (address)',
+  'function token1() view returns (address)',
+  'function slot0() view returns (uint160 sqrtPriceX96,int24 tick,uint16 observationIndex,uint16 observationCardinality,uint16 observationCardinalityNext,uint32 feeProtocol,bool unlocked)',
+  'function liquidity() view returns (uint128)',
+]);
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function delay(durationMs) {
+  return new Promise((resolve) => setTimeout(resolve, durationMs));
+}
+
+async function withRpcRetry(task, attempts = 5) {
+  let lastError;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      return await task();
+    } catch (error) {
+      lastError = error;
+      if (attempt + 1 < attempts) await delay(500 * (attempt + 1));
+    }
+  }
+  throw lastError;
+}
+
+function sameAddress(left, right) {
+  return left.toLowerCase() === right.toLowerCase();
+}
+
+function assertChecksummed(label, address) {
+  assert(getAddress(address) === address, `${label} is not EIP-55 checksummed: ${address}`);
+}
+
+function pow10(exponent) {
+  let result = 1n;
+  for (let index = 0; index < exponent; index += 1) result *= 10n;
+  return result;
+}
+
+function mulDiv(a, b, denominator) {
+  if (denominator === 0n) return 0n;
+  return (a * b) / denominator;
+}
+
+function absDiffBps(a, b) {
+  if (a === 0n && b === 0n) return 0n;
+  const maximum = a > b ? a : b;
+  const difference = a > b ? a - b : b - a;
+  return mulDiv(difference, 10_000n, maximum);
+}
+
+function amountOutPerInX18(amountIn, amountOut, decimalsIn, decimalsOut) {
+  if (decimalsIn >= decimalsOut) {
+    return mulDiv(amountOut, ONE_X18 * pow10(decimalsIn - decimalsOut), amountIn);
+  }
+  return mulDiv(amountOut, ONE_X18, amountIn * pow10(decimalsOut - decimalsIn));
+}
+
+function sqrtPriceOutPerIn(sqrtPriceX96, decimals0, decimals1, tokenInIsToken0) {
+  const ratioX96 = mulDiv(sqrtPriceX96, sqrtPriceX96, Q96);
+  let forwardX18;
+  if (decimals0 >= decimals1) {
+    forwardX18 = mulDiv(ratioX96, ONE_X18 * pow10(decimals0 - decimals1), Q96);
+  } else {
+    forwardX18 = mulDiv(ratioX96, ONE_X18, Q96 * pow10(decimals1 - decimals0));
+  }
+  if (forwardX18 === 0n) return 0n;
+  return tokenInIsToken0 ? forwardX18 : mulDiv(ONE_X18, ONE_X18, forwardX18);
+}
+
+function compilePrototype() {
+  const source = fs.readFileSync(CONTRACT_FILE, 'utf8');
+  const sourcePath = 'ca/base/prototype/RouteAwarePriceHandler.sol';
+  const input = {
+    language: 'Solidity',
+    sources: { [sourcePath]: { content: source } },
+    settings: {
+      optimizer: { enabled: true, runs: 200 },
+      viaIR: true,
+      metadata: { appendCBOR: false },
+      outputSelection: {
+        '*': {
+          '*': ['abi', 'evm.bytecode.object', 'evm.deployedBytecode.object'],
+        },
+      },
+    },
+  };
+  const output = execFileSync(
+    'cmd.exe',
+    ['/d', '/s', '/c', 'pnpm dlx solc@0.8.34 --standard-json'],
+    {
+      input: JSON.stringify(input),
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    },
+  );
+  const parsed = JSON.parse(output.slice(output.indexOf('{')));
+  for (const entry of parsed.errors ?? []) {
+    const line = entry.formattedMessage ?? entry.message;
+    if (entry.severity === 'error') throw new Error(line);
+    console.warn(line);
+  }
+  const compiled = parsed.contracts[sourcePath].RouteAwarePriceHandlerPrototype;
+  const runtime = `0x${compiled.evm.deployedBytecode.object}`;
+  const runtimeBytes = (runtime.length - 2) / 2;
+  assert(runtimeBytes > 0, 'prototype runtime is empty');
+  assert(runtimeBytes < 24_576, `prototype runtime exceeds EIP-170: ${runtimeBytes} bytes`);
+  return {
+    abi: compiled.abi,
+    runtime,
+    runtimeBytes,
+    runtimeHash: keccak256(runtime),
+    sourceSha256: createHash('sha256').update(source).digest('hex'),
+  };
+}
+
+function loadBaseEndpoints() {
+  const config = JSON.parse(fs.readFileSync(RPC_CONFIG_FILE, 'utf8'));
+  const nodes = config.chains?.['8453']?.httpNodes ?? [];
+  const requiredIds = ['h8453-base-rpc', 'h8453-base', 'h8453-mainnet'];
+  return requiredIds.map((id) => {
+    const node = nodes.find((candidate) => candidate.id === id && !candidate.disabled);
+    assert(node, `enabled Base RPC endpoint ${id} is missing`);
+    return node;
+  });
+}
+
+function createEndpointClient(endpoint) {
+  const isNodeReal = endpoint.id === 'h8453-base';
+  const origin = isNodeReal ? process.env.BASE_HANDLER_TEST_ORIGIN : undefined;
+  const fetchOptions = origin ? { headers: { Origin: origin } } : undefined;
+  return createPublicClient({
+    chain: base,
+    transport: http(endpoint.url, {
+      batch: false,
+      fetchOptions,
+      retryCount: 0,
+      timeout: 30_000,
+    }),
+  });
+}
+
+async function readEthUsdX18(client) {
+  const decimals = await withRpcRetry(() => client.readContract({
+      address: ETH_USD_ORACLE,
+      abi: oracleAbi,
+      functionName: 'decimals',
+    }));
+  const round = await withRpcRetry(() => client.readContract({
+      address: ETH_USD_ORACLE,
+      abi: oracleAbi,
+      functionName: 'latestRoundData',
+    }));
+  const [roundId, answer, , updatedAt, answeredInRound] = round;
+  assert(answer > 0n, 'ETH/USD answer is not positive');
+  assert(updatedAt > 0n && answeredInRound >= roundId, 'ETH/USD round metadata is invalid');
+  return decimals <= 18
+    ? answer * pow10(Number(18 - decimals))
+    : answer / pow10(Number(decimals - 18));
+}
+
+async function readDecimals(client, token) {
+  if (sameAddress(token, ZERO_ADDRESS)) return 18;
+  return Number(await withRpcRetry(() => client.readContract({
+    address: token,
+    abi: erc20Abi,
+    functionName: 'decimals',
+  })));
+}
+
+async function discoverRequest(client, hashClient, sample, ethUsdX18) {
+  const amountIn = mulDiv(PROBE_USD_X18, ONE_X18, ethUsdX18);
+  const params = {
+    tokenIn: WETH,
+    tokenOut: sample.token,
+    amountIn,
+    amountOut: 0n,
+    feeMode: 0,
+  };
+  const data = encodeFunctionData({
+    abi: quoteEngineAbi,
+    functionName: 'quoteBestExactInput',
+    args: [params, DEFAULT_SLIPPAGE_BPS],
+  });
+  const response = await withRpcRetry(() => client.call({
+    to: ROUTEFI_CONTRACTS.quoteEngine,
+    data,
+    gas: 200_000_000n,
+  }));
+  assert(response.data && response.data !== '0x', `${sample.label} route discovery returned empty data`);
+  const quote = decodeFunctionResult({
+    abi: quoteEngineAbi,
+    functionName: 'quoteBestExactInput',
+    data: response.data,
+  });
+  assert(quote.ok, `${sample.label} route discovery returned not-ok`);
+  assert(quote.amountOut > 0n, `${sample.label} route discovery returned zero amountOut`);
+  assert(quote.route.legs.length > 0, `${sample.label} route discovery returned no legs`);
+
+  const normalizedRoute = { ...quote.route, routeHash: ZERO_ROUTE_HASH };
+  const calculatedHash = await withRpcRetry(() => hashClient.readContract({
+    address: ROUTEFI_CONTRACTS.quoteEngine,
+    abi: quoteEngineAbi,
+    functionName: 'hashRoute',
+    args: [normalizedRoute],
+  }));
+  assert(
+    calculatedHash === quote.route.routeHash,
+    `${sample.label} QuoteEngine route hash does not match`,
+  );
+
+  return {
+    sample,
+    quote,
+    request: {
+      token: sample.token,
+      params,
+      route: quote.route,
+      quotedAmountOut: quote.amountOut,
+    },
+  };
+}
+
+async function spotForLeg(client, leg) {
+  if (Number(leg.protocolType) === 0) {
+    const token0 = await withRpcRetry(() =>
+      client.readContract({ address: leg.pool, abi: v2Abi, functionName: 'token0' }));
+    const token1 = await withRpcRetry(() =>
+      client.readContract({ address: leg.pool, abi: v2Abi, functionName: 'token1' }));
+    const reserves = await withRpcRetry(() =>
+      client.readContract({ address: leg.pool, abi: v2Abi, functionName: 'getReserves' }));
+    const forward = sameAddress(leg.tokenIn, token0) && sameAddress(leg.tokenOut, token1);
+    const reverse = sameAddress(leg.tokenIn, token1) && sameAddress(leg.tokenOut, token0);
+    assert(forward || reverse, 'V2 route tokens do not match pool');
+    const reserveIn = forward ? reserves[0] : reserves[1];
+    const reserveOut = forward ? reserves[1] : reserves[0];
+    const decimalsIn = await readDecimals(client, leg.tokenIn);
+    const decimalsOut = await readDecimals(client, leg.tokenOut);
+    return amountOutPerInX18(reserveIn, reserveOut, decimalsIn, decimalsOut);
+  }
+
+  if (Number(leg.protocolType) === 1) {
+    const token0 = await withRpcRetry(() =>
+      client.readContract({ address: leg.pool, abi: v3Abi, functionName: 'token0' }));
+    const token1 = await withRpcRetry(() =>
+      client.readContract({ address: leg.pool, abi: v3Abi, functionName: 'token1' }));
+    const slot0 = await withRpcRetry(() =>
+      client.readContract({ address: leg.pool, abi: v3Abi, functionName: 'slot0' }));
+    const liquidity = await withRpcRetry(() =>
+      client.readContract({ address: leg.pool, abi: v3Abi, functionName: 'liquidity' }));
+    assert(liquidity > 0n, 'V3 route pool has zero liquidity');
+    const forward = sameAddress(leg.tokenIn, token0) && sameAddress(leg.tokenOut, token1);
+    const reverse = sameAddress(leg.tokenIn, token1) && sameAddress(leg.tokenOut, token0);
+    assert(forward || reverse, 'V3 route tokens do not match pool');
+    const decimals0 = await readDecimals(client, token0);
+    const decimals1 = await readDecimals(client, token1);
+    return sqrtPriceOutPerIn(slot0[0], decimals0, decimals1, forward);
+  }
+
+  if (Number(leg.protocolType) === 5) {
+    const wrap = sameAddress(leg.tokenIn, ZERO_ADDRESS) && sameAddress(leg.tokenOut, WETH);
+    const unwrap = sameAddress(leg.tokenIn, WETH) && sameAddress(leg.tokenOut, ZERO_ADDRESS);
+    assert(wrap || unwrap, 'invalid native bridge route');
+    return ONE_X18;
+  }
+
+  throw new Error(`independent spot does not support protocolType=${leg.protocolType}`);
+}
+
+async function buildExpected(client, entries, ethUsdX18) {
+  const expected = new Map();
+  for (const entry of entries) {
+    let routeSpotX18 = ONE_X18;
+    for (const leg of entry.quote.route.legs) {
+      routeSpotX18 = mulDiv(routeSpotX18, await spotForLeg(client, leg), ONE_X18);
+    }
+    const tokenDecimals = await readDecimals(client, entry.sample.token);
+    const quoteSpotX18 = amountOutPerInX18(
+      entry.request.params.amountIn,
+      entry.request.quotedAmountOut,
+      18,
+      tokenDecimals,
+    );
+    expected.set(entry.sample.token.toLowerCase(), {
+      priceUsdX18: mulDiv(ethUsdX18, ONE_X18, routeSpotX18),
+      quoteSpotDeviationBps: absDiffBps(routeSpotX18, quoteSpotX18),
+    });
+  }
+  return expected;
+}
+
+async function callPrototype(client, abi, runtime, requests, gas) {
+  const data = encodeFunctionData({
+    abi,
+    functionName: 'getTokenPricesWithRoutes',
+    args: [ROUTEFI_CONTRACTS, requests],
+  });
+  const response = await client.call({
+    to: TEST_HANDLER,
+    data,
+    gas,
+    stateOverride: [{ address: TEST_HANDLER, code: runtime }],
+  });
+  assert(response.data && response.data !== '0x', 'prototype returned empty data');
+  return decodeFunctionResult({
+    abi,
+    functionName: 'getTokenPricesWithRoutes',
+    data: response.data,
+  });
+}
+
+function resultsMatch(results, entries, expected) {
+  if (results.length !== entries.length) return false;
+  return results.every((result, index) => {
+    const target = expected.get(entries[index].sample.token.toLowerCase());
+    if (!target || Number(result.status) !== STATUS_OK || result.priceUsdX18 <= 0n) return false;
+    const deviationDifference = result.quoteSpotDeviationBps > target.quoteSpotDeviationBps
+      ? result.quoteSpotDeviationBps - target.quoteSpotDeviationBps
+      : target.quoteSpotDeviationBps - result.quoteSpotDeviationBps;
+    return absDiffBps(result.priceUsdX18, target.priceUsdX18) <= 10n
+      && deviationDifference <= 10n;
+  });
+}
+
+async function findPassingGas(client, abi, runtime, entries, expected) {
+  const requests = entries.map((entry) => entry.request);
+  let lastFailure = 'no-attempt';
+  for (const gas of GAS_CANDIDATES) {
+    try {
+      const results = await callPrototype(client, abi, runtime, requests, gas);
+      if (resultsMatch(results, entries, expected)) return { gas, results };
+      lastFailure = `status:${results.map((result) => Number(result.status)).join(',')}`;
+    } catch {
+      // Gas/transport failures are intentionally retried at the next explicit threshold.
+      lastFailure = 'rpc-or-evm-error';
+    }
+    await delay(100);
+  }
+  return { failure: lastFailure };
+}
+
+async function verifyEndpoint(endpoint, compiled, entries, expected) {
+  const originRequired = endpoint.id === 'h8453-base';
+  if (originRequired && !process.env.BASE_HANDLER_TEST_ORIGIN) {
+    return {
+      endpointId: endpoint.id,
+      status: 'skipped-origin-required',
+    };
+  }
+
+  const client = createEndpointClient(endpoint);
+  const measureMinimumGas = endpoint.id === 'h8453-base-rpc';
+  const portableGateGas = 500_000n;
+  let stage = 'rpc-capability';
+  try {
+    const chainId = await withRpcRetry(() => client.getChainId());
+    const blockNumber = await withRpcRetry(() => client.getBlockNumber());
+    const quoteEngineCode = await withRpcRetry(() =>
+      client.getBytecode({ address: ROUTEFI_CONTRACTS.quoteEngine }));
+    const swapExecutorCode = await withRpcRetry(() =>
+      client.getBytecode({ address: ROUTEFI_CONTRACTS.swapExecutor }));
+    const oracleCode = await withRpcRetry(() =>
+      client.getBytecode({ address: ETH_USD_ORACLE }));
+    assert(chainId === 8453, `${endpoint.id} returned chainId=${chainId}`);
+    assert(quoteEngineCode && quoteEngineCode !== '0x', `${endpoint.id} QuoteEngine code is empty`);
+    assert(swapExecutorCode && swapExecutorCode !== '0x', `${endpoint.id} SwapExecutor code is empty`);
+    assert(oracleCode && oracleCode !== '0x', `${endpoint.id} ETH/USD oracle code is empty`);
+
+    const single = [];
+    for (const entry of entries) {
+      stage = `single-${entry.sample.label}`;
+      const passing = measureMinimumGas
+        ? await findPassingGas(client, compiled.abi, compiled.runtime, [entry], expected)
+        : {
+            gas: portableGateGas,
+            results: await withRpcRetry(() => callPrototype(
+              client,
+              compiled.abi,
+              compiled.runtime,
+              [entry.request],
+              portableGateGas,
+            )),
+          };
+      if (!passing.gas || passing.gas > MAX_COMMON_GAS) {
+        return {
+          endpointId: endpoint.id,
+          status: 'failed',
+          stage,
+          reason: passing.failure ?? 'gas-gate',
+        };
+      }
+      assert(
+        resultsMatch(passing.results, [entry], expected),
+        `${endpoint.id} ${entry.sample.label} math/status gate failed`,
+      );
+      single.push({
+        label: entry.sample.label,
+        passingGas: passing.gas.toString(),
+        priceUsdX18: passing.results[0].priceUsdX18.toString(),
+        quoteSpotDeviationBps: passing.results[0].quoteSpotDeviationBps.toString(),
+      });
+      await delay(300);
+    }
+
+    stage = 'batch';
+    const batch = measureMinimumGas
+      ? await findPassingGas(client, compiled.abi, compiled.runtime, entries, expected)
+      : {
+          gas: portableGateGas,
+          results: await withRpcRetry(() => callPrototype(
+            client,
+            compiled.abi,
+            compiled.runtime,
+            entries.map((entry) => entry.request),
+            portableGateGas,
+          )),
+        };
+    if (!batch.gas || batch.gas > MAX_COMMON_GAS) {
+      return {
+        endpointId: endpoint.id,
+        status: 'failed',
+        stage,
+        reason: batch.failure ?? 'gas-gate',
+      };
+    }
+    assert(resultsMatch(batch.results, entries, expected), `${endpoint.id} batch math/status gate failed`);
+
+    return {
+      endpointId: endpoint.id,
+      status: 'passed',
+      blockNumber: blockNumber.toString(),
+      single,
+      batchPassingGas: batch.gas.toString(),
+      gasMeasurement: measureMinimumGas ? 'minimum-candidate' : 'portable-gate',
+    };
+  } catch {
+    return {
+      endpointId: endpoint.id,
+      status: 'failed',
+      stage,
+      reason: 'rpc-or-capability-error',
+    };
+  }
+}
+
+function flipHash(hash) {
+  const lastByte = Number.parseInt(hash.slice(-2), 16) ^ 1;
+  return `${hash.slice(0, -2)}${lastByte.toString(16).padStart(2, '0')}`;
+}
+
+async function verifyNegativeVectors(client, compiled, entry) {
+  const tamperedRequest = {
+    ...entry.request,
+    route: {
+      ...entry.request.route,
+      routeHash: flipHash(entry.request.route.routeHash),
+    },
+  };
+  const tampered = await callPrototype(
+    client,
+    compiled.abi,
+    compiled.runtime,
+    [tamperedRequest],
+    5_000_000n,
+  );
+  assert(Number(tampered[0].status) === STATUS_INVALID_ROUTE, 'tampered route hash was not rejected');
+  assert(tampered[0].priceUsdX18 === 0n, 'tampered route hash returned a price');
+
+  const unsupportedLegs = entry.request.route.legs.map((leg, index) => (
+    index === 0 ? { ...leg, protocolType: 3 } : leg
+  ));
+  const routeWithoutHash = {
+    ...entry.request.route,
+    legs: unsupportedLegs,
+    routeHash: ZERO_ROUTE_HASH,
+  };
+  const unsupportedHash = await withRpcRetry(() => client.readContract({
+    address: ROUTEFI_CONTRACTS.quoteEngine,
+    abi: quoteEngineAbi,
+    functionName: 'hashRoute',
+    args: [routeWithoutHash],
+  }));
+  const unsupportedRequest = {
+    ...entry.request,
+    route: { ...routeWithoutHash, routeHash: unsupportedHash },
+  };
+  const unsupported = await callPrototype(
+    client,
+    compiled.abi,
+    compiled.runtime,
+    [unsupportedRequest],
+    5_000_000n,
+  );
+  assert(
+    Number(unsupported[0].status) === STATUS_UNSUPPORTED_ROUTE,
+    'unsupported protocol route did not return UNSUPPORTED_ROUTE',
+  );
+  assert(unsupported[0].priceUsdX18 === 0n, 'unsupported route returned a price');
+}
+
+function routeSummary(entry) {
+  return entry.quote.route.legs.map((leg) => ({
+    protocolType: Number(leg.protocolType),
+    tokenIn: getAddress(leg.tokenIn),
+    tokenOut: getAddress(leg.tokenOut),
+    pool: getAddress(leg.pool),
+    fee: Number(leg.fee),
+    poolHops: Number(leg.poolHops),
+  }));
+}
+
+function writeReport(report) {
+  fs.mkdirSync(path.dirname(REPORT_FILE), { recursive: true });
+  fs.writeFileSync(REPORT_FILE, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+}
+
+async function verifyBrowserOrigin(endpoint, compiled, entries, expected) {
+  const requestedOrigin = process.env.BASE_HANDLER_TEST_ORIGIN;
+  if (!requestedOrigin) return { status: 'skipped-origin-required' };
+  const origin = new URL(requestedOrigin).origin;
+  assert(origin === requestedOrigin, 'BASE_HANDLER_TEST_ORIGIN must be an exact origin');
+
+  const data = encodeFunctionData({
+    abi: compiled.abi,
+    functionName: 'getTokenPricesWithRoutes',
+    args: [ROUTEFI_CONTRACTS, entries.map((entry) => entry.request)],
+  });
+  const params = [
+    {
+      to: TEST_HANDLER,
+      data,
+      gas: '0x7a120',
+    },
+    'latest',
+    {
+      [TEST_HANDLER]: {
+        code: compiled.runtime,
+      },
+    },
+  ];
+  const { chromium } = await import('@playwright/test');
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.goto(`${origin}/`, {
+      waitUntil: 'domcontentloaded',
+      timeout: 30_000,
+    });
+    const response = await page.evaluate(async ({ url, rpcParams }) => {
+      const rpcResponse = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'eth_call',
+          params: rpcParams,
+        }),
+      });
+      const payload = await rpcResponse.json();
+      return {
+        origin: location.origin,
+        httpStatus: rpcResponse.status,
+        rpcErrorCode: payload.error?.code,
+        result: payload.result,
+      };
+    }, { url: endpoint.url, rpcParams: params });
+    assert(response.origin === origin, 'browser probe origin mismatch');
+    assert(response.httpStatus === 200, `browser probe HTTP ${response.httpStatus}`);
+    assert(response.rpcErrorCode === undefined, `browser probe RPC error ${response.rpcErrorCode}`);
+    assert(response.result, 'browser probe result is empty');
+    const results = decodeFunctionResult({
+      abi: compiled.abi,
+      functionName: 'getTokenPricesWithRoutes',
+      data: response.result,
+    });
+    assert(resultsMatch(results, entries, expected), 'browser origin math/status gate failed');
+    return {
+      status: 'passed',
+      origin,
+      httpStatus: response.httpStatus,
+      statuses: results.map((result) => Number(result.status)),
+      positivePrices: results.map((result) => result.priceUsdX18 > 0n),
+      gas: '500000',
+    };
+  } finally {
+    await browser.close();
+  }
+}
+
+async function main() {
+  assertChecksummed('WETH', WETH);
+  assertChecksummed('ETH/USD oracle', ETH_USD_ORACLE);
+  assertChecksummed('QuoteEngine', ROUTEFI_CONTRACTS.quoteEngine);
+  assertChecksummed('SwapExecutor', ROUTEFI_CONTRACTS.swapExecutor);
+  for (const sample of SAMPLES) assertChecksummed(sample.label, sample.token);
+
+  const compiled = compilePrototype();
+  const endpoints = loadBaseEndpoints();
+  const officialEndpoint = endpoints.find((endpoint) => endpoint.id === 'h8453-mainnet');
+  const publicNodeEndpoint = endpoints.find((endpoint) => endpoint.id === 'h8453-base-rpc');
+  assert(officialEndpoint, 'Base official RPC endpoint is missing');
+  assert(publicNodeEndpoint, 'Base PublicNode endpoint is missing');
+  const officialClient = createEndpointClient(officialEndpoint);
+  const publicNodeClient = createEndpointClient(publicNodeEndpoint);
+  const discoveryBlock = await withRpcRetry(() => officialClient.getBlockNumber());
+  const ethUsdX18 = await readEthUsdX18(publicNodeClient);
+
+  const entries = [];
+  for (const sample of SAMPLES) {
+    entries.push(await discoverRequest(officialClient, publicNodeClient, sample, ethUsdX18));
+    await delay(500);
+  }
+  const expected = await buildExpected(publicNodeClient, entries, ethUsdX18);
+  await verifyNegativeVectors(publicNodeClient, compiled, entries[0]);
+
+  const endpointResults = [];
+  for (const endpoint of endpoints) {
+    endpointResults.push(await verifyEndpoint(endpoint, compiled, entries, expected));
+  }
+
+  for (const endpoint of endpointResults) {
+    if (endpoint.status === 'failed') {
+      console.log(`${endpoint.endpointId}: failed stage=${endpoint.stage} reason=${endpoint.reason}`);
+    }
+  }
+  const failed = endpointResults.filter((result) => result.status === 'failed');
+  assert(failed.length === 0, `RPC gas gate failed: ${failed.map((entry) => entry.endpointId).join(', ')}`);
+  const skipped = endpointResults.filter((result) => result.status.startsWith('skipped'));
+  const nodeRealEndpoint = endpoints.find((endpoint) => endpoint.id === 'h8453-base');
+  assert(nodeRealEndpoint, 'Base NodeReal endpoint is missing');
+  const browserOrigin = await verifyBrowserOrigin(
+    nodeRealEndpoint,
+    compiled,
+    entries,
+    expected,
+  );
+
+  const report = {
+    generatedAt: new Date().toISOString(),
+    chainId: 8453,
+    readOnly: true,
+    transactionBroadcast: false,
+    discoveryBlock: discoveryBlock.toString(),
+    compiler: {
+      version: '0.8.34',
+      optimizerRuns: 200,
+      viaIR: true,
+      appendCBOR: false,
+    },
+    sourceSha256: compiled.sourceSha256,
+    runtimeBytes: compiled.runtimeBytes,
+    runtimeHash: compiled.runtimeHash,
+    ethUsdX18: ethUsdX18.toString(),
+    samples: entries.map((entry) => {
+      const target = expected.get(entry.sample.token.toLowerCase());
+      return {
+        label: entry.sample.label,
+        token: entry.sample.token,
+        routeHash: entry.quote.route.routeHash,
+        expectedPriceUsdX18: target.priceUsdX18.toString(),
+        quoteSpotDeviationBps: target.quoteSpotDeviationBps.toString(),
+        route: routeSummary(entry),
+      };
+    }),
+    negativeVectors: {
+      tamperedRouteHash: 'passed',
+      unsupportedProtocol: 'passed',
+    },
+    endpoints: endpointResults,
+    browserOrigin,
+  };
+  writeReport(report);
+
+  console.log(`compile: runtime=${compiled.runtimeBytes} bytes hash=${compiled.runtimeHash}`);
+  console.log(`discovery: block=${discoveryBlock} samples=${entries.length}`);
+  for (const entry of report.samples) {
+    console.log(
+      `${entry.label}: priceUsdX18=${entry.expectedPriceUsdX18} deviationBps=${entry.quoteSpotDeviationBps} legs=${entry.route.length}`,
+    );
+  }
+  for (const endpoint of endpointResults) {
+    if (endpoint.status !== 'passed') {
+      console.log(`${endpoint.endpointId}: ${endpoint.status}`);
+      continue;
+    }
+    console.log(
+      `${endpoint.endpointId}: passed batchGas=${endpoint.batchPassingGas} singles=${endpoint.single.map((item) => `${item.label}:${item.passingGas}`).join(',')}`,
+    );
+  }
+  console.log(`browser origin: ${browserOrigin.status}`);
+  if (skipped.length) {
+    console.log('NodeReal requires BASE_HANDLER_TEST_ORIGIN for the final gate.');
+  }
+  console.log(`report: ${path.relative(ROOT, REPORT_FILE)}`);
+}
+
+main().catch((error) => {
+  const message = error instanceof Error ? error.message : 'unknown validation error';
+  const sanitized = message
+    .replace(/https?:\/\/\S+/gi, '[redacted-url]')
+    .replace(/0x[0-9a-fA-F]{128,}/g, '[redacted-calldata]');
+  console.error(`Base route-aware price validation failed: ${sanitized}`);
+  process.exit(1);
+});

@@ -11,8 +11,12 @@ const nodeFiles = [
   '*.config.{js,mjs,ts}',
   'scripts/**/*.{js,mjs}',
   'contracts/scripts/**/*.{js,mjs}',
+  'ca/**/scripts/**/*.{js,mjs}',
 ];
-const browserInNodeFiles = ['scripts/measure-first-screen.mjs'];
+const browserInNodeFiles = [
+  'scripts/measure-first-screen.mjs',
+  'ca/base/scripts/validate-route-aware-price.mjs',
+];
 
 export default defineConfig(
   globalIgnores([

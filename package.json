@@ -18,6 +18,7 @@
     "check:static-assets": "node scripts/assert-static-image-budget.mjs",
     "validate:handler-price": "node contracts/scripts/validate-routefi-price-handler.mjs",
     "validate:handler-tax": "node contracts/scripts/validate-handler-tax-routes-and-withdraw.mjs",
+    "validate:handler:base:price-prototype": "node ca/base/scripts/validate-route-aware-price.mjs",
     "test:handler-withdraw": "node --test contracts/scripts/withdraw-handler-bnb.test.mjs",
     "withdraw:handler-bnb": "node --env-file=contracts/.env contracts/scripts/withdraw-handler-bnb.mjs",
     "lint": "eslint . --max-warnings=0",

@@ -85,6 +85,7 @@ VITE_STATIC_DATA_BASE_URL=https://example.com
 | --- | --- |
 | `validate:handler-price` | 编译并只读验证 RouteFi Handler 的价格能力和部署兼容性。 |
 | `validate:handler-tax` | 编译并验证 Handler 测税路线、提取接口及相关链上约束。 |
+| `validate:handler:base:price-prototype` | 通过 `eth_call` 与 `stateOverride` 只读验证 Base route-aware 现价原型；不部署合约、不发送交易，也不接入前端运行时。 |
 | `test:handler-withdraw` | 使用 Node Test Runner 测试 Handler BNB 提取脚本的配置与保护逻辑。 |
 | `withdraw:handler-bnb` | 读取 `contracts/.env`，校验 BSC、合约、owner 和显式确认后发送 `withdrawAllBNB` 交易。该命令会产生真实链上写入，只能由合约 owner 谨慎执行。 |
 
