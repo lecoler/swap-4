@@ -16,6 +16,7 @@ const nodeFiles = [
 const browserInNodeFiles = [
   'scripts/measure-first-screen.mjs',
   'ca/base/scripts/validate-route-aware-price.mjs',
+  'ca/ethereum/scripts/validate-route-aware-price.mjs',
 ];
 
 export default defineConfig(
