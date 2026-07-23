@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Tooltip, computeTooltipPosition } from '../../src/shared/components/Tooltip';
 
 describe('Tooltip', () => {
-  it('shows on desktop hover and hides when the pointer leaves', () => {
+  it('shows on desktop hover and hides when the pointer leaves', async () => {
     render(
       <Tooltip label="说明" content="轻弹层内容">
         ?
@@ -14,13 +14,13 @@ describe('Tooltip', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
 
     fireEvent.mouseEnter(trigger);
-    expect(screen.getByRole('tooltip').textContent).toBe('轻弹层内容');
+    expect((await screen.findByRole('tooltip')).textContent).toBe('轻弹层内容');
 
     fireEvent.mouseLeave(trigger);
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
-  it('renders the popover outside clipping parents', () => {
+  it('renders the popover outside clipping parents', async () => {
     render(
       <div style={{ overflow: 'hidden' }}>
         <Tooltip label="说明" content="不会被裁剪">
@@ -31,10 +31,10 @@ describe('Tooltip', () => {
 
     fireEvent.mouseEnter(screen.getByRole('button', { name: '说明' }));
 
-    expect(screen.getByRole('tooltip').parentElement).toBe(document.body);
+    expect((await screen.findByRole('tooltip')).parentElement).toBe(document.body);
   });
 
-  it('splits string content by Chinese period into display lines', () => {
+  it('splits string content by Chinese period into display lines', async () => {
     render(
       <Tooltip label="说明" content="第一句。第二句。第三句。">
         ?
@@ -43,11 +43,11 @@ describe('Tooltip', () => {
 
     fireEvent.mouseEnter(screen.getByRole('button', { name: '说明' }));
 
-    const lines = Array.from(screen.getByRole('tooltip').querySelectorAll('.tooltip-line'));
+    const lines = Array.from((await screen.findByRole('tooltip')).querySelectorAll('.tooltip-line'));
     expect(lines.map((line) => line.textContent)).toEqual(['第一句。', '第二句。', '第三句。']);
   });
 
-  it('shows on focus and hides on blur for keyboard users', () => {
+  it('shows on focus and hides on blur for keyboard users', async () => {
     render(
       <Tooltip label="说明" content="键盘内容">
         ?
@@ -57,13 +57,13 @@ describe('Tooltip', () => {
     const trigger = screen.getByRole('button', { name: '说明' });
 
     fireEvent.focus(trigger);
-    expect(screen.getByRole('tooltip').textContent).toBe('键盘内容');
+    expect((await screen.findByRole('tooltip')).textContent).toBe('键盘内容');
 
     fireEvent.blur(trigger);
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
-  it('shows while touch is pressed and hides when touch is released', () => {
+  it('shows while touch is pressed and hides when touch is released', async () => {
     render(
       <Tooltip label="说明" content="移动端内容">
         ?
@@ -73,7 +73,7 @@ describe('Tooltip', () => {
     const trigger = screen.getByRole('button', { name: '说明' });
 
     fireEvent.pointerDown(trigger, { pointerType: 'touch' });
-    expect(screen.getByRole('tooltip').textContent).toBe('移动端内容');
+    expect((await screen.findByRole('tooltip')).textContent).toBe('移动端内容');
 
     fireEvent.pointerUp(trigger, { pointerType: 'touch' });
     expect(screen.queryByRole('tooltip')).toBeNull();
@@ -95,7 +95,7 @@ describe('Tooltip', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
-  it('keeps the measured position ready when hover is followed by focus', () => {
+  it('keeps the measured position ready when hover is followed by focus', async () => {
     render(
       <Tooltip label="说明" content="稳定定位">
         ?
@@ -104,7 +104,7 @@ describe('Tooltip', () => {
 
     const trigger = screen.getByRole('button', { name: '说明' });
     fireEvent.mouseEnter(trigger);
-    expect(screen.getByRole('tooltip').getAttribute('data-position-ready')).toBe('true');
+    expect((await screen.findByRole('tooltip')).getAttribute('data-position-ready')).toBe('true');
 
     fireEvent.focus(trigger);
     expect(screen.getByRole('tooltip').getAttribute('data-position-ready')).toBe('true');

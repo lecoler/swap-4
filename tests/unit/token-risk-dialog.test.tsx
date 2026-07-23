@@ -17,7 +17,7 @@ const token: Token = {
 };
 
 describe('TokenRiskDialog', () => {
-  it('renders tax and risk checks with tooltip descriptions', () => {
+  it('renders tax and risk checks with tooltip descriptions', async () => {
     const risk = summarizeTokenRisk({
       buy_tax: '0.03',
       sell_tax: '0.04',
@@ -38,7 +38,7 @@ describe('TokenRiskDialog', () => {
 
     fireEvent.mouseEnter(helpButton);
 
-    expect(screen.getByRole('tooltip').textContent).toContain('外部调用或由合约依赖外部合约调用');
+    expect((await screen.findByRole('tooltip')).textContent).toContain('外部调用或由合约依赖外部合约调用');
   });
 
   it('shows native token risk copy without the check table', () => {

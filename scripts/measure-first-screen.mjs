@@ -25,9 +25,14 @@ const ecosystemResourcePatterns = [
   /SolanaShellEntry/i,
   /SolanaShell/i,
 ];
+const userIntentResourcePatterns = [/tooltip-portal/i];
 const evmResourcePatterns = [/EvmShell/i, /SwapPage/i, /evm-viem/i, /evm-crypto/i, /evm-runtime/i];
 const solanaResourcePatterns = [/SolanaShell/i];
-const nativeDefaultEvmForbiddenPatterns = [...solanaResourcePatterns, /allowance-preload-runtime/i];
+const nativeDefaultEvmForbiddenPatterns = [
+  ...solanaResourcePatterns,
+  ...userIntentResourcePatterns,
+  /allowance-preload-runtime/i,
+];
 const baseColdForbiddenPatterns = [
   ...nativeDefaultEvmForbiddenPatterns,
   /bsc-selection-capability/i,
@@ -333,7 +338,13 @@ async function runProfile(profile) {
     });
   });
   page.on('console', (message) => {
-    if (message.type() === 'error') consoleErrors.push(message.text());
+    if (message.type() !== 'error') return;
+    const text = message.text();
+    const sourceUrl = message.location().url;
+    const isExternalResourceFailure = text.startsWith('Failed to load resource:')
+      && sourceUrl
+      && !isLocalRequest(sourceUrl);
+    if (!isExternalResourceFailure) consoleErrors.push(text);
   });
   page.on('pageerror', (error) => consoleErrors.push(error.message));
 
@@ -565,7 +576,7 @@ const profiles = [
     name: 'desktop-no-wallet',
     ecosystem: 'none',
     contextOptions: { viewport: { width: 1440, height: 900 } },
-    forbiddenPatterns: ecosystemResourcePatterns,
+    forbiddenPatterns: [...ecosystemResourcePatterns, ...userIntentResourcePatterns],
     requiredPatterns: [],
     expectedCore: false,
   },
@@ -574,7 +585,7 @@ const profiles = [
     ecosystem: 'none',
     contextOptions: { ...mobileDevice },
     throttle: fast4g,
-    forbiddenPatterns: ecosystemResourcePatterns,
+    forbiddenPatterns: [...ecosystemResourcePatterns, ...userIntentResourcePatterns],
     requiredPatterns: [],
     expectedCore: false,
   },
@@ -660,7 +671,7 @@ const profiles = [
     contextOptions: { ...mobileDevice },
     throttle: fast4g,
     install: installSolanaProvider,
-    forbiddenPatterns: evmResourcePatterns,
+    forbiddenPatterns: [...evmResourcePatterns, ...userIntentResourcePatterns],
     requiredPatterns: [/SolanaShell/i],
     expectedCore: true,
   },

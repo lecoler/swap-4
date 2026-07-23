@@ -7,7 +7,8 @@ export {
 } from './client';
 export { getStaticDataBaseUrl, normalizeStaticDataBaseUrl } from './config';
 export { decodeUtf8, sha256Hex } from './digest';
-export { parseBannersPayload, parseStaticDataManifest, parseTokenListPayload, parseTokenRankingPayload } from './schema';
+export { parseBannersPayload, parseStaticDataManifest } from './schema';
+export { parseTokenListPayload, parseTokenRankingPayload } from './token-schema';
 export { selectActiveBanners, selectVisibleTokenRankings } from './selectors';
 export { resolveStaticDataUrl } from './url';
 export type {

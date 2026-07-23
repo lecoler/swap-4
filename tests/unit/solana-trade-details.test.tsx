@@ -119,7 +119,7 @@ describe('Solana trade details UI', () => {
     expect(screen.getAllByRole('button', { name: '复制AMM' })).toHaveLength(2);
   });
 
-  it('explains Solana priority fee from the settings dialog', () => {
+  it('explains Solana priority fee from the settings dialog', async () => {
     render(
       <SolanaSettingsDialog
         open
@@ -138,8 +138,9 @@ describe('Solana trade details UI', () => {
     const helpButton = screen.getByRole('button', { name: '优先费说明' });
     fireEvent.mouseEnter(helpButton);
 
-    expect(screen.getByRole('tooltip').textContent).toContain('Solana 验证节点');
-    expect(screen.getByRole('tooltip').textContent).toContain('网络拥堵');
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip.textContent).toContain('Solana 验证节点');
+    expect(tooltip.textContent).toContain('网络拥堵');
     expect(screen.queryByRole('button', { name: '最低' })).toBeNull();
     expect(screen.getByRole('button', { name: '极高' })).toBeTruthy();
   });

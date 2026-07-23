@@ -259,7 +259,7 @@ describe('SwapSettingsDialog', () => {
     expect(onGasSpeedChange).toHaveBeenCalledWith('fast');
   });
 
-  it('shows gas speed help popover while the question icon is hovered', () => {
+  it('shows gas speed help popover while the question icon is hovered', async () => {
     render(
       <SwapSettingsDialog
         {...defaultSettingsProps}
@@ -272,14 +272,14 @@ describe('SwapSettingsDialog', () => {
     expect(helpButton.querySelector('.help-circle-icon')).toBeTruthy();
     fireEvent.mouseEnter(helpButton);
 
-    expect(screen.getByRole('tooltip').textContent).toContain('GWEI 越高 = 速度越快 = 费用越高');
+    expect((await screen.findByRole('tooltip')).textContent).toContain('GWEI 越高 = 速度越快 = 费用越高');
 
     fireEvent.mouseLeave(helpButton);
 
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
-  it('shows gas saving switch and explains it with tooltip', () => {
+  it('shows gas saving switch and explains it with tooltip', async () => {
     const onGasSavingChange = vi.fn();
     const { container } = render(
       <SwapSettingsDialog
@@ -300,8 +300,9 @@ describe('SwapSettingsDialog', () => {
 
     fireEvent.mouseEnter(helpButton);
 
-    expect(screen.getByRole('tooltip').textContent).toContain('基于EIP-7702标准，将授权和交易合并成一个交易请求。');
-    expect(screen.getByRole('tooltip').textContent).toContain('无需支付多次gas，只需支付一次，节省gas。');
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip.textContent).toContain('基于EIP-7702标准，将授权和交易合并成一个交易请求。');
+    expect(tooltip.textContent).toContain('无需支付多次gas，只需支付一次，节省gas。');
   });
 
   it('ignores removed execution-mode props from legacy callers', () => {

@@ -1,6 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { createPortal } from 'preact/compat';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { HelpCircleIcon } from './HelpCircleIcon';
 
 interface TooltipProps {
@@ -14,6 +13,18 @@ interface TooltipProps {
 }
 
 let tooltipIdSeed = 0;
+type TooltipPortalRenderer = typeof import('./tooltip-portal').renderTooltipPortal;
+let tooltipPortalRendererPromise: Promise<TooltipPortalRenderer> | undefined;
+
+function loadTooltipPortalRenderer(): Promise<TooltipPortalRenderer> {
+  tooltipPortalRendererPromise ??= import('./tooltip-portal')
+    .then((module) => module.renderTooltipPortal)
+    .catch((error) => {
+      tooltipPortalRendererPromise = undefined;
+      throw error;
+    });
+  return tooltipPortalRendererPromise;
+}
 
 type TooltipPlacement = 'top' | 'bottom';
 export type TooltipPreferredPlacement =
@@ -103,6 +114,7 @@ function renderTooltipContent(content: ComponentChildren): ComponentChildren {
 
 export function Tooltip(props: TooltipProps) {
   const [open, setOpen] = useState(false);
+  const [portalRenderer, setPortalRenderer] = useState<TooltipPortalRenderer>();
   const [positionReady, setPositionReady] = useState(false);
   const [position, setPosition] = useState<TooltipPosition>({
     left: 24,
@@ -115,6 +127,7 @@ export function Tooltip(props: TooltipProps) {
   const tooltipIdRef = useRef('');
   const ignoreNextFocusRef = useRef(false);
   const showFromFocusRef = useRef<() => void>(() => undefined);
+  const showRequestRef = useRef(0);
   if (!tooltipIdRef.current) tooltipIdRef.current = `tooltip-${++tooltipIdSeed}`;
 
   const updatePosition = () => {
@@ -142,15 +155,27 @@ export function Tooltip(props: TooltipProps) {
       return;
     }
     setPositionReady(false);
-    setOpen(true);
+    const request = ++showRequestRef.current;
+    void (portalRenderer ? Promise.resolve(portalRenderer) : loadTooltipPortalRenderer())
+      .then((renderer) => {
+        if (showRequestRef.current !== request) return;
+        setPortalRenderer(() => renderer);
+        setOpen(true);
+      })
+      .catch(() => undefined);
   };
+
+  const hide = useCallback(() => {
+    showRequestRef.current += 1;
+    setOpen(false);
+  }, []);
 
   const showFromTouch = (pointerType: string) => {
     if (pointerType === 'touch' || pointerType === 'pen') {
       ignoreNextFocusRef.current = true;
       if (props.touchBehavior === 'toggle') {
         if (open) {
-          setOpen(false);
+          hide();
         } else {
           show();
         }
@@ -162,7 +187,7 @@ export function Tooltip(props: TooltipProps) {
 
   const hideFromTouch = (pointerType: string) => {
     if (props.touchBehavior === 'toggle') return;
-    if (pointerType === 'touch' || pointerType === 'pen') setOpen(false);
+    if (pointerType === 'touch' || pointerType === 'pen') hide();
   };
 
   const showFromFocus = () => {
@@ -193,29 +218,29 @@ export function Tooltip(props: TooltipProps) {
     const trigger = triggerRef.current;
     if (!trigger) return;
     const onFocus = () => showFromFocusRef.current();
-    const onBlur = () => setOpen(false);
+    const onBlur = hide;
     trigger.addEventListener('focus', onFocus);
     trigger.addEventListener('blur', onBlur);
     return () => {
       trigger.removeEventListener('focus', onFocus);
       trigger.removeEventListener('blur', onBlur);
     };
-  }, []);
+  }, [hide]);
 
   useEffect(() => {
     if (!open || props.touchBehavior !== 'toggle') return;
     const closeOnOutsidePointer = (event: PointerEvent) => {
       const target = event.target;
       if (target instanceof Node && triggerRef.current?.contains(target)) return;
-      setOpen(false);
+      hide();
     };
     document.addEventListener('pointerdown', closeOnOutsidePointer, true);
     return () => document.removeEventListener('pointerdown', closeOnOutsidePointer, true);
-  }, [open, props.touchBehavior]);
+  }, [hide, open, props.touchBehavior]);
 
   const popover =
-    open && typeof document !== 'undefined'
-      ? createPortal(
+    open && portalRenderer && typeof document !== 'undefined'
+      ? portalRenderer(
           <span
             ref={popoverRef}
             class={`tooltip-popover ${props.popoverClassName ?? ''}`}
@@ -246,7 +271,7 @@ export function Tooltip(props: TooltipProps) {
         aria-describedby={open ? tooltipIdRef.current : undefined}
         aria-expanded={open}
         onMouseEnter={show}
-        onMouseLeave={() => setOpen(false)}
+        onMouseLeave={hide}
         onPointerCancel={(event) => hideFromTouch(event.pointerType)}
         onPointerDown={(event) => showFromTouch(event.pointerType)}
         onPointerLeave={(event) => hideFromTouch(event.pointerType)}

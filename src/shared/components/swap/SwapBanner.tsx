@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'preact/hooks';
-import { memo } from 'preact/compat';
 import { t } from '../../i18n';
 import type { ActiveStaticBanner } from '../../static-data';
 import { SwapBannerPlaceholder } from './SwapBannerPlaceholder';
@@ -12,7 +11,7 @@ interface SwapBannerProps {
   onSettled?: () => void;
 }
 
-function SwapBannerView({ loading, banner, error, onRetry, onSettled }: SwapBannerProps) {
+export function SwapBanner({ loading, banner, error, onRetry, onSettled }: SwapBannerProps) {
   const [imageFailed, setImageFailed] = useState(false);
 
   useEffect(() => setImageFailed(false), [banner?.imageUrl]);
@@ -60,5 +59,3 @@ function SwapBannerView({ loading, banner, error, onRetry, onSettled }: SwapBann
     </a>
   );
 }
-
-export const SwapBanner = memo(SwapBannerView);

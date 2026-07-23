@@ -19,7 +19,7 @@ describe('SiteFooter', () => {
       .toBe(`© ${new Date().getFullYear()} MuskSwap`);
   });
 
-  it('shows the current node id and latency beside the status dot and in the tooltip', () => {
+  it('shows the current node id and latency beside the status dot and in the tooltip', async () => {
     render(<SiteFooter nodeStatus={{ id: 'h56-fast', latencyMs: 428 }} />);
 
     const trigger = screen.getByRole('button', { name: '当前节点' });
@@ -27,7 +27,7 @@ describe('SiteFooter', () => {
     expect(trigger.querySelector('.site-footer-node-summary')?.textContent).toBe('428ms · h56-fast');
     fireEvent.mouseEnter(trigger);
 
-    const tooltip = screen.getByRole('tooltip');
+    const tooltip = await screen.findByRole('tooltip');
     expect(tooltip.getAttribute('data-placement')).toBe('top');
     expect(tooltip.getAttribute('data-position-ready')).toBe('true');
     expect(tooltip.textContent).not.toContain('当前节点');
