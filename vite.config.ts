@@ -177,6 +177,10 @@ export default defineConfig(async ({ command, mode }) => {
     '/src/shared/debug/dev-event-log.ts',
     '/src/ecosystems/evm/features/swap/quote/swap-quote-timing.ts',
   ];
+  const evmChainProfileDirectories = [
+    ['/config/profiles/bsc/', 'evm-profile-bsc'],
+    ['/config/profiles/base/', 'evm-profile-base'],
+  ] as const;
 
   return {
     base: '/',
@@ -215,6 +219,10 @@ export default defineConfig(async ({ command, mode }) => {
             if (rpcStartupFeatureModules.some((modulePath) => normalizedId.includes(modulePath))) return 'rpc-startup-runtime';
             if (announcementFeatureModules.some((modulePath) => normalizedId.includes(modulePath))) return 'announcement-feature';
             if (bannerFeatureModules.some((modulePath) => normalizedId.includes(modulePath))) return 'banner-feature';
+            const chainProfileChunk = evmChainProfileDirectories.find(([directory]) => (
+              normalizedId.includes(directory)
+            ));
+            if (chainProfileChunk) return chainProfileChunk[1];
             if (evmCryptoVendorModules.some((modulePath) => normalizedId.includes(modulePath))) return 'evm-crypto';
             if (evmChunkStrategy === 'unified'
               && evmViemVendorModules.some((modulePath) => normalizedId.includes(modulePath))) {

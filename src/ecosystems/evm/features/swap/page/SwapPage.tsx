@@ -361,7 +361,16 @@ export function SwapPage(props: SwapPageProps) {
     || chartOpen
     || Boolean(riskDialogSide)
     || routeDetailsOpen;
-  const secondaryRuntimeReady = useFirstScreenIdleReady();
+  const tokenListRevalidateReady = useFirstScreenIdleReady(primaryStaticContentReady);
+  const tokenRankingBackgroundReady = useFirstScreenIdleReady(
+    primaryStaticContentReady && rankingVisible,
+    1_600,
+  );
+  const tokenBalancePrefetchReady = useFirstScreenIdleReady(
+    primaryStaticContentReady,
+    2_400,
+  );
+  const tokenRankingRuntimeReady = tokenRankingBackgroundReady || rankingRetry > 0;
   const SwapBanner = useLazyComponent(true, loadSwapBanner);
   const TokenSelector = useLazyComponent(selectorSide !== null, loadTokenSelector);
   const ManageTokensDialog = useLazyComponent(manageOpen, loadManageTokensDialog);
@@ -369,7 +378,7 @@ export function SwapPage(props: SwapPageProps) {
   const SwapChartDialog = useLazyComponent(chartOpen, loadSwapChartDialog);
   const TokenRiskDialog = useLazyComponent(Boolean(riskDialogSide), loadTokenRiskDialog);
   const RouteFiAdvancedRouteDialog = useLazyComponent(routeDetailsOpen, loadRouteFiAdvancedRouteDialog);
-  const TokenRankingPanel = useLazyComponent(rankingVisible && secondaryRuntimeReady, loadTokenRankingPanel);
+  const TokenRankingPanel = useLazyComponent(rankingVisible && tokenRankingRuntimeReady, loadTokenRankingPanel);
   const gasSettings = useGasSpeedSettings({ chainId, wallet });
   const batchSettings = useBatchSettings({ wallet });
   latestSwapAsyncContextRef.current = buildSwapAsyncContext({
@@ -439,7 +448,7 @@ export function SwapPage(props: SwapPageProps) {
   );
 
   useEffect(() => {
-    if (!rankingVisible || !secondaryRuntimeReady) {
+    if (!rankingVisible || !tokenRankingRuntimeReady) {
       return;
     }
     const controller = new AbortController();
@@ -476,7 +485,7 @@ export function SwapPage(props: SwapPageProps) {
       cancelIdleLoad();
       controller.abort();
     };
-  }, [chainId, rankingRetry, rankingTokenKey, rankingVisible, secondaryRuntimeReady]);
+  }, [chainId, rankingRetry, rankingTokenKey, rankingVisible, tokenRankingRuntimeReady]);
 
   const customTokens = useMemo(() => getCustomTokens(chainId), [chainId, tokens.length]);
   const activeAmount = editedSide === 'pay' ? payAmount : receiveAmount;
@@ -683,7 +692,7 @@ export function SwapPage(props: SwapPageProps) {
     },
   });
   useRouteFiSubmitTracking({
-    enabled: secondaryRuntimeReady,
+    enabled: tokenListRevalidateReady,
     wallet,
     onTradeRecorded: props.onTradeRecorded,
     triggerPostTxRefresh,
@@ -895,7 +904,7 @@ export function SwapPage(props: SwapPageProps) {
   }, [chainId]);
 
   useEffect(() => {
-    if (selectorSide === null && !secondaryRuntimeReady) return;
+    if (selectorSide === null && !tokenListRevalidateReady) return;
     const controller = new AbortController();
     let active = true;
     void loadSwapTokenListRuntime()
@@ -922,10 +931,10 @@ export function SwapPage(props: SwapPageProps) {
       active = false;
       controller.abort();
     };
-  }, [chainId, secondaryRuntimeReady, selectorSide !== null]);
+  }, [chainId, selectorSide !== null, tokenListRevalidateReady]);
 
   useEffect(() => {
-    if ((!secondaryRuntimeReady && selectorSide === null) || !wallet?.account || !tokens.length) return undefined;
+    if ((!tokenBalancePrefetchReady && selectorSide === null) || !wallet?.account || !tokens.length) return undefined;
     const balanceTokens = tokens.filter((token) => token.chainId === chainId);
     if (!balanceTokens.length) return undefined;
     let active = true;
@@ -941,20 +950,11 @@ export function SwapPage(props: SwapPageProps) {
         }))
         .catch(() => undefined);
     };
-    let cancelIdlePrefetch: () => void = () => undefined;
-    if (selectorSide !== null) startPrefetch();
-    else cancelIdlePrefetch = requestDelayedRefreshIdleCallback(
-      startPrefetch,
-      2_400,
-      900,
-      600,
-      'swap-token-balance-prefetch',
-    );
+    startPrefetch();
     return () => {
       active = false;
-      cancelIdlePrefetch();
     };
-  }, [chainId, rankingItems, secondaryRuntimeReady, selectorSide !== null, tokenIn?.address, tokenOut?.address, tokens, wallet?.account]);
+  }, [chainId, rankingItems, selectorSide !== null, tokenBalancePrefetchReady, tokenIn?.address, tokenOut?.address, tokens, wallet?.account]);
 
   useEffect(() => {
     if (!tokenSelectionReady) return;
@@ -1302,11 +1302,10 @@ export function SwapPage(props: SwapPageProps) {
   }
 
   const toggleRanking = () => {
-    setRankingVisible((current) => {
-      const next = !current;
-      writeTokenRankingVisibility(next);
-      return next;
-    });
+    const next = !rankingVisible;
+    writeTokenRankingVisibility(next);
+    setRankingVisible(next);
+    if (next) setRankingRetry((revision) => revision + 1);
   };
 
   const preloadTokenSelector = () => {

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../../src/app/layout/AppShell';
 import {
@@ -66,6 +66,7 @@ describe('AppShell network selection', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     Object.defineProperty(window, 'ethereum', {
       configurable: true,
@@ -498,8 +499,24 @@ describe('AppShell network selection', () => {
 
     expect(await screen.findByLabelText('swap-page')).toBeTruthy();
     expect(startAppRpcSelection).not.toHaveBeenCalled();
+    vi.useFakeTimers();
+    vi.stubGlobal('requestIdleCallback', vi.fn((callback: IdleRequestCallback) => {
+      callback({ didTimeout: false, timeRemaining: () => 50 });
+      return 1;
+    }));
+    vi.stubGlobal('cancelIdleCallback', vi.fn());
     fireEvent.click(screen.getByRole('button', { name: 'mark-primary-static-ready' }));
-    await waitFor(() => expect(startAppRpcSelection).toHaveBeenCalledWith({ chainId: 56 }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_799);
+    });
+    expect(startAppRpcSelection).not.toHaveBeenCalled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(0);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(startAppRpcSelection).toHaveBeenCalledWith({ chainId: 56 });
   });
 
   it('starts quick rpc selection while restoring a stored wallet', async () => {

@@ -10,6 +10,8 @@ const sampleCount = Number.isInteger(requestedSampleCount) && requestedSampleCou
   ? requestedSampleCount
   : 1;
 const MULTICALL3_AGGREGATE3_SELECTOR = '0x82ad56cb';
+const LARGE_BACKGROUND_RUNTIME_MIN_BYTES = 20 * 1024;
+const LARGE_BACKGROUND_RUNTIME_WINDOW_MS = 100;
 const EVM_CHAIN_NAMES = {
   56: 'BSC',
   8453: 'Base',
@@ -232,6 +234,7 @@ function summarizeProfileSamples(profileResults) {
       httpApiRequests: metric((result) => result.requests.httpApi),
       longTaskCount: metric((result) => result.longTasks.count),
       longTaskDurationMs: metric((result) => result.longTasks.totalDurationMs),
+      postCoreLargeRuntimeBurstCount: metric((result) => result.postCoreLargeRuntime.bursts.length),
     },
   };
 }
@@ -259,6 +262,26 @@ function summarizeLocalResources(localDetails, predicate) {
     encodedScriptBytes: scripts.reduce((total, request) => total + (request.encodedBodySize ?? 0), 0),
     localDetails: details,
   };
+}
+
+function summarizePostCoreLargeRuntime(localDetails, coreReadyMs) {
+  if (coreReadyMs === null) return { starts: [], bursts: [] };
+  const starts = localDetails
+    .filter((request) => (
+      request.resourceType === 'script'
+      && request.startTime !== null
+      && request.startTime > coreReadyMs
+      && (request.encodedBodySize ?? 0) > LARGE_BACKGROUND_RUNTIME_MIN_BYTES
+    ))
+    .sort((left, right) => left.startTime - right.startTime);
+  const bursts = [];
+  for (let index = 0; index < starts.length; index += 1) {
+    const concurrent = starts.slice(index + 1).filter((request) => (
+      request.startTime - starts[index].startTime <= LARGE_BACKGROUND_RUNTIME_WINDOW_MS
+    ));
+    if (concurrent.length > 0) bursts.push([starts[index], ...concurrent]);
+  }
+  return { starts, bursts };
 }
 
 async function switchEvmChain(page, chainId) {
@@ -454,6 +477,10 @@ async function runProfile(profile) {
         localDetails,
         (startTime) => startTime >= switchStartMs && startTime <= performanceData.observedAtMs,
       );
+  const postCoreLargeRuntime = summarizePostCoreLargeRuntime(
+    localDetails,
+    performanceData.swapCoreReadyMs,
+  );
 
   const result = {
     name: profile.name,
@@ -490,6 +517,7 @@ async function runProfile(profile) {
       postLcp: postLcpResources,
     },
     viemCryptoBeforeLcp,
+    postCoreLargeRuntime,
     chainSwitch: switchResources
       ? {
           fromChainId: profile.installOptions.chainId,
@@ -672,6 +700,7 @@ for (const result of results) {
       `coreToLcpJs=${(result.resourcePhases.coreToLcp.encodedScriptBytes / 1024).toFixed(2)}KiB`,
       `postLcpJs=${(result.resourcePhases.postLcp.encodedScriptBytes / 1024).toFixed(2)}KiB`,
       `viemBeforeLcp=${result.viemCryptoBeforeLcp.length}`,
+      `largeRuntimeBursts=${result.postCoreLargeRuntime.bursts.length}`,
       result.chainSwitch
         ? `switchJs=${(result.chainSwitch.encodedScriptBytes / 1024).toFixed(2)}KiB/${result.chainSwitch.scripts}`
         : '',
@@ -698,6 +727,7 @@ if (sampleCount > 1) {
         `coreToLcpJs=${((summary.median.coreToLcpEncodedScriptBytes ?? 0) / 1024).toFixed(2)}KiB`,
         `postLcpJs=${((summary.median.postLcpEncodedScriptBytes ?? 0) / 1024).toFixed(2)}KiB`,
         `viemBeforeLcp=${summary.median.viemCryptoBeforeLcp ?? 0}`,
+        `largeRuntimeBursts=${summary.median.postCoreLargeRuntimeBurstCount ?? 0}`,
         summary.measurementMode === 'warm-chain-switch'
           ? `switchJs=${((summary.median.chainSwitchEncodedScriptBytes ?? 0) / 1024).toFixed(2)}KiB/${summary.median.chainSwitchScriptRequests ?? 0}`
           : '',
@@ -711,6 +741,7 @@ const failedProfiles = results.filter((result) =>
   result.requests.forbiddenLocalResources.length > 0
   || result.requests.missingRequiredResources.length > 0
   || result.consoleErrors.length > 0
+  || result.postCoreLargeRuntime.bursts.length > 0
   || result.layout.hasHorizontalOverflow,
 );
 if (failedProfiles.length > 0) {

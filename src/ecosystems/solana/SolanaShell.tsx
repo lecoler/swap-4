@@ -10,6 +10,7 @@ import { AppHeaderView } from '../../shared/components/AppHeaderView';
 import type { WalletOptionView } from '../../shared/components/WalletDialogView';
 import { useLazyComponent } from '../../shared/hooks/useLazyComponent';
 import { useFirstScreenIdleReady } from '../../shared/hooks/use-first-screen-idle-ready';
+import { ANNOUNCEMENT_IDLE_MIN_DELAY_MS } from '../../shared/scheduler/idle-timing';
 import type { TxNotificationView, TradeHistoryRecordView } from '../../shared/tx/types';
 import { formatSolanaUnits } from './domains/amount';
 import {
@@ -187,7 +188,10 @@ export function SolanaShell(props: SolanaShellProps) {
     || walletOpen
     || walletDetailsOpen
     || historyOpen;
-  const announcementIdleReady = useFirstScreenIdleReady(primaryContentReady);
+  const announcementIdleReady = useFirstScreenIdleReady(
+    primaryContentReady,
+    ANNOUNCEMENT_IDLE_MIN_DELAY_MS,
+  );
   const AnnouncementControllerHost = useLazyComponent(
     announcementIdleReady || announcementOpenRequest > 0,
     loadAnnouncementControllerHost,

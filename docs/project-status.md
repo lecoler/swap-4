@@ -72,7 +72,7 @@
 - EVM 列表余额预取保持独立动态 runtime，不进入 `SwapPage` 静态 viem/Multicall 依赖图；选择器通过内存快照订阅渐进展示余额。Solana 继续复用既有页面级列表余额预取、请求去重和交易后强制刷新实现。
 - 全局 CSS 按 tokens/base/primitives/components/utilities 分层，榜单、弹层扩展样式和交易记录路由样式异步加载；初始 CSS 受 11.5KB gzip 门禁保护。
 - 生态 runtime 下载期间继续保留与最终 Swap 主卡同尺寸的骨架，M loader 通过 fixed viewport 层相对可视屏幕居中；品牌阶段并行等待生态壳、当前路由组件、当前生态语言包及 quick RPC，Header 仍可切换语言和主题。首次 render 直接使用预加载的路由组件，不再追加只有文本的二次 `Loading`。EVM/Solana 不设置人为最短展示时间；系统启用“减少动态效果”时，品牌跑线、Banner 流光、节目单刷新旋转和数据骨架脉冲等功能性 Loading 仍保留原动画。`pnpm run build` 已直接包含严格首屏 runtime 边界检查，单独构建生产包不会跳过加载预算。
-- 2026-07-23 EVM 共用运行时优化阶段 0 完成：正式测量现覆盖 BSC/Base 未授权、已授权及双向热切链，支持多样本中位数、Core→LCP/LCP 后资源与 viem/crypto 时机统计；Bundle 报告新增 vendor 闭包、小 chunk 和链专属模块归属。当前门禁口径为 SwapPage 20,981B/20.49KiB、LiquidityPage 15,284B/14.93KiB、SolanaShell 15,547B/15.18KiB、Solana 静态闭包 36,634B/35.78KiB、初始 CSS 10,015B/9.78KiB。LiquidityPage 新增 15KiB 硬门禁，BSC/Base 专属模块均未被 Swap 核心静态引用；3 次 Fast 4G 中位数下四个 EVM 场景 Core JS 均为 88,233B/86.17KiB、25 请求，证明 Base 与 BSC 继续共享同一 EVM 实现可行。详情见 [`performance-budget.md`](performance-budget.md) 与 [`plans/evm-shared-runtime-loading-optimization.md`](plans/evm-shared-runtime-loading-optimization.md)。
+- 2026-07-23 EVM 共用运行时优化阶段 0 完成：正式测量现覆盖 BSC/Base 未授权、已授权及双向热切链，支持多样本中位数、Core→LCP/LCP 后资源与 viem/crypto 时机统计；Bundle 报告新增 vendor 闭包、小 chunk 和链专属模块归属。当前门禁口径为 SwapPage 20,981B/20.49KiB、LiquidityPage 15,284B/14.93KiB、SolanaShell 15,547B/15.18KiB、Solana 静态闭包 36,634B/35.78KiB、初始 CSS 10,015B/9.78KiB。LiquidityPage 新增 15KiB 硬门禁，BSC/Base 专属模块均未被 Swap 核心静态引用；3 次 Fast 4G 中位数下四个 EVM 场景 Core JS 均为 88,233B/86.17KiB、25 请求，证明 Base 与 BSC 继续共享同一 EVM 实现可行。最新口径统一见 [`performance-budget.md`](performance-budget.md)。
 - 2026-07-23 EVM 共用运行时优化阶段 1 完成：RouteFi allowance 预载现在先以轻量 predicate 检查钱包账户、RouteFi 模式、当前链启用状态、ERC-20 输入和 selection readiness，再加载 allowance runtime；Native 输入直接视为 allowance ready。首屏自动化已禁止 BSC/Base 默认 Native 币对下载 `allowance-preload-runtime`，ERC-20 仍按链、账户、代币和 spender 单次读取并跨金额复用，链/账户切换及 receipt 后 stale/复查语义不变。74 项 Swap/allowance 定向测试、生产构建、Bundle 报告和 9 类首屏场景通过；当前 SwapPage 为 21,041B/20.55KiB，仍低于硬门禁。
 - 2026-07-23 EVM 共用运行时优化阶段 2 完成：BSC/Base 的 App 静态描述成为 `SelectableEvmChainId` 唯一来源；新增最小 Typed Chain Registry，以编译期穷尽的逐链动态 import 加载 Registration，未知/非 selectable Chain ID 明确失败且不回退 BSC。首批 capability 固化 RouteFi、legacy/route-aware Handler、pool detection、BSC 内盘类型与 Base 市场候补差异，feature loader 等后续阶段迁移时再接入，现有页面和交易路径未改。8 项 Registry/网络定向测试、230 个单测文件/1485 项全量测试、TypeScript、lint、RPC、i18n、生产构建、Bundle 报告及 9 类首屏场景各 3 次测量全部通过；静态依赖图确认 Profile 不带入 viem/重型配置，BSC/Base 专属依赖不交叉，当前 SwapPage 为 21,033B/20.54KiB。
 - 2026-07-23 EVM 共用运行时优化阶段 3 完成：Selection 已拆为本地判断、当前链 aggregate reads、RouteFi seed 和 Handler tax/reverse route runtime；BSC/Base Registration 各自提供 selection capability，Base 直接进入 RouteFi，不下载 BSC Handler pool detect、内盘 mode 或 raised token。无金额自动任务等待 Banner settled 后的下一层 idle，主动选币仍以 0ms 优先级加载并复用 capability Promise；活动金额的普通 quote 不再因初始 selection 重复发 Route refresh。230 个单测文件/1486 项测试、lint、TypeScript、RPC、i18n、生产构建、Bundle 与生产日志门禁全绿。3 次 Fast 4G 中位数下 Base 未连接 Core→LCP JS 为 11.70KiB、viem/crypto 为 0，Base 冷启动专属 forbidden resource 为 0；当前 SwapPage 为 21,173B/20.68KiB。
@@ -97,10 +97,24 @@
   TypeScript、生产构建和严格首屏边界均通过；Control Chrome 实测 Base
   Swap/Liquidity 正常、控制台无 warning/error。当前 SwapPage
   21,144B/20.65KiB、LiquidityPage 14,364B/14.03KiB。
+- 2026-07-23 EVM 共用运行时优化阶段 6 完成：BSC/Base 同链轻量
+  Feature Profile 合并为单个链级配置 chunk，Registration/selection capability
+  继续独立，Base 冷启动不回流 BSC pool detection。通用 UI 与 Handler
+  context 的手工分组实验会增加静态请求或总字节，生产保持自动拆分。
+  EVM 主内容后按 800/1200/1600/2000/2400/2800ms 分散 token list、
+  RouteFi Seed、榜单、公告、余额预取和 full RPC probe，用户意图仍可立即
+  提升优先级；测量脚本新增 20KiB runtime/100ms 同窗硬检查。最终 3 次
+  Fast 4G + 4× CPU 测量无 forbidden resource、console error、横向溢出或
+  大 runtime 同窗启动，LCP 中位数为 2984/2992/2948/3020ms。Control Chrome
+  验证 Base Swap/Liquidity 正常且无 warning/error。当前严格 gzip 口径为
+  SwapPage 21,159B/20.66KiB、LiquidityPage 14,372B/14.04KiB、
+  viem+crypto 61,184B/59.75KiB、Solana 静态闭包 36,782B/35.92KiB；
+  `pnpm run check:full` 全量通过（231 个测试文件/1490 项单元测试、
+  25 项 Chromium E2E）。
 - 2026-07-22 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算与内部 RPC 泄漏检查通过，934 modules transformed；严格首屏 runtime 边界检查报告 Solana 静态闭包36.01KB，较36KB硬门禁高0.01KB，公告仍未回流首屏闭包或初始 CSS。当前关键产物严格门禁口径 gzip：SwapPage 21.11KB、SolanaShell 15.16KB、Solana 静态闭包36.01KB、初始 CSS 9.72KB；Vite 展示 App 7.57KB、EvmShell 6.53KB，公告 JS/CSS 后置 chunk 分别为4.22KB/0.82KB，最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
 - 2026-07-22 全局公告前端已完成：1419 项单元测试、lint、RPC 配置、i18n、TypeScript、静态资源预算与生产日志通过；本地内容寻址 fixture 保留第 5 条长公告。Control Chrome 覆盖 1310×900 桌面与 390×844 移动端，确认弹层高度均精确为视口 60%、标题竖线与时间线零偏差对齐、正文区水平内边距为 0、日期为 12px 且无最小高度、长内容独立滚动、标题固定、中央定位和背景滚动锁；浅色与深色主题均确认最新节点、日期及其到第二节点的首段轨道使用主题强调色，首段长度会随最新长公告高度动态连接两节点中心，其余轨道、历史节点及历史日期使用低对比度主题色，控制台无错误。此前的遮罩不可关闭、首屏网络弹层阻塞及阅读记录刷新去重验证继续有效。完整 E2E 为23/24通过，剩余 `solana-swap.spec.ts` 的既有“路径摘要不含 Jupiter”断言与当前路径箭头协议文字行为不一致，不属于公告改动；当前全量检查剩余 Solana 静态闭包超预算0.01KB，公告 feature 未进入该闭包。
 - 2026-07-22 开发环境静态 JSON 数据源已从强制 `/testResources` 切回 `VITE_STATIC_DATA_BASE_URL` 配置的线上服务，生产配置行为不变；线上 Manifest `schemaVersion=2` 且包含 announcements entry，当前公告 payload 为合法空列表。31 项静态数据/公告定向测试、1419 项全量单元测试、TypeScript、lint、RPC、i18n、静态资源与生产日志检查通过；Control Chrome 确认开发页面 Banner 图片从 `https://app.muskswap.club/data/**` 加载、公告弹层显示“暂无公告”且控制台无警告或错误。完整 `pnpm run check` 仍只剩已记录的 Solana 静态闭包36.01KB超出36KB门禁0.01KB。
-- 本地首屏测量固定覆盖五类 profile；最新 Fast 4G + 4× CPU 测量全部通过，无禁止 chunk、console error 和横向溢出。时序明细只保存在 `.tmp/first-screen-load-latest.json`，不在文档固化易受机器状态影响的耗时快照。
+- 本地首屏测量固定覆盖无钱包、BSC/Base 冷启动、双向热切链和 Solana 共 9 类 profile；最新 Fast 4G + 4× CPU 测量全部通过，无禁止 chunk、console error、横向溢出或 Core 后 20KiB runtime 同窗启动。时序明细只保存在 `.tmp/first-screen-load-latest.json`。
 - RouteFi 原生币 MAX 当前按 2,500,000 gas 初始安全预算预留费用；route-specific 成功预估会在当前会话以额外 10% headroom 收敛预算，最终交易仍必须通过实时 `eth_estimateGas`。
 - 2026-07-21 合约错误统一解析改动的 86 项定向单元测试、TypeScript、全量 lint 和 i18n 均通过；全量单元测试为 1369/1372 通过，剩余 3 项仍是仓库既有静态数据 fixture 与 manifest SHA-256 不一致（BSC token list、BSC ranking 及 banner 联动校验），与本轮错误解析无关。
 - 2026-07-21 移动端设置弹层键盘适配的 25 项定向单元测试、TypeScript、全量 lint、i18n 和生产构建门禁通过；Chrome 以 390×844 → 390×520 模拟软键盘压缩后，设置弹层底部跟随至 520px，自定义滑点输入框位于 375–391px 可见区域。全量单元测试为 1370/1373 通过，剩余仍是上述 3 项既有静态数据 hash 不一致。

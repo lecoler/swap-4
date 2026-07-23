@@ -1,8 +1,8 @@
 import { requestDelayedRefreshIdleCallback } from '../../../../../shared/scheduler/global-refresh-scheduler';
-import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../../../../../shared/scheduler/idle-timing';
 import {
   SEED_QUOTE_FALLBACK_DELAY_MS,
   SEED_QUOTE_IDLE_TIMEOUT_MS,
+  SEED_QUOTE_MIN_DELAY_MS,
 } from './swap-page-constants';
 
 export function scheduleSelectionOrchestratorIdle(callback: () => void): () => void {
@@ -11,7 +11,7 @@ export function scheduleSelectionOrchestratorIdle(callback: () => void): () => v
     callback,
     SEED_QUOTE_IDLE_TIMEOUT_MS,
     SEED_QUOTE_FALLBACK_DELAY_MS,
-    FIRST_SCREEN_IDLE_MIN_DELAY_MS,
+    SEED_QUOTE_MIN_DELAY_MS,
     'selection-orchestrator',
   );
 }

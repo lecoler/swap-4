@@ -16,6 +16,7 @@ import { useTxNotifications } from './domains/tx/use-tx-notifications';
 import { AppHeader } from './layout/AppHeader';
 import type { SelectableNetwork } from '../../config/networks';
 import { useFirstScreenIdleReady } from '../../shared/hooks/use-first-screen-idle-ready';
+import { ANNOUNCEMENT_IDLE_MIN_DELAY_MS } from '../../shared/scheduler/idle-timing';
 import {
   loadEvmChainFeatureProfiles,
   type EvmFeatureProfileKey,
@@ -93,6 +94,7 @@ const EVM_LOCALE_MODULES: LocaleMessageModule[] = ['app', 'evm'];
 const EVM_LIQUIDITY_LOCALE_MODULES: LocaleMessageModule[] = ['app', 'evm', 'liquidity'];
 const FULL_RPC_SELECTION_FALLBACK_DELAY_MS = 8_000;
 const FULL_RPC_SELECTION_IDLE_TIMEOUT_MS = 2_000;
+const FULL_RPC_SELECTION_MIN_DELAY_MS = 2_800;
 const SWAP_FEATURE_PROFILES = ['tokens', 'gas', 'routeFi', 'handlerProfile'] as const satisfies readonly EvmFeatureProfileKey[];
 const LIQUIDITY_FEATURE_PROFILES = ['tokens', 'gas', 'liquidity'] as const satisfies readonly EvmFeatureProfileKey[];
 
@@ -125,7 +127,13 @@ export async function preloadInitialEvmRoute(
 
 if (typeof window !== 'undefined' && routeFromLocation(window.location.pathname).id === 'swap') {
   void loadSwapPage();
-  if (import.meta.env.MODE !== 'test') void preloadPrimaryBanner().catch(() => undefined);
+  if (import.meta.env.MODE !== 'test') {
+    void preloadPrimaryBanner().catch(() => undefined);
+    void loadEvmChainFeatureProfiles(
+      resolveInitialChainId(undefined),
+      SWAP_FEATURE_PROFILES,
+    ).catch(() => undefined);
+  }
 }
 
 interface EvmShellProps {
@@ -293,7 +301,10 @@ export function EvmShell(props: EvmShellProps) {
     || walletDetailsOpen
     || networkOpen
     || historyOpen;
-  const announcementIdleReady = useFirstScreenIdleReady(primaryContentReady);
+  const announcementIdleReady = useFirstScreenIdleReady(
+    primaryContentReady,
+    ANNOUNCEMENT_IDLE_MIN_DELAY_MS,
+  );
   const AnnouncementControllerHost = useLazyComponent(
     announcementIdleReady || announcementOpenRequest > 0,
     loadAnnouncementControllerHost,
@@ -309,6 +320,7 @@ export function EvmShell(props: EvmShellProps) {
     let cancelled = false;
     let idleHandle: number | undefined;
     let fallbackHandle: number | undefined;
+    let delayHandle: number | undefined;
     let taskHandle: number | undefined;
     const startFullSelection = () => {
       if (cancelled) return;
@@ -328,13 +340,17 @@ export function EvmShell(props: EvmShellProps) {
       ? primaryStaticContentReadyChainId === chainId
       : nonSwapRouteReady;
     if (primaryContentReady) {
-      scheduleFullSelection();
+      delayHandle = window.setTimeout(
+        scheduleFullSelection,
+        FULL_RPC_SELECTION_MIN_DELAY_MS,
+      );
     } else {
       fallbackHandle = window.setTimeout(scheduleFullSelection, FULL_RPC_SELECTION_FALLBACK_DELAY_MS);
     }
     return () => {
       cancelled = true;
       if (fallbackHandle !== undefined) window.clearTimeout(fallbackHandle);
+      if (delayHandle !== undefined) window.clearTimeout(delayHandle);
       if (taskHandle !== undefined) window.clearTimeout(taskHandle);
       if (idleHandle !== undefined && typeof window.cancelIdleCallback === 'function') {
         window.cancelIdleCallback(idleHandle);

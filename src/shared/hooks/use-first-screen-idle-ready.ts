@@ -4,7 +4,7 @@ import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../scheduler/idle-timing';
 const FIRST_SCREEN_IDLE_TIMEOUT_MS = 1_800;
 const FIRST_SCREEN_IDLE_FALLBACK_DELAY_MS = 1_200;
 
-function requestFirstScreenIdleReady(callback: () => void): () => void {
+function requestFirstScreenIdleReady(callback: () => void, minDelayMs: number): () => void {
   let cancelled = false;
   let idleReady = false;
   let delayReady = false;
@@ -19,7 +19,7 @@ function requestFirstScreenIdleReady(callback: () => void): () => void {
   const delayHandle = window.setTimeout(() => {
     delayReady = true;
     runIfReady();
-  }, FIRST_SCREEN_IDLE_MIN_DELAY_MS);
+  }, minDelayMs);
 
   if (typeof window.requestIdleCallback === 'function') {
     idleHandle = window.requestIdleCallback(() => {
@@ -42,7 +42,10 @@ function requestFirstScreenIdleReady(callback: () => void): () => void {
   };
 }
 
-export function useFirstScreenIdleReady(enabled = true): boolean {
+export function useFirstScreenIdleReady(
+  enabled = true,
+  minDelayMs = FIRST_SCREEN_IDLE_MIN_DELAY_MS,
+): boolean {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -50,8 +53,8 @@ export function useFirstScreenIdleReady(enabled = true): boolean {
       setReady(false);
       return undefined;
     }
-    return requestFirstScreenIdleReady(() => setReady(true));
-  }, [enabled]);
+    return requestFirstScreenIdleReady(() => setReady(true), minDelayMs);
+  }, [enabled, minDelayMs]);
 
   return ready;
 }

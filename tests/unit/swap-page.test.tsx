@@ -21,7 +21,7 @@ import { loadAtomicBatchSupport } from '../../src/ecosystems/evm/domains/wallet/
 import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx, waitForSubmittedTxReceipt } from '../../src/ecosystems/evm/domains/wallet/transactions';
 import { requestQuoteFromRegistry } from '../../src/ecosystems/evm/domains/quotes/quote-polling';
 import { executeAggregateReadPlan } from '../../src/ecosystems/evm/domains/rpc/aggregate-read-plan';
-import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../../src/shared/scheduler/idle-timing';
+import { SEED_QUOTE_MIN_DELAY_MS } from '../../src/ecosystems/evm/features/swap/page/swap-page-constants';
 import { buildRouteFiOnchainFinalQuote } from '../../src/ecosystems/evm/domains/routefi/onchain/final-quote';
 import { buildNativeWrapFinalQuote } from '../../src/ecosystems/evm/domains/quotes/native-wrap/native-wrap-final-quote';
 import { buildInternalFinalQuote } from '../../src/ecosystems/evm/domains/quotes/internal/internal-trade-plan';
@@ -681,14 +681,14 @@ async function drainIdleCallbacks(idleCallbacks: IdleRequestCallback[]) {
     });
     await flushEffects();
     await flushDynamicImports();
-    await advanceTimersAndFlush(FIRST_SCREEN_IDLE_MIN_DELAY_MS);
+    await advanceTimersAndFlush(SEED_QUOTE_MIN_DELAY_MS);
     await flushDynamicImports();
   }
 }
 
 async function advanceSelectionOrchestratorFallback() {
   await advanceTimersAndFlush(1_200);
-  await advanceTimersAndFlush(1_000);
+  await advanceTimersAndFlush(SEED_QUOTE_MIN_DELAY_MS);
 }
 
 async function advanceSwapRefreshTick() {
@@ -1640,7 +1640,7 @@ describe('SwapPage quote timing', () => {
     await act(async () => {
       idleCallback?.({ didTimeout: false, timeRemaining: () => 50 });
     });
-    await advanceTimersAndFlush(FIRST_SCREEN_IDLE_MIN_DELAY_MS);
+    await advanceTimersAndFlush(SEED_QUOTE_MIN_DELAY_MS);
 
     const seedRequest = previewCalls()[0][1];
     expect(seedRequest.payAmount).toBe('0.1');
@@ -2076,7 +2076,7 @@ describe('SwapPage quote timing', () => {
 
     await advanceTimersAndFlush(1_200);
     expect(tokenBalancePrefetchRuntimeMock.prefetch).not.toHaveBeenCalled();
-    await advanceTimersAndFlush(900);
+    await advanceTimersAndFlush(2_400);
 
     expect(tokenBalancePrefetchRuntimeMock.prefetch).toHaveBeenCalledWith(expect.objectContaining({
       owner: wallet.account,
@@ -2598,6 +2598,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
     expect(tokenRankingRuntimeMock.load).not.toHaveBeenCalled();
     await advanceTimersAndFlush(1_200);
+    await advanceTimersAndFlush(1_600);
     await advanceTimersAndFlush(300);
 
     await waitFor(() => expect(tokenRankingRuntimeMock.load).toHaveBeenCalledWith(expect.objectContaining({ chainId: 56 })));

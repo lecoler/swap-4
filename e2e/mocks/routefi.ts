@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { decodeFunctionData, encodeAbiParameters, encodeFunctionResult, parseAbiParameters } from 'viem';
 import { MULTICALL3_ADDRESS, ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { loadEvmChainFeatureProfiles } from '../../src/ecosystems/evm/config/chain-feature-profiles';
 import { getRpcHttpUrls, getRpcNodeConfig } from '../../src/ecosystems/evm/config/node';
 import { handlerDetectAbi } from '../../src/ecosystems/evm/domains/handler/handler-detect-abi';
 import { handlerPriceAbi } from '../../src/ecosystems/evm/domains/handler/handler-price-abi';
@@ -27,6 +28,8 @@ interface JsonRpcRequest {
   method?: string;
   params?: unknown[];
 }
+
+await loadEvmChainFeatureProfiles(56, ['tokens', 'routeFi', 'handlerProfile']);
 
 const routeFiBscConfig = getRouteFiOnchainConfig(56);
 if (!routeFiBscConfig.enabled) throw new Error('BSC RouteFi Onchain mock requires enabled config');

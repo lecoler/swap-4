@@ -29,7 +29,6 @@
 | 后端交付 | [`backend/README.md`](backend/README.md) | 后端交付入口 |
 | 后端交付 | [`backend/static-json-data-backend-integration.md`](backend/static-json-data-backend-integration.md) | 当前静态 JSON 数据发布契约 |
 | 后端交付 | [`backend/announcements-static-json-backend-plan.md`](backend/announcements-static-json-backend-plan.md) | 公告静态 JSON 的后端增量开发与对接计划 |
-| 待执行计划 | [`plans/evm-shared-runtime-loading-optimization.md`](plans/evm-shared-runtime-loading-optimization.md) | BSC/Base 共用 EVM 运行时、链能力配置化与加载优化计划 |
 
 ## 已清理内容
 

@@ -8,6 +8,7 @@ import {
   scheduleSelectionOrchestrator,
   scheduleSelectionOrchestratorIdle,
 } from '../../src/ecosystems/evm/features/swap/page/selection-idle';
+import { SEED_QUOTE_MIN_DELAY_MS } from '../../src/ecosystems/evm/features/swap/page/swap-page-constants';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
 const tokenA: Token = {
@@ -72,7 +73,7 @@ describe('swap page helpers', () => {
     const cancel = scheduleSelectionOrchestratorIdle(callback);
     await vi.advanceTimersByTimeAsync(0);
     expect(callback).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(799);
+    await vi.advanceTimersByTimeAsync(SEED_QUOTE_MIN_DELAY_MS - 1);
     expect(callback).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(callback).toHaveBeenCalledOnce();
