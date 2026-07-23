@@ -1,4 +1,20 @@
-import { createPublicClient, fallback, http, webSocket, type Transport } from 'viem';
+import {
+  createClient,
+  fallback,
+  http,
+  webSocket,
+  type Client,
+  type PublicClient,
+  type Transport,
+} from 'viem';
+import {
+  call,
+  estimateGas,
+  getBalance,
+  multicall,
+  readContract,
+  waitForTransactionReceipt,
+} from 'viem/actions';
 import { getChain, toViemChain } from '../../config/chains';
 import { getPrimaryRpcHttpUrl } from '../../config/node';
 import {
@@ -48,8 +64,26 @@ function endpointTransport(endpoint: RuntimeRpcEndpoint): Transport {
   return monitorTransport(http(endpoint.url, { fetchFn: monitoredFetch(endpoint), retryCount: 0 }), endpoint);
 }
 
-const clientCache = new Map<string, ReturnType<typeof createPublicClient>>();
-const endpointClientCache = new Map<string, ReturnType<typeof createPublicClient>>();
+type PublicReadActions = Pick<
+  PublicClient,
+  'call' | 'estimateGas' | 'getBalance' | 'multicall' | 'readContract' | 'waitForTransactionReceipt'
+>;
+type PublicReadClient = Client & PublicReadActions;
+
+function withPublicReadActions(client: Client): PublicReadClient {
+  const actions: PublicReadActions = {
+    call: (parameters) => call(client, parameters),
+    estimateGas: (parameters) => estimateGas(client, parameters),
+    getBalance: (parameters) => getBalance(client, parameters),
+    multicall: (parameters) => multicall(client, parameters),
+    readContract: (parameters) => readContract(client, parameters),
+    waitForTransactionReceipt: (parameters) => waitForTransactionReceipt(client, parameters),
+  };
+  return Object.assign(client, actions);
+}
+
+const clientCache = new Map<string, PublicReadClient>();
+const endpointClientCache = new Map<string, PublicReadClient>();
 
 function endpointSignature(endpoints: RuntimeRpcEndpoint[]): string {
   return endpoints
@@ -57,7 +91,7 @@ function endpointSignature(endpoints: RuntimeRpcEndpoint[]): string {
     .join('|');
 }
 
-const batchClientCache = new Map<string, ReturnType<typeof createPublicClient>>();
+const batchClientCache = new Map<string, PublicReadClient>();
 
 export function createPublicReadEndpointClient(endpoint: RuntimeRpcEndpoint) {
   if (!endpoint.url) throw new Error(`RPC endpoint ${endpoint.id} has no URL`);
@@ -66,11 +100,11 @@ export function createPublicReadEndpointClient(endpoint: RuntimeRpcEndpoint) {
   if (cached) return cached;
 
   const chain = getChain(endpoint.chainId);
-  const client = createPublicClient({
+  const client = withPublicReadActions(createClient({
     batch: { multicall: true },
     chain: toViemChain(chain),
     transport: endpointTransport(endpoint),
-  });
+  }));
   endpointClientCache.set(cacheKey, client);
   return client;
 }
@@ -83,7 +117,7 @@ export function createPublicReadBatchClient(chainId: number) {
   if (cached) return cached;
 
   const chain = getChain(chainId);
-  const client = createPublicClient({
+  const client = withPublicReadActions(createClient({
     chain: toViemChain(chain),
     transport: monitorTransport(http(endpoint.url, {
       batch: {
@@ -93,7 +127,7 @@ export function createPublicReadBatchClient(chainId: number) {
       fetchFn: monitoredFetch(endpoint),
       retryCount: 0,
     }), endpoint),
-  });
+  }));
   batchClientCache.set(cacheKey, client);
   return client;
 }
@@ -111,12 +145,12 @@ export function createPublicReadClient(chainId: number) {
     ? fallback(transports, { rank: false, retryCount: 0 })
     : transports[0] ?? http(getPrimaryRpcHttpUrl(chainId));
 
-  const client = createPublicClient({
+  const client = withPublicReadActions(createClient({
     batch: { multicall: true },
     chain: toViemChain(chain),
     // RPC 顺序来自启动测速；这里显式关闭 viem 持续 ranking，只保留失败切换。
     transport,
-  });
+  }));
   clientCache.set(cacheKey, client);
   return client;
 }
