@@ -43,29 +43,32 @@
 
 | 指标 | 当前值 | 当前预算/状态 |
 | --- | ---: | --- |
-| `SwapPage` gzip | 21,627B / 21.12KiB | 硬上限 21,632B，仅剩 5B |
-| `LiquidityPage` gzip | 15.51KiB | 超过 15KiB 普通页面预算 |
-| `SolanaShell` gzip | 15.15KiB | 低于 18KiB |
-| `SolanaShell` 静态闭包 | 36.37KiB | 超过 36KiB 硬门禁 |
-| `evm-viem` gzip | 68.88KiB | 单 chunk 低于 90KiB 建议值 |
-| `evm-crypto` gzip | 18.71KiB | 被 `evm-viem` 静态依赖 |
-| EVM viem+crypto 实际闭包 | 87.59KiB | 尚无独立闭包预算 |
+| `SwapPage` gzip | 20,981B / 20.49KiB | 硬上限 21,632B，剩余 651B |
+| `LiquidityPage` gzip | 15,284B / 14.93KiB | 已纳入 15KiB 硬门禁 |
+| `SolanaShell` gzip | 15,547B / 15.18KiB | 低于 18KiB |
+| `SolanaShell` 静态闭包 | 36,634B / 35.78KiB | 已恢复到 36KiB 硬门禁内 |
+| `evm-viem` gzip | 70,535B / 68.88KiB | 单 chunk 低于 90KiB 建议值 |
+| `evm-crypto` gzip | 19,154B / 18.71KiB | 被 `evm-viem` 静态依赖 |
+| EVM viem+crypto 组合 | 89,689B / 87.59KiB | 完整 viem 静态闭包为 97,425B / 95.14KiB |
 
-以下 Fast 4G + 4× CPU Base/BSC 数据来自本轮人工临时测量：
+以下 Fast 4G + 4× CPU Base/BSC 数据来自阶段 0 自动化脚本，每个场景连续运行 3 次并取中位数：
 
 | 场景 | Swap Core Ready | Core JS | Core 脚本请求 |
 | --- | ---: | ---: | ---: |
-| BSC 未连接 | 1965ms | 88,907B | 25 |
-| BSC 已授权 | 1993ms | 88,907B | 25 |
-| Base 未连接 | 1977ms | 88,907B | 25 |
-| Base 已授权 | 1995ms | 88,907B | 25 |
+| BSC 未连接 | 1993ms | 88,233B | 25 |
+| BSC 已授权 | 1971ms | 88,233B | 25 |
+| Base 未连接 | 1971ms | 88,233B | 25 |
+| Base 已授权 | 1966ms | 88,233B | 25 |
 
-Base 与 BSC Core 资源集合相同，与当前代码共用 EVM 入口的事实一致。主要优化空间位于 Core Ready 后的后台任务：Base 未连接/已授权场景在 Core Ready 后到第 3 秒分别继续下载约 137KiB/109KiB 脚本，其中 viem+crypto 与 Banner/LCP 存在竞争。
+Base 与 BSC Core 资源集合相同，与当前代码共用 EVM 入口的事实一致。主要优化空间位于 Core Ready 后的后台任务：Base 未连接/已授权场景在 Core Ready 到 LCP 之间分别继续下载约 134.07KiB/106.79KiB 脚本，viem+crypto 与 Banner/LCP 存在竞争。正式测量继续要求相同环境至少 3 次并比较中位数，不以单次公网 RPC/API 波动作为验收结论。
 
-现有 `scripts/measure-first-screen.mjs` 仍把 Provider 和用户偏好固定为 BSC，
-因此上述 Base 数值只能作为问题定位参考，不能作为正式回归基线。阶段 0
-完成自动化场景后，才生成唯一有效的正式基线。正式测量必须使用相同环境
-连续运行至少 3 次并比较中位数，不以单次公网 RPC/API 波动作为验收结论。
+## 执行进度
+
+- 阶段 0 已于 2026-07-23 完成：Base/BSC 冷启动与双向热切链测量、三阶段资源统计、viem vendor 闭包、入口小 chunk 和链专属模块归属均已自动化。
+- `SolanaShell` 静态闭包通过延后交易失败格式化 runtime 恢复到 35.78KiB。
+- `LiquidityPage` 通过按管理 Tab 加载仓位面板恢复到 14.93KiB，并新增 15KiB 构建硬门禁。
+- BSC 内盘募集币表改为仅在内盘初始化时加载，`SwapPage` 降到 20.49KiB，且 Base/BSC 专属模块均不再被核心入口静态引用。
+- 下一步进入阶段 1：在加载 allowance 等重型 runtime 前完成轻量适用性判断。
 
 ## 目标架构
 

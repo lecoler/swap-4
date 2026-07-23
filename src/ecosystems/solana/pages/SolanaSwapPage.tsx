@@ -7,7 +7,6 @@ import { Button } from '../../../shared/components/Button';
 import type { ActiveStaticBanner, ActiveStaticTokenRankingItem } from '../../../shared/static-data';
 import { readTokenRankingVisibility, writeTokenRankingVisibility } from '../../../shared/token-ranking/visibility';
 import { logDevEvent } from '../../../shared/debug/dev-event-log';
-import { formatOnChainError } from '../../../shared/errors/onchain-error';
 import { formatBalanceAmount, formatUsdAmount } from '../../../shared/format/number';
 import { useLazyComponent } from '../../../shared/hooks/useLazyComponent';
 import {
@@ -941,6 +940,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
       void refreshBalances({ force: true });
       setQuote(undefined);
     } catch (error) {
+      const { formatOnChainError } = await import('../../../shared/errors/onchain-error');
       props.onTransaction({
         status: 'failed',
         title: t('Failed'),

@@ -23,7 +23,6 @@ import { useLiquidityTokenRegistry } from '../use-liquidity-token-registry';
 import { useLiquidityTokenBalances } from '../use-liquidity-token-balances';
 import { useLiquiditySubmit } from '../use-liquidity-submit';
 import { LiquidityPairSelector } from '../components/LiquidityPairSelector';
-import { ManageLiquidityPanel } from '../components/ManageLiquidityPanel';
 import { SettingsIcon } from '../../../../../shared/components/SettingsIcon';
 import {
   calculateInitialPrice,
@@ -80,6 +79,8 @@ const loadTokenSelector = () =>
 const loadSwapSettingsDialog = () => import('../../../components/SwapSettingsDialog').then((module) => module.SwapSettingsDialog);
 // 添加面板包含 V3 区间与金额联动逻辑，进入添加 tab 后再加载，避免拖慢流动性页首屏。
 const loadAddLiquidityPanel = () => import('../components/AddLiquidityPanel').then((module) => module.AddLiquidityPanel);
+const loadManageLiquidityPanel = () =>
+  import('../components/ManageLiquidityPanel').then((module) => module.ManageLiquidityPanel);
 const loadRemoveLiquidityCard = () =>
   import('../components/RemoveLiquidityCard').then((module) => module.RemoveLiquidityCard);
 
@@ -243,6 +244,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const TokenSelector = useLazyComponent(selectorSide !== null, loadTokenSelector);
   const SwapSettingsDialog = useLazyComponent(settingsOpen, loadSwapSettingsDialog);
   const AddLiquidityPanel = useLazyComponent(activeTab === 'add', loadAddLiquidityPanel);
+  const ManageLiquidityPanel = useLazyComponent(activeTab === 'manage', loadManageLiquidityPanel);
   const gasSettings = useGasSpeedSettings({ chainId, wallet: props.wallet });
   const batchSettings = useBatchSettings({ wallet: props.wallet });
 
@@ -1059,7 +1061,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
           />
         ) : activeTab === 'add' ? (
           <div class="route-loading">{t('Loading')}</div>
-        ) : (
+        ) : ManageLiquidityPanel ? (
           <ManageLiquidityPanel
             canQueryPair={canQueryPair}
             poolLoading={poolLookup.loading}
@@ -1113,6 +1115,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
             onQueryPair={queryPair}
             onAddLiquidityShortcut={() => setActiveTab('add')}
           />
+        ) : (
+          <div class="route-loading">{t('Loading')}</div>
         )}
       </div>
       {TokenSelector && selectorSide ? (

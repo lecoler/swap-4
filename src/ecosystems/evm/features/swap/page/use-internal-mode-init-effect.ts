@@ -2,7 +2,6 @@ import { useEffect, type Dispatch, type StateUpdater } from 'preact/hooks';
 import { getChain, ZERO_ADDRESS } from '../../../config/chains';
 import { t } from '../../../../../shared/i18n';
 import type { Address, Token } from '../../../domains/routefi/types';
-import { findInternalRaisedToken } from '../../../domains/quotes/internal/internal-raised-tokens';
 import type { InternalPoolKind, InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
 import type { OpenFourRuntime } from '../../../domains/quotes/internal/openfour-mapper';
 import type { RefreshTaskHandle } from '../../../../../shared/scheduler/global-refresh-scheduler';
@@ -25,6 +24,7 @@ async function resolveRaisedToken(
 ): Promise<Token | undefined> {
   const existing = tokens.find((token) => sameTokenAddress(token.address, address));
   if (existing) return existing;
+  const { findInternalRaisedToken } = await import('../../../domains/quotes/internal/internal-raised-tokens');
   const raised = findInternalRaisedToken(kind, address);
   if (!raised) {
     if (kind !== 'openfour' || sameTokenAddress(address, ZERO_ADDRESS)) return undefined;
