@@ -279,6 +279,35 @@ describe('SwapSettingsDialog', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
+  it('shows and disables a fixed gas option below the network requirement', () => {
+    const onGasSpeedChange = vi.fn();
+    render(
+      <SwapSettingsDialog
+        {...defaultSettingsProps}
+        gasOptions={[
+          { key: 'default', labelKey: 'Default', label: 'Default', gasPriceWei: '400000000' },
+          {
+            key: 'standard',
+            labelKey: 'Standard',
+            label: 'Standard (0.2)',
+            gasPriceWei: '200000000',
+            valueGwei: '0.2',
+            disabled: true,
+            unavailableReason: 'below-minimum',
+          },
+        ]}
+        selectedGasSpeed="standard"
+        onGasSpeedChange={onGasSpeedChange}
+      />,
+    );
+
+    const unavailable = screen.getByRole('button', { name: '标准 (0.2) · 暂不可用' });
+    expect((unavailable as HTMLButtonElement).disabled).toBe(true);
+    expect(unavailable.getAttribute('title')).toBe('当前设置的 Gas 价格低于网络要求。');
+    fireEvent.click(unavailable);
+    expect(onGasSpeedChange).not.toHaveBeenCalled();
+  });
+
   it('shows gas saving switch and explains it with tooltip', async () => {
     const onGasSavingChange = vi.fn();
     const { container } = render(

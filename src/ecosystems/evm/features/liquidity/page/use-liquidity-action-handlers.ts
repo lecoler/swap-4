@@ -1,6 +1,5 @@
 import { useState } from 'preact/hooks';
 import type { GasSpeedKey } from '../../../domains/wallet/gas-speed';
-import { resolveGasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import type { TradeRecord, TxHistoryType } from '../../../domains/history/trade-history';
 import { notifyTxSubmitted } from '../../../domains/tx/tx-notifications';
@@ -49,6 +48,8 @@ interface UseLiquidityActionHandlersInput {
   canBuildV3Action: boolean;
   chainId: number;
   defaultGasPriceWei?: string;
+  gasPriceWei?: string;
+  gasPriceBlocked?: boolean;
   dexType: LiquidityDexType | '';
   hasInsufficientLiquidityBalance: boolean;
   initialPriceInput: string;
@@ -99,11 +100,13 @@ export function useLiquidityActionHandlers(input: UseLiquidityActionHandlersInpu
   const [submittingLiquidityAction, setSubmittingLiquidityAction] = useState<LiquiditySubmittingAction>();
 
   const currentGasOverrides = () =>
-    resolveGasSpeedOverrides({
-      chainId: input.chainId,
-      selectedGasSpeed: input.selectedGasSpeed,
-      defaultGasPriceWei: input.defaultGasPriceWei,
-    });
+    input.gasPriceWei ? { gasPrice: input.gasPriceWei } : {};
+
+  const rejectBlockedGasPrice = (): boolean => {
+    if (!input.gasPriceBlocked) return false;
+    input.setActionError(t('The configured gas price is below the current network requirement.'));
+    return true;
+  };
 
   const refreshLiquidityView = async () => {
     // 链上操作成功后重新读取当前页面数据，避免继续展示过期余额、仓位或收益。
@@ -164,6 +167,7 @@ export function useLiquidityActionHandlers(input: UseLiquidityActionHandlersInpu
   };
 
   const submitAddLiquidity = async () => {
+    if (rejectBlockedGasPrice()) return;
     const tokenA = input.tokenA;
     const tokenB = input.tokenB;
     const dexType = input.dexType;
@@ -274,6 +278,7 @@ export function useLiquidityActionHandlers(input: UseLiquidityActionHandlersInpu
   };
 
   const submitRemoveLiquidity = async () => {
+    if (rejectBlockedGasPrice()) return;
     if (input.removeLiquidityButtonState.disabled) {
       input.setActionError(input.removeLiquidityButtonState.label);
       return;
@@ -343,6 +348,7 @@ export function useLiquidityActionHandlers(input: UseLiquidityActionHandlersInpu
   };
 
   const submitCollectFees = async () => {
+    if (rejectBlockedGasPrice()) return;
     const tokenA = input.tokenA;
     const tokenB = input.tokenB;
     const dexType = input.dexType;

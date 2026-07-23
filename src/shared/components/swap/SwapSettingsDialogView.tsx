@@ -11,6 +11,8 @@ import { Tooltip } from '../Tooltip';
 export interface SwapSettingsOptionView {
   key: string;
   label: string;
+  disabled?: boolean;
+  title?: string;
 }
 
 export interface SwapSettingsSpeedView {
@@ -139,7 +141,13 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
                 class={`gas-speed-option${props.speedSetting?.selectedKey === option.key ? ' active' : ''}`}
                 key={option.key}
                 type="button"
-                onClick={() => props.speedSetting?.onChange(option.key)}
+                disabled={option.disabled}
+                aria-disabled={option.disabled ? 'true' : undefined}
+                title={option.title}
+                onClick={() => {
+                  if (option.disabled) return;
+                  props.speedSetting?.onChange(option.key);
+                }}
               >
                 {option.label}
               </button>

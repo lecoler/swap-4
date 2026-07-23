@@ -1301,6 +1301,16 @@ html[data-theme='dark'] .explorer-link-icon {
   outline: 0;
 }
 
+.gas-speed-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.gas-speed-option:disabled:hover {
+  background: transparent;
+  box-shadow: none;
+}
+
 .slippage-custom {
   background: var(--panel-elevated);
   background: color-mix(in srgb, var(--panel-elevated) 78%, var(--control-bg));

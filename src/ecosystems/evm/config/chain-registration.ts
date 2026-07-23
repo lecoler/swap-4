@@ -49,6 +49,7 @@ export type EvmChainFeatureLoader<TModule = unknown> = () => Promise<TModule>;
 export interface EvmGasProfile<TChainId extends number = number> {
   readonly chainId: TChainId;
   readonly presets: readonly GasSpeedPreset[];
+  readonly fixedPriceMinimum?: 'latest-block-base-fee';
 }
 
 export interface EvmTokenProfile<TChainId extends number = number> {

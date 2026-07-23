@@ -44,7 +44,13 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
         ),
         options: props.gasOptions.map((option) => ({
           key: option.key,
-          label: option.key === 'default' && props.gasLoading ? t('Default') : formatGasSpeedOptionLabel(option, t),
+          label: `${option.key === 'default' && props.gasLoading ? t('Default') : formatGasSpeedOptionLabel(option, t)}${
+            option.disabled ? ` · ${t('Unavailable')}` : ''
+          }`,
+          disabled: option.disabled,
+          title: option.disabled
+            ? t('The configured gas price is below the current network requirement.')
+            : undefined,
         })),
         selectedKey: props.selectedGasSpeed,
         onChange: (key) => props.onGasSpeedChange(key as GasSpeedKey),

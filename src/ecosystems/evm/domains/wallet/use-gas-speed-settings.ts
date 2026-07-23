@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
 import { requestDelayedRefreshIdleCallback } from '../../../../shared/scheduler/global-refresh-scheduler';
 import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../../../../shared/scheduler/idle-timing';
+import { getLoadedEvmFeatureProfiles } from '../../config/chain-feature-profiles';
 import { getCachedWalletGasPriceWei, loadWalletGasPriceWei } from './wallet-gas-price';
+import { getCachedWalletBaseFeeWei, loadWalletBaseFeeWei } from './wallet-base-fee';
 import {
   type GasSpeedKey,
   getGasSpeedOptions,
@@ -27,11 +29,23 @@ export function useGasSpeedSettings(input: UseGasSpeedSettingsInput) {
     getCachedWalletGasPriceWei(input.wallet),
   );
   const [gasLoading, setGasLoading] = useState(false);
+  const gasProfile = getLoadedEvmFeatureProfiles(input.chainId).gas;
+  const requiresMinimumGasPrice = gasProfile?.fixedPriceMinimum === 'latest-block-base-fee';
+  const [minimumGasPriceWei, setMinimumGasPriceWei] = useState<string | undefined>(() =>
+    requiresMinimumGasPrice ? getCachedWalletBaseFeeWei(input.wallet) : undefined,
+  );
 
   const refreshDefaultGasPrice = useCallback(async (): Promise<string | undefined> => {
     setGasLoading(true);
     try {
       const gasPriceWei = input.wallet ? await loadWalletGasPriceWei(input.wallet) : undefined;
+      if (input.wallet && requiresMinimumGasPrice) {
+        try {
+          setMinimumGasPriceWei(await loadWalletBaseFeeWei(input.wallet));
+        } catch {
+          setMinimumGasPriceWei(undefined);
+        }
+      }
       setDefaultGasPriceWei(gasPriceWei);
       return gasPriceWei;
     } catch {
@@ -41,16 +55,20 @@ export function useGasSpeedSettings(input: UseGasSpeedSettingsInput) {
     } finally {
       setGasLoading(false);
     }
-  }, [input.chainId, input.wallet]);
+  }, [input.chainId, input.wallet, requiresMinimumGasPrice]);
 
   useEffect(() => {
     setSelectedGasSpeed(getStoredGasSpeedKey(input.chainId, input.storage));
     setDefaultGasPriceWei(getCachedWalletGasPriceWei(input.wallet));
-  }, [input.chainId, input.storage, input.wallet]);
+    setMinimumGasPriceWei(
+      requiresMinimumGasPrice ? getCachedWalletBaseFeeWei(input.wallet) : undefined,
+    );
+  }, [input.chainId, input.storage, input.wallet, requiresMinimumGasPrice]);
 
   useEffect(() => {
     if (!input.wallet) {
       setDefaultGasPriceWei(undefined);
+      setMinimumGasPriceWei(undefined);
       setGasLoading(false);
       return;
     }
@@ -60,10 +78,18 @@ export function useGasSpeedSettings(input: UseGasSpeedSettingsInput) {
     const refresh = async () => {
       setGasLoading(true);
       try {
-        const gasPriceWei = await loadWalletGasPriceWei(wallet);
-        if (active) setDefaultGasPriceWei(gasPriceWei);
-      } catch {
-        if (active) setDefaultGasPriceWei(undefined);
+        const [gasPriceResult, baseFeeResult] = await Promise.allSettled([
+          loadWalletGasPriceWei(wallet),
+          requiresMinimumGasPrice ? loadWalletBaseFeeWei(wallet) : Promise.resolve(undefined),
+        ]);
+        if (active) {
+          setDefaultGasPriceWei(
+            gasPriceResult.status === 'fulfilled' ? gasPriceResult.value : undefined,
+          );
+          setMinimumGasPriceWei(
+            baseFeeResult.status === 'fulfilled' ? baseFeeResult.value : undefined,
+          );
+        }
       } finally {
         if (active) setGasLoading(false);
       }
@@ -81,7 +107,7 @@ export function useGasSpeedSettings(input: UseGasSpeedSettingsInput) {
       active = false;
       cancel();
     };
-  }, [input.chainId, input.wallet]);
+  }, [input.chainId, input.wallet, requiresMinimumGasPrice]);
 
   const onGasSpeedChange = useCallback((key: GasSpeedKey) => {
     setSelectedGasSpeed(key);
@@ -89,21 +115,27 @@ export function useGasSpeedSettings(input: UseGasSpeedSettingsInput) {
   }, [input.chainId, input.storage]);
 
   const gasOptions = useMemo(
-    () => getGasSpeedOptions(input.chainId, defaultGasPriceWei),
-    [defaultGasPriceWei, input.chainId],
+    () => getGasSpeedOptions(input.chainId, defaultGasPriceWei, minimumGasPriceWei),
+    [defaultGasPriceWei, input.chainId, minimumGasPriceWei],
   );
+  const selectedGasOption = gasOptions.find((option) => option.key === selectedGasSpeed);
+  const gasPriceBlocked = Boolean(selectedGasOption?.disabled);
   const gasPriceWei = useMemo(
-    () => resolveGasPriceWei({ chainId: input.chainId, selectedGasSpeed, defaultGasPriceWei }),
-    [defaultGasPriceWei, input.chainId, selectedGasSpeed],
+    () => gasPriceBlocked
+      ? undefined
+      : resolveGasPriceWei({ chainId: input.chainId, selectedGasSpeed, defaultGasPriceWei }),
+    [defaultGasPriceWei, gasPriceBlocked, input.chainId, selectedGasSpeed],
   );
 
   return {
     selectedGasSpeed,
     defaultGasPriceWei,
+    minimumGasPriceWei,
     gasOptions,
     gasLoading,
     gasPriceWei,
     gasPriceReady: Boolean(gasPriceWei),
+    gasPriceBlocked,
     onGasSpeedChange,
     refreshDefaultGasPrice,
   };

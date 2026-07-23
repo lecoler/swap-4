@@ -1217,6 +1217,7 @@ export function SwapPage(props: SwapPageProps) {
     allowanceReady: routeFiReadinessActive ? routeFiAllowanceReady : undefined,
     capabilityReady: routeFiReadinessActive ? !batchSettings.gasSavingChecking : undefined,
     gasPriceReady: routeFiReadinessActive ? routeFiBatchPath || gasSettings.gasPriceReady : undefined,
+    gasPriceBlocked: gasSettings.gasPriceBlocked,
     chainId,
     currentQuoteKey,
     executablePreviewKey,

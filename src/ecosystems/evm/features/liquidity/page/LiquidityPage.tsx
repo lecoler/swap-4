@@ -648,6 +648,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
     canBuildV3Action,
     chainId,
     defaultGasPriceWei: gasSettings.defaultGasPriceWei,
+    gasPriceWei: gasSettings.gasPriceWei,
+    gasPriceBlocked: gasSettings.gasPriceBlocked,
     dexType,
     hasInsufficientLiquidityBalance,
     hasV3ClaimableYield,

@@ -3,6 +3,11 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGasSpeedSettings } from '../../src/ecosystems/evm/domains/wallet/use-gas-speed-settings';
 import type { Eip1193Provider, WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
+import { installEvmChainProfilesForTest } from '../../src/ecosystems/evm/config/chain-feature-profiles';
+import type { EvmChainRegistration } from '../../src/ecosystems/evm/config/chain-registration';
+import { ETHEREUM_CORE_PROFILE } from '../../src/ecosystems/evm/config/profiles/ethereum/core';
+import { ETHEREUM_GAS_PROFILE } from '../../src/ecosystems/evm/config/profiles/ethereum/gas';
+import { storeGasSpeedKey } from '../../src/ecosystems/evm/domains/wallet/gas-speed';
 
 const gasPriceCache = vi.hoisted(() => ({
   getCachedWalletGasPriceWei: vi.fn(),
@@ -10,6 +15,13 @@ const gasPriceCache = vi.hoisted(() => ({
 }));
 
 vi.mock('../../src/ecosystems/evm/domains/wallet/wallet-gas-price', () => gasPriceCache);
+
+const baseFeeCache = vi.hoisted(() => ({
+  getCachedWalletBaseFeeWei: vi.fn(),
+  loadWalletBaseFeeWei: vi.fn(),
+}));
+
+vi.mock('../../src/ecosystems/evm/domains/wallet/wallet-base-fee', () => baseFeeCache);
 
 function createWallet(provider: Eip1193Provider, chainId = 56): WalletState {
   return {
@@ -36,6 +48,9 @@ function Harness(props: {
       <output>
         {defaultOption.label}|{settings.defaultGasPriceWei ?? '-'}|{settings.gasLoading ? 'loading' : 'idle'}|{settings.selectedGasSpeed}
       </output>
+      <output aria-label="gas-safety">
+        {settings.gasPriceWei ?? '-'}|{settings.minimumGasPriceWei ?? '-'}|{settings.gasPriceBlocked ? 'blocked' : 'allowed'}
+      </output>
       <button type="button" onClick={() => settings.onGasSpeedChange('fast')}>
         fast
       </button>
@@ -58,6 +73,10 @@ describe('useGasSpeedSettings', () => {
     gasPriceCache.loadWalletGasPriceWei.mockReset();
     gasPriceCache.getCachedWalletGasPriceWei.mockReturnValue(undefined);
     gasPriceCache.loadWalletGasPriceWei.mockResolvedValue(undefined);
+    baseFeeCache.getCachedWalletBaseFeeWei.mockReset();
+    baseFeeCache.loadWalletBaseFeeWei.mockReset();
+    baseFeeCache.getCachedWalletBaseFeeWei.mockReturnValue(undefined);
+    baseFeeCache.loadWalletBaseFeeWei.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -148,5 +167,25 @@ describe('useGasSpeedSettings', () => {
 
     expect(storage.getItem('w.userPreferences.v2')).toContain('"gasSpeed":"fast"');
     expect(document.body.textContent).toContain('|idle|fast');
+  });
+
+  it('blocks a selected Ethereum fixed price below the latest block base fee', async () => {
+    installEvmChainProfilesForTest({
+      core: ETHEREUM_CORE_PROFILE,
+      loaders: {} as EvmChainRegistration<1>['loaders'],
+    }, { gas: ETHEREUM_GAS_PROFILE });
+    const storage = memoryStorage();
+    storeGasSpeedKey(1, 'standard', storage);
+    gasPriceCache.loadWalletGasPriceWei.mockResolvedValue('400000000');
+    baseFeeCache.loadWalletBaseFeeWei.mockResolvedValue('300000000');
+    const wallet = createWallet({ request: vi.fn() as Eip1193Provider['request'] }, 1);
+
+    render(<Harness chainId={1} wallet={wallet} storage={storage} />);
+    await runDelayedGasRefresh();
+
+    await waitFor(() => {
+      expect(document.querySelector('[aria-label="gas-safety"]')?.textContent)
+        .toBe('-|300000000|blocked');
+    });
   });
 });

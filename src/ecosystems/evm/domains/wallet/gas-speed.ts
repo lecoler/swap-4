@@ -17,6 +17,8 @@ export interface GasSpeedOption {
   label: string;
   gasPriceWei?: string;
   valueGwei?: string;
+  disabled?: boolean;
+  unavailableReason?: 'minimum-loading' | 'below-minimum';
 }
 
 type GasSpeedOptionInput = Omit<GasSpeedOption, 'label'>;
@@ -79,7 +81,13 @@ export function storeGasSpeedKey(chainId: number, key: GasSpeedKey, storage?: Ga
   }, resolveStorage(storage));
 }
 
-export function getGasSpeedOptions(chainId: number, defaultGasPriceWei?: string): GasSpeedOption[] {
+export function getGasSpeedOptions(
+  chainId: number,
+  defaultGasPriceWei?: string,
+  minimumGasPriceWei?: string,
+): GasSpeedOption[] {
+  const requiresMinimum = getLoadedEvmFeatureProfiles(chainId).gas?.fixedPriceMinimum
+    === 'latest-block-base-fee';
   const defaultOption = {
     key: DEFAULT_GAS_SPEED_KEY,
     labelKey: 'Default',
@@ -88,12 +96,24 @@ export function getGasSpeedOptions(chainId: number, defaultGasPriceWei?: string)
   };
   const options = [
     defaultOption,
-    ...getGasSpeedPresets(chainId).map((preset) => ({
-      key: preset.key,
-      labelKey: preset.labelKey,
-      gasPriceWei: parseGweiToWei(preset.gwei).toString(),
-      valueGwei: preset.gwei,
-    })),
+    ...getGasSpeedPresets(chainId).map((preset) => {
+      const gasPriceWei = parseGweiToWei(preset.gwei).toString();
+      const unavailableReason = requiresMinimum
+        ? minimumGasPriceWei === undefined
+          ? 'minimum-loading'
+          : BigInt(gasPriceWei) < BigInt(minimumGasPriceWei)
+            ? 'below-minimum'
+            : undefined
+        : undefined;
+      return {
+        key: preset.key,
+        labelKey: preset.labelKey,
+        gasPriceWei,
+        valueGwei: preset.gwei,
+        disabled: Boolean(unavailableReason),
+        unavailableReason,
+      };
+    }),
   ];
   return options.map((option) => ({ ...option, label: formatGasSpeedOptionLabel(option) }));
 }

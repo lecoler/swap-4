@@ -2,7 +2,6 @@ import type { Dispatch, StateUpdater } from 'preact/hooks';
 import { getChain, ZERO_ADDRESS } from '../../../config/chains';
 import type { TradeRecord } from '../../../domains/history/trade-history';
 import type { GasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
-import { resolveGasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
 import { switchWalletChain } from '../../../domains/wallet/eip1193';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { formatOnChainError, isUserRejectedError } from '../../../../../shared/errors/onchain-error';
@@ -84,6 +83,7 @@ export interface UseSwapSubmitInput {
   allowanceReady?: boolean;
   capabilityReady?: boolean;
   gasPriceReady?: boolean;
+  gasPriceBlocked?: boolean;
   editedSide: EditedSide;
   finalQuote?: FinalQuote;
   hasActiveAmount: boolean;
@@ -94,7 +94,7 @@ export interface UseSwapSubmitInput {
   quoteBlockingMessage: string;
   quoteResult?: QuoteResult;
   receiveAmount: string;
-  selectedGasSpeed: Parameters<typeof resolveGasSpeedOverrides>[0]['selectedGasSpeed'];
+  selectedGasSpeed: import('../../../domains/wallet/gas-speed').GasSpeedKey;
   slippageBps: number;
   taxKey?: string;
   status: SwapStatus;
@@ -143,12 +143,9 @@ export async function preloadSwapSubmitDependencies(): Promise<void> {
 }
 
 export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | 'tax-retry'> {
-  const currentGasOverrides = (): GasSpeedOverrides =>
-    resolveGasSpeedOverrides({
-      chainId: input.chainId,
-      selectedGasSpeed: input.selectedGasSpeed,
-      defaultGasPriceWei: input.defaultGasPriceWei,
-    });
+  const currentGasOverrides = (): GasSpeedOverrides => (
+    input.gasPriceWei ? { gasPrice: input.gasPriceWei } : {}
+  );
 
   function markSwapSubmittedSuccess(
     activeWallet: WalletState,
@@ -444,6 +441,10 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
       input.setStatus('previewLoading');
       input.setError(friendlyError(submitError));
       input.requestExecutableQuoteRefresh();
+      return;
+    }
+    if (input.gasPriceBlocked) {
+      input.setError(t('The configured gas price is below the current network requirement.'));
       return;
     }
     if (
