@@ -1,0 +1,33 @@
+# Ethereum Mainnet 人工验收
+
+状态：部署前自动化已完成，等待用户部署 Handler。本文只记录部署后和生产 Registry 启用后的人工验收项；不得在地址验收前执行真实写入。
+
+## 部署后只读验收
+
+- [ ] 用户提供完整 EIP-55 Handler 地址和部署交易哈希。
+- [ ] receipt success，交易为直接 contract creation，发送方为 `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`。
+- [ ] creation input、runtime 长度和 hash 与 `ca/ethereum/README.md` 指纹一致。
+- [ ] `owner()` 等于部署钱包。
+- [ ] EIP-1967 implementation、admin、beacon 槽均为零。
+- [ ] Chainlink ETH/USD runtime、decimals、round metadata、3600 秒陈旧门禁通过。
+- [ ] L1 分支不读取 Sequencer Uptime Feed。
+- [ ] RouteFi Exact Input、Exact Output、`hashRoute`、固定 Route 价格和测税只读向量通过。
+- [ ] 用户确认后充值固定 `0.0001 ETH`，余额精确匹配；充值前不启用 routed tax。
+
+## 前端启用后只读验收
+
+- [ ] Ethereum 出现在网络选择中，BSC 仍为无历史偏好时的默认 EVM 网络。
+- [ ] 默认币对为 ETH → USDC，WETH、USDC、USDT、DAI 图标与精度正确。
+- [ ] 区块周期 `12_000ms` 派生刷新周期 `40_000ms`、展示 freshness `80_000ms`。
+- [ ] RouteFi、Handler、V2/V3 Liquidity、Gas 与缓存均按 Chain ID `1` 隔离。
+- [ ] 默认 Gas 使用 `eth_gasPrice`；0.2/0.5/0.75 gwei 固定档低于最新 base fee 时显示不可用并阻止提交。
+- [ ] QuickNode 白名单和四个生产 RPC 在真实生产 Origin 下通过 CORS 与 fallback。
+- [ ] BSC、Base、Solana 默认值、交易路径、首屏资源和 Bundle 无变化。
+
+## 用户明确授权后才可执行的写入
+
+- [ ] ETH/WETH/USDC/USDT/DAI RouteFi Exact Input/Output。
+- [ ] Ethereum USDT 非零不足 allowance：`approve(0)` → `approve(target)` → Swap。
+- [ ] EIP-5792：reset、target、swap 顺序保持原子批量。
+- [ ] Uniswap V2 add/remove 与 V3 mint/increase/remove/collect/burn。
+- [ ] 用户拒绝第二笔授权、固定 Gas 不可用、余额不足、RPC fallback 与确定性 revert。

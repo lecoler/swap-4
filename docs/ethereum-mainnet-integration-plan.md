@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-状态：方案已完成最终审查，可开始 Phase 0、Phase 1 与 Handler 开发准备；其余链级参数仍按门禁逐项确认。Ethereum Mainnet 在 Handler 部署并完成验收前不得出现在生产网络选择列表。
+状态：部署前开发已完成，当前停在 Phase 3 用户部署门禁。Ethereum Mainnet 尚未加入生产网络选择列表；收到用户部署的 Handler 地址和交易哈希并完成验收后，再继续 Handler Profile、RPC 与生产 Registry 接入。
 
 依据：
 
@@ -76,17 +76,22 @@ RouteFi 两个地址在计划阶段只能标记为“用户提供、bytecode 已
 
 Chainlink Oracle 的 `maxOracleStaleSeconds` 必须根据正式 feed heartbeat 和安全余量单独确认；计划阶段不猜测、不写死。
 
-## 4. 当前阻塞项
+## 4. 当前部署门禁
 
-以下项目不阻断 Phase 0、共享 Phase 1 与 Handler 脚手架准备，但必须在对应链级 Profile、Handler 常量冻结或生产 RPC 启用前确认：
+部署前候选已经冻结：
 
-1. 确认默认输出币是否为 USDC。
-2. 确认 RouteFi 默认滑点是否为 `100 bps`、deadline 是否为 `300 秒`。
-3. 提供 RouteFi Ethereum 官方部署记录或已验证源码入口，并确认两个地址的 Onchain V1 ABI 与 Base 一致。
-4. 确认 V3 默认 fee。若继续按提供顺序取第一项，则默认为 `0.3%`。
-5. 确认补充的 V2 Factory、V3 Factory、V3 PositionManager、Multicall3 和 Chainlink Oracle。
-6. 确认 Handler `maxOracleStaleSeconds`、`taxSampleWei` 和实际预充值数量。
-7. 在真实生产 Origin 下复核 QuickNode 白名单与全部生产 RPC 的浏览器 CORS。
+1. 默认输出币为 USDC。
+2. RouteFi 默认滑点为 `100 bps`，deadline 为 `300 秒`。
+3. RouteFi QuoteEngine、SwapExecutor 的 runtime、Exact Input、Exact Output、固定 Route、`hashRoute` 与 spender ABI 已通过 Ethereum 主网只读调用。
+4. V3 默认 fee 按用户给定顺序取第一项 `0.3%`。
+5. V2 Factory、V3 Factory、V3 PositionManager、SwapRouter02、Multicall3 与 Chainlink ETH/USD 均使用已校验候选地址。
+6. Handler `maxOracleStaleSeconds=3600`，固定税样本为 `100_000_000_000_000 wei`（`0.0001 ETH`）；实际充值必须等部署后由用户确认并执行。
+
+当前仅剩以下阻塞：
+
+1. 用户使用既定部署钱包在 Ethereum Mainnet 部署 `ca/ethereum/Handler.sol`，并提供完整 EIP-55 合约地址与部署交易哈希。
+2. 开发侧完成 owner、creation/runtime、非代理、Oracle、L1 分支、RouteFi 固定路线和部署余额验收。
+3. 在真实生产 Origin 下复核 QuickNode 白名单与全部生产 RPC 浏览器 CORS。
 
 本地资产已具备并进入 Git：链图使用 `public/assets/chains/ethereum.png`，ETH 使用 `public/assets/native/ethereum.png`，WETH、USDC、USDT、DAI 使用 `public/assets/tokens/1/` 对应图片。`pnpm run check:static-assets` 已通过；实施阶段只需接入 asset manifest 并继续禁止远程热链。
 
@@ -110,7 +115,7 @@ Chainlink Oracle 的 `maxOracleStaleSeconds` 必须根据正式 feed heartbeat �
 - Alchemy Public 对本地 Origin 正常响应，但仍需使用真实生产 Origin 复核。
 - 2026-07-24 最终审查中 dRPC 出现过一次瞬时 HTTP 408；多节点 fallback 设计不受影响，但该节点必须在启用前重新通过 `rpc:verify`。
 
-实施阶段：
+Handler 验收后的生产接入阶段：
 
 1. 使用 `pnpm rpc:add --scope public` 分别录入 QuickNode 与三个公开节点，节点 ID 不包含完整 URL 或完整访问凭据。
 2. 使用 `--origin <生产Origin>` 只做当次 CORS 验证，不持久化 Origin。
@@ -118,6 +123,8 @@ Chainlink Oracle 的 `maxOracleStaleSeconds` 必须根据正式 feed heartbeat �
 4. `probeIntervalMs` 初始设为 `12_000`。
 5. quick selection 仍最多探测两个节点；full probe 保持主内容和 Banner 完成后的 delayed idle。
 6. 禁止业务模块直接持有 Ethereum RPC URL。
+
+为避免 Handler 未部署期间把 Ethereum RPC 与链级 runtime 带入首屏，当前四个 endpoint 只存在于 `ca/ethereum` 的只读验证脚本；`rpc-nodes.json` 将在 Handler 验收与生产 Registry 同一阶段写入。
 
 ## 6. 分阶段开发计划
 
@@ -191,6 +198,17 @@ ca/ethereum/
 - 增加 `validate:handler:ethereum` 与 withdraw test 命令。
 
 `deployments/ethereum-mainnet.json` 在等待用户部署时只记录 Chain ID 和 `handlerAddress: null`。不得用零地址或临时地址创建前端 Handler Profile。
+
+部署前执行结果（2026-07-24）：
+
+- `ca/ethereum/Handler.sol`、Remix 配置、空部署记录、验证脚本与提款保护测试已完成。
+- Solidity `0.8.34`、optimizer runs `200`、`viaIR=true`、`metadata.appendCBOR=false`。
+- 源码 SHA-256：`1d0c29d170d177aaf462d71079dbb6d893f8cb512aa17db8fecc5a1ffa1d42b0`。
+- creation：`14,376 bytes`，Keccak-256 `0x95d86281338e20d5db9053d2910a35cd6e1c6d917046fa3030cc625977db059e`。
+- 注入预期 owner 后 runtime：`14,298 bytes`，Keccak-256 `0x5dba763597fd634a9a92fa1ddf97d7d5f2c15564a610dd8cfe64a3b439b1cb62`。
+- RouteFi Exact Input、Exact Output、`hashRoute` 与 SwapExecutor 两个提交 selector 已通过主网 ABI 门禁；USDC、USDT、DAI 共 15 个 `$1/$10/$100/$1,000/$10,000` 质量样本全部通过，最近一次最大偏差 `119 bps`。
+- QuickNode、PublicNode、dRPC、Alchemy Public 四个 endpoint 均通过 Chain ID、依赖 runtime、RouteFi 固定路线与 state override Handler Gas 门禁；生产 Origin CORS 仍待部署环境复核。
+- 安全 Harness、owner/提款保护、L1 无 Sequencer 分支、Oracle heartbeat/stale、固定 Route 反转与三阶段测税均通过；没有部署、签名、充值或广播交易。
 
 ### Phase 3：用户部署与部署后验收
 
