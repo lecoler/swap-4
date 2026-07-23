@@ -219,7 +219,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
     if (expectedContext && !sameSwapAsyncContext(expectedContext, input.latestSwapAsyncContextRef.current)) {
       throw new Error('ROUTEFI_SUBMIT_CONTEXT_CHANGED');
     }
-    setCachedPreview(quoteKey, nextPreview);
+    setCachedPreview(input.chainId, quoteKey, nextPreview);
     input.setPreview(nextPreview);
     input.setQuoteResult(quoteResult);
     input.setLastInternalQuoteResult(quoteResult.internalDetails ? quoteResult : undefined);

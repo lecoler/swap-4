@@ -1,10 +1,15 @@
 import type { PreviewQuote, PreviewRequest } from '../../../domains/routefi/types';
+import { getChainRefreshIntervalMs } from '../../../config/chains';
 
-export const QUOTE_CACHE_TTL_MS = 3000;
+export const QUOTE_CACHE_REFRESH_MULTIPLIER = 2;
+
+export function getQuoteCacheTtlMs(chainId: number): number {
+  return getChainRefreshIntervalMs(chainId) * QUOTE_CACHE_REFRESH_MULTIPLIER;
+}
 
 interface QuoteCacheEntry {
   preview: PreviewQuote;
-  createdAt: number;
+  expiresAt: number;
 }
 
 const quoteCache = new Map<string, QuoteCacheEntry>();
@@ -26,7 +31,7 @@ export function buildQuoteCacheKey(request: PreviewRequest): string {
 export function getCachedPreview(key: string, now = Date.now()): PreviewQuote | undefined {
   const entry = quoteCache.get(key);
   if (!entry) return undefined;
-  if (now - entry.createdAt >= QUOTE_CACHE_TTL_MS) {
+  if (now >= entry.expiresAt) {
     quoteCache.delete(key);
     return undefined;
   }
@@ -36,13 +41,20 @@ export function getCachedPreview(key: string, now = Date.now()): PreviewQuote | 
 export function getCachedPreviewExpiresAt(key: string, now = Date.now()): number | undefined {
   const entry = quoteCache.get(key);
   if (!entry) return undefined;
-  const expiresAt = entry.createdAt + QUOTE_CACHE_TTL_MS;
-  return expiresAt > now ? expiresAt : undefined;
+  return entry.expiresAt > now ? entry.expiresAt : undefined;
 }
 
-export function setCachedPreview(key: string, preview: PreviewQuote, now = Date.now()): void {
+export function setCachedPreview(
+  chainId: number,
+  key: string,
+  preview: PreviewQuote,
+  now = Date.now(),
+): void {
   // 只缓存 preview 展示数据，不缓存 final quote、calldata 或任何可直接提交的钱包交易。
-  quoteCache.set(key, { preview, createdAt: now });
+  quoteCache.set(key, {
+    preview,
+    expiresAt: now + getQuoteCacheTtlMs(chainId),
+  });
 }
 
 export function clearQuoteCache(): void {

@@ -213,7 +213,7 @@ export async function runSwapRefreshRuntime(
         || !isCurrentQuoteContext(requestKey)
       ) return;
       input.setQuoteBlockingMessage('');
-      setCachedPreview(requestKey, result.preview);
+      setCachedPreview(input.chainId, requestKey, result.preview);
       input.setPreview(result.preview);
       input.setQuoteResult(result);
       input.setLastInternalQuoteResult(result.internalDetails ? result : undefined);

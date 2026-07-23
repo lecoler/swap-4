@@ -324,7 +324,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
             setCachedQuoteRate(rateCacheKey, nextRate);
             if (!input.activeAmountRef.current) input.setQuoteRate(nextRate);
           }
-          setCachedPreview(quoteKey, seedPreview);
+          setCachedPreview(input.chainId, quoteKey, seedPreview);
         }
       }
     } else {

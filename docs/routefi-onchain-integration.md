@@ -74,7 +74,7 @@ Exact Output：
 
 ## 提交门禁
 
-- 首次提交必须有与 chain、币对、方向、主动金额、滑点和 fee 配置一致的 executable snapshot。3000ms freshness 只触发后台刷新，不单独禁用按钮。
+- 首次提交必须有与 chain、币对、方向、主动金额、滑点和 fee 配置一致的 executable snapshot。展示报价 freshness 取链级活跃报价周期的 2 倍（BSC 3000ms、Base 13332ms），只触发后台刷新，不单独禁用按钮。
 - 点击按钮同步进入 loading；选币或导入代币刚清空旧 `quoteResult` 时按当前 Swap mode 识别 RouteFi，并由同一次点击等待匹配的 executable snapshot 后继续；current quote、executable snapshot 和 quote result 必须再次匹配当前 key。
 - 输入余额、allowance、钱包批量能力和 Gas Price 在后台提前准备；已有展示估算时，按钮可先接收提交意图并在同一 session 等待这些既有读取。非批量点击阶段不重复读取余额、allowance、`eth_gasPrice` 或 capability。
 - 非批量路径只执行携带冻结 gasPrice 的 `eth_estimateGas`，成功后以 120% gasLimit 请求钱包发送。GasCap、超时、限流和网络错误可使用公共 RPC fallback；确定性合约 revert 不换节点。Quote reason、Gas 预估和提交 revert 统一由 `routefi/onchain/contract-error.ts` 解析：支持 ASCII/keccak bytes32 reason、adapter 前缀、Solidity `Error(string)`/`Panic(uint256)`、RouteFi 与代币 custom error、ERC-6093/SafeERC20，以及钱包常见 `data.originalError` / `rpcError` / `innerError` 嵌套；并输出当前语言消息及恢复动作。无法识别 ABI 时至少展示 custom error selector；空 revert、GasCap、out-of-gas、Gas Price、限流、超时、网络、节点状态和非法参数再由 RPC 层分别提示，不再统一降级成“Gas 预估失败，请重试”。
