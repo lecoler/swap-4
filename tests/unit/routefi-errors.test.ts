@@ -47,6 +47,18 @@ describe('friendlyError', () => {
     expect(friendlyError(new RouteFiError('backend says no route', 400, 'NO_ROUTE'))).toBe('暂无可用流动性。');
   });
 
+  it('turns generic RPC request failures into a retryable localized message without request details', () => {
+    const message = friendlyError({
+      name: 'RpcRequestError',
+      message: 'RPC Request failed. URL: https://rpc.example Request body: {"method":"eth_call"}',
+      cause: { name: 'HttpRequestError', status: 503 },
+    });
+
+    expect(message).toBe('RPC 节点暂时不可用，正在切换节点并重试。');
+    expect(message).not.toContain('https://');
+    expect(message).not.toContain('eth_call');
+  });
+
   it('maps RouteFi Onchain CA quote errors to localized messages', () => {
     expect(friendlyError(new Error('NO_ROUTE'))).toBe('暂无可用流动性。');
     expect(friendlyError(new Error('QUOTE_FAILED'))).toBe('当前路线报价失败，请重新报价。');

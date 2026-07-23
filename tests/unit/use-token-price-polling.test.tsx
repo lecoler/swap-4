@@ -1,7 +1,8 @@
 import { render } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PRICE_IDLE_POLL_INTERVAL_MS, useTokenPricePolling } from '../../src/ecosystems/evm/hooks/useTokenPricePolling';
+import { getChainRefreshIntervalMs } from '../../src/ecosystems/evm/config/chains';
+import { useTokenPricePolling } from '../../src/ecosystems/evm/hooks/useTokenPricePolling';
 import type { HandlerPoolKind } from '../../src/ecosystems/evm/domains/handler/handler-types';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
@@ -14,6 +15,7 @@ const usdt: Token = {
 };
 
 function PricePollingHarness(props: {
+  chainId?: number;
   runImmediately?: boolean;
   onPrices: (prices: Record<string, number>) => void;
   getTokenPrices: ReturnType<typeof vi.fn>;
@@ -22,10 +24,9 @@ function PricePollingHarness(props: {
   useTokenPricePolling({
     enabled: true,
     client: { getTokenPrices: props.getTokenPrices } as never,
-    chainId: 56,
+    chainId: props.chainId ?? 56,
     tokens: [usdt],
     poolKinds: props.poolKinds,
-    intervalMs: PRICE_IDLE_POLL_INTERVAL_MS,
     runImmediately: props.runImmediately,
     onPrices: props.onPrices,
   });
@@ -56,7 +57,7 @@ describe('useTokenPricePolling', () => {
     expect(getTokenPrices).not.toHaveBeenCalled();
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(PRICE_IDLE_POLL_INTERVAL_MS);
+      await vi.advanceTimersByTimeAsync(getChainRefreshIntervalMs(56));
     });
 
     expect(getTokenPrices).toHaveBeenCalledOnce();
@@ -71,6 +72,31 @@ describe('useTokenPricePolling', () => {
       await Promise.resolve();
     });
 
+    expect(getTokenPrices).toHaveBeenCalledOnce();
+  });
+
+  it('uses the selected chain block time for scheduled polling', async () => {
+    const onPrices = vi.fn();
+    const getTokenPrices = vi.fn(async () => ({ [usdt.address.toLowerCase()]: 1 }));
+
+    render(
+      <PricePollingHarness
+        chainId={8453}
+        runImmediately={false}
+        onPrices={onPrices}
+        getTokenPrices={getTokenPrices}
+      />,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(getChainRefreshIntervalMs(56));
+    });
+    expect(getTokenPrices).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(
+        getChainRefreshIntervalMs(8453) - getChainRefreshIntervalMs(56),
+      );
+    });
     expect(getTokenPrices).toHaveBeenCalledOnce();
   });
 

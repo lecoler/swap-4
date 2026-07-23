@@ -86,6 +86,10 @@ export function getChain(chainId: number): AppChain {
   return chain;
 }
 
+export function getChainRefreshIntervalMs(chainId: number): number {
+  return Math.floor(getChain(chainId).expectedBlockTimeMs / 0.3);
+}
+
 export function getBlockExplorerTxUrl(chainId: number, txHash: string): string | undefined {
   const chain = SUPPORTED_CHAINS.find((item) => item.id === chainId);
   if (!chain?.blockExplorerUrl) return undefined;

@@ -48,7 +48,7 @@
 
 1. 首屏币对恢复、切币、换向或上下文变化后，后台调用一次方向匹配的 `quoteBest*` 发现 Route。
 2. 用户有效金额稳定 100ms 后再次执行 `quoteBest*`，随后以 30 秒为周期刷新 Route；页面隐藏或交易构造/发送期间暂停。
-3. 已有 Route 时，金额变化和 1500ms 活跃刷新调用 `quoteRoute*`，不等待后台路径发现。
+3. 已有 Route 时，金额变化和按 `floor(expectedBlockTimeMs / 0.3)` 计算的活跃刷新（BSC 1500ms、Base 6666ms）调用 `quoteRoute*`，不等待后台路径发现。
 4. Seed 与用户金额分 lane 调度；用户请求可抢占 Seed，迟到 Seed、旧金额和旧上下文不得写 Route、显示报价或 executable snapshot。
 5. Exact Input 与 Exact Output 的 Route、缓存和请求上下文完全隔离。
 6. 运输层失败可保留旧 Route；确定性 `NO_ROUTE`、route hash/legs 校验失败才使其失效。

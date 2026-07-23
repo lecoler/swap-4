@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { getChain, ZERO_ADDRESS } from '../../../config/chains';
+import { getChain, getChainRefreshIntervalMs, ZERO_ADDRESS } from '../../../config/chains';
 import { calculateUsdValuation, type ValuationResult } from '../../../domains/market/usd-valuation';
 import type { GoPlusClient } from '../../../domains/risk/goplus';
 import type { HoneypotClient } from '../../../domains/risk/honeypot';
@@ -49,7 +49,7 @@ import { readTokenRankingVisibility, writeTokenRankingVisibility } from '../../.
 import { SwapPanel } from '../components/SwapPanel';
 import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
 import { useFirstScreenIdleReady } from '../../../../../shared/hooks/use-first-screen-idle-ready';
-import { buildTokenPricePollingCacheKey, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS } from '../../../hooks/useTokenPricePolling';
+import { buildTokenPricePollingCacheKey } from '../../../hooks/useTokenPricePolling';
 import type {
   HandlerPoolKind,
   HandlerPreparedTaxRoutes,
@@ -1671,7 +1671,7 @@ export function SwapPage(props: SwapPageProps) {
                 chainId={chainId}
                 prices={prices}
                 quoteResult={displayQuoteResult}
-                priceRefreshIntervalMs={hasActiveAmount ? PRICE_ACTIVE_POLL_INTERVAL_MS : PRICE_IDLE_POLL_INTERVAL_MS}
+                priceRefreshIntervalMs={getChainRefreshIntervalMs(chainId)}
                 priceRefreshKey={priceRefreshKey}
                 slippageBps={effectiveSlippageBps}
                 slippageAuto={autoSlippageActive}

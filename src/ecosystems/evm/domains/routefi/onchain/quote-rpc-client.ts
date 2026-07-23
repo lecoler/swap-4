@@ -11,8 +11,12 @@ import {
   recordActiveRpcEndpointLatency,
 } from '../../rpc/rpc-health-store';
 import type { ReadMulticallClient } from '../../rpc/read-multicall';
+import {
+  classifyRouteFiRpcFailure,
+  type RouteFiRpcFailureKind,
+} from './rpc-error-policy';
 
-type RouteFiRpcFailureKind = 'business' | 'incompatible' | 'transient';
+export { classifyRouteFiRpcFailure } from './rpc-error-policy';
 
 interface RouteFiRpcCapabilityState {
   cooldownUntil: number;
@@ -42,55 +46,6 @@ function now(): number {
 
 function capabilityKey(chainId: number, endpointId: string): string {
   return `${chainId}:${endpointId}`;
-}
-
-function readNestedValue(error: unknown, key: 'code' | 'data', depth = 0): unknown {
-  if (!error || typeof error !== 'object' || depth > 8) return undefined;
-  const value = error as { cause?: unknown; code?: unknown; data?: unknown };
-  if (value[key] !== undefined) {
-    if (key === 'data' && value.data && typeof value.data === 'object') {
-      const nested = value.data as { data?: unknown };
-      if (nested.data !== undefined) return nested.data;
-    }
-    return value[key];
-  }
-  return readNestedValue(value.cause, key, depth + 1);
-}
-
-function collectErrorText(error: unknown, depth = 0): string {
-  if (typeof error === 'string') return error;
-  if (!error || typeof error !== 'object' || depth > 8) return '';
-  const value = error as {
-    cause?: unknown;
-    details?: unknown;
-    message?: unknown;
-    name?: unknown;
-    shortMessage?: unknown;
-  };
-  return [value.name, value.message, value.shortMessage, value.details, collectErrorText(value.cause, depth + 1)]
-    .filter((item): item is string => typeof item === 'string')
-    .join(' ')
-    .toLowerCase();
-}
-
-export function classifyRouteFiRpcFailure(error: unknown): RouteFiRpcFailureKind {
-  const text = collectErrorText(error);
-  const data = readNestedValue(error, 'data');
-  const code = readNestedValue(error, 'code');
-  const hasNonEmptyRevertData = typeof data === 'string' && data.startsWith('0x') && data !== '0x';
-
-  if (/execution reverted|gas required exceeds allowance|out of gas|gas cap|exceeds block gas limit/.test(text)) {
-    return hasNonEmptyRevertData ? 'business' : 'incompatible';
-  }
-  if (
-    /timeout|timed out|aborted|network|fetch failed|socket|connection|429|rate limit|too many requests|http 5\d\d|missing trie node|header not found|state unavailable|not supported|response too large/.test(text)
-  ) {
-    return 'transient';
-  }
-  if (code === 3 && !hasNonEmptyRevertData) return 'incompatible';
-  if (code === 3) return 'business';
-  if (typeof code === 'number' && code <= -32000) return 'transient';
-  return 'transient';
 }
 
 function routeFiCapabilityCoolingDown(endpoint: RuntimeRpcEndpoint, timestamp: number): boolean {

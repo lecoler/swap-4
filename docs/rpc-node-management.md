@@ -99,4 +99,4 @@ RouteFi direct quote 每次取得非空响应时复用该次真实请求耗时�
 - 冷却结束后只做一次 `eth_blockNumber` 恢复探测，失败则继续冷却。
 - Batch 实际调用失败可在当前会话把对应 HTTP endpoint 标记为不支持 Batch，再以非 Batch 路径重试；不得恢复运行时能力探测。
 
-RouteFi quote 与 Handler 当前价仍是该通用 public client 的明确例外：两项各自 direct `eth_call`、`batch:false`、1500ms 周期、in-flight 防重入；RouteFi 周期刷新在已有 Route 时使用 `quoteRoute*`。
+RouteFi quote 与 Handler 当前价仍是该通用 public client 的明确例外：两项各自 direct `eth_call`、`batch:false`、按 `floor(expectedBlockTimeMs / 0.3)` 计算刷新周期（BSC 1500ms、Base 6666ms）、in-flight 防重入；RouteFi 周期刷新在已有 Route 时使用 `quoteRoute*`。`RpcRequestError`、`HttpRequestError` 与通用 `RPC Request failed` 在没有非空 revert data 时按可恢复的节点异常处理；UI 只显示本地化重试提示，不得暴露完整 RPC URL、请求体或 calldata。

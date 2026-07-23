@@ -4,8 +4,8 @@ import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { Token } from '../../../domains/routefi/types';
 import { notifyTxFailed, notifyTxSuccess } from '../../../domains/tx/tx-notifications';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
+import { getChainRefreshIntervalMs } from '../../../config/chains';
 import { globalRefreshScheduler } from '../../../../../shared/scheduler/global-refresh-scheduler';
-import { POST_TX_REFRESH_INTERVAL_MS } from './swap-page-constants';
 import type { PostTxRefreshSnapshot, SwapPairBalanceResult } from './swap-page-types';
 
 const loadPostTxRefreshRuntime = () => import('./post-tx-refresh-runtime');
@@ -63,7 +63,7 @@ export function usePostTxRefresh(input: {
 
     const handle = globalRefreshScheduler.register({
       id: `post-tx-refresh:${input.chainId}`,
-      intervalMs: POST_TX_REFRESH_INTERVAL_MS,
+      intervalMs: getChainRefreshIntervalMs(input.chainId),
       run: runPostTxRefresh,
       enabled: () => pendingRef.current,
       visibleOnly: false,
@@ -109,7 +109,7 @@ export function usePostTxRefresh(input: {
             const handle = handleRef.current;
             if (handle) handle.runNow();
             else latest.onFallbackBalanceRefresh();
-          }, POST_TX_REFRESH_INTERVAL_MS);
+          }, getChainRefreshIntervalMs(latest.chainId));
         })
         .catch(() => {
           // Chunk 加载失败时保持当前余额和价格，避免交易后刷新造成未处理的 Promise rejection。

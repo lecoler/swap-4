@@ -28,15 +28,33 @@ export function isUserRejectedError(error: unknown): boolean {
   );
 }
 
+function sanitizeOnChainErrorMessage(message: string): string {
+  const firstLine = message.split(/\r?\n/, 1)[0]?.trim() ?? '';
+  const sensitiveSectionIndex = firstLine.search(
+    /\b(?:url|request body|raw call arguments|call arguments|request arguments|contract call|body|details|version)\s*:/i,
+  );
+  const safePrefix = (sensitiveSectionIndex >= 0 ? firstLine.slice(0, sensitiveSectionIndex) : firstLine)
+    .replace(/https?:\/\/\S+/gi, '')
+    .replace(/0x[a-f\d]{64,}/gi, '')
+    .trim();
+  return safePrefix;
+}
+
 export function formatOnChainError(error: unknown, fallback = t('Unknown error')): string {
   if (isUserRejectedError(error)) return t('User cancelled');
-  if (error instanceof Error && error.message.trim()) return error.message;
+  if (error instanceof Error && error.message.trim()) {
+    return sanitizeOnChainErrorMessage(error.message) || fallback;
+  }
 
   const message = readErrorField(error, 'message');
-  if (typeof message === 'string' && message.trim()) return message;
+  if (typeof message === 'string' && message.trim()) {
+    return sanitizeOnChainErrorMessage(message) || fallback;
+  }
 
   const shortMessage = readErrorField(error, 'shortMessage');
-  if (typeof shortMessage === 'string' && shortMessage.trim()) return shortMessage;
+  if (typeof shortMessage === 'string' && shortMessage.trim()) {
+    return sanitizeOnChainErrorMessage(shortMessage) || fallback;
+  }
 
   return fallback;
 }

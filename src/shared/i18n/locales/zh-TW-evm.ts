@@ -243,6 +243,7 @@ export const zhTWEvm: LocaleMessages = {
   "Select trade tokens first.": "請先選擇交易代幣。",
   "RouteFi did not return a preview quote.": "RouteFi 未返回預覽報價。",
   "Too many requests. Try again later.": "請求過快，請稍後再試。",
+  "The RPC node is temporarily unavailable. Switching nodes and retrying.": "RPC 節點暫時不可用，正在切換節點並重試。",
   "No usable liquidity is available.": "暫無可用流動性。",
   "Quote failed. Try again later.": "報價失敗，請稍後重試。",
   "RouteFi requires at least one side to be a common token.": "RouteFi 交易對至少需要一側為常用代幣。",

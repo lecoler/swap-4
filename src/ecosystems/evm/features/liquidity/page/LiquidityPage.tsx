@@ -3,7 +3,8 @@ import { formatOnChainError } from '../../../../../shared/errors/onchain-error';
 import type { TradeRecord } from '../../../domains/history/trade-history';
 import { SelectControl } from '../../../../../shared/components/SelectControl';
 import { formatDisplayNumber } from '../../../../../shared/format/number';
-import { useTokenPricePolling, PRICE_ACTIVE_POLL_INTERVAL_MS, PRICE_IDLE_POLL_INTERVAL_MS } from '../../../hooks/useTokenPricePolling';
+import { useTokenPricePolling } from '../../../hooks/useTokenPricePolling';
+import { getChainRefreshIntervalMs, SUPPORTED_CHAINS } from '../../../config/chains';
 import { t } from '../../../../../shared/i18n';
 import { isAmountGreaterThanBalance } from '../amount-guard';
 import { getFullRangeTicks, priceToUsableTick, tickToHumanPrice } from '../math/tick-price';
@@ -289,7 +290,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
     tokenB,
     wallet: props.wallet,
   });
-  const hasLiquidityAmount = Boolean((amountA && Number(amountA) > 0) || (amountB && Number(amountB) > 0));
   const liquidityPriceTokens = useMemo(
     () => [
       normalizePriceToken(tokenA, selectedConfig?.wrappedNative),
@@ -311,7 +311,9 @@ export function LiquidityPage(props: LiquidityPageProps) {
       prices: liquidityPrices,
     });
   }, [amountA, amountB, liquidityPrices, tokenA, tokenB]);
-  const liquidityPricePollIntervalMs = hasLiquidityAmount ? PRICE_ACTIVE_POLL_INTERVAL_MS : PRICE_IDLE_POLL_INTERVAL_MS;
+  const liquidityPricePollIntervalMs = SUPPORTED_CHAINS.some((chain) => chain.id === chainId)
+    ? getChainRefreshIntervalMs(chainId)
+    : getChainRefreshIntervalMs(56);
 
   useTokenPricePolling({
     enabled: activeTab === 'add' && Boolean(tokenA || tokenB),

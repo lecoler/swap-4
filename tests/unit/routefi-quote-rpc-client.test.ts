@@ -5,6 +5,7 @@ import {
   clearRouteFiQuoteRpcStateForTests,
   createRouteFiQuoteRpcClient,
 } from '../../src/ecosystems/evm/domains/routefi/onchain/quote-rpc-client';
+import { isRetryableRouteFiRpcError } from '../../src/ecosystems/evm/domains/routefi/onchain/rpc-error-policy';
 import { clearPublicReadClientCacheForTests } from '../../src/ecosystems/evm/domains/rpc/public-read-client';
 import {
   clearRpcSelectionForTests,
@@ -165,5 +166,19 @@ describe('RouteFi quote RPC client', () => {
     expect(classifyRouteFiRpcFailure({ code: 3, message: 'execution reverted', data: '0x08c379a0' }))
       .toBe('business');
     expect(classifyRouteFiRpcFailure(new Error('request timeout'))).toBe('transient');
+  });
+
+  it('retries viem RPC transport errors but not deterministic contract reverts', () => {
+    expect(isRetryableRouteFiRpcError({
+      name: 'RpcRequestError',
+      message: 'RPC Request failed.',
+      cause: { name: 'HttpRequestError', status: 503 },
+    })).toBe(true);
+    expect(isRetryableRouteFiRpcError({
+      name: 'RpcRequestError',
+      code: 3,
+      message: 'execution reverted',
+      data: '0x08c379a0',
+    })).toBe(false);
   });
 });

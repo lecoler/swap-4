@@ -4,9 +4,7 @@ import type { Token } from '../domains/routefi/types';
 import { usePageVisibility } from './usePageVisibility';
 import { globalRefreshScheduler } from '../../../shared/scheduler/global-refresh-scheduler';
 import type { HandlerPoolKind } from '../domains/handler/handler-types';
-
-export const PRICE_ACTIVE_POLL_INTERVAL_MS = 1_500;
-export const PRICE_IDLE_POLL_INTERVAL_MS = 1_500;
+import { getChainRefreshIntervalMs } from '../config/chains';
 
 export interface TokenPriceClient {
   getTokenPrices(
@@ -86,7 +84,7 @@ export function useTokenPricePolling(options: UseTokenPricePollingOptions): void
 
     // 首轮价格直接发起，避免依赖 USD 价格的 V3 总预算等首屏控件被调度 tick 延后一拍。
     if (options.runImmediately !== false) void load();
-    const intervalMs = options.intervalMs ?? PRICE_ACTIVE_POLL_INTERVAL_MS;
+    const intervalMs = options.intervalMs ?? getChainRefreshIntervalMs(options.chainId);
     const handle = globalRefreshScheduler.register({
       id: `token-price:${options.chainId}:${priceKey}`,
       intervalMs,

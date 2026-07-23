@@ -1,5 +1,5 @@
 import { useEffect } from 'preact/hooks';
-import { PRICE_ACTIVE_POLL_INTERVAL_MS } from '../../../hooks/useTokenPricePolling';
+import { getChainRefreshIntervalMs } from '../../../config/chains';
 import { globalRefreshScheduler } from '../../../../../shared/scheduler/global-refresh-scheduler';
 import type { SwapRefreshEffectInput } from './swap-refresh-runtime';
 
@@ -51,7 +51,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
 
     const handle = globalRefreshScheduler.register({
       id: `swap-refresh:${input.chainId}:${input.currentQuoteKey || 'no-quote'}`,
-      intervalMs: PRICE_ACTIVE_POLL_INTERVAL_MS,
+      intervalMs: getChainRefreshIntervalMs(input.chainId),
       run: runSwapRefresh,
       enabled: hasSwapRefreshWork,
       visibleOnly: true,
@@ -123,7 +123,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
 
     const handle = globalRefreshScheduler.register({
       id: `swap-price:${input.chainId}:${input.tokenPriceKey}`,
-      intervalMs: PRICE_ACTIVE_POLL_INTERVAL_MS,
+      intervalMs: getChainRefreshIntervalMs(input.chainId),
       run: runPriceRefresh,
       enabled: () => input.hasActiveAmount && Boolean(input.tokenPriceKey),
       visibleOnly: true,

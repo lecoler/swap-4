@@ -30,6 +30,17 @@ describe('formatOnChainError', () => {
     expect(formatOnChainError(new Error('insufficient funds'))).toBe('insufficient funds');
   });
 
+  it('removes RPC URLs and calldata from rendered errors', () => {
+    const message = formatOnChainError(new Error(
+      'RPC Request failed. URL: https://rpc.example Request body: {"method":"eth_call"} '
+      + 'Raw Call Arguments: data: 0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    ));
+
+    expect(message).toBe('RPC Request failed.');
+    expect(message).not.toContain('https://');
+    expect(message).not.toContain('0xaaaaaaaa');
+  });
+
   it('uses the provided fallback when the error has no readable message', () => {
     expect(formatOnChainError({ foo: 'bar' }, '交易提交失败')).toBe('交易提交失败');
   });
