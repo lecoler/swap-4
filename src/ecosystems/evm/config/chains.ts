@@ -15,6 +15,7 @@ export interface AppChain {
     decimals: number;
   };
   blockExplorerUrl?: string;
+  blockExplorerIconSrc?: string;
   multicall3Address?: `0x${string}`;
   wrappedNative?: {
     symbol: string;
@@ -55,7 +56,8 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     feeConfigVersion: '1',
     expectedBlockTimeMs: 2_000,
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-    blockExplorerUrl: 'https://base.blockscout.com',
+    blockExplorerUrl: 'https://basescan.org',
+    blockExplorerIconSrc: '/assets/chains/basescan-favicon.png',
     multicall3Address: MULTICALL3_ADDRESS,
     wrappedNative: {
       symbol: 'WETH',

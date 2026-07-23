@@ -373,7 +373,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
       {props.shouldShowActionStatus ? <p class="liquidity-action-status">{props.actionStatus}</p> : null}
       {props.actionHash ? <p class="liquidity-action-status">{compactAddress(props.actionHash)}</p> : null}
       {/* 添加面板保留统一错误出口，交易错误和输入拦截都通过同一位置展示。 */}
-      <ErrorBanner message={props.actionError} />
+      <ErrorBanner message={props.actionError} className="liquidity-action-error" />
     </div>
   );
 }

@@ -1,5 +1,8 @@
 import { encodeFunctionData, erc20Abi } from 'viem';
-import { createSelectedWalletClient } from '../../domains/wallet/wallet-client';
+import {
+  createSelectedWalletClient,
+  createSelectedWalletPublicClient,
+} from '../../domains/wallet/wallet-client';
 import { applyGasOverridesToTx, type GasSpeedOverrides } from '../../domains/wallet/gas-overrides';
 import type { WalletState } from '../../domains/wallet/wallet-types';
 import { createPublicReadClient } from '../../domains/rpc/public-read-client';
@@ -20,6 +23,10 @@ interface SubmitLiquidityTxOptions {
   gasOverrides?: GasSpeedOverrides;
 }
 
+const BASE_CHAIN_ID = 8453;
+const GAS_LIMIT_BUFFER_NUMERATOR = 120n;
+const GAS_LIMIT_BUFFER_DENOMINATOR = 100n;
+
 export async function submitLiquidityTx(
   state: WalletState,
   tx: LiquidityTxPlan,
@@ -33,7 +40,17 @@ export async function submitLiquidityTx(
     data: resolvedTx.data,
     value: resolvedTx.value,
   };
-  const gas = resolveSubmittedGasLimit(resolvedTx);
+  let gas = resolveSubmittedGasLimit(resolvedTx);
+  if (!gas && state.chainId === BASE_CHAIN_ID && resolvedTx.data && resolvedTx.data !== '0x') {
+    const estimatedGas = await createSelectedWalletPublicClient(state).estimateGas({
+      account: state.account,
+      to: resolvedTx.to,
+      data: resolvedTx.data,
+      value: resolvedTx.value,
+    });
+    gas = (estimatedGas * GAS_LIMIT_BUFFER_NUMERATOR + GAS_LIMIT_BUFFER_DENOMINATOR - 1n)
+      / GAS_LIMIT_BUFFER_DENOMINATOR;
+  }
   const gasPrice = toOptionalBigInt(resolvedTx.gasPrice);
   const maxFeePerGas = toOptionalBigInt(resolvedTx.maxFeePerGas);
   const maxPriorityFeePerGas = toOptionalBigInt(resolvedTx.maxPriorityFeePerGas);

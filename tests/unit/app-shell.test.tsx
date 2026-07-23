@@ -1,7 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../../src/app/layout/AppShell';
-import { startAppRpcSelection, startAppRpcStartupSelection } from '../../src/ecosystems/evm/runtime/rpc-selection-runtime';
+import {
+  refreshAppRpcSelection,
+  startAppRpcSelection,
+  startAppRpcStartupSelection,
+} from '../../src/ecosystems/evm/runtime/rpc-selection-runtime';
 import { storeWalletId } from '../../src/ecosystems/evm/domains/wallet/wallet-persistence';
 import type { Eip1193Provider } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 import { readUserPreferences } from '../../src/shared/preferences/user-preferences';
@@ -29,6 +33,7 @@ vi.mock('../../src/shared/pages/TransactionRecordsPage', () => ({
 }));
 
 vi.mock('../../src/ecosystems/evm/runtime/rpc-selection-runtime', () => ({
+  refreshAppRpcSelection: vi.fn(async () => undefined),
   startAppRpcSelection: vi.fn(async () => undefined),
   startAppRpcStartupSelection: vi.fn(async ({ chainId }: { chainId?: number }) => ({
     chainId: chainId ?? 56,
@@ -56,6 +61,7 @@ describe('AppShell network selection', () => {
     window.history.replaceState(null, '', '/swap');
     vi.mocked(startAppRpcSelection).mockClear();
     vi.mocked(startAppRpcStartupSelection).mockClear();
+    vi.mocked(refreshAppRpcSelection).mockClear();
   });
 
   afterEach(() => {
@@ -163,6 +169,28 @@ describe('AppShell network selection', () => {
     expect(screen.getByRole('button', { name: '选择网络' }).textContent).toContain('Base');
     expect(request).not.toHaveBeenCalledWith({ method: 'eth_accounts' });
     expect(request).not.toHaveBeenCalledWith({ method: 'wallet_switchEthereumChain' });
+  });
+
+  it('reruns rpc selection after the wallet emits a supported chain change', async () => {
+    storeWalletId('metamask');
+    const listeners: Record<string, (value: unknown) => void> = {};
+    const request = vi.fn(async ({ method }) => {
+      if (method === 'eth_chainId') return '0x38';
+      return null;
+    }) as Eip1193Provider['request'];
+    installEthereumProvider(request, {
+      selectedAddress: '0x1111111111111111111111111111111111111111',
+      chainId: '0x38',
+      on: vi.fn((event: string, listener: (value: unknown) => void) => {
+        listeners[event] = listener;
+      }),
+    });
+
+    render(<AppShell />);
+    await waitFor(() => expect(listeners.chainChanged).toBeTypeOf('function'));
+    listeners.chainChanged?.('0x2105');
+
+    await waitFor(() => expect(refreshAppRpcSelection).toHaveBeenCalledWith({ chainId: 8453 }));
   });
 
   it('persists theme changes from the EVM header action', async () => {

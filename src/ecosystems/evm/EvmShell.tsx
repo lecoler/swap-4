@@ -71,6 +71,11 @@ const loadTradeHistoryDialog = () =>
 const loadTxToast = () => import('./components/TxToast').then((module) => module.TxToast);
 const loadWalletSessionRuntime = () => import('./runtime/wallet-session-runtime');
 const loadRpcSelectionRuntime = () => import('./runtime/rpc-selection-runtime');
+const refreshRpcSelection = (chainId: number) => {
+  void loadRpcSelectionRuntime()
+    .then((runtime) => runtime.refreshAppRpcSelection({ chainId }))
+    .catch(() => undefined);
+};
 const loadTradeHistoryRuntime = () => import('./runtime/trade-history-runtime');
 const loadRpcFooterStatusRuntime = () => import('./runtime/rpc-footer-status-runtime');
 const loadSiteFooter = () => import('../../shared/components/SiteFooter').then((module) => module.SiteFooter);
@@ -339,6 +344,7 @@ export function EvmShell(props: EvmShellProps) {
       if (isSelectableChainId(nextChainId)) {
         storeChainId(nextChainId);
         setChainId(nextChainId);
+        refreshRpcSelection(nextChainId);
       }
     };
     wallet.provider.on('accountsChanged', onAccountsChanged);
@@ -416,6 +422,7 @@ export function EvmShell(props: EvmShellProps) {
     if (!isSelectableChainId(nextChainId)) return;
     storeChainId(nextChainId);
     setChainId(nextChainId);
+    refreshRpcSelection(nextChainId);
     setNetworkOpen(false);
     if (!wallet || wallet.chainId === nextChainId) return;
     void loadWalletSessionRuntime()

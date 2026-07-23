@@ -23,6 +23,7 @@ export function TxToast() {
           chainIconSrc: chainAsset.src,
           txId: txHash,
           explorerUrl: txHash ? getBlockExplorerTxUrl(notification.chainId, txHash) : undefined,
+          explorerIconSrc: chain.blockExplorerIconSrc,
           recipient: notification.recipient,
           recipientLabel: notification.recipient ? compactAddress(notification.recipient) : undefined,
         };

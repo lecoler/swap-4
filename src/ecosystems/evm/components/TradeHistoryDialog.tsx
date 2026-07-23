@@ -38,6 +38,7 @@ export function TradeHistoryDialog(props: TradeHistoryDialogProps) {
           chainIconSrc: chainAsset.src,
           txId: txHash,
           explorerUrl: txHash ? getBlockExplorerTxUrl(record.chainId, txHash) : undefined,
+          explorerIconSrc: chain.blockExplorerIconSrc,
           recipient: record.recipient,
           recipientLabel: record.recipient ? compactAddress(record.recipient) : undefined,
         };

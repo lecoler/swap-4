@@ -224,6 +224,7 @@ export async function runSwapRefreshRuntime(
         || !isCurrentQuoteContext(requestKey)
       ) return;
       input.setQuoteBlockingMessage('');
+      input.setError('');
       setCachedPreview(input.chainId, requestKey, result.preview);
       input.setPreview(result.preview);
       input.setQuoteResult(result);
@@ -285,8 +286,9 @@ export async function runSwapRefreshRuntime(
         );
       }
       const message = friendlyError(quoteError);
-      if (input.estimatedQuoteActive && isTransientQuoteError(quoteError)) {
-        // 运输层抖动时保留本地估算和 current key，让独立刷新任务继续重试；估算仍不具备 executable key。
+      if (isTransientQuoteError(quoteError)) {
+        // 运输层抖动时保留 current key 和最后一次可展示报价，让独立刷新任务继续重试。
+        // 旧报价不可执行，但成功的备用节点响应会在下一轮重新写回预览和交易状态。
         input.setStatus('previewLoading');
         input.setQuoteBlockingMessage('');
         input.setError(message);

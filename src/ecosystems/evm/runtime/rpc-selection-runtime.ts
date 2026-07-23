@@ -1,6 +1,6 @@
 import { readStoredChainId } from '../chain-persistence';
 import { getSelectableChains, SUPPORTED_CHAINS } from '../config/chains';
-import { startQuickRpcSelection, startRpcSelection } from '../domains/rpc/rpc-selector';
+import { refreshRpcSelection, startQuickRpcSelection, startRpcSelection } from '../domains/rpc/rpc-selector';
 
 const STARTUP_RPC_SELECTION_DEADLINE_MS = 1_400;
 
@@ -39,4 +39,8 @@ export function startAppRpcStartupSelection(input: {
 
 export function startAppRpcSelection(input: { chainId: number }): ReturnType<typeof startRpcSelection> {
   return startRpcSelection(input);
+}
+
+export function refreshAppRpcSelection(input: { chainId: number }): ReturnType<typeof refreshRpcSelection> {
+  return refreshRpcSelection(input);
 }

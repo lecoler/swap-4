@@ -1166,3 +1166,13 @@ html[data-theme='dark'] .liquidity-remove-shortcuts button.active {
   font-size: 12px;
   margin: 0;
 }
+
+.liquidity-action-error {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

@@ -35,7 +35,7 @@ describe('EIP-1193 chain switching', () => {
           'https://base-rpc.publicnode.com',
           'https://mainnet.base.org',
         ],
-        blockExplorerUrls: ['https://base.blockscout.com'],
+        blockExplorerUrls: ['https://basescan.org'],
       }],
     });
   });

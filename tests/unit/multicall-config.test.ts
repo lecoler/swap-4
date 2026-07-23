@@ -13,6 +13,7 @@ describe('multicall config', () => {
 
     expect(viemChain.contracts?.multicall3?.address).toBe(MULTICALL3_ADDRESS);
     expect(viemChain.id).toBe(8453);
-    expect(viemChain.blockExplorers?.default.url).toBe('https://base.blockscout.com');
+    expect(viemChain.blockExplorers?.default.url).toBe('https://basescan.org');
+    expect(getChain(8453).blockExplorerIconSrc).toBe('/assets/chains/basescan-favicon.png');
   });
 });

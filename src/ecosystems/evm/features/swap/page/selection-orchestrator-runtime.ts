@@ -276,6 +276,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
     } satisfies import('../../../domains/quotes/quote-source').QuoteRequestContext;
     const discoveryCacheContext = buildRouteFiRouteCacheContext(discoveryContext);
     const feeMode = feeModePolicy.feeMode;
+    const routeFiQuoteClient = createRouteFiQuoteRpcClient(input.chainId);
     let rawSeed: RouteFiOnchainQuoteResult | undefined;
     const request = buildPreviewRequest({
       chainId: input.chainId,
@@ -395,6 +396,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
       const seedSellHashes = await executeAggregateReadPlan({
         chainId: input.chainId,
         source: 'routefi:tax-seed-sell-hashes',
+        client: routeFiQuoteClient,
         plan: { items: seedSellHashItems },
       });
       if (input.isCancelled()) return;
@@ -412,6 +414,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
         const seedSellBuyQuotes = await executeAggregateReadPlan({
           chainId: input.chainId,
           source: 'routefi:tax-seed-sell-buy-quotes',
+          client: routeFiQuoteClient,
           plan: { items: seedSellBuyQuoteItems },
         });
         if (input.isCancelled()) return;
@@ -429,6 +432,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
       const taxBuyQuotes = await executeAggregateReadPlan({
         chainId: input.chainId,
         source: 'routefi:tax-buy-routes',
+        client: routeFiQuoteClient,
         plan: { items: taxBuyItems },
       });
       if (input.isCancelled()) return;
@@ -470,6 +474,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
       const hashes = await executeAggregateReadPlan({
         chainId: input.chainId,
         source: 'routefi:tax-reverse-hashes',
+        client: routeFiQuoteClient,
         plan: { items: hashItems },
       });
       if (input.isCancelled()) return;
@@ -492,6 +497,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
       const reverseQuotes = await executeAggregateReadPlan({
         chainId: input.chainId,
         source: 'routefi:tax-reverse-routes',
+        client: routeFiQuoteClient,
         plan: { items: reverseQuoteItems },
       });
       if (input.isCancelled()) return;

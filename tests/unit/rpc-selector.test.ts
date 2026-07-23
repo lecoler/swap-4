@@ -3,6 +3,7 @@ import {
   calculateRpcHeadLagTolerance,
   clearRpcSelectionForTests,
   getSelectedRpcEndpoints,
+  refreshRpcSelection,
   startQuickRpcSelection,
   startRpcSelection,
 } from '../../src/ecosystems/evm/domains/rpc/rpc-selector';
@@ -68,5 +69,22 @@ describe('rpc selector', () => {
 
     await startRpcSelection({ chainId: 56 });
     expect(fetchMock.mock.calls.length).toBeGreaterThan(quickCallCount);
+  });
+
+  it('reruns probes when a chain change requests a fresh selection', async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      const request = JSON.parse(String(init?.body)) as { id: number };
+      return new Response(JSON.stringify({ id: request.id, result: '0x123' }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await startRpcSelection({ chainId: 56 });
+    const firstCallCount = fetchMock.mock.calls.length;
+    const firstRefresh = refreshRpcSelection({ chainId: 56 });
+    const duplicateRefresh = refreshRpcSelection({ chainId: 56 });
+
+    expect(duplicateRefresh).toBe(firstRefresh);
+    await firstRefresh;
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(firstCallCount);
   });
 });

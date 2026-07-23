@@ -92,6 +92,7 @@ RouteFi direct quote 每次取得非空响应时复用该次真实请求耗时�
 
 ## 运行期故障切换
 
+- 应用网络选择和钱包外部 `chainChanged` 都会对目标链强制重新执行 quick/full 测速；并发的同链切换事件复用同一刷新 Promise，完成后才允许下一次切链重新探测。
 - viem fallback 按当前健康顺序逐 endpoint 尝试，每个 transport 不做内部重复重试。
 - HTTP 429 立即进入冷却，优先遵守 `Retry-After`，否则按 15/30/60 秒递增。
 - timeout/network 连续两次后冷却 15 秒；当前失败请求仍可 fallback。
@@ -99,4 +100,4 @@ RouteFi direct quote 每次取得非空响应时复用该次真实请求耗时�
 - 冷却结束后只做一次 `eth_blockNumber` 恢复探测，失败则继续冷却。
 - Batch 实际调用失败可在当前会话把对应 HTTP endpoint 标记为不支持 Batch，再以非 Batch 路径重试；不得恢复运行时能力探测。
 
-RouteFi quote 与 Handler 当前价仍是该通用 public client 的明确例外：两项各自 direct `eth_call`、`batch:false`、按 `floor(expectedBlockTimeMs / 0.3)` 计算刷新周期（BSC 1500ms、Base 6666ms）、in-flight 防重入；RouteFi 周期刷新在已有 Route 时使用 `quoteRoute*`。`RpcRequestError`、`HttpRequestError` 与通用 `RPC Request failed` 在没有非空 revert data 时按可恢复的节点异常处理；UI 只显示本地化重试提示，不得暴露完整 RPC URL、请求体或 calldata。
+RouteFi quote、Base Handler 测税 Route 准备与 Handler 当前价仍是该通用 public client 的明确例外：它们各自 direct `eth_call`、`batch:false`、按 `floor(expectedBlockTimeMs / 0.3)` 计算刷新周期（BSC 1500ms、Base 6666ms）、in-flight 防重入；RouteFi 周期刷新在已有 Route 时使用 `quoteRoute*`。`RpcRequestError`、`HttpRequestError` 与通用 `RPC Request failed` 在没有非空 revert data 时按可恢复的节点异常处理；UI 只显示本地化重试提示，不得暴露完整 RPC URL、请求体、calldata 或 `Version: viem@...`。

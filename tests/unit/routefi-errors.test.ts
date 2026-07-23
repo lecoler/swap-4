@@ -59,6 +59,15 @@ describe('friendlyError', () => {
     expect(message).not.toContain('eth_call');
   });
 
+  it('does not present viem version metadata as a contract revert reason', () => {
+    const error = new Error(
+      'The contract function reverted.\n\nDetails: execution reverted\nVersion: viem@2.53.1',
+    );
+
+    expect(friendlyError(error)).not.toContain('viem@2.53.1');
+    expect(resolveRouteFiContractError(error)).toBeUndefined();
+  });
+
   it('maps RouteFi Onchain CA quote errors to localized messages', () => {
     expect(friendlyError(new Error('NO_ROUTE'))).toBe('暂无可用流动性。');
     expect(friendlyError(new Error('QUOTE_FAILED'))).toBe('当前路线报价失败，请重新报价。');

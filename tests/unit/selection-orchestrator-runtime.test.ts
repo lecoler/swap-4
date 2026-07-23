@@ -7,6 +7,7 @@ const runtimeMocks = vi.hoisted(() => ({
   runSelection: vi.fn(),
   quoteReadItem: vi.fn(),
   bestRefresh: vi.fn(),
+  aggregateRead: vi.fn(async () => ({ items: {}, values: {} })),
 }));
 
 vi.mock('../../src/ecosystems/evm/features/swap/orchestration/swap-mode-orchestrator', async (importOriginal) => {
@@ -40,7 +41,7 @@ vi.mock('../../src/ecosystems/evm/domains/rpc/aggregate-read-plan', async (impor
   const actual = await importOriginal<typeof import('../../src/ecosystems/evm/domains/rpc/aggregate-read-plan')>();
   return {
     ...actual,
-    executeAggregateReadPlan: vi.fn(async () => ({ items: {}, values: {} })),
+    executeAggregateReadPlan: runtimeMocks.aggregateRead,
   };
 });
 
@@ -60,6 +61,14 @@ const usdt: Token = {
   address: '0x55d398326f99059ff775485246999027b3197955',
   symbol: 'USDT',
   name: 'Tether USD',
+  decimals: 18,
+};
+
+const taxedToken: Token = {
+  chainId: 56,
+  address: '0x1111111111111111111111111111111111111112',
+  symbol: 'TAX',
+  name: 'Tax Token',
   decimals: 18,
 };
 
@@ -105,6 +114,7 @@ describe('selection orchestrator runtime', () => {
     runtimeMocks.runSelection.mockReset();
     runtimeMocks.quoteReadItem.mockReset();
     runtimeMocks.bestRefresh.mockReset();
+    runtimeMocks.aggregateRead.mockClear();
     await clearRouteFiRouteCacheForTests();
   });
 
@@ -140,5 +150,23 @@ describe('selection orchestrator runtime', () => {
       context: expect.objectContaining({ payAmount: '0.1', quoteSide: 'exactIn' }),
     }));
     expect(runtimeMocks.bestRefresh).toHaveBeenCalledWith(expect.objectContaining({ priority: 'seed' }));
+  });
+
+  it('uses the RouteFi failover client for Handler tax route reads', async () => {
+    runtimeMocks.runSelection.mockResolvedValue({
+      mode: 'routefi',
+      poolKinds: {},
+      balances: {},
+      metadata: {},
+    });
+
+    const input = createRuntimeInput({ current: '' });
+    input.tokenOut = taxedToken;
+    await runSelectionOrchestratorRuntime(input);
+
+    expect(runtimeMocks.aggregateRead).toHaveBeenCalledWith(expect.objectContaining({
+      source: 'routefi:tax-buy-routes',
+      client: expect.any(Object),
+    }));
   });
 });

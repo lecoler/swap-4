@@ -312,6 +312,34 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
   });
 
+  it('automatically refreshes the executable quote after a transient rpc failure', async () => {
+    const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
+    const quote = routeFiQuote(executableQuoteKey, preview);
+    const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
+    const requestExecutableQuoteRefresh = vi.fn();
+    const setStatus = vi.fn();
+    const setExecutablePreviewKey = vi.fn();
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
+    prepareRouteFiTransactionMock.mockRejectedValueOnce({
+      name: 'RpcRequestError',
+      message: 'RPC Request failed.',
+      cause: { name: 'HttpRequestError', status: 503 },
+    });
+
+    await runSwapSubmit(buildInput({
+      quoteResult: quote,
+      preview,
+      requestExecutableQuoteRefresh,
+      setStatus,
+      setExecutablePreviewKey,
+    }));
+
+    expect(setStatus).toHaveBeenLastCalledWith('previewLoading');
+    expect(setExecutablePreviewKey).toHaveBeenLastCalledWith('');
+    expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
+    expect(submitSwapTxMock).not.toHaveBeenCalled();
+  });
+
   it('does not estimate gas from a quote built with stale tax slippage', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
     const quote = routeFiQuote('old-slippage-key', preview);

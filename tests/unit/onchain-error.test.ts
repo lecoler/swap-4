@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { formatOnChainError, isUserRejectedError } from '../../src/shared/errors/onchain-error';
+import {
+  formatOnChainError,
+  isUserRejectedError,
+} from '../../src/shared/errors/onchain-error';
+import { formatLiquidityOnChainError } from '../../src/ecosystems/evm/features/liquidity/liquidity-onchain-error';
 
 describe('formatOnChainError', () => {
   it('hides viem wallet request details when the user rejects a request', () => {
@@ -43,5 +47,29 @@ describe('formatOnChainError', () => {
 
   it('uses the provided fallback when the error has no readable message', () => {
     expect(formatOnChainError({ foo: 'bar' }, '交易提交失败')).toBe('交易提交失败');
+  });
+
+  it('localizes wallet pending-request errors without exposing calldata', () => {
+    const error = new Error(
+      'Transaction creation failed. Request Arguments: data: 0xabcdef '
+      + 'Details: there is a pending request, please request after it resolved Version: viem@2.53.1',
+    );
+
+    expect(formatLiquidityOnChainError(error)).toBe(
+      '交易创建失败。存在待处理请求，请在请求处理完成后再次尝试。',
+    );
+  });
+
+  it('keeps safe Details text while removing request arguments and version metadata', () => {
+    const error = {
+      message: 'Transaction creation failed. Request Arguments: data: 0xabcdef',
+      details: 'execution reverted: pool is not initialized Version: viem@2.53.1',
+    };
+
+    const message = formatLiquidityOnChainError(error);
+    expect(message).toContain('Transaction creation failed.');
+    expect(message).toContain('详情: execution reverted: pool is not initialized');
+    expect(message).not.toContain('0xabcdef');
+    expect(message).not.toContain('viem@');
   });
 });

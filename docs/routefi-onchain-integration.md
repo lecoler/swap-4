@@ -98,6 +98,8 @@ Handler 能力按链拆分，配置入口为 `handler-config.ts`。GoPlus/Honeyp
 
 Base Handler 采用更窄的能力边界：只接受 V2/V3 单池 leg 的逐腿同池直接反转买卖 Route，固定预充值样本为 `0.0001 ETH`，不提供 `simulateTokenTaxes` independent-route 入口；其他 route family 统一不可用并沿用现有第三方/手动候补。价格调用消费最近一次成功固定路线报价中的 WETH 锚定 V2/V3 Route，不在 Handler 内寻路；固定路线成功或 routeHash 改变后触发独立价格刷新，缓存和异步上下文绑定 chain、token、routeHash 与 Handler schema。Base 不调用 `detectTokenPoolTypes` 或 legacy `getTokenPrices`。
 
+Base 测税准备阶段的 buy Route、反向 `hashRoute` 和 sell `quoteRouteExactInput` 必须全部传入 `createRouteFiQuoteRpcClient()`。这些调用不能落回通用 aggregate public client，否则首节点的空 revert 会被 viem 作为调用失败提前结束，后面的可用 Base 官方节点不会被消费。2026-07-23 已用 `0x0C5142BC58f9A61AB8C3D2085DD2F4e550c5cE0B` 与 `0x2e1d332893Dc16124194E598a29866D2d5e8786b` 完成真实只读 Route 与 Handler 三阶段测税复核。
+
 ## RPC 故障切换
 
 RouteFi direct quote 按当前健康顺序逐节点尝试：
@@ -105,6 +107,7 @@ RouteFi direct quote 按当前健康顺序逐节点尝试：
 - 空 revert、GasCap/out-of-gas、超时、429/5xx、网络或空响应可切换节点；
 - 有 revert data 的确定性合约错误和成功解码的 `quote.ok=false` 不切换；
 - 备用节点成功后必须消费当前 payload 并更新 preview/executable，而不只是写 Route 缓存；
+- 点击交易后的可恢复 RPC 失败必须清除旧 executable、保持 current quote key 并主动触发同上下文刷新；成功刷新同时清空旧错误，不能要求用户修改金额；
 - 非空 direct quote 的真实耗时按 endpoint 保留最近 5 次成功样本，中位数驱动 Footer；不持久化、不影响通用排名、不新增探测。
 
 BSC Handler 嵌套 QuoteEngine 返回零价时，价格候补使用 BNB/USD 锚点与约 10 美元 direct RouteFi quote；Base route-aware Handler 的逐项非 OK 状态沿用既有候补。两者都只恢复 USD 展示，不改变交易 Route，也不覆盖 Footer quote 延迟。

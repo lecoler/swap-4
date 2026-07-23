@@ -90,6 +90,7 @@ export const zhTWLiquidity: LocaleMessages = {
   "Submitting transaction": "正在提交交易",
   "Preparing liquidity add": "正在準備添加流動性",
   "Transaction failed": "交易提交失敗",
+  "Transaction creation failed. There is a pending request. Please try again after it is resolved.": "交易建立失敗。存在待處理請求，請在請求處理完成後再次嘗試。",
   "Liquidity management for this DEX is not connected yet.": "該 DEX 的流動性管理暫未接入。",
   "Select two different tokens.": "請選擇兩個不同的代幣。",
   "No liquidity config is available on the current network.": "目前網路暫無可用流動性配置。",

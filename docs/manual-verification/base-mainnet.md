@@ -15,6 +15,7 @@
 - [x] Base Handler `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 的部署 receipt、creation/runtime 指纹、immutable owner 和非代理槽通过只读验收；已独立充值固定 `0.0001 ETH` 样本。
 - [x] 已部署 Handler 的 V2/V3 route-aware 价格、质量拒绝、Oracle/Sequencer、V4 不支持、USDC direct-reverse 三阶段测税和 owner/非 owner 提款权限通过跨 RPC/真实 Origin 只读验收；真实预充值余额测税前后均为 `0.0001 ETH`。
 - [x] 前端以独立版本化配置接入 Base Handler；Base 跳过 `detectTokenPoolTypes`、legacy price 与 independent-route tax，失败沿用候补且不阻断 RouteFi。
+- [x] `RUSSELL 0x0C5142BC58f9A61AB8C3D2085DD2F4e550c5cE0B` 与 `TRUMP 0x2e1d332893Dc16124194E598a29866D2d5e8786b` 通过真实只读 buy Route、V2/V3 直接反转和已部署 Handler 三阶段测税；官方 RPC 限流后再次只读复核通过，未广播交易。
 
 以上报价和 Gas 数据是 2026-07-22 的链上快照，不作为价格或费用承诺。
 

@@ -177,7 +177,7 @@ export function RemoveLiquidityCard(props: RemoveLiquidityCardProps) {
       {/* 链上动作仍保留在卡片底部展示，组件懒加载不改变原交互位置。 */}
       {props.shouldShowActionStatus ? <p class="liquidity-action-status">{props.actionStatus}</p> : null}
       {props.actionHash ? <p class="liquidity-action-status">{compactAddress(props.actionHash)}</p> : null}
-      <ErrorBanner message={props.actionError} />
+      <ErrorBanner message={props.actionError} className="liquidity-action-error" />
     </div>
   );
 }

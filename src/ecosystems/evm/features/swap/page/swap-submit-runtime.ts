@@ -8,6 +8,7 @@ import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { formatOnChainError, isUserRejectedError } from '../../../../../shared/errors/onchain-error';
 import { t } from '../../../../../shared/i18n';
 import { friendlyError } from '../../../domains/routefi/errors';
+import { isRetryableRouteFiRpcError } from '../../../domains/routefi/onchain/rpc-error-policy';
 import type { Address, FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
 import { getRouteFiOnchainErrorCode } from '../../../domains/routefi/onchain/errors';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
@@ -45,6 +46,18 @@ import {
 import {
   type SubmittedTradeSnapshot,
 } from './swap-routefi-submit-runtime';
+
+function hasContractRevertEvidence(error: unknown, depth = 0): boolean {
+  if (!error || depth > 6) return false;
+  if (typeof error === 'string') {
+    return /execution reverted|reverted with reason|insufficient allowance|insufficient output/i.test(error);
+  }
+  if (typeof error !== 'object') return false;
+  const value = error as Record<string, unknown>;
+  return ['message', 'shortMessage', 'details', 'cause', 'error'].some((key) => (
+    hasContractRevertEvidence(value[key], depth + 1)
+  ));
+}
 
 let finalQuoteRuntimePromise: Promise<typeof import('./swap-final-quote-runtime')> | undefined;
 
@@ -421,6 +434,18 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
       return;
     }
     const routeFiCode = getRouteFiOnchainErrorCode(submitError);
+    if (
+      isRetryableRouteFiRpcError(submitError)
+      && !hasContractRevertEvidence(submitError)
+      && (routeFiCode === undefined || routeFiCode === 'ROUTEFI_ESTIMATE_GAS_FAILED')
+    ) {
+      input.setFinalQuote(undefined);
+      input.setExecutablePreviewKey('');
+      input.setStatus('previewLoading');
+      input.setError(friendlyError(submitError));
+      input.requestExecutableQuoteRefresh();
+      return;
+    }
     if (
       input.recoverHandlerTaxAfterGasFailure &&
       (routeFiCode === 'INSUFFICIENT_OUTPUT' || routeFiCode === 'ROUTEFI_ESTIMATE_GAS_FAILED') &&

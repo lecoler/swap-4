@@ -10,6 +10,7 @@ vi.mock('../../src/ecosystems/evm/pages/swap/SwapPage', () => ({
 }));
 
 vi.mock('../../src/ecosystems/evm/runtime/rpc-selection-runtime', () => ({
+  refreshAppRpcSelection: vi.fn(async () => undefined),
   startAppRpcSelection: vi.fn(async () => undefined),
   startAppRpcStartupSelection: vi.fn(async ({ chainId }: { chainId?: number }) => ({
     chainId: chainId ?? 56,

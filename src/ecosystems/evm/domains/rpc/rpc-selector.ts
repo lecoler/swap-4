@@ -52,6 +52,7 @@ const MIN_HEAD_LAG_TOLERANCE = 1;
 const MAX_HEAD_LAG_TOLERANCE = 5;
 const selectionPromises = new Map<number, Promise<RuntimeRpcEndpoint[]>>();
 const quickSelectionPromises = new Map<number, Promise<RuntimeRpcEndpoint[]>>();
+const refreshSelectionPromises = new Map<number, Promise<RuntimeRpcEndpoint[]>>();
 const selectedEndpoints = new Map<number, RuntimeRpcEndpoint[]>();
 const batchUnsupportedEndpointIds = new Set<string>();
 const recoveryTimers = new Map<string, ReturnType<typeof globalThis.setTimeout>>();
@@ -366,6 +367,26 @@ export function startRpcSelection(input: { chainId: number }): Promise<RuntimeRp
   return promise;
 }
 
+export function refreshRpcSelection(input: { chainId: number }): Promise<RuntimeRpcEndpoint[]> {
+  const existing = refreshSelectionPromises.get(input.chainId);
+  if (existing) return existing;
+  quickSelectionPromises.delete(input.chainId);
+  selectionPromises.delete(input.chainId);
+  const quickSelection = startQuickRpcSelection(input);
+  const promise = quickSelection
+    .catch(() => undefined)
+    .then(() => runRpcSelection(input, {}));
+  selectionPromises.set(input.chainId, promise);
+  refreshSelectionPromises.set(input.chainId, promise);
+  const cleanup = () => {
+    if (refreshSelectionPromises.get(input.chainId) === promise) {
+      refreshSelectionPromises.delete(input.chainId);
+    }
+  };
+  void promise.then(cleanup, cleanup);
+  return promise;
+}
+
 function endpointWithBatchOverride(endpoint: RuntimeRpcEndpoint): RuntimeRpcEndpoint {
   return batchUnsupportedEndpointIds.has(endpoint.id) ? { ...endpoint, batchSupported: false } : endpoint;
 }
@@ -458,6 +479,7 @@ export function reportRpcEndpointSuccess(endpoint: RuntimeRpcEndpoint): void {
 export function clearRpcSelectionForTests(): void {
   selectionPromises.clear();
   quickSelectionPromises.clear();
+  refreshSelectionPromises.clear();
   selectedEndpoints.clear();
   batchUnsupportedEndpointIds.clear();
   for (const timer of recoveryTimers.values()) globalThis.clearTimeout(timer);

@@ -12,6 +12,10 @@ function walletWithProvider(provider: Eip1193Provider): WalletState {
   };
 }
 
+function baseWalletWithProvider(provider: Eip1193Provider): WalletState {
+  return { ...walletWithProvider(provider), chainId: 8453 };
+}
+
 describe('liquidity transactions', () => {
   it('applies gas overrides to a liquidity transaction', async () => {
     const sent: unknown[] = [];
@@ -63,6 +67,30 @@ describe('liquidity transactions', () => {
     };
 
     await expect(submitLiquidityTx(walletWithProvider(provider), tx)).resolves.toBe(`0x${'c'.repeat(64)}`);
+  });
+
+  it('estimates and buffers gas for Base liquidity contract calls', async () => {
+    const sent: unknown[] = [];
+    const provider: Eip1193Provider = {
+      request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
+        if (method === 'eth_chainId') return '0x2105' as T;
+        if (method === 'eth_estimateGas') return '0x30d40' as T;
+        if (method === 'eth_sendTransaction') {
+          sent.push(Array.isArray(params) ? params[0] : params);
+          return `0x${'d'.repeat(64)}` as T;
+        }
+        return null as T;
+      },
+    };
+    const tx: LiquidityTxPlan = {
+      to: '0x3333333333333333333333333333333333333333',
+      data: '0xabcd',
+      description: 'add V3 liquidity',
+    };
+
+    await expect(submitLiquidityTx(baseWalletWithProvider(provider), tx)).resolves.toBe(`0x${'d'.repeat(64)}`);
+
+    expect(sent[0]).toMatchObject({ gas: '0x3a980' });
   });
 
   it('passes gas overrides through the approval wrapper when no approvals are needed', async () => {
