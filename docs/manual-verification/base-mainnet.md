@@ -11,7 +11,7 @@
 - [x] QuoteEngine Exact Input 与 Exact Output 可解码并可重复：0.001 ETH 的 Exact Input 样本返回约 1.929 USDC；1 USDC Exact Output 样本返回约 0.00051852 ETH 输入；routeHash 可由 `hashRoute` 复核。
 - [x] 实测 Route 为 `id("UNISWAP_V3")`、fee 100；未知 venue 的单元测试继续使用中性协议族标签。
 - [x] SwapExecutor 只读 `eth_call` 模拟成功，样本返回 1,929,382 USDC 最小单位；`eth_estimateGas` 为 541,050。未签名、未广播、未发送交易。
-- [x] NodeReal 使用 `https://app.muskswap.club` 验证 Origin 通过 chainId 校验，实测 Batch 不支持；PublicNode 与 Base 官方 RPC Batch 支持。
+- [x] PublicNode、Base 官方 RPC 与 QuickNode 均通过 chainId 校验并支持 Batch。
 - [x] Base Handler `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 的部署 receipt、creation/runtime 指纹、immutable owner 和非代理槽通过只读验收；已独立充值固定 `0.0001 ETH` 样本。
 - [x] 已部署 Handler 的 V2/V3 route-aware 价格、质量拒绝、Oracle/Sequencer、V4 不支持、USDC direct-reverse 三阶段测税和 owner/非 owner 提款权限通过跨 RPC/真实 Origin 只读验收；真实预充值余额测税前后均为 `0.0001 ETH`。
 - [x] 前端以独立版本化配置接入 Base Handler；Base 跳过 `detectTokenPoolTypes`、legacy price 与 independent-route tax，失败沿用候补且不阻断 RouteFi。
@@ -21,8 +21,8 @@
 
 ## 页面与 RPC
 
-- [ ] 部署包含本次配置的前端后，从真实 `https://app.muskswap.club` 页面确认 NodeReal CORS 请求成功、Footer 显示短 ID 且不泄漏完整 URL。
-- [ ] 在开发环境确认 NodeReal 因 Origin 白名单失败时自动回退 PublicNode/Base 官方 RPC，Swap、余额、token metadata 和 Footer 仍可用。
+- [ ] 部署包含本次配置的前端后，从真实 `https://app.muskswap.club` 页面确认 QuickNode CORS 请求成功、Footer 显示短 ID 且不泄漏完整 URL。
+- [ ] 在开发环境确认 QuickNode 不可用时自动回退 PublicNode/Base 官方 RPC，Swap、余额、token metadata 和 Footer 仍可用。
 - [ ] 桌面和 390×844 移动端确认网络列表为 BSC/Base/Solana，Base 默认币对 ETH/USDC，常用代币含 ETH/WETH/USDC/EURC。
 - [ ] 刷新、从 BSC/Base/Solana 来回切换后确认链、币对、Gas、Route/Quote 和 Liquidity 状态不串链。
 

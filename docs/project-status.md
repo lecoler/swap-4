@@ -14,7 +14,7 @@
 
 - Base Mainnet（8453）已接入网络选择、钱包链恢复、BaseScan、Multicall3、ETH/WETH/USDC/EURC 与默认 `ETH -> USDC`；交易通知和历史记录使用 BaseScan favicon；链级缓存和 Gas 偏好与 BSC 隔离。
 - Base RouteFi 已启用用户部署的 QuoteEngine `0xad063692b5BfcB2482008af0736Fc3479622E5c8` 与 SwapExecutor/ApprovalSpender `0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3`。Swap 接受当前 RouteFi ABI 支持的全部协议与 venue，不受 Liquidity 仅开放 Uniswap 的限制；未知 venue 使用 V2-like/V3-like 等中性标签。
-- Base RPC 按 NodeReal、PublicNode、Base 官方 RPC 配置；NodeReal 从生产 Origin 验证通过且 Batch=false，后两者 Batch=true。Base Gas 仅显示默认、0.01/0.1/0.5 gwei，不显示最低档。
+- Base RPC 按 PublicNode、Base 官方 RPC、QuickNode 配置，三者 Batch=true。Base Gas 仅显示默认、0.01/0.1/0.5 gwei，不显示最低档。
 - Base Liquidity 只注册官方 Uniswap V2/V3，V2 Router02 与 V3 PositionManager 同时作为对应授权 spender；V3 默认 0.3%，其余依次为 0.05%/0.01%/1%。
 - Base Handler 已部署并以独立前端配置接入 `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`，外部部署记录仍独立保存在 `ca/base/deployments/base-mainnet.json`，未进入 `.env`。合约固定充值样本为 `0.0001 ETH`，链上余额已只读确认；使用真实预充值余额的 direct-reverse 三阶段测税通过且 `eth_call` 前后余额不变。Base 只启用 V2/V3 route-aware 现价与逐腿同池直接反转测税，不调用池类型检测、legacy 价格或 independent-route 测税；固定路线成功和 routeHash 变化会触发独立当前价刷新，失败沿用候补且不阻断 RouteFi 全协议路线和提交。真实钱包授权、Swap 与 Liquidity 主网写入仍须按人工清单再次确认完整目标地址和小额金额。
 - Base Handler 的测税 Route 发现、反向 hash 和固定反向报价统一复用 RouteFi direct RPC failover，不再因排序首节点空 revert 而提前结束。`RUSSELL 0x0C5142BC58f9A61AB8C3D2085DD2F4e550c5cE0B` 与 `TRUMP 0x2e1d332893Dc16124194E598a29866D2d5e8786b` 已通过真实 Base `eth_call` 买入 Route、V2/V3 直接反转及已部署 Handler 三阶段测税；TRUMP 首次复核遇到官方 RPC 限流，再次只读复核通过，全程未广播交易。

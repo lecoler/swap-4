@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "revision": 21,
+  "revision": 22,
   "chains": {
     "56": {
       "probeIntervalMs": 450,
@@ -86,13 +86,6 @@
       "probeIntervalMs": 2000,
       "httpNodes": [
         {
-          "id": "h8453-base",
-          "url": "https://open-platform.nodereal.io/e8d6493118f647e1b6b3a8e3ec04f98f/base",
-          "verifiedChainId": 8453,
-          "batchSupported": false,
-          "disabled": false
-        },
-        {
           "id": "h8453-base-rpc",
           "url": "https://base-rpc.publicnode.com",
           "verifiedChainId": 8453,
@@ -102,6 +95,13 @@
         {
           "id": "h8453-mainnet",
           "url": "https://mainnet.base.org",
+          "verifiedChainId": 8453,
+          "batchSupported": true,
+          "disabled": false
+        },
+        {
+          "id": "h8453-1500",
+          "url": "https://lively-broken-research.base-mainnet.quiknode.pro/fbf1bd0c1b8a510f2b1d4bde9805699f2ae91500",
           "verifiedChainId": 8453,
           "batchSupported": true,
           "disabled": false

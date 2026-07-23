@@ -429,7 +429,7 @@ function patchImmutableReferences(compiled, addressValue) {
 function loadBaseEndpoints() {
   const config = JSON.parse(fs.readFileSync(RPC_CONFIG_FILE, 'utf8'));
   const nodes = config.chains?.['8453']?.httpNodes ?? [];
-  const requiredIds = ['h8453-base-rpc', 'h8453-base', 'h8453-mainnet'];
+  const requiredIds = ['h8453-base-rpc', 'h8453-mainnet', 'h8453-1500'];
   return requiredIds.map((id) => {
     const node = nodes.find((candidate) => candidate.id === id && !candidate.disabled);
     assert(node, `enabled Base RPC endpoint ${id} is missing`);
@@ -438,14 +438,10 @@ function loadBaseEndpoints() {
 }
 
 function createEndpointClient(endpoint) {
-  const isNodeReal = endpoint.id === 'h8453-base';
-  const origin = isNodeReal ? process.env.BASE_HANDLER_TEST_ORIGIN : undefined;
-  const fetchOptions = origin ? { headers: { Origin: origin } } : undefined;
   return createPublicClient({
     chain: base,
     transport: http(endpoint.url, {
       batch: false,
-      fetchOptions,
       retryCount: 0,
       timeout: 30_000,
     }),
@@ -688,14 +684,6 @@ async function verifyEndpoint(
   entries,
   referenceClient,
 ) {
-  const originRequired = endpoint.id === 'h8453-base';
-  if (originRequired && !process.env.BASE_HANDLER_TEST_ORIGIN) {
-    return {
-      endpointId: endpoint.id,
-      status: 'skipped-origin-required',
-    };
-  }
-
   const client = createEndpointClient(endpoint);
   const measureMinimumGas = endpoint.id === 'h8453-base-rpc';
   const portableGateGas = 500_000n;
@@ -1270,8 +1258,7 @@ async function main() {
         entries,
         publicNodeClient,
       );
-      if (endpointResult.status === 'passed'
-          || endpointResult.status.startsWith('skipped')) {
+      if (endpointResult.status === 'passed') {
         break;
       }
       if (attempt < 2) await delay(1_000 * (attempt + 1));
@@ -1286,11 +1273,10 @@ async function main() {
   }
   const failed = endpointResults.filter((result) => result.status === 'failed');
   assert(failed.length === 0, `RPC gas gate failed: ${failed.map((entry) => entry.endpointId).join(', ')}`);
-  const skipped = endpointResults.filter((result) => result.status.startsWith('skipped'));
-  const nodeRealEndpoint = endpoints.find((endpoint) => endpoint.id === 'h8453-base');
-  assert(nodeRealEndpoint, 'Base NodeReal endpoint is missing');
+  const quickNodeEndpoint = endpoints.find((endpoint) => endpoint.id === 'h8453-1500');
+  assert(quickNodeEndpoint, 'Base QuickNode endpoint is missing');
   const browserOrigin = await verifyBrowserOrigin(
-    nodeRealEndpoint,
+    quickNodeEndpoint,
     compiled,
     entries,
   );
@@ -1374,8 +1360,8 @@ async function main() {
     );
   }
   console.log(`browser origin: ${browserOrigin.status}`);
-  if (skipped.length) {
-    console.log('NodeReal requires BASE_HANDLER_TEST_ORIGIN for the final gate.');
+  if (browserOrigin.status.startsWith('skipped')) {
+    console.log('Set BASE_HANDLER_TEST_ORIGIN to validate QuickNode from the deployed browser origin.');
   }
   console.log(`report: ${path.relative(ROOT, REPORT_FILE)}`);
 }

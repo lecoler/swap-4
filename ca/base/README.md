@@ -46,7 +46,7 @@ pnpm run test:handler:base-withdraw
 pnpm run validate:handler:base
 ```
 
-价格脚本默认验证 Base 官方 RPC 与 PublicNode。验证带 Origin 白名单的 NodeReal 时：
+价格脚本默认验证 PublicNode、Base 官方 RPC 与 QuickNode。需要从真实部署 Origin 额外验证 QuickNode 的浏览器 CORS 时：
 
 ```powershell
 $env:BASE_HANDLER_TEST_ORIGIN='https://实际获准的站点域名'

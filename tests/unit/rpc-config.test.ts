@@ -21,9 +21,9 @@ describe('rpc configuration', () => {
       batchSupported: node.batchSupported,
       disabled: node.disabled,
     }))).toEqual([
-      { id: 'h8453-base', verifiedChainId: 8453, batchSupported: false, disabled: false },
       { id: 'h8453-base-rpc', verifiedChainId: 8453, batchSupported: true, disabled: false },
       { id: 'h8453-mainnet', verifiedChainId: 8453, batchSupported: true, disabled: false },
+      { id: 'h8453-1500', verifiedChainId: 8453, batchSupported: true, disabled: false },
     ]);
   });
 

@@ -31,9 +31,9 @@ describe('EIP-1193 chain switching', () => {
         chainName: 'Base',
         nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
         rpcUrls: [
-          'https://open-platform.nodereal.io/e8d6493118f647e1b6b3a8e3ec04f98f/base',
           'https://base-rpc.publicnode.com',
           'https://mainnet.base.org',
+          'https://lively-broken-research.base-mainnet.quiknode.pro/fbf1bd0c1b8a510f2b1d4bde9805699f2ae91500',
         ],
         blockExplorerUrls: ['https://basescan.org'],
       }],

@@ -37,7 +37,7 @@ pnpm rpc:add --scope public --chain-id 8453 --transport http --url <完整URL> -
 
 节点在每链配置中分别写入 `httpNodes` 或 `wssNodes`。RPC 配置 schema 已升级到 v2：不再包含 `nodeReal`，每个 HTTP/WSS endpoint 都必须显式配置 `disabled`。旧的内部本地配置可以暂时缺少 `wssNodes`，读取时按空数组处理；通过新版 `rpc:add` 新增 WSS 后会自动补齐该字段。
 
-Base（8453）当前按 NodeReal、PublicNode、Base 官方 RPC 的顺序配置，`probeIntervalMs=2000`；三者 chain ID 均已验证。NodeReal 已从 `https://app.muskswap.club` Origin 验证通过且实测不支持 JSON-RPC Batch，PublicNode 与 Base 官方 RPC 实测支持 Batch。运行时仍由 quick/full 健康排序决定 active endpoint，配置顺序只用于初始优先级与同分兜底。
+Base（8453）当前按 PublicNode、Base 官方 RPC、QuickNode 的顺序配置，`probeIntervalMs=2000`；三者 chain ID 均已验证且实测支持 JSON-RPC Batch。运行时仍由 quick/full 健康排序决定 active endpoint，配置顺序只用于初始优先级与同分兜底。
 
 `disabled: true` 的 endpoint 会保留在配置中，但不会进入运行时 endpoint 列表、首屏/后台测速、public client fallback 或主 HTTP URL 选择；`rpc:verify` 会输出 `[skip] ... disabled` 且不联网复核。恢复时改回 `false` 并递增对应配置的 `revision`，使当前标签页的旧健康快照失效。
 
