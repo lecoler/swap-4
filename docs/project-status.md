@@ -86,6 +86,17 @@
   增加字节或请求，生产保留统一 vendor。空金额 BSC/Base LCP 前
   viem/crypto 为 0；Core JS 仍为 86.47KiB、25–33 请求，留待后续阶段
   继续优化。
+- 2026-07-23 EVM 共用运行时优化阶段 5 完成：BSC/Base 的 Gas、Token、
+  RouteFi、Handler、Liquidity 差异收敛到按当前链/路由加载的 Feature
+  Profile，Core Profile 统一链身份、原生币、区块间隔、explorer、wrapped
+  native、市场候补和 RPC policy；RPC endpoint URL 仍只存在于独立 JSON。
+  Swap、Liquidity、钱包和交易状态机继续完全共用，Liquidity 通过 Profile
+  创建通用 V2/V3 Adapter，不再维护协议空壳 wrapper。新增完整性测试与
+  “仅 RouteFi + 标准 V2/V3、无 Handler”测试专用虚拟链，确认增加标准
+  EVM 链主要是补配置和真实差异策略。231 个测试文件/1490 项测试、lint、
+  TypeScript、生产构建和严格首屏边界均通过；Control Chrome 实测 Base
+  Swap/Liquidity 正常、控制台无 warning/error。当前 SwapPage
+  21,144B/20.65KiB、LiquidityPage 14,364B/14.03KiB。
 - 2026-07-22 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算与内部 RPC 泄漏检查通过，934 modules transformed；严格首屏 runtime 边界检查报告 Solana 静态闭包36.01KB，较36KB硬门禁高0.01KB，公告仍未回流首屏闭包或初始 CSS。当前关键产物严格门禁口径 gzip：SwapPage 21.11KB、SolanaShell 15.16KB、Solana 静态闭包36.01KB、初始 CSS 9.72KB；Vite 展示 App 7.57KB、EvmShell 6.53KB，公告 JS/CSS 后置 chunk 分别为4.22KB/0.82KB，最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
 - 2026-07-22 全局公告前端已完成：1419 项单元测试、lint、RPC 配置、i18n、TypeScript、静态资源预算与生产日志通过；本地内容寻址 fixture 保留第 5 条长公告。Control Chrome 覆盖 1310×900 桌面与 390×844 移动端，确认弹层高度均精确为视口 60%、标题竖线与时间线零偏差对齐、正文区水平内边距为 0、日期为 12px 且无最小高度、长内容独立滚动、标题固定、中央定位和背景滚动锁；浅色与深色主题均确认最新节点、日期及其到第二节点的首段轨道使用主题强调色，首段长度会随最新长公告高度动态连接两节点中心，其余轨道、历史节点及历史日期使用低对比度主题色，控制台无错误。此前的遮罩不可关闭、首屏网络弹层阻塞及阅读记录刷新去重验证继续有效。完整 E2E 为23/24通过，剩余 `solana-swap.spec.ts` 的既有“路径摘要不含 Jupiter”断言与当前路径箭头协议文字行为不一致，不属于公告改动；当前全量检查剩余 Solana 静态闭包超预算0.01KB，公告 feature 未进入该闭包。
 - 2026-07-22 开发环境静态 JSON 数据源已从强制 `/testResources` 切回 `VITE_STATIC_DATA_BASE_URL` 配置的线上服务，生产配置行为不变；线上 Manifest `schemaVersion=2` 且包含 announcements entry，当前公告 payload 为合法空列表。31 项静态数据/公告定向测试、1419 项全量单元测试、TypeScript、lint、RPC、i18n、静态资源与生产日志检查通过；Control Chrome 确认开发页面 Banner 图片从 `https://app.muskswap.club/data/**` 加载、公告弹层显示“暂无公告”且控制台无警告或错误。完整 `pnpm run check` 仍只剩已记录的 Solana 静态闭包36.01KB超出36KB门禁0.01KB。

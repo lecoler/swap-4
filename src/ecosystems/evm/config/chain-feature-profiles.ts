@@ -1,0 +1,85 @@
+import { loadEvmChainRegistration } from './chain-registry';
+import type {
+  EvmChainRegistration,
+  EvmCoreProfile,
+  EvmGasProfile,
+  EvmHandlerProfile,
+  EvmLiquidityProfile,
+  EvmRouteFiProfile,
+  EvmTokenProfile,
+} from './chain-registration';
+
+export type EvmFeatureProfileKey = 'tokens' | 'gas' | 'routeFi' | 'handlerProfile' | 'liquidity';
+
+export interface EvmLoadedFeatureProfiles {
+  readonly tokens?: EvmTokenProfile;
+  readonly gas?: EvmGasProfile;
+  readonly routeFi?: EvmRouteFiProfile;
+  readonly handlerProfile?: EvmHandlerProfile;
+  readonly liquidity?: EvmLiquidityProfile;
+}
+
+const coreProfiles = new Map<number, EvmCoreProfile<number>>();
+const featureProfiles = new Map<number, EvmLoadedFeatureProfiles>();
+const featureProfilePromises = new Map<string, Promise<void>>();
+
+function installFeatureProfile(
+  chainId: number,
+  key: EvmFeatureProfileKey,
+  profile: EvmLoadedFeatureProfiles[EvmFeatureProfileKey],
+): void {
+  if (!profile || profile.chainId !== chainId) {
+    throw new Error(`Invalid ${key} profile for chain ${chainId}`);
+  }
+  featureProfiles.set(chainId, { ...featureProfiles.get(chainId), [key]: profile });
+}
+
+async function loadFeatureProfile(
+  registration: EvmChainRegistration<number>,
+  key: EvmFeatureProfileKey,
+): Promise<void> {
+  const chainId = registration.core.descriptor.chainId;
+  const cacheKey = `${chainId}:${key}`;
+  let promise = featureProfilePromises.get(cacheKey);
+  if (!promise) {
+    const loader = registration.loaders[key];
+    if (!loader) throw new Error(`Missing ${key} profile loader for chain ${chainId}`);
+    promise = loader()
+      .then((profile) => installFeatureProfile(chainId, key, profile))
+      .catch((error) => {
+        featureProfilePromises.delete(cacheKey);
+        throw error;
+      });
+    featureProfilePromises.set(cacheKey, promise);
+  }
+  await promise;
+}
+
+export async function loadEvmChainFeatureProfiles(
+  chainId: number,
+  keys: readonly EvmFeatureProfileKey[],
+): Promise<EvmLoadedFeatureProfiles> {
+  const registration = await loadEvmChainRegistration(chainId);
+  coreProfiles.set(chainId, registration.core);
+  await Promise.all(keys.map((key) => loadFeatureProfile(registration, key)));
+  return featureProfiles.get(chainId) ?? {};
+}
+
+export function getLoadedEvmCoreProfile(chainId: number): EvmCoreProfile<number> | undefined {
+  return coreProfiles.get(chainId);
+}
+
+export function getLoadedEvmFeatureProfiles(chainId: number): EvmLoadedFeatureProfiles {
+  return featureProfiles.get(chainId) ?? {};
+}
+
+export function installEvmChainProfilesForTest(
+  registration: EvmChainRegistration<number>,
+  profiles: EvmLoadedFeatureProfiles,
+): void {
+  const chainId = registration.core.descriptor.chainId;
+  coreProfiles.set(chainId, registration.core);
+  for (const key of Object.keys(profiles) as EvmFeatureProfileKey[]) {
+    installFeatureProfile(chainId, key, profiles[key]);
+  }
+}

@@ -1,6 +1,9 @@
 import type { Chain } from 'viem';
 import { getSelectableEvmChainIds } from '../../../config/networks';
 import { getRpcHttpUrls } from './node';
+import { BASE_WETH_ADDRESS, BSC_WBNB_ADDRESS, MULTICALL3_ADDRESS } from './chain-addresses';
+
+export { BASE_WETH_ADDRESS, BSC_WBNB_ADDRESS, MULTICALL3_ADDRESS, ZERO_ADDRESS } from './chain-addresses';
 
 export interface AppChain {
   id: number;
@@ -25,11 +28,6 @@ export interface AppChain {
   };
 }
 
-export const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
-export const MULTICALL3_ADDRESS = '0xcA11bde05977b3631167028862bE2a173976CA11';
-// Base official WETH9 predeploy: https://docs.base.org/base-chain/network-information/base-contracts
-export const BASE_WETH_ADDRESS = '0x4200000000000000000000000000000000000006';
-
 export const SUPPORTED_CHAINS: AppChain[] = [
   {
     id: 56,
@@ -43,7 +41,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     multicall3Address: MULTICALL3_ADDRESS,
     wrappedNative: {
       symbol: 'WBNB',
-      address: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
+      address: BSC_WBNB_ADDRESS,
       decimals: 18,
       standard: 'weth9',
     },

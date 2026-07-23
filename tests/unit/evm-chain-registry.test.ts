@@ -95,9 +95,16 @@ describe('lazy typed EVM chain registry', () => {
       loadEvmChainRegistration(8453),
     ]);
 
-    expect(bsc).toEqual({
+    expect(bsc).toMatchObject({
       core: {
         descriptor: EVM_CHAIN_DESCRIPTORS[0],
+        nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
+        wrappedNative: {
+          symbol: 'WBNB',
+          address: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
+          decimals: 18,
+        },
+        rpcPolicy: { endpointSource: 'rpc-json' },
         capabilities: {
           routeFi: true,
           handler: 'legacy',
@@ -107,13 +114,25 @@ describe('lazy typed EVM chain registry', () => {
         },
       },
       loaders: {
-        handler: expect.any(Function),
+        gas: expect.any(Function),
+        handlerProfile: expect.any(Function),
+        handlerStrategy: expect.any(Function),
+        liquidity: expect.any(Function),
+        routeFi: expect.any(Function),
         selection: expect.any(Function),
+        tokens: expect.any(Function),
       },
     });
-    expect(base).toEqual({
+    expect(base).toMatchObject({
       core: {
         descriptor: EVM_CHAIN_DESCRIPTORS[1],
+        nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+        wrappedNative: {
+          symbol: 'WETH',
+          address: '0x4200000000000000000000000000000000000006',
+          decimals: 18,
+        },
+        rpcPolicy: { endpointSource: 'rpc-json' },
         capabilities: {
           routeFi: true,
           handler: 'route-aware',
@@ -123,8 +142,13 @@ describe('lazy typed EVM chain registry', () => {
         },
       },
       loaders: {
-        handler: expect.any(Function),
+        gas: expect.any(Function),
+        handlerProfile: expect.any(Function),
+        handlerStrategy: expect.any(Function),
+        liquidity: expect.any(Function),
+        routeFi: expect.any(Function),
         selection: expect.any(Function),
+        tokens: expect.any(Function),
       },
     });
     await expect(bsc.loaders.selection()).resolves.toMatchObject({
@@ -145,15 +169,43 @@ describe('lazy typed EVM chain registry', () => {
   it('keeps profile evaluation free from viem and heavy feature configuration', () => {
     const entries = [
       'src/ecosystems/evm/config/chain-registry.ts',
+      'src/ecosystems/evm/config/chain-feature-profiles.ts',
       'src/ecosystems/evm/config/registrations/bsc.ts',
       'src/ecosystems/evm/config/registrations/base.ts',
     ];
-    const forbiddenPath = /(?:\/abi(?:\/|\.|-)|\/client(?:\/|\.|-)|rpc-nodes|common-tokens|\/features\/liquidity\/config\/)/;
+    const forbiddenPath = /(?:\/abi(?:\/|\.|-)|\/client(?:\/|\.|-)|rpc-nodes|common-tokens|\/config\/profiles\/|\/features\/liquidity\/config\/)/;
 
     for (const entry of entries) {
       const graph = buildStaticDependencyGraph(entry);
       expect([...graph.externalSpecifiers], entry).not.toContain('viem');
       expect(normalizedProjectPaths(graph.files).filter((filePath) => forbiddenPath.test(filePath)), entry).toEqual([]);
+    }
+  });
+
+  it('keeps each feature profile evaluation current-chain-only and runtime-free', () => {
+    const profileEntries = [
+      'src/ecosystems/evm/config/profiles/bsc/gas.ts',
+      'src/ecosystems/evm/config/profiles/bsc/tokens.ts',
+      'src/ecosystems/evm/config/profiles/bsc/routefi.ts',
+      'src/ecosystems/evm/config/profiles/bsc/handler.ts',
+      'src/ecosystems/evm/config/profiles/bsc/liquidity.ts',
+      'src/ecosystems/evm/config/profiles/base/gas.ts',
+      'src/ecosystems/evm/config/profiles/base/tokens.ts',
+      'src/ecosystems/evm/config/profiles/base/routefi.ts',
+      'src/ecosystems/evm/config/profiles/base/handler.ts',
+      'src/ecosystems/evm/config/profiles/base/liquidity.ts',
+    ];
+
+    for (const entry of profileEntries) {
+      const graph = buildStaticDependencyGraph(entry);
+      const files = normalizedProjectPaths(graph.files);
+      expect([...graph.externalSpecifiers], entry).not.toContain('viem');
+      expect(files.filter((filePath) => /\/abi(?:\/|\.|-)|\/client(?:\/|\.|-)|rpc-nodes/.test(filePath)), entry).toEqual([]);
+      if (entry.includes('/profiles/base/')) {
+        expect(files.filter((filePath) => filePath.includes('/profiles/bsc/')), entry).toEqual([]);
+      } else {
+        expect(files.filter((filePath) => filePath.includes('/profiles/base/')), entry).toEqual([]);
+      }
     }
   });
 

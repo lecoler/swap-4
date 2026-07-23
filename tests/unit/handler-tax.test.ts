@@ -19,9 +19,8 @@ import {
   simulateHandlerTokenTaxes,
 } from '../../src/ecosystems/evm/domains/handler/handler-tax';
 import {
-  BASE_HANDLER_TAX_SAMPLE_WEI,
+  getHandlerTaxSampleWei,
   HANDLER_TAX_MIN_OUT,
-  HANDLER_TAX_SAMPLE_WEI,
   HANDLER_TAX_TRANSFER_PROBE_ADDRESS,
 } from '../../src/ecosystems/evm/domains/handler/handler-config';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
@@ -63,6 +62,8 @@ const baseToken: Token = {
   decimals: 18,
 };
 const V2_PATH = parseAbiParameters('address[] path');
+const HANDLER_TAX_SAMPLE_WEI = getHandlerTaxSampleWei(56)!;
+const BASE_HANDLER_TAX_SAMPLE_WEI = getHandlerTaxSampleWei(8453)!;
 
 function preparedTaxRoutes(
   amountOut = 1000n,

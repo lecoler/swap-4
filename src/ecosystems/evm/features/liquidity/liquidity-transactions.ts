@@ -9,6 +9,7 @@ import { createPublicReadClient } from '../../domains/rpc/public-read-client';
 import { normalizeEvmTxHash } from '../../domains/wallet/tx-hash';
 import { resolveSubmittedGasLimit, toOptionalBigInt } from '../../domains/wallet/tx-gas';
 import type { LiquidityTxPlan } from './types';
+import { shouldEstimateLiquidityContractGas } from './config/dex-config';
 
 export type LiquidityApprovalRequest = LiquidityErc20ApprovalRequest;
 
@@ -23,7 +24,6 @@ interface SubmitLiquidityTxOptions {
   gasOverrides?: GasSpeedOverrides;
 }
 
-const BASE_CHAIN_ID = 8453;
 const GAS_LIMIT_BUFFER_NUMERATOR = 120n;
 const GAS_LIMIT_BUFFER_DENOMINATOR = 100n;
 
@@ -41,7 +41,7 @@ export async function submitLiquidityTx(
     value: resolvedTx.value,
   };
   let gas = resolveSubmittedGasLimit(resolvedTx);
-  if (!gas && state.chainId === BASE_CHAIN_ID && resolvedTx.data && resolvedTx.data !== '0x') {
+  if (!gas && shouldEstimateLiquidityContractGas(state.chainId) && resolvedTx.data && resolvedTx.data !== '0x') {
     const estimatedGas = await createSelectedWalletPublicClient(state).estimateGas({
       account: state.account,
       to: resolvedTx.to,

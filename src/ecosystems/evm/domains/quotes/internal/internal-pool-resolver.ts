@@ -6,7 +6,6 @@ import { getOpenFourContracts } from './openfour-contracts';
 import { openFourInitAbi } from './openfour-init-abi';
 import { normalizeOpenFourRuntime, type OpenFourRuntime } from './openfour-mapper';
 import { createInternalPublicClient } from './internal-public-client';
-import { BSC_CHAIN_ID } from './internal-raised-tokens';
 import { getWrappedNative } from '../../tokens/wrapped-native';
 import { isCommonToken } from '../../tokens/common-tokens';
 import { ZERO_ADDRESS } from '../../../config/chains';
@@ -130,7 +129,6 @@ async function readRaisedAddress(kind: InternalPoolKind, chainId: number, mainTo
 }
 
 async function detectMainTokens(context: InternalPoolContext): Promise<DetectedMainToken[]> {
-  if (context.chainId !== BSC_CHAIN_ID) return [];
   const detectionTokens = [context.inputToken, context.outputToken].filter(
     (token) => !isCommonToken(token) && !sameAddress(token.address, ZERO_ADDRESS),
   );
@@ -172,8 +170,6 @@ export async function resolveInternalPool(
   kind: InternalPoolKind,
   context: InternalPoolContext,
 ): Promise<InternalPoolMatch | undefined> {
-  if (context.chainId !== BSC_CHAIN_ID) return undefined;
-
   const detected = (await detectMainTokens(context)).find((match) => match.kind === kind);
   if (!detected) {
     return undefined;

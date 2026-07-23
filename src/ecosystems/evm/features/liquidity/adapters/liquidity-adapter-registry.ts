@@ -1,4 +1,5 @@
 import type { LiquidityDexType } from '../types';
+import { getLiquidityDexConfig } from '../config/dex-config';
 import type { LiquidityAdapter, LiquidityAdapterLoader } from './liquidity-adapter';
 
 const loaders = new Map<LiquidityDexType, LiquidityAdapterLoader>();
@@ -10,14 +11,26 @@ function requireChainId(dexType: LiquidityDexType, chainId: number | undefined):
 }
 
 const defaultLoaders: Partial<Record<LiquidityDexType, LiquidityAdapterLoader>> = {
-  'pancake-v2': () => import('./v2/pancake-v2-adapter').then((module) => module.pancakeV2Adapter),
-  'pancake-v3': () => import('./v3/pancake-v3-adapter').then((module) => module.pancakeV3Adapter),
-  'fstswap-v2': () => import('./v2/fstswap-v2-adapter').then((module) => module.fstswapV2Adapter),
-  'uniswap-v2': (chainId) => import('./v2/uniswap-v2-adapter')
-    .then((module) => module.createUniswapV2Adapter(requireChainId('uniswap-v2', chainId))),
-  'uniswap-v3': (chainId) => import('./v3/uniswap-v3-adapter')
-    .then((module) => module.createUniswapV3Adapter(requireChainId('uniswap-v3', chainId))),
+  'pancake-v2': (chainId) => createV2Adapter('pancake-v2', requireChainId('pancake-v2', chainId)),
+  'pancake-v3': (chainId) => createV3Adapter('pancake-v3', requireChainId('pancake-v3', chainId)),
+  'fstswap-v2': (chainId) => createV2Adapter('fstswap-v2', requireChainId('fstswap-v2', chainId)),
+  'uniswap-v2': (chainId) => createV2Adapter('uniswap-v2', requireChainId('uniswap-v2', chainId)),
+  'uniswap-v3': (chainId) => createV3Adapter('uniswap-v3', requireChainId('uniswap-v3', chainId)),
 };
+
+async function createV2Adapter(dexType: LiquidityDexType, chainId: number): Promise<LiquidityAdapter> {
+  const config = getLiquidityDexConfig(chainId, dexType);
+  if (!config) throw new Error(`${dexType} liquidity config is missing for chain ${chainId}`);
+  const { V2LiquidityAdapter } = await import('./v2/v2-adapter-base');
+  return new V2LiquidityAdapter({ config });
+}
+
+async function createV3Adapter(dexType: LiquidityDexType, chainId: number): Promise<LiquidityAdapter> {
+  const config = getLiquidityDexConfig(chainId, dexType);
+  if (!config) throw new Error(`${dexType} liquidity config is missing for chain ${chainId}`);
+  const { V3LiquidityAdapter } = await import('./v3/v3-adapter-base');
+  return new V3LiquidityAdapter({ config });
+}
 
 export function registerLiquidityAdapter(dexType: LiquidityDexType, loader: LiquidityAdapterLoader): void {
   disabledLoaders.delete(dexType);

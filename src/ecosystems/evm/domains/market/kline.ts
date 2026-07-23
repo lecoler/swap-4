@@ -1,4 +1,5 @@
 import { getChain, ZERO_ADDRESS } from '../../config/chains';
+import { loadEvmChainRegistration } from '../../config/chain-registry';
 import { isHexAddress } from '../tokens/address-format';
 export { KLINE_WINDOWS, type KlinePoint, type KlineWindow } from '../../../../shared/market/kline';
 import type { KlinePoint, KlineWindow } from '../../../../shared/market/kline';
@@ -22,8 +23,6 @@ export interface KlinePool {
 
 const GECKO_POOL_DISCOVERY_PAGES = 2;
 const RATE_LIMIT_COOLDOWN_MS = 60_000;
-const BASE_CHAIN_ID = 8453;
-
 let klineRateLimitedUntil = 0;
 
 export function resetKlineGeckoClientState(): void {
@@ -157,6 +156,7 @@ export async function findGeckoPoolForPair(
   options?: { signal?: AbortSignal; baseUrl?: string },
 ): Promise<KlinePool | undefined> {
   const network = getChain(chainId).geckoNetwork;
+  const marketFallback = (await loadEvmChainRegistration(chainId)).core.capabilities.marketFallback;
   const chartAddress = normalizeGeckoAddress(chainId, chartToken);
   const counterpartAddress = normalizeGeckoAddress(chainId, counterpartToken);
   if (!network || !chartAddress || !counterpartAddress) return undefined;
@@ -174,13 +174,13 @@ export async function findGeckoPoolForPair(
 
       const exactPool = resolvePool(pool, chartAddress, result.tokenSymbols, counterpartAddress);
       if (exactPool) return exactPool;
-      if (chainId === BASE_CHAIN_ID && !baseFallback) {
+      if (marketFallback === 'highest-volume' && !baseFallback) {
         baseFallback = resolvePool(pool, chartAddress, result.tokenSymbols);
       }
     }
     // Base 上若图表代币的前两页没有所选直接池，立即采用其最高成交量池，
     // 避免再扫描高流动性对手币并额外消耗 GeckoTerminal 限流额度。
-    if (chainId === BASE_CHAIN_ID && baseFallback) return baseFallback;
+    if (marketFallback === 'highest-volume' && baseFallback) return baseFallback;
   }
   return baseFallback;
 }

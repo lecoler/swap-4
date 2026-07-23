@@ -1,4 +1,7 @@
 import type { EvmChainDescriptor, SelectableEvmChainId } from '../../../config/evm-chains';
+import type { Token } from '../domains/routefi/types';
+import type { GasSpeedPreset } from '../domains/wallet/gas-speed';
+import type { LiquidityDexConfig } from '../features/liquidity/types';
 
 export type InternalPoolKind = 'fourmeme' | 'flap' | 'openfour';
 export type EvmHandlerMode = 'none' | 'legacy' | 'route-aware';
@@ -12,34 +15,88 @@ export interface EvmChainCapabilities {
   readonly marketFallback: EvmMarketFallbackPolicy;
 }
 
-/**
- * Phase 2 intentionally keeps the core profile small. Native currency,
- * explorer, wrapped-native and feature configuration remain in their existing
- * sources until their owning feature migrates.
- */
-export interface EvmCoreProfile<TChainId extends SelectableEvmChainId = SelectableEvmChainId> {
+export interface EvmRpcPolicy {
+  readonly endpointSource: 'rpc-json';
+  readonly startupSelection: 'primary-only';
+  readonly fullSelection: 'idle-after-primary-content';
+}
+
+export interface EvmCoreProfile<TChainId extends number = SelectableEvmChainId> {
   readonly descriptor: EvmChainDescriptor & { readonly chainId: TChainId };
+  readonly nativeCurrency: {
+    readonly name: string;
+    readonly symbol: string;
+    readonly decimals: number;
+  };
+  readonly expectedBlockTimeMs: number;
+  readonly feeConfigVersion: string;
+  readonly explorer: {
+    readonly url: string;
+    readonly iconSrc?: string;
+  };
+  readonly wrappedNative: {
+    readonly symbol: string;
+    readonly address: `0x${string}`;
+    readonly decimals: number;
+    readonly standard: 'weth9';
+  };
+  readonly rpcPolicy: EvmRpcPolicy;
   readonly capabilities: EvmChainCapabilities;
 }
 
 export type EvmChainFeatureLoader<TModule = unknown> = () => Promise<TModule>;
 
-/**
- * Feature loaders are optional while features migrate incrementally. A loader
- * must always resolve only the selected chain's module.
- */
+export interface EvmGasProfile<TChainId extends number = number> {
+  readonly chainId: TChainId;
+  readonly presets: readonly GasSpeedPreset[];
+}
+
+export interface EvmTokenProfile<TChainId extends number = number> {
+  readonly chainId: TChainId;
+  readonly commonTokens: readonly Token[];
+  readonly defaultTokenOutAddress: `0x${string}`;
+}
+
+export interface EvmRouteFiProfile<TChainId extends number = number> {
+  readonly chainId: TChainId;
+  readonly contracts: {
+    readonly quoteEngine: `0x${string}`;
+    readonly swapExecutor: `0x${string}`;
+  };
+  readonly defaultSlippageBps: number;
+  readonly defaultDeadlineSeconds: number;
+}
+
+export interface EvmHandlerProfile<TChainId extends number = number> {
+  readonly chainId: TChainId;
+  readonly address: `0x${string}`;
+  readonly schemaVersion: string;
+  readonly priceMode: Exclude<EvmHandlerMode, 'none'>;
+  readonly poolDetection: boolean;
+  readonly routedTax: boolean;
+  readonly independentTax: boolean;
+  readonly taxSampleWei: bigint;
+}
+
+export interface EvmLiquidityProfile<TChainId extends number = number> {
+  readonly chainId: TChainId;
+  readonly dexConfigs: readonly LiquidityDexConfig[];
+  readonly estimateContractGasBeforeSubmit: boolean;
+}
+
 export interface EvmChainFeatureLoaders {
   readonly selection?: EvmChainFeatureLoader;
-  readonly tokens?: EvmChainFeatureLoader;
-  readonly gas?: EvmChainFeatureLoader;
-  readonly routeFi?: EvmChainFeatureLoader;
-  readonly liquidity?: EvmChainFeatureLoader;
+  readonly tokens: EvmChainFeatureLoader<EvmTokenProfile>;
+  readonly gas: EvmChainFeatureLoader<EvmGasProfile>;
+  readonly routeFi?: EvmChainFeatureLoader<EvmRouteFiProfile>;
+  readonly liquidity: EvmChainFeatureLoader<EvmLiquidityProfile>;
   readonly internalPools?: EvmChainFeatureLoader;
-  readonly handler?: EvmChainFeatureLoader;
+  readonly handlerProfile?: EvmChainFeatureLoader<EvmHandlerProfile>;
+  readonly handlerStrategy?: EvmChainFeatureLoader;
   readonly marketFallback?: EvmChainFeatureLoader;
 }
 
-export interface EvmChainRegistration<TChainId extends SelectableEvmChainId = SelectableEvmChainId> {
+export interface EvmChainRegistration<TChainId extends number = SelectableEvmChainId> {
   readonly core: EvmCoreProfile<TChainId>;
   readonly loaders: EvmChainFeatureLoaders;
 }

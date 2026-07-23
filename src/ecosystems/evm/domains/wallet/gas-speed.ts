@@ -1,3 +1,6 @@
+import { getLoadedEvmFeatureProfiles } from '../../config/chain-feature-profiles';
+import { readUserPreferences, updateUserPreferences } from '../../../../shared/preferences/user-preferences';
+
 export type GasSpeedKey = 'default' | 'lowest' | 'standard' | 'fast' | 'instant';
 
 export type FixedGasSpeedKey = Exclude<GasSpeedKey, 'default'>;
@@ -30,20 +33,6 @@ const gasSpeedLabelFallback: Record<GasSpeedKey, string> = {
   instant: '即时',
 };
 
-const fallbackGasSpeedPresets: readonly GasSpeedPreset[] = [
-  { key: 'lowest', labelKey: 'Lowest', gwei: '0.05' },
-  { key: 'standard', labelKey: 'Standard', gwei: '5' },
-  { key: 'fast', labelKey: 'Fast', gwei: '6' },
-  { key: 'instant', labelKey: 'Instant', gwei: '7' },
-];
-
-const gasSpeedPresetsByChain: Partial<Record<number, readonly GasSpeedPreset[]>> = {
-  8453: [
-    { key: 'standard', labelKey: 'Standard', gwei: '0.01' },
-    { key: 'fast', labelKey: 'Fast', gwei: '0.1' },
-    { key: 'instant', labelKey: 'Instant', gwei: '0.5' },
-  ],
-};
 const GWEI_WEI_SCALE = 1_000_000_000n;
 
 function resolveStorage(storage?: GasSpeedStorage): GasSpeedStorage | undefined {
@@ -55,7 +44,7 @@ function isGasSpeedKey(value: string | null | undefined): value is GasSpeedKey {
 }
 
 function getGasSpeedPresets(chainId: number): readonly GasSpeedPreset[] {
-  return gasSpeedPresetsByChain[chainId] ?? fallbackGasSpeedPresets;
+  return getLoadedEvmFeatureProfiles(chainId).gas?.presets ?? [];
 }
 
 function isGasSpeedAvailable(chainId: number, key: GasSpeedKey): boolean {
@@ -116,4 +105,3 @@ export function formatGasSpeedOptionLabel(
   const label = translate(option.labelKey);
   return option.valueGwei ? `${label} (${option.valueGwei})` : label;
 }
-import { readUserPreferences, updateUserPreferences } from '../../../../shared/preferences/user-preferences';

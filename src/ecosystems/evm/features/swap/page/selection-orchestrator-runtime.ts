@@ -185,7 +185,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
     });
     if (!routeFiPreparation || input.isCancelled()) return;
 
-    const handlerLoader = registration.loaders.handler;
+    const handlerLoader = registration.loaders.handlerStrategy;
     if (!handlerLoader) {
       input.setSelectionTaxRoutesByToken({});
       input.setSelectionTaxRoutesReadyKey(input.selectionTaxRoutesKey);

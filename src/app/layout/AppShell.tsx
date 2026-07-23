@@ -25,13 +25,17 @@ let evmShellModulePromise: Promise<EvmShellModule> | undefined;
 let rpcSelectionRuntimePromise: Promise<RpcSelectionRuntime> | undefined;
 let solanaShellPromise: Promise<SolanaShellComponent> | undefined;
 
-function loadEvmShell(pathname = window.location.pathname) {
+function loadEvmShell(
+  pathname = window.location.pathname,
+  initialChainId?: number,
+  preloadFeatureProfiles = true,
+) {
   evmShellModulePromise ??= import('../../ecosystems/evm/EvmShell').catch((error) => {
     evmShellModulePromise = undefined;
     throw error;
   });
   return evmShellModulePromise.then(async (module) => {
-    await module.preloadInitialEvmRoute(pathname);
+    await module.preloadInitialEvmRoute(pathname, initialChainId, preloadFeatureProfiles);
     return module.EvmShell;
   });
 }
@@ -75,7 +79,7 @@ function hintedNetworkKind(hints: InjectedNetworkHints): SelectableNetwork['netw
 
 function preloadNetworkKind(kind: SelectableNetwork['networkKind']): void {
   if (kind === 'evm') {
-    void loadEvmShell().catch(() => undefined);
+    void loadEvmShell(window.location.pathname, undefined, false).catch(() => undefined);
     return;
   }
   void loadSolanaShell().catch(() => undefined);
@@ -143,7 +147,7 @@ export function AppShell() {
     if (mode !== 'evm') return;
     let active = true;
     setEvmStartupReady(false);
-    const componentPromise = loadEvmShell(window.location.pathname);
+    const componentPromise = loadEvmShell(window.location.pathname, initialEvmChainId);
     const rpcStartupPromise = loadRpcSelectionRuntime()
       .then((runtime) => runtime.startAppRpcStartupSelection({ chainId: initialEvmChainId }))
       .catch(() => undefined);

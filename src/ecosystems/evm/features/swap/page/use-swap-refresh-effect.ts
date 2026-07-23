@@ -2,6 +2,7 @@ import { useEffect } from 'preact/hooks';
 import { getChainRefreshIntervalMs } from '../../../config/chains';
 import { globalRefreshScheduler } from '../../../../../shared/scheduler/global-refresh-scheduler';
 import type { SwapRefreshEffectInput } from './swap-refresh-runtime';
+import { buildHandlerPriceContextKey } from '../../../domains/handler/handler-price-context';
 
 let swapRefreshRuntimePromise: Promise<typeof import('./swap-refresh-runtime')> | undefined;
 
@@ -14,6 +15,7 @@ function loadSwapRefreshRuntime() {
 }
 
 export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
+  const handlerPriceContextKey = buildHandlerPriceContextKey(input.chainId, input.quoteResult);
   useEffect(() => {
     const hasPendingBalanceDirty = () => Boolean(input.balanceDirtyKey && input.balanceDirtyKeyRef.current !== input.balanceDirtyKey);
     const hasPendingReadinessPrecheck = () => Boolean(input.readinessPrecheckKey && input.readinessPrecheckKeyRef.current !== input.readinessPrecheckKey);
@@ -139,7 +141,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     input.activePriceTokens,
     input.chainId,
     input.hasActiveAmount,
-    input.chainId === 8453 ? input.quoteResult : undefined,
+    handlerPriceContextKey,
     input.tokenPriceKey,
   ]);
 }

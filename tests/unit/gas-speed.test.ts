@@ -57,7 +57,7 @@ describe('gas speed settings', () => {
     storeGasSpeedKey(1, 'lowest', storage);
 
     expect(getStoredGasSpeedKey(56, storage)).toBe('fast');
-    expect(getStoredGasSpeedKey(1, storage)).toBe('lowest');
+    expect(getStoredGasSpeedKey(1, storage)).toBe(DEFAULT_GAS_SPEED_KEY);
   });
 
   it('falls back to default for invalid stored values', () => {

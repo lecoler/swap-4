@@ -2,8 +2,6 @@ import { ZERO_ADDRESS } from '../../../config/chains';
 import type { Address } from '../../routefi/types';
 import type { InternalPoolKind } from './internal-pool-types';
 
-export const BSC_CHAIN_ID = 56;
-
 export interface InternalRaisedToken {
   symbol: string;
   address: Address;

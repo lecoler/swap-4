@@ -94,9 +94,19 @@ forbidden resource 均为 0。正式测量继续要求相同环境至少 3 次�
   BSC/Base 在 LCP 前 viem/crypto 请求仍为 0。Core JS 为 88,542B /
   86.47KiB，Core 请求中位数 25–33，尚未达到 85KiB/20 请求的优化目标，
   留待阶段 6 基于新分包重新分析，不为追求请求数提前合并。
-- 下一步进入阶段 5：按低风险顺序迁移剩余 Chain Feature 配置；用户主动选币
-  的真实网络时延 5% 对比继续使用 quote timing 采样，不以本地 mock 时钟
-  代替生产结论。
+- 阶段 5 已于 2026-07-23 完成：Gas、Token、RouteFi、Handler 与
+  Liquidity 配置迁移到按当前链/路由动态加载的 Feature Profile；Core
+  Profile 统一提供市场候补、区块间隔、wrapped native、explorer 与 RPC
+  policy，RPC URL 仍只存在于独立 JSON。
+- Feature、hook 和通用 domain 中的 BSC/Base 策略分支已由 Profile/capability
+  替代；Liquidity 删除协议空壳 wrapper，通过当前链 Profile 复用通用
+  V2/V3 Adapter。未知链不再回退 BSC Gas 或 token 默认值。
+- 新增 Profile 完整性和测试专用虚拟链 fixture，确认“仅 RouteFi + 标准
+  V2/V3、无 Handler”不需要修改页面或状态机。全量 231 个测试文件、
+  1490 项测试、lint、TypeScript、生产构建和严格首屏边界均通过。
+- 下一步进入阶段 6：基于阶段 5 的 21 个 Swap 静态 chunk 重新分析请求数
+  与后台 idle 调度；用户主动选币的真实网络时延 5% 对比继续使用 quote
+  timing 采样，不以本地 mock 时钟代替生产结论。
 
 ## 目标架构
 
@@ -447,6 +457,19 @@ Feature、hook、通用 domain 和共享 Adapter 中原则上不再使用 `chain
 1. `refactor: migrate EVM chain feature profiles`
 2. `refactor: load EVM chain strategies by capability`
 3. `refactor: remove feature-level chain branches`
+
+#### 实际结果（2026-07-23）
+
+- 三项建议提交合并为单个原子提交，避免 Profile 类型、逐链 loader 和消费端
+  在中间提交不一致。
+- `EvmShell` 在品牌 Loading 阶段按路由预取当前链 Profile：Swap 加载
+  Token/Gas/RouteFi/Handler，Liquidity 加载 Token/Gas/Liquidity，交易记录
+  不加载 Feature Profile。
+- BSC/Base 继续共用 Swap、Liquidity、钱包和交易状态机；测试专用虚拟链
+  未进入生产 Registry、网络列表、RPC JSON 或构建产物。
+- 最新严格口径为 SwapPage 21,144B/20.65KiB、LiquidityPage
+  14,364B/14.03KiB、viem+crypto 61,185B/59.75KiB；当前链 Profile 保持
+  独立小配置 chunk，另一条链的策略模块不进入当前链静态依赖图。
 
 ### 阶段 6：请求数量与后台任务调度微调
 

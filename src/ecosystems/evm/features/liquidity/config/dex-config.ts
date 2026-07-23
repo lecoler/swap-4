@@ -1,16 +1,8 @@
 import type { LiquidityDexConfig, LiquidityDexType } from '../types';
-import { FSTSWAP_LIQUIDITY_CONFIGS } from './fstswap';
-import { PANCAKE_LIQUIDITY_CONFIGS } from './pancake';
-import { UNISWAP_LIQUIDITY_CONFIGS } from './uniswap';
-
-export const LIQUIDITY_DEX_CONFIGS: LiquidityDexConfig[] = [
-  ...PANCAKE_LIQUIDITY_CONFIGS,
-  ...FSTSWAP_LIQUIDITY_CONFIGS,
-  ...UNISWAP_LIQUIDITY_CONFIGS,
-];
+import { getLoadedEvmFeatureProfiles } from '../../../config/chain-feature-profiles';
 
 export function getLiquidityDexConfigs(chainId: number): LiquidityDexConfig[] {
-  return LIQUIDITY_DEX_CONFIGS.filter((config) => config.chainId === chainId);
+  return [...(getLoadedEvmFeatureProfiles(chainId).liquidity?.dexConfigs ?? [])];
 }
 
 export function getEnabledLiquidityDexConfigs(chainId: number): LiquidityDexConfig[] {
@@ -21,7 +13,11 @@ export function getLiquidityDexConfig(
   chainId: number,
   dexType: LiquidityDexType,
 ): LiquidityDexConfig | undefined {
-  return LIQUIDITY_DEX_CONFIGS.find((config) => config.chainId === chainId && config.dexType === dexType);
+  return getLiquidityDexConfigs(chainId).find((config) => config.dexType === dexType);
+}
+
+export function shouldEstimateLiquidityContractGas(chainId: number): boolean {
+  return getLoadedEvmFeatureProfiles(chainId).liquidity?.estimateContractGasBeforeSubmit === true;
 }
 
 export function assertLiquidityDexConfig(config: LiquidityDexConfig): void {

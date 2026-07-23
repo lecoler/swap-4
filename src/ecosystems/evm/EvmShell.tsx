@@ -16,6 +16,10 @@ import { useTxNotifications } from './domains/tx/use-tx-notifications';
 import { AppHeader } from './layout/AppHeader';
 import type { SelectableNetwork } from '../../config/networks';
 import { useFirstScreenIdleReady } from '../../shared/hooks/use-first-screen-idle-ready';
+import {
+  loadEvmChainFeatureProfiles,
+  type EvmFeatureProfileKey,
+} from './config/chain-feature-profiles';
 
 const importSwapPage = () => import('./pages/swap/SwapPage').then((module) => module.SwapPage);
 type SwapPageComponent = Awaited<ReturnType<typeof importSwapPage>>;
@@ -89,18 +93,34 @@ const EVM_LOCALE_MODULES: LocaleMessageModule[] = ['app', 'evm'];
 const EVM_LIQUIDITY_LOCALE_MODULES: LocaleMessageModule[] = ['app', 'evm', 'liquidity'];
 const FULL_RPC_SELECTION_FALLBACK_DELAY_MS = 8_000;
 const FULL_RPC_SELECTION_IDLE_TIMEOUT_MS = 2_000;
+const SWAP_FEATURE_PROFILES = ['tokens', 'gas', 'routeFi', 'handlerProfile'] as const satisfies readonly EvmFeatureProfileKey[];
+const LIQUIDITY_FEATURE_PROFILES = ['tokens', 'gas', 'liquidity'] as const satisfies readonly EvmFeatureProfileKey[];
 
-export async function preloadInitialEvmRoute(pathname: string): Promise<void> {
+function featureProfilesForRoute(route: AppRoute): readonly EvmFeatureProfileKey[] {
+  if (route.id === 'swap') return SWAP_FEATURE_PROFILES;
+  if (route.id === 'liquidity') return LIQUIDITY_FEATURE_PROFILES;
+  return [];
+}
+
+export async function preloadInitialEvmRoute(
+  pathname: string,
+  initialChainId?: number,
+  preloadFeatureProfiles = true,
+): Promise<void> {
   const route = routeFromLocation(pathname);
+  const requiredFeatureProfiles = featureProfilesForRoute(route);
+  const featureProfilesPromise = preloadFeatureProfiles && requiredFeatureProfiles.length > 0
+    ? loadEvmChainFeatureProfiles(resolveInitialChainId(initialChainId), requiredFeatureProfiles)
+    : Promise.resolve();
   if (route.id === 'liquidity') {
-    await loadLiquidityPage();
+    await Promise.all([loadLiquidityPage(), featureProfilesPromise]);
     return;
   }
   if (route.id === 'transactions') {
-    await loadTransactionRecordsPage();
+    await Promise.all([loadTransactionRecordsPage(), featureProfilesPromise]);
     return;
   }
-  await loadSwapPage();
+  await Promise.all([loadSwapPage(), featureProfilesPromise]);
 }
 
 if (typeof window !== 'undefined' && routeFromLocation(window.location.pathname).id === 'swap') {
@@ -143,6 +163,12 @@ export function EvmShell(props: EvmShellProps) {
   const [pageBlockingModalOpen, setPageBlockingModalOpen] = useState(false);
   const [primaryContentFallbackKey, setPrimaryContentFallbackKey] = useState('');
   const [announcementOpenRequest, setAnnouncementOpenRequest] = useState(0);
+  const [featureProfilesReadyKey, setFeatureProfilesReadyKey] = useState(() => {
+    const route = routeFromLocation(window.location.pathname);
+    const resolvedChainId = resolveInitialChainId(props.initialChainId);
+    const keys = featureProfilesForRoute(route);
+    return keys.length > 0 ? `${route.id}:${resolvedChainId}:${keys.join(',')}` : '';
+  });
   const [, setLocaleRevision] = useState(0);
   const promptedMismatchKeyRef = useRef<string>();
   const mismatchDialogAutoOpenedRef = useRef(false);
@@ -160,6 +186,24 @@ export function EvmShell(props: EvmShellProps) {
   );
   const TxToast = useLazyComponent(txNotifications.length > 0, loadTxToast);
   const SiteFooter = useLazyComponent(true, loadSiteFooter);
+  const requiredFeatureProfiles = featureProfilesForRoute(activeRoute);
+  const featureProfileKey = `${activeRoute.id}:${chainId}:${requiredFeatureProfiles.join(',')}`;
+  const featureProfilesReady = requiredFeatureProfiles.length === 0 || featureProfilesReadyKey === featureProfileKey;
+
+  useEffect(() => {
+    if (requiredFeatureProfiles.length === 0) return undefined;
+    let active = true;
+    void loadEvmChainFeatureProfiles(chainId, requiredFeatureProfiles)
+      .then(() => {
+        if (active) setFeatureProfilesReadyKey(featureProfileKey);
+      })
+      .catch(() => {
+        if (active) setFeatureProfilesReadyKey('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [chainId, featureProfileKey]);
 
   useEffect(() => {
     if (props.initialChainId && isSelectableChainId(props.initialChainId)) {
@@ -524,7 +568,7 @@ export function EvmShell(props: EvmShellProps) {
 
   const renderRoute = () => {
     if (activeRoute.id === 'swap') {
-      return SwapPage ? (
+      return SwapPage && featureProfilesReady ? (
         <SwapPage
           chainId={chainId}
           wallet={wallet}
@@ -542,7 +586,7 @@ export function EvmShell(props: EvmShellProps) {
       );
     }
     if (activeRoute.id === 'liquidity') {
-      return LiquidityPage ? (
+      return LiquidityPage && featureProfilesReady ? (
         <LiquidityPage
           chainId={chainId}
           wallet={wallet}

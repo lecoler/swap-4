@@ -109,8 +109,8 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | RouteFi 路线展示 | `protocol-label.ts`、`adapter-data.ts`、`route-details.ts` |
 | Native wrap | `domains/quotes/native-wrap/**` |
 | 内盘模式 | `modes/fourmeme`、`modes/openfour`、`modes/flap` 与 `domains/quotes/internal/**` |
-| EVM 链注册 | `src/config/evm-chains.ts`、`config/chain-registration.ts`、`config/chain-registry.ts`、`config/registrations/*`、`orchestration/chain-capabilities/*`；App 只消费最小描述，EVM feature 通过 `loadEvmChainRegistration(chainId)` 加载当前链 capability。新增 selectable EVM 链必须补齐 Registry 映射和 selection loader，未知链不得回退 BSC；Base/BSC 共用编排，只把 pool detection 等真实差异放入链 capability |
-| Handler | `domains/handler/**`；`handler-config.ts` 定义按链能力与外部地址，ABI 按 BSC detect/legacy-price、Base route-aware-price 和 tax 调用路径拆分 |
+| EVM 链注册 | `src/config/evm-chains.ts`、`config/chain-registration.ts`、`config/chain-registry.ts`、`config/chain-feature-profiles.ts`、`config/registrations/*`、`config/profiles/{bsc,base}/*`、`orchestration/chain-capabilities/*`；App 只消费最小描述，EVM 路由先通过 `loadEvmChainFeatureProfiles(chainId, keys)` 加载当前链所需 Gas/Token/RouteFi/Handler/Liquidity Profile，feature 再按 capability 加载策略实现。新增 selectable EVM 链必须补齐 Registry、必需 Profile 与 selection loader，未知链不得回退 BSC；Base/BSC 共用页面、编排和 V2/V3 Adapter，只把真实差异放入 Profile/capability |
+| Handler | `domains/handler/**`、`config/profiles/*/handler.ts`；地址、schema、tax sample 与功能开关由当前链 Handler Profile 提供，ABI/价格与测税实现仍按 BSC detect/legacy-price、Base route-aware-price 和真实调用路径异步拆分 |
 | 风险 | `domains/risk/token-risk-model.ts`、`domains/risk/token-risk.ts`、`domains/risk/honeypot.ts`、`use-token-risk.ts`；类型/标签引用轻量 model，第三方结果归纳按需加载；Honeypot client 内部固定先 GetPairs 选择当前链最高流动性 pair，再携带 pair 调用 IsHoneypot |
 | 价格影响 | `domains/market/price-impact.ts` | 金额框与 Swap 编排共享纯计算，不得为复用 helper 静态导入完整 UI 组件 |
 | 钱包交易 | `domains/wallet/transactions.ts`、`tx-batch.ts`、`tx-gas.ts`、`tx-hash.ts` |
@@ -145,7 +145,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | 协议 adapter | `adapters/v2/**`、`adapters/v3/**`、`liquidity-adapter-registry.ts` |
 | V3 数学/UI | `math/ticks.ts`、`v3-price.ts`、`v3-auto-amounts.ts`、`components/V3SimpleRangeSelector.tsx` |
 
-只保留 V2/V3。BSC 保留现有 PancakeSwap、FSTSwap、Uniswap V2/V3；Base 只注册 Uniswap V2/V3，adapter loader 必须显式接收 chainId，V3 费率顺序为 0.3%/0.05%/0.01%/1%。不要恢复 V4/Pancake Infinity adapter、Bin 输入、仓位发现、UI、测试或 TODO；Liquidity 的 DEX 范围不得用来裁剪 RouteFi Swap route。
+只保留 V2/V3。当前链 `Liquidity Profile` 声明启用的 DEX，Registry 使用通用 V2/V3 Adapter base 创建实例，不再维护 Pancake/FSTSwap/Uniswap 空壳 wrapper。BSC 保留现有 PancakeSwap、FSTSwap、Uniswap V2/V3；Base 只注册 Uniswap V2/V3，adapter loader 必须显式接收 chainId，V3 费率顺序为 0.3%/0.05%/0.01%/1%。不要恢复 V4/Pancake Infinity adapter、Bin 输入、仓位发现、UI、测试或 TODO；Liquidity 的 DEX 范围不得用来裁剪 RouteFi Swap route。
 
 ## Solana 复用边界
 

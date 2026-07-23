@@ -173,6 +173,10 @@ export default defineConfig(async ({ command, mode }) => {
     '/src/ecosystems/evm/domains/rpc/rpc-health-store.ts',
     '/src/ecosystems/evm/domains/rpc/rpc-selector.ts',
   ];
+  const productionSwapRuntimeHelperModules = [
+    '/src/shared/debug/dev-event-log.ts',
+    '/src/ecosystems/evm/features/swap/quote/swap-quote-timing.ts',
+  ];
 
   return {
     base: '/',
@@ -204,6 +208,10 @@ export default defineConfig(async ({ command, mode }) => {
           onlyExplicitManualChunks: true,
           manualChunks(id: string) {
             const normalizedId = id.replace(/\\/g, '/');
+            if (!devEventLogEnabled
+              && productionSwapRuntimeHelperModules.some((modulePath) => normalizedId.includes(modulePath))) {
+              return 'swap-runtime-helpers';
+            }
             if (rpcStartupFeatureModules.some((modulePath) => normalizedId.includes(modulePath))) return 'rpc-startup-runtime';
             if (announcementFeatureModules.some((modulePath) => normalizedId.includes(modulePath))) return 'announcement-feature';
             if (bannerFeatureModules.some((modulePath) => normalizedId.includes(modulePath))) return 'banner-feature';

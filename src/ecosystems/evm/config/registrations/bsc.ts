@@ -1,9 +1,25 @@
 import { getEvmChainDescriptor } from '../../../../config/evm-chains';
+import { BSC_WBNB_ADDRESS } from '../chain-addresses';
 import type { EvmChainRegistration } from '../chain-registration';
 
 export const BSC_EVM_CHAIN_REGISTRATION = {
   core: {
     descriptor: getEvmChainDescriptor(56),
+    nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
+    expectedBlockTimeMs: 450,
+    feeConfigVersion: '7',
+    explorer: { url: 'https://bscscan.com' },
+    wrappedNative: {
+      symbol: 'WBNB',
+      address: BSC_WBNB_ADDRESS,
+      decimals: 18,
+      standard: 'weth9',
+    },
+    rpcPolicy: {
+      endpointSource: 'rpc-json',
+      startupSelection: 'primary-only',
+      fullSelection: 'idle-after-primary-content',
+    },
     capabilities: {
       routeFi: true,
       handler: 'legacy',
@@ -13,9 +29,14 @@ export const BSC_EVM_CHAIN_REGISTRATION = {
     },
   },
   loaders: {
+    tokens: () => import('../profiles/bsc/tokens').then((module) => module.BSC_TOKEN_PROFILE),
+    gas: () => import('../profiles/bsc/gas').then((module) => module.BSC_GAS_PROFILE),
+    routeFi: () => import('../profiles/bsc/routefi').then((module) => module.BSC_ROUTEFI_PROFILE),
+    liquidity: () => import('../profiles/bsc/liquidity').then((module) => module.BSC_LIQUIDITY_PROFILE),
+    handlerProfile: () => import('../profiles/bsc/handler').then((module) => module.BSC_HANDLER_PROFILE),
     selection: () => import(
       '../../features/swap/orchestration/chain-capabilities/bsc-selection-capability',
     ).then((module) => module.BSC_SELECTION_CAPABILITY),
-    handler: () => import('../../features/swap/page/handler-tax-selection-runtime'),
+    handlerStrategy: () => import('../../features/swap/page/handler-tax-selection-runtime'),
   },
 } as const satisfies EvmChainRegistration<56>;

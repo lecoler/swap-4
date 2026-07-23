@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
-  LIQUIDITY_DEX_CONFIGS,
   assertLiquidityDexConfig,
   getEnabledLiquidityDexConfigs,
   getLiquidityDexConfigs,
 } from '../../src/ecosystems/evm/features/liquidity/config/dex-config';
+
+const LIQUIDITY_DEX_CONFIGS = [
+  ...getLiquidityDexConfigs(56),
+  ...getLiquidityDexConfigs(8453),
+];
 
 describe('liquidity dex config', () => {
   it('keeps source metadata for every config', () => {

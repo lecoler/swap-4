@@ -1,7 +1,10 @@
 import { getDefaultTokenAsset, type AssetInfo } from '../../../shared/assets/asset-manifest';
 import type { WalletId } from '../domains/wallet/wallet-types';
-import { BASE_WETH_ADDRESS } from '../config/chains';
-import { BASE_EURC_ADDRESS, BASE_USDC_ADDRESS } from '../domains/tokens/common-tokens';
+import {
+  BASE_EURC_ADDRESS,
+  BASE_USDC_ADDRESS,
+  BASE_WETH_ADDRESS,
+} from '../config/chain-addresses';
 
 export type { AssetInfo } from '../../../shared/assets/asset-manifest';
 

@@ -22,7 +22,8 @@
   `domains/wallet/wallet-client.ts`：只在动态业务路径中以 `createClient`
   组合实际使用的 `viem/actions`。禁止恢复整套 decorated public/wallet
   actions；新增 action 前需运行 EVM runtime 实验并确认静态闭包。
-- `src/ecosystems/evm/config/chain-registry.ts`：只在 EVM feature 明确请求时按 `chainId` 动态加载 BSC/Base Registration；Registry 对 selectable EVM chain 编译期穷尽，未知链直接失败。Registration 求值阶段只包含最小 capability 与动态 feature loader，不得静态导入 viem、ABI、client、RPC endpoint、common token 全表或 Liquidity 全量配置。Selection loader 必须按链隔离：BSC 才能静态依赖 Handler pool detection，Base 直接返回 RouteFi pool plan。
+- `src/ecosystems/evm/config/chain-registry.ts`：只在 EVM feature 明确请求时按 `chainId` 动态加载 BSC/Base Registration；Registry 对 selectable EVM chain 编译期穷尽，未知链直接失败。Registration 求值阶段只包含 Core Profile、最小 capability 与动态 feature loader，不得静态导入 viem、ABI、client、RPC endpoint、common token 全表或 Liquidity 全量配置。Selection loader 必须按链隔离：BSC 才能静态依赖 Handler pool detection，Base 直接返回 RouteFi pool plan。
+- `src/ecosystems/evm/config/chain-feature-profiles.ts` 与 `config/profiles/{bsc,base}/**`：按当前链、当前路由加载并缓存 Gas、Token、RouteFi、Handler、Liquidity Profile。Swap 只请求 `tokens/gas/routeFi/handlerProfile`，Liquidity 只请求 `tokens/gas/liquidity`，交易记录不加载 Feature Profile；App 的品牌 Loading 与路由组件并行等待这些配置，真实页面挂载后不得再出现第二段纯文本 Loading。Feature、hook、通用 domain 与共享 Adapter 不得用裸 `56/8453` 分支决定策略。
 - `src/ecosystems/solana/**`：Solana 生态运行时，包括 SolanaShell、SDK runtime loader、Solana Swap UI adapter、钱包、RPC connection、token/mint、余额、muskcloud quote/swap、SOL/wSOL wrap、风险、GeckoTerminal Solana K 线和 history；不得 import EVM 生态 runtime。
 - `src/shared/**`：真正链无关的基础设施，例如 i18n、theme、format、scheduler、browser compat，以及 shared `BaseDialog` / `NetworkSelectionDialog` / wallet / tx / swap views；不得 import EVM/Solana 生态 runtime、SDK、ABI 或 endpoint。
 - `src/shared/static-data/**`：链无关的静态 JSON 校验与缓存基础设施；只能由生态动态 runtime 或明确的异步 feature 入口调用。EVM/Solana 通过 `banner-feature` 共用 Banner view/runtime，榜单通过 `token-ranking-feature` 共用 view/runtime，公告通过 `announcement-feature` 共用 parser/resource/dialog/CSS；token list 由各生态 adapter 在 Token Selector 打开后 revalidate。配置、Manifest URL、缓存 key、payload parser 和测试资源路径不得进入 App 首屏 chunk。
@@ -32,7 +33,7 @@
 
 - 探测期间渲染 `NetworkPendingShell`，在选择网络弹层列表底部显示“正在检测钱包环境”与 loading 组件；探测完成前弹层不可关闭、网络项不可点击，不再使用 `SwapLoadingPreview` 的高斯模糊 loading 卡片。
 - 同时检测到 EVM 与 Solana 且没有缓存网络偏好时，渲染 `NetworkPendingShell`：Header 只保留品牌、“请选择”网络按钮，以及复用 shared `SelectControl` / `ThemeModeControl` 的语言和主题入口；Swap 卡片整卡低强度高斯模糊且禁用，“选择网络”弹层默认打开并可从 Header 重新打开。生态 runtime 加载时继续使用同一 Header，主题修改立即写入统一用户偏好。
-- 品牌 M Loading 使用固定视口覆盖层相对屏幕水平、垂直居中；进入 EVM 时必须并行等待 EvmShell、当前初始路由页面、当前语言包和 quick RPC，全部就绪后一次切换到真实页面，不得在品牌 Loading 退出后再短暂显示路由级纯文本 `Loading`。
+- 品牌 M Loading 使用固定视口覆盖层相对屏幕水平、垂直居中；进入 EVM 时必须并行等待 EvmShell、当前初始路由页面、当前链/路由 Feature Profile、当前语言包和 quick RPC，全部就绪后一次切换到真实页面，不得在品牌 Loading 退出后再短暂显示路由级纯文本 `Loading`。
 - 公告不是品牌 Loading、当前路由预加载、quick RPC 或首屏静态内容的完成条件。当前活动 Shell 必须先收到主要内容就绪信号，再经过第二级 delayed idle 才动态导入公告 feature、读取其缓存并请求 JSON。EVM 对主要内容就绪信号设 8 秒容错兜底；Solana 以 Banner 加载成功、失败或确认无 Banner 的 settled 信号为准，不额外启动定时兜底。用户点击 Header 铃铛可主动绕过上述自动加载门禁；其他阻塞弹层存在时自动展示延后，不能叠加。
 - 无已保存 EVM 钱包且无可读注入网络时，渲染“请用 DApp 浏览器访问”。
 - Solana 注入只读取 provider 公开属性，不连接、不请求账户；识别顺序先看 `window.solana.name` / Wallet Standard 名称，再看官方或既有兼容 namespace：`window.phantom?.solana`、`window.backpack`、`window.solflare`、`window.trustwallet?.solana`、`window.coinbaseSolana`、`window.bitkeep?.solana`、`window.solana`。TokenPocket 按官方 Wallet Standard `name: "TokenPocket"` / `"TP Wallet"` 或旧 `isTokenPocket` 标记优先识别，再处理 Phantom 兼容标记，避免 TokenPocket 的 Phantom-compatible provider 被展示成 Phantom。上述钱包发现、连接、账号切换、签名/拒签及小额交易已由用户于 2026-07-21 确认完成人工验证。
@@ -56,7 +57,8 @@
 - 同一脚本还会扫描 `src/app/**`，禁止静态导入 `src/ecosystems/evm/**` 或 `src/ecosystems/solana/**`；仅允许动态加载生态入口。
 - 同一脚本禁止 `@solana/web3.js`、`@solana/spl-token`、`node.muskcloud.club/sol`、`solQuote`、`solSwap`、`getSolanaToken`、Token2022 program id 和 `networks/solana` 进入 `App-*.js`。
 - 同一脚本会扫描源码，禁止 `src/ecosystems/solana/**` import `src/ecosystems/evm/**`，并禁止 `src/shared/components/**`、`src/shared/tx/**`、`src/shared/market/**` import 任一 ecosystem runtime。
-- `tests/unit/evm-chain-registry.test.ts` 递归解析 Registration 和 selection capability 的运行时静态 import 图，阻止 Base 带入 BSC Handler detect、内盘、Pancake/FSTSwap，阻止 BSC 带入 Base route-aware/市场策略，并阻止 Profile 求值带入 viem 或重型链配置。
+- `tests/unit/evm-chain-registry.test.ts` 递归解析 Registration、当前链 Feature Profile 和 selection capability 的运行时静态 import 图，阻止 Base 带入 BSC Handler detect、内盘、Pancake/FSTSwap，阻止 BSC 带入 Base route-aware/市场策略，并阻止 Profile 求值带入 viem、client、ABI 实现或跨链重型配置。
+- `tests/unit/evm-chain-feature-profiles.test.ts` 校验每条 selectable EVM 链的 Core/Profile/capability/loader 一致性、地址 checksum、decimals、默认币对和 DEX 配置，并使用仅存在于测试的“RouteFi + 标准 V2/V3”虚拟链证明页面与状态机不需要按链复制。
 - `scripts/measure-first-screen.mjs` 在无钱包环境下接受网络选择/探测状态、DApp 浏览器提示、Solana 界面加载失败或真实 Swap 作为首屏可见状态，并输出 `localDetails` 与 `forbiddenLocalResources`，用于确认首屏实际请求中没有意外提前加载的 EVM / Solana runtime chunk。
 - 同一测量脚本以 Fast 4G + 4× CPU 模拟覆盖 EVM 未授权/已授权和 Solana，记录 `swap-core-ready` 之前的关键资源、FCP/LCP/CLS/long task，并检查各场景必需与禁止的生态 chunk；Base 冷启动额外禁止 BSC selection capability、Handler pool detect、内盘 mode 和 raised token chunk。
 - `pnpm run check` 必须同时执行 lint、unit、i18n、build、`check:prod-logs` 和 `check:first-screen-runtime`；发布或合并前执行 `pnpm run check:full`，在完整 check 后追加 Playwright E2E。

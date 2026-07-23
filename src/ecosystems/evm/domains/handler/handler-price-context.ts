@@ -1,11 +1,6 @@
 import type { QuoteResult } from '../quotes/quote-source';
 import type { RouteFiOnchainRawQuote } from '../routefi/onchain/types';
-import {
-  BASE_HANDLER_CHAIN_ID,
-  BASE_HANDLER_SCHEMA_VERSION,
-  BSC_HANDLER_CHAIN_ID,
-  BSC_HANDLER_SCHEMA_VERSION,
-} from './handler-schema';
+import { getHandlerCapabilities } from './handler-config';
 
 export function getRouteFiRawQuote(result: QuoteResult | undefined): RouteFiOnchainRawQuote | undefined {
   if (result?.sourceId !== 'routefi' || !result.raw || typeof result.raw !== 'object') return undefined;
@@ -18,8 +13,9 @@ export function buildHandlerPriceContextKey(
   chainId: number,
   quoteResult?: QuoteResult,
 ): string {
-  if (chainId === BSC_HANDLER_CHAIN_ID) return BSC_HANDLER_SCHEMA_VERSION;
-  if (chainId !== BASE_HANDLER_CHAIN_ID) return 'handler-unconfigured';
+  const profile = getHandlerCapabilities(chainId);
+  if (!profile) return 'handler-unconfigured';
+  if (profile.priceMode === 'legacy') return profile.schemaVersion;
   const routeHash = getRouteFiRawQuote(quoteResult)?.quote.route.routeHash;
-  return `${BASE_HANDLER_SCHEMA_VERSION}:${routeHash && !/^0x0{64}$/i.test(routeHash) ? routeHash.toLowerCase() : 'no-route'}`;
+  return `${profile.schemaVersion}:${routeHash && !/^0x0{64}$/i.test(routeHash) ? routeHash.toLowerCase() : 'no-route'}`;
 }
