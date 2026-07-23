@@ -1,0 +1,456 @@
+# EVM 共用运行时与加载优化开发计划
+
+更新时间：2026-07-23
+
+## 目标
+
+在不改变现有产品范围、交易语义和链上合约的前提下，继续保持 BSC、Base 共用同一套 EVM 页面与业务引擎，并将链差异收敛为：
+
+1. 强类型链配置；
+2. 明确的 capability 描述；
+3. 只在目标链需要时动态加载的策略模块。
+
+同时优化 Base/BSC 首屏、首屏后后台预热和 viem 运行时的加载时机，使新增 EVM 链不需要复制 Swap、Liquidity、钱包、RPC、RouteFi、交易记录或缓存实现。
+
+## 非目标
+
+- 不新增 Ethereum、XLayer 或其他链。
+- 不拆分 `BaseSwapPage`、`BscSwapPage` 等平行页面。
+- 不修改 RouteFi 先询价、固定 Route 提交的交易语义。
+- 不修改 Handler 合约、已部署地址、ABI 或链上资产。
+- 不新增前端框架、状态管理库、钱包 UI Kit 或其他依赖。
+- 不为了减少请求数关闭 Vite `modulepreload` 或 `cssCodeSplit`。
+- 不在本计划中执行真实授权、签名、广播或链上写入。
+
+## 固定约束
+
+- `src/app/**` 继续只负责轻量壳和生态分发，不得静态导入 EVM/Solana runtime。
+- BSC、Base 继续共享 `EvmShell`、Swap、Liquidity、钱包、RPC、RouteFi、交易记录、调度器和缓存实现。
+- BSC 仍是无历史偏好时的默认 EVM 链。
+- 所有缓存、in-flight、readiness、Route、Quote、Handler 与用户偏好继续按 `chainId` 隔离。
+- Base 不恢复 BSC 的 FourMeme、OpenFour、Flap 内盘能力。
+- BSC legacy Handler 与 Base route-aware Handler 的真实行为差异通过 capability/策略模块表达，不使用页面分叉。
+- Swap 无有效金额时不发送周期 RouteFi quote 或 Handler 当前价请求；现有 Seed Route 发现仍遵循 Seed/用户金额优先级和 latest-wins 规则。
+- Swap 核心静态图不得回流 viem、Multicall、钱包交易或链级可选 Adapter。
+- 用户主动选币、打开弹层或提交交易等明确意图必须能够提升对应动态模块的加载优先级，不得因后台延迟策略增加交互等待。
+
+## 当前基线
+
+当前构建由 Vite 7.3.6 处理 942 个模块。最近一次本地 Bundle 报告：
+
+| 指标 | 当前值 | 当前预算/状态 |
+| --- | ---: | --- |
+| `SwapPage` gzip | 21,627B | 硬上限 21,632B，仅剩 5B |
+| `LiquidityPage` gzip | 15.51KB | 超过 15KB 普通页面预算 |
+| `SolanaShell` gzip | 15.15KB | 低于 18KB |
+| `SolanaShell` 静态闭包 | 36.37KB | 超过 36KB 硬门禁 |
+| `evm-viem` gzip | 70.54KB | 单 chunk 低于 90KB 建议值 |
+| `evm-crypto` gzip | 19.15KB | 被 `evm-viem` 静态依赖 |
+| EVM viem+crypto 实际闭包 | 89.69KB | 尚无独立闭包预算 |
+
+Fast 4G + 4× CPU 本地场景：
+
+| 场景 | Swap Core Ready | Core JS | Core 脚本请求 |
+| --- | ---: | ---: | ---: |
+| BSC 未连接 | 1965ms | 88,907B | 25 |
+| BSC 已授权 | 1993ms | 88,907B | 25 |
+| Base 未连接 | 1977ms | 88,907B | 25 |
+| Base 已授权 | 1995ms | 88,907B | 25 |
+
+Base 与 BSC Core 资源完全相同，证明当前已经复用同一套 EVM 构建图。主要优化空间位于 Core Ready 后的后台任务：Base 未连接/已授权场景在 Core Ready 后到第 3 秒分别继续下载约 137KB/109KB 脚本，其中 viem+crypto 与 Banner/LCP 存在竞争。
+
+以上耗时只作为本机开发基线。实施阶段应使用相同环境连续运行至少 3 次并比较中位数，不以单次公网 RPC/API 波动作为验收结论。
+
+## 目标架构
+
+### 两层链配置
+
+第一层为 App/EvmShell 可静态使用的最小描述：
+
+```ts
+interface EvmChainDescriptor {
+  id: number;
+  key: string;
+  name: string;
+  iconSrc: string;
+  nativeCurrency: NativeCurrency;
+}
+```
+
+第二层为进入 EVM 后使用的强类型 Profile：
+
+```ts
+interface EvmChainProfile {
+  descriptor: EvmChainDescriptor;
+  expectedBlockTimeMs: number;
+  feeConfigVersion: string;
+  explorer: ExplorerConfig;
+  wrappedNative: WrappedNativeConfig;
+  commonTokens: readonly Token[];
+  defaultPair: TokenPairConfig;
+  gasPresets: readonly GasSpeedPreset[];
+  routeFi: RouteFiOnchainConfig;
+  handler?: HandlerCapabilityConfig;
+  liquidity: readonly LiquidityDexConfig[];
+  market: MarketCapabilityConfig;
+}
+```
+
+### 动态策略模块
+
+Profile 只保存数据和 capability，不静态导入所有实现。可选行为通过 loader 注册：
+
+```ts
+interface EvmChainStrategyLoaders {
+  internalPools?: () => Promise<InternalPoolStrategy>;
+  handler?: () => Promise<HandlerStrategy>;
+  marketFallback?: () => Promise<MarketFallbackStrategy>;
+}
+```
+
+- BSC 注册内盘和 legacy Handler 策略。
+- Base 注册 route-aware Handler 和 Base 市场回退策略。
+- V2/V3、RouteFi、钱包、RPC、交易提交继续由通用引擎处理。
+- 新链只新增 Profile，只有出现真实行为差异时才新增策略模块。
+
+## 实施阶段
+
+### 阶段 0：恢复绿色门禁并固化 Base 测量
+
+#### 任务
+
+1. 扩展 `scripts/measure-first-screen.mjs`：
+   - `installEvmProvider` 接收 `chainId`，不再硬编码 BSC；
+   - 正式加入 BSC/Base 未连接、已授权四个 EVM 场景；
+   - 保留无钱包和 Solana 场景；
+   - 增加 BSC→Base、Base→BSC 的冷/热切链资源记录；
+   - 记录 Core Ready 前、Core Ready 至 LCP、LCP 后三个阶段的脚本字节；
+   - 单独报告 `evm-viem + evm-crypto` 闭包是否在 LCP 前出现。
+2. 扩展 Bundle 报告：
+   - 输出 viem+crypto 传递闭包；
+   - 输出各入口静态图的小于 1KB chunk 数量；
+   - 输出 BSC/Base 专属模块被哪个入口静态引用。
+3. 先以最小影响方式把 `SolanaShell` 静态闭包恢复到 36KB 内。
+4. 将 `LiquidityPage` 恢复到 15KB 内，优先移动管理子流程或非首屏配置，不做无关重构。
+5. 重新生成唯一有效性能基线并更新 `docs/performance-budget.md`。
+
+#### 验收
+
+- `pnpm run build` 通过。
+- `pnpm run report:bundle` 和 `pnpm run measure:first-screen` 通过。
+- Base/BSC 四个 EVM 场景没有跨生态 forbidden resource、控制台错误或横向溢出。
+- `SolanaShell` 静态闭包 `<= 36KB gzip`。
+- `LiquidityPage <= 15KB gzip`。
+
+#### 建议提交
+
+1. `test: cover Base first-screen loading`
+2. `perf: restore runtime bundle budgets`
+
+### 阶段 1：前移轻量判断，阻止无效重型 import
+
+#### 任务
+
+1. 在 `SwapPage` 调用 `loadAllowancePreloadRuntime()` 之前判断：
+   - 是否有钱包账户；
+   - 是否为 RouteFi；
+   - 输入币是否为 ERC-20；
+   - 当前链 RouteFi 是否启用；
+   - pool/mode readiness 是否已经匹配。
+2. Native 输入直接完成“不需要 allowance”的轻量状态，不加载 allowance runtime。
+3. 保持 ERC-20 allowance 的一次读取、上下文缓存和 receipt 后复查规则不变。
+4. 检查其他“动态 import 后立即 return”的入口：
+   - Native MAX；
+   - expert recipient；
+   - Handler pool detection；
+   - wallet capability；
+   - token balance prefetch。
+5. 只把无副作用的 predicate 上移，不复制重型实现。
+
+#### 验收
+
+- Base 默认 `ETH → USDC`、BSC 默认 `BNB → USDT` 在空金额和已连接钱包场景中，不因 allowance 预热提前加载 allowance runtime。
+- Native 输入不发送 allowance RPC。
+- ERC-20 输入仍只读取一次 raw allowance，修改金额不重复读取。
+- allowance receipt、swap receipt 后的 stale/复查行为不变。
+- 单元测试覆盖 Native、ERC-20、链切换和账户切换。
+
+#### 建议提交
+
+`perf: avoid unnecessary allowance runtime loads`
+
+### 阶段 2：拆分 Selection Orchestrator
+
+#### 任务
+
+1. 将当前 selection runtime 拆为三个明确阶段：
+
+   **A. Local Selection**
+   - 恢复 token pair；
+   - Native wrap 判断；
+   - display-only QuoteRate/estimate 恢复；
+   - 本地缓存和 capability 判断；
+   - 不静态依赖 viem、Handler ABI 或公共 client。
+
+   **B. Chain Selection Reads**
+   - 钱包存在时读取缺失余额；
+   - 只读取缺失 metadata；
+   - 仅 `poolDetection=true` 的链加载 Handler pool detection；
+   - Base 直接进入 RouteFi，不加载 BSC Handler detect ABI 或内盘 raised token 表。
+
+   **C. RouteFi Seed/Tax Preparation**
+   - Seed Route、买卖 Route 和 tax reverse Route；
+   - 无用户输入时等待 Banner settled/primary content ready 后的下一层 idle；
+   - 有有效金额或用户主动选币时立即提升优先级；
+   - 保持 Seed/用户金额 latest-wins 与 Exact Input/Output 隔离。
+
+2. 将 `selection-orchestrator-runtime` 中 BSC-only import 移入 BSC capability loader。
+3. 将 Base route-aware tax Route 准备移入 Handler/RouteFi capability runtime。
+4. 保持 selection 失败时回退 RouteFi 的用户体验和错误文案不变。
+5. 保持 cached token list 合并完成前不覆盖历史币对。
+
+#### 验收
+
+- Base 空金额冷启动不下载：
+  - FourMeme/OpenFour/Flap mode；
+  - BSC internal raised token 表；
+  - Handler pool detect ABI/runtime。
+- BSC 内盘识别、募集币校正、余额合并和 mode 初始化回归通过。
+- Base route-aware Handler tax Route 准备和 routeHash 缓存隔离回归通过。
+- 用户主动选币到新报价的响应时间不劣于基线中位数 5%。
+- 非交互 Seed runtime 不在 Banner/LCP 关键阶段抢占下载。
+
+#### 建议提交
+
+1. `refactor: split EVM selection runtimes`
+2. `perf: load chain selection capabilities on demand`
+
+### 阶段 3：缩减 viem 运行时闭包
+
+#### 任务
+
+1. 建立三组可重复构建实验：
+   - 当前统一 `evm-viem` manual chunk；
+   - 移除 viem manual chunk，由 Vite/Rollup 自动分割；
+   - ABI codec 与 public/wallet client 分组。
+2. 记录每组：
+   - Swap Core 静态图；
+   - 首次 Seed Quote；
+   - 首次余额读取；
+   - 首次 ERC-20 allowance；
+   - 首次交易提交；
+   - 总下载字节、请求数、重复模块和长任务。
+3. 优先减少 `createPublicClient` 带入的完整 public actions：
+   - 评估 `createClient().extend(...)` 只扩展当前实际使用的 actions；
+   - RouteFi direct `eth_call` 评估复用轻量 endpoint fetch transport；
+   - 保持 endpoint 健康统计、限流、冷却、failover 和错误分类不变。
+4. 将纯 ABI encode/decode 路径与 public/wallet client 路径分离。
+5. 仅保留实测总字节和 LCP 更优的 chunk 方案。
+6. 不关闭 Vite 自动动态依赖 preload，避免恢复串行瀑布。
+
+#### 验收
+
+硬性要求：
+
+- viem/Multicall 不进入 `SwapPage` 静态图。
+- 空金额 EVM 场景在 LCP 前不加载 public/wallet client runtime。
+- RouteFi direct quote 继续使用独立 direct `eth_call`、`batch:false` 和现有 endpoint failover。
+- 钱包交易、Gas 预估、allowance、余额、metadata 与 Handler 行为回归通过。
+
+优化目标：
+
+- viem+crypto 传递闭包从 89.69KB 收敛到 `<= 75KB gzip`；未达到时必须提供构建对比并记录保留当前方案的原因。
+- Base/BSC Core JS 中位数目标 `<= 85KB`。
+- Core 脚本请求目标 `<= 20`，但不得以增加总字节或串行瀑布为代价。
+
+#### 建议提交
+
+1. `perf: reduce EVM client action surface`
+2. `build: refine EVM runtime chunking`
+
+### 阶段 4：收敛 Typed Chain Profile
+
+#### 任务
+
+按低风险顺序迁移，不一次性重写所有配置：
+
+1. `gas presets + market policy`
+   - 移除未知链回退 BSC Gas 档位；
+   - 把 Base K 线 fallback 改为 profile policy；
+   - Feature 中不再直接判断 `8453`。
+2. `handler + RouteFi`
+   - 合并重复的 chain identity/native currency；
+   - Handler capability 继续明确区分 legacy/route-aware；
+   - Handler 地址、schema、tax sample 和功能开关进入 Profile；
+   - ABI/实现继续保持异步策略模块。
+3. `common tokens + default pair`
+   - common token 与默认输出币使用同一 Profile；
+   - 继续作为 RouteFi fee mode、选币约束和 UI-only 偏移的唯一事实源。
+4. `liquidity`
+   - Profile 声明本链启用的 DEX 配置；
+   - 通用 V2/V3 Adapter 继续复用；
+   - Base 不静态消费 Pancake/FSTSwap 配置；
+   - BSC 不静态消费 Base-only 配置。
+5. `RPC`
+   - RPC JSON 继续独立维护 revision 和 endpoint 能力；
+   - Profile 只关联链级 RPC policy，不复制 URL。
+6. 增加 Profile 完整性测试：
+   - 每个 selectable EVM chain 必须有 Profile；
+   - chainId、wrapped native、common tokens、RouteFi、Handler、Liquidity 相互一致；
+   - 地址、decimals、默认币对和 capability 合法。
+
+#### 允许保留裸 Chain ID 的位置
+
+- Profile/registry 声明；
+- 合约地址和链上部署记录；
+- 测试样例；
+- RPC JSON；
+- 明确描述链历史快照的文档。
+
+Feature、hook、通用 domain 和共享 Adapter 中原则上不再使用 `chainId === 56/8453` 决定行为。
+
+#### 验收
+
+- 新增一个“仅 RouteFi + 标准 V2/V3”的测试链 Profile 时，不需要修改 Swap、Liquidity、钱包或交易状态机。
+- Base/BSC 页面和业务组件没有复制实现。
+- 未选择链的可选策略模块不进入当前链加载图。
+- `pnpm run check:first-screen-runtime` 继续通过全部生态边界。
+
+#### 建议提交
+
+1. `refactor: introduce typed EVM chain profiles`
+2. `refactor: load EVM chain strategies by capability`
+3. `refactor: remove feature-level chain branches`
+
+### 阶段 5：请求数量与后台任务调度微调
+
+#### 任务
+
+1. 基于阶段 0–4 的新构建重新分析小 chunk，不提前手工合并。
+2. 只对真正被 EVM/Solana 同时使用且总是成组请求的轻量模块实验共享 chunk，例如：
+   - Button；
+   - ErrorBanner；
+   - RiskIndicatorView；
+   - SwapBannerPlaceholder；
+   - 通用 number/visibility。
+3. 比较合并前后请求数、总字节、缓存复用和长任务；没有可测收益则保持自动分割。
+4. 避免以下任务在同一 idle 窗口同时启动：
+   - token ranking；
+   - token list revalidate；
+   - RouteFi Seed；
+   - allowance/balance prefetch；
+   - 全节点 full RPC probe；
+   - announcement feature。
+5. 保持用户意图高于所有后台任务。
+6. 如调整 full RPC probe 时机，仍需满足 Banner settled 后启动的既有规则；若行为语义变化，先同步 `project-rules.md`。
+
+#### 验收
+
+- Fast 4G 场景没有新增串行 dynamic import waterfall。
+- Core Ready、LCP 中位数均不劣于阶段 0 基线 5%。
+- Core 后同一 100ms 窗口内不同时启动多个大于 20KB 的后台 runtime。
+- Footer、RPC 健康排序、Banner、榜单和公告行为不变。
+
+#### 建议提交
+
+`perf: stagger post-core EVM background work`
+
+## 测试矩阵
+
+### 自动化场景
+
+| 维度 | 覆盖 |
+| --- | --- |
+| 链 | BSC、Base |
+| 钱包 | 无钱包、未授权、已授权、账户变化、钱包链不一致 |
+| 输入资产 | Native、ERC-20 |
+| 金额 | 空金额、有效金额、连续编辑、MAX |
+| 路由 | Swap、Liquidity、Transactions |
+| 币对 | 默认币对、历史币对、自定义币、common/non-common |
+| Quote | Exact Input、Exact Output、Seed、固定 Route 刷新 |
+| Handler | BSC legacy/pool detect、Base route-aware |
+| Liquidity | BSC Pancake/FSTSwap/Uniswap、Base Uniswap |
+| 语言 | en-US、zh-CN、zh-TW |
+| 设备 | Desktop、390×844、Fast 4G + 4× CPU |
+| 切链 | BSC→Base、Base→BSC、钱包外部 chainChanged |
+
+### 每阶段最低命令
+
+```bash
+pnpm run lint
+pnpm run test:unit
+pnpm run check:rpc-config
+pnpm run check:i18n
+pnpm exec tsc --noEmit
+pnpm run build
+pnpm run report:bundle
+pnpm run measure:first-screen
+```
+
+最终合并前：
+
+```bash
+pnpm run check:full
+```
+
+真实钱包、真实余额、授权、签名和广播仍按 `docs/manual-verification/` 执行，不由本计划自动触发。
+
+## 总体验收标准
+
+### 架构
+
+- BSC/Base 继续共用唯一 EVM Shell、Swap、Liquidity 和提交状态机。
+- 链差异由 Profile/capability/策略 loader 表达。
+- Base 冷启动不下载 BSC 内盘或 pool detection runtime。
+- Feature 代码不再依赖裸 `56/8453` 行为分支。
+
+### 加载
+
+- `SwapPage` 保持在硬预算内，并恢复至少 0.5KB gzip 安全余量。
+- `LiquidityPage <= 15KB gzip`。
+- `SolanaShell <= 18KB gzip` 且静态闭包 `<= 36KB gzip`。
+- App/entry 不包含 EVM/Solana 业务 runtime。
+- 无金额 EVM 场景的 LCP 前不加载 public/wallet client runtime。
+- viem+crypto 闭包有单独报告和预算。
+
+### 功能
+
+- RouteFi、Handler、Swap、Liquidity、余额、allowance、Gas、钱包网络和交易记录回归通过。
+- Seed/用户金额 latest-wins、quote freshness、readiness 和提交快照规则不变。
+- 链、账户、方向、币对或滑点变化后旧请求不能写回新上下文。
+- BSC 内盘和 Base route-aware Handler 能力不互相回流。
+
+### 工程
+
+- lint、TypeScript、unit、build、首屏门禁和 E2E 全部通过。
+- 性能报告使用至少 3 次相同环境测量的中位数。
+- 没有新增依赖和无关重构。
+
+## 风险与控制
+
+| 风险 | 控制措施 |
+| --- | --- |
+| 动态模块拆分产生请求瀑布 | 保留 Vite modulepreload；通过浏览器资源时间线验证 |
+| 切链时旧 Profile/策略写回 | 所有任务使用 chain/context key、latest-wins 和取消标记 |
+| allowance 延迟导致首次提交等待 | 只跳过 Native/无效上下文；ERC-20 用户输入和提交意图可立即提升优先级 |
+| Seed 延迟导致首次报价变慢 | 用户金额优先级绕过后台 idle；保留持久化 display rate |
+| manualChunks 调整增加重复代码 | 每种方案记录总下载、模块重复和静态闭包后再决定 |
+| Profile 变成静态“大配置” | 数据与策略 loader 分层；首屏边界测试阻止可选 runtime 回流 |
+| Base/BSC 配置迁移产生地址漂移 | Profile 完整性测试、既有地址测试和文档事实源交叉校验 |
+| Bundle 尺寸受依赖小版本波动 | 使用字节硬门禁并保留安全余量，不贴线通过 |
+
+## 文档维护
+
+每个阶段完成后按实际行为更新：
+
+- `docs/performance-budget.md`
+- `docs/ecosystem-runtime-boundary.md`
+- `docs/frontend-reuse-guide.md`
+- `docs/project-status.md`
+- 涉及固定产品规则时更新 `docs/project-rules.md`
+
+计划全部完成后：
+
+1. 删除本计划文件；
+2. 把最终架构和预算归入上述当前事实文档；
+3. 不保留逐阶段完成流水，历史过程由 Git 提供。
