@@ -1,6 +1,6 @@
 # Base Mainnet 人工验收清单
 
-更新时间：2026-07-22
+更新时间：2026-07-23
 
 本清单只记录 Base 主网接入仍需人工确认的运行时行为。任何授权、Swap 或 Liquidity 写入都必须在执行前再次向用户展示完整目标地址、代币、数量和最大费用，并取得明确确认。
 
@@ -12,6 +12,8 @@
 - [x] 实测 Route 为 `id("UNISWAP_V3")`、fee 100；未知 venue 的单元测试继续使用中性协议族标签。
 - [x] SwapExecutor 只读 `eth_call` 模拟成功，样本返回 1,929,382 USDC 最小单位；`eth_estimateGas` 为 541,050。未签名、未广播、未发送交易。
 - [x] NodeReal 使用 `https://app.muskswap.club` 验证 Origin 通过 chainId 校验，实测 Batch 不支持；PublicNode 与 Base 官方 RPC Batch 支持。
+- [x] Base Handler `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 的部署 receipt、creation/runtime 指纹、immutable owner 和非代理槽通过只读验收；链上余额为 0。
+- [x] 已部署 Handler 的 V2/V3 route-aware 价格、质量拒绝、Oracle/Sequencer、V4 不支持、USDC direct-reverse 三阶段测税和 owner/非 owner 提款权限通过跨 RPC/真实 Origin 只读验收；未签名、未充值、未改变合约状态。
 
 以上报价和 Gas 数据是 2026-07-22 的链上快照，不作为价格或费用承诺。
 
@@ -35,7 +37,9 @@
 - [ ] 小额 ETH→USDC Exact Input、USDC→ETH Exact Input，以及合约实际支持方向的 Exact Output；确认 routeHash、最小接收/最大支付、recipient、deadline、Gas 与浏览器链接。
 - [ ] ERC-20 allowance 不足时只授权给当前链 SwapExecutor；验证普通 approve+swap 与支持钱包的 EIP-5792 batch，不允许跨链复用 spender。
 - [ ] 覆盖 V2-like、V3-like、Infinity、Custom Router、Uniswap V4、Native Bridge 与未知 venue；Liquidity 的 DEX 列表不得过滤 Swap route。
-- [ ] Base Handler 未配置时无永久 loading、无 Handler RPC、无测税阻断；GoPlus/Honeypot 风险与 RouteFi 提交保持可用。
+- [ ] 前端 Base Handler 仍未配置时无永久 loading、无 Handler RPC、无测税阻断；GoPlus/Honeypot 风险与 RouteFi 提交保持可用。
+- [ ] 用户独立确认后仅向 `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 充值 `0.0001 ETH`；充值后复核余额、预充值测税及提款固定 recipient，确认 `eth_call` 不消耗链上余额。
+- [ ] 充值验收通过后，以独立前端配置启用 Base Handler；Base 不调用 `detectTokenPoolTypes`，不支持的 route family 使用既有候补且不阻断 RouteFi。
 
 ## Liquidity（需要再次确认后才能写入）
 

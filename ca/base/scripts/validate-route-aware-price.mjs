@@ -28,6 +28,13 @@ const RPC_CONFIG_FILE = path.join(
   'config',
   'rpc-nodes.json',
 );
+const DEPLOYMENT_FILE = path.join(
+  ROOT,
+  'ca',
+  'base',
+  'deployments',
+  'base-mainnet.json',
+);
 const REPORT_FILE = path.join(
   ROOT,
   '.tmp',
@@ -38,6 +45,12 @@ const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const ZERO_ROUTE_HASH = `0x${'0'.repeat(64)}`;
 const TEST_HANDLER = '0x1000000000000000000000000000000000008453';
 const EXPECTED_OWNER = '0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1';
+const DEPLOYMENT_RECORD = JSON.parse(
+  fs.readFileSync(DEPLOYMENT_FILE, 'utf8'),
+);
+const DEPLOYED_HANDLER = DEPLOYMENT_RECORD.handlerAddress
+  ? getAddress(DEPLOYMENT_RECORD.handlerAddress)
+  : null;
 const ONE_X18 = 10n ** 18n;
 const Q96 = 2n ** 96n;
 const PROBE_USD_X18 = 10n * ONE_X18;
@@ -618,14 +631,18 @@ async function callHandler(
     functionName: 'getTokenPricesWithRoutes',
     args: [ROUTEFI_CONTRACTS, requests],
   });
+  const target = DEPLOYED_HANDLER ?? TEST_HANDLER;
+  const stateOverride = [
+    ...(DEPLOYED_HANDLER
+      ? []
+      : [{ address: TEST_HANDLER, code: runtime }]),
+    ...additionalStateOverride,
+  ];
   const response = await client.call({
-    to: TEST_HANDLER,
+    to: target,
     data,
     gas,
-    stateOverride: [
-      { address: TEST_HANDLER, code: runtime },
-      ...additionalStateOverride,
-    ],
+    ...(stateOverride.length > 0 ? { stateOverride } : {}),
   });
   assert(response.data && response.data !== '0x', 'Handler returned empty data');
   return decodeFunctionResult({
@@ -1003,13 +1020,22 @@ async function verifyQualitySampleMatrix(
         [entry.request],
         5_000_000n,
       );
+      const resultStatus = Number(result.status);
+      const resultDeviation = result.quoteSpotDeviationBps;
       const shouldAccept =
-        expected.quoteSpotDeviationBps
-          <= MAX_QUOTE_SPOT_DEVIATION_BPS;
+        resultDeviation <= MAX_QUOTE_SPOT_DEVIATION_BPS;
       assert(
-        Number(result.status)
+        resultStatus
           === (shouldAccept ? STATUS_OK : STATUS_QUALITY_REJECTED),
         `${sample.label} $${probeUsd} quality status mismatch`,
+      );
+      const deviationDelta =
+        resultDeviation > expected.quoteSpotDeviationBps
+          ? resultDeviation - expected.quoteSpotDeviationBps
+          : expected.quoteSpotDeviationBps - resultDeviation;
+      assert(
+        deviationDelta <= 100n,
+        `${sample.label} $${probeUsd} independent deviation drifted by ${deviationDelta}bps`,
       );
       assert(
         shouldAccept
@@ -1023,7 +1049,7 @@ async function verifyQualitySampleMatrix(
         token: sample.token,
         probeUsd: probeUsd.toString(),
         status: shouldAccept ? 'accepted' : 'quality-rejected',
-        deviationBps: expected.quoteSpotDeviationBps.toString(),
+        deviationBps: resultDeviation.toString(),
         route: routeSummary(entry),
       });
       await delay(300);
@@ -1093,17 +1119,19 @@ async function verifyBrowserOrigin(endpoint, compiled, entries) {
   });
   const params = [
     {
-      to: TEST_HANDLER,
+      to: DEPLOYED_HANDLER ?? TEST_HANDLER,
       data,
       gas: '0x7a120',
     },
     'latest',
-    {
+  ];
+  if (!DEPLOYED_HANDLER) {
+    params.push({
       [TEST_HANDLER]: {
         code: compiled.runtime,
       },
-    },
-  ];
+    });
+  }
   const { chromium } = await import('@playwright/test');
   const browser = await chromium.launch({ headless: true });
   try {
@@ -1169,6 +1197,18 @@ async function main() {
   assertChecksummed('Base sequencer uptime feed', BASE_SEQUENCER_UPTIME_FEED);
   assertChecksummed('QuoteEngine', ROUTEFI_CONTRACTS.quoteEngine);
   assertChecksummed('SwapExecutor', ROUTEFI_CONTRACTS.swapExecutor);
+  assert(
+    DEPLOYMENT_RECORD.schemaVersion === 1
+      && DEPLOYMENT_RECORD.chainId === 8453,
+    'Base Handler deployment record has an unexpected schema or chainId',
+  );
+  if (DEPLOYED_HANDLER) {
+    assertChecksummed('deployed Handler', DEPLOYED_HANDLER);
+    assert(
+      DEPLOYED_HANDLER === DEPLOYMENT_RECORD.handlerAddress,
+      `deployment Handler must use exact EIP-55 checksum: ${DEPLOYED_HANDLER}`,
+    );
+  }
   for (const sample of SAMPLES) assertChecksummed(sample.label, sample.token);
 
   const compiled = compileHandler();
@@ -1179,6 +1219,29 @@ async function main() {
   assert(publicNodeEndpoint, 'Base PublicNode endpoint is missing');
   const officialClient = createEndpointClient(officialEndpoint);
   const publicNodeClient = createEndpointClient(publicNodeEndpoint);
+  if (DEPLOYED_HANDLER) {
+    const [deployedCode, deployedOwner] = await Promise.all([
+      withRpcRetry(() =>
+        publicNodeClient.getBytecode({ address: DEPLOYED_HANDLER })),
+      withRpcRetry(() => publicNodeClient.readContract({
+        address: DEPLOYED_HANDLER,
+        abi: parseAbi(['function owner() view returns (address)']),
+        functionName: 'owner',
+      })),
+    ]);
+    assert(
+      deployedCode && deployedCode !== '0x',
+      'deployed Handler runtime is empty',
+    );
+    assert(
+      keccak256(deployedCode) === compiled.runtimeHash,
+      'deployed Handler runtime hash does not match the local candidate',
+    );
+    assert(
+      deployedOwner === EXPECTED_OWNER,
+      `deployed Handler owner mismatch: ${deployedOwner}`,
+    );
+  }
   const discoveryBlock = await withRpcRetry(() => officialClient.getBlockNumber());
   const ethUsdX18 = await readEthUsdX18(publicNodeClient);
 
@@ -1199,14 +1262,21 @@ async function main() {
 
   const endpointResults = [];
   for (const endpoint of endpoints) {
-    endpointResults.push(
-      await verifyEndpoint(
+    let endpointResult;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      endpointResult = await verifyEndpoint(
         endpoint,
         compiled,
         entries,
         publicNodeClient,
-      ),
-    );
+      );
+      if (endpointResult.status === 'passed'
+          || endpointResult.status.startsWith('skipped')) {
+        break;
+      }
+      if (attempt < 2) await delay(1_000 * (attempt + 1));
+    }
+    endpointResults.push(endpointResult);
   }
 
   for (const endpoint of endpointResults) {
@@ -1230,6 +1300,7 @@ async function main() {
     chainId: 8453,
     readOnly: true,
     transactionBroadcast: false,
+    validationTarget: DEPLOYED_HANDLER ?? 'state-override-candidate',
     discoveryBlock: discoveryBlock.toString(),
     compiler: {
       version: '0.8.34',

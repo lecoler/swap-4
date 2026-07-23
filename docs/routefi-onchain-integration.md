@@ -11,7 +11,7 @@
 | 询价 | 前端直连 `QuoteEngine`；`quoteBestExactInput/Output` 发现 Route，`quoteRouteExactInput/Output` 按固定 Route 更新数量 |
 | 交易 | 用户钱包直接调用 `SwapExecutor`，Handler 不参与用户交易提交 |
 | 授权 | ERC-20 向 `SwapExecutor` 授权；raw allowance 按 chain/account/token/spender 缓存 |
-| 测税与价格 | BSC 的 `contracts/Handler.sol` 只用于只读池类型、价格和税率能力；Base 候选源码位于 `ca/base/Handler.sol`，但尚未部署/接入，运行时仍完整跳过这些读取 |
+| 测税与价格 | BSC 的 `contracts/Handler.sol` 只用于只读池类型、价格和税率能力；Base Handler 源码位于 `ca/base/Handler.sol`，合约已部署并通过只读验收，但尚未充值/接入前端，运行时仍完整跳过这些读取 |
 | 可用网络 | RouteFi 配置并启用 BSC Mainnet 与 Base Mainnet |
 | Native Wrap | `native <-> wrappedNative` 直接调用 WETH9 `deposit/withdraw`，不进入 RouteFi |
 | 后端 | 不依赖自建报价、签名或 token list 后端 |

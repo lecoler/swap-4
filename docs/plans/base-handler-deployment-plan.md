@@ -2,7 +2,7 @@
 
 更新时间：2026-07-23
 
-状态：阶段 C 已完成，等待用户在 Remix 手工执行阶段 D 部署。Base Handler 已收敛为仅支持 V2/V3 现价和可验证的逐腿同池直接反转测税；其他 route family 明确返回不支持。价格质量阈值、Oracle/Sequencer、Base chainId、owner 提款、跨 RPC/真实 Origin 和部署指纹门禁均已通过；充值、部署后验收和前端原子接入仍未执行。当前不修改前端 Handler 配置，不广播部署、充值或提款交易。
+状态：阶段 D 部署与阶段 E 部署后只读验收已完成，等待阶段 F 的独立充值确认。Base Handler `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 仅支持 V2/V3 现价和可验证的逐腿同池直接反转测税；其他 route family 明确返回不支持。receipt、部署指纹、immutable owner、非代理槽、价格质量、Oracle/Sequencer、测税、提款权限、跨 RPC 与真实 Origin 门禁均已通过。当前链上余额为 0，尚未充值，也未修改前端 Handler 配置。
 
 ## 1. 目标与边界
 
@@ -119,7 +119,7 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 - 测税样本：`0.0001 ETH`；首次充值金额和上限同为 `0.0001 ETH`。由于 `eth_call` 不落盘、不消耗 Handler 余额，不预留第二份样本资金；需要追加充值时必须重新确认。
 - 源码公开：不在 BaseScan 或其他公共服务验证/发布源码，只做本地编译产物、链上 runtime 和 immutable owner 的一致性校验；接受链上 bytecode 和前端必要 ABI 对公众可见。
 - 提款 ABI：不复用带 `BNB` 的旧方法名；`withdrawAllNative` 与 `withdrawAllToken` 都只允许 owner 调用、全额提取并固定转给 owner。
-- Handler 地址：部署前为 `deployments/base-mainnet.json` 中的 `null`；部署后只接受通过 EIP-55、chainId、runtime、owner 与本地 bytecode 验收的地址。
+- Handler 地址：`deployments/base-mainnet.json` 当前记录已通过 EIP-55、chainId、runtime、owner 与本地 bytecode 验收的 `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`；前端地址仍保持未配置。
 
 私钥不得写入源码、文档、命令参数、日志或 Git。节点与私钥只放本地 `.env`；业务合约地址不得放 `.env`。部署和充值是两个独立链上写入，必须分别确认。
 
@@ -214,7 +214,7 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 - 构造函数新增 `block.chainid == 8453` 门禁，Remix 选错网络会直接部署失败，不会生成可被误接入的其他链 Handler。
 - 价格质量阈值从原型的 `3000 bps` 收敛为 `1000 bps`。四个用户 token 的 `$1 / $10 / $100 / $1,000 / $10,000` 共 20 个真实 RouteFi 样本中，17 个通过；WAGMI、GURU、BRIUN 的 `$10,000` 样本分别以 `2346 / 3140 / 3678 bps` 返回 `QUALITY_REJECTED`，最大通过偏差为 `673 bps`。此外，确定性篡改 Quote 向量必须返回 `QUALITY_REJECTED` 和零价格。
 - 部署前安全审查发现并修复了预存 token 污染测税、phantom executor 伪造卖出成功、transfer self/phantom 假成功、FullMath checked-overflow 和 Oracle round 完整性问题；修复与接受的展示价/异常 token 边界记录在 `docs/audits/base-handler-predeploy-audit.md`。
-- `deployments/base-mainnet.json` 当前明确记录 `handlerAddress: null`。提款脚本从该文件读取地址，`.env.example` 只包含 RPC 与私钥；地址为空时脚本会在广播前拒绝执行。
+- 部署前 `deployments/base-mainnet.json` 明确记录 `handlerAddress: null`。提款脚本从该文件读取地址，`.env.example` 只包含 RPC 与私钥；部署后只读验收通过后才允许写入实际地址。
 - 收敛后候选已通过三类 Base RPC、真实线上 Origin、价格质量矩阵、Sequencer-down/恢复宽限、V4 不支持、direct-reverse routed 测税、本地安全和部署指纹门禁。阶段 C 已完成，可以进入阶段 D 的人工部署确认；V4/Infinity 不是阻塞项。
 
 ### 阶段 D：部署确认门
@@ -239,6 +239,16 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 - 使用调用方提供的 Quote/Route 执行 V2/V3 价格、V2/V3 direct-reverse routed 测税以及 owner/非 owner 提款 `eth_call`；其他 route family 必须返回不支持。部署尚未充值时，测税通过附带 `msg.value` 的 `eth_call` 或 state override 验证，提款通过 state override 验证权限和固定 recipient，不依赖真实余额。
 - 不向 BaseScan 上传源码或编译输入；断言链上 runtime 没有 CBOR metadata 附录，并核对完整 runtime 与本地 Solidity `0.8.34 + viaIR + runs=200 + metadata.appendCBOR=false` 编译并填入 immutable owner 后的结果和 hash 一致，同时校验 owner 和预期 ABI selector。验证结果只保存在私有工程文档中。
 - 验收失败时保持前端 Base Handler 未配置，不用占位地址临时启用。
+
+#### 2026-07-23 部署与部署后验收结果
+
+- 用户通过 Remix 在 Base Mainnet 成功部署，Handler 地址为 `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`，部署交易为 `0xd5e5b1e29b5128052dacde62b4dba4d7e4e44e7b3fed02201d169abdc4ba3b36`，区块 `49002864`，receipt status 为 success。
+- 部署交易为直接合约创建，发送方与链上 immutable owner 均为 `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`；交易 input 为 `14,645 bytes`，hash 与候选 creation hash `0xf557af10b4ce67a6d2b905e9e2cbd52dac6023e6b33df43d7245b468a5fe640d` 完全一致。
+- 链上 runtime 为 `14,566 bytes`，hash 为 `0xbf7d6270c4c863b355f71099bc970d3d01e320d2a7bd4a922ad0b0900622206b`，与本地 Solidity `0.8.34 + viaIR + runs=200 + metadata.appendCBOR=false` 候选及预期 owner 完全一致；EIP-1967 implementation/admin/beacon 槽均为零，确认不是代理。
+- 已部署合约在 Base 官方 RPC、PublicNode 和带真实 `https://app.muskswap.club` Origin 的 NodeReal 上通过四个用户 token 的 V2/V3 route-aware 价格。最近一次验收的 20 个质量样本中 17 个接受、3 个拒绝，最大接受偏差 `688 bps`、最小拒绝偏差 `2346 bps`；Route hash 篡改、V4 不支持和 Oracle/Sequencer 负向状态按预期返回。
+- 已部署合约的 USDC `0.0001 ETH` direct-reverse 测税返回 `statusBits=7`、`failedStage=0`；买入、卖出和转账三阶段均通过，只使用 `eth_call/stateOverride`，没有改变链上状态。
+- 提款门禁确认 owner 在真实零余额下返回 `NoNativeToWithdraw`、非 owner 返回 `Unauthorized`；临时余额覆盖下 owner 调用成功、非 owner 仍返回 `Unauthorized`。验收结束后链上余额仍为 0。
+- `deployments/base-mainnet.json` 已独立写入上述已验收地址；前端 Handler 配置保持未修改。未向 BaseScan 上传源码、Standard JSON Input 或编译元数据。
 
 ### 阶段 F：充值确认门
 

@@ -2,6 +2,7 @@
 .worktrees/
 .playwright-mcp/
 .tmp/
+ca/base/.deps/
 node_modules/
 dist/
 coverage/

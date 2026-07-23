@@ -35,10 +35,24 @@ const RPC_CONFIG_FILE = path.join(
   'config',
   'rpc-nodes.json',
 );
+const DEPLOYMENT_FILE = path.join(
+  ROOT,
+  'ca',
+  'base',
+  'deployments',
+  'base-mainnet.json',
+);
 const TEST_HARNESS = '0x3000000000000000000000000000000000008453';
 const TEST_CALLER = '0x4000000000000000000000000000000000008453';
 const TEST_HANDLER = '0x5000000000000000000000000000000000008453';
 const TEST_OWNER = '0x6000000000000000000000000000000000008453';
+const EXPECTED_OWNER = '0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1';
+const DEPLOYMENT_RECORD = JSON.parse(
+  fs.readFileSync(DEPLOYMENT_FILE, 'utf8'),
+);
+const DEPLOYED_HANDLER = DEPLOYMENT_RECORD.handlerAddress
+  ? getAddress(DEPLOYMENT_RECORD.handlerAddress)
+  : null;
 const TEST_PROBE = '0x7a6f5c1000000000000000000000000000000000';
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const LIVE_TAX_TOKEN = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
@@ -431,6 +445,42 @@ async function validateVerifiedBaseAddresses() {
   );
 }
 
+async function validateDeployedHandler(handler) {
+  assert(
+    DEPLOYMENT_RECORD.schemaVersion === 1
+      && DEPLOYMENT_RECORD.chainId === 8453,
+    'Base Handler deployment record has an unexpected schema or chainId',
+  );
+  if (!DEPLOYED_HANDLER) return;
+  assert(
+    DEPLOYED_HANDLER === DEPLOYMENT_RECORD.handlerAddress,
+    `deployment Handler must use exact EIP-55 checksum: ${DEPLOYED_HANDLER}`,
+  );
+  const endpoint = loadPublicNodeEndpoint();
+  const client = createPublicClient({
+    chain: base,
+    transport: http(endpoint.url, { batch: false, timeout: 30_000 }),
+  });
+  const [code, owner] = await Promise.all([
+    client.getBytecode({ address: DEPLOYED_HANDLER }),
+    client.readContract({
+      address: DEPLOYED_HANDLER,
+      abi: parseAbi(['function owner() view returns (address)']),
+      functionName: 'owner',
+    }),
+  ]);
+  assert(code && code !== '0x', 'deployed Handler runtime is empty');
+  assert(
+    keccak256(code)
+      === keccak256(patchImmutableReferences(handler, EXPECTED_OWNER)),
+    'deployed Handler runtime hash does not match the local candidate',
+  );
+  assert(
+    owner === EXPECTED_OWNER,
+    `deployed Handler owner mismatch: ${owner}`,
+  );
+}
+
 async function callBestExactInput(client, params) {
   const data = encodeFunctionData({
     abi: quoteEngineAbi,
@@ -503,15 +553,18 @@ async function validateLiveRoutedTax(handler) {
   });
   let decoded;
   try {
+    const target = DEPLOYED_HANDLER ?? TEST_HANDLER;
     await client.call({
       account: TEST_OWNER,
-      to: TEST_HANDLER,
+      to: target,
       data,
       gas: 50_000_000n,
       stateOverride: [
         {
-          address: TEST_HANDLER,
-          code: patchImmutableReferences(handler, TEST_OWNER),
+          address: target,
+          ...(DEPLOYED_HANDLER
+            ? {}
+            : { code: patchImmutableReferences(handler, TEST_OWNER) }),
           balance: parseEther('0.0001'),
         },
       ],
@@ -553,6 +606,7 @@ async function main() {
   const compiled = compile();
   const artifact = validateHandlerArtifact(compiled.handler);
   await validateVerifiedBaseAddresses();
+  await validateDeployedHandler(compiled.handler);
   await validateRuntime(compiled.harness);
   const routedTax = await validateLiveRoutedTax(compiled.handler);
   assert(
