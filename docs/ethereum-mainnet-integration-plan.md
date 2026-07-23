@@ -1,0 +1,308 @@
+# Ethereum Mainnet 接入开发计划
+
+更新时间：2026-07-24
+
+状态：计划已确认，尚未开始运行时代码接入；Ethereum Mainnet 在 Handler 部署并完成验收前不得出现在生产网络选择列表。
+
+依据：
+
+- [`evm-chain-integration-standard.md`](evm-chain-integration-standard.md)
+- [`project-rules.md`](project-rules.md)
+- [EIP-2228：Chain ID 1 为 Ethereum Mainnet](https://eips.ethereum.org/EIPS/eip-2228)
+- [Uniswap V2 Mainnet 部署](https://developers.uniswap.org/docs/protocols/v2/deployments)
+- [Uniswap V3 Ethereum 部署](https://developers.uniswap.org/docs/protocols/v3/deployments/v3-ethereum-deployments)
+
+本文只规划只读核验、代码开发、测试和用户部署后的接入流程，不授权部署 Handler、充值、Approve、Swap 或流动性写入。
+
+## 1. 接入结论
+
+Ethereum Mainnet（Chain ID `1`）满足标准 EVM 链的基础形态，继续复用现有 EVM 页面、Swap 状态机、RouteFi Onchain V1、route-aware Handler、钱包与交易记录，以及通用 Uniswap V2/V3 Liquidity Adapter。
+
+本次不能直接视为“只增加配置”，需要先完成两项共享基础改造：
+
+1. 把当前 Base-only selection capability 改为 Base 与 Ethereum 共用的 RouteFi-only capability，禁止复制 Base 实现。
+2. Ethereum Mainnet 使用 EIP-1559。用户提供的 `0.2 / 0.5 / 0.75 gwei` 不能直接写入当前绝对 `gasPrice` preset；必须先确认其含义并补齐 `maxFeePerGas` / `maxPriorityFeePerGas` 链路。
+
+Uniswap V3 `SwapRouter02` 不是当前流动性管理 Adapter 所需的 `NonfungiblePositionManager`。它可以保留为用户提供、已验证的协议地址，但不能替代 PositionManager 写入 Liquidity Profile。
+
+## 2. 用户原始参数与初步核验
+
+以下地址均按用户原文保留。2026-07-24 已使用 viem 验证 EIP-55，并通过 PublicNode、dRPC、Alchemy Public 三个 Ethereum RPC 比较 runtime；全部地址均有非空且三节点一致的 bytecode。该结果不替代协议身份、ABI、Proxy 和官方来源验收。
+
+| 用途 | 用户提供值 | 初步状态 |
+| --- | --- | --- |
+| Chain ID | `1` | 已确认对应 Ethereum Mainnet |
+| Native | ETH | 工程值为 `Ether / ETH / 18` |
+| WETH | `0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2` | checksum、runtime、`Wrapped Ether / WETH / 18` 已确认；Uniswap 官方部署页一致 |
+| USDC | `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48` | checksum、runtime、`USD Coin / USDC / 6` 已确认；正式实现前补 Circle 官方来源 |
+| USDT | `0xdAC17F958D2ee523a2206206994597C13D831ec7` | checksum、runtime、`Tether USD / USDT / 6` 已确认；正式实现前补 Tether 官方来源 |
+| DAI | `0x6B175474E89094C44Da98b954EedeAC495271d0F` | checksum、runtime、`Dai Stablecoin / DAI / 18` 已确认；正式实现前补 Maker/Sky 官方来源 |
+| RouteFi QuoteEngine | `0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09` | checksum 与三 RPC runtime 已确认；官方部署来源、ABI 身份、Proxy 状态和 RouteFi 只读向量待验收 |
+| RouteFi SwapExecutor / ApprovalSpender | `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` | checksum 与三 RPC runtime 已确认；spender 身份、ABI、Proxy 状态和模拟执行待验收 |
+| Uniswap V2 Router02 | `0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D` | checksum、runtime 与 Uniswap 官方部署页一致 |
+| Uniswap V3 SwapRouter02 | `0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45` | checksum、runtime 与 Uniswap 官方部署页一致；不作为流动性 PositionManager |
+| V3 fee 顺序 | `0.3% / 0.05% / 0.01% / 1%` | 映射为 `3000/60`、`500/10`、`100/1`、`10000/200`；默认项待确认 |
+| Gas | 默认 / 中 `0.2` / 快 `0.5` / 即时 `0.75` gwei | 数值原样保留；EIP-1559 含义待确认 |
+
+RouteFi 两个地址在计划阶段只能标记为“用户提供、bytecode 已确认、协议身份待确认”。在 Exact Input、Exact Output、`hashRoute`、spender 与模拟执行完成前，不得开启 Ethereum RouteFi。
+
+## 3. 工程补充候选参数
+
+以下值不是对用户输入的自动改写，而是根据项目要求补出的候选项。地址已通过 EIP-55 和两个独立 RPC runtime 一致性检查；正式写入配置前仍需用户确认。
+
+| 字段 | 候选值 | 来源与说明 |
+| --- | --- | --- |
+| `chain.key` | `ethereum` | 用于目录、Registry、chunk、测试与文档；Gecko slug 单独使用 `eth` |
+| 链名 | `Ethereum` | 钱包和 UI 展示 |
+| Native | `Ether / ETH / 18` | Ethereum Mainnet 标准值 |
+| Explorer | `https://etherscan.io` | 交易记录与通知跳转 |
+| `expectedBlockTimeMs` | `12_000` | 当前 Mainnet slot 为 12 秒；以后协议调整时单独升级配置 |
+| GeckoTerminal network | `eth` | 候选 slug，接入前再次通过正式 API 验证 |
+| Multicall3 | `0xcA11bde05977b3631167028862bE2a173976CA11` | checksum 与双 RPC runtime 已确认 |
+| Uniswap V2 Factory | `0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f` | Uniswap V2 官方 Mainnet 部署 |
+| Uniswap V3 Factory | `0x1F98431c8aD98523631AE4a59f267346ea31F984` | Uniswap V3 官方 Ethereum 部署 |
+| Uniswap V3 PositionManager | `0xC36442b4a4522E871399CD717aBDD847Ab11FE88` | 当前通用 V3 Adapter 的真实授权与管理目标 |
+| Handler ETH/USD Oracle | `0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419` | [Chainlink Ethereum ETH/USD Standard feed](https://data.chain.link/feeds/ethereum/mainnet/eth-usd)，runtime 与 `decimals=8` 已确认 |
+| Sequencer Feed | 不启用 | Ethereum 是 L1；Handler 必须实现显式、可测试的 L1 禁用分支 |
+| RouteFi 默认滑点 | `100 bps` 候选 | 沿用 Base，待用户确认 |
+| RouteFi deadline | `300 秒` 候选 | 沿用 Base，待用户确认 |
+| 默认输出币 | USDC 候选 | 即 `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48`，待用户确认 |
+| `feeConfigVersion` | `1` 候选 | Ethereum 首版配置；Gas 语义确定后冻结 |
+| Handler tax sample | `100_000_000_000_000 wei` 候选 | 沿用 Base 的 `0.0001 ETH`，需要用户确认实际预充值数量 |
+
+Chainlink Oracle 的 `maxOracleStaleSeconds` 必须根据正式 feed heartbeat 和安全余量单独确认；计划阶段不猜测、不写死。
+
+## 4. 当前阻塞项
+
+开始运行时代码前需确认：
+
+1. 提供 Ethereum 链图、ETH、WETH、USDC、USDT、DAI 本地头像；不得使用远程热链。
+2. 确认默认输出币是否为 USDC。
+3. 确认 RouteFi 默认滑点是否为 `100 bps`、deadline 是否为 `300 秒`。
+4. 提供 RouteFi Ethereum 官方部署记录或已验证源码入口，并确认两个地址的 Onchain V1 ABI 与 Base 一致。
+5. 确认 V3 默认 fee。若继续按提供顺序取第一项，则默认为 `0.3%`。
+6. 确认 `0.2 / 0.5 / 0.75 gwei` 是 `maxPriorityFeePerGas`，还是其他 fee 含义；同时确认 `maxFeePerGas` 的推导规则。
+7. 确认补充的 V2 Factory、V3 Factory、V3 PositionManager、Multicall3 和 Chainlink Oracle。
+8. 确认 Handler `maxOracleStaleSeconds`、`taxSampleWei` 和实际预充值数量。
+9. 提供生产站点 Origin，用于 RPC 浏览器 CORS 复核。
+
+本地工作区已存在未跟踪文件 `public/assets/tokens/1/dai.png`。实施时将其视为用户资产候选，只做尺寸、格式、来源和静态预算检查；在用户确认前不自动纳入提交。
+
+## 5. RPC 处理计划
+
+用户提供的 QuickNode URL 路径包含访问凭据。该地址不得写入本文、`rpc-nodes.json`、前端环境变量、构建产物、日志或 Git；如仍需使用，只能录入 gitignored 的 `rpc-nodes.internal.local.json`。由于凭据已经出现在会话中，建议在正式接入前轮换。
+
+计划写入生产候选的公开节点：
+
+- `https://ethereum-rpc.publicnode.com`
+- `https://eth.drpc.org`
+- `https://eth-mainnet.g.alchemy.com/public`
+
+2026-07-24 初步只读检查结果：
+
+- 三个节点均返回 Chain ID `1`；
+- 三个节点均支持 JSON-RPC Batch；
+- 三个节点均支持 `eth_feeHistory`；
+- PublicNode 与 dRPC 对本地 Origin 返回 `Access-Control-Allow-Origin: *`；
+- Alchemy Public 对本地 Origin 正常响应，但仍需使用真实生产 Origin 复核。
+
+实施阶段：
+
+1. 使用 `pnpm rpc:add` 分别录入公开节点，生成不含凭据的短 ID。
+2. 使用 `--origin <生产Origin>` 只做当次 CORS 验证，不持久化 Origin。
+3. 执行 `pnpm rpc:verify --write` 与 `pnpm run check:rpc-config`。
+4. `probeIntervalMs` 初始设为 `12_000`。
+5. quick selection 仍最多探测两个节点；full probe 保持主内容和 Banner 完成后的 delayed idle。
+6. 禁止业务模块直接持有 Ethereum RPC URL。
+
+## 6. 分阶段开发计划
+
+### Phase 0：参数冻结与安全门禁
+
+- 输出最终参数 YAML，由用户确认所有候选项和缺失项。
+- 为全部地址保存 Chain ID、原始值、checksum、官方来源、runtime 长度/hash 与验证日期。
+- 检查 RouteFi、USDC 等合约的 Proxy implementation/admin/beacon，记录升级风险。
+- 用至少两个公开 RPC 验证 RouteFi `hashRoute`、Exact Input/Output 和 SwapExecutor 模拟。
+- 验证 ApprovalSpender 确实等于 `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36`。
+
+门禁：RouteFi ABI、spender、Gas 语义或 Handler Oracle 任一未确认时，不进入链级运行时接入。
+
+### Phase 1：共享运行时基础改造
+
+#### RouteFi-only selection capability
+
+- 将 `features/swap/orchestration/chain-capabilities/base-selection-capability.ts` 收敛为语义化的 `routefi-only-selection-capability.ts`。
+- Base 与 Ethereum Registration 共用同一个 capability。
+- 保持 `items=[]`、默认 pool kind 为 `routefi`、无 BSC pool detection 和内盘依赖。
+- 更新静态依赖测试，确保 Base/Ethereum 不加载 BSC Handler detect、FourMeme、OpenFour、Flap。
+
+#### EIP-1559 Gas
+
+- 扩展 `EvmGasProfile`，显式区分 legacy `gasPrice` 与 EIP-1559 fee preset。
+- 默认档由钱包/RPC 提供 EIP-1559 fee；固定档按用户确认后的语义生成 `maxFeePerGas` 和 `maxPriorityFeePerGas`。
+- 扩展 `gas-speed.ts`、`gas-overrides.ts`、钱包 fee 读取、RouteFi readiness、Native MAX 预算和 EIP-5792 batch。
+- 禁止同时提交 `gasPrice` 与 EIP-1559 字段。
+- BSC/Base 的现有 legacy 行为保持不变，链级缓存继续按 Chain ID 与 `feeConfigVersion` 隔离。
+
+门禁：Ethereum 三个 Gas 档在模拟交易中必须满足 `maxFeePerGas >= baseFee + maxPriorityFeePerGas`，且 BSC/Base 回归测试通过。
+
+### Phase 2：Ethereum Handler 候选
+
+创建：
+
+```text
+ca/ethereum/
+  Handler.sol
+  README.md
+  .env.example
+  remix.config.json
+  deployments/ethereum-mainnet.json
+  scripts/handler-deployment-config.mjs
+  scripts/validate-route-aware-price.mjs
+  scripts/validate-handler-security.mjs
+  scripts/withdraw-handler-assets.mjs
+  scripts/withdraw-handler-assets.test.mjs
+  test/HandlerValidationHarness.sol
+```
+
+基于 Base Handler 修改：
+
+- 构造函数链 ID 门禁改为 `1`；
+- WETH 改为 `0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2`；
+- ETH/USD Oracle 候选为 `0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419`；
+- Oracle decimals 为 `8`；
+- 移除 Base Sequencer 常量，增加显式 L1 禁用分支及测试；
+- 保留 route-aware V2/V3 spot、严格反向 Route 和三阶段测税；
+- 编译器、optimizer、viaIR、metadata、空构造参数和 owner 语义与 Base 一致；
+- 增加 `validate:handler:ethereum` 与 withdraw test 命令。
+
+`deployments/ethereum-mainnet.json` 在等待用户部署时只记录 Chain ID 和 `handlerAddress: null`。不得用零地址或临时地址创建前端 Handler Profile。
+
+### Phase 3：用户部署与部署后验收
+
+1. 交付 Handler source SHA-256、creation/runtime hash、长度和编译参数。
+2. 用户使用与 Base 相同的部署钱包自行部署；本项目不接触私钥、不广播交易。
+3. 用户提供完整 Handler 地址和部署交易哈希。
+4. 核对 receipt、Chain ID、creation input、runtime、immutable owner 和 EIP-1967 Proxy 槽。
+5. 两个独立 RPC 比较 bytecode。
+6. 用户另行确认后再预充值 tax sample。
+7. 完成 V2/V3 route-aware price、Oracle stale、L1 no-sequencer、route quality、买/卖/转税率与提款权限测试。
+
+门禁：上述验收完成前，不把 Chain ID `1` 加入生产可选择 Registry。
+
+### Phase 4：链级前端接入
+
+#### 最小链描述与基础配置
+
+- `src/config/evm-chains.ts`：只增加 `1 / ethereum / Ethereum / iconSrc`。
+- `src/ecosystems/evm/config/chain-addresses.ts`：增加经确认的 Ethereum token 常量。
+- `src/ecosystems/evm/config/chains.ts`：增加 Native、12 秒区块时间、Etherscan、Multicall3、WETH、Gecko slug。
+- `src/ecosystems/evm/assets/asset-manifest.ts`：增加链图与五种常用资产图。
+- `wallet-network.ts`：只在钱包名称兜底确有需要时增加 Ethereum。
+
+#### Registration 与 Profile
+
+新增：
+
+```text
+src/ecosystems/evm/config/registrations/ethereum.ts
+src/ecosystems/evm/config/profiles/ethereum/gas.ts
+src/ecosystems/evm/config/profiles/ethereum/tokens.ts
+src/ecosystems/evm/config/profiles/ethereum/routefi.ts
+src/ecosystems/evm/config/profiles/ethereum/handler.ts
+src/ecosystems/evm/config/profiles/ethereum/liquidity.ts
+```
+
+配置原则：
+
+- Token Profile：ETH 使用项目 `ZERO_ADDRESS`，同时包含 WETH、USDC、USDT、DAI。
+- RouteFi Profile：写入用户提供且已验收的 QuoteEngine、SwapExecutor，spender 不维护第二份地址。
+- Handler Profile：只写入用户部署并验收通过的真实地址，使用 `route-aware`、`poolDetection=false`、`routedTax=true`、`independentTax=false`。
+- Liquidity V2：使用官方 Factory、用户提供 Router02 和 WETH。
+- Liquidity V3：使用官方 Factory、PositionManager、WETH 和四档 fee；不复制 V3 Adapter。
+- `chain-registry.ts` 使用 Chain ID `1` 动态 import，不让 Ethereum Profile 静态进入 App/EvmShell/Base/BSC。
+
+#### RPC
+
+- 仅把验收通过的公共节点写入 `rpc-nodes.json`。
+- QuickNode 凭据节点只允许本地内部配置，生产构建必须继续通过泄漏扫描。
+
+### Phase 5：自动化、首屏与 Bundle 门禁
+
+- 扩展 `SelectableEvmChainId`、Registry 穷尽类型和 descriptor/legacy chain 一致性测试。
+- 将完整性测试从 `[56, 8453]` 扩展到 `[56, 8453, 1]`。
+- 增加 Ethereum Profile 的地址、默认币对、Gas mode、RouteFi、Handler、V2/V3 完整性检查。
+- 加入 Ethereum 地址、RPC 域名、RouteFi 与 Handler 的首屏 forbidden symbols。
+- 更新 Bundle 报告，确认 Ethereum Profile、Handler、Liquidity 与 EIP-1559 runtime 只在真实路径加载。
+- 更新首屏脚本场景：
+  - Ethereum 未授权冷启动；
+  - Ethereum 已授权冷启动；
+  - BSC → Ethereum；
+  - Base → Ethereum；
+  - Ethereum → BSC；
+  - Ethereum → Base。
+- 每个 Fast 4G 场景至少测量 3 次中位数，禁止其他链专属 runtime 回流。
+
+标准验证：
+
+```bash
+pnpm run lint
+pnpm run test:unit
+pnpm run check:rpc-config
+pnpm run check:i18n
+pnpm run build
+pnpm run report:bundle
+pnpm run check:full
+pnpm run validate:handler:ethereum
+pnpm run test:handler:ethereum-withdraw
+```
+
+### Phase 6：Chrome 与人工主网验收
+
+Chrome 只读验收：
+
+- 网络列表、Ethereum 图标、钱包添加/切链和 Etherscan 跳转；
+- 默认 ETH → USDC、常用代币 metadata/头像/余额；
+- RouteFi Exact Input/Output、路径展示、Handler 候补和错误映射；
+- Gas 默认档及三档 EIP-1559 fee；
+- Uniswap V2/V3 池、position、四档 fee；
+- BSC/Base/Ethereum 往返后的 quote、allowance、Gas、pool、position、缓存和 pending action 隔离；
+- 控制台无应用 error/warning，移动端无横向溢出；
+- 首屏无 Ethereum 之外的链级 runtime，也不因 Ethereum 增加阻塞品牌 Loading。
+
+真实写入另建 `docs/manual-verification/ethereum-mainnet.md`，由用户逐笔确认并执行：
+
+- 小额 ETH ↔ USDC；
+- ERC-20 approve 目标严格等于 `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36`；
+- Exact Input/Output；
+- 支持钱包的 EIP-5792 batch；
+- Uniswap V2 添加/移除流动性；
+- Uniswap V3 mint/increase/decrease/collect/burn；
+- 用户拒签、Gas 不足、RPC fallback 和确定性 revert。
+
+## 7. 提交拆分
+
+建议保持可回滚的独立提交：
+
+1. `refactor: share RouteFi-only EVM selection capability`
+2. `feat: support EIP-1559 gas profiles`
+3. `feat: add Ethereum Handler deployment candidate`
+4. `feat: register Ethereum mainnet profiles`（仅在 Handler 验收后）
+5. `test: add Ethereum runtime and first-screen gates`
+6. `docs: add Ethereum mainnet manual verification`
+
+不得把 Handler 候选、用户部署地址、生产 Registry 和人工真实写入混为一个不可审查的大提交。
+
+## 8. 完成定义
+
+Ethereum Mainnet 接入完成必须同时满足：
+
+- 用户确认全部候选与缺失参数；
+- 所有地址具备 checksum、官方来源、双 RPC bytecode、身份和 Proxy 证据；
+- RouteFi Onchain V1、spender 与模拟执行通过；
+- EIP-1559 Gas 全链路完成，BSC/Base legacy 回归通过；
+- Handler 由用户部署并通过 owner、runtime、Oracle、L1 分支和固定 Route 验收；
+- Ethereum 使用共享 RouteFi-only capability 与通用 V2/V3 Adapter，没有复制 Base 业务代码；
+- QuickNode 凭据未进入 Git、文档、日志或生产构建；
+- 自动化、Bundle、首屏、Chrome 与只读主网检查通过；
+- 用户完成独立人工小额写入清单后，Ethereum 才标记为生产可用。
