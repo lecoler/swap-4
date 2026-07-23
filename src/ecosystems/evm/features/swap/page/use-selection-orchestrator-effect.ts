@@ -11,15 +11,21 @@ interface SelectionOrchestratorEffectInput extends Omit<SelectionOrchestratorRun
   tokenOut?: SelectionOrchestratorRuntimeInput['tokenOut'];
   tokenSelectionReady: boolean;
   interactiveRevision: number;
+  primaryContentReady: boolean;
 }
 
 let selectionRuntimePromise: Promise<typeof import('./selection-orchestrator-runtime')> | undefined;
 
-export function preloadSelectionOrchestratorRuntime() {
+export function preloadSelectionOrchestratorRuntime(chainId?: number) {
   selectionRuntimePromise ??= import('./selection-orchestrator-runtime').catch((error) => {
     selectionRuntimePromise = undefined;
     throw error;
   });
+  if (chainId !== undefined) {
+    void selectionRuntimePromise
+      .then((runtime) => runtime.preloadSelectionChainRuntime(chainId))
+      .catch(() => undefined);
+  }
   return selectionRuntimePromise;
 }
 
@@ -47,9 +53,11 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
       });
     }
     const activeAmount = input.activeAmountRef.current;
-    if (activeAmount && Number(activeAmount) > 0) {
+    const hasActiveAmount = Boolean(activeAmount && Number(activeAmount) > 0);
+    if (!interactive && !hasActiveAmount && !input.primaryContentReady) return undefined;
+    if (hasActiveAmount) {
       // 历史 Rate 恢复不进入 selection 调度队列，切币后先恢复显示估算，再并行检测池类型与余额。
-      void preloadSelectionOrchestratorRuntime()
+      void preloadSelectionOrchestratorRuntime(input.chainId)
         .then((runtime) => runtime.loadRouteFiDisplayRateForSelection({
           chainId: input.chainId,
           tokenIn,
@@ -67,10 +75,11 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     const cancelWarmup = scheduleSelectionOrchestrator(async () => {
       if (document.visibilityState === 'hidden') return;
       try {
-        const runtime = await preloadSelectionOrchestratorRuntime();
+        const runtime = await preloadSelectionOrchestratorRuntime(input.chainId);
         if (cancelled) return;
         const runtimeInput: SelectionOrchestratorRuntimeInput = {
           ...input,
+          interactiveSelection: interactive,
           tokenIn,
           tokenOut,
           isCancelled: () => cancelled,
@@ -84,7 +93,7 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
         input.setSelectionPoolKinds({});
         input.setSelectionPoolKindReadyKey(input.selectionPoolTypeKey);
       }
-    }, interactive);
+    }, interactive || hasActiveAmount);
 
     return () => {
       cancelled = true;
@@ -99,6 +108,7 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     input.owner,
     input.quoteSide,
     input.interactiveRevision,
+    input.primaryContentReady,
     input.tokenSelectionReady,
     input.selectionPoolTypeKey,
     input.selectionTaxRoutesKey,

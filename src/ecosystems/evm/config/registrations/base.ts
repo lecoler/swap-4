@@ -12,5 +12,10 @@ export const BASE_EVM_CHAIN_REGISTRATION = {
       marketFallback: 'highest-volume',
     },
   },
-  loaders: {},
+  loaders: {
+    selection: () => import(
+      '../../features/swap/orchestration/chain-capabilities/base-selection-capability',
+    ).then((module) => module.BASE_SELECTION_CAPABILITY),
+    handler: () => import('../../features/swap/page/handler-tax-selection-runtime'),
+  },
 } as const satisfies EvmChainRegistration<8453>;

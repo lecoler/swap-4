@@ -22,19 +22,17 @@ import {
   setCachedTokenBalanceFailure,
   type TokenBalanceInfo,
 } from '../wallet/token-balances';
+import {
+  clearCustomTokenImportProbeCache,
+  consumeCustomTokenImportPoolKind,
+  rememberCustomTokenImportPoolKind,
+} from './custom-token-import-pool-kind-cache';
 
-const IMPORT_POOL_KIND_FRESH_MS = 5_000;
-const IMPORT_POOL_KIND_MAX_ENTRIES = 128;
 const IMPORT_BALANCE_ITEM_ID = 'import.balance';
 const IMPORT_POOL_KIND_ITEM_ID = 'import.handlerPoolKind';
 
 interface RawImportBalanceValue {
   raw: bigint;
-}
-
-interface ImportPoolKindSnapshot {
-  kind: HandlerPoolKind;
-  probedAt: number;
 }
 
 export interface CustomTokenImportProbeResult {
@@ -49,14 +47,8 @@ export interface CustomTokenImportProbeOptions extends ResolveTokenMetadataOptio
   execute?: typeof executeAggregateReadPlan;
 }
 
-const importPoolKindSnapshots = new Map<string, ImportPoolKindSnapshot>();
-
 function normalizeAddress(address: string): Address {
   return address.toLowerCase() as Address;
-}
-
-function poolKindKey(chainId: number, address: string): string {
-  return `${chainId}:${address.toLowerCase()}`;
 }
 
 function metadataToToken(metadata: CachedTokenMetadata): Token {
@@ -96,34 +88,7 @@ function buildRawBalanceReadItem(owner: Address, address: Address): AggregateRea
   };
 }
 
-function rememberPoolKind(chainId: number, address: Address, kind: HandlerPoolKind | undefined, probedAt: number): void {
-  if (!kind || kind === 'unknown') return;
-  for (const [key, snapshot] of importPoolKindSnapshots) {
-    if (probedAt - snapshot.probedAt > IMPORT_POOL_KIND_FRESH_MS) importPoolKindSnapshots.delete(key);
-  }
-  importPoolKindSnapshots.set(poolKindKey(chainId, address), { kind, probedAt });
-  while (importPoolKindSnapshots.size > IMPORT_POOL_KIND_MAX_ENTRIES) {
-    const oldestKey = importPoolKindSnapshots.keys().next().value as string | undefined;
-    if (!oldestKey) break;
-    importPoolKindSnapshots.delete(oldestKey);
-  }
-}
-
-export function consumeCustomTokenImportPoolKind(
-  chainId: number,
-  address: Address,
-  now = Date.now(),
-): HandlerPoolKind | undefined {
-  const key = poolKindKey(chainId, address);
-  const snapshot = importPoolKindSnapshots.get(key);
-  importPoolKindSnapshots.delete(key);
-  if (!snapshot || now - snapshot.probedAt > IMPORT_POOL_KIND_FRESH_MS) return undefined;
-  return snapshot.kind;
-}
-
-export function clearCustomTokenImportProbeCache(): void {
-  importPoolKindSnapshots.clear();
-}
+export { clearCustomTokenImportProbeCache, consumeCustomTokenImportPoolKind };
 
 export async function probeCustomTokenImport(
   chainId: number,
@@ -210,7 +175,7 @@ export async function probeCustomTokenImport(
 
   const poolKinds = result.values[IMPORT_POOL_KIND_ITEM_ID] as Record<string, HandlerPoolKind> | undefined;
   const poolKind = poolKinds?.[address];
-  rememberPoolKind(chainId, address, poolKind, probedAt);
+  rememberCustomTokenImportPoolKind(chainId, address, poolKind, probedAt);
 
   return { token, balance, poolKind, probedAt };
 }

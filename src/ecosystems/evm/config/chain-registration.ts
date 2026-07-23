@@ -29,6 +29,7 @@ export type EvmChainFeatureLoader<TModule = unknown> = () => Promise<TModule>;
  * must always resolve only the selected chain's module.
  */
 export interface EvmChainFeatureLoaders {
+  readonly selection?: EvmChainFeatureLoader;
   readonly tokens?: EvmChainFeatureLoader;
   readonly gas?: EvmChainFeatureLoader;
   readonly routeFi?: EvmChainFeatureLoader;

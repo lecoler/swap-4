@@ -335,6 +335,7 @@ export function SwapPage(props: SwapPageProps) {
   const tokenSelectionTouchedRef = useRef(false);
   const clearAmountsAfterSelectionRef = useRef(false);
   const [selectionIntentRevision, setSelectionIntentRevision] = useState(0);
+  const [primaryStaticContentReady, setPrimaryStaticContentReady] = useState(false);
   const swapRefreshHandleRef = useRef<RefreshTaskHandle | null>(null);
   const pendingSwapRefreshRunKeyRef = useRef('');
   const quoteInputBurstRef = useRef<QuoteInputBurstState>();
@@ -384,6 +385,13 @@ export function SwapPage(props: SwapPageProps) {
   }, [blockingModalOpen, props.onBlockingModalChange]);
 
   useEffect(() => () => props.onBlockingModalChange?.(false), [props.onBlockingModalChange]);
+
+  useEffect(() => setPrimaryStaticContentReady(false), [chainId]);
+
+  const handlePrimaryStaticContentReady = useCallback(() => {
+    setPrimaryStaticContentReady(true);
+    props.onPrimaryStaticContentReady?.();
+  }, [props.onPrimaryStaticContentReady]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -967,6 +975,7 @@ export function SwapPage(props: SwapPageProps) {
     quoteSide: toSourceQuoteSide(quoteSideFromEditedSide(editedSide)),
     tokenSelectionReady,
     interactiveRevision: selectionIntentRevision,
+    primaryContentReady: primaryStaticContentReady,
     selectionPoolTypeKey,
     selectionTaxRoutesKey,
     selectionTaxReverseRouteCacheRef,
@@ -1313,7 +1322,7 @@ export function SwapPage(props: SwapPageProps) {
     tokenSelectorRuntimePreloadPromise = Promise.all([
       loadTokenSelector(),
       loadSwapTokenListRuntime(),
-      preloadSelectionOrchestratorRuntime(),
+      preloadSelectionOrchestratorRuntime(chainId),
       preloadRouteFiRouteDiscoveryRuntime(),
     ]).then(() => {
       if (__DEV_EVENT_LOG__) {
@@ -1574,7 +1583,7 @@ export function SwapPage(props: SwapPageProps) {
                 banner={activeBanner}
                 error={bannerError}
                 onRetry={() => setBannerRetry((current) => current + 1)}
-                onSettled={props.onPrimaryStaticContentReady}
+                onSettled={handlePrimaryStaticContentReady}
               />
             )
             : <SwapBannerPlaceholder />}

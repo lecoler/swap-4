@@ -33,7 +33,7 @@ import type { QuoteParams, RouteFiOnchainQuoteResult } from '../../src/ecosystem
 import type { FinalQuote, PreviewQuote, Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import type { Eip1193Provider } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
-import { clearRouteFiSeedQuoteInFlight } from '../../src/ecosystems/evm/features/swap/page/selection-orchestrator-runtime';
+import { clearRouteFiSeedQuoteInFlight } from '../../src/ecosystems/evm/features/swap/page/routefi-selection-runtime';
 import {
   buildRouteFiRouteCacheContext,
   clearRouteFiRouteCacheForTests,
@@ -687,6 +687,7 @@ async function drainIdleCallbacks(idleCallbacks: IdleRequestCallback[]) {
 }
 
 async function advanceSelectionOrchestratorFallback() {
+  await advanceTimersAndFlush(1_200);
   await advanceTimersAndFlush(1_000);
 }
 
@@ -1632,6 +1633,7 @@ describe('SwapPage quote timing', () => {
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
 
+    await advanceTimersAndFlush(1_200);
     expect(requestIdleCallback).toHaveBeenCalledWith(expect.any(Function), { timeout: 1500 });
     expect(previewCalls()).toHaveLength(0);
 

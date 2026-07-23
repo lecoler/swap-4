@@ -106,7 +106,10 @@ describe('lazy typed EVM chain registry', () => {
           marketFallback: 'strict-pair',
         },
       },
-      loaders: {},
+      loaders: {
+        handler: expect.any(Function),
+        selection: expect.any(Function),
+      },
     });
     expect(base).toEqual({
       core: {
@@ -119,7 +122,18 @@ describe('lazy typed EVM chain registry', () => {
           marketFallback: 'highest-volume',
         },
       },
-      loaders: {},
+      loaders: {
+        handler: expect.any(Function),
+        selection: expect.any(Function),
+      },
+    });
+    await expect(bsc.loaders.selection()).resolves.toMatchObject({
+      buildPoolSelectionPlan: expect.any(Function),
+      resolvePoolSelection: expect.any(Function),
+    });
+    await expect(base.loaders.selection()).resolves.toMatchObject({
+      buildPoolSelectionPlan: expect.any(Function),
+      resolvePoolSelection: expect.any(Function),
     });
   });
 
@@ -166,5 +180,28 @@ describe('lazy typed EVM chain registry', () => {
         || /\/domains\/market\//.test(filePath)
       )),
     ).toEqual([]);
+  });
+
+  it('keeps the Base selection capability free from BSC detection and internal-pool modules', () => {
+    const baseSelectionFiles = normalizedProjectPaths(
+      buildStaticDependencyGraph(
+        'src/ecosystems/evm/features/swap/orchestration/chain-capabilities/base-selection-capability.ts',
+      ).files,
+    );
+    const bscSelectionFiles = normalizedProjectPaths(
+      buildStaticDependencyGraph(
+        'src/ecosystems/evm/features/swap/orchestration/chain-capabilities/bsc-selection-capability.ts',
+      ).files,
+    );
+
+    expect(
+      baseSelectionFiles.filter((filePath) => (
+        /handler-(?:detect|pool-types)/.test(filePath)
+        || /\/domains\/quotes\/internal\//.test(filePath)
+        || /internal-raised-tokens/.test(filePath)
+        || /\/features\/liquidity\/config\/(?:pancake|fstswap)\.ts$/.test(filePath)
+      )),
+    ).toEqual([]);
+    expect(bscSelectionFiles.some((filePath) => /handler-pool-types\.ts$/.test(filePath))).toBe(true);
   });
 });

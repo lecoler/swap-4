@@ -12,5 +12,10 @@ export const BSC_EVM_CHAIN_REGISTRATION = {
       marketFallback: 'strict-pair',
     },
   },
-  loaders: {},
+  loaders: {
+    selection: () => import(
+      '../../features/swap/orchestration/chain-capabilities/bsc-selection-capability',
+    ).then((module) => module.BSC_SELECTION_CAPABILITY),
+    handler: () => import('../../features/swap/page/handler-tax-selection-runtime'),
+  },
 } as const satisfies EvmChainRegistration<56>;

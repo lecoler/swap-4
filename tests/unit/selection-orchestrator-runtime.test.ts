@@ -122,7 +122,10 @@ describe('selection orchestrator runtime', () => {
     const selection = deferredSelection();
     runtimeMocks.runSelection.mockReturnValue(selection.promise);
     const activeAmountRef = { current: '' };
-    const run = runSelectionOrchestratorRuntime(createRuntimeInput(activeAmountRef));
+    const run = runSelectionOrchestratorRuntime({
+      ...createRuntimeInput(activeAmountRef),
+      interactiveSelection: true,
+    });
 
     await Promise.resolve();
     activeAmountRef.current = '2';
