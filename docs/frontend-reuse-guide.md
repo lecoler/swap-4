@@ -87,7 +87,7 @@
 | 金额 | `src/shared/amount.ts` | 不手写 decimal/BigInt 转换 |
 | 懒加载组件 | `useLazyComponent()` | 不复制 lazy loading state 逻辑 |
 
-RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 使用两个独立 direct `eth_call`，逐调用设置 viem `batch: false`，不得再进入 Multicall3 或 JSON-RPC Batch。Handler RouteFi 零价必须复用 `handler-routefi-price-fallback.ts`：以 Handler 可读的 BNB USD 价和约10美元 direct QuoteEngine 报价恢复代币价，扣除 `FROM_INPUT` 原生币手续费，复用 `quote-rpc-client.ts` 的 endpoint failover，并保持5秒成功缓存、15秒无结果缓存和 single-flight；不要把 direct QuoteEngine 成功误当成 Handler 嵌套调用成功，也不要用 Handler/候补价耗时覆盖 Footer quote 延迟。多 item 读取仍进入 Multicall3。
+RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 使用两个独立 direct `eth_call`，逐调用设置 viem `batch: false`，不得再进入 Multicall3 或 JSON-RPC Batch。BSC Handler RouteFi 零价复用 `handler-routefi-price-fallback.ts`；Base 由 `handler-route-aware-price-abi.ts` 消费最近一次成功固定路线报价中的 WETH 锚定 V2/V3 Route，缓存键包含 routeHash 与 Handler schema，固定路线成功或 routeHash 改变后触发价格任务。Base 逐项非 OK 状态保持候补，不回退到 BSC 内部寻路逻辑。多 item 普通读取仍进入 Multicall3。
 
 ## EVM Swap 核心入口
 
@@ -109,7 +109,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | RouteFi 路线展示 | `protocol-label.ts`、`adapter-data.ts`、`route-details.ts` |
 | Native wrap | `domains/quotes/native-wrap/**` |
 | 内盘模式 | `modes/fourmeme`、`modes/openfour`、`modes/flap` 与 `domains/quotes/internal/**` |
-| Handler | `domains/handler/**`；ABI 按 detect/price/tax 调用路径拆分 |
+| Handler | `domains/handler/**`；`handler-config.ts` 定义按链能力与外部地址，ABI 按 BSC detect/legacy-price、Base route-aware-price 和 tax 调用路径拆分 |
 | 风险 | `domains/risk/token-risk-model.ts`、`domains/risk/token-risk.ts`、`domains/risk/honeypot.ts`、`use-token-risk.ts`；类型/标签引用轻量 model，第三方结果归纳按需加载；Honeypot client 内部固定先 GetPairs 选择当前链最高流动性 pair，再携带 pair 调用 IsHoneypot |
 | 价格影响 | `domains/market/price-impact.ts` | 金额框与 Swap 编排共享纯计算，不得为复用 helper 静态导入完整 UI 组件 |
 | 钱包交易 | `domains/wallet/transactions.ts`、`tx-batch.ts`、`tx-gas.ts`、`tx-hash.ts` |
@@ -129,7 +129,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 - RouteFi 点击阶段 Gas 预估默认使用钱包 Provider；只有 GasCap、`gas required exceeds allowance`、超时、网络和限流类失败才允许按节点健康顺序通过 `createPublicReadEndpointClient()` 串行 fallback，确定性合约 revert 必须立即停止且不得继续换节点。`gas required exceeds allowance` 表示 RPC Gas 上限，不是 ERC-20 allowance；原生币输入遇到 allowance-like 估算错误时不得标记 allowance stale，而应把当前最终报价判为无效并刷新。合约错误统一复用 `routefi/onchain/contract-error.ts` 的 `resolveRouteFiContractError()`，不要在组件、quote source 或 submit runtime 各写一份字符串判断；该方法返回国际化消息与恢复动作，处理 bytes32 reason、adapter 前缀、`Error(string)`、`Panic(uint256)`、custom error 和 ERC-6093/SafeERC20。`routefi/onchain/errors.ts` 只补充应用门禁及 GasCap、out-of-gas、Gas Price、限流、超时、网络、节点状态、非法参数和空 revert 等 RPC 分类；不得恢复笼统的 Gas 预估失败文案。
 - 原生币快捷 `MAX` 复用按需加载的 `features/swap/core/native-max-amount.ts`，按 swap mode 的安全 GasLimit 与当前设置 Gas Price 扣除原生币 Gas 预算；真实 `eth_estimateGas` 成功后仅在当前会话按 chain/mode/pair/routeHash 更新带 10% headroom 的观测预算。ERC-20 `MAX` 不扣原生币，Gas 档位变化必须使旧原生币 MAX 金额失效，最终 `eth_estimateGas` 仍是唯一可执行校验。
 - `approveReady`、`approvalPending`、`readyToSwap` 继续刷新；只有 final 构造或发送交易阶段暂停。
-- 当前已接入的 BSC Handler 测税按 route family 分级：纯 V2/V3 使用固定买入 Route 的严格反向逐腿配对，Infinity/V4 使用 Handler 原始 independent-route。尚未接入的 Base Handler 候选只支持 V2/V3 单池逐腿直接反转，不提供 independent-route；其他 family 必须直接进入 unavailable 候补。成功 evidence 按 route/context、账户和配置进入内存热层及独立 `w.handlerTaxCache.v1`，交易权限分为 trusted-exact/bootstrap/display-only。业务入口必须复用 `simulateHandlerTokenTaxes` 与 pair readiness Promise，不得从 submit 另起模拟；自动滑点优先 Handler 当前方向可用的 fresh 实测税率（包括 failed 但当前方向已完整返回），缺失时使用 GoPlus/Honeypot 归一化后的方向平均值，最后回退手动滑点。快速提交等待既有 Promise 完成，但 failed/unavailable 当前方向无结果及 bootstrap/display-only 必须按当前候补滑点继续并校验匹配报价，不能以测税无结果阻断或重复测税。
+- BSC Handler 测税按 route family 分级：纯 V2/V3 使用固定买入 Route 的严格反向逐腿配对，Infinity/V4 使用 Handler independent-route。Base Handler 只支持 V2/V3 单池逐腿直接反转，固定样本为 `0.0001 ETH`，不提供 independent-route；其他 family 直接进入 unavailable 候补。成功 evidence 按 route/context、账户、链级 Handler schema 和样本金额进入内存热层及独立 `w.handlerTaxCache.v1`。业务入口必须复用 `simulateHandlerTokenTaxes` 与 pair readiness Promise，不得从 submit 另起模拟；测税缺失或失败仍按第三方/手动候补继续，不能阻断 RouteFi。
 - Swap 自动滑点在没有历史偏好时默认开启；用户选择手动滑点后持久化关闭。测税 unavailable 时自动滑点只暂停运行态，不改写自动偏好和手动滑点缓存；Handler 当前方向无有效 fresh 税率时，直接使用 GoPlus/Honeypot 的有效方向平均值候补，两者都不可用才临时回退手动滑点。有效滑点超过 10% 时不阻止交易，只通过 `swap-cta-warning` 切换交易按钮背景。
 - `normalizeEvmTxHash()` 统一钱包返回的 hash 形态；带 calldata 的交易不得保留误传的 21000 gas limit。
 
@@ -163,6 +163,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | RouteFi 指定 token 买卖路线 | `node scripts/verify-routefi-token-routes.mjs`；结果是时效性快照，不提交长期报告 |
 | Handler 价格 | `pnpm run validate:handler-price` |
 | Handler 测税/反向路线 | `pnpm run validate:handler-tax` |
+| Base Handler 价格与安全 | `pnpm run validate:handler:base` |
 | 单元、i18n、构建与首屏边界 | `pnpm run check` |
 | 包含浏览器 E2E 的发布门禁 | `pnpm run check:full` |
 | 首屏测量 | `pnpm run build` + preview + `pnpm run measure:first-screen` |

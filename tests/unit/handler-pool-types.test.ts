@@ -75,4 +75,15 @@ describe('handler pool types', () => {
     await expect(detectHandlerPoolTypes({ chainId: 1, tokens: [ZERO_ADDRESS], client: { readContract } })).resolves.toEqual({});
     expect(readContract).not.toHaveBeenCalled();
   });
+
+  it('skips pool detection on Base even though its Handler is configured', async () => {
+    const readContract = vi.fn();
+
+    await expect(detectHandlerPoolTypes({
+      chainId: 8453,
+      tokens: ['0x2Ce1340F1d402aE75aFEb55003d7491645dB1857'],
+      client: { readContract },
+    })).resolves.toEqual({});
+    expect(readContract).not.toHaveBeenCalled();
+  });
 });

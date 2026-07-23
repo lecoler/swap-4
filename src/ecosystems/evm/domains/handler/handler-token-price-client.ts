@@ -1,6 +1,8 @@
 import { getChain, ZERO_ADDRESS } from '../../config/chains';
 import { createPublicReadClient } from '../rpc/public-read-client';
+import type { QuoteResult } from '../quotes/quote-source';
 import type { Token } from '../routefi/types';
+import { handlerSupportsRouteAwarePrice } from './handler-config';
 import { getHandlerTokenPrices } from './handler-prices';
 import { detectHandlerPoolTypes } from './handler-pool-types';
 import type { HandlerPoolKind } from './handler-types';
@@ -25,13 +27,19 @@ export class HandlerTokenPriceClient {
     chainId: number,
     tokens: readonly Token[],
     poolKinds?: Record<string, HandlerPoolKind>,
+    context?: { quoteResult?: QuoteResult },
   ): Promise<Record<string, number>> {
     const normalizedTokens = uniqueTokens(tokens);
-    const resolvedPoolKinds = poolKinds ?? await detectHandlerPoolTypes({
-      chainId,
-      tokens: normalizedTokens.map((token) => token.address),
-    });
-    const usesRouteFiPricing = normalizedTokens.some((token) =>
+    const routeAware = handlerSupportsRouteAwarePrice(chainId);
+    const resolvedPoolKinds = routeAware
+      ? poolKinds ?? Object.fromEntries(
+          normalizedTokens.map((token) => [token.address.toLowerCase(), 'routefi' as const]),
+        )
+      : poolKinds ?? await detectHandlerPoolTypes({
+          chainId,
+          tokens: normalizedTokens.map((token) => token.address),
+        });
+    const usesRouteFiPricing = routeAware || normalizedTokens.some((token) =>
       isRouteFiPriceToken(chainId, token, resolvedPoolKinds));
     const call = usesRouteFiPricing
       ? await this.createRouteFiPriceCall(chainId)
@@ -41,8 +49,9 @@ export class HandlerTokenPriceClient {
       tokens: normalizedTokens,
       poolKinds: resolvedPoolKinds,
       client: { call },
+      quoteResult: context?.quoteResult,
     });
-    if (!usesRouteFiPricing) return prices;
+    if (!usesRouteFiPricing || routeAware) return prices;
     const missingRouteFiTokens = normalizedTokens.filter((token) => {
       return isRouteFiPriceToken(chainId, token, resolvedPoolKinds)
         && prices[token.address.toLowerCase()] === undefined;

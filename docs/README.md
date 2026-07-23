@@ -26,7 +26,6 @@
 | 人工验收 | [`manual-verification/README.md`](manual-verification/README.md) | 真实钱包、真实 App、真实交易和链级样本验收入口 |
 | 人工验收 | [`manual-verification/base-mainnet.md`](manual-verification/base-mainnet.md) | Base Mainnet 的生产 Origin、钱包、Gas、Swap 与 Liquidity 验收清单 |
 | 安全审查 | [`audits/base-handler-predeploy-audit.md`](audits/base-handler-predeploy-audit.md) | Base Handler 部署前发现、修复和生产启用安全边界 |
-| 待执行计划 | [`plans/base-handler-deployment-plan.md`](plans/base-handler-deployment-plan.md) | `ca/base` Handler 独立工程、部署门禁与前端原子接入计划 |
 | 后端交付 | [`backend/README.md`](backend/README.md) | 后端交付入口 |
 | 后端交付 | [`backend/static-json-data-backend-integration.md`](backend/static-json-data-backend-integration.md) | 当前静态 JSON 数据发布契约 |
 | 后端交付 | [`backend/announcements-static-json-backend-plan.md`](backend/announcements-static-json-backend-plan.md) | 公告静态 JSON 的后端增量开发与对接计划 |

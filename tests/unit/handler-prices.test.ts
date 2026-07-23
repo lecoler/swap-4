@@ -1,8 +1,18 @@
 import { decodeFunctionData, encodeFunctionResult } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handlerPriceAbi } from '../../src/ecosystems/evm/domains/handler/handler-price-abi';
-import { clearHandlerPriceState, buildHandlerPriceRequests, getHandlerTokenPrices } from '../../src/ecosystems/evm/domains/handler/handler-prices';
-import { HandlerPriceKind } from '../../src/ecosystems/evm/domains/handler/handler-types';
+import { handlerRouteAwarePriceAbi } from '../../src/ecosystems/evm/domains/handler/handler-route-aware-price-abi';
+import {
+  buildHandlerPriceRequests,
+  buildHandlerRouteAwarePriceRequests,
+  clearHandlerPriceState,
+  getHandlerTokenPrices,
+} from '../../src/ecosystems/evm/domains/handler/handler-prices';
+import { buildHandlerPriceContextKey } from '../../src/ecosystems/evm/domains/handler/handler-price-context';
+import { HandlerPriceKind, HandlerRouteAwarePriceStatus } from '../../src/ecosystems/evm/domains/handler/handler-types';
+import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
+import { FeeMode, type RouteFiOnchainRawQuote } from '../../src/ecosystems/evm/domains/routefi/onchain/types';
+import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
 const four: Token = {
@@ -18,6 +28,68 @@ const normal: Token = {
   symbol: 'NORMAL',
   decimals: 18,
 };
+
+const baseWeth = '0x4200000000000000000000000000000000000006' as const;
+const baseToken: Token = {
+  chainId: 8453,
+  address: '0x2Ce1340F1d402aE75aFEb55003d7491645dB1857',
+  symbol: 'WAGMI',
+  decimals: 18,
+};
+const baseRouteHash = `0x${'a'.repeat(64)}` as const;
+const zeroBytes32 = `0x${'0'.repeat(64)}` as const;
+
+function baseQuoteResult(): QuoteResult {
+  const config = getRouteFiOnchainConfig(8453);
+  if (!config.enabled) throw new Error('Base RouteFi config missing');
+  const raw: RouteFiOnchainRawQuote = {
+    config,
+    params: {
+      tokenIn: baseWeth,
+      tokenOut: baseToken.address,
+      amountIn: 100_000_000_000_000n,
+      amountOut: 0n,
+      feeMode: FeeMode.FROM_INPUT,
+    },
+    quote: {
+      ok: true,
+      route: {
+        legs: [{
+          protocolType: 1,
+          venueKey: zeroBytes32,
+          adapter: '0x1111111111111111111111111111111111111111',
+          tokenIn: baseWeth,
+          tokenOut: baseToken.address,
+          pool: '0x2222222222222222222222222222222222222222',
+          fee: 100,
+          adapterData: '0x',
+          poolHops: 1,
+        }],
+        poolHopCount: 1,
+        routeHash: baseRouteHash,
+      },
+      amountIn: 100_000_000_000_000n,
+      amountOut: 320_000_000_000_000_000n,
+      amountOutMin: 316_800_000_000_000_000n,
+      requiredAmountIn: 100_000_000_000_000n,
+      maxAmountIn: 0n,
+      feeAmount: 0n,
+      feeToken: '0x0000000000000000000000000000000000000000',
+      candidateCount: 1n,
+      failedCandidateCount: 0n,
+      reason: zeroBytes32,
+    },
+  };
+  return {
+    sourceId: 'routefi',
+    requestKey: 'base-price',
+    inputAmount: raw.quote.amountIn.toString(),
+    outputAmount: raw.quote.amountOut.toString(),
+    routeLabel: 'RouteFi Onchain',
+    routeTokens: [baseWeth, baseToken.address],
+    raw,
+  };
+}
 
 describe('handler prices', () => {
   beforeEach(() => {
@@ -156,6 +228,101 @@ describe('handler prices', () => {
     const call = vi.fn();
 
     await expect(getHandlerTokenPrices({ chainId: 1, tokens: [normal], client: { call } })).resolves.toEqual({});
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it('builds Base route-aware requests and binds the cache context to the route hash', () => {
+    const quoteResult = baseQuoteResult();
+    const requests = buildHandlerRouteAwarePriceRequests({
+      chainId: 8453,
+      tokens: [baseToken],
+      quoteResult,
+    });
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      token: baseToken.address.toLowerCase(),
+      params: {
+        tokenIn: baseWeth,
+        tokenOut: baseToken.address.toLowerCase(),
+        amountIn: 100_000_000_000_000n,
+        amountOut: 0n,
+        feeMode: FeeMode.FROM_INPUT,
+      },
+      quotedAmountOut: 320_000_000_000_000_000n,
+    });
+    expect(requests[0]?.route.routeHash).toBe(baseRouteHash);
+    expect(buildHandlerPriceContextKey(8453, quoteResult)).toBe(`base-handler-v1:${baseRouteHash}`);
+    expect(buildHandlerPriceContextKey(8453)).toBe('base-handler-v1:no-route');
+  });
+
+  it('calls the Base route-aware Handler and keeps only successful prices', async () => {
+    const quoteResult = baseQuoteResult();
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: handlerRouteAwarePriceAbi,
+        functionName: 'getTokenPricesWithRoutes',
+        result: [
+          {
+            status: HandlerRouteAwarePriceStatus.Ok,
+            priceUsdX18: 613_735_846_526_120n,
+            quoteSpotDeviationBps: 20n,
+          },
+        ],
+      }),
+    });
+
+    const prices = await getHandlerTokenPrices({
+      chainId: 8453,
+      tokens: [baseToken],
+      quoteResult,
+      client: { call },
+    });
+
+    expect(prices[baseToken.address.toLowerCase()]).toBe(0.00061373584652612);
+    expect(call).toHaveBeenCalledOnce();
+    expect(call.mock.calls[0][0].to).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
+    const decoded = decodeFunctionData({
+      abi: handlerRouteAwarePriceAbi,
+      data: call.mock.calls[0][0].data,
+    });
+    expect(decoded.functionName).toBe('getTokenPricesWithRoutes');
+    expect(decoded.args[0]).toEqual({
+      quoteEngine: '0xad063692b5BfcB2482008af0736Fc3479622E5c8',
+      swapExecutor: '0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3',
+    });
+    expect(decoded.args[1][0].route.routeHash).toBe(baseRouteHash);
+  });
+
+  it('does not publish a Base price when the Handler rejects route quality', async () => {
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: handlerRouteAwarePriceAbi,
+        functionName: 'getTokenPricesWithRoutes',
+        result: [{
+          status: HandlerRouteAwarePriceStatus.QualityRejected,
+          priceUsdX18: 0n,
+          quoteSpotDeviationBps: 2_400n,
+        }],
+      }),
+    });
+
+    await expect(getHandlerTokenPrices({
+      chainId: 8453,
+      tokens: [baseToken],
+      quoteResult: baseQuoteResult(),
+      client: { call },
+    })).resolves.toEqual({});
+  });
+
+  it('does not call the Base Handler without a matching WETH-to-token route', async () => {
+    const call = vi.fn();
+
+    await expect(getHandlerTokenPrices({
+      chainId: 8453,
+      tokens: [baseToken],
+      client: { call },
+    })).resolves.toEqual({});
     expect(call).not.toHaveBeenCalled();
   });
 });

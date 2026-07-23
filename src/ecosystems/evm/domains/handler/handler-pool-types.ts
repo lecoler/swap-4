@@ -3,7 +3,7 @@ import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
 import { ZERO_ADDRESS } from '../../config/chains';
 import { handlerDetectAbi } from './handler-detect-abi';
 import { createHandlerPublicClient } from './handler-client';
-import { getHandlerAddress, isHandlerSupportedChain } from './handler-config';
+import { getHandlerAddress, handlerSupportsPoolDetection } from './handler-config';
 import type { HandlerPoolKind, HandlerPriceKind } from './handler-types';
 import { HandlerPriceKind as PriceKind } from './handler-types';
 
@@ -65,7 +65,7 @@ export function buildHandlerDetectPoolTypesReadItem(input: {
   allowFailure?: boolean;
 }): AggregateReadItem<Record<string, HandlerPoolKind>> | undefined {
   const handlerAddress = getHandlerAddress(input.chainId);
-  if (!handlerAddress || !isHandlerSupportedChain(input.chainId) || !input.tokens.length) return undefined;
+  if (!handlerAddress || !handlerSupportsPoolDetection(input.chainId) || !input.tokens.length) return undefined;
   const tokens = uniqueSortedAddresses(input.tokens);
   return {
     id: input.id ?? 'handler.detectTokenPoolTypes',
@@ -93,7 +93,7 @@ export async function detectHandlerPoolTypes(input: {
   client?: HandlerPoolClient;
 }): Promise<Record<string, HandlerPoolKind>> {
   const output: Record<string, HandlerPoolKind> = {};
-  if (!isHandlerSupportedChain(input.chainId)) return output;
+  if (!handlerSupportsPoolDetection(input.chainId)) return output;
 
   const normalized = uniqueSortedAddresses(
     input.tokens.map(normalizeAddress).filter((address): address is `0x${string}` => Boolean(address)),

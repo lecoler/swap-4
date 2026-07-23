@@ -1,6 +1,6 @@
 # RouteFi Onchain 接入规范
 
-更新时间：2026-07-22
+更新时间：2026-07-23
 
 本文描述当前 BSC 与 Base 普通 Swap 的有效实现。旧 Java API、Fast Swap、迁移过程和单次链上排查快照不再保留；历史实现请查 Git。路线协议与池字段见 [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md)。
 
@@ -11,7 +11,7 @@
 | 询价 | 前端直连 `QuoteEngine`；`quoteBestExactInput/Output` 发现 Route，`quoteRouteExactInput/Output` 按固定 Route 更新数量 |
 | 交易 | 用户钱包直接调用 `SwapExecutor`，Handler 不参与用户交易提交 |
 | 授权 | ERC-20 向 `SwapExecutor` 授权；raw allowance 按 chain/account/token/spender 缓存 |
-| 测税与价格 | BSC 的 `contracts/Handler.sol` 只用于只读池类型、价格和税率能力；Base Handler 源码位于 `ca/base/Handler.sol`，合约已部署并通过只读验收，但尚未充值/接入前端，运行时仍完整跳过这些读取 |
+| 测税与价格 | BSC Handler 提供池类型、legacy 价格与分级测税；Base Handler 已充值并接入，只提供 route-aware V2/V3 价格与 routed tax，不参与用户交易 |
 | 可用网络 | RouteFi 配置并启用 BSC Mainnet 与 Base Mainnet |
 | Native Wrap | `native <-> wrappedNative` 直接调用 WETH9 `deposit/withdraw`，不进入 RouteFi |
 | 后端 | 不依赖自建报价、签名或 token list 后端 |
@@ -25,7 +25,7 @@
 | 网络 | Chain ID | QuoteEngine | SwapExecutor / ApprovalSpender | Handler |
 | --- | ---: | --- | --- | --- |
 | BSC Mainnet | `56` | `0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95` | `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6` | `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` |
-| Base Mainnet | `8453` | `0xad063692b5BfcB2482008af0736Fc3479622E5c8` | `0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3` | 未配置 |
+| Base Mainnet | `8453` | `0xad063692b5BfcB2482008af0736Fc3479622E5c8` | `0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
 
 两条链的 Native sentinel 均为 `0x0000000000000000000000000000000000000000`，RouteFi 配置滑点为 `100` bps，deadline 为 `300` 秒。Base `feeConfigVersion=1`，与 BSC 的 route/quote cache 隔离。
 
@@ -87,16 +87,16 @@ Exact Output：
 
 ## Handler 税率与自动滑点
 
-以下 Handler 规则当前只适用于 BSC。Base `getHandlerAddress(8453)` 为 `undefined`，selection/read/refresh/submit readiness 均不得生成 Handler 任务；GoPlus/Honeypot 风险展示、RouteFi 全协议报价与提交保持可用。
+Handler 能力按链拆分，配置入口为 `handler-config.ts`。GoPlus/Honeypot 风险展示、RouteFi 全协议报价与提交均不得被 Handler 失败阻断。
 
 - 纯 V2/V3 Route 使用严格反向逐腿配对，并在链上验证 route hash 后调用 paired-route 测税。
-- Infinity/Uniswap V4 不伪造反向 adapterData，使用 Handler independent-route 测税。
+- BSC 的 Infinity/Uniswap V4 不伪造反向 adapterData，使用 Handler independent-route 测税。
 - Custom Router、Native Bridge、未知协议或不支持的 route shape 不借 independent-route 掩盖错误。
 - evidence 独立保存在 `w.handlerTaxCache.v1`：成功结果 1 小时 trusted、6 小时 bootstrap、30 天 display-only；失败只做 15 秒内存负缓存。
 - 自动滑点优先级为：当前方向 Handler fresh 实测 > GoPlus/Honeypot 有效方向平均 > 已保存手动滑点。超过 10% 只切换 warning 样式，不额外阻止提交。
 - 提交时可等待 selection 已启动的同一测税 Promise；无可用测税结果时沿用当前第三方/手动候补，不能重复测税或用“税率尚未确认”永久阻断。
 
-Base Handler 候选采用更窄的能力边界：只接受 V2/V3 单池 leg 的逐腿同池直接反转买卖 Route，不提供 `simulateTokenTaxes` independent-route 入口；其他 route family 统一不可用并沿用现有第三方/手动候补。该规则仅在 Base Handler 完成部署后原子接入时启用，当前运行链路仍保持完全跳过。
+Base Handler 采用更窄的能力边界：只接受 V2/V3 单池 leg 的逐腿同池直接反转买卖 Route，固定预充值样本为 `0.0001 ETH`，不提供 `simulateTokenTaxes` independent-route 入口；其他 route family 统一不可用并沿用现有第三方/手动候补。价格调用消费最近一次成功固定路线报价中的 WETH 锚定 V2/V3 Route，不在 Handler 内寻路；固定路线成功或 routeHash 改变后触发独立价格刷新，缓存和异步上下文绑定 chain、token、routeHash 与 Handler schema。Base 不调用 `detectTokenPoolTypes` 或 legacy `getTokenPrices`。
 
 ## RPC 故障切换
 
@@ -107,7 +107,7 @@ RouteFi direct quote 按当前健康顺序逐节点尝试：
 - 备用节点成功后必须消费当前 payload 并更新 preview/executable，而不只是写 Route 缓存；
 - 非空 direct quote 的真实耗时按 endpoint 保留最近 5 次成功样本，中位数驱动 Footer；不持久化、不影响通用排名、不新增探测。
 
-Handler 嵌套 QuoteEngine 返回零价时，价格候补使用 BNB/USD 锚点与约 10 美元 direct RouteFi quote；该能力只恢复 USD 展示，不改变交易 Route，也不覆盖 Footer quote 延迟。
+BSC Handler 嵌套 QuoteEngine 返回零价时，价格候补使用 BNB/USD 锚点与约 10 美元 direct RouteFi quote；Base route-aware Handler 的逐项非 OK 状态沿用既有候补。两者都只恢复 USD 展示，不改变交易 Route，也不覆盖 Footer quote 延迟。
 
 ## 展示与错误
 
@@ -127,9 +127,10 @@ Handler 嵌套 QuoteEngine 返回零价时，价格候补使用 BNB/USD 锚点�
 | 指定 token 路线 | `node scripts/verify-routefi-token-routes.mjs` |
 | Handler 价格 | `pnpm run validate:handler-price` |
 | Handler 税率与反向路线 | `pnpm run validate:handler-tax` |
+| Base Handler 价格与安全 | `pnpm run validate:handler:base` |
 | 自动化回归 | `pnpm run check` |
 | 真实钱包交易 | 用户已于 2026-07-22 确认完成 BSC 主网小额真实交易闭环人工验收；仓库不保存账户和交易临时快照 |
-| Base 只读合约门禁 | 2026-07-22 已由两个公共 RPC 完成 code/hash、Exact Input/Output、routeHash、SwapExecutor `eth_call` 与 `eth_estimateGas`；未发送交易 |
+| Base Handler 门禁 | 2026-07-23 已完成部署指纹、真实预充值余额、route-aware 价格、routed tax、Oracle/Sequencer 与跨 RPC 只读验收；未由验证脚本发送交易 |
 | Base 真实钱包交易 | 尚未执行；必须按 [`manual-verification/base-mainnet.md`](manual-verification/base-mainnet.md) 再次确认完整目标地址和小额金额 |
 
 验证脚本输出、单个 token 可交易性、价格、税率和池状态都具有时效性，不写回长期文档。

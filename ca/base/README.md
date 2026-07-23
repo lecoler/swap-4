@@ -1,6 +1,6 @@
 # Base Handler
 
-本目录包含 Base 主网专用 Handler 源码、部署前后只读验证、外部部署地址记录和资产提取工具。Handler 已部署并通过只读验收，当前链上余额为 0；尚未充值，也尚未接入前端运行链路。
+本目录包含 Base 主网专用 Handler 源码、部署前后只读验证、外部部署地址记录和资产提取工具。Handler 已部署、充值固定 `0.0001 ETH` 测税样本并接入前端运行链路。
 
 ## 当前能力
 
@@ -12,20 +12,20 @@
   - 不包含 `simulateTokenTaxes` independent-route 入口；Infinity、Uniswap V4、Custom Router、Native Bridge、未知协议和不支持的 route shape 统一不可用，但不影响 RouteFi 正常报价与交易。
   - `withdrawAllNative` / `withdrawAllToken`：仅 immutable owner 可调用，一次提取全部 ETH 或指定 ERC-20，收款地址固定为 owner。
   - 构造函数固定要求 `block.chainid == 8453`，避免在 Remix 选错网络时生成可用的错误链部署。
-  - 不包含 `detectTokenPoolTypes`，Base 前端以后也不得发起该读取。
+  - 不包含 `detectTokenPoolTypes`，Base 前端不得发起该读取。
 - `deployments/base-mainnet.json`
   - 版本化、外置的 Base Handler 部署记录。
   - 当前已验收地址为 `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`。
   - Handler 地址不从 `.env` 读取，也不与前端 Handler 配置共用同一个文件。
-  - 前端配置仍未更新；进入前端接入阶段时，两份配置仍保持独立来源。
+  - 前端已在独立 `handler-config.ts` 配置同一已验收地址；两份配置仍保持独立来源。
 - `.env.example`
   - 仅包含 `BASE_RPC_URL` 与 `PRIVATE_KEY`。
   - `.env` 被 Git 忽略，不得放入 Handler、token 或其他业务地址。
 
 ## 安全边界
 
-- 验证脚本只使用 `eth_call`、只读合约调用和 `stateOverride`，不会部署、充值、签名或广播交易。
-- 外部部署记录已填写通过验收的 Base Handler 地址；前端 Base Handler 地址仍未配置，不得用零地址、BSC 地址或测试地址占位。
+- 验证脚本只使用 `eth_call`、只读合约调用和必要的 `stateOverride`，不会部署、充值、签名或广播交易；已部署测税向量使用真实预充值余额且不做余额覆盖。
+- 外部部署记录与前端配置均填写通过验收的 Base Handler 地址，但运行时互不读取；不得用零地址、BSC 地址或测试地址占位。
 - Solidity 固定地址均使用已核验的 Base 地址；QuoteEngine 与 SwapExecutor 由调用方传入，并检查非零和 runtime code。
 - Route、Quote 输出和 RouteFi 合约地址都属于调用方输入。当前前端只能传入自身刚取得且上下文仍有效的 RouteFi Quote/Route；Handler 的 spot 价格不得用于成交授权、`minOut`、清算、借贷或其他资金安全判断。
 - Base Sequencer Uptime Feed 使用 Chainlink 官方 proxy；该 proxy 当前 aggregator runtime 已验证，但 aggregator 可变化，部署前必须重新核对官方资料、proxy 与当前 aggregator。
@@ -89,11 +89,11 @@ pnpm run withdraw:handler:base -- --token <代币地址> --confirm-token <同一
 
 - 已验收部署地址：`0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`；部署交易 `0xd5e5b1e29b5128052dacde62b4dba4d7e4e44e7b3fed02201d169abdc4ba3b36`，Base 区块 `49002864`，receipt success。
 - 部署交易为该地址的直接合约创建，发送方与 immutable owner 均为 `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`；creation input 长度和 hash、链上 runtime 长度和 hash 均与本地候选完全一致。
-- EIP-1967 implementation、admin、beacon 三个槽均为零，确认不是代理；链上余额为 0，尚未充值。
+- EIP-1967 implementation、admin、beacon 三个槽均为零，确认不是代理；链上余额已只读确认为固定样本 `0.0001 ETH`。
 - 完整 Handler 当前 creation/runtime 为 `14,645 / 14,566 bytes`，低于 EIP-170 的 `24,576 bytes` 上限；预期 owner 注入后的 runtime hash 见上节。
 - 四个用户提供的 Base token 已通过完整 Handler 的 route-aware V2/V3 价格与跨 RPC Gas 门禁；价格算法使用池现货比例，Quote 输出只作为质量门禁。
 - 部署后价格质量矩阵对四个 token 分别执行 `$1 / $10 / $100 / $1,000 / $10,000` 共 20 个真实 RouteFi 样本：17 个在 `1000 bps` 内通过，3 个浅池/冲击样本返回 `QUALITY_REJECTED`；最近一次验收的最大通过偏差为 `688 bps`，最小拒绝偏差为 `2346 bps`。
 - Base Sequencer Uptime Feed 已通过 Base 官方 RPC 与 PublicNode 的 proxy/runtime/round/aggregator 校验；Sequencer-down 状态覆盖返回 `SEQUENCER_UNAVAILABLE` 和零价格。
-- 部署后 USDC 的 `0.0001 ETH` V2/V3 direct-reverse 向量已通过买入、卖出、转账三阶段 `eth_call/stateOverride` 模拟，`statusBits=7`、`failedStage=0`。
+- 部署后 USDC 的 `0.0001 ETH` V2/V3 direct-reverse 向量已使用合约真实预充值余额通过买入、卖出、转账三阶段 `eth_call`，`statusBits=7`、`failedStage=0`，调用前后链上余额保持 `0.0001 ETH`。
 - 部署后提款只读门禁确认：owner 在零余额时返回 `NoNativeToWithdraw`，非 owner 返回 `Unauthorized`；临时余额覆盖下 owner 成功、非 owner 仍返回 `Unauthorized`，真实链上余额未改变。
-- 部署前与部署后合约门禁均已通过；下一步是独立的 `0.0001 ETH` 充值确认门。未取得用户再次明确确认前不得充值，充值验收前也不得接入前端。
+- 部署前、部署后、充值余额与前端接入门禁均已通过；后续不得自动追加充值或提高样本上限，资产提取仍必须走本目录的人工确认脚本。

@@ -5,6 +5,8 @@ import type { RouteFiOnchainQuoteResult } from '../../../domains/routefi/onchain
 import { createRouteFiQuoteRpcClient } from '../../../domains/routefi/onchain/quote-rpc-client';
 import type { FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
 import { HandlerTokenPriceClient } from '../../../domains/handler/handler-token-price-client';
+import { buildHandlerPriceContextKey } from '../../../domains/handler/handler-price-context';
+import { buildHandlerPriceCacheKey } from '../../../domains/handler/handler-price-cache-key';
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import { setCachedPrices } from '../../../domains/market/price-cache';
 import type { InternalPoolKind } from '../../../domains/quotes/internal/internal-pool-types';
@@ -164,14 +166,23 @@ export async function runSwapPriceRefreshRuntime(
   if (!input.hasActiveAmount || !input.activePriceTokens.length || !input.tokenPriceKey) return;
   try {
     input.setPriceRefreshKey((key) => key + 1);
+    const quoteResult = input.quoteResult;
+    const priceContextKey = buildHandlerPriceContextKey(input.chainId, quoteResult);
+    const cacheKey = buildHandlerPriceCacheKey(
+      input.chainId,
+      input.activePriceTokens,
+      input.knownPricePoolKinds,
+      priceContextKey,
+    );
     const nextPrices = await handlerPriceClient.getTokenPrices(
       input.chainId,
       input.activePriceTokens,
       input.knownPricePoolKinds,
+      { quoteResult },
     );
-    if (control.isStopped()) return;
-    setCachedPrices(input.tokenPriceKey, nextPrices);
-    input.setPrices(nextPrices);
+    if (control.isStopped() || !Object.keys(nextPrices).length) return;
+    setCachedPrices(cacheKey, nextPrices);
+    input.setPrices((current) => ({ ...current, ...nextPrices }));
   } catch {
     // USD 价格只用于展示，刷新失败保持当前值，避免扰动交易主流程。
   }

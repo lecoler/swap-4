@@ -19,6 +19,7 @@ import {
   simulateHandlerTokenTaxes,
 } from '../../src/ecosystems/evm/domains/handler/handler-tax';
 import {
+  BASE_HANDLER_TAX_SAMPLE_WEI,
   HANDLER_TAX_MIN_OUT,
   HANDLER_TAX_SAMPLE_WEI,
   HANDLER_TAX_TRANSFER_PROBE_ADDRESS,
@@ -53,10 +54,22 @@ const secondTaxedToken: Token = {
   symbol: 'TAX2',
   decimals: 18,
 };
-const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
+const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c' as const;
+const WETH = '0x4200000000000000000000000000000000000006' as const;
+const baseToken: Token = {
+  chainId: 8453,
+  address: '0x2Ce1340F1d402aE75aFEb55003d7491645dB1857',
+  symbol: 'WAGMI',
+  decimals: 18,
+};
 const V2_PATH = parseAbiParameters('address[] path');
 
-function preparedTaxRoutes(amountOut = 1000n, targetToken = taxedToken): HandlerPreparedTaxRoutes {
+function preparedTaxRoutes(
+  amountOut = 1000n,
+  targetToken = taxedToken,
+  wrappedNative: `0x${string}` = WBNB,
+  sampleAmount = HANDLER_TAX_SAMPLE_WEI,
+): HandlerPreparedTaxRoutes {
   const route = (tokenIn: `0x${string}`, tokenOut: `0x${string}`) => ({
     legs: [{
       protocolType: 0,
@@ -75,12 +88,12 @@ function preparedTaxRoutes(amountOut = 1000n, targetToken = taxedToken): Handler
   return {
     buyQuote: {
       ok: true,
-      route: route(WBNB, targetToken.address),
-      amountIn: HANDLER_TAX_SAMPLE_WEI,
+      route: route(wrappedNative, targetToken.address as `0x${string}`),
+      amountIn: sampleAmount,
       amountOut,
       amountOutMin: amountOut,
-      requiredAmountIn: HANDLER_TAX_SAMPLE_WEI,
-      maxAmountIn: HANDLER_TAX_SAMPLE_WEI,
+      requiredAmountIn: sampleAmount,
+      maxAmountIn: sampleAmount,
       feeAmount: 0n,
       feeToken: ZERO_ADDRESS,
       candidateCount: 1n,
@@ -89,10 +102,10 @@ function preparedTaxRoutes(amountOut = 1000n, targetToken = taxedToken): Handler
     },
     sellQuote: {
       ok: true,
-      route: route(targetToken.address, WBNB),
+      route: route(targetToken.address as `0x${string}`, wrappedNative),
       amountIn: amountOut,
-      amountOut: HANDLER_TAX_SAMPLE_WEI,
-      amountOutMin: HANDLER_TAX_SAMPLE_WEI,
+      amountOut: sampleAmount,
+      amountOutMin: sampleAmount,
       requiredAmountIn: amountOut,
       maxAmountIn: amountOut,
       feeAmount: 0n,
@@ -199,6 +212,76 @@ describe('handler tax simulation', () => {
     expect(request.transferProbe.toLowerCase()).not.toBe('0x000000000000000000000000000000000000dead');
     expect(request.flags).toBe(7);
     expect(request.deadline).toBe(123n);
+  });
+
+  it('uses the 0.0001 ETH prefunded sample for Base', () => {
+    const request = buildHandlerTaxSimulationRequest({
+      chainId: 8453,
+      targetToken: baseToken,
+      deadline: 123n,
+    });
+
+    expect(request.buyParams.amountIn).toBe(BASE_HANDLER_TAX_SAMPLE_WEI);
+    expect(request.buyParams.tokenOut).toBe(baseToken.address.toLowerCase());
+    expect(request.sellParams.tokenIn).toBe(baseToken.address.toLowerCase());
+  });
+
+  it('does not use the independent-route entry on Base', async () => {
+    const call = vi.fn();
+
+    await expect(simulateHandlerTokenTax({
+      chainId: 8453,
+      targetToken: baseToken,
+      client: { call },
+    })).resolves.toMatchObject({ status: 'unavailable' });
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it('uses only the routed tax entry for a complete Base V2/V3 route pair', async () => {
+    const returnData = taxError([7, 0, 1000n, 950n, 2000n, 1900n, 100n, 100n]).data;
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: aggregate3ValueAbi,
+        functionName: 'aggregate3Value',
+        result: [{ success: false, returnData }],
+      }),
+    });
+
+    const result = await simulateHandlerTokenTaxes({
+      chainId: 8453,
+      targetTokens: [baseToken],
+      client: { call },
+      preparedRoutesByToken: {
+        [baseToken.address.toLowerCase()]: preparedTaxRoutes(
+          1000n,
+          baseToken,
+          WETH,
+          BASE_HANDLER_TAX_SAMPLE_WEI,
+        ),
+      },
+    });
+
+    const [handlerCall] = handlerCallsFromClient(call);
+    expect(handlerCall?.target).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
+    expect(decodeFunctionData({ abi: handlerTaxAbi, data: handlerCall!.callData }).functionName)
+      .toBe('simulateTokenTaxesWithRoutes');
+    expect(result[baseToken.address.toLowerCase()]).toMatchObject({
+      status: 'success',
+      simulationMode: 'paired-route',
+    });
+  });
+
+  it('returns unavailable on Base when prepared routes are missing', async () => {
+    const call = vi.fn();
+
+    const result = await simulateHandlerTokenTaxes({
+      chainId: 8453,
+      targetTokens: [baseToken],
+      client: { call },
+    });
+
+    expect(result[baseToken.address.toLowerCase()]).toMatchObject({ status: 'unavailable' });
+    expect(call).not.toHaveBeenCalled();
   });
 
   it('uses the Handler prefunded balance path and decodes TaxSimulationResult custom errors into tax bps', async () => {

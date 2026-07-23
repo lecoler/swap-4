@@ -3,6 +3,7 @@ import type { InternalPoolMatch } from '../../../domains/quotes/internal/interna
 import type { OpenFourRuntime } from '../../../domains/quotes/internal/openfour-mapper';
 import type { Address, Token } from '../../../domains/routefi/types';
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
+import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import type { ThemeMode } from '../../../../../shared/theme/theme';
 
@@ -36,6 +37,7 @@ export interface PostTxRefreshSnapshot {
   tokenIn?: Token;
   tokenOut?: Token;
   poolKinds?: Record<string, HandlerPoolKind>;
+  priceQuoteResult?: QuoteResult;
 }
 
 export interface InternalModeInitState {

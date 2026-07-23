@@ -9,9 +9,12 @@ import { handlerTaxAbi } from './handler-tax-abi';
 import { createHandlerPublicClient } from './handler-client';
 import {
   getHandlerAddress,
+  getHandlerCapabilities,
   getHandlerRouteFiContracts,
+  getHandlerTaxSampleWei,
+  handlerSupportsIndependentTax,
+  handlerSupportsRoutedTax,
   HANDLER_TAX_MIN_OUT,
-  HANDLER_TAX_SAMPLE_WEI,
   HANDLER_TAX_TRANSFER_PROBE_ADDRESS,
   type HandlerRouteFiContracts,
 } from './handler-config';
@@ -83,11 +86,13 @@ export function buildHandlerTaxSimulationRequest(input: {
   deadline?: bigint;
 }): HandlerTaxSimulationRequest {
   const target = normalizeAddress(input.targetToken.address);
+  const sampleAmount = getHandlerTaxSampleWei(input.chainId);
+  if (!sampleAmount) throw new Error(`Handler tax sample is not configured for chain ${input.chainId}`);
   return {
     buyParams: {
       tokenIn: ZERO_ADDRESS as Address,
       tokenOut: target,
-      amountIn: HANDLER_TAX_SAMPLE_WEI,
+      amountIn: sampleAmount,
       amountOut: 0n,
       feeMode: FeeMode.FROM_INPUT,
     },
@@ -117,6 +122,7 @@ export async function simulateHandlerTokenTax(input: {
 }): Promise<HandlerTaxResult> {
   const targetToken = input.targetToken ?? resolveHandlerTaxTargetToken(input);
   if (!targetToken || isHandlerTaxExcludedToken(targetToken)) return unavailableHandlerTaxResult();
+  if (!handlerSupportsIndependentTax(input.chainId)) return unavailableHandlerTaxResult();
   const handlerAddress = getHandlerAddress(input.chainId);
   const routeFi = getHandlerRouteFiContracts(input.chainId);
   if (!handlerAddress || !routeFi) return unavailableHandlerTaxResult();
@@ -193,7 +199,10 @@ export async function simulateHandlerTokenTaxes(input: {
     const address = targetToken.address.toLowerCase() as Address;
     const base = buildHandlerTaxSimulationRequest({ chainId: input.chainId, targetToken });
     const prepared = input.preparedRoutesByToken?.[address];
-    if (hasCompleteHandlerTaxRoutes(prepared, address, baseToken as Address)) {
+    if (
+      handlerSupportsRoutedTax(input.chainId)
+      && hasCompleteHandlerTaxRoutes(prepared, address, baseToken as Address)
+    ) {
       const request: HandlerRoutedTaxSimulationRequest = {
         base,
         buyRoute: prepared.buyQuote.route,
@@ -222,7 +231,7 @@ export async function simulateHandlerTokenTaxes(input: {
     const routeFamily = prepared?.buyQuote.ok && prepared.buyQuote.amountOut > 0n
       ? classifyHandlerTaxBuyRoute(prepared.buyQuote.route, baseToken, address)
       : 'unsupported';
-    if (prepared && routeFamily === 'v4-family') {
+    if (prepared && routeFamily === 'v4-family' && handlerSupportsIndependentTax(input.chainId)) {
       fallbackReasonCounts['v4-family-internal'] = (fallbackReasonCounts['v4-family-internal'] ?? 0) + 1;
       const cacheKeyInput = buildTaxCacheKeyInput({
         chainId: input.chainId,
@@ -243,7 +252,7 @@ export async function simulateHandlerTokenTaxes(input: {
     }
     const reason = prepared ? 'incomplete-or-invalid-routes' : 'missing-prepared-routes';
     fallbackReasonCounts[reason] = (fallbackReasonCounts[reason] ?? 0) + 1;
-    if (requiresPreparedRoutes) {
+    if (requiresPreparedRoutes || !handlerSupportsIndependentTax(input.chainId)) {
       unavailable[address] = unavailableHandlerTaxResult();
       continue;
     }
@@ -385,8 +394,10 @@ function buildTaxCacheKeyInput(input: {
   sellRouteHash?: string;
 }): HandlerTaxResultCacheKeyInput {
   const config = getRouteFiOnchainConfig(input.chainId);
+  const handler = getHandlerCapabilities(input.chainId);
   const configVersion = config.enabled
     ? [
+        handler?.schemaVersion ?? 'handler-unconfigured',
         getChain(input.chainId).feeConfigVersion,
         config.contracts.quoteEngine.toLowerCase(),
         config.contracts.swapExecutor.toLowerCase(),
@@ -398,7 +409,7 @@ function buildTaxCacheKeyInput(input: {
     targetToken: normalizeAddress(input.targetToken.address),
     effectiveAccount: normalizeAddress(input.account ?? ZERO_ADDRESS),
     configVersion,
-    sampleAmount: HANDLER_TAX_SAMPLE_WEI,
+    sampleAmount: getHandlerTaxSampleWei(input.chainId) ?? 0n,
     transferBps: TAX_TRANSFER_BPS,
     transferProbe: HANDLER_TAX_TRANSFER_PROBE_ADDRESS,
     flags: TAX_FLAGS,
@@ -416,11 +427,12 @@ async function executeHandlerTaxBatch(input: {
   unavailableCount: number;
 }): Promise<Record<string, HandlerTaxResult>> {
   const startedAt = now();
+  const sampleAmount = getHandlerTaxSampleWei(input.chainId) ?? 0n;
   if (__DEV_EVENT_LOG__) {
     logDevEvent('handler-tax', 'simulate:start', () => ({
       chainId: input.chainId,
       targetTokens: input.requests.map(({ targetToken }) => targetToken.address),
-      sampleValueWei: HANDLER_TAX_SAMPLE_WEI.toString(),
+      sampleValueWei: sampleAmount.toString(),
       routedCount: input.requests.filter((request) => request.simulationMode === 'paired-route').length,
       internalCount: input.requests.filter((request) => request.simulationMode === 'independent-route').length,
       unavailableCount: input.unavailableCount,
@@ -469,7 +481,7 @@ async function executeHandlerTaxBatch(input: {
     logDevEvent('handler-tax', 'simulate:end', () => ({
       chainId: input.chainId,
       targetTokens: input.requests.map(({ targetToken }) => targetToken.address),
-      sampleValueWei: HANDLER_TAX_SAMPLE_WEI.toString(),
+      sampleValueWei: sampleAmount.toString(),
       successCount: Object.values(output).filter((result) => result.status === 'success').length,
       failureCount: Object.values(output).filter((result) => result.status !== 'success').length,
       durationMs: Math.round(now() - startedAt),
@@ -486,7 +498,7 @@ async function loadHandlerTokenTax(input: {
   routeFi: HandlerRouteFiContracts;
 }): Promise<HandlerTaxResult> {
   const handlerAddress = getHandlerAddress(input.chainId);
-  if (!handlerAddress) return unavailableHandlerTaxResult();
+  if (!handlerAddress || !handlerSupportsIndependentTax(input.chainId)) return unavailableHandlerTaxResult();
 
   const client = input.client ?? createHandlerPublicClient(input.chainId);
   const request = buildHandlerTaxSimulationRequest({
@@ -500,11 +512,12 @@ async function loadHandlerTokenTax(input: {
   });
 
   const startedAt = now();
+  const sampleAmount = getHandlerTaxSampleWei(input.chainId) ?? 0n;
   if (__DEV_EVENT_LOG__) {
     logDevEvent('handler-tax', 'simulate:start', () => ({
       chainId: input.chainId,
       targetTokens: [input.targetToken.address],
-      sampleValueWei: HANDLER_TAX_SAMPLE_WEI.toString(),
+      sampleValueWei: sampleAmount.toString(),
       routedCount: 0,
       internalCount: 1,
       fallbackReasonCounts: { 'single-token-internal': 1 },
@@ -517,7 +530,7 @@ async function loadHandlerTokenTax(input: {
       logDevEvent('handler-tax', 'simulate:end', () => ({
         chainId: input.chainId,
         targetTokens: [input.targetToken.address],
-        sampleValueWei: HANDLER_TAX_SAMPLE_WEI.toString(),
+        sampleValueWei: sampleAmount.toString(),
         status: 'failed',
         durationMs: Math.round(now() - startedAt),
       }));
@@ -530,7 +543,7 @@ async function loadHandlerTokenTax(input: {
       logDevEvent('handler-tax', 'simulate:end', () => ({
         chainId: input.chainId,
         targetTokens: [input.targetToken.address],
-        sampleValueWei: HANDLER_TAX_SAMPLE_WEI.toString(),
+        sampleValueWei: sampleAmount.toString(),
         status: result.status,
         durationMs: Math.round(now() - startedAt),
       }));

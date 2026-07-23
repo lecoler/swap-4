@@ -1,7 +1,7 @@
 import type { Address } from '../routefi/types';
 import type { HandlerTaxResult } from './handler-tax-rules';
 
-export const HANDLER_TAX_CACHE_SCHEMA_VERSION = 3;
+export const HANDLER_TAX_CACHE_SCHEMA_VERSION = 4;
 export const HANDLER_TAX_RESULT_CACHE_MAX_ENTRIES_PER_CHAIN = 64;
 export const HANDLER_TAX_RESULT_CACHE_MAX_ENTRIES = 128;
 export const HANDLER_TAX_TRUSTED_MS = 60 * 60_000;

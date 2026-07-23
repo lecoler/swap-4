@@ -131,7 +131,6 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
       skipIfInFlight: true,
       dependencyKey: () => `${input.chainId}:${input.tokenPriceKey}`,
     });
-
     return () => {
       stopped = true;
       handle.unregister();
@@ -140,6 +139,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     input.activePriceTokens,
     input.chainId,
     input.hasActiveAmount,
+    input.chainId === 8453 ? input.quoteResult : undefined,
     input.tokenPriceKey,
   ]);
 }

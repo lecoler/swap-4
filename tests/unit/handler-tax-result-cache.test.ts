@@ -38,7 +38,7 @@ describe('Handler tax result cache', () => {
   beforeEach(() => clearHandlerTaxResultCache());
 
   it('uses the parameterized Handler cache schema', () => {
-    expect(HANDLER_TAX_CACHE_SCHEMA_VERSION).toBe(3);
+    expect(HANDLER_TAX_CACHE_SCHEMA_VERSION).toBe(4);
   });
 
   it('isolates routes and effective accounts in the cache key', () => {

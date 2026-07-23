@@ -6,7 +6,7 @@ import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
 import { FeeMode } from '../routefi/onchain/types';
 import type { RouteFiOnchainQuoteResult, RouteFiOnchainRoute } from '../routefi/onchain/types';
 import type { Address, Token } from '../routefi/types';
-import { HANDLER_TAX_SAMPLE_WEI } from './handler-config';
+import { getHandlerTaxSampleWei } from './handler-config';
 import { areHandlerTaxRoutesPaired, reverseHandlerTaxRoute } from './handler-tax-route-pair';
 import { isHandlerTaxExcludedToken } from './handler-tax-rules';
 import type { HandlerPreparedTaxRoutes, HandlerTaxReverseRouteHashEntry } from './handler-types';
@@ -80,10 +80,12 @@ export function buildHandlerTaxBuyQuoteItem(input: {
   allowFailure?: boolean;
 }): AggregateReadItem<HandlerTaxQuoteEntry> | undefined {
   const target = normalizeAddress(input.targetToken.address);
+  const sampleAmount = getHandlerTaxSampleWei(input.chainId);
+  if (!sampleAmount) return undefined;
   return buildQuoteItem({
     ...input,
     id: input.id ?? `handler.taxBuyQuote.${target}`,
-    amountIn: HANDLER_TAX_SAMPLE_WEI,
+    amountIn: sampleAmount,
     feeMode: FeeMode.FROM_INPUT,
     tokenIn: ZERO_ADDRESS as Address,
     tokenOut: target,
@@ -99,7 +101,8 @@ export function buildHandlerTaxBuyQuoteFromRouteItem(input: {
 }): AggregateReadItem<HandlerTaxQuoteEntry> | undefined {
   if (isHandlerTaxExcludedToken(input.targetToken)) return undefined;
   const config = getRouteFiOnchainConfig(input.chainId);
-  if (!config.enabled) return undefined;
+  const sampleAmount = getHandlerTaxSampleWei(input.chainId);
+  if (!config.enabled || !sampleAmount) return undefined;
   const target = normalizeAddress(input.targetToken.address);
   return {
     id: input.id ?? `handler.taxBuyRouteQuote.${target}`,
@@ -112,7 +115,7 @@ export function buildHandlerTaxBuyQuoteFromRouteItem(input: {
         {
           tokenIn: ZERO_ADDRESS,
           tokenOut: target,
-          amountIn: HANDLER_TAX_SAMPLE_WEI,
+          amountIn: sampleAmount,
           amountOut: 0n,
           feeMode: FeeMode.FROM_INPUT,
         },

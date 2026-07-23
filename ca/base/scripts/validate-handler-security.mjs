@@ -56,6 +56,7 @@ const DEPLOYED_HANDLER = DEPLOYMENT_RECORD.handlerAddress
 const TEST_PROBE = '0x7a6f5c1000000000000000000000000000000000';
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const LIVE_TAX_TOKEN = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
+const BASE_HANDLER_TAX_SAMPLE = parseEther('0.0001');
 const BASE_SEQUENCER_UPTIME_FEED = '0xBCF85224fc0756B9Fa45aA7892530B47e10b6433';
 const ZERO_ROUTE_HASH = `0x${'0'.repeat(64)}`;
 const V2_PATH_PARAMETERS = parseAbiParameters('address[] path');
@@ -461,13 +462,14 @@ async function validateDeployedHandler(handler) {
     chain: base,
     transport: http(endpoint.url, { batch: false, timeout: 30_000 }),
   });
-  const [code, owner] = await Promise.all([
+  const [code, owner, balance] = await Promise.all([
     client.getBytecode({ address: DEPLOYED_HANDLER }),
     client.readContract({
       address: DEPLOYED_HANDLER,
       abi: parseAbi(['function owner() view returns (address)']),
       functionName: 'owner',
     }),
+    client.getBalance({ address: DEPLOYED_HANDLER }),
   ]);
   assert(code && code !== '0x', 'deployed Handler runtime is empty');
   assert(
@@ -478,6 +480,10 @@ async function validateDeployedHandler(handler) {
   assert(
     owner === EXPECTED_OWNER,
     `deployed Handler owner mismatch: ${owner}`,
+  );
+  assert(
+    balance === BASE_HANDLER_TAX_SAMPLE,
+    `deployed Handler balance must equal the 0.0001 ETH tax sample: ${balance}`,
   );
 }
 
@@ -511,7 +517,7 @@ async function validateLiveRoutedTax(handler) {
   const buyParams = {
     tokenIn: ZERO_ADDRESS,
     tokenOut: LIVE_TAX_TOKEN,
-    amountIn: parseEther('0.0001'),
+    amountIn: BASE_HANDLER_TAX_SAMPLE,
     amountOut: 0n,
     feeMode: 0,
   };
@@ -552,22 +558,25 @@ async function validateLiveRoutedTax(handler) {
     args: [ROUTEFI_CONTRACTS, request],
   });
   let decoded;
+  const target = DEPLOYED_HANDLER ?? TEST_HANDLER;
+  const deployedBalanceBefore = DEPLOYED_HANDLER
+    ? await client.getBalance({ address: DEPLOYED_HANDLER })
+    : undefined;
   try {
-    const target = DEPLOYED_HANDLER ?? TEST_HANDLER;
     await client.call({
       account: TEST_OWNER,
       to: target,
       data,
       gas: 50_000_000n,
-      stateOverride: [
-        {
-          address: target,
-          ...(DEPLOYED_HANDLER
-            ? {}
-            : { code: patchImmutableReferences(handler, TEST_OWNER) }),
-          balance: parseEther('0.0001'),
-        },
-      ],
+      ...(DEPLOYED_HANDLER
+        ? {}
+        : {
+            stateOverride: [{
+              address: target,
+              code: patchImmutableReferences(handler, TEST_OWNER),
+              balance: BASE_HANDLER_TAX_SAMPLE,
+            }],
+          }),
     });
     throw new Error('live routed tax unexpectedly returned without TaxSimulationResult');
   } catch (error) {
@@ -579,6 +588,14 @@ async function validateLiveRoutedTax(handler) {
     decoded.errorName === 'TaxSimulationResult',
     `live routed tax returned ${decoded.errorName}`,
   );
+  if (DEPLOYED_HANDLER) {
+    const deployedBalanceAfter = await client.getBalance({ address: DEPLOYED_HANDLER });
+    assert(
+      deployedBalanceBefore === BASE_HANDLER_TAX_SAMPLE
+        && deployedBalanceAfter === deployedBalanceBefore,
+      'deployed Handler live eth_call must preserve the 0.0001 ETH sample balance',
+    );
+  }
   const [
     statusBits,
     failedStage,

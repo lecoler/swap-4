@@ -1,14 +1,19 @@
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
+import { handlerSupportsRouteAwarePrice } from '../../../domains/handler/handler-config';
+import { buildHandlerPriceContextKey } from '../../../domains/handler/handler-price-context';
+import { buildHandlerPriceCacheKey } from '../../../domains/handler/handler-price-cache-key';
+import { HandlerTokenPriceClient } from '../../../domains/handler/handler-token-price-client';
 import { setCachedPrices } from '../../../domains/market/price-cache';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { Token } from '../../../domains/routefi/types';
 import { isCommonToken } from '../../../domains/tokens/common-tokens';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
-import { buildTokenPricePollingCacheKey } from '../../../hooks/useTokenPricePolling';
 import { runPostTxAggregateRefresh } from '../orchestration/post-tx-refresh';
 import { sameTokenAddress } from './swap-address-helpers';
 import { buildKnownHandlerPoolKinds } from './swap-tax-token-helpers';
 import type { PostTxRefreshSnapshot, SwapPairBalanceResult } from './swap-page-types';
+
+const handlerPriceClient = new HandlerTokenPriceClient();
 
 export function buildPostTxRefreshSnapshot(input: {
   wallet: WalletState;
@@ -27,6 +32,7 @@ export function buildPostTxRefreshSnapshot(input: {
       input.quoteResult ?? input.displayQuoteResult,
       input.selectionPoolKinds,
     ),
+    priceQuoteResult: input.quoteResult ?? input.displayQuoteResult,
   };
 }
 
@@ -59,9 +65,22 @@ export async function executePostTxRefresh(input: {
   });
   const snapshotTokens = [input.snapshot.tokenIn, input.snapshot.tokenOut].filter((token): token is Token => Boolean(token));
   const snapshotPriceTokens = snapshotTokens.filter((token) => !isCommonToken(token));
-  if (snapshotPriceTokens.length && Object.keys(refreshed.prices).length) {
-    const snapshotPriceKey = buildTokenPricePollingCacheKey(input.chainId, snapshotPriceTokens, input.snapshot.poolKinds);
-    setCachedPrices(snapshotPriceKey, refreshed.prices);
-    input.onPrices(refreshed.prices);
+  const nextPrices = handlerSupportsRouteAwarePrice(input.chainId) && snapshotPriceTokens.length
+    ? await handlerPriceClient.getTokenPrices(
+        input.chainId,
+        snapshotPriceTokens,
+        input.snapshot.poolKinds,
+        { quoteResult: input.snapshot.priceQuoteResult },
+      )
+    : refreshed.prices;
+  if (snapshotPriceTokens.length && Object.keys(nextPrices).length) {
+    const snapshotPriceKey = buildHandlerPriceCacheKey(
+      input.chainId,
+      snapshotPriceTokens,
+      input.snapshot.poolKinds,
+      buildHandlerPriceContextKey(input.chainId, input.snapshot.priceQuoteResult),
+    );
+    setCachedPrices(snapshotPriceKey, nextPrices);
+    input.onPrices(nextPrices);
   }
 }

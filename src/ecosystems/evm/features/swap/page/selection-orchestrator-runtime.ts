@@ -11,7 +11,7 @@ import {
   type HandlerTaxBuyRouteHashFromSellEntry,
 } from '../../../domains/handler/handler-tax-quotes';
 import { classifyHandlerTaxBuyRoute } from '../../../domains/handler/handler-tax-route-pair';
-import { HANDLER_TAX_SAMPLE_WEI } from '../../../domains/handler/handler-config';
+import { getHandlerTaxSampleWei } from '../../../domains/handler/handler-config';
 import {
   getCachedHandlerTaxReverseRoute,
   setCachedHandlerTaxReverseRoute,
@@ -336,6 +336,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
     const seedSellHashItems: Array<NonNullable<ReturnType<typeof buildHandlerTaxBuyRouteHashFromSellQuoteItem>>> = [];
     const baseToken = getChain(input.chainId).wrappedNative?.address;
     const routeFiConfig = getRouteFiOnchainConfig(input.chainId);
+    const handlerTaxSampleWei = getHandlerTaxSampleWei(input.chainId);
     const taxTargets = uniqueRouteFiTaxTargets([tokenIn, tokenOut]);
     for (const target of taxTargets) {
       const address = target.address.toLowerCase();
@@ -352,7 +353,8 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
           continue;
         }
         if (
-          rawSeed.amountIn === HANDLER_TAX_SAMPLE_WEI
+          handlerTaxSampleWei !== undefined
+          && rawSeed.amountIn === handlerTaxSampleWei
           && feeMode === 'FROM_INPUT'
           && routeFiConfig.enabled
           && input.slippageBps === routeFiConfig.defaultSlippageBps
