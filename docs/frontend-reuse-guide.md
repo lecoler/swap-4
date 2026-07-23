@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-07-22
+更新时间：2026-07-23
 
 本文档是当前共享组件、领域能力和业务流程的入口索引。它只记录稳定边界和推荐入口；具体参数与行为以 TypeScript 类型、单元测试和同目录实现为准。
 
@@ -109,6 +109,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | RouteFi 路线展示 | `protocol-label.ts`、`adapter-data.ts`、`route-details.ts` |
 | Native wrap | `domains/quotes/native-wrap/**` |
 | 内盘模式 | `modes/fourmeme`、`modes/openfour`、`modes/flap` 与 `domains/quotes/internal/**` |
+| EVM 链注册 | `src/config/evm-chains.ts`、`config/chain-registration.ts`、`config/chain-registry.ts`、`config/registrations/*`；App 只消费最小描述，EVM feature 通过 `loadEvmChainRegistration(chainId)` 加载当前链 capability。新增 selectable EVM 链必须补齐 Registry 映射，未知链不得回退 BSC；feature 配置只放 loader，不汇总成静态大 Profile |
 | Handler | `domains/handler/**`；`handler-config.ts` 定义按链能力与外部地址，ABI 按 BSC detect/legacy-price、Base route-aware-price 和 tax 调用路径拆分 |
 | 风险 | `domains/risk/token-risk-model.ts`、`domains/risk/token-risk.ts`、`domains/risk/honeypot.ts`、`use-token-risk.ts`；类型/标签引用轻量 model，第三方结果归纳按需加载；Honeypot client 内部固定先 GetPairs 选择当前链最高流动性 pair，再携带 pair 调用 IsHoneypot |
 | 价格影响 | `domains/market/price-impact.ts` | 金额框与 Swap 编排共享纯计算，不得为复用 helper 静态导入完整 UI 组件 |

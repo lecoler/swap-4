@@ -1,15 +1,20 @@
+import {
+  EVM_CHAIN_DESCRIPTORS,
+  type EvmChainDescriptor,
+  type SelectableEvmChainId,
+} from './evm-chains';
+
 export type NetworkKind = 'evm' | 'solana';
 
 interface SelectableNetworkBase {
-  key: string;
-  name: string;
-  iconSrc: string;
-  networkKind: NetworkKind;
+  readonly key: string;
+  readonly name: string;
+  readonly iconSrc: string;
+  readonly networkKind: NetworkKind;
 }
 
-export interface SelectableEvmNetwork extends SelectableNetworkBase {
+export interface SelectableEvmNetwork extends SelectableNetworkBase, EvmChainDescriptor {
   networkKind: 'evm';
-  chainId: number;
 }
 
 export interface SelectableSolanaNetwork extends SelectableNetworkBase {
@@ -21,20 +26,10 @@ export type SelectableNetwork = SelectableEvmNetwork | SelectableSolanaNetwork;
 export const SOLANA_CHAIN_ICON_SRC = '/assets/chains/sol.svg';
 
 export const SELECTABLE_NETWORKS: SelectableNetwork[] = [
-  {
-    networkKind: 'evm',
-    key: 'bsc',
-    name: 'BSC',
-    chainId: 56,
-    iconSrc: '/assets/chains/bnb.png',
-  },
-  {
-    networkKind: 'evm',
-    key: 'base',
-    name: 'Base',
-    chainId: 8453,
-    iconSrc: '/assets/chains/base.png',
-  },
+  ...EVM_CHAIN_DESCRIPTORS.map((descriptor) => ({
+    ...descriptor,
+    networkKind: 'evm' as const,
+  })),
   {
     networkKind: 'solana',
     key: 'solana',
@@ -55,6 +50,10 @@ export function getSelectableEvmChainIds(networks: SelectableNetwork[] = SELECTA
   return getSelectableEvmNetworks(networks).map((network) => network.chainId);
 }
 
+export function isSelectableEvmChainId(chainId: number): chainId is SelectableEvmChainId;
+export function isSelectableEvmChainId(chainId: number, networks: SelectableNetwork[]): boolean;
 export function isSelectableEvmChainId(chainId: number, networks: SelectableNetwork[] = SELECTABLE_NETWORKS): boolean {
   return getSelectableEvmChainIds(networks).includes(chainId);
 }
+
+export type { EvmChainDescriptor, SelectableEvmChainId } from './evm-chains';

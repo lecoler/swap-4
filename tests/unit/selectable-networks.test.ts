@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { EVM_CHAIN_DESCRIPTORS } from '../../src/config/evm-chains';
 import {
   getSelectableEvmChainIds,
   getSelectableNetworks,
@@ -43,6 +44,13 @@ describe('selectable networks', () => {
 
     expect(getSelectableEvmChainIds(networks)).toEqual([97, 56]);
     expect(isSelectableEvmChainId(97, networks)).toBe(true);
+  });
+
+  it('uses unique chain ids from the shared static EVM descriptors', () => {
+    const chainIds = EVM_CHAIN_DESCRIPTORS.map((descriptor) => descriptor.chainId);
+    expect(chainIds).toEqual([56, 8453]);
+    expect(new Set(chainIds).size).toBe(chainIds.length);
+    expect(getSelectableEvmChainIds()).toEqual(chainIds);
   });
 
   it('keeps the Solana chain icon as a small local asset', () => {

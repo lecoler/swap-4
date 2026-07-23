@@ -36,31 +36,31 @@
 
 ## 当前基线
 
-当前构建由 Vite 7.3.6 处理 942 个模块。以下 Bundle 数据统一采用
+当前构建由 Vite 7.3.6 处理 943 个模块。以下 Bundle 数据统一采用
 `scripts/report-bundle-budget.mjs` 生成的原始 gzip bytes，并以 `bytes / 1024`
 显示为 KiB；硬门禁最终比较整数 bytes，不使用 Vite 控制台的十进制 kB
 作为预算口径。
 
 | 指标 | 当前值 | 当前预算/状态 |
 | --- | ---: | --- |
-| `SwapPage` gzip | 21,041B / 20.55KiB | 硬上限 21,632B，剩余 591B |
-| `LiquidityPage` gzip | 15,275B / 14.92KiB | 已纳入 15KiB 硬门禁 |
-| `SolanaShell` gzip | 15,546B / 15.18KiB | 低于 18KiB |
-| `SolanaShell` 静态闭包 | 36,650B / 35.79KiB | 低于 36KiB 硬门禁 |
-| `evm-viem` gzip | 70,536B / 68.88KiB | 单 chunk 低于 90KiB 建议值 |
+| `SwapPage` gzip | 21,033B / 20.54KiB | 硬上限 21,632B，剩余 599B |
+| `LiquidityPage` gzip | 15,284B / 14.93KiB | 已纳入 15KiB 硬门禁 |
+| `SolanaShell` gzip | 15,545B / 15.18KiB | 低于 18KiB |
+| `SolanaShell` 静态闭包 | 36,653B / 35.79KiB | 低于 36KiB 硬门禁 |
+| `evm-viem` gzip | 70,535B / 68.88KiB | 单 chunk 低于 90KiB 建议值 |
 | `evm-crypto` gzip | 19,154B / 18.71KiB | 被 `evm-viem` 静态依赖 |
-| EVM viem+crypto 组合 | 89,690B / 87.59KiB | 完整 viem 静态闭包为 97,426B / 95.14KiB |
+| EVM viem+crypto 组合 | 89,689B / 87.59KiB | 完整 viem 静态闭包为 97,425B / 95.14KiB |
 
-以下 Fast 4G + 4× CPU Base/BSC 数据来自阶段 0 自动化脚本，每个场景连续运行 3 次并取中位数：
+以下 Fast 4G + 4× CPU Base/BSC 数据来自最新自动化脚本，每个场景连续运行 3 次并取中位数：
 
 | 场景 | Swap Core Ready | Core JS | Core 脚本请求 |
 | --- | ---: | ---: | ---: |
-| BSC 未连接 | 1993ms | 88,233B | 25 |
-| BSC 已授权 | 1971ms | 88,233B | 25 |
-| Base 未连接 | 1971ms | 88,233B | 25 |
-| Base 已授权 | 1966ms | 88,233B | 25 |
+| BSC 未连接 | 1960ms | 88,308B | 25 |
+| BSC 已授权 | 1970ms | 88,308B | 25 |
+| Base 未连接 | 1950ms | 88,308B | 25 |
+| Base 已授权 | 1987ms | 88,308B | 25 |
 
-Base 与 BSC Core 资源集合相同，与当前代码共用 EVM 入口的事实一致。主要优化空间位于 Core Ready 后的后台任务：Base 未连接/已授权场景在 Core Ready 到 LCP 之间分别继续下载约 134.07KiB/106.79KiB 脚本，viem+crypto 与 Banner/LCP 存在竞争。正式测量继续要求相同环境至少 3 次并比较中位数，不以单次公网 RPC/API 波动作为验收结论。
+Base 与 BSC Core 资源集合相同，与当前代码共用 EVM 入口的事实一致。主要优化空间位于 Core Ready 后的后台任务：Base 未连接/已授权场景在 Core Ready 到 LCP 之间分别继续下载约 127.57KiB/106.02KiB 脚本，viem+crypto 与 Banner/LCP 存在竞争。正式测量继续要求相同环境至少 3 次并比较中位数，不以单次公网 RPC/API 波动作为验收结论。
 
 ## 执行进度
 
@@ -71,7 +71,10 @@ Base 与 BSC Core 资源集合相同，与当前代码共用 EVM 入口的事实
 - 阶段 1 已于 2026-07-23 完成：allowance runtime 在 import 前统一检查钱包、RouteFi、当前链 capability、ERC-20 与 selection readiness；Native 输入直接视为 allowance ready，默认 BSC/Base Native 币对的自动测量把 allowance chunk 列为 forbidden resource。
 - ERC-20 readiness 继续按 `chainId + owner + token + spender` 单次读取和缓存，金额变化不重读，账户或链变化不复用旧 key；approve/swap receipt 后的既有 stale 与复查规则未改变。
 - Native MAX、expert recipient、Handler tax、钱包 capability 和 token balance prefetch 入口已复核：现有交互/账户/金额/route readiness 守卫均在重型 import 前；selection 内的链 capability 拆分属于阶段 3，不在本阶段提前改写。
-- 下一步进入阶段 2：建立最小 Typed Chain Registry。
+- 阶段 2 已于 2026-07-23 完成：App 静态链描述收敛到 `EVM_CHAIN_DESCRIPTORS`，并由字面量 `chainId` 推导 `SelectableEvmChainId`；BSC/Base Registration 通过穷尽 Registry 逐链动态 import。
+- Registry 未知链明确抛错且不回退 BSC；首批 Core capability 已描述 RouteFi、Handler mode、pool detection、内盘类型和市场候补策略。Feature loader 槽位保持可选且为空，等待对应 feature 在后续阶段逐项迁移，当前页面与交易行为不变。
+- 新增 Registration 静态依赖图测试，阻止 viem、ABI、client、RPC endpoint、common token 全表、Liquidity 全量配置及 BSC/Base 专属策略交叉回流。
+- 下一步进入阶段 3：让 Selection Orchestrator 消费 Registration capability，并按链拆分策略 loader。
 
 ## 目标架构
 

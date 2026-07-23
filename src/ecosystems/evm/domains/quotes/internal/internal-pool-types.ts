@@ -1,6 +1,7 @@
 import type { Token } from '../../routefi/types';
+import type { InternalPoolKind } from '../../../config/chain-registration';
 
-export type InternalPoolKind = 'fourmeme' | 'flap' | 'openfour';
+export type { InternalPoolKind } from '../../../config/chain-registration';
 
 export interface InternalPoolMatch {
   kind: InternalPoolKind;
