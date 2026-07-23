@@ -20,7 +20,7 @@ Ethereum Mainnet（Chain ID `1`）满足标准 EVM 链的基础形态，继续�
 
 硬性约束：Ethereum 接入必须以增量、按链隔离的方式完成，不得改变当前已支持的 BSC、Base、Solana 的既有配置、默认网络、业务行为、交易路径、缓存隔离、首屏加载和 Bundle 边界；任何共享代码改造都必须先通过现有链完整回归，出现功能或性能回退时不得发布 Ethereum。
 
-本次不能完全视为“只增加配置”：selection capability 仍需完成一项共享能力改造；Gas 已确认复用现有 legacy `gasPrice` 档位模型，不引入 EIP-1559 交易模型改造。
+本次不能完全视为“只增加配置”：selection capability 的共享能力改造已完成；Gas 已确认并实现为复用现有 legacy `gasPrice` 档位模型，不引入 EIP-1559 交易模型改造。
 
 1. 把当前 Base-only selection capability 改为 Base 与 Ethereum 共用的 RouteFi-only capability，禁止复制 Base 实现。
 2. 用户提供的 `0.2 / 0.5 / 0.75 gwei` 已确认为设置弹层“中 / 快 / 即时”三个固定档的绝对 `gasPrice`；默认档继续读取钱包/RPC 实时 `eth_gasPrice`。UI 档位、数值和最终交易参数必须保持一致。
@@ -39,20 +39,20 @@ Uniswap V3 `SwapRouter02` 不是当前流动性管理 Adapter 所需的 `Nonfung
 | USDC | `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48` | checksum、runtime、`USD Coin / USDC / 6` 已确认；正式实现前补 Circle 官方来源 |
 | USDT | `0xdAC17F958D2ee523a2206206994597C13D831ec7` | checksum、runtime、`Tether USD / USDT / 6` 已确认；正式实现前补 Tether 官方来源 |
 | DAI | `0x6B175474E89094C44Da98b954EedeAC495271d0F` | checksum、runtime、`Dai Stablecoin / DAI / 18` 已确认；正式实现前补 Maker/Sky 官方来源 |
-| RouteFi QuoteEngine | `0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09` | checksum 与三 RPC runtime 已确认；官方部署来源、ABI 身份、Proxy 状态和 RouteFi 只读向量待验收 |
-| RouteFi SwapExecutor / ApprovalSpender | `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` | checksum 与三 RPC runtime 已确认；spender 身份、ABI、Proxy 状态和模拟执行待验收 |
+| RouteFi QuoteEngine | `0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09` | checksum、四 RPC runtime、Exact Input/Output、固定 Route 与 `hashRoute` 已确认；地址来源仍以用户提供为准 |
+| RouteFi SwapExecutor / ApprovalSpender | `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` | checksum、四 RPC runtime、spender ABI 与两个固定 Route 提交 selector 已确认；地址来源仍以用户提供为准 |
 | Uniswap V2 Router02 | `0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D` | checksum、runtime 与 Uniswap 官方部署页一致 |
 | Uniswap V3 SwapRouter02 | `0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45` | checksum、runtime 与 Uniswap 官方部署页一致；不作为流动性 PositionManager |
-| V3 fee 顺序 | `0.3% / 0.05% / 0.01% / 1%` | 映射为 `3000/60`、`500/10`、`100/1`、`10000/200`；默认项待确认 |
+| V3 fee 顺序 | `0.3% / 0.05% / 0.01% / 1%` | 映射为 `3000/60`、`500/10`、`100/1`、`10000/200`；默认项已冻结为首项 `0.3%` |
 | Gas 设置弹层 | 默认 / 中 `0.2` / 快 `0.5` / 即时 `0.75` gwei | 已确认三个固定档映射为绝对 legacy `gasPrice`；默认档读取实时 `eth_gasPrice` |
 
-RouteFi 两个地址在计划阶段只能标记为“用户提供、bytecode 已确认、协议身份待确认”。在 Exact Input、Exact Output、`hashRoute`、spender 与模拟执行完成前，不得开启 Ethereum RouteFi。
+RouteFi 两个地址仍标记为“用户提供”，但部署前要求的 bytecode、Exact Input、Exact Output、`hashRoute`、spender ABI 与固定 Route 模拟均已完成；生产开启仍受 Handler 部署验收与 Registry 激活门禁约束。
 
-## 3. 工程补充候选参数
+## 3. 工程补充冻结参数
 
-以下值不是对用户输入的自动改写，而是根据项目要求补出的候选项。地址已通过 EIP-55 和两个独立 RPC runtime 一致性检查；正式写入配置前仍需用户确认。
+以下值不是对用户输入的自动改写，而是根据项目要求补出并在部署前阶段冻结的工程参数。地址已通过 EIP-55 和多个独立 RPC 的 runtime 一致性检查；部署后仍需按 Phase 3 验收实际 Handler。
 
-| 字段 | 候选值 | 来源与说明 |
+| 字段 | 冻结值 | 来源与说明 |
 | --- | --- | --- |
 | `chain.key` | `ethereum` | 用于目录、Registry、chunk、测试与文档；Gecko slug 单独使用 `eth` |
 | 链名 | `Ethereum` | 钱包和 UI 展示 |
@@ -68,13 +68,13 @@ RouteFi 两个地址在计划阶段只能标记为“用户提供、bytecode 已
 | Uniswap V3 PositionManager | `0xC36442b4a4522E871399CD717aBDD847Ab11FE88` | 当前通用 V3 Adapter 的真实授权与管理目标 |
 | Handler ETH/USD Oracle | `0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419` | [Chainlink Ethereum ETH/USD Standard feed](https://data.chain.link/feeds/ethereum/mainnet/eth-usd)，runtime 与 `decimals=8` 已确认 |
 | Sequencer Feed | 不启用 | Ethereum 是 L1；Handler 必须实现显式、可测试的 L1 禁用分支 |
-| RouteFi 默认滑点 | `100 bps` 候选 | 沿用 Base，待用户确认 |
-| RouteFi deadline | `300 秒` 候选 | 沿用 Base，待用户确认 |
-| 默认输出币 | USDC 候选 | 即 `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48`，待用户确认 |
-| `feeConfigVersion` | `1` 候选 | Gas 已冻结为 legacy `gasPrice`；随最终链级参数集确认后作为 Ethereum 首版版本 |
-| Handler tax sample | `100_000_000_000_000 wei` 候选 | 沿用 Base 的 `0.0001 ETH`，需要用户确认实际预充值数量 |
+| RouteFi 默认滑点 | `100 bps` | 沿用 Base，已写入 dormant Profile |
+| RouteFi deadline | `300 秒` | 沿用 Base，已写入 dormant Profile |
+| 默认输出币 | USDC | 即 `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48`，已写入 dormant Profile |
+| `feeConfigVersion` | `1` | Ethereum 首版 legacy `gasPrice` 配置版本 |
+| Handler tax sample | `100_000_000_000_000 wei` | 沿用 Base 的 `0.0001 ETH`；实际预充值由用户在部署验收后另行确认并执行 |
 
-Chainlink Oracle 的 `maxOracleStaleSeconds` 必须根据正式 feed heartbeat 和安全余量单独确认；计划阶段不猜测、不写死。
+Chainlink Oracle 的 `maxOracleStaleSeconds` 已冻结为 `3600`，并通过边界值与 stale Harness 验证。
 
 ## 4. 当前部署门禁
 
@@ -130,6 +130,8 @@ Handler 验收后的生产接入阶段：
 
 ### Phase 0：参数冻结与安全门禁
 
+状态：部署前项目已完成。
+
 - 输出最终参数 YAML，由用户确认所有候选项和缺失项。
 - 为全部地址保存 Chain ID、原始值、checksum、官方来源、runtime 长度/hash 与验证日期。
 - 检查 RouteFi、USDC 等合约的 Proxy implementation/admin/beacon，记录升级风险。
@@ -139,6 +141,8 @@ Handler 验收后的生产接入阶段：
 门禁：RouteFi ABI、spender 或 Handler Oracle 任一未确认时，不进入链级运行时接入。Gas 已确认采用绝对 legacy `gasPrice`，不再属于待确认门禁。
 
 ### Phase 1：共享运行时基础改造
+
+状态：已完成；生产链激活前继续由全量回归保护。
 
 #### RouteFi-only selection capability
 
@@ -168,6 +172,8 @@ Handler 验收后的生产接入阶段：
 门禁：Ethereum USDT 的 RouteFi、V2、V3 三条路径均通过非零旧 allowance 场景，且 BSC/Base 授权交易数量与既有行为一致。
 
 ### Phase 2：Ethereum Handler 候选
+
+状态：已完成，候选已冻结且未部署。
 
 创建：
 
@@ -212,6 +218,8 @@ ca/ethereum/
 
 ### Phase 3：用户部署与部署后验收
 
+状态：当前等待用户部署。
+
 1. 交付 Handler source SHA-256、creation/runtime hash、长度和编译参数。
 2. 用户使用与 Base 相同的部署钱包自行部署；本项目不接触私钥、不广播交易。
 3. 用户提供完整 Handler 地址和部署交易哈希。
@@ -223,6 +231,8 @@ ca/ethereum/
 门禁：上述验收完成前，不把 Chain ID `1` 加入生产可选择 Registry。
 
 ### Phase 4：链级前端接入
+
+状态：Core/Token/RouteFi/Gas/Liquidity dormant Profile 已提前完成；Handler Profile、生产 RPC、Descriptor 与 Registry 激活必须等待 Phase 3 验收。
 
 #### 最小链描述与基础配置
 
@@ -261,6 +271,8 @@ src/ecosystems/evm/config/profiles/ethereum/liquidity.ts
 
 ### Phase 5：自动化、首屏与 Bundle 门禁
 
+状态：部署前可执行部分已完成。235 个单测文件/1515 项测试、25 项 Chromium E2E、TypeScript、lint、RPC、i18n、静态资源、生产日志、Vite 构建、Bundle 和严格首屏门禁均通过；Ethereum 生产场景、跨链首屏测量与 Chrome 检查等待 Phase 4 激活后执行。
+
 本节的“回归矩阵”已由用户确认，指自动化测试、构建/Bundle/首屏性能对比和 Chrome 只读检查，不会自动执行 BSC、Base、Solana 或 Ethereum 的真实交易。
 
 - 扩展 `SelectableEvmChainId`、Registry 穷尽类型和 descriptor/legacy chain 一致性测试。
@@ -296,6 +308,8 @@ pnpm run test:handler:ethereum-withdraw
 ```
 
 ### Phase 6：Chrome 与人工主网验收
+
+状态：等待 Handler 验收和生产链激活；不得在当前阶段提前执行真实写入。
 
 Chrome 只读验收：
 

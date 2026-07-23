@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-07-23
+更新时间：2026-07-24
 
 ## 项目定位
 
@@ -19,6 +19,14 @@
 - Base Handler 已部署并以独立前端配置接入 `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`，外部部署记录仍独立保存在 `ca/base/deployments/base-mainnet.json`，未进入 `.env`。合约固定充值样本为 `0.0001 ETH`，链上余额已只读确认；使用真实预充值余额的 direct-reverse 三阶段测税通过且 `eth_call` 前后余额不变。Base 只启用 V2/V3 route-aware 现价与逐腿同池直接反转测税，不调用池类型检测、legacy 价格或 independent-route 测税；固定路线成功和 routeHash 变化会触发独立当前价刷新，失败沿用候补且不阻断 RouteFi 全协议路线和提交。真实钱包授权、Swap 与 Liquidity 主网写入仍须按人工清单再次确认完整目标地址和小额金额。
 - Base Handler 的测税 Route 发现、反向 hash 和固定反向报价统一复用 RouteFi direct RPC failover，不再因排序首节点空 revert 而提前结束。`RUSSELL 0x0C5142BC58f9A61AB8C3D2085DD2F4e550c5cE0B` 与 `TRUMP 0x2e1d332893Dc16124194E598a29866D2d5e8786b` 已通过真实 Base `eth_call` 买入 Route、V2/V3 直接反转及已部署 Handler 三阶段测税；TRUMP 首次复核遇到官方 RPC 限流，再次只读复核通过，全程未广播交易。
 - 2026-07-22 自动化回归覆盖 225 个单元测试文件、1438 项测试和 25 项 E2E；lint、RPC 配置、i18n、TypeScript、生产构建、静态资源与首屏 runtime 边界均通过。Base QuoteEngine 与 SwapExecutor 已完成跨节点 bytecode 校验及只读报价、执行模拟和 Gas 估算；未广播交易。
+
+## Ethereum Mainnet 接入
+
+- Ethereum Mainnet（Chain ID `1`）当前处于部署前完成、等待用户部署 Handler 的门禁状态，尚未加入生产网络列表、Typed Registry 或 `rpc-nodes.json`，不会改变 BSC、Base、Solana 的默认网络、业务路径或首屏加载。
+- 已完成 RouteFi-only selection 共享能力、Ethereum dormant Core/Token/RouteFi/Gas/Liquidity Profile、按 Chain ID 与完整地址限定的 USDT `approve(0) -> approve(target)` 授权策略，以及绝对 legacy `gasPrice` 固定档低于当前 `baseFeePerGas` 时的展示禁用和提交拦截。Ethereum 以 `expectedBlockTimeMs=12_000` 继续由共享公式派生 `40_000ms` 活跃刷新周期与 `80_000ms` 报价 freshness；BSC/Base 的既有派生值不变。
+- `ca/ethereum/Handler.sol` 已完成部署候选、编译指纹、RouteFi Exact Input/Output 与固定路线、四 RPC state override、安全 Harness、Oracle stale、L1 无 Sequencer 分支和提款保护验证；未部署、签名、充值或广播。用户回传 Handler 地址和部署交易哈希并通过部署后验收前，不创建 Handler Profile，也不激活 Ethereum。
+- 部署前最终回归已通过 235 个单测文件/1515 项单元测试与 25 项 Chromium E2E，TypeScript、lint、RPC、i18n、静态资源、生产日志、Vite 生产构建、Bundle 和严格首屏门禁均通过。当前 SwapPage 为 21,124B/20.63KiB、LiquidityPage 为 14,378B/14.04KiB，App 首屏未出现 Ethereum RPC、代币、RouteFi 地址或 dormant Profile；E2E 使用预置“公告已读”状态隔离与交易无关的线上公告自动弹层。
+- 当前事实、部署参数、剩余门禁与验收顺序统一以 [`ethereum-mainnet-integration-plan.md`](ethereum-mainnet-integration-plan.md) 和 [`manual-verification/ethereum-mainnet.md`](manual-verification/ethereum-mainnet.md) 为准。
 
 ## 已实现功能
 
@@ -148,6 +156,7 @@
 ## 当前未完成事项
 
 - 当前无公告静态 JSON 对接待办；线上 Manifest 已启用该资源，当前 payload 为合法空列表，后续由管理员直接维护发布。
+- Ethereum Mainnet 等待用户部署 `ca/ethereum/Handler.sol` 并回传完整 EIP-55 合约地址和部署交易哈希；部署后还需完成 bytecode/owner/非代理/Oracle/固定路线验收，再接入 Handler Profile、生产 RPC、Typed Registry 与 Chrome/人工主网验收。
 
 Base 的生产 Origin/CORS、真实钱包切链以及小额 Swap/Liquidity 写入仍待人工验收，详见 [`manual-verification/base-mainnet.md`](manual-verification/base-mainnet.md)。任何真实主网写入都需要用户再次确认完整目标地址和金额。
 
