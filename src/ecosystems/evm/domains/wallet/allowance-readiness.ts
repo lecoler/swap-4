@@ -3,7 +3,6 @@ import { ZERO_ADDRESS } from '../../config/chains';
 import { logDevEvent } from '../../../../shared/debug/dev-event-log';
 import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
 import type { Address, TxPayload } from '../routefi/types';
-import { MAX_UINT256_APPROVAL } from './approval';
 import { decodeErc20AllowanceResult, encodeErc20AllowanceCall, readErc20Allowance } from './allowance';
 
 export type AllowanceCacheStatus = 'ready' | 'failed' | 'stale';
@@ -169,11 +168,11 @@ export function buildAllowanceReadItem(input: {
   };
 }
 
-function approvedAllowanceKeyFromTx(input: {
+function approvedAllowanceFromTx(input: {
   chainId: number;
   owner: Address;
   approveTx?: TxPayload;
-}): AllowanceReadinessKey | undefined {
+}): (AllowanceReadinessKey & { allowance: bigint }) | undefined {
   if (!input.approveTx) return undefined;
   try {
     const decoded = decodeFunctionData({
@@ -181,12 +180,13 @@ function approvedAllowanceKeyFromTx(input: {
       data: input.approveTx.data,
     });
     if (decoded.functionName !== 'approve') return undefined;
-    const [spender] = decoded.args;
+    const [spender, allowance] = decoded.args;
     return {
       chainId: input.chainId,
       owner: input.owner,
       token: input.approveTx.to,
       spender,
+      allowance,
     };
   } catch {
     return undefined;
@@ -198,9 +198,9 @@ export function writeApprovedAllowanceFromTx(input: {
   owner: Address;
   approveTx?: TxPayload;
 }): boolean {
-  const key = approvedAllowanceKeyFromTx(input);
-  if (!key) return false;
-  setCachedAllowance({ ...key, allowance: MAX_UINT256_APPROVAL, status: 'ready' });
+  const approved = approvedAllowanceFromTx(input);
+  if (!approved) return false;
+  setCachedAllowance({ ...approved, status: 'ready' });
   return true;
 }
 
@@ -210,14 +210,14 @@ export async function refreshApprovedAllowanceFromTx(input: {
   approveTx?: TxPayload;
   read?: AllowanceReader;
 }): Promise<boolean> {
-  const key = approvedAllowanceKeyFromTx(input);
-  if (!key) return false;
-  setCachedAllowance({ ...key, allowance: MAX_UINT256_APPROVAL, status: 'ready' });
+  const approved = approvedAllowanceFromTx(input);
+  if (!approved) return false;
+  setCachedAllowance({ ...approved, status: 'ready' });
   try {
-    await refreshAllowanceReady({ ...key, read: input.read });
+    await refreshAllowanceReady({ ...approved, read: input.read });
   } catch {
-    // approve receipt 已成功时保留乐观最大额度；RPC 短暂失败不应引导用户重复授权。
-    setCachedAllowance({ ...key, allowance: MAX_UINT256_APPROVAL, status: 'ready' });
+    // approve receipt 已成功时保留 calldata 中的准确额度；RPC 短暂失败不应引导用户重复授权。
+    setCachedAllowance({ ...approved, status: 'ready' });
   }
   return true;
 }

@@ -250,118 +250,127 @@ export async function runRouteFiSubmitRuntime({
         return;
       }
 
-      const existingApproval = findPendingRouteFiApproval(
-        input.chainId,
-        activeWallet.account,
-        resolvedFinalQuote.approveTx,
-      );
-      if (existingApproval) {
-        notifyTxSubmitted({
-          id: existingApproval.id,
-          chainId: existingApproval.chainId,
-          title: existingApproval.record.title ?? t('Approval Transaction'),
-          txHash: existingApproval.txHash,
-          createdAt: existingApproval.createdAt,
-        });
-        input.onTradeRecorded?.(existingApproval.record);
-        input.setStatus('approvalPending');
-        const { waitForSubmittedTxReceipt } = await import('../../../domains/wallet/transactions');
-        let receipt: Awaited<ReturnType<typeof waitForSubmittedTxReceipt>>;
-        try {
-          receipt = await waitForSubmittedTxReceipt(activeWallet, existingApproval.txHash);
-        } catch {
+      const approvalTxs = resolvedFinalQuote.approveTxs?.length
+        ? resolvedFinalQuote.approveTxs
+        : [resolvedFinalQuote.approveTx];
+      for (const approvalTx of approvalTxs) {
+        assertCurrentRouteFiContext();
+        const existingApproval = findPendingRouteFiApproval(
+          input.chainId,
+          activeWallet.account,
+          approvalTx,
+        );
+        if (existingApproval) {
+          notifyTxSubmitted({
+            id: existingApproval.id,
+            chainId: existingApproval.chainId,
+            title: existingApproval.record.title ?? t('Approval Transaction'),
+            txHash: existingApproval.txHash,
+            createdAt: existingApproval.createdAt,
+          });
+          input.onTradeRecorded?.(existingApproval.record);
           input.setStatus('approvalPending');
-          return;
-        }
-        if (receipt.status === 'reverted') {
-          notifyTxFailed(existingApproval.id);
-          input.onTradeRecorded?.({ ...existingApproval.record, status: 'failed' });
-          removePendingRouteFiSubmission(input.chainId, activeWallet.account, existingApproval.id);
-          throw new HandledRouteFiSubmitError('ROUTEFI_APPROVE_REVERTED', 'error');
-        }
-        notifyTxSuccess(existingApproval.id);
-        input.onTradeRecorded?.({ ...existingApproval.record, status: 'success' });
-        await refreshApprovedAllowanceFromTx({
-          chainId: input.chainId,
-          owner: activeWallet.account,
-          approveTx: existingApproval.approveTx,
-        });
-        removePendingRouteFiSubmission(input.chainId, activeWallet.account, existingApproval.id);
-        await rebuildAfterApproval();
-        return;
-      }
-
-      input.setStatus('approving');
-      const preparedApproveTx = await prepareRouteFiTransaction({
-        client: routeFiPublicClient(activeWallet),
-        account: activeWallet.account,
-        tx: resolvedFinalQuote.approveTx,
-        gasPriceWei: input.gasPriceWei ?? '',
-        fallbackEstimateGas: (estimateInput) =>
-          estimateRouteFiGasWithPublicFallback(input.chainId, estimateInput),
-      });
-      assertCurrentRouteFiContext();
-      const preparedFinalQuote = { ...resolvedFinalQuote, approveTx: preparedApproveTx };
-      const { submitApproveTx, waitForSubmittedTxReceipt } = await import('../../../domains/wallet/transactions');
-      assertCurrentRouteFiContext();
-      await submitApproveTx(activeWallet, preparedFinalQuote, async (approveHash) => {
-        const createdAt = Date.now();
-        const id = routeFiTrackingId('approval', input.chainId, approveHash);
-        const record: TradeRecord = {
-          id,
-          chainId: input.chainId,
-          wallet: activeWallet.account,
-          type: 'approve',
-          status: 'submitted',
-          title: t('Approval Transaction'),
-          tokenInSymbol: inputToken.symbol,
-          txHash: approveHash,
-          createdAt,
-        };
-        notifyTxSubmitted({
-          id,
-          chainId: input.chainId,
-          title: record.title ?? t('Approval Transaction'),
-          txHash: approveHash,
-          createdAt,
-        });
-        input.onTradeRecorded?.(record);
-        savePendingRouteFiSubmission({
-          kind: 'approval',
-          id,
-          chainId: input.chainId,
-          wallet: activeWallet.account,
-          txHash: approveHash,
-          approveTx: preparedApproveTx,
-          context: {
-            quoteKey: submitContext.quoteKey,
-            tokenInAddress: inputToken.address,
-            tokenOutAddress: outputToken.address,
-          },
-          record,
-          createdAt,
-        });
-        try {
-          const receipt = await waitForSubmittedTxReceipt(activeWallet, approveHash);
+          const { waitForSubmittedTxReceipt } = await import('../../../domains/wallet/transactions');
+          let receipt: Awaited<ReturnType<typeof waitForSubmittedTxReceipt>>;
+          try {
+            receipt = await waitForSubmittedTxReceipt(activeWallet, existingApproval.txHash);
+          } catch {
+            input.setStatus('approvalPending');
+            return;
+          }
           if (receipt.status === 'reverted') {
-            notifyTxFailed(id);
-            input.onTradeRecorded?.({ ...record, status: 'failed' });
-            removePendingRouteFiSubmission(input.chainId, activeWallet.account, id);
+            notifyTxFailed(existingApproval.id);
+            input.onTradeRecorded?.({ ...existingApproval.record, status: 'failed' });
+            removePendingRouteFiSubmission(input.chainId, activeWallet.account, existingApproval.id);
             throw new HandledRouteFiSubmitError('ROUTEFI_APPROVE_REVERTED', 'error');
           }
-          notifyTxSuccess(id);
-          input.onTradeRecorded?.({ ...record, status: 'success' });
+          notifyTxSuccess(existingApproval.id);
+          input.onTradeRecorded?.({ ...existingApproval.record, status: 'success' });
           await refreshApprovedAllowanceFromTx({
             chainId: input.chainId,
             owner: activeWallet.account,
-            approveTx: preparedApproveTx,
+            approveTx: existingApproval.approveTx,
           });
-          removePendingRouteFiSubmission(input.chainId, activeWallet.account, id);
-        } catch (receiptError) {
-          if (receiptError instanceof HandledRouteFiSubmitError) throw receiptError;
-          throw new HandledRouteFiSubmitError('ROUTEFI_APPROVE_STATUS_UNKNOWN', 'approvalPending');
+          removePendingRouteFiSubmission(input.chainId, activeWallet.account, existingApproval.id);
+          continue;
         }
-      });
+
+        input.setStatus('approving');
+        const preparedApproveTx = await prepareRouteFiTransaction({
+          client: routeFiPublicClient(activeWallet),
+          account: activeWallet.account,
+          tx: approvalTx,
+          gasPriceWei: input.gasPriceWei ?? '',
+          fallbackEstimateGas: (estimateInput) =>
+            estimateRouteFiGasWithPublicFallback(input.chainId, estimateInput),
+        });
+        assertCurrentRouteFiContext();
+        const preparedFinalQuote = {
+          ...resolvedFinalQuote,
+          approveTx: preparedApproveTx,
+          approveTxs: [preparedApproveTx],
+        };
+        const { submitApproveTx, waitForSubmittedTxReceipt } = await import('../../../domains/wallet/transactions');
+        assertCurrentRouteFiContext();
+        await submitApproveTx(activeWallet, preparedFinalQuote, async (approveHash) => {
+          const createdAt = Date.now();
+          const id = routeFiTrackingId('approval', input.chainId, approveHash);
+          const record: TradeRecord = {
+            id,
+            chainId: input.chainId,
+            wallet: activeWallet.account,
+            type: 'approve',
+            status: 'submitted',
+            title: t('Approval Transaction'),
+            tokenInSymbol: inputToken.symbol,
+            txHash: approveHash,
+            createdAt,
+          };
+          notifyTxSubmitted({
+            id,
+            chainId: input.chainId,
+            title: record.title ?? t('Approval Transaction'),
+            txHash: approveHash,
+            createdAt,
+          });
+          input.onTradeRecorded?.(record);
+          savePendingRouteFiSubmission({
+            kind: 'approval',
+            id,
+            chainId: input.chainId,
+            wallet: activeWallet.account,
+            txHash: approveHash,
+            approveTx: preparedApproveTx,
+            context: {
+              quoteKey: submitContext.quoteKey,
+              tokenInAddress: inputToken.address,
+              tokenOutAddress: outputToken.address,
+            },
+            record,
+            createdAt,
+          });
+          try {
+            const receipt = await waitForSubmittedTxReceipt(activeWallet, approveHash);
+            if (receipt.status === 'reverted') {
+              notifyTxFailed(id);
+              input.onTradeRecorded?.({ ...record, status: 'failed' });
+              removePendingRouteFiSubmission(input.chainId, activeWallet.account, id);
+              throw new HandledRouteFiSubmitError('ROUTEFI_APPROVE_REVERTED', 'error');
+            }
+            notifyTxSuccess(id);
+            input.onTradeRecorded?.({ ...record, status: 'success' });
+            await refreshApprovedAllowanceFromTx({
+              chainId: input.chainId,
+              owner: activeWallet.account,
+              approveTx: preparedApproveTx,
+            });
+            removePendingRouteFiSubmission(input.chainId, activeWallet.account, id);
+          } catch (receiptError) {
+            if (receiptError instanceof HandledRouteFiSubmitError) throw receiptError;
+            throw new HandledRouteFiSubmitError('ROUTEFI_APPROVE_STATUS_UNKNOWN', 'approvalPending');
+          }
+        });
+      }
       await rebuildAfterApproval();
       return;
     }

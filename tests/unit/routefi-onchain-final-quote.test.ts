@@ -22,6 +22,7 @@ const recipient = '0x4444444444444444444444444444444444444444' as const;
 const usdtAddress = '0x55d398326f99059ff775485246999027b3197955' as const;
 const memeAddress = '0x2222222222222222222222222222222222222222' as const;
 const baseUsdcAddress = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913' as const;
+const ethereumUsdtAddress = '0xdAC17F958D2ee523a2206206994597C13D831ec7' as const;
 const routeHash = `0x${'a'.repeat(64)}` as const;
 const emptyBytes32 = `0x${'0'.repeat(64)}` as const;
 const nowMs = 1_700_000_000_000;
@@ -53,6 +54,13 @@ const baseUsdc: Token = {
   chainId: 8453,
   address: baseUsdcAddress,
   symbol: 'USDC',
+  decimals: 6,
+};
+
+const ethereumUsdt: Token = {
+  chainId: 1,
+  address: ethereumUsdtAddress,
+  symbol: 'USDT',
   decimals: 6,
 };
 
@@ -368,6 +376,53 @@ describe('buildRouteFiOnchainFinalQuote', () => {
     const decoded = decodeFunctionData({ abi: ERC20_ABI, data: finalQuote.approveTx!.data });
     expect(decoded.functionName).toBe('approve');
     expect(decoded.args).toEqual([raw.config.contracts.swapExecutor, MAX_UINT256_APPROVAL]);
+  });
+
+  it('builds reset and max approval calls for a nonzero insufficient Ethereum USDT allowance', async () => {
+    const baseRaw = rawQuote({
+      params: {
+        tokenIn: ethereumUsdt.address,
+        tokenOut: ZERO_ADDRESS,
+        amountIn: 100n,
+        amountOut: 0n,
+        feeMode: FeeMode.FROM_INPUT,
+      },
+    });
+    const raw: RouteFiOnchainRawQuote = {
+      ...baseRaw,
+      config: {
+        enabled: true,
+        chainId: 1,
+        chainName: 'Ethereum',
+        nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+        contracts: {
+          quoteEngine: '0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09',
+          swapExecutor: '0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36',
+        },
+        defaultSlippageBps: 100,
+        defaultDeadlineSeconds: 300,
+      },
+    };
+
+    const finalQuote = await buildRouteFiOnchainFinalQuote({
+      chainId: 1,
+      quote: quoteResult(raw),
+      inputToken: ethereumUsdt,
+      account,
+      publicClient: publicClient(10n),
+      now: () => nowMs,
+    });
+
+    expect(finalQuote.needApprove).toBe(true);
+    expect(finalQuote.approveTxs).toHaveLength(2);
+    const approvalAmounts = finalQuote.approveTxs!.map((tx) => {
+      const decoded = decodeFunctionData({ abi: ERC20_ABI, data: tx.data });
+      expect(decoded.functionName).toBe('approve');
+      expect(decoded.args[0]).toBe(raw.config.contracts.swapExecutor);
+      return decoded.args[1];
+    });
+    expect(approvalAmounts).toEqual([0n, MAX_UINT256_APPROVAL]);
+    expect(finalQuote.approveTx).toEqual(finalQuote.approveTxs?.[0]);
   });
 
   it('uses maxAmountIn as native value for exact-output swaps', async () => {

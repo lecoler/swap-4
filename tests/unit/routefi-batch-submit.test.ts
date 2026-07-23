@@ -73,6 +73,34 @@ describe('RouteFi atomic batch submission', () => {
     });
   });
 
+  it('keeps reset, target approval, and swap ordered in one atomic batch', async () => {
+    const request = vi.fn(async ({ method }: { method: string }) => {
+      if (method === 'wallet_sendCalls') return { id: 'batch_reset' };
+      throw new Error(`Unexpected method ${method}`);
+    });
+    const quote = finalQuote({
+      approveTxs: [
+        { to: token, data: '0x0000' },
+        { to: token, data: '0xffff' },
+      ],
+    });
+
+    await expect(submitRouteFiAtomicBatch(wallet(request), quote, {
+      capabilityAlreadyRefreshed: true,
+    })).resolves.toEqual({ batchId: 'batch_reset' });
+
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({
+      method: 'wallet_sendCalls',
+      params: [expect.objectContaining({
+        calls: [
+          { to: token, data: '0x0000' },
+          { to: token, data: '0xffff' },
+          { to: executor, data: '0x5678', value: '0x10' },
+        ],
+      })],
+    }));
+  });
+
   it('rejects a final quote without a required approval call', async () => {
     const request = vi.fn();
     await expect(submitRouteFiAtomicBatch(wallet(request), finalQuote({ approveTx: undefined })))

@@ -6,6 +6,7 @@ import type { FinalQuote, Token, TxPayload } from '../types';
 import { ERC20_ABI, SWAP_EXECUTOR_ABI } from './abi';
 import type { QuoteParams, RouteFiOnchainRawQuote, RouteFiOnchainRoute } from './types';
 import { MAX_UINT256_APPROVAL } from '../../wallet/approval';
+import { resolveErc20ApprovalAmounts } from '../../wallet/approval-policy';
 import { readErc20Allowance, type AllowanceReadClient } from '../../wallet/allowance';
 import { ensureAllowanceReady, getAllowanceReadinessSnapshot } from '../../wallet/allowance-readiness';
 import { resolveRouteFiSubmissionBounds } from './submit-policy';
@@ -143,14 +144,27 @@ export async function buildRouteFiOnchainFinalQuote(options: BuildRouteFiOnchain
     options.publicClient,
     options.allowanceMode,
   );
-  // BNB 不走 ERC20 allowance；ERC20 只在当前授权不足时触发 approve，实际授权给 uint256.max。
-  const needApprove = !isNativeToken(options.inputToken) && allowance < bounds.requiredInput;
+  // Native token 不走 ERC20 allowance。Ethereum USDT 在非零旧额度不足时先清零，再授权目标额度。
+  const approvalAmounts = isNativeToken(options.inputToken)
+    ? []
+    : resolveErc20ApprovalAmounts({
+        chainId: options.chainId,
+        token: options.inputToken.address,
+        currentAllowance: allowance,
+        requiredAmount: bounds.requiredInput,
+        targetAmount: MAX_UINT256_APPROVAL,
+      });
+  const approveTxs = approvalAmounts.map((amount) => (
+    buildApproveTx(options.inputToken, spender, amount)
+  ));
+  const needApprove = approveTxs.length > 0;
   const deadline = getDeadline(raw, options.now ?? Date.now);
 
   return {
     finalQuoteId: `onchain-fixed-route-${options.quote.requestKey}`,
     needApprove,
-    approveTx: needApprove ? buildApproveTx(options.inputToken, spender, MAX_UINT256_APPROVAL) : undefined,
+    approveTxs: needApprove ? approveTxs : undefined,
+    approveTx: approveTxs[0],
     swapTx: buildSwapTx(raw, options.inputToken, recipient, deadline, bounds),
     expiresAt: new Date(Number(deadline) * 1000).toISOString(),
   };

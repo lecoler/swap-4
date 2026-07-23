@@ -66,9 +66,10 @@ export async function submitBatchedFinalQuote(
   finalQuote: FinalQuote,
   options: SubmitTxOptions = {},
 ): Promise<{ batchId: string; swapHash?: `0x${string}` }> {
-  const txs = finalQuote.needApprove && finalQuote.approveTx
-    ? [finalQuote.approveTx, finalQuote.swapTx]
-    : [finalQuote.swapTx];
+  const approvalTxs = finalQuote.needApprove && finalQuote.approveTx
+    ? (finalQuote.approveTxs?.length ? finalQuote.approveTxs : [finalQuote.approveTx])
+    : [];
+  const txs = [...approvalTxs, finalQuote.swapTx];
   const result = await submitAtomicBatchIfAvailable(state, txs, { skipSupportCheck: true, gasOverrides: options.gasOverrides });
   if (!result.submitted || !result.batchId) throw new Error('EIP5792_BATCH_UNAVAILABLE');
   return { batchId: result.batchId, swapHash: result.txHash };

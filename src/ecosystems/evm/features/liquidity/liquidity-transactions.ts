@@ -10,6 +10,7 @@ import { normalizeEvmTxHash } from '../../domains/wallet/tx-hash';
 import { resolveSubmittedGasLimit, toOptionalBigInt } from '../../domains/wallet/tx-gas';
 import type { LiquidityTxPlan } from './types';
 import { shouldEstimateLiquidityContractGas } from './config/dex-config';
+import { resolveErc20ApprovalAmounts } from '../../domains/wallet/approval-policy';
 
 export type LiquidityApprovalRequest = LiquidityErc20ApprovalRequest;
 
@@ -75,11 +76,11 @@ async function submitLiquidityTxAndWait(
   return hash;
 }
 
-async function buildErc20ApprovalTxIfNeeded(
+async function buildErc20ApprovalTxsIfNeeded(
   state: WalletState,
   approval: LiquidityErc20ApprovalRequest,
-): Promise<LiquidityTxPlan | undefined> {
-  if (approval.amount <= 0n) return undefined;
+): Promise<LiquidityTxPlan[]> {
+  if (approval.amount <= 0n) return [];
   const publicClient = createPublicReadClient(state.chainId);
   const allowance = await publicClient.readContract({
     address: approval.token,
@@ -87,21 +88,28 @@ async function buildErc20ApprovalTxIfNeeded(
     functionName: 'allowance',
     args: [state.account, approval.spender],
   });
-  if (allowance >= approval.amount) return undefined;
-
-  return {
+  return resolveErc20ApprovalAmounts({
+    chainId: state.chainId,
+    token: approval.token,
+    currentAllowance: allowance,
+    requiredAmount: approval.amount,
+    targetAmount: approval.amount,
+  }).map((amount) => ({
     to: approval.token,
     data: encodeFunctionData({
       abi: erc20Abi,
       functionName: 'approve',
-      args: [approval.spender, approval.amount],
+      args: [approval.spender, amount],
     }),
-    description: 'approve liquidity spender',
-  };
+    description: amount === 0n ? 'reset liquidity spender approval' : 'approve liquidity spender',
+  }));
 }
 
-async function buildApprovalTxIfNeeded(state: WalletState, approval: LiquidityApprovalRequest): Promise<LiquidityTxPlan | undefined> {
-  return buildErc20ApprovalTxIfNeeded(state, approval);
+async function buildApprovalTxsIfNeeded(
+  state: WalletState,
+  approval: LiquidityApprovalRequest,
+): Promise<LiquidityTxPlan[]> {
+  return buildErc20ApprovalTxsIfNeeded(state, approval);
 }
 
 export async function resolveLiquidityApprovalTxs(
@@ -110,8 +118,7 @@ export async function resolveLiquidityApprovalTxs(
 ): Promise<LiquidityTxPlan[]> {
   const txs: LiquidityTxPlan[] = [];
   for (const approval of approvals) {
-    const tx = await buildApprovalTxIfNeeded(state, approval);
-    if (tx) txs.push(tx);
+    txs.push(...await buildApprovalTxsIfNeeded(state, approval));
   }
   return txs;
 }

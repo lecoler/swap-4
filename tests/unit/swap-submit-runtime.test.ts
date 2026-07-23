@@ -447,6 +447,94 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(refreshApprovedAllowanceFromTxMock).toHaveBeenCalledOnce();
   });
 
+  it('submits an ordered reset-to-zero approval plan before refreshing the quote', async () => {
+    const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '1' };
+    const quote = routeFiQuote(executableQuoteKey, preview);
+    const resetTx = { to: usdt.address, data: '0x0000' as const };
+    const targetTx = { to: usdt.address, data: '0xffff' as const };
+    const approvalQuote: FinalQuote = {
+      finalQuoteId: 'onchain-fixed-route-quote-key',
+      needApprove: true,
+      approveTx: resetTx,
+      approveTxs: [resetTx, targetTx],
+      swapTx,
+    };
+    const requestExecutableQuoteRefresh = vi.fn();
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce(approvalQuote);
+    prepareRouteFiTransactionMock
+      .mockImplementationOnce(async ({ tx }) => ({ ...tx, gas: '60000' }))
+      .mockImplementationOnce(async ({ tx }) => ({ ...tx, gas: '61000' }));
+
+    await runSwapSubmit(buildInput({
+      quoteResult: quote,
+      preview,
+      tokenIn: usdt,
+      tokenOut: bnb,
+      requestExecutableQuoteRefresh,
+      latestSwapAsyncContextRef: {
+        current: {
+          quoteKey: reverseExecutableQuoteKey,
+          tokenInAddress: usdt.address,
+          tokenOutAddress: bnb.address,
+          account: wallet.account,
+        },
+      },
+    }));
+
+    expect(prepareRouteFiTransactionMock.mock.calls.map(([input]) => input.tx)).toEqual([
+      resetTx,
+      targetTx,
+    ]);
+    expect(submitApproveTxMock).toHaveBeenCalledTimes(2);
+    expect(refreshApprovedAllowanceFromTxMock).toHaveBeenCalledTimes(2);
+    expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the reset receipt and returns to preview when the user rejects the target approval', async () => {
+    const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '1' };
+    const quote = routeFiQuote(executableQuoteKey, preview);
+    const resetTx = { to: usdt.address, data: '0x0000' as const };
+    const targetTx = { to: usdt.address, data: '0xffff' as const };
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce({
+      finalQuoteId: 'onchain-fixed-route-quote-key',
+      needApprove: true,
+      approveTx: resetTx,
+      approveTxs: [resetTx, targetTx],
+      swapTx,
+    });
+    prepareRouteFiTransactionMock.mockImplementation(async ({ tx }) => tx);
+    submitApproveTxMock
+      .mockImplementationOnce(async (_wallet, _finalQuote, waitForReceipt) => {
+        const hash = `0x${'1'.repeat(64)}` as const;
+        await waitForReceipt(hash);
+        return hash;
+      })
+      .mockRejectedValueOnce({ code: 4001, message: 'User rejected the request.' });
+    const setStatus = vi.fn();
+    const setError = vi.fn();
+
+    await runSwapSubmit(buildInput({
+      quoteResult: quote,
+      preview,
+      tokenIn: usdt,
+      tokenOut: bnb,
+      setStatus,
+      setError,
+      latestSwapAsyncContextRef: {
+        current: {
+          quoteKey: reverseExecutableQuoteKey,
+          tokenInAddress: usdt.address,
+          tokenOutAddress: bnb.address,
+          account: wallet.account,
+        },
+      },
+    }));
+
+    expect(refreshApprovedAllowanceFromTxMock).toHaveBeenCalledOnce();
+    expect(setStatus).toHaveBeenLastCalledWith('previewReady');
+    expect(setError).toHaveBeenLastCalledWith('用户已取消');
+  });
+
   it('submits a supported atomic batch without estimating gas or refreshing capabilities', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '1' };
     const quote = routeFiQuote(executableQuoteKey, preview);

@@ -86,6 +86,7 @@ export interface TxPayload {
 export interface FinalQuote {
   finalQuoteId: string;
   needApprove: boolean;
+  approveTxs?: TxPayload[];
   approveTx?: TxPayload;
   swapTx: TxPayload;
   expiresAt?: string;

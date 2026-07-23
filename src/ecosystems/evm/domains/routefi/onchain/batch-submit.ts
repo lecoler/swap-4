@@ -65,11 +65,14 @@ export async function submitRouteFiAtomicBatch(
   if (!finalQuote.needApprove || !finalQuote.approveTx) {
     throw new Error('ROUTEFI_ATOMIC_APPROVAL_REQUIRED');
   }
+  const approvalTxs = finalQuote.approveTxs?.length
+    ? finalQuote.approveTxs
+    : [finalQuote.approveTx];
   if (!options.capabilityAlreadyRefreshed && !await refreshAtomicBatchSupport(wallet)) {
     throw new Error('ROUTEFI_ATOMIC_BATCH_UNAVAILABLE');
   }
   const batchId = await requestAtomicBatch(wallet, [
-    walletManagedCall(finalQuote.approveTx),
+    ...approvalTxs.map(walletManagedCall),
     walletManagedCall(finalQuote.swapTx),
   ]);
   return { batchId };

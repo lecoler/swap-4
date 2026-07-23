@@ -92,4 +92,24 @@ describe('allowance readiness cache', () => {
     expect(read).toHaveBeenCalledOnce();
     expect(getCachedAllowance(key)?.allowance).toBe(987n);
   });
+
+  it('keeps the encoded reset amount when the post-receipt allowance read fails', async () => {
+    const approveTx = {
+      to: key.token,
+      data: encodeFunctionData({
+        abi: erc20Abi,
+        functionName: 'approve',
+        args: [key.spender, 0n],
+      }),
+    };
+
+    await expect(refreshApprovedAllowanceFromTx({
+      chainId: key.chainId,
+      owner: key.owner,
+      approveTx,
+      read: vi.fn().mockRejectedValue(new Error('temporary RPC failure')),
+    })).resolves.toBe(true);
+
+    expect(getCachedAllowance(key)?.allowance).toBe(0n);
+  });
 });
