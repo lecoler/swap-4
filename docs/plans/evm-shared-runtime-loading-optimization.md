@@ -36,19 +36,22 @@
 
 ## 当前基线
 
-当前构建由 Vite 7.3.6 处理 942 个模块。最近一次本地 Bundle 报告：
+当前构建由 Vite 7.3.6 处理 942 个模块。以下 Bundle 数据统一采用
+`scripts/report-bundle-budget.mjs` 生成的原始 gzip bytes，并以 `bytes / 1024`
+显示为 KiB；硬门禁最终比较整数 bytes，不使用 Vite 控制台的十进制 kB
+作为预算口径。
 
 | 指标 | 当前值 | 当前预算/状态 |
 | --- | ---: | --- |
-| `SwapPage` gzip | 21,627B | 硬上限 21,632B，仅剩 5B |
-| `LiquidityPage` gzip | 15.51KB | 超过 15KB 普通页面预算 |
-| `SolanaShell` gzip | 15.15KB | 低于 18KB |
-| `SolanaShell` 静态闭包 | 36.37KB | 超过 36KB 硬门禁 |
-| `evm-viem` gzip | 70.54KB | 单 chunk 低于 90KB 建议值 |
-| `evm-crypto` gzip | 19.15KB | 被 `evm-viem` 静态依赖 |
-| EVM viem+crypto 实际闭包 | 89.69KB | 尚无独立闭包预算 |
+| `SwapPage` gzip | 21,627B / 21.12KiB | 硬上限 21,632B，仅剩 5B |
+| `LiquidityPage` gzip | 15.51KiB | 超过 15KiB 普通页面预算 |
+| `SolanaShell` gzip | 15.15KiB | 低于 18KiB |
+| `SolanaShell` 静态闭包 | 36.37KiB | 超过 36KiB 硬门禁 |
+| `evm-viem` gzip | 68.88KiB | 单 chunk 低于 90KiB 建议值 |
+| `evm-crypto` gzip | 18.71KiB | 被 `evm-viem` 静态依赖 |
+| EVM viem+crypto 实际闭包 | 87.59KiB | 尚无独立闭包预算 |
 
-Fast 4G + 4× CPU 本地场景：
+以下 Fast 4G + 4× CPU Base/BSC 数据来自本轮人工临时测量：
 
 | 场景 | Swap Core Ready | Core JS | Core 脚本请求 |
 | --- | ---: | ---: | ---: |
@@ -57,61 +60,84 @@ Fast 4G + 4× CPU 本地场景：
 | Base 未连接 | 1977ms | 88,907B | 25 |
 | Base 已授权 | 1995ms | 88,907B | 25 |
 
-Base 与 BSC Core 资源完全相同，证明当前已经复用同一套 EVM 构建图。主要优化空间位于 Core Ready 后的后台任务：Base 未连接/已授权场景在 Core Ready 后到第 3 秒分别继续下载约 137KB/109KB 脚本，其中 viem+crypto 与 Banner/LCP 存在竞争。
+Base 与 BSC Core 资源集合相同，与当前代码共用 EVM 入口的事实一致。主要优化空间位于 Core Ready 后的后台任务：Base 未连接/已授权场景在 Core Ready 后到第 3 秒分别继续下载约 137KiB/109KiB 脚本，其中 viem+crypto 与 Banner/LCP 存在竞争。
 
-以上耗时只作为本机开发基线。实施阶段应使用相同环境连续运行至少 3 次并比较中位数，不以单次公网 RPC/API 波动作为验收结论。
+现有 `scripts/measure-first-screen.mjs` 仍把 Provider 和用户偏好固定为 BSC，
+因此上述 Base 数值只能作为问题定位参考，不能作为正式回归基线。阶段 0
+完成自动化场景后，才生成唯一有效的正式基线。正式测量必须使用相同环境
+连续运行至少 3 次并比较中位数，不以单次公网 RPC/API 波动作为验收结论。
 
 ## 目标架构
 
-### 两层链配置
+### 三层链注册与配置
 
-第一层为 App/EvmShell 可静态使用的最小描述：
+第一层为 App 和网络选择器可静态使用的最小描述，字段名继续与现有
+`SelectableEvmNetwork.chainId` 对齐：
 
 ```ts
 interface EvmChainDescriptor {
-  id: number;
+  chainId: number;
   key: string;
   name: string;
   iconSrc: string;
-  nativeCurrency: NativeCurrency;
 }
 ```
 
-第二层为进入 EVM 后使用的强类型 Profile：
+第二层为确认进入目标 EVM 链后才加载的轻量 Core Profile，只保存 Swap
+核心确实需要的数据和 capability：
 
 ```ts
-interface EvmChainProfile {
+interface EvmCoreProfile {
   descriptor: EvmChainDescriptor;
+  nativeCurrency: NativeCurrency;
   expectedBlockTimeMs: number;
   feeConfigVersion: string;
   explorer: ExplorerConfig;
   wrappedNative: WrappedNativeConfig;
-  commonTokens: readonly Token[];
-  defaultPair: TokenPairConfig;
-  gasPresets: readonly GasSpeedPreset[];
-  routeFi: RouteFiOnchainConfig;
-  handler?: HandlerCapabilityConfig;
-  liquidity: readonly LiquidityDexConfig[];
-  market: MarketCapabilityConfig;
+  capabilities: {
+    routeFi: boolean;
+    handler: 'none' | 'legacy' | 'route-aware';
+    poolDetection: boolean;
+    internalPools: readonly InternalPoolKind[];
+    marketFallback: 'strict-pair' | 'highest-volume';
+  };
 }
 ```
 
-### 动态策略模块
-
-Profile 只保存数据和 capability，不静态导入所有实现。可选行为通过 loader 注册：
+第三层为 feature 级配置和实现 loader。common token、Gas、RouteFi 合约、
+Liquidity DEX、Handler ABI 和 BSC 内盘都不得汇总进一个静态大 Profile：
 
 ```ts
-interface EvmChainStrategyLoaders {
+interface EvmChainFeatureLoaders {
+  tokens: () => Promise<TokenProfile>;
+  gas: () => Promise<GasProfile>;
+  routeFi?: () => Promise<RouteFiProfile>;
+  liquidity: () => Promise<LiquidityProfile>;
   internalPools?: () => Promise<InternalPoolStrategy>;
   handler?: () => Promise<HandlerStrategy>;
   marketFallback?: () => Promise<MarketFallbackStrategy>;
 }
+
+interface EvmChainRegistration {
+  core: EvmCoreProfile;
+  loaders: EvmChainFeatureLoaders;
+}
+
+type EvmChainRegistry = Readonly<
+  Record<SelectableEvmChainId, () => Promise<EvmChainRegistration>>
+>;
 ```
 
+- Registry 使用逐链动态 import，并通过 `satisfies` 对全部 selectable EVM chain
+  做编译期穷尽检查。
+- Profile 模块求值阶段不得 import viem、ABI、client、RPC endpoint 或其他
+  feature runtime；地址 checksum 在测试/构建脚本校验，运行时地址字段使用
+  `0x${string}` 模板字面量类型。
 - BSC 注册内盘和 legacy Handler 策略。
 - Base 注册 route-aware Handler 和 Base 市场回退策略。
 - V2/V3、RouteFi、钱包、RPC、交易提交继续由通用引擎处理。
-- 新链只新增 Profile，只有出现真实行为差异时才新增策略模块。
+- common token、Liquidity 和其他链级数据只加载当前选中链版本。
+- 新链只新增 Registration；只有出现真实行为差异时才新增策略模块。
 
 ## 实施阶段
 
@@ -124,14 +150,17 @@ interface EvmChainStrategyLoaders {
    - 正式加入 BSC/Base 未连接、已授权四个 EVM 场景；
    - 保留无钱包和 Solana 场景；
    - 增加 BSC→Base、Base→BSC 的冷/热切链资源记录；
+   - 冷启动使用新 Browser Context 并禁用缓存，热切链复用同一 Context
+     和已下载资源，结果分组报告且不得混算；
    - 记录 Core Ready 前、Core Ready 至 LCP、LCP 后三个阶段的脚本字节；
    - 单独报告 `evm-viem + evm-crypto` 闭包是否在 LCP 前出现。
 2. 扩展 Bundle 报告：
    - 输出 viem+crypto 传递闭包；
-   - 输出各入口静态图的小于 1KB chunk 数量；
+   - 所有预算同时输出整数 gzip bytes 和 `bytes / 1024` KiB；
+   - 输出各入口静态图的小于 1KiB chunk 数量；
    - 输出 BSC/Base 专属模块被哪个入口静态引用。
-3. 先以最小影响方式把 `SolanaShell` 静态闭包恢复到 36KB 内。
-4. 将 `LiquidityPage` 恢复到 15KB 内，优先移动管理子流程或非首屏配置，不做无关重构。
+3. 先以最小影响方式把 `SolanaShell` 静态闭包恢复到 36KiB 内。
+4. 将 `LiquidityPage` 恢复到 15KiB 内，优先移动管理子流程或非首屏配置，不做无关重构。
 5. 重新生成唯一有效性能基线并更新 `docs/performance-budget.md`。
 
 #### 验收
@@ -139,8 +168,8 @@ interface EvmChainStrategyLoaders {
 - `pnpm run build` 通过。
 - `pnpm run report:bundle` 和 `pnpm run measure:first-screen` 通过。
 - Base/BSC 四个 EVM 场景没有跨生态 forbidden resource、控制台错误或横向溢出。
-- `SolanaShell` 静态闭包 `<= 36KB gzip`。
-- `LiquidityPage <= 15KB gzip`。
+- `SolanaShell` 静态闭包 `<= 36KiB gzip`。
+- `LiquidityPage <= 15KiB gzip`。
 
 #### 建议提交
 
@@ -179,7 +208,44 @@ interface EvmChainStrategyLoaders {
 
 `perf: avoid unnecessary allowance runtime loads`
 
-### 阶段 2：拆分 Selection Orchestrator
+### 阶段 2：建立最小 Typed Chain Registry
+
+#### 任务
+
+1. 在 `src/config` 保留 App 可静态消费的 `EvmChainDescriptor`，以
+   `chainId` 为唯一链标识，不再新增第二套 `id/chainId` 映射。
+2. 定义 `SelectableEvmChainId`、`EvmCoreProfile`、
+   `EvmChainFeatureLoaders` 和 `EvmChainRegistration`。
+3. Registry 对 BSC/Base 使用逐链动态 import，并以
+   `satisfies Readonly<Record<SelectableEvmChainId, ...>>` 做编译期穷尽检查。
+4. 第一批只迁移拆分 selection 所需的最小 capability：
+   - RouteFi 是否启用；
+   - Handler mode；
+   - pool detection；
+   - internal pool kinds；
+   - market fallback policy。
+5. 增加统一 `loadEvmChainRegistration(chainId)`：
+   - selectable chain 返回对应 Registration；
+   - 未知/非 selectable chain 明确失败；
+   - 不允许回退 BSC。
+6. Profile/Registry 模块不得 import viem、ABI、client、RPC endpoint、
+   common token 全表或 Liquidity 全量配置。
+7. 增加静态依赖图测试，证明加载 Base Registration 不会静态带入 BSC
+   Handler detect、内盘、Pancake/FSTSwap 配置，反向亦然。
+
+#### 验收
+
+- BSC/Base Registration 编译期穷尽且运行时可独立加载。
+- 未知 Chain ID 明确失败，不回退 BSC Gas、RouteFi、Handler 或默认币对。
+- App/entry 静态图不包含 EVM Profile 或 feature runtime。
+- Profile 模块求值不加载 viem/crypto。
+- 现有页面、路由、交易和缓存行为保持不变。
+
+#### 建议提交
+
+`refactor: introduce lazy typed EVM chain registry`
+
+### 阶段 3：拆分 Selection Orchestrator
 
 #### 任务
 
@@ -225,14 +291,16 @@ interface EvmChainStrategyLoaders {
 1. `refactor: split EVM selection runtimes`
 2. `perf: load chain selection capabilities on demand`
 
-### 阶段 3：缩减 viem 运行时闭包
+### 阶段 4：缩减 viem 运行时闭包
 
 #### 任务
 
-1. 建立三组可重复构建实验：
+1. 建立四组可重复构建实验：
    - 当前统一 `evm-viem` manual chunk；
    - 移除 viem manual chunk，由 Vite/Rollup 自动分割；
-   - ABI codec 与 public/wallet client 分组。
+   - ABI codec 与 public/wallet client 分组；
+   - `createClient` 配合独立 action import，由 action 接收 client，
+     与 decorated client/`extend` 方案对比 tree-shaking。
 2. 记录每组：
    - Swap Core 静态图；
    - 首次 Seed Quote；
@@ -241,7 +309,8 @@ interface EvmChainStrategyLoaders {
    - 首次交易提交；
    - 总下载字节、请求数、重复模块和长任务。
 3. 优先减少 `createPublicClient` 带入的完整 public actions：
-   - 评估 `createClient().extend(...)` 只扩展当前实际使用的 actions；
+   - 对比 `createClient().extend(...)` 与直接导入 `call`、`getBalance`、
+     `estimateGas` 等独立 action，不能预设 `extend` 一定更小；
    - RouteFi direct `eth_call` 评估复用轻量 endpoint fetch transport；
    - 保持 endpoint 健康统计、限流、冷却、failover 和错误分类不变。
 4. 将纯 ABI encode/decode 路径与 public/wallet client 路径分离。
@@ -259,8 +328,8 @@ interface EvmChainStrategyLoaders {
 
 优化目标：
 
-- viem+crypto 传递闭包从 89.69KB 收敛到 `<= 75KB gzip`；未达到时必须提供构建对比并记录保留当前方案的原因。
-- Base/BSC Core JS 中位数目标 `<= 85KB`。
+- viem+crypto 传递闭包从 87.59KiB 收敛到 `<= 75KiB gzip`；未达到时必须提供构建对比并记录保留当前方案的原因。
+- Base/BSC Core JS 中位数目标 `<= 85KiB`。
 - Core 脚本请求目标 `<= 20`，但不得以增加总字节或串行瀑布为代价。
 
 #### 建议提交
@@ -268,7 +337,7 @@ interface EvmChainStrategyLoaders {
 1. `perf: reduce EVM client action surface`
 2. `build: refine EVM runtime chunking`
 
-### 阶段 4：收敛 Typed Chain Profile
+### 阶段 5：迁移剩余 Chain Feature 配置
 
 #### 任务
 
@@ -276,26 +345,27 @@ interface EvmChainStrategyLoaders {
 
 1. `gas presets + market policy`
    - 移除未知链回退 BSC Gas 档位；
-   - 把 Base K 线 fallback 改为 profile policy；
+   - 把 Base K 线 fallback 改为 Core Profile policy；
    - Feature 中不再直接判断 `8453`。
 2. `handler + RouteFi`
    - 合并重复的 chain identity/native currency；
    - Handler capability 继续明确区分 legacy/route-aware；
-   - Handler 地址、schema、tax sample 和功能开关进入 Profile；
-   - ABI/实现继续保持异步策略模块。
+   - Handler 地址、schema、tax sample 和功能开关进入当前链 Handler Profile；
+   - Handler Profile、ABI 和实现继续由当前链 loader 异步加载。
 3. `common tokens + default pair`
-   - common token 与默认输出币使用同一 Profile；
+   - common token 与默认输出币进入当前链 Token Profile；
    - 继续作为 RouteFi fee mode、选币约束和 UI-only 偏移的唯一事实源。
 4. `liquidity`
-   - Profile 声明本链启用的 DEX 配置；
+   - 当前链 Liquidity Profile 声明启用的 DEX 配置；
    - 通用 V2/V3 Adapter 继续复用；
    - Base 不静态消费 Pancake/FSTSwap 配置；
    - BSC 不静态消费 Base-only 配置。
 5. `RPC`
    - RPC JSON 继续独立维护 revision 和 endpoint 能力；
-   - Profile 只关联链级 RPC policy，不复制 URL。
+   - Core Profile 只关联链级 RPC policy，不复制 URL。
 6. 增加 Profile 完整性测试：
-   - 每个 selectable EVM chain 必须有 Profile；
+   - 每个 selectable EVM chain 必须有 Registration 和所需 Feature Profile；
+   - capability 与可选 loader 必须一致；
    - chainId、wrapped native、common tokens、RouteFi、Handler、Liquidity 相互一致；
    - 地址、decimals、默认币对和 capability 合法。
 
@@ -311,22 +381,24 @@ Feature、hook、通用 domain 和共享 Adapter 中原则上不再使用 `chain
 
 #### 验收
 
-- 新增一个“仅 RouteFi + 标准 V2/V3”的测试链 Profile 时，不需要修改 Swap、Liquidity、钱包或交易状态机。
+- 使用只存在于单元测试的“仅 RouteFi + 标准 V2/V3”虚拟
+  Registration fixture 时，不需要修改 Swap、Liquidity、钱包或交易状态机；
+  fixture 不得进入生产 Registry、`SELECTABLE_NETWORKS`、RPC JSON 或构建产物。
 - Base/BSC 页面和业务组件没有复制实现。
 - 未选择链的可选策略模块不进入当前链加载图。
 - `pnpm run check:first-screen-runtime` 继续通过全部生态边界。
 
 #### 建议提交
 
-1. `refactor: introduce typed EVM chain profiles`
+1. `refactor: migrate EVM chain feature profiles`
 2. `refactor: load EVM chain strategies by capability`
 3. `refactor: remove feature-level chain branches`
 
-### 阶段 5：请求数量与后台任务调度微调
+### 阶段 6：请求数量与后台任务调度微调
 
 #### 任务
 
-1. 基于阶段 0–4 的新构建重新分析小 chunk，不提前手工合并。
+1. 基于阶段 0–5 的新构建重新分析小 chunk，不提前手工合并。
 2. 只对真正被 EVM/Solana 同时使用且总是成组请求的轻量模块实验共享 chunk，例如：
    - Button；
    - ErrorBanner；
@@ -348,7 +420,7 @@ Feature、hook、通用 domain 和共享 Adapter 中原则上不再使用 `chain
 
 - Fast 4G 场景没有新增串行 dynamic import waterfall。
 - Core Ready、LCP 中位数均不劣于阶段 0 基线 5%。
-- Core 后同一 100ms 窗口内不同时启动多个大于 20KB 的后台 runtime。
+- Core 后同一 100ms 窗口内不同时启动多个大于 20KiB 的后台 runtime。
 - Footer、RPC 健康排序、Banner、榜单和公告行为不变。
 
 #### 建议提交
@@ -363,16 +435,19 @@ Feature、hook、通用 domain 和共享 Adapter 中原则上不再使用 `chain
 | --- | --- |
 | 链 | BSC、Base |
 | 钱包 | 无钱包、未授权、已授权、账户变化、钱包链不一致 |
+| 钱包能力 | EIP-5792 支持、不支持、能力读取失败、批量发送用户拒绝 |
 | 输入资产 | Native、ERC-20 |
 | 金额 | 空金额、有效金额、连续编辑、MAX |
 | 路由 | Swap、Liquidity、Transactions |
 | 币对 | 默认币对、历史币对、自定义币、common/non-common |
 | Quote | Exact Input、Exact Output、Seed、固定 Route 刷新 |
 | Handler | BSC legacy/pool detect、Base route-aware |
+| RPC 错误 | 首节点可恢复失败后切换、确定性 revert 不切换、全部节点失败 |
 | Liquidity | BSC Pancake/FSTSwap/Uniswap、Base Uniswap |
+| Registry | BSC/Base 穷尽、未知链失败、测试专用虚拟 Registration |
 | 语言 | en-US、zh-CN、zh-TW |
 | 设备 | Desktop、390×844、Fast 4G + 4× CPU |
-| 切链 | BSC→Base、Base→BSC、钱包外部 chainChanged |
+| 切链 | 新 Context 冷启动、同 Context 热切链、BSC→Base、Base→BSC、钱包外部 chainChanged |
 
 ### 每阶段最低命令
 
@@ -400,18 +475,20 @@ pnpm run check:full
 ### 架构
 
 - BSC/Base 继续共用唯一 EVM Shell、Swap、Liquidity 和提交状态机。
-- 链差异由 Profile/capability/策略 loader 表达。
+- 链差异由 Core Profile/capability/feature loader 表达。
+- Registry 对 selectable EVM chain 编译期穷尽，未知链明确失败且不回退 BSC。
 - Base 冷启动不下载 BSC 内盘或 pool detection runtime。
 - Feature 代码不再依赖裸 `56/8453` 行为分支。
 
 ### 加载
 
-- `SwapPage` 保持在硬预算内，并恢复至少 0.5KB gzip 安全余量。
-- `LiquidityPage <= 15KB gzip`。
-- `SolanaShell <= 18KB gzip` 且静态闭包 `<= 36KB gzip`。
+- `SwapPage` 保持在硬预算内，并恢复至少 0.5KiB gzip 安全余量。
+- `LiquidityPage <= 15KiB gzip`。
+- `SolanaShell <= 18KiB gzip` 且静态闭包 `<= 36KiB gzip`。
 - App/entry 不包含 EVM/Solana 业务 runtime。
 - 无金额 EVM 场景的 LCP 前不加载 public/wallet client runtime。
 - viem+crypto 闭包有单独报告和预算。
+- 加载当前链 Registration/Feature Profile 不会静态带入另一链的专属配置或策略。
 
 ### 功能
 
@@ -435,7 +512,8 @@ pnpm run check:full
 | allowance 延迟导致首次提交等待 | 只跳过 Native/无效上下文；ERC-20 用户输入和提交意图可立即提升优先级 |
 | Seed 延迟导致首次报价变慢 | 用户金额优先级绕过后台 idle；保留持久化 display rate |
 | manualChunks 调整增加重复代码 | 每种方案记录总下载、模块重复和静态闭包后再决定 |
-| Profile 变成静态“大配置” | 数据与策略 loader 分层；首屏边界测试阻止可选 runtime 回流 |
+| Profile 变成静态“大配置” | Core Profile 与 feature loader 分层；逐链动态 import；首屏边界测试阻止可选 runtime 回流 |
+| Profile 求值带入 viem/ABI | 地址使用类型字面量，checksum 由测试/构建校验；静态依赖图禁止 Profile 引入 viem/crypto |
 | Base/BSC 配置迁移产生地址漂移 | Profile 完整性测试、既有地址测试和文档事实源交叉校验 |
 | Bundle 尺寸受依赖小版本波动 | 使用字节硬门禁并保留安全余量，不贴线通过 |
 
