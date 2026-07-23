@@ -43,13 +43,13 @@
 
 | 指标 | 当前值 | 当前预算/状态 |
 | --- | ---: | --- |
-| `SwapPage` gzip | 20,981B / 20.49KiB | 硬上限 21,632B，剩余 651B |
-| `LiquidityPage` gzip | 15,284B / 14.93KiB | 已纳入 15KiB 硬门禁 |
-| `SolanaShell` gzip | 15,547B / 15.18KiB | 低于 18KiB |
-| `SolanaShell` 静态闭包 | 36,634B / 35.78KiB | 已恢复到 36KiB 硬门禁内 |
-| `evm-viem` gzip | 70,535B / 68.88KiB | 单 chunk 低于 90KiB 建议值 |
+| `SwapPage` gzip | 21,041B / 20.55KiB | 硬上限 21,632B，剩余 591B |
+| `LiquidityPage` gzip | 15,275B / 14.92KiB | 已纳入 15KiB 硬门禁 |
+| `SolanaShell` gzip | 15,546B / 15.18KiB | 低于 18KiB |
+| `SolanaShell` 静态闭包 | 36,650B / 35.79KiB | 低于 36KiB 硬门禁 |
+| `evm-viem` gzip | 70,536B / 68.88KiB | 单 chunk 低于 90KiB 建议值 |
 | `evm-crypto` gzip | 19,154B / 18.71KiB | 被 `evm-viem` 静态依赖 |
-| EVM viem+crypto 组合 | 89,689B / 87.59KiB | 完整 viem 静态闭包为 97,425B / 95.14KiB |
+| EVM viem+crypto 组合 | 89,690B / 87.59KiB | 完整 viem 静态闭包为 97,426B / 95.14KiB |
 
 以下 Fast 4G + 4× CPU Base/BSC 数据来自阶段 0 自动化脚本，每个场景连续运行 3 次并取中位数：
 
@@ -68,7 +68,10 @@ Base 与 BSC Core 资源集合相同，与当前代码共用 EVM 入口的事实
 - `SolanaShell` 静态闭包通过延后交易失败格式化 runtime 恢复到 35.78KiB。
 - `LiquidityPage` 通过按管理 Tab 加载仓位面板恢复到 14.93KiB，并新增 15KiB 构建硬门禁。
 - BSC 内盘募集币表改为仅在内盘初始化时加载，`SwapPage` 降到 20.49KiB，且 Base/BSC 专属模块均不再被核心入口静态引用。
-- 下一步进入阶段 1：在加载 allowance 等重型 runtime 前完成轻量适用性判断。
+- 阶段 1 已于 2026-07-23 完成：allowance runtime 在 import 前统一检查钱包、RouteFi、当前链 capability、ERC-20 与 selection readiness；Native 输入直接视为 allowance ready，默认 BSC/Base Native 币对的自动测量把 allowance chunk 列为 forbidden resource。
+- ERC-20 readiness 继续按 `chainId + owner + token + spender` 单次读取和缓存，金额变化不重读，账户或链变化不复用旧 key；approve/swap receipt 后的既有 stale 与复查规则未改变。
+- Native MAX、expert recipient、Handler tax、钱包 capability 和 token balance prefetch 入口已复核：现有交互/账户/金额/route readiness 守卫均在重型 import 前；selection 内的链 capability 拆分属于阶段 3，不在本阶段提前改写。
+- 下一步进入阶段 2：建立最小 Typed Chain Registry。
 
 ## 目标架构
 

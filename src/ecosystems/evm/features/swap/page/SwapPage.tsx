@@ -22,6 +22,7 @@ import { buildPreviewRequest } from '../quote/quote-mapping';
 import {
   quoteSideFromEditedSide,
   resolveRouteFiQuoteFeeModePolicy,
+  isRouteFiOnchainEnabled,
   type EditedSide,
 } from '../core/quote-mode';
 import { applySwapTokenPairSelection } from '../core/swap-token-pair-policy';
@@ -66,7 +67,10 @@ import { buildSwapAsyncContext } from './swap-async-context';
 import { sameTokenAddress } from './swap-address-helpers';
 import { buildInternalModeInitKey } from './swap-internal-mode-helpers';
 import { nativeWrapSubmitText } from './swap-native-wrap-helpers';
-import { resolveSwapAllowanceReadinessKey } from './swap-allowance-readiness';
+import {
+  resolveSwapAllowanceReadinessKey,
+  shouldPreloadRouteFiAllowance,
+} from './swap-allowance-readiness';
 import {
   getRouteFiRouteFromQuoteResult,
   shouldPauseQuotePolling,
@@ -985,13 +989,20 @@ export function SwapPage(props: SwapPageProps) {
   });
 
   useEffect(() => {
-    if (!wallet?.account || !tokenIn || activeSwapMode !== 'routefi') return;
-    if (selectionPoolKindReadyKey !== selectionPoolTypeKey) return;
+    const allowanceContext = {
+      activeSwapMode,
+      owner: wallet?.account,
+      token: tokenIn,
+      routeFiEnabled: isRouteFiOnchainEnabled(chainId),
+      selectionPoolTypeKey,
+      selectionPoolKindReadyKey,
+    };
+    if (!shouldPreloadRouteFiAllowance(allowanceContext)) return;
     void loadAllowancePreloadRuntime()
       .then((runtime) => runtime.preloadRouteFiAllowance({
         chainId,
-        owner: wallet.account,
-        token: tokenIn.address,
+        owner: allowanceContext.owner,
+        token: allowanceContext.token.address,
       }))
       .catch(() => undefined);
   }, [activeSwapMode, chainId, selectionPoolKindReadyKey, selectionPoolTypeKey, tokenIn, wallet?.account]);
@@ -1176,7 +1187,8 @@ export function SwapPage(props: SwapPageProps) {
     finalQuote?.needApprove && batchSettings.gasSavingEnabled && batchSettings.gasSavingSupported,
   );
   const routeFiAllowanceReady = Boolean(
-    allowanceReadinessKey && readinessPrecheckReadyKey === allowanceReadinessKey,
+    tokenIn?.address.toLowerCase() === ZERO_ADDRESS
+    || (allowanceReadinessKey && readinessPrecheckReadyKey === allowanceReadinessKey),
   );
   const invalidateRecipientCalldata = () => {
     recipientRequestIdRef.current += 1;

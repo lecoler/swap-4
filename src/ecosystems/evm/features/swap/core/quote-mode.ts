@@ -1,7 +1,12 @@
-import { FeeMode as OnchainFeeMode, inferOnchainFeeMode } from '../../../domains/routefi/onchain/fee-mode';
+import {
+  FeeMode as OnchainFeeMode,
+  inferOnchainFeeMode,
+  isRouteFiOnchainEnabled,
+} from '../../../domains/routefi/onchain/fee-mode';
 import type { FeeMode, QuoteSide } from '../../../domains/routefi/types';
 
 export type EditedSide = 'pay' | 'receive';
+export { isRouteFiOnchainEnabled };
 
 export type RouteFiQuoteFeeModePolicy =
   | { allowed: true; feeMode: FeeMode }

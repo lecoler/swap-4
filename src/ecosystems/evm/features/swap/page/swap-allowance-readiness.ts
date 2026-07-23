@@ -2,6 +2,7 @@ import { ZERO_ADDRESS } from '../../../config/chains';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { RouteFiOnchainRawQuote } from '../../../domains/routefi/onchain/types';
 import type { Address, Token } from '../../../domains/routefi/types';
+import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 
 function isAddress(value: string): value is Address {
   return /^0x[0-9a-fA-F]{40}$/.test(value);
@@ -17,6 +18,28 @@ function quoteAllowanceSpender(quote: QuoteResult): Address | undefined {
   const raw = quote.raw as { contracts?: { contract?: unknown } } | undefined;
   const spender = raw?.contracts?.contract;
   return typeof spender === 'string' && isAddress(spender) ? spender : undefined;
+}
+
+interface RouteFiAllowancePreloadContext {
+  activeSwapMode: SwapMode;
+  owner?: Address;
+  token?: Token;
+  routeFiEnabled: boolean;
+  selectionPoolTypeKey: string;
+  selectionPoolKindReadyKey: string;
+}
+
+export function shouldPreloadRouteFiAllowance(
+  input: RouteFiAllowancePreloadContext,
+): input is RouteFiAllowancePreloadContext & { owner: Address; token: Token } {
+  return Boolean(
+    input.owner
+    && input.token
+    && input.token.address.toLowerCase() !== ZERO_ADDRESS
+    && input.activeSwapMode === 'routefi'
+    && input.routeFiEnabled
+    && input.selectionPoolKindReadyKey === input.selectionPoolTypeKey,
+  );
 }
 
 export function buildSwapAllowanceReadinessKey(input: {

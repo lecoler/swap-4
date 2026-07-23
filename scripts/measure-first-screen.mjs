@@ -25,6 +25,7 @@ const ecosystemResourcePatterns = [
 ];
 const evmResourcePatterns = [/EvmShell/i, /SwapPage/i, /evm-viem/i, /evm-crypto/i, /evm-runtime/i];
 const solanaResourcePatterns = [/SolanaShell/i];
+const nativeDefaultEvmForbiddenPatterns = [...solanaResourcePatterns, /allowance-preload-runtime/i];
 const viemRuntimePatterns = [/evm-viem/i, /evm-crypto/i];
 const fast4g = {
   latency: 150,
@@ -550,7 +551,7 @@ const profiles = [
     throttle: fast4g,
     install: installEvmProvider,
     installOptions: { authorized: false, chainId: 56 },
-    forbiddenPatterns: solanaResourcePatterns,
+    forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
     requiredPatterns: [/EvmShell/i, /SwapPage/i],
     expectedCore: true,
   },
@@ -562,7 +563,7 @@ const profiles = [
     throttle: fast4g,
     install: installEvmProvider,
     installOptions: { authorized: true, chainId: 56 },
-    forbiddenPatterns: solanaResourcePatterns,
+    forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
     requiredPatterns: [/EvmShell/i, /SwapPage/i],
     expectedCore: true,
   },
@@ -574,7 +575,7 @@ const profiles = [
     throttle: fast4g,
     install: installEvmProvider,
     installOptions: { authorized: false, chainId: 8453 },
-    forbiddenPatterns: solanaResourcePatterns,
+    forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
     requiredPatterns: [/EvmShell/i, /SwapPage/i],
     expectedCore: true,
   },
@@ -586,7 +587,7 @@ const profiles = [
     throttle: fast4g,
     install: installEvmProvider,
     installOptions: { authorized: true, chainId: 8453 },
-    forbiddenPatterns: solanaResourcePatterns,
+    forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
     requiredPatterns: [/EvmShell/i, /SwapPage/i],
     expectedCore: true,
   },
@@ -600,7 +601,7 @@ const profiles = [
     install: installEvmProvider,
     installOptions: { authorized: true, chainId: 56 },
     switchToChainId: 8453,
-    forbiddenPatterns: solanaResourcePatterns,
+    forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
     requiredPatterns: [/EvmShell/i, /SwapPage/i],
     expectedCore: true,
   },
@@ -614,7 +615,7 @@ const profiles = [
     install: installEvmProvider,
     installOptions: { authorized: true, chainId: 8453 },
     switchToChainId: 56,
-    forbiddenPatterns: solanaResourcePatterns,
+    forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
     requiredPatterns: [/EvmShell/i, /SwapPage/i],
     expectedCore: true,
   },

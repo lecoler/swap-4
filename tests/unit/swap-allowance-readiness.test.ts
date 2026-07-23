@@ -4,6 +4,7 @@ import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import {
   buildSwapAllowanceReadinessKey,
   resolveSwapAllowanceReadinessKey,
+  shouldPreloadRouteFiAllowance,
 } from '../../src/ecosystems/evm/features/swap/page/swap-allowance-readiness';
 
 const owner = '0x1111111111111111111111111111111111111111' as const;
@@ -28,6 +29,27 @@ function quote(requestKey: string): QuoteResult {
 }
 
 describe('swap allowance readiness key', () => {
+  it('loads the RouteFi allowance runtime only for an enabled ready ERC20 context', () => {
+    const base = {
+      activeSwapMode: 'routefi' as const,
+      owner,
+      token,
+      routeFiEnabled: true,
+      selectionPoolTypeKey: '56:pool',
+      selectionPoolKindReadyKey: '56:pool',
+    };
+
+    expect(shouldPreloadRouteFiAllowance(base)).toBe(true);
+    expect(shouldPreloadRouteFiAllowance({ ...base, owner: undefined })).toBe(false);
+    expect(shouldPreloadRouteFiAllowance({
+      ...base,
+      token: { ...token, address: '0x0000000000000000000000000000000000000000' },
+    })).toBe(false);
+    expect(shouldPreloadRouteFiAllowance({ ...base, activeSwapMode: 'fourmeme' })).toBe(false);
+    expect(shouldPreloadRouteFiAllowance({ ...base, routeFiEnabled: false })).toBe(false);
+    expect(shouldPreloadRouteFiAllowance({ ...base, selectionPoolKindReadyKey: '' })).toBe(false);
+  });
+
   it('stays stable when only the quote amount and request key change', () => {
     const first = buildSwapAllowanceReadinessKey({ chainId: 56, owner, token, quote: quote('1') });
     const second = buildSwapAllowanceReadinessKey({ chainId: 56, owner, token, quote: quote('2') });
@@ -49,6 +71,18 @@ describe('swap allowance readiness key', () => {
       chainId: 56,
       owner,
       token: { ...token, address: '0x4444444444444444444444444444444444444444' },
+      previousReadyKey: readyKey,
+    })).toBe('');
+    expect(resolveSwapAllowanceReadinessKey({
+      chainId: 8453,
+      owner,
+      token,
+      previousReadyKey: readyKey,
+    })).toBe('');
+    expect(resolveSwapAllowanceReadinessKey({
+      chainId: 56,
+      owner: '0x5555555555555555555555555555555555555555',
+      token,
       previousReadyKey: readyKey,
     })).toBe('');
   });

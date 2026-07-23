@@ -4,8 +4,12 @@ import { FeeMode } from './types';
 
 export { FeeMode };
 
+export function isRouteFiOnchainEnabled(chainId: number): boolean {
+  return getRouteFiOnchainConfig(chainId).enabled;
+}
+
 export function isBaseToken(chainId: number, token: string): boolean {
-  return getRouteFiOnchainConfig(chainId).enabled && isCommonTokenAddress(chainId, token);
+  return isRouteFiOnchainEnabled(chainId) && isCommonTokenAddress(chainId, token);
 }
 
 export function inferOnchainFeeMode(chainId: number, tokenIn: string, tokenOut: string): FeeMode {

@@ -31,6 +31,18 @@ describe('allowance readiness cache', () => {
     expect(read).toHaveBeenCalledOnce();
   });
 
+  it('treats native input as allowance-ready without calling a reader', async () => {
+    const read = vi.fn().mockResolvedValue(123n);
+
+    await expect(ensureAllowanceReady({
+      ...key,
+      token: '0x0000000000000000000000000000000000000000',
+      read,
+    })).resolves.toBe(0n);
+
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it('dedupes concurrent fallback reads for the same key', async () => {
     const read = vi.fn().mockResolvedValue(456n);
 
