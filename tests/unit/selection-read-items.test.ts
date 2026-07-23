@@ -2,7 +2,7 @@ import { decodeFunctionData } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { handlerDetectAbi } from '../../src/ecosystems/evm/domains/handler/handler-detect-abi';
-import { BASE_SELECTION_CAPABILITY } from '../../src/ecosystems/evm/features/swap/orchestration/chain-capabilities/base-selection-capability';
+import { ROUTEFI_ONLY_SELECTION_CAPABILITY } from '../../src/ecosystems/evm/features/swap/orchestration/chain-capabilities/routefi-only-selection-capability';
 import { BSC_SELECTION_CAPABILITY } from '../../src/ecosystems/evm/features/swap/orchestration/chain-capabilities/bsc-selection-capability';
 import { buildSelectionReadPlan } from '../../src/ecosystems/evm/features/swap/orchestration/selection-read-items';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
@@ -23,7 +23,7 @@ const usdt = token('USDT', '0x55d398326f99059ff775485246999027b3197955');
 const meme = token('MEME', '0x13d6bbb894cb90d9f0968b619abf7fbe3f8c4444');
 
 function buildSelection(chainId: number, tokens: readonly Token[]) {
-  const capability = chainId === 56 ? BSC_SELECTION_CAPABILITY : BASE_SELECTION_CAPABILITY;
+  const capability = chainId === 56 ? BSC_SELECTION_CAPABILITY : ROUTEFI_ONLY_SELECTION_CAPABILITY;
   const poolPlan = capability.buildPoolSelectionPlan({
     chainId,
     tokens,
@@ -59,7 +59,7 @@ describe('selection read items', () => {
     expect(selection.plan.items.some((item) => item.id === 'handler.detectTokenPoolTypes')).toBe(false);
   });
 
-  it('omits Handler detect for every token on Base while Handler is not deployed', () => {
+  it('omits Handler detect for every token on a RouteFi-only chain', () => {
     const baseMeme = token('MEME', '0x2222222222222222222222222222222222222222', { chainId: 8453 });
     const selection = buildSelection(8453, [baseMeme]);
 
