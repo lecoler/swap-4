@@ -1,6 +1,6 @@
 # Ethereum Mainnet 人工验收
 
-状态：Handler 部署、精确 `0.0001 ETH` 充值、funded 三阶段测税和生产 Registry 激活均已完成。自动化与本地 Chrome 只读验收已通过；真实生产 Origin RPC CORS 和用户逐笔授权的主网写入仍待执行。
+状态：Handler 部署、精确 `0.0001 ETH` 充值、funded 三阶段测税、生产 Registry 激活、自动化、当前生产 Origin RPC CORS 与本地 Chrome 只读验收均已完成；仅用户逐笔授权的主网写入仍待执行。
 
 ## 部署后只读验收
 
@@ -21,7 +21,7 @@
 - [x] 区块周期 `12_000ms` 派生刷新周期 `40_000ms`、展示 freshness `80_000ms`。
 - [x] RouteFi、Handler、V2/V3 Liquidity、Gas 与缓存均按 Chain ID `1` 隔离。
 - [x] 默认 Gas 使用 `eth_gasPrice`；设置弹层展示 0.2/0.5/0.75 gwei 固定档，低于最新 base fee 的拦截由自动化测试覆盖。
-- [ ] QuickNode 白名单和四个生产 RPC 在真实生产 Origin 下通过 CORS 与 fallback。
+- [x] QuickNode 白名单和四个生产 RPC 已在当前生产 Origin `https://app.muskswap.club` 下通过 OPTIONS/POST CORS，POST 均返回 Chain ID `1`；新增其他生产域名时需按新 Origin 重新复核。
 - [x] BSC、Base、Solana 默认值、交易路径、首屏资源和 Bundle 无回退。
 
 ## 用户明确授权后才可执行的写入

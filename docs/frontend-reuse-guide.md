@@ -6,7 +6,7 @@
 
 ## 基本原则
 
-- `src/app/**` 只负责轻量壳、主题/语言、网络探测和生态分发；BSC/Base 共用的 EVM runtime 与 Solana runtime 必须动态加载。
+- `src/app/**` 只负责轻量壳、主题/语言、网络探测和生态分发；BSC/Base/Ethereum 共用的 EVM runtime 与 Solana runtime 必须动态加载。
 - EVM 闭环放在 `src/ecosystems/evm/**`，Solana 闭环放在 `src/ecosystems/solana/**`；跨生态 view model 和纯展示放在 `src/shared/**`。
 - 页面只做编排；钱包、RPC、报价、交易、风险、静态数据、调度和弹层基础设施不得在页面内重写。
 - 新增布局优先复用 `src/styles/primitives.css` 的 `w-*` 类；业务 CSS 只表达业务差异。
@@ -87,7 +87,7 @@
 | 金额 | `src/shared/amount.ts` | 不手写 decimal/BigInt 转换 |
 | 懒加载组件 | `useLazyComponent()` | 不复制 lazy loading state 逻辑 |
 
-RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 使用两个独立 direct `eth_call`，逐调用设置 viem `batch: false`，不得再进入 Multicall3 或 JSON-RPC Batch。BSC Handler RouteFi 零价复用 `handler-routefi-price-fallback.ts`；Base 由 `handler-route-aware-price-abi.ts` 消费最近一次成功固定路线报价中的 WETH 锚定 V2/V3 Route，缓存键包含 routeHash 与 Handler schema，固定路线成功或 routeHash 改变后触发价格任务。Base 逐项非 OK 状态保持候补，不回退到 BSC 内部寻路逻辑。多 item 普通读取仍进入 Multicall3。
+RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 使用两个独立 direct `eth_call`，逐调用设置 viem `batch: false`，不得再进入 Multicall3 或 JSON-RPC Batch。BSC Handler RouteFi 零价复用 `handler-routefi-price-fallback.ts`；Base/Ethereum 由 `handler-route-aware-price-abi.ts` 消费最近一次成功固定路线报价中的 WETH 锚定 V2/V3 Route，缓存键包含 routeHash 与 Handler schema，固定路线成功或 routeHash 改变后触发价格任务。Base/Ethereum 逐项非 OK 状态保持候补，不回退到 BSC 内部寻路逻辑。多 item 普通读取仍进入 Multicall3。
 
 ## EVM Swap 核心入口
 
@@ -110,7 +110,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | Native wrap | `domains/quotes/native-wrap/**` |
 | 内盘模式 | `modes/fourmeme`、`modes/openfour`、`modes/flap` 与 `domains/quotes/internal/**` |
 | EVM 链注册 | `src/config/evm-chains.ts`、`config/chain-registration.ts`、`config/chain-registry.ts`、`config/chain-feature-profiles.ts`、`config/registrations/*`、`config/profiles/*`、`orchestration/chain-capabilities/*`；App 只消费最小描述，EVM 路由先通过 `loadEvmChainFeatureProfiles(chainId, keys)` 加载当前链所需 Gas/Token/RouteFi/Handler/Liquidity Profile，feature 再按 capability 加载策略实现。新增 selectable EVM 链必须按 [`docs/evm-chain-integration-standard.md`](evm-chain-integration-standard.md) 补齐 Registry、必需 Profile、Handler 和 selection loader，未知链不得回退 BSC；标准 EVM 链共用页面、编排和 V2/V3 Adapter，只把真实差异放入 Profile/capability |
-| Handler | `domains/handler/**`、`config/profiles/*/handler.ts`；地址、schema、tax sample 与功能开关由当前链 Handler Profile 提供，ABI/价格与测税实现仍按 BSC detect/legacy-price、Base route-aware-price 和真实调用路径异步拆分 |
+| Handler | `domains/handler/**`、`config/profiles/*/handler.ts`；地址、schema、tax sample 与功能开关由当前链 Handler Profile 提供，ABI/价格与测税实现仍按 BSC detect/legacy-price、Base/Ethereum route-aware-price 和真实调用路径异步拆分 |
 | 风险 | `domains/risk/token-risk-model.ts`、`domains/risk/token-risk.ts`、`domains/risk/honeypot.ts`、`use-token-risk.ts`；类型/标签引用轻量 model，第三方结果归纳按需加载；Honeypot client 内部固定先 GetPairs 选择当前链最高流动性 pair，再携带 pair 调用 IsHoneypot |
 | 价格影响 | `domains/market/price-impact.ts` | 金额框与 Swap 编排共享纯计算，不得为复用 helper 静态导入完整 UI 组件 |
 | 钱包交易 | `domains/wallet/transactions.ts`、`tx-batch.ts`、`tx-gas.ts`、`tx-hash.ts` |
@@ -119,18 +119,18 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 
 ### Swap 稳定规则
 
-- EVM RouteFi 至少一侧是当前链 common token；非法持久化币对按链回退 BSC 的 BNB/USDT 或 Base 的 ETH/USDC。
+- EVM RouteFi 至少一侧是当前链 common token；非法持久化币对按链回退 BSC 的 BNB/USDT 或 Base/Ethereum 的 ETH/USDC。
 - Swap 金额框余额按钱包、链和代币隔离保存；选币和自定义导入时复用选择器已有 fresh 余额，已预取一侧不得因 selection 再次读取而回退为 `--`。
 - selection 的异步池类型/余额读取完成后必须重新读取 `activeAmountRef.current`，再决定发用户金额路径发现还是 Seed；`requestRouteFiBestRefresh()` 调用点必须显式传入 `user/seed` 优先级，用户请求可抢占 Seed 且迟到 Seed 不得提交缓存。
 - quote 失败必须清空可执行 quote/finalQuote 并禁用提交，不能用旧报价或伪造报价兜底。
-- RouteFi 真正进入执行前必须取得同上下文 executable quote；展示报价 freshness 取链级活跃报价周期的 2 倍（`2 × floor(expectedBlockTimeMs / 0.3)`，BSC 3000ms、Base 13332ms），只驱动后台刷新，不得作为按钮禁用条件。选币或导入代币后即使旧 `quoteResult` 已清空，提交入口仍按当前 Swap mode 识别 RouteFi，同一次点击等待匹配的 executable quote 并自动继续；不得把第一次点击降级成只触发刷新。allowance readiness 使用 chain/account/token/spender 稳定键，金额变化期间保留 ready 状态并只比较缓存 raw allowance；仅首次准备、approve 确认后和 swap 确认后的 dirty 刷新允许上链复查。按钮事件消费最近一次同上下文成功 quote 及已准备的输入币余额、allowance、钱包批量能力和设置弹层 Gas Price；非批量点击后仅允许 `eth_estimateGas` 与钱包交易请求，不得补发余额、allowance、`eth_gasPrice`、capability、独立 `eth_call` 或 Gas 余额读取。
+- RouteFi 真正进入执行前必须取得同上下文 executable quote；展示报价 freshness 取链级活跃报价周期的 2 倍（`2 × floor(expectedBlockTimeMs / 0.3)`，BSC 3000ms、Base 13332ms、Ethereum 80000ms），只驱动后台刷新，不得作为按钮禁用条件。选币或导入代币后即使旧 `quoteResult` 已清空，提交入口仍按当前 Swap mode 识别 RouteFi，同一次点击等待匹配的 executable quote 并自动继续；不得把第一次点击降级成只触发刷新。allowance readiness 使用 chain/account/token/spender 稳定键，金额变化期间保留 ready 状态并只比较缓存 raw allowance；仅首次准备、approve 确认后和 swap 确认后的 dirty 刷新允许上链复查。按钮事件消费最近一次同上下文成功 quote 及已准备的输入币余额、allowance、钱包批量能力和设置弹层 Gas Price；非批量点击后仅允许 `eth_estimateGas` 与钱包交易请求，不得补发余额、allowance、`eth_gasPrice`、capability、独立 `eth_call` 或 Gas 余额读取。
 - EVM CTA 使用独立 `SubmitAttempt` 覆盖旧 Quote/Swap 混合状态：`waitingDependencies` 立即 loading 且保持 Quote 调度，`buildingTransaction`、授权/批量/Swap 发送阶段才暂停；Quote runtime 通过 live attempt ref 拒绝在执行阶段覆盖 CTA 状态。readiness 未完成但已有当前展示估算时按钮接收提交意图，控制器只等待现有后台读取，不从点击路径启动额外读取。主动授权就绪由 refresh runtime 调用 `submitAttempt.ready('approveReady')` 写入同一事实源；不得恢复 `resolveSubmitState`、`finalLoading` 或让旧 `SwapStatus` 直接控制 CTA。
 - shared `SwapPanelView` 必须由 EVM/Solana 调用方显式传入唯一 `submitAction`，不提供 `submitText`、`submitDisabled`、`submitLoading`、`onSubmit` 等兼容回退。EVM 语义 CTA 保持动态加载以遵守首屏预算，加载边界只允许显示一个禁用 loading 按钮，不得回退到旧业务状态判断。
 - shared 钱包按钮位于 `src/shared/components/wallet/WalletActionButton.tsx`；Header、EVM Swap 与 Solana Swap 只复用呈现和无障碍契约，钱包发现、连接和账户弹层仍由各调用方注入。
 - RouteFi 点击阶段 Gas 预估默认使用钱包 Provider；只有 GasCap、`gas required exceeds allowance`、超时、网络和限流类失败才允许按节点健康顺序通过 `createPublicReadEndpointClient()` 串行 fallback，确定性合约 revert 必须立即停止且不得继续换节点。`gas required exceeds allowance` 表示 RPC Gas 上限，不是 ERC-20 allowance；原生币输入遇到 allowance-like 估算错误时不得标记 allowance stale，而应把当前最终报价判为无效并刷新。合约错误统一复用 `routefi/onchain/contract-error.ts` 的 `resolveRouteFiContractError()`，不要在组件、quote source 或 submit runtime 各写一份字符串判断；该方法返回国际化消息与恢复动作，处理 bytes32 reason、adapter 前缀、`Error(string)`、`Panic(uint256)`、custom error 和 ERC-6093/SafeERC20。`routefi/onchain/errors.ts` 只补充应用门禁及 GasCap、out-of-gas、Gas Price、限流、超时、网络、节点状态、非法参数和空 revert 等 RPC 分类；不得恢复笼统的 Gas 预估失败文案。
 - 原生币快捷 `MAX` 复用按需加载的 `features/swap/core/native-max-amount.ts`，按 swap mode 的安全 GasLimit 与当前设置 Gas Price 扣除原生币 Gas 预算；真实 `eth_estimateGas` 成功后仅在当前会话按 chain/mode/pair/routeHash 更新带 10% headroom 的观测预算。ERC-20 `MAX` 不扣原生币，Gas 档位变化必须使旧原生币 MAX 金额失效，最终 `eth_estimateGas` 仍是唯一可执行校验。
 - `approveReady`、`approvalPending`、`readyToSwap` 继续刷新；只有 final 构造或发送交易阶段暂停。
-- BSC Handler 测税按 route family 分级：纯 V2/V3 使用固定买入 Route 的严格反向逐腿配对，Infinity/V4 使用 Handler independent-route。Base Handler 只支持 V2/V3 单池逐腿直接反转，固定样本为 `0.0001 ETH`，不提供 independent-route；其他 family 直接进入 unavailable 候补。成功 evidence 按 route/context、账户、链级 Handler schema 和样本金额进入内存热层及独立 `w.handlerTaxCache.v1`。业务入口必须复用 `simulateHandlerTokenTaxes` 与 pair readiness Promise，不得从 submit 另起模拟；测税缺失或失败仍按第三方/手动候补继续，不能阻断 RouteFi。
+- BSC Handler 测税按 route family 分级：纯 V2/V3 使用固定买入 Route 的严格反向逐腿配对，Infinity/V4 使用 Handler independent-route。Base/Ethereum Handler 只支持 V2/V3 单池逐腿直接反转，固定样本为 `0.0001 ETH`，不提供 independent-route；其他 family 直接进入 unavailable 候补。成功 evidence 按 route/context、账户、链级 Handler schema 和样本金额进入内存热层及独立 `w.handlerTaxCache.v1`。业务入口必须复用 `simulateHandlerTokenTaxes` 与 pair readiness Promise，不得从 submit 另起模拟；测税缺失或失败仍按第三方/手动候补继续，不能阻断 RouteFi。
 - Swap 自动滑点在没有历史偏好时默认开启；用户选择手动滑点后持久化关闭。测税 unavailable 时自动滑点只暂停运行态，不改写自动偏好和手动滑点缓存；Handler 当前方向无有效 fresh 税率时，直接使用 GoPlus/Honeypot 的有效方向平均值候补，两者都不可用才临时回退手动滑点。有效滑点超过 10% 时不阻止交易，只通过 `swap-cta-warning` 切换交易按钮背景。
 - `normalizeEvmTxHash()` 统一钱包返回的 hash 形态；带 calldata 的交易不得保留误传的 21000 gas limit。
 
@@ -145,7 +145,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | 协议 adapter | `adapters/v2/**`、`adapters/v3/**`、`liquidity-adapter-registry.ts` |
 | V3 数学/UI | `math/ticks.ts`、`v3-price.ts`、`v3-auto-amounts.ts`、`components/V3SimpleRangeSelector.tsx` |
 
-只保留 V2/V3。当前链 `Liquidity Profile` 声明启用的 DEX，Registry 使用通用 V2/V3 Adapter base 创建实例，不再维护 Pancake/FSTSwap/Uniswap 空壳 wrapper。BSC 保留现有 PancakeSwap、FSTSwap、Uniswap V2/V3；Base 只注册 Uniswap V2/V3，adapter loader 必须显式接收 chainId，V3 费率顺序为 0.3%/0.05%/0.01%/1%。不要恢复 V4/Pancake Infinity adapter、Bin 输入、仓位发现、UI、测试或 TODO；Liquidity 的 DEX 范围不得用来裁剪 RouteFi Swap route。
+只保留 V2/V3。当前链 `Liquidity Profile` 声明启用的 DEX，Registry 使用通用 V2/V3 Adapter base 创建实例，不再维护 Pancake/FSTSwap/Uniswap 空壳 wrapper。BSC 保留现有 PancakeSwap、FSTSwap、Uniswap V2/V3；Base/Ethereum 只注册 Uniswap V2/V3，adapter loader 必须显式接收 chainId，V3 费率顺序为 0.3%/0.05%/0.01%/1%。不要恢复 V4/Pancake Infinity adapter、Bin 输入、仓位发现、UI、测试或 TODO；Liquidity 的 DEX 范围不得用来裁剪 RouteFi Swap route。
 
 ## Solana 复用边界
 
@@ -165,6 +165,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | Handler 价格 | `pnpm run validate:handler-price` |
 | Handler 测税/反向路线 | `pnpm run validate:handler-tax` |
 | Base Handler 价格与安全 | `pnpm run validate:handler:base` |
+| Ethereum Handler 价格、安全与真实预充值门禁 | `pnpm run validate:handler:ethereum:funded` |
 | 单元、i18n、构建与首屏边界 | `pnpm run check` |
 | 包含浏览器 E2E 的发布门禁 | `pnpm run check:full` |
 | 首屏测量 | `pnpm run build` + preview + `pnpm run measure:first-screen` |

@@ -13,15 +13,15 @@
 | 资源 | gzip | 预算/结论 |
 | --- | ---: | --- |
 | `App-*.js` | 7,891B / 7.71KiB | App 壳只增加 Ethereum 最小 descriptor；品牌 Loading 内并行协调生态 runtime、当前路由组件、当前生态语言包与 quick RPC，不包含链级 Profile 或业务 runtime |
-| `App` 静态闭包 | 15,627B / 15.26KiB | 2 个 chunk，`<1KiB` chunk 为 0 |
+| `App` 静态闭包 | 15,626B / 15.26KiB | 2 个 chunk，`<1KiB` chunk 为 0 |
 | `index-*.css` | 10,015B / 9.78KiB | 低于 11.5KiB 硬门禁；榜单和公告样式均为异步 CSS |
 | `token-ranking-feature-*.css` | 2.59KB | 包含榜单基础样式、刷新按钮与完整响应式覆盖，只在榜单 feature 加载后请求 |
 | `SiteFooter-*.css` | 1.08KB | Footer 动态加载；桌面与移动端统一为全视口两端对齐的 32px 紧凑布局 |
 | `dialog-extras-*.css` | 5.90KB | Bundle 报告原始 gzip；异步加载，低于 8KB 建议值 |
 | `announcement-feature-*.js` | 4.22KB | 公告数据、控制器与弹层合并为一个后置请求，不进入首屏静态闭包 |
 | `announcement-feature-*.css` | 0.82KB | 时间线及移动端中央弹层样式随公告 feature 异步加载；弹层统一限制为 60vh/60dvh，正文区无水平内边距，最新节点、日期及其到第二节点的首段轨道使用主题强调色，其余轨道、节点和日期使用低对比度主题色，长内容复用共享 body 滚动 |
-| `EvmShell-*.js` | 8,182B / 7.99KiB | 进入 EVM 后立即并行预取 Swap、当前链 Feature Profile 与首张 Banner；后续路由预加载复用同一缓存 |
-| `EvmShell` 静态闭包 | 27,110B / 26.47KiB | 5 个 chunk，`<1KiB` chunk 为 0 |
+| `EvmShell-*.js` | 8,177B / 7.99KiB | 进入 EVM 后立即并行预取 Swap、当前链 Feature Profile 与首张 Banner；后续路由预加载复用同一缓存 |
+| `EvmShell` 静态闭包 | 27,102B / 26.47KiB | 5 个 chunk，`<1KiB` chunk 为 0 |
 | `rpc-startup-runtime-*.js` | 4.53KB | RPC 配置、健康状态、选点器与启动协调器合并为一个请求；quick 最多探测2个节点，品牌 Loading 等待完成或1400ms截止 |
 | `banner-feature-*.js` | 863B / 0.84KiB | Banner view、轻量 Manifest/Banner client 与共享预取协调器合并为一个请求，在品牌 Loading 阶段启动；不再携带 token list/榜单 schema |
 | `token-resource-*.js` | 2,488B / 2.43KiB | token list/榜单下载、hash、schema 与缓存只在对应的 800ms 后置任务或用户意图下加载 |
@@ -40,9 +40,9 @@
 | --- | ---: | --- |
 | `TransactionRecordsPage-*.js` | 3.28KB | 通过 15KB 页面预算 |
 | `TransactionRecordsPage-*.css` | 1.29KB | 仅进入交易记录路由时加载，不占用 Swap 首屏 CSS |
-| `LiquidityPage-*.js` | 14,387B / 14.05KiB | Ethereum 继续复用通用 V2/V3 Adapter；DEX 配置由当前链 Profile 提供，管理仓位面板按 Tab 意图加载，受 15KiB 构建硬门禁保护 |
-| `SwapPage-*.js` | 21,124B / 20.63KiB | 低于 `20KiB + 1152B` 硬门禁，剩余 508B；Ethereum Profile 未静态进入 Swap 核心 |
-| `SwapPage` 静态闭包 | 61,313B / 59.88KiB | 21 个 chunk、其中 11 个小于 1KiB；当前链 Gas/Token/RouteFi/Handler Profile 按 Registration 动态加载，不包含 viem/Multicall 或其他链策略模块 |
+| `LiquidityPage-*.js` | 14,381B / 14.04KiB | Ethereum 继续复用通用 V2/V3 Adapter；DEX 配置由当前链 Profile 提供，管理仓位面板按 Tab 意图加载，受 15KiB 构建硬门禁保护 |
+| `SwapPage-*.js` | 21,127B / 20.63KiB | 低于 `20KiB + 1152B` 硬门禁，剩余 505B；Ethereum Profile 未静态进入 Swap 核心 |
+| `SwapPage` 静态闭包 | 61,308B / 59.87KiB | 21 个 chunk、其中 11 个小于 1KiB；当前链 Gas/Token/RouteFi/Handler Profile 按 Registration 动态加载，不包含 viem/Multicall 或其他链策略模块 |
 | `token-ranking-feature-*.js` | 2.99KB | 组件与数据 runtime 合并为一个后置请求，2.59KB gzip 样式同样从 Swap 核心拆出；标题栏刷新复用页面重载入口，图片接近视口后赋值且最多并发2张 |
 | `ThemeModeControl-*.js` | 1.79KB | Header/设置共享主题 view chunk；图标路径已等价精简 |
 
@@ -90,9 +90,11 @@ Vite 动态依赖 preload。
 number/visibility 合并、Handler context 合并和逐链 Profile 合并。通用 UI
 与 Handler context 手工分组都会增加入口静态请求或总字节，因此保持 Vite
 自动拆分；每条链的轻量 Profile 在 Swap/Liquidity 首次进入时总是成组读取，
-保留 `evm-profile-bsc` / `evm-profile-base` 两个链级配置 chunk。相对独立
-Profile 文件，冷启动减少 3 个配置请求并小幅降低传输字节；Registration 和
-selection capability 继续独立，避免 Base 回流 BSC pool detection。
+保留 `evm-profile-bsc` / `evm-profile-base` / `evm-profile-ethereum` 三个链级
+配置 chunk。相对独立 Profile 文件，Ethereum 冷启动 Core JS 从
+87.40KiB 降至 86.83KiB，未授权请求中位数从39降至30、已授权从35降至30；
+BSC/Base 请求中位数保持38/35。Registration 和 selection capability 继续
+独立，避免 Base/Ethereum 回流 BSC pool detection。
 
 ## 稳定加载边界
 
@@ -105,7 +107,7 @@ selection capability 继续独立，避免 Base 回流 BSC pool detection。
 - Token selector、设置、钱包详情、交易历史、K 线、风险、路线详情、交易详情和 Toast 按需加载。
 - AppShell 加载 EvmShell 时同步要求其预加载当前路由和该路由所需的当前链 Feature Profile，并把缓存的组件与配置作为首次 render 输入；首次 render 不再出现只有文本的二次 `Loading`，App 层仍不静态引用 EVM 页面或链配置。
 - 生态 runtime 下载期间继续挂载与最终 Swap 主卡同尺寸的骨架，M loader 使用 fixed viewport 层相对可视屏幕居中，Header 保持在上层并复用正式 Header 的语言和主题控件。EVM 品牌 Loading 并行等待 EvmShell、当前路由、当前生态语言包与 quick RPC 完成或1400ms截止；Solana 等待真实 runtime 和当前生态语言包，不设置固定最短展示时间。`prefers-reduced-motion` 下品牌跑线、Banner 流光、节目单刷新旋转和数据骨架脉冲等功能性 Loading 仍保留原动画。
-- EVM/Solana Footer 从壳层动态加载；EVM 节点圆点只订阅现有 RPC 健康状态和最近一次成功 RouteFi endpoint，不新增网络探测。共享 Tooltip 的 portal renderer 在首次用户意图时才加载，Footer 首屏只保留 trigger 与定位状态。当前严格预算口径为 SwapPage 21,126B/20.63KiB、LiquidityPage 14,281B/13.95KiB、SolanaShell 15,550B/15.19KiB、Solana 静态闭包 36,760B/35.90KiB、初始 CSS 9.78KiB gzip。提交入口、RouteFi 执行与 standard 执行均保持独立按需 chunk。
+- EVM/Solana Footer 从壳层动态加载；EVM 节点圆点只订阅现有 RPC 健康状态和最近一次成功 RouteFi endpoint，不新增网络探测。共享 Tooltip 的 portal renderer 在首次用户意图时才加载，Footer 首屏只保留 trigger 与定位状态。当前严格预算口径为 SwapPage 21,127B/20.63KiB、LiquidityPage 14,381B/14.04KiB、SolanaShell 15,547B/15.18KiB、Solana 静态闭包 36,774B/35.91KiB、初始 CSS 9.78KiB gzip。提交入口、RouteFi 执行与 standard 执行均保持独立按需 chunk。
 - AppShell 可根据同步注入环境和已保存钱包做生态 chunk 预加载，但不得请求 provider；无 provider 时不能仅凭陈旧网络偏好预加载生态 runtime。
 - 网络选择项和选币按钮在 hover、focus、pointer down 时预加载目标 chunk，实际状态切换仍由 click 完成。
 - EVM/Solana 的首张 Banner feature 与静态数据在品牌 Loading 阶段预取，Swap 主卡挂载后复用同一个进行中/已完成请求，活动图片使用 eager/high 优先级；EVM 主内容 ready 后依次把 token list revalidate、RouteFi Seed、榜单、公告、余额列表预取和 full RPC probe 分散到 800/1200/1600/2000/2400/2800ms 的 delayed-idle 窗口。用户打开选择器、展开榜单或点击公告仍立即提升对应 runtime 优先级。榜单图片统一使用币符占位、固定尺寸、接近真实视口后赋值、异步解码和最多2并发；Solana 的 Banner 展示与榜单 runtime/data 仍受接近视口门禁保护。
@@ -113,7 +115,7 @@ selection capability 继续独立，避免 Base 回流 BSC pool detection。
 - Swap Banner 的 Preact view 与轻量 Manifest/Banner client 归入独立 `banner-feature`，由生态壳在品牌 Loading 阶段预取，首屏仍使用独立轻量占位结构；token list/榜单 parser、缓存与资源读取留在后置 `token-resource`，同时继续复用同一份 60 秒 Manifest Promise/快照。业务组件直接导入所需 shared view，避免 shared swap barrel 把 Banner/K 线回流到核心图。
 - 公告只在主要内容 ready 后至少 2000ms 的第二级 idle 动态加载；EVM 使用8秒 ready 信号容错，Solana等待 Banner settled，Header 主动点击可直接触发。公告 schema、资源读取、缓存、控制器、弹层和时间线 CSS 合并进唯一 `announcement-feature` 后置分组，不参与品牌 Loading 或首屏就绪判定。
 - EVM 内盘初始化只有在识别出真实内盘模式后，才并行加载模式实现、聚合读取和 allowance runtime；默认普通 Swap 静态依赖图不包含 `evm-viem`、`read-multicall` 或 `aggregate-read-plan`。
-- RouteFi allowance 预载在动态 import 前检查钱包账户、RouteFi 模式、当前链启用状态、ERC-20 输入和 selection readiness；Native 输入直接标记 allowance ready，BSC/Base 默认 Native 币对不得请求 `allowance-preload-runtime` 或 allowance RPC。ERC-20 仍按 `chainId + owner + token + spender` 读取一次并跨金额复用，链或账户变化会废弃旧 readiness key。
+- RouteFi allowance 预载在动态 import 前检查钱包账户、RouteFi 模式、当前链启用状态、ERC-20 输入和 selection readiness；Native 输入直接标记 allowance ready，BSC/Base/Ethereum 默认 Native 币对不得请求 `allowance-preload-runtime` 或 allowance RPC。ERC-20 仍按 `chainId + owner + token + spender` 读取一次并跨金额复用，链或账户变化会废弃旧 readiness key。
 - App 只静态消费 `src/config/evm-chains.ts` 的最小链描述；Typed EVM Registry 通过逐链动态 import 返回当前 Registration，未知链直接失败。Selection 在 Banner settled 后的下一层 idle 加载当前链 Registration/capability；主动选币会立即预加载并调度。Base capability 不静态依赖 BSC Handler detect、内盘或 raised token，测量脚本将这些 chunk 作为 Base 冷启动 forbidden resource。
 - 常用代币不加载第三方风险归纳 runtime；非常用代币开始风险查询时再异步加载。风险类型与标签保留在轻量 `token-risk-model.ts`。
 - Solana Shell 使用纯 Base58 地址校验和直接领域 import；不得从 `domains/tokens.ts` barrel 回流 `token-program` / Solana SDK。
@@ -122,7 +124,7 @@ selection capability 继续独立，避免 Base 回流 BSC pool detection。
 - RouteFi 提交跟踪实现独立异步分包，不再把 allowance/批量交易 runtime 静态带入 `SwapPage`。
 - `dialog-extras.css` 和交易记录 CSS 只由对应异步 UI/路由入口加载；Liquidity 页面及 CSS 不进入 Swap 首屏。
 - 非英文语言包按 app/evm/solana/liquidity 模块动态加载；英文不维护语言包。
-- RouteFi final quote、提交、Handler tax、selection orchestrator、swap refresh、quote registry、内盘 ABI/交易构造和 native-wrap final quote 按真实调用路径动态加载。Selection 的 display rate、RouteFi seed 和 Handler tax/reverse route 分包；Base/BSC 只加载当前链 selection capability。
+- RouteFi final quote、提交、Handler tax、selection orchestrator、swap refresh、quote registry、内盘 ABI/交易构造和 native-wrap final quote 按真实调用路径动态加载。Selection 的 display rate、RouteFi seed 和 Handler tax/reverse route 分包；BSC/Base/Ethereum 只加载当前链 selection capability。
 - 无已保存钱包冷启动不做 gas 读取；EVM quick selection 只验证健康顺序前2个 endpoint，并与 EvmShell 下载并行，品牌 Loading 同时等待两者且最多等待1400ms。Swap 的完整测速等待活动 Banner 加载/失败/确认不存在后至少 2800ms 再进入后台 idle，Banner 未 settled 时仍由8秒兜底；每个 endpoint 只做4次按链级间隔排期的单项 `eth_blockNumber`，不得发送运行时 `eth_chainId` 或能力探测 Batch。
 
 ## 首屏测量
@@ -155,7 +157,7 @@ pnpm run measure:first-screen
 - BSC/Base/Ethereum 默认 Native 输入不得下载 `allowance-preload-runtime`。
 - Core Ready 后任意 100ms 窗口不得同时启动多个 gzip 大于 20KiB 的脚本 runtime。
 
-2026-07-24 Ethereum 激活后，18 类场景均完成 3 次 Fast 4G + 4× CPU 测量。三条 EVM 链的未授权/已授权冷启动 Core JS 保持在约 86.7–87.4KiB，Ethereum 未引入独立页面实现；全部样本无 forbidden resource、应用 console error、横向溢出或 Core 后大 runtime 同窗启动。详细时序继续只保存在本地 `.tmp/first-screen-load-latest.json`。
+2026-07-24 Ethereum 激活与链级 Profile 合并后，18 类场景均完成 3 次 Fast 4G + 4× CPU 测量。三条 EVM 链的未授权/已授权冷启动 Core JS 保持在约 86.7–87.3KiB；Ethereum 未授权/已授权均为 86.83KiB、30 个请求，优化前分别为 87.40KiB/39 个请求和 87.40KiB/35 个请求。Core Ready 中位数约改善 30ms，但该耗时受机器与浏览器调度影响，只把请求数、传输字节和严格边界作为稳定回归结论。全部样本无 forbidden resource、应用 console error、横向溢出或 Core 后大 runtime 同窗启动；详细时序继续只保存在本地 `.tmp/first-screen-load-latest.json`。
 
 当前 logo 已由 1176×1176、25.2KB 的源图收敛为满足 36px 展示所需的 128×128、6.5KB PNG；首屏品牌图显式提供尺寸、异步解码和高优先级提示。
 

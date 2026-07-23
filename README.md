@@ -1,6 +1,6 @@
 # MuskSwap
 
-MuskSwap 是使用 Preact、TypeScript 和 Vite 构建的静态 Web3 前端，当前包含 EVM、Solana 兑换、流动性管理、交易记录，以及按链维护的 BSC/Base Handler 合约。生产站点不依赖自建报价或签名后端，具体业务边界和实现状态请先阅读 [`docs/README.md`](docs/README.md)。
+MuskSwap 是使用 Preact、TypeScript 和 Vite 构建的静态 Web3 前端，当前包含 EVM、Solana 兑换、流动性管理、交易记录，以及按链维护的 BSC/Base/Ethereum Handler 合约。生产站点不依赖自建报价或签名后端，具体业务边界和实现状态请先阅读 [`docs/README.md`](docs/README.md)。
 
 ## 本地开发
 
@@ -91,12 +91,13 @@ VITE_STATIC_DATA_BASE_URL=https://example.com
 | `validate:handler:ethereum:price` | 编译 Ethereum Handler 候选，并通过 Chain ID 1 多 RPC 的 RouteFi、Oracle、L1 与固定路线价格门禁。 |
 | `validate:handler:ethereum:security` | 验证 Ethereum Handler ABI、runtime、owner、提款、Route 测税与主网依赖。 |
 | `validate:handler:ethereum` | 顺序执行 Ethereum Handler 的价格与安全门禁；不部署、不签名、不广播交易。 |
+| `validate:handler:ethereum:funded` | 在完整安全门禁基础上要求部署地址具备精确预充值样本，并验证真实余额三阶段测税前后保持不变；只读、不签名、不广播交易。 |
 | `test:handler-withdraw` | 使用 Node Test Runner 测试 Handler BNB 提取脚本的配置与保护逻辑。 |
 | `test:handler:base-withdraw` | 测试 Base 外部部署地址配置以及 ETH/ERC-20 提款脚本的双重地址确认保护。 |
-| `test:handler:ethereum-withdraw` | 测试 Ethereum 空/外部部署地址配置以及 ETH/ERC-20 提款脚本保护。 |
+| `test:handler:ethereum-withdraw` | 测试 Ethereum 外部部署地址配置以及 ETH/ERC-20 提款脚本保护。 |
 | `withdraw:handler-bnb` | 读取 `contracts/.env`，校验 BSC、合约、owner 和显式确认后发送 `withdrawAllBNB` 交易。该命令会产生真实链上写入，只能由合约 owner 谨慎执行。 |
 | `withdraw:handler:base` | 只从 `ca/base/.env` 读取 Base RPC 与 owner 私钥，从版本化外部部署记录读取 Handler 地址；完成链、bytecode、owner、余额与模拟校验后发送提款交易。 |
-| `withdraw:handler:ethereum` | 只从 `ca/ethereum/.env` 读取 Ethereum RPC 与 owner 私钥；部署记录仍为空时会拒绝执行。 |
+| `withdraw:handler:ethereum` | 只从 `ca/ethereum/.env` 读取 Ethereum RPC 与 owner 私钥，从版本化部署记录读取 Handler 地址；完成链、bytecode、owner、余额与模拟校验后才允许发送提款交易。 |
 
 ## 推荐验证
 

@@ -91,7 +91,7 @@ Handler 激活门禁已解除：
 
 1. 用户充值交易 `0xc3384e59cb079b2cd4783dff91307ac4a62fa3f73ed24e53eaafd806f0fc8c07` 已成功向 `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155` 转入精确 `0.0001 ETH`。
 2. `pnpm run validate:handler:ethereum:funded` 已通过，真实余额三阶段测税前后保持不变，`statusBits=7`、`failedStage=0`，买/卖/转税率样本均成功。
-3. 真实生产 Origin 下的 QuickNode 白名单与全部生产 RPC 浏览器 CORS 仍是部署环境验收项，不阻塞代码合并。
+3. 已使用当前生产 Origin `https://app.muskswap.club` 对 QuickNode 与全部生产 RPC 完成 OPTIONS/POST CORS 只读复核；四个节点均返回 Chain ID `1`。若后续增加其他生产域名，必须按新 Origin 重新验收白名单和 CORS。
 
 本地资产已具备并进入 Git：链图使用 `public/assets/chains/ethereum.png`，ETH 使用 `public/assets/native/ethereum.png`，WETH、USDC、USDT、DAI 使用 `public/assets/tokens/1/` 对应图片。`pnpm run check:static-assets` 已通过；实施阶段只需接入 asset manifest 并继续禁止远程热链。
 
@@ -106,20 +106,21 @@ Handler 激活门禁已解除：
 - `https://eth.drpc.org`
 - `https://eth-mainnet.g.alchemy.com/public`
 
-2026-07-24 初步只读检查结果：
+2026-07-24 只读检查结果：
 
-- 三个节点均返回 Chain ID `1`；
-- 三个节点均支持 JSON-RPC Batch；
-- 三个节点均支持 `eth_feeHistory`；
+- 四个节点均返回 Chain ID `1`；
+- 四个节点均支持 JSON-RPC Batch；
+- 四个节点均支持 `eth_feeHistory`；
 - PublicNode 与 dRPC 对本地 Origin 返回 `Access-Control-Allow-Origin: *`；
-- Alchemy Public 对本地 Origin 正常响应，但仍需使用真实生产 Origin 复核。
+- Alchemy Public 对本地 Origin 正常响应；
 - 2026-07-24 最终审查中 dRPC 出现过一次瞬时 HTTP 408；多节点 fallback 设计不受影响，但该节点必须在启用前重新通过 `rpc:verify`。
+- 当前生产 Origin `https://app.muskswap.club` 下，QuickNode OPTIONS/POST 返回精确 Origin，PublicNode 返回 `*`，dRPC POST 返回 `*`，Alchemy Public OPTIONS/POST 返回精确 Origin；全部 POST 均成功返回 `0x1`。
 
 Handler 验收后的生产接入结果：
 
 1. 已使用 `pnpm rpc:add --scope public` 录入 QuickNode 与三个公开节点，Chain ID 与 HTTP Batch 验证通过，节点 ID 不包含完整 URL 或完整访问凭据。
 2. `probeIntervalMs` 已设为 `12_000`，`pnpm run check:rpc-config` 已通过。
-3. 使用 `--origin <生产Origin>` 的真实部署 CORS 复核仍待生产环境执行，Origin 不持久化。
+3. 已对当前生产 Origin `https://app.muskswap.club` 完成真实 CORS 复核，Origin 未持久化；新增生产域名时需重新执行。
 4. quick selection 仍最多探测两个节点；full probe 保持主内容和 Banner 完成后的 delayed idle。
 5. 业务模块不直接持有 Ethereum RPC URL。
 
@@ -172,7 +173,7 @@ Handler 验收后的生产接入结果：
 
 ### Phase 2：Ethereum Handler 候选
 
-状态：已完成，候选已冻结且未部署。
+状态：已完成。候选已冻结、由用户部署并通过部署后只读验收；本节保留部署前产物与指纹作为审计基线。
 
 创建：
 
@@ -212,7 +213,7 @@ ca/ethereum/
 - creation：`14,376 bytes`，Keccak-256 `0x95d86281338e20d5db9053d2910a35cd6e1c6d917046fa3030cc625977db059e`。
 - 注入预期 owner 后 runtime：`14,298 bytes`，Keccak-256 `0x5dba763597fd634a9a92fa1ddf97d7d5f2c15564a610dd8cfe64a3b439b1cb62`。
 - RouteFi Exact Input、Exact Output、`hashRoute` 与 SwapExecutor 两个提交 selector 已通过主网 ABI 门禁；USDC、USDT、DAI 共 15 个 `$1/$10/$100/$1,000/$10,000` 质量样本全部通过，最近一次最大偏差 `119 bps`。
-- QuickNode、PublicNode、dRPC、Alchemy Public 四个 endpoint 均通过 Chain ID、依赖 runtime、RouteFi 固定路线与 state override Handler Gas 门禁；生产 Origin CORS 仍待部署环境复核。
+- QuickNode、PublicNode、dRPC、Alchemy Public 四个 endpoint 均通过 Chain ID、依赖 runtime、RouteFi 固定路线与 state override Handler Gas 门禁；当前生产 Origin CORS 也已通过。
 - 安全 Harness、owner/提款保护、L1 无 Sequencer 分支、Oracle heartbeat/stale、固定 Route 反转与三阶段测税均通过；验证脚本没有签名、充值或广播交易。
 
 ### Phase 3：用户部署与部署后验收
@@ -266,11 +267,13 @@ src/ecosystems/evm/config/profiles/ethereum/liquidity.ts
 #### RPC
 
 - 仅把验收通过的公共节点写入 `rpc-nodes.json`。
-- QuickNode endpoint 已由用户确认白名单限制，可进入公共生产 RPC 配置；生产 Origin、Chain ID、Batch、fee 能力和 fallback 验收通过前不得启用。
+- QuickNode endpoint 已由用户确认白名单限制并进入公共生产 RPC 配置；当前生产 Origin、Chain ID、Batch、fee 能力和 fallback 均已通过只读验收。
 
 ### Phase 5：自动化、首屏与 Bundle 门禁
 
 状态：已完成。235 个单测文件/1521 项测试、25 项 Chromium E2E、TypeScript、lint、RPC、i18n、静态资源、生产日志、Vite 构建、Bundle 和严格首屏门禁均通过。首屏脚本已扩展为 18 类场景，覆盖 Ethereum 冷启动、三条 EVM 链往返、Solana 冷启动及 Solana/Ethereum 往返；每类场景 3 次测量均无禁止资源、应用控制台错误、横向溢出或 Core 后大 runtime 并发突发。
+
+加载优化收口：Ethereum 的 Gas/Token/RouteFi/Handler/Liquidity 轻量 Profile 已合并为独立 `evm-profile-ethereum` chunk，Registration 与 selection capability 继续保持独立；严格首屏门禁现同时要求 BSC/Base/Ethereum 三个链级 Profile chunk 存在，Bundle 报告按三条链分别检查专属模块静态引用。相对优化前基线，Ethereum 冷启动 Core JS 从 `87.40KiB` 降至 `86.83KiB`；未授权请求中位数从 `39` 降至 `30`，已授权从 `35` 降至 `30`。BSC/Base 冷启动请求中位数保持 `38/35`，未改变现有链加载行为。
 
 本节的“回归矩阵”已由用户确认，指自动化测试、构建/Bundle/首屏性能对比和 Chrome 只读检查，不会自动执行 BSC、Base、Solana 或 Ethereum 的真实交易。
 
@@ -308,7 +311,7 @@ pnpm run test:handler:ethereum-withdraw
 
 ### Phase 6：Chrome 与人工主网验收
 
-状态：Chrome 只读验收已完成；真实主网 Swap/Liquidity 写入仍等待用户按独立清单逐笔授权。
+状态：自动化、当前生产 Origin RPC CORS 与 Chrome 只读验收已完成；仅真实主网 Swap/Liquidity 写入等待用户按独立清单逐笔授权。
 
 Chrome 只读验收：
 
