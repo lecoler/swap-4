@@ -83,7 +83,12 @@ export function BaseDialog(props: BaseDialogProps) {
           <div class="dialog-header-actions w-row">
             {props.headerActions}
             {props.closeDisabled ? null : (
-              <button class="icon-button" type="button" aria-label={props.closeLabel ?? t('Close')} onClick={props.onClose}>
+              <button
+                class="icon-button dialog-close-button"
+                type="button"
+                aria-label={props.closeLabel ?? t('Close')}
+                onClick={props.onClose}
+              >
                 <span class="close-icon" aria-hidden="true" />
               </button>
             )}

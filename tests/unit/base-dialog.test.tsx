@@ -105,7 +105,19 @@ describe('BaseDialog', () => {
       </BaseDialog>,
     );
 
-    expect(screen.getByRole('button', { name: '关闭' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '关闭' }).classList.contains('dialog-close-button')).toBe(true);
+  });
+
+  it('normalizes the close button box so its icon stays centered across browser controls', () => {
+    expect(componentCss).toMatch(/\.dialog-close-button\s*\{[^}]*appearance:\s*none;/s);
+    expect(componentCss).toMatch(/\.dialog-close-button\s*\{[^}]*display:\s*grid;/s);
+    expect(componentCss).toMatch(/\.dialog-close-button\s*\{[^}]*flex:\s*0 0 36px;/s);
+    expect(componentCss).toMatch(/\.dialog-close-button\s*\{[^}]*line-height:\s*0;/s);
+    expect(componentCss).toMatch(/\.dialog-close-button\s*\{[^}]*padding:\s*0;/s);
+    expect(componentCss).toMatch(/\.dialog-close-button\s*\{[^}]*place-items:\s*center;/s);
+    expect(componentCss).toMatch(
+      /\.dialog-close-button:hover,\s*\.dialog-close-button:focus-visible\s*\{[^}]*transform:\s*none;/s,
+    );
   });
 
   it('can hide the visual title without removing the accessible dialog name', () => {

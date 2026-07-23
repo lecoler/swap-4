@@ -45,7 +45,7 @@
 | --- | --- | --- |
 | App Header | `AppHeaderView.tsx`、`ThemeModeControl.tsx` | EVM/Solana 只传 view model；主题按钮与设置弹层共用 Shell 状态；App pending/品牌 Loading Header 也必须复用同一主题控件和 `w.userPreferences.v2` 状态 |
 | 移动导航 | `MobileBottomNav.tsx`、`RouteNavContent.tsx` | 导航必须与 `.topbar` 同级，固定底部；Shell 预留高度和 safe area，dialog backdrop 层级更高 |
-| 基础弹层 | `BaseDialog.tsx` | 统一标题、关闭、焦点和 mobile sheet；挂载期间通过共享样式锁定根节点/body 背景滚动，隐藏视觉标题时仍提供可访问名称 |
+| 基础弹层 | `BaseDialog.tsx` | 统一标题、关闭、焦点和 mobile sheet；挂载期间通过共享样式锁定根节点/body 背景滚动，隐藏视觉标题时仍提供可访问名称。关闭按钮统一使用 `.dialog-close-button` 清除浏览器原生外观、内边距和触摸端悬停位移，保证 CSS 图标跨设备居中 |
 | 网络选择 | `NetworkSelectionDialog.tsx`、`NetworkWarningIcon.tsx` | App pending、EVM、Solana 共享；可选项来自 `src/config/networks.ts`；生态层通过 `onPreload` 复用 hover/focus/pointer down 意图预加载。EVM 钱包当前链必须置顶；不受支持时传入 `unsupportedCurrentNetwork`，使用共享感叹号图标、真实 Chain ID、钱包可读名称或 `???`，并保持禁用 |
 | 基础控件 | `Button.tsx`、`LoadingInline.tsx`、`SelectControl.tsx`、`Tooltip.tsx`、`tooltip-portal.ts`、`CopyIconButton.tsx` | 不建立第二套按钮、loading、下拉、tooltip 或复制交互；生态层直接引用 shared 入口，不增加透传 re-export 文件。Tooltip trigger/定位状态可随调用方加载，portal renderer 只在首次 hover/focus/touch 意图后动态加载；不要直接 `import('preact/compat')` 暴露完整 namespace |
 | 网站 Footer | `SiteFooter.tsx`、`site-footer.css` | EVM/Solana 壳层动态加载同一 Footer；动态版权年份与社区入口只维护在 shared，节点状态由 EVM runtime 传入展示模型，并在圆点右侧直接展示同色延迟和短 ID。节点详情继续复用支持 `placement` 与 touch toggle 的 `Tooltip`，移动端点击外部关闭，不建立第二套 tooltip |

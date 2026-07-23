@@ -1861,6 +1861,28 @@ body:has(.dialog-backdrop) {
   --w-gap: 8px;
 }
 
+.dialog-close-button {
+  -webkit-appearance: none;
+  appearance: none;
+  align-self: center;
+  display: grid;
+  flex: 0 0 36px;
+  line-height: 0;
+  margin: 0;
+  padding: 0;
+  place-items: center;
+}
+
+.dialog-close-button:hover,
+.dialog-close-button:focus-visible {
+  transform: none;
+}
+
+.dialog-close-button .close-icon {
+  display: block;
+  flex: 0 0 14px;
+}
+
 .dialog-title-action {
   max-width: 112px;
   min-height: 32px;
