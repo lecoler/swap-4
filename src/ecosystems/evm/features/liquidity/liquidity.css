@@ -1161,12 +1161,6 @@ html[data-theme='dark'] .liquidity-remove-shortcuts button.active {
   text-align: right;
 }
 
-.liquidity-action-status {
-  color: var(--muted);
-  font-size: 12px;
-  margin: 0;
-}
-
 .liquidity-action-error {
   box-sizing: border-box;
   min-width: 0;

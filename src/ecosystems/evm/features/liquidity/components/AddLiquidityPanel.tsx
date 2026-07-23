@@ -6,7 +6,6 @@ import { SelectControl } from '../../../../../shared/components/SelectControl';
 import { formatDisplayNumber } from '../../../../../shared/format/number';
 import { t } from '../../../../../shared/i18n';
 import type { Token } from '../../../domains/routefi/types';
-import { compactAddress } from '../../../domains/tokens/address-format';
 import type { LiquidityDexType, LiquidityV3AddMode } from '../types';
 import type { V3RangeMode } from '../v3-simple-add-flow';
 import { V3SimpleRangeSelector } from './V3SimpleRangeSelector';
@@ -65,9 +64,6 @@ interface AddLiquidityPanelProps {
   tokenSelectionDisabled?: boolean;
   buttonState: AddLiquidityButtonState;
   liquiditySubmitting?: boolean;
-  shouldShowActionStatus?: boolean;
-  actionStatus?: string;
-  actionHash?: string;
   actionError?: string;
   onAmountA: (value: string) => void;
   onAmountB: (value: string) => void;
@@ -370,8 +366,6 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
           </Button>
         </div>
       )}
-      {props.shouldShowActionStatus ? <p class="liquidity-action-status">{props.actionStatus}</p> : null}
-      {props.actionHash ? <p class="liquidity-action-status">{compactAddress(props.actionHash)}</p> : null}
       {/* 添加面板保留统一错误出口，交易错误和输入拦截都通过同一位置展示。 */}
       <ErrorBanner message={props.actionError} className="liquidity-action-error" />
     </div>

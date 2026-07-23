@@ -60,7 +60,7 @@
 | 能力 | 当前状态 |
 | --- | --- |
 | Solana Swap | 独立动态 runtime、注入钱包、token/balance、muskcloud quote/swap/token、Jupiter Price v3 估值、风险、wrap、K 线和本地历史已接入；初始最优路径搜索期间 CTA 明确禁用，已有可用报价的后台刷新不阻断提交；Solana 钱包发现、连接、账号切换、签名/拒签及小额交易已由用户确认完成人工验证 |
-| EVM 流动性 | BSC V2/V3 添加、查询、移除、V3 收益领取/空仓位销毁、已有 V3 NFT increase；Pancake/Uniswap/FSTSwap adapter 已接入。Base 合约调用在未提供安全 gasLimit 时先通过钱包 `eth_estimateGas` 并加 20% buffer，避免 V3 添加流动性被钱包按过低 intrinsic gas 提交。统一错误框限制在容器宽度内并支持任意长词换行；隐藏 calldata/URL/版本元数据的同时保留安全的 `Details`，待处理请求使用国际化短文案 |
+| EVM 流动性 | BSC V2/V3 添加、查询、移除、V3 收益领取/空仓位销毁、已有 V3 NFT increase；Pancake/Uniswap/FSTSwap adapter 已接入。Base 合约调用在未提供安全 gasLimit 时先通过钱包 `eth_estimateGas` 并加 20% buffer，避免 V3 添加流动性被钱包按过低 intrinsic gas 提交。统一错误框限制在容器宽度内并支持任意长词换行；隐藏 calldata/URL/版本元数据的同时保留安全的 `Details`，待处理请求使用国际化短文案。交易提交结果及 hash 只通过全局链上通知展示，不在添加/移除面板内重复显示 |
 | 交易设置 | 手动/自动滑点、默认自动偏好、超过 10% 的 warning 交易按钮、交易速度、节省 Gas、钱包能力检测和持久化已完成；EVM Swap 设置提供专家模式，RouteFi 可填写经 checksum 校验且非零的输出接收地址，支持一键使用当前钱包；移动端设置弹层会随 `visualViewport` 在软键盘弹起时收缩，并将自定义滑点输入框保持在可视区域内；档位选中态和所有开关为 `color-mix()` 不兼容设备提供主题 token 回退；Liquidity 不使用自动滑点 |
 | 交易反馈 | 全局交易 toast、区块浏览器跳转和本地交易历史；交易 hash/receipt 会回写同一记录状态，专家 RouteFi swap/batch 的 toast 与本地记录以统一规则省略实际接收地址，保留完整悬停信息和复制值，复制按钮紧跟地址右侧 6px 并水平对齐 |
 | 交易记录页 | `/transactions` 共用真实接口页面，按当前钱包和链分页读取；相同完整时间戳合并为一行，金额保持接口序列倒序；支持断开、加载、空、失败重试和浅色主题可访问颜色 |

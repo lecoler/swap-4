@@ -5,7 +5,6 @@ import { TokenAvatar } from '../../../components/TokenAvatar';
 import { t } from '../../../../../shared/i18n';
 import { formatPercentValue } from '../liquidity-page-helpers';
 import type { Token } from '../../../domains/routefi/types';
-import { compactAddress } from '../../../domains/tokens/address-format';
 
 interface LiquidityButtonState {
   disabled: boolean;
@@ -20,7 +19,6 @@ export interface RemoveLiquidityCardProps {
   removeLiquiditySubmitting: boolean;
   hasV3ClaimableYield: boolean;
   shouldShowRemoveReceiveCard: boolean;
-  shouldShowActionStatus: boolean;
   selectedPositionId: string;
   positionIds?: string[];
   poolToken0?: Token;
@@ -34,8 +32,6 @@ export interface RemoveLiquidityCardProps {
   collectFeesLabel: string;
   increaseLiquidityLabel?: string;
   removeLiquidityButtonState: LiquidityButtonState;
-  actionStatus: string;
-  actionHash?: string;
   actionError?: string;
   onSelectedPositionId: (value: string) => void;
   onIncreaseLiquidity?: () => void;
@@ -174,9 +170,7 @@ export function RemoveLiquidityCard(props: RemoveLiquidityCardProps) {
           {props.removeLiquidityButtonState.label}
         </Button>
       </div>
-      {/* 链上动作仍保留在卡片底部展示，组件懒加载不改变原交互位置。 */}
-      {props.shouldShowActionStatus ? <p class="liquidity-action-status">{props.actionStatus}</p> : null}
-      {props.actionHash ? <p class="liquidity-action-status">{compactAddress(props.actionHash)}</p> : null}
+      {/* 成功状态和 hash 由全局链上通知展示，卡片只保留需要用户处理的错误。 */}
       <ErrorBanner message={props.actionError} className="liquidity-action-error" />
     </div>
   );

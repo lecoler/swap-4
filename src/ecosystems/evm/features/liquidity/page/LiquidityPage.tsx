@@ -224,11 +224,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const [slippageBps, setSlippageBps] = useState(() => getStoredSlippageBps());
   const [pendingAddLiquidityApproval, setPendingAddLiquidityApproval] = useState<PendingAddLiquidityApproval>();
   const {
-    actionStatus,
     actionError,
-    actionHash,
     liquiditySubmitting,
-    shouldShowActionStatus,
     setActionError,
     resetAction,
     runLiquiditySubmit,
@@ -1026,9 +1023,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
             tokenSelectionDisabled={isV3IncreaseMode}
             buttonState={effectiveAddLiquidityButtonState}
             liquiditySubmitting={addLiquiditySubmitting}
-            shouldShowActionStatus={shouldShowActionStatus}
-            actionStatus={actionStatus}
-            actionHash={actionHash}
             actionError={actionError}
             onAmountA={(value) => updateLiquidityAmount('tokenA', value)}
             onAmountB={(value) => updateLiquidityAmount('tokenB', value)}
@@ -1096,7 +1090,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
               removeLiquiditySubmitting,
               hasV3ClaimableYield,
               shouldShowRemoveReceiveCard,
-              shouldShowActionStatus,
               selectedPositionId,
               positionIds: positionLookup.result?.positionIds,
               poolToken0,
@@ -1110,8 +1103,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
               collectFeesLabel,
               increaseLiquidityLabel: t('Add more liquidity'),
               removeLiquidityButtonState,
-              actionStatus,
-              actionHash,
               actionError,
               onSelectedPositionId: setSelectedPositionId,
               onIncreaseLiquidity: openIncreaseLiquidityForSelectedPosition,
