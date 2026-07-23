@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-状态：方案已审查，参数待确认，尚未开始运行时代码接入；Ethereum Mainnet 在 Handler 部署并完成验收前不得出现在生产网络选择列表。
+状态：方案已完成最终审查，可开始 Phase 0、Phase 1 与 Handler 开发准备；其余链级参数仍按门禁逐项确认。Ethereum Mainnet 在 Handler 部署并完成验收前不得出现在生产网络选择列表。
 
 依据：
 
@@ -59,6 +59,8 @@ RouteFi 两个地址在计划阶段只能标记为“用户提供、bytecode 已
 | Native | `Ether / ETH / 18` | Ethereum Mainnet 标准值 |
 | Explorer | `https://etherscan.io` | 交易记录与通知跳转 |
 | `expectedBlockTimeMs` | `12_000` | 当前 Mainnet slot 为 12 秒；以后协议调整时单独升级配置 |
+| 派生活跃刷新周期 | `40_000ms` | 已确认继续使用共享公式 `floor(expectedBlockTimeMs / 0.3)`，用于 RouteFi 固定路线报价、Handler 当前价、通用代币价格、Swap、Liquidity 与成交后刷新；不新增独立硬编码 |
+| 派生报价缓存过期时间 | `80_000ms` | 已确认继续使用共享规则 `活跃刷新周期 × 2`；只控制展示报价缓存 freshness，不替代交易 deadline 与提交前可执行性检查 |
 | GeckoTerminal network | `eth` | 候选 slug，接入前再次通过正式 API 验证 |
 | Multicall3 | `0xcA11bde05977b3631167028862bE2a173976CA11` | checksum 与双 RPC runtime 已确认 |
 | Uniswap V2 Factory | `0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f` | Uniswap V2 官方 Mainnet 部署 |
@@ -69,25 +71,24 @@ RouteFi 两个地址在计划阶段只能标记为“用户提供、bytecode 已
 | RouteFi 默认滑点 | `100 bps` 候选 | 沿用 Base，待用户确认 |
 | RouteFi deadline | `300 秒` 候选 | 沿用 Base，待用户确认 |
 | 默认输出币 | USDC 候选 | 即 `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48`，待用户确认 |
-| `feeConfigVersion` | `1` 候选 | Ethereum 首版配置；Gas 语义确定后冻结 |
+| `feeConfigVersion` | `1` 候选 | Gas 已冻结为 legacy `gasPrice`；随最终链级参数集确认后作为 Ethereum 首版版本 |
 | Handler tax sample | `100_000_000_000_000 wei` 候选 | 沿用 Base 的 `0.0001 ETH`，需要用户确认实际预充值数量 |
 
 Chainlink Oracle 的 `maxOracleStaleSeconds` 必须根据正式 feed heartbeat 和安全余量单独确认；计划阶段不猜测、不写死。
 
 ## 4. 当前阻塞项
 
-开始运行时代码前需确认：
+以下项目不阻断 Phase 0、共享 Phase 1 与 Handler 脚手架准备，但必须在对应链级 Profile、Handler 常量冻结或生产 RPC 启用前确认：
 
-1. 提供 Ethereum 链图、ETH、WETH、USDC、USDT、DAI 本地头像；不得使用远程热链。
-2. 确认默认输出币是否为 USDC。
-3. 确认 RouteFi 默认滑点是否为 `100 bps`、deadline 是否为 `300 秒`。
-4. 提供 RouteFi Ethereum 官方部署记录或已验证源码入口，并确认两个地址的 Onchain V1 ABI 与 Base 一致。
-5. 确认 V3 默认 fee。若继续按提供顺序取第一项，则默认为 `0.3%`。
-6. 确认补充的 V2 Factory、V3 Factory、V3 PositionManager、Multicall3 和 Chainlink Oracle。
-7. 确认 Handler `maxOracleStaleSeconds`、`taxSampleWei` 和实际预充值数量。
-8. 提供生产站点 Origin，用于 RPC 浏览器 CORS 复核。
+1. 确认默认输出币是否为 USDC。
+2. 确认 RouteFi 默认滑点是否为 `100 bps`、deadline 是否为 `300 秒`。
+3. 提供 RouteFi Ethereum 官方部署记录或已验证源码入口，并确认两个地址的 Onchain V1 ABI 与 Base 一致。
+4. 确认 V3 默认 fee。若继续按提供顺序取第一项，则默认为 `0.3%`。
+5. 确认补充的 V2 Factory、V3 Factory、V3 PositionManager、Multicall3 和 Chainlink Oracle。
+6. 确认 Handler `maxOracleStaleSeconds`、`taxSampleWei` 和实际预充值数量。
+7. 在真实生产 Origin 下复核 QuickNode 白名单与全部生产 RPC 的浏览器 CORS。
 
-本地工作区已存在未跟踪文件 `public/assets/tokens/1/dai.png`。实施时将其视为用户资产候选，只做尺寸、格式、来源和静态预算检查；在用户确认前不自动纳入提交。
+本地资产已具备并进入 Git：链图使用 `public/assets/chains/ethereum.png`，ETH 使用 `public/assets/native/ethereum.png`，WETH、USDC、USDT、DAI 使用 `public/assets/tokens/1/` 对应图片。`pnpm run check:static-assets` 已通过；实施阶段只需接入 asset manifest 并继续禁止远程热链。
 
 ## 5. RPC 处理计划
 
@@ -107,6 +108,7 @@ Chainlink Oracle 的 `maxOracleStaleSeconds` 必须根据正式 feed heartbeat �
 - 三个节点均支持 `eth_feeHistory`；
 - PublicNode 与 dRPC 对本地 Origin 返回 `Access-Control-Allow-Origin: *`；
 - Alchemy Public 对本地 Origin 正常响应，但仍需使用真实生产 Origin 复核。
+- 2026-07-24 最终审查中 dRPC 出现过一次瞬时 HTTP 408；多节点 fallback 设计不受影响，但该节点必须在启用前重新通过 `rpc:verify`。
 
 实施阶段：
 
@@ -127,7 +129,7 @@ Chainlink Oracle 的 `maxOracleStaleSeconds` 必须根据正式 feed heartbeat �
 - 用至少两个公开 RPC 验证 RouteFi `hashRoute`、Exact Input/Output 和 SwapExecutor 模拟。
 - 验证 ApprovalSpender 确实等于 `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36`。
 
-门禁：RouteFi ABI、spender、Gas 语义或 Handler Oracle 任一未确认时，不进入链级运行时接入。
+门禁：RouteFi ABI、spender 或 Handler Oracle 任一未确认时，不进入链级运行时接入。Gas 已确认采用绝对 legacy `gasPrice`，不再属于待确认门禁。
 
 ### Phase 1：共享运行时基础改造
 
@@ -246,6 +248,7 @@ src/ecosystems/evm/config/profiles/ethereum/liquidity.ts
 - 扩展 `SelectableEvmChainId`、Registry 穷尽类型和 descriptor/legacy chain 一致性测试。
 - 将完整性测试从 `[56, 8453]` 扩展到 `[56, 8453, 1]`。
 - 增加 Ethereum Profile 的地址、默认币对、Gas mode、RouteFi、Handler、V2/V3 完整性检查。
+- 增加 Ethereum `expectedBlockTimeMs=12_000`、活跃刷新周期 `40_000ms`、报价缓存过期时间 `80_000ms` 的精确断言，并确认 BSC/Base 既有派生值不变。
 - 将现有 BSC/Base 二分式静态依赖断言改成三条 EVM 链两两隔离检查，确保每条 Registration/Profile 都不静态加载另外两条链的地址和业务模块。
 - 固定 BSC、Base、Solana 当前默认网络、默认币对、Gas 档位、Handler 能力、Liquidity 列表和缓存 key 回归断言。
 - 加入 Ethereum 地址、RPC 域名、RouteFi 与 Handler 的首屏 forbidden symbols。
@@ -320,6 +323,7 @@ Ethereum Mainnet 接入完成必须同时满足：
 - 所有地址具备 checksum、官方来源、双 RPC bytecode、身份和 Proxy 证据；
 - RouteFi Onchain V1、spender 与模拟执行通过；
 - Gas 设置弹层到绝对 `gasPrice` 的映射全链路完成，默认档实时读取与固定档可执行性门禁通过，BSC/Base legacy 回归通过；
+- Ethereum 继续由 `expectedBlockTimeMs=12_000` 派生 `40_000ms` 活跃刷新和 `80_000ms` 报价缓存过期，相关测试通过且未改变 BSC/Base 周期；
 - Handler 由用户部署并通过 owner、runtime、Oracle、L1 分支和固定 Route 验收；
 - Ethereum 使用共享 RouteFi-only capability 与通用 V2/V3 Adapter，没有复制 Base 业务代码；
 - QuickNode endpoint 只在用户确认的白名单保护下进入公共 RPC 配置，生产 Origin 与 fallback 验收通过，且不出现在无关日志或错误提示；
