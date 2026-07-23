@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-状态：计划已确认，尚未开始运行时代码接入；Ethereum Mainnet 在 Handler 部署并完成验收前不得出现在生产网络选择列表。
+状态：方案已审查，参数待确认，尚未开始运行时代码接入；Ethereum Mainnet 在 Handler 部署并完成验收前不得出现在生产网络选择列表。
 
 依据：
 
@@ -20,10 +20,10 @@ Ethereum Mainnet（Chain ID `1`）满足标准 EVM 链的基础形态，继续�
 
 硬性约束：Ethereum 接入必须以增量、按链隔离的方式完成，不得改变当前已支持的 BSC、Base、Solana 的既有配置、默认网络、业务行为、交易路径、缓存隔离、首屏加载和 Bundle 边界；任何共享代码改造都必须先通过现有链完整回归，出现功能或性能回退时不得发布 Ethereum。
 
-本次不能直接视为“只增加配置”，需要先完成两项共享基础改造：
+本次不能直接视为“只增加配置”，需要先完成一项共享能力改造，并确认一项链级 fee 映射：
 
 1. 把当前 Base-only selection capability 改为 Base 与 Ethereum 共用的 RouteFi-only capability，禁止复制 Base 实现。
-2. Ethereum Mainnet 使用 EIP-1559。用户提供的 `0.2 / 0.5 / 0.75 gwei` 不能直接写入当前绝对 `gasPrice` preset；必须先确认其含义并补齐 `maxFeePerGas` / `maxPriorityFeePerGas` 链路。
+2. 用户提供的 `0.2 / 0.5 / 0.75 gwei` 是设置弹层中的“中 / 快 / 即时”档位规格，UI 档位与数值必须原样保留。当前设置弹层的档位会继续进入最终交易 fee 参数，并非只展示标签；Ethereum 的内部交易实现需要先确认这些数值代表绝对 `gasPrice` 还是 EIP-1559 priority fee，再选择 legacy `gasPrice` 或 `maxFeePerGas` / `maxPriorityFeePerGas`，不得改变用户给定的档位定义。
 
 Uniswap V3 `SwapRouter02` 不是当前流动性管理 Adapter 所需的 `NonfungiblePositionManager`。它可以保留为用户提供、已验证的协议地址，但不能替代 PositionManager 写入 Liquidity Profile。
 
@@ -44,7 +44,7 @@ Uniswap V3 `SwapRouter02` 不是当前流动性管理 Adapter 所需的 `Nonfung
 | Uniswap V2 Router02 | `0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D` | checksum、runtime 与 Uniswap 官方部署页一致 |
 | Uniswap V3 SwapRouter02 | `0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45` | checksum、runtime 与 Uniswap 官方部署页一致；不作为流动性 PositionManager |
 | V3 fee 顺序 | `0.3% / 0.05% / 0.01% / 1%` | 映射为 `3000/60`、`500/10`、`100/1`、`10000/200`；默认项待确认 |
-| Gas | 默认 / 中 `0.2` / 快 `0.5` / 即时 `0.75` gwei | 数值原样保留；EIP-1559 含义待确认 |
+| Gas 设置弹层 | 默认 / 中 `0.2` / 快 `0.5` / 即时 `0.75` gwei | UI 档位与数值原样保留；最终交易 fee 字段的映射方式待确认 |
 
 RouteFi 两个地址在计划阶段只能标记为“用户提供、bytecode 已确认、协议身份待确认”。在 Exact Input、Exact Output、`hashRoute`、spender 与模拟执行完成前，不得开启 Ethereum RouteFi。
 
@@ -83,7 +83,7 @@ Chainlink Oracle 的 `maxOracleStaleSeconds` 必须根据正式 feed heartbeat �
 3. 确认 RouteFi 默认滑点是否为 `100 bps`、deadline 是否为 `300 秒`。
 4. 提供 RouteFi Ethereum 官方部署记录或已验证源码入口，并确认两个地址的 Onchain V1 ABI 与 Base 一致。
 5. 确认 V3 默认 fee。若继续按提供顺序取第一项，则默认为 `0.3%`。
-6. 确认 `0.2 / 0.5 / 0.75 gwei` 是 `maxPriorityFeePerGas`，还是其他 fee 含义；同时确认 `maxFeePerGas` 的推导规则。
+6. 确认设置弹层的 `0.2 / 0.5 / 0.75 gwei` 是绝对 `gasPrice`，还是 `maxPriorityFeePerGas`；若是 priority fee，同时确认 `maxFeePerGas` 的推导规则。无论采用哪种内部模型，弹层仍显示用户给定的“默认 / 中 / 快 / 即时”规格。
 7. 确认补充的 V2 Factory、V3 Factory、V3 PositionManager、Multicall3 和 Chainlink Oracle。
 8. 确认 Handler `maxOracleStaleSeconds`、`taxSampleWei` 和实际预充值数量。
 9. 提供生产站点 Origin，用于 RPC 浏览器 CORS 复核。
@@ -92,10 +92,11 @@ Chainlink Oracle 的 `maxOracleStaleSeconds` 必须根据正式 feed heartbeat �
 
 ## 5. RPC 处理计划
 
-用户提供的 QuickNode URL 路径包含访问凭据。该地址不得写入本文、`rpc-nodes.json`、前端环境变量、构建产物、日志或 Git；如仍需使用，只能录入 gitignored 的 `rpc-nodes.internal.local.json`。由于凭据已经出现在会话中，建议在正式接入前轮换。
+用户已确认 QuickNode endpoint 设置了白名单限制，允许其 URL 随前端生产 RPC 配置公开，不再把 URL 可见性视为接入阻塞，也不要求因此轮换凭据。前端生产配置天然可被浏览器读取，实施时仍需用真实生产 Origin 验证白名单命中，并禁止把该 URL 复制到无关文档、错误提示或运行日志；白名单规则变更后必须重新验收。
 
 计划写入生产候选的公开节点：
 
+- 用户提供、已设置白名单的 QuickNode endpoint
 - `https://ethereum-rpc.publicnode.com`
 - `https://eth.drpc.org`
 - `https://eth-mainnet.g.alchemy.com/public`
@@ -110,7 +111,7 @@ Chainlink Oracle 的 `maxOracleStaleSeconds` 必须根据正式 feed heartbeat �
 
 实施阶段：
 
-1. 使用 `pnpm rpc:add` 分别录入公开节点，生成不含凭据的短 ID。
+1. 使用 `pnpm rpc:add --scope public` 分别录入 QuickNode 与三个公开节点，节点 ID 不包含完整 URL 或完整访问凭据。
 2. 使用 `--origin <生产Origin>` 只做当次 CORS 验证，不持久化 Origin。
 3. 执行 `pnpm rpc:verify --write` 与 `pnpm run check:rpc-config`。
 4. `probeIntervalMs` 初始设为 `12_000`。
@@ -138,15 +139,27 @@ Chainlink Oracle 的 `maxOracleStaleSeconds` 必须根据正式 feed heartbeat �
 - 保持 `items=[]`、默认 pool kind 为 `routefi`、无 BSC pool detection 和内盘依赖。
 - 更新静态依赖测试，确保 Base/Ethereum 不加载 BSC Handler detect、FourMeme、OpenFour、Flap。
 
-#### EIP-1559 Gas
+#### Gas 设置弹层与交易 fee 映射
 
-- 扩展 `EvmGasProfile`，显式区分 legacy `gasPrice` 与 EIP-1559 fee preset。
-- 默认档由钱包/RPC 提供 EIP-1559 fee；固定档按用户确认后的语义生成 `maxFeePerGas` 和 `maxPriorityFeePerGas`。
+- 先冻结 Ethereum 的 fee mode；若采用 EIP-1559，再扩展 `EvmGasProfile` 显式区分 legacy `gasPrice` 与 EIP-1559 fee preset；若采用绝对 legacy `gasPrice`，只新增 Ethereum Gas Profile，不改 BSC/Base 类型与执行路径。
+- 设置弹层继续展示用户指定的“默认 / 中 / 快 / 即时”档位；内部 fee mode 不改变 UI 规格。
+- 若用户确认采用 EIP-1559：默认档由钱包/RPC 提供 fee，固定档按确认后的语义生成 `maxFeePerGas` 和 `maxPriorityFeePerGas`。
+- 若用户确认采用绝对 legacy `gasPrice`：沿用现有 preset 模型，但必须先用主网模拟证明固定值不低于交易可接受下限，并把低于当前 base fee 的情况显示为不可提交状态，不能广播必然失败的交易。
 - 扩展 `gas-speed.ts`、`gas-overrides.ts`、钱包 fee 读取、RouteFi readiness、Native MAX 预算和 EIP-5792 batch。
 - 禁止同时提交 `gasPrice` 与 EIP-1559 字段。
 - BSC/Base 的现有 legacy 行为保持不变，链级缓存继续按 Chain ID 与 `feeConfigVersion` 隔离。
 
-门禁：Ethereum 三个 Gas 档在模拟交易中必须满足 `maxFeePerGas >= baseFee + maxPriorityFeePerGas`，且 BSC/Base 回归测试通过。
+门禁：Ethereum 三个固定档必须按最终确认的 fee mode 通过模拟；采用 EIP-1559 时满足 `maxFeePerGas >= baseFee + maxPriorityFeePerGas`，采用 legacy 时满足 `gasPrice >= 当前 base fee`，且 BSC/Base 回归测试通过。
+
+#### Ethereum USDT 安全授权
+
+- Ethereum USDT 使用按链、按完整 token 地址声明的 `reset-to-zero` 授权策略，不按 symbol 猜测，不改变其他链同名代币。
+- allowance 为 `0` 且不足时，只生成目标授权；allowance 已足够时不生成授权；allowance 非零但不足时，按顺序生成 `approve(0)` 与 `approve(target)`。
+- 将 RouteFi 当前单笔 `approveTx` 流程扩展为有序授权计划，并贯通普通发送、receipt 等待、EIP-5792 batch、readiness key 和 allowance 缓存；只有最终目标授权成功后才能写入 ready 状态。
+- Liquidity V2/V3 使用同一 token 授权策略，清零授权与目标授权必须依次确认后才提交 Router 或 PositionManager 交易。
+- BSC/Base 继续保持单笔标准授权路径；新增零 allowance、非零不足、已足够、用户拒绝第二笔授权和 batch 不可用回退测试。
+
+门禁：Ethereum USDT 的 RouteFi、V2、V3 三条路径均通过非零旧 allowance 场景，且 BSC/Base 授权交易数量与既有行为一致。
 
 ### Phase 2：Ethereum Handler 候选
 
@@ -227,15 +240,19 @@ src/ecosystems/evm/config/profiles/ethereum/liquidity.ts
 #### RPC
 
 - 仅把验收通过的公共节点写入 `rpc-nodes.json`。
-- QuickNode 凭据节点只允许本地内部配置，生产构建必须继续通过泄漏扫描。
+- QuickNode endpoint 已由用户确认白名单限制，可进入公共生产 RPC 配置；生产 Origin、Chain ID、Batch、fee 能力和 fallback 验收通过前不得启用。
 
 ### Phase 5：自动化、首屏与 Bundle 门禁
+
+本节的“回归矩阵”仅指自动化测试、构建/Bundle/首屏性能对比和 Chrome 只读检查，不会自动执行 BSC、Base、Solana 或 Ethereum 的真实交易。
 
 - 扩展 `SelectableEvmChainId`、Registry 穷尽类型和 descriptor/legacy chain 一致性测试。
 - 将完整性测试从 `[56, 8453]` 扩展到 `[56, 8453, 1]`。
 - 增加 Ethereum Profile 的地址、默认币对、Gas mode、RouteFi、Handler、V2/V3 完整性检查。
+- 将现有 BSC/Base 二分式静态依赖断言改成三条 EVM 链两两隔离检查，确保每条 Registration/Profile 都不静态加载另外两条链的地址和业务模块。
+- 固定 BSC、Base、Solana 当前默认网络、默认币对、Gas 档位、Handler 能力、Liquidity 列表和缓存 key 回归断言。
 - 加入 Ethereum 地址、RPC 域名、RouteFi 与 Handler 的首屏 forbidden symbols。
-- 更新 Bundle 报告，确认 Ethereum Profile、Handler、Liquidity 与 EIP-1559 runtime 只在真实路径加载。
+- 更新 Bundle 报告，确认 Ethereum Profile、Handler、Liquidity 与 Gas fee runtime 只在真实路径加载。
 - 更新首屏脚本场景：
   - Ethereum 未授权冷启动；
   - Ethereum 已授权冷启动；
@@ -243,6 +260,7 @@ src/ecosystems/evm/config/profiles/ethereum/liquidity.ts
   - Base → Ethereum；
   - Ethereum → BSC；
   - Ethereum → Base。
+- 增加 Solana 未授权冷启动、已授权冷启动，以及 Solana → Ethereum、Ethereum → Solana 的生态切换场景，验证共享 AppShell、网络偏好和首屏资源没有回退。
 - 每个 Fast 4G 场景至少测量 3 次中位数，禁止其他链专属 runtime 回流。
 
 标准验证：
@@ -266,9 +284,10 @@ Chrome 只读验收：
 - 网络列表、Ethereum 图标、钱包添加/切链和 Etherscan 跳转；
 - 默认 ETH → USDC、常用代币 metadata/头像/余额；
 - RouteFi Exact Input/Output、路径展示、Handler 候补和错误映射；
-- Gas 默认档及三档 EIP-1559 fee；
+- Gas 默认档及三个固定档，并核对最终确认的 legacy 或 EIP-1559 fee 字段；
 - Uniswap V2/V3 池、position、四档 fee；
 - BSC/Base/Ethereum 往返后的 quote、allowance、Gas、pool、position、缓存和 pending action 隔离；
+- Solana 与 Ethereum 往返后，生态偏好、默认币对、钱包状态、静态资源和首屏 Loading 保持隔离；
 - 控制台无应用 error/warning，移动端无横向溢出；
 - 首屏无 Ethereum 之外的链级 runtime，也不因 Ethereum 增加阻塞品牌 Loading。
 
@@ -276,6 +295,7 @@ Chrome 只读验收：
 
 - 小额 ETH ↔ USDC；
 - ERC-20 approve 目标严格等于 `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36`；
+- Ethereum USDT allowance 为非零但不足时，按顺序完成清零授权与目标授权，再执行 Swap；
 - Exact Input/Output；
 - 支持钱包的 EIP-5792 batch；
 - Uniswap V2 添加/移除流动性；
@@ -287,7 +307,7 @@ Chrome 只读验收：
 建议保持可回滚的独立提交：
 
 1. `refactor: share RouteFi-only EVM selection capability`
-2. `feat: support EIP-1559 gas profiles`
+2. `feat: support Ethereum gas fee profiles`
 3. `feat: add Ethereum Handler deployment candidate`
 4. `feat: register Ethereum mainnet profiles`（仅在 Handler 验收后）
 5. `test: add Ethereum runtime and first-screen gates`
@@ -302,9 +322,11 @@ Ethereum Mainnet 接入完成必须同时满足：
 - 用户确认全部候选与缺失参数；
 - 所有地址具备 checksum、官方来源、双 RPC bytecode、身份和 Proxy 证据；
 - RouteFi Onchain V1、spender 与模拟执行通过；
-- EIP-1559 Gas 全链路完成，BSC/Base legacy 回归通过；
+- Gas 设置弹层到交易 fee 的映射全链路完成；若采用 EIP-1559 则对应字段与回退通过，若采用 legacy 则固定档可执行性门禁通过；BSC/Base legacy 回归通过；
 - Handler 由用户部署并通过 owner、runtime、Oracle、L1 分支和固定 Route 验收；
 - Ethereum 使用共享 RouteFi-only capability 与通用 V2/V3 Adapter，没有复制 Base 业务代码；
-- QuickNode 凭据未进入 Git、文档、日志或生产构建；
+- QuickNode endpoint 只在用户确认的白名单保护下进入公共 RPC 配置，生产 Origin 与 fallback 验收通过，且不出现在无关日志或错误提示；
+- Ethereum USDT 的清零授权、目标授权、普通发送、EIP-5792 和 Liquidity 流程通过；
 - 自动化、Bundle、首屏、Chrome 与只读主网检查通过；
+- BSC、Base、Solana 的既有功能、默认值、缓存隔离和首屏性能无回退；
 - 用户完成独立人工小额写入清单后，Ethereum 才标记为生产可用。
