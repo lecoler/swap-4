@@ -362,6 +362,20 @@ html[data-theme='dark'] .explorer-link-icon {
   white-space: nowrap;
 }
 
+.network-reselect-action {
+  background: transparent;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.network-reselect-action:hover,
+.network-reselect-action:focus-visible {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-strong);
+  outline: 0;
+}
+
 .token-name {
   color: var(--muted);
   font-size: 12px;

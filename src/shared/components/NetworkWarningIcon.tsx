@@ -12,9 +12,15 @@ export function NetworkWarningIcon(props: NetworkWarningIconProps) {
       aria-hidden="true"
       style={{ color: 'var(--warn)' }}
     >
-      <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" strokeWidth="2" />
-      <path d="M12 6.8v7.1" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2.2" />
-      <circle cx="12" cy="17.2" r="1.15" fill="currentColor" />
+      <path
+        data-shape="triangle"
+        d="M12 3 22 21H2L12 3Zm0 5v6m0 3.5v.1"
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="2"
+      />
     </svg>
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { readStoredChainId, storeChainId } from './chain-persistence';
 import { getSelectableChains, isSelectableChainId, SUPPORTED_CHAINS } from './config/chains';
 import { routeFromLocation } from '../../app/router';
@@ -144,6 +144,8 @@ export function EvmShell(props: EvmShellProps) {
   const [primaryContentFallbackKey, setPrimaryContentFallbackKey] = useState('');
   const [announcementOpenRequest, setAnnouncementOpenRequest] = useState(0);
   const [, setLocaleRevision] = useState(0);
+  const promptedMismatchKeyRef = useRef<string>();
+  const mismatchDialogAutoOpenedRef = useRef(false);
   const { notifications: txNotifications } = useTxNotifications();
   const NetworkDialog = useLazyComponent(networkOpen, loadNetworkDialog);
   const WalletDialog = useLazyComponent(walletOpen, loadWalletDialog);
@@ -358,6 +360,25 @@ export function EvmShell(props: EvmShellProps) {
   }, [wallet?.provider]);
 
   useEffect(() => {
+    if (!wallet || wallet.chainId === chainId) {
+      promptedMismatchKeyRef.current = undefined;
+      if (mismatchDialogAutoOpenedRef.current) {
+        mismatchDialogAutoOpenedRef.current = false;
+        setNetworkOpen(false);
+      }
+      return;
+    }
+    const mismatchKey = `${wallet.account.toLowerCase()}:${wallet.chainId}:${chainId}`;
+    setDetectedWalletNetwork({ chainId: wallet.chainId, provider: wallet.provider });
+    if (promptedMismatchKeyRef.current === mismatchKey) return;
+    promptedMismatchKeyRef.current = mismatchKey;
+    mismatchDialogAutoOpenedRef.current = true;
+    setWalletOpen(false);
+    setWalletDetailsOpen(false);
+    setNetworkOpen(true);
+  }, [chainId, wallet]);
+
+  useEffect(() => {
     applyTheme(themeMode);
   }, [themeMode]);
 
@@ -441,6 +462,7 @@ export function EvmShell(props: EvmShellProps) {
   };
 
   const openNetworkDialog = () => {
+    mismatchDialogAutoOpenedRef.current = false;
     setNetworkOpen(true);
     refreshDetectedWalletNetwork();
   };
@@ -455,6 +477,7 @@ export function EvmShell(props: EvmShellProps) {
     storeChainId(nextChainId);
     setChainId(nextChainId);
     refreshRpcSelection(nextChainId);
+    mismatchDialogAutoOpenedRef.current = false;
     setNetworkOpen(false);
     if (!wallet || wallet.chainId === nextChainId) return;
     void loadWalletSessionRuntime()
@@ -574,7 +597,10 @@ export function EvmShell(props: EvmShellProps) {
           chainId={chainId}
           walletNetwork={wallet ?? detectedWalletNetwork}
           onPreload={props.onPreloadNetwork}
-          onClose={() => setNetworkOpen(false)}
+          onClose={() => {
+            mismatchDialogAutoOpenedRef.current = false;
+            setNetworkOpen(false);
+          }}
           onSelect={changeNetwork}
         />
       ) : null}

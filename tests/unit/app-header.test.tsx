@@ -164,6 +164,7 @@ describe('AppHeader', () => {
     expect(mismatchButton).toBeTruthy();
     expect(screen.getByText('网络不一致')).toBeTruthy();
     expect(mismatchButton.querySelector('.network-warning-icon')).toBeTruthy();
+    expect(mismatchButton.querySelector('.network-warning-icon [data-shape="triangle"]')).toBeTruthy();
     expect(mismatchButton.querySelector('img.asset-icon')).toBeNull();
   });
 

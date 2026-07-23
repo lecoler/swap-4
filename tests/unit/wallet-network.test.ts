@@ -20,6 +20,16 @@ describe('wallet network metadata', () => {
     expect(readWalletNetworkName(numericProvider)).toBeUndefined();
   });
 
+  it('falls back to a known network name resolved from chain id', () => {
+    const provider = {
+      request: vi.fn(),
+    } as unknown as Eip1193Provider;
+
+    expect(readWalletNetworkName(provider, 1)).toBe('Ethereum');
+    expect(readWalletNetworkName(provider, 42161)).toBe('Arbitrum One');
+    expect(readWalletNetworkName(provider, 999999)).toBeUndefined();
+  });
+
   it('prefers an exposed chain id and falls back to eth_chainId', async () => {
     const exposedProvider = {
       chainId: '0x2105',

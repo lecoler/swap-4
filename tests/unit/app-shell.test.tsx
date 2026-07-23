@@ -227,7 +227,11 @@ describe('AppShell network selection', () => {
     expect(await screen.findByLabelText('swap-page')).toBeTruthy();
     expect(await screen.findByRole('button', { name: /Network mismatch|网络不一致/ })).toBeTruthy();
     expect(readUserPreferences().navigation.selectedEvmChainId).toBe(56);
-    expect(screen.queryByText('ETH')).toBeNull();
+    const networkDialog = await screen.findByRole('dialog', { name: /Select network|选择网络/ });
+    const firstItem = networkDialog.querySelector<HTMLButtonElement>('.network-selection-item');
+    expect(firstItem?.textContent).toContain('Ethereum');
+    expect(firstItem?.textContent).toContain('Chain ID 1');
+    expect(firstItem?.querySelector('[data-shape="triangle"]')).toBeTruthy();
   });
 
   it('defaults to BSC and clears stale EVM wallet storage without requesting a connection or wallet switch', async () => {

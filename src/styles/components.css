@@ -2865,6 +2865,19 @@ button:focus-visible:not(:disabled) {
   min-width: 0;
 }
 
+.unsupported-network-status {
+  align-items: end;
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+}
+
+.network-selection-trailing .network-selection-unsupported {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.2;
+}
+
 .network-selection-status-row {
   align-items: center;
   color: var(--muted);

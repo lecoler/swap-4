@@ -51,10 +51,10 @@ export function NetworkSelectionDialog(props: NetworkSelectionDialogProps) {
             <span class="network-kind-copy">
               <strong>{props.unsupportedCurrentNetwork.name}</strong>
               <span>{t('Chain ID {{chainId}}', { chainId: props.unsupportedCurrentNetwork.chainId })}</span>
-              <span>{t('Temporarily unsupported')}</span>
             </span>
-            <span class="network-selection-trailing">
+            <span class="network-selection-trailing unsupported-network-status">
               <span class="status-pill">{props.selectedLabel ?? t('Current network')}</span>
+              <span class="network-selection-unsupported">{t('Temporarily unsupported')}</span>
             </span>
           </button>
         ) : null}

@@ -56,7 +56,13 @@ describe('NetworkSelectionDialog', () => {
     expect(items[0]?.textContent).toContain('Chain ID 1');
     expect(items[0]?.textContent).toContain('当前网络');
     expect(items[0]?.textContent).toContain('暂不支持');
-    expect(items[0]?.querySelector('.network-warning-icon')).toBeTruthy();
+    expect(items[0]?.querySelector('.network-warning-icon [data-shape="triangle"]')).toBeTruthy();
+    const status = items[0]?.querySelector('.unsupported-network-status');
+    expect(Array.from(status?.children ?? []).map((item) => item.textContent)).toEqual([
+      '当前网络',
+      '暂不支持',
+    ]);
+    expect(items[0]?.querySelector('.network-kind-copy')?.textContent).not.toContain('暂不支持');
   });
 
   it('preloads a network on pointer or keyboard intent before selection', () => {

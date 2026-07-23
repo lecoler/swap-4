@@ -31,7 +31,7 @@ export function WalletDialogView(props: WalletDialogViewProps) {
       panelClassName="wallet-dialog"
       headerActions={props.onReselectNetwork ? (
         <button
-          class="button secondary dialog-title-action"
+          class="button secondary dialog-title-action network-reselect-action"
           type="button"
           onClick={props.onReselectNetwork}
         >

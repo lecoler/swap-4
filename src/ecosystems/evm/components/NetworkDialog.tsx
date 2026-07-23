@@ -35,7 +35,7 @@ export function NetworkDialog(props: NetworkDialogProps) {
   const unsupportedCurrentNetwork = props.walletNetwork && !supportedWalletNetwork
     ? {
         chainId: props.walletNetwork.chainId,
-        name: readWalletNetworkName(props.walletNetwork.provider) ?? '???',
+        name: readWalletNetworkName(props.walletNetwork.provider, props.walletNetwork.chainId) ?? '???',
       }
     : undefined;
 
