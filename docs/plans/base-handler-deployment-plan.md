@@ -2,7 +2,7 @@
 
 更新时间：2026-07-23
 
-状态：执行中。route-aware 现价测试原型及三类 RPC/真实浏览器 Origin Gas 门禁已通过；完整 Base Handler、测税、部署和前端接入仍未执行。当前不修改前端 Handler 配置，不广播部署或充值交易。
+状态：执行中。完整 Base Handler 候选源码、route-aware 价格、V2/V3 测税、owner 提款与外部部署地址配置已实现并通过部署前只读门禁；V4/Infinity 真实路线专项、Remix 部署、充值和前端原子接入仍未执行。当前不修改前端 Handler 配置，不广播部署、充值或提款交易。
 
 ## 1. 目标与边界
 
@@ -15,7 +15,7 @@
 
 ## 2. 目录方案
 
-计划创建：
+当前目录：
 
 ```text
 ca/
@@ -25,35 +25,28 @@ ca/
    ├─ README.md
    ├─ remix.config.json
    ├─ .env.example
-   ├─ .gitignore
-   └─ scripts/
-      ├─ validate-handler-price.mjs
-      ├─ validate-handler-tax.mjs
-      ├─ validate-handler-deployment.mjs
-      └─ withdraw-handler-native.mjs
-```
-
-当前已创建的测试范围：
-
-```text
-ca/
-├─ README.md
-└─ base/
-   ├─ README.md
-   ├─ remix.config.json
+   ├─ deployments/
+   │  └─ base-mainnet.json
    ├─ prototype/
    │  └─ RouteAwarePriceHandler.sol
+   ├─ test/
+   │  └─ HandlerValidationHarness.sol
    └─ scripts/
-      └─ validate-route-aware-price.mjs
+      ├─ handler-deployment-config.mjs
+      ├─ validate-route-aware-price.mjs
+      ├─ validate-handler-security.mjs
+      ├─ withdraw-handler-assets.mjs
+      └─ withdraw-handler-assets.test.mjs
 ```
 
-`prototype/RouteAwarePriceHandler.sol` 明确不是待部署的完整 `Handler.sol`，不会被前端导入。生产源码、测税/提款脚本、环境模板和部署验证脚本仍按后续阶段创建。
+`prototype/RouteAwarePriceHandler.sol` 仅保留为历史验证基线，不会被部署或由前端导入；部署候选源码是 `ca/base/Handler.sol`。
 
 目录规则：
 
 - `ca/README.md` 解释 `contracts/` 为暂未迁移的 BSC legacy 工程、`ca/base/` 为 Base 工程，以及未来迁移到 `ca/bsc/` 的条件。
 - Base 的源码、验证脚本、环境模板和部署记录只放在 `ca/base/`，不得引用 `contracts/.env` 或把 BSC 地址作为默认值。
 - `.env`、私钥、编译缓存、依赖缓存、artifact、broadcast 和临时验证输出必须被忽略；只提交 `.env.example` 和可复现脚本。
+- `.env` 只允许包含 `BASE_RPC_URL` 和 `PRIVATE_KEY`。Handler 地址写入版本化的 `deployments/base-mainnet.json`，不得从环境变量读取；前端 Handler 配置与该部署记录保持两个独立文件，部署验收后在同一发布改动中分别更新。
 - Base Handler 与 BSC 一样使用 Remix 手工编译和部署；仓库不新增会广播部署交易的 viem 脚本。viem 仅用于部署前后只读校验、提款保护脚本和前端接入验证。
 - 不在 BaseScan 或其他公共区块浏览器发布 Handler Solidity 源码、Standard JSON Input 或编译元数据。`ca/base/Handler.sol` 只能保存在本地或确认私有的 Git 仓库中；任何远端 push 前必须重新确认仓库可见性，避免通过代码仓库间接开源。前端调用必需的 ABI/selector 会进入公开网页产物，不能被当作秘密；链上 runtime bytecode 也始终公开。
 - Base 复用 BSC 的核心 Remix 编译设置，但额外配置 `metadata.appendCBOR=false`，不在 creation/runtime bytecode 末尾附加 CBOR metadata。该项不改变合约运行逻辑；不额外设置 `metadata.bytecodeHash="none"`。
@@ -111,12 +104,14 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 - 若 RouteFi 无有效路径、Oracle 不可用、池状态不可读、质量门禁未通过，或某个新增/自定义 route family 尚无已验证的 spot 数学，则返回对应状态并由前端沿用候补价格。
 - 每次请求和响应必须绑定 `chainId + token + routeHash + Handler schema/version`。Route 已改变或组件已发起更新请求时，旧响应不得覆盖新 Route 的现价。
 
-### 4.4 模拟测税与主币提取
+### 4.4 模拟测税与资产提取
 
 - 模拟测税沿用当前 BSC Handler 已验证的买入后实际余额校准、按调用方卖出 Route 测算和转账税探测。纯 V2/V3 使用 `simulateTokenTaxesWithRoutes`；Infinity/V4 依照 `project-rules.md` 使用独立路线回退。内部寻路只允许低频测税使用，不能进入现价轮询。
 - Route 连续性、routeHash、首尾 token、最多四腿、买卖方向、approve/transfer 兼容和调用方指定 Route 校验继续保留。Base Swap 支持全协议，但 Handler 只对已验证可执行的 Route 返回有效测税结果，失败不得换 Route 悄悄重试。
 - Base Handler 继续使用 `owner = msg.sender` 的 immutable owner 模式，无构造参数。部署交易必须由当前 BSC Handler 的同一项目受控 EOA `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1` 直接发送，不使用多签或部署工厂。
 - 主币提取保持 BSC 的安全边界：仅 owner 可调用、一次提取合约全部 ETH、固定发送到 immutable owner，不接受任意 recipient；Base 方法使用链无关命名 `withdrawAllNative`，成功事件使用 `NativeWithdrawn`。
+- ERC-20 提取使用 `withdrawAllToken(address token)`：仅 owner 可调用，token 必须为非零合约地址，一次提取该 token 的全部余额，收款地址同样固定为 immutable owner，并兼容无返回值或返回 bool 的 ERC-20。
+- 提款工具从 `deployments/base-mainnet.json` 读取 Handler 地址；ETH 模式要求 `--confirm-handler`，ERC-20 模式同时要求 `--confirm-handler` 与 `--confirm-token` 完全匹配，链、bytecode、owner、余额与 `simulateContract` 任一门禁失败均不得广播。
 
 ## 5. 已确认的部署输入
 
@@ -124,22 +119,24 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 - Owner：与 BSC 相同的项目受控 EOA，不使用多签或部署工厂。
 - 测税样本：`0.0001 ETH`；首次充值金额和上限同为 `0.0001 ETH`。由于 `eth_call` 不落盘、不消耗 Handler 余额，不预留第二份样本资金；需要追加充值时必须重新确认。
 - 源码公开：不在 BaseScan 或其他公共服务验证/发布源码，只做本地编译产物、链上 runtime 和 immutable owner 的一致性校验；接受链上 bytecode 和前端必要 ABI 对公众可见。
-- 提款 ABI：不复用带 `BNB` 的旧方法名，但行为必须与 BSC 一致并直接转给 owner。
+- 提款 ABI：不复用带 `BNB` 的旧方法名；`withdrawAllNative` 与 `withdrawAllToken` 都只允许 owner 调用、全额提取并固定转给 owner。
+- Handler 地址：部署前为 `deployments/base-mainnet.json` 中的 `null`；部署后只接受通过 EIP-55、chainId、runtime、owner 与本地 bytecode 验收的地址。
 
-私钥不得写入源码、文档、命令参数、日志或 Git。部署和充值是两个独立链上写入，必须分别确认。
+私钥不得写入源码、文档、命令参数、日志或 Git。节点与私钥只放本地 `.env`；业务合约地址不得放 `.env`。部署和充值是两个独立链上写入，必须分别确认。
 
 ## 6. 实施阶段
 
 ### 阶段 A：工程骨架
 
-- 已创建 `ca/README.md`、`ca/base/` 原型目录、Base README、Remix 配置和只读价格验证脚本；完整部署工程文件仍待后续阶段补齐。
+- 已创建 Base README、Remix 配置、环境模板、外部部署记录、完整源码、测试 harness、价格/安全验证和提款工具。
 - `ca/base/remix.config.json` 复用 `contracts/remix.config.json` 的 optimizer `enabled=true`、`runs=200`、`viaIR=true` 和相同 `outputSelection`，仅额外增加 `settings.metadata.appendCBOR=false`。
 - Remix 配置文件不锁定具体 compiler 版本，因此编译和部署前仍须手动选择与 BSC 相同的 Solidity `0.8.34`，并在确认门再次核对。
 - 不新增部署广播脚本；只提供能够独立复算完整 creation/runtime hash 的只读验证脚本，并断言 Base 产物没有 CBOR metadata 附录。
-- 建立 Base 专用环境变量名称、忽略规则和根目录 pnpm 命令；不修改现有 BSC 脚本行为。
+- 已建立 Base 专用环境变量名称、忽略规则和根目录 pnpm 命令；未修改现有 BSC 脚本行为。
 
 ### 阶段 B：Base 源码适配
 
+- 本阶段主体已完成，当前产物为部署前候选，不代表已经允许广播部署。
 - 从当前参数化 Handler 的已验证 ABI 和 RouteFi 防护逻辑建立 Base 版本。
 - 移除池类型接口、BSC 内盘、募集币和 BNB 专属价格逻辑。
 - 接入核验后的 Base WETH、ETH/USD feed、V4 StateView 与 native 语义。
@@ -148,6 +145,7 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 
 ### 阶段 C：部署前自动化门禁
 
+- V2/V3、价格、提款和结构性安全向量已通过；V4/Infinity 真实路线专项仍是进入部署确认门前的剩余项。
 - 使用 mock/state override 覆盖零地址、EOA、Route 不连续、routeHash 错误、超腿数、买入、转账、卖出、余额校准和 owner/非 owner 提款。
 - 使用 Base 主网真实 QuoteEngine/SwapExecutor 做只读 routed 测税，并按 route family 覆盖 Infinity/V4 independent-route 回退以及实际出现的其他 family。
 - Handler 价格读取必须使用独立 direct `eth_call` 和 endpoint failover，但生产方案不能依赖 `200_000_000` gas。route-aware 单项和批量调用必须在所有启用的 Base endpoint 上通过，以上述 endpoint 的最低共同 gas 上限为门禁；当前已知 PublicNode 上限为 `50_000_000` gas，目标应显著低于该值，并根据实测限制批量大小。
@@ -204,6 +202,19 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 - 本轮没有部署、充值、签名或广播交易，没有修改 `src/`、Base Handler 地址或页面运行链路，因此不增加当前页面加载、首屏 bundle 或周期 RPC 请求。
 - 阶段结论更新为“route-aware V2/V3 现价原型与 RPC Gas 门禁通过，完整 Handler 仍不可部署”。下一阶段需把该逻辑纳入完整 Base Handler，完成 V4/其他真实 route family、分级测税、owner 提款、mock/状态向量与最终 ABI 后重新执行全部部署前门禁。
 
+#### 2026-07-23 完整 Handler 候选结果
+
+本节结果来自 `ca/base/Handler.sol`、`pnpm run validate:handler:base:price`、`pnpm run validate:handler:base:security` 与 `pnpm run test:handler:base-withdraw`。所有链上操作均为只读调用或 `stateOverride`。
+
+- 完整候选包含 route-aware 价格、routed/independent 测税、immutable owner、ETH/ERC-20 全额提取、Base WETH、ETH/USD Oracle、Pancake Infinity 和 Uniswap V4 状态读取；ABI 不包含 `detectTokenPoolTypes`。
+- `Solidity 0.8.34 + viaIR + optimizer runs=200 + metadata.appendCBOR=false` 编译得到的 creation/runtime 分别为 `18,079 / 18,027 bytes`，低于 EIP-170 上限；测试 owner 注入后的 runtime hash 为 `0x281d6b80a41e29fa4ce09bc02ccfb545296950078bde2a8883afd52d1f76e40a`。最终部署前仍须重新记录源码 SHA-256、填入真实 owner 后的完整 runtime hash 与 creation hash。
+- 四个用户样本已改用完整 Handler runtime 重跑 route-aware V2/V3 价格、Route hash 篡改、unsupported family 和三类 RPC Gas 门禁；NodeReal 继续使用真实线上 Origin 验证。
+- Base 主网 USDC 的固定 `0.0001 ETH` 向量中，独立寻路和调用方提供路线两种模式均完成买入、卖出和转账三阶段，`statusBits=7`、`failedStage=0`；所有状态变化随 `eth_call` 回滚，没有真实资产转移。
+- 实现期间发现 routeHash 校验对 memory Route 清零后未恢复会污染后续 SwapExecutor 参数并触发 `ROUTE_HASH_MISMATCH`；候选实现已在校验返回前恢复原始 hash，并由独立/固定路线买卖向量覆盖。
+- 本地安全 harness 覆盖 owner、非 owner ETH/ERC-20 提款、全额余额、返回 false 的 token、Route 篡改、非法 RouteFi 合约、完整三阶段测税和 runtime 大小。
+- `deployments/base-mainnet.json` 当前明确记录 `handlerAddress: null`。提款脚本从该文件读取地址，`.env.example` 只包含 RPC 与私钥；地址为空时脚本会在广播前拒绝执行。
+- 当前仍不进入阶段 D：需要补齐 V4/Infinity 真实 route family 专项、Oracle/Sequencer 最终政策复核以及完整质量阈值样本收敛。
+
 ### 阶段 D：部署确认门
 
 部署通过 Remix 钱包 Provider 手工完成。连接钱包后必须先核对网络、账户、编译设置和待部署合约，不能仅依赖 Remix 当前选中状态。
@@ -235,7 +246,7 @@ Base 版本不能只替换文件目录或直接编译部署，必须先完成链
 
 ### 阶段 G：前端原子接入
 
-- 新增 chainId 8453 的 Handler 地址并复用/更新 ABI。
+- 先把部署后只读验收通过的 EIP-55 地址写入 `ca/base/deployments/base-mainnet.json`，再在同一发布改动中独立更新 chainId 8453 的前端 Handler 地址与 ABI；两份配置不得改成运行时互相读取，也不得迁入 `.env`。
 - 同一次改动更新 Handler config/cache schema、价格、测税、测试和文档；将价格、测税、池类型检查拆为独立的按链能力，Base 不调 `detectTokenPoolTypes`，BSC 行为不变。
 - Base 价格读取复用最近一次成功的 `quoteRoute*` Quote/Route，不额外触发询价；固定路线询价成功或 routeHash 改变后，用同一 Route 触发 Handler 现价刷新。无有效 Route 时保持价格 unavailable/候补，不让 Handler 自行找路。
 - Base Handler 缓存键和异步提交条件至少包含 `chainId + token + routeHash + Handler schema/version`，丢弃已经过期 Route 的在途响应。

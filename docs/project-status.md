@@ -16,7 +16,7 @@
 - Base RouteFi 已启用用户部署的 QuoteEngine `0xad063692b5BfcB2482008af0736Fc3479622E5c8` 与 SwapExecutor/ApprovalSpender `0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3`。Swap 接受当前 RouteFi ABI 支持的全部协议与 venue，不受 Liquidity 仅开放 Uniswap 的限制；未知 venue 使用 V2-like/V3-like 等中性标签。
 - Base RPC 按 NodeReal、PublicNode、Base 官方 RPC 配置；NodeReal 从生产 Origin 验证通过且 Batch=false，后两者 Batch=true。Base Gas 仅显示默认、0.01/0.1/0.5 gwei，不显示最低档。
 - Base Liquidity 只注册官方 Uniswap V2/V3，V2 Router02 与 V3 PositionManager 同时作为对应授权 spender；V3 默认 0.3%，其余依次为 0.05%/0.01%/1%。
-- Base Handler 地址保持未配置；池类型、Handler 价格与测税读取全部跳过，不阻断 RouteFi、风险信息或提交。真实钱包授权、Swap 与 Liquidity 主网写入尚未执行，必须按人工清单再次确认完整目标地址和小额金额。
+- Base Handler 地址保持未配置；池类型、Handler 价格与测税读取全部跳过，不阻断 RouteFi、风险信息或提交。`ca/base/Handler.sol` 已完成部署前候选实现及 route-aware 价格、V2/V3 测税、owner ETH/ERC-20 提取和外部部署地址配置，但尚未部署、充值或接入前端；`ca/base/deployments/base-mainnet.json` 仍为 `handlerAddress: null`。真实钱包授权、Swap 与 Liquidity 主网写入尚未执行，必须按人工清单再次确认完整目标地址和小额金额。
 - 2026-07-22 自动化回归覆盖 225 个单元测试文件、1438 项测试和 25 项 E2E；lint、RPC 配置、i18n、TypeScript、生产构建、静态资源与首屏 runtime 边界均通过。Base QuoteEngine 与 SwapExecutor 已完成跨节点 bytecode 校验及只读报价、执行模拟和 Gas 估算；未广播交易。
 
 ## 已实现功能

@@ -18,8 +18,7 @@ const CONTRACT_FILE = path.join(
   ROOT,
   'ca',
   'base',
-  'prototype',
-  'RouteAwarePriceHandler.sol',
+  'Handler.sol',
 );
 const RPC_CONFIG_FILE = path.join(
   ROOT,
@@ -38,6 +37,7 @@ const REPORT_FILE = path.join(
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const ZERO_ROUTE_HASH = `0x${'0'.repeat(64)}`;
 const TEST_HANDLER = '0x1000000000000000000000000000000000008453';
+const TEST_OWNER = '0x2000000000000000000000000000000000008453';
 const ONE_X18 = 10n ** 18n;
 const Q96 = 2n ** 96n;
 const PROBE_USD_X18 = 10n * ONE_X18;
@@ -237,9 +237,9 @@ function sqrtPriceOutPerIn(sqrtPriceX96, decimals0, decimals1, tokenInIsToken0) 
   return tokenInIsToken0 ? forwardX18 : mulDiv(ONE_X18, ONE_X18, forwardX18);
 }
 
-function compilePrototype() {
+function compileHandler() {
   const source = fs.readFileSync(CONTRACT_FILE, 'utf8');
-  const sourcePath = 'ca/base/prototype/RouteAwarePriceHandler.sol';
+  const sourcePath = 'ca/base/Handler.sol';
   const input = {
     language: 'Solidity',
     sources: { [sourcePath]: { content: source } },
@@ -249,7 +249,12 @@ function compilePrototype() {
       metadata: { appendCBOR: false },
       outputSelection: {
         '*': {
-          '*': ['abi', 'evm.bytecode.object', 'evm.deployedBytecode.object'],
+          '*': [
+            'abi',
+            'evm.bytecode.object',
+            'evm.deployedBytecode.object',
+            'evm.deployedBytecode.immutableReferences',
+          ],
         },
       },
     },
@@ -269,11 +274,11 @@ function compilePrototype() {
     if (entry.severity === 'error') throw new Error(line);
     console.warn(line);
   }
-  const compiled = parsed.contracts[sourcePath].RouteAwarePriceHandlerPrototype;
-  const runtime = `0x${compiled.evm.deployedBytecode.object}`;
+  const compiled = parsed.contracts[sourcePath].Handler;
+  const runtime = patchImmutableReferences(compiled, TEST_OWNER);
   const runtimeBytes = (runtime.length - 2) / 2;
-  assert(runtimeBytes > 0, 'prototype runtime is empty');
-  assert(runtimeBytes < 24_576, `prototype runtime exceeds EIP-170: ${runtimeBytes} bytes`);
+  assert(runtimeBytes > 0, 'Handler runtime is empty');
+  assert(runtimeBytes < 24_576, `Handler runtime exceeds EIP-170: ${runtimeBytes} bytes`);
   return {
     abi: compiled.abi,
     runtime,
@@ -281,6 +286,20 @@ function compilePrototype() {
     runtimeHash: keccak256(runtime),
     sourceSha256: createHash('sha256').update(source).digest('hex'),
   };
+}
+
+function patchImmutableReferences(compiled, addressValue) {
+  const bytes = Buffer.from(compiled.evm.deployedBytecode.object, 'hex');
+  const encodedAddress = Buffer.from(addressValue.slice(2).padStart(64, '0'), 'hex');
+  const references = Object.values(
+    compiled.evm.deployedBytecode.immutableReferences ?? {},
+  ).flat();
+  assert(references.length > 0, 'owner immutable reference missing from Handler runtime');
+  for (const reference of references) {
+    assert(reference.length === 32, `unexpected immutable reference length ${reference.length}`);
+    encodedAddress.copy(bytes, reference.start);
+  }
+  return `0x${bytes.toString('hex')}`;
 }
 
 function loadBaseEndpoints() {
@@ -458,7 +477,7 @@ async function buildExpected(client, entries, ethUsdX18) {
   return expected;
 }
 
-async function callPrototype(client, abi, runtime, requests, gas) {
+async function callHandler(client, abi, runtime, requests, gas) {
   const data = encodeFunctionData({
     abi,
     functionName: 'getTokenPricesWithRoutes',
@@ -470,7 +489,7 @@ async function callPrototype(client, abi, runtime, requests, gas) {
     gas,
     stateOverride: [{ address: TEST_HANDLER, code: runtime }],
   });
-  assert(response.data && response.data !== '0x', 'prototype returned empty data');
+  assert(response.data && response.data !== '0x', 'Handler returned empty data');
   return decodeFunctionResult({
     abi,
     functionName: 'getTokenPricesWithRoutes',
@@ -496,7 +515,7 @@ async function findPassingGas(client, abi, runtime, entries, expected) {
   let lastFailure = 'no-attempt';
   for (const gas of GAS_CANDIDATES) {
     try {
-      const results = await callPrototype(client, abi, runtime, requests, gas);
+      const results = await callHandler(client, abi, runtime, requests, gas);
       if (resultsMatch(results, entries, expected)) return { gas, results };
       lastFailure = `status:${results.map((result) => Number(result.status)).join(',')}`;
     } catch {
@@ -542,7 +561,7 @@ async function verifyEndpoint(endpoint, compiled, entries, expected) {
         ? await findPassingGas(client, compiled.abi, compiled.runtime, [entry], expected)
         : {
             gas: portableGateGas,
-            results: await withRpcRetry(() => callPrototype(
+            results: await withRpcRetry(() => callHandler(
               client,
               compiled.abi,
               compiled.runtime,
@@ -576,7 +595,7 @@ async function verifyEndpoint(endpoint, compiled, entries, expected) {
       ? await findPassingGas(client, compiled.abi, compiled.runtime, entries, expected)
       : {
           gas: portableGateGas,
-          results: await withRpcRetry(() => callPrototype(
+          results: await withRpcRetry(() => callHandler(
             client,
             compiled.abi,
             compiled.runtime,
@@ -625,7 +644,7 @@ async function verifyNegativeVectors(client, compiled, entry) {
       routeHash: flipHash(entry.request.route.routeHash),
     },
   };
-  const tampered = await callPrototype(
+  const tampered = await callHandler(
     client,
     compiled.abi,
     compiled.runtime,
@@ -653,7 +672,7 @@ async function verifyNegativeVectors(client, compiled, entry) {
     ...entry.request,
     route: { ...routeWithoutHash, routeHash: unsupportedHash },
   };
-  const unsupported = await callPrototype(
+  const unsupported = await callHandler(
     client,
     compiled.abi,
     compiled.runtime,
@@ -764,7 +783,7 @@ async function main() {
   assertChecksummed('SwapExecutor', ROUTEFI_CONTRACTS.swapExecutor);
   for (const sample of SAMPLES) assertChecksummed(sample.label, sample.token);
 
-  const compiled = compilePrototype();
+  const compiled = compileHandler();
   const endpoints = loadBaseEndpoints();
   const officialEndpoint = endpoints.find((endpoint) => endpoint.id === 'h8453-mainnet');
   const publicNodeEndpoint = endpoints.find((endpoint) => endpoint.id === 'h8453-base-rpc');

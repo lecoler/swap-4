@@ -85,9 +85,13 @@ VITE_STATIC_DATA_BASE_URL=https://example.com
 | --- | --- |
 | `validate:handler-price` | 编译并只读验证 RouteFi Handler 的价格能力和部署兼容性。 |
 | `validate:handler-tax` | 编译并验证 Handler 测税路线、提取接口及相关链上约束。 |
-| `validate:handler:base:price-prototype` | 通过 `eth_call` 与 `stateOverride` 只读验证 Base route-aware 现价原型；不部署合约、不发送交易，也不接入前端运行时。 |
+| `validate:handler:base:price` | 编译完整 Base Handler，并通过 `eth_call/stateOverride` 验证 route-aware 现价、Route 防篡改和跨 RPC Gas 门禁。 |
+| `validate:handler:base:security` | 验证 Base Handler ABI、runtime 大小、owner/提款保护、测税安全向量及 Base 主网只读买卖/转账模拟。 |
+| `validate:handler:base` | 顺序执行 Base Handler 价格与安全门禁；不部署、不签名、不广播交易。 |
 | `test:handler-withdraw` | 使用 Node Test Runner 测试 Handler BNB 提取脚本的配置与保护逻辑。 |
+| `test:handler:base-withdraw` | 测试 Base 外部部署地址配置以及 ETH/ERC-20 提款脚本的双重地址确认保护。 |
 | `withdraw:handler-bnb` | 读取 `contracts/.env`，校验 BSC、合约、owner 和显式确认后发送 `withdrawAllBNB` 交易。该命令会产生真实链上写入，只能由合约 owner 谨慎执行。 |
+| `withdraw:handler:base` | 只从 `ca/base/.env` 读取 Base RPC 与 owner 私钥，从版本化外部部署记录读取 Handler 地址；完成链、bytecode、owner、余额与模拟校验后发送提款交易。 |
 
 ## 推荐验证
 

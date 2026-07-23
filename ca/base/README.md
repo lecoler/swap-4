@@ -1,59 +1,76 @@
 # Base Handler
 
-本目录当前只包含 route-aware 现价原型和只读验证脚本。
+本目录包含 Base 主网专用 Handler 候选源码、部署前只读验证、外部部署地址记录和资产提取工具。当前 `handlerAddress` 仍为 `null`，合约尚未部署，也未接入前端运行链路。
+
+## 当前能力
+
+- `Handler.sol`
+  - `getTokenPricesWithRoutes`：消费前端已经取得的 WETH 锚定 Route，读取 V2/V3/Pancake Infinity/Uniswap V4 池状态，并结合 Base ETH/USD Oracle 返回 USD X18 参考价格。
+  - `simulateTokenTaxesWithRoutes`：使用调用方提供且经过连续性、首尾 token、腿数及 routeHash 校验的买卖 Route 执行 V2/V3 等固定路线测税。
+  - `simulateTokenTaxes`：只用于低频测税的独立寻路回退，不进入价格轮询或用户交易提交。
+  - `withdrawAllNative` / `withdrawAllToken`：仅 immutable owner 可调用，一次提取全部 ETH 或指定 ERC-20，收款地址固定为 owner。
+  - 不包含 `detectTokenPoolTypes`，Base 前端以后也不得发起该读取。
+- `deployments/base-mainnet.json`
+  - 版本化、外置的 Base Handler 部署记录。
+  - Handler 地址不从 `.env` 读取，也不与前端 Handler 配置共用同一个文件。
+  - 部署验收完成后，部署记录与前端配置需在同一发布改动中分别更新；两者仍保持独立来源。
+- `.env.example`
+  - 仅包含 `BASE_RPC_URL` 与 `PRIVATE_KEY`。
+  - `.env` 被 Git 忽略，不得放入 Handler、token 或其他业务地址。
 
 ## 安全边界
 
-- 不部署合约，不发送交易，不读取私钥。
-- 不修改前端 Handler 地址、ABI 或运行时配置。
-- 验证脚本只调用 `eth_call`，并通过 `stateOverride` 临时注入编译后的 runtime。
-- `stateOverride` 只影响单次 RPC 模拟，不会改变 Base 链状态。
-- RPC URL 从现有 `rpc-nodes.json` 读取；日志只显示 endpoint ID，不打印完整 URL。
+- 验证脚本只使用 `eth_call`、只读合约调用和 `stateOverride`，不会部署、充值、签名或广播交易。
+- Base Handler 地址仍未配置；不得用零地址、BSC 地址或测试地址占位。
+- Solidity 固定地址均使用已核验的 Base 地址；QuoteEngine 与 SwapExecutor 由调用方传入，并检查非零和 runtime code。
+- 提款脚本执行前会校验 chainId、Handler bytecode、on-chain owner、余额，并先执行 `simulateContract`。
+- 提款脚本只有在操作者手工提供与外部部署记录完全一致的 `--confirm-handler` 后才可能广播；ERC-20 还必须提供完全一致的 `--confirm-token`。
 
-## 原型目的
-
-`prototype/RouteAwarePriceHandler.sol` 接收前端已经取得的 RouteFi Quote/Route，只读取 Route 中的池状态并结合 Base ETH/USD Oracle 计算 USD X18 现价。它不会在 Handler 内部调用 `quoteBestExactInput`。
-
-当前原型只覆盖本轮实际出现的：
-
-- Uniswap V2-like
-- Uniswap V3-like
-- Native/WETH bridge
-
-现价请求当前固定为 `WETH -> token` Exact Input Route。任意交易币对如何复用/补齐 WETH 锚定 Route，属于后续前端原子接入设计，不在本测试原型中提前接线。
-
-Pancake Infinity、Uniswap V4、Custom Router 和其他 family 会返回明确的 `UNSUPPORTED_ROUTE`，不会套用错误的池数学。后续只有取得并核验 Base 对应状态读取地址与真实 Route 样本后才能扩展。
-
-## 已核验的 Base 地址
-
-- WETH：`0x4200000000000000000000000000000000000006`，来源为 Base 官方预部署资料，并已通过链上 bytecode/`decimals()` 复核。
-- Chainlink ETH/USD：`0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70`，来源为 Chainlink Base Data Feeds，并已通过链上 bytecode/round/`decimals()` 复核。
-
-RouteFi QuoteEngine 与 SwapExecutor 不固化在 runtime 中，由验证调用传入并检查非零地址和 runtime code。
-
-## 运行
+## 验证命令
 
 ```bash
-pnpm run validate:handler:base:price-prototype
+pnpm run validate:handler:base:price
+pnpm run validate:handler:base:security
+pnpm run test:handler:base-withdraw
 ```
 
-默认验证 Base 官方 RPC 与 PublicNode。若要同时验证带 Origin 白名单的 NodeReal：
+一次执行全部 Base Handler 门禁：
+
+```bash
+pnpm run validate:handler:base
+```
+
+价格脚本默认验证 Base 官方 RPC 与 PublicNode。验证带 Origin 白名单的 NodeReal 时：
 
 ```powershell
 $env:BASE_HANDLER_TEST_ORIGIN='https://实际获准的站点域名'
-pnpm run validate:handler:base:price-prototype
+pnpm run validate:handler:base:price
 ```
 
-脚本会编译 Solidity `0.8.34 + viaIR + optimizer runs=200 + metadata.appendCBOR=false`，发现四个样本 token 的 WETH 路线，再对每个 endpoint 执行单项、批量、Route hash 篡改和 Gas 阈值门禁。
+编译配置固定为 `Solidity 0.8.34 + viaIR + optimizer runs=200 + metadata.appendCBOR=false`。临时报告写入 `.tmp/`，不提交 artifact 或 runtime 文件。
 
-本原型结果只证明价格数学与 RPC 可执行性，不代表生产合约已完成，也不得把单次实时价格写成长期业务配置。
+## 提款命令
 
-## 2026-07-23 只读结果
+先从 `.env.example` 创建本地 `ca/base/.env`，只填写 RPC 与 owner 私钥。只有部署验收后，才把校验过的 EIP-55 Handler 地址写入 `deployments/base-mainnet.json`。
 
-- 原型 runtime 为 `7,379 bytes`，低于 EIP-170；runtime hash 为 `0x34a50739331d2b051b22a8be57872dc7993588070be0f3e734a2a5d631867b39`。
-- WAGMI、RUSSELL、GURU、BRIUN 的 V2/V3 逐腿 spot 与合约结果在快照容差内一致，Quote 有效成交比例相对 spot 的偏差分别为 `113 / 110 / 86 / 184 bps`，均通过原型 `3,000 bps` 防御性质量门禁。
-- PublicNode 的最小候选门禁为：单项 `100,000–150,000 gas`，四项批量 `300,000 gas`。
-- NodeReal 和 Base 官方 RPC 的四个单项及四项批量均在 `500,000 gas` 下返回 `OK` 和正价格，远低于 PublicNode `50,000,000 gas` 上限。
-- 从 `https://app.muskswap.club` 真实浏览器 Origin 对 NodeReal 执行同一 `500,000 gas` 四项批量 `eth_call`，HTTP 200，四项状态均为 `OK`。
-- 篡改 routeHash 和伪造受哈希保护的 Custom Router 两个负向向量分别返回 `INVALID_ROUTE` 与 `UNSUPPORTED_ROUTE`，没有输出伪价格。
-- 全程仅使用 `eth_call/stateOverride`，没有部署、充值、签名或广播交易；前端 `src/`、Base Handler 地址和页面运行链路未修改。
+提取全部 ETH：
+
+```bash
+pnpm run withdraw:handler:base -- --native --confirm-handler <已部署的Handler地址>
+```
+
+提取指定 ERC-20：
+
+```bash
+pnpm run withdraw:handler:base -- --token <代币地址> --confirm-token <同一代币地址> --confirm-handler <已部署的Handler地址>
+```
+
+该命令会产生真实链上交易。当前外部部署记录为 `null`，因此现阶段会在创建钱包客户端和广播前直接拒绝执行。
+
+## 当前只读结论
+
+- 完整 Handler 当前 creation/runtime 为 `18,079 / 18,027 bytes`，低于 EIP-170 的 `24,576 bytes` 上限；测试 owner 注入后的 runtime hash 为 `0x281d6b80a41e29fa4ce09bc02ccfb545296950078bde2a8883afd52d1f76e40a`。
+- 四个用户提供的 Base token 已通过完整 Handler 的 route-aware V2/V3 价格与跨 RPC Gas 门禁；价格算法使用池现货比例，Quote 输出只作为质量门禁。
+- USDC 的 `0.0001 ETH` 向量已通过完整 Handler 的独立寻路与 routed 买入、卖出、转账三阶段 `eth_call/stateOverride` 模拟。
+- 安全向量覆盖 owner、非 owner 提款、ETH/ERC-20 全额提取、返回 false 的 token、Route hash 篡改、非法 RouteFi 合约和 runtime 大小。
+- 当前结论仅允许继续部署前验收，不等于已部署或已启用。V4/Infinity 仍需使用主网真实 route 样本完成专项门禁。

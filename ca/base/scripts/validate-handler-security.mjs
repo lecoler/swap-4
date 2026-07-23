@@ -1,0 +1,539 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import {
+  createPublicClient,
+  decodeErrorResult,
+  decodeFunctionResult,
+  encodeFunctionData,
+  http,
+  keccak256,
+  parseAbi,
+  parseEther,
+} from 'viem';
+import { base } from 'viem/chains';
+
+const ROOT = process.cwd();
+const HANDLER_FILE = path.join(ROOT, 'ca', 'base', 'Handler.sol');
+const HARNESS_FILE = path.join(
+  ROOT,
+  'ca',
+  'base',
+  'test',
+  'HandlerValidationHarness.sol',
+);
+const RPC_CONFIG_FILE = path.join(
+  ROOT,
+  'src',
+  'ecosystems',
+  'evm',
+  'config',
+  'rpc-nodes.json',
+);
+const TEST_HARNESS = '0x3000000000000000000000000000000000008453';
+const TEST_CALLER = '0x4000000000000000000000000000000000008453';
+const TEST_HANDLER = '0x5000000000000000000000000000000000008453';
+const TEST_OWNER = '0x6000000000000000000000000000000000008453';
+const TEST_PROBE = '0x7a6f5c1000000000000000000000000000000000';
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+const LIVE_TAX_TOKEN = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
+const ROUTEFI_CONTRACTS = {
+  quoteEngine: '0xad063692b5BfcB2482008af0736Fc3479622E5c8',
+  swapExecutor: '0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3',
+};
+const harnessAbi = parseAbi([
+  'function runAll() payable returns (bool)',
+]);
+const quoteParamsComponents = [
+  { name: 'tokenIn', type: 'address' },
+  { name: 'tokenOut', type: 'address' },
+  { name: 'amountIn', type: 'uint256' },
+  { name: 'amountOut', type: 'uint256' },
+  { name: 'feeMode', type: 'uint8' },
+];
+const legComponents = [
+  { name: 'protocolType', type: 'uint8' },
+  { name: 'venueKey', type: 'bytes32' },
+  { name: 'adapter', type: 'address' },
+  { name: 'tokenIn', type: 'address' },
+  { name: 'tokenOut', type: 'address' },
+  { name: 'pool', type: 'address' },
+  { name: 'fee', type: 'uint24' },
+  { name: 'adapterData', type: 'bytes' },
+  { name: 'poolHops', type: 'uint8' },
+];
+const routeComponents = [
+  { name: 'legs', type: 'tuple[]', components: legComponents },
+  { name: 'poolHopCount', type: 'uint8' },
+  { name: 'routeHash', type: 'bytes32' },
+];
+const quoteResultComponents = [
+  { name: 'ok', type: 'bool' },
+  { name: 'route', type: 'tuple', components: routeComponents },
+  { name: 'amountIn', type: 'uint256' },
+  { name: 'amountOut', type: 'uint256' },
+  { name: 'amountOutMin', type: 'uint256' },
+  { name: 'requiredAmountIn', type: 'uint256' },
+  { name: 'maxAmountIn', type: 'uint256' },
+  { name: 'feeAmount', type: 'uint256' },
+  { name: 'feeToken', type: 'address' },
+  { name: 'candidateCount', type: 'uint256' },
+  { name: 'failedCandidateCount', type: 'uint256' },
+  { name: 'reason', type: 'bytes32' },
+];
+const quoteEngineAbi = [
+  {
+    type: 'function',
+    name: 'quoteBestExactInput',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'params', type: 'tuple', components: quoteParamsComponents },
+      { name: 'slippageBps', type: 'uint16' },
+    ],
+    outputs: [
+      { name: 'result', type: 'tuple', components: quoteResultComponents },
+    ],
+  },
+];
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function compile() {
+  const sourcePath = 'ca/base/Handler.sol';
+  const harnessPath = 'ca/base/test/HandlerValidationHarness.sol';
+  const input = {
+    language: 'Solidity',
+    sources: {
+      [sourcePath]: { content: fs.readFileSync(HANDLER_FILE, 'utf8') },
+      [harnessPath]: { content: fs.readFileSync(HARNESS_FILE, 'utf8') },
+    },
+    settings: {
+      optimizer: { enabled: true, runs: 200 },
+      viaIR: true,
+      metadata: { appendCBOR: false },
+      outputSelection: {
+        '*': {
+          '*': [
+            'abi',
+            'evm.bytecode.object',
+            'evm.deployedBytecode.object',
+            'evm.deployedBytecode.immutableReferences',
+          ],
+        },
+      },
+    },
+  };
+  const output = execFileSync(
+    'cmd.exe',
+    ['/d', '/s', '/c', 'pnpm dlx solc@0.8.34 --standard-json'],
+    {
+      input: JSON.stringify(input),
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    },
+  );
+  const parsed = JSON.parse(output.slice(output.indexOf('{')));
+  for (const entry of parsed.errors ?? []) {
+    const line = entry.formattedMessage ?? entry.message;
+    if (entry.severity === 'error') throw new Error(line);
+    if (
+      line.includes('Contract code size')
+        && line.includes('HandlerValidationHarness')
+    ) {
+      continue;
+    }
+    console.warn(line);
+  }
+  return {
+    handler: parsed.contracts[sourcePath].Handler,
+    harness:
+      parsed.contracts[harnessPath].HandlerValidationHarness,
+  };
+}
+
+function findAbiItem(abi, type, name) {
+  return abi.find((item) => item.type === type && item.name === name);
+}
+
+function validateHandlerArtifact(handler) {
+  for (const functionName of [
+    'getTokenPricesWithRoutes',
+    'simulateTokenTaxes',
+    'simulateTokenTaxesWithRoutes',
+    'withdrawAllNative',
+    'withdrawAllToken',
+    'owner',
+  ]) {
+    assert(
+      findAbiItem(handler.abi, 'function', functionName),
+      `${functionName} ABI missing`,
+    );
+  }
+  assert(
+    !findAbiItem(handler.abi, 'function', 'detectTokenPoolTypes'),
+    'Base Handler must not expose detectTokenPoolTypes',
+  );
+  for (const errorName of [
+    'InvalidQuoteEngine',
+    'InvalidSwapExecutor',
+    'InvalidTaxRequest',
+    'InvalidTaxRoute',
+    'Unauthorized',
+    'NoNativeToWithdraw',
+    'NativeTransferFailed',
+    'InvalidToken',
+    'NoTokenToWithdraw',
+    'TokenTransferFailed',
+    'TaxSimulationResult',
+  ]) {
+    assert(
+      findAbiItem(handler.abi, 'error', errorName),
+      `${errorName} ABI missing`,
+    );
+  }
+  const runtime = `0x${handler.evm.deployedBytecode.object}`;
+  const runtimeBytes = (runtime.length - 2) / 2;
+  assert(runtimeBytes > 0, 'Handler runtime is empty');
+  assert(
+    runtimeBytes < 24_576,
+    `Handler runtime exceeds EIP-170: ${runtimeBytes} bytes`,
+  );
+  assert(
+    Object.values(
+      handler.evm.deployedBytecode.immutableReferences ?? {},
+    ).flat().length > 0,
+    'Handler owner immutable reference missing',
+  );
+  return {
+    creationBytes: handler.evm.bytecode.object.length / 2,
+    runtimeBytes,
+    runtimeHashBeforeOwnerPatch: keccak256(runtime),
+  };
+}
+
+function patchImmutableReferences(compiled, addressValue) {
+  const bytes = Buffer.from(compiled.evm.deployedBytecode.object, 'hex');
+  const encodedAddress = Buffer.from(
+    addressValue.slice(2).padStart(64, '0'),
+    'hex',
+  );
+  const references = Object.values(
+    compiled.evm.deployedBytecode.immutableReferences ?? {},
+  ).flat();
+  assert(references.length > 0, 'Handler owner immutable reference missing');
+  for (const reference of references) {
+    assert(
+      reference.length === 32,
+      `unexpected immutable reference length ${reference.length}`,
+    );
+    encodedAddress.copy(bytes, reference.start);
+  }
+  return `0x${bytes.toString('hex')}`;
+}
+
+function findHexData(value, seen = new Set()) {
+  if (
+    typeof value === 'string'
+      && /^0x[0-9a-f]+$/i.test(value)
+      && value.length >= 10
+  ) {
+    return value;
+  }
+  if (!value || typeof value !== 'object' || seen.has(value)) {
+    return undefined;
+  }
+  seen.add(value);
+  for (const key of ['data', 'cause', 'error', 'details']) {
+    const found = findHexData(value[key], seen);
+    if (found) return found;
+  }
+  for (const nested of Object.values(value)) {
+    const found = findHexData(nested, seen);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+function loadPublicNodeEndpoint() {
+  const config = JSON.parse(fs.readFileSync(RPC_CONFIG_FILE, 'utf8'));
+  const nodes = config.chains?.['8453']?.httpNodes ?? [];
+  const endpoint = nodes.find(
+    (candidate) =>
+      candidate.id === 'h8453-base-rpc' && !candidate.disabled,
+  );
+  assert(endpoint, 'enabled Base PublicNode endpoint is missing');
+  return endpoint;
+}
+
+async function validateRuntime(harness) {
+  const endpoint = loadPublicNodeEndpoint();
+  const client = createPublicClient({
+    chain: base,
+    transport: http(endpoint.url, { batch: false, timeout: 30_000 }),
+  });
+  const data = encodeFunctionData({
+    abi: harnessAbi,
+    functionName: 'runAll',
+  });
+  const result = await client.call({
+    account: TEST_CALLER,
+    to: TEST_HARNESS,
+    data,
+    value: parseEther('0.002'),
+    gas: 12_000_000n,
+    stateOverride: [
+      {
+        address: TEST_HARNESS,
+        code: `0x${harness.evm.deployedBytecode.object}`,
+      },
+      {
+        address: TEST_CALLER,
+        balance: parseEther('1'),
+      },
+    ],
+  });
+  assert(result.data, 'Handler security harness returned no data');
+  const passed = decodeFunctionResult({
+    abi: harnessAbi,
+    functionName: 'runAll',
+    data: result.data,
+  });
+  assert(passed === true, 'Handler security harness returned false');
+}
+
+async function validateVerifiedBaseAddresses() {
+  const endpoint = loadPublicNodeEndpoint();
+  const client = createPublicClient({
+    chain: base,
+    transport: http(endpoint.url, { batch: false, timeout: 30_000 }),
+  });
+  const addresses = [
+    '0x4200000000000000000000000000000000000006',
+    '0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70',
+    '0xA3c0c9b65baD0b08107Aa264b0f3dB444b867A71',
+  ];
+  const codes = await Promise.all(
+    addresses.map((address) => client.getBytecode({ address })),
+  );
+  assert(
+    codes.every((code) => code && code !== '0x'),
+    'a verified Base dependency has empty runtime code',
+  );
+}
+
+async function validateLiveIndependentTax(handler) {
+  const endpoint = loadPublicNodeEndpoint();
+  const client = createPublicClient({
+    chain: base,
+    transport: http(endpoint.url, { batch: false, timeout: 45_000 }),
+  });
+  const request = {
+    buyParams: {
+      tokenIn: ZERO_ADDRESS,
+      tokenOut: LIVE_TAX_TOKEN,
+      amountIn: parseEther('0.0001'),
+      amountOut: 0n,
+      feeMode: 0,
+    },
+    sellParams: {
+      tokenIn: LIVE_TAX_TOKEN,
+      tokenOut: ZERO_ADDRESS,
+      amountIn: 0n,
+      amountOut: 0n,
+      feeMode: 1,
+    },
+    buyMinOut: 1n,
+    sellMinOut: 1n,
+    transferBps: 1000n,
+    transferProbe: TEST_PROBE,
+    flags: 7,
+    deadline: BigInt(Math.floor(Date.now() / 1000) + 600),
+  };
+  const data = encodeFunctionData({
+    abi: handler.abi,
+    functionName: 'simulateTokenTaxes',
+    args: [ROUTEFI_CONTRACTS, request],
+  });
+  let decoded;
+  try {
+    await client.call({
+      account: TEST_OWNER,
+      to: TEST_HANDLER,
+      data,
+      gas: 50_000_000n,
+      stateOverride: [
+        {
+          address: TEST_HANDLER,
+          code: patchImmutableReferences(handler, TEST_OWNER),
+          balance: parseEther('0.0001'),
+        },
+      ],
+    });
+    throw new Error('live tax simulation unexpectedly returned without TaxSimulationResult');
+  } catch (error) {
+    const errorData = findHexData(error);
+    assert(errorData, 'live tax simulation returned no revert data');
+    decoded = decodeErrorResult({ abi: handler.abi, data: errorData });
+  }
+  assert(
+    decoded.errorName === 'TaxSimulationResult',
+    `live tax simulation returned ${decoded.errorName}`,
+  );
+  const [
+    statusBits,
+    failedStage,
+    expectedBuyOut,
+    actualBuyOut,
+    expectedSellOut,
+    actualSellOut,
+    transferSent,
+    transferReceived,
+  ] = decoded.args;
+  console.log(
+    `Live Base internal-route tax diagnostic: statusBits=${statusBits}, failedStage=${failedStage}, `
+      + `buy=${expectedBuyOut}/${actualBuyOut}, sell=${expectedSellOut}/${actualSellOut}, `
+      + `transfer=${transferSent}/${transferReceived}`,
+  );
+  return {
+    statusBits: Number(statusBits),
+    failedStage: Number(failedStage),
+  };
+}
+
+async function callBestExactInput(client, params) {
+  const data = encodeFunctionData({
+    abi: quoteEngineAbi,
+    functionName: 'quoteBestExactInput',
+    args: [params, 100],
+  });
+  const result = await client.call({
+    to: ROUTEFI_CONTRACTS.quoteEngine,
+    data,
+    gas: 50_000_000n,
+  });
+  assert(result.data, 'direct RouteFi quote returned no data');
+  const quote = decodeFunctionResult({
+    abi: quoteEngineAbi,
+    functionName: 'quoteBestExactInput',
+    data: result.data,
+  });
+  assert(quote.ok && quote.amountOut > 0n, 'direct RouteFi quote was unavailable');
+  return quote;
+}
+
+async function validateLiveRoutedTax(handler) {
+  const endpoint = loadPublicNodeEndpoint();
+  const client = createPublicClient({
+    chain: base,
+    transport: http(endpoint.url, { batch: false, timeout: 45_000 }),
+  });
+  const buyParams = {
+    tokenIn: ZERO_ADDRESS,
+    tokenOut: LIVE_TAX_TOKEN,
+    amountIn: parseEther('0.0001'),
+    amountOut: 0n,
+    feeMode: 0,
+  };
+  const buyQuote = await callBestExactInput(client, buyParams);
+  const sellParams = {
+    tokenIn: LIVE_TAX_TOKEN,
+    tokenOut: ZERO_ADDRESS,
+    amountIn: buyQuote.amountOut,
+    amountOut: 0n,
+    feeMode: 1,
+  };
+  const sellQuote = await callBestExactInput(client, sellParams);
+  const request = {
+    base: {
+      buyParams,
+      sellParams: { ...sellParams, amountIn: 0n },
+      buyMinOut: 1n,
+      sellMinOut: 1n,
+      transferBps: 1000n,
+      transferProbe: TEST_PROBE,
+      flags: 7,
+      deadline: BigInt(Math.floor(Date.now() / 1000) + 600),
+    },
+    buyRoute: buyQuote.route,
+    sellRoute: sellQuote.route,
+    buyExpectedOut: buyQuote.amountOut,
+  };
+  const data = encodeFunctionData({
+    abi: handler.abi,
+    functionName: 'simulateTokenTaxesWithRoutes',
+    args: [ROUTEFI_CONTRACTS, request],
+  });
+  let decoded;
+  try {
+    await client.call({
+      account: TEST_OWNER,
+      to: TEST_HANDLER,
+      data,
+      gas: 50_000_000n,
+      stateOverride: [
+        {
+          address: TEST_HANDLER,
+          code: patchImmutableReferences(handler, TEST_OWNER),
+          balance: parseEther('0.0001'),
+        },
+      ],
+    });
+    throw new Error('live routed tax unexpectedly returned without TaxSimulationResult');
+  } catch (error) {
+    const errorData = findHexData(error);
+    assert(errorData, 'live routed tax returned no revert data');
+    decoded = decodeErrorResult({ abi: handler.abi, data: errorData });
+  }
+  assert(
+    decoded.errorName === 'TaxSimulationResult',
+    `live routed tax returned ${decoded.errorName}`,
+  );
+  const [
+    statusBits,
+    failedStage,
+    expectedBuyOut,
+    actualBuyOut,
+    expectedSellOut,
+    actualSellOut,
+    transferSent,
+    transferReceived,
+  ] = decoded.args;
+  console.log(
+    `Live Base routed tax vector: statusBits=${statusBits}, failedStage=${failedStage}, `
+      + `buy=${expectedBuyOut}/${actualBuyOut}, sell=${expectedSellOut}/${actualSellOut}, `
+      + `transfer=${transferSent}/${transferReceived}`,
+  );
+  assert((Number(statusBits) & 1) !== 0, 'live routed tax buy stage failed');
+  assert(expectedBuyOut > 0n && actualBuyOut > 0n, 'live routed tax buy outputs are empty');
+  return {
+    statusBits: Number(statusBits),
+    failedStage: Number(failedStage),
+  };
+}
+
+async function main() {
+  const compiled = compile();
+  const artifact = validateHandlerArtifact(compiled.handler);
+  await validateVerifiedBaseAddresses();
+  await validateRuntime(compiled.harness);
+  const internalTax = await validateLiveIndependentTax(compiled.handler);
+  const routedTax = await validateLiveRoutedTax(compiled.handler);
+  assert(
+    internalTax.statusBits === 7 && internalTax.failedStage === 0,
+    'internal-route tax vector did not complete all stages',
+  );
+  assert(
+    routedTax.statusBits === 7 && routedTax.failedStage === 0,
+    'routed tax vector did not complete all stages',
+  );
+  console.log(
+    `Base Handler security vectors passed (creation=${artifact.creationBytes}, runtime=${artifact.runtimeBytes})`,
+  );
+  console.log(`Pre-owner runtime hash: ${artifact.runtimeHashBeforeOwnerPatch}`);
+  console.log('No deployment, signing, funding, or transaction broadcast performed.');
+}
+
+await main();
