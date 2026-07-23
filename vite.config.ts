@@ -180,6 +180,7 @@ export default defineConfig(async ({ command, mode }) => {
   const evmChainProfileDirectories = [
     ['/config/profiles/bsc/', 'evm-profile-bsc'],
     ['/config/profiles/base/', 'evm-profile-base'],
+    ['/config/profiles/ethereum/', 'evm-profile-ethereum'],
   ] as const;
 
   return {

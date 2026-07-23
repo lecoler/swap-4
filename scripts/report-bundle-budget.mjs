@@ -9,13 +9,18 @@ const moduleGraph = new Map();
 const ONE_KIB = 1024;
 const chainSpecificModulePatterns = {
   bsc: [
+    /\/config\/profiles\/bsc\//,
     /\/domains\/quotes\/internal\//,
     /\/features\/swap\/modes\/(?:fourmeme|openfour|flap)\//,
     /\/features\/liquidity\/config\/(?:pancake|fstswap)\.ts$/,
     /\/features\/liquidity\/adapters\/v[23]\/(?:pancake|fstswap)-/,
   ],
   base: [
+    /\/config\/profiles\/base\//,
     /\/domains\/handler\/handler-route-aware-/,
+  ],
+  ethereum: [
+    /\/config\/profiles\/ethereum\//,
   ],
 };
 const normalizeModuleId = (moduleId) => path.relative(process.cwd(), moduleId.split('?', 1)[0]).replace(/\\/g, '/');

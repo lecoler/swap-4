@@ -99,6 +99,9 @@ const REQUIRED_GROUPED_RUNTIME_CHUNKS = [
   /^token-ranking-feature-.*\.js$/,
   /^rpc-startup-runtime-.*\.js$/,
   /^announcement-feature-.*\.js$/,
+  /^evm-profile-bsc-.*\.js$/,
+  /^evm-profile-base-.*\.js$/,
+  /^evm-profile-ethereum-.*\.js$/,
 ];
 const FORBIDDEN_FRAGMENTED_RUNTIME_CHUNKS = [
   /^SwapBanner-.*\.js$/,
