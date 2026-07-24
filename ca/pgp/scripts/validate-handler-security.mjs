@@ -546,6 +546,12 @@ async function validateLiveRoutedTax(handler, deployment) {
   );
   return {
     token: EXPECTED_DEPENDENCIES.fist,
+    buyRoute: {
+      legCount: buyQuote.route.legs.length,
+      protocolTypes: buyQuote.route.legs.map((leg) => Number(leg.protocolType)),
+      venueKeys: buyQuote.route.legs.map((leg) => leg.venueKey),
+      pools: buyQuote.route.legs.map((leg) => getAddress(leg.pool)),
+    },
     statusBits: Number(statusBits),
     failedStage: Number(failedStage),
     expectedBuyOut: expectedBuyOut.toString(),
