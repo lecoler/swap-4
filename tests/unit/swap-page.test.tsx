@@ -87,6 +87,7 @@ const routeFiSubmitMocks = vi.hoisted(() => ({
 const gasPriceCacheMock = vi.hoisted(() => ({
   getCachedWalletGasPriceWei: vi.fn(),
   loadWalletGasPriceWei: vi.fn(),
+  refreshWalletGasPriceWei: vi.fn(),
 }));
 
 vi.mock('../../src/ecosystems/evm/domains/wallet/wallet-gas-price', () => gasPriceCacheMock);
@@ -752,6 +753,8 @@ describe('SwapPage quote timing', () => {
     gasPriceCacheMock.getCachedWalletGasPriceWei.mockReturnValue(undefined);
     gasPriceCacheMock.loadWalletGasPriceWei.mockReset();
     gasPriceCacheMock.loadWalletGasPriceWei.mockResolvedValue('100000000');
+    gasPriceCacheMock.refreshWalletGasPriceWei.mockReset();
+    gasPriceCacheMock.refreshWalletGasPriceWei.mockResolvedValue('100000000');
     vi.mocked(requestQuoteFromRegistry).mockReset();
     vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) =>
       mockQuoteResult(context, options.requestKey),
@@ -1320,6 +1323,7 @@ describe('SwapPage quote timing', () => {
     );
     gasPriceCacheMock.getCachedWalletGasPriceWei.mockReturnValue('50000000');
     gasPriceCacheMock.loadWalletGasPriceWei.mockResolvedValue('50000000');
+    gasPriceCacheMock.refreshWalletGasPriceWei.mockResolvedValue('50000000');
     vi.mocked(executeAggregateReadPlan).mockImplementation(async (input) => {
       const result = await mockAggregateReadPlan(input);
       for (const id of Object.keys(result.values)) {

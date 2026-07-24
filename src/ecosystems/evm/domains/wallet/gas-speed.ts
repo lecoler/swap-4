@@ -36,6 +36,8 @@ const gasSpeedLabelFallback: Record<GasSpeedKey, string> = {
 };
 
 const GWEI_WEI_SCALE = 1_000_000_000n;
+const DEFAULT_GAS_DISPLAY_SCALE = 1_000_000n;
+const DEFAULT_GAS_DISPLAY_FRACTION = 1_000n;
 
 function resolveStorage(storage?: GasSpeedStorage): GasSpeedStorage | undefined {
   return storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
@@ -62,11 +64,12 @@ function parseGweiToWei(value: string): bigint {
   return BigInt(whole) * GWEI_WEI_SCALE + BigInt(fraction.padEnd(9, '0'));
 }
 
-function formatWeiToGwei(value: bigint): string {
-  const whole = value / GWEI_WEI_SCALE;
-  const fraction = value % GWEI_WEI_SCALE;
+function formatDefaultGasPriceGwei(value: bigint): string {
+  const roundedMilliGwei = (value + DEFAULT_GAS_DISPLAY_SCALE / 2n) / DEFAULT_GAS_DISPLAY_SCALE;
+  const whole = roundedMilliGwei / DEFAULT_GAS_DISPLAY_FRACTION;
+  const fraction = roundedMilliGwei % DEFAULT_GAS_DISPLAY_FRACTION;
   if (fraction === 0n) return whole.toString();
-  return `${whole}.${fraction.toString().padStart(9, '0').replace(/0+$/, '')}`;
+  return `${whole}.${fraction.toString().padStart(3, '0').replace(/0+$/, '')}`;
 }
 
 export function getStoredGasSpeedKey(chainId: number, storage?: Pick<Storage, 'getItem'>): GasSpeedKey {
@@ -92,7 +95,7 @@ export function getGasSpeedOptions(
     key: DEFAULT_GAS_SPEED_KEY,
     labelKey: 'Default',
     gasPriceWei: defaultGasPriceWei,
-    valueGwei: defaultGasPriceWei ? formatWeiToGwei(BigInt(defaultGasPriceWei)) : undefined,
+    valueGwei: defaultGasPriceWei ? formatDefaultGasPriceGwei(BigInt(defaultGasPriceWei)) : undefined,
   };
   const options = [
     defaultOption,

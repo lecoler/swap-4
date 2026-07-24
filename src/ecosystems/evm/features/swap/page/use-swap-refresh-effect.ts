@@ -110,28 +110,34 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
   ]);
 
   useEffect(() => {
-    if (!input.hasActiveAmount || !input.activePriceTokens.length || !input.tokenPriceKey) return undefined;
+    const hasHandlerPriceWork = input.activePriceTokens.length > 0 && Boolean(input.tokenPriceKey);
+    const hasDefaultGasPriceWork = Boolean(input.refreshDefaultGasPrice);
+    if (!input.hasActiveAmount || (!hasHandlerPriceWork && !hasDefaultGasPriceWork)) return undefined;
 
     let stopped = false;
     const runPriceRefresh = async () => {
-      try {
+      const refreshHandlerPrices = async () => {
         const runtime = await loadSwapRefreshRuntime();
         if (stopped) return;
         await runtime.runSwapPriceRefreshRuntime(input, { isStopped: () => stopped });
-      } catch {
-        // Handler 当前价只用于 USD 展示；失败时保留缓存值并等待下一周期。
-      }
+      };
+      await Promise.allSettled([
+        ...(hasHandlerPriceWork ? [refreshHandlerPrices()] : []),
+        ...(input.refreshDefaultGasPrice ? [input.refreshDefaultGasPrice()] : []),
+      ]);
     };
 
     const handle = globalRefreshScheduler.register({
-      id: `swap-price:${input.chainId}:${input.tokenPriceKey}`,
+      id: `swap-price:${input.chainId}:${input.tokenPriceKey || 'gas-default'}`,
       intervalMs: getChainRefreshIntervalMs(input.chainId),
       run: runPriceRefresh,
-      enabled: () => input.hasActiveAmount && Boolean(input.tokenPriceKey),
+      enabled: () => input.hasActiveAmount
+        && (Boolean(input.tokenPriceKey) || Boolean(input.refreshDefaultGasPrice)),
       visibleOnly: true,
       runImmediately: true,
       skipIfInFlight: true,
-      dependencyKey: () => `${input.chainId}:${input.tokenPriceKey}`,
+      dependencyKey: () =>
+        `${input.chainId}:${input.tokenPriceKey}:${input.refreshDefaultGasPrice ? 'default-gas' : 'fixed-gas'}`,
     });
     return () => {
       stopped = true;
@@ -142,6 +148,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     input.chainId,
     input.hasActiveAmount,
     handlerPriceContextKey,
+    input.refreshDefaultGasPrice,
     input.tokenPriceKey,
   ]);
 }

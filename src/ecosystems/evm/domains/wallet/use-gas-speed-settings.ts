@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { requestDelayedRefreshIdleCallback } from '../../../../shared/scheduler/global-refresh-scheduler';
 import { FIRST_SCREEN_IDLE_MIN_DELAY_MS } from '../../../../shared/scheduler/idle-timing';
 import { getLoadedEvmFeatureProfiles } from '../../config/chain-feature-profiles';
-import { getCachedWalletGasPriceWei, loadWalletGasPriceWei } from './wallet-gas-price';
+import {
+  getCachedWalletGasPriceWei,
+  loadWalletGasPriceWei,
+  refreshWalletGasPriceWei,
+} from './wallet-gas-price';
 import { getCachedWalletBaseFeeWei, loadWalletBaseFeeWei } from './wallet-base-fee';
 import {
   type GasSpeedKey,
@@ -22,6 +26,11 @@ interface UseGasSpeedSettingsInput {
 }
 
 export function useGasSpeedSettings(input: UseGasSpeedSettingsInput) {
+  const walletGasContextKey = input.wallet
+    ? `${input.chainId}:${input.wallet.walletId}:${input.wallet.account.toLowerCase()}`
+    : '';
+  const walletGasContextKeyRef = useRef(walletGasContextKey);
+  walletGasContextKeyRef.current = walletGasContextKey;
   const [selectedGasSpeed, setSelectedGasSpeed] = useState<GasSpeedKey>(() =>
     getStoredGasSpeedKey(input.chainId, input.storage),
   );
@@ -36,26 +45,44 @@ export function useGasSpeedSettings(input: UseGasSpeedSettingsInput) {
   );
 
   const refreshDefaultGasPrice = useCallback(async (): Promise<string | undefined> => {
+    const refreshContextKey = walletGasContextKey;
     setGasLoading(true);
     try {
-      const gasPriceWei = input.wallet ? await loadWalletGasPriceWei(input.wallet) : undefined;
+      const gasPriceWei = input.wallet ? await refreshWalletGasPriceWei(input.wallet) : undefined;
+      let minimumGasPrice: string | undefined;
       if (input.wallet && requiresMinimumGasPrice) {
         try {
-          setMinimumGasPriceWei(await loadWalletBaseFeeWei(input.wallet));
+          minimumGasPrice = await loadWalletBaseFeeWei(input.wallet);
         } catch {
-          setMinimumGasPriceWei(undefined);
+          minimumGasPrice = undefined;
         }
       }
+      if (walletGasContextKeyRef.current !== refreshContextKey) return undefined;
+      if (requiresMinimumGasPrice) setMinimumGasPriceWei(minimumGasPrice);
       setDefaultGasPriceWei(gasPriceWei);
       return gasPriceWei;
     } catch {
       // 节点 gas 查询失败时不阻断设置弹层；选择默认会回退为不主动传 gas 参数。
-      setDefaultGasPriceWei(undefined);
+      if (walletGasContextKeyRef.current === refreshContextKey) setDefaultGasPriceWei(undefined);
       return undefined;
     } finally {
-      setGasLoading(false);
+      if (walletGasContextKeyRef.current === refreshContextKey) setGasLoading(false);
     }
-  }, [input.chainId, input.wallet, requiresMinimumGasPrice]);
+  }, [input.wallet, requiresMinimumGasPrice, walletGasContextKey]);
+
+  const refreshDefaultGasPriceInBackground = useCallback(async (): Promise<string | undefined> => {
+    if (!input.wallet) return undefined;
+    const refreshContextKey = walletGasContextKey;
+    try {
+      const gasPriceWei = await refreshWalletGasPriceWei(input.wallet);
+      if (walletGasContextKeyRef.current !== refreshContextKey) return undefined;
+      setDefaultGasPriceWei(gasPriceWei);
+      return gasPriceWei;
+    } catch {
+      // 周期刷新失败时保留最近一次成功值，避免短暂节点故障使交易 readiness 抖动。
+      return undefined;
+    }
+  }, [input.wallet, walletGasContextKey]);
 
   useEffect(() => {
     setSelectedGasSpeed(getStoredGasSpeedKey(input.chainId, input.storage));
@@ -63,6 +90,7 @@ export function useGasSpeedSettings(input: UseGasSpeedSettingsInput) {
     setMinimumGasPriceWei(
       requiresMinimumGasPrice ? getCachedWalletBaseFeeWei(input.wallet) : undefined,
     );
+    setGasLoading(false);
   }, [input.chainId, input.storage, input.wallet, requiresMinimumGasPrice]);
 
   useEffect(() => {
@@ -138,5 +166,6 @@ export function useGasSpeedSettings(input: UseGasSpeedSettingsInput) {
     gasPriceBlocked,
     onGasSpeedChange,
     refreshDefaultGasPrice,
+    refreshDefaultGasPriceInBackground,
   };
 }

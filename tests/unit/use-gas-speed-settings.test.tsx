@@ -12,6 +12,7 @@ import { storeGasSpeedKey } from '../../src/ecosystems/evm/domains/wallet/gas-sp
 const gasPriceCache = vi.hoisted(() => ({
   getCachedWalletGasPriceWei: vi.fn(),
   loadWalletGasPriceWei: vi.fn(),
+  refreshWalletGasPriceWei: vi.fn(),
 }));
 
 vi.mock('../../src/ecosystems/evm/domains/wallet/wallet-gas-price', () => gasPriceCache);
@@ -54,6 +55,9 @@ function Harness(props: {
       <button type="button" onClick={() => settings.onGasSpeedChange('fast')}>
         fast
       </button>
+      <button type="button" onClick={() => void settings.refreshDefaultGasPriceInBackground()}>
+        background refresh
+      </button>
     </section>
   );
 }
@@ -71,8 +75,10 @@ describe('useGasSpeedSettings', () => {
     vi.useFakeTimers();
     gasPriceCache.getCachedWalletGasPriceWei.mockReset();
     gasPriceCache.loadWalletGasPriceWei.mockReset();
+    gasPriceCache.refreshWalletGasPriceWei.mockReset();
     gasPriceCache.getCachedWalletGasPriceWei.mockReturnValue(undefined);
     gasPriceCache.loadWalletGasPriceWei.mockResolvedValue(undefined);
+    gasPriceCache.refreshWalletGasPriceWei.mockResolvedValue(undefined);
     baseFeeCache.getCachedWalletBaseFeeWei.mockReset();
     baseFeeCache.loadWalletBaseFeeWei.mockReset();
     baseFeeCache.getCachedWalletBaseFeeWei.mockReturnValue(undefined);
@@ -122,6 +128,27 @@ describe('useGasSpeedSettings', () => {
 
     await waitFor(() => expect(document.body.textContent).toContain('默认 (0.1)|100000000|idle|default'));
     expect(gasPriceCache.loadWalletGasPriceWei).toHaveBeenCalledWith(wallet);
+  });
+
+  it('updates default gas silently and preserves the latest value when background refresh fails', async () => {
+    gasPriceCache.getCachedWalletGasPriceWei.mockReturnValue('100000000');
+    gasPriceCache.refreshWalletGasPriceWei
+      .mockResolvedValueOnce('123456789')
+      .mockRejectedValueOnce(new Error('rpc failed'));
+    const wallet = createWallet({ request: vi.fn() as Eip1193Provider['request'] });
+
+    render(<Harness chainId={56} wallet={wallet} />);
+
+    await act(async () => {
+      document.querySelectorAll('button')[1]?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await waitFor(() => expect(document.body.textContent).toContain('默认 (0.123)|123456789|idle|default'));
+
+    await act(async () => {
+      document.querySelectorAll('button')[1]?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await waitFor(() => expect(document.body.textContent).toContain('默认 (0.123)|123456789|idle|default'));
+    expect(gasPriceCache.refreshWalletGasPriceWei).toHaveBeenCalledTimes(2);
   });
 
   it('falls back to plain default when gas query fails', async () => {

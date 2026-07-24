@@ -114,6 +114,7 @@ export interface SwapRefreshEffectInput {
   previewKey: string;
   quotePollingSubmitting: boolean;
   quoteResult?: QuoteResult;
+  refreshDefaultGasPrice?: () => Promise<string | undefined>;
   allowanceReadinessKey: string;
   readinessPrecheckKey: string;
   routeFiRecipient?: `0x${string}`;

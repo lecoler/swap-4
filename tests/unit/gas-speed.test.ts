@@ -41,6 +41,15 @@ describe('gas speed settings', () => {
     expect(formatGasSpeedOptionLabel(defaultOption)).toBe('默认');
   });
 
+  it('limits only the queried default gas label to three decimal places', () => {
+    const [defaultOption, lowestOption] = getGasSpeedOptions(56, '1234567891');
+
+    expect(defaultOption.gasPriceWei).toBe('1234567891');
+    expect(defaultOption.valueGwei).toBe('1.235');
+    expect(formatGasSpeedOptionLabel(defaultOption)).toBe('默认 (1.235)');
+    expect(lowestOption?.valueGwei).toBe('0.05');
+  });
+
   it('uses Base presets without the lowest option', () => {
     const options = getGasSpeedOptions(8453, '5000000');
 

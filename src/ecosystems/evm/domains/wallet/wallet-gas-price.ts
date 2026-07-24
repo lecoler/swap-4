@@ -21,11 +21,8 @@ export function getCachedWalletGasPriceWei(wallet?: WalletState): string | undef
   return item.value;
 }
 
-export async function loadWalletGasPriceWei(wallet: WalletState, ttlMs = DEFAULT_TTL_MS): Promise<string> {
+function requestWalletGasPriceWei(wallet: WalletState, ttlMs: number): Promise<string> {
   const key = cacheKey(wallet);
-  const cached = getCachedWalletGasPriceWei(wallet);
-  if (cached) return cached;
-
   const existing = gasPriceInFlight.get(key);
   if (existing) return existing;
 
@@ -49,6 +46,15 @@ export async function loadWalletGasPriceWei(wallet: WalletState, ttlMs = DEFAULT
 
   gasPriceInFlight.set(key, promise);
   return promise;
+}
+
+export function loadWalletGasPriceWei(wallet: WalletState, ttlMs = DEFAULT_TTL_MS): Promise<string> {
+  const cached = getCachedWalletGasPriceWei(wallet);
+  return cached ? Promise.resolve(cached) : requestWalletGasPriceWei(wallet, ttlMs);
+}
+
+export function refreshWalletGasPriceWei(wallet: WalletState, ttlMs = DEFAULT_TTL_MS): Promise<string> {
+  return requestWalletGasPriceWei(wallet, ttlMs);
 }
 
 export function clearWalletGasPriceCacheForTests(): void {

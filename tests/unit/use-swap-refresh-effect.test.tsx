@@ -1,0 +1,85 @@
+import { cleanup, render } from '@testing-library/preact';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RefreshTask } from '../../src/shared/scheduler/global-refresh-scheduler';
+import type { SwapRefreshEffectInput } from '../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime';
+import { useSwapRefreshEffect } from '../../src/ecosystems/evm/features/swap/page/use-swap-refresh-effect';
+
+const schedulerMock = vi.hoisted(() => ({
+  register: vi.fn(),
+}));
+
+vi.mock('../../src/shared/scheduler/global-refresh-scheduler', () => ({
+  globalRefreshScheduler: {
+    register: schedulerMock.register,
+  },
+}));
+
+function Harness(props: { refreshDefaultGasPrice?: () => Promise<string | undefined> }) {
+  useSwapRefreshEffect({
+    activePriceTokens: [],
+    activeSwapMode: 'routefi',
+    allowanceReadinessKey: '',
+    balanceDirtyKey: '',
+    baseSlippageBps: 50,
+    chainId: 56,
+    currentQuoteKey: '',
+    estimatedQuoteActive: false,
+    hasActiveAmount: true,
+    internalModeInitKey: '',
+    isPreviewFresh: false,
+    previewKey: '',
+    quotePollingSubmitting: false,
+    readinessPrecheckKey: '',
+    status: 'idle',
+    tokenPriceKey: '',
+    refreshDefaultGasPrice: props.refreshDefaultGasPrice,
+    balanceDirtyKeyRef: { current: '' },
+    latestSwapAsyncContextRef: { current: { quoteKey: '', account: '', tokenIn: '', tokenOut: '' } },
+    latestSwapStatusRef: { current: 'idle' },
+    submitAttemptRef: { current: { phase: 'idle', sessionId: 0, intentKey: '' } },
+    pendingSwapRefreshRunKeyRef: { current: '' },
+    readinessPrecheckKeyRef: { current: '' },
+    swapRefreshHandleRef: { current: null },
+  } as unknown as SwapRefreshEffectInput);
+  return null;
+}
+
+describe('useSwapRefreshEffect default gas refresh', () => {
+  beforeEach(() => {
+    schedulerMock.register.mockReset();
+    schedulerMock.register.mockImplementation(() => ({
+      update: vi.fn(),
+      unregister: vi.fn(),
+      runNow: vi.fn(),
+    }));
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('registers default gas with the Handler price interval and runs it immediately', async () => {
+    const refreshDefaultGasPrice = vi.fn(async () => '200000000');
+    render(<Harness refreshDefaultGasPrice={refreshDefaultGasPrice} />);
+
+    expect(schedulerMock.register).toHaveBeenCalledTimes(1);
+    const task = schedulerMock.register.mock.calls[0]?.[0] as RefreshTask;
+    expect(task.id).toBe('swap-price:56:gas-default');
+    expect(task.intervalMs).toBe(1_500);
+    expect(task.runImmediately).toBe(true);
+    expect(task.enabled?.()).toBe(true);
+
+    await act(async () => {
+      await task.run();
+    });
+
+    expect(refreshDefaultGasPrice).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not register gas polling when a fixed speed is selected and Handler price has no work', () => {
+    render(<Harness />);
+
+    expect(schedulerMock.register).not.toHaveBeenCalled();
+  });
+});

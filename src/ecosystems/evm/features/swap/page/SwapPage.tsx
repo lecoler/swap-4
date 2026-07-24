@@ -773,6 +773,9 @@ export function SwapPage(props: SwapPageProps) {
     previewKey,
     quotePollingSubmitting,
     quoteResult,
+    refreshDefaultGasPrice: wallet && gasSettings.selectedGasSpeed === 'default'
+      ? gasSettings.refreshDefaultGasPriceInBackground
+      : undefined,
     readinessPrecheckKey,
     routeFiRecipient: effectiveRecipient,
     status,
@@ -1271,8 +1274,7 @@ export function SwapPage(props: SwapPageProps) {
   useEffect(() => {
     if (!wallet || !hasActiveAmount || activeSwapMode !== 'routefi') return;
     void preloadSubmit();
-    if (gasSettings.selectedGasSpeed === 'default') void gasSettings.refreshDefaultGasPrice();
-  }, [activeSwapMode, gasSettings.refreshDefaultGasPrice, gasSettings.selectedGasSpeed, hasActiveAmount, preloadSubmit, wallet]);
+  }, [activeSwapMode, hasActiveAmount, preloadSubmit, wallet]);
 
   useEffect(() => {
     if (settingsOpen && wallet) void gasSettings.refreshDefaultGasPrice();
