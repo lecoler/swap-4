@@ -117,7 +117,7 @@ describe('AppHeader', () => {
     );
 
     const brand = screen.getByLabelText('MuskSwap');
-    expect(brand.querySelector('img.brand-mark')?.getAttribute('src')).toBe('/logo.png');
+    expect(brand.querySelector('img.brand-mark')?.getAttribute('src')).toBe('/logo.webp');
     expect(brand.querySelector('.brand-title')?.textContent).toBe('MuskSwap');
     expect(brand.querySelector('.brand-title-image')).toBeNull();
   });

@@ -12,18 +12,18 @@ interface CommunityLink {
 const COMMUNITY_LINKS: readonly CommunityLink[] = [
   {
     href: 'https://t.me/MuskSwapFinance',
-    iconSrc: '/assets/icons/token-ranking-detail/telegram.png',
+    iconSrc: '/assets/icons/token-ranking-detail/telegram.webp',
     label: 'Telegram',
   },
   {
     href: 'https://x.com/MuskSwapClub',
-    iconSrc: '/assets/icons/token-ranking-detail/x.png',
+    iconSrc: '/assets/icons/token-ranking-detail/x.webp',
     label: 'X',
   },
   {
     href: 'https://skynet.certik.com/projects/muskswapclub',
     iconClassName: 'site-footer-community-icon-ck',
-    iconSrc: '/assets/icons/footer/certik.png',
+    iconSrc: '/assets/icons/footer/certik.webp',
     label: 'CertiK',
   },
 ];

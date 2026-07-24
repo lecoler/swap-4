@@ -17,21 +17,21 @@ describe('selectable networks', () => {
         key: 'bsc',
         name: 'BSC',
         chainId: 56,
-        iconSrc: '/assets/chains/bnb.png',
+        iconSrc: '/assets/shared/bnb.png',
       }),
       expect.objectContaining({
         networkKind: 'evm',
         key: 'base',
         name: 'Base',
         chainId: 8453,
-        iconSrc: '/assets/chains/base.png',
+        iconSrc: '/assets/chains/base.webp',
       }),
       expect.objectContaining({
         networkKind: 'evm',
         key: 'ethereum',
         name: 'Ethereum',
         chainId: 1,
-        iconSrc: '/assets/chains/ethereum.png',
+        iconSrc: '/assets/shared/ethereum.png',
       }),
       expect.objectContaining({
         networkKind: 'evm',
@@ -52,7 +52,7 @@ describe('selectable networks', () => {
   it('derives EVM chain ids from a provided network list', () => {
     const networks: SelectableNetwork[] = [
       { networkKind: 'evm', key: 'testnet', name: 'Testnet', chainId: 97, iconSrc: '/assets/fallback/chain.svg' },
-      { networkKind: 'evm', key: 'bsc', name: 'BSC', chainId: 56, iconSrc: '/assets/chains/bnb.png' },
+      { networkKind: 'evm', key: 'bsc', name: 'BSC', chainId: 56, iconSrc: '/assets/shared/bnb.png' },
       { networkKind: 'solana', key: 'solana', name: 'Solana', iconSrc: '/assets/chains/sol.svg' },
     ];
 

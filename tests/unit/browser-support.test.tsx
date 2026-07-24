@@ -31,7 +31,7 @@ describe('browser support guard', () => {
 
     expect(screen.getByRole('banner')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'MuskSwap' })).toBeTruthy();
-    expect(container.querySelector('img.brand-mark')?.getAttribute('src')).toBe('/logo.png');
+    expect(container.querySelector('img.brand-mark')?.getAttribute('src')).toBe('/logo.webp');
     expect(screen.getByLabelText('Language')).toBeTruthy();
     expect(screen.getByText('Browser missing required features')).toBeTruthy();
     expect(screen.getByText('BigInt')).toBeTruthy();

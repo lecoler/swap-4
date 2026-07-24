@@ -74,8 +74,8 @@ describe('RoutePath', () => {
     expect(container.textContent).not.toContain('Uniswap');
     expect(container.querySelectorAll('.route-hop-arrow-svg')).toHaveLength(2);
     expect(Array.from(container.querySelectorAll('.route-hop-badge img')).map((img) => img.getAttribute('src'))).toEqual([
-      '/assets/pools/pancakev2.jpeg',
-      '/assets/pools/uniswapv4.jpeg',
+      '/assets/pools/pancakev2.webp',
+      '/assets/pools/uniswapv4.webp',
     ]);
     expect(Array.from(container.querySelectorAll('.route-hop-badge')).map((badge) => badge.getAttribute('title'))).toEqual([
       'PancakeSwap V2',
@@ -117,7 +117,7 @@ describe('RoutePath', () => {
     );
 
     expect(container.textContent).not.toContain('FourMeme');
-    expect(container.querySelector('.route-hop-badge img')?.getAttribute('src')).toBe('/assets/pools/fourmemev2.jpeg');
+    expect(container.querySelector('.route-hop-badge img')?.getAttribute('src')).toBe('/assets/pools/fourmemev2.webp');
     expect(container.querySelector('.route-hop-badge')?.getAttribute('title')).toBe('FourMeme');
   });
 
@@ -148,7 +148,7 @@ describe('RoutePath', () => {
       />,
     );
 
-    expect(container.querySelector('.route-hop-badge img')?.getAttribute('src')).toBe('/assets/pools/Cubepeg.jpg');
+    expect(container.querySelector('.route-hop-badge img')?.getAttribute('src')).toBe('/assets/pools/cubepeg.webp');
     expect(container.querySelector('.route-hop-badge')?.getAttribute('title')).toBe('OpenFour');
   });
 

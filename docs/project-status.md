@@ -76,7 +76,7 @@
 | 风险/K 线 | EVM 默认使用 GoPlus + Honeypot，其中 Honeypot 先通过 GetPairs 选择当前链流动性最高的 pair，再携带 pair 执行 IsHoneypot；Arbitrum One 仅使用 GoPlus，不请求或展示 Honeypot。Solana 使用 RugCheck/GoPlus/JupShield。风险详情代币框右侧的已检测等级统一显示“注意风险”，但保留真实 severity 的颜色。K 线按需通过 GeckoTerminal 加载；Base 优先使用所选交易对的直接池，没有直接池时回退到图表代币成交量最高的池，并按实际池子对手币更新图表单位与标题 |
 | 静态数据 | Manifest、全局 Banner、BSC/Solana token list 与榜单、全局公告、SHA-256 和 last-known-good 缓存已接入；缓存 key 不含来源 URL，Banner/公告全局各一条，token list/榜单每链每功能一条；Manifest 在同一 client 内进行 in-flight 合并并复用 60 秒已校验内存快照，Manifest/内容请求各有独立 8 秒预算；页面先显示缓存并后台刷新，失败按 1/3/10 秒限次重试，冷缓存失败以 `unavailable` 区分于合法空内容；开发与生产应用均读取对应环境配置的线上数据源，只读 `/testResources/**` 仅保留给测试和显式本地联调，生产构建不携带测试数据；HTTP 局域网无 SubtleCrypto 时使用等价 hash fallback |
 | 公告 | EVM/Solana Header 共用铃铛入口和未读圆点；铃铛的零请求内嵌 SVG mask 同时声明标准 `mask` 与旧 WebKit 所需的 `-webkit-mask`，不增加首屏组件节点。首屏主要内容完成后再经过第二级 idle 才动态下载 `announcement-feature` 并读取公告，Header 点击可主动提前加载。未读最新公告以“MuskSwap 动态”中央弹层自动展示，最大高度限制为 `60vh/60dvh`，移动端不切换为 bottom sheet，外部遮罩点击不会关闭；标题主题色竖线与时间线节点中心对齐，内容区内边距为 `6px 0`，时间线使用低对比度连续轨道、16×16px 空心节点、12px 字号与 `3px 6px` 内边距且无最小高度的日期胶囊。最新节点、最新日期及最新节点到第二节点的首段轨道使用主题强调色，其他节点、日期与轨道使用低对比度边线/面板色；单条公告不绘制额外首段，正文保持无卡片边框。桌面/移动端正文到时间线中心的实测间隔分别为 28px/16px，条目间距为 16px，正文使用常规主题文本色、1.1 行高并保持纯文本换行和 Emoji。长内容在弹层 body 内滚动并保持标题固定；最新已读 ID 保存在 `w.userPreferences.v2`，同设备刷新不重复自动弹出。所有共享弹层打开期间统一锁定页面背景滚动 |
-| Solana 代币图片 | 默认 SOL/USDT 首屏图片合计由 20.3KB 降至 9.4KB；四张常用代币图合计由 182.5KB 降至 23.0KB，并受 24KB 构建门禁保护 |
+| Solana 代币图片 | SOL/WSOL、USDT、USDC 复用三份共享图片，实际文件合计 14.0KB，并受 24KB 构建门禁保护 |
 | 代币榜单 | EVM/Solana 共用“Musk节目单”三列紧凑榜单和详情弹层；标题栏右侧支持手动刷新，加载期按钮禁用并旋转；组件、基础样式和响应式覆盖保持在同一独立异步 chunk，避免异步基础规则覆盖移动端规则；图片先显示固定尺寸的币符占位，接近真实视口后才赋值 `src`，异步解码且全局最多并发2张。移动端整卡打开详情，购买/复制保持独立；购买按钮为主色文字的朴素样式；入口图标以中性色/主色区分收起与展开状态 |
 
 ### Solana、流动性与交易记录
@@ -172,6 +172,16 @@
   测试、30 项 Chromium E2E、lint、TypeScript、生产构建和 Bundle/首屏
   门禁通过；Control Chrome 在 Ethereum 实际钱包上下文确认默认值显示为
   `0.12`，360×740 下设置弹层、Gas 档位和页面均无横向溢出且控制台无错误。
+- 2026-07-24 完成公开图标与图片资源优化：SVG 保持不变，适合无损转换的
+  PNG 与需缩放的 JPEG 迁移为 WebP，现有 QuickSwap AVIF 继续作为可选增强；
+  BNB、ETH、USDT、USDC、WETH、DAI、SOL 等完全重复资源收敛到
+  `/assets/shared/` 并由各链复用。公开图片从 98 个、748.79KiB 收敛为
+  83 个、267.92KiB，减少 480.88KiB（64.2%）；PGP/PGA/PGPSwap/FIST/BTCD
+  与 X Layer 链图、USDC、五个池图候选均已纳入计划和静态资源门禁。
+  `check:static-assets` 现同时校验 PNG/JPEG/WebP/AVIF 文件签名、尺寸、
+  字节、完全重复内容、运行时引用和未声明闲置资源；62 项资源定向测试、
+  TypeScript、生产构建和首屏门禁通过。Control Chrome 确认 Logo、ETH、
+  USDC、榜单与 Footer WebP/共享图片正常解码，无控制台警告/错误和横向溢出。
 - 2026-07-22 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算与内部 RPC 泄漏检查通过，934 modules transformed；严格首屏 runtime 边界检查报告 Solana 静态闭包36.01KB，较36KB硬门禁高0.01KB，公告仍未回流首屏闭包或初始 CSS。当前关键产物严格门禁口径 gzip：SwapPage 21.11KB、SolanaShell 15.16KB、Solana 静态闭包36.01KB、初始 CSS 9.72KB；Vite 展示 App 7.57KB、EvmShell 6.53KB，公告 JS/CSS 后置 chunk 分别为4.22KB/0.82KB，最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
 - 2026-07-22 全局公告前端已完成：1419 项单元测试、lint、RPC 配置、i18n、TypeScript、静态资源预算与生产日志通过；本地内容寻址 fixture 保留第 5 条长公告。Control Chrome 覆盖 1310×900 桌面与 390×844 移动端，确认弹层高度均精确为视口 60%、标题竖线与时间线零偏差对齐、正文区水平内边距为 0、日期为 12px 且无最小高度、长内容独立滚动、标题固定、中央定位和背景滚动锁；浅色与深色主题均确认最新节点、日期及其到第二节点的首段轨道使用主题强调色，首段长度会随最新长公告高度动态连接两节点中心，其余轨道、历史节点及历史日期使用低对比度主题色，控制台无错误。此前的遮罩不可关闭、首屏网络弹层阻塞及阅读记录刷新去重验证继续有效。完整 E2E 为23/24通过，剩余 `solana-swap.spec.ts` 的既有“路径摘要不含 Jupiter”断言与当前路径箭头协议文字行为不一致，不属于公告改动；当前全量检查剩余 Solana 静态闭包超预算0.01KB，公告 feature 未进入该闭包。
 - 2026-07-22 开发环境静态 JSON 数据源已从强制 `/testResources` 切回 `VITE_STATIC_DATA_BASE_URL` 配置的线上服务，生产配置行为不变；线上 Manifest `schemaVersion=2` 且包含 announcements entry，当前公告 payload 为合法空列表。31 项静态数据/公告定向测试、1419 项全量单元测试、TypeScript、lint、RPC、i18n、静态资源与生产日志检查通过；Control Chrome 确认开发页面 Banner 图片从 `https://app.muskswap.club/data/**` 加载、公告弹层显示“暂无公告”且控制台无警告或错误。完整 `pnpm run check` 仍只剩已记录的 Solana 静态闭包36.01KB超出36KB门禁0.01KB。
@@ -189,7 +199,7 @@
 - 2026-07-22 接收地址复制间距由 12px 收紧为 6px，历史记录与链上 toast 继续共用同一地址行样式，完整地址、悬停信息和复制值不变。28 项定向测试、TypeScript、lint 和生产构建门禁通过；Chrome 实测历史记录地址与复制图标实际间距 6px、垂直中心偏差 0px，且无控制台警告。
 - 2026-07-22 品牌启动与合约错误链路继续修正：错误解析器可穿透钱包常见的 `cause.data.originalError`、`rpcError` 和 `innerError` 包装，确保 `Pancake: TRANSFER_FAILED` 命中国际化提示；当前生态语言包、首个路由组件和 quick RPC 均纳入品牌 Loading，路由组件以缓存初始值直接渲染，移除后续文本 `Loading`。品牌动画改为相对可视屏幕居中，加载 Header 复用正式主题控件。97 项定向测试、TypeScript、lint、i18n、生产日志、生产构建和 bundle 报告通过；Chrome 390×844 验证 loader 为 fixed/inset-0 居中规则、正式页面无二次 Loading，且无控制台警告或错误。全量单测 1398/1401 通过，剩余 3 项仍为既有静态数据 fixture 与 manifest SHA-256 不一致。
 - 2026-07-22 Solana 交易详情与 CTA 状态完成对齐：兑换路径改用 EVM 同款单行长箭头轨道并在箭头上展示每跳协议，路径首尾固定使用用户实际选择的 token；SOL↔WSOL 展示 1:1 价格、直接路径并隐藏滑点；初始最优路径搜索期间 CTA 保持禁用，已有报价的后台刷新不受影响。37 项定向测试、TypeScript、lint、i18n、生产日志、生产构建和 bundle 门禁通过；Chrome 390×844 实测 SOL→WSOL 显示 `1 WSOL = 1 SOL` 与直接路径，SOL→USDT 搜索期间按钮为 disabled，完成报价后逐跳协议路径正常且无横向溢出。全量单测 1400/1403 通过，剩余 3 项仍为既有静态数据 fixture 与 manifest SHA-256 不一致。
-- 2026-07-22 Solscan 区块浏览器图标替换为官方透明背景 PNG，并在保持透明通道的前提下按静态资源门禁缩放至 256×255；继续沿用 `/assets/chains/solscan-logo.png` 稳定路径，不改动交易反馈、历史记录及测试中的资源引用。12 项定向测试、TypeScript、lint、生产日志、静态图片预算和生产构建门禁通过。
+- 2026-07-22 Solscan 区块浏览器图标替换为官方透明背景图，并在保持透明通道的前提下按静态资源门禁缩放至 256×255；2026-07-24 进一步转换为 `/assets/chains/solscan-logo.webp` 并同步交易反馈、历史记录及测试引用。
 - ESLint 10 flat config 已接入 JavaScript、TypeScript、TSX 和 Preact Hooks 检查；格式规则与当前 WebStorm 代码格式保持兼容。
 - 完整质量门禁为 `pnpm run check`（包含 lint）；发布前使用 `pnpm run check:full`。
 - `pnpm run build` 在生产构建和全部构建门禁通过后，自动执行 Windows 发布压缩脚本：把 `dist` 内容压缩为 `musk4-yyyyMMdd-HH-mm-ss.zip`，校验 ZIP 根目录存在 `index.html` 后移动到 `D:\LAN Sharing\www\musk-4`。仅需重新压缩当前 `dist` 时可执行 `pnpm run package:zip`。

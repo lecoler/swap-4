@@ -4,7 +4,7 @@ import type { SelectableNetwork } from '../../src/config/networks';
 import { NetworkSelectionDialog } from '../../src/shared/components/NetworkSelectionDialog';
 
 const networks: SelectableNetwork[] = [
-  { networkKind: 'evm', key: 'bsc', name: 'BSC', chainId: 56, iconSrc: '/assets/chains/bnb.png' },
+  { networkKind: 'evm', key: 'bsc', name: 'BSC', chainId: 56, iconSrc: '/assets/shared/bnb.png' },
   { networkKind: 'solana', key: 'solana', name: 'Solana', iconSrc: '/assets/chains/sol.svg' },
 ];
 

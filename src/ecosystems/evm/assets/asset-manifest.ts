@@ -20,31 +20,31 @@ const chainFallback = '/assets/fallback/chain.svg';
 const walletFallback = '/assets/fallback/wallet.svg';
 
 const chainAssets: Record<number, AssetInfo> = {
-  56: { label: 'BSC', src: '/assets/chains/bnb.png' },
-  8453: { label: 'Base', src: '/assets/chains/base.png' },
-  1: { label: 'Ethereum', src: '/assets/chains/ethereum.png' },
+  56: { label: 'BSC', src: '/assets/shared/bnb.png' },
+  8453: { label: 'Base', src: '/assets/chains/base.webp' },
+  1: { label: 'Ethereum', src: '/assets/shared/ethereum.png' },
   42161: { label: 'Arbitrum One', src: '/assets/chains/arbitrum.svg' },
 };
 
 const nativeAssets: Record<number, AssetInfo> = {
-  56: { label: 'BNB', src: '/assets/native/bnb.png' },
-  8453: { label: 'ETH', src: '/assets/native/base.png' },
-  1: { label: 'ETH', src: '/assets/native/ethereum.png' },
-  42161: { label: 'ETH', src: '/assets/native/ethereum.png' },
+  56: { label: 'BNB', src: '/assets/shared/bnb.png' },
+  8453: { label: 'ETH', src: '/assets/shared/ethereum.png' },
+  1: { label: 'ETH', src: '/assets/shared/ethereum.png' },
+  42161: { label: 'ETH', src: '/assets/shared/ethereum.png' },
 };
 
 const tokenAssets: Record<string, AssetInfo> = {
   '56:0x55d398326f99059ff775485246999027b3197955': {
     label: 'USDT',
-    src: '/assets/tokens/56/usdt.png',
+    src: '/assets/shared/usdt.png',
   },
   '56:0x2170ed0880ac9a755fd29b2688956bd959f933f8': {
     label: 'ETH',
-    src: '/assets/native/ethereum.png',
+    src: '/assets/shared/ethereum.png',
   },
   '56:0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d': {
     label: 'USDC',
-    src: '/assets/tokens/56/usdc.png',
+    src: '/assets/shared/usdc.webp',
   },
   '56:0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d': {
     label: 'USD1',
@@ -52,7 +52,7 @@ const tokenAssets: Record<string, AssetInfo> = {
   },
   '56:0xc9882def23bc42d53895b8361d0b1edc7570bc6a': {
     label: 'FIST',
-    src: '/assets/tokens/56/fist.png',
+    src: '/assets/tokens/56/fist.webp',
   },
   '56:0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c': {
     label: 'WBNB',
@@ -60,11 +60,11 @@ const tokenAssets: Record<string, AssetInfo> = {
   },
   [`8453:${BASE_WETH_ADDRESS.toLowerCase()}`]: {
     label: 'WETH',
-    src: '/assets/tokens/8453/weth.png',
+    src: '/assets/shared/ethereum.png',
   },
   [`8453:${BASE_USDC_ADDRESS.toLowerCase()}`]: {
     label: 'USDC',
-    src: '/assets/tokens/8453/usdc.png',
+    src: '/assets/shared/usdc.webp',
   },
   [`8453:${BASE_EURC_ADDRESS.toLowerCase()}`]: {
     label: 'EURC',
@@ -72,27 +72,27 @@ const tokenAssets: Record<string, AssetInfo> = {
   },
   [`1:${ETHEREUM_WETH_ADDRESS.toLowerCase()}`]: {
     label: 'WETH',
-    src: '/assets/tokens/1/weth.png',
+    src: '/assets/shared/weth.png',
   },
   [`1:${ETHEREUM_USDC_ADDRESS.toLowerCase()}`]: {
     label: 'USDC',
-    src: '/assets/tokens/1/usdc.png',
+    src: '/assets/shared/usdc.webp',
   },
   [`1:${ETHEREUM_USDT_ADDRESS.toLowerCase()}`]: {
     label: 'USDT',
-    src: '/assets/tokens/1/usdt.png',
+    src: '/assets/shared/usdt.png',
   },
   [`1:${ETHEREUM_DAI_ADDRESS.toLowerCase()}`]: {
     label: 'DAI',
-    src: '/assets/tokens/1/dai.png',
+    src: '/assets/shared/dai.webp',
   },
   [`42161:${ARBITRUM_WETH_ADDRESS.toLowerCase()}`]: {
     label: 'WETH',
-    src: '/assets/tokens/42161/weth.png',
+    src: '/assets/shared/weth.png',
   },
   [`42161:${ARBITRUM_USDC_ADDRESS.toLowerCase()}`]: {
     label: 'USDC',
-    src: '/assets/tokens/42161/usdc.png',
+    src: '/assets/shared/usdc.webp',
   },
   [`42161:${ARBITRUM_USDT0_ADDRESS.toLowerCase()}`]: {
     label: 'USD₮0',
@@ -100,7 +100,7 @@ const tokenAssets: Record<string, AssetInfo> = {
   },
   [`42161:${ARBITRUM_DAI_ADDRESS.toLowerCase()}`]: {
     label: 'DAI',
-    src: '/assets/tokens/42161/dai.png',
+    src: '/assets/shared/dai.webp',
   },
 };
 
@@ -114,19 +114,19 @@ const walletAssets: Record<WalletId, AssetInfo> = {
 };
 
 const poolAssets: Record<string, AssetInfo> = {
-  pancakev2: { label: 'PancakeSwap V2', src: '/assets/pools/pancakev2.jpeg' },
-  pancakev3: { label: 'PancakeSwap V3', src: '/assets/pools/pancakev3.jpeg' },
-  pancakeInfinity: { label: 'Pancake Infinity CL', src: '/assets/pools/pancake-infinity.jpeg' },
-  uniswapv2: { label: 'Uniswap V2', src: '/assets/pools/uniswapv2.jpeg' },
-  uniswapv3: { label: 'Uniswap V3', src: '/assets/pools/uniswapv3.jpeg' },
-  uniswapv4: { label: 'Uniswap V4', src: '/assets/pools/uniswapv4.jpeg' },
-  fstswap: { label: 'FSTSwap', src: '/assets/pools/fstswap.jpeg' },
-  openfour: { label: 'OpenFour', src: '/assets/pools/fourmemev2.jpeg' },
-  cubepeg: { label: 'Cubepeg', src: '/assets/pools/Cubepeg.jpg' },
-  goplusCreatorIncentives: { label: 'Goplus Creator Incentives', src: '/assets/pools/Goplus Creator Incentives.png' },
-  goplusSkillRoyalty: { label: 'Goplus SkillRoyalty', src: '/assets/pools/Goplus SkillRoyalty.png' },
-  likwidDex: { label: 'Likwid Dex', src: '/assets/pools/Likwid Dex.png' },
-  fourmeme: { label: 'FourMeme', src: '/assets/pools/fourmemev2.jpeg' },
+  pancakev2: { label: 'PancakeSwap V2', src: '/assets/pools/pancakev2.webp' },
+  pancakev3: { label: 'PancakeSwap V3', src: '/assets/pools/pancakev3.webp' },
+  pancakeInfinity: { label: 'Pancake Infinity CL', src: '/assets/pools/pancake-infinity.webp' },
+  uniswapv2: { label: 'Uniswap V2', src: '/assets/pools/uniswapv2.webp' },
+  uniswapv3: { label: 'Uniswap V3', src: '/assets/pools/uniswapv3.webp' },
+  uniswapv4: { label: 'Uniswap V4', src: '/assets/pools/uniswapv4.webp' },
+  fstswap: { label: 'FSTSwap', src: '/assets/pools/fstswap.webp' },
+  openfour: { label: 'OpenFour', src: '/assets/pools/fourmemev2.webp' },
+  cubepeg: { label: 'Cubepeg', src: '/assets/pools/cubepeg.webp' },
+  goplusCreatorIncentives: { label: 'Goplus Creator Incentives', src: '/assets/pools/goplus-creator-incentives.webp' },
+  goplusSkillRoyalty: { label: 'Goplus SkillRoyalty', src: '/assets/pools/goplus-skill-royalty.webp' },
+  likwidDex: { label: 'Likwid Dex', src: '/assets/pools/likwid-dex.webp' },
+  fourmeme: { label: 'FourMeme', src: '/assets/pools/fourmemev2.webp' },
   flap: { label: 'Flap', src: '/assets/pools/flap.png' },
 };
 

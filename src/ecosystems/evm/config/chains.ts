@@ -68,7 +68,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     expectedBlockTimeMs: 2_000,
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
     blockExplorerUrl: 'https://basescan.org',
-    blockExplorerIconSrc: '/assets/chains/basescan-favicon.png',
+    blockExplorerIconSrc: '/assets/chains/basescan-favicon.webp',
     multicall3Address: MULTICALL3_ADDRESS,
     wrappedNative: {
       symbol: 'WETH',

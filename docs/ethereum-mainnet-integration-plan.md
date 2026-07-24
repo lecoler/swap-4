@@ -94,7 +94,7 @@ Handler 激活门禁已解除：
 3. `pnpm run validate:handler:ethereum:funded` 已通过，真实余额三阶段测税前后保持不变，`statusBits=7`、`failedStage=0`，买/卖/转税率样本均成功。
 4. 已使用当前生产 Origin `https://app.muskswap.club` 对 QuickNode 与全部生产 RPC 完成 OPTIONS/POST CORS 只读复核；四个节点均返回 Chain ID `1`。若后续增加其他生产域名，必须按新 Origin 重新验收白名单和 CORS。
 
-本地资产已具备并进入 Git：链图使用 `public/assets/chains/ethereum.png`，ETH 使用 `public/assets/native/ethereum.png`，WETH、USDC、USDT、DAI 使用 `public/assets/tokens/1/` 对应图片。`pnpm run check:static-assets` 已通过；实施阶段只需接入 asset manifest 并继续禁止远程热链。
+本地资产已具备并进入 Git：链图与 ETH 复用 `/assets/shared/ethereum.png`，WETH、USDC、USDT、DAI 分别复用 `/assets/shared/weth.png`、`usdc.webp`、`usdt.png`、`dai.webp`。Token 身份继续按 Chain ID 与地址隔离，共享的只有图片文件。`pnpm run check:static-assets` 已通过，并继续禁止远程热链。
 
 ## 5. RPC 处理计划
 

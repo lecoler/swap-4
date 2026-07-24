@@ -59,7 +59,7 @@
 
 - 全局样式顺序为 `tokens.css`、`base.css`、`primitives.css`、`components.css`、`utilities.css`。
 - 弹层、Toast、K 线、风险和选择器扩展样式保留在异步 `dialog-extras.css`，不要并回首屏 CSS。
-- Header 使用 `/logo.png` + 文本 wordmark；桌面不设固定最大宽度，PC/移动端均保持 sticky。
+- Header 使用 `/logo.webp` + 文本 wordmark；桌面不设固定最大宽度，PC/移动端均保持 sticky。
 - 根横向裁切使用 `overflow-x: clip`，避免产生会破坏 sticky/fixed 的滚动容器。
 - 移动端底部导航主体高度固定为 49px，并额外叠加 `safe-area-inset-bottom`；导航项保留 44px 触控高度，选中态只改变文字和图标颜色，不显示背景或边框；页面内容 padding 必须计入导航和安全区，所有底部 sheet 和 modal 位于导航之上。
 - 移动端交易设置弹层由共享 `SwapSettingsDialogView` 同步 `visualViewport.height/offsetTop`，键盘造成可视视口变化时收缩 bottom sheet，并通过 `.dialog-body` 把自定义滑点输入框滚动到可视区域中部；EVM 与 Solana 设置入口必须复用该实现，不要各自复制键盘高度计算，也不要用固定底部留白猜测键盘尺寸。

@@ -12,11 +12,11 @@ interface TokenRankingDetailDialogProps {
 type DetailInfoKind = 'contract' | 'x' | 'telegram' | 'qq' | 'other';
 
 const DETAIL_ICON_SRC: Record<DetailInfoKind, string> = {
-  contract: '/assets/icons/token-ranking-detail/contract.png',
-  x: '/assets/icons/token-ranking-detail/x.png',
-  telegram: '/assets/icons/token-ranking-detail/telegram.png',
-  qq: '/assets/icons/token-ranking-detail/qq.png',
-  other: '/assets/icons/token-ranking-detail/other-link.png',
+  contract: '/assets/icons/token-ranking-detail/contract.webp',
+  x: '/assets/icons/token-ranking-detail/x.webp',
+  telegram: '/assets/icons/token-ranking-detail/telegram.webp',
+  qq: '/assets/icons/token-ranking-detail/qq.webp',
+  other: '/assets/icons/token-ranking-detail/other-link.webp',
 };
 
 interface DetailInfoRowProps {

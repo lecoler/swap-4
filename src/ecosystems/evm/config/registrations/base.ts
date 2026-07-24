@@ -10,7 +10,7 @@ export const BASE_EVM_CHAIN_REGISTRATION = {
     feeConfigVersion: '1',
     explorer: {
       url: 'https://basescan.org',
-      iconSrc: '/assets/chains/basescan-favicon.png',
+      iconSrc: '/assets/chains/basescan-favicon.webp',
     },
     wrappedNative: {
       symbol: 'WETH',

@@ -170,7 +170,7 @@ V2 Router02 的 EIP-55 代码值已由用户确认为 `0x4752ba5DBc23f44D8782627
 5. RouteFi 默认值沿用当前 `100 bps / 300 秒`。
 6. `expectedBlockTimeMs=250`、活跃刷新 `833ms`、缓存过期 `1,666ms` 以链上样本冻结；实施前重新采样只用于发现链参数变化，不再重复请求相同产品决策。
 7. Handler 使用 `taxSampleWei=100_000_000_000_000`（`0.0001 ETH`）、`maxOracleStaleSeconds=3600` 和 `sequencerGracePeriodSeconds=3600`。
-8. 链图与区块浏览器图标统一使用 Arbitrum 官方 Brand Kit 的 `public/assets/chains/arbitrum.svg`；WETH、USDC、DAI 使用 `public/assets/tokens/42161/` 本地图片；USD₮0 使用官方资产整理得到的 `public/assets/tokens/42161/usdt0.svg`；原生 ETH 复用 `public/assets/native/ethereum.png`。
+8. 链图与区块浏览器图标统一使用 Arbitrum 官方 Brand Kit 的 `/assets/chains/arbitrum.svg`；原生 ETH、WETH、USDC、DAI 复用 `/assets/shared/` 中的本地品牌图片；USD₮0 使用官方资产整理得到的 `/assets/tokens/42161/usdt0.svg`。Token 身份仍按 Chain ID 与地址隔离。
 9. 生产 RPC 候选启用 NodeReal HTTP、Arbitrum 官方 HTTP、PublicNode HTTP、dRPC WSS 与 PublicNode WSS；NodeReal 记录 `batchSupported=false`，官方 HTTP 与 PublicNode HTTP 记录 `batchSupported=true`。所有节点仍须通过当前生产 Origin、完整测速与故障切换验收。
 
 ## 5. 计划冻结参数
@@ -205,11 +205,11 @@ chain:
 commonTokens:
   defaultTokenOut: 0xaf88d065e77c8cC2239327C5EDb3A432268e5831
   items:
-    - { kind: native, symbol: ETH, name: Ether, decimals: 18, iconFile: public/assets/native/ethereum.png }
-    - { address: 0x82aF49447D8a07e3bd95BD0d56f35241523fBab1, symbol: WETH, decimals: 18, iconFile: public/assets/tokens/42161/weth.png }
-    - { address: 0xaf88d065e77c8cC2239327C5EDb3A432268e5831, symbol: USDC, decimals: 6, iconFile: public/assets/tokens/42161/usdc.png }
-    - { address: 0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9, symbol: USD₮0, decimals: 6, iconFile: public/assets/tokens/42161/usdt0.svg }
-    - { address: 0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1, symbol: DAI, decimals: 18, iconFile: public/assets/tokens/42161/dai.png }
+    - { kind: native, symbol: ETH, name: Ether, decimals: 18, iconFile: /assets/shared/ethereum.png }
+    - { address: 0x82aF49447D8a07e3bd95BD0d56f35241523fBab1, symbol: WETH, decimals: 18, iconFile: /assets/shared/weth.png }
+    - { address: 0xaf88d065e77c8cC2239327C5EDb3A432268e5831, symbol: USDC, decimals: 6, iconFile: /assets/shared/usdc.webp }
+    - { address: 0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9, symbol: USD₮0, decimals: 6, iconFile: /assets/tokens/42161/usdt0.svg }
+    - { address: 0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1, symbol: DAI, decimals: 18, iconFile: /assets/shared/dai.webp }
 
 routeFi:
   quoteEngine: 0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c

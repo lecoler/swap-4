@@ -172,11 +172,11 @@ pnpm run measure:first-screen
 
 2026-07-24 使用 Vite preview、Fast 4G + 4× CPU 对 Arbitrum 三类关键路径各执行 3 次定向复测：未授权冷启动 Core Ready/LCP 中位数为 `2025/2900ms`，已授权冷启动为 `2045/2936ms`，Base→Arbitrum 热切换为 `2038/2948ms`；Core JS 约 `87.2KiB`，三类场景的 forbidden resource、应用 console error、横向溢出、LCP 前 viem/crypto 和 Core 后大 runtime 同窗启动均为零。热切换后仍有约 `121.27KiB/43` 个脚本请求，后续只允许在实测减少字节或 RTT 的前提下合并稳定共载小模块，不以牺牲用户意图分包或跨生态隔离换取表面请求数；详细时序继续只保存在本地 `.tmp/first-screen-load-latest.json`。
 
-当前 logo 已由 1176×1176、25.2KB 的源图收敛为满足 36px 展示所需的 128×128、6.5KB PNG；首屏品牌图显式提供尺寸、异步解码和高优先级提示。
+当前 logo 已由 1176×1176、25.2KB 的源图收敛为满足 36px 展示所需的 128×128、5.4KB WebP；首屏品牌图显式提供尺寸、异步解码和高优先级提示。
 
 `public/testResources` 已从公开目录移除，最小静态数据样本只保留在 `tests/fixtures/static-data`；榜单测试生成物改写入 `.tmp`。Footer CertiK、链、池、风险和代币等前端自有图片已按实际展示尺寸压缩，并由 `check:static-assets` 同时限制字节与像素尺寸，避免测试资源或超大原图回流生产包。
 
-Solana 常用代币图中，SOL/WSOL 从 256×256 收敛为 96×96，USDC 从 2048×2048 收敛为 96×96；USDT 原图 200×200、6.0KB 已更小且继续保留。四张图合计由 182.5KB 降至 23.0KB，默认 SOL/USDT 首屏币对由 20.3KB 降至 9.4KB，并由 `check:first-screen-runtime` 的 24KB 硬门禁保护。
+Solana 常用代币图中，SOL/WSOL 共用 96×96 的 lossless WebP，USDC 共用 96×96 的 lossless WebP，USDT 与 EVM 链共用 200×200 PNG；四个运行时引用只加载三份、合计 14.0KB 的共享资源，并由 `check:first-screen-runtime` 的 24KB 硬门禁保护。
 
 浏览器测量结果只保存在 `.tmp/first-screen-load-latest.json`，文档不保留会随机器、浏览器和本地服务状态变化的旧 FCP/耗时快照。涉及 UI/runtime 加载边界的改动应重新运行测量并以本地产物判定。
 
@@ -194,7 +194,7 @@ Solana 常用代币图中，SOL/WSOL 从 256×256 收敛为 96×96，USDC 从 20
 - 同一门禁把 `SolanaShell` 限制在 18KB gzip、其传递静态图限制在 36.125KB gzip（包含统一用户偏好和共享弹层兼容基础设施），并禁止 Solana SDK、余额、价格、提交 runtime 和全局刷新调度器回流；初始 CSS 同时受 11.5KB gzip 硬门禁保护。
 - 同一门禁要求公告只生成一个 `announcement-feature-*.js` 后置分组，拒绝 dialog/runtime/resource/schema 碎片 chunk，并禁止公告数据 runtime、缓存 key、正文和时间线 CSS 回流 App、entry、EvmShell、SwapPage、SolanaShell 静态闭包或初始 CSS。
 - Solana 常用代币图片合计受 24KB 硬门禁保护，避免高分辨率源图再次进入默认币对或选币弹层。
-- `check:static-assets` 禁止 `public/testResources` 并检查关键前端 PNG/JPEG 的字节和尺寸预算；新增或替换公开图片时必须先通过该门禁。
+- `check:static-assets` 禁止 `public/testResources`，校验 PNG/JPEG/WebP/AVIF 的扩展名与文件签名、字节和尺寸预算，同时拒绝完全重复文件、缺失运行时引用及未声明的闲置图片；新增或替换公开图片时必须先通过该门禁。
 - 国际化 key/module 变化：执行 `pnpm run check:i18n`，确认只加载当前需要的模块语言包。
 
 ## 超预算处理顺序

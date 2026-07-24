@@ -16,7 +16,7 @@ export const ETHEREUM_TOKEN_PROFILE = {
       symbol: 'ETH',
       name: 'Ether',
       decimals: 18,
-      logoUrl: '/assets/native/ethereum.png',
+      logoUrl: '/assets/shared/ethereum.png',
     },
     {
       chainId: 1,
@@ -24,7 +24,7 @@ export const ETHEREUM_TOKEN_PROFILE = {
       symbol: 'WETH',
       name: 'Wrapped Ether',
       decimals: 18,
-      logoUrl: '/assets/tokens/1/weth.png',
+      logoUrl: '/assets/shared/weth.png',
     },
     {
       chainId: 1,
@@ -32,7 +32,7 @@ export const ETHEREUM_TOKEN_PROFILE = {
       symbol: 'USDC',
       name: 'USD Coin',
       decimals: 6,
-      logoUrl: '/assets/tokens/1/usdc.png',
+      logoUrl: '/assets/shared/usdc.webp',
     },
     {
       chainId: 1,
@@ -40,7 +40,7 @@ export const ETHEREUM_TOKEN_PROFILE = {
       symbol: 'USDT',
       name: 'Tether USD',
       decimals: 6,
-      logoUrl: '/assets/tokens/1/usdt.png',
+      logoUrl: '/assets/shared/usdt.png',
     },
     {
       chainId: 1,
@@ -48,7 +48,7 @@ export const ETHEREUM_TOKEN_PROFILE = {
       symbol: 'DAI',
       name: 'Dai Stablecoin',
       decimals: 18,
-      logoUrl: '/assets/tokens/1/dai.png',
+      logoUrl: '/assets/shared/dai.webp',
     },
   ],
   defaultTokenOutAddress: ETHEREUM_USDC_ADDRESS,

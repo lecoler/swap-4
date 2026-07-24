@@ -72,7 +72,7 @@ describe('TokenRiskDialog', () => {
     render(<TokenRiskDialog open token={token} risk={risk} onClose={vi.fn()} />);
 
     expect(screen.getByLabelText('GoPlus').querySelector('img')?.getAttribute('src')).toBe('/assets/risk/goplus.png');
-    expect(screen.getByLabelText('Honeypot').querySelector('img')?.getAttribute('src')).toBe('/assets/risk/honeypot.png');
+    expect(screen.getByLabelText('Honeypot').querySelector('img')?.getAttribute('src')).toBe('/assets/risk/honeypot.webp');
     expect(screen.getByText('转账税')).toBeTruthy();
     expect(screen.getByText('高税钱包')).toBeTruthy();
   });

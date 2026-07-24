@@ -8,8 +8,8 @@ const HTML_ENTRY = path.resolve(process.cwd(), 'dist', 'index.html');
 const ASSETS_DIR = path.resolve(process.cwd(), 'dist', 'assets');
 const APP_SOURCE_DIR = path.resolve(process.cwd(), 'src', 'app');
 const SOLANA_SOURCE_DIR = path.resolve(process.cwd(), 'src', 'ecosystems', 'solana');
-const SOLANA_COMMON_TOKEN_ASSET_PATHS = ['sol.png', 'wsol.png', 'usdt.png', 'usdc.png'].map((fileName) =>
-  path.resolve(process.cwd(), 'public', 'assets', 'tokens', 'solana', fileName),
+const SOLANA_COMMON_TOKEN_ASSET_PATHS = ['sol.webp', 'usdt.png', 'usdc.webp'].map((fileName) =>
+  path.resolve(process.cwd(), 'public', 'assets', 'shared', fileName),
 );
 const SHARED_RUNTIME_DIRS = [
   path.resolve(process.cwd(), 'src', 'shared', 'components'),

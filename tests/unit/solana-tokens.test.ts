@@ -33,10 +33,10 @@ describe('solana tokens', () => {
     expect(getSolanaCommonTokens().map((token) => token.symbol)).toEqual(['SOL', 'WSOL', 'USDT', 'USDC']);
     expect(getSolanaCommonTokens().map((token) => token.mint)).toEqual([SOL_NATIVE_TOKEN_ID, WSOL_MINT, USDT_MINT, USDC_MINT]);
     expect(getSolanaCommonTokens().map((token) => token.logoUrl)).toEqual([
-      '/assets/tokens/solana/sol.png',
-      '/assets/tokens/solana/wsol.png',
-      '/assets/tokens/solana/usdt.png',
-      '/assets/tokens/solana/usdc.png',
+      '/assets/shared/sol.webp',
+      '/assets/shared/sol.webp',
+      '/assets/shared/usdt.png',
+      '/assets/shared/usdc.webp',
     ]);
   });
 

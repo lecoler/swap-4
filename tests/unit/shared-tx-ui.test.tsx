@@ -20,7 +20,7 @@ describe('shared tx UI', () => {
             chainIconSrc: '/assets/chains/sol.svg',
             txId: solanaSignature,
             explorerUrl: `https://solscan.io/tx/${solanaSignature}`,
-            explorerIconSrc: '/assets/chains/solscan-logo.png',
+            explorerIconSrc: '/assets/chains/solscan-logo.webp',
           },
         ]}
         onDismiss={onDismiss}
@@ -35,7 +35,7 @@ describe('shared tx UI', () => {
       `https://solscan.io/tx/${solanaSignature}`,
     );
     expect(document.querySelector('.tx-hash-link .explorer-link-icon')?.getAttribute('src')).toBe(
-      '/assets/chains/solscan-logo.png',
+      '/assets/chains/solscan-logo.webp',
     );
 
     fireEvent.click(screen.getByRole('button', { name: '关闭交易提示' }));
@@ -138,7 +138,7 @@ describe('shared tx UI', () => {
             chainIconSrc: '/assets/chains/sol.svg',
             txId: solanaSignature,
             explorerUrl: `https://solscan.io/tx/${solanaSignature}`,
-            explorerIconSrc: '/assets/chains/solscan-logo.png',
+            explorerIconSrc: '/assets/chains/solscan-logo.webp',
           },
         ]}
         onClose={vi.fn()}
@@ -155,7 +155,7 @@ describe('shared tx UI', () => {
       `https://solscan.io/tx/${solanaSignature}`,
     );
     expect(document.querySelector('.trade-history-hash .explorer-link-icon')?.getAttribute('src')).toBe(
-      '/assets/chains/solscan-logo.png',
+      '/assets/chains/solscan-logo.webp',
     );
 
     fireEvent.click(screen.getByRole('button', { name: '清空记录' }));

@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-状态：参数已冻结、资源准备已开始。用户已于 2026-07-24 确认展示名、Native 精度、默认币对、ApprovalSpender、RouteFi 默认值、Multicall3、BTCD 常用代币与 `1 BTCD = 1 USD` 信任锚、internal-anchor Handler、固定 `10 PGA` 测税样本、图标复用、0.3% 费用展示边界，以及风险检测/K 线隐藏规则；已完成 EIP-55、三 RPC Chain ID/runtime、Multicall3、RouteFi Onchain V1、PGP V2 Factory/Router/Pair、BTCD Proxy/流动性和远程图片的初步只读核验。PGP SVG、PGPSwap JPEG、FIST PNG 与 BTCD PNG 原始资源已下载到目标本地路径；PGPSwap 与仓库已有 PGA 候选 PNG 尚待压缩并通过静态资源门禁。尚未修改生产网络、前端配置、RPC JSON 或 Handler 候选。
+状态：参数已冻结、资源准备已完成。用户已于 2026-07-24 确认展示名、Native 精度、默认币对、ApprovalSpender、RouteFi 默认值、Multicall3、BTCD 常用代币与 `1 BTCD = 1 USD` 信任锚、internal-anchor Handler、固定 `10 PGA` 测税样本、图标复用、0.3% 费用展示边界，以及风险检测/K 线隐藏规则；已完成 EIP-55、三 RPC Chain ID/runtime、Multicall3、RouteFi Onchain V1、PGP V2 Factory/Router/Pair、BTCD Proxy/流动性和远程图片的初步只读核验。PGP SVG 保持原始矢量，PGPSwap、FIST、BTCD 与用户确认保留的 PGA 候选已生成最终 WebP 并纳入 WebP/AVIF 尺寸、字节和重复内容门禁。尚未修改生产网络、前端配置、RPC JSON 或 Handler 候选。
 
 本文依据 [`../evm-chain-integration-standard.md`](../evm-chain-integration-standard.md)、当前 Base/Ethereum/Arbitrum 接入实现和 PGP Chain 的只读链上结果制定。本文只授权开发计划、只读核验、代码、测试和文档工作，不授权部署合约、充值、Approve、Swap、添加/移除流动性、签名或广播交易。
 
@@ -156,12 +156,12 @@ QuoteEngine 与 SwapExecutor 的源码仍未公开。用户作为合约开发者
 | 资源 | 初测 | 本地目标 | 处理要求 |
 | --- | --- | --- | --- |
 | PGP 链/浏览器 SVG | 1,949 bytes，源 viewBox `1425×1000` | `public/assets/chains/pgp.svg`；Native PGA 与 WPGA 复用该文件 | 已保存原始 SVG并通过结构/外链脚本检查；后续按最终视觉方案确认 |
-| PGA 候选 PNG | 904×1016，108,937 bytes | `public/assets/chains/pga.png` | 仓库已有；当前超过链图 `256px / 25KiB` 门禁，是否替代 PGP SVG 待最终视觉方案确认 |
-| PGPSWAP JPEG | 1134×1134，115,952 bytes | `public/assets/pools/pgpswap.jpeg` | 已保存原图；待缩放至最大边 256px，并压缩到 30KiB 以内 |
-| FIST PNG | 64×64，10,499 bytes | `public/assets/tokens/860621/fist.png` | 已保存原图并通过 PNG 解码、尺寸和字节预算检查 |
-| BTCD PNG | 100×100，10,434 bytes | `public/assets/tokens/860621/btcd.png` | 已保存原图并通过 PNG 解码、尺寸和字节预算检查 |
+| PGA 候选 | 原始 PNG 904×1016，108,937 bytes | `public/assets/chains/pga.webp` | 已按透明正方形画布缩放为 128×128 无损 WebP，7.13KiB；按用户要求保留，具体 UI 位置仍须在生产接入前冻结 |
+| PGPSWAP | 原始 JPEG 1134×1134，115,952 bytes | `public/assets/pools/pgpswap.webp` | 已缩放为 256×256 WebP Q90，6.46KiB |
+| FIST | 原始 PNG 64×64，10,499 bytes | `public/assets/tokens/860621/fist.webp` | 已转为同尺寸无损 WebP，3.98KiB |
+| BTCD | 原始 PNG 100×100，10,434 bytes | `public/assets/tokens/860621/btcd.webp` | 已转为同尺寸无损 WebP，5.70KiB |
 
-2026-07-24 下载原件 SHA-256：PGP SVG `0b98a04af935b13b51669a3cf3e5b3e1d291b2476bd6e72fbce70e8a30098178`、PGPSwap JPEG `a23110af05e98f174349009d04ac4769cf7d99ccfce3a35291337ca25423ee67`、FIST PNG `08e496f5577ba64eb9063d4cbfb30ed8c728c0aa0920e161c7dde13ee90908a3`、BTCD PNG `bcea784520bab5d5ed330dba62efbe95491ac11f5e7ef96c9a7659d32977c196`。
+2026-07-24 下载原件 SHA-256：PGP SVG `0b98a04af935b13b51669a3cf3e5b3e1d291b2476bd6e72fbce70e8a30098178`、PGPSwap JPEG `a23110af05e98f174349009d04ac4769cf7d99ccfce3a35291337ca25423ee67`、FIST PNG `08e496f5577ba64eb9063d4cbfb30ed8c728c0aa0920e161c7dde13ee90908a3`、BTCD PNG `bcea784520bab5d5ed330dba62efbe95491ac11f5e7ef96c9a7659d32977c196`。最终产物 SHA-256：PGA WebP `de25022b6511f747b5cc3e9d48d442d3060f7cf90b727b918f9e2f8109c2b165`、PGPSwap WebP `aa5ab798c82080ee0e5c9f5b68ff07510cd7ab897c718a6e2b6eb32357138a88`、FIST WebP `86d8c880d74616689b5a932f4c0a371b7c5c16d3dd593ca23d3f2773079c1c5a`、BTCD WebP `bbb3351b274ebffa315b6eb669379bf958f37ae43eb99f50db75a0e5ba820eb1`。
 
 所有配置和 asset manifest 只能引用 `/assets/**` 本地路径。下载后必须验证 MIME、图片能否解码、最终尺寸/字节预算和许可证/使用授权，并运行 `pnpm run check:static-assets`。不新增运行时外域图片请求。
 
@@ -214,12 +214,12 @@ commonTokens:
       symbol: FIST
       name: FIST
       decimals: 18
-      iconFile: /assets/tokens/860621/fist.png
+      iconFile: /assets/tokens/860621/fist.webp
     - address: 0xF9BF836FEd97a9c9Bfe4D4c28316b9400C59Cc6B
       symbol: BTCD
       name: BTC Dollar
       decimals: 18
-      iconFile: /assets/tokens/860621/btcd.png
+      iconFile: /assets/tokens/860621/btcd.webp
 
 routeFi:
   quoteEngine: 0x432A4BA28D7330317423A7F6f908557b6cFFDF1b
@@ -306,7 +306,7 @@ handler:
 生产接入前仍需完成：
 
 1. 创建 stable-anchor Handler 候选，完成编译、BTCD Proxy/runtime/流动性/交叉偏差门禁、state override、价格状态、安全向量和只读测税；由用户自行部署并精确充值 `10 PGA` 后，记录部署地址、部署交易和充值交易。
-2. 已按用户提供的来源下载 PGP/PGPSwap/FIST/BTCD 图片；继续完成 PGA 候选 PNG 与 PGPSwap 压缩、最终图标选择和完整静态资源校验。
+2. PGP/PGPSwap/FIST/BTCD 与 PGA 候选已经完成本地化、WebP 优化和完整静态资源校验；生产接入前只需冻结 PGA 候选的具体 UI 使用位置，不再重新转码。
 3. 对三个 RPC 重新验证生产 Origin、Chain ID、Batch、`eth_call`、`eth_estimateGas`、`eth_getLogs`、receipt、限流和跨供应商 failover。
 4. 完成 RouteFi 多金额档位、ApprovalSpender allowance、feeMode 和确定性 revert 兼容性测试。
 
@@ -379,12 +379,13 @@ Registration 要求：
 
 ```text
 public/assets/chains/pgp.svg
-public/assets/tokens/860621/fist.png
-public/assets/tokens/860621/btcd.png
-public/assets/pools/pgpswap.jpeg
+public/assets/chains/pga.webp
+public/assets/tokens/860621/fist.webp
+public/assets/tokens/860621/btcd.webp
+public/assets/pools/pgpswap.webp
 ```
 
-Native PGA 与 WPGA 的 manifest 均引用 `/assets/chains/pgp.svg`，不复制相同文件，也不得保留远程 URL。FIST 与 BTCD 分别保存到链级 token 目录。PGPSwap 原图必须从 1134×1134、约 113KiB 处理到项目 `pools/` 的 256px/30KiB 门禁以内。
+Native PGA 与 WPGA 的 manifest 均引用 `/assets/chains/pgp.svg`，不复制相同文件，也不得保留远程 URL。FIST 与 BTCD 分别使用链级 token 目录中的无损 WebP。PGPSwap 已从 1134×1134、约 113KiB 处理为 256×256、6.46KiB 的 WebP Q90。PGA 候选使用独立 128×128 无损 WebP，不能与视觉不同的 `pgp.svg` 当作重复文件自动合并。
 
 ## 8. Phase 3：RouteFi Swap 接入
 

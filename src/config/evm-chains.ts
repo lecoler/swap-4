@@ -10,19 +10,19 @@ export const EVM_CHAIN_DESCRIPTORS = [
     chainId: 56,
     key: 'bsc',
     name: 'BSC',
-    iconSrc: '/assets/chains/bnb.png',
+    iconSrc: '/assets/shared/bnb.png',
   },
   {
     chainId: 8453,
     key: 'base',
     name: 'Base',
-    iconSrc: '/assets/chains/base.png',
+    iconSrc: '/assets/chains/base.webp',
   },
   {
     chainId: 1,
     key: 'ethereum',
     name: 'Ethereum',
-    iconSrc: '/assets/chains/ethereum.png',
+    iconSrc: '/assets/shared/ethereum.png',
   },
   {
     chainId: 42161,

@@ -15,7 +15,7 @@ export const SOLANA_SWAP_URL = 'https://node.muskcloud.club/solSwap';
 export const SOLANA_PRICE_URL = 'https://lite-api.jup.ag/price/v3';
 export const SOLANA_METADATA_BASE_URL = 'https://app.muskcloud.club';
 export const SOLANA_EXPLORER_URL = 'https://solscan.io';
-export const SOLANA_EXPLORER_ICON_SRC = '/assets/chains/solscan-logo.png';
+export const SOLANA_EXPLORER_ICON_SRC = '/assets/chains/solscan-logo.webp';
 
 export const SOLANA_PLATFORM_FEE_BPS = 100;
 export const SOLANA_REFERRAL_KEY = '3jsvUKwbUuXGKs2MSgZAojebEUBfBXKFJpUSkjTxqMiN';

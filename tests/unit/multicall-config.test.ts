@@ -14,7 +14,7 @@ describe('multicall config', () => {
     expect(viemChain.contracts?.multicall3?.address).toBe(MULTICALL3_ADDRESS);
     expect(viemChain.id).toBe(8453);
     expect(viemChain.blockExplorers?.default.url).toBe('https://basescan.org');
-    expect(getChain(8453).blockExplorerIconSrc).toBe('/assets/chains/basescan-favicon.png');
+    expect(getChain(8453).blockExplorerIconSrc).toBe('/assets/chains/basescan-favicon.webp');
   });
 
   it('keeps Arbitrum explorer and Multicall3 on the shared chain config', () => {

@@ -66,7 +66,7 @@ Base 实测 ETH→USDC Route 的 `venueKey=id("UNISWAP_V3")`，因此展示为 `
 
 `UNIV2` / `UNIV3` 不是 RouteFi venue alias，只可能出现在历史测试 token 标签中；不得加入 venue 映射或用于触发交易策略。
 
-当前 W 兑换路径只显示 DEX 图标，并把完整协议名保留在 `title` / `aria-label` 中；FSTSwap 已接入本地 `fstswap.jpeg` 图标。OpenFour 内盘如果相邻 token 名称能命中 `Cubepeg`、`Goplus Creator Incentives`、`Goplus SkillRoyalty`、`Likwid Dex`，则显示对应图标；未命中时回退默认 `fourmemev2.jpeg`。
+当前 W 兑换路径只显示 DEX 图标，并把完整协议名保留在 `title` / `aria-label` 中；FSTSwap 已接入本地 `fstswap.webp` 图标。OpenFour 内盘如果相邻 token 名称能命中 `Cubepeg`、`Goplus Creator Incentives`、`Goplus SkillRoyalty`、`Likwid Dex`，则显示对应 WebP 图标；未命中时回退默认 `fourmemev2.webp`。
 
 Native Bridge 没有 DEX 图标；路径中只显示 token 箭头，高级详情保留 `Native Bridge` 标签。
 

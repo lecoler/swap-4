@@ -7,8 +7,8 @@ import { Tooltip } from '../Tooltip';
 import { RiskIndicatorView, type SwapRiskLevel } from './RiskIndicatorView';
 
 const GOPLUS_ICON_SRC = '/assets/risk/goplus.png';
-const HONEYPOT_ICON_SRC = '/assets/risk/honeypot.png';
-const RUGCHECK_ICON_SRC = '/assets/risk/rugcheck.jpg';
+const HONEYPOT_ICON_SRC = '/assets/risk/honeypot.webp';
+const RUGCHECK_ICON_SRC = '/assets/risk/rugcheck.webp';
 const JUPSHIELD_ICON_SRC = '/assets/risk/jupshield.png';
 
 export interface TokenRiskItemView {

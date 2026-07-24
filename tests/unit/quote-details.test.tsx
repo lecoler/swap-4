@@ -275,7 +275,7 @@ describe('QuoteDetails', () => {
 
     expect(container.textContent).not.toContain('DEX 类型');
     expect(container.textContent).not.toContain('FourMeme');
-    expect(container.querySelector('.route-hop-badge img')?.getAttribute('src')).toBe('/assets/pools/fourmemev2.jpeg');
+    expect(container.querySelector('.route-hop-badge img')?.getAttribute('src')).toBe('/assets/pools/fourmemev2.webp');
   });
 
   it('renders native wrap details as a plain 1:1 path without DEX badges', () => {
