@@ -39,8 +39,13 @@ describe('ERC20 approval policy', () => {
     })).toEqual([]);
   });
 
-  it('keeps BSC, Base and Arbitrum approvals as one direct target transaction', () => {
-    for (const [chainId, token] of [[56, ethereumUsdt], [8453, ethereumUsdt], [42161, arbitrumUsdt0]] as const) {
+  it('keeps non-Ethereum production approvals as one direct target transaction', () => {
+    for (const [chainId, token] of [
+      [56, ethereumUsdt],
+      [8453, ethereumUsdt],
+      [42161, arbitrumUsdt0],
+      [860621, '0x800E5c441b84a3E809E2ec922BeEE9f32f954B11'],
+    ] as const) {
       expect(resolveErc20ApprovalAmounts({
         chainId,
         token,

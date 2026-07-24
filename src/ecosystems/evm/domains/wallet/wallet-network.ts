@@ -22,6 +22,7 @@ const KNOWN_EVM_NETWORK_NAMES: Readonly<Record<number, string>> = {
   81457: 'Blast',
   421614: 'Arbitrum Sepolia',
   534352: 'Scroll',
+  860621: 'PGP',
   11155111: 'Sepolia',
   11155420: 'OP Sepolia',
 };

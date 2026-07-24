@@ -31,6 +31,13 @@ const EVM_CHAIN_REGISTRY = {
       ),
     preloadProfileChunk: () => import('./profiles/arbitrum/gas'),
   },
+  860621: {
+    loadRegistration: () =>
+      import('./registrations/pgp').then(
+        (module) => module.PGP_EVM_CHAIN_REGISTRATION,
+      ),
+    preloadProfileChunk: () => import('./profiles/pgp/gas'),
+  },
 } as const;
 
 const evmChainRegistryTypeCheck: EvmChainRegistry = EVM_CHAIN_REGISTRY;

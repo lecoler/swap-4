@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "revision": 35,
+  "revision": 39,
   "chains": {
     "1": {
       "probeIntervalMs": 12000,
@@ -169,6 +169,33 @@
           "disabled": false
         }
       ]
+    },
+    "860621": {
+      "probeIntervalMs": 3000,
+      "httpNodes": [
+        {
+          "id": "h860621-pgpnode",
+          "url": "https://pgpnode.pgachain.org",
+          "verifiedChainId": 860621,
+          "batchSupported": true,
+          "disabled": false
+        },
+        {
+          "id": "h860621-pg",
+          "url": "https://api.elastos.io/pg",
+          "verifiedChainId": 860621,
+          "batchSupported": true,
+          "disabled": false
+        },
+        {
+          "id": "h860621-newpgp",
+          "url": "https://newpgp.battlechicken.cn",
+          "verifiedChainId": 860621,
+          "batchSupported": true,
+          "disabled": false
+        }
+      ],
+      "wssNodes": []
     }
   }
 }

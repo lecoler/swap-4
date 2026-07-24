@@ -5,6 +5,7 @@ describe('routeFiProtocolLabel', () => {
   it('uses venueKey to distinguish v2-like venues', () => {
     expect(routeFiProtocolLabel({ protocolType: 0, venueKey: routeFiVenueKey('FST_SWAP') })).toBe('FSTSwap');
     expect(routeFiProtocolLabel({ protocolType: 0, venueKey: routeFiVenueKey('PANCAKE_V2') })).toBe('Pancake V2');
+    expect(routeFiProtocolLabel({ protocolType: 0, venueKey: routeFiVenueKey('PGP_V2') })).toBe('PGPSwap V2');
   });
 
   it('labels infinity and uniswap v4 by venue', () => {

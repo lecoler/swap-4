@@ -7,8 +7,8 @@ import {
 } from '../../src/ecosystems/evm/features/liquidity/adapters/liquidity-adapter-registry';
 import type { LiquidityAdapter } from '../../src/ecosystems/evm/features/liquidity/adapters/liquidity-adapter';
 import { installEvmChainProfilesForTest } from '../../src/ecosystems/evm/config/chain-feature-profiles';
-import { PGP_CANDIDATE_REGISTRATION } from '../../src/ecosystems/evm/config/profiles/pgp/candidate-registration';
 import { PGP_LIQUIDITY_PROFILE } from '../../src/ecosystems/evm/config/profiles/pgp/liquidity';
+import { PGP_EVM_CHAIN_REGISTRATION } from '../../src/ecosystems/evm/config/registrations/pgp';
 
 function adapter(dexType: LiquidityAdapter['dexType']): LiquidityAdapter {
   return {
@@ -68,7 +68,7 @@ describe('liquidity adapter registry', () => {
   });
 
   it('maps PGPSwap V2 to the shared V2 adapter', async () => {
-    installEvmChainProfilesForTest(PGP_CANDIDATE_REGISTRATION, {
+    installEvmChainProfilesForTest(PGP_EVM_CHAIN_REGISTRATION, {
       liquidity: PGP_LIQUIDITY_PROFILE,
     });
     await expect(loadLiquidityAdapter('pgpswap-v2', 860621)).resolves.toMatchObject({

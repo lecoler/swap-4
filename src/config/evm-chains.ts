@@ -30,6 +30,12 @@ export const EVM_CHAIN_DESCRIPTORS = [
     name: 'Arbitrum One',
     iconSrc: '/assets/chains/arbitrum.svg',
   },
+  {
+    chainId: 860621,
+    key: 'pgp',
+    name: 'PGP',
+    iconSrc: '/assets/chains/pga.webp',
+  },
 ] as const satisfies readonly EvmChainDescriptor[];
 
 export type SelectableEvmChainDescriptor = (typeof EVM_CHAIN_DESCRIPTORS)[number];

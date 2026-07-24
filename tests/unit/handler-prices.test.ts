@@ -51,6 +51,13 @@ const arbitrumToken: Token = {
   decimals: 18,
 };
 
+const pgpFist: Token = {
+  chainId: 860621,
+  address: '0x800E5c441b84a3E809E2ec922BeEE9f32f954B11',
+  symbol: 'FIST',
+  decimals: 18,
+};
+
 describe('handler prices', () => {
   beforeEach(() => {
     clearHandlerPriceState();
@@ -272,6 +279,43 @@ describe('handler prices', () => {
       [arbitrumToken.address.toLowerCase()],
     ]);
     expect(buildHandlerPriceContextKey(42161)).toBe('arbitrum-handler-v1-internal-anchor');
+  });
+
+  it('calls the funded PGP stable-anchor Handler with the PGP QuoteEngine', async () => {
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: handlerInternalAnchorPriceAbi,
+        functionName: 'getTokenPrices',
+        result: [{
+          status: HandlerPriceStatus.Ok,
+          source: HandlerInternalAnchorPriceSource.PoolSpot,
+          priceUsdX18: 318_000_000_000_000_000n,
+          quoteSpotDeviationBps: 15n,
+        }],
+      }),
+    });
+
+    await expect(getHandlerTokenPrices({
+      chainId: 860621,
+      tokens: [pgpFist],
+      client: { call },
+    })).resolves.toEqual({
+      [pgpFist.address.toLowerCase()]: 0.318,
+    });
+
+    expect(call.mock.calls[0][0].to).toBe(
+      '0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17',
+    );
+    expect(decodeFunctionData({
+      abi: handlerInternalAnchorPriceAbi,
+      data: call.mock.calls[0][0].data,
+    }).args).toEqual([
+      '0x432A4BA28D7330317423A7F6f908557b6cFFDF1b',
+      [pgpFist.address],
+    ]);
+    expect(buildHandlerPriceContextKey(860621)).toBe(
+      'pgp-handler-v1-stable-anchor',
+    );
   });
 
   it('uses the Handler schema as stable price context regardless of user quote changes', async () => {

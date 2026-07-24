@@ -10,6 +10,7 @@ const LIQUIDITY_DEX_CONFIGS = [
   ...getLiquidityDexConfigs(8453),
   ...getLiquidityDexConfigs(1),
   ...getLiquidityDexConfigs(42161),
+  ...getLiquidityDexConfigs(860621),
 ];
 
 describe('liquidity dex config', () => {
@@ -50,6 +51,23 @@ describe('liquidity dex config', () => {
     expect(getEnabledLiquidityDexConfigs(42161).map((config) => config.dexType)).toEqual([
       'uniswap-v2',
       'uniswap-v3',
+    ]);
+    expect(getEnabledLiquidityDexConfigs(860621).map((config) => config.dexType)).toEqual([
+      'pgpswap-v2',
+    ]);
+  });
+
+  it('exposes only verified PGPSwap V2 on PGP', () => {
+    expect(getLiquidityDexConfigs(860621)).toEqual([
+      expect.objectContaining({
+        chainId: 860621,
+        dexType: 'pgpswap-v2',
+        enabled: true,
+        factory: '0x0f7A4EBDA3E4b70493Bc7b10E77299E4A0eF8681',
+        router: '0x3F67bDFB5003723e70bf18C7F6239814a2437bA8',
+        wrappedNative: '0x1369a5f999618607bB0bb92892Ef69e2233F88f8',
+        swapFeeBps: 30,
+      }),
     ]);
   });
 

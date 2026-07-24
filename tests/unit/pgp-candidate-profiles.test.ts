@@ -8,6 +8,7 @@ import {
   PGP_BTCD_ADDRESS,
   PGP_CHAIN_ID,
   PGP_FIST_ADDRESS,
+  PGP_HANDLER_ADDRESS,
   PGP_MULTICALL3_ADDRESS,
   PGP_ROUTEFI_QUOTE_ENGINE_ADDRESS,
   PGP_ROUTEFI_SWAP_EXECUTOR_ADDRESS,
@@ -16,16 +17,17 @@ import {
   PGP_WPGA_ADDRESS,
   PGP_WPGA_FIST_PAIR_ADDRESS,
 } from '../../src/ecosystems/evm/config/profiles/pgp/addresses';
-import { PGP_CANDIDATE_REGISTRATION } from '../../src/ecosystems/evm/config/profiles/pgp/candidate-registration';
 import {
-  PGP_CANDIDATE_CHAIN,
-  PGP_CANDIDATE_DESCRIPTOR,
+  PGP_CHAIN,
+  PGP_DESCRIPTOR,
   PGP_CORE_PROFILE,
 } from '../../src/ecosystems/evm/config/profiles/pgp/core';
 import { PGP_GAS_PROFILE } from '../../src/ecosystems/evm/config/profiles/pgp/gas';
+import { PGP_HANDLER_PROFILE } from '../../src/ecosystems/evm/config/profiles/pgp/handler';
 import { PGP_LIQUIDITY_PROFILE } from '../../src/ecosystems/evm/config/profiles/pgp/liquidity';
 import { PGP_ROUTEFI_PROFILE } from '../../src/ecosystems/evm/config/profiles/pgp/routefi';
 import { PGP_TOKEN_PROFILE } from '../../src/ecosystems/evm/config/profiles/pgp/tokens';
+import { PGP_EVM_CHAIN_REGISTRATION } from '../../src/ecosystems/evm/config/registrations/pgp';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { getRpcNodeConfig } from '../../src/ecosystems/evm/config/node';
 import { V2LiquidityAdapter } from '../../src/ecosystems/evm/features/liquidity/adapters/v2/v2-adapter-base';
@@ -41,19 +43,21 @@ const configuredAddresses = [
   PGP_V2_ROUTER_ADDRESS,
   PGP_WPGA_FIST_PAIR_ADDRESS,
   PGP_MULTICALL3_ADDRESS,
+  PGP_HANDLER_ADDRESS,
 ] as const;
 
-describe('PGP candidate profiles', () => {
+describe('PGP production profiles', () => {
   beforeAll(() => {
-    installEvmChainProfilesForTest(PGP_CANDIDATE_REGISTRATION, {
+    installEvmChainProfilesForTest(PGP_EVM_CHAIN_REGISTRATION, {
       gas: PGP_GAS_PROFILE,
       tokens: PGP_TOKEN_PROFILE,
       routeFi: PGP_ROUTEFI_PROFILE,
+      handlerProfile: PGP_HANDLER_PROFILE,
       liquidity: PGP_LIQUIDITY_PROFILE,
     });
   });
 
-  it('keeps every candidate address complete and checksummed', () => {
+  it('keeps every production address complete and checksummed', () => {
     for (const address of configuredAddresses) {
       expect(address).toHaveLength(42);
       expect(getAddress(address)).toBe(address);
@@ -61,13 +65,13 @@ describe('PGP candidate profiles', () => {
   });
 
   it('freezes chain facts and the approved local image split', () => {
-    expect(PGP_CANDIDATE_DESCRIPTOR).toEqual({
+    expect(PGP_DESCRIPTOR).toEqual({
       chainId: 860621,
       key: 'pgp',
       name: 'PGP',
       iconSrc: '/assets/chains/pga.webp',
     });
-    expect(PGP_CANDIDATE_CHAIN).toMatchObject({
+    expect(PGP_CHAIN).toMatchObject({
       id: 860621,
       geckoNetwork: null,
       expectedBlockTimeMs: 3_000,
@@ -81,14 +85,18 @@ describe('PGP candidate profiles', () => {
   });
 
   it('keeps unsupported market features disabled and stable-anchor price capability explicit', () => {
-    expect(PGP_CORE_PROFILE.capabilities).toMatchObject({
+    const expectedCapabilities = {
       routeFi: true,
       handler: 'internal-anchor',
       poolDetection: false,
       riskDetection: false,
       kline: false,
       currentPrice: true,
-    });
+    } as const;
+    expect(PGP_CORE_PROFILE.capabilities).toMatchObject(expectedCapabilities);
+    expect(PGP_EVM_CHAIN_REGISTRATION.core.capabilities).toMatchObject(
+      expectedCapabilities,
+    );
   });
 
   it('freezes tokens, RouteFi approval target, legacy gas, and PGPSwap fee semantics', () => {
@@ -119,12 +127,44 @@ describe('PGP candidate profiles', () => {
     });
   });
 
-  it('keeps descriptor, Registry, and production RPC disabled before Handler funding', async () => {
-    expect(isSelectableEvmChainId(PGP_CHAIN_ID)).toBe(false);
-    expect(getRpcNodeConfig(PGP_CHAIN_ID).httpNodes).toEqual([]);
-    await expect(loadEvmChainRegistration(PGP_CHAIN_ID)).rejects.toThrow(
-      `Unsupported selectable EVM chain ${PGP_CHAIN_ID}`,
+  it('enables descriptor, Registry, funded Handler, and three production RPCs atomically', async () => {
+    expect(isSelectableEvmChainId(PGP_CHAIN_ID)).toBe(true);
+    expect(getRpcNodeConfig(PGP_CHAIN_ID).httpNodes).toEqual([
+      expect.objectContaining({
+        url: 'https://pgpnode.pgachain.org',
+        verifiedChainId: PGP_CHAIN_ID,
+        batchSupported: true,
+        disabled: false,
+      }),
+      expect.objectContaining({
+        url: 'https://api.elastos.io/pg',
+        verifiedChainId: PGP_CHAIN_ID,
+        batchSupported: true,
+        disabled: false,
+      }),
+      expect.objectContaining({
+        url: 'https://newpgp.battlechicken.cn',
+        verifiedChainId: PGP_CHAIN_ID,
+        batchSupported: true,
+        disabled: false,
+      }),
+    ]);
+    await expect(loadEvmChainRegistration(PGP_CHAIN_ID)).resolves.toBe(
+      PGP_EVM_CHAIN_REGISTRATION,
     );
+    await expect(
+      PGP_EVM_CHAIN_REGISTRATION.loaders.handlerProfile(),
+    ).resolves.toBe(PGP_HANDLER_PROFILE);
+    expect(PGP_HANDLER_PROFILE).toEqual({
+      chainId: PGP_CHAIN_ID,
+      address: PGP_HANDLER_ADDRESS,
+      schemaVersion: 'pgp-handler-v1-stable-anchor',
+      priceMode: 'internal-anchor',
+      poolDetection: false,
+      routedTax: true,
+      independentTax: false,
+      taxSampleWei: 10_000_000_000_000_000_000n,
+    });
   });
 
   it('uses Factory getPair for Native PGA normalization and never derives a pair locally', async () => {

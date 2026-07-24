@@ -18,6 +18,7 @@ const EVM_CHAIN_NAMES = {
   56: 'BSC',
   8453: 'Base',
   42161: 'Arbitrum One',
+  860621: 'PGP',
 };
 const ecosystemResourcePatterns = [
   /EvmShell/i,
@@ -48,6 +49,13 @@ const routeFiOnlyColdForbiddenPatterns = [
   /handler-(?:detect|pool-types)/i,
   /internal-raised-tokens/i,
   /(?:fourmeme|openfour|flap)-mode/i,
+];
+const pgpColdForbiddenPatterns = [
+  ...routeFiOnlyColdForbiddenPatterns,
+  /goplus/i,
+  /honeypot/i,
+  /geckoterminal/i,
+  /kline/i,
 ];
 const viemRuntimePatterns = [/evm-viem/i, /evm-crypto/i];
 const fast4g = {
@@ -451,9 +459,14 @@ async function runProfile(profile) {
       decodedBodySize: resource?.decodedBodySize ?? null,
     };
   });
-  const forbiddenLocalResources = localDetails.filter((request) =>
-    profile.forbiddenPatterns.some((pattern) => pattern.test(request.url)),
-  );
+  const forbiddenLocalResources = localDetails.filter((request) => {
+    if (profile.forbiddenPatterns.some((pattern) => pattern.test(request.url))) return true;
+    if (switchStartMs === null || request.startTime === null) return false;
+    const scopedPatterns = request.startTime < switchStartMs
+      ? profile.beforeSwitchForbiddenPatterns ?? []
+      : profile.switchForbiddenPatterns ?? [];
+    return scopedPatterns.some((pattern) => pattern.test(request.url));
+  });
   const missingRequiredResources = profile.requiredPatterns
     .filter((pattern) => !localDetails.some((request) => pattern.test(request.url)))
     .map((pattern) => pattern.source);
@@ -708,6 +721,32 @@ const profiles = [
     expectedCore: true,
   },
   {
+    name: 'mobile-pgp-unconnected-fast4g',
+    ecosystem: 'evm',
+    networkName: 'PGP',
+    chainId: 860621,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: false, chainId: 860621 },
+    forbiddenPatterns: pgpColdForbiddenPatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-pgp-authorized-fast4g',
+    ecosystem: 'evm',
+    networkName: 'PGP',
+    chainId: 860621,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: true, chainId: 860621 },
+    forbiddenPatterns: pgpColdForbiddenPatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i],
+    expectedCore: true,
+  },
+  {
     name: 'mobile-bsc-to-base-warm-fast4g',
     ecosystem: 'evm',
     networkName: 'BSC',
@@ -887,6 +926,32 @@ const profiles = [
     requiredPatterns: [/EvmShell/i, /SwapPage/i],
     expectedCore: true,
   },
+  ...[
+    { fromName: 'BSC', fromSlug: 'bsc', fromChainId: 56, toName: 'PGP', toSlug: 'pgp', toChainId: 860621 },
+    { fromName: 'PGP', fromSlug: 'pgp', fromChainId: 860621, toName: 'BSC', toSlug: 'bsc', toChainId: 56 },
+    { fromName: 'Base', fromSlug: 'base', fromChainId: 8453, toName: 'PGP', toSlug: 'pgp', toChainId: 860621 },
+    { fromName: 'PGP', fromSlug: 'pgp', fromChainId: 860621, toName: 'Base', toSlug: 'base', toChainId: 8453 },
+    { fromName: 'Ethereum', fromSlug: 'ethereum', fromChainId: 1, toName: 'PGP', toSlug: 'pgp', toChainId: 860621 },
+    { fromName: 'PGP', fromSlug: 'pgp', fromChainId: 860621, toName: 'Ethereum', toSlug: 'ethereum', toChainId: 1 },
+    { fromName: 'Arbitrum One', fromSlug: 'arbitrum', fromChainId: 42161, toName: 'PGP', toSlug: 'pgp', toChainId: 860621 },
+    { fromName: 'PGP', fromSlug: 'pgp', fromChainId: 860621, toName: 'Arbitrum One', toSlug: 'arbitrum', toChainId: 42161 },
+  ].map(({ fromName, fromSlug, fromChainId, toName, toSlug, toChainId }) => ({
+    name: `mobile-${fromSlug}-to-${toSlug}-warm-fast4g`,
+    ecosystem: 'evm',
+    networkName: fromName,
+    chainId: fromChainId,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    cacheDisabled: false,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: true, chainId: fromChainId },
+    switchTarget: { name: toName, chainId: toChainId },
+    forbiddenPatterns: userIntentResourcePatterns,
+    beforeSwitchForbiddenPatterns: fromChainId === 860621 ? pgpColdForbiddenPatterns : [],
+    switchForbiddenPatterns: toChainId === 860621 ? pgpColdForbiddenPatterns : [],
+    requiredPatterns: [/EvmShell/i, /SwapPage/i],
+    expectedCore: true,
+  })),
   {
     name: 'mobile-solana-unconnected-fast4g',
     ecosystem: 'solana',
@@ -1002,6 +1067,49 @@ const profiles = [
     },
     switchTarget: { name: 'Solana' },
     forbiddenPatterns: userIntentResourcePatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i, /SolanaShell/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-solana-to-pgp-warm-fast4g',
+    ecosystem: 'cross',
+    networkName: 'Solana',
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    cacheDisabled: false,
+    install: installWalletProviders,
+    installOptions: {
+      networkKind: 'solana',
+      chainId: 860621,
+      evmAuthorized: true,
+      includeSolana: true,
+      solanaAuthorized: true,
+    },
+    switchTarget: { name: 'PGP', chainId: 860621 },
+    forbiddenPatterns: userIntentResourcePatterns,
+    switchForbiddenPatterns: pgpColdForbiddenPatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i, /SolanaShell/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-pgp-to-solana-warm-fast4g',
+    ecosystem: 'cross',
+    networkName: 'PGP',
+    chainId: 860621,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    cacheDisabled: false,
+    install: installWalletProviders,
+    installOptions: {
+      networkKind: 'evm',
+      chainId: 860621,
+      evmAuthorized: true,
+      includeSolana: true,
+      solanaAuthorized: true,
+    },
+    switchTarget: { name: 'Solana' },
+    forbiddenPatterns: userIntentResourcePatterns,
+    beforeSwitchForbiddenPatterns: pgpColdForbiddenPatterns,
     requiredPatterns: [/EvmShell/i, /SwapPage/i, /SolanaShell/i],
     expectedCore: true,
   },

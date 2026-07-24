@@ -3,6 +3,14 @@ export const MULTICALL3_ADDRESS = '0xcA11bde05977b3631167028862bE2a173976CA11';
 // Verified on the PGP Chain explorer and three independent PGP RPC endpoints:
 // https://pgp.elastos.io/address/0xEFeeC38B53895D8228e2D63AE6e467C0AD6cd629
 export const PGP_MULTICALL3_ADDRESS = '0xEFeeC38B53895D8228e2D63AE6e467C0AD6cd629';
+// Verified on the PGP Chain explorer and three independent PGP RPC endpoints:
+// https://pgp.elastos.io/address/0x1369a5f999618607bB0bb92892Ef69e2233F88f8
+export const PGP_WPGA_ADDRESS = '0x1369a5f999618607bB0bb92892Ef69e2233F88f8';
+// https://pgp.elastos.io/address/0x800E5c441b84a3E809E2ec922BeEE9f32f954B11
+export const PGP_FIST_ADDRESS = '0x800E5c441b84a3E809E2ec922BeEE9f32f954B11';
+// Upgradeable proxy pinned by the funded PGP Handler.
+// https://pgp.elastos.io/address/0xF9BF836FEd97a9c9Bfe4D4c28316b9400C59Cc6B
+export const PGP_BTCD_ADDRESS = '0xF9BF836FEd97a9c9Bfe4D4c28316b9400C59Cc6B';
 export const BSC_WBNB_ADDRESS = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
 export const BASE_WETH_ADDRESS = '0x4200000000000000000000000000000000000006';
 export const BSC_BINANCE_PEG_ETH_ADDRESS = '0x2170Ed0880ac9A755fd29B2688956BD959F933F8';

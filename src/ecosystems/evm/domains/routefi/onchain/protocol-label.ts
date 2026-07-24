@@ -27,6 +27,7 @@ const VENUE_LABELS: Record<string, string> = {
   UNISWAP_V3: 'Uniswap V3',
   UNISWAP_V4: 'Uniswap V4',
   FST_SWAP: 'FSTSwap',
+  PGP_V2: 'PGPSwap V2',
   CUSTOM_ROUTER: 'Custom Router',
   NATIVE_BRIDGE: 'Native Bridge',
 };

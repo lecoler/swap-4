@@ -74,6 +74,20 @@ describe('RouteFi Onchain config', () => {
     });
   });
 
+  it('returns the enabled PGP QuoteEngine and SwapExecutor config', () => {
+    expect(getRouteFiOnchainConfig(860621)).toMatchObject({
+      enabled: true,
+      chainId: 860621,
+      chainName: 'PGP',
+      contracts: {
+        quoteEngine: '0x432A4BA28D7330317423A7F6f908557b6cFFDF1b',
+        swapExecutor: '0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e',
+      },
+      defaultSlippageBps: 100,
+      defaultDeadlineSeconds: 300,
+    });
+  });
+
   it('uses the current common-token addresses for base-token checks', () => {
     expect(isBaseToken(56, ZERO_ADDRESS)).toBe(true);
     expect(isBaseToken(56, usdt)).toBe(true);

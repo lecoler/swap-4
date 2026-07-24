@@ -7,17 +7,17 @@ import {
   PGP_WPGA_ADDRESS,
 } from './addresses';
 
-export const PGP_CANDIDATE_DESCRIPTOR = {
+export const PGP_DESCRIPTOR = {
   chainId: PGP_CHAIN_ID,
   key: 'pgp',
   name: 'PGP',
   iconSrc: '/assets/chains/pga.webp',
 } as const satisfies EvmChainDescriptor;
 
-export const PGP_CANDIDATE_CHAIN = {
+export const PGP_CHAIN = {
   id: PGP_CHAIN_ID,
-  key: PGP_CANDIDATE_DESCRIPTOR.key,
-  name: PGP_CANDIDATE_DESCRIPTOR.name,
+  key: PGP_DESCRIPTOR.key,
+  name: PGP_DESCRIPTOR.name,
   geckoNetwork: null,
   feeConfigVersion: '1',
   expectedBlockTimeMs: 3_000,
@@ -34,15 +34,15 @@ export const PGP_CANDIDATE_CHAIN = {
 } as const satisfies AppChain;
 
 export const PGP_CORE_PROFILE = {
-  descriptor: PGP_CANDIDATE_DESCRIPTOR,
-  nativeCurrency: PGP_CANDIDATE_CHAIN.nativeCurrency,
-  expectedBlockTimeMs: PGP_CANDIDATE_CHAIN.expectedBlockTimeMs,
-  feeConfigVersion: PGP_CANDIDATE_CHAIN.feeConfigVersion,
+  descriptor: PGP_DESCRIPTOR,
+  nativeCurrency: PGP_CHAIN.nativeCurrency,
+  expectedBlockTimeMs: PGP_CHAIN.expectedBlockTimeMs,
+  feeConfigVersion: PGP_CHAIN.feeConfigVersion,
   explorer: {
-    url: PGP_CANDIDATE_CHAIN.blockExplorerUrl,
-    iconSrc: PGP_CANDIDATE_CHAIN.blockExplorerIconSrc,
+    url: PGP_CHAIN.blockExplorerUrl,
+    iconSrc: PGP_CHAIN.blockExplorerIconSrc,
   },
-  wrappedNative: PGP_CANDIDATE_CHAIN.wrappedNative,
+  wrappedNative: PGP_CHAIN.wrappedNative,
   rpcPolicy: {
     endpointSource: 'rpc-json',
     startupSelection: 'primary-only',

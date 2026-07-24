@@ -27,6 +27,7 @@ describe('wallet network metadata', () => {
 
     expect(readWalletNetworkName(provider, 1)).toBe('Ethereum');
     expect(readWalletNetworkName(provider, 42161)).toBe('Arbitrum One');
+    expect(readWalletNetworkName(provider, 860621)).toBe('PGP');
     expect(readWalletNetworkName(provider, 999999)).toBeUndefined();
   });
 

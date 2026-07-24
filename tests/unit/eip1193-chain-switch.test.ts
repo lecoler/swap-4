@@ -63,4 +63,29 @@ describe('EIP-1193 chain switching', () => {
       }],
     });
   });
+
+  it('adds PGP with Native PGA and the three verified RPCs when the wallet reports 4902', async () => {
+    const missingChain = Object.assign(new Error('unknown chain'), { code: 4902 });
+    const request = vi.fn(async ({ method }) => {
+      if (method === 'wallet_switchEthereumChain') throw missingChain;
+      return null;
+    }) as Eip1193Provider['request'];
+
+    await switchWalletChain({ request }, 860621);
+
+    expect(request).toHaveBeenNthCalledWith(2, {
+      method: 'wallet_addEthereumChain',
+      params: [{
+        chainId: '0xd21cd',
+        chainName: 'PGP',
+        nativeCurrency: { name: 'PGA', symbol: 'PGA', decimals: 18 },
+        rpcUrls: [
+          'https://pgpnode.pgachain.org',
+          'https://api.elastos.io/pg',
+          'https://newpgp.battlechicken.cn',
+        ],
+        blockExplorerUrls: ['https://pgp.elastos.io'],
+      }],
+    });
+  });
 });

@@ -7,6 +7,8 @@ import {
   BSC_WBNB_ADDRESS,
   ETHEREUM_WETH_ADDRESS,
   MULTICALL3_ADDRESS,
+  PGP_MULTICALL3_ADDRESS,
+  PGP_WPGA_ADDRESS,
 } from './chain-addresses';
 
 export {
@@ -109,6 +111,24 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     wrappedNative: {
       symbol: 'WETH',
       address: ARBITRUM_WETH_ADDRESS,
+      decimals: 18,
+      standard: 'weth9',
+    },
+  },
+  {
+    id: 860621,
+    key: 'pgp',
+    name: 'PGP',
+    geckoNetwork: null,
+    feeConfigVersion: '1',
+    expectedBlockTimeMs: 3_000,
+    nativeCurrency: { name: 'PGA', symbol: 'PGA', decimals: 18 },
+    blockExplorerUrl: 'https://pgp.elastos.io',
+    blockExplorerIconSrc: '/assets/chains/pgp.svg',
+    multicall3Address: PGP_MULTICALL3_ADDRESS,
+    wrappedNative: {
+      symbol: 'WPGA',
+      address: PGP_WPGA_ADDRESS,
       decimals: 18,
       standard: 'weth9',
     },

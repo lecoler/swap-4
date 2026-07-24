@@ -114,6 +114,7 @@ export const zhTWEvm: LocaleMessages = {
   "The DEX could not pull the input token. The token allowance may be insufficient or the token may restrict transfers.": "DEX 無法轉入支付代幣：可能是授權額度不足，或代幣合約限制了轉帳。",
   "The required input now exceeds the quoted maximum. Request a fresh quote.": "目前所需支付數量已超過報價上限，請重新報價。",
   "The selected route no longer has enough liquidity. Request a fresh quote.": "目前路線的流動性已不足，請重新報價。",
+  "The selected pair has not started trading yet.": "目前交易對尚未開始交易，請更換交易對或稍後再試。",
   "The swap deadline expired. Request a fresh quote.": "交易截止時間已過，請重新報價。",
   "The DEX rejected the swap path. Request a new route.": "DEX 拒絕了目前兌換路徑，請重新取得路線。",
   "The contract executed an invalid opcode and reverted.": "合約執行了無效指令並回滾。",

@@ -124,6 +124,7 @@ const REQUIRED_GROUPED_RUNTIME_CHUNKS = [
   /^evm-profile-base-.*\.js$/,
   /^evm-profile-ethereum-.*\.js$/,
   /^evm-profile-arbitrum-.*\.js$/,
+  /^evm-profile-pgp-.*\.js$/,
 ];
 const FORBIDDEN_FRAGMENTED_RUNTIME_CHUNKS = [
   /^SwapBanner-.*\.js$/,

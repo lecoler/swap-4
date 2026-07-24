@@ -625,6 +625,23 @@ function resolveKnownReason(reason: string): RouteFiContractErrorResolution | un
       sanitized,
     );
   }
+  if (/^(?:with reason:\s*)?PGA:\s*NOTSTARTED$/i.test(sanitized)) {
+    return makeResolution(
+      'PGP_PAIR_NOT_STARTED',
+      {
+        messageKey: 'The selected pair has not started trading yet.',
+        action: 'change_pair',
+      },
+      sanitized,
+    );
+  }
+  if (/^(?:with reason:\s*)?PGA:\s*K$/i.test(sanitized)) {
+    return makeResolution(
+      'PGP_POOL_INVARIANT',
+      CONTRACT_ERROR_SPECS.ZERO_RESERVES,
+      sanitized,
+    );
+  }
   if (/INSUFFICIENT_OUTPUT_AMOUNT|TOO_LITTLE_RECEIVED/i.test(pancakeReason)) {
     return makeResolution('INSUFFICIENT_OUTPUT', CONTRACT_ERROR_SPECS.INSUFFICIENT_OUTPUT, sanitized);
   }

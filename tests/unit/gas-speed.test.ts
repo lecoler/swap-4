@@ -94,6 +94,18 @@ describe('gas speed settings', () => {
     ]);
   });
 
+  it('uses only the live legacy gasPrice on PGP', () => {
+    const options = getGasSpeedOptions(860621, '1000000000');
+
+    expect(options).toEqual([
+      expect.objectContaining({
+        key: 'default',
+        valueGwei: '1',
+        gasPriceWei: '1000000000',
+      }),
+    ]);
+  });
+
   it('disables Ethereum fixed gas prices below the latest block base fee', () => {
     installEvmChainProfilesForTest({
       core: ETHEREUM_CORE_PROFILE,

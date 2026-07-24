@@ -99,6 +99,43 @@ describe('rpc configuration', () => {
     ]);
   });
 
+  it('keeps the three verified PGP HTTP nodes in priority order', async () => {
+    const { getRpcNodeConfig, getRpcProbeIntervalMs } = await import('../../src/ecosystems/evm/config/node');
+    const config = getRpcNodeConfig(860621);
+
+    expect(getRpcProbeIntervalMs(860621)).toBe(3_000);
+    expect(config.httpNodes.map((node) => ({
+      id: node.id,
+      url: node.url,
+      verifiedChainId: node.verifiedChainId,
+      batchSupported: node.batchSupported,
+      disabled: node.disabled,
+    }))).toEqual([
+      {
+        id: 'h860621-pgpnode',
+        url: 'https://pgpnode.pgachain.org',
+        verifiedChainId: 860621,
+        batchSupported: true,
+        disabled: false,
+      },
+      {
+        id: 'h860621-pg',
+        url: 'https://api.elastos.io/pg',
+        verifiedChainId: 860621,
+        batchSupported: true,
+        disabled: false,
+      },
+      {
+        id: 'h860621-newpgp',
+        url: 'https://newpgp.battlechicken.cn',
+        verifiedChainId: 860621,
+        batchSupported: true,
+        disabled: false,
+      },
+    ]);
+    expect(config.wssNodes).toEqual([]);
+  });
+
   it('builds configured endpoints and excludes disabled HTTP/WSS nodes', async () => {
     vi.resetModules();
     vi.doMock('../../src/ecosystems/evm/config/node', () => ({

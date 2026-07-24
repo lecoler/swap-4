@@ -182,6 +182,7 @@ export default defineConfig(async ({ command, mode }) => {
     ['/config/profiles/base/', 'evm-profile-base'],
     ['/config/profiles/ethereum/', 'evm-profile-ethereum'],
     ['/config/profiles/arbitrum/', 'evm-profile-arbitrum'],
+    ['/config/profiles/pgp/', 'evm-profile-pgp'],
   ] as const;
 
   return {

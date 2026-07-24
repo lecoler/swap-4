@@ -83,7 +83,10 @@ function assertCompleteRegistration(
   }
 
   expect(profiles.liquidity.dexConfigs.some((config) => config.enabled && config.dexType.endsWith('-v2'))).toBe(true);
-  expect(profiles.liquidity.dexConfigs.some((config) => config.enabled && config.dexType.endsWith('-v3'))).toBe(true);
+  const hasEnabledV3 = profiles.liquidity.dexConfigs.some(
+    (config) => config.enabled && config.dexType.endsWith('-v3'),
+  );
+  expect(hasEnabledV3).toBe(chainId !== 860621);
   for (const config of profiles.liquidity.dexConfigs) {
     expect(config.chainId).toBe(chainId);
     for (const address of [config.factory, config.router, config.positionManager, config.wrappedNative]) {
@@ -93,7 +96,7 @@ function assertCompleteRegistration(
 }
 
 describe('EVM chain feature profile completeness', () => {
-  it.each([56, 8453, 1, 42161])('keeps chain %s core and feature profiles internally consistent', async (chainId) => {
+  it.each([56, 8453, 1, 42161, 860621])('keeps chain %s core and feature profiles internally consistent', async (chainId) => {
     const registration = await loadEvmChainRegistration(chainId);
     const profiles = await loadCompleteProfileSet(registration);
     const legacyChain = getChain(chainId);

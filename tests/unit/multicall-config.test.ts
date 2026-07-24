@@ -29,6 +29,16 @@ describe('multicall config', () => {
     );
   });
 
+  it('uses the verified chain-specific Multicall3 for production PGP', () => {
+    const viemChain = toViemChain(getChain(860621));
+
+    expect(viemChain.contracts?.multicall3?.address).toBe(
+      PGP_MULTICALL3_ADDRESS,
+    );
+    expect(viemChain.nativeCurrency.symbol).toBe('PGA');
+    expect(viemChain.blockExplorers?.default.url).toBe('https://pgp.elastos.io');
+  });
+
   it('passes multicall3 address to viem chain config', () => {
     const viemChain = toViemChain(getChain(8453));
 

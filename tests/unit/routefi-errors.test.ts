@@ -150,6 +150,15 @@ describe('friendlyError', () => {
     ))).toBe('交易无法正确的执行，可能是兑换的某个代币出现问题，可以尝试调整滑点限制或兑换数量。');
   });
 
+  it.each([
+    ['PGA:Notstarted', '当前交易对尚未开始交易，请更换交易对或稍后重试。'],
+    ['PGA: K', '当前路线的流动性已不足，请重新报价。'],
+  ])('localizes the PGP V2 revert %s', (reason, expected) => {
+    expect(friendlyError(new Error(
+      `Execution reverted with reason: ${reason}`,
+    ))).toBe(expected);
+  });
+
   it('localizes the Pancake transfer failure nested in a wallet originalError payload', () => {
     expect(friendlyError({
       message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
