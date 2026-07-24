@@ -201,7 +201,17 @@
     "defaultSlippageBps": 100,
     "defaultDeadlineSeconds": 300,
     "potatoVenueKey": "0xe1fff7275702fb7bdb38dec4d3e55fae9e8bcc7a7f1da9e828819f75bee600cb",
-    "quickswapVenueKey": "0xad0169d2ea53723b98b9d3998b523211cae89c519e3f0fc844f90e906f457b99"
+    "quickswapVenueKey": "0xad0169d2ea53723b98b9d3998b523211cae89c519e3f0fc844f90e906f457b99",
+    "algebraDirectSample": {
+      "protocolType": 6,
+      "adapter": "0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c",
+      "tokenIn": "0x74b7F16337b8972027F6196A17a631aC6dE26d22",
+      "tokenOut": "0x5A77f1443D16ee5761d310e38b62f77f726bC71c",
+      "pool": "0xac50cD06b1672E9E41E0D5EaaaD963eC3E49EA23",
+      "fee": 1836,
+      "adapterData": "0x0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000002874b7f16337b8972027f6196a17a631ac6de26d225a77f1443d16ee5761d310e38b62f77f726bc71c000000000000000000000000000000000000000000000000",
+      "poolHops": 1
+    }
   },
   "oracle": {
     "description": "OKB / USD",

@@ -550,6 +550,54 @@ async function validateRouteFi(endpoint, evidence) {
     ...exactInput.route.legs,
     ...exactOutput.route.legs,
   ].map((leg) => String(leg.venueKey).toLowerCase());
+  const algebraQuote = await readContract(
+    endpoint,
+    quoteEngine,
+    quoteEngineAbi,
+    'quoteBestExactInput',
+    [
+      {
+        tokenIn: evidence.contracts.usdc.address,
+        tokenOut: evidence.contracts.weth.address,
+        amountIn: 1_000_000n,
+        amountOut: 0n,
+        feeMode: 0,
+      },
+      evidence.routeFi.defaultSlippageBps,
+    ],
+    block,
+  );
+  assert(algebraQuote.ok === true && algebraQuote.amountOut > 0n, `${endpoint.id} Algebra quote failed`);
+  const algebraHash = await readContract(
+    endpoint,
+    quoteEngine,
+    quoteEngineAbi,
+    'hashRoute',
+    [algebraQuote.route],
+    block,
+  );
+  assert(algebraHash === algebraQuote.route.routeHash, `${endpoint.id} Algebra route hash drift`);
+  const algebraLeg = algebraQuote.route.legs.find(
+    (leg) =>
+      Number(leg.protocolType) === evidence.routeFi.algebraDirectSample.protocolType
+      && String(leg.venueKey).toLowerCase() === evidence.routeFi.quickswapVenueKey,
+  );
+  assert(algebraLeg, `${endpoint.id} Algebra venue identity drift`);
+  for (const field of ['adapter', 'tokenIn', 'tokenOut', 'pool', 'adapterData']) {
+    assert(
+      String(algebraLeg[field]).toLowerCase()
+        === evidence.routeFi.algebraDirectSample[field].toLowerCase(),
+      `${endpoint.id} Algebra ${field} drift`,
+    );
+  }
+  assert(
+    Number(algebraLeg.fee) === evidence.routeFi.algebraDirectSample.fee
+      && Number(algebraLeg.poolHops) === evidence.routeFi.algebraDirectSample.poolHops,
+    `${endpoint.id} Algebra fee or hop shape drift`,
+  );
+  observedVenueKeys.push(
+    ...algebraQuote.route.legs.map((leg) => String(leg.venueKey).toLowerCase()),
+  );
   const knownVenueKeys = new Set([
     evidence.routeFi.potatoVenueKey,
     evidence.routeFi.quickswapVenueKey,
@@ -563,6 +611,17 @@ async function validateRouteFi(endpoint, evidence) {
     exactInputAmountOut: exactInput.amountOut.toString(),
     exactOutputRequiredAmountIn: exactOutput.requiredAmountIn.toString(),
     observedVenueKeys: [...new Set(observedVenueKeys)],
+    algebraRoute: algebraQuote.route.legs.map((leg) => ({
+      protocolType: Number(leg.protocolType),
+      venueKey: leg.venueKey,
+      adapter: leg.adapter,
+      tokenIn: leg.tokenIn,
+      tokenOut: leg.tokenOut,
+      pool: leg.pool,
+      fee: Number(leg.fee),
+      adapterData: leg.adapterData,
+      poolHops: Number(leg.poolHops),
+    })),
   };
 }
 
