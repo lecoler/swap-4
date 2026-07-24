@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-状态：参数已冻结、资源准备已完成。用户已于 2026-07-24 确认展示名、Native 精度、默认币对、ApprovalSpender、RouteFi 默认值、Multicall3、BTCD 常用代币与 `1 BTCD = 1 USD` 信任锚、internal-anchor Handler、固定 `10 PGA` 测税样本、图标复用、0.3% 费用展示边界，以及风险检测/K 线隐藏规则；已完成 EIP-55、三 RPC Chain ID/runtime、Multicall3、RouteFi Onchain V1、PGP V2 Factory/Router/Pair、BTCD Proxy/流动性和远程图片的初步只读核验。PGP SVG 保持原始矢量，PGPSwap、FIST、BTCD 与用户确认保留的 PGA 候选已生成最终 WebP 并纳入 WebP/AVIF 尺寸、字节和重复内容门禁。尚未修改生产网络、前端配置、RPC JSON 或 Handler 候选。
+状态：参数已冻结、资源准备已完成。用户已于 2026-07-24 确认展示名、Native 精度、默认币对、ApprovalSpender、RouteFi 默认值、Multicall3、BTCD 常用代币与 `1 BTCD = 1 USD` 信任锚、internal-anchor Handler、固定 `10 PGA` 测税样本、图标分工、0.3% 费用展示边界，以及风险检测/K 线隐藏规则；已完成 EIP-55、三 RPC Chain ID/runtime、Multicall3、RouteFi Onchain V1、PGP V2 Factory/Router/Pair、BTCD Proxy/流动性和远程图片的初步只读核验。PGP SVG 保持原始矢量并仅用于区块浏览器，PGA WebP 用于链、Native PGA 与 WPGA；PGPSwap、FIST、BTCD 与 PGA 已生成最终 WebP 并纳入 WebP/AVIF 尺寸、字节和重复内容门禁。候选开发严格先于生产入口：Handler 部署和精确充值验收前，不修改 descriptor、生产 Registry、生产 RPC 或网络入口。
 
 本文依据 [`../evm-chain-integration-standard.md`](../evm-chain-integration-standard.md)、当前 Base/Ethereum/Arbitrum 接入实现和 PGP Chain 的只读链上结果制定。本文只授权开发计划、只读核验、代码、测试和文档工作，不授权部署合约、充值、Approve、Swap、添加/移除流动性、签名或广播交易。
 
@@ -47,12 +47,12 @@ PGP 仍不是纯配置接入：stable-anchor Handler 需要新增 BTCD Proxy 漂
 | RPC 2 | `https://api.elastos.io/pg` | Chain ID、CORS、JSON-RPC Batch、runtime 已通过 |
 | RPC 3 | `https://newpgp.battlechicken.cn` | Chain ID、CORS、JSON-RPC Batch、runtime 已通过 |
 | 区块浏览器 | `https://pgp.elastos.io/` | 可用；工程配置使用去尾斜杠根地址 |
-| 浏览器/链图标 | `https://pgp.elastos.io/assets/configs/network_icon_dark.svg` | 只作为下载来源，不运行时热链 |
+| 浏览器图标 | `https://pgp.elastos.io/assets/configs/network_icon_dark.svg` | 只作为下载来源；本地 `pgp.svg` 仅用于区块浏览器，不运行时热链 |
 | PGPSWAP 图标 | `https://www.iconaves.com/swap/pgpswap.jpeg` | 只作为下载来源；原图超出项目池图预算，必须压缩 |
 | FIST 图标 | `https://www.iconaves.com/token_icon/pgpchain/0x800e5c441b84a3e809e2ec922beee9f32f954b11.png` | 只作为下载来源，不运行时热链 |
 | BTCD 图标 | `https://www.iconaves.com/token_icon/pgpchain/0xf9bf836fed97a9c9bfe4d4c28316b9400c59cc6b.png` | 只作为下载来源；100×100 PNG、10,434 bytes，不运行时热链 |
 
-用户已确认默认币对为 `PGA -> FIST`，常用代币为 PGA、WPGA、FIST、BTCD；WPGA 允许复用下载到本地后的 PGP 图标；RouteFi 默认滑点为 `100 bps`、deadline 为 `300s`；PGPSwap `0.3%` 只在流动性管理中展示，Swap 主界面不新增池费展示。
+用户已确认默认币对为 `PGA -> FIST`，常用代币为 PGA、WPGA、FIST、BTCD；链、Native PGA 与 WPGA 统一使用本地 `pga.webp`，区块浏览器单独使用本地 `pgp.svg`；RouteFi 默认滑点为 `100 bps`、deadline 为 `300s`；PGPSwap `0.3%` 只在流动性管理中展示，Swap 主界面不新增池费展示。
 
 ## 3. 初步只读核验结果
 
@@ -155,8 +155,8 @@ QuoteEngine 与 SwapExecutor 的源码仍未公开。用户作为合约开发者
 
 | 资源 | 初测 | 本地目标 | 处理要求 |
 | --- | --- | --- | --- |
-| PGP 链/浏览器 SVG | 1,949 bytes，源 viewBox `1425×1000` | `public/assets/chains/pgp.svg`；Native PGA 与 WPGA 复用该文件 | 已保存原始 SVG并通过结构/外链脚本检查；后续按最终视觉方案确认 |
-| PGA 候选 | 原始 PNG 904×1016，108,937 bytes | `public/assets/chains/pga.webp` | 已按透明正方形画布缩放为 128×128 无损 WebP，7.13KiB；按用户要求保留，具体 UI 位置仍须在生产接入前冻结 |
+| PGP 浏览器 SVG | 1,949 bytes，源 viewBox `1425×1000` | `public/assets/chains/pgp.svg`；仅用于区块浏览器 | 已保存原始 SVG并通过结构/外链脚本检查 |
+| PGA 链/代币图标 | 原始 PNG 904×1016，108,937 bytes | `public/assets/chains/pga.webp`；链、Native PGA 与 WPGA 复用该文件 | 已按透明正方形画布缩放为 128×128 无损 WebP，7.13KiB |
 | PGPSWAP | 原始 JPEG 1134×1134，115,952 bytes | `public/assets/pools/pgpswap.webp` | 已缩放为 256×256 WebP Q90，6.46KiB |
 | FIST | 原始 PNG 64×64，10,499 bytes | `public/assets/tokens/860621/fist.webp` | 已转为同尺寸无损 WebP，3.98KiB |
 | BTCD | 原始 PNG 100×100，10,434 bytes | `public/assets/tokens/860621/btcd.webp` | 已转为同尺寸无损 WebP，5.70KiB |
@@ -174,7 +174,7 @@ chain:
   chainId: 860621
   key: pgp
   name: PGP
-  iconFile: /assets/chains/pgp.svg
+  iconFile: /assets/chains/pga.webp
   nativeCurrency:
     name: PGA
     symbol: PGA
@@ -204,12 +204,12 @@ commonTokens:
       symbol: PGA
       name: PGA
       decimals: 18
-      iconFile: /assets/chains/pgp.svg
+      iconFile: /assets/chains/pga.webp
     - address: 0x1369a5f999618607bB0bb92892Ef69e2233F88f8
       symbol: WPGA
       name: Wrapped PGA
       decimals: 18
-      iconFile: /assets/chains/pgp.svg
+      iconFile: /assets/chains/pga.webp
     - address: 0x800E5c441b84a3E809E2ec922BeEE9f32f954B11
       symbol: FIST
       name: FIST
@@ -298,7 +298,7 @@ handler:
 5. SwapExecutor `0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e` 同时是 ApprovalSpender。
 6. QuoteEngine 与 SwapExecutor 为用户自研闭源合约，按用户确认的信任边界接入。
 7. RouteFi 默认滑点 `100 bps`、deadline `300s`。
-8. Native PGA 与 WPGA 复用下载到本地的 PGP 图标。
+8. 链、Native PGA 与 WPGA 复用本地 `pga.webp`；本地 `pgp.svg` 只用于区块浏览器。
 9. PGPSwap `0.3%` 只在流动性管理中表述，Swap 主界面不展示。
 10. 风险检测与 K 线在 PGP 全部隐藏；现价在 stable-anchor 有效时显示，门禁失败时隐藏整个区域，不显示 `--` 或不可用占位。
 11. Handler 固定使用 `10 PGA` 测税，即 `taxSampleWei=10000000000000000000`。
@@ -306,7 +306,7 @@ handler:
 生产接入前仍需完成：
 
 1. 创建 stable-anchor Handler 候选，完成编译、BTCD Proxy/runtime/流动性/交叉偏差门禁、state override、价格状态、安全向量和只读测税；由用户自行部署并精确充值 `10 PGA` 后，记录部署地址、部署交易和充值交易。
-2. PGP/PGPSwap/FIST/BTCD 与 PGA 候选已经完成本地化、WebP 优化和完整静态资源校验；生产接入前只需冻结 PGA 候选的具体 UI 使用位置，不再重新转码。
+2. PGP/PGPSwap/FIST/BTCD 与 PGA 已经完成本地化、WebP 优化和完整静态资源校验；生产接入直接复用现有产物，不再下载或重新转码。
 3. 对三个 RPC 重新验证生产 Origin、Chain ID、Batch、`eth_call`、`eth_estimateGas`、`eth_getLogs`、receipt、限流和跨供应商 failover。
 4. 完成 RouteFi 多金额档位、ApprovalSpender allowance、feeMode 和确定性 revert 兼容性测试。
 
@@ -333,37 +333,38 @@ handler:
 
 ## 7. Phase 2：链级配置与本地资产
 
-### 7.1 最小 App 层
+### 7.1 候选开发边界
 
-修改：
+Handler 部署与 funded 验收前，不修改以下生产入口：
 
-- `src/config/evm-chains.ts`：只增加 `860621 / pgp / PGP / /assets/chains/pgp.svg`；
-- `src/config/networks.ts`：继续从 descriptor 派生，不复制网络列表；
-- `src/ecosystems/evm/domains/wallet/wallet-network.ts`：仅在现有兜底表不认识 `860621` 时增加名称。
+- `src/config/evm-chains.ts` descriptor；
+- `src/ecosystems/evm/config/chain-registry.ts` Registry；
+- `src/ecosystems/evm/config/rpc-nodes.json` 生产 RPC；
+- `src/ecosystems/evm/config/registrations/pgp.ts` Registration；
+- 网络选择器、默认链和任何隐藏/禁用链开关。
 
-### 7.2 EVM 配置层
+候选 Profile 由定向测试直接导入，不依赖 descriptor、Registration 或生产 Registry。
+
+### 7.2 候选 EVM 配置层
 
 修改：
 
 - `src/ecosystems/evm/config/chain-addresses.ts`：增加 WPGA、FIST、BTCD 及 Handler 锚点门禁使用的 checksum 常量；
-- `src/ecosystems/evm/config/chains.ts`：增加 Native、区块时间、Explorer、Wrapped Native、Gecko `null` 和链专属 Multicall3；
-- `src/ecosystems/evm/assets/asset-manifest.ts`：增加 PGP、PGA、WPGA、FIST、BTCD 与 PGPSwap 本地资源映射；
-- `src/ecosystems/evm/config/chain-registry.ts`：仅在 Phase 0/1 门禁解除后增加 Chain ID `860621` 动态 import；
-- `src/ecosystems/evm/config/rpc-nodes.json`：先添加 Chain ID 空容器，再通过 `pnpm rpc:add` 依次录入三个 HTTP endpoint。
+- 共享类型与读取层：允许候选 Profile 表达 Native、区块时间、Explorer、Wrapped Native、Gecko `null`、链专属 Multicall3、RouteFi、Gas 与 Liquidity，但不把 PGP 加入生产链穷尽集合；
+- `src/ecosystems/evm/assets/asset-manifest.ts`：只补充已提交 PGP 资产的声明和预算；候选代码不得借此创建网络入口。
 
 新增：
 
 ```text
-src/ecosystems/evm/config/registrations/pgp.ts
 src/ecosystems/evm/config/profiles/pgp/addresses.ts
+src/ecosystems/evm/config/profiles/pgp/core.ts
 src/ecosystems/evm/config/profiles/pgp/gas.ts
 src/ecosystems/evm/config/profiles/pgp/tokens.ts
 src/ecosystems/evm/config/profiles/pgp/routefi.ts
 src/ecosystems/evm/config/profiles/pgp/liquidity.ts
-src/ecosystems/evm/config/profiles/pgp/handler.ts   # stable-anchor Handler 部署后启用
 ```
 
-Registration 要求：
+最终 Registration 要求在 Phase 6 原子启用时落实：
 
 - 顶层只依赖 descriptor、轻量地址和类型；
 - `capabilities.routeFi=true`、`capabilities.handler='internal-anchor'`、`poolDetection=false`、`internalPools=[]`；
@@ -375,7 +376,7 @@ Registration 要求：
 
 ### 7.3 资产处理
 
-实施时下载、压缩并保存：
+复用已经下载、压缩并提交的资源：
 
 ```text
 public/assets/chains/pgp.svg
@@ -385,7 +386,7 @@ public/assets/tokens/860621/btcd.webp
 public/assets/pools/pgpswap.webp
 ```
 
-Native PGA 与 WPGA 的 manifest 均引用 `/assets/chains/pgp.svg`，不复制相同文件，也不得保留远程 URL。FIST 与 BTCD 分别使用链级 token 目录中的无损 WebP。PGPSwap 已从 1134×1134、约 113KiB 处理为 256×256、6.46KiB 的 WebP Q90。PGA 候选使用独立 128×128 无损 WebP，不能与视觉不同的 `pgp.svg` 当作重复文件自动合并。
+链、Native PGA 与 WPGA 的 manifest 均引用 `/assets/chains/pga.webp`，不复制相同文件；Explorer 引用 `/assets/chains/pgp.svg`。FIST 与 BTCD 分别使用链级 token 目录中的无损 WebP。PGPSwap 已从 1134×1134、约 113KiB 处理为 256×256、6.46KiB 的 WebP Q90。所有运行时配置只允许本地 `/assets/**` 路径。
 
 ## 8. Phase 3：RouteFi Swap 接入
 
@@ -499,9 +500,26 @@ Solidity 候选基于 Base/Ethereum internal-anchor Handler 的 ABI、安全骨�
 
 候选只做编译、state override、runtime/hash、稳定锚价格矩阵、安全向量和只读测税；由用户自行部署和充值。Handler 部署地址、部署交易、充值交易、价格矩阵与 funded 三阶段验收完成前，不启用生产 Handler Profile。
 
-## 11. Phase 6：自动化、首屏与性能门禁
+## 11. Phase 6：部署验收与生产入口原子启用
 
-### 11.1 单元与集成测试
+候选 Handler 的编译、state override、安全向量与只读测税通过后，由用户自行部署并精确充值 `10 PGA`。本阶段必须先记录并验证部署地址、部署交易、creation/runtime、owner、非代理槽、依赖 codehash、精确余额和 funded 三阶段测税；本仓库不代用户部署、充值、签名或广播交易。
+
+全部部署门禁通过后，在同一个可审查、可回滚的生产启用提交中原子加入：
+
+- `src/config/evm-chains.ts`：增加 `860621 / pgp / PGP / /assets/chains/pga.webp`；
+- `src/config/networks.ts`：继续从 descriptor 派生，不复制网络列表；
+- `src/ecosystems/evm/domains/wallet/wallet-network.ts`：仅在现有兜底表不认识 `860621` 时增加名称；
+- `src/ecosystems/evm/config/chains.ts`：增加 Native、区块时间、Explorer、Wrapped Native、Gecko `null` 和链专属 Multicall3；
+- `src/ecosystems/evm/config/registrations/pgp.ts` 与已验收 Handler Profile；
+- `src/ecosystems/evm/config/chain-registry.ts` 的 Chain ID `860621` 动态 import；
+- `src/ecosystems/evm/config/rpc-nodes.json` 的三个已复核 HTTP endpoint；
+- 网络选择、首屏 forbidden symbols、测量场景与生产穷尽测试。
+
+禁止把 descriptor、Registration、Registry、生产 RPC 分散到部署验收之前的提交，也不增加禁用 Registration、候选 Registry、隐藏链或零地址 Handler。
+
+## 12. Phase 7：自动化、首屏与性能门禁
+
+### 12.1 单元与集成测试
 
 - `SelectableEvmChainId`、descriptor、legacy `AppChain`、Typed Registry 穷尽一致；
 - PGP Core/Token/Gas/RouteFi/Liquidity/Handler 决策与 Chain ID 一致；
@@ -518,7 +536,7 @@ Solidity 候选基于 Base/Ethereum internal-anchor Handler 的 ABI、安全骨�
 - stable-anchor Handler 可执行当前价和 routed tax，部署并完成 funded 验收前保持禁用；
 - BSC/Base/Ethereum/Arbitrum/Solana 的默认值、Gas、Handler、Liquidity 和缓存 key 回归。
 
-### 11.2 首屏与分包
+### 12.2 首屏与分包
 
 - PGP 只在 App 层增加最小 descriptor 和链图；
 - PGP RPC 域名、WPGA、FIST、BTCD、RouteFi、DEX、Handler 与 BTCD Proxy 门禁地址加入首屏 forbidden symbols；
@@ -549,7 +567,7 @@ pnpm run validate:handler:pgp
 pnpm run test:handler:pgp-withdraw
 ```
 
-## 12. Phase 7：Chrome 与人工主网验收
+## 13. Phase 8：Chrome 与人工主网验收
 
 使用 Control Chrome 和 pnpm 本地服务完成只读验收：
 
@@ -582,21 +600,22 @@ pnpm run test:handler:pgp-withdraw
 
 每次真实写入前必须再次展示 Chain ID、完整目标地址、资产、数量、slippage、Gas 上限并取得用户明确确认。
 
-## 13. 建议提交拆分
+## 14. 建议提交拆分
 
 保持每个提交可独立审查和回滚：
 
 1. `docs: freeze PGP integration plan`
 2. `refactor: support per-chain Multicall3 addresses`
-3. `feat: add PGP local assets and chain profiles`
-4. `feat: add PGPSwap V2 liquidity profile`
-5. `test: add PGP runtime and getPair-only gates`
+3. `feat: add PGP candidate chain profiles`
+4. `feat: add PGPSwap V2 candidate liquidity profile`
+5. `test: add PGP candidate runtime and getPair-only gates`
 6. `feat: add PGP BTCD stable-anchor Handler candidate`
-7. `docs: add PGP manual verification`
+7. `feat: enable PGP production profiles`（仅在部署与 funded 门禁通过后）
+8. `docs: add PGP manual verification`
 
 不得把共享 Multicall 改造、PGP 配置、Handler 候选、用户部署地址和真实钱包写入混成一个提交。
 
-## 14. 工期与依赖
+## 15. 工期与依赖
 
 在链方及时补齐参数的前提下：
 
@@ -612,7 +631,7 @@ pnpm run test:handler:pgp-withdraw
 
 开发、只读验证和自动化预计约 8–12 个开发日，另需等待用户部署并精确充值 `10 PGA` 到 stable-anchor Handler，以及用户逐笔确认小额主网写入。
 
-## 15. 完成定义
+## 16. 完成定义
 
 PGP 接入完成必须同时满足：
 
