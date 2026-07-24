@@ -18,6 +18,7 @@ export const zhCNLiquidity: LocaleMessages = {
   "DEX Type": "DEX 类型",
   "Token Pair": "代币对",
   "Fee Tier": "费率档位",
+  "Pool trading fee": "池交易费",
   "Select Token": "选择代币",
   "Select Token A": "选择代币 A",
   "Select Token B": "选择代币 B",

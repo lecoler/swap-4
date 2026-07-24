@@ -217,6 +217,11 @@ export function getFeeTierValue(tier: LiquidityFeeTier): string {
   return tier.fee.toString();
 }
 
+export function formatPoolTradingFee(swapFeeBps: number | undefined): string | undefined {
+  if (swapFeeBps === undefined || !Number.isFinite(swapFeeBps) || swapFeeBps < 0) return undefined;
+  return `${Number((swapFeeBps / 100).toFixed(2))}%`;
+}
+
 export function getDexVersionLabel(dexType: LiquidityDexType): string {
   if (dexType === 'fstswap-v2') return 'FST';
   return dexType.endsWith('-v3') ? 'V3' : 'V2';

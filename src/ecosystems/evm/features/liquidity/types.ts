@@ -4,6 +4,7 @@ export type LiquidityDexType =
   | 'pancake-v2'
   | 'pancake-v3'
   | 'fstswap-v2'
+  | 'pgpswap-v2'
   | 'uniswap-v2'
   | 'uniswap-v3';
 
@@ -27,6 +28,7 @@ export interface LiquidityDexConfig {
   wrappedNative?: `0x${string}`;
   positionManager?: `0x${string}`;
   feeTiers?: LiquidityFeeTier[];
+  swapFeeBps?: number;
   sourceUrl: string;
   verifiedAt: string;
 }

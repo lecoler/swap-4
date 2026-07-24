@@ -14,6 +14,7 @@ const defaultLoaders: Partial<Record<LiquidityDexType, LiquidityAdapterLoader>> 
   'pancake-v2': (chainId) => createV2Adapter('pancake-v2', requireChainId('pancake-v2', chainId)),
   'pancake-v3': (chainId) => createV3Adapter('pancake-v3', requireChainId('pancake-v3', chainId)),
   'fstswap-v2': (chainId) => createV2Adapter('fstswap-v2', requireChainId('fstswap-v2', chainId)),
+  'pgpswap-v2': (chainId) => createV2Adapter('pgpswap-v2', requireChainId('pgpswap-v2', chainId)),
   'uniswap-v2': (chainId) => createV2Adapter('uniswap-v2', requireChainId('uniswap-v2', chainId)),
   'uniswap-v3': (chainId) => createV3Adapter('uniswap-v3', requireChainId('uniswap-v3', chainId)),
 };

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { getLiquidityDexConfig } from '../../src/ecosystems/evm/features/liquidity/config/dex-config';
-import { getAddLiquidityButtonState, getDexVersionLabel, getLiquidityActionFlags, getRemoveLiquidityState } from '../../src/ecosystems/evm/features/liquidity/liquidity-page-helpers';
+import {
+  formatPoolTradingFee,
+  getAddLiquidityButtonState,
+  getDexVersionLabel,
+  getLiquidityActionFlags,
+  getRemoveLiquidityState,
+} from '../../src/ecosystems/evm/features/liquidity/liquidity-page-helpers';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
 const tokenA: Token = {
@@ -49,6 +55,11 @@ describe('liquidity page helpers', () => {
     expect(getDexVersionLabel('fstswap-v2')).toBe('FST');
     expect(getDexVersionLabel('pancake-v2')).toBe('V2');
     expect(getDexVersionLabel('pancake-v3')).toBe('V3');
+  });
+
+  it('formats the configured V2 pool trading fee without implying LP ownership', () => {
+    expect(formatPoolTradingFee(30)).toBe('0.3%');
+    expect(formatPoolTradingFee(undefined)).toBeUndefined();
   });
 
   it('builds action flags for missing V2 and V3 pools', () => {

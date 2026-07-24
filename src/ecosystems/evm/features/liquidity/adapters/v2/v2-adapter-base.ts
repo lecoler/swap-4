@@ -79,13 +79,13 @@ function deadline(now: () => number): bigint {
 export class V2LiquidityAdapter implements LiquidityAdapter {
   readonly dexType: LiquidityAdapter['dexType'];
   private readonly config: LiquidityDexConfig;
-  private readonly client: V2ReadClient;
+  private client?: V2ReadClient;
   private readonly now: () => number;
 
   constructor(options: V2LiquidityAdapterOptions) {
     this.config = options.config;
     this.dexType = options.config.dexType;
-    this.client = options.client ?? createInternalPublicClient(options.config.chainId);
+    this.client = options.client;
     this.now = options.now ?? Date.now;
   }
 
@@ -213,7 +213,7 @@ export class V2LiquidityAdapter implements LiquidityAdapter {
   private async readPairAddress(input: LiquidityPairInput): Promise<`0x${string}`> {
     this.assertFactory();
     const pair = this.normalizePair(input.tokenA, input.tokenB);
-    const address = await this.client.readContract({
+    const address = await this.getClient().readContract({
       address: this.config.factory!,
       abi: v2FactoryAbi,
       functionName: 'getPair',
@@ -226,7 +226,7 @@ export class V2LiquidityAdapter implements LiquidityAdapter {
     const aggregate = await executeAggregateReadPlan({
       chainId: this.config.chainId,
       source: account ? 'liquidity:v2:position' : 'liquidity:v2:pool',
-      client: this.client,
+      client: this.getClient(),
       plan: buildV2PoolReadPlan({ pair, account }),
     });
     return readV2PoolValues(aggregate);
@@ -262,5 +262,10 @@ export class V2LiquidityAdapter implements LiquidityAdapter {
 
   private assertRouter(): void {
     if (!this.config.router) throw new Error(`${this.config.dexType} misses router address`);
+  }
+
+  private getClient(): V2ReadClient {
+    this.client ??= createInternalPublicClient(this.config.chainId);
+    return this.client;
   }
 }

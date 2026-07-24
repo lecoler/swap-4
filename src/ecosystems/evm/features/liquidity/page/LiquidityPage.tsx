@@ -28,6 +28,7 @@ import {
   calculateInitialPrice,
   calculateV2CounterAmount,
   formatPercentTokenAmount,
+  formatPoolTradingFee,
   formatRawTokenAmount,
   formatTokenAmount,
   getAddLiquidityButtonState,
@@ -255,6 +256,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
   useEffect(() => () => props.onBlockingModalChange?.(false), [props.onBlockingModalChange]);
   // V3 费率档位直接横向展示，避免下拉隐藏常用费率。
   const showFeeTierButtons = dexType.endsWith('-v3') && feeOptions.length > 0;
+  const poolTradingFee = formatPoolTradingFee(selectedConfig?.swapFeeBps);
   const currentQueryKey = `${chainId}:${dexType}:${feeTier}:${tokenA?.address ?? ''}:${tokenB?.address ?? ''}`;
   const lastAppliedV3DefaultKey = useRef('');
   const { poolLookup, reloadPool, setPoolLookup } = useLiquidityPoolLookup({
@@ -977,6 +979,12 @@ export function LiquidityPage(props: LiquidityPageProps) {
                 options={feeOptions}
               />
             </label>
+          ) : null}
+          {poolTradingFee ? (
+            <div class="liquidity-field liquidity-fee-field w-field">
+              <span class="w-label">{t('Pool trading fee')}</span>
+              <strong>{poolTradingFee}</strong>
+            </div>
           ) : null}
         </div>
 
