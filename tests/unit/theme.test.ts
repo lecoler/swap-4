@@ -116,16 +116,31 @@ describe('theme', () => {
     expect(dialogExtrasCss).not.toContain('.theme-mode-control-header');
   });
 
-  it('keeps settings selections and switches visible without color-mix support', () => {
+  it('keeps critical settings states visible through semantic attributes on legacy engines', () => {
     const css = readStyle('dialog-extras.css');
 
-    expect(css).toMatch(/\.theme-switch\s*\{[^}]*background:\s*var\(--line\);[^}]*background:\s*color-mix/s);
-    expect(css).toMatch(/\.theme-switch-thumb\s*\{[^}]*background:\s*var\(--panel\);[^}]*background:\s*color-mix/s);
-    expect(css).toMatch(/\.setting-switch\s*\{[^}]*background:\s*var\(--line\);[^}]*background:\s*color-mix/s);
-    expect(css).toMatch(/\.setting-switch\.active\s*\{[^}]*background:\s*var\(--accent\);[^}]*background:\s*color-mix/s);
-    expect(css).toMatch(/\.setting-switch-thumb\s*\{[^}]*background:\s*var\(--panel\);[^}]*background:\s*color-mix/s);
+    expect(css).toMatch(/\.theme-switch\s*\{[^}]*background:\s*var\(--line\);/s);
+    expect(css).toMatch(/\.theme-switch-thumb\s*\{[^}]*background:\s*#ffffff;[^}]*border:\s*1px solid rgba/s);
+    expect(css).toMatch(/\.theme-switch\[aria-checked='true'\] \.theme-switch-thumb,[^}]*transform:\s*translateX\(26px\);/s);
+    expect(css).toMatch(/\.setting-switch\s*\{[^}]*background:\s*var\(--line\);/s);
+    expect(css).toMatch(/\.setting-switch\[aria-checked='true'\],[^}]*background:\s*var\(--accent\);/s);
+    expect(css).toMatch(/\.setting-switch-thumb\s*\{[^}]*background:\s*#ffffff;[^}]*border:\s*1px solid rgba/s);
     expect(css).toMatch(/\.gas-speed-control,[\s\S]*?\.slippage-control\s*\{[^}]*background:\s*var\(--control-bg\);[^}]*background:\s*linear-gradient/s);
-    expect(css).toMatch(/\.gas-speed-option:hover,[\s\S]*?\.slippage-custom:focus-within\s*\{[^}]*background:\s*var\(--accent-soft\);[^}]*background:\s*color-mix/s);
+    expect(css).toMatch(/\.gas-speed-option\[aria-pressed='true'\],[\s\S]*?\.slippage-custom\.active\s*\{[^}]*background:\s*var\(--control-bg-strong\);[^}]*box-shadow:\s*inset 0 0 0 2px var\(--accent\);/s);
+  });
+
+  it('uses prefixed and token-based fallbacks for other critical mobile controls', () => {
+    const componentsCss = readStyle('components.css');
+    const liquidityCss = readFileSync(
+      resolve(process.cwd(), 'src/ecosystems/evm/features/liquidity/liquidity.css'),
+      'utf8',
+    );
+
+    expect(componentsCss).toMatch(/\.announcement-bell-button::before\s*\{[^}]*mask:[^}]*-webkit-mask:/s);
+    expect(componentsCss).toMatch(/\.network-item\.selected\s*\{[^}]*background:\s*var\(--panel-2\);[^}]*border-color:\s*var\(--tech-blue\);/s);
+    expect(componentsCss).toMatch(/\.network-kind-item\.selected\s*\{[^}]*background:\s*var\(--accent-soft\);[^}]*border-color:\s*var\(--accent\);/s);
+    expect(liquidityCss).toMatch(/\.v3-add-mode-switch button\.active\s*\{[^}]*background:\s*var\(--accent-soft\);[^}]*border-color:\s*var\(--accent\);/s);
+    expect(liquidityCss).toMatch(/\.liquidity-remove-shortcuts button\.active\s*\{[^}]*background:\s*var\(--accent\);/s);
   });
 
   it('places the recipient copy action directly after the compact address', () => {

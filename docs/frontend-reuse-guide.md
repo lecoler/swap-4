@@ -46,13 +46,13 @@
 | App Header | `AppHeaderView.tsx`、`ThemeModeControl.tsx` | EVM/Solana 只传 view model；主题按钮与设置弹层共用 Shell 状态；App pending/品牌 Loading Header 也必须复用同一主题控件和 `w.userPreferences.v2` 状态 |
 | 移动导航 | `MobileBottomNav.tsx`、`RouteNavContent.tsx` | 导航必须与 `.topbar` 同级，固定底部；Shell 预留高度和 safe area，dialog backdrop 层级更高 |
 | 基础弹层 | `BaseDialog.tsx` | 统一标题、关闭、焦点和 mobile sheet；挂载期间通过共享样式锁定根节点/body 背景滚动，隐藏视觉标题时仍提供可访问名称。关闭按钮统一使用 `.dialog-close-button` 清除浏览器原生外观、内边距和触摸端悬停位移，保证 CSS 图标跨设备居中 |
-| 网络选择 | `NetworkSelectionDialog.tsx`、`NetworkWarningIcon.tsx` | App pending、EVM、Solana 共享；可选项来自 `src/config/networks.ts`；生态层通过 `onPreload` 复用 hover/focus/pointer down 意图预加载。EVM 钱包当前链必须置顶；不受支持时传入 `unsupportedCurrentNetwork`，使用共享感叹号图标、真实 Chain ID、钱包可读名称或 `???`，并保持禁用 |
+| 网络选择 | `NetworkSelectionDialog.tsx`、`NetworkWarningIcon.tsx` | App pending、EVM、Solana 共享；可选项来自 `src/config/networks.ts`；生态层通过 `onPreload` 复用 hover/focus/pointer down 意图预加载。EVM 钱包当前链必须置顶；不受支持时传入 `unsupportedCurrentNetwork`，使用共享感叹号图标、真实 Chain ID、钱包可读名称或 `???`，并保持禁用；当前项的基础选中态必须直接使用主题 token，不得只依赖 `color-mix()` |
 | 基础控件 | `Button.tsx`、`LoadingInline.tsx`、`SelectControl.tsx`、`Tooltip.tsx`、`tooltip-portal.ts`、`CopyIconButton.tsx` | 不建立第二套按钮、loading、下拉、tooltip 或复制交互；生态层直接引用 shared 入口，不增加透传 re-export 文件。Tooltip trigger/定位状态可随调用方加载，portal renderer 只在首次 hover/focus/touch 意图后动态加载；不要直接 `import('preact/compat')` 暴露完整 namespace |
 | 网站 Footer | `SiteFooter.tsx`、`site-footer.css` | EVM/Solana 壳层动态加载同一 Footer；动态版权年份与社区入口只维护在 shared，节点状态由 EVM runtime 传入展示模型，并在圆点右侧直接展示同色延迟和短 ID。节点详情继续复用支持 `placement` 与 touch toggle 的 `Tooltip`，移动端点击外部关闭，不建立第二套 tooltip |
 | 钱包与交易 view | `WalletDialogView.tsx`、`WalletDetailsDialogView.tsx`、`TxToastView.tsx`、`TradeHistoryDialogView.tsx` | 只接收链无关 txId/explorerUrl/chainIcon view model；钱包选择标题栏通过 `onReselectNetwork` 切换到网络选择弹层；交易 toast 只显示状态、主标题和交易标识，不渲染 description 小标题 |
 | Swap 展示 | `src/shared/components/swap/**` | EVM 与 Solana 都复用 `SwapPanelView`、金额框、选币、设置、风险、交易详情、K 线和 Banner view；生态层只负责 view model adapter。Solana 兑换路径继续复用 EVM 的 `route-path-with-hops` 单行轨道、长箭头和横向 viewport 契约，但协议 badge 与 mint/token 解析留在 Solana adapter，禁止跨生态 import |
 | 代币榜单 | `src/shared/token-ranking/**` | EVM/Solana 共用同一榜单，标题统一显示“Musk节目单”，标题栏右侧刷新按钮复用页面既有 `onRetry` 数据重载入口并在加载期禁用、旋转；组件、基础样式与全部响应式覆盖共同保存在异步 `token-ranking.css`，移动端规则必须排列在基础规则之后，不能拆回更早加载的全局 CSS；远程图由 `DeferredTokenImage` 在接近视口时赋值、固定尺寸并最多并发 2 张；移动端整卡详情层不得覆盖购买和复制按钮 |
-| 公告 | `src/shared/announcements/AnnouncementBellButton.tsx`、`use-announcement-controller.ts`、`AnnouncementDialog.tsx` | Header 只静态引用轻量铃铛；EVM/Solana Shell 在首屏主要内容完成后的第二级 idle 动态加载 controller host，用户点击铃铛可提前加载。弹层最大高度为 `60vh/60dvh`；标题主题色竖线与时间线节点中心对齐，时间线复用主题 token 绘制低对比度连续轨道、16×16px 空心节点和 12px 字号、`3px 6px` 内边距、无最小高度的日期胶囊。最新节点、最新日期及最新节点到第二节点的首段轨道使用主题强调色，其他节点、日期与轨道使用低对比度边线/面板色；单条公告不绘制额外首段。内容区使用 `6px 0` 内边距，桌面/移动端轨道列分别为 24px/20px、正文左间距分别为 12px/4px，条目间距 16px，正文使用常规主题文本色、1.1 行高并保持原始换行。长内容由共享 `.dialog-body` 独立滚动且标题固定；阅读记录只通过 `announcement-read-state.ts` 更新统一用户偏好；桌面/移动端都保持中央弹层且遮罩点击不关闭；不得从 Header、App 或生态壳静态导入公告 parser、resource、dialog 或 CSS |
+| 公告 | `src/shared/announcements/AnnouncementBellButton.tsx`、`use-announcement-controller.ts`、`AnnouncementDialog.tsx` | Header 只静态引用轻量铃铛；内嵌 SVG mask 必须同时声明标准 `mask` 与旧 WebKit 内核使用的 `-webkit-mask`，不新增图片请求或首屏组件节点；EVM/Solana Shell 在首屏主要内容完成后的第二级 idle 动态加载 controller host，用户点击铃铛可提前加载。弹层最大高度为 `60vh/60dvh`；标题主题色竖线与时间线节点中心对齐，时间线复用主题 token 绘制低对比度连续轨道、16×16px 空心节点和 12px 字号、`3px 6px` 内边距、无最小高度的日期胶囊。最新节点、最新日期及最新节点到第二节点的首段轨道使用主题强调色，其他节点、日期与轨道使用低对比度边线/面板色；单条公告不绘制额外首段。内容区使用 `6px 0` 内边距，桌面/移动端轨道列分别为 24px/20px、正文左间距分别为 12px/4px，条目间距 16px，正文使用常规主题文本色、1.1 行高并保持原始换行。长内容由共享 `.dialog-body` 独立滚动且标题固定；阅读记录只通过 `announcement-read-state.ts` 更新统一用户偏好；桌面/移动端都保持中央弹层且遮罩点击不关闭；不得从 Header、App 或生态壳静态导入公告 parser、resource、dialog 或 CSS |
 | 交易记录 | `src/shared/pages/TransactionRecordsPage.tsx`、`src/shared/transaction-records/**` | Shell 只传 chainId、address 和连接回调；请求、分页、分组、格式化不在生态层复制 |
 
 ## 样式与响应式约束
@@ -63,6 +63,7 @@
 - 根横向裁切使用 `overflow-x: clip`，避免产生会破坏 sticky/fixed 的滚动容器。
 - 移动端底部导航主体高度固定为 49px，并额外叠加 `safe-area-inset-bottom`；导航项保留 44px 触控高度，选中态只改变文字和图标颜色，不显示背景或边框；页面内容 padding 必须计入导航和安全区，所有底部 sheet 和 modal 位于导航之上。
 - 移动端交易设置弹层由共享 `SwapSettingsDialogView` 同步 `visualViewport.height/offsetTop`，键盘造成可视视口变化时收缩 bottom sheet，并通过 `.dialog-body` 把自定义滑点输入框滚动到可视区域中部；EVM 与 Solana 设置入口必须复用该实现，不要各自复制键盘高度计算，也不要用固定底部留白猜测键盘尺寸。
+- 设置档位必须用 `aria-pressed`、开关必须用 `aria-checked` 驱动基础选中态；关键背景、描边、滑块和位移直接使用基础 CSS 与主题 token。`color-mix()` 只允许作为不影响状态识别的渐进增强，不能覆盖关键状态的兼容样式。
 - 榜单 PC/移动端均为三列；移动端隐藏摘要和详情文案，由整卡透明语义按钮打开详情。购买按钮使用 panel/白色背景、主色文字和描边。调整榜单 CSS 异步边界时必须同时迁移对应 media query，并用 CSS 顺序回归测试保护移动端覆盖优先级。
 - 交易记录的长金额只允许单元格内部横向滚动，不产生页面级横向溢出；浅色主题正文对比度保持至少 4.5:1。
 
@@ -146,6 +147,8 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | V3 数学/UI | `math/ticks.ts`、`v3-price.ts`、`v3-auto-amounts.ts`、`components/V3SimpleRangeSelector.tsx` |
 
 只保留 V2/V3。当前链 `Liquidity Profile` 声明启用的 DEX，Registry 使用通用 V2/V3 Adapter base 创建实例，不再维护 Pancake/FSTSwap/Uniswap 空壳 wrapper。BSC 保留现有 PancakeSwap、FSTSwap、Uniswap V2/V3；Base/Ethereum 只注册 Uniswap V2/V3，adapter loader 必须显式接收 chainId，V3 费率顺序为 0.3%/0.05%/0.01%/1%。不要恢复 V4/Pancake Infinity adapter、Bin 输入、仓位发现、UI、测试或 TODO；Liquidity 的 DEX 范围不得用来裁剪 RouteFi Swap route。
+
+流动性页签、V3 模式/区间和移除比例等关键选择必须提供不依赖 `color-mix()` 的主题 token 选中态；现代混色效果只能作为装饰增强，不能作为用户识别当前选择的唯一依据。
 
 ## Solana 复用边界
 

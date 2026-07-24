@@ -251,7 +251,7 @@
 }
 
 html[data-theme='dark'] .liquidity-tab.active {
-  background: color-mix(in srgb, #ffffff 12%, var(--panel-elevated));
+  background: var(--panel-elevated);
 }
 
 .liquidity-status-line {
@@ -488,8 +488,8 @@ html[data-theme='dark'] .liquidity-tab.active {
 }
 
 .v3-add-mode-switch button {
-  background: color-mix(in srgb, var(--panel) 92%, transparent);
-  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  background: var(--panel-elevated);
+  border: 1px solid var(--line);
   border-radius: 8px;
   color: var(--muted);
   font-size: 12px;
@@ -499,9 +499,9 @@ html[data-theme='dark'] .liquidity-tab.active {
 }
 
 .v3-add-mode-switch button.active {
-  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
-  border-color: color-mix(in srgb, var(--accent) 70%, var(--line));
-  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-strong);
 }
 
 .v3-increase-position-card {
@@ -722,8 +722,9 @@ html[data-theme='dark'] .liquidity-tab.active {
 
 .v3-simple-range-modes button.active,
 .v3-simple-range-custom.active {
-  border-color: color-mix(in srgb, var(--accent) 46%, var(--line));
-  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-strong);
 }
 
 .v3-simple-range-modes button:not(:disabled):hover,
@@ -1071,10 +1072,10 @@ html[data-theme='dark'] .liquidity-tab.active {
 }
 
 .liquidity-remove-shortcuts button {
-  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  background: var(--accent-soft);
   border: 0;
   border-radius: 999px;
-  color: color-mix(in srgb, var(--accent-strong) 82%, var(--muted));
+  color: var(--accent-strong);
   cursor: pointer;
   font-size: 12px;
   font-weight: 700;
@@ -1084,7 +1085,7 @@ html[data-theme='dark'] .liquidity-tab.active {
 }
 
 .liquidity-remove-shortcuts button.active {
-  background: color-mix(in srgb, var(--accent) 82%, var(--panel));
+  background: var(--accent);
   color: #05221d;
 }
 

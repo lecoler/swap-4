@@ -85,6 +85,8 @@ describe('SwapSettingsDialog', () => {
 
     const autoOption = screen.getByRole('button', { name: '自动' });
     expect(autoOption.className).toContain('active');
+    expect(autoOption.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: '0.5%' }).getAttribute('aria-pressed')).toBe('false');
     expect((screen.getByLabelText('自定义滑点') as HTMLInputElement).value).toBe('');
 
     fireEvent.click(screen.getByRole('button', { name: '0.5%' }));
@@ -252,9 +254,12 @@ describe('SwapSettingsDialog', () => {
     expect(gasGroup.compareDocumentPosition(slippageGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(slippageGroup.compareDocumentPosition(darkModeSwitch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('button', { name: '默认' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '快速 (6)' }).className).toContain('active');
+    expect(screen.getByRole('button', { name: '默认' }).getAttribute('aria-pressed')).toBe('false');
+    const fastOption = screen.getByRole('button', { name: '快速 (6)' });
+    expect(fastOption.className).toContain('active');
+    expect(fastOption.getAttribute('aria-pressed')).toBe('true');
 
-    fireEvent.click(screen.getByRole('button', { name: '快速 (6)' }));
+    fireEvent.click(fastOption);
 
     expect(onGasSpeedChange).toHaveBeenCalledWith('fast');
   });

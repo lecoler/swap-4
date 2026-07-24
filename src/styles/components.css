@@ -841,11 +841,12 @@ html[data-theme='dark'] .brand-title {
 }
 
 .announcement-bell-button::before {
-  content: '';
-  width: 18px;
-  height: 18px;
   background: currentColor;
+  content: '';
+  height: 18px;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4'/%3E%3C/svg%3E") center / contain no-repeat;
+  width: 18px;
 }
 
 .announcement-bell-button.is-unread::after {
@@ -1953,13 +1954,11 @@ body:has(.dialog-backdrop) {
 
 .network-item.selected {
   background: var(--panel-2);
-  background: color-mix(in srgb, var(--tech-blue) 10%, var(--panel-2));
   border-color: var(--tech-blue);
 }
 
 .network-item.selected .status-pill {
   background: var(--accent-soft);
-  background: color-mix(in srgb, var(--tech-blue) 16%, transparent);
   color: var(--tech-blue);
 }
 
@@ -2844,7 +2843,8 @@ button:focus-visible:not(:disabled) {
 }
 
 .network-kind-item.selected {
-  border-color: color-mix(in srgb, var(--accent) 58%, var(--line));
+  background: var(--accent-soft);
+  border-color: var(--accent);
 }
 
 .network-kind-item:disabled {

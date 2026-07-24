@@ -143,6 +143,7 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
                 type="button"
                 disabled={option.disabled}
                 aria-disabled={option.disabled ? 'true' : undefined}
+                aria-pressed={props.speedSetting?.selectedKey === option.key}
                 title={option.title}
                 onClick={() => {
                   if (option.disabled) return;
@@ -164,6 +165,7 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
             <button
               class={`slippage-option${autoSlippageChecked ? ' active' : ''}`}
               type="button"
+              aria-pressed={autoSlippageChecked}
               onClick={() => props.onAutoSlippageChange?.(true)}
             >
               {t('Auto')}
@@ -174,6 +176,7 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
               class={`slippage-option${activePreset === bps ? ' active' : ''}`}
               key={bps}
               type="button"
+              aria-pressed={activePreset === bps}
               onClick={() => {
                 props.onAutoSlippageChange?.(false);
                 props.onSlippage(bps);
@@ -182,7 +185,10 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
               {formatSlippagePercent(bps)}%
             </button>
           ))}
-          <label class={`slippage-custom${customActive ? ' active' : ''}`}>
+          <label
+            class={`slippage-custom${customActive ? ' active' : ''}`}
+            data-active={customActive ? 'true' : 'false'}
+          >
             <span class="sr-only">{t('Custom slippage')}</span>
             <input
               ref={customInputRef}
