@@ -1,6 +1,6 @@
 # 人工验收入口
 
-更新时间：2026-07-22
+更新时间：2026-07-24
 
 本目录只保留自动化测试或 Codex 无法安全完成、必须依赖真实钱包、真实 App、真实链上交易或链级样本的验收事项。它不是开发 TODO 或历史计划归档。
 
@@ -8,6 +8,7 @@
 
 - [`base-mainnet.md`](base-mainnet.md)：Base 生产 Origin/CORS、真实钱包切链、Gas、Swap 授权/交易与 Uniswap V2/V3 Liquidity 小额主网验收。只读合约与 RPC 门禁已完成，任何写入仍需用户再次确认。
 - [`ethereum-mainnet.md`](ethereum-mainnet.md)：Ethereum Handler 部署、当前生产 Origin/CORS 与 Registry 启用均已完成；仅保留用户逐笔授权后的主网写入验收。
+- [`arbitrum-one-mainnet.md`](arbitrum-one-mainnet.md)：Arbitrum Handler 部署、充值、funded 门禁、生产 Profile/RPC 和自动化已完成；仅保留用户逐笔授权后的主网写入验收。
 
 ## 已完成并清理
 

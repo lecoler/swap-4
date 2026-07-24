@@ -6,22 +6,22 @@
 
 ## 当前构建基线
 
-2026-07-24 激活 Ethereum 并收口启动依赖后执行 `pnpm run build`，TypeScript、静态图片预算、Vite 构建、内部 RPC 泄漏检查与严格首屏边界检查全部通过，Vite 7.3.6 共转换 968 个模块。所有 Bundle 数据由 `scripts/report-bundle-budget.mjs` 按原始 gzip bytes 生成，KiB 使用 `bytes / 1024`；硬门禁直接比较整数 bytes。
+2026-07-24 激活 Arbitrum One 并保持逐链动态边界后执行 `pnpm run build`，TypeScript、静态图片预算、Vite 构建、内部 RPC 泄漏检查与严格首屏边界检查全部通过，Vite 7.3.6 共转换 975 个模块。所有 Bundle 数据由 `scripts/report-bundle-budget.mjs` 按原始 gzip bytes 生成，KiB 使用 `bytes / 1024`；硬门禁直接比较整数 bytes。
 
 ### 首屏与生态入口
 
 | 资源 | gzip | 预算/结论 |
 | --- | ---: | --- |
-| `App-*.js` | 8,000B / 7.81KiB | App 壳只增加 Ethereum 最小 descriptor；品牌 Loading 内并行协调生态 runtime、当前路由组件、当前生态语言包与 quick RPC，不包含链级 Profile 或业务 runtime |
-| `App` 静态闭包 | 15,735B / 15.37KiB | 2 个 chunk，`<1KiB` chunk 为 0 |
+| `App-*.js` | 8,029B / 7.84KiB | App 壳只增加 Arbitrum 最小 descriptor；品牌 Loading 内并行协调生态 runtime、当前路由组件、当前生态语言包与 quick RPC，不包含链级 Profile 或业务 runtime |
+| `App` 静态闭包 | 15,765B / 15.40KiB | 2 个 chunk，`<1KiB` chunk 为 0 |
 | `index-*.css` | 10,073B / 9.84KiB | 低于 11.5KiB 硬门禁；榜单和公告样式均为异步 CSS |
 | `token-ranking-feature-*.css` | 2.59KB | 包含榜单基础样式、刷新按钮与完整响应式覆盖，只在榜单 feature 加载后请求 |
 | `SiteFooter-*.css` | 1.08KB | Footer 动态加载；桌面与移动端统一为全视口两端对齐的 32px 紧凑布局 |
 | `dialog-extras-*.css` | 5.90KB | Bundle 报告原始 gzip；异步加载，低于 8KB 建议值 |
 | `announcement-feature-*.js` | 4.22KB | 公告数据、控制器与弹层合并为一个后置请求，不进入首屏静态闭包 |
 | `announcement-feature-*.css` | 0.82KB | 时间线及移动端中央弹层样式随公告 feature 异步加载；弹层统一限制为 60vh/60dvh，正文区无水平内边距，最新节点、日期及其到第二节点的首段轨道使用主题强调色，其余轨道、节点和日期使用低对比度主题色，长内容复用共享 body 滚动 |
-| `EvmShell-*.js` | 8,323B / 8.13KiB | 进入 EVM 后立即并行预取 Swap、当前链 Feature Profile 与首张 Banner；Registration 和当前链 Profile chunk 同步起步，后续路由预加载复用同一缓存 |
-| `EvmShell` 静态闭包 | 27,358B / 26.72KiB | 5 个 chunk，`<1KiB` chunk 为 0 |
+| `EvmShell-*.js` | 8,448B / 8.25KiB | 进入 EVM 后立即并行预取 Swap、当前链 Feature Profile 与首张 Banner；Registration 和当前链 Profile chunk 同步起步，后续路由预加载复用同一缓存 |
+| `EvmShell` 静态闭包 | 27,854B / 27.20KiB | 5 个 chunk，`<1KiB` chunk 为 0 |
 | `rpc-startup-runtime-*.js` | 4.53KB | RPC 配置、健康状态、选点器与启动协调器合并为一个请求；quick 最多探测2个节点，品牌 Loading 等待完成或1400ms截止 |
 | `banner-feature-*.js` | 863B / 0.84KiB | Banner view、轻量 Manifest/Banner client 与共享预取协调器合并为一个请求，在品牌 Loading 阶段启动；不再携带 token list/榜单 schema |
 | `token-resource-*.js` | 2,488B / 2.43KiB | token list/榜单下载、hash、schema 与缓存只在对应的 800ms 后置任务或用户意图下加载 |
@@ -41,8 +41,9 @@
 | `TransactionRecordsPage-*.js` | 3.28KB | 通过 15KB 页面预算 |
 | `TransactionRecordsPage-*.css` | 1.29KB | 仅进入交易记录路由时加载，不占用 Swap 首屏 CSS |
 | `LiquidityPage-*.js` | 14,384B / 14.05KiB | Ethereum 继续复用通用 V2/V3 Adapter；DEX 配置由当前链 Profile 提供，管理仓位面板按 Tab 意图加载，受 15KiB 构建硬门禁保护 |
-| `SwapPage-*.js` | 21,240B / 20.74KiB | 低于 `20KiB + 1152B` 硬门禁，剩余 392B；默认 Gas 周期刷新复用已有 Handler scheduler，不增加首屏请求，Ethereum Profile 未静态进入 Swap 核心 |
-| `SwapPage` 静态闭包 | 61,834B / 60.38KiB | 21 个 chunk、其中 11 个小于 1KiB；当前链 Gas/Token/RouteFi/Handler Profile 按 Registration 动态加载，不包含 viem/Multicall 或其他链策略模块 |
+| `SwapPage-*.js` | 21,224B / 20.73KiB | 低于 `20KiB + 1152B` 硬门禁，剩余 408B；默认 Gas 周期刷新复用已有 Handler scheduler，不增加首屏请求，Arbitrum Profile 未静态进入 Swap 核心 |
+| `SwapPage` 静态闭包 | 62,167B / 60.71KiB | 21 个 chunk、其中 11 个小于 1KiB；当前链 Gas/Token/RouteFi/Handler Profile 按 Registration 动态加载，不包含 viem/Multicall 或其他链策略模块 |
+| `evm-profile-arbitrum-*.js` | 1,238B / 1.21KiB | Arbitrum Token/Gas/RouteFi/Handler/Liquidity 六类配置合并为单一按链异步 chunk；不进入 App 或其他链冷启动闭包 |
 | `token-ranking-feature-*.js` | 2.99KB | 组件与数据 runtime 合并为一个后置请求，2.59KB gzip 样式同样从 Swap 核心拆出；标题栏刷新复用页面重载入口，图片接近视口后赋值且最多并发2张 |
 | `ThemeModeControl-*.js` | 1.79KB | Header/设置共享主题 view chunk；图标路径已等价精简 |
 
@@ -90,7 +91,8 @@ Vite 动态依赖 preload。
 number/visibility 合并、Handler context 合并和逐链 Profile 合并。通用 UI
 与 Handler context 手工分组都会增加入口静态请求或总字节，因此保持 Vite
 自动拆分；每条链的轻量 Profile 在 Swap/Liquidity 首次进入时总是成组读取，
-保留 `evm-profile-bsc` / `evm-profile-base` / `evm-profile-ethereum` 三个链级
+保留 `evm-profile-bsc` / `evm-profile-base` / `evm-profile-ethereum` /
+`evm-profile-arbitrum` 四个链级
 配置 chunk。相对独立 Profile 文件，Ethereum 冷启动 Core JS 从
 87.40KiB 降至 86.83KiB，未授权请求中位数从39降至30、已授权从35降至30；
 BSC/Base 请求中位数保持38/35。Registration 和 selection capability 继续
@@ -148,25 +150,27 @@ pnpm exec vite preview --host 127.0.0.1 --port 4173
 pnpm run measure:first-screen
 ```
 
-Bundle 模块归属、模块 rendered bytes、入口 chunk、小于 1KiB chunk、viem vendor 闭包及 BSC/Base/Ethereum 专属模块静态引用写入 `.tmp/bundle-report-latest.json`；首屏结果写入 `.tmp/first-screen-load-latest.json`。两者只用于本地对比，不提交 Git。首屏脚本固定覆盖 18 类场景：桌面/移动无钱包，BSC/Base/Ethereum 未授权与已授权冷启动，三条 EVM 链包含 Ethereum 的双向热切换，Solana 未授权/已授权冷启动，以及 Solana↔Ethereum 生态切换；结果按 cold start 与 warm network switch 分组。正式基线使用：
+Bundle 模块归属、模块 rendered bytes、入口 chunk、小于 1KiB chunk、viem vendor 闭包及 BSC/Base/Ethereum/Arbitrum 专属模块静态引用写入 `.tmp/bundle-report-latest.json`；首屏结果写入 `.tmp/first-screen-load-latest.json`。两者只用于本地对比，不提交 Git。首屏脚本固定覆盖 28 类场景：桌面/移动无钱包，BSC/Base/Ethereum/Arbitrum 未授权与已授权冷启动，四条 EVM 链双向热切换，Solana 未授权/已授权冷启动，以及 Solana↔Ethereum/Arbitrum 生态切换；结果按 cold start 与 warm network switch 分组。正式基线使用：
 
 ```powershell
 $env:FIRST_SCREEN_RUNS='3'
 pnpm run measure:first-screen
 ```
 
+定位单个场景时可额外设置 `$env:FIRST_SCREEN_PROFILE='mobile-arbitrum-authorized-fast4g'`；正式全量基线不得设置该过滤变量。
+
 脚本为每个场景保留独立样本并输出中位数，检查：
 
 - Shell visible、FCP、LCP、Swap core ready、CLS、long task 和 load 时间；
 - Core Ready 前、Core Ready 至 LCP、LCP 后三个阶段的 JS 请求数与传输体积；
 - `evm-viem + evm-crypto` 是否在 LCP 前出现；已授权 Solana SDK 允许复用 Noble `evm-crypto` 共享 vendor，但仍禁止 `EvmShell`、`SwapPage`、`evm-viem` 与 `evm-runtime`；
-- BSC/Base/Ethereum 冷启动 RPC 数量及 EVM/生态双向热切换新增资源；
+- BSC/Base/Ethereum/Arbitrum 冷启动 RPC 数量及 EVM/生态双向热切换新增资源；
 - 是否下载 `EvmShell`、`evm-viem`、`evm-runtime`、`SolanaShell`，以及已废弃的 `SolanaShellEntry` 是否意外回流；
 - forbidden local resource（含未发生 Tooltip 意图时的 `tooltip-portal`）和页面横向溢出。
-- BSC/Base/Ethereum 默认 Native 输入不得下载 `allowance-preload-runtime`。
+- BSC/Base/Ethereum/Arbitrum 默认 Native 输入不得下载 `allowance-preload-runtime`。
 - Core Ready 后任意 100ms 窗口不得同时启动多个 gzip 大于 20KiB 的脚本 runtime。
 
-2026-07-24 启动依赖并发与语言包直连完成后，18 类场景均完成 3 次 Fast 4G + 4× CPU 测量。BSC/Base/Ethereum 冷启动 Core JS 分别为 86.79/86.25/86.35KiB；Ethereum 未授权/已授权 Core Ready 中位数为 2011/2021ms，相对上一轮约改善 133/116ms。该耗时受机器与浏览器调度影响，只把依赖并发、传输字节和严格边界作为稳定回归结论。全部样本无 forbidden resource、应用 console error、横向溢出或 Core 后大 runtime 同窗启动；详细时序继续只保存在本地 `.tmp/first-screen-load-latest.json`。
+2026-07-24 接入 Arbitrum 后，28 类场景完成 3 次 Fast 4G + 4× CPU 矩阵。首次矩阵仅发现 Arbitrum 已授权冷启动后台误载 BSC legacy `handler-pool-types`；将 pool detection 收敛为 legacy Handler 分支动态导入后，三轮定向复测 Core Ready 中位数为 2028ms、Core JS 为 87.10KiB。其余场景原矩阵已通过，修复后 Arbitrum 定向样本同样无 forbidden resource、应用 console error、横向溢出或 Core 后大 runtime 同窗启动；详细时序继续只保存在本地 `.tmp/first-screen-load-latest.json`。
 
 当前 logo 已由 1176×1176、25.2KB 的源图收敛为满足 36px 展示所需的 128×128、6.5KB PNG；首屏品牌图显式提供尺寸、异步解码和高优先级提示。
 

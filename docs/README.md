@@ -1,6 +1,6 @@
 # W 文档入口
 
-更新时间：2026-07-23
+更新时间：2026-07-24
 
 本目录只保留当前有效的规则、实现状态、开发索引、专项接入说明、人工验收入口，以及用户明确要求保留的待执行开发计划。不保留逐任务完成流水、已完成设计草案、临时排查记录和已被当前规范吸收的原始 handoff；历史过程统一从 Git 查询。
 
@@ -23,14 +23,15 @@
 | 前端开发 | [`legacy-device-compatibility.md`](legacy-device-compatibility.md) | 旧移动浏览器支持基线、CSS/语义门禁与视觉回归矩阵 |
 | 前端开发 | [`evm-chain-integration-standard.md`](evm-chain-integration-standard.md) | 以 Base 为基准的其他 EVM 主网参数、Handler、Profile、加载与验收准则 |
 | 前端开发 | [`ethereum-mainnet-integration-plan.md`](ethereum-mainnet-integration-plan.md) | Ethereum Mainnet 参数核验、共享运行时改造、Handler、EIP-1559、加载与发布计划 |
-| 待执行计划 | [`plans/arbitrum-one-mainnet-integration-plan.md`](plans/arbitrum-one-mainnet-integration-plan.md) | Arbitrum One 参数冻结、Handler、Profile、RPC、加载隔离与发布验收计划 |
+| 前端开发 | [`plans/arbitrum-one-mainnet-integration-plan.md`](plans/arbitrum-one-mainnet-integration-plan.md) | Arbitrum One 参数冻结、Handler、Profile、RPC、加载隔离与发布验收记录 |
 | 前端开发 | [`rpc-node-management.md`](rpc-node-management.md) | EVM RPC 节点录入、能力校验、运行时测速和故障切换 |
 | RouteFi | [`routefi-onchain-integration.md`](routefi-onchain-integration.md) | Onchain V1 询价、固定路线提交与 Handler 规则 |
 | RouteFi | [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md) | route leg、venue、pool/poolId 展示规则 |
 | 人工验收 | [`manual-verification/README.md`](manual-verification/README.md) | 真实钱包、真实 App、真实交易和链级样本验收入口 |
 | 人工验收 | [`manual-verification/base-mainnet.md`](manual-verification/base-mainnet.md) | Base Mainnet 的生产 Origin、钱包、Gas、Swap 与 Liquidity 验收清单 |
+| 人工验收 | [`manual-verification/arbitrum-one-mainnet.md`](manual-verification/arbitrum-one-mainnet.md) | Arbitrum One 的真实钱包 Swap、Gas 与 Liquidity 写入验收清单 |
 | 安全审查 | [`audits/base-handler-predeploy-audit.md`](audits/base-handler-predeploy-audit.md) | Base Handler 部署前发现、修复和生产启用安全边界 |
-| 安全审查 | [`audits/arbitrum-handler-predeploy-audit.md`](audits/arbitrum-handler-predeploy-audit.md) | Arbitrum One Handler 候选、链级依赖、双 RPC 与部署前门禁 |
+| 安全审查 | [`audits/arbitrum-handler-predeploy-audit.md`](audits/arbitrum-handler-predeploy-audit.md) | Arbitrum One Handler 候选、部署、充值、双 RPC 与 funded 门禁 |
 | 后端交付 | [`backend/README.md`](backend/README.md) | 后端交付入口 |
 | 后端交付 | [`backend/static-json-data-backend-integration.md`](backend/static-json-data-backend-integration.md) | 当前静态 JSON 数据发布契约 |
 | 后端交付 | [`backend/announcements-static-json-backend-plan.md`](backend/announcements-static-json-backend-plan.md) | 公告静态 JSON 的后端增量开发与对接计划 |

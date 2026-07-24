@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-状态：Phase 0～1 与 Phase 2 的部署后未充值验收已完成，当前等待用户向已核验 Handler 精确充值 `0.0001 ETH`；前端 Profile、RPC 生产配置和 Chain Registry 尚未启用。仍不代表 Arbitrum One 已进入生产支持范围，也不授权自动充值、授权代币或广播交易。
+状态：Phase 0～5 的代码与只读门禁已完成。Handler 已部署、精确充值 `0.0001 ETH` 并通过 funded 验收；前端 Profile、RPC、Chain Registry、自动化和构建门禁已启用。剩余范围仅为真实钱包 Swap/Liquidity 等写入的人工验收，本计划不授权自动授权代币、签名或广播交易。
 
 依据：
 
@@ -43,7 +43,7 @@ Arbitrum Handler 必须以当前已部署并完成 funded 验收的 Base/Ethereu
 - 候选源码：`ca/arbitrum/Handler.sol`
 - 已核验 Handler：`0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`
 - 部署交易：`0x6d5802443df992189588b89d58bc5b9d2f6eb7602647badfefefd8208bc32f98`
-- 部署记录：`ca/arbitrum/deployments/arbitrum-one-mainnet.json`，充值交易仍为 `null`
+- 部署记录：`ca/arbitrum/deployments/arbitrum-one-mainnet.json`
 - 部署前审查：[`../audits/arbitrum-handler-predeploy-audit.md`](../audits/arbitrum-handler-predeploy-audit.md)
 - source SHA-256：`ee7c7d256293107ed7f6e0c9f3dbc9f8918243bc940b9b42e7f152fad5738d7f`
 - creation：15,298 bytes，hash `0x41d12c2d969548a6c451ededd7c654efd669af8b452f8885a964f1a0a69b465a`
@@ -51,8 +51,10 @@ Arbitrum Handler 必须以当前已部署并完成 funded 验收的 Base/Ethereu
 - PublicNode 与 Arbitrum 官方 RPC 均通过 internal-anchor、`POOL_SPOT`、`QUOTE_ESTIMATE`、Oracle stale、Sequencer down/`startedAt=0`、25M GasCap 与单 token 隔离门禁。
 - 部署交易在区块 `487200166` 成功直接创建合约；部署者与 immutable owner 均为 `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`，creation input 与本地候选一致，三个 EIP-1967 槽均为零。
 - PublicNode 与 Arbitrum 官方 RPC 返回相同的 15,219-byte runtime 和 hash `0xa451250b21ab88d1e0fa2e6547bc6301e740896d14495a2f0217cf8bfe660ff6`。
-- 安全 Harness、真实 RouteFi state override 三阶段测税和提款脚本测试通过；自动化没有签名、部署、充值或广播交易。
-- 下一门禁：同一部署钱包向 `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 精确转入 `0.0001 ETH`、空 calldata，并提供完整 Arbiscan 充值交易哈希。
+- 充值交易 `0x29f2ff0d22a2d098b4da4504de9c39044eaa9e380064674a9704a684e5bf80a3` 在区块 `487201845` 成功；发送方为同一部署钱包、接收方为 Handler、value 为 `0.0001 ETH`、calldata 为空。
+- 安全 Harness、真实 RouteFi funded 三阶段测税和提款脚本测试通过；`statusBits=7`、`failedStage=0` 且调用前后余额保持 `0.0001 ETH`。自动化没有签名、部署、充值或广播交易。
+- 真实部署地址的 ETH/WETH 当前价为 `ORACLE`，USDC/USD₮0/DAI 为 `POOL_SPOT`；PublicNode 与 Arbitrum 官方 RPC 结果一致。
+- 前端 Descriptor、Registration、Feature Profile、资产映射、RPC、首屏隔离门禁与生产构建已完成；剩余真实钱包写入移入 [`../manual-verification/arbitrum-one-mainnet.md`](../manual-verification/arbitrum-one-mainnet.md)。
 
 ## 2. 用户原始参数
 
@@ -348,9 +350,9 @@ ca/arbitrum/
 8. 使用真实预充值余额执行三阶段测税 `eth_call`，要求 `statusBits=7`、`failedStage=0` 且调用前后余额不变；funded 门禁不得继续使用余额 state override。
 9. 更新 `deployments/arbitrum-one-mainnet.json`，同时记录 EIP-55 Handler 地址、`deploymentTxHash` 与 `fundingTxHash`；前端 Handler Profile 只使用同一已验收地址。
 
-门禁：部署与 funded 验收通过前，Chain ID `42161` 不进入生产可选 Registry。
+完成结果：部署与 funded 验收通过后，Chain ID `42161` 已进入生产可选 Registry；真实钱包写入仍不由本阶段自动执行。
 
-### Phase 3：链级前端接入
+### Phase 3：链级前端接入（已完成）
 
 最小 App 层：
 
@@ -386,7 +388,7 @@ src/ecosystems/evm/config/profiles/arbitrum/liquidity.ts
 - Liquidity 复用通用 V2/V3 Adapter，不复制 adapter base。
 - `chain-registry.ts` 仅在 Handler 完整验收后增加 Chain ID `42161` 动态 import。
 
-### Phase 4：Gas、刷新与 Arbitrum L2 费用
+### Phase 4：Gas、刷新与 Arbitrum L2 费用（已完成）
 
 - 默认档继续实时读取 `eth_gasPrice`，设置弹层最多显示小数点后 3 位；原始 wei 值不因展示截断而改变。
 - 当用户选择默认 Gas 且存在活动金额时，GasPrice 查询加入 Handler 现价周期的同一 `833ms` tick；固定 `standard/fast/instant` 档不轮询。
@@ -396,7 +398,9 @@ src/ecosystems/evm/config/profiles/arbitrum/liquidity.ts
 - RouteFi approve/swap、普通发送、Native MAX、EIP-5792 batch、V2/V3 Liquidity 使用同一最终 `gasPrice` override。
 - 使用 Arbitrum `ArbGasInfo`/`NodeInterface` 与真实 `eth_estimateGas` 只读校验 L1 calldata 费用已体现在估算和 Native MAX 预算中；仅在证明共享公式不足时新增 Arbitrum 专属费用适配，不预先复制一套交易模型。
 
-### Phase 5：RPC、自动化、首屏与性能门禁
+完成结果：默认 Gas 与 Handler 价格共用 `833ms` 刷新 tick，固定档及最新网络最低值门禁已配置；PublicNode 与 Arbitrum 官方 RPC 的 `eth_estimateGas` 和 NodeInterface `gasEstimateComponents` 返回一致总 gas，且可拆出 L1 component，因此继续使用共享估算/Native MAX 模型。
+
+### Phase 5：RPC、自动化、首屏与性能门禁（代码与自动化已完成）
 
 RPC：
 
@@ -432,6 +436,14 @@ RPC：
 - 既有 BSC/Base/Ethereum/Solana 基线场景继续保留。
 
 每个 Fast 4G + 4× CPU 场景至少执行 3 次并取中位数。新增链不得造成其他链 Core JS、Core Ready、横向溢出、控制台错误或 Core 后大 runtime 并发突发回退。
+
+完成结果：
+
+- HTTP 顺序为 NodeReal、PublicNode、Arbitrum 官方 RPC；WSS 为 dRPC、PublicNode。已移除不可用的 `https://arb-rpc.keccak.io`。
+- 三个 HTTP endpoint 均通过 Chain ID、生产 Origin POST 和 OPTIONS CORS；NodeReal 为 `batchSupported=false`，PublicNode 与官方 RPC 为 `batchSupported=true`。
+- Arbitrum Profile 已形成独立 `evm-profile-arbitrum` chunk；首屏 forbidden symbols、逐链 Profile 隔离、冷/热切链测量场景和既有链回归矩阵已加入门禁。
+- 三轮完整 Fast 4G + 4× CPU 矩阵首次发现 Arbitrum 已授权冷启动在后台误载 BSC `handler-pool-types`；已把 legacy pool detection 改为仅在 legacy Handler 分支动态导入。修复后三轮定向复测为 Core Ready 中位数 `2,028ms`、Core JS `87.10KiB`，禁止资源、控制台错误、横向溢出和大 runtime burst 均为零。
+- 单元测试、TypeScript、lint、RPC、静态资源、内部 RPC 泄漏、生产构建和严格首屏边界已通过；真实钱包写入验收不纳入自动化。
 
 验证命令：
 

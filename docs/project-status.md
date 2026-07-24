@@ -6,9 +6,9 @@
 
 - 对外品牌为 `MuskSwap`，内部代码命名空间和 localStorage key 保持 `W` / `w`。
 - 项目是 Vite 构建的静态 Web3 前端，生产范围包含前端、BSC `contracts/Handler.sol`、Base `ca/base/Handler.sol` 与 Ethereum `ca/ethereum/Handler.sol`，不依赖自建生产报价/签名后端。
-- 当前全局网络入口开放 BSC、Base、Ethereum 与 Solana；三条 EVM 链共享按 chainId 参数化的 EVM runtime，BSC 仍是无历史偏好时的默认 EVM 链。
-- 普通 BSC/Base/Ethereum Swap 使用 RouteFi Onchain V1；BSC 的 FourMeme、OpenFour、Flap 内盘由前端直连合约；原生币与 wrapped native 使用 WETH9 直连。
-- Solana 已实现独立 Swap runtime；EVM 流动性只支持 V2/V3，其中 Base 与 Ethereum 只开放 Uniswap V2/V3。
+- 当前全局网络入口开放 BSC、Base、Ethereum、Arbitrum One 与 Solana；四条 EVM 链共享按 chainId 参数化的 EVM runtime，BSC 仍是无历史偏好时的默认 EVM 链。
+- 普通 BSC/Base/Ethereum/Arbitrum Swap 使用 RouteFi Onchain V1；BSC 的 FourMeme、OpenFour、Flap 内盘由前端直连合约；原生币与 wrapped native 使用 WETH9 直连。
+- Solana 已实现独立 Swap runtime；EVM 流动性只支持 V2/V3，其中 Base、Ethereum 与 Arbitrum 只开放 Uniswap V2/V3。
 
 ## Base Mainnet 接入
 
@@ -30,12 +30,16 @@
 - 最终回归已通过 235 个单测文件/1522 项单元测试与 25 项 Chromium E2E，TypeScript、lint、RPC、i18n、静态资源、生产日志、Vite 生产构建、Bundle 和严格首屏门禁均通过。当前 SwapPage 为 21,126B/20.63KiB、LiquidityPage 为 14,384B/14.05KiB；18 类首屏场景及 Chrome 只读验收确认 Ethereum、BSC、Base、Solana 的加载与状态隔离，无禁止资源、应用控制台错误或横向溢出。当前生产 Origin `https://app.muskswap.club` 已对四个 Ethereum RPC 完成 OPTIONS/POST CORS 复核。
 - Ethereum Gas/Token/RouteFi/Handler/Liquidity Profile 保持独立 `evm-profile-ethereum` chunk，Registration 与 selection capability 保持独立；Registration 与同链 Profile chunk 已改为并发起步，非英文 runtime 语言包移除二级 loader 瀑布。三轮 Fast 4G + 4× CPU 复测中，BSC/Base/Ethereum 冷启动 Core JS 分别为 86.79/86.25/86.35KiB；Ethereum 未授权/已授权 Core Ready 中位数为 2011/2021ms，相对上一轮本机观测约改善 133/116ms，既有链 forbidden resource 与加载隔离门禁均未回退。
 
-## Arbitrum One 接入候选
+## Arbitrum One 接入
 
-- Arbitrum One（Chain ID `42161`）尚未进入生产网络列表。Handler `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 已部署并通过 creation/runtime、owner、EIP-1967 非代理槽、零余额及 state override 三阶段测税验收；充值交易仍为 `null`，前端 Profile、RPC 生产配置与 Chain Registry 均未启用。
-- 候选使用 WETH `0x82aF49447D8a07e3bd95BD0d56f35241523fBab1`、Chainlink ETH/USD `0x639Fe6ab55C921f74e7fac1ee960C0B6293ba612` 和 Sequencer Feed `0xFdB631F5EE196F0ed6FAa767959853A9F217697D`。QuoteEngine `0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09` 与 SwapExecutor `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` 继续由调用方传入，不固化在 Handler runtime。
-- PublicNode 与 Arbitrum 官方 RPC 均通过 ETH/WETH Oracle、USDC/USD₮0/DAI `POOL_SPOT`、模拟未知协议 `QUOTE_ESTIMATE`、Oracle stale、Sequencer down/`startedAt=0`、25M GasCap 和单 token 隔离。安全 Harness、RouteFi Exact Input/Exact Output、WETH9、Multicall3、双 RPC runtime、state override 三阶段测税与提款工具测试通过；自动化全程未签名、部署、充值或广播交易。
-- 当前 source SHA-256 为 `ee7c7d256293107ed7f6e0c9f3dbc9f8918243bc940b9b42e7f152fad5738d7f`，creation 为 15,298 bytes、hash `0x41d12c2d969548a6c451ededd7c654efd669af8b452f8885a964f1a0a69b465a`；已部署 runtime 为 15,219 bytes、hash `0xa451250b21ab88d1e0fa2e6547bc6301e740896d14495a2f0217cf8bfe660ff6`。下一步充值 `0.0001 ETH` 并完成真实余额验收后，才继续前端生产接入。
+- Arbitrum One（Chain ID `42161`）已进入生产网络列表。Handler `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 的部署交易 `0x6d5802443df992189588b89d58bc5b9d2f6eb7602647badfefefd8208bc32f98` 与充值交易 `0x29f2ff0d22a2d098b4da4504de9c39044eaa9e380064674a9704a684e5bf80a3` 均成功；部署钱包、immutable owner、充值发送方均为 `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`，余额精确为 `0.0001 ETH`。
+- 链级配置使用 WETH `0x82aF49447D8a07e3bd95BD0d56f35241523fBab1`、Chainlink ETH/USD `0x639Fe6ab55C921f74e7fac1ee960C0B6293ba612` 和 Sequencer Feed `0xFdB631F5EE196F0ed6FAa767959853A9F217697D`。QuoteEngine `0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09` 与 SwapExecutor `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` 由前端当前链 RouteFi Profile 传入，不固化在 Handler runtime。
+- PublicNode 与 Arbitrum 官方 RPC 均通过真实部署地址的 ETH/WETH `ORACLE`、USDC/USD₮0/DAI `POOL_SPOT`，以及候选阶段的未知协议 `QUOTE_ESTIMATE`、Oracle stale、Sequencer down/`startedAt=0`、25M GasCap 和单 token 隔离。funded 三阶段测税返回 `statusBits=7`、`failedStage=0` 且余额不变；安全 Harness、RouteFi Exact Input/Exact Output、WETH9、Multicall3、双 RPC runtime 与提款工具测试通过。
+- 前端已启用独立 Descriptor、Registration、Token/Gas/RouteFi/Handler/Liquidity Profile、资产映射和五个生产 RPC；常用币为 ETH/WETH/USDC/USD₮0/DAI，默认币对为 ETH → USDC。Gas 固定档为 0.03/0.1/0.5 gwei，默认档实时读取 `eth_gasPrice`；`expectedBlockTimeMs=250` 派生 `833ms` 活跃刷新与 `1,666ms` freshness。
+- `eth_estimateGas` 与 Arbitrum NodeInterface `gasEstimateComponents` 对照确认总估算已包含 L1 calldata gas component，共享 Swap、Native MAX 与 Liquidity 预算无需新增 Arbitrum 专属交易模型。链切换仍先 quick probe，完整测速延后到空闲阶段；Arbitrum Profile 保持独立 `evm-profile-arbitrum` chunk，不进入其他链首屏闭包。
+- 三轮 Fast 4G + 4× CPU 首屏矩阵发现并修复 Arbitrum 已授权冷启动误载 BSC legacy `handler-pool-types`：pool detection 现仅在 legacy Handler 路径动态加载。修复后三轮 Arbitrum 已授权冷启动 Core Ready 中位数为 `2,028ms`、Core JS 为 `87.10KiB`，禁止资源、控制台错误、横向溢出与大 runtime burst 均为零。
+- 最终门禁通过 238 个单测文件/1,547 项单元测试与 31 项 Chromium E2E；lint、TypeScript、RPC 配置、i18n、静态资源、CSS 兼容、生产日志、Vite 构建、Bundle 与严格首屏边界均通过。Bundle 报告确认六个 Arbitrum Profile 模块的静态引用数为零。
+- 当前 source SHA-256 为 `ee7c7d256293107ed7f6e0c9f3dbc9f8918243bc940b9b42e7f152fad5738d7f`，creation 为 15,298 bytes、hash `0x41d12c2d969548a6c451ededd7c654efd669af8b452f8885a964f1a0a69b465a`；已部署 runtime 为 15,219 bytes、hash `0xa451250b21ab88d1e0fa2e6547bc6301e740896d14495a2f0217cf8bfe660ff6`。
 - 当前事实、部署参数、剩余门禁与验收顺序统一以 [`plans/arbitrum-one-mainnet-integration-plan.md`](plans/arbitrum-one-mainnet-integration-plan.md) 和 [`audits/arbitrum-handler-predeploy-audit.md`](audits/arbitrum-handler-predeploy-audit.md) 为准。
 
 ## 已实现功能
@@ -168,7 +172,7 @@
 - 2026-07-22 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算与内部 RPC 泄漏检查通过，934 modules transformed；严格首屏 runtime 边界检查报告 Solana 静态闭包36.01KB，较36KB硬门禁高0.01KB，公告仍未回流首屏闭包或初始 CSS。当前关键产物严格门禁口径 gzip：SwapPage 21.11KB、SolanaShell 15.16KB、Solana 静态闭包36.01KB、初始 CSS 9.72KB；Vite 展示 App 7.57KB、EvmShell 6.53KB，公告 JS/CSS 后置 chunk 分别为4.22KB/0.82KB，最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
 - 2026-07-22 全局公告前端已完成：1419 项单元测试、lint、RPC 配置、i18n、TypeScript、静态资源预算与生产日志通过；本地内容寻址 fixture 保留第 5 条长公告。Control Chrome 覆盖 1310×900 桌面与 390×844 移动端，确认弹层高度均精确为视口 60%、标题竖线与时间线零偏差对齐、正文区水平内边距为 0、日期为 12px 且无最小高度、长内容独立滚动、标题固定、中央定位和背景滚动锁；浅色与深色主题均确认最新节点、日期及其到第二节点的首段轨道使用主题强调色，首段长度会随最新长公告高度动态连接两节点中心，其余轨道、历史节点及历史日期使用低对比度主题色，控制台无错误。此前的遮罩不可关闭、首屏网络弹层阻塞及阅读记录刷新去重验证继续有效。完整 E2E 为23/24通过，剩余 `solana-swap.spec.ts` 的既有“路径摘要不含 Jupiter”断言与当前路径箭头协议文字行为不一致，不属于公告改动；当前全量检查剩余 Solana 静态闭包超预算0.01KB，公告 feature 未进入该闭包。
 - 2026-07-22 开发环境静态 JSON 数据源已从强制 `/testResources` 切回 `VITE_STATIC_DATA_BASE_URL` 配置的线上服务，生产配置行为不变；线上 Manifest `schemaVersion=2` 且包含 announcements entry，当前公告 payload 为合法空列表。31 项静态数据/公告定向测试、1419 项全量单元测试、TypeScript、lint、RPC、i18n、静态资源与生产日志检查通过；Control Chrome 确认开发页面 Banner 图片从 `https://app.muskswap.club/data/**` 加载、公告弹层显示“暂无公告”且控制台无警告或错误。完整 `pnpm run check` 仍只剩已记录的 Solana 静态闭包36.01KB超出36KB门禁0.01KB。
-- 本地首屏测量固定覆盖桌面/移动无钱包、BSC/Base/Ethereum 未授权与已授权冷启动、三条 EVM 链双向热切换、Solana 冷启动及 Solana↔Ethereum 共 18 类 profile；最新 3 次 Fast 4G + 4× CPU 测量全部通过，无禁止 chunk、console error、横向溢出或 Core 后 20KiB runtime 同窗启动。时序明细只保存在 `.tmp/first-screen-load-latest.json`。
+- 本地首屏测量固定覆盖桌面/移动无钱包、BSC/Base/Ethereum/Arbitrum 未授权与已授权冷启动、四条 EVM 链双向热切换、Solana 冷启动及 Solana↔Ethereum/Arbitrum 共 28 类 profile；最新三轮矩阵发现的 Arbitrum 已授权 legacy pool chunk 回流已修复并完成三轮定向复测，全部场景无禁止 chunk、console error、横向溢出或 Core 后 20KiB runtime 同窗启动。时序明细只保存在 `.tmp/first-screen-load-latest.json`。
 - RouteFi 原生币 MAX 当前按 2,500,000 gas 初始安全预算预留费用；route-specific 成功预估会在当前会话以额外 10% headroom 收敛预算，最终交易仍必须通过实时 `eth_estimateGas`。
 - 2026-07-21 合约错误统一解析改动的 86 项定向单元测试、TypeScript、全量 lint 和 i18n 均通过；全量单元测试为 1369/1372 通过，剩余 3 项仍是仓库既有静态数据 fixture 与 manifest SHA-256 不一致（BSC token list、BSC ranking 及 banner 联动校验），与本轮错误解析无关。
 - 2026-07-21 移动端设置弹层键盘适配的 25 项定向单元测试、TypeScript、全量 lint、i18n 和生产构建门禁通过；Chrome 以 390×844 → 390×520 模拟软键盘压缩后，设置弹层底部跟随至 520px，自定义滑点输入框位于 375–391px 可见区域。全量单元测试为 1370/1373 通过，剩余仍是上述 3 项既有静态数据 hash 不一致。
@@ -192,6 +196,7 @@
 
 - 当前无公告静态 JSON 对接待办；线上 Manifest 已启用该资源，当前 payload 为合法空列表，后续由管理员直接维护发布。
 - Ethereum Mainnet 的代码、Handler、充值、生产 Registry、自动化、当前生产 Origin CORS 与 Chrome 只读验收已全部完成；Uniswap V3 mint/add liquidity 已完成一笔真实主网验证。剩余 RouteFi Approve/Swap、V2 add/remove 与 V3 increase/decrease/collect/burn 仍需用户逐笔确认完整目标地址和金额。
+- Arbitrum One 的 Handler、充值、生产 Registry、RPC CORS、自动化与构建门禁已完成；真实钱包 RouteFi Swap 与 Uniswap V2/V3 Liquidity 写入仍需用户逐笔确认，详见 [`manual-verification/arbitrum-one-mainnet.md`](manual-verification/arbitrum-one-mainnet.md)。
 
 Base 的生产 Origin/CORS、真实钱包切链以及小额 Swap/Liquidity 写入仍待人工验收，详见 [`manual-verification/base-mainnet.md`](manual-verification/base-mainnet.md)。任何真实主网写入都需要用户再次确认完整目标地址和金额。
 

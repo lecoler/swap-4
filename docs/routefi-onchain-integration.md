@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-本文描述当前 BSC、Base 与 Ethereum 普通 Swap 的有效实现，以及 Base/Ethereum internal-anchor Handler 的生产边界。旧 Java API、Fast Swap、迁移过程和单次链上排查快照不再保留；历史实现请查 Git。路线协议与池字段见 [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md)。
+本文描述当前 BSC、Base、Ethereum 与 Arbitrum One 普通 Swap 的有效实现，以及 Base/Ethereum/Arbitrum internal-anchor Handler 的生产边界。旧 Java API、Fast Swap、迁移过程和单次链上排查快照不再保留；历史实现请查 Git。路线协议与池字段见 [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md)。
 
 ## 当前边界
 
@@ -11,8 +11,8 @@
 | 询价 | 前端直连 `QuoteEngine`；`quoteBestExactInput/Output` 发现 Route，`quoteRouteExactInput/Output` 按固定 Route 更新数量 |
 | 交易 | 用户钱包直接调用 `SwapExecutor`，Handler 不参与用户交易提交 |
 | 授权 | ERC-20 向 `SwapExecutor` 授权；raw allowance 按 chain/account/token/spender 缓存 |
-| 测税与价格 | BSC Handler 提供池类型、legacy 价格与分级测税；Base/Ethereum 生产 v2 提供 internal-anchor 展示价格与 routed tax，不参与用户交易 |
-| 可用网络 | RouteFi 配置并启用 BSC Mainnet、Base Mainnet 与 Ethereum Mainnet |
+| 测税与价格 | BSC Handler 提供池类型、legacy 价格与分级测税；Base/Ethereum/Arbitrum 提供 internal-anchor 展示价格与 routed tax，不参与用户交易 |
+| 可用网络 | RouteFi 配置并启用 BSC Mainnet、Base Mainnet、Ethereum Mainnet 与 Arbitrum One |
 | Native Wrap | `native <-> wrappedNative` 直接调用 WETH9 `deposit/withdraw`，不进入 RouteFi |
 | 后端 | 不依赖自建报价、签名或 token list 后端 |
 
@@ -27,8 +27,9 @@
 | BSC Mainnet | `56` | `0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95` | `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6` | `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` |
 | Base Mainnet | `8453` | `0xad063692b5BfcB2482008af0736Fc3479622E5c8` | `0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3` | `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155` |
 | Ethereum Mainnet | `1` | `0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09` | `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` |
+| Arbitrum One | `42161` | `0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09` | `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
 
-三条 EVM 链的 Native sentinel 均为 `0x0000000000000000000000000000000000000000`，RouteFi 配置滑点为 `100` bps，deadline 为 `300` 秒。各链的 fee 配置与 route/quote cache 按 Chain ID 隔离。
+四条 EVM 链的 Native sentinel 均为 `0x0000000000000000000000000000000000000000`，RouteFi 配置滑点为 `100` bps，deadline 为 `300` 秒。各链的 fee 配置与 route/quote cache 按 Chain ID 隔离。
 
 `defaultSlippageBps` 是 RouteFi 合约配置基线；用户交易的实际滑点仍由自动/手动滑点状态决定，不应把两者混为同一个 UI 默认值。
 
@@ -36,9 +37,9 @@
 
 ## 代币与 FeeMode
 
-- common token 唯一来源为 `src/ecosystems/evm/domains/tokens/common-tokens.ts`：BSC 为 BNB/WBNB/ETH/USDT/USDC/USD1/FIST，Base 为 ETH/WETH/USDC/EURC，Ethereum 为 ETH/WETH/USDC/USDT/DAI。
+- common token 唯一来源为 `src/ecosystems/evm/domains/tokens/common-tokens.ts`：BSC 为 BNB/WBNB/ETH/USDT/USDC/USD1/FIST，Base 为 ETH/WETH/USDC/EURC，Ethereum 为 ETH/WETH/USDC/USDT/DAI，Arbitrum 为 ETH/WETH/USDC/USD₮0/DAI。
 - 普通 RouteFi 交易至少一侧必须是当前链 common token。异常缓存按链回退 BNB/USDT 或 ETH/USDC；选币时若两侧均非常用，保留新选择并把另一侧重置为当前链原生币。
-- BNB 与 Base ETH 在 quote/swap 参数中使用零地址 sentinel。
+- BNB、Base ETH、Ethereum ETH 与 Arbitrum ETH 在 quote/swap 参数中使用零地址 sentinel。
 - `FROM_INPUT=0`：base -> token、base -> base，以及 Handler 买入测税。
 - `FROM_OUTPUT=1`：token -> base，以及 Handler 卖出测税。
 - `FROM_OUTPUT_CONVERT=2` 当前不支持。
@@ -49,7 +50,7 @@
 
 1. 首屏币对恢复、切币、换向或上下文变化后，后台调用一次方向匹配的 `quoteBest*` 发现 Route。
 2. 用户有效金额稳定 100ms 后再次执行 `quoteBest*`，随后以 30 秒为周期刷新 Route；页面隐藏或交易构造/发送期间暂停。
-3. 已有 Route 时，金额变化和按 `floor(expectedBlockTimeMs / 0.3)` 计算的活跃刷新（BSC 1500ms、Base 6666ms）调用 `quoteRoute*`，不等待后台路径发现。
+3. 已有 Route 时，金额变化和按 `floor(expectedBlockTimeMs / 0.3)` 计算的活跃刷新（BSC 1500ms、Base 6666ms、Ethereum 40000ms、Arbitrum 833ms）调用 `quoteRoute*`，不等待后台路径发现。
 4. Seed 与用户金额分 lane 调度；用户请求可抢占 Seed，迟到 Seed、旧金额和旧上下文不得写 Route、显示报价或 executable snapshot。
 5. Exact Input 与 Exact Output 的 Route、缓存和请求上下文完全隔离。
 6. 运输层失败可保留旧 Route；确定性 `NO_ROUTE`、route hash/legs 校验失败才使其失效。
