@@ -2,6 +2,8 @@ import { logDevEvent } from '../../../../shared/debug/dev-event-log';
 import type { WalletState } from './wallet-types';
 
 const DEFAULT_TTL_MS = 15_000;
+const GAS_PRICE_BUFFER_NUMERATOR = 103n;
+const GAS_PRICE_BUFFER_DENOMINATOR = 100n;
 
 const gasPriceCache = new Map<string, { value: string; expiresAt: number }>();
 const gasPriceInFlight = new Map<string, Promise<string>>();
@@ -12,6 +14,13 @@ function now(): number {
 
 function cacheKey(wallet: WalletState): string {
   return `${wallet.walletId}:${wallet.account.toLowerCase()}:${wallet.chainId}`;
+}
+
+function bufferGasPriceWei(value: bigint): string {
+  return (
+    (value * GAS_PRICE_BUFFER_NUMERATOR + GAS_PRICE_BUFFER_DENOMINATOR - 1n)
+    / GAS_PRICE_BUFFER_DENOMINATOR
+  ).toString();
 }
 
 export function getCachedWalletGasPriceWei(wallet?: WalletState): string | undefined {
@@ -27,7 +36,8 @@ function requestWalletGasPriceWei(wallet: WalletState, ttlMs: number): Promise<s
   if (existing) return existing;
 
   const promise = wallet.provider.request<string>({ method: 'eth_gasPrice' })
-    .then((hex) => BigInt(hex).toString())
+    // 默认档在 RPC 查询成功后统一上浮 3%，缓存、展示、预算与交易共用同一完整 Wei。
+    .then((hex) => bufferGasPriceWei(BigInt(hex)))
     .then((value) => {
       gasPriceCache.set(key, { value, expiresAt: now() + ttlMs });
       if (__DEV_EVENT_LOG__) {

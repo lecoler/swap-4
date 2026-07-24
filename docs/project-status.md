@@ -36,7 +36,7 @@
 - Arbitrum One（Chain ID `42161`）已进入生产网络列表。Handler `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 的部署交易 `0x6d5802443df992189588b89d58bc5b9d2f6eb7602647badfefefd8208bc32f98` 与充值交易 `0x29f2ff0d22a2d098b4da4504de9c39044eaa9e380064674a9704a684e5bf80a3` 均成功；部署钱包、immutable owner、充值发送方均为 `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`，余额精确为 `0.0001 ETH`。
 - 链级配置使用 WETH `0x82aF49447D8a07e3bd95BD0d56f35241523fBab1`、Chainlink ETH/USD `0x639Fe6ab55C921f74e7fac1ee960C0B6293ba612` 和 Sequencer Feed `0xFdB631F5EE196F0ed6FAa767959853A9F217697D`。QuoteEngine `0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09` 与 SwapExecutor `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` 由前端当前链 RouteFi Profile 传入，不固化在 Handler runtime。
 - PublicNode 与 Arbitrum 官方 RPC 均通过真实部署地址的 ETH/WETH `ORACLE`、USDC/USD₮0/DAI `POOL_SPOT`，以及候选阶段的未知协议 `QUOTE_ESTIMATE`、Oracle stale、Sequencer down/`startedAt=0`、25M GasCap 和单 token 隔离。funded 三阶段测税返回 `statusBits=7`、`failedStage=0` 且余额不变；安全 Harness、RouteFi Exact Input/Exact Output、WETH9、Multicall3、双 RPC runtime 与提款工具测试通过。
-- 前端已启用独立 Descriptor、Registration、Token/Gas/RouteFi/Handler/Liquidity Profile、资产映射和五个生产 RPC；常用币为 ETH/WETH/USDC/USD₮0/DAI，默认币对为 ETH → USDC。Gas 固定档为 0.03/0.1/0.5 gwei，默认档实时读取 `eth_gasPrice`；`expectedBlockTimeMs=250` 派生 `833ms` 活跃刷新与 `1,666ms` freshness。
+- 前端已启用独立 Descriptor、Registration、Token/Gas/RouteFi/Handler/Liquidity Profile、资产映射和五个生产 RPC；常用币为 ETH/WETH/USDC/USD₮0/DAI，默认币对为 ETH → USDC。Gas 固定档为 0.03/0.1/0.5 gwei，默认档读取 `eth_gasPrice` 后按 Wei 向上取整增加 3% 再缓存；`expectedBlockTimeMs=250` 派生 `833ms` 活跃刷新与 `1,666ms` freshness。
 - Arbitrum 高频出块下，流动性授权/管理不再复用页面初始化时的默认 Gas 快照：每笔估算前即时刷新 `eth_gasPrice` 并把同一完整 Wei 带入估算和发送；若新区块 baseFee 抢先，仅在明确 fee-cap 拒绝且首笔未广播时刷新重试一次。刷新失败交由钱包补全费用，固定档仍保持用户原值，默认 EIP-5792 批次继续由钱包管理 gas；低 fee 错误统一显示本地化提示且不暴露钱包地址和原始费用。
 - `eth_estimateGas` 与 Arbitrum NodeInterface `gasEstimateComponents` 对照确认总估算已包含 L1 calldata gas component，共享 Swap、Native MAX 与 Liquidity 预算无需新增 Arbitrum 专属交易模型。链切换仍先 quick probe，完整测速延后到空闲阶段；Arbitrum Profile 保持独立 `evm-profile-arbitrum` chunk，不进入其他链首屏闭包。
 - Arbitrum、Base、Ethereum 的 selection 已切换为独立 RouteFi-only 余额/metadata runtime，不再加载 BSC pool capability；BSC 内盘初始化 effect 也只在确认内盘模式后动态挂载。成功 Seed Quote 使用轻量失败 reason 解码，完整 Solidity/custom-error 字典只在失败或提交路径加载。最新三轮 Fast 4G + 4× CPU 定向复测中，Arbitrum 未授权/已授权 Core Ready 中位数为 `2025/2045ms`，Base→Arbitrum 热切换为 `2038ms`；三类场景的禁止资源、控制台错误、横向溢出、LCP 前 viem/crypto 与大 runtime burst 均为零。
@@ -163,8 +163,9 @@
   360×740、390×844、768×900、1280×900 视觉回归矩阵，覆盖公共公告入口、
   设置弹层边界、关闭图标居中、选中态和背景滚动锁；兼容约束未引入新的
   依赖或业务 runtime。
-- 2026-07-24 默认 Gas 展示与周期刷新完成：设置弹层只把节点返回的默认
-  Gas Price 四舍五入展示到最多 3 位小数，内部 Wei 和交易参数保持原值；
+- 2026-07-24 默认 Gas 展示与周期刷新完成：节点返回值先按 Wei 向上取整
+  增加 3% 并写入共享缓存，设置弹层把该默认 Gas Price 四舍五入展示到
+  最多 3 位小数，内部 Wei、原生币预算和交易参数保持同一已上浮完整值；
   用户选择默认档且金额有效时，`eth_gasPrice` 与 Handler 当前价进入同一
   链级 scheduler tick 并行刷新，强制绕过普通 15 秒缓存，固定档不轮询，
   节点失败保留最近成功值且不阻断价格刷新。237 个单测文件/1533 项单元

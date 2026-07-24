@@ -21,14 +21,14 @@ describe('wallet gas price', () => {
     clearWalletGasPriceCacheForTests();
   });
 
-  it('loads gas price from wallet provider', async () => {
+  it('buffers the provider gas price by 3% before caching it', async () => {
     const request = vi.fn().mockResolvedValue('0x165a0bc00');
     const wallet = walletWithProvider(request);
 
-    await expect(loadWalletGasPriceWei(wallet)).resolves.toBe('6000000000');
+    await expect(loadWalletGasPriceWei(wallet)).resolves.toBe('6180000000');
 
     expect(request).toHaveBeenCalledWith({ method: 'eth_gasPrice' });
-    expect(getCachedWalletGasPriceWei(wallet)).toBe('6000000000');
+    expect(getCachedWalletGasPriceWei(wallet)).toBe('6180000000');
   });
 
   it('dedupes repeated loads for the same wallet account and chain', async () => {
@@ -46,11 +46,18 @@ describe('wallet gas price', () => {
       .mockResolvedValueOnce('0xbebc200');
     const wallet = walletWithProvider(request);
 
-    await expect(loadWalletGasPriceWei(wallet)).resolves.toBe('100000000');
-    await expect(loadWalletGasPriceWei(wallet)).resolves.toBe('100000000');
-    await expect(refreshWalletGasPriceWei(wallet)).resolves.toBe('200000000');
+    await expect(loadWalletGasPriceWei(wallet)).resolves.toBe('103000000');
+    await expect(loadWalletGasPriceWei(wallet)).resolves.toBe('103000000');
+    await expect(refreshWalletGasPriceWei(wallet)).resolves.toBe('206000000');
 
     expect(request).toHaveBeenCalledTimes(2);
-    expect(getCachedWalletGasPriceWei(wallet)).toBe('200000000');
+    expect(getCachedWalletGasPriceWei(wallet)).toBe('206000000');
+  });
+
+  it('rounds the buffered gas price up to a whole Wei', async () => {
+    const wallet = walletWithProvider(vi.fn().mockResolvedValue('0x65'));
+
+    await expect(loadWalletGasPriceWei(wallet)).resolves.toBe('105');
+    expect(getCachedWalletGasPriceWei(wallet)).toBe('105');
   });
 });
