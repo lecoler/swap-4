@@ -8,8 +8,9 @@
 `scripts/fixtures/xlayer-mainnet-evidence.json` 和
 `scripts/validate-xlayer-candidate.mjs`。验证脚本已在用户 Ankr endpoint
 与 X Layer 官方 RPC 上得到一致结果，全程未签名或广播交易。生产入口仍
-保持关闭；X Layer Handler 当前尚未由用户部署/充值，生产 Handler Profile
-也未创建。只有五个 V2 流动性生命周期、X Layer Handler、Manifest 前端
+保持关闭；X Layer Handler 已由用户部署并通过双 RPC 只读验收，当前余额
+为 `0 OKB`，尚未充值，生产 Handler Profile 也未创建。只有五个 V2
+流动性生命周期、X Layer Handler、Manifest 前端
 容错、加载门禁及全部回归矩阵同时验收后，才允许在最终启用提交中原子
 注册 Chain ID `196` 为可选网络。QuickSwap Algebra V3 仅保留为 RouteFi
 Swap 路径，不纳入流动性管理。Manifest 内容生成与发布由后端负责，不
@@ -37,7 +38,7 @@ X Layer 的 Swap、钱包、交易记录、Gas、Handler 调度和共享 UI 可�
 
 1. 不复制现有 EVM 页面、Swap hook、提交器、Handler 客户端或 V2 Adapter。
 2. QuickSwap Algebra V3 不提供流动性管理，不得为其新增或复用 Uniswap V3/Algebra 流动性 Adapter、固定费率档位或 position 生命周期。
-3. Handler 未由用户部署、充值并通过双 RPC 只读验收前，不注册生产网络，不写零地址或临时地址。
+3. Handler 未由用户部署、充值并通过双 RPC 只读验收前，不注册生产网络，不写零地址或临时地址；当前部署验收已通过，但充值与真实余额验收尚未完成。
 4. X Layer Profile 必须动态加载；RPC、Token、RouteFi、Handler、DEX 地址不得进入 App/entry 首屏静态闭包。
 5. BSC、Base、Ethereum、Arbitrum One、Solana 的默认网络、配置、缓存、风险源、流动性能力和加载性能不得改变。
 6. 本计划不授权部署、充值、授权、签名或广播交易；所有真实主网写入必须由用户逐笔确认。
@@ -228,7 +229,8 @@ Factory 已返回 WOKB/USDC、USDC/WETH、WOKB/WETH 三个 Algebra pool；该结
 
 1. 把链上样本、固定 block、五个 V2 的正式来源与 ABI 证据写入可重复运行的脚本和 fixture。
 2. 五个 V2 的真实余额写入流程尚未完成用户小额主网验收。
-3. X Layer Handler 候选尚未生成、测试、由用户部署和充值。
+3. X Layer Handler 候选已生成、测试并由用户部署；精确充值与真实余额
+   三阶段测税尚未完成。
 4. 全量自动化、Chrome、性能和既有链回归尚未执行。
 
 X Layer 链图、专属 USDC 和四个新增 V2 池图已优化并通过静态资源预算；WETH 使用共享图片，OKB/WOKB 继续复用 653B PNG，QuickSwap 保持 AVIF。Manifest 内容生成、注册和发布由后端负责；前端只负责按约定 schema 消费、失败隔离和字段级降级，Manifest 缺失不得让 X Layer 或其他 UI 整体不可用。
@@ -376,7 +378,8 @@ endpoint 级健康模型。脚本要求通过 `XLAYER_ANKR_RPC_URL` 注入用户
 双 RPC internal-anchor 与安全脚本均已落地。Ankr 与官方 RPC 验证通过，
 creation/runtime 为 `15,399 / 15,321` bytes；固定区块的 QuickSwap
 Algebra 直连 `adapterData` 已冻结，并通过协议类型 `6` 的严格反向路径
-三阶段测税。当前未部署、未充值，生产入口保持关闭。
+三阶段测税。候选现已部署并通过链上只读验收，但尚未充值，生产入口保持
+关闭。
 
 创建：
 
@@ -412,6 +415,21 @@ ca/xlayer/
 本阶段只产出候选、脚本、测试和部署前审查，不部署、不充值。
 
 ### Phase 3：用户部署、充值与链上验收
+
+状态：进行中。2026-07-25 已验证用户部署的 Handler：
+
+- 地址：`0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`
+- [部署交易 `0xd5e850da…e1d3e40`](https://web3.okx.com/zh-hans/explorer/x-layer/evm/tx/0xd5e850da1a909197a577f2fac528f73fcb5cfddb5f6f54077e87fa0e8e1d3e40)
+- X Layer Chain ID `196`，receipt 成功，交易为直接合约创建。
+- 本地 creation 与部署输入一致；runtime 为 `15,321` bytes，hash 为
+  `0x43e5005d51f868fccaa8f2dee052a0d428a66f08bb08455bc60c6b50abc4d9b6`。
+- deployer 与 immutable owner 均为
+  `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`，EIP-1967
+  implementation/admin/beacon 三槽均为零。
+- 用户 Ankr endpoint 与 X Layer 官方 RPC 结果一致；当前余额为 `0 OKB`。
+
+下列第 1–4 步已完成。下一门禁是用户向上述 Handler 精确充值
+`0.001 OKB`（空 calldata）并提供完整交易 hash；随后执行第 6–8 步。
 
 1. 候选通过后通知用户用与既有 Handler 相同的钱包手动部署，构造参数为空。
 2. 用户提供 Handler 地址与完整部署交易 hash。

@@ -187,6 +187,15 @@
   `protocolType=6` 和链级中性回退，BSC 既有映射保持不变。入口门禁测试
   明确断言 Chain ID `196` 仍不存在于 descriptor、AppChain、生产 RPC
   与 Registry；Handler 部署/充值验收前不会创建生产 Handler Profile。
+- 2026-07-25 X Layer Handler 部署阶段完成：用户提供的 checksum 地址
+  `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 与部署交易
+  `0xd5e850da1a909197a577f2fac528f73fcb5cfddb5f6f54077e87fa0e8e1d3e40`
+  已通过用户 Ankr endpoint 与 X Layer 官方 RPC 复核。交易为成功的直接
+  创建，本地 creation 与部署输入一致；15,321-byte runtime hash 为
+  `0x43e5005d51f868fccaa8f2dee052a0d428a66f08bb08455bc60c6b50abc4d9b6`。
+  deployer/owner 一致、EIP-1967 三槽为零、未充值状态下只读安全门禁
+  通过；当前余额为 `0 OKB`，生产入口继续关闭。下一门禁为用户精确充值
+  `0.001 OKB` 并提供完整交易 hash。
 - 2026-07-25 PGP Handler funded 阶段完成：充值交易
   `0x527fb937aa7604e23f1a9b2439ea5af7c1d836cc86354c01f4b53559377decd4`
   已通过 PGP Explorer API 与三个 RPC 复核。发送方为已核验 owner

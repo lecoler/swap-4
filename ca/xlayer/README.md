@@ -1,8 +1,11 @@
 # X Layer Handler 候选
 
 本目录保存 X Layer 主网（Chain ID `196`）的 RouteFi internal-anchor
-Handler 候选、部署记录与只读验证工具。当前 `handlerAddress` 明确为
-`null`，未部署、未充值，也未加入前端生产网络入口。
+Handler 候选、部署记录与只读验证工具。Handler 已由用户部署至
+`0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`，部署交易为
+[`0xd5e850da…e1d3e40`](https://web3.okx.com/zh-hans/explorer/x-layer/evm/tx/0xd5e850da1a909197a577f2fac528f73fcb5cfddb5f6f54077e87fa0e8e1d3e40)。
+双 RPC 已验证 receipt、creation/runtime、immutable owner 与非代理槽。
+当前余额仍为 `0 OKB`，尚未充值，也未加入前端生产网络入口。
 
 ## 行为边界
 
@@ -48,9 +51,9 @@ pnpm run test:handler:xlayer-withdraw
 ```
 
 验证脚本只使用 `eth_call`、状态覆盖和只读 RPC，不签名、不部署、不充值、
-不广播交易。用户部署后，只有地址、部署 hash、充值 hash、owner、
-creation/runtime、非代理槽、双 RPC 与真实余额三阶段测税全部通过，才可
-创建生产 Handler Profile。
+不广播交易。当前部署地址、部署 hash、owner、creation/runtime、非代理槽
+和双 RPC 门禁已通过；只有用户精确充值 `0.001 OKB` 后，充值 hash、真实
+余额三阶段测税也全部通过，才可创建生产 Handler Profile。
 
 提款脚本属于真实链上写入，必须显式选择 `--native` 或 `--token`，并独立
 确认 Handler/token 地址。私钥和 RPC 只从被 Git 忽略的
