@@ -32,11 +32,11 @@
 
 ## Arbitrum One 接入候选
 
-- Arbitrum One（Chain ID `42161`）尚未进入生产网络列表。`ca/arbitrum/Handler.sol` internal-anchor 候选已完成，部署记录中的 Handler 地址、部署交易和充值交易仍全部为 `null`；前端 Profile、RPC 生产配置与 Chain Registry 均未启用。
+- Arbitrum One（Chain ID `42161`）尚未进入生产网络列表。Handler `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 已部署并通过 creation/runtime、owner、EIP-1967 非代理槽、零余额及 state override 三阶段测税验收；充值交易仍为 `null`，前端 Profile、RPC 生产配置与 Chain Registry 均未启用。
 - 候选使用 WETH `0x82aF49447D8a07e3bd95BD0d56f35241523fBab1`、Chainlink ETH/USD `0x639Fe6ab55C921f74e7fac1ee960C0B6293ba612` 和 Sequencer Feed `0xFdB631F5EE196F0ed6FAa767959853A9F217697D`。QuoteEngine `0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09` 与 SwapExecutor `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` 继续由调用方传入，不固化在 Handler runtime。
-- PublicNode 与 Arbitrum 官方 RPC 均通过 ETH/WETH Oracle、USDC/USD₮0/DAI `POOL_SPOT`、模拟未知协议 `QUOTE_ESTIMATE`、Oracle stale、Sequencer down/`startedAt=0`、25M GasCap 和单 token 隔离。安全 Harness、RouteFi Exact Input/Exact Output、WETH9、Multicall3、双 RPC runtime、state override 三阶段测税与提款工具测试通过，全程未签名、部署、充值或广播交易。
-- 当前候选 source SHA-256 为 `ee7c7d256293107ed7f6e0c9f3dbc9f8918243bc940b9b42e7f152fad5738d7f`，creation 为 15,298 bytes、hash `0x41d12c2d969548a6c451ededd7c654efd669af8b452f8885a964f1a0a69b465a`；注入预期 owner 后 runtime 为 15,219 bytes、hash `0xa451250b21ab88d1e0fa2e6547bc6301e740896d14495a2f0217cf8bfe660ff6`。下一步由用户使用既定部署钱包手动部署空构造参数 Handler，完成部署、充值和真实余额验收后才继续前端生产接入。
-- 当前事实、部署参数、剩余门禁与验收顺序统一以 [`ethereum-mainnet-integration-plan.md`](ethereum-mainnet-integration-plan.md) 和 [`manual-verification/ethereum-mainnet.md`](manual-verification/ethereum-mainnet.md) 为准。
+- PublicNode 与 Arbitrum 官方 RPC 均通过 ETH/WETH Oracle、USDC/USD₮0/DAI `POOL_SPOT`、模拟未知协议 `QUOTE_ESTIMATE`、Oracle stale、Sequencer down/`startedAt=0`、25M GasCap 和单 token 隔离。安全 Harness、RouteFi Exact Input/Exact Output、WETH9、Multicall3、双 RPC runtime、state override 三阶段测税与提款工具测试通过；自动化全程未签名、部署、充值或广播交易。
+- 当前 source SHA-256 为 `ee7c7d256293107ed7f6e0c9f3dbc9f8918243bc940b9b42e7f152fad5738d7f`，creation 为 15,298 bytes、hash `0x41d12c2d969548a6c451ededd7c654efd669af8b452f8885a964f1a0a69b465a`；已部署 runtime 为 15,219 bytes、hash `0xa451250b21ab88d1e0fa2e6547bc6301e740896d14495a2f0217cf8bfe660ff6`。下一步充值 `0.0001 ETH` 并完成真实余额验收后，才继续前端生产接入。
+- 当前事实、部署参数、剩余门禁与验收顺序统一以 [`plans/arbitrum-one-mainnet-integration-plan.md`](plans/arbitrum-one-mainnet-integration-plan.md) 和 [`audits/arbitrum-handler-predeploy-audit.md`](audits/arbitrum-handler-predeploy-audit.md) 为准。
 
 ## 已实现功能
 

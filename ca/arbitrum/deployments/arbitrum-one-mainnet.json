@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "chainId": 42161,
-  "handlerAddress": null,
-  "deploymentTxHash": null,
+  "handlerAddress": "0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17",
+  "deploymentTxHash": "0x6d5802443df992189588b89d58bc5b9d2f6eb7602647badfefefd8208bc32f98",
   "fundingTxHash": null
 }

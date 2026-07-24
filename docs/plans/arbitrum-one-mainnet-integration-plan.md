@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-状态：Phase 0 的 Handler 部署前依赖门禁与 Phase 1 已完成，当前等待用户手动部署 Handler；前端 Profile、RPC 生产配置和 Chain Registry 尚未启用。仍不代表 Arbitrum One 已进入生产支持范围，也不授权自动部署、充值 Handler、授权代币或广播交易。
+状态：Phase 0～1 与 Phase 2 的部署后未充值验收已完成，当前等待用户向已核验 Handler 精确充值 `0.0001 ETH`；前端 Profile、RPC 生产配置和 Chain Registry 尚未启用。仍不代表 Arbitrum One 已进入生产支持范围，也不授权自动充值、授权代币或广播交易。
 
 依据：
 
@@ -41,14 +41,18 @@ Arbitrum Handler 必须以当前已部署并完成 funded 验收的 Base/Ethereu
 
 - 分支：`feature/arbitrum-one-integration`
 - 候选源码：`ca/arbitrum/Handler.sol`
-- 部署记录：`ca/arbitrum/deployments/arbitrum-one-mainnet.json`，地址与交易哈希仍全部为 `null`
+- 已核验 Handler：`0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`
+- 部署交易：`0x6d5802443df992189588b89d58bc5b9d2f6eb7602647badfefefd8208bc32f98`
+- 部署记录：`ca/arbitrum/deployments/arbitrum-one-mainnet.json`，充值交易仍为 `null`
 - 部署前审查：[`../audits/arbitrum-handler-predeploy-audit.md`](../audits/arbitrum-handler-predeploy-audit.md)
 - source SHA-256：`ee7c7d256293107ed7f6e0c9f3dbc9f8918243bc940b9b42e7f152fad5738d7f`
 - creation：15,298 bytes，hash `0x41d12c2d969548a6c451ededd7c654efd669af8b452f8885a964f1a0a69b465a`
 - 注入预期 owner 后 runtime：15,219 bytes，hash `0xa451250b21ab88d1e0fa2e6547bc6301e740896d14495a2f0217cf8bfe660ff6`
 - PublicNode 与 Arbitrum 官方 RPC 均通过 internal-anchor、`POOL_SPOT`、`QUOTE_ESTIMATE`、Oracle stale、Sequencer down/`startedAt=0`、25M GasCap 与单 token 隔离门禁。
-- 安全 Harness、真实 RouteFi state override 三阶段测税和提款脚本测试通过；没有部署、签名、充值或广播交易。
-- 下一门禁：用户使用 `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1` 手动部署空构造参数 Handler，并提供完整 EIP-55 合约地址与 Arbiscan 部署交易哈希。
+- 部署交易在区块 `487200166` 成功直接创建合约；部署者与 immutable owner 均为 `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`，creation input 与本地候选一致，三个 EIP-1967 槽均为零。
+- PublicNode 与 Arbitrum 官方 RPC 返回相同的 15,219-byte runtime 和 hash `0xa451250b21ab88d1e0fa2e6547bc6301e740896d14495a2f0217cf8bfe660ff6`。
+- 安全 Harness、真实 RouteFi state override 三阶段测税和提款脚本测试通过；自动化没有签名、部署、充值或广播交易。
+- 下一门禁：同一部署钱包向 `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 精确转入 `0.0001 ETH`、空 calldata，并提供完整 Arbiscan 充值交易哈希。
 
 ## 2. 用户原始参数
 

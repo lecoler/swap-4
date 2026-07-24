@@ -1,6 +1,6 @@
 # Arbitrum One Handler
 
-本目录保存 Arbitrum One（Chain ID `42161`）的 RouteFi internal-anchor Handler 候选、部署记录与只读验证工具。当前候选未部署，前端生产 Registry 不得引用空地址或临时地址。
+本目录保存 Arbitrum One（Chain ID `42161`）的 RouteFi internal-anchor Handler、部署记录与只读验证工具。Handler `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 已部署并通过未充值阶段验收；在 funded 门禁完成前，前端生产 Registry 仍不得启用该地址。
 
 ## 行为边界
 
@@ -45,13 +45,13 @@ pnpm run validate:handler:arbitrum:security:candidate
 pnpm run test:handler:arbitrum-withdraw
 ```
 
-验证脚本使用 `eth_call` 和 `stateOverride`，不会签名、部署、充值或广播交易。候选验证通过后由用户使用与 Base/Ethereum 相同的钱包手动部署，并提供完整 Handler 地址与 Arbiscan 部署交易哈希。
+验证脚本使用 `eth_call` 和 `stateOverride`，不会签名、部署、充值或广播交易。部署交易 `0x6d5802443df992189588b89d58bc5b9d2f6eb7602647badfefefd8208bc32f98` 已通过双 RPC、creation/runtime、owner 与 EIP-1967 非代理槽验收。
 
 ## 部署后流程
 
-1. 把已核验的 EIP-55 Handler 地址和部署交易哈希写入 `deployments/arbitrum-one-mainnet.json`，充值哈希仍保持 `null`。
-2. 执行 `pnpm run validate:handler:arbitrum:security` 核对 creation/runtime、owner、EIP-1967 非代理槽和真实部署交易。
-3. 用户确认后，用同一部署钱包向 Handler 精确充值 `0.0001 ETH`，再记录充值交易哈希。
+1. 已把核验后的 EIP-55 Handler 地址和部署交易哈希写入 `deployments/arbitrum-one-mainnet.json`，充值哈希保持 `null`。
+2. `pnpm run validate:handler:arbitrum:security` 已通过 creation/runtime、owner、EIP-1967 非代理槽和真实部署交易核验。
+3. 下一步由同一部署钱包向 `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 精确充值 `0.0001 ETH`，空 calldata；随后记录充值交易哈希。
 4. 执行 `pnpm run validate:handler:arbitrum:funded`，要求真实余额三阶段测税 `statusBits=7`、`failedStage=0` 且调用前后余额不变。
 5. 以上门禁全部通过后，才允许把 Arbitrum One 注册进生产可选网络。
 

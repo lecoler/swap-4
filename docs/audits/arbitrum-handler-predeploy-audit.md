@@ -80,13 +80,20 @@ PublicNode 与官方 RPC 均通过：
 - 安全 Harness 覆盖 owner、非 owner 提款、token 提款、调用方 RouteFi 地址、严格 Route 反转、错误 Route、虚假卖出与 transfer probe。
 - 真实 QuoteEngine + SwapExecutor 的 `0.0001 ETH -> USDC -> ETH` state override 三阶段测税返回 `statusBits=7`、`failedStage=0`；没有签名或广播交易。
 
-## 5. 部署后仍需完成
+## 5. 真实部署验收进度
 
-候选门禁不能替代真实部署验收。用户部署后必须继续：
+已核验：
 
-1. 核对直接合约创建、receipt、creation input、runtime、immutable owner 和 EIP-1967 非代理槽。
-2. 使用两个独立 RPC 比较真实 Handler runtime。
-3. 在用户明确确认后，由同一部署钱包精确充值 `0.0001 ETH`，并核对目标、value 与空 calldata。
-4. 对真实 Handler 调用 ETH、WETH、USDC、USD₮0、DAI 当前价。
-5. 使用真实余额执行三阶段测税，要求 `statusBits=7`、`failedStage=0` 且余额调用前后不变。
-6. 以上全部通过后才允许写入生产 Handler Profile 和 Chain Registry。
+1. Handler：`0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`。
+2. 部署交易：`0x6d5802443df992189588b89d58bc5b9d2f6eb7602647badfefefd8208bc32f98`，区块 `487200166`，receipt 成功且为直接合约创建。
+3. 部署者与 immutable owner 均为 `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`。
+4. creation input 与本地候选一致；三个 EIP-1967 槽均为零。
+5. PublicNode 与 Arbitrum 官方 RPC 返回相同的 15,219-byte runtime，hash 为 `0xa451250b21ab88d1e0fa2e6547bc6301e740896d14495a2f0217cf8bfe660ff6`。
+6. 当前真实余额为零；使用 state override 的真实 RouteFi 三阶段测税为 `statusBits=7`、`failedStage=0`。
+
+仍需完成：
+
+1. 由同一部署钱包向已核验 Handler 精确充值 `0.0001 ETH`，并核对目标、value 与空 calldata。
+2. 对真实 Handler 调用 ETH、WETH、USDC、USD₮0、DAI 当前价。
+3. 使用真实余额执行三阶段测税，要求 `statusBits=7`、`failedStage=0` 且余额调用前后不变。
+4. 以上全部通过后才允许写入生产 Handler Profile 和 Chain Registry。

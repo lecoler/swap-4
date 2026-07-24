@@ -660,11 +660,14 @@ async function validateDeployedHandler(handler) {
       && /^0x[0-9a-fA-F]{64}$/.test(DEPLOYMENT_RECORD.deploymentTxHash),
     'Arbitrum Handler deployment record must contain a valid deploymentTxHash',
   );
-  assert(
-    typeof DEPLOYMENT_RECORD.fundingTxHash === 'string'
-      && /^0x[0-9a-fA-F]{64}$/.test(DEPLOYMENT_RECORD.fundingTxHash),
-    'Arbitrum Handler deployment record must contain a valid fundingTxHash',
-  );
+  const hasFundingRecord = DEPLOYMENT_RECORD.fundingTxHash !== null;
+  if (hasFundingRecord) {
+    assert(
+      typeof DEPLOYMENT_RECORD.fundingTxHash === 'string'
+        && /^0x[0-9a-fA-F]{64}$/.test(DEPLOYMENT_RECORD.fundingTxHash),
+      'Arbitrum Handler deployment record must contain a valid fundingTxHash',
+    );
+  }
   const endpoint = loadPublicNodeEndpoint();
   const client = createPublicClient({
     chain: arbitrum,
@@ -679,8 +682,6 @@ async function validateDeployedHandler(handler) {
     chainId,
     transaction,
     receipt,
-    fundingTransaction,
-    fundingReceipt,
     code,
     owner,
     balance,
@@ -690,8 +691,6 @@ async function validateDeployedHandler(handler) {
       client.getChainId(),
       client.getTransaction({ hash: DEPLOYMENT_RECORD.deploymentTxHash }),
       client.getTransactionReceipt({ hash: DEPLOYMENT_RECORD.deploymentTxHash }),
-      client.getTransaction({ hash: DEPLOYMENT_RECORD.fundingTxHash }),
-      client.getTransactionReceipt({ hash: DEPLOYMENT_RECORD.fundingTxHash }),
       client.getBytecode({ address: HANDLER_UNDER_TEST }),
       client.readContract({
         address: HANDLER_UNDER_TEST,
@@ -714,21 +713,27 @@ async function validateDeployedHandler(handler) {
       && getAddress(receipt.contractAddress) === HANDLER_UNDER_TEST,
     `Handler deployment receipt address mismatch: ${receipt.contractAddress}`,
   );
-  assert(fundingReceipt.status === 'success', 'Handler funding receipt is not successful');
-  assert(
-    fundingTransaction.to
-      && getAddress(fundingTransaction.to) === HANDLER_UNDER_TEST,
-    `Handler funding target mismatch: ${fundingTransaction.to}`,
-  );
-  assert(
-    getAddress(fundingTransaction.from) === EXPECTED_OWNER,
-    `Handler funder mismatch: ${fundingTransaction.from}`,
-  );
-  assert(
-    fundingTransaction.value === ARBITRUM_HANDLER_TAX_SAMPLE
-      && fundingTransaction.input === '0x',
-    'Handler funding transaction must be an empty-calldata 0.0001 ETH transfer',
-  );
+  if (hasFundingRecord) {
+    const [fundingTransaction, fundingReceipt] = await Promise.all([
+      client.getTransaction({ hash: DEPLOYMENT_RECORD.fundingTxHash }),
+      client.getTransactionReceipt({ hash: DEPLOYMENT_RECORD.fundingTxHash }),
+    ]);
+    assert(fundingReceipt.status === 'success', 'Handler funding receipt is not successful');
+    assert(
+      fundingTransaction.to
+        && getAddress(fundingTransaction.to) === HANDLER_UNDER_TEST,
+      `Handler funding target mismatch: ${fundingTransaction.to}`,
+    );
+    assert(
+      getAddress(fundingTransaction.from) === EXPECTED_OWNER,
+      `Handler funder mismatch: ${fundingTransaction.from}`,
+    );
+    assert(
+      fundingTransaction.value === ARBITRUM_HANDLER_TAX_SAMPLE
+        && fundingTransaction.input === '0x',
+      'Handler funding transaction must be an empty-calldata 0.0001 ETH transfer',
+    );
+  }
   assert(
     keccak256(transaction.input) === keccak256(`0x${handler.evm.bytecode.object}`),
     'Handler deployment creation input does not match the local candidate',
@@ -748,10 +753,14 @@ async function validateDeployedHandler(handler) {
     `deployed Handler owner mismatch: ${owner}`,
   );
   assert(
-    balance === 0n || balance === ARBITRUM_HANDLER_TAX_SAMPLE,
-    `deployed Handler balance must be zero before funding or exactly the 0.0001 ETH tax sample: ${balance}`,
+    hasFundingRecord
+      ? balance === ARBITRUM_HANDLER_TAX_SAMPLE
+      : balance === 0n,
+    hasFundingRecord
+      ? `funded Handler balance must be exactly the 0.0001 ETH tax sample: ${balance}`
+      : `unfunded Handler balance must remain zero until funding is recorded: ${balance}`,
   );
-  const funded = balance === ARBITRUM_HANDLER_TAX_SAMPLE;
+  const funded = hasFundingRecord;
   if (REQUIRE_FUNDED) {
     assert(funded, 'deployed Handler has not received the required 0.0001 ETH tax sample');
   }
