@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-状态：参数已冻结、待执行。用户已于 2026-07-24 确认展示名、Native 精度、默认币对、ApprovalSpender、RouteFi 默认值、Multicall3、tax-only Handler、图标复用和 0.3% 费用展示边界；已完成 EIP-55、三 RPC Chain ID/runtime、Multicall3、RouteFi Onchain V1、PGP V2 Factory/Router/Pair 和远程图片的初步只读核验。尚未修改生产网络、前端配置、RPC JSON、Handler 候选或静态资产。
+状态：参数已冻结、待执行。用户已于 2026-07-24 确认展示名、Native 精度、默认币对、ApprovalSpender、RouteFi 默认值、Multicall3、tax-only Handler、图标复用、0.3% 费用展示边界，以及风险检测/K 线/现价的隐藏规则；已完成 EIP-55、三 RPC Chain ID/runtime、Multicall3、RouteFi Onchain V1、PGP V2 Factory/Router/Pair 和远程图片的初步只读核验。尚未修改生产网络、前端配置、RPC JSON、Handler 候选或静态资产。
 
 本文依据 [`../evm-chain-integration-standard.md`](../evm-chain-integration-standard.md)、当前 Base/Ethereum/Arbitrum 接入实现和 PGP Chain 的只读链上结果制定。本文只授权开发计划、只读核验、代码、测试和文档工作，不授权部署合约、充值、Approve、Swap、添加/移除流动性、签名或广播交易。
 
@@ -15,6 +15,7 @@ PGP（RPC 返回 Chain ID `860621`）的 RouteFi 报价/交易合约与当前 On
 - Liquidity：只开放 PGPSwap V2，复用 `V2LiquidityAdapter`；
 - Gas：使用 legacy `gasPrice`，默认档实时读取 `eth_gasPrice`；
 - Handler：只提供严格固定 Route 的买/卖/转三阶段模拟测税，不提供 token USD 现价；
+- 产品能力：风险来源均不支持时隐藏风险检测，GeckoTerminal 不支持时隐藏 K 线，现价不支持时隐藏整个现价区域；
 - 页面、状态机、钱包、缓存、错误解析、RPC 选择和共享 UI 均不复制。
 
 PGP 的两个原始架构门禁已经解除：
@@ -130,8 +131,10 @@ QuoteEngine 与 SwapExecutor 的源码仍未公开。用户作为合约开发者
 - PGP Multicall3 `0xEFeeC38B53895D8228e2D63AE6e467C0AD6cd629` 已通过浏览器源码、三 RPC runtime/hash、`aggregate3`、`getChainId`、`getEthBalance` 和单项失败隔离验证；
 - canonical 地址 `0xcA11bde05977b3631167028862bE2a173976CA11` 在 Chain ID `860621` 返回空 runtime，因此 PGP 必须使用上述链专属地址；
 - 当前 `chains.ts`、余额、metadata、`readMulticall`、`valueMulticall` 和测试默认每条生产链都使用同一个全局 Multicall3 地址，实施时要改为按链读取地址，同时保持既有链地址不变；
-- GeckoTerminal 当前网络列表未发现 PGP/PGA 对应 network slug，候选值为 `geckoNetwork: null`；
-- GoPlus 与 Honeypot 已确认不支持 Chain ID `860621`。风险与税率候补必须明确显示数据不可用，不能返回 0% 税、虚构“安全”，也不能借用其他链同地址或同 symbol 的结果。
+- GeckoTerminal 当前网络列表未发现 PGP/PGA 对应 network slug，配置为 `geckoNetwork: null`，PGP 不展示 K 线入口、弹窗或空状态，也不发起 GeckoTerminal 请求；
+- GoPlus 与 Honeypot 已确认不支持 Chain ID `860621`。PGP 完全隐藏风险检测入口和弹窗，不发起任何风险来源请求，也不加载风险功能 chunk；
+- Handler 和市场来源都不能提供可信现价。PGP 隐藏整个现价行/区域，不显示 `--`、加载态或“暂无数据”，也不调度现价请求；
+- 上述隐藏只针对 PGP 的明确能力缺失，不得借用其他链同地址或同 symbol 的行情/风险结果。
 
 ### 3.6 图片资源
 
@@ -171,6 +174,10 @@ chain:
   geckoNetwork: null
   multicall3: 0xEFeeC38B53895D8228e2D63AE6e467C0AD6cd629
   feeConfigVersion: "1"
+  uiCapabilities:
+    riskDetection: false
+    kline: false
+    currentPrice: false
 
 commonTokens:
   defaultTokenOut: 0x800E5c441b84a3E809E2ec922BeEE9f32f954B11
@@ -251,12 +258,13 @@ handler:
 
 1. Chain ID `860621`、展示名 `PGP`、key `pgp`、Native `PGA / 18` 和默认币对 `PGA -> FIST`。
 2. PGP 使用链专属 Multicall3 `0xEFeeC38B53895D8228e2D63AE6e467C0AD6cd629`。
-3. Handler 只提供 RouteFi 模拟测税，不提供 PGA/USD 当前价；第三方不支持时行情/风险显示不可用。
+3. Handler 只提供 RouteFi 模拟测税，不提供 PGA/USD 当前价。
 4. SwapExecutor `0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e` 同时是 ApprovalSpender。
 5. QuoteEngine 与 SwapExecutor 为用户自研闭源合约，按用户确认的信任边界接入。
 6. RouteFi 默认滑点 `100 bps`、deadline `300s`。
 7. Native PGA 与 WPGA 复用下载到本地的 PGP 图标。
 8. PGPSwap `0.3%` 只在流动性管理中表述，Swap 主界面不展示。
+9. 风险检测、K 线和现价在 PGP 全部隐藏；不显示入口、弹窗、`--` 或不可用占位，也不发起对应请求。
 
 生产接入前仍需完成：
 
@@ -324,8 +332,9 @@ Registration 要求：
 
 - 顶层只依赖 descriptor、轻量地址和类型；
 - `capabilities.routeFi=true`、`capabilities.handler='tax-only'`、`poolDetection=false`、`internalPools=[]`；
+- Core capability 明确配置 `riskDetection=false`、`kline=false`、`currentPrice=false`，供首屏同步决定 UI 和异步 runtime 是否启用；
 - Handler Profile 使用 `priceMode='none'`、`routedTax=true`、`independentTax=false`；部署/funded 验收前不得用零地址假装已启用；
-- `geckoNetwork=null` 时使用严格不可用降级，不跨链猜测市场；
+- `geckoNetwork=null` 时不注册 K 线能力，不跨链猜测市场；
 - Profile 继续动态加载并形成独立 `evm-profile-pgp` chunk；
 - 复用 `routefi-only-selection-capability.ts`，不加载 BSC 内盘、legacy Handler 或其他链 DEX。
 
@@ -350,7 +359,13 @@ Native PGA 与 WPGA 的 manifest 均引用 `/assets/chains/pgp.svg`，不复制�
 5. 将 PGP 的 `PGA:Notstarted`、`PGA: K`、无 Route、feeMode 和合约 custom error 映射成脱敏本地化消息。
 6. 使用 PGA/WPGA/FIST 覆盖 Exact Input、Exact Output、固定 Route 更新、切向、金额竞态、拒签和 RPC fallback。
 7. 对 ERC-20 输入使用 state override 或无签名样本验证已确认的 approve 目标严格等于 SwapExecutor；授权地址不允许从 Router 或 Pair 推断。
-8. Handler 只启用 routed tax；不得调度 Handler 当前价读取。第三方风险服务不支持 PGP 时显示真实不可用状态，不得把缺失结果伪装成 0% 税。
+8. Handler 只启用 routed tax；不得调度 Handler 当前价读取。
+9. 风险、K 线和现价必须由 Core capability 控制，不能在组件内散落 `chainId === 860621` 特判：
+   - `useTokenRisk` 增加显式 `enabled` 门禁；禁用时不创建客户端、不加载 runtime、不读写缓存、不发请求；
+   - `SwapPanel` 不传 `onOpenRisk`/risk 状态和 `onOpenChart`，从而隐藏风险与 K 线入口；
+   - `SwapPage` 不打开或懒加载 `TokenRiskDialog`、`SwapChartDialog`；
+   - `QuoteDetails` 支持完全省略现价行和刷新进度，不以 `--`、loading 或 RouteFi 汇率 fallback 占位；
+   - tax-only Handler 的测税行继续正常展示，不受现价隐藏影响。
 
 ## 9. Phase 4：PGPSwap V2 流动性
 
@@ -421,7 +436,7 @@ Solidity 候选基于现有 Handler 的安全骨架裁剪：
 - Handler 价格客户端在 `priceMode='none'` 时直接返回空结果，不加载价格 runtime、不发起 Handler 价格调用；
 - routed tax 仍通过 `valueMulticall` 调用 tax-only Handler；
 - `poolDetection=false`、`routedTax=true`、`independentTax=false`；
-- GoPlus/Honeypot 不支持 PGP 时展示“暂无数据”，不得显示 0 税或“安全”；
+- GoPlus/Honeypot 不支持 PGP 时完全关闭风险能力，不展示“暂无数据”、0 税或“安全”；
 - 增加跨链回归，确保 BSC/Base/Ethereum/Arbitrum 的现有 Handler 能力与动态分包不变。
 
 候选只做编译、state override、runtime/hash、安全向量和只读测税；由用户自行部署和充值。Handler 部署地址、部署交易、充值交易与 funded 三阶段验收完成前，不启用生产 Handler Profile。
@@ -440,7 +455,7 @@ Solidity 候选基于现有 Handler 的安全骨架裁剪：
 - PGPSwap V2 Factory `getPair`-only、首期 Pair、Native→WPGA 规范化和 LP 读取；
 - PGPSwap dexType 映射通用 V2 Adapter，不复制 Adapter；
 - PGP 无 V3 时完整性测试按 Profile 实际能力验证；
-- Gecko/GoPlus/Honeypot 不支持时的可控降级；
+- PGP 风险/K 线/现价 capability 为 false 时无入口、无占位、无请求、无相关懒加载 chunk；
 - tax-only Handler 不读取价格、可执行 routed tax、部署前保持禁用；
 - BSC/Base/Ethereum/Arbitrum/Solana 的默认值、Gas、Handler、Liquidity 和缓存 key 回归。
 
@@ -450,6 +465,7 @@ Solidity 候选基于现有 Handler 的安全骨架裁剪：
 - PGP RPC 域名、WPGA、FIST、RouteFi、DEX 和 Handler 地址加入首屏 forbidden symbols；
 - `evm-profile-pgp` 只在 PGP 真实路径加载；
 - PGP 不把 BSC pool detection、内盘、其他链 Profile 或 V3 runtime 带入首屏；
+- PGP 不加载 GoPlus、Honeypot、K 线和 Handler 价格 runtime；切回支持链后这些能力仍可按需加载；
 - 增加 PGP 未授权/已授权冷启动，以及 BSC/Base/Ethereum/Arbitrum/Solana 与 PGP 往返热切链场景；
 - 每个 Fast 4G + 4× CPU 场景至少三次取中位数，预算以 [`../performance-budget.md`](../performance-budget.md) 最新值为准；
 - 检查 Core JS、Core Ready、LCP、横向溢出、控制台错误和 Core 后大 runtime burst。
@@ -484,10 +500,10 @@ pnpm run test:handler:pgp-withdraw
 - RouteFi Exact Input/Output、路径、fee、错误映射和 RPC fallback；
 - PGPSwap V2 池、LP position、Factory `getPair` 查询；
 - 流动性管理展示“池交易费 0.3%”，Swap 主界面不显示该费用；
-- tax-only Handler 只返回 routed tax，当前价与不受支持的第三方风险数据明确不可用；
+- tax-only Handler 只返回 routed tax；风险检测、K 线和现价入口/区域完全不存在，页面无对应 `--` 或不可用占位；
 - 默认 Gas、Gas 预估、Native MAX 和 legacy 交易字段；
 - PGP 与既有五个网络往返后的 quote、allowance、Gas、pool、pending action、交易记录和缓存隔离；
-- 风险/行情服务不可用时无假数据；
+- Network 面板确认不发起 GoPlus、Honeypot、GeckoTerminal 或 Handler 现价请求；
 - 控制台、网络请求、首屏 forbidden、旧移动设备样式和横向溢出。
 
 代码与只读门禁通过后，新建 `docs/manual-verification/pgp-chain-mainnet.md`，由用户逐笔确认真实写入：
@@ -545,6 +561,7 @@ PGP 接入完成必须同时满足：
 - PGP V2 始终通过 Factory `getPair` 取 Pair，不存在本地计算路径；
 - PGPSwap “池交易费 0.3%”只显示在流动性管理，Swap 主界面不显示；
 - tax-only Handler 已完成候选验证、用户部署、充值与 funded 三阶段验收，且没有 Handler 当前价调用；
+- PGP 风险检测、K 线和现价完全隐藏，无入口、弹窗、占位或后台请求；切回支持链后功能不受影响；
 - 所有远程图标已下载、优化并通过静态资源门禁，生产运行时不访问这些图片 URL；
 - PGP Profile 独立动态加载，其他链首屏、功能、缓存和性能无回退；
 - 自动化、构建、Bundle、Chrome 与只读主网检查通过；
