@@ -1,0 +1,6 @@
+.env
+artifacts/
+cache/
+broadcast/
+node_modules/
+*.log

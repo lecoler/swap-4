@@ -78,6 +78,16 @@ function compileCandidate(config) {
           return (1, 1, block.timestamp - 7200, block.timestamp, 1);
         }
       }
+
+      contract UninitializedSequencerFeed {
+        function latestRoundData()
+          external
+          view
+          returns (uint80, int256, uint256, uint256, uint80)
+        {
+          return (1, 0, 0, block.timestamp, 1);
+        }
+      }
     `
     : '';
   const fixtures = `
@@ -238,6 +248,9 @@ function compileCandidate(config) {
       `0x${fixturesOutput.StaleEthUsdFeed.evm.deployedBytecode.object}`,
     downSequencerRuntime: config.sequencerFeed
       ? `0x${fixturesOutput.DownSequencerFeed.evm.deployedBytecode.object}`
+      : null,
+    uninitializedSequencerRuntime: config.sequencerFeed
+      ? `0x${fixturesOutput.UninitializedSequencerFeed.evm.deployedBytecode.object}`
       : null,
   };
   assert(artifact.creationBytes > 0, 'Handler creation bytecode is empty');
@@ -542,6 +555,30 @@ async function runValidation(config) {
         && sequencerDown[0].priceUsdX18 === 0n,
       'sequencer-down vector did not return SEQUENCER_UNAVAILABLE',
     );
+    const sequencerUninitialized = await callCandidate(
+      client,
+      config,
+      artifact,
+      config.testQuoteEngine,
+      [config.fallbackToken],
+      5_000_000n,
+      [
+        {
+          address: config.testQuoteEngine,
+          code: artifact.quoteFallbackRuntime,
+        },
+        {
+          address: config.sequencerFeed,
+          code: artifact.uninitializedSequencerRuntime,
+        },
+      ],
+    );
+    assert(
+      Number(sequencerUninitialized[0].status)
+        === STATUS_SEQUENCER_UNAVAILABLE
+        && sequencerUninitialized[0].priceUsdX18 === 0n,
+      'sequencer startedAt=0 vector did not return SEQUENCER_UNAVAILABLE',
+    );
     sequencerVector = 'passed';
   }
 
@@ -621,6 +658,7 @@ async function runValidation(config) {
       invalidTokenIsolation: 'passed',
       staleOracle: 'passed',
       sequencerDown: sequencerVector,
+      sequencerStartedAtZero: sequencerVector,
       zeroQuoteEngineRejected: 'passed',
       emptyCodeQuoteEngineRejected: 'passed',
       oversizedBatchRejected: 'passed',
