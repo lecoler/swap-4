@@ -1,6 +1,7 @@
 import { setLocale, setLocaleMessagesForTests } from '../src/shared/i18n';
 import { zhCNApp } from '../src/shared/i18n/locales/zh-CN-app';
 import { zhCNEvm } from '../src/shared/i18n/locales/zh-CN-evm';
+import { zhCNEvmDeferred } from '../src/shared/i18n/locales/zh-CN-evm-deferred';
 import { zhCNLiquidity } from '../src/shared/i18n/locales/zh-CN-liquidity';
 import { zhCNSolana } from '../src/shared/i18n/locales/zh-CN-solana';
 import { loadEvmChainFeatureProfiles } from '../src/ecosystems/evm/config/chain-feature-profiles';
@@ -24,6 +25,7 @@ if (typeof navigator !== 'undefined') {
 setLocaleMessagesForTests('zh-CN', {
   ...zhCNApp,
   ...zhCNEvm,
+  ...zhCNEvmDeferred,
   ...zhCNLiquidity,
   ...zhCNSolana,
 });

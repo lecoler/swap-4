@@ -5,7 +5,7 @@ import { routeFromLocation } from '../../app/router';
 import type { AppRoute } from '../../app/routes';
 import type { TradeRecord } from './domains/history/trade-history';
 import { getStoredLocale, initLocale, setLocale, t, type Locale } from '../../shared/i18n';
-import { loadLocaleMessages, requestLocaleLoadIdleCallback, type LocaleMessageModule } from '../../shared/i18n/locale-loader';
+import { loadLocaleMessages, type LocaleMessageModule } from '../../shared/i18n/locale-loader';
 import { applyTheme, getStoredTheme, storeTheme, type ThemeMode } from '../../shared/theme/theme';
 import { clearStoredWalletId, getStoredWalletId, storeWalletId } from './domains/wallet/wallet-persistence';
 import type { WalletState, WalletTarget } from './domains/wallet/wallet-types';
@@ -91,7 +91,7 @@ const preloadPrimaryBanner = () =>
   import('../../shared/components/swap/banner-feature').then((module) => module.preloadActiveStaticBanner());
 const SELECTABLE_CHAINS = getSelectableChains(SUPPORTED_CHAINS);
 const EVM_LOCALE_MODULES: LocaleMessageModule[] = ['app', 'evm'];
-const EVM_LIQUIDITY_LOCALE_MODULES: LocaleMessageModule[] = ['app', 'evm', 'liquidity'];
+const EVM_LIQUIDITY_DEFERRED_LOCALE_MODULES: LocaleMessageModule[] = ['liquidity'];
 const FULL_RPC_SELECTION_FALLBACK_DELAY_MS = 8_000;
 const FULL_RPC_SELECTION_IDLE_TIMEOUT_MS = 2_000;
 const FULL_RPC_SELECTION_MIN_DELAY_MS = 2_800;
@@ -150,7 +150,7 @@ function resolveInitialChainId(initialChainId: number | undefined): number {
 }
 
 function localeModulesForRoute(route: AppRoute): LocaleMessageModule[] {
-  return route.id === 'liquidity' ? EVM_LIQUIDITY_LOCALE_MODULES : EVM_LOCALE_MODULES;
+  return route.id === 'liquidity' ? EVM_LIQUIDITY_DEFERRED_LOCALE_MODULES : [];
 }
 
 export function EvmShell(props: EvmShellProps) {
@@ -193,7 +193,6 @@ export function EvmShell(props: EvmShellProps) {
     loadedTransactionRecordsPage,
   );
   const TxToast = useLazyComponent(txNotifications.length > 0, loadTxToast);
-  const SiteFooter = useLazyComponent(true, loadSiteFooter);
   const requiredFeatureProfiles = featureProfilesForRoute(activeRoute);
   const featureProfileKey = `${activeRoute.id}:${chainId}:${requiredFeatureProfiles.join(',')}`;
   const featureProfilesReady = requiredFeatureProfiles.length === 0 || featureProfilesReadyKey === featureProfileKey;
@@ -305,6 +304,8 @@ export function EvmShell(props: EvmShellProps) {
     primaryContentReady,
     ANNOUNCEMENT_IDLE_MIN_DELAY_MS,
   );
+  const secondaryContentReady = useFirstScreenIdleReady(primaryContentReady, 1_600);
+  const SiteFooter = useLazyComponent(secondaryContentReady, loadSiteFooter);
   const AnnouncementControllerHost = useLazyComponent(
     announcementIdleReady || announcementOpenRequest > 0,
     loadAnnouncementControllerHost,
@@ -359,6 +360,7 @@ export function EvmShell(props: EvmShellProps) {
   }, [activeRoute.id, chainId, nonSwapRouteReady, primaryStaticContentReadyChainId]);
 
   useEffect(() => {
+    if (!secondaryContentReady) return undefined;
     let active = true;
     let unsubscribe: (() => void) | undefined;
     setFooterNodeStatus({});
@@ -374,21 +376,23 @@ export function EvmShell(props: EvmShellProps) {
       active = false;
       unsubscribe?.();
     };
-  }, [chainId]);
+  }, [chainId, secondaryContentReady]);
 
   useEffect(() => {
-    if (locale === 'en-US') return undefined;
+    if (locale === 'en-US' || !secondaryContentReady) return undefined;
     let cancelled = false;
-    const cancelIdleLoad = requestLocaleLoadIdleCallback(() => {
-      void loadLocaleMessages(locale, localeModulesForRoute(activeRoute)).then(() => {
-        if (!cancelled) setLocaleRevision((value) => value + 1);
-      });
+    const deferredEvmLocalePromise = import('../../shared/i18n/evm-deferred-locale-loader')
+      .then((module) => module.loadEvmDeferredLocaleMessages(locale));
+    void Promise.all([
+      deferredEvmLocalePromise,
+      loadLocaleMessages(locale, localeModulesForRoute(activeRoute)),
+    ]).then(() => {
+      if (!cancelled) setLocaleRevision((value) => value + 1);
     });
     return () => {
       cancelled = true;
-      cancelIdleLoad();
     };
-  }, [activeRoute, locale]);
+  }, [activeRoute, locale, secondaryContentReady]);
 
   useEffect(() => {
     if (!wallet?.provider.on) return;
@@ -459,7 +463,7 @@ export function EvmShell(props: EvmShellProps) {
       setLocaleRevision((value) => value + 1);
       return;
     }
-    void loadLocaleMessages(nextLocale, localeModulesForRoute(activeRoute)).then(() => {
+    void loadLocaleMessages(nextLocale, EVM_LOCALE_MODULES).then(() => {
       setLocaleRevision((value) => value + 1);
     });
   };
@@ -649,7 +653,9 @@ export function EvmShell(props: EvmShellProps) {
         }}
       />
       {renderRoute()}
-      {SiteFooter ? <SiteFooter nodeStatus={footerNodeStatus} /> : null}
+      <div class="site-footer-slot">
+        {SiteFooter ? <SiteFooter nodeStatus={footerNodeStatus} /> : null}
+      </div>
       {NetworkDialog ? (
         <NetworkDialog
           open={networkOpen}

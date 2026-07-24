@@ -13,7 +13,7 @@ const labels = {
 
 function Harness(props: {
   task: LiquiditySubmitTask;
-  formatError?: (error: unknown, fallback: string) => string;
+  formatError?: (error: unknown, fallback: string) => string | Promise<string>;
 }) {
   const submit = useLiquiditySubmit({ labels, formatError: props.formatError });
   return (

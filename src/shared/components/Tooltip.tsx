@@ -10,6 +10,7 @@ interface TooltipProps {
   placement?: TooltipPreferredPlacement;
   popoverClassName?: string;
   touchBehavior?: 'press' | 'toggle';
+  autoOpen?: boolean;
 }
 
 let tooltipIdSeed = 0;
@@ -198,6 +199,10 @@ export function Tooltip(props: TooltipProps) {
     show();
   };
   showFromFocusRef.current = showFromFocus;
+
+  useEffect(() => {
+    if (props.autoOpen) showFromFocusRef.current();
+  }, [props.autoOpen]);
 
   useLayoutEffect(() => {
     if (!open || typeof window === 'undefined') return;

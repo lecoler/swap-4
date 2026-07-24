@@ -26,7 +26,7 @@ export type LiquiditySubmitTask = (controls: LiquiditySubmitControls) => Promise
 
 interface UseLiquiditySubmitOptions {
   labels: LiquiditySubmitLabels;
-  formatError?: (error: unknown, fallback: string) => string;
+  formatError?: (error: unknown, fallback: string) => string | Promise<string>;
 }
 
 export function useLiquiditySubmit(options: UseLiquiditySubmitOptions) {
@@ -66,7 +66,10 @@ export function useLiquiditySubmit(options: UseLiquiditySubmitOptions) {
         return result ?? { status: labels.submitted };
       } catch (error) {
         setActionStatus('');
-        setActionError(formatError ? formatError(error, labels.actionFailed) : labels.actionFailed);
+        const formattedError = formatError
+          ? await formatError(error, labels.actionFailed)
+          : labels.actionFailed;
+        setActionError(formattedError);
         return undefined;
       }
     },

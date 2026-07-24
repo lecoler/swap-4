@@ -1,4 +1,5 @@
-import { getPoolAsset, type AssetInfo } from '../assets/asset-manifest';
+import type { AssetInfo } from '../assets/asset-manifest';
+import { getPoolAsset } from '../assets/pool-asset-manifest';
 
 interface DexProtocolIconProps {
   protocol?: string;

@@ -9,12 +9,14 @@ const LOCALE_FILES = {
   'zh-CN': [
     ['app', path.join(SRC_DIR, 'shared/i18n/locales/zh-CN-app.ts'), 'zhCNApp'],
     ['evm', path.join(SRC_DIR, 'shared/i18n/locales/zh-CN-evm.ts'), 'zhCNEvm'],
+    ['evm-deferred', path.join(SRC_DIR, 'shared/i18n/locales/zh-CN-evm-deferred.ts'), 'zhCNEvmDeferred'],
     ['solana', path.join(SRC_DIR, 'shared/i18n/locales/zh-CN-solana.ts'), 'zhCNSolana'],
     ['liquidity', path.join(SRC_DIR, 'shared/i18n/locales/zh-CN-liquidity.ts'), 'zhCNLiquidity'],
   ],
   'zh-TW': [
     ['app', path.join(SRC_DIR, 'shared/i18n/locales/zh-TW-app.ts'), 'zhTWApp'],
     ['evm', path.join(SRC_DIR, 'shared/i18n/locales/zh-TW-evm.ts'), 'zhTWEvm'],
+    ['evm-deferred', path.join(SRC_DIR, 'shared/i18n/locales/zh-TW-evm-deferred.ts'), 'zhTWEvmDeferred'],
     ['solana', path.join(SRC_DIR, 'shared/i18n/locales/zh-TW-solana.ts'), 'zhTWSolana'],
     ['liquidity', path.join(SRC_DIR, 'shared/i18n/locales/zh-TW-liquidity.ts'), 'zhTWLiquidity'],
   ],

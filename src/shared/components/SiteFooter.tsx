@@ -1,5 +1,5 @@
+import { useState } from 'preact/hooks';
 import { t } from '../i18n';
-import { Tooltip } from './Tooltip';
 import './site-footer.css';
 
 interface CommunityLink {
@@ -54,6 +54,19 @@ function resolveNodeSpeed(status: SiteFooterNodeStatus): ResolvedNodeSpeed {
   return { key: 'slow', label: t('Slow node') };
 }
 
+type TooltipComponent = typeof import('./Tooltip').Tooltip;
+let tooltipComponentPromise: Promise<TooltipComponent> | undefined;
+
+function loadTooltipComponent(): Promise<TooltipComponent> {
+  tooltipComponentPromise ??= import('./Tooltip')
+    .then((module) => module.Tooltip)
+    .catch((error) => {
+      tooltipComponentPromise = undefined;
+      throw error;
+    });
+  return tooltipComponentPromise;
+}
+
 function CommunityIcon(props: CommunityLink) {
   const className = `site-footer-community-icon ${props.iconClassName ?? ''}`;
   return (
@@ -100,6 +113,16 @@ function resolveNodeSummary(status: SiteFooterNodeStatus, speed: ResolvedNodeSpe
 export function SiteFooter(props: SiteFooterProps) {
   const speed = props.nodeStatus ? resolveNodeSpeed(props.nodeStatus) : undefined;
   const currentYear = new Date().getFullYear();
+  const [Tooltip, setTooltip] = useState<TooltipComponent>();
+  const [tooltipAutoOpen, setTooltipAutoOpen] = useState(false);
+
+  const requestTooltip = (autoOpen: boolean) => {
+    setTooltipAutoOpen(autoOpen);
+    if (Tooltip) return;
+    void loadTooltipComponent()
+      .then((component) => setTooltip(() => component))
+      .catch(() => undefined);
+  };
 
   return (
     <footer class="site-footer">
@@ -124,17 +147,34 @@ export function SiteFooter(props: SiteFooterProps) {
           </div>
           {props.nodeStatus && speed ? (
             <span class="site-footer-node-tooltip">
-              <Tooltip
-                className={`site-footer-node-trigger ${speed.key}`}
-                popoverClassName="site-footer-node-popover"
-                placement="top-end"
-                touchBehavior="toggle"
-                label={t('Current node')}
-                content={<NodeTooltipContent status={props.nodeStatus} speed={speed} />}
-              >
-                <span class={`site-footer-node-dot ${speed.key}`} aria-hidden="true" />
-                <span class="site-footer-node-summary">{resolveNodeSummary(props.nodeStatus, speed)}</span>
-              </Tooltip>
+              {Tooltip ? (
+                <Tooltip
+                  autoOpen={tooltipAutoOpen}
+                  className={`site-footer-node-trigger ${speed.key}`}
+                  popoverClassName="site-footer-node-popover"
+                  placement="top-end"
+                  touchBehavior="toggle"
+                  label={t('Current node')}
+                  content={<NodeTooltipContent status={props.nodeStatus} speed={speed} />}
+                >
+                  <span class={`site-footer-node-dot ${speed.key}`} aria-hidden="true" />
+                  <span class="site-footer-node-summary">{resolveNodeSummary(props.nodeStatus, speed)}</span>
+                </Tooltip>
+              ) : (
+                <button
+                  class={`tooltip-trigger site-footer-node-trigger ${speed.key}`}
+                  type="button"
+                  aria-label={t('Current node')}
+                  title={resolveNodeSummary(props.nodeStatus, speed)}
+                  onFocus={() => requestTooltip(true)}
+                  onMouseEnter={() => requestTooltip(true)}
+                  onMouseLeave={() => setTooltipAutoOpen(false)}
+                  onPointerDown={() => requestTooltip(true)}
+                >
+                  <span class={`site-footer-node-dot ${speed.key}`} aria-hidden="true" />
+                  <span class="site-footer-node-summary">{resolveNodeSummary(props.nodeStatus, speed)}</span>
+                </button>
+              )}
             </span>
           ) : null}
         </div>

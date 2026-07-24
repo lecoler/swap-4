@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { getPoolAsset } from '../../assets/asset-manifest';
+import { getPoolAsset } from '../../assets/pool-asset-manifest';
 import { getLiquidityDexConfigs } from './config/dex-config';
 import { getDexVersionLabel, getFeeTierValue } from './liquidity-page-helpers';
 import type { LiquidityDexType } from './types';

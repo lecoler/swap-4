@@ -151,7 +151,10 @@ export function AppShell() {
     const rpcStartupPromise = loadRpcSelectionRuntime()
       .then((runtime) => runtime.startAppRpcStartupSelection({ chainId: initialEvmChainId }))
       .catch(() => undefined);
-    const localePromise = loadLocaleMessages(locale, ['app', 'evm']);
+    const localeModules = /^\/liquidity\/?$/.test(window.location.pathname)
+      ? ['app', 'evm', 'liquidity'] as const
+      : ['app', 'evm'] as const;
+    const localePromise = loadLocaleMessages(locale, localeModules);
     void Promise.all([componentPromise, rpcStartupPromise, localePromise]).then(([component]) => {
       if (!active) return;
       setEvmShell(() => component);

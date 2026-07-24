@@ -2,10 +2,8 @@ import fs from 'node:fs';
 import { getAddress } from 'viem';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { isSelectableEvmChainId } from '../../src/config/networks';
-import {
-  getChainAsset,
-  getTokenAsset,
-} from '../../src/ecosystems/evm/assets/asset-manifest';
+import { getChainAsset } from '../../src/ecosystems/evm/assets/asset-manifest';
+import { getTokenAsset } from '../../src/ecosystems/evm/assets/token-asset-manifest';
 import { loadEvmChainRegistration } from '../../src/ecosystems/evm/config/chain-registry';
 import { installEvmChainProfilesForTest } from '../../src/ecosystems/evm/config/chain-feature-profiles';
 import { getRpcNodeConfig } from '../../src/ecosystems/evm/config/node';

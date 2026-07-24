@@ -232,12 +232,21 @@ Factory 已返回 WOKB/USDC、USDC/WETH、WOKB/WETH 三个 Algebra pool；该结
    验收按用户要求留待后续逐笔执行。
 3. X Layer Handler 已生成、测试、部署并精确充值；双 RPC 真实余额
    三阶段测税已完成。
-4. 全量自动化、Chrome、性能和既有链回归已执行并通过。
+4. 全量自动化、Chrome、性能和既有链回归已执行并通过；接入后的四项
+   加载优化也已完成：资产清单、EVM deferred 文案、Liquidity 写入 runtime、
+   Footer/Tooltip 均按实际使用阶段拆分。
 
 X Layer 链图、专属 USDC 和四个新增 V2 池图已优化并通过静态资源预算；WETH 使用共享图片，OKB/WOKB 继续复用 653B PNG，QuickSwap 保持 AVIF。Manifest 内容生成、注册和发布由后端负责；前端只负责按约定 schema 消费、失败隔离和字段级降级，Manifest 缺失不得让 X Layer 或其他 UI 整体不可用。
 
 发布门禁结论：前端与只读链上门禁全部通过，X Layer 网络入口已开放；
 真实钱包写入验收由用户后续按人工清单补充。
+
+接入后性能复核：`mobile-xlayer-authorized-fast4g` 在 Fast 4G + 4× CPU
+下执行 3 次，Core Ready/LCP 中位数为 `1995/2864ms`，Core JS 为
+`81.69KiB`，Core→LCP JS 为 `4.58KiB`，CLS 三次均为 `0.0007`；
+forbidden resource、应用 console error、横向溢出、LCP 前 viem/crypto
+和 Core 后大 runtime 同窗启动均为零。Control Chrome 已额外确认 X Layer
+Swap、Liquidity、延迟 Footer 与首次意图 Tooltip。
 
 ## 5. 计划候选参数
 

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { formatLiquidityOnChainError } from '../liquidity-onchain-error';
 import type { TradeRecord } from '../../../domains/history/trade-history';
 import { SelectControl } from '../../../../../shared/components/SelectControl';
 import { formatDisplayNumber } from '../../../../../shared/format/number';
@@ -240,7 +239,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
       submitted: t('Transaction submitted'),
       actionFailed: t('Transaction failed'),
     },
-    formatError: formatLiquidityOnChainError,
+    formatError: (error, fallback) => import('../liquidity-onchain-error')
+      .then((module) => module.formatLiquidityOnChainError(error, fallback)),
   });
   const TokenSelector = useLazyComponent(selectorSide !== null, loadTokenSelector);
   const SwapSettingsDialog = useLazyComponent(settingsOpen, loadSwapSettingsDialog);

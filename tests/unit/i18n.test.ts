@@ -8,6 +8,7 @@ import {
   t,
 } from '../../src/shared/i18n';
 import { isLocaleMessagesLoaded, loadLocaleMessages } from '../../src/shared/i18n/locale-loader';
+import { loadEvmDeferredLocaleMessages } from '../../src/shared/i18n/evm-deferred-locale-loader';
 
 function storedLocale(locale: string): string {
   return JSON.stringify({ schemaVersion: 2, appearance: { locale }, navigation: {}, swap: {}, ui: {}, chainSettings: {}, walletHints: {} });
@@ -84,6 +85,12 @@ describe('i18n', () => {
 
     await loadLocaleMessages('zh-CN', 'evm');
     expect(t('Preparing trade', undefined, 'zh-CN')).toBe('准备交易中');
+    expect(t('The contract attempted to divide by zero (Panic {{code}}).', { code: '0x12' }, 'zh-CN'))
+      .toContain('divide by zero');
+
+    await loadEvmDeferredLocaleMessages('zh-CN');
+    expect(t('The contract attempted to divide by zero (Panic {{code}}).', { code: '0x12' }, 'zh-CN'))
+      .toContain('除以零');
   });
 
   it('stores locale', () => {

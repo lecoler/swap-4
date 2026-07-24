@@ -51,12 +51,12 @@
 | 能力 | 当前状态 |
 | --- | --- |
 | Header | 品牌、网络、语言、主题和钱包入口已完成；品牌 Loading 阶段的 Header 同样复用正式 Header 的语言与主题控件，主题切换即时生效并持久化；桌面宽度随视口伸缩，PC/移动端滚动时吸附顶部；主题入口图标复用设置弹层的彩色圆形底座视觉并表示当前主题；移动端底部导航主体压缩为 49px 并保留安全区；移动端页面缩放已按产品要求关闭，桌面端未增加全局缩放拦截 |
-| Footer | 内容区底部使用无背景、无分割线的 32px 紧凑布局，并与上方内容保留 64px 间距；社区入口和节点状态按完整视口宽度分列左右两端，桌面端在社区图标左侧展示动态年份的 `© YYYY MuskSwap`，移动端隐藏版权文字。Telegram、X、CertiK 保持小尺寸外链并移除背景、位移等点击视觉效果，CertiK 复用原站 CK 图标资源。EVM 节点圆点右侧直接展示同色的延迟和短 ID：首次使用启动测速中位数，RouteFi 获得非空 direct quote 响应后改用该 endpoint 最近 5 次实际成功耗时的内存滚动中位数；备用节点成功时 ID 与延迟原子切换，实时值不参与排名且不增加探测。桌面 hover/focus、移动端点击仍可查看状态详情；Tooltip 使用 `top-end` 定位、完成测量后再显示并由共享组件统一处理外部点击关闭，不再依赖 blur/focus 重开。移动端 Footer 位于固定底部导航上方，不显示额外的“RouteFi/询价节点”层级 |
+| Footer | 内容区底部使用无背景、无分割线的 32px 紧凑布局，并与上方内容保留 64px 间距；社区入口和节点状态按完整视口宽度分列左右两端，桌面端在社区图标左侧展示动态年份的 `© YYYY MuskSwap`，移动端隐藏版权文字。Telegram、X、CertiK 保持小尺寸外链并移除背景、位移等点击视觉效果，CertiK 复用原站 CK 图标资源。EVM 主内容 ready 后 1600ms delayed idle 才加载 Footer 与节点状态订阅，壳层预留 80/84px 高度避免布局跳动；节点圆点右侧直接展示同色的延迟和短 ID。桌面 hover/focus、移动端点击仍可查看状态详情；Tooltip 组件及 portal renderer 分两级在首次用户意图后加载，使用 `top-end` 定位并统一处理外部点击关闭。移动端 Footer 位于固定底部导航上方，不显示额外的“RouteFi/询价节点”层级 |
 | 主题 | 白天/暗夜两态，默认白天；Header 紧凑按钮与设置弹层复用同一状态，和语言、网络、交易设置等统一持久化到 `w.userPreferences.v2` |
 | 移动导航 | EVM 为交易/流动性/交易记录，Solana 为交易/交易记录；固定底部、等分布局、包含安全区和内容占位；选中项仅以文字和图标主色区分，不显示背景框；所有 dialog/sheet 位于导航之上；客户端路由会移除非根路径末尾的一个或多个 `/`，因此 `/swap/`、`/liquidity/`、`/transactions/` 与无尾斜杠地址进入同一页面 |
 | 网络选择 | App pending、EVM、Solana 共用 `NetworkSelectionDialog`；EVM 弹层会重新读取已连接或注入钱包的真实当前 Chain ID，受支持链置顶并标记“当前网络”，不受支持链以三角感叹号、钱包可读链名或常用 Chain ID 本地映射名（均不可读时 `???`）、Chain ID 禁用项置顶，“暂不支持”显示在“当前网络”下方；有 EVM 历史偏好或缓存时默认进入 BSC，不再因自动恢复失败展示不可恢复的“不支持 EVM 网络”阻断页；同步注入提示与用户 hover/focus 可提前下载目标生态入口，但不提前请求 provider 或切换状态；当前项使用基础主题 token 绘制背景与边框，不依赖 `color-mix()` 才能显示 |
 | 钱包 | EIP-6963/EIP-1193 注入钱包发现、连接、断开、刷新恢复和链不一致提示；链不一致时 Header 使用三角感叹号替代项目链图标并主动打开网络选择，用户关闭后同一错链上下文不反复弹出；钱包选择标题栏的“重新选择网络”为主题色镂空按钮，点击后关闭当前弹层并直接打开网络选择。应用网络选择或外部钱包 `chainChanged` 切换到受支持 EVM 链时会清除该链旧测速 Promise，并重新执行 quick/full RPC 测速；同一次切链的重复事件复用同一刷新任务。失效的钱包类型提示会从统一用户偏好中清理；Binance DApp Browser 使用官方 namespace，原专项清单已于 2026-07-21 由用户确认完成人工验收 |
-| 国际化 | 英文文案即 key；简中、繁中按 app/evm/solana/liquidity 模块动态加载 |
+| 国际化 | 英文文案即 key；简中、繁中按 app/evm/solana/liquidity 模块动态加载。EVM 核心交易文案参与品牌 Loading，风险解释、详细路线和完整链上错误字典在主内容 ready 后 delayed idle 安装 |
 | SEO | 已提供静态、域名无关的 MuskSwap title/description 与 robots。由于同一产物会部署到多个且不固定的域名，当前不写死 canonical、sitemap 或包含站点 URL 的 JSON-LD，避免副本域名互相声明为主版本或输出错误网址 |
 
 ### Swap 与市场展示
@@ -183,6 +183,17 @@
   forbidden resource、应用控制台错误、横向溢出或大 runtime burst。
   Control Chrome 已确认 X Layer 网络入口、默认 OKB → USDC、本地图标、
   RPC 状态以及五个 V2 入口。
+- 2026-07-25 X Layer 接入后的四项加载优化已完成：EVM 资产清单按链/
+  钱包、Token、Pool 拆分，EVM 文案拆为核心与 deferred 两层，Liquidity
+  写入/V3 初始化/错误字典改为真实提交或失败路径加载，Footer、节点状态和
+  Tooltip 改为 delayed idle/用户意图加载。当前 `EvmShell` 入口与静态闭包
+  为 `7.45/27.02KiB`，`LiquidityPage` 为 `12.12KiB`，初始 CSS 为
+  `9.90KiB`。X Layer 移动端已授权 Fast 4G + 4× CPU 三次复测的 Core JS
+  为 `81.69KiB`，较优化前减少 `6.03KiB`，Core Ready/LCP 中位数为
+  `1995/2864ms`，三次 CLS 均为 `0.0007`。完整 `pnpm run check` 通过
+  244 个文件/1,615 项测试；Control Chrome 已确认 X Layer Swap、
+  Liquidity、移动端无横向溢出、延迟 Footer 与首次意图 Tooltip，控制台
+  无 error。
 - 用户已明确保留真实钱包写入验收自行后续执行；前端接入与只读生产门禁
   已完成，真实 Swap、Approve、Wrap/Unwrap 和五个 V2 添加/移除仍按
   [`manual-verification/x-layer-mainnet.md`](manual-verification/x-layer-mainnet.md)

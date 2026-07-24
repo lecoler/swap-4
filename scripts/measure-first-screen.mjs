@@ -30,7 +30,7 @@ const ecosystemResourcePatterns = [
   /SolanaShellEntry/i,
   /SolanaShell/i,
 ];
-const userIntentResourcePatterns = [/tooltip-portal/i];
+const userIntentResourcePatterns = [/\/Tooltip-/i, /tooltip-portal/i];
 const solanaResourcePatterns = [/SolanaShell/i];
 const solanaColdForbiddenPatterns = [
   /EvmShell/i,
@@ -82,6 +82,7 @@ function installPerformanceObservers() {
   const metrics = {
     lcpMs: null,
     cls: 0,
+    layoutShifts: [],
     longTasks: [],
   };
   window.__wFirstScreenMetrics = metrics;
@@ -101,7 +102,22 @@ function installPerformanceObservers() {
   });
   observe('layout-shift', (entries) => {
     for (const entry of entries) {
-      if (!entry.hadRecentInput) metrics.cls += entry.value;
+      if (entry.hadRecentInput) continue;
+      metrics.cls += entry.value;
+      metrics.layoutShifts.push({
+        startTime: Math.round(entry.startTime),
+        value: Number(entry.value.toFixed(4)),
+        sources: Array.from(entry.sources ?? []).map((source) => {
+          const node = source.node;
+          return {
+            node: node instanceof Element
+              ? `${node.tagName.toLowerCase()}${node.id ? `#${node.id}` : ''}${node.classList.length ? `.${Array.from(node.classList).join('.')}` : ''}`
+              : null,
+            previousRect: source.previousRect?.toJSON?.() ?? source.previousRect ?? null,
+            currentRect: source.currentRect?.toJSON?.() ?? source.currentRect ?? null,
+          };
+        }),
+      });
     }
   });
   observe('longtask', (entries) => {
@@ -547,6 +563,7 @@ async function runProfile(profile) {
     firstContentfulPaintMs: summarizePaint(performanceData.paints, 'first-contentful-paint'),
     largestContentfulPaintMs: performanceData.metrics.lcpMs,
     cumulativeLayoutShift: Number(performanceData.metrics.cls.toFixed(4)),
+    layoutShifts: performanceData.metrics.layoutShifts,
     longTasks: {
       count: performanceData.metrics.longTasks.length,
       totalDurationMs: performanceData.metrics.longTasks.reduce((total, task) => total + task.duration, 0),

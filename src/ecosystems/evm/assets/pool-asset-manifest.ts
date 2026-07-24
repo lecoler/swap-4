@@ -1,0 +1,54 @@
+import type { AssetInfo } from '../../../shared/assets/asset-manifest';
+
+const poolAssets: Record<string, AssetInfo> = {
+  pancakev2: { label: 'PancakeSwap V2', src: '/assets/pools/pancakev2.webp' },
+  pancakev3: { label: 'PancakeSwap V3', src: '/assets/pools/pancakev3.webp' },
+  pancakeInfinity: { label: 'Pancake Infinity CL', src: '/assets/pools/pancake-infinity.webp' },
+  uniswapv2: { label: 'Uniswap V2', src: '/assets/pools/uniswapv2.webp' },
+  uniswapv3: { label: 'Uniswap V3', src: '/assets/pools/uniswapv3.webp' },
+  uniswapv4: { label: 'Uniswap V4', src: '/assets/pools/uniswapv4.webp' },
+  fstswap: { label: 'FSTSwap', src: '/assets/pools/fstswap.webp' },
+  openfour: { label: 'OpenFour', src: '/assets/pools/fourmemev2.webp' },
+  cubepeg: { label: 'Cubepeg', src: '/assets/pools/cubepeg.webp' },
+  goplusCreatorIncentives: { label: 'Goplus Creator Incentives', src: '/assets/pools/goplus-creator-incentives.webp' },
+  goplusSkillRoyalty: { label: 'Goplus SkillRoyalty', src: '/assets/pools/goplus-skill-royalty.webp' },
+  likwidDex: { label: 'Likwid Dex', src: '/assets/pools/likwid-dex.webp' },
+  fourmeme: { label: 'FourMeme', src: '/assets/pools/fourmemev2.webp' },
+  flap: { label: 'Flap', src: '/assets/pools/flap.png' },
+  pgpswap: { label: 'PGPSwap V2', src: '/assets/pools/pgpswap.webp' },
+  potatoswap: { label: 'PotatoSwap V2', src: '/assets/pools/potatoswap.webp' },
+  dyorswap: { label: 'DYORSwap V2', src: '/assets/pools/dyorswap.webp' },
+  xls: { label: 'XLS V2', src: '/assets/pools/xls.webp' },
+  okie: { label: 'OKIE V2', src: '/assets/pools/okiev2.webp' },
+  quickswap: { label: 'QuickSwap Algebra V3', src: '/assets/pools/QuickSwap.avif' },
+};
+
+export function getPoolAsset(label: string | undefined): AssetInfo | undefined {
+  if (!label) return undefined;
+  const normalized = label.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (normalized.includes('pancake') && normalized.includes('infinity')) return poolAssets.pancakeInfinity;
+  if (normalized.includes('pancake') && normalized.includes('v3')) return poolAssets.pancakev3;
+  if (normalized.includes('pancake')) return poolAssets.pancakev2;
+  if (normalized.includes('fstswap') || normalized === 'fst') return poolAssets.fstswap;
+  if (normalized.includes('cubepeg')) return poolAssets.cubepeg;
+  if (normalized.includes('gopluscreatorincentives') || normalized.includes('creatorincentives')) {
+    return poolAssets.goplusCreatorIncentives;
+  }
+  if (normalized.includes('goplusskillroyalty') || normalized.includes('skillroyalty')) {
+    return poolAssets.goplusSkillRoyalty;
+  }
+  if (normalized.includes('likwiddex') || normalized.includes('likwid')) return poolAssets.likwidDex;
+  if (normalized.includes('openfour')) return poolAssets.openfour;
+  if (normalized.includes('four') || normalized.includes('fourmeme')) return poolAssets.fourmeme;
+  if (normalized.includes('flap')) return poolAssets.flap;
+  if (normalized.includes('pgpswap')) return poolAssets.pgpswap;
+  if (normalized.includes('potatoswap')) return poolAssets.potatoswap;
+  if (normalized.includes('dyorswap')) return poolAssets.dyorswap;
+  if (normalized === 'xls' || normalized.startsWith('xlsv2')) return poolAssets.xls;
+  if (normalized.includes('okie')) return poolAssets.okie;
+  if (normalized.includes('quickswap') || normalized.includes('algebra')) return poolAssets.quickswap;
+  if (normalized.includes('uniswap') && normalized.includes('v4')) return poolAssets.uniswapv4;
+  if (normalized.includes('uniswap') && normalized.includes('v3')) return poolAssets.uniswapv3;
+  if (normalized.includes('uniswap')) return poolAssets.uniswapv2;
+  return undefined;
+}

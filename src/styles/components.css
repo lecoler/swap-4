@@ -5,6 +5,16 @@
   padding: 16px;
 }
 
+.site-footer-slot {
+  flex: 0 0 auto;
+  margin-top: auto;
+  min-height: 80px;
+}
+
+.site-footer-slot > .site-footer {
+  margin-top: 0;
+}
+
 .topbar {
   align-items: center;
   background: var(--panel);
@@ -2076,6 +2086,10 @@ html.dialog-open body {
     padding: 12px 12px calc(61px + env(safe-area-inset-bottom));
   }
 
+  .site-footer-slot {
+    min-height: 84px;
+  }
+
   .topbar {
     align-items: center;
     border-left: 0;
@@ -2203,6 +2217,7 @@ html.dialog-open body {
   }
 
   .wallet-action {
+    flex: 0 0 86px;
     justify-content: center;
     max-width: 86px;
     min-width: 0;
@@ -2210,15 +2225,16 @@ html.dialog-open body {
     padding: 0 10px;
     text-overflow: ellipsis;
     white-space: nowrap;
+    width: 86px;
   }
 
   .wallet-action.connected {
-    flex: 0 0 104px;
+    flex: 0 0 86px;
     gap: 5px;
-    max-width: 104px;
+    max-width: 86px;
     min-height: 38px;
     padding: 0 8px;
-    width: 104px;
+    width: 86px;
   }
 
   .wallet-action.connected .wallet-action-label {
@@ -2300,13 +2316,15 @@ html.dialog-open body {
   }
 
   .wallet-action {
+    flex-basis: 78px;
     max-width: 78px;
+    width: 78px;
   }
 
   .wallet-action.connected {
-    flex-basis: 96px;
-    max-width: 96px;
-    width: 96px;
+    flex-basis: 78px;
+    max-width: 78px;
+    width: 78px;
   }
 
   .chain-pill.mismatch span:not(.chevron-icon) {
@@ -2736,6 +2754,7 @@ button:focus-visible:not(:disabled) {
 
 .network-pending-layout {
   position: relative;
+  width: 100%;
   z-index: 1;
 }
 
@@ -2769,6 +2788,7 @@ button:focus-visible:not(:disabled) {
   gap: 8px;
   justify-content: center;
   min-width: 128px;
+  width: 136px;
 }
 
 .network-pending-blur {
@@ -2790,6 +2810,14 @@ button:focus-visible:not(:disabled) {
   color: var(--muted);
   display: inline-flex;
   min-height: 44px;
+}
+
+.network-pending-card .token-button {
+  min-width: 64px;
+}
+
+.network-pending-card .swap-cta .app-button-content {
+  min-width: 112px;
 }
 
 .network-kind-dialog {
