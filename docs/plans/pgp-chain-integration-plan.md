@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-状态：参数已冻结、待执行。用户已于 2026-07-24 确认展示名、Native 精度、默认币对、ApprovalSpender、RouteFi 默认值、Multicall3、tax-only Handler、固定 `10 PGA` 测税样本、图标复用、0.3% 费用展示边界，以及风险检测/K 线/现价的隐藏规则；已完成 EIP-55、三 RPC Chain ID/runtime、Multicall3、RouteFi Onchain V1、PGP V2 Factory/Router/Pair 和远程图片的初步只读核验。尚未修改生产网络、前端配置、RPC JSON、Handler 候选或静态资产。
+状态：参数已冻结、待执行。用户已于 2026-07-24 确认展示名、Native 精度、默认币对、ApprovalSpender、RouteFi 默认值、Multicall3、BTCD 常用代币与 `1 BTCD = 1 USD` 信任锚、internal-anchor Handler、固定 `10 PGA` 测税样本、图标复用、0.3% 费用展示边界，以及风险检测/K 线隐藏规则；已完成 EIP-55、三 RPC Chain ID/runtime、Multicall3、RouteFi Onchain V1、PGP V2 Factory/Router/Pair、BTCD Proxy/流动性和远程图片的初步只读核验。尚未修改生产网络、前端配置、RPC JSON、Handler 候选或静态资产。
 
 本文依据 [`../evm-chain-integration-standard.md`](../evm-chain-integration-standard.md)、当前 Base/Ethereum/Arbitrum 接入实现和 PGP Chain 的只读链上结果制定。本文只授权开发计划、只读核验、代码、测试和文档工作，不授权部署合约、充值、Approve、Swap、添加/移除流动性、签名或广播交易。
 
@@ -14,16 +14,16 @@ PGP（RPC 返回 Chain ID `860621`）的 RouteFi 报价/交易合约与当前 On
 - Native Wrap：复用 WETH9 `deposit()` / `withdraw(uint256)`；
 - Liquidity：只开放 PGPSwap V2，复用 `V2LiquidityAdapter`；
 - Gas：使用 legacy `gasPrice`，默认档实时读取 `eth_gasPrice`；
-- Handler：只提供严格固定 Route 的买/卖/转三阶段模拟测税，不提供 token USD 现价；
-- 产品能力：风险来源均不支持时隐藏风险检测，GeckoTerminal 不支持时隐藏 K 线，现价不支持时隐藏整个现价区域；
+- Handler：使用用户批准的 `1 BTCD = 1 USD` 稳定币信任锚计算展示现价，同时提供严格固定 Route 的买/卖/转三阶段模拟测税；
+- 产品能力：风险来源均不支持时隐藏风险检测，GeckoTerminal 不支持时隐藏 K 线；现价仅在 stable-anchor 全部门禁通过时显示，失败时隐藏整个现价区域；
 - 页面、状态机、钱包、缓存、错误解析、RPC 选择和共享 UI 均不复制。
 
 PGP 的两个原始架构门禁已经解除：
 
 1. PGP 使用链上已部署并经三 RPC 验证的 Multicall3 `0xEFeeC38B53895D8228e2D63AE6e467C0AD6cd629`，不需要 direct-read fallback。
-2. 因缺少可靠 PGA/USD Oracle，用户明确选择 tax-only Handler；前端必须把“是否有 Handler”与“是否支持 Handler 价格”解耦。
+2. PGP 没有可靠 PGA/USD Oracle，但用户确认 BTCD 固定价值 `1 USD`，并批准把该假设作为只用于前端估值的稳定币信任锚。当前 BTCD/WPGA 与 BTCD/FIST 流动性、RouteFi BTCD→PGA 报价和交叉价格一致性满足创建 stable-anchor Handler 候选的条件。
 
-PGP 仍不是纯配置接入：当前 `EvmHandlerMode` 和 `EvmHandlerProfile.priceMode` 把 Handler 与价格能力绑定，实施时需增加 tax-only 能力模型，并保证 Swap/Liquidity 不调度 Handler 现价请求。tax-only Handler 尚未创建、部署和 funded 验收，生产 Registry 仍需等待对应门禁；不得写入临时 Handler 地址，也不得把远程图片直接用于运行时。
+PGP 仍不是纯配置接入：stable-anchor Handler 需要新增 BTCD Proxy 漂移、最低流动性和交叉偏差门禁，并复用现有 `internal-anchor` ABI/Profile。Handler 尚未创建、部署和 funded 验收，生产 Registry 仍需等待对应门禁；不得写入临时 Handler 地址，也不得把远程图片直接用于运行时。
 
 ## 2. 用户原始参数
 
@@ -35,6 +35,7 @@ PGP 仍不是纯配置接入：当前 `EvmHandlerMode` 和 `EvmHandlerProfile.pr
 | Native | `PGA` | 用户确认 `PGA / 18` |
 | WPGA | `0x1369a5f999618607bB0bb92892Ef69e2233F88f8` | EIP-55、runtime、metadata、WETH9 ABI 已通过 |
 | FIST | `0x800E5c441b84a3E809E2ec922BeEE9f32f954B11` | EIP-55、runtime、metadata 已通过 |
+| BTCD / USD 信任锚 | `0xF9BF836FEd97a9c9Bfe4D4c28316b9400C59Cc6B` | 用户确认固定 `1 USD` 并接受 Proxy 升级、增发和脱锚信任边界；EIP-55、三 RPC runtime、metadata、Proxy 与流动性已通过 |
 | 报价合约 | `0x432A4BA28D7330317423A7F6f908557b6cFFDF1b` | 用户自研且确认安全；EIP-55、runtime、Exact Input/Output、`hashRoute` 已通过，源码不公开 |
 | 交易合约 / ApprovalSpender | `0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e` | 用户确认同时为 SwapExecutor 与 ApprovalSpender；EIP-55、runtime、只读执行模拟与 Gas 估算已通过，源码不公开 |
 | Multicall3 | `0xEFeeC38B53895D8228e2D63AE6e467C0AD6cd629` | EIP-55、三 RPC runtime、浏览器验证源码、`aggregate3`、`getChainId`、`getEthBalance` 和失败隔离已通过 |
@@ -49,8 +50,9 @@ PGP 仍不是纯配置接入：当前 `EvmHandlerMode` 和 `EvmHandlerProfile.pr
 | 浏览器/链图标 | `https://pgp.elastos.io/assets/configs/network_icon_dark.svg` | 只作为下载来源，不运行时热链 |
 | PGPSWAP 图标 | `https://www.iconaves.com/swap/pgpswap.jpeg` | 只作为下载来源；原图超出项目池图预算，必须压缩 |
 | FIST 图标 | `https://www.iconaves.com/token_icon/pgpchain/0x800e5c441b84a3e809e2ec922beee9f32f954b11.png` | 只作为下载来源，不运行时热链 |
+| BTCD 图标 | `https://www.iconaves.com/token_icon/pgpchain/0xf9bf836fed97a9c9bfe4d4c28316b9400c59cc6b.png` | 只作为下载来源；100×100 PNG、10,434 bytes，不运行时热链 |
 
-用户已确认默认币对为 `PGA -> FIST`；WPGA 允许复用下载到本地后的 PGP 图标；RouteFi 默认滑点为 `100 bps`、deadline 为 `300s`；PGPSwap `0.3%` 只在流动性管理中展示，Swap 主界面不新增池费展示。
+用户已确认默认币对为 `PGA -> FIST`，常用代币为 PGA、WPGA、FIST、BTCD；WPGA 允许复用下载到本地后的 PGP 图标；RouteFi 默认滑点为 `100 bps`、deadline 为 `300s`；PGPSwap `0.3%` 只在流动性管理中展示，Swap 主界面不新增池费展示。
 
 ## 3. 初步只读核验结果
 
@@ -79,6 +81,9 @@ Gas Profile 首版使用空 `presets`，只显示实时“默认”档。不得�
 | --- | --- | ---: | --- | --- |
 | WPGA | `0x1369a5f999618607bB0bb92892Ef69e2233F88f8` | 1,920 | `0x4d9d7b943857ebe84e4314e07d65e515231b67e96bcd8875c2746f4b7a226774` | 已验证 |
 | FIST | `0x800E5c441b84a3E809E2ec922BeEE9f32f954B11` | 2,802 | `0xfcb1a15ed8a9e0a5b70b84850f4b8aadbed3305a5b49acc1c5e0ba2568739633` | 已验证 |
+| BTCD Proxy | `0xF9BF836FEd97a9c9Bfe4D4c28316b9400C59Cc6B` | 2,227 | `0x4d9be648c5bf39973670d9f8b481d5d0b971e6a2db2deccc6b98cde21c5dd83e` | Proxy 已验证，implementation 未验证 |
+| BTCD implementation | `0x0F0c7369887fB5d87f097803EBd9f73c34239E3a` | 12,193 | `0xf50260f0c525b3576932d0b425010404587127f47f9650284cc282ddefc10612` | 未验证 |
+| BTCD ProxyAdmin | `0x6dc683EC0259f58E0a7f66D3C97aa01Bc5511BF1` | 1,690 | `0x4e8a5693ecb0da4b8382ea10c4a2de307f3aefc5e894324ea538d420ee085cbc` | runtime 已核验 |
 | QuoteEngine 候选 | `0x432A4BA28D7330317423A7F6f908557b6cFFDF1b` | 14,655 | `0xca25e7615a64fcc402f45f12a3dcaef68835a86746fc6c88c26015297ec6a675` | 未验证 |
 | SwapExecutor 候选 | `0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e` | 22,092 | `0xad65c88f2f4d3655d38aaa278453c015bba1eb2d8d58bc0af4747a06dce04303` | 未验证 |
 | PGP V2 Router | `0x3F67bDFB5003723e70bf18C7F6239814a2437bA8` | 21,373 | `0xded549da87e13245cd050d3ee8038dc27f475b30eff700859787aaaa38897f49` | 已验证 |
@@ -86,9 +91,11 @@ Gas Profile 首版使用空 `presets`，只显示实时“默认”档。不得�
 | WPGA/FIST Pair | `0x9e30E95C73df41d26a21609bbfD387A7b84759Cc` | 8,153 | `0x722082bcdf230426595d7ffea31381219fa76648cb61d0e02b8bb9b58bbee6af` | 已验证 |
 | Multicall3 | `0xEFeeC38B53895D8228e2D63AE6e467C0AD6cd629` | 3,286 | `0x975dc775c07a089bee6496cfff8e7d49cb43c8c946744354320fc78134e74be6` | 已验证 |
 
-独立复核入口：[WPGA](https://pgp.elastos.io/address/0x1369a5f999618607bB0bb92892Ef69e2233F88f8)、[FIST](https://pgp.elastos.io/address/0x800E5c441b84a3E809E2ec922BeEE9f32f954B11)、[QuoteEngine 候选](https://pgp.elastos.io/address/0x432A4BA28D7330317423A7F6f908557b6cFFDF1b)、[SwapExecutor 候选](https://pgp.elastos.io/address/0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e)、[PGP V2 Router](https://pgp.elastos.io/address/0x3F67bDFB5003723e70bf18C7F6239814a2437bA8)、[PGP V2 Factory](https://pgp.elastos.io/address/0x0f7A4EBDA3E4b70493Bc7b10E77299E4A0eF8681)、[WPGA/FIST Pair](https://pgp.elastos.io/address/0x9e30E95C73df41d26a21609bbfD387A7b84759Cc)、[Multicall3](https://pgp.elastos.io/address/0xEFeeC38B53895D8228e2D63AE6e467C0AD6cd629)。
+独立复核入口：[WPGA](https://pgp.elastos.io/address/0x1369a5f999618607bB0bb92892Ef69e2233F88f8)、[FIST](https://pgp.elastos.io/address/0x800E5c441b84a3E809E2ec922BeEE9f32f954B11)、[BTCD Proxy](https://pgp.elastos.io/address/0xF9BF836FEd97a9c9Bfe4D4c28316b9400C59Cc6B)、[BTCD implementation](https://pgp.elastos.io/address/0x0F0c7369887fB5d87f097803EBd9f73c34239E3a)、[BTCD ProxyAdmin](https://pgp.elastos.io/address/0x6dc683EC0259f58E0a7f66D3C97aa01Bc5511BF1)、[QuoteEngine 候选](https://pgp.elastos.io/address/0x432A4BA28D7330317423A7F6f908557b6cFFDF1b)、[SwapExecutor 候选](https://pgp.elastos.io/address/0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e)、[PGP V2 Router](https://pgp.elastos.io/address/0x3F67bDFB5003723e70bf18C7F6239814a2437bA8)、[PGP V2 Factory](https://pgp.elastos.io/address/0x0f7A4EBDA3E4b70493Bc7b10E77299E4A0eF8681)、[WPGA/FIST Pair](https://pgp.elastos.io/address/0x9e30E95C73df41d26a21609bbfD387A7b84759Cc)、[Multicall3](https://pgp.elastos.io/address/0xEFeeC38B53895D8228e2D63AE6e467C0AD6cd629)。
 
-原七个业务合约的 EIP-1967 implementation/admin/beacon 槽均为零，没有标准 EIP-1967 Proxy 证据。Multicall3 浏览器源码为 Solidity `0.8.12`、optimizer 200 runs、非 Proxy，三 RPC runtime 一致；`aggregate3` 已读取 FIST symbol/decimals，并通过单项失败隔离。
+原七个业务合约的 EIP-1967 implementation/admin/beacon 槽均为零，没有标准 EIP-1967 Proxy 证据。BTCD 是独立的 EIP-1967 TransparentUpgradeableProxy：当前 implementation 与 ProxyAdmin 如表所示，三 RPC 结果一致；implementation 源码未验证。BTCD Proxy 与 ProxyAdmin 当前 owner 相同，owner 具备默认管理员角色并可授予 MINTER_ROLE；mint/burn 当前均未暂停。因此 `1 BTCD = 1 USD` 是用户批准的治理与脱锚信任边界，不是从已验证源码或独立 Oracle 得出的保证。
+
+Multicall3 浏览器源码为 Solidity `0.8.12`、optimizer 200 runs、非 Proxy，三 RPC runtime 一致；`aggregate3` 已读取 FIST symbol/decimals，并通过单项失败隔离。
 
 QuoteEngine 与 SwapExecutor 的源码仍未公开。用户作为合约开发者已明确确认两者安全，并确认 SwapExecutor 同时是 ApprovalSpender；项目把这项确认记录为用户承担的信任边界，不再把“源码未验证”作为接入阻塞，但代码注释仍只能标记为“用户提供并确认”，不得标为浏览器源码已验证。
 
@@ -96,6 +103,11 @@ QuoteEngine 与 SwapExecutor 的源码仍未公开。用户作为合约开发者
 
 - WPGA 链上 metadata 为 `Wrapped PGA / WPGA / 18`，存在 `deposit()`、`withdraw(uint256)`、ERC-20 balance/allowance/transfer 接口；
 - FIST 链上 metadata 为 `FIST / FIST / 18`；
+- BTCD 链上 metadata 为 `BTC Dollar / BTCD / 18`，用户批准加入 PGP 常用代币并固定按 `1 USD` 作为 Handler 展示价信任锚；
+- Factory `getPair(BTCD,WPGA)` 返回 [`0xe636F6646A8754Ba20842b00B2Ee8615e3014102`](https://pgp.elastos.io/address/0xe636F6646A8754Ba20842b00B2Ee8615e3014102)，初测 reserves 约为 `1,159,244 BTCD / 4,102,840 WPGA`；
+- Factory `getPair(BTCD,FIST)` 返回 [`0x2Fb335dE451d6C87cE1DA43C101693b744C8b19C`](https://pgp.elastos.io/address/0x2Fb335dE451d6C87cE1DA43C101693b744C8b19C)，初测 reserves 约为 `3,236,205 BTCD / 10,356,500 FIST`；
+- `10 BTCD -> PGA` 返回约 `35.005540933369741432 PGA`；BTCD/WPGA spot 推导的 PGA/USD 约为 `0.28254673`，经 BTCD/FIST 与 WPGA/FIST 三池交叉推导约为 `0.27996731`，偏差约 `91 bps`；
+- QuoteEngine 当前允许 BTCD↔PGA/WPGA，但 BTCD↔FIST 返回 `TOKEN_TO_TOKEN_NOT_ALLOWED`。BTCD 作为常用代币不等于任意 token-to-token 组合必有 Route，前端必须保留真实“无可用路径”结果；
 - 当前 Onchain V1 ABI 对 `PGA -> FIST`、`WPGA -> FIST` 和 `FIST -> PGA` 的 Exact Input 均返回可解码 Route；
 - `PGA -> FIST` Exact Output 返回可解码 Route，`hashRoute` 重算值与返回的 routeHash 一致；
 - 三个 RPC 对同一小额 Native Exact Input 的 SwapExecutor `eth_call` 与 `eth_estimateGas` 返回一致结果；
@@ -133,8 +145,9 @@ QuoteEngine 与 SwapExecutor 的源码仍未公开。用户作为合约开发者
 - 当前 `chains.ts`、余额、metadata、`readMulticall`、`valueMulticall` 和测试默认每条生产链都使用同一个全局 Multicall3 地址，实施时要改为按链读取地址，同时保持既有链地址不变；
 - GeckoTerminal 当前网络列表未发现 PGP/PGA 对应 network slug，配置为 `geckoNetwork: null`，PGP 不展示 K 线入口、弹窗或空状态，也不发起 GeckoTerminal 请求；
 - GoPlus 与 Honeypot 已确认不支持 Chain ID `860621`。PGP 完全隐藏风险检测入口和弹窗，不发起任何风险来源请求，也不加载风险功能 chunk；
-- Handler 和市场来源都不能提供可信现价。PGP 隐藏整个现价行/区域，不显示 `--`、加载态或“暂无数据”，也不调度现价请求；
-- 上述隐藏只针对 PGP 的明确能力缺失，不得借用其他链同地址或同 symbol 的行情/风险结果。
+- Handler 使用用户批准的 BTCD 稳定币信任锚提供前端展示现价，不得用于 Swap `minOut`、清算、结算或其他资金安全决策；
+- stable-anchor 的 Proxy/runtime、最低流动性、Pair 关系或交叉偏差任一门禁失败时，PGP 隐藏整个现价行/区域，不显示 `--`、加载态或“暂无数据”；
+- 风险与 K 线隐藏、现价 fail-closed 只针对 PGP 的实际能力，不得借用其他链同地址或同 symbol 的行情/风险结果。
 
 ### 3.6 图片资源
 
@@ -145,12 +158,13 @@ QuoteEngine 与 SwapExecutor 的源码仍未公开。用户作为合约开发者
 | PGP 链/浏览器 SVG | 1,949 bytes，源 viewBox `1425×1000` | `public/assets/chains/pgp.svg`；Native PGA 与 WPGA 复用该文件 | 保存本地、清理无关 metadata、保持矢量 |
 | PGPSWAP JPEG | 1134×1134，115,952 bytes | `public/assets/pools/pgpswap.jpeg` | 缩放至最大边 256px，并压缩到 30KiB 以内 |
 | FIST PNG | 64×64，10,499 bytes | `public/assets/tokens/860621/fist.png` | 原格式可用，保存本地后校验 |
+| BTCD PNG | 100×100，10,434 bytes | `public/assets/tokens/860621/btcd.png` | 原格式可用，保存本地后校验 |
 
 所有配置和 asset manifest 只能引用 `/assets/**` 本地路径。下载后必须验证 MIME、图片能否解码、最终尺寸/字节预算和许可证/使用授权，并运行 `pnpm run check:static-assets`。不新增运行时外域图片请求。
 
 ## 4. 参数冻结候选
 
-以下 YAML 是开发候选，不是已批准生产配置。`geckoNetwork` 和 `nativeUsdOracle` 的 `null` 表示经确认不支持；`handler.address` 的 `null` 表示只能在用户部署后补入，任何场景都不得替换为零地址：
+以下 YAML 是开发候选，不是已批准生产配置。`geckoNetwork` 和 `nativeUsdOracle` 的 `null` 表示经确认不支持或已由 stable-anchor 替代；`handler.address` 的 `null` 表示只能在用户部署后补入，任何场景都不得替换为零地址：
 
 ```yaml
 chain:
@@ -177,7 +191,7 @@ chain:
   uiCapabilities:
     riskDetection: false
     kline: false
-    currentPrice: false
+    currentPrice: true
 
 commonTokens:
   defaultTokenOut: 0x800E5c441b84a3E809E2ec922BeEE9f32f954B11
@@ -198,6 +212,11 @@ commonTokens:
       name: FIST
       decimals: 18
       iconFile: /assets/tokens/860621/fist.png
+    - address: 0xF9BF836FEd97a9c9Bfe4D4c28316b9400C59Cc6B
+      symbol: BTCD
+      name: BTC Dollar
+      decimals: 18
+      iconFile: /assets/tokens/860621/btcd.png
 
 routeFi:
   quoteEngine: 0x432A4BA28D7330317423A7F6f908557b6cFFDF1b
@@ -242,13 +261,25 @@ rpc:
   wssNodes: []
 
 handler:
-  mode: tax-only
+  mode: internal-anchor
   address: null # fill only after user deployment and funded verification
-  priceMode: none
+  priceMode: internal-anchor
   poolDetection: false
   routedTax: true
   independentTax: false
-  nativeUsdOracle: null # confirmed unsupported
+  nativeUsdOracle: null # replaced by the approved BTCD stable anchor
+  stableAnchor:
+    token: 0xF9BF836FEd97a9c9Bfe4D4c28316b9400C59Cc6B
+    assumedUsdX18: 1000000000000000000
+    proxyRuntimeHash: 0x4d9be648c5bf39973670d9f8b481d5d0b971e6a2db2deccc6b98cde21c5dd83e
+    implementation: 0x0F0c7369887fB5d87f097803EBd9f73c34239E3a
+    implementationRuntimeHash: 0xf50260f0c525b3576932d0b425010404587127f47f9650284cc282ddefc10612
+    proxyAdmin: 0x6dc683EC0259f58E0a7f66D3C97aa01Bc5511BF1
+    proxyAdminRuntimeHash: 0x4e8a5693ecb0da4b8382ea10c4a2de307f3aefc5e894324ea538d420ee085cbc
+    factory: 0x0f7A4EBDA3E4b70493Bc7b10E77299E4A0eF8681
+    minimumAnchorReserveWei: 100000000000000000000000
+    crossCheckToken: 0x800E5c441b84a3E809E2ec922BeEE9f32f954B11
+    maxCrossCheckDeviationBps: 500
   taxSamplePga: "10"
   taxSampleWei: 10000000000000000000
 ```
@@ -259,23 +290,24 @@ handler:
 
 1. Chain ID `860621`、展示名 `PGP`、key `pgp`、Native `PGA / 18` 和默认币对 `PGA -> FIST`。
 2. PGP 使用链专属 Multicall3 `0xEFeeC38B53895D8228e2D63AE6e467C0AD6cd629`。
-3. Handler 只提供 RouteFi 模拟测税，不提供 PGA/USD 当前价。
-4. SwapExecutor `0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e` 同时是 ApprovalSpender。
-5. QuoteEngine 与 SwapExecutor 为用户自研闭源合约，按用户确认的信任边界接入。
-6. RouteFi 默认滑点 `100 bps`、deadline `300s`。
-7. Native PGA 与 WPGA 复用下载到本地的 PGP 图标。
-8. PGPSwap `0.3%` 只在流动性管理中表述，Swap 主界面不展示。
-9. 风险检测、K 线和现价在 PGP 全部隐藏；不显示入口、弹窗、`--` 或不可用占位，也不发起对应请求。
-10. Handler 固定使用 `10 PGA` 测税，即 `taxSampleWei=10000000000000000000`。
+3. BTCD `0xF9BF836FEd97a9c9Bfe4D4c28316b9400C59Cc6B` 加入常用代币；用户批准 `1 BTCD = 1 USD` 作为只用于前端估值的稳定币信任锚，并接受其 Proxy 升级、增发与脱锚风险。
+4. Handler 使用 stable-anchor internal-anchor 模式，同时提供展示现价和 RouteFi 模拟测税；不把该现价用于任何资金安全决策。
+5. SwapExecutor `0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e` 同时是 ApprovalSpender。
+6. QuoteEngine 与 SwapExecutor 为用户自研闭源合约，按用户确认的信任边界接入。
+7. RouteFi 默认滑点 `100 bps`、deadline `300s`。
+8. Native PGA 与 WPGA 复用下载到本地的 PGP 图标。
+9. PGPSwap `0.3%` 只在流动性管理中表述，Swap 主界面不展示。
+10. 风险检测与 K 线在 PGP 全部隐藏；现价在 stable-anchor 有效时显示，门禁失败时隐藏整个区域，不显示 `--` 或不可用占位。
+11. Handler 固定使用 `10 PGA` 测税，即 `taxSampleWei=10000000000000000000`。
 
 生产接入前仍需完成：
 
-1. 创建 tax-only Handler 候选，完成编译、state override、安全向量和只读测税；由用户自行部署并精确充值 `10 PGA` 后，记录部署地址、部署交易和充值交易。
-2. 按用户提供的来源下载 PGP/PGPSwap/FIST 图片，完成本地化、优化和静态资源校验。
+1. 创建 stable-anchor Handler 候选，完成编译、BTCD Proxy/runtime/流动性/交叉偏差门禁、state override、价格状态、安全向量和只读测税；由用户自行部署并精确充值 `10 PGA` 后，记录部署地址、部署交易和充值交易。
+2. 按用户提供的来源下载 PGP/PGPSwap/FIST/BTCD 图片，完成本地化、优化和静态资源校验。
 3. 对三个 RPC 重新验证生产 Origin、Chain ID、Batch、`eth_call`、`eth_estimateGas`、`eth_getLogs`、receipt、限流和跨供应商 failover。
 4. 完成 RouteFi 多金额档位、ApprovalSpender allowance、feeMode 和确定性 revert 兼容性测试。
 
-门禁：tax-only Handler 候选及部署/精确 `10 PGA` funded 验收、RPC 与自动化回归任一未完成时，不把 PGP 标记为生产可用。
+门禁：stable-anchor Handler 候选及部署/精确 `10 PGA` funded 验收、BTCD 锚点安全向量、RPC 与自动化回归任一未完成时，不把 PGP 标记为生产可用。
 
 ## 6. Phase 1：Multicall 与基础运行时兼容
 
@@ -310,9 +342,9 @@ handler:
 
 修改：
 
-- `src/ecosystems/evm/config/chain-addresses.ts`：增加 WPGA、FIST 等有跨 Profile 复用价值的 checksum 常量；
+- `src/ecosystems/evm/config/chain-addresses.ts`：增加 WPGA、FIST、BTCD 及 Handler 锚点门禁使用的 checksum 常量；
 - `src/ecosystems/evm/config/chains.ts`：增加 Native、区块时间、Explorer、Wrapped Native、Gecko `null` 和链专属 Multicall3；
-- `src/ecosystems/evm/assets/asset-manifest.ts`：增加 PGP、PGA、WPGA、FIST 与 PGPSwap 本地资源映射；
+- `src/ecosystems/evm/assets/asset-manifest.ts`：增加 PGP、PGA、WPGA、FIST、BTCD 与 PGPSwap 本地资源映射；
 - `src/ecosystems/evm/config/chain-registry.ts`：仅在 Phase 0/1 门禁解除后增加 Chain ID `860621` 动态 import；
 - `src/ecosystems/evm/config/rpc-nodes.json`：先添加 Chain ID 空容器，再通过 `pnpm rpc:add` 依次录入三个 HTTP endpoint。
 
@@ -325,15 +357,15 @@ src/ecosystems/evm/config/profiles/pgp/gas.ts
 src/ecosystems/evm/config/profiles/pgp/tokens.ts
 src/ecosystems/evm/config/profiles/pgp/routefi.ts
 src/ecosystems/evm/config/profiles/pgp/liquidity.ts
-src/ecosystems/evm/config/profiles/pgp/handler.ts   # tax-only Handler 部署后启用
+src/ecosystems/evm/config/profiles/pgp/handler.ts   # stable-anchor Handler 部署后启用
 ```
 
 Registration 要求：
 
 - 顶层只依赖 descriptor、轻量地址和类型；
-- `capabilities.routeFi=true`、`capabilities.handler='tax-only'`、`poolDetection=false`、`internalPools=[]`；
-- Core capability 明确配置 `riskDetection=false`、`kline=false`、`currentPrice=false`，供首屏同步决定 UI 和异步 runtime 是否启用；
-- Handler Profile 使用 `priceMode='none'`、`routedTax=true`、`independentTax=false`；部署/funded 验收前不得用零地址假装已启用；
+- `capabilities.routeFi=true`、`capabilities.handler='internal-anchor'`、`poolDetection=false`、`internalPools=[]`；
+- Core capability 明确配置 `riskDetection=false`、`kline=false`、`currentPrice=true`，供首屏同步决定 UI 和异步 runtime 是否启用；
+- Handler Profile 使用 `priceMode='internal-anchor'`、`routedTax=true`、`independentTax=false`；部署/funded 验收前不得用零地址假装已启用；
 - `geckoNetwork=null` 时不注册 K 线能力，不跨链猜测市场；
 - Profile 继续动态加载并形成独立 `evm-profile-pgp` chunk；
 - 复用 `routefi-only-selection-capability.ts`，不加载 BSC 内盘、legacy Handler 或其他链 DEX。
@@ -345,10 +377,11 @@ Registration 要求：
 ```text
 public/assets/chains/pgp.svg
 public/assets/tokens/860621/fist.png
+public/assets/tokens/860621/btcd.png
 public/assets/pools/pgpswap.jpeg
 ```
 
-Native PGA 与 WPGA 的 manifest 均引用 `/assets/chains/pgp.svg`，不复制相同文件，也不得保留远程 URL。PGPSwap 原图必须从 1134×1134、约 113KiB 处理到项目 `pools/` 的 256px/30KiB 门禁以内。
+Native PGA 与 WPGA 的 manifest 均引用 `/assets/chains/pgp.svg`，不复制相同文件，也不得保留远程 URL。FIST 与 BTCD 分别保存到链级 token 目录。PGPSwap 原图必须从 1134×1134、约 113KiB 处理到项目 `pools/` 的 256px/30KiB 门禁以内。
 
 ## 8. Phase 3：RouteFi Swap 接入
 
@@ -357,15 +390,15 @@ Native PGA 与 WPGA 的 manifest 均引用 `/assets/chains/pgp.svg`，不复制�
 3. `PGA <-> WPGA` 直接使用 WETH9，不进入 RouteFi。
 4. 复用当前 Exact Input/Output、Route 刷新、executable snapshot、allowance、EIP-5792、Gas 预估和错误解析。
 5. 将 PGP 的 `PGA:Notstarted`、`PGA: K`、无 Route、feeMode 和合约 custom error 映射成脱敏本地化消息。
-6. 使用 PGA/WPGA/FIST 覆盖 Exact Input、Exact Output、固定 Route 更新、切向、金额竞态、拒签和 RPC fallback。
+6. 使用 PGA/WPGA/FIST/BTCD 覆盖 Exact Input、Exact Output、固定 Route 更新、切向、金额竞态、拒签和 RPC fallback；BTCD↔FIST 的 `TOKEN_TO_TOKEN_NOT_ALLOWED` 保持为真实无 Route，不做前端伪路由。
 7. 对 ERC-20 输入使用 state override 或无签名样本验证已确认的 approve 目标严格等于 SwapExecutor；授权地址不允许从 Router 或 Pair 推断。
-8. Handler 只启用 routed tax；不得调度 Handler 当前价读取。
+8. Handler 启用 internal-anchor 当前价和 routed tax；当前价使用独立 direct `eth_call` 调度，不与 RouteFi quote、Multicall3 或 JSON-RPC Batch 合并。
 9. 风险、K 线和现价必须由 Core capability 控制，不能在组件内散落 `chainId === 860621` 特判：
    - `useTokenRisk` 增加显式 `enabled` 门禁；禁用时不创建客户端、不加载 runtime、不读写缓存、不发请求；
    - `SwapPanel` 不传 `onOpenRisk`/risk 状态和 `onOpenChart`，从而隐藏风险与 K 线入口；
    - `SwapPage` 不打开或懒加载 `TokenRiskDialog`、`SwapChartDialog`；
-   - `QuoteDetails` 支持完全省略现价行和刷新进度，不以 `--`、loading 或 RouteFi 汇率 fallback 占位；
-   - tax-only Handler 的测税行继续正常展示，不受现价隐藏影响。
+   - `QuoteDetails` 在 stable-anchor 返回有效价格时显示现价和刷新进度；门禁失败或无有效价格时完全省略现价行，不以 `--`、loading 或 RouteFi 汇率 fallback 占位；
+   - Handler 的测税行独立展示，不受现价 fail-closed 影响。
 
 ## 9. Phase 4：PGPSwap V2 流动性
 
@@ -404,9 +437,9 @@ PGP Liquidity Profile：
 - 在流动性 DEX 选项或池详情中展示“池交易费 0.3%”，不在流动性仓位中虚构 LP 收益率；
 - Swap 主界面、RouteFi 路径和报价明细不新增 PGPSwap `0.3%` 展示。
 
-## 10. Phase 5：tax-only Handler
+## 10. Phase 5：BTCD stable-anchor Handler
 
-PGP 缺少可靠的 PGA/USD Oracle，因此 Handler 只保留 RouteFi 模拟测税能力，不实现当前价、池发现或独立买卖测税。创建：
+PGP 缺少可靠的 PGA/USD Oracle。用户批准把 `1 BTCD = 1 USD` 作为只用于前端估值的稳定币信任锚，并接受 BTCD Proxy 升级、增发与脱锚风险。Handler 复用现有 `internal-anchor` ABI/schema，同时实现 stable-anchor 展示价与 RouteFi 模拟测税。创建：
 
 ```text
 ca/pgp/
@@ -416,31 +449,51 @@ ca/pgp/
   remix.config.json
   deployments/pgp-mainnet.json
   scripts/handler-deployment-config.mjs
-  scripts/validate-handler-tax.mjs
+  scripts/validate-stable-anchor-price.mjs
   scripts/validate-handler-security.mjs
   scripts/withdraw-handler-assets.mjs
   scripts/withdraw-handler-assets.test.mjs
   test/HandlerValidationHarness.sol
 ```
 
-Solidity 候选基于现有 Handler 的安全骨架裁剪：
+### 10.1 Stable-anchor 价格模型
 
-- 固定 Chain ID `860621` 和 WPGA 地址，保留 owner、资产提取、调用方传入 QuoteEngine、RouteFi 合约/runtime 校验和严格 routeHash 校验；
-- 保留同一笔模拟内的买入、反向卖出、转账三阶段 routed tax 计算；
-- 移除 Oracle、Sequencer、Native USD、token 当前价、池发现和 spot reader，避免无可靠数据时输出伪价格；
-- Route 依赖 PGP V2 Pair 时，只消费 QuoteEngine 返回的 Route 并用 Factory `getPair` 交叉校验，禁止本地推导 Pair；
+Solidity 候选基于 Base/Ethereum internal-anchor Handler 的 ABI、安全骨架和逐项失败隔离改造：
+
+- 固定 Chain ID `860621`、WPGA、BTCD、FIST 和 PGP V2 Factory；QuoteEngine 继续由调用方传入并验证非零与 runtime，不在 Handler 固化 RouteFi 地址；
+- BTCD 自身固定返回 `1e18 USD X18`，该结果明确标记为用户批准的 `TRUSTED_STABLE_ANCHOR`，不得表述为 Oracle 价格；
+- PGA/WPGA 价格通过 Factory `getPair(BTCD,WPGA)` 取得 Pair 并读取 reserves，按 `BTCD per WPGA` 计算；禁止 CREATE2、`pairFor`、init code hash 或硬编码 Pair 地址；
+- 只有 Pair 的 `factory()`、`token0()`、`token1()`、非零 reserves 和 BTCD reserve 全部通过，且 BTCD reserve 不低于 `100,000 BTCD` 时才接受主锚点；
+- 使用 Factory `getPair(BTCD,FIST)` 与 `getPair(WPGA,FIST)` 做三池交叉检查；主锚点与交叉 PGA/USD 偏差超过 `500 bps` 时返回锚点不可用，不输出价格；
+- 其他 token 使用约 `10 USD` 等值 WPGA 独立执行 `quoteBestExactInput(WPGA -> token)`；完整 Route 的 V2/V3 spot 可读时返回 `POOL_SPOT`，否则在 Quote 合法正输出时返回 `QUOTE_ESTIMATE`；
+- 普通 token 的 quote/spot 偏差仍只作为诊断字段，不因固定阈值拒绝已有正价格；`500 bps` 仅用于 BTCD 主锚点的三池一致性门禁；
+- 现价只服务前端展示，不进入 Swap `minOut`、清算、结算、allowance、提交 readiness 或任何资金安全决策。
+
+### 10.2 BTCD Proxy 与信任边界门禁
+
+- 固定 BTCD Proxy `0xF9BF836FEd97a9c9Bfe4D4c28316b9400C59Cc6B`、当前 implementation `0x0F0c7369887fB5d87f097803EBd9f73c34239E3a` 和 ProxyAdmin `0x6dc683EC0259f58E0a7f66D3C97aa01Bc5511BF1`；
+- 校验 Proxy、implementation、ProxyAdmin 的 runtime/codehash；通过 ProxyAdmin 只读接口确认当前 implementation 未漂移；
+- implementation 或 ProxyAdmin 地址/runtime 任一变化时返回锚点不可用，必须重新核验并部署新版 Handler，不静默接受升级；
+- BTCD owner 可授予 MINTER_ROLE，且 mint/burn 当前未暂停。该治理与偿付风险无法由 Handler 在链内证明；用户已批准把它作为展示价信任边界；
+- 验证脚本覆盖 implementation/admin 漂移、低流动性、错误 Pair、零 reserves、超过 `500 bps` 交叉偏差、非法 Route、无 runtime token 和逐项失败隔离；
+- 前端收到锚点不可用或没有有效正价格时隐藏整个现价区域，不显示 `--`、旧缓存、RouteFi 用户交易汇率或跨链同 symbol 候补。
+
+### 10.3 Routed tax 与资产安全
+
+- 保留 owner、资产提取、RouteFi 合约/runtime 校验、严格 routeHash，以及同一笔模拟内的买入、反向卖出、转账三阶段 routed tax；
+- Route 依赖 PGP V2 Pair 时，消费 QuoteEngine 返回 Route 后再用 Factory `getPair` 交叉校验，禁止本地推导 Pair；
 - 固定 `PREFUNDED_TAX_SIMULATION_AMOUNT=10 ether`，即 `taxSampleWei=10000000000000000000`；部署配置、前端 Profile、验证脚本和文档必须保持一致；
 - funded 验证要求 Handler 余额精确等于 `10 PGA`，拒绝不足或意外超额余额；提款脚本继续保留并覆盖测试，任何脚本不得自动充值。
 
-前端能力模型需解除“存在 Handler 就必须存在 priceMode”的耦合。影响最小的方案是增加 `tax-only` Handler capability，并允许 `EvmHandlerProfile.priceMode='none'`：
+### 10.4 前端能力与启用顺序
 
-- Handler 价格客户端在 `priceMode='none'` 时直接返回空结果，不加载价格 runtime、不发起 Handler 价格调用；
-- routed tax 仍通过 `valueMulticall` 调用 tax-only Handler；
+- Registration 与 Handler Profile 复用现有 `handler='internal-anchor'`、`priceMode='internal-anchor'` 和 v2 ABI/schema，不新增 tax-only 前端模式；
+- Handler 当前价继续走独立 direct `eth_call`；routed tax 继续通过 `valueMulticall` 调用同一 Handler；
 - `poolDetection=false`、`routedTax=true`、`independentTax=false`；
 - GoPlus/Honeypot 不支持 PGP 时完全关闭风险能力，不展示“暂无数据”、0 税或“安全”；
 - 增加跨链回归，确保 BSC/Base/Ethereum/Arbitrum 的现有 Handler 能力与动态分包不变。
 
-候选只做编译、state override、runtime/hash、安全向量和只读测税；由用户自行部署和充值。Handler 部署地址、部署交易、充值交易与 funded 三阶段验收完成前，不启用生产 Handler Profile。
+候选只做编译、state override、runtime/hash、稳定锚价格矩阵、安全向量和只读测税；由用户自行部署和充值。Handler 部署地址、部署交易、充值交易、价格矩阵与 funded 三阶段验收完成前，不启用生产 Handler Profile。
 
 ## 11. Phase 6：自动化、首屏与性能门禁
 
@@ -456,17 +509,18 @@ Solidity 候选基于现有 Handler 的安全骨架裁剪：
 - PGPSwap V2 Factory `getPair`-only、首期 Pair、Native→WPGA 规范化和 LP 读取；
 - PGPSwap dexType 映射通用 V2 Adapter，不复制 Adapter；
 - PGP 无 V3 时完整性测试按 Profile 实际能力验证；
-- PGP 风险/K 线/现价 capability 为 false 时无入口、无占位、无请求、无相关懒加载 chunk；
-- tax-only Handler 不读取价格、可执行 routed tax、部署前保持禁用；
+- PGP 风险/K 线 capability 为 `false` 时无入口、无占位、无请求、无相关懒加载 chunk；
+- PGP 现价 capability 为 `true`；stable-anchor 有效时返回价格，门禁失败时整块隐藏且不显示 `--`；
+- stable-anchor Handler 可执行当前价和 routed tax，部署并完成 funded 验收前保持禁用；
 - BSC/Base/Ethereum/Arbitrum/Solana 的默认值、Gas、Handler、Liquidity 和缓存 key 回归。
 
 ### 11.2 首屏与分包
 
 - PGP 只在 App 层增加最小 descriptor 和链图；
-- PGP RPC 域名、WPGA、FIST、RouteFi、DEX 和 Handler 地址加入首屏 forbidden symbols；
+- PGP RPC 域名、WPGA、FIST、BTCD、RouteFi、DEX、Handler 与 BTCD Proxy 门禁地址加入首屏 forbidden symbols；
 - `evm-profile-pgp` 只在 PGP 真实路径加载；
 - PGP 不把 BSC pool detection、内盘、其他链 Profile 或 V3 runtime 带入首屏；
-- PGP 不加载 GoPlus、Honeypot、K 线和 Handler 价格 runtime；切回支持链后这些能力仍可按需加载；
+- PGP 不加载 GoPlus、Honeypot 和 K 线 runtime；Handler 价格 runtime 仅在 PGP 现价真实路径按需加载，切回其他链后能力与分包仍保持隔离；
 - 增加 PGP 未授权/已授权冷启动，以及 BSC/Base/Ethereum/Arbitrum/Solana 与 PGP 往返热切链场景；
 - 每个 Fast 4G + 4× CPU 场景至少三次取中位数，预算以 [`../performance-budget.md`](../performance-budget.md) 最新值为准；
 - 检查 Core JS、Core Ready、LCP、横向溢出、控制台错误和 Core 后大 runtime burst。
@@ -484,7 +538,7 @@ pnpm run report:bundle
 pnpm run check:full
 ```
 
-tax-only Handler 另增加：
+BTCD stable-anchor Handler 另增加：
 
 ```bash
 pnpm run validate:handler:pgp
@@ -496,22 +550,25 @@ pnpm run test:handler:pgp-withdraw
 使用 Control Chrome 和 pnpm 本地服务完成只读验收：
 
 - 网络列表、PGP 本地图标、钱包添加/切链参数、Explorer 跳转；
-- 默认 PGA → FIST、PGA/WPGA/FIST metadata、头像和余额；
+- 默认 PGA → FIST、PGA/WPGA/FIST/BTCD metadata、头像和余额；
 - PGA ↔ WPGA wrap/unwrap 交易构造；
 - RouteFi Exact Input/Output、路径、fee、错误映射和 RPC fallback；
 - PGPSwap V2 池、LP position、Factory `getPair` 查询；
 - 流动性管理展示“池交易费 0.3%”，Swap 主界面不显示该费用；
-- tax-only Handler 只返回 routed tax；风险检测、K 线和现价入口/区域完全不存在，页面无对应 `--` 或不可用占位；
+- stable-anchor 有效时 Handler 返回现价并展示 routed tax；风险检测和 K 线入口/区域完全不存在；
+- 人为触发 BTCD 代码哈希、implementation、最低流动性或三池交叉偏差门禁失败时，整个现价区域隐藏，不显示 `--`、旧缓存或不可用占位；
 - 默认 Gas、Gas 预估、Native MAX 和 legacy 交易字段；
 - PGP 与既有五个网络往返后的 quote、allowance、Gas、pool、pending action、交易记录和缓存隔离；
-- Network 面板确认不发起 GoPlus、Honeypot、GeckoTerminal 或 Handler 现价请求；
+- Network 面板确认不发起 GoPlus、Honeypot 或 GeckoTerminal 请求；现价只出现独立的 Handler 直连调用，不混入 `valueMulticall` 税费批量调用；
 - 控制台、网络请求、首屏 forbidden、旧移动设备样式和横向溢出。
 
 代码与只读门禁通过后，新建 `docs/manual-verification/pgp-chain-mainnet.md`，由用户逐笔确认真实写入：
 
 - 小额 PGA ↔ FIST Exact Input；
 - 小额 PGA ↔ FIST Exact Output；
+- 小额 PGA ↔ BTCD Exact Input；
 - FIST approve 目标严格等于最终 ApprovalSpender；
+- BTCD approve 目标严格等于最终 ApprovalSpender；
 - PGA ↔ WPGA wrap/unwrap；
 - 支持钱包的 EIP-5792 batch；
 - PGPSwap V2 添加/移除流动性；
@@ -530,7 +587,7 @@ pnpm run test:handler:pgp-withdraw
 3. `feat: add PGP local assets and chain profiles`
 4. `feat: add PGPSwap V2 liquidity profile`
 5. `test: add PGP runtime and getPair-only gates`
-6. `feat: add PGP tax-only Handler candidate`
+6. `feat: add PGP BTCD stable-anchor Handler candidate`
 7. `docs: add PGP manual verification`
 
 不得把共享 Multicall 改造、PGP 配置、Handler 候选、用户部署地址和真实钱包写入混成一个提交。
@@ -545,11 +602,11 @@ pnpm run test:handler:pgp-withdraw
 | per-chain Multicall3 配置 | 0.5–1 天 | 已验证 PGP Multicall3 |
 | 链配置、资产、RouteFi | 1–1.5 天 | 固定 ABI/runtime hash |
 | PGPSwap V2 | 1–1.5 天 | 无新增外部参数 |
-| tax-only Handler 候选 | 2–3 天 | 无新增外部参数 |
+| BTCD stable-anchor Handler 候选 | 3–5 天 | 用户接受的稳定锚信任边界 |
 | 自动化、Bundle、Chrome | 1.5–2 天 | 稳定 RPC |
-| 人工主网写入 | 0.5–1 天 | 用户钱包、小额 PGA/FIST |
+| 人工主网写入 | 0.5–1 天 | 用户钱包、小额 PGA/FIST/BTCD |
 
-开发、只读验证和自动化预计约 7–10 个开发日，另需等待用户部署并充值 tax-only Handler，以及用户逐笔确认小额主网写入。
+开发、只读验证和自动化预计约 8–12 个开发日，另需等待用户部署并精确充值 `10 PGA` 到 stable-anchor Handler，以及用户逐笔确认小额主网写入。
 
 ## 15. 完成定义
 
@@ -561,8 +618,9 @@ PGP 接入完成必须同时满足：
 - RouteFi Exact Input/Output、hashRoute、ApprovalSpender、固定 Route、Swap `eth_call`/`eth_estimateGas` 通过；
 - PGP V2 始终通过 Factory `getPair` 取 Pair，不存在本地计算路径；
 - PGPSwap “池交易费 0.3%”只显示在流动性管理，Swap 主界面不显示；
-- tax-only Handler 已完成候选验证、用户部署、精确 `10 PGA` 充值与 funded 三阶段验收，且没有 Handler 当前价调用；
-- PGP 风险检测、K 线和现价完全隐藏，无入口、弹窗、占位或后台请求；切回支持链后功能不受影响；
+- stable-anchor Handler 已完成 BTCD Proxy/implementation/ProxyAdmin、runtime/codehash、Factory `getPair`、最低锚定流动性和三池交叉偏差验证，并完成用户部署、精确 `10 PGA` 充值与 funded 三阶段验收；
+- PGP 风险检测和 K 线完全隐藏；现价仅在 BTCD stable-anchor 有效时展示，失败时整块隐藏且不显示 `--`；切回支持链后功能不受影响；
+- BTCD 已加入常用代币，并使用下载到本地的图标资源；
 - 所有远程图标已下载、优化并通过静态资源门禁，生产运行时不访问这些图片 URL；
 - PGP Profile 独立动态加载，其他链首屏、功能、缓存和性能无回退；
 - 自动化、构建、Bundle、Chrome 与只读主网检查通过；
