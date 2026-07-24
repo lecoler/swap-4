@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-结论：Arbitrum One Handler 候选已通过源码编译、双 RPC internal-anchor、链级依赖、RouteFi Exact Input/Exact Output、WETH9、Multicall3、安全 Harness、三阶段测税 state override 与提款工具门禁，可以交由用户手动部署。本文不授权部署、充值或广播交易。
+结论：Arbitrum One Handler 已完成候选、部署和 funded 三阶段验收。源码编译、双 RPC internal-anchor、链级依赖、RouteFi Exact Input/Exact Output、WETH9、Multicall3、安全 Harness、真实余额三阶段测税与提款工具门禁均通过。本文记录只读验证结果，不授权任何后续链上写入。
 
 ## 1. 候选产物
 
@@ -89,11 +89,8 @@ PublicNode 与官方 RPC 均通过：
 3. 部署者与 immutable owner 均为 `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`。
 4. creation input 与本地候选一致；三个 EIP-1967 槽均为零。
 5. PublicNode 与 Arbitrum 官方 RPC 返回相同的 15,219-byte runtime，hash 为 `0xa451250b21ab88d1e0fa2e6547bc6301e740896d14495a2f0217cf8bfe660ff6`。
-6. 当前真实余额为零；使用 state override 的真实 RouteFi 三阶段测税为 `statusBits=7`、`failedStage=0`。
-
-仍需完成：
-
-1. 由同一部署钱包向已核验 Handler 精确充值 `0.0001 ETH`，并核对目标、value 与空 calldata。
-2. 对真实 Handler 调用 ETH、WETH、USDC、USD₮0、DAI 当前价。
-3. 使用真实余额执行三阶段测税，要求 `statusBits=7`、`failedStage=0` 且余额调用前后不变。
-4. 以上全部通过后才允许写入生产 Handler Profile 和 Chain Registry。
+6. 充值交易 `0x29f2ff0d22a2d098b4da4504de9c39044eaa9e380064674a9704a684e5bf80a3` 位于区块 `487201845`，receipt 成功；发送方为同一部署钱包、接收方为 Handler、value 为 `100000000000000 wei`（`0.0001 ETH`）、calldata 为 `0x`。
+7. PublicNode 与 Arbitrum 官方 RPC 均确认 Handler 当前余额精确为 `0.0001 ETH`。
+8. 真实部署地址直接调用结果一致：ETH/WETH 为 `status=OK/source=ORACLE`；USDC、USD₮0、DAI 为 `status=OK/source=POOL_SPOT`。
+9. `pnpm run validate:handler:arbitrum:funded` 使用真实余额完成 RouteFi 三阶段测税，返回 `statusBits=7`、`failedStage=0`，调用前后 Handler 余额不变。
+10. 已满足生产 Handler Profile 与 Chain Registry 的启用前置条件；后续真实钱包写入仍按人工验收清单逐笔确认。
