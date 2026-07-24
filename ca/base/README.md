@@ -1,11 +1,12 @@
 # Base Handler
 
-本目录包含 Base 主网专用 Handler 源码、部署前后只读验证、外部部署地址记录和资产提取工具。Handler 已部署、充值固定 `0.0001 ETH` 测税样本并接入前端运行链路。
+本目录包含 Base 主网专用 Handler 源码、部署前后只读验证、外部部署地址记录和资产提取工具。生产中的 v1 Handler 已部署、充值固定 `0.0001 ETH` 测税样本并接入前端运行链路；当前 `Handler.sol` 是待重新部署的 v2 候选，增加 token -> WETH 方向的现价计算，生产地址在新合约部署并验收前保持不变。
 
 ## 当前能力
 
 - `Handler.sol`
-  - `getTokenPricesWithRoutes`：消费前端已经取得的 WETH 锚定 Route，只读取单池 V2/V3 状态，并结合 Base ETH/USD Oracle 返回 USD X18 参考价格；其他 route family 返回 `UNSUPPORTED_ROUTE`。
+  - `getTokenPricesWithRoutes`：消费前端已经取得的 WETH 锚定 Route，同时支持 WETH -> token 和 token -> WETH 两个方向，只读取单池 V2/V3 状态，并结合 Base ETH/USD Oracle 返回 USD X18 参考价格；其他 route family 返回 `UNSUPPORTED_ROUTE`。
+  - 正向 WETH -> token 使用 `ETH/USD ÷ tokenPerWETH`；反向 token -> WETH 使用 `ETH/USD × wethPerToken`。反向只接受 `FROM_INPUT` 或 `FROM_OUTPUT`，拒绝需要额外换算的 `FROM_OUTPUT_CONVERT`。
   - 价格读取先检查 Chainlink Base Sequencer Uptime Feed：Sequencer 停机或恢复后 3600 秒宽限期尚未结束时返回 `SEQUENCER_UNAVAILABLE`，不输出价格。ETH/USD 使用官方 Data Feed Directory 当前列出的 1200 秒 heartbeat，并校验 `startedAt`、`updatedAt`、`answeredInRound` 与正价格。
   - Quote 有效成交比例相对 Route 池 spot 的偏差上限为 `1000 bps`；超过时返回 `QUALITY_REJECTED` 和零价格。该门禁用于拒绝当前 Route 在探针金额下的明显流动性冲击，不是不可操纵的价格预言机。
   - `simulateTokenTaxesWithRoutes`：只接受 V2/V3、1–4 条连续且每 leg 单池的买入 Route 及逐腿同池直接反转卖出 Route；校验两条 routeHash、adapter、venue、pool、fee、poolHops 和规范反向 adapterData 后执行固定路线测税。
@@ -36,7 +37,9 @@
 
 ```bash
 pnpm run validate:handler:base:price
+pnpm run validate:handler:base:price:candidate
 pnpm run validate:handler:base:security
+pnpm run validate:handler:base:security:candidate
 pnpm run test:handler:base-withdraw
 ```
 
@@ -80,17 +83,18 @@ pnpm run withdraw:handler:base -- --token <代币地址> --confirm-token <同一
 - 预期网络：`Base Mainnet / chainId 8453`。
 - 预期部署账户与 immutable owner：`0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`。
 - 构造参数：无。
-- 源码 SHA-256：`fe722ad6cd77b1bbb250be622ea238f43d93ac34a4e8df81f4a0c1d6eafa96ec`。
-- creation bytecode：`14,645 bytes`，Keccak-256 `0xf557af10b4ce67a6d2b905e9e2cbd52dac6023e6b33df43d7245b468a5fe640d`。
-- 注入上述 owner 后的预期 runtime：`14,566 bytes`，Keccak-256 `0xbf7d6270c4c863b355f71099bc970d3d01e320d2a7bd4a922ad0b0900622206b`。
+- 源码 SHA-256：`f7cd7c4bc1667e5ee2a212a91dddf33cc9026752a5c06cc5257c42034a168ab4`。
+- creation bytecode：`14,510 bytes`，Keccak-256 `0x87915d41d069ee94a535869b1d15fec3ac506ab085223c9de23cfcdcc9304bed`。
+- 注入上述 owner 后的预期 runtime：`14,431 bytes`，Keccak-256 `0x7de766aceb213a25954631351f5f72658019a68bb21b909b3d70a4cd6fc6e4f3`。
 - 编译：Solidity `0.8.34`、optimizer enabled、runs `200`、`viaIR=true`、`metadata.appendCBOR=false`。
 
 ## 当前只读结论
 
+- 当前源码候选已通过 Base PublicNode 与 Base 官方 RPC 的 state override 只读门禁；WAGMI 的 token -> WETH 真实反向 Route 返回 `OK`，Route hash 为 `0x6bc6b927d3374c93c9cfc2f2223eb6f587f95d16fb178a27e1fd0e5e789fee2f`，Quote/spot 偏差 `113 bps`。该结论只证明候选 runtime，不代表现有 v1 地址已具备反向能力。
 - 已验收部署地址：`0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`；部署交易 `0xd5e5b1e29b5128052dacde62b4dba4d7e4e44e7b3fed02201d169abdc4ba3b36`，Base 区块 `49002864`，receipt success。
 - 部署交易为该地址的直接合约创建，发送方与 immutable owner 均为 `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`；creation input 长度和 hash、链上 runtime 长度和 hash 均与本地候选完全一致。
 - EIP-1967 implementation、admin、beacon 三个槽均为零，确认不是代理；链上余额已只读确认为固定样本 `0.0001 ETH`。
-- 完整 Handler 当前 creation/runtime 为 `14,645 / 14,566 bytes`，低于 EIP-170 的 `24,576 bytes` 上限；预期 owner 注入后的 runtime hash 见上节。
+- 生产 v1 Handler 的 creation/runtime 为 `14,645 / 14,566 bytes`；待部署 v2 候选为 `14,510 / 14,431 bytes`，两者均低于 EIP-170 的 `24,576 bytes` 上限。
 - 四个用户提供的 Base token 已通过完整 Handler 的 route-aware V2/V3 价格与跨 RPC Gas 门禁；价格算法使用池现货比例，Quote 输出只作为质量门禁。
 - 部署后价格质量矩阵对四个 token 分别执行 `$1 / $10 / $100 / $1,000 / $10,000` 共 20 个真实 RouteFi 样本：17 个在 `1000 bps` 内通过，3 个浅池/冲击样本返回 `QUALITY_REJECTED`；最近一次验收的最大通过偏差为 `688 bps`，最小拒绝偏差为 `2346 bps`。
 - Base Sequencer Uptime Feed 已通过 Base 官方 RPC 与 PublicNode 的 proxy/runtime/round/aggregator 校验；Sequencer-down 状态覆盖返回 `SEQUENCER_UNAVAILABLE` 和零价格。

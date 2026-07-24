@@ -37,6 +37,7 @@ const baseToken: Token = {
   decimals: 18,
 };
 const baseRouteHash = `0x${'a'.repeat(64)}` as const;
+const baseSellRouteHash = `0x${'b'.repeat(64)}` as const;
 const zeroBytes32 = `0x${'0'.repeat(64)}` as const;
 
 function baseQuoteResult(): QuoteResult {
@@ -87,6 +88,60 @@ function baseQuoteResult(): QuoteResult {
     outputAmount: raw.quote.amountOut.toString(),
     routeLabel: 'RouteFi Onchain',
     routeTokens: [baseWeth, baseToken.address],
+    raw,
+  };
+}
+
+function baseSellQuoteResult(feeMode = FeeMode.FROM_OUTPUT): QuoteResult {
+  const config = getRouteFiOnchainConfig(8453);
+  if (!config.enabled) throw new Error('Base RouteFi config missing');
+  const amountIn = 320_000_000_000_000_000n;
+  const amountOut = 99_000_000_000_000n;
+  const raw: RouteFiOnchainRawQuote = {
+    config,
+    params: {
+      tokenIn: baseToken.address,
+      tokenOut: baseWeth,
+      amountIn,
+      amountOut: 0n,
+      feeMode,
+    },
+    quote: {
+      ok: true,
+      route: {
+        legs: [{
+          protocolType: 1,
+          venueKey: zeroBytes32,
+          adapter: '0x1111111111111111111111111111111111111111',
+          tokenIn: baseToken.address,
+          tokenOut: baseWeth,
+          pool: '0x2222222222222222222222222222222222222222',
+          fee: 100,
+          adapterData: '0x',
+          poolHops: 1,
+        }],
+        poolHopCount: 1,
+        routeHash: baseSellRouteHash,
+      },
+      amountIn,
+      amountOut,
+      amountOutMin: 98_010_000_000_000n,
+      requiredAmountIn: amountIn,
+      maxAmountIn: 0n,
+      feeAmount: 0n,
+      feeToken: '0x0000000000000000000000000000000000000000',
+      candidateCount: 1n,
+      failedCandidateCount: 0n,
+      reason: zeroBytes32,
+    },
+  };
+  return {
+    sourceId: 'routefi',
+    requestKey: 'base-sell-price',
+    inputAmount: amountIn.toString(),
+    outputAmount: amountOut.toString(),
+    routeLabel: 'RouteFi Onchain',
+    routeTokens: [baseToken.address, baseWeth],
     raw,
   };
 }
@@ -294,6 +349,51 @@ describe('handler prices', () => {
     expect(decoded.args[1][0].route.routeHash).toBe(baseRouteHash);
   });
 
+  it('builds a reverse token-to-WETH price request when the input token is not native', () => {
+    const requests = buildHandlerRouteAwarePriceRequests({
+      chainId: 8453,
+      tokens: [baseToken],
+      quoteResult: baseSellQuoteResult(),
+    });
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      token: baseToken.address.toLowerCase(),
+      params: {
+        tokenIn: baseToken.address.toLowerCase(),
+        tokenOut: baseWeth,
+        amountIn: 320_000_000_000_000_000n,
+        amountOut: 0n,
+        feeMode: FeeMode.FROM_OUTPUT,
+      },
+      quotedAmountOut: 99_000_000_000_000n,
+    });
+    expect(requests[0]?.route.routeHash).toBe(baseSellRouteHash);
+    expect(buildHandlerPriceContextKey(8453, baseSellQuoteResult()))
+      .toBe(`base-handler-v1:${baseSellRouteHash}`);
+  });
+
+  it('accepts a common input token reverse quote that charges the fee from input', () => {
+    const requests = buildHandlerRouteAwarePriceRequests({
+      chainId: 8453,
+      tokens: [baseToken],
+      quoteResult: baseSellQuoteResult(FeeMode.FROM_INPUT),
+    });
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.params.feeMode).toBe(FeeMode.FROM_INPUT);
+  });
+
+  it('rejects a reverse price quote whose fee requires output conversion', () => {
+    const requests = buildHandlerRouteAwarePriceRequests({
+      chainId: 8453,
+      tokens: [baseToken],
+      quoteResult: baseSellQuoteResult(FeeMode.FROM_OUTPUT_CONVERT),
+    });
+
+    expect(requests).toEqual([]);
+  });
+
   it('does not publish a Base price when the Handler rejects route quality', async () => {
     const call = vi.fn().mockResolvedValue({
       data: encodeFunctionResult({
@@ -315,7 +415,7 @@ describe('handler prices', () => {
     })).resolves.toEqual({});
   });
 
-  it('does not call the Base Handler without a matching WETH-to-token route', async () => {
+  it('does not call the Base Handler without a matching WETH-anchored route', async () => {
     const call = vi.fn();
 
     await expect(getHandlerTokenPrices({

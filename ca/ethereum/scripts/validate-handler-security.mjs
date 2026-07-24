@@ -47,6 +47,8 @@ const DEPLOYMENT_RECORD = JSON.parse(
 const DEPLOYED_HANDLER = DEPLOYMENT_RECORD.handlerAddress
   ? getAddress(DEPLOYMENT_RECORD.handlerAddress)
   : null;
+const VALIDATE_CANDIDATE = process.argv.includes('--candidate');
+const HANDLER_UNDER_TEST = VALIDATE_CANDIDATE ? null : DEPLOYED_HANDLER;
 const TEST_PROBE = '0x7a6f5c1000000000000000000000000000000000';
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const LIVE_TAX_TOKEN = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
@@ -444,12 +446,12 @@ async function validateDeployedHandler(handler) {
       && DEPLOYMENT_RECORD.chainId === 1,
     'Ethereum Handler deployment record has an unexpected schema or chainId',
   );
-  if (!DEPLOYED_HANDLER) {
+  if (!HANDLER_UNDER_TEST) {
     return { deployed: false, funded: false, balance: 0n };
   }
   assert(
-    DEPLOYED_HANDLER === DEPLOYMENT_RECORD.handlerAddress,
-    `deployment Handler must use exact EIP-55 checksum: ${DEPLOYED_HANDLER}`,
+    HANDLER_UNDER_TEST === DEPLOYMENT_RECORD.handlerAddress,
+    `deployment Handler must use exact EIP-55 checksum: ${HANDLER_UNDER_TEST}`,
   );
   assert(
     typeof DEPLOYMENT_RECORD.deploymentTxHash === 'string'
@@ -471,15 +473,15 @@ async function validateDeployedHandler(handler) {
       client.getChainId(),
       client.getTransaction({ hash: DEPLOYMENT_RECORD.deploymentTxHash }),
       client.getTransactionReceipt({ hash: DEPLOYMENT_RECORD.deploymentTxHash }),
-      client.getBytecode({ address: DEPLOYED_HANDLER }),
+      client.getBytecode({ address: HANDLER_UNDER_TEST }),
       client.readContract({
-        address: DEPLOYED_HANDLER,
+        address: HANDLER_UNDER_TEST,
         abi: parseAbi(['function owner() view returns (address)']),
         functionName: 'owner',
       }),
-      client.getBalance({ address: DEPLOYED_HANDLER }),
+      client.getBalance({ address: HANDLER_UNDER_TEST }),
       ...eip1967Slots.map((slot) =>
-        client.getStorageAt({ address: DEPLOYED_HANDLER, slot })),
+        client.getStorageAt({ address: HANDLER_UNDER_TEST, slot })),
     ]);
   assert(chainId === 1, `deployment RPC returned unexpected chainId: ${chainId}`);
   assert(receipt.status === 'success', 'Handler deployment receipt is not successful');
@@ -490,7 +492,7 @@ async function validateDeployedHandler(handler) {
   );
   assert(
     receipt.contractAddress
-      && getAddress(receipt.contractAddress) === DEPLOYED_HANDLER,
+      && getAddress(receipt.contractAddress) === HANDLER_UNDER_TEST,
     `Handler deployment receipt address mismatch: ${receipt.contractAddress}`,
   );
   assert(
@@ -594,11 +596,11 @@ async function validateLiveRoutedTax(handler, deployment) {
     args: [ROUTEFI_CONTRACTS, request],
   });
   let decoded;
-  const target = DEPLOYED_HANDLER ?? TEST_HANDLER;
-  const deployedBalanceBefore = DEPLOYED_HANDLER
-    ? await client.getBalance({ address: DEPLOYED_HANDLER })
+  const target = HANDLER_UNDER_TEST ?? TEST_HANDLER;
+  const deployedBalanceBefore = HANDLER_UNDER_TEST
+    ? await client.getBalance({ address: HANDLER_UNDER_TEST })
     : undefined;
-  const requiresStateOverride = !DEPLOYED_HANDLER || !deployment.funded;
+  const requiresStateOverride = !HANDLER_UNDER_TEST || !deployment.funded;
   try {
     await client.call({
       account: TEST_OWNER,
@@ -610,7 +612,7 @@ async function validateLiveRoutedTax(handler, deployment) {
         : {
             stateOverride: [{
               address: target,
-              ...(DEPLOYED_HANDLER
+              ...(HANDLER_UNDER_TEST
                 ? {}
                 : { code: patchImmutableReferences(handler, TEST_OWNER) }),
               balance: ETHEREUM_HANDLER_TAX_SAMPLE,
@@ -627,8 +629,8 @@ async function validateLiveRoutedTax(handler, deployment) {
     decoded.errorName === 'TaxSimulationResult',
     `live routed tax returned ${decoded.errorName}`,
   );
-  if (DEPLOYED_HANDLER) {
-    const deployedBalanceAfter = await client.getBalance({ address: DEPLOYED_HANDLER });
+  if (HANDLER_UNDER_TEST) {
+    const deployedBalanceAfter = await client.getBalance({ address: HANDLER_UNDER_TEST });
     assert(
       deployedBalanceBefore === deployment.balance
         && deployedBalanceAfter === deployedBalanceBefore,
@@ -660,6 +662,10 @@ async function validateLiveRoutedTax(handler, deployment) {
 }
 
 async function main() {
+  assert(
+    !(VALIDATE_CANDIDATE && REQUIRE_FUNDED),
+    '--candidate cannot be combined with --require-funded',
+  );
   const compiled = compile();
   const artifact = validateHandlerArtifact(compiled.handler);
   await validateVerifiedEthereumAddresses();

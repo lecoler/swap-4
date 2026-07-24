@@ -51,6 +51,8 @@ const DEPLOYMENT_RECORD = JSON.parse(
 const DEPLOYED_HANDLER = DEPLOYMENT_RECORD.handlerAddress
   ? getAddress(DEPLOYMENT_RECORD.handlerAddress)
   : null;
+const VALIDATE_CANDIDATE = process.argv.includes('--candidate');
+const HANDLER_UNDER_TEST = VALIDATE_CANDIDATE ? null : DEPLOYED_HANDLER;
 const ONE_X18 = 10n ** 18n;
 const Q96 = 2n ** 96n;
 const PROBE_USD_X18 = 10n * ONE_X18;
@@ -59,6 +61,7 @@ const MAX_QUOTE_SPOT_DEVIATION_BPS = 1_000n;
 const DEFAULT_SLIPPAGE_BPS = 100;
 const MAX_COMMON_GAS = 50_000_000n;
 const STATUS_OK = 1;
+const STATUS_INVALID_REQUEST = 2;
 const STATUS_INVALID_ROUTE = 3;
 const STATUS_UNSUPPORTED_ROUTE = 4;
 const STATUS_ORACLE_UNAVAILABLE = 5;
@@ -535,6 +538,53 @@ async function discoverRequest(
   };
 }
 
+async function discoverReverseRequest(client, hashClient, entry) {
+  const params = {
+    tokenIn: entry.sample.token,
+    tokenOut: WETH,
+    amountIn: entry.quote.amountOut,
+    amountOut: 0n,
+    feeMode: 1,
+  };
+  const data = encodeFunctionData({
+    abi: quoteEngineAbi,
+    functionName: 'quoteBestExactInput',
+    args: [params, DEFAULT_SLIPPAGE_BPS],
+  });
+  const response = await withRpcRetry(() => client.call({
+    to: ROUTEFI_CONTRACTS.quoteEngine,
+    data,
+    gas: 200_000_000n,
+  }));
+  assert(response.data && response.data !== '0x', `${entry.sample.label} reverse route returned empty data`);
+  const quote = decodeFunctionResult({
+    abi: quoteEngineAbi,
+    functionName: 'quoteBestExactInput',
+    data: response.data,
+  });
+  assert(quote.ok, `${entry.sample.label} reverse route returned not-ok`);
+  assert(quote.amountOut > 0n, `${entry.sample.label} reverse route returned zero amountOut`);
+  assert(quote.route.legs.length > 0, `${entry.sample.label} reverse route returned no legs`);
+  const normalizedRoute = { ...quote.route, routeHash: ZERO_ROUTE_HASH };
+  const calculatedHash = await withRpcRetry(() => hashClient.readContract({
+    address: ROUTEFI_CONTRACTS.quoteEngine,
+    abi: quoteEngineAbi,
+    functionName: 'hashRoute',
+    args: [normalizedRoute],
+  }));
+  assert(calculatedHash === quote.route.routeHash, `${entry.sample.label} reverse route hash does not match`);
+  return {
+    sample: { ...entry.sample, label: `${entry.sample.label}-reverse` },
+    quote,
+    request: {
+      token: entry.sample.token,
+      params,
+      route: quote.route,
+      quotedAmountOut: quote.amountOut,
+    },
+  };
+}
+
 async function spotForLeg(client, leg) {
   if (Number(leg.protocolType) === 0) {
     const token0 = await withRpcRetry(() =>
@@ -602,14 +652,21 @@ async function buildExpectedEntry(client, entry, ethUsdX18) {
     );
   }
   const tokenDecimals = await readDecimals(client, entry.sample.token);
+  const anchorToToken = sameAddress(entry.request.params.tokenIn, WETH)
+    && sameAddress(entry.request.params.tokenOut, entry.sample.token);
+  const tokenToAnchor = sameAddress(entry.request.params.tokenIn, entry.sample.token)
+    && sameAddress(entry.request.params.tokenOut, WETH);
+  assert(anchorToToken || tokenToAnchor, `${entry.sample.label} is not WETH-anchored`);
   const quoteSpotX18 = amountOutPerInX18(
     entry.request.params.amountIn,
     entry.request.quotedAmountOut,
-    18,
-    tokenDecimals,
+    anchorToToken ? 18 : tokenDecimals,
+    anchorToToken ? tokenDecimals : 18,
   );
   return {
-    priceUsdX18: mulDiv(ethUsdX18, ONE_X18, routeSpotX18),
+    priceUsdX18: anchorToToken
+      ? mulDiv(ethUsdX18, ONE_X18, routeSpotX18)
+      : mulDiv(ethUsdX18, routeSpotX18, ONE_X18),
     quoteSpotDeviationBps: absDiffBps(routeSpotX18, quoteSpotX18),
   };
 }
@@ -627,9 +684,9 @@ async function callHandler(
     functionName: 'getTokenPricesWithRoutes',
     args: [ROUTEFI_CONTRACTS, requests],
   });
-  const target = DEPLOYED_HANDLER ?? TEST_HANDLER;
+  const target = HANDLER_UNDER_TEST ?? TEST_HANDLER;
   const stateOverride = [
-    ...(DEPLOYED_HANDLER
+    ...(HANDLER_UNDER_TEST
       ? []
       : [{ address: TEST_HANDLER, code: runtime }]),
     ...additionalStateOverride,
@@ -817,7 +874,26 @@ function flipHash(hash) {
   return `${hash.slice(0, -2)}${lastByte.toString(16).padStart(2, '0')}`;
 }
 
-async function verifyNegativeVectors(client, compiled, entry) {
+async function verifyNegativeVectors(client, compiled, entry, reverseEntry) {
+  const unsupportedReverseFee = await callHandler(
+    client,
+    compiled.abi,
+    compiled.runtime,
+    [{
+      ...reverseEntry.request,
+      params: { ...reverseEntry.request.params, feeMode: 2 },
+    }],
+    5_000_000n,
+  );
+  assert(
+    Number(unsupportedReverseFee[0].status) === STATUS_INVALID_REQUEST,
+    'reverse FROM_OUTPUT_CONVERT request was not rejected',
+  );
+  assert(
+    unsupportedReverseFee[0].priceUsdX18 === 0n,
+    'reverse FROM_OUTPUT_CONVERT request returned a price',
+  );
+
   const tamperedRequest = {
     ...entry.request,
     route: {
@@ -1107,13 +1183,13 @@ async function verifyBrowserOrigin(endpoint, compiled, entries) {
   });
   const params = [
     {
-      to: DEPLOYED_HANDLER ?? TEST_HANDLER,
+      to: HANDLER_UNDER_TEST ?? TEST_HANDLER,
       data,
       gas: '0x7a120',
     },
     'latest',
   ];
-  if (!DEPLOYED_HANDLER) {
+  if (!HANDLER_UNDER_TEST) {
     params.push({
       [TEST_HANDLER]: {
         code: compiled.runtime,
@@ -1190,7 +1266,7 @@ async function main() {
       && DEPLOYMENT_RECORD.chainId === 8453,
     'Base Handler deployment record has an unexpected schema or chainId',
   );
-  if (DEPLOYED_HANDLER) {
+  if (!VALIDATE_CANDIDATE && DEPLOYED_HANDLER) {
     assertChecksummed('deployed Handler', DEPLOYED_HANDLER);
     assert(
       DEPLOYED_HANDLER === DEPLOYMENT_RECORD.handlerAddress,
@@ -1207,7 +1283,7 @@ async function main() {
   assert(publicNodeEndpoint, 'Base PublicNode endpoint is missing');
   const officialClient = createEndpointClient(officialEndpoint);
   const publicNodeClient = createEndpointClient(publicNodeEndpoint);
-  if (DEPLOYED_HANDLER) {
+  if (!VALIDATE_CANDIDATE && DEPLOYED_HANDLER) {
     const [deployedCode, deployedOwner] = await Promise.all([
       withRpcRetry(() =>
         publicNodeClient.getBytecode({ address: DEPLOYED_HANDLER })),
@@ -1239,7 +1315,28 @@ async function main() {
     await delay(500);
   }
   const expected = await buildExpected(publicNodeClient, entries, ethUsdX18);
-  await verifyNegativeVectors(publicNodeClient, compiled, entries[0]);
+  const reverseEntry = await discoverReverseRequest(
+    officialClient,
+    publicNodeClient,
+    entries[0],
+  );
+  const reverseExpected = await buildExpected(
+    publicNodeClient,
+    [reverseEntry],
+    ethUsdX18,
+  );
+  const reverseResults = await callHandler(
+    publicNodeClient,
+    compiled.abi,
+    compiled.runtime,
+    [reverseEntry.request],
+    5_000_000n,
+  );
+  assert(
+    resultsMatch(reverseResults, [reverseEntry], reverseExpected),
+    'token-to-WETH reverse-direction price gate failed',
+  );
+  await verifyNegativeVectors(publicNodeClient, compiled, entries[0], reverseEntry);
   const qualitySamples = await verifyQualitySampleMatrix(
     officialClient,
     publicNodeClient,
@@ -1248,8 +1345,12 @@ async function main() {
     ethUsdX18,
   );
 
+  const validationEndpoints = VALIDATE_CANDIDATE
+    ? endpoints.filter((endpoint) =>
+        endpoint.id === 'h8453-base-rpc' || endpoint.id === 'h8453-mainnet')
+    : endpoints;
   const endpointResults = [];
-  for (const endpoint of endpoints) {
+  for (const endpoint of validationEndpoints) {
     let endpointResult;
     for (let attempt = 0; attempt < 3; attempt += 1) {
       endpointResult = await verifyEndpoint(
@@ -1273,20 +1374,20 @@ async function main() {
   }
   const failed = endpointResults.filter((result) => result.status === 'failed');
   assert(failed.length === 0, `RPC gas gate failed: ${failed.map((entry) => entry.endpointId).join(', ')}`);
-  const quickNodeEndpoint = endpoints.find((endpoint) => endpoint.id === 'h8453-1500');
-  assert(quickNodeEndpoint, 'Base QuickNode endpoint is missing');
-  const browserOrigin = await verifyBrowserOrigin(
-    quickNodeEndpoint,
-    compiled,
-    entries,
-  );
+  const browserOrigin = VALIDATE_CANDIDATE
+    ? { status: 'skipped', reason: 'candidate-state-override' }
+    : await (async () => {
+        const quickNodeEndpoint = endpoints.find((endpoint) => endpoint.id === 'h8453-1500');
+        assert(quickNodeEndpoint, 'Base QuickNode endpoint is missing');
+        return verifyBrowserOrigin(quickNodeEndpoint, compiled, entries);
+      })();
 
   const report = {
     generatedAt: new Date().toISOString(),
     chainId: 8453,
     readOnly: true,
     transactionBroadcast: false,
-    validationTarget: DEPLOYED_HANDLER ?? 'state-override-candidate',
+    validationTarget: HANDLER_UNDER_TEST ?? 'state-override-candidate',
     discoveryBlock: discoveryBlock.toString(),
     compiler: {
       version: '0.8.34',
@@ -1301,6 +1402,13 @@ async function main() {
     runtimeBytes: compiled.runtimeBytes,
     runtimeHash: compiled.runtimeHash,
     ethUsdX18: ethUsdX18.toString(),
+    reverseDirection: {
+      status: 'passed',
+      token: reverseEntry.sample.token,
+      routeHash: reverseEntry.quote.route.routeHash,
+      priceUsdX18: reverseResults[0].priceUsdX18.toString(),
+      quoteSpotDeviationBps: reverseResults[0].quoteSpotDeviationBps.toString(),
+    },
     qualitySamples,
     samples: entries.map((entry) => {
       const target = expected.get(entry.sample.token.toLowerCase());
@@ -1314,6 +1422,7 @@ async function main() {
       };
     }),
     negativeVectors: {
+      reverseOutputConvertFee: 'passed',
       tamperedRouteHash: 'passed',
       unsupportedProtocol: 'passed',
       qualityRejected: 'passed',

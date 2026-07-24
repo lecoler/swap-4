@@ -96,7 +96,7 @@ Handler 能力按链拆分，配置入口为 `handler-config.ts`。GoPlus/Honeyp
 - 自动滑点优先级为：当前方向 Handler fresh 实测 > GoPlus/Honeypot 有效方向平均 > 已保存手动滑点。超过 10% 只切换 warning 样式，不额外阻止提交。
 - 提交时可等待 selection 已启动的同一测税 Promise；无可用测税结果时沿用当前第三方/手动候补，不能重复测税或用“税率尚未确认”永久阻断。
 
-Base Handler 采用更窄的能力边界：只接受 V2/V3 单池 leg 的逐腿同池直接反转买卖 Route，固定预充值样本为 `0.0001 ETH`，不提供 `simulateTokenTaxes` independent-route 入口；其他 route family 统一不可用并沿用现有第三方/手动候补。价格调用消费最近一次成功固定路线报价中的 WETH 锚定 V2/V3 Route，不在 Handler 内寻路；固定路线成功或 routeHash 改变后触发独立价格刷新，缓存和异步上下文绑定 chain、token、routeHash 与 Handler schema。Base 不调用 `detectTokenPoolTypes` 或 legacy `getTokenPrices`。
+Base/Ethereum Handler 采用更窄的能力边界：只接受 V2/V3 单池 leg 的逐腿同池直接反转买卖 Route，固定预充值样本为 `0.0001 ETH`，不提供 `simulateTokenTaxes` independent-route 入口；其他 route family 统一不可用并沿用现有第三方/手动候补。价格调用消费最近一次成功固定路线报价中的 WETH 锚定 V2/V3 Route，不在 Handler 内寻路；v2 候选支持 WETH -> token 和 token -> WETH 两个方向，分别使用除法和乘法换算 USD，反向拒绝 `FROM_OUTPUT_CONVERT`。固定路线成功或 routeHash 改变后触发独立价格刷新，缓存和异步上下文绑定 chain、token、routeHash 与 Handler schema。Base/Ethereum 不调用 `detectTokenPoolTypes` 或 legacy `getTokenPrices`。
 
 Base 测税准备阶段的 buy Route、反向 `hashRoute` 和 sell `quoteRouteExactInput` 必须全部传入 `createRouteFiQuoteRpcClient()`。这些调用不能落回通用 aggregate public client，否则首节点的空 revert 会被 viem 作为调用失败提前结束，后面的可用 Base 官方节点不会被消费。2026-07-23 已用 `0x0C5142BC58f9A61AB8C3D2085DD2F4e550c5cE0B` 与 `0x2e1d332893Dc16124194E598a29866D2d5e8786b` 完成真实只读 Route 与 Handler 三阶段测税复核。
 

@@ -266,6 +266,10 @@ function sameAddress(left: string | undefined, right: string | undefined): boole
   return Boolean(left && right && left.toLowerCase() === right.toLowerCase());
 }
 
+function sameAnchorAddress(address: string | undefined, wrappedNative: string): boolean {
+  return sameAddress(address, ZERO_ADDRESS) || sameAddress(address, wrappedNative);
+}
+
 function buildNativeRouteAwarePriceRequest(token: `0x${string}`): HandlerRoutedPriceRequest {
   return {
     token,
@@ -295,21 +299,37 @@ function buildTokenRouteAwarePriceRequest(input: {
   const { quote } = input.raw;
   const route = quote.route;
   const amountIn = quote.amountIn > 0n ? quote.amountIn : quote.requiredAmountIn;
+  const firstToken = route.legs[0]?.tokenIn;
+  const lastToken = route.legs[route.legs.length - 1]?.tokenOut;
+  const anchorToToken = sameAnchorAddress(firstToken, wrappedNative)
+    && sameAddress(lastToken, token)
+    && sameAnchorAddress(input.raw.params.tokenIn, wrappedNative)
+    && sameAddress(input.raw.params.tokenOut, token);
+  const tokenToAnchor = sameAddress(firstToken, token)
+    && sameAnchorAddress(lastToken, wrappedNative)
+    && sameAddress(input.raw.params.tokenIn, token)
+    && sameAnchorAddress(input.raw.params.tokenOut, wrappedNative);
+  const feeMode = input.raw.params.feeMode;
   if (
     amountIn <= 0n
     || quote.amountOut <= 0n
     || /^0x0{64}$/i.test(route.routeHash)
-    || !sameAddress(route.legs[0]?.tokenIn, wrappedNative)
-    || !sameAddress(route.legs[route.legs.length - 1]?.tokenOut, token)
+    || (!anchorToToken && !tokenToAnchor)
+    || (anchorToToken && feeMode !== FeeMode.FROM_INPUT)
+    || (
+      tokenToAnchor
+      && feeMode !== FeeMode.FROM_INPUT
+      && feeMode !== FeeMode.FROM_OUTPUT
+    )
   ) return undefined;
   return {
     token,
     params: {
-      tokenIn: wrappedNative,
-      tokenOut: token,
+      tokenIn: anchorToToken ? wrappedNative : token,
+      tokenOut: anchorToToken ? token : wrappedNative,
       amountIn,
       amountOut: 0n,
-      feeMode: FeeMode.FROM_INPUT,
+      feeMode,
     },
     route,
     quotedAmountOut: quote.amountOut,

@@ -83,6 +83,7 @@ contract RouteAwarePriceHandlerPrototype {
         0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70;
 
     uint8 private constant FEE_MODE_FROM_INPUT = 0;
+    uint8 private constant FEE_MODE_FROM_OUTPUT = 1;
     uint8 private constant PROTOCOL_V2_LIKE = 0;
     uint8 private constant PROTOCOL_V3_LIKE = 1;
     uint8 private constant PROTOCOL_NATIVE_BRIDGE = 5;
@@ -144,37 +145,54 @@ contract RouteAwarePriceHandlerPrototype {
             return _result(PriceStatus.OK, ethUsdX18, 0);
         }
 
+        bool anchorToToken =
+            request.params.tokenIn == WETH
+                && request.params.tokenOut == request.token;
+        bool tokenToAnchor =
+            request.params.tokenIn == request.token
+                && request.params.tokenOut == WETH;
+        bool feeModeOk = anchorToToken
+            ? request.params.feeMode == FEE_MODE_FROM_INPUT
+            : (
+                request.params.feeMode == FEE_MODE_FROM_INPUT
+                    || request.params.feeMode == FEE_MODE_FROM_OUTPUT
+            );
         if (
-            request.params.tokenIn != WETH
-                || request.params.tokenOut != request.token
+            (!anchorToToken && !tokenToAnchor)
                 || request.params.amountIn == 0
                 || request.params.amountOut != 0
-                || request.params.feeMode != FEE_MODE_FROM_INPUT
+                || !feeModeOk
                 || request.quotedAmountOut == 0
         ) {
             return _result(PriceStatus.INVALID_REQUEST, 0, 0);
         }
 
-        if (!_hasValidStructure(request.route, WETH, request.token)) {
+        if (
+            !_hasValidStructure(
+                request.route,
+                anchorToToken ? WETH : request.token,
+                anchorToToken ? request.token : WETH
+            )
+        ) {
             return _result(PriceStatus.INVALID_ROUTE, 0, 0);
         }
         if (!_hasValidRouteHash(quoteEngine, request.route)) {
             return _result(PriceStatus.INVALID_ROUTE, 0, 0);
         }
 
-        uint256 anchorToTokenX18 = ONE_X18;
+        uint256 routeOutPerInX18 = ONE_X18;
         for (uint256 i = 0; i < request.route.legs.length; i += 1) {
             (PriceStatus status, uint256 legOutPerInX18) =
                 _spotOutPerIn(request.route.legs[i]);
             if (status != PriceStatus.OK) {
                 return _result(status, 0, 0);
             }
-            anchorToTokenX18 = _mulDiv(
-                anchorToTokenX18,
+            routeOutPerInX18 = _mulDiv(
+                routeOutPerInX18,
                 legOutPerInX18,
                 ONE_X18
             );
-            if (anchorToTokenX18 == 0) {
+            if (routeOutPerInX18 == 0) {
                 return _result(PriceStatus.POOL_READ_FAILED, 0, 0);
             }
         }
@@ -187,15 +205,15 @@ contract RouteAwarePriceHandlerPrototype {
         uint256 quoteOutPerInX18 = _amountOutPerInX18(
             request.params.amountIn,
             request.quotedAmountOut,
-            18,
-            tokenDecimals
+            anchorToToken ? 18 : tokenDecimals,
+            anchorToToken ? tokenDecimals : 18
         );
         if (quoteOutPerInX18 == 0) {
             return _result(PriceStatus.INVALID_REQUEST, 0, 0);
         }
 
         uint256 deviationBps =
-            _absDiffBps(anchorToTokenX18, quoteOutPerInX18);
+            _absDiffBps(routeOutPerInX18, quoteOutPerInX18);
         if (deviationBps > MAX_QUOTE_SPOT_DEVIATION_BPS) {
             return _result(
                 PriceStatus.QUALITY_REJECTED,
@@ -204,8 +222,9 @@ contract RouteAwarePriceHandlerPrototype {
             );
         }
 
-        uint256 priceUsdX18 =
-            _mulDiv(ethUsdX18, ONE_X18, anchorToTokenX18);
+        uint256 priceUsdX18 = anchorToToken
+            ? _mulDiv(ethUsdX18, ONE_X18, routeOutPerInX18)
+            : _mulDiv(ethUsdX18, routeOutPerInX18, ONE_X18);
         if (priceUsdX18 == 0 || priceUsdX18 > uint256(type(int256).max)) {
             return _result(
                 PriceStatus.POOL_READ_FAILED,
