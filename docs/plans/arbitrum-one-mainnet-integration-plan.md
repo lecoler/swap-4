@@ -45,7 +45,6 @@ Arbitrum One 可按“标准 EVM 链”接入，继续复用现有 EVM Swap、Ro
 | GasPrice | 默认 / 中 `0.03` / 快 `0.1` / 即时 `0.5` gwei | 默认档为实时 `eth_gasPrice`；中映射现有 `standard` 固定档 |
 | RPC / NodeReal HTTP | `https://open-platform.nodereal.io/1511301e49674c9e80120aa432c15eca/arbitrum-nitro/` | 用户确认 key 已做白名单；Chain ID 与读取通过，HTTP Batch 未通过 |
 | RPC / dRPC WSS | `wss://arbitrum.drpc.org` | 用户追加；Chain ID `42161` 与 WSS 握手通过 |
-| RPC / Keccak HTTP | `https://arb-rpc.keccak.io` | 用户追加；无 Origin 及生产 Origin `https://app.muskswap.club` 均返回 HTTP `403`，暂不进入生产 RPC JSON |
 | RPC / Arbitrum 官方 HTTP | `https://arb1.arbitrum.io/rpc` | 用户追加；Chain ID `42161` 与 HTTP Batch 通过；官方无 SLA |
 | RPC / PublicNode HTTP | `https://arbitrum-one-rpc.publicnode.com` | 用户追加；Chain ID `42161` 与 HTTP Batch 通过 |
 | RPC / PublicNode WSS | `wss://arbitrum-one-rpc.publicnode.com` | 用户追加；Chain ID `42161` 与 WSS 握手通过 |
@@ -119,7 +118,6 @@ V2 Router02 的 EIP-55 代码值已由用户确认为 `0x4752ba5DBc23f44D8782627
 - NodeReal 单请求 `eth_chainId`、`eth_blockNumber`、`eth_getCode`、`eth_call`、`eth_gasPrice` 已通过；JSON-RPC HTTP Batch 当前返回非数组结果，因此工程字段记录 `batchSupported=false`。
 - Arbitrum 官方 HTTP 与 PublicNode HTTP 均通过 Chain ID `42161` 和 Batch 探测，工程字段记录 `batchSupported=true`。
 - dRPC WSS 与 PublicNode WSS 均通过 WSS 握手和 `eth_chainId=42161` 探测。
-- `https://arb-rpc.keccak.io` 在无 Origin 与生产 Origin `https://app.muskswap.club` 下均返回 HTTP `403`。该地址保留为用户提供但未验收的候选，不得绕过 `pnpm rpc:add` 直接写入 RPC JSON；后续复核通过后再单独启用。
 - 用户已将官方 RPC 加入节点清单；它可作为低优先级生产 fallback 候选，但仍保留官方无 SLA 风险说明。NodeReal、官方 RPC、dRPC 与 PublicNode 形成供应商级故障切换集合，PublicNode HTTP/WSS 只算同一供应商的两个 transport。
 - 最近 1,000 个块的实测平均间隔约 `249ms`，最近 5,000 个块约 `250ms`。计划候选 `expectedBlockTimeMs=250`。
 - 按当前统一公式 `floor(expectedBlockTimeMs / 0.3)`，活跃刷新周期为 `833ms`，报价缓存过期时间为 `1,666ms`。
@@ -139,7 +137,6 @@ V2 Router02 的 EIP-55 代码值已由用户确认为 `0x4752ba5DBc23f44D8782627
 7. Handler 使用 `taxSampleWei=100_000_000_000_000`（`0.0001 ETH`）、`maxOracleStaleSeconds=3600` 和 `sequencerGracePeriodSeconds=3600`。
 8. 链图与区块浏览器图标统一使用 Arbitrum 官方 Brand Kit 的 `public/assets/chains/arbitrum.svg`；WETH、USDC、DAI 使用 `public/assets/tokens/42161/` 本地图片；USD₮0 使用官方资产整理得到的 `public/assets/tokens/42161/usdt0.svg`；原生 ETH 复用 `public/assets/native/ethereum.png`。
 9. 生产 RPC 候选启用 NodeReal HTTP、Arbitrum 官方 HTTP、PublicNode HTTP、dRPC WSS 与 PublicNode WSS；NodeReal 记录 `batchSupported=false`，官方 HTTP 与 PublicNode HTTP 记录 `batchSupported=true`。所有节点仍须通过当前生产 Origin、完整测速与故障切换验收。
-10. `https://arb-rpc.keccak.io` 当前 HTTP `403`，只保留在计划审计记录中，不进入生产 RPC JSON；只有重新通过 `pnpm rpc:add` 后才能启用。
 
 ## 5. 计划冻结参数
 
@@ -252,13 +249,11 @@ handler:
 
 Liquidity Profile 不写入当前 `LiquidityDexConfig` 不支持且共享 V3 Adapter 不需要的 `swapRouter02`、`defaultFee` 字段。SwapRouter02 `0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45` 继续作为已验证参考地址保存；V3 默认 fee 由 `feeTiers[0]` 确定，因此首项必须保持 `3000 / 0.3%`。
 
-`https://arb-rpc.keccak.io` 不出现在上述实施 YAML：它当前未通过节点验收，不能以 `disabled=true` 绕过 `pnpm rpc:add` 写入配置。
-
 ## 6. 分阶段开发计划
 
 ### Phase 0：参数冻结与安全门禁
 
-1. 已完成：用户确认第 4 节十项冻结内容。
+1. 已完成：用户确认第 4 节九项冻结内容。
 2. 对全部地址保存 Chain ID、用户原始值、EIP-55、官方来源、runtime 长度/hash、验证 RPC 与日期。
 3. 检查 WETH、USDC、USD₮0、DAI、RouteFi、DEX、Oracle、Sequencer、Multicall3 的 EIP-1967 implementation/admin/beacon 槽；如为 Proxy，记录 implementation runtime 与升级风险。
 4. 验证 WETH9 `deposit()` / `withdraw(uint256)`、Multicall3 aggregate、Token metadata 与 GeckoTerminal network slug。
@@ -368,7 +363,6 @@ RPC：
 - 按 NodeReal HTTP、PublicNode HTTP、Arbitrum 官方 HTTP、dRPC WSS、PublicNode WSS 的顺序分别通过 `pnpm rpc:add` 录入；HTTP 调用通过 `--origin https://app.muskswap.club` 验证携带生产 Origin 的 POST、Chain ID 与 Batch，NodeReal 额外验证白名单。
 - `pnpm rpc:add` 不发送 OPTIONS；全部 HTTP endpoint 还必须使用当前生产 Origin 单独完成浏览器 OPTIONS/POST CORS 验收，且 Origin 只用于验证，不写入 RPC JSON。
 - NodeReal 的 `batchSupported=false`，Arbitrum 官方 HTTP 与 PublicNode HTTP 的 `batchSupported=true`；节点能力按 endpoint 隔离，不得相互覆盖。
-- `https://arb-rpc.keccak.io` 当前 HTTP `403`，不写入 RPC JSON。后续恢复时必须重新通过 Chain ID、Batch、生产 Origin CORS 与完整测速，再以独立提交加入。
 - HTTP 冷启动配置顺序保持 NodeReal、PublicNode、官方 RPC，使 quick probe 优先覆盖两个有生产服务定位的供应商；dRPC/PublicNode WSS 与官方 RPC 一并进入 delayed idle 完整测速，后续按现有健康度和 RTT 规则选点。
 - 切换到 Arbitrum 时继续进行 quick probe；完整测速保持主内容和 Banner 后 delayed idle。
 - NodeReal、官方 RPC、dRPC 与 PublicNode 的故障切换必须覆盖 HTTP/WSS 断连、超时、限流、冷却、恢复与 endpoint 切换；业务模块不得持有 URL。
