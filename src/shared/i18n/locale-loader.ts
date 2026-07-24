@@ -10,6 +10,23 @@ const appLoaders: Partial<Record<Locale, () => Promise<LocaleMessages>>> = {
   'zh-TW': () => import('./locales/zh-TW-app').then((module) => module.zhTWApp),
 };
 
+type RuntimeLocaleMessageModule = Exclude<LocaleMessageModule, 'app'>;
+
+const runtimeLoaders: Partial<
+  Record<Locale, Partial<Record<RuntimeLocaleMessageModule, () => Promise<LocaleMessages>>>>
+> = {
+  'zh-CN': {
+    evm: () => import('./locales/zh-CN-evm').then((module) => module.zhCNEvm),
+    solana: () => import('./locales/zh-CN-solana').then((module) => module.zhCNSolana),
+    liquidity: () => import('./locales/zh-CN-liquidity').then((module) => module.zhCNLiquidity),
+  },
+  'zh-TW': {
+    evm: () => import('./locales/zh-TW-evm').then((module) => module.zhTWEvm),
+    solana: () => import('./locales/zh-TW-solana').then((module) => module.zhTWSolana),
+    liquidity: () => import('./locales/zh-TW-liquidity').then((module) => module.zhTWLiquidity),
+  },
+};
+
 const loaded = new Set<string>();
 const inFlight = new Map<string, Promise<void>>();
 
@@ -28,7 +45,8 @@ function loadLocaleModule(locale: Locale, moduleName: LocaleMessageModule): Prom
     const loader = appLoaders[locale];
     return loader ? loader() : Promise.resolve({});
   }
-  return import('./locale-module-loaders').then((loader) => loader.loadLocaleModuleMessages(locale, moduleName));
+  const loader = runtimeLoaders[locale]?.[moduleName];
+  return loader ? loader() : Promise.resolve({});
 }
 
 export function isLocaleMessagesLoaded(

@@ -3,7 +3,10 @@ import { dirname, extname, relative, resolve } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { EVM_CHAIN_DESCRIPTORS } from '../../src/config/evm-chains';
-import { loadEvmChainRegistration } from '../../src/ecosystems/evm/config/chain-registry';
+import {
+  loadEvmChainRegistration,
+  preloadEvmChainProfileChunk,
+} from '../../src/ecosystems/evm/config/chain-registry';
 
 interface StaticDependencyGraph {
   files: Set<string>;
@@ -196,6 +199,15 @@ describe('lazy typed EVM chain registry', () => {
 
   it('rejects unknown and non-selectable chains without a BSC fallback', async () => {
     await expect(loadEvmChainRegistration(97)).rejects.toThrow('Unsupported selectable EVM chain 97');
+    await expect(preloadEvmChainProfileChunk(97)).rejects.toThrow('Unsupported selectable EVM chain 97');
+  });
+
+  it('preloads only selectable chain profile chunks', async () => {
+    await expect(Promise.all([
+      preloadEvmChainProfileChunk(56),
+      preloadEvmChainProfileChunk(8453),
+      preloadEvmChainProfileChunk(1),
+    ])).resolves.toHaveLength(3);
   });
 
   it('keeps profile evaluation free from viem and heavy feature configuration', () => {

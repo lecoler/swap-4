@@ -1,4 +1,4 @@
-import { loadEvmChainRegistration } from './chain-registry';
+import { loadEvmChainRegistration, preloadEvmChainProfileChunk } from './chain-registry';
 import type {
   EvmChainRegistration,
   EvmCoreProfile,
@@ -59,7 +59,12 @@ export async function loadEvmChainFeatureProfiles(
   chainId: number,
   keys: readonly EvmFeatureProfileKey[],
 ): Promise<EvmLoadedFeatureProfiles> {
-  const registration = await loadEvmChainRegistration(chainId);
+  const registrationPromise = loadEvmChainRegistration(chainId);
+  // Registration 与链级 Profile chunk 独立，必须同步起步，避免高延迟网络上
+  // 先等 Registration 再请求同链 Profile 的额外 RTT；实际 Profile 仍由
+  // Registration loader 安装并校验，预取失败也不会吞掉正式 loader 错误。
+  void preloadEvmChainProfileChunk(chainId).catch(() => undefined);
+  const registration = await registrationPromise;
   coreProfiles.set(chainId, registration.core);
   await Promise.all(keys.map((key) => loadFeatureProfile(registration, key)));
   return featureProfiles.get(chainId) ?? {};

@@ -115,6 +115,7 @@ const FORBIDDEN_FRAGMENTED_RUNTIME_CHUNKS = [
   /^announcement-runtime-.*\.js$/,
   /^announcement-resource-.*\.js$/,
   /^announcement-schema-.*\.js$/,
+  /^locale-module-loaders-.*\.js$/,
 ];
 // Handler tax submit coordination and the lazy Handler-price RPC recovery dependency map
 // add only small state/chunk hand-offs; persistence, probes, simulation and retry logic
