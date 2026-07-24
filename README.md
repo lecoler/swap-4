@@ -86,6 +86,7 @@ VITE_STATIC_DATA_BASE_URL=https://example.com
 | --- | --- |
 | `validate:handler-price` | 编译并只读验证 RouteFi Handler 的价格能力和部署兼容性。 |
 | `validate:handler-tax` | 编译并验证 Handler 测税路线、提取接口及相关链上约束。 |
+| `validate:pgp:candidate` | 只读验证三个 PGP RPC 的 CORS、Chain ID、Batch、legacy Gas、合约 runtime/codehash、BTCD ProxyAdmin、Factory/Pair、最低流动性和交叉偏差；不签名、不广播交易。 |
 | `validate:handler:base:price` | 编译 Base internal-anchor Handler，并通过 `eth_call/stateOverride` 验证内部寻路、pool spot 优先与 quote-estimate 回退。 |
 | `validate:handler:base:price:candidate` | `validate:handler:base:price` 的部署前兼容别名。 |
 | `validate:handler:base:security` | 验证 Base Handler ABI、部署交易、creation/runtime、非代理槽、owner/提款保护、余额与主网只读测税。 |

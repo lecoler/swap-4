@@ -146,6 +146,15 @@
   1490 项单元测试、lint、TypeScript、生产构建、Bundle/首屏硬门禁及 9 类
   首屏复测通过；Control Chrome 实测 Base Swap 无 warning/error、无横向
   溢出，首次 Tooltip 意图前不加载 portal、交互后独立加载并正常显示。
+- 2026-07-24 PGP Chain 接入已完成 Phase 1–4 候选工作：按链
+  Multicall3、未进入生产 Registry 的 Core/Token/Gas/RouteFi Profile、
+  PGPSwap V2 共享 Adapter、风险/K 线 capability 门禁和本地资产分工均已
+  落实；链、Native PGA 与 WPGA 使用 `pga.webp`，`pgp.svg` 仅用于
+  Explorer。三个 RPC 的 CORS、Chain ID、Batch、legacy Gas、runtime、
+  ProxyAdmin、Factory/Pair、最低流动性和交叉偏差只读门禁通过；1573 项
+  单元测试、lint、TypeScript、i18n、静态资源、生产构建及首屏边界通过。
+  生产 descriptor、Registry、RPC 和网络入口保持不变，下一门禁为 BTCD
+  stable-anchor Handler 候选；未部署、充值、签名或广播交易。
 - 2026-07-24 EVM 共用运行时优化阶段 8 完成：Registration 与目标链
   Profile chunk 同步发起，去掉启动阶段的串行网络往返；非英文 runtime
   语言包直接动态导入目标模块，删除中间 `locale-module-loaders` 请求并

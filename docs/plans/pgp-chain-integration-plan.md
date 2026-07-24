@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-状态：参数已冻结、资源准备已完成。用户已于 2026-07-24 确认展示名、Native 精度、默认币对、ApprovalSpender、RouteFi 默认值、Multicall3、BTCD 常用代币与 `1 BTCD = 1 USD` 信任锚、internal-anchor Handler、固定 `10 PGA` 测税样本、图标分工、0.3% 费用展示边界，以及风险检测/K 线隐藏规则；已完成 EIP-55、三 RPC Chain ID/runtime、Multicall3、RouteFi Onchain V1、PGP V2 Factory/Router/Pair、BTCD Proxy/流动性和远程图片的初步只读核验。PGP SVG 保持原始矢量并仅用于区块浏览器，PGA WebP 用于链、Native PGA 与 WPGA；PGPSwap、FIST、BTCD 与 PGA 已生成最终 WebP 并纳入 WebP/AVIF 尺寸、字节和重复内容门禁。候选开发严格先于生产入口：Handler 部署和精确充值验收前，不修改 descriptor、生产 Registry、生产 RPC 或网络入口。
+状态：参数已冻结，Phase 1–4 候选实现与只读门禁已完成，Phase 5 stable-anchor Handler 待实现。用户已于 2026-07-24 确认展示名、Native 精度、默认币对、ApprovalSpender、RouteFi 默认值、Multicall3、BTCD 常用代币与 `1 BTCD = 1 USD` 信任锚、internal-anchor Handler、固定 `10 PGA` 测税样本、图标分工、0.3% 费用展示边界，以及风险检测/K 线隐藏规则。当前已完成按链 Multicall3、PGP 候选 Core/Token/Gas/RouteFi、PGPSwap V2 共享 Adapter 注册、风险/K 线 capability 门禁、本地资产声明与三 RPC 只读验证；生产 descriptor、Registry、RPC 和网络入口仍保持不变。PGP SVG 仅用于区块浏览器，PGA WebP 用于链、Native PGA 与 WPGA。Handler 部署和精确充值验收前，不修改生产入口。
 
 本文依据 [`../evm-chain-integration-standard.md`](../evm-chain-integration-standard.md)、当前 Base/Ethereum/Arbitrum 接入实现和 PGP Chain 的只读链上结果制定。本文只授权开发计划、只读核验、代码、测试和文档工作，不授权部署合约、充值、Approve、Swap、添加/移除流动性、签名或广播交易。
 
@@ -24,6 +24,15 @@ PGP 的两个原始架构门禁已经解除：
 2. PGP 没有可靠 PGA/USD Oracle，但用户确认 BTCD 固定价值 `1 USD`，并批准把该假设作为只用于前端估值的稳定币信任锚。当前 BTCD/WPGA 与 BTCD/FIST 流动性、RouteFi BTCD→PGA 报价和交叉价格一致性满足创建 stable-anchor Handler 候选的条件。
 
 PGP 仍不是纯配置接入：stable-anchor Handler 需要新增 BTCD Proxy 漂移、最低流动性和交叉偏差门禁，并复用现有 `internal-anchor` ABI/Profile。Handler 尚未创建、部署和 funded 验收，生产 Registry 仍需等待对应门禁；不得写入临时 Handler 地址，也不得把远程图片直接用于运行时。
+
+当前分支执行记录：
+
+- 已实现并回归按链 Multicall3 地址，既有链继续使用 canonical 地址，PGP 候选使用链专属地址；
+- 已新增未接入生产 Registry 的 PGP 候选 Profile，链、Native PGA 与 WPGA 均使用 `pga.webp`，Explorer 独立使用 `pgp.svg`；
+- 已新增 `pgpswap-v2` 并复用共享 `V2LiquidityAdapter`，Pair 只允许由 Factory `getPair` 查询；
+- 已用 `pnpm run validate:pgp:candidate` 对三个 RPC 完成 Origin CORS、Chain ID、Batch、legacy Gas、runtime/codehash、ProxyAdmin、Factory/Pair/流动性和交叉偏差只读门禁；
+- 已通过 1573 项单元测试、lint、TypeScript、i18n、静态资源和生产构建；PGP RPC 与业务地址已加入首屏 forbidden symbols；
+- 未部署、充值、签名或广播任何交易，未启用任何 PGP 生产入口。
 
 ## 2. 用户原始参数
 
