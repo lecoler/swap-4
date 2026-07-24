@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-状态：计划已完成关键参数冻结、多 RPC 只读核验和池图压缩，可以开始代码接入。生产入口仍保持关闭；只有五个 V2、QuickSwap Algebra V3 完整流动性生命周期、X Layer Handler、Manifest 前端容错、加载门禁及全部回归矩阵同时验收后，才允许注册 Chain ID `196` 为可选网络，禁止 V2 先行上线。Manifest 内容生成与发布由后端负责，不属于本计划的前端交付。
+状态：计划已完成关键参数冻结、多 RPC 只读核验和池图压缩，可以开始代码接入。生产入口仍保持关闭；只有五个 V2 流动性生命周期、X Layer Handler、Manifest 前端容错、加载门禁及全部回归矩阵同时验收后，才允许注册 Chain ID `196` 为可选网络。QuickSwap Algebra V3 仅保留为 RouteFi Swap 路径，不纳入流动性管理。Manifest 内容生成与发布由后端负责，不属于本计划的前端交付。
 
 依据：
 
@@ -16,22 +16,21 @@
 
 X Layer 的 Swap、钱包、交易记录、Gas、Handler 调度和共享 UI 可以沿用现有 EVM 架构；链级差异只进入最小 descriptor、动态 Registration/Profile、RPC JSON、本地资产和 `ca/xlayer/`。
 
-流动性管理不能全部按“只改配置”处理：
+流动性管理范围固定为五个 V2：
 
 1. Uniswap、PotatoSwap、DYORSwap、XLS 和 OKIE 五个 V2 Router 初步具备通用 Router02 的添加/移除流动性方法，可复用共享 V2 Adapter；XLS 使用 `WOKB()` 而不是 `WETH()` 暴露 Wrapped Native，但当前 Adapter 使用 Profile 中显式 `wrappedNative`，无需复制一套 XLS 页面或业务状态机。
-2. QuickSwap Algebra V3 不能映射到当前 Uniswap V3 Adapter。当前实现依赖 `factory.getPool(tokenA, tokenB, fee)`、固定 fee tier、tickSpacing 和 Uniswap V3 PositionManager ABI；Algebra 是“一对代币一个池 + 动态费率”，必须新增独立、延迟加载的 Algebra Adapter 和最小 UI 能力分支。
-3. 用户仅提供 Algebra Swap Router，不足以完成流动性管理。QuickSwap 官方部署资料已补齐 Factory、PoolDeployer、Quoter 和 NonfungiblePositionManager；链上已完成 runtime、池发现、动态费率、Quoter 和现存 position 读取验证，写入生命周期仍须由独立 Adapter、自动化测试和人工小额主网验收共同通过。
-4. Handler 继续使用 Base/Ethereum/Arbitrum 已验收的 internal-anchor 方案：QuoteEngine 地址由前端每次传入，Handler 不保存任何 RouteFi 地址；无法读取 Algebra pool spot 时，只要小额 QuoteEngine 询价有效，就返回 `QUOTE_ESTIMATE`，不得直接把代币标记为现价不可用。
+2. QuickSwap Algebra V3 仅作为 RouteFi Swap 的路径 venue 和 Handler 报价/测税验证对象；不得加入 Liquidity DEX 配置、类型、Adapter、池查询、position 查询或流动性交易 UI。
+3. Handler 继续使用 Base/Ethereum/Arbitrum 已验收的 internal-anchor 方案：QuoteEngine 地址由前端每次传入，Handler 不保存任何 RouteFi 地址；无法读取 Algebra pool spot 时，只要小额 QuoteEngine 询价有效，就返回 `QUOTE_ESTIMATE`，不得直接把代币标记为现价不可用。
 
 硬性边界：
 
 1. 不复制现有 EVM 页面、Swap hook、提交器、Handler 客户端或 V2 Adapter。
-2. 不把 Algebra 伪装成 Uniswap V3，不伪造固定费率档位。
+2. QuickSwap Algebra V3 不提供流动性管理，不得为其新增或复用 Uniswap V3/Algebra 流动性 Adapter、固定费率档位或 position 生命周期。
 3. Handler 未由用户部署、充值并通过双 RPC 只读验收前，不注册生产网络，不写零地址或临时地址。
 4. X Layer Profile 必须动态加载；RPC、Token、RouteFi、Handler、DEX 地址不得进入 App/entry 首屏静态闭包。
 5. BSC、Base、Ethereum、Arbitrum One、Solana 的默认网络、配置、缓存、风险源、流动性能力和加载性能不得改变。
 6. 本计划不授权部署、充值、授权、签名或广播交易；所有真实主网写入必须由用户逐笔确认。
-7. 不允许拆分为“先开放 V2、后补 Algebra”。X Layer descriptor、Profile 和 Registry 可先实现并保持不可选，但网络入口只能在全部能力和回归门禁通过后一次性开放。
+7. X Layer descriptor、Profile 和 Registry 可先实现并保持不可选；网络入口只能在五个 V2、Swap、Handler 与全部回归门禁通过后一次性开放。
 
 ## 2. 用户原始参数
 
@@ -53,7 +52,7 @@ X Layer 的 Swap、钱包、交易记录、Gas、Handler 调度和共享 UI 可�
 | OKIE V2 Router | `0x5B378bF43f63D6Bd1623D28d984549240EB7422e` | checksum、runtime、Factory/WOKB 和 Router02 方法初检通过 |
 | 四个新增 V2 费率 | 用户提供 Potato/Dyor/XLS/OKIE 均为 `0.25%` | 链上 Router 数学验证：Potato/XLS/OKIE 为 `25 bps`；Dyor 实际为 `30 bps`，以链上行为修正；Uniswap V2 独立为 `30 bps` |
 | QuickSwap Algebra V3 Router | `0x4B9f4d2435Ef65559567e5DbFC1BbB37abC43B57` | checksum、QuickSwap 官方部署页、双供应商 runtime 通过 |
-| Algebra fee | 动态费率，无固定档位 | 必须新增动态费率能力，禁止写 `feeTiers` 占位 |
+| Algebra fee | 动态费率，无固定档位 | 仅作为 RouteFi Swap 路径协议事实；不进入流动性配置或费率 UI |
 | GasPrice | 默认 / 中 `0.03` / 快 `0.1` / 即时 `0.5` gwei | 默认档实时读取；中映射现有 `standard` |
 | RPC 1 | `https://rpc.ankr.com/xlayer/452888c29fef1821ce8a1f5934abaa0c16ac7fcab2e12549ba1af67a6491eb6b` | Chain ID、生产 Origin POST、HTTP Batch、CORS 初检通过 |
 | RPC 2 | `https://rpc.ankr.com/xlayer/05487370960dbc399fd75508de1b8570f06f67b461919f655cf6bb36aefd1c4c` | Chain ID、生产 Origin POST、HTTP Batch、CORS 初检通过；与 RPC 1 同属 Ankr |
@@ -71,7 +70,7 @@ X Layer 的 Swap、钱包、交易记录、Gas、Handler 调度和共享 UI 可�
 - X Layer 官方网络文档确认主网 Chain ID `196`、原生 Gas Token `OKB`，并列出官方 RPC `https://rpc.xlayer.tech` 与 `https://xlayerrpc.okx.com`。
 - X Layer 官方当前架构文档将其描述为具有 Sequencer 的 OP Stack L2，因此 Handler 不能在未评估 Sequencer 风险时直接按 L1 模式禁用保护。
 - 官方资料与最近 5,000 个区块的双 RPC 样本均显示约 `1,000ms` 出块时间。
-- QuickSwap 官方部署页确认 X Layer Algebra 的 Factory、PoolDeployer、Quoter、SwapRouter 和 NonfungiblePositionManager。
+- QuickSwap 官方部署页确认 X Layer Algebra 的 Factory 和 SwapRouter；本项目仅将其用于 RouteFi Swap 路径识别，不接入流动性管理。
 - Chainlink 官方目录确认 X Layer OKB/USD Proxy 为 `0x4Ff345b18a2bF894F8627F41501FBf30d5C5e7BE`，`8` decimals、`86,400s` heartbeat、`0.5%` deviation，并标注为 High Market Risk。
 - Chainlink 官方 L2 Sequencer Uptime Feed 文档确认 X Layer Proxy 为 `0x45c2b8C204568A03Dc7A2E32B71D67Fe97F908A9`。
 - GeckoTerminal 的 X Layer network slug 为 `x-layer`。
@@ -105,9 +104,6 @@ X Layer 的 Swap、钱包、交易记录、Gas、Handler 调度和共享 UI 可�
 | OKIE V2 Router | 23,411 |
 | QuickSwap Algebra Router | 12,697 |
 | QuickSwap Algebra Factory | 13,503 |
-| QuickSwap Algebra PoolDeployer | 23,712 |
-| QuickSwap Algebra Quoter | 5,028 |
-| QuickSwap Algebra PositionManager | 24,114 |
 | Multicall3 | 3,808 |
 | Chainlink OKB/USD Proxy | 9,571 |
 | Chainlink X Layer Sequencer Proxy | 9,484 |
@@ -134,7 +130,7 @@ WOKB 的零金额 `deposit()` / `withdraw(0)` 以及 WOKB、USDC、WETH 对 Swap
   - `venueKey=0xad0169d2ea53723b98b9d3998b523211cae89c519e3f0fc844f90e906f457b99`、`protocolType=6`，且该 key 等于 `keccak256("QUICKSWAP_ALGEBRA_V3")`。观察到的 USDC/WETH pool `0xac50cD06b1672E9E41E0D5EaaaD963eC3E49EA23` 与 Algebra Factory `poolByPair` 一致，因此冻结显示名为 `QuickSwap Algebra V3`，图标使用 `public/assets/pools/QuickSwap.avif`。
 - 当前 `protocol-label.ts` 的类型 `0..5` 和 BSC venue 表不是 X Layer 的事实来源。实现必须把显示名和图标解析改为按 Chain ID 加载的 venue metadata；BSC 表保持原行为，X Layer 显式支持 `protocolType=6`。未识别 venue 使用中性“交易路径”回退，不猜测 DEX，不向用户暴露 RouteFi、内部合约名或 `Protocol #N`。
 
-### 3.4 V2 与 Algebra 验证
+### 3.4 V2 流动性与 Algebra Swap 路径验证
 
 Router 返回的 Factory：
 
@@ -158,18 +154,14 @@ Router 返回的 Factory：
 
 费率只作为协议事实与展示字段，不能改写 add/remove 数学。真实余额 add/remove、fee-on-transfer 与授权流程仍留给人工小额写入验收。
 
-QuickSwap 官方补充地址：
+QuickSwap Swap 路径识别地址：
 
 | 合约 | 地址 | 核验结果 |
 | --- | --- | --- |
 | Algebra Factory | `0xd2480162Aa7F02Ead7BF4C127465446150D58452` | 双官方 RPC runtime 一致 |
-| PoolDeployer | `0x56c2162254b0E4417288786eE402c2B41d4e181e` | 双官方 RPC runtime 一致 |
-| Quoter | `0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270` | 双 RPC runtime、exact-input/exact-output 通过 |
 | SwapRouter | `0x4B9f4d2435Ef65559567e5DbFC1BbB37abC43B57` | 与用户参数一致 |
-| NonfungiblePositionManager | `0xF6Ad3CcF71Abb3E12beCf6b3D2a74C963859ADCd` | runtime、Factory、PoolDeployer、WOKB 初检一致 |
-| QuickSwap Multicall | `0xc7efb32470dEE601959B15f1f923e017C6A918cA` | 仅协议参考；不能替代应用通用 Multicall3 |
 
-Factory 已返回并读取 WOKB/USDC、USDC/WETH、WOKB/WETH 三个 Algebra pool，链上动态 fee 样本分别为 `1694 / 1905 / 1811`，证明不能使用固定 tier。PositionManager 的 `totalSupply/tokenByIndex/ownerOf/positions`、Factory、PoolDeployer、WNativeToken 均已只读验证；mint/increase/decrease/collect/burn 必须由新 Adapter 的编码测试和用户小额主网写入验收完成。
+Factory 已返回 WOKB/USDC、USDC/WETH、WOKB/WETH 三个 Algebra pool；该结果只用于确认 QuoteEngine 返回的 `protocolType=6` venue 身份。前端 Swap 继续只消费 RouteFi Route，不直接调用 Algebra Factory、Pool、Router 或 position 合约；流动性页面不得展示或管理 QuickSwap Algebra V3 池。
 
 ### 3.5 Oracle 与 Sequencer
 
@@ -216,18 +208,18 @@ Factory 已返回并读取 WOKB/USDC、USDC/WETH、WOKB/WETH 三个 Algebra pool
 6. Handler 使用 Chainlink OKB/USD `0x4Ff345b18a2bF894F8627F41501FBf30d5C5e7BE`、`8` decimals、`86,400s` stale 上限；Sequencer Feed 为 `0x45c2b8C204568A03Dc7A2E32B71D67Fe97F908A9`，恢复宽限 `3,600s`。
 7. `taxSampleWei=1_000_000_000_000_000`（`0.001 OKB`）。该样本已通过 QuoteEngine 小额报价，按核验时 OKB/USD 约为 `0.08 USD`；部署后的精确充值额仍以 Handler 安全脚本计算结果为准。
 8. Route venue 只按 X Layer QuoteEngine 实际返回值配置：当前冻结 PotatoSwap V2 与 QuickSwap Algebra V3 两项；未知 venue 中性降级。
-9. Manifest 按 BSC 的 `tokenLists/tokenRankings` schema 注册 Chain ID `196`。资源或单项可选字段缺失时只隐藏对应字段/模块，不能阻塞 Swap、余额、Banner、其他榜单或其他链 UI。
+9. X Layer 流动性只配置 Uniswap、PotatoSwap、DYORSwap、XLS 和 OKIE 五个 V2；QuickSwap Algebra V3 不进入流动性配置。
+10. Manifest 按 BSC 的 `tokenLists/tokenRankings` schema 注册 Chain ID `196`。资源或单项可选字段缺失时只隐藏对应字段/模块，不能阻塞 Swap、余额、Banner、其他榜单或其他链 UI。
 
 剩余门禁均为实现与验收工作，不再阻止开始开发：
 
-1. Algebra 独立 Adapter 尚未实现；不得用 Uniswap V3 Adapter 代替。
-2. 五个 V2 与 Algebra 的真实余额写入流程尚未完成用户小额主网验收。
-3. X Layer Handler 候选尚未生成、测试、由用户部署和充值。
-4. 全量自动化、Chrome、性能和既有链回归尚未执行。
+1. 五个 V2 的真实余额写入流程尚未完成用户小额主网验收。
+2. X Layer Handler 候选尚未生成、测试、由用户部署和充值。
+3. 全量自动化、Chrome、性能和既有链回归尚未执行。
 
 PotatoSwap/XLS 图片已压缩到 `256×256` 并通过静态资源预算。Manifest 内容生成、注册和发布由后端负责；前端只负责按约定 schema 消费、失败隔离和字段级降级，Manifest 缺失不得让 X Layer 或其他 UI 整体不可用。
 
-发布总门禁：以上四项必须全部完成，才可开放 X Layer 网络入口；禁止以 V2 已完成为由提前开放。
+发布总门禁：以上三项必须全部完成，才可开放 X Layer 网络入口。
 
 ## 5. 计划候选参数
 
@@ -287,15 +279,6 @@ liquidity:
     - { key: dyorswap-v2, compatibility: v2, factory: 0x2CcaDb1e437AA9cDc741574bDa154686B1F04C09, router: 0x7cCc1e278aCA552a1280af2fd44920C645caad35, wrappedNative: 0xe538905cf8410324e03A5A23C1c177a474D59b2b, swapFeeBps: 30 }
     - { key: xls-v2, compatibility: v2, factory: 0x717Ab5dE152bcB2F42BA10a6a087373db1A79F84, router: 0x8c3ceaBeBc63294704Eca5E6Db025C7495A3Fac1, wrappedNative: 0xe538905cf8410324e03A5A23C1c177a474D59b2b, wrappedNativeGetter: WOKB, swapFeeBps: 25 }
     - { key: okie-v2, compatibility: v2, factory: 0xF1cBfB1b12408dEDbA6Dcd7BB57730bAef6584fB, router: 0x5B378bF43f63D6Bd1623D28d984549240EB7422e, wrappedNative: 0xe538905cf8410324e03A5A23C1c177a474D59b2b, swapFeeBps: 25 }
-    - key: quickswap-algebra-v3
-      compatibility: algebra-v3-dynamic-fee
-      factory: 0xd2480162Aa7F02Ead7BF4C127465446150D58452
-      poolDeployer: 0x56c2162254b0E4417288786eE402c2B41d4e181e
-      quoter: 0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270
-      swapRouter: 0x4B9f4d2435Ef65559567e5DbFC1BbB37abC43B57
-      positionManager: 0xF6Ad3CcF71Abb3E12beCf6b3D2a74C963859ADCd
-      wrappedNative: 0xe538905cf8410324e03A5A23C1c177a474D59b2b
-      feeModel: dynamic
 
 gas:
   mode: legacy-gas-price
@@ -337,7 +320,7 @@ staticData:
 1. 为 Token、报价/交易合约、DEX、Oracle、Sequencer、Multicall 地址记录 Chain ID、EIP-55、双供应商 runtime hash、标准 Proxy 槽和核验日期。
 2. 完成 WOKB `deposit/withdraw(0)`、三种 ERC-20 授权、QuoteEngine exact input/output、`hashRoute`、SwapExecutor 原生 OKB 模拟和 spender 验证。
 3. 完成五个 V2 的 Factory/Pair/Router ABI 和实际费率验证；Dyor 已按链上结果从用户参数 `25 bps` 修正为 `30 bps`。
-4. 完成 Algebra Factory/Pool/Quoter/PositionManager 的只读验证，并确认 QuoteEngine 实际返回 `protocolType=6`。
+4. 完成 Algebra Factory/Pool 的路径身份只读验证，并确认 QuoteEngine 实际返回 `protocolType=6`；该事实只用于 Swap venue metadata。
 5. 完成 Chainlink OKB/USD 与 X Layer Sequencer Feed 地址、ABI、最新轮次、heartbeat/stale/grace 参数冻结。
 6. 完成通用 Multicall3、OKLink `/evm/tx`/`/evm/address` 路径、Gecko slug、区块时间、Gas 与四 RPC 基础能力验证。
 
@@ -349,33 +332,21 @@ staticData:
 
 门禁：验证脚本必须在两个不同供应商 RPC 上得到一致结果；失败时可以继续开发隔离代码，但不得开放生产入口。
 
-### Phase 1：共享流动性能力扩展
-
-V2：
+### Phase 1：共享 V2 流动性能力扩展
 
 - 扩展 `LiquidityDexType`，增加 `potatoswap-v2`、`dyorswap-v2`、`xls-v2`、`okie-v2`。
 - 四个新类型只映射到现有 `V2LiquidityAdapter`，不复制 Adapter。
 - `LiquidityDexConfig` 增加可选 `swapFeeBps` 仅用于展示和明确协议事实；不能改变 add/remove 数学或影响既有链。
 - XLS 的 `WOKB()` 差异只进入验证事实或可选 getter 字段，运行时仍使用 Profile 明确的 `wrappedNative`。
 - V2 流动性授权 spender 分别为各自 Router，不能复用 SwapExecutor。
-
-Algebra：
-
-- 增加 `quickswap-algebra-v3` 和独立动态 import，例如 `adapters/algebra-v3/`。
-- 新增 `feeModel: fixed-tier | dynamic` 能力；动态费率不渲染固定 fee chips，只显示当前池 `globalState` 读到的费率。
-- Pool lookup 使用 Algebra 的单池模型，不调用 Uniswap V3 `getPool(tokenA, tokenB, fee)`。
-- Position 读取和交易构造严格使用 X Layer 该版 Algebra 官方 ABI，不复用 Uniswap V3 MintParams 或 position 解码。
-- 调整 `LiquidityV3SelectedPosition`、pair/query key 与配置校验：动态费率 position 不要求固定 `fee`，缓存按 chain/dex/pair/position 隔离并从池读取 `tickSpacing`，不能把 `feeTiers` 作为启用条件。
-- Algebra 流动性 Token 授权 spender 只能是 NonfungiblePositionManager `0xF6Ad3CcF71Abb3E12beCf6b3D2a74C963859ADCd`，不能使用 SwapRouter 或 SwapExecutor。
-- 共享页面继续复用 pair、金额、授权、Gas、pending action 和交易提交状态；只有 pool/position/tx-plan 进入 Algebra Adapter。
-- Algebra runtime 仅在用户选择 QuickSwap Algebra V3 时加载，不进入 Swap 首屏或其他链 Liquidity。
+- QuickSwap Algebra V3 只保留在 RouteFi venue metadata 和 Handler 路径验证中；不得扩展 `LiquidityDexType`，不得新增 Algebra Adapter、动态费率 UI 或 position 状态。
 
 回归门禁：
 
 - BSC Pancake/FST/Uniswap、Base/Ethereum/Arbitrum Uniswap V2/V3 行为和类型断言不变。
-- 固定 fee tier UI 与 Algebra dynamic fee UI 相互隔离。
-- 不允许 QuickSwap Router 地址误当 Factory 或 PositionManager。
-- Phase 1 完成不产生可见网络入口；V2 和 Algebra 必须共同通过 Phase 6/7 后才允许上线。
+- X Layer 流动性 DEX 列表只出现五个 V2，不出现 QuickSwap Algebra V3。
+- 不允许 QuickSwap Router、Factory 或其他 Algebra 地址进入流动性 Profile。
+- Phase 1 完成不产生可见网络入口；五个 V2 必须共同通过 Phase 6/7 后才允许上线。
 
 ### Phase 2：X Layer Handler 候选
 
@@ -453,7 +424,7 @@ src/ecosystems/evm/config/profiles/xlayer/liquidity.ts
 - 创建 Chain ID `196` Registration 后先保持入口不可选；只有 Phase 1–7、Handler 部署/充值和完整回归全部通过后，才在生产 Chain Registry 开放。
 - 风险检测只请求经验证支持 X Layer 的 GoPlus；不加载 Honeypot 客户端、不展示 Honeypot 来源。
 - 所有面向用户的错误必须使用“当前交易路径暂不支持”“暂未找到可用报价”等业务语言，不暴露 RouteFi、Multicall item、内部函数名或合约实现细节。
-- 补齐中英文网络、DEX、Algebra 动态费率、静态数据不可用和用户错误文案，并通过 `check:i18n`。
+- 补齐中英文网络、DEX、静态数据不可用和用户错误文案，并通过 `check:i18n`。
 
 Manifest 前端契约：
 
@@ -468,7 +439,7 @@ Gas：
 
 - 默认档实时读取 `eth_gasPrice`；设置弹层最多显示小数点后 3 位，原始 Wei 不截断。
 - 用户选择默认 Gas 且存在活动金额时，GasPrice 加入 Handler 现价 `3,333ms` tick；固定档不轮询。
-- approve/swap、普通发送、Native MAX、EIP-5792、V2/Algebra 流动性共用同一最终 Gas 解析。
+- approve/swap、普通发送、Native MAX、EIP-5792 和 V2 流动性共用同一最终 Gas 解析。
 - 每笔流动性估算前即时刷新默认 Gas；新区块 base fee 抢先时仅在确认未广播后刷新并重试一次。
 - 固定档低于最新 base fee 时阻止提交并提示用户切换档位，禁止静默抬价。
 - 验证 X Layer OP Stack L1 data/operator fee 是否已包含在 `eth_estimateGas` 或额外 fee API 中；Native MAX 必须预留完整 L2 执行费和 L1 数据费。
@@ -480,14 +451,14 @@ RPC/加载：
 - full probe 继续在主内容/Banner 后 delayed idle，后台页暂停；不得因新链增加首屏并发。
 - 默认 Gas 与 Handler 价格复用调度 tick，但保持独立 direct call 和失败隔离。
 - 把 X Layer RPC 域名、WOKB、常用代币、RouteFi、Handler、DEX 地址加入首屏 forbidden symbols。
-- 验证其他链冷启动不会加载 `evm-profile-xlayer`、Algebra Adapter 或 X Layer RPC。
+- 验证其他链冷启动不会加载 `evm-profile-xlayer` 或 X Layer RPC；项目不得生成 Algebra 流动性 Adapter chunk。
 
 ### Phase 6：自动化与回归矩阵
 
 静态/单元：
 
 - `SelectableEvmChainId`、Registry、descriptor、legacy chain 一致性。
-- X Layer Profile 地址、metadata、默认币、Gas、刷新参数、RouteFi、Handler、五个 V2 与 Algebra 动态费率。
+- X Layer Profile 地址、metadata、默认币、Gas、刷新参数、RouteFi、Handler 与五个 V2；断言流动性配置中不存在 Algebra。
 - Chain-aware venue resolver：BSC 既有映射不变；X Layer Potato/QuickSwap 名称和图标命中，`protocolType=6` 可显示，未知 key 使用中性回退。
 - Handler ABI 精确解码，只允许 `getTokenPrices(address,address[])`。
 - 任意非主币输入和与当前交易无关的 token 仍可独立定价。
@@ -496,7 +467,7 @@ RPC/加载：
 - X Layer 与 BSC/Base/Ethereum/Arbitrum Profile、缓存、RPC、Gas、allowance、position 两两隔离。
 - Potato/XLS 图片预算、首屏 forbidden、Bundle chunk 归属。
 - Manifest 覆盖 BSC 同结构成功、Chain ID `196` 缺 entry、404、超时、缺单项字段、单项非法和 last-known-good；任何失败都不得阻塞其他 UI。
-- 入口门禁测试：缺 Handler、未充值、Algebra Adapter 未验收、任一 DEX 或核心回归失败时，X Layer 均不可选；Manifest 缺失只隐藏对应远程内容，不影响网络、Swap 和流动性入口；不存在只开放 V2 的状态。
+- 入口门禁测试：缺 Handler、未充值、任一已配置 V2 或核心回归失败时，X Layer 均不可选；Manifest 缺失只隐藏对应远程内容，不影响网络、Swap 和流动性入口；QuickSwap Algebra V3 不出现在流动性入口。
 
 命令：
 
@@ -517,10 +488,10 @@ pnpm run test:handler:xlayer-withdraw
 
 - X Layer 未授权/已授权冷启动。
 - BSC、Base、Ethereum、Arbitrum、Solana 分别与 X Layer 双向热切链。
-- X Layer V2 页面与首次选择 Algebra 的按需 chunk。
+- X Layer 五个 V2 页面及其按需 Profile chunk。
 - Fast 4G + 4× CPU 每个场景至少 3 次取中位数。
 
-不得造成既有链 Core JS、Core Ready、横向溢出、控制台错误或 Core 后大 runtime burst 回退；X Layer 入口开放前必须证明 V2 与 Algebra 同版本可用，禁止任何部分上线开关。
+不得造成既有链 Core JS、Core Ready、横向溢出、控制台错误或 Core 后大 runtime burst 回退；X Layer 入口开放前必须证明五个 V2 流动性与 RouteFi Swap 路径同版本可用。
 
 ### Phase 7：Chrome 与人工主网验收
 
@@ -530,7 +501,7 @@ pnpm run test:handler:xlayer-withdraw
 - OKB → USDC 默认报价、常用代币 metadata/余额/图片。
 - RouteFi exact input/output、错误映射、Handler 候补和风险检测。
 - 默认 Gas 动态刷新、固定 Gas/base fee 门禁、完整费用估算。
-- 五个 V2 pair/position；Algebra pool、动态 fee 与 position。
+- 五个 V2 pair/position；流动性 DEX 列表不出现 QuickSwap Algebra V3。
 - Manifest token list/榜单正常、缺字段和完全不可用三种状态；不可用时其他 UI 正常。
 - 既有链往返后的 quote、allowance、Gas、pool、position、pending action 和缓存隔离。
 - 旧移动设备样式、横向溢出和控制台。
@@ -541,7 +512,6 @@ pnpm run test:handler:xlayer-withdraw
 - ERC-20 approve 目标严格等于已冻结 spender。
 - Exact Input/Exact Output 与支持钱包的 EIP-5792。
 - 各 V2 添加/移除流动性。
-- Algebra mint/increase/decrease/collect/burn。
 - 用户拒签、余额不足、固定 Gas 不可用、RPC fallback、全部节点不可用和确定性 revert。
 
 只有本节只读与人工写入清单全部完成后，才执行生产 Registry 的最终开放改动。
@@ -551,15 +521,15 @@ pnpm run test:handler:xlayer-withdraw
 建议保持可回滚：
 
 1. `docs: add X Layer integration plan`
-2. `feat: add X Layer-compatible liquidity types and Algebra adapter`
+2. `feat: add X Layer V2 liquidity types`
 3. `feat: add X Layer Handler deployment candidate`
 4. `test: add X Layer Handler validation gates`
 5. `feat: add disabled X Layer profiles and manifest fallback`
 6. `test: add X Layer runtime, manifest and first-screen gates`
 7. `docs: add X Layer manual verification`
-8. `feat: enable X Layer production entry`（仅在 V2、Algebra、Handler、Manifest 前端容错与全部回归同时通过后）
+8. `feat: enable X Layer production entry`（仅在五个 V2、Handler、Manifest 前端容错与全部回归同时通过后）
 
-不得把 Algebra 基础能力、Handler 候选、用户部署地址、生产 Registry 和真实交易混成一个提交。
+不得把 V2 流动性能力、Handler 候选、用户部署地址、生产 Registry 和真实交易混成一个提交。
 
 ## 8. 完成定义
 
@@ -569,10 +539,10 @@ X Layer 接入完成必须同时满足：
 - 所有地址具备 checksum、正式来源、双供应商 runtime、身份和 Proxy 证据；
 - RouteFi ABI、spender、报价、模拟执行和用户友好错误映射通过；
 - 五个 V2 的实际 fee 与 Router/Factory/Pair 行为通过；
-- Algebra 使用独立动态费率 Adapter，完整 position 生命周期通过，未伪装成 Uniswap V3；
+- QuickSwap Algebra V3 仅作为 RouteFi Swap venue 可识别并可执行，不出现在流动性配置、池列表或 position 生命周期中；
 - OKB/USD Oracle 与 Sequencer 策略通过安全审查；
 - Handler 由用户部署、充值并通过 owner/runtime/非代理、任意 token internal-anchor、双成功来源和真实余额三阶段测税；
-- 前端只在 Handler、五个 V2、Algebra 全生命周期、Manifest 前端容错与完整回归全部验收后启用 Chain ID `196`，不存在 V2 部分上线；Manifest 内容生成与发布由后端独立负责；
+- 前端只在 Handler、五个 V2 流动性生命周期、RouteFi Swap、Manifest 前端容错与完整回归全部验收后启用 Chain ID `196`；Manifest 内容生成与发布由后端独立负责；
 - 默认 Gas、base fee、L1 数据费和 Native MAX 通过；
 - RPC 具备供应商级 fallback，公开凭证策略已确认；
 - X Layer 使用动态 Profile/chunk，其他链不加载其地址和 runtime；
