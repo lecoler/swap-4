@@ -1,6 +1,6 @@
 # 生态运行时边界
 
-更新时间：2026-07-23
+更新时间：2026-07-24
 
 ## 启动顺序
 
@@ -23,9 +23,10 @@
   组合实际使用的 `viem/actions`。禁止恢复整套 decorated public/wallet
   actions；新增 action 前需运行 EVM runtime 实验并确认静态闭包。
 - `src/ecosystems/evm/config/chain-registry.ts`：只在 EVM feature 明确请求时按 `chainId` 动态加载 BSC/Base/Ethereum Registration；Registry 对 selectable EVM chain 编译期穷尽，未知链直接失败。Registration 求值阶段只包含 Core Profile、最小 capability 与动态 feature loader，不得静态导入 viem、ABI、client、RPC endpoint、common token 全表或 Liquidity 全量配置。Selection loader 必须按链隔离：BSC 才能静态依赖 Handler pool detection，Base/Ethereum 共用 RouteFi-only pool plan。
-- `src/ecosystems/evm/config/chain-feature-profiles.ts` 与 `config/profiles/{bsc,base,ethereum}/**`：按当前链、当前路由加载并缓存 Gas、Token、RouteFi、Handler、Liquidity Profile。Vite 只把同一条链的轻量 Profile 合并为 `evm-profile-bsc`、`evm-profile-base`、`evm-profile-ethereum` 独立链级 chunk，Registration 与 selection capability 仍保持独立，避免 Base/Ethereum 回流 BSC pool detection；严格首屏门禁要求三个链级 chunk 同时存在，防止配置文件重新碎片化。Swap 请求 `tokens/gas/routeFi/handlerProfile`，Liquidity 请求 `tokens/gas/liquidity`，交易记录不加载 Feature Profile；EvmShell 求值后立即启动当前 Swap Profile 预取，品牌 Loading 后续调用复用同一 Promise。Feature、hook、通用 domain 与共享 Adapter 不得用裸 `1/56/8453` 分支决定策略。
+- `src/ecosystems/evm/config/chain-feature-profiles.ts` 与 `config/profiles/{bsc,base,ethereum}/**`：按当前链、当前路由加载并缓存 Gas、Token、RouteFi、Handler、Liquidity Profile。Vite 只把同一条链的轻量 Profile 合并为 `evm-profile-bsc`、`evm-profile-base`、`evm-profile-ethereum` 独立链级 chunk，Registration 与 selection capability 仍保持独立，避免 Base/Ethereum 回流 BSC pool detection；严格首屏门禁要求三个链级 chunk 同时存在，防止配置文件重新碎片化。加载 Feature Profile 时 Registration 与同链 Profile chunk 必须同步起步，正式 Registration loader 仍负责安装和错误传播；不得用预取吞掉正式失败。Swap 请求 `tokens/gas/routeFi/handlerProfile`，Liquidity 请求 `tokens/gas/liquidity`，交易记录不加载 Feature Profile；EvmShell 求值后立即启动当前 Swap Profile 预取，品牌 Loading 后续调用复用同一 Promise。Feature、hook、通用 domain 与共享 Adapter 不得用裸 `1/56/8453` 分支决定策略。
 - `src/ecosystems/solana/**`：Solana 生态运行时，包括 SolanaShell、SDK runtime loader、Solana Swap UI adapter、钱包、RPC connection、token/mint、余额、muskcloud quote/swap、SOL/wSOL wrap、风险、GeckoTerminal Solana K 线和 history；不得 import EVM 生态 runtime。
 - `src/shared/**`：真正链无关的基础设施，例如 i18n、theme、format、scheduler、browser compat，以及 shared `BaseDialog` / `NetworkSelectionDialog` / wallet / tx / swap views；不得 import EVM/Solana 生态 runtime、SDK、ABI 或 endpoint。
+- `src/shared/i18n/locale-loader.ts`：app/evm/solana/liquidity 语言模块直接按 locale 动态导入；不得恢复先下载 loader module、再下载目标语言包的串行瀑布。英文继续使用源码默认文案，不生成语言包请求。
 - `src/shared/static-data/**`：链无关的静态 JSON 校验与缓存基础设施；只能由生态动态 runtime 或明确的异步 feature 入口调用。EVM/Solana 通过 `banner-feature` 共用 Banner view/runtime，榜单通过 `token-ranking-feature` 共用 view/runtime，公告通过 `announcement-feature` 共用 parser/resource/dialog/CSS；token list 由各生态 adapter 在 Token Selector 打开后 revalidate。配置、Manifest URL、缓存 key、payload parser 和测试资源路径不得进入 App 首屏 chunk。
 - `src/shared/announcements/**`：公告铃铛、控制器、阅读记录与时间线弹层。Header 只允许静态引用轻量铃铛；生态 Shell 只动态加载 controller host，完整数据和 UI 必须留在单一后置 feature chunk。
 
@@ -35,7 +36,7 @@
 - 同时检测到 EVM 与 Solana 且没有缓存网络偏好时，渲染 `NetworkPendingShell`：Header 只保留品牌、“请选择”网络按钮，以及复用 shared `SelectControl` / `ThemeModeControl` 的语言和主题入口；Swap 卡片整卡低强度高斯模糊且禁用，“选择网络”弹层默认打开并可从 Header 重新打开。生态 runtime 加载时继续使用同一 Header，主题修改立即写入统一用户偏好。
 - 品牌 M Loading 使用固定视口覆盖层相对屏幕水平、垂直居中；进入 EVM 时必须并行等待 EvmShell、当前初始路由页面、当前链/路由 Feature Profile、当前语言包和 quick RPC，全部就绪后一次切换到真实页面，不得在品牌 Loading 退出后再短暂显示路由级纯文本 `Loading`。
 - 公告不是品牌 Loading、当前路由预加载、quick RPC 或首屏静态内容的完成条件。当前活动 Shell 必须先收到主要内容就绪信号，再等待至少 2000ms 的第二级 delayed idle 才动态导入公告 feature、读取其缓存并请求 JSON。EVM 对主要内容就绪信号设 8 秒容错兜底；Solana 以 Banner 加载成功、失败或确认无 Banner 的 settled 信号为准，不额外启动定时兜底。用户点击 Header 铃铛可主动绕过上述自动加载门禁；其他阻塞弹层存在时自动展示延后，不能叠加。
-- EVM Swap 的后台启动窗口固定错开：token list revalidate 800ms、RouteFi Seed 1200ms、榜单 1600ms、公告 2000ms、余额列表预取 2400ms、full RPC probe 2800ms，均从主要静态内容 ready 后调度。打开选择器、展开榜单、点击公告或产生有效交互金额时必须绕过对应后台等待；full RPC 仍不得早于 Banner settled，未收到 settled 信号时只允许原有 8 秒兜底。
+- 每次进入 EVM 或切换 EVM 网络都必须立即执行 quick RPC selection，并与目标链 Shell/Profile 加载并行；不得沿用上一条链的 active endpoint。EVM Swap 的后台启动窗口固定错开：token list revalidate 800ms、RouteFi Seed 1200ms、榜单 1600ms、公告 2000ms、余额列表预取 2400ms、full RPC probe 2800ms，均从主要静态内容 ready 后调度。打开选择器、展开榜单、点击公告或产生有效交互金额时必须绕过对应后台等待；full RPC 必须等目标链主要内容与 Banner settled 后进入 idle，未收到 settled 信号时只允许原有 8 秒兜底。
 - 无已保存 EVM 钱包且无可读注入网络时，渲染“请用 DApp 浏览器访问”。
 - Solana 注入只读取 provider 公开属性，不连接、不请求账户；识别顺序先看 `window.solana.name` / Wallet Standard 名称，再看官方或既有兼容 namespace：`window.phantom?.solana`、`window.backpack`、`window.solflare`、`window.trustwallet?.solana`、`window.coinbaseSolana`、`window.bitkeep?.solana`、`window.solana`。TokenPocket 按官方 Wallet Standard `name: "TokenPocket"` / `"TP Wallet"` 或旧 `isTokenPocket` 标记优先识别，再处理 Phantom 兼容标记，避免 TokenPocket 的 Phantom-compatible provider 被展示成 Phantom。上述钱包发现、连接、账号切换、签名/拒签及小额交易已由用户于 2026-07-21 确认完成人工验证。
 - EVM 注入只读取公开 `chainId` 或无授权 `eth_chainId`，不请求账户。
@@ -55,6 +56,7 @@
   只由 `W_EVM_CHUNK_STRATEGY` 在本地构建时选择，不关闭 module preload。
 - 同一脚本会把 `SolanaShell-*.js` 限制在 18KB gzip，并沿其静态 import 图禁止 Solana SDK、`evm-crypto`、余额、钱包交易和 wrap/swap runtime。
 - 同一脚本要求公告实现形成唯一 `announcement-feature-*.js` 后置分组，禁止 AnnouncementDialog、announcement runtime/resource/schema 碎片化；App、entry、EvmShell、SwapPage、SolanaShell 的静态闭包及初始 CSS 都不得出现公告数据 runtime、缓存 key、时间线正文或时间线样式。
+- 同一脚本禁止生成 `locale-module-loaders-*.js`，避免非英文 EVM/Solana/Liquidity 语言包恢复二段串行请求。
 - 同一脚本还会扫描 `src/app/**`，禁止静态导入 `src/ecosystems/evm/**` 或 `src/ecosystems/solana/**`；仅允许动态加载生态入口。
 - 同一脚本禁止 `@solana/web3.js`、`@solana/spl-token`、`node.muskcloud.club/sol`、`solQuote`、`solSwap`、`getSolanaToken`、Token2022 program id 和 `networks/solana` 进入 `App-*.js`。
 - 同一脚本会扫描源码，禁止 `src/ecosystems/solana/**` import `src/ecosystems/evm/**`，并禁止 `src/shared/components/**`、`src/shared/tx/**`、`src/shared/market/**` import 任一 ecosystem runtime。

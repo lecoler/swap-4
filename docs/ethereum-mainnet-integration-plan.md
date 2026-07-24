@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-状态：Handler 已部署、充值精确 `0.0001 ETH` 并通过 funded 三阶段测税门禁；Ethereum Descriptor、Typed Registry、生产网络选择、Profile、资产与 RPC 已全部激活。自动化、构建、Bundle、首屏和 Chrome 只读回归已通过，当前仅保留生产 Origin RPC CORS 与用户另行授权的真实交易验收。
+状态：Handler 已部署、充值精确 `0.0001 ETH` 并通过 funded 三阶段测税门禁；Ethereum Descriptor、Typed Registry、生产网络选择、Profile、资产与 RPC 已全部激活。自动化、构建、Bundle、首屏、当前生产 Origin RPC CORS 和 Chrome 只读回归已通过；用户已完成一笔 Uniswap V3 mint/add liquidity，剩余 RouteFi Swap、V2 与 V3 管理动作继续按人工清单逐笔验收。
 
 依据：
 
@@ -271,9 +271,9 @@ src/ecosystems/evm/config/profiles/ethereum/liquidity.ts
 
 ### Phase 5：自动化、首屏与 Bundle 门禁
 
-状态：已完成。235 个单测文件/1521 项测试、25 项 Chromium E2E、TypeScript、lint、RPC、i18n、静态资源、生产日志、Vite 构建、Bundle 和严格首屏门禁均通过。首屏脚本已扩展为 18 类场景，覆盖 Ethereum 冷启动、三条 EVM 链往返、Solana 冷启动及 Solana/Ethereum 往返；每类场景 3 次测量均无禁止资源、应用控制台错误、横向溢出或 Core 后大 runtime 并发突发。
+状态：已完成。235 个单测文件/1522 项测试、25 项 Chromium E2E、TypeScript、lint、RPC、i18n、静态资源、生产日志、Vite 构建、Bundle 和严格首屏门禁均通过。首屏脚本已扩展为 18 类场景，覆盖 Ethereum 冷启动、三条 EVM 链往返、Solana 冷启动及 Solana/Ethereum 往返；每类场景 3 次测量均无禁止资源、应用控制台错误、横向溢出或 Core 后大 runtime 并发突发。
 
-加载优化收口：Ethereum 的 Gas/Token/RouteFi/Handler/Liquidity 轻量 Profile 已合并为独立 `evm-profile-ethereum` chunk，Registration 与 selection capability 继续保持独立；严格首屏门禁现同时要求 BSC/Base/Ethereum 三个链级 Profile chunk 存在，Bundle 报告按三条链分别检查专属模块静态引用。相对优化前基线，Ethereum 冷启动 Core JS 从 `87.40KiB` 降至 `86.83KiB`；未授权请求中位数从 `39` 降至 `30`，已授权从 `35` 降至 `30`。BSC/Base 冷启动请求中位数保持 `38/35`，未改变现有链加载行为。
+加载优化收口：Ethereum 的 Gas/Token/RouteFi/Handler/Liquidity 轻量 Profile 已合并为独立 `evm-profile-ethereum` chunk，Registration 与 selection capability 继续保持独立；Registration 与当前链 Profile chunk 在同一轮并发启动，非英文 runtime 语言包直接动态导入，不再经过二级 loader 请求。严格首屏门禁同时要求 BSC/Base/Ethereum 三个链级 Profile chunk 存在，并禁止 `locale-module-loaders` 碎片回归。最新三轮 Fast 4G + 4× CPU 测量中，BSC/Base/Ethereum Core JS 分别为 `86.79/86.25/86.35KiB`；Ethereum 未授权/已授权 Core Ready 中位数为 `2011/2021ms`，相对上一轮本机观测约改善 `133/116ms`。交易记录不预取 Feature Profile，其他链配置不交叉加载。
 
 本节的“回归矩阵”已由用户确认，指自动化测试、构建/Bundle/首屏性能对比和 Chrome 只读检查，不会自动执行 BSC、Base、Solana 或 Ethereum 的真实交易。
 
@@ -335,6 +335,11 @@ Chrome 只读验收：
 - Uniswap V2 添加/移除流动性；
 - Uniswap V3 mint/increase/decrease/collect/burn；
 - 用户拒签、Gas 不足、RPC fallback 和确定性 revert。
+
+已完成的真实写入：
+
+- 交易 [`0xbcfd7ffaad23a22d94a538ad8c87cbcd498d2d414b5027ebfe2e58c3b6b1cee1`](https://etherscan.io/tx/0xbcfd7ffaad23a22d94a538ad8c87cbcd498d2d414b5027ebfe2e58c3b6b1cee1) 已成功调用 Ethereum 官方 Uniswap V3 PositionManager `0xC36442b4a4522E871399CD717aBDD847Ab11FE88` 的 `mint`；WETH `0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2` / USDT `0xdAC17F958D2ee523a2206206994597C13D831ec7`、fee `500` 与当前 Profile 完全一致，铸造 position NFT `1339236`。
+- 该交易证明通用 V3 mint/add liquidity 的 Ethereum 配置与链上调用成功；它不是 RouteFi Swap，不能替代 Exact Input/Output、USDT reset approve、V2 或 V3 increase/decrease/collect/burn 的剩余验收。
 
 ## 7. 提交拆分
 

@@ -24,9 +24,9 @@
 
 - Ethereum Mainnet（Chain ID `1`）Handler 已部署至 `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155`，部署交易、creation/runtime、owner、非代理槽、Oracle、RouteFi 固定路线与 state override 测税均已通过。用户充值交易 `0xc3384e59cb079b2cd4783dff91307ac4a62fa3f73ed24e53eaafd806f0fc8c07` 已转入精确 `0.0001 ETH`；funded 门禁确认真实余额三阶段测税前后不变。生产 Descriptor、Typed Registry、Profile、资产映射与四个生产 RPC 均已激活。
 - 已完成 RouteFi-only selection 共享能力、Ethereum Core/Token/RouteFi/Gas/Liquidity/Handler Profile、按 Chain ID 与完整地址限定的 USDT `approve(0) -> approve(target)` 授权策略，以及绝对 legacy `gasPrice` 固定档低于当前 `baseFeePerGas` 时的展示禁用和提交拦截。Ethereum 以 `expectedBlockTimeMs=12_000` 继续由共享公式派生 `40_000ms` 活跃刷新周期与 `80_000ms` 报价 freshness；BSC/Base 的既有派生值不变。
-- Ethereum 默认币对为 ETH → USDC，常用币为 ETH/WETH/USDC/USDT/DAI；Liquidity 复用通用 Uniswap V2/V3 Adapter，V3 fee 顺序为 0.3%/0.05%/0.01%/1%。真实钱包 Approve、Swap 与 Liquidity 主网写入仍须由用户按人工清单逐笔确认。
-- 最终回归已通过 235 个单测文件/1521 项单元测试与 25 项 Chromium E2E，TypeScript、lint、RPC、i18n、静态资源、生产日志、Vite 生产构建、Bundle 和严格首屏门禁均通过。当前 SwapPage 为 21,127B/20.63KiB、LiquidityPage 为 14,381B/14.04KiB；18 类首屏场景及 Chrome 只读验收确认 Ethereum、BSC、Base、Solana 的加载与状态隔离，无禁止资源、应用控制台错误或横向溢出。当前生产 Origin `https://app.muskswap.club` 已对四个 Ethereum RPC 完成 OPTIONS/POST CORS 复核。
-- Ethereum Gas/Token/RouteFi/Handler/Liquidity Profile 已合并为独立 `evm-profile-ethereum` chunk，Registration 与 selection capability 保持独立。三轮 Fast 4G + 4× CPU 测量中，Ethereum 冷启动 Core JS 从 87.40KiB 降至 86.83KiB，未授权请求中位数从39降至30、已授权从35降至30；BSC/Base 请求中位数保持38/35，既有链加载未受影响。
+- Ethereum 默认币对为 ETH → USDC，常用币为 ETH/WETH/USDC/USDT/DAI；Liquidity 复用通用 Uniswap V2/V3 Adapter，V3 fee 顺序为 0.3%/0.05%/0.01%/1%。用户提供的真实交易 `0xbcfd7ffaad23a22d94a538ad8c87cbcd498d2d414b5027ebfe2e58c3b6b1cee1` 已通过 Etherscan 与独立 Ethereum RPC 复核：官方 PositionManager `mint` 成功、WETH/USDT fee 500、position NFT `1339236`，实际加入 `0.000012158117461996 ETH/WETH + 0.036327 USDT`。该交易验证 V3 mint/add liquidity，不代表 RouteFi Swap 或其他仓位管理动作已验收。
+- 最终回归已通过 235 个单测文件/1522 项单元测试与 25 项 Chromium E2E，TypeScript、lint、RPC、i18n、静态资源、生产日志、Vite 生产构建、Bundle 和严格首屏门禁均通过。当前 SwapPage 为 21,126B/20.63KiB、LiquidityPage 为 14,384B/14.05KiB；18 类首屏场景及 Chrome 只读验收确认 Ethereum、BSC、Base、Solana 的加载与状态隔离，无禁止资源、应用控制台错误或横向溢出。当前生产 Origin `https://app.muskswap.club` 已对四个 Ethereum RPC 完成 OPTIONS/POST CORS 复核。
+- Ethereum Gas/Token/RouteFi/Handler/Liquidity Profile 保持独立 `evm-profile-ethereum` chunk，Registration 与 selection capability 保持独立；Registration 与同链 Profile chunk 已改为并发起步，非英文 runtime 语言包移除二级 loader 瀑布。三轮 Fast 4G + 4× CPU 复测中，BSC/Base/Ethereum 冷启动 Core JS 分别为 86.79/86.25/86.35KiB；Ethereum 未授权/已授权 Core Ready 中位数为 2011/2021ms，相对上一轮本机观测约改善 133/116ms，既有链 forbidden resource 与加载隔离门禁均未回退。
 - 当前事实、部署参数、剩余门禁与验收顺序统一以 [`ethereum-mainnet-integration-plan.md`](ethereum-mainnet-integration-plan.md) 和 [`manual-verification/ethereum-mainnet.md`](manual-verification/ethereum-mainnet.md) 为准。
 
 ## 已实现功能
@@ -131,6 +131,15 @@
   1490 项单元测试、lint、TypeScript、生产构建、Bundle/首屏硬门禁及 9 类
   首屏复测通过；Control Chrome 实测 Base Swap 无 warning/error、无横向
   溢出，首次 Tooltip 意图前不加载 portal、交互后独立加载并正常显示。
+- 2026-07-24 EVM 共用运行时优化阶段 8 完成：Registration 与目标链
+  Profile chunk 同步发起，去掉启动阶段的串行网络往返；非英文 runtime
+  语言包直接动态导入目标模块，删除中间 `locale-module-loaders` 请求并
+  加入严格构建防回归。首次进入和每次切换 EVM 网络仍立即执行最多2节点、
+  1400ms截止的 quick selection；全量4样本测速只在目标链主要内容和
+  Banner settled 后至少2800ms进入 idle，交易记录不预取 Profile。
+  18类场景各3次 Fast 4G + 4× CPU 复测无 forbidden resource、console
+  error、横向溢出或大 runtime 同窗启动；Ethereum Core JS 为86.35KiB，
+  未授权/已授权 Core Ready 中位数为2011/2021ms。
 - 2026-07-22 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算与内部 RPC 泄漏检查通过，934 modules transformed；严格首屏 runtime 边界检查报告 Solana 静态闭包36.01KB，较36KB硬门禁高0.01KB，公告仍未回流首屏闭包或初始 CSS。当前关键产物严格门禁口径 gzip：SwapPage 21.11KB、SolanaShell 15.16KB、Solana 静态闭包36.01KB、初始 CSS 9.72KB；Vite 展示 App 7.57KB、EvmShell 6.53KB，公告 JS/CSS 后置 chunk 分别为4.22KB/0.82KB，最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
 - 2026-07-22 全局公告前端已完成：1419 项单元测试、lint、RPC 配置、i18n、TypeScript、静态资源预算与生产日志通过；本地内容寻址 fixture 保留第 5 条长公告。Control Chrome 覆盖 1310×900 桌面与 390×844 移动端，确认弹层高度均精确为视口 60%、标题竖线与时间线零偏差对齐、正文区水平内边距为 0、日期为 12px 且无最小高度、长内容独立滚动、标题固定、中央定位和背景滚动锁；浅色与深色主题均确认最新节点、日期及其到第二节点的首段轨道使用主题强调色，首段长度会随最新长公告高度动态连接两节点中心，其余轨道、历史节点及历史日期使用低对比度主题色，控制台无错误。此前的遮罩不可关闭、首屏网络弹层阻塞及阅读记录刷新去重验证继续有效。完整 E2E 为23/24通过，剩余 `solana-swap.spec.ts` 的既有“路径摘要不含 Jupiter”断言与当前路径箭头协议文字行为不一致，不属于公告改动；当前全量检查剩余 Solana 静态闭包超预算0.01KB，公告 feature 未进入该闭包。
 - 2026-07-22 开发环境静态 JSON 数据源已从强制 `/testResources` 切回 `VITE_STATIC_DATA_BASE_URL` 配置的线上服务，生产配置行为不变；线上 Manifest `schemaVersion=2` 且包含 announcements entry，当前公告 payload 为合法空列表。31 项静态数据/公告定向测试、1419 项全量单元测试、TypeScript、lint、RPC、i18n、静态资源与生产日志检查通过；Control Chrome 确认开发页面 Banner 图片从 `https://app.muskswap.club/data/**` 加载、公告弹层显示“暂无公告”且控制台无警告或错误。完整 `pnpm run check` 仍只剩已记录的 Solana 静态闭包36.01KB超出36KB门禁0.01KB。
@@ -157,7 +166,7 @@
 ## 当前未完成事项
 
 - 当前无公告静态 JSON 对接待办；线上 Manifest 已启用该资源，当前 payload 为合法空列表，后续由管理员直接维护发布。
-- Ethereum Mainnet 的代码、Handler、充值、生产 Registry、自动化、当前生产 Origin CORS 与 Chrome 只读验收已全部完成；只剩需用户逐笔确认完整目标地址和金额的真实 Approve、Swap 与 Liquidity 主网写入。
+- Ethereum Mainnet 的代码、Handler、充值、生产 Registry、自动化、当前生产 Origin CORS 与 Chrome 只读验收已全部完成；Uniswap V3 mint/add liquidity 已完成一笔真实主网验证。剩余 RouteFi Approve/Swap、V2 add/remove 与 V3 increase/decrease/collect/burn 仍需用户逐笔确认完整目标地址和金额。
 
 Base 的生产 Origin/CORS、真实钱包切链以及小额 Swap/Liquidity 写入仍待人工验收，详见 [`manual-verification/base-mainnet.md`](manual-verification/base-mainnet.md)。任何真实主网写入都需要用户再次确认完整目标地址和金额。
 

@@ -1,6 +1,6 @@
 # Ethereum Mainnet 人工验收
 
-状态：Handler 部署、精确 `0.0001 ETH` 充值、funded 三阶段测税、生产 Registry 激活、自动化、当前生产 Origin RPC CORS 与本地 Chrome 只读验收均已完成；仅用户逐笔授权的主网写入仍待执行。
+状态：Handler 部署、精确 `0.0001 ETH` 充值、funded 三阶段测税、生产 Registry 激活、自动化、当前生产 Origin RPC CORS 与本地 Chrome 只读验收均已完成；Uniswap V3 mint/add liquidity 已由用户完成并通过链上验证，其余主网写入仍需逐笔授权。
 
 ## 部署后只读验收
 
@@ -29,5 +29,7 @@
 - [ ] ETH/WETH/USDC/USDT/DAI RouteFi Exact Input/Output。
 - [ ] Ethereum USDT 非零不足 allowance：`approve(0)` → `approve(target)` → Swap。
 - [ ] EIP-5792：reset、target、swap 顺序保持原子批量。
-- [ ] Uniswap V2 add/remove 与 V3 mint/increase/remove/collect/burn。
+- [x] Uniswap V3 mint/add liquidity：交易 [`0xbcfd7ffaad23a22d94a538ad8c87cbcd498d2d414b5027ebfe2e58c3b6b1cee1`](https://etherscan.io/tx/0xbcfd7ffaad23a22d94a538ad8c87cbcd498d2d414b5027ebfe2e58c3b6b1cee1) 成功调用官方 PositionManager `0xC36442b4a4522E871399CD717aBDD847Ab11FE88` 的 `mint`，为 WETH/USDT 0.05% 池铸造 NFT `1339236`；实际加入 `0.000012158117461996 ETH/WETH + 0.036327 USDT`。
+- [ ] Uniswap V2 add/remove。
+- [ ] Uniswap V3 increase/decrease/collect/burn。
 - [ ] 用户拒绝第二笔授权、固定 Gas 不可用、余额不足、RPC fallback 与确定性 revert。
