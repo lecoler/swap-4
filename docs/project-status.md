@@ -168,6 +168,12 @@
   脚本在用户 Ankr endpoint 和 X Layer 官方 RPC 上结果一致；未签名或
   广播交易。X Layer 仍未进入 descriptor、生产 RPC、Registration、
   Registry 或网络入口，下一阶段为共享 V2 流动性类型扩展。
+- 2026-07-25 X Layer Phase 1 完成：新增 PotatoSwap、DYORSwap、XLS、
+  OKIE 四个 V2 流动性类型并全部映射到既有共享 V2 Adapter；候选 Profile
+  固定五个 V2 各自 Factory、Router、WOKB 与链上实测速率
+  `30/25/30/25/25 bps`。Native add-liquidity 构造与 Router 隔离测试
+  通过，QuickSwap Algebra 未进入任何 Liquidity 类型或配置。候选 Profile
+  仅由测试安装，X Layer 生产入口继续关闭。
 - 2026-07-25 PGP Handler funded 阶段完成：充值交易
   `0x527fb937aa7604e23f1a9b2439ea5af7c1d836cc86354c01f4b53559377decd4`
   已通过 PGP Explorer API 与三个 RPC 复核。发送方为已核验 owner

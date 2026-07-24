@@ -351,19 +351,22 @@ endpoint 级健康模型。脚本要求通过 `XLAYER_ANKR_RPC_URL` 注入用户
 
 ### Phase 1：共享 V2 流动性能力扩展
 
-- 扩展 `LiquidityDexType`，增加 `potatoswap-v2`、`dyorswap-v2`、`xls-v2`、`okie-v2`。
-- 四个新类型只映射到现有 `V2LiquidityAdapter`，不复制 Adapter。
-- `LiquidityDexConfig` 增加可选 `swapFeeBps` 仅用于展示和明确协议事实；不能改变 add/remove 数学或影响既有链。
-- XLS 的 `WOKB()` 差异只进入验证事实或可选 getter 字段，运行时仍使用 Profile 明确的 `wrappedNative`。
-- V2 流动性授权 spender 分别为各自 Router，不能复用 SwapExecutor。
-- QuickSwap Algebra V3 只保留在 RouteFi venue metadata 和 Handler 路径验证中；不得扩展 `LiquidityDexType`，不得新增 Algebra Adapter、动态费率 UI 或 position 状态。
+- [x] 扩展 `LiquidityDexType`，增加 `potatoswap-v2`、`dyorswap-v2`、`xls-v2`、`okie-v2`。
+- [x] 四个新类型只映射到现有 `V2LiquidityAdapter`，未复制 Adapter。
+- [x] 复用已有可选 `swapFeeBps`，仅用于展示和明确协议事实；不改变 add/remove 数学或影响既有链。
+- [x] XLS 的 `WOKB()` 差异只进入固定区块验证；运行时继续使用候选 Profile 明确的 `wrappedNative`。
+- [x] V2 流动性授权 spender 分别为各自 Router，未复用 SwapExecutor。
+- [x] QuickSwap Algebra V3 未进入 `LiquidityDexType`、Liquidity Profile、Adapter、动态费率 UI 或 position 状态。
 
 回归门禁：
 
 - BSC Pancake/FST/Uniswap、Base/Ethereum/Arbitrum Uniswap V2/V3 行为和类型断言不变。
 - X Layer 流动性 DEX 列表只出现五个 V2，不出现 QuickSwap Algebra V3。
 - 不允许 QuickSwap Router、Factory 或其他 Algebra 地址进入流动性 Profile。
-- Phase 1 完成不产生可见网络入口；五个 V2 必须共同通过 Phase 6/7 后才允许上线。
+- Phase 1 已完成且未产生可见网络入口；五个 V2 仍必须共同通过 Phase 6/7
+  后才允许上线。候选配置位于
+  `src/ecosystems/evm/config/profiles/xlayer/liquidity.ts`，只由针对性测试
+  直接安装，生产 descriptor、RPC、Registration 与 Registry 保持不变。
 
 ### Phase 2：X Layer Handler 候选
 

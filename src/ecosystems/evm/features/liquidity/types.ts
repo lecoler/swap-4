@@ -5,6 +5,10 @@ export type LiquidityDexType =
   | 'pancake-v3'
   | 'fstswap-v2'
   | 'pgpswap-v2'
+  | 'potatoswap-v2'
+  | 'dyorswap-v2'
+  | 'xls-v2'
+  | 'okie-v2'
   | 'uniswap-v2'
   | 'uniswap-v3';
 
