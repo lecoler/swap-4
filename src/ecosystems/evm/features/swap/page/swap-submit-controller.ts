@@ -98,7 +98,8 @@ export async function runSwapSubmitController(
   if (routeFiSubmit && lastRuntimeStatus === 'previewLoading') {
     session.transition(session.sessionId, 'waitingDependencies');
     const readiness = await import('./swap-routefi-submit-readiness');
-    if (await readiness.prepareRouteFiQuoteSubmit(getCurrent, session.deadline)) {
+    const refreshDeadline = Date.now() + readiness.ROUTEFI_SUBMIT_WAIT_MS;
+    if (await readiness.prepareRouteFiQuoteSubmit(getCurrent, refreshDeadline)) {
       if (!approvalFlow) {
         session.transition(session.sessionId, 'buildingTransaction');
         lastRuntimeStatus = getCurrent().status;

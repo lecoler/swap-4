@@ -195,6 +195,50 @@ describe('useSwapSubmit', () => {
     await waitFor(() => expect(runSwapSubmitMock).toHaveBeenCalledTimes(1));
   });
 
+  it('starts a fresh quote wait window after a confirmed approval', async () => {
+    let now = 1_000;
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      runSwapSubmitMock.mockReset();
+      const quoteKey = taxQuoteKey(100);
+      const setStatus = vi.fn();
+      const setError = vi.fn();
+      const requestExecutableQuoteRefresh = vi.fn((expectedQuoteKey?: string) => {
+        input.currentQuoteKey = expectedQuoteKey ?? '';
+        input.executablePreviewKey = expectedQuoteKey ?? '';
+        input.preview = { previewQuoteId: 'refreshed', quoteSide: 'EXACT_INPUT' };
+        input.quoteResult = {
+          sourceId: 'routefi',
+          requestKey: expectedQuoteKey,
+        } as UseSwapSubmitInput['quoteResult'];
+      });
+      const input = readyRouteFiInput({
+        setStatus,
+        setError,
+        requestExecutableQuoteRefresh,
+      });
+      runSwapSubmitMock.mockImplementationOnce(async (runtimeInput: UseSwapSubmitInput) => {
+        runtimeInput.setStatus('approving');
+        now = 20_000;
+        input.currentQuoteKey = '';
+        input.executablePreviewKey = '';
+        input.preview = undefined;
+        input.quoteResult = undefined;
+        runtimeInput.setStatus('previewLoading');
+      });
+      render(<Harness input={input} />);
+
+      fireEvent.click(screen.getByText('submit'));
+
+      await waitFor(() => expect(requestExecutableQuoteRefresh).toHaveBeenCalledWith(quoteKey));
+      await waitFor(() => expect(setStatus).toHaveBeenCalledWith('readyToSwap'));
+      expect(setError).not.toHaveBeenCalledWith('最新报价更新超时，请重试。');
+      expect(runSwapSubmitMock).toHaveBeenCalledTimes(1);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
   it('waits for the selection tax promise and then continues the same submit once', async () => {
     const trustedTax: HandlerTaxResult = {
       status: 'success',
