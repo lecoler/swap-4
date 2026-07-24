@@ -2,7 +2,7 @@ import { QUOTE_ENGINE_ABI } from '../routefi/onchain/abi';
 import { decodeFunctionResult, encodeFunctionData } from 'viem';
 import { logDevEvent } from '../../../../shared/debug/dev-event-log';
 import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
-import { decodeQuoteReason } from '../routefi/onchain/errors';
+import { decodeQuoteFailureReason } from '../routefi/onchain/quote-failure-reason';
 import { inferOnchainFeeMode, FeeMode } from '../routefi/onchain/fee-mode';
 import { createRouteFiQuoteRpcClient } from '../routefi/onchain/quote-rpc-client';
 import { buildRouteFiProtocolLabels, buildRouteFiRouteLabel } from '../routefi/onchain/protocol-label';
@@ -376,7 +376,7 @@ function buildRouteTokens(route: RouteFiOnchainRoute, fallback: Pick<PreviewRequ
 
 function readQuoteFailureReason(quote: RouteFiOnchainQuoteResult): string {
   // 失败 quote 不能进入交易路径；优先把 bytes32 原因转成稳定业务 code。
-  return decodeQuoteReason(quote.reason) ?? 'QUOTE_FAILED';
+  return decodeQuoteFailureReason(quote.reason) ?? 'QUOTE_FAILED';
 }
 
 function isUsableFixedRouteQuote(

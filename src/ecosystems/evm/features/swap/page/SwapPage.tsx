@@ -65,7 +65,10 @@ import { getCachedPrices } from '../../../domains/market/price-cache';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import { buildSwapAsyncContext } from './swap-async-context';
 import { sameTokenAddress } from './swap-address-helpers';
-import { buildInternalModeInitKey } from './swap-internal-mode-helpers';
+import {
+  buildInternalModeInitKey,
+  isInternalSwapMode,
+} from './swap-internal-mode-helpers';
 import { nativeWrapSubmitText } from './swap-native-wrap-helpers';
 import {
   resolveSwapAllowanceReadinessKey,
@@ -106,7 +109,6 @@ import {
   useRouteFiRouteDiscoveryEffect,
 } from './use-routefi-route-discovery-effect';
 import { useSwapRefreshEffect } from './use-swap-refresh-effect';
-import { useInternalModeInitEffect } from './use-internal-mode-init-effect';
 import { useSwapSubmit } from './use-swap-submit';
 import { useSwapSubmitAttempt } from './use-swap-submit-attempt';
 import { isSubmitAttemptLoading } from '../tx/swap-submit-attempt';
@@ -145,6 +147,8 @@ const loadRouteFiAdvancedRouteDialog = () =>
 const loadQuoteDetails = () => import('../../../components/QuoteDetails').then((module) => module.QuoteDetails);
 const loadRecipientField = () => import('../recipient/recipient-feature').then((module) => module.RecipientField);
 const loadAllowancePreloadRuntime = () => import('./allowance-preload-runtime');
+const loadInternalModeInitEffectHost = () =>
+  import('./InternalModeInitEffectHost').then((module) => module.InternalModeInitEffectHost);
 type BannerFeature = typeof import('../../../../../shared/components/swap/banner-feature');
 type TokenRankingFeature = typeof import('../../../../../shared/token-ranking/token-ranking-feature');
 let bannerFeaturePromise: Promise<BannerFeature> | undefined;
@@ -379,6 +383,10 @@ export function SwapPage(props: SwapPageProps) {
   const TokenRiskDialog = useLazyComponent(Boolean(riskDialogSide), loadTokenRiskDialog);
   const RouteFiAdvancedRouteDialog = useLazyComponent(routeDetailsOpen, loadRouteFiAdvancedRouteDialog);
   const TokenRankingPanel = useLazyComponent(rankingVisible && tokenRankingRuntimeReady, loadTokenRankingPanel);
+  const InternalModeInitEffectHost = useLazyComponent(
+    isInternalSwapMode(activeSwapMode),
+    loadInternalModeInitEffectHost,
+  );
   const gasSettings = useGasSpeedSettings({ chainId, wallet });
   const batchSettings = useBatchSettings({ wallet });
   latestSwapAsyncContextRef.current = buildSwapAsyncContext({
@@ -1019,27 +1027,6 @@ export function SwapPage(props: SwapPageProps) {
       .catch(() => undefined);
   }, [activeSwapMode, chainId, selectionPoolKindReadyKey, selectionPoolTypeKey, tokenIn, wallet?.account]);
 
-  useInternalModeInitEffect({
-    activeInternalMatch,
-    activeSwapMode,
-    chainId,
-    internalModeInitKey,
-    owner: wallet?.account,
-    tokenIn,
-    tokenOut,
-    tokens,
-    activeAmountRef,
-    swapRefreshHandleRef,
-    resetQuoteAfterTokenChange,
-    setActiveInternalMatch,
-    setInternalModeInitState,
-    setQuoteBlockingMessage,
-    setStatus,
-    setTokenIn,
-    setTokenOut,
-    setTokens,
-  });
-
   useEffect(() => {
     setFinalQuote(undefined);
     // 金额变化只释放 amount-specific 预检运行 key；稳定 allowance readiness 继续按 owner/token/spender 复用。
@@ -1573,6 +1560,28 @@ export function SwapPage(props: SwapPageProps) {
 
   return (
     <>
+      {InternalModeInitEffectHost ? (
+        <InternalModeInitEffectHost
+          activeInternalMatch={activeInternalMatch}
+          activeSwapMode={activeSwapMode}
+          chainId={chainId}
+          internalModeInitKey={internalModeInitKey}
+          owner={wallet?.account}
+          tokenIn={tokenIn}
+          tokenOut={tokenOut}
+          tokens={tokens}
+          activeAmountRef={activeAmountRef}
+          swapRefreshHandleRef={swapRefreshHandleRef}
+          resetQuoteAfterTokenChange={resetQuoteAfterTokenChange}
+          setActiveInternalMatch={setActiveInternalMatch}
+          setInternalModeInitState={setInternalModeInitState}
+          setQuoteBlockingMessage={setQuoteBlockingMessage}
+          setStatus={setStatus}
+          setTokenIn={setTokenIn}
+          setTokenOut={setTokenOut}
+          setTokens={setTokens}
+        />
+      ) : null}
       <section
         class={`swap-layout${rankingVisible ? ' has-token-ranking' : ''}`}
         data-first-screen-state="swap-core-ready"

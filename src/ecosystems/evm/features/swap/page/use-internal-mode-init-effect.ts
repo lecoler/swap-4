@@ -45,7 +45,7 @@ async function resolveRaisedToken(
   };
 }
 
-interface InternalModeInitEffectInput {
+export interface InternalModeInitEffectInput {
   activeInternalMatch?: InternalPoolMatch;
   activeSwapMode: SwapMode;
   chainId: number;
@@ -66,7 +66,7 @@ interface InternalModeInitEffectInput {
   setTokens: Dispatch<StateUpdater<Token[]>>;
 }
 
-export function useInternalModeInitEffect(input: InternalModeInitEffectInput) {
+export function useInternalModeInitEffect(input: InternalModeInitEffectInput): void {
   useEffect(() => {
     if (!input.internalModeInitKey || !input.activeInternalMatch || !isInternalSwapMode(input.activeSwapMode) || !input.tokenIn || !input.tokenOut) {
       if (!isInternalSwapMode(input.activeSwapMode)) input.setInternalModeInitState(undefined);

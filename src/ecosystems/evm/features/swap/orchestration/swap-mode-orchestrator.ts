@@ -1,36 +1,25 @@
 import { loadEvmChainRegistration } from '../../../config/chain-registry';
-import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import { logDevEvent } from '../../../../../shared/debug/dev-event-log';
-import type { InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
 import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
 import type { Token } from '../../../domains/routefi/types';
 import { tokenKey } from '../../../domains/tokens/token-selector-model';
 import { collectTokenBalanceReadValues } from '../../../domains/wallet/balance-read-items';
-import type { TokenBalanceInfo } from '../../../domains/wallet/balances';
 import {
   getTokenBalanceSnapshot,
   setCachedTokenBalance,
 } from '../../../domains/wallet/token-balances';
-import { collectTokenMetadataReadValues, type TokenMetadataInfo } from '../../../domains/wallet/token-metadata-reader';
+import { collectTokenMetadataReadValues } from '../../../domains/wallet/token-metadata-reader';
 import type { EvmChainSelectionCapability } from './chain-selection-capability';
 import {
   resolveInternalMatchFromPoolKinds,
   resolveLocalSelectionContext,
   resolveSelectionMode,
-  type SwapMode,
 } from './local-selection';
 import { buildSelectionReadPlan } from './selection-read-items';
+import type { SelectionOrchestratorResult } from './selection-orchestrator-types';
 
 export type { SwapMode } from './local-selection';
-
-export interface SelectionOrchestratorResult {
-  mode: SwapMode;
-  internalMatch?: InternalPoolMatch;
-  poolKinds: Record<string, HandlerPoolKind>;
-  balances: Record<string, TokenBalanceInfo>;
-  metadata: Record<string, TokenMetadataInfo>;
-  warning?: string;
-}
+export type { SelectionOrchestratorResult } from './selection-orchestrator-types';
 
 export interface SelectionOrchestratorInput {
   chainId: number;

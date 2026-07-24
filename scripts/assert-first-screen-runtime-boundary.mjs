@@ -137,6 +137,7 @@ const FORBIDDEN_EVM_SWAP_STATIC_RESOURCES = [
   'read-multicall',
   'public-read-client',
   'aggregate-read-plan',
+  'InternalModeInitEffectHost',
   'announcement-feature',
 ];
 const SOLANA_SHELL_MAX_GZIP_BYTES = 18 * 1024;

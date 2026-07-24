@@ -12,10 +12,9 @@ import type { Address, Token } from '../../../domains/routefi/types';
 import { tokenKey } from '../../../domains/tokens/token-selector-model';
 import { resolveRouteFiQuoteFeeModePolicy } from '../core/quote-mode';
 import {
-  loadChainSelectionCapability,
-  runSelectionOrchestrator,
   type SwapMode,
 } from '../orchestration/swap-mode-orchestrator';
+import type { SelectionOrchestratorResult } from '../orchestration/selection-orchestrator-types';
 import type { QuoteRate } from '../quote/quote-estimate';
 import {
   buildSwapQuoteTimingContextKey,
@@ -79,7 +78,30 @@ function fallbackToRouteFi(input: SelectionOrchestratorRuntimeInput): void {
 }
 
 export function preloadSelectionChainRuntime(chainId: number): Promise<void> {
-  return loadChainSelectionCapability(chainId).then(() => undefined);
+  return loadEvmChainRegistration(chainId).then(async (registration) => {
+    if (!registration.core.capabilities.poolDetection) {
+      await import('../orchestration/routefi-only-selection-orchestrator');
+      return;
+    }
+    const runtime = await import('../orchestration/swap-mode-orchestrator');
+    await runtime.loadChainSelectionCapability(chainId);
+  });
+}
+
+async function runChainSelection(input: {
+  chainId: number;
+  tokenIn: Token;
+  tokenOut: Token;
+  owner?: Address;
+  poolDetection: boolean;
+}): Promise<SelectionOrchestratorResult> {
+  if (!input.poolDetection) {
+    const runtime = await import('../orchestration/routefi-only-selection-orchestrator');
+    return runtime.runRouteFiOnlySelectionOrchestrator(input);
+  }
+  const runtime = await import('../orchestration/swap-mode-orchestrator');
+  const capability = await runtime.loadChainSelectionCapability(input.chainId);
+  return runtime.runSelectionOrchestrator({ ...input, capability });
 }
 
 export async function runSelectionOrchestratorRuntime(input: SelectionOrchestratorRuntimeInput): Promise<void> {
@@ -113,19 +135,14 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
     });
 
     if (__DEV_EVENT_LOG__) recordSwapQuoteTiming('selection:start', { contextKey: timingContextKey });
-    const registrationPromise = loadEvmChainRegistration(input.chainId);
-    const capabilityPromise = loadChainSelectionCapability(input.chainId);
-    const [registration, capability] = await Promise.all([
-      registrationPromise,
-      capabilityPromise,
-    ]);
+    const registration = await loadEvmChainRegistration(input.chainId);
     if (input.isCancelled()) return;
-    const selection = await runSelectionOrchestrator({
+    const selection = await runChainSelection({
       chainId: input.chainId,
       tokenIn,
       tokenOut,
       owner: input.owner,
-      capability,
+      poolDetection: registration.core.capabilities.poolDetection,
     });
     if (input.isCancelled()) {
       if (__DEV_EVENT_LOG__) {
