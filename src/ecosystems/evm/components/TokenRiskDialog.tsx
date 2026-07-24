@@ -6,6 +6,7 @@ import {
   type TokenRiskSourceSummary,
   type TokenRiskSummary,
 } from '../domains/risk/token-risk-model';
+import { isHoneypotRiskSupported } from '../domains/risk/risk-provider-support';
 import type { Token } from '../domains/routefi/types';
 import { compactAddress } from '../domains/tokens/address-format';
 import { ZERO_ADDRESS } from '../config/chains';
@@ -72,17 +73,22 @@ function sourceRiskLabel(source: TokenRiskSourceSummary, loading?: boolean): str
   return t(RISK_INDICATOR_LABELS[source.status === 'error' ? 'unknown' : source.severity]);
 }
 
-function defaultLoadingSources(): TokenRiskSourceSummary[] {
-  return [
+function defaultLoadingSources(honeypotSupported: boolean): TokenRiskSourceSummary[] {
+  const sources: TokenRiskSourceSummary[] = [
     { id: 'goplus', status: 'success', severity: 'unknown', flags: [], items: [] },
-    { id: 'honeypot', status: 'success', severity: 'unknown', flags: [], items: [] },
   ];
+  if (honeypotSupported) {
+    sources.push({ id: 'honeypot', status: 'success', severity: 'unknown', flags: [], items: [] });
+  }
+  return sources;
 }
 
 export function TokenRiskDialog(props: TokenRiskDialogProps) {
   const isNative = props.token?.address.toLowerCase() === ZERO_ADDRESS;
+  const honeypotSupported = isHoneypotRiskSupported(props.token?.chainId);
   const level = riskLevel(props.risk, props.loading);
-  const sources = props.risk?.sources ?? (props.loading ? defaultLoadingSources() : []);
+  const sources = (props.risk?.sources ?? (props.loading ? defaultLoadingSources(honeypotSupported) : []))
+    .filter((source) => source.id !== 'honeypot' || honeypotSupported);
   return (
     <TokenRiskComparisonDialogView
       open={props.open}

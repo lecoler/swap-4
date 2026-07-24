@@ -33,12 +33,13 @@ const taxedToken: Token = {
 };
 
 function RiskProbe(props: {
+  chainId?: number;
   token?: Token;
   getGoPlusClient: () => Promise<GoPlusClient>;
   getHoneypotClient: () => Promise<HoneypotClient>;
 }) {
   const result = useTokenRisk({
-    chainId: 56,
+    chainId: props.chainId ?? 56,
     token: props.token,
     getGoPlusClient: props.getGoPlusClient,
     getHoneypotClient: props.getHoneypotClient,
@@ -47,6 +48,7 @@ function RiskProbe(props: {
     <div>
       <span data-testid="loading">{String(result.loading)}</span>
       <span data-testid="severity">{result.risk?.severity ?? 'none'}</span>
+      <span data-testid="sources">{result.risk?.sources?.map((source) => source.id).join(',') ?? 'none'}</span>
     </div>
   );
 }
@@ -129,6 +131,30 @@ describe('useTokenRisk', () => {
     expect(getHoneypotClient).toHaveBeenCalledOnce();
     expect(getTokenSecurity).toHaveBeenCalledWith(56, taxedToken.address);
     expect(getHoneypotTokenSecurity).toHaveBeenCalledWith(56, taxedToken.address);
+  });
+
+  it('does not load or expose Honeypot risk on Arbitrum One', async () => {
+    const arbitrumToken = { ...taxedToken, chainId: 42161 };
+    const getTokenSecurity = vi.fn(async () => ({ is_honeypot: '0', trust_list: '1' }));
+    const getHoneypotTokenSecurity = vi.fn();
+    const getGoPlusClient = vi.fn(async () => ({ getTokenSecurity }) as unknown as GoPlusClient);
+    const getHoneypotClient = vi.fn(async () => ({
+      getTokenSecurity: getHoneypotTokenSecurity,
+    }) as unknown as HoneypotClient);
+
+    render(
+      <RiskProbe
+        chainId={42161}
+        token={arbitrumToken}
+        getGoPlusClient={getGoPlusClient}
+        getHoneypotClient={getHoneypotClient}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('sources').textContent).toBe('goplus'));
+    expect(getTokenSecurity).toHaveBeenCalledWith(42161, arbitrumToken.address);
+    expect(getHoneypotClient).not.toHaveBeenCalled();
+    expect(getHoneypotTokenSecurity).not.toHaveBeenCalled();
   });
 
   it('does not duplicate requests when the same token address is replaced before the first request settles', async () => {

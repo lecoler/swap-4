@@ -76,4 +76,26 @@ describe('TokenRiskDialog', () => {
     expect(screen.getByText('转账税')).toBeTruthy();
     expect(screen.getByText('高税钱包')).toBeTruthy();
   });
+
+  it('does not render Honeypot risk on Arbitrum One', () => {
+    const risk = summarizeTokenRiskSources([
+      summarizeTokenRisk({ is_honeypot: '0', is_open_source: '1' }).sources![0],
+      summarizeHoneypotRiskSource({
+        summary: { risk: 'low', riskLevel: 1 },
+        honeypotResult: { isHoneypot: false },
+      }),
+    ]);
+
+    render(
+      <TokenRiskDialog
+        open
+        token={{ ...token, chainId: 42161 }}
+        risk={risk}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByLabelText('GoPlus')).toBeTruthy();
+    expect(screen.queryByLabelText('Honeypot')).toBeNull();
+  });
 });
