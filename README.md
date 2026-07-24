@@ -103,7 +103,8 @@ VITE_STATIC_DATA_BASE_URL=https://example.com
 | `validate:handler:arbitrum:funded` | 在完整 Arbitrum 安全门禁基础上要求精确 `0.0001 ETH` 样本并执行真实余额三阶段测税。 |
 | `validate:handler:pgp:price:candidate` | 编译并以 state override 验证 PGP 的 BTCD stable-anchor、Proxy 漂移、最低流动性、Pair 关系和三池交叉偏差门禁。 |
 | `validate:handler:pgp:security:candidate` | 验证 PGP Handler ABI、依赖 runtime、安全 Harness、固定 `10 PGA` 路线测税和 owner 提款保护。 |
-| `validate:handler:pgp` | 顺序执行 PGP Handler 价格与安全候选门禁；不部署、不充值、不签名、不广播交易。 |
+| `validate:handler:pgp:security` | 在候选安全门禁基础上验证 PGP 部署交易、creation/runtime、owner、非代理槽、余额和部署后 stable-anchor 价格。 |
+| `validate:handler:pgp` | 顺序执行 PGP Handler 价格、候选安全与当前部署门禁；不部署、不充值、不签名、不广播交易。 |
 | `test:handler-withdraw` | 使用 Node Test Runner 测试 Handler BNB 提取脚本的配置与保护逻辑。 |
 | `test:handler:base-withdraw` | 测试 Base 外部部署地址配置以及 ETH/ERC-20 提款脚本的双重地址确认保护。 |
 | `test:handler:ethereum-withdraw` | 测试 Ethereum 外部部署地址配置以及 ETH/ERC-20 提款脚本保护。 |

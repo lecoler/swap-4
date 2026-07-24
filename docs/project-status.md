@@ -146,6 +146,16 @@
   1490 项单元测试、lint、TypeScript、生产构建、Bundle/首屏硬门禁及 9 类
   首屏复测通过；Control Chrome 实测 Base Swap 无 warning/error、无横向
   溢出，首次 Tooltip 意图前不加载 portal、交互后独立加载并正常显示。
+- 2026-07-25 PGP Handler 部署阶段完成：用户提供的 checksum 地址
+  `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 与部署交易
+  `0x204cd8ea6b57814ad904472460856363b3a60bb83bc4f0ef739d3e75ff2aeb18`
+  已通过 PGP Explorer API 和三个 RPC 复核。交易为成功的直接创建，
+  17,294-byte creation 与本地候选完全一致；注入 immutable owner 后的
+  17,211-byte runtime hash 为
+  `0x54d221dbb339819e59156c8f4146696a747c4dda2acaa1c418062e84ac563d42`。
+  deployer/owner 一致、nonce 地址推导一致、EIP-1967 三槽为零、部署后
+  stable-anchor 价格通过，当前余额为 0 PGA。生产入口仍关闭，下一门禁为
+  用户精确充值 10 PGA 与 funded 三阶段只读测税。
 - 2026-07-25 PGP Phase 5 stable-anchor Handler 候选完成：固定 PGP Chain
   ID、WPGA、BTCD、FIST、PGPSwap Factory 与 BTCD Proxy 依赖 runtime，
   以用户批准的 `1 BTCD = 1 USD` 作为纯展示信任锚；Proxy/implementation/

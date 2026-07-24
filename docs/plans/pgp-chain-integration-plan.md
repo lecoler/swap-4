@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-状态：参数已冻结，Phase 1–5 候选实现与只读门禁已完成，当前停在 Phase 6 用户部署与精确充值门禁。用户已于 2026-07-24 确认展示名、Native 精度、默认币对、ApprovalSpender、RouteFi 默认值、Multicall3、BTCD 常用代币与 `1 BTCD = 1 USD` 信任锚、internal-anchor Handler、固定 `10 PGA` 测税样本、图标分工、0.3% 费用展示边界，以及风险检测/K 线隐藏规则。当前已完成按链 Multicall3、PGP 候选 Core/Token/Gas/RouteFi、PGPSwap V2 共享 Adapter、风险/K 线 capability 门禁、本地资产声明、三 RPC 只读验证及 BTCD stable-anchor Handler 候选；生产 descriptor、Registry、RPC 和网络入口仍保持不变。PGP SVG 仅用于区块浏览器，PGA WebP 用于链、Native PGA 与 WPGA。Handler 部署和精确充值验收前，不修改生产入口。
+状态：参数已冻结，Phase 1–5 候选实现与只读门禁已完成，Phase 6 Handler 已部署并通过零余额验收，当前等待用户精确充值 `10 PGA`。用户已于 2026-07-24 确认展示名、Native 精度、默认币对、ApprovalSpender、RouteFi 默认值、Multicall3、BTCD 常用代币与 `1 BTCD = 1 USD` 信任锚、internal-anchor Handler、固定 `10 PGA` 测税样本、图标分工、0.3% 费用展示边界，以及风险检测/K 线隐藏规则。生产 descriptor、Registry、RPC 和网络入口仍保持不变。PGP SVG 仅用于区块浏览器，PGA WebP 用于链、Native PGA 与 WPGA。精确充值与 funded 三阶段验收前，不修改生产入口。
 
 本文依据 [`../evm-chain-integration-standard.md`](../evm-chain-integration-standard.md)、当前 Base/Ethereum/Arbitrum 接入实现和 PGP Chain 的只读链上结果制定。本文只授权开发计划、只读核验、代码、测试和文档工作，不授权部署合约、充值、Approve、Swap、添加/移除流动性、签名或广播交易。
 
@@ -315,7 +315,7 @@ handler:
 
 生产接入前仍需完成：
 
-1. stable-anchor Handler 候选已完成编译、BTCD Proxy/runtime/流动性/交叉偏差、state override、价格状态、安全向量、提款保护和只读测税；下一步由用户自行部署并精确充值 `10 PGA`，再记录部署地址、部署交易和充值交易。
+1. stable-anchor Handler 已完成候选验证、用户部署和零余额验收；下一步由用户自行精确充值 `10 PGA`，再记录并验证充值交易与 funded 三阶段测税。
 2. PGP/PGPSwap/FIST/BTCD 与 PGA 已经完成本地化、WebP 优化和完整静态资源校验；生产接入直接复用现有产物，不再下载或重新转码。
 3. 对三个 RPC 重新验证生产 Origin、Chain ID、Batch、`eth_call`、`eth_estimateGas`、`eth_getLogs`、receipt、限流和跨供应商 failover。
 4. 完成 RouteFi 多金额档位、ApprovalSpender allowance、feeMode 和确定性 revert 兼容性测试。
@@ -529,6 +529,22 @@ Solidity 候选基于 Base/Ethereum internal-anchor Handler 的 ABI、安全骨�
 ## 11. Phase 6：部署验收与生产入口原子启用
 
 候选 Handler 的编译、state override、安全向量与只读测税通过后，由用户自行部署并精确充值 `10 PGA`。本阶段必须先记录并验证部署地址、部署交易、creation/runtime、owner、非代理槽、依赖 codehash、精确余额和 funded 三阶段测税；本仓库不代用户部署、充值、签名或广播交易。
+
+2026-07-25 部署阶段已验收：
+
+- Handler `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 为合法
+  EIP-55，三个 RPC 均返回 17,211-byte 一致非空 runtime；
+- 部署交易 `0x204cd8ea6b57814ad904472460856363b3a60bb83bc4f0ef739d3e75ff2aeb18`
+  为成功的直接合约创建，input 与本地 17,294-byte creation 完全一致；
+- creation hash 为
+  `0x70f0004232605fc1658b7241984931f7d57239563ba06e0818cca0a2a85b1889`，
+  注入 immutable owner 后的 runtime hash 为
+  `0x54d221dbb339819e59156c8f4146696a747c4dda2acaa1c418062e84ac563d42`；
+- deployer 与 on-chain owner 均为
+  `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`，nonce 0 可精确推导
+  Handler 地址；implementation/admin/beacon 三个 EIP-1967 槽均为零；
+- 部署后 stable-anchor 现价只读矩阵通过，当前余额为 `0 PGA`，尚未
+  funded；生产入口继续关闭。
 
 全部部署门禁通过后，在同一个可审查、可回滚的生产启用提交中原子加入：
 

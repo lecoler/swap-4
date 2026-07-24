@@ -1,8 +1,9 @@
 # PGP Handler 候选
 
-本目录包含 PGP 主网（Chain ID `860621`）专用的 BTCD stable-anchor Handler
-候选、部署前只读验证、空部署记录与资产提取工具。当前合约尚未部署，前端
-生产 Registry、RPC 和网络入口不得引用本目录的空部署记录。
+本目录包含 PGP 主网（Chain ID `860621`）专用的 BTCD stable-anchor Handler、
+部署前后只读验证、部署记录与资产提取工具。Handler 已部署并通过未充值阶段
+验收，当前余额为 `0 PGA`；精确 `10 PGA` 充值与 funded 三阶段测税完成前，
+前端生产 Registry、RPC 和网络入口仍不得启用。
 
 ## 信任边界
 
@@ -72,17 +73,36 @@ pnpm run test:handler:pgp-withdraw
 验证报告只写入 `.tmp/`。脚本仅使用 `eth_call`、`eth_getCode`、
 `eth_getStorageAt` 和 state override，不签名、不广播交易。
 
-## 用户部署与充值
+## 已验收部署
 
-1. 用户在 PGP 主网使用上述精确编译配置部署 `Handler.sol`。
-2. 先记录并只读验证部署交易、creation/runtime、immutable owner 和
-   EIP-1967 非代理槽。
-3. 验收通过后，用户单独向 Handler 转入精确 `10 PGA`。
-4. 把完整 checksum Handler 地址、部署交易和充值交易写入
-   `deployments/pgp-mainnet.json`。
-5. funded 三阶段只读测税通过后，才允许原子启用前端生产入口。
+- Handler：`0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`
+- 部署交易：
+  `0x204cd8ea6b57814ad904472460856363b3a60bb83bc4f0ef739d3e75ff2aeb18`
+- immutable owner / deployer：
+  `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`
+- 部署时间：2026-07-25 00:37:09（北京时间）
+- creation：17,294 bytes，
+  Keccak-256 `0x70f0004232605fc1658b7241984931f7d57239563ba06e0818cca0a2a85b1889`
+- 注入 owner 后的 runtime：17,211 bytes，
+  Keccak-256 `0x54d221dbb339819e59156c8f4146696a747c4dda2acaa1c418062e84ac563d42`
+- 三个 PGP RPC 对交易、receipt、runtime、owner、余额和 EIP-1967
+  implementation/admin/beacon 零槽的结果一致；地址也可由 deployer nonce 0
+  精确推导。
+- PGP Explorer API 确认交易成功、创建地址和 creator 一致；当前余额为
+  `0 PGA`，尚无充值交易。
 
-本仓库中的候选脚本不会代用户执行以上部署或充值。
+部署地址与 Arbitrum Handler 恰好相同，是同一个 owner 在两条链上使用
+相同 nonce 进行 CREATE 部署产生的链级地址重合；两条链的交易、runtime
+和配置仍分别验证、分别记录，不能跨链替代。
+
+## 充值与后续验收
+
+1. 用户从已核验 owner 单独向已验收 Handler 转入精确 `10 PGA`。
+2. 将完整充值交易哈希写入 `deployments/pgp-mainnet.json`。
+3. 验证充值交易、精确余额和真实余额买入/卖出/转账三阶段只读测税。
+4. funded 门禁全部通过后，才允许原子启用前端生产入口。
+
+本仓库中的验证脚本不会代用户充值、签名或广播交易。
 
 ## 提款
 

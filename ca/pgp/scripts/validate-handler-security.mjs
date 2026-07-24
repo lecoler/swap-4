@@ -7,8 +7,11 @@ import {
   decodeFunctionResult,
   encodeFunctionData,
   getAddress,
+  getContractAddress,
   keccak256,
 } from 'viem';
+
+import { readPgpHandlerDeployment } from './handler-deployment-config.mjs';
 
 const ROOT = process.cwd();
 const HANDLER_SOURCE_PATH = 'ca/pgp/Handler.sol';
@@ -17,6 +20,16 @@ const RPC_URL = process.env.PGP_RPC_URL ?? 'https://pgpnode.pgachain.org';
 const CHAIN_ID = 860621;
 const TEST_HARNESS = getAddress('0x4000000000000000000000000000000000000001');
 const TEST_CALLER = getAddress('0x5000000000000000000000000000000000000001');
+const CANDIDATE_ONLY = process.argv.includes('--candidate');
+const ZERO_STORAGE = `0x${'0'.repeat(64)}`;
+const EIP1967_SLOTS = {
+  implementation:
+    '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc',
+  admin:
+    '0xb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103',
+  beacon:
+    '0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50',
+};
 const EXPECTED_DEPENDENCIES = {
   wpga: getAddress('0x1369a5f999618607bB0bb92892Ef69e2233F88f8'),
   fist: getAddress('0x800E5c441b84a3E809E2ec922BeEE9f32f954B11'),
@@ -103,6 +116,141 @@ function findAbiFunction(abi, name) {
   return abi.find((item) => item.type === 'function' && item.name === name);
 }
 
+function patchImmutableOwner(handler, owner) {
+  const runtimeBytes = Buffer.from(handler.evm.deployedBytecode.object, 'hex');
+  const encodedOwner = Buffer.from(owner.slice(2).padStart(64, '0'), 'hex');
+  const references = Object.values(
+    handler.evm.deployedBytecode.immutableReferences ?? {},
+  ).flat();
+  assert(references.length > 0, 'Handler owner immutable reference is missing');
+  for (const reference of references) {
+    assert(reference.length === 32, 'unexpected owner immutable reference length');
+    encodedOwner.copy(runtimeBytes, reference.start);
+  }
+  return `0x${runtimeBytes.toString('hex')}`;
+}
+
+async function validateDeployment(handler, creation) {
+  if (CANDIDATE_ONLY) return null;
+  const deployment = readPgpHandlerDeployment();
+  assert(
+    deployment.handlerAddress,
+    'PGP Handler deployment record is empty; use --candidate before deployment',
+  );
+  const [
+    transaction,
+    receipt,
+    runtime,
+    balanceHex,
+    implementationSlot,
+    adminSlot,
+    beaconSlot,
+  ] = await Promise.all([
+    rpc('eth_getTransactionByHash', [deployment.deploymentTxHash]),
+    rpc('eth_getTransactionReceipt', [deployment.deploymentTxHash]),
+    rpc('eth_getCode', [deployment.handlerAddress, 'latest']),
+    rpc('eth_getBalance', [deployment.handlerAddress, 'latest']),
+    rpc('eth_getStorageAt', [
+      deployment.handlerAddress,
+      EIP1967_SLOTS.implementation,
+      'latest',
+    ]),
+    rpc('eth_getStorageAt', [
+      deployment.handlerAddress,
+      EIP1967_SLOTS.admin,
+      'latest',
+    ]),
+    rpc('eth_getStorageAt', [
+      deployment.handlerAddress,
+      EIP1967_SLOTS.beacon,
+      'latest',
+    ]),
+  ]);
+  assert(transaction, 'deployment transaction is missing');
+  assert(receipt, 'deployment receipt is missing');
+  assert(transaction.to === null, 'deployment transaction is not contract creation');
+  assert(receipt.status === '0x1', 'deployment transaction failed');
+  assert(
+    getAddress(receipt.contractAddress) === deployment.handlerAddress,
+    'deployment receipt contract address mismatch',
+  );
+  const owner = getAddress(transaction.from);
+  assert(
+    getContractAddress({ from: owner, nonce: BigInt(transaction.nonce) })
+      === deployment.handlerAddress,
+    'deployer/nonce does not derive the recorded Handler address',
+  );
+  assert(transaction.input === creation, 'deployment creation bytecode mismatch');
+  const expectedRuntime = patchImmutableOwner(handler, owner);
+  assert(runtime === expectedRuntime, 'deployed Handler runtime mismatch');
+  assert(implementationSlot === ZERO_STORAGE, 'Handler implementation slot is not zero');
+  assert(adminSlot === ZERO_STORAGE, 'Handler admin slot is not zero');
+  assert(beaconSlot === ZERO_STORAGE, 'Handler beacon slot is not zero');
+
+  const ownerData = encodeFunctionData({
+    abi: handler.abi,
+    functionName: 'owner',
+  });
+  const ownerResult = await rpc('eth_call', [
+    { to: deployment.handlerAddress, data: ownerData },
+    'latest',
+  ]);
+  const onchainOwner = getAddress(
+    decodeFunctionResult({
+      abi: handler.abi,
+      functionName: 'owner',
+      data: ownerResult,
+    }),
+  );
+  assert(onchainOwner === owner, 'immutable owner does not match deployer');
+
+  const priceData = encodeFunctionData({
+    abi: handler.abi,
+    functionName: 'getTokenPrices',
+    args: [
+      EXPECTED_DEPENDENCIES.quoteEngine,
+      [
+        '0x0000000000000000000000000000000000000000',
+        EXPECTED_DEPENDENCIES.btcd,
+      ],
+    ],
+  });
+  const priceResult = await rpc('eth_call', [
+    { from: TEST_CALLER, to: deployment.handlerAddress, data: priceData },
+    'latest',
+  ]);
+  const prices = decodeFunctionResult({
+    abi: handler.abi,
+    functionName: 'getTokenPrices',
+    data: priceResult,
+  });
+  assert(
+    prices.length === 2
+      && Number(prices[0].status) === 1
+      && prices[0].priceUsdX18 > 0n
+      && Number(prices[1].status) === 1
+      && prices[1].priceUsdX18 === 10n ** 18n,
+    'deployed stable-anchor price matrix failed',
+  );
+
+  const balance = BigInt(balanceHex);
+  if (deployment.fundingTxHash === null) {
+    assert(balance === 0n, 'unfunded deployment has an unexpected balance');
+  }
+  return {
+    handlerAddress: deployment.handlerAddress,
+    deploymentTxHash: deployment.deploymentTxHash,
+    fundingTxHash: deployment.fundingTxHash,
+    deployer: owner,
+    owner: onchainOwner,
+    balanceWei: balance.toString(),
+    creationHash: keccak256(transaction.input),
+    runtimeHash: keccak256(runtime),
+    nonProxy: true,
+    stableAnchorPricePassed: true,
+  };
+}
+
 const [handlerSource, harnessSource] = await Promise.all([
   readFile(path.join(ROOT, HANDLER_SOURCE_PATH), 'utf8'),
   readFile(path.join(ROOT, HARNESS_SOURCE_PATH), 'utf8'),
@@ -164,6 +312,7 @@ const harnessPassed = decodeFunctionResult({
   data: runAllResult,
 });
 assert(harnessPassed === true, 'Handler validation harness returned false');
+const deployment = await validateDeployment(handler, creation);
 
 const report = {
   checkedAt: new Date().toISOString(),
@@ -189,6 +338,7 @@ const report = {
     runtimeBytes: (harnessRuntime.length - 2) / 2,
     passed: true,
   },
+  deployment,
   capabilities: {
     stableAnchorPrice: true,
     routedTax: true,
@@ -207,5 +357,7 @@ await writeFile(
 );
 console.log(
   `PGP Handler security harness passed; runtime=${report.runtime.bytes} bytes, `
-    + `creation=${report.creation.bytes} bytes. No transaction was signed or broadcast.`,
+    + `creation=${report.creation.bytes} bytes`
+    + `${deployment ? `, deployed=${deployment.handlerAddress}` : ''}. `
+    + 'No transaction was signed or broadcast.',
 );

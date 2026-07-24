@@ -3,6 +3,8 @@
 .playwright-mcp/
 .tmp/
 ca/base/.deps/
+ca/pgp/.deps/
+ca/pgp/artifacts/
 node_modules/
 dist/
 coverage/
