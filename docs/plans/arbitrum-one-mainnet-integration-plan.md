@@ -31,7 +31,7 @@ Arbitrum One 可按“标准 EVM 链”接入，继续复用现有 EVM Swap、Ro
 | 分类 | 用户提供值 | 初步状态 |
 | --- | --- | --- |
 | 网络 | Arbitrum One，Chain ID `42161` | 已由官方链信息和两个 RPC 确认 |
-| 区块浏览器 | `https://arbiscan.io/` | 已由官方链信息确认；工程配置将去除尾部 `/` |
+| 区块浏览器 | `https://arbiscan.io/` | 已由官方链信息确认；工程配置将去除尾部 `/`，图标复用 `public/assets/chains/arbitrum.svg` |
 | 原生币 | ETH | 工程冻结为 `Ether / ETH / 18` |
 | WETH | `0x82aF49447D8a07e3bd95BD0d56f35241523fBab1` | checksum、官方部署资料、双 RPC runtime、metadata 已通过 |
 | USDC | `0xaf88d065e77c8cC2239327C5EDb3A432268e5831` | checksum、Circle 官方资料、双 RPC runtime、metadata 已通过 |
@@ -130,7 +130,7 @@ V2 Router02 的 EIP-55 代码值已由用户确认为 `0x4752ba5DBc23f44D8782627
 5. RouteFi 默认值沿用当前 `100 bps / 300 秒`。
 6. `expectedBlockTimeMs=250`、活跃刷新 `833ms`、缓存过期 `1,666ms` 以链上样本冻结；实施前重新采样只用于发现链参数变化，不再重复请求相同产品决策。
 7. Handler 使用 `taxSampleWei=100_000_000_000_000`（`0.0001 ETH`）、`maxOracleStaleSeconds=3600` 和 `sequencerGracePeriodSeconds=3600`。
-8. 链图使用 Arbitrum 官方 Brand Kit 的 `public/assets/chains/arbitrum.svg`；WETH、USDC、DAI 使用 `public/assets/tokens/42161/` 本地图片；USD₮0 使用官方资产整理得到的 `public/assets/tokens/42161/usdt0.svg`；原生 ETH 复用 `public/assets/native/ethereum.png`。
+8. 链图与区块浏览器图标统一使用 Arbitrum 官方 Brand Kit 的 `public/assets/chains/arbitrum.svg`；WETH、USDC、DAI 使用 `public/assets/tokens/42161/` 本地图片；USD₮0 使用官方资产整理得到的 `public/assets/tokens/42161/usdt0.svg`；原生 ETH 复用 `public/assets/native/ethereum.png`。
 9. 初始生产 RPC 只启用用户提供的 NodeReal endpoint，明确记录 `supportsBatch=false`；Arbitrum 官方 RPC 仅作独立只读验证源。缺少第二供应商 fallback 不阻塞候选开发，但增加前必须单独验收。
 
 ## 5. 计划冻结参数
@@ -154,6 +154,7 @@ chain:
     weth9Compatible: true
   explorer:
     url: https://arbiscan.io
+    iconFile: public/assets/chains/arbitrum.svg
   expectedBlockTimeMs: 250
   refreshIntervalMs: 833
   quoteFreshnessMs: 1666
