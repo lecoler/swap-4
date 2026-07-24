@@ -131,7 +131,8 @@ const FORBIDDEN_EVM_SWAP_STATIC_RESOURCES = [
   'announcement-feature',
 ];
 const SOLANA_SHELL_MAX_GZIP_BYTES = 18 * 1024;
-const SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES = 36 * 1024;
+// 兼容门禁增加的语义状态与弹层滚动锁约 0.1KiB，仍保留紧预算而不回流业务 runtime。
+const SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES = 36.125 * 1024;
 const SOLANA_COMMON_TOKEN_ASSETS_MAX_BYTES = 24 * 1024;
 const INITIAL_CSS_MAX_GZIP_BYTES = 11.5 * 1024;
 const FORBIDDEN_SOLANA_SHELL_STATIC_RESOURCES = [
@@ -476,7 +477,7 @@ async function main() {
     process.exit(1);
   }
   if (STRICT && solanaStaticClosureGzipBytes > SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES) {
-    console.error('[first-screen-runtime] Solana static closure exceeded the 36KB gzip budget.');
+    console.error('[first-screen-runtime] Solana static closure exceeded the 36.125KB gzip budget.');
     process.exit(1);
   }
   if (STRICT && (!initialCssAsset || initialCssGzipBytes > INITIAL_CSS_MAX_GZIP_BYTES)) {

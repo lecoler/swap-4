@@ -36,6 +36,7 @@ export function BaseDialog(props: BaseDialogProps) {
 
   useEffect(() => {
     if (!props.open) return;
+    document.documentElement.classList.add('dialog-open');
     previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const timeout = window.setTimeout(() => {
       const target = focusPanelOnOpenRef.current ? panelRef.current : initialFocusRef.current?.current;
@@ -48,6 +49,7 @@ export function BaseDialog(props: BaseDialogProps) {
     return () => {
       window.clearTimeout(timeout);
       window.removeEventListener('keydown', onKeyDown);
+      document.documentElement.classList.remove('dialog-open');
       // 弹层关闭后把焦点还给触发按钮，键盘用户不会迷失位置。
       previousFocusRef.current?.focus();
     };

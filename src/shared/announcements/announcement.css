@@ -136,12 +136,8 @@
 }
 
 @media (max-width: 640px) {
-  .dialog-backdrop:has(.announcement-dialog) {
-    align-items: center;
-    padding: 10px;
-  }
-
   .announcement-dialog {
+    align-self: center;
     animation: panelPop var(--motion-normal);
     border-radius: 18px;
     width: calc(100vw - 20px);

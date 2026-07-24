@@ -627,6 +627,8 @@ html[data-theme='dark'] .brand-title {
 
 .swap-layout.has-token-ranking > .token-ranking-panel {
   grid-area: ranking;
+  position: relative;
+  z-index: 1;
 }
 
 .swap-layout.has-token-ranking::after {
@@ -636,10 +638,7 @@ html[data-theme='dark'] .brand-title {
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--panel) 94%, transparent);
   content: '';
-}
-
-.swap-layout.has-token-ranking:has(> .token-ranking-panel)::after {
-  display: none;
+  z-index: 0;
 }
 
 .token-ranking-lazy-placeholder {
@@ -1812,9 +1811,9 @@ html[data-theme='dark'] .brand-title {
   z-index: 100;
 }
 
-html:has(.dialog-backdrop),
-body:has(.dialog-backdrop) {
-  overflow: hidden;
+html.dialog-open,
+html.dialog-open body {
+  overflow: hidden !important;
   overscroll-behavior: none;
 }
 
@@ -2395,6 +2394,7 @@ body:has(.dialog-backdrop) {
   .dialog-backdrop {
     align-items: flex-end;
     bottom: auto;
+    height: var(--dialog-viewport-height, 100vh);
     height: var(--dialog-viewport-height, 100dvh);
     padding: 0;
     top: var(--dialog-viewport-top, 0px);
@@ -2405,6 +2405,7 @@ body:has(.dialog-backdrop) {
     border-radius: 18px 18px 0 0;
     max-height: 85vh;
     max-height: 85dvh;
+    max-height: min(85vh, calc(var(--dialog-viewport-height, 100vh) - 8px));
     max-height: min(85dvh, calc(var(--dialog-viewport-height, 100dvh) - 8px));
     max-width: 100vw;
     min-width: 0;
@@ -2753,6 +2754,7 @@ button:focus-visible:not(:disabled) {
   border-radius: 20px;
   background: color-mix(in srgb, var(--panel) 88%, transparent);
   box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
 

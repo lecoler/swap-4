@@ -45,6 +45,7 @@ export function NetworkSelectionDialog(props: NetworkSelectionDialogProps) {
           <button
             class="network-kind-item network-selection-item selected"
             disabled
+            aria-pressed="true"
             type="button"
           >
             <NetworkWarningIcon className="network-kind-icon network-warning-icon" />
@@ -64,6 +65,7 @@ export function NetworkSelectionDialog(props: NetworkSelectionDialogProps) {
             <button
               class={`network-kind-item network-selection-item${selected ? ' selected' : ''}`}
               disabled={props.disabled}
+              aria-pressed={selected}
               key={network.key}
               type="button"
               onFocus={() => {

@@ -20,6 +20,7 @@
 | 前端开发 | [`frontend-reuse-guide.md`](frontend-reuse-guide.md) | 目录边界、共享组件、hooks、工具与交易流程索引 |
 | 前端开发 | [`ecosystem-runtime-boundary.md`](ecosystem-runtime-boundary.md) | App、EVM、Solana、shared 的加载边界 |
 | 前端开发 | [`performance-budget.md`](performance-budget.md) | 当前构建基线、性能预算和测量方法 |
+| 前端开发 | [`legacy-device-compatibility.md`](legacy-device-compatibility.md) | 旧移动浏览器支持基线、CSS/语义门禁与视觉回归矩阵 |
 | 前端开发 | [`evm-chain-integration-standard.md`](evm-chain-integration-standard.md) | 以 Base 为基准的其他 EVM 主网参数、Handler、Profile、加载与验收准则 |
 | 前端开发 | [`ethereum-mainnet-integration-plan.md`](ethereum-mainnet-integration-plan.md) | Ethereum Mainnet 参数核验、共享运行时改造、Handler、EIP-1559、加载与发布计划 |
 | 前端开发 | [`rpc-node-management.md`](rpc-node-management.md) | EVM RPC 节点录入、能力校验、运行时测速和故障切换 |

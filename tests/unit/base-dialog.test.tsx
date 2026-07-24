@@ -10,7 +10,21 @@ const componentCss = readFileSync(resolve(process.cwd(), 'src/styles/components.
 
 describe('BaseDialog', () => {
   it('locks root and body scrolling whenever a shared dialog is mounted', () => {
-    expect(componentCss).toMatch(/html:has\(\.dialog-backdrop\),\s*body:has\(\.dialog-backdrop\)\s*\{[^}]*overflow:\s*hidden;[^}]*overscroll-behavior:\s*none;/s);
+    const { rerender } = render(
+      <BaseDialog open title="测试弹层" onClose={vi.fn()}>
+        内容
+      </BaseDialog>,
+    );
+
+    expect(document.documentElement.classList.contains('dialog-open')).toBe(true);
+
+    rerender(
+      <BaseDialog open={false} title="测试弹层" onClose={vi.fn()}>
+        内容
+      </BaseDialog>,
+    );
+
+    expect(document.documentElement.classList.contains('dialog-open')).toBe(false);
   });
 
   it('closes when the backdrop is clicked', () => {

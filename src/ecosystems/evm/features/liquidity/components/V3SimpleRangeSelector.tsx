@@ -106,6 +106,7 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
             type="button"
             class={props.mode === 'recommended' && props.recommendedRangePercent === percent ? 'active' : ''}
             disabled={recommendedEntryDisabled}
+            aria-pressed={props.mode === 'recommended' && props.recommendedRangePercent === percent}
             onClick={() => props.onMode('recommended', percent)}
           >
             {percent}%
@@ -115,11 +116,15 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
           type="button"
           class={props.mode === 'full' ? 'active' : ''}
           disabled={props.rangeControlsDisabled}
+          aria-pressed={props.mode === 'full'}
           onClick={() => props.onMode('full')}
         >
           {t('Full Range')}
         </button>
-        <label class={`v3-simple-range-custom${isCustomRecommended ? ' active' : ''}${recommendedEntryDisabled ? ' disabled' : ''}`}>
+        <label
+          class={`v3-simple-range-custom${isCustomRecommended ? ' active' : ''}${recommendedEntryDisabled ? ' disabled' : ''}`}
+          data-active={isCustomRecommended ? 'true' : 'false'}
+        >
           <span>{t('Custom')}</span>
           <input
             value={props.customRangePercentInput}
@@ -138,6 +143,7 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
           type="button"
           class={props.mode === 'manual' ? 'active' : ''}
           disabled={props.rangeControlsDisabled}
+          aria-pressed={props.mode === 'manual'}
           onClick={() => props.onMode('manual')}
         >
           {t('Manual')}

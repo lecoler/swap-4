@@ -48,7 +48,7 @@ VITE_STATIC_DATA_BASE_URL=https://example.com
 | 脚本 | 作用 |
 | --- | --- |
 | `dev` | 校验 RPC 配置后启动 Vite 开发服务器。 |
-| `build` | 执行静态资源检查、TypeScript 检查、Vite 生产构建、内部 RPC 泄漏扫描和严格首屏边界检查，最后生成并移动 ZIP 发布包。 |
+| `build` | 执行静态资源与 CSS/交互兼容检查、TypeScript 检查、Vite 生产构建、内部 RPC 泄漏扫描和严格首屏边界检查，最后生成并移动 ZIP 发布包。 |
 | `package:zip` | 不重新构建，只把当前 `dist` 压缩、校验并移动到发布目录。 |
 | `preview` | 在 `0.0.0.0` 启动 Vite 生产产物预览服务。 |
 | `measure:first-screen` | 使用 Playwright 测量首屏加载；默认访问 `http://127.0.0.1:4173/`，可用 `FIRST_SCREEN_URL` 覆盖，结果写入 `.tmp/first-screen-load-latest.json`。 |
@@ -73,6 +73,7 @@ VITE_STATIC_DATA_BASE_URL=https://example.com
 | `test:unit` | 使用 Vitest 运行全部单元与组件测试。 |
 | `test:e2e` | 使用 Playwright 运行端到端测试。 |
 | `check:static-assets` | 检查公开图片的尺寸、字节预算，并阻止测试资源进入公开目录。 |
+| `check:css-compat` | 扫描 CSS 回退、旧 WebKit 前缀与关键控件 ARIA 状态，阻止旧设备视觉/交互回归。 |
 | `check:prod-logs` | 扫描构建产物，阻止开发日志和调试标记进入生产包。 |
 | `check:i18n` | 校验英文 key 及简中、繁中翻译模块的一致性。 |
 | `check:first-screen-runtime` | 严格校验首屏 chunk、CSS、SDK 和跨生态静态依赖预算。 |

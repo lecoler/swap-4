@@ -47,7 +47,13 @@ function TokenSymbolLine(props: { token: TokenSelectorTokenRowView }) {
 
 function renderTokenRow(token: TokenSelectorTokenRowView) {
   return (
-    <button class={`token-row${token.selected ? ' selected' : ''}`} key={token.id} type="button" onClick={token.onSelect}>
+    <button
+      class={`token-row${token.selected ? ' selected' : ''}`}
+      key={token.id}
+      type="button"
+      aria-pressed={Boolean(token.selected)}
+      onClick={token.onSelect}
+    >
       {token.avatar}
       <span class="token-meta">
         <TokenSymbolLine token={token} />

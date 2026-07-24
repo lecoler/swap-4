@@ -97,7 +97,7 @@
 .liquidity-fee-pill.active {
   background: var(--accent-soft);
   border-color: var(--accent);
-  box-shadow: 0 8px 18px color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: 0 8px 18px rgba(20, 200, 168, 0.16);
   color: var(--accent);
 }
 
@@ -246,7 +246,7 @@
 
 .liquidity-tab.active {
   background: #ffffff;
-  box-shadow: 0 6px 16px color-mix(in srgb, var(--shadow) 60%, transparent);
+  box-shadow: 0 6px 16px rgba(20, 42, 55, 0.08);
   color: var(--primary);
 }
 

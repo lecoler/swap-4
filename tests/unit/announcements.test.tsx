@@ -109,7 +109,7 @@ describe('announcement read state', () => {
 describe('announcement UI', () => {
   it('overrides the shared mobile sheet with a centered panel', () => {
     const mobileStyles = announcementCss.slice(announcementCss.indexOf('@media (max-width: 640px)'));
-    expect(mobileStyles).toMatch(/\.dialog-backdrop:has\(\.announcement-dialog\)\s*\{[^}]*align-items:\s*center;[^}]*padding:\s*10px;/s);
+    expect(mobileStyles).toMatch(/\.announcement-dialog\s*\{[^}]*align-self:\s*center;/s);
     expect(mobileStyles).toMatch(/\.announcement-dialog\s*\{[^}]*animation:\s*panelPop[^}]*border-radius:\s*18px;/s);
     expect(mobileStyles).toMatch(/\.announcement-dialog::before\s*\{[^}]*display:\s*none;/s);
   });

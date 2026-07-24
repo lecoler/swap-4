@@ -56,7 +56,7 @@
 - EVM Swap 选币按钮必须把 `pointerdown` 作为触摸、触控笔和鼠标共用的 runtime 预加载入口，保留 `focus`、`pointerenter` 与 click 兜底，并通过模块级 Promise 去重。该意图只允许预加载 TokenSelector、token list、selection 与 RouteFi 路径发现 runtime，不得等待下载后再开弹层，也不得提前发送 quote、余额或池类型请求；失败必须清理 Promise供正式路径重试，首屏静态边界不得回流。
 - 移动端交易设置 bottom sheet 必须由共享 `SwapSettingsDialogView` 按 `window.visualViewport` 的实时高度和顶部偏移约束可见区域，软键盘弹起或浏览器视口滚动时同步收缩弹层并把自定义滑点输入框滚动到可见区域中部；不得只依赖 `vh/dvh` 假设软键盘一定会调整 layout viewport。桌面端布局与弹层焦点恢复行为保持不变。
 - 共享 `BaseDialog` 挂载期间必须锁定根节点和 body 的背景滚动，并由弹层自身的 `.dialog-body` 承担长内容滚动；关闭最后一个弹层后自动恢复页面滚动，不得由各业务弹层重复维护滚动锁状态。
-- 设置弹层的档位选中态、主题开关和设置开关属于关键可操作状态；使用 `color-mix()` 增强颜色时，必须先声明基于现有主题 token 的兼容背景/描边，确保不支持 `color-mix()` 的旧 Android WebView、旧 Chrome 或旧版 iOS WebKit 仍可看见选中态、轨道和滑块。
+- 设置弹层、网络/代币选择、图表周期和流动性档位等关键可操作状态必须同时提供 ARIA 语义与不依赖 `color-mix()` 的静态颜色/主题令牌；关键布局不得依赖 `:has()`。CSS mask、动态视口单位、`overflow: clip` 和 `backdrop-filter` 必须提供旧 WebKit/旧浏览器回退，并通过 `pnpm run check:css-compat`；支持基线、视觉回归矩阵和新增 UI 检查清单统一遵循 [`legacy-device-compatibility.md`](legacy-device-compatibility.md)。
 - EVM Swap 设置弹层可开启专家模式；仅 RouteFi 模式显示自定义接收地址。地址必须由异步 viem `getAddress()` 规范化并拒绝零地址；空值/非法值在现有 CTA 表单状态层阻止提交。recipient 不得进入询价、价格或 Route key，只进入 FinalQuote/readiness/submit identity；地址变化必须废弃旧 calldata，普通发送、授权后重建和 EIP-5792 batch 必须使用同一捕获地址，交易 sender、授权 owner 与输入资产始终属于连接钱包。普通模式不得显式传 recipient，继续由合约构建层回退连接钱包。
 - 专家 RouteFi 的成交 toast 与本地交易历史可用既有 `compactAddress()` 生成可见接收地址，但完整地址必须继续保存在记录、`title` 和复制值中；复制按钮紧跟地址右侧并保持 6px 间隔，同一行垂直居中，窄屏只压缩文本列，不得压缩或错位复制按钮。
 - EVM/Solana Swap 金额区域的风险入口统一显示“风险检测”；风险详情代币框右侧的 low/medium/high 等级统一显示“注意风险”，但 severity 与对应文字颜色继续保留，loading/未检测状态仍显示真实状态文案。

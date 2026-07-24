@@ -130,6 +130,7 @@ export function RemoveLiquidityCard(props: RemoveLiquidityCardProps) {
                 class={props.removePercentValue === percent ? 'active' : ''}
                 key={percent}
                 type="button"
+                aria-pressed={props.removePercentValue === percent}
                 onClick={() => props.onRemovePercent(String(percent))}
               >
                 {percent === 100 ? 'MAX' : `${percent}%`}

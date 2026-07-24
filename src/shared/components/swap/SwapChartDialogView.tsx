@@ -144,6 +144,7 @@ export function SwapChartDialogView(props: SwapChartDialogViewProps) {
             class={`chart-window${index === props.windowIndex ? ' active' : ''}`}
             type="button"
             key={item.label}
+            aria-pressed={index === props.windowIndex}
             onClick={() => props.onWindow(index)}
           >
             {item.label}

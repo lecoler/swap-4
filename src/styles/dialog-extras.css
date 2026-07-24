@@ -240,7 +240,6 @@ html[data-theme='dark'] .explorer-link-icon {
 .chain-chip.active {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(20, 200, 168, 0.16);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .chain-chip img {
