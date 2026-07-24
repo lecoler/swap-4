@@ -41,9 +41,11 @@
   BSC → PGP 往返切链；浏览器控制台无 warning/error。
 - [x] 隔离钱包环境的生产预览通过三个公共 RPC 获得 PGA → FIST
   实时报价、Handler 现价与税率，节点状态恢复正常。
-- [ ] Control Chrome 当前 TokenPocket 连接态在本地预览的 12 秒观察窗内
-  仍显示 RPC fallback。该现象未在隔离钱包环境复现；真实写入前必须在
-  用户实际 DApp 浏览器重新确认报价、余额、Gas 与节点状态均正常。
+- [x] Control Chrome 在当前 TokenPocket 连接态重新完成生产预览只读
+  复核：`0.1 PGA` 获得 `0.088642485 FIST` 实时报价，余额正常显示，
+  默认 Gas 档可用，节点恢复为 `h860621-newpgp`（约 `80ms`），交易按钮
+  进入可提交状态；浏览器控制台无 warning/error。该项仅验证读取与交易
+  就绪状态，未签名或广播交易。
 
 ## 每笔写入前的强制确认
 

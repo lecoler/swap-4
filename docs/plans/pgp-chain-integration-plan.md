@@ -668,9 +668,10 @@ pnpm run test:handler:pgp-withdraw
   图标、风险/K 线隐藏、BSC ↔ PGP 往返切链及无浏览器 warning/error；
 - 隔离钱包的生产预览已通过公共 RPC 返回 PGA → FIST 实时报价、Handler
   现价与 routed tax；
-- 当前 TokenPocket 连接态在本地预览 12 秒观察窗内仍停留在 RPC
-  fallback，该现象未在隔离钱包环境复现。真实写入前必须在用户实际
-  DApp 浏览器重新确认报价、余额、Gas 与节点状态；
+- 当前 TokenPocket 连接态已在本地生产预览重新通过只读复核：
+  `0.1 PGA` 获得 `0.088642485 FIST` 实时报价，余额、默认 Gas 档与节点
+  状态正常，交易按钮进入可提交状态，浏览器控制台无 warning/error；
+  本次未签名或广播交易；
 - 真实写入和异常恢复项统一记录在
   [`../manual-verification/pgp-chain-mainnet.md`](../manual-verification/pgp-chain-mainnet.md)。
 

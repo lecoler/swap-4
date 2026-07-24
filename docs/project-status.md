@@ -155,8 +155,9 @@
   生产 Bundle 及 12 类 PGP 冷启动/双向热切链场景各 3 次均通过，
   无 forbidden resource、控制台错误、横向溢出或大 runtime burst。
   Control Chrome 已确认入口、图标、默认币对、能力隐藏和 BSC ↔ PGP
-  切链；隔离钱包环境实时报价正常。TokenPocket 连接态的本地 RPC
-  fallback 与全部真实钱包写入仍列入
+  切链；隔离钱包环境实时报价正常。TokenPocket 连接态随后也以
+  `0.1 PGA` 完成只读报价复核，余额、默认 Gas 档、节点状态和交易就绪
+  状态正常，浏览器控制台无 warning/error。全部真实钱包写入仍列入
   [`manual-verification/pgp-chain-mainnet.md`](manual-verification/pgp-chain-mainnet.md)，
   完成前不标记最终生产可用。
 - 2026-07-25 PGP Handler funded 阶段完成：充值交易
