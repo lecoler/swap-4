@@ -101,10 +101,14 @@ VITE_STATIC_DATA_BASE_URL=https://example.com
 | `validate:handler:arbitrum:security:candidate` | 验证 Arbitrum 候选 ABI、依赖、双 RPC runtime、RouteFi、Harness 和 state override 三阶段测税。 |
 | `validate:handler:arbitrum:security` | 部署记录存在后核对真实 Arbitrum Handler 部署交易、creation/runtime、owner、非代理槽与只读测税。 |
 | `validate:handler:arbitrum:funded` | 在完整 Arbitrum 安全门禁基础上要求精确 `0.0001 ETH` 样本并执行真实余额三阶段测税。 |
+| `validate:handler:pgp:price:candidate` | 编译并以 state override 验证 PGP 的 BTCD stable-anchor、Proxy 漂移、最低流动性、Pair 关系和三池交叉偏差门禁。 |
+| `validate:handler:pgp:security:candidate` | 验证 PGP Handler ABI、依赖 runtime、安全 Harness、固定 `10 PGA` 路线测税和 owner 提款保护。 |
+| `validate:handler:pgp` | 顺序执行 PGP Handler 价格与安全候选门禁；不部署、不充值、不签名、不广播交易。 |
 | `test:handler-withdraw` | 使用 Node Test Runner 测试 Handler BNB 提取脚本的配置与保护逻辑。 |
 | `test:handler:base-withdraw` | 测试 Base 外部部署地址配置以及 ETH/ERC-20 提款脚本的双重地址确认保护。 |
 | `test:handler:ethereum-withdraw` | 测试 Ethereum 外部部署地址配置以及 ETH/ERC-20 提款脚本保护。 |
 | `test:handler:arbitrum-withdraw` | 测试 Arbitrum 外部部署地址配置以及 ETH/ERC-20 提款脚本保护。 |
+| `test:handler:pgp-withdraw` | 测试 PGP 空/外部部署记录以及 PGA/ERC-20 提款脚本的双重地址确认保护。 |
 | `withdraw:handler-bnb` | 读取 `contracts/.env`，校验 BSC、合约、owner 和显式确认后发送 `withdrawAllBNB` 交易。该命令会产生真实链上写入，只能由合约 owner 谨慎执行。 |
 | `withdraw:handler:base` | 只从 `ca/base/.env` 读取 Base RPC 与 owner 私钥，从版本化外部部署记录读取 Handler 地址；完成链、bytecode、owner、余额与模拟校验后发送提款交易。 |
 | `withdraw:handler:ethereum` | 只从 `ca/ethereum/.env` 读取 Ethereum RPC 与 owner 私钥，从版本化部署记录读取 Handler 地址；完成链、bytecode、owner、余额与模拟校验后才允许发送提款交易。 |

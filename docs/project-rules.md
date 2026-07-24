@@ -7,7 +7,7 @@
 ## 固定规则
 
 - `W` 是本项目固定的内部命名空间。当前网站标题、favicon、Header Logo 和对外展示名称为 `MuskSwap`；代码命名空间、localStorage key、项目文档、测试样例和内部文案默认继续使用 `W` / `w`，不回退到 `momo` / `momoswap`，也不为旧命名保留兼容迁移。
-- 项目范围是静态前端加 BSC `contracts/Handler.sol`、Base `ca/base/Handler.sol`、Ethereum `ca/ethereum/Handler.sol` 与 Arbitrum `ca/arbitrum/Handler.sol` 合约；X Layer 计划允许在 `ca/xlayer/` 创建同架构 Handler 候选。不要规划生产后端部署或前端依赖的后端报价/签名服务。
+- 项目范围是静态前端加 BSC `contracts/Handler.sol`、Base `ca/base/Handler.sol`、Ethereum `ca/ethereum/Handler.sol` 与 Arbitrum `ca/arbitrum/Handler.sol` 合约；PGP 与 X Layer 的明确接入计划分别允许在 `ca/pgp/`、`ca/xlayer/` 创建同架构 Handler 候选。不要规划生产后端部署或前端依赖的后端报价/签名服务。
 - 当前生产网络范围为 BSC、Base、Ethereum、Arbitrum One 与 Solana，EVM 运行时保留 BSC Mainnet（56）、Base Mainnet（8453）、Ethereum Mainnet（1）和 Arbitrum One（42161）。已启用链的 Handler、生产 Descriptor、Typed Registry 和链级 Profile 以 [`project-status.md`](project-status.md) 的最新状态为准。X Layer（196）已有明确开发计划但尚未启用：计划门禁完成前不得加入 descriptor、生产 RPC、Registration、Registry 或网络入口，也不得恢复隐藏配置、禁用 Registration 或额外“隐藏链”开关；最终启用必须原子落地。其他链没有新的明确产品计划时同样不得恢复隐藏配置或入口。无历史偏好时 BSC 仍是默认 EVM 链。
 - 用户明确要求新增 EVM 主网时，必须按 `docs/evm-chain-integration-standard.md` 以 Base/Ethereum 的 internal-anchor Handler 候选架构接入：共享现有 EVM 页面、状态机和标准 V2/V3 Adapter，链级事实只进入最小 descriptor、动态 Registry、Feature Profile、RPC JSON、本地资产与 `ca/<chain>` Handler。Handler 未由用户部署并通过 checksum、bytecode、owner、非代理、Oracle/Sequencer、内部锚定寻路、quote-estimate 回退和固定路线测税只读验收前，不得把新链加入生产可选 Registry，不得使用零地址或临时 Handler 占位；部署、充值和真实交易仍需用户逐次明确确认。
 - 已连接 EVM 钱包与项目链不一致时必须主动打开统一网络选择弹层，但用户关闭后不得在同一账户、钱包链和项目链上下文中反复弹出。Swap 主交易按钮必须在“连接钱包”同一前置判断层禁用并显示“网络不一致”，不得进入提交会话或拉起钱包请求；Header 和不受支持的当前钱包链统一使用三角感叹号。不受支持链优先显示钱包提供的名称，其次使用本地常用 Chain ID 映射，仍未知时显示 `???`，不得因此把该链加入项目支持范围。

@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-状态：参数已冻结，Phase 1–4 候选实现与只读门禁已完成，Phase 5 stable-anchor Handler 待实现。用户已于 2026-07-24 确认展示名、Native 精度、默认币对、ApprovalSpender、RouteFi 默认值、Multicall3、BTCD 常用代币与 `1 BTCD = 1 USD` 信任锚、internal-anchor Handler、固定 `10 PGA` 测税样本、图标分工、0.3% 费用展示边界，以及风险检测/K 线隐藏规则。当前已完成按链 Multicall3、PGP 候选 Core/Token/Gas/RouteFi、PGPSwap V2 共享 Adapter 注册、风险/K 线 capability 门禁、本地资产声明与三 RPC 只读验证；生产 descriptor、Registry、RPC 和网络入口仍保持不变。PGP SVG 仅用于区块浏览器，PGA WebP 用于链、Native PGA 与 WPGA。Handler 部署和精确充值验收前，不修改生产入口。
+状态：参数已冻结，Phase 1–5 候选实现与只读门禁已完成，当前停在 Phase 6 用户部署与精确充值门禁。用户已于 2026-07-24 确认展示名、Native 精度、默认币对、ApprovalSpender、RouteFi 默认值、Multicall3、BTCD 常用代币与 `1 BTCD = 1 USD` 信任锚、internal-anchor Handler、固定 `10 PGA` 测税样本、图标分工、0.3% 费用展示边界，以及风险检测/K 线隐藏规则。当前已完成按链 Multicall3、PGP 候选 Core/Token/Gas/RouteFi、PGPSwap V2 共享 Adapter、风险/K 线 capability 门禁、本地资产声明、三 RPC 只读验证及 BTCD stable-anchor Handler 候选；生产 descriptor、Registry、RPC 和网络入口仍保持不变。PGP SVG 仅用于区块浏览器，PGA WebP 用于链、Native PGA 与 WPGA。Handler 部署和精确充值验收前，不修改生产入口。
 
 本文依据 [`../evm-chain-integration-standard.md`](../evm-chain-integration-standard.md)、当前 Base/Ethereum/Arbitrum 接入实现和 PGP Chain 的只读链上结果制定。本文只授权开发计划、只读核验、代码、测试和文档工作，不授权部署合约、充值、Approve、Swap、添加/移除流动性、签名或广播交易。
 
@@ -31,7 +31,8 @@ PGP 仍不是纯配置接入：stable-anchor Handler 需要新增 BTCD Proxy 漂
 - 已新增未接入生产 Registry 的 PGP 候选 Profile，链、Native PGA 与 WPGA 均使用 `pga.webp`，Explorer 独立使用 `pgp.svg`；
 - 已新增 `pgpswap-v2` 并复用共享 `V2LiquidityAdapter`，Pair 只允许由 Factory `getPair` 查询；
 - 已用 `pnpm run validate:pgp:candidate` 对三个 RPC 完成 Origin CORS、Chain ID、Batch、legacy Gas、runtime/codehash、ProxyAdmin、Factory/Pair/流动性和交叉偏差只读门禁；
-- 已通过 1573 项单元测试、lint、TypeScript、i18n、静态资源和生产构建；PGP RPC 与业务地址已加入首屏 forbidden symbols；
+- 已完成 PGP stable-anchor Handler 候选、价格 state override 矩阵、安全 Harness、提款保护与空部署记录；固定测税样本为精确 `10 PGA`；
+- 已通过 1573 项单元测试、PGP Handler 定向验证、lint、TypeScript、i18n、静态资源和生产构建；PGP RPC 与业务地址已加入首屏 forbidden symbols；
 - 未部署、充值、签名或广播任何交易，未启用任何 PGP 生产入口。
 
 ## 2. 用户原始参数
@@ -314,7 +315,7 @@ handler:
 
 生产接入前仍需完成：
 
-1. 创建 stable-anchor Handler 候选，完成编译、BTCD Proxy/runtime/流动性/交叉偏差门禁、state override、价格状态、安全向量和只读测税；由用户自行部署并精确充值 `10 PGA` 后，记录部署地址、部署交易和充值交易。
+1. stable-anchor Handler 候选已完成编译、BTCD Proxy/runtime/流动性/交叉偏差、state override、价格状态、安全向量、提款保护和只读测税；下一步由用户自行部署并精确充值 `10 PGA`，再记录部署地址、部署交易和充值交易。
 2. PGP/PGPSwap/FIST/BTCD 与 PGA 已经完成本地化、WebP 优化和完整静态资源校验；生产接入直接复用现有产物，不再下载或重新转码。
 3. 对三个 RPC 重新验证生产 Origin、Chain ID、Batch、`eth_call`、`eth_estimateGas`、`eth_getLogs`、receipt、限流和跨供应商 failover。
 4. 完成 RouteFi 多金额档位、ApprovalSpender allowance、feeMode 和确定性 revert 兼容性测试。
@@ -508,6 +509,22 @@ Solidity 候选基于 Base/Ethereum internal-anchor Handler 的 ABI、安全骨�
 - 增加跨链回归，确保 BSC/Base/Ethereum/Arbitrum 的现有 Handler 能力与动态分包不变。
 
 候选只做编译、state override、runtime/hash、稳定锚价格矩阵、安全向量和只读测税；由用户自行部署和充值。Handler 部署地址、部署交易、充值交易、价格矩阵与 funded 三阶段验收完成前，不启用生产 Handler Profile。
+
+2026-07-25 候选执行结果：
+
+- `ca/pgp/Handler.sol` 已实现 Proxy/implementation/ProxyAdmin/Factory runtime
+  固定、EIP-1967 implementation/admin 漂移、最低 `100,000 BTCD`、
+  Factory `getPair` Pair 关系和 `500 bps` 三池偏差的 fail-closed 门禁；
+- internal-anchor ABI 保持不变，`PriceSource.ORACLE` 的 ABI 槽在 PGP 源码中
+  明确标记为 `TRUSTED_STABLE_ANCHOR`，不表示独立 Oracle；
+- Solidity `0.8.34`、optimizer 200、viaIR、`evmVersion=paris`、
+  `metadata.appendCBOR=false` 编译通过，runtime 为 17,211 bytes，低于
+  EIP-170 上限；显式使用 Paris 目标以避免 PGP 当前不支持的更新 opcode；
+- `pnpm run validate:handler:pgp` 已通过真实依赖与 state override 价格矩阵、
+  runtime/Proxy 漂移、低流动性、零 reserves、错误 Pair、交叉偏差、逐项
+  失败隔离、严格 Route 测税、owner 提款和恶意 executor 安全向量；
+- `deployments/pgp-mainnet.json` 保持 `handlerAddress=null`，没有写入占位
+  地址；候选验证未签名或广播交易。
 
 ## 11. Phase 6：部署验收与生产入口原子启用
 

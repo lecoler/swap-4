@@ -146,6 +146,15 @@
   1490 项单元测试、lint、TypeScript、生产构建、Bundle/首屏硬门禁及 9 类
   首屏复测通过；Control Chrome 实测 Base Swap 无 warning/error、无横向
   溢出，首次 Tooltip 意图前不加载 portal、交互后独立加载并正常显示。
+- 2026-07-25 PGP Phase 5 stable-anchor Handler 候选完成：固定 PGP Chain
+  ID、WPGA、BTCD、FIST、PGPSwap Factory 与 BTCD Proxy 依赖 runtime，
+  以用户批准的 `1 BTCD = 1 USD` 作为纯展示信任锚；Proxy/implementation/
+  ProxyAdmin 漂移、最低 100,000 BTCD、Factory `getPair` Pair 关系、零
+  reserves 和 500 bps 三池偏差均 fail-closed。Solidity 0.8.34、viaIR、
+  optimizer 200、Paris EVM 编译产物 runtime 为 17,211 bytes；真实依赖、
+  state override 价格矩阵、安全 Harness、固定 10 PGA 三阶段测税和 8 项
+  提款保护测试通过。空部署记录保持 `handlerAddress=null`，未部署、充值、
+  签名或广播交易；下一步必须由用户部署并精确充值后才能进入生产原子启用。
 - 2026-07-24 PGP Chain 接入已完成 Phase 1–4 候选工作：按链
   Multicall3、未进入生产 Registry 的 Core/Token/Gas/RouteFi Profile、
   PGPSwap V2 共享 Adapter、风险/K 线 capability 门禁和本地资产分工均已
