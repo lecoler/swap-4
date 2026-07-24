@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-状态：计划已完成关键参数冻结和多 RPC 只读核验，可以开始代码接入。生产入口仍保持关闭；只有五个 V2、QuickSwap Algebra V3 完整流动性生命周期、X Layer Handler、Manifest、加载门禁及全部回归矩阵同时验收后，才允许注册 Chain ID `196` 为可选网络，禁止 V2 先行上线。
+状态：计划已完成关键参数冻结、多 RPC 只读核验和池图压缩，可以开始代码接入。生产入口仍保持关闭；只有五个 V2、QuickSwap Algebra V3 完整流动性生命周期、X Layer Handler、Manifest 前端容错、加载门禁及全部回归矩阵同时验收后，才允许注册 Chain ID `196` 为可选网络，禁止 V2 先行上线。Manifest 内容生成与发布由后端负责，不属于本计划的前端交付。
 
 依据：
 
@@ -223,11 +223,11 @@ Factory 已返回并读取 WOKB/USDC、USDC/WETH、WOKB/WETH 三个 Algebra pool
 1. Algebra 独立 Adapter 尚未实现；不得用 Uniswap V3 Adapter 代替。
 2. 五个 V2 与 Algebra 的真实余额写入流程尚未完成用户小额主网验收。
 3. X Layer Handler 候选尚未生成、测试、由用户部署和充值。
-4. PotatoSwap/XLS 图片尚未压缩到静态资源预算。
-5. Manifest 资源需要在链接入实现后生成并发布；缺失期间入口必须保持关闭。
-6. 全量自动化、Chrome、性能和既有链回归尚未执行。
+4. 全量自动化、Chrome、性能和既有链回归尚未执行。
 
-发布总门禁：以上六项必须全部完成，才可开放 X Layer 网络入口；禁止以 V2 已完成为由提前开放。
+PotatoSwap/XLS 图片已压缩到 `256×256` 并通过静态资源预算。Manifest 内容生成、注册和发布由后端负责；前端只负责按约定 schema 消费、失败隔离和字段级降级，Manifest 缺失不得让 X Layer 或其他 UI 整体不可用。
+
+发布总门禁：以上四项必须全部完成，才可开放 X Layer 网络入口；禁止以 V2 已完成为由提前开放。
 
 ## 5. 计划候选参数
 
@@ -345,7 +345,7 @@ staticData:
 
 1. 把本节链上样本固化为可重复运行的只读验证脚本及 fixture，避免文档成为唯一证据。
 2. 对资产与第三方 DEX 保存 OKLink verified source/ABI 或正式部署页快照；链上行为与网页标签冲突时以 runtime 和行为测试为准。
-3. 优化 PotatoSwap/XLS 图片，WOKB 复用本地 X Layer 原生币图标，确保 `pnpm run check:static-assets` 通过。
+3. PotatoSwap/XLS 已压缩到 `256×256`，WOKB 复用本地 X Layer 原生币图标；后续资产改动继续要求 `pnpm run check:static-assets` 通过。
 
 门禁：验证脚本必须在两个不同供应商 RPC 上得到一致结果；失败时可以继续开发隔离代码，但不得开放生产入口。
 
@@ -455,12 +455,12 @@ src/ecosystems/evm/config/profiles/xlayer/liquidity.ts
 - 所有面向用户的错误必须使用“当前交易路径暂不支持”“暂未找到可用报价”等业务语言，不暴露 RouteFi、Multicall item、内部函数名或合约实现细节。
 - 补齐中英文网络、DEX、Algebra 动态费率、静态数据不可用和用户错误文案，并通过 `check:i18n`。
 
-Manifest：
+Manifest 前端契约：
 
-- 按 BSC Manifest 的 `tokenLists/tokenRankings` 结构增加 Chain ID `196` 资源；common token 仍来自本地动态 Profile，不能等待 Manifest 才可用。
+- 后端负责按 BSC Manifest 的 `tokenLists/tokenRankings` 结构生成、注册和发布 Chain ID `196` 资源；前端不新增生成或发布流程。common token 仍来自本地动态 Profile，不能等待 Manifest 才可用。
 - Manifest、token list 或榜单整体 404/超时/校验失败时，沿用 last-known-good；冷缓存失败只把对应功能标记为 `unavailable` 并隐藏，不阻塞 Swap、钱包、余额、Banner、流动性或其他链。
 - 单项缺少图片、价格、涨跌幅、成交量、流动性、排名扩展字段时只隐藏该字段；保留能通过地址与基础 metadata 校验的项目。
-- Manifest 注册在链接入实现后完成，但必须在网络入口开放前发布并通过失败注入测试。
+- 前端只需在网络入口开放前通过成功、缺失、缺字段和失败注入测试；不等待或执行后端发布任务。
 
 ### Phase 5：Gas、RPC 与加载优化
 
@@ -496,7 +496,7 @@ RPC/加载：
 - X Layer 与 BSC/Base/Ethereum/Arbitrum Profile、缓存、RPC、Gas、allowance、position 两两隔离。
 - Potato/XLS 图片预算、首屏 forbidden、Bundle chunk 归属。
 - Manifest 覆盖 BSC 同结构成功、Chain ID `196` 缺 entry、404、超时、缺单项字段、单项非法和 last-known-good；任何失败都不得阻塞其他 UI。
-- 入口门禁测试：缺 Handler、未充值、Algebra Adapter 未验收、任一 DEX/Manifest/回归失败时，X Layer 均不可选；不存在只开放 V2 的状态。
+- 入口门禁测试：缺 Handler、未充值、Algebra Adapter 未验收、任一 DEX 或核心回归失败时，X Layer 均不可选；Manifest 缺失只隐藏对应远程内容，不影响网络、Swap 和流动性入口；不存在只开放 V2 的状态。
 
 命令：
 
@@ -554,10 +554,10 @@ pnpm run test:handler:xlayer-withdraw
 2. `feat: add X Layer-compatible liquidity types and Algebra adapter`
 3. `feat: add X Layer Handler deployment candidate`
 4. `test: add X Layer Handler validation gates`
-5. `feat: add disabled X Layer profiles and manifest resources`
+5. `feat: add disabled X Layer profiles and manifest fallback`
 6. `test: add X Layer runtime, manifest and first-screen gates`
 7. `docs: add X Layer manual verification`
-8. `feat: enable X Layer production entry`（仅在 V2、Algebra、Handler、Manifest 与全部回归同时通过后）
+8. `feat: enable X Layer production entry`（仅在 V2、Algebra、Handler、Manifest 前端容错与全部回归同时通过后）
 
 不得把 Algebra 基础能力、Handler 候选、用户部署地址、生产 Registry 和真实交易混成一个提交。
 
@@ -572,7 +572,7 @@ X Layer 接入完成必须同时满足：
 - Algebra 使用独立动态费率 Adapter，完整 position 生命周期通过，未伪装成 Uniswap V3；
 - OKB/USD Oracle 与 Sequencer 策略通过安全审查；
 - Handler 由用户部署、充值并通过 owner/runtime/非代理、任意 token internal-anchor、双成功来源和真实余额三阶段测税；
-- 前端只在 Handler、五个 V2、Algebra 全生命周期、Manifest 与完整回归全部验收后启用 Chain ID `196`，不存在 V2 部分上线；
+- 前端只在 Handler、五个 V2、Algebra 全生命周期、Manifest 前端容错与完整回归全部验收后启用 Chain ID `196`，不存在 V2 部分上线；Manifest 内容生成与发布由后端独立负责；
 - 默认 Gas、base fee、L1 数据费和 Native MAX 通过；
 - RPC 具备供应商级 fallback，公开凭证策略已确认；
 - X Layer 使用动态 Profile/chunk，其他链不加载其地址和 runtime；
