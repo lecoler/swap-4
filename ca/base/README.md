@@ -1,14 +1,15 @@
 # Base Handler
 
-本目录包含 Base 主网专用 Handler 源码、部署前后只读验证、外部部署地址记录和资产提取工具。生产中的 v1 Handler 已部署、充值固定 `0.0001 ETH` 测税样本并接入前端运行链路；当前 `Handler.sol` 是待重新部署的 v2 候选，增加 token -> WETH 方向的现价计算，生产地址在新合约部署并验收前保持不变。
+本目录包含 Base 主网专用 Handler 源码、部署前后只读验证、外部部署地址记录和资产提取工具。生产中的 v1 Handler 已部署、充值固定 `0.0001 ETH` 测税样本并接入前端运行链路；当前 `Handler.sol` 是待用户重新部署的 internal-anchor 候选。生产地址和旧 route-aware ABI 在新合约部署并验收前保持不变。
 
 ## 当前能力
 
 - `Handler.sol`
-  - `getTokenPricesWithRoutes`：消费前端已经取得的 WETH 锚定 Route，同时支持 WETH -> token 和 token -> WETH 两个方向，只读取单池 V2/V3 状态，并结合 Base ETH/USD Oracle 返回 USD X18 参考价格；其他 route family 返回 `UNSUPPORTED_ROUTE`。
-  - 正向 WETH -> token 使用 `ETH/USD ÷ tokenPerWETH`；反向 token -> WETH 使用 `ETH/USD × wethPerToken`。反向只接受 `FROM_INPUT` 或 `FROM_OUTPUT`，拒绝需要额外换算的 `FROM_OUTPUT_CONVERT`。
+  - `getTokenPrices(address quoteEngine, address[] tokens)`：QuoteEngine 由前端按当前 Base RouteFi Profile 显式传入，合约不保存任何 RouteFi 地址。方法通过普通 `call` 执行 QuoteEngine，前端只允许使用 direct `eth_call`。
+  - ETH/WETH 直接返回 Chainlink ETH/USD；其他 token 使用约 10 美元等值 WETH 执行独立 `quoteBestExactInput(WETH -> token)`，因此现价不再依赖用户当前交易 Route 或方向。
+  - 完整 Route 的 leg 都能读取 V2/V3 pool spot 时返回 `POOL_SPOT`，计算为 `ETH/USD ÷ tokenPerWETH`。V4、Infinity、Custom Router、Native Bridge 或池读取失败但 Quote 有合法正输出时，使用探测 `amountIn/amountOut` 返回 `QUOTE_ESTIMATE` 近似展示价。
+  - `quoteSpotDeviationBps` 只作为 `POOL_SPOT` 诊断值，不再因为偏差超过固定阈值拒绝正价格。`QUOTE_ESTIMATE` 的偏差字段固定为 0，避免伪造不存在的 spot 比较。
   - 价格读取先检查 Chainlink Base Sequencer Uptime Feed：Sequencer 停机或恢复后 3600 秒宽限期尚未结束时返回 `SEQUENCER_UNAVAILABLE`，不输出价格。ETH/USD 使用官方 Data Feed Directory 当前列出的 1200 秒 heartbeat，并校验 `startedAt`、`updatedAt`、`answeredInRound` 与正价格。
-  - Quote 有效成交比例相对 Route 池 spot 的偏差上限为 `1000 bps`；超过时返回 `QUALITY_REJECTED` 和零价格。该门禁用于拒绝当前 Route 在探针金额下的明显流动性冲击，不是不可操纵的价格预言机。
   - `simulateTokenTaxesWithRoutes`：只接受 V2/V3、1–4 条连续且每 leg 单池的买入 Route 及逐腿同池直接反转卖出 Route；校验两条 routeHash、adapter、venue、pool、fee、poolHops 和规范反向 adapterData 后执行固定路线测税。
   - 不包含 `simulateTokenTaxes` independent-route 入口；Infinity、Uniswap V4、Custom Router、Native Bridge、未知协议和不支持的 route shape 统一不可用，但不影响 RouteFi 正常报价与交易。
   - `withdrawAllNative` / `withdrawAllToken`：仅 immutable owner 可调用，一次提取全部 ETH 或指定 ERC-20，收款地址固定为 owner。
@@ -27,8 +28,8 @@
 
 - 验证脚本只使用 `eth_call`、只读合约调用和必要的 `stateOverride`，不会部署、充值、签名或广播交易；已部署测税向量使用真实预充值余额且不做余额覆盖。
 - 外部部署记录与前端配置均填写通过验收的 Base Handler 地址，但运行时互不读取；不得用零地址、BSC 地址或测试地址占位。
-- Solidity 固定地址均使用已核验的 Base 地址；QuoteEngine 与 SwapExecutor 由调用方传入，并检查非零和 runtime code。
-- Route、Quote 输出和 RouteFi 合约地址都属于调用方输入。当前前端只能传入自身刚取得且上下文仍有效的 RouteFi Quote/Route；Handler 的 spot 价格不得用于成交授权、`minOut`、清算、借贷或其他资金安全判断。
+- Solidity 固定地址仅包含已核验的 Base WETH、ETH/USD Oracle 与 Sequencer Feed；QuoteEngine 和 SwapExecutor 都由调用方传入，并检查非零和 runtime code。
+- 现价的 QuoteEngine、Quote 输出以及测税 Route/RouteFi 合约地址都属于调用方输入。`POOL_SPOT` 与 `QUOTE_ESTIMATE` 都只能用于展示，不得用于成交授权、`minOut`、清算、借贷或其他资金安全判断。
 - Base Sequencer Uptime Feed 使用 Chainlink 官方 proxy；该 proxy 当前 aggregator runtime 已验证，但 aggregator 可变化，部署前必须重新核对官方资料、proxy 与当前 aggregator。
 - 提款脚本执行前会校验 chainId、Handler bytecode、on-chain owner、余额，并先执行 `simulateContract`。
 - 提款脚本只有在操作者手工提供与外部部署记录完全一致的 `--confirm-handler` 后才可能广播；ERC-20 还必须提供完全一致的 `--confirm-token`。
@@ -49,7 +50,7 @@ pnpm run test:handler:base-withdraw
 pnpm run validate:handler:base
 ```
 
-价格脚本默认验证 PublicNode、Base 官方 RPC 与 QuickNode。需要从真实部署 Origin 额外验证 QuickNode 的浏览器 CORS 时：
+生产 v1 价格脚本继续验证已部署 route-aware ABI；candidate 价格脚本使用 Base PublicNode 的 state override 验证新 internal-anchor ABI、调用方 QuoteEngine、spot 优先、quote-estimate 回退和 Oracle/Sequencer 门禁。需要从真实部署 Origin 额外验证生产 v1 QuickNode 的浏览器 CORS 时：
 
 ```powershell
 $env:BASE_HANDLER_TEST_ORIGIN='https://实际获准的站点域名'
@@ -83,20 +84,19 @@ pnpm run withdraw:handler:base -- --token <代币地址> --confirm-token <同一
 - 预期网络：`Base Mainnet / chainId 8453`。
 - 预期部署账户与 immutable owner：`0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`。
 - 构造参数：无。
-- 源码 SHA-256：`f7cd7c4bc1667e5ee2a212a91dddf33cc9026752a5c06cc5257c42034a168ab4`。
-- creation bytecode：`14,510 bytes`，Keccak-256 `0x87915d41d069ee94a535869b1d15fec3ac506ab085223c9de23cfcdcc9304bed`。
-- 注入上述 owner 后的预期 runtime：`14,431 bytes`，Keccak-256 `0x7de766aceb213a25954631351f5f72658019a68bb21b909b3d70a4cd6fc6e4f3`。
+- 源码 SHA-256：`6a359dec8ea0e71fb5211b0b99df509998f643ecddc24eb24b5deb2dea7f2664`。
+- creation bytecode：`15,247 bytes`，Keccak-256 `0x65af8a8ebafb54ce11cc3e7ba3155c718e10af8524535f280e23eff5bf3c9541`。
+- 注入上述 owner 后的预期 runtime：`15,168 bytes`，Keccak-256 `0xc95f266ac7dee9735793bff1f1904a32e394b069f22c4ec72e972b9fc54aeac3`。
 - 编译：Solidity `0.8.34`、optimizer enabled、runs `200`、`viaIR=true`、`metadata.appendCBOR=false`。
 
 ## 当前只读结论
 
-- 当前源码候选已通过 Base PublicNode 与 Base 官方 RPC 的 state override 只读门禁；WAGMI 的 token -> WETH 真实反向 Route 返回 `OK`，Route hash 为 `0x6bc6b927d3374c93c9cfc2f2223eb6f587f95d16fb178a27e1fd0e5e789fee2f`，Quote/spot 偏差 `113 bps`。该结论只证明候选 runtime，不代表现有 v1 地址已具备反向能力。
+- 当前源码候选已通过 Base PublicNode state override 只读门禁：ETH/WETH 使用 `ORACLE`，USDC/EURC 使用 `POOL_SPOT`，模拟 V4 路线使用 `QUOTE_ESTIMATE`；零地址/无 runtime QuoteEngine、无 runtime token、Oracle stale、Sequencer down 和超过 20 项批次均按预期拒绝或逐项隔离。该结论只证明候选 runtime，不代表现有 v1 地址已具备新 ABI。
 - 已验收部署地址：`0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`；部署交易 `0xd5e5b1e29b5128052dacde62b4dba4d7e4e44e7b3fed02201d169abdc4ba3b36`，Base 区块 `49002864`，receipt success。
 - 部署交易为该地址的直接合约创建，发送方与 immutable owner 均为 `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`；creation input 长度和 hash、链上 runtime 长度和 hash 均与本地候选完全一致。
 - EIP-1967 implementation、admin、beacon 三个槽均为零，确认不是代理；链上余额已只读确认为固定样本 `0.0001 ETH`。
-- 生产 v1 Handler 的 creation/runtime 为 `14,645 / 14,566 bytes`；待部署 v2 候选为 `14,510 / 14,431 bytes`，两者均低于 EIP-170 的 `24,576 bytes` 上限。
-- 四个用户提供的 Base token 已通过完整 Handler 的 route-aware V2/V3 价格与跨 RPC Gas 门禁；价格算法使用池现货比例，Quote 输出只作为质量门禁。
-- 部署后价格质量矩阵对四个 token 分别执行 `$1 / $10 / $100 / $1,000 / $10,000` 共 20 个真实 RouteFi 样本：17 个在 `1000 bps` 内通过，3 个浅池/冲击样本返回 `QUALITY_REJECTED`；最近一次验收的最大通过偏差为 `688 bps`，最小拒绝偏差为 `2346 bps`。
+- 生产 v1 Handler 的 creation/runtime 为 `14,645 / 14,566 bytes`；待部署 internal-anchor 候选为 `15,247 / 15,168 bytes`，两者均低于 EIP-170 的 `24,576 bytes` 上限。
+- 候选对真实 USDC/EURC 独立执行内部 WETH 锚定寻路并优先返回池现货比例；EURC 当前 Quote/spot 诊断偏差超过旧 `1000 bps` 阈值时仍返回 `POOL_SPOT`，符合“偏差仅诊断、不拒绝正价格”的新规则。
 - Base Sequencer Uptime Feed 已通过 Base 官方 RPC 与 PublicNode 的 proxy/runtime/round/aggregator 校验；Sequencer-down 状态覆盖返回 `SEQUENCER_UNAVAILABLE` 和零价格。
 - 部署后 USDC 的 `0.0001 ETH` V2/V3 direct-reverse 向量已使用合约真实预充值余额通过买入、卖出、转账三阶段 `eth_call`，`statusBits=7`、`failedStage=0`，调用前后链上余额保持 `0.0001 ETH`。
 - 部署后提款只读门禁确认：owner 在零余额时返回 `NoNativeToWithdraw`，非 owner 返回 `Unauthorized`；临时余额覆盖下 owner 成功、非 owner 仍返回 `Unauthorized`，真实链上余额未改变。

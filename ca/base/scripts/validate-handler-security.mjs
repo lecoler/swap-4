@@ -251,8 +251,11 @@ function findAbiItem(abi, type, name) {
 }
 
 function validateHandlerArtifact(handler) {
+  const priceFunction = VALIDATE_CANDIDATE
+    ? 'getTokenPrices'
+    : 'getTokenPricesWithRoutes';
   for (const functionName of [
-    'getTokenPricesWithRoutes',
+    priceFunction,
     'simulateTokenTaxesWithRoutes',
     'withdrawAllNative',
     'withdrawAllToken',
@@ -261,6 +264,16 @@ function validateHandlerArtifact(handler) {
     assert(
       findAbiItem(handler.abi, 'function', functionName),
       `${functionName} ABI missing`,
+    );
+  }
+  if (VALIDATE_CANDIDATE) {
+    assert(
+      !findAbiItem(
+        handler.abi,
+        'function',
+        'getTokenPricesWithRoutes',
+      ),
+      'obsolete getTokenPricesWithRoutes ABI must be removed',
     );
   }
   assert(

@@ -111,7 +111,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | Native wrap | `domains/quotes/native-wrap/**` |
 | 内盘模式 | `modes/fourmeme`、`modes/openfour`、`modes/flap` 与 `domains/quotes/internal/**` |
 | EVM 链注册 | `src/config/evm-chains.ts`、`config/chain-registration.ts`、`config/chain-registry.ts`、`config/chain-feature-profiles.ts`、`config/registrations/*`、`config/profiles/*`、`orchestration/chain-capabilities/*`；App 只消费最小描述，EVM 路由先通过 `loadEvmChainFeatureProfiles(chainId, keys)` 加载当前链所需 Gas/Token/RouteFi/Handler/Liquidity Profile，feature 再按 capability 加载策略实现。新增 selectable EVM 链必须按 [`docs/evm-chain-integration-standard.md`](evm-chain-integration-standard.md) 补齐 Registry、必需 Profile、Handler 和 selection loader，未知链不得回退 BSC；标准 EVM 链共用页面、编排和 V2/V3 Adapter，只把真实差异放入 Profile/capability |
-| Handler | `domains/handler/**`、`config/profiles/*/handler.ts`；地址、schema、tax sample 与功能开关由当前链 Handler Profile 提供，ABI/价格与测税实现仍按 BSC detect/legacy-price、Base/Ethereum route-aware-price 和真实调用路径异步拆分 |
+| Handler | `domains/handler/**`、`config/profiles/*/handler.ts`；地址、schema、tax sample 与功能开关由当前链 Handler Profile 提供。生产 ABI/价格仍按 BSC detect/legacy-price、Base/Ethereum route-aware-price 异步拆分；待部署 internal-anchor 候选验收后再新增独立 schema/ABI，并原子切换地址与调用参数 |
 | 风险 | `domains/risk/token-risk-model.ts`、`domains/risk/token-risk.ts`、`domains/risk/honeypot.ts`、`use-token-risk.ts`；类型/标签引用轻量 model，第三方结果归纳按需加载；Honeypot client 内部固定先 GetPairs 选择当前链最高流动性 pair，再携带 pair 调用 IsHoneypot |
 | 价格影响 | `domains/market/price-impact.ts` | 金额框与 Swap 编排共享纯计算，不得为复用 helper 静态导入完整 UI 组件 |
 | 钱包交易 | `domains/wallet/transactions.ts`、`tx-batch.ts`、`tx-gas.ts`、`tx-hash.ts` |

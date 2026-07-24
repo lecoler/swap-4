@@ -14,7 +14,7 @@
 
 ## 1. 接入结论
 
-Arbitrum One 可按“标准 EVM 链”接入，继续复用现有 EVM Swap、RouteFi-only selection capability、Handler route-aware 定价、通用 Uniswap V2/V3 Liquidity Adapter、钱包、Gas、交易记录和共享 UI。链级差异只进入 descriptor、Registration、Feature Profile、RPC JSON、静态资产与 `ca/arbitrum/` Handler 候选。
+Arbitrum One 可按“标准 EVM 链”接入，继续复用现有 EVM Swap、RouteFi-only selection capability、Handler internal-anchor 定价、通用 Uniswap V2/V3 Liquidity Adapter、钱包、Gas、交易记录和共享 UI。链级差异只进入 descriptor、Registration、Feature Profile、RPC JSON、静态资产与 `ca/arbitrum/` Handler 候选。
 
 硬性边界：
 
@@ -277,20 +277,24 @@ ca/arbitrum/
   remix.config.json
   deployments/arbitrum-one-mainnet.json
   scripts/handler-deployment-config.mjs
-  scripts/validate-route-aware-price.mjs
+  scripts/validate-internal-anchor-price.mjs
   scripts/validate-handler-security.mjs
   scripts/withdraw-handler-assets.mjs
   scripts/withdraw-handler-assets.test.mjs
   test/HandlerValidationHarness.sol
 ```
 
-基于当前已验收的 route-aware Handler 修改并逐项测试：
+基于 Base/Ethereum 已通过候选门禁的 internal-anchor Handler 修改并逐项测试：
 
 - 构造函数 Chain ID 门禁改为 `42161`；
 - Wrapped Native 改为 `0x82aF49447D8a07e3bd95BD0d56f35241523fBab1`；
 - ETH/USD Oracle 候选改为 `0x639Fe6ab55C921f74e7fac1ee960C0B6293ba612`；
 - Sequencer Uptime Feed 候选改为 `0xFdB631F5EE196F0ed6FAa767959853A9F217697D`，启用 L2 状态与恢复宽限保护；
-- 保留 route-aware V2/V3 spot、严格反向 route 与买/卖/转三阶段测税；
+- 现价入口使用 `getTokenPrices(address quoteEngine, address[] tokens)`；QuoteEngine 必须由前端从当前链 RouteFi Profile 传入，Handler runtime 不固化 QuoteEngine、SwapExecutor 或任何 RouteFi 地址；
+- 对每个非 ETH/WETH 代币使用约 10 美元等值 WETH 独立调用 `quoteBestExactInput(WETH -> token)`；ETH/WETH 直接使用 ETH/USD Oracle；
+- 合法 Route 的所有 leg 都具备 V2/V3 spot reader 时优先返回 `POOL_SPOT`；V4、Infinity、Custom Router、Native Bridge 或池读取失败时，只要 QuoteEngine 返回合法正 `amountOut`，按探测输入/输出返回 `QUOTE_ESTIMATE`，不得因缺少对应 spot reader 直接判定现价不可用；
+- Quote/spot 偏差只作为诊断，不再拒绝正价格；Quote 失败、返回输入量与探测输入不一致、路线/hash 非法、decimals、Oracle 或 Sequencer 失败仍按单 token 隔离返回不可用；
+- 保留严格反向 V2/V3 route 与买/卖/转三阶段测税；测税继续由调用方传入同一 `RouteFiContracts(quoteEngine, swapExecutor)`，Handler 不维护 RouteFi 地址；
 - 移除其他链名称、地址、RPC 和测试假设；
 - 编译器、optimizer、viaIR、metadata、空构造参数和 immutable owner 语义与 Base/Ethereum 已验收版本一致；
 - 增加 Arbitrum 独立验证、funded 验证和 withdraw test 命令。
@@ -306,7 +310,7 @@ ca/arbitrum/
 3. 核对 receipt success、Chain ID `42161`、直接合约创建、creation input、runtime、immutable owner 与 EIP-1967 槽。
 4. 使用 NodeReal 与第二独立 RPC 比较 runtime。
 5. 用户另行确认后再充值精确 tax sample；本项目不代为充值。
-6. 依次验证 V2/V3 route-aware price、Oracle stale、Sequencer down/grace、route quality、三阶段测税和 owner/非 owner 提款门禁。
+6. 依次验证 internal-anchor 寻路、V2/V3 `POOL_SPOT`、V4/未知 spot 的 `QUOTE_ESTIMATE` 回退、调用方 QuoteEngine、Oracle stale、Sequencer down/grace、三阶段测税和 owner/非 owner 提款门禁。
 7. 更新 `deployments/arbitrum-one-mainnet.json`；前端 Handler Profile 只使用同一已验收地址。
 
 门禁：部署与 funded 验收通过前，Chain ID `42161` 不进入生产可选 Registry。
@@ -341,7 +345,7 @@ src/ecosystems/evm/config/profiles/arbitrum/liquidity.ts
 - Registration 顶层只依赖 descriptor、轻量地址常量与类型。
 - Token/Gas/RouteFi/Handler/Liquidity 继续按当前链动态加载，并由构建策略形成独立 `evm-profile-arbitrum` chunk。
 - Selection 复用 `routefi-only-selection-capability.ts`，保持 `poolDetection=false`、无 BSC 内盘与池探测依赖。
-- Handler 使用 `route-aware`、`routedTax=true`、`independentTax=false`。
+- Handler 使用 `internal-anchor`、`routedTax=true`、`independentTax=false`；价格调用只传 QuoteEngine 与 token 列表，测税调用传完整 RouteFiContracts。
 - Liquidity 复用通用 V2/V3 Adapter，不复制 adapter base。
 - `chain-registry.ts` 仅在 Handler 完整验收后增加 Chain ID `42161` 动态 import。
 
@@ -450,7 +454,7 @@ Arbitrum One 接入完成必须同时满足：
 - USD₮0 名称和授权策略按 Chain ID + 完整地址实现；
 - `expectedBlockTimeMs=250` 派生刷新与缓存测试通过，默认 Gas 查询与 Handler tick 合并且无请求重叠；
 - Arbitrum L1 calldata 费用、估算 Gas 和 Native MAX 预算通过；
-- Handler 由用户部署并通过 owner、runtime、Oracle、Sequencer、固定 route 和 funded 三阶段验收；
+- Handler 由用户部署并通过 owner、runtime、Oracle、Sequencer、internal-anchor 价格、quote-estimate 回退、固定测税 route 和 funded 三阶段验收；
 - Arbitrum 使用共享 RouteFi-only capability 与通用 V2/V3 Adapter；
 - NodeReal 白名单以及所有启用节点的生产 Origin、Chain ID、endpoint 级 Batch 能力、HTTP/WSS 故障切换和全部节点不可用行为通过；
 - 自动化、Bundle、首屏、Chrome 与只读主网检查通过；

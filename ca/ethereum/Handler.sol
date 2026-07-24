@@ -47,13 +47,6 @@ struct QuoteResult {
     bytes32 reason;
 }
 
-struct RoutedPriceRequest {
-    address token;
-    QuoteParams params;
-    RouteFiRoute route;
-    uint256 quotedAmountOut;
-}
-
 struct TaxSimulationRequest {
     QuoteParams buyParams;
     QuoteParams sellParams;
@@ -94,8 +87,16 @@ contract Handler {
         SEQUENCER_UNAVAILABLE
     }
 
+    enum PriceSource {
+        NONE,
+        ORACLE,
+        POOL_SPOT,
+        QUOTE_ESTIMATE
+    }
+
     struct PriceResult {
         PriceStatus status;
+        PriceSource source;
         int256 priceUsdX18;
         uint256 quoteSpotDeviationBps;
     }
@@ -128,6 +129,7 @@ contract Handler {
     error NoTokenToWithdraw();
     error TokenTransferFailed();
     error UnsupportedChain(uint256 actualChainId);
+    error OnlySelf();
     error TaxSimulationResult(
         uint8 statusBits,
         uint8 failedStage,
@@ -180,8 +182,14 @@ contract Handler {
     uint256 private constant MAX_ORACLE_STALE_SECONDS = 3600;
     uint256 private constant MAX_BATCH_SIZE = 20;
     uint256 private constant MAX_ROUTE_LEGS = 4;
-    uint256 private constant MAX_QUOTE_SPOT_DEVIATION_BPS = 1000;
+    uint256 private constant DEFAULT_PROBE_USD_X18 = 10e18;
     uint16 private constant DEFAULT_SLIPPAGE_BPS = 100;
+    bytes4 private constant QUOTE_BEST_EXACT_INPUT_SELECTOR =
+        bytes4(
+            keccak256(
+                "quoteBestExactInput((address,address,uint256,uint256,uint8),uint16)"
+            )
+        );
     bytes4 private constant QUOTE_ROUTE_EXACT_INPUT_SELECTOR =
         bytes4(
             keccak256(
@@ -253,24 +261,27 @@ contract Handler {
         emit TokenWithdrawn(token, owner, amount);
     }
 
-    /// @notice Returns an indicative display price for caller-supplied
-    /// RouteFi data.
-    /// @dev The caller is responsible for the Quote/Route provenance. This
-    /// spot result is not a manipulation-resistant oracle and must never be
-    /// used for minOut, transaction authorization, lending, or liquidation.
-    function getTokenPricesWithRoutes(
-        RouteFiContracts calldata routeFi,
-        RoutedPriceRequest[] calldata requests
-    ) external view returns (PriceResult[] memory results) {
-        _validateRouteFiContracts(routeFi);
-        if (requests.length > MAX_BATCH_SIZE) revert TooManyBatchItems();
+    /// @notice Returns indicative display prices discovered through the
+    /// caller-supplied RouteFi QuoteEngine.
+    /// @dev QuoteEngine is intentionally not stored in the Handler. The
+    /// function is non-view because QuoteEngine cannot run under STATICCALL,
+    /// but callers are expected to invoke it through eth_call. Prices are
+    /// display-only and must never be used for minOut, authorization, lending,
+    /// or liquidation.
+    function getTokenPrices(
+        address quoteEngine,
+        address[] calldata tokens
+    ) external returns (PriceResult[] memory results) {
+        _validateQuoteEngine(quoteEngine);
+        if (tokens.length > MAX_BATCH_SIZE) revert TooManyBatchItems();
 
-        results = new PriceResult[](requests.length);
-        if (requests.length == 0) return results;
+        results = new PriceResult[](tokens.length);
+        if (tokens.length == 0) return results;
         if (!_isSequencerReady()) {
-            for (uint256 i = 0; i < requests.length; i += 1) {
+            for (uint256 i = 0; i < tokens.length; i += 1) {
                 results[i] = _result(
                     PriceStatus.SEQUENCER_UNAVAILABLE,
+                    PriceSource.NONE,
                     0,
                     0
                 );
@@ -278,10 +289,10 @@ contract Handler {
             return results;
         }
         (bool oracleOk, uint256 ethUsdX18) = _readEthUsdX18();
-        for (uint256 i = 0; i < requests.length; i += 1) {
+        for (uint256 i = 0; i < tokens.length; i += 1) {
             results[i] = _priceOf(
-                routeFi.quoteEngine,
-                requests[i],
+                quoteEngine,
+                tokens[i],
                 oracleOk,
                 ethUsdX18
             );
@@ -337,57 +348,120 @@ contract Handler {
 
     function _priceOf(
         address quoteEngine,
-        RoutedPriceRequest calldata request,
+        address token,
         bool oracleOk,
         uint256 ethUsdX18
-    ) private view returns (PriceResult memory) {
+    ) private returns (PriceResult memory) {
         if (!oracleOk) {
-            return _result(PriceStatus.ORACLE_UNAVAILABLE, 0, 0);
-        }
-        if (request.token == ZERO_ADDRESS || request.token == WETH) {
-            return _result(PriceStatus.OK, ethUsdX18, 0);
-        }
-        bool anchorToToken =
-            request.params.tokenIn == WETH
-                && request.params.tokenOut == request.token;
-        bool tokenToAnchor =
-            request.params.tokenIn == request.token
-                && request.params.tokenOut == WETH;
-        bool feeModeOk = anchorToToken
-            ? request.params.feeMode == FEE_MODE_FROM_INPUT
-            : (
-                request.params.feeMode == FEE_MODE_FROM_INPUT
-                    || request.params.feeMode == FEE_MODE_FROM_OUTPUT
+            return _result(
+                PriceStatus.ORACLE_UNAVAILABLE,
+                PriceSource.NONE,
+                0,
+                0
             );
+        }
+        if (token == ZERO_ADDRESS || token == WETH) {
+            return _result(
+                PriceStatus.OK,
+                PriceSource.ORACLE,
+                ethUsdX18,
+                0
+            );
+        }
+        if (token.code.length == 0) {
+            return _result(
+                PriceStatus.INVALID_REQUEST,
+                PriceSource.NONE,
+                0,
+                0
+            );
+        }
+
+        (bool decimalsOk, uint8 tokenDecimals) = _readDecimals(token);
+        if (!decimalsOk) {
+            return _result(
+                PriceStatus.POOL_READ_FAILED,
+                PriceSource.NONE,
+                0,
+                0
+            );
+        }
+
+        uint256 probeAmountIn = _mulDiv(
+            DEFAULT_PROBE_USD_X18,
+            ONE_X18,
+            ethUsdX18
+        );
+        if (probeAmountIn == 0) {
+            return _result(
+                PriceStatus.ORACLE_UNAVAILABLE,
+                PriceSource.NONE,
+                0,
+                0
+            );
+        }
+
+        QuoteParams memory params = QuoteParams({
+            tokenIn: WETH,
+            tokenOut: token,
+            amountIn: probeAmountIn,
+            amountOut: 0,
+            feeMode: FEE_MODE_FROM_INPUT
+        });
+        (bool quoteOk, QuoteResult memory quote) =
+            _quoteBestExactInput(quoteEngine, params);
         if (
-            (!anchorToToken && !tokenToAnchor)
-                || request.params.amountIn == 0
-                || request.params.amountOut != 0
-                || !feeModeOk
-                || request.quotedAmountOut == 0
+            !quoteOk
+                || !quote.ok
+                || quote.amountIn != probeAmountIn
+                || quote.amountOut == 0
         ) {
-            return _result(PriceStatus.INVALID_REQUEST, 0, 0);
+            return _result(
+                PriceStatus.UNAVAILABLE,
+                PriceSource.NONE,
+                0,
+                0
+            );
         }
         if (
-            !_hasValidStructure(
-                request.route,
-                anchorToToken ? WETH : request.token,
-                anchorToToken ? request.token : WETH
-            )
-                || !_hasValidRouteHash(quoteEngine, request.route)
+            !_hasValidStructure(quote.route, WETH, token)
+                || !_hasValidRouteHash(quoteEngine, quote.route)
         ) {
-            return _result(PriceStatus.INVALID_ROUTE, 0, 0);
+            return _result(
+                PriceStatus.INVALID_ROUTE,
+                PriceSource.NONE,
+                0,
+                0
+            );
         }
-        if (!_isSupportedV2V3Route(request.route)) {
-            return _result(PriceStatus.UNSUPPORTED_ROUTE, 0, 0);
+
+        uint256 quoteOutPerInX18 = _amountOutPerInX18(
+            quote.amountIn,
+            quote.amountOut,
+            18,
+            tokenDecimals
+        );
+        uint256 quotePriceUsdX18 = _priceFromAnchorRate(
+            ethUsdX18,
+            quoteOutPerInX18
+        );
+        if (quotePriceUsdX18 == 0) {
+            return _result(
+                PriceStatus.UNAVAILABLE,
+                PriceSource.NONE,
+                0,
+                0
+            );
         }
 
         uint256 routeOutPerInX18 = ONE_X18;
-        for (uint256 i = 0; i < request.route.legs.length; i += 1) {
+        bool spotAvailable = true;
+        for (uint256 i = 0; i < quote.route.legs.length; i += 1) {
             (PriceStatus status, uint256 legOutPerInX18) =
-                _spotOutPerIn(request.route.legs[i]);
+                _spotOutPerIn(quote.route.legs[i]);
             if (status != PriceStatus.OK) {
-                return _result(status, 0, 0);
+                spotAvailable = false;
+                break;
             }
             routeOutPerInX18 = _mulDiv(
                 routeOutPerInX18,
@@ -395,46 +469,38 @@ contract Handler {
                 ONE_X18
             );
             if (routeOutPerInX18 == 0) {
-                return _result(PriceStatus.POOL_READ_FAILED, 0, 0);
+                spotAvailable = false;
+                break;
             }
         }
 
-        (bool decimalsOk, uint8 tokenDecimals) =
-            _readDecimals(request.token);
-        if (!decimalsOk) {
-            return _result(PriceStatus.POOL_READ_FAILED, 0, 0);
-        }
-        uint256 quoteOutPerInX18 = _amountOutPerInX18(
-            request.params.amountIn,
-            request.quotedAmountOut,
-            anchorToToken ? 18 : tokenDecimals,
-            anchorToToken ? tokenDecimals : 18
-        );
-        if (quoteOutPerInX18 == 0) {
-            return _result(PriceStatus.INVALID_REQUEST, 0, 0);
+        if (!spotAvailable) {
+            return _result(
+                PriceStatus.OK,
+                PriceSource.QUOTE_ESTIMATE,
+                quotePriceUsdX18,
+                0
+            );
         }
 
         uint256 deviationBps =
             _absDiffBps(routeOutPerInX18, quoteOutPerInX18);
-        if (deviationBps > MAX_QUOTE_SPOT_DEVIATION_BPS) {
+        uint256 priceUsdX18 =
+            _priceFromAnchorRate(ethUsdX18, routeOutPerInX18);
+        if (priceUsdX18 == 0) {
             return _result(
-                PriceStatus.QUALITY_REJECTED,
-                0,
-                deviationBps
+                PriceStatus.OK,
+                PriceSource.QUOTE_ESTIMATE,
+                quotePriceUsdX18,
+                0
             );
         }
-
-        uint256 priceUsdX18 = anchorToToken
-            ? _mulDiv(ethUsdX18, ONE_X18, routeOutPerInX18)
-            : _mulDiv(ethUsdX18, routeOutPerInX18, ONE_X18);
-        if (priceUsdX18 == 0 || priceUsdX18 > uint256(type(int256).max)) {
-            return _result(
-                PriceStatus.POOL_READ_FAILED,
-                0,
-                deviationBps
-            );
-        }
-        return _result(PriceStatus.OK, priceUsdX18, deviationBps);
+        return _result(
+            PriceStatus.OK,
+            PriceSource.POOL_SPOT,
+            priceUsdX18,
+            deviationBps
+        );
     }
 
     function _simulateTokenTaxes(
@@ -700,6 +766,34 @@ contract Handler {
         result = abi.decode(data, (QuoteResult));
     }
 
+    function _quoteBestExactInput(
+        address quoteEngine,
+        QuoteParams memory params
+    ) private returns (bool ok, QuoteResult memory result) {
+        (bool success, bytes memory data) = quoteEngine.call(
+            abi.encodeWithSelector(
+                QUOTE_BEST_EXACT_INPUT_SELECTOR,
+                params,
+                DEFAULT_SLIPPAGE_BPS
+            )
+        );
+        if (!success || data.length == 0) return (false, result);
+        try this.__decodeQuoteResult(data) returns (
+            QuoteResult memory decoded
+        ) {
+            return (true, decoded);
+        } catch {
+            return (false, result);
+        }
+    }
+
+    function __decodeQuoteResult(
+        bytes calldata data
+    ) external view returns (QuoteResult memory result) {
+        if (msg.sender != address(this)) revert OnlySelf();
+        return abi.decode(data, (QuoteResult));
+    }
+
     function _callSwapExactInputWithRoute(
         address swapExecutor,
         QuoteParams memory params,
@@ -754,17 +848,21 @@ contract Handler {
     function _validateRouteFiContracts(
         RouteFiContracts calldata routeFi
     ) private view {
-        if (
-            routeFi.quoteEngine == ZERO_ADDRESS
-                || routeFi.quoteEngine.code.length == 0
-        ) {
-            revert InvalidQuoteEngine();
-        }
+        _validateQuoteEngine(routeFi.quoteEngine);
         if (
             routeFi.swapExecutor == ZERO_ADDRESS
                 || routeFi.swapExecutor.code.length == 0
         ) {
             revert InvalidSwapExecutor();
+        }
+    }
+
+    function _validateQuoteEngine(address quoteEngine) private view {
+        if (
+            quoteEngine == ZERO_ADDRESS
+                || quoteEngine.code.length == 0
+        ) {
+            revert InvalidQuoteEngine();
         }
     }
 
@@ -925,7 +1023,7 @@ contract Handler {
     }
 
     function _spotOutPerIn(
-        RouteFiLeg calldata leg
+        RouteFiLeg memory leg
     ) private view returns (PriceStatus, uint256) {
         if (leg.poolHops != 1) {
             return (PriceStatus.UNSUPPORTED_ROUTE, 0);
@@ -940,7 +1038,7 @@ contract Handler {
     }
 
     function _v2SpotOutPerIn(
-        RouteFiLeg calldata leg
+        RouteFiLeg memory leg
     ) private view returns (PriceStatus, uint256) {
         if (leg.pool == ZERO_ADDRESS || leg.pool.code.length == 0) {
             return (PriceStatus.POOL_READ_FAILED, 0);
@@ -984,7 +1082,7 @@ contract Handler {
     }
 
     function _v3SpotOutPerIn(
-        RouteFiLeg calldata leg
+        RouteFiLeg memory leg
     ) private view returns (PriceStatus, uint256) {
         if (leg.pool == ZERO_ADDRESS || leg.pool.code.length == 0) {
             return (PriceStatus.POOL_READ_FAILED, 0);
@@ -1289,14 +1387,31 @@ contract Handler {
 
     function _result(
         PriceStatus status,
+        PriceSource source,
         uint256 priceUsdX18,
         uint256 deviationBps
     ) private pure returns (PriceResult memory) {
         return PriceResult({
             status: status,
+            source: source,
             priceUsdX18: int256(priceUsdX18),
             quoteSpotDeviationBps: deviationBps
         });
+    }
+
+    function _priceFromAnchorRate(
+        uint256 anchorUsdX18,
+        uint256 tokenPerAnchorX18
+    ) private pure returns (uint256) {
+        uint256 priceUsdX18 =
+            _mulDiv(anchorUsdX18, ONE_X18, tokenPerAnchorX18);
+        if (
+            priceUsdX18 == 0
+                || priceUsdX18 > uint256(type(int256).max)
+        ) {
+            return 0;
+        }
+        return priceUsdX18;
     }
 
     function _absDiffBps(

@@ -14,7 +14,7 @@
 - 原生币包装合约兼容 WETH9 `deposit()` / `withdraw(uint256)`；
 - RouteFi QuoteEngine 和 SwapExecutor 与当前 Onchain V1 ABI 兼容；
 - 流动性管理池兼容当前 V2 Factory/Router02 或 V3 Factory/NonfungiblePositionManager 接口；
-- Handler 可沿用 Base 的 route-aware V2/V3 价格和同池反向测税模型；
+- Handler 可沿用 Base/Ethereum 的 internal-anchor 价格和 V2/V3 同池反向测税模型；
 - RPC 至少支持 `eth_chainId`、`eth_blockNumber`、`eth_call`、`eth_estimateGas`、`eth_getCode`、日志读取和交易回执读取。
 
 标准链继续共用一套 EVM 页面和业务运行时。链级差异只放在：
@@ -64,7 +64,7 @@
 | GeckoTerminal network | network slug 或明确不支持 | K 线及市场候补 |
 | Multicall3 | 当前链地址及非空 runtime | 批量余额和 metadata 读取 |
 | RouteFi 默认值 | 默认滑点、deadline | 未另行指定时建议沿用当前 100 bps / 300 秒，但必须确认 |
-| Handler Oracle | Native/USD feed、decimals、heartbeat | route-aware USD X18 价格 |
+| Handler Oracle | Native/USD feed、decimals、heartbeat | internal-anchor USD X18 价格 |
 | L2 Sequencer | feed、是否启用、grace period | L2 停机和恢复宽限保护 |
 | Handler 样本 | `taxSampleWei` 和实际预充值数量 | 三阶段固定路线测税 |
 
@@ -217,7 +217,7 @@ src/ecosystems/evm/config/profiles/<chain>/liquidity.ts
 - 每个 Profile 只描述当前链，禁止 import 另一条链的 Profile；
 - Profile 不得静态 import viem、ABI、client、RPC JSON 或页面组件；
 - Gas/Token/RouteFi/Handler/Liquidity 继续由 loader 动态加载；
-- Handler 使用 `route-aware`、`poolDetection=false`、`routedTax=true`、`independentTax=false`；
+- Handler 使用 `internal-anchor`、`poolDetection=false`、`routedTax=true`、`independentTax=false`；部署前既有生产链仍保持原 schema，只有新地址验收后才原子切换；
 - RouteFi-only 链不得复制 BSC pool detection 或内盘能力；
 - 首个新增标准链应把当前 Base-only selection capability 收敛为语义化的共享 RouteFi-only capability，再由 Base 和新链共同复用，避免复制同一实现。
 
@@ -325,7 +325,7 @@ ca/<chain>/
   remix.config.json
   deployments/<chain>-mainnet.json
   scripts/handler-deployment-config.mjs
-  scripts/validate-route-aware-price.mjs
+  scripts/validate-internal-anchor-price.mjs
   scripts/validate-handler-security.mjs
   scripts/withdraw-handler-assets.mjs
   scripts/withdraw-handler-assets.test.mjs
@@ -361,6 +361,17 @@ ca/<chain>/
 
 如果目标 L1 不需要 Sequencer Feed，必须在源码中做显式、可测试的禁用分支，不能填零地址后继续执行 Base 检查。如果目标链没有满足要求的 Native/USD Oracle，暂停 Handler 接入；不得用 RouteFi 单次报价替代安全 Oracle。
 
+现价 ABI 固定遵循以下边界：
+
+- `getTokenPrices(address quoteEngine, address[] tokens)` 的 QuoteEngine 必须由调用方按当前链 Profile 传入；Handler runtime 不保存 QuoteEngine、SwapExecutor 或其他 RouteFi 地址；
+- 方法通过普通 `call` 执行 QuoteEngine，因此 Solidity ABI 为 nonpayable；前端仍只能使用 direct `eth_call`、`batch:false`，不得广播交易；
+- 每个非锚定代币使用约 10 美元等值 Wrapped Native 调用 `quoteBestExactInput(Wrapped Native -> token)` 独立发现价格路线，现价覆盖不依赖当前用户交易是否经过 Wrapped Native；
+- Native/Wrapped Native 直接使用 Native/USD Oracle；其他代币优先逐 leg 读取 V2/V3 pool spot，再按 `Native/USD ÷ tokenPerNative` 计算 `POOL_SPOT`；
+- 路线存在 V4/Infinity/Custom Router/Native Bridge 等暂无 spot reader 的 leg，或已识别池状态读取失败，但 QuoteEngine 已返回合法正 `amountOut` 时，按探测 `amountIn/amountOut` 计算 `QUOTE_ESTIMATE`，不得直接返回不可用；
+- `QUOTE_ESTIMATE` 只代表小额询价的近似执行价格，可能包含协议费、RouteFi fee 和价格冲击；它与 `POOL_SPOT` 都只能用于前端展示，禁止参与 `minOut`、授权、交易构造、借贷或清算；
+- Quote 失败、返回 `amountIn` 与探测输入不一致、输出为零、路线结构/hash 非法、token decimals 不可读、Oracle 失效或 L2 Sequencer 门禁失败时按单 token 返回不可用，不得让单项失败回滚整批；
+- Quote/spot 偏差只保留为 `POOL_SPOT` 的诊断字段，不再作为拒绝价格的质量阈值。
+
 ### 5.3 编译与部署边界
 
 - Solidity、optimizer、viaIR 和 metadata 设置默认与 Base 保持一致；
@@ -385,7 +396,7 @@ ca/<chain>/
 7. 更新独立 deployment JSON；
 8. 用户明确确认后才充值固定测税样本；
 9. 用真实预充值余额完成 V2/V3 买入、严格反向卖出、转账三阶段只读模拟；
-10. 验证 route-aware 价格、Oracle stale、Sequencer、quality reject、非法 Route、owner/非 owner 提款门禁；
+10. 验证 internal-anchor 寻路、`POOL_SPOT` 优先、`QUOTE_ESTIMATE` 回退、Oracle stale、Sequencer、非法 Route、调用方 QuoteEngine 门禁和 owner/非 owner 提款门禁；
 11. 最后把同一已验收地址独立写入前端 Handler Profile。
 
 deployment JSON 与前端 Profile 是两个独立、版本化事实源，运行时不得互相读取。

@@ -1,6 +1,6 @@
 # Base Handler 部署前安全审查
 
-日期：2026-07-23
+日期：2026-07-24
 
 范围：`ca/base/Handler.sol`、部署前验证脚本与 `HandlerValidationHarness.sol`
 
@@ -12,7 +12,7 @@
 
 - 未发现未处理的 Critical 或 High。
 - 审查发现的两个测税结果完整性问题、一个 512-bit 数学实现问题、Oracle round 边界缺口和 transfer probe 假成功问题均已修复并加入回归向量。
-- 仍保留一个明确的产品边界：`getTokenPricesWithRoutes` 是调用方 RouteFi 数据上的即时展示价，不是抗操纵 Oracle。部署本身可以继续；前端生产启用必须保证结果只用于展示，并满足下文的启用条件。
+- 仍保留一个明确的产品边界：`getTokenPrices(address quoteEngine, address[] tokens)` 返回池 spot 或小额 Quote 估值，不是抗操纵 Oracle。QuoteEngine 由调用方传入且不保存到 runtime。部署本身可以继续；前端生产启用必须保证结果只用于展示，并满足下文的启用条件。
 - 保留的 Low/Info 风险不会造成 Handler 或用户资金损失，但可能让恶意/异常 token、pool 或调用参数触发单次读取失败。前端必须沿用 transport failover 与第三方风险/价格候补。
 
 ## 已修复发现
@@ -68,18 +68,18 @@
 
 ## 接受的边界与残余风险
 
-### [M-04 / 生产启用条件] 即时池价不是抗操纵 Oracle
+### [M-04 / 生产启用条件] 即时池价与 Quote 估值不是抗操纵 Oracle
 
-V2 reserves、V3 `slot0`、调用方 `quotedAmountOut` 和 routeHash 都不能独立证明价格未被操纵。合约已校验连续结构、规范 V2/V3 adapterData、routeHash、池 token、非零 liquidity 和 `1000 bps` Quote/spot 偏差，但这些只是展示质量检查。
+V2 reserves、V3 `slot0` 与 QuoteEngine 的小额 `amountIn/amountOut` 都不能独立证明价格未被操纵。合约校验内部发现 Route 的连续结构、routeHash、池 token、非零 liquidity、Oracle 和 Sequencer；V2/V3 spot 可读时优先返回 `POOL_SPOT`，否则使用 `QUOTE_ESTIMATE`。Quote/spot 偏差只作为诊断，不再是安全证明或拒绝阈值。
 
 必须永久遵守：
 
-- 只消费前端同一上下文中刚取得且仍有效的受信 RouteFi Quote/Route；
-- 该值只作 indicative display；
+- 前端必须从当前链已验收 RouteFi Profile 传入 QuoteEngine，禁止使用用户任意输入或其他链地址；
+- `POOL_SPOT` 与 `QUOTE_ESTIMATE` 都只作 indicative display；
 - 不得用于 `minOut`、成交授权、路由选择、交易提交、借贷、清算或任何资产/风控状态；
-- 缺少有效 Route、Route 过期、transport 失败、`QUALITY_REJECTED` 或 unsupported 时使用既有候补，不输出伪零价。
+- Quote、Oracle、Sequencer、token decimals 或 Route 结构失败时使用既有候补，不输出伪零价；缺少某类 spot reader 但 Quote 正常时允许返回显式标记的 `QUOTE_ESTIMATE`。
 
-若未来需要可信价格，必须另行设计可信 factory/adapter 校验、独立 TWAP/Oracle、最小流动性/池龄和 Quote provenance；不能仅调大/调小 `1000 bps`。
+若未来需要可信价格，必须另行设计可信 factory/adapter 校验、独立 TWAP/Oracle、最小流动性/池龄和 Quote provenance；不能把 `POOL_SPOT` 或 `QUOTE_ESTIMATE` 升级为安全价格。
 
 ### [M-05 / 已知不支持] rebasing/reflection token
 
@@ -87,7 +87,7 @@ V2 reserves、V3 `slot0`、调用方 `quotedAmountOut` 和 routeHash 都不能�
 
 ### [Low] 不可信 returndata 与动态 ABI
 
-调用方提供的 token/pool/RouteFi 合约可能制造超大或畸形 returndata，造成单次调用或整个价格批次 OOG/revert。当前影响限于无状态 `eth_call` 可用性；前端必须对 transport/revert 做 endpoint failover，并在失败后回退。后续如扩展支持面，应改为固定大小 returndata buffer、限制动态返回长度和 gas。
+调用方提供的 token/pool/RouteFi 合约可能制造超大或畸形 returndata，造成单次调用或整个价格批次 OOG/revert。当前候选通过仅 self 可用的解码入口隔离畸形 Quote 返回，并对业务失败逐 token 返回状态；极端 returndata/OOG 仍可能使整次无状态 `eth_call` 失败。前端必须对 transport/revert 做 endpoint failover，并在失败后回退。后续如扩展支持面，应改为固定大小 returndata buffer、限制动态返回长度和 gas。
 
 ### [Low] 非标准 ERC-20 提款
 
@@ -101,4 +101,4 @@ V2 reserves、V3 `slot0`、调用方 `quotedAmountOut` 和 routeHash 都不能�
 
 ## 部署门判断
 
-合约部署前代码门禁可以放行；部署不会自动启用前端，也不会自动充值。部署后仍必须完成 runtime hash、owner、ABI、Oracle/Sequencer、V2/V3 价格、direct-reverse 测税和提款权限的只读验收，之后才能单独决定充值和前端原子启用。
+合约部署前代码门禁可以放行；部署不会自动启用前端，也不会自动充值。部署后仍必须完成 runtime hash、owner、新价格 ABI、调用方 QuoteEngine、Oracle/Sequencer、`POOL_SPOT`、`QUOTE_ESTIMATE`、direct-reverse 测税和提款权限的只读验收，之后才能单独决定充值和前端原子启用。
