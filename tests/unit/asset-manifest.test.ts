@@ -10,6 +10,10 @@ describe('asset manifest', () => {
       label: 'Arbitrum One',
       src: '/assets/chains/arbitrum.svg',
     });
+    expect(getChainAsset(860621)).toEqual({
+      label: 'PGP',
+      src: '/assets/chains/pga.webp',
+    });
     expect(getChainAsset(999999).label).toBe('Unknown Chain');
   });
 
@@ -50,6 +54,16 @@ describe('asset manifest', () => {
     });
     expect(getTokenAsset(42161, '0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1').src)
       .toBe('/assets/shared/dai.webp');
+    expect(getTokenAsset(860621, '0x0000000000000000000000000000000000000000')).toEqual({
+      label: 'PGA',
+      src: '/assets/chains/pga.webp',
+    });
+    expect(getTokenAsset(860621, '0x1369a5f999618607bB0bb92892Ef69e2233F88f8').src)
+      .toBe('/assets/chains/pga.webp');
+    expect(getTokenAsset(860621, '0x800E5c441b84a3E809E2ec922BeEE9f32f954B11').src)
+      .toBe('/assets/tokens/860621/fist.webp');
+    expect(getTokenAsset(860621, '0xF9BF836FEd97a9c9Bfe4D4c28316b9400C59Cc6B').src)
+      .toBe('/assets/tokens/860621/btcd.webp');
   });
 
   it('returns wallet assets', () => {
@@ -67,6 +81,7 @@ describe('asset manifest', () => {
     expect(getPoolAsset('Likwid Dex')?.src).toBe('/assets/pools/likwid-dex.webp');
     expect(getPoolAsset('FourMeme')?.src).toBe('/assets/pools/fourmemev2.webp');
     expect(getPoolAsset('Flap')?.src).toBe('/assets/pools/flap.png');
+    expect(getPoolAsset('PGPSwap V2')?.src).toBe('/assets/pools/pgpswap.webp');
     expect(getPoolAsset('Unknown')).toBeUndefined();
   });
 });

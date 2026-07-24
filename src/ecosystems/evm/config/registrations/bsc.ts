@@ -26,6 +26,9 @@ export const BSC_EVM_CHAIN_REGISTRATION = {
       poolDetection: true,
       internalPools: ['fourmeme', 'flap', 'openfour'],
       marketFallback: 'strict-pair',
+      riskDetection: true,
+      kline: true,
+      currentPrice: true,
     },
   },
   loaders: {

@@ -25,5 +25,8 @@ export const ETHEREUM_CORE_PROFILE = {
     poolDetection: false,
     internalPools: [],
     marketFallback: 'highest-volume',
+    riskDetection: true,
+    kline: true,
+    currentPrice: true,
   },
 } as const satisfies EvmCoreProfile<1>;

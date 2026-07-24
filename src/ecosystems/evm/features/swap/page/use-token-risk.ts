@@ -23,6 +23,7 @@ function loadTokenRiskRuntime() {
 export function useTokenRisk(input: {
   chainId: number;
   token?: Token;
+  enabled?: boolean;
   getGoPlusClient: () => Promise<GoPlusClient>;
   getHoneypotClient: () => Promise<HoneypotClient>;
 }): {
@@ -39,6 +40,7 @@ export function useTokenRisk(input: {
     let ignore = false;
     setRisk(undefined);
     setLoading(false);
+    if (input.enabled === false) return;
     if (!input.token || !tokenAddress) return;
     const token = input.token;
     if (isCommonToken(token)) return;
@@ -119,6 +121,7 @@ export function useTokenRisk(input: {
     };
   }, [
     input.chainId,
+    input.enabled,
     tokenAddress,
     tokenChainId,
     honeypotSupported,

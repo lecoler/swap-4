@@ -24,6 +24,7 @@ const chainAssets: Record<number, AssetInfo> = {
   8453: { label: 'Base', src: '/assets/chains/base.webp' },
   1: { label: 'Ethereum', src: '/assets/shared/ethereum.png' },
   42161: { label: 'Arbitrum One', src: '/assets/chains/arbitrum.svg' },
+  860621: { label: 'PGP', src: '/assets/chains/pga.webp' },
 };
 
 const nativeAssets: Record<number, AssetInfo> = {
@@ -31,6 +32,7 @@ const nativeAssets: Record<number, AssetInfo> = {
   8453: { label: 'ETH', src: '/assets/shared/ethereum.png' },
   1: { label: 'ETH', src: '/assets/shared/ethereum.png' },
   42161: { label: 'ETH', src: '/assets/shared/ethereum.png' },
+  860621: { label: 'PGA', src: '/assets/chains/pga.webp' },
 };
 
 const tokenAssets: Record<string, AssetInfo> = {
@@ -102,6 +104,18 @@ const tokenAssets: Record<string, AssetInfo> = {
     label: 'DAI',
     src: '/assets/shared/dai.webp',
   },
+  '860621:0x1369a5f999618607bb0bb92892ef69e2233f88f8': {
+    label: 'WPGA',
+    src: '/assets/chains/pga.webp',
+  },
+  '860621:0x800e5c441b84a3e809e2ec922beee9f32f954b11': {
+    label: 'FIST',
+    src: '/assets/tokens/860621/fist.webp',
+  },
+  '860621:0xf9bf836fed97a9c9bfe4d4c28316b9400c59cc6b': {
+    label: 'BTCD',
+    src: '/assets/tokens/860621/btcd.webp',
+  },
 };
 
 const walletAssets: Record<WalletId, AssetInfo> = {
@@ -128,6 +142,7 @@ const poolAssets: Record<string, AssetInfo> = {
   likwidDex: { label: 'Likwid Dex', src: '/assets/pools/likwid-dex.webp' },
   fourmeme: { label: 'FourMeme', src: '/assets/pools/fourmemev2.webp' },
   flap: { label: 'Flap', src: '/assets/pools/flap.png' },
+  pgpswap: { label: 'PGPSwap V2', src: '/assets/pools/pgpswap.webp' },
 };
 
 export function getChainAsset(chainId: number): AssetInfo {
@@ -167,6 +182,7 @@ export function getPoolAsset(label: string | undefined): AssetInfo | undefined {
   if (normalized.includes('openfour')) return poolAssets.openfour;
   if (normalized.includes('four') || normalized.includes('fourmeme')) return poolAssets.fourmeme;
   if (normalized.includes('flap')) return poolAssets.flap;
+  if (normalized.includes('pgpswap')) return poolAssets.pgpswap;
   if (normalized.includes('uniswap') && normalized.includes('v4')) return poolAssets.uniswapv4;
   if (normalized.includes('uniswap') && normalized.includes('v3')) return poolAssets.uniswapv3;
   if (normalized.includes('uniswap')) return poolAssets.uniswapv2;

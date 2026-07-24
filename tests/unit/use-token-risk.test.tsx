@@ -35,12 +35,14 @@ const taxedToken: Token = {
 function RiskProbe(props: {
   chainId?: number;
   token?: Token;
+  enabled?: boolean;
   getGoPlusClient: () => Promise<GoPlusClient>;
   getHoneypotClient: () => Promise<HoneypotClient>;
 }) {
   const result = useTokenRisk({
     chainId: props.chainId ?? 56,
     token: props.token,
+    enabled: props.enabled,
     getGoPlusClient: props.getGoPlusClient,
     getHoneypotClient: props.getHoneypotClient,
   });
@@ -95,6 +97,29 @@ describe('useTokenRisk', () => {
 
     render(<RiskProbe token={bnb} getGoPlusClient={getGoPlusClient} getHoneypotClient={getHoneypotClient} />);
 
+    expect(getGoPlusClient).not.toHaveBeenCalled();
+    expect(getHoneypotClient).not.toHaveBeenCalled();
+  });
+
+  it('does not read caches, load runtime, or create clients when explicitly disabled', async () => {
+    const getGoPlusClient = vi.fn<() => Promise<GoPlusClient>>();
+    const getHoneypotClient = vi.fn<() => Promise<HoneypotClient>>();
+    setCachedRisk(buildRiskCacheKey(860621, taxedToken.address), {
+      is_honeypot: '1',
+    });
+
+    render(
+      <RiskProbe
+        chainId={860621}
+        token={{ ...taxedToken, chainId: 860621 }}
+        enabled={false}
+        getGoPlusClient={getGoPlusClient}
+        getHoneypotClient={getHoneypotClient}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'));
+    expect(screen.getByTestId('severity').textContent).toBe('none');
     expect(getGoPlusClient).not.toHaveBeenCalled();
     expect(getHoneypotClient).not.toHaveBeenCalled();
   });

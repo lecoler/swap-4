@@ -55,7 +55,7 @@ interface SwapPanelProps {
   showDetails?: boolean;
   submitText?: string;
   submitWarning?: boolean;
-  onOpenChart: () => void;
+  onOpenChart?: () => void;
   onOpenHistory?: () => void;
   onToggleRanking?: () => void;
   rankingVisible?: boolean;
@@ -182,7 +182,7 @@ export function SwapPanel(props: SwapPanelProps) {
         onAmountIntent: props.onAmountIntent,
         onToken: props.onSelectPayToken,
         onTokenIntent: props.onTokenSelectorIntent,
-        onOpenRisk: () => props.onOpenRisk?.('in'),
+        onOpenRisk: props.onOpenRisk ? () => props.onOpenRisk?.('in') : undefined,
         onQuick: props.onQuickAmount,
       }}
       receive={{
@@ -201,7 +201,7 @@ export function SwapPanel(props: SwapPanelProps) {
         onAmountIntent: props.onAmountIntent,
         onToken: props.onSelectReceiveToken,
         onTokenIntent: props.onTokenSelectorIntent,
-        onOpenRisk: () => props.onOpenRisk?.('out'),
+        onOpenRisk: props.onOpenRisk ? () => props.onOpenRisk?.('out') : undefined,
       }}
       submitAction={submitAction}
       recipientField={props.recipientField}

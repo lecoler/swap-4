@@ -132,6 +132,9 @@ describe('EVM chain feature profile completeness', () => {
           poolDetection: false,
           internalPools: [],
           marketFallback: 'strict-pair',
+          riskDetection: true,
+          kline: true,
+          currentPrice: true,
         },
       },
       loaders: {

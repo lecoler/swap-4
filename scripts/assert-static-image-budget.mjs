@@ -9,17 +9,12 @@ const imageExtensions = new Set(['.avif', '.ico', '.jpeg', '.jpg', '.png', '.svg
 const runtimeSourceExtensions = new Set(['.css', '.html', '.ts', '.tsx']);
 const referenceSourceExtensions = new Set(['.css', '.html', '.md', '.mjs', '.ts', '.tsx']);
 const plannedUnreferencedImages = new Set([
-  '/assets/chains/pga.webp',
-  '/assets/chains/pgp.svg',
   '/assets/chains/xlayer.webp',
   '/assets/pools/dyorswap.webp',
   '/assets/pools/okiev2.webp',
-  '/assets/pools/pgpswap.webp',
   '/assets/pools/potatoswap.webp',
   '/assets/pools/xls.webp',
   '/assets/tokens/196/usdc.webp',
-  '/assets/tokens/860621/btcd.webp',
-  '/assets/tokens/860621/fist.webp',
 ]);
 const implicitPublicImages = new Set(['/favicon.ico']);
 

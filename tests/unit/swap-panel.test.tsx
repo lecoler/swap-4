@@ -46,6 +46,30 @@ describe('SwapPanel', () => {
     expect(onOpenChart).not.toHaveBeenCalled();
   });
 
+  it('omits chart and risk entry points when capability callbacks are absent', () => {
+    render(
+      <SwapPanel
+        chainId={860621}
+        tokenIn={{ ...token, chainId: 860621 }}
+        tokenOut={{ ...token, chainId: 860621 }}
+        payAmount=""
+        receiveAmount=""
+        quoteAction={{ status: 'idle' }}
+        onPayAmount={vi.fn()}
+        onReceiveAmount={vi.fn()}
+        onSelectPayToken={vi.fn()}
+        onSelectReceiveToken={vi.fn()}
+        onSwitchTokens={vi.fn()}
+        onSettings={vi.fn()}
+        onQuickAmount={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: /Open K-line chart|打开K线图/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Risk Check|风险检测/ })).toBeNull();
+  });
+
   it('shows quote blocking message on the submit button without duplicating the error banner', async () => {
     const { container } = render(
       <SwapPanel

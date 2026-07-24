@@ -13,6 +13,9 @@ export interface EvmChainCapabilities {
   readonly poolDetection: boolean;
   readonly internalPools: readonly InternalPoolKind[];
   readonly marketFallback: EvmMarketFallbackPolicy;
+  readonly riskDetection: boolean;
+  readonly kline: boolean;
+  readonly currentPrice: boolean;
 }
 
 export interface EvmRpcPolicy {

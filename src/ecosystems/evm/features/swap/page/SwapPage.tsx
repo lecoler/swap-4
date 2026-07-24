@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getChain, getChainRefreshIntervalMs, ZERO_ADDRESS } from '../../../config/chains';
+import { getLoadedEvmCoreProfile } from '../../../config/chain-feature-profiles';
 import { calculateUsdValuation, type ValuationResult } from '../../../domains/market/usd-valuation';
 import type { GoPlusClient } from '../../../domains/risk/goplus';
 import type { HoneypotClient } from '../../../domains/risk/honeypot';
@@ -199,6 +200,9 @@ function loadTokenBalancePrefetchRuntime() {
 
 export function SwapPage(props: SwapPageProps) {
   const { chainId, wallet } = props;
+  const coreCapabilities = getLoadedEvmCoreProfile(chainId)?.capabilities;
+  const riskDetectionEnabled = coreCapabilities?.riskDetection !== false;
+  const klineEnabled = coreCapabilities?.kline !== false;
   const [activeBanner, setActiveBanner] = useState<ActiveStaticBanner>();
   const [bannerLoading, setBannerLoading] = useState(true);
   const [bannerError, setBannerError] = useState('');
@@ -294,12 +298,14 @@ export function SwapPage(props: SwapPageProps) {
   const { risk: tokenInRisk, loading: tokenInRiskLoading } = useTokenRisk({
     chainId,
     token: tokenIn,
+    enabled: riskDetectionEnabled,
     getGoPlusClient,
     getHoneypotClient,
   });
   const { risk: tokenOutRisk, loading: tokenOutRiskLoading } = useTokenRisk({
     chainId,
     token: tokenOut,
+    enabled: riskDetectionEnabled,
     getGoPlusClient,
     getHoneypotClient,
   });
@@ -359,11 +365,17 @@ export function SwapPage(props: SwapPageProps) {
   const [chartOpen, setChartOpen] = useState(false);
   const [riskDialogSide, setRiskDialogSide] = useState<'in' | 'out'>();
   const [routeDetailsOpen, setRouteDetailsOpen] = useState(false);
+  useEffect(() => {
+    if (!klineEnabled) setChartOpen(false);
+  }, [klineEnabled]);
+  useEffect(() => {
+    if (!riskDetectionEnabled) setRiskDialogSide(undefined);
+  }, [riskDetectionEnabled]);
   const blockingModalOpen = selectorSide !== null
     || manageOpen
     || settingsOpen
-    || chartOpen
-    || Boolean(riskDialogSide)
+    || (klineEnabled && chartOpen)
+    || (riskDetectionEnabled && Boolean(riskDialogSide))
     || routeDetailsOpen;
   const tokenListRevalidateReady = useFirstScreenIdleReady(primaryStaticContentReady);
   const tokenRankingBackgroundReady = useFirstScreenIdleReady(
@@ -379,8 +391,11 @@ export function SwapPage(props: SwapPageProps) {
   const TokenSelector = useLazyComponent(selectorSide !== null, loadTokenSelector);
   const ManageTokensDialog = useLazyComponent(manageOpen, loadManageTokensDialog);
   const SwapSettingsDialog = useLazyComponent(settingsOpen, loadSwapSettingsDialog);
-  const SwapChartDialog = useLazyComponent(chartOpen, loadSwapChartDialog);
-  const TokenRiskDialog = useLazyComponent(Boolean(riskDialogSide), loadTokenRiskDialog);
+  const SwapChartDialog = useLazyComponent(klineEnabled && chartOpen, loadSwapChartDialog);
+  const TokenRiskDialog = useLazyComponent(
+    riskDetectionEnabled && Boolean(riskDialogSide),
+    loadTokenRiskDialog,
+  );
   const RouteFiAdvancedRouteDialog = useLazyComponent(routeDetailsOpen, loadRouteFiAdvancedRouteDialog);
   const TokenRankingPanel = useLazyComponent(rankingVisible && tokenRankingRuntimeReady, loadTokenRankingPanel);
   const InternalModeInitEffectHost = useLazyComponent(
@@ -1633,15 +1648,15 @@ export function SwapPage(props: SwapPageProps) {
           capabilityReady={routeFiReadinessActive ? !batchSettings.gasSavingChecking : undefined}
           gasPriceReady={routeFiReadinessActive ? routeFiBatchPath || gasSettings.gasPriceReady : undefined}
           valuation={valuation}
-          tokenInRisk={tokenInRisk}
-          tokenOutRisk={tokenOutRisk}
-          tokenInRiskLoading={tokenInRiskLoading}
-          tokenOutRiskLoading={tokenOutRiskLoading}
-          onOpenChart={() => setChartOpen(true)}
+          tokenInRisk={riskDetectionEnabled ? tokenInRisk : undefined}
+          tokenOutRisk={riskDetectionEnabled ? tokenOutRisk : undefined}
+          tokenInRiskLoading={riskDetectionEnabled ? tokenInRiskLoading : undefined}
+          tokenOutRiskLoading={riskDetectionEnabled ? tokenOutRiskLoading : undefined}
+          onOpenChart={klineEnabled ? () => setChartOpen(true) : undefined}
           rankingVisible={rankingVisible}
           onToggleRanking={toggleRanking}
           onOpenHistory={props.onOpenHistory}
-          onOpenRisk={(side) => setRiskDialogSide(side)}
+          onOpenRisk={riskDetectionEnabled ? (side) => setRiskDialogSide(side) : undefined}
           onPayAmount={(value) => {
             nativeMaxRequestRef.current += 1;
             nativeMaxSnapshotRef.current = '';

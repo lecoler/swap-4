@@ -26,6 +26,9 @@ export const ETHEREUM_EVM_CHAIN_REGISTRATION = {
       poolDetection: false,
       internalPools: [],
       marketFallback: 'highest-volume',
+      riskDetection: true,
+      kline: true,
+      currentPrice: true,
     },
   },
   loaders: {
