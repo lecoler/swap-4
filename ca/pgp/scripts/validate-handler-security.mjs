@@ -4,11 +4,15 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
+  decodeAbiParameters,
+  decodeErrorResult,
   decodeFunctionResult,
+  encodeAbiParameters,
   encodeFunctionData,
   getAddress,
   getContractAddress,
   keccak256,
+  parseAbiParameters,
 } from 'viem';
 
 import { readPgpHandlerDeployment } from './handler-deployment-config.mjs';
@@ -20,7 +24,14 @@ const RPC_URL = process.env.PGP_RPC_URL ?? 'https://pgpnode.pgachain.org';
 const CHAIN_ID = 860621;
 const TEST_HARNESS = getAddress('0x4000000000000000000000000000000000000001');
 const TEST_CALLER = getAddress('0x5000000000000000000000000000000000000001');
+const TEST_PROBE = getAddress('0x6000000000000000000000000000000000000001');
 const CANDIDATE_ONLY = process.argv.includes('--candidate');
+const REQUIRE_FUNDED = process.argv.includes('--require-funded');
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+const ZERO_ROUTE_HASH = `0x${'0'.repeat(64)}`;
+const TAX_SAMPLE = 10n * 10n ** 18n;
+const V2_PATH_PARAMETERS = parseAbiParameters('address[] path');
+const V3_PATH_PARAMETERS = parseAbiParameters('bytes path');
 const ZERO_STORAGE = `0x${'0'.repeat(64)}`;
 const EIP1967_SLOTS = {
   implementation:
@@ -50,6 +61,64 @@ const EXPECTED_RUNTIME_HASHES = {
   btcdImplementation: '0xf50260f0c525b3576932d0b425010404587127f47f9650284cc282ddefc10612',
   btcdProxyAdmin: '0x4e8a5693ecb0da4b8382ea10c4a2de307f3aefc5e894324ea538d420ee085cbc',
 };
+const quoteParamsComponents = [
+  { name: 'tokenIn', type: 'address' },
+  { name: 'tokenOut', type: 'address' },
+  { name: 'amountIn', type: 'uint256' },
+  { name: 'amountOut', type: 'uint256' },
+  { name: 'feeMode', type: 'uint8' },
+];
+const legComponents = [
+  { name: 'protocolType', type: 'uint8' },
+  { name: 'venueKey', type: 'bytes32' },
+  { name: 'adapter', type: 'address' },
+  { name: 'tokenIn', type: 'address' },
+  { name: 'tokenOut', type: 'address' },
+  { name: 'pool', type: 'address' },
+  { name: 'fee', type: 'uint24' },
+  { name: 'adapterData', type: 'bytes' },
+  { name: 'poolHops', type: 'uint8' },
+];
+const routeComponents = [
+  { name: 'legs', type: 'tuple[]', components: legComponents },
+  { name: 'poolHopCount', type: 'uint8' },
+  { name: 'routeHash', type: 'bytes32' },
+];
+const quoteResultComponents = [
+  { name: 'ok', type: 'bool' },
+  { name: 'route', type: 'tuple', components: routeComponents },
+  { name: 'amountIn', type: 'uint256' },
+  { name: 'amountOut', type: 'uint256' },
+  { name: 'amountOutMin', type: 'uint256' },
+  { name: 'requiredAmountIn', type: 'uint256' },
+  { name: 'maxAmountIn', type: 'uint256' },
+  { name: 'feeAmount', type: 'uint256' },
+  { name: 'feeToken', type: 'address' },
+  { name: 'candidateCount', type: 'uint256' },
+  { name: 'failedCandidateCount', type: 'uint256' },
+  { name: 'reason', type: 'bytes32' },
+];
+const quoteEngineAbi = [
+  {
+    type: 'function',
+    name: 'hashRoute',
+    stateMutability: 'pure',
+    inputs: [{ name: 'route', type: 'tuple', components: routeComponents }],
+    outputs: [{ name: 'hash', type: 'bytes32' }],
+  },
+  {
+    type: 'function',
+    name: 'quoteBestExactInput',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'params', type: 'tuple', components: quoteParamsComponents },
+      { name: 'slippageBps', type: 'uint16' },
+    ],
+    outputs: [
+      { name: 'result', type: 'tuple', components: quoteResultComponents },
+    ],
+  },
+];
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -97,7 +166,7 @@ function compile(handlerSource, harnessSource) {
 }
 
 let rpcId = 0;
-async function rpc(method, params) {
+async function rpcPayload(method, params) {
   const response = await fetch(RPC_URL, {
     method: 'POST',
     headers: {
@@ -107,9 +176,69 @@ async function rpc(method, params) {
     body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params }),
   });
   assert(response.ok, `${method} HTTP ${response.status}`);
-  const payload = await response.json();
+  return response.json();
+}
+
+async function rpc(method, params) {
+  const payload = await rpcPayload(method, params);
   if (payload.error) throw new Error(`${method}: ${payload.error.message}`);
   return payload.result;
+}
+
+function sameAddress(left, right) {
+  return left.toLowerCase() === right.toLowerCase();
+}
+
+function reverseAdapterData(leg) {
+  if (Number(leg.protocolType) === 0) {
+    const [path] = decodeAbiParameters(V2_PATH_PARAMETERS, leg.adapterData);
+    assert(
+      path.length === 2
+        && sameAddress(path[0], leg.tokenIn)
+        && sameAddress(path[1], leg.tokenOut),
+      'live V2 adapterData is not a canonical single-hop path',
+    );
+    return encodeAbiParameters(V2_PATH_PARAMETERS, [[path[1], path[0]]]);
+  }
+  if (Number(leg.protocolType) === 1) {
+    const [path] = decodeAbiParameters(V3_PATH_PARAMETERS, leg.adapterData);
+    const raw = path.slice(2);
+    assert(raw.length === 86, 'live V3 adapterData is not a single-hop path');
+    const tokenIn = `0x${raw.slice(0, 40)}`;
+    const feeHex = raw.slice(40, 46);
+    const tokenOut = `0x${raw.slice(46)}`;
+    assert(
+      sameAddress(tokenIn, leg.tokenIn)
+        && sameAddress(tokenOut, leg.tokenOut)
+        && Number.parseInt(feeHex, 16) === Number(leg.fee),
+      'live V3 adapterData does not match the route leg',
+    );
+    return encodeAbiParameters(
+      V3_PATH_PARAMETERS,
+      [`0x${raw.slice(46)}${feeHex}${raw.slice(0, 40)}`],
+    );
+  }
+  throw new Error(`live tax route uses unsupported protocolType=${leg.protocolType}`);
+}
+
+function reverseRoute(route) {
+  assert(
+    route.legs.length > 0
+      && route.legs.length <= 4
+      && Number(route.poolHopCount) === route.legs.length
+      && route.legs.every((leg) => Number(leg.poolHops) === 1),
+    'live tax route is not a supported direct-reversal shape',
+  );
+  return {
+    legs: [...route.legs].reverse().map((leg) => ({
+      ...leg,
+      tokenIn: leg.tokenOut,
+      tokenOut: leg.tokenIn,
+      adapterData: reverseAdapterData(leg),
+    })),
+    poolHopCount: route.poolHopCount,
+    routeHash: ZERO_ROUTE_HASH,
+  };
 }
 
 function findAbiFunction(abi, name) {
@@ -234,8 +363,39 @@ async function validateDeployment(handler, creation) {
   );
 
   const balance = BigInt(balanceHex);
-  if (deployment.fundingTxHash === null) {
-    assert(balance === 0n, 'unfunded deployment has an unexpected balance');
+  const funded = deployment.fundingTxHash !== null;
+  if (funded) {
+    const [fundingTransaction, fundingReceipt] = await Promise.all([
+      rpc('eth_getTransactionByHash', [deployment.fundingTxHash]),
+      rpc('eth_getTransactionReceipt', [deployment.fundingTxHash]),
+    ]);
+    assert(fundingTransaction, 'funding transaction is missing');
+    assert(fundingReceipt, 'funding receipt is missing');
+    assert(fundingReceipt.status === '0x1', 'funding transaction failed');
+    assert(
+      getAddress(fundingTransaction.to) === deployment.handlerAddress
+        && getAddress(fundingReceipt.to) === deployment.handlerAddress,
+      'funding target does not match the Handler',
+    );
+    assert(
+      getAddress(fundingTransaction.from) === owner
+        && getAddress(fundingReceipt.from) === owner,
+      'funding sender does not match the Handler owner',
+    );
+    assert(
+      BigInt(fundingTransaction.value) === TAX_SAMPLE
+        && fundingTransaction.input === '0x',
+      'funding must be an empty-calldata 10 PGA native transfer',
+    );
+  }
+  assert(
+    funded ? balance === TAX_SAMPLE : balance === 0n,
+    funded
+      ? `funded Handler balance must be exactly 10 PGA: ${balance}`
+      : `unfunded Handler balance must remain zero: ${balance}`,
+  );
+  if (REQUIRE_FUNDED) {
+    assert(funded, 'deployed Handler has not received the required 10 PGA tax sample');
   }
   return {
     handlerAddress: deployment.handlerAddress,
@@ -243,11 +403,159 @@ async function validateDeployment(handler, creation) {
     fundingTxHash: deployment.fundingTxHash,
     deployer: owner,
     owner: onchainOwner,
+    funded,
     balanceWei: balance.toString(),
     creationHash: keccak256(transaction.input),
     runtimeHash: keccak256(runtime),
     nonProxy: true,
     stableAnchorPricePassed: true,
+  };
+}
+
+async function quoteBestExactInput(params) {
+  const data = encodeFunctionData({
+    abi: quoteEngineAbi,
+    functionName: 'quoteBestExactInput',
+    args: [params, 100],
+  });
+  const result = await rpc('eth_call', [
+    {
+      to: EXPECTED_DEPENDENCIES.quoteEngine,
+      data,
+      gas: '0x2faf080',
+    },
+    'latest',
+  ]);
+  const quote = decodeFunctionResult({
+    abi: quoteEngineAbi,
+    functionName: 'quoteBestExactInput',
+    data: result,
+  });
+  assert(quote.ok && quote.amountOut > 0n, 'direct RouteFi quote was unavailable');
+  return quote;
+}
+
+async function validateLiveRoutedTax(handler, deployment) {
+  if (CANDIDATE_ONLY) return null;
+  const buyParams = {
+    tokenIn: ZERO_ADDRESS,
+    tokenOut: EXPECTED_DEPENDENCIES.fist,
+    amountIn: TAX_SAMPLE,
+    amountOut: 0n,
+    feeMode: 0,
+  };
+  const buyQuote = await quoteBestExactInput(buyParams);
+  const reverseTemplate = reverseRoute(buyQuote.route);
+  const hashData = encodeFunctionData({
+    abi: quoteEngineAbi,
+    functionName: 'hashRoute',
+    args: [reverseTemplate],
+  });
+  const hashResult = await rpc('eth_call', [
+    { to: EXPECTED_DEPENDENCIES.quoteEngine, data: hashData },
+    'latest',
+  ]);
+  const reverseHash = decodeFunctionResult({
+    abi: quoteEngineAbi,
+    functionName: 'hashRoute',
+    data: hashResult,
+  });
+  const request = {
+    base: {
+      buyParams,
+      sellParams: {
+        tokenIn: EXPECTED_DEPENDENCIES.fist,
+        tokenOut: ZERO_ADDRESS,
+        amountIn: 0n,
+        amountOut: 0n,
+        feeMode: 1,
+      },
+      buyMinOut: 1n,
+      sellMinOut: 1n,
+      transferBps: 1000n,
+      transferProbe: TEST_PROBE,
+      flags: 7,
+      deadline: BigInt(Math.floor(Date.now() / 1000) + 600),
+    },
+    buyRoute: buyQuote.route,
+    sellRoute: { ...reverseTemplate, routeHash: reverseHash },
+    buyExpectedOut: buyQuote.amountOut,
+  };
+  const data = encodeFunctionData({
+    abi: handler.abi,
+    functionName: 'simulateTokenTaxesWithRoutes',
+    args: [
+      {
+        quoteEngine: EXPECTED_DEPENDENCIES.quoteEngine,
+        swapExecutor: EXPECTED_DEPENDENCIES.swapExecutor,
+      },
+      request,
+    ],
+  });
+  const balanceBefore = BigInt(
+    await rpc('eth_getBalance', [deployment.handlerAddress, 'latest']),
+  );
+  const payload = await rpcPayload('eth_call', [
+    {
+      from: deployment.owner,
+      to: deployment.handlerAddress,
+      data,
+      gas: '0x2faf080',
+    },
+    'latest',
+  ]);
+  assert(payload.error, 'live routed tax unexpectedly returned without TaxSimulationResult');
+  const errorData = typeof payload.error.data === 'string'
+    ? payload.error.data
+    : payload.error.data?.data;
+  assert(errorData, 'live routed tax returned no revert data');
+  const decoded = decodeErrorResult({ abi: handler.abi, data: errorData });
+  assert(
+    decoded.errorName === 'TaxSimulationResult',
+    `live routed tax returned ${decoded.errorName}`,
+  );
+  const [
+    statusBits,
+    failedStage,
+    expectedBuyOut,
+    actualBuyOut,
+    expectedSellOut,
+    actualSellOut,
+    transferSent,
+    transferReceived,
+  ] = decoded.args;
+  const balanceAfter = BigInt(
+    await rpc('eth_getBalance', [deployment.handlerAddress, 'latest']),
+  );
+  assert(
+    balanceBefore === TAX_SAMPLE && balanceAfter === balanceBefore,
+    'deployed Handler live eth_call changed or did not use the exact funded balance',
+  );
+  assert(
+    Number(statusBits) === 7 && Number(failedStage) === 0,
+    `live routed tax failed: statusBits=${statusBits}, failedStage=${failedStage}`,
+  );
+  assert(
+    expectedBuyOut > 0n
+      && actualBuyOut > 0n
+      && expectedSellOut > 0n
+      && actualSellOut > 0n
+      && transferSent > 0n
+      && transferReceived > 0n,
+    'live routed tax returned an empty stage result',
+  );
+  return {
+    token: EXPECTED_DEPENDENCIES.fist,
+    statusBits: Number(statusBits),
+    failedStage: Number(failedStage),
+    expectedBuyOut: expectedBuyOut.toString(),
+    actualBuyOut: actualBuyOut.toString(),
+    expectedSellOut: expectedSellOut.toString(),
+    actualSellOut: actualSellOut.toString(),
+    transferSent: transferSent.toString(),
+    transferReceived: transferReceived.toString(),
+    usedStateOverride: false,
+    balancePreserved: true,
   };
 }
 
@@ -261,6 +569,10 @@ const runtime = `0x${handler.evm.deployedBytecode.object}`;
 const harnessRuntime = `0x${harness.evm.deployedBytecode.object}`;
 
 assert(Number(await rpc('eth_chainId', [])) === CHAIN_ID, 'unexpected PGP chain ID');
+assert(
+  !(CANDIDATE_ONLY && REQUIRE_FUNDED),
+  '--candidate cannot be combined with --require-funded',
+);
 assert((runtime.length - 2) / 2 <= 24_576, 'Handler exceeds EIP-170 runtime limit');
 assert(findAbiFunction(handler.abi, 'owner'), 'owner() is missing');
 assert(findAbiFunction(handler.abi, 'withdrawAllNative'), 'native withdrawal is missing');
@@ -313,6 +625,7 @@ const harnessPassed = decodeFunctionResult({
 });
 assert(harnessPassed === true, 'Handler validation harness returned false');
 const deployment = await validateDeployment(handler, creation);
+const liveRoutedTax = await validateLiveRoutedTax(handler, deployment);
 
 const report = {
   checkedAt: new Date().toISOString(),
@@ -339,6 +652,7 @@ const report = {
     passed: true,
   },
   deployment,
+  liveRoutedTax,
   capabilities: {
     stableAnchorPrice: true,
     routedTax: true,

@@ -543,8 +543,23 @@ Solidity 候选基于 Base/Ethereum internal-anchor Handler 的 ABI、安全骨�
 - deployer 与 on-chain owner 均为
   `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`，nonce 0 可精确推导
   Handler 地址；implementation/admin/beacon 三个 EIP-1967 槽均为零；
-- 部署后 stable-anchor 现价只读矩阵通过，当前余额为 `0 PGA`，尚未
-  funded；生产入口继续关闭。
+- 部署后 stable-anchor 现价只读矩阵通过。
+
+2026-07-25 funded 阶段已验收：
+
+- 充值交易
+  `0x527fb937aa7604e23f1a9b2439ea5af7c1d836cc86354c01f4b53559377decd4`
+  在三个 RPC 与 PGP Explorer API 上均为成功交易；
+- 发送方为已核验 owner
+  `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`，收款方为已验收 Handler
+  `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`，calldata 为空，金额与
+  Handler 当前余额均精确为 `10 PGA`；
+- 三个 RPC 均以真实 funded Handler 完成 FIST 买入、原路线反转卖出和
+  转账三阶段只读测税，返回 `statusBits=7`、`failedStage=0`，未使用
+  state override，调用前后 Handler 链上余额保持不变；
+- Handler 的部署与 funded 门禁已经全部通过，允许进入下述生产入口原子
+  启用；在原子启用、自动化、Bundle、Chrome 与只读主网验收完成前仍不把
+  PGP 标记为最终生产可用。
 
 全部部署门禁通过后，在同一个可审查、可回滚的生产启用提交中原子加入：
 

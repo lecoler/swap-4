@@ -146,6 +146,15 @@
   1490 项单元测试、lint、TypeScript、生产构建、Bundle/首屏硬门禁及 9 类
   首屏复测通过；Control Chrome 实测 Base Swap 无 warning/error、无横向
   溢出，首次 Tooltip 意图前不加载 portal、交互后独立加载并正常显示。
+- 2026-07-25 PGP Handler funded 阶段完成：充值交易
+  `0x527fb937aa7604e23f1a9b2439ea5af7c1d836cc86354c01f4b53559377decd4`
+  已通过 PGP Explorer API 与三个 RPC 复核。发送方为已核验 owner
+  `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`，收款方为 Handler
+  `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`，交易为 calldata 为空的
+  精确 `10 PGA` Native 转账，当前余额也精确为 `10 PGA`。三个 RPC 上
+  使用真实余额执行 FIST 买入、反向卖出、转账三阶段只读测税均返回
+  `statusBits=7`、`failedStage=0`，调用前后余额不变；部署与 funded
+  门禁全部通过，下一阶段为生产入口原子启用。
 - 2026-07-25 PGP Handler 部署阶段完成：用户提供的 checksum 地址
   `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 与部署交易
   `0x204cd8ea6b57814ad904472460856363b3a60bb83bc4f0ef739d3e75ff2aeb18`
@@ -154,8 +163,7 @@
   17,211-byte runtime hash 为
   `0x54d221dbb339819e59156c8f4146696a747c4dda2acaa1c418062e84ac563d42`。
   deployer/owner 一致、nonce 地址推导一致、EIP-1967 三槽为零、部署后
-  stable-anchor 价格通过，当前余额为 0 PGA。生产入口仍关闭，下一门禁为
-  用户精确充值 10 PGA 与 funded 三阶段只读测税。
+  stable-anchor 价格通过；当时余额为 0 PGA，生产入口保持关闭。
 - 2026-07-25 PGP Phase 5 stable-anchor Handler 候选完成：固定 PGP Chain
   ID、WPGA、BTCD、FIST、PGPSwap Factory 与 BTCD Proxy 依赖 runtime，
   以用户批准的 `1 BTCD = 1 USD` 作为纯展示信任锚；Proxy/implementation/

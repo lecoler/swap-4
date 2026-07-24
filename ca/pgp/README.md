@@ -1,9 +1,9 @@
 # PGP Handler 候选
 
 本目录包含 PGP 主网（Chain ID `860621`）专用的 BTCD stable-anchor Handler、
-部署前后只读验证、部署记录与资产提取工具。Handler 已部署并通过未充值阶段
-验收，当前余额为 `0 PGA`；精确 `10 PGA` 充值与 funded 三阶段测税完成前，
-前端生产 Registry、RPC 和网络入口仍不得启用。
+部署前后只读验证、部署记录与资产提取工具。Handler 已部署并收到精确
+`10 PGA`，充值交易、真实余额及买入/卖出/转账三阶段测税已通过三个 RPC
+验收，可以进入前端生产入口原子启用阶段。
 
 ## 信任边界
 
@@ -50,9 +50,12 @@ Proxy 的当前 implementation 和 admin 还会由验证脚本通过 ProxyAdmin
   在广播前校验 Chain ID、bytecode、owner、余额和模拟结果，并要求
   `--confirm-handler`；ERC-20 还要求 `--confirm-token`。
 
-## 部署前验证
+## 验证命令
 
 ```bash
+pnpm run validate:handler:pgp:price:candidate
+pnpm run validate:handler:pgp:security:candidate
+pnpm run validate:handler:pgp:funded
 pnpm run validate:handler:pgp
 pnpm run test:handler:pgp-withdraw
 ```
@@ -88,19 +91,28 @@ pnpm run test:handler:pgp-withdraw
 - 三个 PGP RPC 对交易、receipt、runtime、owner、余额和 EIP-1967
   implementation/admin/beacon 零槽的结果一致；地址也可由 deployer nonce 0
   精确推导。
-- PGP Explorer API 确认交易成功、创建地址和 creator 一致；当前余额为
-  `0 PGA`，尚无充值交易。
+- PGP Explorer API 确认交易成功、创建地址和 creator 一致。
 
 部署地址与 Arbitrum Handler 恰好相同，是同一个 owner 在两条链上使用
 相同 nonce 进行 CREATE 部署产生的链级地址重合；两条链的交易、runtime
 和配置仍分别验证、分别记录，不能跨链替代。
 
-## 充值与后续验收
+## 已验收充值
 
-1. 用户从已核验 owner 单独向已验收 Handler 转入精确 `10 PGA`。
-2. 将完整充值交易哈希写入 `deployments/pgp-mainnet.json`。
-3. 验证充值交易、精确余额和真实余额买入/卖出/转账三阶段只读测税。
-4. funded 门禁全部通过后，才允许原子启用前端生产入口。
+- 充值交易：
+  `0x527fb937aa7604e23f1a9b2439ea5af7c1d836cc86354c01f4b53559377decd4`
+- 充值发送方：
+  `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`
+- 收款 Handler：
+  `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`
+- 交易为 `input=0x` 的 Native PGA 转账，金额与 Handler 当前余额均精确为
+  `10000000000000000000 wei`（`10 PGA`）。
+- 三个 RPC 均返回成功 receipt、相同交易字段与 17,211-byte Handler
+  runtime；真实余额 FIST 买入、反向卖出、转账三阶段返回
+  `statusBits=7`、`failedStage=0`，调用前后链上余额保持不变。
+
+`pnpm run validate:handler:pgp:funded` 会同时复核部署、充值、依赖
+codehash、stable-anchor、精确余额和真实 funded 三阶段测税。
 
 本仓库中的验证脚本不会代用户充值、签名或广播交易。
 
