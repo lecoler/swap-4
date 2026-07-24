@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-状态：参数已冻结、待执行。用户已于 2026-07-24 确认展示名、Native 精度、默认币对、ApprovalSpender、RouteFi 默认值、Multicall3、tax-only Handler、图标复用、0.3% 费用展示边界，以及风险检测/K 线/现价的隐藏规则；已完成 EIP-55、三 RPC Chain ID/runtime、Multicall3、RouteFi Onchain V1、PGP V2 Factory/Router/Pair 和远程图片的初步只读核验。尚未修改生产网络、前端配置、RPC JSON、Handler 候选或静态资产。
+状态：参数已冻结、待执行。用户已于 2026-07-24 确认展示名、Native 精度、默认币对、ApprovalSpender、RouteFi 默认值、Multicall3、tax-only Handler、固定 `10 PGA` 测税样本、图标复用、0.3% 费用展示边界，以及风险检测/K 线/现价的隐藏规则；已完成 EIP-55、三 RPC Chain ID/runtime、Multicall3、RouteFi Onchain V1、PGP V2 Factory/Router/Pair 和远程图片的初步只读核验。尚未修改生产网络、前端配置、RPC JSON、Handler 候选或静态资产。
 
 本文依据 [`../evm-chain-integration-standard.md`](../evm-chain-integration-standard.md)、当前 Base/Ethereum/Arbitrum 接入实现和 PGP Chain 的只读链上结果制定。本文只授权开发计划、只读核验、代码、测试和文档工作，不授权部署合约、充值、Approve、Swap、添加/移除流动性、签名或广播交易。
 
@@ -65,9 +65,9 @@ PGP 仍不是纯配置接入：当前 `EvmHandlerMode` 和 `EvmHandlerProfile.pr
 - `eth_gasPrice` 初次观测为 `25 gwei`，只用于确认 fee 模式，不作为固定 Gas 档；
 - 三个 HTTP endpoint 均支持携带生产 Origin `https://app.muskswap.club` 的 OPTIONS/POST CORS；
 - 三个 endpoint 均返回合法 JSON-RPC Batch 数组；
-- 连续 1/10 个区块样本为约 3 秒节拍，100/1000 个区块窗口平均约 3.27 秒，浏览器统计平均约 3.36 秒。
+- 连续 1/10 个区块样本为约 3 秒节拍，100/1000 个区块窗口平均约 3.27 秒；三 RPC 对同一 5,000 区块窗口复核结果一致，平均为 `3.2922 秒`。
 
-工程候选使用 `expectedBlockTimeMs=3_000`、`probeIntervalMs=3_000`，由共享公式派生活跃刷新 `10_000ms` 和 freshness `20_000ms`。该值必须在 Phase 0 用更长区块样本和链方资料确认，不以单次 RTT 或浏览器平均值替代正式区块节拍。
+工程冻结使用 `expectedBlockTimeMs=3_000`、`probeIntervalMs=3_000`，由共享公式派生活跃刷新 `10_000ms` 和 freshness `20_000ms`。5,000 区块平均值包含未稳定出块间隔，不替代链的约 3 秒目标节拍。
 
 Gas Profile 首版使用空 `presets`，只显示实时“默认”档。不得把观测到的 `25 gwei` 硬编码为固定档，也不得为没有 EIP-1559 的链生成 `maxFeePerGas` / `maxPriorityFeePerGas`。
 
@@ -150,7 +150,7 @@ QuoteEngine 与 SwapExecutor 的源码仍未公开。用户作为合约开发者
 
 ## 4. 参数冻结候选
 
-以下 YAML 是开发候选，不是已批准生产配置。`null` 表示必须解决的缺失项，不得直接替换为零地址：
+以下 YAML 是开发候选，不是已批准生产配置。`geckoNetwork` 和 `nativeUsdOracle` 的 `null` 表示经确认不支持；`handler.address` 的 `null` 表示只能在用户部署后补入，任何场景都不得替换为零地址：
 
 ```yaml
 chain:
@@ -171,7 +171,7 @@ chain:
     url: https://pgp.elastos.io
     iconFile: /assets/chains/pgp.svg
   expectedBlockTimeMs: 3000
-  geckoNetwork: null
+  geckoNetwork: null # confirmed unsupported
   multicall3: 0xEFeeC38B53895D8228e2D63AE6e467C0AD6cd629
   feeConfigVersion: "1"
   uiCapabilities:
@@ -243,13 +243,14 @@ rpc:
 
 handler:
   mode: tax-only
-  address: null
+  address: null # fill only after user deployment and funded verification
   priceMode: none
   poolDetection: false
   routedTax: true
   independentTax: false
-  nativeUsdOracle: null
-  taxSampleWei: null
+  nativeUsdOracle: null # confirmed unsupported
+  taxSamplePga: "10"
+  taxSampleWei: 10000000000000000000
 ```
 
 ## 5. Phase 0：参数确认与生产门禁
@@ -265,17 +266,16 @@ handler:
 7. Native PGA 与 WPGA 复用下载到本地的 PGP 图标。
 8. PGPSwap `0.3%` 只在流动性管理中表述，Swap 主界面不展示。
 9. 风险检测、K 线和现价在 PGP 全部隐藏；不显示入口、弹窗、`--` 或不可用占位，也不发起对应请求。
+10. Handler 固定使用 `10 PGA` 测税，即 `taxSampleWei=10000000000000000000`。
 
 生产接入前仍需完成：
 
-1. 用户冻结 Handler `taxSampleWei`，其金额应足够覆盖 PGA→FIST 买入、反向卖出及转账测税，又不得造成不必要的 Handler 资金暴露。
-2. 创建 tax-only Handler 候选，完成编译、state override、安全向量和只读测税；由用户自行部署并充值后，记录部署地址、部署交易和充值交易。
-3. 按用户提供的来源下载 PGP/PGPSwap/FIST 图片，完成本地化、优化和静态资源校验。
-4. 用至少 5,000 个区块重新采样正式区块节拍，冻结 `expectedBlockTimeMs` 及派生刷新周期。
-5. 对三个 RPC 重新验证生产 Origin、Chain ID、Batch、`eth_call`、`eth_estimateGas`、`eth_getLogs`、receipt、限流和跨供应商 failover。
-6. 完成 RouteFi 多金额档位、ApprovalSpender allowance、feeMode 和确定性 revert 兼容性测试。
+1. 创建 tax-only Handler 候选，完成编译、state override、安全向量和只读测税；由用户自行部署并精确充值 `10 PGA` 后，记录部署地址、部署交易和充值交易。
+2. 按用户提供的来源下载 PGP/PGPSwap/FIST 图片，完成本地化、优化和静态资源校验。
+3. 对三个 RPC 重新验证生产 Origin、Chain ID、Batch、`eth_call`、`eth_estimateGas`、`eth_getLogs`、receipt、限流和跨供应商 failover。
+4. 完成 RouteFi 多金额档位、ApprovalSpender allowance、feeMode 和确定性 revert 兼容性测试。
 
-门禁：`taxSampleWei`、tax-only Handler 候选及部署/funded 验收、RPC 长样本与自动化回归任一未完成时，不把 PGP 标记为生产可用。
+门禁：tax-only Handler 候选及部署/精确 `10 PGA` funded 验收、RPC 与自动化回归任一未完成时，不把 PGP 标记为生产可用。
 
 ## 6. Phase 1：Multicall 与基础运行时兼容
 
@@ -429,7 +429,8 @@ Solidity 候选基于现有 Handler 的安全骨架裁剪：
 - 保留同一笔模拟内的买入、反向卖出、转账三阶段 routed tax 计算；
 - 移除 Oracle、Sequencer、Native USD、token 当前价、池发现和 spot reader，避免无可靠数据时输出伪价格；
 - Route 依赖 PGP V2 Pair 时，只消费 QuoteEngine 返回的 Route 并用 Factory `getPair` 交叉校验，禁止本地推导 Pair；
-- `taxSampleWei` 由用户在部署前冻结，并写入部署配置、验证脚本和文档。
+- 固定 `PREFUNDED_TAX_SIMULATION_AMOUNT=10 ether`，即 `taxSampleWei=10000000000000000000`；部署配置、前端 Profile、验证脚本和文档必须保持一致；
+- funded 验证要求 Handler 余额精确等于 `10 PGA`，拒绝不足或意外超额余额；提款脚本继续保留并覆盖测试，任何脚本不得自动充值。
 
 前端能力模型需解除“存在 Handler 就必须存在 priceMode”的耦合。影响最小的方案是增加 `tax-only` Handler capability，并允许 `EvmHandlerProfile.priceMode='none'`：
 
@@ -540,11 +541,11 @@ pnpm run test:handler:pgp-withdraw
 
 | 阶段 | 估算 | 外部依赖 |
 | --- | ---: | --- |
-| Phase 0 剩余复核 | 0.5–1 天 | `taxSampleWei`、长区块/RPC 样本 |
+| Phase 0 剩余复核 | 0.5–1 天 | RPC 运行时与 failover |
 | per-chain Multicall3 配置 | 0.5–1 天 | 已验证 PGP Multicall3 |
 | 链配置、资产、RouteFi | 1–1.5 天 | 固定 ABI/runtime hash |
 | PGPSwap V2 | 1–1.5 天 | 无新增外部参数 |
-| tax-only Handler 候选 | 2–3 天 | `taxSampleWei` |
+| tax-only Handler 候选 | 2–3 天 | 无新增外部参数 |
 | 自动化、Bundle、Chrome | 1.5–2 天 | 稳定 RPC |
 | 人工主网写入 | 0.5–1 天 | 用户钱包、小额 PGA/FIST |
 
@@ -560,7 +561,7 @@ PGP 接入完成必须同时满足：
 - RouteFi Exact Input/Output、hashRoute、ApprovalSpender、固定 Route、Swap `eth_call`/`eth_estimateGas` 通过；
 - PGP V2 始终通过 Factory `getPair` 取 Pair，不存在本地计算路径；
 - PGPSwap “池交易费 0.3%”只显示在流动性管理，Swap 主界面不显示；
-- tax-only Handler 已完成候选验证、用户部署、充值与 funded 三阶段验收，且没有 Handler 当前价调用；
+- tax-only Handler 已完成候选验证、用户部署、精确 `10 PGA` 充值与 funded 三阶段验收，且没有 Handler 当前价调用；
 - PGP 风险检测、K 线和现价完全隐藏，无入口、弹窗、占位或后台请求；切回支持链后功能不受影响；
 - 所有远程图标已下载、优化并通过静态资源门禁，生产运行时不访问这些图片 URL；
 - PGP Profile 独立动态加载，其他链首屏、功能、缓存和性能无回退；
