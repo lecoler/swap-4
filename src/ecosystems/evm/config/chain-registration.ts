@@ -69,6 +69,16 @@ export interface EvmRouteFiProfile<TChainId extends number = number> {
   };
   readonly defaultSlippageBps: number;
   readonly defaultDeadlineSeconds: number;
+  readonly venueMetadata?: Readonly<
+    Record<
+      string,
+      {
+        readonly label: string;
+        readonly iconSrc?: string;
+      }
+    >
+  >;
+  readonly unknownVenueLabel?: string;
 }
 
 export interface EvmHandlerProfile<TChainId extends number = number> {

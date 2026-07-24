@@ -21,6 +21,16 @@ export interface RouteFiOnchainEnabledConfig {
   };
   defaultSlippageBps: number;
   defaultDeadlineSeconds: number;
+  venueMetadata?: Readonly<
+    Record<
+      string,
+      {
+        readonly label: string;
+        readonly iconSrc?: string;
+      }
+    >
+  >;
+  unknownVenueLabel?: string;
 }
 
 export interface RouteFiOnchainDisabledConfig {

@@ -45,5 +45,15 @@ describe('X Layer candidate evidence fixture', () => {
     expect(evidence.v2Dexes.some((dex) => dex.key.includes('quick'))).toBe(false);
     expect(evidence.routeFi.potatoVenueKey).toMatch(/^0x[0-9a-f]{64}$/);
     expect(evidence.routeFi.quickswapVenueKey).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(evidence.routeFi.algebraDirectSample).toMatchObject({
+      protocolType: 6,
+      tokenIn: evidence.contracts.usdc.address,
+      tokenOut: evidence.contracts.weth.address,
+      fee: 1836,
+      poolHops: 1,
+    });
+    expect(evidence.routeFi.algebraDirectSample.adapterData).toMatch(
+      /^0x[0-9a-f]{256}$/,
+    );
   });
 });

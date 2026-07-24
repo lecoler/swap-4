@@ -1,7 +1,11 @@
 import { ZERO_ADDRESS } from '../../../config/chains';
 import type { Address } from '../types';
 import { decodeRouteFiAdapterData, type RouteFiDecodedV4Pool } from './adapter-data';
-import { ProtocolType, routeFiProtocolLabel } from './protocol-label';
+import {
+  ProtocolType,
+  routeFiProtocolLabel,
+  type RouteFiVenuePresentation,
+} from './protocol-label';
 import type { RouteFiOnchainRoute } from './types';
 
 export interface RouteFiAdvancedRouteDetails {
@@ -14,6 +18,7 @@ export interface RouteFiAdvancedRouteLegDetail {
   index: number;
   protocolType: number;
   protocolLabel: string;
+  protocolIconSrc?: string;
   venueKey: `0x${string}`;
   adapter: Address;
   tokenIn: Address;
@@ -35,7 +40,10 @@ function shouldShowPoolAddress(protocolType: number, pool: Address): boolean {
   return protocolType !== ProtocolType.NATIVE_BRIDGE && !isZeroAddress(pool);
 }
 
-export function buildRouteFiAdvancedRouteDetails(route: RouteFiOnchainRoute): RouteFiAdvancedRouteDetails {
+export function buildRouteFiAdvancedRouteDetails(
+  route: RouteFiOnchainRoute,
+  presentation?: RouteFiVenuePresentation,
+): RouteFiAdvancedRouteDetails {
   return {
     routeHash: route.routeHash,
     poolHopCount: route.poolHopCount,
@@ -46,7 +54,9 @@ export function buildRouteFiAdvancedRouteDetails(route: RouteFiOnchainRoute): Ro
       return {
         index,
         protocolType: leg.protocolType,
-        protocolLabel: routeFiProtocolLabel(leg),
+        protocolLabel: routeFiProtocolLabel(leg, presentation),
+        protocolIconSrc:
+          presentation?.venueMetadata?.[leg.venueKey.toLowerCase()]?.iconSrc,
         venueKey: leg.venueKey,
         adapter: leg.adapter,
         tokenIn: leg.tokenIn,

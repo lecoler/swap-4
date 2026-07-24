@@ -42,5 +42,35 @@ describe('routeFiProtocolLabel', () => {
     expect(routeFiProtocolLabel({ protocolType: 0, venueKey: `0x${'0'.repeat(64)}` })).toBe('V2-like');
     expect(routeFiProtocolLabel({ protocolType: 1 })).toBe('V3-like');
     expect(routeFiProtocolLabel({ protocolType: 2 })).toBe('Infinity CL');
+    expect(routeFiProtocolLabel({ protocolType: 6 })).toBe('Algebra V3');
+  });
+
+  it('uses chain profile metadata without changing global BSC venue labels', () => {
+    const xLayerPresentation = {
+      venueMetadata: {
+        [routeFiVenueKey('POTATO_V2')]: {
+          label: 'PotatoSwap V2',
+          iconSrc: '/assets/pools/potatoswap.webp',
+        },
+      },
+      unknownVenueLabel: 'X Layer venue',
+    };
+
+    expect(
+      routeFiProtocolLabel(
+        { protocolType: 0, venueKey: routeFiVenueKey('POTATO_V2') },
+        xLayerPresentation,
+      ),
+    ).toBe('PotatoSwap V2');
+    expect(
+      routeFiProtocolLabel(
+        { protocolType: 6, venueKey: routeFiVenueKey('UNKNOWN_X_LAYER') },
+        xLayerPresentation,
+      ),
+    ).toBe('X Layer venue');
+    expect(routeFiProtocolLabel({
+      protocolType: 0,
+      venueKey: routeFiVenueKey('PANCAKE_V2'),
+    })).toBe('Pancake V2');
   });
 });

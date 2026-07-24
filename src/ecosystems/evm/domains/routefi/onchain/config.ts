@@ -18,6 +18,8 @@ export function getRouteFiOnchainConfig(chainId: number): RouteFiOnchainConfig {
     contracts: profile.contracts,
     defaultSlippageBps: profile.defaultSlippageBps,
     defaultDeadlineSeconds: profile.defaultDeadlineSeconds,
+    venueMetadata: profile.venueMetadata,
+    unknownVenueLabel: profile.unknownVenueLabel,
   };
 }
 

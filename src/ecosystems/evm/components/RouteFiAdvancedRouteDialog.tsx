@@ -5,9 +5,11 @@ import { buildRouteFiAdvancedRouteDetails, type RouteFiAdvancedRouteLegDetail } 
 import { t } from '../../../shared/i18n';
 import { BaseDialog } from '../../../shared/components/BaseDialog';
 import { CopyIconButton } from '../../../shared/components/CopyIconButton';
+import { getRouteFiOnchainConfig } from '../domains/routefi/onchain/config';
 
 interface RouteFiAdvancedRouteDialogProps {
   open: boolean;
+  chainId?: number;
   route: RouteFiOnchainRoute;
   tokens?: Token[];
   tokenIn?: Token;
@@ -58,6 +60,7 @@ function RouteLeg({ leg, tokensByAddress }: { leg: RouteFiAdvancedRouteLegDetail
     <li class="routefi-route-leg">
       <div class="routefi-route-leg-header">
         <span>{t('#{{index}}', { index: leg.index + 1 })}</span>
+        {leg.protocolIconSrc ? <img class="asset-icon dex-type-icon" src={leg.protocolIconSrc} alt="" /> : null}
         <strong>{leg.protocolLabel}</strong>
         <em>
           {tokenIn} -&gt; {tokenOut}
@@ -84,7 +87,13 @@ function RouteLeg({ leg, tokensByAddress }: { leg: RouteFiAdvancedRouteLegDetail
 }
 
 export function RouteFiAdvancedRouteDialog(props: RouteFiAdvancedRouteDialogProps) {
-  const details = buildRouteFiAdvancedRouteDetails(props.route);
+  const routeConfig = props.chainId
+    ? getRouteFiOnchainConfig(props.chainId)
+    : undefined;
+  const details = buildRouteFiAdvancedRouteDetails(
+    props.route,
+    routeConfig?.enabled ? routeConfig : undefined,
+  );
   const tokensByAddress = tokenMap([props.tokenIn, props.tokenOut, ...(props.tokens ?? [])]);
 
   return (

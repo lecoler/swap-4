@@ -8,6 +8,7 @@ export const ProtocolType = {
   CUSTOM_ROUTER: 3,
   UNISWAP_V4: 4,
   NATIVE_BRIDGE: 5,
+  ALGEBRA_V3: 6,
 } as const;
 
 const PROTOCOL_LABELS: Record<number, string> = {
@@ -17,6 +18,7 @@ const PROTOCOL_LABELS: Record<number, string> = {
   [ProtocolType.CUSTOM_ROUTER]: 'Custom Router',
   [ProtocolType.UNISWAP_V4]: 'Uniswap V4',
   [ProtocolType.NATIVE_BRIDGE]: 'Native Bridge',
+  [ProtocolType.ALGEBRA_V3]: 'Algebra V3',
 };
 
 const VENUE_LABELS: Record<string, string> = {
@@ -38,26 +40,43 @@ const VENUE_KEY_LABELS = Object.fromEntries(
 
 export type RouteFiVenueName = keyof typeof VENUE_LABELS;
 export type RouteFiProtocolLike = Pick<RouteFiOnchainRouteLeg, 'protocolType'> & Partial<Pick<RouteFiOnchainRouteLeg, 'venueKey'>>;
+export interface RouteFiVenuePresentation {
+  readonly venueMetadata?: Readonly<Record<string, { readonly label: string; readonly iconSrc?: string }>>;
+  readonly unknownVenueLabel?: string;
+}
 
 export function routeFiVenueKey(name: RouteFiVenueName | string): `0x${string}` {
   return keccak256(toBytes(name));
 }
 
-export function routeFiProtocolLabel(legOrProtocolType: RouteFiProtocolLike): string {
+export function routeFiProtocolLabel(
+  legOrProtocolType: RouteFiProtocolLike,
+  presentation?: RouteFiVenuePresentation,
+): string {
   if (legOrProtocolType.protocolType === ProtocolType.NATIVE_BRIDGE) return PROTOCOL_LABELS[ProtocolType.NATIVE_BRIDGE];
   // protocolType=0 只是 V2-like，必须优先按 venueKey 细分真实 DEX。
-  const venueLabel = legOrProtocolType.venueKey ? VENUE_KEY_LABELS[legOrProtocolType.venueKey.toLowerCase()] : undefined;
+  const venueKey = legOrProtocolType.venueKey?.toLowerCase();
+  const venueLabel = venueKey
+    ? presentation?.venueMetadata?.[venueKey]?.label ?? VENUE_KEY_LABELS[venueKey]
+    : undefined;
   if (venueLabel) return venueLabel;
+  if (venueKey && presentation?.unknownVenueLabel) return presentation.unknownVenueLabel;
   return PROTOCOL_LABELS[legOrProtocolType.protocolType] ?? `Protocol #${legOrProtocolType.protocolType}`;
 }
 
-export function buildRouteFiProtocolLabels(legs: readonly RouteFiProtocolLike[]): string[] {
+export function buildRouteFiProtocolLabels(
+  legs: readonly RouteFiProtocolLike[],
+  presentation?: RouteFiVenuePresentation,
+): string[] {
   // RoutePath 按下标把协议绑定到每一跳；这里不能去重，否则重复 DEX 多跳会错位。
-  return legs.map((leg) => routeFiProtocolLabel(leg));
+  return legs.map((leg) => routeFiProtocolLabel(leg, presentation));
 }
 
-export function buildRouteFiRouteLabel(legs: readonly RouteFiProtocolLike[]): string {
+export function buildRouteFiRouteLabel(
+  legs: readonly RouteFiProtocolLike[],
+  presentation?: RouteFiVenuePresentation,
+): string {
   // routeLabel 是摘要文案，相邻或重复协议可以压缩，避免详情标题重复冗长。
-  const labels = Array.from(new Set(buildRouteFiProtocolLabels(legs)));
+  const labels = Array.from(new Set(buildRouteFiProtocolLabels(legs, presentation)));
   return labels.length ? labels.join(' -> ') : 'RouteFi Onchain';
 }

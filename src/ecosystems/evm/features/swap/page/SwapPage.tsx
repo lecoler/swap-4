@@ -1840,6 +1840,7 @@ export function SwapPage(props: SwapPageProps) {
       {RouteFiAdvancedRouteDialog && routeDetailsRoute ? (
         <RouteFiAdvancedRouteDialog
           open={routeDetailsOpen}
+          chainId={chainId}
           route={routeDetailsRoute}
           tokens={tokens}
           tokenIn={tokenIn}

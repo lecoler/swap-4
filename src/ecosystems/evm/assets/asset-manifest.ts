@@ -143,6 +143,11 @@ const poolAssets: Record<string, AssetInfo> = {
   fourmeme: { label: 'FourMeme', src: '/assets/pools/fourmemev2.webp' },
   flap: { label: 'Flap', src: '/assets/pools/flap.png' },
   pgpswap: { label: 'PGPSwap V2', src: '/assets/pools/pgpswap.webp' },
+  potatoswap: { label: 'PotatoSwap V2', src: '/assets/pools/potatoswap.webp' },
+  dyorswap: { label: 'DYORSwap V2', src: '/assets/pools/dyorswap.webp' },
+  xls: { label: 'XLS V2', src: '/assets/pools/xls.webp' },
+  okie: { label: 'OKIE V2', src: '/assets/pools/okiev2.webp' },
+  quickswap: { label: 'QuickSwap Algebra V3', src: '/assets/pools/QuickSwap.avif' },
 };
 
 export function getChainAsset(chainId: number): AssetInfo {
@@ -183,6 +188,11 @@ export function getPoolAsset(label: string | undefined): AssetInfo | undefined {
   if (normalized.includes('four') || normalized.includes('fourmeme')) return poolAssets.fourmeme;
   if (normalized.includes('flap')) return poolAssets.flap;
   if (normalized.includes('pgpswap')) return poolAssets.pgpswap;
+  if (normalized.includes('potatoswap')) return poolAssets.potatoswap;
+  if (normalized.includes('dyorswap')) return poolAssets.dyorswap;
+  if (normalized === 'xls' || normalized.startsWith('xlsv2')) return poolAssets.xls;
+  if (normalized.includes('okie')) return poolAssets.okie;
+  if (normalized.includes('quickswap') || normalized.includes('algebra')) return poolAssets.quickswap;
   if (normalized.includes('uniswap') && normalized.includes('v4')) return poolAssets.uniswapv4;
   if (normalized.includes('uniswap') && normalized.includes('v3')) return poolAssets.uniswapv3;
   if (normalized.includes('uniswap')) return poolAssets.uniswapv2;

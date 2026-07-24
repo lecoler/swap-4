@@ -82,6 +82,11 @@ describe('asset manifest', () => {
     expect(getPoolAsset('FourMeme')?.src).toBe('/assets/pools/fourmemev2.webp');
     expect(getPoolAsset('Flap')?.src).toBe('/assets/pools/flap.png');
     expect(getPoolAsset('PGPSwap V2')?.src).toBe('/assets/pools/pgpswap.webp');
+    expect(getPoolAsset('PotatoSwap V2')?.src).toBe('/assets/pools/potatoswap.webp');
+    expect(getPoolAsset('DYORSwap V2')?.src).toBe('/assets/pools/dyorswap.webp');
+    expect(getPoolAsset('XLS V2')?.src).toBe('/assets/pools/xls.webp');
+    expect(getPoolAsset('OKIE V2')?.src).toBe('/assets/pools/okiev2.webp');
+    expect(getPoolAsset('QuickSwap Algebra V3')?.src).toBe('/assets/pools/QuickSwap.avif');
     expect(getPoolAsset('Unknown')).toBeUndefined();
   });
 });

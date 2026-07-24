@@ -165,8 +165,8 @@ export class RouteFiOnchainQuoteSource implements QuoteSource {
     }
 
     const previewRequest = buildOnchainPreviewRequest(context, params);
-    const routeLabel = buildRouteFiRouteLabel(quote.route.legs);
-    const routeProtocols = buildRouteFiProtocolLabels(quote.route.legs);
+    const routeLabel = buildRouteFiRouteLabel(quote.route.legs, config);
+    const routeProtocols = buildRouteFiProtocolLabels(quote.route.legs, config);
     const preview = buildOnchainPreview(options.requestKey, previewRequest, quote, routeLabel, routeProtocols);
     const raw: RouteFiOnchainRawQuote = { params, quote, config };
     if (__DEV_EVENT_LOG__) {
@@ -289,11 +289,11 @@ export function buildRouteFiQuoteResultFromRaw(input: {
   if (!input.quote.route.legs.length) throw new Error('QUOTE_ROUTE_INVALID');
   const params = buildQuoteParams(input.context);
   const previewRequest = buildOnchainPreviewRequest(input.context, params);
-  const routeLabel = buildRouteFiRouteLabel(input.quote.route.legs);
-  const routeProtocols = buildRouteFiProtocolLabels(input.quote.route.legs);
-  const preview = buildOnchainPreview(input.requestKey, previewRequest, input.quote, routeLabel, routeProtocols);
   const config = getRouteFiOnchainConfig(input.context.chainId);
   if (!config.enabled) throw new QuoteUnsupportedError(config.reason);
+  const routeLabel = buildRouteFiRouteLabel(input.quote.route.legs, config);
+  const routeProtocols = buildRouteFiProtocolLabels(input.quote.route.legs, config);
+  const preview = buildOnchainPreview(input.requestKey, previewRequest, input.quote, routeLabel, routeProtocols);
   const raw: RouteFiOnchainRawQuote = { params, quote: input.quote, config };
   return {
     sourceId: 'routefi',

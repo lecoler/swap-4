@@ -1,0 +1,29 @@
+import type { EvmRouteFiProfile } from '../../chain-registration';
+import {
+  X_LAYER_CHAIN_ID,
+  X_LAYER_POTATOSWAP_VENUE_KEY,
+  X_LAYER_QUICKSWAP_VENUE_KEY,
+  X_LAYER_ROUTEFI_QUOTE_ENGINE_ADDRESS,
+  X_LAYER_ROUTEFI_SWAP_EXECUTOR_ADDRESS,
+} from './addresses';
+
+export const X_LAYER_ROUTEFI_PROFILE = {
+  chainId: X_LAYER_CHAIN_ID,
+  contracts: {
+    quoteEngine: X_LAYER_ROUTEFI_QUOTE_ENGINE_ADDRESS,
+    swapExecutor: X_LAYER_ROUTEFI_SWAP_EXECUTOR_ADDRESS,
+  },
+  defaultSlippageBps: 100,
+  defaultDeadlineSeconds: 300,
+  venueMetadata: {
+    [X_LAYER_POTATOSWAP_VENUE_KEY]: {
+      label: 'PotatoSwap V2',
+      iconSrc: '/assets/pools/potatoswap.webp',
+    },
+    [X_LAYER_QUICKSWAP_VENUE_KEY]: {
+      label: 'QuickSwap Algebra V3',
+      iconSrc: '/assets/pools/QuickSwap.avif',
+    },
+  },
+  unknownVenueLabel: 'X Layer venue',
+} as const satisfies EvmRouteFiProfile<typeof X_LAYER_CHAIN_ID>;
