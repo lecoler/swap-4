@@ -35,13 +35,13 @@ Arbitrum One 可按“标准 EVM 链”接入，继续复用现有 EVM Swap、Ro
 | 原生币 | ETH | 工程冻结为 `Ether / ETH / 18` |
 | WETH | `0x82aF49447D8a07e3bd95BD0d56f35241523fBab1` | checksum、官方部署资料、双 RPC runtime、metadata 已通过 |
 | USDC | `0xaf88d065e77c8cC2239327C5EDb3A432268e5831` | checksum、Circle 官方资料、双 RPC runtime、metadata 已通过 |
-| USDT | `0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9` | 地址和 runtime 通过；链上当前 metadata 为 `USD₮0 / USD₮0 / 6`，需用户确认 UI 命名 |
+| USD₮0（用户原始参数称 USDT） | `0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9` | 地址和 runtime 通过；用户已确认以链上 `USD₮0 / USD₮0 / 6` 为准，不保留 USDT 别名 |
 | DAI | `0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1` | checksum、双 RPC runtime、metadata 已通过；协议身份仍需保存正式来源 |
 | RouteFi QuoteEngine | `0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09` | checksum、双 RPC runtime 已通过；ABI/Proxy/真实 route 仍需 Phase 0 验证 |
 | RouteFi SwapExecutor / approve spender | `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` | checksum、双 RPC runtime 已通过；spender/ABI/Proxy 仍需 Phase 0 验证 |
-| Uniswap V2 Router02 | `0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24` | 与 Uniswap 官方 Arbitrum 地址一致；用户值为全小写，代码录入前需确认 EIP-55 候选 |
+| Uniswap V2 Router02 | `0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24` | 与 Uniswap 官方 Arbitrum 地址一致；用户已确认代码使用 EIP-55 候选 |
 | Uniswap V3 SwapRouter02 | `0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45` | checksum、Uniswap 官方资料、双 RPC runtime 已通过 |
-| V3 fee | `0.3% / 0.05% / 0.01% / 1%` | fee 值与 tick spacing 已知；默认项暂按首项 `0.3%`，需用户确认 |
+| V3 fee | `0.3% / 0.05% / 0.01% / 1%` | fee 值与 tick spacing 已知；用户已确认默认项为首项 `0.3%` |
 | GasPrice | 默认 / 中 `0.03` / 快 `0.1` / 即时 `0.5` gwei | 默认档为实时 `eth_gasPrice`；中映射现有 `standard` 固定档 |
 | RPC | `https://open-platform.nodereal.io/1511301e49674c9e80120aa432c15eca/arbitrum-nitro/` | 用户确认 key 已做白名单；Chain ID 与读取通过，HTTP Batch 未通过 |
 
@@ -78,14 +78,14 @@ Arbitrum One 可按“标准 EVM 链”接入，继续复用现有 EVM Swap、Ro
 | --- | --- | ---: |
 | WETH | `0x82aF49447D8a07e3bd95BD0d56f35241523fBab1` | 2,092 |
 | USDC | `0xaf88d065e77c8cC2239327C5EDb3A432268e5831` | 1,852 |
-| USD₮0（用户称 USDT） | `0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9` | 2,141 |
+| USD₮0 | `0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9` | 2,141 |
 | DAI | `0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1` | 4,926 |
 | RouteFi QuoteEngine | `0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09` | 14,655 |
 | RouteFi SwapExecutor | `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` | 22,092 |
 | Uniswap V2 Router02 | `0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24` | 17,891 |
 | Uniswap V3 SwapRouter02 | `0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45` | 24,497 |
 
-V2 Router02 的 EIP-55 候选为 `0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24`。该候选仅用于展示核验结果；在用户确认前，不用它替换用户原始值或写入代码。
+V2 Router02 的 EIP-55 代码值已由用户确认为 `0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24`。用户原始全小写值继续保留在第 2 节用于审计，不反向改写。
 
 待作为工程补充项继续核验的地址：
 
@@ -107,7 +107,7 @@ V2 Router02 的 EIP-55 候选为 `0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24`。
 | `0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9` | USD₮0 | USD₮0 | 6 |
 | `0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1` | Dai Stablecoin | DAI | 18 |
 
-不得仅按 `USDT` symbol 套用 Ethereum USDT 的 reset-to-zero 授权策略。Phase 0 必须按 Chain ID `42161` 和完整地址实测 allowance 非零且不足时的授权行为，再决定使用标准单笔授权还是链级地址策略。
+不得因为该地址曾使用 USDT 名称，就套用 Ethereum USDT 的 reset-to-zero 授权策略。Phase 0 必须按 Chain ID `42161` 和完整地址实测 allowance 非零且不足时的授权行为，再决定使用标准单笔授权还是链级地址策略。
 
 ### 3.4 RPC、区块时间和刷新参数
 
@@ -119,19 +119,19 @@ V2 Router02 的 EIP-55 候选为 `0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24`。
 - 快速刷新只在当前链、页面可见、存在有效金额与活动请求时运行；禁止请求重叠。默认 GasPrice 查询加入 Handler 现价同一调度 tick，固定 Gas 档不轮询。
 - `833ms` 是高频配置，Phase 5 必须验证 NodeReal 限流、失败退避、后台页暂停和低端设备主线程开销。若需调整，不得静默改成任意常量，必须更新正式区块时间或统一调度策略并重新评审所有链。
 
-## 4. 待用户确认的冻结项
+## 4. 用户已确认的冻结项
 
-以下项目不阻止生成 Handler 候选以外的准备工作，但在对应配置写入生产代码前必须确认：
+用户于 2026-07-24 确认：
 
-1. `0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9` 的 UI 名称采用链上当前 `USD₮0`，还是为用户识别保留 `USDT` 别名。建议主 symbol 使用 `USD₮0`，可在描述中注明“原 Arbitrum USDT”。
-2. 确认 V2 Router02 EIP-55 候选 `0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24` 可用于代码配置。
-3. 默认输出币建议使用原生 USDC `0xaf88d065e77c8cC2239327C5EDb3A432268e5831`。
-4. V3 默认 fee 建议按用户顺序取第一项 `0.3%`。
-5. RouteFi 默认值建议沿用当前 `100 bps / 300 秒`。
-6. `expectedBlockTimeMs=250`、活跃刷新 `833ms`、缓存过期 `1,666ms` 以链上样本冻结；正式实施前再采样一次。
-7. Handler 建议沿用 `taxSampleWei=100_000_000_000_000`（`0.0001 ETH`）、`maxOracleStaleSeconds=3600`，Sequencer 恢复宽限期需依据 Chainlink 推荐与 Base 实现冻结。
-8. 补充或确认 Arbitrum 链图。当前本地已发现 `public/assets/tokens/42161/` 下的 WETH、USDC、USDT、DAI 图片，但这些文件尚未纳入 Git，实施时需确认来源、USD₮0 命名与视觉内容；原生 ETH 图片优先复用现有同一资产图，不复制远程热链。
-9. 当前只有一个生产级第三方 RPC。可先以 NodeReal 作为唯一启用节点，但上线前建议再提供一个不同供应商 fallback；官方公共 RPC只作为验证源或明确批准后的低优先级 fallback。
+1. `0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9` 严格使用链上 `USD₮0` 名称和 symbol，不保留 USDT 别名。
+2. V2 Router02 在代码中使用 EIP-55 值 `0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24`。
+3. 默认输出币使用原生 USDC `0xaf88d065e77c8cC2239327C5EDb3A432268e5831`。
+4. V3 默认 fee 按用户顺序取第一项 `0.3%`。
+5. RouteFi 默认值沿用当前 `100 bps / 300 秒`。
+6. `expectedBlockTimeMs=250`、活跃刷新 `833ms`、缓存过期 `1,666ms` 以链上样本冻结；实施前重新采样只用于发现链参数变化，不再重复请求相同产品决策。
+7. Handler 使用 `taxSampleWei=100_000_000_000_000`（`0.0001 ETH`）、`maxOracleStaleSeconds=3600` 和 `sequencerGracePeriodSeconds=3600`。
+8. 链图使用 Arbitrum 官方 Brand Kit 的 `public/assets/chains/arbitrum.svg`；WETH、USDC、DAI 使用 `public/assets/tokens/42161/` 本地图片；USD₮0 使用官方资产整理得到的 `public/assets/tokens/42161/usdt0.svg`；原生 ETH 复用 `public/assets/native/ethereum.png`。
+9. 初始生产 RPC 只启用用户提供的 NodeReal endpoint，明确记录 `supportsBatch=false`；Arbitrum 官方 RPC 仅作独立只读验证源。缺少第二供应商 fallback 不阻塞候选开发，但增加前必须单独验收。
 
 ## 5. 计划冻结参数
 
@@ -142,7 +142,7 @@ chain:
   chainId: 42161
   key: arbitrum
   name: Arbitrum One
-  iconFile: <待确认本地链图>
+  iconFile: public/assets/chains/arbitrum.svg
   nativeCurrency:
     name: Ether
     symbol: ETH
@@ -164,11 +164,11 @@ chain:
 commonTokens:
   defaultTokenOut: 0xaf88d065e77c8cC2239327C5EDb3A432268e5831
   items:
-    - { kind: native, symbol: ETH, name: Ether, decimals: 18 }
-    - { address: 0x82aF49447D8a07e3bd95BD0d56f35241523fBab1, symbol: WETH, decimals: 18 }
-    - { address: 0xaf88d065e77c8cC2239327C5EDb3A432268e5831, symbol: USDC, decimals: 6 }
-    - { address: 0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9, symbol: <USD₮0或USDT待确认>, decimals: 6 }
-    - { address: 0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1, symbol: DAI, decimals: 18 }
+    - { kind: native, symbol: ETH, name: Ether, decimals: 18, iconFile: public/assets/native/ethereum.png }
+    - { address: 0x82aF49447D8a07e3bd95BD0d56f35241523fBab1, symbol: WETH, decimals: 18, iconFile: public/assets/tokens/42161/weth.png }
+    - { address: 0xaf88d065e77c8cC2239327C5EDb3A432268e5831, symbol: USDC, decimals: 6, iconFile: public/assets/tokens/42161/usdc.png }
+    - { address: 0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9, symbol: USD₮0, decimals: 6, iconFile: public/assets/tokens/42161/usdt0.svg }
+    - { address: 0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1, symbol: DAI, decimals: 18, iconFile: public/assets/tokens/42161/dai.png }
 
 routeFi:
   quoteEngine: 0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09
@@ -216,7 +216,7 @@ handler:
   nativeUsdOracleDecimals: 8
   maxOracleStaleSeconds: 3600
   sequencerFeed: 0xFdB631F5EE196F0ed6FAa767959853A9F217697D
-  sequencerGracePeriodSeconds: <Phase 0冻结>
+  sequencerGracePeriodSeconds: 3600
   taxSampleWei: 100000000000000
 ```
 
@@ -224,7 +224,7 @@ handler:
 
 ### Phase 0：参数冻结与安全门禁
 
-1. 由用户确认第 4 节九项待冻结内容。
+1. 已完成：用户确认第 4 节九项冻结内容。
 2. 对全部地址保存 Chain ID、用户原始值、EIP-55、官方来源、runtime 长度/hash、验证 RPC 与日期。
 3. 检查 WETH、USDC、USD₮0、DAI、RouteFi、DEX、Oracle、Sequencer、Multicall3 的 EIP-1967 implementation/admin/beacon 槽；如为 Proxy，记录 implementation runtime 与升级风险。
 4. 验证 WETH9 `deposit()` / `withdraw(uint256)`、Multicall3 aggregate、Token metadata 与 GeckoTerminal network slug。
@@ -234,7 +234,7 @@ handler:
 8. 校验 Chainlink ETH/USD decimals、heartbeat、stale 行为；校验 Sequencer Feed 状态、启动时间和恢复 grace period。
 9. 再采样至少 5,000 个区块，冻结 `expectedBlockTimeMs` 与派生刷新值。
 
-门禁：Token 身份、RouteFi ABI/spender、Oracle/Sequencer、默认币、V3 默认 fee 任一未确认，不进入生产 Profile。
+门禁：Token 身份、RouteFi ABI/spender、Oracle/Sequencer 任一链上核验失败，不进入生产 Profile。默认币、V3 默认 fee 和刷新参数已由用户冻结。
 
 ### Phase 1：Arbitrum Handler 候选
 
@@ -412,7 +412,7 @@ Chrome 只读验收：
 
 Arbitrum One 接入完成必须同时满足：
 
-- 第 4 节待确认参数全部冻结；
+- 第 4 节参数已由用户全部冻结；
 - 所有地址具备 EIP-55、官方来源、双 RPC runtime、身份和 Proxy 证据；
 - RouteFi Onchain V1、spender、报价与模拟执行通过；
 - USD₮0 名称和授权策略按 Chain ID + 完整地址实现；

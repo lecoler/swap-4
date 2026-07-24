@@ -1,0 +1,12 @@
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <path d="M128 256C198.696 256 256 198.696 256 128C256 57.304 198.688 0 128 0C57.312 0 0 57.312 0 128C0 198.688 57.304 256 128 256Z" fill="url(#usdt0-gradient)"/>
+  <path d="M193.44 93.2723V64.1763H62.5441V93.2723H113.44V122.352H142.536V93.2723H193.432H193.44Z" fill="#F0F0F0"/>
+  <path d="M113.465 180.528V209.624H142.545V180.528H171.625V122.344H142.545V180.528H113.465Z" fill="#F0F0F0"/>
+  <path d="M113.464 122.352H84.368V180.536H113.464V122.352Z" fill="#F0F0F0"/>
+  <defs>
+    <radialGradient id="usdt0-gradient" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(217.56 37.4) scale(254.504)">
+      <stop stop-color="#00A67A"/>
+      <stop offset="1" stop-color="#00664B"/>
+    </radialGradient>
+  </defs>
+</svg>
