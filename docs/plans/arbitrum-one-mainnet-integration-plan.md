@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-状态：Phase 0～5 的代码与只读门禁已完成。Handler 已部署、精确充值 `0.0001 ETH` 并通过 funded 验收；前端 Profile、RPC、Chain Registry、自动化和构建门禁已启用。剩余范围仅为真实钱包 Swap/Liquidity 等写入的人工验收，本计划不授权自动授权代币、签名或广播交易。
+状态：Phase 0～5 的代码与只读门禁已完成。Handler 已部署、精确充值 `0.0001 ETH` 并通过 funded 验收；前端 Profile、RPC、Chain Registry、自动化和构建门禁已启用。当前生产 RPC 固定为 NodeReal HTTP、Arbitrum 官方 HTTP 与 dRPC WSS；曾用于交叉验证的 PublicNode HTTP/WSS 已于 2026-07-24 从运行时清单移除，仅保留历史核验记录。剩余范围仅为真实钱包 Swap/Liquidity 等写入的人工验收，本计划不授权自动授权代币、签名或广播交易。
 
 依据：
 
@@ -78,8 +78,8 @@ Arbitrum Handler 必须以当前已部署并完成 funded 验收的 Base/Ethereu
 | RPC / NodeReal HTTP | `https://open-platform.nodereal.io/1511301e49674c9e80120aa432c15eca/arbitrum-nitro/` | 用户确认 key 已做白名单；Chain ID 与读取通过，HTTP Batch 未通过 |
 | RPC / dRPC WSS | `wss://arbitrum.drpc.org` | 用户追加；Chain ID `42161` 与 WSS 握手通过 |
 | RPC / Arbitrum 官方 HTTP | `https://arb1.arbitrum.io/rpc` | 用户追加；Chain ID `42161` 与 HTTP Batch 通过；官方无 SLA |
-| RPC / PublicNode HTTP | `https://arbitrum-one-rpc.publicnode.com` | 用户追加；Chain ID `42161` 与 HTTP Batch 通过 |
-| RPC / PublicNode WSS | `wss://arbitrum-one-rpc.publicnode.com` | 用户追加；Chain ID `42161` 与 WSS 握手通过 |
+| RPC / PublicNode HTTP | `https://arbitrum-one-rpc.publicnode.com` | 历史核验通过；已于 2026-07-24 从生产 RPC 清单移除 |
+| RPC / PublicNode WSS | `wss://arbitrum-one-rpc.publicnode.com` | 历史核验通过；已于 2026-07-24 从生产 RPC 清单移除 |
 
 用户已明确允许 NodeReal URL 进入前端生产 RPC 配置。它仍只能出现在既有 RPC JSON 与必要文档中，不得复制到错误提示、分析日志或业务模块。
 
@@ -153,7 +153,7 @@ V2 Router02 的 EIP-55 代码值已由用户确认为 `0x4752ba5DBc23f44D8782627
 - NodeReal 单请求 `eth_chainId`、`eth_blockNumber`、`eth_getCode`、`eth_call`、`eth_gasPrice` 已通过；JSON-RPC HTTP Batch 当前返回非数组结果，因此工程字段记录 `batchSupported=false`。
 - Arbitrum 官方 HTTP 与 PublicNode HTTP 均通过 Chain ID `42161` 和 Batch 探测，工程字段记录 `batchSupported=true`。
 - dRPC WSS 与 PublicNode WSS 均通过 WSS 握手和 `eth_chainId=42161` 探测。
-- 用户已将官方 RPC 加入节点清单；它可作为低优先级生产 fallback 候选，但仍保留官方无 SLA 风险说明。NodeReal、官方 RPC、dRPC 与 PublicNode 形成供应商级故障切换集合，PublicNode HTTP/WSS 只算同一供应商的两个 transport。
+- 用户已将官方 RPC 加入节点清单；它作为 NodeReal 之后的 HTTP fallback，但仍保留官方无 SLA 风险说明。当前生产故障切换集合为 NodeReal HTTP、官方 HTTP 与 dRPC WSS；PublicNode HTTP/WSS 只保留本节的历史探测结论，不再进入运行时测速、排序或回退。
 - 最近 1,000 个块的实测平均间隔约 `249ms`，最近 5,000 个块约 `250ms`。计划候选 `expectedBlockTimeMs=250`。
 - 按当前统一公式 `floor(expectedBlockTimeMs / 0.3)`，活跃刷新周期为 `833ms`，报价缓存过期时间为 `1,666ms`。
 - 快速刷新只在当前链、页面可见、存在有效金额与活动请求时运行；禁止请求重叠。默认 GasPrice 查询加入 Handler 现价同一调度 tick，固定 Gas 档不轮询。
@@ -171,7 +171,7 @@ V2 Router02 的 EIP-55 代码值已由用户确认为 `0x4752ba5DBc23f44D8782627
 6. `expectedBlockTimeMs=250`、活跃刷新 `833ms`、缓存过期 `1,666ms` 以链上样本冻结；实施前重新采样只用于发现链参数变化，不再重复请求相同产品决策。
 7. Handler 使用 `taxSampleWei=100_000_000_000_000`（`0.0001 ETH`）、`maxOracleStaleSeconds=3600` 和 `sequencerGracePeriodSeconds=3600`。
 8. 链图与区块浏览器图标统一使用 Arbitrum 官方 Brand Kit 的 `/assets/chains/arbitrum.svg`；原生 ETH、WETH、USDC、DAI 复用 `/assets/shared/` 中的本地品牌图片；USD₮0 使用官方资产整理得到的 `/assets/tokens/42161/usdt0.svg`。Token 身份仍按 Chain ID 与地址隔离。
-9. 生产 RPC 候选启用 NodeReal HTTP、Arbitrum 官方 HTTP、PublicNode HTTP、dRPC WSS 与 PublicNode WSS；NodeReal 记录 `batchSupported=false`，官方 HTTP 与 PublicNode HTTP 记录 `batchSupported=true`。所有节点仍须通过当前生产 Origin、完整测速与故障切换验收。
+9. 生产 RPC 启用 NodeReal HTTP、Arbitrum 官方 HTTP 与 dRPC WSS；NodeReal 记录 `batchSupported=false`，官方 HTTP 记录 `batchSupported=true`。PublicNode HTTP/WSS 已从生产清单移除，不得由测试或文档重新带回运行时。
 
 ## 5. 计划冻结参数
 
@@ -257,19 +257,12 @@ rpc:
       scope: public
       disabled: false
       batchSupported: false
-    - url: https://arbitrum-one-rpc.publicnode.com
-      scope: public
-      disabled: false
-      batchSupported: true
     - url: https://arb1.arbitrum.io/rpc
       scope: public
       disabled: false
       batchSupported: true
   wssNodes:
     - url: wss://arbitrum.drpc.org
-      scope: public
-      disabled: false
-    - url: wss://arbitrum-one-rpc.publicnode.com
       scope: public
       disabled: false
 
@@ -408,12 +401,12 @@ src/ecosystems/evm/config/profiles/arbitrum/liquidity.ts
 RPC：
 
 - 先在公共 RPC JSON 中建立 Chain ID `42161` 空容器，仅包含 `probeIntervalMs=250`、空 `httpNodes` 与空 `wssNodes`；当前 `pnpm rpc:add` 会拒绝尚无链容器的 Chain ID，不得跳过该顺序。
-- 按 NodeReal HTTP、PublicNode HTTP、Arbitrum 官方 HTTP、dRPC WSS、PublicNode WSS 的顺序分别通过 `pnpm rpc:add` 录入；HTTP 调用通过 `--origin https://app.muskswap.club` 验证携带生产 Origin 的 POST、Chain ID 与 Batch，NodeReal 额外验证白名单。
+- 当前生产清单按 NodeReal HTTP、Arbitrum 官方 HTTP、dRPC WSS 的顺序保留；HTTP 调用通过 `--origin https://app.muskswap.club` 验证携带生产 Origin 的 POST、Chain ID 与 Batch，NodeReal 额外验证白名单。PublicNode HTTP/WSS 的历史核验结果保留在 Phase 0 证据中，但不再录入运行时配置。
 - `pnpm rpc:add` 不发送 OPTIONS；全部 HTTP endpoint 还必须使用当前生产 Origin 单独完成浏览器 OPTIONS/POST CORS 验收，且 Origin 只用于验证，不写入 RPC JSON。
-- NodeReal 的 `batchSupported=false`，Arbitrum 官方 HTTP 与 PublicNode HTTP 的 `batchSupported=true`；节点能力按 endpoint 隔离，不得相互覆盖。
-- HTTP 冷启动配置顺序保持 NodeReal、PublicNode、官方 RPC，使 quick probe 优先覆盖两个有生产服务定位的供应商；dRPC/PublicNode WSS 与官方 RPC 一并进入 delayed idle 完整测速，后续按现有健康度和 RTT 规则选点。
+- NodeReal 的 `batchSupported=false`，Arbitrum 官方 HTTP 的 `batchSupported=true`；节点能力按 endpoint 隔离，不得相互覆盖。
+- HTTP 冷启动配置顺序保持 NodeReal、官方 RPC；两者进入 quick probe，dRPC WSS 进入 delayed idle 完整测速，后续按现有健康度和 RTT 规则选点。
 - 切换到 Arbitrum 时继续进行 quick probe；完整测速保持主内容和 Banner 后 delayed idle。
-- NodeReal、官方 RPC、dRPC 与 PublicNode 的故障切换必须覆盖 HTTP/WSS 断连、超时、限流、冷却、恢复与 endpoint 切换；业务模块不得持有 URL。
+- NodeReal、官方 RPC 与 dRPC 的故障切换必须覆盖 HTTP/WSS 断连、超时、限流、冷却、恢复与 endpoint 切换；业务模块不得持有 URL。
 
 自动化矩阵：
 
@@ -442,8 +435,8 @@ RPC：
 
 完成结果：
 
-- HTTP 顺序为 NodeReal、PublicNode、Arbitrum 官方 RPC；WSS 为 dRPC、PublicNode。已移除不可用的 `https://arb-rpc.keccak.io`。
-- 三个 HTTP endpoint 均通过 Chain ID、生产 Origin POST 和 OPTIONS CORS；NodeReal 为 `batchSupported=false`，PublicNode 与官方 RPC 为 `batchSupported=true`。
+- HTTP 顺序为 NodeReal、Arbitrum 官方 RPC；WSS 为 dRPC。PublicNode HTTP/WSS 已按用户配置移除，不参与运行时；此前也已移除不可用的 `https://arb-rpc.keccak.io`。
+- 当前两个 HTTP endpoint 均通过 Chain ID、生产 Origin POST 和 OPTIONS CORS；NodeReal 为 `batchSupported=false`，官方 RPC 为 `batchSupported=true`。PublicNode 的同类结果仅作为历史核验证据保留。
 - Arbitrum Profile 已形成独立 `evm-profile-arbitrum` chunk；首屏 forbidden symbols、逐链 Profile 隔离、冷/热切链测量场景和既有链回归矩阵已加入门禁。
 - 三轮完整 Fast 4G + 4× CPU 矩阵首次发现 Arbitrum 已授权冷启动在后台误载 BSC `handler-pool-types`；已把 legacy pool detection 改为仅在 legacy Handler 分支动态导入。修复后三轮定向复测为 Core Ready 中位数 `2,028ms`、Core JS `87.10KiB`，禁止资源、控制台错误、横向溢出和大 runtime burst 均为零。
 - 单元测试、TypeScript、lint、RPC、静态资源、内部 RPC 泄漏、生产构建和严格首屏边界已通过；真实钱包写入验收不纳入自动化。

@@ -9,7 +9,7 @@
 - [x] 充值交易 `0x29f2ff0d22a2d098b4da4504de9c39044eaa9e380064674a9704a684e5bf80a3` 成功；目标为 Handler、value 精确为 `0.0001 ETH`、calldata 为空。
 - [x] 真实余额 funded 三阶段测税返回 `statusBits=7`、`failedStage=0`，调用前后余额不变。
 - [x] ETH/WETH 返回 `ORACLE`；USDC、USD₮0、DAI 返回 `POOL_SPOT`；调用方 QuoteEngine 与 internal-anchor ABI 生效。
-- [x] NodeReal、PublicNode 与 Arbitrum 官方 HTTP RPC 通过 Chain ID、POST 与生产 Origin CORS；dRPC 与 PublicNode WSS 已进入延后完整测速配置。
+- [x] NodeReal、PublicNode 与 Arbitrum 官方 HTTP RPC 曾通过 Chain ID、POST 与生产 Origin CORS，dRPC 与 PublicNode WSS 也完成过只读核验；当前生产清单只保留 NodeReal HTTP、Arbitrum 官方 HTTP 与 dRPC WSS，PublicNode HTTP/WSS 已于 2026-07-24 移除。
 - [x] Arbitrum 出现在网络选择，默认币对、资产图标、Arbiscan、Gas、RouteFi、Handler、V2/V3 Liquidity 和缓存均按 Chain ID `42161` 隔离。
 - [x] 默认 Gas 使用 `eth_gasPrice`；固定档为 0.03/0.1/0.5 gwei，低于最新可执行最低值时禁止提交。
 - [x] `expectedBlockTimeMs=250` 派生 `833ms` 活跃刷新和 `1,666ms` freshness；默认 Gas 与 Handler 当前价共用刷新 tick。

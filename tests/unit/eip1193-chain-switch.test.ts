@@ -57,7 +57,6 @@ describe('EIP-1193 chain switching', () => {
         nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
         rpcUrls: [
           'https://open-platform.nodereal.io/1511301e49674c9e80120aa432c15eca/arbitrum-nitro',
-          'https://arbitrum-one-rpc.publicnode.com',
           'https://arb1.arbitrum.io/rpc',
         ],
         blockExplorerUrls: ['https://arbiscan.io'],

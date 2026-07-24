@@ -65,7 +65,7 @@ describe('rpc configuration', () => {
     ]);
   });
 
-  it('keeps verified Arbitrum HTTP and WSS nodes in the requested priority order', async () => {
+  it('keeps the current active Arbitrum HTTP and WSS nodes in priority order', async () => {
     const { getRpcNodeConfig, getRpcProbeIntervalMs } = await import('../../src/ecosystems/evm/config/node');
     const config = getRpcNodeConfig(42161);
 
@@ -83,12 +83,6 @@ describe('rpc configuration', () => {
         disabled: false,
       },
       {
-        url: 'https://arbitrum-one-rpc.publicnode.com',
-        verifiedChainId: 42161,
-        batchSupported: true,
-        disabled: false,
-      },
-      {
         url: 'https://arb1.arbitrum.io/rpc',
         verifiedChainId: 42161,
         batchSupported: true,
@@ -99,12 +93,6 @@ describe('rpc configuration', () => {
       {
         id: 's42161-arbitrum',
         url: 'wss://arbitrum.drpc.org',
-        verifiedChainId: 42161,
-        disabled: false,
-      },
-      {
-        id: 's42161-arbitrum-one-rpc',
-        url: 'wss://arbitrum-one-rpc.publicnode.com',
         verifiedChainId: 42161,
         disabled: false,
       },
